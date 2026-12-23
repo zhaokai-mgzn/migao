@@ -53,6 +53,9 @@ class ProductImportControllerTest extends BaseControllerTest {
     @Mock
     private ProductService productService;
 
+    @Mock
+    private com.migao.admin.security.ExportRateLimiter exportRateLimiter;
+
     @InjectMocks
     private ProductController controller;
 

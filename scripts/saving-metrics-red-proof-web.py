@@ -66,8 +66,8 @@ MUTATIONS = [
     (
         "issue #6459 内部口径词不上屏：把服务端分组标签搬到首屏",
         PAGE,
-        "          <h2 className=\"text-sm font-medium text-neutral-900 mb-1\">{batchTrendTitle(bucketLabel)}</h2>",
-        "          <h2 className=\"text-sm font-medium text-neutral-900 mb-1\">切换后（采购入库）· {batchTrendTitle(bucketLabel)}</h2>",
+        "          <h2 className=\"shrink-0 text-sm font-medium text-neutral-900 mb-1\">{batchTrendTitle(bucketLabel)}</h2>",
+        "          <h2 className=\"shrink-0 text-sm font-medium text-neutral-900 mb-1\">切换后（采购入库）· {batchTrendTitle(bucketLabel)}</h2>",
     ),
 ]
 

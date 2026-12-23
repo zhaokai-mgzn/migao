@@ -11,6 +11,8 @@ import { useAuthStore } from '@/store/auth'
 import { cn, formatFullDateTime } from '@/lib/utils'
 import type { DashboardStats, OrderTrendPoint, Order, ProductRanking, OrderStatusDistribution } from '@/types'
 import DailyBusinessCard from '@/components/dashboard/DailyBusinessCard'
+import OrderFunnelCard from '@/components/dashboard/OrderFunnelCard'
+import OrderSessionStageTable from '@/components/dashboard/OrderSessionStageTable'
 import TrendChart from '@/components/dashboard/TrendChart'
 import RecentOrders from '@/components/dashboard/RecentOrders'
 // issue #5792 第二阶段：订单状态分布（端点与组件此前都已写好，但**从未接线** —— 本次接上）
@@ -650,7 +652,7 @@ export default function DashboardPage() {
         title="今日经营"
         hint="查看 · 今天卖了多少、还有哪些待处理"
       >
-      {/* 黄金策「今日经营」合并卡（issue #8114）：**一张卡**装原先两块 AI 内容 ——
+      {/* 生意管家「今日经营」合并卡（issue #8114）：**一张卡**装原先两块 AI 内容 ——
           收起态 = 速览那一句话；展开态 = 那句话 + 简报（昨日回顾 / 今日必办 / 风险预警 / 优化建议 / 主动检查）。
           简报未开启 / 未生成 / 加载中都由卡内展开态覆盖，卡片本身**恒在**（速览不依赖简报开关）。
           issue #6701：速览传**未取到**（null）而不是 0 —— 否则读面失败时这句话会说
@@ -737,38 +739,29 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ③′ 可插拔指标区（issue #5792）：**只在企业启用对应能力时出现**
-          —— 未购买/未下发 ⇒ 整块**不渲染**（不是渲染成 0、不是空白占位）。
-          当前只有「AI 接待占比」一张；新增卡片只改 `@/lib/dashboard-cards` 的注册表。 */}
-      {pluggableCards.length > 0 && (
-        <div className="mb-6">
+      {/* ③′ 客户服务（issue #5792 / 用户 2026-12-10 钉钉）：
+          目的 = 用最少的版面讲清「AI 接待占比 → 进线 → AI 建单 → AI 支付 → 人工介入」这条价值链。
+          AI 接待占比不再单独占一张大卡（会留下四列空网格）；作为漏斗卡头部的摘要读数，
+          与漏斗共用近 7 天口径。会话明细仍默认折叠成一行，不占常驻版面。
+          能力位未启用 ⇒ 整块不渲染（不是渲染成 0、也不是空白占位）。 */}
+      {capabilities?.aiService === true && (
+        <div className="mb-6" data-testid="dashboard-customer-service-section">
           <SectionHeading icon={<Headphones className="h-3.5 w-3.5 text-accent-600" />} colorClass="bg-accent-50">
             客户服务
           </SectionHeading>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {pluggableCards.map((card) => (
-              <div
-                key={card.key}
-                data-testid={`dashboard-card-${card.key}`}
-                className="rounded-xl border border-neutral-200 bg-white p-5 shadow-card"
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-xs text-neutral-400">{card.title}</p>
-                    <p className="mt-1 text-2xl font-semibold text-neutral-900">
-                      {stats ? `${stats.aiSessionRate ?? 0}%` : DASHBOARD_EMPTY_VALUE}
-                    </p>
-                  </div>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-50">
-                    <Headphones className="h-4 w-4 text-accent-600" />
-                  </div>
-                </div>
-                <p className="mt-2 text-xs text-neutral-400">
-                  AI 自动接待占活跃会话的比例（活跃会话 {(stats?.activeSessions ?? 0)} 个）
-                </p>
-              </div>
-            ))}
-          </div>
+          <OrderFunnelCard
+            aiSummary={
+              pluggableCards.length > 0
+                ? {
+                    title: pluggableCards[0].title,
+                    rate: stats?.aiSessionRate ?? null,
+                    activeSessions: stats?.activeSessions ?? null,
+                  }
+                : undefined
+            }
+          />
+          {/* 最近会话阶段（issue #9712）：折叠态只有一行摘要，展开才渲染逐条 */}
+          <OrderSessionStageTable />
         </div>
       )}
 
@@ -878,9 +871,6 @@ export default function DashboardPage() {
 
       </div>
 
-      {/* 经营报表（原 /reports「报表中心」五张卡）：同一页的「分析」段 —— 区间筛选、导出、
-          空数据 ≠ 0、未知不填 0 等口径一字未改（判据在 BusinessReportsSection.test.tsx / BusinessReportsSection）。 */}
-      <BusinessReportsSection refreshSeq={refreshSeq} />
       </PageSection>
 
       <PageSection
@@ -964,6 +954,13 @@ export default function DashboardPage() {
         </div>
       </div>
       </PageSection>
+
+      {/* 经营报表（原 /reports「报表中心」五张卡）：同一页的「分析」段 —— 区间筛选、导出、
+          空数据 ≠ 0、未知不填 0 等口径一字未改（判据在 BusinessReportsSection.test.tsx / BusinessReportsSection）。 */}
+      <div className="mb-6">
+        <BusinessReportsSection refreshSeq={refreshSeq} />
+      </div>
+
     </div>
   )
 }

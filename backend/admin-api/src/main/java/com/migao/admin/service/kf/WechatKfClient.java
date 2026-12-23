@@ -113,6 +113,66 @@ public class WechatKfClient {
     }
 
     /**
+     * 上传**临时素材**取 media_id（issue #9628）：`/cgi-bin/media/upload?type=image`。
+     *
+     * <p>微信侧限制：图片 ≤10MB、png/jpeg/jpg/gif；media_id 3 天有效（客服消息只认临时素材）。
+     * 上传成功才有 media_id，失败一律抛 {@link KfApiException}（带企微 errcode，不猜语义）。</p>
+     */
+    public String uploadMedia(String accessToken, String type, String filename, String mime, byte[] content) {
+        org.springframework.util.LinkedMultiValueMap<String, Object> form =
+                new org.springframework.util.LinkedMultiValueMap<>();
+        org.springframework.core.io.ByteArrayResource resource =
+                new org.springframework.core.io.ByteArrayResource(content) {
+                    @Override
+                    public String getFilename() {
+                        return filename == null || filename.isBlank() ? "upload" : filename;
+                    }
+                };
+        HttpHeaders partHeaders = new HttpHeaders();
+        if (mime != null && !mime.isBlank()) {
+            try {
+                partHeaders.setContentType(MediaType.parseMediaType(mime));
+            } catch (RuntimeException ignored) {
+                /* 非法 mime 交给微信侧判，不在这里编规则 */
+            }
+        }
+        form.add("media", new HttpEntity<>(resource, partHeaders));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        String url = baseUrl + "/cgi-bin/media/upload?access_token={token}&type={type}";
+        String raw;
+        try {
+            raw = restTemplate.postForObject(url, new HttpEntity<>(form, headers), String.class,
+                    accessToken, type);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("上传素材失败: type=" + type + ", err=" + e.getMessage(), e);
+        }
+        JsonNode node = parse(raw);
+        check(node);
+        String mediaId = node.path("media_id").asText(null);
+        if (mediaId == null || mediaId.isBlank()) {
+            throw new KfApiException(-1, "media/upload 未返回 media_id");
+        }
+        return mediaId;
+    }
+
+    /** 发图片消息（issue #9628）：msgtype=image + media_id。 */
+    public String sendImage(String accessToken, String openKfId, String externalUserId,
+                            String mediaId, String msgId) {
+        Map<String, Object> image = new LinkedHashMap<>();
+        image.put("media_id", mediaId);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("touser", externalUserId);
+        body.put("open_kfid", openKfId);
+        body.put("msgid", msgId);
+        body.put("msgtype", "image");
+        body.put("image", image);
+        JsonNode node = post(accessToken, "/cgi-bin/kf/send_msg", body);
+        check(node);
+        return node.path("msgid").asText(msgId);
+    }
+
+    /**
      * 欢迎语（issue #9374）：`enter_session` 事件带的一次性 {@code welcome_code}，必须用
      * `/cgi-bin/kf/send_msg_on_event` 回发 —— 微信客服里「顾客进会话时主动说一句」只有这个口子。
      *

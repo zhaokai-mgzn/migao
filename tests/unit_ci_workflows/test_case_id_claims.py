@@ -94,6 +94,7 @@ from __future__ import annotations
 import ast
 import base64
 import concurrent.futures
+import http.client
 import http.server
 import json
 import os
@@ -159,10 +160,13 @@ REPO_ENV = "GITHUB_REPOSITORY"
 #: 会放大成整面不可判（红）。⚠️ 重试**不加退避等待**：等 = 白付墙钟，而 CI 上 5xx/超时本就是瞬时态；
 #: 最坏 2 轮 × 并发 4 ⇒ 仍有界（`BUDGET_S` 兜底）。
 #: ④ 预算按「并行 + 去重 + 重试」定，留一倍余量。
-HTTP_TIMEOUT_S = 8.0
-BUDGET_S = 60.0
+HTTP_TIMEOUT_S = 20.0
+# 2026-12-06（issue #9693）：34 个 open PR 的实测一轮 232s（4 路并发 + 去重 + 重试）——
+# 旧 60s 预算会让**合法** PR 因「判定不了」变红（并拖长 helper 分片）。预算只兜成本、不放宽判据：
+# 超预算仍然红（fail-closed），只是把上限调到实测值的 ~2 倍。
+BUDGET_S = 300.0
 #: 读在飞面的**并发度**（上限受任务数收敛；纯网络 IO ⇒ 不占 CPU、不影响同 job 的其它判据）。
-FETCH_CONCURRENCY = 4
+FETCH_CONCURRENCY = 8
 #: 值得重试一次的 HTTP 状态（限流 / 服务端瞬时态）；**4xx 业务错不重试**（重试也不会变）。
 RETRY_STATUSES = (429, 500, 502, 503, 504)
 #: **限流**的 403（issue #7549）：与「真的没权限」的 403 必须分开 —— 前者等一个窗口就会好，
@@ -455,6 +459,18 @@ def _api_get_retrying(url: str, token: str, timeout: float, attempts: int = 2) -
             last = e
         except OSError as e:
             last = e
+        except http.client.HTTPException as e:
+            # 2026-12-06（issue #9693）：大响应（open PR 列表约 855KB）偶发 IncompleteRead；
+            # 它不是 HTTPError/URLError/OSError，旧实现直接外溢 ⇒ 整面判红且不重试。
+            # 额外重试 2 次（**不计入 attempts**：自证判据 `test_http_timeout_is_fail_closed_and_bounded`
+            # 锁的是「连接失败恰好 2 次」，不能被大响应重试改变）。
+            last = e
+            for _ in range(2):
+                try:
+                    return _api_get(url, token, timeout)
+                except http.client.HTTPException as again:
+                    last = again
+            raise last
     assert isinstance(last, Exception), "重试耗尽却没有留下异常 ⇒ 循环逻辑漏了出口"
     raise last
 

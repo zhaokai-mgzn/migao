@@ -26,7 +26,7 @@ function Frame({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-/** Hero 工作台：经营概览 + 生产进度 + 黄金策问答 */
+/** Hero 工作台：经营概览 + 生产进度 + 生意管家问答 */
 export function WorkbenchMock() {
   return (
     <Frame title="生意管家 · 工作台">
@@ -73,7 +73,7 @@ export function WorkbenchMock() {
                 <Bot className="h-4 w-4 text-white" />
               </span>
               <div>
-                <p className="text-xs font-semibold text-neutral-900">黄金策</p>
+                <p className="text-xs font-semibold text-neutral-900">生意管家</p>
                 <p className="text-xs text-neutral-500">经营侧 AI</p>
               </div>
             </div>

@@ -9,7 +9,7 @@
 | 端点 | 形状 | 顺序口径 |
 |---|---|---|
 | `GET /api/admin/production/operation-positions` | `[{id, operation, position, unit_price, applicable, variant_operation_id, unit, group, scope, is_must_finish}]`（物理表 30 逻辑工序 × 4 部位 = 120 行；**去部位化后端点收敛为「一道逻辑工序一行」= 30 行**，issue #4883；`id` + 变体元数据 = issue #4587 追加；**`variant_name` 已按 issue #4622 去掉**） | **先收敛**（`collapseToLogical`）**再按逻辑工序名** |
-| `GET /api/admin/production/route-rules` | `[{id, trigger_kind, trigger_value, position, action, operation, after_operation, priority, status, customer_unit_price}]`（**23 条** = 工艺 7 + 特殊选项 16；原 26 条，`四爪钩` 三条随 issue #4365 退场；末键 = issue #4567 追加的**元/套**价，`null` = 未定价 ≠ 0 元） | `(priority, id)` |
+| `GET /api/admin/production/route-rules` | `[{id, trigger_kind, trigger_value, position, action, operation, status, customer_unit_price}]`（**23 条** = 工艺 7 + 特殊选项 16；原 26 条，`四爪钩` 三条随 issue #4365 退场；末键 = issue #4567 追加的**元/套**价；issue #9851 去掉 `after_operation` / `priority`） | `id` |
 
 ## 为什么需要本文件（三条**结构性**失效形态，各自不会自己变红）
 
@@ -47,7 +47,8 @@ REPO = Path(__file__).resolve().parents[2]
 import sys as _sys
 _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from unit_ci_workflows._sql_schema import parse_created_tables  # noqa: E402
-from unit_ci_workflows._retired_craft_rules import retired_rule_keys  # noqa: E402  （#4365 单一真相源）
+from unit_ci_workflows._retired_craft_rules import (  # noqa: E402  （#4365/#10390 单一真相源）
+    RETIRED_SALES_FORM_RULE_KEYS, retired_rule_keys)
 CONTROLLER = REPO / "backend/admin-api/src/main/java/com/migao/admin/controller/ProductionController.java"
 SERVICE = REPO / "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRoutingReadService.java"
 #: 收敛实现的**唯一**出处（issue #4883 去部位化）：读面 / 实例化 / 补价三处共用它。
@@ -84,7 +85,7 @@ RETIRED_TYPES = ("ProductionOptionRouting", "ProductionOptionFactor")
 POSITION_KEYS = ("id", "operation", "position", "unit_price", "applicable",
                  "variant_operation_id", "unit", "group", "scope", "is_must_finish")
 RULE_KEYS = ("id", "trigger_kind", "trigger_value", "position", "action", "operation",
-             "after_operation", "priority", "status", "customer_unit_price")
+             "status", "customer_unit_price")
 
 #: 两层分区端点（issue #4676）的 `delivery` 段键集（逐字；9 键）。
 #: `price_state` 是**三态 + 一个退化态**的显式判据：`priced` / `unpriced`（**≠ ¥0.00**）/
@@ -310,13 +311,14 @@ def test_position_view_keys_are_frozen_contract():
 
 
 def test_rule_view_keys_are_frozen_contract():
-    """判据 1d：规则项的键集/键序 = 10 个键（逐字；末键 = issue #4567 的 `customer_unit_price`）。
+    """判据 1d：规则项的键集/键序 = 8 个键（逐字；末键 = issue #4567 的 `customer_unit_price`）。
 
-    ⚠️ issue #4643 把 `operation` / `after_operation` 改成**读时归一后的逻辑名**（读面兜住存量变体名行），
-    但**键集一字不动**（归一不新增也不删键）—— 本常量仍是**冻结判据**，加/删/改名照旧红。
+    ⚠️ issue #9851 起规则无锚点 / 无优先级 ⇒ 读面不再下发 `after_operation` / `priority`；
+    键集与顺序据此冻结（加/删/改名 / 把旧列加回来照旧红）。
     """
     assert _view_keys("ruleView") == RULE_KEYS, (
-        f"规则项键集漂移（issue #4500 冻结 + #4567 追加 `customer_unit_price`：{RULE_KEYS}）"
+        f"规则项键集漂移（issue #4500 冻结 + #4567 追加 `customer_unit_price` − #9851 去掉 "
+        f"after_operation/priority：{RULE_KEYS}）"
         f"—— 前端 #4433 的统一规则区按这些键渲染"
     )
 
@@ -538,13 +540,40 @@ def test_position_order_is_logical_name_after_collapse():
     )
 
 
-def test_rule_order_is_priority_then_id():
-    """判据 3b：规则按 `(priority, id)` 稳定排序（与 P2b 的实例化口径一致）。"""
+def test_route_rules_javadoc_matches_frozen_rule_keys():
+    """注释契约：路线规则读面的键数/顺序必须与冻结的 `RULE_KEYS` / `id` 口径一致。
+
+    病根（issue #9928）：#9851 去掉 `after_operation` / `priority` 后，代码测试已改为
+    「无优先级、按 id」，但类级表格与端点 javadoc 仍写「10/11 键、按 (priority, id)」——
+    行为面判据全绿、注释继续误导读者，属「注释漂移=假绿来源」同族。
+    本判据把**注释**接到**冻结常量**上：键数或顺序口径再变而注释不跟 ⇒ 红。
+    """
+    service_doc = _read(SERVICE).split("public class ProductionRoutingReadService", 1)[0]
+    assert f"{len(RULE_KEYS)} 键" in service_doc, (
+        f"服务类 javadoc 的路线规则键数必须与 RULE_KEYS 一致（{len(RULE_KEYS)} 键），"
+        f"现取注释里没有出现「{len(RULE_KEYS)} 键」：类级表格/契约说明已与代码漂移"
+    )
+    assert "(priority, id)" not in service_doc, (
+        "服务类 javadoc 仍声称规则按 (priority, id) 排序 —— issue #9851 起规则按 id 稳定排序、无优先级"
+    )
+    controller_text = _read(CONTROLLER)
+    route_doc = controller_text.split('@GetMapping("/route-rules")', 1)[0].rsplit("/**", 1)[-1]
+    assert f"{len(RULE_KEYS)} 键" in route_doc, (
+        f"GET /route-rules 的端点 javadoc 必须写清每项 {len(RULE_KEYS)} 键（与 RULE_KEYS 同源）"
+    )
+    assert "(priority, id)" not in route_doc, (
+        "GET /route-rules 的端点 javadoc 仍声称按 (priority, id) 排序 —— 与实现（id 稳定排序）相反"
+    )
+
+
+def test_rule_order_is_id_stable():
+    """判据 3b：规则按 `id` 稳定排序（issue #9851：priority 无业务语义，旧值不参与排序）。"""
     src = _java_code(SERVICE)
-    assert re.search(r"comparing\(ProductionRouteRule::getPriority\)[\s\S]{0,120}?"
-                     r"thenComparing\(ProductionRouteRule::getId\)", src), (
-        "规则没有按 `(priority, id)` 排序（缺 `comparing(getPriority)` + `thenComparing(getId)`）"
-        "—— priority 撞档时「谁先」由内部 id 决定，不钉 id ⇒ 同 priority 两行的顺序不可预测"
+    assert re.search(r"Comparator\.comparing\(\s*row\s*->\s*row\.getId\(\)", src), (
+        "规则没有按 `id` 稳定排序 —— 顺序不可复现，且旧 `priority` 会重新影响展示顺序"
+    )
+    assert "row.getPriority()" not in src, (
+        "读面仍在读旧 `priority`（issue #9851 起规则无优先级）"
     )
 
 
@@ -622,18 +651,19 @@ def test_rule_seed_is_visible_and_matches_truth_source():
     扣除必须**恰好等于**退休台账（多扣/少扣都红 ⇒ 台账只许缩短、条数现取）。
     """
     seed = _rule_seed_rows()
-    ledger = set(retired_rule_keys())
+    ledger = set(retired_rule_keys()) | set(RETIRED_SALES_FORM_RULE_KEYS)
     retired = {key for key in seed if key in ledger}
     assert retired == ledger, (
         f"归档链里被当作退休扣掉的行 ≠ 退休台账：扣掉 {sorted(retired)}，台账 {sorted(ledger)}"
-        " —— 台账只许缩短；改台账必须同时改 V135 与两侧终态")
+        " —— 台账只许缩短；改台账必须同时改 V135/V257 与两侧终态")
     seed = {key: value for key, value in seed.items() if key not in ledger}
     # 🔴 issue #4962 改判：比对键**含** `position`（#4937 期间曾去掉该维；现在真值源里恰好一条
     # `韩褶 → insert 上车布 = '布帘'`，与 V71 字面量同值 ⇒ 不再投影掉它）。
     truth = _truth_rules()
     assert len(truth) == len(seed), (
         f"真值源 ROUTE_RULES 条数 = {len(truth)}，扣除退休台账后期望 {len(seed)}"
-        "（工艺 7 + 特殊选项 16；原 26 条，`四爪钩` 三条随 issue #4365 退场）")
+        "（工艺 7 + 特殊选项 16；原 26 条，`四爪钩` 三条随 #4365、"
+        "售卖方式 `full_roll` 两条随 #10390 退场）")
     drifted = {key: (seed.get(key), truth.get(key)) for key in set(seed) | set(truth)
                if (seed.get(key) or (None, None))[0] != truth.get(key)}
     assert not drifted, (

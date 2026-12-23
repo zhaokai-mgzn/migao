@@ -53,14 +53,16 @@ class ProductionTodoAggregationSourceGuardTest {
 
     private static final List<Rule> FORBIDDEN = List.of(
             new Rule("自己算等待时长（Duration）", "Duration",
-                    "「等了多久」只有 ProductionStuckPointService 能算（它取前道 done_at，"
+                    "「等了多久」只有 ProductionStuckPointService 能算（它取本道 createdAt，"
                             + "没用会被任何更新污染的 updated_at）"),
             new Rule("自己算等待时长（ChronoUnit）", "ChronoUnit",
                     "同上：聚合层只许读判据服务算好的 stalled_hours"),
             new Rule("读卡点服务的阈值字段", "waitThresholdHours",
                     "阈值是判据服务的 @Value 配置项，聚合层只许**透传** threshold_hours / threshold_source"),
             new Rule("写死卡点阈值常量", "DEFAULT_WAIT_THRESHOLD_HOURS",
-                    "写死常量 = 第二份阈值 ⇒「阈值从哪来」不再可解释"));
+                    "写死常量 = 第二份阈值 ⇒「阈值从哪来」不再可解释"),
+            new Rule("读已退场的前道字段", "predecessor",
+                    "issue #9851：卡点不再有「前道」；聚合层只许透传 operation_created_at"));
 
     private static String aggregationSource() throws Exception {
         return Files.readString(Path.of(REGISTERED_AGGREGATION_FILE), StandardCharsets.UTF_8);
@@ -112,7 +114,8 @@ class ProductionTodoAggregationSourceGuardTest {
                 "double h = Duration.between(pred, now).toMillis() / 3_600_000.0;",
                 "long m = ChronoUnit.HOURS.between(pred, now);",
                 "view.put(\"threshold_hours\", waitThresholdHours);",
-                "view.put(\"threshold_hours\", DEFAULT_WAIT_THRESHOLD_HOURS);");
+                "view.put(\"threshold_hours\", DEFAULT_WAIT_THRESHOLD_HOURS);",
+                "Map<String, Object> predecessor = mapOf(row.get(\"predecessor\"));");
 
         for (Rule rule : FORBIDDEN) {
             assertThat(badSamples.stream().filter(sample -> sample.contains(rule.needle())).count())

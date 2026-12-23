@@ -128,7 +128,7 @@ class ProductStockNonNegativeGateTest {
         TenantContext.setTenantId(1L);
         // 端点面：真 ProductService（桩 mapper）+ 真 GlobalExceptionHandler —— 4xx 是**真**走出来的，
         // 不是「mock 一个异常处理器」摆样子。
-        mockMvc = MockMvcBuilders.standaloneSetup(new ProductController(productService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new ProductController(productService, org.mockito.Mockito.mock(com.migao.admin.security.ExportRateLimiter.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }

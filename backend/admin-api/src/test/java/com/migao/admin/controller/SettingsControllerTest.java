@@ -1,4 +1,4 @@
-// case_ids: ST-001, ST-003
+// case_ids: ST-001, ST-003, UI-135
 package com.migao.admin.controller;
 
 import com.migao.admin.config.TenantContext;
@@ -72,6 +72,9 @@ class SettingsControllerTest {
 
     @Mock
     private com.migao.admin.mapper.TenantPaymentQrcodeMapper paymentQrcodeMapper;
+
+    @Mock
+    private com.migao.admin.service.PaymentQrcodeImageService paymentQrcodeImageService;
 
     @InjectMocks
     private SettingsController settingsController;
@@ -332,6 +335,46 @@ class SettingsControllerTest {
                     .andExpect(jsonPath("$.data.notificationEnabled").value(true))
                     .andExpect(jsonPath("$.data.notificationEmail").value("admin@migaozn.com"));
         }
+
+        @Test
+        @DisplayName("GET 返回批量派单开关（未设置 ⇒ 默认关闭 false）")
+        void getSettings_returnsBatchDispatchDefaultOff() throws Exception {
+            Tenant tenant = new Tenant();
+            tenant.setId(1L);
+            tenant.setName("测试租户");
+            tenant.setCode("test");
+            // batchDispatchEnabled 故意不设置（等价于存量 NULL）⇒ 必须读成 false，不是 null/true
+            when(tenantMapper.selectById(1L)).thenReturn(tenant);
+
+            mockMvc.perform(get("/api/admin/settings"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.batchDispatchEnabled").value(false));
+        }
+
+        @Test
+        @DisplayName("PUT 批量派单开关 ⇒ 落 batch_dispatch_enabled 列并回显")
+        void updateBatchDispatchEnabled_persistedAndReturned() throws Exception {
+            Tenant tenant = new Tenant();
+            tenant.setId(1L);
+            tenant.setName("测试租户");
+            tenant.setCode("test");
+            when(tenantMapper.selectById(1L)).thenReturn(tenant);
+            when(tenantMapper.update(any(), any())).thenReturn(1);
+
+            Map<String, Object> body = Map.of("batchDispatchEnabled", true);
+
+            mockMvc.perform(put("/api/admin/settings")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(body)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.batchDispatchEnabled").value(true));
+
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper<Tenant>> captor =
+                    ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+            verify(tenantMapper).update(isNull(), captor.capture());
+            assertThat(captor.getValue().getSqlSet()).contains("batch_dispatch_enabled=");
+        }
     }
 
     @Nested
@@ -438,6 +481,7 @@ class SettingsControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true));
         }
+
     }
 
     @Nested
@@ -560,6 +604,70 @@ class SettingsControllerTest {
         }
     }
 
+    @Nested
+    @DisplayName("GET /api/admin/settings/audit-logs（全量操作日志）")
+    class GetAuditLogs {
+        @Test
+        @DisplayName("failedOnly=true ⇒ 透传给服务层（只看失败的读侧开关）")
+        void passesFailedOnlyFlag() throws Exception {
+            when(auditLogService.getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(),
+                    any(), anyBoolean())).thenReturn(new PageResponse<>());
+
+            mockMvc.perform(get("/api/admin/settings/audit-logs").param("failedOnly", "true"))
+                    .andExpect(status().isOk());
+
+            verify(auditLogService).getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(),
+                    any(), eq(true));
+        }
+
+
+        @Test
+        @DisplayName("无筛选 ⇒ 200，且按当前租户查询")
+        void returnsPageForCurrentTenant() throws Exception {
+            PageResponse<AuditLog> pageResponse = new PageResponse<>();
+            pageResponse.setItems(List.of());
+            pageResponse.setTotal(0L);
+            pageResponse.setPage(1L);
+            pageResponse.setSize(20L);
+            when(auditLogService.getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(), eq(1L), anyBoolean()))
+                    .thenReturn(pageResponse);
+
+            mockMvc.perform(get("/api/admin/settings/audit-logs"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.items").isArray());
+
+            verify(auditLogService).getAuditLogPage(1L, 20L, null, null, null, null, null, 1L, false);
+        }
+
+        @Test
+        @DisplayName("筛选条件透传；size 超上限夹到 100（审计表只增，不许一次拉全）")
+        void passesFiltersAndClampsSize() throws Exception {
+            when(auditLogService.getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), anyBoolean()))
+                    .thenReturn(new PageResponse<>());
+
+            mockMvc.perform(get("/api/admin/settings/audit-logs")
+                            .param("size", "1000")
+                            .param("action", "create")
+                            .param("resourceType", "order")
+                            .param("userId", "u-1")
+                            .param("start", "2026-12-05T00:00:00+08:00"))
+                    .andExpect(status().isOk());
+
+            verify(auditLogService).getAuditLogPage(
+                    eq(1L), eq(100L), eq("create"), eq("order"), eq("u-1"),
+                    argThat(t -> t != null && t.getYear() == 2026), isNull(), eq(1L), eq(false));
+        }
+
+        @Test
+        @DisplayName("时间格式错 ⇒ 422（不静默忽略筛选，否则会读成「这段时间没有记录」）")
+        void rejectsBadTimeFormat() throws Exception {
+            mockMvc.perform(get("/api/admin/settings/audit-logs").param("start", "2026/12/05"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.success").value(false));
+        }
+    }
+
     private void setAuthenticatedUser() {
         SecurityUser securityUser = new SecurityUser(
                 "user-1", 1L, "13800000000",
@@ -590,7 +698,7 @@ class SettingsControllerTest {
         @Test
         @DisplayName("读 = order:list（销售可打印带码报价单）；写 = system:manage（仅管理员可改，issue #7225）")
         void permissions_readForSales_writeForAdminOnly() throws Exception {
-            var read = SettingsController.class.getMethod("getPaymentQrcodes");
+            var read = SettingsController.class.getMethod("getPaymentQrcodes", boolean.class);
             var write = SettingsController.class.getMethod("upsertPaymentQrcode", String.class, Map.class);
             assertThat(read.getAnnotation(com.migao.admin.security.RequirePermission.class).value())
                     .as("销售持 order:list 而不是 system:manage ⇒ 读码必须是 order:list")
@@ -612,7 +720,41 @@ class SettingsControllerTest {
             mockMvc.perform(get("/api/admin/settings/payment-qrcodes"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
-                    .andExpect(jsonPath("$.data.wechat.payeeName").value("亿家纺织"));
+                    .andExpect(jsonPath("$.data.wechat.payeeName").value("亿家纺织"))
+                    .andExpect(jsonPath("$.data.wechat.imageDataUrl").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("GET 收款二维码带回 imageDataUrl（issue #10169：纸面截图不依赖 OSS CORS）")
+        void getIncludesInlineImageDataUrl() throws Exception {
+            var q = com.migao.admin.entity.TenantPaymentQrcode.builder()
+                    .id("qr-1").tenantId(1L).paymentType("wechat")
+                    .imageUrl("https://bucket.oss-cn-hangzhou.aliyuncs.com/qr.png")
+                    .payeeName("亿家纺织").status("active").deleted(0)
+                    .build();
+            when(paymentQrcodeMapper.selectList(any())).thenReturn(List.of(q));
+            when(paymentQrcodeImageService.dataUrl(q.getImageUrl())).thenReturn("data:image/png;base64,AAA");
+
+            mockMvc.perform(get("/api/admin/settings/payment-qrcodes").param("inlineImages", "true"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.wechat.imageDataUrl").value("data:image/png;base64,AAA"));
+        }
+
+        @Test
+        @DisplayName("内联失败 ⇒ 不写 imageDataUrl，仍返回原 imageUrl / payeeName（不因取图失败少数据）")
+        void getKeepsOriginalWhenInlineUnavailable() throws Exception {
+            var q = com.migao.admin.entity.TenantPaymentQrcode.builder()
+                    .id("qr-1").tenantId(1L).paymentType("wechat")
+                    .imageUrl("https://img/wechat.png").payeeName("亿家纺织").status("active").deleted(0)
+                    .build();
+            when(paymentQrcodeMapper.selectList(any())).thenReturn(List.of(q));
+            when(paymentQrcodeImageService.dataUrl(q.getImageUrl())).thenReturn(null);
+
+            mockMvc.perform(get("/api/admin/settings/payment-qrcodes").param("inlineImages", "true"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.wechat.imageUrl").value("https://img/wechat.png"))
+                    .andExpect(jsonPath("$.data.wechat.payeeName").value("亿家纺织"))
+                    .andExpect(jsonPath("$.data.wechat.imageDataUrl").doesNotExist());
         }
 
         @Test
@@ -639,6 +781,63 @@ class SettingsControllerTest {
             verify(paymentQrcodeMapper).upsertActive(any(com.migao.admin.entity.TenantPaymentQrcode.class));
             verify(paymentQrcodeMapper, never()).insert(any(com.migao.admin.entity.TenantPaymentQrcode.class));
             verify(paymentQrcodeMapper, never()).updateById(any(com.migao.admin.entity.TenantPaymentQrcode.class));
+        }
+
+        @Test
+        @DisplayName("C 端下单开闸开关落库（issue #9784 / #9786）")
+        void persistsAiOrderingEnabled() throws Exception {
+            TenantAiConfig existing = TenantAiConfig.builder()
+                    .id("cfg-3")
+                    .tenantId(1L)
+                    .aiOrderingEnabled(false)
+                    .build();
+            when(tenantAiConfigMapper.selectOne(any())).thenReturn(existing);
+            when(tenantAiConfigMapper.updateById(any(TenantAiConfig.class))).thenReturn(1);
+
+            TenantAiConfig body = TenantAiConfig.builder()
+                    .aiOrderingEnabled(true)
+                    .build();
+
+            mockMvc.perform(put("/api/admin/tenant/ai-config")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(body)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.aiOrderingEnabled").value(true));
+        }
+
+        /**
+         * 类级元守卫（issue #9784）：`TenantAiConfig` 每加一个字段，`updateAiConfig` 就必须有对应落库分支。
+         *
+         * 为什么必须有它：`aiOrderingEnabled` 就是这样漏掉的 —— 实体有字段、接口能收，改前**没有**
+         * `existing.setAiOrderingEnabled(...)` ⇒ 前端传了也不保存、关掉再打开会回弹，而**没有任何测试会红**
+         * （实例判据只测当时关心的那两个字段）。本守卫按**实体反射**穷举，新增字段未接线即红。
+         * 白名单只收「有意不在本端点落库」的字段，每项都带理由；不是放宽判据的出口。
+         */
+        @Test
+        @DisplayName("类级守卫：TenantAiConfig 的每个字段在 updateAiConfig 里要么有落库分支、要么显式登记为不落库")
+        void everyAiConfigFieldIsPersistedOrRegistered() throws Exception {
+            java.util.Set<String> intentionallyNotPersisted = java.util.Set.of(
+                    // 主键 / 租户 / 审计时间 / 软删：由框架与 mapping 维护，不由请求体覆盖
+                    "id", "tenantId", "createdAt", "updatedAt", "deleted",
+                    // 聚合字段：由别的写面维护（渠道接入 / 开闸试运行读数），本端点整份覆盖会抹掉历史
+                    "channelConfigs", "orderingGateSessions", "orderingGateAiOrderRate", "orderingGateAiPaidRate");
+            String source = java.nio.file.Files.readString(java.nio.file.Path.of(
+                    "src/main/java/com/migao/admin/controller/SettingsController.java"));
+            for (java.lang.reflect.Field field : TenantAiConfig.class.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
+                String name = field.getName();
+                if (intentionallyNotPersisted.contains(name)) {
+                    continue;
+                }
+                String setter = "set" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+                assertThat(source)
+                        .as("字段 %s 在 updateAiConfig 里没有 existing.%s(...) 落库分支 ⇒ 前端传了也不会保存",
+                                name, setter)
+                        .contains("existing." + setter);
+            }
         }
 
         @Test

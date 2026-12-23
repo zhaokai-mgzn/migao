@@ -27,7 +27,7 @@ import {
 } from '@/lib/mobile-surface-label'
 
 /** 服务端可能下发的面名（夹具用的两个面名取自手机端菜单；它们**不是**前端真值）。 */
-const SURFACE_A = '智能派单'
+const SURFACE_A = '批量派单'
 const SURFACE_B = '入库过账'
 
 /** 权限码的形态（`domain:action`）—— 标注里出现它就说明摆了内部标识。 */
@@ -46,16 +46,16 @@ describe('formatMobileTitles（issue #6759 手机端可见面标注）', () => {
 
   it('判据 2: 单面 ⇒ ` · 手机端：X`（前置分隔符逐字，与树上形态一致）', () => {
     expect(formatMobileTitles([SURFACE_A])).toBe(`${MOBILE_TITLE_SEPARATOR}${MOBILE_TITLE_PREFIX}${SURFACE_A}`)
-    expect(formatMobileTitles([SURFACE_A])).toBe(' · 手机端：智能派单')
+    expect(formatMobileTitles([SURFACE_A])).toBe(' · 手机端：批量派单')
     // 常量本身是渲染契约的一部分（别处按它比对形态）—— 同时钉住它们没被改成别的符号
     expect(MOBILE_TITLE_SEPARATOR).toBe(' · ')
     expect(MOBILE_TITLE_PREFIX).toBe('手机端：')
   })
 
   it('判据 3: 多面 ⇒ 用 `、` 连接，顺序 = 服务端给的顺序（前端不排序）', () => {
-    expect(formatMobileTitles([SURFACE_B, SURFACE_A])).toBe(' · 手机端：入库过账、智能派单')
+    expect(formatMobileTitles([SURFACE_B, SURFACE_A])).toBe(' · 手机端：入库过账、批量派单')
     // 反向顺序 ⇒ 输出顺序跟着反（证明「不排序」，不是恰好撞上）
-    expect(formatMobileTitles([SURFACE_A, SURFACE_B])).toBe(' · 手机端：智能派单、入库过账')
+    expect(formatMobileTitles([SURFACE_A, SURFACE_B])).toBe(' · 手机端：批量派单、入库过账')
   })
 
   it('判据 4: 输出里不得出现权限码字面量（不摆内部标识）', () => {
@@ -67,7 +67,7 @@ describe('formatMobileTitles（issue #6759 手机端可见面标注）', () => {
 
   it('判据 5（对照读数）: 空白项被过滤后不残留分隔符 / 半截前缀', () => {
     const out = formatMobileTitles(['  ', SURFACE_A, ''])
-    expect(out).toBe(' · 手机端：智能派单')
+    expect(out).toBe(' · 手机端：批量派单')
     expect(out.endsWith('、')).toBe(false)
     expect(out).not.toContain('、、')
   })
@@ -85,12 +85,12 @@ describe('mobileTitlesByCodeFromTree（整棵树收表）', () => {
       {
         code: 'production-center',
         label: '生产管理',
-        children: [{ code: 'processing:view', label: '智能派单', mobileTitles: ['智能派单'] }],
+        children: [{ code: 'processing:view', label: '批量派单', mobileTitles: ['批量派单'] }],
       },
     ]
     expect(mobileTitlesByCodeFromTree(tree)).toEqual({
       'dashboard:view': ['数据'],
-      'processing:view': ['智能派单'],
+      'processing:view': ['批量派单'],
     })
   })
 

@@ -83,7 +83,7 @@ export default function OrderProgressSteps({
           return (
             <div
               key={step.label}
-              className="flex-1 flex flex-col items-center relative"
+              className="flex-1 min-w-0 flex flex-col items-center relative"
             >
               {/* 节点 + 连接线层 */}
               <div className="relative w-full flex items-center justify-center h-9">
@@ -135,7 +135,8 @@ export default function OrderProgressSteps({
                   {step.label}
                 </div>
                 {step.time && (state === 'completed' || state === 'current') && (
-                  <div className="text-xs text-neutral-500 mt-1 whitespace-nowrap">{step.time}</div>
+                  // 390 下四步同排时完整时间必然撑破列宽（UI-03）；窄屏保留状态标签、桌面保留时间。
+                  <div className="text-xs text-neutral-500 mt-1 hidden whitespace-nowrap sm:block">{step.time}</div>
                 )}
               </div>
             </div>

@@ -86,7 +86,7 @@ class WorkerShipmentControllerTest {
     @Test
     @DisplayName("🔴 四个动作端点（recognize / pack / ship / unpack）+ 一个读面都在工人路径下，且**不带** @RequirePermission")
     void endpointsAreWorkerScopedAndCarryNoMerchantPermissionCode() {
-        List<String> actions = List.of("recognize", "pack", "ship", "unpack", "read");
+        List<String> actions = List.of("recognize", "pack", "ship", "completeOutbound", "unpack", "read");
         for (String action : actions) {
             Method method = Arrays.stream(WorkerShipmentController.class.getDeclaredMethods())
                     .filter(m -> m.getName().equals(action))

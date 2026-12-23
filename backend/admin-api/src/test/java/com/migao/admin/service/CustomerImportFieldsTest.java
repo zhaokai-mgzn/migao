@@ -2,7 +2,7 @@
 
 package com.migao.admin.service;
 
-import com.migao.admin.dto.CustomerImportField;
+import com.migao.admin.dto.MigrationField;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -17,15 +17,15 @@ class CustomerImportFieldsTest {
     @Test
     void onlyExternalIdAndDisplayNameAreRequired() {
         assertThat(CustomerImportFields.ALL.stream()
-                .filter(CustomerImportField::required)
-                .map(CustomerImportField::key)
+                .filter(MigrationField::required)
+                .map(MigrationField::key)
                 .toList())
                 .containsExactly("externalId", "displayName");
     }
 
     @Test
     void keysAreUniqueAndLookupWorks() {
-        assertThat(CustomerImportFields.ALL).extracting(CustomerImportField::key).doesNotHaveDuplicates();
+        assertThat(CustomerImportFields.ALL).extracting(MigrationField::key).doesNotHaveDuplicates();
         assertThat(CustomerImportFields.byKey("phone")).isPresent();
         assertThat(CustomerImportFields.byKey("noSuchField")).isEmpty();
         assertThat(CustomerImportFields.isSupported("agentNotes")).isTrue();

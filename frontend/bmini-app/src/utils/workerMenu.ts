@@ -7,15 +7,20 @@
  * 后台勾了才该出现 / 才该消失的入口，在 bmini 工作台是**无条件渲染**的 ⇒ 那个开关对
  * `/b/` 与小程序**完全不生效**（只在 H5 `/w/` 生效）。工人看到的是「菜单怎么点都没变」。
  *
- * ## 三条口径（与 H5 `/w/` 既有语义同源，`frontend/worker-h5/src/render.mjs::effectivePages`）
+ * ## 三条口径（与 H5 `/w/` 既有语义同源，`frontend/bmini-app/report-h5/src/render.mjs::effectivePages`）
  *
  * 1. **页面键 = 后端 `WorkerPages` 的闭词表**（`report` / `piecework` / `order` / `cut_calc` /
  *    `shipment` / `to_ship` / `inspect` / `rework`）；端侧只按字符串消费，**不**自己发明键；
  *    🔴 `report` 仍是**后端**的页面键（`/w/` 的报工页可见性用它），但 **bmini 工作台已不再发射
- *    「扫码报工」入口**（2026-10-27 用户裁定，issue #7920：扫一扫交给微信 / 手机相机）——
- *    键还在，只是这一页的入口不在本菜单里；
+ *    「扫码报工」菜单行卡**（2026-10-27 用户裁定，issue #7920）—— 2026-12-17（#10022）扫码改由
+ *    端内扫码按钮承担；2026-12-18（#10063）改为**全局右下角悬浮「扫一扫」**
+ *    （`components/WorkerScanBar.tsx`，全工人页显示、裁高计算页除外；不是菜单项、也不受页面键门控）；
+ *    键还在，只是这一页的**菜单入口**不在本菜单里；
  * 2. 🔴 **fail-open**：读不到（网络 / 5xx / 非数组）或读到了空数组 ⇒ **按全开渲染**。
  *    把「开关没读到」变成「活干不了」是更坏的失败（工人手上那台设备是他的生产工具）；
+ *    🔴 **例外：`inspect`（质检）不 fail-open**（issue #10139，用户裁定「拥有质检权限的工人才能看到
+ *    质检模块」）：它是逐人授予的能力页（同时是服务端准入）⇒ 未显式读到这个键就**不显示**，
+ *    绝不因为配置没读到把质检放给所有工人；
  * 3. **显隐 ≠ 访问拦截**：菜单藏起来只是不显示入口，直接打开页面照旧可用（2026-09-29 用户裁定）。
  *
  * ## 无键的入口
@@ -27,7 +32,7 @@
 
 /** 后端 `WorkerPages` 的闭词表（本文件只**消费**；新增键以后端为准）。 */
 export const WORKER_MENU_KEYS = {
-  /** 报工（后端页面键；bmini 工作台已不发射该入口，扫码由微信 / 手机相机承担，issue #7920） */
+  /** 报工（后端页面键；bmini 工作台不发射**菜单行卡**，扫码由全局悬浮「扫一扫」承担，issue #7920 / #10022 / #10063） */
   report: 'report',
   /** 我的计件 */
   piecework: 'piecework',
@@ -93,8 +98,11 @@ export const REPRINT_PAGE_KEY = 'reprint'
  */
 export function visibleMenuKeys(pages: string[] | null | undefined, unread = false): Set<string> {
   const all = new Set<string>(Object.values(WORKER_MENU_KEYS))
-  if (unread) return all
-  if (!Array.isArray(pages) || pages.length === 0) return all
+  if (unread || !Array.isArray(pages) || pages.length === 0) {
+    // issue #10139：失败/空配置只放默认菜单类入口；质检（inspect）必须显式授予。
+    all.delete(WORKER_MENU_KEYS.inspect)
+    return all
+  }
   return new Set(pages.filter((key) => typeof key === 'string'))
 }
 

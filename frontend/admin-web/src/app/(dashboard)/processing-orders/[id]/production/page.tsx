@@ -21,6 +21,9 @@ import ProcessingOrderActions from '@/components/production/ProcessingOrderActio
 import QualityCheckPanel from '@/components/production/QualityCheckPanel'
 import PieceworkTable from '@/components/production/PieceworkTable'
 import CutPlanTable from '@/components/production/CutPlanTable'
+// 裁剪批次变更提示（issue #10385）：分配批次 ≠ 实际裁剪批次时让商家一眼看到
+import BatchChangeNotice from '@/components/production/BatchChangeNotice'
+import type { ProductionOperationsWithWorkLogs } from '@/lib/batch-change'
 // 加工费组合（= `processingItems[].name` 集合；超高/超宽/倒幅所在）—— 取值口径唯一一份（issue #7833）
 import { processingComboTextOfRows } from '@/lib/processing-combo'
 // 工艺规格（含「特殊选项」那一行）的**唯一**取值定义（设计 §4.9）—— 屏幕/纸面/订单详情同源
@@ -32,7 +35,6 @@ import type {
   ProcessingOrder,
   ProcessingOrderItem,
   ProcessingOrderSetRow,
-  ProductionOperations,
   StuckPointsReport,
 } from '@/types'
 
@@ -90,7 +92,7 @@ export default function ProcessingOrderProductionPage() {
   const router = useRouter()
   const { has: hasPermission } = usePermission()
   const [po, setPo] = useState<ProcessingOrder | null>(null)
-  const [operations, setOperations] = useState<ProductionOperations | null>(null)
+  const [operations, setOperations] = useState<ProductionOperationsWithWorkLogs | null>(null)
   const [piecework, setPiecework] = useState<PieceworkSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -513,6 +515,9 @@ export default function ProcessingOrderProductionPage() {
             )}
           </div>
 
+          {/* 裁剪批次变更提示（issue #10385）：只读展示报工流水的分配/实际批次差异 */}
+          <BatchChangeNotice workLogs={operations?.work_logs} />
+
           {/* 作业单状态动作（issue #7634）：从销售订单「作业单」块搬来 —— 发加工 / 开始加工 /
               加工完成 / 取消 只在生产侧发生，订单详情只读。 */}
           <div
@@ -685,13 +690,11 @@ export default function ProcessingOrderProductionPage() {
             <PieceworkTable summary={piecework} />
           </div>
 
-          {/* 「卡在哪」（切片 ③，issue #4776；设计 §6）：🔴 A 模式**只查「没开工」那一种**
-              （裁定②-3）—— 「开了没完」属 C 模式（未落码），不在本面板。
-              等待时长 = 上道 **done_at** 起算（不用 updated_at：它会被任何更新污染）。
-              阈值来源随响应给出（threshold_source）⇒「阈值从哪来」不静默。 */}
+          {/* 待开工（issue #9851：没有工序顺序 ⇒ 不再按「上道完成」判等待）：
+              等待时长 = 工序实例创建起算；阈值来源随响应给出（threshold_source）。 */}
           <div className="rounded-lg border border-neutral-200 bg-white p-5" data-testid="production-stuck-points">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-base font-medium text-neutral-900">卡在哪</h2>
+              <h2 className="text-base font-medium text-neutral-900">待开工</h2>
               <span className="text-xs text-neutral-500">
                 只看还没开工的单；<strong>等待超过 {stuckPoints?.threshold_hours ?? '—'} 小时</strong>就列在这里（
                 {stuckPoints?.threshold_source === 'history' ? '按历史中位数' : '按系统默认值'}）
@@ -713,7 +716,7 @@ export default function ProcessingOrderProductionPage() {
                 </p>
                 {(stuckPoints?.stuck_total ?? 0) === 0 ? (
                   <p className="text-sm text-neutral-500" data-testid="production-stuck-points-empty">
-                    没有「上道已交、这道没人扫」的工序
+                    没有「等待超过阈值、还没开工」的工序
                   </p>
                 ) : (
                   <ul className="space-y-2">
@@ -733,10 +736,7 @@ export default function ProcessingOrderProductionPage() {
                             {operationDisplayName(op) || '—'}
                           </span>
                           <span className="text-red-600">
-                            等了 {(row.stalled_hours ?? 0).toFixed(1)} 小时
-                            {row.predecessor?.done_at
-                              ? `（上道 ${formatFullDateTime(row.predecessor.done_at)} 完成）`
-                              : ''}
+                            已等待 {(row.stalled_hours ?? 0).toFixed(1)} 小时未开工
                           </span>
                         </li>
                       )

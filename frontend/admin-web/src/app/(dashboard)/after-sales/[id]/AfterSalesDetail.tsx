@@ -127,7 +127,7 @@ export default function AfterSalesDetailPage() {
   // `order:list`。默认岗位里两者总同时持有（客服/运营），但岗位权限页可以只给前者
   // ⇒ 那就是一个「看得见、点进去 403」的入口。⇒ 无 `order:list` 时订单号**照显、只是不再是入口**。
   const { has } = usePermission()
-  const canViewOrder = has('order:list')
+  const canViewOrder = has('order:view')
 
   const [ticket, setTicket] = useState<AfterSalesTicket | null>(null)
   const [loading, setLoading] = useState(true)

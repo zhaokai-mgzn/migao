@@ -38,6 +38,7 @@ const Taro = {
   hideLoading: jest.fn(),
   showModal: jest.fn(() => Promise.resolve({ confirm: true, cancel: false })),
   showActionSheet: jest.fn(() => Promise.resolve({ tapIndex: 0 })),
+  pageScrollTo: jest.fn(() => Promise.resolve()),
 
   // Login
   login: jest.fn(() => Promise.resolve({ code: 'mock_wx_code' })),

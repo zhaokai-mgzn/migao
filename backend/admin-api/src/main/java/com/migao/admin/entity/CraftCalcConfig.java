@@ -73,7 +73,7 @@ public class CraftCalcConfig {
     /** 兜底公式：{@code pleat} 韩褶公式（褶数法）/ {@code fullness} 褶倍数公式（倍数法） */
     private String defaultFormula;
 
-    /** **高方向**上下卷边合计（米；脚位+止口）；引擎默认 0.3（= 常量 {@code HEM_MARGIN}，issue #4976 包 1b） */
+    /** **高方向**上下卷边合计（米；脚位+止口）；引擎默认 0.03（= 常量 {@code HEM_MARGIN}；issue #9861 由 0.3 改为 0.03） */
     private BigDecimal hemMargin;
 
     /** 用料向上进位步长（米）；引擎默认 0.1 */

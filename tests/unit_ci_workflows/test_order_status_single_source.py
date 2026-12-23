@@ -79,10 +79,6 @@ CANONICAL_DEFINITIONS = tuple(
 NON_ORDER_STATUS_USAGES: dict[str, tuple[str, ...]] = {
     # 加工单（processing order）状态机：`cancelled` 是加工单的终态，与订单状态同名不同域。
     "service/ProcessingOrderService.java": (
-        '"generated", Set.of("issued", STATUS_IN_PROCESSING, "cancelled"),',
-        '"issued", Set.of(STATUS_IN_PROCESSING, "cancelled"),',
-        'STATUS_IN_PROCESSING, Set.of("completed", "cancelled"),',
-        '"cancelled", Set.of()',
         '"cancelled", "已取消"',
         'case "cancel": target = "cancelled"; break;',
     ),

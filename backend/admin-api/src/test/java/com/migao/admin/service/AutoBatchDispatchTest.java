@@ -1,4 +1,4 @@
-// case_ids: PR-086, PR-087
+// case_ids: PR-086, PR-087, PR-136
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -7,11 +7,13 @@ import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.dto.ProductionPoolViews;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
+import com.migao.admin.entity.Tenant;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ProcessingItemMapper;
 import com.migao.admin.mapper.ProcessingOrderMapper;
+import com.migao.admin.mapper.TenantMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -100,13 +102,17 @@ class AutoBatchDispatchTest {
     /** 批次台账（字段注入 ⇒ 显式装配，见 {@code realChainService()} 的同款理由）。 */
     @Mock
     private StockBatchConsumptionService stockBatchConsumptionService;
+    /** 企业设置「启用批量派单」开关（issue #10026）；仅在开关用例里注入（既有用例走兼容分支）。 */
+    @Mock
+    private TenantMapper tenantMapper;
 
     private ProcessingOrderService service;
 
     /** 三级降级里 {@code generate} 被调到的**逐次入参快照**（判定「调了什么」的证据）。 */
     private final List<Call> calls = new ArrayList<>();
 
-    private record Call(List<String> orderIds, Boolean pooled, String rule) {
+    private record Call(List<String> orderIds, List<String> assignmentItemIds, Boolean pooled,
+                        String rule) {
     }
 
     @BeforeEach
@@ -337,7 +343,7 @@ class AutoBatchDispatchTest {
         stubPool(List.of(order("o-bad", "ORD-BAD", 1, false, LocalDate.now())));
         // 三级尝试全部失败（真实形态：状态不对 / 已有加工单 / 无候选批次）
         doAnswer(inv -> {
-            note(inv.getArgument(0), inv.getArgument(5), inv.getArgument(4));
+            note(inv.getArgument(0), inv.getArgument(1), inv.getArgument(5), inv.getArgument(4));
             List<ProcessingOrderService.GenerateResult> out = new ArrayList<>();
             for (String id : inv.<List<String>>getArgument(0)) {
                 out.add(ProcessingOrderService.GenerateResult.fail(id, "FAKE", "夹具：派不出去", null));
@@ -367,6 +373,131 @@ class AutoBatchDispatchTest {
         assertThat(calls.get(2).rule()).as("③ = 不带规则（#5145 之前的缺省形态：不碰批次账）").isNull();
     }
 
+    // ─────────────────────────────────────────── 判据 1c：企业设置开关（#10026）
+
+    @Test
+    @DisplayName("🔴 批量派单开关默认关：订单创建事件 ⇒ 逐单直接下发加工（pooled=false、带自动批次规则、不判成批条件）")
+    void tenantSwitchDefaultOffDispatchesDirectlyOnOrderCreated() {
+        // 固定远未来日期：直派不看日期；同时避免在测试侧新增无参业务时间口径
+        stubPool(List.of(order("o-1", "ORD-1", 1, false, LocalDate.of(2099, 1, 1))));
+        stubGenerateOk();
+        // 缺省 = 关闭（Tenant.batchDispatchEnabled 为 null/false 都按关处理）
+        when(tenantMapper.selectById(TENANT)).thenReturn(Tenant.builder().id(TENANT).build());
+        ReflectionTestUtils.setField(service, "tenantMapper", tenantMapper);
+
+        ProcessingOrderService.AutoBatchOutcome outcome =
+                service.autoBatchDispatch(TENANT, PoolChangeNotifier.TRIGGER_ORDER_CREATED);
+
+        assertThat(outcome.enabled()).as("直接下发腿真的跑了").isTrue();
+        assertThat(calls).as("🔴 创建即派：一张单一次 generate（不做跨单合并）").hasSize(1);
+        assertThat(calls.get(0).orderIds()).containsExactly("o-1");
+        assertThat(calls.get(0).pooled()).as("直派 = 逐单、池化关闭").isFalse();
+        assertThat(calls.get(0).rule())
+                .as("直派也要按自动批次规则分配批次（#10136：传 null ⇒ 未指定批次的行不补位、批号恒空）")
+                .isEqualTo(ProcessingOrderService.AUTO_BATCH_DEFAULT_ASSIGNMENT_RULE);
+        assertThat(calls.get(0).assignmentItemIds())
+                .as("🔴 光传规则不够：buildDesignations 在 assignments 为空时直接返回 ⇒ 规则永远到不了"
+                        + " suggestedBatchNo（#10416，生产 20261222-0002 布料批次 —）。"
+                        + "直派必须像成批/兜底腿一样传逐行占位（batchNo 留空，由规则补位）")
+                .containsExactly("i-1");
+        assertThat(outcome.reasons()).anySatisfy(reason -> assertThat(reason).contains("direct_dispatch"));
+    }
+
+    @Test
+    @DisplayName("🔴 直派带规则失败（无可用批次）⇒ 三级降级后不带规则仍派单成功（不卡单）")
+    void directDispatchFallsBackWithoutRuleWhenBatchAssignmentFails() {
+        stubPool(List.of(order("o-1", "ORD-1", 1, false, LocalDate.of(2099, 1, 1))));
+        when(tenantMapper.selectById(TENANT)).thenReturn(Tenant.builder().id(TENANT).build());
+        ReflectionTestUtils.setField(service, "tenantMapper", tenantMapper);
+        doAnswer(inv -> {
+            String rule = inv.getArgument(4);
+            List<ProcessingOrderService.GenerateResult> out = new ArrayList<>();
+            for (String id : inv.<List<String>>getArgument(0)) {
+                out.add(rule == null
+                        ? ProcessingOrderService.GenerateResult.ok(id, "JG-PLAIN")
+                        : ProcessingOrderService.GenerateResult.fail(id, "NO_BATCH", "没有可满足的批次", null));
+            }
+            return out;
+        }).when(service).generate(anyList(), anyList(), any(), any(), any(), any());
+
+        ProcessingOrderService.AutoBatchOutcome outcome =
+                service.autoBatchDispatch(TENANT, PoolChangeNotifier.TRIGGER_ORDER_CREATED);
+
+        assertThat(outcome.dispatchedOrderNos())
+                .as("带规则两次失败后，降级为不带规则仍成功派单（不卡单）")
+                .containsExactly("JG-PLAIN");
+        assertThat(outcome.failures()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("🔴 类级守卫：三条自动派单腿（成批 / 直派 / 兜底）都必须把规则与逐行 assignments 传给 generate")
+    void allAutoDispatchLegsPassPolicyRule() {
+        // 一条腿漏 assignments ⇒ buildDesignations 早返回 ⇒ 规则被静默丢掉（#10416 的形态）。
+        // 这里把三条腿各跑一次，逐次断言「有规则 + 有逐行占位」。
+        stubGenerateOk();
+
+        // ① 直派（批量派单关闭 + 订单创建事件）
+        stubPool(List.of(order("o-1", "ORD-1", 1, false, LocalDate.of(2020, 1, 1))));
+        when(tenantMapper.selectById(TENANT)).thenReturn(Tenant.builder().id(TENANT).build());
+        ReflectionTestUtils.setField(service, "tenantMapper", tenantMapper);
+        service.autoBatchDispatch(TENANT, PoolChangeNotifier.TRIGGER_ORDER_CREATED);
+
+        // ② 成批（显式策略；不经租户开关分支）
+        service.autoBatchDispatch(TENANT, "t", policy(80, "0.2", "3", 7));
+
+        // ③ 兜底（到期扫描）
+        service.autoBatchDispatchDue(TENANT, "due_scan", policy(80, "0.2", "30", 7));
+
+        assertThat(calls).as("三条腿各派一次").hasSize(3);
+        for (Call call : calls) {
+            assertThat(call.rule())
+                    .as("漏规则 ⇒ 未指定批次的行不补位、批号恒空")
+                    .isEqualTo(ProcessingOrderService.AUTO_BATCH_DEFAULT_ASSIGNMENT_RULE);
+            assertThat(call.assignmentItemIds())
+                    .as("漏逐行 assignments ⇒ buildDesignations 早返回，规则同样到不了 suggestedBatchNo"
+                            + "（#10416）")
+                    .containsExactly("i-1");
+        }
+    }
+
+    @Test
+    @DisplayName("🔴 批量派单开关开启：订单创建先入池（不自动成批），后续事件按既有成批条件执行")
+    void tenantSwitchOnKeepsBatchFlowAndCreationDoesNotAutoBatch() {
+        when(tenantMapper.selectById(TENANT)).thenReturn(
+                Tenant.builder().id(TENANT).batchDispatchEnabled(true).build());
+        ReflectionTestUtils.setField(service, "tenantMapper", tenantMapper);
+        stubPool(List.of(order("o-1", "ORD-1", 1, false, LocalDate.of(2099, 1, 1))));
+        when(stockBatchConsumptionService.remaining(eq(TENANT), eq(MATERIAL_PRODUCT), eq(null), eq(false)))
+                .thenReturn(List.of(batch("PC-ON", "3", "3")));
+        stubGenerateOk();
+
+        ProcessingOrderService.AutoBatchOutcome created =
+                service.autoBatchDispatch(TENANT, PoolChangeNotifier.TRIGGER_ORDER_CREATED);
+        assertThat(created.enabled()).as("订单创建事件在批量派单模式下不自动成批").isFalse();
+        assertThat(calls).as("先入池，等批量派单页/后续事件").isEmpty();
+
+        ProcessingOrderService.AutoBatchOutcome later =
+                service.autoBatchDispatch(TENANT, PoolChangeNotifier.TRIGGER_ORDER_CONFIRMED);
+        assertThat(later.enabled()).isTrue();
+        assertThat(calls).hasSize(1);
+        assertThat(calls.get(0).pooled()).as("开启批量派单 ⇒ 仍走既有成批路径").isTrue();
+        assertThat(calls.get(0).rule()).isEqualTo(ProcessingOrderService.AUTO_BATCH_DEFAULT_ASSIGNMENT_RULE);
+    }
+
+    @Test
+    @DisplayName("🔴 批量派单开关关闭：到期扫描不再替商家做批量兜底（零读零写）")
+    void dueScanIsSkippedWhenTenantSwitchIsOff() {
+        when(tenantMapper.selectById(TENANT)).thenReturn(
+                Tenant.builder().id(TENANT).batchDispatchEnabled(false).build());
+        ReflectionTestUtils.setField(service, "tenantMapper", tenantMapper);
+
+        ProcessingOrderService.AutoBatchOutcome outcome = service.autoBatchDispatchDue(TENANT);
+
+        assertThat(outcome.enabled()).isFalse();
+        verifyNoInteractions(orderMapper, orderItemMapper, processingOrderMapper,
+                stockBatchConsumptionService);
+    }
+
     // ─────────────────────────────────────────── 夹具
 
     /**
@@ -393,8 +524,16 @@ class AutoBatchDispatchTest {
                 .with(fillRatio, converge, minBatch, cycleDays);
     }
 
-    private void note(List<String> orderIds, Object pooled, Object rule) {
-        calls.add(new Call(List.copyOf(orderIds), (Boolean) pooled, (String) rule));
+    private void note(List<String> orderIds, Object assignments, Object pooled, Object rule) {
+        List<String> itemIds = new ArrayList<>();
+        if (assignments instanceof List<?> rows) {
+            for (Object row : rows) {
+                if (row instanceof com.migao.admin.dto.ProcessingOrderGenerateRequest.BatchAssignment a) {
+                    itemIds.add(a.getItemId());
+                }
+            }
+        }
+        calls.add(new Call(List.copyOf(orderIds), List.copyOf(itemIds), (Boolean) pooled, (String) rule));
     }
 
     /** 池夹具：确认支付态、无活跃加工单、每张单一行（物料 = 商品 × SKU）。 */
@@ -407,7 +546,7 @@ class AutoBatchDispatchTest {
     private void stubGenerateOk() {
         AtomicInteger seq = new AtomicInteger();
         doAnswer(inv -> {
-            note(inv.getArgument(0), inv.getArgument(5), inv.getArgument(4));
+            note(inv.getArgument(0), inv.getArgument(1), inv.getArgument(5), inv.getArgument(4));
             List<ProcessingOrderService.GenerateResult> out = new ArrayList<>();
             for (String id : inv.<List<String>>getArgument(0)) {
                 out.add(ProcessingOrderService.GenerateResult.ok(id, "JG-" + seq.incrementAndGet()));

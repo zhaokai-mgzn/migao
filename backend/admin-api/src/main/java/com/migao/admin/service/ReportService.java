@@ -28,7 +28,7 @@ import java.util.List;
  *       报表化只需加合计与分组，但那要新增分组读面）。</li>
  * </ul>
  *
- * <h3>口径声明（黄金策的「页面上下文」把本类 javadoc 当**唯一真值源**引用，issue #7376）</h3>
+ * <h3>口径声明（生意管家的「页面上下文」把本类 javadoc 当**唯一真值源**引用，issue #7376）</h3>
  * <p>四张报表共用四条口径：</p>
  * <ol>
  *   <li><b>合计 = 明细之和</b>（同一份函数复算，不写第二条聚合 SQL）；</li>
@@ -78,6 +78,7 @@ public class ReportService {
      */
     public OrderMarginReportView orderMargins(String startDate, String endDate, String scopeOwnerId) {
         LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>()
+                .isNull(Order::getVoidedAt)
                 .orderByDesc(Order::getCreatedAt)
                 .last("LIMIT " + MAX_ROWS);
         if (StringUtils.hasText(scopeOwnerId)) {
@@ -256,6 +257,7 @@ public class ReportService {
     public com.migao.admin.dto.StaffPerformanceView staffPerformance(String startDate, String endDate,
                                                                     String scopeOwnerId) {
         LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>()
+                .isNull(Order::getVoidedAt)
                 .orderByDesc(Order::getCreatedAt)
                 .last("LIMIT " + MAX_ROWS);
         if (StringUtils.hasText(scopeOwnerId)) {
@@ -336,6 +338,7 @@ public class ReportService {
         List<com.migao.admin.entity.ProductionWorkLog> scrapLogs = new ArrayList<>();
         for (com.migao.admin.entity.ProductionWorkLog log : productionWorkLogMapper.selectList(
                 new LambdaQueryWrapper<com.migao.admin.entity.ProductionWorkLog>()
+                        .isNull(com.migao.admin.entity.ProductionWorkLog::getVoidedAt)
                         .in(com.migao.admin.entity.ProductionWorkLog::getWorkType, "rework", "scrap"))) {
             if (!inWindow(workDay(log), from, to)) {
                 continue;
@@ -494,6 +497,7 @@ public class ReportService {
         java.util.List<com.migao.admin.entity.ProductionWorkLog> logs =
                 productionWorkLogMapper.selectList(
                         new LambdaQueryWrapper<com.migao.admin.entity.ProductionWorkLog>()
+                                .isNull(com.migao.admin.entity.ProductionWorkLog::getVoidedAt)
                                 .in(com.migao.admin.entity.ProductionWorkLog::getWorkType, "rework", "scrap"));
         java.util.List<com.migao.admin.entity.FinanceTransaction> refunds =
                 financeTransactionMapper.selectList(

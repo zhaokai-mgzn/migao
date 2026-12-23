@@ -8,7 +8,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 // ============ 公共 Mocks ============
 
@@ -206,14 +206,19 @@ describe('搜索区域左对齐 — 无居中 CSS 类', () => {
     it('flex 布局搜索容器 className 不含 mx-auto / justify-center / text-center', async () => {
       const { default: AfterSalesPage } = await import('@/app/(dashboard)/after-sales/page')
       const { container } = render(<AfterSalesPage />)
+      // issue #10218：售后页筛选区默认收起（#7388 原语），先展开再检查内部栅格的对齐口径。
+      fireEvent.click(await screen.findByTestId('search-panel-toggle'))
       const el = await waitForSearchContainer('after-sales', container)
       assertNoCenterClasses(el.className)
       // 🔴 issue #7116：售后页筛选区已由裸 `div.flex.flex-wrap` 迁到共享原语 `SearchPanel`
       // ⇒ 内层不再是那个 flex 容器，而是**单一栅格**（`grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4`）。
       // 判据意图不变（「筛选区内部也不许有居中类」），锚点换成新结构里那个栅格。
-      const innerGrid = el.querySelector('.grid')
-      expect(innerGrid).toBeTruthy()
-      assertNoCenterClasses(innerGrid!.className)
+      const innerGrid = await waitFor(() => {
+        const grid = el.querySelector('.grid')
+        if (!grid) throw new Error('筛选区内部栅格未渲染')
+        return grid as HTMLElement
+      })
+      assertNoCenterClasses(innerGrid.className)
     })
   })
 

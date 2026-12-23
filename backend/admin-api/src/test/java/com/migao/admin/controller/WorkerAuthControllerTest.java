@@ -74,7 +74,7 @@ class WorkerAuthControllerTest {
         // 真 WorkerTenantResolver + mock TenantMapper：解析优先级/切分口径必须测真实现（mock 掉就测不到）
         WorkerAuthController controller = new WorkerAuthController(
                 workerSessionService,
-                new WorkerTenantResolver(new TenantDomainResolver(), tenantMapper));
+                new WorkerTenantResolver(new TenantDomainResolver("migaozn.com"), tenantMapper));
         // 显式装 Validator：standaloneSetup 默认不校验 @Valid（不装的话「空工号/PIN」会穿到服务层，
         // 断言 400 就变成假绿/假红 —— 本仓最忌的「门禁看起来在跑其实没跑」）
         mockMvc = MockMvcBuilders.standaloneSetup(controller)

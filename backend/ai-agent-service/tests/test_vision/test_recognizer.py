@@ -24,10 +24,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 from langchain_core.messages import AIMessage
 
+from app.vision.hint import HINT_DELIMITER_CLOSE, HINT_DELIMITER_OPEN
 from app.vision.recognizer import (
     FIELD_MARKER,
     build_messages,
     extract_fields,
+    extract_line_items,
     recognize,
 )
 from app.vision.targets import REFERENCE_KEYS, TARGET_FIELDS
@@ -97,7 +99,7 @@ class TestExtractFieldsProduct:
     def test_product_fixture_maps_to_an_exact_field_table(self):
         fields = extract_fields("product", PRODUCT_VISION_FIXTURE)
         # 🔴 issue #6386：`name` / `description` **不再**出现在识别字段表里
-        #（它们是文案、不是图上的事实 ⇒ 改由 `[黄金策解读]` 给；真正的守卫在
+        #（它们是文案、不是图上的事实 ⇒ 改由 `[生意管家解读]` 给；真正的守卫在
         # tests/test_vision/test_copy_vs_infer.py）——所以这张表从 7 格缩到 5 格。
         assert [(f["key"], f["label"], f["value"], f["source"]) for f in fields] == [
             ("color", "颜色", "3610-28 奶茶色", FIELD_MARKER),
@@ -142,6 +144,8 @@ class TestExtractFieldsOrder:
             ("open_count", "打开方式", None, None),
             ("style", "款式", None, None),
             ("processing_items", "加工项", None, None),
+            # 2026-12-15（issue #9688 D-4）：图上写明的整单备注 —— 本夹具没写 ⇒ 整格留空
+            ("remark", "备注", None, None),
         ]
 
     def test_order_side_is_stricter_than_product_side_on_the_same_confidence(self):
@@ -190,8 +194,8 @@ class TestExtractFieldsOrderSize:
 
     判据（issue #5349 判据 3 + 「不确定的宁可不填」）：
 
-    1. 🔴 手写单常见的 `2.8×2.4` **没写明哪个是宽哪个是高**，而约定**不统一**
-       ⇒ **两个尺寸格都留空 + 给理由**，**不猜顺序**（猜错 = 成品尺寸反了 ⇒ 米数错 ⇒ 钱错）；
+    1. 🔴 手写单常见的 `2.8×2.4` **没写明哪个是宽哪个是高**：用户裁定 2026-12-06
+       ⇒ **订单侧按「宽 × 高」默认顺序**（先宽后高）拆到两格；只有**一个数 / 越界**才留空；
     2. 值必须是**规范十进制串**（`2.80 米` → `2.8`）—— 前端数字框吃的是 `Number(value)`，
        原文带中文单位 ⇒ `NaN` ⇒ 推导链 fail-closed（页面看着"填了"、实际不推）；
     3. 读不出唯一一个数 / 超出合理量程 ⇒ 留空。
@@ -208,17 +212,41 @@ class TestExtractFieldsOrderSize:
         )
         return next(f for f in extract_fields("order", payload) if f["key"] == key)
 
-    @pytest.mark.parametrize("raw", ["2.8×2.4", "2.8*2.4", "2.8 x 2.4", "宽高 2.8/2.4"])
-    def test_undirected_pair_is_never_guessed_into_one_axis(self, raw):
-        """`2.8×2.4` ⇒ 两个尺寸格都留空（**不猜顺序**），理由必须说清是方向问题。"""
-        for key in ("curtain_width", "curtain_height"):
-            field = self._field(key, raw)
-            assert field["value"] is None
-            assert field["source"] is None
-            assert field["reason"] == (
-                f"「{raw}」没写明哪一个是宽、哪一个是高（手写单的宽高顺序约定不统一）"
-                "⇒ 宁可不填，请手工填「帘宽」「帘高」"
-            )
+    @pytest.mark.parametrize(
+        "raw,expected_width,expected_height",
+        [
+            ("2.8×2.4", "2.8", "2.4"),
+            ("2.8*2.4", "2.8", "2.4"),
+            ("2.8 x 2.4", "2.8", "2.4"),
+            ("宽高 2.8/2.4", "2.8", "2.4"),
+            ("2.3×2.5", "2.3", "2.5"),
+        ],
+    )
+    def test_undirected_pair_defaults_to_first_width_second_height(
+        self, raw, expected_width, expected_height
+    ):
+        """没写方向的成对写法 ⇒ 按「**宽 × 高**」默认顺序拆两格（用户裁定 2026-12-06）。"""
+        # 从哪一格喂进成对写法都一样：两格都按默认顺序拆开
+        width = self._field("curtain_width", raw)
+        height = self._field("curtain_height", raw)
+        assert (width["value"], height["value"]) == (expected_width, expected_height)
+        assert width["source"] == height["source"] == FIELD_MARKER
+
+    def test_pair_with_an_out_of_range_dimension_leaves_both_empty(self):
+        """成对里任一数越界 ⇒ 不套默认顺序（`28` 米不是窗帘）⇒ 两格都留空。"""
+        width = self._field("curtain_width", "28×2.4")
+        height = self._field("curtain_height", "28×2.4")
+        assert width["value"] is None
+        assert height["value"] is None
+
+    def test_explicit_single_value_wins_over_a_pair_in_the_other_cell(self):
+        payload = json.dumps({"fields": {
+            "curtain_width": {"value": "2.8×2.4", "confidence": 0.95},
+            "curtain_height": {"value": "2.5", "confidence": 0.95},
+        }}, ensure_ascii=False)
+        fields = {f["key"]: f["value"] for f in extract_fields("order", payload)}
+        assert fields["curtain_width"] == "2.8"
+        assert fields["curtain_height"] == "2.5"
 
     @pytest.mark.parametrize(
         "raw,expected",
@@ -251,14 +279,12 @@ class TestExtractFieldsOrderSize:
         assert field["value"] is None
         assert field["reason"] == f"「{raw}」不在帘宽 / 帘高的合理量程（0.2~20.0 米）内 ⇒ 宁可不填"
 
-    def test_size_shape_gate_runs_before_the_confidence_gate(self):
-        """**很自信地**抄成对写法也要拦（与手机号闸同一个位置：置信度闸之前）。
-
-        理由：形状错 ⇒ 下游一定错（尺寸错 ⇒ 米数错 ⇒ 钱错），置信度高只说明"抄得清楚"。
-        """
-        field = self._field("curtain_width", "2.8×2.4", confidence=0.99)
-        assert field["value"] is None
-        assert "置信度" not in field["reason"]
+    def test_undirected_pair_is_split_even_at_high_confidence(self):
+        """置信度再高也不影响「宽 × 高」默认拆分（拆出来是单值，不再有方向不明）。"""
+        width = self._field("curtain_width", "2.8×2.4", confidence=0.99)
+        height = self._field("curtain_height", "2.8×2.4", confidence=0.99)
+        assert (width["value"], height["value"]) == ("2.8", "2.4")
+        assert "置信度" not in (width["reason"] or "")
 
     def test_product_side_is_untouched_by_the_order_side_size_guard(self):
         """商品侧的 `door_width` 不套这条闸（它的门幅是**商品属性**，不是窗帘成品尺寸）。"""
@@ -303,11 +329,11 @@ class TestCustomerCraftRequestsPassThrough:
         assert field["value"] == raw
         assert field["source"] == FIELD_MARKER
 
-    def test_size_shape_gate_is_untouched(self):
-        """反向自证：新增三格**没有**动到尺寸闸（同一段解析代码里）。"""
+    def test_size_pair_default_is_untouched(self):
+        """反向自证：新增三格**没有**动到尺寸的「宽 × 高」默认（同一段解析代码里）。"""
         field = self._field("curtain_width", "2.8×2.4")
-        assert field["value"] is None
-        assert "宽" in field["reason"]
+        assert field["value"] == "2.8"
+        assert field["source"] == FIELD_MARKER
 
 
 class TestMarker:
@@ -470,19 +496,113 @@ class TestBuildMessages:
         assert "customer_phone" in prompt
         assert "door_width" not in prompt
 
+
+class TestMerchantHintInVisionPrompt:
+    """「补充一句」必须真进**识别**提示词（issue #9673），且只作消歧上下文。"""
+
+    HINT = "客厅用，韩褶，遮光"
+
+    def test_hint_is_fenced_into_the_vision_prompt(self):
+        msgs = build_messages("order", ["https://oss.example.com/a.jpg"], hint=self.HINT)
+        prompt = msgs[0].content[0]["text"]
+        assert f"{HINT_DELIMITER_OPEN}{self.HINT}{HINT_DELIMITER_CLOSE}" in prompt
+        # 只当消歧上下文：不许据此补图上没有的内容 / 不许提置信度（「不得」在提示词里加粗，故按语义段断言）
+        assert "据此补图上没有的内容" in prompt
+        assert "据此提高置信度" in prompt
+        # 原有铁律不许被 hint 顶掉（hint 是上下文，不是第二个指令源）
+        assert "只抄图上**确实写明**的内容" in prompt
+        assert "宁可不填，不要猜" in prompt
+
+    def test_no_hint_keeps_the_prompt_free_of_the_merchant_block(self):
+        msgs = build_messages("order", ["https://oss.example.com/a.jpg"])
+        prompt = msgs[0].content[0]["text"]
+        assert HINT_DELIMITER_OPEN not in prompt
+        assert "商家自己写的补充要求" not in prompt
+
+    def test_hint_over_the_limit_is_rejected_not_truncated(self):
+        with pytest.raises(ValueError) as err:
+            build_messages("order", ["https://oss.example.com/a.jpg"], hint="遮" * 201)
+        assert "200" in str(err.value) or "长" in str(err.value)
+
+    def test_non_string_hint_is_rejected(self):
+        with pytest.raises(ValueError):
+            build_messages("order", ["https://oss.example.com/a.jpg"], hint=123)
+
+    @pytest.mark.asyncio
+    async def test_recognize_threads_the_hint_to_the_vision_prompt(self):
+        stub = VisionStub('{"fields": {}}')
+        with stub.install():
+            await recognize("order", ["https://oss.example.com/a.jpg"], hint=self.HINT)
+        prompt = stub.sent_content()[0]["text"]
+        assert f"{HINT_DELIMITER_OPEN}{self.HINT}{HINT_DELIMITER_CLOSE}" in prompt
+
+    def test_fence_delimiters_have_exactly_one_definition(self):
+        """类级元守卫（铁律 8）：围栏串只许定义一处 —— 两处各写一份必然漂移。"""
+        hits = sorted(
+            p.name
+            for p in VISION_DIR.glob("*.py")
+            if "HINT_DELIMITER_OPEN =" in p.read_text(encoding="utf-8")
+        )
+        assert hits == ["hint.py"]
+
+
+class TestLineItems:
+    """多行手写单的**行级结构**（issue #9677）—— 只产出看得清的行，看不清的格留 null。"""
+
+    PAYLOAD = """{"fields": {"customer_name": {"value": "张三", "confidence": 0.95}},
+      "line_items": [
+        {"name": "客厅", "quantity": "1套", "width": "2.8米", "height": "2.6米"},
+        {"name": "卧室", "quantity": null, "width": "2.8×2.4", "height": null},
+        {"quantity": "2套", "width": "3.0", "height": "2.7"}
+      ]}"""
+
+    def test_prompt_asks_for_line_items_only_on_the_order_target(self):
+        order_prompt = build_messages("order", ["https://oss.example.com/a.jpg"])[0].content[0]["text"]
+        product_prompt = build_messages("product", ["https://oss.example.com/a.jpg"])[0].content[0]["text"]
+        assert '"line_items"' in order_prompt
+        assert "整行不产出" in order_prompt
+        assert "line_items" not in product_prompt
+        # 单值字段也给「宽 × 高」默认（与行级同一口径）；商品侧没有这个语义
+        assert "宽 × 高" in order_prompt
+        assert "宽 × 高" not in product_prompt
+
+    def test_rows_without_a_name_are_dropped_and_pairs_default_to_width_times_height(self):
+        rows = extract_line_items("order", self.PAYLOAD)
+        # 第三行没有 name（不知道在说哪套帘）⇒ 整行丢掉；
+        # 第二行「2.8×2.4」没标方向 ⇒ 按「宽 × 高」默认顺序（用户裁定 2026-12-06）
+        assert [r["name"] for r in rows] == ["客厅", "卧室"]
+        assert rows[0] == {"name": "客厅", "quantity": "1", "width": "2.8", "height": "2.6"}
+        assert rows[1] == {"name": "卧室", "quantity": None, "width": "2.8", "height": "2.4"}
+
+    def test_non_order_targets_have_no_line_items(self):
+        assert extract_line_items("product", self.PAYLOAD) == []
+
+    @pytest.mark.asyncio
+    async def test_recognize_can_include_line_items_and_defaults_to_three_keys(self):
+        stub = VisionStub(self.PAYLOAD)
+        with stub.install():
+            with_items = await recognize(
+                "order", ["https://oss.example.com/a.jpg"], include_line_items=True
+            )
+        assert [r["name"] for r in with_items["line_items"]] == ["客厅", "卧室"]
+
+        stub = VisionStub(self.PAYLOAD)
+        with stub.install():
+            default = await recognize("order", ["https://oss.example.com/a.jpg"])
+        # 默认**不加键**：`/vision/recognize` 的返回体恰好三键（既有判据）
+        assert "line_items" not in default
+
+
 # ══════════════════════════════════════════════════════════════════════════════════
 # 发货侧 target（issue #5648）：识别「订单行 / 商品标签上的文字」
 # ══════════════════════════════════════════════════════════════════════════════════
 
 
 def _shipment_vision_json(**overrides) -> str:
-    """固定夹具：钉住 vision 对**发货侧**那 5 格的输出（模型被换了也不会让本组失真）。"""
+    """固定夹具：钉住 vision 对**发货侧**那 2 格的输出（成品出库单 + 物流面单）。"""
     fields = {
-        "order_no": {"value": "ORD-20260926-0001", "confidence": 0.97, "reason": None},
-        "product_name": {"value": "雪尼尔遮光窗帘", "confidence": 0.95, "reason": None},
-        "quantity": {"value": "10.00 米", "confidence": 0.95, "reason": None},
-        "width": {"value": "2.80 米", "confidence": 0.95, "reason": None},
-        "height": {"value": "2.40 米", "confidence": 0.95, "reason": None},
+        "order_no": {"value": "20261217324790001", "confidence": 0.97, "reason": None},
+        "tracking_no": {"value": "SA26121813107001", "confidence": 0.95, "reason": None},
     }
     fields.update(overrides)
     return json.dumps({"fields": fields}, ensure_ascii=False)
@@ -494,59 +614,22 @@ def _cell(target: str, key: str, raw_text: str) -> dict:
 
 
 class TestExtractFieldsShipment:
-    """发货侧字段表（issue #5648）：键名与订单行既有列**逐字同名**，缺值不猜。"""
+    """发货侧字段表（issue #10104）：只认成品出库单的订单号 + 物流面单的运单号；缺值不猜。"""
 
     def test_shipment_fixture_maps_to_an_exact_field_table(self):
         table = extract_fields("shipment", _shipment_vision_json())
-        assert [c["key"] for c in table] == [
-            "order_no", "product_name", "quantity", "width", "height",
-        ]
+        assert [c["key"] for c in table] == ["order_no", "tracking_no"]
         assert [c["value"] for c in table] == [
-            "ORD-20260926-0001", "雪尼尔遮光窗帘", "10", "2.8", "2.4",
+            "20261217324790001", "SA26121813107001",
         ]
         assert all(c["source"] == FIELD_MARKER for c in table)
 
-    def test_shipment_quantity_must_be_a_single_positive_number(self):
-        """数量硬闸（放在置信度闸**之前**）：读不出唯一一个正数 ⇒ 留空 + 给理由。"""
-        for raw, why in (("10 或 12", "两个候选"), ("0", "非正"), ("-3", "非正"), ("看不清", "无数字")):
-            cell = _cell("shipment", "quantity", _shipment_vision_json(
-                quantity={"value": raw, "confidence": 0.99, "reason": None}))
-            assert cell["value"] is None, f"「{raw}」（{why}）不得被填进实发数量"
-            assert cell["source"] is None
-            assert cell["reason"], "留空必须给得出理由（不编造）"
-
-    def test_a_negative_number_is_never_read_as_a_positive_one(self):
-        """🔴 同族加固（先写测试才暴露的形态）：`_SIZE_NUMBER_RE` 只认数字本体 ⇒ `-3` 会被读成 `3`，
-        而「正数闸」`amount <= 0` 对它是**恒真**的。尺寸侧同一个洞（`-2.8` → `2.8`，
-        量程闸 0.2~20 同样恒真）⇒ 两处一起挡。
-        """
-        cell = _cell("shipment", "quantity", _shipment_vision_json(
-            quantity={"value": "-3", "confidence": 0.99, "reason": None}))
-        assert cell["value"] is None
-        assert "负" in cell["reason"]
-
-        size = _cell("shipment", "width", _shipment_vision_json(
-            width={"value": "-2.8", "confidence": 0.99, "reason": None}))
-        assert size["value"] is None
-        assert "负" in size["reason"]
-
-    def test_shipment_quantity_is_normalised_to_a_plain_decimal(self):
-        cell = _cell("shipment", "quantity", _shipment_vision_json(
-            quantity={"value": "约 12.00 米左右", "confidence": 0.95, "reason": None}))
-        assert cell["value"] == "12"
-
-    def test_shipment_quantity_shape_gate_runs_before_the_confidence_gate(self):
-        """「很自信地抄错」也要留空 —— 形状闸必须在置信度闸之前。"""
-        cell = _cell("shipment", "quantity", _shipment_vision_json(
-            quantity={"value": "10 或 12", "confidence": 1.0, "reason": None}))
-        assert cell["value"] is None
-
-    def test_shipment_size_reuses_the_direction_disambiguation(self):
-        """`2.8×2.4` 这种没写明方向的写法在发货侧同样**不猜顺序**（同一份 `_normalise_size`）。"""
-        cell = _cell("shipment", "width", _shipment_vision_json(
-            width={"value": "2.8×2.4", "confidence": 0.99, "reason": None}))
-        assert cell["value"] is None
-        assert "宽" in cell["reason"] or "方向" in cell["reason"]
+    def test_shipment_tracking_no_is_copied_verbatim(self):
+        """运单号原样抄（含字母前缀），不猜、不改写。"""
+        cell = _cell("shipment", "tracking_no", _shipment_vision_json(
+            tracking_no={"value": "SA26121813107001", "confidence": 0.99, "reason": None}))
+        assert cell["value"] == "SA26121813107001"
+        assert cell["source"] == FIELD_MARKER
 
     def test_shipment_side_is_stricter_than_the_order_side(self):
         """同一个 0.88 的置信度：订单侧留、发货侧弃（阈值 0.90 > 0.85）。"""
@@ -557,11 +640,19 @@ class TestExtractFieldsShipment:
         assert "0.9" in cell["reason"]
 
     def test_shipment_low_confidence_is_left_empty_with_a_reason(self):
-        cell = _cell("shipment", "product_name", _shipment_vision_json(
-            product_name={"value": "雪尼尔遮光窗帘", "confidence": 0.5, "reason": None}))
+        cell = _cell("shipment", "tracking_no", _shipment_vision_json(
+            tracking_no={"value": "SA26121813107001", "confidence": 0.5, "reason": None}))
         assert cell["value"] is None
         assert cell["source"] is None
         assert "发货侧" in cell["reason"]
+
+    def test_shipment_missing_tracking_no_is_left_empty(self):
+        """面单没拍到 / 认不出 ⇒ 留空（页面据此提示工人手输，不编一个号）。"""
+        cell = _cell("shipment", "tracking_no", _shipment_vision_json(
+            tracking_no={"value": None, "confidence": 0.0, "reason": "图上没有运单号"}))
+        assert cell["value"] is None
+        assert cell["source"] is None
+        assert cell["reason"]
 
     def test_model_may_not_invent_a_field_outside_the_schema(self):
         """模型多给的键一律丢弃（字段面是**固定**的整张表，不是"识别到什么返回什么"）。"""
@@ -570,14 +661,17 @@ class TestExtractFieldsShipment:
             "qty": {"value": "999", "confidence": 1.0, "reason": None},
         }}, ensure_ascii=False)
         assert [c["key"] for c in extract_fields("shipment", raw)] == [
-            "order_no", "product_name", "quantity", "width", "height",
+            "order_no", "tracking_no",
         ]
 
     def test_build_messages_carries_the_shipment_schema(self):
         msgs = build_messages("shipment", ["https://cdn/label.jpg"])
         text = msgs[0].content[0]["text"]
-        for key in ("order_no", "product_name", "quantity", "width", "height"):
+        for key in ("order_no", "tracking_no"):
             assert key in text
+        # 旧的五格不再出现在提示词里（否则模型仍会往外报这些噪声格）
+        for stale in ("product_name", "curtain_width"):
+            assert stale not in text
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -586,7 +680,7 @@ class TestExtractFieldsShipment:
 class TestReferenceOnlyFields:
     """订单侧明细低置信度时**不丢原文**：商家要据此听到「图上写的型号在目录里查不到」。
 
-    背景（用户 2026-10-08 实证）：同一张手写单，黄金策会话说得出「型号在店里查不到」，
+    背景（用户 2026-10-08 实证）：同一张手写单，生意管家会话说得出「型号在店里查不到」，
     建单页却只有一句「商品明细：未识别」—— 因为内核把 0.75 的原文连值带字一起丢了，
     页面连「拿什么去查目录」都没有。
 

@@ -36,6 +36,7 @@ class KfOutboxSenderTest {
     private KfChannelMapper channelMapper;
     private KfAccessTokenService tokenService;
     private WechatKfClient client;
+    private KfMediaStore mediaStore;
     private KfOutboxSender sender;
 
     @BeforeEach
@@ -45,8 +46,30 @@ class KfOutboxSenderTest {
         channelMapper = mock(KfChannelMapper.class);
         tokenService = mock(KfAccessTokenService.class);
         client = mock(WechatKfClient.class);
+        mediaStore = mock(KfMediaStore.class);
         sender = new KfOutboxSender(outboxMapper, remoteMapper, channelMapper, tokenService, client,
-                new ObjectMapper(), 120);
+                mediaStore, new ObjectMapper(), 120);
+    }
+
+    @Test
+    @DisplayName("图片消息：先上传临时素材取 media_id，再 send_msg(image)（issue #9628）")
+    void sendsImage() {
+        when(outboxMapper.claimDue(any(), anyInt(), anyString())).thenReturn(List.of(
+                KfOutbox.builder().id(11L).tenantId(1L).sessionId("s1").msgid("m3")
+                        .parts("[{\"type\":\"image\",\"content\":\"out/a.jpg\"}]").build()));
+        when(remoteMapper.selectBySessionId("s1"))
+                .thenReturn(KfSessionRemote.builder().sessionId("s1").openKfid("wk").externalUserid("wm").build());
+        when(channelMapper.selectByOpenKfid("wk")).thenReturn(KfChannel.builder().corpId("corp").build());
+        when(tokenService.token(any(KfChannel.class))).thenReturn("tok");
+        when(mediaStore.read(1L, "out/a.jpg")).thenReturn(new byte[]{1, 2, 3});
+        when(client.uploadMedia(eq("tok"), eq("image"), eq("a.jpg"), eq("image/jpeg"), any(byte[].class)))
+                .thenReturn("mid-1");
+        when(client.sendImage("tok", "wk", "wm", "mid-1", "m3")).thenReturn("m3");
+
+        assertThat(sender.sendOnce()).isEqualTo(1);
+
+        verify(client).sendImage("tok", "wk", "wm", "mid-1", "m3");
+        verify(outboxMapper).markAccepted(11L, "m3");
     }
 
     @Test

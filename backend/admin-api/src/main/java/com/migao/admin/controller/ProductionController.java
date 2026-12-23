@@ -1,8 +1,10 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.security.RequirePermission;
+import com.migao.admin.security.TenantOwnedResource;
 import com.migao.admin.worker.WorkerIdentity;
 import com.migao.admin.service.ClientRequestIdService;
 import com.migao.admin.service.OrderLogisticsWriter;
@@ -12,6 +14,7 @@ import com.migao.admin.service.OrderShipmentService;
 import com.migao.admin.service.OrderStatusTransitions;
 import com.migao.admin.service.ProcessingOrderService;
 import com.migao.admin.service.ProductionOperationCommandService;
+import com.migao.admin.service.ProductionOperationDefinitionService;
 import com.migao.admin.service.ProductionOperationPositionCommandService;
 import com.migao.admin.service.ProductionOperationQueryService;
 import com.migao.admin.service.ProductionInstanceRepricingService;
@@ -20,6 +23,7 @@ import com.migao.admin.service.ProcessingFeeQueryService;
 import com.migao.admin.service.ProductionRoutingCommandService;
 import com.migao.admin.service.ProductionRoutingReadService;
 import com.migao.admin.service.ProductionScanService;
+import com.migao.admin.service.ProductionOptionCatalogService;
 import com.migao.admin.service.ProductionService;
 import com.migao.admin.service.ProductionStuckPointService;
 import com.migao.admin.service.ProductionTodoService;
@@ -98,6 +102,10 @@ public class ProductionController {
     private final ProcessingOrderService processingOrderService;
     /** 生命周期族的实现点（issue #8681，P2-1e 第六批）：门面 {@code shipWithLogistics} 转发已退休，本控制器直连实现点。 */
     private final OrderLifecycleService orderLifecycleService;
+
+    /** 特殊选项目录配置面（V258，issue #10393）：字段注入，既有 standalone 测试装配不动。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    private ProductionOptionCatalogService productionSpecialOptionService;
 
     /**
      * 幂等键单一实现（issue #6157）：本控制器的 {@code /ship} 与工人侧三条写面**共用**它
@@ -178,6 +186,13 @@ public class ProductionController {
     private ProductionOperationPositionCommandService productionOperationPositionCommandService;
 
     /**
+     * 新工序定义读 / 写面（V249，issue #10181）：生产装配下所有工序目录与价目端点走它；
+     * 保留字段注入（required=false）以不扩既有 standalone 测试装配（Spring 生产装配必非 null）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionOperationDefinitionService productionOperationDefinitionService;
+
+    /**
      * 扫码解析 + 工序推断（切片 ①，issue #4698）。
      *
      * <p>与上面几条同款用字段注入：本类构造签名被 {@code ProductionControllerTest} 的 standaloneSetup
@@ -234,8 +249,9 @@ public class ProductionController {
      * 存量单（生成于「生成即实例化」之前，工序实例与 qr_token 双空）由此获得恢复路径；
      * 对已有实例的单仍是**幂等空操作**（不重插行、不清零 done_qty、token 复用）。</p>
      */
+    @AuditLog(action = "instantiate", resourceType = "production")
     @PostMapping("/orders/{orderId}/instantiate")
-    @RequirePermission("production:execute")
+    @RequirePermission(value = "production:manage", legacy = {"production:execute"})
     public ApiResponse<Map<String, Object>> instantiate(@PathVariable String orderId,
                                                         @RequestBody(required = false) Map<String, Object> body) {
         return ApiResponse.success(productionService.instantiate(
@@ -314,8 +330,9 @@ public class ProductionController {
      * {@code com.migao.admin.shipment.ShipmentInvariantGuardTest} 的「事务边界 ⇄ 三步写序」组）。</p>
      */
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
+    @AuditLog(action = "ship", resourceType = "production")
     @PostMapping("/orders/{orderId}/ship")
-    @RequirePermission("production:execute")
+    @RequirePermission(value = "production:manage", legacy = {"production:execute"})
     public ApiResponse<Map<String, Object>> ship(
             @PathVariable String orderId,
             @RequestBody Map<String, String> body,
@@ -471,6 +488,7 @@ public class ProductionController {
      *
      * <p>撤销后 qr_token 置空 ⇒ 已打印的码立即失效；再次 instantiate 时重新生成。</p>
      */
+    @AuditLog(action = "revoke_qr_token", resourceType = "production")
     @PostMapping("/orders/{orderId}/qr-token/revoke")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> revokeQrToken(@PathVariable String orderId) {
@@ -493,6 +511,7 @@ public class ProductionController {
      * 工序库改价后一点「重新生成」就会软删旧实例、把 {@code done_qty} 清零 ⇒ 静默清掉该单的计件工资
      * （计件 = Σ 合格数 × 单价 × 系数）⇒ **不得**复用它实现本入口。</p>
      */
+    @AuditLog(action = "regenerate_qr_token", resourceType = "production")
     @PostMapping("/orders/{orderId}/qr-token/regenerate")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> regenerateQrToken(@PathVariable String orderId) {
@@ -508,6 +527,7 @@ public class ProductionController {
      * （{@code print_count} 落库）⇒ 由写码把守。⚠️ 与「方法级覆盖」同批补的是**岗位授权** ——
      * 打印按钮今天对客服/销售/财务可见 ⇒ 该写码已授予这四个岗位（有效权限集合逐值不变）。</p>
      */
+    @AuditLog(action = "print", resourceType = "production")
     @PostMapping("/orders/{orderId}/print")
     @RequirePermission("production:execute")
     public ApiResponse<Map<String, Object>> printOrder(@PathVariable String orderId) {
@@ -607,8 +627,9 @@ public class ProductionController {
      * （响应多一个 {@code replayed:true}）。无键 ⇒ 原路径逐字不变（向后兼容未升级的调用方）。
      * 与下单/建工单复用**同一套** {@link ClientRequestIdService}（同一张表、同一种占位语义）。</p>
      */
+    @AuditLog(action = "report", resourceType = "production")
     @PostMapping("/orders/{orderId}/operations/{operationId}/report")
-    @RequirePermission("production:execute")
+    @RequirePermission(value = "production:manage", legacy = {"production:execute"})
     public ApiResponse<Map<String, Object>> report(
             @PathVariable String orderId,
             @PathVariable String operationId,
@@ -699,6 +720,7 @@ public class ProductionController {
      * （{@code filled=0} 时为 {@code null}），可交给回滚端点撤销。**幂等**：重复调用第二次
      * {@code filled=0}，不产生新账行。</p>
      */
+    @AuditLog(action = "reprice", resourceType = "production")
     @PostMapping("/orders/{orderId}/repricing")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> repriceUnpricedInstances(@PathVariable String orderId) {
@@ -715,6 +737,7 @@ public class ProductionController {
      * 之后被改过或已重新实例化的行**永远**不被回滚。**幂等**：重复回滚 ⇒ {@code reverted=0}。
      * 响应 {@code {batch_id, reverted, skipped, hint}}。</p>
      */
+    @AuditLog(action = "rollback_repricing", resourceType = "production")
     @PostMapping("/repricing/{batchId}/rollback")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> rollbackRepricing(@PathVariable String batchId) {
@@ -727,14 +750,19 @@ public class ProductionController {
     /**
      * 工序库（按分组/排序的工序目录，含计件单价与开始标记；{@code is_must_finish} 键**保留但恒 false**，#4961）
      * GET /api/admin/production/operations-catalog
+     *
+     * <p>{@code include_disabled=true}（issue #9825）⇒ 停用工序也返回（每项带 {@code status}），
+     * 供商家管理面显式标出「已停用」；默认 false = 只回活跃工序，既有消费者行为不变。</p>
      */
     // issue #5291：这两个**读**端点改挂生产域读码 `production:view`
     //（Agent 侧 operation_catalog_query 同码；写面端点一律不变）。
     @GetMapping("/operations-catalog")
     @RequirePermission("production:view")
-    public ApiResponse<Map<String, Object>> operationsCatalog() {
-        return ApiResponse.success(
-                productionOperationQueryService.catalog(TenantContext.getTenantId()));
+    public ApiResponse<Map<String, Object>> operationsCatalog(
+            @RequestParam(name = "include_disabled", defaultValue = "false") boolean includeDisabled) {
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.catalog(TenantContext.getTenantId(), includeDisabled)
+                : productionOperationQueryService.catalog(TenantContext.getTenantId(), includeDisabled));
     }
 
     /**
@@ -779,8 +807,9 @@ public class ProductionController {
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> updateOperation(@PathVariable String id,
                                                             @RequestBody Map<String, Object> body) {
-        return ApiResponse.success(productionOperationCommandService.update(
-                id, body, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.update(id, body, TenantContext.getTenantId())
+                : productionOperationCommandService.update(id, body, TenantContext.getTenantId()));
     }
 
     /**
@@ -789,8 +818,8 @@ public class ProductionController {
      *
      * <p>软删 {@code deleted=1}（不物理删：历史报工/工序实例仍引用它）。三条护栏**一次报全**
      * （422 + {@code error.details}）：① 被活跃路线主线引用（按逻辑名或变体名命中，给路线名）；
-     * ② 被活跃 {@code production_route_rules} 的 {@code operation}/{@code after_operation} 命中
-     * （给触发名）；③ 被矩阵行引用（该变体对应的**全部** {@code (逻辑名, 部位)} 格中任一
+     * ② 被活跃 {@code production_route_rules} 的 {@code operation} 命中（issue #9851：规则无锚点，
+     * 给触发名）；③ 被矩阵行引用（该变体对应的**全部** {@code (逻辑名, 部位)} 格中任一
      * {@code applicable=true}，给部位）。已软删 ⇒ <b>200 幂等 no-op</b>。</p>
      *
      * <p>⚠️ 本端点**行为一字不变**（不含「一键摘格」）—— 一键语义在
@@ -799,20 +828,23 @@ public class ProductionController {
     @DeleteMapping("/operations/{id}")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> deleteOperation(@PathVariable String id) {
-        return ApiResponse.success(
-                productionOperationCommandService.delete(id, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.delete(id, TenantContext.getTenantId(), false)
+                : productionOperationCommandService.delete(id, TenantContext.getTenantId()));
     }
 
     /**
      * **一键「设为不做并删除」**（issue #4665 A；用户实测「无法删除，而且没有地方设置做于不做」）
      * DELETE /api/admin/production/operations/{id}/detach-and-delete
      *
-     * <p>删除的前置（把受影响的矩阵格设为不做）**系统自己做**：同一事务里先摘格
-     * （{@code applicable=false} + 价清空）再软删工序 + **级联软删矩阵行**（#4665 C：删干净），
-     * 响应多两个键 {@code detached_positions} / {@code deleted_positions}（各摘/删了几个格，如实报数）。</p>
+     * <p>删除的前置（把受影响的矩阵格设为不做、引用它的适用条件规则）**系统自己做**：同一事务里先摘格
+     * （{@code applicable=false} + 价清空）、软删目标/锚点指向它的活跃规则，再软删工序 +
+     * **级联软删矩阵行**（#4665 C：删干净），响应多三个键 {@code detached_positions} /
+     * {@code deleted_positions} / {@code deleted_rules}（各摘/删了几个格、几条规则，如实报数）。</p>
      *
-     * <p><b>护栏不放宽</b>：护栏①主线 / ②规则<b>照样拦</b>（主线涉及车间顺序，必须人工确认），
-     * 且<b>先判护栏、后摘格</b> ⇒ 被拦时一格都不摘、一行都不删；只有护栏③变成可一键满足。</p>
+     * <p><b>护栏不放宽</b>：护栏①主线<b>照样拦</b>（主线涉及车间顺序，必须人工确认），
+     * 且<b>先判护栏、后摘格/删规则</b> ⇒ 被拦时一格都不摘、一条规则都不删；护栏②（活跃规则）与
+     * 护栏③（矩阵格是「做」）变成可一键满足（issue #9847）。</p>
      *
      * <p><b>为什么是独立端点而不是给 {@code DELETE /{id}} 加查询参数</b>：`DELETE /{id}` 那条路径下
      * 另有一个既有软删写面（{@code tests/unit_ci_workflows/test_logic_delete_write_shape.py} 的锚点
@@ -822,8 +854,9 @@ public class ProductionController {
     @DeleteMapping("/operations/{id}/detach-and-delete")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> detachAndDeleteOperation(@PathVariable String id) {
-        return ApiResponse.success(
-                productionOperationCommandService.deleteDetaching(id, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.delete(id, TenantContext.getTenantId(), true)
+                : productionOperationCommandService.deleteDetaching(id, TenantContext.getTenantId()));
     }
 
     /**
@@ -841,7 +874,9 @@ public class ProductionController {
     @PostMapping("/operations")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> createOperation(@RequestBody Map<String, Object> body) {
-        return ApiResponse.success(productionOperationCommandService.create(body, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.create(body, TenantContext.getTenantId())
+                : productionOperationCommandService.create(body, TenantContext.getTenantId()));
     }
 
     // ══════════════════════════ 工艺路线写面（issue #4308 P1）══════════════════════════
@@ -1101,6 +1136,24 @@ public class ProductionController {
     }
 
     /**
+     * 新建一道工序的价目行（issue #9845）
+     * POST /api/admin/production/operation-positions
+     * body: {logical_name: string, unit_price?: number|null}
+     *
+     * <p><b>用途</b>：工序库里有这道工序、但没有任何价目行（如「配料」）—— 补一行
+     * {@code position='通用'}（V102 塌缩终态）、默认未定价（{@code unit_price=null}，**≠ 0 元**）。
+     * 同一 (租户, 逻辑名) 已有未删价目行 ⇒ <b>422</b>（不静默造第二行）；工序库里没有这道工序 ⇒ <b>422</b>。
+     * 响应与 {@code GET /operation-positions} 的<b>单行同构</b>（前端同一个类型渲染）。</p>
+     */
+    @PostMapping("/operation-positions")
+    @RequirePermission("processing:manage")
+    public ApiResponse<Map<String, Object>> createOperationPosition(@RequestBody Map<String, Object> body) {
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.createPriceRow(body, TenantContext.getTenantId())
+                : productionOperationPositionCommandService.create(body, TenantContext.getTenantId()));
+    }
+
+    /**
      * 矩阵格**就地改价**（issue #4587 ② = 母单 #4586 包A；去部位化 = issue #4937 / O1）
      * PUT /api/admin/production/operation-positions/{id}
      * body: {unit_price?: number|null}
@@ -1132,16 +1185,35 @@ public class ProductionController {
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> updateOperationPosition(@PathVariable String id,
                                                                     @RequestBody Map<String, Object> body) {
-        return ApiResponse.success(productionOperationPositionCommandService.update(
-                id, body, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.updatePrice(id, body, TenantContext.getTenantId())
+                : productionOperationPositionCommandService.update(id, body, TenantContext.getTenantId()));
+    }
+
+    /**
+     * DELETE /api/admin/production/operation-positions/{id}
+     *
+     * <p><b>残留价目行的清理出口</b>（issue #9830 / #9837）：只有「它挂的那道工序已经不在工序库里」
+     * 的行才允许删（判据 = 读面 {@code positionRowView} 解析不到 {@code variant_operation_id}，
+     * 含已停用的工序同样解析得到 ⇒ 一律不许从这里删）。仍在库里的工序 ⇒ <b>422 + 可行动 hint</b>，
+     * 一行都不落库；行不存在 / 跨租户 / 已软删 ⇒ 404。</p>
+     *
+     * <p>软删（{@code deleted=1} + {@code updated_at}），不物理删 —— 与删工序同口径，可回溯。</p>
+     */
+    @DeleteMapping("/operation-positions/{id}")
+    @RequirePermission("processing:manage")
+    public ApiResponse<Map<String, Object>> deleteOperationPosition(@PathVariable String id) {
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.deletePriceRow(id, TenantContext.getTenantId())
+                : productionOperationPositionCommandService.deleteOrphan(id, TenantContext.getTenantId()));
     }
 
     /**
      * 规则区（工艺变体 ∪ 特殊选项 = **26 条**）
      * GET /api/admin/production/route-rules
      *
-     * <p>响应 {@code data} = 11 键（见 {@code ProductionRoutingReadService}），按 {@code (priority, id)}
-     * 稳定排序。只返回路线编排档（{@code insert}/{@code remove}）：计件系数档（{@code action='factor'}）
+     * <p>响应 {@code data} = 规则数组（每项 8 键，见 {@code ProductionRoutingReadService#ruleView}），
+     * 按 {@code id} 稳定排序（issue #9851 起规则无优先级）。只返回路线编排档（{@code insert}/{@code remove}）：计件系数档（{@code action='factor'}）
      * 不在此端点（P3 统一规则区不呈现系数）。{@code customer_unit_price}（元/套）只对
      * {@code trigger_kind='option'} 有意义，{@code null} = 未定价（**≠ 0 元**）。
      * {@code operation} / {@code logical_name} 成对给出**逻辑工序名**（issue #4642 读时归一，
@@ -1176,8 +1248,9 @@ public class ProductionController {
      * 新建**条件工序规则**（issue #4616 起**通用化**；issue #4570 建立本端点）
      * POST /api/admin/production/route-rules
      *
-     * <p>请求体：{@code {trigger_kind?, trigger_value, action?, operation, after_operation?, position?,
-     * priority?, customer_unit_price?}}。</p>
+     * <p>请求体：{@code {trigger_kind?, trigger_value, action?, operation, position?,
+     * customer_unit_price?}}（issue #9851：{@code after_operation}/{@code priority} 即使传入也被忽略，
+     * 路线是无序工序集合）。</p>
      *
      * <ul>
      *   <li>{@code trigger_kind} ∈ <b>闭词表</b> {@code craft}（工艺）/ {@code option}（特殊选项）/
@@ -1187,8 +1260,8 @@ public class ProductionController {
      *       加工项目录；option ⇒ 可新建）⇒ 不存在/已停用 ⇒ <b>422</b> 逐条理由；</li>
      *   <li>{@code customer_unit_price}（元/套）<b>只允许 {@code trigger_kind='option'}</b>
      *       —— craft / 加工项按工序单价**计件**（给工人），两套账不互读，带价 ⇒ 422；</li>
-     *   <li>{@code action} ∈ {@code insert}/{@code remove}（缺省 {@code insert}）；{@code operation} /
-     *       {@code after_operation} = <b>逻辑工序名</b>（必须在该租户工序库里存在）；</li>
+     *   <li>{@code action} ∈ {@code insert}/{@code remove}（缺省 {@code insert}）；{@code operation} =
+     *       <b>逻辑工序名</b>（必须在该租户工序库里存在）；</li>
      *   <li>同一条「kind + 触发值 + 动作 + 目标工序」已存在 ⇒ <b>409</b>。</li>
      * </ul>
      *
@@ -1215,5 +1288,72 @@ public class ProductionController {
     public ApiResponse<Map<String, Object>> deleteRouteRule(@PathVariable String id) {
         return ApiResponse.success(
                 productionRoutingCommandService.deleteRouteRule(id, TenantContext.getTenantId()));
+    }
+
+    /**
+     * 特殊选项配置列表（V258，issue #10393）：按语义名合并布/纱派生族。
+     * GET /api/admin/production/special-options
+     *
+     * <p>每项：{@code key}（展示名）/ {@code names}（全部 join key）/ {@code customer_unit_price}
+     * （null = 未定价或组内多价）/ {@code price_mixed} / {@code order_enabled} /
+     * {@code wash_label_print}。只读面，前端配置面板与订单页/水洗唛共用这一份目录。</p>
+     */
+    @GetMapping("/special-options")
+    @RequirePermission("production:view")
+    public ApiResponse<List<Map<String, Object>>> specialOptions() {
+        return ApiResponse.success(
+                productionSpecialOptionService.list(TenantContext.getTenantId()));
+    }
+
+    /**
+     * 新增特殊选项（issue #10435）
+     * POST /api/admin/production/special-options
+     *
+     * <p>可写字段：{@code name}（必填，语义名；布/纱族自动展开为派生键两行）、
+     * {@code customer_unit_price}（≥ 0 且最多两位小数，空 = 未定价）、
+     * {@code order_enabled}（默认 true）、{@code wash_label_print}（默认 false）。
+     * 同名有效选项已存在 ⇒ 409；校验失败 ⇒ 422 逐条理由。返回新增后的分组视图。</p>
+     */
+    @AuditLog(action = "create_special_option", resourceType = "production")
+    @PostMapping("/special-options")
+    @RequirePermission("processing:manage")
+    public ApiResponse<Map<String, Object>> createSpecialOption(@RequestBody Map<String, Object> body) {
+        return ApiResponse.success(productionSpecialOptionService.create(
+                TenantContext.getTenantId(), body));
+    }
+
+    /**
+     * 删除特殊选项（issue #10435）
+     * DELETE /api/admin/production/special-options/{id}（{@code id} = 语义名）
+     *
+     * <p>整组软删，同时软删引用它的路线规则与适用条件（避免下一次同步把选项复活）。
+     * 历史订单不受影响。不存在 / 跨租户 / 已软删 ⇒ 404；响应 {@code {key, deleted:true}}。</p>
+     */
+    @AuditLog(action = "delete_special_option", resourceType = "production")
+    @DeleteMapping("/special-options/{id}")
+    @RequirePermission("processing:manage")
+    @TenantOwnedResource("special-option")
+    public ApiResponse<Map<String, Object>> deleteSpecialOption(@PathVariable String id) {
+        return ApiResponse.success(productionSpecialOptionService.delete(
+                TenantContext.getTenantId(), id));
+    }
+
+    /**
+     * 改特殊选项配置（部分更新，V258，issue #10393）
+     * PUT /api/admin/production/special-options/{id}（{@code id} = 语义名，如「余料带回」）
+     *
+     * <p>{@code id} 是语义名，整组一起改。可写字段：
+     * {@code order_enabled} / {@code wash_label_print}（布尔）、{@code customer_unit_price}
+     * （≥ 0 且最多两位小数，null/空串 = 未定价）。对客价会同步写回该选项的全部现存路线规则，
+     * 避免下一次规则同步用旧价覆盖；不存在/跨租户 ⇒ 404；非法字段/值 ⇒ 422 逐条理由。</p>
+     */
+    @AuditLog(action = "update_special_option", resourceType = "production")
+    @PutMapping("/special-options/{id}")
+    @RequirePermission("processing:manage")
+    @TenantOwnedResource("special-option")
+    public ApiResponse<Map<String, Object>> updateSpecialOption(@PathVariable String id,
+                                                                @RequestBody Map<String, Object> body) {
+        return ApiResponse.success(productionSpecialOptionService.update(
+                TenantContext.getTenantId(), id, body));
     }
 }

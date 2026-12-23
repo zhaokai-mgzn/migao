@@ -11,7 +11,7 @@ import org.springframework.util.StringUtils;
  * 而**给人看的名字**曾直接拿机器键顶上 ⇒ 商家在「物料」列看到的是
  * {@code a61daac33e1a49974577d3ca81c4500b|SD07演示-2.8-8141273}。
  *
- * <p>两个读面（智能派单 {@code ProductionPoolViews.PoolGroup}、省料看板
+ * <p>两个读面（批量派单 {@code ProductionPoolViews.PoolGroup}、省料看板
  * {@code SavingMetricViews.SavedGroup}）都要这个人话名字。**若各写一份**，两处的
  * 缺值口径、分隔符、回退文案迟早漂成两套语义 —— 而这类漂移在页面上很难看出来
  * ⇒ 组装口径**只有这一份**（本类），两个读面都调它。</p>

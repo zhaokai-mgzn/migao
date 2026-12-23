@@ -72,6 +72,12 @@ public class AuditLogAdvice {
     private static final Pattern PHONE = Pattern.compile("(?<!\\d)1[3-9]\\d{9}(?!\\d)");
     private static final Pattern EMAIL = Pattern.compile("[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}");
 
+    /** JSON 级敏感键（DTO 字段路径）：Map 分支按 key 打码，DTO 分支只能按 JSON 键名打码。 */
+    private static final Pattern JSON_SECRET = Pattern.compile(
+            "(\"(?:password|oldpassword|newpassword|confirmpassword|pin|code|verifycode|smscode|"
+                    + "token|accesstoken|refreshtoken|authorization|secret|credential|privatekey)\"\\s*:\\s*)\"[^\"]*\"",
+            Pattern.CASE_INSENSITIVE);
+
     private final AuditLogService auditLogService;
     private final MeterRegistry meterRegistry;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -186,9 +192,10 @@ public class AuditLogAdvice {
             }
             return copy;
         }
-        // 其它 DTO：转成字符串（Jackson 不可序列化时退回 String.valueOf，绝不因审计抛异常）
+        // 其它 DTO：先 Jackson 序列化，再按**键名**做 JSON 级打码 —— DTO 里的 password 字段
+        // 不走 Map 分支，只做 PII 打码会把明文写进审计（issue #9608 的实测缺陷）。
         try {
-            return truncate(maskPii(objectMapper.writeValueAsString(value)));
+            return truncate(maskJsonSecrets(maskPii(objectMapper.writeValueAsString(value))));
         } catch (Exception e) {
             return truncate(maskPii(String.valueOf(value)));
         }
@@ -209,6 +216,11 @@ public class AuditLogAdvice {
 
     private static boolean isSensitiveKey(String key) {
         return SENSITIVE_KEYS.contains(key.toLowerCase(Locale.ROOT).replace("_", ""));
+    }
+
+    /** 把 JSON 里敏感键的字符串值替换成 `***`（保留键名，便于审计看清「哪个字段被改」）。 */
+    private static String maskJsonSecrets(String json) {
+        return JSON_SECRET.matcher(json).replaceAll("$1\"***\"");
     }
 
     private static String maskPii(String text) {

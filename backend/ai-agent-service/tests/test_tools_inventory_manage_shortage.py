@@ -115,7 +115,7 @@ class TestActionWiring:
         assert "material_shortage" in tool.parameters["properties"]["action"]["enum"]
         assert "material_shortage" in tool.description
         # 权限码沿用库存域读码（契约 v1：与库存台账/批次看板/低库存同码）
-        assert tool.required_permissions == ["product:list"]
+        assert tool.required_permissions == ["product:view"]
 
     def test_description_follows_repo_format_and_keeps_low_stock_alert_alive(self, tool):
         """description 四段式齐全；反例说清何时**不该**用它；⛔ 不得宣告 `low_stock_alert` 已废弃。"""

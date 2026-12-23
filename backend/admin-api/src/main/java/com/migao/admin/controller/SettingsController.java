@@ -14,6 +14,7 @@ import com.migao.admin.mapper.TenantMapper;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.security.SecurityUser;
 import com.migao.admin.service.AuditLogService;
+import com.migao.admin.service.PaymentQrcodeImageService;
 import com.migao.admin.security.RequirePermission;
 import com.migao.admin.support.LoginIdentifiers;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -23,8 +24,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -51,6 +55,7 @@ public class SettingsController {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final com.migao.admin.mapper.TenantPaymentQrcodeMapper paymentQrcodeMapper;
+    private final PaymentQrcodeImageService paymentQrcodeImageService;
 
     // ==================== 基本设置 ====================
 
@@ -77,6 +82,7 @@ public class SettingsController {
         settings.put("logo", tenant.getLogo());         // 企业 Logo（可能为空）
         settings.put("notificationEnabled", Boolean.TRUE.equals(tenant.getNotificationEnabled()));
         settings.put("notificationEmail", tenant.getNotificationEmail());
+        settings.put("batchDispatchEnabled", Boolean.TRUE.equals(tenant.getBatchDispatchEnabled()));
         settings.put("code", tenant.getCode());
         settings.put("industry", tenant.getIndustry());
         settings.put("status", tenant.getStatus());
@@ -97,6 +103,7 @@ public class SettingsController {
      * 「编码可由管理员设置」必然带来的，属预期行为（不是缺陷），但不该让人意外。</p>
      */
     @RequirePermission("system:manage")
+    @com.migao.admin.audit.AuditLog(action = "update", resourceType = "settings")
     @PutMapping("/api/admin/settings")
     public ApiResponse<Map<String, Object>> updateSettings(@RequestBody Map<String, Object> data) {
         Long tenantId = TenantContext.getTenantId();
@@ -162,6 +169,15 @@ public class SettingsController {
             tenant.setNotificationEmail(finalEmail);
         }
 
+        // 启用批量派单（issue #10026；V242）：默认关闭。关闭 ⇒ 订单创建后直接下发加工；
+        // 开启 ⇒ 订单进入批量派单流程。true 才开（null/缺省/其它值一律落 false）。
+        if (data.containsKey("batchDispatchEnabled")) {
+            Object val = data.get("batchDispatchEnabled");
+            boolean enabled = Boolean.TRUE.equals(val) || "true".equalsIgnoreCase(String.valueOf(val));
+            wrapper.set("batch_dispatch_enabled", enabled);
+            tenant.setBatchDispatchEnabled(enabled);
+        }
+
         // 企业编码（issue #5485）：管理员可设置 —— 它同时是员工登录标识的后半段。
         // 校验口径的唯一实现点 = LoginIdentifiers（格式 / 保留字），这里只补「全平台唯一」。
         // 🔴 不变式：**校验只作用于变更**。管理员在「企业基础信息」**原样保存**时，任何**存量编码**
@@ -208,6 +224,7 @@ public class SettingsController {
         settings.put("logo", tenant.getLogo());
         settings.put("notificationEnabled", Boolean.TRUE.equals(tenant.getNotificationEnabled()));
         settings.put("notificationEmail", tenant.getNotificationEmail());
+        settings.put("batchDispatchEnabled", Boolean.TRUE.equals(tenant.getBatchDispatchEnabled()));
         settings.put("code", tenant.getCode());
         settings.put("industry", tenant.getIndustry());
         settings.put("status", tenant.getStatus());
@@ -247,6 +264,7 @@ public class SettingsController {
      *
      * PUT /api/admin/tenant/ai-config
      */
+    @com.migao.admin.audit.AuditLog(action = "update_ai_config", resourceType = "settings")
     @PutMapping("/api/admin/tenant/ai-config")
     @RequirePermission("system:manage")  // 审计 07 P1-4: AI 配置属系统设置，补权限门槛
     public ApiResponse<TenantAiConfig> updateAiConfig(@RequestBody TenantAiConfig config) {
@@ -308,6 +326,14 @@ public class SettingsController {
         if (config.getQuickReplies() != null) {
             existing.setQuickReplies(config.getQuickReplies());
         }
+        // issue #9784：C 端开闸开关此前**没有落库分支**（前端/接口传了也不保存）——
+        // 与金额上限同批补；漏这条时页面上关掉再打开会回弹成默认值。
+        if (config.getAiOrderingEnabled() != null) {
+            existing.setAiOrderingEnabled(config.getAiOrderingEnabled());
+        }
+        if (config.getMemoryEnabled() != null) {
+            existing.setMemoryEnabled(config.getMemoryEnabled());
+        }
 
         tenantAiConfigMapper.updateById(existing);
         return ApiResponse.success(existing);
@@ -324,6 +350,7 @@ public class SettingsController {
      * **调用方自己**（userId 取自 SecurityContext，无 userId 入参），任何「有 system:manage
      * 才能改自己密码」的口径都会让普通员工永远改不了密码。
      */
+    @com.migao.admin.audit.AuditLog(action = "change_password", resourceType = "settings")
     @PutMapping("/api/admin/settings/password")
     public ApiResponse<Void> changePassword(@RequestBody ChangePasswordRequest request) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -372,6 +399,54 @@ public class SettingsController {
         return ApiResponse.success(result);
     }
 
+    // ==================== 操作日志（全量审计，issue #9628）====================
+
+    /**
+     * 查询操作日志（全量审计面）
+     *
+     * <p>GET /api/admin/settings/audit-logs?page=1&size=20&amp;action=create&amp;resourceType=order
+     * &amp;userId=u-1&amp;start=2026-12-05T00:00:00%2B08:00&amp;end=...</p>
+     *
+     * <p>与 {@code login-logs} 的分工：那个是「登录」单一动作的固定视图；本端点给**全量**审计面
+     * （登录 / 登出 / 各业务写操作），并支持按动作 / 资源 / 操作人 / 时间范围筛选。</p>
+     *
+     * <p>边界：{@code size} 夹到 1~100 —— 审计表只增不减，不允许一次拉全；
+     * 时间格式错 ⇒ 422（**不静默忽略筛选**，否则用户会以为「这段时间没有记录」）。</p>
+     */
+    @RequirePermission("system:manage")
+    @GetMapping("/api/admin/settings/audit-logs")
+    public ApiResponse<PageResponse<AuditLog>> getAuditLogs(
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "20") long size,
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String resourceType,
+            @RequestParam(required = false) String userId,
+            @RequestParam(required = false) String start,
+            @RequestParam(required = false) String end,
+            @RequestParam(defaultValue = "false") boolean failedOnly) {
+        Long tenantId = TenantContext.getTenantId();
+        long safePage = Math.max(page, 1);
+        long safeSize = Math.min(Math.max(size, 1), 100);
+        log.info("查询操作日志: tenantId={}, page={}, size={}, action={}, resourceType={}",
+                tenantId, safePage, safeSize, action, resourceType);
+        return ApiResponse.success(auditLogService.getAuditLogPage(
+                safePage, safeSize, action, resourceType, userId,
+                parseAuditTime(start), parseAuditTime(end), tenantId, failedOnly));
+    }
+
+    /** ISO-8601 时间（如 `2026-12-05T10:00:00+08:00`）；空 ⇒ null；格式错 ⇒ 422。 */
+    private OffsetDateTime parseAuditTime(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(value);
+        } catch (DateTimeParseException e) {
+            throw BusinessException.validationError(
+                    "时间格式不正确（需 ISO-8601，如 2026-12-05T10:00:00+08:00）");
+        }
+    }
+
     // ==================== 收款二维码（issue #3990，M3-F-2）====================
 
     /**
@@ -385,14 +460,40 @@ public class SettingsController {
     // ⚠️ 写端点（PUT）仍 = `system:manage`：只有管理员能上传/更换。
     @RequirePermission("order:list")
     @GetMapping("/api/admin/settings/payment-qrcodes")
-    public ApiResponse<Map<String, Object>> getPaymentQrcodes() {
+    public ApiResponse<Map<String, Object>> getPaymentQrcodes(
+            @RequestParam(name = "inlineImages", defaultValue = "false") boolean inlineImages) {
         Long tenantId = TenantContext.getTenantId();
         var wrapper = new LambdaQueryWrapper<com.migao.admin.entity.TenantPaymentQrcode>()
                 .eq(com.migao.admin.entity.TenantPaymentQrcode::getTenantId, tenantId)
                 .eq(com.migao.admin.entity.TenantPaymentQrcode::getDeleted, 0);
         Map<String, Object> result = new HashMap<>();
         for (com.migao.admin.entity.TenantPaymentQrcode q : paymentQrcodeMapper.selectList(wrapper)) {
-            result.put(q.getPaymentType(), q);
+            if (!inlineImages) {
+                // 默认口径与改前逐字一致（设置页只要 URL，不把 base64 塞进每次页面加载）
+                result.put(q.getPaymentType(), q);
+                continue;
+            }
+            // 🔴 issue #10169：打印 / 截图的取码口带 `inlineImages=true` ⇒ 额外带上
+            // `imageDataUrl`（服务端从 OSS 取字节转 data URL）。纸面「复制截图」把这些图
+            // 序列化进 SVG foreignObject，外链图在 SVG-as-image 里不会加载；而 OSS 未开
+            // CORS ⇒ 前端 fetch 也拿不到。失败 / 非本仓 OSS ⇒ 缺席，前端仍按原 imageUrl
+            // 渲染（不因内联失败而少一块）。
+            Map<String, Object> item = new HashMap<>();
+            item.put("id", q.getId());
+            item.put("tenantId", q.getTenantId());
+            item.put("paymentType", q.getPaymentType());
+            item.put("imageUrl", q.getImageUrl());
+            item.put("payeeName", q.getPayeeName());
+            item.put("remark", q.getRemark());
+            item.put("status", q.getStatus());
+            item.put("createdAt", q.getCreatedAt());
+            item.put("updatedAt", q.getUpdatedAt());
+            item.put("deleted", q.getDeleted());
+            String imageDataUrl = paymentQrcodeImageService.dataUrl(q.getImageUrl());
+            if (imageDataUrl != null) {
+                item.put("imageDataUrl", imageDataUrl);
+            }
+            result.put(q.getPaymentType(), item);
         }
         return ApiResponse.success(result);
     }
@@ -402,6 +503,7 @@ public class SettingsController {
      * PUT /api/admin/settings/payment-qrcodes/{type}  body: {imageUrl, payeeName, remark}
      */
     @RequirePermission("system:manage")
+    @com.migao.admin.audit.AuditLog(action = "upsert_payment_qrcode", resourceType = "settings")
     @PutMapping("/api/admin/settings/payment-qrcodes/{type}")
     public ApiResponse<com.migao.admin.entity.TenantPaymentQrcode> upsertPaymentQrcode(
             @PathVariable String type,

@@ -438,7 +438,7 @@ WORKFLOW.write_text(orig, encoding="utf-8")     # finally 里还原
 
 ```
 AssertionError: 登录失败文案的类级判据判红：
-  - worker-h5-tests.yml 不再跑 `node --test frontend/worker-h5/tests/*.test.mjs`（实例判据会退回死文件）
+  - worker-h5-tests.yml 不再跑 `node --test frontend/bmini-app/report-h5/tests/*.test.mjs`（实例判据会退回死文件）
 ```
 
 放大复现（`-n 2` 只挑「读方 + 写方」两条，跑 40 次）：修前 **39/40 红**，修后 **40/40 绿**。

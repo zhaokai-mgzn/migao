@@ -1,13 +1,14 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { X, Bot, Maximize2, Minimize2, Minus, Expand, GripHorizontal, MoveDiagonal, ChevronLeft, ChevronRight } from 'lucide-react'
+import { X, Maximize2, Minimize2, Minus, Expand, GripHorizontal, MoveDiagonal, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AI_ROLES } from '@/config/ai-roles'
 import { useChatStore } from '@/store/chat'
 import SessionList from '@/components/chat/SessionList'
 import ChatArea from '@/components/chat/ChatArea'
 import MibaoChatPanel from '@/components/business/MibaoChatPanel'
+import { MibaoLogo } from '@/components/icons/MibaoLogo'
 
 // 最小化浮窗尺寸（UI-021）— 参照主流 AI 助手/客服聊天浮窗（Intercom/Zendesk/Crisp 等）竖版比例：
 // 宽默认 400；高按视口自适应（默认 ≥600、上限 760），且可通过底部/右下角把手继续调整到贴满视口
@@ -239,7 +240,7 @@ export default function FloatingAssistant() {
 
   // 外部入口预置的问题（issue #8236）：打开后**消费一次**再发送。
   // 没有会话时先建一个 —— `sendMessage` 对 `!currentSessionId` 是**静默早退**，
-  // 不兜底的话用户点了「问黄金策」会毫无反应。
+  // 不兜底的话用户点了「问生意管家」会毫无反应。
   useEffect(() => {
     if (!isOpen || !assistantDraft) return
     let cancelled = false
@@ -326,8 +327,8 @@ export default function FloatingAssistant() {
                 )}
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-lg flex-shrink-0">🤖</span>
-                  <span className="text-sm font-semibold text-white">{`黄金策 · ${AI_ROLES.mibao}`}</span>
+                  <MibaoLogo size={24} className="flex-shrink-0" />
+                  <span className="text-sm font-semibold text-white">{`生意管家 · ${AI_ROLES.mibao}`}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   {/* 全屏/退出全屏 */}
@@ -391,8 +392,8 @@ export default function FloatingAssistant() {
             onMouseDown={handleFloatMouseDown}
           >
             <div className="flex items-center gap-1.5">
-              <span className="text-sm">🤖</span>
-              <span className="text-xs font-semibold text-white">黄金策</span>
+              <MibaoLogo size={20} className="flex-shrink-0" />
+              <span className="text-xs font-semibold text-white">生意管家</span>
             </div>
             <div className="flex items-center gap-1">
               {/* 恢复 */}
@@ -446,25 +447,27 @@ export default function FloatingAssistant() {
 
       {/* ===== FAB 悬浮按钮 — 面板关闭且未被收起时显示 ===== */}
       {!isOpen && !isFabHidden && (
-        /* 锚点容器（不是额外的一层皮）：`fixed bottom-6 right-6` 由它承担，56×56 的球在它里面。
+        /* 锚点容器（不是额外的一层皮）：`fixed bottom-6 right-6` 由它承担，40×40 的球在它里面。
            `frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts` 钉的是这一层的定位 +
-           球的宽度（`<main>` 右侧安全区 ≥ 球宽 + 16px 的算式对象）。 */
-        <div data-testid="float-fab-anchor" className="group/fab fixed bottom-6 right-6 z-50 w-14 h-14">
+           球的宽度（`<main>` 右侧安全区 ≥ 球宽 + 16px 的算式对象）。
+           🔴 尺寸口径（issue #9629，用户「参考阿里云的设计，把按钮设计小点」）：56×56 → **40×40**
+           —— 常驻面克制，别随手放大回去。 */
+        <div data-testid="float-fab-anchor" className="group/fab fixed bottom-6 right-6 z-50 w-10 h-10">
           <button
             onClick={togglePanel}
             className={cn(
-              'relative w-14 h-14 rounded-full',
+              'relative w-10 h-10 rounded-full',
               'flex items-center justify-center',
-              'bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-float',
-              'hover:from-primary-700 hover:to-primary-600 hover:shadow-float hover:scale-110',
+              'shadow-float',
+              'hover:shadow-float hover:scale-110',
               'active:scale-95',
               'transition-all duration-200 ease-in-out',
             )}
-            title="打开黄金策"
+            title="打开生意管家"
           >
             {/* 呼吸光环 */}
             <span className="absolute inset-0 rounded-full bg-primary-500/40 animate-ping" style={{ animationDuration: '2.4s' }} />
-            <Bot className="relative w-6 h-6" />
+            <MibaoLogo size={40} className="relative rounded-full" />
           </button>
 
           {/* 「隐藏到右侧」角标（issue #9498）：**长在浮球上** —— 贴在右上角、压住球面 8px，
@@ -475,7 +478,7 @@ export default function FloatingAssistant() {
             data-testid="float-fab-hide"
             onClick={hideFab}
             className={cn(
-              'absolute -right-1.5 -top-1.5 z-10 w-[22px] h-[22px] rounded-full',
+              'absolute -right-1 -top-1 z-10 w-[18px] h-[18px] rounded-full',
               'flex items-center justify-center bg-white text-neutral-500 border border-neutral-200/90 shadow-sm',
               'hover:text-primary-600 hover:border-primary-300 hover:scale-110',
               // 平时不挂一块白角标（issue #9504：常驻硬角标显得"贴上去一块"）——
@@ -490,14 +493,14 @@ export default function FloatingAssistant() {
             title="隐藏到右侧"
             aria-label="隐藏到右侧"
           >
-            <ChevronRight className="w-3 h-3" strokeWidth={2.5} />
+            <ChevronRight className="w-2.5 h-2.5" strokeWidth={2.5} />
           </button>
         </div>
       )}
 
       {/* 隐藏态：贴右边缘的**折叠把手**（issue #9504；标准侧栏折叠形态）——
           收起后不该留下「半个浮球」（视觉上像被裁掉一块），而应是一个**可拉开的窄把手**：
-          浅色底 + 细边 + 左向 chevron，垂直中心与浮球对齐（球心 24+56/2 = 52 ⇒ 把手 30+44/2 = 52），
+          浅色底 + 细边 + 左向 chevron，垂直中心与浮球对齐（球心 24+40/2 = 44 ⇒ 把手 26+36/2 = 44；issue #9629 球缩到 40），
           hover 略变宽、图标转主色；从边缘滑入（`.animate-fab-edge-in`）而不是硬切换。
           20px 宽 ⇒ 小于浮球宽，也落在 `<main>` 右侧安全区内。 */}
       {!isOpen && isFabHidden && (
@@ -505,9 +508,9 @@ export default function FloatingAssistant() {
           type="button"
           data-testid="float-fab-hidden-tab"
           onClick={showFab}
-          className="fixed right-0 bottom-[1.875rem] z-50 h-11 w-5 rounded-l-lg flex items-center justify-center bg-white text-neutral-400 border border-r-0 border-neutral-200 shadow-[0_2px_8px_rgba(24,24,27,0.10)] hover:w-7 hover:text-primary-600 focus-visible:w-7 focus-visible:text-primary-600 active:scale-95 transition-all duration-200 ease-out animate-fab-edge-in"
-          title="展开黄金策"
-          aria-label="展开黄金策"
+          className="fixed right-0 bottom-[1.625rem] z-50 h-9 w-5 rounded-l-lg flex items-center justify-center bg-white text-neutral-400 border border-r-0 border-neutral-200 shadow-[0_2px_8px_rgba(24,24,27,0.10)] hover:w-7 hover:text-primary-600 focus-visible:w-7 focus-visible:text-primary-600 active:scale-95 transition-all duration-200 ease-out animate-fab-edge-in"
+          title="展开生意管家"
+          aria-label="展开生意管家"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
         </button>

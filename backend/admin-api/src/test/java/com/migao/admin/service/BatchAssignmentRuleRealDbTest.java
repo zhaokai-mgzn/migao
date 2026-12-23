@@ -113,7 +113,8 @@ class BatchAssignmentRuleRealDbTest {
             st.execute("INSERT INTO product_skus (id, tenant_id, product_id, door_width, price, stock,"
                     + " sku_code) OVERRIDING SYSTEM VALUE VALUES (" + SKU_ID + ", " + TENANT_ID + ", '"
                     + PRODUCT_BEST_FIT + "', '" + DOOR_WIDTH + "', 100, 100, '" + SKU_CODE + "')");
-            // 算料配置：只给主键与租户 ⇒ 其余列取库默认（hem_margin 默认 0.3，排料定尺要用）
+            // 算料配置：只给主键与租户 ⇒ 其余列取库默认（hem_margin 取**建库脚本冻结的** 0.3，排料定尺要用；
+            // 产品生效默认值 = 迁移链尾，issue #9861 起为 0.03）
             st.execute("INSERT INTO craft_calc_configs (id, tenant_id) VALUES ('cfg-acc-5167', "
                     + TENANT_ID + ")");
         }

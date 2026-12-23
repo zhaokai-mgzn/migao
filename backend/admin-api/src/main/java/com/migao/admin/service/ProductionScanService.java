@@ -53,8 +53,8 @@ import java.util.regex.Pattern;
  *
  * <h2>② 推断算法（设计 §3.2）</h2>
  * <pre>
- * ① 部位级：扫到的那个部位的未完成工序 ⇒ min(seq)
- * ② 套级回落：本部位干完了，但整樘窗还有套级活（打卷/装袋/发货）⇒ min(seq) + rerouted=true
+ * ① 部位级：扫到的那个部位的未完成工序 ⇒ 唯一待做 / 多道候选（issue #9851 起不再 min(seq)）
+ * ② 套级回落：本部位干完了，但整樘窗还有套级活（打卷/装袋/发货）⇒ 候选 + rerouted=true
  * ③ 本套无活可做 ⇒ completed=true（不报错）
  * </pre>
  * <b>为什么必须有 ②</b>：套级工序只落在樘窗组的主布行（F11）⇒ 工人做完纱帘、拿纱帘的码再扫时，
@@ -112,8 +112,8 @@ public class ProductionScanService {
     /** 解析粒度：旧码降级（加工单级）—— 必须选套 + 选部位（设计 §2.6）。 */
     public static final String GRANULARITY_ORDER = "order";
 
-    /** 推断来源：系统推断的下一道待做。 */
-    public static final String DETERMINED_BY_INFERRED = "inferred";
+    /** 选定来源：本部位/本套**只剩这一道**待做工序（issue #9851：不是按顺序推断）。 */
+    public static final String DETERMINED_BY_ONLY = "only";
 
     /** 推断来源：工人一键改（显式指定）。 */
     public static final String DETERMINED_BY_PICKED = "picked";
@@ -121,17 +121,33 @@ public class ProductionScanService {
     /**
      * 选定来源：按**工人档案绑定的工序**自动选中（issue #7749）。
      *
-     * <p>与 {@link #DETERMINED_BY_INFERRED} 并列的第三种来源：系统不是「推断下一道」，而是
+     * <p>与 {@link #DETERMINED_BY_ONLY} 并列的第三种来源：系统不是「按顺序推断」，而是
      * 「这位工人只做这一道」⇒ 工人屏不出选择器。本件没有这道 / 已做完 ⇒ 不给工序（见
-     * {@code worker_operation_state}），**不**回落到推断 —— 回落到别人的活会把计件记错人。</p>
+     * {@code worker_operation_state}），**不**回落 —— 回落到别人的活会把计件记错人。</p>
      */
     public static final String DETERMINED_BY_WORKER = "worker";
+
+    /**
+     * 选定来源：**专属件码**本身唯一确定目标（V260 / issue #10438）。
+     *
+     * <p>余料带回 / 绑带的专属唛印的是「哪一件」，而不是「哪一道工序」：扫绑定绑带的专属唛，
+     * 本套 `绑带` 工序就是它要报的那一道（若工序路线里有）；没有路线工序时仍可完成件级归档。
+     * 这个来源表示「标签唯一确定」，前端可以据此自动报工（`autoReportable` 接受它）。</p>
+     */
+    public static final String DETERMINED_BY_PIECE = "piece";
+
+    /** 件级虚拟工序 id 前缀（V260 / issue #10438；报工只取件入库，不落计件流水）。 */
+    static final String VIRTUAL_PIECE_OPERATION_PREFIX = "piece:";
 
     /** 套级工序的作用域取值（{@code production_operations.scope}，V67 / issue #4384 A1）。 */
     private static final String SCOPE_SET = "set";
 
     /** 旧码降级形态必须由工人补齐的两个选择（设计 §2.6 逐字）。 */
     private static final List<String> DEGRADED_NEEDS_SELECTION = List.of("set", "position");
+
+    /** 订单被修改过（改单自动作废旧加工单）时，扫码一屏的提示文案（issue #10418）。 */
+    public static final String ORDER_MODIFIED_NOTICE =
+            "订单已被修改过：这张旧码已自动对应到修改后的加工单，请按下面显示的工序继续报工";
 
     /**
      * 扫码详情面「部位明细键」（母单 #5161 / P0-C 起，母单 #6901 扩到全量生产信息）：
@@ -162,7 +178,7 @@ public class ProductionScanService {
     private static final List<String> POSITION_DETAIL_KEYS = PositionDetailFields.DETAIL_KEYS;
 
     /**
-     * URL 里承载码值的键（**与前端 counterpart {@code frontend/worker-h5/src/scan-input.mjs} 的
+     * URL 里承载码值的键（**与前端 counterpart {@code frontend/bmini-app/report-h5/src/scan-input.mjs} 的
      * {@code CODE_KEYS} 同一份口径**：只认这三个，其它 query 参数一律不当码值）。
      */
     private static final List<String> SCAN_CODE_KEYS = List.of("t", "token", "code");
@@ -252,18 +268,24 @@ public class ProductionScanService {
     }
 
     /**
-     * 同上 + **工人档案绑定的工序**（issue #7749，用户 2026-10-25 裁定「一个工人对应一个工序」）。
+     * 同上 + **工人档案绑定的工序集合**（issue #9822；单值口径 #7749 的扩展）。
      *
-     * <p>{@code workerOperation} 非空 ⇒ 只在这道工序的待做实例里选（{@code determined_by="worker"}）；
-     * 本件没有 / 已做完 ⇒ {@code operation=null} + {@code worker_operation_state}，<b>不</b>回落到
-     * 「系统推断的下一道」（那是别人的活）。{@code null} / 空白 ⇒ 与改前**逐字相同**（推断 + 选择器）。</p>
+     * <p>三态（唯一判据在本方法调用的 {@link #setPositionView}）：</p>
+     * <ul>
+     *   <li><b>空集合</b> ⇒ 与改前**逐字相同**（系统推断下一道 + 工序选择器）；</li>
+     *   <li><b>恰好 1 道</b> ⇒ 与改前单值行为**逐字相同**（{@code determined_by="worker"} 自动选中；
+     *       本件没有 / 已做完 ⇒ {@code operation=null} + {@code worker_operation_state}，<b>不</b>回落）；</li>
+     *   <li><b>≥2 道</b> ⇒ **不自动猜**：只在这位工人自己的集合里选；多道都有活 ⇒
+     *       {@code worker_operation_state="select"} + {@code alternatives} 只含他绑定的那几道；
+     *       显式 {@code operation_id} 不在集合内 ⇒ 422（{@code OPERATION_NOT_BOUND_TO_WORKER}）。</li>
+     * </ul>
      *
-     * @param workerOperation 逻辑工序名（{@code users.worker_operation}）；由调用方从工人 session 的身份
-     *                        解出，**不**从请求体读
+     * @param workerOperations 逻辑工序名集合（{@code users.worker_operations}）；由调用方从工人 session
+     *                         的身份解出，**不**从请求体读
      */
     public Map<String, Object> resolve(String token, String operationId, String setId, String orderItemId,
-                                       Long tenantId, String workerOperation) {
-        return resolve(token, operationId, setId, orderItemId, tenantId, workerOperation, null);
+                                       Long tenantId, List<String> workerOperations) {
+        return resolve(token, operationId, setId, orderItemId, tenantId, workerOperations, null);
     }
 
     /**
@@ -271,25 +293,34 @@ public class ProductionScanService {
      * （成品出库卡片 + 授权结果）。工人身份由控制器从 session 解出后传入，**不从请求体读**。
      */
     public Map<String, Object> resolve(String token, String operationId, String setId, String orderItemId,
-                                       Long tenantId, String workerOperation, String workerId) {
+                                       Long tenantId, List<String> workerOperations, String workerId) {
         if (!StringUtils.hasText(token)) {
             throw BusinessException.validationError("扫码内容不能为空");
         }
         String key = normalizeScanKey(token);
         // ① 新码优先（带套带部位）；未命中**只回落**，不并行写（设计 §2.6 双读一致性）
         ProcessingSetPartToken partToken = findPartToken(key, tenantId);
-        if (partToken == null) {
-            // ①′ 短码（V99，设计 §1.4）：印刷品写 `/s/<短码>` ⇒ **同一行记录的第二种表示**
-            partToken = findPartTokenByShortCode(key, tenantId);
-        }
         if (partToken != null) {
             // 🔴 新码**不读** setId/orderItemId：套 × 部位由码给出 ⇒ 契约扩展对已有新码零影响
-            return setPositionView(partToken, operationId, tenantId, workerOperation, workerId);
+            return setPositionView(partToken, operationId, tenantId, workerOperations, workerId);
         }
-        // ①′ 旧码收口（issue #4794）：选完套 + 部位 ⇒ 部位级视图（工序仍由系统推断）
+        // ①′ 专属件码（V260 / issue #10438）：余料带回 / 绑带的独立唛。
+        ProcessingSetPartToken optionToken = findOptionToken(key, tenantId);
+        if (optionToken != null) {
+            return optionPositionView(optionToken, operationId, tenantId, workerOperations, workerId);
+        }
+        // ①″ 短码（V99，设计 §1.4）：印刷品写 `/s/<短码>` ⇒ **同一行记录的第二种表示**。
+        //    只查一次（成品/专属共用一码空间），再按 piece_kind 分流 —— 分两次查会成 N+1 且已撤销码两次命中。
+        ProcessingSetPartToken shortCodeToken = findTokenByShortCode(key, tenantId);
+        if (shortCodeToken != null) {
+            return shortCodeToken.isOptionPiece()
+                    ? optionPositionView(shortCodeToken, operationId, tenantId, workerOperations, workerId)
+                    : setPositionView(shortCodeToken, operationId, tenantId, workerOperations, workerId);
+        }
+        // ② 旧码收口（issue #4794）：选完套 + 部位 ⇒ 部位级视图（工序仍由系统推断）
         if (StringUtils.hasText(setId) && StringUtils.hasText(orderItemId)) {
             return legacySelectionView(key, setId.trim(), orderItemId.trim(), operationId, tenantId,
-                    workerOperation);
+                    workerOperations);
         }
         // ②~⑤ 既有四形态（一字不动）；全不命中 ⇒ 404「订单不存在」（既有行为）
         // 🔴 免选（2026-11-01 用户裁定「能定位就免选」）：整单只有**一套 × 一个部位**时，
@@ -298,18 +329,33 @@ public class ProductionScanService {
         Map<String, Object> degraded = degradedView(key, tenantId);
         String[] only = solePositionOf(degraded);
         if (only != null) {
-            return legacySelectionView(key, only[0], only[1], operationId, tenantId, workerOperation);
+            return legacySelectionView(key, only[0], only[1], operationId, tenantId, workerOperations);
         }
         return degraded;
     }
 
     /** 新码命中：`token` 未撤销 + 同租户（fail-closed，`deleted = 0` 正向相等）。 */
     private ProcessingSetPartToken findPartToken(String token, Long tenantId) {
-        return setPartTokenMapper.selectOne(new LambdaQueryWrapper<ProcessingSetPartToken>()
-                .eq(ProcessingSetPartToken::getToken, token)
-                .eq(ProcessingSetPartToken::getTenantId, tenantId)
-                .eq(ProcessingSetPartToken::getDeleted, 0)
-                .last("LIMIT 1"));
+        ProcessingSetPartToken row = setPartTokenMapper.selectOne(
+                new LambdaQueryWrapper<ProcessingSetPartToken>()
+                        .eq(ProcessingSetPartToken::getToken, token)
+                        .eq(ProcessingSetPartToken::getTenantId, tenantId)
+                        .eq(ProcessingSetPartToken::getPieceKind, ProcessingSetPartToken.KIND_PART)
+                        .eq(ProcessingSetPartToken::getDeleted, 0)
+                        .last("LIMIT 1"));
+        return row == null || row.isOptionPiece() ? null : row;
+    }
+
+    /** 专属件码（V260 / issue #10438）：token 命中 + 同租户 + 未撤销。 */
+    private ProcessingSetPartToken findOptionToken(String token, Long tenantId) {
+        ProcessingSetPartToken row = setPartTokenMapper.selectOne(
+                new LambdaQueryWrapper<ProcessingSetPartToken>()
+                        .eq(ProcessingSetPartToken::getToken, token)
+                        .eq(ProcessingSetPartToken::getTenantId, tenantId)
+                        .eq(ProcessingSetPartToken::getPieceKind, ProcessingSetPartToken.KIND_OPTION)
+                        .eq(ProcessingSetPartToken::getDeleted, 0)
+                        .last("LIMIT 1"));
+        return row == null || !row.isOptionPiece() ? null : row;
     }
 
     /**
@@ -323,7 +369,7 @@ public class ProductionScanService {
      * 租户不符（别人的码）／已撤销（`token IS NULL`，设计 §1.3.1：撤销 = 解析不到）／形态不合法
      * —— 一律视同**未命中**，回落既有四形态（**绝不**按别人的单记账）。</p>
      */
-    private ProcessingSetPartToken findPartTokenByShortCode(String key, Long tenantId) {
+    private ProcessingSetPartToken findTokenByShortCode(String key, Long tenantId) {
         String code = WorkerShortLinkService.normalize(key);
         if (code.isEmpty()) {
             return null;
@@ -345,7 +391,7 @@ public class ProductionScanService {
      * 把 {@code Taro.scanCode} 的**原文**直传本端点 ⇒ 不归一 ⇒ 小程序扫印刷码解析不出
      * （纸面能力形同虚设）。服务端 owns the decision；前端 h5 那份 helper 只是同一份口径的镜像。</p>
      *
-     * <p>逐条与 counterpart {@code frontend/worker-h5/src/scan-input.mjs::parseScanInput} 对齐：
+     * <p>逐条与 counterpart {@code frontend/bmini-app/report-h5/src/scan-input.mjs::parseScanInput} 对齐：
      * ① 不像 URL（无协议前缀、也不以 {@code /} 开头）⇒ **原样**当码值（裸 token / 加工单号 / 订单号
      * 本身就是合法码值，= 手输兜底路径）；② 像 URL ⇒ 先取 query 的 {@code t} → {@code token} → {@code code}
      * （**键序**优先，与 {@code searchParams.get} 同口径）；③ 再取 hash 里的同组键（部分短链实现把参数放 hash）；
@@ -429,19 +475,191 @@ public class ProductionScanService {
     // ============================================================ 新码：套 × 部位 + 推断
 
     private Map<String, Object> setPositionView(ProcessingSetPartToken partToken, String operationId,
-                                                Long tenantId, String workerOperation, String workerId) {
+                                                Long tenantId, List<String> workerOperations, String workerId) {
         ProcessingOrderSet set = requireSet(partToken, tenantId);
         ProcessingOrder po = processingSetReadService.requireProcessingOrder(set.getProcessingOrderId(), tenantId);
-        Map<String, Object> view = setPositionView(po, set, partToken.getOrderItemId(), partToken.getPositionKind(),
-                operationId, tenantId, workerOperation);
+        String orderItemId = partToken.getOrderItemId();
+        String positionKind = partToken.getPositionKind();
+        boolean orderModified = false;
+        if (isProductionStopped(po)) {
+            throw productionStopped();
+        }
+        if (OrderStatusTransitions.CANCELLED.equals(po.getStatus())) {
+            // issue #10418：改单（#10387）会把原初始化态加工单自动作废并重新生成 ⇒ 旧纸上的部位码
+            // 不能再指向旧加工单（提交时按活跃加工单校验会 404）。这里按「订单套数（商品行序号）」映射到
+            // 当前活跃加工单的同一套；旧码继续有效，只额外提示订单已被修改过。
+            ProcessingOrder active = processingOrderMapper.selectActiveByOrderId(po.getOrderId(), tenantId);
+            if (active == null) {
+                throw new BusinessException("SCAN_ORDER_MODIFIED",
+                        "订单已被修改或取消：这张码对应的加工单已作废，暂时不能报工",
+                        409,
+                        "请让管理员确认订单状态；订单重新生成加工单后再扫同一张码；若订单已取消，旧码作废属正常");
+            }
+            if (!active.getId().equals(po.getId())) {
+                // #10300：「订单中没有部位概念，每商品行自成一套」⇒ 旧码按**订单套数（商品行在订单中的次序）**
+                // 对齐到新加工单的同一套。
+                String newItemId = sameOrderSetItemId(po, active, orderItemId, tenantId);
+                if (newItemId == null) {
+                    throw orderModifiedPartGone("这一套（商品行）");
+                }
+                ProcessingOrderSet newSet = activeSetOfItem(active, newItemId, tenantId);
+                if (newSet == null) {
+                    throw orderModifiedPartGone("这一套（商品行）");
+                }
+                String newPositionKind = processingSetReadService
+                        .listSetOperations(active.getId(), newSet.getId(), tenantId).stream()
+                        .filter(op -> newItemId.equals(op.getOrderItemId()))
+                        .map(ProcessingPositionOperation::getPositionKind)
+                        .filter(StringUtils::hasText)
+                        .findFirst().orElse(positionKind);
+                po = active;
+                set = newSet;
+                orderItemId = newItemId;
+                positionKind = newPositionKind;
+                orderModified = true;
+            }
+        }
+        Map<String, Object> view = setPositionView(po, set, orderItemId, positionKind,
+                operationId, tenantId, workerOperations, null);
+        view.put("piece_kind", ProcessingSetPartToken.KIND_PART);
+        view.put("option_name", null);
+        if (orderModified) {
+            view.put("order_modified", Boolean.TRUE);
+            view.put("order_modified_notice", ORDER_MODIFIED_NOTICE);
+        }
         // V197 / issue #7762：一张唛 = 一个仓位 ⇒ 随扫码视图直接下发「成品出库」块
         // （标签逐行 + allowed/reason/bin_code）；页面不再多发一次读请求。
         if (finishedGoodsService != null) {
+            // issue #10418：旧码映射到新加工单后，成品卡按新加工单那一件的部位码读（旧 token 查不到新单）。
+            String effectiveToken = partToken.getToken();
+            if (orderModified && setPartTokenMapper != null) {
+                ProcessingSetPartToken mapped = setPartTokenMapper.selectBySetPart(tenantId, set.getId(), orderItemId);
+                if (mapped != null && StringUtils.hasText(mapped.getToken())) {
+                    effectiveToken = mapped.getToken();
+                }
+            }
             view.put("finished_outbound", finishedGoodsService.washLabelView(
-                    tenantId, partToken.getToken(), workerId));
-            // issue #7845：这张唛**已经入库**（打包报工那一下 / 商家打包动作）⇒ 把「入库单 + 仓位 + 标签 +
+                    tenantId, effectiveToken, workerId));
+            // issue #7845：这张唛**已经入库**（打包工序报工那一下）⇒ 把「入库单 + 仓位 + 标签 +
             // 质检结论」摆回屏上（刷新、回退、重复扫同一张码都不丢卡片）。未入库 ⇒ null（不编造）。
-            view.put("finished_inbound", finishedGoodsService.completedInboundView(tenantId, partToken.getToken()));
+            // 🔴 issue #10139：成品入库卡 / 打印入库标签**只给打包工序工人**（绑定含打包，或本加工单做过
+            // 打包报工）。下料等其它工人扫到同件时不下发 —— 本套工序总览照旧全量可见（不按工序收窄）。
+            boolean packWorker = finishedGoodsService.isPackWorker(
+                    tenantId, po.getId(), workerId, workerOperations);
+            view.put("finished_inbound", packWorker
+                    ? finishedGoodsService.completedInboundView(tenantId, effectiveToken)
+                    : null);
+        }
+        return view;
+    }
+
+    /** 订单被修改后，旧码对应的套/部位在新活跃加工单里找不到 ⇒ 明确说清并指路重打（不是 404 黑话）。 */
+    private static BusinessException orderModifiedPartGone(String what) {
+        return new BusinessException("SCAN_ORDER_MODIFIED_PART_GONE",
+                "订单已被修改过，这张码对应的" + what + "在修改后的加工单里已不存在 ⇒ 这张旧码不能继续报工",
+                422,
+                "请让管理员在订单详情重新打印任务卡 / 水洗唛后再扫码");
+    }
+
+    /**
+     * 订单被修改后，旧码那一套在订单中的次序（商品行序号）在新加工单快照里对应的新商品行 id。
+     * 每商品行自成一套（#10300）⇒ 同一「第 N 套」= 快照里的第 N 行。
+     */
+    private static String sameOrderSetItemId(ProcessingOrder oldPo, ProcessingOrder active, String oldItemId,
+                                             Long tenantId) {
+        if (!StringUtils.hasText(oldItemId)) {
+            return null;
+        }
+        List<Map<String, Object>> oldSnapshot = snapshotRows(oldPo);
+        List<Map<String, Object>> newSnapshot = snapshotRows(active);
+        for (int i = 0; i < oldSnapshot.size(); i++) {
+            if (!oldItemId.equals(strOf(oldSnapshot.get(i).get("itemId")))) {
+                continue;
+            }
+            if (i >= newSnapshot.size()) {
+                return null;
+            }
+            return strOf(newSnapshot.get(i).get("itemId"));
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> snapshotRows(ProcessingOrder po) {
+        if (po == null || !(po.getItemsSnapshot() instanceof List<?> list)) {
+            return List.of();
+        }
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> map) {
+                rows.add((Map<String, Object>) map);
+            }
+        }
+        return rows;
+    }
+
+    private static String strOf(Object raw) {
+        return raw == null ? null : String.valueOf(raw);
+    }
+
+    /** 新活跃加工单里，承载该商品行（套）的套行（同租户 + 未删 + 未作废）。 */
+    private ProcessingOrderSet activeSetOfItem(ProcessingOrder active, String itemId, Long tenantId) {
+        List<ProcessingOrderSet> rows = orderSetMapper.selectList(new LambdaQueryWrapper<ProcessingOrderSet>()
+                .eq(ProcessingOrderSet::getTenantId, tenantId)
+                .eq(ProcessingOrderSet::getProcessingOrderId, active.getId())
+                .eq(ProcessingOrderSet::getDeleted, 0)
+                .isNull(ProcessingOrderSet::getVoidedAt));
+        if (rows != null) {
+            for (ProcessingOrderSet row : rows) {
+                List<String> ids = row.getPositionItemIds();
+                if (ids != null && ids.contains(itemId)) {
+                    return row;
+                }
+            }
+        }
+        // 存量套行 position_item_ids 可能缺省：按工序实例上的 order_item_id 反查所属套。
+        List<ProcessingPositionOperation> ops = processingSetReadService.listOrderOperations(active.getId(), tenantId);
+        return ops.stream()
+                .filter(op -> itemId.equals(op.getOrderItemId()) && StringUtils.hasText(op.getSetId()))
+                .map(op -> orderSetMapper.selectById(op.getSetId()))
+                .filter(setRow -> setRow != null && tenantId.equals(setRow.getTenantId())
+                        && Integer.valueOf(0).equals(setRow.getDeleted())
+                        && active.getId().equals(setRow.getProcessingOrderId()))
+                .findFirst().orElse(null);
+    }
+
+    /**
+     * 专属件码的扫码视图（V260 / issue #10438）：余料带回 / 绑带的独立唛。
+     *
+     * <p>与部位码**共用同一份**推断/整形（{@link #setPositionView} 的 {@code optionName} 支），
+     * 区别只有三点：① 候选工序只取本套里与选项同名的工序（绑带→绑带-布/纱）；
+     * ② 没有路线工序时也下发一个「件级虚拟工序」（{@code piece:<optionName>}），让工人照常扫码报工
+     *    （不计件，报工后只取件入库）；③ 入库卡不要求「打包工序工人」——扫专属唛的本人就是
+     *    要把这件成品送进成品仓的人。</p>
+     */
+    private Map<String, Object> optionPositionView(ProcessingSetPartToken optionToken, String operationId,
+                                                   Long tenantId, List<String> workerOperations, String workerId) {
+        ProcessingOrderSet set = requireSet(optionToken, tenantId);
+        ProcessingOrder po = processingSetReadService.requireProcessingOrder(set.getProcessingOrderId(), tenantId);
+        Map<String, Object> view = setPositionView(po, set, optionToken.getOrderItemId(),
+                optionToken.getPositionKind(), operationId, tenantId, workerOperations,
+                optionToken.getOptionName());
+        view.put("piece_kind", ProcessingSetPartToken.KIND_OPTION);
+        view.put("option_name", optionToken.getOptionName());
+        view.put("piece_token_id", optionToken.getId());
+        if (finishedGoodsService != null) {
+            Map<String, Object> inbound = finishedGoodsService.completedInboundView(
+                    tenantId, optionToken.getToken());
+            view.put("finished_inbound", inbound);
+            if (inbound != null) {
+                // 已在库：虚拟「件级工序」不再展示，避免刷新/重扫时再自动报一次；入库卡照旧回显。
+                Object op = view.get("operation");
+                if (op instanceof Map<?, ?> map
+                        && ProductionScanService.DETERMINED_BY_PIECE.equals(map.get("determined_by"))) {
+                    view.put("operation", null);
+                    view.put("alternatives", List.of());
+                }
+            }
         }
         return view;
     }
@@ -454,74 +672,148 @@ public class ProductionScanService {
      */
     private Map<String, Object> setPositionView(ProcessingOrder po, ProcessingOrderSet set,
                                                 String orderItemId, String positionKind,
-                                                String operationId, Long tenantId, String workerOperation) {
+                                                String operationId, Long tenantId, List<String> workerOperations) {
+        return setPositionView(po, set, orderItemId, positionKind, operationId, tenantId,
+                workerOperations, null);
+    }
+
+    /**
+     * 部位级视图（`optionName != null` = 专属件码，V260 / issue #10438）。
+     *
+     * <p>专属件与成品帘**共用**这一份响应形状与工序确定性判据；不同的是候选池是「本套同名工序」
+     * （绑带 → 绑带-布/纱）、无同名工序时下发件级虚拟工序（报工后只取件入库，不计件）。</p>
+     */
+    private Map<String, Object> setPositionView(ProcessingOrder po, ProcessingOrderSet set,
+                                                String orderItemId, String positionKind,
+                                                String operationId, Long tenantId, List<String> workerOperations,
+                                                String optionName) {
         List<ProcessingPositionOperation> setOperations =
                 processingSetReadService.listSetOperations(po.getId(), set.getId(), tenantId);
         Map<String, Map<String, Object>> catalog = operationQueryService.operationsByName(tenantId);
+        boolean optionPiece = StringUtils.hasText(optionName);
 
         // ── ① 部位级：扫到的那个部位的未完成工序 ──────────────────────────────
-        List<ProcessingPositionOperation> candidates =
-                pending(setOperations, op -> orderItemId.equals(op.getOrderItemId()));
-        // ── ② 套级回落：本部位干完 ⇒ 整樘窗的套级活（打卷/装袋/发货）──────────
+        List<ProcessingPositionOperation> candidates;
         boolean rerouted = false;
-        if (candidates.isEmpty()) {
-            candidates = pending(setOperations, op -> SCOPE_SET.equals(scopeOf(op, catalog)));
-            rerouted = !candidates.isEmpty();
+        if (optionPiece) {
+            // 专属件：只认同名工序（余料带回没有同名工序 ⇒ 空 ⇒ 走件级虚拟工序）
+            List<ProcessingPositionOperation> optionOperations = setOperations.stream()
+                    .filter(op -> optionName.equals(logicalNameOf(op)))
+                    .filter(op -> orderItemId.equals(op.getOrderItemId())
+                            || SCOPE_SET.equals(scopeOf(op, catalog)))
+                    .toList();
+            candidates = pending(optionOperations, op -> true);
+        } else {
+            candidates = pending(setOperations, op -> orderItemId.equals(op.getOrderItemId()));
+            // ── ② 套级回落：本部位干完 ⇒ 整樘窗的套级活（打卷/装袋/发货）──────────
+            if (candidates.isEmpty()) {
+                candidates = pending(setOperations, op -> SCOPE_SET.equals(scopeOf(op, catalog)));
+                rerouted = !candidates.isEmpty();
+            }
         }
-        List<ProcessingPositionOperation> sorted = sortedBySeq(candidates);
+        List<ProcessingPositionOperation> sorted = sortedById(candidates);
 
         ProcessingPositionOperation chosen = null;
         String determinedBy = null;
-        // 绑定工序的状态（issue #7749）：null = 未绑定 / 已选中；否则 done（本件这道已做完）/
-        // absent（本件根本没有这道）。工人端据此说人话，而不是「推断不出工序」。
+        // 绑定工序集合（issue #9822）：null / 空 = **不设工序** ⇒ 与改前逐字相同（推断 + 选择器）。
+        List<String> bound = workerOperations == null ? List.of() : workerOperations;
+        // 多道绑定（issue #9822）：候选从「本次扫码部位」扩到**本套范围内他绑定的全部待做工序**
+        // （修复 2026-12-22 用户报的「绑了两道后不让选自己绑定的工序」）。计件归属仍只认他的绑定集合。
+        List<ProcessingPositionOperation> minePending;
+        if (bound.isEmpty()) {
+            minePending = List.of();
+        } else if (optionPiece) {
+            minePending = bound.contains(optionName) ? sorted : List.of();
+        } else {
+            minePending = pending(setOperations, op -> bound.contains(logicalNameOf(op)));
+        }
+        boolean optionAllowed = !optionPiece || bound.isEmpty()
+                || (optionName != null && bound.contains(optionName));
+        boolean optionBlocked = optionPiece && !sorted.isEmpty() && !optionAllowed;
+        // 绑定工序的状态（issue #7749 / #9822）：null = 未绑定 / 已选中 / 等多道可选；否则
+        // done（本件他的工序都做完了）/ absent（本件根本没有他的工序）/
+        // select（≥2 道都有活 ⇒ 服务端不猜，候选下发由工人屏上选）。
         String workerOperationState = null;
+        boolean virtualPiece = false;
         if (!sorted.isEmpty()) {
-            if (StringUtils.hasText(operationId)) {
+            if (StringUtils.hasText(operationId) && !isVirtualPieceOperation(operationId)) {
                 // 一键改（§3.3）：显式指定 ⇒ 必须属于本次扫码的部位/套，否则 422（不记账）
-                chosen = sorted.stream()
+                ProcessingPositionOperation picked = sorted.stream()
                         .filter(op -> operationId.trim().equals(op.getId()))
                         .findFirst()
-                        .orElseThrow(() -> new BusinessException("OPERATION_NOT_IN_SCAN_TARGET",
-                                "工序 " + operationId.trim() + " 不属于本次扫码的部位（"
-                                        + orderItemId + "），不得跨部位报工",
-                                422,
-                                "请重新扫码，或在返回的 alternatives 里选择本部位/本套的待做工序"));
-                determinedBy = DETERMINED_BY_PICKED;
-            } else if (StringUtils.hasText(workerOperation)) {
-                // 🔴 绑定工人（issue #7749）：只认档案上那一道。**不**回落到 min(seq) —— 那是「下一道」，
-                // 不是「这位工人的活」；回落到别人的工序会把计件/进度记到错的人头上。
-                chosen = sorted.stream()
-                        .filter(op -> workerOperation.equals(logicalNameOf(op)))
-                        .findFirst()
                         .orElse(null);
-                if (chosen != null) {
-                    determinedBy = DETERMINED_BY_WORKER;
+                if (picked == null && !bound.isEmpty() && !optionPiece) {
+                    // 绑定多道：允许选到本套其它部位/套级里**自己绑定**的那道（不跨单、不跨集合）
+                    picked = setOperations.stream()
+                            .filter(op -> operationId.trim().equals(op.getId()))
+                            .filter(op -> !productionService.isDone(op))
+                            .findFirst()
+                            .orElse(null);
                 }
-            } else {
-                // 🔴 硬约束：工序必须确定 —— seq 重复（脏数据）⇒ 拒绝，不静默取第一道
-                int minSeq = seqOf(sorted.get(0));
-                List<ProcessingPositionOperation> ties = sorted.stream()
-                        .filter(op -> seqOf(op) == minSeq)
-                        .toList();
-                if (ties.size() > 1) {
-                    throw new BusinessException("OPERATION_AMBIGUOUS",
-                            "本部位有 " + ties.size() + " 道待做工序的 seq 相同（= " + minSeq
-                                    + "），无法确定本次报哪一道 ⇒ 拒绝（工序未确定不得记账）",
+                if (picked == null) {
+                    throw new BusinessException("OPERATION_NOT_IN_SCAN_TARGET",
+                            "工序 " + operationId.trim() + " 不属于本次扫码的部位（"
+                                    + orderItemId + "），不得跨部位报工",
                             422,
-                            "请先在生产 → 工序库修正该部位的工序顺序（seq 必须唯一），"
-                                    + "或由工人显式指定 operation_id");
+                            "请重新扫码，或在返回的 alternatives 里选择本部位/本套的待做工序");
                 }
-                chosen = ties.get(0);
-                determinedBy = DETERMINED_BY_INFERRED;
+                chosen = picked;
+                // 🔴 多道工序（issue #9822）：显式指定的那道还必须在这位工人**自己的集合**里 ——
+                // 越界 = 明确拒绝；**不得**静默改报别的工序（计件会记错人）。
+                if (!bound.isEmpty() && !bound.contains(logicalNameOf(chosen))) {
+                    throw new BusinessException("OPERATION_NOT_BOUND_TO_WORKER",
+                            "工序「" + logicalNameOf(chosen) + "」不在你绑定的工序里（你的工序："
+                                    + com.migao.admin.worker.WorkerOperations.describe(bound)
+                                    + "）⇒ 拒绝记账",
+                            422,
+                            "请在你自己的工序里选（屏上只列你绑定的那几道）；如确实该你做这道，"
+                                    + "请让管理员在「工人档案」里把这道加工你的工序");
+                }
+                determinedBy = DETERMINED_BY_PICKED;
+            } else if (optionPiece) {
+                // 专属唛天然确定「哪一件」：唯一同名工序且本人可做 ⇒ 自动选中；
+                // 多道都有活 / 未绑定 ⇒ 仍由工人选，不猜。
+                if (!optionAllowed) {
+                    workerOperationState = "absent";
+                } else if (minePending.size() == 1) {
+                    chosen = minePending.get(0);
+                    determinedBy = DETERMINED_BY_PIECE;
+                } else if (!bound.isEmpty() && minePending.size() > 1) {
+                    workerOperationState = "select";
+                } else if (bound.isEmpty() && sorted.size() == 1) {
+                    chosen = sorted.get(0);
+                    determinedBy = DETERMINED_BY_PIECE;
+                }
+            } else if (!bound.isEmpty()) {
+                // 🔴 绑定工人（issue #7749 / #9822）：只认档案上那几道。**不**回落到 min(seq) ——
+                // 那是「下一道」，不是「这位工人的活」；回落到别人的工序会把计件/进度记到错的人头上。
+                if (minePending.size() == 1) {
+                    chosen = minePending.get(0);
+                    determinedBy = DETERMINED_BY_WORKER;
+                } else if (minePending.size() > 1) {
+                    // ≥2 道都有活 ⇒ **不自动猜**（猜错就是记错人）：候选下发，由工人屏上选。
+                    workerOperationState = "select";
+                }
+            } else if (sorted.size() == 1) {
+                // 只剩一道待做 ⇒ 选中它不需要「顺序」判断
+                chosen = sorted.get(0);
+                determinedBy = DETERMINED_BY_ONLY;
             }
+            // 多道待做且未绑定 ⇒ 不猜（issue #9851）：operation=null + alternatives 全部候选，
+            // 由工人显式选一道；工序未确定时不得记账（防呆⑤）。
         }
-        if (StringUtils.hasText(workerOperation) && chosen == null) {
-            // 本件（部位级 + 套级）有没有这道工序 ⇒ 决定说「已完成」还是「本件没有这道」。
-            // 判据取**同一份** setOperations（不另查库 = 不造第二份口径）。
+        if (optionPiece && chosen == null && sorted.isEmpty() && !optionBlocked) {
+            // 没有同名待做工序（余料带回无工序 / 绑带工序已报完）⇒ 件级虚拟工序：
+            // 扫专属唛仍可「报工」，报工动作只把这一件送进成品仓 + 取入库标签（不计件）。
+            virtualPiece = true;
+        } else if (optionPiece && optionBlocked) {
+            workerOperationState = "absent";
+        }
+        if (!bound.isEmpty() && chosen == null && workerOperationState == null && !virtualPiece) {
+            // 本套有没有他的工序 ⇒ 决定说「已完成」还是「本套没有这几道」。
+            // 绑定多道时范围 = 本套（与候选池同一份 setOperations，不另查库）。
             boolean present = setOperations.stream()
-                    .filter(op -> workerOperation.equals(logicalNameOf(op)))
-                    .anyMatch(op -> orderItemId.equals(op.getOrderItemId())
-                            || SCOPE_SET.equals(scopeOf(op, catalog)));
+                    .anyMatch(op -> bound.contains(logicalNameOf(op)));
             workerOperationState = present ? "done" : "absent";
         }
 
@@ -529,6 +821,13 @@ public class ProductionScanService {
         result.put("granularity", GRANULARITY_SET_POSITION);
         result.put("order_id", po.getOrderId());
         result.put("processing_order_no", po.getProcessingOrderNo());
+        // 订单信息（issue #10162）：报工详情页此前只剩工序列表 —— 补回订单号 / 客户（租户与软删同口径守卫）
+        Order order = po.getOrderId() == null ? null : orderMapper.selectById(po.getOrderId());
+        if (order != null && (!tenantId.equals(order.getTenantId())
+                || Integer.valueOf(1).equals(order.getDeleted()))) {
+            order = null;
+        }
+        putOrderInfo(result, order);
         result.put("set_no", set.getSetNo());
         result.put("set_index", set.getSetIndex());
         result.put("position",
@@ -538,24 +837,30 @@ public class ProductionScanService {
         //    全部来自**同一份** `setOperations`（与上面的推断/进度/卡点同源）
         //    ⇒ 页面不再另写一份聚合（第二份口径）。🔴 实现自 issue #5247 起在
         //    `ProcessingSetReadService`（全仓唯一一份），与商家/agent 套件读面**同一份**。
-        //    issue #7965：绑定工人只摆他自己的那道 + 精裁输出只给裁剪（见 workerSetOverview）。
+        //    issue #10022（2026-12-17 用户改判）：本套工序**全量**展示（工人要看整套）；
+        //    精裁输出仍只给裁剪（见 workerSetOverview）。#7965 的展示收窄已反转。
         result.put("set_overview", workerSetOverview(po, processingSetReadService
-                .setOverview(set, setOperations, po, tenantId), tenantId, workerOperation));
+                .setOverview(set, setOperations, po, tenantId), tenantId, bound));
         result.put("operation", chosen == null
-                ? null
+                ? (virtualPiece ? virtualPieceOperationView(optionName) : null)
                 : operationView(chosen, determinedBy, rerouted));
         // 裁剪报工确认批次（issue #7647，**只加三个键**）：`batch_required` / `batch_no`（派工预填）/
         // `batch_candidates`。判定与记账面**同一个** `ProductionService#cuttingBatchItem`（不在解析面
         // 按工序名重写一套）；非「裁剪」/ 零批次入库的 SKU ⇒ false / null / []（键恒在）。
         result.putAll(productionService.cuttingBatchView(po, orderItemId, chosen, tenantId));
-        // 绑定的工序（issue #7749）：**只加两个键**，既有键一字不动。
-        // 未绑定 ⇒ 两个键都在、值是 null（前端据此走改前的「推断 + 选择器」形态）。
-        result.put("worker_operation", StringUtils.hasText(workerOperation) ? workerOperation : null);
+        // 绑定的工序（issue #7749 / #9822）：**只加不改**，既有键一字不动。
+        //   `worker_operations` 恒在（数组，未绑定 = 空数组）—— 新客户端读它；
+        //   `worker_operation` 仅在**恰好 1 道**时给值（旧客户端读它；多道时 null ⇒ 它们退回
+        //   「扫码后自己选」，但服务端仍会拒越界工序 ⇒ 记错人的风险不在客户端）。
+        result.put("worker_operation", bound.size() == 1 ? bound.get(0) : null);
+        result.put("worker_operations", bound);
         result.put("worker_operation_state", workerOperationState);
-        // 绑定工人没有可选工序（本件没有 / 已做完）⇒ 不给替代项：列出来会怂恿他报别人的活。
-        result.put("alternatives", StringUtils.hasText(workerOperation)
+        // 绑定工人只列**他自己那几道**（本件没有 / 已做完 ⇒ 空）：列别人的活会怂恿他报错工序。
+        result.put("alternatives", virtualPiece
                 ? List.of()
-                : alternativeViews(sorted, chosen));
+                : (bound.isEmpty()
+                        ? alternativeViews(sorted, chosen)
+                        : alternativeViews(minePending, chosen)));
         result.put("set_progress", productionService.progressOf(setOperations));
         // ④ 卡点判据（切片 ③，issue #4776；设计 §3.1 逐字：「"stalled": { "kind": null }} // §6：
         //    非空 = 这道卡住了，附判据与阈值来源」）。**只加一个键**，既有键一字不动。
@@ -566,10 +871,16 @@ public class ProductionScanService {
         // 「本（部位/套）待做清单空了」= 完成。绑定工人没有匹配项时 sorted 仍可能非空
         // ⇒ 不能再用 `chosen == null` 当完成（那会把「你的工序不在这件」谎报成「本套都报完了」）。
         // 未绑定路径下 chosen != null ⇔ sorted 非空 ⇒ 与改前逐字等价。
-        result.put("completed", sorted.isEmpty());
+        result.put("completed", optionPiece ? Boolean.FALSE : sorted.isEmpty());
         result.put("completed_at", processingSetReadService.completedAt(setOperations));
         result.put("needs_selection", List.of());
         return result;
+    }
+
+    /** 订单信息（issue #10162）：报工详情页展示用；缺值键恒在且为 null（不编造）。 */
+    private static void putOrderInfo(Map<String, Object> result, Order order) {
+        result.put("order_no", order == null ? null : order.getOrderNo());
+        result.put("customer_name", order == null ? null : order.getCustomerName());
     }
 
     /** 套归属校验：必须同租户 + 未软删 + 与 token 的加工单一致（三任一条不成立 ⇒ 404，fail-closed）。 */
@@ -577,6 +888,7 @@ public class ProductionScanService {
         ProcessingOrderSet set = orderSetMapper.selectById(partToken.getSetId());
         if (set == null || !tenantId.equals(set.getTenantId())
                 || !Integer.valueOf(0).equals(set.getDeleted())
+                || set.getVoidedAt() != null
                 || !partToken.getProcessingOrderId().equals(set.getProcessingOrderId())) {
             throw BusinessException.notFound("套", "该码指向的套不存在或已作废，请重新打印任务卡");
         }
@@ -628,12 +940,21 @@ public class ProductionScanService {
     private Map<String, Object> degradedView(String key, Long tenantId) {
         // 既有四形态（qr_token → processing_order_no → order_no → order_id），一字不动
         Order order = productionService.resolveOrder(key, tenantId);
+        ProcessingOrder scannedPo = cancelledProcessingOrderByCode(key, order.getId(), tenantId);
+        if (scannedPo != null && isProductionStopped(scannedPo)) {
+            throw productionStopped();
+        }
         ProcessingOrder po = processingOrderMapper.selectActiveByOrderId(order.getId(), tenantId);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("granularity", GRANULARITY_ORDER);
         result.put("order_id", order.getId());
         result.put("processing_order_no", po == null ? null : po.getProcessingOrderNo());
+        putOrderInfo(result, order);
+        if (po != null && scannedPo != null) {
+            result.put("order_modified", Boolean.TRUE);
+            result.put("order_modified_notice", ORDER_MODIFIED_NOTICE);
+        }
         result.put("set_no", null);
         result.put("set_index", null);
         result.put("position", null);
@@ -666,8 +987,12 @@ public class ProductionScanService {
      */
     private Map<String, Object> legacySelectionView(String key, String setId, String orderItemId,
                                                     String operationId, Long tenantId,
-                                                    String workerOperation) {
+                                                    List<String> workerOperations) {
         Order order = productionService.resolveOrder(key, tenantId);
+        ProcessingOrder scannedPo = cancelledProcessingOrderByCode(key, order.getId(), tenantId);
+        if (scannedPo != null && isProductionStopped(scannedPo)) {
+            throw productionStopped();
+        }
         ProcessingOrder po = processingOrderMapper.selectActiveByOrderId(order.getId(), tenantId);
         if (po == null) {
             throw new BusinessException("SCAN_SELECTION_NOT_IN_ORDER",
@@ -678,6 +1003,7 @@ public class ProductionScanService {
         ProcessingOrderSet set = orderSetMapper.selectById(setId);
         if (set == null || !tenantId.equals(set.getTenantId())
                 || !Integer.valueOf(0).equals(set.getDeleted())
+                || set.getVoidedAt() != null
                 || !po.getId().equals(set.getProcessingOrderId())) {
             throw new BusinessException("SCAN_SELECTION_NOT_IN_ORDER",
                     "所选的套（" + setId + "）不属于本次扫码的加工单 ⇒ 拒绝记账", 422,
@@ -695,7 +1021,48 @@ public class ProductionScanService {
                 .filter(StringUtils::hasText)
                 .findFirst()
                 .orElse(null);
-        return setPositionView(po, set, orderItemId, positionKind, operationId, tenantId, workerOperation);
+        Map<String, Object> view = setPositionView(po, set, orderItemId, positionKind,
+                operationId, tenantId, workerOperations);
+        if (scannedPo != null) {
+            view.put("order_modified", Boolean.TRUE);
+            view.put("order_modified_notice", ORDER_MODIFIED_NOTICE);
+        }
+        return view;
+    }
+
+    /** 这张旧码（加工单级 qr_token / 加工单号 / 短码）命中的已作废加工单（订单被改过）。 */
+    private ProcessingOrder cancelledProcessingOrderByCode(String key, String orderId, Long tenantId) {
+        if (!StringUtils.hasText(key) || !StringUtils.hasText(orderId) || processingOrderMapper == null) {
+            return null;
+        }
+        List<ProcessingOrder> cancelled = processingOrderMapper.selectList(
+                new LambdaQueryWrapper<ProcessingOrder>()
+                        .eq(ProcessingOrder::getOrderId, orderId)
+                        .eq(ProcessingOrder::getTenantId, tenantId)
+                        .eq(ProcessingOrder::getDeleted, 0)
+                        .eq(ProcessingOrder::getStatus, OrderStatusTransitions.CANCELLED));
+        if (cancelled == null) {
+            return null;
+        }
+        return cancelled.stream().filter(po ->
+                key.equals(po.getQrToken()) || key.equals(po.getProcessingOrderNo())
+                        || key.equals(po.getShortCode())).findFirst().orElse(null);
+    }
+
+    /** 加工单是否被操作员确认「截停生产流程」（改单后）。 */
+    private static boolean isProductionStopped(ProcessingOrder po) {
+        return po != null
+                && OrderStatusTransitions.CANCELLED.equals(po.getStatus())
+                && po.getCancelledReason() != null
+                && po.getCancelledReason().contains("截停");
+    }
+
+    /** 明确可读的拒绝（不是 404 黑话）：前端直接展示 error.message。 */
+    private static BusinessException productionStopped() {
+        return new BusinessException("PRODUCTION_STOPPED",
+                "订单已修改并已截停生产流程，这张二维码不能继续报工；请联系管理员重新安排生产或重新打印新任务卡",
+                409,
+                "请让管理员在订单详情重新派单 / 打印新的二维码后再扫码");
     }
 
     /**
@@ -714,6 +1081,7 @@ public class ProductionScanService {
                         .eq(ProcessingOrderSet::getProcessingOrderId, po.getId())
                         .eq(ProcessingOrderSet::getTenantId, tenantId)
                         .eq(ProcessingOrderSet::getDeleted, 0)
+                        .isNull(ProcessingOrderSet::getVoidedAt)
                         .orderByAsc(ProcessingOrderSet::getSetIndex));
         List<ProcessingPositionOperation> operations = processingSetReadService.listOrderOperations(po.getId(), tenantId);
         Map<String, Map<String, Object>> specByItemId = specByItemIdOf(po, tenantId);
@@ -785,65 +1153,32 @@ public class ProductionScanService {
     }
 
     /**
-     * 工人扫码屏的「本套工序 / 精裁输出」——**只摆这位工人该看的**（issue #7965，2026-10-28 用户逐字：
-     * 「如果工人绑定了工序，则扫码报工页面只需要展示绑定的工序，现在是全部列出来了」+
-     * 「只有绑定了裁剪工序的工人扫码报工后才能看到裁剪输出区块」）。
+     * 工人扫码屏的「本套工序 / 精裁输出」—— 工序**全量**展示，精裁输出只给裁床。
      *
-     * <p>两条口径（只对**绑定工人**生效；不设工序 ⇒ 与改前逐字节相同，零回归）：</p>
-     * <ol>
-     *   <li>{@code positions[].operations[]} 只留 {@code logical_name == worker_operation} 的行；
-     *       某部位没有这道 ⇒ 该部位整行**不出**（不摆空分组）；</li>
-     *   <li>{@code cut_plan}（给裁床的「裁多长 × 几片」）只在**绑的就是裁剪**时下发，否则置空数组
-     *       —— 页面按「有行才渲染」⇒ 区块不出现。判据复用 {@link ProductionService#OPERATION_CUTTING}
-     *       （与批次三键同一个常量），不在这里另写一份工序名。</li>
-     * </ol>
+     * <p>🔴 2026-12-17（issue #10022，用户逐字「另外这个报工页面需要把所有工序都展示出来」）：
+     * {@code positions[].operations[]} **不再**按工人绑定工序收窄 —— 工人要看得到整套还有哪几道；
+     * 「我的报工」标记由端侧按随响应下发的 {@code worker_operations} 打（issue #10258 文案）。
+     * 这**反转**了 2026-10-28 的 #7965（「绑定工人只摆他那道」），以用户新裁定为准。</p>
      *
-     * <p>🔴 过滤只发生**扫码读面这一层**（与 {@link #scanDetailOverview} 同一分层理由）：商家 / agent
+     * <p>{@code cut_plan}（给裁床的「裁多长 × 几片」）仍只在**绑的就是裁剪**时下发（#7965 这一段
+     * 未反转）：它是裁床的操作面，不是工序清单。判据复用
+     * {@link ProductionService#OPERATION_CUTTING}（与批次三键同一个常量）。</p>
+     *
+     * <p>🔴 展示全量 ≠ 放开别人的活：**能不能报**仍由 {@code setPositionView} 按
+     * {@code workerOperations} 收窄的 {@code operation} / {@code alternatives} / {@code next_*} 决定
+     * （写路径一字未动，见 {@code ProductionScanServiceTest} 的写面判据）。</p>
+     *
+     * <p>过滤只发生**扫码读面这一层**（与 {@link #scanDetailOverview} 同一分层理由）：商家 / agent
      * 套件读面走 {@link ProcessingSetReadService#setOverview} 的原始输出，形状与内容一字不动。</p>
      */
     private Map<String, Object> workerSetOverview(ProcessingOrder po, Map<String, Object> overview,
-                                                  Long tenantId, String workerOperation) {
+                                                  Long tenantId, List<String> workerOperations) {
         Map<String, Object> view = scanDetailOverview(po, overview, tenantId);
-        if (!StringUtils.hasText(workerOperation)) {
-            return view;
-        }
-        if (view.get("positions") instanceof List<?> raw) {
-            view.put("positions", onlyOperationPositions(raw, workerOperation));
-        }
-        if (!ProductionService.OPERATION_CUTTING.equals(workerOperation)) {
+        if (workerOperations != null && !workerOperations.isEmpty()
+                && !workerOperations.contains(ProductionService.OPERATION_CUTTING)) {
             view.put("cut_plan", List.of());
         }
         return view;
-    }
-
-    /** 绑定工人版的本套工序：每个部位只留他那一道；没有这道的部位整行不出。 */
-    private static List<Map<String, Object>> onlyOperationPositions(List<?> positions, String workerOperation) {
-        List<Map<String, Object>> kept = new ArrayList<>();
-        for (Object raw : positions) {
-            if (!(raw instanceof Map<?, ?> item)) {
-                continue;
-            }
-            @SuppressWarnings("unchecked")
-            Map<String, Object> position = (Map<String, Object>) item;
-            List<Map<String, Object>> operations = new ArrayList<>();
-            if (position.get("operations") instanceof List<?> rawOperations) {
-                for (Object rawOperation : rawOperations) {
-                    if (rawOperation instanceof Map<?, ?> operation
-                            && workerOperation.equals(operation.get("logical_name"))) {
-                        @SuppressWarnings("unchecked")
-                        Map<String, Object> matched = (Map<String, Object>) operation;
-                        operations.add(matched);
-                    }
-                }
-            }
-            if (operations.isEmpty()) {
-                continue;
-            }
-            Map<String, Object> keptPosition = new LinkedHashMap<>(position);
-            keptPosition.put("operations", operations);
-            kept.add(keptPosition);
-        }
-        return kept;
     }
 
     /** {@link #scanDetailOverview} 的列表版（就地用 {@code positions} 的值建新表，不改入参）。 */
@@ -935,11 +1270,10 @@ public class ProductionScanService {
         view.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
         view.put("group_name", op.getGroupName());
-        view.put("unit", op.getUnit());
+        view.put("unit", ProductionOperationQueryService.displayUnit(op.getUnit()));
         view.put("qty", nz(op.getQty()));
         view.put("qty_source", op.getQtySource());
         view.put("unit_price", op.getUnitPrice());
-        view.put("seq", op.getSeq());
         view.put("status", op.getStatus());
         view.put("determined_by", determinedBy);
         view.put("rerouted", rerouted);
@@ -950,7 +1284,34 @@ public class ProductionScanService {
         return view;
     }
 
-    /** 一键改的候选 = 与默认项**同一层级**的其他待做工序（部位级命中 ⇒ 同部位；套级回落 ⇒ 同套级）。 */
+    /** 件级虚拟工序（V260 / issue #10438）：专属件没有路线工序时，扫唛仍可报工并取件入库。 */
+    private static Map<String, Object> virtualPieceOperationView(String optionName) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("operation_id", VIRTUAL_PIECE_OPERATION_PREFIX + optionName);
+        view.put("logical_name", optionName);
+        view.put("position", optionName);
+        view.put("group_name", "其他");
+        view.put("unit", "套");
+        view.put("qty", BigDecimal.ONE);
+        view.put("qty_source", null);
+        view.put("unit_price", BigDecimal.ZERO);
+        view.put("status", "pending");
+        view.put("determined_by", DETERMINED_BY_PIECE);
+        view.put("rerouted", false);
+        return view;
+    }
+
+    /** 本次显式指定的 operation_id 是不是件级虚拟工序（不是 DB 里的工序实例）。 */
+    static boolean isVirtualPieceOperation(String operationId) {
+        return operationId != null && operationId.startsWith(VIRTUAL_PIECE_OPERATION_PREFIX);
+    }
+
+    /**
+     * 一键改的候选 = 与默认项**同一层级**的其他待做工序（部位级命中 ⇒ 同部位；套级回落 ⇒ 同套级）。
+     *
+     * <p>多道工序（issue #9822）：传进来的池已经是**这位工人自己那几道**（{@code minePending}），
+     * 所以这里不需要另加过滤 —— 同一份 {@code alternativeView} 整形，越界项根本进不了池。</p>
+     */
     private static List<Map<String, Object>> alternativeViews(List<ProcessingPositionOperation> sorted,
                                                              ProcessingPositionOperation chosen) {
         List<Map<String, Object>> views = new ArrayList<>();
@@ -958,18 +1319,22 @@ public class ProductionScanService {
             if (chosen != null && chosen.getId().equals(op.getId())) {
                 continue;
             }
-            Map<String, Object> view = new LinkedHashMap<>();
-            view.put("operation_id", op.getId());
-            view.put("logical_name",
-                    ProductionOperationQueryService.logicalOperationName(op.getOperationName()));
-            view.put("position", ProductionOperationQueryService.displayPosition(
-                    op.getOperationName(), op.getPositionKind()));
-            view.put("seq", op.getSeq());
-            view.put("qty", nz(op.getQty()));
-            view.put("unit", op.getUnit());
-            views.add(view);
+            views.add(alternativeView(op));
         }
         return views;
+    }
+
+    /** 单个「可选工序」的 wire 形态（{@code alternatives[]} 的唯一整形处）。 */
+    private static Map<String, Object> alternativeView(ProcessingPositionOperation op) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("operation_id", op.getId());
+        view.put("logical_name",
+                ProductionOperationQueryService.logicalOperationName(op.getOperationName()));
+        view.put("position", ProductionOperationQueryService.displayPosition(
+                op.getOperationName(), op.getPositionKind()));
+        view.put("qty", nz(op.getQty()));
+        view.put("unit", ProductionOperationQueryService.displayUnit(op.getUnit()));
+        return view;
     }
 
     // ============================================================ 查询 / 纯函数
@@ -982,20 +1347,16 @@ public class ProductionScanService {
                 .toList();
     }
 
-    private static List<ProcessingPositionOperation> sortedBySeq(List<ProcessingPositionOperation> operations) {
+    /** 工序集合的稳定展示序（issue #9851：顺序无业务语义，只按 id 保证结果可复现）。 */
+    private static List<ProcessingPositionOperation> sortedById(List<ProcessingPositionOperation> operations) {
         List<ProcessingPositionOperation> sorted = new ArrayList<>(operations);
-        sorted.sort(Comparator.comparingInt(ProductionScanService::seqOf)
-                .thenComparing(op -> op.getId() == null ? "" : op.getId()));
+        sorted.sort(Comparator.comparing(op -> op.getId() == null ? "" : op.getId()));
         return sorted;
     }
 
     /** 工序实例的逻辑名（与读面**同一份**翻译，issue #7749；不在扫描侧另写一份映射）。 */
     private static String logicalNameOf(ProcessingPositionOperation op) {
         return ProductionOperationQueryService.logicalOperationName(op.getOperationName());
-    }
-
-    private static int seqOf(ProcessingPositionOperation op) {
-        return op.getSeq() == null ? Integer.MAX_VALUE : op.getSeq();
     }
 
     /** 套级工序的判据 = **工序库**的 `scope`（逐字取库，不硬编码工序名）；库中缺该工序 ⇒ 不是套级。 */

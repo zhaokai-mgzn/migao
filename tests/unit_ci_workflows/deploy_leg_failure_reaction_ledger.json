@@ -35,14 +35,9 @@
       "reason": "**本轮按用户 2026-10-08 裁定：只通知、不自动重跑**（原口径是允许重跑一次）。背景：同 frontend（镜像腿）。**重启条件**：把本行的 `rerun` 改成 `true`。"
     },
     {
-      "name": "Publish worker-h5 (app.migaozn.com/w/)",
-      "rerun": false,
-      "reason": "**本轮按用户 2026-10-08 裁定：只通知、不自动重跑**（原口径是允许重跑一次）。背景：静态落地面腿（无镜像；`workflow_dispatch` 面没有人工闸 ⇒ dispatch/rerun 会**真的发布**），远端脚本先建 stage 再整份覆盖、**不对静态根清空** ⇒ 重跑幂等（同 `publish_leg_fallback_ledger.json` 的 `schedule_safety` 口径）。**重启条件**：把本行的 `rerun` 改成 `true`——但要连同确认「这条腿重跑 = 再发布一次」是可接受的。"
-    },
-    {
       "name": "Publish bmini h5 (app.migaozn.com/b/)",
       "rerun": false,
-      "reason": "**本轮按用户 2026-10-08 裁定：只通知、不自动重跑**（原口径是允许重跑一次）。背景：同 worker-h5（静态落地面腿，重跑幂等）；注意它的**登录**是承重态（把产物装进传输镜像推到 ACR）⇒ `scripts/acr_login.sh --fatal`。**重启条件**：把本行的 `rerun` 改成 `true`（同样要确认「重跑 = 再发布一次」可接受）。"
+      "reason": "**本轮按用户 2026-10-08 裁定：只通知、不自动重跑**（原口径是允许重跑一次）。背景：同已退役的 worker-h5（静态落地面腿，重跑幂等）；注意它的**登录**是承重态（把产物装进传输镜像推到 ACR）⇒ `scripts/acr_login.sh --fatal`。**重启条件**：把本行的 `rerun` 改成 `true`（同样要确认「重跑 = 再发布一次」可接受）。"
     }
   ],
   "coverage_boundary": [

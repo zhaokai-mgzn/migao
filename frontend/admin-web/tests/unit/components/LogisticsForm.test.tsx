@@ -4,6 +4,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+const employeeApiMock = vi.hoisted(() => ({ getEmployees: vi.fn() }))
+vi.mock('@/lib/api', () => ({ employeeApi: employeeApiMock }))
+vi.mock('@/lib/permission', () => ({ usePermission: () => ({ has: () => true }) }))
+
 import LogisticsForm from '@/components/orders/LogisticsForm'
 
 /**
@@ -24,6 +28,9 @@ describe('LogisticsForm', () => {
     vi.clearAllMocks()
     baseProps.onSubmit = vi.fn().mockResolvedValue(undefined)
     baseProps.onClose = vi.fn()
+    employeeApiMock.getEmployees.mockResolvedValue({
+      data: { data: { items: [{ name: '李四' }] } },
+    })
   })
 
   it('打开时渲染物流公司/运单号/发货人三个字段', () => {
@@ -32,6 +39,22 @@ describe('LogisticsForm', () => {
     expect(screen.getByText('物流公司')).toBeInTheDocument()
     expect(screen.getByText('运单号')).toBeInTheDocument()
     expect(screen.getByText('发货人')).toBeInTheDocument()
+  })
+
+  it('发货人提供员工档案候选（仍可手填实际经手人）', async () => {
+    render(<LogisticsForm {...baseProps} />)
+
+    await waitFor(() => expect(employeeApiMock.getEmployees).toHaveBeenCalled())
+    expect(
+      screen.getByPlaceholderText('发货单「经手人」；留空则保留原发货人').getAttribute('list'),
+    ).toBe('logistics-shipper-options')
+    await waitFor(() =>
+      expect(
+        Array.from(document.querySelectorAll('#logistics-shipper-options option')).map(
+          (o) => o.getAttribute('value'),
+        ),
+      ).toContain('李四'),
+    )
   })
 
   it('open=false 时不渲染', () => {

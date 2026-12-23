@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 核销端点契约（issue #7370，P0-2 段 3）。
  *
  * <p>守三件不会自己报错的事：① 路由逐字（前端与手机端都按它取数）；② 读用 `finance:view`、
- * 写用 `finance:create`（**既有码**，零授权 delta；写面若沿用类级读码 = 「能看账 = 能记账」，
+ * 写用 `finance:manage`（**既有码**，零授权 delta；写面若沿用类级读码 = 「能看账 = 能记账」，
  * 那正是 issue #5246 修掉的形态）；③ 写端点带路径 id ⇒ 必须标归属认定（越权面）。</p>
  */
 @DisplayName("核销端点契约：路由逐字 + 读/写码分离 + 写面归属认定")
@@ -30,13 +30,13 @@ class ReceiptAllocationControllerTest {
     }
 
     @Test
-    @DisplayName("写：POST /receipts/{transactionId}/allocations + finance:create")
+    @DisplayName("写：POST /receipts/{transactionId}/allocations + finance:manage")
     void allocateRouteAndPermission() {
         Method m = method("allocateReceipt");
         assertThat(m.getAnnotation(PostMapping.class).value())
                 .containsExactly("/receipts/{transactionId}/allocations");
         assertThat(m.getAnnotation(RequirePermission.class)).isNotNull();
-        assertThat(m.getAnnotation(RequirePermission.class).value()).isEqualTo("finance:create");
+        assertThat(m.getAnnotation(RequirePermission.class).value()).isEqualTo("finance:manage");
     }
 
     @Test
@@ -46,7 +46,7 @@ class ReceiptAllocationControllerTest {
         assertThat(m.getAnnotation(GetMapping.class).value())
                 .containsExactly("/receipts/{transactionId}/allocations");
         assertThat(m.getAnnotation(RequirePermission.class))
-                .as("读面不声明方法级码 ⇒ 继承类级 finance:view（写面才用 finance:create）")
+                .as("读面不声明方法级码 ⇒ 继承类级 finance:view（写面才用 finance:manage）")
                 .isNull();
         assertThat(FinanceController.class.getAnnotation(RequirePermission.class).value())
                 .isEqualTo("finance:view");

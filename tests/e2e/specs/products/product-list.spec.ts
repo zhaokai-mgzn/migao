@@ -180,6 +180,8 @@ test.describe('商品列表页面', () => {
     await expect(page.locator('.animate-spin')).toHaveCount(0, { timeout: 10_000 })
     await expect(page.locator('table')).toBeVisible({ timeout: 10_000 })
     await page.waitForTimeout(300)
+    // issue #10225：商品列表筛选默认收起；既有功能用例先展开筛选入口。
+    await page.getByTestId('search-panel-toggle').click()
   })
 
   // ========== 搜索 (1-10) ==========

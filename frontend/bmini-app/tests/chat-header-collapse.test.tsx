@@ -44,6 +44,24 @@ describe('ChatHeader — 顶部品牌层折叠（issue #7265）', () => {
     expect(onToggle).toHaveBeenCalledTimes(1)
   })
 
+  it('issue #10115：自定义导航把状态栏高度铺到渐变头上，并给微信胶囊让位', () => {
+    const { container } = render(
+      <ChatHeader
+        botName='黄金策'
+        subtitle='商家经营助手'
+        collapsed={false}
+        onToggle={jest.fn()}
+        onNewChat={jest.fn()}
+        statusBarHeight={44}
+        menuInset={96}
+      />,
+    )
+    const navbar = container.querySelector('.chat-page__navbar') as HTMLElement
+    const title = container.querySelector('.chat-page__navbar-title') as HTMLElement
+    expect(navbar.style.paddingTop).toBe('56px')
+    expect(title.style.paddingRight).toBe('96px')
+  })
+
   it('滚动滞回：>24 收起；<8 展开；中间维持原状', () => {
     expect(nextHeaderCollapsed(false, 25)).toBe(true)
     expect(nextHeaderCollapsed(true, 7)).toBe(false)

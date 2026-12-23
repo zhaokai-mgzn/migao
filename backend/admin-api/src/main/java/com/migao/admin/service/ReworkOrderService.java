@@ -4,9 +4,11 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.migao.admin.dto.ReworkOrderView;
 import com.migao.admin.entity.AfterSalesTicket;
+import com.migao.admin.entity.Order;
 import com.migao.admin.entity.ReworkOrder;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.AfterSalesTicketMapper;
+import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ReworkOrderMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,6 +46,7 @@ public class ReworkOrderService {
 
     private final ReworkOrderMapper reworkOrderMapper;
     private final AfterSalesTicketMapper afterSalesTicketMapper;
+    private final OrderMapper orderMapper;
     private final com.migao.admin.time.BusinessClock businessClock;
 
     /**
@@ -55,8 +58,6 @@ public class ReworkOrderService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.migao.admin.mapper.ProcessingOrderMapper processingOrderMapper;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.migao.admin.mapper.OrderMapper orderMapper;
 
     /**
      * 站内通知（issue #7860 用户追加要求：「新增返工单需要产生通知消息」）。
@@ -79,6 +80,8 @@ public class ReworkOrderService {
         if (ticket == null) {
             throw BusinessException.notFound("售后工单");
         }
+        // 订单作废后既有售后单仍可存在；但不得再开返工（#10202，验收 #10182 发现）。
+        assertOrderNotVoided(ticket.getOrderId());
         if (!ReworkState.canOpenFor(ticket.getStatus())) {
             throw BusinessException.validationError(String.format(
                     "售后工单当前是「%s」，已闭环/已驳回的工单不能再开返工", ticket.getStatus()));
@@ -205,6 +208,7 @@ public class ReworkOrderService {
                                               String operationId, String operationName, java.math.BigDecimal qty,
                                               String reason, String workerId, String workerName, String workLogId,
                                               String orderItemId, String setId, String setNo, String positionName) {
+        assertOrderNotVoided(orderId);
         ReworkOrder order = ReworkOrder.builder()
                 .tenantId(tenantId)
                 .reworkNo(nextReworkNo())
@@ -245,6 +249,7 @@ public class ReworkOrderService {
     /** 列表（最新在前；可按售后单过滤）。 */
     public List<ReworkOrderView> list(String afterSalesTicketId) {
         LambdaQueryWrapper<ReworkOrder> wrapper = new LambdaQueryWrapper<ReworkOrder>()
+                .isNull(ReworkOrder::getVoidedAt)
                 .orderByDesc(ReworkOrder::getCreatedAt);
         if (afterSalesTicketId != null && !afterSalesTicketId.isBlank()) {
             wrapper.eq(ReworkOrder::getAfterSalesTicketId, afterSalesTicketId);
@@ -260,6 +265,7 @@ public class ReworkOrderService {
     private ReworkOrder findOpenForTicket(String ticketId) {
         List<ReworkOrder> rows = reworkOrderMapper.selectList(new LambdaQueryWrapper<ReworkOrder>()
                 .eq(ReworkOrder::getAfterSalesTicketId, ticketId)
+                .isNull(ReworkOrder::getVoidedAt)
                 .in(ReworkOrder::getStatus, ReworkState.DRAFT, ReworkState.IN_PROGRESS));
         return rows.isEmpty() ? null : rows.get(0);
     }
@@ -269,11 +275,23 @@ public class ReworkOrderService {
         LambdaUpdateWrapper<ReworkOrder> wrapper = new LambdaUpdateWrapper<ReworkOrder>()
                 .eq(ReworkOrder::getId, reworkId)
                 .eq(ReworkOrder::getStatus, from)
+                .isNull(ReworkOrder::getVoidedAt)
                 .set(ReworkOrder::getStatus, to)
                 .set(ReworkOrder::getUpdatedAt, OffsetDateTime.now());
         extras.accept(wrapper);
         if (reworkOrderMapper.update(null, wrapper) == 0) {
             throw BusinessException.validationError("这张返工单刚刚被别人改了状态，请刷新后重试");
+        }
+    }
+
+    /** 订单作废后，返工（及其关联的订单/加工单数据）只可查看，不得再新建返工单。 */
+    private void assertOrderNotVoided(String orderId) {
+        if (!StringUtils.hasText(orderId)) {
+            return;
+        }
+        Order order = orderMapper.selectById(orderId);
+        if (order != null && order.getVoidedAt() != null) {
+            throw BusinessException.validationError("订单已作废，仅供查看，不能开返工单");
         }
     }
 

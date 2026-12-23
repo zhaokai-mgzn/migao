@@ -66,6 +66,12 @@
       "reason": "商品字段无条件覆盖（last-write-wins），SKU 同步走条件 wrapper：无**插入型**账目副作用 ⇒ 不产生重复账",
       "issue": "#6220",
       "restart_condition": "若商品更新引入库存 / 账目**增量**写（+N）⇒ 重评"
+    },
+    {
+      "method": "AgentSessionService#sendImageMessage",
+      "reason": "与 AgentSessionService#sendMessage **逐字同族**：消息落库 + 回写会话状态（waiting→active）+ 微信客服入队；并发重复的是**消息**（去重属消息面），不产生账目差异（issue #9628 引入，2026-12-05 显式加入基线）",
+      "issue": "#9628",
+      "restart_condition": "同 #sendMessage：若消息落库改为唯一键插入或引入计费 ⇒ 与文本一起重评"
     }
   ],
   "unverified_baseline": [
@@ -76,7 +82,8 @@
     "ProcessingFeeCombinationCommandService#upsertFromOrderOverride",
     "ProductService#updateProduct",
     "ProductionOperationCommandService#update",
-    "RegistrationService#approveApplication"
+    "RegistrationService#approveApplication",
+    "AgentSessionService#sendImageMessage"
   ],
   "coverage_boundary": [
     "射程 = `src/main/java/com/migao/admin/service/*.java` 里**逐字匹配**上述形态的方法；用别的写法（自研 mapper 方法名、`this.xxx()` 间接写、字符串拼接）绕过扫描器的形态本守卫看不见。",

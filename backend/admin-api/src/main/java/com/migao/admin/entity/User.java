@@ -91,22 +91,29 @@ public class User {
     private String workerPages;
 
     /**
-     * 工人档案绑定的**逻辑工序**（V195，issue #7749；用户 2026-10-25 裁定「一个工人对应一个工序」）。
+     * 工人档案绑定的**逻辑工序集合**（V235，issue #9822；多值口径，反向 #7749 的单值设计）。
      *
      * <p>{@code null} = <b>不设工序</b>（存量与新建的默认值）⇒ 保持改前行为：系统推断下一道 + 工人屏出
-     * 工序选择器。非空 = 逻辑工序名（如 {@code 韩褶}）⇒ 扫码报工时按本列**自动选中**这位工人的工序，
-     * 工人屏不再出选择器；本件没有这道 / 已做完 ⇒ 如实告知，<b>不</b>静默改报别的工序
-     * （计件会记到别人头上）。</p>
+     * 工序选择器。非空 = 有序去重的逻辑工序名（如 {@code ["韩褶","打孔"]}）：</p>
+     * <ul>
+     *   <li><b>恰好 1 道</b> ⇒ 扫码报工按它自动选中（与单值口径逐字相同），本件没有这道 / 已做完 ⇒
+     *       如实告知，<b>不</b>静默改报别的工序（计件会记到别人头上）；</li>
+     *   <li><b>≥2 道</b> ⇒ 服务端**不猜**：候选只含这几位工人绑定的那几道，由工人在屏上选；
+     *       显式 {@code operation_id} 不在集合内 ⇒ 422 拒绝。</li>
+     * </ul>
      *
-     * <p>为什么是**逻辑名**：工序库里同一道活按部位拆成多行（{@code 韩褶-布} / {@code 韩褶-纱}），
+     * <p>为什么存**逻辑名**：工序库里同一道活按部位拆成多行（{@code 韩褶-布} / {@code 韩褶-纱}），
      * 而一个车位工人布纱都做 ⇒ 绑到某一行会让「扫纱帘没活」变成常态。翻译用既有
      * {@link com.migao.admin.service.ProductionOperationQueryService#logicalOperationName}，
      * 不新增第二份映射表。</p>
      *
+     * <p>库里是 JSONB、实体上是 JSON 文本（与 {@link #workerPages} 同款；JDBC URL 已开
+     * {@code stringtype=unspecified}）。解析/编码只有一份：{@link com.migao.admin.worker.WorkerOperations}。</p>
+     *
      * <p>⚠️ 与 {@link #workerPages} 同款的 {@code NOT_NULL} 更新策略交互：「清空绑定」必须走
      * {@link com.migao.admin.service.WorkerAdminService#updateWorkerOperation} 的显式 {@code set}。</p>
      */
-    private String workerOperation;
+    private String workerOperations;
 
     private Integer sessionTtl;
 

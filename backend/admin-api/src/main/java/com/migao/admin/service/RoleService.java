@@ -377,6 +377,8 @@ public class RoleService {
         return switch (roleCode) {
             case "admin" -> List.of("*");
             case "operator" -> List.of(
+                    "product:view", "product:manage", "customer:manage", "inbound:manage", "production:manage", "finance:manage", "employee:view", "agent:session:view", "after_sales:manage",
+                    "order:manage",  // RBAC v2（#10023）两态码
                     "dashboard:view",
                     "order:list", "order:detail", "order:refund",
                     "product:list", "product:create", "product:category", "product:category:view",
@@ -384,7 +386,7 @@ public class RoleService {
                     // issue #5683（**授权变更**，用户逐字批准「补码」）：把 operator 的回退**补齐到与种子
                     // 一致** —— 此前回退比种子少这 4 个码（该差距登记在
                     // backend/ai-agent-service/tests/test_tool_permission_codes.py 的那条绊线里，
-                    // **不是**无人知道的疏漏）。补齐后，无快照的历史运营账号：「智能派单」不再「菜单看得见、
+                    // **不是**无人知道的疏漏）。补齐后，无快照的历史运营账号：「批量派单」不再「菜单看得见、
                     // 点进去 403」（本页第一屏读端点要 `processing:view`，而它持的节点码是 `processing:manage`）、
                     // 「入库单」菜单不再凭空消失（该节点码就是 `inbound:view`）、改得了加工单、建得了入库单。
                     // ⚠️ 只动本回退表：节点码（`frontend/admin-web/src/config/menu.ts`）与前端路由守卫
@@ -426,6 +428,7 @@ public class RoleService {
                     // 注意：不含 system:manage —— 角色管理/企业信息/系统设置归 admin 专属（越权守卫）
             );
             case "product_manager" -> List.of(
+                    "product:view", "product:manage",
                     "dashboard:view",
                     // issue #5291：历史岗位（无 roles 行，仅回退口径）原持 `product:category` /
                     // `processing:manage` ⇒ 同批回填两个读码，否则拆码会把它的生产/分类面**收权**
@@ -435,7 +438,7 @@ public class RoleService {
                     // issue #5683：补 `processing:view`。⚠️ 本岗位的性质与 operator **不同** ——
                     // 它**不在种子矩阵里**（POC 期的历史角色码，本回退表是它**唯一**的一份默认定义）
                     // ⇒ operator 是「回退落后于种子，补码 = 追上」，本岗位是「只有一份定义、缺的是
-                    // 它自己那条链上的读码」。理由：它持节点码 `processing:manage`（看得见「智能派单」）
+                    // 它自己那条链上的读码」。理由：它持节点码 `processing:manage`（看得见「批量派单」）
                     // 而缺该页第一屏读码 ⇒ 点进去 403。
                     // 🔴 它与「节点码是否有意保留管理码」是同一处不一致的一体两面，需同批裁定。
                     "processing:view"
@@ -445,6 +448,9 @@ public class RoleService {
             // **零权限**（连「经营看板」都看不见）。码集**逐字取自** `RegistrationService` 的
             // 对应默认列表（不增不减），逐角色码的一致性由判据 14 穷举守住。
             case "customer_service" -> List.of(
+                    "product:manage",
+                    "product:view", "after_sales:manage", "agent:session:view", "production:manage",
+                    "order:manage",  // RBAC v2（#10023）两态码
                     "dashboard:view", "order:list", "order:detail", "customer:view", "agent:session",
                     "processing:view", "inbound:view", "after_sales:view", "knowledge:view",
                     "agent:session:manage",
@@ -454,9 +460,18 @@ public class RoleService {
                     // issue #5988（人类 2026-10-02 裁定「应允许」）：客服**处理售后**是本职，
                     // 而 `after_sales:view`（#5246 补的读码）只让它**看见**售后工单 ⇒
                     // 建单/改状态仍要写码 `order:refund`，缺了就是「菜单看得见、动作做不了」。
-                    "order:refund"
+                    "order:refund",
+                    // 🔴 issue #9893（人类 2026-12-15 裁定 B）：**确认收款**是客服本职 ——
+                    // 生产现场「kefu5 点确认收款提示没权限」，裁定逐字「这个不应该做权限拦截才对」，
+                    // 并在追问中选定「B 给客服补 order:update（改动最小）」+ 可确认收款的岗位 = 客服/运营。
+                    // 该动作的端点是 `PUT /api/admin/orders/{id}/payment`（生效码 `order:update`，
+                    // #5246 起从读码拆出）；四源（本回退 / `RegistrationService` 种子 /
+                    // `rbac/manifest.json#roles.seed` / 存量迁移 V236）已同批同步。
+                    "order:update"
             );
             case "sales" -> List.of(
+                    "product:view", "production:manage",
+                    "order:manage",  // RBAC v2（#10023）两态码
                     "dashboard:view", "product:list", "order:list", "order:detail", "customer:view",
                     "processing:view", "inbound:view",
                     // issue #5699 的 I4：销售今日持 order:list ⇒ 这四个写端点本来就放行（收窄即现场停线）
@@ -467,6 +482,8 @@ public class RoleService {
                     "order:create"
             );
             case "finance" -> List.of(
+                    "production:manage", "finance:manage",
+                    "order:view",  // RBAC v2（#10023）两态码
                     "dashboard:view", "order:list", "order:detail", "finance:view",
                     "processing:view", "inbound:view", "finance:create",
                     // issue #5699 的 I4：同销售（财务今日持 order:list）
@@ -481,6 +498,7 @@ public class RoleService {
             // 补**读 + 写**两码：读码决定菜单可见性（节点码 = `knowledge:view`），
             // 写码把守创建/编辑/删除/发布/归档（`KnowledgeCardController` 等）。
             case "knowledge_editor" -> List.of(
+                    "product:view",
                     "dashboard:view",
                     "product:list",
                     "knowledge:view",

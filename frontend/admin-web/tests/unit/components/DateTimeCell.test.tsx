@@ -25,6 +25,23 @@ describe('DateTimeCell Component', () => {
     expect(outer.children.length).toBe(0) // 单行：没有两个子 div（默认两行版式才有）
   })
 
+  // issue #9602：工作台的列表行/气泡元信息是 10–11px 的紧凑面。默认 `text-sm` 会把日期画得
+  // 比它旁边的标签还大（截图实症），所以补一个显式的字号/颜色覆盖口子；**默认样式不变**。
+  it('className 覆盖字号与颜色（issue #9602）', () => {
+    const { container } = render(
+      <DateTimeCell
+        value="2026-11-05T10:30:00+08:00"
+        inline
+        className="text-[10px] text-neutral-400"
+      />,
+    )
+    const outer = container.firstChild as HTMLElement
+    expect(outer.className).toContain('text-[10px]')
+    expect(outer.className).not.toContain('text-sm')
+    expect(outer.className).toContain('text-neutral-400')
+    expect(outer.className).not.toContain('text-neutral-600')
+  })
+
   it('renders date in first child and time in second child', () => {
     const { container } = render(<DateTimeCell value="2026-07-16T09:05:00.000Z" />)
     const outerDiv = container.firstChild as HTMLElement

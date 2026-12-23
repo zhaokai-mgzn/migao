@@ -85,7 +85,7 @@ class ProcessingItemManageTool(BaseTool):
         "【参数】action 必填：list_categories（查分类）只读；create_processing_item（name + category_id，"
         "craft_hint 可选）/ update_item（item_id + 至少一个要改的字段，含 status）/ "
         "create_category / update_category 为写操作，需确认。"
-        "【反例】仅查看加工项目录用 processing_item_query，不要混淆；商品加工项关联 / 新建商品请引导商家到后台「商品管理」页操作（黄金策不建商品）。"
+        "【反例】仅查看加工项目录用 processing_item_query，不要混淆；商品加工项关联 / 新建商品请引导商家到后台「商品管理」页操作（生意管家不建商品）。"
         "【标注】WRITE — list_categories 只读；增改前必须二次确认"
         "【铁律】用户说'新增加工项'就是执行指令：调 processing_item_manage(action=create_processing_item, name, category_id, craft_hint)——加工项**不再有单价与计价方式**（issue #4882 已从 admin-api 彻底删除），只需要 name + category_id（craft_hint 可选）"
         "（PP-006 实拍：agent 误宣「新增不在功能范围」，实际 create_processing_item 就是新增能力）。"

@@ -122,7 +122,7 @@
     "**data",
     "data=response.get('data') or {}"
    ],
-   "source_sha256": "508cf53a762b4043cfe79ae41d4535cf4c325372ed067dd2208709572923dcf7"
+   "source_sha256": "c1ca3ec05cd64518206a51b737e7eb03964c9a52c763e36847939ef26fb7cf03"
   },
   "briefing_query": {
    "actions": null,
@@ -159,7 +159,7 @@
    "shape_notes": [
     "data=response.get('data', {}) or {}"
    ],
-   "source_sha256": "3444af8268c85cbf50d8a3bba3e0b7929c5598d20262f9d5bc38af5d4028c0b2"
+   "source_sha256": "eb477cfcb22284b7d02d7e2bf5db821e76c2b6a4038cffec0cf44710682c2897"
   },
   "craft_calc_config_query": {
    "actions": null,
@@ -188,7 +188,7 @@
     "keys",
     "source_before"
    ],
-   "source_sha256": "23e2f38f3ff7755875cfceeb0584d406bec18fd28dac19e2961d2b79b15f2890"
+   "source_sha256": "eb5744c7fcb8f5b19d6bb6bef7bbe91a84da435dbc19ad2dcbc3dbe5ef872236"
   },
   "craft_config_query": {
    "actions": null,
@@ -249,7 +249,7 @@
     "**{'panels': panels} if panels is not None else {}",
     "data=(None, meters_fixed_height, f'fixed_height{suffix}', '')"
    ],
-   "source_sha256": "5c69ee005871ae534946a66672e3a42b7104cbbf1d251a9dc4069a7d4c2721b7"
+   "source_sha256": "d3fbd031649998504db1de31544db0aab79ab642db01b6f7b4ed2bf804792196"
   },
   "customer_manage": {
    "actions": {
@@ -325,7 +325,23 @@
     "data=dict(result)",
     "data=response.get('data', {})"
    ],
-   "source_sha256": "73769352a6365bbb921798d8740936723911c8bb2d6993601abf2b8bffd33443"
+   "source_sha256": "1f97969635270060eaf53460130102d72fd9f0dad6ff97d5a88d6fcac27d0201"
+  },
+  "customer_order_cancel": {
+   "actions": null,
+   "dynamic": false,
+   "file": "backend/ai-agent-service/app/tools/customer_order_cancel.py",
+   "keys": [
+    "already_cancelled",
+    "order_no",
+    "status"
+   ],
+   "literal_keys": [
+    "already_cancelled",
+    "order_no",
+    "status"
+   ],
+   "source_sha256": "d6e1a40235920cf573d742750380a6295278cbe2910a443b74e3add275dc8c76"
   },
   "customer_order_query": {
    "actions": null,
@@ -496,7 +512,7 @@
     "data ← response.get('data', {})",
     "data=response.get('data', {})"
    ],
-   "source_sha256": "6850f3aecc38b848bf19cf5c51b0697f25bfe7ef60f5115a18104e166b1bee26"
+   "source_sha256": "a92df33fd4f16070628fa0352a6eb3114222af415f71f2929970837f604bcb9d"
   },
   "employee_manage": {
    "actions": {
@@ -547,7 +563,7 @@
     "data ← response.get('data', {})",
     "data=response.get('data', {})"
    ],
-   "source_sha256": "d857ee1f8fb81c8a28a746308b785ff18b7491169b9e4cf412947d83703587f2"
+   "source_sha256": "5d1804aa8448bc31a1e1028e0e87c50ac97fc068800c5d9e131d2cf88e8ec43f"
   },
   "finance_api": {
    "actions": {
@@ -615,7 +631,7 @@
    "shape_notes": [
     "data=dict(ticket_data)"
    ],
-   "source_sha256": "88e637a21de2af60e32924724f6142d91a59d57aa646eec2e177e7eda598688b"
+   "source_sha256": "aebd6469bc34ad8fd58c54e719ae08b39dd943c6034c1c649402a56a328cf5e9"
   },
   "image_recognize": {
    "actions": null,
@@ -626,7 +642,7 @@
    "shape_notes": [
     "data=build_page_fill(target_type, result.get('fields') or [], cat"
    ],
-   "source_sha256": "8df67dca4898111ca66b1b3a1110abea0d70d4f18c5bf1b7045400d3c6adab6a"
+   "source_sha256": "941f8c941955ccd14074bdcc089a8c42260d2b0c382295f443547f89d8a14f96"
   },
   "inbound_order_query": {
    "actions": null,
@@ -700,7 +716,7 @@
    "shape_notes": [
     "data=dict(view)"
    ],
-   "source_sha256": "55163be6f01ce8cd046df5dca65332fd2262cd692277d0e5f1fbd79932265cb4"
+   "source_sha256": "aea64d5e896f8acf85b17f311a86ba59fa6374b9b798d61f22fb0c2233aeb0d8"
   },
   "knowledge_search": {
    "actions": null,
@@ -714,7 +730,7 @@
     "cards",
     "hit"
    ],
-   "source_sha256": "89743419f9d57cf946e314dfc1a11e9dff8a04f02b88de11be4bd35eed52e838"
+   "source_sha256": "5183ee028c3cf4f973b2e2a632f2729e0dffefb43bf73b24682512d109ad81ce"
   },
   "marketing_poster": {
    "actions": null,
@@ -728,7 +744,7 @@
     "copy",
     "product"
    ],
-   "source_sha256": "c35aa1ef9ba9990ca03492d78713cc20094079540e2dd9e44a98f1a1de5ca7a7"
+   "source_sha256": "4c70c95da9ac64c2e2f052577f2905dcb7a913cee2f01eef26b3fdf7a47637c3"
   },
   "nav_guide": {
    "actions": null,
@@ -758,7 +774,7 @@
     "data ← answer.to_data()",
     "data=answer.to_data()"
    ],
-   "source_sha256": "a46db4e491bc0cd715ce6b9b91d04cdfe1ce6fc350825a1fd61e264afb868141"
+   "source_sha256": "6bf4d448317b78c94c30e7fc7b19101f2fb22cc4dd14eb832a7fced545b8751b"
   },
   "notification_manage": {
    "actions": {
@@ -814,7 +830,7 @@
     "total",
     "unread_count"
    ],
-   "source_sha256": "73d1e80ea68508d2d121b08c6f34fa6fd5ef2be4c1c48e23d88178f2f91c0181"
+   "source_sha256": "d1fccf477e18c40484fd6666f8c91df7dfae420a3594ea636b2dc0a5c45d83b0"
   },
   "operation_catalog_query": {
    "actions": null,
@@ -829,7 +845,7 @@
    "shape_notes": [
     "data=response.get('data') or {}"
    ],
-   "source_sha256": "7e603f8e41ac5794f3ca9bcb53a6d89a6bf55956b2a1904d599a42f42158da34"
+   "source_sha256": "2015e01f07a738c45c2a67062a74a2ee1c55d7bcd1e4a2ab8a06801eb80e2e2a"
   },
   "order_create": {
    "actions": null,
@@ -845,7 +861,7 @@
     "data=response.get('data', {})",
     "order_data ← response.get('data', {})"
    ],
-   "source_sha256": "0e3ad64e20c7b7bd5dcb61450fac0a0234c553458ced7caa06a487324b165ab3"
+   "source_sha256": "8e5e2fd865a6a22fadeef63338c9a8f356b5259a6b1e47e64e8c86d84be79dd1"
   },
   "order_manage": {
    "actions": null,
@@ -868,7 +884,7 @@
     "order_id",
     "result"
    ],
-   "source_sha256": "bcb66e6ed03574d46a41d9bd062de1ed7284831c920ff40dd0e3a312f92b8cb0"
+   "source_sha256": "098151b4cb026e83362508b4ee991519b101f542d71ba460219e0665593cf30f"
   },
   "order_query": {
    "actions": {
@@ -909,7 +925,7 @@
     "data ← response.get('data', {})",
     "data=response.get('data', {})"
    ],
-   "source_sha256": "117f2ac9db1862ab23056f156b924939f15775741b7615762a68a5919d945e59"
+   "source_sha256": "da72ba98105db8ebbab100f41290de07c3d259a678d5cc60e29c8a7d2933a281"
   },
   "payment_qrcode_query": {
    "actions": null,
@@ -988,7 +1004,7 @@
     "data=response.get('data') or {}",
     "data=response.get('data', {})"
    ],
-   "source_sha256": "1cf9c03004a84b81457a019ac4470c72aa1fbdd4478e430b6821a7700410b3dc"
+   "source_sha256": "3da5eea299619b1e2ebe470a51e8f59d2f42177368cee073a9ab564257728fb6"
   },
   "processing_item_query": {
    "actions": null,
@@ -1024,7 +1040,7 @@
    "literal_keys": [
     "results"
    ],
-   "source_sha256": "973fb7b0400ab2494e928596315d96df2d508290030fd9cd4b13b293fea64c0b"
+   "source_sha256": "3b9dc981a8d477a238c998b63cea280ea869e1f3d5a801788e952bdd7e3b8e4e"
   },
   "processing_order_query": {
    "actions": {
@@ -1092,7 +1108,7 @@
     "processingOrderNo",
     "result"
    ],
-   "source_sha256": "7b193f43a47c0d262d901ab54c1cb940dbeae22f7ec0a555201f15af1853c2b8"
+   "source_sha256": "49a51b0df793b26125d7fc8de89a345f3474c767a722503343790a8969034875"
   },
   "product_batch_update": {
    "actions": {
@@ -1142,7 +1158,7 @@
     "data=dict(response.get('data') or {})",
     "data=polled or data"
    ],
-   "source_sha256": "0f32320c379117b227fd9dc2e4527c5794de6c79441570df277221c036bd6999"
+   "source_sha256": "4dab0fe768f4525d7dd8f62f7172736c9e53a678fc4858b6eb4313860b61923d"
   },
   "product_detail": {
    "actions": null,
@@ -1158,7 +1174,7 @@
     "data=self._format_product(data)",
     "product ← self._format_product(data)"
    ],
-   "source_sha256": "b63d6a3507942ae6b9263f586bb12ef532d0e0a64800fafb4d6c69d5ac4c7252"
+   "source_sha256": "efb9eda12888fe689bf9ebeb02d46cb5a97b94b2546e19080ab66865afb2bf15"
   },
   "product_image_generate": {
    "actions": null,
@@ -1174,7 +1190,7 @@
     "model",
     "product"
    ],
-   "source_sha256": "6e7c79ebec0ee11dd9507e8c6d0ecf65283d68db5a44a8f32754eb8a84c4273c"
+   "source_sha256": "56f859c1bea732b2893fb9dc09a375fa122916ef79d38267a8af3a1aaf6b17fa"
   },
   "product_manage": {
    "actions": {
@@ -1214,7 +1230,7 @@
     "status",
     "updated_fields"
    ],
-   "source_sha256": "659055db6ac569e73f0b2abafab9fa84d79df331de4f2458ca73db078b44af57"
+   "source_sha256": "f421fee49f18585fcb305a1bb5a201c8532a51affdf508e141f61e35af17a708"
   },
   "product_search": {
    "actions": null,
@@ -1234,7 +1250,7 @@
     "total",
     "total_pages"
    ],
-   "source_sha256": "d7c328eaa6ebaa1d26ff2b7842b3b6a847e5211d1910ce40fde27daec317aeea"
+   "source_sha256": "25c3ab810ad0c2c770efcbc00d6d5166648e172f6bd87ca8febefbb5715fea8a"
   },
   "product_update": {
    "actions": null,
@@ -1245,7 +1261,7 @@
    "shape_notes": [
     "data=response.get('data', {})"
    ],
-   "source_sha256": "c59f8879644bfce078609a01160f77bec2c65a66e46fa8bc2cd6525b6f4b2849"
+   "source_sha256": "c361484f7d07b6f6bb34c6415247116deafa06749e1710ce7419b5048331352e"
   },
   "production_progress_query": {
    "actions": null,
@@ -1261,7 +1277,7 @@
     "data ← response.get('data')",
     "data=response.get('data')"
    ],
-   "source_sha256": "ddf041c9bdf520a0be2a921b5c8a9653b869e9ed59d18d6237a1b6cc3b766007"
+   "source_sha256": "81e9ad6a24de59c6b12025f730d6eb4a3935c8b375213bfa2e20a145d460c33f"
   },
   "production_worklog_query": {
    "actions": null,
@@ -1353,7 +1369,7 @@
     "window_capped"
    ],
    "literal_keys": [],
-   "source_sha256": "104451cdf3365abc67ad1e26fdea40f780f416fcdf62d158ca38f12b869d8a62"
+   "source_sha256": "19c6b408a6e238b6f3577e4116c4957cf0d9c23b4cfb7c94df34b7d4521410af"
   },
   "scheduled_task_manage": {
    "actions": {
@@ -1389,7 +1405,7 @@
    "shape_notes": [
     "data=response.get('data') or {}"
    ],
-   "source_sha256": "da84e425f717c0cfdf346f20409ead246d78c43648163924df7ddb4d0c74fca5"
+   "source_sha256": "7fd2bc34150da2dcf6e1d743007a9a987a4335cdd475d4d18253cfd1eb36d011"
   },
   "session_manage": {
    "actions": {
@@ -1428,7 +1444,7 @@
    "shape_notes": [
     "data=response.get('data', {})"
    ],
-   "source_sha256": "58a68dda57fe9e1632e4a49a91d4f814ff0f62f76f3068322bff53b59562e90f"
+   "source_sha256": "ec7d239b5cd8d1e28207b30173bc0bf33e6d3b5740ed79de54185b5a85f1a10e"
   },
   "settings_manage": {
    "actions": {
@@ -1468,7 +1484,7 @@
     "data ← response.get('data', {})",
     "data=response.get('data', {})"
    ],
-   "source_sha256": "fe9bb706be698ced8bcdd38698bf91cb690c7f80a2f1613eb3c3a73f6fb18bb6"
+   "source_sha256": "5dd4ec73abf858cc7193ed197bbf321a637228529cc13c22c621b30d3427c440"
   },
   "sku_update": {
    "actions": null,
@@ -1484,7 +1500,7 @@
     "door_width",
     "new_price"
    ],
-   "source_sha256": "b44ad0adbede497fe0f7af959a6eb3798bcb4cdb7df8eccfc3789f8c0fd7db53"
+   "source_sha256": "41a6692d7a5e524b211124c6ea2d557b2107c09cf096cb04638bc59291266073"
   },
   "stock_ledger_query": {
    "actions": null,
@@ -1510,7 +1526,7 @@
     "params",
     "validated"
    ],
-   "source_sha256": "b7695e2d1c6ec5e4bf3025853f6a5f75766cff6fb32e5462d0df9fbdd398a747"
+   "source_sha256": "2d411a3cc45d856bd7dce906a1b24b802086cdd551b277ea155d36e657faf235"
   }
  }
 }

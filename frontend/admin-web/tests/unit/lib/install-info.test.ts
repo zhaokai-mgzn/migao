@@ -8,7 +8,12 @@
  * 且**没有任何别的判据**会发现（Java 单测只钉后端那一份）。
  */
 import { describe, it, expect } from 'vitest'
-import { INSTALL_COMMUNITY_MAX_LENGTH, INSTALL_ROOM_MAX_LENGTH } from '@/lib/install-info'
+import {
+  INSTALL_COMMUNITY_MAX_LENGTH,
+  INSTALL_ROOM_MAX_LENGTH,
+  installCommunityText,
+  installRoomText,
+} from '@/lib/install-info'
 
 describe('安装信息的软限（#7856）', () => {
   it('安装小区 40 字 / 安装位置 12 字 —— 与后端 `OrderInstallInfo` 同值', () => {
@@ -18,5 +23,19 @@ describe('安装信息的软限（#7856）', () => {
 
   it('位置上限恒严于小区上限（小区可带楼栋/单元/门牌，位置只是空间名）', () => {
     expect(INSTALL_ROOM_MAX_LENGTH).toBeLessThan(INSTALL_COMMUNITY_MAX_LENGTH)
+  })
+})
+
+describe('安装信息的纸面取值口（issue #10005）', () => {
+  it('安装小区 / 安装位置：非空字符串 trim；缺值与非字符串 ⇒ 空串（调用方不印空行）', () => {
+    expect(installCommunityText(' 运河上城 ')).toBe('运河上城')
+    expect(installRoomText(' 书房 ')).toBe('书房')
+    expect(installCommunityText('')).toBe('')
+    expect(installCommunityText('   ')).toBe('')
+    expect(installCommunityText(undefined)).toBe('')
+    expect(installCommunityText(null)).toBe('')
+    expect(installCommunityText({ value: '运河上城' })).toBe('')
+    expect(installRoomText(undefined)).toBe('')
+    expect(installRoomText(123)).toBe('')
   })
 })

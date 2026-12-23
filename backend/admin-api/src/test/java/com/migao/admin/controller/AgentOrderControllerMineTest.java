@@ -7,6 +7,7 @@ import com.migao.admin.dto.PageResponse;
 import com.migao.admin.entity.User;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.service.OrderService;
+import com.migao.admin.service.OrderSessionEventService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -52,6 +53,8 @@ class AgentOrderControllerMineTest extends BaseControllerTest {
     @Mock private com.migao.admin.service.OrderQueryService orderQueryService;
 
     @Mock private UserMapper userMapper;
+    /** 订单会话事件（V230，issue #9710）：控制器构造依赖，本类不触建单。 */
+    @Mock private OrderSessionEventService orderSessionEventService;
 
     @InjectMocks
     private AgentOrderController agentOrderController;

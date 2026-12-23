@@ -125,8 +125,9 @@ export default function QualityInspectionsPage() {
   )
 
   return (
-    <div data-testid="quality-inspections-page" className="space-y-4 p-6">
+    <div data-testid="quality-inspections-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       <PageHeader
+        className="shrink-0"
         title={
           <span className="flex items-center gap-2">
             <BadgeCheck className="h-5 w-5 text-primary-600" />
@@ -142,17 +143,19 @@ export default function QualityInspectionsPage() {
         }
       />
 
-      <QualityMetricsPanel
-        stats={stats}
-        loading={statsLoading}
-        error={statsError}
-        window={statsWindow}
-        onWindowChange={setStatsWindow}
-        onRetry={() => void loadStats()}
-      />
+      <div className="shrink-0">
+        <QualityMetricsPanel
+          stats={stats}
+          loading={statsLoading}
+          error={statsError}
+          window={statsWindow}
+          onWindowChange={setStatsWindow}
+          onRetry={() => void loadStats()}
+        />
+      </div>
 
-      <PageCard testId="quality-records-card" padded={false}>
-        <div className="flex items-baseline justify-between border-b border-neutral-100 px-5 py-3">
+      <PageCard testId="quality-records-card" padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex shrink-0 items-baseline justify-between border-b border-neutral-100 px-5 py-3">
           <h2 className="text-base font-medium text-neutral-900">质检流水</h2>
           <span className="text-xs text-neutral-400">按时间倒序</span>
         </div>
@@ -189,15 +192,15 @@ export default function QualityInspectionsPage() {
         )}
 
         {pagedRecords.length > 0 && (
-          <div className="overflow-x-auto">
+          <div data-testid="quality-table-scroll" className="min-h-0 flex-1 overflow-auto">
             <table className="w-full text-sm">
               <thead className="bg-neutral-50 text-xs text-neutral-500">
                 <tr>
-                  <th className="px-4 py-2 text-left font-medium whitespace-nowrap">检验时刻</th>
-                  <th className="px-4 py-2 text-left font-medium whitespace-nowrap">成品帘</th>
-                  <th className="px-4 py-2 text-left font-medium whitespace-nowrap">判定</th>
-                  <th className="px-4 py-2 text-left font-medium whitespace-nowrap">不合格原因</th>
-                  <th className="px-4 py-2 text-left font-medium whitespace-nowrap">检验人</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 text-left font-medium whitespace-nowrap">检验时刻</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 text-left font-medium whitespace-nowrap">成品帘</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 text-left font-medium whitespace-nowrap">判定</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 text-left font-medium whitespace-nowrap">不合格原因</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 text-left font-medium whitespace-nowrap">检验人</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
@@ -227,22 +230,24 @@ export default function QualityInspectionsPage() {
         )}
 
         {records.length > 0 && (
-          <Pagination
-            current={recordsPage}
-            pageSize={recordsPageSize}
-            total={records.length}
-            onChange={setRecordsPage}
-            onPageSizeChange={(size) => {
-              setRecordsPageSize(size)
-              setRecordsPage(1)
-            }}
-            /* 读失败 / 读中 ⇒ 计数位印「—」，不把「读不到」印成「共 0 条」（issue #6703 同族） */
-            totalReliable={!recordsLoading && !recordsError}
-          />
+          <div className="shrink-0">
+            <Pagination
+              current={recordsPage}
+              pageSize={recordsPageSize}
+              total={records.length}
+              onChange={setRecordsPage}
+              onPageSizeChange={(size) => {
+                setRecordsPageSize(size)
+                setRecordsPage(1)
+              }}
+              /* 读失败 / 读中 ⇒ 计数位印「—」，不把「读不到」印成「共 0 条」（issue #6703 同族） */
+              totalReliable={!recordsLoading && !recordsError}
+            />
+          </div>
         )}
       </PageCard>
 
-      <p className="text-xs text-neutral-400">
+      <p className="shrink-0 text-xs text-neutral-400">
         判定入口只在手机端：质检员扫码进入这一件 →「做工有问题，记返工」。PC 不提供录入（避免同一条判定两个录入口）。
       </p>
     </div>

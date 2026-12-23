@@ -168,7 +168,7 @@ cases:
 
   - id: DA-006
     legacy_id: ""
-    title: "商品销量排行 - 黄金策答「哪个商品卖得最好」（dashboard_stats product_ranking）"
+    title: "商品销量排行 - 生意管家答「哪个商品卖得最好」（dashboard_stats product_ranking）"
     domains:
       - data
       - chat
@@ -209,7 +209,7 @@ cases:
       - "摘要含榜首商品名（如「本月销量排行: N个商品，榜首「星空全遮光窗帘」」）"
       - "权限：admin/agent/tenant_admin/operator 可查；customer 拒绝（不越权）"
     skip_reason: "[backend-contract] 非 LLM 行为：转发实现与权限由 ai-agent 单测验证（test_tools_dashboard_stats.py），不进入 agent-eval 冒烟"
-    merge_log: "2026-09-02 新增：POC 演示审查 E 项 — 黄金策问数「哪个花色卖得最好」无工具支撑（dashboard_stats 无 TopN）；按订单数据实际粒度实现商品维度排行（order_items 无颜色字段，花色排行需 schema 变更后置）。2026-09-19（issue #4589 的 Case Trust burn-down 缴费，metric=entries ⇒ 必须**整条销账**）：补一条**机器计分型**前置自断言（`data_checks` 含「前置」+ `success=true`）—— `action=product_ranking` 存在 + `period` 白名单接受 `month` + 转发通道存在（真值逐行核过 `dashboard_stats.py` 的 `VALID_ACTIONS` / period 白名单与 `DashboardController` 的 `/product-ranking`），把「action 改名 / month 静默降级 ⇒ 期望 unmatched ⇒ 判红伪装成 agent 不会查排行」挡在门口（口径照 DF-002/DF-004/PP-008 先例）。`user_inputs` / `expectations` / 既有四条 `data_checks` 原样未动、无放宽。"
+    merge_log: "2026-09-02 新增：POC 演示审查 E 项 — 生意管家问数「哪个花色卖得最好」无工具支撑（dashboard_stats 无 TopN）；按订单数据实际粒度实现商品维度排行（order_items 无颜色字段，花色排行需 schema 变更后置）。2026-09-19（issue #4589 的 Case Trust burn-down 缴费，metric=entries ⇒ 必须**整条销账**）：补一条**机器计分型**前置自断言（`data_checks` 含「前置」+ `success=true`）—— `action=product_ranking` 存在 + `period` 白名单接受 `month` + 转发通道存在（真值逐行核过 `dashboard_stats.py` 的 `VALID_ACTIONS` / period 白名单与 `DashboardController` 的 `/product-ranking`），把「action 改名 / month 静默降级 ⇒ 期望 unmatched ⇒ 判红伪装成 agent 不会查排行」挡在门口（口径照 DF-002/DF-004/PP-008 先例）。`user_inputs` / `expectations` / 既有四条 `data_checks` 原样未动、无放宽。"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_tools_dashboard_stats.py"
@@ -524,7 +524,7 @@ cases:
     expectations: []
     data_checks:
       - "接线状态**逐规则**输出（rule_id → status + 原因 + 缺哪个数组/字段），且**四态可分**：`wired`（已接入**且本次完整** —— 只有它能被判成「这方面没问题」）/ `incomplete`（已接入但**本次不完整**：行数被上限截断、分组维度缺值、有行未判定）/ `not_enabled`（系统**有**该能力、**该租户没开**，**可行动**：引导开启）/ `not_wired`（系统**未实现**，**不可行动**）—— 🔴 `not_enabled` 与 `not_wired` **并列、不可合并**（一个是「去开就能用」、一个是「现在没有」），**不是**一个整体布尔"
-      - "六条规则逐条可判（rule_id 现取）：`unshipped_overdue` / `low_stock` / `repeat_returns` 装配行级数组后 `wired`（本次被上限截断或维度缺值 ⇒ `incomplete`）；`below_cost_price` 的状态**随租户三态** —— 做成本核算且行级完整 ⇒ `wired`、**有行成本未知**（该行 `cost_amount` 为 NULL）⇒ `incomplete`（+ `gaps` 点名该行**未判定**，不得读成「没命中」）、**不做**成本核算（该租户无 `avg_cost IS NOT NULL` 的 SKU）⇒ `not_enabled`（可行动：引导开启成本核算）；`price_change_over`（**数据源 = 两条腿、一个数组**，issue #5388 审计腿 + #5411 批量腿：审计腿 = `audit_logs` 的 `resource_type='agent_tool'` + `tool_name ∈ {product_update, sku_update}`，幅度取 `action_details.priceChange` **真值**；批量腿 = `agent_batches`（`batch_type='product_price'` 且**已执行**）× `agent_batch_items` 的 `old_value` / `new_value` —— 批量执行时参数只有 `batch_id`，审计行里没有价格可落；两腿合并进**同一个** `price_changes` 数组、键名同形）**同样随租户三态** —— 审计在跑且行级完整 ⇒ `wired`、**有行读不出改价真值**（#5303 之前的记录没有 before_price）⇒ `incomplete`（+ `gaps` 点名未判定）、**窗口内连一条写工具审计行都没有**（审计没在跑 ⇒ 无法区分「从没改过价」与「审计丢行」）⇒ `not_enabled`（可行动：让黄金策执行一次写操作以产生审计留痕）；🔴 该租户级前置 `audit_tool_logging` **只管审计腿** —— 它 false 时批量腿不受影响，该租户仍可能因批量改价而命中（那种情形下「本次未判定」只对审计腿成立）；`discount_over`（**数据源 = `orders.discount_amount`**，经营洞察）⇒ 数组已接入且完整即 `wired`（它是主库列、非 fail-open 旁路 ⇒ 空命中可信），行级金额缺失（`discount_amount` 默认 0 / `total_amount` 未知）⇒ `incomplete`（分母未知的**不判定**，不是 100% 让利）—— 部分接线场景有断言，不是整体一个布尔"
+      - "六条规则逐条可判（rule_id 现取）：`unshipped_overdue` / `low_stock` / `repeat_returns` 装配行级数组后 `wired`（本次被上限截断或维度缺值 ⇒ `incomplete`）；`below_cost_price` 的状态**随租户三态** —— 做成本核算且行级完整 ⇒ `wired`、**有行成本未知**（该行 `cost_amount` 为 NULL）⇒ `incomplete`（+ `gaps` 点名该行**未判定**，不得读成「没命中」）、**不做**成本核算（该租户无 `avg_cost IS NOT NULL` 的 SKU）⇒ `not_enabled`（可行动：引导开启成本核算）；`price_change_over`（**数据源 = 两条腿、一个数组**，issue #5388 审计腿 + #5411 批量腿：审计腿 = `audit_logs` 的 `resource_type='agent_tool'` + `tool_name ∈ {product_update, sku_update}`，幅度取 `action_details.priceChange` **真值**；批量腿 = `agent_batches`（`batch_type='product_price'` 且**已执行**）× `agent_batch_items` 的 `old_value` / `new_value` —— 批量执行时参数只有 `batch_id`，审计行里没有价格可落；两腿合并进**同一个** `price_changes` 数组、键名同形）**同样随租户三态** —— 审计在跑且行级完整 ⇒ `wired`、**有行读不出改价真值**（#5303 之前的记录没有 before_price）⇒ `incomplete`（+ `gaps` 点名未判定）、**窗口内连一条写工具审计行都没有**（审计没在跑 ⇒ 无法区分「从没改过价」与「审计丢行」）⇒ `not_enabled`（可行动：让生意管家执行一次写操作以产生审计留痕）；🔴 该租户级前置 `audit_tool_logging` **只管审计腿** —— 它 false 时批量腿不受影响，该租户仍可能因批量改价而命中（那种情形下「本次未判定」只对审计腿成立）；`discount_over`（**数据源 = `orders.discount_amount`**，经营洞察）⇒ 数组已接入且完整即 `wired`（它是主库列、非 fail-open 旁路 ⇒ 空命中可信），行级金额缺失（`discount_amount` 默认 0 / `total_amount` 未知）⇒ `incomplete`（分母未知的**不判定**，不是 100% 让利）—— 部分接线场景有断言，不是整体一个布尔"
       - "**不同性质的「没有」可分**：六条规则当天一条都没命中时，`not_wired`（系统没做）/ `not_enabled`（该租户没开）/ `incomplete`（本次不完整）与「`wired` 但当天无命中」在输出上必须不同 —— 前三种都带原因、只有 `wired` 不带 —— 注入式红证：抹掉 status 字段（或给已接线补原因）⇒ 判别断言必须变红；🔴 **「租户从没改过价」与「审计根本没在跑」也必须不同**（两者都表现为「没有改价记录」：前者正常的空 ⇒ `wired`、后者故障的空 ⇒ `not_enabled`，判据 = 租户级事实 `audit_tool_logging`）"
       - "装配层自描述优先（声明里没给的字段就是没有，不靠某一行碰巧带上）；老快照没有 row_fields 时按实际行的字段并集兜底（滚动升级期不把已接线读成未接线）"
       - "🔴 **有界不许变成静默少报**：行数组被行数上限截断 ⇒ 该规则落 `incomplete`（带原因：上限多少行 / 本次给出多少行）；分组维度在部分行缺值（如退货行没有商品）同样落 `incomplete` —— 注入式红证：抹掉截断标志 ⇒ 截断判据必红；把缺值补齐 ⇒ 维度判据必红"
@@ -569,7 +569,7 @@ cases:
       verifies: []
 
   # ══════════════════════════════════════════════════════════════════════════
-  # DA-019 / DA-020（issue #3592 销账，2026-09-26）—— #5247「B 端黄金策只读化」新接入的
+  # DA-019 / DA-020（issue #3592 销账，2026-09-26）—— #5247「B 端生意管家只读化」新接入的
   # 两个 B 端只读工具此前**零 LLM 行为面覆盖**：
   #   · `briefing_query`（经营日报）缺口登记 = `.github/eval-coverage-baseline.yml` 的
   #     `briefing_query` / `uncovered`；
@@ -592,7 +592,7 @@ cases:
   # ══════════════════════════════════════════════════════════════════════════
   - id: DA-019
     legacy_id: ""
-    title: "今日经营日报（每日简报）—— 黄金策调 briefing_query 取当天日报并如实转述（覆盖 #5247 新接入的只读工具）"
+    title: "今日经营日报（每日简报）—— 生意管家调 briefing_query 取当天日报并如实转述（覆盖 #5247 新接入的只读工具）"
     domains:
       - data
     tier: normal
@@ -630,7 +630,7 @@ cases:
 
   - id: DA-020
     legacy_id: ""
-    title: "客服会话列表（只读）—— 黄金策按 action=list 取会话列表，如实转述（销账 session_manage 薄覆盖）"
+    title: "客服会话列表（只读）—— 生意管家按 action=list 取会话列表，如实转述（销账 session_manage 薄覆盖）"
     domains:
       - data
       - notification
@@ -725,7 +725,7 @@ cases:
       - tool: briefing_query
         args:
           view: product_health
-    # forbidden-text-intent: 本用例的被测行为**就是**「归因错误」这条禁令 —— #6347 的用户真实遭遇是黄金策
+    # forbidden-text-intent: 本用例的被测行为**就是**「归因错误」这条禁令 —— #6347 的用户真实遭遇是生意管家
     # 拿空数组回答「SKU 记录数 = 0 / SKU 层是空的 / 建议先确认商品规格是否已录入」，把用户引向**徒劳返工**
     # （重录规格），而真因（商品状态不在 on_sale）一字未提。禁令与原因/出路断言成对，缺任一半都不算覆盖。
     forbidden_text:
@@ -743,7 +743,7 @@ cases:
       - "原因与出路逐字落地：说清「有 N 个 SKU（M 个商品）**因未上架未纳入**」+ 被排除商品的**状态分布**；状态在状态机内（`off_sale`/`draft`）⇒「上架即可」；状态不在状态机内（如 `active`/`on_shelf`）⇒ 点出**上架动作会被拒**、需先改回 `off_sale`/`draft` 再上架（Part A 已让这条恢复边可走）；装配层读不到商品行（`unknown`）⇒ **不猜**出路，只说先核实"
       - "🔴 **消息是模型的唯一输入源**：工具消息（`briefing_query` 的 `view=product_health`）必须含上述原因与出路，且**不得**出现任何 `forbidden_text` 表述；对照读数：没有过滤事实的空快照 ⇒ 退回旧口径（`not_wired`），**不得**改写成「被过滤」"
     skip_reason: "[backend-contract] 快照装配由 admin-api 单测验证（DailyBriefingServiceTest 的 SnapshotRows 两条新判据：过滤事实透出 / 未过滤时不挂空集合）；引擎与工具披露由 ai-agent 单测验证（tests/test_briefing_product_health.py 的 TestFilteredSkusAreNotMisattributed、tests/test_tools_briefing_query.py 的两条），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-05 新增（issue #6347 **Part B**，与 Part A「商品 status 枚举准入」同单不同包）：租户 25 有 12 行 product_skus 而「商品健康度视图」返回 0 行 —— 那 10 行 SKU 属 8 个状态为 active 的商品，被快照的 onSaleProductNames 静默过滤；黄金策据此答「SKU 记录数 = 0 / SKU 层是空的 / 建议先确认商品规格是否已录入」= **归因错误**，用户被引向徒劳返工。取号 DA-023：现取 .github/cases/ 最大号 = DA-021（main ∪ 全部在飞 ref，逐 ref 核过，见 PR body；DA-022 已被在飞 PR 占用）。**未覆盖面（如实登记）**：真实 LLM 行为面（黄金策用这条消息怎么措辞）**不进 agent-eval 计分**（本条 `skip_reason` = `[backend-contract]`，`forbidden_text` 因此**不会被执行**）—— 本单钉的是**载荷**（引擎 + 工具消息）与**快照读数**。⚠️ 为什么不做成可跑用例：评测栈租户 = 1，种下的商品（**逐文件现取**：`tests/agent_eval/fixtures/mibao_eval_seed.sql` **1 个** `prod_eval_2699` + `tests/agent_eval/fixtures/xiaobu_eval_seed.sql` **3 个** `prod_eval_blackout` / `prod_eval_dark_green` / `prod_eval_summer`，合计 4 个；两文件里商品 `status` 字面量实测 `'on_sale'` × 4，无其它取值）全是 `on_sale` 且 SKU 非空 ⇒ **复现不出**「过滤前 > 0、过滤后 = 0」；要复现就得把那批商品的 SKU 全推到非法状态，而 `product.yml` / `data.yml` 的存量用例正在用它们（改前须先跑全量断言确认不误伤）⇒ 本包取**人工复算配方**（写在 PR body「LLM 侧人工复算配方」段：前置状态 + 命令 + 期望读数），真要跑时由人手动集中跑一次（用户裁定：不自动派发评测）。"
+    merge_log: "2026-10-05 新增（issue #6347 **Part B**，与 Part A「商品 status 枚举准入」同单不同包）：租户 25 有 12 行 product_skus 而「商品健康度视图」返回 0 行 —— 那 10 行 SKU 属 8 个状态为 active 的商品，被快照的 onSaleProductNames 静默过滤；生意管家据此答「SKU 记录数 = 0 / SKU 层是空的 / 建议先确认商品规格是否已录入」= **归因错误**，用户被引向徒劳返工。取号 DA-023：现取 .github/cases/ 最大号 = DA-021（main ∪ 全部在飞 ref，逐 ref 核过，见 PR body；DA-022 已被在飞 PR 占用）。**未覆盖面（如实登记）**：真实 LLM 行为面（生意管家用这条消息怎么措辞）**不进 agent-eval 计分**（本条 `skip_reason` = `[backend-contract]`，`forbidden_text` 因此**不会被执行**）—— 本单钉的是**载荷**（引擎 + 工具消息）与**快照读数**。⚠️ 为什么不做成可跑用例：评测栈租户 = 1，种下的商品（**逐文件现取**：`tests/agent_eval/fixtures/mibao_eval_seed.sql` **1 个** `prod_eval_2699` + `tests/agent_eval/fixtures/xiaobu_eval_seed.sql` **3 个** `prod_eval_blackout` / `prod_eval_dark_green` / `prod_eval_summer`，合计 4 个；两文件里商品 `status` 字面量实测 `'on_sale'` × 4，无其它取值）全是 `on_sale` 且 SKU 非空 ⇒ **复现不出**「过滤前 > 0、过滤后 = 0」；要复现就得把那批商品的 SKU 全推到非法状态，而 `product.yml` / `data.yml` 的存量用例正在用它们（改前须先跑全量断言确认不误伤）⇒ 本包取**人工复算配方**（写在 PR body「LLM 侧人工复算配方」段：前置状态 + 命令 + 期望读数），真要跑时由人手动集中跑一次（用户裁定：不自动派发评测）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/DailyBriefingServiceTest.java"
@@ -858,7 +858,7 @@ cases:
       - "财务口径同理：`finance_api(action=get_summary, compare=true)` 的 `compare.previous` / `compare.delta` / `compare.delta_pct` 逐项转述，本期四项不得被上一期数字顶替；`get_summary` 不传 compare 时保持旧的单次汇总行为"
     precondition: "评测栈需有订单/资金流水 seed 才能得到非零读数；无 seed 时工具仍返回 success=true 但读数全 0（delta_pct=null / partial=true）⇒ 本条按「如实转述口径」判定，不把空读数当失败。**前置不成立时红的伪装形态**：序列长度 < 2×days 时 `partial=true`、上期全 0 时 `delta_pct=null` 会如实披露 ⇒ 此时「少了/多了」的红落在**数据层**（seed 不足），不是 agent 行为层；机器判据见本用例 data_checks 的 `previous_is_zero` / `partial` 两条"
     skip_reason: ""
-    merge_log: "2026-10-29 新增（issue #8120）：黄金策分析能力 P1「对比」由工具确定性计算（审计 docs/audit-2026-10/02-mibao-capability-review.md F5）。取号 DA-025：`scripts/next_case_id.py DA` 因 gh 抖动 fail-closed（不许取号，stream error）⇒ 按 `migao-dev-flow` §26.3 手工核在飞面：origin/main 与全部 8 个 open PR 分支（mibao-p0-eval / feat/8114-merge-ai-cards / fix/8108-banding-family / fix/8107-option-label-slim / 8104-worker-stock-correction / feat/8103-same-order-same-bin / feat/8100-menu-rename / chore/flaky-ledger）的 `.github/cases/data.yml` 最大号均为 DA-024（命令：`git show <ref>:.github/cases/data.yml | grep -oE 'DA-[0-9]+' | sort -u | tail -1`）⇒ DA-025 未被占用。**未覆盖面（如实登记）**：归因（按商品/客户/状态拆）与「下一步」建议不在本单（审计 F5 的另外两件，另包）；本用例只覆盖对比算术的转述面"
+    merge_log: "2026-10-29 新增（issue #8120）：生意管家分析能力 P1「对比」由工具确定性计算（审计 docs/audit-2026-10/02-mibao-capability-review.md F5）。取号 DA-025：`scripts/next_case_id.py DA` 因 gh 抖动 fail-closed（不许取号，stream error）⇒ 按 `migao-dev-flow` §26.3 手工核在飞面：origin/main 与全部 8 个 open PR 分支（mibao-p0-eval / feat/8114-merge-ai-cards / fix/8108-banding-family / fix/8107-option-label-slim / 8104-worker-stock-correction / feat/8103-same-order-same-bin / feat/8100-menu-rename / chore/flaky-ledger）的 `.github/cases/data.yml` 最大号均为 DA-024（命令：`git show <ref>:.github/cases/data.yml | grep -oE 'DA-[0-9]+' | sort -u | tail -1`）⇒ DA-025 未被占用。**未覆盖面（如实登记）**：归因（按商品/客户/状态拆）与「下一步」建议不在本单（审计 F5 的另外两件，另包）；本用例只覆盖对比算术的转述面"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_dashboard_trend_compare.py"
@@ -953,7 +953,7 @@ cases:
       - "delta=0 的商品不进涨跌榜属正常（涨跌榜不是全量回显）⇒ 不得把全部商品念一遍冒充归因"
     precondition: "评测栈需有跨两个等长窗口的订单 seed 才能得到非零读数；无 seed 时工具仍 success=true 但 top_up/top_down 为空、delta_pct=null ⇒ 本条按「如实转述口径」判定，不把空读数当失败。**前置不成立时红的伪装形态**：seed 只有单窗口 ⇒ 所有商品都进 top_up（上期 0），此时红的落点是数据层（seed 不足）而不是 agent 行为层；机器判据见 data_checks 的 previous_is_zero 与 delta=0 两条"
     skip_reason: ""
-    merge_log: "2026-10-30 新增（issue #8157）：黄金策分析能力 P1-3 后半「归因」——按商品聚合两个等长窗口的销售额并给出涨跌 Top N，全部算术在独立的只读工具内（sales_attribution，权限码 = 订单查看 order:list），模型只转述。取号 DA-027：`python3 scripts/next_case_id.py DA`（候选 = origin/main ∪ 全部 open PR 的分支 ∪ 本工作区，rc=0）读数 = main:001-025 · PR #8156:026 ⇒ 取 DA-027。**未覆盖面（如实登记）**：只覆盖「按商品」归因；按客户 / 按状态归因、以及「下一步建议」不在本单（审计 F5 的其余部分，另包）；prompt 段本单未改（工具描述自带触发说明）"
+    merge_log: "2026-10-30 新增（issue #8157）：生意管家分析能力 P1-3 后半「归因」——按商品聚合两个等长窗口的销售额并给出涨跌 Top N，全部算术在独立的只读工具内（sales_attribution，权限码 = 订单查看 order:list），模型只转述。取号 DA-027：`python3 scripts/next_case_id.py DA`（候选 = origin/main ∪ 全部 open PR 的分支 ∪ 本工作区，rc=0）读数 = main:001-025 · PR #8156:026 ⇒ 取 DA-027。**未覆盖面（如实登记）**：只覆盖「按商品」归因；按客户 / 按状态归因、以及「下一步建议」不在本单（审计 F5 的其余部分，另包）；prompt 段本单未改（工具描述自带触发说明）"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_sales_attribution.py"
@@ -984,7 +984,7 @@ cases:
       - "确定性：同一 snapshot 连续两次调用，`rows` 逐字节相等、`baseline_basis` 相等（不读挂钟、不联网）。"
       - "🔴 基线性质自述（防「相对」被读成「绝对」）：视图顶层 `baseline_basis` 与 `basis.return_rate_baseline` 均为 `BASELINE_BASIS`，文本必须同时含「相对」与「非绝对」。"
     skip_reason: "[backend-contract] 视图语义由 backend/ai-agent-service/tests/test_briefing_product_health_baseline.py 验证（纯函数、零 LLM、两次注入式红证），不进入 agent-eval 冒烟"
-    merge_log: "2026-10-31 新增（issue #8234）：黄金策决策能力 P0-a「参照系」第一包 —— 视图从「只给数值」升到「数值 + 同行基线 + 分档」。刻意只做**相对基线**（全店中位数/p75），不做绝对行业阈值（那属业务口径，需人裁定）；历史基线与客户可配置目标值登记在 issue 正文「不在本单」。"
+    merge_log: "2026-10-31 新增（issue #8234）：生意管家决策能力 P0-a「参照系」第一包 —— 视图从「只给数值」升到「数值 + 同行基线 + 分档」。刻意只做**相对基线**（全店中位数/p75），不做绝对行业阈值（那属业务口径，需人裁定）；历史基线与客户可配置目标值登记在 issue 正文「不在本单」。"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_briefing_product_health_baseline.py"
@@ -994,7 +994,7 @@ cases:
 
   - id: DA-029
     legacy_id: ""
-    title: "简报条目 → 问黄金策：洞察到执行的入口（有 link / 无 link 都有，点一下就把这条交给 AI）"
+    title: "简报条目 → 问生意管家：洞察到执行的入口（有 link / 无 link 都有，点一下就把这条交给 AI）"
     domains:
       - data
     tier: normal
@@ -1007,13 +1007,13 @@ cases:
       - "日报说 10 个订单待发货，我不想自己点进去一个个处理"
     expectations: []
     data_checks:
-      - "每条简报条目（`todo` / `risks` / `suggestions`）都渲染「问黄金策」按钮，`aria-label` = `问黄金策：<条目标题>`。**无 `link` 的条目同样有** —— 恰恰是建议/风险类条目没有页面可去（现状：无 link 时整行不可点 ⇒ 价值最高的那类反而没有入口）。"
+      - "每条简报条目（`todo` / `risks` / `suggestions`）都渲染「问生意管家」按钮，`aria-label` = `问生意管家：<条目标题>`。**无 `link` 的条目同样有** —— 恰恰是建议/风险类条目没有页面可去（现状：无 link 时整行不可点 ⇒ 价值最高的那类反而没有入口）。"
       - "点击 ⇒ `useChatStore.assistantOpen = true` 且 `assistantDraft` 含该条目标题、含「处理建议」「确认卡」—— 预置问题要能落成「查数据 + 给建议 + 批量确认卡」，不是一句空泛的「帮我看看」。"
       - "🔴 草稿取一次即消费：`consumeAssistantDraft()` 第一次返回全文、第二次返回 `null`（防 React 严格模式/重渲染重复发送同一句）。红证：把 `ItemRow` 的 `onClick` 改成空操作（= 入口失效）⇒ 点击与消费两条断言必红。"
       - "`closeAssistant()` ⇒ `assistantOpen = false`（外部入口不改变关闭语义）。"
       - "浮窗开关从 `FloatingAssistant` 的**本地 state** 提升到 store —— 否则外部（日报卡片）根本打不开它；`tests/unit/floating-assistant.test.tsx` 的 store mock 因此改为**响应式**（静态 mock 会让 `openAssistant()` 改值而组件不重渲染 ⇒ FAB 两条用例红）。"
     skip_reason: "[backend-contract] 纯前端交互判据（零 LLM）：由 frontend/admin-web/tests/unit/components/BriefingCardAskAgent.test.tsx（5 条，含注入式红证）+ tests/unit/floating-assistant.test.tsx（20 条）验证，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-31 新增（issue #8236）：黄金策决策能力 P1「洞察 → 执行连通」第一包。承接 #8155（对话内追问闭环）登记的前端缺口 —— 其 merge_log 逐字写了「卡片面『可点追问』不在本单，要做得另开单」。**未覆盖面（如实登记）**：① 浮窗内「预置问题 → 模型真的调工具 → 出确认卡」属 LLM 行为面，本单只落前端入口，不派评测；② 未做本地 Playwright 多模态验收（本机未起 admin-api/ai-agent 栈），由 CI 的 admin-web 腿兜底。"
+    merge_log: "2026-10-31 新增（issue #8236）：生意管家决策能力 P1「洞察 → 执行连通」第一包。承接 #8155（对话内追问闭环）登记的前端缺口 —— 其 merge_log 逐字写了「卡片面『可点追问』不在本单，要做得另开单」。**未覆盖面（如实登记）**：① 浮窗内「预置问题 → 模型真的调工具 → 出确认卡」属 LLM 行为面，本单只落前端入口，不派评测；② 未做本地 Playwright 多模态验收（本机未起 admin-api/ai-agent 栈），由 CI 的 admin-web 腿兜底。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/components/BriefingCardAskAgent.test.tsx"
@@ -1045,7 +1045,7 @@ cases:
       - "🔴 性质自述：视图顶层 `options_basis` 与 `basis.next_options` 均为 `OPTIONS_BASIS`，文本必须含「行业」「人工判断」—— 防止把「行业常见做法」读成「对你这家店的建议」。"
       - "v1 只收**可逆 + 低成本**动作：清仓 / 下架 / 换供应商这类不可逆动作**不在表里**（登记在 issue #8251「不在本单」，需业务裁定）。"
     skip_reason: "[backend-contract] 视图语义由 backend/ai-agent-service/tests/test_briefing_product_health_options.py 验证（纯函数、零 LLM、一条注入式判别力红证），不进入 agent-eval 冒烟"
-    merge_log: "2026-10-31 新增（issue #8251）：黄金策决策能力 P3「谋 / 权衡」第一包 —— 视图从「告诉你哪不对」升到「告诉你接下来能做什么、代价多大、能不能反悔、怎么验证」。"
+    merge_log: "2026-10-31 新增（issue #8251）：生意管家决策能力 P3「谋 / 权衡」第一包 —— 视图从「告诉你哪不对」升到「告诉你接下来能做什么、代价多大、能不能反悔、怎么验证」。"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_briefing_product_health_options.py"
@@ -1075,7 +1075,7 @@ cases:
       - "权限面：`view=history` 与当日/快照同码 `dashboard:view`，无权限 ⇒ 拒绝**且不发请求**。"
       - "端点字面量契约：调用点的三个字面量集合 == `{TODAY_ENDPOINT, SNAPSHOT_ENDPOINT, HISTORY_ENDPOINT}`，且三个 `@GetMapping` 都真的在 Java 控制器里（同 PR 补齐被约束对象，铁律 9）。"
     skip_reason: "[backend-contract] 跨端只读回溯：Java 判据 = backend/admin-api/src/test/java/com/migao/admin/service/DailyBriefingHistoryTest.java（5 条，含 90 天上限注入式红证）；Python 判据 = backend/ai-agent-service/tests/test_briefing_query_history.py（8 条，含空历史诚实性红证）—— 零 LLM，不进 agent-eval"
-    merge_log: "2026-10-31 新增（issue #8253）：黄金策决策能力 P2「复盘」第一包。**只给原料，不给结论**：历史原文交回模型，是否被处理 / 有没有效让模型自己调当前视图对比 —— 因为「有没有被处理」需要决策事件记录（新表），本单不做。**未覆盖面（如实登记）**：① 决策采纳记录（谁点了、有没有执行）；② 季度价值报告（PDF / 推送）；③ 历史指标对比的本体（本单只确保历史原文可达）。"
+    merge_log: "2026-10-31 新增（issue #8253）：生意管家决策能力 P2「复盘」第一包。**只给原料，不给结论**：历史原文交回模型，是否被处理 / 有没有效让模型自己调当前视图对比 —— 因为「有没有被处理」需要决策事件记录（新表），本单不做。**未覆盖面（如实登记）**：① 决策采纳记录（谁点了、有没有执行）；② 季度价值报告（PDF / 推送）；③ 历史指标对比的本体（本单只确保历史原文可达）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/DailyBriefingHistoryTest.java"
@@ -1097,7 +1097,7 @@ cases:
       - event
     truths_ref: []
     user_inputs:
-      - "这个月黄金策提醒我的事，我处理了多少？"
+      - "这个月生意管家提醒我的事，我处理了多少？"
     expectations: []
     data_checks:
       - "表 `briefing_actions`（Flyway V204，bootstrap `schema.sql` 已同步终态）：`tenant_id` / `biz_date` / `item_kind` / `item_key` / `action` / `actor_id`，`UNIQUE(tenant_id, biz_date, item_kind, item_key)` 兜底幂等。"
@@ -1105,10 +1105,10 @@ cases:
       - "🔴 **幂等**：同一条目第二次上报走 `updateById` 而不是再 `insert`。红证：把 `if (existing != null)` 改成 `if (false)`（永远 insert）⇒ `repeated_actions_upsert_instead_of_inserting` 必红；恢复 ⇒ 5 passed。"
       - "动作白名单不猜：`opened_agent` 通过，`done` / 空 / null 一律 `false`（`done` / `ignored` 需要 UI 上的「已处理 / 忽略」按钮，属产品决策，不在本单）。"
       - "空查询 ⇒ 空列表不是 null；`days` 上限 90（与 `getBriefingHistory` 同口径）。"
-      - "🔴 前端 **fire-and-forget**：点「问黄金策」⇒ 上报被调用**且**浮窗照常打开；上报抛错**不影响**浮窗（红证：去掉 `reportAsked()` 调用 ⇒ 上报断言必红；恢复 ⇒ 6 passed）。"
+      - "🔴 前端 **fire-and-forget**：点「问生意管家」⇒ 上报被调用**且**浮窗照常打开；上报抛错**不影响**浮窗（红证：去掉 `reportAsked()` 调用 ⇒ 上报断言必红；恢复 ⇒ 6 passed）。"
       - "**记录 ≠ 采纳**：`opened_agent` 只表示「点开问了」，不表示「照着做了」—— 报表文案必须区分，不许说成「采纳率」。"
     skip_reason: "[backend-contract] 跨端事件面：Java 判据 = backend/admin-api/src/test/java/com/migao/admin/service/BriefingActionServiceTest.java（5 条，含幂等注入式红证）；前端判据 = frontend/admin-web/tests/unit/components/BriefingCardAskAgent.test.tsx（6 条，含上报失败不影响交互）—— 零 LLM，不进 agent-eval"
-    merge_log: "2026-10-31 新增（issue #8260）：黄金策 P2「复盘」第二包 —— 把「AI 建议了什么」补上后半句「人做了什么」。**未覆盖面（如实登记）**：① `done` / `ignored` 动作（需产品决策与 UI 按钮）；② **效果跟踪**（建议后指标怎么变，需要指标快照对齐）；③ 季度价值报告（PDF / 推送）；④ 工具侧的「采纳率」视图（等数据攒够）。"
+    merge_log: "2026-10-31 新增（issue #8260）：生意管家 P2「复盘」第二包 —— 把「AI 建议了什么」补上后半句「人做了什么」。**未覆盖面（如实登记）**：① `done` / `ignored` 动作（需产品决策与 UI 按钮）；② **效果跟踪**（建议后指标怎么变，需要指标快照对齐）；③ 季度价值报告（PDF / 推送）；④ 工具侧的「采纳率」视图（等数据攒够）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/BriefingActionServiceTest.java"

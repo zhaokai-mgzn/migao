@@ -6,7 +6,7 @@
 1. **身份判据不具判别力**（issue #6611 逐字）：「`index.html` 字节哈希**跨版本相同**
    （只证 chunk 图，不证部署了哪份代码）」—— 实测应用代码变了、`index.html` 的 sha256
    前后都是 `b1f3a2ef2929ec66`。
-2. **HTTP 200 不能证明任何东西**（同族，`deploy/scripts/worker-h5-verify-served.sh` 自己写下的）：
+2. **HTTP 200 不能证明任何东西**（同族，`deploy/scripts/bmini-h5-verify-served.sh` 自己写下的）：
    「200 是**恒真**的（空断言）」—— `deploy/swas/nginx.conf` 的 `location /` 是
    `try_files $uri $uri/ /index.html`，某些路径会**静默回落**到 index.html
    ⇒ **200 + HTML 恰恰是「探不到身份面」的形态**。
@@ -56,7 +56,7 @@
   ② 判不了「`docker build` 真的把 `public/version.json` 打进了镜像」（需要一次真构建；静态判据
   只能钉住 Dockerfile 里那段 `RUN` 的形态与默认值）；
   ③ 判不了「Next.js 会把这个文件按原样发出去」（那是框架行为；真机复探才看得见）；
-  ④ **另两条静态落地面腿**（`worker-h5` / `bmini-h5`；C 端 c-end-h5 已随 issue #9233 下线）的身份面**不在本单射程**，
+  ④ **静态落地面腿**（现只 `bmini-h5`；`worker-h5` 已随 issue #10043 退役，C 端 c-end-h5 已随 issue #9233 下线）的身份面**不在本单射程**，
   逐腿清单见本文件末尾的 `test_static_landing_legs_identity_debt_is_ledgered`。
 
 ## 实测的线上形态（本包现取，2026-10-16）
@@ -89,7 +89,6 @@ DEPLOY_SH = REPO_ROOT / "deploy" / "swas" / "deploy.sh"
 CI_SCRIPT = REPO_ROOT / "deploy" / "scripts" / "swas-deploy-ci.sh"
 NGINX_CONF = REPO_ROOT / "deploy" / "swas" / "nginx.conf"
 STATIC_LEGS = {
-    "worker-h5": REPO_ROOT / "deploy" / "scripts" / "worker-h5-verify-served.sh",
     "bmini-h5": REPO_ROOT / "deploy" / "scripts" / "bmini-h5-verify-served.sh",
 }
 
@@ -508,13 +507,12 @@ def test_build_identity_wiring_is_same_source_across_five_hops():
 # ══════════════════════════════════════════════════════════════════════════
 
 def test_static_landing_legs_identity_debt_is_ledgered():
-    """类级判据：另两条静态落地面腿（`worker-h5` / `bmini-h5`）用的仍是
+    """类级判据：静态落地面腿（现只 `bmini-h5`；`worker-h5` 已退役）用的仍是
     「线上字节 == 本仓产物」的身份判据 —— issue #6611 已逐条核过它们的**判别力**：
 
     | 腿 | 身份判据比的对象 | 判别力 |
     |---|---|---|
     | `bmini-h5` | `index.html` 的 sha256 | ❌ 跨版本相同（#6611 实测 `b1f3a2ef2929ec66` 前后一致）|
-    | `worker-h5` | `index.html` + `app.js` 的 sha256 | ⚠️ 略强（多比 `app.js`），按需加载的分块仍不覆盖 |
 
     🔴 本单**只修 admin-web 一条腿**（写面与验收面都在 `deploy-frontend.yml`）；另两条腿
     **不在本单射程**。本判据的作用 = **让「还有两条腿同形」这件事进不了「已解决」的错觉**：

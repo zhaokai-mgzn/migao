@@ -20,6 +20,7 @@
  *   ⑦ AI 会话只读，要接手走「接管转人工」（#9414）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import {
   Bot,
   CheckCheck,
@@ -27,9 +28,13 @@ import {
   Clock,
   Headphones,
   MessageSquare,
+  PanelRight,
+  ImageUp,
   Search,
   Send,
   Sparkles,
+  UserPlus,
+  X,
 } from 'lucide-react'
 import { agentSessionApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -40,6 +45,8 @@ import { SELECT_CONTROL } from '@/components/ui/Select'
 import EmptyState from '@/components/ui/EmptyState'
 import DateTimeCell from '@/components/common/DateTimeCell'
 import KfReplyNotices from '@/components/kf/KfReplyNotices'
+import KfImageMessage from '@/components/kf/KfImageMessage'
+import { kfMediaApi } from '@/lib/kf-media-api'
 import type { AgentAiTurn, AgentSession, AgentSessionDetail } from '@/lib/api'
 import {
   KF_CHANNEL,
@@ -90,6 +97,7 @@ import {
   sortSessions,
 } from '@/lib/kf-workbench'
 import type { WorkbenchLane } from '@/lib/kf-workbench'
+import { markWaitingSeen, publishWaiting } from '@/lib/kf-waiting-badge'
 
 const STATUS_LABEL: Record<string, string> = {
   waiting: '待接待',
@@ -104,6 +112,22 @@ function statusLabel(status: string): string {
 }
 
 const END_REASONS = ['已解决', '顾客放弃', '已转售后', '误转/其他'] as const
+
+/**
+ * 左栏（分诊列表）宽度（issue #9793 用户 2026-12-09 要求「支持左右拉伸」）：
+ * 拖动中间分隔条 / 聚焦后按 ←→ 调整，双击恢复默认；范围 240–560px，落 localStorage
+ * （与「顾客信息抽屉」的展开状态同口径：跟人走，刷新后保持）。
+ */
+const LEFT_PANEL_WIDTH_KEY = 'kf_left_panel_width'
+const LEFT_PANEL_MIN = 240
+const LEFT_PANEL_MAX = 560
+const LEFT_PANEL_DEFAULT = 320
+const LEFT_PANEL_KEYBOARD_STEP = 16
+
+/** 左栏宽度夹到合法范围（拖动 / 键盘 / 存储恢复共用这一份口径） */
+function clampLeftPanelWidth(width: number): number {
+  return Math.min(LEFT_PANEL_MAX, Math.max(LEFT_PANEL_MIN, Math.round(width)))
+}
 
 const LANE_ORDER: WorkbenchLane[] = ['waiting', 'active', 'ai', 'ended']
 
@@ -147,6 +171,23 @@ export default function HumanAgentSessionsPage() {
   const [failedContent, setFailedContent] = useState<string | null>(null)
   /** 内部备注模式：只落库给同事看，不进微信出站 */
   const [internalMode, setInternalMode] = useState(false)
+  /** 图片上传（issue #9628）：上传中禁用入口；失败原因就地显示，不静默 */
+  const [uploadingImage, setUploadingImage] = useState(false)
+  const [imageError, setImageError] = useState<string | null>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
+  /**
+   * 「顾客信息」抽屉（issue #9606，用户口径：右侧信息默认隐藏，参考生意管家对话框那种按需展开的布局）。
+   * 改前是常驻第三栏 `w-72`：1280–1500 宽下把中栏挤到 ~330px，会话头动作组只能 3+1 换行。
+   * 现在默认不占位，点「顾客信息」以浮层展开（不挤压对话区），Esc / ✕ 关闭。
+   */
+  const [infoOpen, setInfoOpen] = useState(false)
+  /**
+   * 顾客信息侧栏的**展开状态记忆**（主流客服工作台的通用行为：侧栏状态跟人走，别每次进页面都重开）。
+   * 首屏一律先画「收起」——`localStorage` 只在 effect 里读，避免 SSR 水合不一致。
+   */
+  const infoPrefLoaded = useRef(false)
+  /** 建档强引导条被「稍后再说」收起的会话（换会话要重新出现，见 handleSelect） */
+  const [customerPromptDismissed, setCustomerPromptDismissed] = useState(false)
   /** 快捷话术面板 */
   const [quickOpen, setQuickOpen] = useState(false)
   /** 分诊段（null = 按数据自动选；用户点过即固定） */
@@ -195,6 +236,16 @@ export default function HumanAgentSessionsPage() {
   const [customerActionError, setCustomerActionError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
+  /**
+   * 左栏宽度（issue #9793）：默认 320（与改前 `w-80` 等值，首屏不变），拖动 / 键盘 / 双击恢复；
+   * 首帧一律先画默认值 —— `localStorage` 只在 effect 里读，避免 SSR 水合不一致。
+   */
+  const [leftPanelWidth, setLeftPanelWidth] = useState(LEFT_PANEL_DEFAULT)
+  const leftPanelPrefLoaded = useRef(false)
+  /** 拖动中的清理函数（卸载时也要摘 window 监听 + 恢复 body.user-select） */
+  const leftPanelDragCleanup = useRef<(() => void) | null>(null)
+  /** 拖动中：盖一层全屏 cursor，避免指针掠过其它元素时闪成普通箭头 */
+  const [resizingLeftPanel, setResizingLeftPanel] = useState(false)
 
   /** 加载指标（失败 ⇒ 回落 null ⇒ 顶部四个数字全部 `—`） */
   const loadKfStats = useCallback(async () => {
@@ -215,7 +266,11 @@ export default function HumanAgentSessionsPage() {
     try {
       const res = await agentSessionApi.getSessions({ page: 1, size: 100, status: 'open' })
       if (res.data?.success) {
-        setSessions(res.data.data?.items ?? [])
+        const items = res.data.data?.items ?? []
+        setSessions(items)
+        // 侧栏「客户服务 / 在线接待」红色数字的唯一数据源（issue #9793）：
+        // 本页已经每 5 秒拉一次 open 列表 ⇒ 顺手发布 waiting id，侧边栏不必再单独轮询一次
+        publishWaiting(items.filter(s => s.status === 'waiting').map(s => s.id))
         setSessionsError(false)
       } else {
         // HTTP 200 但业务失败：不能当成「没有会话」—— 保留上次成功值，标失败
@@ -516,6 +571,7 @@ export default function HumanAgentSessionsPage() {
       setClaimError(null)
       setReturnError(null)
       setInternalMode(false)
+      setCustomerPromptDismissed(false)
       setKfHistory([])
       setKfHistoryError(false)
       kfHistoryFor.current = null
@@ -693,6 +749,117 @@ export default function HumanAgentSessionsPage() {
     [me, statusSaving],
   )
 
+  /** 选图 → 校验 → 上传（后端落盘 + 入 outbox）→ 刷新详情。失败就地说明，不静默 */
+  const handlePickImage = useCallback(
+    async (e: ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0]
+      e.target.value = ''
+      if (!file || !selectedId || uploadingImage) return
+      setImageError(null)
+      if (!/^image\/(png|jpeg|jpg|gif|webp)$/i.test(file.type)) {
+        setImageError('只支持 png / jpg / gif / webp 图片')
+        return
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setImageError('图片超过 10MB，微信客服发不出去')
+        return
+      }
+      setUploadingImage(true)
+      try {
+        await kfMediaApi.sendImage(selectedId, file)
+        await loadDetail(selectedId)
+        await loadSessions()
+      } catch (err) {
+        const reason =
+          (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error
+            ?.message || (err as Error)?.message || '图片发送失败，请稍后重试'
+        setImageError(reason)
+      } finally {
+        setUploadingImage(false)
+      }
+    },
+    [selectedId, uploadingImage, loadDetail, loadSessions],
+  )
+
+  /**
+   * 左栏拉伸（issue #9793）：拖动过程只更新本地宽度（React 状态驱动重渲染），
+   * 「宽度变化」effect 负责落 localStorage —— 键盘 / 双击恢复走同一条持久化路径。
+   * 监听挂在 `window` 上：指针滑出 6px 的分隔条也照样跟随。
+   */
+  const handleLeftPanelResizeStart = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return
+      // ⚠️ 不能 `e.preventDefault()`：取消 pointerdown 会连带吞掉后续 click / dblclick
+      //（Chrome 实测）⇒ 「双击恢复默认」永远不触发。拖动时的文本选择交给全屏遮罩 + select-none。
+      const startX = e.clientX
+      const startWidth = leftPanelWidth
+      let moved = false
+      // 拖拽期间禁止选中文本（否则一路扫过去把消息时间戳涂蓝）。只改 body 的 user-select，
+      // **不**能靠 pointerdown 的 preventDefault（会吞掉双击）。
+      const previousUserSelect = document.body.style.userSelect
+      document.body.style.userSelect = 'none'
+      const onMove = (ev: PointerEvent) => {
+        // 全屏遮罩**只在真的移动后**才挂：pointerdown 就挂会盖住双击的第二下（Chrome 实测 420px 不复位）
+        if (!moved) {
+          moved = true
+          setResizingLeftPanel(true)
+        }
+        setLeftPanelWidth(clampLeftPanelWidth(startWidth + ev.clientX - startX))
+      }
+      const finish = () => {
+        document.body.style.userSelect = previousUserSelect
+        if (moved) setResizingLeftPanel(false)
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', finish)
+        window.removeEventListener('pointercancel', finish)
+        leftPanelDragCleanup.current = null
+      }
+      leftPanelDragCleanup.current = finish
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', finish)
+      window.addEventListener('pointercancel', finish)
+    },
+    [leftPanelWidth],
+  )
+
+  /** 键盘出口（分隔条可聚焦）：←→ 每次 16px，Home 恢复默认（双击的键盘等价物） */
+  const handleLeftPanelResizeKey = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      setLeftPanelWidth(prev => clampLeftPanelWidth(prev - LEFT_PANEL_KEYBOARD_STEP))
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      setLeftPanelWidth(prev => clampLeftPanelWidth(prev + LEFT_PANEL_KEYBOARD_STEP))
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      setLeftPanelWidth(LEFT_PANEL_DEFAULT)
+    }
+  }, [])
+
+  // 拖动到一半切走 / 卸载：摘掉 window 监听并恢复 body.user-select（否则光标与选择行为会粘住）
+  useEffect(() => () => leftPanelDragCleanup.current?.(), [])
+
+  // 左栏宽度记忆（与顾客信息抽屉同口径：跟人走，刷新后保持）
+  useEffect(() => {
+    if (!leftPanelPrefLoaded.current) {
+      leftPanelPrefLoaded.current = true
+      try {
+        const stored = Number(window.localStorage.getItem(LEFT_PANEL_WIDTH_KEY))
+        if (Number.isFinite(stored) && stored >= LEFT_PANEL_MIN && stored <= LEFT_PANEL_MAX) {
+          setLeftPanelWidth(clampLeftPanelWidth(stored))
+        }
+      } catch {
+        /* 隐私模式 / 存储被禁：用默认宽度，不影响接待 */
+      }
+      return
+    }
+    try {
+      window.localStorage.setItem(LEFT_PANEL_WIDTH_KEY, String(leftPanelWidth))
+    } catch {
+      /* 存不下就算了 */
+    }
+  }, [leftPanelWidth])
+
   // 未结案 + AI：5 秒一轮；页面不可见时不打库（后台标签页不白压）
   useEffect(() => {
     void loadSessions()
@@ -748,6 +915,34 @@ export default function HumanAgentSessionsPage() {
     return () => clearInterval(timer)
   }, [])
 
+  // 侧栏状态记忆：进页面按上次的选择恢复，之后每次切换都落盘
+  useEffect(() => {
+    if (!infoPrefLoaded.current) {
+      infoPrefLoaded.current = true
+      try {
+        if (window.localStorage.getItem('kf_info_panel_open') === '1') setInfoOpen(true)
+      } catch {
+        /* 隐私模式 / 存储被禁：按默认收起，不影响接待 */
+      }
+      return
+    }
+    try {
+      window.localStorage.setItem('kf_info_panel_open', infoOpen ? '1' : '0')
+    } catch {
+      /* 同上：存不下就算了，不打断接待 */
+    }
+  }, [infoOpen])
+
+  // 顾客信息抽屉：Esc 关闭（浮层不挡操作，但不能没有键盘出口）
+  useEffect(() => {
+    if (!infoOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInfoOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [infoOpen])
+
   // 新消息自动滚动到底部 —— 但**用户往回翻历史时不许抢**（只有原本在底部才跟随）
   useEffect(() => {
     const el = scrollRef.current
@@ -785,6 +980,16 @@ export default function HumanAgentSessionsPage() {
     ended: endedSessions.length,
   }
 
+  /**
+   * 用户正在看「待接待」段 ⇒ 这些会话已可见，清掉侧栏红色数字（issue #9793 第③条「点击待接待列表
+   * 查看后数字消失」）。**只标记当前还挂着的 waiting id**：之后新来的会话不在已见集合里，
+   * 角标会重新点亮。切到别的段（接待中 / AI / 已结束）不算查看，因此不标记。
+   */
+  useEffect(() => {
+    if (currentLane !== 'waiting') return
+    markWaitingSeen(sessions.filter(s => s.status === 'waiting').map(s => s.id))
+  }, [currentLane, sessions])
+
   const humanList = sortSessions(
     currentLane === 'ended'
       ? endedSessions
@@ -801,8 +1006,13 @@ export default function HumanAgentSessionsPage() {
     : 0
 
   return (
-    <div className="h-[calc(100vh-180px)] flex flex-col">
-      {/* 顶栏：标题 + 经营读数（近 7 天） + 我的值班状态 */}
+    /* 高度 = 父卡片（layout 里 `flex-1 flex flex-col`）的剩余空间（issue #9629），**不是**
+       `calc(100vh-*px)` 魔法数：改前页面按「头部 + 上内边距 + 底部预留」扣了 180px，而那段底部预留
+       是画在卡片**外面**的 ⇒ 扣两次 ⇒ 底部白留约 100px。
+       ⚠️ 这里必须用 `flex-1`（不是 `h-full`）：卡片的高度由 flex 分配而来、**不是** definite height
+       ⇒ 百分比高在卡片里解不出来（实测 `h-full` 退化成内容高 314px，卡片 616px ⇒ 又留一条空白）。
+       内部靠 `flex-1 min-h-0` 分区（列表 / 对话 / 输入区），所以根节点必须是 flex item。 */
+    <div data-testid="kf-workbench" className="flex-1 min-h-0 flex flex-col">
       <div className="flex items-center justify-between flex-shrink-0 px-5 h-14 border-b border-neutral-200/80 gap-4">
         <div className="flex items-baseline gap-3 min-w-0">
           <h1 className="text-base font-semibold text-neutral-900 whitespace-nowrap">在线接待</h1>
@@ -922,9 +1132,13 @@ export default function HumanAgentSessionsPage() {
         </div>
       </div>
 
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* 左：分诊列表 */}
-        <div className="w-80 flex-shrink-0 border-r border-neutral-200/80 overflow-y-auto">
+      <div className="relative flex-1 flex min-h-0 overflow-hidden">
+        {/* 左：分诊列表（宽度可拖动拉伸，issue #9793） */}
+        <div
+          data-testid="kf-session-list"
+          style={{ width: leftPanelWidth }}
+          className="flex-shrink-0 overflow-y-auto"
+        >
           {listError && (
             // 常驻失败锚点（issue #8062）：机器核「失败态真的画出来了」靠它，而不是靠文案
             <div
@@ -1017,7 +1231,11 @@ export default function HumanAgentSessionsPage() {
                           </div>
                           <div className="mt-1 text-xs text-neutral-500 truncate">{row.hint}</div>
                           <div className="mt-0.5 text-[11px] text-neutral-400">
-                            <DateTimeCell value={row.at} />
+                            <DateTimeCell
+                              value={row.at}
+                              inline
+                              className="text-[11px] text-neutral-400"
+                            />
                           </div>
                         </button>
                       ))}
@@ -1107,7 +1325,7 @@ export default function HumanAgentSessionsPage() {
                       <div className="mt-0.5 text-xs text-neutral-500 truncate">
                         {s.reason || '客户请求转人工'}
                       </div>
-                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-neutral-400 min-w-0">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-neutral-400 min-w-0">
                         <span
                           data-testid={`kf-owner-${s.id}`}
                           className={cn('shrink-0', s.employeeName ? 'text-neutral-500' : 'text-amber-600')}
@@ -1136,10 +1354,10 @@ export default function HumanAgentSessionsPage() {
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 flex items-end justify-between gap-2">
+                      <div className="mt-1 flex items-center justify-between gap-2">
                         <span
                           className={cn(
-                            'text-[11px]',
+                            'whitespace-nowrap text-[11px]',
                             overdue ? 'text-red-600 font-medium' : 'text-neutral-400',
                           )}
                         >
@@ -1149,9 +1367,11 @@ export default function HumanAgentSessionsPage() {
                           {(s.status === 'ended' || s.status === 'transferred') &&
                             `结束于 ${formatWait(secondsSince(s.endedAt ?? s.createdAt, nowMs))}前`}
                         </span>
-                        <span className="scale-90 origin-right">
-                          <DateTimeCell value={s.endedAt ?? s.createdAt} />
-                        </span>
+                        <DateTimeCell
+                          value={s.endedAt ?? s.createdAt}
+                          inline
+                          className="text-[11px] text-neutral-400"
+                        />
                       </div>
                     </div>
                   </div>
@@ -1160,8 +1380,41 @@ export default function HumanAgentSessionsPage() {
             })}
         </div>
 
+        {/* 左右拉伸分隔条（issue #9793）：拖动 / 键盘 ←→ / 双击恢复默认。
+            6px 可见条 + 两侧各 4px 的命中区（`before:` 伪元素），比 1px 边框好点中。 */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整会话列表宽度（左右拖动，双击恢复默认）"
+          aria-valuemin={LEFT_PANEL_MIN}
+          aria-valuemax={LEFT_PANEL_MAX}
+          aria-valuenow={leftPanelWidth}
+          tabIndex={0}
+          data-testid="kf-left-resizer"
+          title="左右拖动调整会话列表宽度，双击恢复默认"
+          onPointerDown={handleLeftPanelResizeStart}
+          onKeyDown={handleLeftPanelResizeKey}
+          onDoubleClick={() => setLeftPanelWidth(LEFT_PANEL_DEFAULT)}
+          className={cn(
+            'group relative w-1.5 flex-shrink-0 cursor-col-resize border-r border-neutral-200/80',
+            'before:absolute before:inset-y-0 before:-inset-x-1 before:content-[""]',
+            'hover:bg-primary-200/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300',
+            resizingLeftPanel && 'bg-primary-300',
+          )}
+        >
+          <span
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full transition-colors',
+              resizingLeftPanel ? 'bg-primary-500' : 'bg-transparent group-hover:bg-primary-400',
+            )}
+          />
+        </div>
+
         {/* 中：对话区 */}
-        <div className="flex-1 flex flex-col min-w-0">
+        {/* 🔴 issue #9793：`min-h-0` 不能省 —— 消息一多，`flex-1 + overflow-y-auto` 的默认
+            `min-height:auto` 会让消息区按内容撑高，把底部输入框顶出视口（用户报的「会话框没有固定高度」）。 */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
           {aiSelectedId ? (
             <>
               <div className="flex items-center justify-between flex-shrink-0 px-5 h-14 border-b border-neutral-200/80 gap-3">
@@ -1179,26 +1432,40 @@ export default function HumanAgentSessionsPage() {
                     {aiBand === 'ai' ? '只读；要接手点右侧' : '本平台发不出消息；需结束本段'}
                   </span>
                 </div>
-                {aiBand === 'ai' ? (
-                  <Button
-                    size="sm"
-                    data-testid="kf-ai-takeover"
-                    disabled={takingOver}
-                    onClick={() => void handleTakeover()}
-                  >
-                    {takingOver ? '接管中…' : '接管转人工'}
-                  </Button>
-                ) : (
+                <div className="flex shrink-0 items-center gap-1.5">
                   <Button
                     variant="secondary"
                     size="sm"
-                    data-testid="kf-ai-return-ai"
-                    disabled={returning}
-                    onClick={() => void handleReturnAiSession()}
+                    data-testid="kf-info-toggle"
+                    aria-expanded={infoOpen}
+                    aria-controls="kf-info-panel"
+                    onClick={() => setInfoOpen(v => !v)}
+                    title="顾客与本次会话信息"
                   >
-                    {returning ? '结束中…' : '结束本段'}
+                    <PanelRight className="w-3.5 h-3.5" />
+                    顾客信息
                   </Button>
-                )}
+                  {aiBand === 'ai' ? (
+                    <Button
+                      size="sm"
+                      data-testid="kf-ai-takeover"
+                      disabled={takingOver}
+                      onClick={() => void handleTakeover()}
+                    >
+                      {takingOver ? '接管中…' : '接管转人工'}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="kf-ai-return-ai"
+                      disabled={returning}
+                      onClick={() => void handleReturnAiSession()}
+                    >
+                      {returning ? '结束中…' : '结束本段'}
+                    </Button>
+                  )}
+                </div>
               </div>
               {takeoverError && (
                 <div
@@ -1238,7 +1505,10 @@ export default function HumanAgentSessionsPage() {
                   这段时间还没有对话内容
                 </div>
               ) : (
-                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50">
+                <div
+                  data-testid="kf-ai-message-scroll"
+                  className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50"
+                >
                   {aiMessages.map((m, i) => (
                     <div
                       key={`${m.createdAt ?? ''}-${i}`}
@@ -1292,8 +1562,10 @@ export default function HumanAgentSessionsPage() {
             <>
               {/* 会话头：身份 + 接待人 + 接案动作 */}
               <div className="flex-shrink-0 px-5 pt-2.5 pb-2 border-b border-neutral-200/80">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                {/* issue #9602：动作组**可换行**（`min-w-[13rem]` 保底身份区宽），
+                    改前 1411 宽下 4 个按钮把身份区挤成 0 ⇒ 顾客名整块消失、元信息逐字折行 */}
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                  <div className="min-w-[13rem] flex-1">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-sm font-semibold text-neutral-900 truncate">
                         {customerLabel(detail)}
@@ -1307,26 +1579,42 @@ export default function HumanAgentSessionsPage() {
                         {statusLabel(detail.status)}
                       </span>
                     </div>
-                    <div className="mt-1 flex items-center gap-3 text-[11px] text-neutral-500 flex-wrap">
-                      <span data-testid="kf-detail-owner">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
+                      <span className="whitespace-nowrap" data-testid="kf-detail-owner">
                         接待人：
                         <span className={detail.employeeName ? 'text-neutral-700' : 'text-amber-600'}>
                           {ownerLabel(detail.employeeName)}
                         </span>
                       </span>
                       {detail.status === 'waiting' && (
-                        <span className={cn(waitingSeconds > WAIT_WARN_SECONDS && 'text-red-600')}>
+                        <span
+                          className={cn(
+                            'whitespace-nowrap',
+                            waitingSeconds > WAIT_WARN_SECONDS && 'text-red-600',
+                          )}
+                        >
                           已等 {formatWait(waitingSeconds)}
                         </span>
                       )}
-                      {detail.status === 'active' && <span>已接待 {formatWait(waitingSeconds)}</span>}
-                      {externalRef(detail.externalUserid) && (
-                        <span>顾客标识 · {externalRef(detail.externalUserid)}</span>
+                      {detail.status === 'active' && (
+                        <span className="whitespace-nowrap">
+                          已接待 {formatWait(waitingSeconds)}
+                        </span>
                       )}
-                      {detail.customerPhone && <span>{maskPhone(detail.customerPhone)}</span>}
+                      {externalRef(detail.externalUserid) && (
+                        <span className="whitespace-nowrap">
+                          顾客标识 · {externalRef(detail.externalUserid)}
+                        </span>
+                      )}
+                      {detail.customerPhone && (
+                        <span className="whitespace-nowrap">{maskPhone(detail.customerPhone)}</span>
+                      )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div
+                    data-testid="kf-detail-actions"
+                    className="ml-auto flex flex-wrap items-center justify-end gap-1.5"
+                  >
                     {!detail.employeeId && me && detail.status === 'waiting' && (
                       <Button
                         size="sm"
@@ -1372,6 +1660,18 @@ export default function HumanAgentSessionsPage() {
                         结束会话
                       </Button>
                     )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="kf-info-toggle"
+                      aria-expanded={infoOpen}
+                      aria-controls="kf-info-panel"
+                      onClick={() => setInfoOpen(v => !v)}
+                      title="顾客与本次会话信息"
+                    >
+                      <PanelRight className="w-3.5 h-3.5" />
+                      顾客信息
+                    </Button>
                   </div>
                 </div>
                 {claimError && (
@@ -1390,6 +1690,71 @@ export default function HumanAgentSessionsPage() {
                   </div>
                 )}
               </div>
+
+              {/* 建档强引导（issue #9606，用户口径：需要给客户建档案时要给强引导的按钮/提示）：
+                  右栏默认收起以后，「新建 / 关联客户档案」沉在抽屉里就没人点了 ⇒ 新顾客在对话区
+                  顶部给一条**可操作**的引导（两个按钮 + 稍后再说），建完自动消失（stage 变 old）。
+                  只对微信客服 + 有写权限 + 确实没有档案时出现；读失败不伪装成「没有档案」。 */}
+              {detail.channel === KF_CHANNEL
+                && canWriteCustomer
+                && !customerLoading
+                && !customerError
+                && customerView?.stage === 'new'
+                && !customerPromptDismissed
+                // 侧栏开着时不再重复引导：建档动作就在侧栏里（提示 → 打开 → 操作，不叠两层 CTA）
+                && !infoOpen && (
+                  <div
+                    data-testid="kf-customer-prompt"
+                    className="flex-shrink-0 border-b border-primary-100 bg-primary-50/70 px-5 py-2"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <UserPlus className="h-4 w-4 shrink-0 text-primary-600" aria-hidden />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium text-neutral-800">
+                          这位顾客还没有客户档案
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-neutral-500">
+                          建档后可直接带出历史订单与售后，下次来会认成老客户；不建档也能正常接待。
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          data-testid="kf-customer-prompt-create"
+                          onClick={() => {
+                            setCustomerModal('create')
+                            setCustomerActionError(null)
+                          }}
+                        >
+                          新建客户档案
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          data-testid="kf-customer-prompt-link"
+                          onClick={() => {
+                            setCustomerModal('link')
+                            setCustomerKeyword('')
+                            setCustomerCandidates([])
+                            setCustomerActionError(null)
+                          }}
+                        >
+                          关联已有客户
+                        </Button>
+                        <button
+                          type="button"
+                          data-testid="kf-customer-prompt-dismiss"
+                          aria-label="稍后再说"
+                          title="稍后再说"
+                          onClick={() => setCustomerPromptDismissed(true)}
+                          className="rounded p-1 text-neutral-400 transition-colors hover:bg-white hover:text-neutral-600"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
               {/* 微信客服 48h 窗口（issue #9375）：坐席要**现在**看到还剩几条、窗口何时关 */}
               {detail.channel === KF_CHANNEL && (
@@ -1411,11 +1776,12 @@ export default function HumanAgentSessionsPage() {
               {/* 消息区 */}
               <div
                 ref={scrollRef}
+                data-testid="kf-message-scroll"
                 onScroll={e => {
                   const el = e.currentTarget
                   atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
                 }}
-                className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50"
+                className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50"
               >
                 {/* 历史读失败：可见 + 可重试（不把故障画成「转人工前没聊过」，issue #9429/#6713） */}
                 {detail.channel === KF_CHANNEL && kfHistoryError && (
@@ -1494,10 +1860,15 @@ export default function HumanAgentSessionsPage() {
                       {m.senderType === 'system' && <div className="text-center">{m.content}</div>}
                       {m.senderType !== 'system' && (
                         <>
-                          <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                          {m.contentType === 'image' ? (
+                            <KfImageMessage mediaKey={m.content} />
+                          ) : (
+                            <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                          )}
                           <div
+                            data-testid={`kf-message-meta-${m.id}`}
                             className={cn(
-                              'mt-1 flex items-center gap-1.5 text-[10px]',
+                              'mt-1 flex items-center gap-1.5 whitespace-nowrap text-[10px]',
                               m.senderType === 'agent' && !m.isInternal
                                 ? 'text-white/70'
                                 : 'text-neutral-400',
@@ -1510,7 +1881,16 @@ export default function HumanAgentSessionsPage() {
                                   ? '客服'
                                   : '顾客'}
                             </span>
-                            <DateTimeCell value={m.createdAt} />
+                            <DateTimeCell
+                              value={m.createdAt}
+                              inline
+                              className={cn(
+                                'text-[10px]',
+                                m.senderType === 'agent' && !m.isInternal
+                                  ? 'text-white/70'
+                                  : 'text-neutral-400',
+                              )}
+                            />
                           </div>
                         </>
                       )}
@@ -1527,7 +1907,16 @@ export default function HumanAgentSessionsPage() {
                 >
                   <CheckCheck className="w-4 h-4 text-neutral-400" />
                   会话已结束
-                  {detail.endedAt ? ` · ${new Date(detail.endedAt).toLocaleString('zh-CN')}` : ''}
+                  {detail.endedAt ? (
+                    <>
+                      {' · '}
+                      <DateTimeCell
+                        value={detail.endedAt}
+                        inline
+                        className="text-xs text-neutral-500"
+                      />
+                    </>
+                  ) : null}
                   ；顾客再发消息会重新进入待接待。
                 </div>
               ) : (
@@ -1549,6 +1938,15 @@ export default function HumanAgentSessionsPage() {
                       内部备注模式：只给同事看，不会发给顾客，也不占 48h 额度。
                     </div>
                   )}
+                  {imageError && (
+                    <div
+                      role="alert"
+                      data-testid="kf-image-error"
+                      className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                    >
+                      {imageError}
+                    </div>
+                  )}
                   <div className="flex items-end gap-2">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 mb-1">
@@ -1557,7 +1955,7 @@ export default function HumanAgentSessionsPage() {
                           data-testid="kf-quick-reply"
                           aria-expanded={quickOpen}
                           onClick={() => setQuickOpen(v => !v)}
-                          className="flex items-center gap-1 h-6 px-2 rounded border border-neutral-200 text-[11px] text-neutral-600 hover:bg-neutral-50"
+                          className="flex shrink-0 items-center gap-1 h-6 px-2 rounded border border-neutral-200 text-[11px] whitespace-nowrap text-neutral-600 hover:bg-neutral-50"
                         >
                           <Sparkles className="w-3 h-3 text-neutral-400" />
                           快捷话术
@@ -1565,8 +1963,27 @@ export default function HumanAgentSessionsPage() {
                             className={cn('w-3 h-3 transition-transform', quickOpen && 'rotate-180')}
                           />
                         </button>
-                        <span className="text-[11px] text-neutral-400">
-                          Enter 发送 · Shift+Enter 换行
+                        <button
+                          type="button"
+                          data-testid="kf-image-pick"
+                          disabled={inputDisabled || uploadingImage}
+                          onClick={() => imageInputRef.current?.click()}
+                          aria-label="上传图片"
+                          title="发送图片"
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-neutral-200 text-neutral-500 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ImageUp className="h-3.5 w-3.5" aria-hidden />
+                        </button>
+                        <input
+                          ref={imageInputRef}
+                          data-testid="kf-image-input"
+                          type="file"
+                          accept="image/png,image/jpeg,image/gif,image/webp"
+                          className="hidden"
+                          onChange={(e) => void handlePickImage(e)}
+                        />
+                        <span className="truncate text-[11px] text-neutral-400">
+                          {uploadingImage ? '图片发送中…' : 'Enter 发送 · Shift+Enter 换行'}
                         </span>
                       </div>
                       {quickOpen && (
@@ -1633,28 +2050,44 @@ export default function HumanAgentSessionsPage() {
           )}
         </div>
 
-        {/* 右：顾客与会话事实（窄屏隐藏；动作都在中栏头部，不因隐藏而丢） */}
-        {(detail || aiSelectedId) && (
+        {/* 顾客与会话事实：**默认隐藏的浮层抽屉**（issue #9606；用户口径 = 参考生意管家对话框，
+            按需展开、不常驻占位）。改前是 `hidden xl:flex w-72` 常驻第三栏，1280–1500 宽把中栏挤坏。 */}
+        {(detail || aiSelectedId) && infoOpen && (
+          <div className="flex w-80 shrink-0 flex-col py-2 pl-0 pr-2">
           <aside
+            id="kf-info-panel"
             data-testid="kf-right-panel"
-            className="hidden xl:flex w-72 flex-shrink-0 border-l border-neutral-200/80 flex-col overflow-y-auto bg-white"
+            role="complementary"
+            aria-label="顾客信息"
+            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-card"
           >
-            <div className="px-4 py-3 border-b border-neutral-100">
-              <div className="text-[11px] font-medium text-neutral-400">顾客</div>
-              <div className="mt-2 flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-full bg-neutral-100 text-neutral-500 flex items-center justify-center text-xs">
+            <div className="flex items-start justify-between gap-2 border-b border-neutral-100 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs text-neutral-500">
                   {detail ? avatarText(detail) : selectedAiRow?.ref?.slice(0, 2).toUpperCase() ?? 'AI'}
                 </span>
                 <div className="min-w-0">
-                  <div className="text-sm font-medium text-neutral-800 truncate">
+                  <div className="truncate text-sm font-medium text-neutral-800">
                     {detail ? customerLabel(detail) : selectedAiRow?.title ?? '顾客'}
                   </div>
-                  <div className="text-[11px] text-neutral-400 truncate">
+                  <div className="truncate text-[11px] text-neutral-400">
                     {detail?.channel === KF_CHANNEL ? '微信客服 · 外部联系人' : '平台内顾客'}
                   </div>
                 </div>
               </div>
-              <div className="mt-3 space-y-1.5 text-[11px] text-neutral-500">
+              <button
+                type="button"
+                data-testid="kf-info-close"
+                aria-label="关闭顾客信息"
+                onClick={() => setInfoOpen(false)}
+                className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+            <div className="px-4 py-3 border-b border-neutral-100">
+              <div className="space-y-1.5 text-[11px] text-neutral-500">
                 <div className="flex justify-between gap-2">
                   <span className="text-neutral-400">顾客标识</span>
                   <span className="text-neutral-700">
@@ -1712,7 +2145,7 @@ export default function HumanAgentSessionsPage() {
                   {!customerLoading && !customerError && customerView?.stage === 'new' && (
                     <div className="mt-2">
                       <p className="text-[11px] text-neutral-500">
-                        还没有客户档案。新建或关联后即为老客户，可带出订单与售后。
+                        还没有客户档案。新建或关联后即为老客户。
                       </p>
                       <div className="mt-2 flex gap-2">
                         {canWriteCustomer && (
@@ -1781,14 +2214,22 @@ export default function HumanAgentSessionsPage() {
               <div className="mt-2 space-y-1.5 text-[11px]">
                 <div className="flex justify-between gap-2">
                   <span className="text-neutral-400">转入时间</span>
-                  <span className="text-neutral-700">
-                    {detail?.createdAt ? new Date(detail.createdAt).toLocaleString('zh-CN') : '—'}
-                  </span>
+                  {detail?.createdAt ? (
+                    <DateTimeCell
+                      value={detail.createdAt}
+                      inline
+                      className="text-[11px] text-neutral-700"
+                    />
+                  ) : (
+                    <span className="text-neutral-700">—</span>
+                  )}
                 </div>
                 {detail?.reason && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-neutral-400 shrink-0">转人工原因</span>
-                    <span className="text-neutral-700 text-right">{detail.reason}</span>
+                  <div data-testid="kf-handoff-reason">
+                    <div className="text-neutral-400">转人工原因</div>
+                    <div className="mt-0.5 break-words leading-relaxed text-neutral-700">
+                      {detail.reason}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1816,7 +2257,9 @@ export default function HumanAgentSessionsPage() {
                 </li>
               </ul>
             </div>
+            </div>
           </aside>
+          </div>
         )}
       </div>
 
@@ -1978,6 +2421,15 @@ export default function HumanAgentSessionsPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* 拖动左栏时分隔条只有 6px：盖一层全屏命中面 + `cursor-col-resize`，指针掠过任何元素都不闪 */}
+      {resizingLeftPanel && (
+        <div
+          data-testid="kf-left-resizing-overlay"
+          aria-hidden
+          className="fixed inset-0 z-[60] cursor-col-resize select-none"
+        />
       )}
     </div>
   )

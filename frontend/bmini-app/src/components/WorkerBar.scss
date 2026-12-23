@@ -1,8 +1,11 @@
+@use '../styles/variables.scss' as *;
+
+// 共用 PAD 的工人身份条（issue #4733）—— 颜色 / 圆角统一走 `variables.scss`（issue #10073）。
 .worker-bar {
-  background: #eef2f8;
+  background: $primary-light;
   border: 1px solid #d9e2ef;
-  border-radius: 8px;
-  padding: 16px;
+  border-radius: $radius-md;
+  padding: 20px;
   margin-bottom: 16px;
 
   &__row {
@@ -11,52 +14,76 @@
     flex-wrap: wrap;
   }
 
-  &__label {
-    font-size: 28px;
-    font-weight: 600;
-    color: #312c26;
+  &__label,
+  &__no {
     margin-right: 12px;
+  }
+
+  &__label {
+    @include font-size-scaled(28);
+    font-weight: 600;
+    color: $text-primary;
   }
 
   &__no {
-    font-size: 24px;
-    color: #625545;
-    margin-right: 12px;
+    @include font-size-scaled(24);
+    color: $text-secondary;
   }
 
   &__action {
+    flex: 0 0 auto;
+    width: auto;
     margin-left: auto;
+    padding: 0 24px;
+    min-height: 72px;
+    line-height: 72px;
+    border-radius: $radius-full;
+    background: $primary-color;
+    color: $bg-primary;
+    @include font-size-scaled(24);
+    font-weight: 600;
   }
 
   &__switch {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     margin-top: 12px;
   }
 
-  &__input {
-    flex: 1;
-    min-width: 120px;
-    height: 64px;
-    padding: 0 12px;
+  &__switch &__input {
     margin-right: 12px;
-    background: #ffffff;
-    border: 1px solid #d9e2ef;
-    border-radius: 6px;
-    font-size: 26px;
+  }
+
+  &__input {
+    flex: 1 1 260px;
+    min-width: 0;
+    height: 88px;
+    padding: 0 20px;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $radius-md;
+    @include font-size-scaled(28);
+    color: $text-primary;
+    box-sizing: border-box;
+  }
+
+  &__switch &__action {
+    margin-left: 0;
   }
 
   &__message {
     display: block;
     margin-top: 8px;
-    font-size: 24px;
-    color: #dc2626;
+    @include font-size-scaled(24);
+    color: $error-color;
   }
 
   &__hint {
     display: block;
     margin-top: 8px;
-    font-size: 24px;
-    color: #9c8c72;
+    @include font-size-scaled(24);
+    line-height: 1.5;
+    color: $text-secondary;
   }
 }

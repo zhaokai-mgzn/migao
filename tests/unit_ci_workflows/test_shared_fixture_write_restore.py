@@ -60,7 +60,7 @@
 **不适用域负例**见 `test_order_only_cases_are_not_in_scope`
 （`order_create` 用例**不得**被判红 —— 库里 13 条点名种子商品的下单用例靠这条口径不被假红）。
 
-## #5247 改判（2026-09-23 用户裁定「B 端黄金策只读化」）：真值面为什么变了
+## #5247 改判（2026-09-23 用户裁定「B 端生意管家只读化」）：真值面为什么变了
 
 **原口径**：第 3 层手抄「5 个商品写工具」（`product_manage` / `product_update` / `sku_update` /
 `inventory_manage(adjust)` …），据此命中 **12 条**「写共享夹具属性」的用例。
@@ -195,7 +195,7 @@ def _all_cases() -> list:
 #: `WRITE_TOOL_ACTIONS`（工具级写、只有部分 action 是写）—— 该模块是**本仓"写"判定的唯一源**
 #: （`is_write_expectation` 与它同源），且它自己只列当前可达的工具（幽灵写工具由
 #: `test_case_trust_gate.py::test_write_tool_sets_only_name_reachable_tools` 兜底）。
-#: ⚠️ 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）：**原口径**是本地手抄
+#: ⚠️ 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）：**原口径**是本地手抄
 #: 一份「5 个商品写工具」（`product_manage` / `product_update` / `sku_update` /
 #: `inventory_manage` / …）。那份清单已被 #5247 证伪：前三个从 B 端全部 skill 解绑
 #: （两侧工具集都不可达 ⇒ 不是写方），`inventory_manage` 收窄为只读（写 action `adjust`
@@ -241,6 +241,9 @@ PRODUCT_ATTR_WRITERS: dict = {
     ("order_create", ""): "",
     # 建售后工单：写的是**工单实体**，不触达商品属性。
     ("aftersale_create", ""): "",
+    # issue #9693：C 端未付款取消 —— 改的是**订单状态**（pending→cancelled），
+    # 不触达商品属性（不引用/不改商品或 SKU）⇒ 属性键 = `""`，与 order_create 同档。
+    ("customer_order_cancel", ""): "",
     # ── #5303 回绑的两个 A 档可逆写工具：**都是商品属性写方**（本次改判的核心）──────
     # 商品级统一定价（`products.base_price`；PATCH `/api/admin/agent/products/{id}`）。
     # 属性键是独立的 `base_price`：它与 `sku_price` **正交**（商品级 vs 单规格），

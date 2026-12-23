@@ -99,9 +99,60 @@ public final class OrderStatusTransitions {
     private OrderStatusTransitions() {
     }
 
+    /**
+     * **关联加工单仍是初始化态时也允许改内容**的订单状态集合（issue #10387）。
+     *
+     * <p>用户口径：「只要订单关联的加工单状态还是初始化都允许修改」。初始化态 =
+     * {@code generated}（{@link ProcessingOrderService#STATUS_GENERATED}，尚未下发/开工）。
+     * 已发货 / 已完成 / 已取消仍拒绝：那些状态的货已出或单已终结，改内容没有可执行的落点。</p>
+     */
+    private static final Set<String> EDITABLE_WITH_INITIAL_WORK_ORDER_STATUSES =
+            Set.of(PENDING, CONFIRMED, PRODUCING, PACKED);
+
+    /**
+     * 活跃加工单已进入生产（{@code issued} / {@code in_processing}）时可改内容的订单状态集合
+     * （issue #10418：改单后由操作员确认截停/继续，必须先允许生产中改单）。
+     *
+     * <p>{@code packed} 不放开：截停后旧单取消只能回退 producing→confirmed，
+     * packed 不是可重新生成加工单的状态，放进来会造出“改了但无法截停重排”的死路。</p>
+     */
+    private static final Set<String> EDITABLE_WITH_ACTIVE_WORK_ORDER_STATUSES =
+            Set.of(CONFIRMED, PRODUCING);
+
+    /** 活跃加工单的状态是否允许进入改单通道（不做订单状态判断；订单状态另由本类判定）。 */
+    public static boolean isActiveProcessingOrderEditable(String activeProcessingOrderStatus) {
+        return activeProcessingOrderStatus == null
+                || ProcessingOrderService.STATUS_GENERATED.equals(activeProcessingOrderStatus)
+                || "issued".equals(activeProcessingOrderStatus)
+                || ProcessingOrderService.STATUS_IN_PROCESSING.equals(activeProcessingOrderStatus);
+    }
+
     /** 该状态下订单内容是否可编辑（未知名一律返回 false —— 不放过）。 */
     public static boolean isContentEditable(String status) {
         return status != null && CONTENT_EDITABLE_STATUSES.contains(status);
+    }
+
+    /**
+     * 订单内容是否可编辑（issue #10387 起把「关联加工单」纳入判据）：
+     * <ul>
+     *   <li>没有活跃加工单 ⇒ 与既有口径一致（仅 {@code pending} 可改）；</li>
+     *   <li>有活跃加工单 ⇒ 只有状态为 {@code generated}（初始化态）且订单状态未到
+     *       已发货/已完成/已取消时可改；其余加工单状态（已发加工/加工中/完成/出库完成）一律拒绝。</li>
+     * </ul>
+     */
+    public static boolean isContentEditable(String status, String activeProcessingOrderStatus) {
+        if (activeProcessingOrderStatus != null) {
+            if (ProcessingOrderService.STATUS_GENERATED.equals(activeProcessingOrderStatus)) {
+                return EDITABLE_WITH_INITIAL_WORK_ORDER_STATUSES.contains(status);
+            }
+            // issue #10418：生产中（已发加工/加工中）也允许改单；保存后由操作员确认是否截停。
+            if ("issued".equals(activeProcessingOrderStatus)
+                    || ProcessingOrderService.STATUS_IN_PROCESSING.equals(activeProcessingOrderStatus)) {
+                return EDITABLE_WITH_ACTIVE_WORK_ORDER_STATUSES.contains(status);
+            }
+            return false;
+        }
+        return isContentEditable(status);
     }
 
     /**
@@ -117,6 +168,18 @@ public final class OrderStatusTransitions {
         throw BusinessException.validationError(String.format(
                 "订单当前状态为「%s」，只有「%s」的订单可以修改内容；"
                         + "已收款及之后的状态如需更正，请先取消订单后重新下单",
+                label(status), label(PENDING)));
+    }
+
+    /** 内容可编辑断言（issue #10387：待付款，或关联加工单仍是初始化态且订单尚未发货/完成）。 */
+    public static void assertContentEditable(String status, String activeProcessingOrderStatus) {
+        if (isContentEditable(status, activeProcessingOrderStatus)) {
+            return;
+        }
+        throw BusinessException.validationError(String.format(
+                "订单当前状态为「%s」，只有「%s」的订单可以修改内容；"
+                        + "关联加工单未开始（已生成）或仍在生产中的订单也允许修改。"
+                        + "已发货及之后的状态如需更正，请先取消订单后重新下单",
                 label(status), label(PENDING)));
     }
 

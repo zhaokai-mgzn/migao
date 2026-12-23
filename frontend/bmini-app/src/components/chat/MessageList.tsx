@@ -1,6 +1,7 @@
 import { View, ScrollView, Text } from '@tarojs/components'
 import type { Message } from '../../types'
 import MessageBubble from './MessageBubble'
+import AiRobotLogo from './AiRobotLogo'
 import TypingIndicator from './TypingIndicator'
 import { useAuthStore } from '../../store/authStore'
 import { buildBotName } from '../../utils/brand'
@@ -35,9 +36,7 @@ export default function MessageList({ messages, isStreaming, onInteract, onScrol
     return (
       <View className='message-list'>
         <View className='message-list__empty'>
-          <View className='message-list__empty-brand'>
-            <Text className='message-list__empty-brand-text'>布</Text>
-          </View>
+          <AiRobotLogo className='message-list__empty-brand' />
           <Text className='message-list__empty-title'>你好，我是{botName}</Text>
           <Text className='message-list__empty-text'>
             你的商家经营助手{'\n'}经营、订单交付、库存、商品、售后、客户，都可以问我

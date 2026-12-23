@@ -262,7 +262,7 @@ export function CraftCalcGlossary({ config }: { config: CraftCalcConfig }) {
               meta={
                 term.operation === null
                   ? undefined
-                  : `工序：插「${term.operation}」（在「${term.after}」之后）`
+                  : `工序：加「${term.operation}」`
               }
             />
           ))}

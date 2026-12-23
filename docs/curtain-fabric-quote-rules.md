@@ -25,7 +25,7 @@
 
 | 符号（§3 等公式引用它） | 引擎常量定义 | 语义 | 当前值 |
 |---|---|---|---|
-| `HEM_MARGIN` | `backend/ai-agent-service/app/tools/curtain_calc.py` 的 `HEM_MARGIN` | 定宽布上下卷边合计（脚位+止口） | 0.3 |
+| `HEM_MARGIN` | `backend/ai-agent-service/app/tools/curtain_calc.py` 的 `HEM_MARGIN` | 定宽布上下卷边合计（脚位+止口） | 0.03 |
 | `ROMAN_SIDE` | `backend/ai-agent-service/app/tools/curtain_calc.py` 的 `ROMAN_SIDE` | 罗马帘包边余量 | 0.2 |
 | `ROD_EXTENSION` | `backend/ai-agent-service/app/tools/curtain_calc.py` 的 `ROD_EXTENSION` | 罗马杆两端伸出合计（每端 15~20cm） | 0.4 |
 | `PLEAT_FABRIC_PER_FOLD` | `backend/ai-agent-service/app/tools/curtain_calc.py` 的 `PLEAT_FABRIC_PER_FOLD` | 韩褶每折吃布（**单色**口径） | 0.25 |
@@ -166,8 +166,11 @@
 > 由 `tests/test_curtain_calc.py::TestDocExampleAnchor::test_section7_example_matches_code` **逐值锚定**：
 > 改本节任一数值、或改代码口径 ⇒ 该用例变红（真值源算不出自己写的数 = 真值源失效，issue #4118 ②）。
 
-1. **面料**：成品宽 = **净窗宽 3m**（🔴 **不再加左右覆盖余量** —— 用户 2026-09-21 裁定，issue #5030）；`M = 3 × 2 = 6.0m`（成品高 2.7 + 卷边 0.3 = 3.0 ≤ 门幅 3.0 ⇒ 走定高买宽）。
-   - 若换成 **2.8m 定高布**：2.7 + 0.3 = 3.0 > 2.8 超限 ⇒ 定宽买高 `P = ceil(6.0/2.8) = 3` 幅、每幅 `L = 2.7 + 0.3 = 3.0m`、`M = 3 × 3.0 = 9.0m`（代码此时 `formula_used=fixed_width` 且返回超限告警）。
+1. **面料**：成品宽 = **净窗宽 3m**（🔴 **不再加左右覆盖余量** —— 用户 2026-09-21 裁定，issue #5030）；`M = 3 × 2 = 6.0m`（成品高 2.7 + 卷边 0.03 = 2.73 ≤ 门幅 3.0 ⇒ 走定高买宽；
+   卷边默认值 issue #9861 起为 **0.03 米**、商家可在算料口径页改）。
+   - 若换成 **2.7m 定高布**：2.7 + 0.03 = 2.73 > 2.7 超限 ⇒ 定宽买高 `P = ceil(6.0/2.7) = 3` 幅、
+     每幅 `L = 2.7 + 0.03 = 2.73m`、`M = 3 × 2.73 = 8.19m`（报价口按 0.1 向上进位 ⇒ 8.2 米；
+     代码此时 `formula_used=fixed_width` 且返回超限告警）。
 2. **面料费**：6.0 × 30 元/米 = 180 元（遮光布 20~40 元/米）。
 3. **加工费**：6.0 × 8 元/米 = 48.0 元（打孔式按米打包，**已含罗马圈等辅料**——见 §5 计价口径，**不得**再单列圈费）。
 4. **辅料费**：孔带 6.0 × 8 = 48.0 元 + 罗马杆 3.4 × 25 = 85 元 + 绑带 1 对 15 元 = 148.0 元。

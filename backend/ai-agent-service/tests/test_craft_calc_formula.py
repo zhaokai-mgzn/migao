@@ -434,7 +434,7 @@ class TestConfigContract:
         assert cfg["min_fullness"] == curtain_calc.MIN_FULLNESS == 1.5
         assert cfg["tiers"] == curtain_calc.DEFAULT_CRAFT_TIERS
         assert cfg["default_formula"] == FORMULA_PLEAT == "pleat"
-        assert cfg["hem_margin"] == curtain_calc.HEM_MARGIN == 0.3
+        assert cfg["hem_margin"] == curtain_calc.HEM_MARGIN == 0.03
         assert cfg["meters_rounding_step"] == 0.1
         # 反向守卫（issue #5030）：宽方向余量的配置键**不得**回到默认配置字典
         for dropped in DROPPED_CONFIG_KEYS:

@@ -138,6 +138,11 @@
       "why": "经 `@RequestParam` 取 page/size ⇒ 请求参数集必过单点闸 `PaginationParamGate.requireValid`（`PaginationParamInterceptor.preHandle` 委派），非法值 ⇒ 400，不再出现「total=0 却返回整页」。"
     },
     {
+      "key": "backend/admin-api/src/main/java/com/migao/admin/controller/SettingsController.java::getAuditLogs",
+      "source": "@RequestParam",
+      "why": "经 `@RequestParam` 取 page/size ⇒ 请求参数集必过单点闸 `PaginationParamGate.requireValid`（`PaginationParamInterceptor.preHandle` 委派），非法值 ⇒ 400，不再出现「total=0 却返回整页」。（issue #9631：操作日志全量查询入口）"
+    },
+    {
       "key": "backend/admin-api/src/main/java/com/migao/admin/controller/SettingsController.java::getLoginLogs",
       "source": "@RequestParam",
       "why": "经 `@RequestParam` 取 page/size ⇒ 请求参数集必过单点闸 `PaginationParamGate.requireValid`（`PaginationParamInterceptor.preHandle` 委派），非法值 ⇒ 400，不再出现「total=0 却返回整页」。"

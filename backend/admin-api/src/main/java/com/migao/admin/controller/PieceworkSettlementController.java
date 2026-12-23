@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.security.RequirePermission;
@@ -60,6 +61,7 @@ public class PieceworkSettlementController {
      * 该期间该工人无可结金额 ⇒ **422** {@code PIECEWORK_SETTLEMENT_NO_AMOUNT}（未定价 ≠ ¥0.00，
      * 不落 0 元单）。</p>
      */
+    @AuditLog(action = "generate", resourceType = "piecework_settlement")
     @PostMapping("/settlements")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> generate(@RequestBody(required = false) Map<String, Object> body) {
@@ -95,6 +97,7 @@ public class PieceworkSettlementController {
      *
      * <p>作废是**唯一**让某期间某工人能重开结算单的动作（期间唯一性只约束活跃单）。</p>
      */
+    @AuditLog(action = "void", resourceType = "piecework_settlement")
     @PostMapping("/settlements/{id}/void")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> voidSettlement(@PathVariable String id,

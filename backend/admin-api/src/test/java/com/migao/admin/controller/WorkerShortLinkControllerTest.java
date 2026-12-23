@@ -5,6 +5,7 @@ import com.migao.admin.entity.ProcessingSetPartToken;
 import com.migao.admin.entity.Tenant;
 import com.migao.admin.mapper.ProcessingSetPartTokenMapper;
 import com.migao.admin.mapper.TenantMapper;
+import com.migao.admin.service.PrintedCodeFallback;
 import com.migao.admin.service.WorkerShortLinkService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -66,6 +67,9 @@ class WorkerShortLinkControllerTest {
     @Mock
     private WorkerShortLinkService workerShortLinkService;
 
+    @Mock
+    private PrintedCodeFallback printedCodeFallback;
+
     @InjectMocks
     private WorkerShortLinkController controller;
 
@@ -90,7 +94,14 @@ class WorkerShortLinkControllerTest {
                 .thenReturn(Tenant.builder().id(7L).code("migao").status("active").build());
         return MockMvcBuilders
                 .standaloneSetup(new WorkerShortLinkController(
-                        new WorkerShortLinkService(mapper, tenantMapper)))
+                        new WorkerShortLinkService(mapper, tenantMapper), new PrintedCodeFallback("")))
+                .build();
+    }
+
+    /** 带兜底源的装配（issue #9888：测试域把本库未知的合法短码 302 到生产）。 */
+    private static MockMvc fallbackMvc(WorkerShortLinkService service, String origin) {
+        return MockMvcBuilders
+                .standaloneSetup(new WorkerShortLinkController(service, new PrintedCodeFallback(origin)))
                 .build();
     }
 
@@ -300,5 +311,39 @@ class WorkerShortLinkControllerTest {
         real.perform(get("/s/" + PART_CODE + "/json"))
                 .andExpect(status().isNotFound());
         verify(mapper, never()).selectByShortCode(anyString());
+    }
+
+    @Test
+    @DisplayName("兜底（issue #9888）：本库未知 + 形态合法 + 配了兜底源 ⇒ 302 到生产同前缀")
+    void unknownValidCodeRedirectsToConfiguredFallback() throws Exception {
+        when(workerShortLinkService.resolve(anyString())).thenReturn(null);
+        MockMvc mvc = fallbackMvc(workerShortLinkService, "https://app.cytda.com/");
+
+        mvc.perform(get("/s/" + SHORT_CODE))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "https://app.cytda.com/s/" + SHORT_CODE));
+        // 手抄形态先归一，再转（形态判定仍只有 normalize 一份）
+        mvc.perform(get("/s/7k3m9qpo"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "https://app.cytda.com/s/" + CODE_ZERO));
+    }
+
+    @Test
+    @DisplayName("兜底边界：形态不合法 / 未配兜底源 / 已撤销 / JSON 面都不得转发")
+    void fallbackNeverHidesInvalidRevokedOrJson() throws Exception {
+        when(workerShortLinkService.resolve(anyString())).thenReturn(null);
+        MockMvc withFallback = fallbackMvc(workerShortLinkService, "https://app.cytda.com");
+        withFallback.perform(get("/s/TOO-SHORT")).andExpect(status().isNotFound());
+
+        MockMvc disabled = fallbackMvc(workerShortLinkService, "");
+        disabled.perform(get("/s/" + SHORT_CODE)).andExpect(status().isNotFound());
+
+        when(workerShortLinkService.resolve(anyString())).thenReturn(row(null, SHORT_CODE));
+        withFallback.perform(get("/s/" + SHORT_CODE))
+                .andExpect(status().isGone())
+                .andExpect(header().doesNotExist("Location"));
+
+        when(workerShortLinkService.resolve(anyString())).thenReturn(null);
+        withFallback.perform(get("/s/" + SHORT_CODE + "/json")).andExpect(status().isNotFound());
     }
 }

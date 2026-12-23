@@ -38,14 +38,14 @@ public class ProcessingOrder {
      * 外发承接方档案引用（V193，issue #7723）：{@code null} = 本厂自做 / 存量单。
      *
      * <p>与 {@link #processor} 同批写、同批读（名称快照 + 档案引用，同 {@code InboundOrder}
-     * 的 {@code supplier} / {@code supplierId} 分工）。写入口 = 智能派单，**不是**作业单页。</p>
+     * 的 {@code supplier} / {@code supplierId} 分工）。写入口 = 批量派单，**不是**作业单页。</p>
      */
     private String processorSupplierId;
 
     /** 交期（手工填写，决策 3） */
     private LocalDate expectedDeliveryDate;
 
-    /** generated/issued/in_processing/completed/cancelled */
+    /** generated/issued/in_processing/completed/outbound_completed/cancelled */
     private String status;
 
     /** 生成时快照：不含销售价（决策 2），加工项含 options */
@@ -65,6 +65,9 @@ public class ProcessingOrder {
     private OffsetDateTime inProcessingAt;
 
     private OffsetDateTime completedAt;
+
+    /** 出库完成时刻（V246，issue #10135）：整单出库完成时写，与加工完成时刻分开。 */
+    private OffsetDateTime outboundCompletedAt;
 
     private OffsetDateTime cancelledAt;
 
@@ -122,6 +125,13 @@ public class ProcessingOrder {
      * （补救 = 建路线）/ {@code default} 两维全不命中（补救 = 补信号）。
      */
     private String routeSource;
+
+    /** 订单作废联动标记（V250，issue #10182）；null = 生效。 */
+    private OffsetDateTime voidedAt;
+
+    private String voidedBy;
+
+    private String voidReason;
 
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;

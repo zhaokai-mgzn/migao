@@ -1,6 +1,7 @@
 'use client'
 
 import dayjs from 'dayjs'
+import { cn } from '@/lib/utils'
 
 interface DateTimeCellProps {
   value?: string | null
@@ -10,6 +11,12 @@ interface DateTimeCellProps {
    * 默认仍是列表页的两行版式（第一行日期、第二行时分）。
    */
   inline?: boolean
+  /**
+   * 字号/颜色覆盖（issue #9602）：工作台的列表行、气泡元信息是 10–11px 的紧凑面，
+   * 默认 `text-sm text-neutral-600` 会把日期画得比它旁边的标签还大。**默认值不变**，
+   * 只有显式传入才覆盖（`tailwind-merge` 保证后写的赢）。
+   */
+  className?: string
 }
 
 /**
@@ -22,15 +29,15 @@ interface DateTimeCellProps {
  * 注意：验证使用原生 Date（而非 dayjs.isValid），
  * 避免测试中 dayjs mock 缺失 isValid 方法导致运行时错误。
  */
-export default function DateTimeCell({ value, inline = false }: DateTimeCellProps) {
+export default function DateTimeCell({ value, inline = false, className }: DateTimeCellProps) {
   if (!value) {
-    return <span className="text-neutral-400 text-sm">-</span>
+    return <span className={cn('text-neutral-400 text-sm', className)}>-</span>
   }
 
   // 用原生 Date 做合法性检查，兼容测试 mock
   const native = new Date(value)
   if (isNaN(native.getTime())) {
-    return <span className="text-neutral-400 text-sm">{value}</span>
+    return <span className={cn('text-neutral-400 text-sm', className)}>{value}</span>
   }
 
   const d = dayjs(value)
@@ -39,14 +46,14 @@ export default function DateTimeCell({ value, inline = false }: DateTimeCellProp
 
   if (inline) {
     return (
-      <span className="whitespace-nowrap text-sm text-neutral-600">
+      <span className={cn('whitespace-nowrap text-sm text-neutral-600', className)}>
         {date} {time}
       </span>
     )
   }
 
   return (
-    <div className="text-sm text-neutral-600 leading-snug whitespace-nowrap">
+    <div className={cn('text-sm text-neutral-600 leading-snug whitespace-nowrap', className)}>
       <div>{date}</div>
       <div className="text-neutral-400">{time}</div>
     </div>

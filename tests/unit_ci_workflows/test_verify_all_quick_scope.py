@@ -42,10 +42,12 @@ PR #3674 本地 `./verify-all.sh quick` **绿**，CI 却红在
 
 任何一条被改坏，本测试红 —— 就地拦住「本地绿 / CI 红」复发。
 """
+import os
 import re
 import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -229,8 +231,18 @@ def _collected_files() -> set:
         )
     paths = _collectable(_pytest_argv(_ai_agent_cmd(SCRIPT.read_text(encoding="utf-8"), "quick")))
     cmd = [sys.executable, "-m", "pytest", *paths, "--collect-only", "-q", "-p", "no:cacheprovider"]
-    r = subprocess.run(cmd, cwd=SERVICE_DIR, capture_output=True, text=True,
-                       timeout=_COLLECT_TIMEOUT)
+    # issue #9506：**收集阶段不需要覆盖率**，但 pytest.ini 的 addopts 带 `--cov` ⇒ 每次收集都会
+    # 写 `backend/ai-agent-service/.coverage`。xdist 下同一文件的多个 worker 并发收集到**同一个**
+    # `.coverage` ⇒ `pytest-cov` 的 combine() 撞车 ⇒ INTERNALERROR / exit 3（假红）。
+    # 修法：每个子进程用**自己的** COVERAGE_FILE（唯一临时路径）⇒ 并发互不覆盖。
+    coverage_file = tempfile.NamedTemporaryFile(prefix="collect-cov-", suffix=".coverage", delete=False)
+    coverage_file.close()
+    env = {**os.environ, "COVERAGE_FILE": coverage_file.name}
+    try:
+        r = subprocess.run(cmd, cwd=SERVICE_DIR, capture_output=True, text=True, env=env,
+                           timeout=_COLLECT_TIMEOUT)
+    finally:
+        Path(coverage_file.name).unlink(missing_ok=True)
     assert r.returncode == 0, (
         f"quick 档 ai-agent 选择性收集失败（exit {r.returncode}）：\n"
         f"$ {' '.join(cmd)}\n"
@@ -290,6 +302,35 @@ def collected() -> set:
     if "files" not in _COLLECTED_CACHE:
         _COLLECTED_CACHE["files"] = _collected_files()
     return _COLLECTED_CACHE["files"]
+
+
+class TestCollectSubprocessIsConcurrencySafe:
+    """issue #9506：收集子进程必须用**自己的** COVERAGE_FILE（xdist 并发下 combine 撞车 ⇒ 假红）。"""
+
+    @staticmethod
+    def _collect_body() -> str:
+        """`_collected_files()` 的函数体（到下一个顶层 def 为止），判据只看代码不看注释/别处。"""
+        src = Path(__file__).read_text(encoding="utf8")
+        start = src.index("def _collected_files(")
+        rest = src[start + 1:]
+        end = rest.index("\ndef ")
+        return src[start:start + 1 + end]
+
+    def test_collect_passes_a_unique_coverage_file(self):
+        """接线判据：收集子进程必须带 env[COVERAGE_FILE]，且是**每进程唯一**的临时文件。"""
+        body = self._collect_body()
+        assert "COVERAGE_FILE" in body, "收集子进程没有设 COVERAGE_FILE ⇒ 并发下会撞同一个 .coverage（#9506）"
+        assert "tempfile.NamedTemporaryFile" in body, "COVERAGE_FILE 必须是**每进程唯一**的临时文件（#9506）"
+        assert "env=env" in body, "必须把 env 传给 subprocess.run（否则设了也没用）"
+
+    def test_guard_is_red_under_injection(self):
+        """红证：把 env 传参摘掉（改回只传 cwd）⇒ 上一条必须红。"""
+        body = self._collect_body()
+        # 不用裸 `.replace()`（守卫：锚点漂移时会静默返回原串 ⇒ 把「注入没生效」报成「判据没牙」）
+        head, sep, tail = body.partition("text=True, env=env,")
+        assert sep, "注入没生效（正控锚在源码里找不到）⇒ 判据会假绿"
+        mutated = head + "text=True," + tail
+        assert "env=env" not in mutated, "注入后仍带 env=env ⇒ 判据无法区分"
 
 
 class TestVerifyAllQuickScope:
