@@ -133,7 +133,7 @@ export function fitTextVisible(
 }
 
 /** 二维码点阵（`qrcode-generator`；容错级别 M = 标签有磨损也能扫） */
-function buildQrMatrix(payload: string): { moduleCount: number; matrix: number[] } {
+export function buildQrMatrix(payload: string): { moduleCount: number; matrix: number[] } {
   const qr = qrcode(0, 'M')
   qr.addData(payload)
   qr.make()

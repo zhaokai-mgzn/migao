@@ -1,4 +1,4 @@
-"""B 端黄金策 product_list 卡片引用对齐测试（issue #3009 / case PR-018）。
+"""B 端生意管家 product_list 卡片引用对齐测试（issue #3009 / case PR-018）。
 
 背景（sess_66c12e3cf3a14ee0 复盘）：
 用户问「查一下低库存商品的具体清单」，LLM 文本正确筛出 5 件低库存商品，

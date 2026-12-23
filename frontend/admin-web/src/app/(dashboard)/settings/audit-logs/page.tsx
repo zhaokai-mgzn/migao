@@ -72,9 +72,18 @@ interface DraftFilters {
   userId: string
   start: string
   end: string
+  /** 只看失败（issue #9639）：把「越权尝试 / 被拦下的导出 / 爆破」从成功记录里挑出来 */
+  failedOnly: boolean
 }
 
-const EMPTY_DRAFT: DraftFilters = { action: '', resourceType: '', userId: '', start: '', end: '' }
+const EMPTY_DRAFT: DraftFilters = {
+  action: '',
+  resourceType: '',
+  userId: '',
+  start: '',
+  end: '',
+  failedOnly: false,
+}
 
 const PAGE_SIZE = 20
 
@@ -88,6 +97,53 @@ function formatTime(value: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleString('zh-CN', { hour12: false })
+}
+
+/**
+ * 操作结果（安全基线 P1-3 补强）：**成功与失败在安全上是两回事**。
+ *
+ * - 一次 `confirm_payment` 成功 = 正常业务；
+ * - 一次它**失败** + `export` 被 429 拦下 + 十次 `login_failed` = 攻击或误操作的信号。
+ *
+ * 数据来源：切面写的 `details.success` / `details.error`（#9599）；
+ * `login_failed` 由 AuthAuditLogger 写入、不带 success 字段，按动作语义判为失败；
+ * 手写审计（入库标签 / 剧本 / 订单）没有该字段 ⇒ 显示「—」，**不猜**。
+ */
+type Outcome = 'success' | 'failed' | 'unknown'
+
+function outcomeOf(item: AuditLogEntry): Outcome {
+  if (item.action === 'login_failed') return 'failed'
+  if (item.action === 'login' || item.action === 'logout') return 'success'
+  const details = item.actionDetails
+  if (details && typeof details === 'object' && 'success' in details) {
+    return (details as { success?: unknown }).success === false ? 'failed' : 'success'
+  }
+  return 'unknown'
+}
+
+/** 失败原因（悬停可见）：`details.reason`（人工审计）或 `details.error`（切面）。 */
+function failureReason(item: AuditLogEntry): string {
+  const details = item.actionDetails
+  if (!details || typeof details !== 'object') return ''
+  const record = details as Record<string, unknown>
+  const reason = record.reason ?? record.error
+  return typeof reason === 'string' ? reason : ''
+}
+
+function OutcomeBadge({ item }: { item: AuditLogEntry }) {
+  const outcome = outcomeOf(item)
+  if (outcome === 'unknown') return <span className="text-neutral-400">—</span>
+  const failed = outcome === 'failed'
+  return (
+    <span
+      className={`rounded px-2 py-0.5 text-xs ${
+        failed ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'
+      }`}
+      title={failed ? failureReason(item) || undefined : undefined}
+    >
+      {failed ? '失败' : '成功'}
+    </span>
+  )
 }
 
 /** 详情摘要：只给一行，不把整份 JSON 铺在表格里（点开的完整内容不在本版范围）。 */
@@ -105,6 +161,10 @@ export default function AuditLogsPage() {
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  // F4 读数（issue #9723）：租户级累计 / 失败数 —— 只做两个 size=1 的聚合查询，不新增后端端点
+  const [summary, setSummary] = useState<
+    { total: number; failed: number } | { unavailable: true } | null
+  >(null)
 
   const query = useMemo(
     () => ({
@@ -115,6 +175,7 @@ export default function AuditLogsPage() {
       userId: applied.userId.trim() || undefined,
       start: dayBoundary(applied.start, false),
       end: dayBoundary(applied.end, true),
+      failedOnly: applied.failedOnly || undefined,
     }),
     [applied, page],
   )
@@ -138,6 +199,32 @@ export default function AuditLogsPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    let cancelled = false
+    const loadSummary = async () => {
+      try {
+        const [all, failed] = await Promise.all([
+          auditApi.getAuditLogs({ page: 1, size: 1 }),
+          auditApi.getAuditLogs({ page: 1, size: 1, failedOnly: true }),
+        ])
+        if (!cancelled) {
+          setSummary({
+            total: all.data?.data?.total ?? 0,
+            failed: failed.data?.data?.total ?? 0,
+          })
+        }
+      } catch {
+        // 读数失败**不吞掉**（read-failure 守卫）：如实显示「读数暂不可用」，
+        // 也绝不把「读不到」画成 0 —— 0 会被读成「没有失败动作」。
+        if (!cancelled) setSummary({ unavailable: true })
+      }
+    }
+    void loadSummary()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const applyFilters = () => {
     setPage(1)
@@ -175,6 +262,37 @@ export default function AuditLogsPage() {
         }
       />
 
+      {summary && 'unavailable' in summary && (
+        <div
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+          data-testid="audit-readout-unavailable"
+        >
+          审计读数暂不可用（不影响下方列表）
+        </div>
+      )}
+
+      {summary && !('unavailable' in summary) && (
+        <div
+          className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-600"
+          data-testid="audit-readout"
+        >
+          <span>
+            累计审计记录 <strong className="text-neutral-900">{summary.total}</strong> 条
+          </span>
+          <span>
+            其中失败 <strong className="text-neutral-900">{summary.failed}</strong> 条
+          </span>
+          <span>
+            失败率{' '}
+            <strong className="text-neutral-900">
+              {summary.total === 0 ? '—' : `${((summary.failed / summary.total) * 100).toFixed(1)}%`}
+            </strong>
+            {summary.total === 0 && <span className="ml-1 text-xs text-neutral-500">（暂无记录）</span>}
+          </span>
+          <span className="text-xs text-neutral-500">只统计本企业；不含筛选条件</span>
+        </div>
+      )}
+
       <div className="rounded-xl border border-neutral-200 bg-white p-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
           <Select
@@ -208,7 +326,16 @@ export default function AuditLogsPage() {
             onChange={(e) => setDraft({ ...draft, end: e.target.value })}
           />
         </div>
-        <div className="mt-3 flex items-center gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-neutral-700">
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-neutral-300"
+              checked={draft.failedOnly}
+              onChange={(e) => setDraft({ ...draft, failedOnly: e.target.checked })}
+            />
+            只看失败
+          </label>
           <Button onClick={applyFilters}>查询</Button>
           <Button variant="ghost" onClick={resetFilters}>
             重置
@@ -226,7 +353,7 @@ export default function AuditLogsPage() {
       ) : (
         <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
           {loading && items.length === 0 ? (
-            <TableSkeleton rows={8} columns={7} />
+            <TableSkeleton rows={8} columns={8} />
           ) : items.length === 0 ? (
             <EmptyState
               icon="inbox"
@@ -244,6 +371,7 @@ export default function AuditLogsPage() {
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">时间</th>
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">操作人</th>
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">动作</th>
+                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">结果</th>
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">资源</th>
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">资源 ID</th>
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">IP</th>
@@ -263,6 +391,9 @@ export default function AuditLogsPage() {
                       <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
                         {displayEnum(ACTION_LABELS, item.action)}
                       </span>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <OutcomeBadge item={item} />
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       {displayEnum(RESOURCE_LABELS, item.resourceType)}

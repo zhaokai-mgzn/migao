@@ -32,7 +32,7 @@ import java.util.Set;
  *   <tr><td>{@link #operationPositions}</td><td>{@code production_operation_positions}（V71 84 行）</td>
  *       <td>{@code {operation, position, unit_price, applicable}}</td><td>{@code (operation, position)}</td></tr>
  *   <tr><td>{@link #routeRules}</td><td>{@code production_route_rules}（V71 26 条）</td>
- *       <td>10 键（见 {@code ruleView}）</td><td>{@code (priority, id)}</td></tr>
+ *       <td>8 键（见 {@code ruleView}）</td><td>{@code id}</td></tr>
  * </table>
  *
  * <p><b>只读</b>：本类只有 SELECT，端点也只有 GET。写面（改价/增删规则）留 v1b —— 与「商家配置面
@@ -55,7 +55,7 @@ import java.util.Set;
  * <p><b>与实例化读面的关系</b>：{@code ProductionOperationQueryService}（P2b / issue #4459）也读这两张表
  * （{@code operationPositions} / {@code routeRules}），但那是**实例化用**的读面：返回**实体**、
  * 规则**不过滤** {@code action}（实例化需要 {@code factor} 计件系数档）、顺序交给 SQL {@code ORDER BY}。
- * 本类是**展示用**的读面，契约有三处不同，故不合并：① 形状 = issue #4500 冻结的键（规则项 10 键、
+ * 本类是**展示用**的读面，契约有三处不同，故不合并：① 形状 = issue #4500 冻结的键（规则项 8 键、
  * **不含** {@code factor}）；② 过滤 = 只呈现**路线编排档**（{@code insert}/{@code remove}，26 条口径）；
  * ③ 顺序 = Java 侧显式排序（见上，环境无关）。「怎么读这两张表」在 Mapper 层是同一条（同一组
  * 租户/软删/停用条件），差异只在投影 —— 合并会把「实例化契约」与「展示契约」耦成一处，
@@ -75,12 +75,23 @@ public class ProductionRoutingReadService {
      */
     private static final String SCOPE_SET = "set";
 
+    /**
+     * 新工序定义读面（V249，#10181）：生产装配下替代旧矩阵取价读面；
+     * 显式 required=false 以保留既有直接 new 的单元测试装配（与 ProductionController 同款）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionOperationDefinitionService productionOperationDefinitionService;
+
+    /** P2a 条件真值源（V252，#10206）；空 = 既有直接 new 的单元测试装配走旧规则表。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
     private final ProductionOperationPositionMapper productionOperationPositionMapper;
     private final ProductionRouteRuleMapper productionRouteRuleMapper;
     /**
      * 工序库读面 —— **逻辑名 ↔ 变体名映射的唯一来源**（issue #4587 ①）。
      *
-     * <p>为什么不在此另写一份推导：{@code variantNameOf} 已封装「帘头回落布帘变体」
+     * <p>为什么不在此另写一份推导：{@code variantNameForCell} / {@code variantNameOf} 已封装「帘头回落布帘变体」
      * （V54 的 {@code 帘头×平幔} 逐字引用 {@code 精裁-布}/{@code 布三边}）与「部位无关工序裸名兜底」
      * 两套口径；另写一份 ⇒ 前端看到的变体名与实例化算的工序**可能不是同一道**
      * （显示的单位/单价/必完全错，且没有任何东西会变红）。</p>
@@ -145,6 +156,9 @@ public class ProductionRoutingReadService {
      *         变体查不到 ⇒ 5 键全 `null`（**不猜**）
      */
     public List<Map<String, Object>> operationPositions(Long tenantId) {
+        if (productionOperationDefinitionService != null) {
+            return productionOperationDefinitionService.operationPositions(tenantId);
+        }
         List<ProductionOperationPosition> rows = productionOperationPositionMapper.selectList(
                 new LambdaQueryWrapper<ProductionOperationPosition>()
                         .eq(ProductionOperationPosition::getTenantId, tenantId)
@@ -197,7 +211,9 @@ public class ProductionRoutingReadService {
         List<Map<String, Object>> rows = operationPositions(tenantId);
         // 交付工序集合 = **工序库**的 `scope='set'` 行（归一为逻辑名 —— 与矩阵行键同一把尺）。
         // 一次取回、循环内复用（与 operationPositions 同一份目录读面，避免 N+1）。
-        Map<String, Map<String, Object>> catalog = productionOperationQueryService.operationsByName(tenantId);
+        Map<String, Map<String, Object>> catalog = productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.definitionsByName(tenantId)
+                : productionOperationQueryService.operationsByName(tenantId);
         Map<String, Map<String, Object>> deliveryCatalog = new LinkedHashMap<>();
         for (Map.Entry<String, Map<String, Object>> entry : catalog.entrySet()) {
             if (SCOPE_SET.equals(entry.getValue().get("scope"))) {
@@ -349,36 +365,36 @@ public class ProductionRoutingReadService {
      * —— 借布帘列的元数据顶替就是「猜」，既有判据
      * {@code ProductionRoutingReadServiceTest#operationPositionsLeavesVariantKeysNullWhenNoVariant}
      * 钉住这条。</p>
+     *
+     * <p>🔴 <b>解析只有一份实现</b>：{@link ProductionOperationQueryService#variantNameForCell}
+     * —— 写面删工序的「命中格 / 摘格 / 级联软删」用同一份（否则读面回落、写面不回落 ⇒ 删不干净）。</p>
      */
     private String variantName(ProductionOperationPosition row,
                                Map<String, Map<String, Object>> catalog) {
-        String variant = productionOperationQueryService.variantNameOf(
-                row.getLogicalName(), row.getPosition(), catalog);
-        if (variant != null
-                || !ProductionOperationQueryService.COLLAPSE_NEUTRAL_POSITION.equals(row.getPosition())) {
-            return variant;
-        }
-        return productionOperationQueryService.variantNameOf(
-                row.getLogicalName(),
-                ProductionOperationQueryService.COLLAPSE_PRICE_SOURCE_POSITION, catalog);
+        return productionOperationQueryService.variantNameForCell(row, catalog);
     }
 
     /**
      * 规则区：工艺变体 ∪ 特殊选项（**26 条** = 工艺 10 + 选项 16，母单 #4423 冻结数字）。
      *
-     * @return 10 键（见 {@link #ruleView}），按 `(priority, id)` 稳定排序 ——
-     *         **顺序敏感**（规则应用顺序决定工序序列），而 priority 撞档时「谁先」由 id 定
+     * @return 读面键见 {@link #ruleView}；规则之间无优先级（issue #9851），按 id 稳定排序只为响应可复现
      */
     public List<Map<String, Object>> routeRules(Long tenantId) {
-        List<ProductionRouteRule> rows = productionRouteRuleMapper.selectList(
-                new LambdaQueryWrapper<ProductionRouteRule>()
-                        .eq(ProductionRouteRule::getTenantId, tenantId)
-                        .eq(ProductionRouteRule::getDeleted, 0)
-                        .eq(ProductionRouteRule::getStatus, "active")
-                        .in(ProductionRouteRule::getAction, ROUTE_ACTIONS));
+        List<ProductionRouteRule> rows;
+        if (productionRouteConditionService != null) {
+            rows = productionRouteConditionService.legacyRules(tenantId).stream()
+                    .filter(row -> ROUTE_ACTIONS.contains(row.getAction()))
+                    .toList();
+        } else {
+            rows = productionRouteRuleMapper.selectList(
+                    new LambdaQueryWrapper<ProductionRouteRule>()
+                            .eq(ProductionRouteRule::getTenantId, tenantId)
+                            .eq(ProductionRouteRule::getDeleted, 0)
+                            .eq(ProductionRouteRule::getStatus, "active")
+                            .in(ProductionRouteRule::getAction, ROUTE_ACTIONS));
+        }
         List<ProductionRouteRule> ordered = rows == null ? new ArrayList<>() : new ArrayList<>(rows);
-        ordered.sort(Comparator.comparing(ProductionRouteRule::getPriority)
-                .thenComparing(ProductionRouteRule::getId));
+        ordered.sort(Comparator.comparing(row -> row.getId() == null ? "" : row.getId()));
         List<Map<String, Object>> items = new ArrayList<>();
         for (ProductionRouteRule row : ordered) {
             items.add(ruleView(row));
@@ -433,7 +449,7 @@ public class ProductionRoutingReadService {
     }
 
     /**
-     * 规则项展示形态（**唯一**的整形点；`position` / `after_operation` 可为 null = 不限部位 / 追加末尾）。
+     * 规则项展示形态（**唯一**的整形点；`position` 可为 null = 不限部位；无锚点 / 无优先级，issue #9851）。
      *
      * <p>{@code customer_unit_price}（V77，**元/套**）只对 {@code trigger_kind='option'} 的
      * **特殊选项**行有意义 —— 行业口径是「选项按**套**收费」（拼2次 / 防翘扣 一类）。
@@ -456,9 +472,6 @@ public class ProductionRoutingReadService {
         // 否则界面照旧上屏变体名。只归一、**不写库**（库里仍可回溯当时存的是什么）、
         // 顺序与其它字段一字不动；归一表只有 `normalizeOperationName` 一份。
         view.put("operation", productionOperationQueryService.normalizeOperationName(row.getOperation()));
-        view.put("after_operation",
-                productionOperationQueryService.normalizeOperationName(row.getAfterOperation()));
-        view.put("priority", row.getPriority());
         view.put("status", row.getStatus());
         view.put("customer_unit_price", row.getCustomerUnitPrice());
         return view;

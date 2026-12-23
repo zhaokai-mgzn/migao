@@ -1,5 +1,5 @@
-// case_ids: UI-002, UI-057, UI-058
-// 本包（issue #6703）只复用既有用例号，不新开用例；合并原声明 UI-002（同文件两处声明时第二处会被遮蔽）。
+// case_ids: UI-002, UI-057, UI-058, UI-164
+// UI-002/057/058 沿用既有声明（issue #6703）；UI-164（issue #10218）新增筛选默认收起 + 收起态摘要。
 // ⚠️ 声明行必须是 `//` / `#` / ` * ` 起始（`CASE_IDS_RE` 不认 `/* ` 起始），且其后不得再出现 case_ids 字样。
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -190,16 +190,44 @@ describe('AfterSalesPage', () => {
     expect(screen.queryByText(/加载中/)).not.toBeInTheDocument()
   })
 
-  it('should render search filters', () => {
+  it('页面根与表格数据区保留一屏高度链（#10218）', async () => {
+    const { container } = render(<AfterSalesPage />)
+    const root = container.firstChild as HTMLElement
+    expect(root).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    await screen.findByText('AS20260001')
+    expect(screen.getByTestId('after-sales-table-scroll')).toHaveClass('min-h-0', 'flex-1', 'overflow-auto')
+  })
+
+  it('筛选入口默认收起，展开后渲染筛选字段（#10218）', async () => {
     render(<AfterSalesPage />)
+    expect(screen.getByTestId('search-panel-toggle')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('关键词搜索')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('search-panel-toggle'))
+    expect(screen.getByTestId('search-panel-toggle')).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('关键词搜索')).toBeInTheDocument()
     expect(screen.getByText('状态筛选')).toBeInTheDocument()
   })
 
-  it('should render reset and search buttons', () => {
+  it('should render reset and search buttons', async () => {
     render(<AfterSalesPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     expect(screen.getByText('重置')).toBeInTheDocument()
     expect(screen.getByText('查询')).toBeInTheDocument()
+  })
+
+  it('筛选收起摘要只显示已提交条件，不显示未查询草稿（#10218）', async () => {
+    render(<AfterSalesPage />)
+    await screen.findByText('AS20260001')
+    await user.click(screen.getByTestId('search-panel-toggle'))
+    await user.type(screen.getByPlaceholderText('工单号、订单号、客户名'), '草稿关键词')
+    await user.click(screen.getByTestId('search-panel-toggle'))
+    expect(screen.queryByTestId('search-panel-summary')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('search-panel-toggle'))
+    await user.click(screen.getByRole('button', { name: /查询/ }))
+    await user.click(screen.getByTestId('search-panel-toggle'))
+    await waitFor(() => {
+      expect(screen.getByTestId('search-panel-summary')).toHaveTextContent('草稿关键词')
+    })
   })
 
   it('空态分流（issue #8040）：真没有工单 ⇒ 说清去哪建；筛了状态 ⇒ 说清换个条件', async () => {

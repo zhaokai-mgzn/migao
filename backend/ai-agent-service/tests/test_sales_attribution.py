@@ -119,7 +119,7 @@ class TestSalesAttributionDeclaration:
         assert tool.read_only is True
         assert tool.destructive is False
         # 与唯一端点 `GET /api/admin/orders` 的生效码同码（判据 2 的前提）
-        assert tool.required_permissions == ["order:list"]
+        assert tool.required_permissions == ["order:view"]
         # 参数契约：每期天数默认 7（上限 = 与环比同一份 30）；涨跌榜默认 5 / 上限 10
         days_schema = tool.parameters["properties"]["days"]
         assert days_schema["default"] == 7

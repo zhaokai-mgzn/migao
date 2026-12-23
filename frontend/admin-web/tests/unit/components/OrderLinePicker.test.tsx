@@ -18,7 +18,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import OrderLinePicker, { type PickerEntryState } from '@/components/image-recognize/OrderLinePicker'
 import { NO_MATCH_CHOICE, NO_MATCH_LABEL, type DetailEntry, type LineCandidate } from '@/lib/order-line-match'
 
-const ENTRY: DetailEntry = { name: '雪尼尔遮光窗帘', quantity: 2, priceHint: '120元/米' }
+const ENTRY: DetailEntry = { name: '雪尼尔遮光窗帘', quantity: 2, priceHint: '120元/米', width: null, height: null }
 
 const CANDIDATES: LineCandidate[] = [
   {
@@ -151,5 +151,26 @@ describe('OrderLinePicker — 选品面板只给候选、只回调（#5345）', 
   it('没有待选明细 ⇒ 面板不渲染（页面据此"处理完就关"）', () => {
     render(<OrderLinePicker entries={[]} onPick={vi.fn()} onSkipAll={vi.fn()} onClose={vi.fn()} />)
     expect(screen.queryByTestId('order-line-picker')).toBeNull()
+  })
+})
+
+describe('OrderLinePicker — 行级宽高在选品时就看得见（#9688 D-6）', () => {
+  it('宽高非空 ⇒ 面板逐行显示「帘宽 / 帘高」；都没写 ⇒ 不编一个数出来', () => {
+    const sized: DetailEntry = { ...ENTRY, width: 2.5, height: 2.4 }
+    const { unmount } = render(
+      <OrderLinePicker
+        entries={[entryState({ entry: sized })]}
+        onPick={vi.fn()}
+        onSkipAll={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('order-line-picker-size-0').textContent).toBe('帘宽 2.5 / 帘高 2.4')
+    unmount()
+
+    render(
+      <OrderLinePicker entries={[entryState()]} onPick={vi.fn()} onSkipAll={vi.fn()} onClose={vi.fn()} />,
+    )
+    expect(screen.queryByTestId('order-line-picker-size-0')).toBeNull()
   })
 })

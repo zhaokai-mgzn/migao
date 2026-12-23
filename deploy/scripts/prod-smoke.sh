@@ -50,7 +50,7 @@ https://api.${BASE}/api/version|200
 https://ai-api.${BASE}/version|200
 https://app.${BASE}/|200
 https://app.${BASE}/b/|200
-https://app.${BASE}/w/|200
+https://app.${BASE}/b/report/|200
 "
 
 if wanted faces; then

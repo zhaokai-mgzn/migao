@@ -1074,7 +1074,7 @@ public class AuthService {
                 .roles(securityUser.getRoles())
                 .permissions(permissions)
                 .menus(menus)
-                // 黄金策唤出能力位（issue #5642）：唯一判定 = `AdminGate.canSummonMibao`
+                // 生意管家唤出能力位（issue #5642）：唯一判定 = `AdminGate.canSummonMibao`
                 // （"*" 通配 ⇒ 管理员自动落入 ⇒ 既有行为零回归；被显式授权的员工也落入）
                 .capabilities(capabilitiesOf(permissions, user.getTenantId()))
                 // 手机端菜单（issue #6570，用户 2026-10-08 裁定「走 B」）：**服务端按岗位投影，端侧零口径**
@@ -1138,6 +1138,7 @@ public class AuthService {
         return UserInfoResponse.Capabilities.builder()
                 .mibaoChat(AdminGate.canSummonMibao(permissions))
                 .aiService(tenantUsesAi)
+                .voidOrder(AdminGate.hasAllAdminPermissionCodes(permissions))
                 .build();
     }
 
@@ -1438,7 +1439,7 @@ public class AuthService {
         // 判据：tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py。
         // 🔴 issue #5217 裁决：**图标是前端专属**（服务端不下发 icon）—— 本方法只写 key/name/path。
         //
-        // 🔴 2026-11-06（用户裁定「观星台菜单调整」）：八大组 ——
+        // 🔴 2026-11-06（用户裁定「生意管家菜单调整」）：八大组 ——
         //   客户服务 / 订单/商品 / 生产管理 / 质量管理 / 仓储/物料 / 财务 / 供应链 / 组织管理；
         //   尾席位「企业基础设置」插入在**供应链组之后、组织管理组之前**（与前端
         //   `STANDALONE_TOP_AFTER_GROUP_KEY = 'supply-chain'` 表达同一位置）。
@@ -1460,10 +1461,10 @@ public class AuthService {
 
         // 客户服务分组（#5778 新建；2026-11-06 用户给定组内顺序 = 在线接待 → 售后工单 → 知识库）
         // 🔴 组内顺序**必须**逐字镜像 `menu.ts` 的 `customer-service` 组（三源同构守卫按前缀子序列比对）。
-        // 🔴 #5271 收口：旧实现多一个 `chat`「黄金策 · 在线对话」节点（#3094 从侧边栏移除后服务端没跟）
+        // 🔴 #5271 收口：旧实现多一个 `chat`「生意管家 · 在线对话」节点（#3094 从侧边栏移除后服务端没跟）
         // —— 已删除，本组**不得**再长回该节点。
         List<UserInfoResponse.MenuItem> customerServiceChildren = new java.util.ArrayList<>();
-        if (isAll || permissions.contains("agent:session")) {
+        if (isAll || permissions.contains("agent:session:view") || permissions.contains("agent:session") || permissions.contains("agent:session:manage")) {
             customerServiceChildren.add(menuItem("human-sessions", "在线接待", "/agent-workspace/human-sessions"));
         }
         // issue #5246（已合入 main）：售后工单节点用**读**码 `after_sales:view`（原写码 `order:refund`）。
@@ -1483,10 +1484,11 @@ public class AuthService {
         // 客户列表」定为同一组（开单链：卖什么 → 什么价 → 卖给谁 → 成交）。
         // ⚠️ 一条 add 一个 if（`_iter_menu_auth` 的解析形态；两个 add 塞一个 if 会让解析器只认第一条）。
         List<UserInfoResponse.MenuItem> orderProductChildren = new java.util.ArrayList<>();
-        if (isAll || permissions.contains("order:list")) {
+        // RBAC v2（#10023）：节点码 order:view；旧码 order:list 经兼容继续可见（存量快照不重写）
+        if (isAll || permissions.contains("order:view") || permissions.contains("order:list") || permissions.contains("order:manage")) {
             orderProductChildren.add(menuItem("orders", "销售订单", "/orders"));
         }
-        if (isAll || permissions.contains("product:list")) {
+        if (isAll || permissions.contains("product:view") || permissions.contains("product:list") || permissions.contains("product:manage")) {
             orderProductChildren.add(menuItem("products", "商品管理", "/products"));
         }
         if (isAll || permissions.contains("order:list")) {
@@ -1505,12 +1507,12 @@ public class AuthService {
         // 三个节点**必须与 MenuController 的静态权限树、前端 config/menu.ts 三处同构**；漏一处
         // 就是「岗位权限页勾得动、侧边栏看不到」（#4203 点名的同族坑）。
         List<UserInfoResponse.MenuItem> productionChildren = new java.util.ArrayList<>();
-        // issue #5291：作业单按生产域**读**码门控；智能派单沿用 processing:view（#5699 P4 = 该页读码）。
+        // issue #5291：作业单按生产域**读**码门控；批量派单沿用 processing:view（#5699 P4 = 该页读码）。
         if (isAll || permissions.contains("production:view")) {
             productionChildren.add(menuItem("production-board", "作业单", "/production"));
         }
         if (isAll || permissions.contains("processing:view")) {
-            productionChildren.add(menuItem("production-pool", "智能派单", "/production/pool"));
+            productionChildren.add(menuItem("production-pool", "批量派单", "/production/pool"));
         }
         if (!productionChildren.isEmpty()) {
             menus.add(menuGroup("production-center", "生产管理", productionChildren));
@@ -1609,7 +1611,7 @@ public class AuthService {
 
         // 组织管理分组（员工管理 / 岗位权限）
         List<UserInfoResponse.MenuItem> orgChildren = new java.util.ArrayList<>();
-        if (isAll || permissions.contains("employee:list")) {
+        if (isAll || permissions.contains("employee:view") || permissions.contains("employee:list") || permissions.contains("employee:manage")) {
             orgChildren.add(menuItem("employees", "员工管理", "/employees"));
         }
         // issue #5291：岗位权限节点改挂**读**码 `system:view`。

@@ -40,7 +40,7 @@ public interface ProductionWorkLogMapper extends BaseMapper<ProductionWorkLog> {
     @com.baomidou.mybatisplus.annotation.InterceptorIgnore(tenantLine = "true")
     @Select("SELECT COUNT(1) FROM production_work_logs "
             + "WHERE tenant_id = #{tenantId} AND processing_order_id = #{processingOrderId} "
-            + "AND worker_id = #{workerId} AND deleted = 0 "
+            + "AND worker_id = #{workerId} AND deleted = 0 AND voided_at IS NULL "
             + "AND operation_name ILIKE CONCAT('%', CAST(#{keyword} AS text), '%')")
     int countPackerLogs(@Param("tenantId") Long tenantId,
                         @Param("processingOrderId") String processingOrderId,

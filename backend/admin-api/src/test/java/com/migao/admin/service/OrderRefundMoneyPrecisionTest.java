@@ -87,6 +87,8 @@ class OrderRefundMoneyPrecisionTest {
     private OrderService orderService;
 
     @Mock
+    private ApprovalService approvalService;
+    @Mock
     private UserService userService;
     @Mock
     private OrderMapper orderMapper;
@@ -128,12 +130,16 @@ class OrderRefundMoneyPrecisionTest {
 
     @BeforeEach
     void setUp() {
+        // issue #10027：退款前必须有一条已通过的管理员审批；本类测金额精度 ⇒ 一律放行。
+        when(approvalService.consumeOrThrow(any(), any(), any(), any(), any())).thenReturn("ap-test");
         TenantContext.setTenantId(1L);
         // 字段注入面（与 OrderServiceTest 同装配）：@InjectMocks 只做构造注入
         ReflectionTestUtils.setField(orderService, "processingFeeCalculator",
                 new ProcessingFeeCalculator(processingFeeCombinationMapper, routeRuleMapper));
         ReflectionTestUtils.setField(orderService, "stockBatchConsumptionService",
                 stockBatchConsumptionService);
+        // issue #10027：@InjectMocks 只做构造注入 ⇒ 字段注入面的审批闸门要手动装上
+        ReflectionTestUtils.setField(orderService, "approvalService", approvalService);
         MybatisConfiguration configuration = new MybatisConfiguration();
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(configuration, "");
         TableInfoHelper.initTableInfo(assistant, Order.class);

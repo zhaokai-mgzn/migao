@@ -116,7 +116,6 @@ const OPERATIONS = {
         operations: [
           {
             id: 'op-1',
-            seq: 1,
             operation: '精裁-布',
             logical_name: '精裁',
             position: '布帘',

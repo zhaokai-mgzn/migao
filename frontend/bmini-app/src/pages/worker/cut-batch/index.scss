@@ -1,0 +1,235 @@
+@use "../../../styles/variables.scss" as *;
+
+/* 整单批量裁剪页（issue #10453）—— 车间手机 / PAD，单手可点、触控从大。 */
+.cut-batch-page {
+  min-height: 100vh;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 24px 24px 64px;
+  background: $bg-secondary;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+
+  &__header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  &__topbar {
+    width: 100%;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 10px;
+    @include font-size-scaled(40);
+    font-weight: 700;
+    color: $text-primary;
+  }
+
+  &__worker {
+    display: block;
+    margin-top: 4px;
+    @include font-size-scaled(26);
+    color: $text-secondary;
+  }
+
+  &__panel,
+  &__set {
+    background: $bg-primary;
+    border-radius: 20px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-shadow: $shadow-card;
+  }
+
+  &__set {
+    gap: 16px;
+  }
+
+  &__set-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  &__set-title-wrap {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__set-title {
+    @include font-size-scaled(30);
+    font-weight: 700;
+    color: $text-primary;
+  }
+
+  &__set-meta,
+  &__order,
+  &__counts,
+  &__hint,
+  &__selected {
+    @include font-size-scaled(24);
+    line-height: 1.45;
+    color: $text-secondary;
+  }
+
+  &__order {
+    @include font-size-scaled(28);
+    font-weight: 600;
+    color: $text-primary;
+  }
+
+  &__success {
+    @include font-size-scaled(26);
+    line-height: 1.45;
+    color: $success-color;
+    font-weight: 600;
+  }
+
+  &__error {
+    @include font-size-scaled(26);
+    line-height: 1.45;
+    color: $error-color;
+    font-weight: 600;
+  }
+
+  &__bulk {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  &__check {
+    width: 64px;
+    height: 64px;
+    line-height: 64px;
+    padding: 0;
+    margin: 0;
+    border-radius: 14px;
+    border: 1px solid $border-color;
+    background: $bg-primary;
+    color: $text-secondary;
+    @include font-size-scaled(40);
+
+    &.is-checked {
+      color: $primary-color;
+      border-color: $primary-color;
+      font-weight: 700;
+    }
+
+    &[disabled] {
+      opacity: 0.45;
+    }
+  }
+
+  &__op {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 12px;
+    border-top: 1px solid $border-color;
+  }
+
+  &__op-name {
+    @include font-size-scaled(28);
+    font-weight: 600;
+    color: $text-primary;
+  }
+
+  &__op-meta,
+  &__op-plan,
+  &__batch-label {
+    @include font-size-scaled(24);
+    line-height: 1.4;
+    color: $text-secondary;
+  }
+
+  &__op-plan {
+    color: $text-primary;
+  }
+
+  &__op-missing {
+    @include font-size-scaled(24);
+    color: $error-color;
+  }
+
+  &__batch {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+    padding: 12px;
+    border-radius: 12px;
+    background: $bg-secondary;
+  }
+
+  &__input {
+    min-height: 72px;
+    padding: 0 16px;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
+    @include font-size-scaled(28);
+    background: $bg-primary;
+    color: $text-primary;
+    box-sizing: border-box;
+  }
+
+  &__candidates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  &__candidate {
+    margin: 0;
+    padding: 8px 14px;
+    min-height: 0;
+    line-height: 1.4;
+    border-radius: 999px;
+    border: 1px solid $border-color;
+    background: $bg-primary;
+    color: $text-secondary;
+    @include font-size-scaled(24);
+  }
+
+  &__secondary,
+  &__primary {
+    min-height: 88px;
+    line-height: 88px;
+    border-radius: 16px;
+    padding: 0 20px;
+    margin: 0;
+    @include font-size-scaled(30);
+    text-align: center;
+  }
+
+  &__secondary {
+    background: #f2ede5;
+    color: $primary-color;
+
+    &[disabled] {
+      color: $text-secondary;
+      opacity: 0.7;
+    }
+  }
+
+  &__primary {
+    background: $primary-color;
+    color: $bg-primary;
+    font-weight: 700;
+
+    &[disabled] {
+      opacity: 0.55;
+    }
+  }
+}

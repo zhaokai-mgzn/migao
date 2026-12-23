@@ -94,6 +94,8 @@ class FinishedWashLabelTest {
         item = OrderItem.builder().id("item-cloth").tenantId(TENANT).skuCode("2706-03")
                 .productName("布帘").width(new BigDecimal("3.00")).height(new BigDecimal("2.70")).openCount(2).build();
 
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "shortLinkBaseUrl", "https://app.migaozn.com");
         when(tokenMapper.selectByTokenOrShortCode(TENANT, TOKEN)).thenReturn(token);
         when(tokenMapper.selectByTokenOrShortCode(TENANT, SHORT)).thenReturn(token);
         when(stockMapper.selectInStockByWashLabel(TENANT, TOKEN)).thenReturn(stock);
@@ -112,6 +114,18 @@ class FinishedWashLabelTest {
     }
 
     // ── ① 允许出库：包装工序工人 + 在库
+
+    // ── issue #10139：成品入库卡 / 打印入库标签只给打包工序工人
+
+    @Test
+    @DisplayName("🔴 isPackWorker：绑定含打包 或 本加工单做过打包报工 ⇒ true；下料绑定且无打包记录 ⇒ false")
+    void isPackWorkerByBindingOrPackLog() {
+        assertThat(service.isPackWorker(TENANT, "po-1", "w-cut", List.of("下料"))).isFalse();
+        assertThat(service.isPackWorker(TENANT, "po-1", "w-pack", List.of("打包"))).isTrue();
+        when(workLogMapper.countPackerLogs(TENANT, "po-1", "w-log")).thenReturn(1);
+        assertThat(service.isPackWorker(TENANT, "po-1", "w-log", List.of("下料"))).isTrue();
+        assertThat(service.isPackWorker(TENANT, "po-1", null, List.of())).isFalse();
+    }
 
     @Test
     @DisplayName("打包工序工人扫在库唛 ⇒ allowed=true，标签「打包区域」= 仓位号、套数 = 第3套/共5套")
@@ -236,6 +250,24 @@ class FinishedWashLabelTest {
 
         assertThat(((Map<?, ?>) byShort.get("label")).get("rows"))
                 .isEqualTo(((Map<?, ?>) byToken.get("label")).get("rows"));
-        assertThat(((Map<?, ?>) byShort.get("label")).get("qr_value")).isEqualTo("/s/" + SHORT);
+        assertThat(((Map<?, ?>) byShort.get("label")).get("qr_value"))
+                .isEqualTo("https://app.migaozn.com/b/report/shipment.html?order=order-1");
+    }
+
+    @Test
+    @DisplayName("入库标签二维码指向出库页面（按订单打开详情/成品帘/仓位），不是水洗唛报工短链")
+    void labelQrValuePointsToOutboundPage() {
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "shortLinkBaseUrl", "https://app.example.test/");
+        Map<String, Object> label = service.labelOf(TENANT, token, stock);
+        assertThat(label).containsEntry("qr_value",
+                "https://app.example.test/b/report/shipment.html?order=order-1");
+
+        // 与水洗唛短码无关：短码缺失 / token 撤销不影响出库码
+        token.setShortCode(null);
+        token.setToken(null);
+        Map<String, Object> noCode = service.labelOf(TENANT, token, stock);
+        assertThat(noCode.get("qr_value"))
+                .isEqualTo("https://app.example.test/b/report/shipment.html?order=order-1");
     }
 }

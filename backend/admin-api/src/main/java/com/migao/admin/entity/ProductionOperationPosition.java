@@ -36,6 +36,9 @@ import java.time.OffsetDateTime;
 @TableName(value = "production_operation_positions", autoResultMap = true)
 public class ProductionOperationPosition {
 
+    /** 状态值来源（SW-100 / issue #9845）：写面只用这个常量，不写裸字符串。 */
+    public static final String STATUS_ACTIVE = "active";
+
     @TableId(type = IdType.ASSIGN_UUID)
     private String id;
 

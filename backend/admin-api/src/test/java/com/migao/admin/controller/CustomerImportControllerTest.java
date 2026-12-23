@@ -2,7 +2,7 @@
 
 package com.migao.admin.controller;
 
-import com.migao.admin.dto.CustomerImportAnalysis;
+import com.migao.admin.dto.MigrationAnalysis;
 import com.migao.admin.dto.CustomerImportReport;
 import com.migao.admin.security.RequirePermission;
 import com.migao.admin.service.CustomerImportService;
@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 客户导入 HTTP 契约（issue #8295）：三个端点 + customer:create 权限。
+ * 客户导入 HTTP 契约（issue #8295）：三个端点 + customer:manage 权限。
  */
 @ExtendWith(MockitoExtension.class)
 class CustomerImportControllerTest {
@@ -48,7 +48,7 @@ class CustomerImportControllerTest {
 
     @Test
     void analyzeReturnsHeadersAndSuggestions() throws Exception {
-        when(customerImportService.analyze(any())).thenReturn(CustomerImportAnalysis.builder()
+        when(customerImportService.analyze(any())).thenReturn(MigrationAnalysis.builder()
                 .headers(List.of("客户编号", "客户名称"))
                 .samples(List.of(List.of("C001", "张三布行")))
                 .totalRows(1)
@@ -105,15 +105,15 @@ class CustomerImportControllerTest {
         assertThat(CustomerImportController.class
                 .getMethod("analyze", MultipartFile.class)
                 .getAnnotation(RequirePermission.class).value())
-                .isEqualTo("customer:create");
+                .isEqualTo("customer:manage");
         assertThat(CustomerImportController.class
                 .getMethod("preview", MultipartFile.class, String.class, boolean.class)
                 .getAnnotation(RequirePermission.class).value())
-                .isEqualTo("customer:create");
+                .isEqualTo("customer:manage");
         assertThat(CustomerImportController.class
                 .getMethod("commit", MultipartFile.class, String.class, boolean.class)
                 .getAnnotation(RequirePermission.class).value())
-                .isEqualTo("customer:create");
+                .isEqualTo("customer:manage");
     }
 
     private static MockMultipartFile file() {

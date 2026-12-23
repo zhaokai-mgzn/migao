@@ -85,7 +85,7 @@ public class AfterSalesController {
      * 否则「能看工单」就等于「能建单」）。
      */
     @PostMapping
-    @RequirePermission("order:refund")
+    @RequirePermission(value = "after_sales:manage", legacy = {"order:refund"})
     public ApiResponse<AfterSalesDetailResponse> createTicket(@Valid @RequestBody AfterSalesCreateRequest request) {
         log.info("创建售后工单: orderId={}, ticketType={}", request.getOrderId(), request.getTicketType());
         Long tenantId = TenantContext.getTenantId();
@@ -116,7 +116,7 @@ public class AfterSalesController {
      * issue #5246：改状态是**写**（推进工单流转，可能触发退款/回补）⇒ 写码 order:refund。
      */
     @PutMapping("/{id}/status")
-    @RequirePermission("order:refund")
+    @RequirePermission(value = "after_sales:manage", legacy = {"order:refund"})
     @TenantOwnedResource("after-sales-ticket")
     public ApiResponse<Void> updateTicketStatus(
             @PathVariable String id,

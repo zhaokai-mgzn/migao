@@ -6,7 +6,7 @@ import BriefingCard from '@/components/dashboard/BriefingCard'
 import { type TodayOverviewBarProps, TodayOverviewSentence } from '@/components/dashboard/TodayOverviewBar'
 
 /**
- * 「黄金策 · 今日经营」合并卡（issue #8114）。
+ * 「生意管家 · 今日经营」合并卡（issue #8114）。
  *
  * 病灶（用户 2026-10-29 截图圈出两块）：看板顶部**同时**有
  *   ①「今日经营速览」速览条（今日订单 / 销售额 / 66 款商品库存偏低）
@@ -47,7 +47,7 @@ export default function DailyBusinessCard({ briefingEnabled, ...overview }: Dail
       <div className="flex flex-wrap items-center gap-2 px-5 pt-4">
         <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-primary-600 to-primary-500 px-2.5 py-1 text-xs font-semibold text-white shadow-sm">
           <Sparkles className="h-3 w-3" />
-          黄金策 · 今日经营
+          生意管家 · 今日经营
         </span>
         <span className="text-xs text-neutral-400">AI 生成内容仅供参考</span>
         {/* 展开 / 收起：可聚焦按钮 + `aria-expanded`（键盘可达） */}

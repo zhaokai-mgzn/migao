@@ -35,7 +35,7 @@ export default function CorporateFooter() {
             </div>
             <p className="max-w-xs text-sm leading-relaxed text-neutral-400">
               杭州词元通达科技有限公司出品的生意管家平台：面向布艺 / 窗帘企业的 AI 经营平台，
-              顾客侧智能客服、经营侧黄金策，共用数据底座。
+              顾客侧智能客服、经营侧生意管家，共用数据底座。
             </p>
           </div>
 
@@ -79,7 +79,7 @@ export default function CorporateFooter() {
                   : '联系平台顾问确认开通范围与交付内容'}
               </li>
               <li>确认开通模块、岗位权限与流程衔接</li>
-              <li>完成基础配置后，智能客服与黄金策同步上线</li>
+              <li>完成基础配置后，智能客服与生意管家同步上线</li>
             </ul>
             {SELF_SERVICE_ONBOARDING_OPEN && (
               <Link
@@ -101,7 +101,8 @@ export default function CorporateFooter() {
             © 2026 杭州词元通达科技有限公司 · 生意管家 版权所有
           </p>
           {/* 备案号（合规展示）：工信部要求首页底部展示 ICP 备案号并链接到 beian.miit.gov.cn；
-              公安联网备案通过后，在同一区域追加「浙公网安备 xxxxxxxxxxxx 号」及链接。 */}
+              公安联网备案号同区域展示，并链接到 beian.mps.gov.cn 的公众查询（issue #9740）。
+              2026-12-12 起公安备案号前加官方「公网安备」标识（issue #9802）。 */}
           <p>
             <a
               href="https://beian.miit.gov.cn/"
@@ -110,6 +111,20 @@ export default function CorporateFooter() {
               className="transition-colors hover:text-neutral-400"
             >
               浙ICP备2026096585号-2
+            </a>
+            <span className="mx-1.5" aria-hidden="true">
+              ·
+            </span>
+            <a
+              href="https://beian.mps.gov.cn/#/query/webSearch?code=33019202003422"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 align-middle transition-colors hover:text-neutral-400"
+            >
+              {/* 官方「公网安备」标识：原件 https://beian.mps.gov.cn/img/ghs.png（20×20），
+                  本地化到 public/beian/ghs.png —— 不热链（免 CSP 放行与外站失效牵连）。图标无信息量 ⇒ 装饰性 alt。 */}
+              <img src="/beian/ghs.png" alt="" width={20} height={20} className="h-5 w-5" />
+              浙公网安备33019202003422号
             </a>
           </p>
         </div>

@@ -46,9 +46,9 @@ public final class RoutingModelFixture {
     private RoutingModelFixture() {
     }
 
-    /** 规范主线（9 道，不含工艺槽位）—— 与 {@code routing.py::ROUTE_MAINLINE_STEPS} 逐字同源。 */
+    /** 规范主线（9 道，不含定型与工艺槽位）—— 与 {@code routing.py::ROUTE_MAINLINE_STEPS} 逐字同源。 */
     public static List<String> mainline() {
-        return List.of("精裁", "三边", "熨烫", "定型", "复烫", "车被",
+        return List.of("精裁", "三边", "熨烫", "复烫", "车被",
                 "外帘打卷", "打包", "外帘装袋", "外帘发货");
     }
 
@@ -482,15 +482,17 @@ public final class RoutingModelFixture {
      * </ul>
      */
     public static final String[][] DEPOSITIONED_ROUTINGS = {
-            {"布帘", "韩褶", "精裁-布,布三边,韩褶-布,上车布-布,熨烫-布,定型-布,复烫-布,布帘车被,外帘打卷,打包,外帘装袋,外帘发货"},
-            {"布帘", "打孔", "精裁-布,布三边,打孔-布,熨烫-布,定型-布,复烫-布,布帘车被,外帘打卷,打包,外帘装袋,外帘发货"},
-            {"布帘", "四爪钩", "精裁-布,布三边,熨烫-布,定型-布,复烫-布,布帘车被,外帘打卷,打包,外帘装袋,外帘发货"},
+            // issue #9851：路线是无序工序集合（规则无锚点/优先级）⇒ 条件工序按集合加入，
+            // 这些行保留 canonical 输出序只为可读；判据按集合比较（顺序不承重）。
+            {"布帘", "韩褶", "精裁-布,布三边,熨烫-布,复烫-布,布帘车被,外帘打卷,打包,外帘装袋,外帘发货,韩褶-布,上车布-布"},
+            {"布帘", "打孔", "精裁-布,布三边,熨烫-布,复烫-布,布帘车被,外帘打卷,打包,外帘装袋,外帘发货,打孔-布"},
+            {"布帘", "四爪钩", "精裁-布,布三边,熨烫-布,复烫-布,布帘车被,外帘打卷,打包,外帘装袋,外帘发货"},
             {"布帘", "穿杆", "精裁-布,布三边,熨烫-布,布帘车被,外帘打卷,打包,外帘装袋,外帘发货"},
-            {"纱帘", "韩褶", "精裁-纱,纱三边,韩褶-纱,熨烫-纱,定型-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货"},
-            {"纱帘", "打孔", "精裁-纱,纱三边,打孔-纱,熨烫-纱,定型-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货"},
-            {"纱帘", "四爪钩", "精裁-纱,纱三边,熨烫-纱,定型-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货"},
+            {"纱帘", "韩褶", "精裁-纱,纱三边,熨烫-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货,韩褶-纱"},
+            {"纱帘", "打孔", "精裁-纱,纱三边,熨烫-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货,打孔-纱"},
+            {"纱帘", "四爪钩", "精裁-纱,纱三边,熨烫-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货"},
             {"纱帘", "穿杆", "精裁-纱,纱三边,熨烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货"},
-            {"帘头", "平幔", "精裁-布,布三边,帘头制作,熨烫-布,定型-布,布帘车被,外帘打卷,打包,外帘装袋,外帘发货"},
+            {"帘头", "平幔", "精裁-布,布三边,熨烫-布,布帘车被,外帘打卷,打包,外帘装袋,外帘发货,帘头制作"},
     };
 
     /**
@@ -502,9 +504,9 @@ public final class RoutingModelFixture {
      * 那 3 条 `craft='四爪钩'` 规则退场 ⇒ 不再有 `insert 上车布`，`定型-纱` / `复烫-纱` 也不再被 remove）。</p>
      */
     public static final String[][] DEPOSITIONED_ROUTINGS_SHEER = {
-            {"纱帘", "韩褶", "精裁-纱,纱三边,韩褶-纱,熨烫-纱,定型-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货"},
-            {"纱帘", "打孔", "精裁-纱,纱三边,打孔-纱,熨烫-纱,定型-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货"},
-            {"纱帘", "四爪钩", "精裁-纱,纱三边,熨烫-纱,定型-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货"},
+            {"纱帘", "韩褶", "精裁-纱,纱三边,熨烫-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货,韩褶-纱"},
+            {"纱帘", "打孔", "精裁-纱,纱三边,熨烫-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货,打孔-纱"},
+            {"纱帘", "四爪钩", "精裁-纱,纱三边,熨烫-纱,复烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货"},
             {"纱帘", "穿杆", "精裁-纱,纱三边,熨烫-纱,车被-纱,外帘打卷,打包,外帘装袋,外帘发货"},
     };
 
@@ -738,6 +740,28 @@ public final class RoutingModelFixture {
             }
         }
         return catalogByName.containsKey(logicalName) ? logicalName : null;
+    }
+
+    /**
+     * 兼容名解析（issue #10251）：与生产 {@code ProductionOperationQueryService#compatibleVariantNameOf}
+     * 同口径 —— 先严格按部位取；取不到时只要同一逻辑工序（按归一表）在库里有任一库行，取确定性代表
+     * （布帘变体优先，其次 C 序第一个）。
+     */
+    public static String compatibleVariantNameOf(String logicalName, String position,
+                                                 Map<String, Map<String, Object>> catalogByName) {
+        String strict = variantNameOf(logicalName, position, catalogByName);
+        if (strict != null || logicalName == null || catalogByName == null) {
+            return strict;
+        }
+        String cloth = variantNameOf(logicalName, "布帘", catalogByName);
+        if (cloth != null) {
+            return cloth;
+        }
+        return catalogByName.keySet().stream()
+                .filter(name -> logicalName.equals(logicalName(name)))
+                .sorted()
+                .findFirst()
+                .orElse(null);
     }
 
     /** 工艺词表行（默认工艺桩用）。 */

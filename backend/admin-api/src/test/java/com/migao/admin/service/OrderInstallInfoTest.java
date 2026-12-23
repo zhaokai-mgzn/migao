@@ -57,9 +57,11 @@ class OrderInstallInfoTest {
         String schema = Files.readString(SCHEMA_SQL, StandardCharsets.UTF_8);
 
         assertThat(tableColumns(schema, "orders"))
-                .as("orders 仍是 24 列：用户裁定「不能作为订单基础字段」⇒ 不许加列")
+                .as("orders 现 32 列（V228 来源归因 +2、V233 旧系统订单号 +1，issue #9690 / #9761；"
+                        + "V250 订单作废三列 +3，issue #10182；V254 收款方式两列 +2，issue #10357）；"
+                        + "安装信息仍不许加列")
                 .doesNotContain("install_community", "install_room")
-                .hasSize(24);
+                .hasSize(32);
         assertThat(tableColumns(schema, "order_items"))
                 .as("order_items 已 32 列（超列预算的具名例外，schema_health_ledger 有 override）⇒ 更不许再加")
                 .doesNotContain("install_community", "install_room");

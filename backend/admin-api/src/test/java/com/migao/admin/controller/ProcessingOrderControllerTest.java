@@ -77,7 +77,7 @@ class ProcessingOrderControllerTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.data[0].success").value(false))
                 .andExpect(jsonPath("$.data[0].code").value("DIRECT_DISPATCH_POOL_REQUIRED"))
                 .andExpect(jsonPath("$.data[0].message").value(
-                        org.hamcrest.Matchers.containsString("智能派单")))
+                        org.hamcrest.Matchers.containsString("批量派单")))
                 .andExpect(jsonPath("$.data[0].suggestion").value(
                         org.hamcrest.Matchers.containsString("加急")));
     }

@@ -64,7 +64,7 @@ class WorkerInboundSurfaceGuardTest {
                 .containsExactlyInAnyOrder("images", "barcode");
         assertThat(fieldNames(WorkerInboundDraftRequest.class))
                 .containsExactlyInAnyOrder("productId", "skuId", "quantity", "unitCost", "dyeLot",
-                        "supplier", "supplierDocNo", "warehouse", "rollLengthM", "remark");
+                        "supplier", "supplierId", "supplierDocNo", "warehouse", "rollLengthM", "remark");
         assertThat(fieldNames(WorkerInboundPostRequest.class))
                 .containsExactlyInAnyOrder("confirmed");
     }
@@ -84,7 +84,7 @@ class WorkerInboundSurfaceGuardTest {
     }
 
     @Test
-    @DisplayName("写端点 == P1 的 3 个 + 唯一的只读货号搜索（标签位图 / 打印计数属 P2，不得顺手落进来）")
+    @DisplayName("写端点 == P1 的 3 个 + 两个只读面（货号搜索 / 供应商下拉；标签位图 / 打印计数属 P2，不得顺手落进来）")
     void onlyTheThreeP1WriteEndpointsPlusOneReadOnlySearchExist() {
         Set<String> writes = new LinkedHashSet<>();
         Set<String> reads = new LinkedHashSet<>();
@@ -101,7 +101,8 @@ class WorkerInboundSurfaceGuardTest {
         }
         assertThat(writes).containsExactlyInAnyOrder("/recognize", "/drafts", "/drafts/{id}/post");
         // issue #7759：零命中时工人必须有个**只读**出口（原来文案叫他从已有商品里选，而页面没有控件）
-        assertThat(reads).containsExactlyInAnyOrder("/skus");
+        // issue #10388：入库单的供应商从档案里选（工人零商家权限 ⇒ 工人可达的只读选项面）
+        assertThat(reads).containsExactlyInAnyOrder("/skus", "/suppliers");
     }
 
     // ============================================================ ②③④ 源码判据

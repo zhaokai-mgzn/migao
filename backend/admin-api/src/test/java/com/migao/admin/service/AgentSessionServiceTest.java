@@ -36,7 +36,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-// case_ids: CH-008, CH-017, KF-054
+// case_ids: CH-008, CH-017, KF-054, KF-062
 
 /**
  * AgentSessionService 单元测试
@@ -179,6 +179,88 @@ class AgentSessionServiceTest {
         // then
         assertThat(result.getTotal()).isEqualTo(0);
         assertThat(result.getItems()).isEmpty();
+    }
+
+    // ── 「已结束」段的结束时刻（issue #9731）────────────────────────────────────
+    // 病：列表 DTO 结构上不带 endedAt ⇒ 工作台「结束于 … 前」只能拿 createdAt 冒充，排序也按创建时间。
+
+    @Test
+    @DisplayName("分页查询会话列表 - 已结束会话下发实体的真实 endedAt（issue #9731）")
+    void getSessionPage_EndedSessionCarriesRealEndedAt() {
+        // given: createdAt = 入队时刻，endedAt = 坐席真正结束的时刻，两者必须分开下发
+        OffsetDateTime createdAt = OffsetDateTime.parse("2026-12-07T09:00:00+08:00");
+        OffsetDateTime endedAt = OffsetDateTime.parse("2026-12-07T09:42:00+08:00");
+        AgentSession endedSession = AgentSession.builder()
+                .id("session-ended")
+                .tenantId(1L)
+                .customerId("cust-001")
+                .employeeId("emp-001")
+                .status("ended")
+                .createdAt(createdAt)
+                .endedAt(endedAt)
+                .build();
+
+        Page<AgentSession> mockPage = new Page<>(1, 20);
+        mockPage.setRecords(List.of(endedSession));
+        mockPage.setTotal(1);
+
+        when(agentSessionMapper.selectPage(any(Page.class), any(LambdaQueryWrapper.class)))
+                .thenReturn(mockPage);
+        when(agentEmployeeMapper.selectBatchIds(anySet())).thenReturn(List.of(testEmployee));
+        when(customerProfileMapper.selectBatchIds(anySet())).thenReturn(List.of(testCustomer));
+        when(agentMessageMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(2L);
+
+        // when
+        PageResponse<AgentSessionListResponse> result = agentSessionService.getSessionPage(
+                1, 20, "ended", null, null, 1L);
+
+        // then: 列表行必须带出实体上的 endedAt（修前恒 null ⇒ 前端只能回落 createdAt）
+        assertThat(result.getItems()).hasSize(1);
+        AgentSessionListResponse row = result.getItems().get(0);
+        assertThat(row.getEndedAt()).isEqualTo(endedAt);
+        assertThat(row.getEndedAt()).isNotEqualTo(createdAt);
+    }
+
+    @Test
+    @DisplayName("分页查询会话列表 - 未结束会话（waiting/active）的 endedAt 为 null，不拿 createdAt 冒充（issue #9731）")
+    void getSessionPage_OpenSessionEndedAtIsNull() {
+        // given: 未结束的会话在库里 ended_at 为空 —— 列表行也不许编造一个结束时刻
+        OffsetDateTime createdAt = OffsetDateTime.parse("2026-12-07T09:00:00+08:00");
+        AgentSession waitingSession = AgentSession.builder()
+                .id("session-waiting-open")
+                .tenantId(1L)
+                .customerId("cust-001")
+                .employeeId("emp-001")
+                .status("waiting")
+                .createdAt(createdAt)
+                .build();
+        AgentSession activeSession = AgentSession.builder()
+                .id("session-active-open")
+                .tenantId(1L)
+                .customerId("cust-001")
+                .employeeId("emp-001")
+                .status("active")
+                .createdAt(createdAt)
+                .build();
+
+        Page<AgentSession> mockPage = new Page<>(1, 20);
+        mockPage.setRecords(List.of(waitingSession, activeSession));
+        mockPage.setTotal(2);
+
+        when(agentSessionMapper.selectPage(any(Page.class), any(LambdaQueryWrapper.class)))
+                .thenReturn(mockPage);
+        when(agentEmployeeMapper.selectBatchIds(anySet())).thenReturn(List.of(testEmployee));
+        when(customerProfileMapper.selectBatchIds(anySet())).thenReturn(List.of(testCustomer));
+        when(agentMessageMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+
+        // when
+        PageResponse<AgentSessionListResponse> result = agentSessionService.getSessionPage(
+                1, 20, "open", null, null, 1L);
+
+        // then
+        assertThat(result.getItems()).hasSize(2);
+        assertThat(result.getItems()).allSatisfy(row ->
+                assertThat(row.getEndedAt()).isNull());
     }
 
     // ======================== 获取会话详情测试 ========================

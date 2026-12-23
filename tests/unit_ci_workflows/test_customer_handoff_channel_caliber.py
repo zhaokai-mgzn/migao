@@ -31,7 +31,7 @@
   的结构判据）。本文件的任何改动**都不许**当作放宽那条判据的理由；
 - **不判** admin-api 的转接实现（规则命中 / 回滚 / 工作台会话），那归 admin-api 单测与
   `.github/cases/` 的 kf 用例面（**不**在本 PR 的面内）；
-- **不判** B 端（黄金策）prompt 的同类措辞 —— B 端没有微信客服通道，口径不同，不在此列；
+- **不判** B 端（生意管家）prompt 的同类措辞 —— B 端没有微信客服通道，口径不同，不在此列；
 - 纯静态（CI 的 `ci workflow helper unit tests` 只装 `pytest` + `pyyaml`）⇒ 零 ai-agent 依赖，
   不 import `app.*`（判据自证见 `TestCaliberGuardIsNotVacuous`）。
 """

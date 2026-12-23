@@ -121,7 +121,7 @@ _SINGLETON_COST = len(_SINGLETON_ANCHORS)
 
 #: 工人端请求锚点：（文件, 该流程真正会打的端点字面量）—— 端点集大小 = 一次流程的请求数
 _WORKER_SCAN_ENDPOINTS = (
-    "frontend/worker-h5/src/api.mjs",
+    "frontend/bmini-app/report-h5/src/api.mjs",
     ("/api/worker/production/scan?", "/api/worker/production/scan/complete"),
 )
 _WORKER_PAGE_LOAD_ENDPOINTS = ("/api/worker/production/current-worker",)

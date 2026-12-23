@@ -126,13 +126,13 @@ from app.api.chat_interact import (  # noqa: F401  (re-export，见上)
 
 
 def _to_agent_role(role: str) -> str:
-    """将 JWT 角色映射为黄金策执行上下文角色。
+    """将 JWT 角色映射为生意管家执行上下文角色。
 
     - C 端角色（customer/agent）→ customer（折叠，禁管理工具）；
     - 其余一律视为商户员工并保留原角色码（供 Tool.allowed_roles /
       required_permissions 判断）——包括 admin-api「角色管理」创建的任意自定义
       角色码（P1-C 修复：此前只认白名单 MERCHANT_STAFF_ROLES，自定义角色码
-      被折叠成 customer 无法使用黄金策；admin-api 只给商户员工签发后台 JWT，
+      被折叠成 customer 无法使用生意管家；admin-api 只给商户员工签发后台 JWT，
       工具级权限仍由 permissions claim 强控，放宽不会越权）。
     """
     if role in CUSTOMER_ONLY_ROLES:
@@ -296,8 +296,7 @@ async def _agent_stream_to_sse(
     # 本轮**真实发出**的卡型（去重、保序）→ 收尾 save_message(extra_metadata=…) 落
     # metadata.cards（issue #4016 A15）：展示卡此前完全不落库，导致「哪种卡被真实使用」
     # 无法统计、裁剪只能靠猜。与 interactive 同形：只在真发卡时写，无卡轮次不写键。
-    emitted_card_types: List[str] = []
-    _done_sent = False
+    emitted_card_types: List[str] = []; seen_card_signatures: set[str] = set(); _done_sent = False
     # B 端引用对齐（issue #3009 / case PR-018）：mibao 的 product_list 卡片
     # 延迟到文本生成后按引用过滤再发，避免「文本说 5 件、卡片列 20 件」两层皮
     pending_product_cards: List[Dict[str, Any]] = []
@@ -435,7 +434,7 @@ async def _agent_stream_to_sse(
                                 yield SSEEvent.tool_result(tool_name, result_dict)
 
                                 # 检查是否需要发送卡片（order 卡片自动归一化载荷）
-                                card_type, card_data = _card_payload(tool_name, result_dict)
+                                card_type, card_data = _card_payload(tool_name, result_dict, seen=seen_card_signatures)
                                 if card_type:
                                     if card_type == "product_list" and agent_type == "mibao":
                                         # B 端引用对齐：收集候选，等 LLM 文本生成后按引用过滤再发
@@ -800,6 +799,7 @@ async def _handle_page_request(
     async def _page_stream():
         # 本轮真实发出的卡型 → 落 metadata.cards（#4016 A15，与主流式路径同口径）
         page_card_types: List[str] = []
+        seen_card_signatures: set[str] = set()  # issue #10117：同轮同载荷展示卡去重；止于 LOC 冻结上限故不入注释行
         # 保存用户的翻页消息（#4084：经落库单一策略点，且**移出**下面的工具 try）——
         # 旧形态把它跟在工具调用同一个 try 里，落库失败会被兜底成"工具执行失败/翻页查询失败"：
         # 归因错人（排查看错方向），顾客也被告知一件没发生的事。翻页是只读 UI 动作，
@@ -843,7 +843,7 @@ async def _handle_page_request(
                 })
 
                 # 检查并发送卡片（order 卡片自动归一化载荷）
-                card_type, card_data = _card_payload(tool_name, {"success": True, "data": tool_data})
+                card_type, card_data = _card_payload(tool_name, {"success": True, "data": tool_data}, seen=seen_card_signatures)
                 if card_type:
                     yield SSEEvent.card(card_type, card_data)
                     if card_type not in page_card_types:
@@ -1294,7 +1294,7 @@ async def _handle_page_enter_request(
     user_id: str,
     current_user,
 ):
-    """**客户端首次进页 ⇒ 黄金策在对话区主动发一条导航提示**（issue #5989 · P2）。
+    """**客户端首次进页 ⇒ 生意管家在对话区主动发一条导航提示**（issue #5989 · P2）。
 
     运输形态：前端在**路由变化**时发一条 `__PAGE_ENTER__|{"route": …}`（复用 `/api/chat/send`）
     —— **客户端触发、服务端判定**。不新建 SSE 主动推 / 定时 / 队列等基础设施。
@@ -1900,13 +1900,13 @@ async def get_history(
 #
 # 这份清单是 B 端「快捷入口」的**唯一内容源**：admin-web
 # （`frontend/admin-web/src/store/chat.ts` 的 `fetchQuickActions`）与 B 端 H5
-# （`frontend/bmini-app` 的「问黄金策」空态六格）都消费本接口。
+# （`frontend/bmini-app` 的「问生意管家」空态六格）都消费本接口。
 # ⇒ 任何一侧再自己写一份清单 = **又抄一次** —— #6468 的病灶正是 H5 硬编码了
 # C 端顾客口吻的六条（「推荐一下热门窗帘产品」「帮我查一下物流」…），而服务端这份
 # 一直没被 H5 消费（`loadQuickActions` 是死代码）。
 #
 # 每条的 `skill` / `tool` 是**能力锚**，判据 = `tests/test_chat.py::TestQuickActions`：
-# 引导必须能追溯到一条**真实注册、且黄金策已绑定**的能力 ——
+# 引导必须能追溯到一条**真实注册、且生意管家已绑定**的能力 ——
 # 「引导了却做不到，比不引导更伤」（`docs/agent-feature-design.md` §九）。
 # `prompt` 逐字取该工具 `description` 的【触发】词，保证模型路由得到（不是文案巧合）。
 # 反模式（§九 明列，勿改回来）：❌ 拿系统能力名当引导 ❌ 静态示例（不管角色/上下文）
@@ -1971,7 +1971,7 @@ QUICK_ACTIONS: tuple[dict, ...] = (
 #: 快捷入口里的**工具类**入口（issue #7351）：与上面的「问句型」六格分开下发 ——
 #: 「做海报」不是提问，而是一个需要引导补文案的动作。前端把 `tools` 渲染成独立的工具行，
 #: 六格 `actions` 的数量/形态**一字不动**（既有 #5747/#6468 的 2×3 契约不受影响）。
-#: 能力锚判据同 `TestQuickActions`：必须有真实注册、且黄金策已绑定的能力。
+#: 能力锚判据同 `TestQuickActions`：必须有真实注册、且生意管家已绑定的能力。
 TOOL_SHORTCUTS: tuple[dict, ...] = (
     {
         "id": "marketing_poster",

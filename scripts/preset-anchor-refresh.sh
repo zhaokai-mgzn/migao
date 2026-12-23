@@ -198,9 +198,10 @@ if [ "${RUN_CHECK}" = "1" ]; then
   CHECK="${ROOT}/scripts/preset-anchor-check.sh"
   [ -x "${CHECK}" ] || { echo "❌ 自检脚本不可执行：${CHECK}" >&2; exit 2; }
   set +e
-  # `--anchor-base` 这里按**历史默认值**传：判定本体在拓扑 A 下会把它归位到**仓根**（issue #6178），
-  # 拓扑 B（兼容窗口）则照旧用 `.agent-presets/migao`。口径只放判定本体一处，本脚本不复制。
-  "${CHECK}" --anchor "${LIVE}" --repo "${BASELINE}" --ref "${REF}" --anchor-base ".agent-presets/migao"
+  # issue #9493：**不传** `--anchor-base` —— 让判定本体按活锚 realpath 推导
+  # （presets/<name>/ 布局 ⇒ `presets/<name>`，仓根 ⇒ ""，业务仓 ⇒ `.agent-presets/migao`）。
+  # 改前这里硬编码旧口径 `.agent-presets/migao` ⇒ `presets/<name>/` 布局下自检恒 `3 无法判定`（假红）。
+  "${CHECK}" --anchor "${LIVE}" --repo "${BASELINE}" --ref "${REF}"
   rc=$?
   set -e
   if [ "${rc}" != "0" ]; then

@@ -56,6 +56,13 @@ public class WorkerInboundDraftRequest {
     /** 供应商（可空） */
     private String supplier;
 
+    /**
+     * 供应商档案 id（可空，issue #10388）：工人端从档案下拉选出的供应商。
+     * 给了就走既有 {@code InboundOrderService.resolveSupplierId} 的档案校验分支；
+     * 没给仍按名称文本精确匹配兜底（既有请求逐字兼容）。
+     */
+    private String supplierId;
+
     /** 送货单号（可空，外部事实）—— 入库标签第 5 行字段面（设计 §6 裁定记录） */
     private String supplierDocNo;
 

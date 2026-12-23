@@ -36,14 +36,16 @@
 ```
 0 ──► 1 / 2 / 3
 1 ──► 2 / 3
-2 ──► 3          （2 ──► 1 非法！没有回到"智能助手"的路，也不要试 2 ──► 4）
+2 ──► 3          （2 ──► 1 非法！没有回到"智能助手"的路；2 ──► 4 见下方受控例外）
 3 ──► 4
 ```
 
 - 📄 同上文档；
 - ✅ 2026-12-01：从 2 发起 `trans(3)` 被服务端接受处理（失败在缺少接待人员 `95014`，
   而不是"非法迁移"）⇒ `2→3` 这条边确实存在；
-- 🔍 `2→4` 直接结束：**文档说非法，我们没实测**（代码里因此走 `2→3→4`）。
+- 🔴 **`2→4` 受控例外（#9549）**：文档仍视为非法；但 `2→3` 因「该客服账号 0 个接待人员」走不通时，
+  `KfTransferService#returnToAi` 会**再试一次 `2→4`** 作为唯一出口。成功则结束本段；被企微拒绝则把
+  错误码原样报出（#9553 曾见 `95016`）。**不要**把 2→4 当常规合法边，也不要据此删掉 `2→3` 主路径。
 
 **产品含义**：顾客一旦进池，我们**没有任何 API 路径**把会话拉回 1。唯一出口是结束本段
 （`2→3→4`），让顾客的下一条消息开新段回到 0。这就是「池中会话自动拉回」的由来。
@@ -98,7 +100,7 @@
 |---|---|---|
 | 1 | 把客服账号设成「由智能助手接待」+ 不绑接待人员，顾客是否**永不进池** | 企微后台改配置 → 真微信发「转人工」→ `service_state/get` 看是否仍为 1 |
 | 2 | 顾客端「转人工」入口能否关闭 | 同上，观察顾客侧 UI 是否仍有入口 |
-| 3 | `2→4` 是否真的非法 | 用测试会话直接 `trans(4)`，看 errcode |
+| 3 | `2→4` 的受控例外（#9549） | 见 §1 注：只在 `2→3` 缺接待人员时尝试；成功/失败都以企微回执为准，失败会明确报错 |
 | 4 | 5 条额度用尽后的真实错码 | 用测试会话连发 6 条（**需人授权**：会给真实顾客发消息）|
 | 5 | 48h 边界在企微侧按什么时钟算 | 同上，跨窗口实发 |
 
@@ -110,7 +112,13 @@
 
 | 规则 | 落地位置 |
 |---|---|
-| 只在 0/1 可发 ⇒ 界面事前拦截 | `frontend/admin-web/src/lib/kf-session-status.ts`（`kfCanReply` / `kfBlockedReason`）|
+| 只在 0/1 可发 ⇒ **入队前**拦截（服务端） | `KfSendService#enqueueParts`：`KfStateRefresher#refresh` 取真实状态，2/3/4 抛 `KfStateBlockedException`，**不扣额度、不写 outbox** |
+| 入队后状态变化 ⇒ 出站回执兜底 | `KfOutboxSender#sendOne`：企微 `95018` 落 `failed` + `fail_type`（不预判本地 state，避免陈旧列误拦）|
+| 只在 0/1 可发 ⇒ 界面事前拦截 | `frontend/admin-web/src/lib/kf-session-status.ts`（`kfCanReply` / `kfBlockedReason`；2/3/4 禁用输入并说明）|
+| 直接结束只允许 3 | `KfTransferService#endHumanSession`（内部面 `/api/internal/kf/end` 也走它；2→4 不再由这条路径发出）|
+| 接管只允许 0/1 | `KfTransferService#transferToHuman`（2/3/4 拒绝，不建发不出消息的人工会话）|
+| AI 列表 0/1/2/3 分档 | `KfSessionRemoteMapper#selectAiHandled`（`state <> 4`）+ `kfStateBand`（2/3 可见但标「企微待接入 / 企微人工」，只有 0/1 给接管）|
+| `2→4` 最后出口 | `KfTransferService#returnToAi`（#9549；仅无接待人员时，失败明确报错）|
 | 进池 ⇒ 自动结束本段 | `KfSessionIngestService#recoverPooledSession`（5 分钟冷却）|
 | `→3` 需接待人员 ⇒ 三级解析 | `KfTransferService#resolveServicer`（会话真值 → 客服账号接待人员 → 明确报错）|
 | 错码透出 | `KfSendStatus`/`sendFailType` + `kfSendFailReason` |

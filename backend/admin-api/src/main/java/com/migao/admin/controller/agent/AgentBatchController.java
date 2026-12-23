@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
  * </pre>
  *
  * <h2>权限码：与逐条写**同码**，不新开权限面</h2>
- * <p>类级 {@code @RequirePermission("product:create")} —— 与 {@code AgentProductController} 的逐条写
+ * <p>类级 {@code @RequirePermission(value = "product:manage", legacy = {"product:create"})} —— 与 {@code AgentProductController} 的逐条写
  * 端点（改价 / 上下架 / 改库存）**逐字同码**：批量不是新权限面，是同一件事的多条形态，
  * 能改一条的人才能改一批。⚠️ 契约文本里写的 {@code product:update} 在本仓库**不存在**
  * （全仓零命中）⇒ 照字面落码会让端点在所有角色上永久 403；此处按契约的**意图**
@@ -48,7 +48,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/admin/agent/batches")
 @RequiredArgsConstructor
-@RequirePermission("product:create")
+@RequirePermission(value = "product:manage", legacy = {"product:create"})
 public class AgentBatchController {
 
     private final AgentBatchService batchService;

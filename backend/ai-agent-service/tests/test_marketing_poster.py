@@ -234,7 +234,7 @@ class TestGuards:
 
     def test_tool_is_read_only_and_b_only(self, tool):
         assert tool.read_only is True
-        assert tool.required_permissions == ["product:list"]
+        assert tool.required_permissions == ["product:view"]
         assert tool.c_end_reachable is False
 
 

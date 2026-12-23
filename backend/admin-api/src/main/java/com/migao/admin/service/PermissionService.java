@@ -163,19 +163,32 @@ public class PermissionService {
                 {"订单操作", "order:update", "order", "update", "改订单状态/物流/备注/跟进/取消"},
                 {"新增订单", "order:create", "order", "create", "创建订单"},
                 {"订单退款", "order:refund", "order", "refund", "处理退款/售后工单"},
+                // RBAC v2（issue #10023）：订单模块两态码。旧码保留为 legacy（存量快照不重写）。
+                {"订单查看", "order:view", "order", "view", "查看订单列表与详情（只读）"},
+                {"订单管理", "order:manage", "order", "manage", "订单全部写操作（建单/改单/收款/退款/删单）"},
+                {"商品查看", "product:view", "product", "view", "查看商品列表与详情（只读）"},
+                {"商品维护", "product:manage", "product", "manage", "商品全部写操作（建品/分类/上下架/导入/删除）"},
+                {"客户维护", "customer:manage", "customer", "manage", "客户创建与维护（全部写操作）"},
+                {"入库单操作", "inbound:manage", "inbound", "manage", "入库/出库/采购/盘点/调拨全部写操作"},
+                {"生产执行", "production:manage", "production", "manage", "建加工单/报工/打印/发货（全部写操作）"},
+                {"财务操作", "finance:manage", "finance", "manage", "记账/收款/付款/审批全部写操作"},
+                {"员工列表", "employee:view", "employee", "view", "查看员工列表（只读）"},
+                {"员工维护", "employee:manage", "employee", "manage", "员工创建/编辑/重置密码/停用（全部写操作）"},
+                {"会话监控", "agent:session:view", "agent-session", "view", "查看会话列表与详情（只读）"},
+                {"售后操作", "after_sales:manage", "after-sales", "manage", "售后工单建单/改状态/退款（全部写操作）"},
                 {"售后查看", "after_sales:view", "after-sales", "view", "查看售后工单"},
                 {"客户管理", "customer:view", "customer", "view", "查看客户"},
                 {"客户维护", "customer:create", "customer", "create", "编辑/删除客户与标签"},
                 {"财务对账", "finance:view", "finance", "view", "查看财务流水/对账"},
                 {"财务操作", "finance:create", "finance", "create", "登记收支流水"},
-                // 🔴 描述更正（issue #5642 功能⑤）：原文「黄金策对话」那截是 aspirational 的（本码实测
+                // 🔴 描述更正（issue #5642 功能⑤）：原文「生意管家对话」那截是 aspirational 的（本码实测
                 // 只管 `/api/admin/agent-sessions/*` = 在线接待）⇒ 与 `RegistrationService` 的目录
                 // **逐值相等**地更正为「在线接待/会话监控」（两处目录必须同源，判据 9②）。
                 {"会话监控", "agent:session", "agent", "session", "在线接待/会话监控"},
                 {"会话操作", "agent:session:manage", "agent", "manage", "转接/结束会话/发消息"},
-                // 黄金策唤出码（issue #5642 功能⑤）：与 `RegistrationService.defaultPermissions`
+                // 生意管家唤出码（issue #5642 功能⑤）：与 `RegistrationService.defaultPermissions`
                 // 的同码条目**逐字同源**（名称/资源/动作/描述四项一致）。
-                {"黄金策对话", "agent:chat", "agent", "chat", "唤出黄金策对话（管理员默认/员工需授权）"},
+                {"生意管家对话", "agent:chat", "agent", "chat", "唤出生意管家对话（管理员默认/员工需授权）"},
                 {"员工列表", "employee:list", "employee", "list", "查看员工列表"},
                 {"新增员工", "employee:create", "employee", "create", "新增/编辑/删除员工"},
                 {"岗位权限查看", "system:view", "system", "view", "查看岗位与权限目录"},

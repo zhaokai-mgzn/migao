@@ -78,26 +78,6 @@
       },
       "note": "vitest run + tsc --noEmit（探 node_modules/.bin/{vitest,tsc}，见 probe_ready 的假绿注释）。本单（#5707 的 FM-E10 收口）加触发面：**变更集命中 frontend/admin-web/ 或其跨目录输入** 而 node_modules 缺 ⇒ 两条腿都 report_strict（❌ + `npm ci`）**。⚠️ 谓词**含 8 条跨目录输入**（现取；判据 C5 会随源码变化判红 ⇒ 新增耦合要同改谓词）：admin-web 的**测试**直接读后端源码做逐值比对（craft-calc-glossary.test.ts 读 CraftCalcConfig*.java / schema.sql / routing.py 等）⇒ 改了那些文件而 node_modules 缺，这些比对一条都不会跑 = 同一形态的静默绿"
     },
-    "frontend/worker-h5": {
-      "tiers": [
-        "quick",
-        "full",
-        "frontend"
-      ],
-      "leg_names": [
-        "worker-h5 页面测试（Node 内置 runner）"
-      ],
-      "forms": [
-        "单测"
-      ],
-      "trigger": {
-        "kind": "diff-face-gated-deps",
-        "hit_fn": "face_hit",
-        "predicate_fn": "worker_h5_face_paths",
-        "fail_closed": true
-      },
-      "note": "零依赖：Node 内置 --test，无 node_modules（#4716）。本单（#5707 的 FM-E10 收口）加触发面：命中的**还包括 frontend/shared/**（它是本腿的跨目录输入，现取 = `frontend/shared/operation-display.mjs`，被 `frontend/worker-h5/src/render.mjs` 与测试执行）⇒ 缺 node 时那条间接覆盖也算「没跑」。🔴 issue #6306：该跨目录输入**已消失** —— 共享模块迁进树内 `frontend/worker-h5/src/shared/operation-display.mjs`（住发布集之外会让线上说明符落到 SPA 兜底 ⇒ 白屏），`frontend/shared/` 目录已删 ⇒ 触发面只剩 `frontend/worker-h5/**`。🔴 issue #7237：新增跨目录输入 `frontend/admin-web/tailwind.config.ts`（工人端调色板的**真值源**，`tests/worker-h5-theme-parity.test.mjs` 逐值对账 primary/neutral/accent）⇒ **已纳入触发面**（`worker_h5_face_paths` 谓词 + CI `paths` 同批加）：「商家端改一阶而工人端没跟上」这条判据必须真的跑得起来。🔴 issue #8609 C 包：新增跨目录输入 `docs/testing/terminal-shell-capability-matrix.md`（`tests/worker-h5-8609-shell-matrix.test.mjs` 的元守卫 d 读它做文档同源：档名逐个 + 边界/重启条件）⇒ **已纳入触发面**（`worker_h5_face_paths` 谓词 + CI `paths` 同批加）—— 否则文档改了而矩阵判据不跑 = 文档与判据静默漂移。"
-    },
     "frontend/bmini-app": {
       "tiers": [
         "gate"

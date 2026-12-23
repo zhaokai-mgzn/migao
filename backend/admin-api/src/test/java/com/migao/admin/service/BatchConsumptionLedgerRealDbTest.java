@@ -185,7 +185,7 @@ class BatchConsumptionLedgerRealDbTest {
             st.execute(sku(DIST_SKU_ID, DIST_PRODUCT, DOOR_WIDTH, DIST_SKU, "60"));
             st.execute(product(REC_PRODUCT, "布艺遮光帘-对账"));
             st.execute(sku(REC_SKU_ID, REC_PRODUCT, DOOR_WIDTH, REC_SKU, "60"));
-            // 租户算料配置：只给主键与租户 ⇒ 其余列取**库默认值**（hem_margin 默认 0.3，
+            // 租户算料配置：只给主键与租户 ⇒ 其余列取**库默认值**（hem_margin 取建库脚本冻结的 0.3（产品生效默认值 = 迁移链尾 0.03，issue #9861）,
             // 与算料引擎常量同值）—— 排料腿因此能真的跑起来（`null` ⇒ 不排料 ⇒ 省料恒为 0）。
             st.execute("INSERT INTO craft_calc_configs (id, tenant_id) VALUES ('cfg-acc-5190', "
                     + TENANT_ID + ")");

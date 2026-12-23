@@ -26,6 +26,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 XIAOBU_TOOLS = frozenset({
     # customer_order_skill
     "customer_order_query",
+    # ⚠️ 2026-12-08 用户裁定「顾客下单后不能取消，取消走售后转人工」⇒ `customer_order_cancel`
+    # 已从 C 端 skill 工具集**摘除**（模型不可达）⇒ 本真值集合同步移除。
+    # 留着的后果：覆盖门禁会把「不再可调用的工具」当成 C 端能力，用例断言它 = 永不成立的假绿。
     # issue #8726：收货地址查询已收敛为 customer_order_query 的 recent_address action
     "order_create", "interact",
     # ⚠️ `human_handoff` 已于 2026-09-19 按用户裁定退场（模型不可达）⇒ 从本真值移除：
@@ -65,26 +68,26 @@ XIAOBU_TOOLS = frozenset({
 # 二者都不是工具名：留在工具集校验里会被读成「用例挂错端 / 声明了不存在的工具」。
 PSEUDO_TOOLS = frozenset({"direct_reply", "reply"})
 
-# ── B 端（黄金策）工具集真值 ──
-# 单一真值来源 = 黄金策声明的 skill 源码里的 `*_TOOLS` 常量并集，此处内联文件名是为了让
+# ── B 端（生意管家）工具集真值 ──
+# 单一真值来源 = 生意管家声明的 skill 源码里的 `*_TOOLS` 常量并集，此处内联文件名是为了让
 # 本模块独立可跑（不 import app 包：CI 的 unit_ci_workflows job 只装了 pytest+pyyaml）。
 # 一致性由契约测试锁定：
 #   tests/unit_ci_workflows/test_mibao_case_invariants.py::TestMibaoToolsetTruth
-#   （含"黄金策声明的每个 skill 都必须解析出工具"的防静默漏解析守卫）
+#   （含"生意管家声明的每个 skill 都必须解析出工具"的防静默漏解析守卫）
 # 背景（issue #3555）：B 端此前**没有**任何"哪个工具没被测"的体检（scripts/ 只有
 # xiaobu_coverage.py），工具覆盖缺口只能靠真实 LLM 全量复测撞出来。把解析放在这里，
 # 使 B 端覆盖体检（scripts/mibao_coverage.py）与用例边界守卫共用同一口径，不产生漂移。
 # ── 「额外来源」显式登记面（值 = 一句「为什么它在」，供人工复核；不参与计算）──
 # 语义：不在 `MIBAO_CONFIG.skill_names` / `fallback_skill` 里、但其**只读**工具经
 # #4125「同 persona 家族并入」（`backend/ai-agent-service/app/graph/skills/base_skill.py`
-# 的 `_family_read_only_tool_names`）进入黄金策工具集的 skill 文件。
+# 的 `_family_read_only_tool_names`）进入生意管家工具集的 skill 文件。
 MIBAO_EXTRA_SKILL_FILES = {
     # #5247 已把它从 skill_names 解绑（系统设置/通知配置不进 B 端对话面），但它的
-    # `default_persona` 仍是 `mibao` ⇒ 其 3 个只读工具经 #4125 家族并入**每个**黄金策 skill
-    # ⇒ 它们仍是黄金策可跑的工具，覆盖体检必须算上。
-    # 删掉本项 = 黄金策工具集 34 → 31（实测），而 `MIBAO_TOOLSET_MIN = 25` 只是"防解析器坏掉"
+    # `default_persona` 仍是 `mibao` ⇒ 其 3 个只读工具经 #4125 家族并入**每个**生意管家 skill
+    # ⇒ 它们仍是生意管家可跑的工具，覆盖体检必须算上。
+    # 删掉本项 = 生意管家工具集 34 → 31（实测），而 `MIBAO_TOOLSET_MIN = 25` 只是"防解析器坏掉"
     # 的下界、**不是**覆盖门禁 ⇒ 体检会静默少算 3 个只读工具。
-    "settings_skill": "default_persona=mibao ⇒ 3 个只读工具经 #4125 家族并入黄金策（settings_manage / notification_manage / validate_input）",
+    "settings_skill": "default_persona=mibao ⇒ 3 个只读工具经 #4125 家族并入生意管家（settings_manage / notification_manage / validate_input）",
 }
 
 # B 端 skill 文件清单 = **真判据**（不是 `skill_names` 的抄本）：
@@ -166,7 +169,7 @@ MIBAO_SEMANTIC_PATTERNS = (
     re.compile(r"(下架|上架|调价|改价|改库存|回补库存)"),
     # 显式标注 B 端
     re.compile(r"B\s*端"),
-    re.compile(r"黄金策"),
+    re.compile(r"生意管家"),
     re.compile(r"(商家|商户|管理员|租户|员工|角色|权限)"),
     # 第三人称顾客档案类（B 端 CRM）
     re.compile(r"(客户|顾客)(档案|列表|标签|跟进|信息)"),
@@ -313,7 +316,7 @@ def _skill_tools(skill_name: str) -> set:
 
 
 def mibao_real_toolset() -> set:
-    """B 端（黄金策）可跑工具集真值 = 黄金策声明的 skill 源码 `*_TOOLS` 并集。
+    """B 端（生意管家）可跑工具集真值 = 生意管家声明的 skill 源码 `*_TOOLS` 并集。
 
     单一实现（issue #3555）：覆盖体检脚本与用例边界守卫共用本函数，避免复制一套
     平行解析产生口径漂移。返回空/缩水说明解析口径坏了 —— 调用方应据此报错，
@@ -392,7 +395,7 @@ LEGS: tuple = ("xiaobu", "mibao")
 
 LEG_LABELS = {
     "xiaobu": "米宝腿（C 端）",
-    "mibao": "黄金策腿（B 端）",
+    "mibao": "生意管家腿（B 端）",
     "both": "双端（两条腿都跑）",
 }
 

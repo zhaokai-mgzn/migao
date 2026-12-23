@@ -1,4 +1,4 @@
-// case_ids: BM-037, BM-057
+// case_ids: BM-037, BM-057, BM-089
 /**
  * 工人面**写入口台账**元守卫（issue #6467 切片 1，S8；AGENTS.md 铁律 8 / `migao-dev-flow` §23 G1~G3）
  *
@@ -14,7 +14,7 @@
  *
  * | # | 判据 | 红证（怎么让它单独变红） |
  * |---|---|---|
- * | 1 | **未登记即红**：`src/pages/**` 里出现工人写调用（`completeByScan(` / `workerLogin(` / `workerLogout(` / `createInboundDraft(` / `postInboundDraft(`）而台账没有这个 **(页面, 调用)** 配对 | 新页面调一次 `workerLogout()` ⇒ 红并具名 |
+ * | 1 | **未登记即红**：`src/pages/**` 里出现工人写调用（`completeByScan(` / `reportOperationFree(` / `reportCutBatch(` / `workerLogin(` / `workerLogout(` / `createInboundDraft(` / `postInboundDraft(`）而台账没有这个 **(页面, 调用)** 配对 | 新页面调一次 `workerLogout()` ⇒ 红并具名 |
  * | 2 | **台账只许缩短**：每条登记都必须仍能被扫到（页面已不再有该调用 ⇒ 该条已死 ⇒ 红） | 摘掉某页的写调用而不删登记 ⇒ 红 |
  * | 3 | **声称「必须先有工人身份」的写入口必须真的有身份分流**：页面里找不到 `gate_token` ⇒ 红 | 把分流摘掉（内存变异）⇒ 红 |
  * | 4 | **引导可行动**：分流页面必须要么给指向工人登录页的入口（`login_route_token`），要么**就地**渲染共享工人登录表单（`login_in_place_token`，认 JSX 渲染形态） | 删掉引导 / 改指向 / 摘掉就地表单 ⇒ 红 |
@@ -47,6 +47,8 @@ export const WORKER_WRITE_CALLS: string[] = [
   // （工人到得了），所以 `worker-action-endpoint-ledger` 的「打商家端点」面不覆盖它；
   // 它属于**本**台账的射程：它是工人写入口，且必须先有工人身份。
   'reportOperationFree(',
+  // issue #10453：整单批量裁剪页的批量报工写入口（一次提交多个裁剪项）
+  'reportCutBatch(',
   'workerLogin(',
   'workerLogout(',
   'createInboundDraft(',

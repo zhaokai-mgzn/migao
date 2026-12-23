@@ -58,7 +58,7 @@ export const featureBlocks = [
   },
   {
     id: 'decision',
-    kicker: '经营决策 · 黄金策',
+    kicker: '经营决策 · 生意管家',
     title: '问经营，不用等报表',
     cardTitle: '看板、简报与问答，读同源数据',
     lead: '看板、每日简报与自然语言问答读同源数据；商品、订单、生产、库存与财务都能追问到明细。',
@@ -128,7 +128,7 @@ export const advantages = [
   {
     icon: Bot,
     title: '双 AI 分工',
-    description: '智能客服与黄金策独立配置，能做什么、不能做什么逐项标注，不让 AI 越界。',
+    description: '智能客服与生意管家独立配置，能做什么、不能做什么逐项标注，不让 AI 越界。',
   },
   {
     icon: PackageOpen,
@@ -288,7 +288,7 @@ export const terminals = [
     icon: Headphones,
     title: '商家小程序',
     audience: '老板 / 员工 / 工人',
-    description: '移动端问黄金策、看数据、处理会话，并提供工人登录入口。',
+    description: '移动端问生意管家、看数据、处理会话，并提供工人登录入口。',
   },
   {
     icon: Ruler,

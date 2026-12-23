@@ -51,7 +51,7 @@ public class WorkerPageCatalogController {
         data.put("positions", WorkerPages.positions());
         data.put("position_labels", WorkerPages.positionLabels());
         data.put("position_defaults", WorkerPages.positionDefaults());
-        data.put("max_pages_per_worker", WorkerPages.MAX_PAGES_PER_WORKER);
+        // 2026-12-15 用户裁定去掉「每工人最多 3 项」上限 ⇒ 不再下发 max_pages_per_worker
         return ApiResponse.success(data);
     }
 }

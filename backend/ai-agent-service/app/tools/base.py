@@ -15,6 +15,7 @@ from typing import Annotated, Any, Dict, List, Optional
 from pydantic import BaseModel, Field, create_model
 from pydantic.functional_validators import BeforeValidator
 from loguru import logger
+from app.permission_aliases import LEGACY_PERMISSION_ALIASES, permission_granted  # noqa: F401
 
 
 # ── 授权/认证类错误码（admin-api 实际产出的字面量，逐个有出处）──────────────────
@@ -243,13 +244,22 @@ class ToolContext(BaseModel):
     user_id: str = Field(..., description="用户 ID")
     session_id: Optional[str] = Field(None, description="会话 ID")
     role: str = Field("customer", description="用户角色: customer/admin/agent")
+    identity_type: str = Field(
+        "wechat_mini",
+        description="调用通道身份类型（issue #9706）：wechat_kf=微信客服；旧小程序/网页=wechat_mini",
+    )
     permissions: list[str] = Field(default_factory=list, description="细粒度权限码列表")
-
+    # C 端自助下单闸门（issue #9682，2026-12-07 用户拍板 A）：
+    # 默认 True 保持既有调用的行为；微信客服通道显式置 False ⇒ C 端 `order_create` 拒绝执行。
+    ai_ordering_enabled: bool = Field(
+        True,
+        description="C 端是否允许 AI 自助下单（企业开闸前为 False；B 端不受此限）",
+    )
     @property
     def ticket_source(self) -> str:
         """本会话调用方的**真实来源**，用于建售后工单时向 admin-api 声明（issue #3686）。
 
-        黄金策（B 端）与 米宝（C 端）都通过 Service Token 调同一个
+        生意管家（B 端）与 米宝（C 端）都通过 Service Token 调同一个
         `POST /api/admin/agent/after-sales`，服务端**无法自行判定**来源（operator 恒为
         internal-service、body 无 source —— #3605 已删）⇒ 由 ai-agent 侧按本上下文声明，
         经 `X-Agent-Client` 请求头下发，服务端只接受白名单内的值。
@@ -271,6 +281,12 @@ class ToolContext(BaseModel):
 # 统一折叠为 customer，禁止访问管理类工具；与 admin-api SecurityConfig 门禁口径一致：
 # customer/agent 不属于商户员工。
 CUSTOMER_ONLY_ROLES = frozenset({"customer", "agent"})
+
+#: KF（微信客服）通道允许的**写工具**白名单（issue #9706）：C 端 skill 只绑这三个写工具，
+#: 通道层再加一道闸 —— 其余写工具即使被误绑进 C 端 skill 也执行不了（纵深防御）。
+#: 只读工具不受限（查订单/商品/知识库照常）。
+# 2026-12-08 用户裁定「顾客下单后不能取消，取消走售后转人工」⇒ 取消工具不再对 KF 开放。
+KF_WRITE_ALLOWLIST = frozenset({"order_create", "aftersale_create"})
 
 
 class ToolResult(BaseModel):
@@ -571,6 +587,21 @@ class BaseTool(ABC):
         """
         pass
     
+    def customer_ordering_blocked(self, context: ToolContext) -> Optional[ToolResult]:
+        """C 端自助下单闸门（issue #9682，2026-12-07 用户拍板 A）。
+
+        企业开闸前 C 端顾客不能建单；B 端员工（agent/admin/…）不受影响。
+        真值来源 = `ToolContext.ai_ordering_enabled`（微信客服显式 False；chat/评测默认 True）。
+        """
+        if context.role == "customer" and not context.ai_ordering_enabled:
+            return ToolResult(
+                success=False,
+                error="ordering_disabled",
+                message="当前企业未开启 AI 下单，这笔需求需要人工坐席协助",
+                suggestion="请转人工处理；不要向顾客承诺已下单",
+            )
+        return None
+
     def check_permission(self, context: ToolContext) -> bool:
         """检查权限 —— 与 `[ai-chat.permission-layers]` 契约一致的两层检查。
 
@@ -603,6 +634,13 @@ class BaseTool(ABC):
         if not self.require_auth:
             return True
 
+        # KF 通道写工具准入闸（issue #9706）：误绑/旁路的写工具在通道层直接拒绝。
+        # 只读工具、白名单写工具照常；非 KF 通道不受影响。
+        if (getattr(context, "identity_type", "wechat_mini") == "wechat_kf"
+                and not self.read_only
+                and self.name not in KF_WRITE_ALLOWLIST):
+            return False
+
         # 细粒度层（权威）：权限码说了算，角色白名单不参与
         if self.required_permissions:
             # C 端硬闸（**两端隔离不变式**，不是第二套授权表）：权限码是**商户员工概念**，
@@ -620,7 +658,9 @@ class BaseTool(ABC):
             permissions = context.permissions or []
             if "*" in permissions:
                 return True
-            return any(p in permissions for p in self.required_permissions)
+            # RBAC v2（issue #10023）：新码的**旧码兼容**（存量快照不重写）——种子翻新后
+            # 新账号只持新码、老账号只持旧码，两侧都要能过工具层。
+            return any(permission_granted(permissions, p) for p in self.required_permissions)
 
         # 角色层（粗筛）：只给「没有目录权限码」的工具用
         #

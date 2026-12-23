@@ -10,6 +10,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
@@ -56,6 +57,13 @@ public class ProcessingOrderSet {
      */
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<String> positionItemIds;
+
+    /** 订单作废联动标记（V250，issue #10182）；null = 生效。 */
+    private OffsetDateTime voidedAt;
+
+    private String voidedBy;
+
+    private String voidReason;
 
     private Integer deleted;
 }

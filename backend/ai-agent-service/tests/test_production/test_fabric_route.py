@@ -7,7 +7,7 @@
 
 用户裁定（2026-09-19，issue #4529）：
 
-1. **布料单**（`processing_info.saleForm = 布料`）只有两道工序：`裁剪` + `打包`；
+1. **面料单**（`processing_info.saleForm = 布料`）只有一道工序：`裁剪`（issue #10390；整卷/散剪一致）；
 2. **成品帘**主线 = 9 道 + `打包` = **10 道**，且 `打包` 在一条路线里**只出现 1 行**；
 3. `打包` 是**套级**工序（`scope='set'`）；
 4. 价目矩阵（issue #4937 之后）= **30 道逻辑工序 × 1 行**（部位维退场；幸存行 `position='通用'`）；
@@ -98,35 +98,34 @@ def _migration_sql() -> str:
 
 
 # ══════════════════════════════════════════════════════════════════════════════════
-# 判据 1：布料单 ⇒ 裁剪 + 打包（两道；缺/多 ⇒ 红）
+# 判据 1：面料单 ⇒ 只有裁剪（一道；缺/多 ⇒ 红，issue #10390）
 # ══════════════════════════════════════════════════════════════════════════════════
 
-def test_fabric_mainline_is_material_prep_then_packing():
-    """布料主线 = `裁剪 → 打包`（用户裁定逐字「布料单该用 **裁剪**」，issue #4673 / V88 ③）。
+def test_fabric_mainline_is_cutting_only():
+    """面料主线 = `裁剪`（issue #10390，用户 2026-12-22 裁定「面料单工序是单独的，只有裁剪一道工序」）。
 
-    ⚠️ 旧口径 `配料 → 打包` 已被 issue #4952 改判（`配料` 自本单起**零消费**）。
+    ⚠️ 历史：`配料 → 打包`（#4529）→ `裁剪 → 打包`（#4952）→ `裁剪`（本单）。
     """
-    assert FABRIC_MAINLINE_STEPS == ["裁剪", "打包"], (
-        f"布料主线漂移：{FABRIC_MAINLINE_STEPS}（裁定 = 裁剪 → 打包，见 V88 ③ / #4952）")
+    assert FABRIC_MAINLINE_STEPS == ["裁剪"], (
+        f"面料主线漂移：{FABRIC_MAINLINE_STEPS}（裁定 = 仅裁剪，见 issue #10390）")
     assert FABRIC_POSITION == "布料", "第 4 个产品形态名必须是 `布料`（前端 saleForm 的取值逐字）"
 
 
-def test_fabric_order_route_is_exactly_two_operations():
-    """`build_route_v2(布料)` = 两道；多一道（如把窗帘主线/工艺规则漏进来）或少一道都红。
+def test_fabric_order_route_is_exactly_cutting():
+    """`build_route_v2(布料)` = 一道；多一道（如把窗帘主线/条件规则漏进来）或少一道都红。
 
-    ⚠️ 这条在 #4937 期间**真的红过一次**（实测 `['配料','打包','韩褶','上车布']`）：部位过滤退场后，
-    「哪些工序不属于这个产品形态」必须由**产品形态**表达 —— 修正落在
-    `routing.py::build_route_v2` 的 `if is_fabric: continue`（同一条主线选择键）。
+    ⚠️ issue #10390 起面料单**不消费任何条件规则**（整卷 / 散剪一致）：带 craft / 选项 /
+    售卖方式都不得改变 `["裁剪"]`。
     """
     route = build_route_v2({"curtain_type": FABRIC_POSITION})
-    assert route == ["裁剪", "打包"], f"布料单的工序不是 裁剪+打包：{route}"
+    assert route == ["裁剪"], f"面料单的工序不是 仅裁剪：{route}"
     # 工艺维对布料单无意义：带 craft 不得改变结果（否则同一张布料单会因工艺不同而多工序）
     for craft in CRAFTS:
-        assert build_route_v2({"curtain_type": FABRIC_POSITION, "craft": craft}) == ["裁剪", "打包"], (
-            f"craft={craft} 改变了布料路线 ⇒ 布料单会被插入窗帘工艺工序")
+        assert build_route_v2({"curtain_type": FABRIC_POSITION, "craft": craft}) == ["裁剪"], (
+            f"craft={craft} 改变了面料路线 ⇒ 面料单会被插入窗帘工艺工序")
     # 特殊选项也不得给布料单加工序（窗帘的条件工序锚点/适用性都不在布料上）
     assert build_route_v2({"curtain_type": FABRIC_POSITION, "special_options": ["加花边"]}) == \
-        ["裁剪", "打包"]
+        ["裁剪"]
 
 
 def test_curtain_routes_do_not_get_material_prep():
@@ -146,10 +145,11 @@ def test_curtain_routes_do_not_get_material_prep():
 # 判据 2：成品帘主线 9 + 打包 = 10 道，且 `打包` 只出现 1 行
 # ══════════════════════════════════════════════════════════════════════════════════
 
-def test_curtain_mainline_is_nine_steps_plus_packing():
-    """主线 10 道，`打包` 恰好 1 行，且落在 `外帘打卷` 与 `外帘装袋` **之间**。"""
-    assert len(ROUTE_MAINLINE_STEPS) == 10, (
-        f"窗帘主线应为 9 + 打包 = 10 道，实测 {len(ROUTE_MAINLINE_STEPS)}：{ROUTE_MAINLINE_STEPS}")
+def test_curtain_mainline_is_eight_steps_plus_packing():
+    """主线 9 道（定型 issue #10372 已移出默认主线），`打包` 恰好 1 行，且落在 `外帘打卷` 与 `外帘装袋` **之间**。"""
+    assert len(ROUTE_MAINLINE_STEPS) == 9, (
+        f"窗帘主线应为 8 + 打包 = 9 道，实测 {len(ROUTE_MAINLINE_STEPS)}：{ROUTE_MAINLINE_STEPS}")
+    assert "定型" not in ROUTE_MAINLINE_STEPS, "定型不应在默认主线（issue #10372：改由 加工项=定型 衍生）"
     assert ROUTE_MAINLINE_STEPS.count("打包") == 1, "`打包` 在主线上必须恰好 1 行"
     assert ROUTE_MAINLINE_STEPS.index("打包") == ROUTE_MAINLINE_STEPS.index("外帘打卷") + 1, (
         "`打包` 不在 `外帘打卷` 与 `外帘装袋` 之间 ⇒ 与 ERP 实证顺序不符")
@@ -158,7 +158,7 @@ def test_curtain_mainline_is_nine_steps_plus_packing():
 def test_packing_appears_once_per_curtain_route():
     """每个 `(帘种, 工艺)` 组合里 `打包` 各出现**恰好 1 行**（缺 ⇒ 少一道活；重复 ⇒ 双付）。
 
-    形态对齐 #4408 的实证：页面路径 14 道/¥3.00 vs 黄金策路径 17 道/¥6.00 —— 同一道套级工序
+    形态对齐 #4408 的实证：页面路径 14 道/¥3.00 vs 生意管家路径 17 道/¥6.00 —— 同一道套级工序
     被按部位展开两次 ⇒ **双付工人工资**。
     """
     for craft in CRAFTS:
@@ -219,25 +219,22 @@ def test_packing_is_priced_null_and_carries_its_own_row():
 # ══════════════════════════════════════════════════════════════════════════════════
 
 class TestSellingFormRoute:
-    """整卷/散剪分叉（issue #7523，用户裁定 2026-10-23）：整卷 = 出库 → 打包；散剪 = 裁剪 → 打包。
+    """整卷 / 散剪一致（issue #10390，用户 2026-12-22 裁定）：面料单只有 `裁剪` 一道工序。
 
-    红证：删掉 `ROUTE_RULES` 的两条 sales_form 规则，或把 `build_route_v2` 的
-    `is_fabric != (trigger_kind == "sales_form")` 改回 `if is_fabric: continue` ⇒ 整卷单退回
-    `[裁剪, 打包]` ⇒ 本类红。
+    红证：把 `build_route_v2` 的面料单早退删掉、或把 `full_roll → 出库 / remove 裁剪` 规则
+    加回来 ⇒ 整卷 / 散剪单出现 `出库` 或 `打包` ⇒ 本类红。
     """
 
-    def test_full_roll_replaces_cutting_with_outbound(self):
-        assert build_route_v2({"curtain_type": FABRIC_POSITION,
-                               "selling_method": "full_roll"}) == ["出库", "打包"]
-
-    def test_bulk_cut_keeps_cutting(self):
-        assert build_route_v2({"curtain_type": FABRIC_POSITION,
-                               "selling_method": "bulk_cut"}) == ["裁剪", "打包"]
-        # 缺 sellingMethod（存量单）⇒ 行为不变（不猜）
-        assert build_route_v2({"curtain_type": FABRIC_POSITION}) == ["裁剪", "打包"]
+    def test_full_roll_and_bulk_cut_are_both_cutting_only(self):
+        for selling_method in ("full_roll", "bulk_cut", None):
+            payload = {"curtain_type": FABRIC_POSITION}
+            if selling_method is not None:
+                payload["selling_method"] = selling_method
+            assert build_route_v2(payload) == ["裁剪"], (
+                f"selling_method={selling_method} 的面料单工序不是仅裁剪：{build_route_v2(payload)}")
 
     def test_sales_form_rules_never_leak_into_curtains(self):
-        # 窗帘单即便带了 selling_method=full_roll，也不得出「出库」（售卖方式只属于卖布行）
+        # 窗帘单即便带了 selling_method=full_roll，也不得出「出库」（售卖方式不作用于窗帘）
         for craft in CRAFTS:
             assert "出库" not in build_route_v2({"curtain_type": "布帘", "craft": craft,
                                                  "selling_method": "full_roll"}), craft
@@ -439,15 +436,15 @@ class TestInjectedDrift:
         assert moved.index("打包") != moved.index("外帘打卷") + 1, "打包挪位读不出来"
 
     def test_fabric_route_judgement_detects_extra_operation(self):
-        """布料路线多一道（如 `打包` 被按部位展开两次）⇒ 判据 1 会红。
+        """面料路线多一道（如 `打包` / `出库` 被规则加回来）⇒ 判据会红。
 
         ⚠️ 用**被测实现的真产出**（不是字面量比字面量）：否则「自证」与判据各用一套口径，
         注入什么都读不出来（#4313 形态）。
         """
         route = build_route_v2({"curtain_type": FABRIC_POSITION})
-        assert route == ["裁剪", "打包"], "前提变了：布料路线不再是两道"
-        assert route != ["裁剪", "打包", "打包"], "自证：重复打包确实能被相等判据照出来"
-        assert route != ["配料", "打包"], "自证：旧口径（第三种取值）确实能被相等判据照出来"
+        assert route == ["裁剪"], "前提变了：面料路线不再是仅裁剪"
+        assert route != ["裁剪", "打包"], "自证：多一道打包确实能被相等判据照出来"
+        assert route != ["裁剪", "出库"], "自证：多一道出库确实能被相等判据照出来"
 
     def test_scope_judgement_detects_missing_set_backfill(self):
         """`SET scope='set'` 的 UPDATE 少了 `打包` ⇒ 判据 3 会红。"""

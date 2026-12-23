@@ -45,8 +45,8 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "external_authorship_guard.py"
 ALLOW = REPO / ".github" / "external-authorship-allow.json"
 PR_CHECK = REPO / ".github" / "workflows" / "pr-check.yml"
-JOB_ID = "external-authorship-guard"
-CHECK_NAME = "External Authorship Guard"
+JOB_ID = "scan-guards"
+CHECK_NAME = "Scan Guards"
 
 # 真实事故提交（llwand1 在 PR #6897 / #6924 里的那一条）
 INCIDENT_COMMIT = {

@@ -27,13 +27,6 @@
       "clearing_event": true
     },
     {
-      "svc": "worker-h5",
-      "wf": "worker-h5-publish.yml",
-      "watchdog": true,
-      "why": "静态落地面腿（无镜像，判据 ① 对它恒不成立）。它的对账 dispatch 会**真的发布**（`worker-h5-publish.yml` 的 `workflow_dispatch` 面没有人工闸）⇒ 与镜像腿同口径：超期未发布也要有人被叫醒。",
-      "clearing_event": true
-    },
-    {
       "svc": "bmini-h5-hosting",
       "wf": "bmini-h5-publish.yml",
       "watchdog": true,

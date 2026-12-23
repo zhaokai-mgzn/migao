@@ -20,7 +20,7 @@ interface Props {
  * 保留三个写动作：开始加工 / 加工完成 / 取消。
  *
  * 🔴 **为什么不再有「发加工」**（用户 2026-10-25 裁定 A）：
- * ① 生产入口已收敛到**智能派单**（#7634），「已生成」只可能由派单产生 ⇒ 再点一次「发加工」
+ * ① 生产入口已收敛到**批量派单**（#7634），「已生成」只可能由派单产生 ⇒ 再点一次「发加工」
  *    不代表任何人工判断；② 外发（加工厂 + 回厂日）是「**谁干**」，改在**派单**录入 ——
  *    它是派单的属性，不是作业单的属性（中途收回自做 / 换厂都不该改作业单历史）；
  * ③ 订单 `confirmed→producing` 的时点随之下沉到**派单**（#7723），不再由本页驱动。
@@ -36,7 +36,7 @@ export default function ProcessingOrderActions({ po, onChanged }: Props) {
 
   // 缺键 = 存量单 ⇒ 按加工单处理（不把存量单读成出库）
   const outbound = orderKindOf(po) === 'outbound'
-  const canAct = !['completed', 'cancelled'].includes(po.status)
+  const canAct = !['completed', 'outbound_completed', 'cancelled'].includes(po.status)
 
   /** 取消（原因必填，涉及订单状态联动） */
   const handleCancel = async () => {

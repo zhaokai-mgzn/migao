@@ -22,6 +22,7 @@ import {
   evaluateSkuGate,
   prefillFromRecognize,
   recognizedFieldRows,
+  skuChoiceText,
   type PrefillResult,
   type RecognizeLike,
 } from '../src/utils/inbound/recognizeGate'
@@ -48,6 +49,19 @@ function prefillProblems(response: RecognizeLike, out: PrefillResult): string[] 
   if (!out.notice.trim()) problems.push('没有给工人任何说明（静默）')
   return problems
 }
+
+describe('已选货号的人读展示（issue #10096）', () => {
+  it('按「货号 / 颜色 / 门幅」展示；缺的字段明说未填；未选明说还没选', () => {
+    expect(
+      skuChoiceText({ skuId: '9', productCode: '2659', skuCode: '2659-08-28', colorName: '月落雾灰', doorWidth: '2.8' }),
+    ).toBe('货号 2659 · 颜色 月落雾灰 · 门幅 2.8')
+    // 老回执没有 productCode 时退回规格编码兜底（不显示成「未填」）
+    expect(skuChoiceText({ skuId: '9', skuCode: 'MG-1', colorName: null, doorWidth: null })).toContain('货号 MG-1')
+    expect(skuChoiceText({ skuId: '9', skuCode: 'MG-1', colorName: null, doorWidth: null })).toContain('颜色 未填')
+    expect(skuChoiceText({ skuId: '9', skuCode: 'MG-1', colorName: null, doorWidth: null })).toContain('门幅 未填')
+    expect(skuChoiceText(null)).toBe('还没选货号')
+  })
+})
 
 describe('SKU 匹配门禁与预填口径', () => {
   it('C1 零命中 ⇒ none（拒绝入库，文案说清"不会自动建品"）', () => {

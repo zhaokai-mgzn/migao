@@ -147,7 +147,7 @@ test.describe('发货单 — 真实浏览器打印旅程（UI-040）', () => {
     await expect(page.getByText('布艺遮光帘A').first()).toBeVisible()
   })
 
-  test('订单详情：打印层里没有发货单，销售单仍能上纸（真实浏览器打印媒体）', async ({ page }) => {
+  test('订单详情：打印层里没有发货单；销售单预览纸面内容完整（issue #9864 起销售单经 PDF 通道打印）', async ({ page }) => {
     await mockOrderApi(page, {
       ...baseOrder,
       status: 'shipped',
@@ -167,22 +167,23 @@ test.describe('发货单 — 真实浏览器打印旅程（UI-040）', () => {
     await expect(page.getByTestId('print-preview-doc-shipment')).toHaveCount(0)
     await expect(page.getByTestId('print-preview-doc-processing')).toHaveCount(0)
 
-    // 打销售单：三联纸 241×140，打印媒体下只有这一份上纸
-    await page.getByTestId('print-preview-print').click()
-    await page.emulateMedia({ media: 'print' })
-    await page.waitForTimeout(600) // 等 transition-all 结束，避免拍到过渡中间态
-    const doc = page.locator('.sales-print-area[data-print-target="sales"]')
-    await expect(doc).toBeVisible()
-    await expect(page.locator('.print-preview-doc .sales-print-area')).toBeHidden()
-    await expect(page.locator('.shipment-print-area')).toHaveCount(0)
-    await expect(page.locator('aside')).toBeHidden()
+    // 🔴 issue #9864（用户 2026-12-15 裁定「选选择B」）：销售单改走 PDF 通道
+    // （预览纸框截图 → 单页 241×140mm PDF → 新标签页打开），不再有页级 HTML 打印实例 /
+    // `data-print-target="sales"`。这条验的是**预览纸面本身**（PDF 截的就是这张纸框）。
+    const paper = page.getByTestId('print-preview-paper')
+    await expect(paper).toBeVisible()
+    await expect(page.locator('.sales-print-area[data-print-target]')).toHaveCount(0)
     // 纸面内容完整（随货给客户的那张）：单号 / 收货人 / 明细
-    await expect(doc).toContainText('ORD20260915001')
-    await expect(doc).toContainText('张三')
+    await expect(paper).toContainText('ORD20260915001')
+    await expect(paper).toContainText('张三')
     // 纸面**不印品名**（issue #7527 / #7901：销售单纸面去品名列）⇒ 用货号认行
-    await expect(doc).toContainText('0012')
+    await expect(paper).toContainText('0012')
+    // 打印媒体下预览层不上纸（其它单据的 HTML 打印隔离仍在）
+    await page.emulateMedia({ media: 'print' })
+    await expect(page.locator('.print-preview-doc .sales-print-area')).toBeHidden()
+    await page.emulateMedia({ media: 'screen' })
 
-    await page.screenshot({ path: '/tmp/ui040-sales-doc-print.png', fullPage: true })
+    await page.screenshot({ path: '/tmp/ui040-sales-doc-preview.png', fullPage: true })
   })
 
   test('发货提交：走原子端点，发货人/运单号/发货方式随 payload 下发，且带幂等键', async ({ page }) => {

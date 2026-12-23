@@ -463,7 +463,7 @@ async def resolve_employees(
     """`{session_id: employee_id}`（查不到 = 不在字典里，调用方据此 fail-closed）。
 
     这条链路是 P2 晋升的**数据面**：`sessions.customer_id` → `users.id`，排除 C 端身份。
-    它只回答「这轮是谁在跟黄金策说话」，不猜身份（`role` 为 NULL 的账号一律不算员工）。
+    它只回答「这轮是谁在跟生意管家说话」，不猜身份（`role` 为 NULL 的账号一律不算员工）。
     """
     ids = [str(session_id) for session_id in (session_ids or []) if session_id]
     if not ids:

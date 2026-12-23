@@ -51,26 +51,31 @@ _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
 _DECODER = json.JSONDecoder()
 
 _INVALID_INPUT_CODE = "MIGRATION_CUSTOMER_MAPPING_INVALID_INPUT"
+_INVENTORY_INVALID_INPUT_CODE = "MIGRATION_INVENTORY_MAPPING_INVALID_INPUT"
+_ORDER_INVALID_INPUT_CODE = "MIGRATION_ORDER_MAPPING_INVALID_INPUT"
 
 _MSG_TIMEOUT = "AI 映射服务响应超时，请稍后重试或手工调整映射"
 _MSG_UNAVAILABLE = "AI 映射服务暂不可用，请手工调整映射"
 _MSG_UNPARSEABLE = "AI 返回内容无法解析为映射结果，请手工调整映射"
 _MSG_NO_MAPPING = "AI 未给出可用映射，请手工调整映射"
 
-_SYSTEM_PROMPT = (
-    "你是 ERP 客户数据迁移的表头映射助手。任务：把旧 ERP 客户 Excel 的表头列，"
-    "映射到给定的规范客户字段。\n"
-    "规则（务必遵守）：\n"
-    "1. `target_field` 只能取「目标字段」里给出的 key：禁止发明新字段，"
-    "禁止把同一列映射到多个字段，禁止把同一字段映射到多列。\n"
-    "2. 宁缺勿滥：拿不准就不给映射，不要为了凑数猜。\n"
-    "3. `source_index` 用「源表头」方括号里的数字（从 0 开始）。\n"
-    "4. `confidence` 是 0~1 的小数；`reason` 用一句中文说明依据（不超过 40 字）。\n"
-    "5. 样本值已在进入提示词前脱敏（手机号/邮箱打码、超长截断），只用于判断列语义。\n"
-    "输出要求：只输出一个 JSON 对象，不要解释文字、不要 Markdown 代码块。格式：\n"
-    '{"mappings": [{"source_index": 0, "target_field": "displayName", "confidence": 0.95, '
-    '"reason": "购货单位是客户名称的常见旧 ERP 表头"}]}'
-)
+
+def _system_prompt(resource_label: str) -> str:
+    """按资源生成系统提示词（issue #9761：客户 / 期初库存 / 历史订单共用一套规则）。"""
+    return (
+        f"你是 ERP {resource_label}数据迁移的表头映射助手。任务：把旧 ERP {resource_label} Excel 的表头列，"
+        f"映射到给定的规范{resource_label}字段。\n"
+        "规则（务必遵守）：\n"
+        "1. `target_field` 只能取「目标字段」里给出的 key：禁止发明新字段，"
+        "禁止把同一列映射到多个字段，禁止把同一字段映射到多列。\n"
+        "2. 宁缺勿滥：拿不准就不给映射，不要为了凑数猜。\n"
+        "3. `source_index` 用「源表头」方括号里的数字（从 0 开始）。\n"
+        "4. `confidence` 是 0~1 的小数；`reason` 用一句中文说明依据（不超过 40 字）。\n"
+        "5. 样本值已在进入提示词前脱敏（手机号/邮箱打码、超长截断），只用于判断列语义。\n"
+        "输出要求：只输出一个 JSON 对象，不要解释文字、不要 Markdown 代码块。格式：\n"
+        '{"mappings": [{"source_index": 0, "target_field": "<规范字段 key>", "confidence": 0.95, '
+        '"reason": "列名与字段的对应依据"}]}'
+    )
 
 
 # ============ 请求 / 响应模型 ============
@@ -90,15 +95,18 @@ class MigrationField(BaseModel):
     aliases: Optional[List[str]] = Field(None, description="该字段的常见旧表头别名")
 
 
-class CustomerMappingRequest(BaseModel):
-    """旧 ERP 客户表头映射建议请求（字段名 snake_case，与 admin-api 内部调用同形）。"""
+class MigrationMappingRequest(BaseModel):
+    """旧 ERP 表头映射建议请求（字段名 snake_case，与 admin-api 内部调用同形）。
 
-    headers: List[str] = Field(default_factory=list, description="旧 ERP 客户 Excel 的表头（顺序即 source_index）")
+    客户 / 期初库存 / 历史订单三类资源共用同一请求形态；差异只在端点路径（决定提示词里的
+    资源名）与 `fields` 白名单。"""
+
+    headers: List[str] = Field(default_factory=list, description="旧 ERP Excel 的表头（顺序即 source_index）")
     samples: List[List[Any]] = Field(
         default_factory=list,
         description="样例行（与 headers 对齐；只取前 MAX_SAMPLE_ROWS 行，进提示词前脱敏）",
     )
-    fields: List[MigrationField] = Field(default_factory=list, description="规范客户字段白名单")
+    fields: List[MigrationField] = Field(default_factory=list, description="规范字段白名单")
 
 
 class MappingSuggestion(BaseModel):
@@ -151,7 +159,7 @@ def _one_line(value: Any, max_chars: int = 40) -> str:
 # ============ 提示词 ============
 
 
-def _build_messages(request: CustomerMappingRequest) -> list:
+def _build_messages(request: MigrationMappingRequest, resource_label: str = "数据") -> list:
     """紧凑提示词：目标字段白名单 + 源表头 + **已脱敏**样本值。
 
     不把整份 Excel 发出去，也不发 id / 租户等无关上下文 —— 映射只依赖列名与列的取值形态。
@@ -189,7 +197,7 @@ def _build_messages(request: CustomerMappingRequest) -> list:
 
     from langchain_core.messages import HumanMessage, SystemMessage
 
-    return [SystemMessage(content=_SYSTEM_PROMPT), HumanMessage(content=human)]
+    return [SystemMessage(content=_system_prompt(resource_label)), HumanMessage(content=human)]
 
 
 # ============ 模型输出解析（防御式） ============
@@ -309,15 +317,16 @@ def _mappings_from_data(
 # ============ 建议生成（LLM + 降级） ============
 
 
-async def suggest_customer_mapping(
-    request: CustomerMappingRequest,
+async def suggest_mapping(
+    request: MigrationMappingRequest,
+    resource_label: str,
 ) -> Tuple[List[MappingSuggestion], bool, str]:
     """调模型出映射建议；任何失败都返回 `([], True, 中文说明)`，**绝不抛给调用方**。"""
     headers = [str(header) for header in request.headers]
     field_keys = {field.key for field in request.fields}
     try:
         llm = LLMFactory.create_mapping_llm()
-        response = await llm.ainvoke(_build_messages(request))
+        response = await llm.ainvoke(_build_messages(request, resource_label))
         content = getattr(response, "content", None) or ""
     except asyncio.TimeoutError:
         logger.warning(
@@ -354,39 +363,64 @@ async def suggest_customer_mapping(
 # ============ 内部端点 ============
 
 
-def _bad_request(message: str) -> HTTPException:
+def _bad_request(message: str, code: str = _INVALID_INPUT_CODE) -> HTTPException:
     return HTTPException(
         status_code=400,
-        detail={"success": False, "error": {"code": _INVALID_INPUT_CODE, "message": message}},
+        detail={"success": False, "error": {"code": code, "message": message}},
     )
 
 
-def _validate_request(request: CustomerMappingRequest) -> None:
+def _validate_request(request: MigrationMappingRequest, code: str = _INVALID_INPUT_CODE) -> None:
     """入参非法是**调用方 bug** ⇒ 400 fail-closed（不降级掩盖、也不空跑一次 LLM）。"""
     if not request.headers:
-        raise _bad_request("headers 不能为空：没有可映射的旧系统表头")
+        raise _bad_request("headers 不能为空：没有可映射的旧系统表头", code)
     if not request.fields:
-        raise _bad_request("fields 不能为空：没有可映射的规范客户字段")
+        raise _bad_request("fields 不能为空：没有可映射的规范字段", code)
     if len(request.headers) > MAX_HEADERS:
         raise _bad_request(
             f"表头过多（{len(request.headers)} 列 > 上限 {MAX_HEADERS}）⇒ 请拆分后分批请求"
-            "（不静默截断：截断会让 source_index 与真实列号错位）"
+            "（不静默截断：截断会让 source_index 与真实列号错位）",
+            code,
         )
     if len(request.fields) > MAX_FIELDS:
         raise _bad_request(
-            f"目标字段过多（{len(request.fields)} 个 > 上限 {MAX_FIELDS}）⇒ 请分批请求"
+            f"目标字段过多（{len(request.fields)} 个 > 上限 {MAX_FIELDS}）⇒ 请分批请求",
+            code,
         )
+
+
+async def _handle_mapping(request: MigrationMappingRequest, resource_label: str,
+                          error_code: str, log_name: str):
+    """三个迁移端点共用的处理体：校验 → 建议 → 只记数量 → 三键响应。"""
+    _validate_request(request, error_code)
+    mappings, degraded, message = await suggest_mapping(request, resource_label)
+    # 只记数量与降级态：不记样本值，也不记「表头 + 值」（两者一起打就是可识别信息）。
+    logger.info(
+        "[migration] {}: headers={}, mappings={}, degraded={}",
+        log_name,
+        len(request.headers),
+        len(mappings),
+        degraded,
+    )
+    return make_response(
+        True,
+        data={
+            "mappings": [mapping.model_dump() for mapping in mappings],
+            "degraded": degraded,
+            "message": message,
+        },
+    )
 
 
 @router.post("/customer-mapping")
 async def customer_mapping(
-    request: CustomerMappingRequest,
+    request: MigrationMappingRequest,
     authorized: bool = Depends(verify_service_token),
 ):
     """旧 ERP 客户表头 → 规范客户字段的映射建议（`POST /api/internal/migration/customer-mapping`）。
 
     调用路径：`admin-web 客户导入向导` → `admin-api CustomerImportController`
-    （JWT + 权限码，经 `CustomerImportAiClient`）→ **本端点**（Service Token），与
+    （JWT + 权限码，经 `MigrationAiClient`）→ **本端点**（Service Token），与
     `/internal/registration/review` / `/internal/vision/recognize` 同一套内部调用范式。
 
     🔴 **只给建议，不落库、不执行导入、不回传客户数据**：响应 `data` 恰好三个键
@@ -402,20 +436,28 @@ async def customer_mapping(
     - 入参非法（headers/fields 为空、超过提示词预算）⇒ **400**（`success=false` + 稳定 error code），
       且**不调用模型**。
     """
-    _validate_request(request)
-    mappings, degraded, message = await suggest_customer_mapping(request)
-    # 只记数量与降级态：不记样本值，也不记「表头 + 值」（两者一起打就是可识别信息）。
-    logger.info(
-        "[migration] customer-mapping: headers={}, mappings={}, degraded={}",
-        len(request.headers),
-        len(mappings),
-        degraded,
-    )
-    return make_response(
-        True,
-        data={
-            "mappings": [mapping.model_dump() for mapping in mappings],
-            "degraded": degraded,
-            "message": message,
-        },
-    )
+    return await _handle_mapping(request, "客户", _INVALID_INPUT_CODE, "customer-mapping")
+
+
+@router.post("/inventory-mapping")
+async def inventory_mapping(
+    request: MigrationMappingRequest,
+    authorized: bool = Depends(verify_service_token),
+):
+    """旧 ERP 期初库存表头 → 规范库存字段的映射建议（issue #9761）。
+
+    与 `customer-mapping` 同一套「只给建议、不落库、不执行导入」契约；差异只有提示词里的
+    资源名（期初库存）与调用方（`InventoryImportService`）。"""
+    return await _handle_mapping(request, "期初库存", _INVENTORY_INVALID_INPUT_CODE, "inventory-mapping")
+
+
+@router.post("/order-mapping")
+async def order_mapping(
+    request: MigrationMappingRequest,
+    authorized: bool = Depends(verify_service_token),
+):
+    """旧 ERP 历史订单表头 → 规范订单字段的映射建议（issue #9761）。
+
+    与 `customer-mapping` 同一套「只给建议、不落库、不执行导入」契约；订单样本里的手机号/邮箱
+    同样在进提示词前打码，日志只记数量。"""
+    return await _handle_mapping(request, "历史订单", _ORDER_INVALID_INPUT_CODE, "order-mapping")

@@ -1,4 +1,4 @@
-"""黄金策「导航类」指引的真值源（issue #5989 · P1）—— `功能 ⇄ 菜单路径 ⇄ 权限码 ⇄ 该角色可见性` + **默认拒绝**。
+"""生意管家「导航类」指引的真值源（issue #5989 · P1）—— `功能 ⇄ 菜单路径 ⇄ 权限码 ⇄ 该角色可见性` + **默认拒绝**。
 
 ## 用户裁定（2026-10-02，逐字口径）
 
@@ -77,7 +77,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, FrozenSet, Iterable, Optional, Sequence, Tuple
 
 #: 菜单组（`menu.ts` 的 `menuGroups`）—— key 与组名逐字同源，顺序即渲染顺序。
-#: 🔴 2026-11-06（用户裁定「观星台菜单调整」）：仍为**八组**，但**组名与组内成员已重排** ——
+#: 🔴 2026-11-06（用户裁定「生意管家菜单调整」）：仍为**八组**，但**组名与组内成员已重排** ——
 #: 旧「交易管理」+「基础资料」合并为「订单/商品」、新增「财务」、「质量」正名「质量管理」、
 #: 「仓储与物料」正名「仓储/物料」、入库单由供应链移入仓储/物料。
 #: （#7087 起「工作台」组已整组撤销：经营概览升为最前席位一级项、每日简报菜单项删除。）
@@ -130,17 +130,17 @@ MENU_TREE: Tuple[MenuNode, ...] = (
     # 最前席位一级项（issue #7087）：渲染在**所有分组之前**（登录落点 = 第一个可见菜单项）。
     MenuNode(STANDALONE_GROUP, "经营报表", "/dashboard", "dashboard:view"),
     # 客户服务（2026-11-06：组内顺序 = 在线接待 → 售后工单 → 知识库）
-    MenuNode("customer-service", "在线接待", "/agent-workspace/human-sessions", "agent:session"),
+    MenuNode("customer-service", "在线接待", "/agent-workspace/human-sessions", "agent:session:view"),
     MenuNode("customer-service", "售后工单", "/after-sales", "after_sales:view"),
     MenuNode("customer-service", "知识库", "/knowledge", "knowledge:view"),
     # 订单/商品（2026-11-06 新组；组内顺序 = 用户逐字）
-    MenuNode("orders-products", "销售订单", "/orders", "order:list"),
-    MenuNode("orders-products", "商品管理", "/products", "product:list"),
+    MenuNode("orders-products", "销售订单", "/orders", "order:view"),
+    MenuNode("orders-products", "商品管理", "/products", "product:view"),
     MenuNode("orders-products", "价格本", "/price-books", "order:list"),
     MenuNode("orders-products", "客户列表", "/customers", "customer:view"),
     # 生产管理（2026-11-06：计件工资移出 → 财务）
     MenuNode("production-center", "作业单", "/production", "production:view"),
-    MenuNode("production-center", "智能派单", "/production/pool", "processing:view"),
+    MenuNode("production-center", "批量派单", "/production/pool", "processing:view"),
     # 质量管理（issue #8086 拆出；2026-11-06 正名）
     MenuNode("quality", "质检记录", "/quality-inspections", "production:inspect"),
     MenuNode("quality", "返工单", "/rework-orders", "after_sales:view"),
@@ -159,7 +159,7 @@ MENU_TREE: Tuple[MenuNode, ...] = (
     MenuNode("supply-chain", "采购单", "/purchase-orders", "purchase:view"),
     MenuNode("supply-chain", "供应商", "/suppliers", "supplier:view"),
     # 组织管理
-    MenuNode("org-center", "员工管理", "/employees", "employee:list"),
+    MenuNode("org-center", "员工管理", "/employees", "employee:view"),
     MenuNode("org-center", "岗位权限", "/roles", "system:view"),
     # 尾席位一级项（`standaloneTopItems`）：本镜像的**声明顺序**与 `menu.ts` 一致
     # （`menu.ts` 里该数组声明在 `menuGroups` 之后 ⇒ 本节点排在组之后；渲染位另由
@@ -258,7 +258,7 @@ NAV_FEATURES: Tuple[NavFeature, ...] = (
     # 2026-10-19（issue #7332）：菜单正名「作业看板」。登记名里保留「作业看板 / 加工单 / 原生产看板」三个旧说法：
     # 判据 6b（problems_aliases_grounded）要求说法与登记名有包含关系；菜单本身只叫「作业看板」。
     NavFeature("production-board", "作业单（原作业看板 / 加工单 / 生产看板）", (("production-center", "作业单"),), ("作业单", "作业看板", "加工单", "生产看板")),
-    NavFeature("production-pool", "智能派单（派单）", (("production-center", "智能派单"),), ("智能派单", "派单")),
+    NavFeature("production-pool", "批量派单（派单）", (("production-center", "批量派单"),), ("批量派单", "派单")),
     # 🔴 2026-10-09（issue #6580）：「加工项管理」「工艺配置」两个菜单项已**移除**（功能体并入
     # 「企业基础设置」页内的配置域）⇒ 它们原来的两个登记项**同批删除**，不改成指向 `/settings`：
     # 判据 7/9 要求「逐字等于该页菜单名」的那条说法归属该页，而三处都指同一节点会让
@@ -430,6 +430,45 @@ def nodes_for_feature(feature_id: str) -> Tuple[MenuNode, ...]:
     return ()
 
 
+#: 与 `app/permission_aliases.LEGACY_PERMISSION_ALIASES` 同表（内联原因见 `has_permissions`）
+_LEGACY_VIEW_ALIASES: dict = {
+    "after_sales:manage": ("order:refund",),
+    "after_sales:view": ("after_sales:manage",),
+    "agent:session": ("agent:session:view", "agent:session:manage",),
+    "agent:session:view": ("agent:session", "agent:session:manage",),
+    "customer:create": ("customer:manage",),
+    "customer:manage": ("customer:create",),
+    "customer:view": ("customer:manage",),
+    "employee:create": ("employee:manage",),
+    "employee:list": ("employee:view", "employee:manage",),
+    "employee:manage": ("employee:create",),
+    "employee:view": ("employee:list", "employee:manage",),
+    "finance:create": ("finance:manage",),
+    "finance:manage": ("finance:create",),
+    "finance:view": ("finance:manage",),
+    "inbound:create": ("inbound:manage",),
+    "inbound:manage": ("inbound:create",),
+    "inbound:view": ("inbound:manage",),
+    "order:create": ("order:manage",),
+    "order:manage": ("order:create", "order:update", "order:refund",),
+    "order:refund": ("order:manage",),
+    "order:update": ("order:manage",),
+    "order:view": ("order:list", "order:detail", "order:manage",),
+    "processing:manage": ("processing:update",),
+    "processing:update": ("processing:manage",),
+    "processing:view": ("processing:manage",),
+    "product:category": ("product:manage",),
+    "product:category:view": ("product:view", "product:list", "product:manage",),
+    "product:create": ("product:manage",),
+    "product:list": ("product:view", "product:category:view", "product:manage",),
+    "product:manage": ("product:create", "product:category",),
+    "product:view": ("product:list", "product:category:view", "product:manage",),
+    "production:execute": ("production:manage",),
+    "production:manage": ("production:execute",),
+    "production:view": ("production:manage",),
+}
+
+
 def has_permissions(required: Sequence[str], permissions: Any) -> bool:
     """权限判定 —— 与既有口径逐字同源（`menu-nav.hasPermission` / `base_tool.check_permission` /
     `page_registry.has_permissions`）：`*` = 通配全权限；无声明码 = 不设限。
@@ -441,7 +480,14 @@ def has_permissions(required: Sequence[str], permissions: Any) -> bool:
         return False
     if "*" in permissions:
         return True
-    return all(code in permissions for code in codes)
+    # RBAC v2（issue #10023）：新码的旧码别名（存量快照不重写）。
+    # 本模块被 CI 最小依赖 job 直接导入 ⇒ 禁止 import app.*（`test_proactive_onboarding` 钉住）
+    # ⇒ 别名表内联一份，与 `app/permission_aliases.py` 同表（有判据对账）。
+    return all(
+        code in permissions
+        or any(alias in permissions for alias in _LEGACY_VIEW_ALIASES.get(code, ()))
+        for code in codes
+    )
 
 
 def visible_nodes(permissions: Any) -> Tuple[MenuNode, ...]:
@@ -602,7 +648,7 @@ def registered_aliases() -> Iterable[str]:
 # P2（主动新手引导，issue #5989 下半场）—— 推送面：**只推导航，不推步骤**
 # ══════════════════════════════════════════════════════════════════════════════
 #
-# 用户裁定（2026-10-02）：**A** 形态 —— 「用户**首次进入某个已登记页面**时，黄金策在**对话区**
+# 用户裁定（2026-10-02）：**A** 形态 —— 「用户**首次进入某个已登记页面**时，生意管家在**对话区**
 # 主动发一条**导航提示**」（每页每会话最多 1 次 · 只推该角色可见的 · 未登记页面不推 · 只给导航不给步骤）。
 #
 # 本段**不建任何推送基础设施**（无 SSE 主动推 / 无定时 / 无队列）：运输形态 = **客户端首次进页时

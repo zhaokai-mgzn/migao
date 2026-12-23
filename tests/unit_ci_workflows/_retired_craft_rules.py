@@ -46,7 +46,19 @@ RETIRED_CRAFT_RULE_KEYS = (
     ("craft", "四爪钩", None, "remove", "复烫", None),
 )
 
+#: issue #10390：issue #7523 的两条售卖方式规则（V186 归档字面量 → V257 软删；真值源 / bootstrap 同步删除）。
+#: 键形同 `RETIRED_CRAFT_RULE_KEYS`；与工艺退休台账并列，比对迁移字面量时取并集扣除。
+RETIRED_SALES_FORM_RULE_KEYS = (
+    ("sales_form", "full_roll", None, "insert", "出库", "裁剪"),
+    ("sales_form", "full_roll", None, "remove", "裁剪", None),
+)
+
 
 def retired_rule_keys() -> frozenset:
-    """退休台账（**现取**；判据与注入自证共用这一处，避免两套真相源）。"""
+    """工艺退休台账（**现取**；判据与注入自证共用这一处，避免两套真相源）。
+
+    ⚠️ 只含 **craft 四爪钩** 三条；售卖方式两条见 `RETIRED_SALES_FORM_RULE_KEYS`（#10390）。
+    比较「迁移字面量 ↔ 真值源」时要把两本台账都扣掉（如 `test_routing_read_endpoints.py`）；
+    只关心工艺退休面的判据仍只用本函数。
+    """
     return frozenset(RETIRED_CRAFT_RULE_KEYS)

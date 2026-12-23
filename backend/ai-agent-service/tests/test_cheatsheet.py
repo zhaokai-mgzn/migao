@@ -65,7 +65,7 @@ INLINE_PROMPTS = (
     SERVICE_ROOT / "app" / "graph" / "skills" / "product_skill.py",
 )
 
-#: mibao（黄金策）的 skill 集 —— 只有它们注入小抄（C 端逐字节不变）。
+#: mibao（生意管家）的 skill 集 —— 只有它们注入小抄（C 端逐字节不变）。
 MIBAO_SKILLS = ("order", "product", "aftersales", "customer", "staff", "settings", "data", "general")
 
 #: 小抄块的字符预算（实测最大 `general`；上限取实测 + 余量，超了说明它长成第二份工具手册）。

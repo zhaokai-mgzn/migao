@@ -25,7 +25,7 @@ import {
   readSetChoices,
   type ReadFaceState,
 } from '../utils/workerReadFaces'
-import { canUseNativeScan } from '../utils/platform'
+import { useNativeScanState } from '../utils/useNativeScanState'
 import './WorkerReadEntry.scss'
 
 /** 手输提示（三个读面同一句）。 */
@@ -53,14 +53,14 @@ export function WorkerReadScanEntry({
   onResolve,
   busy,
 }: WorkerReadScanEntryProps) {
-  const nativeScan = canUseNativeScan()
+  const { nativeScan, terminalCamera } = useNativeScanState()
   return (
     <View className='worker-read' data-testid={`${prefix}-scan`}>
       {nativeScan ? (
         <Button
           className='worker-read__primary'
           data-testid={`${prefix}-scan-button`}
-          disabled={busy}
+          disabled={busy ? true : undefined}
           onClick={onScan}
         >
           {busy ? '读取中…' : '扫一扫'}
@@ -70,22 +70,26 @@ export function WorkerReadScanEntry({
           {READ_SCAN_ENTRY_HINT}
         </Text>
       )}
-      <Text className='worker-read__hint'>{READ_MANUAL_HINT}</Text>
-      <Input
-        className='worker-read__input'
-        data-testid={`${prefix}-manual`}
-        value={manual}
-        placeholder={READ_MANUAL_HINT}
-        onInput={(event) => onManualChange((event as any)?.detail?.value ?? '')}
-      />
-      <Button
-        className='worker-read__ghost'
-        data-testid={`${prefix}-manual-submit`}
-        disabled={busy || manual.trim() === ''}
-        onClick={onResolve}
-      >
-        确定
-      </Button>
+      {!terminalCamera ? (
+        <>
+          <Text className='worker-read__hint'>{READ_MANUAL_HINT}</Text>
+          <Input
+            className='worker-read__input'
+            data-testid={`${prefix}-manual`}
+            value={manual}
+            placeholder={READ_MANUAL_HINT}
+            onInput={(event) => onManualChange((event as any)?.detail?.value ?? '')}
+          />
+          <Button
+            className='worker-read__ghost'
+            data-testid={`${prefix}-manual-submit`}
+            disabled={busy || manual.trim() === '' ? true : undefined}
+            onClick={onResolve}
+          >
+            确定
+          </Button>
+        </>
+      ) : null}
     </View>
   )
 }
@@ -95,6 +99,8 @@ export interface WorkerReadLegacyPickerProps {
   state: ReadFaceState
   onPickSet: (setId: string, setNo?: number | string | null) => void
   onPickPosition: (orderItemId: string, positionName?: string | null) => void
+  /** 选错套时回到套号清单（issue #10315）；不清码、不重新请求。 */
+  onResetSet: () => void
 }
 
 /**
@@ -107,6 +113,7 @@ export function WorkerReadLegacyPicker({
   state,
   onPickSet,
   onPickPosition,
+  onResetSet,
 }: WorkerReadLegacyPickerProps) {
   const sets = readSetChoices(state)
   const currentSet = sets.find((set) => set.set_id === state.selection.setId)
@@ -140,6 +147,13 @@ export function WorkerReadLegacyPicker({
               {position.position_name || position.position_kind || MISSING}
             </Button>
           ))}
+          <Button
+            className='worker-read__ghost'
+            data-testid={`${prefix}-reset-set`}
+            onClick={onResetSet}
+          >
+            换一套
+          </Button>
         </View>
       )}
       {readSelection(state) ? null : (

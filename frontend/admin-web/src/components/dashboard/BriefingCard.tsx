@@ -18,7 +18,7 @@ import type { BriefingContent, BriefingItem, BriefingReviewItem, ProactiveStatus
  * 未生成/生成失败 → 引导空态（不展示假数据，红线 4）。
  *
  * 使用方（issue #8114）：
- * ① 经营看板「黄金策 · 今日经营」合并卡 `DailyBusinessCard` —— `embedded` 形态：
+ * ① 经营看板「生意管家 · 今日经营」合并卡 `DailyBusinessCard` —— `embedded` 形态：
  *    不渲染自己的卡片外壳与头部，由合并卡统一「展开 / 收起」（收起态 = 速览那一句话）；
  * ② 独立卡片形态（`variant='page'`）—— 组件保留给 /briefing 深链与既有单测。
  */
@@ -59,16 +59,16 @@ function SeverityBadge({ item }: { item: BriefingItem }) {
   )
 }
 
-/** 条目 → 预置给黄金策的问题：带上下文，不是空泛的「帮我看看」（issue #8236） */
+/** 条目 → 预置给生意管家的问题：带上下文，不是空泛的「帮我看看」（issue #8236） */
 function askPrompt(item: BriefingItem): string {
   const detail = item.reason || item.detail
   return `日报里这条：${item.title}${detail ? `（${detail}）` : ''}`
     + ' —— 帮我查一下相关数据，给出处理建议；能批量处理的话给我确认卡。'
 }
 
-/** 单条目行：标题 + 理由 + 一键直达（link）+ 问黄金策（issue #8236） */
+/** 单条目行：标题 + 理由 + 一键直达（link）+ 问生意管家（issue #8236） */
 function ItemRow({ item, tone, bizDate }: { item: BriefingItem; tone: 'todo' | 'risk' | 'suggestion'; bizDate: string | null }) {
-  // 外部入口：把这条建议**直接交给**黄金策，而不是只给一个跳页面的箭头。
+  // 外部入口：把这条建议**直接交给**生意管家，而不是只给一个跳页面的箭头。
   // 无 link 的条目（建议/风险类）同样有它 —— 恰恰是这些条目没有「页面可去」。
   const openAssistant = useChatStore((s) => s.openAssistant)
   // 上报「点开问了」（issue #8260）：**fire-and-forget** —— 不 await、不 catch 弹错。
@@ -117,10 +117,10 @@ function ItemRow({ item, tone, bizDate }: { item: BriefingItem; tone: 'todo' | '
                 openAssistant(askPrompt(item))
               }}
         className="mt-0.5 flex flex-shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-neutral-400 transition-colors hover:bg-primary-50 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
-        aria-label={`问黄金策：${item.title}`}
+        aria-label={`问生意管家：${item.title}`}
       >
         <Sparkles className="h-3.5 w-3.5" />
-        <span className="hidden sm:inline">问黄金策</span>
+        <span className="hidden sm:inline">问生意管家</span>
       </button>
     </div>
   )

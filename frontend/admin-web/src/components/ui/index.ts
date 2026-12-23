@@ -24,7 +24,7 @@ export { default as PageHeader } from './PageHeader'
 export { default as PageCard } from './PageCard'
 export { default as SearchPanel } from './SearchPanel'
 // 2026-10-17：单据列表**行内动作**的唯一形态（销售订单 / 作业看板共用一份定义）。
-// 2026-11-09 用户裁定：观星台所有列表页的操作列**逐条平铺**、不再收进「⋯」⇒
+// 2026-11-09 用户裁定：生意管家所有列表页的操作列**逐条平铺**、不再收进「⋯」⇒
 // 旧的「主行动 + ⋯ 菜单」原语 `RowActions` 已退役（判据 = `scripts/row-action-flat-scan.mjs`）。
 export { default as RowActionLink } from './RowActionLink'
 

@@ -41,7 +41,7 @@
 import { isH5 } from '../platform'
 import { readQueryParam } from '../scanInput'
 import { classifyManualCode, classifyScannedCode, type LabelCodeReading } from './codeSpace'
-import { REPORT_PAGE_ROUTE, REPRINT_PAGE_ROUTE } from './gaps'
+import { CUT_BATCH_PAGE_ROUTE, REPORT_PAGE_ROUTE, REPRINT_PAGE_ROUTE } from './gaps'
 
 /**
  * 落地页的参数名 —— **与服务端逐字同名**。
@@ -194,4 +194,15 @@ export function hasLandingIntent(): boolean {
  */
 export function reportLandingUrl(token: string): string {
   return `${REPORT_PAGE_ROUTE}?${REPORT_TOKEN_PARAM}=${encodeURIComponent(String(token ?? ''))}`
+}
+
+
+/**
+ * 整单批量裁剪码的端内落地 URL（issue #10453）。
+ *
+ * 与报工页一样，参数名用 `t`（由页面自己消费）；这里只做**唯一**拼装，启动器 / 报工页 / 扫一扫
+ * 共用同一份，避免某个入口把 `code`/`t` 写反后静默落空。
+ */
+export function cutBatchLandingUrl(code: string): string {
+  return `${CUT_BATCH_PAGE_ROUTE}?t=${encodeURIComponent(String(code ?? ''))}`
 }
