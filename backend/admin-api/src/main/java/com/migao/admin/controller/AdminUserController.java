@@ -47,7 +47,7 @@ public class AdminUserController {
      * 权限：employee:list
      */
     @GetMapping
-    @RequirePermission("employee:list")
+    @RequirePermission(value = "employee:view", legacy = {"employee:list"})
     public ApiResponse<PageResponse<Map<String, Object>>> getUsers(
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size,
@@ -75,7 +75,7 @@ public class AdminUserController {
      * 权限：employee:list
      */
     @GetMapping("/{id}")
-    @RequirePermission("employee:list")
+    @RequirePermission(value = "employee:view", legacy = {"employee:list"})
     public ApiResponse<Map<String, Object>> getUser(@PathVariable String id) {
         log.info("查询用户详情: id={}", id);
         User user = userService.getUserDetail(id);
@@ -91,17 +91,22 @@ public class AdminUserController {
      */
     @AuditLog(action = "create", resourceType = "employee")
     @PostMapping
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     public ApiResponse<User> createUser(@RequestBody Map<String, Object> body) {
         Long tenantId = TenantContext.getTenantId();
-        String phone = (String) body.get("phone");
-        if (phone == null || phone.isBlank()) {
-            throw BusinessException.validationError("手机号不能为空");
-        }
+        // 手机号**选填**（2026-12-14 用户裁定「新增员工时手机号要改成选填，不能必填」）：
+        // 员工登录走「用户名@企业编码 + 密码」（#5485），手机号只是档案/通知字段 ⇒ 缺省 = NULL
+        // （不是空串：null 才是「未填写」，也避开唯一性查询里的 `phone = ''` 误命中）。
+        String phone = StringUtils.hasText((String) body.get("phone")) ? ((String) body.get("phone")).trim() : null;
         // 员工登录用户名（issue #5485）：`username` 是**新列的实名**，不再是 phone 的兜底别名
         // （口径见 LoginIdentifiers：格式校验 + 租户内唯一 + 统一转小写）。
         String username = (String) body.get("username");
-        String password = (String) body.get("password"); // 可选，不传则默认用手机号
+        // 但「一个登录标识都没有」的账号永远登不进来（短信登录拒绝员工角色，见 auth.employee-login 族）
+        // ⇒ 手机号与用户名至少一个（页面新建本就强制用户名，这条只拦 API 直连）。
+        if (phone == null && !StringUtils.hasText(username)) {
+            throw BusinessException.validationError("手机号与登录用户名至少填写一个：两个都为空时员工无法登录");
+        }
+        String password = (String) body.get("password"); // 可选，不传则该账号无密码
         String name = (String) body.getOrDefault("name", "");
         String position = (String) body.getOrDefault("position", "");
 
@@ -217,7 +222,7 @@ public class AdminUserController {
      */
     @AuditLog(action = "update", resourceType = "employee")
     @PutMapping("/{id}")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     public ApiResponse<User> updateUser(@PathVariable String id, @RequestBody Map<String, Object> body) {
         String name = (String) body.get("name");
         String avatar = (String) body.get("avatar");
@@ -228,7 +233,7 @@ public class AdminUserController {
 
         // 角色解析（issue #3550）：与 createUser 同语义 —— 显式 role 优先，否则 roleIds
         // （角色表主键 ID 列表）取首个解析角色 code。原先 updateUser 完全忽略 roleIds
-        // → 黄金策/前端「改成某角色」HTTP 200 假成功，user.role 与 user_roles 均未变。
+        // → 生意管家/前端「改成某角色」HTTP 200 假成功，user.role 与 user_roles 均未变。
         if (!org.springframework.util.StringUtils.hasText(role)
                 && body.get("roleIds") instanceof List<?> roleIdList && !roleIdList.isEmpty()) {
             String roleId = String.valueOf(roleIdList.get(0));
@@ -300,7 +305,7 @@ public class AdminUserController {
      */
     @AuditLog(action = "delete", resourceType = "employee")
     @DeleteMapping("/{id}")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     public ApiResponse<Void> deleteUser(@PathVariable String id) {
         log.info("删除用户: id={}", id);
         userService.deleteUser(id);
@@ -316,7 +321,7 @@ public class AdminUserController {
      */
     @AuditLog(action = "reset_password", resourceType = "employee")
     @PutMapping("/{id}/reset-password")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     public ApiResponse<Map<String, String>> resetPassword(@PathVariable String id,
                                                            @RequestBody(required = false) Map<String, String> body) {
         String newPassword = null;
@@ -344,7 +349,7 @@ public class AdminUserController {
      */
     @AuditLog(action = "toggle_status", resourceType = "employee")
     @PutMapping("/{id}/status")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     public ApiResponse<Void> toggleUserStatus(@PathVariable String id, @RequestBody Map<String, String> body) {
         String status = body.get("status");
         log.info("切换用户状态: id={}, status={}", id, status);

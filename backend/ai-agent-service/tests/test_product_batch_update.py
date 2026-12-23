@@ -602,7 +602,7 @@ class TestPermissionAndAnnotations:
     def test_permission_code_matches_single_item_write(self, tool):
         """契约 §三：与逐条写同码，**不新开权限面**。"""
         from app.tools.product_update import ProductUpdateTool
-        assert tool.required_permissions == ProductUpdateTool().required_permissions == ["product:create"]
+        assert tool.required_permissions == ProductUpdateTool().required_permissions == ["product:manage"]
         assert not tool.allowed_roles or tool.allowed_roles == ["customer", "admin", "agent", "tenant_admin"]
 
     def test_write_annotations_are_explicit(self, tool):

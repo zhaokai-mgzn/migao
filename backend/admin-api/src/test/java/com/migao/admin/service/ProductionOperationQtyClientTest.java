@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
  *
  * 守三条会被下一位验收者重开的判据：
  *   ① 冻结契约逐字：全路径 {@code POST /api/internal/production/operation-qty} + {@code X-Service-Token}
- *      头 + {@code {positions:[{position_name, operations[], calc_info}]}} 请求体 +
+ *      头 + {@code {positions:[{position_name, operations[], unit_by_operation, calc_info}]}} 请求体 +
  *      {@code {success,data:{positions:[{position_name, qty_by_operation, qty_source_by_operation}]}}} 响应外壳；
  *   ② 解析逐值：{@code qty_by_operation} → BigDecimal、{@code qty_source_by_operation} → 原文；
  *   ③ **fail-closed**（本单要治的缺陷的反面）：未配置 token / 不可达 / {@code success != true} /
@@ -72,6 +72,12 @@ class ProductionOperationQtyClientTest {
         Map<String, Object> position = new LinkedHashMap<>();
         position.put("position_name", "2699系列雪尼尔窗帘面料");
         position.put("operations", List.of("精裁-布", "布三边", "韩褶-布", "外帘装袋"));
+        Map<String, String> units = new LinkedHashMap<>();
+        units.put("精裁-布", "米");
+        units.put("布三边", "米");
+        units.put("韩褶-布", "折");
+        units.put("外帘装袋", "套");
+        position.put("unit_by_operation", units);
         position.put("calc_info", calcInfo);
         return List.of(position);
     }

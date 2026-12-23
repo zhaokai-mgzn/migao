@@ -770,7 +770,7 @@ class AfterSalesTicketServiceTest {
     // ========== Bug修复测试 ==========
 
     @Test
-    @DisplayName("getTicketById — 按ticket_no查询 (兼容黄金策用ticket_no调用detail)")
+    @DisplayName("getTicketById — 按ticket_no查询 (兼容生意管家用ticket_no调用detail)")
     void getTicketById_ByTicketNo() {
         // given: UUID查询返回null, 但ticket_no查询找到记录
         when(afterSalesTicketMapper.selectById("AS-20260704-0001")).thenReturn(null);

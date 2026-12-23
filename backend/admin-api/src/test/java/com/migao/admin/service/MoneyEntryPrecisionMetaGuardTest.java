@@ -149,10 +149,50 @@ class MoneyEntryPrecisionMetaGuardTest {
                 site("com/migao/admin/service/ProductionOperationPositionCommandService.java", "setUnitPrice",
                         Admission.EQUIVALENT_GATED,
                         "部位计件单价走 price() 的 setScale(2, RoundingMode.UNNECESSARY)（填 6.005 直接抛）"),
+                site("com/migao/admin/service/ProductionRouteConditionService.java",
+                        "ProductionOption.builder()", Admission.NO_NEW_INPUT_SOURCE,
+                        "P2a 特殊选项对客价是旧 route rules.customer_unit_price 的库列回读/拆出（NUMERIC(12,2)），"
+                                + "不新增输入源；NULL 仍为未定价"),
+                site("com/migao/admin/service/ProductionRouteConditionService.java",
+                        "ProductionRouteRule.builder()", Admission.NO_NEW_INPUT_SOURCE,
+                        "P2a legacyRules 兼容投影：customer_unit_price 取新特殊选项表的已拆出价（库列回读），"
+                                + "不引入新输入源"),
+                site("com/migao/admin/service/ProductionOptionCatalogService.java",
+                        "ProductionOption.builder()", Admission.NO_NEW_INPUT_SOURCE,
+                        "issue #10393：开租补齐内置目录只写 customerUnitPrice(null)（未定价占位，不引入新输入源）；"
+                                + "外部对客价写面 = 同文件 setCustomerUnitPrice（GATED）"),
+                site("com/migao/admin/service/ProductionOptionCatalogService.java", "setCustomerUnitPrice",
+                        Admission.GATED,
+                        "issue #10393：配置面板对客价经 optionalPrice 的 MoneyScale.requireTwoDecimalsOrNull"
+                                + "（≥ 0、最多两位小数，空 = 未定价）后才落库；规则镜像写回用同一个已准入值"),
+                // issue #10181：工序定义真值源 —— 单价入口在 parsePrice() 走
+                // setScale(2, RoundingMode.UNNECESSARY)（外部输入超两位直接 422）；其余 builder/setter
+                // 写入的值是定义/库列已准入值或 0 常量（版本账与旧镜像均派生化，不引入新输入源）。
+                site("com/migao/admin/service/ProductionOperationDefinitionService.java", "setUnitPrice",
+                        Admission.EQUIVALENT_GATED,
+                        "改价入口 parsePrice() 用 setScale(2, RoundingMode.UNNECESSARY)；NULL 表示未定价"),
+                site("com/migao/admin/service/ProductionOperationDefinitionService.java",
+                        "ProductionOperationDefinition.builder()", Admission.EQUIVALENT_GATED,
+                        "定义行单价来自 parsePrice() 或旧矩阵/旧工序库列回读；同文件已有等价准入"),
+                site("com/migao/admin/service/ProductionOperationDefinitionService.java",
+                        "ProductionOperationDefinitionVersion.builder()", Admission.EQUIVALENT_GATED,
+                        "版本行单价 = 定义行已准入单价（同一笔价，派生化）"),
+                site("com/migao/admin/service/ProductionOperationDefinitionService.java",
+                        "ProductionOperationPosition.builder()", Admission.EQUIVALENT_GATED,
+                        "10 键投影行单价 = 定义行已准入单价（同一笔价，派生化）"),
+                site("com/migao/admin/service/ProductionOperationDefinitionService.java",
+                        "ProductionOperation.builder()", Admission.EQUIVALENT_GATED,
+                        "旧执行兼容镜像单价 = 定义行已准入单价；未定价写 0 只是旧 NOT NULL 兼容列，不参与取价"),
                 site("com/migao/admin/service/ProductionRoutingCommandService.java", "ProductionRouteRule.builder()",
                         Admission.EQUIVALENT_GATED,
                         "特殊选项对客单价经 optionalCustomerPrice 的 setScale(2, UNNECESSARY) 准入"),
 
+                site("com/migao/admin/service/ProductionOperationPositionCommandService.java",
+                        "ProductionOperationPosition.builder()",
+                        Admission.EQUIVALENT_GATED,
+                        "补价目行（issue #9845）：unit_price 只来自 price() 的准入解析 —— "
+                                + "setScale(2, RoundingMode.UNNECESSARY)（超两位直接 422，不静默四舍五入），"
+                                + "与本文件既有的 setUnitPrice 同一范式；写面只有这一处"),
                 site("com/migao/admin/service/ReceiptAllocationService.java", "setAmount", Admission.GATED,
                         "客户收款核销（issue #7370 段 3）：核销金额落库前过 MoneyScale.requireTwoDecimalsOrNull"
                                 + "（超精度输入直接拒，不静默四舍五入）"),
@@ -206,9 +246,6 @@ class MoneyEntryPrecisionMetaGuardTest {
                 site("com/migao/admin/service/FinishedGoodsService.java", "InboundOrderItem.builder()",
                         Admission.NO_NEW_INPUT_SOURCE,
                         "成品入库明细原型（套×部位，V197/#7762）：只写数量 1 / 单位 set，金额与单价留 NULL"),
-                site("com/migao/admin/service/FinishedGoodsService.java", "InboundOrder.builder()",
-                        Admission.NO_NEW_INPUT_SOURCE,
-                        "成品入库单（source=packing）不写任何金额：总额/行金额留 NULL，不引入输入源"),
                 site("com/migao/admin/service/OutboundOrderService.java", "OutboundOrder.builder()",
                         Admission.NO_NEW_INPUT_SOURCE,
                         "出库单总额留 NULL / 由行金额求和（行金额值 = SKU 售价列回读，无外部输入）"),
@@ -336,7 +373,22 @@ class MoneyEntryPrecisionMetaGuardTest {
                         "批次消耗台账的 unitCost 取自批次库列回读值"),
                 site("com/migao/admin/support/fieldtruth/CustomerProfileTruthMask.java", "setTotalRefundAmount",
                         Admission.NO_NEW_INPUT_SOURCE,
-                        "PII 脱敏：把金额置 null，不产生任何金额值")
+                        "PII 脱敏：把金额置 null，不产生任何金额值"),
+                // ── 迁移助手（issue #9761）：历史订单金额来自外部 Excel，落库前逐项准入 ──
+                site("com/migao/admin/service/OrderImportService.java", "setUnitPrice", Admission.GATED,
+                        "历史订单明细单价（外部 Excel 输入）：parseUnitPrice 落库前过 "
+                                + "MoneyScale.requireTwoDecimalsOrNull（超 2 位小数直接拒绝，不静默四舍五入）"),
+                site("com/migao/admin/service/OrderImportService.java", "setTotalAmount", Admission.GATED,
+                        "历史订单总额 = Σ 已准入小计，在 resolveGroups 里再过 "
+                                + "MoneyScale.requireTwoDecimalsOrNull（\"积\" 也可能超精度）"),
+                site("com/migao/admin/service/OrderImportService.java", "setActualAmount", Admission.GATED,
+                        "历史订单实收 = 总额（同一已准入值，不引入新精度）"),
+                site("com/migao/admin/service/OrderImportService.java", "setDiscountAmount",
+                        Admission.NO_NEW_INPUT_SOURCE,
+                        "历史订单恒写 BigDecimal.ZERO（代码常量；本期不迁移优惠）"),
+                site("com/migao/admin/service/OrderImportService.java", "setRefundAmount",
+                        Admission.NO_NEW_INPUT_SOURCE,
+                        "历史订单恒写 BigDecimal.ZERO（代码常量；本期不迁移退款）")
         );
     }
 

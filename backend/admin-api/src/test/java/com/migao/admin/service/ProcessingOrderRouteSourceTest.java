@@ -229,8 +229,8 @@ class ProcessingOrderRouteSourceTest {
         lenient().when(productionOperationQueryService.defaultCraft(TENANT)).thenReturn("韩褶");
         lenient().when(productionOperationQueryService.normalizeOperationName(anyString()))
                 .thenAnswer(inv -> RoutingModelFixture.logicalName(inv.getArgument(0)));
-        lenient().when(productionOperationQueryService.variantNameOf(anyString(), any(), any()))
-                .thenAnswer(inv -> RoutingModelFixture.variantNameOf(
+        lenient().when(productionOperationQueryService.compatibleVariantNameOf(anyString(), any(), any()))
+                .thenAnswer(inv -> RoutingModelFixture.compatibleVariantNameOf(
                         inv.getArgument(0), inv.getArgument(1), inv.getArgument(2)));
     }
 
@@ -381,7 +381,7 @@ class ProcessingOrderRouteSourceTest {
     private static OrderItem fabricItemWithoutProcessingItems(String itemId, String productName, String saleForm) {
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("colorName", "米白");
-        info.put("sellingMethod", "full_roll");
+        info.put("sellingMethod", "bulk_cut");
         if (saleForm != null) {
             info.put("saleForm", saleForm);
         }
@@ -395,7 +395,7 @@ class ProcessingOrderRouteSourceTest {
 
     /**
      * 🔴 <b>真库实证的缺陷形态（issue #4909）</b>：加工单 `JG-20260921-8237`（订单 `20260921973550001`）
-     * 含一件卖布（`saleForm=布料` / `sellingMethod=full_roll` / 10 米）却**零工序**。
+     * 含一件散剪卖布（`saleForm=布料` / `sellingMethod=bulk_cut` / 10 米）却**零工序**。
      *
      * <p>与上面 PG-039 那条的区别就是**红证所在**：PG-039 的夹具把 `配料` 塞进了 `processingItems`，
      * 而真库的卖布行**没有这个键** ⇒ 改前 {@code buildSnapshot} 的 `procs.isEmpty()` 把它整行丢掉
@@ -453,7 +453,7 @@ class ProcessingOrderRouteSourceTest {
      * 反向护栏（issue #4909 的边界；issue #7222 收窄夹具）：**没有**卖布声明、也**没有任何布料专属事实**
      * 的行（普通配件 / 赠品行）⇒ 旧语义逐字不变 —— 无加工项仍不进快照（不成部位、不产工序、也不得凭空生成加工单）。
      *
-     * <p>⚠️ 夹具**不得**再借用「卖布行」的 helper：它带 {@code sellingMethod=full_roll}，
+     * <p>⚠️ 夹具**不得**再借用「卖布行」的 helper：它带 {@code sellingMethod=bulk_cut}，
      * 而 #7222 起那本身就是卖布证据 ⇒ 借用会让本护栏测的其实是卖布单（假绿）。</p>
      */
     @Test
@@ -481,7 +481,7 @@ class ProcessingOrderRouteSourceTest {
 
     /**
      * issue #7222：**客户端漏写 `saleForm`** 的卖布单（API / 米宝 / 回归脚本建的单）——
-     * 行上仍有 `sellingMethod=full_roll`（布料专属事实，UI 只对布料行出「整卷」面板）⇒
+     * 行上仍有 `sellingMethod=bulk_cut`（散剪布料专属事实）⇒
      * 必须进快照、走布料路线、判**出库作业单**。
      *
      * <p>红证：删掉 {@code ProcessingOrderService.isFabricSaleLine} 的兜底分支（退回只认显式
@@ -489,7 +489,7 @@ class ProcessingOrderRouteSourceTest {
      * 且发货守卫也不拦 —— 三段同时静默放行）。</p>
      */
     @Test
-    @DisplayName("PG-088 缺 saleForm、有 sellingMethod=full_roll ⇒ 仍进快照并判出库（API 建单漏写声明）")
+    @DisplayName("PG-088 缺 saleForm、有 sellingMethod=bulk_cut ⇒ 仍进快照并判出库（API 建单漏写声明）")
     void orderWithoutSaleFormButWithSellingMethodStillGetsOutboundJob() {
         stubRoutings();
         AtomicReference<ProcessingOrder> po = stubGenerate(List.of(

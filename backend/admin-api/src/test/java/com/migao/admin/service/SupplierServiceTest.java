@@ -122,6 +122,22 @@ class SupplierServiceTest {
     }
 
     @Test
+    @DisplayName("档案下拉：只映射 id + 名称（档案里其他字段不下送到选择面）")
+    void activeMaterialOptionsExposeOnlyIdAndName() {
+        when(supplierMapper.selectList(any())).thenReturn(java.util.List.of(
+                Supplier.builder().id("sup-1").tenantId(TENANT).name("柯桥××布行")
+                        .status("active").type("material").contactPhone("13900000000").build(),
+                Supplier.builder().id("sup-2").tenantId(TENANT).name("杭州染整一厂")
+                        .status("active").type("material").paymentTermsDays(30).build()));
+
+        java.util.List<SupplierService.SupplierOption> options = supplierService.activeMaterialOptions(TENANT);
+
+        assertThat(options).containsExactly(
+                new SupplierService.SupplierOption("sup-1", "柯桥××布行"),
+                new SupplierService.SupplierOption("sup-2", "杭州染整一厂"));
+    }
+
+    @Test
     @DisplayName("待指派清单：按文本名分组映射（名字 / 单数 / 最近入库日），空值不掉行")
     void unassignedInboundSuppliersMapsRows() {
         // ⚠️ 不能用 Map.of：它不接受 null 值（第二行的 last_inbound_date 就是 null）⇒ 直接在构造时就 NPE。

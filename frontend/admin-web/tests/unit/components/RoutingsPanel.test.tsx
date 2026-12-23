@@ -54,6 +54,14 @@ describe('RoutingsPanel（工艺路线域，issue #6585）', () => {
     expect(screen.getByTestId('routing-name-7')).toHaveTextContent('窗帘工序路线（默认）')
     expect(screen.getByTestId('routing-default-7')).toBeInTheDocument()
     expect(screen.getByTestId('routings-new-route')).toBeInTheDocument()
+    // issue #9851：路线集合语义 —— 无道号 chip / 无上移下移、按钮改「编辑工序」、容器为 <ul>
+    expect(screen.getByTestId('routing-mainline-count-7')).toHaveTextContent('工序 1 道')
+    expect(screen.getByTestId('routing-edit-7')).toHaveTextContent('编辑工序')
+    expect(screen.getByTestId('routing-step-7-1').textContent).toBe('精裁')
+    expect(screen.getByTestId('routing-7').querySelector('ul')?.tagName).toBe('UL')
+    expect(screen.getByTestId('routing-7').querySelector('ol')).toBeNull()
+    expect(screen.queryByTestId(/^routing-draft-(up|down)-/)).toBeNull()
+    expect(screen.getByText(/一条路线 = 一组工序/)).toBeInTheDocument()
   })
 
   it('② embedded：区块标题不渲染，但路线列表 / 新建入口仍在', async () => {

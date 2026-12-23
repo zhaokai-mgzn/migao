@@ -86,6 +86,7 @@ vi.mock('sonner', () => ({
 vi.mock('@/components/orders', () => ({
   OrderProgressSteps: () => <div data-testid="progress-steps" />,
   CloseOrderModal: () => null,
+  VoidOrderModal: () => null,
   LogisticsForm: () => null,
   RefundOrderModal: () => null,
   // 加工单块（issue #7276 的判据 ②/③ 就钉在它身上）
@@ -95,7 +96,6 @@ vi.mock('@/components/orders', () => ({
   ProcessingDoc: () => null,
   SalesDoc: () => null,
   OrderUrgencyPanel: () => null,
-  EditOrderContentModal: () => null,
   PrintDocPreview: () => null,
 }))
 

@@ -35,7 +35,7 @@ export function WorkerBackLink({ testId = 'worker-back' }: Props) {
 
   return (
     <View className='worker-back' data-testid={testId} onClick={goBack}>
-      <Text className='worker-back__chevron'>‹</Text>
+      <View className='worker-back__chevron' />
       <Text className='worker-back__text'>返回</Text>
     </View>
   )

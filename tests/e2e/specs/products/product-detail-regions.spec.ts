@@ -29,7 +29,7 @@ const MOCK_PRODUCT = {
   name: '天鹅绒遮光窗帘',
   sku: 'SKU-DETAIL-001',
   skuCode: 'SKU-DETAIL-001',
-  brand: '观星台',
+  brand: '生意管家',
   categoryName: '窗帘布艺',
   description: '<p>优质天鹅绒材质，遮光率 95% 以上。</p>',
   pricingType: 'per_meter',

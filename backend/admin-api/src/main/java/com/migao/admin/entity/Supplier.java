@@ -49,7 +49,7 @@ public class Supplier {
      * 档案类型（V193，issue #7723）：{@code material} 采购供应商 / {@code processor} 外发加工厂。
      *
      * <p>缺省 {@code material}（存量行全部是采购供应商）—— **不回填、不猜**。消费者 =
-     * 智能派单的「承接方」下拉（只列 {@code processor}）+ 派单写面的类型校验。</p>
+     * 批量派单的「承接方」下拉（只列 {@code processor}）+ 派单写面的类型校验。</p>
      */
     private String type;
 

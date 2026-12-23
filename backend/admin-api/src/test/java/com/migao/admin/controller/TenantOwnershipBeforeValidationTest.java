@@ -117,7 +117,7 @@ class TenantOwnershipBeforeValidationTest extends BaseControllerTest {
         super.baseSetUp();
         ownership = new TenantResourceOwnership(productMapper, categoryMapper, processingItemMapper,
                 processingCategoryMapper, afterSalesTicketMapper, orderQueryService, null, null, workerAdminService, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
         ownership.registerChecks();
     }
 

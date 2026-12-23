@@ -1,5 +1,5 @@
 """
-商品图生成工具（B 端黄金策，只读）——「对**已选商品**生成商品图」
+商品图生成工具（B 端生意管家，只读）——「对**已选商品**生成商品图」
 
 商家说「给这个商品生成一张图 / 做张商品图 / 换张主图 / 出张材质图（工艺图 / 场景图）」时调用：
 取该商品档案里的**主图**做样图，交给既有生图内核
@@ -150,7 +150,7 @@ class ProductImageGenerateTool(BaseTool):
     )
 
     # 与 `GET /api/admin/products/{id}` 的读码逐字同码（与 product_detail / marketing_poster 同族）。
-    required_permissions = ["product:list"]
+    required_permissions = ["product:view"]
     read_only = True
     # 仅 B 端：商品图是商家素材，米宝（顾客）没有这个面。
     c_end_reachable = False

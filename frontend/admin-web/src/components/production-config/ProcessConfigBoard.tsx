@@ -201,13 +201,12 @@ import {
 /**
  * 一条条件的**人话**（issue #4650 阶段 1 —— 用户裁定「移除条件工序规则，这个概念我都难以理解」）。
  *
- * 商家看到的不是「触发类型 / 动作 / 目标工序 / 插入锚点」，而是**这道工序在什么情况下做**：
- * - `insert` + 锚点 ⇒ `工艺 = 韩褶 时插入（在「三边」之后）`；
- * - `insert` 无锚点 ⇒ `… 时插入（追加到末尾）`（**不**渲染成「在「末尾」之后」—— 那是把空值当工序名）；
+ * 商家看到的不是「触发类型 / 动作 / 目标工序 / 优先级」，而是**这道工序在什么情况下做**：
+ * - `insert` ⇒ `工艺 = 韩褶 时做`；
  * - `remove` ⇒ `工艺 = 穿杆 时不做`（#4365 起 `四爪钩` 不再是工艺 ⇒ 例子换成仍存在的 `穿杆`，
  *   它自带两条 `remove` 规则：定型 / 复烫）；
- * - `position`（#4962 加回的部位维）⇒ `部位 = 布帘 时插入（在「三边」之后）` / `部位 = 布帘 时不做`
- *   —— 同一套形态，**只有触发维的名词不同**（既有三档的文案形态一字未动）。
+ * - `position`（#4962 加回的部位维）⇒ `部位 = 布帘 时做` / `部位 = 布帘 时不做`
+ *   —— 同一套形态，**只有触发维的名词不同**（issue #9851 起无锚点 / 无优先级）。
  *
  * 目标工序由**所在抽屉**表达（这一段只列 `operation === 该工序` 的条件）⇒ 话里不重复工序名。
  *
@@ -231,9 +230,7 @@ const conditionText = (rule: RouteRule) => {
   const triggerClause = rule.trigger_kind === 'position' ? '' : `${kind} = ${value}`
   const when = [positionClause, triggerClause].filter(Boolean).join('、') || `${kind} = ${value}`
   if (rule.action === 'remove') return `${when} 时不做`
-  return rule.after_operation
-    ? `${when} 时插入（在「${rule.after_operation}」之后）`
-    : `${when} 时插入（追加到末尾）`
+  return `${when} 时做`
 }
 
 /**
@@ -949,11 +946,11 @@ export default function ProcessConfigBoard({ embedded = false }: { embedded?: bo
   const routingsHint =
     missingBaseRoutes.length > 0
       ? `缺 ${missingBaseRoutes.length} 条基础路线：${missingBaseRoutes.join(' / ')} —— ` +
-        '这两条分别是成品帘加工（布帘 / 纱帘）与卖布单出库作业（裁剪 / 打包）的主线，' +
+        '这两条分别是成品帘加工（布帘 / 纱帘）与卖布单出库作业（裁剪 / 打包）的路线，' +
         '缺了对应形态的订单就没有工序可走。' +
         '这两条是开租时自动生成的种子路线（这里是异常形态）—— 请联系我们核实补齐；也可先用右上「新建路线」手工建一条顶上。'
       : emptyShells.length > 0
-        ? `有 ${emptyShells.length} 条「空壳」路线（主线为空）：该路线命中后一道工序都没有，请点「编辑主线」把工序排进去。`
+        ? `有 ${emptyShells.length} 条「空壳」路线（路线为空）：该路线命中后一道工序都没有，请点「编辑工序」把工序加进去。`
         : ''
   /** 第 ③ 步（默认路线）的文案：没有默认 ⇒ 兜底终点缺失（订单一张加工单也生成不了） */
   const defaultRouteHint =
@@ -997,7 +994,7 @@ export default function ProcessConfigBoard({ embedded = false }: { embedded?: bo
         {!embedded && (
           <div>
             <h1 className="text-xl font-semibold text-neutral-900">工艺配置</h1>
-            <p className="mt-0.5 text-sm text-neutral-500">管理工序与计件单价、工艺路线和算料口径 —— <strong>路线决定订单按哪条主线走</strong></p>
+            <p className="mt-0.5 text-sm text-neutral-500">管理工序与计件单价、工艺路线和算料口径 —— <strong>路线决定订单做哪些工序</strong></p>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">

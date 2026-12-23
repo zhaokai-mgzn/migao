@@ -37,6 +37,10 @@ from app.tools.curtain_calc import (
     derive_plan,
 )
 
+#: 本文件的算例锚 = **显式**卷边 0.3（issue #9861 起产品默认值是 0.03；这批判据钉的是
+#: 「成品高 + 卷边」的几何与拼接规则，与默认值取值无关 ⇒ 显式传入，别让默认值改动改掉它们的口径）。
+CONFIG_03 = {"hem_margin": 0.3}
+
 # 公共算例（真单回归形态）：成品高 2.5 + 上下卷边 0.3 ⇒ need_h = 2.8 米
 H = 2.5
 D = 2.8
@@ -51,7 +55,7 @@ NEED_3_0 = 3.3
 
 def plan(**kwargs):
     """默认算例 + 覆写。"""
-    base = dict(window_height=H, fixed_height_meters=T, door_width=D)
+    base = dict(window_height=H, fixed_height_meters=T, door_width=D, config=CONFIG_03)
     return derive_plan(**{**base, **kwargs})
 
 
@@ -450,7 +454,8 @@ class TestV13SpliceFirstRanking:
     def test_adjudicated_case_picks_fixed_height_over_cheaper_rotated(self):
         """用户裁定原文算例：`economy / 门幅 3.2 / 宽 6.6 双开 / need_h 2.8`。"""
         # T（经济档 46 折）= 0.25×46 + 0.3 = 11.8；门幅 3.2 ⇒ need_h 2.8 ≤ 3.2 ⇒ 候选 1 可行且零拼接
-        p = derive_plan(window_height=2.5, fixed_height_meters=11.8, door_width=3.2)
+        p = derive_plan(window_height=2.5, fixed_height_meters=11.8, door_width=3.2,
+                        config=CONFIG_03)
         assert p["cutting_mode"] == CUTTING_MODE_FIXED_HEIGHT, "无拼接优先 ⇒ 定高买宽可行就用它"
         assert p["splice_times"] == 0 and p["panels"] is None
         assert p["meters"] == pytest.approx(11.8), "既有断言 11.8 不必改（这正是裁定要的效果）"
@@ -651,7 +656,7 @@ class TestLegacySplicePathIsUnified:
 
         plan = resolve_fabric_plan(
             window_height=3.0, fixed_height_meters=1.6, door_widths=[2.8],
-            open_count=1, cutting_mode=CUTTING_MODE_SPLICE,
+            open_count=1, cutting_mode=CUTTING_MODE_SPLICE, config=CONFIG_03,
         )
         # 缺口 0.5 > 0.1（上限）⇒ **不再照接**（旧口径「缺口多大都行」在此结论相反）
         assert plan["splice"] is False
@@ -665,9 +670,10 @@ class TestLegacySplicePathIsUnified:
 
         legacy = resolve_fabric_plan(
             window_height=3.0, fixed_height_meters=1.6, door_widths=[2.8],
-            open_count=1, cutting_mode=CUTTING_MODE_SPLICE,
+            open_count=1, cutting_mode=CUTTING_MODE_SPLICE, config=CONFIG_03,
         )
-        modern = derive_plan(window_height=3.0, fixed_height_meters=1.6, door_width=2.8)
+        modern = derive_plan(window_height=3.0, fixed_height_meters=1.6, door_width=2.8,
+                             config=CONFIG_03)
         assert modern["join_height_m"] is None, "新口径：缺口 0.5 > 0.1 ⇒ 不得判接高"
         assert legacy["meters"] == pytest.approx(3.3), "旧通路（统一后）：缺口超限 ⇒ 倒幅 3.3 米"
         assert modern["meters"] == pytest.approx(3.3), "新口径：倒幅（P=1）按幅长 3.3 米买 ⇒ 1 幅"
@@ -679,9 +685,10 @@ class TestLegacySplicePathIsUnified:
 
         legacy = resolve_fabric_plan(
             window_height=2.6, fixed_height_meters=1.6, door_widths=[2.8],
-            open_count=1, cutting_mode=CUTTING_MODE_SPLICE,
+            open_count=1, cutting_mode=CUTTING_MODE_SPLICE, config=CONFIG_03,
         )
-        modern = derive_plan(window_height=2.6, fixed_height_meters=1.6, door_width=2.8)
+        modern = derive_plan(window_height=2.6, fixed_height_meters=1.6, door_width=2.8,
+                             config=CONFIG_03)
         assert legacy["splice"] is True, "缺口 0.1 ≤ 0.1 ⇒ 接高"
         assert legacy["meters"] == pytest.approx(1.6), "接高不参与算料 ⇒ 仍是 T"
         assert modern["join_height_m"] == pytest.approx(0.1)

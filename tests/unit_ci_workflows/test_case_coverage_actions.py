@@ -186,9 +186,9 @@ class TestUncoveredActionsAreReportedNotBlocking:
         rep = _rep([_case("T-15", expectations=[{"tool": "order_manage",
                                                  "args": {"action": "cancel"}}])],
                    tools={"order_manage"})
-        text = render_action_gaps(rep, "B 端黄金策")
+        text = render_action_gaps(rep, "B 端生意管家")
         assert "只报告不阻塞" in text and "update_status" in text
-        assert "order_manage" in render_action_gaps(rep, "B 端黄金策", md=True)
+        assert "order_manage" in render_action_gaps(rep, "B 端生意管家", md=True)
 
     def test_render_is_empty_without_action_dimension(self):
         """该端一个 action 维度都没有 → 渲染器返回空串（不往报告里塞空标题）。"""
@@ -256,7 +256,7 @@ class TestRepoActionLevelJudgement:
     def test_repo_reports_action_gaps_including_known_precedents(self):
         rep = _rep(self.cases)
         pairs = set(rep.action_uncovered)
-        # ⚠️ 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）：先例**整组换锚** ——
+        # ⚠️ 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）：先例**整组换锚** ——
         # 原三条先例（`customer_manage/create_tag`、`processing_item_manage/create_category`、
         # `order_manage/update_status`）断言的 action **已从工具源码删除 / 工具已从 B 端解绑**
         # ⇒ 它们不再是"未覆盖的 action"，继续钉着只会让本判据恒红。换用的四条全部是**当前真实**

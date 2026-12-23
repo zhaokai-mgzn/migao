@@ -986,6 +986,55 @@ def test_refresh_script_turns_red_green_end_to_end(anchor_env: dict):
     assert "✅ 活锚新鲜" in after.stdout
 
 
+def test_refresh_selfcheck_in_presets_subdir_layout_derives_anchor_base(tmp_path: Path):
+    """#9493：预设仓是 `presets/<name>/` 布局时，refresh 末尾的自检必须绿。
+
+    改前 refresh 硬编码 `--anchor-base .agent-presets/migao` ⇒ 覆盖了判定本体「按活锚 realpath 推导」，
+    去基线仓里一个不存在的目录找内容 ⇒ 0 个文件 ⇒ `exit 3 无法判定`（假红）。
+    """
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    seed = tmp_path / "seed"
+    _init_repo(seed)
+    # 现行布局：preset 内容在 presets/migao-dev/（不是仓根）
+    preset_dir = seed / "presets" / "migao-dev"
+    _write_preset_skill(preset_dir, "1.28.0")
+    (preset_dir / PRESET_YML_IN_PRESET).write_text("name: migao\n", encoding="utf-8")
+    _git(seed, "add", "-A")
+    _git(seed, "commit", "-q", "-m", "c1 v1.28.0")
+    c1 = _git(seed, "rev-parse", "HEAD").stdout.strip()
+    _git(seed, "remote", "add", "origin", str(origin))
+    _git(seed, "push", "-q", "origin", "main")
+    _write_preset_skill(preset_dir, "1.29.0", filler=2)
+    _git(seed, "add", "-A")
+    _git(seed, "commit", "-q", "-m", "c2 v1.29.0")
+    _git(seed, "push", "-q", "origin", "main")
+
+    baseline = tmp_path / "baseline"
+    _git(tmp_path, "clone", "-q", str(origin), str(baseline))
+    mirror = tmp_path / "mirror"
+    _git(tmp_path, "clone", "-q", str(origin), str(mirror))
+    _git(mirror, "config", "user.email", "fixture@example.com")
+    _git(mirror, "config", "user.name", "fixture")
+    _git(mirror, "checkout", "-q", "--detach", c1)
+
+    env = {
+        **os.environ,
+        "MIGAO_PRESET_MIRROR": str(mirror),
+        "MIGAO_PRESET_BASELINE": str(mirror),
+        "MIGAO_PRESET_REPO_URL": str(origin),
+        "MIGAO_PRESET_LIVE": str(mirror / "presets" / "migao-dev"),
+    }
+    proc = subprocess.run(
+        ["bash", str(REFRESH_SH), "--mirror", str(mirror)],
+        capture_output=True, text=True, env=env,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "活锚自愈完成" in proc.stdout
+    assert "逐字节一致" in proc.stdout and "（0 个文件）" not in proc.stdout
+    assert _git(mirror, "rev-parse", "HEAD").stdout.strip() == _git(seed, "rev-parse", "HEAD").stdout.strip()
+
+
 def test_refresh_refuses_worktree_as_mirror(anchor_env: dict, tmp_path: Path):
     """红证（#3956 教训固化成判据）：镜像**不是独立克隆**（是某仓库的 worktree）⇒ 拒绝刷新。
 

@@ -143,8 +143,8 @@ class TestCuttingModeConflictNotice:
     """判据 1 / 2：几何矛盾 ⇒ 显式告知「系统实际会按哪种算」（裁定 C，**保留**）。"""
 
     def test_conflict_when_geometry_disagrees(self):
-        # 2.6 + 0.3 = 2.9 > 2.8 ⇒ 引擎的几何分支会走定宽买高，而商家选了定高买宽
-        notices = _notices(window_height=2.6, fabric_width=2.8, cutting_mode=FIXED_HEIGHT)
+        # 2.8 + 0.03 = 2.83 > 2.8（默认卷边 0.03，issue #9861）⇒ 引擎走定宽买高，而商家选了定高买宽
+        notices = _notices(window_height=2.8, fabric_width=2.8, cutting_mode=FIXED_HEIGHT)
         assert _kinds(notices) == ["cutting-mode-conflict"]
         reason = _reason(notices, "cutting-mode-conflict")
         assert "超过" in reason and FIXED_WIDTH in reason and FIXED_HEIGHT in reason
@@ -161,7 +161,7 @@ class TestCuttingModeConflictNotice:
     def test_hem_margin_from_tenant_config_flips_the_verdict(self):
         """🔴 判据 1（核心）：租户把卷边调小 ⇒ 同输入不再矛盾。
 
-        红证：提示读模块常量 0.3 ⇒ 2.6 + 0.3 = 2.9 > 2.8 ⇒ 仍报矛盾 ⇒ 必红。
+        红证：提示读模块常量（现 0.03）⇒ 2.6 + 0.03 ≤ 2.8 ⇒ 漏报矛盾 ⇒ 必红。
         """
         notices = _notices(
             window_height=2.6, fabric_width=2.8, cutting_mode=FIXED_HEIGHT,
@@ -183,7 +183,7 @@ class TestCuttingModeConflictNotice:
     def test_conflict_does_not_claim_the_page_computed_it(self):
         # 判定已搬到服务端 ⇒ 文案不得再说「**本页**按本 SKU 门幅判」（那是前端口径的残留）
         reason = _reason(
-            _notices(window_height=2.6, fabric_width=2.8, cutting_mode=FIXED_HEIGHT),
+            _notices(window_height=2.8, fabric_width=2.8, cutting_mode=FIXED_HEIGHT),
             "cutting-mode-conflict",
         )
         assert "本页" not in reason
@@ -205,7 +205,7 @@ class TestNoticesDoNotChangeFeatures:
     """判据 5：提示**不是特征** —— 不进 `AUTO_FEATURE_NAMES`、不进组合键、不改判定。"""
 
     def test_notice_kinds_are_not_feature_names(self):
-        notices = _notices(window_height=2.6, fabric_width=2.8, cutting_mode=FIXED_HEIGHT)
+        notices = _notices(window_height=2.8, fabric_width=2.8, cutting_mode=FIXED_HEIGHT)
         assert _kinds(notices) == ["cutting-mode-conflict"]
         names = {f["name"] for f in curtain_calc.detect_auto_features(
             window_width=6.5, window_height=4.5, cutting_mode=FIXED_WIDTH)}

@@ -54,6 +54,16 @@ const QUANTITY_TOKEN = /(\d+(?:\.\d+)?)\s*(?:米|m|件|套|个|幅)/g
 /** 候选条数上限（给用户挑的清单要短；排序见 `matchLineCandidates`） */
 const CANDIDATE_LIMIT = 3
 
+/**
+ * 图上那一行的原文若与所选商品名**不同**（如带房间前缀「客厅 星空全遮光窗帘」），
+ * 返回要留在行部位备注里的文案（#9688 D-3）；否则 `undefined`（不乱写备注）。
+ */
+export function originalLineRemarkOf(entryName: string, pickedName: string): string | undefined {
+  const a = String(entryName ?? '').trim()
+  const b = String(pickedName ?? '').trim()
+  return a && a !== b ? `图上：${a}` : undefined
+}
+
 /** 取「有值」字段的值（空值 / 缺字段 ⇒ `''`；口径同 `image-recognize.ts`） */
 function valueOf(fields: RecognizedField[], key: string): string {
   const hit = (fields || []).find((f) => f.key === key)
@@ -72,6 +82,12 @@ function positiveNumber(raw: string): number | null {
 export interface DetailEntry {
   /** 条目原文（一字不差，展示给商家核对） */
   name: string
+  /**
+   * 这一行图上写明的**帘宽 / 帘高**（米；issue #9677）—— 只有多行单（`line_items`）才有；
+   * `null` = 没写 / 看不清（**不猜**：方向不明时内核已把两格都留空）。
+   */
+  width: number | null
+  height: number | null
   /** 数量：**只有整张图只有一条明细时**才敢认（多条明细 + 一个数量 = 无从对应 ⇒ `null`，不猜） */
   quantity: number | null
   /** 图上写的价（如 `120元`）—— **复核提示**，绝不进单价（判据 6） */
@@ -90,10 +106,36 @@ export interface DetailEntry {
  * ⚠️ 数量**不逐条猜**：多条明细时 `quantity` 一律为 `null`（⇒ 建行按 1，由商家在行上核对）。
  * 逐条从名称里抠数字看似聪明，但 `2.8米` 可能是宽、`8米` 可能是量、`120元` 是价 —— 认错就是钱错。
  */
-export function parseDetailEntries(fields: RecognizedField[]): DetailEntry[] {
+/** 多行单的一行（与 ai-agent `line_items` / 前端 `PageFillLineItem` 同形；只在结构上依赖） */
+export interface RecognizedLineItem {
+  name: string
+  quantity?: string | null
+  width?: string | null
+  height?: string | null
+}
+
+export function parseDetailEntries(
+  fields: RecognizedField[],
+  lineItems?: ReadonlyArray<RecognizedLineItem> | null,
+): DetailEntry[] {
+  // 多行单（issue #9677）：行级结构**优先于**扁平 `items` 串 —— 它带每行自己的数量 / 尺寸。
+  // 没名字的行直接丢掉（内核已丢一次；这里是消费侧的第二道形状守卫）。
+  const rows = (lineItems ?? []).filter(
+    (row) => row && typeof row.name === 'string' && row.name.trim() !== '',
+  )
+  if (rows.length > 0) {
+    return rows.map((row) => ({
+      name: row.name.trim(),
+      quantity: positiveNumber(String(row.quantity ?? '')),
+      priceHint: priceHintOf(row.name),
+      width: positiveNumber(String(row.width ?? '')),
+      height: positiveNumber(String(row.height ?? '')),
+    }))
+  }
+
   const raw = valueOf(fields, 'items')
   // 未采纳的「参考」原文（issue #6529）：值**不采纳**（不填表、不进备注），但**照旧查目录** ——
-  // 否则商家听不到「图上写的型号在目录里查不到」（同图黄金策会话说得出、页面却沉默）。
+  // 否则商家听不到「图上写的型号在目录里查不到」（同图生意管家会话说得出、页面却沉默）。
   const referenceOnly = raw === ''
   const text = raw || referenceOf(fields, 'items')
   if (text === '') return []
@@ -109,6 +151,8 @@ export function parseDetailEntries(fields: RecognizedField[]): DetailEntry[] {
     name,
     quantity,
     priceHint: priceHintOf(name),
+    width: null,
+    height: null,
     ...(referenceOnly ? { referenceOnly: true } : {}),
   }))
 }
@@ -128,6 +172,61 @@ export function priceHintOf(name: string): string | null {
   return m ? m[0] : null
 }
 
+/**
+ * **货号归一**（issue #9665）：供应商 / 老系统写 `2659-4`，本系统存 `2659-04` —— 两者是
+ * **同一个型号**。归一只做无损动作：小写 + 去分隔符 + 数字段去前导零；
+ * **不**补零、**不**换分隔符（同识别内核「替 OCR 改字比不改更危险」的口径）。
+ */
+export function skuCodeKeyOf(skuCode: string | null | undefined): string {
+  return String(skuCode ?? '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .map((segment) => (/^\d+$/.test(segment) ? String(Number(segment)) : segment))
+    .join('')
+}
+
+/** 检索关键词的分段符（空白 / 中英文标点）—— 与条目原文的顿号分隔**不是**同一件事 */
+const KEYWORD_SEGMENT = /[\s,，、;；:：/\\|()（）\[\]【】{}<>《》·]+/
+/** 纯数字 / 尺寸残留段（`2.8`、`6`）—— 查不出商品，只会把全量目录捞回来 */
+const NUMERIC_SEGMENT = /^[\d.]+$/
+
+/**
+ * 识别条目 → 目录**检索关键词**（issue #9665）。按优先级返回（最多 2 个，页面依次试）。
+ *
+ * 为什么不能把条目原文直接当 keyword：图上写的是「雪尼尔遮光窗帘 客厅 6米」，而目录检索是
+ * `name LIKE %kw% OR sku_code LIKE %kw%` —— 整串（含房间 / 数量）几乎必然 0 命中 ⇒
+ * 面板只剩「都不是」，商家读到的是「目录里没有这个商品」（假否定）。
+ *
+ * 三条规则：
+ * 1. **先剔**图上写的价（`120元/米`）与带单位的量（`6米`）—— 它们是复核提示 / 订单数量，
+ *    不是商品标识（复用 {@link priceHintOf} 的同一份正则，不另写第二套）；
+ * 2. 按空白 / 标点切成**语义段**，**最长段优先**（最可能是品名本体或型号）；
+ * 3. 纯数字段丢掉（见 {@link NUMERIC_SEGMENT}）。
+ * 干净条目（`2698-11` / `C31` / 单个品名）⇒ 只有一个关键词，与改前**逐字同口径**。
+ */
+export function searchKeywordsOf(name: string): string[] {
+  const raw = String(name ?? '').trim()
+  if (raw === '') return []
+  const stripped = raw.replace(PRICE_HINT, ' ').replace(QUANTITY_TOKEN, ' ').trim()
+  const cleaned = (stripped || raw)
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s()（）\[\]【】]+|[\s()（）\[\]【】]+$/g, '')
+    .trim()
+  const segments = cleaned
+    .split(KEYWORD_SEGMENT)
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.length >= 2 && !NUMERIC_SEGMENT.test(segment))
+    .sort((a, b) => b.length - a.length)
+  const keywords: string[] = []
+  for (const keyword of [...segments, cleaned]) {
+    if (keyword.length < 2 || keywords.includes(keyword)) continue
+    keywords.push(keyword)
+    if (keywords.length >= 2) break
+  }
+  return keywords
+}
+
 /** 匹配用的文本：**剔除图上写的价与带单位的量**，只留名称本体（否则「120元米」也参与相似度） */
 function matchText(name: string): string {
   return name
@@ -141,6 +240,11 @@ function matchText(name: string): string {
 export interface LineCatalogProduct {
   id: string
   name: string
+  /**
+   * 货号 / 型号（`products.sku_code`）—— 目录的**第三个身份键**（issue #9665）。
+   * 图上手写单里最常见的恰恰是型号（`2659-4`），只比商品名会把它判成「目录里没有」。
+   */
+  skuCode?: string | null
   specifications?: Record<string, string>
   categoryName?: string
 }
@@ -162,6 +266,21 @@ function nameSimilarity(a: string, b: string): { score: number; common: number; 
   for (const ch of setA) if (setB.has(ch)) common += 1
   const union = setA.size + setB.size - common
   return { score: union === 0 ? 0 : common / union, common, union }
+}
+
+/**
+ * **货号命中**（issue #9665）：型号是目录的身份键，与名称 / 规格 / 分类并列。
+ *
+ * 为什么需要它：图上写 `2659-4` 时后端按 `sku_code` 能查到商品，但候选打分只比商品名
+ * （内部商品名是「奶油风纯色遮光窗帘」）⇒ 零重合 ⇒ 商家看到的仍是「目录里没有」。
+ * ⚠️ **短货号不参与**（`28` / `1` 会把半个目录拽进来）：归一后 ≥3 位才比对。
+ */
+function skuHits(entryName: string, product: LineCatalogProduct): string[] {
+  const entryKey = matchText(entryName)
+  const code = skuCodeKeyOf(product.skuCode)
+  if (code.length < 3 || entryKey.length < 3) return []
+  if (!entryKey.includes(code) && !code.includes(entryKey)) return []
+  return [`货号命中：${String(product.skuCode).trim()}`]
 }
 
 /** 规格 / 分类命中（条目名里出现了目录里登记的那个值 ⇒ 说明商家写的就是它） */
@@ -193,8 +312,11 @@ export function matchLineCandidates(
     if (entryText === '' || productText === '') continue
     const { score: similarity, common, union } = nameSimilarity(entryText, productText)
     const contained = entryText.includes(productText) || productText.includes(entryText)
-    const hits = specHits(entry.name, product)
-    const score = similarity + (contained ? 0.35 : 0) + hits.length * 0.2
+    // 货号命中排在理由最前：它是**最硬**的身份证据（图上写的就是这个型号），
+    // 而名称重合率对「型号 vs 内部商品名」本来就量不出来。
+    const hits = [...skuHits(entry.name, product), ...specHits(entry.name, product)]
+    const skuHit = hits.length > 0 && hits[0].startsWith('货号命中')
+    const score = similarity + (contained ? 0.35 : 0) + hits.length * 0.2 + (skuHit ? 0.6 : 0)
     if (score <= 0) continue // 一个字都不重合 ⇒ **不给候选**（不硬凑）
     const similarityText = contained
       ? `名称包含「${product.name}」`
@@ -285,6 +407,11 @@ export interface RecognizedLineSku {
 export interface RecognizedLinePatch {
   quantity: number
   unitPrice: number
+  /** 这一行图上写明的帘宽 / 帘高（米）；`null` = 没写（不猜）—— 建行时直接落进行状态 */
+  width: number | null
+  height: number | null
+  /** 尺寸徽标键（只有图上真的写了的维度才登记）—— 与手工填的尺寸区分开 */
+  recognizedSizeKeys: string[]
   selectedColorId: string | null
   selectedSku: RecognizedLineSku | null
   /** 来源标记（判据 3）：识别建的行 ≠ 手填的行 —— 徽标口径 = `[图片识别]` */
@@ -311,6 +438,13 @@ export function recognizedLinePatchOf(
   return {
     // 数量：识别只提供输入，**不猜**（多条明细时 `entry.quantity` 为 null ⇒ 1）
     quantity: entry.quantity ?? 1,
+    // 尺寸（issue #9677）：只有该行图上写明了才落值；徽标与值同源（没值就不标）
+    width: entry.width,
+    height: entry.height,
+    recognizedSizeKeys: [
+      entry.width !== null ? 'curtain_width' : null,
+      entry.height !== null ? 'curtain_height' : null,
+    ].filter((key): key is string => key !== null),
     // 单价：**只来自所选 SKU**（判据 6）
     unitPrice: sku ? Number(sku.price) || 0 : 0,
     selectedColorId: sku ? sku.colorId : null,

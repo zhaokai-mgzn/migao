@@ -58,11 +58,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MainlineOperationReferenceTest {
 
     /**
-     * 规范窗帘主线（**10 道**）= `V88`/`V89` 之后的终态
-     * （`ProductionSeedTemplateService.ROUTE_MAINLINE_STEPS` / `schema.sql` 逐字一致）。
+     * 规范窗帘主线（**9 道**；定型已由 issue #10372 改为 `加工项=定型` 触发，不再在主线上）
+     * = `V88`/`V89` 之后的终态（`ProductionSeedTemplateService.ROUTE_MAINLINE_STEPS` / `schema.sql` 逐字一致）。
      */
     private static final List<String> CURTAIN_MAINLINE = List.of(
-            "精裁", "三边", "熨烫", "定型", "复烫", "车被",
+            "精裁", "三边", "熨烫", "复烫", "车被",
             "外帘打卷", "打包", "外帘装袋", "外帘发货");
 
     /** 窗帘路线模板的适用帘种（`V71`/`V72`/`V89` 种子：三部位共用一条主线）。 */

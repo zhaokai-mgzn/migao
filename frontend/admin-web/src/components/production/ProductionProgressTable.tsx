@@ -4,6 +4,7 @@ import StatusBadge from '@/components/ui/StatusBadge'
 import { chipToneClasses } from '@/lib/status-chip'
 // 工序显示名的**唯一**口径（issue #4621）：逻辑名 · 部位 —— 本表**不得**直接渲染变体名
 import { operationDisplayName } from '@/lib/operation-display'
+import { reportTimeText } from '@/lib/operation-list'
 import { PRICING_ENTRY_HREF } from '@/components/production/UnpricedNotice'
 import Link from 'next/link'
 import type { ProductionPosition } from '@/types'
@@ -130,13 +131,14 @@ export default function ProductionProgressTable({ positions, className }: Produc
                       <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">状态</th>
                       <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">已完成数量</th>
                       {/* 报工三态（issue #7140，**只加不改**）：合格 / 返工 / 报废 —— 这三列此前只出现在
-                          黄金策的读面（agent worklog）⇒ 商家在生意管家上看不到「返工了多少、报废了多少」。
+                          生意管家的读面（agent worklog）⇒ 商家在生意管家上看不到「返工了多少、报废了多少」。
                           🔴 返工 / 报废**既不推进进度也不计件**（既有口径）⇒ 它们与「已完成数量」不同列、
                           也不参与任何合计（避免被读成「已完成 = 合格 + 返工 + 报废」）。 */}
                       <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">合格</th>
                       <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">返工</th>
                       <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">报废</th>
                       <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">报工人</th>
+                      <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">报工时间</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -149,7 +151,6 @@ export default function ProductionProgressTable({ positions, className }: Produc
                           className="border-b border-neutral-100 last:border-b-0"
                         >
                           <td className="px-4 py-3">
-                            <span className="mr-2 text-xs text-neutral-400">{op.seq ?? ''}</span>
                             <span className="text-neutral-900">{operationDisplayName(op)}</span>
                           </td>
                           <td className="px-4 py-3 text-neutral-600" data-testid="op-group">
@@ -208,6 +209,11 @@ export default function ProductionProgressTable({ positions, className }: Produc
                           {/* 报工人（issue #4309）：后端 workers 已去重/排序/折「未署名」；无报工 ⇒ 「—」 */}
                           <td className="px-4 py-3 text-neutral-600" data-testid="op-workers">
                             {op.workers?.join('、') || '—'}
+                          </td>
+                          {/* 报工时间（issue #10271）：最近一次 normal 报工的时刻（YYYY-MM-DD HH:mm）；
+                              无报工 / 缺键 ⇒ 「—」（不编造）。 */}
+                          <td className="px-4 py-3 text-neutral-600 whitespace-nowrap" data-testid="op-reported-at">
+                            {reportTimeText(op.reported_at) || '—'}
                           </td>
                         </tr>
                       )

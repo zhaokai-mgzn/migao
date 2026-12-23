@@ -1,14 +1,17 @@
+@use "../../../styles/variables.scss" as *;
+
+// 加工单详情（移动端）—— 2026-12-18（issue #10073）：色值 / 圆角 / 卡片边界统一走 `variables.scss`。
 .order-detail {
   min-height: 100vh;
   padding: 24px;
-  background: #faf7f2;
+  background: $bg-secondary;
   box-sizing: border-box;
 
   &__hint {
     display: block;
     padding: 32px 8px;
     font-size: 28px;
-    color: #625545;
+    color: $text-secondary;
     line-height: 1.6;
   }
 
@@ -19,43 +22,48 @@
   }
 
   &__retry {
+    width: auto;
+    white-space: nowrap;
     margin: 8px 0 0;
     padding: 0 48px;
     height: 88px;
     line-height: 88px;
     font-size: 32px;
-    color: #3a4e75;
-    background: #ffffff;
-    border: 2px solid #3a4e75;
-    border-radius: 12px;
+    color: $primary-color;
+    background: $bg-primary;
+    border: 2px solid $primary-color;
+    border-radius: $radius-md;
   }
 
   &__card {
     margin-bottom: 24px;
     padding: 24px 28px;
-    background: #ffffff;
-    border-radius: 16px;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
+    box-shadow: $shadow-card;
   }
 
   &__row {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
+    gap: 24px;
     padding: 12px 0;
   }
 
   &__label {
     flex: 0 0 auto;
-    margin-right: 24px;
     font-size: 28px;
-    color: #625545;
+    color: $text-secondary;
   }
 
   &__value {
     flex: 1 1 auto;
+    min-width: 0;
     text-align: right;
     font-size: 32px;
-    color: #312c26;
+    color: $text-primary;
     word-break: break-all;
   }
 
@@ -63,27 +71,27 @@
     display: block;
     font-size: 32px;
     font-weight: 600;
-    color: #312c26;
+    color: $text-primary;
   }
 
   &__progress {
     display: block;
     margin-top: 12px;
     font-size: 28px;
-    color: #3a4e75;
+    color: $primary-color;
   }
 
   &__position {
     margin-top: 20px;
     padding-top: 16px;
-    border-top: 2px solid #f2ede5;
+    border-top: 1px solid $border-color;
   }
 
   &__position-name {
     display: block;
     font-size: 30px;
     font-weight: 600;
-    color: #312c26;
+    color: $text-primary;
   }
 
   /* 「商品与加工信息」块（issue #6901 包 B）：抬头下的一句用途说明，然后是逐部位若干行。
@@ -92,7 +100,7 @@
     display: block;
     margin-top: 8px;
     font-size: 26px;
-    color: #625545;
+    color: $text-secondary;
   }
 
   &__operation {
@@ -102,14 +110,14 @@
   &__operation-name {
     display: block;
     font-size: 30px;
-    color: #312c26;
+    color: $text-primary;
   }
 
   &__operation-meta {
     display: block;
     margin-top: 4px;
     font-size: 26px;
-    color: #625545;
+    color: $text-secondary;
   }
 
   /* 「卡在哪」块（issue #6597）：读数全部来自服务端，这里只管排版 ——
@@ -118,7 +126,7 @@
     display: block;
     margin-top: 8px;
     font-size: 26px;
-    color: #625545;
+    color: $text-secondary;
     line-height: 1.6;
   }
 
@@ -126,21 +134,22 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
+    gap: 16px;
     margin-top: 12px;
   }
 
   &__stuck-op {
     flex: 1 1 auto;
-    margin-right: 16px;
+    min-width: 0;
     font-size: 30px;
-    color: #312c26;
+    color: $text-primary;
     word-break: break-all;
   }
 
   &__stuck-wait {
     flex: 0 0 auto;
     font-size: 28px;
-    color: #dc2626;
+    color: $error-color;
     white-space: nowrap;
   }
 }

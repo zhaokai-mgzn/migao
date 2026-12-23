@@ -6,6 +6,7 @@ import com.migao.admin.mapper.InboundLabelMapper;
 import com.migao.admin.mapper.ProductMapper;
 import com.migao.admin.service.AuditLogService;
 import com.migao.admin.service.InboundLabelService;
+import com.migao.admin.service.PrintedCodeFallback;
 import com.migao.admin.service.InboundOrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,7 +68,7 @@ class InboundLabelShortLinkControllerTest {
         inboundLabelService = new InboundLabelService(
                 inboundLabelMapper, inboundOrderService, productMapper, auditLogService);
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new InboundLabelShortLinkController(inboundLabelService))
+                .standaloneSetup(new InboundLabelShortLinkController(inboundLabelService, new PrintedCodeFallback("")))
                 .build();
     }
 
@@ -151,5 +152,32 @@ class InboundLabelShortLinkControllerTest {
     private static InboundLabel revokedLabel(String code) {
         return InboundLabel.builder().id("label-1").tenantId(TENANT).inboundOrderId("order-1")
                 .inboundItemId(1L).shortCode(null).revokedCode(code).printCount(1).deleted(0).build();
+    }
+
+    @Test
+    @DisplayName("兜底（issue #9888）：本库未知 + 形态合法 + 配了兜底源 ⇒ 302 到生产 /i/ 同码")
+    void unknownValidCodeRedirectsToConfiguredFallback() throws Exception {
+        when(inboundLabelMapper.selectByCode(anyString())).thenReturn(null);
+        MockMvc withFallback = MockMvcBuilders.standaloneSetup(new InboundLabelShortLinkController(
+                inboundLabelService, new PrintedCodeFallback("https://app.cytda.com/"))).build();
+
+        withFallback.perform(get("/i/" + CODE))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "https://app.cytda.com/i/" + CODE));
+    }
+
+    @Test
+    @DisplayName("兜底边界：形态不合法 / 已撤销不得转发")
+    void fallbackNeverHidesMalformedOrRevoked() throws Exception {
+        when(inboundLabelMapper.selectByCode(anyString())).thenReturn(null);
+        MockMvc withFallback = MockMvcBuilders.standaloneSetup(new InboundLabelShortLinkController(
+                inboundLabelService, new PrintedCodeFallback("https://app.cytda.com"))).build();
+
+        withFallback.perform(get("/i/abc")).andExpect(status().isNotFound());
+
+        when(inboundLabelMapper.selectByCode(REVOKED_CODE)).thenReturn(revokedLabel(REVOKED_CODE));
+        withFallback.perform(get("/i/" + REVOKED_CODE))
+                .andExpect(status().isGone())
+                .andExpect(header().doesNotExist("Location"));
     }
 }

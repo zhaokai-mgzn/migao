@@ -2,7 +2,7 @@
 /**
  * 工人**拍照发货**服务层的判据（issue #6761；服务 = `src/services/workerShipmentService.ts`）
  *
- * 三条不能破的纪律（沿用 #5648 已落码的口径，见 `frontend/worker-h5/src/shipment.mjs` 的注释；
+ * 三条不能破的纪律（沿用 #5648 已落码的口径，见 `frontend/bmini-app/report-h5/src/shipment.mjs` 的注释；
  * 本包**只读参考**它，绝不 import 跨包文件 —— 跨包静态 import 会让部署构建上下文红，见 #6744/#6745）：
  *
  * | # | 判据 | 红证（怎么让它单独变红） |
@@ -34,11 +34,8 @@ import { WORKER_SESSION_HEADER, clearWorkerSession, setWorkerSessionId } from '.
 
 /** 后端 `ImageRecognitionClient.ImageRecognitionResult` 的形状：`{target_type, fields[], degraded}` */
 const FIELDS = [
-  { key: 'order_no', label: '订单号', value: 'ORD-20260926-0001', source: '[图片识别]' },
-  { key: 'product_name', label: '商品名称', value: '遮光布', source: '[图片识别]' },
-  { key: 'quantity', label: '数量', value: null, source: '[图片识别]', reason: '图上没有写明数量' },
-  { key: 'width', label: '宽', value: '', source: '[图片识别]', reason: '方向不明、不猜顺序' },
-  { key: 'height', label: '高', value: '2.4', source: '[图片识别]' },
+  { key: 'order_no', label: '订单号', value: '20261217324790001', source: '[图片识别]' },
+  { key: 'tracking_no', label: '货运单号', value: null, source: '[图片识别]', reason: '图上没有运单号' },
 ]
 
 function ok(data: any = {}) {
@@ -63,7 +60,8 @@ describe('拍照发货服务：端点与字段面逐字同名（后端 WorkerShi
       detail: '/api/worker/shipment/orders/{orderId}',
     })
     // 识别字段面与后端 `app/vision/targets.py` 的 shipment target 逐字同名
-    expect(SHIPMENT_FIELD_KEYS).toEqual(['order_no', 'product_name', 'quantity', 'width', 'height'])
+    // 2026-12-18（issue #10104）：发货侧只认成品出库单的订单号 + 物流面单的货运单号
+    expect(SHIPMENT_FIELD_KEYS).toEqual(['order_no', 'tracking_no'])
     // 幂等头名与后端 `ClientRequestIdService.HEADER` 逐字同名
     expect(SHIPMENT_IDEMPOTENCY_HEADER).toBe('X-Client-Request-Id')
   })
@@ -194,12 +192,11 @@ describe('拍照发货服务：识别候选 ⇒ 不预填（不确定的格子�
   it('S4 🔴 null / 空串 ⇒ 空串（**不是** 0、不是猜测值）', () => {
     const draft = prefillFromRecognition(FIELDS)
 
-    expect(draft.orderNo).toBe('ORD-20260926-0001')
-    expect(draft.productName).toBe('遮光布')
+    expect(draft.orderNo).toBe('20261217324790001')
+    expect(draft.trackingNo).toBe('')
+    expect(draft.productName).toBe('')
     expect(draft.quantity).toBe('')
-    expect(draft.width).toBe('')
-    expect(draft.height).toBe('2.4')
-    // 单位**不从识别结果推**（识别面只认数量）：默认空，页面给三选一
+    // 单位**不从识别结果推**：默认空，页面给三选一
     expect(draft.unit).toBe('')
     // 红证：把 null 折成 '0' ⇒ 上面两条 `toBe('')` 收到 '0' ⇒ 红
   })
@@ -207,8 +204,8 @@ describe('拍照发货服务：识别候选 ⇒ 不预填（不确定的格子�
   it('S4 逐格列出「这一格要手输」（键 + 中文名 + 为什么）', () => {
     const draft = prefillFromRecognition(FIELDS)
 
-    expect(draft.uncertain.map((cell) => cell.key)).toEqual(['quantity', 'width'])
-    expect(draft.uncertain.map((cell) => cell.label)).toEqual(['数量', '宽'])
+    expect(draft.uncertain.map((cell) => cell.key)).toEqual(['tracking_no'])
+    expect(draft.uncertain.map((cell) => cell.label)).toEqual(['货运单号'])
     for (const cell of draft.uncertain) {
       expect(cell.reason.length).toBeGreaterThan(0)
     }
@@ -218,16 +215,17 @@ describe('拍照发货服务：识别候选 ⇒ 不预填（不确定的格子�
     const draft = prefillFromRecognition(undefined)
 
     expect(draft.orderNo).toBe('')
+    expect(draft.trackingNo).toBe('')
     expect(draft.quantity).toBe('')
     expect(draft.uncertain).toEqual([])
   })
 
   it('S4 数字 0 是**真值**（不是「没认出来」）：照实抄下来', () => {
     const draft = prefillFromRecognition([
-      { key: 'quantity', label: '数量', value: 0 as any, source: '[图片识别]' },
+      { key: 'tracking_no', label: '货运单号', value: 0 as any, source: '[图片识别]' },
     ])
 
-    expect(draft.quantity).toBe('0')
+    expect(draft.trackingNo).toBe('0')
     expect(draft.uncertain).toEqual([])
   })
 })

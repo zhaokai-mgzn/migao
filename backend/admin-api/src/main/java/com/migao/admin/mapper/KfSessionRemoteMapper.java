@@ -34,6 +34,16 @@ public interface KfSessionRemoteMapper {
      * （「结束本段」）；只有 4 不入列表。把 2/3 一起过滤掉 = 让顾客从界面上消失；不过滤 = 把池中会话
      * 画成「AI 接待中」（顾客永远收不到回复、界面却像 AI 在发呆，2026-12-02 真机实测）。
      * ⇒ 列表取 0/1/2/3，**分档文案由前端按 state 渲染**（`toAiRows`）。</p>
+     *
+     * <p>🔴 <b>「人工接待刚结束、之后顾客还没再说话」的段同样不入列表</b>（issue #9730）：
+     * 转人工**刻意**不把企微 state 切到 3（#9432：切了坐席就发不出消息）⇒ 接管后的段一直停在 1；
+     * 而结束人工接待的联动（{@code KfSessionEndListener}）只对 state=3 生效 ⇒ 段没关、state 仍是 1，
+     * 于是同一段会话既在「已结束」（{@code agent_sessions.status=ended}）又挂在「AI 接待中」——
+     * 2026-12-07 用户现场读到的就是这个（「我刚结束它，它怎么还在 AI 接待中」）。
+     * 口径：**AI 接待中 = 顾客那边有新动静、且这段由 AI 负责**。最后一条顾客消息早于最后一次人工接待
+     * 结束 ⇒ 这段此刻没有任何人在接待，历史交给「已结束」表达；顾客下一条消息会 {@code touch} 段
+     * （`last_msg_at` 前移）⇒ 自动回到 AI 段。
+     * {@code last_msg_at} 为空（拿不到真值）⇒ **不隐藏**：宁可多显示，不许静默吞掉会话。</p>
      */
     @InterceptorIgnore(tenantLine = "true")
     @Select("SELECT r.session_id AS sessionId, r.open_kfid AS openKfid, r.external_userid AS externalUserid, "
@@ -43,6 +53,9 @@ public interface KfSessionRemoteMapper {
             + "AND r.state <> 4 "
             + "AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.ai_session_id = r.session_id "
             + "                AND a.status IN ('waiting','active')) "
+            + "AND NOT EXISTS (SELECT 1 FROM agent_sessions h WHERE h.ai_session_id = r.session_id "
+            + "                AND h.status IN ('ended','transferred') AND h.ended_at IS NOT NULL "
+            + "                AND h.ended_at >= r.last_msg_at) "
             + "ORDER BY r.last_msg_at DESC NULLS LAST LIMIT #{limit}")
     java.util.List<com.migao.admin.dto.kf.KfAiSessionRow> selectAiHandled(@Param("tenantId") Long tenantId,
                                                                           @Param("limit") int limit);

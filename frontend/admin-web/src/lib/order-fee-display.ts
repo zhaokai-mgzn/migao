@@ -65,6 +65,27 @@ export interface FeeDetailDisplay {
   mixedColorSurchargeExpr: string
   /** 逐项特殊选项行（空数组 ⇒ 不渲染该块） */
   specialOptionRows: SpecialOptionDisplayRow[]
+  /** 本单手工加工费组合行（issue #9835 第 2 项；空数组 ⇒ 不渲染该块） */
+  manualFeeRows: ManualFeeDisplayRow[]
+  /** 本单手工加工费合计（元；0 ⇒ 没有这一笔） */
+  manualFeeTotal: number
+}
+
+/** 一行本单手工加工费组合（名称 + 单位 + 数量 + 单价 + 算式 + 金额）—— 各展示面同一份渲染数据 */
+export interface ManualFeeDisplayRow {
+  key: string
+  /** 用户自填的加工费名称（逐字，不加工） */
+  name: string
+  /** 单位（旧数据缺省 ⇒ 「米」） */
+  unit: string
+  /** 数量（旧数据缺省 ⇒ 历史 `meters`） */
+  quantity: number | null
+  /** 单价（元/单位） */
+  unitPrice: number | null
+  /** 算式（`13.3 米 × ¥5.00/米 = ¥66.50`）；缺单价 / 数量 ⇒ 只给金额 */
+  expr: string
+  /** 该行金额（元） */
+  amount: number
 }
 
 /** 计价口径：按**元/套**计（服务端 `billing` 取值，与 `ProcessingFeeCalculator.BILLING_PER_SET` 同字面） */
@@ -125,6 +146,15 @@ export interface ProcessingFeeDetail {
   special_options_total?: number
   /** 未定价时的可行动提示（后端给） */
   hint?: string
+  /**
+   * 本单手工加工费行（issue #9835 第 2 项；issue #9985 加单位 / 数量）—— 后端落
+   * `manual_fee_rows[]`：`{name, unit_price, unit, quantity, amount}`（金额 = 单价 × 数量）；
+   * 历史行只有 `{name, unit_price, meters, amount}` ⇒ 解析时数量回落 meters、单位回落「米」。
+   * 键缺席 = 这一行没有手工行（存量单 / 旧服务端）。
+   */
+  manual_fee_rows?: unknown
+  /** 本单手工加工费合计（元）—— 与 `manual_fee_rows` 同源（金额之和） */
+  manual_fee_total?: number
 }
 
 /** 从 `processingInfo` 取加工费构成；缺席 / 形态不对 ⇒ `null`（存量单：接线前生成，无该键） */
@@ -179,8 +209,85 @@ export function feeFormula(detail: ProcessingFeeDetail | null): string | null {
   const unit = nullableNumber(detail.unit_price)
   if (meters === null || unit === null) return null
   const amount = nullableNumber(detail.amount)
+  const manualTotal = manualFeeTotalOf(detail)
   const left = `${meters} 米 × ${formatMoney(unit)}/米`
+  // issue #9835 第 2 项：detail.amount 已含本单手工加工费行 ⇒ 算式把那一笔显式写出来
+  // （否则「米数 × 组合单价 = 金额」与金额对不上 —— 同行另一处还有个手工行）。
+  if (manualTotal > 0) {
+    const withManual = `${left} + 手工加工费 ${formatMoney(manualTotal)}`
+    return amount === null ? withManual : `${withManual} = ${formatMoney(amount)}`
+  }
   return amount === null ? left : `${left} = ${formatMoney(amount)}`
+}
+
+/**
+ * 解析本单手工加工费行（issue #9835 第 2 项；issue #9985 加单位 / 数量；后端 `manual_fee_rows[]`）。
+ * 脏数据不猜：无名称 / 非对象一律丢弃；金额缺失时按 `unit_price × quantity` 兜底（缺因子 ⇒ 0）。
+ * 兼容历史形态：无 `quantity` / `unit` 时数量回落 `meters`、单位回落「米」。
+ */
+function parseManualFeeRows(value: unknown): Array<{
+  name: string
+  unitPrice: number | null
+  quantity: number | null
+  unit: string
+  amount: number
+}> {
+  if (!Array.isArray(value)) return []
+  const rows: Array<{
+    name: string
+    unitPrice: number | null
+    quantity: number | null
+    unit: string
+    amount: number
+  }> = []
+  for (const raw of value) {
+    if (raw === null || typeof raw !== 'object') continue
+    const entry = raw as Record<string, unknown>
+    const name = typeof entry.name === 'string' ? entry.name.trim() : ''
+    if (name === '') continue
+    const unitPrice = nullableNumber(entry.unit_price)
+    const quantity = nullableNumber(entry.quantity) ?? nullableNumber(entry.meters)
+    const rawUnit = typeof entry.unit === 'string' ? entry.unit.trim() : ''
+    const unit = rawUnit === '' ? '米' : rawUnit
+    const fallback = unitPrice !== null && quantity !== null ? round2(unitPrice * quantity) : 0
+    rows.push({
+      name,
+      unitPrice,
+      quantity,
+      unit,
+      amount: finiteOr(entry.amount, fallback),
+    })
+  }
+  return rows
+}
+
+/** 本单手工加工费组合行（展示数据；订单详情「费用明细」、下单页、打印单据共用这一份）。 */
+export function manualFeeRowsOf(
+  detail: ProcessingFeeDetail | null | undefined
+): ManualFeeDisplayRow[] {
+  return parseManualFeeRows(detail?.manual_fee_rows).map((row, index) => ({
+    key: `manual-${index}-${row.name}`,
+    name: row.name,
+    unit: row.unit,
+    quantity: row.quantity,
+    unitPrice: row.unitPrice,
+    expr:
+      row.unitPrice !== null && row.quantity !== null
+        ? `${row.quantity} ${row.unit} × ${formatMoney(row.unitPrice)}/${row.unit} = ${formatMoney(row.amount)}`
+        : formatMoney(row.amount),
+    amount: row.amount,
+  }))
+}
+
+/** 本单手工加工费合计（元）：优先服务端 `manual_fee_total`，缺席按逐行求和兜底。 */
+export function manualFeeTotalOf(detail: ProcessingFeeDetail | null | undefined): number {
+  if (!detail) return 0
+  const summed = parseManualFeeRows(detail.manual_fee_rows).reduce((sum, row) => sum + row.amount, 0)
+  const total =
+    detail.manual_fee_total !== undefined && detail.manual_fee_total !== null
+      ? finiteOr(detail.manual_fee_total, summed)
+      : summed
+  return round2(total)
 }
 
 /**
@@ -283,6 +390,8 @@ export function buildFeeDetailDisplay(row: {
       : '按米计'
 
   const parsed = parseSpecialOptions(detail?.special_options)
+  const manualFeeRows = manualFeeRowsOf(detail ?? undefined)
+  const manualFeeTotal = manualFeeTotalOf(detail ?? undefined)
   const specialOptionRows: SpecialOptionDisplayRow[] = parsed.map((option) => ({
     key: option.name,
     label: option.name,
@@ -308,11 +417,22 @@ export function buildFeeDetailDisplay(row: {
 
   // 组合那半：优先取 detail.amount；缺失 ⇒ 用「行金额 − 特殊选项合计 − 拼色加价」反推（仍不双算）。
   // 服务端未返回 `special_options`（键缺席）⇒ 两半不存在，加工行回落为整个 processingFee（减加价那半）。
-  const baseAmount = hasSpecialOptions
+  const rawBaseAmount = hasSpecialOptions
     ? finiteOr(detail?.amount, processingFee - specialOptionsTotal - mixedColorSurcharge)
     : processingFee - mixedColorSurcharge
+  // issue #9835 第 2 项：detail.amount 已含本单手工加工费行 ⇒ 这里扣掉，手工行**单独**成行
+  // （`baseAmount + manualFeeTotal + specialOptionsTotal + mixedColorSurcharge === processingFee`）。
+  const baseAmount = round2(rawBaseAmount - manualFeeTotal)
 
-  return { baseAmount, specialOptionsTotal, mixedColorSurcharge, mixedColorSurchargeExpr, specialOptionRows }
+  return {
+    baseAmount,
+    specialOptionsTotal,
+    mixedColorSurcharge,
+    mixedColorSurchargeExpr,
+    specialOptionRows,
+    manualFeeRows,
+    manualFeeTotal,
+  }
 }
 
 // ── 订单级费用构成（issue #5843）────────────────────────────────────────────
@@ -333,6 +453,8 @@ export interface OrderFeeLine {
   unpricedLabel: string | null
   /** 人工改价（`fee_source=manual`）—— 与明细行同一标记 */
   manual: boolean
+  /** 本单手工加工费组合行（issue #9835 第 2 项；空数组 = 这一行没有手工行） */
+  manualRows: ManualFeeDisplayRow[]
 }
 
 /** 订单级费用构成的**判定结果**（页面据它渲染；判据可脱离页面断言） */
@@ -423,6 +545,7 @@ export function buildOrderFeeComposition(
       unpriced,
       unpricedLabel,
       manual: detail?.fee_source === 'manual',
+      manualRows: manualFeeRowsOf(detail),
     })
   })
 

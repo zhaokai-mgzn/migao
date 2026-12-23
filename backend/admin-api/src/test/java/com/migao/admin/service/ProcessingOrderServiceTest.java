@@ -1,7 +1,8 @@
 package com.migao.admin.service;
-// case_ids: PG-001, PG-002, PG-003, PG-004, PG-005, PG-006, PG-007, PG-008, PG-011, PG-018, PG-019, PG-022, PG-023, PG-025, PG-060, PG-069, PG-090, PG-094, PG-095, UI-030, PR-068, PR-069, PR-070, PR-077, PR-081
+// case_ids: PG-001, PG-002, PG-003, PG-004, PG-005, PG-006, PG-007, PG-008, PG-011, PG-018, PG-019, PG-022, PG-023, PG-025, PG-060, PG-069, PG-090, PG-094, PG-095, PG-100, UI-030, PR-068, PR-069, PR-070, PR-077, PR-081, OR-080
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
@@ -154,7 +155,6 @@ class ProcessingOrderServiceTest {
             {"韩褶-布", "车位", "折", "0.4", "false", "false"},
             {"上车布-布", "车位", "米", "0.5", "false", "false"},
             {"熨烫-布", "后道", "米", "0.35", "false", "false"},
-            {"定型-布", "后道", "米", "0.4", "false", "false"},
             {"复烫-布", "后道", "米", "0.35", "false", "false"},
             {"布帘车被", "后道", "米", "0.4", "false", "false"},
             {"外帘打卷", "后道", "套", "1.0", "false", "false"},
@@ -171,7 +171,6 @@ class ProcessingOrderServiceTest {
             {"布三边", "车位", "米", "0.4", "false", "false"},
             {"打孔-布", "车位", "孔", "0.15", "false", "false"},
             {"熨烫-布", "后道", "米", "0.35", "false", "false"},
-            {"定型-布", "后道", "米", "0.4", "false", "false"},
             {"复烫-布", "后道", "米", "0.35", "false", "false"},
             {"布帘车被", "后道", "米", "0.4", "false", "false"},
             {"外帘打卷", "后道", "套", "1.0", "false", "false"},
@@ -192,7 +191,6 @@ class ProcessingOrderServiceTest {
             {"纱三边", "车位", "米", "0.4", "false", "false"},
             {"打孔-纱", "车位", "孔", "0.15", "false", "false"},
             {"熨烫-纱", "后道", "米", "0.35", "false", "false"},
-            {"定型-纱", "后道", "米", "0.4", "false", "false"},
             {"复烫-纱", "后道", "米", "0.35", "false", "false"},
             {"车被-纱", "后道", "米", "0.4", "false", "false"},
             {"外帘打卷", "后道", "套", "1.0", "false", "false"},
@@ -290,8 +288,8 @@ class ProcessingOrderServiceTest {
         lenient().when(productionOperationQueryService.defaultCraft(TENANT)).thenReturn("韩褶");
         lenient().when(productionOperationQueryService.normalizeOperationName(anyString()))
                 .thenAnswer(inv -> RoutingModelFixture.logicalName(inv.getArgument(0)));
-        lenient().when(productionOperationQueryService.variantNameOf(anyString(), any(), any()))
-                .thenAnswer(inv -> RoutingModelFixture.variantNameOf(
+        lenient().when(productionOperationQueryService.compatibleVariantNameOf(anyString(), any(), any()))
+                .thenAnswer(inv -> RoutingModelFixture.compatibleVariantNameOf(
                         inv.getArgument(0), inv.getArgument(1), inv.getArgument(2)));
         // lenient：**直读**路径（订单带 curtainType + craft，issue #4354）根本不查信号映射表
         // ⇒ 该桩备而不用；Mockito 严格桩会把「备而不用」判为失败 —— 那是噪音，不是缺陷。
@@ -339,7 +337,7 @@ class ProcessingOrderServiceTest {
                 Map<String, String> source = new LinkedHashMap<>();
                 for (Object raw : (List<?>) position.get("operations")) {
                     String operation = String.valueOf(raw);
-                    String unit = unitOfOperation(operation);
+                    String unit = ProductionOperationQueryService.displayUnit(unitOfOperation(operation));
                     if ("米".equals(unit)) {
                         // #4337：读**该部位自己的** `calc_info`（端点 METER_KEYS 直采）；缺键 ⇒ 兜底 1 + fallback
                         Object meters = calcInfoOf(position).get("fabric_meters");
@@ -350,12 +348,6 @@ class ProcessingOrderServiceTest {
                             qty.put(operation, new BigDecimal(String.valueOf(meters)));
                             source.put(operation, "fabric_meters");
                         }
-                    } else if ("折".equals(unit)) {
-                        qty.put(operation, new BigDecimal(CALC_PLEAT_COUNT));
-                        source.put(operation, "pleat_count");
-                    } else if ("孔".equals(unit)) {
-                        qty.put(operation, new BigDecimal(CALC_HOLES_ESTIMATE));
-                        source.put(operation, "fabric_meters_x6");
                     } else {
                         qty.put(operation, BigDecimal.ONE);
                         source.put(operation, "fallback");
@@ -416,6 +408,10 @@ class ProcessingOrderServiceTest {
                 .thenReturn(RoutingModelFixture.rulesWithFactors(TENANT));
         lenient().when(productionOperationQueryService.operationsByName(TENANT))
                 .thenReturn(RoutingModelFixture.catalog());
+        // 条件工序的单价来自价目矩阵（`buildRoute` 按逻辑工序取价，不再走 weaver 的 catalog 元数据）
+        // ⇒ 用完整 84 行矩阵，否则 `拼1次` 这类不在旧路线序列里的工序价为空。
+        lenient().when(productionOperationQueryService.operationPositions(TENANT))
+                .thenReturn(RoutingModelFixture.canonicalPositions84(TENANT));
     }
 
     /** 带特殊选项的订单明细（布帘×韩褶路线，与 orderItemHanzhe 同源，只多 specialOptions）。 */
@@ -550,15 +546,15 @@ class ProcessingOrderServiceTest {
                 .apply(eq(TENANT), anyString(), eq("ORD-20260912-0001"), anyList());
     }
 
-    // ── 直派全关（issue #7507 → #7634）：作业单统一在智能派单页生成 ──────────────
+    // ── 直派全关（issue #7507 → #7634）：作业单统一在批量派单页生成 ──────────────
     //
-    // 用户 2026-10-23「为什么从订单可以直接生成加工单，而不是默认走智能派单流程？这里得限制下」
-    // ⇒ #7507 先关非加急单、给加急单留了例外；2026-10-24 用户裁定「一起收，也要统一走智能派单」
+    // 用户 2026-10-23「为什么从订单可以直接生成加工单，而不是默认走批量派单流程？这里得限制下」
+    // ⇒ #7507 先关非加急单、给加急单留了例外；2026-10-24 用户裁定「一起收，也要统一走批量派单」
     // ⇒ #7634 把例外也去掉：**所有订单**（含加急 / 待付款）都从派单页派。
     // 红证：把 `generateDirect` 的闸摘掉（或把加急例外加回去）⇒ 下面第二/第三条当场红。
 
     @Test
-    @DisplayName("🔴 #7507/#7634 直派关闸：任何订单直接生成 ⇒ 拒绝 + 指路智能派单（一行不写）")
+    @DisplayName("🔴 #7507/#7634 直派关闸：任何订单直接生成 ⇒ 拒绝 + 指路批量派单（一行不写）")
     void directGenerateRejectsOrderAndPointsToPool() {
         // 只走到「解析订单」这一步：被拒的单**连快照都不该准备**（更不该写库）
         when(orderMapper.selectById("order-001")).thenReturn(confirmedOrder);
@@ -568,9 +564,9 @@ class ProcessingOrderServiceTest {
         assertThat(results).hasSize(1);
         assertThat(results.get(0).isSuccess()).isFalse();
         assertThat(results.get(0).getCode())
-                .as("机器可判的拒绝码：调用方要能分辨「该走智能派单」而不是「生成失败」")
+                .as("机器可判的拒绝码：调用方要能分辨「该走批量派单」而不是「生成失败」")
                 .isEqualTo(ProcessingOrderService.ERR_DIRECT_DISPATCH_POOL_REQUIRED);
-        assertThat(results.get(0).getMessage()).contains("智能派单");
+        assertThat(results.get(0).getMessage()).contains("批量派单");
         assertThat(results.get(0).getSuggestion())
                 .as("建议里要同时说清「待付款 / 加急也去派单页」——不再有直派例外")
                 .contains("待付款")
@@ -1650,15 +1646,18 @@ class ProcessingOrderServiceTest {
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
         verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length)).insert(opCaptor.capture());
         List<ProcessingPositionOperation> instances = opCaptor.getAllValues();
+        assertThat(instances).hasSize(V54_BULIAN_HANZHE.length);
+        assertThat(instances).extracting(ProcessingPositionOperation::getOperationName)
+                .as("issue #9851：路线是无序工序集合 ⇒ 按集合断言（顺序不承重）")
+                .containsExactlyInAnyOrder(java.util.Arrays.stream(V54_BULIAN_HANZHE)
+                        .map(row -> row[0]).toArray(String[]::new));
         assertThat(instances).extracting(ProcessingPositionOperation::getSeq)
-                .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
-        for (int i = 0; i < V54_BULIAN_HANZHE.length; i++) {
-            ProcessingPositionOperation instance = instances.get(i);
-            String[] row = V54_BULIAN_HANZHE[i];
-            String where = "第 " + (i + 1) + " 道（" + row[0] + "）";
-            assertThat(instance.getOperationName()).as(where + " 工序名").isEqualTo(row[0]);
+                .as("issue #9851：实例化不再写 seq（DB 列只作历史载体）").containsOnlyNulls();
+        for (String[] row : V54_BULIAN_HANZHE) {
+            ProcessingPositionOperation instance = instanceNamed(instances, row[0]);
+            String where = "工序 " + row[0];
             assertThat(instance.getGroupName()).as(where + " 分组").isEqualTo(row[1]);
-            assertThat(instance.getUnit()).as(where + " 单位").isEqualTo(row[2]);
+            assertThat(instance.getUnit()).as(where + " 单位").isEqualTo(ProductionOperationQueryService.displayUnit(row[2]));
             if ("打包".equals(row[0])) {
                 // 🔴 issue #4937 / O4：`打包` 的**矩阵价是 NULL**（未定价 ≠ 0 元）
                 assertThat(instance.getUnitPrice())
@@ -1679,25 +1678,24 @@ class ProcessingOrderServiceTest {
         // `unfinishedNonMustFinishOperationBlocksCompletion` 一族钉住。
         assertThat(instances).allSatisfy(instance ->
                 assertThat(instance.getIsMustFinish()).as("实例不得写必完列（#4961）").isNull());
-        // 🔴 issue #4937 / O4：`打包` 进路线后位次后移一位 ⇒ `外帘发货` 在 index 11
-        assertThat(instances.get(11).getOperationName()).isEqualTo("外帘发货");
+        // 🔴 issue #4937 / O4：`打包` 与 `外帘发货` 都在路线集合里
+        assertThat(instances).extracting(ProcessingPositionOperation::getOperationName)
+                .contains("打包", "外帘发货");
 
-        // ② 应做数量 = **算料引擎输出**（issue #4208 接线）：米类 12.3、折类 24、套类兜底 1
+        // ② 应做数量 = **算料引擎输出**（issue #4208 接线）：米类 12.3、幅/套类兜底 1
         //    —— 此前取该部位订单数量（2）⇒ 11 道工序全 2.00，正是走查实测「韩褶-布 显示 3 折」的形态。
         //    本断言的红证：把 buildPositionPayload 改回 positionQty(entry) ⇒ 逐条必红（12.3 ≠ 2）。
         assertThat(instances).allSatisfy(instance -> {
             String unit = instance.getUnit();
-            // 米类 = 该行 calc_info.fabric_meters = 订单行 quantity（#4337：改前钉的是共用桩的
-            // 平行真值 12.3 ⇒ 与「按米/按套」的实际口径不一致）；折/幅/套/孔 三轴取值不变。
-            String expected = "折".equals(unit) ? CALC_PLEAT_COUNT : ("米".equals(unit) ? ORDER_QUANTITY : "1");
+            // 存量折/孔归一为幅（#10351）；卷另按卷数（#10402）⇒ 本测试无卷工序，非米类按套（缺键兜底 1）
+            String expected = "米".equals(unit) ? ORDER_QUANTITY : "1";
             assertThat(instance.getQty()).as("应做数量（%s 类）", unit).isEqualByComparingTo(expected);
         });
         assertThat(instances).allSatisfy(instance ->
                 assertThat(instance.getQty()).as("绝不落 0（应做 0 ⇒ done_qty ≥ qty 恒真 ⇒ 假完工）")
                         .isNotEqualByComparingTo(BigDecimal.ZERO));
-        assertThat(instances).filteredOn(instance -> "折".equals(instance.getUnit()))
-                .singleElement()
-                .satisfies(instance -> assertThat(instance.getQtySource()).isEqualTo("pleat_count"));
+        assertThat(instances).filteredOn(instance -> "幅".equals(instance.getUnit()))
+                .allSatisfy(instance -> assertThat(instance.getQtySource()).isEqualTo("fallback"));
         assertThat(instances).filteredOn(instance -> "套".equals(instance.getUnit()))
                 .allSatisfy(instance -> assertThat(instance.getQtySource()).isEqualTo("fallback"));
         assertThat(instances).filteredOn(instance -> "米".equals(instance.getUnit()))
@@ -1728,7 +1726,8 @@ class ProcessingOrderServiceTest {
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
         verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length)).insert(opCaptor.capture());
         assertThat(opCaptor.getAllValues()).extracting(ProcessingPositionOperation::getOperationName)
-                .containsExactlyElementsOf(java.util.Arrays.stream(V54_BULIAN_HANZHE).map(r -> r[0]).toList())
+                .containsExactlyInAnyOrderElementsOf(
+                        java.util.Arrays.stream(V54_BULIAN_HANZHE).map(r -> r[0]).toList())
                 .doesNotContain("加工项目录自定义项");
     }
 
@@ -1761,6 +1760,15 @@ class ProcessingOrderServiceTest {
         Map<String, Object> sent = reqCaptor.getValue().get(0);
         assertThat(sent.get("position_name")).isEqualTo("布艺遮光帘A 米白");
         assertThat((List<?>) sent.get("operations")).hasSize(V54_BULIAN_HANZHE.length);
+        Map<String, Object> expectedUnits = new LinkedHashMap<>();
+        for (String[] row : V54_BULIAN_HANZHE) {
+            expectedUnits.put(row[0], ProductionOperationQueryService.displayUnit(row[2]));
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> sentUnits = (Map<String, Object>) sent.get("unit_by_operation");
+        assertThat(sentUnits)
+                .as("issue #9849：库内单位必须进算料请求（单位是数量口径真源）")
+                .containsExactlyInAnyOrderEntriesOf(expectedUnits);
         @SuppressWarnings("unchecked")
         Map<String, Object> calcInfo = (Map<String, Object>) sent.get("calc_info");
         assertThat(fabricMetersOf(calcInfo))
@@ -1779,11 +1787,10 @@ class ProcessingOrderServiceTest {
                 .allSatisfy(instance -> assertThat(instance.getQty())
                         .as("非米类（%s）应做数量不得等于订单行数量 %s", instance.getUnit(), ORDER_QUANTITY)
                         .isNotEqualByComparingTo(ORDER_QUANTITY));
-        assertThat(instances.get(2).getOperationName()).isEqualTo("韩褶-布");
-        assertThat(instances.get(2).getQty()).as("折类 = 褶数（端点 FOLD_KEYS）")
-                .isEqualByComparingTo(CALC_PLEAT_COUNT);
-        assertThat(instances.get(0).getOperationName()).isEqualTo("精裁-布");
-        assertThat(instances.get(0).getQty())
+        assertThat(instanceNamed(instances, "韩褶-布").getQty())
+                .as("存量折归一为幅（#10351）：按套计")
+                .isEqualByComparingTo("1");
+        assertThat(instanceNamed(instances, "精裁-布").getQty())
                 .as("米类应做数量 = 请求体里的 calc_info.fabric_meters（端点 METER_KEYS 直采）")
                 .isEqualByComparingTo(fabricMetersOf(calcInfo));
     }
@@ -1913,12 +1920,12 @@ class ProcessingOrderServiceTest {
     }
 
     @Test
-    @DisplayName("#4299 整卷（full_roll）也命中：实测 4 条整卷单全部带 per_meter 加工项且订单数量是米量级")
-    void perMeterProcessingItemMapsForFullRollToo() {
+    @DisplayName("#4299 散剪（bulk_cut）也命中：订单数量是米量级（整卷单已不进入生产，见 #10408）")
+    void perMeterProcessingItemMapsForBulkCutToo() {
         OrderItem item = orderItemHanzhe("米白");
         @SuppressWarnings("unchecked")
         Map<String, Object> info = (Map<String, Object>) item.getProcessingInfo();
-        info.put("sellingMethod", "full_roll");
+        info.put("sellingMethod", "bulk_cut");
         setProcessingItemPricingMethod(item, "per_meter");
 
         Map<String, Object> calcInfo = generateAndCaptureCalcInfo(item);
@@ -1935,7 +1942,7 @@ class ProcessingOrderServiceTest {
         item.setQuantity(new BigDecimal("112.00"));   // 实测订单行 7e6f2a1c… 的订单数量
         @SuppressWarnings("unchecked")
         Map<String, Object> info = (Map<String, Object>) item.getProcessingInfo();
-        info.put("sellingMethod", "full_roll");
+        info.put("sellingMethod", "bulk_cut");
         Map<String, Object> proc = new LinkedHashMap<>();
         proc.put("id", "p1");
         proc.put("name", "韩褶-布");
@@ -2061,7 +2068,7 @@ class ProcessingOrderServiceTest {
     // specialOptions ⇒ 整条链「设计过但从未接线」= 少发工人钱。下面五条即该链的判据。
 
     @Test
-    @DisplayName("#4230 判据 1：带「拼1次」⇒ 多出「拼1次-布」且插在「布三边」之后；不带 ⇒ 不出现")
+    @DisplayName("#4230 判据 1：带「拼1次」⇒ 多出「拼1次-布」且恰好一次（issue #9851：无锚点位置语义）；不带 ⇒ 不出现")
     void specialOptionInsertsConditionalOperationAfterAnchor() {
         stubLibrary();
         stubOptionTables();
@@ -2077,15 +2084,16 @@ class ProcessingOrderServiceTest {
         verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length + 1)).insert(captor.capture());
         List<ProcessingPositionOperation> instances = captor.getAllValues();
 
-        // 位置：库路线 11 道 + 1 道条件工序；「拼1次-布」紧跟在「布三边」之后（seq 3）
+        // issue #9851：路线是无序工序集合 ⇒ 带选项只是**多一个成员「拼1次-布」**（恰好一次，无锚点）
         assertThat(instances).extracting(ProcessingPositionOperation::getOperationName)
-                .containsExactly("精裁-布", "布三边", "拼1次-布", "韩褶-布", "上车布-布", "熨烫-布",
-                        "定型-布", "复烫-布", "布帘车被", "外帘打卷", "打包", "外帘装袋", "外帘发货");
-        // seq 必须重排成 1..N（#4694 后 seq 只作页面排序 / 「下一道待做」派生依据；报工顺序闸门已删除）
+                .hasSize(V54_BULIAN_HANZHE.length + 1)
+                .contains("拼1次-布");
+        assertThat(instances.stream().filter(i -> "拼1次-布".equals(i.getOperationName())).count())
+                .as("同一道工序在集合里恰好一条（重复会让工人拿两遍单价）").isEqualTo(1);
         assertThat(instances).extracting(ProcessingPositionOperation::getSeq)
-                .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13);
+                .as("issue #9851：实例化不写 seq").containsOnlyNulls();
         // 条件工序的分组/单位/单价**逐字取工序库**（不猜、不补默认值）
-        ProcessingPositionOperation inserted = instances.get(2);
+        ProcessingPositionOperation inserted = instanceNamed(instances, "拼1次-布");
         assertThat(inserted.getGroupName()).isEqualTo("车位");
         assertThat(inserted.getUnit()).isEqualTo("幅");
         assertThat(inserted.getUnitPrice()).isEqualByComparingTo("0.8");
@@ -2122,7 +2130,8 @@ class ProcessingOrderServiceTest {
         verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length)).insert(captor.capture());
         // 「一分为二」不加工序 ⇒ 工序数不变；系数已退场 ⇒ 每道 factor 恒 1
         assertThat(captor.getAllValues()).extracting(ProcessingPositionOperation::getOperationName)
-                .containsExactlyElementsOf(java.util.Arrays.stream(V54_BULIAN_HANZHE).map(r -> r[0]).toList());
+                .containsExactlyInAnyOrderElementsOf(
+                        java.util.Arrays.stream(V54_BULIAN_HANZHE).map(r -> r[0]).toList());
         assertThat(captor.getAllValues()).allSatisfy(instance ->
                 assertThat(instance.getFactor()).as("工序「%s」的系数", instance.getOperationName())
                         .isEqualByComparingTo("1"));
@@ -2154,7 +2163,8 @@ class ProcessingOrderServiceTest {
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
         verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length)).insert(captor.capture());
         assertThat(captor.getAllValues()).extracting(ProcessingPositionOperation::getOperationName)
-                .containsExactlyElementsOf(java.util.Arrays.stream(V54_BULIAN_HANZHE).map(r -> r[0]).toList());
+                .containsExactlyInAnyOrderElementsOf(
+                        java.util.Arrays.stream(V54_BULIAN_HANZHE).map(r -> r[0]).toList());
         assertThat(captor.getAllValues()).allSatisfy(instance ->
                 assertThat(instance.getFactor()).isEqualByComparingTo("1"));
         // 判别性（否则本用例对「选项根本没被读」也是绿的）：同一张单换一个**有映射**的选项
@@ -2296,10 +2306,10 @@ class ProcessingOrderServiceTest {
     }
 
     @Test
-    @DisplayName("#4230 锚点不在该部位路线中 ⇒ 条件工序追加到末尾（routing.py _insert_after 同款）")
+    @DisplayName("#4230 / #9851：旧锚点字段（含不存在的工序）不再有语义 ⇒ 条件工序仍按集合加入且恰好一次")
     void conditionalOperationAppendsWhenAnchorAbsent() {
         stubLibrary();
-        // 把「余料做绑带」的锚点改成一道**不在任何路线里**的工序 ⇒ 条件工序必须追加到末尾
+        // issue #9851：规则无锚点 ⇒ 旧 after_operation 写什么都不影响结果（这里故意写一个不存在的工序）
         List<ProductionRouteRule> withBadAnchor = new ArrayList<>();
         for (ProductionRouteRule rule : RoutingModelFixture.rulesWithFactors(TENANT)) {
             if ("余料做绑带".equals(rule.getTriggerValue())) {
@@ -2319,8 +2329,12 @@ class ProcessingOrderServiceTest {
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
         verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length + 1)).insert(captor.capture());
         List<ProcessingPositionOperation> instances = captor.getAllValues();
-        assertThat(instances.get(instances.size() - 1).getOperationName()).isEqualTo("绑带-布");
-        assertThat(instances.get(instances.size() - 1).getSeq()).isEqualTo(V54_BULIAN_HANZHE.length + 1);
+        assertThat(instances).extracting(ProcessingPositionOperation::getOperationName)
+                .contains("绑带-布");
+        assertThat(instances.stream().filter(i -> "绑带-布".equals(i.getOperationName())).count())
+                .as("锚点值被忽略，工序仍只加一次").isEqualTo(1);
+        assertThat(instances).allSatisfy(i -> assertThat(i.getSeq())
+                .as("issue #9851：实例化不写 seq").isNull());
     }
 
     // ══════════════════ 条件工序**唯一性 = 取代**（issue #4577 任务 A）+ 加工项触发（任务 B）══════════════════
@@ -2364,15 +2378,11 @@ class ProcessingOrderServiceTest {
         assertThat(names.stream().filter("绑带-布"::equals).count())
                 .as("三条绑带规则（余料做绑带/布绑带/纱绑带）是**同一道工序** ⇒ 恰好一个")
                 .isEqualTo(1);
-        // 位置按**后应用**（priority 更大）那条规则的锚点：接高 在 精裁 之后、绑带 在 车被 之后
-        assertThat(names.indexOf("接高-布")).as("接高 紧跟 精裁-布（规则 170 的锚点）")
-                .isEqualTo(names.indexOf("精裁-布") + 1);
-        assertThat(names.indexOf("绑带-布")).as("绑带 紧跟 布帘车被（锚点 车被）")
-                .isEqualTo(names.indexOf("布帘车被") + 1);
+        // issue #9851：规则无锚点/无优先级 ⇒ 只断言集合成员唯一，不断言位置
     }
 
     @Test
-    @DisplayName("#4577 任务A：锚点不同的两条规则命中同一工序 ⇒ 位置 = priority 更大那条的锚点（取代语义）")
+    @DisplayName("#4577 / #9851：锚点不同的两条规则命中同一工序 ⇒ 仍恰好一个（锚点/priority 不承重，集合成员语义）")
     void laterRuleReplacesTheOperationAtItsOwnAnchor() {
         stubLibrary();
         List<ProductionRouteRule> rules = new ArrayList<>(RoutingModelFixture.rulesWithFactors(TENANT));
@@ -2392,9 +2402,49 @@ class ProcessingOrderServiceTest {
         List<String> names = captor.getAllValues().stream()
                 .map(ProcessingPositionOperation::getOperationName).toList();
         assertThat(names.stream().filter("绑带-布"::equals).count()).isEqualTo(1);
-        assertThat(names.indexOf("绑带-布"))
-                .as("位置 = **后应用**（priority 1010）那条的锚点「车被」—— 跳过语义会让它停在「三边」")
-                .isEqualTo(names.indexOf("布帘车被") + 1);
+        assertThat(names).as("两条规则都命中，但集合里只有一条绑带").contains("绑带-布");
+    }
+
+    @Test
+    @DisplayName("issue #9851：同一工序同时被 remove 与 insert 规则命中 ⇒ insert 胜，且与规则列表顺序无关")
+    void insertWinsOverRemoveRegardlessOfRuleOrder() {
+        Set<String> outcomes = new java.util.LinkedHashSet<>();
+        for (boolean removeFirst : new boolean[]{true, false}) {
+            stubLibrary();
+            List<ProductionRouteRule> rules =
+                    new ArrayList<>(RoutingModelFixture.rulesWithFactors(TENANT));
+            ProductionRouteRule insert = rule("rr-conflict-insert", "option", "乙", "insert",
+                    "绑带", null, 1010);
+            ProductionRouteRule remove = rule("rr-conflict-remove", "option", "甲", "remove",
+                    "绑带", null, 1000);
+            if (removeFirst) {
+                rules.add(remove);
+                rules.add(insert);
+            } else {
+                rules.add(insert);
+                rules.add(remove);
+            }
+            when(productionOperationQueryService.routeRules(TENANT)).thenReturn(rules);
+            reset(positionOperationMapper);
+            stubGenerate(List.of(orderItemHanzheWithOptions("米白", List.of("甲", "乙"))));
+            when(processingItemMapper.selectById("p1"))
+                    .thenReturn(ProcessingItem.builder().id("p1").name("韩褶-布").unit("折").build());
+
+            var results = realChainService().generate(List.of("order-001"), TENANT, "u1");
+            assertThat(results.get(0).isSuccess()).isTrue();
+            ArgumentCaptor<ProcessingPositionOperation> captor =
+                    ArgumentCaptor.forClass(ProcessingPositionOperation.class);
+            verify(positionOperationMapper, atLeastOnce()).insert(captor.capture());
+            List<String> names = captor.getAllValues().stream()
+                    .map(ProcessingPositionOperation::getOperationName).toList();
+            assertThat(names.stream().filter("绑带-布"::equals).count())
+                    .as("removeFirst=%s：同一工序同时被 insert/remove 命中 ⇒ insert 胜，且恰好一条",
+                            removeFirst)
+                    .isEqualTo(1);
+            assertThat(names).doesNotHaveDuplicates();
+            outcomes.add(String.join(",", new java.util.TreeSet<>(names)));
+        }
+        assertThat(outcomes).as("两种规则顺序必须得到同一工序集合（规则顺序无业务语义）").hasSize(1);
     }
 
     @Test
@@ -2428,10 +2478,11 @@ class ProcessingOrderServiceTest {
 
         assertThat(names).as("两道**不同**工序 ⇒ 各加一个").hasSize(base.size() + 2)
                 .contains("花边-布", "扣环-布");
-        assertThat(names.indexOf("花边-布")).isEqualTo(names.indexOf("布三边") + 1);
-        assertThat(names.indexOf("扣环-布")).isEqualTo(names.indexOf("布帘车被") + 1);
+        assertThat(names.stream().filter("花边-布"::equals).count()).isEqualTo(1);
+        assertThat(names.stream().filter("扣环-布"::equals).count()).isEqualTo(1);
         assertThat(names.stream().filter(n -> !"花边-布".equals(n) && !"扣环-布".equals(n)).toList())
-                .as("其余工序逐字未动").isEqualTo(base);
+                .as("其余工序按集合逐项未动（issue #9851：不再比对顺序）")
+                .containsExactlyInAnyOrderElementsOf(base);
     }
 
     /** 一条规则（issue #4577 的用例自建规则用）。 */
@@ -2461,9 +2512,8 @@ class ProcessingOrderServiceTest {
         verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length + 1)).insert(captor.capture());
         List<String> names = captor.getAllValues().stream()
                 .map(ProcessingPositionOperation::getOperationName).toList();
-        // 触发键 = 加工项名（**精确相等**）⇒ 插在锚点「三边」之后，且**只插一次**
-        assertThat(names.indexOf("花边-布")).as("花边 紧跟 布三边（锚点 三边）")
-                .isEqualTo(names.indexOf("布三边") + 1);
+        // 触发键 = 加工项名（**精确相等**）⇒ 按集合加入「花边-布」，且**只加一次**（issue #9851 无锚点）
+        assertThat(names).contains("花边-布");
         assertThat(names.stream().filter("花边-布"::equals).count()).isEqualTo(1);
 
         // 负例（同断言内，避免两条用例各自打桩漂移）：加工项名「韩褶-布」≠「花边」⇒ 该工序不出现
@@ -2491,11 +2541,12 @@ class ProcessingOrderServiceTest {
      * 而不是「多了一道」（后者会把取代当成新增，且总道数会随锚点位置漂）。</p>
      */
     @Test
-    @DisplayName("#4616 craft 触发规则 ⇒ 订单实例化真的插该工序（在锚点之后，且恰好一次）")
+    @DisplayName("#4616 craft 触发规则 ⇒ 订单实例化真的加入该工序（恰好一次；issue #9851 无锚点位置语义）")
     void craftRuleInsertsConditionalOperationOnInstantiation() {
         stubLibrary();
         List<ProductionRouteRule> rows = new ArrayList<>(RoutingModelFixture.rulesWithFactors(TENANT));
-        rows.add(rule("rr-craft-roman", "craft", "罗马帘", "insert", "定型", "三边", 300));
+        // 用一道基线路线里**没有**的工序（接高）⇒「规则真的生效」由集合成员变化证明
+        rows.add(rule("rr-craft-roman", "craft", "罗马帘", "insert", "接高", "三边", 300));
         when(productionOperationQueryService.routeRules(TENANT)).thenReturn(rows);
         stubGenerate(List.of(processedItemWithSpec("item-1", "布艺遮光帘A", "米白",
                 List.of(Map.of("id", "p1", "name", "韩褶-布", "unitPrice", 3.0, "quantity", 2, "unit", "折")),
@@ -2511,15 +2562,13 @@ class ProcessingOrderServiceTest {
         verify(positionOperationMapper, atLeastOnce()).insert(captor.capture());
         List<String> names = captor.getAllValues().stream()
                 .map(ProcessingPositionOperation::getOperationName).toList();
-        // 锚点「三边」之后插入逻辑工序「定型」（该部位落到工人端的变体 = 定型-布）
-        assertThat(names).as("自检：锚点必须真的在序列里（否则 indexOf=-1 会让断言退化）").contains("布三边");
-        assertThat(names.indexOf("定型-布")).as("craft 规则命中 ⇒ 定型-布 紧跟 布三边（锚点 三边）")
-                .isEqualTo(names.indexOf("布三边") + 1);
-        assertThat(names.stream().filter("定型-布"::equals).count())
-                .as("恰好一次（规则是**取代**：先把序列里已有的该工序移除再按锚点插入）").isEqualTo(1);
+        // 规则命中 ⇒ 逻辑工序「接高」按集合加入（该部位落到工人端的变体 = 接高-布）
+        assertThat(names).as("craft 规则命中 ⇒ 路线集合多出 接高-布").contains("接高-布");
+        assertThat(names.stream().filter("接高-布"::equals).count())
+                .as("恰好一次（规则按集合成员加入，重复会让工人拿两遍单价）").isEqualTo(1);
 
         // 负例（同断言内，避免两条用例各自打桩漂移）：craft 不是「罗马帘」⇒ 该规则不命中，
-        // 序列逐字回到基线（定型-布 回到它原来的位置，不在 布三边 之后）
+        // 路线集合回到基线（逐项一致，不钉顺序）
         reset(positionOperationMapper);
         stubGenerate(List.of(orderItemHanzhe("米白")));
         var without = realChainService().generate(List.of("order-001"), TENANT, "u1");
@@ -2529,10 +2578,10 @@ class ProcessingOrderServiceTest {
         verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length)).insert(captor2.capture());
         List<String> baseline = captor2.getAllValues().stream()
                 .map(ProcessingPositionOperation::getOperationName).toList();
-        assertThat(baseline).as("未命中 craft 规则 ⇒ 实例序列逐字等于基线")
-                .containsExactlyElementsOf(operationNames(V54_BULIAN_HANZHE));
-        assertThat(baseline.indexOf("定型-布")).as("定型-布 不在 布三边 之后（规则未生效）")
-                .isNotEqualTo(baseline.indexOf("布三边") + 1);
+        assertThat(baseline).as("未命中 craft 规则 ⇒ 实例集合等于基线")
+                .containsExactlyInAnyOrderElementsOf(operationNames(V54_BULIAN_HANZHE));
+        assertThat(baseline).as("未命中 craft 规则 ⇒ 不出现 接高-布")
+                .doesNotContain("接高-布");
     }
 
     @Test
@@ -2563,6 +2612,38 @@ class ProcessingOrderServiceTest {
     }
 
     @Test
+    @DisplayName("#10251 纱帘单 + 加工项「接高」规则（工序只有 接高-布 旧镜像）⇒ 兼容名解析成功实例化，不整单 fail-closed")
+    void sheerOrderWithJoinHeightProcessingItemInstantiatesViaCompatName() {
+        stubLibrary();
+        List<ProductionRouteRule> rows = new ArrayList<>(RoutingModelFixture.rulesWithFactors(TENANT));
+        rows.add(rule("rr-pi-join-height", "processing_item", "接高", "insert", "接高", "三边", 290));
+        when(productionOperationQueryService.routeRules(TENANT)).thenReturn(rows);
+        OrderItem item = processedItemWithSpec("item-1", "布艺遮光帘A", "米白",
+                List.of(Map.of("id", "p1", "name", "接高", "unitPrice", 3.0,
+                        "quantity", 2, "unit", "折")),
+                spec("curtainType", "纱帘", "craft", "韩褶"));
+        stubGenerate(List.of(item));
+        when(processingItemMapper.selectById("p1"))
+                .thenReturn(ProcessingItem.builder().id("p1").name("接高").unit("折").build());
+
+        var results = realChainService().generate(List.of("order-001"), TENANT, "u1");
+        assertThat(results.get(0).isSuccess())
+                .as("纱帘单里的「接高」只有旧镜像 接高-布 ⇒ 兼容名解析必须回退到它，不许整单 422：%s",
+                        results.get(0).getMessage())
+                .isTrue();
+
+        ArgumentCaptor<ProcessingPositionOperation> captor =
+                ArgumentCaptor.forClass(ProcessingPositionOperation.class);
+        verify(positionOperationMapper, atLeastOnce()).insert(captor.capture());
+        List<String> names = captor.getAllValues().stream()
+                .map(ProcessingPositionOperation::getOperationName).toList();
+        assertThat(names).as("加工项「接高」命中 ⇒ 纱帘单也实例化 接高（旧镜像名 接高-布）")
+                .contains("接高-布");
+        assertThat(names.stream().filter("接高-布"::equals).count())
+                .as("恰好一次").isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("#4230 不回归：无特殊选项 ⇒ 工序实例与 factor 与改动前逐值相同")
     void noSpecialOptionsKeepsRouteAndFactorUnchanged() {
         stubLibrary();
@@ -2578,21 +2659,24 @@ class ProcessingOrderServiceTest {
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
         verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length)).insert(captor.capture());
         List<ProcessingPositionOperation> instances = captor.getAllValues();
-        for (int i = 0; i < V54_BULIAN_HANZHE.length; i++) {
-            String[] row = V54_BULIAN_HANZHE[i];
-            assertThat(instances.get(i).getOperationName()).isEqualTo(row[0]);
-            assertThat(instances.get(i).getSeq()).as("序号 = 库路线原序 1..N").isEqualTo(i + 1);
+        assertThat(instances).extracting(ProcessingPositionOperation::getOperationName)
+                .containsExactlyInAnyOrderElementsOf(
+                        java.util.Arrays.stream(V54_BULIAN_HANZHE).map(r -> r[0]).toList());
+        assertThat(instances).extracting(ProcessingPositionOperation::getSeq)
+                .as("issue #9851：seq 不再写入").containsOnlyNulls();
+        for (String[] row : V54_BULIAN_HANZHE) {
+            ProcessingPositionOperation instance = instanceNamed(instances, row[0]);
             // 🔴 issue #4937 / O4：`打包` 的**矩阵价是 NULL**（「未定价」，不是 0 元）
             // —— 夹具里那一行的工序库价写 `0.0`（DDL `NOT NULL DEFAULT 0` 的产物），
             // 实例侧必须落 `null`（`buildRoute` 不回落工序库行价，issue #4696 红线）。
             if ("打包".equals(row[0])) {
-                assertThat(instances.get(i).getUnitPrice())
-                        .as("第 %d 道（打包）单价必须是 null（未定价 ≠ 0 元）", i + 1)
+                assertThat(instance.getUnitPrice())
+                        .as("打包 单价必须是 null（未定价 ≠ 0 元）")
                         .isNull();
             } else {
-                assertThat(instances.get(i).getUnitPrice()).isEqualByComparingTo(row[3]);
+                assertThat(instance.getUnitPrice()).isEqualByComparingTo(row[3]);
             }
-            assertThat(instances.get(i).getFactor()).isEqualByComparingTo("1");
+            assertThat(instance.getFactor()).isEqualByComparingTo("1");
         }
     }
 
@@ -2630,11 +2714,12 @@ class ProcessingOrderServiceTest {
     @Test
     @DisplayName("#4116 切库负例②b：路线引用的工序在库中无活跃行 ⇒ 同样 fail-closed（指名报缺）")
     void generateFailsClosedWhenRouteCitesMissingOperation() {
-        // 库里这条路线存在，但主线引用的一道工序在该租户工序库里**没有行**（P2b：注入法 =
-        // 从工序库元数据里挖掉「韩褶-布」⇒ 变体名解析不到 ⇒ 登记进 missing_operations）
+        // 库里这条路线存在，但主线引用的一道工序在该租户工序库里**没有任何库行**
+        // （issue #10251 起执行名走兼容解析：挖掉 韩褶-布 仍有 韩褶-纱 代表 ⇒ 必须把
+        // 同一逻辑工序的所有旧镜像行都挖掉，才构成「库里没有这道工序」）
         stubLibrary();
         Map<String, Map<String, Object>> broken = RoutingModelFixture.catalog();
-        broken.remove("韩褶-布");
+        broken.keySet().removeIf(name -> name.startsWith("韩褶-") || "韩褶".equals(name));
         when(productionOperationQueryService.operationsByName(TENANT)).thenReturn(broken);
         when(orderMapper.selectById("order-001")).thenReturn(confirmedOrder);
         when(orderItemMapper.selectList(any())).thenReturn(List.of(orderItemHanzhe("米白")));
@@ -2702,19 +2787,19 @@ class ProcessingOrderServiceTest {
     }
 
     @Test
-    @DisplayName("🔴 新判据（#4937）：`帘头制作` **不再**被「部位适用性」滤掉 —— 它按主线照常落实例")
+    @DisplayName("🔴 新判据（#4937）：主线工序不再被「部位适用性」滤掉 —— 按主线照常落实例")
     void curtainHeadOperationIsNoLongerFilteredByApplicability() {
         // ⚠️ **本判据取代已退休的 `notApplicableOperationsAreStillFilteredSilently`**：
         // 后者的判据是「`帘头制作 × 布帘` 是 applicable=false ⇒ 该道**静默滤掉**」——
         // 用户 2026-09-21 裁定（母单 #4936「我们移除了部位的设计，不计成本的改」）把那条过滤
         // **整块删除** ⇒ 旧判据的前提消失，**退休**。
-        // 新判据 = **同一份桩、相反的期望**：`帘头制作` 必须**出现在实例里**（部位不再参与取路）
-        // —— 守卫强度不降（它照样钉住「过滤真的退场了」，只是方向反过来）。
+        // issue #10342 起「工序有适用条件」时条件即充分必要条件（`帘头制作` 有 平幔/余料做帘头
+        // 两条条件，韩褶单本就不该做）⇒ 本判据改用**无条件**的主线工序 `熨烫` 钉「过滤退场」。
         stubLibrary();
         when(productionOperationQueryService.operationPositions(TENANT))
                 .thenReturn(RoutingModelFixture.canonicalPositions84(TENANT));
         ProductionRouteTemplate withCurtainHead = RoutingModelFixture.defaultTemplate(TENANT);
-        withCurtainHead.setMainline(new ArrayList<>(List.of("精裁", "帘头制作", "外帘装袋")));
+        withCurtainHead.setMainline(new ArrayList<>(List.of("精裁", "熨烫", "外帘装袋")));
         lenient().when(productionOperationQueryService.defaultRouteTemplate(TENANT)).thenReturn(withCurtainHead);
         when(productionOperationQueryService.routeTemplateFor(eq(TENANT), anyString())).thenReturn(withCurtainHead);
         stubGenerate(List.of(orderItemHanzhe("米白")));
@@ -2728,8 +2813,8 @@ class ProcessingOrderServiceTest {
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
         verify(positionOperationMapper, atLeastOnce()).insert(captor.capture());
         assertThat(captor.getAllValues()).extracting(ProcessingPositionOperation::getOperationName)
-                .as("`帘头制作` 必须落实例（部位适用性过滤已退场 ⇒ 主线里的每一道都实例化）")
-                .contains("帘头制作")
+                .as("主线里的无条件工序必须落实例（部位适用性过滤已退场）")
+                .contains("熨烫-布")
                 .contains("精裁-布");
     }
 
@@ -2751,7 +2836,7 @@ class ProcessingOrderServiceTest {
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
         verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length)).insert(opCaptor.capture());
         assertThat(opCaptor.getAllValues()).extracting(ProcessingPositionOperation::getOperationName)
-                .containsExactlyElementsOf(
+                .containsExactlyInAnyOrderElementsOf(
                         java.util.Arrays.stream(V54_BULIAN_HANZHE).map(row -> row[0]).toList());
     }
 
@@ -2791,10 +2876,11 @@ class ProcessingOrderServiceTest {
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
         verify(positionOperationMapper, times(V54_BULIAN_DAKONG.length)).insert(opCaptor.capture());
         assertThat(opCaptor.getAllValues()).extracting(ProcessingPositionOperation::getOperationName)
-                .containsExactlyElementsOf(
+                .containsExactlyInAnyOrderElementsOf(
                         java.util.Arrays.stream(V54_BULIAN_DAKONG).map(row -> row[0]).toList());
-        assertThat(opCaptor.getAllValues().get(2).getUnit()).isEqualTo("孔");
-        assertThat(opCaptor.getAllValues().get(2).getUnitPrice()).isEqualByComparingTo("0.15");
+        ProcessingPositionOperation punched = instanceNamed(opCaptor.getAllValues(), "打孔-布");
+        assertThat(punched.getUnit()).isEqualTo("幅");
+        assertThat(punched.getUnitPrice()).isEqualByComparingTo("0.15");
     }
 
     @Test
@@ -2809,7 +2895,7 @@ class ProcessingOrderServiceTest {
         assertThat(results.get(0).getProcessingOrderNo()).startsWith("JG-");
         // 切库后工序来源不再是加工项名 ⇒「缺名称」只剩「少了一个派生信号」的含义，
         // 落默认路线（布帘×韩褶）而不是**静默跳过实例化**（旧行为会留下无工序、无 qr_token 的加工单）
-        verify(positionOperationMapper, times(12))
+        verify(positionOperationMapper, times(11))
                 .insert(any(ProcessingPositionOperation.class));
     }
 
@@ -2841,7 +2927,7 @@ class ProcessingOrderServiceTest {
         verify(positionOperationMapper, times(V54_BULIAN_DAKONG.length)).insert(opCaptor.capture());
         List<String> instantiated = opCaptor.getAllValues().stream()
                 .map(ProcessingPositionOperation::getOperationName).toList();
-        assertThat(instantiated).containsExactlyElementsOf(operationNames(V58_SHALU_DAKONG));
+        assertThat(instantiated).containsExactlyInAnyOrderElementsOf(operationNames(V58_SHALU_DAKONG));
         // 「不重合」按**布帘专属**工序判：打卷/装袋/发货是两条路线共有的后道
         // （V58 种子按布帘同工艺镜像时**刻意保留**了这一段，见该迁移注释）⇒ 拿整条布帘路线比会假红。
         List<String> bulianOnly = new ArrayList<>(operationNames(V54_BULIAN_HANZHE));
@@ -2852,7 +2938,7 @@ class ProcessingOrderServiceTest {
     }
 
     @Test
-    @DisplayName("#4354 判据 C：isShaped=false ⇒ 实例**剔除** 定型-布 / 复烫-布（真值源 §10 的唯一未接线项）")
+    @DisplayName("#4354 判据 C：#10372 后定型已不在主线；isShaped=false 仍剔除 复烫-布（若带了加工项定型也会被剔除）")
     void unshapedOrderDropsShapingOperations() {
         stubLibrary();
         stubGenerate(List.of(orderItemHanzheUnshaped("米白")));
@@ -2862,15 +2948,15 @@ class ProcessingOrderServiceTest {
         assertThat(results.get(0).isSuccess()).isTrue();
         ArgumentCaptor<ProcessingPositionOperation> opCaptor =
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
-        verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length - 2)).insert(opCaptor.capture());
+        // issue #10372：定型已从默认主线移出（不再默认出现）；isShaped=false 在无加工项定型时只剩 复烫-布 被剔除
+        verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length - 1)).insert(opCaptor.capture());
         List<ProcessingPositionOperation> instances = opCaptor.getAllValues();
         assertThat(instances).extracting(ProcessingPositionOperation::getOperationName)
                 .doesNotContain("定型-布", "复烫-布")
                 .contains("韩褶-布", "外帘发货");
         assertThat(instances).extracting(ProcessingPositionOperation::getSeq)
-                .as("删两道后 seq 必须重排为连续 1..N（前道判定 防呆② 按 seq 取立即前道，留空档会看错前道）")
-                .containsExactlyElementsOf(java.util.stream.IntStream
-                        .rangeClosed(1, V54_BULIAN_HANZHE.length - 2).boxed().toList());
+                .as("issue #9851：删工序后也不写 seq（顺序不再有语义，实例化从不写这一列）")
+                .containsOnlyNulls();
     }
 
     @Test
@@ -2882,7 +2968,7 @@ class ProcessingOrderServiceTest {
         var results = realChainService().generate(List.of("order-001"), TENANT, "u1");
 
         assertThat(results.get(0).isSuccess()).isTrue();
-        verify(positionOperationMapper, times(12))
+        verify(positionOperationMapper, times(11))
                 .insert(any(ProcessingPositionOperation.class));
     }
 
@@ -2948,7 +3034,7 @@ class ProcessingOrderServiceTest {
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
         verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length)).insert(opCaptor.capture());
         assertThat(opCaptor.getAllValues()).extracting(ProcessingPositionOperation::getOperationName)
-                .containsExactlyElementsOf(operationNames(V54_BULIAN_HANZHE));
+                .containsExactlyInAnyOrderElementsOf(operationNames(V54_BULIAN_HANZHE));
     }
 
     @Test
@@ -2963,7 +3049,7 @@ class ProcessingOrderServiceTest {
         ArgumentCaptor<List<Map<String, Object>>> reqCaptor = ArgumentCaptor.forClass(List.class);
         verify(productionOperationQtyClient).resolve(reqCaptor.capture());
         assertThat(reqCaptor.getValue()).hasSize(1);
-        verify(positionOperationMapper, times(12))
+        verify(positionOperationMapper, times(11))
                 .insert(any(ProcessingPositionOperation.class));
     }
 
@@ -2998,7 +3084,7 @@ class ProcessingOrderServiceTest {
         expected.addAll(setLevelOperationNames(V54_BULIAN_HANZHE));
         expected.addAll(partLevelOperationNames(V58_SHALU_DAKONG));
         assertThat(opCaptor.getAllValues()).extracting(ProcessingPositionOperation::getOperationName)
-                .containsExactlyElementsOf(expected);
+                .containsExactlyInAnyOrderElementsOf(expected);
 
         // 固化真相：快照两条，**同 craftLineId**（樘窗 = 分组层级，事后可归属套级工序/加工费）
         ArgumentCaptor<ProcessingOrder> poCaptor = ArgumentCaptor.forClass(ProcessingOrder.class);
@@ -3025,6 +3111,26 @@ class ProcessingOrderServiceTest {
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
         verify(positionOperationMapper, atLeastOnce()).insert(captor.capture());
         return captor.getAllValues();
+    }
+
+    /** 按工序名取实例（issue #9851：路线是无序集合 ⇒ 断言按成员取，不按下标）。 */
+    private static ProcessingPositionOperation instanceNamed(List<ProcessingPositionOperation> instances,
+                                                             String operationName) {
+        return instances.stream()
+                .filter(instance -> operationName.equals(instance.getOperationName()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("实例里缺工序 " + operationName));
+    }
+
+    /** 按工序名取派生 payload 里的工序视图（issue #9851：顺序不承重）。 */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> operationNamed(List<Map<String, Object>> operations,
+                                                      String operationName) {
+        return operations.stream()
+                .filter(op -> operationName.equals(op.get("operation")))
+                .map(op -> (Map<String, Object>) op)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("派生 payload 里缺工序 " + operationName));
     }
 
     /** 已实例化的工序里 `operation` 出现几次（红证/回归判据的公共读数）。 */
@@ -3698,14 +3804,14 @@ class ProcessingOrderServiceTest {
                 .containsKeys("per_panel_pleats", "fullness", "fullness_actual");
 
         List<ProcessingPositionOperation> instances = capturedInstances();
-        assertThat(instances.get(0).getOperationName()).isEqualTo("精裁-布");
-        assertThat(instances.get(0).getQtySource())
+        ProcessingPositionOperation cut = instanceNamed(instances, "精裁-布");
+        assertThat(cut.getQtySource())
                 .as("米类工序应做数量必须来自算料输出（fallback 1 = 本单要治的缺陷）")
                 .isEqualTo("fabric_meters");
-        assertThat(instances.get(0).getQty()).isEqualByComparingTo(CALC_FABRIC_METERS);
-        assertThat(instances.get(2).getOperationName()).isEqualTo("韩褶-布");
-        assertThat(instances.get(2).getQtySource()).isEqualTo("pleat_count");
-        assertThat(instances.get(2).getQty()).isEqualByComparingTo(CALC_PLEAT_COUNT);
+        assertThat(cut.getQty()).isEqualByComparingTo(CALC_FABRIC_METERS);
+        ProcessingPositionOperation pleat = instanceNamed(instances, "韩褶-布");
+        assertThat(pleat.getQtySource()).isEqualTo("fallback");
+        assertThat(pleat.getQty()).isEqualByComparingTo("1");
     }
 
     @Test
@@ -4167,6 +4273,26 @@ class ProcessingOrderServiceTest {
     }
 
     @Test
+    @DisplayName("订单有多个加工单时：按 orderId 解析详情优先活跃单，不返回任意旧 cancelled 单")
+    @SuppressWarnings("unchecked")
+    void detailResolvesOrderIdToActiveProcessingOrder() {
+        ProcessingOrder active = po("po-active", "generated");
+        active.setProcessingOrderNo("JG-20261222-0012");
+        ProcessingOrder cancelled = po("po-old", "cancelled");
+        cancelled.setProcessingOrderNo("JG-20261222-0002");
+        when(orderMapper.selectById("order-001")).thenReturn(confirmedOrder);
+        when(processingOrderMapper.selectOne(any())).thenAnswer(inv -> {
+            LambdaQueryWrapper<ProcessingOrder> wrapper = inv.getArgument(0);
+            return wrapper.getSqlSegment().contains("ORDER BY (status <> 'cancelled') DESC")
+                    ? active : cancelled;
+        });
+
+        ProcessingOrderResponse resp = processingOrderService.getDetail("order-001", TENANT);
+
+        assertThat(resp.getProcessingOrderNo()).isEqualTo("JG-20261222-0012");
+    }
+
+    @Test
     @DisplayName("#4387 判据 1（回显）：快照 openCount=3（三开）⇒ 加工单详情响应原样透出 3")
     void detailExposesThreePanelOpenCount() {
         Map<String, Object> entry = craftSpecSnapshotEntry();
@@ -4421,27 +4547,30 @@ class ProcessingOrderServiceTest {
         assertThat(positions.get(0).get("position_name")).isEqualTo("布艺遮光帘A 米白");
         List<Map<String, Object>> operations = (List<Map<String, Object>>) positions.get(0).get("operations");
         assertThat(operations).hasSize(V54_BULIAN_HANZHE.length);
-        assertThat(operations.get(0)).containsEntry("operation", "精裁-布")
+        Map<String, Object> cut = operationNamed(operations, "精裁-布");
+        assertThat(cut).containsEntry("operation", "精裁-布")
                 .containsEntry("group", "裁剪").containsEntry("unit", "米")
                 .containsEntry("is_start_marker", true);
-        assertThat((BigDecimal) operations.get(0).get("unit_price")).isEqualByComparingTo("0.4");
-        assertThat((BigDecimal) operations.get(0).get("qty"))
+        assertThat((BigDecimal) cut.get("unit_price")).isEqualByComparingTo("0.4");
+        assertThat((BigDecimal) cut.get("qty"))
                 .as("应做数量 = 算料引擎输出（#4208 / #4337 更正：米类 = calc_info.fabric_meters = 订单行 quantity）")
                 .isEqualByComparingTo(ORDER_QUANTITY);
-        assertThat(operations.get(0).get("qty_source")).isEqualTo("fabric_meters");
-        assertThat((BigDecimal) operations.get(2).get("qty"))
-                .as("折类 = 褶数（走查实测的红证形态：韩褶-布 曾显示 3 折）")
-                .isEqualByComparingTo(CALC_PLEAT_COUNT);
-        assertThat(operations.get(2).get("qty_source")).isEqualTo("pleat_count");
-        // 🔴 issue #4937 / O4：`打包` 进路线后**位次后移一位** —— `打包` 在 9、`外帘装袋` 在 10
-        assertThat(operations.get(9).get("qty_source"))
-                .as("套类 = 引擎待补键 ⇒ 显式标注 fallback（不静默）").isEqualTo("fallback");
-        assertThat(operations.get(9)).containsEntry("operation", "打包");
+        assertThat(cut.get("qty_source")).isEqualTo("fabric_meters");
+        Map<String, Object> pleat = operationNamed(operations, "韩褶-布");
+        assertThat((BigDecimal) pleat.get("qty"))
+                .as("存量折/孔归一为幅（#10351）：按套计，1 套成品帘 = 1")
+                .isEqualByComparingTo("1");
+        assertThat(pleat.get("qty_source")).isEqualTo("fallback");
+        // 🔴 issue #4937 / O4：`打包` 进路线集合；套类 = 引擎待补键 ⇒ 显式标注 fallback（不静默）
+        Map<String, Object> packing = operationNamed(operations, "打包");
+        assertThat(packing.get("qty_source")).isEqualTo("fallback");
         // 🔴 #4961：派生 payload **不含** `is_must_finish` 键（概念已退场）—— 改前这里是
         // `.containsEntry("is_must_finish", true)`。判据反向收紧：从「值为 true」变成「键不存在」。
-        assertThat(operations.get(10)).containsEntry("operation", "外帘装袋")
+        assertThat(operationNamed(operations, "外帘装袋")).containsEntry("operation", "外帘装袋")
                 .doesNotContainKey("is_must_finish");
-        assertThat(operations).allSatisfy(op -> assertThat(op).doesNotContainKey("is_must_finish"));
+        // issue #9851：派生 payload 也不再有 seq（顺序无业务语义）
+        assertThat(operations).allSatisfy(op ->
+                assertThat(op).doesNotContainKeys("is_must_finish", "seq"));
     }
 
     // ══════════════════ 工序显示名统一（issue #4621，web 面命名统一 · 阶段 1）══════════════════
@@ -4463,17 +4592,17 @@ class ProcessingOrderServiceTest {
 
         List<Map<String, Object>> operations = (List<Map<String, Object>>) positions.get(0).get("operations");
         // 历史实例（快照名 = 变体名 `精裁-布`）：显示名 = `精裁` + `布帘`（不改库、不改快照名）
-        assertThat(operations.get(0))
-                .as("既有键一字未动 + 两个派生键（web 界面只渲染后者）")
+        assertThat(operationNamed(operations, "精裁-布"))
+                .as("既有键一字未动 + 两个派生键（web 界面只渲染后者；issue #9851 不含 seq）")
                 .containsEntry("operation", "精裁-布")
                 .containsEntry("group", "裁剪")
                 .containsEntry("unit", "米")
                 .containsEntry("is_start_marker", true)
                 .containsEntry("logical_name", "精裁")
-                .containsEntry("position", "布帘");
+                .containsEntry("position", "布帘")
+                .doesNotContainKey("seq");
         // 部位无关工序（名字里没编部位）⇒ position 为空（界面只显示逻辑名）
-        // ⚠️ issue #4937 / O4：`打包` 进路线后位次后移一位 ⇒ `外帘装袋` 在 index 10
-        assertThat(operations.get(10))
+        assertThat(operationNamed(operations, "外帘装袋"))
                 .containsEntry("operation", "外帘装袋")
                 .containsEntry("logical_name", "外帘装袋")
                 .containsEntry("position", null);
@@ -5143,6 +5272,24 @@ class ProcessingOrderServiceTest {
         assertThat(ProcessingOrderService.allowsTransition(null, ProcessingOrderService.STATUS_IN_PROCESSING))
                 .as("状态缺失（脏数据）⇒ fail-closed，不推进")
                 .isFalse();
+    }
+
+    @Test
+    @DisplayName("outbound_completed 终态锚点：未取消加工单都可收口到出库完成，终态/取消/脏数据不可（#10135）")
+    void outboundCompletedIsTerminalAndReachableFromActiveStates() {
+        assertThat(ProcessingOrderService.STATUS_OUTBOUND_COMPLETED).isEqualTo("outbound_completed");
+        for (String from : List.of("generated", "issued", "in_processing", "completed")) {
+            assertThat(ProcessingOrderService.allowsTransition(from, ProcessingOrderService.STATUS_OUTBOUND_COMPLETED))
+                    .as("from=%s 可整单出库完成", from)
+                    .isTrue();
+        }
+        assertThat(ProcessingOrderService.allowsTransition("outbound_completed", ProcessingOrderService.STATUS_OUTBOUND_COMPLETED))
+                .as("已出库完成不得再次迁移").isFalse();
+        assertThat(ProcessingOrderService.allowsTransition("cancelled", ProcessingOrderService.STATUS_OUTBOUND_COMPLETED))
+                .as("已取消不得复活为出库完成").isFalse();
+        assertThat(ProcessingOrderService.allowsTransition("outbound_completed", "completed")).isFalse();
+        assertThat(ProcessingOrderService.allowsTransition("outbound_completed", "in_processing")).isFalse();
+        assertThat(ProcessingOrderService.allowsTransition(null, ProcessingOrderService.STATUS_OUTBOUND_COMPLETED)).isFalse();
     }
     // ============================================================ 派单即生产 + 外发承接方（issue #7723）
 

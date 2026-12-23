@@ -1,11 +1,13 @@
+@use "../../../styles/variables.scss" as *;
+
 /* 独立工人登录页（issue #8194）—— 页面只提供**底色与留白**：表单自身的形态（卡片 / 标题 / 字段 /
    主按钮）在共享组件 `src/components/WorkerLoginForm.scss`（与 `/w/` 同一套暖色阶）。
-   底色沿用工人面其它页（`#faf7f2` = `/w/` 的 `--wh5-bg`），白卡片因此有可见色差。 */
+   底色沿用工人面其它页（`$bg-secondary` = `/w/` 的 `--wh5-bg`），白卡片因此有可见色差。 */
 .worker-login {
   min-height: 100vh;
   padding: 32px 24px 48px;
-  background: #faf7f2;
+  background: $bg-secondary;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  box-sizing: border-box;
 }

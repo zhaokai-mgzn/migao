@@ -30,7 +30,7 @@
  *    —— 没有这条，「零未登记」可能只是检测器瞎了（**空断言**）；
  * ② **负控**：手机号掩码 `'****'`、行/块/JSX 注释里的 `**` **不得**被判违规
  *    （面是 AST 而非全文 grep：本仓注释惯例就是 markdown 写法，全文 grep 在 `frontend/` 报 500+ 命中）；
- * ③ **未登记即红**：`frontend/admin-web/src` + `frontend/worker-h5/src` 里出现 `**` 的文件必须都在
+ * ③ **未登记即红**：`frontend/admin-web/src` + `frontend/bmini-app/report-h5/src` 里出现 `**` 的文件必须都在
  *    登记表内 —— 新文件命中 ⇒ 红，逼你**当场决定**（接渲染器 + 登记，或把标记删掉再登记说明）；
  * ④ **登记陈旧即红**：登记过的文件里若已无 `**` ⇒ 红（留着会让判据悄悄放宽）；
  * ⑤ **接线即红/绿**：每个渲染点必须 `import … from '@/lib/inline-markdown'`（漏接 ⇒ 标记原样上屏）；
@@ -173,7 +173,7 @@ function findEmphasisLeaks(file: string, source: string): Leak[] {
 
 const SRC_DIRS = [
   join(process.cwd(), 'src'),
-  join(process.cwd(), '..', 'worker-h5', 'src'),
+  join(process.cwd(), '..', 'bmini-app', 'report-h5', 'src'),
 ]
 
 function sourceFiles(dir: string): string[] {
@@ -281,7 +281,7 @@ function scanFiles(): string[] {
     ).toBe(true)
     return sourceFiles(d)
   })
-  // 实测 191 个文件（admin-web/src 185 + worker-h5/src 6，2026-09-23）；写 150 留余量，
+  // 实测 191 个文件（admin-web/src 185 + report-h5/src 6，2026-09-23）；写 150 留余量，
   // 但**不允许解析失灵 ⇒ 骤降**（面消失时报绿等于判据失效）。
   expect(files.length, '扫描面文件数异常 ⇒ 判据在空集上恒真').toBeGreaterThan(150)
   return files

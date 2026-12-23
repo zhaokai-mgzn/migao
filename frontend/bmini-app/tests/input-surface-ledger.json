@@ -114,6 +114,14 @@
       "case_ids": [
         "MC-226"
       ]
+    },
+    {
+      "file": "src/pages/worker/cut-batch/index.tsx",
+      "className": "cut-batch-page__input",
+      "label": "整单批量裁剪页的实际裁剪批次输入框",
+      "case_ids": [
+        "BM-089"
+      ]
     }
   ]
 }

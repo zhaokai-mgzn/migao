@@ -19,12 +19,14 @@ import com.migao.admin.entity.ProductionRouteRule;
 import com.migao.admin.entity.ProductionRouteSignal;
 import com.migao.admin.entity.ProductionRouteTemplate;
 import com.migao.admin.entity.Supplier;
+import com.migao.admin.entity.Tenant;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ProcessingItemMapper;
 import com.migao.admin.mapper.ProcessingOrderMapper;
 import com.migao.admin.mapper.SupplierMapper;
+import com.migao.admin.mapper.TenantMapper;
 import com.migao.admin.time.BusinessClock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,7 +57,7 @@ import java.util.Set;
  *
  * 核心职责：
  * 1. 生成加工单（快照固化五要素 + options，不含销售价），**不**联动订单状态；
- * 2. 加工单状态机（generated→issued→in_processing→completed | cancelled），非法迁移拒绝；
+ * 2. 加工单状态机（generated→issued→in_processing→completed→outbound_completed | cancelled），非法迁移拒绝；
  * 3. 发加工（issue）联动订单 confirmed→producing（**唯一时点**，issue #4305：用户裁定
  *    「发加工 = 订单进入生产中」，时点从「生成加工单」挪到「发加工」）；
  * 4. 取消联动（issued 及之后取消 → 订单 producing→confirmed 回退；generated 取消时订单
@@ -106,6 +108,13 @@ public class ProcessingOrderService {
     @Autowired(required = false)
     private BusinessClock businessClock = new BusinessClock();
 
+    /**
+     * 企业设置「启用批量派单」开关（issue #10026；V242）：字段注入（不扩构造签名，同 businessClock 的理由）。
+     * 生产装配下非 null；直接 new 的单测切片为 null ⇒ 保持既有成批行为（兼容既有判据）。
+     */
+    @Autowired(required = false)
+    private TenantMapper tenantMapper;
+
     private final ProcessingOrderMapper processingOrderMapper;
     private final OrderMapper orderMapper;
     private final OrderItemMapper orderItemMapper;
@@ -119,7 +128,7 @@ public class ProcessingOrderService {
     private final ProductionOperationQtyClient productionOperationQtyClient;
 
     /**
-     * 承接方档案（V193，issue #7723）：智能派单选中的加工厂 = `suppliers.type = processor` 的一行。
+     * 承接方档案（V193，issue #7723）：批量派单选中的加工厂 = `suppliers.type = processor` 的一行。
      *
      * <p><b>字段注入</b>（不改进构造签名）：本类的构造签名被多处测试显式 {@code new}（同
      * {@link #shortLinkBaseUrl} 的理由）。{@code required = false} ⇒ 切片上下文照常启动；
@@ -168,6 +177,10 @@ public class ProcessingOrderService {
     private ProcessingRouteResolver routeResolver;
     private ProcessingPositionPayloadBuilder positionPayloadBuilder;
 
+    /** 新工序定义真值源（V249，#10181）；字段注入保留 16 处直接 new 的测试装配。 */
+    @Autowired(required = false)
+    private ProductionOperationDefinitionService operationDefinitionService;
+
     private ProcessingRouteResolver routeResolver() {
         if (routeResolver == null) {
             routeResolver = new ProcessingRouteResolver(productionOperationQueryService);
@@ -178,7 +191,8 @@ public class ProcessingOrderService {
     private ProcessingPositionPayloadBuilder positionPayloadBuilder() {
         if (positionPayloadBuilder == null) {
             positionPayloadBuilder = new ProcessingPositionPayloadBuilder(
-                    productionOperationQueryService, productionOperationQtyClient);
+                    productionOperationQueryService, productionOperationQtyClient,
+                    operationDefinitionService);
         }
         return positionPayloadBuilder;
     }
@@ -496,11 +510,28 @@ public class ProcessingOrderService {
             return false;
         }
         Object rawSellingMethod = processingInfo.get("sellingMethod");
-        String sellingMethod = rawSellingMethod == null ? null : String.valueOf(rawSellingMethod).trim();
+        String sellingMethod = rawSellingMethod == null ? null
+                : SkuNotation.normalizeSellingMethod(String.valueOf(rawSellingMethod).trim());
         if ("bulk_cut".equals(sellingMethod) || "full_roll".equals(sellingMethod)) {
             return true;
         }
         return processingInfo.get("rollCount") != null;
+    }
+
+    /**
+     * **整卷面料单判据**（issue #10408）：面料行 + 售卖方式 = full_roll（含存量中文「整卷」）。
+     *
+     * <p>整卷面料单**不进入生产**：不生成加工单、不生成裁剪/出库/打包工序；发货只留原料出库单。
+     * 散剪（bulk_cut）仍走加工单「裁剪」一道（#10390）。</p>
+     */
+    public static boolean isFullRollFabricLine(Map<String, Object> processingInfo) {
+        if (!isFabricSaleLine(processingInfo)) {
+            return false;
+        }
+        Object raw = processingInfo.get("sellingMethod");
+        String sellingMethod = raw == null ? null
+                : SkuNotation.normalizeSellingMethod(String.valueOf(raw).trim());
+        return "full_roll".equals(sellingMethod);
     }
 
     /**
@@ -627,7 +658,7 @@ public class ProcessingOrderService {
     static final String SNAPSHOT_ORDER_REQUIRED_DELIVERY_DATE = "requiredDeliveryDate";
 
     /**
-     * 智能派单的**唯一**排序口径（issue #5177 判据 5「排序是真实消费者」）。
+     * 批量派单的**唯一**排序口径（issue #5177 判据 5「排序是真实消费者」）。
      *
      * <h2>键序（每一把都有理由，且都不是「单号序」）</h2>
      * <ol>
@@ -724,6 +755,17 @@ public class ProcessingOrderService {
             COMPONENT_ROLE_EDGE, CURTAIN_TYPE_CLOTH);
 
     /**
+     * 加工单状态：**已生成**（初始化态 —— 尚未下发/开工，订单内容仍可修改）。
+     *
+     * <p>它是加工单状态机的入口态，也是 {@code OrderEntityWriteService} 判定「订单内容可编辑」
+     * 的唯一加工单状态（单点常量，避免两处各写一个字面量）。</p>
+     */
+    /** 改单后操作员确认「截停生产流程」：加工单作废原因（扫描面据此给出明确拒绝文案，issue #10418）。 */
+    public static final String CANCEL_REASON_ORDER_MODIFIED_STOPPED = "订单修改后确认截停生产流程";
+
+    static final String STATUS_GENERATED = "generated";
+
+    /**
      * 加工单状态：**加工中**。
      *
      * <p>它是 `issued → in_processing` 这条迁移的唯一目标态，**手工与自动两条路径共用同一个字符串**：
@@ -734,19 +776,32 @@ public class ProcessingOrderService {
     static final String STATUS_IN_PROCESSING = "in_processing";
 
     /**
+     * 加工单状态：**出库完成**（issue #10135）。
+     *
+     * <p>与 {@code completed}（加工完成 = 全部活跃工序报满）区分：出库完成是**整单物理出库**后的
+     * 终态（订单已 shipped / 成品在库行已置 shipped）。成品帘允许在全部工序报满前按「全部成品入库」
+     * 出库（issue #10071），所以不能把出库直接写成 completed（那会谎称工序都做完了）。</p>
+     */
+    static final String STATUS_OUTBOUND_COMPLETED = "outbound_completed";
+
+    /**
      * 加工单状态机（与 OrderService.STATUS_TRANSITIONS 同模式）。
      *
      * <p>🔴 {@code generated → in_processing}（issue #7723，用户 2026-10-25 裁定 A，落 A6 后半）：
-     * 「发加工」不再是必经动作 —— 智能派单排出作业单后，工人首工序报满即进「加工中」。
+     * 「发加工」不再是必经动作 —— 批量派单排出作业单后，工人首工序报满即进「加工中」。
      * 消费者 = {@code ProductionService.startProcessingIfAllowed}（合法性取自本表，不另写一份）。
      * {@code issued} 保留给存量单与 agent 通道，不再是新单的必经态。</p>
+     *
+     * <p>🔴 {@code outbound_completed}（issue #10135）：整单出库完成 ⇒ 所有未取消状态都可收口到它；
+     * 它是终态（不再回加工中 / 取消）。出库动作走 {@code OrderShipmentService#completeOutbound}。</p>
      */
     private static final Map<String, Set<String>> STATUS_TRANSITIONS = Map.of(
-            "generated", Set.of("issued", STATUS_IN_PROCESSING, "cancelled"),
-            "issued", Set.of(STATUS_IN_PROCESSING, "cancelled"),
-            STATUS_IN_PROCESSING, Set.of("completed", "cancelled"),
-            "completed", Set.of(),
-            "cancelled", Set.of()
+            "generated", Set.of("issued", STATUS_IN_PROCESSING, OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
+            "issued", Set.of(STATUS_IN_PROCESSING, OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
+            STATUS_IN_PROCESSING, Set.of("completed", OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
+            "completed", Set.of(STATUS_OUTBOUND_COMPLETED),
+            STATUS_OUTBOUND_COMPLETED, Set.of(),
+            OrderStatusTransitions.CANCELLED, Set.of()
     );
 
     private static final Map<String, String> STATUS_LABELS = Map.of(
@@ -754,6 +809,7 @@ public class ProcessingOrderService {
             "issued", "已发加工",
             STATUS_IN_PROCESSING, "加工中",
             "completed", "加工完成",
+            STATUS_OUTBOUND_COMPLETED, "出库完成",
             "cancelled", "已取消"
     );
 
@@ -850,7 +906,7 @@ public class ProcessingOrderService {
     /**
      * <b>自动成批派单的缺省值 = 开</b>（issue #6588；2026-10-09 用户裁定「记录期已结束，可以翻默认」）。
      *
-     * <p>用户原话：「我觉得是不是不应该有这个开关，默认就应该开启智能派单」⇒ 智能派单是**默认能力**，
+     * <p>用户原话：「我觉得是不是不应该有这个开关，默认就应该开启批量派单」⇒ 批量派单是**默认能力**，
      * 不是要商家去拨的开关：满足成批条件（①②③）或已过最晚派单日 ⇒ 系统自己合并排料并派单，
      * 商家不必逐单勾选（人工入口「一键合并派单」照旧并存 —— 两条路都到同一个
      * {@link #generatePooled} 口径）。</p>
@@ -932,7 +988,7 @@ public class ProcessingOrderService {
      * @param minBatchMeters     条件③：`池内同物料需求 ≥ 最小批量`
      * @param standardCycleDays  业务兜底的标准生产周期（天）
      * @param assignmentRule     自动路径显式采用的指派规则（#5167）
-     * @param maxWaitHours       智能派单的滞留上限（沿用 #5169 的请求参数缺省）
+     * @param maxWaitHours       批量派单的滞留上限（沿用 #5169 的请求参数缺省）
      */
     public record AutoBatchPolicy(boolean enabled, int fillRatioPercent, BigDecimal convergeMeters,
                                   BigDecimal minBatchMeters, int standardCycleDays,
@@ -1016,7 +1072,31 @@ public class ProcessingOrderService {
      * 并发双触发则由 {@code selectActiveByOrderId} + 唯一索引兜底（第二路记失败，不重复扣）。
      */
     public AutoBatchOutcome autoBatchDispatch(Long tenantId, String trigger) {
-        return autoBatchDispatch(tenantId, trigger, autoBatchPolicy());
+        AutoBatchPolicy policy = autoBatchPolicy();
+        if (tenantMapper != null) {
+            if (!batchDispatchEnabled(tenantId)) {
+                // 企业设置「启用批量派单」关闭（默认）⇒ 直接下发加工，跳过批量派单动作（issue #10026）
+                return autoBatch().dispatchDirect(tenantId, trigger, policy);
+            }
+            if (PoolChangeNotifier.TRIGGER_ORDER_CREATED.equals(trigger)) {
+                // 批量派单开启 ⇒ 订单创建先入池，不自动成批（保持既有触发点：后续事件/页面派单）
+                return new AutoBatchOutcome(false, trigger, null, List.of(), List.of(), List.of(),
+                        List.of());
+            }
+        }
+        return autoBatchDispatch(tenantId, trigger, policy);
+    }
+
+    /**
+     * 企业设置「启用批量派单」是否开启（issue #10026）：缺省（null / 读不到租户）⇒ **关闭**。
+     * 开关关闭 ⇒ 订单创建后直接下发加工；开启 ⇒ 订单进入批量派单流程。
+     */
+    public boolean batchDispatchEnabled(Long tenantId) {
+        if (tenantId == null || tenantMapper == null) {
+            return false;
+        }
+        Tenant tenant = tenantMapper.selectById(tenantId);
+        return tenant != null && Boolean.TRUE.equals(tenant.getBatchDispatchEnabled());
     }
 
     /** 显式策略版本（测试与「按租户/按次覆盖」的入口；{@code null} ⇒ {@link #autoBatchPolicy()}）。 */
@@ -1052,6 +1132,11 @@ public class ProcessingOrderService {
      * @return 与事件腿同一个读数结构（{@code trigger = due_scan}；{@code enabled=false} = 缺省关、零动作）
      */
     public AutoBatchOutcome autoBatchDispatchDue(Long tenantId) {
+        if (tenantMapper != null && !batchDispatchEnabled(tenantId)) {
+            // 批量派单关闭 ⇒ 不做批量兜底（直接下发由建单/池变化事件驱动；issue #10026）
+            return new AutoBatchOutcome(false, AUTO_BATCH_TRIGGER_DUE_SCAN, null, List.of(),
+                    List.of(), List.of(), List.of());
+        }
         return autoBatchDispatchDue(tenantId, AUTO_BATCH_TRIGGER_DUE_SCAN, autoBatchPolicy());
     }
 
@@ -1218,39 +1303,90 @@ public class ProcessingOrderService {
     /**
      * **直派关闸**的机器可判错误码（issue #7507）。
      *
-     * <p>与「生成失败」区分开：调用方（订单详情页 / agent）据此知道该**换个入口**（去智能派单），
+     * <p>与「生成失败」区分开：调用方（订单详情页 / agent）据此知道该**换个入口**（去批量派单），
      * 而不是去修订单或工序库 —— 同族口径见 {@code ERR_ROUTING_NOT_FOUND} 的「码 + suggestion」。</p>
      */
     public static final String ERR_DIRECT_DISPATCH_POOL_REQUIRED = "DIRECT_DISPATCH_POOL_REQUIRED";
 
     /** 直派被拒的商家可见文案（单一真值：@see #generateDirect）。 */
     public static final String DIRECT_DISPATCH_POOL_REQUIRED_MESSAGE =
-            "作业单统一在「智能派单」生成：请到「智能派单」勾选该单派单（同料合并更省料）";
+            "作业单统一在「批量派单」生成：请到「批量派单」勾选该单派单（同料合并更省料）";
 
     /** 直派被拒时的可行动建议（#7634：待付款 / 加急同样走派单页 —— 不再有直派例外）。 */
     public static final String DIRECT_DISPATCH_POOL_REQUIRED_SUGGESTION =
-            "到后台「智能派单」页勾选该单派单；待付款与加急订单同样在派单页派，不再从订单详情直派。";
+            "到后台「批量派单」页勾选该单派单；待付款与加急订单同样在派单页派，不再从订单详情直派。";
 
     /**
      * 订单详情页 / agent 的**直派**入口 —— issue #7634 起对**所有**订单关闸（原 #7507 只拦非加急）。
      *
      * <h2>为什么要在这里关闸（而不是只藏按钮）</h2>
-     * {@code POST /api/admin/processing-orders/generate} 与智能派单的
+     * {@code POST /api/admin/processing-orders/generate} 与批量派单的
      * {@code POST /api/admin/production/pool/dispatch} 最终都落到 {@link #generate}，但前者的
      * {@code pooled} 缺省 = 关 ⇒ 只做逐单排料、**不做跨单同料合并**；而且它会在自动成批
      * （{@code AUTO_BATCH_DEFAULT_ENABLED}，事件驱动）评估之前把订单派走 ⇒ 那一单永久离开池子、
-     * 失去合并省料的机会（用户 2026-10-23：「为什么从订单可以直接生成加工单，而不是默认走智能派单流程」）。
+     * 失去合并省料的机会（用户 2026-10-23：「为什么从订单可以直接生成加工单，而不是默认走批量派单流程」）。
      * 只藏前端按钮挡不住 API / agent ⇒ 闸落在服务端这一处。
      *
      * <h2>加急单也不再放行（issue #7634，2026-10-24 用户裁定）</h2>
      * 旧口径（issue #5177 / #7507）给加急单留了直派出口。用户 2026-10-24 裁定「一起收，也要统一走
-     * 智能派单」⇒ 本入口对**所有**订单关闸；加急单改在派单页的**插队区单派**
+     * 批量派单」⇒ 本入口对**所有**订单关闸；加急单改在派单页的**插队区单派**
      * （{@code /dispatch} + {@code pooled=false}），能力不受影响。
      *
      * <h2>结果面</h2>
      * 与 {@link #generate} 逐单同一形状：被拒的单记 {@code GenerateResult.fail(rawId, code, message,
      * suggestion)}，**一行都不写**；未加急的单被拒不影响同批里的加急单（顺序 = {@code orderIds} 顺序）。
      */
+    /**
+     * 改单截停后自动重新生成加工单（issue #10418）。
+     *
+     * <p>与自动派单的「直接下发」腿同一口径：按当前待派池行为每一行传空批次占位，
+     * 由租户自动批次规则（默认 fifo）补位；不启用池化、只派这一单。承接方/回厂日由调用方
+     * 按旧加工单保留（仅外发单），避免截停后丢失已选加工厂。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public GenerateResult generateAfterStop(String orderId, Long tenantId, String operator,
+                                            String processorSupplierId, LocalDate expectedDeliveryDate) {
+        AutoBatchPolicy policy = autoBatchPolicy();
+        String rule = StockBatchConsumptionService.normalizeAssignmentRule(policy.assignmentRule());
+        ProductionPoolViews.Pool pool = pool(tenantId, policy.maxWaitHours());
+        List<BatchAssignment> assignments = new ArrayList<>();
+        collectStopAssignments(assignments, orderId, pool);
+        List<GenerateResult> results = generate(List.of(orderId), assignments, tenantId, operator,
+                rule, false, processorSupplierId, expectedDeliveryDate);
+        return results.isEmpty()
+                ? GenerateResult.fail(orderId, "生成加工单失败")
+                : results.get(0);
+    }
+
+    private void collectStopAssignments(List<BatchAssignment> out, String orderId,
+                                        ProductionPoolViews.Pool pool) {
+        if (pool == null) {
+            return;
+        }
+        if (pool.groups() != null) {
+            for (ProductionPoolViews.PoolGroup group : pool.groups()) {
+                addStopAssignments(out, orderId, group.lines());
+            }
+        }
+        addStopAssignments(out, orderId, pool.urgentLines());
+        addStopAssignments(out, orderId, pool.outsourcedLines());
+    }
+
+    private void addStopAssignments(List<BatchAssignment> out, String orderId,
+                                    List<ProductionPoolViews.PoolLine> lines) {
+        if (lines == null) {
+            return;
+        }
+        for (ProductionPoolViews.PoolLine line : lines) {
+            if (orderId.equals(line.orderId()) && line.itemId() != null) {
+                BatchAssignment a = new BatchAssignment();
+                a.setOrderId(orderId);
+                a.setItemId(line.itemId());
+                out.add(a);
+            }
+        }
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public List<GenerateResult> generateDirect(List<String> orderIds, List<BatchAssignment> batches,
                                                Long tenantId, String operator, String assignmentRule) {
@@ -1745,13 +1881,16 @@ public class ProcessingOrderService {
     }
 
     private ProcessingOrder resolveProcessingOrder(String rawId, Long tenantId) {
+        // issue #10412：同一订单可以有多个加工单（改单自动作废旧单后，自动派单又生成新单）。
+        // 按订单 id 解析时必须优先返回活跃（非 cancelled）单，其次最新；仅 LIMIT 1 会返回数据库
+        // 物理顺序的任意旧单，导致订单详情/改单入口读到已取消的历史单。
         return processingOrderMapper.selectOne(new LambdaQueryWrapper<ProcessingOrder>()
                 .eq(ProcessingOrder::getTenantId, tenantId)
                 .eq(ProcessingOrder::getDeleted, 0)
                 .and(w -> w.eq(ProcessingOrder::getId, rawId)
                         .or().eq(ProcessingOrder::getProcessingOrderNo, rawId)
                         .or().eq(ProcessingOrder::getOrderId, rawId))
-                .last("LIMIT 1"));
+                .last("ORDER BY (status <> 'cancelled') DESC, created_at DESC LIMIT 1"));
     }
 
     // ============================================================ 查询

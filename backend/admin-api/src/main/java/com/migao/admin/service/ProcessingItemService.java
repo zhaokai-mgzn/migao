@@ -2,10 +2,12 @@ package com.migao.admin.service;
 
 import com.migao.admin.dto.*;
 import com.migao.admin.entity.ProcessingCategory;
+import com.migao.admin.entity.ProductionCraft;
 import com.migao.admin.entity.ProcessingItem;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.ProcessingCategoryMapper;
 import com.migao.admin.mapper.ProcessingItemMapper;
+import com.migao.admin.mapper.ProductionCraftMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -32,6 +34,10 @@ public class ProcessingItemService extends ServiceImpl<ProcessingItemMapper, Pro
 
     private final ProcessingItemMapper processingItemMapper;
     private final ProcessingCategoryMapper processingCategoryMapper;
+
+    /** P2b（#10207）：craft_hint 名 → craft_id；空 = 既有直接 new 单测（craft_id 保持 null）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionCraftMapper productionCraftMapper;
 
     /**
      * 分页查询加工项列表
@@ -115,6 +121,7 @@ public class ProcessingItemService extends ServiceImpl<ProcessingItemMapper, Pro
         ProcessingItem item = new ProcessingItem();
         BeanUtils.copyProperties(request, item);
         item.setTenantId(tenantId);
+        item.setCraftId(resolveCraftId(tenantId, item.getCraftHint()));
         
         // 处理选项（转换为 JSON）
         if (request.getOptions() != null && !request.getOptions().isEmpty()) {
@@ -150,6 +157,7 @@ public class ProcessingItemService extends ServiceImpl<ProcessingItemMapper, Pro
         // 更新加工项属性
         BeanUtils.copyProperties(request, item);
         item.setId(id);
+        item.setCraftId(resolveCraftId(tenantId, item.getCraftHint()));
         
         // 处理选项（转换为 JSON）
         if (request.getOptions() != null) {
@@ -181,6 +189,18 @@ public class ProcessingItemService extends ServiceImpl<ProcessingItemMapper, Pro
             throw BusinessException.notFound("加工项");
         }
         log.info("删除加工项成功: id={}", id);
+    }
+
+    /** craft_hint 名 → craft_id；查不到保持 null（不猜、不发明工艺）。 */
+    private String resolveCraftId(Long tenantId, String craftHint) {
+        if (productionCraftMapper == null || !StringUtils.hasText(craftHint)) return null;
+        List<ProductionCraft> crafts = productionCraftMapper.selectList(
+                new LambdaQueryWrapper<ProductionCraft>()
+                        .eq(ProductionCraft::getTenantId, tenantId)
+                        .eq(ProductionCraft::getDeleted, 0)
+                        .eq(ProductionCraft::getName, craftHint.trim())
+                        .last("LIMIT 1"));
+        return crafts == null || crafts.isEmpty() ? null : crafts.get(0).getId();
     }
 
     /**

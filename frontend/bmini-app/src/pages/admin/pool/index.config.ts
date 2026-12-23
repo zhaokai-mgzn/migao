@@ -1,3 +1,3 @@
 export default definePageConfig({
-  navigationBarTitleText: '智能派单',
+  navigationBarTitleText: '批量派单',
 })

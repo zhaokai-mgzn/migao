@@ -20,7 +20,7 @@
 ## 怎么发
 
 ```bash
-# ① 快进发布线（可在任意工作区跑；只改远端 ref，不动本地分支）
+# ① 快进发布线（**只能在部署机**；非部署机 ⇒ 退 1，远端 ref 不动）
 ./scripts/cut-release.sh
 #   ✅ release 快进完成 → a0b758b
 #   REL_SHA=a0b758b01d6f736c425231927538a470afceb02d
@@ -36,7 +36,9 @@
 
 1. `git merge-base --is-ancestor origin/release origin/main` ⇒ 必须为真；
 2. 部署机发布的 `sha` == `git rev-parse origin/release`；
-3. `cut-release.sh` 遇到「release 有 main 没有的提交」⇒ **退出码 2**，不推送、不覆盖。
+3. `cut-release.sh` 遇到「release 有 main 没有的提交」⇒ **退出码 2**，不推送、不覆盖；
+4. 非部署机跑 `cut-release.sh`（快进模式）⇒ **退出码 1**，远端 ref 逐字不变（2026-12-22 用户裁定
+   「非部署机不允许发布生产」）；`--check` 是只读，任意机器可跑；读取部署机身份失败 ⇒ 退出码 3。
 
 ## 边界（如实登记）
 

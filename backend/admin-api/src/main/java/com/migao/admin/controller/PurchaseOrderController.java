@@ -54,7 +54,7 @@ public class PurchaseOrderController {
 
     /** 建采购单（状态一律 ordered）。 */
     @PostMapping("/api/admin/purchase-orders")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<PurchaseOrderView> create(@RequestBody PurchaseOrderCreateRequest request) {
         return ApiResponse.success(
                 purchaseOrderService.create(request, TenantContext.getTenantId(), currentOperator()));
@@ -62,7 +62,7 @@ public class PurchaseOrderController {
 
     /** 登记收货（一次可多行；收齐/部分收齐由服务层派生）。 */
     @PostMapping("/api/admin/purchase-orders/{id}/receive")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     @TenantOwnedResource("purchaseOrder")
     public ApiResponse<PurchaseOrderView> receive(@PathVariable String id,
                                                  @RequestBody PurchaseOrderReceiveRequest request) {
@@ -72,7 +72,7 @@ public class PurchaseOrderController {
 
     /** 关闭采购单（断货 / 取消 / 到不齐；**必须写原因**）。 */
     @PostMapping("/api/admin/purchase-orders/{id}/close")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     @TenantOwnedResource("purchaseOrder")
     public ApiResponse<PurchaseOrderView> close(@PathVariable String id,
                                                @RequestBody(required = false) Map<String, String> body) {

@@ -128,13 +128,13 @@ class WorkerProductionCuttingHeightTest {
     }
 
     @Test
-    @DisplayName("有工人 session ⇒ 200；服务被调用的实参 = (扫码内容, 服务端判定的租户)")
+    @DisplayName("有工人 session ⇒ 200；服务实参 = (扫码内容, 租户, 工人绑定工序, 工人 id)")
     void withWorkerSessionReturnsOneScreen() throws Exception {
         when(workerSessionService.resolveIdentity("sess-1")).thenReturn(ZHANG);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("granularity", "set_position");
         data.put("positions", List.of(Map.of("position_kind", "布帘", "cutting_height", 3.028)));
-        when(workerCuttingHeightService.read(TOKEN, TENANT)).thenReturn(data);
+        when(workerCuttingHeightService.read(TOKEN, TENANT, List.of(), "worker-zhang")).thenReturn(data);
 
         mockMvc.perform(get(PATH).param("token", TOKEN)
                         .header(WorkerSessionService.SESSION_HEADER, "sess-1"))
@@ -142,7 +142,7 @@ class WorkerProductionCuttingHeightTest {
                 .andExpect(jsonPath("$.data.granularity").value("set_position"))
                 .andExpect(jsonPath("$.data.positions[0].cutting_height").value(3.028));
 
-        verify(workerCuttingHeightService).read(eq(TOKEN), eq(TENANT));
+        verify(workerCuttingHeightService).read(TOKEN, TENANT, List.of(), "worker-zhang");
     }
 
     @Test

@@ -299,6 +299,14 @@ public class MigrationRunner implements CommandLineRunner {
                 if (isConnectionFailure(e)) {
                     throw e;
                 }
+                // 失败迁移的 SQL 自带 BEGIN/COMMIT；异常后连接仍停在中止事务里，若不 ROLLBACK，
+                // 后续迁移都会报 25P02「current transaction is aborted」，把根因淹没在连带失败里。
+                // 事务结束/回滚失败也不改变「这条坏迁移已失败」的结论，只告警（不吞下一次根因）。
+                try {
+                    jdbc.execute("ROLLBACK");
+                } catch (Exception rollbackFailure) {
+                    log.warn("⚠️ 迁移失败后 ROLLBACK 未成功（后续迁移可能连带失败）: {}", filename, rollbackFailure);
+                }
                 // 单条失败**只跳过这一条**，继续跑后面的 —— 一条坏迁移不得冻结整个 schema。
                 // 实测（issue #3270）：V28 失败后整链中断，V29–V41 与 V5–V9 全未执行，
                 // 于是 orders.actual_amount 等列永远缺失、admin-api 500、

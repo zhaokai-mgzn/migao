@@ -40,7 +40,7 @@ export const INBOUND_LABEL_MEDIA_ID = 'label-50x80'
 
 /**
  * 成品入库标签 / 成品出库单共用的介质 id（issue #8287）：50mm 宽连续纸卷、纸长按内容撑开。
- * 与 `frontend/worker-h5/src/shipment.mjs` 的 `SHIP_LABEL_MEDIA_ID` **逐字同名**（同一份真值）。
+ * 与 `frontend/bmini-app/report-h5/src/shipment.mjs` 的 `SHIP_LABEL_MEDIA_ID` **逐字同名**（同一份真值）。
  */
 export const SHIP_LABEL_MEDIA_ID = 'label-50x70'
 

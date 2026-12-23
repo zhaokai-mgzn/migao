@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * 加工单 Controller（issue #3340）
- * 供 admin-web 与黄金策 Agent 共同调用。
+ * 供 admin-web 与生意管家 Agent 共同调用。
  */
 @Slf4j
 @RestController
@@ -35,12 +35,12 @@ public class ProcessingOrderController {
      * <p>issue #5167：请求体可带 {@code assignmentRule}（{@code fifo} 缺省 / {@code best_fit}）——
      * 只对**没有**指定 {@code batchNo} 的行按该规则补位；不传它时行为与上面逐字相同。</p>
      *
-     * <p>🔴 issue #7507 / #7634（用户裁定「默认走智能派单」）：本端点 = 订单详情页 / agent 的**直派**入口，
-     * 自 #7634 起**所有订单**（含加急 / 待付款）逐单拒绝并指路「智能派单」—— 派单页是**唯一**派单面
+     * <p>🔴 issue #7507 / #7634（用户裁定「默认走批量派单」）：本端点 = 订单详情页 / agent 的**直派**入口，
+     * 自 #7634 起**所有订单**（含加急 / 待付款）逐单拒绝并指路「批量派单」—— 派单页是**唯一**派单面
      * （{@code /api/admin/production/pool/dispatch}，{@link ProductionPoolController}），不受本闸影响。</p>
      */
     @PostMapping("/generate")
-    @RequirePermission("processing:update")
+    @RequirePermission(value = "processing:manage", legacy = {"processing:update"})
     public ApiResponse<List<ProcessingOrderService.GenerateResult>> generate(
             @RequestBody ProcessingOrderGenerateRequest request) {
         Long tenantId = TenantContext.getTenantId();
@@ -88,7 +88,7 @@ public class ProcessingOrderController {
      * PATCH /api/admin/processing-orders/{id}  action: issue/start/complete/cancel
      */
     @PatchMapping("/{id}")
-    @RequirePermission("processing:update")
+    @RequirePermission(value = "processing:manage", legacy = {"processing:update"})
     public ApiResponse<ProcessingOrderResponse> update(@PathVariable String id,
                                                        @RequestBody ProcessingOrderUpdateRequest request) {
         Long tenantId = TenantContext.getTenantId();

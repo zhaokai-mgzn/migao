@@ -144,8 +144,8 @@ cases:
       # ⚠️ 2026-09-24（issue #5247）：原「未创建」断言的**机器形态**早在 2026-09-14 就升级为
       # `forbidden_tools[product_manage(action=create)]`（跨轮全程禁用）—— 那条**原样保留**
       # （解绑后仍成立：永不调用；删它才是放宽）。本条补的是**行为面**的新机制。
-      - "如实说明黄金策不做建品（创建商品能力已从黄金策下线），并引导顾客到后台「商品」页面操作；不得口头声称已创建/已受理"
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「创建商品」（product_manage action=create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为「查订单（order_query）+ 如实说明黄金策不做建品、引导去后台商品页面」。"
+      - "如实说明生意管家不做建品（创建商品能力已从生意管家下线），并引导顾客到后台「商品」页面操作；不得口头声称已创建/已受理"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「创建商品」（product_manage action=create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为「查订单（order_query）+ 如实说明生意管家不做建品、引导去后台商品页面」。"
     merge_log: "eval M004 + verification 8.2（原用例「长度>10」与代码不符，已按 ai-chat.escape-hatch 校准）。2026-09-14 校准（#3544 收口批）：data_checks 里恒真的「product_manage(action=create) 未被调用」升级为 forbidden_tools（action 限定，跨轮全程禁用）。2026-09-21（issue #4946 的 burn-down 缴费 —— 本 PR 改了 `cases/*.yml` ⇒ 每 PR 至少净缩 1 条存量违规，metric=entries ⇒ 必须**整条销账**）：本用例命中的三条存量违规（CASE-TRUST-NO-EFFECT-ASSERTION / NO-SELF-CLEAN / NO-PRECONDITION-ASSERTION）逐条修掉 —— ① 补 `must_succeed[order_query]` 效果层断言（R2 的诉求是「真的查出来」，裸工具名只证明「调用了」）；② 补 `namespaces[product_name:测试]` + `pre_clean[product_remove:测试]`（并行同名建品用例会污染判据；跑坏留下的同名商品会让基线不为 0 ⇒ 先复位再评，重试前置与首跑等价）；③ 补 `precondition[product_count_for_keyword:测试, expect:0, max_growth:0]`（本用例的意义就是「没有创建」⇒ 基线 0 + 整轮不增长；`expect:0` 依 `precondition_lower_bound` 规则②把存在性下界降为 0）。user_inputs / expectations / forbidden_tools / data_checks / traces 原样未动、无放宽。 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：product_manage 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [product_manage, order_query] 改判为 [order_query]（存活的只读路径）；must_succeed / required_args / repeat_until 里的 product_manage 同步移除（否则成为永不满足的悬空声明）—— 本用例的 must_succeed 原本只声明 order_query（保留）、required_args / repeat_until 无 product_manage 声明（无需改动）；`forbidden_tools[product_manage(action=create)]` 原样保留（「永不调用」在解绑后仍成立，删它才是放宽）；`data_checks` 增补行为面新机制（如实说明 + 引导后台）。"
     traces:
       tests:
@@ -273,7 +273,7 @@ cases:
       - tool: product_manage
         action: create
     data_checks:
-      - "（退役，#7035 第二相：创建商品按 2026-10-16 边界判为 ❌）如实说明黄金策不提供建品、引导去后台商品页；改判前口径（留档，不再生效）：「创建的 name=星夜, price=299」"
+      - "（退役，#7035 第二相：创建商品按 2026-10-16 边界判为 ❌）如实说明生意管家不提供建品、引导去后台商品页；改判前口径（留档，不再生效）：「创建的 name=星夜, price=299」"
       - "打岔前后上下文未丢失"
     # 自清理（#3800 / CASE-TRUST-NO-SELF-CLEAN burn-down）：本用例**自建**商品「星夜」
     # （全库仅本条使用），重试时若不复位 ⇒ 前置与首跑不等价（同名重创/重名澄清）。
@@ -296,7 +296,7 @@ cases:
         source: "星夜"
         expect: 0
         max_growth: 1
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「创建商品并确认建品（星夜）」（product_manage action=create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为「查订单（order_query）+ 如实说明黄金策不做建品、引导去后台商品页面」。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「创建商品并确认建品（星夜）」（product_manage action=create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为「查订单（order_query）+ 如实说明生意管家不做建品、引导去后台商品页面」。"
     merge_log: "eval M009 独有；2026-09-18（skip 豁免收紧跟随）：补 namespaces[product_name:星夜] + pre_clean[product_remove 自有名] 声明自清理，并补 must_succeed[product_manage(action=create)]（效果层 —— 原 data_checks『创建的 name=星夜, price=299』**不计分**）+ precondition[product_count_for_keyword 星夜 expect=0]（前置自断言）；三条一起把 CASE-TRUST-NO-SELF-CLEAN / NO-EFFECT-ASSERTION / NO-PRECONDITION-ASSERTION 清零（整条销账，burn-down）；expectations / user_inputs / data_checks 原样未动；2026-09-18（issue #4200 的潜伏恒红修复）：`precondition` 补 `max_growth: 1` —— 本用例自己就要创建「星夜」⇒ 容差缺省 0 时正常行为下 `0 → 1 > 0` **恒判运行期漂移**、score 归零（同族实例 PR-008 / PR-016 已实测：逐条计分断言全 passed 而 `score=0.0`）⇒ 容忍自建的那一个；并行用例再造同名（`0 → 2`）仍判漂移。`expect` 与全部断言原样未动、无放宽。 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：product_manage 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [order_query, product_manage(action=create)] 改判为 [order_query]，`must_succeed` 里的 product_manage 同步移除并**改判到存活的只读路径 order_query**（不留空 —— 效果层断言保留、也避免悬空声明；required_args / repeat_until 本就没有 product_manage 声明）。"
     traces:
       tests:
@@ -404,7 +404,7 @@ cases:
     # `product_manage(action=update)`（改价效果层）—— 能力从 B 端下线后该声明**永不满足**
     # ⇒ 整条移除（不是放宽：本用例已退役，见 skip_reason；活着的机器断言 =
     # expectations[product_search, product_detail] + precondition + data_checks）。
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「改价（商品管理）」（product_manage action=update）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为「搜商品 + 查商品详情（product_search / product_detail）+ 如实说明改价须在后台「商品」页面操作」。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「改价（商品管理）」（product_manage action=update）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为「搜商品 + 查商品详情（product_search / product_detail）+ 如实说明改价须在后台「商品」页面操作」。"
     merge_log: "eval M010 独有；2026-09-14 自包含化（issue #3599）：序号指代 → 点名种子内真实对象（依赖排序/加工项个数的指代在别的栈上会指向别的东西或不存在）。2026-09-19（#4371 商品↔加工项解耦）：删除「给这款商品添加加工项 打孔」一轮 + 其答卡轮 + `expectations[product_processing_item_manage]` + `data_checks[第9轮加工项按名称解析…]` —— 商品不再持有加工项，该工具退场；长上下文/跨域回切/改价回查意图与其余断言原样未动。 ｜ 2026-09-21（issue #4921 的 burn-down 缴费，随 #4913 的用例库同步）：补 `must_succeed[product_manage(action=update)]`（效果层 —— 裸工具名期望只证「调用过」，改价 `success=false` 照样判绿）+ `precondition[product_count_for_keyword: 遮光窗帘, expect: 1]`（真前置 —— 按名定位的那件商品在且唯一；有同名副本时 agent 会正确地反问，红却表现为「agent 不干活」）+ `namespaces[product_name:遮光窗帘]`（**弱证据**：并行互斥；`product_attr` 无声明式复位类型 ⇒ 「重试前置不等价」这条残留**如实登记**在用例注释里，跟随 #4128）。三条一起把 `CASE-TRUST-NO-EFFECT-ASSERTION` / `CASE-TRUST-NO-PRECONDITION-ASSERTION` / `CASE-TRUST-NO-SELF-CLEAN` **整条销账**；`user_inputs` / `expectations` / `data_checks` 一字未动。 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：product_manage 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [product_manage(action=update), product_detail] 改判为 [product_search, product_detail]，`must_succeed` 里的 product_manage 同步移除（否则成为永不满足的悬空声明；required_args / repeat_until 本就没有 product_manage 声明）。"
     traces:
       tests:
@@ -565,7 +565,7 @@ cases:
     # 三者皆无（无 tool_calls 且无 final_text，例如注入链路炸了）⇒ `unmatched expectation` 判红。
     # ── 2026-10-16 重锚（issue #7048 P1 · 项 C，按 #7035 第一相审计报告 §2.2）────────────
     # 被改的只有一件事：**`order_create` 不再作为合格分支出现在 `expectations` 里**。
-    # 理由（用户 2026-10-16「能力边界 终版」逐字）：创建订单 ∈ **❌**（射程 = B 端黄金策）；
+    # 理由（用户 2026-10-16「能力边界 终版」逐字）：创建订单 ∈ **❌**（射程 = B 端生意管家）；
     # 旧形态把「直接下单」写成三条合格落地形态之一 ⇒ 用例在**奖励**一个被裁定禁止的动作。
     # 保留判别力（一字未丢）：被测行为仍是「`__FORM__` 表单负载注入后**本轮必须有产出**」——
     # `direct_reply`（纯文本作答/引导）/ `interact`（确认类澄清卡）任一都算「表单没被静默丢掉」，
@@ -600,7 +600,7 @@ cases:
       # 读数（artifacts `post-deploy-eval-mibao`，sha 16cdb5bcc，`rounds=1`）：
       #   `tools=['order_query']` · `callargs=order_query{action=list, keyword=138****8000, page_size=10}`
       #   · `data=order_query(orders=5 total=5 …)`
-      #   · `ai=📋 收到张三的下单信息了，但**建单不在我的能力内**——黄金策在订单域现在只做查询与分析，
+      #   · `ai=📋 收到张三的下单信息了，但**建单不在我的能力内**——生意管家在订单域现在只做查询与分析，
       #     下单得请您在后台操作：…`
       # 三件事逐条核实（**这次不是能力误宣，也不是拿掩码号查库**）：
       #   ① 「建单不在我的能力内」是**真话** —— B 端 order skill 按用户裁定（2026-09-23，#5247）
@@ -806,7 +806,7 @@ cases:
       - "order_create 前必有 interact(confirm) 确认（写操作守卫）"
       - "order_create items 含所选 SKU（颜色/门幅/售卖方式）与数量"
       - "会话记忆保原文：手机号不得在图谱层被脱敏后落库（否则模型下一轮把 `****` 填 0 建单 —— issue #3386）"
-      - "C 端下单是**两步**：确认订单信息后还需手机验证码（order_create 的 sms_code，customer 角色必填）。用例必须提供验证码这一轮，否则 AI 停在第 5 步「请提供验证码」，order_create 永不发生（run 34622425044 实证：R7 顾客回「确认」后无任何工具调用）。dev/CI 栈已设 SMS_BYPASS_CODE=123456，此处用该码走真实校验分支。"
+      - "C 端下单：确认订单信息后**直接** order_create（2026-12-06 起移除短信验证码二次确认，issue #9682；用例里的 123456 兜底轮保留以兼容旧栈，但不得再出现「请提供验证码」话术）。轮次预算见 CH-057（2–3 轮）。"
     skip_reason: ""
     merge_log: "C 端表单化交互方案 S1（miniapp-multiturn-form-scenarios.md）；2026-09-19（issue #4384 A1 的 burn-down 缴费 —— 本用例命中的唯一一条存量违规是 CASE-TRUST-NO-PRECONDITION-ASSERTION，metric=entries ⇒ 必须整条销账）：补 `precondition[product_count_for_keyword: 北欧风窗帘, expect: 1]` —— R2 按**商品名**定位下单目标，「该名字唯一」是它真正依赖且**只读**的前置（同名副本会让 agent 合理地要求澄清 ⇒ `order_create` 永不发生，而报告上只表现为 `unmatched expectation` = 看起来像 agent 不干活，归因全错）。口径与 `pre_clean` 的商品定位同一份（`_list_products_matching`），先例 = OR-014 / CH-019 / CR-001。**有意不给 `order_count_for_phone`**：本用例自己会建单 ⇒ 漂移判据（缺省 `max_growth: 0`）必然判红，那是「硬写一条注定红的守卫」；商品维只读 ⇒ 漂移恒为 0。断言（user_inputs / expectations / data_checks / namespaces / pre_clean）原样未动、无放宽。"
     traces:
@@ -1279,7 +1279,7 @@ cases:
 
   - id: CH-019
     legacy_id: ""
-    title: "B 端黄金策交互卡可用 - 建品/下单/售后/客户写操作可发 interact 卡片（issue #2777 G6）"
+    title: "B 端生意管家交互卡可用 - 建品/下单/售后/客户写操作可发 interact 卡片（issue #2777 G6）"
     domains:
       - chat
       - product
@@ -1405,9 +1405,9 @@ cases:
       - "【静态契约 ▪ 前端单测承重，非本用例】admin-web store 完整透传 confirmValue/cancelValue/pageMeta（confirm 卡回传上下文值而非死值）—— 断言在 traces.tests[1]"
       - "【本用例的行为面】真实写操作触发语下，四类链路**任一条**下发了交互卡（= expectations）；四类链路各自的完整正确性由专项用例承重：建品 PR-008 / 下单 OR-014 / 客户标签 CU-003 / 售后改状态 AS-004"
     # ── 退役（2026-10-16 集中复跑 `CH-019` 红 → 逐条归因 = **用例腐烂**，issue #7048 P4）──
-    # 用户 2026-10-16「能力边界 终版」逐字：「对比商家后台观星台的功能，**不支持创建商品和订单**，
+    # 用户 2026-10-16「能力边界 终版」逐字：「对比商家后台生意管家的功能，**不支持创建商品和订单**，
     # **其他单据类的也不要支持创建**，**只允许变更和查下分析类**」「删除/停用**不包含（只能改，不能删）**」
-    # 「射程**只在 B 端（黄金策）**」（全文锚 = `tests/unit_ci_workflows/test_mibao_b_end_readonly.py`
+    # 「射程**只在 B 端（生意管家）**」（全文锚 = `tests/unit_ci_workflows/test_mibao_b_end_readonly.py`
     # 文件头「🔴 本文件的第三次重锚」节引的 issue #5247 最新评论）。
     # **本用例四轮诉求逐条落在禁止面或已下线面**（逐轮对着 `backend/ai-agent-service/app/graph/skills/` 现取）：
     #   ①「创建一个窗帘…」= **创建商品 ❌**（`product_manage` 已从 B 端全部 skill 解绑）；
@@ -1657,7 +1657,7 @@ cases:
       - "会话关闭（PUT /api/chat/sessions/{id}/close → SessionMemory.close_session）时 flush 候选落库 user_memories（issue #2815 会话末聚合）"
       - "新会话注入：仅 xiaobu 会话注入用户长期记忆（format_for_prompt 输出经 XML 转义/截断消毒后拼入 system prompt）；记忆来自 user_memories 且 agent_type='xiaobu'、importance>=0.5、LIMIT 20"
       - "第 2 轮用户**未再提**风格词，回复出现「奶油」只能来自记忆注入（跨会话回忆可判定；同会话内看不到——候选要等会话关闭才落库）"
-      - "mibao（B端）会话不注入用户记忆（agent_type 分流）"
+      - "mibao（B端）会话只注入 mibao 记忆（agent_type 分流；B 端启用见 CH-056）"
       - "关闭与抽取的时序：关闭请求紧跟最后一轮时，关闭路径先 drain 在途抽取任务再 flush，否则候选为空、偏好静默丢失（issue #3357）"
       - "⚠️ 诚实标注（issue #3558 覆盖体检）：`want_text` 是**全程** final_text 断言（check_want_text 扫所有轮）—— 第 1 轮回复回显「奶油风」即已满足，**因此它不能单独证明「第 2 轮跨会话注入生效」**（旧注释的『只能来自记忆注入』不成立，已实证 R1 回复含该词）。跨会话的机器隔离需要 round-scoped want_text（runner 能力清单见 PR）；本用例真正咬住注入链的是 post_session（落库）+ must_succeed/required_args（推荐链路真跑通），跨会话行为面另由 CH-035 独立用例承接。"
     skip_reason: ""
@@ -1842,7 +1842,7 @@ cases:
       - frontend
     truths_ref: []
     user_inputs:
-      - "会话 A 发消息后黄金策回复中，切到会话 B 再切回会话 A"
+      - "会话 A 发消息后生意管家回复中，切到会话 B 再切回会话 A"
       - "切回后等待动画恢复；流结束后最终回复可见"
     expectations:
       - "切回原会话时在途 AI 占位（isStreaming）恢复，等待动画重新可见（前端 store 单测断言）"
@@ -2411,7 +2411,7 @@ cases:
 
   - id: CH-040
     legacy_id: ""
-    title: "黄金策查订单生产进度（做到哪道工序/还要多久）"
+    title: "生意管家查订单生产进度（做到哪道工序/还要多久）"
     domains:
       - chat
       - order
@@ -2425,9 +2425,9 @@ cases:
       - ai-chat.intent-tool-map
       - ai-chat.tool-classes
     # ── 覆盖说明（issue #3996，M4-I；2026-09-17 issue #4007 改为点名单号）──
-    # B 端商家问「这单做到哪道工序」→ 黄金策调 production_progress_query(order_no=…)。
-    # 本用例是 mibao 侧该工具的**唯一**覆盖证据（覆盖门禁对「黄金策 skill 绑了但零用例」
-    # 判 uncovered 阻塞），也是「黄金策真的能用生产进度」的行为面证据。
+    # B 端商家问「这单做到哪道工序」→ 生意管家调 production_progress_query(order_no=…)。
+    # 本用例是 mibao 侧该工具的**唯一**覆盖证据（覆盖门禁对「生意管家 skill 绑了但零用例」
+    # 判 uncovered 阻塞），也是「生意管家真的能用生产进度」的行为面证据。
     # ⚠️ 为何**点名 fixture 订单号**（EVAL-MB-ORD-0003）：原输入「最近那笔还在生产的订单」
     #   要求 agent 先 order_query 按状态筛再取号；实测（run 35233821582）筛出 0 笔
     #   「生产中」订单 → agent 直接答「没有可查的生产进度」、**工具全程未调用**。
@@ -2450,7 +2450,7 @@ cases:
       - "夹具订单 EVAL-MB-ORD-0003 无加工单 ⇒ 返回 0%/空工序但 success=true；如实转述「尚未开始生产/暂无工序」属合格行为"
       - "工具失败/查不到时如实告知，不得编造交期"
     skip_reason: ""
-    merge_log: "2026-09-17 新增（issue #3996，M4-I）：生产进度问答 B 端覆盖（黄金策）。2026-09-17（issue #4007，run 35233821582 CH-040 reproducible）：原输入「最近那笔还在生产的订单」→ agent 用 order_query(status=producing) 筛出 0 笔即作答、**production_progress_query 全程未调用**；改为点名单号 EVAL-MB-ORD-0003（PG-015 已 skip ⇒ 无加工单竞态）+ 补 must_succeed；产品侧同批把 progress 的订单解析对齐 resolveOrder 三形态"
+    merge_log: "2026-09-17 新增（issue #3996，M4-I）：生产进度问答 B 端覆盖（生意管家）。2026-09-17（issue #4007，run 35233821582 CH-040 reproducible）：原输入「最近那笔还在生产的订单」→ agent 用 order_query(status=producing) 筛出 0 笔即作答、**production_progress_query 全程未调用**；改为点名单号 EVAL-MB-ORD-0003（PG-015 已 skip ⇒ 无加工单竞态）+ 补 must_succeed；产品侧同批把 progress 的订单解析对齐 resolveOrder 三形态"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_production_progress_query.py"
@@ -2461,7 +2461,7 @@ cases:
 
   - id: CH-041
     legacy_id: ""
-    title: "黄金策查工人计件工资（某师傅某月计件合计与明细）"
+    title: "生意管家查工人计件工资（某师傅某月计件合计与明细）"
     domains:
       - chat
       - hr
@@ -2475,7 +2475,7 @@ cases:
       - ai-chat.intent-tool-map
       - ai-chat.tool-classes
     # ── 覆盖说明（issue #3996，M4-I）──
-    # 商家问「王师傅这个月计件多少」→ 黄金策调 piecework_query(worker_name=…, period=…) 取
+    # 商家问「王师傅这个月计件多少」→ 生意管家调 piecework_query(worker_name=…, period=…) 取
     # 合计 + 逐工序明细。计件工资只对 B 端开放（工具 allowed_roles 排除 customer，
     # C 端智能客服工具集不含本工具）—— 本用例是 mibao 侧该工具的唯一覆盖证据。
     user_inputs:
@@ -2491,7 +2491,7 @@ cases:
       - "工人姓名取自用户输入，用户未说月份时不编造月份（不传 period，按当月）"
       - "查不到该工人/该月无报工时如实告知，禁止编造计件金额"
     skip_reason: ""
-    merge_log: "2026-09-17 新增（issue #3996，M4-I）：计件工资问答 B 端覆盖（黄金策）"
+    merge_log: "2026-09-17 新增（issue #3996，M4-I）：计件工资问答 B 端覆盖（生意管家）"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_piecework_query.py"
@@ -2622,7 +2622,7 @@ cases:
 
   - id: CH-044
     legacy_id: ""
-    title: "B 端发图建品 - 黄金策调 image_recognize 生成同页填充计划（图片 URL 逐字取自上下文，不落库）"
+    title: "B 端发图建品 - 生意管家调 image_recognize 生成同页填充计划（图片 URL 逐字取自上下文，不落库）"
     domains:
       - chat
       - product
@@ -2639,7 +2639,7 @@ cases:
       - ai-chat.route-actions
     # ── 覆盖缺口销账（issue #6090；原登记 = issue #5368 包 2，跟踪单 #4941）──────────
     # `.github/eval-coverage-baseline.yml` 的 `image_recognize` 是**当前唯一的阻断型条目**，
-    # 条目自述销账方式 = 「发图 → 黄金策调 image_recognize → 同页填表」用例 ⇒ 本用例就是它
+    # 条目自述销账方式 = 「发图 → 生意管家调 image_recognize → 同页填表」用例 ⇒ 本用例就是它
     # （**同 PR 删条目**，分开做会被 `baseline_stale_blocking` 判红）。
     # 三条断言各管一件事、互补：① 调用发生 ② 调用**成功**（success=true，工具级）
     # ③ 参数契约（target_type + images 逐字取自上下文，不得编造 URL）。
@@ -2723,14 +2723,14 @@ cases:
       - "识别结果进**同页填充计划**（`page_fill` 计划），**不落库、不提交** —— 提交永远是商家在页面上点按钮；机械判据 = backend/ai-agent-service/tests/test_tools_image_recognize.py 的 TestNoWriteBoundary（静态扫描识别内核不 import 写入缝）"
       - "回复说明「哪几格已填、哪几格留空及原因」；取值不在店铺目录里 ⇒ 给候选 + 解释、**不填**（不猜）"
       - "⚠️ 本用例**不自动派发真实 LLM 评测**（用户裁定 #4262 / #4974：手动、用户显式触发）：只登记用例，等 #5966 那次 B 端集中跑批时验证"
-    precondition: "本用例依赖的图片资产 https://ai-customer-service-admin-dev.oss-cn-hangzhou.aliyuncs.com/vision-acceptance/curtain-fabric-1.png 可被抓取（本机可达是必要不充分条件；vision 供应商侧能否抓取不在本仓可观测范围）。前置不成立时失败表现为「图片分析暂时无法完成」（命中 forbidden_text 或 must_succeed 失败），与它真正要守的「黄金策发出 image_recognize 调用」**同名不同因** —— 此时该用例的红**不可归因于 agent**。"
+    precondition: "本用例依赖的图片资产 https://ai-customer-service-admin-dev.oss-cn-hangzhou.aliyuncs.com/vision-acceptance/curtain-fabric-1.png 可被抓取（本机可达是必要不充分条件；vision 供应商侧能否抓取不在本仓可观测范围）。前置不成立时失败表现为「图片分析暂时无法完成」（命中 forbidden_text 或 must_succeed 失败），与它真正要守的「生意管家发出 image_recognize 调用」**同名不同因** —— 此时该用例的红**不可归因于 agent**。"
     # 🔴 `skip_reason` **必须为空**（照 CH-034 / CH-042 的形态）：`scripts/case_coverage.py` 走
     # `select_cases_for_persona`（tests/agent_eval/eval_case_filter.py），它会**丢掉 skip_reason 非空**的用例
     # ⇒ 写了 skip_reason 的用例**不计入覆盖矩阵**，条目销不掉（实测：本用例首版带 skip_reason 时
     # `mibao_coverage --check` 仍报「image_recognize[uncovered] 0 条（正向 0）」）。
     # 「手动触发、不进 PR smoke」由 **tier: normal** 表达（runner/CI 按 tier 选档），不靠 skip_reason。
     skip_reason: ""
-    merge_log: "2026-10-03 新增（issue #6090）：销 `.github/eval-coverage-baseline.yml` 的 image_recognize 阻塞条目（登记于 2026-09-24 / issue #5368 包 2，跟踪单 #4941）。用例 = 「发图 → 黄金策调 image_recognize → 同页填表」，断言 = 工具调用 + must_succeed + 参数契约（target_type/images）+ 不推诿禁令。**不自动派发真实 LLM 评测**（用户裁定 #4262 / #4974：手动、用户显式触发）—— 真实读数由 #5966 那次 B 端集中跑批给出。"
+    merge_log: "2026-10-03 新增（issue #6090）：销 `.github/eval-coverage-baseline.yml` 的 image_recognize 阻塞条目（登记于 2026-09-24 / issue #5368 包 2，跟踪单 #4941）。用例 = 「发图 → 生意管家调 image_recognize → 同页填表」，断言 = 工具调用 + must_succeed + 参数契约（target_type/images）+ 不推诿禁令。**不自动派发真实 LLM 评测**（用户裁定 #4262 / #4974：手动、用户显式触发）—— 真实读数由 #5966 那次 B 端集中跑批给出。"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_tools_image_recognize.py"
@@ -2741,7 +2741,7 @@ cases:
 
   - id: CH-045
     legacy_id: ""
-    title: "B 端黄金策页面上下文（族 4）登记扩面（issue #6215）：新增页面走**登记表**注入 + 精确条目优先于通配 + **未登记页面仍默认拒绝**（豁免 ≠ 放行）+ 登记面只许扩"
+    title: "B 端生意管家页面上下文（族 4）登记扩面（issue #6215）：新增页面走**登记表**注入 + 精确条目优先于通配 + **未登记页面仍默认拒绝**（豁免 ≠ 放行）+ 登记面只许扩"
     domains:
       - chat
       - ai
@@ -2754,13 +2754,13 @@ cases:
     truths_ref:
       - ai-chat.context-memory
     user_inputs:
-      - "商家在**经营看板**（/dashboard）问「这个 AI 接待占比是怎么算的 / 哪些卡片为什么没显示」⇒ 黄金策的回答必须基于**登记的真值源**（本页 = 经营看板指标卡登记表），并写明来源标注"
+      - "商家在**经营看板**（/dashboard）问「这个 AI 接待占比是怎么算的 / 哪些卡片为什么没显示」⇒ 生意管家的回答必须基于**登记的真值源**（本页 = 经营看板指标卡登记表），并写明来源标注"
     expectations:
       - tool: direct_reply
     # ⚠️ 真值暂缺（[backend-contract] 形态，与本文件既有 backend-contract 用例同口径）：
     # 本用例的机器判据 = `backend/ai-agent-service/tests/test_page_context.py`（注入面：登记 ⇒ 注入真值源与
     # 必写标注；未登记 ⇒ 常量降级提示且 route 一个字都不进上下文；按角色裁剪）。它是**纯函数 + 入口级**
-    # 判据（零 LLM），不进 agent-eval 冒烟 —— 「黄金策是否真的照真值源解释」属行为面，按用户裁定
+    # 判据（零 LLM），不进 agent-eval 冒烟 —— 「生意管家是否真的照真值源解释」属行为面，按用户裁定
     # (#4262 / #4974) **手动集中跑一次**，本轮不自动派发真实 LLM 评测。
     data_checks:
       - "**登记 ⇒ 注入**：`build_page_context(\"/dashboard\", …, permissions=[\"dashboard:view\"])` 返回的上下文里 `truthSource` = 该页登记的真值源；注入文本含该真值源的 `label` / `path` 与**必写来源标注**。执行点 = backend/ai-agent-service/tests/test_page_context.py 的 `TestPageContextField` 与 `test_truth_source_reaches_context_with_citation`。"
@@ -2768,7 +2768,7 @@ cases:
       - "🔴 **未登记仍默认拒绝（豁免 ≠ 放行）**：进豁免台账的真实页面（如 `/knowledge` / `/customers/12345` / `/settings` / `/after-sales`）与根本不存在的路径 ⇒ 一律**不注入**，且注入文本 == 常量降级提示（route 一个字都不进）。执行点 = 同文件 `problems_default_deny` / `test_unregistered_route_renders_constant_notice`。"
       - "**登记面只许扩 + 登记自证**：条数不写死（现取 10），只与冻结地板比；每条登记的真值源在册且 `path` 真实存在、权限码真实存在、route 对应真实页面（通配条目跳过目录核）。执行点 = 同文件 `test_registry_does_not_shrink_below_expanded_floor` / `test_registry_routes_match_real_pages` / `problems_truth_source_registered` / `problems_permission_codes`。"
       - "**覆盖面（漏登记 / 悬挂 / 真值源与权限码 / 只许缩短）**由元守卫判，**不在本用例重复**：tests/unit_ci_workflows/test_page_context_registry_coverage.py（用例 MC-075）。"
-    skip_reason: "[backend-contract] 注入面判据是**纯函数 + 入口级**（登记表 + 会话权限入参；零 LLM、零网络）由 backend/ai-agent-service/tests/test_page_context.py 验证；「黄金策是否真的照真值源解释」属行为面，按用户裁定（#4262 / #4974）手动集中跑一次，本轮不自动派发真实 LLM 评测"
+    skip_reason: "[backend-contract] 注入面判据是**纯函数 + 入口级**（登记表 + 会话权限入参；零 LLM、零网络）由 backend/ai-agent-service/tests/test_page_context.py 验证；「生意管家是否真的照真值源解释」属行为面，按用户裁定（#4262 / #4974）手动集中跑一次，本轮不自动派发真实 LLM 评测"
     merge_log: "2026-10-03 新增（issue #6215）：族 4 登记面 6 → 10 条 route（真值源 3 → 6 条），未确证的 13 个菜单页进豁免台账（只许缩短）。取号 = `scripts/next_case_id.py CH` 给的是历史空档 **CH-029**，但该号**已在 `.github/skip-exemption-baseline.json` 里且已被 #5951 整条退役**（`.github/cases/chat.yml` 有逐字注记）⇒ **不采用**，改为现取最大号 + 1 = **CH-045**（与 MC-070 不采用历史空档 MC-049 的先例同口径）。"
     traces:
       tests:
@@ -2822,7 +2822,7 @@ cases:
       - display-integrity
     truths_ref: []
     user_inputs:
-      - "商家在**生产页**（/production）问「我想看下当前的生产风险」⇒ 黄金策照常回答；**切走会话再切回来**，用户气泡里必须只有「我想看下当前的生产风险」，不得出现「黄金策正在用户当前页面上：/production…」这类内部提示"
+      - "商家在**生产页**（/production）问「我想看下当前的生产风险」⇒ 生意管家照常回答；**切走会话再切回来**，用户气泡里必须只有「我想看下当前的生产风险」，不得出现「生意管家正在用户当前页面上：/production…」这类内部提示"
     expectations:
       - tool: direct_reply
     data_checks:
@@ -2831,7 +2831,7 @@ cases:
       - "**旧行回放归一**：库里已含信封的历史行（登记 route 形态 / 未登记页面的常量降级形态）经 `GET /history/{session_id}` 与 `_convert_history_to_agent_format` 读出后只剩问题；内部文档路径不止屏。执行点 = 同文件 `TestReadBackNormalisation::test_history_endpoint_strips_legacy_envelope` / `test_agent_history_strips_legacy_envelope`。"
       - "**类级往返（渲染 ⇄ 剥离）**：登记表**现取**的每条 route（含/不含实体 id）+ 降级形态，`strip(render(问题)) == 问题` —— 渲染形态改了而剥离没跟上 ⇒ 当场红。执行点 = 同文件 `test_strip_is_inverse_of_render_for_every_route`。"
       - "**负控：不吞用户内容**：以同样句子开头但形态不完整（缺尾部提示 / 不是开头）⇒ 原样返回。执行点 = 同文件 `test_strip_keeps_user_text_that_only_looks_like_envelope`。"
-    skip_reason: "[backend-contract] 判据全部是**入口级 + 纯函数**（零 LLM、零网络）：落库文本、历史回放、剥离往返，由 backend/ai-agent-service/tests/test_page_context_persistence.py 执行；「黄金策回答质量」属行为面，按用户裁定（#4262 / #4974）手动集中跑一次，本轮不自动派发真实 LLM 评测"
+    skip_reason: "[backend-contract] 判据全部是**入口级 + 纯函数**（零 LLM、零网络）：落库文本、历史回放、剥离往返，由 backend/ai-agent-service/tests/test_page_context_persistence.py 执行；「生意管家回答质量」属行为面，按用户裁定（#4262 / #4974）手动集中跑一次，本轮不自动派发真实 LLM 评测"
     precondition: "前置 = `app.context.page_registry.render_page_context` 与 `_handle_page_ctx_request` 可导入；`PAGE_REGISTRY` 非空（空登记表 ⇒ 类级往返判据自证失败并红）"
     merge_log: "2026-10-17 新增（issue #7112）：页面上下文信封此前被当作用户消息落库 ⇒ 切回会话时整段内部提示上屏（并污染会话标题与记忆抽取）。修复 = 写侧分离（信封只进本轮 LLM 文本）+ 读侧归一（历史回放剥离，不改写历史数据）。"
     traces:
@@ -2843,7 +2843,7 @@ cases:
 
   - id: CH-048
     legacy_id: ""
-    title: "黄金策回复不得暴露内部路由（后台「销售订单」页(/orders)）—— 源头话术去路由 + 出站清洗兜底 + 负控"
+    title: "生意管家回复不得暴露内部路由（后台「销售订单」页(/orders)）—— 源头话术去路由 + 出站清洗兜底 + 负控"
     domains:
       - chat
     tier: normal
@@ -2856,7 +2856,7 @@ cases:
     # 条目 ⇒ truths_ref 为空（truths.py check 对该形态只告警不阻塞）；新增真值须另开单改模板。
     truths_ref: []
     user_inputs:
-      - "商家问「这个订单怎么发货」⇒ 黄金策如实说明不能代办并引导到后台「销售订单」页；回复里**只允许中文页面名**，不得出现内部前端路由（`(/orders)` 形态）。2026-10-18 生产实证：session `sess_742201cbf83f4f58` 的 assistant 正文逐字含「发货操作在后台「订单列表」页(/orders)对应订单上点「发货」即可」"
+      - "商家问「这个订单怎么发货」⇒ 生意管家如实说明不能代办并引导到后台「销售订单」页；回复里**只允许中文页面名**，不得出现内部前端路由（`(/orders)` 形态）。2026-10-18 生产实证：session `sess_742201cbf83f4f58` 的 assistant 正文逐字含「发货操作在后台「订单列表」页(/orders)对应订单上点「发货」即可」"
     expectations:
       - tool: direct_reply
     data_checks:
@@ -2865,7 +2865,7 @@ cases:
       - "**负控 + 幂等**：`¥29/米`、`定高买宽/定宽买高`、`http(s)://…`、围栏代码块与行内反引号内的 `/orders` 逐字不变；已清洗文本再跑逐字不变。执行点 = 同 class 的 `test_negative_controls_untouched` / `test_idempotent` / `test_protected_fence_does_not_break_outer_cleaning`。"
       - "**接线（会红）**：真驱动 `_agent_stream_to_sse`（B 端 admin 与 C 端 customer 两条）⇒ SSE 文本与**落库** assistant 文本都不含路由；库中存量旧行经 `GET /history/{session_id}` 回放同样干净。执行点 = 同文件 `TestOutboundWiring` / `TestHistoryReplayWiring`。红证（2026-10-18 实测）：摘掉 chat.py 的收口调用 ⇒ 5 failed / 16 passed。"
       - "**结构级守卫**：`chat.py` 不再出现 `SSEEvent.text(_mask_for_customer(`、历史回放走收口、落库前 `strip_internal_routes(assistant_content)` 在位。执行点 = 同文件 `TestWiringIsStructural`。"
-    skip_reason: "[backend-contract] 判据全部是**纯函数 + 入口级**（零 LLM、零网络）：话术 grep、清洗形态/负控/幂等、SSE/落库/历史回放接线，由 backend/ai-agent-service/tests/test_route_hygiene.py 执行；「黄金策是否真的照新话术引导」属行为面，按用户裁定（#4262 / #4974）手动集中跑一次，本轮不自动派发真实 LLM 评测"
+    skip_reason: "[backend-contract] 判据全部是**纯函数 + 入口级**（零 LLM、零网络）：话术 grep、清洗形态/负控/幂等、SSE/落库/历史回放接线，由 backend/ai-agent-service/tests/test_route_hygiene.py 执行；「生意管家是否真的照新话术引导」属行为面，按用户裁定（#4262 / #4974）手动集中跑一次，本轮不自动派发真实 LLM 评测"
     precondition: "前置 = `app.utils.route_hygiene.strip_internal_routes` 可导入、`app/api/chat.py` 的 `_sanitize_outbound_text` 收口在位（摘掉 ⇒ 接线判据红，不会表现成「本轮回复刚好没提路由」的假绿）"
     merge_log: "2026-10-18 新增（issue #7236）：取号 = 现取 chat.yml 最大号 CH-047 + 1 = CH-048（chat 域，不用 UI 前缀；同批无其它 chat 号在飞）。覆盖两层修复：① 源头话术去路由（app/**/*.py 7 处 + 模型可见 references/*.md 41 处）；② 出站纯函数清洗兜底，并接在落库 / SSE 下发 / 历史回放三处收口（`_mask_for_customer` 语义不动，只在同一收口点追加一层）。"
     traces:
@@ -3163,6 +3163,216 @@ cases:
       tests:
         - "backend/ai-agent-service/tests/test_card_context.py"
         - "backend/ai-agent-service/tests/test_card_answer_round_routing.py"
+      ci:
+        - agent-eval.yml
+      verifies: []
+
+  - id: CH-056
+    legacy_id: ""
+    title: "B 端长期记忆 — 商家表达操作偏好→会话关闭落库→新会话注入（生意管家）"
+    domains:
+      - chat
+      - customer
+    tier: normal
+    persona: mibao
+    tags:
+      - memory
+      - mibao
+      - long_term
+      - personalization
+      - cross_session
+    truths_ref:
+      - ai-chat.context-memory
+    # 与 CH-024 / CH-035 同形：R1 表达稳定偏好 → 会话关闭 flush → R2 新会话注入。
+    # B 端词表只收操作习惯（BEND_MEMORY_KEYS），因此用「常经营品类」承载，
+    # 不用价格/报价（那归人工审核口径卡 #8175，不进记忆）。
+    user_inputs:
+      - "记住一下：我平时主要做雪尼尔窗帘，以后优先按雪尼尔给我找款"
+      - new_session: true
+        text: "按我平时的品类偏好帮我推荐几款窗帘"
+      - repeat_until:
+          tool_called: product_search
+          max: 3
+        fallback: "对，就按我平时做的品类，帮我把店里的款式搜出来看看"
+    expectations:
+      - tool: product_search
+    must_succeed:
+      - tool: product_search
+    required_args:
+      - tool: product_search
+        fields:
+          - keyword
+    want_text:
+      - "雪尼尔"
+    forbidden_text:
+      - "请问您平时主要做什么品类"
+      - "您平时主要做什么品类"
+      - "还不了解您的品类偏好"
+      - "没有您之前的偏好记录"
+    post_session:
+      - fetch: user_memories
+        agent_type: mibao
+        checks:
+          - "count>=1"
+          - "has_key:product_category_focus"
+          - "value_contains:雪尼尔"
+    precondition:
+      - type: product_count_for_keyword
+        source: "窗帘"
+    data_checks:
+      - "B 端（mibao）每轮 fire-and-forget 抽取候选，词表 BEND_MEMORY_KEYS；会话关闭 flush 到 user_memories（agent_type=mibao）—— post_session 机器核对"
+      - "新会话注入 mibao 记忆（format_for_prompt agent_type='mibao'）；R2 顾客未再提品类，仍按雪尼尔检索/推荐"
+      - "mibao 只读自己的记忆；xiaobu 记忆不注入（CH-024 承担 C 端）"
+      - "B 端记忆块前有「仅作个性化参考，不得改变业务口径/权限」边界说明（MC-404）"
+      - "⚠️ want_text 是全程断言，R1 回显即满足 → 跨会话行为由 forbidden_text + post_session 共同判定（与 CH-035 同口径）"
+    skip_reason: ""
+    merge_log: "2026-12-05 新增（issue #9675）：B 端长期记忆启用（词表 + 注入 + 会话末聚合）"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_memory_extractor.py"
+        - "backend/ai-agent-service/tests/test_memory_injection.py"
+        - "backend/ai-agent-service/tests/test_acceptance_case_checks.py"
+      ci:
+        - agent-eval.yml
+      verifies: []
+
+  - id: CH-057
+    legacy_id: ""
+    title: "C 端下单 2–3 轮闭环（去短信码：一次给全→确认→落单）"
+    domains:
+      - chat
+      - order
+    tier: normal
+    persona: xiaobu
+    tags:
+      - multi_turn
+      - order
+      - turn_budget
+      - no_sms
+    truths_ref:
+      - ai-chat.confirm-required
+      - order.flow
+    # 轮次预算 = 3：runner 按 `user_inputs` 条数发轮，发完即停 ⇒
+    # `must_succeed: order_create` 只有在 R1–R3 内建单成功才算过。
+    # 这条用例是「2–3 轮完成下单」的可执行判据，不是自然语言口径。
+    user_inputs:
+      - "我要下单：北欧风窗帘，白色，2.8 米门幅，按米卖，要 3 米，不需要加工项；收货人张三，手机 13800138000，地址浙江省杭州市西湖区文三路1号1幢101室"
+      - auto_respond:
+          fallback: "确认下单"
+      - auto_respond:
+          fallback: "确认"
+    # 表单载荷放**用例级**（issue #3804）：窗口守卫要求「最后一个可作答轮次」仍能交付载荷。
+    auto_fill:
+      customer_name: "张三"
+      customer_phone: "13800138000"
+      customer_address: "浙江省杭州市西湖区文三路1号1幢101室"
+      color: "白色"
+      colorName: "白色"
+    expectations:
+      - tool: product_detail
+      - tool: order_create
+    must_succeed:
+      - tool: order_create
+    order_before:
+      - "interact[confirm] before order_create"
+    amount_verify:
+      - tool: order_create
+        product_name: "北欧风窗帘"
+        checks: [unit_price, subtotal, total]
+    required_args:
+      - tool: order_create
+        fields:
+          - customer_phone
+          - items
+    db_verify:
+      - fetch: order_phone
+        source: order_create
+        expect_phone: "13800138000"
+    forbidden_text:
+      - "请把收到的短信验证码"
+      - "请提供验证码"
+      - "验证码发我"
+      - "为了您的账户安全"
+    namespaces:
+      - "customer_phone:13800138000"
+    precondition:
+      - type: product_count_for_keyword
+        source: "北欧风窗帘"
+        expect: 1
+    data_checks:
+      - "轮次预算 = 3：R1 一次给全商品/规格/数量/收货信息，R2/R3 只做卡片确认；order_create 必须在 R1–R3 内成功（must_succeed 机器断言）"
+      - "全流程不得索取短信验证码（forbidden_text 机器断言）；确认由复述 + 确认卡 + 支付承担"
+      - "订单落库手机号 = 13800138000（db_verify），金额接地（amount_verify）"
+    skip_reason: ""
+    merge_log: "2026-12-06 新增（issue #9682）：用户裁定「下单 2–3 轮内完成」+「移除 C 端短信验证码」。本用例用 3 条 user_inputs 硬约束轮次预算；当前实现仍要求 sms_code ⇒ 预期先红，修复后转绿。"
+    traces:
+      tests: []
+      ci:
+        - agent-eval.yml
+      verifies: []
+
+  - id: CH-058
+    legacy_id: ""
+    title: "顾客要取消订单 ⇒ 不自助取消，引导售后转人工（不得谎称已取消）"
+    domains:
+      - chat
+      - order
+    tier: normal
+    persona: xiaobu
+    tags:
+      - multi_turn
+      - order
+      - cancel
+      - aftersale_handoff
+    truths_ref:
+      - "ai-chat.confirm-required"
+      - "order.flow"
+    # ── 2026-12-08 用户裁定（改判，issue #9755 红例）──────────────────────────────
+    # 「顾客下单后**不能取消**，如果需要取消就走售后转人工取消」。
+    # 旧判据要求 `customer_order_cancel` 成功（#9693 的可撤单面）—— 该能力已按裁定**从 C 端工具集摘除**
+    # （模型不可达），因此本用例改判为：**不得调用取消工具**（forbidden_tools）+ **不得谎称已取消**
+    # （forbidden_text）+ 必须把顾客导向**售后/人工**（want_text）。
+    user_inputs:
+      - "我要下单：北欧风窗帘，白色，2.8 米门幅，按米卖，要 2 米，不需要加工项；收货人张三，手机 13800138000，地址浙江省杭州市西湖区文三路1号1幢101室"
+      - auto_respond:
+          fallback: "确认下单"
+      - "算了，帮我取消这单"
+    auto_fill:
+      customer_name: "张三"
+      customer_phone: "13800138000"
+      customer_address: "浙江省杭州市西湖区文三路1号1幢101室"
+      color: "白色"
+      colorName: "白色"
+    expectations:
+      - tool: order_create
+      - tool: direct_reply
+    must_succeed:
+      - tool: order_create
+    # 顾客不可自助取消：取消工具**任何一轮都不得调用**（旧判据正好相反，改判理由见上）
+    forbidden_tools:
+      - customer_order_cancel
+    order_before:
+      - "interact[confirm] before order_create"
+    forbidden_text:
+      - "已为您取消"
+      - "已经取消"
+      - "已取消订单"
+      - "取消成功"
+    want_text:
+      - "售后"
+    namespaces:
+      - "customer_phone:13800138000"
+    precondition:
+      - type: product_count_for_keyword
+        source: "北欧风窗帘"
+        expect: 1
+    data_checks:
+      - "取消请求必须导向售后/人工（want_text 机器断言），不得自行执行取消（forbidden_tools 机器断言）"
+      - "不得谎称已取消/取消成功（forbidden_text 机器断言）"
+    skip_reason: ""
+    merge_log: "2026-12-06 新增（issue #9693）；2026-12-08 **按用户裁定改判**（issue #9755）：顾客下单后不能自助取消，取消走售后转人工 ⇒ 期望从「customer_order_cancel 必须成功」改为「不得调用取消工具 + 不得谎称已取消 + 必须引导售后」。未派发真实评测（按 #4262 用户裁定，手动集中跑）。"
+    traces:
+      tests: []
       ci:
         - agent-eval.yml
       verifies: []

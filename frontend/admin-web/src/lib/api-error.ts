@@ -49,7 +49,7 @@ export interface ToastRequestErrorOptions {
  * - 改密 422（弱密码 / 旧密码错）、企业编码 422（格式 / 占用 / 保留字）同样直接透传原文。
  *
  * 🔴 **传输层原文不上屏**（2026-10-17，用户逐字「这个错误提示非常低级，用户完全看不懂，
- * 得把报错原因用业务文案写清楚，而不是技术语言」—— 他在智能派单页看到的是
+ * 得把报错原因用业务文案写清楚，而不是技术语言」—— 他在批量派单页看到的是
  * `合并预览失败：Request failed with status code 422`）。缺省顺序里原先还有一格 `err.message`，
  * 而 **axios 错误的 `.message` 就是那句传输层读数**（`Request failed with status code NNN` /
  * `Network Error`）⇒ 服务端文案缺失时会把技术语言端给商家。

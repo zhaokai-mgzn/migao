@@ -1,4 +1,4 @@
-// case_ids: BM-001, UI-015, BM-029
+// case_ids: BM-001, UI-015, BM-029, BM-079
 /**
  * 个人中心页面测试（B 端商家版，issue #2977）
  *
@@ -108,10 +108,11 @@ describe('ProfilePage', () => {
     expect(screen.getByText('运')).toBeTruthy()
   })
 
-  it('应显示菜单项（关于我们/隐私协议）', () => {
+  it('应显示菜单项（关于我们/用户服务协议/隐私政策）', () => {
     render(<ProfilePage />)
     expect(screen.getByText('关于我们')).toBeTruthy()
-    expect(screen.getByText('隐私协议')).toBeTruthy()
+    expect(screen.getByText('用户服务协议')).toBeTruthy()
+    expect(screen.getByText('隐私政策')).toBeTruthy()
   })
 
   // ── issue #6563（用户 2026-10-08 裁定）：工人三件功能**不在商家菜单** ──
@@ -189,13 +190,24 @@ describe('ProfilePage', () => {
     )
   })
 
-  it('点击"隐私协议"应显示弹窗', () => {
+  it('点击"用户服务协议"应打开完整协议页（不是一句话弹窗）', () => {
     render(<ProfilePage />)
-    fireEvent.click(screen.getByText('隐私协议'))
+    fireEvent.click(screen.getByText('用户服务协议'))
 
-    expect(Taro.showModal).toHaveBeenCalledWith(
-      expect.objectContaining({ title: '隐私协议' }),
-    )
+    expect(Taro.navigateTo).toHaveBeenCalledWith({
+      url: '/pages/legal/user-agreement/index',
+    })
+    expect(Taro.showModal).not.toHaveBeenCalled()
+  })
+
+  it('点击"隐私政策"应打开完整隐私政策页（不是一句话弹窗）', () => {
+    render(<ProfilePage />)
+    fireEvent.click(screen.getByText('隐私政策'))
+
+    expect(Taro.navigateTo).toHaveBeenCalledWith({
+      url: '/pages/legal/privacy-policy/index',
+    })
+    expect(Taro.showModal).not.toHaveBeenCalled()
   })
 
   it('退出登录：确认后调用 logout + 清空对话 + 跳登录页', () => {

@@ -42,7 +42,7 @@ public interface ProcessingOrderMapper extends BaseMapper<ProcessingOrder> {
      */
     @ResultMap("mybatis-plus_ProcessingOrder")
     @Select("SELECT * FROM processing_orders WHERE order_id = #{orderId} AND tenant_id = #{tenantId} " +
-            "AND deleted = 0 AND status IN ('generated','issued','in_processing','completed') LIMIT 1")
+            "AND deleted = 0 AND status IN ('generated','issued','in_processing','completed','outbound_completed') LIMIT 1")
     ProcessingOrder selectActiveByOrderId(@Param("orderId") String orderId, @Param("tenantId") Long tenantId);
 
     /**
@@ -58,7 +58,7 @@ public interface ProcessingOrderMapper extends BaseMapper<ProcessingOrder> {
     @Select("<script>SELECT * FROM processing_orders WHERE order_id IN "
             + "<foreach collection='orderIds' item='orderId' open='(' separator=',' close=')'>#{orderId}</foreach> "
             + "AND tenant_id = #{tenantId} AND deleted = 0 "
-            + "AND status IN ('generated','issued','in_processing','completed')</script>")
+            + "AND status IN ('generated','issued','in_processing','completed','outbound_completed')</script>")
     java.util.List<ProcessingOrder> selectActiveByOrderIds(
             @Param("orderIds") java.util.Collection<String> orderIds, @Param("tenantId") Long tenantId);
 
@@ -89,7 +89,7 @@ public interface ProcessingOrderMapper extends BaseMapper<ProcessingOrder> {
      * @param orderIds 非空集合（调用方保证；空集合会被渲染成 {@code IN ()} 而语法错误）
      */
     @Select("<script>SELECT DISTINCT order_id FROM processing_orders WHERE tenant_id = #{tenantId} "
-            + "AND deleted = 0 AND status IN ('generated','issued','in_processing','completed') "
+            + "AND deleted = 0 AND status IN ('generated','issued','in_processing','completed','outbound_completed') "
             + "AND order_id IN <foreach item='id' collection='orderIds' open='(' separator=',' close=')'>"
             + "#{id}</foreach></script>")
     List<String> selectActiveOrderIds(@Param("tenantId") Long tenantId,
@@ -121,6 +121,22 @@ public interface ProcessingOrderMapper extends BaseMapper<ProcessingOrder> {
             "AND status IN ('generated','issued','in_processing','completed')")
     int markCompletedIfActive(@Param("id") String id, @Param("tenantId") Long tenantId,
                               @Param("completedAt") OffsetDateTime completedAt);
+
+    /**
+     * 整单出库完成（issue #10135）：把本订单**未取消且未出库完成**的加工单原子置
+     * {@code outbound_completed} + 落 {@code outbound_completed_at}。
+     *
+     * <p>谓词状态集 = {@code ProcessingOrderService.STATUS_TRANSITIONS} 里能到
+     * {@code outbound_completed} 的前驱（generated / issued / in_processing / completed）；
+     * 已是 {@code outbound_completed} 或 {@code cancelled} ⇒ 0 行（幂等，不复活取消单）。</p>
+     */
+    @Update("UPDATE processing_orders SET status = 'outbound_completed', " +
+            "outbound_completed_at = COALESCE(outbound_completed_at, #{now}), updated_at = #{now} " +
+            "WHERE tenant_id = #{tenantId} AND order_id = #{orderId} AND deleted = 0 " +
+            "AND status IN ('generated','issued','in_processing','completed')")
+    int markOutboundCompletedByOrderId(@Param("orderId") String orderId,
+                                       @Param("tenantId") Long tenantId,
+                                       @Param("now") OffsetDateTime now);
 
     /**
      * 首工序（`is_start_marker`）**报满** ⇒ 加工单 `issued → in_processing` + 落 `in_processing_at`

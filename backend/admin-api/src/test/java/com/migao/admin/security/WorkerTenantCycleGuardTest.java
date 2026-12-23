@@ -162,10 +162,12 @@ class WorkerTenantCycleGuardTest {
                 // ⇒ 夹具 DDL 缺列会让本守卫在「Column "worker_pages" not found」上假红
                 // （与上面 username 同款，实测踩中）。
                 + "worker_pages VARCHAR(2048),"
-                // V195（issue #7749）：工人档案绑定的逻辑工序。`findOwnedWorker` 的 `selectById`
-                // 是 `SELECT *` ⇒ 夹具 DDL 缺列会让本守卫在「Column "worker_operation" not found」上
-                // 假红（与上面 worker_pages 同款）。
-                + "worker_operation VARCHAR(64),"
+                // V235（issue #9822；反向 #7749 的单值设计）：工人档案绑定的**逻辑工序集合**。
+                // `findOwnedWorker` 的 `selectById` 是 `SELECT *` ⇒ 夹具 DDL 缺列会让本守卫在
+                // 「Column "worker_operations" not found」上假红（与上面 worker_pages 同款）。
+                // 生产列是 JSONB；H2 的 PostgreSQL 模式对 JSONB 的支持随版本而异 ⇒ 夹具用 JSONB
+                // 只为钉「列在不在」，形态差异不影响本守卫判的东西（租户隔离）。
+                + "worker_operations JSONB,"
                 + "created_at TIMESTAMP WITH TIME ZONE, updated_at TIMESTAMP WITH TIME ZONE,"
                 + "deleted INTEGER NOT NULL DEFAULT 0)");
         // 与 V98 逐列同形（生产 PG 的 DDL；H2 的 PostgreSQL 模式接受同一份类型）
@@ -268,8 +270,10 @@ class WorkerTenantCycleGuardTest {
                 .andExpect(jsonPath("$.data.worker_id").value(WORKER_ID_A));
 
         // production 族 ②：扫码解析（读面；业务实现由 mock 提供，本守卫只判「进得来 + 租户正确」）
+        // V235（issue #9822）：绑定工序是**集合**，未绑定的工人传空列表（不是 null）——
+        // 桩参数不同 ⇒ Mockito 不匹配 ⇒ data 为 null ⇒ 本守卫会假红（实测踩中）。
         when(productionScanService.resolve(eq("acc-fix4864-token"), isNull(), isNull(), isNull(),
-                eq(TENANT_A), isNull(), eq(WORKER_ID_A)))
+                eq(TENANT_A), eq(java.util.List.of()), eq(WORKER_ID_A)))
                 .thenReturn(Map.of("granularity", "order"));
         mockMvc.perform(get("/api/worker/production/scan")
                         .param("token", "acc-fix4864-token")

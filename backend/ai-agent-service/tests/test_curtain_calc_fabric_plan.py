@@ -62,10 +62,18 @@ from app.tools.curtain_calc import (
 T = 6.6
 CANDIDATES = [2.8, 3.2]
 
+#: 本文件的算例锚 = 卷边 **显式 0.3**（issue #9861 起产品默认值是 0.03）。
+#: 这批算例的几何（`2.75 + 卷边 > 2.8` ⇒ 取 3.2、`3.0 + 卷边 > 3.2` ⇒ 倒幅）与共享 golden 表的
+#: `hemMargin` 都是按 0.3 设计的 ⇒ **显式**钉住，别让默认值改动改掉它们的判别性。
+#: 产品默认值另由 `tests/test_production/test_hem_margin_config.py` 判据 8 与
+#: `tests/unit_ci_workflows/test_craft_calc_default_value_chain.py` 覆盖。
+CONFIG_03 = {"hem_margin": 0.3}
+
 
 def plan(**kwargs):
-    """默认算例 + 覆写（成品宽 3.0 / 2 倍褶 ⇒ T = 6.6）。"""
-    base = dict(window_height=2.75, fixed_height_meters=T, door_widths=CANDIDATES)
+    """默认算例 + 覆写（成品宽 3.0 / 2 倍褶 ⇒ T = 6.6；卷边 = `CONFIG_03` 显式 0.3）。"""
+    base = dict(window_height=2.75, fixed_height_meters=T, door_widths=CANDIDATES,
+                config=CONFIG_03)
     return resolve_fabric_plan(**{**base, **kwargs})
 
 
@@ -272,7 +280,7 @@ class TestBuildQuoteWiring:
     def test_candidates_pick_widest_feasible_and_fixed_height(self):
         q = build_quote(
             window_width=3.0, window_height=2.75, fullness=2, fabric_price=98,
-            fabric_widths=[2.8, 3.2],
+            fabric_widths=[2.8, 3.2], config=CONFIG_03,
         )
         assert q["door_width"] == 3.2
         assert q["cutting_mode"] == CUTTING_MODE_FIXED_HEIGHT
@@ -291,7 +299,7 @@ class TestBuildQuoteWiring:
         # `if fabric_widths:` 变异成 `if False:` ⇒ 本断言红，`door_width` → 3.2）。
         q = build_quote(
             window_width=4.2, window_height=3.0, fullness=2, fabric_price=98,
-            fabric_width=3.2, fabric_widths=[2.8, 3.2],
+            fabric_width=3.2, fabric_widths=[2.8, 3.2], config=CONFIG_03,
         )
         assert q["door_width"] == 2.8, "候选集压过显式 fabric_width（schema 已声明后者被忽略）"
         assert q["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
@@ -306,6 +314,7 @@ class TestBuildQuoteWiring:
         q = build_quote(
             window_width=3.0, window_height=3.0, fullness=2, fabric_price=98,
             open_count=2, fabric_widths=[2.8, 3.2], cutting_mode=CUTTING_MODE_SPLICE,
+            config=CONFIG_03,
         )
         assert q["splice"] is True
         # 缺口 0.1 ≤ 上限 ⇒ 接高；**接高不参与算料** ⇒ 米数 = T = 3.0 × 2 = 6.0（issue #5213 统一口径；
@@ -316,7 +325,7 @@ class TestBuildQuoteWiring:
         # 回归不变量：**不传候选集** ⇒ 既有单一门幅口径一字不变（2.75 + 0.3 > 2.8 ⇒ 倒幅）
         q = build_quote(
             window_width=3.0, window_height=2.75, fullness=2, fabric_price=98,
-            fabric_width=2.8,
+            fabric_width=2.8, config=CONFIG_03,
         )
         assert q["door_width"] == 2.8
         assert q["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
@@ -365,6 +374,7 @@ class TestCrossLanguagePanelsGolden:
                     door_widths=[door_width],
                     allowance=case["allowance"],
                     cutting_mode=CUTTING_MODE_FIXED_WIDTH,
+                    config=CONFIG_03,
                 )
                 assert p["panels"] == case["expected"]["panelsPerCandidate"][i], (
                     f"{case['id']}：门幅 {door_width} 的引擎幅数 {p['panels']} ≠ "
@@ -385,6 +395,7 @@ class TestCrossLanguagePanelsGolden:
                 door_widths=list(case["candidates"]),
                 allowance=case["allowance"],
                 cutting_mode=CUTTING_MODE_FIXED_WIDTH,
+                config=CONFIG_03,
             )
             assert p["door_width"] == case["expected"]["chosenDoorWidth"], (
                 f"{case['id']}：选中门幅 {p['door_width']} ≠ 共享表 "
@@ -408,7 +419,7 @@ class TestCrossLanguagePanelsGolden:
                     window_height=case["height"],
                     fixed_height_meters=need,
                     door_widths=list(case["candidates"]),
-                    allowance=case["allowance"],
+                    allowance=case["allowance"], config=CONFIG_03,
                     cutting_mode=CUTTING_MODE_FIXED_WIDTH,
                 )
         assert checked > 0, (
@@ -441,9 +452,10 @@ class TestSingleDoorPanelsGolden:
     def test_table_hem_margin_equals_the_engine_config(self):
         """表的前提（每幅长 = `height + 卷边`）必须与引擎配置**同值**，否则期望米数与实际口径脱钩。"""
         hem = self._data()["singleDoorPremises"]["hemMargin"]
-        engine_hem = resolve_craft_calc_config(None)["hem_margin"]
-        assert hem == pytest.approx(engine_hem), (
-            f"共享表 `hemMargin` = {hem} ≠ 引擎配置 `hem_margin` = {engine_hem} ⇒ 红"
+        assert hem == pytest.approx(CONFIG_03["hem_margin"]), (
+            f"共享表 `hemMargin` = {hem} ≠ 本文件显式传入的卷边 {CONFIG_03['hem_margin']} ⇒ 红"
+            "（共享表的几何是按 0.3 设计的；产品默认值 issue #9861 起是 0.03，"
+            "本文件用 CONFIG_03 显式钉住 —— 两侧任一方改成别的数都必须红）"
         )
 
     def test_calculate_fabric_meters_matches_the_shared_table(self):
@@ -454,7 +466,7 @@ class TestSingleDoorPanelsGolden:
         for row in data["singleDoorCases"]:
             meters, formula_used, _warning = calculate_fabric_meters(
                 window_width=row["width"], window_height=row["height"],
-                fullness=row["fullness"], fabric_width=row["door"],
+                fullness=row["fullness"], fabric_width=row["door"], config=CONFIG_03,
             )
             assert formula_used == "fixed_width", f"{row['id']}：本例应走定宽买高（倒幅）"
             expected = round(ceil_to_step(row["expectedPanels"] * (row["height"] + hem), 0.1), 2)
@@ -481,7 +493,7 @@ class TestSingleDoorPanelsGolden:
         for row in data["singleDoorCases"]:
             quote = build_quote(
                 window_width=row["width"], window_height=row["height"],
-                fullness=row["fullness"], fabric_width=row["door"],
+                fullness=row["fullness"], fabric_width=row["door"], config=CONFIG_03,
             )
             assert quote["formula_used"] == "fixed_width"
             assert quote["panels"] == row["expectedPanels"], (

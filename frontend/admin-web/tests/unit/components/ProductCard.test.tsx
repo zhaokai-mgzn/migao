@@ -1,10 +1,10 @@
 // case_ids: UI-006
 /**
- * 黄金策（B 端）会话内商品卡超链接（issue #4016 P14 第四节）
+ * 生意管家（B 端）会话内商品卡超链接（issue #4016 P14 第四节）
  *
  * ## 用户要求与现状（实测 @ origin/main 8cca7664）
  *
- * 用户明确要求「商品 / 订单列表卡支持超链接点击」——现状是黄金策会话里的商品清单**完全不可点**
+ * 用户明确要求「商品 / 订单列表卡支持超链接点击」——现状是生意管家会话里的商品清单**完全不可点**
  * （`frontend/admin-web/src/components/chat/ProductCard.tsx` 无任何 `<a>`，
  * `grep href|Link|router` 为空），用户被迫手打商品名。订单卡早已可点
  * （同文件内联 `OrderRow` 的 `/orders/{id}`），商品卡是缺口。
@@ -94,5 +94,33 @@ describe('B 端会话商品卡超链接（路由本端生成 + href 事实驱动
     const anchor = container.querySelector('a')!
     expect(anchor.getAttribute('href')).toBe('/products/p-internal-42')
     expect(anchor.textContent || '').not.toContain('p-internal-42')
+  })
+})
+
+describe('商品描述是富文本（HTML 落值）⇒ 展示层转可读纯文本（issue #9780）', () => {
+  const DESCRIPTION_HTML =
+    '<p>奶油风纯色遮光窗帘，16 款低饱和配色可选</p><p>桂月白露 / 半糖蛋奶</p>'
+
+  it('卡片只摆可读纯文本：不裸出 <p> 标签，两段内容都在', () => {
+    const { container } = render(
+      <ProductCard
+        data={{ id: 'p-html', name: '奶油风纯色遮光窗帘', price: 30.8, description: DESCRIPTION_HTML }}
+      />,
+    )
+
+    const text = container.textContent || ''
+    expect(text).not.toMatch(/[<>]/)
+    expect(text).toContain('奶油风纯色遮光窗帘，16 款低饱和配色可选')
+    expect(text).toContain('桂月白露 / 半糖蛋奶')
+  })
+
+  it('纯文本描述**原样**显示（没有标签可剥，不许多出换行 / 丢字）', () => {
+    render(
+      <ProductCard
+        data={{ id: 'p-plain', name: '遮光窗帘', price: 100, description: '常青藤系列 18 款' }}
+      />,
+    )
+
+    expect(screen.getByText('常青藤系列 18 款')).toBeInTheDocument()
   })
 })

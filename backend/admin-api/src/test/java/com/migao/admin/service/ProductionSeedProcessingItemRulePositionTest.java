@@ -135,9 +135,13 @@ class ProductionSeedProcessingItemRulePositionTest {
 
     @Captor
     private ArgumentCaptor<ProductionRouteRule> ruleCaptor;
+    @Captor
+    private ArgumentCaptor<ProductionRouteTemplate> templateCaptor;
 
     /** 开租播种产出的**全部**规则（行为腿的输入 = 真实播种产出，不是手抄字面量）。 */
     private List<ProductionRouteRule> seededRules;
+    /** 开租播种产出的路线模板（真实播种产出，用于校验默认主线终态）。 */
+    private List<ProductionRouteTemplate> seededTemplates;
     private ProcessingOrderService service;
 
     @BeforeEach
@@ -159,6 +163,9 @@ class ProductionSeedProcessingItemRulePositionTest {
         verify(productionRouteRuleMapper, atLeastOnce()).insert(ruleCaptor.capture());
         seededRules = List.copyOf(ruleCaptor.getAllValues());
         assertThat(seededRules).as("开租播种一条规则都没落 ⇒ 判据会空跑").isNotEmpty();
+        verify(productionRouteTemplateMapper, atLeastOnce()).insert(templateCaptor.capture());
+        seededTemplates = List.copyOf(templateCaptor.getAllValues());
+        assertThat(seededTemplates).as("开租播种一条路线模板都没落 ⇒ 判据会空跑").isNotEmpty();
 
         // ── ② 实例化侧：规则 = **刚播种的那批**；模板/价目/工艺/工序库 = 仓内既有夹具 ──
         when(productionOperationMapper.selectList(any())).thenReturn(operationStore);
@@ -248,6 +255,9 @@ class ProductionSeedProcessingItemRulePositionTest {
     private List<String> seededProcessingItemTriggers() {
         return seededRules.stream()
                 .filter(r -> "processing_item".equals(r.getTriggerKind()))
+                // 只取「仅布帘变体、必须带 position='布帘'」的加工项规则；定型（issue #10372）不限部位，
+                // 其行为由 dingxingOnlyAppearsWhenProcessingItemSelected 单独判。
+                .filter(r -> r.getPosition() != null)
                 .map(ProductionRouteRule::getTriggerValue).distinct().toList();
     }
 
@@ -270,6 +280,8 @@ class ProductionSeedProcessingItemRulePositionTest {
         void processingItemRulesCarryClothPosition() {
             List<ProductionRouteRule> rows = seededRules.stream()
                     .filter(r -> "processing_item".equals(r.getTriggerKind()))
+                    // 定型（issue #10372）：在布帘/纱帘/帘头均可解析，刻意不限部位，不属本判据的“仅布帘变体”集合。
+                    .filter(r -> !"定型".equals(r.getTriggerValue()))
                     .toList();
             assertThat(rows).as("""
                     开租播种一条 `processing_item` 规则都没有 ⇒ 判据会空跑
@@ -286,13 +298,35 @@ class ProductionSeedProcessingItemRulePositionTest {
         }
 
         @Test
+        @DisplayName("用户 2026-12-21 裁定：默认窗帘主线不含 定型，且种子含 加工项=定型 → 做 定型（不限部位）")
+        void defaultMainlineHasNoDingxingAndSeedHasProcessingItemRule() {
+            ProductionRouteTemplate defaultTemplate = seededTemplates.stream()
+                    .filter(t -> Boolean.TRUE.equals(t.getIsDefault()))
+                    .findFirst().orElseThrow(() -> new AssertionError("开租播种没有默认路线模板"));
+            assertThat(((List<?>) defaultTemplate.getMainline()).stream().map(String::valueOf).toList())
+                    .as("默认主线不应再含定型：定型必须通过加工项=定型 衍生")
+                    .doesNotContain("定型");
+
+            ProductionRouteRule rule = seededRules.stream()
+                    .filter(r -> "processing_item".equals(r.getTriggerKind())
+                            && "定型".equals(r.getTriggerValue())
+                            && "insert".equals(r.getAction())
+                            && "定型".equals(r.getOperation()))
+                    .findFirst().orElse(null);
+            assertThat(rule).as("缺 加工项=定型 → insert 定型 的开租种子 ⇒ 选加工项定型的订单不会有定型工序")
+                    .isNotNull();
+            assertThat(rule.getPosition()).as("定型在布帘/纱帘/帘头都有变体（或可兼容解析）⇒ 规则不限部位")
+                    .isNull();
+        }
+
+        @Test
         @DisplayName("部位限定值在闭词表内（不是随手一个字符串）")
         void positionValueIsInsideTheClosedVocabulary() {
             List<String> outside = seededRules.stream()
                     .filter(r -> "processing_item".equals(r.getTriggerKind()))
                     .map(ProductionRouteRule::getPosition).distinct()
-                    .filter(p -> p == null
-                            || !ProductionOperationQueryService.POSITION_LIMIT_VOCABULARY.contains(p))
+                    .filter(p -> p != null
+                            && !ProductionOperationQueryService.POSITION_LIMIT_VOCABULARY.contains(p))
                     .map(String::valueOf).toList();
             assertThat(outside).as("规则级部位限定必须是闭词表里的值（`null` = 不限部位**不在**本判据射程内 ——"
                     + "它由上面的内容腿单独钉住），否则这条规则对**任何**实例化部位都不生效"
@@ -305,6 +339,21 @@ class ProductionSeedProcessingItemRulePositionTest {
     @Nested
     @DisplayName("行为腿：真实播种规则 + 真实实例化路径（两侧夹住）")
     class BothForms {
+
+        @Test
+        @DisplayName("定型只在选了加工项定型时出现（布帘/纱帘/帘头），未选则主线不带出")
+        void dingxingOnlyAppearsWhenProcessingItemSelected() {
+            for (String position : List.of("布帘", "纱帘", "帘头")) {
+                assertThat(derive(position, List.of(), List.of("换货")).stream()
+                        .map(ProductionSeedProcessingItemRulePositionTest::logicalOf).toList())
+                        .as(position + " 单未选加工项定型，不得出现定型工序")
+                        .doesNotContain("定型");
+                assertThat(derive(position, List.of(), List.of("换货", "定型")).stream()
+                        .map(ProductionSeedProcessingItemRulePositionTest::logicalOf).toList())
+                        .as(position + " 单选了加工项定型，必须出现定型工序")
+                        .contains("定型");
+            }
+        }
 
         @Test
         @DisplayName("① 纱帘单 + 全部加工项 ⇒ 能派工，且不出现布帘变体")

@@ -52,7 +52,7 @@ mockChatStore.useChatStore.getState = jest.fn(() => ({ clearMessages: jest.fn() 
 
 /** 服务端在 /me 里下发的手机端菜单（字段名逐字 = `UserInfoResponse.MobileSurface`） */
 const SERVER_MENU = [
-  { key: 'pool', title: '智能派单', route: '/pages/admin/pool/index' },
+  { key: 'pool', title: '批量派单', route: '/pages/admin/pool/index' },
   { key: 'inbound', title: '入库过账', route: '/pages/admin/inbound/index' },
   { key: 'after-sales', title: '售后处理', route: '/pages/admin/after-sales/index' },
   { key: 'piecework', title: '计件工资报表', route: '/pages/admin/piecework/index' },
@@ -90,9 +90,9 @@ function stubNetwork(menu: typeof SERVER_MENU | null) {
             {
               id: 'stuck:1',
               type: 'stuck',
-              type_label: '卡在哪',
-              title: '订单 X · 打包 上道做完后等了 53 小时没人领',
-              reason: '这道还没开工，上一道已完成',
+              type_label: '待开工',
+              title: '订单 X · 打包 已等待 53 小时还没开工',
+              reason: '这道还没开工（没报过工），工序实例创建后已等待 53 小时',
               priority: 'high',
               link: '/pages/production/order-detail/index?orderId=order-1',
             },
@@ -124,7 +124,7 @@ describe('「我的」页菜单 = 服务端给什么渲染什么', () => {
 
     ADMIN_TESTIDS.forEach((key) => expect(screen.getByTestId(`profile-admin-${key}`)).toBeTruthy())
     // 标题来自服务端（端侧不再自造）
-    expect(screen.getByText('智能派单')).toBeTruthy()
+    expect(screen.getByText('批量派单')).toBeTruthy()
     expect(screen.getByText('计件工资报表')).toBeTruthy()
     // 无独立页面的能力位（production-todos）**不出入口**
     expect(screen.queryByTestId('profile-admin-production-todos')).toBeNull()

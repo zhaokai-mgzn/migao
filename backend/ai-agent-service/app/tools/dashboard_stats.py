@@ -18,7 +18,7 @@ from app.utils.http_client import get_admin_api_client
 VALID_ACTIONS = {
     "overview",
     "order_trend",
-    # issue #8120（黄金策分析 P1 · 对比）：环比对比在**工具内**确定性计算
+    # issue #8120（生意管家分析 P1 · 对比）：环比对比在**工具内**确定性计算
     # （本期 = 最近 days 天 / 上期 = 紧邻其前 days 天），模型只转述、不做算术。
     "trend_compare",
     "order_status",

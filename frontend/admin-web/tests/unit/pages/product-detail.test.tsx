@@ -120,7 +120,7 @@ const mockProduct = {
   sku: 'SKU-2699',
   skuCode: 'SKU-2699-001',
   categoryName: '窗帘布',
-  brand: '观星台',
+  brand: '生意管家',
   pricingType: 'per_meter' as const,
   pricingUnit: '米',
   price: 99.5,

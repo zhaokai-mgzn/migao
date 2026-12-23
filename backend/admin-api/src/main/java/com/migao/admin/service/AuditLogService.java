@@ -2,6 +2,7 @@ package com.migao.admin.service;
 
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.entity.AuditLog;
+import com.migao.admin.security.AuthAuditActions;
 import com.migao.admin.mapper.AuditLogMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -119,6 +120,28 @@ public class AuditLogService extends ServiceImpl<AuditLogMapper, AuditLog> {
                                                    String action, String resourceType,
                                                    String userId, OffsetDateTime startTime,
                                                    OffsetDateTime endTime, Long tenantId) {
+        return getAuditLogPage(page, size, action, resourceType, userId, startTime, endTime, tenantId, false);
+    }
+
+    /**
+     * 分页查询审计日志（支持「只看失败」，issue #9639 的读侧配套）。
+     *
+     * <p><b>「失败」的两种来源</b>（必须都算，否则筛选会漏掉一半）：</p>
+     * <ol>
+     *   <li>切面写的业务失败：{@code action_details.success = false}（#9599）；</li>
+     *   <li>登录失败：{@code action = login_failed}，{@code AuthAuditLogger} **不写** success 字段。</li>
+     * </ol>
+     *
+     * <p>为什么用 {@code apply} 写 JSONB 谓词：MyBatis-Plus 的 Lambda wrapper 不表达
+     * {@code -> >}，而这里两端都是常量（无用户输入拼接）⇒ 无注入面。
+     * 索引面：审计表当前按 {@code created_at} 排序走范围扫描，本筛选是过滤而不是主键定位，
+     * 数据量上万后若变慢再考虑表达式索引（见 issue #9639 边界）。</p>
+     */
+    public PageResponse<AuditLog> getAuditLogPage(long page, long size,
+                                                   String action, String resourceType,
+                                                   String userId, OffsetDateTime startTime,
+                                                   OffsetDateTime endTime, Long tenantId,
+                                                   boolean failedOnly) {
         LambdaQueryWrapper<AuditLog> wrapper = new LambdaQueryWrapper<>();
 
         // 操作类型筛选
@@ -142,6 +165,13 @@ public class AuditLogService extends ServiceImpl<AuditLogMapper, AuditLog> {
         }
         if (endTime != null) {
             wrapper.le(AuditLog::getCreatedAt, endTime);
+        }
+
+        // 只看失败（issue #9639）：业务失败（JSONB success=false）+ 登录失败（无 success 字段）
+        if (failedOnly) {
+            wrapper.and(w -> w.eq(AuditLog::getAction, AuthAuditActions.LOGIN_FAILED)
+                    .or()
+                    .apply("(action_details ->> 'success') = 'false'"));
         }
 
         wrapper.orderByDesc(AuditLog::getCreatedAt);

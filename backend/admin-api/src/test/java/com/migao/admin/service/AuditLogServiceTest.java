@@ -30,6 +30,19 @@ import static org.mockito.Mockito.*;
 @DisplayName("AuditLogService 审计日志服务测试")
 class AuditLogServiceTest {
 
+    /**
+     * MyBatis-Plus 的 lambda wrapper 需要表元数据才能把 {@code AuditLog::getAction}
+     * 渲染成列名；纯单测里没有 Spring 容器 ⇒ 手动初始化一次（否则 getSqlSegment() 抛
+     * `can not find lambda cache for this entity`）。
+     */
+    @org.junit.jupiter.api.BeforeAll
+    static void initMyBatisPlusTableInfo() {
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(
+                        new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""),
+                com.migao.admin.entity.AuditLog.class);
+    }
+
     @Mock
     private AuditLogMapper auditLogMapper;
 
@@ -110,6 +123,23 @@ class AuditLogServiceTest {
                 1, 10, "delete", null, null, null, null, 1L);
 
         assertThat(result.getItems()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("failedOnly ⇒ 谓词同时覆盖「登录失败」与「JSONB success=false」（缺一就漏一半）")
+    @SuppressWarnings("unchecked")
+    void getAuditLogPage_failedOnlyCoversBothSources() {
+        when(auditLogMapper.selectPage(any(Page.class), any(LambdaQueryWrapper.class)))
+                .thenReturn(new Page<>(1, 10));
+
+        auditLogService.getAuditLogPage(1, 10, null, null, null, null, null, 1L, true);
+
+        ArgumentCaptor<LambdaQueryWrapper<AuditLog>> captor =
+                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(auditLogMapper).selectPage(any(Page.class), captor.capture());
+        String sql = captor.getValue().getSqlSegment();
+        // 值走占位符（#{ew.paramNameValuePairs}）⇒ 只断言**形状**：JSONB 谓词 + 动作条件都在
+        assertThat(sql).contains("action_details ->> 'success'").contains("action");
     }
 
     @Test

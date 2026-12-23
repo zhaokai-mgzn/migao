@@ -101,7 +101,7 @@ const mockProduct = {
   name: '遮光窗帘A',
   sku: 'SKU001',
   skuCode: 'SC001',
-  brand: '观星台',
+  brand: '生意管家',
   categoryId: 'cat-1',
   description: '高品质遮光窗帘',
   pricingType: 'fixed',

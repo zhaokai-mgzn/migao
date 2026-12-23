@@ -857,6 +857,7 @@ public class DailyBriefingService {
     RowBatch assembleDiscountRows(Long tenantId, OffsetDateTime windowStart) {
         List<Order> discounted = orderMapper.selectList(new LambdaQueryWrapper<Order>()
                 .eq(Order::getTenantId, tenantId)
+                .isNull(Order::getVoidedAt)
                 .gt(Order::getDiscountAmount, BigDecimal.ZERO)
                 .ge(Order::getCreatedAt, windowStart)
                 .orderByDesc(Order::getCreatedAt)

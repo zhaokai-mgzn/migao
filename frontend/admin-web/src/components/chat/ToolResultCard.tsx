@@ -26,17 +26,17 @@ export default function ToolResultCard({ card }: ToolResultCardProps) {
       // 出站载荷是弱类型 Record（与其他卡同族），此处按卡载荷形状收窄一次
       return <ProductionProgressCard data={card.data as ProductionProgressCardData} />
     case 'batch_stock':
-      // 批次账 / 省料度量卡（issue #5188）。该工具只绑黄金策 Skill（`product:list` 门禁 ⇒
+      // 批次账 / 省料度量卡（issue #5188）。该工具只绑生意管家 Skill（`product:list` 门禁 ⇒
       // C 端恒不可达）⇒ 按 persona 推导只需 B 端两端渲染（本端 + bmini-app）。
       return <BatchStockCard data={card.data as BatchStockCardData} />
     case 'marketing_poster':
       // 营销海报卡（issue #7351）：数据 = 商品事实 + 商家确认的文案，本端负责渲染 PNG 并下载。
-      // 同样只绑黄金策（`product:list`）⇒ C 端不可达，B 端两端都要能渲染
+      // 同样只绑生意管家（`product:list`）⇒ C 端不可达，B 端两端都要能渲染
       // （判据 = backend/ai-agent-service/tests/test_card_type_cross_end_contract.py）。
       return <MarketingPosterCard data={card.data} />
     case 'generated_image':
       // 商品图生成卡（issue #7541）：数据 = 一张临时图片地址 + 商品名，本端负责预览 + 下载。
-      // 同样只绑黄金策（`product:list`）⇒ C 端不可达，B 端两端都要能渲染
+      // 同样只绑生意管家（`product:list`）⇒ C 端不可达，B 端两端都要能渲染
       // （判据 = backend/ai-agent-service/tests/test_card_type_cross_end_contract.py）。
       return <GeneratedImageCard data={card.data} />
     default:

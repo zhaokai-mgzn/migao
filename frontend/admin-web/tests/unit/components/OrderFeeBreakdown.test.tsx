@@ -217,4 +217,76 @@ describe('OrderFeeBreakdown（订单详情页费用构成，issue #5843）', () 
     expect(screen.getByTestId('fee-breakdown-order-total')).toHaveTextContent('—')
     expect(screen.getByTestId('fee-breakdown-equation')).toHaveTextContent('订单金额未取到')
   })
+
+  it('本单手工加工费组合行：逐字显示名称 + 算式/金额，组合那半扣掉手工行（不双算）', () => {
+    render(
+      <OrderFeeBreakdown
+        items={[
+          makeItem({
+            // 组合 10 × 13.3 = 133.00 + 手工 5 × 13.3 = 66.50 ⇒ 行加工费 199.50
+            processingFee: 199.5,
+            processingInfo: {
+              processingFeeDetail: {
+                composition: '韩褶 + 定型',
+                unit_price: 10,
+                meters: 13.3,
+                fee_source: 'matched',
+                amount: 199.5,
+                manual_fee_rows: [
+                  { name: '窗帘头', unit_price: 5, meters: 13.3, amount: 66.5 },
+                ],
+                manual_fee_total: 66.5,
+              },
+            },
+          }),
+        ]}
+        goodsTotal={245.14}
+        orderTotal={444.64}
+      />
+    )
+
+    // 加工费合计 = 落库行金额（含手工行）逐字
+    expect(screen.getByTestId('fee-breakdown-processing').textContent).toBe('¥199.50')
+    // 手工行单列：名称 + `米数 × 单价/米 = 金额`
+    expect(screen.getByTestId('fee-breakdown-manual-row').textContent).toBe(
+      '窗帘头13.3 米 × ¥5.00/米 = ¥66.50'
+    )
+    // 主行算式把手工那一笔显式写出（13.3×10=133 + 66.50 = 199.50）
+    expect(screen.getByTestId('fee-breakdown-line').textContent).toBe(
+      '全遮光雪尼尔13.3 米 × ¥10.00/米 + 手工加工费 ¥66.50 = ¥199.50'
+    )
+  })
+
+  it('#9985 非按米计费的自定义加工费：显示单位 / 数量，金额按服务端（不乘米数）', () => {
+    render(
+      <OrderFeeBreakdown
+        items={[
+          makeItem({
+            // 组合 10 × 13.3 = 133.00 + 手工 50 × 2 套 = 100.00 ⇒ 行加工费 233.00
+            processingFee: 233,
+            processingInfo: {
+              processingFeeDetail: {
+                composition: '韩褶 + 定型',
+                unit_price: 10,
+                meters: 13.3,
+                fee_source: 'matched',
+                amount: 233,
+                manual_fee_rows: [
+                  { name: '安装费', unit_price: 50, unit: '套', quantity: 2, amount: 100 },
+                ],
+                manual_fee_total: 100,
+              },
+            },
+          }),
+        ]}
+        goodsTotal={245.14}
+        orderTotal={478.14}
+      />
+    )
+
+    expect(screen.getByTestId('fee-breakdown-manual-row').textContent).toBe(
+      '安装费2 套 × ¥50.00/套 = ¥100.00'
+    )
+    expect(screen.getByTestId('fee-breakdown-processing').textContent).toBe('¥233.00')
+  })
 })

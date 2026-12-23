@@ -63,6 +63,8 @@ import static org.mockito.Mockito.when;
 class OrderServiceSliceWiringTest {
 
     @Mock
+    private ApprovalService approvalService;
+    @Mock
     private OrderStockService orderStockService;
     @Mock
     private OrderFeeSupport orderFeeSupport;
@@ -108,6 +110,9 @@ class OrderServiceSliceWiringTest {
         // 两个新服务是**字段注入**（本类构造签名被多处测试显式装配，加参数会把它们全改一遍）⇒
         // @InjectMocks 走构造注入后不再注入字段，必须显式装配（同 OrderServiceTest 的做法）。
         ReflectionTestUtils.setField(orderService, "orderStockService", orderStockService);
+        // issue #10027：退款前必须有一条已通过的管理员审批；本类测的是既有语义 ⇒ 一律放行。
+        ReflectionTestUtils.setField(orderService, "approvalService", approvalService);
+        when(approvalService.consumeOrThrow(any(), any(), any(), any(), any())).thenReturn("ap-test");
         ReflectionTestUtils.setField(orderService, "orderFeeSupport", orderFeeSupport);
         ReflectionTestUtils.setField(orderService, "businessClock",
                 new BusinessClock(Clock.fixed(Instant.parse("2026-11-04T02:00:00Z"), ZoneOffset.UTC)));
@@ -190,7 +195,7 @@ class OrderServiceSliceWiringTest {
         verify(orderStockService).restoreStockAndDecreaseSales("order-8191");
         verify(orderStockService, never()).deductStockAndIncreaseSales(anyString());
         verify(orderFeeSupport).effectiveActualAmount(order);
-        verify(orderFeeSupport).recordFinanceTransaction(
+        verify(orderFeeSupport).recordRefundFinanceTransaction(
                 eq(order), eq(new BigDecimal("100.00")), eq("refund"), eq("订单取消退款"));
     }
 
@@ -204,7 +209,7 @@ class OrderServiceSliceWiringTest {
         lifecycle().refundOrder("order-8191", new BigDecimal("30.00"), "少发一件");
 
         verify(orderFeeSupport).effectiveActualAmount(order);
-        verify(orderFeeSupport).recordFinanceTransaction(
+        verify(orderFeeSupport).recordRefundFinanceTransaction(
                 eq(order), eq(new BigDecimal("30.00")), eq("refund"), eq("订单退款: 少发一件"));
         // 退款不改订单状态、不动库存 —— 切片没有把这条语义挪进库存族
         verify(orderStockService, never()).restoreStockAndDecreaseSales(anyString());

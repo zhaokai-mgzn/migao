@@ -4,7 +4,7 @@ import { render, screen, waitFor, within, fireEvent } from '@testing-library/rea
 
 /**
  * 经营看板**首屏**判据（issue #8012：简报空态压缩 + 加载骨架 + 环比大基数保护；
- * issue #8105：待处理提到简报之前；**issue #8114：速览条 + 简报卡合并成一张「黄金策 · 今日经营」卡**）
+ * issue #8105：待处理提到简报之前；**issue #8114：速览条 + 简报卡合并成一张「生意管家 · 今日经营」卡**）
  *
  * 病灶（2026-10-24 真栈截图 `acceptance/2026-10-24/merchant-ui-smoke-t46/out/screenshots/`）：
  *   ① 简报空态是一个约 300px 的常驻盒子（标题 + 三行说明 + 「去开启」）⇒ 「待处理」被挤到折叠线以下；

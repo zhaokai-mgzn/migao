@@ -7,7 +7,7 @@
 
 | 内部 id | 产品名 | 侧 | 形态 |
 |---|---|---|---|
-| `mibao` | 黄金策 | B 端经营侧 | agent |
+| `mibao` | 生意管家 | B 端经营侧 | agent |
 | `xiaobu` | 智能客服 | C 端 | 技术能力（**无对外 agent 形态**） |
 
 两条都是历史遗留（来历写在 `backend/ai-agent-service/app/agents/naming.py`）。没有守卫时，

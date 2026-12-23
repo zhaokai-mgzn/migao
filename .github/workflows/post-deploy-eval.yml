@@ -100,7 +100,7 @@ name: Post-Deploy Eval (部署后全量回归)
 #    实际没人盯结论，成本却照付——手动的"跑一次算一次"更诚实）。
 #
 # 3) 为什么两个 persona 用 **matrix 并行 job**（而不是一个 job 里顺序跑两个）
-#    · 并行：B 端（黄金策）与 C 端（米宝）互不等待，墙钟取两者最大值而非求和
+#    · 并行：B 端（生意管家）与 C 端（米宝）互不等待，墙钟取两者最大值而非求和
 #      —— 全量回归时间宝贵（手动触发时人就在等），**反馈越快越不容易被跳过**。
 #    · 隔离：matrix 每条腿是**独立 runner + 独立 docker 栈 + 独立新库**，
 #      两个 persona 的种子数据/写用例（建品/下单/改客户）天然不互相污染。
@@ -188,7 +188,7 @@ on:
           - smoke
           - adversarial
       persona:
-        description: '评测端：both（默认，B 端黄金策 + C 端米宝）| mibao（仅 B 端黄金策）| xiaobu（仅 C 端米宝）。⚠️ 单腿只允许 purpose=debug，不构成判定结论'
+        description: '评测端：both（默认，B 端生意管家 + C 端米宝）| mibao（仅 B 端生意管家）| xiaobu（仅 C 端米宝）。⚠️ 单腿只允许 purpose=debug，不构成判定结论'
         required: false
         default: both
         type: choice

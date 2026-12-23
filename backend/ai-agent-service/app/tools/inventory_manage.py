@@ -131,7 +131,7 @@ class InventoryManageTool(BaseTool):
     # 读（query/low_stock_alert）= `product:list`、写（adjust）= `product:create`，与 controller 同码。
     # 声明了权限码 ⇒ **删除** allowed_roles：它含 C 端角色 `customer`（横向越权，issue #5246 判据 6），
     # 且权限码在场时角色白名单本就不生效＝第二份会漂的假门禁（#4106 F4）。
-    required_permissions = ["product:list"]  # B 端只读化（#5247）：写码 product:create 已随 adjust 一并移除
+    required_permissions = ["product:view"]  # B 端只读化（#5247）：写码 product:create 已随 adjust 一并移除
 
     read_only = True
     # 只读 action 免确认（issue #6280：material_shortage 是纯读跨域聚合，无写面）

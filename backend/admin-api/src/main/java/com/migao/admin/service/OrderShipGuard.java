@@ -46,19 +46,44 @@ public final class OrderShipGuard {
 
     /**
      * 发货前置判据（**唯一一份**，issue #3340 / #5641 / #5648）：**有需要报工的作业**的订单
-     * （含加工项，或有卖布行 —— issue #7079）必须已有完成作业单才允许发货。三个消费方共用它：
+     * （含加工项，或有卖布行 —— issue #7079）必须满足出库前置才允许发货。三个消费方共用它：
      * 发货守卫（{@link #assertProcessingCompletedBeforeShip}）、生产待办的「待发货」计数（issue #5641）、
      * 以及任何将来的发货路径。
      *
-     * @return {@code true} = 允许发货（无需要报工的作业，或作业单已完成）；
-     *         {@code false} = 被作业单挡住
+     * @return {@code true} = 允许发货；{@code false} = 被出库前置挡住
+     */
+    /**
+     * 出库判定（issue #10071 + 2026-12-18 口径修正）：
+     * <ul>
+     *   <li>成品帘订单（含加工项）：必须**本单全部成品件已在库**（{@code finishedCurtainReady == false} 即拦，
+     *       加工单 completed 不能替代全部入库）；</li>
+     *   <li>卖布单（无加工项、有卖布行）：保留既有判定（出库作业单 completed 或全部成品在库）；</li>
+     *   <li>{@code finishedCurtainReady == null}（非成品帘 / 存量无部位码单 / 旧切片未接线）：走既有作业单完成判定。</li>
+     * </ul>
      */
     public static boolean isProcessingReadyForShip(OrderItemMapper orderItemMapper,
                                                    ProcessingOrderMapper processingOrderMapper,
                                                    ObjectMapper objectMapper,
-                                                   Order order) {
-        return !needsWork(orderItemMapper, objectMapper, order)
+                                                   Order order,
+                                                   Boolean finishedCurtainReady) {
+        boolean needs = needsWork(orderItemMapper, objectMapper, order);
+        if (!needs) {
+            return true;
+        }
+        if (Boolean.FALSE.equals(finishedCurtainReady)
+                && hasProcessingItems(orderItemMapper, objectMapper, order)) {
+            return false;
+        }
+        return Boolean.TRUE.equals(finishedCurtainReady)
                 || processingOrderMapper.countCompletedByOrderId(order.getId(), order.getTenantId()) > 0;
+    }
+
+    /** 旧四参入口（等同 {@code finishedCurtainReady=null}，存量单 / 切片测试的既有口径）。 */
+    public static boolean isProcessingReadyForShip(OrderItemMapper orderItemMapper,
+                                                   ProcessingOrderMapper processingOrderMapper,
+                                                   ObjectMapper objectMapper,
+                                                   Order order) {
+        return isProcessingReadyForShip(orderItemMapper, processingOrderMapper, objectMapper, order, null);
     }
 
     /**
@@ -73,8 +98,26 @@ public final class OrderShipGuard {
      * 本方法不含任何解析逻辑。</p>
      */
     public static boolean needsWork(OrderItemMapper orderItemMapper, ObjectMapper objectMapper, Order order) {
-        return hasProcessingItems(orderItemMapper, objectMapper, order)
-                || hasFabricSaleLine(orderItemMapper, objectMapper, order);
+        for (OrderItem item : loadOrderItems(orderItemMapper, order.getId(), order.getTenantId())) {
+            // 整卷面料单不进入生产（issue #10408）：不算需要报工的作业（无加工单可直接发货）。
+            if (isFullRollFabricItem(objectMapper, item)) {
+                continue;
+            }
+            // 仍经由 hasProcessingItems / hasFabricSaleLine 两个单源判据（元守卫 C6 要求）。
+            if (hasProcessingItems(java.util.List.of(item), objectMapper)
+                    || hasFabricSaleLine(java.util.List.of(item), objectMapper)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasProcessingItems(List<OrderItem> items, ObjectMapper objectMapper) {
+        return items.stream().anyMatch(item -> !extractProcessingItems(objectMapper, item.getProcessingInfo()).isEmpty());
+    }
+
+    private static boolean hasFabricSaleLine(List<OrderItem> items, ObjectMapper objectMapper) {
+        return items.stream().anyMatch(item -> isFabricSaleLine(objectMapper, item));
     }
 
     /**
@@ -98,21 +141,27 @@ public final class OrderShipGuard {
      */
     public static String requiredOrderKind(OrderItemMapper orderItemMapper, ObjectMapper objectMapper, Order order) {
         List<OrderItem> items = loadOrderItems(orderItemMapper, order.getId(), order.getTenantId());
-        boolean fabric = items.stream()
-                .anyMatch(item -> isFabricSaleLine(objectMapper, item));
-        if (!fabric) {
-            boolean anyProcessing = items.stream()
-                    .anyMatch(item -> !extractProcessingItems(objectMapper, item.getProcessingInfo()).isEmpty());
-            return anyProcessing ? ProcessingOrderService.ORDER_KIND_PROCESSING : null;
-        }
+        boolean anyFabricWork = false;
+        boolean anyNonFabricWork = false;
         for (OrderItem item : items) {
-            // 任一行不是卖布行（含**无加工项**的配件 / 赠品行）⇒ 加工单：与生成侧 `deriveOrderKind`
-            // 的「混合单 = 有加工 ⇒ 加工」同源，不另写一份判定。
-            if (!isFabricSaleLine(objectMapper, item)) {
-                return ProcessingOrderService.ORDER_KIND_PROCESSING;
+            // 整卷面料单不进入生产（issue #10408）：既不算作业，也不产生作业单类型。
+            if (isFullRollFabricItem(objectMapper, item)) {
+                continue;
+            }
+            if (isFabricSaleLine(objectMapper, item)) {
+                anyFabricWork = true;
+                continue;
+            }
+            if (!extractProcessingItems(objectMapper, item.getProcessingInfo()).isEmpty()) {
+                anyNonFabricWork = true;
             }
         }
-        return ProcessingOrderService.ORDER_KIND_OUTBOUND;
+        if (!anyFabricWork && !anyNonFabricWork) {
+            return null;
+        }
+        // 与生成侧 `deriveOrderKind` 同源：有非面料加工行 ⇒ 加工单；纯面料工作行 ⇒ 出库作业单。
+        return anyNonFabricWork ? ProcessingOrderService.ORDER_KIND_PROCESSING
+                : ProcessingOrderService.ORDER_KIND_OUTBOUND;
     }
 
     /**
@@ -201,14 +250,27 @@ public final class OrderShipGuard {
      * 而常量表 / 测试夹具可能是不可变 Map（{@code Map.of}）⇒ 就地 {@code put} 会抛异常。</p>
      */
     private static boolean isFabricSaleLine(ObjectMapper objectMapper, OrderItem item) {
+        return ProcessingOrderService.isFabricSaleLine(fabricEvidence(objectMapper, item));
+    }
+
+    /**
+     * 整卷面料行判据（issue #10408）—— 只把**订单行已落库的布料事实**补进 processing_info 副本。
+     * 供发货留痕（原料出库单）与生产/发货读面共用，避免调用方各拼一份。
+     */
+    public static boolean isFullRollFabricItem(ObjectMapper objectMapper, OrderItem item) {
+        return ProcessingOrderService.isFullRollFabricLine(fabricEvidence(objectMapper, item));
+    }
+
+    private static Map<String, Object> fabricEvidence(ObjectMapper objectMapper, OrderItem item) {
         Map<String, Object> evidence = new LinkedHashMap<>(processingInfoAsMap(objectMapper, item.getProcessingInfo()));
+        // 列 = 服务端落库事实，优先于 processing_info 的同名键（与 ProcessingOrderSnapshotBuilder 同源）。
         if (item.getSellingMethod() != null) {
-            evidence.putIfAbsent("sellingMethod", item.getSellingMethod());
+            evidence.put("sellingMethod", item.getSellingMethod());
         }
         if (item.getRollCount() != null) {
-            evidence.putIfAbsent("rollCount", item.getRollCount());
+            evidence.put("rollCount", item.getRollCount());
         }
-        return ProcessingOrderService.isFabricSaleLine(evidence);
+        return evidence;
     }
 
     /**
@@ -226,15 +288,32 @@ public final class OrderShipGuard {
                                                            ProcessingOrderMapper processingOrderMapper,
                                                            ObjectMapper objectMapper,
                                                            Order order) {
-        if (!isProcessingReadyForShip(orderItemMapper, processingOrderMapper, objectMapper, order)) {
+        assertProcessingCompletedBeforeShip(orderItemMapper, processingOrderMapper, objectMapper, order, null);
+    }
+
+    /**
+     * 同上 + 成品帘出库判定（issue #10071 + 2026-12-18 口径修正）：成品帘订单必须全部成品件在库；
+     * 卖布单 / 存量无部位码单保留作业单 completed 判定。
+     */
+    public static void assertProcessingCompletedBeforeShip(OrderItemMapper orderItemMapper,
+                                                           ProcessingOrderMapper processingOrderMapper,
+                                                           ObjectMapper objectMapper,
+                                                           Order order,
+                                                           Boolean finishedCurtainReady) {
+        if (!isProcessingReadyForShip(orderItemMapper, processingOrderMapper, objectMapper, order,
+                finishedCurtainReady)) {
+            boolean processingItems = hasProcessingItems(orderItemMapper, objectMapper, order);
             // 文案按**类型分**（issue #7079）：卖布单走的是「出库作业单」（裁剪 → 打包），
             // 说成「加工单」会让商家在订单详情里找不到该生成/该完成的那张单。
-            // ⚠️ 成品帘（含加工项）那条文案**逐字不变** —— 既有断言钉着它。
+            if (processingItems && Boolean.FALSE.equals(finishedCurtainReady)) {
+                throw BusinessException.validationError(
+                        "订单含加工项，须先完成全部成品打包入库后再发货（当前仍有成品未入库）");
+            }
             throw BusinessException.validationError(
-                    hasProcessingItems(orderItemMapper, objectMapper, order)
-                            ? "订单含加工项，须先完成加工单后再发货（可在订单详情或让黄金策生成/更新加工单）"
-                            : "订单含卖布行（按米卖布），须先完成出库作业单的裁剪与打包报工后再发货"
-                                    + "（可在订单详情或让黄金策生成出库作业单，报工完成裁剪与打包后发货）");
+                    processingItems
+                            ? "订单含加工项，须先完成加工单后再发货（可在订单详情或让生意管家生成/更新加工单）"
+                            : "订单含卖布行（按米卖布），须先完成出库作业单的裁剪报工后再发货"
+                                    + "（可在订单详情或让生意管家生成出库作业单，报工完成裁剪后发货）");
         }
         // ── 选项 B：快照漂移覆盖校验（issue #5842）────────────────────────────────
         // 决策 C（#3352）当年以「加工项仅创建时可写」把漂移堵在源头；#5842 按用户裁定开了

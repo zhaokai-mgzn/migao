@@ -94,7 +94,7 @@ class ProcessingOrderDispatchPool {
      * <h2>池的定义（唯一口径）</h2>
      * <b>待付款 + 已确认</b>（{@code orders.status ∈ }{@link ProcessingOrderService#GENERATABLE_ORDER_STATUSES}）且
      * **无活跃加工单**（排除口径与 {@code uk_processing_orders_active} 逐字相同）。
-     * 🔴 issue #7634（用户 2026-10-24 裁定「只需要能让未付款的订单也能去生产即可，也要统一走智能派单」）：
+     * 🔴 issue #7634（用户 2026-10-24 裁定「只需要能让未付款的订单也能去生产即可，也要统一走批量派单」）：
      * 待付款单**入池** —— 订单详情页的直派入口已全部收走，派单页成为**唯一**派单面；
      * 作业单是生产计划（不扣库存、不记资金，扣减仍在 {@code confirmPayment}），故未收款也能进生产。
      * 无加工部位的单（配件/赠品行、无加工项）**不进池**：它们本来就不会生成加工单，
@@ -219,7 +219,7 @@ class ProcessingOrderDispatchPool {
         // issue #7091：行级库存可满足性（只读）—— 按物料**一次**批量判定后回填三条队列（唯一实现见 StockSatisfiability）。
         StockSatisfiability.fill(batchStock(), tenantId, urgentLines, outsourcedLines,
                 linesByMaterial.values());
-        // 智能派单排序（判据 5 的唯一落点）：插队区与每个物料组**各自**按同一把键排（见 POOL_LINE_ORDER）
+        // 批量派单排序（判据 5 的唯一落点）：插队区与每个物料组**各自**按同一把键排（见 POOL_LINE_ORDER）
         urgentLines.sort(POOL_LINE_ORDER);
         outsourcedLines.sort(POOL_LINE_ORDER);
         List<ProductionPoolViews.PoolGroup> groups = new ArrayList<>();

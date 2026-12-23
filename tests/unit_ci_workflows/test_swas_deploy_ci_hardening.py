@@ -218,7 +218,7 @@ def test_deploy_job_has_timeout_minutes(wf):
     )
     # ⚠️ 上界（60min）于 2026-09-30 随 issue #5814 的 C′ 放宽到 120min —— **只放宽、不取消**：
     #    C′ 之后**构建搬到服务器侧**，而构建墙钟算在「发起 + 轮询」预算之内
-    #    （`swas-deploy-ci.sh` 的 C_BUILD_DEPLOY_TIMEOUT_SECONDS 默认 4500s = 75min；
+    #    （`swas-deploy-ci.sh` 的 C_BUILD_DEPLOY_TIMEOUT_SECONDS 默认 4800s = 80min；
     #     依据 = 远端锁等待上限 1800s + **冷构建上界 2400s** + 余量 300s，见 issue #5814 / #5896）⇒ job 上界
     #     **必须大于它**，否则 run 会先被 GitHub 打死，而打死报的是 `cancelled`（**不是** failure）
     #     ⇒ `deploy-reconcile` 断路器不跳闸 ⇒ cron 自放大。
@@ -226,7 +226,7 @@ def test_deploy_job_has_timeout_minutes(wf):
     mins = int(job["timeout-minutes"])
     assert 0 < mins <= 120, (
         f"{wf} 的 timeout-minutes={mins} 超出 (0,120] —— 既要兜住「永久 in_progress」，"
-        "也不能误杀 C′ 下的冷构建（上界 2400s；预算 4500s）"
+        "也不能误杀 C′ 下的冷构建（上界 2400s；预算 4800s）"
     )
     # 与 C′ 预算的**一致性**（三层上界同号：构建上界 < 轮询预算 < job 上界）
     ci = read_script()
@@ -802,10 +802,6 @@ SVC_TO_DEPLOY_WORKFLOW = {
     "admin-api": "deploy-admin-api.yml",
     "ai-agent-service": "deploy-ai-agent-service.yml",
     "admin-web": "deploy-frontend.yml",
-    # worker-h5（issue #5001）：**静态落地面腿**（发布 `frontend/worker-h5/**` 到静态根 `w/`），
-    # 无镜像 ⇒ 对账走漂移判据 ②；它的触发面只有 `push: main` + `workflow_dispatch`，而被
-    # `GITHUB_TOKEN` 合并的 auto-merge **吞掉那个 push** ⇒ 缺了这条腿就等于「改动静默不发布」。
-    "worker-h5": "worker-h5-publish.yml",
     # bmini-h5-hosting（issue #5668）：第二条静态落地面腿（发布 `frontend/bmini-app/**` 的 h5 产物到
     # 静态根 `b/`），抑制与判定口径同 worker-h5（无镜像 ⇒ 漂移判据 ②）。
     # ⚠️ 腿名与发布腿的**传输镜像**名（`bmini-h5`）有意不同：同名会让判据 ①（镜像已存在）在
@@ -1096,17 +1092,16 @@ def test_reconcile_path_alignment_criterion_has_discriminating_power():
         check_reconcile_paths_match_deploy_triggers(broken)
 
 
-def test_reconcile_worker_h5_leg_criterion_has_discriminating_power():
-    """🔴 反向红证（issue #5001）：**删掉 worker-h5 那条对账腿** ⇒ 判据必红（防空断言）。
+def test_reconcile_static_leg_criterion_has_discriminating_power():
+    """🔴 反向红证（issue #5001 / #10043）：**删掉静态落地面那条对账腿** ⇒ 判据必红（防空断言）。
 
-    这是本单的**实例判据**：worker-h5 曾经落在 `SVC_TO_DEPLOY_WORKFLOW` 之外 ⇒ 改了
-    `frontend/worker-h5/**` 的 PR 经 auto-merge 合并后工人端**静默不发布**（线上文件仍是旧的，
-    无红无告警）。本判据把「腿必须存在」变成会红的断言 —— 它红时可归因到「登记册里的腿没接线」，
-    出口是可行动的（补回那一行，或从登记册里删掉该服务）。
+    这是 #5001 的**实例判据**：静态腿曾落在 `SVC_TO_DEPLOY_WORKFLOW` 之外 ⇒ 改了页面目录的 PR 经
+    auto-merge 合并后**静默不发布**（线上文件仍是旧的，无红无告警）。`/w/` 退役后只剩 bmini 这条
+    静态腿（issue #10043），判据继续把「腿必须存在」变成会红的断言。
     """
     real = reconcile_run()
     check_reconcile_paths_match_deploy_triggers(real)  # 前提：真文本先绿
-    broken = re.sub(r"^reconcile_one worker-h5 .*\n", "", real, flags=re.M)
+    broken = re.sub(r"^reconcile_one bmini-h5-hosting .*\n", "", real, flags=re.M)
     assert broken != real, "注入未生效（判据自证）"
     with pytest.raises(AssertionError):
         check_reconcile_paths_match_deploy_triggers(broken)
@@ -1296,7 +1291,7 @@ def test_lock_criteria_have_discriminating_power():
 
     # ① 坏样本 b：C′ 预算改回 3900s（上一版：按实测 1782 推导）⇒ 1800 + 上界 2400 > 3900 必须判红
     back_to_3900 = ci_real.replace(
-        "C_BUILD_DEPLOY_TIMEOUT_SECONDS=${SWAS_C_BUILD_DEPLOY_TIMEOUT_SECONDS:-4500}",
+        "C_BUILD_DEPLOY_TIMEOUT_SECONDS=${SWAS_C_BUILD_DEPLOY_TIMEOUT_SECONDS:-4800}",
         "C_BUILD_DEPLOY_TIMEOUT_SECONDS=${SWAS_C_BUILD_DEPLOY_TIMEOUT_SECONDS:-3900}",
     )
     assert back_to_3900 != ci_real, "注入未生效（判据自证）"
@@ -1306,7 +1301,7 @@ def test_lock_criteria_have_discriminating_power():
 
     # ① 坏样本 b2：C′ 预算改回不含锁等待的 3000s
     back_to_3000 = ci_real.replace(
-        "C_BUILD_DEPLOY_TIMEOUT_SECONDS=${SWAS_C_BUILD_DEPLOY_TIMEOUT_SECONDS:-4500}",
+        "C_BUILD_DEPLOY_TIMEOUT_SECONDS=${SWAS_C_BUILD_DEPLOY_TIMEOUT_SECONDS:-4800}",
         "C_BUILD_DEPLOY_TIMEOUT_SECONDS=${SWAS_C_BUILD_DEPLOY_TIMEOUT_SECONDS:-3000}",
     )
     assert back_to_3000 != ci_real, "注入未生效（判据自证）"
@@ -1321,7 +1316,7 @@ def test_lock_criteria_have_discriminating_power():
     )
     assert bigger_bound != deploy_real, "注入未生效（判据自证）"
     assert lock_wait_problems(bigger_bound, ci_real, jobs), (
-        "构建上界抬到 3000s 后 1800+3000 > 4500 ⇒ 必须判红（判据要现读上界，不许抄死数字）"
+        "构建上界抬到 3000s 后 1800+3000 ≥ 4800 ⇒ 必须判红（判据要现读上界，不许抄死数字）"
     )
 
     # ① 坏样本 c：常量成了装饰（实际等待被写死成别的值）—— 判据不许被"读常量"骗过
@@ -1339,3 +1334,62 @@ def test_lock_criteria_have_discriminating_power():
     misdiagnosed = stripped.replace("    exit 1", OLD_MISDIAGNOSING_MESSAGE + "\n    exit 1")
     assert misdiagnosed != stripped and "exit 1" in stripped, "注入未生效（判据自证）"
     assert misdiagnosis_problems(misdiagnosed), "文案改回「卡死 / 删锁文件」没判红（空断言）"
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# 预算对齐 + 不可重试构建失败（issue #10363）
+# ══════════════════════════════════════════════════════════════════════════
+
+def _runcommand_budget_problems(lock: int, build: int, runcmd: int, ci_budget: int) -> list[str]:
+    out = []
+    if runcmd <= lock + build:
+        out.append(f"RunCommand 上界 {runcmd}s ≤ 内部最坏（锁 {lock} + 构建 {build} = {lock + build}s）")
+    if runcmd >= ci_budget:
+        out.append(f"RunCommand 上界 {runcmd}s ≥ CI 单次预算 {ci_budget}s ⇒ CI 拿不到远端超时结果")
+    return out
+
+
+def test_runcommand_timeout_covers_internal_worst_and_stays_below_ci_budget():
+    deploy = read_deploy_sh()
+    ci = read_script()
+    lock = int(re.search(r"^LOCK_WAIT_SECONDS=\$\{SWAS_LOCK_WAIT_SECONDS:-(\d+)\}$", deploy, re.M).group(1))
+    build = int(re.search(r"^BUILD_TIMEOUT_SECS=\$\{BUILD_TIMEOUT_SECS:-(\d+)\}$", deploy, re.M).group(1))
+    c_build = int(re.search(
+        r"^C_BUILD_DEPLOY_TIMEOUT_SECONDS=\$\{SWAS_C_BUILD_DEPLOY_TIMEOUT_SECONDS:-(\d+)\}$", ci, re.M
+    ).group(1))
+    runcmd = int(re.search(
+        r"^RUNCOMMAND_TIMEOUT_SECONDS=\$\{SWAS_RUNCOMMAND_TIMEOUT_SECONDS:-(\d+)\}$", ci, re.M
+    ).group(1))
+    problems = _runcommand_budget_problems(lock, build, runcmd, c_build)
+    assert problems == [], "\n".join(problems)
+    assert "--timeout 3600" not in ci, "RunCommand 仍写死 3600s（小于内部最坏锁等待+构建上界）"
+    assert re.search(r'--timeout "\$\{RUNCOMMAND_TIMEOUT_SECONDS:-4500\}"', ci), (
+        "RunCommand 的 --timeout 必须使用 RUNCOMMAND_TIMEOUT_SECONDS 常量"
+    )
+    # 红证：回到旧值 3600 ⇒ 必红
+    assert _runcommand_budget_problems(lock, build, 3600, c_build), "旧值 3600s 没有判红"
+
+
+def _failed_build_abort(reason: str) -> str:
+    body = (
+        "== 1.4 C′ 服务器侧构建（ai-agent，在 flock 之内；tag=sha-new）==\n"
+        f"ABORT_REASON={reason}\n"
+        "RETRYABLE=0\n"
+        "::error::服务器侧构建超时（rc=124）或缺少 buildx\n"
+        "PREV_GOOD_TAG=sha-old\n"
+    )
+    return _swas_json("Failed", body)
+
+
+@pytest.mark.parametrize("reason", ["BUILD_TIMEOUT", "BUILDX_MISSING"])
+def test_marked_build_failure_is_not_retried_or_rolled_back(tmp_path, reason):
+    """issue #10363：构建超时 / 缺 buildx 标记 RETRYABLE=0 ⇒ 只试 1 次，不重试也不回滚。"""
+    rc, out, summary, log = _run(tmp_path, [_failed_build_abort(reason)], timeout_seconds="30")
+    contents = _run_command_contents(log)
+    assert len(contents) == 1, (
+        f"标记 RETRYABLE=0 后仍发出 {len(contents)} 次 run-command（应只 1 次，不重试/不回滚）：\n{log}"
+    )
+    assert rc != 0, "构建失败必须退出非零"
+    blob = out + summary
+    assert "不自动重试" in blob and "未切换任何服务" in blob, f"没有明确说明不重试/环境未受影响：\n{blob[-1200:]}"
+    assert f"ABORT_REASON={reason}" in blob, f"收口没有带上原因码 {reason}：\n{blob[-800:]}"
