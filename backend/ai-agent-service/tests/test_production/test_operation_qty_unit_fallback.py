@@ -169,13 +169,12 @@ class TestNonPositiveQtyFallsBackToOne:
         assert qty_and_source("拼1次-布", {"panels": 0}) == (1.0, "fallback")
         assert qty_and_source("外帘装袋", {"set_count": 0}) == (1.0, "fallback")
 
-    def test_zero_holes_falls_through_to_estimate_or_one(self):
-        """「孔」类的 0 孔视同缺键：退到「按米估算」②（有米数）或真兜底 ③（无米数）。"""
-        assert qty_and_source("打孔-布", {"holes": 0, "fabric_meters": 12.3}) == (
-            12.3 * HOLE_PER_METER, f"fabric_meters{HOLE_ESTIMATE_SUFFIX}",
-        )
+    def test_zero_holes_normalizes_to_one(self):
+        """存量「孔」归一为幅（#10351）：按套计，holes/米数都不再参与。"""
+        assert qty_and_source("打孔-布", {"holes": 0, "fabric_meters": 12.3}) == (1.0, "fallback")
         assert qty_and_source("打孔-布", {"holes": 0}) == (1.0, "fallback")
         assert qty_and_source("打孔-布", {"holes": 0, "meters": 0}) == (1.0, "fallback")
+        assert qty_and_source("打孔-布", {"set_count": 2}) == (2.0, "fallback")
 
     def test_key_order_still_skips_to_next_usable_key(self):
         """首个键非正数 ⇒ 读下一个可用键（双读兼容不得因加正数判据而失效）。"""
@@ -265,9 +264,14 @@ class TestUnitRegistrationCensus:
         for unit in KNOWN_QTY_UNITS:
             assert _qty_keys_for_unit(unit) != (), f"{unit} 缺候选键"
 
-    def test_hole_keys_are_the_only_extra_candidate_key(self):
-        """「孔」的候选键 = `holes` + 米数键（按米估算那一路）；其余单位只用本单位的键。"""
-        assert _qty_keys_for_unit("孔") == HOLE_KEYS + ("fabric_meters", "meters")
+    def test_legacy_units_alias_to_set_keys_but_roll_is_not_width(self):
+        """折/孔 归一为幅（#10351）；卷是面料单卷数（#10402），候选键为 ROLL_KEYS。"""
+        from app.production.routing import ROLL_KEYS, SET_KEYS
+
+        assert _qty_keys_for_unit("孔") == SET_KEYS
+        assert _qty_keys_for_unit("折") == SET_KEYS
+        assert _qty_keys_for_unit("卷") == ROLL_KEYS
+        assert _qty_keys_for_unit("幅") == SET_KEYS
 
     def test_unregistered_unit_also_falls_back_to_one(self, monkeypatch):
         """**未登记**的单位同样兜底 1（登记只为可区分，行为本身 fail-safe）。"""

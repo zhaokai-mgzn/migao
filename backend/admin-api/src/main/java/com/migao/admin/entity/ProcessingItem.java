@@ -60,6 +60,12 @@ public class ProcessingItem {
      */
     private String craftHint;
 
+    /**
+     * 工艺引用（V253，issue #10207）：由 {@code craft_hint} 名迁移而来；{@code craft_hint} 过渡期保留。
+     * 未知工艺名迁移时 fail-closed；新写入按名 lookup，查不到时保持 NULL（不猜）。
+     */
+    private String craftId;
+
     private Boolean aiRecommended;
 
     private String status;

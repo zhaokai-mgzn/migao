@@ -10,7 +10,7 @@
       "endpoint": "admin",
       "label": "读工序列表（商家端点 GET /api/admin/production/orders/{orderId}/operations）—— 现役调用页 = 加工单详情只读页（商家面）",
       "worker_alternative": "",
-      "reason": "bmini 侧的**工人报工页已整页删除**（2026-10-14，issue #6868 实现包 D1）⇒ 本函数在端内的现役消费方只剩**商家只读页** src/pages/production/order-detail/index.tsx（纯商家凭据，不按身份分流）。工人侧的工序读面在 H5（frontend/worker-h5/src/api.mjs 走 /api/worker/production/**），不再由 bmini 承担 ⇒ **有意不给 bmini 工人替代**（零后端改动、不新造第二份端侧实现）。",
+      "reason": "bmini 侧的**工人报工页已整页删除**（2026-10-14，issue #6868 实现包 D1）⇒ 本函数在端内的现役消费方只剩**商家只读页** src/pages/production/order-detail/index.tsx（纯商家凭据，不按身份分流）。工人侧的工序读面在 H5（frontend/bmini-app/report-h5/src/api.mjs 走 /api/worker/production/**），不再由 bmini 承担 ⇒ **有意不给 bmini 工人替代**（零后端改动、不新造第二份端侧实现）。",
       "pages": [
         "src/pages/production/order-detail/index.tsx"
       ],

@@ -24,9 +24,10 @@
  *    合成一句就是让工人按错误的下一步动作反复试；
  * 3. 🔴 **缺值不编造**：服务端给 `null` 的字段原样留在类型里，由页面统一显示成 `—`。
  */
-import { get } from '../utils/request'
+import { get, post } from '../utils/request'
 import { API_BASE_URL } from '../utils/constants'
 import { workerSessionHeaders } from '../utils/workerSession'
+import { CLIENT_REQUEST_ID_HEADER, newReportRequestId } from './productionService'
 
 /** 端点字面量（与后端 `@RequestMapping("/api/worker/production")` + `@GetMapping("/rework-orders")` 逐字同名）。 */
 export const REWORK_ORDERS_ENDPOINT = '/api/worker/production/rework-orders'
@@ -106,7 +107,52 @@ export async function listWorkerReworkOrders(): Promise<
   }
 }
 
+/** 报返工端点（与后端 `@PostMapping("/rework")` 逐字同名；任一工序工人有效 session 可写）。 */
+export const REPORT_REWORK_ENDPOINT = '/api/worker/production/rework'
+
+/** 报返工回执（字段与 H5 `api.mjs::reportRework` 同源）。 */
+export interface ReworkResult {
+  rework_no?: string | null
+  operation_name?: string | null
+  qty?: number | null
+  done_qty?: number | null
+  status?: string | null
+  order_completed?: boolean | null
+}
+
+/**
+ * 报返工（issue #7860 / #10139）—— 任一工序工人的有效 session 都能报，不看页面键。
+ *
+ * <p>服务端把这件这道工序最近一笔「正常」报工改记为返工（回退进度与计件）并生成返工单；
+ * 身份只由 `X-Worker-Session-Id` 解（body 里没有 worker_id / worker_name）。</p>
+ */
+export async function reportRework(
+  token: string,
+  reason: string,
+  options: { operationId?: string | null; qty?: number; requestId?: string } = {},
+): Promise<ReworkOrdersResponse<ReworkResult>> {
+  const body: Record<string, unknown> = { token, reason }
+  if (options.operationId) body.operation_id = options.operationId
+  if (typeof options.qty === 'number' && Number.isFinite(options.qty) && options.qty > 0) {
+    body.qty = options.qty
+  }
+  try {
+    const res = await post<any>(REPORT_REWORK_ENDPOINT, body, {
+      baseURL: API_BASE_URL,
+      headers: {
+        [CLIENT_REQUEST_ID_HEADER]: options.requestId || newReportRequestId(),
+        ...workerSessionHeaders(),
+      },
+    })
+    return toResponse<ReworkResult>(res, '报返工失败，请重试')
+  } catch (error: any) {
+    return failure<ReworkResult>(error, '报返工失败，请重试')
+  }
+}
+
 export default {
   REWORK_ORDERS_ENDPOINT,
+  REPORT_REWORK_ENDPOINT,
   listWorkerReworkOrders,
+  reportRework,
 }

@@ -706,7 +706,7 @@ class TestAckStepWiringIsThin:
     def _job(self) -> dict:
         import yaml
         wf = yaml.safe_load(self.WF.read_text(encoding="utf-8")) or {}
-        return (wf.get("jobs") or {})["danger-scan"]
+        return (wf.get("jobs") or {})["scan-guards"]
 
     def _ack_step(self) -> dict:
         for s in self._job().get("steps") or []:

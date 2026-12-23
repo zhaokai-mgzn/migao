@@ -337,13 +337,9 @@ def _row(order: Dict[str, Any], progress: Optional[Dict[str, Any]], *,
             unwired.append("pending_operations")
         raw_current = progress.get("current_operation")
         current = str(raw_current) if raw_current not in (None, "") else None
-        if current is None and pending:
-            # 端点没给当前工序名，但给了待完工序**有序数组** ⇒ 第一个未完成 = 当前卡点（同一口径）
-            current = pending[0]
-        if current is None and pending is None:
-            # 🔴 「没有卡点」与「读不出卡点」不可合并：
-            #   · `pending == []`（端点明确给了空数组）⇒ **确实没有待完工序**（真结论，不进 unwired）；
-            #   · `pending is None`（连数组都没取到）⇒ 卡点**未知**（不是「没有卡点」）。
+        if current is None and (pending is None or pending):
+            # issue #9851：没有工序顺序 ⇒ 不再用待完数组的第一个元素当「当前工序」。
+            # 🔴 「没有卡点」与「读不出卡点」不可合并：pending==[] 才是真的没有待完工序。
             unwired.append("stuck_operation")
         if progress.get("progress_percent") is not None:
             percent = _num(progress.get("progress_percent"))

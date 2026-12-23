@@ -105,7 +105,7 @@ public class CustomerController {
      */
     @AuditLog(action = "assign_owner", resourceType = "customer")
     @PutMapping("/api/admin/customers/{id}/owner")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     // 归属认定（#6158）：带 {id} 的写端点必须声明归属键，否则越权面无人认领
     @com.migao.admin.security.TenantOwnedResource("customer")
     public ApiResponse<Void> assignOwner(@PathVariable String id,
@@ -139,7 +139,7 @@ public class CustomerController {
      */
     @AuditLog(action = "update", resourceType = "customer")
     @PutMapping("/api/admin/customers/{id}")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     public ApiResponse<CustomerProfile> updateCustomer(
             @PathVariable String id,
             @RequestBody CustomerProfile profile) {
@@ -175,7 +175,7 @@ public class CustomerController {
      */
     @AuditLog(action = "update_credit", resourceType = "customer")
     @PutMapping("/api/admin/customers/{id}/credit")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     @TenantOwnedResource("customer")
     public ApiResponse<CreditStatusResponse> updateCredit(
             @PathVariable String id,
@@ -191,7 +191,7 @@ public class CustomerController {
      */
     @AuditLog(action = "delete", resourceType = "customer")
     @DeleteMapping("/api/admin/customers/{id}")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     public ApiResponse<Void> deleteCustomer(@PathVariable String id) {
         log.info("删除客户档案: id={}", id);
         customerService.removeById(id);
@@ -205,7 +205,7 @@ public class CustomerController {
      */
     @AuditLog(action = "add_tag", resourceType = "customer")
     @PostMapping("/api/admin/customers/{customerId}/tags/{tagId}")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     public ApiResponse<Void> addTagToCustomer(
             @PathVariable String customerId,
             @PathVariable String tagId) {
@@ -221,7 +221,7 @@ public class CustomerController {
      */
     @AuditLog(action = "remove_tag", resourceType = "customer")
     @DeleteMapping("/api/admin/customers/{customerId}/tags/{tagId}")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     public ApiResponse<Void> removeTagFromCustomer(
             @PathVariable String customerId,
             @PathVariable String tagId) {
@@ -253,7 +253,7 @@ public class CustomerController {
      */
     @AuditLog(action = "create_tag", resourceType = "customer")
     @PostMapping("/api/admin/customer-tags")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     public ApiResponse<CustomerTag> createCustomerTag(@RequestBody CustomerTag tag) {
         Long tenantId = TenantContext.getTenantId();
         tag.setTenantId(tenantId);
@@ -269,7 +269,7 @@ public class CustomerController {
      */
     @AuditLog(action = "update_tag", resourceType = "customer")
     @PutMapping("/api/admin/customer-tags/{id}")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     public ApiResponse<CustomerTag> updateCustomerTag(
             @PathVariable String id,
             @RequestBody CustomerTag tag) {
@@ -285,7 +285,7 @@ public class CustomerController {
      */
     @AuditLog(action = "delete_tag", resourceType = "customer")
     @DeleteMapping("/api/admin/customer-tags/{id}")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     public ApiResponse<Void> deleteCustomerTag(@PathVariable String id) {
         log.info("删除客户标签: id={}", id);
         customerService.deleteTag(id);

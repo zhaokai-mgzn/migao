@@ -232,7 +232,7 @@ export const PARAM_DOMAINS: readonly ParamDomain[] = [
       {
         label: '工序管理',
         href: '/production/routings',
-        hint: '工艺与特殊选项会插哪些工序、插在哪一道之后',
+        hint: '工艺、特殊选项与加工项命中时，加哪些工序或去掉哪些工序',
         money: '不改对客价，但改车间实际要做的活',
       },
       {

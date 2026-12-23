@@ -23,7 +23,12 @@
  * 官网路由要在**两处**登记（本表的 `PUBLIC_ROUTES` + `src/proxy.ts` 的 `CORPORATE_PREFIXES`）。
  * ⇒ 类级判据 = `tests/unit/pages/corporate-public-routes.test.ts`（新增官网页面漏登记即红）。
  */
-export const PUBLIC_ROUTES = ['/', '/login', '/register', '/about', '/services', '/contact', '/download']
+export const PUBLIC_ROUTES = [
+  '/', '/login', '/register', '/about', '/services', '/contact', '/download',
+  // 打印站打印页（issue #9871）：打印站的隐藏浏览器没有商家 cookie，凭一次性打印页 token
+  // 自己换数据；在公开名单里 ⇒ AuthProvider 不跑会话恢复、401 也不会被跳登录页。
+  '/print',
+]
 
 /** 是否公开路由（无需认证即可访问；精确匹配 + 子路径前缀；容忍 query string） */
 export function isPublicRoute(pathname: string): boolean {

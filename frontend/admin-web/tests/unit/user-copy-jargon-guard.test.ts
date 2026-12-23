@@ -5,7 +5,7 @@
 // ① 度量分层代号（#5565）：省料看板把 `L2` / `L3` 抄进了页头副标题与区块标题
 //    ⇒ 用户逐字反馈「L2和L3是什么概念，用户不懂，我也不懂」。
 // ② 机制隐喻（#5576）：「池」是 pooling 的实现隐喻（池看板/池化开关/进池/池内/成批区）
-//    ⇒ 用户逐字反馈「池看板这个命名用户不太懂」，菜单改名**智能派单**并与页内文案一起去隐喻。
+//    ⇒ 用户逐字反馈「池看板这个命名用户不太懂」，菜单改名**批量派单**并与页内文案一起去隐喻。
 // ③ 服务端**分组标签**（#6459）：省料看板把 `切换后（采购入库）` / `存量导入（切换前历史包袱）` /
 //    `来源未知`（= `SavingMetricViews.cohortLabel` 的三个取值）做成「来源组对照」三行表端给新用户
 //    ⇒ 用户逐字「省料看板为什么一定要加上切换后（采购入库）这种概念，让新用户如何理解」。
@@ -77,7 +77,7 @@ describe('用户可见文案不得含内部词汇 / 研发腔（#5565 · #5576 �
 
   it('规则表不许被悄悄删空（九条一条都不许少；每条必须给得出可行动的出口）', () => {
     expect(RULES.map((r) => r.id)).toEqual([
-      'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12',
+      'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13',
     ])
     for (const rule of RULES) {
       expect(rule.name.length, `${rule.id} 缺名字`).toBeGreaterThan(1)
@@ -111,6 +111,9 @@ describe('用户可见文案不得含内部词汇 / 研发腔（#5565 · #5576 �
     expect(fires('本页宁可不查，也不做「一次拉全量」的假方便')).toContain('R1')
     expect(fires('「剩余米数」是派生值（= 入库米数 − 已派工消耗）')).toContain('R2')
     expect(fires('（issue #4886）；')).toContain('R3')
+    // R13（#9949）：品牌名写英文旧名 MIGAO ⇒ 红；邮箱里的 migao 不算品牌
+    expect(fires('在 MIGAO 的打印预览里重新打印')).toContain('R13')
+    expect(fires('zhangsan@migao')).not.toContain('R13')
     expect(fires('净窗高 > 超高阈值（`oversize_height_threshold`）')).toContain('R4')
     expect(fires('**高方向**的卷边量（引擎 `HEM_MARGIN`）')).toContain('R5')
     expect(fires('（L2）每平方米成品用掉多少米布')).toContain('R6')
@@ -122,7 +125,7 @@ describe('用户可见文案不得含内部词汇 / 研发腔（#5565 · #5576 �
     expect(fires("linkLabel: '工艺配置 → 算料配置'")).toContain('R12')
     expect(fires('开通后请到「工艺配置 → 工序管理」手工维护工序与工艺路线。')).toContain('R12')
     // 反侧：新指针与「工序库」面板逐字**都不许**红（域 label 现在是真值源里的一员）
-    expect(fires('到「企业基础设置 → 工艺路线」新建这条路线；先到「企业基础设置 → 工序与部位单价」新增工序。')).toEqual([])
+    expect(fires('到「企业基础设置 → 工艺路线」新建这条路线；先到「企业基础设置 → 工序单价」新增工序。')).toEqual([])
     expect(fires('工序库 · 计件单价')).toEqual([])
     // **好**文案（同一条纪律的另一侧）：行业术语 + 商家动作 ⇒ 一条规则都不该命中
     expect(fires('净窗高超过你们设的阈值就走特殊工艺档，点「去处理」按你家口径核一遍。')).toEqual([])
@@ -302,7 +305,7 @@ describe('R12：上屏字面量不得出现已移除的页面名（#6826 · B2 �
     // 已移除集合 = 现取（不是硬编码在规则里）：本期四个名字都不在导航真值源里
     for (const name of REMOVED_PAGE_NAMES) expect(deadPageNames()).toContain(name)
     // 真值源是**活的**：域 label 与一级菜单名都在册（新指针指向的名字必须可判）
-    for (const live of ['企业基础设置', '工艺路线', '算料口径', '工序与部位单价', '加工项与分类', '加工费组合']) {
+    for (const live of ['企业基础设置', '工艺路线', '算料口径', '工序单价', '加工项与分类', '加工费组合']) {
       expect(livePageNames(), `导航真值源里应有 ${live}`).toContain(live)
     }
     // 解析没坏：菜单项（带 path 的真菜单）+ 域 label 都**非空**（读成空集 ⇒ 规则静默放行 ⇒ 红）
@@ -332,9 +335,9 @@ describe('R12：上屏字面量不得出现已移除的页面名（#6826 · B2 �
 
   it('正控：新指针在已修文件里逐字出现（改错了也红）', () => {
     const NEW_POINTERS: Array<[string, string]> = [
-      ['src/app/register/page.tsx', '企业基础设置 → 工序与部位单价'],
+      ['src/app/register/page.tsx', '企业基础设置 → 工序单价'],
       ['src/components/orders/OrderCraftFields.tsx', '企业基础设置 → 算料口径'],
-      ['src/components/production/UnpricedNotice.tsx', '企业基础设置 → 工序与部位单价'],
+      ['src/components/production/UnpricedNotice.tsx', '企业基础设置 → 工序单价'],
       ['src/lib/route-source.ts', '企业基础设置 → 工艺路线'],
       // ⚠️ 用料公式说明的**链接文案**在 #6825 之后**不再是多级导航链**（该域就在本页
       //    「企业基础设置」内，旧写法「工艺配置 → 算料配置」整条退场）⇒ 正控钉的是**域 label**
@@ -351,9 +354,9 @@ describe('R12：上屏字面量不得出现已移除的页面名（#6826 · B2 �
     //    改出来的是**非法 TS**，解析器一崩 `candidateStrings` 就返回空 ⇒ 这条自证读成「注入不生效」
     //    （本包实测踩过）。所以靶子取**代码里唯一的那一处**，`bad` 写成同形但**仍是合法 TS** 的旧串。
     const INJECT: Array<[string, string, string]> = [
-      ['src/app/register/page.tsx', '企业基础设置 → 工序与部位单价', '开通后请到「工艺配置 → 工序管理」手工维护工序与工艺路线'],
+      ['src/app/register/page.tsx', '企业基础设置 → 工序单价', '开通后请到「工艺配置 → 工序管理」手工维护工序与工艺路线'],
       ['src/components/orders/OrderCraftFields.tsx', '档位来自「企业基础设置 → 算料口径」', '档位来自「工艺配置 → 算料配置」'],
-      ['src/components/production/UnpricedNotice.tsx', '去定价（企业基础设置 → 工序与部位单价）', '去定价（工艺配置 · 工序单价）'],
+      ['src/components/production/UnpricedNotice.tsx', '去定价（企业基础设置 → 工序单价）', '去定价（工艺配置 · 工序单价）'],
       ['src/lib/route-source.ts', '补救：到「企业基础设置 → 工艺路线」新建这条路线', '补救：到「工艺配置」页新建这条路线'],
       // ⚠️ #6825 之后该链接文案 = 域 label「算料口径」（不再是多级导航链）；注入的旧串是**更早那版**
       ['src/lib/meters-formula-legend.ts', "linkLabel: '算料口径'", "linkLabel: '工艺配置 → 算料配置'"],
@@ -442,7 +445,7 @@ describe('页面副标题要说清「这个功能是干什么的」（#6488 续�
 /**
  * 类级元守卫（#6588）：**只读的服务端状态不得做成「开关」徽标**摆给商家看。
  *
- * 病灶（实测 2026-10-09）：「智能派单」状态条把服务端缺省值 `poolingEnabled` 渲染成
+ * 病灶（实测 2026-10-09）：「批量派单」状态条把服务端缺省值 `poolingEnabled` 渲染成
  * 「合并派单开关 已开启/未开启」徽标 —— 它**不可点、没有出口、恒为「未开启」**，
  * 用户当场问「在哪开启？」。（研发模式 §31 P3「不摆内部标识」/ P4「只陈述事实与该做什么」同源。）
  *
@@ -508,7 +511,7 @@ describe('只读状态不得做成「开关」徽标（#6588）', () => {
 //    只有**这一份**；「内部/开发口径字样不得上屏」这条纪律对两端同口径（工人与商家都是用户）。
 // 🔴 为什么这几条写在 admin-web 侧：worker-h5 是**零依赖**页面（`node --test` 直接跑 `.mjs`），
 //    而本扫描器依赖 `typescript` 解析源码 ⇒ 只有这边跑得起来（worker-h5 侧只钉「接线已声明」+「台账为 0」，
-//    见 frontend/worker-h5/tests/worker-h5-6738-login-tenant-code.test.mjs 的 ④）。
+//    见 frontend/bmini-app/report-h5/tests/worker-h5-6738-login-tenant-code.test.mjs 的 ④）。
 //
 // 判红时怎么红：任一条命中 ⇒ 上面那条「零命中」把 `文件:行 + 原文` 逐条打出来；
 // 台账加一条 ⇒ 「只许缩短」那一条红；扫描面被写坏（谓词短路 / 目录写错）⇒
@@ -521,9 +524,9 @@ describe('用户可见文案不得含内部词汇 · 车间现场端 worker-h5�
     expect(files.length, 'worker-h5 的 src/** 应有成批 .mjs').toBeGreaterThanOrEqual(6)
     expect(candidates.length, '应抽出成批「会上屏」的候选文案').toBeGreaterThanOrEqual(80)
     for (const anchor of [
-      'frontend/worker-h5/src/app.mjs',
-      'frontend/worker-h5/src/machine.mjs',
-      'frontend/worker-h5/src/api.mjs',
+      'frontend/bmini-app/report-h5/src/app.mjs',
+      'frontend/bmini-app/report-h5/src/machine.mjs',
+      'frontend/bmini-app/report-h5/src/api.mjs',
     ]) {
       expect(files, `扫描面必须含 ${anchor}`).toContain(anchor)
     }
@@ -546,6 +549,6 @@ describe('用户可见文案不得含内部词汇 · 车间现场端 worker-h5�
     expect(r1, 'R1（接口/协议细节）规则必须在').toBeTruthy()
     expect(r1!.test(toCandidate('服务端忙不过来，请过一会儿再按一次')), 'R1 必须判红「服务端」这类开发术语').toBe(true)
     expect(r1!.test(toCandidate('系统忙不过来，请过一会儿再按一次')), '换成用户视角的话必须不红').toBe(false)
-    expect(WORKER_H5_ROOT.endsWith('worker-h5'), `扫描根必须指向车间现场端：${WORKER_H5_ROOT}`).toBe(true)
+    expect(WORKER_H5_ROOT.endsWith('report-h5'), `扫描根必须指向车间现场端：${WORKER_H5_ROOT}`).toBe(true)
   })
 })

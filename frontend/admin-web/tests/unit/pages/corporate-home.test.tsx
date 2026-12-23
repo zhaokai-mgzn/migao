@@ -33,7 +33,7 @@ describe('CorporateHomePage（官网首页：产品页版式 + 场景分节，is
     render(<HomePage />)
     expect(screen.getByText(/生意管家是词元通达面向布艺 \/ 窗帘企业的 AI 经营平台/)).toBeInTheDocument()
     expect(screen.getByText(/智能客服接待顾客、算料报价、下单与售后/)).toBeInTheDocument()
-    expect(screen.getByText(/黄金策看经营、跟进度、处理商品与财务/)).toBeInTheDocument()
+    expect(screen.getByText(/生意管家看经营、跟进度、处理商品与财务/)).toBeInTheDocument()
     expect(screen.getByText(/两侧读取同源经营数据/)).toBeInTheDocument()
   })
 
@@ -47,11 +47,11 @@ describe('CorporateHomePage（官网首页：产品页版式 + 场景分节，is
     }
   })
 
-  it('hero 右侧：工作台示意（订单 / 生产 / 库存 + 黄金策问答）', () => {
+  it('hero 右侧：工作台示意（订单 / 生产 / 库存 + 生意管家问答）', () => {
     render(<HomePage />)
     expect(screen.getByText('生意管家 · 工作台')).toBeInTheDocument()
     expect(screen.getAllByText('界面示意').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('黄金策').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('生意管家').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('订单趋势')).toBeInTheDocument()
   })
 
@@ -70,7 +70,7 @@ describe('CorporateHomePage（官网首页：产品页版式 + 场景分节，is
     for (const domain of ['客户服务', '订单/商品', '生产管理', '质量管理', '仓储/物料', '财务', '供应链', '组织管理']) {
       expect(screen.getAllByText(domain).length).toBeGreaterThanOrEqual(1)
     }
-    for (const internalItem of ['在线接待', '价格本', '智能派单', '余料台账']) {
+    for (const internalItem of ['在线接待', '价格本', '批量派单', '余料台账']) {
       expect(screen.queryByText(internalItem)).not.toBeInTheDocument()
     }
   })
@@ -205,7 +205,7 @@ describe('CorporateHomePage（官网首页：产品页版式 + 场景分节，is
   })
 
   it('文案口吻判据自身的判别力自证：词表能命中已知口语样本', () => {
-    expect(findColloquialMarkers('黄金策打理经营，把商品管住，做不到的事 AI 会直说')).toEqual([
+    expect(findColloquialMarkers('生意管家打理经营，把商品管住，做不到的事 AI 会直说')).toEqual([
       '打理',
       '管住',
       '直说',

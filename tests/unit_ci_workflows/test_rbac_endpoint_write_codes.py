@@ -39,26 +39,28 @@ GENERATOR_PATH = RBAC_DIR / "generate_migration.py"
 PARITY_GUARD = REPO_ROOT / "tests" / "unit_ci_workflows" / "test_agent_permission_parity.py"
 
 #: I4 的**唯一真值源**（本表）：四个真写端点 + 改前/改后守卫码。判据逐条对现取。
-I4_CODE = "production:execute"
+I4_CODE = "production:execute"  # 历史写码（#5699 的 I4）；RBAC v2（#10023）起 3 个端点改挂 production:manage
+I4_NEW = "production:manage"
+I4_PRINT = "production:execute"
 I4_ALIGNED: dict[str, dict[str, str]] = {
     "POST /api/admin/production/orders/{}/instantiate": {
         "code_before": "order:list",
-        "code_after": I4_CODE,
+        "code_after": I4_NEW,
         "what": "建加工单（工序实例化）",
     },
     "POST /api/admin/production/orders/{}/operations/{}/report": {
         "code_before": "order:list",
-        "code_after": I4_CODE,
+        "code_after": I4_NEW,
         "what": "扫码报工",
     },
     "POST /api/admin/production/orders/{}/print": {
         "code_before": "order:list",
-        "code_after": I4_CODE,
+        "code_after": I4_PRINT,
         "what": "打印计数（`print_count` 落库）",
     },
     "POST /api/admin/production/orders/{}/ship": {
         "code_before": "order:list",
-        "code_after": I4_CODE,
+        "code_after": I4_NEW,
         "what": "发货（流转订单状态 + 落单号）",
     },
 }
@@ -140,19 +142,20 @@ def aligned_problems(world, manifest: dict, parity) -> list[str]:
                 "的改前事实必须可复核）"
             )
 
-    # 零外溢：生效码 == 新码的端点集**恰好**是台账四条
-    live_new = set(live.get(I4_CODE, []))
-    registered = set(I4_ALIGNED)
-    for extra in sorted(live_new - registered):
-        out.append(
-            f"`{I4_CODE}` 还挂着**台账之外**的端点 `{extra}` ⇒ 越界（新码只许把守台账里的这四条写端点）"
-        )
-    for stale in sorted(registered - live_new):
-        out.append(f"台账里的 `{stale}` 现取生效码不是 `{I4_CODE}` ⇒ 陈旧/漏改")
+    # 零外溢：每个生效码的端点集**恰好**是台账里 code_after == 该码的那些
+    for code in (I4_NEW, I4_PRINT):
+        live_new = set(live.get(code, []))
+        registered = {k for k, e in I4_ALIGNED.items() if e["code_after"] == code}
+        for extra in sorted(live_new - registered):
+            out.append(
+                f"`{code}` 还挂着**台账之外**的端点 `{extra}` ⇒ 越界（新码只许把守台账里的这些写端点）"
+            )
+        for stale in sorted(registered - live_new):
+            out.append(f"台账里的 `{stale}` 现取生效码不是 `{code}` ⇒ 陈旧/漏改")
 
     # 角色面零 403：持旧码的岗位集 == 持新码的岗位集（两来源分别算）
     before = sorted(derive.code_holders(I4_ALIGNED[next(iter(I4_ALIGNED))]["code_before"], *tables))
-    after = sorted(derive.code_holders(I4_CODE, *tables))
+    after = sorted(derive.code_holders(I4_NEW, *tables))
     if before != after:
         only_before = sorted(set(before) - set(after))
         only_after = sorted(set(after) - set(before))
@@ -162,14 +165,14 @@ def aligned_problems(world, manifest: dict, parity) -> list[str]:
         )
 
     # 目录 + 两处口径（seed / fallback）逐值
-    if I4_CODE not in manifest["codes"]["registration"]:
+    if I4_NEW not in manifest["codes"]["registration"]:
         out.append(f"`{I4_CODE}` 不在清单目录里（新码必须进目录，否则端点注解引用的是不存在的码）")
-    if manifest["codes"]["names"].get(I4_CODE) != "生产执行":
-        out.append(f"`{I4_CODE}` 的名称列现取 {manifest['codes']['names'].get(I4_CODE)!r} ≠ '生产执行'")
+    if manifest["codes"]["names"].get(I4_NEW) != "生产执行":
+        out.append(f"`{I4_NEW}` 的名称列现取 {manifest['codes']['names'].get(I4_NEW)!r} ≠ '生产执行'")
     for role in I4_TARGET_ROLES:
         for face in ("seed", "fallback"):
             codes = manifest["roles"][face].get(role) or []
-            if I4_CODE not in codes:
+            if I4_NEW not in codes:
                 out.append(
                     f"`{role}` 的 `roles.{face}` 里没有 `{I4_CODE}` ⇒ "
                     "该岗位今天靠旧读码过这四个端点，改后会被 403（现场停线形态）"
@@ -190,7 +193,7 @@ def menu_and_pages_problems(manifest: dict, present: dict) -> list[str]:
     for label, nodes in sorted(present.items()):
         if label in ("menu_node_codes", "menu_controller_codes", "auth_menu_codes"):
             for name, code in sorted(dict(nodes).items()):
-                if code == I4_CODE:
+                if code == I4_NEW:
                     out.append(f"菜单源 `{label}` 的节点『{name}』用了 `{I4_CODE}` ⇒ 可见面被改（本单只改写面）")
     return out
 
@@ -210,7 +213,7 @@ def snapshot_backfill_problems(sql: str) -> list[str]:
             "快照回填缺**「含旧守卫码」**前置条件 ⇒ 它会去动「今天本来就过不去」的账号 = "
             "**放宽**（设计 §2.9 的窄例外只覆盖旧码在场的快照）"
         )
-    if f"NOT LIKE '%\"{I4_CODE}\"%'" not in stmt:
+    if f"NOT LIKE '%\"{I4_PRINT}\"%'" not in stmt:
         out.append("快照回填缺**「不含新码」**谓词 ⇒ 不幂等（第二遍会把码追加两次）")
     return out
 
@@ -246,7 +249,7 @@ def test_readings_are_the_expected_zero_delta():
     derive, manifest = load_derive(), load_manifest()
     tables = derive.role_tables(manifest)
     before = sorted(derive.code_holders(I4_ALIGNED[next(iter(I4_ALIGNED))]["code_before"], *tables))
-    after = sorted(derive.code_holders(I4_CODE, *tables))
+    after = sorted(derive.code_holders(I4_NEW, *tables))
     assert before == after == ["admin", "customer_service", "finance", "operator", "sales"], (before, after)
 
 
@@ -255,7 +258,7 @@ def test_dropping_a_method_level_override_is_red():
     derive, parity, manifest = load_derive(), load_parity_guard(), load_manifest()
     sources = parity._source_map()
     key = "java:controller/ProductionController.java"
-    needle = '    @PostMapping("/orders/{orderId}/instantiate")\n    @RequirePermission("production:execute")\n'
+    needle = '    @PostMapping("/orders/{orderId}/instantiate")\n    @RequirePermission(value = "production:manage", legacy = {"production:execute"})\n'
     assert needle in sources[key], "变异注入的锚不在源码里（自证失败）"
     mutated = dict(sources)
     mutated[key] = sources[key].replace(
@@ -265,7 +268,7 @@ def test_dropping_a_method_level_override_is_red():
     world = parity.build_world(mutated)
     present = derive.page_present(parity, mutated)
     problems = all_problems(world, manifest, present, parity)
-    assert any("instantiate" in p and I4_CODE in p for p in problems), f"删掉方法级写码没被判红：{problems}"
+    assert any("instantiate" in p and I4_NEW in p for p in problems), f"删掉方法级写码没被判红：{problems}"
     # 同时它必须回到「写动词 + 读码」形态（判据侧的另一半由 P4 判据的台账守）
     assert any("类级" in p or "陈旧/漏改" in p for p in problems), f"陈旧分支没命中：{problems}"
 
@@ -279,7 +282,7 @@ def test_an_extra_endpoint_on_the_new_code_is_red():
     assert needle in sources[key], "变异锚不在源码里（自证失败）"
     mutated = dict(sources)
     mutated[key] = sources[key].replace(
-        needle, needle + f'    @RequirePermission("{I4_CODE}")\n', 1
+        needle, needle + f'    @RequirePermission("{I4_NEW}")\n', 1
     )
     world = parity.build_world(mutated)
     present = derive.page_present(parity, mutated)

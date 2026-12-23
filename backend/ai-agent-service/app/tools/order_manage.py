@@ -10,7 +10,7 @@ from loguru import logger
 
 from app.constants.order_status import AGENT_ORDER_STATUSES
 from app.tools.base import (
-    admin_api_failure, BaseTool, ToolContext, ToolResult, _denial_suggestion,
+    admin_api_failure, BaseTool, ToolContext, ToolResult, _denial_suggestion, permission_granted,
 )
 from app.utils.http_client import get_admin_api_client
 
@@ -19,8 +19,8 @@ VALID_ACTIONS = {"update_status", "update_logistics", "cancel", "confirm_payment
 
 #: action → **额外**需要的权限码（单点映射，与 admin-api 各端点的 `@RequirePermission` 对齐）。
 #: 只登记「与其余 action 不同」的那一个：退款是财务动作，表单路径 `OrderController` 用
-#: `order:refund`；黄金策的 BFF 统一 PATCH 是**类级** `order:list` ⇒ 不在工具层按 action 复检，
-#: 仅持 `order:list` 的商户员工（`customer_service`/`sales`/`finance`）就能借黄金策越权退款（#4148）。
+#: `order:refund`；生意管家的 BFF 统一 PATCH 是**类级** `order:list` ⇒ 不在工具层按 action 复检，
+#: 仅持 `order:list` 的商户员工（`customer_service`/`sales`/`finance`）就能借生意管家越权退款（#4148）。
 ACTION_PERMISSIONS = {"refund": "order:refund"}
 
 
@@ -44,7 +44,7 @@ class OrderManageTool(BaseTool):
     # 权限码（admin-api 目录）：issue #5246 起 `AgentOrderController.PATCH /{id}` 走**写码**
     # `order:update`（此前挂在读码 `order:list` 上 —— 只读持有者因此拿到写能力）；
     # **退款仍是 `order:refund`**，由 execute 里的 `ACTION_PERMISSIONS` 复检（同 `OrderController`）。
-    required_permissions = ["order:update"]
+    required_permissions = ["order:manage"]
     read_only = False
     destructive = True
     idempotent = False
@@ -112,7 +112,7 @@ class OrderManageTool(BaseTool):
         # 复检（拆码白拆）。建议文案复用 base 的权限拒绝措辞（单一来源：说清缺哪个码 +
         # 不要重试 + 管理后台开通路径），不另写一套话术。
         required = ACTION_PERMISSIONS.get(action, self.required_permissions[0])
-        if "*" not in (context.permissions or []) and required not in (context.permissions or []):
+        if not permission_granted(context.permissions or [], required):
             return ToolResult(success=False,
                 error="权限不足",
                 message=f"您没有权限执行该订单操作（缺少权限：{required}）",

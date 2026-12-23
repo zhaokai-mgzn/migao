@@ -2,10 +2,9 @@
 AI 智能客服系统 - 订单创建 Tool
 
 创建新订单，调用 admin-api 的 POST /api/admin/orders 接口。
-
-安全（#518）:
-- 客户创建订单前必须通过手机号 SMS 验证码验证身份
-- 管理员/客服帮客户下单无需 SMS 验证
+安全（#518，2026-12-06 调整）:
+- 客户创建订单不再要求 SMS 验证码（OTP 已移除；确认由复述+确认卡+支付+可撤单承担）
+- 管理员/客服帮客户下单同样无需 SMS 验证；`sms_code` 保留兼容但被忽略
 """
 from __future__ import annotations
 
@@ -21,6 +20,7 @@ from loguru import logger
 
 from app.clarification.curtain_checklist import to_craft_spec
 from app.tools.base import admin_api_failure, BaseTool, ToolContext, ToolResult
+from app.tools.processing_items_guard import missing_processing_items_result
 from app.utils.http_client import get_admin_api_client
 from app.utils.redis_client import RedisClient
 
@@ -78,8 +78,7 @@ _CUTTING_MODES = ("定高买宽", "定宽买高")
 # 算料输出的取值来源（真值源 `docs/curtain-fabric-quote-rules.md` §8 原文口径：
 # 「褶数/用料必须带来源（公式计算 / 人工指定 / 客户自报），防止多渠道不一致」）。
 _SOURCES = ("公式计算", "人工指定", "客户自报")
-# 算料输出键 → 字段标签（负值闸门的报错要**点名**是哪个字段）。
-# 键名一律 snake_case，与 `curtain_calc` 输出**逐字一致**（设计文档 §4.5：改它 = 改契约）。
+# 算料输出键 → 字段标签（负值闸门的报错要**点名**是哪个字段）。；键名一律 snake_case，与 `curtain_calc` 输出**逐字一致**（设计文档 §4.5：改它 = 改契约）。
 _CALC_OUTPUT_LABELS = (
     ("fabric_meters", "面料米数"),
     ("pleat_count", "褶数"),
@@ -166,7 +165,7 @@ def _idempotency_window_seconds() -> float:
 
 
 _IDEMPOTENCY_WINDOW_SECONDS = _idempotency_window_seconds()
-CLIENT_REQUEST_ID_HEADER = "X-Client-Request-Id"
+CLIENT_REQUEST_ID_HEADER, SOURCE_SESSION_HEADER = "X-Client-Request-Id", "X-Source-Session-Id"
 
 #: 业务意图 token 的长度（24 hex = 96 bit）：抗碰撞余量足够，又让键长稳定落在服务端
 #: `client_request_keys.client_request_id VARCHAR(128)` 之内（`ClientRequestIdService.normalize()`
@@ -481,9 +480,7 @@ class OrderCreateTool(BaseTool):
     - 客服帮客户下单
     - 客户通过聊天直接创建订单
 
-    安全规则（#518）:
-    - customer 角色：必须提供 sms_code，且通过手机号验证
-    - admin/agent/tenant_admin 角色：无需 SMS 验证（帮客户下单）
+    安全规则：C 端顾客受企业开闸闸门约束（issue #9682）；B 端员工不受限。
     """
 
     name = "order_create"
@@ -562,7 +559,7 @@ class OrderCreateTool(BaseTool):
         # 📌 **已知语义 = 当前有意取舍**（issue #4942，2026-09-26 裁定②「不采纳机械兜底」）：
         # 下面这句只由**描述约束 + 哨兵断言**守着，**没有**确定性闸门 —— 判它需要
         # 「这张单有几个窗户」，而该事实**不由任何输入给出**（`curtainType`/`componentRole`
-        # 的组合也不足以判定）。机械兜底（新增显式樘窗输入事实）**已评估并放弃**：B 端黄金策侧
+        # 的组合也不足以判定）。机械兜底（新增显式樘窗输入事实）**已评估并放弃**：B 端生意管家侧
         # 已按 #5247 只读化、**不再有 `order_create`**，下单只剩 C 端米宝一条路 ⇒ 改工具契约
         # + prompt（可能还有交互卡）的成本/收益不成立。⇒ 这是**已知语义**，不是遗漏；
         # 重启条件与逐条理由见 `_reject_ungrouped_craft_lines` 的 docstring。
@@ -617,7 +614,7 @@ class OrderCreateTool(BaseTool):
     # permissions claim，C 端按角色层放行（与加码前逐字一致，零回归）。
     # 声明了权限码 ⇒ **删除** allowed_roles（它含 C 端角色 `customer`；且权限码在场时角色白名单
     # 本就不生效＝第二份会漂的假门禁，#4106 F4）。
-    required_permissions = ["order:create", "product:list"]
+    required_permissions = ["order:manage", "product:view"]
     c_end_reachable = True
 
     read_only = False
@@ -643,7 +640,7 @@ class OrderCreateTool(BaseTool):
             },
             "sms_code": {
                 "type": "string",
-                "description": "短信验证码，4-6位数字。customer角色必填，admin/agent不需要",
+                "description": "短信验证码（已废弃：2026-12-06 起 C 端不再要求；保留字段仅为兼容旧客户端，服务端忽略）",
             },
             "customer_address": {
                 "type": "string",
@@ -728,11 +725,11 @@ class OrderCreateTool(BaseTool):
                                               "description": "颜色名称（取 product_detail skus[].color_name 原值）。商品有多个不同 SKU 价时必填"},
                                 # 售卖形态（issue #4493 显式落库；issue #7222 补进工具面）：
                                 # 卖布单**必须**带 `saleForm=布料`。缺这个键时系统认不出卖布单 ——
-                                # 不生成出库作业单、不进派单池、也不拦发货 ⇒ 工人拿不到裁剪/打包活（且不报错）。
+                                # 不生成出库作业单、不进派单池、也不拦发货 ⇒ 工人拿不到裁剪活（且不报错）。
                                 "saleForm": {
                                     "type": "string",
                                     "enum": ["布料", "成品帘"],
-                                    "description": "售卖形态：布料 = 按米卖布（行上没有加工项，但仍要走「裁剪 → 打包」出库作业并给工人报工计件）；成品帘 = 做好的帘子。**卖布单必须传「布料」**，否则下游认不出它是卖布单",
+                                    "description": "售卖形态：布料 = 按米卖布（行上没有加工项，但仍要走「裁剪」出库作业并给工人报工计件；裁剪完成即生产完成）；成品帘 = 做好的帘子。**卖布单必须传「布料」**，否则下游认不出它是卖布单",
                                 },
                                 "sellingMethod": {
                                     "type": "string",
@@ -1331,7 +1328,7 @@ class OrderCreateTool(BaseTool):
                 return rejected
         raw_items = pinfo.get("processingItems")
         if raw_items is None:
-            return None
+            return missing_processing_items_result(where, pinfo)
         if not isinstance(raw_items, list):
             return ToolResult(
                 success=False,
@@ -1394,7 +1391,7 @@ class OrderCreateTool(BaseTool):
         **已知语义 = 当前有意取舍（issue #4942，2026-09-26 裁定②「不采纳」）**：上面这条边界
         **不是**"待补的遗漏"，而是**已评估并放弃机械兜底**之后接受的形态 —— 机械兜底需要一条
         **新的显式输入事实**（逐窗 `windowIndex` / 服务端或调用方统一分配 / 工具签名要求
-        「多樘窗必须逐窗声明」），它会改**工具契约 + prompt + 可能的交互卡**；而 B 端黄金策侧
+        「多樘窗必须逐窗声明」），它会改**工具契约 + prompt + 可能的交互卡**；而 B 端生意管家侧
         已按 **#5247** 只读化、**不再有 `order_create`**，下单只剩 **C 端米宝**一条路
         ⇒ 成本/收益不成立 ⇒ 收口为**已知语义**（有意取舍），**不**实现该兜底。
         该方向**永久**由**描述约束 + 哨兵断言**守住：哨兵 =
@@ -1619,12 +1616,13 @@ class OrderCreateTool(BaseTool):
     # 为什么不比对地址/备注/尺寸等非金额字段：确认后补收货地址/验证码/门幅是**正常流程**，
     # 让它们参与比对 = 把合法输入拦掉（R2 反例，OR-014 单价闸门踩过的坑）。
     def _needs_sms_verification(self, context: ToolContext) -> bool:
-        """判断是否需要 SMS 验证
+        """是否需要 SMS 验证。
 
-        只有 customer 角色需要短信验证。
-        admin/agent/tenant_admin 帮客户下单时跳过。
+        2026-12-06 用户裁定移除 C 端 OTP（issue #9682）：恒 False；
+        确认由「复述 + 确认卡 + 支付即确认 + 可撤单」承担。
+        ⚠️ 保留签名仅为兼容，下一版删；改回 role 判断 = 回退（CH-057 会红）。
         """
-        return context.role == "customer"
+        return False
 
     # ── 下单单价「接地」校验：工具级 fail-closed（issue OR-014，判定跑 34923425338）──
     # 红证：mibao 腿 agent 报「米白 ¥150/米」，order_create(遮光窗帘×3@150) 成功落单，
@@ -1857,7 +1855,7 @@ class OrderCreateTool(BaseTool):
             customer_name: 客户姓名
             customer_phone: 客户电话
             items: 商品明细列表
-            sms_code: 短信验证码（customer角色必填）
+            sms_code: 短信验证码（已废弃：2026-12-06 起不再要求，传了也会被忽略）
             customer_address: 客户收货地址（可选）
             remark: 订单备注（可选）
             install_community: 安装小区（可选，订单级；允许先空 —— 不追问、不编造）
@@ -1874,7 +1872,8 @@ class OrderCreateTool(BaseTool):
                 suggestion="请联系管理员获取订单创建权限",
             )
 
-        # 参数校验
+        # C 端闸门（#9682）：未开闸 ⇒ 转人工；B 端员工不受限。
+        if (blocked := self.customer_ordering_blocked(context)) is not None: return blocked
         if not customer_name:
             return ToolResult(
                 success=False,
@@ -2124,7 +2123,7 @@ class OrderCreateTool(BaseTool):
                 headers={CLIENT_REQUEST_ID_HEADER: _request_window_id(
                     context, op=ORDER_CREATE_OP,
                     intent=order_facts_of({"customer_phone": customer_phone, "items": items}),
-                )},
+                ), **({SOURCE_SESSION_HEADER: context.session_id} if context.session_id else {})},
             )
 
             if not response.get("success"):

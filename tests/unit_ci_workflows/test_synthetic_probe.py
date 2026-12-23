@@ -13,7 +13,7 @@
 
 | # | 判据 | 会红的注入 |
 |---|---|---|
-| 1 | 三个**当前真实存在**的只读面被覆盖（`/api/version` + `/b/` + `/w/`）；刻意不探 404 面 | 加一条必然 404 的目标 ⇒ 永久红（P1-04 的教训） |
+| 1 | 三个**当前真实存在**的只读面被覆盖（`/api/version` + `/b/` + `/b/report/`）；刻意不探 404 面 | 加一条必然 404 的目标 ⇒ 永久红（P1-04 的教训） |
 | 2 | 判定语义：200 + 非空 body；`/api/version` 要求 JSON 含 `app`/`sha`/`builtAt`；连不上 / 非 JSON / 缺字段 / 顶层非对象都判红 | 只看状态码 ⇒ 「200 + 空 body」也算绿（白屏探不到）⇒ 红 |
 | 3 | 重试**只对瞬态**（连接失败 / 5xx）生效；4xx 与形状不符当场定案 | 4xx 也重试 ⇒ 把红推后 5 分钟、还掩盖真因 ⇒ 红 |
 | 4 | **三态**：`0` 全通过 / `1` 至少一条失败 / `3` **无法判定**（没有可探目标）；`3` 不得当 `0` 读 | 空目标退化成 0 ⇒ 假绿 ⇒ 红 |
@@ -117,12 +117,12 @@ def test_covers_the_three_live_read_faces():
     assert [t.name for t in targets] == [
         "admin-api /api/version",
         "B 端 H5 落地 /b/",
-        "工人报工落地 /w/",
+        "工人报工落地 /b/report/",
     ]
     assert [t.url for t in targets] == [
         f"{API_BASE}/api/version",
         f"{APP_BASE}/b/",
-        f"{APP_BASE}/w/",
+        f"{APP_BASE}/b/report/",
     ]
     # 构建身份面必须要求三个字段（否则「200 但缺 sha」也会绿）
     assert targets[0].require_fields == ("app", "sha", "builtAt")
@@ -251,7 +251,7 @@ def _all_pass_fetcher():
     responses = {
         VERSION_URL: (200, version_payload(), ""),
         f"{APP_BASE}/b/": (200, b"<html>b</html>", ""),
-        f"{APP_BASE}/w/": (200, b"<html>w</html>", ""),
+        f"{APP_BASE}/b/report/": (200, b"<html>w</html>", ""),
     }
     return lambda url, timeout: responses[url]  # noqa: ARG005
 
@@ -273,7 +273,7 @@ def test_main_returns_1_when_any_face_fails(capsys):
     responses = {
         VERSION_URL: (200, version_payload(), ""),
         f"{APP_BASE}/b/": (200, b"<html>b</html>", ""),
-        f"{APP_BASE}/w/": (404, b"", ""),
+        f"{APP_BASE}/b/report/": (404, b"", ""),
     }
     rc = probe.main(
         ["--api-base", API_BASE, "--app-base", APP_BASE],

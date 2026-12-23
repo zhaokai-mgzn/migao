@@ -419,14 +419,18 @@ public class UserService implements UserDetailsService {
             throw BusinessException.validationError("请选择岗位或角色：创建员工必须显式指定 role");
         }
 
-        // 验证手机号唯一性
-        LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(User::getPhone, phone)
-                .eq(User::getTenantId, tenantId)
-                .eq(User::getDeleted, 0);
-        User existing = userMapper.selectOne(wrapper);
-        if (existing != null) {
-            throw BusinessException.validationError("手机号已被注册: " + phone);
+        // 验证手机号唯一性 —— 仅当**填了**手机号（选填字段，见 AdminUserController#createUser）：
+        // 空白手机号必须整段跳过，否则 `phone = NULL` / `phone = ''` 这类谓词既查不到任何行，
+        // 又会把「未填写」当成一个可争用的值（多人都留空时语义含糊）。
+        if (StringUtils.hasText(phone)) {
+            LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
+            wrapper.eq(User::getPhone, phone)
+                    .eq(User::getTenantId, tenantId)
+                    .eq(User::getDeleted, 0);
+            User existing = userMapper.selectOne(wrapper);
+            if (existing != null) {
+                throw BusinessException.validationError("手机号已被注册: " + phone);
+            }
         }
 
         String normalizedUsername = assertUsernameAssignable(username, tenantId, null);
@@ -646,6 +650,11 @@ public class UserService implements UserDetailsService {
         permissionInterceptor.assertManagesTarget(userId, "重置密码");
         User user = getUserById(userId);
         String phone = user.getPhone();
+        // 手机号选填 ⇒ 没有手机号时**不能**再按「后 6 位」生成默认密码（否则 NPE ⇒ 500，
+        // 而管理员只会看到「重置失败」却不知为什么）⇒ 明确要求直接指定新密码。
+        if (!StringUtils.hasText(phone)) {
+            throw BusinessException.validationError("该员工未填写手机号，无法用手机号生成默认密码，请直接指定新的初始密码");
+        }
         // 默认密码：手机号后6位
         String defaultPassword = phone.length() >= 6 ? phone.substring(phone.length() - 6) : phone;
         user.setPasswordHash(PASSWORD_ENCODER.encode(defaultPassword));

@@ -20,8 +20,12 @@ export default defineAppConfig({
     // 改密端点(`POST /api/auth/password/change`)在强制改密白名单内、成功即换发新凭据
     // ⇒ 商家员工在本页自助改密，不必去电脑端
     'pages/auth/change-password/index',
+    // 《用户服务协议》《隐私政策》全文页（审核要求 2026-12-18，issue #10097）：
+    // 登录前由用户自主阅读并勾选同意；登录页 / 「我的」页打开这两个独立页面。
+    'pages/legal/user-agreement/index',
+    'pages/legal/privacy-policy/index',
     // 🔴 **小程序工人扫码报工页的起落**：2026-10-14 按 issue #6868 整页下架（当时报工唯一实现 =
-    // `frontend/worker-h5` 的 `/w/`）；2026-10-26 用户改判（#7806「手机端收口到 bmini」）后由
+    // `frontend/bmini-app/report-h5` 的 `/w/`）；2026-10-26 用户改判（#7806「手机端收口到 bmini」）后由
     // #7812 P2a 重建 —— 现登记在下面（`pages/worker/report/index`），且 #7879 起**它就是扫码的
     // 落地面**（服务端 `/s/` `/o/` 302 → `/b/?t=<token>`）。不用 web-view，见
     // `src/utils/inbound/lpapiTransport.ts` 文件头的 2026-09-29 形态裁定。
@@ -39,6 +43,8 @@ export default defineAppConfig({
     // 走 `/api/worker/production/scan[/complete]`（工人零商家权限码）；**记账口径一字未动**。
     // 为什么现在有这一页：2026-10-26 用户改判（#7806）——手机端收口到 bmini，小程序是最终形态。
     'pages/worker/report/index',
+    // 整单批量裁剪（issue #10453）：`/s/b/<加工单短码>` 的落地页；不是菜单页。
+    'pages/worker/cut-batch/index',
     // 工人**拍照入库**（issue #5052 P3）：拍上游标签 → 本机解码优先（0 次 LLM）→ 工人确认
     // → 过账（不可逆，二次确认）→ 出 50×80mm 标签 → 送打印（Web Bluetooth，Android / 桌面 Chrome）。
     // 走 `/api/worker/inbound/**`（工人零商家权限码，不是管理面）。
@@ -148,8 +154,9 @@ export default defineAppConfig({
       {
         pagePath: 'pages/chat/index/index',
         text: '问黄金策',
-        iconPath: 'assets/tabbar/chat.png',
-        selectedIconPath: 'assets/tabbar/chat-active.png',
+        // AI 图标统一为新机器人（issue #10116，承接桌面端 #9994）：81×81 单色形，未选灰 / 选中蓝
+        iconPath: 'assets/tabbar/robot-tab.png',
+        selectedIconPath: 'assets/tabbar/robot-tab-active.png',
       },
       {
         pagePath: 'pages/dashboard/index/index',
@@ -162,7 +169,7 @@ export default defineAppConfig({
         pagePath: 'pages/sessions/index/index',
         text: '坐席',
         // 🔴 此前与「问黄金策」共用 chat.png（两处 img.src 的 base64 实测完全相同）⇒ 底栏两个入口长得一样；
-        // 现用「列表」字形（客服坐席列表），与问黄金策的对话气泡区分开。判据 = tests/tabbar-icons.test.ts
+        // 现用「列表」字形（客服坐席列表），与问黄金策的机器人图标区分开。判据 = tests/tabbar-icons.test.ts
         iconPath: 'assets/tabbar/sessions.png',
         selectedIconPath: 'assets/tabbar/sessions-active.png',
       },

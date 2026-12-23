@@ -72,7 +72,7 @@ jobs:
     # 硬超时兜底（issue #4767 ①）：脚本被卡死时由 GitHub 终止 run ⇒ run 进**终态** ⇒
     # `deploy-admin-api` 的 concurrency 组释放。事故里挂住的 run 占锁 20+ 分钟 ⇒ 后续 main 的部署全被挡住。
     # 90min 的来历（issue #5814 C′ + #5896）：构建已搬到**服务器侧**，其墙钟算在「发起+轮询」预算之内
-    # （`swas-deploy-ci.sh` 的 SWAS_DEPLOY_TIMEOUT_SECONDS，C′ 下默认 4500s = 75min
+    # （`swas-deploy-ci.sh` 的 SWAS_DEPLOY_TIMEOUT_SECONDS，C′ 下默认 4800s = 80min
     #   = **远端锁等待上限 1800s** + **冷构建上界 2400s** + 余量 300s）⇒ job 上界必须**大于**它，
     # 否则 run 会先被 GitHub 打死，而打死报的是 `cancelled`（**不是** failure）⇒ 断路器不跳闸
     # ⇒ cron 自放大（本单要消灭的形态）。
@@ -533,7 +533,7 @@ jobs:
       #     「合并了就判红、而部署还没跑完」的假红。⛔ 不新增 schedule（铁律 10）。
       #
       # 判据本体只有一份 = `deploy/scripts/prod-security-headers.sh`（**只读**，0/1/3 三态）。
-      # 红证（改前线上读数，2026-10-31）：7 个面**全部**缺头（api 缺 STS；/w/ /b/ 连 nosniff 与 CSP
+      # 红证（改前线上读数，2026-10-31）：7 个面**全部**缺头（api 缺 STS；/b/report/ /b/ 连 nosniff 与 CSP
       # 都没有）⇒ rc=1。绿 = 同一命令 rc=0（见该脚本输出的 `PROD-HEADERS-SUMMARY rc=0`）。
       # 判据 / 接线守卫 = tests/unit_ci_workflows/test_prod_security_headers.py
       # ══════════════════════════════════════════════════════════════════════════

@@ -15,7 +15,7 @@
  * | # | 判据 | 红证 |
  * |---|---|---|
  * | 1 | 有卡点 ⇒ 逐条渲染**工序显示名 + 等了多久 + 阈值与来源** | 删掉卡点块 ⇒ `getByTestId` 取不到 ⇒ 红 |
- * | 2 | 🔴 三串读数**逐字等于** mock 响应里的服务端值 | 前端自己 `toFixed(1)` 重算/换阈值口径 ⇒ 值对不上 ⇒ 红 |
+ * | 2 | 🔴 等待时长按服务端读数展示，**统一 1 位小数**（与 admin-web 同口径）；阈值与来源原样取自服务端 | 前端自算阈值 / 重算卡点判据 ⇒ 值对不上 ⇒ 红 |
  * | 3 | 🔴 有卡点 ⇒ 抬头只渲一条服务端标量（不随卡点数增长） | 抬头按 `stuck` 逐条展开 ⇒ 条数 > 1 ⇒ 红 |
  * | 4 | 无卡点（`stuck:[]`）⇒ 整块**不渲染**（`queryByTestId` 为 null） | 摆「暂无卡点」空壳 ⇒ 取得到 ⇒ 红 |
  * | 5 | 🔴 卡点面失败 ⇒ 工序进度照旧 + 卡点块一句提示，整页不报错 | 让卡点失败把整页判成 `error` ⇒ 进度块消失 ⇒ 红 |
@@ -76,7 +76,6 @@ const OPERATIONS = {
         operations: [
           {
             id: 'op-1',
-            seq: 1,
             operation: '精裁-布',
             logical_name: '精裁',
             position: '布帘',
@@ -99,7 +98,7 @@ const OPERATIONS = {
 /**
  * 卡点面桩（**逐字照服务端响应形状**：
  * `ProductionStuckPointService#report` 的 `mode / threshold_hours / threshold_source / stuck_total / stuck[]`）。
- * 读数刻意不是整数：`stalled_hours: 6.5` —— 前端若自己 `toFixed(1)` 重算就会露出第二份口径。
+ * 服务端可能返回多位小数（如 `5.286183888888889`）；展示统一 1 位小数，阈值判定仍由 `threshold_hours` 决定。
  */
 const STUCK = {
   success: true,
@@ -115,8 +114,8 @@ const STUCK = {
         set_id: 'set-1',
         set_no: 'T1',
         position: { order_item_id: 'item-1', position_name: '布帘' },
-        operation: { operation_id: 'op-2', logical_name: '车缝', position: '布帘', seq: 2, qty: 6, done_qty: 0 },
-        predecessor: { operation_id: 'op-1', logical_name: '精裁', seq: 1, done_at: '2026-10-08T10:00:00+08:00' },
+        operation: { operation_id: 'op-2', logical_name: '车缝', position: '布帘', qty: 6, done_qty: 0 },
+        operation_created_at: '2026-10-08T03:30:00+08:00',
         stalled_hours: 6.5,
         threshold_hours: 4,
         threshold_source: 'default',
@@ -153,14 +152,14 @@ describe('加工单详情页 · 「卡在哪」块（issue #6597）', () => {
 
     // 工序显示名走唯一口径（响应里 operation{logical_name, position} ⇒ `车缝 · 布帘`）
     expect(screen.getByText('车缝 · 布帘')).toBeTruthy()
-    // 读数逐字来自响应（6.5 小时 / 阈值 4 小时 / 来源 default）—— 前端只展示、不重算
+    // 等待时长按 1 位小数展示；阈值与来源用服务端值（前端不做阈值判定）
     expect(screen.getByTestId('order-detail-stuck-row').textContent).toContain('6.5 小时')
     expect(screen.getByTestId('order-detail-stuck').textContent).toContain('超过 4 小时')
     expect(screen.getByTestId('order-detail-stuck').textContent).toContain('系统兜底默认值')
   })
 
-  it('🔴 三串读数逐字等于 mock 响应里的服务端值（前端不重算 —— 换口径必红）', async () => {
-    // 反空跑：先把桩数值换成另一组（前端若照搬就会跟着变，若自己算就会钉在旧值）
+  it('🔴 等待时长按服务端读数展示为 1 位小数；阈值与来源仍直接消费服务端值', async () => {
+    // 反空跑：先把桩数值换成另一组（前端若照搬原始小数就会露出 5.286…；若自己算阈值就会钉在旧值）
     stub({
       stuck: {
         success: true,
@@ -168,7 +167,12 @@ describe('加工单详情页 · 「卡在哪」块（issue #6597）', () => {
           ...STUCK.data,
           threshold_hours: 7,
           threshold_source: 'history',
-          stuck: [{ ...STUCK.data.stuck[0], stalled_hours: 9.25, threshold_hours: 7, threshold_source: 'history' }],
+          stuck: [{
+            ...STUCK.data.stuck[0],
+            stalled_hours: 5.286183888888889,
+            threshold_hours: 7,
+            threshold_source: 'history',
+          }],
         },
       },
     })
@@ -176,7 +180,8 @@ describe('加工单详情页 · 「卡在哪」块（issue #6597）', () => {
     await waitFor(() => expect(screen.getByTestId('order-detail-stuck')).toBeTruthy())
 
     const block = screen.getByTestId('order-detail-stuck').textContent ?? ''
-    expect(block).toContain('9.25 小时')
+    expect(block).toContain('5.3 小时')
+    expect(block).not.toContain('5.286183888888889')
     expect(block).toContain('超过 7 小时')
     expect(block).toContain('历史中位数')
   })

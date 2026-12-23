@@ -50,7 +50,8 @@ class CuttingPlanCalculatorTest {
     /** 门幅 2.8m（门幅本身由调方传入，不是本类持有的口径）。 */
     private static final double DOOR_WIDTH = 2.8;
 
-    /** 上下卷边合计 0.3m —— <b>入参</b>（真值源：quote-rules §0 的 HEM_MARGIN；本测试不写它进实现）。 */
+    /** 上下卷边合计 0.3m —— <b>入参样例</b>（本测试不把任何默认值写进实现；
+     * 产品默认值见引擎常量 `HEM_MARGIN`，issue #9861 起为 0.03）。 */
     private static final double HEM_MARGIN = 0.3;
 
     /** 逐窗分开裁（不并排）的口径 = 各块用料之和。 */

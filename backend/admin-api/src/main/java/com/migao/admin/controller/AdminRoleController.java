@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.PageResponse;
@@ -38,7 +39,7 @@ public class AdminRoleController {
     //        而该页的节点码/路由守卫码就是 `employee:list` ⇒ **岗位下拉零回归**；
     //        （取 `system:view` 会让**运营**——持 `employee:list`、不持 `system:view`——的下拉变空）
     //   · `GET /roles/{id}` → `system:view`（「岗位权限」页回显，同上）。
-    // ⚠️ `/roles`·`/roles/all` 因此对黄金策 `role_manage` 工具构成**跨码**（该工具挂「岗位权限」页、
+    // ⚠️ `/roles`·`/roles/all` 因此对生意管家 `role_manage` 工具构成**跨码**（该工具挂「岗位权限」页、
     // 声明 `system:view`）⇒ 具名登记在
     // `tests/unit_ci_workflows/test_agent_permission_parity.py` 的 `CODE_DIVERGENCE_EXCEPTIONS['role_manage']`
     // （结构事实：同一条 API 被两个守卫码不同的页面共用）。
@@ -69,7 +70,7 @@ public class AdminRoleController {
      * 权限：employee:list（issue #5980 收窄；「员工管理」页岗位下拉的数据源）
      */
     @GetMapping("/all")
-    @RequirePermission("employee:list")
+    @RequirePermission(value = "employee:view", legacy = {"employee:list"})
     public ApiResponse<List<Role>> getAllRoles() {
         Long tenantId = TenantContext.getTenantId();
         log.info("查询所有角色: tenantId={}", tenantId);
@@ -98,6 +99,7 @@ public class AdminRoleController {
      * Body: { "name": "xxx", "code": "xxx", "description": "xxx", "permissionIds": [] }
      * 权限：system:manage
      */
+    @AuditLog(action = "create", resourceType = "role")
     @PostMapping
     @RequirePermission("system:manage")
     public ApiResponse<Role> createRole(@RequestBody Map<String, Object> body) {
@@ -120,6 +122,7 @@ public class AdminRoleController {
      * Body: { "name": "xxx", "description": "xxx", "permissionIds": [] }
      * 权限：system:manage
      */
+    @AuditLog(action = "update", resourceType = "role")
     @PutMapping("/{id}")
     @RequirePermission("system:manage")
     public ApiResponse<Role> updateRole(@PathVariable String id, @RequestBody Map<String, Object> body) {
@@ -138,6 +141,7 @@ public class AdminRoleController {
      *
      * DELETE /api/admin/roles/{id}
      */
+    @AuditLog(action = "delete", resourceType = "role")
     @DeleteMapping("/{id}")
     @RequirePermission("system:manage")  // 审计 07 P1-4: 角色删除属系统管理操作
     public ApiResponse<Void> deleteRole(@PathVariable String id) {

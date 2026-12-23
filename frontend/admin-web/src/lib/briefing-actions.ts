@@ -8,7 +8,7 @@ import type { ApiResponse } from '@/types'
  * 判据 = `tests/unit_ci_workflows` 的「真语料基线必须绿」）。新增接口一律拆到这里，
  * 不要往 api.ts 里继续堆 —— 那条判据会红，而抬高冻结值需要单独裁定。
  *
- * **fire-and-forget**：调用方 `.catch(() => {})`。用户点的是「问黄金策」，
+ * **fire-and-forget**：调用方 `.catch(() => {})`。用户点的是「问生意管家」，
  * 不该因为一条内部埋点失败而失败。
  */
 export const briefingActionApi = {

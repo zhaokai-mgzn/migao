@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// case_ids: PG-072, PG-096, HR-001, HR-002, UI-024, UI-091, UI-121
+// case_ids: PG-072, PG-096, HR-001, HR-002, UI-024, UI-091, UI-121, UI-166
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
@@ -34,6 +34,11 @@ const mockUpdateWorkerPages = vi.fn()
 const mockListWorkerOperations = vi.fn()
 const mockUpdateWorkerOperation = vi.fn()
 const mockUpdateWorkerPosition = vi.fn()
+const mockUpdateWorkerName = vi.fn()
+
+vi.mock('@/lib/worker-profile-api', () => ({
+  updateWorkerName: (...a: unknown[]) => mockUpdateWorkerName(...a),
+}))
 
 vi.mock('@/lib/api', () => ({
   workerApi: {
@@ -74,6 +79,36 @@ const catalog = () => ({
   },
 })
 
+/** 9 项默认页（与 `fullCatalog()` 的 `default_pages` 同序）。 */
+const FULL_DEFAULTS = [
+  'report', 'piecework', 'order', 'cut_calc', 'shipment', 'to_ship', 'stock', 'inbound', 'reprint',
+]
+
+/**
+ * 真实的工人端目录形状（issue #9823）：9 项默认页 + 2 项逐人能力页。
+ *
+ * 2026-12-15 用户裁定去掉「每工人最多 3 项」上限 ⇒ 目录不再下发 `max_pages_per_worker`，
+ * 全 11 项（9 默认 + 2 能力页）可选可提交。
+ */
+const fullCatalog = () => ({
+  data: {
+    data: {
+      pages: ['report', 'piecework', 'order', 'cut_calc', 'shipment', 'to_ship', 'stock',
+        'inbound', 'reprint', 'inspect', 'rework'],
+      default_pages: [...FULL_DEFAULTS],
+      optional_pages: ['inspect', 'rework'],
+      labels: {
+        report: '报工', piecework: '计件工资报表', order: '订单', cut_calc: '裁高计算器',
+        shipment: '拍照发货', to_ship: '待出库单', stock: '库存修正', inbound: '拍照入库',
+        reprint: '补打入库标签', inspect: '质检', rework: '返工记录',
+      },
+      positions: ['裁剪', '车位', '仓管', '发货'],
+      position_labels: { 裁剪: '裁剪：报工 + 计件工资报表' },
+      position_defaults: { 裁剪: ['report', 'piecework'], 仓管: ['inbound', 'reprint', 'stock'] },
+    },
+  },
+})
+
 const worker = (over: Record<string, unknown> = {}) => ({
   id: 'w-1',
   workerNo: 'W-1001',
@@ -99,6 +134,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     mockUpdateWorkerPages.mockReset()
     mockListWorkerOperations.mockReset()
     mockUpdateWorkerOperation.mockReset()
+    mockUpdateWorkerName.mockReset()
     ;(toast.error as ReturnType<typeof vi.fn>).mockClear()
     mockListWorkers.mockResolvedValue(okPage([worker()]))
     // 缺省：企业四页全开（逐人菜单的选项来源）
@@ -141,7 +177,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
       expect(mockCreateWorker).toHaveBeenCalledWith({
         workerNo: 'W-1002', name: '李四', pin: '135791', workerPages: null,
         // 没选工序 = 不绑定（扫码后自己选工序的旧行为）
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
@@ -271,7 +307,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     await waitFor(() => {
       expect(mockCreateWorker).toHaveBeenCalledWith({
         workerNo: 'W-1003', name: '赵六', pin: '246810', workerPages: ['cut_calc'],
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
@@ -293,7 +329,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     await waitFor(() => {
       expect(mockCreateWorker).toHaveBeenCalledWith({
         workerNo: 'W-1004', name: '钱七', pin: '246810', workerPages: null,
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
@@ -369,16 +405,16 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
         workerNo: 'W-1006',
         name: '质检员甲',
         pin: '246810',
-        // 默认四页（目录给的 default_pages）+ 单独开的质检 = 收窄列表（不是 null）
+        // 2026-12-15 去掉上限：默认页一项不丢，4 项默认页 + 质检 = 5 项照常提交
         workerPages: ['report', 'order', 'cut_calc', 'shipment', 'inspect'],
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
     })
   })
 
-  it('⑨ 已有工人：列表行上「开质检 / 关质检」⇒ 调页面收窄端点（默认页 + inspect / 还原 null）', async () => {
+  it('⑨ 🔴 行内**没有**一键「开质检」了（2026-12-17 收成 3 个动作）：能力页只在「编辑」里勾', async () => {
     mockListWorkers.mockResolvedValue(okPage([
       worker({ id: 'w-7', workerNo: 'W-1007', name: '质检员乙' }),
       worker({ id: 'w-8', workerNo: 'W-1008', name: '质检员丙', workerPages: ['report', 'inspect'] }),
@@ -387,19 +423,26 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     render(<WorkerProfilesPanel canWrite />)
 
     // 操作列数据格默认 nowrap（issue #7217）：行内动作面不得逐字竖排。
-    // issue #8038 起动作收在 ⋯ 菜单里 ⇒ 量「动作面容器」（收起态菜单项不进 DOM）。
     expect((await screen.findByTestId('worker-actions-w-7')).className).toContain('whitespace-nowrap')
+    // 旧形态（红证）：行内平铺「开质检」= 与「改菜单」弹窗里的「单独开放」同一个功能的第二个入口
+    expect(screen.queryByTestId('worker-optional-inspect-w-7')).not.toBeInTheDocument()
 
-    // 默认（未收窄）⇒ 开质检 = 默认四页 + inspect（先点开该行的 ⋯ 菜单）
-    await actionsOf('w-7')
-    fireEvent.click(await screen.findByTestId('worker-optional-inspect-w-7'))
+    // 默认（未收窄）⇒ 在「编辑」里勾质检：默认页全量（4 项）+ inspect = 5 项，基础页不丢（无上限）
+    fireEvent.click(await screen.findByTestId('worker-edit-w-7'))
+    const modal = await screen.findByTestId('worker-edit-modal')
+    fireEvent.click(within(modal).getByTestId('worker-page-optional-inspect').querySelector('input') as HTMLInputElement)
+    fireEvent.click(screen.getByText('保存'))
     await waitFor(() => {
-      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-7', ['report', 'order', 'cut_calc', 'shipment', 'inspect'])
+      expect(mockUpdateWorkerPages).toHaveBeenCalledWith(
+        'w-7', ['report', 'order', 'cut_calc', 'shipment', 'inspect'])
     })
 
-    // 已开 ⇒ 关质检 = 回到收窄集（去掉 inspect）；上一行点的菜单已收起 ⇒ 重新点开
-    await actionsOf('w-8')
-    fireEvent.click(await screen.findByTestId('worker-optional-inspect-w-8'))
+    // 已开 ⇒ 取消勾选 = 回到收窄集（去掉 inspect）
+    mockUpdateWorkerPages.mockClear()
+    fireEvent.click(await screen.findByTestId('worker-edit-w-8'))
+    const modal2 = await screen.findByTestId('worker-edit-modal')
+    fireEvent.click(within(modal2).getByTestId('worker-page-optional-inspect').querySelector('input') as HTMLInputElement)
+    fireEvent.click(screen.getByText('保存'))
     await waitFor(() => {
       expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-8', ['report'])
     })
@@ -410,7 +453,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
    *
    * 🔴 改前形态（红证）：存量工人的 `workerPages` 在商家面**没有编辑入口** —— 建号弹窗能设、
    * 行内「开/关质检」只翻 `inspect` 一个键，默认页的收窄改不了（PG-072 已登记的未固化项）。
-   * 判据 = `worker-set-pages-<id>` 取不到 ⇒ 下面这几条**取不到元素即红**。
+   * 判据 = `worker-edit-<id>` 取不到 ⇒ 下面这几条**取不到元素即红**。
    */
   it('⑩ 存量工人也能改工人端菜单：行内「改菜单」⇒ 弹窗初值 = 当前档案（不是建号那套全勾）', async () => {
     mockListWorkers.mockResolvedValue(okPage([
@@ -420,8 +463,8 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     render(<WorkerProfilesPanel canWrite />)
 
     await actionsOf('w-9')
-    fireEvent.click(await screen.findByTestId('worker-set-pages-w-9'))
-    const modal = await screen.findByTestId('worker-pages-modal')
+    fireEvent.click(await screen.findByTestId('worker-edit-w-9'))
+    const modal = await screen.findByTestId('worker-edit-modal')
     const box = (testId: string) =>
       within(modal).getByTestId(testId).querySelector('input') as HTMLInputElement
 
@@ -449,11 +492,12 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     render(<WorkerProfilesPanel canWrite />)
 
     await actionsOf('w-10')
-    fireEvent.click(await screen.findByTestId('worker-set-pages-w-10'))
-    const modal = await screen.findByTestId('worker-pages-modal')
-    // 「默认页面」= 回到未收窄（全勾默认页）；再关掉质检 ⇒ 有效页集 = 默认集合 ⇒ 发 null
-    fireEvent.click(within(modal).getByTestId('worker-pages-select-all'))
+    fireEvent.click(await screen.findByTestId('worker-edit-w-10'))
+    const modal = await screen.findByTestId('worker-edit-modal')
+    // 先关掉质检（能力页占着名额时「默认页面」只能回到剩余名额，不是全开），
+    // 再点「默认页面」= 回到未收窄（全勾默认页）⇒ 有效页集 = 默认集合 ⇒ 发 null
     fireEvent.click(within(modal).getByTestId('worker-page-optional-inspect').querySelector('input') as HTMLInputElement)
+    fireEvent.click(within(modal).getByTestId('worker-pages-select-all'))
     fireEvent.click(screen.getByText('保存'))
 
     await waitFor(() => expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-10', null))
@@ -466,8 +510,8 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     render(<WorkerProfilesPanel canWrite />)
 
     await actionsOf('w-11')
-    fireEvent.click(await screen.findByTestId('worker-set-pages-w-11'))
-    const modal = await screen.findByTestId('worker-pages-modal')
+    fireEvent.click(await screen.findByTestId('worker-edit-w-11'))
+    const modal = await screen.findByTestId('worker-edit-modal')
     for (const key of ['report', 'order', 'cut_calc', 'shipment']) {
       fireEvent.click(within(modal).getByTestId(`worker-page-option-${key}`).querySelector('input') as HTMLInputElement)
     }
@@ -478,22 +522,23 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     expect(mockUpdateWorkerPages).not.toHaveBeenCalled()
   })
 
-  it('⑩ 无 employee:create ⇒ 「改菜单」不可点（与建号 / 改工序同档写权限）', async () => {
+  it('⑩ 无 employee:create ⇒ 「编辑」不可点（姓名 / 岗位 / 工序 / 菜单都在这一处，同档写权限）', async () => {
     render(<WorkerProfilesPanel canWrite={false} />)
 
     await actionsOf('w-1')
-    expect(await screen.findByTestId('worker-set-pages-w-1')).toBeDisabled()
+    expect(await screen.findByTestId('worker-edit-w-1')).toBeDisabled()
   })
 
-  it('⑩ 页面目录读不到 ⇒ 没有「改菜单」入口（没有选项可勾；同建号「菜单一节不显示」口径）', async () => {
+  it('⑩ 页面目录读不到 ⇒ 编辑弹窗里没有菜单一节（同建号「菜单一节不显示」口径）', async () => {
     mockGetWorkerPageCatalog.mockRejectedValue(new Error('403'))
     render(<WorkerProfilesPanel canWrite />)
 
     expect(await screen.findByText('W-1001')).toBeInTheDocument()
-    // 菜单照旧能开（重置 PIN / 停用 都在），只是**没有「改菜单」这一项**
-    await actionsOf('w-1')
-    expect(screen.queryByTestId('worker-set-pages-w-1')).not.toBeInTheDocument()
-    expect(screen.getByTestId('worker-reset-pin-w-1')).toBeInTheDocument()
+    // 编辑照旧能开（姓名 / 岗位 / 工序 / 重置 PIN / 停用 都在），只是**没有菜单这一节**
+    fireEvent.click(await screen.findByTestId('worker-edit-w-1'))
+    const modal = await screen.findByTestId('worker-edit-modal')
+    expect(within(modal).queryByTestId('worker-page-option-report')).not.toBeInTheDocument()
+    expect(within(modal).getByTestId('worker-edit-name')).toBeInTheDocument()
   })
 
   it('⑧ 企业级页面读不到（如岗位没有生产域读码）⇒ 建号主流程照旧，只是不显示菜单一节', async () => {
@@ -514,7 +559,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     await waitFor(() => {
       expect(mockCreateWorker).toHaveBeenCalledWith({
         workerNo: 'W-1005', name: '孙八', pin: '246810', workerPages: null,
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
@@ -558,30 +603,36 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     await waitFor(() => {
       expect(mockCreateWorker).toHaveBeenCalledWith({
         workerNo: 'W-1007', name: '吴十', pin: '246810', workerPages: null,
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
     })
   })
 
-  // ── issue #7749：工人档案绑定一道逻辑工序（一个工人对应一个工序） ──────────────
+  // ── issue #9822：工人档案可绑定**多道**逻辑工序（反向 #7749 的单值口径）──────────
   //
-  // 用户 2026-10-25 逐字：「工人要允许绑定一个工序，一个工人对应一个工序，对工人档案进行重新设计，
-  // 工人扫码后直接报工，通过工人自动选择工序」。
+  // 用户 2026-12-14 逐字：「工人档案中允许设置多个工序，这个现在落地」。
+  // 三态：空 = 不设工序（合法终态）· 恰 1 道 = 与单值口径逐字相同 · ≥2 道 = 只在这几道里选。
 
-  it('⑥ 列表新增「工序」列：不设工序 ⇒ 不设工序（出入库岗位）；已绑定 ⇒ 服务端回来的那道', async () => {
+  it('⑥ 列表「工序」列：未绑定 ⇒ 「-」；绑多道 ⇒ 「韩褶 / 打孔」（按勾选顺序）', async () => {
     mockListWorkers.mockResolvedValue(okPage([
       worker({ id: 'w-1' }),
-      worker({ id: 'w-2', workerNo: 'W-1002', name: '李四', workerOperation: '韩褶' }),
+      worker({ id: 'w-2', workerNo: 'W-1002', name: '李四', workerOperations: ['韩褶', '打孔'] }),
     ]))
     render(<WorkerProfilesPanel canWrite />)
 
-    expect(await screen.findByTestId('worker-operation-w-1')).toHaveTextContent('不设工序')
-    expect(screen.getByTestId('worker-operation-w-2')).toHaveTextContent('韩褶')
+    expect(await screen.findByTestId('worker-operation-w-1')).toHaveTextContent('-')
+    expect(screen.getByTestId('worker-operation-w-2')).toHaveTextContent('韩褶 / 打孔')
   })
 
-  it('⑥ 建号时选工序 ⇒ 请求带 workerOperation（选项来自服务端工序目录）', async () => {
+  it('⑥ 建号时多选工序 ⇒ 请求带 workerOperations 数组（选项来自服务端工序目录）', async () => {
+    mockListWorkerOperations.mockResolvedValue({
+      data: { data: { total: 2, operations: [
+        { name: '韩褶', group: '车位', variants: 2 },
+        { name: '打孔', group: '后道', variants: 1 },
+      ] } },
+    })
     mockCreateWorker.mockResolvedValue({ data: { data: worker({ id: 'w-3' }) } })
     render(<WorkerProfilesPanel canWrite />)
 
@@ -590,44 +641,87 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     fireEvent.change(screen.getByPlaceholderText(/W-1002/), { target: { value: 'W-1003' } })
     fireEvent.change(screen.getByPlaceholderText(/李四/), { target: { value: '赵六' } })
     fireEvent.change(screen.getByPlaceholderText(/位数字/), { target: { value: '135791' } })
-    fireEvent.change(within(picker).getByRole('combobox'), { target: { value: '韩褶' } })
+    fireEvent.click(within(picker).getByTestId('worker-operation-option-韩褶'))
+    fireEvent.click(within(picker).getByTestId('worker-operation-option-打孔'))
+    // 多道时提示必须说清「系统不猜，由工人选」（口径变更的唯一用户可见说明）
+    expect(within(picker).getByText(/绑了 2 道.*由工人在屏上选/)).toBeInTheDocument()
     fireEvent.click(screen.getByText('创建'))
 
     await waitFor(() => expect(mockCreateWorker).toHaveBeenCalledWith(
-      expect.objectContaining({ workerNo: 'W-1003', workerOperation: '韩褶' })))
+      expect.objectContaining({ workerNo: 'W-1003', workerOperations: ['韩褶', '打孔'] })))
   })
 
-  it('⑦ 改工序：存量工人也能改绑；选「不设工序」⇒ 发 null（合法的「这类岗位本来就没有工序」）', async () => {
+  it('⑥ 建号不选工序 ⇒ 发空数组（= 不设工序，合法的旧行为）', async () => {
+    mockCreateWorker.mockResolvedValue({ data: { data: worker({ id: 'w-4' }) } })
+    render(<WorkerProfilesPanel canWrite />)
+
+    fireEvent.click(await screen.findByText('新建工人档案'))
+    fireEvent.change(screen.getByPlaceholderText(/W-1002/), { target: { value: 'W-1004' } })
+    fireEvent.change(screen.getByPlaceholderText(/李四/), { target: { value: '钱七' } })
+    fireEvent.change(screen.getByPlaceholderText(/位数字/), { target: { value: '135791' } })
+    fireEvent.click(screen.getByText('创建'))
+
+    await waitFor(() => expect(mockCreateWorker).toHaveBeenCalledWith(
+      expect.objectContaining({ workerNo: 'W-1004', workerOperations: [] })))
+  })
+
+  it('⑦ 改工序（在「编辑」里）：存量工人可改绑多道；「不设工序」⇒ 发 null', async () => {
+    mockListWorkers.mockResolvedValue(okPage([worker({ workerOperations: ['韩褶'] })]))
+    mockListWorkerOperations.mockResolvedValue({
+      data: { data: { total: 2, operations: [
+        { name: '韩褶', group: '车位', variants: 2 },
+        { name: '打孔', group: '后道', variants: 1 },
+      ] } },
+    })
     mockUpdateWorkerOperation.mockResolvedValue({ data: { data: worker() } })
     render(<WorkerProfilesPanel canWrite />)
 
-    fireEvent.click(await screen.findByTestId('worker-set-operation-w-1'))
-    const modal = await screen.findByTestId('worker-operation-modal')
-    fireEvent.change(within(modal).getByRole('combobox'), { target: { value: '韩褶' } })
+    fireEvent.click(await screen.findByTestId('worker-edit-w-1'))
+    const modal = await screen.findByTestId('worker-edit-modal')
+    // 存量工人**已有绑定**才谈得上「改」与「清空」（空 → 空 现在是零请求，见 ㉔）
+    const han = await within(modal).findByTestId('worker-operation-option-韩褶')
+    expect((han.querySelector('input') as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(await within(modal).findByTestId('worker-operation-option-打孔'))
     fireEvent.click(screen.getByText('保存'))
-    await waitFor(() => expect(mockUpdateWorkerOperation).toHaveBeenCalledWith('w-1', '韩褶'))
+    await waitFor(() => expect(mockUpdateWorkerOperation).toHaveBeenCalledWith('w-1', ['韩褶', '打孔']))
 
-    fireEvent.click(screen.getByTestId('worker-set-operation-w-1'))
-    const modal2 = await screen.findByTestId('worker-operation-modal')
-    fireEvent.change(within(modal2).getByRole('combobox'), { target: { value: '' } })
+    fireEvent.click(await screen.findByTestId('worker-edit-w-1'))
+    const modal2 = await screen.findByTestId('worker-edit-modal')
+    fireEvent.click(within(modal2).getByTestId('worker-operations-clear'))
     fireEvent.click(screen.getByText('保存'))
     await waitFor(() => expect(mockUpdateWorkerOperation).toHaveBeenLastCalledWith('w-1', null))
   })
 
-  it('⑦ 无 employee:create ⇒ 「改工序」不可点（与建号同档写权限）', async () => {
-    render(<WorkerProfilesPanel canWrite={false} />)
-    expect(await screen.findByTestId('worker-set-operation-w-1')).toBeDisabled()
+  it('⑦ 🔴 行内动作只有 3 个：编辑 / 重置 PIN / 停用·启用（旧的 5 个入口逐条消失）', async () => {
+    render(<WorkerProfilesPanel canWrite />)
+
+    const actions = await actionsOf('w-1')
+    // 平铺口径不变（2026-11-09 裁定：不收进「⋯」）—— 只是动作数量从 8 个减到 3 个
+    expect(within(actions).getByTestId('worker-edit-w-1')).toBeInTheDocument()
+    expect(within(actions).getByTestId('worker-reset-pin-w-1')).toBeInTheDocument()
+    expect(within(actions).getByTestId('worker-toggle-status-w-1')).toBeInTheDocument()
+    // 数字读数：动作面里只有 3 个可点元素（不是「看起来少」）
+    expect(within(actions).getAllByRole('button')).toHaveLength(3)
+    // 旧的独立入口不再出现：改工序 / 改姓名 / 设岗位 / 开·关能力页
+    for (const legacy of [
+      'worker-set-operation-w-1', 'worker-rename-w-1', 'worker-set-position-w-1',
+      'worker-optional-inspect-w-1', 'worker-optional-rework-w-1',
+    ]) {
+      expect(screen.queryByTestId(legacy)).not.toBeInTheDocument()
+    }
   })
 
 
-  it('⑧ 工序是**可选**的：下拉第一项 =「不设工序（出入库/仓库等岗位）」，并写明这类岗位不参与报工（#7766）', async () => {
+  it('⑧ 工序是**可选**的（且可多选）：「不设工序」是合法终态，并写明这类岗位不参与报工（#7766/#9822）', async () => {
     render(<WorkerProfilesPanel canWrite />)
 
     fireEvent.click(await screen.findByText('新建工人档案'))
     const picker = await screen.findByTestId('worker-operation-picker')
-    const select = within(picker).getByRole('combobox')
-    expect(within(select).getByRole('option', { name: '不设工序（出入库/仓库等岗位）' })).toBeInTheDocument()
-    expect(within(picker).getByText(/出入库\/仓库等岗位：不设工序即可/)).toBeInTheDocument()
+    expect(within(picker).getByTestId('worker-operations-clear')).toHaveTextContent('不设工序')
+    expect(within(picker).getByText(/出入库\/仓库等岗位/)).toBeInTheDocument()
+    // 选项是**多选**（复选框），不再是单选下拉
+    expect(within(picker).getByTestId('worker-operation-option-韩褶')).toBeInTheDocument()
+    expect(within(picker).queryByRole('combobox')).not.toBeInTheDocument()
   })
 
   // ── issue #8063：读面失败不得伪装成空态（与 /employees 主列表同一条尺子） ─────────
@@ -672,7 +766,6 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
             裁剪: ['report', 'piecework'],
             仓管: ['inbound', 'reprint', 'stock'],
           },
-          max_pages_per_worker: 3,
         },
       },
     })
@@ -692,7 +785,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
       expect(mockCreateWorker).toHaveBeenCalledWith(expect.objectContaining({
         workerNo: 'W-2005',
         workerPosition: '仓管',
-        // 岗位带出的默认菜单（3 项 = 上限），不是全勾
+        // 岗位带出的默认菜单（3 项 = 岗位默认值，不是上限），不是全勾
         workerPages: ['inbound', 'reprint', 'stock'],
       }))
     })
@@ -715,7 +808,6 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
           positions: ['裁剪', '车位', '仓管', '发货'],
           position_labels: { 仓管: '仓管：拍照入库 + 补打入库标签 + 库存修正' },
           position_defaults: { 仓管: ['inbound', 'reprint', 'stock'] },
-          max_pages_per_worker: 3,
         },
       },
     })
@@ -725,11 +817,291 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     render(<WorkerProfilesPanel canWrite />)
 
     await actionsOf('w-1')
-    fireEvent.click(await screen.findByText('设岗位'))
-    fireEvent.change(screen.getByTestId('worker-position-modal-select'), { target: { value: '仓管' } })
+    fireEvent.click(await screen.findByTestId('worker-edit-w-1'))
+    const modal = await screen.findByTestId('worker-edit-modal')
+    fireEvent.change(within(modal).getByTestId('worker-edit-position-select'), { target: { value: '仓管' } })
     fireEvent.click(screen.getByText('保存'))
 
     await waitFor(() => expect(mockUpdateWorkerPosition).toHaveBeenCalledWith('w-1', '仓管'))
+  })
+
+  // ── 2026-12-17 用户裁定：行内 8 个动作 ⇒ 3 个（编辑 / 重置 PIN / 停用）───────────────
+  //
+  // 「编辑」= 姓名 + 岗位 + 工序 + 工人端菜单四节同屏。四条写路径各有一个端点 ⇒
+  // **只发真正改动过的那几节**（不动就零请求；多打一次空写会把「没改」也记进审计）。
+
+  it('㉓ 「编辑」只发**改动过**的那几节：只改姓名 ⇒ 岗位 / 工序 / 菜单一个都不碰', async () => {
+    mockUpdateWorkerName.mockResolvedValue({ data: { data: worker({ name: '张三丰' }) } })
+    render(<WorkerProfilesPanel canWrite />)
+
+    fireEvent.click(await screen.findByTestId('worker-edit-w-1'))
+    const modal = await screen.findByTestId('worker-edit-modal')
+    fireEvent.change(within(modal).getByTestId('worker-edit-name'), { target: { value: '张三丰' } })
+    fireEvent.click(screen.getByText('保存'))
+
+    await waitFor(() => expect(mockUpdateWorkerName).toHaveBeenCalledWith('w-1', '张三丰'))
+    expect(mockUpdateWorkerPosition).not.toHaveBeenCalled()
+    expect(mockUpdateWorkerOperation).not.toHaveBeenCalled()
+    expect(mockUpdateWorkerPages).not.toHaveBeenCalled()
+  })
+
+  it('㉔ 「编辑」没改任何一节 ⇒ 保存不发请求（不制造空写）', async () => {
+    render(<WorkerProfilesPanel canWrite />)
+
+    fireEvent.click(await screen.findByTestId('worker-edit-w-1'))
+    await screen.findByTestId('worker-edit-modal')
+    fireEvent.click(screen.getByText('保存'))
+
+    await waitFor(() => expect(mockListWorkers).toHaveBeenCalledTimes(2))
+    expect(mockUpdateWorkerName).not.toHaveBeenCalled()
+    expect(mockUpdateWorkerPosition).not.toHaveBeenCalled()
+    expect(mockUpdateWorkerOperation).not.toHaveBeenCalled()
+    expect(mockUpdateWorkerPages).not.toHaveBeenCalled()
+  })
+
+  // ════════════════════════════════════════════════════════════════════════════
+  // issue #9823（线上，2026-12-14）→ 2026-12-15 用户逐字「不能有3项限制，改掉」：
+  // 「每工人最多 3 项」上限**整体去掉**。前端不再把默认页收窄：勾能力页只增删该键，
+  // 提交体 = 全部选中（基础 + 能力页）；未收窄且没开能力页仍发 null（零回归）。
+  // 三条写路径（建号 / 改菜单 / 行内开·关能力页）共用 `lib/worker-pages`。
+  // ════════════════════════════════════════════════════════════════════════════
+
+  it('⑭ 建号：默认 9 项全勾 + 勾「质检」⇒ 基础页一项不丢，提交 10 项（无上限）', async () => {
+    mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
+    mockCreateWorker.mockResolvedValue({ data: { data: worker({ id: 'w-20' }) } })
+    render(<WorkerProfilesPanel canWrite />)
+
+    fireEvent.click(await screen.findByText('新建工人档案'))
+    fireEvent.change(screen.getByPlaceholderText(/W-1002/), { target: { value: 'W-2001' } })
+    fireEvent.change(screen.getByPlaceholderText(/李四/), { target: { value: '质检员甲' } })
+    fireEvent.change(screen.getByPlaceholderText(/位数字/), { target: { value: '246810' } })
+    fireEvent.click((await screen.findByTestId('worker-page-optional-inspect')).querySelector('input') as HTMLInputElement)
+
+    // 勾能力页只增删该键：默认页勾选状态原样保留（改前会按上限收敛掉 7 项）
+    const box = (testId: string) =>
+      screen.getByTestId(testId).querySelector('input') as HTMLInputElement
+    expect(box('worker-page-option-report').checked).toBe(true)
+    expect(box('worker-page-option-piecework').checked).toBe(true)
+    expect(box('worker-page-option-order').checked).toBe(true)
+    expect(box('worker-page-option-cut_calc').checked).toBe(true)
+    expect(box('worker-page-option-inbound').checked).toBe(true)
+    expect(box('worker-page-option-reprint').checked).toBe(true)
+    // 上限提示与「已选 N 项（上限 N 项）」计数已随上限一起移除
+    expect(screen.queryByTestId('worker-pages-limit-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('worker-pages-count')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('创建'))
+    await waitFor(() => {
+      expect(mockCreateWorker).toHaveBeenCalledWith(expect.objectContaining({
+        workerNo: 'W-2001',
+        workerPages: [...FULL_DEFAULTS, 'inspect'],
+      }))
+    })
+  })
+
+  it('⑮ 建号：默认全勾 + 同时勾「质检」「返工记录」⇒ 全 11 项可保存（裁高计算器仍在）', async () => {
+    mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
+    mockCreateWorker.mockResolvedValue({ data: { data: worker({ id: 'w-21' }) } })
+    render(<WorkerProfilesPanel canWrite />)
+
+    fireEvent.click(await screen.findByText('新建工人档案'))
+    fireEvent.change(screen.getByPlaceholderText(/W-1002/), { target: { value: 'W-2002' } })
+    fireEvent.change(screen.getByPlaceholderText(/李四/), { target: { value: '质检员乙' } })
+    fireEvent.change(screen.getByPlaceholderText(/位数字/), { target: { value: '246810' } })
+    fireEvent.click((await screen.findByTestId('worker-page-optional-inspect')).querySelector('input') as HTMLInputElement)
+    fireEvent.click(screen.getByTestId('worker-page-optional-rework').querySelector('input') as HTMLInputElement)
+
+    // 勾返工记录后默认页一个不丢（尤其「裁高计算器」），全 11 项一起提交
+    expect((screen.getByTestId('worker-page-option-report').querySelector('input') as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByTestId('worker-page-option-cut_calc').querySelector('input') as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByTestId('worker-page-option-inbound').querySelector('input') as HTMLInputElement).checked).toBe(true)
+
+    fireEvent.click(screen.getByText('创建'))
+    await waitFor(() => {
+      expect(mockCreateWorker).toHaveBeenCalledWith(expect.objectContaining({
+        workerNo: 'W-2002',
+        workerPages: [...FULL_DEFAULTS, 'inspect', 'rework'],
+      }))
+    })
+  })
+
+  it('⑯ 建号：选了岗位（裁剪 = 2 项）+ 勾「质检」⇒ 3 项（岗位默认不被收紧）', async () => {
+    mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
+    mockCreateWorker.mockResolvedValue({ data: { data: worker({ id: 'w-22' }) } })
+    render(<WorkerProfilesPanel canWrite />)
+
+    fireEvent.click(await screen.findByText('新建工人档案'))
+    fireEvent.change(screen.getByPlaceholderText(/W-1002/), { target: { value: 'W-2003' } })
+    fireEvent.change(screen.getByPlaceholderText(/李四/), { target: { value: '裁剪工甲' } })
+    fireEvent.change(screen.getByPlaceholderText(/位数字/), { target: { value: '246810' } })
+    fireEvent.change(screen.getByTestId('worker-position-select'), { target: { value: '裁剪' } })
+    fireEvent.click((await screen.findByTestId('worker-page-optional-inspect')).querySelector('input') as HTMLInputElement)
+    // 岗位默认 2 项 + 质检 = 3 ⇒ 无需收窄（上限已去掉，也不该出现「已按上限收窄」提示）
+    expect(screen.queryByTestId('worker-pages-limit-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('worker-pages-count')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('创建'))
+    await waitFor(() => {
+      expect(mockCreateWorker).toHaveBeenCalledWith(expect.objectContaining({
+        workerNo: 'W-2003',
+        workerPosition: '裁剪',
+        workerPages: ['report', 'piecework', 'inspect'],
+      }))
+    })
+  })
+
+  it('⑰ 行内「开质检」：未收窄工人（默认 9 页）开能力页 ⇒ 发默认 9 页 + 质检（10 项），不丢基础页', async () => {
+    mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
+    mockListWorkers.mockResolvedValue(okPage([worker({ id: 'w-23', workerNo: 'W-2004', name: '质检员丙' })]))
+    mockUpdateWorkerPages.mockResolvedValue({ data: { data: {} } })
+    render(<WorkerProfilesPanel canWrite />)
+
+    fireEvent.click(await screen.findByTestId('worker-edit-w-23'))
+    const modal = await screen.findByTestId('worker-edit-modal')
+    fireEvent.click(within(modal).getByTestId('worker-page-optional-inspect').querySelector('input') as HTMLInputElement)
+    fireEvent.click(screen.getByText('保存'))
+    await waitFor(() => {
+      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-23', [...FULL_DEFAULTS, 'inspect'])
+    })
+  })
+
+  it('⑱ 改菜单：未收窄工人勾「质检」⇒ 保存 10 项（与建号同一口径，基础页全保留）', async () => {
+    mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
+    mockListWorkers.mockResolvedValue(okPage([worker({ id: 'w-24', workerNo: 'W-2005', name: '质检员丁' })]))
+    mockUpdateWorkerPages.mockResolvedValue({ data: { data: {} } })
+    render(<WorkerProfilesPanel canWrite />)
+
+    await actionsOf('w-24')
+    fireEvent.click(await screen.findByTestId('worker-edit-w-24'))
+    const modal = await screen.findByTestId('worker-edit-modal')
+    fireEvent.click(within(modal).getByTestId('worker-page-optional-inspect').querySelector('input') as HTMLInputElement)
+    fireEvent.click(screen.getByText('保存'))
+
+    await waitFor(() => {
+      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-24', [...FULL_DEFAULTS, 'inspect'])
+    })
+  })
+
+  it('㉑ 改菜单：「默认页面」在能力页勾着时仍恢复全部默认页（能力页保留，共 10 项）', async () => {
+    mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
+    mockListWorkers.mockResolvedValue(okPage([worker({ id: 'w-25', workerNo: 'W-2006', name: '质检员戊' })]))
+    mockUpdateWorkerPages.mockResolvedValue({ data: { data: {} } })
+    render(<WorkerProfilesPanel canWrite />)
+
+    await actionsOf('w-25')
+    fireEvent.click(await screen.findByTestId('worker-edit-w-25'))
+    const modal = await screen.findByTestId('worker-edit-modal')
+    fireEvent.click(within(modal).getByTestId('worker-page-optional-inspect').querySelector('input') as HTMLInputElement)
+    fireEvent.click(within(modal).getByTestId('worker-pages-select-all'))
+    fireEvent.click(screen.getByText('保存'))
+
+    await waitFor(() => {
+      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-25', [...FULL_DEFAULTS, 'inspect'])
+    })
+  })
+
+  it('⑳ 显式基础页 3 项 + 勾能力页 ⇒ 基础页不再让出名额（订单仍在），提交 4 项', async () => {
+    mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
+    mockListWorkers.mockResolvedValue(okPage([
+      worker({ id: 'w-26', workerNo: 'W-2007', name: '收活丁', workerPages: ['report', 'piecework', 'order'] }),
+    ]))
+    mockUpdateWorkerPages.mockResolvedValue({ data: { data: {} } })
+    render(<WorkerProfilesPanel canWrite />)
+
+    await actionsOf('w-26')
+    fireEvent.click(await screen.findByTestId('worker-edit-w-26'))
+    const modal = await screen.findByTestId('worker-edit-modal')
+    const inspect = within(modal).getByTestId('worker-page-optional-inspect').querySelector('input') as HTMLInputElement
+    fireEvent.click(inspect)
+
+    // 勾上了，基础页一项不少（改前会把「订单」让掉），也没有「已按上限收窄」提示
+    expect(inspect.checked).toBe(true)
+    expect((within(modal).getByTestId('worker-page-option-order').querySelector('input') as HTMLInputElement).checked).toBe(true)
+    expect(within(modal).queryByTestId('worker-pages-limit-notice')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('保存'))
+    await waitFor(() => {
+      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-26', ['report', 'piecework', 'order', 'inspect'])
+    })
+  })
+
+  it('⑲ 后端 422 带 error.details ⇒ 弹窗内逐条显示明细（页面键翻人话），弹窗不关、选择不丢', async () => {
+    const rejection = {
+      isAxiosError: true,
+      message: 'Request failed with status code 422',
+      response: {
+        status: 422,
+        data: {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: '工人端菜单有 1 处不合法',
+            details: [{
+              field: 'workerPages',
+              message: '不是工人端页面键：legacy_page（合法页面键：[report, piecework, order, cut_calc, shipment, to_ship, stock, inbound, reprint, inspect, rework]）',
+            }],
+          },
+        },
+      },
+    }
+    markErrorToastShown(rejection)
+    mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
+    mockCreateWorker.mockRejectedValue(rejection)
+    render(<WorkerProfilesPanel canWrite />)
+
+    fireEvent.click(await screen.findByText('新建工人档案'))
+    fireEvent.change(screen.getByPlaceholderText(/W-1002/), { target: { value: 'W-2008' } })
+    fireEvent.change(screen.getByPlaceholderText(/李四/), { target: { value: '质检员己' } })
+    fireEvent.change(screen.getByPlaceholderText(/位数字/), { target: { value: '246810' } })
+    fireEvent.click((await screen.findByTestId('worker-page-optional-inspect')).querySelector('input') as HTMLInputElement)
+    fireEvent.click(screen.getByText('创建'))
+
+    const panel = await screen.findByTestId('worker-create-error-details')
+    expect(panel).toHaveTextContent('不是工人端页面键')
+    // 🔴 页面键是内部标识 ⇒ 显示人话名（名称取服务端 catalog 的 labels）
+    expect(panel).toHaveTextContent('报工')
+    expect(panel).toHaveTextContent('质检')
+    expect(panel).not.toHaveTextContent('report')
+    // 弹窗不关（可修正后直接重试）、已勾的质检还在
+    expect(screen.getByDisplayValue('W-2008')).toBeInTheDocument()
+    expect((screen.getByTestId('worker-page-optional-inspect').querySelector('input') as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('㉒ 改菜单保存被 422 拒绝 ⇒ 明细同样上屏（不是只有建号弹窗有）', async () => {
+    const rejection = {
+      isAxiosError: true,
+      message: 'Request failed with status code 422',
+      response: {
+        status: 422,
+        data: {
+          success: false,
+          error: {
+            message: '工人端菜单有 1 处不合法',
+            details: [{ field: 'workerPages', message: '页面键重复：report' }],
+          },
+        },
+      },
+    }
+    markErrorToastShown(rejection)
+    mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
+    mockListWorkers.mockResolvedValue(okPage([
+      worker({ id: 'w-27', workerNo: 'W-2009', name: '收活戊', workerPages: ['report', 'order', 'cut_calc', 'shipment'] }),
+    ]))
+    mockUpdateWorkerPages.mockRejectedValue(rejection)
+    render(<WorkerProfilesPanel canWrite />)
+
+    await actionsOf('w-27')
+    fireEvent.click(await screen.findByTestId('worker-edit-w-27'))
+    const modal = await screen.findByTestId('worker-edit-modal')
+    // 存量 4 项不再有「超过上限」告警（上限已去掉）；保存被服务端拒时明细照样上屏
+    expect(screen.queryByTestId('worker-pages-count')).not.toBeInTheDocument()
+    // 只发改动过的节 ⇒ 先真改一处（取消「报工」），否则零请求、永远走不到 422
+    fireEvent.click(within(modal).getByTestId('worker-page-option-report').querySelector('input') as HTMLInputElement)
+    fireEvent.click(screen.getByText('保存'))
+
+    const panel = await screen.findByTestId('worker-edit-error-details')
+    expect(panel).toHaveTextContent('页面键重复')
+    expect(panel).toHaveTextContent('报工')
+    expect(screen.getByTestId('worker-edit-modal')).toBeInTheDocument()
   })
 
   it('⑪ 反向对照：读成功且真为空 ⇒ 「还没有工人档案」照旧上屏（空态不许被判红）', async () => {
@@ -740,4 +1112,28 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     expect(screen.queryByTestId('worker-profiles-load-failed')).not.toBeInTheDocument()
   })
 
+})
+
+describe('WorkerProfilesPanel 一屏数据区（issue #10227）', () => {
+  beforeEach(() => {
+    mockListWorkers.mockReset()
+    mockGetWorkerPageCatalog.mockReset()
+    mockListWorkerOperations.mockReset()
+    mockListWorkers.mockResolvedValue(okPage([worker()]))
+    mockGetWorkerPageCatalog.mockResolvedValue(catalog())
+    mockListWorkerOperations.mockResolvedValue({ data: { data: { total: 0, operations: [] } } })
+  })
+
+  it('面板占满父容器剩余高度，表格成为纵向滚动容器且表头吸顶', async () => {
+    const { container } = render(<WorkerProfilesPanel canWrite />)
+    expect(await screen.findByText('W-1001')).toBeInTheDocument()
+    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col')
+    const scroller = container.querySelector('[data-testid="worker-profiles-table-scroll"]') as HTMLElement
+    expect(scroller).toBeTruthy()
+    expect(scroller.className).toMatch(/\bmin-h-0\b/)
+    expect(scroller.className).toContain('overflow-auto')
+    const header = container.querySelector('thead th') as HTMLElement
+    expect(header.className).toContain('sticky')
+    expect(header.className).toContain('top-0')
+  })
 })

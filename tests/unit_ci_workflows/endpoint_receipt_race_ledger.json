@@ -32,6 +32,16 @@
       "level": "endpoint",
       "case_ids": "KF-057",
       "note": "issue #9574：原子闸 = KfCustomerBindingMapper#insertIfAbsent（ON CONFLICT (tenant_id, open_kfid, external_userid) DO NOTHING）。端点级判据断言重复关联返回 200 + 同一档案（幂等回执）；冲突改绑由服务层拒绝（422）。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/DocHeaderService.java::docHeaderMapper": {
+      "table": "tenant_doc_headers",
+      "endpoint": "POST /api/admin/settings/doc-headers",
+      "criterion": "backend/admin-api/src/test/java/com/migao/admin/controller/DocHeaderControllerTest.java::defaultConflictReceiptIs422Not500",
+      "log_criterion": "",
+      "red_proof": "backend/admin-api/src/test/java/com/migao/admin/controller/DocHeaderControllerTest.java::defaultConflictReceiptIs422Not500（服务层把 DuplicateKeyException 冲突映射成 VALIDATION_ERROR ⇒ 端点 422；若改回裸抛 ⇒ GlobalExceptionHandler 给 500，本判据红）",
+      "level": "endpoint",
+      "case_ids": "ST-026",
+      "note": "issue #10373：原子闸 = TenantDocHeaderMapper#insertDefaultIfAbsent（ON CONFLICT DO NOTHING，惰性补齐默认抬头）；其余写点（create / update / 删除提升）在服务层 catch DuplicateKeyException 映射为 422。默认抬头唯一性 = 部分唯一索引 uk_tenant_doc_headers_default。端点级判据驱动 MockMvc + GlobalExceptionHandler，断言冲突回执是 422 而非 500。"
     }
   },
   "deferred": {
@@ -49,6 +59,11 @@
       "table": "processing_set_part_tokens",
       "reason": "已登记的缺口：冲突在 mapper 内消解，但该写入点服务的是**工人端取件令牌**（同一令牌重复领取 = 回执还是拒绝，取决于工人端交互口径）⇒ 端点级判据需先定口径，属工人端写面。",
       "restart_condition": "工人端取件令牌的重复领取口径确定后，补端点级判据。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionTokens.java::mapper": {
+      "table": "processing_set_part_tokens",
+      "reason": "issue #10438：专属件码（余料带回 / 绑带）插入与 ProductionService 同表同 mapper（insertOptionIgnoreConflict，ON CONFLICT DO NOTHING）；同一工人端取件令牌回执口径未定，沿用既有 deferred 缺口，不重复建第二套判据。",
+      "restart_condition": "专属件 / 工人端取件令牌的重复领取回执口径确定后，与 ProductionService 条目一并补端点级判据。"
     },
     "backend/admin-api/src/main/java/com/migao/admin/service/CustomerProfileWriter.java::mapper": {
       "table": "customer_profiles",

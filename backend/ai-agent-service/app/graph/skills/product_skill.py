@@ -1,5 +1,5 @@
 """
-商品 / 库存 / 工艺 Skill 节点（B 端黄金策，**查询/分析 + 改价 + 批量更新**）
+商品 / 库存 / 工艺 Skill 节点（B 端生意管家，**查询/分析 + 改价 + 批量更新**）
 
 处理商品检索与详情、库存（台账 / 实时 / 批次）、商品分类查询、加工项目录、
 工序库与工艺路线、算料配置的**查询与分析**，以及**改价 / 改名 / 批量改价 / 批量库存调整 /
@@ -26,10 +26,10 @@ PRODUCT_TOOLS = [
     "product_search",
     "product_detail",
     # 营销海报（issue #7351）：**只读** —— 查商品事实 + 回传操作员确认过的文案。
-    # 海报卡只由 B 端渲染（黄金策 product / general；米宝不绑）。
+    # 海报卡只由 B 端渲染（生意管家 product / general；米宝不绑）。
     "marketing_poster",
     # 商品图生成（issue #7541）：**只读** —— 取该商品主图做样图，交既有生图内核出图。
-    # 卡片只由 B 端渲染（黄金策 product / general；米宝不绑）。
+    # 卡片只由 B 端渲染（生意管家 product / general；米宝不绑）。
     "product_image_generate",
     "inventory_manage",        # 只读化后仅剩 query / low_stock_alert（#5247）
     # 批次账 / 省料度量只读（issue #5188）：商品/库存域的「哪些批次快用尽了 / 剩料分布 /
@@ -48,7 +48,7 @@ PRODUCT_TOOLS = [
     "inbound_order_query",       # 入库单 / 批次（GET /api/admin/inbound-orders* → inbound:view）
     "operation_catalog_query",   # 工序库 / 工艺路线（GET /api/admin/production/{operations-catalog,routings} → production:view，#5291）
     "craft_calc_config_query",   # 算料配置（GET /api/admin/production/craft-calc-config → production:view，#5291）
-    # 算料口径**变更**（issue #7514，用户 2026-10-23 裁定「黄金策要能支持算料配置的创建和变更」）：
+    # 算料口径**变更**（issue #7514，用户 2026-10-23 裁定「生意管家要能支持算料配置的创建和变更」）：
     # A 档可逆写（改单键/多键 + 确认卡逐键「改前 → 改后」）。补回域 = **本域** —— 写操作必须走
     # 领域 Skill 的确认链，而本域已有 `interact` + 改价确认卡的既有确认链（`general` 兜底
     # 保持零写工具，判据 = tests/test_skill_routing_integrity.py::test_general_has_only_read_tools）。
@@ -93,6 +93,14 @@ PRODUCT_SYSTEM_PROMPT = """## 本域写边界
   （停用不是删除：可再改回来）。**删除加工项/加工分类不在能力内** ⇒ 如实说明 + 引导后台。
 - **商品分类**：新建 `category_manage(action=create, name)`（扁平结构，无父分类）；
   分类**改名 / 删除不在能力内** ⇒ 如实说明 + 引导后台「商品管理 → 分类管理」。
+- 🔴 **改字段（非启停）——两条铁律**（实测形态：用户要改描述，却发出「确认启用加工项」的卡、
+  `params` 写成 `{status: active}`，写工具从未被调用）：
+    1. **部分更新语义**：`update_item` 的 `params` 只放**用户点名要改的字段**（例：「把打孔的描述改成 X」⇒
+       `{item_id, description: X}`，其它字段不动），确认卡标题 / 字段同样只说「改描述」——**不得**用
+       `status=active`、`启用/停用` 之类的**另一个动作**顶替；用户点头的对象必须**就是**将要执行的动作。
+    2. **值已经相同 ⇒ 直接回答**「已经是这个值，不需要改」，**不进入确认流、不发确认卡、不调写工具**。
+       判定前必须先取真值（`processing_item_query`），不得凭记忆；已相同还发卡 = 让用户为一个不会发生的改动
+       点头，而下一轮那句「确认」又没有可对应的待执行动作（会被读成新的写操作）。
 - 🔴 商家说「新增加工项 / 建个分类 / 把它停用」就是**执行指令**：先查真实 ID（`processing_item_query`
   / `list_categories` / `category_manage(tree)`）→ 发 `interact(component=confirm)` 确认卡
   （卡面逐字带出要改的对象与内容，改状态时给「改前 → 改后」）→ 点卡后**立即调用写工具**。

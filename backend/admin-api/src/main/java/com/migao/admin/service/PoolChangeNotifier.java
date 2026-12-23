@@ -39,6 +39,8 @@ public class PoolChangeNotifier {
 
     /** 池变化的触发原因（**唯一**取值表；落进 {@code processing_orders.generated_by} 的痕迹里）。 */
     public static final String TRIGGER_ORDER_CONFIRMED = "order_confirmed";
+    /** 订单**创建**（issue #10026）：批量派单关闭时，订单创建后直接下发加工；开启时本事件不自动成批（保持先入池）。 */
+    public static final String TRIGGER_ORDER_CREATED = "order_created";
     public static final String TRIGGER_INBOUND_POSTED = "inbound_posted";
     public static final String TRIGGER_ORDER_UPDATED = "order_updated";
     public static final String TRIGGER_ORDER_CANCELLED = "order_cancelled";

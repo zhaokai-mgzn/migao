@@ -8,7 +8,7 @@ Agent 只补页面做不到的三种，其中前两种的**可判定部分**落�
 | 情况 | 例子 | 本模块的处置 |
 |---|---|---|
 | **歧义消解** | 识别出「雾霾蓝」但商品目录里没有 | 给**候选 + 为什么最接近**，**不填**（页面只能给个下拉，不会解释） |
-| **领域解读** | 这是什么面料 / 工艺 | 独立来源 `[黄金策解读]`，与 `[图片识别]` **标注不同** |
+| **领域解读** | 这是什么面料 / 工艺 | 独立来源 `[生意管家解读]`，与 `[图片识别]` **标注不同** |
 | 跨实体追问 | 「照这张图建个商品」分类/售价未定 | 不需新代码：Agent 用既有 `interact` 卡多轮澄清 |
 
 ## 三条铁律
@@ -30,7 +30,7 @@ Agent 只补页面做不到的三种，其中前两种的**可判定部分**落�
              "reference"}]}
 ```
 
-- `value` 非空 ⇒ `source` 必为 `[图片识别]` 或 `[黄金策解读]`（**来源可区分**是硬要求：
+- `value` 非空 ⇒ `source` 必为 `[图片识别]` 或 `[生意管家解读]`（**来源可区分**是硬要求：
   否则商家无法判断该信哪一格）；
 - `value` 为空 ⇒ 必有 `reason`（看得懂的理由），`candidates` 只在歧义时非空；
 - `reference` 非空（issue #6529）⇒ 图上抄到的**原文**但**没被采纳**（置信度不足）：
@@ -46,7 +46,7 @@ from app.vision.targets import TARGET_FIELDS, TargetField
 SOURCE_RECOGNIZED = FIELD_MARKER
 
 #: 「Agent 解读/推荐的」标记 —— **必须与识别标记不同**（issue #5368 硬约束 3）
-SOURCE_INTERPRETED = "[黄金策解读]"
+SOURCE_INTERPRETED = "[生意管家解读]"
 
 #: 同页填充计划的事件/组件名（前端 `PAGE_FILL_EVENT` 与 SSE `event: page_fill` 同源）
 PAGE_FILL_COMPONENT = "page_fill"
@@ -60,7 +60,7 @@ AMBIGUOUS_HINT = "宁可不填"
 
 #: **哪些格允许 Agent 的领域解读填值**（issue #5368 的风险不对称；范围按 #6361 放开）：
 #: - 商品侧放**看图看得出门道、且不直接进结算**的五格（名称 / 材质 / 工艺 / 颜色 / 商品描述）——
-#:   用户裁定「不可信没关系，先推理一份贴近的结论」（2026-10-05）；推理值一律标 `[黄金策解读]`，
+#:   用户裁定「不可信没关系，先推理一份贴近的结论」（2026-10-05）；推理值一律标 `[生意管家解读]`，
 #:   且**只在图上没写明那一格时**才落地（**不覆盖**已识别格 / 歧义格）；
 #: - 🔴 订单侧**一个都不放** —— 订单侧风险更高（客户信息错 ⇒ **货发错人**），
 #:   解读只用来解释，绝不变成本单里的值（与包 1 `TARGET_POLICY` 的严格度同源）。
@@ -68,7 +68,7 @@ AMBIGUOUS_HINT = "宁可不填"
 #: （推理结论仍写进同格的 `note`，商家看得见建议、系统不拿猜测值算钱）。
 INTERPRETABLE_KEYS: Dict[str, Tuple[str, ...]] = {
     # `description`（issue #6362）：描述是**文案**不是事实（用户逐字「然后把商品描述的文案也要
-    # 生成一份」）⇒ 只能由 `[黄金策解读]` 填、来源可区分（与材质 / 工艺同族）；
+    # 生成一份」）⇒ 只能由 `[生意管家解读]` 填、来源可区分（与材质 / 工艺同族）；
     # 空 / 缺失时**一格都不填**（前端 `buildProductPrefill` 连键都不写 ⇒ 不覆盖商家自己写的描述）。
     "product": ("name", "material", "craft", "color", "description"),
     "order": (),
@@ -120,6 +120,7 @@ def build_page_fill(
     *,
     catalog: Optional[Dict[str, Sequence[str]]] = None,
     interpretations: Optional[Dict[str, Any]] = None,
+    line_items: Optional[Sequence[dict]] = None,
 ) -> Dict[str, Any]:
     """内核字段表 → **同页填充计划**（纯函数）。
 
@@ -133,7 +134,7 @@ def build_page_fill(
     1. 内核有值 ⇒ 先过**目录消歧**：命中/未校验 ⇒ 填（来源 `[图片识别]`）；
        歧义 ⇒ **留空 + 候选 + 解释**（商家来选）；
     2. 解读 ⇒ **只在「内核本来就没给出这一格」且该键在 `INTERPRETABLE_KEYS` 里**时才填
-       （来源 `[黄金策解读]`）——已识别 / 歧义的格**一律不覆盖**（不替商家拍板）；
+       （来源 `[生意管家解读]`）——已识别 / 歧义的格**一律不覆盖**（不替商家拍板）；
     3. 解读的 `note` **永远**附上（来源 `note_source`），即使不能变成值 —— 解释本身是价值。
     """
     schema = _schema_for(target_type)
@@ -157,6 +158,9 @@ def build_page_fill(
             if original and field.recognizable:
                 cell["value"] = original
                 cell["source"] = SOURCE_RECOGNIZED
+                # 🔴 #9688 D-2：填了值就必须**清掉占位理由** —— 否则计划 JSON 里出现
+                # 「value 非空 + reason=图片未给出该字段」的自相矛盾（抄/猜的原始证据不可信）。
+                cell["reason"] = None
 
         _apply_interpretation(cell, target_type, interpretations.get(field.key))
         # 「参考」= 图上抄到、但**内核没采纳**的原文（置信度不足；`targets.REFERENCE_KEYS`）。
@@ -170,7 +174,28 @@ def build_page_fill(
         "component": PAGE_FILL_COMPONENT,
         "target_type": target_type,
         "fields": plan_fields,
+        # 多行单（issue #9677）：**恒在**的第四个键（空数组 = 没有多行信息）—— 与 fields 同一套
+        # 「缺键 = 端点没说 / 空数组 = 合法的空」口径。行内四格已由内核硬闸校验，这里只做形状守卫。
+        "line_items": _line_items_or_empty(line_items),
     }
+
+
+def _line_items_or_empty(line_items: Optional[Sequence[dict]]) -> List[Dict[str, Any]]:
+    """行级清单的**形状守卫**：无名字的行丢掉（不把坏行喂给前端），值统一成字符串 / null。"""
+    rows: List[Dict[str, Any]] = []
+    for row in line_items or ():
+        if not isinstance(row, dict):
+            continue
+        name = _text(row.get("name"))
+        if not name:
+            continue
+        rows.append({
+            "name": name,
+            "quantity": _text(row.get("quantity")) or None,
+            "width": _text(row.get("width")) or None,
+            "height": _text(row.get("height")) or None,
+        })
+    return rows
 
 
 def log_summary(plan: Dict[str, Any]) -> str:
@@ -213,12 +238,12 @@ def _empty_reason(field: TargetField, source_field: Mapping[str, Any]) -> str:
     """空格子的理由（**不许自相矛盾**，issue #6386）。
 
     `recognizable=False` 的格子（`name` / `description`）**不是**「图片没给出」——
-    它在字段表里就被定义为「图上的文案类产物，只由黄金策解读给」（见 `targets.TargetField`）。
+    它在字段表里就被定义为「图上的文案类产物，只由生意管家解读给」（见 `targets.TargetField`）。
     若照抄内核那句「图片未给出该字段」，商家会读成「模型没看清」，而真相是
-    「这一格根本不该从图上抄」—— 两者的处置完全不同（前者该重拍，后者该去看黄金策解读）。
+    「这一格根本不该从图上抄」—— 两者的处置完全不同（前者该重拍，后者该去看生意管家解读）。
     """
     if not field.recognizable:
-        return "本格不由图片识别直填（它是文案、不是图上的事实）⇒ 见下方黄金策解读"
+        return "本格不由图片识别直填（它是文案、不是图上的事实）⇒ 见下方生意管家解读"
     return _text(source_field.get("reason")) or "图片未给出该字段"
 
 
@@ -264,7 +289,7 @@ def _apply_interpretation(
     """把 Agent 的领域解读挂到**一格**上（能不能变成值见 `INTERPRETABLE_KEYS`）。
 
     规则（顺序即优先级）：
-    1. `note`（解释）**永远**挂上 —— 商家看得见「黄金策怎么想的」，但来源标为解读；
+    1. `note`（解释）**永远**挂上 —— 商家看得见「生意管家怎么想的」，但来源标为解读；
     2. `value` 只在**内核本来就没给出这一格**（`cell["value"]` 仍为空）**且**该键可解读时才落地；
        已识别的格、以及**歧义格**（有候选）**一律不覆盖** —— 后者必须由商家挑。
     """
@@ -282,6 +307,7 @@ def _apply_interpretation(
         return
     cell["value"] = value
     cell["source"] = SOURCE_INTERPRETED
+    cell["reason"] = None  # #9688 D-2：由解读填了值 ⇒ 占位理由同步清掉
 
 
 def _text(value: Any) -> str:

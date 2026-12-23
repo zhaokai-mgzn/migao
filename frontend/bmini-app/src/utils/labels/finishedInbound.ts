@@ -9,7 +9,7 @@
  * 🔴 本层**不拼业务字段**：卡片上的每一行 / 入库单号 / 仓位 / 质检结论都原样取服务端；
  * 这里只做「缺值怎么说」（`未分配` / `—` / 无记录 = 正常）与标签行映射。
  */
-import { rowsLabelPaper, type RowsLabelRow, type RowsLabelSpec } from './rowsLabel'
+import type { RowsLabelRow, RowsLabelSpec } from './rowsLabel'
 
 /** 服务端 `label.rows[]` 的一行（标签行文案由服务端给，前端不另起一套中文名）。 */
 export interface FinishedInboundLabelRow {
@@ -20,6 +20,8 @@ export interface FinishedInboundLabelRow {
 /** 服务端下发的标签块（`FinishedGoodsService#labelOf`）。 */
 export interface FinishedInboundLabel {
   rows?: FinishedInboundLabelRow[] | null
+  /** 二维码内容（服务端 `labelOf` 下发；与水洗唛同一枚码，`{short-link-base-url}/s/{短码}`） */
+  qr_value?: string | null
 }
 
 /** 质检结论（`QualityCheckService#latest` 的投影；无记录 = `null` = 正常，不是「未检」）。 */
@@ -38,7 +40,7 @@ export interface FinishedInboundView {
 }
 
 /**
- * 质检结论词 —— 与 `frontend/worker-h5/src/render.mjs` 的 `QUALITY_LABELS` **同值**：
+ * 质检结论词 —— 与 `frontend/bmini-app/report-h5/src/render.mjs` 的 `QUALITY_LABELS` **同值**：
  * 默认态说「正常」；返工 / 报废照实说，不用「合格」替服务端下结论。
  */
 export const FINISHED_QUALITY_LABELS: Record<string, string> = {
@@ -74,14 +76,17 @@ export function finishedInboundRows(view: FinishedInboundView | null | undefined
       key: `server-${index}`,
       label: String(row?.label ?? '').trim(),
       value: String(row?.value ?? ''),
+      // 值放不下就换行印全文，**不截断缩略**（用户 2026-12-20 明确要求）
+      multiline: true,
     }))
     .filter((row) => row.label !== '')
 }
 
-/** 纸面输入：固定 70mm（成品入库标签不是「按内容撑开」的连续纸）；**不印短码**（issue #8673）。 */
+/** 纸面输入：纸长按内容撑开（50mm 连续卷，70~150mm）；**不印短码**（issue #8673）；底部居中二维码（#10270）。 */
 export function finishedInboundSpec(view: FinishedInboundView | null | undefined): RowsLabelSpec {
+  const qrValue = view?.label?.qr_value == null ? '' : String(view.label.qr_value).trim()
   return {
     rows: finishedInboundRows(view),
-    fixedLengthMm: rowsLabelPaper().heightMm,
+    qrValue: qrValue === '' ? null : qrValue,
   }
 }

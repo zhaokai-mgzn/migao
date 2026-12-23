@@ -30,11 +30,11 @@ import java.util.Set;
  * 工人端**质检单**（issue #7162，用户 2026-10-17 裁定）。
  *
  * <h3>为什么有这个面</h3>
- * <p>用户逐字：「工人不能进入观星台，维持这个设计，现在只需要在小程序端扫码进入报工页后
+ * <p>用户逐字：「工人不能进入生意管家，维持这个设计，现在只需要在小程序端扫码进入报工页后
  * 有入口进行质检即可」「因为工人主要通过扫水洗唛进入质检流程」「质检等同发货工序一样，
  * 打包发货完成后生成发货单，质检完成后生成质检单，一样的意思」。</p>
  *
- * <p>⇒ 质检的**录入面**从「只有观星台」扩到「工人端也能录」，但工人会话**不进** {@code /api/admin/**}
+ * <p>⇒ 质检的**录入面**从「只有生意管家」扩到「工人端也能录」，但工人会话**不进** {@code /api/admin/**}
  * （该前缀对 {@code worker} 一律 403，见 {@code SecurityConfig.ADMIN_API_REJECTED_ROLES}）——
  * 所以本控制器单独挂在 {@code /api/worker/quality/**} 上。</p>
  *
@@ -101,7 +101,7 @@ public class WorkerQualityController {
      *
      * <p>body = {@code {order_item_id, set_no?, result ∈ pass|rework|scrap, reason_code?, reason?, recheck?}}；
      * 判定 ≠ 合格 ⇒ {@code reason_code} 必填（取值域 = {@link QualityReasonDictionary}；缺 ⇒ 422 具名报错、
-     * 零写入 —— 与观星台同一份服务层校验，不重造第二份）；{@code reason} 是自由补充（可空）。</p>
+     * 零写入 —— 与生意管家同一份服务层校验，不重造第二份）；{@code reason} 是自由补充（可空）。</p>
      *
      * <p>🔴 件级闭环（issue #7973）：这一件最新判定 = {@code rework} 且 {@code recheck != true}
      * ⇒ 409（「正在等复检」），不给盲重复提交；【复检通过】用 {@code result=pass}，

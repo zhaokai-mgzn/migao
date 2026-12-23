@@ -35,7 +35,13 @@ public class WorkerInboundSkuMatch {
     /** 商品名（取自 {@code products.name}，用于人工核对） */
     private String productName;
 
-    /** 货号（{@code product_skus.sku_code}） */
+    /**
+     * **商品货号**（{@code products.sku_code}，例 2659）—— 工人端「货号」展示这一格
+     * （用户 2026-11-01 裁定：货号展示商品货号，不要拿商品规格编码当货号；issue #10096）。
+     */
+    private String productCode;
+
+    /** 规格编码（{@code product_skus.sku_code}：色号 + 门幅的组合，例 2659-04-28） */
     private String skuCode;
 
     /** 色号 + 颜色名（{@code product_skus.color_name}） */

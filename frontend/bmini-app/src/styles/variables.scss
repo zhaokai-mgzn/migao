@@ -68,3 +68,20 @@ $space-sm: 8px;
 $space-md: 12px;
 $space-lg: 16px;
 $space-xl: 24px;
+
+// ── 字号缩放（issue #10256）：工人端页面根挂 `.font-scale--large` / `.font-scale--xlarge` ──
+// 为什么不用 CSS 变量 / rem：小程序端的 rpx 不随 root font-size 变（那是 H5 的机制），
+// 且旧 WebView 对 calc 乘法支持不稳；混入直接生成三条规则，零运行时依赖、标准档逐字不变。
+// 三档倍数 = 1 / 1.25 / 1.5；标准档不挂类 ⇒ 既有默认渲染一个像素都不变。
+$font-scale-large: 1.25;
+$font-scale-xlarge: 1.5;
+
+@mixin font-size-scaled($size) {
+  font-size: #{$size}px;
+  .font-scale--large & {
+    font-size: #{$size * $font-scale-large}px;
+  }
+  .font-scale--xlarge & {
+    font-size: #{$size * $font-scale-xlarge}px;
+  }
+}

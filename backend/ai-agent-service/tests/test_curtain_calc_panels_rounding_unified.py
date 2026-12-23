@@ -44,7 +44,11 @@ from app.tools.curtain_calc import (
 )
 
 #: 上下卷边（读引擎配置，不写死 —— 与 `_meters` 的期望值同源）
-HEM_MARGIN = resolve_craft_calc_config(None)["hem_margin"]
+# 本文件的算例锚：**显式**钉 卷边 0.3（issue #9861 起产品默认是 0.03 —— 这里的 865 组网格
+# 是按「卷边 0.3 与 0.1 进位步长对齐」设计的，跟随默认值会让网格不变量的前提消失）。
+HEM_MARGIN = resolve_craft_calc_config({"hem_margin": 0.3})["hem_margin"]
+#: 与脚本里那条锚同值 —— 每条调用都**显式**带上，别依赖产品默认值
+CONFIG = {"hem_margin": HEM_MARGIN}
 #: 净窗高：`H + 卷边 > 门幅` ⇒ 定宽买高（倒幅）⇒ 三条落点都会算幅数
 HEIGHT = 3.0
 
@@ -159,6 +163,7 @@ class TestSingleDoorLegsUseMillimeterInteger:
         for w, n, g, panels, _float_panels in SINGLE_DOOR_BOUNDARY:
             meters, formula_used, _warning = calculate_fabric_meters(
                 window_width=w, window_height=HEIGHT, fullness=n, fabric_width=g,
+                config=CONFIG,
             )
             assert formula_used == "fixed_width", f"W={w} G={g}：本例应走定宽买高（倒幅）"
             assert meters == pytest.approx(_meters(panels)), (
@@ -171,6 +176,7 @@ class TestSingleDoorLegsUseMillimeterInteger:
         for w, n, g, panels, _float_panels in SINGLE_DOOR_BOUNDARY:
             quote = build_quote(
                 window_width=w, window_height=HEIGHT, fullness=n, fabric_width=g,
+                config=CONFIG,
             )
             assert quote["panels"] == panels, (
                 f"W={w} N={n} G={g}：报价幅数 {quote['panels']} ≠ 真值 {panels}"
@@ -189,7 +195,7 @@ class TestSingleDoorLegsUseMillimeterInteger:
         for w, n, g, panels, _float_panels in FULLNESS_BOUNDARY:
             quote = build_quote(
                 window_width=w, window_height=HEIGHT, fullness=n, fabric_width=g,
-                formula="fullness",
+                formula="fullness", config=CONFIG,
             )
             assert quote["formula_used"] == "fixed_width_fullness", (
                 f"W={w} N={n} G={g}：倍数法应回 `fixed_width_fullness`（既有词表，含后缀）—— "
@@ -205,6 +211,7 @@ class TestSingleDoorLegsUseMillimeterInteger:
         for w, n, g, panels in NON_BOUNDARY:
             quote = build_quote(
                 window_width=w, window_height=HEIGHT, fullness=n, fabric_width=g,
+                config=CONFIG,
             )
             assert quote["panels"] == panels, (
                 f"W={w} N={n} G={g}：非边界输入被改动（{quote['panels']} ≠ {panels}）—— "
@@ -222,6 +229,7 @@ class TestTwoPanelPathsAgree:
                 total = ceil_to_step(w * n, 0.1)
                 plan = resolve_fabric_plan(
                     window_height=HEIGHT, fixed_height_meters=total, door_widths=[g],
+                    config=CONFIG,
                 )
                 assert plan["cutting_mode"] == "定宽买高", (
                     f"W={w} G={g}：成品高 {HEIGHT + HEM_MARGIN} > 门幅 ⇒ 应倒幅"
@@ -231,6 +239,7 @@ class TestTwoPanelPathsAgree:
                 )
                 meters, _formula_used, _warning = calculate_fabric_meters(
                     window_width=w, window_height=HEIGHT, fullness=n, fabric_width=g,
+                    config=CONFIG,
                 )
                 assert meters == pytest.approx(_meters(panels)), (
                     f"W={w} N={n} G={g}：单一门幅路径米数 {meters} 与候选路径 {panels} 幅不等"
@@ -248,7 +257,7 @@ class TestNoPanelsDivergenceAcrossGrid:
                 for door in (1.4, 2.7, 2.8, 2.9, 3.05, 3.2):
                     quote = build_quote(
                         window_width=width, window_height=HEIGHT,
-                        fullness=fullness, fabric_width=door,
+                        fullness=fullness, fabric_width=door, config=CONFIG,
                     )
                     if quote["formula_used"] != "fixed_width":
                         continue
@@ -265,6 +274,7 @@ class TestNoPanelsDivergenceAcrossGrid:
 
     def test_fixed_height_has_no_panels_key(self):
         """定高买宽按宽买米、幅数无定义 ⇒ 键缺席（既有口径，本单不动）。"""
-        quote = build_quote(window_width=3.0, window_height=2.0, fullness=2.0, fabric_width=2.8)
+        quote = build_quote(window_width=3.0, window_height=2.0, fullness=2.0, fabric_width=2.8,
+                          config=CONFIG)
         assert quote["formula_used"] == "fixed_height"
         assert "panels" not in quote

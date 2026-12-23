@@ -63,7 +63,7 @@ TIMEOUT=${PROD_5XX_TIMEOUT:-15}
 DEFAULT_URLS="https://api.migaozn.com/api/version
 https://merchant.migaozn.com/login
 https://app.migaozn.com/b/
-https://app.migaozn.com/w/"
+https://app.migaozn.com/b/report/"
 URLS=${PROD_5XX_URLS:-$DEFAULT_URLS}
 
 say() { printf '   %s\n' "$*"; }

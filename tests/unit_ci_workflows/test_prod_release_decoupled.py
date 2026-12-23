@@ -837,7 +837,9 @@ def test_docs_cover_decoupling_gates_and_the_seamless_boundary():
         "deploy-prod.yml",
     ):
         assert required in text, f"文档缺关键内容：{required}"
-    assert "备用" in text, "没写清 GitHub 那条 deploy-prod.yml 现在的地位（降级为备用）"
+    assert "真发布已禁用" in text or "非部署机不允许发布生产" in text, (
+        "没写清 GitHub 那条 deploy-prod.yml 现在的地位（非部署机不允许发布生产）"
+    )
 
 
 def test_scripts_are_executable_and_parse():

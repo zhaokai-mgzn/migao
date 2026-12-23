@@ -9,6 +9,7 @@ import { useMobileMenu } from '../../../components/admin/useMobileMenu'
 import { useMerchantSurfaceGuard } from '../../../utils/roleGuard'
 // 底栏（issue #6574）：按岗位权限裁剪，端侧自绘 + 收起原生条
 import MerchantTabBar from '../../../components/MerchantTabBar'
+import { PRIVACY_POLICY_ROUTE, USER_AGREEMENT_ROUTE } from '../../../utils/legal'
 import './index.scss'
 
 /**
@@ -40,13 +41,13 @@ export default function ProfilePage() {
     })
   }
 
+  // 审核要求（2026-12-18）：协议入口打开完整全文页，不再用一句话弹窗
+  const handleTerms = () => {
+    Taro.navigateTo({ url: USER_AGREEMENT_ROUTE })
+  }
+
   const handlePrivacy = () => {
-    Taro.showModal({
-      title: '隐私协议',
-      content:
-        '我们重视您的隐私。我们仅收集提供服务所必需的信息，并严格保护您的数据安全。未经您的同意，我们不会向第三方分享您的个人信息。',
-      showCancel: false,
-    })
+    Taro.navigateTo({ url: PRIVACY_POLICY_ROUTE })
   }
 
   const handleLogout = () => {
@@ -144,8 +145,12 @@ export default function ProfilePage() {
           <Text className='menu-item__text'>关于我们</Text>
           <Text className='menu-item__arrow'>›</Text>
         </View>
+        <View className='menu-item' onClick={handleTerms}>
+          <Text className='menu-item__text'>用户服务协议</Text>
+          <Text className='menu-item__arrow'>›</Text>
+        </View>
         <View className='menu-item' onClick={handlePrivacy}>
-          <Text className='menu-item__text'>隐私协议</Text>
+          <Text className='menu-item__text'>隐私政策</Text>
           <Text className='menu-item__arrow'>›</Text>
         </View>
       </View>

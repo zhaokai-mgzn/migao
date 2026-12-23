@@ -12,6 +12,7 @@ import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ProductMapper;
 import com.migao.admin.mapper.ProductSkuMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -75,6 +76,14 @@ public class OrderCreationService {
     /** Agent 建单写面的幂等键命名空间（与控制器端点一致）。 */
     private static final String ENDPOINT_CREATE_ORDER = "POST /api/admin/agent/orders";
 
+    /**
+     * 池变化通知点（issue #10026）：建单成功后追加的 fail-soft 通知。
+     * 字段注入（不扩构造签名 —— 本类构造被多处测试显式装配）；{@code null}（切片单测）⇒
+     * {@code notifySafely} 跳过，建单主流程不受影响。
+     */
+    @Autowired(required = false)
+    private PoolChangeNotifier poolChangeNotifier;
+
     public OrderCreationService(OrderMapper orderMapper,
                                 ProductMapper productMapper,
                                 ProductSkuMapper productSkuMapper,
@@ -98,6 +107,18 @@ public class OrderCreationService {
     }
 
     /**
+     * 订单来源归因（V228，issue #9690）：只有 Agent 路径且带了来源会话时才写。
+     * 表单 / 程序化路径 / 老客户端 ⇒ 两列都不写（NULL = 未采集，不猜）。
+     */
+    static void applySourceAttribution(Order order, String sourceSessionId) {
+        if (!StringUtils.hasText(sourceSessionId)) {
+            return;
+        }
+        order.setSource("ai");
+        order.setSourceSessionId(sourceSessionId.trim());
+    }
+
+    /**
      * 创建订单（issue #8191，P2-1b：实现点已从 OrderService 搬到本服务，方法体逐字未改）。
      *
      * @param request      创建请求
@@ -108,6 +129,16 @@ public class OrderCreationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public OrderDetailResponse createOrder(OrderCreateRequest request, Long tenantId, OrderSharedParts orderSharedParts) {
+        return createOrder(request, tenantId, orderSharedParts, null);
+    }
+
+    /**
+     * 带来源会话的重载（V228，issue #9690）：来源会话由 {@code AgentOrderController}
+     * 从请求头 {@code X-Source-Session-Id} 读取后传入；表单路径传 null。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public OrderDetailResponse createOrder(OrderCreateRequest request, Long tenantId, OrderSharedParts orderSharedParts,
+                                           String sourceSessionId) {
         // ── 资金/库存完整性闸门（issue #3622 / #3682）：数量 ≥ 1，单价 > 0 ──
         // issue #3666：数量已放宽为 BigDecimal（DECIMAL(10,2)），per_area 的合法数量就是小数
         // （门幅 2.8m × 3m = 8.4 ㎡）——但不能因此放行 <1。
@@ -196,6 +227,8 @@ public class OrderCreationService {
 
         // 创建订单实体
         Order order = new Order();
+        // 来源归因（V228，issue #9690）：Agent 路径带会话 ⇒ ai + session；其余 NULL
+        applySourceAttribution(order, sourceSessionId);
         order.setTenantId(tenantId);
         order.setOrderNo(orderSharedParts.generateOrderNo());
         order.setCustomerName(request.getCustomerName());
@@ -213,7 +246,7 @@ public class OrderCreationService {
         // ── 制单人（issue #5835，V142）──
         // 用户 2026-09-30 逐字：「制单人这个字段可以不用加到订单详情中，但是要加到订单列表中，
         // 并且支持根据制单人过滤」。
-        // **单点落库**：本方法是三条建单路径（B 端 admin-web 表单 / 黄金策 order_create /
+        // **单点落库**：本方法是三条建单路径（B 端 admin-web 表单 / 生意管家 order_create /
         // 程序化调用）的**唯一共享入口** ⇒ 在这里统一解析当前操作者，各 controller 不各拼一遍
         // （在 controller 里拼会漏掉 `createOrderForAgent` 这条手工 new 出来的路径）。
         // 🔴 取不到（service 占位 internal-service / 匿名 / C 端自助下单）⇒ **两列都不写**
@@ -233,6 +266,11 @@ public class OrderCreationService {
         if (StringUtils.hasText(request.getLogisticsCompany())) {
             order.setLogisticsCompany(request.getLogisticsCompany().trim());
         }
+        // 收款方式（V254，issue #10357）：未传 ⇒ 不写列（NULL = 未采集）；「其他」必须带自定义名称。
+        OrderPaymentMethod.Value paymentMethod =
+                OrderPaymentMethod.normalize(request.getPaymentMethod(), request.getPaymentMethodRemark());
+        order.setPaymentMethod(paymentMethod.method());
+        order.setPaymentMethodRemark(paymentMethod.remark());
         // 订单级加急 / 客户要求到货日（V120，issue #5177）—— 🔴 **缺省值不变**：
         // `isUrgent == null` ⇒ **不写该列**（MyBatis-Plus 默认策略下 null 字段不进 INSERT）
         // ⇒ 落列默认 FALSE = 今天的行为（所有单都不加急、都进池）；
@@ -286,6 +324,12 @@ public class OrderCreationService {
         // 站内信：新订单创建成功，通知订单归属用户（无归属用户则跳过）
         notifyOrderCreated(tenantId, order, totalAmount);
 
+        // 事件驱动下发（issue #10026）：批量派单关闭（默认）⇒ 订单提交后直接下发加工（跳过批量派单）；
+        // 开启 ⇒ 本事件不自动成批（保持先入池，由后续事件/批量派单页处理）。AFTER_COMMIT +
+        // fail-soft：通知点在提交后评估、绝不因它让建单失败（同 #5182 挂载点纪律）。
+        PoolChangeNotifier.notifySafely(poolChangeNotifier, tenantId,
+                PoolChangeNotifier.TRIGGER_ORDER_CREATED);
+
         return orderQueryService.getOrderById(order.getId());
     }
 
@@ -319,6 +363,16 @@ public class OrderCreationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public OrderDetailResponse createOrderForAgent(AgentOrderCreateRequest request, Long tenantId, OrderSharedParts orderSharedParts) {
+        return createOrderForAgent(request, tenantId, orderSharedParts, null);
+    }
+
+    /**
+     * 带来源会话的 Agent 建单重载（V228，issue #9690）：来源会话由
+     * {@code AgentOrderController} 从请求头 {@code X-Source-Session-Id} 读取后传入。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public OrderDetailResponse createOrderForAgent(AgentOrderCreateRequest request, Long tenantId, OrderSharedParts orderSharedParts,
+                                                   String sourceSessionId) {
 
         if (!StringUtils.hasText(request.getCustomerName())) {
             throw BusinessException.validationError("客户姓名不能为空");
@@ -358,7 +412,7 @@ public class OrderCreationService {
         String clientRequestId = request.getClientRequestId();
         // 无幂等键（老 ai-agent / 表单类调用方）⇒ 原路径逐字不变：零 DB 往返、不因服务端升级而报错
         if (!StringUtils.hasText(clientRequestId)) {
-            return createOrder(request, tenantId, orderSharedParts);
+            return createOrder(request, tenantId, orderSharedParts, sourceSessionId);
         }
         // ① 原子占位（INSERT ... ON CONFLICT DO NOTHING，按影响行数判首次）——
         //    不用「捕获唯一约束异常」探测冲突：PG 里冲突会让当前事务进入 aborted 状态，后续查询全失败
@@ -372,7 +426,7 @@ public class OrderCreationService {
         }
         OrderDetailResponse created;
         try {
-            created = createOrder(request, tenantId, orderSharedParts);
+            created = createOrder(request, tenantId, orderSharedParts, sourceSessionId);
         } catch (RuntimeException e) {
             // ④ 执行失败 ⇒ 释放占位：否则一次失败就把该键永久占死，之后的重试全被误判为「重复」
             clientRequestIdService.discard(tenantId, clientRequestId);

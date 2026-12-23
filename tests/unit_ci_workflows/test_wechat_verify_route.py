@@ -129,10 +129,18 @@ def _locations(block: str) -> list[dict]:
 #: 「根下任意**单段** `.txt`」——微信校验文件的名字由用户侧生成，仓库不可知，
 #: 所以只能用正则 location（前缀 location 表达不了），且必须恰好这么窄。
 WECHAT_TXT_RE = r"^/[^/]+\.txt$"
+#: 「`/s/` 规则前缀目录下的单段 `.txt`」——扫码规则自己的校验文件（issue #10022）。
+#: 与根下 `.txt` 是**两个 URL**；窄正则不吃 `/s/<短码>`（短码不带 `.txt`）。
+SCAN_TXT_RE = r"^/s/[^/]+\.txt$"
 
 
 def _txt_location(block: str) -> dict | None:
     hits = [loc for loc in _locations(block) if loc["mod"] in ("~", "~*") and loc["spec"] == WECHAT_TXT_RE]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _scan_txt_location(block: str) -> dict | None:
+    hits = [loc for loc in _locations(block) if loc["mod"] in ("~", "~*") and loc["spec"] == SCAN_TXT_RE]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -187,7 +195,7 @@ def _static_fs() -> set[str]:
         "b/index.html",
         "b/js/app.js",
         "w/index.html",
-        "w/src/render.mjs",
+        "b/report/src/render.mjs",
         "terminal/latest.json",
     }
 
@@ -246,8 +254,36 @@ def test_serve_root_txt_present_and_missing():
     )
 
 
+def test_scan_txt_face_is_exactly_one_narrow_regex_location():
+    """判据 1b：`/s/` 规则前缀目录的 `.txt` 也有显式静态面（issue #10022）。"""
+    block = _app_block(_read(NGINX_CONF))
+    loc = _scan_txt_location(block)
+    if loc is None:
+        raise AssertionError(
+            f"{SERVER_NAME} 段缺少 `location ~ {SCAN_TXT_RE}` —— "
+            "扫码规则的校验文件会被 `/s/` 短链反代接走，后台校验 404"
+        )
+    assert loc["try_files"] == ["$uri", "=404"], (
+        f"`/s/` 下 .txt 的 try_files 必须是 `$uri =404`（缺失即 404、绝不回落代理/HTML），现取 {loc['try_files']}"
+    )
+    assert not loc["proxy_pass"], "`/s/` 下 .txt 是静态文件，不该反代到短链服务"
+    assert not loc["rewrite"], "`/s/` 下 .txt 不该被 rewrite"
+
+
+def test_serve_scan_txt_present_and_missing():
+    """判据 2b：`/s/<名字>.txt` 文件在 ⇒ 200；不在 ⇒ 404；短码 `/s/<短码>` 不被这条正则命中。"""
+    block = _app_block(_read(NGINX_CONF))
+    files = _static_fs() | {"s/a1b2c3d4e5.txt"}
+
+    assert _serve(block, files, "/s/a1b2c3d4e5.txt") == (200, "s/a1b2c3d4e5.txt")
+    assert _serve(block, files, "/s/__missing__.txt") == (404, None), (
+        "`/s/` 下缺失的 .txt 必须 404 —— 回落短链代理/HTML 会让「校验文件不在」伪装成 200"
+    )
+    assert not re.search(SCAN_TXT_RE, "/s/a1b2c3d4e5"), "窄正则不得命中短码（短码不带 .txt）"
+
+
 def test_serve_does_not_hijack_namespaces():
-    """判据 2：正则只吃根下单段 ⇒ `/b/…` `/w/…` `/terminal/…` 的语义不因这条面而变。"""
+    """判据 2：正则只吃根下单段 ⇒ `/b/…` `/b/report/…` `/terminal/…` 的语义不因这条面而变。"""
     block = _app_block(_read(NGINX_CONF))
     files = _static_fs()
 
@@ -258,7 +294,7 @@ def test_serve_does_not_hijack_namespaces():
     # `/b/` 里的 .txt 仍按 bmini 自己的 fallback（不是根 index.html，也不是 404）
     assert _serve(block, files, "/b/orders/x.txt") == (200, "b/index.html")
     # 工人端静态资源不受影响
-    assert _serve(block, files, "/w/src/render.mjs") == (200, "w/src/render.mjs")
+    assert _serve(block, files, "/b/report/src/render.mjs") == (200, "b/report/src/render.mjs")
     assert _serve(block, files, "/terminal/latest.json") == (200, "terminal/latest.json")
 
 
@@ -375,9 +411,11 @@ def test_copy_block_copies_only_txt_and_preserves_parent(tmp_path):
     assert "a1b2c3d4e5.txt" in first.stdout
     after_first = _snapshot(static_root)
 
-    # 只增了那一个 .txt（内容逐字一致），别的文件哈希一格未变
+    # 两个落位都齐（根下 = 业务域名；`s/` = 扫码规则），内容逐字一致，别的文件哈希一格未变
     assert (static_root / "a1b2c3d4e5.txt").read_text(encoding="utf-8") == "wechat-verify-fixture\n"
+    assert (static_root / "s" / "a1b2c3d4e5.txt").read_text(encoding="utf-8") == "wechat-verify-fixture\n"
     assert "notes.md" not in after_first, "非 .txt 不许被拷到静态根"
+    assert "s/notes.md" not in after_first, "非 .txt 不许被拷到 s/ 子目录"
     assert "index.html" not in (set(after_first) - set(before)), "父目录 index.html 不许被写"
     for name in before:
         assert after_first[name] == before[name], f"{name} 被改动了（落位段越界）"
@@ -400,6 +438,7 @@ def test_copy_block_overwrites_same_name(tmp_path):
     result = _run_block(static_root, src)
     assert result.returncode == 0, result.stderr
     assert (static_root / "a1b2c3d4e5.txt").read_text(encoding="utf-8") == "new"
+    assert (static_root / "s" / "a1b2c3d4e5.txt").read_text(encoding="utf-8") == "new"
 
 
 def test_copy_block_skips_loudly_when_nothing_to_copy(tmp_path):
@@ -444,7 +483,9 @@ def test_block_defaults_to_the_extracted_source_tree(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert (static_root / "a1b2c3d4e5.txt").read_text(encoding="utf-8") == "from-extracted-tree"
+    assert (static_root / "s" / "a1b2c3d4e5.txt").read_text(encoding="utf-8") == "from-extracted-tree"
     assert not (static_root / "from-checkout.txt").exists(), "部署形态取的是 `src/`，不是仓检出那份（同名文件会打架）"
+    assert not (static_root / "s" / "from-checkout.txt").exists(), "`s/` 落位也必须取 `src/` 那份"
 
 
 def test_block_skips_loudly_when_source_tree_absent(tmp_path):

@@ -32,11 +32,11 @@ const EMPTY_META: Record<PlaybookState, { title: string; description: string }> 
   draft: {
     title: '还没有学到口径',
     description:
-      '在黄金策里纠正它一次（例如「不对，我们按整卷算」），这里就会出现待审草稿；您点「通过」之后才会进入全企业对话规则。',
+      '在生意管家里纠正它一次（例如「不对，我们按整卷算」），这里就会出现待审草稿；您点「通过」之后才会进入全企业对话规则。',
   },
   active: {
     title: '还没有生效的口径',
-    description: '审核通过后的口径会出现在这里，对全企业（或指定岗位）的黄金策对话生效。',
+    description: '审核通过后的口径会出现在这里，对全企业（或指定岗位）的生意管家对话生效。',
   },
   retired: {
     title: '还没有退役的口径',
@@ -273,7 +273,7 @@ export default function PlaybookPanel({ canWrite }: { canWrite: boolean }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm text-neutral-600">
-            商家在黄金策里纠正过一次，这里就会出现一条待审口径；<strong>只有点「通过」后才会进入对话规则</strong>。
+            商家在生意管家里纠正过一次，这里就会出现一条待审口径；<strong>只有点「通过」后才会进入对话规则</strong>。
           </p>
           <p className="text-xs text-neutral-500 mt-1">
             触发条件与口径都来自您的原话；含手机号、地址、报价的句子不会被收录。

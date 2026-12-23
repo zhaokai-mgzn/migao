@@ -69,10 +69,14 @@ class CodeSpace:
 CODE_SPACES: dict[str, CodeSpace] = {
     "/s/": CodeSpace(
         prefix="/s/",
-        semantics="工人报工短链（302 → /b/?t=<token>；承载表 processing_set_part_tokens）",
+        semantics="工人报工短链（/s/{部位短码} ⇒ 302 → /b/?t=<token>；承载表 processing_set_part_tokens）"
+                  " + 整单批量裁剪码（/s/b/{加工单短码} ⇒ 同一 302 落地面；承载表 processing_orders.short_code，"
+                  "issue #10453；两条子路径解析入口不同，不共用 /s/<短码> 单段解释）",
         resolver_files=(
             "service/WorkerShortLinkService.java",
             "controller/WorkerShortLinkController.java",
+            "service/ProcessingOrderShortLinkService.java",
+            "controller/ProcessingOrderShortLinkController.java",
         ),
         forbidden_tokens=("InboundLabel", "inbound_labels"),
     ),
@@ -251,6 +255,21 @@ def test_e_landing_targets_are_configured_not_hardcoded() -> None:
 # ────────────────────────────────────────────── 注入式自证（判据真的有判别力）
 
 
+def test_printed_code_fallback_reuses_the_single_short_code_shape_judgment() -> None:
+    """类级（issue #9888）：兜底转发不得为「短码形态合法」另写第二套判定。"""
+    fallback = strip_java_comments(_read(ADMIN_MAIN / "service" / "PrintedCodeFallback.java"))
+    assert "WorkerShortLinkService.normalize(" in fallback, (
+        "PrintedCodeFallback 必须复用 WorkerShortLinkService.normalize（形态判定单一来源）"
+    )
+    assert "CODE_LENGTH" not in fallback and CROCKFORD_ALPHABET not in fallback, (
+        "PrintedCodeFallback 里出现了第二套短码形态/字母表实现 —— 只许调用 normalize"
+    )
+    for name in ("WorkerShortLinkController.java", "ProcessingOrderShortLinkController.java",
+                 "InboundLabelShortLinkController.java"):
+        body = strip_java_comments(_read(CONTROLLER_DIR / name))
+        assert "fallbackLocation(" in body, f"{name} 未接入已打印码兜底"
+
+
 def test_red_proof_an_unregistered_code_space_is_detected() -> None:
     """红证 A：新开一个未登记的前缀 ⇒ 判据必须报出来（否则「未登记即红」是空话）。"""
     sources = {"BrandNewController.java": 'class C { @GetMapping("/l/{code}") void x() {} }'}
@@ -331,7 +350,6 @@ APP_DOMAIN = "app.migaozn.com"
 #: 公开前缀的**第三个发现面**：h5 发布腿声明的子目录（每多一个 h5 应用 ⇒ 多一个公开前缀）。
 H5_PUBLISH_WORKFLOWS = (
     REPO / ".github" / "workflows" / "bmini-h5-publish.yml",
-    REPO / ".github" / "workflows" / "worker-h5-publish.yml",
 )
 H5_SUBDIR_RE = re.compile(r"^\s*H5_SUBDIR:\s*(?P<sub>[A-Za-z0-9._-]+)\s*$", re.M)
 
@@ -371,7 +389,7 @@ PUBLIC_PREFIX_FACES: dict[str, NginxFace] = {
         prefix="/s/",
         kind=FACE_PROXY,
         owner="admin-api（WorkerShortLinkController，issue #4802）",
-        semantics="工人报工短链：服务端 302 → /w/?t=<token>（短码要查库 ⇒ 静态面做不到）",
+        semantics="工人报工短链：服务端 302 → /b/report/?t=<token>（短码要查库 ⇒ 静态面做不到）",
         upstream="admin-api:8080",
     ),
     "/i/": NginxFace(
@@ -385,7 +403,7 @@ PUBLIC_PREFIX_FACES: dict[str, NginxFace] = {
         prefix="/o/",
         kind=FACE_PROXY,
         owner="admin-api（ProcessingOrderShortLinkController，issue #6867）",
-        semantics="加工单级纸上的码：302 → /w/?t=…（只有单、天然指不出部位 ⇒ 必然落到「选套+选部位」降级面）",
+        semantics="加工单级纸上的码：302 → /b/report/?t=…（只有单、天然指不出部位 ⇒ 必然落到「选套+选部位」降级面）",
         upstream="admin-api:8080",
     ),
     "/b/": NginxFace(
@@ -397,23 +415,23 @@ PUBLIC_PREFIX_FACES: dict[str, NginxFace] = {
     ),
     "/b/report/": NginxFace(
         prefix="/b/report/",
-        kind=FACE_REWRITE,
-        owner="worker-h5（经 nginx 内部 rewrite 挂到 /b 命名空间下，issue #7906）",
-        semantics="手机端报工面：URL 在 `/b` 下、页面本体是 `frontend/worker-h5` 那份静态多页应用"
-        "（经多轮现场测试，一字未改）⇒ 对外只有一个手机端命名空间，页面不变",
-        rewrite_to="/w/",
+        kind=FACE_STATIC,
+        owner="bmini h5 发布腿（copy-report-h5.mjs → dist/report/，issue #10043）",
+        semantics="工人端静态多页（原 `/w/`）：报工 / 机台 / 计件 / 发货 / 返工；URL 在 `/b` 下、"
+        "文件在 bmini 的 `dist/report/`（行为一字未改，只换落地面）",
+        fallback="落回自己的 /b/report/index.html（**不得**落到 /b/index.html 或根 index.html）",
     ),
     "/w/": NginxFace(
         prefix="/w/",
-        kind=FACE_STATIC,
-        owner="worker-h5 发布腿（.github/workflows/worker-h5-publish.yml，issue #4837；自有 location 见 issue #6293）",
-        semantics="工人端报工页（零构建纯 ESM，静态根下的 w/ 子目录；自有 location 是为了给 `.mjs` 一个 JS MIME）",
-        fallback="落回自己的 /w/index.html（**不得**落到根 index.html）",
+        kind=FACE_REDIRECT,
+        owner="已退役（issue #10043，2026-12-17）：只留一条 301 给旧终端壳 / 工人书签",
+        semantics="旧 URL 一律 301 到 `/b/report/`；不再供应任何页面",
+        redirect_to="/b/report/",
     ),
     "/terminal": NginxFace(
         prefix="/terminal",
         kind=FACE_REDIRECT,
-        owner="观星台终端下载面（issue #8195；nginx 只做裸前缀归一）",
+        owner="生意管家终端下载面（issue #8195；nginx 只做裸前缀归一）",
         semantics="裸前缀（无斜杠）301 到 /terminal/ —— 否则它会落进 `location /` 的 SPA fallback"
         "（HTTP 200 + C 端米宝页面，而状态码不是错误码 ⇒ 监控不红）",
         redirect_to="/terminal/",
@@ -432,7 +450,7 @@ PUBLIC_PREFIX_FACES: dict[str, NginxFace] = {
 _STATIC_ROOT_FILES = frozenset({
     "index.html", "js/app.js", "css/app.css",
     "b/index.html", "b/js/app.js", "b/css/app.css",
-    "w/index.html", "w/src/app.mjs",
+    "b/report/index.html", "b/report/machine.html", "b/report/src/app.mjs",
     "terminal/latest.json", "terminal/android/latest.json", "terminal/GuanxingtaiSetup.exe",
 })
 
@@ -449,7 +467,8 @@ ROUTE_PROBES: tuple[tuple[str, str, str], ...] = (
     ("/s/7K3M9QP2", FACE_PROXY, "admin-api:8080"),
     ("/b/", FACE_STATIC, "b/index.html"),
     ("/b/orders/2026/detail", FACE_STATIC, "b/index.html"),
-    ("/w/index.html", FACE_STATIC, "w/index.html"),
+    ("/b/report/index.html", FACE_STATIC, "b/report/index.html"),
+    ("/b/report/machine.html", FACE_STATIC, "b/report/machine.html"),
     ("/", FACE_STATIC, "index.html"),
     # 根面按 issue #9249 已收成 `=404`（C 端下线）⇒ 未登记的根级路径就是 404，不再静默配一页 HTML
     ("/customer/service", FACE_STATIC, "404"),
@@ -702,6 +721,13 @@ def prefix_wiring_problems(conf: str, java_prefixes: set[str], h5_prefixes: set[
                 if m:
                     matched_return = f"{m.group(1)} {m.group(2)}"
                     break
+            if not matched_return:
+                # `rewrite ^<前缀>(.*)$ <目标>$1 permanent;` 也是 301（且保留子路径与查询串）
+                for statement in block.directives:
+                    m = re.match(r"rewrite\s+\^\S*?\(\.\*\)\$\s+(\S+?)\$1\s+permanent;?", statement.strip())
+                    if m:
+                        matched_return = f"301 {m.group(1)}"
+                        break
             want = f"301 {face.redirect_to}"
             if matched_return != want:
                 bad.append(f"`location {prefix}` 必须 `{want}`（登记要求），实际 {returns[:1] or '（没有 return）'}")
@@ -745,7 +771,7 @@ def test_f_coordinates_are_alive() -> None:
     locations = _locations(app_server(conf))
     assert "/" in locations and "/b/" in locations, f"app 段的前缀 location 读出来不对：{sorted(locations)}"
     assert route(conf, "/") == (FACE_STATIC, "index.html", "/"), "根不再由静态 try_files 伺候 ⇒ 模拟器坐标变了"
-    assert published_h5_prefixes() == {"/b/", "/w/"}, "发布腿声明的 h5 子目录变了 ⇒ 登记表要跟着核"
+    assert published_h5_prefixes() == {"/b/"}, "发布腿声明的 h5 子目录变了 ⇒ 登记表要跟着核"
     assert len(PUBLIC_PREFIX_FACES) >= 4, f"登记表只剩 {sorted(PUBLIC_PREFIX_FACES)} ⇒ 发现面疑似失效"
 
 

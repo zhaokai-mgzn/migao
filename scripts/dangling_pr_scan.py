@@ -477,6 +477,35 @@ def judge_conflict(pr, runs, age, minutes, required, workflows_dir):
                   % (number, len(pr_runs), MERGE_REF_EVENT))
 
 
+def cancelled_checks(rollup):
+    """被**取消**（`CANCELLED`）的 check 名。
+
+    ⚠️ 它不是"看得见的红"：`RED_CONCLUSIONS` 把 `CANCELLED` 与 `FAILURE` 一视同仁，
+    于是 `judge()` 判成「PR 上已有可见信号」而放行 —— **而 PR 页面上根本没有失败横幅**。
+    真实形态（2026-12-01 实测）：一次并发取消把必需检查标成 `CANCELLED` 后**没有补跑新的 run**，
+    auto-merge 于是**永远**在等一个不会完成的检查（五个 PR 同时卡死，看着却像"排队慢"）。
+    """
+    out = []
+    for item in rollup or []:
+        if isinstance(item, dict) and (item.get("conclusion") or "").upper() == "CANCELLED":
+            out.append(item.get("name") or item.get("context") or "?")
+    return out
+
+
+def cancelled_deadlock_reason(pr, age, minutes, cancelled):
+    """已 armed 却只因"被取消"而卡死 ⇒ 可行动读数（与 `dangling_reason` 同形）。"""
+    number = pr.get("number")
+    return "；".join([
+        "open %.0f 分钟(≥%d)、mergeStateStatus=BLOCKED、auto-merge **已 armed**，"
+        "但 check 面只有 `CANCELLED`（%d 条：%s）——**没有真失败**"
+        % (age, minutes, len(cancelled), "、".join(cancelled[:3])),
+        "⇒ 被取消后**没有补跑新 run**，GitHub 不会因为你等待就重跑 ⇒ auto-merge 死等一个"
+        "永远不会完成的检查（PR 页面无任何失败横幅，所以「看起来像排队」）",
+        "处置：`gh run rerun <run-id>`（或推空提交重触发）—— "
+        "`gh pr checks %s` 看到 `CANCELLED` 即本形态" % number,
+    ])
+
+
 def age_minutes(created_at, now):
     """`createdAt`（ISO8601 Z）→ 已 open 的分钟数；不可解析 ⇒ None（三态）。"""
     if not isinstance(created_at, str):
@@ -582,7 +611,17 @@ def judge(pr, runs, now, minutes, required=(), workflows_dir=""):
         return "ok", "#%s mergeStateStatus=%s（required 已达可合状态，或另有页面级显式信号）" % (
             number, state), ""
     red, pending = rollup_split(pr.get("statusCheckRollup"))
+    cancelled = set(cancelled_checks(pr.get("statusCheckRollup")))
+    # 死锁形态（issue #9454）：check 面**只剩** `CANCELLED`（没有真失败）、无 pending、
+    # 且 auto-merge 已 armed ⇒ 既没人会重跑、也没人看得到红 ⇒ 必须由本扫描出声。
+    # ⚠️ 它必须挡在下面那条"已变红"之前，但**不得**把后者拆成两条闸（会削弱既有判据的
+    #    判别力：负例靠"打掉判红那条闸就变红"来证明它真的在挡东西）。
     if red:
+        # 🔴 本闸**只有一条**（变异红证按第 2 次出现单点打掉；拆成两条会让既有负例失去判别力）。
+        # 里面先分流「只因被取消而卡死」的死锁形态，再落回"已变红"的既有读数。
+        # ⚠️ 注释里**不得再写**那条判据的字面量（会被算成一次新出现，变异打到注释上）。
+        if not (set(red) - cancelled) and not pending and pr.get("autoMergeRequest"):
+            return "dangling", cancelled_deadlock_reason(pr, age, minutes, sorted(cancelled)), ""
         return "ok", "#%s 已变红（%d 条判红：%s）" % (number, len(red), "、".join(red[:3])), ""
     if pending:
         return "ok", "#%s 仍在跑（%d 条未跑完：%s）" % (number, len(pending), "、".join(pending[:3])), ""

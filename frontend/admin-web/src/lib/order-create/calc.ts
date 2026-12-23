@@ -757,7 +757,8 @@ export function buildLineProcessingInfo(
     saleForm: line.saleForm,
     colorId: line.selectedColorId ?? undefined,
     colorName,
-    skuId: sku?.id,
+    // 编辑回填的兜底 SKU 可能没有 id（原单只存了颜色/门幅）⇒ 空串视为「没有」不落键
+    skuId: sku?.id || undefined,
     skuCode: sku?.skuCode,
     // ⚠️ SKU 不再带售卖方式（SKU 组合 = 颜色 × 门幅，售卖方式是**商品级基础属性**）
     // ⇒ 本行售卖方式偏好不再由 SKU 派生；行级 `sellingMethod` 由订单侧另行承载
@@ -813,6 +814,36 @@ export function buildLineProcessingInfo(
   if (line.processingFeeOverride != null && Number.isFinite(override) && override >= 0) {
     info.processingFeeOverride = override
   }
+
+  // **本单手工加工费组合行**（issue #9835 第 2 项；issue #9985 加单位 / 数量）：
+  // 名称非空 + 单价为非负有限数 + 单位非空 + 数量为正有限数才落键；无效行不落
+  // （入口校验会拦住提交，不放一个半成品进预览 / 提交载荷）。
+  // 键名与后端 `ProcessingFeeCalculator.MANUAL_ROWS_KEY` 逐字一致；同一份构造点 ⇒ 预览 == 提交。
+  const manualRows: Array<{
+    name: string
+    unitPrice: number
+    unit: string
+    quantity: number
+  }> = []
+  for (const row of line.processingFeeManualRows ?? []) {
+    const name = typeof row.name === 'string' ? row.name.trim() : ''
+    const price = row.unitPrice == null ? null : Number(row.unitPrice)
+    const unit = typeof row.unit === 'string' ? row.unit.trim() : ''
+    const quantity = row.quantity == null ? null : Number(row.quantity)
+    if (
+      name !== '' &&
+      price != null &&
+      Number.isFinite(price) &&
+      price >= 0 &&
+      unit !== '' &&
+      quantity != null &&
+      Number.isFinite(quantity) &&
+      quantity > 0
+    ) {
+      manualRows.push({ name, unitPrice: price, unit, quantity })
+    }
+  }
+  if (manualRows.length > 0) info.processingFeeManualRows = manualRows
 
   return info
 }
@@ -993,6 +1024,7 @@ export function createEmptyLineItem(groupId: string = genId()): OrderLineItem {
     edgeMeters: null,
     edgeUnitPrice: null,
     processingFeeOverride: null,
+    processingFeeManualRows: [],
     openCountTouched: false,
     shapedItemTouched: false,
     craftItemTouched: false,

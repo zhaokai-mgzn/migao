@@ -21,16 +21,15 @@ import java.time.OffsetDateTime;
  *
  * <p><b>三种 {@code action}</b>（{@code V72} 把 CHECK 放宽为 {@code ('insert','remove','factor')}）：</p>
  * <ul>
- *   <li>{@code insert} —— 把 {@code operation} 插到 {@code afterOperation} <b>之后</b>；
- *       锚点不在序列中 ⇒ <b>追加末尾</b>（与 {@code routing.py::_insert_after} 逐字同款）；</li>
- *   <li>{@code remove} —— 从序列里删掉 {@code operation}；</li>
+ *   <li>{@code insert} —— 把 {@code operation} <b>加入</b>路线工序集合（已在集合里则保持一条）；</li>
+ *   <li>{@code remove} —— 从路线工序集合里删掉 {@code operation}；</li>
  *   <li>{@code factor} —— 把命中工序的计件系数<b>覆盖</b>为 {@code factor}
  *       （{@code operation} 为空 = <b>平摊档</b>，该触发对该部位全部工序生效）。</li>
  * </ul>
  *
- * <p><b>⚠️ 顺序敏感（{@code priority} 升序生效）</b>：例「韩褶 + 布帘 insert 上车布 after 韩褶」
- * 必须排在「韩褶 insert 韩褶 after 三边」之后，否则锚点「韩褶」还不存在 ⇒ 上车布被追加到末尾
- * （工序顺序错 = 车间按错顺序干）。</p>
+ * <p>🔴 issue #9851：路线是无序工序集合，规则无锚点、无优先级。历史列
+ * {@code after_operation} / {@code priority} 留在库里，实体字段仅为旧夹具 / 存量读取兼容，
+ * **所有业务代码不读不写**（按 #4961 式退役）。</p>
  */
 @Data
 @Builder(toBuilder = true)
@@ -63,10 +62,14 @@ public class ProductionRouteRule {
      */
     private String operation;
 
-    /** {@code insert} 的锚点（逻辑工序名）；{@code NULL} = 追加末尾 */
+    /**
+     * 历史列（issue #9851 退役）：{@code insert} 的旧锚点。仅保留在库 / 旧夹具，业务代码不读不写。
+     */
+    @Deprecated
     private String afterOperation;
 
-    /** 生效顺序（**升序**，同序按声明顺序） */
+    /** 历史列（issue #9851 退役）：规则优先级。仅保留在库 / 旧夹具，业务代码不读不写。 */
+    @Deprecated
     private Integer priority;
 
     /** 计件系数（仅 {@code action='factor'} 时有值；同一触发内后档覆盖前档） */

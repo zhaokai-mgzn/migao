@@ -35,6 +35,8 @@ public class ProcessingOrderResponse {
     private OffsetDateTime issuedAt;
     private OffsetDateTime inProcessingAt;
     private OffsetDateTime completedAt;
+    /** 出库完成时刻（V246，issue #10135；与加工完成时刻分开）。 */
+    private OffsetDateTime outboundCompletedAt;
     private OffsetDateTime cancelledAt;
     private String cancelledReason;
     private Integer printCount;

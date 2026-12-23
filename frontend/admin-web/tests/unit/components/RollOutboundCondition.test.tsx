@@ -25,9 +25,7 @@ function rule(overrides: Partial<RouteRule>): RouteRule {
     trigger_value: 'full_roll',
     action: 'insert',
     operation: '出库',
-    after_operation: '裁剪',
     position: null,
-    priority: 270,
     status: 'active',
     ...overrides,
   } as RouteRule
@@ -46,12 +44,18 @@ describe('售卖方式规则的人话（issue #7523）', () => {
 
     const fullRoll = conditionText(rule({}))
     expect(fullRoll).toContain('售卖方式 = 整卷')
-    expect(fullRoll).toContain('在「裁剪」之后')
+    expect(fullRoll).toContain('时做')
+    // issue #9851：insert 不再拼接锚点 / 末尾 / 插入措辞
+    expect(fullRoll).not.toContain('在「裁剪」之后')
+    expect(fullRoll).not.toContain('之后')
+    expect(fullRoll).not.toContain('插入')
+    expect(fullRoll).not.toContain('追加到末尾')
     expect(fullRoll).not.toContain('full_roll')
 
-    const bulkCut = conditionText(rule({ trigger_value: 'bulk_cut', action: 'remove', after_operation: null }))
+    const bulkCut = conditionText(rule({ trigger_value: 'bulk_cut', action: 'remove' }))
     expect(bulkCut).toContain('售卖方式 = 散剪')
     expect(bulkCut).toContain('时不做')
     expect(bulkCut).not.toContain('bulk_cut')
+    expect(bulkCut).not.toContain('之后')
   })
 })

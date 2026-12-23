@@ -2,7 +2,7 @@
 /**
  * SessionInsight（会话简报抽屉）组件测试
  *
- * 覆盖 UI-019「黄金策工作台『洞察』重构为『会话简报』」组件侧：
+ * 覆盖 UI-019「生意管家工作台『洞察』重构为『会话简报』」组件侧：
  *  - 标题/顶部按钮文案为「会话简报」；三区块齐备（结论/需要你处理/办理结果）
  *  - 业务语言结论，不渲染工具原始名与 agent 内部动作（order_query/参数校验）
  *  - 办理结果明细行带状态徽标/金额/客户；建议 chip 点击即发送
@@ -112,6 +112,12 @@ describe('SessionInsight 会话简报', () => {
     expect(screen.getByText('办理结果')).toBeInTheDocument()
   })
 
+  it('生意管家身份区使用品牌机器人 MibaoLogo，不再出现 🤖 emoji', () => {
+    const { container } = render(<SessionInsight isOpen onClose={vi.fn()} />)
+    expect(screen.getByTestId('mibao-logo')).toBeInTheDocument()
+    expect(container.textContent).not.toContain('🤖')
+  })
+
   it('会话结论为业务语言：聚合查询 + 失败原因 + 待确认提示', () => {
     render(<SessionInsight isOpen onClose={vi.fn()} />)
     expect(screen.getByText('查询了 1 笔订单')).toBeInTheDocument()
@@ -123,7 +129,7 @@ describe('SessionInsight 会话简报', () => {
     render(<SessionInsight isOpen onClose={vi.fn()} />)
     const pending = screen.getByTestId('insight-pending-confirm')
     expect(pending).toBeInTheDocument()
-    expect(screen.getByText('黄金策在等你确认')).toBeInTheDocument()
+    expect(screen.getByText('生意管家在等你确认')).toBeInTheDocument()
     expect(screen.getByText('确认修改订单 A001 为已发货？')).toBeInTheDocument()
   })
 
@@ -153,7 +159,7 @@ describe('SessionInsight 会话简报', () => {
   it('空会话 → 友好空态', () => {
     useChatStore.setState({ messages: [] } as Partial<typeof useChatStore.getState>)
     render(<SessionInsight isOpen onClose={vi.fn()} />)
-    expect(screen.getByText(/向黄金策提问后/)).toBeInTheDocument()
+    expect(screen.getByText(/向生意管家提问后/)).toBeInTheDocument()
   })
 
   it('isOpen=false → 抽屉收起（不可见）', () => {
@@ -236,7 +242,7 @@ describe('SessionInsight —— 读面失败 ≠ 空（issue #8062）', () => {
     expect(screen.getByTestId('session-insight-load-failed')).toHaveTextContent(/会话记录没读到/)
     expect(screen.getByTestId('session-insight-load-failed-retry')).toBeInTheDocument()
     // 失败不是空：那句「本会话还没有记录」此刻一个字都不该出现
-    expect(screen.queryByText(/向黄金策提问后/)).toBeNull()
+    expect(screen.queryByText(/向生意管家提问后/)).toBeNull()
   })
 
   it('② 加载中 ⇒ 只印「正在读会话记录」，不印空态断言', () => {
@@ -249,7 +255,7 @@ describe('SessionInsight —— 读面失败 ≠ 空（issue #8062）', () => {
     render(<SessionInsight isOpen onClose={vi.fn()} />)
 
     expect(screen.getByText('正在读会话记录…')).toBeInTheDocument()
-    expect(screen.queryByText(/向黄金策提问后/)).toBeNull()
+    expect(screen.queryByText(/向生意管家提问后/)).toBeNull()
   })
 
   it('③ 点重试 ⇒ 真重发 getHistory（不是只抹掉失败文案），读到后转成「真为空」', async () => {

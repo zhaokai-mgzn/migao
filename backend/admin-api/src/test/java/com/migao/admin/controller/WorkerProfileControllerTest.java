@@ -97,6 +97,55 @@ class WorkerProfileControllerTest extends BaseControllerTest {
     }
 
     @Test
+    @DisplayName("#9822 绑多道工序 ⇒ 下发 worker_operations 数组；旧字段 worker_operation 不下发（恰好 1 道才给）")
+    void multiBoundOperationsAreServedAsArray() throws Exception {
+        when(workerSessionService.resolveIdentity(SESSION)).thenReturn(ZHANG);
+        User worker = new User();
+        worker.setId(ZHANG.workerId());
+        worker.setWorkerOperations("[\"韩褶\",\"打孔\"]");
+        when(workerAdminService.findOwnedWorker(ZHANG.workerId())).thenReturn(worker);
+
+        mockMvc.perform(get(URL).header(WorkerSessionService.SESSION_HEADER, SESSION))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.worker_operations[0]").value("韩褶"))
+                .andExpect(jsonPath("$.data.worker_operations[1]").value("打孔"))
+                .andExpect(jsonPath("$.data.worker_operations.length()").value(2))
+                // 多道时不猜「是哪一道」⇒ 旧客户端读到的 worker_operation 不存在（NON_NULL 省略）
+                .andExpect(jsonPath("$.data.worker_operation").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("#9822 恰好 1 道 ⇒ worker_operations 单元素 + worker_operation 兼容字段同值")
+    void singleBoundOperationKeepsLegacyField() throws Exception {
+        when(workerSessionService.resolveIdentity(SESSION)).thenReturn(ZHANG);
+        User worker = new User();
+        worker.setId(ZHANG.workerId());
+        worker.setWorkerOperations("[\"韩褶\"]");
+        when(workerAdminService.findOwnedWorker(ZHANG.workerId())).thenReturn(worker);
+
+        mockMvc.perform(get(URL).header(WorkerSessionService.SESSION_HEADER, SESSION))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.worker_operations.length()").value(1))
+                .andExpect(jsonPath("$.data.worker_operations[0]").value("韩褶"))
+                .andExpect(jsonPath("$.data.worker_operation").value("韩褶"));
+    }
+
+    @Test
+    @DisplayName("#9822 未绑定 / 脏值 ⇒ worker_operations 空数组（= 扫码后自己选工序，旧行为）")
+    void unboundArchiveServesEmptyArray() throws Exception {
+        when(workerSessionService.resolveIdentity(SESSION)).thenReturn(ZHANG);
+        User worker = new User();
+        worker.setId(ZHANG.workerId());
+        worker.setWorkerOperations("not-a-json-array");
+        when(workerAdminService.findOwnedWorker(ZHANG.workerId())).thenReturn(worker);
+
+        mockMvc.perform(get(URL).header(WorkerSessionService.SESSION_HEADER, SESSION))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.worker_operations.length()").value(0))
+                .andExpect(jsonPath("$.data.worker_operation").doesNotExist());
+    }
+
+    @Test
     @DisplayName("🔴 不下发任何权限：响应体没有 permissions / roles 键")
     void neverEmitsPermissionsOrRoles() throws Exception {
         when(workerSessionService.resolveIdentity(SESSION)).thenReturn(ZHANG);

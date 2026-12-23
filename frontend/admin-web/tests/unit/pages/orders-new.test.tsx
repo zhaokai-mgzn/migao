@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002
+// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079
 // OR-014（issue #3005 回滚 #2986）：下单加工项数量规则——per_meter→面料米数；per_set/fixed/per_area→1，
 // 商品数量变化联动重算；加工项行显示「名称+数量+金额」供对账，无数量输入框（数量由计价方式派生）
 // ⚠️ issue #5202（下单页数字输入框修「打不出 `0.`」）：改用保留原始文本的实现
@@ -2249,6 +2249,19 @@ describe('NewOrderPage', () => {
       fireEvent.change(logisticsType(), { target: { value: 'express' } })
       expect(options()).not.toContain('四季安物流')
       expect(options()).toContain('顺丰速运')
+    })
+
+    it('判据 ④d（#10357；#10371 改判）：下单页不录入收款方式，建单请求不带 paymentMethod 键', async () => {
+      await setupCurtain()
+      fillSize(0, '6.6', '2.6')
+      // 收款方式只在「确认付款」时选择（新增/修改订单不再重复录入）
+      expect(screen.queryByTestId('order-payment-method')).toBeNull()
+      expect(screen.queryByTestId('order-payment-method-remark')).toBeNull()
+      await fillCustomerAndSubmit()
+      await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
+      const payload = mockCreateOrder.mock.calls[0][0]
+      expect(payload).not.toHaveProperty('paymentMethod')
+      expect(payload).not.toHaveProperty('paymentMethodRemark')
     })
   })
 

@@ -199,6 +199,11 @@ class Sandbox:
         shutil.copy2(RELEASE_SCRIPT, self.root / "scripts" / "bmini-release.sh")
         shutil.copy2(CUT_RELEASE, self.root / "scripts" / "cut-release.sh")
         shutil.copy2(EXPERIENCE_SCRIPT, self.root / "scripts" / "bmini-experience.sh")
+        (self.root / "scripts" / "lib").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(
+            REPO_ROOT / "scripts" / "lib" / "deploy-machine-gate.sh",
+            self.root / "scripts" / "lib" / "deploy-machine-gate.sh",
+        )
         shutil.copy2(ASSERT_SCRIPT, self.root / "deploy" / "scripts" / "bmini-assert-dist.real.sh")
         (self.root / "deploy" / "scripts" / "bmini-assert-dist.sh").write_text(
             SPY_ASSERT, encoding="utf-8"

@@ -228,25 +228,31 @@ class ProductionSeedTemplateServiceTest {
                     .containsExactlyInAnyOrder("布帘", "布料", "纱帘", "帘头");
             // 规则表：工艺变体 **7**（原 10 条里 `craft='四爪钩'` 的 3 条随 issue #4365 退场 ——
             // 四爪钩是加工项/配件、不是工艺；存量库由 V135__retire_craft_sig_hook.sql 软删）
-            // + 特殊选项 16 + 加工项触发 3（issue #4577）+ 售卖方式 2（issue #7523）+ 计件系数档 1 = **29**（逐条按该租户工序库过滤）
+            // + 特殊选项 16 + 加工项触发 3（issue #4577）+ 定型 1（issue #10372）
+            // + 计件系数档 1 = **28**（逐条按该租户工序库过滤；售卖方式 2 条随 #10390 退场）
             ArgumentCaptor<com.migao.admin.entity.ProductionRouteRule> ruleCaptor =
                     ArgumentCaptor.forClass(com.migao.admin.entity.ProductionRouteRule.class);
-            verify(productionRouteRuleMapper, times(29)).insert(ruleCaptor.capture());
+            verify(productionRouteRuleMapper, times(28)).insert(ruleCaptor.capture());
+            assertThat(ruleCaptor.getAllValues())
+                    .allSatisfy(rule -> {
+                        assertThat(rule.getAfterOperation())
+                                .as("issue #9851：规则无锚点 ⇒ 播种不得写 after_operation").isNull();
+                        assertThat(rule.getPriority())
+                                .as("issue #9851：规则无优先级 ⇒ 播种不得写 priority").isNull();
+                    });
             assertThat(ruleCaptor.getAllValues().stream()
                     .filter(r -> "sales_form".equals(r.getTriggerKind()))
-                    .map(r -> r.getTriggerValue() + ":" + r.getAction() + ":" + r.getOperation()
-                            + "@" + r.getAfterOperation() + "#" + r.getPriority())
+                    .map(r -> r.getTriggerValue() + ":" + r.getAction() + ":" + r.getOperation())
                     .toList())
-                    .as("整卷布料单 = insert 出库 after 裁剪 → remove 裁剪（顺序敏感，#7523）")
-                    .containsExactly("full_roll:insert:出库@裁剪#270",
-                            "full_roll:remove:裁剪@null#280");
+                    .as("面料单只有裁剪（#10390）⇒ 不再种 full_roll → 出库 / remove 裁剪")
+                    .isEmpty();
             // 加工项触发规则逐值（与 V84 迁移 / backend/admin-api/src/main/resources/db/init/schema.sql 三源同值；`拼接`/`双眼皮` 不建行）
             assertThat(ruleCaptor.getAllValues().stream()
                     .filter(r -> "processing_item".equals(r.getTriggerKind()))
-                    .map(r -> r.getTriggerValue() + "→" + r.getOperation() + "@" + r.getAfterOperation())
+                    .map(r -> r.getTriggerValue() + "→" + r.getOperation())
                     .toList())
-                    .as("恰 3 条 processing_item 规则（花边/扣环/接高），`拼接`/`双眼皮` 刻意不建行")
-                    .containsExactly("花边→花边@三边", "扣环→扣环@三边", "接高→接高@精裁");
+                    .as("4 条 processing_item 规则（花边/扣环/接高 + issue #10372 定型），`拼接`/`双眼皮` 刻意不建行")
+                    .containsExactlyInAnyOrder("花边→花边", "扣环→扣环", "接高→接高", "定型→定型");
             // 旧两表**不再写入**（P2b 起它们已退场：活跃行由 V73 软删；#5245 A4 起**表已 DROP**
             // ⇒ 连可写入的对象都没有 —— 实体与 Mapper 已删，这条「不写」由编译期保证）
             verify(productionRoutingMapper, never()).insert(org.mockito.ArgumentMatchers.<ProductionRouting>any());
@@ -265,7 +271,7 @@ class ProductionSeedTemplateServiceTest {
                     .as("库口径仍是旧名：归一不得顺手改写落库数据（改了 ⇒ 迁移链终态对不上）")
                     .contains("精裁-布", "布三边", "布帘车被");
 
-            // ② 规则表里的工序名/锚点必须是**逻辑名**，且逐条等于**单一出处**静态入口的输出
+            // ② 规则表里的工序名必须是**逻辑名**，且逐条等于**单一出处**静态入口的输出
             ArgumentCaptor<com.migao.admin.entity.ProductionRouteRule> ruleCaptor =
                     ArgumentCaptor.forClass(com.migao.admin.entity.ProductionRouteRule.class);
             verify(productionRouteRuleMapper, atLeastOnce()).insert(ruleCaptor.capture());
@@ -274,35 +280,33 @@ class ProductionSeedTemplateServiceTest {
                 if (r.getOperation() != null) {
                     ruleOperations.add(r.getOperation());
                 }
-                if (r.getAfterOperation() != null) {
-                    ruleOperations.add(r.getAfterOperation());
-                }
+                // issue #9851：播种规则不再写锚点 / 优先级（历史列保持 null）
+                assertThat(r.getAfterOperation()).as("播种不得写 after_operation（无锚点）").isNull();
+                assertThat(r.getPriority()).as("播种不得写 priority（无优先级）").isNull();
             });
             assertThat(ruleOperations)
                     .as("规则工序名非空集（空集 ⇒ 本判据恒真 = 空断言；播种规则必带工序名）")
                     .isNotEmpty();
             assertThat(ruleOperations)
-                    .as("规则表里不得残留任何旧名（`精裁-布` / `布三边` 落进去 ⇒ 锚点在逻辑名序列里找不到）")
+                    .as("规则表里不得残留任何旧名（`精裁-布` / `布三边` 落进去 ⇒ 实例化按逻辑名解析不到）")
                     .doesNotContain("精裁-布", "布三边", "布帘车被");
 
-            // ③ 逐条等价：模板 JSON 的 16 条 option_routings 的 (工序名, 锚点) 是**旧名**，
+            // ③ 逐条等价：模板 JSON 的 16 条 option_routings 的工序名是**旧名**，
             //    播种后落库的必须是**静态入口**对同一原值的输出（本类若再抄一份表 ⇒ 两侧分叉 ⇒ 红）
             Map<String, String> expectedByOption = new LinkedHashMap<>();
             templateJson().path("option_routings").forEach(node -> {
                 expectedByOption.put(node.path("option_name").asText(),
                         ProductionOperationQueryService.logicalOperationName(
-                                node.path("operation_name").asText())
-                                + "|" + ProductionOperationQueryService.logicalOperationName(
-                                node.path("after_operation").asText()));
+                                node.path("operation_name").asText()));
             });
             assertThat(expectedByOption).as("模板 JSON 的 option_routings 恰 16 条").hasSize(16);
             Map<String, String> actualByOption = new LinkedHashMap<>();
             ruleCaptor.getAllValues().stream()
                     .filter(r -> "option".equals(r.getTriggerKind()) && "insert".equals(r.getAction()))
                     .forEach(r -> actualByOption.put(r.getTriggerValue(),
-                            r.getOperation() + "|" + r.getAfterOperation()));
+                            r.getOperation()));
             assertThat(actualByOption)
-                    .as("播种落库的规则（选项→工序名|锚点）== 静态入口对模板原值的输出 —— "
+                    .as("播种落库的规则（选项→工序名）== 静态入口对模板原值的输出 —— "
                             + "两条路径的归一只许有一个实现（issue #4637）")
                     .isEqualTo(expectedByOption);
         }

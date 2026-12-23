@@ -23,26 +23,6 @@
   ],
   "exceptions": [
     {
-      "file": "worker-h5-publish.yml",
-      "kind": "republish",
-      "cron": "23 18 * * *",
-      "pr": 5731,
-      "date": "2026-09-27",
-      "approved_by": "用户",
-      "why": "发布腿的**兜底触发面**（`FM-E17` 收口，issue #5707；用户 2026-09-27 逐字裁定 = 方案 A）。**为什么不是「无人值守删除」**：这条腿走的是**重发布**路径 —— 远端执行体只清空/覆盖**它自己的子目录**（`<静态根>/w/`），对静态根**不做** `--delete`/清空/`rm -rf`，且每次发布都在输出里留「父目录 `index.html` 哈希前后一致」的自证（不一致 ⇒ die）。四条判据逐条对应下面的三个锚 + `declared_in_pr`。",
-      "conditions": {
-        "1_non_destructive": "远端执行体的目标守卫 `assert_target_safe()` 拒绝「目标 == 静态根」，唯一允许的清理落在 `purge_target()` 里，且它被两条独立判据重复把关（目标非空 / 目标 != 静态根 / 目标在静态根之下）",
-        "2_idempotent": "先把目标子树收敛为空再整份 `cp -R` 拷入 ⇒ 同一输入连跑两次结果逐字节一致（脚本头部逐字写着该口径）",
-        "3_failure_visible": "发布后跑身份断言脚本：线上字节 != 本仓库产物 / 不是工人端 H5 ⇒ 该步判红（不是「200 就过」）；另有 `scripts/drift_audit.py::check_heartbeat()` 的停摆心跳兜底（阈值 3 天，🔴 但 `Drift Audit` 不在 required 集合 ⇒ **非阻断**，见覆盖边界第 3 条）",
-        "4_declared": "本 PR（#5731）在 PR body 里显式声明了「这是新增 schedule」并给出四条判据；本表的 `declared_in_pr` 登记该 PR。🔴 「PR body 里写了没有」判据读不到（纯静态、零网络）⇒ 覆盖边界第 4 条"
-      },
-      "non_destructive_anchor": "deploy/swas/h5-publish-remote.sh::purge_target",
-      "idempotency_anchor": "deploy/swas/h5-publish-remote.sh::幂等：连跑两次结果逐字节一致",
-      "self_proof_anchor": "deploy/swas/h5-publish-remote.sh::PARENT_INDEX_BEFORE_SHA256",
-      "declared_in_pr": 5731,
-      "identity_assertion": "deploy/scripts/worker-h5-verify-served.sh（发布后身份断言：线上确实是工人端 H5，而不是「200 就过」）"
-    },
-    {
       "file": "bmini-h5-publish.yml",
       "kind": "republish",
       "cron": "43 18 * * *",
@@ -74,7 +54,7 @@
     {
       "face": "「幂等」判不了实跑（只核幂等声明的锚）",
       "reason": "判据核的是「脚本头部那句幂等口径还在」+「锚指向的文件存在」⇒ 它不能证明「连跑两次真的逐字节一致」。行为级红证在别处（`tests/unit_ci_workflows/test_worker_h5_hosting.py` 用沙箱静态根实跑），本判据**不重复那份实现**（另造第二套 = 双真相源）。",
-      "recompute": "H5_PUBLISH_FROM_DIR=frontend/worker-h5 H5_STATIC_ROOT=/tmp/h5-sandbox bash 'deploy/swas/h5-publish-remote.sh'  # 连跑两次后 diff -r 两次的目标子树"
+      "recompute": "H5_PUBLISH_FROM_DIR=frontend/bmini-app/report-h5 H5_STATIC_ROOT=/tmp/h5-sandbox bash 'deploy/swas/h5-publish-remote.sh'  # 连跑两次后 diff -r 两次的目标子树"
     },
     {
       "face": "「失败可见」判不了「真的有人看」",

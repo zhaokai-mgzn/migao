@@ -43,7 +43,8 @@ LOCK=/tmp/migao-deploy.lock
 # 「等待部署锁超时」，不是构建/健康检查失败）。
 # ⇒ 1800s（30min）= 覆盖实测最慢单次部署 + 余量。同期抬高的三处预算必须一致：
 #   `deploy/scripts/swas-deploy-ci.sh` 的 `C_BUILD_DEPLOY_TIMEOUT_SECONDS`（= 锁等待 1800
-#   + 冷构**上界** 2400 + 余量 300 = 4500）与三条 workflow 的 job `timeout-minutes`（90min > 该预算）。
+#   + 冷构**上界** 2400 + 远端/轮询余量 600 = 4800；远端 RunCommand 上界 4500）与三条 workflow 的
+#   job `timeout-minutes`（90min > 该预算）。
 # 判据 = tests/unit_ci_workflows/test_swas_deploy_ci_hardening.py（等待下限 / 等得起 / 文案不误诊）。
 LOCK_WAIT_SECONDS=${SWAS_LOCK_WAIT_SECONDS:-1800}
 exec 9>"$LOCK"
@@ -135,6 +136,56 @@ case "$MIGAO_PUBLIC_DOMAIN" in
     exit 1
     ;;
 esac
+# 🔴 必须 export（issue #9884）：`docker compose` 的 `${MIGAO_PUBLIC_DOMAIN:-…}` 插值只读**进程环境**
+#    （读不到 `.env.admin-api`）。不 export 时测试机看起来一切正常（compose 缺省恰好也是 migaozn.com），
+#    而生产会静默回落到测试域 ⇒ 印在纸上的码全部指向测试服务器（纸不可重印）。
+export MIGAO_PUBLIC_DOMAIN
+
+# >>> printed-code-domain-assert（issue #9884；测试按这两行标记抽块真跑，勿删）
+# 印刷品二维码的基域必须与**站点域名**同源。
+#
+# 病（2026-12-15 生产现场）：水洗唛上的码是 `https://app.migaozn.com/s/<短码>` —— **测试域**
+#   （生产短码在测试库不存在 ⇒ `/s/<码>` 404 空体、无 Content-Type ⇒ 微信 iOS 弹「下载：(null)」）。
+# 根因：`migao.worker.short-link-base-url` 原先只有 Java `@Value` 的内联缺省（= 测试域），
+#   `application.yml` 里没有这个键、部署面 0 处设置 ⇒ 生产照缺省值印码，没有任何判据会变红。
+# 现在：`application.yml` 由 `MIGAO_PUBLIC_DOMAIN` 派生 ⇒ 本段断言**容器真的会拿到**它。两件事：
+#   ① compose 的 `admin-api.environment` 显式传这个键（`environment:` 优先级高于 `env_file` ⇒ 这就是容器真值；
+#      少了它，容器里只剩 application.yml 的缺省 = 测试域）；
+#   ② 本进程**已 export** 它（compose 的 `${VAR:-…}` 插值只读进程环境，读不到 env_file）——
+#      不 export 时测试机看起来一切正常（compose 缺省恰好也是 migaozn.com），生产则静默回落。
+# 🔴 不用 `docker compose config` 求值：那会让每一个跑 deploy.sh 的端到端夹具都要多实现一个子命令
+#    （59 条既有判据会一起红），而上面两条恰好覆盖了全部真实失效形态。
+# 三态：0 = 同源；1 = 键缺失 / 未 export / 与站点域名不一致（具名读数）；3 = 无法判定（compose 文件不在）。
+printed_code_domain_assert() {
+  local expected=${1:-} compose_file=${2:-docker-compose.yml} actual
+  if [ -z "$expected" ]; then
+    echo "  ❓ 无法判定印刷域：站点域名是空的（MIGAO_PUBLIC_DOMAIN）" >&2
+    return 3
+  fi
+  if [ ! -f "$compose_file" ]; then
+    echo "  ❓ 无法判定印刷域：盘上没有 ${compose_file}（本段跑在取配置之前？）" >&2
+    return 3
+  fi
+  if ! grep -q 'MIGAO_PUBLIC_DOMAIN:.*${MIGAO_PUBLIC_DOMAIN' "$compose_file"; then
+    echo "  ❌ ${compose_file} 没有把 MIGAO_PUBLIC_DOMAIN 传进 admin-api" >&2
+    echo "     后果：容器里只剩 application.yml 的缺省（测试域）⇒ 印出来的码把工人送到测试服务器（404 ⇒ 微信弹「下载：(null)」）" >&2
+    return 1
+  fi
+  if ! export -p | grep -q 'declare -x MIGAO_PUBLIC_DOMAIN='; then
+    echo "  ❌ MIGAO_PUBLIC_DOMAIN 没有 export（compose 的占位符插值只读进程环境，读不到 env_file）" >&2
+    echo "     后果：容器拿不到站点域名 ⇒ 回落测试域；而测试机**看不出来**（缺省恰好是 migaozn.com）" >&2
+    return 1
+  fi
+  actual=${MIGAO_PUBLIC_DOMAIN}
+  if [ "$actual" != "$expected" ]; then
+    echo "  ❌ MIGAO_PUBLIC_DOMAIN=${actual} ≠ 站点域名 ${expected}" >&2
+    echo "     后果：印刷品上的二维码会指向 https://app.${actual}" >&2
+    return 1
+  fi
+  echo "  ✅ 印刷域自证：MIGAO_PUBLIC_DOMAIN=${actual}（compose 已传进 admin-api）⇒ 纸上的码指向 https://app.${actual}"
+  return 0
+}
+# <<< printed-code-domain-assert
 
 # ══════════════════════════════════════════════════════════════════════════════
 # C′ 参数（issue #5814）：`BUILD_SERVICE=<admin-api|ai-agent|admin-web>`（空 = 走既有「拉镜像」路径）
@@ -255,7 +306,7 @@ config_ref_for_tag() {
 #    本单只在其上加两件事，**都不改那两条结论**：
 #    ① **把不可见的重试换成可见的**：curl 自带的 `--retry 3` 在脚本日志里**没有痕迹**（事故的一部分
 #       正是「参数面写了重试、到底有没有触发没人知道」）⇒ 换成显式轮次，每轮都打一行（含 `curl exit=`
-#       与本轮**收到多少字节**）。预算口径与 #6550 逐字相同：3 轮 × 900s + 2×5s = **2710s** < CI 4500s。
+#       与本轮**收到多少字节**）。预算口径与 #6550 逐字相同：3 轮 × 900s + 2×5s = **2710s** < CI 4800s。
 #       ⚠️ 因此**去掉** curl 自带的 `--retry 3/--retry-delay 5`（它同样是「从 0 重下」，只是不可见）：
 #          两者叠加会变成 3×4 次尝试 ⇒ 病态最坏 10800s，**打破 #6550 的预算契约**。
 #    ② 现盘配置的 ref 与本次目标相同 ⇒ **跳过整仓下载**（回滚腿不再被下载闸门一起挡住）。
@@ -281,11 +332,56 @@ config_reuse_on_disk() {
   return 1
 }
 
+# ── 源码包本机缓存（issue #10363）：同一 ref 的多服务发布只下 1 次整仓 ────────────
+# 背景（2026-12-21 生产实测）：bootstrap 为了取 deploy.sh 下载一次整仓 tar，deploy.sh 又为
+# 配置/构建下载一次 ⇒ 三服务发布 = 6 次（每次 45MB）。这里按 ref 缓存 tar：写临时名再 mv
+# （原子落盘）、读前 tar tzf 自证；bootstrap（deploy/scripts/swas-deploy-ci.sh）写/读同一路径。
+SRC_CACHE_DIR=${SRC_CACHE_DIR:-/opt/migao-deploy/.src-cache}
+SRC_CACHE_KEEP=${SRC_CACHE_KEEP:-3}
+src_cache_key() { printf '%s' "$1" | od -An -tx1 | tr -d ' \n'; }
+src_cache_file() { printf '%s/%s.tar.gz' "$SRC_CACHE_DIR" "$(src_cache_key "$1")"; }
+src_cache_prune() {
+  local keep=${SRC_CACHE_KEEP:-3} i=0 old
+  [ -d "$SRC_CACHE_DIR" ] || return 0
+  while IFS= read -r old; do
+    [ -n "$old" ] || continue
+    i=$((i + 1))
+    if [ "$i" -gt "$keep" ]; then rm -f "$old" || true; fi
+  done < <(ls -1t "$SRC_CACHE_DIR"/*.tar.gz 2>/dev/null || true)
+  return 0
+}
+src_cache_restore() {
+  local ref=$1 file
+  file=$(src_cache_file "$ref") || return 1
+  [ -s "$file" ] || return 1
+  if cp -f "$file" src.tar.gz 2>/dev/null && tar tzf src.tar.gz >/dev/null 2>&1; then
+    CONFIG_TARBALL_BYTES=$(wc -c < src.tar.gz | tr -d ' ')
+    echo "  ♻️ 源码包命中本机缓存（ref=${ref}，${CONFIG_TARBALL_BYTES} 字节）⇒ 跳过下载（issue #10363）"
+    return 0
+  fi
+  rm -f "$file" || true
+  return 1
+}
+src_cache_store() {
+  local ref=$1 file tmp
+  file=$(src_cache_file "$ref") || return 1
+  mkdir -p "$SRC_CACHE_DIR" || return 1
+  tmp=$(mktemp "$SRC_CACHE_DIR/.src.XXXXXX" 2>/dev/null) || return 1
+  if cp -f src.tar.gz "$tmp" && mv -f "$tmp" "$file"; then
+    src_cache_prune
+    return 0
+  fi
+  rm -f "$tmp" || true
+  return 1
+}
+
 # 取配置包：显式重试（每轮都在日志里出声）+ 每轮先删残包（#6551 ①）。
 # ⚠️ **不续传**（codeload 不支持 Range，#6550 实测）⇒ 每轮都是**完整的**一次下载，从 0 开始。
 # 成功 ⇒ 0；重试预算用尽 ⇒ 1（调用点 fail-closed，绝不回落 main 的配置）。
+# 先查本机缓存（issue #10363）：同 ref 只下一次；缓存坏 ⇒ 删掉并走原下载路径。
 config_fetch_tarball() {
   local try=0 rc=0 have=0
+  if src_cache_restore "$CONFIG_REF_RESOLVED"; then return 0; fi
   while [ "$try" -lt "$CONFIG_FETCH_ATTEMPTS" ]; do
     try=$((try + 1))
     # 残包不许跨轮留存：不能续传，留着只会让下一轮撞上 `Range:` ⇒ curl exit 33、零进展（#6550 ②）。
@@ -293,6 +389,11 @@ config_fetch_tarball() {
     echo "  ⏱ 第 ${try}/${CONFIG_FETCH_ATTEMPTS} 次取配置：单次上界 900s（#6550 实测 66.5MB ÷ 118~345KB/s ⇒ 需 193~565s）"
     if curl -fsSL --connect-timeout 15 --max-time 900 -o src.tar.gz "$CONFIG_TARBALL_BASE/$CONFIG_REF_RESOLVED"; then
       CONFIG_TARBALL_BYTES=$(wc -c < src.tar.gz | tr -d ' ')
+      if src_cache_store "$CONFIG_REF_RESOLVED"; then
+        echo "  ♻️ 源码包已写入本机缓存（ref=${CONFIG_REF_RESOLVED}；同 ref 的后续服务不再下载，issue #10363）"
+      else
+        echo "  ::warning::源码包本机缓存写入失败（不影响本次部署）"
+      fi
       return 0
     else
       rc=$?
@@ -945,9 +1046,9 @@ echo "== 1. 同步 repo 内 canonical compose + nginx 配置（ref=${CONFIG_REF_
 #   而整仓 tar.gz **66.5MB** ⇒ 需要 **565s(118KB/s) ~ 193s(345KB/s)**；
 #   120s 上限下**一次都没下完**（最好的一次 41.4MB/66.57MB，`curl: (28) … out of 66570829 bytes received`）
 #   ⇒ 部署中止，**连回滚腿也失败**（回滚同样要下这份归档）。
-#   900s 对实测最慢速率（565s）有 **1.6× 余量**，且必须 **< CI 侧单次尝试预算 4500s**
+#   900s 对实测最慢速率（565s）有 **1.6× 余量**，且必须 **< CI 侧单次尝试预算 4800s**
 #   （deploy/scripts/swas-deploy-ci.sh::C_BUILD_DEPLOY_TIMEOUT_SECONDS = 锁等待上界 1800 + 冷构建上界 2400 + 余量 300）。
-#   `--max-time` 是**每一次**尝试（含 `--retry` 的重试）的预算 ⇒ 病态最坏 3×900s+2×5s=2710s，仍在 4500s 之内。
+#   `--max-time` 是**每一次**尝试（含 `--retry` 的重试）的预算 ⇒ 病态最坏 3×900s+2×5s=2710s，仍在 4800s 之内。
 #   **佐证「瓶颈是 120s 上限、不是带宽不可用」**：同一份 66MB 在 bootstrap 段
 #   （deploy/scripts/swas-deploy-ci.sh::BOOTSTRAP，**不带 `--max-time`**）**实测下载成功** ——
 #   否则 `deploy.sh` 根本不会被执行、也就不会有下面这条报错。
@@ -1192,9 +1293,24 @@ fi
 echo "  ✅ nginx.conf 自证：server_name 含站点域名 ${MIGAO_PUBLIC_DOMAIN}"
 # <<< nginx-domain-assert
 
+# 印刷域自证（issue #9884）：admin-api 容器拿到的站点域名 == 本次部署的站点域名。
+# 与上面「nginx.conf 自证」是**同一件事的两个面**（页面由 server_name 决定，纸上的码由这个环境变量决定）；
+# 少了这一段，生产会**静默**把二维码印成测试域 —— 而那件事没有回滚入口（纸已缝在布上）。
+# 位置：**任何 `docker compose up` 之前**（之后调用等于错值已经进容器）。
+_printed_domain_rc=0
+printed_code_domain_assert "$MIGAO_PUBLIC_DOMAIN" docker-compose.yml || _printed_domain_rc=$?
+if [ "$_printed_domain_rc" -ne 0 ]; then
+  echo "  ❌ 印刷域断言未通过（rc=${_printed_domain_rc}）⇒ **中止部署**（issue #9884）"
+  echo "     旧容器保持不动，环境未受影响；修好 compose/环境变量后重跑本 tag 即可。"
+  exit 1
+fi
+
 # ── 1.3.1 微信「扫普通链接二维码打开小程序」校验文件落位（issue #8196）────────────
-# 微信后台生成的是一个**根下随机的 `<一串字符>.txt`**（文件名/内容都由微信给，仓库不编、不改）。
-# 它必须出现在 `https://app.migaozn.com/<名字>.txt` —— 也就是静态根的**根下**。
+# 微信后台生成的是一串随机 `<一串字符>.txt`（文件名/内容都由微信给，仓库不编、不改）：
+#   · **业务域名**的校验文件在静态根**根下**：`https://app.migaozn.com/<名字>.txt`；
+#   · **扫普通链接二维码**规则（前缀 `/s/`）的校验文件在规则前缀目录：
+#     `https://app.migaozn.com/s/<名字>.txt`（本次 issue #10022 补的第二个 URL）。
+# 两个 URL 都要能取到；同名同内容时本段把同一份文件**同时**落到根下与 `s/` 下。
 # 用户在微信后台下载后原样放进 `deploy/swas/wechat-verify/`（说明见该目录 README），本段负责落位。
 # 🔴 **必须放在取配置之后、C′ 构建之前**：源码树 `src/` 只在第 1 段存在（构建成功后按磁盘策略删掉，
 #    见 1.4 与 #5814）⇒ 放到 2.x 那一段时 `src/` 已不在，本段会永远「跳过」= 静默不落位。
@@ -1206,6 +1322,7 @@ echo "  ✅ nginx.conf 自证：server_name 含站点域名 ${MIGAO_PUBLIC_DOMAI
 # 任何跳过都**出声**且**不拖垮部署**（还没放文件是常态，不是故障）。
 # >>> wechat-verify
 MIGAO_VERIFY_STATIC_ROOT=${MIGAO_STATIC_ROOT:-/opt/migao-deploy/h5}
+MIGAO_VERIFY_S_DIR="${MIGAO_VERIFY_STATIC_ROOT}/s"
 MIGAO_VERIFY_SRC_DIR=${MIGAO_WECHAT_VERIFY_DIR:-}
 if [ -z "$MIGAO_VERIFY_SRC_DIR" ]; then
   # 默认取**本次解出来的源码树**（第 1 段的 `src/`）；从仓检出直接跑时退回 `deploy/…`。
@@ -1223,9 +1340,13 @@ elif [ ! -d "$MIGAO_VERIFY_STATIC_ROOT" ]; then
 else
   for _migao_verify_file in "$MIGAO_VERIFY_SRC_DIR"/*.txt; do
     [ -e "$_migao_verify_file" ] || continue
+    # 根下 = 业务域名校验；s/ 下 = 「扫普通链接二维码」规则前缀校验（issue #10022）。
+    # 只在确有文件时创建 s/；不删、不清空任何既有内容。
+    mkdir -p "$MIGAO_VERIFY_S_DIR"
     cp -f "$_migao_verify_file" "$MIGAO_VERIFY_STATIC_ROOT/$(basename "$_migao_verify_file")"
+    cp -f "$_migao_verify_file" "$MIGAO_VERIFY_S_DIR/$(basename "$_migao_verify_file")"
     MIGAO_VERIFY_COPIED=$((MIGAO_VERIFY_COPIED + 1))
-    echo "  微信校验文件：$(basename "$_migao_verify_file") → ${MIGAO_VERIFY_STATIC_ROOT}/"
+    echo "  微信校验文件：$(basename "$_migao_verify_file") → ${MIGAO_VERIFY_STATIC_ROOT}/ 与 ${MIGAO_VERIFY_S_DIR}/"
   done
   if [ "$MIGAO_VERIFY_COPIED" -eq 0 ]; then
     echo "  ℹ️ 微信校验文件：${MIGAO_VERIFY_SRC_DIR} 里还没有 *.txt（微信后台生成后原样放进来；**部署不受影响**）"
@@ -1276,6 +1397,19 @@ if [ -n "$BUILD_SERVICE" ] && [ -z "$LOCAL_IMAGE_REF" ]; then
     echo "❌ 源码包里找不到构建上下文/Dockerfile（src/${_df}）⇒ **中止**（tag=${TAG} 的源码树与该形态不同源）"
     exit 1
   fi
+  # ── BuildKit 守卫（issue #10363）：缺 buildx 时 Docker 29 会静默回落 legacy builder
+  #    ⇒ 构建缓存是 untagged 中间层、被部署后的 `docker image prune -f` 清掉 ⇒ 每轮冷构建。
+  #    这里 fail-closed：没有 buildx 就不构建、不动容器；CI 读 RETRYABLE=0 不自动重试。
+  if ! docker buildx version >/dev/null 2>&1; then
+    echo "ABORT_REASON=BUILDX_MISSING"
+    echo "RETRYABLE=0"
+    echo "::error::服务器侧构建需要 Docker Buildx（BuildKit），但本机 \`docker buildx version\` 失败。"
+    echo "   ⇒ 本次**未构建、未切换任何服务**（旧容器仍在服务）。"
+    echo "   ⇒ 修复：在服务器装 docker-buildx（如 \`apt-get install -y docker-buildx\`）后重跑；"
+    echo "     并确认 \`docker buildx version\` 可用（容器构建缓存依赖 BuildKit）。"
+    exit 1
+  fi
+  echo "  ✅ 构建守卫：docker buildx 可用（本次以 DOCKER_BUILDKIT=1 构建）"
   # ── 本地镜像 ref 由 **compose 自己求值**得出（唯一真相源，不在本脚本里重抄一遍）──────
   # 硬编码 `${ACR_REGISTRY}/ai-customer-service/<svc>:${IMAGE_TAG}` 会在有人改 compose 时**静默漂移**
   # ⇒ 表现为「构建成功但 compose 找不到该镜像 ⇒ 去 ACR pull 一个从未推送的 tag」。
@@ -1363,12 +1497,16 @@ if [ -n "$BUILD_SERVICE" ] && [ -z "$LOCAL_IMAGE_REF" ]; then
     # 服务器侧 `.env.build` 仍可显式覆盖。
     _build_args+=(--build-arg "NEXT_PUBLIC_SITE_DOMAIN=${NEXT_PUBLIC_SITE_DOMAIN:-${MIGAO_PUBLIC_DOMAIN}}")
   fi
+  # 构建前强制 BuildKit（放在 .env.build 之后：即使它写了 DOCKER_BUILDKIT=0 也以本处为准）。
+  export DOCKER_BUILDKIT=1
   echo "  构建命令：timeout ${BUILD_TIMEOUT_SECS} docker build -f ${_df} -t ${LOCAL_IMAGE_REF} ${_build_args[*]} src/${_ctx}"
   if timeout "$BUILD_TIMEOUT_SECS" docker build -f "src/$_df" -t "$LOCAL_IMAGE_REF" "${_build_args[@]}" "src/$_ctx"; then
     echo "  ✅ 本地构建完成：${LOCAL_IMAGE_REF}"
   else
     _rc=$?
     if [ "$_rc" = "124" ]; then
+      echo "ABORT_REASON=BUILD_TIMEOUT"
+      echo "RETRYABLE=0"
       echo "::error::**服务器侧构建超时**（rc=124，超过上界 ${BUILD_TIMEOUT_SECS}s）—— 镜像 ${LOCAL_IMAGE_REF} 未产出；"
       echo "::error::冷构建实测 1782s（apt 1100s + pip 675s）⇒ 超上界说明缓存已失效或网络劣化；请人工确认后复跑。"
     else
@@ -1462,8 +1600,9 @@ if [ -n "$BUILD_SERVICE" ] && [ -z "$LOCAL_IMAGE_REF" ]; then
     # ⚠️ 同上前置检查里的理由：**不逐字写出**被 test_swas_deploy_disk_retention.py 判红的那条命令形态。
     echo "     处置：回收 /opt/migao（2.2GB）/ 清掉所有未使用镜像（prune 的 all 档，约 2.4GB，**须先确认保留集**）/ 扩容"
   fi
-  # 构建完就把源码树删掉：它只被构建用了一次（配置已 cp 到 /opt/migao-deploy），
-  # 留着会让每次部署净增约 84MB 的常驻占用（实测该目录此前**从不清理**）。
+  # 构建完就把解包出来的源码树删掉：它只被构建用了一次（配置已 cp 到 /opt/migao-deploy），
+  # 留着会让每次部署净增约 84MB 的常驻占用。压缩包本身已在 `.src-cache/`（issue #10363，约 45MB）；
+  # 同 ref 的下一个服务会从缓存恢复，不再重复下载。
   # ⚠️ 只删本脚本自己解出来的 `src/` 与下载的 `src.tar.gz`（都在 /opt/migao-deploy 内），不碰别处。
   rm -rf src src.tar.gz
 fi
@@ -1505,7 +1644,9 @@ if [ -f .env.admin-api ] && ! grep -q '^WECHAT_KF_TOKEN=' .env.admin-api; then
     echo "WECHAT_KF_TOKEN=${_kf_token}"
     echo "WECHAT_KF_ENCODING_AES_KEY=${_kf_aeskey}"
     echo "WECHAT_KF_SECRET_MASTER_KEY=${_kf_master}"
-    grep -q '^WECHAT_KF_CALLBACK_URL=' .env.admin-api || echo 'WECHAT_KF_CALLBACK_URL=https://api.migaozn.com/api/kf/callback'
+    # 回调地址**必须跟站点域名走**（issue #9894）：写死测试域 ⇒ 生产自愈出来的接入页会让客户
+    # 把 `api.migaozn.com` 填进企微 ⇒ 顾客消息进测试服（跨环境数据泄漏）。
+    grep -q '^WECHAT_KF_CALLBACK_URL=' .env.admin-api || echo "WECHAT_KF_CALLBACK_URL=https://api.${MIGAO_PUBLIC_DOMAIN}/api/kf/callback"
   } >> .env.admin-api
   echo "  ✅ 自动补齐微信客服配置（ENABLED + Token + EncodingAESKey + 主密钥）——商户接入页即可复制"
 fi
@@ -2722,7 +2863,7 @@ if [ -n "$_migao_ai_llm" ]; then
   _migao_ai_status="${_migao_ai_status}LLM_API_KEY:set,"
 else
   echo "  ::warning::.env.ai-agent 缺 **LLM_API_KEY**（PRIMARY_API_KEY / VISION_API_KEY 都未设置）"
-  echo "     影响：主推理 + 视觉全部不可用（C 端米宝 / B 端黄金策 / 入驻 AI 甄别都会失败）"
+  echo "     影响：主推理 + 视觉全部不可用（C 端米宝 / B 端生意管家 / 入驻 AI 甄别都会失败）"
   echo "     补法：在服务器 ${MIGAO_AI_ENV_FILE} 追加 PRIMARY_API_KEY=<DeepSeek key>（或 VISION_API_KEY=<同一把 key>）"
   _migao_ai_missing=$((_migao_ai_missing + 1))
   _migao_ai_status="${_migao_ai_status}LLM_API_KEY:missing,"

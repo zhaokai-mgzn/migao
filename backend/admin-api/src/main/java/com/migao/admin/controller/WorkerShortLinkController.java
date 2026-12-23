@@ -1,6 +1,7 @@
 package com.migao.admin.controller;
 
 import com.migao.admin.entity.ProcessingSetPartToken;
+import com.migao.admin.service.PrintedCodeFallback;
 import com.migao.admin.service.WorkerShortLinkService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,6 +58,7 @@ import java.util.Map;
 public class WorkerShortLinkController {
 
     private final WorkerShortLinkService workerShortLinkService;
+    private final PrintedCodeFallback printedCodeFallback;
 
     /**
      * 短码 ⇒ 302 报工页。
@@ -70,6 +72,10 @@ public class WorkerShortLinkController {
     public ResponseEntity<Void> resolve(@PathVariable String shortCode) {
         ProcessingSetPartToken row = workerShortLinkService.resolve(shortCode);
         if (row == null) {
+            String fallback = printedCodeFallback.fallbackLocation("s", shortCode);
+            if (fallback != null) {
+                return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(fallback)).build();
+            }
             return ResponseEntity.notFound().build();
         }
         if (!StringUtils.hasText(row.getToken())) {

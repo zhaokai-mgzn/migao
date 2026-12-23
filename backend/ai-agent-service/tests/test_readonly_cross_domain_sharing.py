@@ -76,14 +76,14 @@ def _family_cfgs(cfg) -> list:
 
 #: 🔴 **#5247 孤儿台账**（键 = Skill 名，值 = 退场理由）：注册表里**声明了 persona、
 #: 却不在该 persona 的 `AgentConfig.skill_names` 里**的 Skill。
-#: #5247 把 `settings` 从 `mibao.py` 的 `skill_names` 移出（B 端黄金策只读化：它绑的两把
+#: #5247 把 `settings` 从 `mibao.py` 的 `skill_names` 移出（B 端生意管家只读化：它绑的两把
 #: `settings_manage` / `notification_manage` 都是写工具），但配置文件与注册关系**保留**
 #: ⇒ 两个来源在「工具集」上必然分叉。
 #: 台账由 `test_persona_family_agrees_with_agent_config_reachability` 机械校验：
 #: 理由必须非空、且与实际孤儿集**双向相等**（新增孤儿 ⇒ 红；陈旧条目 ⇒ 红）。
 _ORPHANED_SKILLS: dict = {
     "settings": (
-        "issue #5247：B 端黄金策只读化 —— 该 Skill 只绑写工具（settings_manage / "
+        "issue #5247：B 端生意管家只读化 —— 该 Skill 只绑写工具（settings_manage / "
         "notification_manage），已从 mibao 的 skill_names 移出；配置与注册关系保留"
         "（类文件不删、C 端绑定不受影响）"
     ),
@@ -259,7 +259,7 @@ class TestPersonaBoundaryIsHard:
         （批次余量 / 剩余量分布 / 省料度量；声明 `product:list` ⇒ C 端恒不可达，
         且批次成本与省料金额是内部口径）⇒ 6 → **7**。
 
-        🔴 **2026-09-24 改判（issue #5247 进场，实测；B 端黄金策只读化，用户裁定 2026-09-23）**：
+        🔴 **2026-09-24 改判（issue #5247 进场，实测；B 端生意管家只读化，用户裁定 2026-09-23）**：
         7 → **20**，两个来源都是本单的正面事实（不是口径漂移）：
         ① **8 把写工具收窄为只读**（写 action 删除 + `read_only = True`）⇒ 它们从"B 端写工具"
            变成"B 端专属只读工具"，**全部进场**：`after_sales_manage` / `category_manage` /
@@ -397,7 +397,7 @@ class TestPersonaBoundaryIsHard:
 
         🔴 **issue #5247 改判（不是放宽：把分叉显式化，且台账双向相等）**：本单把
         `settings` 从 `mibao.py` 的 `skill_names` 里移出（它只绑写工具，B 端只读化后无理由留在
-        黄金策的可达集），但**注册关系与配置文件保留** ⇒ 两个来源在"工具集"上必然分叉。
+        生意管家的可达集），但**注册关系与配置文件保留** ⇒ 两个来源在"工具集"上必然分叉。
         判据仍然成立、且**比原来更严**：分叉只允许发生在 `_ORPHANED_SKILLS` 逐条登记的
         Skill 上，且台账与实际孤儿集**双向相等** ——
         ① 新增孤儿（有人再摘掉一个 Skill）⇒ 红（原来也会红）；

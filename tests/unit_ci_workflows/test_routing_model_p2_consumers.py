@@ -570,8 +570,8 @@ def _craft_rule_drift(java_rows, py_rules) -> list:
         errors.append(f"工艺规则条数漂移：Java 播种 = {len(java_rows)} 条，真值源 = {len(py_rules)} 条"
                       "（两侧必须条数一致 —— 少一条 = 新租户少一道条件工序）")
     if [tuple(r) for r in java_rows] != py_rules:
-        errors.append("工艺变体规则漂移（触发值/部位限定/动作/工序/锚点）—— "
-                      "新租户会插错工序或锚点落空 ⇒ 条件工序静默追加末尾（顺序错）")
+        errors.append("工艺变体规则漂移（触发值/部位限定/动作/工序）—— "
+                      "新租户会少工序或做/不做判断错（issue #9851 起无锚点）")
     return errors
 
 
@@ -605,7 +605,6 @@ def test_seed_service_craft_rules_match_truth_source():
             "NULL" if rule.get("position") is None else rule["position"],
             rule["action"],
             rule["operation"],
-            "NULL" if rule["after_operation"] is None else rule["after_operation"],
         ))
 
     errors = _craft_rule_drift(rows, craft_rules)
@@ -614,15 +613,15 @@ def test_seed_service_craft_rules_match_truth_source():
 
 def test_craft_rules_guard_detects_injected_regression():
     """注入式自证（issue #4365）：退休行加回任一侧 / 单侧少一条 / 值漂移 ⇒ `_craft_rule_drift` 必非空。"""
-    base = [("韩褶", "NULL", "insert", "韩褶", "三边")]
+    base = [("韩褶", "NULL", "insert", "韩褶")]
     assert _craft_rule_drift(base, list(base)) == [], "合规输入被误判 ⇒ 判据不可信"
-    sig_hook_row = ("四爪钩", "NULL", "insert", "上车布", "三边")
+    sig_hook_row = ("四爪钩", "NULL", "insert", "上车布")
     assert _craft_rule_drift(base + [sig_hook_row], list(base)), \
         "Java 侧把四爪钩退休行加回来未被识别 ⇒ 判据是空断言"
     assert _craft_rule_drift(list(base), base + [sig_hook_row]), \
         "真值源侧把四爪钩退休行加回来未被识别 ⇒ 判据是空断言"
     assert _craft_rule_drift([], base), "单侧少一条未被识别 ⇒ 判据是空断言"
-    assert _craft_rule_drift(list(base), [("韩褶", "NULL", "insert", "上车布", "三边")]), \
+    assert _craft_rule_drift(list(base), [("韩褶", "NULL", "insert", "上车布")]), \
         "值漂移未被识别 ⇒ 逐值比对是空断言"
 
 
