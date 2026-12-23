@@ -78,7 +78,7 @@ def fixture_cu_003() -> dict:
     `customer_index`）—— 本夹具**刻意保留修前形态**以维持判据的判别力（新形态的回归
     由 `test_concurrent_fix_shapes_pass` 锁定）。
 
-    ⚠️ 工具槽已**重新锚定**（#5247，用户裁定 2026-09-23「B 端黄金策只读化」；#5302 收口时
+    ⚠️ 工具槽已**重新锚定**（#5247，用户裁定 2026-09-23「B 端生意管家只读化」；#5302 收口时
     统一到 `order_create`）：原载荷的 `customer_manage(action=add_tag)` 已随本次只读化
     **从源码删除写 action**（现只剩 list/detail/list_tags）⇒ 它不再是写工具，本夹具承载的
     `CASE-TRUST-NO-EFFECT-ASSERTION` / `CASE-TRUST-PRECLEAN-TARGET-UNRESOLVABLE`
@@ -109,7 +109,7 @@ def fixture_cu_003() -> dict:
 
 
 def fixture_pg_013() -> dict:
-    """PG-013「黄金策加工单 LLM 行为」—— 散文禁令承载关键判据（#3833）。
+    """PG-013「生意管家加工单 LLM 行为」—— 散文禁令承载关键判据（#3833）。
 
     载荷取自 `.github/cases/processing-order.yml` 的 PG-013 **报缺陷当时的形态**
     （2026-09-12 新增版本）：
@@ -128,7 +128,7 @@ def fixture_pg_013() -> dict:
     换用在册写工具 `order_manage`（同为订单域 WRITE|DESTRUCTIVE），**缺陷形态不变**
     （只证明「调用了」+ 全程禁令 + 无自清理 + 无前置自断言）。
 
-    ⚠️ **再次重新锚定**（#5247，用户裁定 2026-09-23「B 端黄金策只读化」）：`order_manage`
+    ⚠️ **再次重新锚定**（#5247，用户裁定 2026-09-23「B 端生意管家只读化」）：`order_manage`
     已从 B 端全部 skill 解绑 ⇒ 连 C 端也没绑定 ⇒ **两侧工具集都不可达**（= 幽灵写工具，
     判据从「真实可达」退化成「曾经可达」）⇒ 它从 `WRITE_TOOLS` 移出后，上面那段 #4010/A13
     的失效形态**原样复发**（本夹具承载的四条规则同时落空）。改用**当前可达**的整工具写
@@ -138,7 +138,7 @@ def fixture_pg_013() -> dict:
     """
     return {
         "id": "PG-013",
-        "title": "黄金策加工单 LLM 行为：查询含加工项订单 → 生成加工单（真实对话）",
+        "title": "生意管家加工单 LLM 行为：查询含加工项订单 → 生成加工单（真实对话）",
         "expectations": [{"tool": "order_query"}, {"tool": "order_create"}],
         "required_args": [{"tool": "order_create",
                            "fields": ["items[].processing_info.sellingMethod"]}],
@@ -220,7 +220,7 @@ def fixture_ch_016() -> dict:
 def fixture_single_leg_unmarked() -> dict:
     """单端（纯米宝工具集）用例缺 persona 标注 —— 跨腿窄跑必红（#3822）。
 
-    工具集 `{curtain_calc}` ⊆ `eval_case_filter.XIAOBU_TOOLS`（黄金策工具集无 curtain_calc）。
+    工具集 `{curtain_calc}` ⊆ `eval_case_filter.XIAOBU_TOOLS`（生意管家工具集无 curtain_calc）。
     """
     return {
         "id": "FAKE-PR-999",
@@ -247,8 +247,8 @@ def fixture_shared_tool_unmarked() -> dict:
     工具」这一前提不变，判别力不变。
 
     ⇒ 判据**必须不报**：它若报，消红的省事写法就是 `persona: xiaobu`，而
-    `render_cases.filter_by_persona` 跑黄金策腿时会跳过 `persona == "xiaobu"`
-    ⇒ **真实黄金策用例被静默移出黄金策腿**（全量跑不会有任何红）。
+    `render_cases.filter_by_persona` 跑生意管家腿时会跳过 `persona == "xiaobu"`
+    ⇒ **真实生意管家用例被静默移出生意管家腿**（全量跑不会有任何红）。
     """
     return {
         "id": "FAKE-OR-008",
@@ -355,7 +355,7 @@ def effect_declared_write_tools(case: dict) -> list[tuple[str, dict]]:
 # `WRITE_TOOLS` 移除它（A13 的修复）之后，用它当写工具的夹具会**静默失去判别力**
 # （「写用例」相关规则不再命中，负例断言变成恒真）。
 #
-# ⚠️ 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）**再次重新锚定**：
+# ⚠️ 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）**再次重新锚定**：
 # `order_manage` / `product_manage` / `product_update` / `sku_update` /
 # `processing_order_generate` / `processing_order_update` 已从 B 端全部 skill 解绑
 # （`WRITE_TOOLS` 里只剩 C 端两个），`customer_manage(action=add_tag)` 的写 action 已从
@@ -1241,7 +1241,7 @@ class TestReferenceFreshness:
 class TestNoFalsePositivesOnCorrectShapes:
     """假红与假绿同属「断言可信度」缺陷 —— 判据必须对**正确形态**保持沉默。
 
-    ⚠️ 本类夹具的写工具槽已**重新锚定**（#5247，用户裁定 2026-09-23「B 端黄金策只读化」）：
+    ⚠️ 本类夹具的写工具槽已**重新锚定**（#5247，用户裁定 2026-09-23「B 端生意管家只读化」）：
     原用的 `customer_manage(action=add_tag)` / `sku_update` / `order_manage` 都不再是
     **可达写工具**（前者写 action 已从源码删除，后两者已从 B 端全部 skill 解绑）⇒
     「写/读」两侧的判别力都会落空（负例断言变恒真、正例断言变空跑）。
@@ -1443,7 +1443,7 @@ class TestNoFalsePositivesOnCorrectShapes:
             '        any_of: ["无加工项", "无法生成加工单"]\n'
         )
         pg013 = {
-            "id": "PG-013", "title": "黄金策加工单 LLM 行为",
+            "id": "PG-013", "title": "生意管家加工单 LLM 行为",
             "expectations": [{"tool": "order_query"}, {"tool": "order_create"}],
             "must_succeed": [{"tool": "order_create"}],
             "precondition": "库里存在订单 EVAL-MB-ORD-0002（已确认且含加工项）",
@@ -1497,7 +1497,7 @@ class TestNoFalsePositivesOnCorrectShapes:
 
         红证：改前 `judge_case(fixture_shared_tool_unmarked())` 报
         `CASE-TRUST-SINGLE-LEG-NO-PERSONA`（假阳性）⇒ 照它反推 `persona: xiaobu`
-        会把真实黄金策用例静默移出黄金策腿。
+        会把真实生意管家用例静默移出生意管家腿。
         """
         case = fixture_shared_tool_unmarked()
         assert not tax.is_single_leg_by_toolset(case), (
@@ -1575,29 +1575,29 @@ class TestDegenerateGuardRails:
             )
 
     def test_mibao_toolset_truth_loaded(self):
-        """黄金策工具集真值必须加载成功（#4356）。
+        """生意管家工具集真值必须加载成功（#4356）。
 
-        为什么：收紧后的判据 = 「米宝腿跑得动 ∧ 黄金策腿跑不动」—— 黄金策真值缺失时
+        为什么：收紧后的判据 = 「米宝腿跑得动 ∧ 生意管家腿跑不动」—— 生意管家真值缺失时
         整个判据会退化成旧形态（假阳性回流），而这**不会有任何东西变红**。
         故这里做上界/下界双向守卫：真值非空、规模够、且两端**确实相交**
         （若哪天不再相交，本判据的收紧就成了空操作 ⇒ 必须有人重新评估）。
         """
         assert tax.MIBAO_TOOLSET_SOURCE == "eval_case_filter.mibao_real_toolset"
         assert tax._MIBAO_TOOLS, (
-            "黄金策工具集未加载 ⇒ 判据退化成旧形态（共享工具用例重新被判成单端）"
+            "生意管家工具集未加载 ⇒ 判据退化成旧形态（共享工具用例重新被判成单端）"
         )
         assert len(tax._MIBAO_TOOLS) >= 25, (
-            f"黄金策工具集只解析出 {len(tax._MIBAO_TOOLS)} 个，判据疑似空转"
+            f"生意管家工具集只解析出 {len(tax._MIBAO_TOOLS)} 个，判据疑似空转"
         )
         shared = set(tax._XIAOBU_TOOLS) & set(tax._MIBAO_TOOLS)
         assert shared, (
-            "两端工具集不再相交 ⇒ 「⊆ 米宝 ∧ ⊄ 黄金策」与旧判据等价（收紧成空操作）"
+            "两端工具集不再相交 ⇒ 「⊆ 米宝 ∧ ⊄ 生意管家」与旧判据等价（收紧成空操作）"
         )
 
     def test_predicate_never_contradicts_mibao_annotation(self):
         """库级前提守卫：判据声称「只可能是米宝」的用例，不得已标注 `persona: mibao`（#4356）。
 
-        这是把**假前提**变成可红判据：旧判据隐含「黄金策工具集与米宝工具集不相交」，
+        这是把**假前提**变成可红判据：旧判据隐含「生意管家工具集与米宝工具集不相交」，
         而实测两端共享 7 个工具 ⇒ 库内一批 `persona: mibao` 的用例被同一判据判成
         「只可能是米宝」（改前 @74f8d5ff 实测 21 条，含 `OR-008`/`OR-010`）——
         判据与**同库标注**自相矛盾，而规则 d 只查「标注存在」，矛盾永远不变红。
@@ -1612,7 +1612,7 @@ class TestDegenerateGuardRails:
         )
 
     def test_predicate_still_flags_real_single_leg_cases(self):
-        """判别力未失：真·单端用例（工具集 ⊄ 黄金策）**仍**被判单端（#4356）。
+        """判别力未失：真·单端用例（工具集 ⊄ 生意管家）**仍**被判单端（#4356）。
 
         防「为消账本把判据削成恒假」—— 收紧后现库仍有真阳性（@74f8d5ff 实测 16 条，
         全部已标 `persona: xiaobu`），故给下界守卫。
@@ -1634,7 +1634,7 @@ class TestDegenerateGuardRails:
         当前该形态的活例是 `human_handoff`（用户裁定 2026-09-19 退场、注册行已注释、
         类文件仍在）。
 
-        ⚠️ 2026-09-24（#5247，B 端黄金策只读化）：该形态的**新活例**是 6 个已从 B 端解绑的
+        ⚠️ 2026-09-24（#5247，B 端生意管家只读化）：该形态的**新活例**是 6 个已从 B 端解绑的
         写工具（`order_manage` / `product_manage` / `product_update` / `sku_update` /
         `processing_order_generate` / `processing_order_update`）—— 工具类与注册行仍在、
         但两侧工具集都不可达、C 端也没绑定 ⇒ 必须从 `WRITE_TOOLS` 移出（本次已移出，
@@ -1646,7 +1646,7 @@ class TestDegenerateGuardRails:
         「工具真实可达」悄悄变成「曾经可达」。**本表是判据源，不是历史档案。**
 
         真值来源：`tests/agent_eval/eval_case_filter.py`（零第三方依赖，CI helper job
-        与覆盖体检共用）—— `mibao_real_toolset()` 解析黄金策 skill 源码的 `*_TOOLS`，
+        与覆盖体检共用）—— `mibao_real_toolset()` 解析生意管家 skill 源码的 `*_TOOLS`，
         `XIAOBU_TOOLS` 是米宝侧真值，二者并集 = `scripts/case_coverage.py::registered_tools()`
         的「两端注册表并集」，也是**用例能断言到的工具全集**。不复制清单（复制 = 双源漂移）。
         """
@@ -3638,7 +3638,7 @@ class TestDictFormOrWriteVisibility:
         🔴 **2026-10-16 重新锚定（issue #7048 P1 · 项 B）—— 判据面换锚，不是放宽**：
         这三条（`AS-003` / `AS-005` / `CH-009`）原是 #3778 第一批的唯一坐标，其写身份来自
         **`expectations` 里的 ` or ` 分支**。按用户 2026-10-16「能力边界 终版」
-        （**创建订单 / 其他单据类 ❌**、射程 = B 端黄金策），写分支**已从 `expectations` 移除**
+        （**创建订单 / 其他单据类 ❌**、射程 = B 端生意管家），写分支**已从 `expectations` 移除**
         ⇒ 再用 `tax.write_expectations`（只读期望面）现算就得到空集、本条会把**正确**的重锚判红。
         换锚后的定义（与本文件的 `effect_declared_write_tools()` 同一份实现）：
         **声明了「某写工具必须成功」**（效果层 `must_succeed[<写工具>, only_if_called]`）**也算写用例**

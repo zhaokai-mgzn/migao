@@ -1,4 +1,4 @@
-# case_ids: PP-010, PG-018
+# case_ids: PP-010, PG-018, PG-091
 """工序路线模型 v2 真值源（issue #4427 = 母单 #4423 的 P1/3）—— **去部位化后的冻结基线**。
 
 ## 🔴 本文件在 issue #4937 换过一次基线（照实登记）
@@ -68,8 +68,16 @@ CRAFTS = ("韩褶", "打孔", "穿杆", "平幔")
 LEGACY_ROUTING_CRAFTS = ("韩褶", "打孔", "四爪钩", "穿杆", "平幔")
 
 # ── ① 主线 ──
-#: 窗帘主线（落库的 **10** 道；`打包` 由 issue #4529 插在 `外帘打卷` 与 `外帘装袋` 之间）。
-MAINLINE = ["精裁", "三边", "熨烫", "定型", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]
+#: 窗帘主线（落库的 **9** 道；`打包` 由 issue #4529 插在 `外帘打卷` 与 `外帘装袋` 之间；
+#: 定型由 issue #10372 改为 `加工项=定型` 触发，不再在主线）。
+MAINLINE = ["精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]
+
+def test_dingxing_is_not_in_the_default_mainline():
+    """用户 2026-12-21 裁定：定型不应默认出现在主线，只通过 `加工项=定型` 触发。"""
+    assert "定型" not in MAINLINE
+    assert "定型" not in build_route_v2({"curtain_type": "布帘", "craft": "韩褶"})
+    assert "定型" not in build_route_v2({"curtain_type": "纱帘", "craft": "打孔"})
+
 
 #: 🔴 **部位限定（issue #4962 加回）**：规则种子里**唯一**一条带 `position` 的是
 #: `韩褶 → insert 上车布`（`position='布帘'`）⇒ **只有「布帘」**的韩褶路线带 `上车布`。
@@ -81,12 +89,12 @@ POSITION_LIMIT_RULE = ("craft", "韩褶", "insert", "上车布", POSITION_LIMIT_
 # ── ② 冻结序列（#4937 部位无关基线 ∩ #4962 部位限定规则）──
 #: **布帘列**的冻结序列（= `position` 为空的规则 + 那唯一一条 `position='布帘'` 的规则）。
 EXPECTED_BY_CRAFT = {
-    "韩褶": ["精裁", "三边", "韩褶", "上车布", "熨烫", "定型", "复烫", "车被",
+    "韩褶": ["精裁", "三边", "韩褶", "上车布", "熨烫", "复烫", "车被",
              "外帘打卷", "打包", "外帘装袋", "外帘发货"],
-    "打孔": ["精裁", "三边", "打孔", "熨烫", "定型", "复烫", "车被",
+    "打孔": ["精裁", "三边", "打孔", "熨烫", "复烫", "车被",
              "外帘打卷", "打包", "外帘装袋", "外帘发货"],
     "穿杆": ["精裁", "三边", "熨烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"],
-    "平幔": ["精裁", "三边", "帘头制作", "熨烫", "定型", "车被",
+    "平幔": ["精裁", "三边", "帘头制作", "熨烫", "车被",
              "外帘打卷", "打包", "外帘装袋", "外帘发货"],
 }
 
@@ -113,22 +121,21 @@ EXPECTED_REBUILT = {(ct, craft): _expected_for(ct, craft)
                     for ct in CURTAIN_TYPES for craft in EXPECTED_BY_CRAFT}
 
 #: 道数**逐条硬编码**（不从上面的序列推导 —— 独立判据才有判别力）。
-#: 唯一分叉 = `韩褶`（布帘 12 / 非布帘 11，差的正是部位限定的那条 `上车布`）。
+#: 唯一分叉 = `韩褶`（布帘 11 / 非布帘 10，差的正是部位限定的那条 `上车布`）。
 EXPECTED_COUNTS = {
-    ("布帘", "韩褶"): 12, ("布帘", "打孔"): 11,
-    ("布帘", "穿杆"): 8, ("布帘", "平幔"): 10,
-    ("纱帘", "韩褶"): 11, ("纱帘", "打孔"): 11,
-    ("纱帘", "穿杆"): 8, ("纱帘", "平幔"): 10,
-    ("帘头", "韩褶"): 11, ("帘头", "打孔"): 11,
-    ("帘头", "穿杆"): 8, ("帘头", "平幔"): 10,
+    ("布帘", "韩褶"): 11, ("布帘", "打孔"): 10,
+    ("布帘", "穿杆"): 8, ("布帘", "平幔"): 9,
+    ("纱帘", "韩褶"): 10, ("纱帘", "打孔"): 10,
+    ("纱帘", "穿杆"): 8, ("纱帘", "平幔"): 9,
+    ("帘头", "韩褶"): 10, ("帘头", "打孔"): 10,
+    ("帘头", "穿杆"): 8, ("帘头", "平幔"): 9,
 }
-#: 布料单（`saleForm=布料`）走**独立主线**（「产品形态」分支，与部位维无关）。
-#: 🔴 **issue #4952 口径改判**：字面量已从 `配料 → 打包`（V88 之前的旧口径）改为
-#: `裁剪 → 打包` —— 与 `V88__retire_material_prep_and_fabric_position.sql` ③ /
-#: `V89__backfill_fabric_seed_for_existing_tenants.sql` ③ / `backend/admin-api/src/main/resources/db/init/schema.sql` /
-#: Java 开租播种 `ProductionSeedTemplateService.FABRIC_MAINLINE_STEPS` **四处同值**。
-#: ⇒ 三源收敛守卫不再需要「口径折算」（`_as_truth_caliber` 已随本单删除，改为逐字直比）。
-FABRIC_EXPECTED = ["裁剪", "打包"]
+#: 面料单（`saleForm=布料`）走**独立主线**（「产品形态」分支，与部位维无关）。
+#: 🔴 **issue #10390 口径改判**（用户 2026-12-22 裁定「面料单工序是单独的，只有裁剪一道工序」）：
+#: 字面量从 `裁剪 → 打包`（#4952）改为 `裁剪`（整卷 / 散剪一致，不消费任何条件规则）——
+#: 与 `V257__fabric_cut_only.sql` / `schema.sql` / Java 开租播种
+#: `ProductionSeedTemplateService.FABRIC_MAINLINE_STEPS` **四处同值**。
+FABRIC_EXPECTED = ["裁剪"]
 
 # ── ③ 逻辑工序名映射（35 → 28）：7 组部位变体 + 去后缀/无后缀者 ──
 VARIANT_GROUPS = {
@@ -238,7 +245,7 @@ class TestPositionFreeRebuild:
 
     @pytest.mark.parametrize("curtain_type,craft", sorted(EXPECTED_REBUILT))
     def test_rebuild_sequence_length(self, curtain_type, craft):
-        """道数逐条钉死（布帘 12/11/8/10；非布帘的韩褶少一道 = 部位限定的 `上车布`）。"""
+        """道数逐条钉死（布帘 11/10/8/9；非布帘的韩褶少一道 = 部位限定的 `上车布`）。"""
         got = build_route_v2({"curtain_type": curtain_type, "craft": craft})
         assert len(got) == EXPECTED_COUNTS[(curtain_type, craft)], (
             f"{curtain_type}×{craft} 道数 {len(got)} ≠ {EXPECTED_COUNTS[(curtain_type, craft)]}")
@@ -313,20 +320,19 @@ class TestPositionFreeRebuild:
                 f"（该值已退场 ⇒ 只应是主线；若这里变了，说明有规则被加回来）")
 
     def test_fabric_route_starts_from_the_fabric_mainline(self):
-        """布料单（`saleForm=布料`）的**主线基底** = `FABRIC_MAINLINE_STEPS`（产品形态分支）。
+        """布料单（`saleForm=布料`）的**路线** = `FABRIC_MAINLINE_STEPS`（产品形态分支，issue #10390）。
 
-        ⚠️ 工艺规则**照旧应用**（它们是「工艺」维的，与帘种/部位无关 —— 用户裁定的语义正是
-        「部位不再参与取路」，不是「规则不生效」）。所以判据落在**包裹关系**上：
-        结果必须**以布料主线为子序列**（顺序保持），而不是「等于布料主线」。
+        🔴 面料单独立路线、**不消费任何条件规则**（工艺 / 选项 / 加工项 / 售卖方式都不作用于它）
+        ⇒ 判据是「带任何触发维都必须**恰好等于** `["裁剪"]`」。
         """
         for craft in CRAFTS:
             got = build_route_v2({"curtain_type": "布料", "craft": craft})
-            assert self._is_subsequence(FABRIC_EXPECTED, got), (
-                f"布料单 × {craft} 的序列 = {got}，未以布料主线 `{FABRIC_EXPECTED}` 为子序列 ⇒ "
-                f"主线基底被换成了窗帘主线（产品形态分支失效）")
+            assert got == FABRIC_EXPECTED, (
+                f"布料单 × {craft} 的序列 = {got}，期望恰为面料主线 `{FABRIC_EXPECTED}` ⇒ "
+                f"面料单被成品帘规则/主线污染")
         # `穿杆` 没有 insert 规则（只有两条 remove，且布料主线里没有那两道）
         assert build_route_v2({"curtain_type": "布料", "craft": "穿杆"}) == FABRIC_EXPECTED, (
-            "布料单 × 穿杆 应恰好等于布料主线（该工艺无 insert 规则）")
+            "布料单 × 穿杆 应恰好等于面料主线（该工艺无 insert 规则）")
 
     @staticmethod
     def _is_subsequence(needle, haystack) -> bool:
@@ -448,8 +454,8 @@ class TestPositionPrices:
             assert rule["after_operation"] is None or rule["after_operation"] in logical_set, \
                 f"规则锚点不是逻辑工序名：{rule}"
 
-    def test_mainline_is_the_frozen_ten(self):
-        """主线 = 落库的 **10** 道（9 道 + `打包`，issue #4529）；模板名 = 用户可命名的默认名。"""
+    def test_mainline_is_the_frozen_nine(self):
+        """主线 = 落库的 **9** 道（8 道 + `打包`，issue #4529；定型改加工项触发，issue #10372）；模板名 = 用户可命名的默认名。"""
         assert ROUTE_MAINLINE_STEPS == MAINLINE
         assert ROUTE_MAINLINE_STEPS.count("打包") == 1, "`打包` 在主线上必须恰好 1 行"
         assert ROUTE_TEMPLATE_NAME_DEFAULT == "窗帘工序路线（默认）"
@@ -462,13 +468,13 @@ class TestPositionPrices:
 
 class TestRouteRules:
     def test_rule_count_and_kinds(self):
-        """恰好 = 工艺 7 + 特殊选项 16 + 售卖方式 2（`四爪钩` 三条随 issue #4365 退场）。"""
-        assert len(ROUTE_RULES) == len(EXPECTED_CRAFT_RULES) + len(EXPECTED_OPTION_RULES) + 2
+        """恰好 = 工艺 7 + 特殊选项 16（`四爪钩` 三条随 #4365 退场；售卖方式 2 条随 #10390 退场）。"""
+        assert len(ROUTE_RULES) == len(EXPECTED_CRAFT_RULES) + len(EXPECTED_OPTION_RULES)
         kinds = [r["trigger_kind"] for r in ROUTE_RULES]
         assert kinds.count("craft") == len(EXPECTED_CRAFT_RULES)
         assert kinds.count("option") == 16
-        assert kinds.count("sales_form") == 2
-        assert set(kinds) == {"craft", "option", "sales_form"}
+        assert kinds.count("sales_form") == 0
+        assert set(kinds) == {"craft", "option"}
 
     def test_exactly_one_rule_carries_a_position_key(self):
         """🔴 **部位维加回**（issue #4962）：活跃规则里**恰好一条**带 `position`，且值逐字冻结。
@@ -519,7 +525,7 @@ class TestRouteRules:
     def test_priorities_are_distinct_and_deterministic(self):
         """优先级两两不同（排序完全确定，不依赖 Python 排序稳定性）。"""
         priorities = [r["priority"] for r in ROUTE_RULES]
-        assert len(set(priorities)) == len(priorities) == len(EXPECTED_CRAFT_RULES) + len(EXPECTED_OPTION_RULES) + 2
+        assert len(set(priorities)) == len(priorities) == len(EXPECTED_CRAFT_RULES) + len(EXPECTED_OPTION_RULES)
 
 
 class TestRuleOrdering:
@@ -611,6 +617,8 @@ class TestSpecialOptionsRebuild:
         if "打包" not in old and "外帘装袋" in old:
             idx = old.index("外帘装袋")
             old = old[:idx] + ["打包"] + old[idx:]
+        # issue #10372：旧 9 条快照仍含默认主线定型（历史），新模型主线不再含 ⇒ 只剔除这一道再比落位
+        old = [op for op in old if op != "定型"]
         assert new == old, f"选项「{option}」的条件工序位置与旧实现不一致：\n  新 = {new}\n  旧 = {old}"
 
     def test_yield_curtain_head_option_is_no_longer_filtered(self):

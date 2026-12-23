@@ -62,7 +62,7 @@
  * - 算料域面板要**整份配置**（聚合端点只给 `source`）⇒ 那一个读面仍在本文（同一个码）。
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { AlertCircle, ArrowRight, Bell, Bot, Building2, MessageSquare, Newspaper, QrCode } from 'lucide-react'
+import { AlertCircle, ArrowRight, Bell, BookOpen, Bot, Brain, Building2, Layers, MessageSquare, Newspaper, Printer, QrCode } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
@@ -70,7 +70,9 @@ import Link from 'next/link'
 import { Button, PageHeader } from '@/components/ui'
 import { settingsApi, uploadApi, briefingApi, productionApi } from '@/lib/api'
 import { CalcCaliberPanel } from '@/components/settings/CalcCaliberPanel'
+import DocHeadersPanel from '@/components/settings/DocHeadersPanel'
 import { RemnantItemSizesPanel } from '@/components/settings/RemnantItemSizesPanel'
+import OptionCatalogPanel from '@/components/settings/OptionCatalogPanel'
 // 物流取号域面板（issue #8698 P0）：承运商注册表 + 租户级配置
 import LogisticsDomainPanel from '@/components/settings/LogisticsDomainPanel'
 import { ConfigReadinessBar } from '@/components/settings/ConfigReadinessBar'
@@ -359,6 +361,25 @@ export default function SettingsPage() {
         <PageHeader
           title="企业基础设置"
           subtitle="配置本企业的口径与生产设置：先定怎么算钱，再定车间怎么干活，最后定料怎么省。"
+          actions={
+            // issue #9723 / #9725：两个入口都只对 `system:manage` 可见（接口同权限）
+            has('system:manage') ? (
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/settings/memories"
+                  className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
+                >
+                  AI 记忆
+                </Link>
+                <Link
+                  href="/settings/audit-logs"
+                  className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
+                >
+                  操作日志
+                </Link>
+              </div>
+            ) : undefined
+          }
         />
       </div>
 
@@ -388,9 +409,9 @@ export default function SettingsPage() {
         />
       )}
 
-      <div className="flex gap-6">
-        {/* ── 左栏：四区 + 八个域（**唯一真值源** = @/lib/config-center-domains） ── */}
-        <nav className="w-56 flex-shrink-0 space-y-5" aria-label="配置域">
+      <div className="flex flex-col gap-4 xl:flex-row xl:gap-6">
+        {/* ── 左栏：四区 + 八个域（issue #10364：窄屏上下排，别让 224px 导航吃掉内容宽度）（**唯一真值源** = @/lib/config-center-domains） ── */}
+        <nav className="w-full space-y-5 xl:w-56 xl:flex-shrink-0" aria-label="配置域">
           {CONFIG_ZONES.map((zone, zoneIndex) => {
             const zoneDomains = domainsOfZone(zone.key).filter(domainVisible)
             // 本区一个域都看不见（不持码）⇒ 整区不渲染（不摆一个空壳区）
@@ -478,6 +499,7 @@ export default function SettingsPage() {
             )}
             {activeDomain.key === 'processing-items' && <ProcessingItemsPanel embedded />}
             {activeDomain.key === 'fee-combinations' && <FeeCombinationsPanel embedded />}
+            {activeDomain.key === 'special-options' && <OptionCatalogPanel />}
             {activeDomain.key === 'operation-prices' && <OperationPricePanel embedded />}
             {activeDomain.key === 'craft-route' && <RoutingsPanel embedded />}
             {activeDomain.key === 'cutting-height' && <CuttingHeightPanel embedded />}
@@ -516,6 +538,8 @@ function EnterpriseDomainPanel() {
     companyName: '',
     logo: '',
     notificationEnabled: false,
+    // 启用批量派单（issue #10026）：默认关闭 ⇒ 订单创建后直接下发加工
+    batchDispatchEnabled: false,
     // 企业编码（issue #5485）：员工登录用「用户名@企业编码」，改它会影响全员登录，故单独提示
     code: '',
   })
@@ -571,6 +595,8 @@ function EnterpriseDomainPanel() {
           companyName: res.data.data.companyName || '',
           logo: res.data.data.logo || '',
           notificationEnabled: !!res.data.data.notificationEnabled,
+          // issue #10026：未设置（null/缺字段）⇒ 默认关闭
+          batchDispatchEnabled: !!res.data.data.batchDispatchEnabled,
           // #5485：企业编码由既有 GET /api/admin/settings 下发（不新开端点）
           code: res.data.data.code || '',
         })
@@ -759,8 +785,12 @@ function EnterpriseDomainPanel() {
               onChange={(e) => setSettings({ ...settings, companyName: e.target.value })}
               onBlur={commitCompanyName}
             />
-            <p className="text-xs text-neutral-400 mt-1">将展示在后台侧边栏与黄金策的企业身份中</p>
+            <p className="text-xs text-neutral-400 mt-1">将展示在后台侧边栏与生意管家的企业身份中</p>
           </div>
+
+          {/* 单据抬头（issue #10373）：打印报价单 / 销售单 / 加工单时印在纸上的企业名称 + 地址 + 电话，
+              可维护多条；打印预览默认用默认抬头并可切换。 */}
+          <DocHeadersPanel defaultCompanyName={settings.companyName} />
 
           {/* 企业编码（issue #5485）：员工登录标识 `用户名@企业编码` 的后半段。
               ⚠️ 这是全员登录的凭据组成部分 —— 改了它，员工手上的登录方式就变了，
@@ -839,7 +869,8 @@ function EnterpriseDomainPanel() {
                 <h3 className="text-base font-semibold text-neutral-900">收款码</h3>
                 <p className="text-sm text-neutral-500 mt-0.5">
                   上传微信 / 支付宝收款码，打印报价单时自动印在右上角（顾客扫码直接付给企业，平台不经手资金）；
-                  图片四周的白边会在上传时自动裁掉 —— 之前上传的图如带白边，重新上传一次即可
+                  上传时会自动识别并只保留二维码本体（去掉海报上的文字、图标和多余白边）——
+                  之前上传的整张海报图，重新上传一次即可
                 </p>
               </div>
             </div>
@@ -885,6 +916,65 @@ function EnterpriseDomainPanel() {
                   </div>
                 )
               })}
+            </div>
+          </div>
+
+          {/* 启用批量派单（issue #10026）：默认关闭。关闭 ⇒ 订单创建后直接下发加工（跳过批量派单）；
+              开启 ⇒ 订单进入批量派单流程（自动成批 / 页面手动合并派单）。 */}
+          <div className="border-t border-neutral-100 pt-6" data-testid="settings-batch-dispatch">
+            <div className="flex items-start gap-3 mb-4">
+              <div className="w-9 h-9 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
+                <Layers className="w-5 h-5 text-primary-600" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-neutral-900">批量派单</h3>
+                <p className="text-sm text-neutral-500 mt-0.5">
+                  关闭（默认）：订单创建后直接下发加工，无需再到批量派单页操作；
+                  开启：订单进入批量派单，由系统按批量条件或手动合并派单后下发加工
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-medium text-neutral-700">启用批量派单</div>
+                <div className="text-xs text-neutral-500">
+                  {settings.batchDispatchEnabled ? '当前开启：订单进入批量派单流程' : '当前关闭：订单创建后直接下发加工'}
+                </div>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-checked={!!settings.batchDispatchEnabled}
+                  aria-label="启用批量派单开关"
+                  data-testid="settings-batch-dispatch-toggle"
+                  checked={!!settings.batchDispatchEnabled}
+                  onChange={async (e) => {
+                    const next = e.target.checked
+                    const prev = settings
+                    setSettings((s) => ({ ...s, batchDispatchEnabled: next }))
+                    try {
+                      await settingsApi.updateSettings({ batchDispatchEnabled: next })
+                      toast.success(next ? '已开启批量派单' : '已关闭批量派单')
+                    } catch (error: any) {
+                      setSettings(prev)
+                      toast.error(error?.response?.data?.error?.message || '保存失败')
+                    }
+                  }}
+                  className="sr-only peer"
+                />
+                <span
+                  className={`relative w-11 h-6 shrink-0 rounded-full transition-colors ${
+                    settings.batchDispatchEnabled ? 'bg-primary-600' : 'bg-neutral-300'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform shadow ${
+                      settings.batchDispatchEnabled ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </span>
+              </label>
             </div>
           </div>
 
@@ -1004,6 +1094,55 @@ function EnterpriseDomainPanel() {
               </div>
             )}
           </div>
+
+          {/* 操作日志（issue #9784）：治理面入口放在「企业信息」域 —— 与「谁能改企业设置」同一心智；
+              改前它只是设置页右上角按钮（用户实测找不到）。接口同码 `system:manage`，非管理员不渲染。 */}
+          {has('system:manage') ? (
+            <div className="border-t border-neutral-100 pt-6">
+              <Link
+                href="/settings/audit-logs"
+                data-testid="audit-logs-entry"
+                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
+                    <Newspaper className="w-4 h-4 text-primary-600" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-neutral-800">操作日志</span>
+                    <span className="block text-xs text-neutral-500">
+                      查「谁在什么时候改了什么、成功没有」；含登录与 AI 工具调用留痕
+                    </span>
+                  </span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
+              </Link>
+            </div>
+          ) : null}
+          {/* 生意管家打印站（issue #9871）：入口放在「企业信息」域（与操作日志同层）。
+              装打印站的电脑用它生成配对码；不装打印站的门店照旧用系统打印。 */}
+          {has('system:manage') ? (
+            <div className="border-t border-neutral-100 pt-6">
+              <Link
+                href="/settings/print-stations"
+                data-testid="print-stations-entry"
+                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
+                    <Printer className="w-4 h-4 text-primary-600" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-neutral-800">打印站</span>
+                    <span className="block text-xs text-neutral-500">
+                      带打印机的电脑装好「生意管家终端」即可配对；配对后打印预览可选它的打印机出纸
+                    </span>
+                  </span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
+              </Link>
+            </div>
+          ) : null}
         </div>
       )}
     </div>
@@ -1013,9 +1152,15 @@ function EnterpriseDomainPanel() {
 /** 四·企业与账号的 `ai` 域：从「AI 客服设置」tab 原样搬入的编辑面 */
 function AiDomainPanel() {
   const { has } = usePermission()
-  const defaultAiConfig: AiConfig = { botName: '智能客服', greetingTemplate: '' }
+  // issue #9784：C 端下单开关 / 金额上限与 `TenantAiConfig` 的默认值同源（后端默认关 / 5000）
+  const defaultAiConfig: AiConfig = {
+    botName: '智能客服',
+    greetingTemplate: '',
+    aiOrderingEnabled: false,
+  }
   const [aiConfig, setAiConfig] = useState<AiConfig>(defaultAiConfig)
   const [loadingAiConfig, setLoadingAiConfig] = useState(false)
+  const [savingOrdering, setSavingOrdering] = useState(false)
   const savedAiSnapshot = useRef({ botName: '', greetingTemplate: '' })
 
   // 加载 AI 客服设置
@@ -1057,6 +1202,27 @@ function AiDomainPanel() {
     } catch (e) {
       toast.error('保存失败')
       await loadAiConfig()
+    }
+  }
+
+  /**
+   * C 端 AI 自动下单开闸（issue #9784 / #9786）。
+   *
+   * 为什么入口必须在这里：这是**AI 客服能力的一部分**（顾客在微信里说清需求 → AI 建单），
+   * 改前只在 `PUT /api/admin/tenant/ai-config` 有字段、页面上**没有任何控件**。
+   * 2026-12-08 用户裁定「金额上限没必要」⇒ 只留开闸开关（默认关），开闸后**不设金额条件**。
+   */
+  const saveOrdering = async (patch: { aiOrderingEnabled?: boolean }) => {
+    setSavingOrdering(true)
+    try {
+      await settingsApi.updateAiConfig({ ...aiConfig, ...patch })
+      setAiConfig((prev) => ({ ...prev, ...patch }))
+      toast.success('已保存')
+    } catch {
+      toast.error('保存失败')
+      await loadAiConfig()
+    } finally {
+      setSavingOrdering(false)
     }
   }
 
@@ -1135,6 +1301,81 @@ function AiDomainPanel() {
               顾客进入微信客服会话时自动发送；留空则用默认「您好，我是智能客服，有什么可以帮您？」
             </p>
           </div>
+
+          {/* C 端 AI 自动下单（issue #9784）：默认关闭；开闸后金额上限仍然生效 */}
+          <div className="rounded-lg border border-neutral-200 p-4 space-y-4" data-testid="settings-ai-ordering">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-neutral-800">C 端 AI 自动下单</p>
+                <p className="text-xs text-neutral-500 mt-1">
+                  顾客在微信里说清需求、AI 能确定商品与数量时，可直接建单（默认关闭，需先开闸）。
+                  开闸后不设金额上限；只影响 C 端，B 端下单不受影响。
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!aiConfig.aiOrderingEnabled}
+                aria-label="C 端 AI 自动下单开关"
+                data-testid="settings-ai-ordering-toggle"
+                disabled={savingOrdering}
+                onClick={() => void saveOrdering({ aiOrderingEnabled: !aiConfig.aiOrderingEnabled })}
+                className={`relative w-11 h-6 shrink-0 rounded-full transition-colors ${
+                  aiConfig.aiOrderingEnabled ? 'bg-primary-600' : 'bg-neutral-300'
+                } disabled:opacity-60`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform shadow ${
+                    aiConfig.aiOrderingEnabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          {/* AI 能力入口（issue #9784）：把「记忆」与「口径学习读数」放在 AI 客服域里 ——
+              与「AI 客服」同一心智，不再散落在设置页角落的按钮上（用户实测找不到）。
+              只对 `system:manage` 可见：两页接口同码，不摆一个点进去 403 的壳。 */}
+          {has('system:manage') ? (
+            <div className="space-y-3">
+              <Link
+                href="/settings/memories"
+                data-testid="ai-memory-entry"
+                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
+                    <Brain className="w-4 h-4 text-primary-600" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-neutral-800">AI 记忆</span>
+                    <span className="block text-xs text-neutral-500">
+                      看 AI 记住了顾客什么、逐条删除；也可整体关闭（默认开启，删除会写操作日志）
+                    </span>
+                  </span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
+              </Link>
+              <Link
+                href="/knowledge?tab=playbooks"
+                data-testid="ai-learning-entry"
+                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
+                    <BookOpen className="w-4 h-4 text-primary-600" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-neutral-800">口径学习读数</span>
+                    <span className="block text-xs text-neutral-500">
+                      AI 从商家纠正里学到了多少条、采纳率、生效与命中次数（近 30 天）
+                    </span>
+                  </span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
+              </Link>
+            </div>
+          ) : null}
         </div>
       )}
     </div>

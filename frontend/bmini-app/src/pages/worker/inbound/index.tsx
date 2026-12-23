@@ -34,21 +34,21 @@
  * 能力缺口**动手前**说清楚：打印区在任何操作之前就先渲染 `probePrintCapability()` 的结论
  * （iOS / 非 HTTPS / 无蓝牙 / 非 h5 各有各的文案），而不是等点了打印才失败。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { Image, Input, ScrollView, Text, View } from '@tarojs/components'
 import { confirmActionResult } from '../../../utils/adminConfirm'
 import { hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import { decodeBarcodeFromPhoto, type PendingPhoto } from '../../../utils/inbound/barcodeDecode'
 import type { InboundLabelView } from '../../../utils/inbound/labelLayout'
 import { renderInboundLabel } from '../../../utils/inbound/labelCanvas'
 import {
   evaluateSkuGate,
   prefillFromRecognize,
-  recognizedFieldRows,
+  skuChoiceText,
   checkDraftInput,
   type PrefillResult,
-  type RecognizeLike,
   type SkuMatch,
 } from '../../../utils/inbound/recognizeGate'
 import { MAX_INBOUND_PHOTOS, runInboundRecognize } from '../../../utils/inbound/recognizeFlow'
@@ -100,12 +100,17 @@ import {
   recognizeInbound,
   recordInboundLabelPrint,
   searchInboundSkus,
+  listInboundSuppliers,
   uploadInboundPhotoSmart,
   newInboundRequestId,
+  type WorkerInboundSupplierOption,
 } from '../../../services/workerInboundService'
 import '../../../styles/admin-surfaces.scss'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 
 /** 画布工厂 / 组件缺失文案 / 预览渲染 = **共用件**（`utils/inbound/labelPageKit`）。
@@ -128,6 +133,8 @@ interface SuggestView {
 }
 
 export default function WorkerInboundPage() {
+  const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [step, setStep] = useState<Step>('photo')
   const [photos, setPhotos] = useState<PendingPhoto[]>([])
@@ -143,10 +150,10 @@ export default function WorkerInboundPage() {
   const [submitting, setSubmitting] = useState(false)
 
   const [prefill, setPrefill] = useState<PrefillResult | null>(null)
-  // 识别回执**原样**留一份：逐格结果（`fields`）由它派生，不在端侧重建字段表
-  const [recognized, setRecognized] = useState<RecognizeLike | null>(null)
   const [matches, setMatches] = useState<SkuMatch[]>([])
   const [chosenSku, setChosenSku] = useState<SkuMatch | null>(null)
+  /** 手动换货号的搜索面板（唯一/多命中时也能改选，issue #10096）；零命中默认展开 */
+  const [skuSearchOpen, setSkuSearchOpen] = useState(false)
   // 零命中时的**只读**货号搜索（issue #7759：原来这里没有出口，文案却叫工人「从已有商品里选」）
   // issue #7892：不是「点按钮再在整宽列表里找」，而是**边输边出候选、点一条即选中**（用户裁定）
   const [searchQuery, setSearchQuery] = useState('')
@@ -155,9 +162,17 @@ export default function WorkerInboundPage() {
   const [rollLengthM, setRollLengthM] = useState('')
   const [dyeLot, setDyeLot] = useState('')
   const [supplier, setSupplier] = useState('')
+  const [supplierId, setSupplierId] = useState('')
+  const [supplierOptions, setSupplierOptions] = useState<WorkerInboundSupplierOption[]>([])
+  const [supplierLoading, setSupplierLoading] = useState(workerReady)
+  const [supplierLoadFailed, setSupplierLoadFailed] = useState(false)
+  const [supplierOpen, setSupplierOpen] = useState(false)
   const [supplierDocNo, setSupplierDocNo] = useState('')
   const [remark, setRemark] = useState('')
   const [confirmed, setConfirmed] = useState(false)
+  /** 同一次表单的建单/过账重试必须复用幂等键；内容改动才换新键，成功进入标签步后清掉。 */
+  const draftRequestIdRef = useRef('')
+  const draftRequestKeyRef = useRef('')
 
   const [label, setLabel] = useState<InboundLabelView | null>(null)
   const [previewUrl, setPreviewUrl] = useState('')
@@ -230,12 +245,13 @@ export default function WorkerInboundPage() {
       //    「要不要人工核对」由确认卡说清（`prefillFromRecognize().notice`），这里不接横幅。
       const next = prefillFromRecognize(result.response)
       setPrefill(next)
-      setRecognized(result.response)
       setMatches(result.response.skuMatches || [])
       setSearchQuery('')
       setSuggest({ q: '', rows: [], hint: '' })
       // 唯一命中时**预选**（仍要工人核对）；多命中/零命中都不替工人挑
       setChosenSku(next.gate.kind === 'matched' ? next.gate.match : null)
+      // 零命中没有任何候选 ⇒ 直接展开搜索；有候选时先给已选卡片 + 「换一个」入口
+      setSkuSearchOpen(next.gate.kind === 'none')
       setQuantity(next.quantity)
       setRollLengthM(next.rollLengthM)
       setStep('confirm')
@@ -292,6 +308,7 @@ export default function WorkerInboundPage() {
     setChosenSku(match)
     setSearchQuery('')
     setSuggest({ q: '', rows: [], hint: '' })
+    setSkuSearchOpen(false)
   }, [])
 
   const suggestQuery = suggestQueryOf(searchQuery)
@@ -299,6 +316,36 @@ export default function WorkerInboundPage() {
   const suggestRows = suggest.q === suggestQuery ? suggest.rows : []
   const suggestText = suggest.q === suggestQuery ? suggest.hint : ''
   const suggestTooShort = suggestQuery !== '' && !canSuggest(suggestQuery)
+
+  /** 供应商档案下拉（issue #10388）：先拉在用采购供应商，选中后提交档案 id + 名称快照。 */
+  const loadSuppliers = useCallback(async () => {
+    setSupplierLoading(true)
+    setSupplierLoadFailed(false)
+    const res = await listInboundSuppliers()
+    if (res.success) {
+      setSupplierOptions(res.data ?? [])
+    } else {
+      setSupplierLoadFailed(true)
+    }
+    setSupplierLoading(false)
+  }, [])
+
+  useEffect(() => {
+    if (workerReady) void loadSuppliers()
+  }, [workerReady, loadSuppliers])
+
+  const pickSupplier = useCallback((id: string, name: string) => {
+    setSupplierId(id)
+    setSupplier(name)
+    setSupplierOpen(false)
+  }, [])
+
+  // 手持机 H5 真机验收（issue #10405）：字段靠近首屏底部，展开列表在视口外 —— 箭头变了却看不到选项。
+  // 与工人报工页返工表单同款：打开后把列表滚入视口。
+  useEffect(() => {
+    if (!supplierOpen || typeof Taro.pageScrollTo !== 'function') return
+    void Taro.pageScrollTo({ selector: '#inbound-supplier-options', duration: 200 })
+  }, [supplierOpen])
 
   /**
    * 建单准入的**实时**结论（勾「我确认」/ 填卷长 / 选货号 三件事）。
@@ -333,7 +380,7 @@ export default function WorkerInboundPage() {
     //    端侧再算一份就是第二份会漂的口径（精度/粒度都可能有差）⇒ 只把两格原样念给工人听。
     const outcome = await confirmActionResult(
       '确认过账',
-      `${prefill?.productName || chosenSku?.skuCode || '这批货'} ${quantity} 卷 × ${rollLengthM} 米/卷过账后将立即加库存、生成批次号，且不可撤销`,
+      `${skuChoiceText(chosenSku)} ${quantity} 卷 × ${rollLengthM} 米/卷过账后将立即加库存、生成批次号，且不可撤销`,
     )
     // 取消 = 工人的选择（静默）；**弹窗失联**不是选择 ⇒ 必须说一句（issue #7822）
     if (outcome === 'cancelled') return
@@ -341,24 +388,30 @@ export default function WorkerInboundPage() {
       setSubmitError('这张单没有提交：确认框没能弹出来。请再点一次「提交过账」。')
       return
     }
+    // 同一次表单的建单/过账重试复用幂等键；表单内容变化才换新键（否则响应丢失后
+    // 重试会新建草稿、再过账一次 ⇒ 重复入库）。
+    const draftPayload = {
+      productId: String(chosenSku?.productId || ''),
+      // 🔴 雪花号 id **原样字符串**回传：Number() 会丢精度（> 2^53），服务端查不到该 SKU（issue #6340）
+      skuId: String(chosenSku?.skuId),
+      quantity,
+      // 空字符串 ⇒ null（与 dyeLot / supplier 同款写法）
+      rollLengthM: rollLengthM || null,
+      dyeLot: dyeLot || null,
+      supplier: supplier || null,
+      supplierId: supplierId || null,
+      supplierDocNo: supplierDocNo || null,
+      remark: remark || null,
+    }
+    const draftKey = JSON.stringify([draftPayload, confirmed])
+    if (!draftRequestIdRef.current || draftRequestKeyRef.current !== draftKey) {
+      draftRequestIdRef.current = newInboundRequestId()
+      draftRequestKeyRef.current = draftKey
+    }
+    const draftRequestId = draftRequestIdRef.current
     setSubmitting(true)
-    const draftRequestId = newInboundRequestId()
     try {
-      const draft = await createInboundDraft(
-        {
-          productId: String(chosenSku?.productId || ''),
-          // 🔴 雪花号 id **原样字符串**回传：Number() 会丢精度（> 2^53），服务端查不到该 SKU（issue #6340）
-          skuId: String(chosenSku?.skuId),
-          quantity,
-          // 空字符串 ⇒ null（与 dyeLot / supplier 同款写法）
-          rollLengthM: rollLengthM || null,
-          dyeLot: dyeLot || null,
-          supplier: supplier || null,
-          supplierDocNo: supplierDocNo || null,
-          remark: remark || null,
-        },
-        draftRequestId,
-      )
+      const draft = await createInboundDraft(draftPayload, draftRequestId)
       if (!draft.success || !draft.data?.draftId) throw new Error(draft.message || '建单失败')
       const posted = await postInboundDraft(draft.data.draftId, `${draftRequestId}-post`)
       if (!posted.success || !posted.data) throw new Error(posted.message || '过账失败')
@@ -366,6 +419,9 @@ export default function WorkerInboundPage() {
       const detail = await getInboundLabel(shortCode)
       if (!detail.success || !detail.data) throw new Error(detail.message || '读标签详情失败')
       setLabel(detail.data)
+      // 成功进入标签步才清键；标签读取失败仍保留，重试不会重复过账。
+      draftRequestIdRef.current = ''
+      draftRequestKeyRef.current = ''
       setStep('label')
       // 出图（预览）：与送打印**同一份**绘制计划（不另写一份版面，也不各写一份画布工厂）
       const preview = renderLabelPreview(detail.data)
@@ -379,7 +435,7 @@ export default function WorkerInboundPage() {
     } finally {
       setSubmitting(false)
     }
-  }, [draftCheck, chosenSku, quantity, rollLengthM, prefill, dyeLot, supplier, supplierDocNo, remark])
+  }, [draftCheck, chosenSku, quantity, rollLengthM, prefill, dyeLot, supplier, supplierId, supplierDocNo, remark])
 
   const onPrint = useCallback(async () => {
     setError('')
@@ -420,13 +476,10 @@ export default function WorkerInboundPage() {
   }, [label, capability])
 
   const gate = useMemo(() => evaluateSkuGate(matches), [matches])
-  /** 逐格识别结果（服务端 `fields` 原样派生；空 = 这次没回字段表 ⇒ 不渲染这一段） */
-  const fieldRows = useMemo(() => recognizedFieldRows(recognized), [recognized])
-  /** 纸面版心（与送打印同一份绘制计划；页面不另算一套像素） */
 
   if (!workerReady) {
     return (
-      <View className='admin-surface' data-testid='worker-inbound-page'>
+      <View className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-inbound-page'>
         <View className='admin-surface__header'>
           <WorkerBackLink />
           <Text className='admin-surface__title'>拍照入库</Text>
@@ -445,8 +498,43 @@ export default function WorkerInboundPage() {
     )
   }
 
+
+  /** 打过标签后接着拍下一张（issue #10315）：清掉上一张表的全部输入，不退出页面。 */
+  const startNextInbound = () => {
+    if (busy || submitting) return
+    setStep('photo')
+    setPhotos([])
+    setNotices([])
+    setError('')
+    setProgress('')
+    setSubmitError('')
+    setSubmitting(false)
+    setPrefill(null)
+    setMatches([])
+    setChosenSku(null)
+    setSkuSearchOpen(false)
+    setSearchQuery('')
+    setSuggest({ q: '', rows: [], hint: '' })
+    setQuantity('1')
+    setRollLengthM('')
+    setDyeLot('')
+    setSupplier('')
+    setSupplierId('')
+    setSupplierOpen(false)
+    setSupplierDocNo('')
+    setRemark('')
+    setConfirmed(false)
+    setLabel(null)
+    setPreviewUrl('')
+    setPreviewWidthPx(0)
+    setPreviewHeightPx(0)
+    setPrintState('')
+    draftRequestIdRef.current = ''
+    draftRequestKeyRef.current = ''
+  }
+
   return (
-    <ScrollView scrollY className='admin-surface' data-testid='worker-inbound-page'>
+    <ScrollView scrollY className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-inbound-page'>
       <View className='admin-surface__header'>
         <WorkerBackLink />
         <Text className='admin-surface__title'>拍照入库</Text>
@@ -509,38 +597,48 @@ export default function WorkerInboundPage() {
         {step === 'confirm' && prefill && (
           <View className='admin-card' data-testid='inbound-step-confirm'>
             <Text className='admin-card__title'>
-              {prefill.prefillUsed ? '识别完成，请核对' : '请手工录入（识别不确定）'}
-            </Text>
-            <Text className='admin-card__meta' data-testid='inbound-prefill-notice'>
-              {prefill.notice}
+              {chosenSku ? '识别完成，请核对' : '请核对实物后选择货号'}
             </Text>
 
-            {fieldRows.length > 0 && (
-              <View data-testid='inbound-recognized-fields'>
-                <Text className='admin-card__note'>系统读到的内容（核对一下；空着的格要自己填）</Text>
-                {fieldRows.map((row) => (
-                  <Text
-                    key={`field-${row.key}`}
-                    className='admin-card__meta'
-                    data-testid={`inbound-field-${row.key}`}
+            {/* 货号卡片（issue #10096）：操作员按「货号 / 颜色 / 门幅」三格核对，
+                不再显示裸 SKU 编码、也不摆逐格推导文字（信息不重复、常驻面克制）。 */}
+            <View className='admin-sku-card' data-testid='inbound-chosen-sku'>
+              {chosenSku ? (
+                <Text className='admin-card__title'>{skuChoiceText(chosenSku)}</Text>
+              ) : (
+                <Text className='admin-card__meta'>还没选货号（先搜一个已有货号）</Text>
+              )}
+            </View>
+            <View
+              className='admin-sku-change'
+              data-testid='inbound-sku-change'
+              onClick={() => setSkuSearchOpen(!skuSearchOpen)}
+            >
+              <Text>{skuSearchOpen ? '收起货号搜索' : chosenSku ? '不是这个？换一个货号' : '搜索已有货号'}</Text>
+            </View>
+
+            {gate.kind === 'none' && (
+              <Text className='admin-card__note' data-testid='inbound-sku-gate-none'>
+                {gate.message}
+              </Text>
+            )}
+            {gate.kind === 'ambiguous' && (
+              <View data-testid='inbound-sku-choices'>
+                <Text className='admin-card__note'>{gate.message}</Text>
+                {gate.matches.map((match) => (
+                  <View
+                    key={`sku-${match.skuId}`}
+                    className={`admin-action${chosenSku?.skuId === match.skuId ? ' admin-action--gold' : ''}`}
+                    data-testid={`inbound-sku-option-${match.skuId}`}
+                    onClick={() => setChosenSku(match)}
                   >
-                    {row.label}：{row.text}
-                  </Text>
+                    <Text>{skuChoiceText(match)}</Text>
+                  </View>
                 ))}
               </View>
             )}
-
-            {recognized?.doorWidthAssumed === true && (
-              <Text className='admin-card__note' data-testid='inbound-door-width-assumed'>
-                标签未印门幅，按行业标准 {recognized?.doorWidth} 米（如有其他门幅，标签上会写，请核对）
-              </Text>
-            )}
-
-            {gate.kind === 'none' && (
+            {skuSearchOpen && (
               <View data-testid='inbound-sku-search'>
-                <Text className='admin-card__note' data-testid='inbound-sku-gate-none'>
-                  {gate.message}
-                </Text>
                 <Text className='admin-card__meta'>按货号或色名搜已有货号（只查不改，选中后才入库）</Text>
                 <Input
                   className='admin-input'
@@ -559,10 +657,7 @@ export default function WorkerInboundPage() {
                         data-testid={`inbound-sku-found-${match.skuId}`}
                         onClick={() => onSuggestPick(match)}
                       >
-                        <Text>
-                          {match.skuCode || '未填货号'} · {match.colorName || '未填色号'}
-                          {match.doorWidth ? ` · 门幅 ${match.doorWidth}` : ''}
-                        </Text>
+                        <Text>{skuChoiceText(match)}</Text>
                       </View>
                     ))}
                   </View>
@@ -574,27 +669,6 @@ export default function WorkerInboundPage() {
                 )}
               </View>
             )}
-            {gate.kind === 'ambiguous' && (
-              <View data-testid='inbound-sku-choices'>
-                <Text className='admin-card__note'>{gate.message}</Text>
-                {gate.matches.map((match) => (
-                  <View
-                    key={`sku-${match.skuId}`}
-                    className={`admin-action${chosenSku?.skuId === match.skuId ? ' admin-action--gold' : ''}`}
-                    data-testid={`inbound-sku-option-${match.skuId}`}
-                    onClick={() => setChosenSku(match)}
-                  >
-                    <Text>
-                      {match.skuCode || '未填货号'} · {match.colorName || '未填色号'}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            <Text className='admin-card__meta' data-testid='inbound-chosen-sku'>
-              已选货号：{chosenSku?.skuCode || '（未选，零命中时不能入库）'}
-            </Text>
             <Input
               className='admin-input'
               data-testid='inbound-quantity'
@@ -618,13 +692,55 @@ export default function WorkerInboundPage() {
               value={dyeLot}
               onInput={(e: any) => setDyeLot(e?.detail?.value ?? '')}
             />
-            <Input
-              className='admin-input'
+            <View className='admin-card__label'>供应商（可空）</View>
+            <View
+              className='admin-input admin-supplier-select'
               data-testid='inbound-supplier'
-              placeholder='供应商（可空）'
-              value={supplier}
-              onInput={(e: any) => setSupplier(e?.detail?.value ?? '')}
-            />
+              onClick={() => setSupplierOpen((open) => !open)}
+            >
+              <Text className='admin-supplier-select__value'>{supplier || '选择供应商（可留空）'}</Text>
+              <Text className='admin-supplier-select__arrow'>{supplierOpen ? '▲' : '▼'}</Text>
+            </View>
+            {supplierOpen && (
+              <View id='inbound-supplier-options' className='admin-suggest admin-suggest--scroll' data-testid='inbound-supplier-options'>
+                <View
+                  className='admin-suggest__row'
+                  data-testid='inbound-supplier-option-none'
+                  onClick={() => pickSupplier('', '')}
+                >
+                  <Text>不填供应商</Text>
+                </View>
+                {supplierOptions.map((s) => (
+                  <View
+                    key={s.id}
+                    className='admin-suggest__row'
+                    data-testid={`inbound-supplier-option-${s.id}`}
+                    onClick={() => pickSupplier(s.id, s.name)}
+                  >
+                    <Text>{s.name}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {supplierLoading && (
+              <Text className='admin-card__note' data-testid='inbound-supplier-loading'>
+                供应商加载中…
+              </Text>
+            )}
+            {supplierLoadFailed && (
+              <Text
+                className='admin-card__note'
+                data-testid='inbound-supplier-error'
+                onClick={() => void loadSuppliers()}
+              >
+                供应商清单读取失败，点此重试（本次可先留空）
+              </Text>
+            )}
+            {!supplierLoading && !supplierLoadFailed && supplierOptions.length === 0 && (
+              <Text className='admin-card__note' data-testid='inbound-supplier-empty'>
+                还没有供应商档案，请商家在后台新增（本次可先留空）
+              </Text>
+            )}
             <Input
               className='admin-input'
               data-testid='inbound-docno'
@@ -640,7 +756,7 @@ export default function WorkerInboundPage() {
               onInput={(e: any) => setRemark(e?.detail?.value ?? '')}
             />
             <View
-              className='admin-card__note'
+              className='admin-card__note worker-inbound__confirm'
               data-testid='inbound-confirm-toggle'
               onClick={() => setConfirmed(!confirmed)}
             >
@@ -661,6 +777,9 @@ export default function WorkerInboundPage() {
               }}
             >
               <Text>{submitting ? '提交中…' : '提交过账'}</Text>
+            </View>
+            <View className='admin-action' data-testid='inbound-retake' onClick={startNextInbound}>
+              <Text>重新拍照</Text>
             </View>
           </View>
         )}
@@ -692,9 +811,14 @@ export default function WorkerInboundPage() {
                 {printState}
               </Text>
             )}
+            <View className='admin-action' data-testid='inbound-next' onClick={startNextInbound}>
+              <Text>继续拍下一张</Text>
+            </View>
           </View>
         )}
       </View>
+      {/* 全局悬浮「扫一扫」（issue #10063） */}
+      <WorkerScanBar />
       {/* 微信隐私授权弹窗：本页会（直接或经工具模块）触发隐私接口，弹窗挂在本页才显示得出来 */}
       <PrivacyPopup />
     </ScrollView>

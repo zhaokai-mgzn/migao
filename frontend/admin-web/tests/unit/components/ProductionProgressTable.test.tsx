@@ -1,4 +1,4 @@
-// case_ids: PP-011
+// case_ids: PP-011, UI-188
 // PP-011（issue #4000，M4-H 按需单据渲染）：加工单生产明细 —— 工序进度表按部位分组渲染、
 // 状态（待做/已完成）与空态。
 // ⚠️ 原「必完工序标记（is_must_finish）」已随 issue #4961 退场（完工口径 = 全部工序实例全绿）
@@ -16,7 +16,6 @@ const positions: ProductionPosition[] = [
     operations: [
       {
         id: 'op-1',
-        seq: 1,
         operation: '精裁-布',
         // issue #4621：后端读面补的**显示名派生键**（读时派生、不写库）；
         // `operation` 是**工人端快照名**（变体名），界面不得渲染它
@@ -32,7 +31,6 @@ const positions: ProductionPosition[] = [
       },
       {
         id: 'op-2',
-        seq: 2,
         operation: '外帘装袋',
         // 部位无关工序：后端 `position` 为空 ⇒ 界面只显示逻辑名（不拼空部位）
         logical_name: '外帘装袋',
@@ -51,7 +49,6 @@ const positions: ProductionPosition[] = [
     operations: [
       {
         id: 'op-3',
-        seq: 1,
         operation: '韩褶-纱',
         logical_name: '韩褶',
         position: '纱帘',
@@ -114,6 +111,20 @@ describe('ProductionProgressTable', () => {
     expect(screen.queryByText('韩褶-纱')).toBeNull()
   })
 
+  it('不渲染 op.seq（道号）：首列只有工序显示名（issue #9851）', () => {
+    // 老服务端可能残留 `seq`（类型已删）—— 显式造 legacy 载荷，页面仍不得渲染道号
+    const withLegacySeq = positions.map((p) => ({
+      ...p,
+      operations: (p.operations ?? []).map((op) => ({ ...op, seq: 99 })),
+    })) as unknown as ProductionPosition[]
+    render(<ProductionProgressTable positions={withLegacySeq} />)
+
+    // 若组件把 seq 渲染出来，下面逐字断言即红
+    expect(within(screen.getByTestId('operation-row-op-1')).getAllByRole('cell')[0].textContent).toBe('精裁 · 布帘')
+    expect(within(screen.getByTestId('operation-row-op-2')).getAllByRole('cell')[0].textContent).toBe('外帘装袋')
+    expect(within(screen.getByTestId('operation-row-op-3')).getAllByRole('cell')[0].textContent).toBe('韩褶 · 纱帘')
+  })
+
   it('部位无关工序（外帘装袋）只显示逻辑名，不拼空部位', () => {
     render(<ProductionProgressTable positions={positions} />)
 
@@ -129,7 +140,7 @@ describe('ProductionProgressTable', () => {
           {
             position_name: '布帘',
             operations: [
-              { id: 'legacy-1', seq: 1, operation: '定型-布', status: 'pending', done_qty: 0 },
+              { id: 'legacy-1', operation: '定型-布', status: 'pending', done_qty: 0 },
             ],
           },
         ]}
@@ -224,8 +235,26 @@ describe('ProductionProgressTable', () => {
     // issue #4910：第 4 列由「单价」改判为「计件单价」（值本来就是计件单价，列宽/顺序一字未动）
     expect(headers).toEqual([
       '工序', '分组', '应做数量', '计件单价', '状态', '已完成数量',
-      '合格', '返工', '报废', '报工人',
+      '合格', '返工', '报废', '报工人', '报工时间',
     ])
+  })
+
+  it('报工时间列（issue #10271）：显示 reported_at（YYYY-MM-DD HH:mm）；无报工 / 缺键渲染「—」', () => {
+    const withReport: ProductionPosition[] = positions.map((p) => ({
+      ...p,
+      operations: (p.operations ?? []).map((op) =>
+        op.id === 'op-1'
+          ? { ...op, reported_at: '2026-12-20T14:20:00+08:00' }
+          : { ...op, reported_at: null },
+      ),
+    }))
+    render(<ProductionProgressTable positions={withReport} />)
+
+    expect(within(screen.getByTestId('operation-row-op-1')).getByTestId('op-reported-at')).toHaveTextContent(
+      '2026-12-20 14:20',
+    )
+    expect(within(screen.getByTestId('operation-row-op-2')).getByTestId('op-reported-at')).toHaveTextContent('—')
+    expect(within(screen.getByTestId('operation-row-op-3')).getByTestId('op-reported-at')).toHaveTextContent('—')
   })
 
   // ── 套口径（issue #4686，用户裁定 2026-09-20「一樘窗 = 一套」）──
@@ -274,7 +303,6 @@ describe('ProductionProgressTable 未定价（issue #4696）', () => {
       operations: [
         {
           id: 'op-unpriced',
-          seq: 1,
           operation: '配料',
           logical_name: '配料',
           position: '布料',
@@ -288,7 +316,6 @@ describe('ProductionProgressTable 未定价（issue #4696）', () => {
         },
         {
           id: 'op-zero',
-          seq: 2,
           operation: '打包',
           logical_name: '打包',
           position: '布料',
@@ -347,7 +374,6 @@ describe('ProductionProgressTable 套维（issue #4784）', () => {
       operations: [
         {
           id: 'w-1',
-          seq: 1,
           operation: '精裁-布',
           logical_name: '精裁',
           position: '布帘',
@@ -366,7 +392,6 @@ describe('ProductionProgressTable 套维（issue #4784）', () => {
       operations: [
         {
           id: 'w-2',
-          seq: 1,
           operation: '打孔-纱',
           logical_name: '打孔',
           position: '纱帘',
@@ -385,7 +410,6 @@ describe('ProductionProgressTable 套维（issue #4784）', () => {
       operations: [
         {
           id: 'w-3',
-          seq: 1,
           operation: '帘头制作',
           logical_name: '帘头制作',
           position: '帘头',

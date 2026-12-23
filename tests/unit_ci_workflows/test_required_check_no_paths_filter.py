@@ -23,7 +23,7 @@ GitHub 的分支保护按「**检查名**」要 required 状态。若提供该�
 | 1 | **凡上报 required 检查名的 workflow，其 `on.pull_request` 不得有 `paths` / `paths-ignore`** | 往 `.github/workflows/mini-app.yml` 的 `on.pull_request` 加一行 `paths: ['frontend/mini-app/**']` ⇒ 必红（红证实跑记录见 PR body） |
 | 2 | **snapshot 的每个 required 名都必须真被某个 PR 触发 job 上报**（陈旧检测：job 改名 / 删除 / 从未上报 ⇒ 红） | 把 snapshot 里某个名改一个字 ⇒ 必红 |
 | 3 | **snapshot 与成本台账的 `required` 口径必须一致**（两个数据文件不许各说各话） | 把 `ci_cost_ledger.json` 里某条 `required` 翻转 ⇒ 必红 |
-| 5 | **凡上报 required 检查名的 job，一律不得带 job 级 `needs:`**（依赖面 ⇒ 上游被跳过 / 取消时它整层不跑） | 往 `pr-check.yml::ui-regression-check` 的 `name:` 下插一行 `needs: detect` ⇒ 必红 |
+| 5 | **凡上报 required 检查名的 job，一律不得带 job 级 `needs:`**（依赖面 ⇒ 上游被跳过 / 取消时它整层不跑） | 往 `pr-check.yml::scan-guards` 的 `name:` 下插一行 `needs: detect` ⇒ 必红 |
 | 6 | **凡上报 required 检查名的 job，其 job 级 `if:` 只许写「恒真」形态**（无条件 / `always()` / 常量比较）—— 任何引用 `github.*` / `needs.*` / `steps.*` / `env.*` / `vars.*` / `secrets.*` 的谓词一律判红 | 往同一条 required 腿加 `if: github.event_name == 'schedule'` ⇒ 必红 |
 
 > 判据 5/6 与判据 1 是**同一形态的姊妹**（本包 P1-5，关联 #6144；承 #6051 的窄口径）：
@@ -638,10 +638,10 @@ def test_no_context_dependent_if_on_a_job_reporting_a_required_check() -> None:
 #: 判别力试验的**注入点**（在真实 workflow 文本上做行级变异；三条各只让对应的一条判红）。
 #: `(用例名, 语料文件, 锚行, 注入的 YAML 行, 期望的坏形态, 该形态必须命中, 该形态必须不命中)`
 _INJECTION_CASES = (
-    ("required_needs_gate_red", "pr-check.yml", "name: UI Regression Check",
-     "needs: detect", "needs", ("UI Regression Check",), ("E2E quality gate",)),
-    ("required_event_whitelist_red", "pr-check.yml", "name: UI Regression Check",
-     "if: github.event_name == 'schedule'", "if", ("UI Regression Check",), ("E2E quality gate",)),
+    ("required_needs_gate_red", "pr-check.yml", "name: Scan Guards",
+     "needs: detect", "needs", ("Scan Guards",), ("E2E quality gate",)),
+    ("required_event_whitelist_red", "pr-check.yml", "name: Scan Guards",
+     "if: github.event_name == 'schedule'", "if", ("Scan Guards",), ("E2E quality gate",)),
     ("non_required_gate_control_green", "pr-check.yml", "name: E2E quality gate",
      "if: github.event_name == 'schedule'", "if", (), ("E2E quality gate",)),
 )
@@ -827,6 +827,21 @@ def test_snapshot_matches_live_required_set_when_readable() -> None:
         f"修法：`{REFRESH_CMD}`（会重写 snapshot 的 contexts 与 captured_at）。"
     )
     print(f"现取 required={len(live)} 条，与 snapshot 逐字一致 ✅")
+
+
+def test_snapshot_captured_at_is_utc_regardless_of_live_readability() -> None:
+    """判据 4b：`captured_at` 必须是可解析的 UTC 时间戳（**不依赖**现取是否可读）。
+
+    病根（issue #9937）：UTC 格式只在「现取读不到 ⇒ 走 snapshot 退路」的分支里校验；
+    有 admin 权限（现取可读）时走集合一致分支，**不校验时间戳** ⇒ 带 `+08:00` 的本地时间
+    能合进 main，随后 CI 退路立刻判红（#9865 main 侧守护腿）。格式必须**无条件**成立。
+    """
+    captured = str(_snapshot().get("captured_at") or "")
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", captured), (
+        f"snapshot 的 `captured_at` 不是 UTC 时间戳（{captured!r}）"
+        " —— 退路分支的解释器会判红且「读数有多旧」不可判；请用 `%Y-%m-%dT%H:%M:%SZ`"
+        f"（修法：`{REFRESH_CMD}` 或改成同一时刻的 UTC 写法）"
+    )
 
 
 def _age_days(captured: str) -> str:

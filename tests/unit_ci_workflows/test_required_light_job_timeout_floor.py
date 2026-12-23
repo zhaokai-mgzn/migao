@@ -27,7 +27,7 @@ PR_CHECK = REPO / ".github" / "workflows" / "pr-check.yml"
 
 # 本轮实证的三条：都属「required + 只做 checkout / merge 这类轻量动作」族。
 # 新增同族站点时**显式**加进来（不靠名字模式猜 —— 猜错了会静默漏判）。
-LIGHT_REQUIRED_JOBS = ("block-env-files", "case-truth-check", "label-needs-changes")
+LIGHT_REQUIRED_JOBS = ("case-guards", "scan-guards", "label-needs-changes")
 
 # 下限 = 实测 p90（≤ 11s）的 ~27 倍，同时容纳本轮实测的 15 倍慢化（152s）仍余 2 倍。
 FLOOR_MINUTES = 5

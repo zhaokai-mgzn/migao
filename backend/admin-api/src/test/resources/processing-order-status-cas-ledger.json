@@ -34,6 +34,15 @@
       ]
     },
     {
+      "method": "ProcessingOrderMapper#markOutboundCompletedByOrderId",
+      "verdict": "guarded",
+      "guard": "出库完成终态（issue #10135）= 条件更新（CAS）：谓词 = 前驱集 `generated/issued/in_processing/completed` + `tenant_id` + `order_id` + `deleted = 0`；已 outbound_completed / cancelled 的加工单不会被改写（幂等、不复活取消单），出库时刻用 COALESCE 不覆盖首次值。",
+      "evidence": "backend/admin-api/src/main/java/com/migao/admin/mapper/ProcessingOrderMapper.java::int markOutboundCompletedByOrderId(",
+      "case_ids": [
+        "MC-104"
+      ]
+    },
+    {
       "method": "ProcessingOrderMapper#markInProcessingIfFrom",
       "verdict": "guarded",
       "guard": "首工序报满 ⇒ `issued → in_processing` 的自动写路径 = 条件更新（CAS，issue #4695 / D13 既有形态）：谓词 = `status = #{fromStatus}`（由 `ProcessingOrderService.allowsTransition` 授权的那个起始态）+ `tenant_id` + `deleted = 0` ⇒ 与并发的取消互斥、不裸 UPDATE 绕过状态机。",

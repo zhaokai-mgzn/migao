@@ -132,24 +132,6 @@ BUILD_INPUTS: dict[str, tuple[tuple[str, str], ...]] = {
             "同一类病）—— 改它必须重跑一次才在线上跑过",
         ),
     ),
-    "worker-h5": (
-        (
-            ".github/workflows/worker-h5-publish.yml",
-            "本腿的定义（发布链路 + 发布后身份断言），改它就要重发一次才算兑现",
-        ),
-        (
-            "deploy/swas/h5-publish-remote.sh",
-            "远端执行体：发布逻辑本身（改了它，公告的发布形态就变了）",
-        ),
-        (
-            "deploy/scripts/swas-h5-publish-ci.sh",
-            "CI 侧发布驱动：决定推哪些产物、给远端哪些参数",
-        ),
-        (
-            "deploy/scripts/worker-h5-verify-served.sh",
-            "线上产物身份自证：改它同样是「判据改了、线上没跑过」的假绿面",
-        ),
-    ),
     "bmini-h5-hosting": (
         (
             ".github/workflows/bmini-h5-publish.yml",

@@ -1,6 +1,7 @@
 package com.migao.admin.controller;
 
 import com.migao.admin.dto.ApiResponse;
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.SupplierPaymentRequest;
 import com.migao.admin.dto.SupplierPaymentView;
@@ -35,16 +36,18 @@ public class SupplierPaymentController {
     private final SupplierPaymentService supplierPaymentService;
 
     /** 登记付款（可选同时冲抵多张入库单）。 */
+    @AuditLog(action = "create", resourceType = "supplier_payment")
     @PostMapping("/api/admin/supplier-payments")
-    @RequirePermission("finance:create")
+    @RequirePermission(value = "finance:manage", legacy = {"finance:create"})
     public ApiResponse<SupplierPaymentView> create(@RequestBody SupplierPaymentRequest request) {
         Long tenantId = TenantContext.getTenantId();
         return ApiResponse.success(supplierPaymentService.create(request, tenantId, currentOperator()));
     }
 
     /** 作废付款（留痕，不物理删）。 */
+    @AuditLog(action = "void", resourceType = "supplier_payment")
     @PostMapping("/api/admin/supplier-payments/{id}/void")
-    @RequirePermission("finance:create")
+    @RequirePermission(value = "finance:manage", legacy = {"finance:create"})
     @TenantOwnedResource("supplierPayment")
     public ApiResponse<SupplierPaymentView> voidPayment(@PathVariable String id,
                                                        @RequestBody(required = false) Map<String, String> body) {

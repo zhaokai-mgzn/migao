@@ -1,5 +1,5 @@
 /**
- * 智能派单（管理面 · 手机端）—— issue #5654 项①
+ * 批量派单（管理面 · 手机端）—— issue #5654 项①
  *
  * 端点（全部既有，`ProductionPoolController`）：
  *   `GET  /api/admin/production/pool`            待派池（物料分组 + 加急插队区 + 超时告警）
@@ -13,7 +13,7 @@
  * 🔴 三条口径（与 admin-web 同源，一处都不许在端侧重算）：
  * ① **不重排**：`urgentLines` / `groups[].lines` 顺序即服务端口径；
  * ② **不算米数**：预览五个数全部原样渲染（前端相减 = 第二份会漂的口径）；
- * ③ **不静默**：403 ⇒ 「无「智能派单」查看权限（需要权限码 processing:view）」；
+ * ③ **不静默**：403 ⇒ 「无「批量派单」查看权限（需要权限码 processing:view）」；
  *    派单逐单失败 ⇒ 每一行都上屏（整批拒绝由服务端保证，不静默少派）。
  */
 import { useCallback, useEffect, useState } from 'react'
@@ -168,7 +168,7 @@ export default function AdminPoolPage() {
   return (
     <ScrollView scrollY className='admin-surface' data-testid='admin-pool-page'>
       <View className='admin-surface__header'>
-        <Text className='admin-surface__title'>智能派单</Text>
+        <Text className='admin-surface__title'>批量派单</Text>
         <Text className='admin-surface__subtitle'>
           {data
             ? `待派 ${data.orderCount} 单 / ${data.lineCount} 行 · 加急 ${data.urgentCount} 单 · 滞留上限 ${formatWaitHours(data.maxWaitHours)}`

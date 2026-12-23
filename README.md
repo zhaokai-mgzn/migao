@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > 面向布艺 / 窗帘商家的多租户 AI 经营平台：顾客侧由 **米宝** 提供 7×24 智能客服与下单；
-> 经营侧由 **黄金策** 覆盖商品、订单、生产、质量、仓储、财务与供应链。
+> 经营侧由 **生意管家** 覆盖商品、订单、生产、质量、仓储、财务与供应链。
 > 业务闭环 = 询价算料 → 下单 → 生产（裁床 / 车位 / 后整）→ 入库 → 发货 → 售后与对账。
 >
 > 智能客服是「客户服务」能力域的一部分，不再代表系统的全部定位
@@ -17,7 +17,7 @@
 | **产品名** | 生意管家 |
 | **定位** | 布艺 / 窗帘行业的企业级 AI 经营管理平台 |
 | **使用者** | 商家管理员与员工、终端顾客、车间工人 |
-| **AI 分工** | 米宝（C 端顾客服务）+ 黄金策（B 端经营助手） |
+| **AI 分工** | 米宝（C 端顾客服务）+ 生意管家（B 端经营助手） |
 | **业务纵深** | 窗帘算料报价、SKU 矩阵（颜色 × 售卖方式 × 门幅）、加工项与工序、批次库存与移动加权成本、计件工资 |
 | **部署形态** | 多租户 SaaS（租户级数据隔离，商家入驻 AI 自动甄别） |
 
@@ -26,7 +26,7 @@
 
 ## ✨ 核心亮点
 
-- **双 Agent** — 米宝（顾客侧，LangGraph）+ 黄金策（经营侧），工具与 Skill 注册表驱动
+- **双 Agent** — 米宝（顾客侧，LangGraph）+ 生意管家（经营侧），工具与 Skill 注册表驱动
 - **四端协同** — 生意管家后台、顾客微信小程序、商家小程序、员工端 H5 / 安卓终端
 - **全链路经营** — 从算料报价、下单、生产报工、入库过账到发货、售后与财务对账
 - **行业纵深** — 窗帘算料、工序路线、批次成本、余料台账、计件工资不是外挂，是主模型
@@ -41,10 +41,10 @@
 | 端 | 代码 | 使用者 | 主要能力 |
 |----|------|--------|----------|
 | **生意管家管理后台** | `frontend/admin-web` | 商家管理员 / 员工 | 经营概览、报表、客户服务、订单商品、生产、质量、仓储、财务、供应链、组织 |
-| **商家小程序** | `frontend/bmini-app` | 商家 / 员工 | 黄金策移动版、经营一屏、移动坐席、工人工作台（H5 `/b/` 与小程序双编译） |
+| **商家小程序** | `frontend/bmini-app` | 商家 / 员工 | 生意管家移动版、经营一屏、移动坐席、工人工作台（H5 `/b/` 与小程序双编译） |
 | **员工端 H5 / 安卓终端** | `frontend/bmini-app` 的 H5 编译 | 车间工人 | 扫码报工、入库、发货、返工、计件；安卓一体机 / 手持标签机 |
 
-> `frontend/worker-h5`（线上 `/w/`）只服务**已印出的纸码**，处于兼容期、不再新增功能；
+> `frontend/bmini-app/report-h5`（线上 `/b/report/`）只服务**已印出的纸码**，处于兼容期、不再新增功能；
 > 新的工人面统一做在 `frontend/bmini-app`。
 >
 > ⚠️ **C 端顾客小程序已下线**（2026-11-26 用户裁定，issue #9233）：`frontend/mini-app` 已整目录删除，
@@ -61,7 +61,7 @@
 
 **能力边界**：不改价、不取消订单、不退款、不承诺优惠折扣、不报库存数量。
 
-### 黄金策 — B 端经营助手
+### 生意管家 — B 端经营助手
 
 - 经营看板与每日简报：订单量、销售额、环比、待处理事项
 - 商品与 SKU：批量改价、批量库存调整（可撤销）、商品改名、分类与资料维护
@@ -172,7 +172,7 @@ migao/
 │   │   ├── src/main/java/com/migao/admin/
 │   │   ├── src/main/resources/db/ # 唯一建库脚本 + 增量迁移 + 归档链
 │   │   └── src/test/
-│   └── ai-agent-service/          # Python AI 服务（米宝 / 黄金策）
+│   └── ai-agent-service/          # Python AI 服务（米宝 / 生意管家）
 │       ├── app/agents/            # Agent 定义与 persona
 │       ├── app/graph/             # LangGraph 状态图 + Skill
 │       ├── app/tools/             # 业务工具（registry.py 为单一源）
@@ -181,7 +181,7 @@ migao/
 ├── frontend/
 │   ├── admin-web/                 # 生意管家后台 + 官网（Next.js）
 │   ├── bmini-app/                 # 商家小程序 + 员工端 H5（Taro 双编译）
-│   └── worker-h5/                 # 兼容期旧工人端静态页（/w/，不再新增功能）
+│   └── worker-h5/                 # 兼容期旧工人端静态页（/b/report/，不再新增功能）
 ├── deploy/                        # SWAS 部署脚本 / compose / nginx
 ├── docs/                          # wiki / design / deployment / testing / api / sql
 ├── tests/                         # 单元工作流守卫 / E2E / smoke
@@ -278,7 +278,7 @@ CI 只跑测试与部署编排。
 | `deploy-admin-api` | push main（`backend/admin-api/**`、`deploy/swas/**`）/ tag | 测试 → 服务器侧构建 → 部署 → post-deploy 冒烟 |
 | `deploy-ai-agent-service` | push main（`backend/ai-agent-service/**`）/ tag | 同上 |
 | `deploy-frontend` | push main（`frontend/admin-web/**`）/ tag | tsc + vitest → 构建 → 部署 + 域名探测 |
-| `worker-h5-publish` / `bmini-h5-publish` | 定时 / 手动 | 静态 H5 发布腿（`/w/` 兼容期旧页、`/b/` 员工端） |
+| `worker-h5-publish` / `bmini-h5-publish` | 定时 / 手动 | 静态 H5 发布腿（`/b/report/` 兼容期旧页、`/b/` 员工端） |
 | `terminal-publish` | 手动（需 Release tag） | 安卓终端安装包发布 |
 | `release` | 手动 | 打 semver tag + Release notes |
 | `deploy-prod` | 手动（生产审批） | 受控发布（尚未启用） |

@@ -152,6 +152,17 @@
       "case_ids": [
         "MC-106"
       ]
+    },
+    {
+      "method": "AgentSessionService#sendImageMessage",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/AgentSessionService.java",
+      "path": "（本批**未修**：仍是无谓词 `updateById`，见 guard）",
+      "call_anchor": "agentSessionMapper.updateById(update)",
+      "guard": "⛔ **与 `#sendMessage` 同族，按同一体例登记（issue #9628 引入，issue #6962 的其余站点）**。现状 = 「`if (\"waiting\".equals(session.getStatus()))` 读判 → 新建部分实体 `update.setStatus(\"active\")` → `updateById(update)`（WHERE 仅主键 ⇒ 无谓词）」= 与文本回复**逐字相同**的读-判-写。**影响面同 sendMessage**：状态置 active 是幂等同值写、不涉额度/不涉卡/不涉跨租户。**重启条件**：同 `#sendMessage` —— 若该路径引入额度占用/计费/唯一键插入，或「首回恰一次」成为可断言契约 ⇒ 与文本一起升格为必修（修的时候两条要一起改，否则图片/文本行为分叉）。",
+      "evidence": "backend/admin-api/src/main/java/com/migao/admin/service/AgentSessionService.java::agentSessionMapper.updateById(update)",
+      "case_ids": [
+        "MC-106"
+      ]
     }
   ],
   "unverified_baseline": 0,

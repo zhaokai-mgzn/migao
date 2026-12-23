@@ -7,7 +7,7 @@
 `frontend/admin-web/tests/unit/lib/copy-no-markdown-emphasis.test.ts` 的 `SRC_DIRS` 除本包 `src` 之外
 还扫 `../worker-h5/src`（商家可见文案的 markdown 强调必须经渲染器上屏，issue #5194）。
 而本腿的路径门控只覆盖 `frontend/admin-web/**` + 自己 ⇒ **纯 worker-h5 的 PR 整段跳过它**：
-`#6675`（只改 `frontend/worker-h5/**`）在 PR 上绿、合并后 main 上红（`machine.mjs` 的模板串里带
+`#6675`（只改 `frontend/bmini-app/report-h5/**`）在 PR 上绿、合并后 main 上红（`machine.mjs` 的模板串里带
 字面 markdown 强调），红只交给**下一个**碰 admin-web 的 PR —— 归因成本极高，且那时"凶手"早已合并。
 
 ⇒ 「门控面声明」与「断言真读的面」脱节，是本仓反复踩的同一族（`test_gate_coverage_and_same_source.py`
@@ -19,7 +19,7 @@
 | # | 判据 | 红证（注入式） |
 |---|---|---|
 | 1 | **读取面现取**：从守卫源码的 `SRC_DIRS` 现取仓内相对目录；每条都必须是**真实存在**的目录，且**至少一条在 `frontend/admin-web` 之外** | 把 `SRC_DIRS` 改名/删掉 ⇒ 红（口径漂移，不许静默空跑）；跨包面被删 ⇒ 红并要求**同一提交**里显式撤掉门禁面（不许悄悄收窄） |
-| 2 | **触发面覆盖**（= #6684 的实例判据）：每条跨包读取面都必须被 `Detect admin-web changes` 的**现取谓词**命中 | 把 `frontend/worker-h5/src/` 从谓词里删掉 ⇒ 红并**具名**报出是哪条面 |
+| 2 | **触发面覆盖**（= #6684 的实例判据）：每条跨包读取面都必须被 `Detect admin-web changes` 的**现取谓词**命中 | 把 `frontend/bmini-app/report-h5/src/` 从谓词里删掉 ⇒ 红并**具名**报出是哪条面 |
 | 3 | **登记**：每条跨包读取面必须登记进 `declaration_gate_registry.json` 的 `must_cover` | 删掉登记 ⇒ 红（缺口不许匿名存在） |
 | 4 | **负控（原有面不许丢）**：本腿仍必须被自己的模块 `frontend/admin-web` 与**自身定义** `pr-check.yml` 触发 | 删掉任一 ⇒ 红（整条腿永不运行 = 假绿，比红更糟） |
 | 5 | **判别力自证**（内存变异，不碰真文件） | 「只覆盖本包」的谓词 ⇒ 判据 2 必红并具名；「只覆盖 worker-h5」的谓词 ⇒ 判据 4 必红；未注入 ⇒ 两条都不报 |
@@ -77,7 +77,7 @@ REFUTED_CLAIM = "不存在「改了仓内别处而本腿该跑」的形态"
 REFUTATION_MARKER = "已被证伪"
 REFUTATION_ISSUE = "#6684"
 #: 曾被漏掉的那条面（判据 7 要求它在门控步的注释里**逐字**出现 —— 教训不许被"整理"掉）
-MISSED_FACE = "frontend/worker-h5/src"
+MISSED_FACE = "frontend/bmini-app/report-h5/src"
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -218,7 +218,7 @@ def test_scan_face_is_parsed_from_the_guard_source() -> None:
     missing = sorted(d for d in dirs if not (REPO / d).is_dir())
     assert not missing, (
         f"`SRC_DIRS` 里的这些面在仓内**不存在**：{missing} ⇒ 要么守卫写错，要么本判据的解析口径漂了"
-        f"（守卫以 `{GUARD_CWD}` 为 cwd，`join(process.cwd(), '..', 'worker-h5', 'src')` = `frontend/worker-h5/src`）"
+        f"（守卫以 `{GUARD_CWD}` 为 cwd，`join(process.cwd(), '..', 'bmini-app', 'report-h5', 'src')` = `frontend/bmini-app/report-h5/src`）"
     )
     assert cross, (
         f"`SRC_DIRS` 里已没有任何 `{GUARD_CWD}` 之外的扫描面 —— 本判据的业务对象消失。"
@@ -272,7 +272,7 @@ def test_refuted_claim_is_not_left_unannotated() -> None:
     assert not bad, (
         f"`{WORKFLOW_REL}` 第 {bad} 行的注释块里出现**已被 issue #6684 证伪**的断言，却没有 "
         f"`{REFUTATION_MARKER}` + `{REFUTATION_ISSUE}` 标注：\n  {REFUTED_CLAIM}\n"
-        "它陈述的事实在仓内已不成立（本腿的跨包断言真读 `frontend/worker-h5/src`）⇒ "
+        "它陈述的事实在仓内已不成立（本腿的跨包断言真读 `frontend/bmini-app/report-h5/src`）⇒ "
         "要么改写成成立的事实，要么标注为历史并说明「当初为什么这么写 / 为什么被证伪」。"
     )
 
@@ -313,7 +313,7 @@ class TestDiscriminatingPower:
 
     def test_dropping_the_own_module_face_turns_the_negative_control_red(self) -> None:
         """判据 4 的红证：把 admin-web 面删掉 ⇒ 负控必红（整条腿永不运行）。"""
-        narrowed = "^(frontend/worker-h5/src/|\\.github/workflows/pr-check\\.yml$)"
+        narrowed = "^(frontend/bmini-app/report-h5/src/|\\.github/workflows/pr-check\\.yml$)"
         problems = own_module_problems(narrowed)
         assert problems and "frontend/admin-web" in problems[0], f"负控没判红 ⇒ 它不是判据：{problems}"
 

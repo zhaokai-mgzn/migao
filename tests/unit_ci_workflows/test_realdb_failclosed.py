@@ -72,6 +72,12 @@ _MAP = "backend/admin-api/src/test/java/com/migao/admin/mapper/"
 #                         issue #5146）—— 夹具内部收口，故这三个类**不直接**出现 `PgCluster`，
 #                         这就是本表要**显式登记**的例外（不登记 = 判据②会把它判红）。
 REALDB_FILES: dict[str, str] = {
+    # issue #10181：工序定义真值源（V249）的 MyBatis 映射 / 版本账 / 兼容镜像 —— 只有真 PG 能验列名与 NULL 语义。
+    _SVC + "ProductionOperationDefinitionRealDbTest.java": "direct",
+    # issue #10151：用料缺口视图（/api/admin/materials/shortage）取数面在真 PG 上
+    # COUNT(*) / COUNT(DISTINCT) 返回 bigint（getObject ⇒ Long），修复前 RowMapper 强转
+    # Integer 抛 ClassCastException ⇒ 端点恒 500；Mockito 单测绕开 RowMapper ⇒ 只有真 PG 能现形。
+    _SVC + "MaterialShortageServiceRealDbTest.java": "direct",
     # issue #6302：商品文本入参**长度准入**的类级元守卫 —— 真值源是**现取**的
     # `information_schema.columns.character_maximum_length`（真 PG 跑 `schema.sql` 终态后读），
     # 再与「DTO 字段台账」和「ProductService 写面收口上限」三方对账（列长度改了而收口没跟 ⇒
@@ -111,6 +117,10 @@ REALDB_FILES: dict[str, str] = {
     # Mockito 假 mapper ⇒ **拦截器根本不执行** ⇒ 「整跳被吞、顾客纯沉默」在 mock 面上永远是绿的。
     # 只有真拦截器 + 真 PG 才能证明「上下文就位且不泄漏」（判据自带 `interceptorIsReallyWired` 自证装配）。
     _SVC + "KfAiReplyLoopRealDbTest.java": "direct",
+    # issue #9730：**在线接待分诊「一段会话只出现在一段」**的真库判据 —— 主张整体落在
+    # `selectAiHandled` 的 `NOT EXISTS … ended_at >= last_msg_at` 谓词上：mock 掉 mapper 就什么也判不到，
+    # 只断言 SQL 文本又证不出「谓词在真行上求值正确」（写错列名 / 反了大小于号，文本断言照样绿）。
+    _SVC + "KfAiLaneRealDbTest.java": "direct",
     _SVC + "ProcessingOrderNoConflictRealDbTest.java": "direct",
     # issue #5939：发货单**列表**读面（GET /api/admin/shipments）的真库判据 —— 只真 PG 能证的四条：
     # 跨租户不可见（+ 反向自证对方租户自己读得到）/ 软删明细不计进 itemCount / 客户名取自 orders 连接 /

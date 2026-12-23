@@ -39,7 +39,7 @@ class SessionManageTool(BaseTool):
     )
     # 权限码（admin-api 目录）：读面 `agent:session`；issue #5246 起转接/结束会话/发消息三条
     # 写端点走 `agent:session:manage`（此前挂在会话读码上）。
-    required_permissions = ["agent:session"]  # B 端只读化（#5247）：写码 agent:session:manage 已随写 action 移除
+    required_permissions = ["agent:session:view"]  # B 端只读化（#5247）：写码 agent:session:manage 已随写 action 移除
 
     read_only = True
     read_only_actions = {"list", "monitor", "detail"}  # 只读 action 免确认

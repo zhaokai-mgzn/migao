@@ -79,6 +79,9 @@ name: Main Freshness Guard（main 侧生成物新鲜度）
 #   required 集合（只把那一侧的内联命令收敛到**同一个脚本**）。
 
 on:
+  # 🔴 2026-12-02 起 GitHub 对公开仓库默认拦截 pull_request_target（startup_failure / 零 job）。
+  # 本文件含该触发面（见下）；本仓以仓库级 Actions 事件策略放行（policy id 23937）。
+  # 证据、重建命令与安全边界：docs/deployment/github-actions-event-policy.md
   push:
     branches: [main]
   # bot 合并后**唯一可靠的对账时机**（见上「触发面」）：新 PR 打开 / 重开必触发。

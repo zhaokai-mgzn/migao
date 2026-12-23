@@ -60,8 +60,8 @@ public class ImageRecognitionClient {
     /**
      * 推理端点的读超时（issue #6367 包 P2）—— <b>比 recognize 宽</b>，理由与判据：
      *
-     * <p>上游 {@code /api/internal/vision/interpret} = **vision 一次 + 黄金策主模型文本推理一次**
-     * （用户裁定「推理复用黄金策主模型」，见 issue #6367 的收口），是同一条链上**两次串行**的
+     * <p>上游 {@code /api/internal/vision/interpret} = **vision 一次 + 生意管家主模型文本推理一次**
+     * （用户裁定「推理复用生意管家主模型」，见 issue #6367 的收口），是同一条链上**两次串行**的
      * 远端等待；而 {@code recognize} = 一次 vision。⇒ 若沿用 75s，长尾会在**上游还在正常干活**时
      * 被本侧掐断，对外表现为「图片识别服务不可用」——商家看到的是**假故障**，且会反复重拍。</p>
      *
@@ -180,7 +180,7 @@ public class ImageRecognitionClient {
     }
 
     /**
-     * 识别 + 黄金策推理 → 同页填充计划（**不落库**；issue #6367 包 P2）。
+     * 识别 + 生意管家推理 → 同页填充计划（**不落库**；issue #6367 包 P2）。
      *
      * <p>与 {@link #recognize} <b>同族</b>：同一个 client、同一套 service token 与 {@code baseUrl}、
      * 同一套 fail-closed 判定口径；差别只有两处，都必须显式可见：① 上游路径
@@ -191,7 +191,7 @@ public class ImageRecognitionClient {
      * @param images     已上传的图片 URL 列表（原样透传，口径同 recognize）
      * @param hint       商家补充提示（**可选**）。空/空白 ⇒ <b>请求体里不出现 {@code hint} 键</b>：
      *                   上游把 {@code hint} 当一次真实文本提示，发空串会白烧一次推理且污染输入。
-     * @return page_fill 计划（<b>原样搬运</b>：字段表、{@code [黄金策解读]} 标注、候选、note 都由 ai-agent 给）
+     * @return page_fill 计划（<b>原样搬运</b>：字段表、{@code [生意管家解读]} 标注、候选、note 都由 ai-agent 给）
      * @throws BusinessException 422：端点不可达 / 未配置 token / 外壳失败 / 缺 {@code data.fields}
      *                           / {@code component != page_fill}
      */
@@ -239,7 +239,18 @@ public class ImageRecognitionClient {
                 Map<String, Object> mapped = objectMapper.convertValue(field, Map.class);
                 passthrough.add(mapped);
             }
-            return new PageFillResult(component, data.path("target_type").asText(targetType), passthrough);
+            // 多行单的行级清单（issue #9677）：缺键 / 非数组 ⇒ **空清单**（向后兼容旧 ai-agent；
+            // 它只是「没有多行信息」，不是「端点没说」—— 与 fields 的 fail-closed 判定不同）。
+            List<Map<String, Object>> lineItems = new ArrayList<>();
+            JsonNode rows = data.path("line_items");
+            if (rows.isArray()) {
+                for (JsonNode row : rows) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> mapped = objectMapper.convertValue(row, Map.class);
+                    lineItems.add(mapped);
+                }
+            }
+            return new PageFillResult(component, data.path("target_type").asText(targetType), passthrough, lineItems);
         } catch (BusinessException e) {
             throw e; // fail-closed 原样上抛（不吞、不降级）
         } catch (Exception e) {
@@ -293,11 +304,12 @@ public class ImageRecognitionClient {
      * @param component  恒 {@code page_fill}（形状守卫：不认得的组件名 ⇒ 422，不当成计划用）
      * @param targetType 识别 target（回显 ai-agent 的值；缺省回落为请求值）
      * @param fields     字段表：每项 {@code {key, label, value, source, reason, candidates, note, note_source}}。
-     *                   {@code source} ∈ {@code {"[图片识别]", "[黄金策解读]"}}（来源可区分是硬要求）；
+     *                   {@code source} ∈ {@code {"[图片识别]", "[生意管家解读]"}}（来源可区分是硬要求）；
      *                   空列表 = 一格都没推理出来（**合法结果**，前端提示手工填写）。
      */
     public record PageFillResult(String component,
                                  String targetType,
-                                 List<Map<String, Object>> fields) {
+                                 List<Map<String, Object>> fields,
+                                 List<Map<String, Object>> lineItems) {
     }
 }

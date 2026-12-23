@@ -17,7 +17,7 @@
 | # | 判什么 |
 |---|---|
 | 1 | 6 个承包文件的服务端字面量里**零** `REMOVED_PAGE_NAMES`（改前红：逐条具名报出） |
-| 2 | **逐域正控**：4 个目标域 label 各被对应的服务读到（「企业基础设置 → 加工费组合 / 加工项与分类 / 工艺路线 / 工序与部位单价」） |
+| 2 | **逐域正控**：4 个目标域 label 各被对应的服务读到（「企业基础设置 → 加工费组合 / 加工项与分类 / 工艺路线 / 工序单价」） |
 | 3 | **两处假出口**改写后**不再含**该页名、且给出的是**真边界**（工艺词的写面不存在 ⇒ 不许出现新的页面坐标） |
 | 4 | 台账 = **2 条 / 2 处**（只剩能力名，issue #7111 起）且 `FROZEN_MAX_*` 与台账**逐值一致**（常量与台账不许各说一套） |
 | 5 | 域 label 真值源现取非空（fail-closed；域被改名 ⇒ 红而不是静默空集） |
@@ -109,8 +109,8 @@ DOMAIN_POSITIVE_CONTROLS = {
     # `ProcessingOperationWeaver`（条件工序缺活跃行）⇒ 两个住址各登记一条，各自逐字核。
     "ProcessingRouteResolver.java": "企业基础设置 → 工艺路线",
     "ProcessingOperationWeaver.java": "企业基础设置 → 工艺路线",
-    "ProductionInstanceRepricingService.java": "企业基础设置 → 工序与部位单价",
-    "ProductionService.java": "企业基础设置 → 工序与部位单价",
+    "ProductionInstanceRepricingService.java": "企业基础设置 → 工序单价",
+    "ProductionService.java": "企业基础设置 → 工序单价",
 }
 
 #: 台账清到只剩能力名（2 条 / 2 处）。
@@ -691,7 +691,7 @@ def test_domain_truth_source_is_live():
     text = DOMAINS_TS.read_text(encoding="utf8")
     labels = re.findall(r"label: '([^']+)'", text)
     assert len(labels) >= 8, f"域 label 只读出 {len(labels)} 个 —— 解析器被改坏 / 域塌了 ⇒ 红（不是「无需判」）"
-    for expected in ("加工费组合", "加工项与分类", "工艺路线", "工序与部位单价"):
+    for expected in ("加工费组合", "加工项与分类", "工艺路线", "工序单价"):
         assert expected in labels, f"域 label 真值源里没有「{expected}」⇒ 新指针指向了一个不存在的域"
 
 
@@ -699,7 +699,7 @@ def test_injection_detects_a_reverted_pointer():
     """判别力自证：把真语料里的新指针**改回旧指针** ⇒ 判据 1 当场红（不是恒绿）。"""
     name = "ProductionService.java"
     source = sources()[name]
-    mutated = source.replace("企业基础设置 → 工序与部位单价", "工艺配置 → 工艺路线")
+    mutated = source.replace("企业基础设置 → 工序单价", "工艺配置 → 工艺路线")
     assert mutated != source, "变异没生效（正控锚在新源码里找不到）⇒ 判据会假绿"
     hits = removed_name_literals(mutated)
     assert hits and any(n == "工艺配置" for n, _ in hits), f"注入失效：变异后未检出旧页名 ⇒ {hits}"

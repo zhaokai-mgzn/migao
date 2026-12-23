@@ -283,6 +283,14 @@
       "anchor": "FinanceTransaction.builder() .tenantId(order.getTenantId()) .transactionNo(gener"
     },
     {
+      "table": "finance_transactions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderFeeSupport.java",
+      "symbol": "recordRefundFinanceTransaction",
+      "form": "builder",
+      "params": "Order order, BigDecimal amount, String type, String remark",
+      "anchor": "FinanceTransaction.builder() .tenantId(order.getTenantId()) .transactionNo(gener"
+    },
+    {
       "table": "finished_goods_stock",
       "file": "backend/admin-api/src/main/java/com/migao/admin/mapper/FinishedGoodsStockMapper.java",
       "symbol": "markShippedById",
@@ -329,14 +337,6 @@
       "form": "sql",
       "params": "",
       "anchor": "\"UPDATE inbound_orders SET status = 'posted', posted_at = #{postedAt}, posted_by = #{operator}, \" + \"updated_at = NOW() WHERE id = #{id} AND tenant_id = #{tenan"
-    },
-    {
-      "table": "inbound_orders",
-      "file": "backend/admin-api/src/main/java/com/migao/admin/service/FinishedGoodsService.java",
-      "symbol": "toOrder",
-      "form": "builder",
-      "params": "com.migao.admin.dto.InboundOrderResponse response",
-      "anchor": "InboundOrder.builder() .id(response.getId()) .inboundNo(response.getInboundNo())"
     },
     {
       "table": "inbound_orders",
@@ -549,6 +549,14 @@
     {
       "table": "outbound_orders",
       "file": "backend/admin-api/src/main/java/com/migao/admin/service/OutboundOrderService.java",
+      "symbol": "recordFullRollShipment",
+      "form": "builder",
+      "params": "Order order, List<OrderItem> items, String operator",
+      "anchor": "OutboundOrder.builder() .tenantId(tenantId) .bizCategory(OutboundOrder.BIZ_FABRIC) .source(OutboundOrder.SOURCE_SHIP)"
+    },
+    {
+      "table": "outbound_orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OutboundOrderService.java",
       "symbol": "createFinishedOutbound",
       "form": "builder",
       "params": "Order order, List<FinishedGoodsStock> rows, Warehouse warehouse, Long tenantId, String operator",
@@ -665,6 +673,14 @@
       "form": "sql",
       "params": "",
       "anchor": "\"UPDATE processing_orders SET status = 'completed', \" + \"completed_at = COALESCE(completed_at, #{completedAt}), updated_at = #{completedAt} \" + \"WHERE id = #{id"
+    },
+    {
+      "table": "processing_orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/mapper/ProcessingOrderMapper.java",
+      "symbol": "markOutboundCompletedByOrderId",
+      "form": "sql",
+      "params": "",
+      "anchor": "UPDATE processing_orders SET status = 'outbound_completed',"
     },
     {
       "table": "processing_orders",
@@ -792,7 +808,7 @@
       "symbol": "updateRouting",
       "form": "setStatus",
       "params": "String id, Map<String, Object> body, Long tenantId",
-      "anchor": ".setStatus(status); } if (body.containsKey(\"mainline\")) { template.setMainline(mainline);"
+      "anchor": ".setStatus(status); } if (body.containsKey(\"mainline\")) {"
     },
     {
       "table": "production_route_templates",
@@ -1149,10 +1165,10 @@
     {
       "table": "kf_channels",
       "file": "backend/admin-api/src/main/java/com/migao/admin/service/kf/KfChannelAdminService.java",
-      "symbol": "verify",
+      "symbol": "selfCheck",
       "form": "setStatus",
-      "params": "Long tenantId, String id",
-      "anchor": ".setStatus(KfChannel.STATUS_ACTIVE); channelMapper.updateById(channel); return view(channel, servicerCount(channel));"
+      "params": "KfChannel channel",
+      "anchor": ".setStatus(KfChannel.STATUS_ACTIVE); channelMapper.updateById(channel); return matched.path(\"name\").asText(channel.getOpenKfid());"
     },
     {
       "table": "kf_channels",
@@ -1265,6 +1281,222 @@
       "form": "builder",
       "params": "Ctx ctx, String customerId",
       "anchor": ".status(AgentSession.STATUS_ACTIVE)"
+    },
+    {
+      "table": "agent_sessions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/AgentSessionService.java",
+      "symbol": "sendImageMessage",
+      "form": "setStatus",
+      "params": "String sessionId, String senderId, String key",
+      "anchor": ".setStatus(AgentSession.STATUS_ACTIVE); agentSessionMapper.updateById(update);"
+    },
+    {
+      "table": "orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderImportService.java",
+      "symbol": "buildOrder",
+      "form": "setStatus",
+      "params": "OrderGroup group, Long tenantId",
+      "anchor": "order.setStatus(OrderStatusTransitions.COMPLETED); order.setFollowStatus(\"completed\");"
+    },
+    {
+      "table": "production_operation_positions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationPositionCommandService.java",
+      "symbol": "create",
+      "form": "builder",
+      "params": "Map<String, Object> body, Long tenantId",
+      "anchor": "ProductionOperationPosition.builder() .tenantId(tenantId) .logicalName(logicalName)"
+    },
+    {
+      "table": "print_station_jobs",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationJobService.java",
+      "symbol": "createJob",
+      "form": "setStatus",
+      "params": "Long tenantId, String createdBy, CreateJobRequest request",
+      "anchor": ".setStatus(PrintStationJob.STATUS_DISPATCHED); job.setDispatchedAt(OffsetDateTime.now()); } else {"
+    },
+    {
+      "table": "print_station_jobs",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationJobService.java",
+      "symbol": "createJob",
+      "form": "builder",
+      "params": "Long tenantId, String createdBy, CreateJobRequest request",
+      "anchor": "PrintStationJob.builder() .tenantId(tenantId) .stationId(valid.stationId())"
+    },
+    {
+      "table": "print_station_jobs",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationJobService.java",
+      "symbol": "reportResult",
+      "form": "setStatus",
+      "params": "PrintStation station, Long jobId, AgentJobResultRequest request",
+      "anchor": ".setStatus(PrintStationJob.STATUS_PRINTING); job.setPrintingAt(now); }"
+    },
+    {
+      "table": "print_station_jobs",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationJobService.java",
+      "symbol": "createLocalPrintPage",
+      "form": "builder",
+      "params": "Long tenantId, String createdBy, CreateLocalPrintPageRequest request",
+      "anchor": "PrintStationJob.builder() .tenantId(tenantId) .stationId(null) .printerN"
+    },
+    {
+      "table": "orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderVoidService.java",
+      "symbol": "voidOrder",
+      "form": "lambda_set",
+      "params": "String orderId, String reason, Long tenantId, String actorId",
+      "anchor": ".set(Order::getStatus, OrderStatusTransitions.CANCELLED) .set(Order::getCloseReason, trimmedReason)"
+    },
+    {
+      "table": "processing_orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderVoidService.java",
+      "symbol": "markProcessingOrders",
+      "form": "lambda_set",
+      "params": "List<String> poIds, String orderId, Long tenantId, String actorId, String reason, OffsetDateTime now",
+      "anchor": ".set(ProcessingOrder::getStatus, OrderStatusTransitions.CANCELLED) .set(ProcessingOrder::getCancelledAt, now)"
+    },
+    {
+      "table": "production_operation_definition_versions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "appendVersion",
+      "form": "builder",
+      "params": "ProductionOperationDefinition def",
+      "anchor": "ProductionOperationDefinitionVersion.builder() .tenantId(def.getTenantId()) .operationId"
+    },
+    {
+      "table": "production_operation_definitions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "definitionWithLegacy",
+      "form": "builder",
+      "params": "ProductionOperationDefinition def, ProductionOperation legacy, boolean takePrice",
+      "anchor": "ProductionOperationDefinition.builder() .id(def.getId()) .tenantId(def.getTenantId())"
+    },
+    {
+      "table": "production_operation_definitions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "ensureDefinitions",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionOperationDefinition.builder() .tenantId(tenantId) .name(entry.getKey()"
+    },
+    {
+      "table": "production_operation_definitions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "persistDefinition",
+      "form": "lambda_set",
+      "params": "ProductionOperationDefinition def",
+      "anchor": ".set(ProductionOperationDefinition::getStatus, def.getStatus()) .set(ProductionOperationDefinition::getS"
+    },
+    {
+      "table": "production_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "insertLegacyMirror",
+      "form": "builder",
+      "params": "ProductionOperationDefinition def, Long tenantId",
+      "anchor": "ProductionOperation.builder() .tenantId(tenantId) .name(def.getName()) ."
+    },
+    {
+      "table": "production_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "mirrorLegacy",
+      "form": "lambda_set",
+      "params": "ProductionOperationDefinition def, Long tenantId",
+      "anchor": ".set(ProductionOperation::getStatus, def.getStatus()) .set(ProductionOperation::getSource, def.getSo"
+    },
+    {
+      "table": "production_operation_conditions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "sync",
+      "form": "lambda_set",
+      "params": "Long tenantId",
+      "anchor": ".set(ProductionOperationCondition::getStatus, status) .set(ProductionOperationCondition::getUpda"
+    },
+    {
+      "table": "production_operation_conditions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "sync",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionOperationCondition.builder() .id(rule.getId()).tenantId(tenantId).operationId(operatio"
+    },
+    {
+      "table": "production_route_rules",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "legacyRules",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionRouteRule.builder() .id(condition.getId()) .tenantId(tenantId)"
+    },
+    {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "sync",
+      "form": "lambda_set",
+      "params": "Long tenantId",
+      "anchor": ".set(ProductionOption::getStatus, status) .set(ProductionOption::getSortOrder, 0)"
+    },
+    {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "sync",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionOption.builder() .id(optionId).tenantId(tenantId).name(entry.getKey()).unit"
+    },
+    {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "symbol": "ensureBuiltinCatalog",
+      "form": "lambda_set",
+      "params": "Long tenantId",
+      "anchor": ".set(ProductionOption::getDeleted, 0) .set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE)"
+    },
+    {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "symbol": "ensureBuiltinCatalog",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionOption.builder() .id(id).tenantId(tenantId).name(name).unit(UNIT_SET) .customerUnitPrice(null).status(ProductionOperationDefinition.STATUS_ACTIVE)"
+    },
+    {
+      "table": "production_crafts",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "sync",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionCraft.builder() .id(craftId).tenantId(tenantId).name(rule.getTriggerValue())"
+    },
+    {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "symbol": "create",
+      "params": "Long tenantId, Map<String, Object> body",
+      "form": "builder",
+      "anchor": "ProductionOption.builder() .id(softDeleted.getId()).tenantId(tenantId).name(storageName).unit(UN"
+    },
+    {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "symbol": "create",
+      "params": "Long tenantId, Map<String, Object> body",
+      "form": "lambda_set",
+      "anchor": ".set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE) .set(ProductionOp"
+    },
+    {
+      "table": "processing_position_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderStopProductionService.java",
+      "symbol": "stopProduction",
+      "form": "lambda_set",
+      "params": "String orderId, OrderStopProductionRequest request, Long tenantId, String operator",
+      "anchor": ".set(ProcessingPositionOperation::getStatus, ProcessingPositionOperation.STATUS_PENDING) .set(Pr"
+    },
+    {
+      "table": "processing_position_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderStopProductionService.java",
+      "symbol": "carryProgress",
+      "form": "lambda_set",
+      "params": "ProcessingOrder oldPo, ProcessingOrder newPo, List<ProcessingPositionOperation> oldOps, Set<String> revokeIds, Long tenantId, OffsetDateTime now, List<Map<String, Object>> carried, List<Map<String, Object>> unmatched",
+      "anchor": ".set(ProcessingPositionOperation::getStatus, ProcessingPositionOperation.STATUS_DONE) .set(Processin"
     }
   ],
   "bare_literal_baseline": {
@@ -2037,10 +2269,13 @@
       "values": []
     },
     "processing_position_operations": {
-      "authority": "none",
-      "file": "",
-      "symbol": "",
-      "values": []
+      "authority": "entity",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/entity/ProcessingPositionOperation.java",
+      "symbol": "STATUS_PENDING / STATUS_DONE",
+      "values": [
+        "pending",
+        "done"
+      ]
     },
     "production_crafts": {
       "authority": "none",
@@ -2260,6 +2495,54 @@
       "values": [
         "unbound",
         "bound"
+      ]
+    },
+    "print_station_jobs": {
+      "authority": "entity_constants",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/entity/PrintStationJob.java",
+      "symbol": "STATUS_PENDING / STATUS_DISPATCHED / STATUS_PRINTING / STATUS_SUCCEEDED / STATUS_FAILED",
+      "values": [
+        "pending",
+        "dispatched",
+        "printing",
+        "succeeded",
+        "failed"
+      ]
+    },
+    "production_operation_definitions": {
+      "authority": "schema_check",
+      "file": "backend/admin-api/src/main/resources/db/init/schema.sql",
+      "symbol": "CHECK (status IN (…))",
+      "values": [
+        "active",
+        "disabled"
+      ]
+    },
+    "production_operation_definition_versions": {
+      "authority": "schema_check",
+      "file": "backend/admin-api/src/main/resources/db/init/schema.sql",
+      "symbol": "CHECK (status IN (…))",
+      "values": [
+        "active",
+        "disabled"
+      ]
+    },
+    "production_operation_conditions": {
+      "authority": "schema_check",
+      "file": "backend/admin-api/src/main/resources/db/init/schema.sql",
+      "symbol": "CHECK (status IN (…))",
+      "values": [
+        "active",
+        "disabled"
+      ]
+    },
+    "production_special_options": {
+      "authority": "schema_check",
+      "file": "backend/admin-api/src/main/resources/db/init/schema.sql",
+      "symbol": "CHECK (status IN (…))",
+      "values": [
+        "active",
+        "disabled"
       ]
     }
   },

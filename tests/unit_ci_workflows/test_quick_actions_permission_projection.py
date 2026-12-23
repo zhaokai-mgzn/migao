@@ -1,12 +1,12 @@
 # case_ids: BM-028
-"""B 端快捷入口（黄金策六格 + 工具类入口）必须是**权限事实的机械投影**（issue #7358）。
+"""B 端快捷入口（生意管家六格 + 工具类入口）必须是**权限事实的机械投影**（issue #7358）。
 
 ## 这一条要治什么
 
 `GET /api/chat/quick-actions` 改前是**静态清单**：7 条入口对**所有岗位**原样下发。
 与 `rbac/manifest.json` 的 8 个内置岗位默认权限比对实测：**56 格里 27 格是死的**
 （admin/operator 7/7；product_manager、sales 5/7；customer_service、knowledge_editor 4/7；
-finance 3/7；**inspector 1/7**）—— 质检员打开黄金策，看到 7 个建议，点 6 个都做不到。
+finance 3/7；**inspector 1/7**）—— 质检员打开生意管家，看到 7 个建议，点 6 个都做不到。
 
 而 `docs/agent-feature-design.md` §九 早把该形态列为反模式（「❌ 静态示例（不管页面 / 角色 / 历史）」），
 红线是：**引导了却做不到，比不引导更伤**。

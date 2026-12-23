@@ -2,6 +2,7 @@ package com.migao.admin.controller;
 
 import com.migao.admin.entity.InboundLabel;
 import com.migao.admin.service.InboundLabelService;
+import com.migao.admin.service.PrintedCodeFallback;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -44,6 +45,7 @@ import java.net.URI;
 public class InboundLabelShortLinkController {
 
     private final InboundLabelService inboundLabelService;
+    private final PrintedCodeFallback printedCodeFallback;
 
     /**
      * 短码 ⇒ 302 落地页。
@@ -55,6 +57,10 @@ public class InboundLabelShortLinkController {
     public ResponseEntity<Void> resolve(@PathVariable("shortCode") String shortCode) {
         InboundLabel label = inboundLabelService.resolve(shortCode);
         if (label == null) {
+            String fallback = printedCodeFallback.fallbackLocation("i", shortCode);
+            if (fallback != null) {
+                return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(fallback)).build();
+            }
             return ResponseEntity.notFound().build();
         }
         if (label.isRevoked()) {

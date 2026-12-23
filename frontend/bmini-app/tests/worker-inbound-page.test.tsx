@@ -16,14 +16,15 @@
  * | C8 | **两格数字（#6812）**：数量格 = **卷数**（默认 `1`）、卷长格 = **每卷米数**（识别到的米数落这里）；
  *        载荷 `quantity` + `rollLengthM`；确认文案把两格都念出来 | 米数仍进「数量」格 ⇒ 红（`quantity==='1'`、
  *        页面上取不到 `inbound-roll-length`、`body.quantity==='67.2'` 三条同时红） |
- * | C10 | **逐格结果上屏（issue #7759）**：服务端回 `fields` ⇒ 页面逐格显示「字段名：读到的值」，
- *        空值那格明说「没认出来（请自己填）」 | 不读 `fields` ⇒ `inbound-field-*` 一个都取不到（红） |
+ * | C10 | **不摆逐格推导文字（issue #10096）**：服务端回 `fields` 也**不**在确认页逐格展示
+ *        （操作员不关心推导）；确认页只留「货号 / 颜色 / 门幅」的已选货号卡片 | 把逐格列表/推导长句
+ *        加回页面 ⇒ `inbound-recognized-fields` 取得到（红） |
  * | C11 | **零命中不再是无路可走（issue #7759）**：零命中时给**只读**货号搜索入口，搜到后点选即成为待入库货号；
  *        搜索**不建品、不改库存**（只有 `searchInboundSkus` 被调） | 删掉搜索区 ⇒ `inbound-sku-search` 取不到；
  *        点选不生效 ⇒ 已选货号仍是「（未选）」 |
- * | C12 | **门幅口径（用户 2026-10-25 裁定）**：标签没印门幅 ⇒ 唯一候选 2.8 且预选，同屏用**陈述句**
- *        说明「标签未印门幅，按行业标准 2.8 米」（不惊叹、不催） | 删掉那句话 ⇒ `inbound-door-width-assumed`
- *        取不到；端侧写死 2.8 而不取服务端的 `doorWidth` ⇒ 断言里的数字对不上（红） |
+ * | C12 | **门幅口径（用户 2026-10-25 裁定）**：标签没印门幅 ⇒ 唯一候选预选，已选货号卡片按
+ *        「货号 / 颜色 / 门幅」展示服务端匹配到的 2.8（不展示推导长句） | 端侧写死 2.8 而不取服务端的
+ *        `doorWidth` ⇒ 卡片里的数字对不上（红） |
  * | C14 | **拦截原因贴着按钮（issue #7822）**：端侧闸不通过 / 服务端拒绝 ⇒ 文案在「提交过账」
  *        **正上方**（`inbound-submit-blocked`，与按钮同父节点、在按钮之前），页面顶部不再重复同一句 |
  *        删掉就地那段（回到只有 `setError`）⇒ C14 取不到节点（红）；线上实测形态 = 按钮在屏内、
@@ -33,7 +34,7 @@
  * | C16 | **取消 ≠ 故障（负对照）**：工人点取消 ⇒ 无提示、零建单（取消是他的选择，不该被说成失败） |
  *        取消也弹失败提示 ⇒ C16 红 |
  * | C13 | **识别成功时不弹过程告警（issue #7818）**：本机没解出码、服务端再认回来 ⇒ 顶部**零告警横幅**；
- *        「要不要人工核对」由确认卡说清（`inbound-prefill-notice` 非空），切到标签步也不再带上来
+ *        「要不要人工核对」由确认卡标题（识别完成，请核对）承担，切到标签步也不再带上来
  *        | 把两条 notices 的 push 加回 `recognizeFlow` ⇒ 确认步 `inbound-notice-0` 取得到（红） |
  * | C17 | **零命中的模糊搜索下拉（issue #7892，用户 2026-10-27 裁定）**：边输边出候选项（停手 300ms 自动查，
  *        **不必再点「搜货号」按钮**），点一条即选中 + 下拉收起；不足 2 字 ⇒ **零请求** + 「至少 2 个字」
@@ -41,6 +42,10 @@
  *        1 字也发请求 ⇒ `searchInboundSkus` 调用数不为 0（红） |
  * | C18 | 🔴 **后发先至**：先搜 `26`（慢）后搜 `2659`（快）⇒ 面板只留 `2659` 的候选，慢响应回来**不许**顶掉它
  *        （顶掉 = 工人选到别的货号 = 错库存） | 去掉乱序守卫 ⇒ 慢响应把候选换成 `26` 那批（红） |
+ * | C19 | **唯一命中也能手动换货号（issue #10096）**：预选只是默认值，点「换一个货号」可搜索并改选；
+ *        提交用的是改选后的 skuId | 只有零命中才给搜索入口 ⇒ `inbound-sku-change` 取不到/改选不生效（红） |
+ * | C22 | **供应商下拉打开即入视口（issue #10405，手持机 H5）**：点开时调用 `Taro.pageScrollTo` 指向列表 id；
+ *        列表在首屏下方滚不到 ⇒ 箭头已变但看不到选项（工人以为按钮坏了） | 删 id 或去掉滚动 ⇒ 红 |
  */
 import React from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -94,6 +99,8 @@ jest.mock('../src/services/workerInboundService', () => ({
   recordInboundLabelPrint: jest.fn(),
   // issue #7759：零命中时的**只读**货号搜索（默认空结果，具体用例注入）
   searchInboundSkus: jest.fn(async () => ({ success: true, message: '', data: [] })),
+  // issue #10388：入库单供应商档案下拉
+  listInboundSuppliers: jest.fn(async () => ({ success: true, message: '', data: [] })),
 }))
 
 import WorkerInboundPage from '../src/pages/worker/inbound/index'
@@ -107,17 +114,22 @@ import {
   getInboundLabel,
   recognizeInbound,
   searchInboundSkus,
+  listInboundSuppliers,
+  newInboundRequestId,
 } from '../src/services/workerInboundService'
 
 const mockHasWorkerSession = hasWorkerSession as jest.Mock
 const mockChooseImage = Taro.chooseImage as jest.Mock
 const mockShowModal = Taro.showModal as jest.Mock
 const mockNavigateTo = Taro.navigateTo as jest.Mock
+const mockPageScrollTo = Taro.pageScrollTo as jest.Mock
 const mockCreateDraft = createInboundDraft as jest.Mock
 const mockPostDraft = postInboundDraft as jest.Mock
 const mockGetLabel = getInboundLabel as jest.Mock
 const mockRecognize = recognizeInbound as jest.Mock
 const mockSearchSkus = searchInboundSkus as jest.Mock
+const mockListSuppliers = listInboundSuppliers as jest.Mock
+const mockNewRequestId = newInboundRequestId as jest.Mock
 /** 本机解码（默认 mock 命中条码；C13 注入「这张图解不出来」） */
 const mockDecode = decodeBarcodeFromPhoto as jest.Mock
 
@@ -154,6 +166,8 @@ describe('工人拍照入库页', () => {
     jest.clearAllMocks()
     process.env.TARO_ENV = 'h5'
     mockHasWorkerSession.mockReturnValue(true)
+    mockNewRequestId.mockReset()
+    mockNewRequestId.mockReturnValue('req-1')
     mockShowModal.mockResolvedValue({ confirm: true, cancel: false })
     mockCreateDraft.mockResolvedValue({
       success: true,
@@ -175,6 +189,7 @@ describe('工人拍照入库页', () => {
       message: '',
       data: { shortCode: 'ABCD2345', inboundNo: 'RK-20260927-0001', productName: '遮光布', quantity: RECOGNIZED_METERS_PER_ROLL },
     })
+    mockListSuppliers.mockResolvedValue({ success: true, message: '', data: [] })
     setPrintEnv({ ios: false })
   })
 
@@ -239,6 +254,35 @@ describe('工人拍照入库页', () => {
     await waitFor(() => expect(mockShowModal).toHaveBeenCalled())
     expect(mockCreateDraft).not.toHaveBeenCalled()
     expect(mockPostDraft).not.toHaveBeenCalled()
+  })
+
+  it('C4-a 过账失败后同表单重试 ⇒ 复用同一个建单幂等键', async () => {
+    mockNewRequestId.mockReturnValueOnce('req-1').mockReturnValueOnce('req-2')
+    mockPostDraft.mockResolvedValueOnce({ success: false, message: '过账失败，请重试' })
+    render(<WorkerInboundPage />)
+    await driveToLabelStep()
+    await waitFor(() =>
+      expect(screen.getByTestId('inbound-submit-blocked').textContent).toContain('过账失败'),
+    )
+    fireEvent.click(screen.getByTestId('inbound-submit'))
+    await waitFor(() => expect(mockCreateDraft).toHaveBeenCalledTimes(2))
+    expect(mockCreateDraft.mock.calls[0][1]).toBe('req-1')
+    expect(mockCreateDraft.mock.calls[1][1]).toBe('req-1')
+  })
+
+  it('C4-b 过账失败后改卷数 ⇒ 重试必须换新建单幂等键（同一次输入重试才复用）', async () => {
+    mockNewRequestId.mockReturnValueOnce('req-1').mockReturnValueOnce('req-2')
+    mockPostDraft.mockResolvedValueOnce({ success: false, message: '过账失败，请重试' })
+    render(<WorkerInboundPage />)
+    await driveToLabelStep()
+    await waitFor(() =>
+      expect(screen.getByTestId('inbound-submit-blocked').textContent).toContain('过账失败'),
+    )
+    fireEvent.change(screen.getByTestId('inbound-quantity'), { target: { value: '2' } })
+    fireEvent.click(screen.getByTestId('inbound-submit'))
+    await waitFor(() => expect(mockCreateDraft).toHaveBeenCalledTimes(2))
+    expect(mockCreateDraft.mock.calls[0][1]).toBe('req-1')
+    expect(mockCreateDraft.mock.calls[1][1]).toBe('req-2')
   })
 
   it('C5 卷长留空 ⇒ 端侧先拦（不调建单端点），且文案说清缺的是哪一格', async () => {
@@ -384,6 +428,16 @@ describe('工人拍照入库页', () => {
     expect((screen.getByTestId('inbound-quantity') as HTMLInputElement).value).toBe('1')
   })
 
+  it('C4-a 打过标签后可继续拍下一张（issue #10315）', async () => {
+    render(<WorkerInboundPage />)
+    await driveToLabelStep()
+    await waitFor(() => expect(screen.getByTestId('inbound-step-label')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('inbound-next'))
+    expect(await screen.findByTestId('inbound-step-photo')).toBeTruthy()
+    expect(screen.queryByTestId('inbound-step-label')).toBeNull()
+    expect(screen.queryByTestId('inbound-step-confirm')).toBeNull()
+  })
+
   it('C4 确认过账 ⇒ 建单 + 过账 + 出标签；打印组件缺失时给专属文案', async () => {
     render(<WorkerInboundPage />)
     await driveToLabelStep()
@@ -393,7 +447,7 @@ describe('工人拍照入库页', () => {
     // 建单请求体里只有入库语义（无 adjustment / operator / tenantId）
     const body = mockCreateDraft.mock.calls[0][0]
     expect(Object.keys(body).sort()).toEqual(
-      ['dyeLot', 'productId', 'quantity', 'remark', 'rollLengthM', 'skuId', 'supplier', 'supplierDocNo'].sort(),
+      ['dyeLot', 'productId', 'quantity', 'remark', 'rollLengthM', 'skuId', 'supplier', 'supplierId', 'supplierDocNo'].sort(),
     )
     // 卷数 × 卷长：数量格是**卷数**（默认 1），米数在 rollLengthM（#6812）
     expect(body.quantity).toBe('1')
@@ -450,17 +504,23 @@ describe('工人拍照入库页', () => {
     await waitFor(() => expect(screen.getByTestId('inbound-step-confirm')).toBeTruthy())
   }
 
-  it('C10 逐格识别结果上屏（读服务端 fields，不只说一句「没匹配到」）', async () => {
+  it('C10-a 确认步可重新拍照回拍照步（issue #10315）', async () => {
+    await driveToZeroHitConfirmStep()
+    fireEvent.click(screen.getByTestId('inbound-retake'))
+    expect(await screen.findByTestId('inbound-step-photo')).toBeTruthy()
+    expect(screen.queryByTestId('inbound-step-confirm')).toBeNull()
+  })
+
+  it('C10 不摆逐格推导文字：服务端回 fields 也不逐格上屏（issue #10096）', async () => {
     await driveToZeroHitConfirmStep()
 
-    const list = screen.getByTestId('inbound-recognized-fields')
-    expect(list.textContent).toContain('系统读到的内容')
-    // 型号这一格是最关键的那一格（#7759 前它连承载字段都没有）
-    expect(screen.getByTestId('inbound-field-model_no').textContent).toBe('型号 / 货号：2659-4')
-    expect(screen.getByTestId('inbound-field-color_name').textContent).toContain('2659-4绵绵奶咖')
-    // 空值那格明说「没认出来（请自己填）」，不是静默空格
-    expect(screen.getByTestId('inbound-field-barcode').textContent).toContain('没认出来')
-    // 红证：`recognizedFieldRows` 不读 `fields` ⇒ 上面三个 testid 全部取不到
+    // 推导长句 / 逐格列表不再占屏（信息不重复、操作员不需要看懂识别过程）
+    expect(screen.queryByTestId('inbound-recognized-fields')).toBeNull()
+    expect(screen.queryByText('系统读到的内容')).toBeNull()
+    expect(screen.queryByText('没认出来（请自己填）')).toBeNull()
+    // 保留必要动作：零命中仍明说「不能入库」并给搜索入口
+    expect(screen.getByTestId('inbound-sku-gate-none').textContent).toContain('不会自动建品')
+    expect(screen.getByTestId('inbound-sku-change')).toBeTruthy()
   })
 
   it('C12 标签没印门幅 ⇒ 陈述句说明「按行业标准 2.8 米」+ 唯一候选预选（用户 2026-10-25 裁定）', async () => {
@@ -479,7 +539,7 @@ describe('工人拍照入库页', () => {
         doorWidth: '2.8',
         doorWidthAssumed: true,
         skuMatches: [
-          { skuId: REAL_SNOWFLAKE_SKU_ID, productId: 'p1', productName: '奶油风纯色遮光窗帘 桂月白露系列', skuCode: '2659-04-28', colorName: '2659-04 绵绵奶咖', doorWidth: '2.8' },
+          { skuId: REAL_SNOWFLAKE_SKU_ID, productId: 'p1', productName: '奶油风纯色遮光窗帘 桂月白露系列', productCode: '2659', skuCode: '2659-04-28', colorName: '2659-04 绵绵奶咖', doorWidth: '2.8' },
         ],
         fields: [
           { key: 'model_no', label: '型号 / 货号', value: '2659-4' },
@@ -497,16 +557,16 @@ describe('工人拍照入库页', () => {
     fireEvent.click(screen.getByTestId('inbound-recognize'))
     await waitFor(() => expect(screen.getByTestId('inbound-step-confirm')).toBeTruthy())
 
-    const note = screen.getByTestId('inbound-door-width-assumed')
-    expect(note.textContent).toContain('标签未印门幅')
-    expect(note.textContent).toContain('2.8')
-    // 陈述句：不惊叹、不催（migao-dev-flow §31 P4）
-    expect(note.textContent).not.toContain('！')
-    expect(note.textContent).not.toContain('!!')
-    // 门幅这一格识别侧留空（图上没印）⇒ 逐格结果里明说「没认出来（请自己填）」
-    expect(screen.getByTestId('inbound-field-door_width').textContent).toContain('没认出来')
-    // 唯一候选 ⇒ 预选（工人仍要勾「我确认」）
-    expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('2659-04-28')
+    // 不展示推导长句（「标签未印门幅，已按行业标准…」）
+    expect(screen.queryByTestId('inbound-door-width-assumed')).toBeNull()
+    expect(screen.queryByText(/标签没有印门幅/)).toBeNull()
+    // 唯一候选 ⇒ 预选，并按「货号 / 颜色 / 门幅」展示服务端匹配到的值（端侧不写死）
+    const chosen = screen.getByTestId('inbound-chosen-sku').textContent || ''
+    // 货号取商品货号（products.sku_code=2659），不是规格编码 2659-04-28（issue #10096）
+    expect(chosen).toContain('货号 2659')
+    expect(chosen).not.toContain('2659-04-28')
+    expect(chosen).toContain('颜色 2659-04 绵绵奶咖')
+    expect(chosen).toContain('门幅 2.8')
   })
 
   it('C11 零命中 ⇒ 只读货号搜索可用：搜到后点选即成为待入库货号（原来工人无路可走）', async () => {
@@ -514,8 +574,8 @@ describe('工人拍照入库页', () => {
       success: true,
       message: '',
       data: [
-        { skuId: REAL_SNOWFLAKE_SKU_ID, productId: 'p1', productName: '奶油风纯色遮光窗帘 桂月白露系列', skuCode: '2659-04-28', colorName: '2659-04 绵绵奶咖', doorWidth: '2.8' },
-        { skuId: '2106900122848247811', productId: 'p1', productName: '奶油风纯色遮光窗帘 桂月白露系列', skuCode: '2659-04-32', colorName: '2659-04 绵绵奶咖', doorWidth: '3.2' },
+        { skuId: REAL_SNOWFLAKE_SKU_ID, productId: 'p1', productName: '奶油风纯色遮光窗帘 桂月白露系列', productCode: '2659', skuCode: '2659-04-28', colorName: '2659-04 绵绵奶咖', doorWidth: '2.8' },
+        { skuId: '2106900122848247811', productId: 'p1', productName: '奶油风纯色遮光窗帘 桂月白露系列', productCode: '2659', skuCode: '2659-04-32', colorName: '2659-04 绵绵奶咖', doorWidth: '3.2' },
       ],
     })
     await driveToZeroHitConfirmStep()
@@ -523,7 +583,7 @@ describe('工人拍照入库页', () => {
     // 零命中先说清「不能入库」，同屏给出只读搜索入口
     expect(screen.getByTestId('inbound-sku-gate-none').textContent).toContain('不会自动建品')
     expect(screen.getByTestId('inbound-sku-search')).toBeTruthy()
-    expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('未选')
+    expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('还没选货号')
 
     fireEvent.change(screen.getByTestId('inbound-sku-search-input'), { target: { value: '2659' } })
     await waitFor(() => expect(mockSearchSkus).toHaveBeenCalledWith('2659'))
@@ -531,7 +591,8 @@ describe('工人拍照入库页', () => {
     const first = await waitFor(() => screen.getByTestId(`inbound-sku-found-${REAL_SNOWFLAKE_SKU_ID}`))
     expect(screen.getByTestId('inbound-sku-suggest-hint').textContent).toContain('找到 2 个货号')
     fireEvent.click(first)
-    await waitFor(() => expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('2659-04-28'))
+    await waitFor(() => expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('门幅 2.8'))
+    expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('货号 2659')
 
     // 只读：搜索不建单、不过账、不改任何东西
     expect(mockCreateDraft).not.toHaveBeenCalled()
@@ -543,7 +604,7 @@ describe('工人拍照入库页', () => {
       success: true,
       message: '',
       data: [
-        { skuId: REAL_SNOWFLAKE_SKU_ID, productId: 'p1', productName: '奶油风纯色遮光窗帘 桂月白露系列', skuCode: '2659-04-28', colorName: '2659-04 绵绵奶咖', doorWidth: '2.8' },
+        { skuId: REAL_SNOWFLAKE_SKU_ID, productId: 'p1', productName: '奶油风纯色遮光窗帘 桂月白露系列', productCode: '2659', skuCode: '2659-04-28', colorName: '2659-04 绵绵奶咖', doorWidth: '2.8' },
       ],
     })
     await driveToZeroHitConfirmStep()
@@ -563,7 +624,8 @@ describe('工人拍照入库页', () => {
 
     // ③ 点一条 ⇒ 成为待入库货号 + 下拉收起（后续核对 / 提交仍走主链）
     fireEvent.click(row)
-    await waitFor(() => expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('2659-04-28'))
+    await waitFor(() => expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('货号 2659'))
+    expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('门幅 2.8')
     expect(screen.queryByTestId('inbound-sku-suggest')).toBeNull()
     expect(mockCreateDraft).not.toHaveBeenCalled()
     expect(mockPostDraft).not.toHaveBeenCalled()
@@ -579,7 +641,7 @@ describe('工人拍照入库页', () => {
       success: true,
       message: '',
       data: [
-        { skuId: REAL_SNOWFLAKE_SKU_ID, productId: 'p1', productName: '奶油风纯色遮光窗帘 桂月白露系列', skuCode: '2659-04-28', colorName: '2659-04 绵绵奶咖', doorWidth: '2.8' },
+        { skuId: REAL_SNOWFLAKE_SKU_ID, productId: 'p1', productName: '奶油风纯色遮光窗帘 桂月白露系列', productCode: '2659', skuCode: '2659-04-28', colorName: '2659-04 绵绵奶咖', doorWidth: '2.8' },
       ],
     })
     await driveToZeroHitConfirmStep()
@@ -603,8 +665,132 @@ describe('工人拍照入库页', () => {
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(screen.queryByTestId('inbound-sku-found-2106900122848247999')).toBeNull()
     expect(fresh).toBeTruthy()
-    expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('未选')
+    expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('还没选货号')
   })
+  it('C19 唯一命中也能手动换货号：改选后卡片与提交用新 skuId（issue #10096）', async () => {
+    mockRecognize.mockResolvedValueOnce({
+      success: true,
+      message: '',
+      data: {
+        path: 'barcode_decode',
+        degraded: false,
+        requiresManualEntry: false,
+        skuMatches: [
+          { skuId: REAL_SNOWFLAKE_SKU_ID, productId: 'p1', productName: '遮光布', productCode: '2659', skuCode: '2659-08-28', colorName: '月落雾灰', doorWidth: '2.8' },
+        ],
+        productName: '遮光布',
+        colorName: '月落雾灰',
+        quantityMeters: '64.1',
+        message: '匹配到 1 个货号，请核对实物后提交。',
+      },
+    })
+    mockSearchSkus.mockResolvedValueOnce({
+      success: true,
+      message: '',
+      data: [
+        { skuId: '2106900122848247811', productId: 'p2', productName: '遮光布', productCode: '2659', skuCode: '2659-08-32', colorName: '月落雾灰', doorWidth: '3.2' },
+      ],
+    })
+    mockChooseImage.mockResolvedValueOnce({ tempFilePaths: ['blob:photo-a'], tempFiles: [{ originalFileObj: null }] })
+    render(<WorkerInboundPage />)
+    fireEvent.click(screen.getByTestId('inbound-pick'))
+    await waitFor(() => expect(screen.getByTestId('inbound-recognize')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('inbound-recognize'))
+    await waitFor(() => expect(screen.getByTestId('inbound-step-confirm')).toBeTruthy())
+
+    const first = screen.getByTestId('inbound-chosen-sku').textContent || ''
+    expect(first).toContain('货号 2659')
+    expect(first).toContain('颜色 月落雾灰')
+    expect(first).toContain('门幅 2.8')
+
+    // 唯一命中不是死路：点「换一个货号」打开搜索并改选
+    fireEvent.click(screen.getByTestId('inbound-sku-change'))
+    fireEvent.change(screen.getByTestId('inbound-sku-search-input'), { target: { value: '2659' } })
+    const row = await waitFor(() => screen.getByTestId('inbound-sku-found-2106900122848247811'), { timeout: 3000 })
+    fireEvent.click(row)
+    await waitFor(() =>
+      expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('门幅 3.2'),
+    )
+    expect(screen.getByTestId('inbound-chosen-sku').textContent).toContain('货号 2659')
+
+    fireEvent.click(screen.getByTestId('inbound-confirm-toggle'))
+    fireEvent.click(screen.getByTestId('inbound-submit'))
+    await waitFor(() => expect(mockCreateDraft).toHaveBeenCalled())
+    expect(mockCreateDraft.mock.calls[0][0].skuId).toBe('2106900122848247811')
+    expect(mockCreateDraft.mock.calls[0][0].productId).toBe('p2')
+  })
+
+  it('C20 供应商从档案里选：选中后提交 supplierId 与名称快照（不再手打供应商名）', async () => {
+    mockListSuppliers.mockResolvedValue({
+      success: true,
+      message: '',
+      data: [{ id: 'sup-1', name: '柯桥××布行' }],
+    })
+    render(<WorkerInboundPage />)
+    mockChooseImage.mockResolvedValueOnce({ tempFilePaths: ['blob:photo-a'], tempFiles: [{ originalFileObj: null }] })
+    fireEvent.click(screen.getByTestId('inbound-pick'))
+    await waitFor(() => expect(screen.getByTestId('inbound-recognize')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('inbound-recognize'))
+    await waitFor(() => expect(screen.getByTestId('inbound-step-confirm')).toBeTruthy())
+
+    fireEvent.click(screen.getByTestId('inbound-supplier'))
+    const option = await screen.findByTestId('inbound-supplier-option-sup-1')
+    fireEvent.click(option)
+    expect(screen.getByTestId('inbound-supplier').textContent).toContain('柯桥××布行')
+
+    fireEvent.click(screen.getByTestId('inbound-confirm-toggle'))
+    fireEvent.click(screen.getByTestId('inbound-submit'))
+    await waitFor(() => expect(mockCreateDraft).toHaveBeenCalled())
+    expect(mockCreateDraft.mock.calls[0][0]).toMatchObject({
+      supplier: '柯桥××布行',
+      supplierId: 'sup-1',
+    })
+  })
+
+  it('C22 供应商下拉打开即入视口（issue #10405，手持机 H5）', async () => {
+    mockListSuppliers.mockResolvedValue({
+      success: true,
+      message: '',
+      data: [{ id: 'sup-1', name: '柯桥××布行' }],
+    })
+    render(<WorkerInboundPage />)
+    mockChooseImage.mockResolvedValueOnce({ tempFilePaths: ['blob:photo-a'], tempFiles: [{ originalFileObj: null }] })
+    fireEvent.click(screen.getByTestId('inbound-pick'))
+    await waitFor(() => expect(screen.getByTestId('inbound-recognize')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('inbound-recognize'))
+    await waitFor(() => expect(screen.getByTestId('inbound-step-confirm')).toBeTruthy())
+
+    fireEvent.click(screen.getByTestId('inbound-supplier'))
+    const options = await screen.findByTestId('inbound-supplier-options')
+    expect(options.getAttribute('id')).toBe('inbound-supplier-options')
+    await waitFor(() =>
+      expect(mockPageScrollTo).toHaveBeenCalledWith(expect.objectContaining({
+        selector: '#inbound-supplier-options',
+        duration: 200,
+      })),
+    )
+  })
+
+  it('C21 供应商清单读取失败 ⇒ 显式失败态可重试，不冒充「没有供应商」', async () => {
+    mockListSuppliers
+      .mockResolvedValueOnce({ success: false, message: '读取供应商失败，请重试', data: undefined })
+      .mockResolvedValueOnce({ success: true, message: '', data: [{ id: 'sup-1', name: '柯桥××布行' }] })
+    render(<WorkerInboundPage />)
+    mockChooseImage.mockResolvedValueOnce({ tempFilePaths: ['blob:photo-a'], tempFiles: [{ originalFileObj: null }] })
+    fireEvent.click(screen.getByTestId('inbound-pick'))
+    await waitFor(() => expect(screen.getByTestId('inbound-recognize')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('inbound-recognize'))
+    await waitFor(() => expect(screen.getByTestId('inbound-step-confirm')).toBeTruthy())
+
+    const failed = await screen.findByTestId('inbound-supplier-error')
+    expect(failed.textContent).toContain('读取失败')
+    expect(screen.queryByTestId('inbound-supplier-empty')).toBeNull()
+
+    fireEvent.click(failed)
+    await waitFor(() => expect(mockListSuppliers).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByTestId('inbound-supplier-error')).toBeNull())
+  })
+
   it('C13 本机没解出码、服务端又认了一次 ⇒ 成功后**不弹过程告警**（「不静默」改由确认卡承担，issue #7818）', async () => {
     // 红证：把 recognizeFlow 里那两条 notices 的 push 加回 ⇒ 确认步 `inbound-notice-0` 取得到 ⇒ 本用例红
     mockDecode.mockResolvedValueOnce({ text: null, source: 'h5-dom-canvas', hint: '这张照片里没找到二维码。' })
@@ -622,8 +808,9 @@ describe('工人拍照入库页', () => {
     expect(screen.queryByTestId('inbound-notice-0')).toBeNull()
     expect(screen.queryByText(/换一种方式再认/)).toBeNull()
     expect(screen.queryByText('这张照片里没找到二维码。')).toBeNull()
-    // ③ 「不静默」仍在：要不要核对、核对什么，由确认卡说清（服务端 message 原样上屏）
-    expect(screen.getByTestId('inbound-prefill-notice').textContent).toContain('请核对')
+    // ③ 「不静默」仍在：确认卡标题说清「识别完成，请核对」，不再摆推导长句
+    expect(screen.getByTestId('inbound-step-confirm').textContent).toContain('请核对')
+    expect(screen.queryByTestId('inbound-prefill-notice')).toBeNull()
 
     // ④ 走到标签步也不许把识别阶段的叙述带上来（旧形态：切步不清空）
     fireEvent.click(screen.getByTestId('inbound-confirm-toggle'))

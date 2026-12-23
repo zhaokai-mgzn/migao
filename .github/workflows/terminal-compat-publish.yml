@@ -1,0 +1,203 @@
+name: Publish terminal compat (/terminal/compat/ → app.migaozn.com 或 app.cytda.com)
+
+# 兼容版（生意管家终端·兼容版）的独立发布腿：
+#   · 源：私有仓 zhaokai-mgzn/migao-terminal-compat 的 GitHub Release（CytdaTerminalCompat.apk + latest-android.json）
+#   · 落位：静态根下 `terminal/compat/` 子树（标准版继续由 terminal-publish.yml 落 `terminal/`）
+#   · 仍是人工闸：只允许 workflow_dispatch 点名 release tag，不随 push 自动发布。
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '兼容版仓（zhaokai-mgzn/migao-terminal-compat）的 Release tag，例如 v1.0.0'
+        required: true
+        type: string
+      android_version_code:
+        description: 'Android versionCode（正整数；留空则从 Release 里的 latest-android.json 读）'
+        required: false
+        type: string
+      version:
+        description: '版本号（例如 1.0.0；留空则从 tag 推导）'
+        required: false
+        type: string
+      notes:
+        description: '版本说明（下载页展示；留空则以 tag 作为说明）'
+        required: false
+        type: string
+      target:
+        description: '发布目标：test（app.migaozn.com）或 prod（app.cytda.com）'
+        required: false
+        default: test
+        type: choice
+        options:
+          - test
+          - prod
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terminal-compat-publish
+  cancel-in-progress: false
+
+env:
+  TERMINAL_REPO: zhaokai-mgzn/migao-terminal-compat
+  # 父目录是标准版的 terminal/；只收敛其 compat/ 子树（远程脚本 assert_target_safe 仍要求 target 是静态根的子目录）。
+  TERMINAL_STATIC_ROOT: /opt/migao-deploy/h5/terminal
+  TERMINAL_SUBDIR: compat
+  TERMINAL_BASE_URL: ${{ inputs.target == 'prod' && 'https://app.cytda.com/terminal/compat' || 'https://app.migaozn.com/terminal/compat' }}
+  ACR_REGISTRY: crpi-qdcgkzwx9p9zckga.cn-hangzhou.personal.cr.aliyuncs.com
+  ACR_NAMESPACE: ai-customer-service
+  IMAGE_NAME: terminal-compat-dist
+  SWAS_INSTANCE_ID: ${{ inputs.target == 'prod' && 'c0080f77c8e24ad99f3eb3ebff753c18' || 'b23c69e599524b1da719734f72e6a0e3' }}
+  SWAS_REGION: cn-hangzhou
+
+jobs:
+  publish:
+    name: publish terminal compat → /terminal/compat/ + identity assertions
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # ── 机器闸门：非部署机不允许发布生产（2026-12-22 用户裁定）──────────────────
+      # GitHub runner 不是部署机 ⇒ prod 目标一律拒绝；test 目标不受影响。
+      - name: 机器闸门（非部署机不允许发布生产）
+        if: ${{ inputs.target == 'prod' }}
+        run: |
+          echo "::error::非部署机 ⇒ 拒绝发布生产：本 workflow 运行在 GitHub runner，不是部署机。"
+          echo "::error::兼容版的 prod 发布只能在部署机上执行（GitHub prod 档已关闭）。"
+          exit 1
+
+      - uses: actions/checkout@v7
+
+      - name: Download release assets from compat repo
+        env:
+          GH_TOKEN: ${{ secrets.TERMINAL_COMPAT_REPO_TOKEN }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::缺少 secrets.TERMINAL_COMPAT_REPO_TOKEN —— 兼容版仓 ${TERMINAL_REPO} 是 private，"
+            echo "::error::本仓的 GITHUB_TOKEN 读不到它的 Release。"
+            echo "::error::修法：新建 fine-grained PAT（仅 migao-terminal-compat，Contents: Read-only），"
+            echo "::error::加到本仓 Secrets 的 TERMINAL_COMPAT_REPO_TOKEN，再重跑本 workflow。"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/compat-release"
+          gh release download "$INPUT_TAG" --repo "$TERMINAL_REPO" --dir "$RUNNER_TEMP/compat-release"
+          echo "已下载 $(find "$RUNNER_TEMP/compat-release" -type f | wc -l) 个文件："
+          ( cd "$RUNNER_TEMP/compat-release" && find . -maxdepth 1 -type f | sed 's/^/  /' )
+
+      - name: Prepare payload and manifest (sha256 + schema check)
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_ANDROID_VERSION_CODE: ${{ inputs.android_version_code }}
+          INPUT_NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          VERSION="$INPUT_VERSION"
+          if [ -z "$VERSION" ]; then
+            VERSION=$(printf '%s' "$INPUT_TAG" | sed -nE 's/^v?([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')
+          fi
+          if [ -z "$VERSION" ]; then
+            echo "::error::无法从 tag '$INPUT_TAG' 推导版本号 —— 请用 version 输入显式给出（例如 1.0.0）"
+            exit 1
+          fi
+          VERSION_CODE="$INPUT_ANDROID_VERSION_CODE"
+          if [ -z "$VERSION_CODE" ] && [ -f "$RUNNER_TEMP/compat-release/latest-android.json" ]; then
+            VERSION_CODE=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1], encoding='utf-8'))['versionCode'])" "$RUNNER_TEMP/compat-release/latest-android.json")
+          fi
+          if [ -z "$VERSION_CODE" ]; then
+            echo "::error::缺少 android_version_code —— 兼容版更新同样只按 versionCode 单调比较，必须显式给出"
+            exit 1
+          fi
+          args=(--release-dir "$RUNNER_TEMP/compat-release" --out "$RUNNER_TEMP/compat-dist"
+                --tag "$INPUT_TAG" --version "$VERSION" --android-version-code "$VERSION_CODE"
+                --base-url "${{ env.TERMINAL_BASE_URL }}" --android-asset "CytdaTerminalCompat.apk" --android-only)
+          if [ -n "$INPUT_NOTES" ]; then args+=(--notes "$INPUT_NOTES"); fi
+          bash deploy/scripts/terminal-publish-ci.sh prepare "${args[@]}"
+
+      - name: Docker login ACR (retry, fatal)
+        if: ${{ hashFiles('scripts/acr_login.sh') != '' }}
+        run: bash scripts/acr_login.sh ${{ env.ACR_REGISTRY }} "${{ inputs.target == 'prod' && secrets.PROD_ACR_USERNAME || secrets.ACR_USERNAME }}" "${{ inputs.target == 'prod' && secrets.PROD_ACR_PASSWORD || secrets.ACR_PASSWORD }}" --fatal
+
+      - name: Pack payload into transport image and push
+        env:
+          PUSH_TIMEOUT_SECS: '720'
+        run: |
+          set -euo pipefail
+          IMG="${{ env.ACR_REGISTRY }}/${{ env.ACR_NAMESPACE }}/${{ env.IMAGE_NAME }}"
+          TAG="sha-${GITHUB_SHA::7}"
+          docker build -f deploy/terminal-dist/Dockerfile -t "$IMG:$TAG" "$RUNNER_TEMP/compat-dist"
+          if timeout "${PUSH_TIMEOUT_SECS}" docker push "$IMG:$TAG"; then
+            echo "✅ 传输镜像已推送（单次上界 ${PUSH_TIMEOUT_SECS}s）"
+          else
+            rc=$?
+            if [ "$rc" = "124" ]; then
+              echo "::error::**推送到 ACR 挂住**（rc=124，超过上界 ${PUSH_TIMEOUT_SECS}s）—— 镜像 $IMG:$TAG 未推送成功。"
+            else
+              echo "::error::传输镜像推送失败（rc=${rc}，上界 ${PUSH_TIMEOUT_SECS}s）—— 镜像 $IMG:$TAG 未推送成功。"
+            fi
+            exit "$rc"
+          fi
+          docker manifest inspect "$IMG:$TAG" >/dev/null
+          echo "传输镜像：\`$IMG:$TAG\`（内容 = 本次 prepare 生成的兼容版载荷）" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install Aliyun CLI
+        run: |
+          curl -fsSL --retry 3 --retry-delay 3 https://aliyuncli.alicdn.com/aliyun-cli-linux-latest-amd64.tgz -o /tmp/aliyun.tgz
+          file /tmp/aliyun.tgz | grep -q "gzip compressed data"
+          tar xzf /tmp/aliyun.tgz -C /tmp
+          sudo mv /tmp/aliyun /usr/local/bin/
+          aliyun plugin install --names aliyun-cli-swas-open >/dev/null 2>&1 || true
+          aliyun version
+
+      - name: Publish to SWAS (/terminal/compat/ subtree) and assert identity
+        env:
+          ALIYUN_ACCESS_KEY_ID: ${{ inputs.target == 'prod' && secrets.PROD_ALIYUN_ACCESS_KEY_ID || secrets.ALIYUN_ACCESS_KEY_ID }}
+          ALIYUN_ACCESS_KEY_SECRET: ${{ inputs.target == 'prod' && secrets.PROD_ALIYUN_ACCESS_KEY_SECRET || secrets.ALIYUN_ACCESS_KEY_SECRET }}
+          ACR_USERNAME: ${{ inputs.target == 'prod' && secrets.PROD_ACR_USERNAME || secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ inputs.target == 'prod' && secrets.PROD_ACR_PASSWORD || secrets.ACR_PASSWORD }}
+          TERMINAL_PUBLISHED_COMMIT: ${{ github.sha }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          bash deploy/scripts/terminal-publish-ci.sh publish \
+            "${{ env.SWAS_INSTANCE_ID }}" "${{ env.SWAS_REGION }}" "sha-${GITHUB_SHA::7}" \
+            --dist-dir "$RUNNER_TEMP/compat-dist" \
+            --release-tag "$INPUT_TAG" \
+            --android-only
+
+      - name: Assert served compat manifest, sha256, MIME and 404 (/terminal/compat/)
+        run: |
+          set -euo pipefail
+          BASE="${{ env.TERMINAL_BASE_URL }}"
+          MANIFEST="$BASE/android/latest.json"
+          fail=0
+
+          served="$RUNNER_TEMP/served-compat.json"
+          curl -fsS --retry 3 --retry-delay 3 --max-time 30 "$MANIFEST" -o "$served"
+          local_sha=$(sha256sum "$RUNNER_TEMP/compat-dist/latest-android.json" | awk '{print $1}')
+          served_sha=$(sha256sum "$served" | awk '{print $1}')
+          if [ "$local_sha" != "$served_sha" ]; then
+            echo "::error::兼容版清单的 served 哈希与本次载荷不一致：$served_sha ≠ $local_sha"
+            fail=1
+          fi
+          ctype=$(curl -fsSI --max-time 30 "$MANIFEST" | tr -d '\r' | awk 'tolower($1)=="content-type:"{print tolower($2)}' | head -1)
+          case "$ctype" in
+            application/json*) : ;;
+            *) echo "::error::兼容版清单 Content-Type 是 '$ctype'，必须是 application/json"; fail=1 ;;
+          esac
+
+          apk_url=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1], encoding='utf-8'))['download_url'])" "$RUNNER_TEMP/compat-dist/latest-android.json")
+          apk_type=$(curl -fsSI --max-time 30 "$apk_url" | tr -d '\r' | awk 'tolower($1)=="content-type:"{print tolower($2)}' | head -1)
+          case "$apk_type" in
+            application/octet-stream*) : ;;
+            *) echo "::error::兼容版 APK 的 Content-Type 是 '$apk_type'，必须是 application/octet-stream"; fail=1 ;;
+          esac
+
+          missing_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$BASE/__absent__.apk")
+          if [ "$missing_code" != "404" ]; then
+            echo "::error::$BASE/__absent__.apk 返回 $missing_code，必须是 404（缺失文件不许回落 SPA）"
+            fail=1
+          fi
+          exit "$fail"

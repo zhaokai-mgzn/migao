@@ -43,6 +43,23 @@ public class KfSendService {
         if (text.getBytes(StandardCharsets.UTF_8).length > MAX_TEXT_BYTES) {
             throw new IllegalArgumentException("回复文本超过 2048 字节（微信客服硬上限）");
         }
+        return enqueueParts(tenantId, sessionId, List.of(Map.of("type", "text", "content", text)));
+    }
+
+    /**
+     * 图片回复入队（issue #9628）：与文本**同一条链路**（会话校验 → 原子扣 48h/5 条预算 → 写 outbox），
+     * 真正的「上传素材 + send_msg(image)」由 {@link KfOutboxSender} 异步做。
+     *
+     * @param key 本平台落盘的相对 key（`out/<uuid>.<ext>`），发送时才读文件上传
+     */
+    public String enqueueImage(Long tenantId, String sessionId, String key) {
+        if (key == null || key.isBlank()) {
+            throw new IllegalArgumentException("图片 key 不能为空");
+        }
+        return enqueueParts(tenantId, sessionId, List.of(Map.of("type", "image", "content", key)));
+    }
+
+    private String enqueueParts(Long tenantId, String sessionId, List<Map<String, String>> parts) {
         TenantContext.setTenantId(tenantId);
         try {
             Session session = sessionMapper.selectById(sessionId);
@@ -54,19 +71,18 @@ public class KfSendService {
             if (remote == null || remote.getClosedAt() != null) {
                 throw new IllegalStateException("会话当前段已结束: " + sessionId);
             }
-            // 🔴 issue #9494：企微 `kf/send_msg` 只在 0/1 可用；2/3 状态下**必被拒**（95018）。
+            // 🔴 issue #9494：企微 `kf/send_msg` 只在 0/1 可用；2/3/4 状态下**必被拒**（95018）。
             // 改前是先扣额度 + 入队，再由 sender 落 failed —— 坐席白等、额度白扣、消息丢失。
             // 这里用企微**真实状态**（不是本地旧值）事前拦住，且不动预算。
             int state = stateRefresher.refresh(remote);
-            if (state == 2 || state == 3) {
+            if (state != 0 && state != 1) {
                 throw new KfStateBlockedException(state);
             }
             if (budgetMapper.tryConsume(sessionId, tenantId) == 0) {
                 throw new KfBudgetExhaustedException(sessionId);
             }
             String msgid = UUID.randomUUID().toString().replace("-", "");
-            String parts = objectMapper.writeValueAsString(List.of(Map.of("type", "text", "content", text)));
-            outboxMapper.enqueue(tenantId, sessionId, msgid, parts);
+            outboxMapper.enqueue(tenantId, sessionId, msgid, objectMapper.writeValueAsString(parts));
             return msgid;
         } catch (IllegalArgumentException | IllegalStateException | KfBudgetExhaustedException e) {
             throw e;

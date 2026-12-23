@@ -1,3 +1,4 @@
+# case_ids: PP-009
 """
 业务扩展冒烟测试 (P1) - 第二波
 
@@ -107,7 +108,7 @@ class TestProductCRUD:
             "basePrice": 199.99,
             "description": "smoke test product description",
             "status": "off_sale",
-            "stock": 100,
+            # 库存由真实入库/出库单据推导（后端自 #9006 起对建品带非 0 stock 显式 422）⇒ 冒烟用例不再传该字段
             "stockWarningThreshold": 10,
         }
         resp = authed_admin_client.post("/api/admin/products", json=payload)

@@ -358,9 +358,10 @@ export default function ProductTable({
   ]
 
   return (
-    <div className="bg-white rounded-lg border border-neutral-200 shadow-card">
+    // issue #10225：商品列表纳入整屏高度链 —— 根/表格区吃剩余高度，分页固定在底部。
+    <div className="flex min-h-0 flex-1 flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
       {/* 自定义表头第一列：全选复选框（覆盖 Table 内部默认表头中的空标题） */}
-      <div className="relative">
+      <div className="relative flex min-h-0 flex-1 flex-col">
         <Table<Product>
           columns={columns}
           dataSource={products}
@@ -377,15 +378,18 @@ export default function ProductTable({
           emptyText={emptyText}
           // 🔴 issue #6687：最小宽度由 1200 收窄到 1120 —— 1200 是**硬撑出来的**宽度：
           // 在 1440×980 上容器只有 ~1100px，多出来的 100px 全部落在横向滚动区里，
-          // 而「操作」列正好在表尾 ⇒ **滚到右端时那一列被右下角黄金策浮球（56×56，fixed z-50）压住**
+          // 而「操作」列正好在表尾 ⇒ **滚到右端时那一列被右下角生意管家浮球（56×56，fixed z-50）压住**
           // （命中测试实测：点「推荐」被浮球吃掉）。layout 的 `<main>` 同时预留 `pr-20` 安全区；
           // 两者合起来把「操作」列的可点区域推到浮球矩形之外（几何判据见
           // frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts）。
           minWidth={1120}
+          fill
+          stickyHeader
+          testId="products-table-scroll"
         />
         {/* 浮动定位的全选 checkbox（落在第一列表头里） */}
         {products.length > 0 && (
-          <div className="absolute top-0 left-0 h-[45px] w-12 flex items-center justify-center pointer-events-none">
+          <div className="absolute top-0 left-0 z-40 h-[45px] w-12 flex items-center justify-center pointer-events-none">
             <input
               type="checkbox"
               checked={allChecked}

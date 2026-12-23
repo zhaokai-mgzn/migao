@@ -55,7 +55,7 @@ class TestAgentConfigs:
         """mibao AgentConfig 已注册"""
         config = get_agent_config("mibao")
         assert config.name == "mibao"
-        assert config.display_name == "黄金策"
+        assert config.display_name == "生意管家"
         assert config.persona == "mibao"
 
     def test_xiaobu_config_exists(self):
@@ -66,7 +66,7 @@ class TestAgentConfigs:
         assert config.persona == "xiaobu"
 
     def test_mibao_skills(self):
-        """黄金策使用完整 Skill 集合"""
+        """生意管家使用完整 Skill 集合"""
         config = get_agent_config("mibao")
         assert "order" in config.skill_names
         assert "product" in config.skill_names
@@ -81,7 +81,7 @@ class TestAgentConfigs:
         assert config.fallback_skill == "customer_general"
 
     def test_mibao_roles(self):
-        """黄金策允许内部角色"""
+        """生意管家允许内部角色"""
         config = get_agent_config("mibao")
         assert config.allows_role("admin")
         assert config.allows_role("agent")
@@ -147,7 +147,7 @@ class TestGetAgentFactory:
     @patch("app.graph.builder.build_agent_graph")
     @patch("app.agents.customer_service_agent.create_default_registry")
     def test_mibao_and_xiaobu_are_different_instances(self, mock_create_registry, mock_build_graph):
-        """黄金策和米宝是不同的 Agent 实例"""
+        """生意管家和米宝是不同的 Agent 实例"""
         mock_create_registry.return_value = MagicMock()
         mock_build_graph.return_value = MagicMock()
 
@@ -166,13 +166,13 @@ class TestGreetings:
     @patch("app.graph.builder.build_agent_graph")
     @patch("app.agents.customer_service_agent.create_default_registry")
     async def test_mibao_greeting(self, mock_create_registry, mock_build_graph, agent_context):
-        """黄金策的 greeting 包含'黄金策'和'工作助手'"""
+        """生意管家的 greeting 包含'生意管家'和'工作助手'"""
         mock_create_registry.return_value = MagicMock()
         mock_build_graph.return_value = MagicMock()
 
         agent = get_agent(agent_type="mibao")
         greeting = await agent.get_greeting(agent_context)
-        assert "黄金策" in greeting
+        assert "生意管家" in greeting
         assert "工作助手" in greeting
 
     @patch("app.graph.builder.build_agent_graph")

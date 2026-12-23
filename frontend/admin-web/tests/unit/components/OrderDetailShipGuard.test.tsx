@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// case_ids: UI-019, UI-030, UI-115
+// case_ids: UI-019, UI-030, UI-115, PG-091
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 
@@ -156,7 +156,7 @@ describe('OrderDetail 发货入口守卫：卖布单（issue #7079 第 5 包）'
     mockPODetail.mockRejectedValue(new Error('404'))
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText(/该订单是卖布单：先完成出库作业单的裁剪与打包报工，再发货/)).toBeInTheDocument()
+      expect(screen.getByText(/该订单是卖布单：先完成出库作业单的裁剪报工，再发货/)).toBeInTheDocument()
     })
     expect(screen.queryByRole('button', { name: /^发货$/ })).not.toBeInTheDocument()
     expect(document.body.textContent ?? '').not.toContain('outbound')
@@ -183,6 +183,6 @@ describe('OrderDetail 发货入口守卫：卖布单（issue #7079 第 5 包）'
       expect(screen.getByRole('button', { name: /^发货$/ })).toBeInTheDocument()
     })
     expect(screen.queryByText(/先完成加工单的加工报工/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/先完成出库作业单的裁剪与打包报工/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/先完成出库作业单的裁剪报工/)).not.toBeInTheDocument()
   })
 })

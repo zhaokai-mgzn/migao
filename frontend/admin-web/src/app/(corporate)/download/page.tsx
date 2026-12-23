@@ -1,19 +1,25 @@
 import type { Metadata } from 'next'
 import { PageHero } from '@/components/corporate/CorporateSection'
+import { loadTerminalCompatRelease, loadTerminalRelease } from '@/lib/terminal-manifest'
 import TerminalDownloadPanel from './TerminalDownloadPanel'
 
 // 本页必须是**服务端组件**（不要在这里加 'use client'，issue #6307）：
-// 正文（标题、安装说明、校验方法）由 SSR 渲染进初始 HTML，SEO 与无 JS 环境都能读；
-// 只有「读发布清单」那一块是客户端子组件（`TerminalDownloadPanel`）。
+// 正文（标题、安装说明、校验方法）由 SSR 渲染进初始 HTML，SEO 与无 JS 环境都能读。
+// 面板同样是服务端组件（issue #9805）：清单在**服务端**读，下载按钮进初始 HTML ——
+// 手持机上的 Chrome 56 解析不了 Next 16 的产物（整包 `SyntaxError`），靠客户端渲染的按钮
+// 在那类设备上**永不出现**（真机现场：卡片永远停在「正在读取发布信息…」）。
 // 类级判据 = frontend/admin-web/tests/unit/pages/corporate-pages-server-component-guard.test.ts
 //
 // 安装包真身在 `app.migaozn.com/terminal/`（终端程序的更新检查地址），本页只做展示与引导：
 // 版本 / 校验值 / 发布时间一律**来自清单**（读不到就写「暂未发布」，不写死任何版本号）。
+// `revalidate`：清单 5 分钟刷新一次 —— 发布新版本后不需要重新部署官网即可看到新版本与按钮。
+
+export const revalidate = 300
 
 export const metadata: Metadata = {
-  title: '下载中心 — 生意管家终端（车间一体机 / 工人手持机）',
+  title: '下载中心 — 生意管家终端（Windows / Android 标准版 / 兼容版）',
   description:
-    '生意管家终端安装包下载：车间一体机 Windows 版与工人手持机 Android 版，含版本号、SHA-256 校验值与安装说明（未知来源安装、SmartScreen 提示、检查更新）。',
+    '生意管家终端安装包下载：Windows 一体机、Android 标准版（手持标签机 / 新一体机）与 Android 兼容版（老设备原生裁高），含版本号、SHA-256 校验值与选版、安装说明。',
 }
 
 const INSTALL_NOTES = [
@@ -23,7 +29,11 @@ const INSTALL_NOTES = [
   },
   {
     title: 'Android：允许安装未知来源应用',
-    body: '手持机不在任何应用市场发布，安装包直接从本页下载。下载后按系统提示为浏览器或文件管理器开启「安装未知来源应用」权限，再用系统安装器完成安装。',
+    body: '标准版与兼容版都不在应用市场发布，安装包直接从本页下载。下载后按系统提示为浏览器或文件管理器开启「安装未知来源应用」权限，再用系统安装器完成安装。',
+  },
+  {
+    title: 'Android：点下载没反应？开浏览器存储权限',
+    body: '部分手持机预装的浏览器版本较旧，没有存储权限时点下载会没有反应（常见提示「浏览器需要具备存储空间使用权限」）。到「设置 → 应用 → 浏览器 → 权限 → 存储」打开后重试；仍不行时换一台设备下载安装包，或用数据线拷进手持机再安装。',
   },
   {
     title: '检查更新',
@@ -37,19 +47,26 @@ const VERIFY_STEPS = [
   { label: 'Linux（coreutils）', command: 'sha256sum 安装包路径' },
 ]
 
-export default function DownloadPage() {
+export default async function DownloadPage() {
+  // 三份清单并行读；任一份读不到只影响它自己的卡片（互不牵连）。
+  const [windows, android, compat] = await Promise.all([
+    loadTerminalRelease('windows'),
+    loadTerminalRelease('android'),
+    loadTerminalCompatRelease(),
+  ])
+
   return (
     <>
       <PageHero
         kicker="下载中心"
         title="下载生意管家终端"
-        lead="车间一体机（Windows）与工人手持机（Android）的正式安装包在此下载。版本号、发布时间与校验值以本页显示为准；尚未发布的终端会明确标注，不以占位版本充数。"
-        chips={['Windows 10 / 11 一体机', 'Android 手持机', '官网直发 · 不上架应用市场']}
+        lead="车间一体机（Windows）、Android 标准版（H5 页面；手持标签机 / 新一体机）与 Android 兼容版（原生裁高；老设备专用）的正式安装包在此下载。版本号、发布时间与校验值以本页显示为准；尚未发布的终端会明确标注，不以占位版本充数。"
+        chips={['Windows 10 / 11 一体机', 'Android 标准版', 'Android 兼容版（老设备）', '官网直发 · 不上架应用市场']}
       />
 
       <section className="bg-white py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <TerminalDownloadPanel />
+          <TerminalDownloadPanel windows={windows} android={android} compat={compat} />
         </div>
       </section>
 
@@ -57,9 +74,9 @@ export default function DownloadPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <span className="corporate-kicker">安装说明</span>
           <h2 className="mt-3 text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
-            安装前的三项确认
+            安装前的四项确认
           </h2>
-          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
             {INSTALL_NOTES.map((item) => (
               <div key={item.title} className="rounded-2xl border border-neutral-200 bg-white p-6">
                 <h3 className="text-base font-semibold text-neutral-900">{item.title}</h3>

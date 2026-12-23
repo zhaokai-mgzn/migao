@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.entity.KnowledgeCard;
@@ -67,6 +68,7 @@ public class KnowledgeCardController {
     }
 
     /** 创建知识卡片 —— issue #5246：写面保留写码 knowledge:manage */
+    @AuditLog(action = "create", resourceType = "knowledge")
     @PostMapping
     @RequirePermission("knowledge:manage")
     public ApiResponse<KnowledgeCard> create(@RequestBody KnowledgeCard body) {
@@ -74,6 +76,7 @@ public class KnowledgeCardController {
     }
 
     /** 编辑知识卡片（version+1） —— issue #5246：写面保留 knowledge:manage */
+    @AuditLog(action = "update", resourceType = "knowledge")
     @PutMapping("/{id}")
     @RequirePermission("knowledge:manage")
     public ApiResponse<KnowledgeCard> update(@PathVariable String id, @RequestBody KnowledgeCard body) {
@@ -81,6 +84,7 @@ public class KnowledgeCardController {
     }
 
     /** 删除知识卡片（逻辑删除） —— issue #5246：写面保留 knowledge:manage */
+    @AuditLog(action = "delete", resourceType = "knowledge")
     @DeleteMapping("/{id}")
     @RequirePermission("knowledge:manage")
     public ApiResponse<Void> delete(@PathVariable String id) {
@@ -89,6 +93,7 @@ public class KnowledgeCardController {
     }
 
     /** 发布知识卡片：draft/pending_review → published —— issue #5246：写面保留 knowledge:manage */
+    @AuditLog(action = "publish", resourceType = "knowledge")
     @PostMapping("/{id}/publish")
     @RequirePermission("knowledge:manage")
     public ApiResponse<KnowledgeCard> publish(@PathVariable String id) {
@@ -96,6 +101,7 @@ public class KnowledgeCardController {
     }
 
     /** 归档知识卡片：published → archived —— issue #5246：写面保留 knowledge:manage */
+    @AuditLog(action = "archive", resourceType = "knowledge")
     @PostMapping("/{id}/archive")
     @RequirePermission("knowledge:manage")
     public ApiResponse<KnowledgeCard> archive(@PathVariable String id) {

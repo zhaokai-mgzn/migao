@@ -94,6 +94,14 @@ RULE_LESS_WRITE_TOOLS: dict[str, str] = {
         "`tests/unit_ci_workflows/test_human_handoff_retired.py` 锁它不可达）⇒ 不为一个"
         "正在被删除的工具补规则；工具源码删除后本条必须同批销账"
     ),
+    "customer_order_cancel": (
+        "工具已按用户裁定退场（2026-12-08「顾客下单后不能取消，取消走售后转人工」）："
+        "`customer_order_cancel` 已从 C 端 skill 解绑、退出 KF 白名单、**不再注册进默认注册表**"
+        "（`app/tools/registry.py` 注册行注释掉，照 human_handoff 的处置形态）⇒ 模型不可达。"
+        "为一个调不到的工具补校验规则只会产生「能校验、执行不了」的 A5 死角"
+        "（`test_skill_tool_reachability.py` 会红）⇒ 本表登记豁免。"
+        "反回退判据：backend/ai-agent-service/tests/test_c_end_no_self_cancel.py"
+    ),
 }
 
 # F8：`required` 里在工具源码中找不到的字段。值 = 理由。

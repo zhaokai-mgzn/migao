@@ -1,4 +1,4 @@
-// case_ids: PP-014, PG-024, PG-038, PG-041, PR-106, PG-021, UI-094, UI-136, UI-147
+// case_ids: PP-014, PG-024, PG-038, PG-041, PR-106, PG-021, UI-094, UI-136, UI-147, UI-167, OR-082
 //
 // PP-014（issue #4307 前端半边）：菜单组第 4 项「工艺路线」—— 页面存在但侧边栏进不去等于没交付；
 //   本文件的链接清单 + 权限码断言随加项改判（红证：加项后旧断言即红）。
@@ -191,7 +191,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     expect(links).toHaveLength(2)
     expect(links[0].textContent).toContain('作业单')
     expect(links[0]).toHaveAttribute('href', '/production')
-    expect(links[1].textContent).toContain('智能派单')
+    expect(links[1].textContent).toContain('批量派单')
     expect(links[1]).toHaveAttribute('href', '/production/pool')
     // 反恒真：计件工资已搬去「财务」组（不得两边都挂）
     expect(Array.from(links).map((a) => a.textContent).join('|')).not.toContain('计件工资')
@@ -291,7 +291,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     expect(hrefs).not.toContain('/processing-orders')
   })
 
-  it('权限码口径（#5291 + #5699 P4）：作业单 / 计件工资 = production:view，智能派单 = processing:view，省料看板 = product:list', () => {
+  it('权限码口径（#5291 + #5699 P4）：作业单 / 计件工资 = production:view，批量派单 = processing:view，省料看板 = product:list', () => {
     // issue #4490：合并**不改变权限码** —— 两个旧菜单项本来就是 processing:manage（组内同码）
     const group = menuGroups.find((g) => g.key === 'production-center')
     expect(group).toBeTruthy()
@@ -301,7 +301,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     // 🔴 #6580：本组由 5 项收拢为 3 项（「加工项管理」「工艺配置」菜单项已移除）。
     expect(group!.children.map((c) => c.permissionCode)).toEqual([
       'production:view',    // 作业单（issue #5291）
-      'processing:view',    // 智能派单（issue #5699 P4：节点码 = 该页读端点码）
+      'processing:view',    // 批量派单（issue #5699 P4：节点码 = 该页读端点码）
       // 2026-11-06：质检/返工在「质量管理」、计件工资在「财务」⇒ 本组两项
     ])
     // 2026-11-06：供应链 = 采购单 → 供应商（入库单移入仓储/物料）。
@@ -321,7 +321,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
       'product:list',       // 省料分析（issue #5699 P4：节点码 = 该页两个读端点的码）
     ])
     // 反恒真（issue #5291）：组内**不是**同码 —— 若有人把四项一起改回去（或一起改过来），本条必红。
-    // issue #5699（P4）：智能派单的码由 processing:manage 收敛为 processing:view ⇒ 本集合同批改准。
+    // issue #5699（P4）：批量派单的码由 processing:manage 收敛为 processing:view ⇒ 本集合同批改准。
     // 🔴 #8086：质检/返工拆出后本组只剩两把码（仍非同码 ⇒ 反恒真成立）
     expect(new Set(group!.children.map((c) => c.permissionCode)))
       .toEqual(new Set(['production:view', 'processing:view']))
@@ -398,6 +398,45 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
     })
   })
 
+  it('同一订单多张加工单（改单后旧单取消+新单生效）各显示自己的单号与状态，不互相覆盖（issue #10418）', async () => {
+    const twins = [
+      {
+        id: 'po-old',
+        orderId: 'order-twin',
+        orderNo: 'MG20261222001',
+        processingOrderNo: 'JG-20261222-0003',
+        customerName: '韦布坊',
+        status: 'cancelled',
+        items: [{ productName: '布艺面料', colorName: '灰', quantity: 6.8, unit: '米' }],
+      },
+      {
+        id: 'po-new',
+        orderId: 'order-twin',
+        orderNo: 'MG20261222001',
+        processingOrderNo: 'JG-20261222-0004',
+        customerName: '韦布坊',
+        status: 'generated',
+        items: [{ productName: '布艺面料', colorName: '灰', quantity: 6.8, unit: '米' }],
+      },
+    ] as unknown as ProcessingOrder[]
+    mockList.mockResolvedValue(ok(twins))
+    render(<ProductionBoardPage />)
+
+    await waitFor(() => expect(screen.getByTestId('production-row-po-old')).toBeInTheDocument())
+    const oldRow = screen.getByTestId('production-row-po-old')
+    const newRow = screen.getByTestId('production-row-po-new')
+    expect(oldRow).toHaveTextContent('JG-20261222-0003')
+    expect(oldRow).toHaveTextContent('已取消')
+    expect(newRow).toHaveTextContent('JG-20261222-0004')
+    expect(newRow).not.toHaveTextContent('已取消')
+    // 回归：详情回填完（异步）之后仍保持各自状态（按 orderId 归并会被旧/新行互相覆盖）
+    await waitFor(() => expect(mockGetOrderOperations).toHaveBeenCalledWith('order-twin'))
+    expect(screen.getByTestId('production-row-po-old')).toHaveTextContent('JG-20261222-0003')
+    expect(screen.getByTestId('production-row-po-old')).toHaveTextContent('已取消')
+    expect(screen.getByTestId('production-row-po-new')).toHaveTextContent('JG-20261222-0004')
+    expect(screen.getByTestId('production-row-po-new')).not.toHaveTextContent('已取消')
+  })
+
   // ── issue #7633（UI-136）：父订单已删（列表响应里 `orderNo` 缺失）的行不得再扇出 404 ──────
   //
   // 病根：懒加载对**当前页每一行**都发 `operations` + `piecework`，而父订单软删后
@@ -453,12 +492,36 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
     expect(findEmptyDataAssertions(document.body.textContent ?? '')).toEqual([])
   })
 
+  it('页面根 / 筛选入口 / 数据区保留一屏高度链（#10229）', async () => {
+    const { container } = render(<ProductionBoardPage />)
+    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    expect(screen.getByTestId('search-panel-toggle')).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
+    expect(container.querySelector('[data-testid="production-table-scroll"]')?.className).toContain('min-h-0')
+    expect(container.querySelector('thead th')?.className).toContain('sticky')
+  })
+
+  it('收起摘要只读已提交筛选（#10229）', async () => {
+    render(<ProductionBoardPage />)
+    await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
+    const user = userEvent.setup()
+    const toggle = screen.getByTestId('search-panel-toggle')
+    await user.click(toggle)
+    await user.type(screen.getByPlaceholderText('请输入作业单号或订单号'), 'JG-20260917-0002')
+    await user.click(screen.getByRole('button', { name: /查询/ }))
+    await user.click(toggle)
+    await waitFor(() =>
+      expect(screen.getByTestId('search-panel-summary').textContent).toContain('关键词：JG-20260917-0002'),
+    )
+  })
+
   // ── 合并能力（PG-038）：加工单列表页并入后，下列能力一条都不能丢 ──
 
   it('合并能力①关键词搜索：按单号筛选后**列表内容随之变化**（结果可见，非只断言 API 被调用）', async () => {
     mockList.mockResolvedValueOnce(ok(ORDERS)).mockResolvedValueOnce(ok([ORDERS[1]]))
     render(<ProductionBoardPage />)
     await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
 
     const user = userEvent.setup()
     await user.type(screen.getByPlaceholderText('请输入作业单号或订单号'), 'JG-20260917-0002{Enter}')
@@ -474,6 +537,7 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
   it('合并能力②状态筛选：选「已发加工」后按 status 重新拉取', async () => {
     render(<ProductionBoardPage />)
     await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
 
     const user = userEvent.setup()
     await user.selectOptions(statusSelect(), 'issued')
@@ -485,6 +549,7 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
   it('合并能力③重置：清空关键词与状态并恢复全量列表', async () => {
     render(<ProductionBoardPage />)
     await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
 
     const user = userEvent.setup()
     const keyword = screen.getByPlaceholderText('请输入作业单号或订单号')
@@ -648,6 +713,7 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
 
     render(<ProductionBoardPage />)
     await waitFor(() => expect(tableText()).toContain('加工中'))
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
 
     const user = userEvent.setup()
     const keyword = screen.getByPlaceholderText('请输入作业单号或订单号')

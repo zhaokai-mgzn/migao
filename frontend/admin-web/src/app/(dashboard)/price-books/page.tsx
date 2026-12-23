@@ -68,6 +68,8 @@ export default function PriceBooksPage() {
   const canWrite = hasPermission('product:create')
 
   const [skuId, setSkuId] = useState('')
+  /** 选中 SKU 后把两栏选品器收起成摘要，把高度让给三层价格列表（「更换 SKU」可重新展开） */
+  const [pickerOpen, setPickerOpen] = useState(true)
   /** 选中 SKU 的展示名（页面上要说清「正在维护哪个 SKU」，不印雪花号） */
   const [skuLabel, setSkuLabel] = useState('')
   /** 「只看这个客户」筛选（可选）：走客户选择器，不再是手填 id */
@@ -131,6 +133,7 @@ export default function PriceBooksPage() {
     setSkuId(sku.id)
     setSkuLabel(skuLineLabel(product, sku))
     setBook(null)
+    setPickerOpen(false)
     // 弹窗里的三层是「这个 SKU 的价」—— 换 SKU 就必须关掉，否则会把 A 的录入存到 B 上
     setAddOpen(false)
   }
@@ -241,8 +244,9 @@ export default function PriceBooksPage() {
     : []
 
   return (
-    <div className="p-6">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       <PageHeader
+        className="shrink-0"
         title="价格本"
         subtitle="同一个商品对不同客户、不同等级、不同数量可以是不同的价 —— 协议价优先于等级价，等级价优先于阶梯价"
         actions={
@@ -254,28 +258,40 @@ export default function PriceBooksPage() {
         }
       />
 
-      <PageCard className="mt-4">
-        <Field label="只看这个客户（可选）" className="w-72">
-          <CustomerPicker
-            value={filterCustomer}
-            onChange={setFilterCustomer}
-            testIdPrefix="price-books-customer-filter"
-            placeholder="搜索客户姓名 / 手机号"
-          />
-        </Field>
-        <div className="mt-3">
-          <SkuPicker
-            mode="single"
-            testIdPrefix="price-books"
-            title="选一个 SKU（这一页维护它的三层价格）"
-            selectedSkuIds={skuId ? [skuId] : []}
-            onToggle={pickSku}
-          />
+      <PageCard className="shrink-0">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+          <Field label="只看这个客户（可选）" className="w-72">
+            <CustomerPicker
+              value={filterCustomer}
+              onChange={setFilterCustomer}
+              testIdPrefix="price-books-customer-filter"
+              placeholder="搜索客户姓名 / 手机号"
+            />
+          </Field>
+          {skuId && (
+            <p data-testid="price-books-selected" className="flex items-center gap-2 pb-2 text-sm text-neutral-700">
+              <span>正在维护：<span className="font-medium">{skuLabel}</span></span>
+              <button
+                type="button"
+                data-testid="price-books-change-sku"
+                className="text-primary-600 hover:underline"
+                onClick={() => setPickerOpen(true)}
+              >
+                更换 SKU
+              </button>
+            </p>
+          )}
         </div>
-        {skuId && (
-          <p data-testid="price-books-selected" className="mt-3 text-sm text-neutral-700">
-            正在维护：<span className="font-medium">{skuLabel}</span>
-          </p>
+        {pickerOpen && (
+          <div className="mt-2">
+            <SkuPicker
+              mode="single"
+              testIdPrefix="price-books"
+              title="选一个 SKU（这一页维护它的三层价格）"
+              selectedSkuIds={skuId ? [skuId] : []}
+              onToggle={pickSku}
+            />
+          </div>
         )}
       </PageCard>
 
@@ -288,10 +304,10 @@ export default function PriceBooksPage() {
           在上面选一个 SKU —— 它的三层价格（协议价 / 等级价 / 阶梯价）都在这一页维护
         </p>
       ) : book ? (
-        <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-3">
           {rows.map(({ kind, label, items }) => (
-            <PageCard key={kind}>
-              <div className="flex items-baseline justify-between">
+            <PageCard key={kind} padded={false} className="flex min-h-0 flex-col overflow-hidden p-3">
+              <div className="flex shrink-0 items-baseline justify-between">
                 <h2 className="text-base font-medium text-neutral-800">{label}</h2>
                 <span className="text-xs text-neutral-500">{items.length} 条</span>
               </div>
@@ -300,9 +316,15 @@ export default function PriceBooksPage() {
                   未设置 —— 这一层没有专属价，下单会继续往下找
                 </p>
               ) : (
-                <ul className="mt-3 space-y-2 text-sm" data-testid={`price-books-list-${kind}`}>
+                <ul
+                  className="mt-2 min-h-0 flex-1 space-y-0 overflow-auto text-sm"
+                  data-testid={`price-books-list-${kind}`}
+                >
                   {items.map((row) => (
-                    <li key={row.id} className="flex items-center justify-between gap-2">
+                    <li
+                      key={row.id}
+                      className="flex items-center justify-between gap-2 border-b border-neutral-50 py-1 last:border-0"
+                    >
                       <span className="text-neutral-600">
                         {kind === 'protocol' ? (row.customer_name || '未命名客户')
                           : kind === 'vip-level' ? row.vip_level

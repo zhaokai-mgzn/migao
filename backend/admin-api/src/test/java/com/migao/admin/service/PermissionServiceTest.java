@@ -144,14 +144,16 @@ class PermissionServiceTest {
         // （否则「新租户有、老租户没有」会静默复发）。
         // issue #5291：三个域新增**读**码（product:category:view / production:view / system:view）
         // ⇒ 27 → 30（应补 26 → 29）。本用例正是「**存量**租户拿新码」的路径。
-        // issue #5642 功能⑤：新增**一个**码 `agent:chat`（黄金策唤出权）⇒ 30 → 31（应补 29 → 30）。
+        // issue #5642 功能⑤：新增**一个**码 `agent:chat`（生意管家唤出权）⇒ 30 → 31（应补 29 → 30）。
         // issue #5699 的 **I4**：新增**一个写**码 `production:execute`（生产执行）⇒ 31 → 32（应补 30 → 31）。
         // issue #5652：新增**一个写**码 `production:inspect`（质检录入，只授独立质检员）⇒ 32 → 33
         // （应补 31 → 32）。**数字故意写死**的理由同上：这正是「存量租户拿新码」的唯一路径。
         // issue #7282：**删除死码** `product:manage`（用户 2026-10-18 裁定「可以删」）⇒ 33 → 32
         // （应补 32 → 31）。删码同样是「存量租户」面：本路径不再补种它。
         // issue #8087（用户裁定 C）：再补**三个**读码（supplier:view / purchase:view / stock:view）⇒ 31 → 34
-        assertThat(inserted).isEqualTo(34);
+        // RBAC v2（issue #10023）：再补**两个**码（order:view / order:manage）⇒ 34 → 36
+        // RBAC v2（issue #10023）：其余模块两态码 10 个 ⇒ 36 → 46
+        assertThat(inserted).isEqualTo(46);
         // 补种的码应含 order:list / employee:create / finance:view（此前角色管理无法授予）
         // + 本单的读码与写码（存量租户的运营/客服/财务要靠它们才能改单、转接会话、记账）
         verify(permissionMapper, atLeastOnce()).insert(argThat((Permission p) ->
@@ -166,7 +168,7 @@ class PermissionServiceTest {
                         || "product:category:view".equals(p.getCode())
                         || "production:view".equals(p.getCode())
                         || "system:view".equals(p.getCode())
-                        // issue #5642 功能⑤：黄金策唤出码 —— 存量租户的角色管理页必须能勾到它，
+                        // issue #5642 功能⑤：生意管家唤出码 —— 存量租户的角色管理页必须能勾到它，
                         // 否则「上线当天批量授权」（裁定⑧ 的交付物）在存量租户上无入口
                         || "agent:chat".equals(p.getCode())));
     }

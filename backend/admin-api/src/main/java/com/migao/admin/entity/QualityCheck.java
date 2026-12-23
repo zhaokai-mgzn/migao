@@ -65,11 +65,11 @@ public class QualityCheck {
     private String inspectorName;
 
     /**
-     * 检验人身份类别（V163，issue #7162）：{@code employee} 观星台员工 / {@code worker} 工人端。
+     * 检验人身份类别（V163，issue #7162）：{@code employee} 生意管家员工 / {@code worker} 工人端。
      *
-     * <p>为什么要单列：工人 session 与观星台员工是**两套 id 空间**（工人也会落 {@code users.id}，
+     * <p>为什么要单列：工人 session 与生意管家员工是**两套 id 空间**（工人也会落 {@code users.id}，
      * 但登录与授权路径完全不同）⇒ 只靠 {@code inspector_id} 分不清「这条是谁录的」。
-     * 既有行（全部来自观星台）默认 {@code employee}。</p>
+     * 既有行（全部来自生意管家）默认 {@code employee}。</p>
      */
     private String inspectorKind;
 
@@ -95,6 +95,13 @@ public class QualityCheck {
 
     /** 检验时刻（业务时钟单点 {@code BusinessClock}，Asia/Shanghai） */
     private OffsetDateTime inspectedAt;
+
+    /** 订单作废联动标记（V250，issue #10182）；null = 生效。 */
+    private OffsetDateTime voidedAt;
+
+    private String voidedBy;
+
+    private String voidReason;
 
     private OffsetDateTime createdAt;
 

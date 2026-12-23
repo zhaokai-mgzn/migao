@@ -46,7 +46,7 @@ class TestSecurityMetadata:
         `operator` / `product_manager` 被判「权限不足」（假拒绝）。判据从角色白名单
         换成权限码 + C 端硬闸，映射见 tests/test_tool_permission_codes.py。
         """
-        assert tool.required_permissions == ["product:create"]
+        assert tool.required_permissions == ["product:manage"]
         customer_ctx = ToolContext(tenant_id=1, user_id="c1", session_id="s", role="customer")
         assert tool.check_permission(customer_ctx) is False, "C 端顾客必须被拒"
 

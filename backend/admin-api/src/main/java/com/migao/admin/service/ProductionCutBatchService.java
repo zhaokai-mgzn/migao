@@ -1,0 +1,349 @@
+package com.migao.admin.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.migao.admin.entity.Order;
+import com.migao.admin.entity.ProcessingOrder;
+import com.migao.admin.entity.ProcessingOrderSet;
+import com.migao.admin.entity.ProcessingPositionOperation;
+import com.migao.admin.exception.BusinessException;
+import com.migao.admin.mapper.ProcessingOrderSetMapper;
+import com.migao.admin.worker.WorkerIdentity;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 整单批量裁剪码（`/s/b/<加工单短码>`）的读面与批量报工（issue #10453）。
+ *
+ * <p>纸上的码属于**加工单**；页面列出全部成品套帘及其裁剪工序。扫码只带出清单与默认勾选，
+ * 真正的记账是工人点“批量报工”之后这一次服务端事务。一次请求只处理当前工人可报、仍待报的
+ * 裁剪组工序；每道工序仍走既有的 {@link ProductionService#applyScanComplete}，计件/批次核对/
+ * CAS/完工判定一字不放宽。</p>
+ *
+ * <h2>为什么不复用扫码解析的旧“选套”路径</h2>
+ * <ol>
+ *   <li>{@code /s/b/} 是新的整单码路径，和既有部位码 {@code /s/<短码>} 不同空间，避免同一 URL
+ *       两种解释；</li>
+ *   <li>一个整单码不能默认选第一套；批量页把全部套列出来，默认只勾选当前工人**可报且待报**的套；</li>
+ *   <li>批量写必须走服务端一次事务：任何一项校验失败整批不记，不能把半截报工留给别人补。</li>
+ * </ol>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ProductionCutBatchService {
+
+    /** 幂等端点标识（与控制器路径逐字一致）。 */
+    public static final String ENDPOINT_CUT_BATCH_REPORT = "POST /api/worker/production/cut-batch/report";
+
+    /** 车间工位分组（schema：裁剪/车位/后道/其他）——本页只处理这一组。 */
+    private static final String CUT_GROUP = "裁剪";
+
+    private final ProcessingOrderShortLinkService processingOrderShortLinkService;
+    private final ProcessingOrderSetMapper orderSetMapper;
+    private final ProcessingSetReadService processingSetReadService;
+    private final ProductionService productionService;
+    private final ClientRequestIdService clientRequestIdService;
+
+    /**
+     * 读面：本单全部成品套帘 + 裁剪工序 + 批次要求。
+     *
+     * @param rawCode        纸上的 `/s/b/<短码>` 里的短码（service 自己归一化）
+     * @param tenantId       当前工人会话的租户
+     * @param workerOperations 工人档案绑定的逻辑工序；空 = 未绑定（沿用既有“可报任意待做”）
+     */
+    public Map<String, Object> read(String rawCode, Long tenantId, List<String> workerOperations) {
+        ProcessingOrder po = requireBatchOrder(rawCode, tenantId);
+        List<ProcessingOrderSet> sets = setsOf(po, tenantId);
+        List<String> workerOps = workerOperations == null ? List.of() : workerOperations;
+
+        List<Map<String, Object>> setViews = new ArrayList<>();
+        int cutSets = 0;
+        int pendingSets = 0;
+        int completedSets = 0;
+        int selectableSets = 0;
+        int eligibleOperations = 0;
+
+        for (ProcessingOrderSet set : sets) {
+            List<ProcessingPositionOperation> setOperations =
+                    processingSetReadService.listSetOperations(po.getId(), set.getId(), tenantId);
+            Map<String, Object> overview = processingSetReadService.setOverview(set, setOperations, po, tenantId);
+            List<Map<String, Object>> cutOperations = new ArrayList<>();
+            boolean anyCut = false;
+            boolean allDone = true;
+            boolean someDone = false;
+            boolean hasEligiblePending = false;
+
+            for (ProcessingPositionOperation op : setOperations) {
+                if (!CUT_GROUP.equals(op.getGroupName())) {
+                    continue;
+                }
+                anyCut = true;
+                boolean done = productionService.isDone(op);
+                String logicalName = ProductionOperationQueryService.logicalOperationName(op.getOperationName());
+                boolean workerAllowed = workerOps.isEmpty() || workerOps.contains(logicalName);
+                boolean eligible = !done && workerAllowed;
+
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("operation_id", op.getId());
+                row.put("logical_name", logicalName);
+                row.put("operation_name", op.getOperationName());
+                row.put("position_kind", op.getPositionKind());
+                row.put("position_name", op.getPositionName());
+                row.put("position", ProductionOperationQueryService.displayPosition(
+                        op.getOperationName(), op.getPositionKind()));
+                row.put("order_item_id", op.getOrderItemId());
+                row.put("qty", op.getQty());
+                row.put("done_qty", op.getDoneQty());
+                row.put("unit", ProductionOperationQueryService.displayUnit(op.getUnit()));
+                row.put("status", done ? "done" : "pending");
+                row.put("eligible", eligible);
+                row.put("worker_allowed", workerAllowed);
+                // 批次三键与记账面同源（ProductionService#cuttingBatchView）：
+                // 读面只展示/预填，真正的批次必填校验由写入面的 applyScanComplete 再做一次。
+                row.putAll(productionService.cuttingBatchView(po, op.getOrderItemId(), op, tenantId));
+                cutOperations.add(row);
+
+                if (!done) {
+                    allDone = false;
+                    if (eligible) {
+                        hasEligiblePending = true;
+                        eligibleOperations++;
+                    }
+                } else {
+                    someDone = true;
+                }
+            }
+
+            if (anyCut) {
+                cutSets++;
+                if (!allDone) {
+                    pendingSets++;
+                } else {
+                    completedSets++;
+                }
+                if (hasEligiblePending) {
+                    selectableSets++;
+                }
+            }
+
+            Map<String, Object> setView = new LinkedHashMap<>();
+            setView.put("set_id", set.getId());
+            setView.put("set_no", set.getSetNo());
+            setView.put("set_index", set.getSetIndex());
+            setView.put("status", !anyCut ? "no_cut" : (allDone ? "done" : (someDone ? "partial" : "pending")));
+            setView.put("selectable", hasEligiblePending);
+            setView.put("pending_count", cutOperations.stream()
+                    .filter(row -> "pending".equals(row.get("status"))).count());
+            setView.put("eligible_count", cutOperations.stream()
+                    .filter(row -> Boolean.TRUE.equals(row.get("eligible"))).count());
+            setView.put("cut_operations", cutOperations);
+            setView.put("cut_plan", overview.get("cut_plan"));
+            setViews.add(setView);
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("total_sets", sets.size());
+        summary.put("cut_sets", cutSets);
+        summary.put("pending_sets", pendingSets);
+        summary.put("completed_sets", completedSets);
+        summary.put("selectable_sets", selectableSets);
+        summary.put("eligible_operations", eligibleOperations);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("processing_order_id", po.getId());
+        result.put("processing_order_no", po.getProcessingOrderNo());
+        result.put("order_id", po.getOrderId());
+        result.put("sets", setViews);
+        result.put("summary", summary);
+        result.put("worker_operations", workerOps);
+        return result;
+    }
+
+    /**
+     * 批量报工：服务端按所选套重新解析“当前工人可报且待报的裁剪项”，一次事务全部落账。
+     *
+     * @param rawCode          纸上的整单短码
+     * @param setIds           工人勾选的套 id（服务端按单校验归属）
+     * @param batches          工人确认的实际裁剪批次（operation_id → batch_no）；必填项必须给出
+     * @param tenantId         当前工人会话租户
+     * @param identity         由服务端从工人 session 解出的身份
+     * @param workerOperations 工人绑定工序（空 = 未绑定）
+     * @param clientRequestId  X-Client-Request-Id（整批一个幂等键）
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> report(String rawCode, List<String> setIds, Map<String, String> batches,
+                                      Long tenantId, WorkerIdentity identity, List<String> workerOperations,
+                                      String clientRequestId) {
+        // ① 整批一个幂等键：占位、执行、写回执都在同一个事务里；失败整批回滚（含占位）
+        if (!clientRequestIdService.claim(tenantId, clientRequestId, ENDPOINT_CUT_BATCH_REPORT)) {
+            return productionService.replayFirstResult(tenantId, clientRequestId);
+        }
+
+        if (setIds == null || setIds.isEmpty()) {
+            throw BusinessException.validationError("请至少选择一套要报工的裁剪");
+        }
+        if (identity == null) {
+            throw BusinessException.authFailed("尚未登录工人身份，请先用工号 + PIN 登录后再报工");
+        }
+        ProcessingOrder po = requireBatchOrder(rawCode, tenantId);
+        Order order = productionService.resolveOrder(po.getOrderId(), tenantId);
+        List<String> workerOps = workerOperations == null ? List.of() : workerOperations;
+        Map<String, String> actualBatches = batches == null ? Map.of() : batches;
+
+        Set<String> uniqueSetIds = new LinkedHashSet<>();
+        for (String raw : setIds) {
+            String setId = ProductionService.str(raw);
+            if (!StringUtils.hasText(setId)) {
+                throw BusinessException.validationError("set_ids 里有空的套 id");
+            }
+            uniqueSetIds.add(setId);
+        }
+
+        List<ApplyItem> applyItems = new ArrayList<>();
+        for (String setId : uniqueSetIds) {
+            ProcessingOrderSet set = requireSet(po, setId, tenantId);
+            List<ProcessingPositionOperation> ops =
+                    processingSetReadService.listSetOperations(po.getId(), set.getId(), tenantId);
+            int added = 0;
+            for (ProcessingPositionOperation op : ops) {
+                if (!CUT_GROUP.equals(op.getGroupName()) || productionService.isDone(op)) {
+                    continue;
+                }
+                String logicalName = ProductionOperationQueryService.logicalOperationName(op.getOperationName());
+                if (!workerOps.isEmpty() && !workerOps.contains(logicalName)) {
+                    continue;
+                }
+                BigDecimal remaining = remainingOf(op);
+                if (remaining.signum() <= 0) {
+                    continue;
+                }
+                Map<String, Object> batchView = productionService.cuttingBatchView(
+                        po, op.getOrderItemId(), op, tenantId);
+                String batchNo = ProductionService.str(actualBatches.get(op.getId()));
+                if (Boolean.TRUE.equals(batchView.get("batch_required")) && !StringUtils.hasText(batchNo)) {
+                    throw new BusinessException(StockBatchConsumptionService.ERR_BATCH_REQUIRED,
+                            "第 " + set.getSetIndex() + " 套的「" + logicalName + " · " + op.getPositionKind()
+                                    + "」还没有确认实际裁剪批次（本次未记账）",
+                            422,
+                            "请在批量页里按卷上印的批次号确认/修改实际批次后再提交");
+                }
+                applyItems.add(new ApplyItem(set, op, logicalName, remaining, batchNo));
+                added++;
+            }
+            if (added == 0) {
+                throw new BusinessException("CUT_BATCH_NOTHING_TO_REPORT",
+                        "第 " + set.getSetIndex() + " 套没有你当前可报的待裁剪项（本次未记账）",
+                        422,
+                        "请刷新页面后重新选择要报工的套；已完成或不属于你的工序不能被代报");
+            }
+        }
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (ApplyItem item : applyItems) {
+            Map<String, Object> applied = productionService.applyScanComplete(
+                    order, po, item.operation, item.qty, item.qty, "normal",
+                    identity, tenantId, item.batchNo);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("set_id", item.set.getId());
+            row.put("set_no", item.set.getSetNo());
+            row.put("operation_id", item.operation.getId());
+            row.put("logical_name", item.logicalName);
+            row.put("position", ProductionOperationQueryService.displayPosition(
+                    item.operation.getOperationName(), item.operation.getPositionKind()));
+            row.put("qty", item.qty);
+            row.put("unit", ProductionOperationQueryService.displayUnit(item.operation.getUnit()));
+            row.put("actual_batch_no", applied.get("actual_batch_no"));
+            items.add(row);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("processing_order_id", po.getId());
+        result.put("processing_order_no", po.getProcessingOrderNo());
+        result.put("reported_sets", uniqueSetIds.size());
+        result.put("reported_operations", applyItems.size());
+        result.put("items", items);
+        // 结果快照必须和流水同事务：快照写失败则整批回滚，不能出现「已记工却回放失败」
+        clientRequestIdService.complete(tenantId, clientRequestId, result);
+        log.info("[整单批量裁剪报工] tenantId={}, po={}, sets={}, operations={}, worker={}",
+                tenantId, po.getProcessingOrderNo(), uniqueSetIds.size(), applyItems.size(),
+                identity.workerId());
+        return result;
+    }
+
+    // ────────────────────────────────────────────── 定位与校验
+
+    /**
+     * 短码 ⇒ 本租户的成品帘加工单。码 revoked（{@code qr_token} 为空）/ 已作废 / 面料单一律拒绝。
+     * 公开码本身不带身份，因此租户必须来自工人会话，并逐字相等（不跨租户解析）。
+     */
+    private ProcessingOrder requireBatchOrder(String rawCode, Long tenantId) {
+        if (!StringUtils.hasText(rawCode)) {
+            throw BusinessException.validationError("扫码内容不能为空");
+        }
+        ProcessingOrder po = processingOrderShortLinkService.resolve(rawCode.trim());
+        if (po == null || !tenantId.equals(po.getTenantId())
+                || Integer.valueOf(1).equals(po.getDeleted())) {
+            throw BusinessException.notFound("加工单", "这张整单码不属于当前企业或已经失效");
+        }
+        if (!StringUtils.hasText(po.getQrToken())) {
+            throw new BusinessException("SCAN_CODE_REVOKED",
+                    "这张整单码已作废，请让商家重新打印后再扫", 410,
+                    "已撤销的码不会再解析到别的单；请用最新打印的加工单");
+        }
+        if (po.getVoidedAt() != null || OrderStatusTransitions.CANCELLED.equals(po.getStatus())) {
+            throw new BusinessException("CUT_BATCH_ORDER_UNAVAILABLE",
+                    "这张加工单已作废/取消，不能继续裁剪报工", 409,
+                    "请刷新订单状态；如仍需加工，请让商家重新生成加工单并打印");
+        }
+        if (ProcessingOrderService.ORDER_KIND_OUTBOUND.equals(po.getOrderKind())) {
+            throw new BusinessException("CUT_BATCH_NOT_PROCESSING_ORDER",
+                    "这是面料单，没有成品套帘的裁剪批量报工", 422,
+                    "面料单请按原工序入口处理");
+        }
+        return po;
+    }
+
+    private List<ProcessingOrderSet> setsOf(ProcessingOrder po, Long tenantId) {
+        List<ProcessingOrderSet> sets = orderSetMapper.selectList(new LambdaQueryWrapper<ProcessingOrderSet>()
+                .eq(ProcessingOrderSet::getProcessingOrderId, po.getId())
+                .eq(ProcessingOrderSet::getTenantId, tenantId)
+                .eq(ProcessingOrderSet::getDeleted, 0)
+                .isNull(ProcessingOrderSet::getVoidedAt)
+                .orderByAsc(ProcessingOrderSet::getSetIndex));
+        return sets == null ? List.of() : sets;
+    }
+
+    private ProcessingOrderSet requireSet(ProcessingOrder po, String setId, Long tenantId) {
+        ProcessingOrderSet set = orderSetMapper.selectById(setId);
+        if (set == null || !tenantId.equals(set.getTenantId())
+                || !po.getId().equals(set.getProcessingOrderId())
+                || Integer.valueOf(1).equals(set.getDeleted()) || set.getVoidedAt() != null) {
+            throw new BusinessException("SCAN_SELECTION_NOT_IN_ORDER",
+                    "所选套不属于本次扫码的加工单 ⇒ 拒绝整批报工", 422,
+                    "请刷新页面，从本单列出的套里重新选择");
+        }
+        return set;
+    }
+
+    private static BigDecimal remainingOf(ProcessingPositionOperation op) {
+        BigDecimal planned = op.getQty() == null ? BigDecimal.ZERO : op.getQty();
+        BigDecimal done = op.getDoneQty() == null ? BigDecimal.ZERO : op.getDoneQty();
+        BigDecimal remaining = planned.subtract(done);
+        return remaining.signum() < 0 ? BigDecimal.ZERO : remaining;
+    }
+
+    private record ApplyItem(ProcessingOrderSet set, ProcessingPositionOperation operation,
+                             String logicalName, BigDecimal qty, String batchNo) {
+    }
+}

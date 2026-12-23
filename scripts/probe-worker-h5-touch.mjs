@@ -24,7 +24,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const H5 = join(ROOT, 'frontend/worker-h5')
+const H5 = join(ROOT, 'frontend/bmini-app/report-h5')
 const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const CSS = readFileSync(join(H5, 'src/styles.css'), 'utf8')
 const outArg = process.argv.indexOf('--out')
@@ -65,7 +65,7 @@ async function waitForDevtools() {
 function buildFixture() {
   return (html, ready) => `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8" />
-  <!-- 🔴 与真页 frontend/worker-h5/index.html **同一条 viewport**（issue #6763 实测踩过）：
+  <!-- 🔴 与真页 frontend/bmini-app/report-h5/index.html **同一条 viewport**（issue #6763 实测踩过）：
        少了它，CDP 的 Emulation.setDeviceMetricsOverride({mobile:true}) 不会把**布局宽度**设成手机宽
        —— 页面按默认 980px 排版，页头空间富余 ⇒ **缺陷根本复现不出来**（探针假绿）。
        夹具必须与真页同口径，否则「量到的」不是「线上的」。 -->

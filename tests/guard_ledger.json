@@ -104,6 +104,12 @@
       "owner": "#4109"
     },
     {
+      "path": "backend/ai-agent-service/tests/test_tools_processing_items_guard.py",
+      "guards": "「填了 craft 却漏传 processingItems」的写面闸门（issue #9755）：顾客选的加工项没写进processing_info.processingItems ⇒ 加工费漏收、确认卡金额与实际收款对不上（判定档 OR-014 实证）。判据三条：有 craft 无加工项必拒（error=processing_items_missing）/ 无 craft 放行（不得变成全局硬门槛）/ 拒绝文案点名工艺与行号。",
+      "red_proof": "把 app/tools/processing_items_guard.py 的 `if not craft: return None` 那行删掉 ⇒ test_no_craft_is_allowed 必红（闸门过宽，普通散剪单被挡）；把返回的 error 改名 ⇒ test_craft_without_items_is_rejected 必红。",
+      "owner": "#9755"
+    },
+    {
       "path": "tests/agent_eval/test_craft_calc_config_restore.py",
       "guards": "算料口径复位（`craft_calc_config_restore`）的契约：只写声明键（PUT 全量替换不得清空其它键）/ 声明键已等值即不发 PUT / 回读不符 fail-closed / 缺 keys 判配置错误 / 浮点噪声按 1e-9 容差",
       "red_proof": "把 `_restore_craft_calc_config` 的载荷从 `{**current, **keys}` 改成只发 `keys` ⇒「只写声明键」判据红；去掉回读比对 ⇒「回读不符即 fail-closed」判据红；去掉幂等短路 ⇒「已等值不发 PUT」判据红",
@@ -140,6 +146,12 @@
       "owner": "#3786"
     },
     {
+      "path": "tests/unit_ci_workflows/test_c_end_removed_guard.py",
+      "guards": "C 端顾客小程序下线后的类级锁：frontend/mini-app 不许长回来；机器面（workflow/脚本/台账/依赖/根文档）不许再指向已删路径；用例 traces 不许留幽灵引用；同名 required check 必须仍上报",
+      "red_proof": "mkdir -p frontend/mini-app && git add frontend/mini-app/README.md ⇒ test_directory_and_tracked_files_stay_empty 红；在任意 MACHINE_GLOBS 文件里写 frontend/mini-app ⇒ test_machine_faces_have_zero_references 红",
+      "owner": "#9233"
+    },
+    {
       "path": "tests/unit_ci_workflows/test_capability_guard_invariants.py",
       "guards": "能力自我否定族的 L0 静态不变式：守卫判定函数不得出现 skill_name 形参或 skill 名常量，写流程覆盖面必须从工具属性派生（不许靠白名单）",
       "red_proof": "在 backend/ai-agent-service/app/graph/skills/base_skill.py 任一守卫判定函数上多加一个 skill_name 形参 ⇒ test_guard_predicates_cannot_see_skill_name 红；在函数体里写 \"product\" 常量 ⇒ test_guard_predicates_have_no_skill_name_literal 红",
@@ -150,6 +162,12 @@
       "guards": "进程级缓存不得经**测试替身接缝**取值（形态 #8125）：扫 backend/ai-agent-service/app/agents/** 与 app/graph/skills/** 里所有被 @lru_cache/@cache 缓存的函数，沿**同模块调用链**收集取值来源；命中「从登记接缝 PATCH_SEAMS（现取 = app.graph.skills.base_skill）import」或「使用模块级从接缝导入的符号」即具名报红 —— 否则替身期间算出的退化值（空集）会被冻进进程级缓存，表现为「能力真值变了」",
       "red_proof": "把 backend/ai-agent-service/app/agents/capability_boundary.py 的 create_skill_registry 来源从 app.graph.skills.tool_selection 改回 app.graph.skills.base_skill ⇒ tests/unit_ci_workflows/test_capability_projection_seam_guard.py::test_no_cached_projection_reads_through_a_test_double_seam 红并具名到 capability_boundary.py::mibao_reachable_tool_names._compute_mibao_reachable_tool_names（本机实测 3 failed / 2 passed）；把扫描面 CAPABILITY_BOUNDARY 指向别处 ⇒ ::test_scan_surface_is_not_empty 红（fail-closed）",
       "owner": "#8125"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_card_description_rich_text_guard.py",
+      "guards": "会话卡片里的富文本商品描述不得被当纯文本上屏（issue #9780 / #6403 缺陷 2 的类级缺口）：`frontend/admin-web/src/components/chat/*.tsx` 与 `frontend/bmini-app/src/components/cards/*.tsx` 下每张卡面，去注释后的 JSX 子节点里凡插值 description 必须经 htmlToPlainText(...) 转换（商品档案的 description 落值是 HTML）；新增卡面由 glob 自动进射程，无需登记；选项说明（opt.description）与注释不算违规。",
+      "red_proof": "把 `frontend/admin-web/src/components/chat/ProductCard.tsx` 里的 `{htmlToPlainText(descriptionHtml)}` 改回裸 `{descriptionHtml}` ⇒ tests/unit_ci_workflows/test_card_description_rich_text_guard.py::test_c1_both_product_cards_convert_description_to_plain_text 与 ::test_c2_every_card_component_renders_description_as_plain_text 判红并具名该文件与行号；注入式自证 ::test_c3_injected_raw_interpolation_turns_red 往内存副本追加 `<p>{product.description}</p>` ⇒ 具名红，只写进注释则不红",
+      "owner": "#9780"
     },
     {
       "path": "tests/unit_ci_workflows/test_chat_richtext_surface_guard.py",
@@ -180,6 +198,12 @@
       "guards": "每个凭据类登录入口必须有失败计数；未守护的站点必须登记台账且台账只许缩短，不留陈旧条目",
       "red_proof": "把 AuthService.java 里 loginByEmployee 的失败计数分支删掉 ⇒ scan_sites 命中未守护 ⇒ test_every_credential_site_is_guarded_or_registered 红",
       "owner": "#5531"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_date_decay_guard.py",
+      "guards": "日期衰减：台账里的到期日（`*_expires` / `review_by`）已过期 ⇒ 红，14 天内到期 ⇒ 预警；测试文件声明命名窗口常量（`*WINDOW_DAYS*`）又写绝对日期时，日期距今不得大于该窗口（2026-12-01 一天炸两颗：skip 台账 pending_expires 到期把 main 上所有 PR 拖红、客户价值 fixture 写死 2026-09-01 越过 90 天窗口伪装成业务 bug）",
+      "red_proof": "把 .github/skip-exemption-baseline.json 的 pending_expires 改成昨天 ⇒ test_no_expired_ledger_dates 红并点名文件+字段；把 tests/test_customer_manage.py 的 ORDER_DATE 改回写死 2026-09-01 ⇒ test_fixture_dates_stay_inside_their_window 红并点名该文件与窗口天数",
+      "owner": "#9453"
     },
     {
       "path": "tests/unit_ci_workflows/test_dead_capability_meta_guard.py",
@@ -470,6 +494,12 @@
       "owner": "#4984"
     },
     {
+      "path": "tests/unit_ci_workflows/test_test_domain_leak_guard.py",
+      "guards": "运行期代码里的**测试域**（migaozn.com）命中必须逐条登记（分类 + 理由 + 逐文件行数上限）：未登记即红、已登记文件长出新命中即红、条目陈旧即红、自造分类即红、`open`（已确认缺口）只许减少。治的是 #9884 那一类「缺省值=测试域、生产靠人记得配」的静默串环境。",
+      "red_proof": "① 往已登记文件 `frontend/bmini-app/report-h5/src/scan-input.mjs` 追加一行 `export const __probe = 'https://api.migaozn.com/x'` ⇒ ::test_registered_files_do_not_grow_new_hits 红并点名该文件（登记上限 1 行 / 实测 2 行）；② 删掉 `deploy/swas/nginx.conf` 的台账条目 ⇒ ::test_every_runtime_hit_is_registered 红；③ 台账里加一条不存在的 `scripts/ghost.sh` ⇒ ::test_ledger_has_no_stale_entries 红；④ 把某条 `category` 改成 `looks-fine` ⇒ ::test_categories_are_from_the_whitelist 红；⑤ 再加一条 `open`（洗白新缺口）⇒ ::test_open_entries_carry_issue_and_only_shrink 红（冻结上限 1 条）。",
+      "owner": "#9894"
+    },
+    {
       "path": "tests/unit_ci_workflows/test_time_flaky_guard.py",
       "guards": "「用墙钟造期望值」形态 A：墙钟读数流进 expect 实参区间即红；夹具输入、停表时长、冻结时钟不算；豁免台账每条带理由且只许缩短；扫描面必须同时覆盖 frontend/*/src 与 frontend/*/tests",
       "red_proof": "在 frontend/*/src 任一 .test.ts 里写 `expect(x).toHaveBeenCalledWith({period: new Date().toISOString().slice(0,7)})` ⇒ 门禁命中未登记 ⇒ test_4713_verbatim_prefix_still_red 同形红；把停表豁免删掉 ⇒ test_stopwatch_duration_is_not_red 红",
@@ -506,22 +536,34 @@
       "owner": "#8698"
     },
     {
-      "path": "tests/unit_ci_workflows/test_worker_h5_module_closure_guard.py",
-      "guards": "工人端发布自检腿必须有 module 闭包加载判据（入口 glob、dynamic import 扫描、空集合分支、样式表四件），坐标必须是活的、豁免必须点名理由",
-      "red_proof": "从该腿的 run 正文删掉 entry glob 那一行 ⇒ test_red_proof_dropping_the_entry_glob_is_reported 同形红（该腿不再能判定闭包）；删掉 dynamic import 扫描 ⇒ 对应 red proof 判据红",
-      "owner": "#6306"
-    },
-    {
       "path": "tests/unit_ci_workflows/time_flaky_guard.py",
       "guards": "「墙钟期望值」守卫的实现体（本文件不是测试，pytest 收集为 0）：墙钟污点传播 + 冻结/停表豁免 + `--check` 三态退出码（0/1/3），由兄弟文件 test_time_flaky_guard.py 驱动",
       "red_proof": "删掉 analyze_taint 里的停表豁免（_has_stopwatch_operand 分支）⇒ 合法的时长断言被误判 ⇒ test_time_flaky_guard.py::test_stopwatch_duration_is_not_red 红；把 main 的不可判定分支返回 0 ⇒ test_time_flaky_guard.py 的 CLI 三态判据红",
       "owner": "#4717"
     },
     {
-      "path": "tests/unit_ci_workflows/test_c_end_removed_guard.py",
-      "guards": "C 端顾客小程序下线后的类级锁：frontend/mini-app 不许长回来；机器面（workflow/脚本/台账/依赖/根文档）不许再指向已删路径；用例 traces 不许留幽灵引用；同名 required check 必须仍上报",
-      "red_proof": "mkdir -p frontend/mini-app && git add frontend/mini-app/README.md ⇒ test_directory_and_tracked_files_stay_empty 红；在任意 MACHINE_GLOBS 文件里写 frontend/mini-app ⇒ test_machine_faces_have_zero_references 红",
-      "owner": "#9233"
+      "path": "tests/unit_ci_workflows/test_guard_workflow_concurrency.py",
+      "guards": "守卫 workflow 的限流降载（issue #9909）：高发 workflow 必须按 PR 号分组顶层 concurrency —— automerge 取消旧轮（arm 幂等）、contribution-gate 取消旧轮（只读）、close-linked-issues 串行不取消（写操作）",
+      "red_proof": "删掉 automerge.yml 的 concurrency / 把 cancel-in-progress 改成 false / group 去掉 github.event.pull_request.number ⇒ tests/unit_ci_workflows/test_guard_workflow_concurrency.py::test_automerge_dedupes_pr_events 红并具名",
+      "owner": "#9909"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_operation_definition_price_source_guard.py",
+      "guards": "工序配置读面/写面的定义真值源接线：controller、读面、实例化取价、补价、种子都必须持有/调用 ProductionOperationDefinitionService；定义服务不得重新注入旧部位矩阵 mapper；旧矩阵只能在定义源未注入的单测兼容分支且位于优先分支之后",
+      "red_proof": "把 ProductionRoutingReadService 的 definitionService 分支去掉、或把 ProcessingPositionPayloadBuilder / ProductionInstanceRepricingService 的旧 operationPositions 分支移到定义源之前、或给 ProductionOperationDefinitionService 注入 ProductionOperationPositionMapper ⇒ test_operation_definition_price_source_guard.py 具名红",
+      "owner": "#10181"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_operation_condition_source_guard.py",
+      "guards": "P2a 条件/特殊选项真值源接线（V252，#10206）：运行面路线/对客价必须优先读 ProductionRouteConditionService；旧 route rules 写面 create/delete/改价必须同事务 sync；删工序级联删规则后必须 sync；旧生产 route rules 只读 expand-only",
+      "red_proof": "把 ProcessingFeeCalculator.optionPrices 的 conditionService 分支删掉或移到旧 routeRuleMapper 之后、或把 ProductionRoutingCommandService.createRouteRule 里 sync 调用删掉 ⇒ test_operation_condition_source_guard.py 具名红",
+      "owner": "#10206"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_route_template_structure_source_guard.py",
+      "guards": "P2b 路线模板结构化 / craft_id 接线（V253，#10207）：运行面先读子表投影；路线 create/update/delete 与种子必须同事务同步子表；processing_items 写面 craft_hint→craft_id；旧 JSONB/craft_hint 只作镜像",
+      "red_proof": "删掉 ProductionOperationQueryService.routeTemplates 的 structureService 分支、或删掉 ProductionRoutingCommandService 任一路线写面的 sync、或去掉 ProcessingItemService.resolveCraftId ⇒ test_route_template_structure_source_guard.py 具名红",
+      "owner": "#10207"
     }
   ]
 }

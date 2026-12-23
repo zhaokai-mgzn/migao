@@ -45,7 +45,7 @@ REQUIRED_TERM = "水洗唛"
 SCAN_ROOTS = (
     "frontend/admin-web/src",
     "frontend/bmini-app/src",
-    "frontend/worker-h5/src",
+    "frontend/bmini-app/report-h5/src",
 )
 SCAN_EXTS = (".ts", ".tsx", ".js", ".jsx", ".mjs")
 

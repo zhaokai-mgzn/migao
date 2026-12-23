@@ -14,6 +14,7 @@ npx next start -p 3124 &            # 生产构建（dev 模式下 AuthProvider 
 npm --prefix /tmp i playwright      # 仅首次
 npx playwright install chromium     # 仅首次
 
+node scripts/visual-check/human-sessions-workbench.mjs # 在线接待工作台（三栏 / 元信息单行 / 右栏长值，issue #9602）
 node scripts/visual-check/reports-page.mjs        # 经营报表页（原报表中心五卡已并入 /dashboard，issue #8852）
 node scripts/visual-check/price-books-page.mjs    # 价格本（SKU 走公共选品器，issue #7567）
 node scripts/visual-check/purchase-orders-page.mjs # 采购单（列表 / 新建弹窗 / 收货弹窗，issue #7567）
@@ -24,6 +25,7 @@ node scripts/visual-check/customer-detail-tags-empty.mjs # 客户详情「标签
 node scripts/visual-check/settings-calc-caliber-decimals.mjs # 算料口径 3 位小数 + 允许设 0（issue #7548）
 node scripts/visual-check/order-detail-print-entry.mjs   # 订单详情唯一「打印」入口 + 打印层选单据（issue #7544）
 node scripts/visual-check/quotation-print-preview.mjs   # 订单详情「打印报价单」预览层（issue #7527）
+node scripts/visual-check/processing-print-preview.mjs  # 订单详情「打印加工单」预览层（issue #9986）
 node scripts/visual-check/approvals-header.mjs   # 顶栏「待审批」入口 + 侧边栏撤掉审批中心（issue #7593）
 open /tmp/reports-filled.png /tmp/reports-empty.png
 ```

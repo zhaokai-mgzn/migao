@@ -20,6 +20,25 @@ import { nextTempId, normalizeDoorWidth, rebuildSkus, sameDoorWidth } from './sk
 export const RECOGNIZE_SOURCE_TAG = '[图片识别]'
 
 /**
+ * 多行单的一行（issue #9677；与 ai-agent `recognizer.extract_line_items` 同形）。
+ *
+ * 🔴 定义放在**快通道模块**：快通道不许 import 深通道（判据 = 深通道测试文件的
+ * 「快通道文件零引用深通道」）；深通道的计划形状从**这里**引用（依赖方向仍是单向的）。
+ */
+export interface PageFillLineItem {
+  name: string
+  quantity?: string | null
+  width?: string | null
+  height?: string | null
+}
+
+/**
+ * 单次识别的图片上限（issue #9666；与契约 `imageRecognizeApi` 的 **1..3 张**一致）。
+ * 唯一实现：页面按它截断并提示，组件不再各写一个 3。
+ */
+export const MAX_RECOGNIZE_IMAGES = 3
+
+/**
  * 识别结果**没给出原因**时的兜底话术（单一事实源，issue #6488 / 文案规范 P5）。
  * 两处面板（「填表」卡与识别结果列表）都从这里取，不各写一份。
  */
@@ -453,6 +472,20 @@ export function buildOrderPrefill(
     const line = `${RECOGNIZE_SOURCE_TAG} ${parts.join('；')}`
     if (!current.remark.includes(line)) {
       prefill.remark = current.remark.trim() ? `${current.remark.trimEnd()}\n${line}` : line
+      prefill.recognizedFields.push('remark')
+    }
+  }
+
+  // 图上写明的整单备注（issue #9688 D-4）：与明细摘要**分开一行**（不覆盖商家自己写的备注）
+  const imageRemark = valueOf(fields, 'remark')
+  if (imageRemark) {
+    const line = `${RECOGNIZE_SOURCE_TAG} 备注：${imageRemark}`
+    if (!current.remark.includes(line)) {
+      prefill.remark = prefill.remark
+        ? `${prefill.remark}\n${line}`
+        : current.remark.trim()
+          ? `${current.remark.trimEnd()}\n${line}`
+          : line
       prefill.recognizedFields.push('remark')
     }
   }

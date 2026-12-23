@@ -43,14 +43,17 @@ PRINT_ENTRY_FILES: tuple[str, ...] = ("frontend/admin-web/src/lib/print-doc.ts",
 
 #: 受管单据：（文件, 本次打印目标位）
 #: 🔴 新增可打印单据必须在这里登记 —— 未登记的单据不会发表纸型，**打印时什么也不出**（静默不出纸）。
+#: 📌 销售单自 issue #9864 起改走 **PDF 通道**（预览纸框截图 → 单页 241×140mm PDF → 新标签页打开），
+#:    不再经 `window.print()` / `@page` 上纸（Chrome 158 起 `@page` 边距 0 压不住页眉页脚）⇒
+#:    不在此表；它的 PDF 路由与纸型来源由 `test_sales_print_pdf_channel.py` 守（不是不守了）。
 PRINT_DOC_TARGETS: tuple[tuple[str, str], ...] = (
     ("frontend/admin-web/src/components/orders/QuotationDoc.tsx", "quotation"),
     ("frontend/admin-web/src/components/orders/ProcessingDoc.tsx", "processing"),
-    ("frontend/admin-web/src/components/orders/SalesDoc.tsx", "sales"),
     ("frontend/admin-web/src/components/production/TaskCardPrint.tsx", "labels"),
 )
 
-#: C4 的判定面：订单详情页挂在纸面上的四份单据（洗水码读的是部位/快照，不读 `Order` 详情）
+#: C4 的判定面：订单详情页纸面上的单据（洗水码读的是部位/快照，不读 `Order` 详情）
+#: 📌 销售单虽改 PDF 通道，预览纸面（同一个 SalesDoc）仍读订单详情 DTO ⇒ 继续在 C4 射程内。
 ORDER_SURFACE_DOCS: tuple[str, ...] = (
     "frontend/admin-web/src/components/orders/QuotationDoc.tsx",
     "frontend/admin-web/src/components/orders/ProcessingDoc.tsx",
@@ -222,8 +225,10 @@ def test_c2_c3_every_doc_page_rule_is_conditional_and_qualified():
 
 def test_c2_c3_registry_is_not_vacuous():
     """登记表非空 + 路径存在（判据不得在空表 / 路径漂移上静默通过）。"""
-    # issue #7902：发货单退场 ⇒ 在册单据 5 → 4（报价单 / 加工单 / 销售单 / 洗水唛）。
-    assert len(PRINT_DOC_TARGETS) >= 4, (
+    # issue #7902：发货单退场 ⇒ 在册单据 5 → 4（报价单 / 加工单 / 销售单 / 洗水唛）；
+    # issue #9864：销售单改走 PDF 通道（不再经 window.print / @page）⇒ 4 → 3（报价单 / 加工单 / 洗水唛），
+    # 销售单的纸型来源 / 路由由 test_sales_print_pdf_channel.py 单独守。
+    assert len(PRINT_DOC_TARGETS) >= 3, (
         f"受管单据清单被缩短到 {len(PRINT_DOC_TARGETS)} 条 ⇒ 本守卫会空跑通过"
     )
     for rel, target in PRINT_DOC_TARGETS:
@@ -275,19 +280,20 @@ def test_c5_injected_regressions_are_red():
     assert hits != sorted(PRINT_ENTRY_FILES), "多一处裸 `window.print()` 却**没判红** ⇒ C1 是空判据"
     assert _fingerprint(str(sorted(injected.items()))) != _fingerprint(str(sorted({rel: entry}.items())))
 
-    # ── 注入 B（C2 + C3）：把销售单的纸型条件化与显式限定都去掉 ──
-    # #7902：清单按「目标位」取（原来按下标 3 取销售单，发货单退场后下标会错位）
-    sales_rel, sales_target = next(t for t in PRINT_DOC_TARGETS if t[1] == 'sales')
-    sales = _strip_comments(_read(sales_rel))
-    assert _page_problems(sales_rel, sales_target, sales) == [], (
-        f"`{sales_rel}` 原文件本应干净（C2/C3 已单独判）—— 这里先红说明判据或预期已变"
+    # ── 注入 B（C2 + C3）：把报价单的纸型条件化与显式限定都去掉 ──
+    # #7902：清单按「目标位」取（原来按下标取单据，退场后下标会错位）；
+    # #9864：销售单改走 PDF 通道（不在本表）⇒ 改用报价单做 C2/C3 的红证语料。
+    quotation_rel, quotation_target = next(t for t in PRINT_DOC_TARGETS if t[1] == 'quotation')
+    quotation = _strip_comments(_read(quotation_rel))
+    assert _page_problems(quotation_rel, quotation_target, quotation) == [], (
+        f"`{quotation_rel}` 原文件本应干净（C2/C3 已单独判）—— 这里先红说明判据或预期已变"
     )
-    no_condition = re.sub(r"\{printTarget === 'sales' && ", "{", sales, count=1)
-    assert _fingerprint(no_condition) != _fingerprint(sales), "注入 B 未生效（内容指纹相同）"
-    assert _page_problems(sales_rel, sales_target, no_condition), "去掉纸型条件化却**没判红** ⇒ C2 是空判据"
-    no_qualifier = sales.replace("-print-area[data-print-target='sales']", "-print-area", 1)
-    assert _fingerprint(no_qualifier) != _fingerprint(sales), "注入 B2 未生效（内容指纹相同）"
-    assert _page_problems(sales_rel, sales_target, no_qualifier), "去掉目标限定却**没判红** ⇒ C3 是空判据"
+    no_condition = re.sub(r"\{printTarget === 'quotation' && ", "{", quotation, count=1)
+    assert _fingerprint(no_condition) != _fingerprint(quotation), "注入 B 未生效（内容指纹相同）"
+    assert _page_problems(quotation_rel, quotation_target, no_condition), "去掉纸型条件化却**没判红** ⇒ C2 是空判据"
+    no_qualifier = quotation.replace("-print-area[data-print-target='quotation']", "-print-area", 1)
+    assert _fingerprint(no_qualifier) != _fingerprint(quotation), "注入 B2 未生效（内容指纹相同）"
+    assert _page_problems(quotation_rel, quotation_target, no_qualifier), "去掉目标限定却**没判红** ⇒ C3 是空判据"
 
     # ── 注入 C（C4）：删掉详情 DTO 里**这份纸确实在读**的一个字段 ──
     # 🔴 旧写法钉 `createdByName` + 固定下标（发货单 read 它）；issue #7902 发货单退场后

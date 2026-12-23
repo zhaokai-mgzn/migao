@@ -73,7 +73,7 @@ class KfSendServiceTest {
     }
 
     @Test
-    @DisplayName("企微侧 2/3（排队等人工 / 由人工接待）⇒ **入队前**拒绝：不扣额度、不写 outbox（issue #9494）")
+    @DisplayName("企微侧 2/3/4（排队等人工 / 由人工接待 / 已结束）⇒ **入队前**拒绝：不扣额度、不写 outbox（issue #9494）")
     void blockedByWecomState() {
         when(sessionMapper.selectById("s1")).thenReturn(Session.builder()
                 .id("s1").tenantId(1L).channel("wechat_kf").build());
@@ -94,6 +94,13 @@ class KfSendServiceTest {
         assertThatThrownBy(() -> service.enqueueReply(1L, "s1", "你好"))
                 .isInstanceOf(KfStateBlockedException.class)
                 .hasMessageContaining("排队等待人工接入");
+
+        // 4（已结束）同样拦：本地 closed_at 可能还没补上（#9556），不能靠它兜底
+        when(stateRefresher.refresh(remote)).thenReturn(4);
+        assertThatThrownBy(() -> service.enqueueReply(1L, "s1", "你好"))
+                .isInstanceOf(KfStateBlockedException.class)
+                .hasMessageContaining("已结束");
+        verify(budgetMapper, never()).tryConsume(anyString(), anyLong());
     }
 
     @Test
@@ -119,5 +126,23 @@ class KfSendServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.enqueueReply(1L, "s1", "x".repeat(2049)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("图片入队：与文本同一条链路（扣预算 + outbox parts 是 image）（issue #9628）")
+    void enqueueImageConsumesBudgetAndWritesImagePart() throws Exception {
+        when(sessionMapper.selectById("s1")).thenReturn(Session.builder()
+                .id("s1").tenantId(1L).channel("wechat_kf").build());
+        when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
+                .sessionId("s1").openKfid("wk").externalUserid("wm").build());
+        when(budgetMapper.tryConsume("s1", 1L)).thenReturn(1);
+
+        String msgid = service.enqueueImage(1L, "s1", "out/a.jpg");
+
+        assertThat(msgid).hasSize(32);
+        verify(budgetMapper).tryConsume("s1", 1L);
+        org.mockito.ArgumentCaptor<String> parts = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(outboxMapper).enqueue(eq(1L), eq("s1"), eq(msgid), parts.capture());
+        assertThat(parts.getValue()).contains("\"type\":\"image\"").contains("out/a.jpg");
     }
 }

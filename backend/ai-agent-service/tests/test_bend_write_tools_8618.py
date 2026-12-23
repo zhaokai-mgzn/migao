@@ -89,9 +89,9 @@ CASES = {
         "write": {"update"},
         "read": {"list", "detail", "list_tags", "profile_view", "value_view"},
         "skill_tools": CUSTOMER_TOOLS,
-        "codes": ["customer:view", "customer:create"],
+        "codes": ["customer:view", "customer:manage"],
         "read_code": "customer:view",
-        "write_code": "customer:create",
+        "write_code": "customer:manage",
     },
     "category_manage": {
         "cls": CategoryManageTool,
@@ -272,10 +272,13 @@ class TestPermissionUsesTheExistingDeclaration:
 
     @pytest.mark.parametrize("name", ["customer_manage", "category_manage"])
     async def test_write_only_permission_cannot_run_reads(self, name, mock_client):
-        """反方向也要挡住：只持写码的人不得借黄金策读业务数据。"""
+        """反方向也要挡住：只持写码的人不得借生意管家读业务数据。"""
         spec = CASES[name]
         tool = _tool(name)
         with patch.object(spec["module"], "get_admin_api_client", return_value=mock_client):
+            from app.tools.base import permission_granted
+            if permission_granted([spec["write_code"]], spec["read_code"]):
+                return  # RBAC v2：manage 隐含 view ⇒ 「只持写码」本就包含读权限
             for action in sorted(spec["read"]):
                 result = await tool.execute(context=_ctx([spec["write_code"]]), action=action)
                 assert result.success is False, (

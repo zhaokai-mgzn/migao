@@ -101,6 +101,9 @@ DELETE_PLAN = (
     # 打印流水（V201，issue #7902）：print_logs.order_id 是**语义**引用（无外键，但属该订单的
     # 审计行）⇒ 早于 orders 删；append-only 事实表，删单时一并清掉（否则留下孤儿「已打印」读数）
     ("print_logs", (("order_id", "order"),)),
+    # 打印站任务（V240，issue #9871）：print_station_jobs.order_id 是**语义**引用（无常驻外键，
+    # 但那一行就是「这张单被发到某台打印站」的记录）⇒ 删订单时必须一并删，否则留下孤儿任务行。
+    ("print_station_jobs", (("order_id", "order"),)),
     # 售后工单本体（issue #7633）：after_sales_tickets.order_id 无外键但语义属该订单 ⇒ 早于 orders
     ("after_sales_tickets", (("order_id", "order"),)),
     # 收款核销明细（V176，issue #7370 段 3）引用**订单**（order_id 是真外键）⇒ 必须早于 orders 删；
@@ -136,6 +139,7 @@ TABLE_LABELS = {
     "order_items": "订单明细",
     "order_logistics": "物流",
     "print_logs": "打印流水",
+    "print_station_jobs": "打印站任务",
     "after_sales_tickets": "售后工单",
     "receipt_allocations": "收款核销明细",
     "finance_transactions": "收款流水",

@@ -251,7 +251,17 @@
 
 // GB-02: 消息来源标识（AI 助手 / 人工客服，GB/T 47746-2026）
 .message-bubble__source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 4px;
+}
+
+.message-bubble__source-logo {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
 }
 
 .message-bubble__source-text {

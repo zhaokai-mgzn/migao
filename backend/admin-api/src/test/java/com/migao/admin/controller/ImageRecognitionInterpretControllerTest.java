@@ -80,7 +80,7 @@ class ImageRecognitionInterpretControllerTest extends BaseControllerTest {
                 .thenReturn(frozenPlan());
     }
 
-    /** 冻结夹具：一格识别来的 + 一格**黄金策解读**来的（两种来源必须可分辨）。 */
+    /** 冻结夹具：一格识别来的 + 一格**生意管家解读**来的（两种来源必须可分辨）。 */
     private static ImageRecognitionClient.PageFillResult frozenPlan() {
         Map<String, Object> recognized = new LinkedHashMap<>();
         recognized.put("key", "color");
@@ -96,13 +96,13 @@ class ImageRecognitionInterpretControllerTest extends BaseControllerTest {
         interpreted.put("key", "material");
         interpreted.put("label", "材质");
         interpreted.put("value", "雪尼尔");
-        interpreted.put("source", "[黄金策解读]");
+        interpreted.put("source", "[生意管家解读]");
         interpreted.put("reason", null);
         interpreted.put("candidates", null);
         interpreted.put("note", "雪尼尔通常用于客厅遮光帘");
-        interpreted.put("note_source", "[黄金策解读]");
+        interpreted.put("note_source", "[生意管家解读]");
 
-        return new ImageRecognitionClient.PageFillResult("page_fill", "product", List.of(recognized, interpreted));
+        return new ImageRecognitionClient.PageFillResult("page_fill", "product", List.of(recognized, interpreted), List.of());
     }
 
     @Test
@@ -137,24 +137,42 @@ class ImageRecognitionInterpretControllerTest extends BaseControllerTest {
     }
 
     @Test
-    @DisplayName("冻结契约：data 恰好三个键 component/target_type/fields（与 ai-agent 的 page_fill 同形）")
+    @DisplayName("冻结契约：data 恰好四个键 component/target_type/fields/line_items（与 ai-agent 的 page_fill 同形）")
     void interpret_returnsFrozenPageFillShape() throws Exception {
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
                         {"targetType":"product","images":["https://oss.example.com/a.jpg"],"hint":"客厅雪尼尔，韩褶，遮光"}
                         """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.length()").value(3))
+                .andExpect(jsonPath("$.data.length()").value(4))
                 .andExpect(jsonPath("$.data.component").value("page_fill"))
                 .andExpect(jsonPath("$.data.target_type").value("product"))
+                .andExpect(jsonPath("$.data.line_items").isArray())
+                .andExpect(jsonPath("$.data.lineItems").doesNotExist())
                 .andExpect(jsonPath("$.data.fields[0].key").value("color"))
                 .andExpect(jsonPath("$.data.fields[0].source").value("[图片识别]"))
-                .andExpect(jsonPath("$.data.fields[1].source").value("[黄金策解读]"))
-                .andExpect(jsonPath("$.data.fields[1].note_source").value("[黄金策解读]"))
+                .andExpect(jsonPath("$.data.fields[1].source").value("[生意管家解读]"))
+                .andExpect(jsonPath("$.data.fields[1].note_source").value("[生意管家解读]"))
                 // 不是 recognize 的形状（键名不得漂成 camelCase）
                 .andExpect(jsonPath("$.data.targetType").doesNotExist())
                 .andExpect(jsonPath("$.data.degraded").doesNotExist())
                 .andExpect(jsonPath("$.data.id").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("多行单的行级清单原样透传（issue #9677）")
+    void interpret_returnsLineItems() throws Exception {
+        when(imageRecognitionClient.interpret(anyString(), anyList(), any()))
+                .thenReturn(new ImageRecognitionClient.PageFillResult(
+                        "page_fill", "order", List.of(),
+                        List.of(Map.of("name", "客厅", "quantity", "1", "width", "2.8", "height", "2.6"))));
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"targetType":"order","images":["https://oss.example.com/a.jpg"]}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.line_items[0].name").value("客厅"))
+                .andExpect(jsonPath("$.data.line_items[0].width").value("2.8"));
     }
 
     @Test
@@ -219,7 +237,7 @@ class ImageRecognitionInterpretControllerTest extends BaseControllerTest {
         verify(permissionInterceptor).requirePermission("product:create");
 
         when(imageRecognitionClient.interpret(eq("order"), anyList(), any()))
-                .thenReturn(new ImageRecognitionClient.PageFillResult("page_fill", "order", List.of()));
+                .thenReturn(new ImageRecognitionClient.PageFillResult("page_fill", "order", List.of(), List.of()));
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
                         {"targetType":"order","images":["https://oss.example.com/a.jpg"]}
                         """))
@@ -258,7 +276,7 @@ class ImageRecognitionInterpretControllerTest extends BaseControllerTest {
     @DisplayName("上游 degraded / 空 fields ⇒ 如实透传（不编造、不 500）")
     void interpret_degradedIsPassedThrough() throws Exception {
         when(imageRecognitionClient.interpret(anyString(), anyList(), any()))
-                .thenReturn(new ImageRecognitionClient.PageFillResult("page_fill", "product", List.of()));
+                .thenReturn(new ImageRecognitionClient.PageFillResult("page_fill", "product", List.of(), List.of()));
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("""
                         {"targetType":"product","images":["https://oss.example.com/a.jpg"]}

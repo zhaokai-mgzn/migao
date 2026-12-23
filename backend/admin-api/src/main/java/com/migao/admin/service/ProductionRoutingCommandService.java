@@ -110,6 +110,14 @@ public class ProductionRoutingCommandService {
      */
     private final ProcessingItemMapper processingItemMapper;
 
+    /** P2a 条件真值源（V252，#10206）：旧写面落库后在同一事务同步条件/选项（空 = 既有直接 new 单测走旧表）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
+    /** P2b 路线模板子表（V253，#10207）；空 = 既有直接 new 单测。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteTemplateLinksService productionRouteTemplateStructureService;
+
     // ══════════════════════════ 路线模板：新建 / 改 / 删（P2b，issue #4459）══════════════════════════
     //
     // 写面自 P2b 起落在 **production_route_templates**（新结构）：路线 = **一条具名主线**
@@ -169,6 +177,7 @@ public class ProductionRoutingCommandService {
                 .deleted(0)
                 .build();
         productionRouteTemplateMapper.insert(template);
+        if (productionRouteTemplateStructureService != null) productionRouteTemplateStructureService.sync(tenantId);
         appendVersion(template, tenantId, mainline);
         log.info("新建工艺路线: tenantId={}, name={}, 主线={} 道, isDefault={}",
                 tenantId, name, mainline.size(), isDefault);
@@ -198,7 +207,10 @@ public class ProductionRoutingCommandService {
         if (body.containsKey("mainline")) {
             validateMainline(mainline, tenantId);
         }
-        List<String> previous = stringList(template.getMainline());
+        List<String> previousRaw = stringList(template.getMainline());
+        // 存量主线可能仍是变体名（读面会归一）⇒ 集合比较必须用归一后的形态，
+        // 否则「只换顺序」在旧行上会被误判成变更（issue #9851）。
+        List<String> previous = normalizeMainline(previousRaw);
 
         if (body.containsKey("name")) {
             String name = requiredText(body.get("name"), "name");
@@ -243,15 +255,29 @@ public class ProductionRoutingCommandService {
             template.setStatus(status);
         }
         if (body.containsKey("mainline")) {
+            // 路线是**无序工序集合**（issue #9851）：只换顺序不算变更，保留库内既有顺序；
+            // 增删工序时也保留旧工序的相对位置，新工序按提交顺序追加（顺序不承载业务语义）。
+            Set<String> submitted = new LinkedHashSet<>(mainline);
+            if (submitted.equals(new LinkedHashSet<>(previous))) {
+                mainline = previousRaw;
+            } else {
+                LinkedHashSet<String> merged = new LinkedHashSet<>(previous);
+                merged.retainAll(submitted);
+                for (String name : mainline) {
+                    merged.add(name);
+                }
+                mainline = new ArrayList<>(merged);
+            }
             template.setMainline(mainline);
         }
         template.setUpdatedAt(OffsetDateTime.now());
         productionRouteTemplateMapper.updateById(template);
+        if (productionRouteTemplateStructureService != null) productionRouteTemplateStructureService.sync(tenantId);
 
-        List<String> after = stringList(template.getMainline());
-        if (!previous.equals(after)) {
+        List<String> after = normalizeMainline(stringList(template.getMainline()));
+        if (!new LinkedHashSet<>(previous).equals(new LinkedHashSet<>(after))) {
             appendVersion(template, tenantId, after);
-            log.info("改工艺路线主线: tenantId={}, routingId={}, {} 道 -> {} 道",
+            log.info("改工艺路线工序集合: tenantId={}, routingId={}, {} 道 -> {} 道",
                     tenantId, template.getId(), previous.size(), after.size());
         }
         return productionOperationQueryService.templateView(template);
@@ -298,6 +324,7 @@ public class ProductionRoutingCommandService {
                     "请刷新工艺路线列表后重试");
         }
         log.info("删除工艺路线: tenantId={}, routingId={}, name={}", tenantId, template.getId(), template.getName());
+        if (productionRouteTemplateStructureService != null) productionRouteTemplateStructureService.sync(tenantId);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", template.getId());
         result.put("deleted", true);
@@ -331,6 +358,7 @@ public class ProductionRoutingCommandService {
         }
         log.info("软删条件工序规则: tenantId={}, ruleId={}, trigger={}",
                 tenantId, rule.getId(), rule.getTriggerValue());
+        if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", rule.getId());
         result.put("deleted", true);
@@ -400,6 +428,7 @@ public class ProductionRoutingCommandService {
 
         productionRouteRuleMapper.updateCustomerUnitPrice(rule.getId(), tenantId, price);
         log.info("改特殊选项对客单价: tenantId={}, ruleId={}, value={}", tenantId, rule.getId(), price);
+        if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", rule.getId());
@@ -429,9 +458,10 @@ public class ProductionRoutingCommandService {
      *   <li>{@code customer_unit_price} **只允许 {@code trigger_kind='option'}**（craft/加工项行必须
      *       为空，否则 422）—— 「两套账不互读」的既有边界（工艺变体按工序单价**计件**、特殊选项按
      *       **套**对客收费），**不许放宽**；</li>
-     *   <li>{@code action} ∈ {@code insert} / {@code remove}；{@code operation} / {@code after_operation}
-     *       用**逻辑工序名**（复用既有校验）；{@code remove} 不接受锚点；</li>
-     *   <li>目标工序 / 锚点不在工序库 ⇒ <b>422</b>（规则命中后插不进来 = 黑洞，V72 种子同款护栏）；</li>
+     *   <li>{@code action} ∈ {@code insert} / {@code remove}；{@code operation} 用**逻辑工序名**
+     *       （复用既有校验）；规则无锚点、无优先级（issue #9851，老客户端传来的
+     *       {@code after_operation} / {@code priority} 被忽略）；</li>
+     *   <li>目标工序不在工序库 ⇒ <b>422</b>（规则命中后加不进工序集合 = 黑洞，V72 种子同款护栏）；</li>
      *   <li><b>目标工序必须在规则**生效的每个部位**上解析得到库行</b>（{@code variantNameOf}，与实例化侧
      *       **同一份判据**；issue #6428）⇒ 否则 <b>422</b> ——「工序存在、但这条规则把它用到了没有该变体的
      *       部位」正是 #6420 的形态（规则今天存得下，等有订单命中才在**生产环节**整单 fail-closed）；</li>
@@ -457,8 +487,6 @@ public class ProductionRoutingCommandService {
         // `normalizeOperationName` 一份（**不在此另存映射**）；幂等：逻辑名再归一不变。
         String operation = productionOperationQueryService.normalizeOperationName(
                 requiredText(body == null ? null : body.get("operation"), "operation"));
-        String afterOperation = productionOperationQueryService.normalizeOperationName(
-                optionalText(body == null ? null : body.get("after_operation")));
         String action = optionalText(body == null ? null : body.get("action"));
         if (action == null) {
             action = "insert";   // 反向护栏：老调用方只有 insert（端点此前写死 insert）
@@ -506,10 +534,6 @@ public class ProductionRoutingCommandService {
                             + "**计件**（给工人），两套账不互读，这条规则不能带对客单价",
                     TRIGGER_KINDS.contains(triggerKind) ? triggerKind : "该类型")));
         }
-        if ("remove".equals(action) && afterOperation != null) {
-            details.add(BusinessException.detail("after_operation",
-                    "「移除」动作没有锚点（锚点只对「插入」有意义）—— 请清掉 after_operation，或把动作改成 insert"));
-        }
         // 工序库目录（一次取回、复用）：规则写面的**存在性**与**部位可解析性**读同一份目录
         // （`operationsByName` = 实例化侧 `catalogByName` 的同源视图）—— 不另造第二份映射表。
         Map<String, Map<String, Object>> catalog = productionOperationQueryService.operationsByName(tenantId);
@@ -528,13 +552,9 @@ public class ProductionRoutingCommandService {
                 details.add(BusinessException.detail("operation", unresolvedReason));
             }
         }
-        if (afterOperation != null && !logicalOperationExists(afterOperation, catalog)) {
-            details.add(BusinessException.detail("after_operation", String.format(
-                    "锚点工序「%s」不在工序库里 ⇒ 插不到它后面（会落到末尾，与商家预期不符）", afterOperation)));
-        }
         if (!details.isEmpty()) {
             throw BusinessException.validationError("条件工序规则校验未通过", details,
-                    "按上面每一条改：触发类型 / 触发值 / 动作 / 目标工序 / 锚点 / 对客单价 —— 全部合规后重试");
+                    "按上面每一条改：触发类型 / 触发值 / 动作 / 目标工序 / 对客单价 —— 全部合规后重试");
         }
         BigDecimal price = optionalCustomerPrice(body == null ? null : body.get("customer_unit_price"));
 
@@ -550,12 +570,11 @@ public class ProductionRoutingCommandService {
                 throw BusinessException.conflict(
                         String.format("「%s」触发的规则已存在（同一条「%s %s」的规则）",
                                 triggerValue, actionText(action), operation),
-                        "要换目标工序 / 锚点请先停用旧规则；"
+                        "要换目标工序请先停用旧规则；"
                                 + "特殊选项改单价请编辑那条规则的对客单价");
             }
         }
 
-        Integer priority = optionalInt(body == null ? null : body.get("priority"));
         ProductionRouteRule row = ProductionRouteRule.builder()
                 .tenantId(tenantId)
                 .triggerKind(triggerKind)
@@ -563,8 +582,6 @@ public class ProductionRoutingCommandService {
                 .position(rulePosition)
                 .action(action)
                 .operation(operation)
-                .afterOperation(afterOperation)
-                .priority(priority != null ? priority : nextRulePriority(tenantId))
                 .customerUnitPrice(price)
                 .status("active")
                 .createdAt(OffsetDateTime.now())
@@ -574,6 +591,7 @@ public class ProductionRoutingCommandService {
         productionRouteRuleMapper.insert(row);
         log.info("新建条件工序规则: tenantId={}, kind={}, value={}, action={}, operation={}, price={}",
                 tenantId, triggerKind, triggerValue, action, operation, price);
+        if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", row.getId());
@@ -584,8 +602,6 @@ public class ProductionRoutingCommandService {
         result.put("position", row.getPosition());
         result.put("action", row.getAction());
         result.put("operation", row.getOperation());
-        result.put("after_operation", row.getAfterOperation());
-        result.put("priority", row.getPriority());
         result.put("customer_unit_price", price);
         return result;
     }
@@ -686,17 +702,6 @@ public class ProductionRoutingCommandService {
         return "remove".equals(action) ? "移除" : "插入";
     }
 
-    /** 新规则的默认优先级 = 本租户现有**最大优先级 + 10**（保证排在最后生效，顺序确定）。 */
-    private int nextRulePriority(Long tenantId) {
-        int max = 0;
-        for (ProductionRouteRule rule : productionOperationQueryService.routeRules(tenantId)) {
-            if (rule.getPriority() != null && rule.getPriority() > max) {
-                max = rule.getPriority();
-            }
-        }
-        return max + 10;
-    }
-
     /**
      * 该**逻辑工序名**是否在该租户工序库里存在。
      *
@@ -738,7 +743,7 @@ public class ProductionRoutingCommandService {
      * 目标工序在该规则的**每个生效部位**上都解析得到库行吗（issue #6428）？返回 {@code null} =
      * 都解析得到（或该规则不会在任何部位生效），否则返回**可行动的**逐条理由。
      *
-     * <p>解析判据 = {@link ProductionOperationQueryService#variantNameOf}（**唯一一份**）—— 与实例化侧
+     * <p>解析判据 = {@link ProductionOperationQueryService#compatibleVariantNameOf}（**唯一一份**）—— 与实例化侧
      * {@code ProcessingOrderService#buildRoute} / {@code insertConditionalOperations} 逐字同一调用。
      * 在这里另写一份「理论上的变体名」就是**第二份口径**：它一旦漂移，写面放行、运行期照样 fail-closed，
      * 而没有任何东西会变红。</p>
@@ -747,7 +752,7 @@ public class ProductionRoutingCommandService {
                                              Map<String, Map<String, Object>> catalog) {
         List<String> unresolved = new ArrayList<>();
         for (String position : effectivePositionsOf(triggerKind, rulePosition)) {
-            if (productionOperationQueryService.variantNameOf(operation, position, catalog) == null) {
+            if (productionOperationQueryService.compatibleVariantNameOf(operation, position, catalog) == null) {
                 unresolved.add(position);
             }
         }
@@ -760,7 +765,7 @@ public class ProductionRoutingCommandService {
         return String.format(
                 "工序库里没有「%s」在「%s」部位的库行 ⇒ %s —— 命中后该部位的单**无法实例化工序**"
                         + "（实例化按「工序 × 部位」取变体名，取不到就整单停，商家配的价进不了单）。"
-                        + "请先在「企业基础设置 → 工序与部位单价」补「%s」的该部位变体，或把这条规则限定到它真有变体的部位",
+                        + "请先在「企业基础设置 → 工序单价」补「%s」的该部位变体，或把这条规则限定到它真有变体的部位",
                 operation, String.join(" / ", unresolved), scope, operation);
     }
 
@@ -791,21 +796,6 @@ public class ProductionRoutingCommandService {
             normalized.add(productionOperationQueryService.normalizeOperationName(name));
         }
         return normalized;
-    }
-
-    /** 可空整数（`null` / 空串 ⇒ `null`；非整数 ⇒ 422）。 */
-    private static Integer optionalInt(Object value) {
-        String text = value == null ? "" : String.valueOf(value).trim();
-        if (text.isEmpty()) {
-            return null;
-        }
-        try {
-            return Integer.valueOf(text);
-        } catch (NumberFormatException e) {
-            throw BusinessException.validationError("优先级必须是整数",
-                    List.of(BusinessException.detail("priority", "优先级必须是整数")),
-                    "填一个整数（越大越晚生效），或留空由系统排在最后");
-        }
     }
 
     /** 可空文本（`null` / 空白 ⇒ `null`）。 */

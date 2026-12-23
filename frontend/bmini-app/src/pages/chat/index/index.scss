@@ -64,21 +64,8 @@
   &__navbar-logo {
     width: 36px;
     height: 36px;
-    border-radius: 12px;
-    background: $gradient-gold;
-    position: relative;
-
-    &::after {
-      content: '';
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.9);
-    }
+    border-radius: 50%;
+    flex-shrink: 0;
   }
 
   &__navbar-name {

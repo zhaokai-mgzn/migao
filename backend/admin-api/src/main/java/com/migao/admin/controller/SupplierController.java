@@ -74,7 +74,7 @@ public class SupplierController {
 
     /** 新建供应商档案。 */
     @PostMapping("/api/admin/suppliers")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<Supplier> create(@RequestBody Supplier supplier) {
         Long tenantId = TenantContext.getTenantId();
         log.info("新建供应商: tenantId={} name={}", tenantId, supplier.getName());
@@ -83,7 +83,7 @@ public class SupplierController {
 
     /** 更新供应商档案（含停用/启用）。归属认定先于载荷校验（#6158）。 */
     @PutMapping("/api/admin/suppliers/{id}")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     @TenantOwnedResource("supplier")
     public ApiResponse<Supplier> update(@PathVariable String id, @RequestBody Supplier supplier) {
         Long tenantId = TenantContext.getTenantId();

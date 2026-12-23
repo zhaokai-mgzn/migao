@@ -4,7 +4,7 @@
 
 ## 这是什么
 
-面向布艺 / 窗帘商家的多租户 AI 经营平台：**B 端经营侧 = 黄金策（agent 形态）**；
+面向布艺 / 窗帘商家的多租户 AI 经营平台：**B 端经营侧 = 生意管家（agent 形态）**；
 **C 端 = 智能客服，只提供技术能力**（微信客服通道 + 判定 + 回复内核，**不经 agent 拟人形态**：不拟人、不自称名字）。
 Java admin-api + Python ai-agent-service + Next.js admin-web + Taro bmini-app（商家小程序 / 工人端 H5）。
 C 端顾客小程序 `frontend/mini-app` 已于 2026-11-26 整目录删除（issue #9233），顾客侧主入口改为微信客服。
@@ -58,7 +58,7 @@ C 端顾客小程序 `frontend/mini-app` 已于 2026-11-26 整目录删除（iss
     本判据**不为存量的安全性背书**，只裁新增）。
     凡"每天都要看"的必须有**值守面**（判红**自己开单** + 清零判据）—— 靠"记得去看"不算机制。
     📌 已批准具名实例（`schedule` 窄例外）：PR #5731（2026-09-27，批准人 = 用户）—— **重发布**两条：
-    `.github/workflows/worker-h5-publish.yml` 的 `23 18 * * *` · `.github/workflows/bmini-h5-publish.yml` 的 `43 18 * * *`；
+    `.github/workflows/bmini-h5-publish.yml` 的 `43 18 * * *`；
     （C 端 H5 发布腿已于 2026-11-26 随 C 端小程序下线，不再作为实例。）
     全文见 `migao-dev-flow` §23.9（C1~C4）。
 
@@ -129,7 +129,7 @@ C 端顾客小程序 `frontend/mini-app` 已于 2026-11-26 整目录删除（iss
 
 ## 开发环境准备（获取研发模式）
 
-「观星台研发」= DSH agent preset（`preset.yml` + `agent.cordis.yml` + `migao-dev-flow` / `migao-acceptance`
+「生意管家研发」= DSH agent preset（`preset.yml` + `agent.cordis.yml` + `migao-dev-flow` / `migao-acceptance`
 两个技能），**权威源是独立仓 [zhaokai-mgzn/migao-agent-presets](https://github.com/zhaokai-mgzn/migao-agent-presets)**
 （裁定 2026-10-02：复用并复活该仓；issue #6020 是迁移单），**预设随预设仓的 PR 一起评审、一起回溯**；
 本业务仓**已不再承载 `.agent-presets/**`**。
@@ -212,4 +212,4 @@ head -3 "$HOME/.dsh/.agent-presets/migao/skills/migao-dev-flow/SKILL.md"
   （`application.yml` 的两个默认值是坏的：8000 = 容器内端口 / 空 token）—— 不给 ⇒ 真实入驻**静默**
   fail-closed 回「系统繁忙」（`review_source=system`），而 ai-agent 看着是健康的。
   启动命令 / 验证命令 / 排查口径见 [Quick-Start](https://github.com/zhaokai-mgzn/migao/wiki/Quick-Start) 的「本地开发」。
-- DSH 专用技能：`migao-dev-flow`（三把工具/提交流程/QA 门禁 §3.4）、`migao-acceptance`（验收/评测协议）——由「观星台研发」preset 自动加载
+- DSH 专用技能：`migao-dev-flow`（三把工具/提交流程/QA 门禁 §3.4）、`migao-acceptance`（验收/评测协议）——由「生意管家研发」preset 自动加载

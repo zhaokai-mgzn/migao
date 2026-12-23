@@ -1,3 +1,4 @@
+# case_ids: CH-057
 """
 Test C 端（米宝）用例集契约（issue #3266）。
 
@@ -222,11 +223,44 @@ class TestCrossSessionMemoryCaseContract:
                     bad.append(f"{c.get('id')} 第 {i + 1} 轮")
         assert not bad, f"new_session 轮缺 text: {bad}"
 
-    def test_post_session_only_on_customer_end_cases(self):
-        """user_memories 是 C 端专属（mibao 不抽取不落库）→ post_session 只能挂 xiaobu 用例。"""
-        bad = [c.get("id") for c in self._cases()
-               if c.get("post_session") and (c.get("persona") or "") != "xiaobu"]
-        assert not bad, f"非 C 端用例声明了 post_session（B 端不产生记忆，必假失败）: {bad}"
+    def test_post_session_agent_type_matches_persona(self):
+        """post_session 的 agent_type 必须与 persona 一致（issue #9675：B 端也产生记忆）。
+
+        改前 B 端不抽取不落库，post_session 只能挂 xiaobu；现在 B 端启用后，
+        CH-056 等 mibao 用例也可以有 post_session，但必须显式 agent_type=mibao，
+        否则查的是 xiaobu 记忆，永远 0 条（假失败/假绿）。
+        """
+        bad = []
+        for c in self._cases():
+            specs = c.get("post_session") or []
+            if not specs:
+                continue
+            persona = (c.get("persona") or "").strip()
+            if persona not in {"xiaobu", "mibao"}:
+                bad.append(f"{c.get('id')}: persona={persona!r} 不支持 post_session")
+                continue
+            for spec in specs:
+                if not isinstance(spec, dict):
+                    bad.append(f"{c.get('id')}: {spec!r}")
+                    continue
+                agent_type = (spec.get("agent_type") or "").strip()
+                # xiaobu 允许省略（默认 xiaobu，兼容存量）；mibao 必须显式声明
+                if persona == "mibao" and agent_type != "mibao":
+                    bad.append(f"{c.get('id')}: persona=mibao 但 agent_type={agent_type!r}")
+                if persona == "xiaobu" and agent_type not in ("", "xiaobu"):
+                    bad.append(f"{c.get('id')}: persona=xiaobu 但 agent_type={agent_type!r}")
+        assert not bad, f"post_session.agent_type 与 persona 不一致（会查错记忆维度）: {bad}"
+
+    def test_b_end_memory_case_has_mibao_post_session(self):
+        """CH-056 必须真声明 mibao 记忆落库断言（否则 B 端启用无行为面判据）。"""
+        ch = next(c for c in self._cases() if c.get("id") == "CH-056")
+        assert (ch.get("persona") or "") == "mibao"
+        assert ch.get("post_session"), "CH-056 缺 post_session 落库断言"
+        assert all(
+            (spec.get("agent_type") or "") == "mibao"
+            for spec in ch["post_session"]
+            if isinstance(spec, dict)
+        ), "CH-056 的 post_session 必须声明 agent_type=mibao（B 端记忆维度）"
 
     def test_post_session_fetch_supported(self):
         """fetch 值必须在 runner 支持集内（拼错 = 静默跳过断言 → 假绿）。"""
@@ -549,7 +583,7 @@ class TestCaseInputsAreUtterances:
 
     # 描述性输入信号：以第三方/系统视角起手，或含「应…」断言式描述、API 路径
     _DESC = re.compile(
-        r"^(用户|顾客|商家|客户|平台|系统|AI|C 端|B 端|黄金策)"
+        r"^(用户|顾客|商家|客户|平台|系统|AI|C 端|B 端|生意管家)"
         r"|应(创建|返回|携带|能|有|使用|触发)"
         r"|→|\bPOST /|\bGET /"
     )
@@ -596,7 +630,10 @@ class TestCaseInputsAreUtterances:
 class TestWriteCaseInputsAreComplete:
     """断言了「需验证码写工具」的用例，必须给出验证码那一轮（否则流程走不完）
 
-    先例（run 34622425044，OR-014 / OR-017 / CH-010）：三条用例都断言 `order_create`，
+    ⚠️ 2026-12-06 起 C 端 OTP 已移除（issue #9682），`OTP_TOOLS` 为空 ⇒ 本守卫暂时无对象；
+    保留代码是为了将来新增 OTP 门槛时能复用，**不要**因为空集就删掉判据。
+
+    历史（run 34622425044，OR-014 / OR-017 / CH-010）：三条用例都断言 `order_create`，
     但 `user_inputs` 只到「确认」为止。而 C 端下单在代码里是**两步**：
 
         order_create 的 `sms_code` 对 customer 角色**必填**（tools/order_create.py：
@@ -609,8 +646,9 @@ class TestWriteCaseInputsAreComplete:
     本测试把「断言了写工具 → 输入必须喂到该工具真的能被调用」变成可执行约束。
     """
 
-    # 需要用户提供验证码的写工具（参数表里带 sms_code）
-    OTP_TOOLS = {"order_create"}
+    # 2026-12-06 用户裁定移除 C 端 OTP（issue #9682）：`order_create` 的 `sms_code` 不再必填
+    # ⇒ 本集合为空；若将来新增「需验证码」的 C 端写工具，必须加回并同步更新本判据。
+    OTP_TOOLS: set = set()
     CODE_RE = re.compile(r"^\d{4,6}$")
 
     def _xiaobu_cases(self) -> list:
@@ -660,28 +698,16 @@ class TestWriteCaseInputsAreComplete:
                 out.append(v)
         return out
 
-    def test_cases_asserting_otp_tools_supply_a_code(self):
-        offenders = []
-        checked = 0
-        for case in self._xiaobu_cases():
-            expectations = case.get("expectations") or []
-            used = {e.get("tool") for e in expectations if isinstance(e, dict)}
-            if not (used & self.OTP_TOOLS):
-                continue
-            checked += 1
-            provided = any(
-                self.CODE_RE.match(t)
-                for u in (case.get("user_inputs") or [])
-                for t in self._texts_carried_by(u)
-            )
-            if not provided:
-                offenders.append(case.get("id"))
-        assert checked >= 3, f"仅 {checked} 条用例断言了需验证码的写工具 —— 解析疑似失效"
-        assert not offenders, (
-            "以下 C 端用例断言了需验证码的写工具（order_create），但 user_inputs 没有"
-            "验证码那一轮 —— AI 会正确停在「请输入验证码」，该断言永远不可能满足：\n  "
-            + "\n  ".join(offenders)
-            + "\n修复：在 user_inputs 末尾补一轮验证码（dev/CI 栈 SMS_BYPASS_CODE=123456）。"
+    def test_no_c_end_write_tool_requires_otp(self):
+        """2026-12-06 起 C 端写工具不再要求验证码（issue #9682）。
+
+        原判据（断言 `order_create` 的用例必须喂验证码）已随 OTP 退场而失效；
+        保留一个**可红**的钉子：若有人把 `OTP_TOOLS` 重新填上，说明产品口径变了，
+        必须同时更新用例与 `order_create` 校验链，否则这里红。
+        """
+        assert self.OTP_TOOLS == set(), (
+            f"OTP_TOOLS 非空 {self.OTP_TOOLS} —— C 端 OTP 已移除（issue #9682）；"
+            "若产品重新引入，请连同用例与 order_create 校验一起改"
         )
 
     def test_sms_bypass_is_wired_in_dev_stack(self):
@@ -800,9 +826,17 @@ class TestPreferTextTurnsAreRobust:
                 out.append((c, ui, idx_pt))
         return out
 
+    #: 非平凡性下限。**5 → 4（2026-12-08，issue #9755）**：OR-019 的两轮 `prefer_text`
+    #: 是**短信验证码时代**的遗留轮（「123456」），而 C 端下单自 2026-12-06 用户裁定起
+    #: **不再索要短信验证码**（prompt 第 6 步），那两轮属于陈旧断言 —— OR-019 改判时一并删掉，
+    #: 于是全库从 5 条降到 4 条。这里只下调**非平凡性下限**（保证解析器不是空转），
+    #: 不是放宽任何行为判据：`test_card_answering_turn_precedes_prefer_text` 与
+    #: `test_prefer_text_turns_are_redundant` 两条语义判据**一字未动**。
+    PREFER_TEXT_FLOOR = 4
+
     def test_parse_is_non_trivial(self):
         got = self._cases_with_prefer_text()
-        assert len(got) >= 5, (
+        assert len(got) >= self.PREFER_TEXT_FLOOR, (
             f"仅解析出 {len(got)} 条带 prefer_text 的用例 —— 解析疑似失效（守卫会变恒真）"
         )
 
@@ -896,7 +930,7 @@ class TestRepeatUntilCases:
 
 
 # 本守卫**只作用于 C 端用例**（`persona: xiaobu`）。
-# 为什么不用"persona 为空"当 C 端：空 = **未声明/双端**，实测那批是黄金策流程用例
+# 为什么不用"persona 为空"当 C 端：空 = **未声明/双端**，实测那批是生意管家流程用例
 # （`cross_skill` / `compression` / `sku_select` / `create` 等标签，如 CR-002/CR-003/
 # DF-015/OR-008/OR-016）—— 它们的卡序列由 B 端自己的流程决定，套 C 端判据会误伤
 # （首版就是这么错的：5 条 B 端用例被当成"脆弱 C 端写用例"列进待迁移清单）。
@@ -916,7 +950,7 @@ class TestWriteCasesCanAnswerCards:
     把**用例缺陷伪装成模型波动**）。修法是 `repeat_until`（OR-021/CH-025 已迁）。
 
     作用域刻意收窄为 `persona == "xiaobu"`：空 persona 是**未声明/双端**，
-    实测那批是黄金策流程用例，套 C 端判据会误伤（首版即此错）。
+    实测那批是生意管家流程用例，套 C 端判据会误伤（首版即此错）。
     """
 
     def _cases(self):

@@ -28,7 +28,7 @@ web 面存在**两套工序名**：`production_operations.name` 是旧命名（�
 | C3 | 受管面里不得出现变体名的**渲染位置**；非渲染读取（赋值/条件/解构）**必须放行** | 把 `{operationDisplayName(op)}` 改回 `{op.operation}` ⇒ 必红 |
 | C4 | 注入式红证 + **内容指纹**自证（禁 mtime/size）；含「赋值绕过」的**边界**自证 | 注入点不存在 / 注入没生效 ⇒ 必红 |
 | C5 | 已退役面不得再渲染工序（退役 ≠ 无人管） | 把工序加回纸面 ⇒ 必红 |
-| C6 | 工人端（worker-h5）**引用**共享模块 `frontend/worker-h5/src/shared/operation-display.mjs`（不许自拼一份回来；位置见 issue #6306 的树内迁移） | 改回 `${logical_name} · ${position}` ⇒ 必红 |
+| C6 | 工人端（worker-h5）**引用**共享模块 `frontend/bmini-app/report-h5/src/shared/operation-display.mjs`（不许自拼一份回来；位置见 issue #6306 的树内迁移） | 改回 `${logical_name} · ${position}` ⇒ 必红 |
 | C7 | 四份实现（admin-web / shared / bmini / mini-app）**喂同一张输入表逐值等价** | 改任一份而不同步 ⇒ 必红（含注入式红证） |
 | C8 | 读面「工序名键」**逐个登记**（未登记即红 / 台账只许缩短）+ helper 的接受键集**结构化**锁定（#5003②） | 读面新增一个 `operation*` 键 ⇒ 必红；删掉 helper 的同义别名兜底 ⇒ 必红 |
 
@@ -103,7 +103,7 @@ HELPER = "frontend/admin-web/src/lib/operation-display.ts"
 #: 受管面（显式白名单）：工序名会出现在这些界面上的位置
 #: 第 4 项是 issue #4630 补的**漏改面** —— 加工单「生产」页的计件表（`per_operation` 的
 #: 第 4 个消费面；#4621 只改了前三个 ⇒ 它一直渲染变体名，而**没有任何判据会因此变红**）。
-#: 第 5 项是 issue #4647 / D1 补的**会话卡面** —— 黄金策会话里的生产进度卡（`current_operation`）；
+#: 第 5 项是 issue #4647 / D1 补的**会话卡面** —— 生意管家会话里的生产进度卡（`current_operation`）；
 #: 它改前不在任何清单里 ⇒ 退回裸渲染快照名时**四条判据全绿**。
 #: 第 6 项是 issue #4963 补的**加工单「生产」页本身**（`processing-orders/[id]/production/page.tsx`）：
 #: 它消费卡点报表（`stuck[].operation`，带 `logical_name` / `position`）与工序进度表；
@@ -128,6 +128,8 @@ FACES: tuple[str, ...] = (
     # `MANAGED_FACES` 同步退役 ⇒ 两处清单仍双向一致）。
     # issue #6901：商家端**加工单块**（屏幕明细块 + 「复制全部」纯文本）工序清单 —— 同上。
     "frontend/admin-web/src/components/orders/ProcessingOrderBlock.tsx",
+    # issue #10385：裁剪批次变更提示的行标题 = 报工流水的工序显示名（`operationDisplayName`）。
+    "frontend/admin-web/src/lib/batch-change.ts",
 )
 
 #: **已退役面**（issue #4964）：曾在 `FACES` 里、现在**明确不得**再渲染工序的界面
@@ -150,7 +152,7 @@ REQUIRED_IMPORT = "operationDisplayName"
 #: `tsconfig.include` 只含 `./src` ⇒ 跨包 import 会让 tsc 报 TS6059（见各文件头注释）。
 IMPLEMENTATIONS: tuple[str, ...] = (
     HELPER,
-    "frontend/worker-h5/src/shared/operation-display.mjs",
+    "frontend/bmini-app/report-h5/src/shared/operation-display.mjs",
     "frontend/bmini-app/src/utils/operationDisplayName.ts",
 )
 
@@ -158,7 +160,7 @@ IMPLEMENTATIONS: tuple[str, ...] = (
 #: 🔴 锚点刻意**只要求「某个 `…shared/operation-display.mjs` 说明符」**（不写死相对层级）——
 #: 它把守的是「引用的还是**那一份**共享实现」，模块在树内怎么摆由 issue #6306 的发布闭包判据
 #: （`deploy/scripts/worker-h5-verify-served.sh` ⑦ + `tests/unit_ci_workflows/test_worker_h5_module_closure_guard.py`）负责。
-WORKER_H5_RENDER = "frontend/worker-h5/src/render.mjs"
+WORKER_H5_RENDER = "frontend/bmini-app/report-h5/src/render.mjs"
 _SHARED_IMPORT_RE = re.compile(r"""from\s+['"][^'"]*shared/operation-display\.mjs['"]""")
 
 #: 变体名「**渲染位置**」的形态（C3，issue #4963 收口）。
@@ -444,8 +446,9 @@ def test_c1_helper_is_the_single_composition_point():
 
 def test_c2_every_face_imports_the_shared_helper():
     """C2：每个受管面都 import 了 helper —— 面文件必须是「真的那一个」（反空跑）。"""
-    # issue #7274：ProcessingDoc（A4 纸质加工单）退役 ⇒ 受管面 7 → 6（阈值同步下调，防空跑）。
-    assert len(FACES) >= 6, "受管面清单被清空 ⇒ 本守卫会空跑通过（判据必须能判红）"
+    # issue #7274：ProcessingDoc（A4 纸质加工单）退役 ⇒ 受管面 7 → 6；issue #10385 新增
+    # `lib/batch-change.ts` ⇒ 6 → 7（阈值同步，防空跑）。
+    assert len(FACES) >= 7, "受管面清单被清空 ⇒ 本守卫会空跑通过（判据必须能判红）"
     for rel in FACES:
         src = _read(rel)
         assert REQUIRED_IMPORT in src, (
@@ -608,7 +611,7 @@ def test_c6_worker_h5_imports_the_shared_module():
     src = _read(WORKER_H5_RENDER)
     assert _SHARED_IMPORT_RE.search(src), (
         f"`{WORKER_H5_RENDER}` 没有 import `…shared/operation-display.mjs` "
-        "（现取 repo 内的那一份 = `frontend/worker-h5/src/shared/operation-display.mjs`）—— "
+        "（现取 repo 内的那一份 = `frontend/bmini-app/report-h5/src/shared/operation-display.mjs`）—— "
         "工序显示名各拼一份必然漂移，而漂移的那一份不会变红"
     )
     # 自拼形态：`${…logical_name…} · ${…}`（`[^{}]|\{[^{}]*\}` 允许表达式里带一层花括号 ——
@@ -765,8 +768,15 @@ def _name_key_mismatches(src: str) -> list[str]:
 
 
 def _accepted_keys(src: str) -> set[str]:
-    """一份实现**实际读的键**（结构化：`op?.<键>`）—— 不是对实现文本做子串匹配。"""
-    return set(re.findall(r"op\?\s*\.\s*(\w+)", _extract_function(src, "operationDisplayName")))
+    """一份实现**实际读的键**（结构化：`op?.<键>` / 降级形态 `op == null ? void 0 : op.<键>`）。
+
+    为什么两种都收：2026-12-14 把 `frontend/bmini-app/report-h5/src` 降级到 Chrome 78 能执行的语法
+    （Android 6 一体机 WebView 78 现场黑屏，主仓 PR #9804）⇒ worker-h5 那份实现里
+    `op?.logical_name` 变成了 `(op == null ? void 0 : op.logical_name)`。
+    判据本意是「这份实现认哪几个键」，不是「用哪种写法」。
+    """
+    body = _extract_function(src, "operationDisplayName")
+    return set(re.findall(r"op\?\s*\.\s*(\w+)", body)) | set(re.findall(r"\bop\s*\.\s*(\w+)", body))
 
 
 def test_c8_read_face_name_keys_are_all_registered():

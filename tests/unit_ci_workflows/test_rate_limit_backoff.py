@@ -258,6 +258,11 @@ def test_qa_growth_gate_comment_read_is_not_bare():
     assert "await github.rest.issues.listComments({" not in block, "不许再裸调（限流即判红）"
     assert "withRateLimitRetry('列评论'" in block
     assert ".github/scripts/rate-limit-backoff.js" in block
+    # 🔴 issue #9909 补：**写面**（更新/新建评论）原先没包退避 ⇒ 今天 QA Growth Gate 红在「Post PR comment」
+    assert "withRateLimitRetry('更新评论'" in block, "更新评论必须走同一条退避原语"
+    assert "withRateLimitRetry('创建评论'" in block, "新建评论必须走同一条退避原语"
+    assert "await github.rest.issues.updateComment({" not in block, "不许裸调 updateComment"
+    assert "await github.rest.issues.createComment({" not in block, "不许裸调 createComment"
 
 
 def test_js_bridge_delegates_the_verdict_to_the_python_policy():

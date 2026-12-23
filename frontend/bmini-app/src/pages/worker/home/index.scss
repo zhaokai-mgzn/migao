@@ -55,7 +55,7 @@
 
   &__worker-name {
     display: block;
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
     color: $bg-primary;
   }
@@ -63,7 +63,7 @@
   &__worker-no {
     display: block;
     margin-top: 6px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     // 深蓝底上的**金铜**次要字 —— 商家端「深蓝金」语言里的第二层
     color: $brand-gold-light;
   }
@@ -71,7 +71,7 @@
   &__worker-status {
     display: block;
     margin-top: 4px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: rgba($bg-primary, 0.7);
   }
 
@@ -79,7 +79,7 @@
     flex: 1 1 100%;
     display: block;
     margin-top: 12px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     // 报错落在深蓝页头上：金铜（可读）而不是纯红（深蓝底上发沉）
     color: $brand-gold-light;
   }
@@ -97,7 +97,7 @@
     border-radius: $radius-md;
     background: rgba($bg-primary, 0.18);
     color: $bg-primary;
-    font-size: 28px;
+    @include font-size-scaled(28);
     line-height: 88px;
     white-space: nowrap;
   }
@@ -152,7 +152,7 @@
 
   &__entry-text {
     display: block;
-    font-size: 34px;
+    @include font-size-scaled(34);
     font-weight: 600;
     color: $text-primary;
   }
@@ -167,7 +167,7 @@
     height: 40px;
     line-height: 40px;
     text-align: center;
-    font-size: 24px;
+    @include font-size-scaled(24);
     font-weight: 700;
     color: $bg-primary;
     background: $error-color;
@@ -177,7 +177,7 @@
   &__entry-sub {
     display: block;
     margin-top: 8px;
-    font-size: 25px;
+    @include font-size-scaled(25);
     color: $text-secondary;
     line-height: 1.45;
   }
@@ -185,7 +185,7 @@
   &__entry-go {
     flex: 0 0 auto;
     margin-left: 16px;
-    font-size: 36px;
+    @include font-size-scaled(36);
     color: $text-tertiary;
   }
 
@@ -200,7 +200,7 @@
 
   &__gate-text {
     display: block;
-    font-size: 28px;
+    @include font-size-scaled(28);
     color: $text-secondary;
     margin-bottom: 24px;
   }
@@ -211,6 +211,6 @@
     background: $primary-color;
     color: $bg-primary;
     border-radius: $radius-md;
-    font-size: 32px;
+    @include font-size-scaled(32);
   }
 }
