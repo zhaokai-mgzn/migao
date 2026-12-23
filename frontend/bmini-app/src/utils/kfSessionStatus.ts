@@ -42,6 +42,27 @@ export const KF_BUDGET_LIMIT_FALLBACK = 5
 /** 企微只允许在 0/1 调 `kf/send_msg`；这三态发送必然失败（95018）。 */
 export const KF_STATE_UNREACHABLE = [2, 3, 4] as const
 
+/** 会话分档（issue #9760，与 PC `kfStateBand` 同口径）：AI 接待中 / 企微待接入 / 企微人工。 */
+export type KfStateBand = 'ai' | 'pool' | 'wecom-human'
+/** 列表徽标（与 PC `KF_AI_BADGE` / `KF_POOL_BADGE` / `KF_WECOM_HUMAN_BADGE` **逐字同源**）。 */
+export const KF_AI_BADGE = 'AI 接待中'
+export const KF_POOL_BADGE = '企微待接入'
+export const KF_WECOM_HUMAN_BADGE = '企微人工'
+
+/** state → 档（2 = 待接入池，3 = 企微人工，其余 = AI 接待中）。 */
+export function kfStateBand(state?: number | null): KfStateBand {
+  if (state === 2) return 'pool'
+  if (state === 3) return 'wecom-human'
+  return 'ai'
+}
+
+/** 档 → 列表徽标文案。 */
+export function kfBandBadge(band: KfStateBand): string {
+  if (band === 'pool') return KF_POOL_BADGE
+  if (band === 'wecom-human') return KF_WECOM_HUMAN_BADGE
+  return KF_AI_BADGE
+}
+
 /** 本平台现在能不能给这个会话发消息（`null/undefined` = 未下发 ⇒ 不拦）。 */
 export function kfCanReply(session?: KfSessionStatus | null): boolean {
   const state = session?.kfState

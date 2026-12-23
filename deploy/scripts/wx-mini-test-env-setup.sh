@@ -202,7 +202,7 @@ SERVER_COMPOSE_DIR="/opt/migao-deploy"
 
 TOTAL_STAGES=7
 
-banner "观星台小程序测试环境接入"
+banner "生意管家小程序测试环境接入"
 
 # server_run "name" "shell 命令" — 通过 aliyun CLI 在 SWAS 服务器执行命令并轮询结果。
 # 失败不中断（记录 SKIPPED），避免因单条命令失败导致向导整体退出。

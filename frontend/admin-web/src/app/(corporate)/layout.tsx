@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     canonical: '/',
   },
   description:
-    '杭州词元通达科技有限公司出品的生意管家平台：面向布艺 / 窗帘企业的 AI 经营平台。顾客侧智能客服 7×24 小时接待咨询、算料报价、下单与售后；经营侧黄金策覆盖商品、订单、生产、库存与财务。',
+    '杭州词元通达科技有限公司出品的生意管家平台：面向布艺 / 窗帘企业的 AI 经营平台。顾客侧智能客服 7×24 小时接待咨询、算料报价、下单与售后；经营侧生意管家覆盖商品、订单、生产、库存与财务。',
   keywords: [
     '生意管家',
     'AI 智能客服',
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
     '计件工资',
     'AI 经营助手',
     '智能客服',
-    '黄金策',
+    '生意管家',
   ],
   authors: [{ name: '杭州词元通达科技有限公司' }],
   openGraph: {
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
     siteName: '生意管家',
     title: '生意管家 — 布艺行业的 AI 经营平台',
     description:
-      '布艺行业的 AI 客服与经营平台：智能客服承接顾客服务，黄金策承接生产管理，管理后台、微信客服、商家小程序与员工端 H5 共用数据底座。',
+      '布艺行业的 AI 客服与经营平台：智能客服承接顾客服务，生意管家承接生产管理，管理后台、微信客服、商家小程序与员工端 H5 共用数据底座。',
     // 相对路径 ⇒ 由 metadataBase 解析；不再硬编码 www（那是第二个真值源）
     images: [
       {
@@ -60,7 +60,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: '生意管家 — 布艺行业的 AI 经营平台',
     description:
-      '布艺行业的 AI 客服与经营平台：智能客服承接顾客服务，黄金策承接生产管理，管理后台、微信客服、商家小程序与员工端 H5 共用数据底座。',
+      '布艺行业的 AI 客服与经营平台：智能客服承接顾客服务，生意管家承接生产管理，管理后台、微信客服、商家小程序与员工端 H5 共用数据底座。',
   },
   robots: {
     index: true,
@@ -74,7 +74,10 @@ export default function CorporateLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-neutral-50">
+    // `corporate` 是**老浏览器降级的作用域锚点**（issue #9810）：globals.css 里那几段
+    // `@supports not (…)` 兜底全部挂在 `.corporate` 下 —— 改名/删掉 ⇒ 兜底整段静默失效，
+    // 而现代浏览器上页面看起来完全正常（判据：corporate-legacy-css-fallback.test.ts）。
+    <div className="corporate flex min-h-screen flex-col bg-neutral-50">
       <CorporateNav />
       <main className="flex-1">{children}</main>
       <CorporateFooter />

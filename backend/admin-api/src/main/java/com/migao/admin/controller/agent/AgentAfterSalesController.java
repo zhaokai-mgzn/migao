@@ -39,7 +39,7 @@ public class AgentAfterSalesController {
      * 内部调用方声明工单真实来源的请求头（issue #3686）。
      *
      * <p>服务端在本端点**无法自行判定**真实来源：三个 Agent 建单工具
-     * （米宝 `aftersale_create` / 黄金策 `after_sales_manage` / 转人工 `human_handoff`）
+     * （米宝 `aftersale_create` / 生意管家 `after_sales_manage` / 转人工 `human_handoff`）
      * 打的是同一个 URL、同一组 header，且都以 Service Token 认证 ⇒
      * `getCurrentOperator()` 恒为 `internal-service`、body 无 source（#3605 已删）。
      * 故由**内部调用方**声明，服务端只在值属于白名单时采纳，缺省/未知一律回退
@@ -62,7 +62,7 @@ public class AgentAfterSalesController {
      * 「正在处理中」的 fail-closed 409（不重复建单）；执行失败由 {@code discard} 释放占位。</p>
      */
     @PostMapping
-    @RequirePermission("order:refund")
+    @RequirePermission(value = "after_sales:manage", legacy = {"order:refund"})
     public ApiResponse<AfterSalesDetailResponse> createTicket(
             @RequestBody AgentAfterSalesCreateRequest request,
             @RequestHeader(value = CLIENT_HEADER, required = false) String clientSource,

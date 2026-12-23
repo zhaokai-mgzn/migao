@@ -10,11 +10,11 @@
       "number": 7023,
       "leg_workflow": "worker-h5-publish.yml",
       "state_at_snapshot": "OPEN",
-      "reason": "同一失败 run 38852661821（sha fbbb7988f，push）开出的三张重复单之一（#7023/#7024 是事件面同轮重复开单，#7025 才是状态兜底那张）。该腿的**清算条件**已由对账步自证：run 38979620458 的日志逐字 `✅ worker-h5：自上次成功部署 2f4b8b8 起 frontend/worker-h5 无代码改动 ⇒ 无漂移（HEAD 的代码已在线上）` ⇒ 收敛。",
+      "reason": "同一失败 run 38852661821（sha fbbb7988f，push）开出的三张重复单之一（#7023/#7024 是事件面同轮重复开单，#7025 才是状态兜底那张）。该腿的**清算条件**已由对账步自证：run 38979620458 的日志逐字 `✅ worker-h5：自上次成功部署 2f4b8b8 起 frontend/bmini-app/report-h5 无代码改动 ⇒ 无漂移（HEAD 的代码已在线上）` ⇒ 收敛。",
       "evidence": [
         "gh run list --workflow=worker-h5-publish.yml --limit 30 --json conclusion,headSha,createdAt | 成功run 38969347424 @ 2f4b8b8（2026-10-16T21:26:07Z）",
-        "gh run view 38979620458 --log | grep \"自上次成功部署 2f4b8b8 起 frontend/worker-h5\"",
-        "git log --oneline -1 2f4b8b84b -- frontend/worker-h5 ⇒ fbbb7988f（此后无改动）"
+        "gh run view 38979620458 --log | grep \"自上次成功部署 2f4b8b8 起 frontend/bmini-app/report-h5\"",
+        "git log --oneline -1 2f4b8b84b -- frontend/bmini-app/report-h5 ⇒ fbbb7988f（此后无改动）"
       ]
     },
     {
@@ -24,7 +24,7 @@
       "reason": "与 #7023 同源（同一 run 同一 sha 的重复单）；收敛依据同 #7023。⚠️ 它**从未**收到清零声明（`clear_leg` 的 `open_issue_of_title` 只取**一张**单 ⇒ 同一腿的陈旧重复单不会被清）—— 这条边界照实登记在 PR body 的「未固化项」。",
       "evidence": [
         "gh issue view 7024 --json comments ⇒ 0 条（从未被任何清零轮触及）",
-        "gh run view 38979620458 --log | grep \"自上次成功部署 2f4b8b8 起 frontend/worker-h5\"",
+        "gh run view 38979620458 --log | grep \"自上次成功部署 2f4b8b8 起 frontend/bmini-app/report-h5\"",
         "gh run list --workflow=worker-h5-publish.yml --limit 30 --json conclusion,headSha | 成功 run 38969347424 @ 2f4b8b8"
       ]
     },
@@ -36,7 +36,7 @@
       "evidence": [
         "gh run view 38979620458 --log | grep \"自动关闭值守单 #7025\"",
         "gh issue view 7025 --json state -q .state ⇒ OPEN（与上一条同一分钟）",
-        "gh run view 38979620458 --log | grep \"自上次成功部署 2f4b8b8 起 frontend/worker-h5\"",
+        "gh run view 38979620458 --log | grep \"自上次成功部署 2f4b8b8 起 frontend/bmini-app/report-h5\"",
         "gh run list --workflow=worker-h5-publish.yml --limit 30 --json conclusion,headSha | 成功 run 38969347424 @ 2f4b8b8"
       ]
     },

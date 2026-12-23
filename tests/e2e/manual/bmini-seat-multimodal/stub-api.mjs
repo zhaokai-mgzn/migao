@@ -39,7 +39,7 @@ const PNG = (() => {
 })()
 
 const user = {
-  id: 'u-1', nickname: '客服小美', avatar: null, tenantName: '观星台布艺', botName: '黄金策',
+  id: 'u-1', nickname: '客服小美', avatar: null, tenantName: '生意管家布艺', botName: '生意管家',
   phone: '13800138000', role: 'admin', roles: ['admin'], mustChangePassword: false,
   tenantId: 1, channel: 'sms',
   // 🔴 身份 mock 必须**忠实于真响应**（守卫：tests/unit_ci_workflows/test_mibao_chat_gate.py 判据 ⑧）：
@@ -47,7 +47,7 @@ const user = {
   capabilities: { mibaoChat: true },
 }
 const tabs = ['chat', 'dashboard', 'sessions', 'profile'].map((key) => ({
-  key, title: { chat: '问黄金策', dashboard: '数据', sessions: '坐席', profile: '我的' }[key],
+  key, title: { chat: '问生意管家', dashboard: '数据', sessions: '坐席', profile: '我的' }[key],
   route: `/pages/${key === 'chat' ? 'chat/index' : key + '/index'}/index`,
 }))
 

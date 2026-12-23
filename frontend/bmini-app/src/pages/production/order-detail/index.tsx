@@ -51,6 +51,15 @@ import './index.scss'
 
 type PageState = 'loading' | 'ok' | 'missing-id' | 'forbidden' | 'no-processing-order' | 'error'
 
+/**
+ * 卡点等待时长展示（与 admin-web 同口径：1 位小数）。
+ *
+ * <p>只做**展示格式**，不参与阈值比较、不重算卡点判据；判据本体仍在服务端。</p>
+ */
+function formatStalledHours(value: number | null | undefined): string {
+  return (value ?? 0).toFixed(1)
+}
+
 /** 权限文案与电脑端同口径（权限码真值在后端 `@RequirePermission`） */
 const PERMISSION_TEXT = '无「作业看板」查看权限（需要权限码 production:view）'
 
@@ -337,9 +346,9 @@ export default function ProcessingOrderDetailPage() {
               常驻面克制：抬头一句（条数 + 阈值 + 来源），逐条明细各一行、不随条数长成告警墙。 */}
           {stuck && stuck.length > 0 && (
             <View className='order-detail__card' data-testid='order-detail-stuck'>
-              <Text className='order-detail__section'>卡在哪</Text>
+              <Text className='order-detail__section'>待开工</Text>
               <Text className='order-detail__stuck-summary'>
-                {`这单有 ${stuck.length} 道卡住了（上道已交、这道没人开工，等待超过 ${stuckThreshold} 小时就列在这里；${stuckThresholdSourceLabel(stuck[0]?.threshold_source)}）`}
+                {`这单有 ${stuck.length} 道还没开工、已等待超过 ${stuckThreshold} 小时（${stuckThresholdSourceLabel(stuck[0]?.threshold_source)}）`}
               </Text>
               {stuck.map((row) => (
                 <View
@@ -350,14 +359,14 @@ export default function ProcessingOrderDetailPage() {
                   <Text className='order-detail__stuck-op'>
                     {operationDisplayName(row.operation) || '这道工序'}
                   </Text>
-                  <Text className='order-detail__stuck-wait'>{`等了 ${row.stalled_hours} 小时`}</Text>
+                  <Text className='order-detail__stuck-wait'>{`已等待 ${formatStalledHours(row.stalled_hours)} 小时未开工`}</Text>
                 </View>
               ))}
             </View>
           )}
           {stuckFailed && (
             <Text className='order-detail__hint' data-testid='order-detail-stuck-hint'>
-              卡在哪没加载出来 —— 再进本页试一次
+              待开工列表没加载出来 —— 再进本页试一次
             </Text>
           )}
         </>

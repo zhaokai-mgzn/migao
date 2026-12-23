@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import Image from 'next/image'
 import { Image as ImageIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui'
 import { toastRequestError } from '@/lib/api-error'
+import { resolveImageUrl } from '@/lib/utils'
 import { imageRecognizeApi, uploadApi } from '@/lib/api'
 import type { RecognizedField } from '@/lib/api'
 import {
@@ -27,6 +29,8 @@ export const RECOGNIZE_EMPTY_MESSAGE = '未识别到可用字段，请手工填�
 export const INTERPRET_FAILURE_MESSAGE = '识别或解读失败，可重试或手工填写'
 /** 解读回了计划但一个字段都没有（同样必须可行动，且**不渲染空卡片**） */
 export const INTERPRET_EMPTY_MESSAGE = '这次没有可填的字段，可重试或手工填写'
+/** 选图后的上传失败：草稿不成立，但可以重选（#9856） */
+export const UPLOAD_FAILURE_MESSAGE = '图片上传失败，请重试'
 
 interface ImageRecognizeButtonProps {
   targetType: 'product' | 'order'
@@ -46,11 +50,12 @@ interface ImageRecognizeButtonProps {
   /**
    * 「识别 + **一次性**推理」模式（issue #6367 包 P3；建品页用）。
    *
-   * 打开后：按钮旁多一个**可选的一句话要求**输入框，选图后走
+   * 打开后：按钮旁多一个**可选的一句话要求**输入框与一个「生成」按钮：
+   * 选图只上传并保留草稿（**不立刻识别**）；点「生成」才把草稿 URL + 那句话送
    * `imageRecognizeApi.interpret`（不是 `recognize`），结果先落成**内嵌卡片**
    * （分段 + 每格可勾选；商家写的那句话里的字面事实另成 `[商家填写]` 一段，issue #7528），
    * 由商家点「一键填入」才进表单 ——
-   * 一次性、不留上下文、不追加轮次。
+   * 一次性、不留上下文、不追加轮次；改那句文字后再点「生成」复用已上传图片（不重传，#9856）。
    *
    * 缺省 = **纯识别链路**（`imageRecognizeApi.recognize`，一次 vision、结果直接回传）。
    * 现行两个页面（建品 / 建单）都显式传 `interpret`；不传的调用方仍走纯识别 ——
@@ -78,10 +83,12 @@ export function RecognizedBadge({ fieldKey }: { fieldKey: string }) {
 }
 
 /**
- * 「拍照 / 上传识别」按钮（issue #5321 包 1「页面快通道」）。
+ * 「拍照 / 上传图片」+「生成」入口（issue #5321 包 1「页面快通道」；#9856 两段式）。
  *
  * 链路：选图 → `uploadApi.uploadImage`（既有上传）→ 识别 → 字段候选。
- * `interpret` 打开时走 {@link ImageRecognizeButtonProps.interpret} 描述的那条一次性推理链路。
+ * `interpret` 打开时走 {@link ImageRecognizeButtonProps.interpret} 描述的那条一次性推理链路；
+ * #9856 起该链路拆成**两步**：选图只上传并保留草稿，点「生成」才调 `interpret`；
+ * 改「补充一句」后再点「生成」复用已上传 URL（不重新上传）。
  *
  * 🔴 **绝不落库**：本组件只把识别到的字段**回传**给调用方填表，
  * **不发起任何 create/update/提交**（不碰 `productApi.createProduct` / `orderApi.createOrder`，
@@ -96,6 +103,7 @@ export default function ImageRecognizeButton({
 }: ImageRecognizeButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [fields, setFields] = useState<RecognizedField[]>([])
   // 解读模式的状态：那句可选要求 / 结果计划 / 缩略图 / 可行动的失败文案
   const [hint, setHint] = useState('')
@@ -104,6 +112,10 @@ export default function ImageRecognizeButton({
   const [lineItemsOfPlan, setLineItemsOfPlan] = useState<PageFillLineItem[]>([])
   const [imageUrl, setImageUrl] = useState('')
   const [failure, setFailure] = useState('')
+  // #9856：已选图片的**草稿**（上传后的 URL，换图前一直有效）。改补充说明 / 再点生成都复用它。
+  const [draftUrls, setDraftUrls] = useState<string[]>([])
+  // 每次生成自增：结果卡按它换 key ⇒ 新一次生成清掉旧卡片的勾选状态
+  const [generationSeq, setGenerationSeq] = useState(0)
   // 商家那句话里的**字面事实**（货号 / 门幅 / 颜色命名规则 / 规格属性，issue #7528）：
   // 确定性解析、零 LLM —— 与「推理结果」是两件事，所以单独算、单独成段（来源 `[商家填写]`）。
   // 商家改了那句话，这一段会**立刻**跟着变（不必再跑一次识别）。
@@ -125,12 +137,24 @@ export default function ImageRecognizeButton({
     )
   }, [])
 
+  /** 逐张上传，全部成功才返回 URL 清单（任何一张失败 ⇒ 整次选图不成立） */
+  const uploadFiles = async (files: File[]): Promise<string[] | null> => {
+    const uploads = await Promise.all(files.map((file) => uploadApi.uploadImage(file)))
+    const urls = uploads
+      .map((uploadRes) => uploadRes.data.data?.url)
+      .filter((url): url is string => Boolean(url))
+    return urls.length === files.length ? urls : null
+  }
+
   /**
    * 选图 → 逐张上传 → **一次**识别 / 推理（issue #9666）。
    *
    * 多图是契约内的能力（`images` = 1..3 张）：手写单常分页拍，逐张识别会各跑一次模型，
    * 还会让尺寸落行错位 ⇒ 这里一次选、一次传完、一次问模型。超过上限**取前 3 张并提示**
    * （不静默丢，也不拿第 4 张白烧一次调用）。
+   *
+   * #9856：`interpret` 模式下选图只**上传并保留草稿**，**不**调 `interpret` ——
+   * 识别 / 解读由「生成」按钮触发；纯识别链路（不传 `interpret`）保持原来的即时识别。
    */
   const handleFiles = async (picked: File[]) => {
     const files = picked.slice(0, MAX_RECOGNIZE_IMAGES)
@@ -139,41 +163,38 @@ export default function ImageRecognizeButton({
     }
     if (files.length === 0) return
 
-    setLoading(true)
     if (interpret) {
-      // 每一次都是**新的一次性推理**：旧结果先清掉（不留旧卡片，失败时也不留空卡片）
+      // 新的一次选图 = 新草稿：旧结果作废（不让人把旧图结果填进新图），旧失败文案也清掉
+      setUploading(true)
+      setDraftUrls([])
       setPlan(null)
       setLineItemsOfPlan([])
       setImageUrl('')
       setFailure('')
+      try {
+        const urls = await uploadFiles(files)
+        if (!urls) {
+          setFailure(UPLOAD_FAILURE_MESSAGE)
+          toast.error(UPLOAD_FAILURE_MESSAGE)
+          return
+        }
+        setDraftUrls(urls)
+      } catch (error) {
+        setFailure(UPLOAD_FAILURE_MESSAGE)
+        toastRequestError(error, UPLOAD_FAILURE_MESSAGE)
+      } finally {
+        setUploading(false)
+      }
+      return
     }
+
+    setLoading(true)
     try {
-      const uploads = await Promise.all(files.map((file) => uploadApi.uploadImage(file)))
-      const urls = uploads
-        .map((uploadRes) => uploadRes.data.data?.url)
-        .filter((url): url is string => Boolean(url))
-      if (urls.length !== files.length) {
-        if (interpret) setFailure(INTERPRET_FAILURE_MESSAGE)
+      const urls = await uploadFiles(files)
+      if (!urls) {
         toast.error('图片上传失败，请重试')
         return
       }
-
-      if (interpret) {
-        // 一次性推理：图 + 商家那句话 → 字段计划（每格的来源由服务端标注：抄的 / 推的）。
-        // 空串提示由 `lib/api.ts` 统一丢掉该键（这里原样透传，不重复一份规则）。
-        const res = await imageRecognizeApi.interpret(targetType, urls, hint)
-        const result = res.data.data
-        if (!result || !Array.isArray(result.fields) || result.fields.length === 0) {
-          setFailure(INTERPRET_EMPTY_MESSAGE)
-          return
-        }
-        // 缩略图取**第一张**：就是这次识别用的那张（不是另拍的，也不是装饰）
-        setImageUrl(urls[0])
-        setPlan(result.fields)
-        setLineItemsOfPlan(result.line_items ?? [])
-        return
-      }
-
       const res = await imageRecognizeApi.recognize(targetType, urls)
       const result = res.data.data
       const all = result?.fields || []
@@ -185,8 +206,43 @@ export default function ImageRecognizeButton({
       }
       onRecognized([...usable, ...referenceFields(all)])
     } catch (error) {
-      if (interpret) setFailure(INTERPRET_FAILURE_MESSAGE)
       // 后端错误已由 request.ts 拦截器统一提示；这里只兜底未经拦截器的异常
+      toastRequestError(error, '图片识别失败，请重试')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  /**
+   * 「生成」= 用**已选草稿图** + 当前「补充一句」跑一次 `interpret`（#9856）。
+   *
+   * 🔴 只复用 `draftUrls`（上传只发生一次）：改文字后再点生成不会重新上传；
+   * 仍是一次性、不留上下文 —— 每次点生成都是一份新的字段计划，由「一键填入」决定进不进表单。
+   */
+  const handleGenerate = async () => {
+    if (!interpret || draftUrls.length === 0 || uploading || loading) return
+    setLoading(true)
+    setFailure('')
+    // 旧结果先清掉：生成中 / 失败时都不留一张可能被误填的旧卡片
+    setPlan(null)
+    setLineItemsOfPlan([])
+    setImageUrl('')
+    try {
+      // 图 + 商家那句话 → 字段计划（每格的来源由服务端标注：抄的 / 推的）。
+      // 空串提示由 `lib/api.ts` 统一丢掉该键（这里原样透传，不重复一份规则）。
+      const res = await imageRecognizeApi.interpret(targetType, draftUrls, hint)
+      const result = res.data.data
+      if (!result || !Array.isArray(result.fields) || result.fields.length === 0) {
+        setFailure(INTERPRET_EMPTY_MESSAGE)
+        return
+      }
+      // 缩略图取**第一张**：就是这次识别用的那张（不是另拍的，也不是装饰）
+      setImageUrl(draftUrls[0])
+      setPlan(result.fields)
+      setLineItemsOfPlan(result.line_items ?? [])
+      setGenerationSeq((n) => n + 1)
+    } catch (error) {
+      setFailure(INTERPRET_FAILURE_MESSAGE)
       toastRequestError(error, '图片识别失败，请重试')
     } finally {
       setLoading(false)
@@ -197,7 +253,7 @@ export default function ImageRecognizeButton({
   const interpretCard =
     interpret && plan && imageUrl ? (
       <FormInterpretCard
-        key={imageUrl}
+        key={`${imageUrl}:${generationSeq}`}
         imageUrl={imageUrl}
         fields={plan}
         facts={declaredFacts}
@@ -205,31 +261,74 @@ export default function ImageRecognizeButton({
       />
     ) : null
 
+  // 已选草稿（生成前 / 重新生成中）：缩略图 + 一句状态，让人看得见「图还留着，改字不用重选」
+  const draftPreview =
+    interpret && draftUrls.length > 0 && !plan ? (
+      <div
+        data-testid="image-recognize-draft"
+        className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-2"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {draftUrls.map((url, index) => (
+            <Image
+              key={`${url}:${index}`}
+              src={resolveImageUrl(url)}
+              alt={`已选图片 ${index + 1}`}
+              width={36}
+              height={36}
+              unoptimized
+              data-testid={`image-recognize-draft-thumb-${index}`}
+              className="h-9 w-9 shrink-0 rounded border border-neutral-200 object-cover"
+            />
+          ))}
+          <span
+            data-testid="image-recognize-draft-summary"
+            className="text-xs leading-5 text-neutral-500"
+          >
+            已选 {draftUrls.length} 张，点「生成」开始识别（改补充说明无需重选图）
+          </span>
+        </div>
+      </div>
+    ) : null
+
   return (
     <div className={className}>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           variant="secondary"
           onClick={() => inputRef.current?.click()}
-          loading={loading}
+          loading={uploading}
+          disabled={loading}
           data-testid="image-recognize-button"
         >
           <ImageIcon className="w-4 h-4 mr-1.5" />
-          拍照 / 上传识别
+          拍照 / 上传图片
         </Button>
         {interpret && (
-          /* 一句可选要求（如「客厅雪尼尔，韩褶，遮光」）：只喂给这一次推理，不留上下文 */
-          <input
-            type="text"
-            value={hint}
-            maxLength={200}
-            onChange={(e) => setHint(e.target.value)}
-            placeholder="补充一句（可选）：如 客厅用、韩褶、遮光"
-            aria-label="补充一句要求（可选）"
-            data-testid="image-recognize-hint"
-            className="h-9 w-56 rounded-lg border border-neutral-300 px-2.5 text-xs text-neutral-700 placeholder:text-neutral-400 focus:border-primary-400 focus:outline-none"
-          />
+          <>
+            {/* 一句可选要求（如「客厅雪尼尔，韩褶，遮光」）：只喂给这一次生成，不留上下文 */}
+            <input
+              type="text"
+              value={hint}
+              maxLength={200}
+              onChange={(e) => setHint(e.target.value)}
+              placeholder="补充一句（可选）：如 客厅用、韩褶、遮光"
+              aria-label="补充一句要求（可选）"
+              data-testid="image-recognize-hint"
+              className="h-9 w-40 rounded-lg border border-neutral-300 px-2.5 text-xs text-neutral-700 placeholder:text-neutral-400 focus:border-primary-400 focus:outline-none xl:w-44 2xl:w-56"
+            />
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => void handleGenerate()}
+              loading={loading}
+              disabled={draftUrls.length === 0 || uploading}
+              data-testid="image-recognize-generate"
+            >
+              生成
+            </Button>
+          </>
         )}
       </div>
       <input
@@ -243,7 +342,7 @@ export default function ImageRecognizeButton({
           const files = Array.from(e.target.files ?? [])
           // 清空 value：同一张图再选一次也要能触发 onChange
           e.target.value = ''
-          if (files.length > 0) void handleFiles(files)
+          if (files.length > 0 && !uploading && !loading) void handleFiles(files)
         }}
       />
       {failure && (
@@ -251,6 +350,7 @@ export default function ImageRecognizeButton({
           {failure}
         </p>
       )}
+      {draftPreview && (cardSlot ? createPortal(draftPreview, cardSlot) : draftPreview)}
       {interpretCard && (cardSlot ? createPortal(interpretCard, cardSlot) : interpretCard)}
       {fields.length > 0 && (
         <div

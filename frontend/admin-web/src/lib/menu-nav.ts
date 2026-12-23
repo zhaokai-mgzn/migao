@@ -23,17 +23,17 @@ import {
   type MenuGroup,
   type MenuItem,
 } from '@/config/menu'
+import { hasPermissionCode } from '@/lib/permission-codes'
 
 export interface MenuFilterOptions {
   permissions: string[]
   roles?: string[]
 }
 
-/** 权限判定：无码 = 全员可见；`*` = 超管通配 */
+/** 权限判定：无码 = 全员可见；`*` = 超管通配；新码可通过旧码别名兼容（RBAC v2 / #10023） */
 export function hasPermission(code: string | undefined, permissions: string[]): boolean {
   if (!code) return true
-  if (permissions.includes('*')) return true
-  return permissions.includes(code)
+  return hasPermissionCode(permissions, code)
 }
 
 /** 单个菜单项是否可见（两条件） */

@@ -14,7 +14,7 @@
  *
  * ## 口径（与 `/w/` 逐条对齐）
  *
- * | 项 | 值（真值 = `frontend/worker-h5/src/render.mjs::loginView`） |
+ * | 项 | 值（真值 = `frontend/bmini-app/report-h5/src/render.mjs::loginView`） |
  * |---|---|
  * | 标题 | {@link WORKER_LOGIN_TITLE} |
  * | 副标题 | {@link WORKER_LOGIN_SUBTITLE} |
@@ -40,8 +40,8 @@ import {
 } from '../utils/loginAccount'
 import './WorkerLoginForm.scss'
 
-/** 标题（`/w/` 的 `.wh5-title`） */
-export const WORKER_LOGIN_TITLE = '工人报工'
+/** 标题（`/w/` 的 `.wh5-title`；issue #9948：产品名「生意管家终端」） */
+export const WORKER_LOGIN_TITLE = '生意管家终端'
 /** 副标题（`/w/` 的 `.wh5-sub`） */
 export const WORKER_LOGIN_SUBTITLE = '工号 + PIN 登录（手机 / PAD 均可，无需微信）'
 /** 提交按钮文案（`/w/` 的 `.wh5-primary`；`登 录` 中间的空格是文案的一部分） */
@@ -159,7 +159,7 @@ export default function WorkerLoginForm({ onSubmit, onSuccess }: WorkerLoginForm
         className='worker-login-form__submit'
         data-testid='worker-login-submit'
         loading={submitting}
-        disabled={submitting}
+        disabled={submitting ? true : undefined}
         onClick={submit}
       >
         {WORKER_LOGIN_SUBMIT_TEXT}

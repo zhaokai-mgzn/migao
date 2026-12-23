@@ -49,7 +49,7 @@ WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 TECH_STACK = REPO_ROOT / ".github" / "tech-stack.yml"
 EXEMPTIONS = REPO_ROOT / ".github" / "qa-exemptions.yml"
 
-GATE_JOB = "qa-growth-gate"
+GATE_JOB = "scan-guards"
 CHECK_STEP = "Check test coverage in diff (data-driven)"
 RENDER_STEP = "Render PR comment from growth-gate-result.json"
 POST_STEP = "Post PR comment"
@@ -481,6 +481,10 @@ def assert_no_second_render_path(workflows):
                 js = (step.get("with") or {}).get("script")
                 code = _code_only(js if js else (step.get("run") or ""), js=bool(js))
                 if not re.search(r"issues\.(create|update)Comment|gh pr comment", code):
+                    continue
+                # 合并后同一 job 里还有别的守卫的评论步（danger-scan 等）：它们读的是自己的结果文件，
+                # 不是 growth-gate 的第二数据源（issue #9922）。按「代码/步名提到 growth-gate」收窄射程。
+                if "growth-gate" not in code and "growth-gate" not in str(step.get("name")):
                     continue
                 leftovers = [w for w in ("blocker_count", "blockers") if w in code]
                 assert not leftovers, (

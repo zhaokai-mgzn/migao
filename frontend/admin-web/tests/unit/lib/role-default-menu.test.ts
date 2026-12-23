@@ -25,7 +25,7 @@
  * ## 覆盖边界（照实登记）
  *
  * - 只覆盖**菜单态**（哪些入口可见）；不覆盖手机端写动作（写码另由商家在权限树逐人勾）。
- * - 底栏（`TABS`）里「问黄金策 / 我的」无码 ⇒ 不属任何岗位的「默认菜单」差异，调用方不列；
+ * - 底栏（`TABS`）里「问生意管家 / 我的」无码 ⇒ 不属任何岗位的「默认菜单」差异，调用方不列；
  *   有码的底栏项（数据 / 坐席）会以面名的形式出现在 `mobile` 里（同 `MobileSurfaces` 投影）。
  */
 import { describe, it, expect } from 'vitest'
@@ -37,7 +37,7 @@ const MOBILE_TITLES: Record<string, string[]> = {
   'dashboard:view': ['数据'],
   'agent:session': ['坐席'],
   'after_sales:view': ['售后处理'],
-  'processing:view': ['智能派单'],
+  'processing:view': ['批量派单'],
   'inbound:view': ['入库过账'],
   'production:view': ['计件工资报表', '生产待办'],
 }
@@ -50,13 +50,13 @@ describe('deriveRoleDefaultMenu（后台 + 手机端 = 一份默认菜单）', (
     )
     // 后台：与侧边栏菜单名逐字一致（真值 = @/config/menu）
     expect(menu.backend).toEqual(
-      expect.arrayContaining(['经营报表', '在线接待', '知识库', '客户列表', '智能派单', '入库单', '售后工单']),
+      expect.arrayContaining(['经营报表', '在线接待', '知识库', '客户列表', '批量派单', '入库单', '售后工单']),
     )
     // 手机端：服务端给什么就是什么（本模块不自造名字）
     // 🔴 2026-10-29（issue #8087，用户裁定 C）：`供应商` 改挂 `supplier:view` ⇒ `inbound:view` 的
-    // **首个承载节点**回到「入库单」（供应链组，位置在生产管理之后）⇒ `入库过账` 排到 `智能派单` 之后。
+    // **首个承载节点**回到「入库单」（供应链组，位置在生产管理之后）⇒ `入库过账` 排到 `批量派单` 之后。
     // 这正是拆码要修的那处错标：面名归位，不再被「供应商」抢走。
-    expect(menu.mobile).toEqual(['数据', '坐席', '售后处理', '智能派单', '入库过账'])
+    expect(menu.mobile).toEqual(['数据', '坐席', '售后处理', '批量派单', '入库过账'])
   })
 
   it('手机端面名逐字取自服务端下发（夹具改名 ⇒ 输出跟着改，证明不是本地表）', () => {
@@ -80,7 +80,7 @@ describe('deriveRoleDefaultMenu（后台 + 手机端 = 一份默认菜单）', (
     ].filter(i => i.permissionCode)
     expect(menu.backend.length).toBe(allCoded.length)
     expect(menu.backend).toEqual(expect.arrayContaining(['经营报表', '商品管理', '企业基础设置']))
-    expect(menu.mobile).toEqual(expect.arrayContaining(['数据', '坐席', '售后处理', '智能派单', '入库过账']))
+    expect(menu.mobile).toEqual(expect.arrayContaining(['数据', '坐席', '售后处理', '批量派单', '入库过账']))
   })
 
   it('同一个面由多个权限码承载时只出现一次（不按节点重复）', () => {

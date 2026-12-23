@@ -130,7 +130,7 @@ interface SidebarProps {
  *   ③ **折叠态分组可见** —— 图标栏仍按组渲染「组图标 + 分隔线」锚点（`title` = 组名），
  *      不再是重设计前那种「一根分隔线、分组信息全丢」；
  *   ④ **移动端抽屉** —— 小屏是浮层（`-translate-x-full` / `translate-x-0`）+ 遮罩，
- *      桌面端才是常驻栏（`lg:translate-x-0`）⇒ 不再恒宽挤压内容区。
+ *      桌面端才是常驻栏（`xl:translate-x-0`）⇒ 不再恒宽挤压内容区（issue #10364：1024 宽走抽屉）。
  *
  * ## 视觉
  *
@@ -147,7 +147,7 @@ export default function Sidebar({
   const pathname = usePathname()
   const { user } = useAuthStore()
 
-  // 企业 Logo 加载失败标记：URL 失效/过期时回退到观星台默认 Logo，避免空白
+  // 企业 Logo 加载失败标记：URL 失效/过期时回退到生意管家默认 Logo，避免空白
   const [logoFailed, setLogoFailed] = useState(false)
 
   // 企业 Logo 变化时重置失败标记
@@ -515,15 +515,15 @@ export default function Sidebar({
       data-testid="sidebar"
       className={cn(
         'fixed left-0 top-0 z-50 flex h-full w-60 flex-col bg-[#171e30] transition-transform duration-300',
-        collapsed ? 'lg:w-16' : 'lg:w-60',
+        collapsed ? 'xl:w-16' : 'xl:w-60',
         // 移动端抽屉：默认藏在屏幕左侧外；桌面端恒在左侧
-        mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
+        mobileOpen ? 'translate-x-0' : '-translate-x-full xl:translate-x-0',
       )}
     >
       {/* Logo 区域 */}
       <div className={cn('flex items-center border-b border-white/5', collapsed ? 'h-14 justify-center' : 'h-16 py-3 px-4')}>
         <div className="flex items-center gap-3 overflow-hidden">
-          {/* 企业 Logo（「企业基础信息」设置）优先，未设置或加载失败时回退观星台默认 Logo */}
+          {/* 企业 Logo（「企业基础信息」设置）优先，未设置或加载失败时回退生意管家默认 Logo */}
           {user?.tenantLogo && !logoFailed ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -681,7 +681,7 @@ export default function Sidebar({
             type="button"
             onClick={onToggle}
             className={cn(
-              'hidden shrink-0 items-center justify-center rounded-md p-1.5 transition-colors lg:flex',
+              'hidden shrink-0 items-center justify-center rounded-md p-1.5 transition-colors xl:flex',
               'text-neutral-500 hover:bg-white/5 hover:text-white',
               collapsed ? 'mx-auto' : 'ml-auto',
             )}

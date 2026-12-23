@@ -1,8 +1,11 @@
 package com.migao.admin.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.ProcessingOrder;
+import com.migao.admin.entity.ProcessingOrderSet;
 import com.migao.admin.entity.ProcessingPositionOperation;
+import com.migao.admin.mapper.ProcessingOrderSetMapper;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.worker.WorkerIdentity;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -21,7 +25,7 @@ import java.util.Map;
  *   <li><b>幂等占位</b>（外层，{@code X-Client-Request-Id}）—— 与 {@link ProductionService#report}
  *       逐字同款：占位 → 执行 → 落快照；失败 ⇒ 释放占位（不把键永久占死）；</li>
  *   <li><b>解析 + 推断</b>（{@link ProductionScanService#resolve}，切片 ① 的**同一份**实现 ——
- *       本类不重写解析/推断）：token ⇒（套，部位）+ 下一道待做工序；</li>
+ *       本类不重写解析/选择）：token ⇒（套，部位）+ 唯一待做工序或全部候选（issue #9851）；</li>
  *   <li>🔴 <b>未确定工序 ⇒ 拒绝记账</b>（切片 ① 类注释的约定 + 设计 §3.3 / §5.3⑤）：
  *       推断零道 / 多道 / 旧码降级（需选套选部位）⇒ 抛 {@code NO_PENDING_OPERATION} /
  *       {@code SET_ALREADY_COMPLETED} / {@code SET_HAS_NO_OPERATIONS}（本套零关联工序行，
@@ -31,7 +35,7 @@ import java.util.Map;
  *       报工明细 + CAS（{@code done_qty}/{@code status}）+ {@code done_at} + <b>{@code started_at} /
  *       {@code worker_id} / {@code worker_name}（领活时刻与领活人，#4967）</b> + **全部工序完成** ⇒
  *       加工单 {@code completed}（#4961：判据不再是「必完全绿」），要么全成要么全不成；</li>
- *   <li>回执带「本道完成 + 本套进度 + <b>下一道是什么</b>」⇒ 工人接着扫下一个码。</li>
+ *   <li>回执带「本道完成 + 本套进度 + <b>剩余待报候选</b>」⇒ 工人显式选择下一笔（不再按顺序推断）。</li>
  * </ol>
  *
  * <h2>🔴 2026-09-21 语义改判（issue #4967，用户逐字裁定①）</h2>
@@ -51,8 +55,8 @@ import java.util.Map;
  * <p>🔴 <b>改判交叉引用（2026-10-14，issue #6868 文案口径统一包；用户同日逐字裁定②「工人屏全部统一到『报』」，
  * 承接裁定①「扫码领活改成扫码报工」）：上面那条「按钮 / 页面文案由【完成】改为【开工】/【领活】」里的
  * <b>可见文案已再次改判为【报工】</b>（工人屏统一到「报」）—— 该条只记录 #4967 当时的形态，
- * 现行口径以 <b>frontend/worker-h5/src/render.mjs</b> 的可见字面量与
- * <b>frontend/worker-h5/tests/worker-h5-page.test.mjs</b> 的断言为准。
+ * 现行口径以 <b>frontend/bmini-app/report-h5/src/render.mjs</b> 的可见字面量与
+ * <b>frontend/bmini-app/report-h5/tests/worker-h5-page.test.mjs</b> 的断言为准。
  * 本类（记账侧）<b>行为与语义一字未动</b>：记账时点 / {@code started_at} / {@code done_at} / {@code done_qty} /
  * 计件、端点、请求体、幂等键全部不变 —— 2026-10-14 改的只是<b>工人可见的文案词</b>。</p>
  *
@@ -74,8 +78,8 @@ import java.util.Map;
  *       {@code assertWithinPlannedQty} 对超上限是**拒绝不 clamp**（issue #4116 §5-3 的刻意口径），
  *       照字面默认「应做」会让「报了 6/11 米」的续报**一提交就 422**（与切片 ① 登记的「部分报工
  *       仍可继续」直接冲突）。首次报工两者相同（剩余 = 应做）。</li>
- *   <li>回执的「下一道」是**尽力而为**（{@code next_operation}）：报工已提交后再解析一次；
- *       解析抛错（如脏数据 {@code seq} 重复）只记 warn 并给 {@code null}，**绝不**让已提交的报工
+ *   <li>回执的「剩余候选」是**尽力而为**（{@code next_operation} / {@code next_alternatives}）：
+ *       报工已提交后再解析一次；解析抛错只记 warn 并给 {@code null}，**绝不**让已提交的报工
  *       变成失败响应 —— 那会让调用方释放幂等键重试，把一次报工记两遍（静默重复计件）。</li>
  * </ul>
  */
@@ -95,8 +99,8 @@ public class ProductionScanCompleteService {
     private final ProductionService productionService;
     private final ClientRequestIdService clientRequestIdService;
     /**
-     * 工人档案（issue #7749）：只读「这位工人绑定的工序」，与扫码读面**同一份**来源
-     * （{@code users.worker_operation}）—— 写路径如果另算一套，就会出现「屏上是 A、记的是 B」。
+     * 工人档案（issue #7749 / #9822）：只读「这位工人绑定的工序集合」，与扫码读面**同一份**来源
+     * （{@code users.worker_operations}）—— 写路径如果另算一套，就会出现「屏上是 A、记的是 B」。
      */
     private final WorkerAdminService workerAdminService;
 
@@ -110,6 +114,17 @@ public class ProductionScanCompleteService {
     private FinishedGoodsService finishedGoodsService;
 
     /**
+     * 部位码表（issue #10352）：旧码（加工单级 {@code /o/}）选完套 + 部位后，请求里只有加工单级
+     * token，成品入库需要按「套 × 部位」解析出这一件真正的部位码；字段注入（构造签名不动）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.mapper.ProcessingSetPartTokenMapper setPartTokenMapper;
+
+    /** 套件 Mapper（issue #10365）：旧码免选时用 scan 的套号反查 setId，再用 setId+部位换部位码入库。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProcessingOrderSetMapper orderSetMapper;
+
+    /**
      * 扫码<b>开工（领活）</b>—— A 模式闭环的唯一写入口（issue #4967 起语义 = 开工 / 领活，
      * 记账时点与实现一字未变）。
      *
@@ -119,7 +134,7 @@ public class ProductionScanCompleteService {
      * @param clientRequestId  幂等键（{@code X-Client-Request-Id}）；缺失/空白 ⇒ 原路径逐字不变
      * @param identity         🔴 由**服务端**从工人 session 解出（body 里的 worker_id/worker_name
      *                         一个字节都不读 —— 那是工资凭证的根，见 issue #4733）
-     * @return 报工结果（{@link ProductionService#applyScanComplete} 的键）+ 套号/部位/本套进度/下一道
+     * @return 报工结果（{@link ProductionService#applyScanComplete} 的键）+ 套号/部位/本套进度/剩余候选
      */
     public Map<String, Object> complete(Map<String, Object> body, Long tenantId,
                                         String clientRequestId, WorkerIdentity identity) {
@@ -158,12 +173,12 @@ public class ProductionScanCompleteService {
         // ⚠️ **新码路径不读**这两个键（码已给出套 × 部位）⇒ 对已有新码零影响。
         String setId = ProductionService.str(body == null ? null : body.get("set_id"));
         String orderItemId = ProductionService.str(body == null ? null : body.get("order_item_id"));
-        // 工人档案上绑定的工序（issue #7749）：读面与写面**同一个**判据，屏上选中的是它、记的也是它。
-        String workerOperation = boundOperationOf(identity);
+        // 工人档案上绑定的工序集合（issue #9822）：读面与写面**同一个**判据，屏上选中的是它、记的也是它。
+        List<String> workerOperations = boundOperationsOf(identity);
 
         // 解析 + 推断 = 切片 ① 的**同一份**实现（新码优先，未命中回落既有四形态）
         Map<String, Object> scan = scanService.resolve(token, pickedOperationId, setId, orderItemId, tenantId,
-                workerOperation);
+                workerOperations);
 
         // 🔴 旧码降级形态（设计 §2.6）：只到加工单级 ⇒ 必须由工人选套 + 选部位。
         // **绝不默认取第 1 套** —— 默认 = 把进度/计件静默记到错的套上（正是要治的病）。
@@ -182,17 +197,35 @@ public class ProductionScanCompleteService {
         @SuppressWarnings("unchecked")
         Map<String, Object> operationView = (Map<String, Object>) scan.get("operation");
         if (operationView == null) {
-            // 🔴 绑定工人（issue #7749）：他们的工序在本件没有 / 已做完 ⇒ 给**说人话**的拒绝。
+            // 🔴 绑定工人（issue #7749 / #9822）：他们的工序在本件没有 / 已做完 / 多道待选 ⇒ 给**说人话**的拒绝。
             // 走下面那条「推断不出待做工序」会把责任说成「系统推断不出来」，而真相是「这不是你的活」。
-            if (StringUtils.hasText(workerOperation)) {
-                boolean done = "done".equals(scan.get("worker_operation_state"));
+            if (!workerOperations.isEmpty()) {
+                String names = com.migao.admin.worker.WorkerOperations.describe(workerOperations);
+                String state = String.valueOf(scan.get("worker_operation_state"));
+                if ("select".equals(state)) {
+                    // ≥2 道都有活（issue #9822）：服务端**不猜**，必须由工人在屏上显式选一道。
+                    throw new BusinessException("WORKER_OPERATION_AMBIGUOUS",
+                            "你绑定了多道工序（" + names + "），本件有不止一道活 ⇒ 请先在屏上选一道再报工"
+                                    + "（本次未记账）",
+                            422,
+                            "点屏上「选工序」里的任意一道（只列你绑定的工序）后重试；"
+                                    + "不选就报工会把计件记到猜的那道，所以在选之前系统不记账");
+                }
+                boolean done = "done".equals(state);
                 throw new BusinessException("WORKER_OPERATION_NOT_PENDING",
-                        "你的工序是「" + workerOperation + "」——本件"
+                        "你的工序是「" + names + "」——本件"
                                 + (done ? "的这道工序已经做完了" : "没有这道工序")
                                 + "，本次没有可报的活（未记账）",
                         409,
                         done ? "这一件你不用再报了；换一件扫，或让管理员在「工人档案」里改你绑定的工序"
                                 : "这一件不用你报；如确实该你做这道，请让管理员在「工人档案」里改绑定工序");
+            }
+            // 🔴 多道待做、未绑定（issue #9851）：系统不再按顺序猜「下一道」，必须显式选一道。
+            if (scan.get("alternatives") instanceof List<?> candidates && !candidates.isEmpty()) {
+                throw new BusinessException("OPERATION_SELECTION_REQUIRED",
+                        "本件还有 " + candidates.size() + " 道待做工序，请先选一道再报工（本次未记账）",
+                        422,
+                        "在屏上「选工序」里点这次真正做的那一道后重试；不选就报工会把计件记到猜的那道");
             }
             // 🔴 「本套一行工序都没关联」≠「本套做完了」（issue #4871）：`completed` 键 = `chosen == null`
             // —— 这两态**共用**同一个值（`ProductionScanService#setPositionView`）⇒ 只读 `completed`
@@ -216,13 +249,21 @@ public class ProductionScanCompleteService {
                         "请勿重复提交；若实际还有活没干，请先在「生产 → 工序库」补该部位的工序");
             }
             throw new BusinessException("NO_PENDING_OPERATION",
-                    "本套（" + scan.get("set_no") + "）的该部位推断不出待做工序 ⇒ 工序未确定，不得记账",
+                    "本套（" + scan.get("set_no") + "）的该部位没有待做工序 ⇒ 工序未确定，不得记账",
                     422,
                     "请刷新本单工序进度后重试；若确认还有活，请在「生产 → 工序库」补齐该部位的工序"
                             + "（系统不猜工序：计件记到猜的那道会发错工资）");
         }
 
         String operationId = String.valueOf(operationView.get("operation_id"));
+        String workTypeForPiece = ProductionService.str(body == null ? null : body.get("work_type"), "normal");
+        if (!ProductionService.WORK_TYPES.contains(workTypeForPiece)) {
+            throw BusinessException.validationError("work_type 仅支持 normal/rework/scrap");
+        }
+        if (ProductionScanService.isVirtualPieceOperation(operationId)) {
+            return completeVirtualPiece(token, scan, operationView, workTypeForPiece, identity, tenantId,
+                    setId, orderItemId, workerOperations);
+        }
         String orderId = String.valueOf(scan.get("order_id"));
         // 定位（与既有报工**同一份**判据）：订单 → 活跃加工单 → 活跃工序实例（三重校验）
         Order order = productionService.resolveOrder(orderId, tenantId);
@@ -264,7 +305,7 @@ public class ProductionScanCompleteService {
         Map<String, Object> result = productionService.applyScanComplete(
                 order, po, op, qty, qualifiedQty, workType, identity, tenantId, cuttingBatchNo);
 
-        // ③ 一屏闭环回执：本道完成 + 本套（套号/部位/进度）+ 下一道是什么
+        // ③ 一屏闭环回执：本道完成 + 本套（套号/部位/进度）+ 剩余待报候选
         result.put("set_no", scan.get("set_no"));
         result.put("position", scan.get("position"));
         // 本套工序总览（issue #4967 交付物 2）：**原样透传解析面的那一份**（`resolve` 已算好）
@@ -272,11 +313,81 @@ public class ProductionScanCompleteService {
         // 且与扫码那一次看到的是**同一份**口径（不在回执里另算一遍 = 不造第二份聚合）。
         result.put("set_overview", scan.get("set_overview"));
         result.put("rerouted", Boolean.TRUE.equals(operationView.get("rerouted")));
-        enrichNextOperation(result, token, setId, orderItemId, tenantId, workerOperation);
+        enrichRemainingOperations(result, token, setId, orderItemId, tenantId, workerOperations);
         // ④ 打包工序 ⇒ 成品入库（issue #7845）：用户 2026-10-26 逐字「只有打包工序绑定了成品帘入库…
         //    扫码后除了自动报工，还需要生成成品入库单」「打包扫码报工时就需要确认质检结果和成品入库&打入库标签」。
-        attachFinishedInbound(result, order, op, scan, token, identity, tenantId, workType);
+        // issue #10365：旧码「整单只有一套×一个部位」时，resolve() 会免选直接给部位级视图（H5 不带
+        // set_id）⇒ 成品入库要从 scan 的套号反查这一件的部位码，不能只认请求体里的 setId。
+        String finishedSetId = StringUtils.hasText(setId) ? setId
+                : resolveSetIdFromScan(po, scan, tenantId);
+        attachFinishedInbound(result, order, op, scan, token, finishedSetId, identity, tenantId, workType);
         return result;
+    }
+
+    /**
+     * 从已解析的 scan 反查这一件的 setId（issue #10365）：只认「当前活跃加工单 + 套号 + 未删」。
+     * 查不到/映射未接线 ⇒ null（保持旧行为，不猜）。
+     */
+    /**
+     * 件级虚拟工序报工（V260 / issue #10438）：专属件（余料带回 / 已报完工序后的绑带）
+     * **没有可重复计的路线工序**，这一步只做一件事实 —— 把这一件送进成品仓并回下入库标签。
+     *
+     * <p>与打包工序的入库不同：失败必须整体失败（不能「报成功了但没有入库」——这一步没有别的落库，
+     * 失败即未发生，调用方可以重试）；幂等由入库入口「已在库 ⇒ 直接返回既有」兜住。</p>
+     */
+    private Map<String, Object> completeVirtualPiece(String token, Map<String, Object> scan,
+                                                     Map<String, Object> operationView, String workType,
+                                                     WorkerIdentity identity, Long tenantId, String setId,
+                                                     String orderItemId, List<String> workerOperations) {
+        if (finishedGoodsService == null) {
+            throw new BusinessException("FINISHED_INBOUND_UNAVAILABLE",
+                    "成品入库服务未就绪，本次未登记专属件（未报工成功）", 503,
+                    "请联系管理员检查服务装配后重试");
+        }
+        if (!"normal".equals(workType)) {
+            throw BusinessException.validationError("专属件只支持正常报工（返工 / 报废不生成成品入库单）");
+        }
+        String orderId = String.valueOf(scan.get("order_id"));
+        Order order = productionService.resolveOrder(orderId, tenantId);
+        String operator = identity == null ? null
+                : (StringUtils.hasText(identity.workerName()) ? identity.workerName() : identity.workerId());
+        Map<String, Object> inbound = finishedGoodsService.receiveByScanReport(tenantId, order, token, operator);
+        if (inbound == null) {
+            throw new BusinessException("FINISHED_INBOUND_MISSING_TOKEN",
+                    "这张专属件码没能生成成品入库单（本次未报工成功）", 409,
+                    "请让管理员检查该专属件码是否属于本订单后重试");
+        }
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("operation_id", operationView.get("operation_id"));
+        result.put("done_qty", 1);
+        result.put("status", "done");
+        result.put("order_completed", false);
+        result.put("worker_name", identity == null ? null : identity.workerName());
+        result.put("identity_source", identity == null ? null : identity.source());
+        result.put("set_no", scan.get("set_no"));
+        result.put("position", scan.get("position"));
+        result.put("set_overview", scan.get("set_overview"));
+        result.put("rerouted", false);
+        result.put("finished_inbound", inbound);
+        enrichRemainingOperations(result, token, setId, orderItemId, tenantId, workerOperations);
+        return result;
+    }
+
+    private String resolveSetIdFromScan(ProcessingOrder po, Map<String, Object> scan, Long tenantId) {
+        if (orderSetMapper == null || po == null || scan == null) {
+            return null;
+        }
+        String setNo = ProductionService.str(scan.get("set_no"));
+        if (!StringUtils.hasText(setNo)) {
+            return null;
+        }
+        ProcessingOrderSet set = orderSetMapper.selectOne(new LambdaQueryWrapper<ProcessingOrderSet>()
+                .eq(ProcessingOrderSet::getTenantId, tenantId)
+                .eq(ProcessingOrderSet::getProcessingOrderId, po.getId())
+                .eq(ProcessingOrderSet::getSetNo, setNo)
+                .eq(ProcessingOrderSet::getDeleted, 0)
+                .last("LIMIT 1"));
+        return set == null ? null : set.getId();
     }
 
     /**
@@ -286,16 +397,20 @@ public class ProductionScanCompleteService {
      * <ol>
      *   <li><b>不改变报工结论</b>：报工已落库，入库失败**绝不**变成失败响应（否则调用方会释放幂等键
      *       重试 ⇒ 同一笔报工记两遍）；失败只写 {@code finished_inbound_error} 并留 warn（同
-     *       {@link #enrichNextOperation} 的取舍），订单打包动作会补剩余；</li>
+     *       {@link #enrichRemainingOperations} 的取舍），订单打包动作会补剩余；</li>
      *   <li><b>只绑打包</b>：判据 = {@link FinishedGoodsService#isPackOperation}（关键词与授权判据同一常量）；</li>
      *   <li><b>返工 / 报废不入库</b>：那两笔是「这件没做好」，进成品仓会把不合格品算成可发货库存。</li>
      * </ol>
      */
     private void attachFinishedInbound(Map<String, Object> result, Order order,
                                        ProcessingPositionOperation op, Map<String, Object> scan,
-                                       String token, WorkerIdentity identity, Long tenantId, String workType) {
+                                       String token, String setId, WorkerIdentity identity, Long tenantId,
+                                       String workType) {
         result.put("finished_inbound", null);
-        if (finishedGoodsService == null || !FinishedGoodsService.isPackOperation(op.getOperationName())) {
+        boolean optionPiece = com.migao.admin.entity.ProcessingSetPartToken.KIND_OPTION
+                .equals(scan.get("piece_kind"));
+        if (finishedGoodsService == null
+                || (!FinishedGoodsService.isPackOperation(op.getOperationName()) && !optionPiece)) {
             return;
         }
         if (!"normal".equals(workType)) {
@@ -312,8 +427,18 @@ public class ProductionScanCompleteService {
         }
         String operator = identity == null ? null
                 : (StringUtils.hasText(identity.workerName()) ? identity.workerName() : identity.workerId());
+        // 旧码（加工单级 token）+ 选套选部位（issue #10352）：加工单级 token 不是部位码，
+        // 直接拿它入库会解析不到 → 成品入库卡不出现；按「套 × 部位」换成这一件的部位码再入库。
+        String inboundKey = token;
+        if (!optionPiece && StringUtils.hasText(setId) && setPartTokenMapper != null) {
+            com.migao.admin.entity.ProcessingSetPartToken part =
+                    setPartTokenMapper.selectBySetPart(tenantId, setId, itemId);
+            if (part != null && StringUtils.hasText(part.getToken())) {
+                inboundKey = part.getToken();
+            }
+        }
         try {
-            Map<String, Object> inbound = finishedGoodsService.receiveByScanReport(tenantId, order, token, operator);
+            Map<String, Object> inbound = finishedGoodsService.receiveByScanReport(tenantId, order, inboundKey, operator);
             result.put("finished_inbound", inbound);
             if (inbound == null) {
                 result.put("finished_inbound_error", "这件没有可入库的成品码（没有生成成品入库单）");
@@ -326,34 +451,37 @@ public class ProductionScanCompleteService {
     }
 
     /**
-     * 回执里的「下一道」（设计 §4.1 ⑥：工人接着扫下一个码 / 同一部位继续）。
+     * 回执里的「剩余待报候选」（issue #9851：不再按顺序给「下一道」）。
      *
      * <p>🔴 <b>尽力而为</b>：此时报工**已经提交**，解析失败绝不能变成失败响应 —— 那会让调用方
      * 释放幂等键并重试，把一次报工记两遍（静默重复计件）。故只记 warn + 显式给 {@code null}
-     * （三个键都在，值是 null = 未知，不是「没有下一道」）。</p>
+     * （键都在，值是 null = 未知，不是「没有待做工序」）。</p>
      */
-    private void enrichNextOperation(Map<String, Object> result, String token, String setId,
-                                     String orderItemId, Long tenantId, String workerOperation) {
+    private void enrichRemainingOperations(Map<String, Object> result, String token, String setId,
+                                           String orderItemId, Long tenantId, List<String> workerOperations) {
         try {
             Map<String, Object> next = scanService.resolve(token, null, setId, orderItemId, tenantId,
-                    workerOperation);
+                    workerOperations);
             result.put("set_progress", next.get("set_progress"));
             result.put("set_completed", next.get("completed"));
             result.put("next_operation", next.get("operation"));
-            // 🔴 下一屏的批次判据（issue #7647）也必须**来自这次重解析**，不能沿用上一屏的：
-            //    报「裁剪」之后下一道通常是「打包」（不要求批次），沿用旧值会让工人屏多出一个不该有的输入框、
-            //    而且按钮被禁死；反过来（报废不推进进度 ⇒ 下一道仍是「裁剪」）如果丢掉判据，工人就填不了批次
-            //    ⇒ 报不上去。⇒ 三个键随下一道一起下发（键恒在；失败分支给 false / null / []）。
+            result.put("next_alternatives", next.get("alternatives"));
+            // 🔴 下一屏的批次判据（issue #7647）也必须**来自这次重解析**，不能沿用上一屏的；
+            //    多道待做 ⇒ 无唯一 operation ⇒ 三个键按不需要处理（键恒在）。
             result.put("next_batch_required", Boolean.TRUE.equals(next.get("batch_required")));
             result.put("next_batch_no", next.get("batch_no"));
             result.put("next_batch_candidates", next.get("batch_candidates"));
+            // 报工后的本套工序总览（issue #10337 F-05）：上面的「透传解析面那一份」是**报工前**的快照，
+            // 工人报完后页头已说「都已报工」而列表行仍是「待报工」——回执必须以这次重解析的为准。
+            result.put("set_overview", next.get("set_overview"));
         } catch (RuntimeException e) {
-            log.warn("[扫码完成] 下一道推断失败（本次报工已成功落库，仅缺「下一道」提示）: error={}",
+            log.warn("[扫码完成] 剩余待报候选解析失败（本次报工已成功落库，仅缺该提示）: error={}",
                     e.getMessage());
             result.put("set_progress", null);
             result.put("set_completed", null);
             result.put("next_operation", null);
-            // 推断失败 ⇒ 「下一道要不要批次」**未知** ⇒ 按不需要处理（宁可不显示，也不摆一个没人能填的必填框）；
+            result.put("next_alternatives", List.of());
+            // 解析失败 ⇒ 「下一屏要不要批次」**未知** ⇒ 按不需要处理（宁可不显示，也不摆一个没人能填的必填框）；
             // 真报上去缺批次时服务端仍会 422 并给出可行动文案。
             result.put("next_batch_required", Boolean.FALSE);
             result.put("next_batch_no", null);
@@ -376,13 +504,18 @@ public class ProductionScanCompleteService {
         return total instanceof Number number ? number.intValue() : -1;
     }
 
-    /** 这位工人档案上绑定的逻辑工序（issue #7749）；未绑定 / 档案读不到 ⇒ {@code null}。 */
-    private String boundOperationOf(WorkerIdentity identity) {
+    /**
+     * 这位工人档案上绑定的逻辑工序集合（issue #9822）；未绑定 / 档案读不到 ⇒ 空列表
+     * （= 待做多道时由工人显式选择，issue #9851）。
+     */
+    private List<String> boundOperationsOf(WorkerIdentity identity) {
         if (identity == null) {
-            return null;
+            return List.of();
         }
         var worker = workerAdminService.findOwnedWorker(identity.workerId());
-        return worker == null ? null : worker.getWorkerOperation();
+        return worker == null
+                ? List.of()
+                : com.migao.admin.worker.WorkerOperations.storedList(worker.getWorkerOperations());
     }
 
     /** 剩余应做数量 = 应做 − 已报（下限 0；`qty`/`done_qty` 为 NULL 按 0 读，与 isDone 同口径）。 */

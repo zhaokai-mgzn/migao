@@ -30,6 +30,8 @@ public class Approval {
     public static final String TYPE_PRICE_CHANGE = "price_change";
     public static final String TYPE_REFUND = "refund";
     public static final String TYPE_PURCHASE_OVER = "purchase_over";
+    /** 删除订单（issue #10027）：破坏性动作，须企业管理员审批。 */
+    public static final String TYPE_ORDER_DELETE = "order_delete";
     public static final String TYPE_STOCKTAKE_DIFF = "stocktake_diff";
 
     @TableId(type = IdType.ASSIGN_UUID)

@@ -406,6 +406,8 @@ class WorkerInboundServiceTest {
             assertThat(resp.getModelNo()).isEqualTo("2659-4");
             // 唯一候选 ⇒ 前端预选（页面仍要工人勾「我确认」，§6.5 不动）
             assertThat(resp.getSkuMatches()).hasSize(1);
+            // issue #10096：工人端「货号」展示商品货号（products.sku_code = 2659），不是规格编码 2659-04-28
+            assertThat(resp.getSkuMatches().get(0).getProductCode()).isEqualTo(REAL_PRODUCT_SKU_CODE);
             assertThat(resp.getSkuMatches().get(0).getSkuCode()).isEqualTo("2659-04-28");
             assertThat(resp.getSkuMatches().get(0).getDoorWidth()).isEqualTo("2.8");
             // 门幅是**默认值**补的 ⇒ 服务端如实标出（页面用陈述句说明，不猜也不惊）
@@ -665,6 +667,23 @@ class WorkerInboundServiceTest {
             verify(inboundOrderItemMapper).insert(persisted.capture());
             assertThat(persisted.getValue().getQuantity()).isEqualByComparingTo("60.5");
             assertThat(persisted.getValue().getRollCount()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("工人端选择供应商档案 ⇒ 请求的 supplierId 落库，同时保留名称快照")
+        void chosenSupplierIdIsCarriedIntoTheInboundOrder() {
+            when(inboundOrderMapper.selectSupplierStatusInTenant(TENANT, "sup-1")).thenReturn("active");
+            WorkerInboundDraftRequest req = draftRequest("60.5");
+            req.setSupplierId("sup-1");
+            req.setSupplier("柯桥××布行");
+
+            service.createDraft(req, TENANT, WORKER_ID, null);
+
+            org.mockito.ArgumentCaptor<com.migao.admin.entity.InboundOrder> cap =
+                    org.mockito.ArgumentCaptor.forClass(com.migao.admin.entity.InboundOrder.class);
+            verify(inboundOrderMapper).insertIgnoreInboundNoConflict(cap.capture());
+            assertThat(cap.getValue().getSupplierId()).isEqualTo("sup-1");
+            assertThat(cap.getValue().getSupplier()).isEqualTo("柯桥××布行");
         }
 
         @Test

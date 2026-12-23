@@ -39,6 +39,8 @@ export const INBOUND_ENDPOINTS = {
   labelPrint: '/api/worker/inbound/labels/{shortCode}/print',
   /** 只读：按货号 / 色名搜既有货号（issue #7759；零命中时工人的唯一出口） */
   search: '/api/worker/inbound/skus',
+  /** 只读：供应商档案下拉（issue #10388；工人给入库单选供应商，不再手打名字） */
+  suppliers: '/api/worker/inbound/suppliers',
 } as const
 
 /**
@@ -112,6 +114,12 @@ export interface InboundDraftView {
 export type { InboundLabelView, RecognizeLike, SkuMatch }
 
 /** 建草稿请求（**结构上没有任何"任意调整"字段**：无 `adjustment` / `delta` / `setStock` / `operator`） */
+/** 供应商下拉选项（issue #10388）：只给 id + 名称，不含联系人与账期。 */
+export interface WorkerInboundSupplierOption {
+  id: string
+  name: string
+}
+
 export interface InboundDraftRequest {
   productId: string
   /** 雪花号 id：**原样字符串**透传，禁止 Number()/parseInt()（后端出参形态，issue #6340） */
@@ -121,6 +129,8 @@ export interface InboundDraftRequest {
   unitCost?: string | number | null
   dyeLot?: string | null
   supplier?: string | null
+  /** 选中的供应商档案 id（issue #10388）；只给名称文本的旧请求仍兼容 */
+  supplierId?: string | null
   supplierDocNo?: string | null
   warehouse?: string | null
   /** **每卷米数**（issue #6812；字段名逐字等于后端 `WorkerInboundDraftRequest.rollLengthM`）。
@@ -318,6 +328,22 @@ export async function searchInboundSkus(query: string): Promise<InboundResponse<
   }
 }
 
+/**
+ * 供应商档案下拉（issue #10388；**只读**）：只列在用采购供应商。
+ * 工人零商家权限码 ⇒ 走 `/api/worker/inbound/suppliers`，由工人 session 准入。
+ */
+export async function listInboundSuppliers(): Promise<InboundResponse<WorkerInboundSupplierOption[]>> {
+  try {
+    const res = await get<any>(INBOUND_ENDPOINTS.suppliers, {
+      baseURL: API_BASE_URL,
+      headers: workerSessionHeaders(),
+    })
+    return toResponse<WorkerInboundSupplierOption[]>(res, '读取供应商失败，请重试')
+  } catch (error: any) {
+    return failure<WorkerInboundSupplierOption[]>(error, '读取供应商失败，请重试')
+  }
+}
+
 /** 建入库单草稿（**不动库存**；带幂等键：手机重试不会建出两张单） */
 export async function createInboundDraft(
   payload: InboundDraftRequest,
@@ -402,4 +428,5 @@ export default {
   getInboundLabel,
   recordInboundLabelPrint,
   searchInboundSkus,
+  listInboundSuppliers,
 }

@@ -5,6 +5,7 @@ import com.migao.admin.dto.OutboundOrderCreateRequest;
 import com.migao.admin.dto.OutboundOrderView;
 import com.migao.admin.entity.FinishedGoodsStock;
 import com.migao.admin.entity.Order;
+import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.OutboundOrder;
 import com.migao.admin.entity.OutboundOrderItem;
 import com.migao.admin.entity.ProductSku;
@@ -161,6 +162,104 @@ public class OutboundOrderService {
         log.info("[出库] 布料出库单已过账: tenant={}, outboundNo={}, items={}, total={}, operator={}",
                 tenantId, order.getOutboundNo(), lines.size(), total, operator);
         return toView(order, lines);
+    }
+
+    /**
+     * **整卷面料单发货留痕**（issue #10408）：为整卷面料行创建一张 **已过账** 的原料出库单。
+     *
+     * <p>🔴 **不再扣库存**：订单在**确认支付时**已经由 {@link OrderStockService} 扣过 SKU 库存并落
+     * 库存台账（#8191）；本方法只补「哪张单、哪些 SKU/米数、关联哪张销售订单」的出库凭据，
+     * 避免同一批货被扣两次。若将来把扣减时点前移/后移，必须同步本方法与 OrderStockService 的口径。</p>
+     *
+     * <p>由 {@link OrderShipmentService} 在发货事务内调用；同一订单只保留一张
+     * `bizCategory=fabric + source=ship` 的单（重复调用返回已有单，不重复建行）。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public OutboundOrderView recordFullRollShipment(Order order, List<OrderItem> items, String operator) {
+        if (order == null || items == null || items.isEmpty()) {
+            return null;
+        }
+        Long tenantId = order.getTenantId();
+        List<OutboundOrder> existing = outboundOrderMapper.selectList(
+                new LambdaQueryWrapper<OutboundOrder>()
+                        .eq(OutboundOrder::getTenantId, tenantId)
+                        .eq(OutboundOrder::getOrderId, order.getId())
+                        .eq(OutboundOrder::getBizCategory, OutboundOrder.BIZ_FABRIC)
+                        .eq(OutboundOrder::getSource, OutboundOrder.SOURCE_SHIP)
+                        .last("LIMIT 1"));
+        if (!existing.isEmpty()) {
+            OutboundOrder prior = existing.get(0);
+            List<OutboundOrderItem> priorLines = outboundOrderItemMapper.selectList(
+                    new LambdaQueryWrapper<OutboundOrderItem>()
+                            .eq(OutboundOrderItem::getTenantId, tenantId)
+                            .eq(OutboundOrderItem::getOutboundOrderId, prior.getId()));
+            return toView(prior, priorLines);
+        }
+
+        Warehouse warehouse = resolveWarehouse(null, tenantId);
+        OutboundOrder doc = OutboundOrder.builder()
+                .tenantId(tenantId)
+                .bizCategory(OutboundOrder.BIZ_FABRIC)
+                .source(OutboundOrder.SOURCE_SHIP)
+                .warehouseId(warehouse == null ? null : warehouse.getId())
+                .warehouse(warehouse == null ? null : warehouse.getName())
+                .outboundDate(businessClock.today())
+                .status(OutboundOrder.STATUS_POSTED)
+                .totalAmount(BigDecimal.ZERO)
+                .orderId(order.getId())
+                .orderNo(order.getOrderNo())
+                .remark("整卷面料单发货留痕（库存已在确认支付扣减）")
+                .postedAt(OffsetDateTime.now())
+                .postedBy(operator)
+                .createdBy(operator)
+                .build();
+        insertWithFreshOutboundNo(doc);
+
+        BigDecimal total = BigDecimal.ZERO;
+        List<OutboundOrderItem> lines = new ArrayList<>(items.size());
+        for (OrderItem item : items) {
+            if (item.getSkuId() == null) {
+                throw BusinessException.validationError(
+                        "整卷面料行 " + item.getProductName() + " 缺少 SKU，无法生成原料出库单/核对库存");
+            }
+            if (item.getQuantity() == null || item.getQuantity().signum() <= 0) {
+                throw BusinessException.validationError(
+                        "整卷面料行 " + item.getProductName() + " 数量无效，无法生成原料出库单");
+            }
+            ProductSku sku = productSkuMapper.selectById(item.getSkuId());
+            if (sku == null || !tenantId.equals(sku.getTenantId())) {
+                throw BusinessException.validationError(
+                        "整卷面料行引用的 SKU 不存在或不属于本企业（skuId=" + item.getSkuId() + "）");
+            }
+            // 与 OrderStockService 的扣减粒度同源（米，向上取 0.1）；本方法不再扣库存，只留凭据。
+            BigDecimal qty = com.migao.admin.service.StockQuantity.toStockScaleByCeiling(item.getQuantity());
+            BigDecimal unitCost = sku.getAvgCost();
+            BigDecimal amount = unitCost == null ? null : unitCost.multiply(qty);
+            OutboundOrderItem line = OutboundOrderItem.builder()
+                    .tenantId(tenantId)
+                    .outboundOrderId(doc.getId())
+                    .skuId(sku.getId())
+                    .productId(sku.getProductId())
+                    .skuCode(sku.getSkuCode())
+                    .productName(item.getProductName())
+                    .orderItemId(item.getId())
+                    .quantity(qty)
+                    .unit("m")
+                    .unitCost(unitCost)
+                    .amount(amount)
+                    .remark("整卷面料单发货（不重复扣库存）")
+                    .build();
+            outboundOrderItemMapper.insert(line);
+            lines.add(line);
+            if (amount != null) {
+                total = total.add(amount);
+            }
+        }
+        doc.setTotalAmount(total);
+        outboundOrderMapper.updateById(doc);
+        log.info("[出库] 整卷面料单发货留痕: tenant={}, outboundNo={}, orderNo={}, items={}, operator={}",
+                tenantId, doc.getOutboundNo(), order.getOrderNo(), lines.size(), operator);
+        return toView(doc, lines);
     }
 
     // ============================================================ 成品发货出库（由发货动作调用）

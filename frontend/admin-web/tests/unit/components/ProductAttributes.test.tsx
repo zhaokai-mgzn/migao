@@ -103,7 +103,7 @@ describe('ProductAttributes (#563)', () => {
       <ProductAttributes
         value={{
           skuCode: 'CL-RED-001',
-          brand: '观星台',
+          brand: '生意管家',
           unit: '米',
           specifications: {
             weight: '200-300g',

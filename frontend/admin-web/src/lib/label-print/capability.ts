@@ -24,6 +24,8 @@
  * 合并成一条通用文案 ⇒ 守卫判红（`tests/unit/lib/label-print/capability.test.ts`）。
  */
 import type { PrintTarget } from '../print-doc'
+// 站点域名唯一读取点（构建期 NEXT_PUBLIC_SITE_DOMAIN；缺省值 = 测试环境域，见 site-domain.ts）
+import { DEFAULT_SITE_DOMAIN, siteDomain } from '../site-domain'
 
 /** 直连通道不可用 / 失败的原因（**分类即文案**：每一类一个去处） */
 export type DirectPrintFailureReason =
@@ -168,3 +170,25 @@ export type LabelPrintChannelId = (typeof LABEL_PRINT_CHANNEL_IDS)[number]
 
 /** 直连通道负责的打印目标（本单只接洗水码；将来别的单据复用同一层时在这里登记） */
 export const DIRECT_PRINT_TARGETS: readonly PrintTarget[] = ['labels']
+
+/**
+ * 蓝牙无线打印（网页直连 / Web Bluetooth）**只在测试环境暴露**（用户 2026-12-16 裁定：
+ * 「蓝牙无线打印功能只在测试环境保留吧，生产环境就不要暴露出来了」）。
+ *
+ * 判定复用站点域名的**唯一读取点** `lib/site-domain.ts`（构建期 `NEXT_PUBLIC_SITE_DOMAIN`）：
+ * 测试域（站点域名的缺省值 `DEFAULT_SITE_DOMAIN`，含本机缺省）⇒ 展示入口；生产域 ⇒ **不渲染入口**。
+ * 白名单直接复用 `DEFAULT_SITE_DOMAIN`（不抄第二份测试域字面量）；用白名单而不是黑名单：
+ * 换域名 / 未知域名 ⇒ 默认关闭（fail-closed），不把直连入口带进生产。
+ * 它不是权限门禁 —— 系统打印那一层永远可用（见 `probeDirectPrint` 的「两条通道并存」）。
+ */
+export const DIRECT_PRINT_TEST_SITE_DOMAINS = [DEFAULT_SITE_DOMAIN] as const
+
+/** 给定站点域名是否允许暴露蓝牙直连入口（纯函数；环境读取走 {@link isDirectPrintEnabled}） */
+export function directPrintEnabledInSite(domain: string): boolean {
+  return (DIRECT_PRINT_TEST_SITE_DOMAINS as readonly string[]).includes(domain)
+}
+
+/** 当前构建的站点环境是否允许暴露蓝牙直连入口（未知域名 / 生产域 ⇒ false） */
+export function isDirectPrintEnabled(): boolean {
+  return directPrintEnabledInSite(siteDomain())
+}

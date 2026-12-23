@@ -67,7 +67,7 @@ async def _get_tenant_name(tenant_id: int) -> Optional[str]:
     """获取企业名称（Redis 缓存 → DB 回退）
 
     缓存 key: tenant_name:{tenant_id}，TTL 1 小时。
-    用于黄金策 System Prompt 注入企业身份（此前 identity.md 硬编码"词元通达"，多租户下错误）。
+    用于生意管家 System Prompt 注入企业身份（此前 identity.md 硬编码"词元通达"，多租户下错误）。
     失败时静默返回 None（企业名非必需，身份模板有兜底措辞）。
     """
     cache_key = f"tenant_name:{tenant_id}"

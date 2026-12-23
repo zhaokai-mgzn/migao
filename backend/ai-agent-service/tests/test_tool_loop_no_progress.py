@@ -37,7 +37,7 @@ DONE_TEXT = "好的，已经按您说的处理。"
 
 
 def _make_state() -> dict:
-    """B 端黄金策的 AgentState（`_is_customer_role` 只看 "customer" ⇒ 本用例走 B 端纪律）。"""
+    """B 端生意管家的 AgentState（`_is_customer_role` 只看 "customer" ⇒ 本用例走 B 端纪律）。"""
     return {
         "messages": [HumanMessage(content="帮我把订单 OR-19990101-9999 的发货信息改一下")],
         "tenant_id": 1,
@@ -156,7 +156,7 @@ async def _run(plan: list[str], tool_effects: list, *, vary_args: bool = False):
             state=_make_state(),
             skill_name=SKILL,
             tool_names=[TOOL],
-            system_prompt="你是黄金策订单助手",
+            system_prompt="你是生意管家订单助手",
         )
     return result, calls, tool
 

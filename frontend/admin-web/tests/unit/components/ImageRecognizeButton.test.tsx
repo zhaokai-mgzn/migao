@@ -4,6 +4,9 @@
  *
  * 覆盖：点按钮开文件选择器 → 上传（`uploadApi.uploadImage`）→ 识别
  * （`imageRecognizeApi.recognize(targetType, [url])`）→ 字段回传并逐字段标注来源；
+ *
+ * 解读模式（#9856 起）：选图只上传并保留**已选草稿**，「生成」才调 `interpret`；
+ * 改补充说明后再点「生成」复用已上传 URL（不重传），旧结果卡在换图时作废。
  * 内核**有意留空**的字段（`value: null`）在面板里连原因一起显示、但**不写进表单**；
  * `degraded` / 零可用字段 ⇒ 只弹错、不回调。
  *
@@ -109,7 +112,7 @@ describe('ImageRecognizeButton (#5321)', () => {
     render(<ImageRecognizeButton targetType="product" onRecognized={vi.fn()} />)
 
     const button = screen.getByTestId('image-recognize-button')
-    expect(button.textContent).toContain('拍照 / 上传识别')
+    expect(button.textContent).toContain('拍照 / 上传图片')
 
     const input = screen.getByTestId('image-recognize-input') as HTMLInputElement
     expect(input.getAttribute('type')).toBe('file')
@@ -275,6 +278,11 @@ describe('多图识别（issue #9666）', () => {
     mocks.interpret.mockResolvedValue(interpretResponse())
     renderAndPickFiles([IMAGE_FILE, FILE_B], { interpret: true })
 
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    await waitFor(() => expect(generate.disabled).toBe(false))
+    expect(mocks.interpret).not.toHaveBeenCalled()
+    fireEvent.click(generate)
+
     await waitFor(() => expect(mocks.interpret).toHaveBeenCalledTimes(1))
     expect(mocks.interpret.mock.calls[0][1]).toEqual(URLS.slice(0, 2))
     expect(mocks.recognize).not.toHaveBeenCalled()
@@ -303,11 +311,11 @@ const PLAN_FIELDS = [
     key: 'craft',
     label: '工艺',
     value: '韩褶',
-    source: '[黄金策解读]',
+    source: '[生意管家解读]',
     reason: null,
     candidates: [],
-    note: '商家补充了「韩褶」，黄金策折成规范工艺名',
-    note_source: '[黄金策解读]',
+    note: '商家补充了「韩褶」，生意管家折成规范工艺名',
+    note_source: '[生意管家解读]',
   },
 ]
 
@@ -324,12 +332,47 @@ describe('解读模式（issue #6367 包 P3）', () => {
     mocks.interpret.mockResolvedValue(interpretResponse())
   })
 
-  it('① 选图 ⇒ 上传 + 调 interpret（一次；不调 recognize），结果**不自动填表**', async () => {
-    const { onRecognized } = renderAndPickFile({ interpret: true })
+  /** 选图（只上传，不生成）—— 返回组件回调与「生成」按钮 */
+  function pickForInterpret(props: Partial<Parameters<typeof ImageRecognizeButton>[0]> = {}) {
+    const onRecognized = vi.fn()
+    render(
+      <ImageRecognizeButton targetType="product" interpret onRecognized={onRecognized} {...props} />,
+    )
+    fireEvent.change(screen.getByTestId('image-recognize-input'), {
+      target: { files: [IMAGE_FILE] },
+    })
+    return { onRecognized }
+  }
 
-    await waitFor(() => expect(mocks.interpret).toHaveBeenCalledTimes(1))
-    expect(mocks.uploadImage).toHaveBeenCalledTimes(1)
+  /** 等上传落定后点「生成」 */
+  async function clickGenerate() {
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    await waitFor(() => expect(generate.disabled).toBe(false))
+    fireEvent.click(generate)
+  }
+
+  /** 选图 + 点生成（既有判据的快捷路径） */
+  async function pickAndGenerate(
+    props: Partial<Parameters<typeof ImageRecognizeButton>[0]> = {},
+  ) {
+    const picked = pickForInterpret(props)
+    await clickGenerate()
+    return picked
+  }
+
+  it('① 选图只上传、不立刻生成；点「生成」才调 interpret（一次；不调 recognize），结果**不自动填表**', async () => {
+    const { onRecognized } = pickForInterpret()
+
+    // 选图后：上传发生，但**不**识别 / 解读；按钮出现且可点
+    await waitFor(() => expect(mocks.uploadImage).toHaveBeenCalledTimes(1))
     expect(mocks.uploadImage.mock.calls[0][0]).toBe(IMAGE_FILE)
+    expect(mocks.interpret).not.toHaveBeenCalled()
+    expect(mocks.recognize).not.toHaveBeenCalled()
+    expect(screen.getByTestId('image-recognize-draft')).toBeInTheDocument()
+    expect(screen.queryByTestId('form-interpret-card')).not.toBeInTheDocument()
+
+    await clickGenerate()
+    await waitFor(() => expect(mocks.interpret).toHaveBeenCalledTimes(1))
     expect(mocks.recognize).not.toHaveBeenCalled()
     expect(mocks.interpret.mock.calls[0][0]).toBe('product')
     expect(mocks.interpret.mock.calls[0][1]).toEqual([UPLOADED_URL])
@@ -340,10 +383,66 @@ describe('解读模式（issue #6367 包 P3）', () => {
   })
 
   it('①b hint 为空 ⇒ 逐字传空串（由 api 层丢掉该键，见 image-recognize-interpret-api.test.ts）', async () => {
-    renderAndPickFile({ interpret: true })
+    await pickAndGenerate()
 
     await waitFor(() => expect(mocks.interpret).toHaveBeenCalledTimes(1))
     expect(mocks.interpret.mock.calls[0][2]).toBe('')
+  })
+
+  it('①c 改补充一句后再点「生成」⇒ 复用已上传图片（0 次重新上传），只再调一次 interpret', async () => {
+    pickForInterpret()
+    await clickGenerate()
+    await waitFor(() => expect(mocks.interpret).toHaveBeenCalledTimes(1))
+    expect(mocks.uploadImage).toHaveBeenCalledTimes(1)
+
+    const input = screen.getByTestId('image-recognize-hint') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '改成客厅用、韩褶、遮光' } })
+    // 改文字本身不触发任何请求（不会偷偷重跑）；要新结果再点一次「生成」
+    expect(mocks.interpret).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('image-recognize-generate'))
+
+    await waitFor(() => expect(mocks.interpret).toHaveBeenCalledTimes(2))
+    expect(mocks.uploadImage).toHaveBeenCalledTimes(1) // 没有重新上传
+    expect(mocks.interpret.mock.calls[1][1]).toEqual([UPLOADED_URL])
+    expect(mocks.interpret.mock.calls[1][2]).toBe('改成客厅用、韩褶、遮光')
+  })
+
+  it('①d 没选图时「生成」禁用（点了也不调 interpret）', () => {
+    render(
+      <ImageRecognizeButton targetType="product" interpret onRecognized={vi.fn()} />,
+    )
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    expect(generate.disabled).toBe(true)
+    expect(generate.textContent).toContain('生成')
+    fireEvent.click(generate)
+    expect(mocks.interpret).not.toHaveBeenCalled()
+  })
+
+  it('①e 换图 ⇒ 旧结果卡作废，且不自动生成（新图仍要再点「生成」）', async () => {
+    pickForInterpret()
+    await clickGenerate()
+    await waitFor(() => expect(screen.getByTestId('form-interpret-card')).toBeInTheDocument())
+    expect(mocks.interpret).toHaveBeenCalledTimes(1)
+
+    const FILE_B = new File(['fake-bytes-b'], 'b.jpg', { type: 'image/jpeg' })
+    fireEvent.change(screen.getByTestId('image-recognize-input'), {
+      target: { files: [FILE_B] },
+    })
+
+    await waitFor(() => expect(mocks.uploadImage).toHaveBeenCalledTimes(2))
+    expect(mocks.interpret).toHaveBeenCalledTimes(1) // 换图不自动生成
+    expect(screen.queryByTestId('form-interpret-card')).not.toBeInTheDocument()
+    expect(screen.getByTestId('image-recognize-draft')).toBeInTheDocument()
+  })
+
+  it('①f 上传失败 ⇒ 不调 interpret、无已选图（生成禁用）、给出可行动提示', async () => {
+    mocks.uploadImage.mockRejectedValueOnce(new Error('upload boom'))
+    pickForInterpret()
+    await waitFor(() =>
+      expect(screen.getByTestId('image-recognize-failure').textContent).toContain('图片上传失败'),
+    )
+    expect(mocks.interpret).not.toHaveBeenCalled()
+    expect((screen.getByTestId('image-recognize-generate') as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('⑥ 输入框 maxLength=200；≤200 字的要求**逐字**透传（不截断、不改写）', async () => {
@@ -358,13 +457,14 @@ describe('解读模式（issue #6367 包 P3）', () => {
     fireEvent.change(screen.getByTestId('image-recognize-input'), {
       target: { files: [IMAGE_FILE] },
     })
+    await clickGenerate()
 
     await waitFor(() => expect(mocks.interpret).toHaveBeenCalledTimes(1))
     expect(mocks.interpret.mock.calls[0][2]).toBe(hint)
   })
 
   it('③ 结果落成内嵌卡片：两段分组（识别 / 解读）+ 各格 note 依据可见', async () => {
-    renderAndPickFile({ interpret: true })
+    await pickAndGenerate()
 
     await waitFor(() => expect(screen.getByTestId('form-interpret-card')).toBeInTheDocument())
 
@@ -376,15 +476,15 @@ describe('解读模式（issue #6367 包 P3）', () => {
     )
 
     const interpreted = screen.getByTestId('form-interpret-group-interpreted')
-    expect(interpreted.textContent).toContain('[黄金策解读]')
+    expect(interpreted.textContent).toContain('[生意管家解读]')
     expect(within(interpreted).getByTestId('form-interpret-field-craft')).toBeInTheDocument()
     expect(within(interpreted).getByTestId('form-interpret-note-craft').textContent).toContain(
-      '黄金策折成规范工艺名',
+      '生意管家折成规范工艺名',
     )
   })
 
   it('④ 「一键填入」把选中格交给既有 onRecognized —— 只此一条填充路径，且**不落库**', async () => {
-    const { onRecognized } = renderAndPickFile({ interpret: true })
+    const { onRecognized } = await pickAndGenerate()
     await waitFor(() => expect(screen.getByTestId('form-interpret-card')).toBeInTheDocument())
 
     fireEvent.click(screen.getByTestId('form-interpret-fill'))
@@ -401,7 +501,7 @@ describe('解读模式（issue #6367 包 P3）', () => {
 
   it('⑤ 失败态给出**可行动**文案，且不渲染空卡片（不静默）', async () => {
     mocks.interpret.mockRejectedValue(new Error('interpret boom'))
-    const { onRecognized } = renderAndPickFile({ interpret: true })
+    const { onRecognized } = await pickAndGenerate()
 
     await waitFor(() => expect(screen.getByTestId('image-recognize-failure')).toBeInTheDocument())
     expect(screen.getByTestId('image-recognize-failure').textContent).toContain('可重试或手工填写')
@@ -411,7 +511,7 @@ describe('解读模式（issue #6367 包 P3）', () => {
 
   it('⑤b 计划里一个字段都没有 ⇒ 同一条可行动文案、不渲染空卡片', async () => {
     mocks.interpret.mockResolvedValue(interpretResponse([]))
-    const { onRecognized } = renderAndPickFile({ interpret: true })
+    const { onRecognized } = await pickAndGenerate()
 
     await waitFor(() => expect(screen.getByTestId('image-recognize-failure')).toBeInTheDocument())
     expect(screen.getByTestId('image-recognize-failure').textContent).toContain('可重试或手工填写')
@@ -433,6 +533,7 @@ describe('解读模式（issue #6367 包 P3）', () => {
     fireEvent.change(screen.getByTestId('image-recognize-input'), {
       target: { files: [IMAGE_FILE] },
     })
+    await clickGenerate()
     await waitFor(() => expect(screen.getByTestId('form-interpret-card')).toBeInTheDocument())
 
     // 「一键填入」在表单里 ⇒ 它必须是 `type="button"`（`type` 缺省是 submit）
@@ -459,7 +560,7 @@ describe('解读模式（issue #6367 包 P3）', () => {
         },
       },
     })
-    const { onRecognized } = renderAndPickFile({ interpret: true, targetType: 'order' })
+    const { onRecognized } = await pickAndGenerate({ targetType: 'order' })
     await waitFor(() => expect(screen.getByTestId('form-interpret-card')).toBeInTheDocument())
     fireEvent.click(screen.getByTestId('form-interpret-fill'))
     expect(onRecognized).toHaveBeenCalledTimes(1)
@@ -472,7 +573,7 @@ describe('解读模式（issue #6367 包 P3）', () => {
     document.body.appendChild(slot)
     try {
       mocks.interpret.mockResolvedValue(interpretResponse())
-      renderAndPickFile({ interpret: true })
+      await pickAndGenerate()
       await waitFor(() =>
         expect(
           slot.querySelector<HTMLElement>('[data-testid="form-interpret-card"]'),

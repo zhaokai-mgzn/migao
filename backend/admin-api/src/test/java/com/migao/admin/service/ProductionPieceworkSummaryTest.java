@@ -1,6 +1,6 @@
 package com.migao.admin.service;
 
-// case_ids: PG-021
+// case_ids: PG-021, OR-078
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.migao.admin.config.TenantContext;
@@ -622,6 +622,21 @@ class ProductionPieceworkSummaryTest {
         assertThat(captor.getValue().getSqlSegment())
                 .as("工序实例查询必须按 processing_order_id 收窄，而不是只带 tenant_id")
                 .contains("processing_order_id");
+    }
+
+    @Test
+    @DisplayName("作废报工不参与计件：期间报表查询带 voided_at IS NULL（issue #10182）")
+    void voidedWorkLogsAreExcludedFromPieceworkSummary() {
+        when(workLogMapper.selectList(any())).thenReturn(List.of());
+
+        service.pieceworkSummary("2026-09", null, TENANT);
+
+        ArgumentCaptor<QueryWrapper<ProductionWorkLog>> captor =
+                ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(workLogMapper).selectList(captor.capture());
+        assertThat(captor.getValue().getSqlSegment())
+                .as("作废报工只展示，不得参与计件工资计算")
+                .contains("voided_at IS NULL");
     }
 
     @Test

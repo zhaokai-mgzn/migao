@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 客户导入 HTTP 契约（issue #8295）：三个端点 + customer:create 权限。
+ * 客户导入 HTTP 契约（issue #8295）：三个端点 + customer:manage 权限。
  */
 @ExtendWith(MockitoExtension.class)
 class CustomerImportControllerTest {
@@ -105,15 +105,15 @@ class CustomerImportControllerTest {
         assertThat(CustomerImportController.class
                 .getMethod("analyze", MultipartFile.class)
                 .getAnnotation(RequirePermission.class).value())
-                .isEqualTo("customer:create");
+                .isEqualTo("customer:manage");
         assertThat(CustomerImportController.class
                 .getMethod("preview", MultipartFile.class, String.class, boolean.class)
                 .getAnnotation(RequirePermission.class).value())
-                .isEqualTo("customer:create");
+                .isEqualTo("customer:manage");
         assertThat(CustomerImportController.class
                 .getMethod("commit", MultipartFile.class, String.class, boolean.class)
                 .getAnnotation(RequirePermission.class).value())
-                .isEqualTo("customer:create");
+                .isEqualTo("customer:manage");
     }
 
     private static MockMultipartFile file() {

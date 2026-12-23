@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { PageHero } from '@/components/corporate/CorporateSection'
-import { loadTerminalRelease } from '@/lib/terminal-manifest'
+import { loadTerminalCompatRelease, loadTerminalRelease } from '@/lib/terminal-manifest'
 import TerminalDownloadPanel from './TerminalDownloadPanel'
 
 // 本页必须是**服务端组件**（不要在这里加 'use client'，issue #6307）：
@@ -17,9 +17,9 @@ import TerminalDownloadPanel from './TerminalDownloadPanel'
 export const revalidate = 300
 
 export const metadata: Metadata = {
-  title: '下载中心 — 生意管家终端（车间一体机 / 工人手持机）',
+  title: '下载中心 — 生意管家终端（Windows / Android 标准版 / 兼容版）',
   description:
-    '生意管家终端安装包下载：车间一体机 Windows 版与工人手持机 Android 版，含版本号、SHA-256 校验值与安装说明（未知来源安装、SmartScreen 提示、检查更新）。',
+    '生意管家终端安装包下载：Windows 一体机、Android 标准版（手持标签机 / 新一体机）与 Android 兼容版（老设备原生裁高），含版本号、SHA-256 校验值与选版、安装说明。',
 }
 
 const INSTALL_NOTES = [
@@ -29,7 +29,7 @@ const INSTALL_NOTES = [
   },
   {
     title: 'Android：允许安装未知来源应用',
-    body: '手持机不在任何应用市场发布，安装包直接从本页下载。下载后按系统提示为浏览器或文件管理器开启「安装未知来源应用」权限，再用系统安装器完成安装。',
+    body: '标准版与兼容版都不在应用市场发布，安装包直接从本页下载。下载后按系统提示为浏览器或文件管理器开启「安装未知来源应用」权限，再用系统安装器完成安装。',
   },
   {
     title: 'Android：点下载没反应？开浏览器存储权限',
@@ -48,10 +48,11 @@ const VERIFY_STEPS = [
 ]
 
 export default async function DownloadPage() {
-  // 两份清单并行读；任一份读不到只影响它自己的卡片（互不牵连）。
-  const [windows, android] = await Promise.all([
+  // 三份清单并行读；任一份读不到只影响它自己的卡片（互不牵连）。
+  const [windows, android, compat] = await Promise.all([
     loadTerminalRelease('windows'),
     loadTerminalRelease('android'),
+    loadTerminalCompatRelease(),
   ])
 
   return (
@@ -59,13 +60,13 @@ export default async function DownloadPage() {
       <PageHero
         kicker="下载中心"
         title="下载生意管家终端"
-        lead="车间一体机（Windows）与工人手持机（Android）的正式安装包在此下载。版本号、发布时间与校验值以本页显示为准；尚未发布的终端会明确标注，不以占位版本充数。"
-        chips={['Windows 10 / 11 一体机', 'Android 手持机', '官网直发 · 不上架应用市场']}
+        lead="车间一体机（Windows）、Android 标准版（H5 页面；手持标签机 / 新一体机）与 Android 兼容版（原生裁高；老设备专用）的正式安装包在此下载。版本号、发布时间与校验值以本页显示为准；尚未发布的终端会明确标注，不以占位版本充数。"
+        chips={['Windows 10 / 11 一体机', 'Android 标准版', 'Android 兼容版（老设备）', '官网直发 · 不上架应用市场']}
       />
 
       <section className="bg-white py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <TerminalDownloadPanel windows={windows} android={android} />
+          <TerminalDownloadPanel windows={windows} android={android} compat={compat} />
         </div>
       </section>
 

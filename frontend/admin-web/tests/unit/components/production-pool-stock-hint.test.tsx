@@ -1,6 +1,6 @@
 // case_ids: PR-081
 //
-// issue #7091（AI 裁定 A）：智能派单列表里**库存不足的行**必须在列表上预先看得出来 ——
+// issue #7091（AI 裁定 A）：批量派单列表里**库存不足的行**必须在列表上预先看得出来 ——
 // 服务端读面下发只读字段 `stockSatisfiable`，前端据此**禁用勾选** + 行内一句「库存不足，先入库」。
 //
 // 病灶（现场逐字）：14 单长得一模一样，点完「一键合并派单」才报「库存里没有能裁出它的批次」，
@@ -106,7 +106,7 @@ const PREVIEW = {
   poolingGainMeters: 0,
 }
 
-describe('#7091 智能派单 · 缺料行的不可勾选 + 行内提示', () => {
+describe('#7091 批量派单 · 缺料行的不可勾选 + 行内提示', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockGetBoard.mockResolvedValue(ok(board()))

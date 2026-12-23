@@ -58,7 +58,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
         if (annotation == null) {
             return true;
         }
-        requirePermission(annotation.value());
+        requirePermission(annotation.value(), annotation.legacy());
         return true;
     }
 
@@ -120,7 +120,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
     }
 
     Object doIntercept(ProceedingJoinPoint joinPoint, RequirePermission requirePermission) throws Throwable {
-        requirePermission(requirePermission.value());
+        requirePermission(requirePermission.value(), requirePermission.legacy());
 
         // 执行目标方法
         return joinPoint.proceed();
@@ -142,6 +142,17 @@ public class PermissionInterceptor implements HandlerInterceptor {
      * @param requiredPermission 需要的权限码（如 {@code order:refund}）
      */
     public void requirePermission(String requiredPermission) {
+        requirePermission(requiredPermission, new String[0]);
+    }
+
+    /**
+     * 同 {@link #requirePermission(String)}，但接受该端点的**旧码兼容集**
+     * （RBAC v2 / issue #10023 P1b；口径见 {@link PermissionMatcher}）。
+     *
+     * @param requiredPermission 新模型下的权限码
+     * @param legacy             该端点切换前生效的旧码（逐端点，不是整模块）
+     */
+    public void requirePermission(String requiredPermission, String[] legacy) {
         // 获取当前用户认证信息
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated()) {
@@ -173,7 +184,8 @@ public class PermissionInterceptor implements HandlerInterceptor {
                 (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
         String memoKey = null;
         if (requestAttributes != null) {
-            memoKey = getClass().getName() + ".checked." + userId + "." + requiredPermission;
+            memoKey = getClass().getName() + ".checked." + userId + "." + requiredPermission
+                    + "." + String.join(",", legacy == null ? new String[0] : legacy);
             if (Boolean.TRUE.equals(requestAttributes.getRequest().getAttribute(memoKey))) {
                 log.debug("权限检查复用本请求已通过的判定：用户 {} 权限 {}", userId, requiredPermission);
                 return;
@@ -185,7 +197,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
 
         // 检查是否拥有所需权限
         // admin 角色拥有所有权限（用 "*" 表示）
-        boolean hasPermission = userPermissions.contains("*") || userPermissions.contains(requiredPermission);
+        boolean hasPermission = PermissionMatcher.grants(userPermissions, requiredPermission, legacy);
 
         if (!hasPermission) {
             log.warn("权限检查失败：用户 {} 缺少权限 {}", userId, requiredPermission);

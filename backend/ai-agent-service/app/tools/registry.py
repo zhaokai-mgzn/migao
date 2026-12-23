@@ -687,7 +687,7 @@ def create_default_registry() -> ToolRegistry:
     from app.tools.role_manage import RoleManageTool
     from app.tools.dashboard_stats import DashboardStatsTool
     # 商品归因（issue #8157）：只读；权限码 = 订单列表读面 `order:list`（与端点同码）。
-    # 可达性由 persona 的 skill 工具集决定（黄金策 order；C 端一律不绑）。
+    # 可达性由 persona 的 skill 工具集决定（生意管家 order；C 端一律不绑）。
     from app.tools.sales_attribution import SalesAttributionTool
     from app.tools.finance_api import FinanceApiTool
     from app.tools.after_sales_manage import AfterSalesManageTool
@@ -725,7 +725,7 @@ def create_default_registry() -> ToolRegistry:
     from app.tools.operation_catalog_query import OperationCatalogQueryTool
     from app.tools.briefing_query import BriefingQueryTool
     from app.tools.craft_calc_config_query import CraftCalcConfigQueryTool
-    # 算料配置**写面**（issue #7514，用户 2026-10-23 裁定「黄金策要能支持算料配置的创建和变更」）：
+    # 算料配置**写面**（issue #7514，用户 2026-10-23 裁定「生意管家要能支持算料配置的创建和变更」）：
     # A 档可逆写（改单键/多键 + 逐键前后对照）—— `read_only=False` + `requires_confirmation=True`。
     from app.tools.craft_calc_config_update import CraftCalcConfigUpdateTool
     from app.tools.processing_order_set_query import ProcessingOrderSetQueryTool
@@ -738,7 +738,7 @@ def create_default_registry() -> ToolRegistry:
     # 导航类指引（issue #5989 · P1）：**纯本地**只读 —— 答案来自仓内登记表
     # `app/context/menu_navigator.py`（`config/menu.ts` 的镜像 + 显式登记的意图表），
     # **没有任何 admin-api 调用点** ⇒ 登记进 test_agent_permission_parity 的 `LOCAL_ONLY_TOOLS`。
-    # 可达性由 persona 的 skill 工具集决定（黄金策 general；C 端一律不绑 ⇒ 米宝零改动）。
+    # 可达性由 persona 的 skill 工具集决定（生意管家 general；C 端一律不绑 ⇒ 米宝零改动）。
     from app.tools.nav_guide import NavGuideTool
 
     registry = ToolRegistry()
@@ -747,10 +747,10 @@ def create_default_registry() -> ToolRegistry:
     registry.register(ProductSearchTool())
     registry.register(ProductDetailTool())
     # 营销海报（issue #7351）：只读、仅 B 端；可达性由 persona 的 skill 工具集决定
-    # （黄金策 product / general；C 端一律不绑）。
+    # （生意管家 product / general；C 端一律不绑）。
     registry.register(MarketingPosterTool())
     # 商品图生成（issue #7541）：只读、仅 B 端；可达性由 persona 的 skill 工具集决定
-    # （黄金策 product / general；C 端一律不绑）。
+    # （生意管家 product / general；C 端一律不绑）。
     registry.register(ProductImageGenerateTool())
     registry.register(KnowledgeSearchTool())
     registry.register(OrderQueryTool())
@@ -785,7 +785,7 @@ def create_default_registry() -> ToolRegistry:
     registry.register(ProductUpdateTool())
     # 批量更新（issue #5314 的 Agent 侧）：批量改价 / 批量库存调整 + 撤销，走冻结契约的
     # `/api/admin/agent/batches` 四个端点。注册表只决定「工具存在」；可达性由 persona 的
-    # skill 工具集决定（黄金策 product；C 端一律不绑 —— 批量写是商户员工能力）。
+    # skill 工具集决定（生意管家 product；C 端一律不绑 —— 批量写是商户员工能力）。
     registry.register(ProductBatchUpdateTool())
     # 定时任务（用户「预约」，issue #6486 包 2）：A 档可逆写第 4 条，绑在 reminder skill。
     registry.register(ScheduledTaskManageTool())
@@ -796,12 +796,12 @@ def create_default_registry() -> ToolRegistry:
     registry.register(CurtainCalcTool())
     # 生产进度 / 计件（issue #3996，M4-I）：消费 M4-G-2 冻结契约端点。
     # 注册表只决定「工具存在」；可达性由 persona 的 skill 工具集决定
-    # （生产进度：米宝 customer_order + 黄金策 order；计件：仅黄金策 order/staff，不对顾客开放）。
+    # （生产进度：米宝 customer_order + 生意管家 order；计件：仅生意管家 order/staff，不对顾客开放）。
     registry.register(ProductionProgressQueryTool())
     registry.register(PieceworkQueryTool())
     # 加工单过程明细（issue #4201）：工序实例（做到哪一步）+ 报工明细（谁报的/合格-返工-报废）
     # + 数量与计件合计。只读、仅 B 端（报工人与计件金额是车间/工资面）——
-    # 可达性由 persona 的 skill 工具集决定（黄金策 order/general）。
+    # 可达性由 persona 的 skill 工具集决定（生意管家 order/general）。
     registry.register(ProductionWorklogQueryTool())
     # 收款二维码查询（issue #4085 第 1 项，M3-F-3/#3990 的发射点）：只读、C 端专属
     # （allowed_roles=["customer"]），可达性仍由 persona 的 skill 工具集决定
@@ -810,10 +810,10 @@ def create_default_registry() -> ToolRegistry:
     # 批次账 / 省料度量只读查询（issue #5188；数据面 #5145 / #5158 / #5159）：四个端点
     # 全部挂 `@RequirePermission("product:list")` ⇒ 工具声明同一码（不加角色白名单）。
     # 只读、仅 B 端（批次成本与省料金额是内部口径）；可达性由 persona 的 skill 工具集决定
-    # （黄金策 general / product）。
+    # （生意管家 general / product）。
     registry.register(BatchStockQueryTool())
     # B 端只读模块覆盖（issue #5247）：同样只决定「工具存在」，可达性由 persona 的 skill 工具集
-    # 决定（黄金策 product / data / order；C 端一律不绑）。
+    # 决定（生意管家 product / data / order；C 端一律不绑）。
     registry.register(StockLedgerQueryTool())
     registry.register(InboundOrderQueryTool())
     registry.register(OperationCatalogQueryTool())
@@ -826,11 +826,11 @@ def create_default_registry() -> ToolRegistry:
     registry.register(CraftConfigQueryTool())
 
     # Agent 深通道（issue #5368 包 2）：可达性由 persona 的 skill 工具集决定
-    # （黄金策 product / order 各绑一条；C 端一律不绑 ⇒ 米宝零改动）。
+    # （生意管家 product / order 各绑一条；C 端一律不绑 ⇒ 米宝零改动）。
     registry.register(ImageRecognizeTool())
 
     # 导航类指引（issue #5989 · P1）：纯本地只读；可达性由 persona 的 skill 工具集决定
-    # （黄金策 general 兜底 —— 「这个功能在哪一页」没有专属意图，分类器可能落 general）。
+    # （生意管家 general 兜底 —— 「这个功能在哪一页」没有专属意图，分类器可能落 general）。
     registry.register(NavGuideTool())
 
     logger.info(f"Default registry created with {len(registry)} tools")

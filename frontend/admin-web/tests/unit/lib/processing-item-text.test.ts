@@ -11,6 +11,7 @@ import {
   formatProcessingQty,
   processingItemsOf,
   processingItemsText,
+  processingPaperColumn,
   processingPaperLine,
   processingPaperRows,
   specialOptionsTextOf,
@@ -144,7 +145,36 @@ describe('processingPaperRows / processingPaperLine：纸面行清单', () => {
     expect(processingPaperLine(undefined)).toBe('')
   })
 
-  it('单行形态：`加工项：… · 特殊选项：…`（窄纸面用）', () => {
-    expect(processingPaperLine(info)).toBe('加工项：定型、韩褶 各 6.3 · 特殊选项：拼2次-布')
+  it('特殊选项另起一行（issue #10004）：`加工项：…` / `特殊选项：…` 分行', () => {
+    expect(processingPaperLine(info)).toBe('加工项：定型、韩褶 各 6.3\n特殊选项：拼2次-布')
+    expect(processingPaperLine(info).split('\n')).toEqual([
+      '加工项：定型、韩褶 各 6.3',
+      '特殊选项：拼2次-布',
+    ])
+  })
+})
+
+describe('processingPaperColumn：报价单「加工项」列（issue #9981）', () => {
+  const info = {
+    processingItems: [
+      { name: '定型', quantity: 6.3 },
+      { name: '韩褶', quantity: 6.3 },
+    ],
+    specialOptions: ['拼2次-布'],
+  }
+
+  it('只留加工项名称，数量文案移除；特殊选项同格但另起一行（issue #10004）', () => {
+    expect(processingPaperColumn(info)).toBe('定型、韩褶\n特殊选项：拼2次-布')
+    expect(processingPaperColumn(info)).not.toContain('6.3')
+    expect(processingPaperColumn(info)).not.toContain('各')
+  })
+
+  it('单项 / 无名 / empty：空名丢弃，全都没有 ⇒ 空串', () => {
+    expect(processingPaperColumn({ processingItems: [{ name: '定型', quantity: 6 }] })).toBe('定型')
+    expect(processingPaperColumn({ processingItems: [{ name: ' ', quantity: 6 }] })).toBe('')
+    expect(processingPaperColumn(undefined)).toBe('')
+    expect(processingPaperColumn({})).toBe('')
+    // 只有特殊选项时也不补前导换行（不多出空行，issue #10004）
+    expect(processingPaperColumn({ specialOptions: ['接高-布'] })).toBe('特殊选项：接高-布')
   })
 })

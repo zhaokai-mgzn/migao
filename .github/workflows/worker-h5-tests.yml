@@ -1,7 +1,7 @@
 name: Worker H5 Tests
 
 # ── 为什么单独成一个 workflow（issue #4786，承接 #4765 的 D6）────────────────────
-# `frontend/worker-h5/` 是工人端 H5 第一切片（#4765，已随 `01e72187f` 合入 main）：
+# `frontend/bmini-app/report-h5/` 是工人端 H5 第一切片（#4765，已随 `01e72187f` 合入 main）：
 # **零依赖 + 零构建** —— 纯 ES module（`.mjs`）+ HTML/CSS，测试用 **Node 内置 `--test`**，
 # 不需要 `npm install`、不需要构建步骤。
 #
@@ -21,13 +21,13 @@ name: Worker H5 Tests
 #     「改坏全流水线」风险面因此为 0（`frontend/admin-web/**` 的既有过滤更不可能被弄坏）。
 #
 # ── 触发面（`paths:` = 本目录 + 它的两个跨目录输入 + 本 workflow 自身）──
-#   · `frontend/worker-h5/**` —— 被测对象。
+#   · `frontend/bmini-app/report-h5/**` —— 被测对象。
 #   · `frontend/admin-web/tailwind.config.ts` —— 调色板真值源（issue #7237 起工人端逐值对账它）。
 #   · `docs/testing/terminal-shell-capability-matrix.md` —— 壳差异矩阵判据的输入（issue #8609 C 包起
 #     `tests/worker-h5-8609-shell-matrix.test.mjs` 的元守卫 d 读它做文档同源）。
 #   · 本 workflow 自身 —— 否则「只改这条腿」的 PR 不会触发它 ⇒ 改坏了没有证据。
 #   ⚠️ 路径过滤同时解决「历史分支 / 该目录不存在时不许红」：目录不存在的 ref 上
-#      不可能有 PR 命中 `frontend/worker-h5/**` ⇒ 本 workflow 根本不触发 ⇒ 天然不会红。
+#      不可能有 PR 命中 `frontend/bmini-app/report-h5/**` ⇒ 本 workflow 根本不触发 ⇒ 天然不会红。
 #      另有一层显式存在性判断兜底（`workflow_dispatch` 可在任意 ref 上手动跑）：见
 #      `Verify test files exist` 步 —— 「没跑」必须长得像「没跑」，不能长得像「通过」。
 #
@@ -53,7 +53,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'frontend/worker-h5/**'
+      - 'frontend/bmini-app/report-h5/**'
       # 工人端调色板的**真值源**（issue #7237）：tests/worker-h5-theme-parity.test.mjs 逐值对账
       # 商家端 tailwind 的 primary/neutral/accent ⇒ 商家端改一阶，本腿必须重跑（否则漏面）。
       - 'frontend/admin-web/tailwind.config.ts'
@@ -99,7 +99,7 @@ jobs:
       - name: Verify test files exist
         id: detect
         run: |
-          if [ ! -d frontend/worker-h5/tests ]; then
+          if [ ! -d frontend/bmini-app/report-h5/tests ]; then
             # 🔴 fail-closed（issue #6144 §1-C2）：**pull_request 事件**下该目录不存在 =
             # 测试全没了（目录被删/改名）⇒ 必须红。旧形态是 `echo found=false` + `exit 0`
             # ⇒ 下游 `node --test` 步被 `if` 跳过 ⇒ **整腿静默绿**（"测试全没了"与
@@ -108,17 +108,17 @@ jobs:
             # 本来就可能不存在）⇒ 未跑必须长得像未跑，不能红出与被测代码无关的红。
             # 事件判定用现成的 `github.event_name`，**不新增触发面**。
             if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
-              echo "::error::frontend/worker-h5/tests/ 不存在，但本 workflow 由 pull_request 触发（paths 已命中 frontend/worker-h5/**）⇒ 测试用例整体消失，阻塞（不做「未跑即通过」的 fail-open）"
+              echo "::error::frontend/bmini-app/report-h5/tests/ 不存在，但本 workflow 由 pull_request 触发（paths 已命中 frontend/bmini-app/report-h5/**）⇒ 测试用例整体消失，阻塞（不做「未跑即通过」的 fail-open）"
               exit 1
             fi
-            echo "⏭️ frontend/worker-h5/tests/ 不存在（非 pull_request：历史 ref 的手动派发）—— 本腿**未跑**"
+            echo "⏭️ frontend/bmini-app/report-h5/tests/ 不存在（非 pull_request：历史 ref 的手动派发）—— 本腿**未跑**"
             echo "found=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           shopt -s nullglob
-          files=(frontend/worker-h5/tests/*.test.mjs)
+          files=(frontend/bmini-app/report-h5/tests/*.test.mjs)
           if [ ${#files[@]} -eq 0 ]; then
-            echo "::error::frontend/worker-h5/tests/ 存在但没有任何 *.test.mjs —— 测试被清空（死文件形态），阻塞"
+            echo "::error::frontend/bmini-app/report-h5/tests/ 存在但没有任何 *.test.mjs —— 测试被清空（死文件形态），阻塞"
             exit 1
           fi
           echo "✅ 发现 ${#files[@]} 个测试文件：${files[*]}"
@@ -128,4 +128,4 @@ jobs:
       #    改这里的命令前先看 tests/unit_ci_workflows/test_worker_h5_ci_wiring.py。
       - name: Run worker-h5 unit tests (node --test)
         if: steps.detect.outputs.found == 'true'
-        run: node --test frontend/worker-h5/tests/*.test.mjs
+        run: node --test frontend/bmini-app/report-h5/tests/*.test.mjs

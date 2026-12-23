@@ -19,8 +19,8 @@ export interface MerchantTab {
   route: string
 }
 
-import chatIcon from '../assets/tabbar/chat.png'
-import chatActiveIcon from '../assets/tabbar/chat-active.png'
+import chatIcon from '../assets/tabbar/robot-tab.png'
+import chatActiveIcon from '../assets/tabbar/robot-tab-active.png'
 import dashboardIcon from '../assets/tabbar/dashboard.png'
 import dashboardActiveIcon from '../assets/tabbar/dashboard-active.png'
 import sessionsIcon from '../assets/tabbar/sessions.png'

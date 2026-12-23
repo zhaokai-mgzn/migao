@@ -1,3 +1,6 @@
+@use "../../../styles/variables.scss" as *;
+
+// 会话详情（移动端，issue #9759/#9760）—— 2026-12-18（issue #10073）：色值 / 圆角 / 卡片边界统一走 `variables.scss`。
 .detail-page {
   display: flex;
   flex-direction: column;
@@ -6,7 +9,7 @@
   // 都会**加在** 100vh 之上把底部输入区顶出视口（聊天页实测 864/844）。本页实测 bottom == 视口底边
   // （inputBelowViewportPx = 0），补 border-box 是**同源口径**，不是「修了一个正在发生的遮挡」。
   box-sizing: border-box;
-  background: #faf7f2;
+  background: $bg-secondary;
 }
 
 .detail-header {
@@ -14,8 +17,9 @@
   align-items: center;
   justify-content: space-between;
   padding: 20px 24px;
-  background: #ffffff;
-  box-shadow: 0 1px 6px rgba(36, 31, 24, 0.08);
+  background: $bg-primary;
+  border-bottom: 1px solid $border-color;
+  box-shadow: $shadow-card;
 
   &__info {
     flex: 1;
@@ -25,7 +29,7 @@
   &__name {
     font-size: 32px;
     font-weight: 600;
-    color: #312c26;
+    color: $text-primary;
   }
 
   &__status {
@@ -33,15 +37,15 @@
     font-size: 24px;
 
     &--waiting {
-      color: #d97706;
+      color: $warning-color;
     }
 
     &--active {
-      color: #059669;
+      color: $success-color;
     }
 
     &--ended {
-      color: #b8aa94;
+      color: $text-secondary;
     }
   }
 
@@ -49,16 +53,18 @@
     display: block;
     margin-top: 6px;
     font-size: 24px;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__op {
     margin-left: 16px;
     flex-shrink: 0;
+    width: auto;
+    white-space: nowrap;
 
     &--end {
-      background: #dc2626;
-      color: #ffffff;
+      background: $error-color;
+      color: $bg-primary;
     }
   }
 }
@@ -75,9 +81,9 @@
   justify-content: center;
   height: 60vh;
 
-  > Text {
+  &__text {
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 }
 
@@ -99,7 +105,7 @@
 
     &__text {
       font-size: 24px;
-      color: #b8aa94;
+      color: $text-secondary;
       background: #f2ede5;
       padding: 6px 16px;
       border-radius: 10px;
@@ -109,26 +115,28 @@
   &__bubble {
     max-width: 70%;
     padding: 16px 20px;
-    border-radius: 16px;
-    background: #ffffff;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
+    background: $bg-primary;
 
     .msg--customer & {
       border-top-left-radius: 4px;
     }
 
     .msg--agent & {
-      background: #3a4e75;
+      border-color: $primary-color;
+      background: $primary-color;
       border-top-right-radius: 4px;
     }
   }
 
   &__text {
     font-size: 28px;
-    color: #312c26;
+    color: $text-primary;
     word-break: break-all;
 
     .msg--agent & {
-      color: #ffffff;
+      color: $bg-primary;
     }
   }
 
@@ -136,7 +144,11 @@
     display: block;
     margin-top: 6px;
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
+
+    .msg--agent & {
+      color: rgba($bg-primary, 0.78);
+    }
   }
 }
 
@@ -144,21 +156,31 @@
   display: flex;
   align-items: center;
   padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
-  background: #ffffff;
-  border-top: 1px solid #f2ede5;
+  background: $bg-primary;
+  border-top: 1px solid $border-color;
 
   &__field {
     flex: 1;
-    height: 72px;
-    background: #faf7f2;
-    border-radius: 12px;
+    min-width: 0;
+    height: 80px;
+    background: $bg-secondary;
+    border: 1px solid $border-color;
+    border-radius: $radius-md;
     padding: 0 20px;
     font-size: 26px;
+    color: $text-primary;
+    box-sizing: border-box;
   }
 
   &__send {
     margin-left: 16px;
     flex-shrink: 0;
+    width: auto;
+    white-space: nowrap;
+
+    &[disabled] {
+      color: $text-secondary;
+    }
   }
 }
 // 事前说明层（issue #9759）：企微 2/3/4 态 / 48h 额度 / 操作失败原因。
@@ -166,7 +188,7 @@
 // 坐席需要一眼分清「平台限制」「额度」「刚刚那步失败了」。
 .detail-notice {
   padding: 16px 24px;
-  border-bottom: 1px solid #f2ede5;
+  border-bottom: 1px solid $border-color;
 
   &__text {
     font-size: 24px;
@@ -193,7 +215,7 @@
     background: #fee2e2;
 
     .detail-notice__text {
-      color: #dc2626;
+      color: $error-color;
     }
   }
 }
@@ -213,7 +235,7 @@
   width: 360px;
   max-width: 100%;
   height: auto;
-  border-radius: 12px;
+  border-radius: $radius-md;
 }
 
 // widthFix 模式里 inner `<img>` 由 Taro 自己按 100% 宽撑开；这里只保证它是**块级**，
@@ -227,9 +249,61 @@
 
 .msg__image-fallback {
   font-size: 24px;
-  color: #b8aa94;
+  color: $text-secondary;
 
   .msg--agent & {
     color: rgba(255, 255, 255, 0.8);
   }
+}
+
+/* 快捷回复（issue #9760）：色值取本页既有色，过调色板白名单 */
+.detail-quick {
+  display: flex;
+  white-space: nowrap;
+  padding: 12px 16px 0;
+}
+.detail-quick__item {
+  display: inline-block;
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  margin-right: 12px;
+  font-size: 24px;
+  color: $text-primary;
+  background: $bg-secondary;
+  border: 1px solid $border-color;
+  border-radius: $radius-xl;
+  padding: 8px 20px;
+}
+
+/* 顾客档案（issue #9760）：色值取本页既有色，过调色板白名单 */
+.detail-customer {
+  margin: 12px 16px 0;
+  padding: 16px;
+  background: #ffffff;
+  border-radius: 16px;
+}
+.detail-customer__row {
+  display: flex;
+  align-items: center;
+}
+.detail-customer__label {
+  font-size: 24px;
+  color: #7e6f57;
+  margin-right: 12px;
+}
+.detail-customer__value {
+  flex: 1;
+  font-size: 26px;
+  color: #312c26;
+}
+.detail-customer__actions {
+  display: flex;
+}
+.detail-customer__panel {
+  margin-top: 12px;
+}
+.detail-customer__hint {
+  font-size: 24px;
+  color: #7e6f57;
 }

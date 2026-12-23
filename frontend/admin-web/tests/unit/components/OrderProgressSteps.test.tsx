@@ -128,6 +128,22 @@ describe('OrderProgressSteps', () => {
       expect(times.length).toBe(2)
     })
 
+    it('390 四步同排：步骤列 min-w-0，完整时间在窄屏隐藏、桌面显示（UI-03）', () => {
+      render(
+        <OrderProgressSteps
+          status="pending_shipment"
+          paidAt="2025-06-15T08:30:00Z"
+        />
+      )
+      const times = screen.getAllByText(fmt('2025-06-15T08:30:00Z'))
+      for (const time of times) {
+        expect(time.className).toContain('hidden')
+        expect(time.className).toContain('sm:block')
+      }
+      const step = screen.getByText('待发货').parentElement?.parentElement!
+      expect(step.className).toContain('min-w-0')
+    })
+
     it('keeps paidAt time on step 1 and step 2 when producing（与现状一致）', () => {
       const paidAt = '2025-06-15T08:30:00Z'
       render(

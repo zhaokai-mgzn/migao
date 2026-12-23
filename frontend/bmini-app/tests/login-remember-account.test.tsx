@@ -119,7 +119,16 @@ function switchTo(label: string): void {
   fireEvent.click(screen.getByText(label))
 }
 
+/** 审核整改 issue #10097：登录前必须主动勾选协议（本文件关注账号落盘，自动勾选以便走到提交） */
+function ensureAgreementChecked(): void {
+  const checkbox = document.querySelector('[data-testid="login-agreement-checkbox"]')
+  if (checkbox && checkbox.getAttribute('aria-checked') !== 'true') {
+    fireEvent.click(checkbox)
+  }
+}
+
 async function clickLogin(): Promise<void> {
+  ensureAgreementChecked()
   await act(async () => {
     fireEvent.click(screen.getByText('登录'))
   })

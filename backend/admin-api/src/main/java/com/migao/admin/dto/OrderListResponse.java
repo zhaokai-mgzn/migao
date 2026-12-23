@@ -64,6 +64,12 @@ public class OrderListResponse {
      */
     private String logisticsType;
 
+    /** 收款方式（V254，issue #10357）；NULL = 未采集（不猜）。 */
+    private String paymentMethod;
+
+    /** 银行转账（哪家银行）/ 其他（自定义说明）的备注（V254，issue #10357）；其余方式为 NULL。 */
+    private String paymentMethodRemark;
+
     /**
      * 总金额（商品小计 + 加工费）
      */
@@ -98,6 +104,15 @@ public class OrderListResponse {
      * 关闭/取消原因
      */
     private String closeReason;
+
+    /** 订单作废时刻（V250，issue #10182）；null = 未作废。 */
+    private OffsetDateTime voidedAt;
+
+    /** 订单作废人（users.id）。 */
+    private String voidedBy;
+
+    /** 订单作废原因。 */
+    private String voidReason;
 
     /**
      * 创建时间

@@ -117,7 +117,7 @@ class AfterSalesSourceContractTest extends BaseControllerTest {
     }
 
     @Test
-    @DisplayName("Agent BFF + X-Agent-Client: agent（黄金策 AI 建单）→ source=agent")
+    @DisplayName("Agent BFF + X-Agent-Client: agent（生意管家 AI 建单）→ source=agent")
     void agentBff_agent() throws Exception {
         when(afterSalesTicketService.createTicketForAgent(any(AgentAfterSalesCreateRequest.class),
                 eq(TEST_TENANT_ID), anyString(), anyString())).thenReturn(stubDetail());

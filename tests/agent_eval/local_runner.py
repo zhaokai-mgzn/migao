@@ -7586,8 +7586,8 @@ def is_customer_case(case) -> bool:
     （"声称查过而其实没查"家族）。
     故判据与**选择函数同源**：先看它是否被选进 C 端集，其次才回退看声明。
     """
-    # **只在本轮就是 C 端 run 时才有意义**：C端专属检查不应在黄金策 run 上生效
-    # （双端用例也会被黄金策 run 选中 → 不加这道闸就会对 B 端链路误报）。
+    # **只在本轮就是 C 端 run 时才有意义**：C端专属检查不应在生意管家 run 上生效
+    # （双端用例也会被生意管家 run 选中 → 不加这道闸就会对 B 端链路误报）。
     if PERSONA != "xiaobu":
         return False
     declared = str(getattr(case, "persona", "") or "").strip()
@@ -7607,7 +7607,7 @@ async def check_phone_provenance(token: str, case, results: list) -> list:
     比逐用例写 `db_verify[order_phone].expect_phone` 更结构性：**新增用例无需配置**
     就自动受保护。CH-010 的脏号码 `13800008000` 既不是用例给的 `13800138000`、
     也不是种子号码 → 本断言直接判红，不需要人肉审计 DB。
-    只对 C 端（xiaobu）生效：B 端黄金策给顾客建单时可能从客户档案取号（非用例提供），
+    只对 C 端（xiaobu）生效：B 端生意管家给顾客建单时可能从客户档案取号（非用例提供），
     全局套用会误报。
     """
     if not is_customer_case(case):

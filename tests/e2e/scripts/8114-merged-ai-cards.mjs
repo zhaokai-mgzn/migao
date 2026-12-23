@@ -1,6 +1,6 @@
 // case_ids: UI-003, UI-004, DA-005, DA-006, DA-007
 /**
- * #8114 真机复核脚本：合并后的「黄金策 · 今日经营」卡（速览 + 简报 → 一张卡）。
+ * #8114 真机复核脚本：合并后的「生意管家 · 今日经营」卡（速览 + 简报 → 一张卡）。
  *
  * 判据（真机面，与 `tests/unit/pages/dashboard-first-screen.test.tsx` 的机器判据互补）：
  *   ① 看板顶部**只有一张** AI 卡：`daily-business-card` 存在且**唯一**，旧速览条 `today-overview-bar`

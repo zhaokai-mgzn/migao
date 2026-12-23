@@ -10,7 +10,7 @@
 #    机制：nginx 终止 TLS 后以 **http** 回源（真实协议放在 `X-Forwarded-Proto: https`），
 #    Spring 默认**不看**这个头 ⇒ `request.isSecure()` 为假 ⇒ Spring Security 的 HSTS
 #    **一个字节都不发**。修法 = `server.forward-headers-strategy: framework`（同一单里改）。
-# 2. **P1-09 静态域零安全头**：`/w/`（工人端）、`/b/`（商家端）、`/download`（官网下载页）
+# 2. **P1-09 静态域零安全头**：`/b/report/`（工人端）、`/b/`（商家端）、`/download`（官网下载页）
 #    三条面**都没有** nosniff / HSTS / CSP。两个前端都把会话摆在 localStorage ⇒ 一次 XSS
 #    即可冒用**工人身份**报工 / 入库（涉钱）。
 #
@@ -21,7 +21,7 @@
 # | api 版本面（Spring 发 HSTS） | `{api}/api/version` | 200 + HSTS + nosniff |
 # | 商家后台登录页 | `{merchant}/login` | 200 + HSTS + nosniff |
 # | 官网下载页（审计点名的 `/download`） | `{site}/download` | 200 + HSTS + nosniff |
-# | 工人报工页 | `{app}/w/` | 200 + HSTS + nosniff + **CSP** |
+# | 工人报工页 | `{app}/b/report/` | 200 + HSTS + nosniff + **CSP** |
 # | 商家端 h5 | `{app}/b/` | 200 + HSTS + nosniff + **CSP** |
 # | 终端下载面（issue #8195） | `{app}/terminal/` | 301/404（面还没发布也算合格）**但头必须齐** |
 # | ai-agent 健康面（FastAPI，nginx 补头） | `{ai_api}/health` | 200 + HSTS + nosniff |
@@ -72,7 +72,7 @@ FACES="
 api-version|${API_BASE}/api/version|200|no
 merchant-login|${MERCHANT_BASE}/login|200|no
 site-download|${SITE_BASE}/download|200|no
-worker-h5|${APP_BASE}/w/|200|yes
+worker-h5|${APP_BASE}/b/report/|200|yes
 bmini-h5|${APP_BASE}/b/|200|yes
 terminal-download|${APP_BASE}/terminal/|200,301,404|no
 ai-agent-health|${AI_BASE}/health|200|no

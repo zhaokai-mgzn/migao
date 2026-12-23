@@ -380,9 +380,9 @@ export default function BusinessReportsSection({ refreshSeq = 0 }: BusinessRepor
 
       {loadError && <ListLoadError message={loadError} onRetry={load} testId="reports-load-error" />}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <PageCard>
-          <div className="flex items-baseline justify-between">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <PageCard className="min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-medium text-neutral-800">订单毛利</h2>
             <div className="flex items-center gap-3">
               <span className="text-xs text-neutral-500">收入 − 退款 − 面料 − 加工</span>
@@ -433,8 +433,8 @@ export default function BusinessReportsSection({ refreshSeq = 0 }: BusinessRepor
           )}
         </PageCard>
 
-        <PageCard>
-          <div className="flex items-baseline justify-between">
+        <PageCard className="min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-medium text-neutral-800">库存滞销</h2>
             <div className="flex items-center gap-3">
               <span className="text-xs text-neutral-500">
@@ -505,8 +505,8 @@ export default function BusinessReportsSection({ refreshSeq = 0 }: BusinessRepor
           )}
         </PageCard>
 
-        <PageCard>
-          <div className="flex items-baseline justify-between">
+        <PageCard className="min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-medium text-neutral-800">员工业绩</h2>
             <div className="flex items-center gap-3">
               <span className="text-xs text-neutral-500">按制单人归集</span>
@@ -553,8 +553,8 @@ export default function BusinessReportsSection({ refreshSeq = 0 }: BusinessRepor
           )}
         </PageCard>
 
-        <PageCard>
-          <div className="flex items-baseline justify-between">
+        <PageCard className="min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-medium text-neutral-800">质量成本</h2>
             <div className="flex items-center gap-3">
               <span className="text-xs text-neutral-500">返工 + 报废 + 赔付</span>
@@ -710,8 +710,8 @@ export default function BusinessReportsSection({ refreshSeq = 0 }: BusinessRepor
               </div>
         </PageCard>
 
-        <PageCard>
-          <div className="flex items-baseline justify-between">
+        <PageCard className="min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-medium text-neutral-800">应收账龄</h2>
             <div className="flex items-center gap-3">
               <span className="text-xs text-neutral-500">按客户账期分档</span>

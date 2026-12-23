@@ -70,7 +70,7 @@ class ProcessingOrderReadFaceTest {
 
         assertThat(resp.getId()).isEqualTo("po-1");
         assertThat(resp.getOrderNo()).isEqualTo("ORD-order-001");
-        assertThat(resp.getScanUrl()).isEqualTo("https://app.migaozn.com/o/SC-0001");
+        assertThat(resp.getScanUrl()).isEqualTo("https://app.migaozn.com/s/b/SC-0001");
         assertThat(owner.resolveCalls).isEqualTo(1);
     }
 
@@ -82,12 +82,12 @@ class ProcessingOrderReadFaceTest {
         when(orderMapper.selectById("order-001")).thenReturn(order("order-001"));
 
         assertThat(readFace.getDetail("po-1", TENANT).getScanUrl())
-                .isEqualTo("https://a.example.com/o/SC-0001");
+                .isEqualTo("https://a.example.com/s/b/SC-0001");
 
         owner.baseUrl = "https://b.example.com/";
         assertThat(readFace.getDetail("po-1", TENANT).getScanUrl())
                 .as("尾斜杠归一 + 换域名同批生效（拼装只此一份）")
-                .isEqualTo("https://b.example.com/o/SC-0001");
+                .isEqualTo("https://b.example.com/s/b/SC-0001");
     }
 
     @Test

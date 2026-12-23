@@ -33,7 +33,7 @@ issue #6828 把「工人端出现哪些页面」从**两层**（企业级 `worke
 
 - 判的是**结构面**（符号 / 文件 / 字符串 / 迁移语句在不在），不是行为面
   —— 「`/api/worker/me` 下发的页集对不对」由 Java 单测承担（`WorkerPagesTest` / `WorkerProfileControllerTest`）；
-- 扫描面只覆盖**源码与迁移**（`backend/admin-api/src`、`frontend/admin-web/src`、`frontend/worker-h5/src`、
+- 扫描面只覆盖**源码与迁移**（`backend/admin-api/src`、`frontend/admin-web/src`、`frontend/bmini-app/report-h5/src`、
   `db/init/schema.sql`、`db/migration/*.sql`）。`docs/` 与 `CHANGELOG.md` **不在射程**：
   它们是历史记载，本来就该写「曾经有过这一层」（否则后人读不懂改判）。
 - **符号判据只看代码行**（整行注释 / 单行块注释被剥掉，见 `_code_only`）：注释里追述这段历史
@@ -52,7 +52,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOTS = (
     REPO_ROOT / "backend" / "admin-api" / "src",
     REPO_ROOT / "frontend" / "admin-web" / "src",
-    REPO_ROOT / "frontend" / "worker-h5" / "src",
+    REPO_ROOT / "frontend" / "bmini-app" / "report-h5" / "src",
 )
 
 SCHEMA_SQL = REPO_ROOT / "backend" / "admin-api" / "src" / "main" / "resources" / "db" / "init" / "schema.sql"

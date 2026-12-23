@@ -68,11 +68,13 @@ describe('判据 ①：涉钱 / 带小数数量字段必须走共享原语（未
     expect(migratedFieldViolations(realFiles())).toEqual([])
   })
 
-  it('锚点清单不是空转：涉钱面 ≥ 10 个字段、数量面 ≥ 5 个字段，且都真在台账里被点名', () => {
+  // issue #10387：修改订单弹框（3 个涉钱 + 1 个数量锚点）整体删除、表单复用建单页
+  // ⇒ 台账随之缩短（10→8 / 5→4）；反空转下限同批下调，仍保证两个面非空。
+  it('锚点清单不是空转：涉钱面 ≥ 8 个字段、数量面 ≥ 4 个字段，且都真在台账里被点名', () => {
     const money = MIGRATED_FIELDS.filter((f) => f.kind === 'money')
     const quantity = MIGRATED_FIELDS.filter((f) => f.kind === 'quantity')
-    expect(money.length).toBeGreaterThanOrEqual(10)
-    expect(quantity.length).toBeGreaterThanOrEqual(5)
+    expect(money.length).toBeGreaterThanOrEqual(8)
+    expect(quantity.length).toBeGreaterThanOrEqual(4)
     // 去重：同一文件同一锚点只能登记一次（否则「命中 1 个标签」的判据会歧义）
     const keys = MIGRATED_FIELDS.map((f) => `${f.file}::${f.anchor}`)
     expect(new Set(keys).size).toBe(keys.length)

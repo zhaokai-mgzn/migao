@@ -61,7 +61,7 @@ PARITY_GUARD = REPO_ROOT / "tests" / "unit_ci_workflows" / "test_agent_permissio
 LEDGER_PATH = REPO_ROOT / "tests" / "unit_ci_workflows" / "admin_role_read_surface_ledger.json"
 
 #: `@RequirePermission("码")` 的**字面量**扫描（剥注释后扫；类级 / 方法级一视同仁）。
-_ANN_RE = re.compile(r'@RequirePermission\(\s*"([^"]+)"\s*\)')
+_ANN_RE = re.compile(r'@RequirePermission\(\s*(?:value\s*=\s*)?"([^"]+)"')  # RBAC v2：兼容 legacy 参数
 
 REGISTRATION_SERVICE = CONTROLLER_DIR.parent / "service" / "RegistrationService.java"
 PERMISSION_SERVICE = CONTROLLER_DIR.parent / "service" / "PermissionService.java"
@@ -70,7 +70,7 @@ PERMISSION_SERVICE = CONTROLLER_DIR.parent / "service" / "PermissionService.java
 #: 少一条（把注解摘回去 / 把端点改回无码）⇒ 红。
 ROLE_READ_ENDPOINTS: dict[str, str] = {
     "GET /api/admin/roles": "system:view",
-    "GET /api/admin/roles/all": "employee:list",
+    "GET /api/admin/roles/all": "employee:view",
     "GET /api/admin/roles/{}": "system:view",
 }
 
@@ -88,7 +88,7 @@ ROLE_READ_ENDPOINTS: dict[str, str] = {
 #: `test_agent_permission_parity.py::UNANNOTATED_ENDPOINTS`（逐条带理由 + 机械兜底
 #: `ImageRecognitionInterpretControllerTest`），此处只把**读数上限**跟到现值。
 #: 11 → 14（issue #6486 包 1，2026-10-07）：新增 `AgentScheduledTaskController` 的
-#: `POST/GET/DELETE /api/admin/agent/scheduled-tasks` —— 黄金策**定时提醒**的**自助**端点
+#: `POST/GET/DELETE /api/admin/agent/scheduled-tasks` —— 生意管家**定时提醒**的**自助**端点
 #: （商家给自己建/查/取消待办；收件人取自认证上下文，读写都只碰自己的行）⇒ 与既有
 #: `NotificationController` 的**自助**端点同款：**有意不加细粒度码**（加码等于把自助功能
 #: 锁给持码角色），已按本判据的报错提示登记进既有台账
@@ -344,7 +344,7 @@ class TestGuardDiscriminates:
         srcs = _mutate(
             _live_sources(),
             key,
-            '    @GetMapping("/all")\n    @RequirePermission("employee:list")',
+            '    @GetMapping("/all")\n    @RequirePermission(value = "employee:view", legacy = {"employee:list"})',
             '    @GetMapping("/all")',
         )
         problems = guard_problems(srcs)
@@ -365,11 +365,11 @@ class TestGuardDiscriminates:
         srcs = _mutate(
             _live_sources(),
             "com/migao/admin/controller/AdminRoleController.java",
-            '@RequirePermission("employee:list")',
-            '@RequirePermission("employee:lst")',
+            '@RequirePermission(value = "employee:view", legacy = {"employee:list"})',
+            '@RequirePermission(value = "employee:viev", legacy = {"employee:list"})',
         )
         problems = guard_problems(srcs)
-        assert any("employee:lst" in p for p in problems), problems
+        assert any("employee:viev" in p for p in problems), problems
 
     def test_readding_exempt_is_red(self):
         """坏形态 ⑤：把端点重新标成 `exempt`（有意放行面只许缩短）。"""
@@ -384,17 +384,17 @@ class TestGuardDiscriminates:
     def test_class_level_code_outside_catalog_is_red(self):
         """坏形态 ⑥（issue #7375 段 3 现场）：**类级**注解写了目录里不存在的码。
 
-        `PricingController` 曾写 `@RequirePermission("order:view")` —— 两处种子目录都没有这个码
-        ⇒ 报价与价格本端点对所有人恒 403，而判据 1~4（只裁 AdminRoleController）看不见它。
+        历史：`PricingController` 曾写 `@RequirePermission("order:view")`（届时目录无此码 ⇒ 恒 403）。
+        RBAC v2（issue #10023）起 `order:view` 已进目录 ⇒ 本判据改用仍不在目录的 `ghost:view`。
         """
         srcs = _mutate(
             _live_sources(),
             "com/migao/admin/controller/PricingController.java",
             '@RequirePermission("order:list")',
-            '@RequirePermission("order:view")',
+            '@RequirePermission("ghost:view")',
         )
         problems = guard_problems(srcs)
-        assert any("order:view" in p and "PricingController.java" in p for p in problems), problems
+        assert any("ghost:view" in p and "PricingController.java" in p for p in problems), problems
 
     def test_ghost_code_in_a_comment_is_not_red(self):
         """对照读数：幽灵码只写在**注释**里 ⇒ 不红（剥注释后扫，防「写个注记就红」）。"""

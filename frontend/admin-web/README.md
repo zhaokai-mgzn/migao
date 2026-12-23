@@ -6,7 +6,7 @@
 
 - Next.js 16 (App Router, React 19) + TypeScript + Tailwind CSS
 - Zustand（状态管理）+ Axios（HTTP 请求）
-- 黄金策 AI 助手（FloatingAssistant SSE 流式对话）
+- 生意管家 AI 助手（FloatingAssistant SSE 流式对话）
 
 ## 快速开始
 

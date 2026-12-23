@@ -219,6 +219,32 @@ class SecurityConfigTest {
     private com.migao.admin.mapper.PrintLogMapper printLogMapper;
 
     /**
+     * 生意管家打印站（V239/V240，issue #9871）：同上（本上下文排除 MyBatis 自动配置 ⇒
+     * mapper 必须顶替；未顶替整棵上下文起不来）。元守卫 =
+     * `tests/unit_ci_workflows/test_security_config_mapper_mocks.py`。
+     */
+    @MockBean
+    private com.migao.admin.mapper.PrintStationMapper printStationMapper;
+
+    @MockBean
+    private com.migao.admin.mapper.PrintStationPairCodeMapper printStationPairCodeMapper;
+
+    @MockBean
+    private com.migao.admin.mapper.PrintStationJobMapper printStationJobMapper;
+
+    /** 工序定义真值源两张表（V249，#10174 / #10181）：本上下文关闭 MyBatis 自动配置，必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationDefinitionMapper productionOperationDefinitionMapper;
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationDefinitionVersionMapper productionOperationDefinitionVersionMapper;
+
+    /** P2a 条件/特殊选项表（V252，#10206）：同因必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationConditionMapper productionOperationConditionMapper;
+    @MockBean
+    private com.migao.admin.mapper.ProductionOptionMapper productionSpecialOptionMapper;
+
+    /**
      * 微信客服媒体归档（issue #9200）：同上（本上下文排除 MyBatis 自动配置 ⇒ mapper 必须顶替；
      * 未顶替时**整棵上下文起不来**，实测 59 条全 ERROR）。
      */
@@ -540,6 +566,8 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.TenantMapper tenantMapper;
     @MockBean
+    private com.migao.admin.mapper.TenantDocHeaderMapper tenantDocHeaderMapper;
+    @MockBean
     private com.migao.admin.mapper.TicketNoteMapper ticketNoteMapper;
     @MockBean
     private com.migao.admin.mapper.TicketTimelineMapper ticketTimelineMapper;
@@ -627,6 +655,9 @@ class SecurityConfigTest {
 
     @MockBean
     private com.migao.admin.mapper.ProductionRouteTemplateMapper productionRouteTemplateMapper;
+    /** P2b（V253，#10207）：路线模板子表 mapper，本上下文关闭 MyBatis 自动配置 ⇒ 必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionRouteTemplateLinksMapper productionRouteTemplateStructureMapper;
 
     @MockBean
     private com.migao.admin.mapper.ProductionRouteRuleMapper productionRouteRuleMapper;
@@ -916,7 +947,7 @@ class SecurityConfigTest {
     // ======================== Service Token 透传商户员工 — 细粒度鉴权（issue #4105 F2）========================
     // 背景：ai-agent 调用 admin-api 始终带 X-Service-Token + X-Tenant-Id + X-User-Id，
     // ServiceTokenFilter 此前一律构造 role=service 的身份 ⇒ PermissionInterceptor.hasBypassRole()
-    // 直接放行，商户员工（受限岗位）能让黄金策执行自己无权执行的写操作，admin-api 完全无感。
+    // 直接放行，商户员工（受限岗位）能让生意管家执行自己无权执行的写操作，admin-api 完全无感。
     // 目标：X-User-Id 命中同租户商户员工时挂真实角色，交由 @RequirePermission 校验并返回 F1 的可执行 403。
 
     @Test
@@ -932,10 +963,10 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("PERMISSION_DENIED"))
-                .andExpect(jsonPath("$.error.message").value(containsString("product:list")))
+                .andExpect(jsonPath("$.error.message").value(containsString("product:view")))
                 .andExpect(jsonPath("$.error.details[0].field").value("requiredPermission"))
-                .andExpect(jsonPath("$.error.details[0].message").value("product:list"))
-                .andExpect(jsonPath("$.suggestion").value(containsString("product:list")))
+                .andExpect(jsonPath("$.error.details[0].message").value("product:view"))
+                .andExpect(jsonPath("$.suggestion").value(containsString("product:view")))
                 .andExpect(jsonPath("$.suggestion").value(containsString("不要重复调用同一工具")));
 
         // 负向控制（本用例的承重判据）：旧实现命中 service 旁路 ⇒ getUserPermissions 一次都不被调用、
@@ -1038,10 +1069,11 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("PERMISSION_DENIED"))
-                // 缺的必须是 order:refund（若 403 来自端点码 order:update，这里会变成 order:update ⇒ 本用例红）
+                // RBAC v2（issue #10023）：退款 action 的命令式复检与端点门槛码统一为 order:manage
+                // （旧码 order:refund 走 legacy 兼容集）
                 .andExpect(jsonPath("$.error.details[0].field").value("requiredPermission"))
-                .andExpect(jsonPath("$.error.details[0].message").value("order:refund"))
-                .andExpect(jsonPath("$.suggestion").value(containsString("order:refund")))
+                .andExpect(jsonPath("$.error.details[0].message").value("order:manage"))
+                .andExpect(jsonPath("$.suggestion").value(containsString("order:manage")))
                 .andExpect(jsonPath("$.suggestion").value(containsString("不要重复调用同一工具")));
 
         // 承重判据（负向控制）：退款**一次都不许**进服务层 —— 缺此断言时，
@@ -1086,7 +1118,7 @@ class SecurityConfigTest {
                         .content("{\"action\":\"update_status\",\"status\":\"confirmed\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.details[0].message").value("order:update"));
+                .andExpect(jsonPath("$.error.details[0].message").value("order:manage")); // RBAC v2：写面统一 order:manage
 
         // 负向控制：被拒的改单**一次都不许**进服务层
         verify(orderAgentFacade, never()).updateOrderForAgent(anyString(), any(), any());
@@ -1505,6 +1537,10 @@ class SecurityConfigTest {
     void processingOrderShortLinkIsPublic() throws Exception {
         mockMvc.perform(get("/o/ZZZZZZZZ"))
                 .andExpect(status().isNotFound());
+        // issue #10453：同一张纸的整单批量码路径 /s/b/... 也必须落在 permitAll 的 /s/** 下；
+        // 未知短码得 404（到达控制器）而不是 401（码等于没用）。
+        mockMvc.perform(get("/s/b/ZZZZZZZZ"))
+                .andExpect(status().isNotFound());
     }
 
     /**
@@ -1527,6 +1563,11 @@ class SecurityConfigTest {
                         .qrToken(partCode).shortCode(shortCode).deleted(0).build());
 
         mockMvc.perform(get("/o/" + shortCode))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/b/report/?t=" + partCode + "&tenant_id=7"))
+                .andExpect(content().string(""));
+        // issue #10453：微信 /s/ 规则下的整单批量裁剪码走 /s/b/{短码}；同一份解析、同一份 302。
+        mockMvc.perform(get("/s/b/" + shortCode))
                 .andExpect(status().isFound())
                 .andExpect(header().string("Location", "/b/report/?t=" + partCode + "&tenant_id=7"))
                 .andExpect(content().string(""));

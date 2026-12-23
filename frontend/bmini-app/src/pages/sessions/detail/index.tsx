@@ -3,9 +3,18 @@ import { View, Text, ScrollView, Input, Button, Image } from '@tarojs/components
 import Taro, { useRouter } from '@tarojs/taro'
 import {
   getAgentSessionDetail,
+  getKfAiMessages,
+  type KfAiMessageItem,
   assignAgentSession,
   sendAgentReply,
   endAgentSession,
+  returnKfSessionToAi,
+  getSessionCustomer,
+  listSessionCustomerCandidates,
+  bindSessionCustomer,
+  createSessionCustomer,
+  type AgentSessionCustomerView,
+  type KfCustomerCandidate,
   fetchKfImageDataUrl,
   type AgentSessionDetail,
   type AgentSessionMessage,
@@ -22,6 +31,7 @@ import {
   kfBlockedReason,
   kfBudgetLabel,
 } from '../../../utils/kfSessionStatus'
+import { KF_QUICK_REPLIES } from '../../../utils/kfQuickReplies'
 import './index.scss'
 
 /**
@@ -80,6 +90,9 @@ export default function SessionDetailPage() {
   useMerchantSurfaceGuard()
   const router = useRouter()
   const sessionId = router.params.id || ''
+  /** AI 档只读模式（issue #9760）：`kfId` 存在 ⇒ 不拉人工会话，只渲染只读对话。 */
+  const kfId = router.params.kfId || ''
+  const kfBand = router.params.band || 'ai'
 
   const [detail, setDetail] = useState<AgentSessionDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -88,12 +101,22 @@ export default function SessionDetailPage() {
   const [operating, setOperating] = useState(false)
   /** 操作失败的可读原因（横幅，不自动消失：坐席常常低头再抬头） */
   const [actionError, setActionError] = useState<string | null>(null)
+  /** 顾客档案（issue #9760）：stage=old 显示「老客户 · 姓名」；new 可关联 / 新建。 */
+  const [customerView, setCustomerView] = useState<AgentSessionCustomerView | null>(null)
+  const [customerMode, setCustomerMode] = useState<'none' | 'bind' | 'create'>('none')
+  const [customerKeyword, setCustomerKeyword] = useState('')
+  const [customerCandidates, setCustomerCandidates] = useState<KfCustomerCandidate[]>([])
+  const [customerNewName, setCustomerNewName] = useState('')
+  const [customerNewPhone, setCustomerNewPhone] = useState('')
+  const [customerBusy, setCustomerBusy] = useState(false)
   const scrollRef = useRef<any>(null)
 
   const load = useCallback(async () => {
     if (!sessionId) return
     const d = await getAgentSessionDetail(sessionId)
     if (d) setDetail(d)
+    const cv = await getSessionCustomer(sessionId)
+    if (cv) setCustomerView(cv)
     setLoading(false)
   }, [sessionId])
 
@@ -110,6 +133,56 @@ export default function SessionDetailPage() {
       setTimeout(() => scrollRef.current?.scrollIntoView?.({ block: 'end' }), 100)
     }
   }, [detail?.messages?.length])
+
+  /** 搜索可关联的已有顾客（必须有输入）。 */
+  const handleSearchCustomer = useCallback(async () => {
+    const kw = customerKeyword.trim()
+    if (!kw || customerBusy || !sessionId) return
+    setCustomerBusy(true)
+    try {
+      setCustomerCandidates(await listSessionCustomerCandidates(sessionId, kw))
+    } finally {
+      setCustomerBusy(false)
+    }
+  }, [customerKeyword, customerBusy, sessionId])
+
+  /** 关联已有顾客（写）→ 成功后回读（列表标题随之变化 = 老客户 · 姓名）。 */
+  const handleBindCustomer = useCallback(async (c: KfCustomerCandidate) => {
+    const cid = c.customerId || c.id || ''
+    if (!cid || customerBusy || !sessionId) return
+    setCustomerBusy(true)
+    const r = await bindSessionCustomer(sessionId, cid)
+    setCustomerBusy(false)
+    if (r.ok) {
+      Taro.showToast({ title: '已关联顾客', icon: 'success' })
+      setCustomerMode('none')
+      setCustomerCandidates([])
+      await load()
+    } else {
+      setActionError(r.message || '关联顾客失败，请重试')
+    }
+  }, [customerBusy, sessionId, load])
+
+  /** 新建顾客档案并绑定（写）。 */
+  const handleCreateCustomer = useCallback(async () => {
+    const name = customerNewName.trim()
+    if (!name || customerBusy || !sessionId) return
+    setCustomerBusy(true)
+    const r = await createSessionCustomer(sessionId, {
+      name,
+      ...(customerNewPhone.trim() ? { phone: customerNewPhone.trim() } : {}),
+    })
+    setCustomerBusy(false)
+    if (r.ok) {
+      Taro.showToast({ title: '已新建顾客档案', icon: 'success' })
+      setCustomerMode('none')
+      setCustomerNewName('')
+      setCustomerNewPhone('')
+      await load()
+    } else {
+      setActionError(r.message || '新建顾客档案失败，请重试')
+    }
+  }, [customerNewName, customerNewPhone, customerBusy, sessionId, load])
 
   // 接管会话：先取坐席身份（懒开通），再带 employeeId 分配给自己
   const handleAssign = useCallback(async () => {
@@ -141,6 +214,29 @@ export default function SessionDetailPage() {
       setActionError(result.message || '发送失败，请重试')
     }
   }, [replyText, sending, sessionId, load])
+
+  /** 交还智能客服（issue #9760）：参数是 KF 会话 id（`aiSessionId`），与 PC 同一端点、同一语义。 */
+  const handleReturnToAi = useCallback(() => {
+    const kfSessionId = detail?.aiSessionId
+    if (operating || !kfSessionId) return
+    Taro.showModal({
+      title: '交还智能客服',
+      content: '确认结束当前人工接待并交还给智能客服？',
+      success: async (res) => {
+        if (!res.confirm) return
+        setOperating(true)
+        setActionError(null)
+        const result = await returnKfSessionToAi(kfSessionId)
+        setOperating(false)
+        if (result.ok) {
+          Taro.showToast({ title: '已交还智能客服', icon: 'success' })
+          setTimeout(() => Taro.navigateBack(), 800)
+        } else {
+          setActionError(result.message || '交还失败，请稍后重试')
+        }
+      },
+    })
+  }, [operating, detail?.aiSessionId])
 
   // 结束会话
   const handleEnd = useCallback(() => {
@@ -201,12 +297,20 @@ export default function SessionDetailPage() {
     )
   }
 
+  if (kfId) {
+    return <KfAiReadOnly sessionId={kfId} band={kfBand} />
+  }
+
   return (
     <View className='detail-page'>
       {/* 会话头 */}
       <View className='detail-header'>
         <View className='detail-header__info'>
-          <Text className='detail-header__name'>{detail ? customerDisplayName(detail) : '匿名客户'}</Text>
+          <Text className='detail-header__name'>
+            {customerView?.stage === 'old' && customerView.name
+              ? customerView.name
+              : detail ? customerDisplayName(detail) : '匿名客户'}
+          </Text>
           {/* 🔴 模板串必须用**反引号**（issue #6666 判据 2）：写在单引号里 ⇒ 类名是字面量，
               `index.scss` 的 waiting/active/ended 三套配色**一次都不会生效**（且页面上看不出来）。 */}
           <Text className={`detail-header__status detail-header__status--${detail?.status}`}>
@@ -224,6 +328,17 @@ export default function SessionDetailPage() {
         {isAssigned && operable && (
           <Button className='detail-header__op detail-header__op--end' size='mini' loading={operating} onClick={handleEnd}>
             结束
+          </Button>
+        )}
+        {operable && detail?.aiSessionId && (
+          <Button
+            className='detail-header__op'
+            size='mini'
+            data-testid='seat-return-to-ai'
+            loading={operating}
+            onClick={handleReturnToAi}
+          >
+            交还 AI
           </Button>
         )}
       </View>
@@ -247,16 +362,115 @@ export default function SessionDetailPage() {
         </View>
       )}
 
+      {/* 顾客档案（issue #9760）：新客户 = 无档案；绑定后标题变「老客户 · 姓名」 */}
+      {detail && (
+        <View className='detail-customer' data-testid='customer-bar'>
+          <View className='detail-customer__row'>
+            <Text className='detail-customer__label'>顾客档案</Text>
+            <Text className='detail-customer__value' data-testid='customer-stage'>
+              {customerView?.stage === 'old'
+                ? `老客户 · ${customerView.name || '（未命名）'}`
+                : '新客户（未建档案）'}
+            </Text>
+            {customerView?.stage !== 'old' && (
+              <View className='detail-customer__actions'>
+                <Button
+                  size='mini'
+                  data-testid='customer-open-bind'
+                  onClick={() => { setCustomerMode('bind'); setCustomerCandidates([]) }}
+                >
+                  关联顾客
+                </Button>
+                <Button
+                  size='mini'
+                  data-testid='customer-open-create'
+                  onClick={() => setCustomerMode('create')}
+                >
+                  新建顾客
+                </Button>
+              </View>
+            )}
+          </View>
+
+          {customerMode === 'bind' && (
+            <View className='detail-customer__panel'>
+              <Input
+                className='detail-input__field'
+                data-testid='customer-keyword'
+                value={customerKeyword}
+                onInput={e => setCustomerKeyword(e.detail.value)}
+                placeholder='输入手机号或姓名搜索'
+                confirmType='search'
+                onConfirm={handleSearchCustomer}
+              />
+              <Button size='mini' loading={customerBusy} onClick={handleSearchCustomer}>搜索</Button>
+              {customerCandidates.map((c, idx) => (
+                <Button
+                  key={(c.customerId || c.id || '') + idx}
+                  size='mini'
+                  data-testid={`customer-candidate-${idx}`}
+                  onClick={() => handleBindCustomer(c)}
+                >
+                  {c.name || '未命名'} {c.phone || ''}
+                </Button>
+              ))}
+              {customerCandidates.length === 0 && (
+                <Text className='detail-customer__hint'>输入手机号或姓名后搜索，选一位关联</Text>
+              )}
+            </View>
+          )}
+
+          {customerMode === 'create' && (
+            <View className='detail-customer__panel'>
+              <Input
+                className='detail-input__field'
+                data-testid='customer-new-name'
+                value={customerNewName}
+                onInput={e => setCustomerNewName(e.detail.value)}
+                placeholder='顾客姓名'
+              />
+              <Input
+                className='detail-input__field'
+                data-testid='customer-new-phone'
+                value={customerNewPhone}
+                onInput={e => setCustomerNewPhone(e.detail.value)}
+                placeholder='手机号（可选）'
+              />
+              <Button size='mini' loading={customerBusy} disabled={!customerNewName.trim() ? true : undefined} onClick={handleCreateCustomer}>
+                保存
+              </Button>
+            </View>
+          )}
+        </View>
+      )}
+
       {/* 消息列表 */}
       <ScrollView scrollY className='detail-messages'>
         {loading ? (
-          <View className='detail-loading'><Text>加载会话中...</Text></View>
+          <View className='detail-loading'><Text className='detail-loading__text'>加载会话中...</Text></View>
         ) : !detail || detail.messages.length === 0 ? (
-          <View className='detail-loading'><Text>暂无消息</Text></View>
+          <View className='detail-loading'><Text className='detail-loading__text'>暂无消息</Text></View>
         ) : (
           detail.messages.map(renderMessage)
         )}
       </ScrollView>
+
+      {/* 快捷回复（issue #9760）：与 PC 同一套行业话术；点一下填进输入框（不直接发，可再改） */}
+      {canReply && (
+        <ScrollView scrollX className='detail-quick'>
+          {KF_QUICK_REPLIES.map((q) => (
+            <Button
+              key={q.title}
+              className='detail-quick__item'
+              size='mini'
+              data-testid={`quick-reply-${q.title}`}
+              onClick={() => setReplyText(q.content)}
+            >
+              {q.title}
+            </Button>
+          ))}
+        </ScrollView>
+      )}
 
       {/* 输入区 */}
       {canReply && (
@@ -269,11 +483,89 @@ export default function SessionDetailPage() {
             confirmType='send'
             onConfirm={handleSend}
           />
-          <Button className='detail-input__send' size='mini' loading={sending} disabled={!replyText.trim()} onClick={handleSend}>
+          <Button className='detail-input__send' size='mini' loading={sending} disabled={!replyText.trim() ? true : undefined} onClick={handleSend}>
             发送
           </Button>
         </View>
       )}
+    </View>
+  )
+}
+
+/**
+ * AI 档只读对话（issue #9760）：手机坐席此前完全看不到 state=2/3 的会话。
+ *
+ * <p>只读 — 顾客 / AI / 系统消息按角色上屏；**不渲染输入区**（本平台在 2/3 态本来就发不出）。
+ * 端点与 PC 工作台同一个（`/api/admin/kf/sessions/{id}/messages`）。</p>
+ */
+function KfAiReadOnly({ sessionId, band }: { sessionId: string; band: string }) {
+  const [messages, setMessages] = useState<KfAiMessageItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const scrollRef = useRef<any>(null)
+
+  const load = useCallback(async () => {
+    const list = await getKfAiMessages(sessionId)
+    setMessages(list)
+    setLoading(false)
+  }, [sessionId])
+
+  useEffect(() => {
+    load()
+    const timer = setInterval(load, 10000)
+    return () => clearInterval(timer)
+  }, [load])
+
+  useEffect(() => {
+    if (messages.length) {
+      setTimeout(() => scrollRef.current?.scrollIntoView?.({ block: 'end' }), 100)
+    }
+  }, [messages.length])
+
+  const badge = band === 'pool' ? '企微待接入' : band === 'wecom-human' ? '企微人工' : 'AI 接待中'
+
+  const roleLabel = (role: string) =>
+    role === 'user' ? '顾客' : role === 'assistant' ? 'AI' : role === 'system' ? '系统' : ''
+
+  return (
+    <View className='detail-page'>
+      <View className='detail-header'>
+        <View className='detail-header__info'>
+          <Text className='detail-header__name' data-testid='kf-ai-detail-name'>
+            会话 · {(sessionId || '').slice(-6)}
+          </Text>
+          <Text className='detail-header__status' data-testid='kf-ai-detail-band'>
+            {badge} · 只读
+          </Text>
+        </View>
+      </View>
+
+      <View className='detail-notice'>
+        <Text className='detail-notice__text'>
+          这轮由系统接待，手机端仅供查看；要接管或交还，请到电脑端在线接待工作台操作。
+        </Text>
+      </View>
+
+      <ScrollView scrollY className='detail-messages'>
+        {loading ? (
+          <View className='detail-loading'><Text className='detail-loading__text'>加载会话中...</Text></View>
+        ) : messages.length === 0 ? (
+          <View className='detail-loading'><Text className='detail-loading__text'>暂无消息</Text></View>
+        ) : (
+          messages.map((m, idx) => (
+            <View
+              key={`kf-${idx}`}
+              className={`msg ${m.role === 'user' ? 'msg--customer' : 'msg--agent'}`}
+              data-testid={`kf-ai-msg-${m.role}`}
+            >
+              <View className='msg__bubble'>
+                {roleLabel(m.role) ? <Text className='msg__role'>{roleLabel(m.role)}</Text> : null}
+                <Text className='msg__text'>{m.content}</Text>
+                <Text className='msg__time'>{formatMessageTime(m.createdAt || '')}</Text>
+              </View>
+            </View>
+          ))
+        )}
+      </ScrollView>
     </View>
   )
 }

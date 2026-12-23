@@ -356,6 +356,13 @@ def _get_audio_format(filename: str, content_type: Optional[str]) -> tuple[str, 
     if filename and filename.lower().endswith((".mp3", ".mpeg")):
         return "mp3", 16000
 
+    # 微信客服语音（issue #9557）：mime 常为 `audio/amr`、文件 `voice.amr` —— 必须把源格式给对
+    # （`_convert_to_wav` 的临时文件后缀跟着它；ffmpeg 再按内容解码成 16k mono wav）。
+    if content_type and "amr" in content_type:
+        return "amr", 8000
+    if filename and filename.lower().endswith(".amr"):
+        return "amr", 8000
+
     # 默认 WAV
     return "wav", 16000
 

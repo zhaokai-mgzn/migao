@@ -1,4 +1,4 @@
-// case_ids: CU-001, CU-010, UI-057, UI-058
+// case_ids: CU-001, CU-010, UI-057, UI-058, UI-166
 // 追加（issue #6669 第 4 条）：删标签二次确认 + 「最后互动」日期口径收敛到 DateTimeCell。
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -152,6 +152,7 @@ describe('CustomersPage', () => {
 
   it('should render search bar', async () => {
     render(<CustomersPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     // 🔴 2026-10-16（issue #7007）改判：客户页的筛选区由 `SearchBar`（自带 state）
     // 换成共享原语 `SearchPanel`（无状态，值由页面持有）⇒ 锚点从 `search-bar` 变为
     // 原语的 `search-area`。**同时保留一条更硬的**：三个筛选控件（关键词 / 渠道 / 会员等级）
@@ -173,6 +174,7 @@ describe('CustomersPage', () => {
   it('空态分流（issue #8040）：真没有客户 ⇒ 说清客户从哪来；筛选下为空 ⇒ 说清换个条件', async () => {
     mockGetCustomers.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
     render(<CustomersPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
 
     // ① 真为空：说清客户怎么来的（不再是裸「暂无数据」）
     const trulyEmpty = await screen.findByTestId('table-empty')
@@ -228,11 +230,27 @@ describe('CustomersPage', () => {
     })
   })
 
-  it('should render search fields', () => {
+  it('should render search fields', async () => {
     render(<CustomersPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     expect(screen.getByText('关键词')).toBeInTheDocument()
     expect(screen.getByText('来源渠道')).toBeInTheDocument()
     expect(screen.getByText('VIP 等级')).toBeInTheDocument()
+  })
+
+  it('页面根与筛选入口保留一屏高度链，摘要只读已提交条件（#10227）', async () => {
+    const { container } = render(<CustomersPage />)
+    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    const toggle = screen.getByTestId('search-panel-toggle')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(toggle)
+    await user.type(screen.getByPlaceholderText('客户名/手机号'), '张美丽')
+    await user.click(screen.getByRole('button', { name: '查询' }))
+    await user.click(toggle)
+    await waitFor(() =>
+      expect(screen.getByTestId('search-panel-summary').textContent).toContain('关键词：张美丽'),
+    )
   })
 
   /**

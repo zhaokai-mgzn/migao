@@ -165,7 +165,7 @@ describe('图片识别 · 字段 key 契约同步 (#5321)', () => {
     expect(keys.product).toEqual([
       'name', 'color', 'material', 'craft', 'door_width', 'price',
       // 2026-10-05（issue #6362）：「商品描述」文案 —— 识别的**第 7 格**，
-      // 落点是建品页既有富文本区（`description`），只允许由 `[黄金策解读]` 填值。
+      // 落点是建品页既有富文本区（`description`），只允许由 `[生意管家解读]` 填值。
       'description',
     ])
     expect(keys.order).toEqual([
@@ -181,6 +181,8 @@ describe('图片识别 · 字段 key 契约同步 (#5321)', () => {
       'open_count',
       'style',
       'processing_items',
+      // 2026-12-15（issue #9688 D-4）：图上写明的整单备注
+      'remark',
     ])
     const overlap = keys.product.filter((k) => keys.order.includes(k))
     expect(overlap).toEqual([])
@@ -212,7 +214,7 @@ describe('图片识别 · 字段 key 契约同步 (#5321)', () => {
       'color', 'craft', 'curtain_height', 'curtain_width', 'customer_address',
       'customer_name', 'customer_phone', 'description', 'door_width', 'function',
       'items', 'material', 'name', 'open_count', 'pattern', 'processing_items',
-      'quantity', 'sku_code', 'style', 'weight',
+      'quantity', 'remark', 'sku_code', 'style', 'weight',
     ])
     expect([...consumed].filter((k) => !known.has(k) && !declared.has(k))).toEqual([])
   })

@@ -16,19 +16,19 @@ import AccessDenied from '@/components/common/AccessDenied'
 // 后端仍会 403 拒绝无权限请求，此处仅优化体验避免空白/报错页）。
 // 顺序敏感：更具体的子路径放在前面。
 const ROUTE_PERMISSION_MAP: Array<{ prefix: string; code: string }> = [
-  { prefix: '/chat', code: 'agent:session' },
+  { prefix: '/chat', code: 'agent:session:view' },
   // issue #5977：`/agent-workspace` 子树（根 = 重定向占位页 / `sessions` = 会话监控 / `human-sessions`
   // = 在线接待）**整棵同域同一码** —— 该域（含 `/chat`）唯一的权限码就是 `agent:session`
   //（菜单节点「在线接待」的码 = `AgentSessionController` 的类级码）⇒ 一条**父前缀**覆盖三个路径，
   // 不必逐条登记（子路径与父前缀**同码**，故不触发判据 11① 的遮蔽）。
   // 此前只有 `/chat` 一项 ⇒ 销售（无 `agent:session`）直达 `/agent-workspace/human-sessions`
   // 不被 403 拦截（#5977 的现场形态）。
-  { prefix: '/agent-workspace', code: 'agent:session' },
+  { prefix: '/agent-workspace', code: 'agent:session:view' },
   // issue #5246：售后工单页是**读**页（建单/改状态是页内动作，后端按写码 order:refund 拦截）
   // ⇒ 页面守卫改用读码 after_sales:view，与 config/menu.ts 的节点码、后端 @RequirePermission 同源。
   { prefix: '/after-sales', code: 'after_sales:view' },
-  { prefix: '/orders', code: 'order:list' },
-  { prefix: '/products', code: 'product:list' },
+  { prefix: '/orders', code: 'order:view' },  // RBAC v2（#10023）：读码两态化；旧码由 usePermission 的别名兼容
+  { prefix: '/products', code: 'product:view' },
   // issue #5291：分类读端点改挂读码 `product:category:view` ⇒ 页面守卫同码
   //（增删改分类仍由后端 `product:category` 拦，前端不重复表达写权限）。
   { prefix: '/categories', code: 'product:category:view' },
@@ -38,7 +38,7 @@ const ROUTE_PERMISSION_MAP: Array<{ prefix: string; code: string }> = [
   // issue #4357：作业单唯一入口（作业看板）此前**没有**前端权限守卫，而它承接的
   // 原 /processing-orders 是有的 ⇒ 合并后守卫必须跟着入口走，否则等于砍掉既有护栏。
   // 🔴 issue #5291：生产域拆出**读**码 `production:view` ⇒ 作业看板 / 工艺配置 / 计件工资按读码；
-  // **智能派单 / 余料台账 / 省料看板仍是 `processing:manage`**（同组不同权）⇒ 更具体的子路径
+  // **批量派单 / 余料台账 / 省料看板仍是 `processing:manage`**（同组不同权）⇒ 更具体的子路径
   // 必须排在 `/production` 之前（前缀匹配先命中），否则会把它们一起收权。
   // issue #5699（P4）：与 menu.ts 的节点码同批收敛到页面读码（节点码 ≠ 页面读码 = 判据 12 的残留）。
   { prefix: '/production/pool', code: 'processing:view' },
@@ -99,7 +99,7 @@ const ROUTE_PERMISSION_MAP: Array<{ prefix: string; code: string }> = [
   { prefix: '/stocktakes', code: 'stock:view' },
   // 出库单（V194 / issue #7750 / 改码 issue #8087）：同上，`stock:view`
   { prefix: '/outbound-orders', code: 'stock:view' },
-  { prefix: '/employees', code: 'employee:list' },
+  { prefix: '/employees', code: 'employee:view' },
   // 🔴 2026-10-09（issue #6580）：`/settings/params`（原「参数总览」一级项）是**旧入口兼容**前缀
   // —— 该一级项已撤掉（内容回到 `/settings` 页内的配置域）⇒ 路由保留、守卫码取新入口的页面码。
   // ⚠️ 必须排在父前缀 `/settings` **之前**（`find()` + `startsWith`；否则它是永不命中的死条目 ⇒ 判据 11① 判红）。
@@ -111,6 +111,9 @@ const ROUTE_PERMISSION_MAP: Array<{ prefix: string; code: string }> = [
   // `tests/unit_ci_workflows/test_agent_permission_parity.py` 的 `MENU_READ_PARITY_RESIDUALS`。
   // 微信客服接入（issue #9230）：设置子页，无侧边栏节点；写/读 secret 属系统设置权限。
   { prefix: '/settings/wechat-kf', code: 'system:manage' },
+  // 打印站（issue #9871）：设置子页、无侧边栏节点，入口从 `/settings` 的「企业信息」域进入；
+  // 守卫码 `system:manage` 与打印站管理面端点同码。
+  { prefix: '/settings/print-stations', code: 'system:manage' },
   { prefix: '/settings', code: 'production:view' },
   // issue #5246：知识库页同理 —— 页面本身的守卫用读码 knowledge:view
   //（增删改/发布/归档等写动作由后端 knowledge:manage 拦截，前端不重复表达写权限）。
@@ -179,10 +182,10 @@ export default function DashboardLayout({
   }, [pathname])
 
   // 主动新手引导（issue #5989 · P2）：**首次进入某个已登记页面** ⇒ 递一轮「进页」事件，
-  // 黄金策在对话区主动发一条**导航提示**（在哪一页 / 这页能做什么）。
+  // 生意管家在对话区主动发一条**导航提示**（在哪一页 / 这页能做什么）。
   // 前端**不做任何判定**（哪一页能推、推什么、推几次：唯一真值在服务端
   // `backend/ai-agent-service/app/context/menu_navigator.py` + `app/api/chat.py`）；
-  // 服务端回静默流时这里什么都不渲染。`/chat` 是黄金策自己的会话页，不推。
+  // 服务端回静默流时这里什么都不渲染。`/chat` 是生意管家自己的会话页，不推。
   useEffect(() => {
     if (permissionDenied || pathname.startsWith('/chat')) return
     void useChatStore.getState().notifyPageEnter(pathname)
@@ -194,15 +197,21 @@ export default function DashboardLayout({
   }
 
   /**
-   * **整屏应用型**页面（issue #9793）：在线接待是「左列表 + 右对话 + 固定输入框」的工作台，
-   * 它的高度必须**夹在视口内**（消息区内部滚动），不能像列表页那样让窗口跟着内容长高。
+   * **整屏应用型**页面（issue #9793 / #10218）：
+   * - 在线接待（左列表 + 右对话 + 固定输入框）必须夹在视口内；
+   * - 列表页（issue #10218 起）：页面框架一屏、列表数据区内部滚动，屏幕越大数据区越高、可见行越多；
+   *   当前已接入售后、销售订单、商品管理（issue #10225）、客户管理、员工管理（issue #10227）、作业单、发货单（issue #10229）、审批中心、返工单（issue #10233）、质检记录、分类管理（issue #10235）、采购单、盘点单（issue #10237）、入库单（issue #10241）、出库单（issue #10243）。
    *
    * 为什么不能只改页面自己：布局外壳是 `min-h-screen`（**最小值**，不是定高）⇒ 内容比一屏高时
    * 外壳跟着长，页面根再怎么 `flex-1 min-h-0` 也解不出高度（实测 30 条消息时 `html` 高 2962px，
    * 输入框被顶到视口外 —— 正是用户报的「会话框没有固定高度」）。
-   * 因此只对这一条路由把外壳改成 `h-dvh + overflow-hidden`：其它页的窗口滚动行为一字不动。
+   * 因此只对下面这些路由把外壳改成 `h-dvh + overflow-hidden`：其它页的窗口滚动行为一字不动。
+   * 列表页用精确匹配：避免连带把 `/after-sales/[id]`、`/orders/new`、`/products/[id]`
+   * 等详情 / 表单页也变成整屏布局。新增一页时逐页加入并补该页几何判据。
    */
-  const isFullHeightPage = pathname.startsWith('/agent-workspace/human-sessions')
+  const isFullHeightPage =
+    pathname.startsWith('/agent-workspace/human-sessions') ||
+    ['/after-sales', '/orders', '/products', '/customers', '/employees', '/production', '/shipments', '/approvals', '/rework-orders', '/quality-inspections', '/categories', '/purchase-orders', '/stocktakes', '/inbound-orders', '/outbound-orders', '/stock-ledger', '/notifications', '/knowledge', '/price-books', '/finance', '/suppliers', '/production/remnants', '/roles', '/production/saving-board'].includes(pathname)
 
   return (
     <div className="min-h-screen bg-neutral-50">
@@ -219,19 +228,19 @@ export default function DashboardLayout({
       {mobileOpen && (
         <div
           data-testid="sidebar-mask"
-          className="fixed inset-0 z-[45] bg-black/45 lg:hidden"
+          className="fixed inset-0 z-[45] bg-black/45 xl:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
-      {/* 主内容区 —— ⚠️ 边距只在 lg+ 生效：小屏侧边栏是浮层，不占内容宽度（issue #5271） */}
+      {/* 主内容区 —— ⚠️ 边距只在 xl+ 生效：1024~1279 侧边栏是抽屉，不占内容宽度（issue #5271 / #10364） */}
       <div
         className={cn(
           'transition-all duration-300 flex flex-col',
-          // issue #9793：整屏工作台（在线接待）用 `h-dvh` 定高 + 隐藏窗口滚动；
+          // issue #9793 / #10218：整屏工作台 / 列表页用 `h-dvh` 定高 + 隐藏窗口滚动；
           // 其它页保持 `min-h-screen`（窗口随内容滚动，行为不变）。
           isFullHeightPage ? 'h-dvh overflow-hidden' : 'min-h-screen',
-          collapsed ? 'lg:ml-16' : 'lg:ml-60'
+          collapsed ? 'xl:ml-16' : 'xl:ml-60'
         )}
       >
         {/* 顶部 Header */}
@@ -260,7 +269,10 @@ export default function DashboardLayout({
             判据钉的是「**所有断点下**右侧安全区 ≥ FAB 宽度 + 16px」（见同页测试），别随手改小。 */}
         <main
           className={cn(
-            'flex-1 flex flex-col px-4 sm:px-6 pr-20 sm:pr-20 pt-4 sm:pt-6 pb-4 sm:pb-6',
+            // issue #10170：外壳内边距按「14 寸笔记本 + 浏览器 chrome ≈ 1440×700 可视区」收紧
+            // （垂直 24→12、左侧 24→16；右侧 80px 是 FAB 安全区，不动）
+            // ⇒ 第一步给所有页面多释出约 24px 高度，表单页再把默认态收进一屏。
+            'flex-1 flex flex-col px-3 sm:px-4 pr-20 sm:pr-20 pt-3 pb-3',
             isFullHeightPage && 'min-h-0',
           )}
         >

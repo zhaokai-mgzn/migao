@@ -1,13 +1,13 @@
 # case_ids: MC-021
-"""**B 端黄金策能力边界**的机械判据（issue #7040 重锚；沿革 = issue #5247 / #5302 / #5303）。
+"""**B 端生意管家能力边界**的机械判据（issue #7040 重锚；沿革 = issue #5247 / #5302 / #5303）。
 
 ## 🔴 本文件的第三次重锚：判据换了对象（2026-10-16 用户裁定「能力边界 终版」）
 
 权威口径 = **issue #5247 的最新评论「能力边界 终版」**（用户三条追加裁定后闭合），逐字要点：
 
-> 「对比商家后台观星台的功能，不支持创建商品和订单，**其他单据类的也不要支持创建**，
+> 「对比商家后台生意管家的功能，不支持创建商品和订单，**其他单据类的也不要支持创建**，
 > **只允许变更和查下分析类**」· 非单据对象创建「**都支持（只要不是单据）**」·
-> 删除/停用「**不包含（只能改，不能删）**」· 射程「**只在 B 端（黄金策）**」
+> 删除/停用「**不包含（只能改，不能删）**」· 射程「**只在 B 端（生意管家）**」
 
 | 类别 | 支持面 |
 |---|---|
@@ -212,7 +212,7 @@ A_TIER_REVERSIBLE_WRITES: frozenset = frozenset({
     "product_batch_update",  # 批量改价 / 批量库存调整 + revert 撤销（issue #5314）
     "scheduled_task_manage",  # 建 / 取消「到点提醒」待办（issue #6486 包 2）
     # 算料配置的**改单键/多键**（PUT /api/admin/production/craft-calc-config；只覆盖点名的键）
-    # —— issue #7514，用户 2026-10-23 裁定「黄金策要能支持算料配置的创建和变更」，
+    # —— issue #7514，用户 2026-10-23 裁定「生意管家要能支持算料配置的创建和变更」，
     # 语义 = 改单键/多键 + 逐键前后对照（不做整份编辑、不做重置默认）。
     "craft_calc_config_update",
 })
@@ -267,7 +267,7 @@ A_TIER_CLAIM_WORDS: dict[str, tuple[str, ...]] = {
 
 #: **变更**能力在能力文案里的**承诺词**（判据 6b 的扫描面）—— 按工具。
 #: 与判据 4 的闭词表互补：判据 4 管"别承诺做不到的"，判据 6b 管"做到了别不吭声"
-#: （接回了变更却在 greeting/capabilities 里一个字不提 ⇒ 商家不知道能找黄金策办 = 白接）。
+#: （接回了变更却在 greeting/capabilities 里一个字不提 ⇒ 商家不知道能找生意管家办 = 白接）。
 CHANGE_CLAIM_WORDS: dict[str, tuple[str, ...]] = {
     "notification_manage": ("标记已读", "标为已读", "全部已读"),
     # issue #8618：三条接回的变更能力必须在能力文案里如实说出来（接回了却不说 = 白接）。
@@ -906,7 +906,7 @@ def problems_a_tier_capability_parity(w: World) -> list[str]:
             out.append(
                 f"A 档工具 `{'/'.join(bound)}` 已绑回 B 端，但 `mibao.py` 的 greeting / "
                 f"capabilities 一个字都没提{words} ⇒ **反向能力谎报**"
-                "（商家不知道能找黄金策用这个能力；补回了却不说 = 白补）"
+                "（商家不知道能找生意管家用这个能力；补回了却不说 = 白补）"
             )
     # 判据 6b：**变更**能力的同一条双向一致（#7040 接线后新增的面）
     for tool, claim_words in sorted(CHANGE_CLAIM_WORDS.items()):
@@ -947,7 +947,7 @@ def problems_shared_tools_intact(w: World) -> list[str]:
 
 
 def problems_declared_persona_tools_are_controlled(w: World) -> list[str]:
-    """判据 7：**声明了黄金策 persona 的每个 skill**（含已解绑的孤儿）绑的工具必须
+    """判据 7：**声明了生意管家 persona 的每个 skill**（含已解绑的孤儿）绑的工具必须
     ∈ A 档白名单 ∪ 变更白名单 ∪ 只读，且 action 面不得含不可逆动作。
 
     与判据 1 的差别 = **射程**：判据 1 取「可达并集」（`skill_names` ∪ fallback），

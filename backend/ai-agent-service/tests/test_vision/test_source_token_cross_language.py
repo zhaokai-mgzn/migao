@@ -1,5 +1,5 @@
 # case_ids: PR-124
-"""`[黄金策解读]` 来源标记：**跨语言重复字面量**的同源守卫（issue #9306）。
+"""`[生意管家解读]` 来源标记：**跨语言重复字面量**的同源守卫（issue #9306）。
 
 ## 病（一类，不是一个）
 
@@ -33,7 +33,7 @@ FRONTEND_TS = REPO_ROOT / "frontend" / "admin-web" / "src" / "lib" / "agent-page
 #: 前端那枚常量的名字（读不到 ⇒ fail-loud，不静默通过）
 TS_CONST_NAME = "PAGE_FILL_SOURCE_INTERPRETED"
 
-#: 退役品牌名（`[黄金策解读]` 取代 `[米宝解读]`；旧 token 不保留 —— 它是 DTO 值、不落库）
+#: 退役品牌名（`[生意管家解读]` 取代 `[米宝解读]`；旧 token 不保留 —— 它是 DTO 值、不落库）
 RETIRED_BRAND = "米宝"
 
 

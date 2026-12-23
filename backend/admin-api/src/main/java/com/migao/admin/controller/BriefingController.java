@@ -83,12 +83,12 @@ public class BriefingController {
      *
      * <p><b>fire-and-forget 语义</b>：调用方（前端）不等待结果、失败不提示用户。
      * 因此这里对非法入参**不抛错**，只回 {@code recorded=false} ——
-     * 用户点的是「问黄金策」，不该因为一条内部埋点失败而失败。</p>
+     * 用户点的是「问生意管家」，不该因为一条内部埋点失败而失败。</p>
      *
      * <p>入参：{@code bizDate} / {@code itemKind}（todo|risk|suggestion）/ {@code title}（前端传原文，服务端只存 hash）/ {@code action}。</p>
      */
-    // 🔴 码是 `agent:chat`（=「唤出黄金策对话」，员工需授权），不是 `dashboard:view`：
-    // 「点『问黄金策』」在语义上就是唤出对话那个动作，能唤出的人才该产生这条记录。
+    // 🔴 码是 `agent:chat`（=「唤出生意管家对话」，员工需授权），不是 `dashboard:view`：
+    // 「点『问生意管家』」在语义上就是唤出对话那个动作，能唤出的人才该产生这条记录。
     // 用读码会让本端点落进 I4（写动作挂读码）台账 —— 那张表**只许缩短**，不认新增。
     @RequirePermission("agent:chat")
     @PostMapping("/actions")

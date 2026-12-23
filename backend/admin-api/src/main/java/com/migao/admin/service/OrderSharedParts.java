@@ -288,7 +288,7 @@ public class OrderSharedParts {
             item.setWidth(itemRequest.getWidth());
             item.setHeight(itemRequest.getHeight());
             item.setProcessingInfo(itemRequest.getProcessingInfo());
-            // 下单行要素落列（V63，issue #4362，S1）：两个采集端（C 端元元澄清清单 / B 端黄金策
+            // 下单行要素落列（V63，issue #4362，S1）：两个采集端（C 端元元澄清清单 / B 端生意管家
             // order_create）写入的 processing_info 顶层工艺规格键在此**物化**到 order_items 的列上。
             // 判在本方法（表单 / Agent / 程序化三条路径的**唯一共享入口**）才无死角；
             // 全部可空、不设必填校验（用户裁定「部位不是必填的」）⇒ 缺键就是缺。
@@ -631,6 +631,19 @@ public class OrderSharedParts {
      */
     void validateStockSufficientForRequest(OrderCreateRequest request, String actionLabel) {
         orderStockService.validateStockSufficientForRequest(request, actionLabel);
+    }
+
+    /**
+     * 内容编辑（issue #10387）：已扣过库存/销量的订单按旧明细回补，保存新明细后再扣回。
+     * 唯一实现点仍是 {@link OrderStockService}，本处只做转发（与上面的库存校验同口径）。
+     */
+    void restoreStockAndDecreaseSales(String orderId) {
+        orderStockService.restoreStockAndDecreaseSales(orderId);
+    }
+
+    /** 内容编辑（issue #10387）：按新明细扣减库存/增加销量（同确认付款口径）。 */
+    void deductStockAndIncreaseSales(String orderId) {
+        orderStockService.deductStockAndIncreaseSales(orderId);
     }
 
     /**

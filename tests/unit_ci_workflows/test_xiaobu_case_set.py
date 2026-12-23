@@ -583,7 +583,7 @@ class TestCaseInputsAreUtterances:
 
     # 描述性输入信号：以第三方/系统视角起手，或含「应…」断言式描述、API 路径
     _DESC = re.compile(
-        r"^(用户|顾客|商家|客户|平台|系统|AI|C 端|B 端|黄金策)"
+        r"^(用户|顾客|商家|客户|平台|系统|AI|C 端|B 端|生意管家)"
         r"|应(创建|返回|携带|能|有|使用|触发)"
         r"|→|\bPOST /|\bGET /"
     )
@@ -930,7 +930,7 @@ class TestRepeatUntilCases:
 
 
 # 本守卫**只作用于 C 端用例**（`persona: xiaobu`）。
-# 为什么不用"persona 为空"当 C 端：空 = **未声明/双端**，实测那批是黄金策流程用例
+# 为什么不用"persona 为空"当 C 端：空 = **未声明/双端**，实测那批是生意管家流程用例
 # （`cross_skill` / `compression` / `sku_select` / `create` 等标签，如 CR-002/CR-003/
 # DF-015/OR-008/OR-016）—— 它们的卡序列由 B 端自己的流程决定，套 C 端判据会误伤
 # （首版就是这么错的：5 条 B 端用例被当成"脆弱 C 端写用例"列进待迁移清单）。
@@ -950,7 +950,7 @@ class TestWriteCasesCanAnswerCards:
     把**用例缺陷伪装成模型波动**）。修法是 `repeat_until`（OR-021/CH-025 已迁）。
 
     作用域刻意收窄为 `persona == "xiaobu"`：空 persona 是**未声明/双端**，
-    实测那批是黄金策流程用例，套 C 端判据会误伤（首版即此错）。
+    实测那批是生意管家流程用例，套 C 端判据会误伤（首版即此错）。
     """
 
     def _cases(self):
