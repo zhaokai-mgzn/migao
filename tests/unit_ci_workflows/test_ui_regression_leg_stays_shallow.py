@@ -26,36 +26,46 @@ from __future__ import annotations
 import pathlib
 import re
 
+import yaml
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "pr-check.yml"
 SCRIPT = REPO_ROOT / "check-ui-regression.sh"
-JOB_NAME = "UI Regression Check"
 HISTORY_OPS = ("log", "rev-list", "blame", "describe", "shortlog")
+UI_STEP_NEEDLE = "check-ui-regression.sh --head"
 
 
-def _job_block(name: str) -> str:
-    """切出某个 job 的 YAML 片段（从其 `name:` 行到下一个顶层 job 之前）。"""
-    text = WORKFLOW.read_text(encoding="utf-8")
-    m = re.search(rf"^    name: {re.escape(name)}$", text, re.M)
-    assert m, f"pr-check.yml 里找不到 job `{name}`（约束类判据必须与被约束对象对齐）"
-    rest = text[m.start():]
-    nxt = re.search(r"^    name: ", rest[1:], re.M)
-    return rest[: nxt.start() + 1] if nxt else rest
+def _ui_regression_job() -> tuple[str, dict]:
+    """找到跑 UI 回归判据的 job（issue #9922 合流后它不再是独立 job ⇒ 按步找）。"""
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8")) or {}
+    for jid, job in (doc.get("jobs") or {}).items():
+        for step in job.get("steps") or []:
+            if UI_STEP_NEEDLE in str(step.get("run") or ""):
+                return jid, job
+    raise AssertionError(
+        f"pr-check.yml 里找不到跑 `{UI_STEP_NEEDLE}` 的 job（约束类判据必须与被约束对象对齐）"
+    )
 
 
 def test_ui_regression_checkout_is_not_full_history():
-    """全史克隆白花 10–14s，而这条腿预算只有 12s ⇒ 不许再出现 `fetch-depth: 0`。"""
-    block = _job_block(JOB_NAME)
-    # 只看**非注释**行：注释里说明「不要 fetch-depth: 0」是合法的（本 job 就有这样一段）
-    effective = "\n".join(
-        ln for ln in block.splitlines() if not ln.lstrip().startswith("#")
+    """全史克隆白花 10–14s（issue #9120）—— 除非同一个 job 里还有**真要历史**的腿。
+
+    合流后（issue #9922）UI 回归步住在 `scan-guards`，该 job 同时跑 gitleaks（`--log-opts`
+    要逐 commit 的 diff 内容）⇒ 全史是 gitleaks 的要求、不是 UI 步的；若未来 UI 步单独成 job
+    或移出，本判据仍要求它保持浅克隆。
+    """
+    jid, job = _ui_regression_job()
+    steps = [s for s in (job.get("steps") or []) if isinstance(s, dict)]
+    body = "\n".join(str(s.get("run") or "") for s in steps)
+    needs_history = "gitleaks detect" in body or "--log-opts" in body
+    if needs_history:
+        return
+    checkouts = [s for s in steps if str(s.get("uses") or "").startswith("actions/checkout")]
+    with_ = ((checkouts or [{}])[0].get("with") or {})
+    assert str(with_.get("fetch-depth")) != "0", (
+        f"`{jid}` 跑 UI 回归且没有需要历史的腿，却用了 `fetch-depth: 0` —— 白花 10–14s（issue #9120）。"
+        "若真需要历史：请在这个 job 的注释里写明**哪条判据**需要、以及它对预算的影响。"
     )
-    assert "fetch-depth: 0" not in effective, (
-        "`UI Regression Check` 又用上 `fetch-depth: 0` 了 —— 这条腿只 `git show` 两个 tip"
-        "（脚本自己 fetch origin/main），全史克隆实测白花 10–14s，直接把它顶出 12s 预算（issue #9120）。\n"
-        "若真需要历史：请在本 job 注释里写明**哪条判据**需要、以及它对预算的影响。"
-    )
-    assert "check-ui-regression.sh --head" in block, "job 里没有跑那个脚本 ⇒ 本判据的被约束对象变了"
 
 
 def test_ui_regression_script_needs_no_history():

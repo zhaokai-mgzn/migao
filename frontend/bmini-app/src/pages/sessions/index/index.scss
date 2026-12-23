@@ -1,16 +1,22 @@
+@use "../../../styles/variables.scss" as *;
+
+// 会话列表（移动端）—— 2026-12-18（issue #10073）：色值 / 卡片边界 / 圆角统一走 `variables.scss`；
+// 修掉无效 9 位 hex（`#ffffff1f0`）导致紧急头像与徽标背景不显示的问题。
 .sessions-page {
   min-height: 100vh;
   // 为浮层底栏留位（issue #6666 判据 1）：算式与 MerchantTabBar.scss 的条高逐字同源
   box-sizing: border-box;
   padding-bottom: calc(50PX + env(safe-area-inset-bottom));
-  background: #faf7f2;
+  background: $bg-secondary;
 }
 
 .sessions-stats {
   display: flex;
   margin: 20px 16px 0;
-  background: #ffffff;
-  border-radius: 16px;
+  background: $bg-primary;
+  border: 1px solid $border-color;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-card;
   padding: 24px 0;
 
   &__item {
@@ -23,17 +29,17 @@
   &__num {
     font-size: 44px;
     font-weight: 600;
-    color: #312c26;
+    color: $text-primary;
 
     &--danger {
-      color: #dc2626;
+      color: $error-color;
     }
   }
 
   &__label {
     margin-top: 6px;
     font-size: 26px;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 }
 
@@ -42,9 +48,9 @@
 
   &__title {
     display: block;
-    font-size: 28px;
+    font-size: 30px;
     font-weight: 600;
-    color: #312c26;
+    color: $text-primary;
     margin-bottom: 12px;
     padding-left: 4px;
   }
@@ -54,20 +60,24 @@
 .sessions-loading {
   padding: 40px 0;
   text-align: center;
-  background: #ffffff;
-  border-radius: 16px;
+  background: $bg-primary;
+  border: 1px solid $border-color;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-card;
 
-  > Text {
+  &__text {
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 }
 
 .session-item {
   display: flex;
   align-items: center;
-  background: #ffffff;
-  border-radius: 16px;
+  background: $bg-primary;
+  border: 1px solid $border-color;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-card;
   padding: 20px;
   margin-bottom: 12px;
 
@@ -75,19 +85,19 @@
     width: 72px;
     height: 72px;
     border-radius: 50%;
-    background: #eef2f8;
+    background: $primary-light;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 
     &--urgent {
-      background: #ffffff1f0;
+      background: #fef2f2;
     }
 
     &-text {
       font-size: 32px;
-      color: #3a4e75;
+      color: $primary-color;
     }
   }
 
@@ -102,28 +112,28 @@
   &__name {
     font-size: 28px;
     font-weight: 500;
-    color: #312c26;
+    color: $text-primary;
   }
 
   &__badge {
     margin-left: 8px;
     font-size: 24px;
-    color: #dc2626;
-    background: #ffffff1f0;
+    color: $error-color;
+    background: #fef2f2;
     padding: 2px 10px;
-    border-radius: 8px;
+    border-radius: $radius-sm;
   }
 
   &__reason {
     margin-top: 6px;
     font-size: 24px;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__time {
     margin-top: 6px;
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 
   &__action {
@@ -135,11 +145,51 @@
     font-size: 24px;
 
     &--waiting {
-      color: #d97706;
+      color: $warning-color;
     }
 
     &--active {
-      color: #059669;
+      color: $success-color;
     }
   }
+}
+/* 值班状态（issue #9760）：与队列统计卡同一视觉档；改为 token + 可点高度 88 设计 px。 */
+.sessions-seat {
+  display: flex;
+  align-items: center;
+  margin: 20px 16px 0;
+}
+.sessions-seat__label {
+  flex: 0 0 auto;
+  font-size: 26px;
+  color: $text-secondary;
+}
+.sessions-seat__btn {
+  flex: 1;
+  margin-left: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 88px;
+  padding: 0 16px;
+  border: 1px solid $border-color;
+  border-radius: $radius-md;
+  background: $bg-primary;
+  color: $text-primary;
+  font-size: 26px;
+  text-align: center;
+}
+.sessions-seat__btn[disabled] {
+  color: $text-primary;
+  opacity: 0.6;
+}
+.sessions-seat__btn--active {
+  background: $text-primary;
+  border-color: $text-primary;
+  color: $bg-primary;
+  font-weight: 600;
+}
+.sessions-seat__btn--active[disabled] {
+  color: $bg-primary;
 }

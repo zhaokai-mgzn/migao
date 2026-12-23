@@ -221,7 +221,7 @@ class AuthIntegrationTest {
                 .mobileSurfaces(List.of(
                         UserInfoResponse.MobileSurface.builder()
                                 .key("pool")
-                                .title("智能派单")
+                                .title("批量派单")
                                 .route("/pages/admin/pool/index")
                                 .build(),
                         UserInfoResponse.MobileSurface.builder()
@@ -257,7 +257,7 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.data.menus[0].key").value("dashboard"))
                 // 🔴 字段名 = 端侧依赖（bmini `MeResponse.mobileSurfaces`）：改名/改驼峰即端侧菜单全灭
                 .andExpect(jsonPath("$.data.mobileSurfaces[0].key").value("pool"))
-                .andExpect(jsonPath("$.data.mobileSurfaces[0].title").value("智能派单"))
+                .andExpect(jsonPath("$.data.mobileSurfaces[0].title").value("批量派单"))
                 .andExpect(jsonPath("$.data.mobileSurfaces[0].route").value("/pages/admin/pool/index"))
                 // 无独立页面的能力位：`route` **缺键**（不是 null、不是空串）—— 端侧据此只开页面内的块
                 .andExpect(jsonPath("$.data.mobileSurfaces[1].key").value("production-todos"))

@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * 「工序库 / 工序与部位单价」与「工艺路线（含路线规则）」两块功能体的**共享状态与写面**（issue #6585 P1）。
+ * 「工序库 / 工序单价」与「工艺路线（含路线规则）」两块功能体的**共享状态与写面**（issue #6585 P1）。
  *
  * ## 为什么有这个模块（而不是把逻辑留在板子里）
  *
@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { cuttingHeightApi, productionApi } from '@/lib/api'
+import { createOperationPosition, deleteOperationPosition } from '@/lib/api-operation-positions'
 // 就绪度判据的**单一真值**（issue #6573）：板子的五步体检卡与跨页主线**都调这里** ——
 // 同一个概念两个载体 = 同一屏两个互相矛盾的数（#5858 的实测形态）。本模块只借用「缺哪条基础路线」
 // 这一条判据，板子仍持有卡的文案（那属于呈现，不属于功能体）。
@@ -40,6 +41,7 @@ import type {
   OperationPosition,
   OperationPositionUpdateParams,
   OperationsCatalog,
+  ProductionOperationStatus,
   ProductionOperationUpdateParams,
   RouteRule,
   RouteRuleCreateParams,
@@ -49,13 +51,21 @@ import type {
   RoutingsResponse,
 } from '@/types'
 
+/**
+ * 管理面读到的目录项：在既有 `CatalogOperation` 上多一个 `status`（issue #9825）。
+ *
+ * 目录默认只回活跃行；本页用 `include_disabled=true` 取回停用行，才能显式标「已停用」并继续
+ * 启用/删除。类型只在管理面这一层扩展 —— `CatalogOperation` 的公共契约（工人端/Agent 共用）不动。
+ */
+type ManagedCatalogOperation = CatalogOperation & { status?: ProductionOperationStatus | null }
+
 /** 一格价目的两态（`unit_price=null` ⇒ `unpriced`；**绝不**回落 `¥0.00`） */
 export const cellState = (cell?: OperationPosition | null): 'unpriced' | 'priced' => {
   if (!cell) return 'unpriced'
   return cell.unit_price == null ? 'unpriced' : 'priced'
 }
 
-// ════════════════════════ 工序库 / 工序与部位单价 ════════════════════════
+// ════════════════════════ 工序库 / 工序单价 ════════════════════════
 
 export function useOperationFeature({ enabled = true }: { enabled?: boolean } = {}) {
   const [catalog, setCatalog] = useState<OperationsCatalog | null>(null)
@@ -79,6 +89,8 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
   const [editingVariantId, setEditingVariantId] = useState<string | null>(null)
   const [variantDraft, setVariantDraft] = useState({ group_name: '', unit: '' })
   const [variantBusy, setVariantBusy] = useState(false)
+  /** 补价目行（#9845）在飞状态 */
+  const [createRowBusy, setCreateRowBusy] = useState(false)
   const [variantReasons, setVariantReasons] = useState<{ id: string; items: string[] } | null>(null)
   const [confirmDeleteOpByName, setConfirmDeleteOpByName] = useState<string | null>(null)
   const [opLevelReasons, setOpLevelReasons] = useState<string[] | null>(null)
@@ -93,8 +105,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     trigger_kind: RouteRuleTriggerKind
     trigger_value: string
     action: 'insert' | 'remove'
-    after_operation: string
-  }>({ trigger_kind: 'option', trigger_value: '', action: 'insert', after_operation: '' })
+  }>({ trigger_kind: 'option', trigger_value: '', action: 'insert' })
   const [conditionReasons, setConditionReasons] = useState<string[]>([])
 
   const [editingRulePriceId, setEditingRulePriceId] = useState<string | number | null>(null)
@@ -103,7 +114,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
   const [rulePriceBusy, setRulePriceBusy] = useState(false)
 
   const [newOpOpen, setNewOpOpen] = useState(false)
-  const [newOp, setNewOp] = useState({ name: '', group_name: '', unit: '', unit_price: '' })
+  const [newOp, setNewOp] = useState({ name: '', group_name: '', unit: '米', unit_price: '' })
   const [newOpReasons, setNewOpReasons] = useState<string[]>([])
   const [qtyRuleNotice, setQtyRuleNotice] = useState<string | null>(null)
   const [newKind, setNewKind] = useState<'operation' | 'option'>('operation')
@@ -111,7 +122,6 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     trigger_value: '',
     customer_unit_price: '',
     operation: '',
-    after_operation: '',
   })
   const [newOptionReasons, setNewOptionReasons] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -121,7 +131,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     setError('')
     const [routingsRes, catalogRes, positionsRes, rulesRes, ruleOptionsRes] = await Promise.allSettled([
       productionApi.getRoutings(),
-      productionApi.getOperationsCatalog(),
+      productionApi.getOperationsCatalog(true),
       productionApi.getOperationPositions(),
       productionApi.getRouteRules(),
       productionApi.getRouteRuleOptions(),
@@ -174,17 +184,46 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     void load()
   }, [enabled, load])
 
-  const libraryOps = useMemo(() => (catalog?.groups ?? []).flatMap((g) => g.operations), [catalog])
+  /**
+   * 目录读面带回的行（issue #9825：`include_disabled=true` ⇒ 含停用行）。
+   * `libraryOps` 仍是**活跃**行（就绪度 / 孤儿 / 路线存在性沿用既有口径）；`allLibraryOps` 只用于
+   * 「认得出停用行」与抽屉寻址 —— 两套视图共用同一个读面，不另发一次请求。
+   */
+  const allLibraryOps = useMemo<ManagedCatalogOperation[]>(
+    () => (catalog?.groups ?? []).flatMap((g) => g.operations as ManagedCatalogOperation[]),
+    [catalog],
+  )
+  const libraryOps = useMemo(
+    () => allLibraryOps.filter((op) => op.status !== 'disabled'),
+    [allLibraryOps],
+  )
   const libraryByName = useMemo(() => {
     const m = new Map<string, CatalogOperation>()
     libraryOps.forEach((op) => m.set(op.name, op))
     return m
   }, [libraryOps])
-  const libraryById = useMemo(() => {
-    const m = new Map<string, CatalogOperation>()
-    libraryOps.forEach((op) => m.set(String(op.id), op))
+  const allLibraryByName = useMemo(() => {
+    const m = new Map<string, ManagedCatalogOperation>()
+    allLibraryOps.forEach((op) => m.set(op.name, op))
     return m
-  }, [libraryOps])
+  }, [allLibraryOps])
+  const allLibraryById = useMemo(() => {
+    const m = new Map<string, ManagedCatalogOperation>()
+    allLibraryOps.forEach((op) => m.set(String(op.id), op))
+    return m
+  }, [allLibraryOps])
+
+  /**
+   * 这道逻辑工序是否**整体**已停用：目录里有它、但没有一条活跃行。
+   * 同一逻辑名下只要还有一条活跃变体（布帘 / 纱帘），它就没停用 —— 不能只按任一停用行标「已停用」。
+   */
+  const isDisabled = useCallback(
+    (operation: string): boolean => {
+      const row = allLibraryByName.get(operation)
+      return row != null && row.status === 'disabled' && !libraryByName.has(operation)
+    },
+    [allLibraryByName, libraryByName],
+  )
 
   const orphanOps = useMemo(() => {
     const referenced = new Set(
@@ -192,6 +231,14 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     )
     return libraryOps.filter((op) => !referenced.has(String(op.id)))
   }, [matrix, libraryOps])
+
+  /** 停用且没有价目行的工序 —— 也要出现在表里（否则停用后它就彻底从页面上消失了，没法启用/删除）。 */
+  const disabledOrphanOps = useMemo(() => {
+    const referenced = new Set(
+      matrix.map((c) => c.variant_operation_id).filter((v): v is string => v != null).map(String),
+    )
+    return allLibraryOps.filter((op) => op.status === 'disabled' && !referenced.has(String(op.id)))
+  }, [matrix, allLibraryOps])
 
   const matrixRows = useMemo<MatrixRow[]>(
     () =>
@@ -224,7 +271,22 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     return rows
   }, [orphanOps, matrixRows])
 
-  const operationsRows = useMemo(() => [...matrixRows, ...orphanRows], [matrixRows, orphanRows])
+  const disabledOrphanRows = useMemo<MatrixRow[]>(() => {
+    const seen = new Set(orphanRows.map((r) => r.operation))
+    const rows: MatrixRow[] = []
+    disabledOrphanOps.forEach((op) => {
+      const name = op.name
+      if (!name || seen.has(name)) return
+      seen.add(name)
+      rows.push({ operation: name, cell: null, cells: new Map(), library: op })
+    })
+    return rows
+  }, [disabledOrphanOps, orphanRows])
+
+  const operationsRows = useMemo(
+    () => [...matrixRows, ...orphanRows, ...disabledOrphanRows],
+    [matrixRows, orphanRows, disabledOrphanRows],
+  )
 
   const distinctMeta = (
     row: { cells: Map<string, OperationPosition> },
@@ -275,8 +337,8 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
   )
 
   const unpricedCount = useMemo(
-    () => matrixRows.filter((r) => cellState(r.cell) === 'unpriced').length,
-    [matrixRows],
+    () => matrixRows.filter((r) => !isDisabled(r.operation) && cellState(r.cell) === 'unpriced').length,
+    [matrixRows, isDisabled],
   )
 
   const qtyRuleMissingOf = useCallback(
@@ -285,8 +347,8 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
   )
 
   const fallbackOpByName = useMemo(() => {
-    const m = new Map<string, { op: CatalogOperation; candidates: number }>()
-    libraryOps.forEach((op) => {
+    const m = new Map<string, { op: ManagedCatalogOperation; candidates: number }>()
+    allLibraryOps.forEach((op) => {
       const cur = m.get(op.name)
       if (cur) {
         cur.candidates += 1
@@ -295,17 +357,17 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
       m.set(op.name, { op, candidates: 1 })
     })
     return m
-  }, [libraryOps])
+  }, [allLibraryOps])
 
   const idsByName = useMemo(() => {
     const m = new Map<string, Set<string>>()
-    libraryOps.forEach((op) => {
+    allLibraryOps.forEach((op) => {
       const set = m.get(op.name) ?? new Set<string>()
       set.add(String(op.id))
       m.set(op.name, set)
     })
     return m
-  }, [libraryOps])
+  }, [allLibraryOps])
 
   const manageOpEntry = useMemo(
     () => (manageOp ? fallbackOpByName.get(manageOp) ?? null : null),
@@ -324,7 +386,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
         const fallback = explicit ? null : byName
         const id = explicit ?? (fallback ? String(fallback.id) : null)
         if (!id) return
-        const entry = libraryById.get(id)
+        const entry = allLibraryById.get(id)
         const foreign = !!explicit && entry != null && ownIds != null && !ownIds.has(String(explicit))
         const unlinked = !explicit || foreign
         if (byId.has(id)) return
@@ -339,16 +401,24 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
       })
       return [...byId.values()]
     },
-    [fallbackOpByName, idsByName, libraryById],
+    [fallbackOpByName, idsByName, allLibraryById],
   )
 
   const manageVariants = useMemo(() => (manageRow ? variantsOf(manageRow) : []), [manageRow, variantsOf])
   const manageUnlinked = useMemo(() => manageVariants.filter((v) => v.unlinked), [manageVariants])
 
   const manageTargetOp = useMemo(() => {
-    const v = manageVariants.find((x) => !x.foreign)
-    return (v ? libraryById.get(v.id) ?? null : null) ?? manageOpEntry?.op ?? null
-  }, [manageVariants, libraryById, manageOpEntry])
+    // 同一逻辑名可能有多条变体（布帘 / 纱帘）：优先拿**活跃**那条做抽屉目标 ——
+    // 只要还有活跃变体，这道工序就没停用，动作必须是「停用」而不是「启用」（issue #9825）。
+    const candidates = manageVariants
+      .filter((v) => !v.foreign)
+      .map((v) => allLibraryById.get(v.id) ?? null)
+      .filter((o): o is ManagedCatalogOperation => o != null)
+    const active = candidates.find((o) => o.status !== 'disabled')
+    if (active) return active
+    if (candidates.length > 0) return candidates[0]
+    return manageOpEntry?.op ?? null
+  }, [manageVariants, allLibraryById, manageOpEntry])
 
   const manageConditions = useMemo(
     () => (manageOp ? rules.filter((r) => r.operation === manageOp) : []),
@@ -356,21 +426,17 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
   )
 
   const routeList = useMemo(() => routings?.routings ?? [], [routings])
-  const anchorDefaultFor = (operation: string) => {
-    const seeded = rules.find(
-      (r) => r.operation === operation && r.action !== 'remove' && (r.after_operation ?? '') !== '',
-    )
-    if (seeded) return seeded.after_operation as string
-    const mainline = routeList.find((r) => r.is_default)?.mainline ?? []
-    const idx = mainline.indexOf(operation)
-    return idx > 0 ? mainline[idx - 1] : ''
-  }
 
   const deleteRuleTarget = useMemo(
     () => rules.find((r) => r.id === confirmDeleteRuleId) ?? null,
     [rules, confirmDeleteRuleId],
   )
   const opDeleteBlockerCells = useMemo(() => manageOpCells, [manageOpCells])
+  // issue #9847：删除工序会一并删掉引用它的活跃适用条件（issue #9851 起只按目标工序）
+  const opDeleteBlockerRules = useMemo(
+    () => (manageOp ? rules.filter((r) => r.operation === manageOp) : []),
+    [rules, manageOp],
+  )
   const deleteOpByNameTarget = useMemo(
     () =>
       confirmDeleteOpByName && manageTargetOp
@@ -383,8 +449,8 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     [deleteOpByNameTarget, manageOpCells],
   )
 
-  /** 就绪度卡第 ① 步的输入（issue #6585）：工序库读面非空（`catalog.total > 0`） */
-  const operationsReady = (catalog?.total ?? 0) > 0
+  /** 就绪度卡第 ① 步的输入（issue #6585）：工序库读面非空。口径 = **活跃**工序（#9825：停用行不算就绪） */
+  const operationsReady = libraryOps.length > 0
 
   // ── 写面 ──
 
@@ -401,7 +467,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     const reasons: string[] = []
     if (!name) reasons.push('请填写工序名称')
     if (newOp.unit_price.trim() === '' || Number.isNaN(price)) {
-      reasons.push('请输入有效单价（元/件·米·折）')
+      reasons.push('请输入有效单价（元/米·幅）')
     }
     if (reasons.length > 0) {
       setNewOpReasons(reasons)
@@ -420,7 +486,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
       setQtyRuleNotice(typeof hint === 'string' && hint.trim() !== '' ? hint : null)
       toast.success(`已新增工序「${name}」`)
       setNewOpOpen(false)
-      setNewOp({ name: '', group_name: '', unit: '', unit_price: '' })
+      setNewOp({ name: '', group_name: '', unit: '米', unit_price: '' })
       await load()
     } catch (e) {
       console.error(e)
@@ -450,14 +516,13 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
       operation: newOption.operation,
       customer_unit_price: Number(rawPrice),
     }
-    if (newOption.after_operation) payload.after_operation = newOption.after_operation
     setBusy(true)
     setNewOptionReasons([])
     try {
       await productionApi.createOptionRule(payload)
       toast.success('特殊选项已新增')
       setNewOpOpen(false)
-      setNewOption({ trigger_value: '', customer_unit_price: '', operation: '', after_operation: '' })
+      setNewOption({ trigger_value: '', customer_unit_price: '', operation: '' })
       await load()
     } catch (e) {
       console.error(e)
@@ -492,9 +557,6 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
       action: conditionDraft.action,
       operation: manageOp,
     }
-    if (conditionDraft.action === 'insert' && conditionDraft.after_operation) {
-      payload.after_operation = conditionDraft.after_operation
-    }
     if (conditionDraft.trigger_kind === 'position') {
       payload.position = trigger
     }
@@ -519,7 +581,6 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
       trigger_kind: 'option',
       trigger_value: '',
       action: 'insert',
-      after_operation: manageOp ? anchorDefaultFor(manageOp) : '',
     })
     setConditionReasons([])
     setConditionFormOpen(true)
@@ -589,8 +650,31 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     setCellReasons(null)
   }
 
-  const submitVariant = async (id: string, payload: ProductionOperationUpdateParams) => {
+  /**
+   * **残留价目行清理**（issue #9830 / #9837）：工序已从工序库删除、只剩这张单价行。
+   *
+   * 护栏不在前端：写面自己按读面同一把尺判（仍能解析到工序——含已停用——一律 422），
+   * 前端把 422 的逐条理由就地显示，**不**静默吞掉、也**不**自己再判一遍（那就是第二份口径）。
+   */
+  const removeOrphanCell = async (cell: OperationPosition | null) => {
+    if (!cell?.id) return
     setVariantBusy(true)
+    setOpLevelReasons(null)
+    try {
+      await deleteOperationPosition(String(cell.id))
+      toast.success('已清理这条残留单价行')
+      setManageOp(null)
+      await load()
+    } catch (e) {
+      console.error(e)
+      setOpLevelReasons(routingAdminGuardReasons(e))
+      if (!isErrorToastShown(e)) toast.error('清理失败')
+    } finally {
+      setVariantBusy(false)
+    }
+  }
+
+  const submitVariant = async (id: string, payload: ProductionOperationUpdateParams) => {    setVariantBusy(true)
     setVariantReasons(null)
     try {
       await productionApi.updateOperation(id, payload)
@@ -602,6 +686,25 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
       if (!isErrorToastShown(e)) toast.error('工序更新失败')
     } finally {
       setVariantBusy(false)
+    }
+  }
+
+  /**
+   * 给「工序库里在、没有任何价目行」的工序**补一行**（issue #9845）。
+   * 成功后 load()：行从「无价目行」变「未定价」，商家就地补价。失败把 422 逐条理由就地显示。
+   */
+  const createPriceRow = async (logicalName: string) => {
+    setCreateRowBusy(true)
+    setOpLevelReasons(null)
+    try {
+      await createOperationPosition({ logical_name: logicalName })
+      toast.success('已补上单价行 —— 请填计件单价')
+      await load()
+    } catch (e) {
+      setOpLevelReasons(routingAdminGuardReasons(e))
+      if (!isErrorToastShown(e)) toast.error('补单价行失败')
+    } finally {
+      setCreateRowBusy(false)
     }
   }
 
@@ -622,13 +725,10 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     setVariantBusy(true)
     setOpLevelReasons(null)
     try {
-      if (opDeleteBlockerCells.length > 0) {
-        await productionApi.deleteOperation(String(op.id), { detachPositions: true })
-        toast.success(`已设为不做并删除工序「${op.name}」`)
-      } else {
-        await productionApi.deleteOperation(String(op.id))
-        toast.success(`已删除工序「${op.name}」`)
-      }
+      // issue #9847：删除入口统一走一键端点（矩阵格设为不做 + 引用它的适用条件一并删），
+      // 前端不按自己的尺选路（避免与后端护栏「两把尺」⇒ 点删除必失败）。
+      await productionApi.deleteOperation(String(op.id), { detachPositions: true })
+      toast.success(`已删除工序「${op.name}」`)
       setConfirmDeleteOpByName(null)
       await load()
     } catch (e) {
@@ -649,6 +749,21 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     } catch (e) {
       setOpLevelReasons(routingAdminGuardReasons(e))
       if (!isErrorToastShown(e)) toast.error('停用失败')
+    } finally {
+      setVariantBusy(false)
+    }
+  }
+
+  const enableOpByName = async (op: CatalogOperation) => {
+    setVariantBusy(true)
+    setOpLevelReasons(null)
+    try {
+      await productionApi.updateOperation(op.id, { status: 'active' })
+      toast.success(`已启用工序「${op.name}」`)
+      await load()
+    } catch (e) {
+      setOpLevelReasons(routingAdminGuardReasons(e))
+      if (!isErrorToastShown(e)) toast.error('启用失败')
     } finally {
       setVariantBusy(false)
     }
@@ -718,11 +833,11 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     newOpOpen, setNewOpOpen, newOp, setNewOp, newOpReasons, setNewOpReasons, qtyRuleNotice, setQtyRuleNotice,
     newKind, setNewKind, newOption, setNewOption, newOptionReasons, setNewOptionReasons, busy,
     // 派生
-    libraryOps, libraryByName, libraryById, orphanOps, matrixRows, logicalOps, optionNames, orphanRows,
+    libraryOps, libraryByName, allLibraryById, allLibraryByName, orphanOps, matrixRows, logicalOps, optionNames, orphanRows,
     operationsRows, workshopGroups, visibleMatrixRows, visibleWorkshopGroups, unpricedCount,
     qtyRuleMissingOf, fallbackOpByName, idsByName, manageOpEntry, manageRow, manageOpCells, variantsOf,
-    manageVariants, manageUnlinked, manageTargetOp, manageConditions, routeList, anchorDefaultFor,
-    deleteRuleTarget, opDeleteBlockerCells, deleteOpByNameTarget, deleteOpByNameCells,
+    manageVariants, manageUnlinked, manageTargetOp, manageConditions, routeList,
+    deleteRuleTarget, opDeleteBlockerCells, opDeleteBlockerRules, deleteOpByNameTarget, deleteOpByNameCells,
     // 就绪度卡第 ① 步的输入
     operationsReady,
     /** 行尾元数据取值（价目行优先，无价目行时回落工序库那一行） */
@@ -732,8 +847,8 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     // 写面
     openCreateOperation, createOperation, createOptionRule, createCondition, openConditionForm,
     switchConditionKind, closeManage, openManageFor, cellKeyOf, submitCell, saveCellPrice,
-    cancelCellEdit, submitVariant, openDeleteOpByName, removeOpByName, disableOpByName, removeRule,
-    saveRulePrice, cancelRulePrice,
+    cancelCellEdit, submitVariant, removeOrphanCell, createPriceRow, createRowBusy, openDeleteOpByName, removeOpByName, disableOpByName, enableOpByName,
+    isDisabled, removeRule, saveRulePrice, cancelRulePrice,
   }
 }
 
@@ -946,15 +1061,6 @@ export function useRoutingsFeature({
   const missingSteps = draftSteps.filter((s) => s.missing)
 
   const defaultRoute = useMemo(() => routeList.find((r) => r.is_default) ?? null, [routeList])
-  const anchorDefaultFor = (operation: string) => {
-    const seeded = rules.find(
-      (r) => r.operation === operation && r.action !== 'remove' && (r.after_operation ?? '') !== '',
-    )
-    if (seeded) return seeded.after_operation as string
-    const mainline = defaultRoute?.mainline ?? []
-    const idx = mainline.indexOf(operation)
-    return idx > 0 ? mainline[idx - 1] : ''
-  }
 
   const openEditor = (routing: Routing) => {
     setEditing(routing)
@@ -978,22 +1084,12 @@ export function useRoutingsFeature({
     setLocalReason('')
   }
 
-  const move = (index: number, delta: -1 | 1) => {
-    setDraft((d) => {
-      const next = [...d]
-      const target = index + delta
-      if (target < 0 || target >= next.length) return d
-      ;[next[index], next[target]] = [next[target], next[index]]
-      return next
-    })
-  }
-
   const removeAt = (index: number) => setDraft((d) => d.filter((_, i) => i !== index))
 
   const saveSequence = async () => {
     if (!editing) return
     if (draft.length === 0) {
-      setLocalReason('主线不能为空：一条路线至少要有 1 道工序')
+      setLocalReason('路线至少要选 1 道工序')
       setReasons([])
       return
     }
@@ -1002,13 +1098,13 @@ export function useRoutingsFeature({
     setLocalReason('')
     try {
       await productionApi.updateRouting(editing.id, { mainline: draft })
-      toast.success('路线主线已保存')
+      toast.success('路线工序已保存')
       closeEditor()
       await load()
     } catch (e) {
       console.error(e)
       setReasons(routingGuardReasons(e))
-      if (!isErrorToastShown(e)) toast.error('路线主线保存失败')
+      if (!isErrorToastShown(e)) toast.error('路线工序保存失败')
     } finally {
       setSaving(false)
     }
@@ -1024,7 +1120,7 @@ export function useRoutingsFeature({
     try {
       const res = await productionApi.createRouting({ name })
       const created = res.data?.data as Routing | undefined
-      toast.success(`已新建路线「${name}」，请把工序排进主线`)
+      toast.success(`已新建路线「${name}」，请添加工序`)
       setNewRouteOpen(false)
       setNewRoute({ name: '' })
       await load()
@@ -1153,7 +1249,7 @@ export function useRoutingsFeature({
     [rules, confirmDeleteRuleId],
   )
 
-  /** 规则行的**取值域**（目标工序 / 锚点）—— 与价目表逻辑名同源，不新造第二份工序名清单 */
+  /** 规则行的**取值域**（目标工序）—— 与价目表逻辑名同源，不新造第二份工序名清单 */
   const logicalOps = useMemo(() => convergeByLogicalName(matrix).map((c) => c.operation), [matrix])
   const optionNames = useMemo(
     () => [...new Set(rules.filter((r) => r.trigger_kind === 'option').map((r) => r.trigger_value ?? ''))]
@@ -1182,10 +1278,6 @@ export function useRoutingsFeature({
       return
     }
     const payload: RouteRuleCreateParams = { trigger_kind: kind, trigger_value: trigger, action, operation }
-    if (action === 'insert') {
-      const anchor = anchorDefaultFor(operation)
-      if (anchor) payload.after_operation = anchor
-    }
     if (kind === 'position') payload.position = trigger
     setBusy(true)
     setOpReasons([])
@@ -1212,8 +1304,8 @@ export function useRoutingsFeature({
     rulePriceReasons, setRulePriceReasons, rulePriceBusy,
     newRouteOpen, setNewRouteOpen, newRoute, setNewRoute, busy,
     routeList, emptyShells, missingBaseRoutes, defaults,
-    defaultRoute, paletteOps, stepView, draftSteps, missingSteps, anchorDefaultFor,
-    openEditor, closeEditor, addFromPalette, move, removeAt, saveSequence, createRoute, openRename,
+    defaultRoute, paletteOps, stepView, draftSteps, missingSteps,
+    openEditor, closeEditor, addFromPalette, removeAt, saveSequence, createRoute, openRename,
     submitRename, runConfirm, deleteBlockReasons, removeRule, saveRulePrice, cancelRulePrice,
     deleteRuleTarget,
     // 适用条件（新增表单）

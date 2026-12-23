@@ -140,7 +140,7 @@ _ZERO_FILL_PATTERNS: tuple[tuple[str, str], ...] = (
 )
 
 #: `@RequirePermission("…")` —— 管理面方法必须带（值本身由 Java 判据钉住）
-_ANNOTATION_RE = re.compile(r"@RequirePermission\s*\(\s*\"([^\"]+)\"\s*\)")
+_ANNOTATION_RE = re.compile(r"@RequirePermission\s*\(\s*(?:value\s*=\s*)?\"([^\"]+)\"")  # RBAC v2：兼容 legacy 参数与 value= 写法
 #: 面声明里「未落」的条目必须写清去向（这条最容易被糊过去）
 _PENDING_MUST_MENTION = ("去向", "#")
 

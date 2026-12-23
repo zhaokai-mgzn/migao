@@ -1,5 +1,7 @@
 package com.migao.admin.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.SmsConfig;
 import com.migao.admin.time.BusinessClock;
 import com.aliyun.dysmsapi20170525.Client;
@@ -15,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 
 import java.time.Duration;
 import java.time.LocalTime;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
@@ -30,6 +33,9 @@ public class SmsService {
     private static final String LIMIT_KEY_PREFIX = "sms:limit:";
     private static final String DAILY_KEY_PREFIX = "sms:daily:";
     private static final String FAIL_KEY_PREFIX = "sms:fail:";
+
+    /** 模板变量 JSON 序列化（验证码 / 业务通知共用一份；避免手拼 JSON 被值里的引号打穿）。 */
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     /**
      * 测试阶段万能验证码，通过环境变量注入
@@ -143,28 +149,60 @@ public class SmsService {
      * 任一缺失即 fail-closed 抛错——生产环境配错时应当**显式失败**，而不是静默不发。</p>
      */
     private void sendRealSms(String phone, String code) {
+        sendTemplate(phone, smsConfig.getTemplateCode(), "{\"code\":\"" + code + "\"}");
+    }
+
+    /**
+     * 业务通知短信（issue #9889：发货单生成后告知客户）。
+     *
+     * <p>与验证码路的差别：**不写 Redis、不防刷、不走 {@code sms.bypass-code}**
+     * —— 通知短信没有「用万能码代替」的语义（bypass 只用于登录校验）。
+     * 失败即抛，由调用方决定 fail-soft 与否；发货通知的调用方
+     * {@link com.migao.admin.listener.ShipmentNoticeSmsListener} 会吞掉异常并留 incident 痕迹。</p>
+     *
+     * @param templateCode 该业务自己的模板码（与验证码模板不是同一个）
+     * @param params       模板变量（键名 = 阿里云模板里的 {@code ${xxx}}）
+     */
+    public void sendNotice(String phone, String templateCode, Map<String, String> params) {
+        if (isBlank(templateCode)) {
+            throw new IllegalStateException("通知短信模板未配置，已拒绝发送");
+        }
+        String paramJson;
+        try {
+            paramJson = JSON.writeValueAsString(params == null ? Map.of() : params);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("通知短信模板变量序列化失败：" + e.getMessage(), e);
+        }
+        sendTemplate(phone, templateCode, paramJson);
+    }
+
+    /**
+     * 短信发送的**唯一**落库点（验证码 / 业务通知共用）：配置不全即 fail-closed 抛错，
+     * 平台返回非 {@code OK} 也抛错 —— 生产配错时应当**显式失败**，而不是静默不发。
+     */
+    private void sendTemplate(String phone, String templateCode, String templateParamJson) {
         if (smsClient == null
                 || isBlank(smsConfig.getAccessKeyId())
                 || isBlank(smsConfig.getAccessKeySecret())
                 || isBlank(smsConfig.getSignName())
-                || isBlank(smsConfig.getTemplateCode())) {
+                || isBlank(templateCode)) {
             throw new IllegalStateException(
                     "短信服务未配置完整（需要 ALIYUN_SMS_ACCESS_KEY_ID/SECRET、ALIYUN_SMS_SIGN_NAME、"
-                            + "ALIYUN_SMS_TEMPLATE_CODE），已拒绝发送；开发环境请改用 SMS_BYPASS_CODE");
+                            + "短信模板码），已拒绝发送；开发环境请改用 SMS_BYPASS_CODE");
         }
         try {
             SendSmsRequest request = new SendSmsRequest()
                     .setPhoneNumbers(phone)
                     .setSignName(smsConfig.getSignName())
-                    .setTemplateCode(smsConfig.getTemplateCode())
-                    .setTemplateParam("{\"code\":\"" + code + "\"}");
+                    .setTemplateCode(templateCode)
+                    .setTemplateParam(templateParamJson);
             SendSmsResponse response = smsClient.sendSms(request);
             String respCode = response == null || response.getBody() == null ? null : response.getBody().getCode();
             if (!"OK".equals(respCode)) {
                 String msg = response == null || response.getBody() == null ? "无响应体" : response.getBody().getMessage();
                 throw new IllegalStateException("短信发送失败：code=" + respCode + "，message=" + msg);
             }
-            log.info("短信已提交至阿里云：phone={} template={}", maskPhone(phone), smsConfig.getTemplateCode());
+            log.info("短信已提交至阿里云：phone={} template={}", maskPhone(phone), templateCode);
         } catch (IllegalStateException e) {
             throw e;
         } catch (Exception e) {

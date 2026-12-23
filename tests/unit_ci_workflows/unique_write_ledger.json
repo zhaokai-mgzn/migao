@@ -81,6 +81,11 @@
       "table": "production_operations",
       "handling": "none"
     },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionTokens.java::mapper": {
+      "table": "processing_set_part_tokens",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/ProcessingSetPartTokenMapper.java",
+      "note": "issue #10438：专属件码读写助手；插入走 insertOptionIgnoreConflict（ON CONFLICT DO NOTHING），与 ProductionService 部位码同口径"
+    },
     "backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java::setPartTokenMapper": {
       "table": "processing_set_part_tokens",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/ProcessingSetPartTokenMapper.java"
@@ -256,6 +261,65 @@
       "table": "kf_customer_bindings",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/KfCustomerBindingMapper.java",
       "note": "issue #9574：身份绑定用 ON CONFLICT (tenant_id, open_kfid, external_userid) DO NOTHING 原子写，0 行 = 并发对手先绑，回读已有行后再判冲突。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/OrderImportWriter.java::orderMapper": {
+      "table": "orders",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/OrderImportWriter.java",
+      "note": "迁移历史订单（issue #9761）：写点在单张事务壳 OrderImportWriter 里（@Transactional 代理边界），冲突处理与 insert **同文件** —— catch DuplicateKeyException 后返回 false，由 OrderImportService 回读 (tenant_id, external_order_no) 判「并发下已有人导入」⇒ 该单按 SKIPPED 收敛，不冒泡 5xx；重跑同一份文件走先查后写 + 部分唯一索引兜底。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/OrderCreationService.java::orderMapper": {
+      "table": "orders",
+      "handling": "none",
+      "note": "存量写入点，因 issue #9761（V233）给 orders 加了部分唯一索引 uk_orders_tenant_external_order_no 才进入扫描面（此前 orders 的唯一性只有列级 UNIQUE(order_no)，本判据的解析面只认 CREATE UNIQUE INDEX）。**如实登记为缺口**：正常建单路径不写 external_order_no（NULL ⇒ 部分索引不参与），因此这根索引对本写入点不构成冲突面；真实残余 = order_no 生成器（随机 5 位 + 原子序列）撞号时无冲突映射，会冒泡 5xx。补法另开包（不在 #9761 射程内）。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationPositionCommandService.java::productionOperationPositionMapper": {
+      "table": "production_operation_positions",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationPositionCommandService.java"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationService.java::printStationMapper": {
+      "table": "print_stations",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationService.java",
+      "note": "issue #9871：配对时 insert 一台打印站（token_hash 唯一）；服务侧 catch DuplicateKeyException 转业务错误"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationService.java::pairCodeMapper": {
+      "table": "print_station_pair_codes",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationService.java",
+      "note": "issue #9871：生成配对码时 insert（code 唯一）；服务侧 catch DuplicateKeyException 重试/转错"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationJobService.java::jobMapper": {
+      "table": "print_station_jobs",
+      "handling": "none",
+      "note": "issue #9871：建任务 insert（print_token_hash 唯一，32 字节随机 ⇒ 2^-256），不做冲突映射"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java::definitionMapper": {
+      "table": "production_operation_definitions",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "note": "ensureDefinitions 对同名定义并发插入做 DuplicateKeyException 冲突映射（TENANT, name 唯一索引）"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java::legacyOperationMapper": {
+      "table": "production_operations",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "note": "insertLegacyMirror 对旧执行兼容镜像的唯一键冲突做 DuplicateKeyException 映射（同名旧行已存在即达标）"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java::specialOptionMapper": {
+      "table": "production_special_options",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "note": "sync 对同名特殊选项的稳定 id 并发插入做 DuplicateKeyException 映射（唯一索引 tenant_id+name）"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java::optionMapper": {
+      "table": "production_special_options",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "note": "issue #10393：开租补齐内置特殊选项时，先按名字查缺再插（稳定 id），并发插入撞唯一索引时 catch DuplicateKeyException 跳过"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java::craftMapper": {
+      "table": "production_crafts",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "note": "sync 为旧 craft 触发值补非默认工艺；稳定 id + DuplicateKeyException 冲突映射（tenant_id+name 部分唯一索引）"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/DocHeaderService.java::docHeaderMapper": {
+      "table": "tenant_doc_headers",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/TenantDocHeaderMapper.java",
+      "note": "issue #10373：单据抬头唯一性 = 部分唯一索引 uk_tenant_doc_headers_default（每租户至多一条默认）。惰性补齐走原子 insertDefaultIfAbsent（ON CONFLICT DO NOTHING，按影响行数判首次）；服务侧 create/update/删除提升另对 DuplicateKeyException 做 422 冲突映射（并发设默认 ⇒ 让商家刷新重试，不冒泡 500）"
     }
   }
 }

@@ -80,7 +80,7 @@ public class FinishedGoodsController {
      * POST /api/admin/warehouse-locations
      */
     @PostMapping("/warehouse-locations")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<WarehouseLocationView> createLocation(
             @RequestBody WarehouseLocationCreateRequest request) {
         Long tenantId = TenantContext.getTenantId();
@@ -94,7 +94,7 @@ public class FinishedGoodsController {
      * POST /api/admin/warehouse-locations/batch
      */
     @PostMapping("/warehouse-locations/batch")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<WarehouseLocationBatchCreateResult> batchCreateLocations(
             @RequestBody WarehouseLocationBatchCreateRequest request) {
         Long tenantId = TenantContext.getTenantId();
@@ -109,7 +109,7 @@ public class FinishedGoodsController {
      */
     @TenantOwnedResource("warehouse-location")
     @PatchMapping("/warehouse-locations/{id}")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<WarehouseLocationView> updateLocation(
             @PathVariable Long id,
             @RequestBody WarehouseLocationUpdateRequest request) {
@@ -123,7 +123,7 @@ public class FinishedGoodsController {
      * DELETE /api/admin/warehouse-locations/{id}
      */
     @DeleteMapping("/warehouse-locations/{id}")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<Void> deleteLocation(@PathVariable Long id) {
         Long tenantId = TenantContext.getTenantId();
         log.info("[仓位] 删除请求 | tenant={} id={}", tenantId, id);

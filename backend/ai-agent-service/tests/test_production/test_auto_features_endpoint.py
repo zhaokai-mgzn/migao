@@ -128,7 +128,8 @@ class TestDoorWidthNoLongerGates:
 
     def test_door_width_still_reaches_the_notices(self, client):
         """反向自证（不是空断言）：门幅**仍在**读面里（`notices` 的几何矛盾提示要它）。"""
-        data = _data(client, {"width": 1.6, "height": 2.6, "fabric_width": 2.8,
+        # 2.8 + 0.03 = 2.83 > 2.8（默认卷边 0.03，issue #9861）⇒ 几何矛盾提示仍在
+        data = _data(client, {"width": 1.6, "height": 2.8, "fabric_width": 2.8,
                               "cutting_mode": FIXED_HEIGHT})
         assert [n["kind"] for n in data["notices"]] == ["cutting-mode-conflict"]
 

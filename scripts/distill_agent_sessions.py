@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""distill_agent_sessions — 从黄金策（B 端 `mibao`）会话里离线抽取「口径候选」（issue #8175 P1a）。
+"""distill_agent_sessions — 从生意管家（B 端 `mibao`）会话里离线抽取「口径候选」（issue #8175 P1a）。
 
 ## 为什么需要它
 
-现成的 `KnowledgeDistillService` 读的是 `agent_sessions`（**人工客服**会话），而黄金策的 AI 会话
+现成的 `KnowledgeDistillService` 读的是 `agent_sessions`（**人工客服**会话），而生意管家的 AI 会话
 在 `sessions` / `session_messages`（`agent_type = 'mibao'`）—— **结构上不在蒸馏面内**。
 P1a 先**不接线**：用一个人工导出的小样本，验证「能不能从 B 端会话里抽出值得记的口径」，
 零运行时风险；候选落库 / 运行时触发留给 P1b。

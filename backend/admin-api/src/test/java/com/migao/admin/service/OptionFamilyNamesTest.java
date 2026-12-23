@@ -4,6 +4,10 @@ package com.migao.admin.service;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -109,5 +113,41 @@ class OptionFamilyNamesTest {
         assertThat(OptionFamilyNames.isFamilyName("绑带")).isTrue();
         assertThat(OptionFamilyNames.isFamilyName("布绑带")).isTrue();
         assertThat(OptionFamilyNames.isFamilyName("纱绑带")).isTrue();
+    }
+
+    /**
+     * 🔴 **类级元守卫（issue #10013）**：路线条件的 `option` 命中**只许**走族匹配这一份实现。
+     *
+     * <p>为什么需要它：同一个「规则值 vs 订单值」判定有三个消费面（裁高条件 / 路线条件 /
+     * 条件工序编织），各写一份逐字比对时，商家的语义名条件会在**其中一面**静默失效 ——
+     * 而那种失效没有任何东西会红（工序只是少一道，与「本来就没配」长得一样）。</p>
+     *
+     * <p>判据（双向，防「改成注释也算」与「空跑」）：</p>
+     * <ol>
+     *   <li>两个消费面都必须**引用** {@code OptionFamilyNames.ruleMatchesAny}（正锚点）；</li>
+     *   <li>两个消费面都**不得**出现逐字比对形态 {@code options.contains(rule.getTriggerValue())}
+     *       （反锚点 —— 改回逐字比对 ⇒ 本条红）。</li>
+     * </ol>
+     */
+    @Test
+    @DisplayName("类级守卫（#10013）：路线条件的选项命中只许走 OptionFamilyNames（不得回到逐字比对）")
+    void routeOptionConditionMustUseTheFamilyMatcher() throws IOException {
+        Path root = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
+        while (root != null && !Files.exists(root.resolve("backend/admin-api"))) {
+            root = root.getParent();
+        }
+        assertThat(root).as("必须能定位仓库根（backend/admin-api）").isNotNull();
+        Path serviceDir = root.resolve("backend/admin-api/src/main/java/com/migao/admin/service");
+
+        for (String file : List.of("ProcessingRouteResolver.java", "ProcessingOperationWeaver.java")) {
+            String source = Files.readString(serviceDir.resolve(file));
+            assertThat(source)
+                    .as("%s 必须引用 OptionFamilyNames#ruleMatchesAny（族匹配的唯一实现）", file)
+                    .contains("OptionFamilyNames.ruleMatchesAny");
+            assertThat(source)
+                    .as("%s 不得回到逐字比对 options.contains(rule.getTriggerValue())"
+                            + "（商家配的语义名条件会静默失效）", file)
+                    .doesNotContain("options.contains(rule.getTriggerValue())");
+        }
     }
 }

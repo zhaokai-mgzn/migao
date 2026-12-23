@@ -73,7 +73,7 @@ class TestLastHumanHasImage:
 
         history3 = [
             HumanMessage(content="你好"),  # 旧消息，纯文本
-            AIMessage(content="您好！我是黄金策..."),
+            AIMessage(content="您好！我是生意管家..."),
             HumanMessage(content=[
                 {"type": "text", "text": "你能识别图片中的信息吗"},
                 {"type": "image_url", "image_url": {"url": "https://example.com/b.png"}},
@@ -94,7 +94,7 @@ class TestRouteByIntentMultimodal:
         return {
             "messages": [
                 HumanMessage(content="你好，请介绍一下你自己"),
-                AIMessage(content="您好！我是黄金策..."),
+                AIMessage(content="您好！我是生意管家..."),
                 HumanMessage(content=[
                     {"type": "text", "text": "你能识别图片中的信息吗"},
                     {"type": "image_url", "image_url": {"url": "https://example.com/image.png"}},

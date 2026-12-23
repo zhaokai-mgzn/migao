@@ -18,7 +18,7 @@
  *
  * ## 入口在**哪个应用**里都可以登记（跨应用入口也是一条真入口）
  *
- * `frontend/bmini-app`（h5 产物落在 `app.migaozn.com/b/`）与 `frontend/worker-h5`
+ * `frontend/bmini-app`（h5 产物落在 `app.migaozn.com/b/`）与 `frontend/bmini-app/report-h5`
  * （零依赖纯静态，落在 `app.migaozn.com/w/`）**同源同静态根**。**issue #7879 起**：纸上的码
  * （`/s/` `/o/`）302 到 `/b/`、报工面在 bmini ⇒ 工人**扫码落地的入口**也在 `/b/`（`src/app.tsx`），
  * `/w/` 只作兼容期直连（`/w/` 页头那两条入库入口已于 2026-10-10 撤除，见台账里 #6635 的说明）。
@@ -36,6 +36,7 @@
  *    可达性由系统（微信 / Taro h5 的 tabbar）提供，不是谁"跳"过去的。
  */
 import {
+  CUT_BATCH_PAGE_ROUTE,
   CUT_CALC_PAGE_ROUTE,
   CUT_PLAN_PAGE_ROUTE,
   INBOUND_PAGE_ROUTE,
@@ -50,6 +51,7 @@ import {
   WORKER_HOME_ROUTE,
   WORKER_LOGIN_ROUTE,
 } from './inbound/gaps'
+import { PRIVACY_POLICY_ROUTE, USER_AGREEMENT_ROUTE } from './legal'
 
 /** 导航形态（守卫据此选正则；**不能**是新造的词 —— 形态本身就是判据的一部分） */
 export type EntryNav = 'navigateTo' | 'redirectTo' | 'switchTab' | 'reLaunch' | 'href'
@@ -95,6 +97,14 @@ export const TABBAR_REACHABLE =
  */
 export const PAGE_ENTRY_LEDGER: PageEntry[] = [
   {
+    route: CUT_BATCH_PAGE_ROUTE,
+    from: 'src/pages/worker/report/index.tsx',
+    nav: 'redirectTo',
+    via: 'cutBatchLandingUrl',
+    viaBinding: 'src/utils/inbound/deepLink.ts',
+    audience: '工人（微信扫加工单整单码 / 小程序内扫一扫；未登录时页内就地登录）',
+  },
+  {
     route: '/pages/sessions/detail/index',
     from: 'src/pages/sessions/index/index.tsx',
     nav: 'navigateTo',
@@ -115,6 +125,24 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
     via: '/pages/auth/change-password/index',
     audience: '商家身份（首次登录强制改密：登录成功后按服务端标记 redirectTo 本页）',
   },
+  // 审核要求（2026-12-18，issue #10097）：协议必须可完整阅读，登录页协议链接与「我的」页
+  // 都跳转到独立全文页；`via` 是 content 里的路由常量，绑定见 utils/legal.ts。
+  {
+    route: USER_AGREEMENT_ROUTE,
+    from: 'src/pages/auth/login/index.tsx',
+    nav: 'navigateTo',
+    via: 'USER_AGREEMENT_ROUTE',
+    viaBinding: 'src/utils/legal.ts',
+    audience: '公开（登录前用户点《用户服务协议》链接阅读全文；未登录也可查看）',
+  },
+  {
+    route: PRIVACY_POLICY_ROUTE,
+    from: 'src/pages/auth/login/index.tsx',
+    nav: 'navigateTo',
+    via: 'PRIVACY_POLICY_ROUTE',
+    viaBinding: 'src/utils/legal.ts',
+    audience: '公开（登录前用户点《隐私政策》链接阅读全文；未登录也可查看）',
+  },
   {
     route: WORKER_LOGIN_ROUTE,
     from: 'src/pages/worker/inbound/index.tsx',
@@ -129,7 +157,7 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
   // issue #8683 去掉端名「（一体机）」：手持标签机也能进这页，故文案不按端分叉）。
   // **可达性不受影响**：那两页的动线由**工人工作台**承载（上面那条 `from: WORKER_HOME`）。
   // 判据 = frontend/bmini-app/tests/page-entry-reachability.test.ts 的 L5（反向钉住：`/w/`
-  // 再出现这两条 ⇒ 红）+ frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs。
+  // 再出现这两条 ⇒ 红）+ frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs。
   {
     route: REPRINT_PAGE_ROUTE,
     from: 'src/app.tsx',
@@ -205,7 +233,7 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
   },
   // 🔴 issue #6868 实现包 D1（2026-10-14，用户逐字「没有用处的页面就直接删了」）：这里原本还登记着
   // 一条**报工页**（`src/pages/production/index/index.tsx`）→ 商家登录页工人 tab 的入口 ——
-  // 该页是工人报工的**第二份实现**（唯一实现 = `frontend/worker-h5` 的 `/w/`）⇒ 已整页删除，
+  // 该页是工人报工的**第二份实现**（唯一实现 = `frontend/bmini-app/report-h5` 的 `/w/`）⇒ 已整页删除，
   // 那条登记随之删掉（台账只许缩短）。`/pages/auth/login/index` 这个**路由**本身仍有活入口
   // （请求层 401 兜底 / 首登改密 / 工人首页的「去登录工人身份」三条，见下与上面两条）。
   // 🔴 issue #8194：工人首页的「去登录工人身份」（以及「退出工人身份」）改落**工人登录页**
@@ -266,9 +294,10 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
       '工人身份（工人首页 →「拍照发货」；未登录时该页自身引导去工号 + PIN 登录，先登录再发货）',
   },
   // 🔴 2026-10-27 用户裁定（issue #7920）：「把工人菜单页面的扫码报工菜单移除掉，直接用其他 app
-  // 的扫一扫功能替代」⇒ 这里原本的「工人首页 → 扫码报工」登记**随入口一起删除**（台账只许缩短）。
-  // 报工页**仍然可达**：扫纸上的码（微信 / 手机相机）⇒ 服务端 302 到 `/b/?t=` ⇒ 启动器
-  // redirectTo 本页 —— 那条登记见上面 `from: 'src/app.tsx'` 的一条。
+  // 的扫一扫功能替代」⇒ 这里原本的「工人首页 → 扫码报工」**菜单行卡**登记随入口一起删除。
+  // 🔴 2026-12-17 用户改判（issue #10022）：「小程序里面要加一个扫码按钮放置到顶部常驻」——
+  // 扫码**回到端内**（不是菜单行卡）；2026-12-18（#10063）形态再改为**全局悬浮「扫一扫」**
+  // （全工人页显示、裁高计算页除外）。下面是它到报工页 / 补打页的两条真跳转。
   // issue #7879：**扫码的落地面** —— 纸上的码（`/s/<短码>`、加工单级 `/o/<短码>`）由服务端
   // 302 到 `/b/?t=<token>&tenant_id=&tenant_code=`，h5 启动器把 token 交给报工页。
   // 为什么必须有这一条：改前 `/b/` 上**没有任何人读 `t`** ⇒ 工人扫开自家纸上的码只会停在
@@ -281,6 +310,28 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
     viaBinding: 'src/utils/inbound/deepLink.ts',
     audience:
       '公开入口 → 工人身份（扫纸上的码：`GET /s/{短码}` 302 到 `/b/?t=<token>`，启动器把 token 原样交给报工页；未登录时页面引导去工号 + PIN 登录，登录回来接着扫）',
+  },
+  // issue #10022 → #10063：全局悬浮「扫一扫」（`src/components/WorkerScanBar.tsx`）—— 扫到码后在端内落地。
+  // 为什么必须有：2026-10-27 之后工人只能用微信 / 手机相机扫，微信自带扫一扫会打开 H5 浏览器页
+  // （没有小程序胶囊菜单）⇒ 现在扫到 `/s/` `/o/` 报工码就 `navigateTo` 本页的 `?t=`；
+  // 入库标签 `/i/` 则去补打页。两条登记都是**真跳转**（L3 静态可证）。
+  {
+    route: REPORT_PAGE_ROUTE,
+    from: 'src/components/WorkerScanBar.tsx',
+    nav: 'navigateTo',
+    via: 'REPORT_PAGE_ROUTE',
+    viaBinding: 'src/utils/inbound/gaps.ts',
+    audience:
+      '工人身份（全工人页右下角悬浮「扫一扫」，裁高计算页除外；未登录时扫到码会落到报工页的就地登录表单，登录后继续手里的码）',
+  },
+  {
+    route: REPRINT_PAGE_ROUTE,
+    from: 'src/components/WorkerScanBar.tsx',
+    nav: 'navigateTo',
+    via: 'REPRINT_PAGE_ROUTE',
+    viaBinding: 'src/utils/inbound/gaps.ts',
+    audience:
+      '工人身份（悬浮「扫一扫」扫到入库标签 `/i/<短码>` ⇒ 直达补打页，参数名 `code`）',
   },
   // issue #7806 P1a：工人工作台**新增**的一条入口（「待出库单」= 全完工订单列表，只读）。
   // 为什么必须有这一条：#7764 的读面 `GET /api/worker/shipment/orders` 已上线，而 `/b/` 侧
@@ -312,7 +363,7 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
   // 为什么必须有这一条：读面 `GET /api/worker/piecework` 早已上线，但它的入口此前长在**报工详情页**
   // （worker-h5 页头）里 —— 用户 2026-10-27 逐字「我的计件和发货…为什么做到报工详情页面？应该都作为
   // 工人菜单页面上的菜单」⇒ 入口搬到工人菜单页；报工页那一条同时撤除（反向钉住见
-  // frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs）。
+  // frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs）。
   {
     route: PIECEWORK_PAGE_ROUTE,
     from: 'src/pages/worker/home/index.tsx',

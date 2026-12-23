@@ -40,7 +40,7 @@ public class ProductImageController {
      * 不该拿到「为货架生成图片」的入口。</p>
      */
     @PostMapping
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     public ApiResponse<Map<String, String>> generate(@Valid @RequestBody AiProductImageRequest request) {
         int variant = request.getVariant() == null ? 0 : request.getVariant();
         log.info("AI 生成商品图: kind={}, variant={}, product={}",
@@ -55,7 +55,7 @@ public class ProductImageController {
      * <p>真值在 ai-agent（`IMAGE_GEN_TIMEOUT`）—— 本端点只**转发**，不另存一份数。</p>
      */
     @GetMapping("/estimate")
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     public ApiResponse<Map<String, Long>> estimate() {
         return ApiResponse.success(
                 Map.of("estimated_deadline_ms", productImageGenerationService.estimatedDeadlineMs()));

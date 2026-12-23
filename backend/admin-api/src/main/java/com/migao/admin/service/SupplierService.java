@@ -78,6 +78,24 @@ public class SupplierService {
         return supplierMapper.selectList(wrapper);
     }
 
+    /**
+     * 档案下拉选项（issue #10388）：只给**在用采购供应商**的 id + 名称。
+     *
+     * <p>为什么不复用完整列表：接送货单的下拉只需要能认出是哪家，**不需要**把联系人、电话、账期
+     * 也摊到每一张入库单的选择面上（最小暴露面）；加工厂（type=processor）不属于收货供应商。</p>
+     */
+    public List<SupplierOption> activeMaterialOptions(Long tenantId) {
+        List<Supplier> rows = supplierMapper.selectList(new LambdaQueryWrapper<Supplier>()
+                .eq(Supplier::getTenantId, tenantId)
+                .eq(Supplier::getStatus, STATUS_ACTIVE)
+                .eq(Supplier::getType, TYPE_MATERIAL)
+                .orderByAsc(Supplier::getName));
+        return rows.stream().map(s -> new SupplierOption(s.getId(), s.getName())).toList();
+    }
+
+    /** 下拉选项（只含展示所需的 id / 名称） */
+    public record SupplierOption(String id, String name) {}
+
     public Supplier create(Long tenantId, Supplier input) {
         String name = normalizeName(input.getName());
         validateTerms(input.getPaymentTermsDays());

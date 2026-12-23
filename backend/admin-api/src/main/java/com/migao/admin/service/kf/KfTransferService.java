@@ -49,6 +49,14 @@ public class KfTransferService {
             if (remote == null || remote.getClosedAt() != null) {
                 return;
             }
+            // 🔴 真值表：直接结束只对**人工接待中（3）**成立（3→4 是企微唯一允许的结束边）。
+            // 内部面 `/api/internal/kf/end` 绕过 KfSessionEndListener 的 state 守卫；这里补上，
+            // 否则 2→4 会被发送（文档非法；#9553 实测 95016），0/1→4 同样非法。
+            int state = remote.getState() == null ? 0 : remote.getState();
+            if (state != STATE_HUMAN) {
+                throw new IllegalStateException("只有企微人工接待中（state=3）的会话才能直接结束；当前 state="
+                        + state + "（state=2 请走「交还智能客服」的 2→3→4）");
+            }
             KfChannel channel = channelMapper.selectByOpenKfid(remote.getOpenKfid());
             if (channel == null) {
                 throw new IllegalStateException("渠道不存在: " + remote.getOpenKfid());
@@ -199,6 +207,17 @@ public class KfTransferService {
             KfSessionRemote remote = remoteMapper.selectBySessionId(sessionId);
             if (remote == null || remote.getClosedAt() != null) {
                 throw new IllegalStateException("会话当前段已结束: " + sessionId);
+            }
+            // 🔴 接管只对 AI 可发送档（0/1）成立：2（排队等人工）与 3（企微侧人工）都发不出消息，
+            // 在这里建一个本地人工会话 = 给坐席一个「能打字但发不出去」的假象（#9541/#9553）。
+            int state = remote.getState() == null ? 0 : remote.getState();
+            if (state != 0 && state != STATE_AI) {
+                throw new IllegalStateException(switch (state) {
+                    case 2 -> "会话正在企微排队等待人工接入（state=2），本平台不能直接接管；"
+                            + "请先结束本段，顾客下一条消息会回到智能客服";
+                    case 3 -> "会话正由企微侧人工客服接待（state=3），本平台发不出消息；请等本段结束";
+                    default -> "会话当前段已结束（state=" + state + "），不能接管";
+                });
             }
             Session session = sessionMapper.selectById(sessionId);
             if (session == null || !tenantId.equals(session.getTenantId())) {

@@ -26,6 +26,11 @@ import lombok.NoArgsConstructor;
 @TableName("processing_set_part_tokens")
 public class ProcessingSetPartToken {
 
+    /** 成品帘部位码（V260 前的唯一形态）。 */
+    public static final String KIND_PART = "part";
+    /** 余料带回 / 绑带等专属件码（V260 / issue #10438）。 */
+    public static final String KIND_OPTION = "option";
+
     @TableId(type = IdType.ASSIGN_UUID)
     private String id;
 
@@ -42,6 +47,15 @@ public class ProcessingSetPartToken {
     /** 部位种类（布帘 / 纱帘 / 帘头；可空 —— 快照缺键时不猜）。 */
     private String positionKind;
 
+    /**
+     * 件类型（V260 / issue #10438）：{@link #KIND_PART} 成品帘部位码 /
+     * {@link #KIND_OPTION} 余料带回或绑带等专属件码；缺省（存量/测试构造）= part。
+     */
+    private String pieceKind;
+
+    /** 专属件语义名（{@code piece_kind=option} 时有值，如 余料带回 / 绑带）；part 行为空串。 */
+    private String optionName;
+
     /** 码本体（32 位 UUID 去横线，与既有 {@code qr_token} 同格式）；{@code NULL} = 已撤销。 */
     private String token;
 
@@ -55,4 +69,9 @@ public class ProcessingSetPartToken {
     private String shortCode;
 
     private Integer deleted;
+
+    /** 是否为专属件码（V260 / issue #10438）；存量行 / 测试构造未填 kind 时按 part 读。 */
+    public boolean isOptionPiece() {
+        return KIND_OPTION.equals(pieceKind);
+    }
 }

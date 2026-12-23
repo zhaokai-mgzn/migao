@@ -26,10 +26,24 @@ export interface SkuMatch {
   skuId: string
   productId?: string | null
   productName?: string | null
+  /** 商品货号（`products.sku_code`，例 2659）—— 「货号」展示这一格（issue #10096） */
+  productCode?: string | null
+  /** 规格编码（`product_skus.sku_code`，例 2659-04-28）—— 只作为 productCode 缺失时的兜底 */
   skuCode?: string | null
   colorName?: string | null
   doorWidth?: string | null
   stock?: number | string | null
+}
+
+/**
+ * 已选货号的人读文案（2026-12-18，issue #10096）：操作员看不懂裸 SKU 编码
+ * 「2659-08-28」，改按「货号 / 颜色 / 门幅」三个可核对的字段展示；
+ * 缺的字段明说「未填」，不静默省略（少一格会让工人以为系统没这一项）。
+ */
+export function skuChoiceText(match: SkuMatch | null | undefined): string {
+  if (!match) return '还没选货号'
+  const code = match.productCode || match.skuCode || '未填'
+  return `货号 ${code} · 颜色 ${match.colorName || '未填'} · 门幅 ${match.doorWidth || '未填'}`
 }
 
 /** 零命中时给工人看的话（**可行动**：说清「系统不会自动建品」+ 三条出路） */

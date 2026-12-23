@@ -893,8 +893,9 @@ RECONCILE_RED_PROOFS = [
      '不得当成「没有失败」"; exit 1 ;;\n',
      '            3) echo "无法判定"; exit 0 ;;\n', "退 3"),
     ("rerun_action_failure_swallowed",
-     '            *) echo "::error::台账失败 job 兜底重跑失败（rc=${RC}）⇒ 台账分支的确定性失败仍'
-     '**无人救**（fail-closed，不静默）"; exit 1 ;;\n',
+     '            *) echo "::error::台账失败 job 兜底重跑退出 rc=${RC} ⇒ 台账分支有失败 run 需要人看'
+     '（**确定性失败 / 限流持续 / 未判定** 三档见上一条；#9743：限流不许被读成确定性失败）'
+     '—— 仍**无人救**（fail-closed，不静默）"; exit 1 ;;\n',
      '            *) echo "重跑失败"; exit 0 ;;\n', "无人救"),
     ("rerun_guidance_probe_removed",
      '          if ! python3 .github/scripts/flaky_ledger.py rerun-failed --help >/dev/null 2>&1; then\n',
@@ -1166,3 +1167,45 @@ class TestEnsurePrJudge:
         if info.get("action") != "created":
             bad.append(f"红证不成立：摘掉短路后应走到 created，实际 {info.get('action')!r}")
         assert bad == []
+
+
+# ─── #9743：「判定不了（限流）」不许当确定性失败 ────────────────────────────────
+
+def _ledger_module_9743():
+    return _load(SCRIPT_PATH, "flaky_ledger_9743")
+
+
+def test_rerun_decision_classifies_before_calling_it_deterministic():
+    """#9743 纯函数矩阵：限流 ⇒ 有界补跑；超界 ⇒ 红但**不是**确定性失败；取不到日志 ⇒ 未判定。"""
+    mod = _ledger_module_9743()
+    assert mod.rerun_decision(attempt=2, verdict=mod.FEATURE_RATE_LIMITED) == "rerun_rate_limited"
+    assert mod.rerun_decision(
+        attempt=mod.MAX_LEDGER_RERUNS + mod.RATE_LIMIT_RERUN_BONUS,
+        verdict=mod.FEATURE_RATE_LIMITED) == "rerun_rate_limited"
+    assert mod.rerun_decision(
+        attempt=mod.MAX_LEDGER_RERUNS + mod.RATE_LIMIT_RERUN_BONUS + 1,
+        verdict=mod.FEATURE_RATE_LIMITED) == "red_rate_limited"
+    assert mod.rerun_decision(attempt=2, verdict=mod.FEATURE_NOT_RATE_LIMITED) == "red_deterministic"
+    assert mod.rerun_decision(attempt=2, verdict=mod.FEATURE_UNKNOWN) == "red_unknown"
+
+
+def test_rerun_failed_wires_the_classifier_into_the_exhausted_path():
+    """接线判据（#9743）：额度用尽的分支必须**先分类再判红** —— 否则「限流」又被读成「代码坏了」。"""
+    src = SCRIPT_PATH.read_text(encoding="utf8")
+    marker = 'for entry in plan["exhausted"]:'
+    assert marker in src, "额度用尽分支不见了（判据锚点丢失 ⇒ 本判据失效）"
+    tail = src.split(marker, 1)[1][:2500]
+    missing = [needle for needle in ("failed_job_log(", "rate_limit_only_evidence(", "rerun_decision(")
+               if needle not in tail]
+    assert missing == [], f"额度用尽分支没有接线（缺 {missing}）⇒ 限流会被当确定性失败"
+
+
+def test_rerun_failed_wiring_is_red_under_injection():
+    """注入式红证：把分类调用摘掉（改回「无条件判红」）⇒ 上一条判据必须当场红。"""
+    src = SCRIPT_PATH.read_text(encoding="utf8")
+    head, tail = src.split('for entry in plan["exhausted"]:', 1)
+    _h, _sep, _t = tail.partition("rate_limit_only_evidence(failed_job_log(")
+    assert _sep, "注入没生效（正控锚在源码里找不到）⇒ 判据会假绿"
+    mutated = _h + "dict(verdict='unknown')  # " + _t
+    assert mutated != tail, "注入没生效（正控锚在源码里找不到）⇒ 判据会假绿"
+    assert "rate_limit_only_evidence(" not in mutated.split('for entry in plan["exhausted"]:')[0][:2500]

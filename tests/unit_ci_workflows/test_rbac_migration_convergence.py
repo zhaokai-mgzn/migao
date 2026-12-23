@@ -79,7 +79,13 @@ P5_EXPECTED_DIFF: dict[str, tuple[str, ...]] = {
     # 消解去向：`V136` 由同一份清单渲染（`rbac/generate_migration.py`）⇒ 三个岗位的授权语句
     # 已同批出现在 `V136` 里，**存量租户由 V136 + V145 双保险回填**（两处都 `ON CONFLICT DO NOTHING`）。
     # `knowledge_editor` 不在 P5 射程（它不是「五个原有内置岗位」之一）⇒ 仍为空。
-    "customer_service": ("order:refund",),
+    # 🔴 issue #9893（人类 2026-12-15 裁定 B）：客服补 `order:update`（确认收款 = 客服本职）。
+    # 回填由**新版本号**承载（`V238__backfill_customer_service_order_update.sql`）：V145 已应用
+    # ⇒ 按「迁移一旦应用即不可变」必须另开号，于是它落在 `V136` **之后** ⇒ 会出现在现取差集
+    # （= 声明 − `V136` 之前的链累计）里。差集变了不是 bug，而是声明改了 ——
+    # 同步本读数就是本判据的**必须动作**（「清单 ⇄ 整条链累计」的收敛由 `convergence_problems`
+    # 另判一面：它看的是**全链**，不看 `V136` 之前的切片）。
+    "customer_service": ("order:refund", "order:update"),
     "finance": ("customer:view",),
     "operator": (),
     "sales": ("order:create",),

@@ -157,6 +157,9 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
                             .messageCount(messageCountMap.getOrDefault(session.getId(), 0))
                             .startedAt(session.getStartedAt())
                             .createdAt(session.getCreatedAt())
+                            // 结束时刻（issue #9731）：工作台「已结束」的「结束于 …」与排序都读它；
+                            // 未结束时实体为 null ⇒ 原样下发 null，不拿 createdAt 冒充。
+                            .endedAt(session.getEndedAt())
                             .build();
                 })
                 .collect(Collectors.toList());

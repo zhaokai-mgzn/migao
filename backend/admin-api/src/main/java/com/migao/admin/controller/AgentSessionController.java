@@ -30,7 +30,7 @@ import java.util.List;
  * - POST   /api/admin/agent-sessions/{id}/end     → endSession
  */
 @Slf4j
-@RequirePermission("agent:session")
+@RequirePermission(value = "agent:session:view", legacy = {"agent:session"})
 @RestController
 @RequestMapping("/api/admin/agent-sessions")
 @RequiredArgsConstructor

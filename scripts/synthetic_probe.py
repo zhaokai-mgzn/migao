@@ -21,7 +21,7 @@
 |---|---|---|
 | `https://api.migaozn.com/api/version` | `200` + JSON 含 `app`/`sha`/`builtAt` | 后端活着**且**是这次构建（`sha` 由构建期注入，见 `VersionController`） |
 | `https://app.migaozn.com/b/` | `200` + 非空 body | B 端 H5 落地（商家扫码入口） |
-| `https://app.migaozn.com/w/` | `200` + 非空 body | 工人报工落地（车间入口） |
+| `https://app.migaozn.com/b/report/` | `200` + 非空 body | 工人报工落地（车间入口） |
 
 **刻意不探 `merchant.migaozn.com/login`**：它的 200 只证静态壳（chunk 可能已删，见审计 P2-03），
 证明力弱于上面三条；也**刻意不探 `/terminal/latest.json`**：终端发布尚未上线，发布前它**必然 404**
@@ -100,7 +100,7 @@ def default_targets(api_base: str = DEFAULT_API_BASE, app_base: str = DEFAULT_AP
             require_fields=("app", "sha", "builtAt"),
         ),
         Target(name="B 端 H5 落地 /b/", url=f"{app_base}/b/", min_body_bytes=1),
-        Target(name="工人报工落地 /w/", url=f"{app_base}/w/", min_body_bytes=1),
+        Target(name="工人报工落地 /b/report/", url=f"{app_base}/b/report/", min_body_bytes=1),
     ]
 
 

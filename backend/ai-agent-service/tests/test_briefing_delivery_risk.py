@@ -284,8 +284,8 @@ class TestStuckAggregation:
             orders=[order("JG-1", order_no="O1"), order("JG-2", order_no="O2"),
                     order("JG-3", order_no="O3")],
             progress=[progress("O1", current="裁剪", pending=["裁剪"], days=2),
-                      progress("O2", pending=["裁剪"], days=-1),
-                      progress("O3", pending=["缝制"], days=9)],
+                      progress("O2", current="裁剪", pending=["裁剪"], days=-1),
+                      progress("O3", current="缝制", pending=["缝制"], days=9)],
         )
 
         view = view_module.delivery_risk(snap, tenant_id=7, as_of=AS_OF)
@@ -298,7 +298,7 @@ class TestStuckAggregation:
     def test_stuck_top_ignores_unknown_rows(self):
         """**未知不参与聚合**（否则「没取到进度」会被算成「不卡」或算到某个工序头上）"""
         snap = snapshot(orders=[order("JG-1", order_no="O1"), order("JG-2", order_no="O2")],
-                        progress=[progress("O1", pending=["裁剪"], days=2)])
+                        progress=[progress("O1", current="裁剪", pending=["裁剪"], days=2)])
 
         view = view_module.delivery_risk(snap, tenant_id=7, as_of=AS_OF)
 
@@ -311,6 +311,7 @@ class TestStuckAggregation:
         for index in range(60):
             rows.append(order(f"JG-{index}", order_no=f"O{index}"))
             progress_rows.append(progress(f"O{index}",
+                                          current="印花" if index == 59 else "裁剪",
                                           pending=["印花"] if index == 59 else ["裁剪"],
                                           days=index))
         snap = snapshot(orders=rows, progress=progress_rows)
@@ -322,12 +323,14 @@ class TestStuckAggregation:
         assert view["stuck_top"][0] == {"operation": "裁剪", "order_count": 59}, (
             "第 60 张单卡在「印花」—— 若聚合只看前 10 行，这里会是 10")
 
-    def test_falls_back_to_first_pending_operation_when_current_is_absent(self):
+    def test_does_not_infer_first_pending_operation_when_current_is_absent(self):
+        """issue #9851：没有工序顺序 ⇒ 不得用待完数组第一个元素冒充「当前工序」。"""
         snap = snapshot(orders=[order(days=3)], progress=[progress(pending=["裁剪", "缝制"],
                                                                    current=None, days=3)])
 
-        assert view_module.delivery_risk(snap, tenant_id=7, as_of=AS_OF)["rows"][0][
-            "stuck_operation"] == "裁剪"
+        row = view_module.delivery_risk(snap, tenant_id=7, as_of=AS_OF)["rows"][0]
+        assert row["stuck_operation"] is None
+        assert "stuck_operation" in row["unwired"]
 
     def test_empty_aggregate_when_every_row_is_unknown(self):
         view = view_module.delivery_risk(snapshot(orders=[order(days=5)]), tenant_id=7, as_of=AS_OF)

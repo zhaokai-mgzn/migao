@@ -1,6 +1,6 @@
 'use client'
 
-// 营销海报卡（issue #7351）—— 黄金策对话内的海报预览 + 下载。
+// 营销海报卡（issue #7351）—— 生意管家对话内的海报预览 + 下载。
 //
 // 服务端只下发**事实 + 商家确认过的文案**（`{product, copy}`，见
 // `backend/ai-agent-service/app/tools/marketing_poster.py`）；本组件在浏览器里把
@@ -156,7 +156,7 @@ export default function MarketingPosterCard({ data }: MarketingPosterCardProps) 
             <span className="text-xs text-neutral-400">尺寸 750×1000 PNG</span>
           </div>
           <p className="mt-1.5 text-xs text-neutral-400">
-            想换文案直接告诉黄金策（如「海报主标题改成开门红」），我会重新生成。
+            想换文案直接告诉生意管家（如「海报主标题改成开门红」），我会重新生成。
           </p>
         </>
       )}

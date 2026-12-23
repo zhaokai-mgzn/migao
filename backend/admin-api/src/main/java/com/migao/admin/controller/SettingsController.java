@@ -14,6 +14,7 @@ import com.migao.admin.mapper.TenantMapper;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.security.SecurityUser;
 import com.migao.admin.service.AuditLogService;
+import com.migao.admin.service.PaymentQrcodeImageService;
 import com.migao.admin.security.RequirePermission;
 import com.migao.admin.support.LoginIdentifiers;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -54,6 +55,7 @@ public class SettingsController {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final com.migao.admin.mapper.TenantPaymentQrcodeMapper paymentQrcodeMapper;
+    private final PaymentQrcodeImageService paymentQrcodeImageService;
 
     // ==================== 基本设置 ====================
 
@@ -80,6 +82,7 @@ public class SettingsController {
         settings.put("logo", tenant.getLogo());         // 企业 Logo（可能为空）
         settings.put("notificationEnabled", Boolean.TRUE.equals(tenant.getNotificationEnabled()));
         settings.put("notificationEmail", tenant.getNotificationEmail());
+        settings.put("batchDispatchEnabled", Boolean.TRUE.equals(tenant.getBatchDispatchEnabled()));
         settings.put("code", tenant.getCode());
         settings.put("industry", tenant.getIndustry());
         settings.put("status", tenant.getStatus());
@@ -166,6 +169,15 @@ public class SettingsController {
             tenant.setNotificationEmail(finalEmail);
         }
 
+        // 启用批量派单（issue #10026；V242）：默认关闭。关闭 ⇒ 订单创建后直接下发加工；
+        // 开启 ⇒ 订单进入批量派单流程。true 才开（null/缺省/其它值一律落 false）。
+        if (data.containsKey("batchDispatchEnabled")) {
+            Object val = data.get("batchDispatchEnabled");
+            boolean enabled = Boolean.TRUE.equals(val) || "true".equalsIgnoreCase(String.valueOf(val));
+            wrapper.set("batch_dispatch_enabled", enabled);
+            tenant.setBatchDispatchEnabled(enabled);
+        }
+
         // 企业编码（issue #5485）：管理员可设置 —— 它同时是员工登录标识的后半段。
         // 校验口径的唯一实现点 = LoginIdentifiers（格式 / 保留字），这里只补「全平台唯一」。
         // 🔴 不变式：**校验只作用于变更**。管理员在「企业基础信息」**原样保存**时，任何**存量编码**
@@ -212,6 +224,7 @@ public class SettingsController {
         settings.put("logo", tenant.getLogo());
         settings.put("notificationEnabled", Boolean.TRUE.equals(tenant.getNotificationEnabled()));
         settings.put("notificationEmail", tenant.getNotificationEmail());
+        settings.put("batchDispatchEnabled", Boolean.TRUE.equals(tenant.getBatchDispatchEnabled()));
         settings.put("code", tenant.getCode());
         settings.put("industry", tenant.getIndustry());
         settings.put("status", tenant.getStatus());
@@ -313,6 +326,14 @@ public class SettingsController {
         if (config.getQuickReplies() != null) {
             existing.setQuickReplies(config.getQuickReplies());
         }
+        // issue #9784：C 端开闸开关此前**没有落库分支**（前端/接口传了也不保存）——
+        // 与金额上限同批补；漏这条时页面上关掉再打开会回弹成默认值。
+        if (config.getAiOrderingEnabled() != null) {
+            existing.setAiOrderingEnabled(config.getAiOrderingEnabled());
+        }
+        if (config.getMemoryEnabled() != null) {
+            existing.setMemoryEnabled(config.getMemoryEnabled());
+        }
 
         tenantAiConfigMapper.updateById(existing);
         return ApiResponse.success(existing);
@@ -401,7 +422,8 @@ public class SettingsController {
             @RequestParam(required = false) String resourceType,
             @RequestParam(required = false) String userId,
             @RequestParam(required = false) String start,
-            @RequestParam(required = false) String end) {
+            @RequestParam(required = false) String end,
+            @RequestParam(defaultValue = "false") boolean failedOnly) {
         Long tenantId = TenantContext.getTenantId();
         long safePage = Math.max(page, 1);
         long safeSize = Math.min(Math.max(size, 1), 100);
@@ -409,7 +431,7 @@ public class SettingsController {
                 tenantId, safePage, safeSize, action, resourceType);
         return ApiResponse.success(auditLogService.getAuditLogPage(
                 safePage, safeSize, action, resourceType, userId,
-                parseAuditTime(start), parseAuditTime(end), tenantId));
+                parseAuditTime(start), parseAuditTime(end), tenantId, failedOnly));
     }
 
     /** ISO-8601 时间（如 `2026-12-05T10:00:00+08:00`）；空 ⇒ null；格式错 ⇒ 422。 */
@@ -438,14 +460,40 @@ public class SettingsController {
     // ⚠️ 写端点（PUT）仍 = `system:manage`：只有管理员能上传/更换。
     @RequirePermission("order:list")
     @GetMapping("/api/admin/settings/payment-qrcodes")
-    public ApiResponse<Map<String, Object>> getPaymentQrcodes() {
+    public ApiResponse<Map<String, Object>> getPaymentQrcodes(
+            @RequestParam(name = "inlineImages", defaultValue = "false") boolean inlineImages) {
         Long tenantId = TenantContext.getTenantId();
         var wrapper = new LambdaQueryWrapper<com.migao.admin.entity.TenantPaymentQrcode>()
                 .eq(com.migao.admin.entity.TenantPaymentQrcode::getTenantId, tenantId)
                 .eq(com.migao.admin.entity.TenantPaymentQrcode::getDeleted, 0);
         Map<String, Object> result = new HashMap<>();
         for (com.migao.admin.entity.TenantPaymentQrcode q : paymentQrcodeMapper.selectList(wrapper)) {
-            result.put(q.getPaymentType(), q);
+            if (!inlineImages) {
+                // 默认口径与改前逐字一致（设置页只要 URL，不把 base64 塞进每次页面加载）
+                result.put(q.getPaymentType(), q);
+                continue;
+            }
+            // 🔴 issue #10169：打印 / 截图的取码口带 `inlineImages=true` ⇒ 额外带上
+            // `imageDataUrl`（服务端从 OSS 取字节转 data URL）。纸面「复制截图」把这些图
+            // 序列化进 SVG foreignObject，外链图在 SVG-as-image 里不会加载；而 OSS 未开
+            // CORS ⇒ 前端 fetch 也拿不到。失败 / 非本仓 OSS ⇒ 缺席，前端仍按原 imageUrl
+            // 渲染（不因内联失败而少一块）。
+            Map<String, Object> item = new HashMap<>();
+            item.put("id", q.getId());
+            item.put("tenantId", q.getTenantId());
+            item.put("paymentType", q.getPaymentType());
+            item.put("imageUrl", q.getImageUrl());
+            item.put("payeeName", q.getPayeeName());
+            item.put("remark", q.getRemark());
+            item.put("status", q.getStatus());
+            item.put("createdAt", q.getCreatedAt());
+            item.put("updatedAt", q.getUpdatedAt());
+            item.put("deleted", q.getDeleted());
+            String imageDataUrl = paymentQrcodeImageService.dataUrl(q.getImageUrl());
+            if (imageDataUrl != null) {
+                item.put("imageDataUrl", imageDataUrl);
+            }
+            result.put(q.getPaymentType(), item);
         }
         return ApiResponse.success(result);
     }

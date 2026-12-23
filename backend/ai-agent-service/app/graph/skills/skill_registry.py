@@ -298,12 +298,12 @@ def _register_all_skills(registry: SkillRegistry):
     从各 Skill 文件导入 SkillConfig 并注册。
     每个 Skill 文件导出一个 SkillConfig 实例（如 ORDER_SKILL_CONFIG）。
 
-    包含黄金策（B 端）和米宝（C 端）两套 Skill 配置。
+    包含生意管家（B 端）和米宝（C 端）两套 Skill 配置。
     Agent 通过 AgentConfig.skill_names 选择使用哪些 Skill。
     """
     # 延迟导入避免循环依赖
 
-    # ── 黄金策（B 端工作助手）Skill ──
+    # ── 生意管家（B 端工作助手）Skill ──
     from app.graph.skills.order_skill import ORDER_SKILL_CONFIG
     from app.graph.skills.product_skill import PRODUCT_SKILL_CONFIG
     from app.graph.skills.aftersales_skill import AFTERSALES_SKILL_CONFIG
@@ -325,7 +325,7 @@ def _register_all_skills(registry: SkillRegistry):
     from app.graph.skills.customer_quote_skill import CUSTOMER_QUOTE_SKILL_CONFIG
 
     for config in [
-        # 黄金策 Skill
+        # 生意管家 Skill
         ORDER_SKILL_CONFIG,
         PRODUCT_SKILL_CONFIG,
         AFTERSALES_SKILL_CONFIG,

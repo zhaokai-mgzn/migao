@@ -33,6 +33,12 @@ services:
       # compose environment 的 ${VAR:-} 插值读不到 .env.admin-api，会覆盖为空导致
       # ai-agent 401 校验失败（入驻 fail-closed 系统繁忙）。deploy.sh 自愈补齐该值。
       AI_AGENT_BASE_URL: http://ai-agent:8000
+      # 印刷品二维码的基域（issue #9884）：`application.yml` 的 `migao.public-domain` 读它 ⇒ 纸上的码
+      # = `https://app.<站点域名>/s|o|/<短码>`。**必须由 deploy.sh export 后再起 compose**
+      # （插值只读进程环境，读不到 env_file）⇒ 缺省保留测试域，生产靠 deploy.sh 的值覆盖，
+      # 并由 `printed_code_domain_assert` 在 up 之前断言（不一致即中止，纸不可重印）。
+      # 2026-12-15 现场：生产水洗唛印成测试域 ⇒ 工人扫码弹「下载：(null)」。
+      MIGAO_PUBLIC_DOMAIN: ${MIGAO_PUBLIC_DOMAIN:-migaozn.com}
       # B 端小程序（bmini）凭据（issue #8196 ①）：WECHAT_BMINI_APPID / WECHAT_BMINI_SECRET
       # —— **只经 env_file(.env.admin-api) 注入**，这里**故意不放** `environment:` 透传：
       # 理由与上面 AI_AGENT_SERVICE_TOKEN 逐字相同 —— compose 的 environment 优先级高于 env_file，

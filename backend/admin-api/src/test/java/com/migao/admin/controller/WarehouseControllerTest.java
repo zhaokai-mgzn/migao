@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 多仓/调拨端点契约（issue #7373，P1-1 段 1）：路由逐字 + **零授权 delta**。
  *
- * <p>仓与库存同域 ⇒ 读面 `inbound:view`、写面 `inbound:create`（与既有入库/批次读面一致）。
+ * <p>仓与库存同域 ⇒ 读面 `inbound:view`、写面 `inbound:manage`（与既有入库/批次读面一致）。
  * 新造权限码会让现网种子岗位全体失效（本仓既有纪律）。</p>
  */
 @DisplayName("多仓端点契约：路由逐字 + 沿用 inbound 读写码")
@@ -39,12 +39,12 @@ class WarehouseControllerTest {
     }
 
     @Test
-    @DisplayName("权限码零 delta：读 inbound:view / 写 inbound:create")
+    @DisplayName("权限码零 delta：读 inbound:view / 写 inbound:manage")
     void permissionCodesReused() {
         assertThat(method("listWarehouses").getAnnotation(RequirePermission.class).value()).isEqualTo("inbound:view");
         assertThat(method("viewTransfer").getAnnotation(RequirePermission.class).value()).isEqualTo("inbound:view");
-        assertThat(method("createWarehouse").getAnnotation(RequirePermission.class).value()).isEqualTo("inbound:create");
-        assertThat(method("transfer").getAnnotation(RequirePermission.class).value()).isEqualTo("inbound:create");
+        assertThat(method("createWarehouse").getAnnotation(RequirePermission.class).value()).isEqualTo("inbound:manage");
+        assertThat(method("transfer").getAnnotation(RequirePermission.class).value()).isEqualTo("inbound:manage");
     }
 
     @Test

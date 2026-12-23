@@ -7,14 +7,17 @@
 - 本文件：端点是否注册在**精确路径** / 不重复前缀；`create_mapping_llm` 的实例参数口径；
 - `tests/test_customer_mapping.py`：脱敏、解析过滤、降级、入参校验等行为契约。
 """
-# case_ids: MIG-001, MIG-002, MIG-003
+# case_ids: MIG-001, MIG-002, MIG-003, MIG-011, MIG-013
 
 import pytest
 
+from app.api.migration import MigrationMappingRequest, _build_messages
 from app.config import settings
 from app.llm.factory import LLMFactory
 
 ENDPOINT = "/api/internal/migration/customer-mapping"
+INVENTORY_ENDPOINT = "/api/internal/migration/inventory-mapping"
+ORDER_ENDPOINT = "/api/internal/migration/order-mapping"
 
 
 class TestRouteRegistration:
@@ -24,7 +27,8 @@ class TestRouteRegistration:
         # 用 OpenAPI 的 paths 表判注册面：FastAPI 0.141 的 `app.routes` 里混有 `_IncludedRouter`
         # 这类无 `path` 属性的登记项，直接取 `route.path` 会 AttributeError。
         paths = set(create_app().openapi()["paths"])
-        assert ENDPOINT in paths, f"端点未注册在 {ENDPOINT}"
+        for endpoint in (ENDPOINT, INVENTORY_ENDPOINT, ORDER_ENDPOINT):
+            assert endpoint in paths, f"端点未注册在 {endpoint}"
         # 不重复前缀：/internal/migration/internal/... 这类形态不应存在
         assert not any(path.startswith("/api/internal/migration/internal") for path in paths)
 
@@ -35,6 +39,36 @@ class TestRouteRegistration:
         paths = set(create_app().openapi()["paths"])
         assert "/api/internal/registration/review" in paths
         assert "/api/internal/tools/execute" in paths
+
+
+class TestResourcePrompt:
+    """三类资源共用一套规则，但提示词里的角色必须**分资源** ——
+    给库存送「客户字段」的暗示会让模型把货号映射到客户ID，且不会报错。"""
+
+    @staticmethod
+    def _request():
+        return MigrationMappingRequest(
+            headers=["货品编码", "库存数量"],
+            samples=[["SKU-1", "12"]],
+            fields=[
+                {"key": "skuCode", "label": "货号", "required": True},
+                {"key": "quantity", "label": "剩余米数", "required": True},
+            ],
+        )
+
+    def test_inventory_prompt_uses_inventory_label(self):
+        system = _build_messages(self._request(), "期初库存")[0].content
+        assert "期初库存" in system
+        assert "客户" not in system
+
+    def test_order_prompt_uses_order_label(self):
+        system = _build_messages(self._request(), "历史订单")[0].content
+        assert "历史订单" in system
+        assert "客户" not in system
+
+    def test_customer_prompt_keeps_customer_label(self):
+        system = _build_messages(self._request(), "客户")[0].content
+        assert "客户" in system
 
 
 class TestMappingLlmConfig:
@@ -59,7 +93,7 @@ class TestMappingLlmConfig:
         assert captured["temperature"] == 0
         assert captured["max_completion_tokens"] == 1000
         assert captured["extra_body"] == {"thinking": {"type": "disabled"}}
-        # 必须小于 admin-api `CustomerImportAiClient` 的 30s 读超时（否则上游先断、拿不到降级体）
+        # 必须小于 admin-api `MigrationAiClient` 的 30s 读超时（否则上游先断、拿不到降级体）
         assert captured["request_timeout"] == 25
         assert captured["model"] == settings.INTENT_MODEL
         # 与 create_registration_review_llm 同一条「模型 / base_url / key」来源

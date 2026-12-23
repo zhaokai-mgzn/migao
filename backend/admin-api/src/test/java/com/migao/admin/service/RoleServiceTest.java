@@ -71,6 +71,7 @@ class RoleServiceTest {
     private static final List<String> OPERATOR_FALLBACK_SEED_PARITY = List.of(
             "dashboard:view",
             "order:list", "order:detail", "order:refund", "order:update", "order:create",
+            "order:manage",   // RBAC v2（issue #10023）：两态写码（与旧码并存）
             "product:list", "product:create", "product:category", "product:category:view",
             "processing:manage", "production:view",
             "processing:view", "processing:update",   // issue #5683 补齐（此前回退缺这 2 个）
@@ -82,7 +83,10 @@ class RoleServiceTest {
             "after_sales:view", "knowledge:view",
             "production:execute",    // issue #5699 的 I4：生产执行**写**码（四个真写端点的守卫码）
             // 🔴 issue #8087（用户 2026-10-29 裁定 C）：`inbound:view` 拆出的三把只给 admin/operator
-            "supplier:view", "purchase:view", "stock:view");
+            "supplier:view", "purchase:view", "stock:view",
+            // RBAC v2（issue #10023）：其余模块两态码（与旧码并存）
+            "product:view", "product:manage", "customer:manage", "inbound:manage", "production:manage",
+            "finance:manage", "employee:view", "agent:session:view", "after_sales:manage");
 
     @BeforeEach
     void setUp() {
@@ -607,8 +611,8 @@ class RoleServiceTest {
         // 此前只有 dashboard + product:list（**一个 knowledge 码都没有**）⇒ 打开「知识库」被拦下、
         // 调 `/api/admin/knowledge/cards` 得 403。读码给菜单 + 列表/检索，写码给增删改发布归档。
         assertThat(result).contains("dashboard:view", "product:list",
-                "knowledge:view", "knowledge:manage");
-        assertThat(result).hasSize(4);
+                "knowledge:view", "knowledge:manage", "product:view");  // RBAC v2：product:view
+        assertThat(result).hasSize(5);
     }
 
     @Test
@@ -801,9 +805,11 @@ class RoleServiceTest {
                 "dashboard:view",
                 "product:list", "product:create", "product:category", "product:category:view",
                 "processing:manage", "production:view",
-                // issue #5683：它持节点码 `processing:manage`（看得见「智能派单」）却不持该页第一屏
+                // issue #5683：它持节点码 `processing:manage`（看得见「批量派单」）却不持该页第一屏
                 // 读码 ⇒ 点进去 403；本码即为此补。
-                "processing:view");
+                "processing:view",
+                // RBAC v2（issue #10023）：两态码（与旧码并存）
+                "product:view", "product:manage");
         // 有意不给：订单 / 客户 / 员工面 —— 补它们属**另一次**授权放宽，超出 #5683 已批准范围。
         assertThat(result).doesNotContain("order:list", "customer:view", "employee:list");
     }
@@ -822,19 +828,26 @@ class RoleServiceTest {
                         "processing:view", "inbound:view", "after_sales:view", "knowledge:view",
                         "agent:session:manage",
                         "production:execute",   // issue #5699 的 I4
-                        "order:refund");        // issue #5988（2026-10-02 裁定「应允许」：客服处理售后）
+                        "order:refund",         // issue #5988（2026-10-02 裁定「应允许」：客服处理售后）
+                        "order:update",         // issue #9893（2026-12-15 裁定 B：客服确认收款 = 本职）
+                        "order:manage",         // RBAC v2（issue #10023）：两态写码（与旧码并存）
+                        "product:view", "product:manage", "agent:session:view", "production:manage", "after_sales:manage");
         assertThat(roleService.getEffectivePermissionCodesForRoleCode("sales", null))
                 .containsExactlyInAnyOrder(
                         "dashboard:view", "product:list", "order:list", "order:detail", "customer:view",
                         "processing:view", "inbound:view",
                         "production:execute",   // issue #5699 的 I4
-                        "order:create");        // issue #5988（2026-10-02 裁定「应允许」：销售下单）
+                        "order:create",         // issue #5988（2026-10-02 裁定「应允许」：销售下单）
+                        "order:manage",         // RBAC v2（issue #10023）：两态写码（与旧码并存）
+                        "product:view", "production:manage");
         assertThat(roleService.getEffectivePermissionCodesForRoleCode("finance", null))
                 .containsExactlyInAnyOrder(
                         "dashboard:view", "order:list", "order:detail", "finance:view",
                         "processing:view", "inbound:view", "finance:create",
                         "production:execute",   // issue #5699 的 I4
-                        "customer:view");       // issue #5988（2026-10-02 裁定「应允许」：财务读客户列表）
+                        "customer:view",        // issue #5988（2026-10-02 裁定「应允许」：财务读客户列表）
+                        "order:view",           // RBAC v2（issue #10023）：两态读码（与旧码并存）
+                        "production:manage", "finance:manage");
     }
 
     @Test

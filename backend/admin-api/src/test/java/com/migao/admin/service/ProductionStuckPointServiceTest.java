@@ -45,12 +45,14 @@ import static org.mockito.Mockito.when;
  *       也没有任何卡点报表 ⇒ 注入「把 {@code stalled} 键整条去掉」= 改前真实状态，
  *       {@link #stalledViewShapeCarriesThresholdSource} 必红；</li>
  *   <li><b>三态混淆</b>：注入「把做了一半（{@code 0 < done_qty < qty}）算成没开工」⇒
- *       {@link #halfDoneIsNotNotStarted} 与 {@link #stalledHoursUsePredecessorDoneAtNotUpdatedAt}
+ *       {@link #halfDoneIsNotNotStarted} 与 {@link #stalledHoursUseCreatedAtNotUpdatedAt}
  *       必红（催料催到正在干的活上）；</li>
  *   <li><b>用 {@code updated_at} 当卡住时长</b>：注入「{@code stalled_hours} 取
- *       {@code op.updatedAt} 而不是前道 {@code done_at}」⇒ ②③ 两条必红
- *       （{@link #stalledHoursUsePredecessorDoneAtNotUpdatedAt} 静默少报、
- *       {@link #notStuckWhenDoneAtRecentEvenIfUpdatedAtOld} 静默误报）。</li>
+ *       {@code op.updatedAt} 而不是本道 {@code op.createdAt}」⇒ ②③ 两条必红
+ *       （{@link #stalledHoursUseCreatedAtNotUpdatedAt} 静默少报、
+ *       {@link #notStuckWhenCreatedAtRecentEvenIfUpdatedAtOld} 静默误报）。</li>
+ *   <li><b>issue #9851 去顺序</b>：没有「前道」概念 ⇒ 等待时长只取本道实例
+ *       {@code createdAt}，不再看任何别的工序的 {@code done_at}/{@code seq}。</li>
  * </ol>
  */
 @ExtendWith(MockitoExtension.class)
@@ -131,7 +133,8 @@ class ProductionStuckPointServiceTest {
 
         assertThat(service.isNotStarted(half)).isFalse();
         assertThat(service.stateOf(half)).isEqualTo(ProductionStuckPointService.STATE_IN_PROGRESS);
-        // 即使上道早就完成（等了 6 小时），「做了一半」也**不是** A 模式要催的对象
+        // 即使实例已创建很久（6 小时），「做了一半」也**不是** A 模式要催的对象
+        half.setCreatedAt(NOW.minusHours(6));
         List<ProcessingPositionOperation> ops = List.of(
                 op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", NOW.minusHours(6)),
                 half);
@@ -154,46 +157,80 @@ class ProductionStuckPointServiceTest {
     // ============================================================ ② A 模式卡点（设计 §6.1 行①/§6.3）
 
     @Test
-    @DisplayName("卡点成立：没开工 + 立即前道已完成 + 等待超阈值 ⇒ kind=not_started，且「上道几点完成」可答（D8）")
-    void stuckWhenNotStartedAndPredecessorDoneBeyondThreshold() {
-        OffsetDateTime predecessorDoneAt = NOW.minusHours(6);
+    @DisplayName("卡点成立（issue #9851）：没开工 + 本道实例创建已超阈值 ⇒ kind=not_started；无前道字段")
+    void stuckWhenNotStartedAndCreatedBeyondThreshold() {
+        ProcessingPositionOperation current = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+        current.setCreatedAt(NOW.minusHours(6));
         List<ProcessingPositionOperation> ops = List.of(
-                op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", predecessorDoneAt),
-                op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null));
+                op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", NOW.minusHours(6)),
+                current);
 
-        Map<String, Object> stalled = service.stalledView(ops, ops.get(1), NOW);
+        Map<String, Object> stalled = service.stalledView(ops, current, NOW);
 
+        assertThat(stalled.keySet()).containsExactlyInAnyOrder(
+                "kind", "state", "stalled_hours", "threshold_hours", "threshold_source");
         assertThat(stalled.get("kind")).isEqualTo(ProductionStuckPointService.KIND_NOT_STARTED);
         assertThat(stalled.get("state")).isEqualTo(ProductionStuckPointService.STATE_NOT_STARTED);
-        assertThat(stalled.get("predecessor_operation_id")).isEqualTo("op-1");
-        assertThat(stalled.get("predecessor_done")).isEqualTo(true);
-        assertThat(stalled.get("predecessor_done_at")).isEqualTo(predecessorDoneAt);
         assertThat((Double) stalled.get("stalled_hours")).isCloseTo(6.0, within(0.001));
         assertThat(stalled.get("threshold_hours")).isEqualTo(THRESHOLD);
         assertThat(stalled.get("threshold_source")).isEqualTo(ProductionStuckPointService.THRESHOLD_SOURCE_DEFAULT);
     }
 
     @Test
-    @DisplayName("反向护栏：前道**没做完** ⇒ 不卡（判据的合取项，§6.1 行①）")
-    void notStuckWhenPredecessorNotDone() {
-        List<ProcessingPositionOperation> ops = List.of(
-                op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "6", null),
-                op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null));
+    @DisplayName("卡点读数对外 1 位小数：5.283h → 5.3；阈值判断仍用原始小时数")
+    void stalledViewRoundsHoursForDisplayOnly() {
+        ProcessingPositionOperation current = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+        current.setCreatedAt(NOW.minusMinutes(317)); // 5.2833h
 
-        assertThat(service.stalledView(ops, ops.get(1), NOW).get("kind")).isNull();
+        Map<String, Object> stalled = service.stalledView(List.of(current), current, NOW);
+
+        assertThat((Double) stalled.get("stalled_hours")).isCloseTo(5.3, within(0.0001));
+        assertThat(stalled.get("kind")).isEqualTo(ProductionStuckPointService.KIND_NOT_STARTED);
     }
 
     @Test
-    @DisplayName("反向护栏：前道已完成但 **done_at 不可知**（切片②之前的存量行）⇒ 不卡（§6.3 p.done_at IS NOT NULL）")
-    void notStuckWhenPredecessorDoneAtUnknown() {
+    @DisplayName("报表对外读数 1 位小数，排序仍按原始小时数")
+    void reportRoundsHoursForDisplayAfterSorting() {
+        ProcessingPositionOperation six = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+        six.setCreatedAt(NOW.minusMinutes(365)); // 6.0833h
+        ProcessingPositionOperation nine = op("op-5", ITEM_GAUZE, 2, "三边-纱", "8", "0", null);
+        nine.setCreatedAt(NOW.minusMinutes(545)); // 9.0833h
+        stubReport(List.of(set(SET_ID, PO_ID, 14, SET_NO)), List.of(six, nine));
+
+        Map<String, Object> report = service.report(PO_ID, TENANT, NOW);
+
+        List<Map<String, Object>> stuck = stuckOf(report);
+        assertThat(stuck).hasSize(2);
+        assertThat((Double) stuck.get(0).get("stalled_hours")).isCloseTo(9.1, within(0.0001));
+        assertThat((Double) stuck.get(1).get("stalled_hours")).isCloseTo(6.1, within(0.0001));
+    }
+
+    @Test
+    @DisplayName("去顺序：别的工序待做/未完成不再阻止本道判卡（无『前道』合取项）")
+    void otherOperationsStateDoesNotGateThisOperationsWait() {
+        ProcessingPositionOperation other = op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "6", null);
+        other.setCreatedAt(NOW.minusMinutes(30));
+        ProcessingPositionOperation current = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+        current.setCreatedAt(NOW.minusHours(6));
+
+        Map<String, Object> stalled = service.stalledView(List.of(other, current), current, NOW);
+
+        assertThat(stalled.get("kind")).isEqualTo(ProductionStuckPointService.KIND_NOT_STARTED);
+        assertThat((Double) stalled.get("stalled_hours")).isCloseTo(6.0, within(0.001));
+    }
+
+    @Test
+    @DisplayName("反向护栏：本道 createdAt 不可知 ⇒ 不卡（不拿别的时间/别道工序猜）")
+    void notStuckWhenCreatedAtUnknown() {
+        ProcessingPositionOperation current = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+        current.setCreatedAt(null);
         List<ProcessingPositionOperation> ops = List.of(
-                op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", null),
-                op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null));
+                op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", NOW.minusHours(6)),
+                current);
 
-        Map<String, Object> stalled = service.stalledView(ops, ops.get(1), NOW);
+        Map<String, Object> stalled = service.stalledView(ops, current, NOW);
 
-        assertThat(stalled.get("predecessor_done")).isEqualTo(true);
-        assertThat(stalled.get("predecessor_done_at")).isNull();
+        assertThat(stalled.get("state")).isEqualTo(ProductionStuckPointService.STATE_NOT_STARTED);
         assertThat(stalled.get("stalled_hours")).isNull();
         assertThat(stalled.get("kind")).isNull();
     }
@@ -202,74 +239,75 @@ class ProductionStuckPointServiceTest {
     @DisplayName("反向护栏（判据不放宽）：未超阈值 ⇒ 不卡；**恰好等于**阈值也不卡（`>` 不是 `>=`）")
     void notStuckAtOrWithinThreshold() {
         for (double hours : new double[]{0.5, 3.99, THRESHOLD}) {
+            ProcessingPositionOperation current = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+            current.setCreatedAt(NOW.minusSeconds((long) (hours * 3600)));
             List<ProcessingPositionOperation> ops = List.of(
-                    op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", NOW.minusSeconds((long) (hours * 3600))),
-                    op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null));
-            assertThat(service.stalledView(ops, ops.get(1), NOW).get("kind"))
+                    op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", NOW.minusHours(6)),
+                    current);
+            assertThat(service.stalledView(ops, current, NOW).get("kind"))
                     .as("等了 %s 小时（阈值 %s）", hours, THRESHOLD).isNull();
         }
         // 刚过阈值 ⇒ 卡（边界另一侧，证明上面不是「恒 null」的空断言）
-        List<ProcessingPositionOperation> ops = List.of(
-                op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", NOW.minusSeconds((long) ((THRESHOLD + 0.01) * 3600))),
-                op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null));
-        assertThat(service.stalledView(ops, ops.get(1), NOW).get("kind"))
+        ProcessingPositionOperation over = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+        over.setCreatedAt(NOW.minusSeconds((long) ((THRESHOLD + 0.01) * 3600)));
+        assertThat(service.stalledView(List.of(over), over, NOW).get("kind"))
                 .isEqualTo(ProductionStuckPointService.KIND_NOT_STARTED);
     }
 
     @Test
-    @DisplayName("反向护栏：首道工序没有前道 ⇒ 永不进卡点表（§6.3 ⚠️：首道的『等』是等派工，另立判据）")
-    void firstOperationNeverStuck() {
-        List<ProcessingPositionOperation> ops = List.of(
-                op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "0", null));
-        // 即使该实例行很旧（updated_at / created_at 很久以前）也不得据此判卡
-        Map<String, Object> stalled = service.stalledView(ops, ops.get(0), NOW);
+    @DisplayName("去顺序（新判据）：只有一道工序也能卡 —— 首道不再豁免（没有『前道』可等）")
+    void singleNotStartedOperationCanBeStuckOnceOwnCreatedAtExceedsThreshold() {
+        ProcessingPositionOperation only = op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "0", null);
+        only.setCreatedAt(NOW.minusHours(6));
+        Map<String, Object> stalled = service.stalledView(List.of(only), only, NOW);
 
-        assertThat(stalled.get("predecessor_operation_id")).isNull();
-        assertThat(stalled.get("stalled_hours")).isNull();
-        assertThat(stalled.get("kind")).isNull();
+        assertThat(stalled.get("kind")).isEqualTo(ProductionStuckPointService.KIND_NOT_STARTED);
+        assertThat((Double) stalled.get("stalled_hours")).isCloseTo(6.0, within(0.001));
     }
 
     @Test
-    @DisplayName("前道 = **立即**前道（同部位 seq 最大的更小 seq），不是任何更早的一道")
-    void predecessorIsImmediateNotAnyEarlier() {
+    @DisplayName("等待时长只取本道 createdAt：别的工序 done_at 再久也不影响本道")
+    void waitingHoursUseCurrentOperationCreatedAtNotOtherOperationsDoneAt() {
         OffsetDateTime recent = NOW.minusHours(1);
         OffsetDateTime ancient = NOW.minusHours(20);
+        ProcessingPositionOperation current = op("op-3", ITEM_CLOTH, 3, "定型", "11", "0", null);
+        current.setCreatedAt(recent);
         List<ProcessingPositionOperation> ops = List.of(
                 op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", ancient),
-                op("op-2", ITEM_CLOTH, 2, "三边", "11", "11", recent),
-                op("op-3", ITEM_CLOTH, 3, "定型", "11", "0", null));
+                op("op-2", ITEM_CLOTH, 2, "三边", "11", "11", ancient),
+                current);
 
-        Map<String, Object> stalled = service.stalledView(ops, ops.get(2), NOW);
+        Map<String, Object> stalled = service.stalledView(ops, current, NOW);
 
-        assertThat(stalled.get("predecessor_operation_id")).isEqualTo("op-2");
         assertThat((Double) stalled.get("stalled_hours")).isCloseTo(1.0, within(0.001));
-        // 立即前道只等了 1 小时（< 4h）⇒ 不卡；若误取 seq=1（等了 20h）会**误报**卡点
+        // 本道只等 1 小时（< 4h）⇒ 不卡；若误取别的工序 done_at（20h）会**误报**卡点
         assertThat(stalled.get("kind")).isNull();
     }
 
     @Test
-    @DisplayName("前道匹配是 null-safe（= §6.3 的 IS NOT DISTINCT FROM）：order_item_id 为 NULL 的存量行也能匹配")
-    void predecessorMatchedNullSafeByOrderItemId() {
+    @DisplayName("order_item_id 为 NULL 的存量行：等待时长仍只看自己的 createdAt")
+    void nullOrderItemIdStillMeasuredByOwnCreatedAt() {
+        ProcessingPositionOperation current = op("op-2", null, 2, "三边", "11", "0", null);
+        current.setCreatedAt(NOW.minusHours(6));
         List<ProcessingPositionOperation> ops = List.of(
                 op("op-1", null, 1, "精裁-布", "11", "11", NOW.minusHours(6)),
-                op("op-2", null, 2, "三边", "11", "0", null));
+                current);
 
-        Map<String, Object> stalled = service.stalledView(ops, ops.get(1), NOW);
+        Map<String, Object> stalled = service.stalledView(ops, current, NOW);
 
-        assertThat(stalled.get("predecessor_operation_id")).isEqualTo("op-1");
         assertThat(stalled.get("kind")).isEqualTo(ProductionStuckPointService.KIND_NOT_STARTED);
+        assertThat((Double) stalled.get("stalled_hours")).isCloseTo(6.0, within(0.001));
     }
 
     @Test
-    @DisplayName("🔴 红证③（正向）：「等了多久」只取前道 done_at —— updated_at 被污染成 1 分钟前也必须仍报 6 小时")
-    void stalledHoursUsePredecessorDoneAtNotUpdatedAt() {
-        OffsetDateTime predecessorDoneAt = NOW.minusHours(6);
-        // 前道完成 6 小时后**任何**一次更新（改名 / 改单价 / 重新实例化）都会刷新 updated_at
+    @DisplayName("🔴 红证③（正向）：「等了多久」只取本道 createdAt —— updated_at 被污染成 1 分钟前也必须仍报 6 小时")
+    void stalledHoursUseCreatedAtNotUpdatedAt() {
         ProcessingPositionOperation predecessor =
-                op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", predecessorDoneAt);
+                op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", NOW.minusMinutes(1));
         predecessor.setUpdatedAt(NOW.minusMinutes(1));
+        // 本道创建 6 小时前；之后**任何**一次更新（改名 / 改单价 / 重新实例化）都会刷新 updated_at
         ProcessingPositionOperation current = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
-        current.setCreatedAt(NOW.minusMinutes(1));
+        current.setCreatedAt(NOW.minusHours(6));
         current.setUpdatedAt(NOW.minusMinutes(1));
 
         Map<String, Object> stalled = service.stalledView(List.of(predecessor, current), current, NOW);
@@ -281,15 +319,13 @@ class ProductionStuckPointServiceTest {
     }
 
     @Test
-    @DisplayName("🔴 红证③（反向）：updated_at 很旧但前道 **done_at 是 1 小时前** ⇒ 不卡（用 updated_at 会误报）")
-    void notStuckWhenDoneAtRecentEvenIfUpdatedAtOld() {
-        ProcessingPositionOperation predecessor =
-                op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", NOW.minusHours(1));
-        predecessor.setUpdatedAt(NOW.minusHours(10));
+    @DisplayName("🔴 红证③（反向）：updated_at 很旧但本道 **createdAt 是 1 小时前** ⇒ 不卡（用 updated_at 会误报）")
+    void notStuckWhenCreatedAtRecentEvenIfUpdatedAtOld() {
         ProcessingPositionOperation current = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+        current.setCreatedAt(NOW.minusHours(1));
         current.setUpdatedAt(NOW.minusHours(10));
 
-        Map<String, Object> stalled = service.stalledView(List.of(predecessor, current), current, NOW);
+        Map<String, Object> stalled = service.stalledView(List.of(current), current, NOW);
 
         assertThat((Double) stalled.get("stalled_hours")).isCloseTo(1.0, within(0.001));
         assertThat(stalled.get("kind"))
@@ -300,18 +336,21 @@ class ProductionStuckPointServiceTest {
     // ============================================================ ③ §3.1 的 stalled 键形状
 
     @Test
-    @DisplayName("🔴 红证①：§3.1 的 stalled 键必须存在且带判据与阈值来源（改前该键整条不存在）")
+    @DisplayName("🔴 红证①：§3.1 的 stalled 键必须存在且带判据与阈值来源（issue #9851：只有 5 键，无 predecessor_*）")
     void stalledViewShapeCarriesThresholdSource() {
+        ProcessingPositionOperation current = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+        current.setCreatedAt(NOW.minusHours(6));
         List<ProcessingPositionOperation> ops = List.of(
                 op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", NOW.minusHours(6)),
-                op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null));
+                current);
 
-        Map<String, Object> stalled = service.stalledView(ops, ops.get(1), NOW);
+        Map<String, Object> stalled = service.stalledView(ops, current, NOW);
 
-        assertThat(stalled).containsKeys("kind", "state", "predecessor_operation_id", "predecessor_seq",
-                "predecessor_done", "predecessor_done_at", "stalled_hours", "threshold_hours",
+        assertThat(stalled).containsOnlyKeys("kind", "state", "stalled_hours", "threshold_hours",
                 "threshold_source");
-        assertThat(stalled.get("predecessor_seq")).isEqualTo(1);
+        assertThat(stalled).doesNotContainKeys("predecessor_operation_id", "predecessor_seq",
+                "predecessor_done", "predecessor_done_at");
+        assertThat(stalled.get("kind")).isEqualTo(ProductionStuckPointService.KIND_NOT_STARTED);
         assertThat(stalled.get("threshold_hours")).isEqualTo(THRESHOLD);
         assertThat(stalled.get("threshold_source"))
                 .as("§6.4：「阈值从哪来」必须可解释（S3 兜底 = default）")
@@ -323,6 +362,8 @@ class ProductionStuckPointServiceTest {
     void stalledViewWithoutChosenOperation() {
         Map<String, Object> stalled = service.stalledView(List.of(), null, NOW);
 
+        assertThat(stalled).containsOnlyKeys("kind", "state", "stalled_hours", "threshold_hours",
+                "threshold_source");
         assertThat(stalled.get("kind")).isNull();
         assertThat(stalled.get("state")).isNull();
         assertThat(stalled.get("stalled_hours")).isNull();
@@ -332,14 +373,20 @@ class ProductionStuckPointServiceTest {
     // ============================================================ ④ 报表（§6.3）
 
     @Test
-    @DisplayName("报表：按套 × 工序列出「没开工」，按 stalled_hours 降序，并给出三态计数与阈值来源（§6.3）")
+    @DisplayName("报表：按套 × 工序列出「没开工」，按 stalled_hours 降序，并给出三态计数与阈值来源（§6.3 / #9851 createdAt）")
     void reportListsStuckBySetAndOperationOrderedByHours() {
+        ProcessingPositionOperation op2 = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+        op2.setCreatedAt(NOW.minusHours(6));                                  // 创建 6h 前未开工 ⇒ 卡
+        ProcessingPositionOperation op3 = op("op-3", ITEM_CLOTH, 3, "定型", "11", "0", null);
+        op3.setCreatedAt(NOW.minusHours(1));                                  // 只等 1h ⇒ 不卡
+        ProcessingPositionOperation op5 = op("op-5", ITEM_GAUZE, 2, "三边-纱", "8", "0", null);
+        op5.setCreatedAt(NOW.minusHours(9));                                  // 创建 9h 前未开工 ⇒ 卡
         stubReport(List.of(set(SET_ID, PO_ID, 14, SET_NO)), List.of(
                 op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "11", NOW.minusHours(6)),
-                op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null),          // 上道 6h 前完成 ⇒ 卡
-                op("op-3", ITEM_CLOTH, 3, "定型", "11", "0", null),          // 立即前道 op-2 未完成 ⇒ 不卡
+                op2,
+                op3,
                 op("op-4", ITEM_GAUZE, 1, "精裁-纱", "8", "8", NOW.minusHours(9)),
-                op("op-5", ITEM_GAUZE, 2, "三边-纱", "8", "0", null),        // 上道 9h 前完成 ⇒ 卡
+                op5,
                 op("op-6", ITEM_CLOTH, 4, "复烫", "11", "6", null),           // 做了一半 ⇒ 绝不进卡点表
                 op("op-7", ITEM_CLOTH, 5, "包装", "11", "11", NOW.minusHours(1))));
 
@@ -363,11 +410,15 @@ class ProductionStuckPointServiceTest {
                 .containsExactly(ProductionStuckPointService.KIND_NOT_STARTED,
                         ProductionStuckPointService.KIND_NOT_STARTED);
         assertThat((Double) stuck.get(0).get("stalled_hours")).isCloseTo(9.0, within(0.001));
-        assertThat(predecessorOf(stuck.get(0))).containsEntry("done_at", NOW.minusHours(9));
+        // issue #9851：行里带 operation_created_at（等待时长起点）；不再有 predecessor / seq
+        assertThat(stuck.get(0)).containsEntry("operation_created_at", op5.getCreatedAt());
+        assertThat(stuck.get(0)).doesNotContainKey("predecessor");
+        assertThat(stuck.get(1)).containsEntry("operation_created_at", op2.getCreatedAt());
+        assertThat(stuck.get(1)).doesNotContainKey("predecessor");
         assertThat(positionOf(stuck.get(0))).containsEntry("order_item_id", ITEM_GAUZE);
         assertThat(operationOf(stuck.get(0)))
                 .containsEntry("state", ProductionStuckPointService.STATE_NOT_STARTED)
-                .containsEntry("seq", 2);
+                .doesNotContainKey("seq");
     }
 
     @Test
@@ -408,10 +459,11 @@ class ProductionStuckPointServiceTest {
 
         assertThat(report.get("mode")).isEqualTo("A");
         assertThat(statesOf(report)).containsEntry("not_started", 1).containsEntry("in_progress", 1);
-        // 首道工序（seq=1）没有前道 ⇒ 不进卡点表（§6.3 ⚠️：首道的「等」是等派工，判据另立）
-        assertThat(report.get("stuck_total")).isEqualTo(0);
+        // issue #9851：没有「前道」可等 ⇒ 首道（status=in_progress 但从未报工 = 没开工）也照判卡；
         // 做了一半（op-2）**绝不**进卡点表（红证②的报表侧）
-        assertThat(stuckOf(report)).isEmpty();
+        assertThat(report.get("stuck_total")).isEqualTo(1);
+        assertThat(stuckOf(report)).extracting(r -> operationOf(r).get("operation_id"))
+                .containsExactly("op-1");
     }
 
     // ============================================================ 夹具
@@ -483,11 +535,6 @@ class ProductionStuckPointServiceTest {
     @SuppressWarnings("unchecked")
     private static Map<String, Object> operationOf(Map<String, Object> row) {
         return (Map<String, Object>) row.get("operation");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> predecessorOf(Map<String, Object> row) {
-        return (Map<String, Object>) row.get("predecessor");
     }
 
     @SuppressWarnings("unchecked")

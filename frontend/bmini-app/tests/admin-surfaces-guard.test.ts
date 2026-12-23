@@ -83,7 +83,7 @@ function parseController(relPath: string): ParsedController {
     if (mapping) {
       mappings.push({ index, method: mapping[1].toUpperCase(), path: prefix + (mapping[2] ?? '') })
     }
-    const perm = line.match(/@RequirePermission\("([^"]+)"\)/)
+    const perm = line.match(/@RequirePermission\(\s*(?:value\s*=\s*)?"([^"]+)"/)
     if (perm) perms.push({ index, code: perm[1] })
   })
 

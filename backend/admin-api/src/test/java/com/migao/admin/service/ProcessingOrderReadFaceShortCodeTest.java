@@ -56,10 +56,10 @@ import static org.mockito.Mockito.when;
  *       （issue #6890 的实测发现 + 订正，见 {@code missingShortCodeKeysAreAbsentInJsonUnderProductionInclusion}）；</li>
  *   <li><b>无码时折成 `""`</b>（`shortCode == null ? "" : shortCode`）⇒ 同一条判据红（负控②：
  *       空串会印出一个**空二维码**内容，而不是「无码」占位）；</li>
- *   <li><b>拼出 `/o/null`</b>（少了 `hasText` 判断，直接 `base + "/o/" + po.getShortCode()`）⇒
+ *   <li><b>拼出 `/s/b/null`</b>（少了 `hasText` 判断，直接 `base + "/s/b/" + po.getShortCode()`）⇒
  *       {@code missingShortCodeNeverProducesAFakeScanUrl} 红（负控③：印出去就是**扫不开也输不进**
  *       的假码 —— 纸面一旦打印不可回收）；</li>
- *   <li><b>基址写死/漏规范化</b>（硬编码域名、或不去尾斜杠 ⇒ 产出 `…com//o/…`）⇒
+ *   <li><b>基址写死/漏规范化</b>（硬编码域名、或不去尾斜杠 ⇒ 产出 `…com//s/b/…`）⇒
  *       {@code scanUrlIsAssembledServerSideFromTheExistingConfigSource} 红；</li>
  *   <li><b>为这两键新增一次 DB 查询</b>（例如改成 `processingOrderMapper.selectByShortCode(...)`
  *       或再 `selectById`）⇒ {@code readFaceAddsNoQueryForTheTwoKeys} 红（计数不增）；</li>
@@ -168,7 +168,7 @@ class ProcessingOrderReadFaceShortCodeTest {
     // ────────────────────────────────────────────── ① 有码 ⇒ 两键逐值正确
 
     @Test
-    @DisplayName("① 有码：short_code = 短码本体；scan_url = {base}/o/{短码}（服务端拼装）")
+    @DisplayName("① 有码：short_code = 短码本体；scan_url = {base}/s/b/{短码}（服务端拼装）")
     void bothKeysCarryTheCodeWhenItExists() {
         when(processingOrderMapper.selectOne(any())).thenReturn(po(SHORT_CODE));
         when(orderMapper.selectById("order-001")).thenReturn(order());
@@ -176,7 +176,7 @@ class ProcessingOrderReadFaceShortCodeTest {
         ProcessingOrderResponse resp = service.getDetail("po-1", TENANT);
 
         assertThat(resp.getShortCode()).isEqualTo(SHORT_CODE);
-        assertThat(resp.getScanUrl()).isEqualTo(STABLE_BASE + "/o/" + SHORT_CODE);
+        assertThat(resp.getScanUrl()).isEqualTo(STABLE_BASE + "/s/b/" + SHORT_CODE);
     }
 
     @Test
@@ -190,7 +190,7 @@ class ProcessingOrderReadFaceShortCodeTest {
         assertThat(node.has("short_code")).as("键名冻结：消费方读 processingOrder.short_code").isTrue();
         assertThat(node.has("scan_url")).as("键名冻结：消费方读 processingOrder.scan_url").isTrue();
         assertThat(node.get("short_code").asText()).isEqualTo(SHORT_CODE);
-        assertThat(node.get("scan_url").asText()).isEqualTo(STABLE_BASE + "/o/" + SHORT_CODE);
+        assertThat(node.get("scan_url").asText()).isEqualTo(STABLE_BASE + "/s/b/" + SHORT_CODE);
         // 负控：camelCase 键**不得**同时存在（两套键名 = 第二份会漂的口径）
         assertThat(node.has("shortCode")).as("不得同时下发 camelCase 键").isFalse();
         assertThat(node.has("scanUrl")).as("不得同时下发 camelCase 键").isFalse();
@@ -206,7 +206,7 @@ class ProcessingOrderReadFaceShortCodeTest {
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).getShortCode()).isEqualTo(SHORT_CODE);
-        assertThat(rows.get(0).getScanUrl()).isEqualTo(STABLE_BASE + "/o/" + SHORT_CODE);
+        assertThat(rows.get(0).getScanUrl()).isEqualTo(STABLE_BASE + "/s/b/" + SHORT_CODE);
     }
 
     @Test
@@ -218,22 +218,22 @@ class ProcessingOrderReadFaceShortCodeTest {
 
         assertThat(service.getDetail("po-1", TENANT).getScanUrl())
                 .as("拼装只此一份：换域名 ⇒ 纸上的码随之换（服务端拼，前端不拼）")
-                .isEqualTo("https://staging.example.com/o/" + SHORT_CODE);
+                .isEqualTo("https://staging.example.com/s/b/" + SHORT_CODE);
     }
 
     // ────── ② 无码：DTO 上两键恒在且为 null；**线上 JSON 上两键缺席**（全局 non_null）—— 负控
 
     @Test
-    @DisplayName("② 无码（存量行 short_code = NULL）：两键**都在**且为 null —— 不省键、不折成 \"\"、不造 /o/null")
+    @DisplayName("② 无码（存量行 short_code = NULL）：两键**都在**且为 null —— 不省键、不折成 \"\"、不造 /s/b/null")
     void missingShortCodeStillCarriesBothKeysAsNull() {
         when(processingOrderMapper.selectOne(any())).thenReturn(po(null));
         when(orderMapper.selectById("order-001")).thenReturn(order());
 
         ProcessingOrderResponse resp = service.getDetail("po-1", TENANT);
 
-        // 逐值：两键都在，且都是 null（不是 ""，也不是 "/o/null"）
+        // 逐值：两键都在，且都是 null（不是 ""，也不是 "/s/b/null"）
         assertThat(resp.getShortCode()).as("无码 ⇒ short_code 为 null").isNull();
-        assertThat(resp.getScanUrl()).as("无码 ⇒ scan_url 为 null（不造 /o/null 假码）").isNull();
+        assertThat(resp.getScanUrl()).as("无码 ⇒ scan_url 为 null（不造 /s/b/null 假码）").isNull();
     }
 
     @Test
@@ -250,8 +250,8 @@ class ProcessingOrderReadFaceShortCodeTest {
         // 消费方负控：缺席解析成「没有码」——`path(...)` 给 MissingNode，`?? null` 给 null，两者等价
         assertThat(node.path("short_code").isMissingNode()).as("消费方视角：缺席 == null").isTrue();
         assertThat(node.path("short_code").asText("")).as("不得折成空串").isEmpty();
-        // 负控②：拼出 /o/null ⇒ 红（原文里任何位置出现这个串都算）
-        assertThat(node.toString()).as("绝不产出 /o/null 这种假码").doesNotContain("/o/null");
+        // 负控②：拼出 /s/b/null ⇒ 红（原文里任何位置出现这个串都算）
+        assertThat(node.toString()).as("绝不产出 /s/b/null 这种假码").doesNotContain("/s/b/null");
     }
 
     @Test
@@ -264,7 +264,7 @@ class ProcessingOrderReadFaceShortCodeTest {
 
         assertThat(node.path("short_code").asText()).as("有码 ⇒ short_code 键在且有值").isEqualTo(SHORT_CODE);
         assertThat(node.path("scan_url").asText()).as("有码 ⇒ scan_url 键在且有值")
-                .isEqualTo(STABLE_BASE + "/o/" + SHORT_CODE);
+                .isEqualTo(STABLE_BASE + "/s/b/" + SHORT_CODE);
     }
 
     @Test
@@ -291,7 +291,7 @@ class ProcessingOrderReadFaceShortCodeTest {
         ProcessingOrderResponse resp = service.getDetail("po-1", TENANT);
 
         assertThat(resp.getShortCode()).isEqualTo(SHORT_CODE);
-        assertThat(resp.getScanUrl()).isEqualTo(STABLE_BASE + "/o/" + SHORT_CODE);
+        assertThat(resp.getScanUrl()).isEqualTo(STABLE_BASE + "/s/b/" + SHORT_CODE);
     }
 
     // ────────────────────────────────────────────── ③ 零新增查询
@@ -365,7 +365,7 @@ class ProcessingOrderReadFaceShortCodeTest {
 
         ProcessingOrderResponse mine = service.getDetail("po-1", TENANT);
         assertThat(mine.getShortCode()).isEqualTo(SHORT_CODE);
-        assertThat(mine.getScanUrl()).isEqualTo(STABLE_BASE + "/o/" + SHORT_CODE);
+        assertThat(mine.getScanUrl()).isEqualTo(STABLE_BASE + "/s/b/" + SHORT_CODE);
     }
 
     @Test

@@ -14,7 +14,7 @@
 // ## 本轮（用户 2026-11-06 逐字给出的十二个一级菜单及组内顺序）
 //
 //   一 经营概览 │ 二 报表中心 │ 三 客户服务（在线接待、售后工单、知识库）
-//   四 订单/商品（销售订单、商品管理、价格本、客户列表）│ 五 生产管理（作业单、智能派单）
+//   四 订单/商品（销售订单、商品管理、价格本、客户列表）│ 五 生产管理（作业单、批量派单）
 //   六 质量管理（质检记录、返工单）
 //   七 仓储/物料（入库单、盘点单、出库单、发货单、库存明细、余料台账、省料分析）
 //   八 财务（财务对账、计件工资）│ 九 供应链（采购单、供应商）│ 十 企业基础设置
@@ -63,7 +63,7 @@
 //      判据：`tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py`（#5271 起比对**全树**：
 //      组 key + 组名 + 组顺序，以及导航型节点名）。
 //   🔴 另有**第四处**镜像必须同批：`backend/ai-agent-service/app/context/menu_navigator.py` 的
-//      `MENU_GROUPS` / `MENU_TREE`（黄金策导航指引的结构层；判据 `tests/unit_ci_workflows/test_menu_navigator.py`
+//      `MENU_GROUPS` / `MENU_TREE`（生意管家导航指引的结构层；判据 `tests/unit_ci_workflows/test_menu_navigator.py`
 //      逐节点逐字段逐序核）。
 //   🔴 **改了一级项的位置 ⇒ 三源同批**：本文件的 `STANDALONE_TOP_AFTER_GROUP_KEY` +
 //      `MenuController.MENU_TREE` 的顶层节点顺序 + `AuthService` 顶层 `menus.add` 的文档位置
@@ -144,7 +144,7 @@ export const menuGroups: MenuGroup[] = [
     // 🔴 组图标必须与该组**任一项**的图标不同（判据 = 图标两两不同，issue #5582 的渲染面）。
     icon: 'MessageSquare',
     children: [
-      { key: 'human-sessions', name: '在线接待', icon: 'Headphones', path: '/agent-workspace/human-sessions', permissionCode: 'agent:session', keywords: ['zxjd', 'jiedai', 'kefu', '客服', '人工'] },
+      { key: 'human-sessions', name: '在线接待', icon: 'Headphones', path: '/agent-workspace/human-sessions', permissionCode: 'agent:session:view', keywords: ['zxjd', 'jiedai', 'kefu', '客服', '人工'] },
       // issue #5246（已合入 main）：售后工单节点用**读**码 `after_sales:view` —— `order:refund`
       // 是「处理退款」的写码，节点挂在它上面 = 「能看工单」必须连写权一起给。**必须保留**该码。
       // ⚠️ 本项另有承载面：`/rework-orders`（质量管理组）与 `/after-sales` 同码（#7377 的有意设计）。
@@ -170,10 +170,10 @@ export const menuGroups: MenuGroup[] = [
     children: [
       // 销售订单（issue #7354，用户 2026-10-20 逐字「把菜单订单列表改成销售订单」）：菜单正名；
       // 旧名「订单列表」保留为关键词（⌘K 按老叫法仍能搜到）；权限码 `order:list` / 路径 `/orders` 不动。
-      { key: 'orders', name: '销售订单', icon: 'ClipboardList', path: '/orders', permissionCode: 'order:list', keywords: ['xsdd', 'xiaoshou', 'ddlb', 'dingdan', '订单列表'] },
+      { key: 'orders', name: '销售订单', icon: 'ClipboardList', path: '/orders', permissionCode: 'order:view', keywords: ['xsdd', 'xiaoshou', 'ddlb', 'dingdan', '订单列表'] },
       // 商品管理（2026-09-29 用户裁定：由「商品列表」改名「商品管理」并升为一级菜单；
       // 2026-10-29 #8086 降入「基础资料」组；本轮随「基础资料」→「订单/商品」的改判迁入，仍是组内项）。
-      { key: 'products', name: '商品管理', icon: 'Package', path: '/products', permissionCode: 'product:list', keywords: ['splb', 'spgl', 'shangpin', '商品'] },
+      { key: 'products', name: '商品管理', icon: 'Package', path: '/products', permissionCode: 'product:view', keywords: ['splb', 'spgl', 'shangpin', '商品'] },
       // 价格本（issue #7375 段 3）：**交易前置** —— 先把价定下来，才谈得上开单与收款。
       // 节点码 `order:list` = 该页第一屏读码（`GET /api/admin/pricing/books` 的类级码）。
       { key: 'price-books', name: '价格本', icon: 'Tags', path: '/price-books', permissionCode: 'order:list', keywords: ['jgb', 'jiage', 'price', '价格', '协议价', '等级价', '阶梯价'] },
@@ -184,7 +184,7 @@ export const menuGroups: MenuGroup[] = [
   },
   // 生产管理（issue #6580 起「加工项管理 / 工艺配置」两个菜单项已移除、功能体并入 `/settings`）。
   // 🔴 2026-11-06（用户本轮裁定）：**计件工资移出本组**（→ 新「财务」组）⇒ 本组只剩
-  //    「作业单 → 智能派单」：先有活（作业单），再有派工（派单）；计件是**结算**、归财务。
+  //    「作业单 → 批量派单」：先有活（作业单），再有派工（派单）；计件是**结算**、归财务。
   {
     key: 'production-center',
     name: '生产管理',
@@ -193,9 +193,9 @@ export const menuGroups: MenuGroup[] = [
       // /production = 作业单唯一入口（issue #4357 与原「加工单」菜单合并；#7079 上位概念 = 作业看板；
       // 2026-10-19 #7332 菜单正名「作业单」，旧名保留为关键词）。
       { key: 'production-board', name: '作业单', icon: 'ClipboardCheck', path: '/production', permissionCode: 'production:view', keywords: ['sckb', 'shengchan', 'jiagongdan', '加工单', '作业', '作业单', '作业看板', 'zuoye', 'zykb', '生产看板', '生产'] },
-      // 智能派单（issue #5177）：池化派单的**决策屏** —— 加急插队区 + 物料分组成批区 + 超时未派告警。
+      // 批量派单（issue #5177）：池化派单的**决策屏** —— 加急插队区 + 物料分组成批区 + 超时未派告警。
       // issue #5699（P4）：节点码 = 该页第一屏读码 `processing:view`（路由守卫同批改挂读码）。
-      { key: 'production-pool', name: '智能派单', icon: 'Layers', path: '/production/pool', permissionCode: 'processing:view', keywords: ['zndp', 'zhineng', 'paidan', '派单', 'ckb'] },
+      { key: 'production-pool', name: '批量派单', icon: 'Layers', path: '/production/pool', permissionCode: 'processing:view', keywords: ['zndp', 'zhineng', 'paidan', '派单', 'ckb'] },
     ],
   },
   // 质量管理（2026-10-29 #8086 拆出独立组，组 key `quality`；本轮 2026-11-06 用户把组名正名为
@@ -297,7 +297,7 @@ export const menuGroups: MenuGroup[] = [
     name: '组织管理',
     icon: 'Building2',
     children: [
-      { key: 'employees', name: '员工管理', icon: 'Users', path: '/employees', permissionCode: 'employee:list', keywords: ['yggl', 'yuangong'] },
+      { key: 'employees', name: '员工管理', icon: 'Users', path: '/employees', permissionCode: 'employee:view', keywords: ['yggl', 'yuangong'] },
       // issue #5291：岗位权限节点改挂**读**码 `system:view`。
       { key: 'roles', name: '岗位权限', icon: 'ShieldCheck', path: '/roles', permissionCode: 'system:view', keywords: ['gwqx', 'jiaose', 'quanxian'] },
     ],

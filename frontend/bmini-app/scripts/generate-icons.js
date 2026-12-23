@@ -149,9 +149,9 @@ function createIconWithShape(width, height, fgR, fgG, fgB, shape) {
 // 确保目录存在
 fs.mkdirSync(ASSETS_DIR, { recursive: true })
 
+// 🔴 问黄金策的两个图标（robot-tab.png / robot-tab-active.png）是已提交的新机器人资产
+//（由 src/assets/ai/robot-tab.svg 渲染，issue #10116）—— 本脚本不生成、也不得覆盖它们。
 const icons = [
-  { name: 'chat.png',              shape: 'chat',    r: 153, g: 153, b: 153 },
-  { name: 'chat-active.png',       shape: 'chat',    r: 47,  g: 84,  b: 235 },
   { name: 'sessions.png',          shape: 'list',    r: 153, g: 153, b: 153 },
   { name: 'sessions-active.png',   shape: 'list',    r: 47,  g: 84,  b: 235 },
   { name: 'profile.png',           shape: 'profile', r: 153, g: 153, b: 153 },

@@ -14,9 +14,6 @@ import java.util.Set;
 import com.migao.admin.service.ProcessingRouteResolver.RouteKey;
 import com.migao.admin.service.ProcessingRouteResolver.RouteResolution;
 
-import static com.migao.admin.service.ProcessingOperationWeaver.processingItemNames;
-import static com.migao.admin.service.ProcessingOperationWeaver.renumberSeq;
-import static com.migao.admin.service.ProcessingOperationWeaver.specialOptions;
 import static com.migao.admin.service.ProcessingOrderService.*;
 
 /**
@@ -37,17 +34,23 @@ class ProcessingPositionPayloadBuilder {
 
     private final ProductionOperationQueryService productionOperationQueryService;
     private final ProductionOperationQtyClient productionOperationQtyClient;
+    /** 新定义真值源（可空：既有直接 new 的本类单测走旧读面兼容分支；Spring 实例由 ProcessingOrderService 传入）。 */
+    private final ProductionOperationDefinitionService operationDefinitionService;
     /** 路线解析（无状态；本类只消费它的派生键与路线）。 */
     private final ProcessingRouteResolver routeResolver;
-    /** 条件工序编织（无状态）。 */
-    private final ProcessingOperationWeaver weaver;
 
     ProcessingPositionPayloadBuilder(ProductionOperationQueryService productionOperationQueryService,
                                      ProductionOperationQtyClient productionOperationQtyClient) {
+        this(productionOperationQueryService, productionOperationQtyClient, null);
+    }
+
+    ProcessingPositionPayloadBuilder(ProductionOperationQueryService productionOperationQueryService,
+                                     ProductionOperationQtyClient productionOperationQtyClient,
+                                     ProductionOperationDefinitionService operationDefinitionService) {
         this.productionOperationQueryService = productionOperationQueryService;
         this.productionOperationQtyClient = productionOperationQtyClient;
+        this.operationDefinitionService = operationDefinitionService;
         this.routeResolver = new ProcessingRouteResolver(productionOperationQueryService);
-        this.weaver = new ProcessingOperationWeaver(productionOperationQueryService);
     }
 
 
@@ -94,8 +97,9 @@ class ProcessingPositionPayloadBuilder {
         // 规则表里历史遗留的 `action='factor'` 计件系数档**已无消费者**（issue #4589：系数退场），
         // 新迁移已把它们软删；本方法只按 `insert`/`remove` 构造序列。
         List<ProductionRouteRule> rules = productionOperationQueryService.routeRules(tenantId);
-        List<ProductionOperationPosition> priceRows =
-                productionOperationQueryService.operationPositions(tenantId);
+        List<ProductionOperationPosition> priceRows = operationDefinitionService != null
+                ? operationDefinitionService.priceRows(tenantId)
+                : productionOperationQueryService.operationPositions(tenantId);
         Map<String, Map<String, Object>> catalog =
                 productionOperationQueryService.operationsByName(tenantId);
         // 樘窗绑组（issue #4354 引入，issue #4387 语义扩展）：组键 = `craftLineId`（缺省 ⇒ 本行 itemId ⇒ 各自成组）
@@ -103,6 +107,10 @@ class ProcessingPositionPayloadBuilder {
         // 套级工序的承载体（issue #4384 A2）：每个樘窗组只挑一行（主布行）—— 见 setLevelKeeperItemIds
         Set<String> setLevelKeepers = setLevelKeeperItemIds(snapshot, groupsWithMainRow);
         for (Map<String, Object> entry : snapshot) {
+            // 整卷面料单不进入生产（issue #10408）：不生成部位/工序；直接跳过。
+            if (ProcessingOrderService.isFullRollFabricLine(entry)) {
+                continue;
+            }
             if (!(entry.get("processingItems") instanceof List<?>)) {
                 continue;
             }
@@ -156,18 +164,9 @@ class ProcessingPositionPayloadBuilder {
                         productionOperationQueryService.normalizeOperationName(
                                 String.valueOf(operation.get("operation")))));
             }
-            // 特殊选项（issue #4230）/ 加工项（issue #4577）：插条件工序 → 重排 seq → 落计件系数
-            List<String> options = specialOptions(entry);
-            List<String> processingItems = processingItemNames(entry);
-            // ⚠️ 部位取**实际使用路线**的部位（`route.curtain_type`），不是 `entry.curtainType`：
-            // 派生路径下 entry 可能没有该键（存量单），而 T2 回落时实际部位是默认模板的部位
-            // ⇒ 拿 entry 的值会让「逻辑名 → 变体名」解析不到（部位为 null）⇒ 条件工序误判为缺工序。
-            String routePositionOfEntry = str(route.get("curtain_type"));
-            if (!options.isEmpty() || !processingItems.isEmpty()) {
-                weaver.insertConditionalOperations(operations, options, processingItems, rules, tenantId, entry,
-                        catalog, routePositionOfEntry);
-            }
-            renumberSeq(operations);
+            // 条件工序（特殊选项 / 加工项 / 部位等）已由 `buildRoute` 按「触发条件 OR、部位条件 AND」
+            // 统一算进 `route.operations`（issue #10342）；此处不再二次编织，避免把被条件排除的
+            // 工序（如「部位=纱帘」限定下的布帘单）重新插回来。
             String productName = str(entry.get("productName"));
             String colorName = str(entry.get("colorName"));
             String positionName = productName == null ? "未命名部位"
@@ -332,17 +331,28 @@ class ProcessingPositionPayloadBuilder {
      * <p>{@code order_item_id}（V69，issue #4388）是**额外**键：端点模型（pydantic 默认 `extra` 忽略）
      * 不会因它报错，但**也不会回显** ⇒ 今天只用于「请求自描述 + 排查」（谁的数量是谁的），
      * 以及将来引擎回显后可改成按行匹配。**本单不改 ai-agent**（边界：Agent 层另单）。</p>
+     *
+     * <p>{@code unit_by_operation}（issue #9849）逐工序带**库内单位**：数量口径的真源是工序设置
+     * 里的单位（不是 ai-agent 的静态目录）⇒ 改单位后应做数量与「元/单位」同步变更。
+     * 缺省时 ai-agent 回落目录单位（旧调用方兼容）。</p>
      */
     Map<String, Object> qtyRequest(Map<String, Object> entry, String positionName,
                                            List<Map<String, Object>> operations) {
         List<String> names = new ArrayList<>(operations.size());
+        Map<String, Object> unitByOperation = new LinkedHashMap<>();
         for (Map<String, Object> operation : operations) {
-            names.add(String.valueOf(operation.get("operation")));
+            String name = String.valueOf(operation.get("operation"));
+            names.add(name);
+            Object unit = operation.get("unit");
+            if (unit != null) {
+                unitByOperation.put(name, String.valueOf(unit));
+            }
         }
         Map<String, Object> position = new LinkedHashMap<>();
         position.put("position_name", positionName);
         position.put("order_item_id", str(entry.get("itemId")));
         position.put("operations", names);
+        position.put("unit_by_operation", unitByOperation);
         position.put("calc_info", calcInfo(entry));
         return position;
     }

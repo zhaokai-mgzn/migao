@@ -128,7 +128,7 @@ def h_homepage():
         checks = {
             "HTTP 200": r.status_code == 200,
             "公司名 杭州词元通达科技有限公司": "杭州词元通达科技有限公司" in body,
-            "观星台 × 米宝": "观星台 × 米宝" in body or "观星台" in body,
+            "生意管家 × 米宝": "生意管家 × 米宝" in body or "生意管家" in body,
             "米宝 智能客服": "米宝" in body,
             "AI 智能甄别": "AI 智能甄别" in body,
             "即刻开通": "即刻开通" in body,

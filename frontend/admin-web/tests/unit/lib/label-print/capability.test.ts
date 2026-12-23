@@ -20,12 +20,14 @@
 //    （iOS 上本来就没有 `navigator.bluetooth`，先判无 API 会把用户引向「换浏览器」这个**走不通**的动作）；
 // ③ **系统打印那条路必须在文案里被点明**（否则用户以为直连不可用就等于「打不了」）；
 // ④ `ok: true` 时 `hint` 为空串（不显示噪音）。
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DIRECT_PRINT_HINTS,
   DIRECT_PRINT_READY_HINT,
   SYSTEM_PRINT_HINT,
+  directPrintEnabledInSite,
   directPrintHint,
+  isDirectPrintEnabled,
   probeDirectPrint,
   type DirectPrintFailureReason,
   type LabelPrintEnv,
@@ -118,5 +120,30 @@ describe('label-print/capability — 打印通道能力探测（issue #6439）',
   it('未知原因 ⇒ 回落到连接失败文案，**绝不返回空串**（空提示 = 静默失败）', () => {
     expect(directPrintHint('不存在的原因' as DirectPrintFailureReason)).toBe(DIRECT_PRINT_HINTS['connect-failed'])
     expect(directPrintHint('connect-failed')).toBe(DIRECT_PRINT_HINTS['connect-failed'])
+  })
+})
+
+describe('蓝牙无线打印只在测试环境暴露（2026-12-16 用户裁定）', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('测试域 migaozn.com（含本机缺省）⇒ 暴露', () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', '')
+    expect(isDirectPrintEnabled()).toBe(true)
+    vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', 'migaozn.com')
+    expect(isDirectPrintEnabled()).toBe(true)
+  })
+
+  it('生产域 cytda.com ⇒ 不暴露', () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', 'cytda.com')
+    expect(isDirectPrintEnabled()).toBe(false)
+  })
+
+  it('未知域名 ⇒ fail-closed（不暴露，避免换域名后生产静默露出）', () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', 'example.com')
+    expect(isDirectPrintEnabled()).toBe(false)
+    expect(directPrintEnabledInSite('migaozn.com')).toBe(true)
+    expect(directPrintEnabledInSite('cytda.com')).toBe(false)
   })
 })

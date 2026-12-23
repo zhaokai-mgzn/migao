@@ -700,14 +700,14 @@ jobs:
       #
       # 判据本体 = `scripts/synthetic_probe.py`（0 全通过 / 1 至少一条失败 / 3 无法判定，
       # `3` 不得当 `0` 读）。它打三个面：`api.migaozn.com/api/version`（200 + JSON 含
-      # app/sha/builtAt）、`app.migaozn.com/b/`、`app.migaozn.com/w/`（200 + 非空 body）。
+      # app/sha/builtAt）、`app.migaozn.com/b/`、`app.migaozn.com/b/report/`（200 + 非空 body）。
       #
       # ⚠️ 只在 main 侧跑（`push` / `schedule` / `workflow_dispatch`）：PR 面红应该反映 PR，
       #    不该因为**生产站点此刻不通**把业务 PR 判红（归因会指向错误对象）—— 与上面 TLS 步同口径。
       # ⚠️ 必须排在下面 `if: failure()` 的 P1 出口**之前** —— 放在之后 ⇒ 判红不产生值班单 = 静默。
       # 反证（会红）：把 `--api-base` 指到一个必然 404 的地址 ⇒ 退出码 1 并有具名输出；
       #    判据 = `tests/unit_ci_workflows/test_synthetic_probe.py`（含「摘掉本步 ⇒ 红」的接线判据）。
-      - name: 只读合成探针（issue #8203：/api/version + /b/ + /w/ 失败即判红）
+      - name: 只读合成探针（issue #8203：/api/version + /b/ + /b/report/ 失败即判红）
         id: probe
         if: github.event_name != 'pull_request'
         run: |
@@ -723,7 +723,7 @@ jobs:
           {
             echo '## 只读合成探针（issue #8203 · P0-04）'
             echo ''
-            echo '- 覆盖：`api.migaozn.com/api/version`（200 + JSON 含 app/sha/builtAt）、`app.migaozn.com/b/`、`app.migaozn.com/w/`（200 + 非空 body）'
+            echo '- 覆盖：`api.migaozn.com/api/version`（200 + JSON 含 app/sha/builtAt）、`app.migaozn.com/b/`、`app.migaozn.com/b/report/`（200 + 非空 body）'
             echo "- 退出码：\`${rc}\`（0 = 全通过 / 1 = 至少一条失败 / 3 = 无法判定，**不得当 0 读**）"
             echo ''
             echo '```'
@@ -731,7 +731,7 @@ jobs:
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           if [ "${rc}" = '0' ]; then
-            echo "::notice::合成探针全通过（/api/version + /b/ + /w/）"
+            echo "::notice::合成探针全通过（/api/version + /b/ + /b/report/）"
             exit 0
           fi
           echo "::error::合成探针失败（退出码 ${rc}）⇒ 生产站点有面不可用 / 构建身份探不到；复算：python3 scripts/synthetic_probe.py（读数见本 run 的 step summary）"

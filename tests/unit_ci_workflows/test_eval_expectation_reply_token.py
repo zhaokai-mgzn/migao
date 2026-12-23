@@ -68,7 +68,7 @@ lr = _load_runner()
 TRACE_CH009 = {
     "tool_calls": [{"name": "order_query",
                     "args": {"action": "list", "keyword": "138****8000", "page_size": 10}}],
-    "final_text": "📋 收到张三的下单信息了，但**建单不在我的能力内**——黄金策在订单域现在只做查询与分析，"
+    "final_text": "📋 收到张三的下单信息了，但**建单不在我的能力内**——生意管家在订单域现在只做查询与分析，"
                   "下单得请您在后台操作：",
 }
 

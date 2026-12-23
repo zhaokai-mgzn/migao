@@ -5,7 +5,7 @@ r"""退役品牌名「米宝」在 `frontend/**` 的**类级**残余守卫（iss
 
 > 「C 端也不叫米宝了，C 端现在不提供 agent 形态，只提供技术能力，直接叫**智能客服**」
 
-最新命名：**B 端经营侧 = 黄金策**（agent 形态）；**C 端 = 智能客服**（无 agent 形态）。
+最新命名：**B 端经营侧 = 生意管家**（agent 形态）；**C 端 = 智能客服**（无 agent 形态）。
 「米宝」是**退役品牌名**，不应出现在任何用户可见面。
 
 命名散落在前端 ~58 个文件里（官网文案 / 后台设置 / 组件提示 / 商家小程序 / 冻结测试），
@@ -40,7 +40,7 @@ TEXT_SUFFIXES = {
     ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
     ".json", ".md", ".mdx", ".css", ".scss", ".html", ".yml", ".yaml",
 }
-SKIP_DIRS = {"node_modules", ".next", "dist", "out", "coverage", "build", "target", ".turbo"}
+SKIP_DIRS = {"node_modules", ".next", ".next-dev", "dist", "out", "coverage", "build", "target", ".turbo"}
 #: 扫描面下限：低于它说明路径写错 / 扫描空转（现取 1405 个文件；只许变多，取整到千位留余量）
 MIN_SCANNED_FILES = 1000
 
@@ -102,7 +102,7 @@ def test_frontend_live_face_has_no_unregistered_retired_brand():
         found.extend(violations(rel_path(path), path.read_text(encoding="utf-8", errors="replace"), entries))
     assert found == [], (
         f"frontend live 面仍有 {len(found)} 处未登记的「{OLD_NAME}」（它是**退役品牌名**："
-        "B 端 = 黄金策，C 端 = 智能客服）：\n  "
+        "B 端 = 生意管家，C 端 = 智能客服）：\n  "
         + "\n  ".join(found)
         + "\n确实是判据锚 / 合规小字的，登记进 tests/unit_ci_workflows/"
         "frontend_retired_brand_residue_ledger.json（只许缩短）。"
@@ -147,6 +147,19 @@ def test_scan_face_is_not_empty():
         "frontend/bmini-app/tests/chat-empty-state.test.tsx",
     ):
         assert must in rels, f"扫描面漏了 `{must}` —— 判据扫的不是它声称的那个对象"
+
+
+def test_build_output_dirs_are_excluded_from_scan():
+    """Next 的构建产物目录（`.next` / `.next-dev`）都不得进入扫描面。
+
+    2026-12-07 实测（issue #9740）：本机跑过 `next dev` 后，`.next-dev` 的 SSR chunk 里带着
+    合规小字的「米宝」，被判成 live 面残余 ⇒ 与 `.next` 同一类构建产物必须一起跳过。
+    """
+    for build_dir in (".next", ".next-dev"):
+        assert build_dir in SKIP_DIRS, (
+            f"构建产物目录 `{build_dir}` 未登记进 SKIP_DIRS —— 本机 dev 缓存会被当成 live 面，"
+            "扫描结论会被构建产物污染"
+        )
 
 
 # ── 判据 4：红证（注入式，先自证注入生效）─────────────────────────────────────
