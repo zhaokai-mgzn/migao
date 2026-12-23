@@ -63,7 +63,7 @@ PAGE_ACTIONS: Dict[str, Dict[str, Any]] = {
             "该商品已存在，且当前状态可编辑（出售中 / 已下架 / 草稿）",
             "账号有商品编辑权限（product:create）",
         ],
-        "permission": "product:list",
+        "permission": "product:view",
         "keywords": ("改商品价", "商品改价", "商品价格", "改商品价格", "商品调价"),
     },
     "product_create": {
@@ -80,7 +80,7 @@ PAGE_ACTIONS: Dict[str, Dict[str, Any]] = {
             "账号有新增商品权限（product:create）",
             "商品分类已创建，商品主图已准备",
         ],
-        "permission": "product:list",
+        "permission": "product:view",
         "keywords": ("新建商品", "新增商品", "创建商品", "商品上架", "上架新商品"),
     },
     "customer_receiver_update": {
@@ -113,7 +113,7 @@ PAGE_ACTIONS: Dict[str, Dict[str, Any]] = {
             "账号有新增员工权限（employee:create）",
             "目标岗位已存在（岗位下拉里有可选项）",
         ],
-        "permission": "employee:list",
+        "permission": "employee:view",
         "keywords": ("新增员工", "添加员工", "创建员工", "员工账号", "给员工开账号", "开账号"),
     },
     "processing_item_create": {

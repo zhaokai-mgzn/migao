@@ -1,4 +1,4 @@
-# case_ids: PG-018, PG-035, PG-039
+# case_ids: PG-018, PG-035, PG-039, PG-091
 """V88 迁移（issue #4676）的**静态承重判据** + 设计 §5.7 的 **6 条停止条件**（可执行形态）。
 
 ⚠️ 本文件的用例声明行**必须**在文件前 50 行内（`.github/growth_gate.py` 的 `extract_case_ids()`
@@ -87,8 +87,9 @@ SNAPSHOT_TABLES = ("processing_orders", "processing_position_operations", "produ
 LOOKALIKE_TABLES = ("production_operation_positions", "processing_position_operations")
 
 FABRIC_POSITION = "布料"
-#: 布料主线的**终态**（V88 ③ 之后）：bootstrap 字面量与迁移链终态**都**必须是它。
-FABRIC_MAINLINE_EFFECTIVE = ("裁剪", "打包")
+#: 布料主线的**当前终态**（V88 ③ 之后为 `裁剪 → 打包`；issue #10390 的 V257 起收敛为仅 `裁剪`）：
+#: bootstrap 字面量与最新迁移链终态**都**必须是它。
+FABRIC_MAINLINE_EFFECTIVE = ("裁剪",)
 RETIRED_LOGICAL = "配料"
 KEEP_CELL = ("裁剪", FABRIC_POSITION)
 PACKING_CELLS = {("打包", p) for p in ("布帘", "纱帘", "帘头", "布料")}
@@ -692,10 +693,10 @@ def test_bootstrap_terminal_state_matches_v88():
         f"bootstrap 被软删的工序行 = {sorted(n for n, d in ops.items() if d)}，只允许 `{RETIRED_LOGICAL}`"
         f"（多软删一道 ⇒ 该工序在所有产品形态里消失）")
 
-    # ③ 布料主线（bootstrap **字面量**已是终态，不是「靠 V88 改写才到终态」）
-    assert bootstrap_template_rows()["布料工序路线"][1] == ("裁剪", "打包"), (
-        "bootstrap 的布料主线字面量不是 V88 ③ 的终态 `[\"裁剪\",\"打包\"]` —— "
-        "新建库（bootstrap-first 栈**不跑迁移链**）的布料单会实例化出 `配料`（设计 S6）")
+    # ③ 布料主线（bootstrap **字面量**已是当前终态：V88 ③ 的 `裁剪` + #10390 的仅裁剪）
+    assert bootstrap_template_rows()["布料工序路线"][1] == FABRIC_MAINLINE_EFFECTIVE, (
+        "bootstrap 的布料主线字面量不是当前终态 `[\"裁剪\"]`（V88 ③ → V257，issue #10390）—— "
+        "新建库（bootstrap-first 栈**不跑迁移链**）与存量迁移会形成两套口径")
     assert bootstrap_template_rows()["布料工序路线"][2] is False, "布料路线必须是 `is_default=FALSE`"
 
     # ②④⑤⑦ + O4：矩阵终态
@@ -807,10 +808,15 @@ def test_seed_service_matches_v88_terminal_state():
     mainline = re.search(r"List<String> FABRIC_MAINLINE_STEPS = List\.of\(([^)]*)\)", src)
     assert mainline, "找不到 `FABRIC_MAINLINE_STEPS` 常量（开租播种的布料主线）"
     steps = tuple(re.findall(r'"([^"]+)"', mainline.group(1)))
-    assert steps == _fabric_mainline_after_v88(v88_statements()), (
-        f"开租播种的布料主线 = {steps}，而 V88 的终态 = {_fabric_mainline_after_v88(v88_statements())}"
-        f" —— 新租户不走迁移链 ⇒ 漂移就是「新租户的布料单少一道/多一道」"
+    assert steps == FABRIC_MAINLINE_EFFECTIVE, (
+        f"开租播种的布料主线 = {steps}，而当前终态 = {FABRIC_MAINLINE_EFFECTIVE}"
+        f"（V88 ③ 裁剪 → V257 仅裁剪，issue #10390）—— 新租户不走迁移链 ⇒ 漂移就是两套口径"
     )
+    assert _fabric_mainline_after_v88(v88_statements()) == ("裁剪", "打包"), (
+        "V88 的历史终态（`裁剪 → 打包`）读不出来 ⇒ 本判据的基线来历不可复核")
+    v257 = REPO / "backend/admin-api/src/main/resources/db/migration/V257__fabric_cut_only.sql"
+    assert v257.exists(), "缺 V257__fabric_cut_only.sql（issue #10390）—— 存量库不会被收敛为仅裁剪"
+    assert '"裁剪"' in v257.read_text(encoding="utf-8"), "V257 没有把面料主线收敛为 `[\"裁剪\"]`"
     assert re.search(r'RETIRED_LOGICAL_NAMES\s*=\s*Set\.of\(\s*"配料"\s*\)', src), (
         "开租播种没有声明退场工序集合 `RETIRED_LOGICAL_NAMES = Set.of(\"配料\")` ⇒ "
         "新租户的工序库里会留下 `配料`（S6 的活路径）"
@@ -986,15 +992,15 @@ class TestInjectedDrift:
             "幸存行（`打包 × 通用`）改回 FALSE 后判据仍读成通过 ⇒ 存活格/终态判据是空断言")
 
     def test_bootstrap_mainline_red_when_seed_keeps_material_prep(self):
-        """把 bootstrap 的布料主线改回 `["配料","打包"]`（= V79 旧口径）⇒ 主线判据红。"""
+        """把 bootstrap 的布料主线改回 `["裁剪","打包"]`（= V88 旧终态）⇒ 当前终态判据红。"""
         body = _strip_comments(_read(SCHEMA_SQL))
-        assert "'[\"裁剪\", \"打包\"]'::jsonb" in body, (
+        assert "'[\"裁剪\"]'::jsonb" in body, (
             "bootstrap 的布料主线字面量不是冻结形态 ⇒ 本红证的前提不成立")
-        reverted = body.replace("'[\"裁剪\", \"打包\"]'::jsonb", "'[\"配料\", \"打包\"]'::jsonb")
+        reverted = body.replace("'[\"裁剪\"]'::jsonb", "'[\"裁剪\", \"打包\"]'::jsonb")
         rows = bootstrap_template_rows(reverted)
-        assert rows["布料工序路线"][1] == (RETIRED_LOGICAL, "打包"), "注入没生效 ⇒ 红证是空的"
+        assert rows["布料工序路线"][1] == ("裁剪", "打包"), "注入没生效 ⇒ 红证是空的"
         assert rows["布料工序路线"][1] != FABRIC_MAINLINE_EFFECTIVE, (
-            "改回 `配料` 后主线判据仍读成通过 ⇒ 主线判据是空断言")
+            "改回旧终态后主线判据仍读成通过 ⇒ 主线判据是空断言")
 
     def test_bootstrap_operation_row_red_when_retirement_is_missing(self):
         """把 bootstrap 的 `配料` 工序行改回 `deleted = 0` ⇒ 「工序行退场」判据红。"""

@@ -35,7 +35,7 @@
       "action": "list",
       "field": "orders",
       "kind": "seed",
-      "why": "OR-001「查看最近的订单」断言订单列表非空 ⇒ 栈里必须有该租户的订单行；缺失时表现为「黄金策查不到订单」的产品缺陷。",
+      "why": "OR-001「查看最近的订单」断言订单列表非空 ⇒ 栈里必须有该租户的订单行；缺失时表现为「生意管家查不到订单」的产品缺陷。",
       "seed_evidence": {
         "file": "tests/agent_eval/fixtures/xiaobu_eval_seed.sql",
         "table": "orders"

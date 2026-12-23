@@ -67,7 +67,7 @@ public class WorkerShortLinkService {
      *
      * <p>🔴 issue #7899（2026-10-27 15:16 用户逐字「需要用 /w 的页面替代 /b 的报工页面，
      * /w 的页面是经过多轮测试过的」）：落点由 bmini 的 `/b/`（#7812 P2a 的 MVP）**改回**
-     * `frontend/worker-h5` 的那一页（**静态多页**：无前端路由、无启动器补救跳转）。
+     * `frontend/bmini-app/report-h5` 的那一页（**静态多页**：无前端路由、无启动器补救跳转）。
      *
      * <p>🔴 issue #7906（同日 16:47 用户逐字「扫码…还是进入 /w 页面，这个页面仍然没有合并替代 /b 页面的
      * 扫码报工页面」）：手机端对外**只留 `/b` 一个命名空间** —— 落点改成 **`/b/report/`**，
@@ -76,7 +76,7 @@ public class WorkerShortLinkService {
      * `/w/` 静态面继续可直连（兼容期）；bmini 的 `pages/worker/report/index` 只服务小程序原生面。</p>
      *
      * <p>🔴 issue #7879（2026-10-27 用户逐字「把跳转链接 /w 改成 /b，统一进手机端页面，
-     * 不要再出现 /w 路径」）：落地面由 H5 {@code frontend/worker-h5} 的 {@code /w/} 改成 bmini 的
+     * 不要再出现 /w 路径」）：落地面由 H5 {@code frontend/bmini-app/report-h5} 的 {@code /w/} 改成 bmini 的
      * {@code /b/}（Taro 一端双编译 = 小程序原生页 + {@code /b/} H5）。**查询串口径一字不动**
      * （仍是 {@code ?t=&tenant_id=&tenant_code=}）⇒ 已印在纸上的码继续有效，短码 ⇒ token 的换发也不受影响。</p>
      *
@@ -231,7 +231,7 @@ public class WorkerShortLinkService {
      * <p>为什么带上 {@code tenant_id}：短链域名（{@code app.migaozn.com}，**无**租户子域）下页面
      * 判不出租户，而工人登录（{@code POST /api/worker/login}）**必须**有租户
      * （`WorkerAuthController`：判不出 ⇒ 显式拒绝，不落默认租户）⇒ 不带它，工人扫开短链也**报不了工**。
-     * 该键是报工页**既有**的回落形态（`frontend/worker-h5/src/scan-input.mjs` 的
+     * 该键是报工页**既有**的回落形态（`frontend/bmini-app/report-h5/src/scan-input.mjs` 的
      * {@code tenantIdFromLocation} 读 {@code ?tenant_id=}）。租户 id 非敏感（`<tenantId>.app.migaozn.com`
      * 子域形态本身就是公开约定，设计 C12）。</p>
      *

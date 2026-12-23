@@ -1,5 +1,6 @@
 'use client'
 
+import { equivalentCodes } from '@/lib/permission-codes'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Plus, Pencil, Trash2, Shield, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -259,10 +260,13 @@ export default function RolesPage() {
     [allPermissions, menuCodeSet]
   )
 
+  // RBAC v2（issue #10023）：节点码 `order:view` 与旧码 `order:list`/`order:detail` 等价显示
   const isCodeGranted = useCallback(
     (code: string) => {
-      const ids = codeIds[code] || []
-      return ids.length > 0 && ids.every(id => formData.permissionIds.includes(id))
+      return equivalentCodes(code).some(c => {
+        const ids = codeIds[c] || []
+        return ids.length > 0 && ids.every(id => formData.permissionIds.includes(id))
+      })
     },
     [codeIds, formData.permissionIds]
   )
@@ -270,12 +274,16 @@ export default function RolesPage() {
   const toggleCode = useCallback(
     (code: string) => {
       const ids = codeIds[code] || []
+      const equivIds = equivalentCodes(code).flatMap(c => codeIds[c] || [])
       setFormData(prev => {
-        const granted = ids.length > 0 && ids.every(id => prev.permissionIds.includes(id))
+        const granted = equivalentCodes(code).some(c => {
+          const cids = codeIds[c] || []
+          return cids.length > 0 && cids.every(id => prev.permissionIds.includes(id))
+        })
         return {
           ...prev,
           permissionIds: granted
-            ? prev.permissionIds.filter(id => !ids.includes(id))
+            ? prev.permissionIds.filter(id => !equivIds.includes(id))
             : [...new Set([...prev.permissionIds, ...ids])],
         }
       })
@@ -443,9 +451,10 @@ export default function RolesPage() {
   }
 
   return (
-    <div className="p-6 space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       {/* 页面标题 */}
       <PageHeader
+        className="shrink-0"
         title="岗位权限"
         subtitle="管理岗位及默认权限"
         actions={
@@ -457,7 +466,7 @@ export default function RolesPage() {
       />
 
       {/* 岗位列表 - 卡片 */}
-      <PageCard padded={false}>
+      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {loadError ? (
         /* 🔴 失败态 ≠ 空态（issue #6663）：说清「不是没有岗位，是读不到」+ 给重试出口。
            范式：`src/app/(dashboard)/dashboard/page.tsx` 的 `dashboard-load-failed`。 */
@@ -487,16 +496,18 @@ export default function RolesPage() {
           暂无岗位，点击上方按钮新增
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div data-testid="roles-grid-scroll" className="min-h-0 flex-1 overflow-auto p-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {roles.map(role => (
             <div
               key={role.id}
-              className="bg-white rounded-lg border border-neutral-200 shadow-card p-5 hover:shadow-card-hover transition-shadow"
+              data-testid={`role-card-${role.code}`}
+              className="bg-white rounded-lg border border-neutral-200 shadow-card p-3 hover:shadow-card-hover transition-shadow"
             >
-              <div className="flex items-start justify-between mb-3">
+              <div className="flex items-start justify-between mb-2">
                 <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-lg bg-primary-50 flex items-center justify-center">
-                    <Shield className="w-5 h-5 text-primary-600" />
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-50">
+                    <Shield className="h-4 w-4 text-primary-600" />
                   </div>
                   <div>
                     <h3 className="font-medium text-neutral-900">{role.name}</h3>
@@ -522,7 +533,7 @@ export default function RolesPage() {
               </div>
 
               {role.description && (
-                <div className="mb-3">
+                <div className="mb-2">
                   <p
                     data-testid={`role-description-${role.code}`}
                     className={`text-sm text-neutral-500 ${
@@ -551,7 +562,7 @@ export default function RolesPage() {
                 const menu = menuOfRole(role)
                 const expanded = expandedMenus.includes(role.id)
                 return (
-                  <div className="mb-3" data-testid={`role-default-menu-${role.code}`}>
+                  <div className="mb-2" data-testid={`role-default-menu-${role.code}`}>
                     <button
                       type="button"
                       onClick={() => toggleMenu(role.id)}
@@ -581,10 +592,11 @@ export default function RolesPage() {
                 <span>
                   <Badge variant="info">{role.permissions?.length || 0} 个权限</Badge>
                 </span>
-                <DateTimeCell value={role.createdAt} />
+                <DateTimeCell value={role.createdAt} inline />
               </div>
             </div>
           ))}
+        </div>
         </div>
       )}
       </PageCard>
@@ -597,7 +609,7 @@ export default function RolesPage() {
         ⇒ 这里**只读展示**默认全集，配置出口在「员工管理 → 工人档案」。
         页键与人话名都取服务端 `GET /api/admin/worker-pages`（前端不维护第二份词表）。
       */}
-      <PageCard>
+      <PageCard padded={false} className="shrink-0 p-3">
         <div data-testid="worker-menu-card">
           <div className="flex items-start justify-between gap-3 mb-2">
             <div>

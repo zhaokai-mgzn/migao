@@ -3,7 +3,7 @@ AI 智能客服系统 - 双 Agent 架构
 
 基于 LangGraph StateGraph 实现的智能 Agent，支持两种身份：
 - 智能客服（CustomerServiceAgent，技术标识 xiaobu）：C 端对话内核，面向消费者（无对外 agent 形态）
-- 黄金策（WorkAssistantAgent）：B 端工作助手，面向商家/管理员
+- 生意管家（WorkAssistantAgent）：B 端工作助手，面向商家/管理员
 
 公共逻辑提取到 BaseAgent 基类：
 - LangGraph StateGraph 驱动的对话流程（缓存→路由→Skill→建议）
@@ -108,6 +108,9 @@ class AgentContext:
     tenant_name: Optional[str] = None
     # 细粒度权限码列表（来自 admin-api JWT claims.permissions，与后端 @RequirePermission 同源）
     permissions: List[str] = field(default_factory=list)
+    # C 端自助下单闸门（issue #9682，2026-12-07 用户拍板 A）：
+    # 默认 True 保持既有 chat / 评测路径行为；**微信客服通道显式置 False** —— 企业开闸前不建单。
+    ai_ordering_enabled: bool = True
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -119,6 +122,7 @@ class AgentContext:
             "user_name": self.user_name,
             "tenant_name": self.tenant_name,
             "permissions": self.permissions,
+            "ai_ordering_enabled": self.ai_ordering_enabled,
         }
     
     def to_tool_context(self) -> ToolContext:
@@ -128,7 +132,9 @@ class AgentContext:
             user_id=self.user_id,
             session_id=self.session_id,
             role=self.role,
+            identity_type=self.identity_type,
             permissions=self.permissions,
+            ai_ordering_enabled=self.ai_ordering_enabled,
         )
 
 
@@ -271,6 +277,7 @@ class BaseAgent:
             "user_name": getattr(context, "user_name", None),
             "session_id": context.session_id,
             "role": context.role,
+            "ai_ordering_enabled": getattr(context, "ai_ordering_enabled", True),
             "permissions": getattr(context, "permissions", None) or [],
             "tenant_name": getattr(context, "tenant_name", None),
             "intent_result": None,
@@ -554,7 +561,7 @@ class CustomerServiceAgent(BaseAgent):
 
 
 class WorkAssistantAgent(BaseAgent):
-    """黄金策 B 端工作助手（向后兼容别名，等价于 BaseAgent(agent_type='mibao')）"""
+    """生意管家 B 端工作助手（向后兼容别名，等价于 BaseAgent(agent_type='mibao')）"""
 
     def __init__(self, tool_registry: Optional[ToolRegistry] = None):
         super().__init__(agent_type="mibao", tool_registry=tool_registry)

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+  <!-- 底栏单色机器人（issue #10116）：造型与 robot.svg 同源；面罩留白（底栏背景固定 #ffffff） -->
+  <rect x="15" y="26" width="50" height="40" rx="18" fill="__COLOR__" />
+  <rect x="8" y="36" width="9" height="18" rx="4.5" fill="__COLOR__" />
+  <rect x="63" y="36" width="9" height="18" rx="4.5" fill="__COLOR__" />
+  <path d="M40 28V17" stroke="__COLOR__" stroke-width="5" stroke-linecap="round" />
+  <circle cx="40" cy="12" r="5" fill="__COLOR__" />
+  <rect x="21" y="35" width="38" height="22" rx="11" fill="#ffffff" />
+  <circle cx="32" cy="45" r="4.5" fill="__COLOR__" />
+  <circle cx="48" cy="45" r="4.5" fill="__COLOR__" />
+  <path d="M36 50 Q40 53.5 44 50" stroke="__COLOR__" stroke-width="2.4" fill="none" stroke-linecap="round" />
+</svg>

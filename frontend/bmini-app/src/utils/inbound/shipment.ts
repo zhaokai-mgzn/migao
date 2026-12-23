@@ -3,7 +3,7 @@
  *
  * ## 为什么这里有一份「纯逻辑」，而不是直接调后端拿结果上屏
  *
- * 三条纪律（沿用 #5648 已落码的口径，见 `frontend/worker-h5/src/shipment.mjs` 的注释）都
+ * 三条纪律（沿用 #5648 已落码的口径，见 `frontend/bmini-app/report-h5/src/shipment.mjs` 的注释）都
  * **发生在提交之前**，必须能在端侧被单测钉住：
  *
  * 1. 🔴 **白名单式构造请求体**：`worker_id` / `worker_name` 一个字节都不进 body
@@ -14,12 +14,18 @@
  * 3. 🔴 **实发由人给**：识别只认得出一个总数，**不是**订单行的实发明细
  *    ⇒ 端侧从识别结果**不构造** `items`；数量/单位由工人填，缺了就在提交前拦住。
  *
- * ⚠️ **不 import 跨包文件**：`frontend/worker-h5/src/shipment.mjs` 是**只读参考**，
+ * ⚠️ **不 import 跨包文件**：`frontend/bmini-app/report-h5/src/shipment.mjs` 是**只读参考**，
  * 照它的语义在 bmini 侧独立实现（跨包静态 import 会让部署构建上下文红，见 issue #6744 / #6745）。
  */
 
-/** 识别字段面：与后端 `app/vision/targets.py` 的 `shipment` target **逐字同名**。 */
-export const SHIPMENT_FIELD_KEYS = ['order_no', 'product_name', 'quantity', 'width', 'height']
+/**
+ * 识别字段面：与后端 `app/vision/targets.py` 的 `shipment` target **逐字同名**。
+ *
+ * 2026-12-18（issue #10104）：工人现场拍的是**成品出库单 + 物流面单**，识别只负责两张纸上
+ * 真正有的两格 —— 订单号（定位订单）与货运单号（认不出就留空让工人手输）。收货 / 物流类型 /
+ * 物流公司由定位订单后的订单读面带出，不靠从纸上猜。
+ */
+export const SHIPMENT_FIELD_KEYS = ['order_no', 'tracking_no']
 
 /** 物流类型：`express` 快递 / `logistics` 物流专线（与 `order_logistics.logistics_type` 同词表）。 */
 export type LogisticsType = 'express' | 'logistics'
@@ -79,12 +85,14 @@ export interface UncertainCell {
 /** 识别候选 ⇒ 工人可核对的初值（不确定的格子**留空**）。 */
 export interface ShipmentDraft {
   orderNo: string
+  /** 货运单号（识别不到 ⇒ 空串，由工人照面单手输） */
+  trackingNo: string
+  /** 商品名称（两张纸都不带 ⇒ 可手填；页面不做必填） */
   productName: string
+  /** 实发数量永远由工人填（识别不再从成品出库单的「套数」猜实发数量） */
   quantity: string
-  /** 单位**不从识别结果推**（识别面只认数量）⇒ 恒空串，由工人在「米/套/件」里选 */
+  /** 单位不从识别结果推 ⇒ 恒空串，由工人在「米/套/件」里选 */
   unit: string
-  width: string
-  height: string
   /** 需要工人手输的格子（页面据此逐格提示，而不是替工人猜） */
   uncertain: UncertainCell[]
 }
@@ -177,6 +185,13 @@ export interface ShipmentView {
    * `orders.logistics_type`；两者都缺 ⇒ `null`（**服务端不编值**，端侧据此预选单选）。
    */
   logistics_type?: string | null
+  /** 收货信息（issue #10104：定位订单后展示，来源 = 订单既有数据；缺值 null 不编造） */
+  customer_name?: string | null
+  customer_phone?: string | null
+  customer_address?: string | null
+  /** 订单当前物流信息（issue #10104：定位后预填到可编辑表单） */
+  logistics_company?: string | null
+  tracking_no?: string | null
   shipments?: ShipmentRow[] | null
   shipped_totals?: ShippedTotals | null
   /**
@@ -190,7 +205,8 @@ export interface ShipmentView {
  * 识别候选 ⇒ 表单初值（**不确定的格子留空**）。
  *
  * 🔴 判据：`value` 为 `null` / `undefined` / 纯空白 ⇒ **空串**（不是 `'0'`、不是任何默认值）。
- * 数字 `0` 是识别出来的**真值**，照抄。
+ * 数字 `0` 是识别出来的**真值**，照抄（运单号里抄到 0 也照抄）。
+ * 收货 / 物流信息**不来自识别**：定位订单后由订单读面带出（issue #10104）。
  *
  * 红证：把 `null` 折成 `'0'` ⇒ `frontend/bmini-app/tests/worker-shipment-service.test.ts`
  * 的「null / 空串 ⇒ 空串」与页面判据 P3 各自判红。
@@ -213,11 +229,10 @@ export function prefillFromRecognition(fields?: ShipmentField[] | null): Shipmen
     }))
   return {
     orderNo: valueOf('order_no'),
-    productName: valueOf('product_name'),
-    quantity: valueOf('quantity'),
+    trackingNo: valueOf('tracking_no'),
+    productName: '',
+    quantity: '',
     unit: '',
-    width: valueOf('width'),
-    height: valueOf('height'),
     uncertain,
   }
 }

@@ -82,7 +82,10 @@ const nextConfig = {
   // 下载链接不走这条转发 —— 它指向清单里的绝对地址（`app.migaozn.com`），由 nginx 直接发二进制。
   // 覆盖点：本地演练可把 `TERMINAL_MANIFEST_ORIGIN` 指到别的落地面。
   async rewrites() {
-    const terminalOrigin = process.env.TERMINAL_MANIFEST_ORIGIN || 'https://app.migaozn.com'
+    // 🔴 缺省**跟站点域名走**（issue #9894）：原先写死 `https://app.migaozn.com` ⇒ 生产（cytda.com）
+    //   缺 `TERMINAL_MANIFEST_ORIGIN` 时，`/terminal/*` 会被服务端转发到**测试**落地面
+    //   （跨环境发二进制 / 清单）。缺省域下与改前逐字相同。
+    const terminalOrigin = process.env.TERMINAL_MANIFEST_ORIGIN || `https://app.${siteDomain()}`
     return [
       {
         source: '/terminal/:path*',

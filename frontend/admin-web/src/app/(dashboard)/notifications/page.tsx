@@ -202,9 +202,9 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="p-6">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       {/* 页面标题 */}
-      <div className="mb-6">
+      <div className="shrink-0">
         <PageHeader
           title="通知中心"
           subtitle="管理和查看系统通知"
@@ -228,8 +228,8 @@ export default function NotificationsPage() {
       </div>
 
       {/* 状态 Tab 栏 + 列表（与订单/知识库页同构：整宽 Tab 卡 + 整宽列表，故 padded={false}） */}
-      <PageCard padded={false}>
-      <div className="flex items-center gap-0 border-b border-neutral-200 overflow-x-auto">
+      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex shrink-0 items-center gap-0 border-b border-neutral-200 overflow-x-auto">
         {statusTabs.map((tab) => (
           <button
             key={tab.key}
@@ -264,7 +264,7 @@ export default function NotificationsPage() {
         <div
           data-testid="notifications-load-failed"
           role="alert"
-          className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 mb-4 text-sm text-red-700"
+          className="mx-3 mt-2 flex shrink-0 items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700"
         >
           <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
           <span className="flex-1">通知加载失败 —— 不是没有通知，是没读到。请检查网络后重试</span>
@@ -280,7 +280,7 @@ export default function NotificationsPage() {
       )}
 
       {/* 通知列表 */}
-      <div className="border-neutral-200">
+      <div className="flex min-h-0 flex-1 flex-col border-neutral-200">
         {loading ? (
           <div className="flex items-center justify-center py-20">
             <div className="w-6 h-6 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
@@ -292,20 +292,20 @@ export default function NotificationsPage() {
             <p className="text-sm">{getEmptyText()}</p>
           </div>
         ) : (
-          <div className="divide-y divide-neutral-100">
+          <div data-testid="notifications-list-scroll" className="min-h-0 flex-1 divide-y divide-neutral-100 overflow-auto">
             {notifications.map((notification) => (
               <div
                 key={notification.id}
                 data-testid={`notification-item-${notification.id}`}
                 onClick={() => void handleOpenNotification(notification)}
                 className={cn(
-                  'px-5 py-4 transition-colors hover:bg-neutral-50',
+                  'px-4 py-1.5 transition-colors hover:bg-neutral-50',
                   notification.status !== 'read' && 'bg-primary-50/30',
                   // 有落地页才给可点反馈；无 targetPath 的行不假装可点（#7524）
                   notification.targetPath && 'cursor-pointer'
                 )}
               >
-                <div className="flex gap-3">
+                <div className="flex gap-2">
                   {/* 未读蓝色圆点 */}
                   <div className="flex-shrink-0 pt-1.5">
                     <div
@@ -318,45 +318,40 @@ export default function NotificationsPage() {
                     />
                   </div>
 
-                  {/* 内容区 */}
+                  {/* 内容区：第一行标题 + 渠道/时间/操作，第二行正文单行省略 */}
                   <div className="flex-1 min-w-0">
-                    <p className={cn(
-                      'text-sm leading-5',
-                      notification.status !== 'read' ? 'font-semibold text-neutral-900' : 'font-medium text-neutral-700'
-                    )}>
-                      {notification.title}
-                    </p>
-                    <p className="text-sm text-neutral-500 mt-1 line-clamp-2 leading-5">
-                      {notification.content}
-                    </p>
-
-                    {/* 底部：渠道标签 + 时间 + 操作 */}
-                    <div className="flex items-center gap-3 mt-2">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-neutral-100 text-neutral-600">
+                    <div className="flex items-center gap-2">
+                      <p className={cn(
+                        'min-w-0 flex-1 truncate text-sm leading-5',
+                        notification.status !== 'read' ? 'font-semibold text-neutral-900' : 'font-medium text-neutral-700'
+                      )}>
+                        {notification.title}
+                      </p>
+                      <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded bg-neutral-100 px-1.5 py-0.5 text-xs font-medium text-neutral-600">
                         {ChannelLabels[notification.channel] || notification.channel}
                       </span>
-                      <span className="text-xs text-neutral-400">
+                      <span className="shrink-0 whitespace-nowrap text-xs text-neutral-400">
                         {formatRelativeTime(notification.createdAt)}
                       </span>
-                      <div className="flex items-center gap-1 ml-auto">
+                      <div className="flex shrink-0 items-center gap-1">
                         {notification.status !== 'read' ? (
                           <button
                             onClick={(e) => { e.stopPropagation(); void handleMarkAsRead(notification) }}
-                            className="flex items-center gap-1 px-2 py-1 text-xs text-neutral-500 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
+                            className="flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs text-neutral-500 transition-colors hover:bg-primary-50 hover:text-primary-600"
                             title="标记已读"
                           >
                             <MailOpen className="w-3.5 h-3.5" />
                             标记已读
                           </button>
                         ) : (
-                          <span className="flex items-center gap-1 px-2 py-1 text-xs text-neutral-400">
+                          <span className="flex items-center gap-1 whitespace-nowrap px-1.5 py-0.5 text-xs text-neutral-400">
                             <Mail className="w-3.5 h-3.5" />
                             已读
                           </span>
                         )}
                         <button
                           onClick={(e) => { e.stopPropagation(); handleDelete(notification) }}
-                          className="flex items-center gap-1 px-2 py-1 text-xs text-neutral-500 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                          className="flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs text-neutral-500 transition-colors hover:bg-red-50 hover:text-red-600"
                           title="删除"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -364,6 +359,9 @@ export default function NotificationsPage() {
                         </button>
                       </div>
                     </div>
+                    <p className="line-clamp-1 text-sm leading-5 text-neutral-500">
+                      {notification.content}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -373,13 +371,15 @@ export default function NotificationsPage() {
 
         {/* 分页 */}
         {notifications.length > 0 && (
-          <Pagination
-            current={current}
-            pageSize={pageSize}
-            total={total}
-            onChange={setCurrent}
-            onPageSizeChange={(size) => { setPageSize(size); setCurrent(1) }}
-          />
+          <div className="shrink-0">
+            <Pagination
+              current={current}
+              pageSize={pageSize}
+              total={total}
+              onChange={setCurrent}
+              onPageSizeChange={(size) => { setPageSize(size); setCurrent(1) }}
+            />
+          </div>
         )}
       </div>
       </PageCard>

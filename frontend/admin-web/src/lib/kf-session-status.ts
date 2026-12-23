@@ -32,7 +32,7 @@ export interface KfSessionStatus {
   /**
    * 企微客服会话状态（issue #9457）：0 未处理 / 1 由智能助手接待 / 2 待接入池 / 3 由人工接待 / 4 已结束。
    *
-   * <p>🔴 决定**能不能发消息**：企微只在 0/1 允许 `kf/send_msg`，2/3 一律 95018。
+   * <p>🔴 决定**能不能发消息**：企微只在 0/1 允许 `kf/send_msg`，2/3/4 一律 95018。
    * 界面必须据此**事前**禁用输入框并说明原因 —— 让坐席点了发送再看「发送失败」，
    * 等于把平台限制伪装成产品 bug。</p>
    */
@@ -126,14 +126,14 @@ export function kfWindowCountdown(
   return `窗口还剩 ${Math.max(1, minutes)} 分`
 }
 
-/** 企微会话状态在「我们发不出消息」的那两档（2 待接入池 / 3 由企微侧人工接待）。 */
-export const KF_STATE_UNREACHABLE = [2, 3] as const
+/** 企微会话状态在「我们发不出消息」的三档（2 待接入池 / 3 由企微侧人工接待 / 4 已结束）。 */
+export const KF_STATE_UNREACHABLE = [2, 3, 4] as const
 
 /**
  * 本平台现在能不能给这个会话发消息（issue #9457）。
  *
  * - `undefined/null`（非微信客服 / 未下发）⇒ `true`：不拦非 KF 会话，也不编造状态；
- * - `2`/`3` ⇒ `false`：企微只允许在 0/1 调 `kf/send_msg`，发送必然 95018。
+ * - `2`/`3`/`4` ⇒ `false`：企微只允许在 0/1 调 `kf/send_msg`，发送必然 95018。
  */
 export function kfCanReply(session?: KfSessionStatus | null): boolean {
   const state = session?.kfState
@@ -153,6 +153,9 @@ export function kfBlockedReason(session?: KfSessionStatus | null): string | null
   if (state === 2) {
     return '顾客正在企微那边排队等待人工接入，此状态下本平台发不出消息。'
       + '如需在这里回复，请先结束本段 —— 顾客下一条消息会重新回到智能客服接待。'
+  }
+  if (state === 4) {
+    return '本段会话已结束，本平台发不出消息；等顾客下一条消息会开新段。'
   }
   return '这条会话此刻由企微那边的人工客服接待，本平台发不出消息。'
     + '如需在这里回复，请先结束本段 —— 顾客下一条消息会重新回到智能客服接待。'

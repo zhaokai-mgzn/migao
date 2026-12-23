@@ -98,6 +98,14 @@ function appearsBefore(a: Node, b: Node): boolean {
   return !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 }
 
+/** 选图（只上传）→ 等上传落定 → 点「生成」（#9856：生成是独立动作） */
+async function pickAndGenerate(file = new File(['x'], 'a.png', { type: 'image/png' })) {
+  fireEvent.change(screen.getByTestId('image-recognize-input'), { target: { files: [file] } })
+  const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+  await waitFor(() => expect(generate.disabled).toBe(false))
+  fireEvent.click(generate)
+}
+
 describe('#5918 新增商品页：识别入口的落点与功能', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -118,12 +126,17 @@ describe('#5918 新增商品页：识别入口的落点与功能', () => {
     // 唯一渲染点（不再有游离在卡片外的第二处）
     expect(screen.getAllByTestId('image-recognize-button')).toHaveLength(1)
 
-    // 与「重置」同排 + 识别在前
+    // 与「重置」同排 + 识别在前；「生成」在「重置」左边（#9856 用户要求）
     const actions = within(card).getByTestId('pf-title-actions')
     const reset = within(card).getByRole('button', { name: /重置/ })
+    const generate = within(card).getByTestId('image-recognize-generate')
     expect(actions.contains(button)).toBe(true)
     expect(actions.contains(reset)).toBe(true)
+    expect(actions.contains(generate)).toBe(true)
+    expect(generate.textContent).toContain('生成')
     expect(appearsBefore(button, reset)).toBe(true)
+    expect(appearsBefore(generate, reset)).toBe(true)
+    expect(appearsBefore(button, generate)).toBe(true)
 
     // 卡片性：标题栏本身是白底带边框圆角的卡片（改前那个 `pt-4` 裸容器没有底色与边框）
     expect(card.className).toContain('bg-white')
@@ -131,7 +144,7 @@ describe('#5918 新增商品页：识别入口的落点与功能', () => {
     expect(card.className).toContain('rounded')
   })
 
-  it('判据 2：选图 → 上传 → 一次性推理 → 结果卡「一键填入」回填；识别结果**不落库**', async () => {
+  it('判据 2：选图只上传、点生成才一次性推理 → 结果卡「一键填入」回填；识别结果**不落库**', async () => {
     mockUploadImage.mockResolvedValue({ data: { data: { url: 'https://cdn.example.com/roll.jpg' } } })
     // 商品页走「识别 + 一次性推理」（issue #6367 包 P3）：一个端点回两段来源的格子
     mockInterpret.mockResolvedValue({
@@ -159,7 +172,16 @@ describe('#5918 新增商品页：识别入口的落点与功能', () => {
     const file = new File(['x'], 'a.png', { type: 'image/png' })
     fireEvent.change(screen.getByTestId('image-recognize-input'), { target: { files: [file] } })
 
-    // 上传 → 一次性推理：targetType / 图片地址 / 空的补充要求逐字断言（快通道不依赖黄金策）
+    // 选图后只上传：**不立刻**识别 / 生成，草稿缩略图可见
+    await waitFor(() => expect(mockUploadImage).toHaveBeenCalledTimes(1))
+    expect(mockInterpret).not.toHaveBeenCalled()
+    expect(screen.getByTestId('image-recognize-draft')).toBeTruthy()
+    expect(screen.queryByTestId('form-interpret-card')).toBeNull()
+
+    // 点「生成」→ 一次性推理：targetType / 图片地址 / 空的补充要求逐字断言（快通道不依赖生意管家）
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    await waitFor(() => expect(generate.disabled).toBe(false))
+    fireEvent.click(generate)
     await waitFor(() =>
       expect(mockInterpret).toHaveBeenCalledWith('product', ['https://cdn.example.com/roll.jpg'], ''),
     )
@@ -204,9 +226,7 @@ describe('#5918 新增商品页：识别入口的落点与功能', () => {
     })
     render(<NewProductPage />)
 
-    fireEvent.change(screen.getByTestId('image-recognize-input'), {
-      target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] },
-    })
+    await pickAndGenerate()
     await waitFor(() => expect(screen.getByTestId('form-interpret-card')).toBeTruthy())
 
     const card = screen.getByTestId('pf-title-card')
@@ -239,9 +259,7 @@ describe('#5918 新增商品页：识别入口的落点与功能', () => {
     })
     render(<NewProductPage />)
 
-    fireEvent.change(screen.getByTestId('image-recognize-input'), {
-      target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] },
-    })
+    await pickAndGenerate()
     await waitFor(() => expect(screen.getByTestId('form-interpret-card')).toBeTruthy())
 
     const slot = screen.getByTestId('pf-interpret-slot')
@@ -287,9 +305,7 @@ describe('#5918 新增商品页：识别入口的落点与功能', () => {
     })
     render(<NewProductPage />)
 
-    fireEvent.change(screen.getByTestId('image-recognize-input'), {
-      target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] },
-    })
+    await pickAndGenerate()
     await waitFor(() => expect(screen.getByTestId('form-interpret-card')).toBeTruthy())
 
     fireEvent.click(screen.getByTestId('form-interpret-fill'))
@@ -337,9 +353,7 @@ describe('#5918 新增商品页：识别入口的落点与功能', () => {
     fireEvent.change(screen.getByTestId('image-recognize-hint'), {
       target: { value: '这个商品的货号是2659，颜色格式是2659-序号+颜色名，门幅是2.8和3.2' },
     })
-    fireEvent.change(screen.getByTestId('image-recognize-input'), {
-      target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] },
-    })
+    await pickAndGenerate()
     await waitFor(() => expect(screen.getByTestId('form-interpret-card')).toBeTruthy())
 
     // 那句文字真的随请求送出去了

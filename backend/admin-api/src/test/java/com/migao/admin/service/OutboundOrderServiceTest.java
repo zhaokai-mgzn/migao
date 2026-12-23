@@ -5,6 +5,7 @@ import com.migao.admin.dto.OutboundOrderCreateRequest;
 import com.migao.admin.dto.OutboundOrderView;
 import com.migao.admin.entity.FinishedGoodsStock;
 import com.migao.admin.entity.Order;
+import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.OutboundOrder;
 import com.migao.admin.entity.OutboundOrderItem;
 import com.migao.admin.entity.ProductSku;
@@ -252,4 +253,32 @@ class OutboundOrderServiceTest {
         verify(outboundOrderMapper, times(20)).insertIgnoreOutboundNoConflict(any());
         verify(outboundOrderItemMapper, never()).insert(any(OutboundOrderItem.class));
     }
+    @Test
+    @DisplayName("#10408 整卷面料单发货：生成关联订单的原料出库单，但**不再扣库存/不再写台账**")
+    void recordFullRollShipmentOnlyRecordsDocument() {
+        when(outboundOrderMapper.selectList(any())).thenReturn(List.of());
+        when(productSkuMapper.selectById(11L)).thenReturn(sku(11L, TENANT, "H-01"));
+
+        Order order = Order.builder().id("o-1").tenantId(TENANT).orderNo("ORD-1").build();
+        OrderItem item = OrderItem.builder().id("oi-1").tenantId(TENANT).orderId("o-1")
+                .skuId(11L).productName("遮光布料").quantity(new BigDecimal("5.0")).build();
+
+        OutboundOrderView view = service.recordFullRollShipment(order, List.of(item), "仓管A");
+
+        assertThat(view.getBizCategory()).isEqualTo(OutboundOrder.BIZ_FABRIC);
+        assertThat(view.getSource()).isEqualTo(OutboundOrder.SOURCE_SHIP);
+        assertThat(view.getOrderId()).isEqualTo("o-1");
+        assertThat(view.getOrderNo()).isEqualTo("ORD-1");
+        assertThat(view.getItems()).hasSize(1);
+        assertThat(view.getItems().get(0).getOrderItemId()).isEqualTo("oi-1");
+        assertThat(view.getItems().get(0).getUnit()).isEqualTo("m");
+        assertThat(view.getItems().get(0).getQuantity()).isEqualByComparingTo("5.0");
+
+        ArgumentCaptor<OutboundOrder> doc = ArgumentCaptor.forClass(OutboundOrder.class);
+        verify(outboundOrderMapper).insertIgnoreOutboundNoConflict(doc.capture());
+        assertThat(doc.getValue().getTotalAmount()).isEqualByComparingTo("62.50");
+        verify(productSkuMapper, never()).deductStock(anyLong(), any(), anyLong());
+        org.mockito.Mockito.verifyNoInteractions(stockLedgerService);
+    }
+
 }

@@ -1,0 +1,28 @@
+@use '../styles/variables.scss' as *;
+
+/* 工人端「字体大小」入口（issue #10256）
+   胶囊形态沿用 WorkerBackLink（白底 + 主色描边/主色字，深色渐变页头与浅色页头都醒目），
+   触控目标 ≥ 88 设计 px（44 CSS px）；不参与页面主操作层级（不是主按钮）。 */
+.font-scale-entry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  flex: none;
+  min-height: 88px;
+  padding: 0 28px;
+  box-sizing: border-box;
+  border: 2px solid $primary-color;
+  border-radius: $radius-full;
+  background: $bg-primary;
+  box-shadow: $shadow-card;
+}
+
+.font-scale-entry__text {
+  display: block;
+  @include font-size-scaled(28);
+  font-weight: 700;
+  line-height: 1.2;
+  color: $primary-color;
+  white-space: nowrap;
+}

@@ -8,7 +8,7 @@
 //
 // 本文件只做「表单默认值与提示」的纯函数，不发请求（便于逐格判据）。
 
-export type ApprovalObjectKind = 'price_change' | 'stocktake_diff' | 'credit_override'
+export type ApprovalObjectKind = 'price_change' | 'stocktake_diff' | 'credit_override' | 'refund' | 'order_delete'
 
 /**
  * 五类审批对象的**显示名**（**不把内部码摆到商家面前**，§31 P3）。
@@ -20,6 +20,7 @@ export const APPROVAL_TYPE_LABEL: Record<string, string> = {
   credit_override: '超授信',
   price_change: '改价',
   refund: '退款',
+  order_delete: '删除订单',
   purchase_over: '采购超量',
   stocktake_diff: '盘点差异',
 }
@@ -92,6 +93,47 @@ export function creditOverrideDraft(input: {
         : `审批金额要 ≥ 本次超出额（${input.excess}），否则批了也用不上`,
     reasonHint: '例如：老客户本月集中下单，临时提额',
   }
+}
+
+/**
+ * 退款：ref = **订单号**（必须与后端 `consume(TYPE_REFUND, order.getOrderNo(), …)` 逐字一致）；
+ * 金额门槛 = 本次实际退款额（批少了用不上，所以默认值取本次退款额）。
+ */
+export function refundDraft(input: { orderNo: string; amount: number | null }): ApprovalDraft {
+  const amount = input.amount === null || !Number.isFinite(input.amount) ? null : input.amount
+  return {
+    objectType: 'refund',
+    objectRef: input.orderNo,
+    objectLabel: input.orderNo,
+    defaultAmount: amount,
+    amountHint:
+      amount === null
+        ? '审批金额要 ≥ 本次实际退款额，否则批了也用不上'
+        : `审批金额要 ≥ 本次退款额（${amount}），否则批了也用不上`,
+    reasonHint: '例如：客户收到货发现色差，协商退全款',
+  }
+}
+
+/** 删除订单：ref = **订单号**（与后端 `consume(TYPE_ORDER_DELETE, order.getOrderNo(), …)` 同码）；无金额面。 */
+export function orderDeleteDraft(input: { orderNo: string }): ApprovalDraft {
+  return {
+    objectType: 'order_delete',
+    objectRef: input.orderNo,
+    objectLabel: input.orderNo,
+    defaultAmount: null,
+    amountHint: '删除订单没有金额门槛，留空即可',
+    reasonHint: '例如：客户误下单，确认不做了',
+  }
+}
+
+/**
+ * 服务端「需要企业管理员审批」的**原话判定**（issue #10027）。
+ *
+ * 为什么做成纯函数：两个退款入口（订单列表 / 订单详情）都要用，各写一份 `includes` 迟早漂移；
+ * 判据只认后端文案里的这段，**不**猜 HTTP 状态码（拦截器可能改写）。
+ */
+export function approvalRequiredFromMessage(message: string): boolean {
+  return message.includes('需要企业管理员审批')
 }
 
 /**

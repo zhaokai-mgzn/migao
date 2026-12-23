@@ -55,7 +55,7 @@ jobs:
     # 硬超时兜底（issue #4767 ①）：脚本被卡死时由 GitHub 终止 run ⇒ run 进**终态** ⇒
     # `deploy-ai-agent-service` 的 concurrency 组释放。事故里挂住的 run 占锁 20+ 分钟 ⇒ 后续 main 的部署全被挡住。
     # 90min 的来历（issue #5814 C′ + #5896）：构建已搬到**服务器侧**，其墙钟算在「发起+轮询」预算之内
-    # （`swas-deploy-ci.sh` 的 SWAS_DEPLOY_TIMEOUT_SECONDS，C′ 下默认 4500s = 75min
+    # （`swas-deploy-ci.sh` 的 SWAS_DEPLOY_TIMEOUT_SECONDS，C′ 下默认 4800s = 80min
     #   = **远端锁等待上限 1800s** + **冷构建上界 2400s** + 余量 300s）⇒ job 上界必须**大于**它，
     # 否则 run 会先被 GitHub 打死，而打死报的是 `cancelled`（**不是** failure）⇒ 断路器不跳闸
     # ⇒ cron 自放大（本单要消灭的形态）。

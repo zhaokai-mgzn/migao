@@ -43,11 +43,11 @@ interface ProductFormProps {
    */
   recognizedFields?: string[]
   /**
-   * 已被**黄金策解读 / 推荐**预填的字段键（issue #5368 包 2 · Agent 深通道）—— **可选**，
-   * 只影响渲染：在对应字段旁显示 `[黄金策解读]` 徽标。
+   * 已被**生意管家解读 / 推荐**预填的字段键（issue #5368 包 2 · Agent 深通道）—— **可选**，
+   * 只影响渲染：在对应字段旁显示 `[生意管家解读]` 徽标。
    *
    * 🔴 与 {@link ProductFormProps.recognizedFields} **必须是两枚不同的徽标**：
-   * 「图上抄下来的」与「黄金策推的」可信度不同，标注相同 ⇒ 商家无从判断该信哪一格
+   * 「图上抄下来的」与「生意管家推的」可信度不同，标注相同 ⇒ 商家无从判断该信哪一格
    * （同一格只挂一枚：调用方把解读键从 `recognizedFields` 里摘掉后再传）。
    * 同样**不参与提交**（不新增/不改任何载荷字段）。
    */
@@ -156,7 +156,7 @@ export default function ProductForm({
   // 图片识别预填的字段键（issue #5321）——只驱动 `[图片识别]` 徽标；规格属性用表单内部的英文 key
   const recognized = recognizedFields || []
   const recognizedSpecKeys = Object.keys(SPEC_EN_TO_CN).filter((k) => recognized.includes(k))
-  // 黄金策解读来源的键（issue #5368 包 2）：另一枚徽标、另一套配色 —— 与识别徽标不可混同
+  // 生意管家解读来源的键（issue #5368 包 2）：另一枚徽标、另一套配色 —— 与识别徽标不可混同
   const interpreted = interpretedFields || []
   const interpretedSpecKeys = Object.keys(SPEC_EN_TO_CN).filter((k) => interpreted.includes(k))
 
@@ -576,7 +576,7 @@ export default function ProductForm({
   }
 
   return (
-    <div ref={formRef} className="max-w-6xl mx-auto pb-28">
+    <div ref={formRef} className="w-full min-w-0 p-4 2xl:p-5">
       {/* ============ 顶部标题栏 ============ */}
       <div
         data-testid="pf-title-card"
@@ -716,7 +716,7 @@ export default function ProductForm({
             </div>
           </FieldRow>
 
-          {/* 商品属性（材质 / 工艺 可由图片识别预填；黄金策解读来源用另一枚徽标） */}
+          {/* 商品属性（材质 / 工艺 可由图片识别预填；生意管家解读来源用另一枚徽标） */}
           <FieldRow
             label="商品属性"
             alignTop
@@ -885,7 +885,7 @@ export default function ProductForm({
 
       {/* ============ 图文描述 ============ */}
       <Section title="图文描述">
-        {/* 商品描述（issue #6362）：黄金策解读产生的**文案**（不是图上抄下来的事实）⇒ 挂 `[黄金策解读]`
+        {/* 商品描述（issue #6362）：生意管家解读产生的**文案**（不是图上抄下来的事实）⇒ 挂 `[生意管家解读]`
             徽标提醒复核；空值时不预填、键不出现 ⇒ 商家自己写的描述一个字都不会动。 */}
         <FieldRow
           label="商品描述"
@@ -920,9 +920,11 @@ export default function ProductForm({
         </div>
       </Section>
 
-      {/* ============ 底部固定操作栏 ============ */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur border-t border-neutral-200 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 px-6 py-3">
+      {/* ============ 底部吸底操作条 ============ */}
+      {/* issue #10170：固定全屏条改为页内吸底条 —— 与内容同宽、不再盖住侧边栏/左侧「重置」，
+          也不再用 `max-w-6xl` 把宽屏内容锁在 1152px 窄栏里。 */}
+      <div className="sticky bottom-0 z-20 mt-4 rounded-xl border border-neutral-200 bg-white/95 px-4 py-1.5 backdrop-blur shadow-[0_-2px_12px_rgba(0,0,0,0.05)]">
+        <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={handleReset}

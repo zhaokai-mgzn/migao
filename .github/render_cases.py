@@ -55,7 +55,7 @@ SKILL_MAP = {
     "order": "ORDER",
     "product": "PRODUCT",
     "processing": "PRODUCT",
-    "processing-order": "PRODUCT",   # 加工单与加工项同族（工具面同在黄金策 PRODUCT 家族）
+    "processing-order": "PRODUCT",   # 加工单与加工项同族（工具面同在生意管家 PRODUCT 家族）
     "category": "PRODUCT",
     "aftersales": "AFTERSALES",
     "customer": "CUSTOMER",
@@ -306,6 +306,7 @@ _SCHEMA_LINES = [
     '    order_before: List[str] = field(default_factory=list)   # 时序断言 "A before B"（跨轮，acceptance-protocol §3.1）',
     '    forbidden_text: List[str] = field(default_factory=list) # final_text 反模式词，命中即失败（§3.4 幻觉式撤回/报错文案）',
     '    forbidden_tools: List = field(default_factory=list) # 全程禁用工具断言（任何轮都不得调用；must_succeed 的镜像，issue #3544 收口批）',
+    '    claim_on_failure: List = field(default_factory=list) # 工具没成却宣称成功（issue #9755）：tool 无成功调用时，final_text 不得含 claims',
     '    want_text: List[str] = field(default_factory=list) # final_text 正向关键词，全缺即失败（§3.4 正反关键词双轨）',
     '    required_args: List[dict] = field(default_factory=list) # 必填参数断言（create 缺 specifications/加工项价格即失败，§3.2）',
     '    forbidden_args: List[dict] = field(default_factory=list) # 禁止参数断言（隔离/越权下限：如物流工具不得接受快递单号，issue #3270）',
@@ -444,6 +445,8 @@ def _case_literal_lines(c) -> list[str]:
         out.append(f"    forbidden_text={c.get('forbidden_text')!r},")
     if c.get("forbidden_tools"):
         out.append(f"    forbidden_tools={c.get('forbidden_tools')!r},")
+    if c.get("claim_on_failure"):
+        out.append(f"    claim_on_failure={c.get('claim_on_failure')!r},")
     if c.get("want_text"):
         out.append(f"    want_text={c.get('want_text')!r},")
     if c.get("required_args"):
@@ -567,7 +570,7 @@ def to_md(cases):
         by_domain.setdefault(c["_domain"], []).append(c)
 
     lines = [
-        "# 黄金策 B端 全覆盖验证 Case（生成物）",
+        "# 生意管家 B端 全覆盖验证 Case（生成物）",
         "",
         "> ⚠️ 本文件由 `render_cases.py` 从 `cases/*.yml` 生成，禁止手改。",
         "> 单一源：`.github/cases/`（本仓唯一源）。",
@@ -622,8 +625,8 @@ def to_md(cases):
             # 缺行 = YAML 未声明 = 双端（与 `filter_by_persona` 的缺省语义一致，不额外落字面量）。
             if c.get("persona"):
                 _persona = _one_line(c["persona"])
-                _leg = {"mibao": "单端 —— 仅黄金策腿跑，米宝腿跳过",
-                        "xiaobu": "单端 —— 仅米宝腿跑，黄金策腿跳过"}.get(
+                _leg = {"mibao": "单端 —— 仅生意管家腿跑，米宝腿跳过",
+                        "xiaobu": "单端 —— 仅米宝腿跑，生意管家腿跳过"}.get(
                             _persona, "两腿都跑（非 mibao/xiaobu 的取值按缺省处理）")
                 lines.append(f"端: {_persona}（{_leg}）")
             # 历史轮次（issue #5482）：与 `pre_clean` / `post_clean` 同因同形 —— 声明了

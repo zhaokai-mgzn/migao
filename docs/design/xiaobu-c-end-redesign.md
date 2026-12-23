@@ -206,7 +206,7 @@ mini-app
 
 ### 5.1 路径①：local_runner 用 C 端身份
 
-**问题**：现有 runner 请求不带 Authorization → DEBUG 默认 `dev_user`（role=ADMIN）→ 测的是黄金策。
+**问题**：现有 runner 请求不带 Authorization → DEBUG 默认 `dev_user`（role=ADMIN）→ 测的是生意管家。
 
 **方案**：local_runner 增加 `--persona xiaobu` 模式：
 - 新增 fixture 登录：`POST /api/auth/sms/login`（手机号 + 万能码）→ 但该接口只认平台管理员/员工

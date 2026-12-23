@@ -165,7 +165,7 @@ describe('TreeCheckbox #6083 同码多节点', () => {
 describe('TreeCheckbox #6759 手机端可见面标注', () => {
   const MOBILE_TREE: TreeNode[] = [
     { code: 'production-center', label: '生产管理', children: [
-      { code: 'processing:view', label: '智能派单', mobileTitles: ['智能派单'] },
+      { code: 'processing:view', label: '批量派单', mobileTitles: ['批量派单'] },
       { code: 'production:view', label: '作业单', mobileTitles: [] },
     ]},
     { code: 'inventory-center', label: '仓储与物料', children: [
@@ -179,7 +179,7 @@ describe('TreeCheckbox #6759 手机端可见面标注', () => {
   it('#6759 判据 1: 有手机端面的码渲染 ` · 手机端：X`；空数组 / 缺字段的码**不渲染**', () => {
     render(<TreeCheckbox tree={MOBILE_TREE} selected={[]} onChange={() => {}} />)
     // 有面 ⇒ 逐字渲染（含前置分隔符，与员工管理页一致）
-    expect(screen.getByTestId('tree-mobile-processing:view')).toHaveTextContent('· 手机端：智能派单')
+    expect(screen.getByTestId('tree-mobile-processing:view')).toHaveTextContent('· 手机端：批量派单')
     expect(screen.getByTestId('tree-mobile-inbound:view')).toHaveTextContent('· 手机端：入库过账')
     expect(screen.getByTestId('tree-mobile-dashboard:view')).toHaveTextContent('· 手机端：数据')
     // 空数组 / 缺字段 ⇒ 零标注（负控：不是「一律加个空标注」）
@@ -201,11 +201,11 @@ describe('TreeCheckbox #6759 手机端可见面标注', () => {
   it('#6759 判据 3（对照读数）: 服务端不下发 mobileTitles ⇒ 树上零改动（标注不是前端自造的）', () => {
     const bare: TreeNode[] = [
       { code: 'production-center', label: '生产管理', children: [
-        { code: 'processing:view', label: '智能派单' },
+        { code: 'processing:view', label: '批量派单' },
       ]},
     ]
     render(<TreeCheckbox tree={bare} selected={[]} onChange={() => {}} />)
-    expect(screen.getByText('智能派单')).toBeInTheDocument()
+    expect(screen.getByText('批量派单')).toBeInTheDocument()
     expect(screen.queryAllByText(/手机端：/)).toHaveLength(0)
     expect(screen.queryByTestId(/^tree-mobile-/)).toBeNull()
   })

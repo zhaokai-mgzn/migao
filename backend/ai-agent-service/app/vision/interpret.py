@@ -2,12 +2,12 @@
 
 ## 它是什么（以及**不是**什么）
 
-建品页表单内的「识别 + 黄金策推理」按钮（**不经过黄金策对话窗口**）走这条链：
+建品页表单内的「识别 + 生意管家推理」按钮（**不经过生意管家对话窗口**）走这条链：
 
 ```
 POST /api/internal/vision/interpret
   └─ recognize()            ← 既有识别内核，原样调用（**不是第二份识别实现**）
-     └─ 一次文本 LLM 调用    ← 黄金策主模型，产出 interpretations
+     └─ 一次文本 LLM 调用    ← 生意管家主模型，产出 interpretations
         └─ build_page_fill(..., interpretations=...)   ← 既有纯函数（**不是第二份字段表**）
 ```
 
@@ -43,23 +43,27 @@ from app.vision.deep_channel import (
     SOURCE_INTERPRETED,
     build_page_fill,
 )
+#: 商家的那「一句话要求」的上限 / 分隔标记 / 清理口径 —— **唯一实现在 `app.vision.hint`**
+#: （识别与解读两条提示词共用；issue #9673）。这里只是**再导出**，既有 import 面不变。
+from app.vision.hint import (
+    HINT_DELIMITER_CLOSE,
+    HINT_DELIMITER_OPEN,
+    HINT_MAX_CHARS,
+    clean_hint,
+)
 from app.vision.recognizer import recognize
 from app.vision.targets import TARGET_FIELDS
-
-#: 商家的那「一句话要求」的上限（issue #6367 冻结契约：≤200 字，可选）。
-#: 🔴 超限**显式拒绝**（`ValueError` ⇒ 端点 400），**不静默截断**：截断会把商家要求
-#: 悄悄吃掉一半（他以为写进去了），而拒绝是可见的调用方 bug —— 与
-#: `recognize()` 对「未知 target / 无可用图片」的 fail-closed 口径一致。
-HINT_MAX_CHARS = 200
-
-#: 商家补充的**分隔标记**（提示注入的第一道防线：内容被围栏 + 声明「只当上下文」）。
-HINT_DELIMITER_OPEN = "<<<商家补充<<<"
-HINT_DELIMITER_CLOSE = ">>>商家补充>>>"
 
 #: 单次文本推理上限（与 `recognizer.VISION_CALL_TIMEOUT_S` 同量级；页面入口是同步等待）
 INTERPRET_CALL_TIMEOUT_S = 60.0
 
 _THINK_RE = re.compile(r"<think(?:ing)?>[\s\S]*?</think(?:ing)?>")
+
+#: 多行单里单值尺寸格的确定性理由（不依赖模型措辞）
+_MULTILINE_SIZE_REASON = "多行单据，宽高按行记录（见 line_items），本格不填"
+#: 同一场景的**依据**文案：文本 LLM 看不到 line_items，会写「图上未识别到帘宽」——
+#: 与行级已拆好的宽高直接矛盾；多行单里由内核给确定性依据（不冒充生意管家解读）。
+_MULTILINE_SIZE_NOTE = "多行单据：每行宽高已按行记录，本格不填（建行时各自落值）。"
 
 
 async def interpret_page_fill(
@@ -81,13 +85,17 @@ async def interpret_page_fill(
     正常路径不多这两个键，保持与深通道逐键一致）。
     """
     # 未知 target / 无可用图片 —— 内核 fail-closed 抛 ValueError（端点转 400，不降级掩盖）
-    hint = _clean_hint(hint)
-    result = await recognize(target_type, images, tenant_id=tenant_id)
+    hint = clean_hint(hint)
+    # 🔴 hint 同时进**识别**提示词（issue #9673）：改前它只进解读提示词 ⇒ 商家写的
+    # 「客厅用 / 韩褶」对识别结果零影响（订单侧解读又不落值，那句话几乎白写）。
+    result = await recognize(
+        target_type, images, tenant_id=tenant_id, hint=hint, include_line_items=True
+    )
     fields = result.get("fields") or []
     # ⚠️ 这里**保持**「识别失败 / 一格都没认出来 ⇒ 降级不推理」的原口径（issue #6367 判据 4）：
-    # 在**零命中**的空基底上让黄金策开写，等于凭空生成「商品名 + 描述」（没有任何图上锚点）。
+    # 在**零命中**的空基底上让生意管家开写，等于凭空生成「商品名 + 描述」（没有任何图上锚点）。
     # 真跑里正常路径不是这个形态：色卡图至少能认出色号（`color`）⇒ 非零命中 ⇒ 照常推理，
-    # `name` / `description` 由 `[黄金策解读]` 给（issue #6386）。
+    # `name` / `description` 由 `[生意管家解读]` 给（issue #6386）。
     if result.get("degraded") or not any(f.get("value") for f in fields):
         return _degraded(target_type)
 
@@ -100,7 +108,21 @@ async def interpret_page_fill(
         )
         return _degraded(target_type)
 
-    return build_page_fill(target_type, fields, interpretations=interpretations)
+    plan = build_page_fill(
+        target_type,
+        fields,
+        interpretations=interpretations,
+        line_items=result.get("line_items"),
+    )
+    # 多行单：单值尺寸格留空是**设计**（宽高按行记在 line_items）—— 用确定性的理由覆盖
+    # 模型给的 reason（它会漂成「不猜顺序」，与行级已拆好的宽高看起来自相矛盾）。
+    if plan.get("line_items"):
+        for field in plan.get("fields") or []:
+            if field.get("key") in ("curtain_width", "curtain_height") and not field.get("value"):
+                field["reason"] = _MULTILINE_SIZE_REASON
+                field["note"] = _MULTILINE_SIZE_NOTE
+                field["note_source"] = None
+    return plan
 
 
 #: **生成类**字段（issue #6386）：图上是文案、不是事实 ⇒ 必须由解读**给出值**。
@@ -156,7 +178,7 @@ def build_interpret_prompt(
     ]
     # 🔴 例外（issue #6386）：**生成类**字段（`name` / `description`）本来就是文案，
     # 「只给 note 不给 value」等于什么都没交付（用户 2026-10-05 真跑复验时实测到：
-    # 黄金策给了一整段「为什么这么推测」的 note，而 `name` 的值仍是空）。
+    # 生意管家给了一整段「为什么这么推测」的 note，而 `name` 的值仍是空）。
     # ⇒ 这两格**必须给 value**，不确定就用「约 / 推测 / 可咨询客服」这类措辞写清楚。
     # ⚠️ **按 target 有无生成类字段**决定要不要说这一段（issue #6530）：订单侧根本没有这两格
     #（`TARGET_FIELDS["order"]` 全为 `recognizable=True`）—— 对订单求它「必须给 name 的 value」
@@ -192,7 +214,7 @@ async def _interpret(
     hint: Optional[str],
     tenant_id: Optional[int],
 ) -> Dict[str, Any]:
-    """**恰好一次**文本 LLM 调用 ⇒ `interpretations`（复用黄金策主模型，无新增依赖）。"""
+    """**恰好一次**文本 LLM 调用 ⇒ `interpretations`（复用生意管家主模型，无新增依赖）。"""
     messages = [HumanMessage(content=build_interpret_prompt(target_type, fields, hint))]
     llm = LLMFactory.create_skill_llm(force_no_think=True)
     response = await asyncio.wait_for(
@@ -230,26 +252,11 @@ def _degraded(target_type: str) -> Dict[str, Any]:
         "component": PAGE_FILL_COMPONENT,
         "target_type": target_type,
         "fields": [],
+        # 形状与正常路径一致（issue #9677）：降级 = 没有多行信息，不是「端点没说」
+        "line_items": [],
         "degraded": True,
         "interpretations": {},
     }
-
-
-def _clean_hint(hint: Any) -> Optional[str]:
-    """商家那句话的边界（**空 = 没写**）。"""
-    if hint is None:
-        return None
-    if not isinstance(hint, str):
-        raise ValueError("hint 必须是字符串（商家自己写的一句话要求）")
-    text = hint.strip()
-    if not text:
-        return None
-    if len(text) > HINT_MAX_CHARS:
-        raise ValueError(
-            f"hint 过长（{len(text)} 字 > {HINT_MAX_CHARS} 字）⇒ 请商家精简成一句话"
-            "（本端点不静默截断：截断会把他写的要求悄悄吃掉）"
-        )
-    return text
 
 
 def _load_json(raw_text: str) -> Optional[dict]:

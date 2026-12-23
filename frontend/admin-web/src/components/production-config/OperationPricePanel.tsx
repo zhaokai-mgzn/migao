@@ -1,12 +1,12 @@
 'use client'
 
 /**
- * **工序库 / 工序与部位单价面板**（issue #6585 P1：配置指挥台 v2 的「工序与部位单价」域）。
+ * **工序库 / 工序单价面板**（issue #6585 P1：配置指挥台 v2 的「工序单价」域）。
  *
  * ## 它是什么
  *
  * 板子（`ProcessConfigBoard`）原 tab「工序管理」的第一大块（`craft-operations-panel`）：
- * 一张「一道工序一个价」的表（`operation-price-matrix`）+ 就地改价 + 行尾「管理▸」抽屉
+ * 一张「一道工序一个价」的表（`operation-price-matrix`）+ 就地改价 + 行尾「设置」抽屉
  * （分组 / 单位 / 停用 / 删除 / 适用条件）+「新增」对话框（工序 / 特殊选项二选一）。
  *
  * ## 单一实现（issue #6585 集成口径）
@@ -20,11 +20,11 @@
  *
  * `embedded=true` 只影响**区块标题**（指挥台的域标题已经回答「这是什么」），其余一字不变。
  */
+import { useState } from 'react'
 import { Check, Pencil, Plus, RefreshCw, AlertCircle, X } from 'lucide-react'
-import { Button, Modal, SELECT_CONTROL } from '@/components/ui'
+import { Button, Modal, Select, SELECT_CONTROL } from '@/components/ui'
 import {
   inputCls,
-  metaInconsistentOf as metaInconsistent,
   metaTextOf as metaText,
   money,
   QtyFallbackBadge,
@@ -37,6 +37,19 @@ import {
 import { useOperationFeature, type OperationFeature } from '@/components/production-config/features'
 import { cn } from '@/lib/utils'
 import type { OperationPosition } from '@/types'
+
+/** 工序单位提供「米 / 幅 / 卷」（#10347 / #10402）：面料单用卷·米，成品帘用幅；存量旧单位编辑时保留。 */
+const DEFAULT_UNIT_OPTIONS = [
+  { value: '米', label: '米' },
+  { value: '幅', label: '幅' },
+  { value: '卷', label: '卷' },
+]
+const unitOptionsFor = (current?: string | null) => {
+  const value = current?.trim()
+  return value && !DEFAULT_UNIT_OPTIONS.some((o) => o.value === value)
+    ? [...DEFAULT_UNIT_OPTIONS, { value, label: `${value}（存量）` }]
+    : DEFAULT_UNIT_OPTIONS
+}
 
 /** 单价格（就地可改）：`noPriceRow` = 工序库里有、价目行没有（**不可定价**，与「未定价」不同态） */
 function OperationPriceCell({
@@ -69,10 +82,10 @@ function OperationPriceCell({
       <span
         data-testid={`operation-price-${operation}`}
         data-state="no_row"
-        title={`「${operation}」在工序库里有，但没有任何价目行（也就没法定价）。点行尾「管理▸」可停用或删除它；需要它干活请删除后用右上「新增工序」重建（新建工序会自动带上价目行）。`}
+        title={`「${operation}」在工序库里，但没有可定价的单价行 ⇒ 加工单里用不了。点「设置」删掉它，再用右上「新增工序」重建（新工序会自带单价行）。`}
         className="text-neutral-500"
       >
-        无价目行
+        不可用
       </span>
     )
   }
@@ -178,11 +191,11 @@ export function OperationPricePanel({
   const op = store ?? own
 
   const {
-    catalogError, matrixError, rulesError, loading, error, load,
+    catalogError, matrixError, rules, rulesError, loading, error, load,
     search, setSearch,
     cellEditing, setCellEditing, cellDraft, setCellDraft, cellBusy, cellReasons, setCellReasons,
     manageOp, openWorkshops, setOpenWorkshops, editingVariantId, setEditingVariantId,
-    variantDraft, setVariantDraft, variantBusy, variantReasons, opLevelReasons, setOpLevelReasons,
+    variantDraft, setVariantDraft, variantBusy, variantReasons, createPriceRow, createRowBusy, opLevelReasons, setOpLevelReasons,
     confirmDeleteOpByName, setConfirmDeleteOpByName,
     confirmDeleteRuleId, setConfirmDeleteRuleId, ruleDeleteReasons, setRuleDeleteReasons, ruleBusy,
     ruleOptions, conditionFormOpen, setConditionFormOpen, conditionDraft, setConditionDraft,
@@ -190,17 +203,56 @@ export function OperationPricePanel({
     rulePriceReasons, setRulePriceReasons, rulePriceBusy,
     newOpOpen, setNewOpOpen, newOp, setNewOp, newOpReasons, setNewOpReasons, qtyRuleNotice, setQtyRuleNotice,
     newKind, setNewKind, newOption, setNewOption, newOptionReasons, setNewOptionReasons, busy,
-    logicalOps, optionNames, operationsRows, visibleMatrixRows, visibleWorkshopGroups, unpricedCount,
+    logicalOps, optionNames, operationsRows, visibleWorkshopGroups,
+    allLibraryByName, removeOrphanCell,
     qtyRuleMissingOf, manageOpEntry, manageOpCells, manageVariants, manageUnlinked, manageTargetOp,
-    manageConditions, deleteRuleTarget, opDeleteBlockerCells, deleteOpByNameTarget, deleteOpByNameCells,
+    manageConditions, deleteRuleTarget, opDeleteBlockerCells, opDeleteBlockerRules, deleteOpByNameTarget, deleteOpByNameCells,
     openCreateOperation, createOperation, createOptionRule, createCondition, openConditionForm,
     switchConditionKind, closeManage, openManageFor, cellKeyOf, saveCellPrice, cancelCellEdit,
-    submitVariant, openDeleteOpByName, removeOpByName, disableOpByName, removeRule, saveRulePrice,
-    cancelRulePrice, metaValues,
+    submitVariant, openDeleteOpByName, removeOpByName, disableOpByName, enableOpByName, isDisabled,
+    removeRule, saveRulePrice, cancelRulePrice, metaValues,
   } = op
 
   const workshopTitle = (group: string, count: number) =>
     `${group === '' ? '未分组' : workshopLabel(group)} · ${count} 道`
+
+  /**
+   * 筛选（本层 UI 状态，不进功能体）：**「未定价 N 项」从死数字变成能点的筛选**
+   * —— 客户提过「知道有 1 项没定价，但找不到是哪一项」。
+   */
+  const [filter, setFilter] = useState<'all' | 'unpriced' | 'disabled'>('all')
+
+  // ── 行状态：一处判、一处渲染（行徽标 / 筛选 / 抽屉同源）──
+  /** 这一行对应的工序库行（价目行优先，没有就看目录） */
+  const entryOf = (row: MatrixRow) => row.library ?? allLibraryByName.get(row.operation) ?? null
+  /**
+   * 工序已从工序库删除、只剩这张单价行（清理出口在「设置」里，issue #9830）。
+   *
+   * 🔴 判据 = **读面自己说解析不到**（`variant_operation_id == null`，后端 `positionRowView`
+   * 同一把尺）**且**目录里也没有这个名字 —— 只看「目录里没找到」会误判：
+   * 库口径变体名（`布三边`）× 逻辑名（`三边`）本来就对不上名（#5008 的教训），那不是孤儿。
+   */
+  const isResidual = (row: MatrixRow) =>
+    row.cell != null && row.cell.variant_operation_id == null && entryOf(row) == null
+  const isUnpriced = (row: MatrixRow) =>
+    row.cell != null && row.cell.unit_price == null && !isDisabled(row.operation)
+  /**
+   * 抽屉当前这道工序是**残留状态**（已不在工序库、只剩单价行，issue #9830 / #10161）。
+   * 底部「删除」在这个状态下直接执行残留清理（没有工序可删，不应禁用成死按钮）。
+   */
+  const residualManaged = manageVariants.length === 0 && manageOpEntry == null && manageOpCells.length > 0
+  const counts = {
+    unpriced: operationsRows.filter(isUnpriced).length,
+    disabled: operationsRows.filter((r) => isDisabled(r.operation)).length,
+  }
+  const shownGroups = visibleWorkshopGroups
+    .map((g) => ({
+      group: g.group,
+      rows: g.rows.filter((r) =>
+        filter === 'unpriced' ? isUnpriced(r) : filter === 'disabled' ? isDisabled(r.operation) : true,
+      ),
+    }))
+    .filter((g) => g.rows.length > 0)
 
   return (
     <section className="space-y-4" data-testid="craft-operations-panel">
@@ -277,23 +329,43 @@ export function OperationPricePanel({
           <section className="rounded-lg border border-neutral-200 bg-white p-5" data-testid="operation-price-matrix">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-2">
-                <h2 className="text-base font-medium text-neutral-900">工艺项 · 计件单价（给工人）</h2>
+                <h2 className="text-base font-medium text-neutral-900">计件单价（给工人）</h2>
                 <span className="text-sm text-neutral-500">
                   <span data-testid="operation-price-matrix-total">{operationsRows.length}</span> 道工序 ·
                   一道工序一个价
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={cn(
-                    'rounded px-2 py-0.5 text-xs',
-                    unpricedCount > 0 ? 'bg-amber-50 text-amber-700' : 'bg-neutral-100 text-neutral-500',
-                  )}
-                  data-testid="matrix-unpriced-count"
-                  title="这些工序还没定价 —— 报工按未定价处理，请补价"
-                >
-                  未定价 {unpricedCount} 项
-                </span>
+                {([
+                  { key: 'all', label: '全部', count: operationsRows.length, testId: 'matrix-filter-all' },
+                  { key: 'unpriced', label: '未定价', count: counts.unpriced, testId: 'matrix-unpriced-count' },
+                  { key: 'disabled', label: '已停用', count: counts.disabled, testId: 'matrix-filter-disabled' },
+                ] as const).map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    data-testid={f.testId}
+                    aria-pressed={filter === f.key}
+                    title={
+                      f.key === 'unpriced'
+                        ? '只看还没定价的工序（报工按未定价处理，请补价）'
+                        : f.key === 'disabled'
+                          ? '只看已停用的工序（点「设置」可启用）'
+                          : '看全部工序'
+                    }
+                    onClick={() => setFilter(filter === f.key && f.key !== 'all' ? 'all' : f.key)}
+                    className={cn(
+                      'rounded px-2 py-0.5 text-xs transition-colors',
+                      filter === f.key
+                        ? 'bg-primary-50 text-primary-700'
+                        : f.key !== 'all' && f.count > 0
+                          ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                          : 'bg-neutral-100 text-neutral-500 hover:bg-neutral-200',
+                    )}
+                  >
+                    {f.label} {f.count}
+                  </button>
+                ))}
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -305,11 +377,9 @@ export function OperationPricePanel({
               </div>
             </div>
             <p className="mb-3 text-xs text-neutral-500">
-              这一屏的价是<strong>计件单价（给工人）</strong>：报工工资 = 数量 × 计件单价。
-              <strong>一道工序一个价</strong>；
-              <span className="text-amber-700">未定价</span> = 还没定价（≠ ¥0.00；真 0 元照显示 ¥0.00）。
-              收顾客的那笔钱不在这里 —— 基础工序在「加工项组合费用」，特殊选项在每道工序的
-              <strong>「适用条件」</strong>里（按套计价）。
+              报工工资 = 数量 × 计件单价；<span className="text-amber-700">未定价</span> = 还没定（
+              <strong>不是 0 元</strong>，真 0 元会显示 ¥0.00）。收顾客的钱不在这里 ——
+              在「加工费组合」和每道工序的「适用条件」里。
             </p>
 
             {matrixError ? (
@@ -319,11 +389,13 @@ export function OperationPricePanel({
               >
                 {matrixError}
               </p>
-            ) : visibleMatrixRows.length === 0 ? (
+            ) : shownGroups.length === 0 ? (
               <p className="py-8 text-center text-sm text-neutral-400" data-testid="operation-price-matrix-empty">
                 {operationsRows.length === 0
-                  ? '暂无可定价的工序 —— 点右上「新增工序」建一道，再回这里定价'
-                  : '没有匹配的工序，换个关键词试试'}
+                  ? '还没有工序 —— 点右上「新增工序」建一道，顺手就能定价'
+                  : filter !== 'all'
+                    ? `没有${filter === 'unpriced' ? '未定价' : '已停用'}的工序（点「全部」看所有工序）`
+                    : '没有匹配的工序，换个关键词试试'}
               </p>
             ) : (
               <div className="overflow-x-auto">
@@ -332,13 +404,15 @@ export function OperationPricePanel({
                     <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
                       <th className="py-2 pr-4 font-medium whitespace-nowrap">工序</th>
                       <th className="py-2 pr-4 font-medium whitespace-nowrap">单价</th>
-                      <th className="py-2 pr-4 font-medium whitespace-nowrap">分组 · 单位 · 操作</th>
+                      <th className="py-2 pr-4 font-medium whitespace-nowrap">单位</th>
+                      <th className="py-2 pr-4 font-medium whitespace-nowrap">适用条件</th>
+                      <th className="py-2 pr-4 font-medium whitespace-nowrap">操作</th>
                     </tr>
                   </thead>
-                  {visibleWorkshopGroups.map((g) => (
+                  {shownGroups.map((g) => (
                     <tbody key={g.group || '__ungrouped__'} data-testid={`matrix-workshop-${g.group || '未分组'}`}>
                       <tr className="border-b border-neutral-100 bg-neutral-50/60">
-                        <td colSpan={3} className="py-1.5 pr-4">
+                        <td colSpan={5} className="py-1.5 pr-4">
                           <button
                             type="button"
                             aria-expanded={openWorkshops[g.group || '__ungrouped__'] !== false}
@@ -360,64 +434,122 @@ export function OperationPricePanel({
                       </tr>
                       {openWorkshops[g.group || '__ungrouped__'] !== false &&
                         g.rows.map((row: MatrixRow) => {
-                          const groups = metaValues(row, (c) => c.group, (o) => o.group)
                           const units = metaValues(row, (c) => c.unit, (o) => o.unit)
-                          const inconsistent = metaInconsistent(groups) || metaInconsistent(units)
+                          const residual = isResidual(row)
+                          const disabled = isDisabled(row.operation)
                           const key = cellKeyOf(row.operation)
                           return (
                             <tr
                               key={row.operation}
-                              className="border-b border-neutral-100 last:border-0"
+                              className={cn(
+                                'border-b border-neutral-100 last:border-0',
+                                disabled && 'bg-neutral-50/50',
+                              )}
                               data-testid={`matrix-row-${row.operation}`}
                               data-operation={row.operation}
+                              data-status={disabled ? 'disabled' : undefined}
                             >
                               <td className="py-2.5 pr-4 align-top">
-                                <div className="text-neutral-900">{row.operation}</div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className={cn(disabled ? 'text-neutral-500' : 'text-neutral-900')}>
+                                    {row.operation}
+                                  </span>
+                                  {disabled && (
+                                    <span
+                                      data-testid={`matrix-disabled-${row.operation}`}
+                                      className="rounded bg-neutral-200 px-1.5 py-0.5 text-[11px] text-neutral-600"
+                                      title="这道工序已停用：不再参与新加工单，历史上已生成的工序与报工不受影响"
+                                    >
+                                      已停用
+                                    </span>
+                                  )}
+                                  {residual && (
+                                    <span
+                                      data-testid={`matrix-residual-${row.operation}`}
+                                      className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700"
+                                      title="这道工序已从工序库删除，只剩这张单价行 —— 点「设置」可清理"
+                                    >
+                                      工序已删除
+                                    </span>
+                                  )}
+                                </div>
                                 {qtyRuleMissingOf(row.operation) && (
                                   <QtyFallbackBadge testId={`matrix-qty-fallback-${row.operation}`} />
                                 )}
                               </td>
                               <td className="py-2.5 pr-4 align-top">
-                                <OperationPriceCell
-                                  operation={row.operation}
-                                  cell={row.cell}
-                                  noPriceRow={!row.cell}
-                                  editing={cellEditing === key}
-                                  draft={cellDraft}
-                                  busy={cellBusy}
-                                  reasons={cellEditing === key && cellReasons?.key === key ? cellReasons.items : []}
-                                  onStartEdit={() => {
-                                    setCellEditing(key)
-                                    setCellDraft(row.cell && row.cell.unit_price != null ? String(row.cell.unit_price) : '')
-                                    setCellReasons(null)
-                                  }}
-                                  onDraftChange={setCellDraft}
-                                  onSave={() => row.cell && saveCellPrice(row.cell)}
-                                  onCancel={cancelCellEdit}
-                                />
-                              </td>
-                              <td
-                                className="py-2.5 pr-4 align-top"
-                                data-testid={`matrix-meta-${row.operation}`}
-                                data-inconsistent={inconsistent ? 'true' : undefined}
-                                title={inconsistent ? '分组 / 单位不一致，已逐个列出' : undefined}
-                              >
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs text-neutral-500">
-                                    {groups.length === 0 && units.length === 0
-                                      ? '—'
-                                      : `${metaText(groups)} · ${metaText(units)}`}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    data-testid={`matrix-manage-${row.operation}`}
-                                    onClick={() => openManageFor(row.operation)}
-                                    title="管理这道工序的设置：分组 / 单位 / 停用 / 删除"
-                                    className="rounded px-1.5 py-0.5 text-xs text-primary-700 hover:bg-neutral-100"
+                                {residual ? (
+                                  <span
+                                    data-testid={`operation-price-${row.operation}`}
+                                    data-state="residual"
+                                    title="工序已删除，这张单价行不再生效"
+                                    className="text-neutral-400"
                                   >
-                                    管理▸
-                                  </button>
-                                </div>
+                                    {row.cell?.unit_price == null ? '—' : money(row.cell.unit_price)}
+                                  </span>
+                                ) : (
+                                  <OperationPriceCell
+                                    operation={row.operation}
+                                    cell={row.cell}
+                                    noPriceRow={!row.cell}
+                                    editing={cellEditing === key}
+                                    draft={cellDraft}
+                                    busy={cellBusy}
+                                    reasons={cellEditing === key && cellReasons?.key === key ? cellReasons.items : []}
+                                    onStartEdit={() => {
+                                      setCellEditing(key)
+                                      setCellDraft(row.cell && row.cell.unit_price != null ? String(row.cell.unit_price) : '')
+                                      setCellReasons(null)
+                                    }}
+                                    onDraftChange={setCellDraft}
+                                    onSave={() => row.cell && saveCellPrice(row.cell)}
+                                    onCancel={cancelCellEdit}
+                                  />
+                                )}
+                              </td>
+                              <td className="py-2.5 pr-4 align-top" data-testid={`matrix-meta-${row.operation}`}>
+                                <span className="text-xs text-neutral-500">
+                                  {units.length === 0 ? '—' : metaText(units)}
+                                </span>
+                              </td>
+                              <td className="py-2.5 pr-4 align-top" data-testid={`matrix-conditions-${row.operation}`}>
+                                {rulesError ? (
+                                  <span className="text-xs text-red-600" title={rulesError}>
+                                    适用条件读取失败
+                                  </span>
+                                ) : (
+                                  (() => {
+                                    const conditions = rules.filter((r) => r.operation === row.operation)
+                                    return conditions.length === 0 ? (
+                                      <span className="text-xs text-neutral-400">无附加条件</span>
+                                    ) : (
+                                      <ul className="space-y-0.5 text-xs text-neutral-600">
+                                        {conditions.map((r) => (
+                                          <li key={r.id} data-testid={`matrix-condition-${row.operation}-${r.id}`}>
+                                            {op.conditionTextOf(r)}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )
+                                  })()
+                                )}
+                              </td>
+                              <td className="py-2.5 pr-4 align-top">
+                                <button
+                                  type="button"
+                                  data-testid={`matrix-manage-${row.operation}`}
+                                  onClick={() => openManageFor(row.operation)}
+                                  title={
+                                    residual
+                                      ? '这道工序已删除，只剩这张单价行 —— 点开可清理'
+                                      : disabled
+                                        ? '设置这道工序：分组 / 单位 / 启用 / 删除 / 适用条件'
+                                        : '设置这道工序：分组 / 单位 / 停用 / 删除 / 适用条件'
+                                  }
+                                  className="rounded px-1.5 py-0.5 text-xs text-primary-700 hover:bg-neutral-100"
+                                >
+                                  设置
+                                </button>
                               </td>
                             </tr>
                           )
@@ -431,7 +563,7 @@ export function OperationPricePanel({
         </div>
       )}
 
-      {/* 「管理▸」抽屉：该逻辑工序的设置维护面（分组 / 单位 / 停用 / 删除 / 适用条件） */}
+      {/* 「设置」抽屉：该逻辑工序的设置维护面（分组 / 单位 / 停用 / 删除 / 适用条件） */}
       <Modal
         open={manageOp !== null}
         onClose={closeManage}
@@ -439,21 +571,34 @@ export function OperationPricePanel({
         width={760}
         footer={
           <div className="flex w-full flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              data-testid="operations-manage-disable"
-              disabled={variantBusy || !manageTargetOp}
-              onClick={() => manageTargetOp && void disableOpByName(manageTargetOp)}
-            >
-              停用
-            </Button>
+            {manageTargetOp?.status === 'disabled' ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                data-testid="operations-manage-enable"
+                disabled={variantBusy || !manageTargetOp}
+                onClick={() => manageTargetOp && void enableOpByName(manageTargetOp)}
+              >
+                启用
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                data-testid="operations-manage-disable"
+                disabled={variantBusy || !manageTargetOp}
+                onClick={() => manageTargetOp && void disableOpByName(manageTargetOp)}
+              >
+                停用
+              </Button>
+            )}
             <Button
               size="sm"
               variant="secondary"
               data-testid="operations-manage-delete"
-              disabled={variantBusy || !manageTargetOp}
-              onClick={openDeleteOpByName}
+              disabled={variantBusy || (!manageTargetOp && !residualManaged)}
+              onClick={residualManaged ? () => void removeOrphanCell(manageOpCells[0]) : openDeleteOpByName}
+              title={residualManaged ? '删除这道工序残留的单价行' : undefined}
             >
               删除
             </Button>
@@ -469,6 +614,15 @@ export function OperationPricePanel({
             这道工序的设置。<strong>分组</strong>与<strong>单位</strong>决定报工口径；
             下方「适用条件」决定它<strong>什么情况下做</strong>。
           </p>
+          {manageTargetOp?.status === 'disabled' && (
+            <p
+              className="rounded border border-neutral-300 bg-neutral-50 px-3 py-2 text-neutral-700"
+              data-testid="operations-manage-status"
+            >
+              <strong>已停用</strong>：新加工单不再生成这道工序；历史工序与报工不受影响。
+              需要继续使用就点下面的「启用」。
+            </p>
+          )}
           {manageOp && qtyRuleMissingOf(manageOp) && (
             <p
               className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
@@ -493,29 +647,53 @@ export function OperationPricePanel({
           )}
           {manageVariants.length === 0 ? (
             <div className="py-4 text-center" data-testid="operations-manage-empty">
-              <p className="text-sm text-neutral-500">
-                「{manageOp}」在<strong>工序库</strong>里有这一行，但它在价目表里
-                {manageOpCells.length > 0 ? (
-                  <>有 {manageOpCells.length} 行，而这些行<strong>都没有关联到它</strong></>
-                ) : (
-                  <><strong>还没有任何价目行</strong></>
-                )}
-                ⇒ 它现在不出现在加工单里，也没法定价。
-              </p>
-              <p className="mt-1 text-xs text-neutral-400">
-                点下面的「删除这道工序」把它删掉；如果只是列表没加载全，点右上「刷新」重试。
-              </p>
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  data-testid="operations-manage-delete-empty"
-                  disabled={variantBusy || !manageOpEntry}
-                  onClick={openDeleteOpByName}
-                >
-                  删除这道工序
-                </Button>
-              </div>
+              {residualManaged ? (
+                /* 两种「没有变体」要分开说（issue #9830）：工序已删、只剩单价行 ≠ 工序在库里但没价目行 */
+                <>
+                  <p className="text-sm text-neutral-600" data-testid="operations-manage-residual">
+                    「{manageOp}」<strong>已不在工序库里</strong>（可能已被删除），但单价表还留着
+                    {manageOpCells.length} 行 —— 它不再生效，也不会出现在加工单里。
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      size="sm"
+                      data-testid="operations-manage-clean-orphan"
+                      disabled={variantBusy}
+                      onClick={() => void removeOrphanCell(manageOpCells[0])}
+                    >
+                      清理这条单价行
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-neutral-600">
+                    「{manageOp}」在工序库里，但<strong>没有可定价的单价行</strong> ⇒ 加工单里用不了。
+                  </p>
+                  <p className="mt-1 text-xs text-neutral-400">
+                    保留这道工序，直接补一行单价（新行「未定价」，再填价就行；分组 / 单位 / 适用条件都不动）。
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      size="sm"
+                      data-testid="operations-manage-add-price-row"
+                      disabled={variantBusy || createRowBusy || !manageOpEntry}
+                      onClick={() => manageOp && void createPriceRow(manageOp)}
+                    >
+                      补上单价行
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      data-testid="operations-manage-delete-empty"
+                      disabled={variantBusy || !manageOpEntry}
+                      onClick={openDeleteOpByName}
+                    >
+                      删除这道工序
+                    </Button>
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-neutral-100">
@@ -563,13 +741,16 @@ export function OperationPricePanel({
                               value={variantDraft.group_name}
                               onChange={(e) => setVariantDraft({ ...variantDraft, group_name: e.target.value })}
                             />
-                            <input
-                              aria-label="单位"
-                              data-testid={`variant-unit-input-${v.id}`}
-                              className={cn(inputCls, 'h-8 w-24')}
-                              value={variantDraft.unit}
-                              onChange={(e) => setVariantDraft({ ...variantDraft, unit: e.target.value })}
-                            />
+                            <div className="w-24">
+                              <Select
+                                aria-label="单位"
+                                data-testid={`variant-unit-input-${v.id}`}
+                                value={variantDraft.unit}
+                                placeholder="请选择"
+                                options={unitOptionsFor(v.unit)}
+                                onChange={(e) => setVariantDraft({ ...variantDraft, unit: e.target.value })}
+                              />
+                            </div>
                             <Button
                               size="sm"
                               data-testid={`variant-meta-save-${v.id}`}
@@ -656,7 +837,7 @@ export function OperationPricePanel({
               </p>
             ) : manageConditions.length === 0 ? (
               <p className="mt-2 text-xs text-neutral-400" data-testid="operation-conditions-empty">
-                没有额外条件 —— 无论订单选什么工艺、什么特殊选项，这道工序都按主线做。
+                没有额外条件 —— 无论订单选什么工艺、什么特殊选项，这道工序都做。
               </p>
             ) : (
               <ul className="mt-2 divide-y divide-neutral-100">
@@ -776,35 +957,13 @@ export function OperationPricePanel({
                     value={conditionDraft.action}
                     onChange={(e) => {
                       const action = e.target.value as 'insert' | 'remove'
-                      setConditionDraft((d) => ({ ...d, action, after_operation: '' }))
+                      setConditionDraft((d) => ({ ...d, action }))
                     }}
                   >
                     <option value="insert">做（订单命中时加上这道工序）</option>
                     <option value="remove">不做（订单命中时去掉这道工序）</option>
                   </select>
                 </div>
-
-                {conditionDraft.action === 'insert' && (
-                  <div>
-                    <label className="mb-1 block text-xs text-neutral-600" htmlFor="condition-anchor">
-                      插在哪道工序之后
-                    </label>
-                    <select
-                      id="condition-anchor"
-                      data-testid="condition-anchor"
-                      className={cn(SELECT_CONTROL, 'w-full')}
-                      value={conditionDraft.after_operation}
-                      onChange={(e) => setConditionDraft((d) => ({ ...d, after_operation: e.target.value }))}
-                    >
-                      <option value="">放到最后（末尾）</option>
-                      {logicalOps.map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
 
                 {conditionReasons.length > 0 && (
                   <ul className="space-y-0.5 text-xs text-red-600" data-testid="condition-add-reasons">
@@ -881,7 +1040,7 @@ export function OperationPricePanel({
             ))}
           </div>
           <p className="text-neutral-600" data-testid="create-kind-two-ledgers">
-            工序的价是<strong>给工人的计件</strong>（元/件·米·折）；特殊选项的价是
+            工序的价是<strong>给工人的计件</strong>（元/米·幅）；特殊选项的价是
             <strong>对顾客的按套</strong>（元/套）。两者是两本账，互不换算。
           </p>
 
@@ -893,7 +1052,6 @@ export function OperationPricePanel({
               {([
                 { key: 'name', label: '工序名称', ph: '如 罗马帘穿杆', hint: '工序名只写这道活本身（如「精裁」「三边」），不要带任何前缀或后缀' },
                 { key: 'group_name', label: '分组', ph: '裁剪 / 车位 / 后道 / 其他' },
-                { key: 'unit', label: '单位', ph: '米 / 套 / 件 / 个 / 折' },
               ] as { key: string; label: string; ph: string; hint?: string }[]).map((f) => (
                 <div key={f.key}>
                   <label className="mb-1 block text-neutral-600" htmlFor={`new-op-${f.key}`}>
@@ -914,6 +1072,21 @@ export function OperationPricePanel({
                   )}
                 </div>
               ))}
+              <div>
+                <label className="mb-1 block text-neutral-600" htmlFor="new-op-unit">
+                  单位
+                </label>
+                <Select
+                  id="new-op-unit"
+                  data-testid="routings-create-op-unit"
+                  value={newOp.unit}
+                  options={DEFAULT_UNIT_OPTIONS}
+                  onChange={(e) => setNewOp({ ...newOp, unit: e.target.value })}
+                />
+                <p className="mt-1 text-xs text-neutral-400" data-testid="routings-create-op-unit-hint">
+                  面料单：卷＝按卷数计件、米＝按用料量计件；成品帘：幅＝按套计（1 套＝数量 1）
+                </p>
+              </div>
               <div>
                 <label className="mb-1 block text-neutral-600" htmlFor="new-op-unit_price">
                   计件单价（元）
@@ -981,7 +1154,6 @@ export function OperationPricePanel({
                     setNewOption({
                       ...newOption,
                       operation: e.target.value,
-                      after_operation: e.target.value ? op.anchorDefaultFor(e.target.value) : '',
                     })
                   }
                 >
@@ -992,28 +1164,6 @@ export function OperationPricePanel({
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-neutral-600" htmlFor="new-option-after_operation">
-                  插在哪道工序之后（可选）
-                </label>
-                <select
-                  id="new-option-after_operation"
-                  data-testid="routings-create-option-after_operation"
-                  className={cn(SELECT_CONTROL, 'w-full')}
-                  value={newOption.after_operation}
-                  onChange={(e) => setNewOption({ ...newOption, after_operation: e.target.value })}
-                >
-                  <option value="">放到最后（末尾）</option>
-                  {logicalOps.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-xs text-neutral-400">
-                  已按这道工序现有的位置填好默认值，通常不用改。
-                </p>
               </div>
               {newOptionReasons.length > 0 && (
                 <ul className="space-y-0.5 text-xs text-red-600" data-testid="routings-create-option-reasons">
@@ -1041,7 +1191,7 @@ export function OperationPricePanel({
             </p>
             <p className="text-neutral-500">
               删除后，订单命中这个条件时<strong>不再</strong>增删「{deleteRuleTarget.operation ?? '—'}」这道工序
-              （加工单按当前主线生成）。历史加工单一字不变。
+              （加工单按当前路线工序生成）。历史加工单一字不变。
             </p>
             {ruleDeleteReasons && (
               <ul className="space-y-0.5 text-xs text-red-600" data-testid="route-rule-delete-reasons">
@@ -1121,6 +1271,26 @@ export function OperationPricePanel({
                 它在价目表里共 {deleteOpByNameCells.length} 行，且都已经是「不做」⇒ 删除时这些行会一起清掉；
                 <strong>历史报工不受影响</strong>。
               </p>
+            )}
+            {opDeleteBlockerRules.length > 0 && (
+              <div
+                className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800"
+                data-testid="operations-manage-delete-rules"
+              >
+                <p>
+                  它还被
+                  <strong className="mx-1">{opDeleteBlockerRules.length}</strong>
+                  条适用条件引用 —— 点「确认删除」：系统会把这些条件一起删掉，然后删除这道工序
+                  （一次完成，不留半成品）：
+                </p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+                  {opDeleteBlockerRules.map((rule) => (
+                    <li key={rule.id} data-testid={`operations-manage-delete-rule-${rule.id}`}>
+                      {op.conditionTextOf(rule)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             {opLevelReasons && (
               <ul className="space-y-0.5 text-xs text-red-600" data-testid="operations-manage-delete-reasons">

@@ -31,6 +31,14 @@ export interface CaptureOptions {
   scale?: number
   /** 底色（默认白；单据是纯边框无底色，白底才对） */
   background?: string
+  /**
+   * 截取高度（CSS 像素）。缺省 = 节点自身高度。
+   *
+   * 🔴 传它是为了裁掉**预览纸框被纸型 `min-height` 撑出来的底部留白**（issue #10169）：
+   * 报价单只占 A4 上半页时，整张纸截出来底部是大片空白。高度由调用方按「正文实际高度 +
+   * 纸框上下内边距」算（见 `PrintDocPreview` 的 `paperCaptureHeightPx`）—— 本函数不猜业务版面。
+   */
+  heightPx?: number
 }
 
 /** 不该被内联的属性（对静态截图没有意义，且会把体积撑大） */
@@ -97,7 +105,7 @@ export async function captureNodeToPngBlob(node: HTMLElement, options: CaptureOp
   const background = options.background ?? '#ffffff'
   // 🔴 尺寸取 offsetWidth/Height：预览里节点被 scale 包着，rect 是缩放后的值
   const width = node.offsetWidth
-  const height = node.offsetHeight
+  const height = options.heightPx ?? node.offsetHeight
   if (width === 0 || height === 0) {
     throw new Error('单据尺寸为 0 —— 截图前必须先把单据渲染出来（预览层可见时才截）')
   }
@@ -109,6 +117,11 @@ export async function captureNodeToPngBlob(node: HTMLElement, options: CaptureOp
   // 只有像素覆盖率能抓，见 e2e 的「④ 复制截图」）。
   clone.style.transform = 'none'
   clone.style.transformOrigin = 'top left'
+  if (options.heightPx !== undefined) {
+    // 内联的 computed style 带着纸型的 min-height（A4 = 297mm）⇒ 不摘掉会把留白又撑回来
+    clone.style.minHeight = '0px'
+    clone.style.height = `${options.heightPx}px`
+  }
   const skippedImages = await inlineImages(node, clone)
 
   // 字体没就绪就截图 ⇒ 截图里会用回退字体（纸面与截图不一致）
@@ -159,8 +172,8 @@ export async function copyPngToClipboard(blob: Blob): Promise<boolean> {
   }
 }
 
-/** 降级出口：下载 PNG（剪贴板不可用时用） */
-export function downloadPng(blob: Blob, filename: string): void {
+/** 下载出口（PNG 截图 / PDF 共用）：产出一个带文件名的 `<a download>` 并点击 */
+export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -170,4 +183,9 @@ export function downloadPng(blob: Blob, filename: string): void {
   link.remove()
   // 立刻 revoke 会让部分浏览器来不及取流 ⇒ 下一轮事件循环再释放
   setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
+/** 降级出口：下载 PNG（剪贴板不可用时用） */
+export function downloadPng(blob: Blob, filename: string): void {
+  downloadBlob(blob, filename)
 }

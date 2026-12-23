@@ -113,7 +113,22 @@ export default function OrderFeeBreakdown({
 
         {/* 逐行加工费（只列**有这笔钱**的行与**未定价**行）—— 商家据此对上加工单 */}
         {composition.lines.map((line) => (
-          <FeeLine key={line.key} line={line} />
+          <div key={line.key}>
+            <FeeLine line={line} />
+            {/* 本单手工加工费组合行（issue #9835 第 2 项）：名称 + 算式（含金额）逐行列出 */}
+            {line.manualRows.map((row) => (
+              <div
+                key={row.key}
+                data-testid="fee-breakdown-manual-row"
+                className="flex items-baseline justify-between gap-3 py-1 pl-6 text-xs"
+              >
+                <span className="min-w-0 text-neutral-500">{row.name}</span>
+                <span className="whitespace-nowrap text-neutral-700 tabular-nums">
+                  {row.expr}
+                </span>
+              </div>
+            ))}
+          </div>
         ))}
 
         {composition.showRemainder && (

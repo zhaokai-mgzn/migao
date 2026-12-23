@@ -5,7 +5,7 @@
  *       成功跳转、失败不跳转、密码框遮蔽、微信授权按钮已退场、
  *       两个入口的切换、管理员「手机号 + 验证码」链路（发码 / 冷却 / 提交 / 失败不跳转）
  */
-// case_ids: AU-001, AU-003, AU-006, BM-001, BM-002, BM-027, BM-033, BM-045, BM-064
+// case_ids: AU-001, AU-003, AU-006, BM-001, BM-002, BM-027, BM-033, BM-045, BM-064, BM-079
 import React from 'react'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 
@@ -51,8 +51,16 @@ const PASSWORD_PLACEHOLDER = '请输入密码'
 const PHONE_PLACEHOLDER = '请输入管理员手机号'
 const CODE_PLACEHOLDER = '请输入验证码'
 
+/** 勾选协议（默认不勾选，登录前必须由用户主动选择；已勾选时不重复点，避免点回去） */
+function agreeToAgreement() {
+  const checkbox = screen.getByTestId('login-agreement-checkbox')
+  if (checkbox.getAttribute('aria-checked') !== 'true') {
+    fireEvent.click(checkbox)
+  }
+}
+
 /** 填表：`[用户名] @ [企业编码]` 两格（中间固定 `@`，issue #7944）+ 密码 */
-function fillForm(username: string, tenantCode: string, password: string) {
+function fillForm(username: string, tenantCode: string, password: string, agree = true) {
   fireEvent.change(screen.getByPlaceholderText(USERNAME_PLACEHOLDER), {
     target: { value: username },
   })
@@ -62,6 +70,7 @@ function fillForm(username: string, tenantCode: string, password: string) {
   fireEvent.change(screen.getByPlaceholderText(PASSWORD_PLACEHOLDER), {
     target: { value: password },
   })
+  if (agree) agreeToAgreement()
 }
 
 /** 点击登录：等异步提交链路走完（switchTab 在 `await` 之后才发生） */
@@ -198,26 +207,56 @@ describe('LoginPage', () => {
     expect(document.body.innerHTML).not.toContain('getPhoneNumber')
   })
 
-  it('点击服务条款应显示弹窗', () => {
+  it('点击《用户服务协议》应打开完整协议页（不再是一句话弹窗）', () => {
     render(<LoginPage />)
 
-    fireEvent.click(screen.getByText('《服务条款》'))
+    fireEvent.click(screen.getByText('《用户服务协议》'))
 
-    expect(Taro.showModal).toHaveBeenCalledWith(
-      expect.objectContaining({ title: '服务条款' }),
+    expect(Taro.navigateTo).toHaveBeenCalledWith({
+      url: '/pages/legal/user-agreement/index',
+    })
+    expect(Taro.showModal).not.toHaveBeenCalled()
+  })
+
+  it('点击《隐私政策》应打开完整隐私政策页（不再是一句话弹窗）', () => {
+    render(<LoginPage />)
+
+    fireEvent.click(screen.getByText('《隐私政策》'))
+
+    expect(Taro.navigateTo).toHaveBeenCalledWith({
+      url: '/pages/legal/privacy-policy/index',
+    })
+    expect(Taro.showModal).not.toHaveBeenCalled()
+  })
+
+  it('🔴 协议复选框默认未勾选，且不再出现「登录即表示同意」的默认同意表达', () => {
+    render(<LoginPage />)
+
+    expect(screen.getByText('我已阅读并同意')).toBeTruthy()
+    expect(screen.getByTestId('login-agreement-checkbox').getAttribute('aria-checked')).toBe('false')
+    expect(screen.queryByText(/登录即表示/)).toBeNull()
+  })
+
+  it('🔴 未勾选协议时登录被本地拦截：不发请求并提示先阅读同意', async () => {
+    render(<LoginPage />)
+    fillForm('zhangsan', 'acme', 'init-pass-123', false)
+    await clickLogin()
+
+    expect(mockEmployeeLoginAction).not.toHaveBeenCalled()
+    expect(Taro.switchTab).not.toHaveBeenCalled()
+    expect(Taro.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining('同意') }),
     )
   })
 
-  it('点击隐私协议应显示弹窗，且文案不再承诺手机号用途', () => {
+  it('协议复选框可主动勾选与取消（不是只读装饰）', () => {
     render(<LoginPage />)
+    const checkbox = screen.getByTestId('login-agreement-checkbox')
 
-    fireEvent.click(screen.getByText('《隐私协议》'))
-
-    expect(Taro.showModal).toHaveBeenCalledWith(
-      expect.objectContaining({ title: '隐私协议' }),
-    )
-    const content = (Taro.showModal as jest.Mock).mock.calls[0][0].content as string
-    expect(content).not.toContain('手机号')
+    fireEvent.click(checkbox)
+    expect(checkbox.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(checkbox)
+    expect(checkbox.getAttribute('aria-checked')).toBe('false')
   })
 })
 
@@ -253,7 +292,32 @@ describe('LoginPage · 管理员短信入口（issue #5721）', () => {
     fireEvent.change(screen.getByPlaceholderText(CODE_PLACEHOLDER), {
       target: { value: code },
     })
+    agreeToAgreement()
   }
+
+  it('🔴 未勾选协议时管理员既不能发验证码也不能登录（不收集手机号）', async () => {
+    render(<LoginPage />)
+    switchToAdminTab()
+    fireEvent.change(screen.getByPlaceholderText(PHONE_PLACEHOLDER), {
+      target: { value: '13800138000' },
+    })
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('获取验证码'))
+    })
+    expect(mockSendSmsCode).not.toHaveBeenCalled()
+    expect(Taro.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining('同意') }),
+    )
+
+    fireEvent.change(screen.getByPlaceholderText(CODE_PLACEHOLDER), {
+      target: { value: '123456' },
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByText('登录'))
+    })
+    expect(mockSmsLoginAction).not.toHaveBeenCalled()
+  })
 
   it('两个入口并列渲染，默认停在员工入口（员工字段在、管理员字段不在）', () => {
     render(<LoginPage />)
@@ -296,6 +360,7 @@ describe('LoginPage · 管理员短信入口（issue #5721）', () => {
     fireEvent.change(screen.getByPlaceholderText(PHONE_PLACEHOLDER), {
       target: { value: '13800138000' },
     })
+    agreeToAgreement()
     await act(async () => {
       fireEvent.click(screen.getByText('获取验证码'))
     })
@@ -318,6 +383,7 @@ describe('LoginPage · 管理员短信入口（issue #5721）', () => {
     fireEvent.change(screen.getByPlaceholderText(PHONE_PLACEHOLDER), {
       target: { value: '13800138000' },
     })
+    agreeToAgreement()
     await act(async () => {
       fireEvent.click(screen.getByText('获取验证码'))
     })
@@ -427,7 +493,13 @@ describe('LoginPage · 工人入口（issue #6467 判据 1）', () => {
   }
 
   /** 填工人表单 */
-  function fillWorkerForm(no: string, pin: string, deviceLabel = '', enterpriseCode = 'migao') {
+  function fillWorkerForm(
+    no: string,
+    pin: string,
+    deviceLabel = '',
+    enterpriseCode = 'migao',
+    agree = true,
+  ) {
     fireEvent.change(screen.getByPlaceholderText(WORKER_NO_PLACEHOLDER), { target: { value: no } })
     fireEvent.change(screen.getByPlaceholderText(WORKER_PIN_PLACEHOLDER), { target: { value: pin } })
     if (deviceLabel) {
@@ -440,7 +512,23 @@ describe('LoginPage · 工人入口（issue #6467 判据 1）', () => {
         target: { value: enterpriseCode },
       })
     }
+    if (agree) agreeToAgreement()
   }
+
+  it('🔴 未勾选协议时工人登录被拦截（不发 workerLogin）', async () => {
+    render(<LoginPage />)
+    switchToWorkerTab()
+    fillWorkerForm('G001', '2468', '', 'migao', false)
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('登录'))
+    })
+
+    expect(mockWorkerLogin).not.toHaveBeenCalled()
+    expect(Taro.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining('同意') }),
+    )
+  })
 
   it('三个入口并列渲染（员工 / 管理员 / 工人），默认停在员工入口', () => {
     render(<LoginPage />)

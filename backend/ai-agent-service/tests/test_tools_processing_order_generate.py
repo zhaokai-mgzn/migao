@@ -71,7 +71,7 @@ class TestSelfDescriptionIsPerKind:
     病根：工具本体**不做自过滤**（直接把 order_ids 打给后端，而后端 `ProcessingOrderService.prepare`
     的门是 `snapshot.isEmpty()`、`buildSnapshot` 对 `saleForm=布料` 的行**保留** ⇒ 卖布单**能**生成
     出库作业单），但它的 description / 失败 suggestion 写着「仅已确认且**含加工项**的订单可生成」
-    ⇒ 模型据此可能**拒调**，而发货守卫的文案恰恰让商家「让黄金策生成出库作业单」——两个面互相矛盾。
+    ⇒ 模型据此可能**拒调**，而发货守卫的文案恰恰让商家「让生意管家生成出库作业单」——两个面互相矛盾。
 
     红证（实跑）：把 description 那句改回「仅已确认且含加工项的订单可生成」⇒ 判据 1 红；
     把失败 suggestion 改回「请确认订单已确认且含加工项」⇒ 判据 2 红。

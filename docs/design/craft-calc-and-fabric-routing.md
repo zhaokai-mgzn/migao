@@ -89,7 +89,8 @@
 
 ```
 门幅 G   = SKU.doorWidth（缺省 2.8 米；窄幅布 1.4）
-卷边常量 = 0.3 米（**复用** curtain_calc 既有常量，不新造第二个数）
+卷边常量 = **0.03 米**（**复用** curtain_calc 既有常量 `HEM_MARGIN`，不新造第二个数；
+issue #9861 起默认值由 0.3 改为 0.03，历史算式里的 `0.3` 见该节留档说明）
 超高 = (成品高 + 0.3) > G          超宽 = (成品宽 + 0.3) > G      ← 两者独立，可同时为真
 ```
 
@@ -139,7 +140,7 @@
 | `min_fullness` | `1.5` | 褶倍下限（**护栏**，行业美学红线） |
 | `tiers` | `{standard:{fullness:2.0}, economy:{fullness:1.8}}` | 工艺档位（**两条公式都读它**：褶数法据它反算折数、倍数法据它取倍数 —— issue #7649；档位倍数低于 `min_fullness` 时两条公式**同一条** fail-closed） |
 | `default_formula` | `"pleat"` | **craft 推导表缺失时的兜底**（不是恒定默认值） |
-| `hem_margin` | `0.3` | **高方向**上下卷边（米，脚位+止口）—— 超高判据与定宽买高每幅长用它（issue #4976 包 1b 落码） |
+| `hem_margin` | `0.03` | **高方向**上下卷边（米，脚位+止口；issue #9861 默认值 0.3 → 0.03）—— 超高判据与定宽买高每幅长用它（issue #4976 包 1b 落码） |
 | ~~`side_margin`~~ | ~~`0.3`~~ | 🔴 **该键已按 issue #5030 整体退场**（用户 2026-09-21 裁定：订单宽高 = 窗户宽高 ⇒ 成品宽 = 净窗宽 ⇒ **宽方向没有余量**；新迁移 `backend/admin-api/src/main/resources/db/migration/V112__drop_craft_calc_side_margin.sql`）。⚠️ 改前本行的语义列写「定宽买高上下卷边」是**错的**（引擎里它是宽方向左右覆盖余量）—— 登记见 `docs/design/craft-calc-glossary-and-terms.md`。跨源守卫 = `tests/unit_ci_workflows/test_craft_calc_config_contract.py`（该键在任一源的**代码**里出现即红） |
 | ~~`default_fabric_width`~~ | ~~`2.8`~~ | 🔴 **本键在实现里不存在**（包 D #4527 的 `DEFAULT_CRAFT_CALC_CONFIG` 无此键：门幅是 `build_quote(fabric_width=…)` 的**入参**，不是公式参数）⇒ **以实现为准**，包 E（#4528）**不建该列**、不凭空加一个没有消费者的配置键。跨源守卫 = `tests/unit_ci_workflows/test_craft_calc_config_contract.py`（该键出现在任何一源的**代码**里即红） |
 | `meters_rounding_step` | `0.1` | 用料**向上进位**步长 |
@@ -193,7 +194,7 @@
 
 | 通路 | 入口 | 谁在调 | `panels` 口径（逐字读源） |
 |---|---|---|---|
-| **A 黄金策下单通路** | `calculate_fabric_meters()` 定宽分支（`curtain_calc.py`） | `build_quote` 的**兜底分支**（`formula='pleat'` 且 `mounting != s_hook` 等未命中前两支时）⇒ `CurtainCalcTool` ⇒ 黄金策/米宝 Agent | `ceil(窗宽 × 褶倍 ÷ 门幅)` —— **无任何宽方向余量**（issue #5030 改判后） |
+| **A 生意管家下单通路** | `calculate_fabric_meters()` 定宽分支（`curtain_calc.py`） | `build_quote` 的**兜底分支**（`formula='pleat'` 且 `mounting != s_hook` 等未命中前两支时）⇒ `CurtainCalcTool` ⇒ 生意管家/米宝 Agent | `ceil(窗宽 × 褶倍 ÷ 门幅)` —— **无任何宽方向余量**（issue #5030 改判后） |
 | **B1 试算通路（倍数法）** | `build_quote()` 的 `formula='fullness'` 分支 | 商家手工下单页（`orders/new` → `POST /api/admin/orders/craft-calc` → `internal.py::craft_calc`）；`craft='打孔'` 由 `resolve_craft_rule` 派生成此式 | `ceil(ceil_to_step(窗宽 × 褶倍, 0.1) ÷ 门幅)` —— **与 A 同式**（中间那道 `ceil_to_step` 在门幅为 0.1 整数倍时**恒不改判**，实测见下） |
 | **B2 试算通路（褶数法）** | `build_quote()` 的 `pleat_mode` 分支 | 同上（`craft='韩褶'` / 默认档） | `ceil(褶数法总用料 ÷ 门幅)` —— 用料 = `0.25×褶数 + 余量`；这里的余量是**开数余量**（`margin_single` / `margin_multi`，**保留**），与已退场的宽方向余量**不是一回事**（它是另一支公式，不是同一量的第二个口径） |
 
@@ -207,7 +208,13 @@
 **对照表（改后实测，issue #5030）**（门幅 `G = 2.8`、窗高 `H = 2.6` ⇒ `H + HEM_MARGIN(0.3) = 2.9 > 2.8`，
 两通路**都**落在定宽买高分支；`W` = **净窗宽 = 成品宽**、`N` = 褶倍）：
 
-| 宽 `W` | 褶倍 `N` | A 黄金策 `panels` | B1 试算 `panels` | 一致？ |
+> ⚠️ **issue #9861（2026-12-15）起上下卷边的默认值由 0.3 改为 0.03** —— 下表是**当时**（默认 0.3）的实测口径，
+> 作为算法一致性留档保留；按今天的默认值重算（`2.6 + 0.03 = 2.63 ≤ 2.8`）会落在**定高买宽**分支。
+> 一致性结论（A/B1 逐值相等）与默认值无关，仍然成立。
+
+<!-- 留档：下表的 HEM_MARGIN(0.3) 是改前口径 -->
+
+| 宽 `W` | 褶倍 `N` | A 生意管家 `panels` | B1 试算 `panels` | 一致？ |
 |---|---|---|---|---|
 | 1.1 | 2.0 | 1 | 1 | ✅ 一致 |
 | 1.2 | 2.0 | 1 | 1 | ✅ 一致 |
@@ -236,7 +243,7 @@
 <details>
 <summary>改前实测留档（issue #4760 当时快照；**#5030 起已失效** —— 保留只为留档「当时为什么登记这条」）</summary>
 
-| 宽 `W` | 褶倍 `N` | A 黄金策 `panels`（含宽方向余量） | B1 试算 `panels`（不含） | 一致？ |
+| 宽 `W` | 褶倍 `N` | A 生意管家 `panels`（含宽方向余量） | B1 试算 `panels`（不含） | 一致？ |
 |---|---|---|---|---|
 | 1.1 | 2.0 | 2 | 1 | ❌ 不一致 |
 | 1.2 | 2.0 | 2 | 1 | ❌ 不一致 |
@@ -353,9 +360,9 @@
 1. **超高/超宽判据是推理**（§3.2）：未从 ERP 供应商取得定义。已给默认值 + 商家可配 + `source='推算'`。
 2. **`docs/sql/schema.sql` 的同步面**：包 D/F 都要动它（bootstrap 路径不跑迁移链的**终态**）。
    谁最终持有它由集成时决定；**未同步 = bootstrap 库缺列/缺行**（须显式登记）。
-3. **agent 路径不注入租户配置**（包 E）：米宝/黄金策走同一份 `curtain_calc.py`，但 agent 侧冻结 ⇒
+3. **agent 路径不注入租户配置**（包 E）：米宝/生意管家走同一份 `curtain_calc.py`，但 agent 侧冻结 ⇒
    **agent 仍用默认值，商家配置只在 web 路径生效** ⇒ 两条路径会算出不同米数。**已知且已登记的偏差**，待 agent 统一重构时收口。
-4. **黄金策路径不推导自动特征**（同 `processing-fee-and-option-pricing.md` §8 包 B 边界）⇒ 组合键缺项 ⇒ `unpriced`；与 #4408 同族。
+4. **生意管家路径不推导自动特征**（同 `processing-fee-and-option-pricing.md` §8 包 B 边界）⇒ 组合键缺项 ⇒ `unpriced`；与 #4408 同族。
 5. **公式参数可配后的「口径漂移」风险**：商家改参数 ⇒ 同一张单在不同时间算出不同米数。
    **不改历史**（快照冻结）；但**同一张单两次试算结果可能不同** ⇒ 需在 UI 上标出「按当前配置计算」。
 6. **`打包` 的位置是推断（issue #4529 追加裁定）**：ERP 加工单实证 `外帘打包 › 外帘装箱 › 外帘发货`，

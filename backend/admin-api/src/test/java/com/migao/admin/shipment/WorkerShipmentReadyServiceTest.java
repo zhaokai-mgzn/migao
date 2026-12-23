@@ -1,4 +1,4 @@
-// case_ids: DF-017, PG-020, OR-045
+// case_ids: DF-017, PG-020, OR-045, WH-013
 package com.migao.admin.shipment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -6,10 +6,13 @@ import com.migao.admin.controller.WorkerShipmentController;
 import com.migao.admin.entity.FinishedGoodsStock;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
+import com.migao.admin.entity.ProcessingOrderSet;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.FinishedGoodsStockMapper;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
+import com.migao.admin.mapper.ProcessingOrderSetMapper;
+import com.migao.admin.service.FinishedGoodsReadinessService;
 import com.migao.admin.service.OrderShipmentService;
 import com.migao.admin.service.ProcessingSetReadService;
 import com.migao.admin.service.WorkerShipmentReadyService;
@@ -73,6 +76,9 @@ class WorkerShipmentReadyServiceTest {
     @Mock
     private ProcessingSetReadService processingSetReadService;
 
+    @Mock
+    private ProcessingOrderSetMapper processingOrderSetMapper;
+
     /** 订单明细（issue #7856）：发货标签上的帘种与安装信息都是**部位级**事实（一行 = 一扇窗）。 */
     @Mock
     private OrderItemMapper orderItemMapper;
@@ -81,6 +87,10 @@ class WorkerShipmentReadyServiceTest {
     @Mock
     private FinishedGoodsStockMapper finishedGoodsStockMapper;
 
+    /** 新出库判定（issue #10071）：全部成品件已打包入库即可出库。 */
+    @Mock
+    private FinishedGoodsReadinessService finishedGoodsReadinessService;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private WorkerShipmentReadyService service;
@@ -88,9 +98,13 @@ class WorkerShipmentReadyServiceTest {
     @BeforeEach
     void setUp() {
         service = new WorkerShipmentReadyService(orderMapper, processingSetReadService,
-                orderItemMapper, objectMapper, finishedGoodsStockMapper);
+                processingOrderSetMapper, orderItemMapper, objectMapper, finishedGoodsStockMapper,
+                finishedGoodsReadinessService);
         lenient().when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList()))
                 .thenReturn(new ArrayList<>());
+        // 默认：本单全部成品件已在库（各用例按需覆盖为 false 验证「未全部入库不进列表」）。
+        lenient().when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(true);
     }
 
     // ── 夹具 ────────────────────────────────────────────────────────────────
@@ -142,18 +156,21 @@ class WorkerShipmentReadyServiceTest {
     // ── ① 只有「多套全完工 + 作业单已完工」才进列表 ─────────────────────────────
 
     @Test
-    @DisplayName("#7761 全完工单进列表；半完工单不得出现（否则工人会发半成品）")
-    void onlyFullyCompletedOrdersAreListed() {
+    @DisplayName("🔴 待出库列表只认「本单全部成品件已在库」：全部在库的单进列表，未全部在库的不得出现")
+    void onlyOrdersWithAllFinishedGoodsInStockAreListed() {
         givenCandidates(order("o-1", "0901-000084"), order("o-2", "0901-000085"));
         Map<String, Map<String, Object>> completion = new LinkedHashMap<>();
-        completion.put("o-1", sets("JG-20260901-001", 3, 3, "completed"));
-        completion.put("o-2", sets("JG-20260901-002", 3, 1, "in_processing"));
+        completion.put("o-1", sets("JG-20260901-001", 3, 1, "in_processing"));
+        completion.put("o-2", sets("JG-20260901-002", 3, 3, "completed"));
         givenCompletion(completion);
+        when(finishedGoodsReadinessService.allPiecesInStock(
+                org.mockito.ArgumentMatchers.argThat(o -> o != null && "o-2".equals(o.getId())),
+                any(), anyList())).thenReturn(false);
 
         Map<String, Object> payload = service.listReadyOrders(TENANT);
         List<Map<String, Object>> rows = items(payload);
 
-        assertThat(rows).as("只有全完工那单进列表").hasSize(1);
+        assertThat(rows).as("o-1 全部成品在库 ⇒ 进列表；o-2 未全部在库（即使套都完工）⇒ 不进").hasSize(1);
         assertThat(rows.get(0))
                 .as("行内要有发货标签要的全部事实（免去逐单回查）")
                 .containsEntry("order_id", "o-1")
@@ -165,8 +182,8 @@ class WorkerShipmentReadyServiceTest {
                 .containsEntry("logistics_type_label", "物流专线")
                 .containsEntry("logistics_company", "四季安")
                 .containsEntry("total_sets", 3)
-                .containsEntry("completed_sets", 3)
-                .containsEntry("processing_order_no", "JG-20260901-001");
+                .containsEntry("processing_order_no", "JG-20260901-001")
+                .doesNotContainKeys("completed_sets", "stock_bins");
         assertThat(payload.get("total")).isEqualTo(1);
     }
 
@@ -185,16 +202,51 @@ class WorkerShipmentReadyServiceTest {
     }
 
     @Test
-    @DisplayName("#7761 套都做完了但作业单还没置 completed ⇒ 不进列表（可见即应可发）")
-    void setsDoneButProcessingOrderNotCompletedIsHidden() {
+    @DisplayName("🔴 套都做完了、加工单 completed，但成品未全部入库 ⇒ 不进列表")
+    void setsDoneButAllPiecesNotInStockIsHidden() {
         givenCandidates(order("o-1", "0901-000084"));
         Map<String, Map<String, Object>> completion = new LinkedHashMap<>();
-        completion.put("o-1", sets("JG-1", 3, 3, "in_processing"));
+        completion.put("o-1", sets("JG-1", 3, 3, "completed"));
         givenCompletion(completion);
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(false);
 
         assertThat(items(service.listReadyOrders(TENANT)))
-                .as("这种单点发货会被服务端 422 拒（发货守卫读的正是作业单状态）⇒ 不该出现在列表里")
+                .as("旧「多套全完工 + 加工单 completed」路径已撤 ⇒ 成品未全部在库不得进列表")
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("🔴 #10071 工序没报满、加工单未完成，但全部成品已打包入库 ⇒ 仍进待出库列表")
+    void allFinishedGoodsInStockIsListedEvenWhenOperationsIncomplete() {
+        Order order = order("o-1", "0901-000084");
+        givenCandidates(order);
+        Map<String, Map<String, Object>> completion = new LinkedHashMap<>();
+        completion.put("o-1", sets("JG-1", 3, 1, "in_processing"));
+        givenCompletion(completion);
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(true);
+
+        List<Map<String, Object>> rows = items(service.listReadyOrders(TENANT));
+
+        assertThat(rows).as("全部成品已打包入库 ⇒ 即使工序未报满也可出库").hasSize(1);
+        assertThat(rows.get(0))
+                .containsEntry("order_id", "o-1")
+                .containsEntry("total_sets", 3)
+                .doesNotContainKeys("completed_sets", "stock_bins");
+    }
+
+    @Test
+    @DisplayName("🔴 #10071 只有部分成品在库（且工序未报满）⇒ 仍不进列表")
+    void partialFinishedGoodsInStockStaysHidden() {
+        givenCandidates(order("o-1", "0901-000084"));
+        Map<String, Map<String, Object>> completion = new LinkedHashMap<>();
+        completion.put("o-1", sets("JG-1", 3, 1, "in_processing"));
+        givenCompletion(completion);
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(false);
+
+        assertThat(items(service.listReadyOrders(TENANT))).isEmpty();
     }
 
     @Test
@@ -206,7 +258,9 @@ class WorkerShipmentReadyServiceTest {
         givenCompletion(completion);
 
         Map<String, Object> row = items(service.listReadyOrders(TENANT)).get(0);
-        assertThat(row).containsKeys("total_sets", "completed_sets");
+        assertThat(row).containsKey("total_sets")
+                .as("列表按订单粒度展示：不展示各套完成明细/仓位明细")
+                .doesNotContainKeys("completed_sets", "stock_bins");
         org.mockito.Mockito.verify(processingSetReadService)
                 .setCompletionByOrderIds(anyCollection(), any());
     }
@@ -367,64 +421,221 @@ class WorkerShipmentReadyServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("登录");
     }
-    // ── ⑨ 仓位（issue #8678）：详情屏要显示「哪一套在哪个仓位」；纸面不印 ─────────────
+    // ── ⑨ 订单粒度：不展示各套细节（套号 / 各套仓位 / 各套完工进度一律不下发） ─────────────
 
-    private static FinishedGoodsStock stock(String orderId, String binCode, String setNo, Integer setIndex) {
-        return FinishedGoodsStock.builder()
-                .tenantId(TENANT)
-                .orderId(orderId)
-                .binCode(binCode)
-                .setNo(setNo)
-                .setIndex(setIndex)
-                .status("in_stock")
-                .deleted(0)
-                .build();
+    @Test
+    @DisplayName("🔴 订单内多套成品帘仍按订单粒度返回一行：不展示各套细节")
+    void orderLevelRowDoesNotExposePerSetDetail() {
+        givenCandidates(order("o-1", "SO-1"));
+        givenCompletion(Map.of("o-1", sets("PO-1", 3, 1, "in_processing")));
+
+        List<Map<String, Object>> rows = items(service.listReadyOrders(TENANT));
+
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0))
+                .containsEntry("order_id", "o-1")
+                .containsEntry("total_sets", 3)
+                .doesNotContainKeys("completed_sets", "stock_bins");
     }
 
     @Test
-    @DisplayName("仓位：在库行按仓位聚合 ⇒ bin_code + sets_text（套号按取数序去重）+ set_count")
-    void 仓位按仓位聚合() {
-        Order order = order("o-1", "SO-1");
-        givenCandidates(order);
-        givenCompletion(Map.of("o-1", sets("PO-1", 2, 2, "completed")));
-        lenient().when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
-                stock("o-1", "A-01", "1", 1),
-                stock("o-1", "A-01", "2", 2),
-                stock("o-1", "B-02", "3", null),
-                stock("o-9", "C-03", "1", 1)));
+    @DisplayName("🔴 #10122 待出库单详情返回本单全部成品帘：每件带入库标签号与仓位号")
+    void orderDetailCarriesAllFinishedCurtainsWithInboundNoAndBinCode() {
+        givenCandidates(order("o-1", "SO-1"));
+        givenCompletion(Map.of("o-1", sets("PO-1", 3, 1, "in_processing")));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1)
+                        .productName("布帘").inboundNo("RK-20261218-0001").binCode("A-01-03")
+                        .status("in_stock").deleted(0).build(),
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("2").setIndex(2)
+                        .productName("纱帘").inboundNo("RK-20261218-0002").binCode("A-01-03")
+                        .status("in_stock").deleted(0).build(),
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("3").setIndex(3)
+                        .productName("布帘").inboundNo("RK-20261218-0003").binCode("B-02-01")
+                        .status("in_stock").deleted(0).build()));
 
-        Map<String, Object> row = items(service.listReadyOrders(TENANT)).get(0);
+        List<Map<String, Object>> rows = items(service.listReadyOrders(TENANT));
+
+        assertThat(rows).as("列表仍按订单粒度一行").hasSize(1);
         @SuppressWarnings("unchecked")
-        List<Map<String, Object>> bins = (List<Map<String, Object>>) row.get("stock_bins");
-        assertThat(bins).hasSize(2);
-        assertThat(bins.get(0)).containsEntry("bin_code", "A-01")
-                .containsEntry("sets_text", "1、2")
-                .containsEntry("set_count", 2);
-        assertThat(bins.get(1)).containsEntry("bin_code", "B-02").containsEntry("sets_text", "3");
+        List<Map<String, Object>> curtains = (List<Map<String, Object>>) rows.get(0).get("finished_curtains");
+        assertThat(curtains).as("详情列出本单全部成品帘（3 件）").hasSize(3);
+        assertThat(curtains.get(0))
+                .containsEntry("set_no", "1")
+                .containsEntry("set_index", 1)
+                .containsEntry("product_name", "布帘")
+                .containsEntry("inbound_no", "RK-20261218-0001")
+                .containsEntry("bin_code", "A-01-03");
+        assertThat(curtains.get(2))
+                .containsEntry("inbound_no", "RK-20261218-0003")
+                .containsEntry("bin_code", "B-02-01");
+    }
+
+
+    @Test
+    @DisplayName("#10438 待出库详情把余料带回 / 绑带也列进成品帘清单：统一打包时一起带走")
+    void orderDetailIncludesOptionPiecesForUnifiedPacking() {
+        givenCandidates(order("o-1", "SO-1"));
+        givenCompletion(Map.of("o-1", sets("PO-1", 1, 1, "completed")));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1)
+                        .productName("布帘").pieceKind(FinishedGoodsStock.PIECE_PART)
+                        .inboundNo("RK-1").binCode("A-01").status("in_stock").deleted(0).build(),
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1)
+                        .productName("余料带回").pieceKind(FinishedGoodsStock.PIECE_OPTION).optionName("余料带回")
+                        .inboundNo("RK-2").binCode("A-02").status("in_stock").deleted(0).build()));
+
+        List<Map<String, Object>> rows = items(service.listReadyOrders(TENANT));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> pieces = (List<Map<String, Object>>) rows.get(0).get("finished_curtains");
+        assertThat(pieces).hasSize(2);
+        assertThat(pieces).anySatisfy(piece -> assertThat(piece)
+                .containsEntry("piece_kind", FinishedGoodsStock.PIECE_OPTION)
+                .containsEntry("option_name", "余料带回")
+                .containsEntry("product_name", "余料带回")
+                .containsEntry("inbound_no", "RK-2")
+                .containsEntry("bin_code", "A-02"));
     }
 
     @Test
-    @DisplayName("仓位：没有在库行 ⇒ **不下发** stock_bins（不编一个空仓位，页面印「—」）")
-    void 没有在库行不下发仓位() {
-        Order order = order("o-2", "SO-2");
-        givenCandidates(order);
-        givenCompletion(Map.of("o-2", sets("PO-2", 1, 1, "completed")));
+    @DisplayName("#10438 套商品摘要：只有专属件在库、成品帘未入库 ⇒ 不能标已入库，且两类都列出")
+    void outboundViewSetSummaryIsNotCompleteWhenOnlyOptionPieceInStock() {
+        Order order = order("o-1", "SO-1");
+        when(orderMapper.selectOne(any())).thenReturn(order);
+        givenCompletion(Map.of("o-1", sets("PO-1", 1, 0, "in_processing")));
+        givenOrderItems(OrderItem.builder().id("i1").tenantId(TENANT).orderId("o-1")
+                .productName("蜂巢帘").curtainType("布帘").deleted(0).build());
+        when(processingOrderSetMapper.selectList(any())).thenReturn(List.of(
+                ProcessingOrderSet.builder().id("s1").tenantId(TENANT).processingOrderId("po-PO-1")
+                        .setNo("1").setIndex(1).positionItemIds(List.of("i1")).build()));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").orderItemId("i1")
+                        .setNo("1").setIndex(1).productName("余料带回")
+                        .pieceKind(FinishedGoodsStock.PIECE_OPTION).optionName("余料带回")
+                        .inboundNo("RK-2").binCode("A-02").status("in_stock").deleted(0).build()));
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(false);
 
-        Map<String, Object> row = items(service.listReadyOrders(TENANT)).get(0);
-        assertThat(row).doesNotContainKey("stock_bins");
+        Map<String, Object> view = service.orderOutboundView(TENANT, "o-1");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> orderSets = (List<Map<String, Object>>) view.get("order_sets");
+        assertThat(orderSets).singleElement().satisfies(set -> {
+            assertThat(set).containsEntry("all_in_stock", false);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> products = (List<Map<String, Object>>) set.get("products");
+            assertThat(products).hasSize(2);
+            assertThat(products).anySatisfy(p -> assertThat(p)
+                    .containsEntry("piece_kind", FinishedGoodsStock.PIECE_PART)
+                    .containsEntry("in_stock", false));
+            assertThat(products).anySatisfy(p -> assertThat(p)
+                    .containsEntry("piece_kind", FinishedGoodsStock.PIECE_OPTION)
+                    .containsEntry("option_name", "余料带回")
+                    .containsEntry("in_stock", true));
+        });
     }
 
     @Test
-    @DisplayName("仓位：仓位号为空的行被丢弃（信息价值 = 告诉工人去哪个仓位拿）")
-    void 空仓位号被丢弃() {
-        Order order = order("o-3", "SO-3");
-        givenCandidates(order);
-        givenCompletion(Map.of("o-3", sets("PO-3", 1, 1, "completed")));
-        lenient().when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
-                stock("o-3", "  ", "1", 1)));
+    @DisplayName("🔴 #10270/#10299 出库页面可出库状态与待出库列表同一判据：全部成品在库才 true")
+    void outboundViewReportsReadyWhenAllPiecesInStock() {
+        Order order = order("o-1", "SO-1");
+        when(orderMapper.selectOne(any())).thenReturn(order);
+        givenCompletion(Map.of("o-1", sets("PO-1", 3, 2, "in_processing")));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1)
+                        .productName("布帘").inboundNo("RK-1").binCode("A-01")
+                        .status("in_stock").deleted(0).build()));
 
-        Map<String, Object> row = items(service.listReadyOrders(TENANT)).get(0);
-        assertThat(row).doesNotContainKey("stock_bins");
+        Map<String, Object> view = service.orderOutboundView(TENANT, "o-1");
+
+        assertThat(view)
+                .containsEntry("total_sets", 3)
+                .containsEntry("completed_sets", 2)
+                .containsEntry("all_pieces_in_stock", true);
     }
 
+    @Test
+    @DisplayName("🔴 #10270 出库页面单订单详情：未全部入库的单也能看订单/已完成套数/成品帘与仓位")
+    void outboundViewShowsOrderDetailEvenWhenNotReady() {
+        Order order = order("o-1", "SO-1");
+        when(orderMapper.selectOne(any())).thenReturn(order);
+        givenCompletion(Map.of("o-1", sets("PO-1", 3, 1, "in_processing")));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1)
+                        .productName("布帘").inboundNo("RK-1").binCode("A-01")
+                        .status("in_stock").deleted(0).build()));
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(false);
+
+        Map<String, Object> view = service.orderOutboundView(TENANT, "o-1");
+
+        assertThat(view)
+                .containsEntry("order_id", "o-1")
+                .containsEntry("order_no", "SO-1")
+                .containsEntry("total_sets", 3)
+                .containsEntry("completed_sets", 1)
+                .containsEntry("all_pieces_in_stock", false);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> curtains = (List<Map<String, Object>>) view.get("finished_curtains");
+        assertThat(curtains).singleElement()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry("inbound_no", "RK-1")
+                        .containsEntry("bin_code", "A-01"));
+
+        when(orderMapper.selectOne(any())).thenReturn(null);
+        assertThat(service.orderOutboundView(TENANT, "missing")).isNull();
+    }
+
+    @Test
+    @DisplayName("🔴 #10270 出库页面订单套数商品摘要：每套列出商品与是否入库，未完成套也能看见")
+    void outboundViewListsOrderSetsWithProductSummary() {
+        Order order = order("o-1", "SO-1");
+        when(orderMapper.selectOne(any())).thenReturn(order);
+        givenCompletion(Map.of("o-1", sets("PO-1", 2, 1, "in_processing")));
+        givenOrderItems(
+                OrderItem.builder().id("i1").tenantId(TENANT).orderId("o-1").productName("蜂巢帘")
+                        .curtainType("布帘").deleted(0).build(),
+                OrderItem.builder().id("i2").tenantId(TENANT).orderId("o-1").productName("蜂巢帘")
+                        .curtainType("纱帘").deleted(0).build(),
+                OrderItem.builder().id("i3").tenantId(TENANT).orderId("o-1").productName("蜂巢帘")
+                        .curtainType("布帘").deleted(0).build());
+        when(processingOrderSetMapper.selectList(any())).thenReturn(List.of(
+                ProcessingOrderSet.builder().id("s1").tenantId(TENANT).processingOrderId("po-PO-1")
+                        .setNo("1").setIndex(1).positionItemIds(List.of("i1", "i2")).build(),
+                ProcessingOrderSet.builder().id("s2").tenantId(TENANT).processingOrderId("po-PO-1")
+                        .setNo("2").setIndex(2).positionItemIds(List.of("i3")).build()));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").orderItemId("i1")
+                        .setNo("1").setIndex(1).productName("蜂巢帘").inboundNo("RK-1").binCode("A-01")
+                        .status("in_stock").deleted(0).build()));
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(false);
+
+        Map<String, Object> view = service.orderOutboundView(TENANT, "o-1");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> orderSets = (List<Map<String, Object>>) view.get("order_sets");
+        assertThat(orderSets).hasSize(2);
+        assertThat(orderSets.get(0))
+                .containsEntry("set_no", "1")
+                .containsEntry("set_index", 1)
+                .containsEntry("all_in_stock", false);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> firstProducts = (List<Map<String, Object>>) orderSets.get(0).get("products");
+        assertThat(firstProducts).hasSize(2);
+        assertThat(firstProducts.get(0))
+                .containsEntry("product_name", "蜂巢帘")
+                .containsEntry("curtain_type", "布帘")
+                .containsEntry("in_stock", true)
+                .containsEntry("inbound_no", "RK-1")
+                .containsEntry("bin_code", "A-01");
+        assertThat(firstProducts.get(1))
+                .containsEntry("product_name", "蜂巢帘")
+                .containsEntry("curtain_type", "纱帘")
+                .containsEntry("in_stock", false);
+        assertThat(orderSets.get(1))
+                .containsEntry("set_no", "2")
+                .containsEntry("all_in_stock", false);
+    }
 }

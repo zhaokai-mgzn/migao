@@ -4,7 +4,7 @@ Skill 节点模块
 导出所有 Skill 配置与注册表，供 LangGraph StateGraph 使用。
 节点函数由 skill_registry.create_node_function() 动态生成。
 
-黄金策（工作助手）Skill：order, product, knowledge, aftersales, customer, staff, settings, data, general
+生意管家（工作助手）Skill：order, product, knowledge, aftersales, customer, staff, settings, data, general
 米宝（C端客服）Skill：customer_order, customer_product, customer_knowledge, customer_general
 """
 

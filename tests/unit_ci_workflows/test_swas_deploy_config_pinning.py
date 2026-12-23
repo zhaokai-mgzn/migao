@@ -1215,7 +1215,16 @@ def test_exec_rollback_reuses_on_disk_config_without_download(tmp_path):
     """
     seed = {
         ".config-ref": f"{OLD_TAG.removeprefix('sha-')}\n",
-        "docker-compose.yml": "# CONFIG_MARKER=ON_DISK-compose\n",
+        "docker-compose.yml": (
+            # 现盘配置 = **上一次成功部署**从仓库 cp 过来的那份（issue #9884）⇒ 它必须带着
+            # `admin-api.environment.MIGAO_PUBLIC_DOMAIN`：部署期的印刷域断言会对它求值，
+            # 少了这条就等于「回滚到一个会把二维码印成测试域的 compose」。
+            "# CONFIG_MARKER=ON_DISK-compose\n"
+            "services:\n"
+            "  admin-api:\n"
+            "    environment:\n"
+            "      MIGAO_PUBLIC_DOMAIN: ${MIGAO_PUBLIC_DOMAIN:-migaozn.com}\n"
+        ),
         "nginx/nginx.conf": SEED_ON_DISK_NGINX,
         "docker-compose.bluegreen.yml": "# CONFIG_MARKER=ON_DISK-bluegreen\n",
     }
@@ -1234,7 +1243,16 @@ def test_exec_reuse_disabled_falls_back_to_download_and_fails_closed(tmp_path):
     立刻回到「下载 404 ⇒ 中止部署」⇒ 证明上面那条「一次下载都不发」是复用**真的在起作用**。"""
     seed = {
         ".config-ref": f"{OLD_TAG.removeprefix('sha-')}\n",
-        "docker-compose.yml": "# CONFIG_MARKER=ON_DISK-compose\n",
+        "docker-compose.yml": (
+            # 现盘配置 = **上一次成功部署**从仓库 cp 过来的那份（issue #9884）⇒ 它必须带着
+            # `admin-api.environment.MIGAO_PUBLIC_DOMAIN`：部署期的印刷域断言会对它求值，
+            # 少了这条就等于「回滚到一个会把二维码印成测试域的 compose」。
+            "# CONFIG_MARKER=ON_DISK-compose\n"
+            "services:\n"
+            "  admin-api:\n"
+            "    environment:\n"
+            "      MIGAO_PUBLIC_DOMAIN: ${MIGAO_PUBLIC_DOMAIN:-migaozn.com}\n"
+        ),
         "nginx/nginx.conf": SEED_ON_DISK_NGINX,
         "docker-compose.bluegreen.yml": "# CONFIG_MARKER=ON_DISK-bluegreen\n",
     }
@@ -1252,7 +1270,16 @@ def test_exec_reuse_requires_same_ref(tmp_path):
     """
     seed = {
         ".config-ref": "ccccccc\n",
-        "docker-compose.yml": "# CONFIG_MARKER=ON_DISK-compose\n",
+        "docker-compose.yml": (
+            # 现盘配置 = **上一次成功部署**从仓库 cp 过来的那份（issue #9884）⇒ 它必须带着
+            # `admin-api.environment.MIGAO_PUBLIC_DOMAIN`：部署期的印刷域断言会对它求值，
+            # 少了这条就等于「回滚到一个会把二维码印成测试域的 compose」。
+            "# CONFIG_MARKER=ON_DISK-compose\n"
+            "services:\n"
+            "  admin-api:\n"
+            "    environment:\n"
+            "      MIGAO_PUBLIC_DOMAIN: ${MIGAO_PUBLIC_DOMAIN:-migaozn.com}\n"
+        ),
         "nginx/nginx.conf": SEED_ON_DISK_NGINX,
         "docker-compose.bluegreen.yml": "# CONFIG_MARKER=ON_DISK-bluegreen\n",
     }
@@ -1269,7 +1296,16 @@ def test_exec_reuse_with_incomplete_on_disk_config_warns_and_downloads(tmp_path)
     """判据 ⑥ 的**降级面**：标记对得上但三份 canonical 文件**不齐** ⇒ `::warning::` + 重新下载。"""
     seed = {
         ".config-ref": f"{OLD_TAG.removeprefix('sha-')}\n",
-        "docker-compose.yml": "# CONFIG_MARKER=ON_DISK-compose\n",
+        "docker-compose.yml": (
+            # 现盘配置 = **上一次成功部署**从仓库 cp 过来的那份（issue #9884）⇒ 它必须带着
+            # `admin-api.environment.MIGAO_PUBLIC_DOMAIN`：部署期的印刷域断言会对它求值，
+            # 少了这条就等于「回滚到一个会把二维码印成测试域的 compose」。
+            "# CONFIG_MARKER=ON_DISK-compose\n"
+            "services:\n"
+            "  admin-api:\n"
+            "    environment:\n"
+            "      MIGAO_PUBLIC_DOMAIN: ${MIGAO_PUBLIC_DOMAIN:-migaozn.com}\n"
+        ),
         "nginx/nginx.conf": SEED_ON_DISK_NGINX,
         # 故意缺 docker-compose.bluegreen.yml（半套现盘配置）
     }
@@ -1290,7 +1326,16 @@ def test_exec_reuse_with_incomplete_on_disk_config_warns_and_downloads(tmp_path)
 def _cprime_reuse_seed() -> dict:
     return {
         ".config-ref": f"{OLD_TAG.removeprefix('sha-')}\n",
-        "docker-compose.yml": "# CONFIG_MARKER=ON_DISK-compose\n",
+        "docker-compose.yml": (
+            # 现盘配置 = **上一次成功部署**从仓库 cp 过来的那份（issue #9884）⇒ 它必须带着
+            # `admin-api.environment.MIGAO_PUBLIC_DOMAIN`：部署期的印刷域断言会对它求值，
+            # 少了这条就等于「回滚到一个会把二维码印成测试域的 compose」。
+            "# CONFIG_MARKER=ON_DISK-compose\n"
+            "services:\n"
+            "  admin-api:\n"
+            "    environment:\n"
+            "      MIGAO_PUBLIC_DOMAIN: ${MIGAO_PUBLIC_DOMAIN:-migaozn.com}\n"
+        ),
         "nginx/nginx.conf": SEED_ON_DISK_NGINX,
         "docker-compose.bluegreen.yml": "# CONFIG_MARKER=ON_DISK-bluegreen\n",
     }
@@ -1326,3 +1371,21 @@ def test_exec_cprime_rollback_without_local_image_falls_back_and_fails_closed(tm
     assert _landed_nginx(work) == SEED_ON_DISK_NGINX, (
         "拒绝复用之后不该改写现盘配置（fail-closed）"
     )
+
+
+def test_exec_source_tarball_cache_avoids_second_download_for_same_ref(tmp_path):
+    """issue #10363：同 ref 的第二个服务从本机缓存恢复源码包，不再下载整仓。"""
+    fixtures = {MAIN_REF: MARKER_MAIN, "aaaaaaa": MARKER_OLD}
+    proc, log, urls, work = _run(tmp_path, read_deploy_sh(), tag=OLD_TAG, fixtures=fixtures)
+    assert proc.returncode == 0, f"首次部署不该失败：\n{proc.stdout}"
+    assert urls == [f"{CONFIG_URL_PREFIX}aaaaaaa"], urls
+    # 模拟「同 ref 的下一个服务」：盘上配置未物化（C′ 构建后 src/ 已删），但源码包缓存仍在
+    for rel in (".config-ref", "docker-compose.yml", "nginx/nginx.conf", "docker-compose.bluegreen.yml"):
+        f = work / rel
+        if f.exists():
+            f.unlink()
+    proc2, log2, urls2, work2 = _run(tmp_path, read_deploy_sh(), tag=OLD_TAG, fixtures=fixtures)
+    assert proc2.returncode == 0, f"第二次部署不该失败：\n{proc2.stdout}"
+    assert urls2 == [], f"同 ref 第二次仍发起下载：{urls2}"
+    assert "命中本机缓存" in proc2.stdout, f"缓存命中没有可观测读数：\n{proc2.stdout[-1200:]}"
+    assert f"CONFIG_MARKER={MARKER_OLD}" in _landed_nginx(work2), "缓存恢复后配置不是同 ref 那份"

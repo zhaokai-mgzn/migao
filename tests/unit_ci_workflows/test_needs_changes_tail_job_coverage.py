@@ -90,16 +90,11 @@ TAIL_JOBS = ("label-needs-changes", "clear-needs-changes")
 # 而是逐项冻结在 `declaration_gate_registry.json` 的 `frozen_declarations` 里
 # （`.github/…` 的那条判据族：**凡只设下界的冻结集合，成员必须逐项登记**，见 #5007②）。
 REQUIRED_PR_GATES = (
-    # 8 个 `if` 恰为 `github.event_name == 'pull_request'`（无路径过滤）的门禁
-    "case-coverage-gate",
-    "case-trust-gate",
-    "case-truth-check",
-    "danger-scan",
-    "gitleaks-scan",
-    "llm-sink-ledger",
-    "qa-growth-gate",
-    "ui-regression-check",
-    # 3 个无路径过滤、每个 PR 都跑的测试腿（名字即 job id）
+    # 2 个合流守卫 job（issue #9922 A：原 8 个单腿 + external-authorship 合流）——
+    # `if` 恰为 `github.event_name == 'pull_request'`（无路径过滤）
+    "case-guards",
+    "scan-guards",
+    # 2 个无路径过滤、每个 PR 都跑的测试腿
     "admin-api-test",
     "admin-web-test",
     "ci-workflow-tests",
@@ -196,8 +191,8 @@ def test_guard_is_not_vacuous_and_has_teeth():
     # 语料下限
     # 下界（只防清空）；**逐项冻结**在 declaration_gate_registry.json 的 frozen_declarations
     # ⇒ 多一个/少一个都红（#5007② 的既有范式）。
-    assert len(REQUIRED_PR_GATES) >= 11, (
-        f"冻结清单被削到 {len(REQUIRED_PR_GATES)} < 11 —— 覆盖性判据会变弱"
+    assert len(REQUIRED_PR_GATES) >= 5, (
+        f"冻结清单被削到 {len(REQUIRED_PR_GATES)} < 5 —— 覆盖性判据会变弱"
     )
     for tail in TAIL_JOBS:
         assert tail in jobs, f"缺收尾 job `{tail}`"
@@ -207,7 +202,7 @@ def test_guard_is_not_vacuous_and_has_teeth():
         assert not missing, f"`{tail}` 的 needs 未覆盖 {missing}"
 
     # ── 注入式自证：从 needs 里删掉一个 required 门禁 ⇒ coverage_problems 必须报出 ──
-    victim = "case-trust-gate"
+    victim = "case-guards"
     probe = {k: dict(v) if isinstance(v, dict) else v for k, v in jobs.items()}
     assert victim in (jobs["clear-needs-changes"].get("needs") or []), "自证前提：victim 原本在 needs 里"
     probe["clear-needs-changes"] = dict(probe["clear-needs-changes"])

@@ -45,7 +45,9 @@ export const DOMAIN_WRITE_SURFACES: Readonly<Partial<Record<ConfigDomainKey, str
   'processing-items': 'processing-item-new',
   // 加工费组合（`FeeCombinationsPanel`）：行内「改单价」入口
   'fee-combinations': 'fee-combination-edit-1',
-  // 工序与部位单价（`OperationPricePanel`）：矩阵格的行内改价入口
+  // 特殊选项（`OptionCatalogPanel`）：行内「改价」入口（同面板另有下单可选 / 专属水洗唛开关）
+  'special-options': 'option-catalog-price-edit-余料带回',
+  // 工序单价（`OperationPricePanel`）：矩阵格的行内改价入口
   'operation-prices': 'operation-price-edit-精裁',
   // 工艺路线（`RoutingsPanel`）：路线主线编辑入口
   'craft-route': 'routing-edit-11',

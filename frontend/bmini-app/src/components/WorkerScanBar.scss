@@ -1,0 +1,51 @@
+@use '../styles/variables.scss' as *;
+
+// 工人端全局悬浮「扫一扫」（issue #10022 → #10063）
+//
+// 2026-12-18 用户改判：按钮改名「扫一扫」，所有工人页都要看得到（裁高计算除外）。
+// 形态 = 右下角固定悬浮胶囊（`position: fixed` + safe-area），不再用页面顶部 sticky 条：
+// 各页页头（原生导航栏 / 返回链接 / 标题）各不相同，悬浮钮不占内容高度、拇指够得着，
+// 也不和页面自己的主按钮抢顶部位置。
+// 视觉沿用商家端「深蓝金」语言：主按钮 = 品牌渐变，阴影取既有 `$shadow-pop`，不新造色值。
+// issue #10081：按钮再缩小一档，并支持按住拖拽移动（`touch-action: none` 让拖拽不被页面滚动抢走）。
+.worker-scanbar-wrap {
+  display: block;
+}
+
+// 文档流末尾的净空：让页面最后一个按钮能滚到悬浮钮上方（含 iOS 底部安全区）
+.worker-scanbar__space {
+  display: block;
+  height: calc(140px + env(safe-area-inset-bottom));
+}
+
+.worker-scanbar {
+  position: fixed;
+  right: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  z-index: 900;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+
+  &__button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 136px;
+    min-height: 88px;
+    padding: 0 28px;
+    margin: 0;
+    line-height: 1;
+    border-radius: $radius-full;
+    background: $gradient-brand;
+    color: $bg-primary;
+    box-shadow: $shadow-pop;
+    touch-action: none;
+  }
+
+  &__text {
+    color: $bg-primary;
+    @include font-size-scaled(26);
+    font-weight: 700;
+  }
+}

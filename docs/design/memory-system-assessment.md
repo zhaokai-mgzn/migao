@@ -1,9 +1,11 @@
 # 双 Agent 记忆功能体系调研与评估报告
 
 > 版本：v1.0（2026-09）
-> 范围：`backend/ai-agent-service` — 米宝（C 端）/ 黄金策（B 端）记忆体系现状评估
+> 范围：`backend/ai-agent-service` — 米宝（C 端）/ 生意管家（B 端）记忆体系现状评估
 > 方法：代码逐文件核实（证据带 文件:行号）+ 主流方案一手文档调研（LangGraph/LangMem、Mem0、Zep/Graphiti、Letta、OpenAI）
 > 结论先行：**短期记忆达标不需强化；长期记忆只写不读是最大短板，需优化完善（接线 + 安全防护 + 合规闭环）；偏好读取未接线；语义/程序记忆层空置**
+>
+> **2026-12-05 更新（issue #9675）**：B 端长期记忆已启用，C 端微信客服写入已补齐；§1.4 / §1.6 / §六 中「B 端不启用」「KF 只读」是 2026-09 时点结论，现行口径见 **§七**。
 
 ---
 
@@ -13,8 +15,8 @@
 
 | Agent | 服务对象 | Skill 域 | 记忆策略 |
 |---|---|---|---|
-| 米宝 xiaobu | C 端消费者 | customer_order/product/quote/aftersales/knowledge + customer_general | **与黄金策共用同一套 memory 模块** |
-| 黄金策 mibao | B 端商家员工 | order/product/aftersales/customer/staff/settings/data + general | 同上，无 agent 维度区分 |
+| 米宝 xiaobu | C 端消费者 | customer_order/product/quote/aftersales/knowledge + customer_general | **与生意管家共用同一套 memory 模块** |
+| 生意管家 mibao | B 端商家员工 | order/product/aftersales/customer/staff/settings/data + general | 同上，无 agent 维度区分 |
 
 双 Agent 差异仅体现在 Skill 组合与 persona prompt（`agents/agents/xiaobu.py`、`agents/agents/mibao.py`），记忆存储与提取策略完全共享：`user_memories` 表只有 `tenant_id+user_id` 维度，**无 agent_type 列**（`docs/sql/migrations/V20260608__add_user_memories.sql:3-15`）。
 
@@ -67,7 +69,7 @@
 ### 1.6 双 Agent 记忆差异化缺失
 
 - 米宝（C 端）需要的：消费者画像（风格偏好、预算、常用尺寸、历史订单倾向、复购线索）
-- 黄金策（B 端）需要的：商家操作习惯（常用功能、处理规则、常用快捷操作、偏好设置）
+- 生意管家（B 端）需要的：商家操作习惯（常用功能、处理规则、常用快捷操作、偏好设置）
 - 现状：**两者共用同一 extractor prompt 与同一张表**，提取出的画像无法按角色/agent 区分消费，也无 agent 维度检索（`extractor.py:37-56` 的提取 prompt 是通用客服模板）。
 
 ---
@@ -147,7 +149,7 @@ upsert 按 `(tenant,user,key)` 去重，但 key 由 LLM 自由生成 → 同一�
 ### 3.3 业务价值评估（为什么值得完善）
 
 - **C 端米宝**：消费者画像记忆是客服体验差异化的核心——「上次看过的遮光窗帘」「偏好简约风」「上次退过货的款」直接影响转化与信任。当前画像提取了却不注入，等于零价值。
-- **B 端黄金策**：商家操作习惯记忆（常用功能排序、处理规则偏好）可显著降低操作路径成本，且 B 端数据量小、结构化程度高，最适合先落地。
+- **B 端生意管家**：商家操作习惯记忆（常用功能排序、处理规则偏好）可显著降低操作路径成本，且 B 端数据量小、结构化程度高，最适合先落地。
 - **合规底线**：`user_memories` 已收集真实用户偏好但无查询/删除接口，个保法合规风险客观存在（审计 06 A3 已列为 P0）。
 
 ---
@@ -200,7 +202,7 @@ upsert 按 `(tenant,user,key)` 去重，但 key 由 LLM 自由生成 → 同一�
 
 ## 六、实施记录（issue #2815，2026-09）
 
-> 决策：**C 端（米宝）启用长期记忆；B 端（黄金策）本期不落库**。复用 `user_memories` 表加 `agent_type` 列。全部改动经 AI-TDD + `case_ids:`（CH-024/CH-025/MC-013/MC-014/MC-015）+ 三把工具预检。
+> 决策：**C 端（米宝）启用长期记忆；B 端（生意管家）本期不落库**。复用 `user_memories` 表加 `agent_type` 列。全部改动经 AI-TDD + `case_ids:`（CH-024/CH-025/MC-013/MC-014/MC-015）+ 三把工具预检。
 
 | 项 | 落地内容 | 证据/验证 |
 |---|---|---|
@@ -218,3 +220,28 @@ upsert 按 `(tenant,user,key)` 去重，但 key 由 LLM 自由生成 → 同一�
 - 偏好读取接线（`PreferenceTracker.get_top_intents` → 建议生成，P1-1）
 - 向量长期记忆（LangGraph MemoryStore / Mem0，P2-1）
 - B 端记忆启用（agent_type='mibao' 词表 + 分流开关打开）
+
+---
+
+## 七、2026-12 补齐：B 端启用 + 微信客服写入（issue #9675）
+
+> 用户裁定「B/C 端都要有」⇒ 在保留 #2815 安全边界（受控词表 + PII 过滤 + XML 消毒）的前提下补齐两处缺口。
+
+### 7.1 B 端（生意管家，`agent_type=mibao`）
+
+- **词表** `BEND_MEMORY_KEYS`（10 类）：`frequent_function` / `preferred_workflow` / `default_warehouse` / `processing_preference` / `shipping_preference` / `report_preference` / `staff_assignment_preference` / `product_category_focus` / `notification_preference` / `work_schedule`。
+- **不记什么**：客户/员工 PII、订单/金额/库存/物流等一次性数据、价格/报价/账期/权限等业务口径（后者归 #8175 人工审核口径卡，记忆不得改变）。
+- **注入**：`_inject_user_memories` 按 `agent_type='mibao'` 读取，记忆块前加「仅作个性化参考；不得据此改变业务口径、权限、价格或数据」边界说明。
+- **落库**：走既有会话末聚合（每轮候选 → 会话关闭 `flush_memories`），与 C 端同一条链路。
+
+### 7.2 C 端微信客服（`/api/internal/kf/reply`）
+
+- **写入时机**：AI 回复成功产出正文后 fire-and-forget 调 `extract_and_save` **直写** `user_memories`；不回退到会话末聚合（KF 会话结束在 admin-api，`AgentSessionService.endSession` 不调 ai-agent close，候选没有落库时机）。
+- **身份**：`user_id = external_userid`（与 #9511 同口径）；无 `external_userid` / `tenant_id` / `session_id` 时跳过，避免按会话碎的垃圾记忆。
+- **失败边界**：抽取失败仅 warning，不影响已返回的回复；KF 8s 预算不被阻塞。
+
+### 7.3 仍未做（如实登记）
+
+- 衰减调度 / 90 天保留期（#2815 后续项）。
+- `user_memories` 唯一索引仍是 `(tenant_id, user_id, key)`（B/C 词表不相交，暂无冲突；若未来出现跨 agent 同 key 需迁移）。
+- admin-web 记忆管理 UI 未接线（合规 API 已支持 `agent_type` 参数）。

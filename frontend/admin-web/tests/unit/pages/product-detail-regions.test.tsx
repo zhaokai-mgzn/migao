@@ -101,7 +101,7 @@ const mockProduct = {
   stockDeductionMode: 'on_order',
   stockWarningThreshold: 20,
   categoryName: '窗帘布',
-  brand: '观星台',
+  brand: '生意管家',
   specifications: { weight: '500g' },
   colors: [{ id: 1, colorName: '米白', mainColorHex: '#F5F5DC' }],
   skus: [{ id: 1, colorId: 1, colorName: '米白', doorWidth: '2.8米', skuCode: 'SKU-MB', stock: 100, price: 168 }],

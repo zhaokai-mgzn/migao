@@ -1,4 +1,4 @@
-# case_ids: PG-018, PG-035, PG-039
+# case_ids: PG-018, PG-035, PG-039, PG-091
 """布料基础路线的**种子层**守卫（issue #4529，包 F）—— 「每租户恰好两条路线 + 一条默认」。
 
 ## 本文件判什么
@@ -36,18 +36,18 @@ V79 = MIGRATION_DIR / "V79__seed_fabric_route_and_packing_operation.sql"
 
 DEFAULT_TEMPLATE_NAME = "窗帘工序路线（默认）"
 FABRIC_TEMPLATE_NAME = "布料工序路线"
-#: **bootstrap 字面量**（`backend/admin-api/src/main/resources/db/init/schema.sql` 的种子）—— 自 issue #4690 起**已是终态**
-#: `裁剪 → 打包`（该文件是「新建库一次性 bootstrap」，`docker-entrypoint-initdb.d` 栈**不跑迁移链**
-#: ⇒ 它必须一次给全终态；V88 只改迁移 ⇒ 不同步就是「迁移库与新库两套口径」）。
-FABRIC_MAINLINE_BOOTSTRAP = ("裁剪", "打包")
-#: **迁移链终态**（bootstrap 字面量 + V88 ③ 的 `配料` → `裁剪` 元素替换，issue #4676）：
-#: 用户裁定逐字「布料单该用 **裁剪**」（设计 F5 已改判掉早期的「配料是公共工序」）。
-FABRIC_MAINLINE_EFFECTIVE = ("裁剪", "打包")
+#: **bootstrap 字面量**（`backend/admin-api/src/main/resources/db/init/schema.sql` 的种子）——
+#: 自 issue #10390 起是 **仅裁剪**（V88 ③ → V257 的终态；该文件是「新建库一次性 bootstrap」，
+#: `docker-entrypoint-initdb.d` 栈**不跑迁移链** ⇒ 它必须一次给全终态）。
+FABRIC_MAINLINE_BOOTSTRAP = ("裁剪",)
+#: **迁移链终态**（bootstrap 字面量 + V88 ③ 的 `配料` → `裁剪` 元素替换，issue #4676；
+#: 再经 V257 收敛为仅 `裁剪`，issue #10390）。
+FABRIC_MAINLINE_EFFECTIVE = ("裁剪",)
 #: V88 ①/② 退场的逻辑工序名（`配料`）。
 RETIRED_LOGICAL = "配料"
 #: V88 迁移文件名（`配料` 退场 / 布料主线改写 / 保命格）。
 V88_NAME = "V88__retire_material_prep_and_fabric_position.sql"
-CURTAIN_MAINLINE = ("精裁", "三边", "熨烫", "定型", "复烫", "车被",
+CURTAIN_MAINLINE = ("精裁", "三边", "熨烫", "复烫", "车被",
                     "外帘打卷", "打包", "外帘装袋", "外帘发货")
 
 _VERSION_RE = re.compile(r"^V(\d+)__")
@@ -208,17 +208,17 @@ def test_schema_sql_terminal_state_has_both_routes():
     assert curtain["is_default"] is True and fabric["is_default"] is False, \
         "默认标记错：窗帘=TRUE / 布料=FALSE（恰好一条默认）"
     assert curtain["mainline"] == CURTAIN_MAINLINE, (
-        f"窗帘主线终态漂移：{curtain['mainline']}（应为 9 道 + 打包 = 10 道，打包在装袋之前）"
+        f"窗帘主线终态漂移：{curtain['mainline']}（应为 8 道 + 打包 = 9 道，打包在装袋之前；定型 issue #10372 已移出主线）"
     )
     assert fabric["positions"] == ("布料",), f"布料路线的适用部位应为 [布料]：{fabric['positions']}"
     assert fabric["mainline"] == FABRIC_MAINLINE_BOOTSTRAP, (
-        f"布料主线的 **bootstrap 字面量**应为 裁剪 → 打包（issue #4690 起 bootstrap 即终态）："
-        f"{fabric['mainline']} —— 旧口径 `配料 → 打包` 会让新建库的布料单实例化出 `配料`（设计 S6）"
+        f"面料主线的 **bootstrap 字面量**应为 仅裁剪（issue #10390 起 bootstrap 即终态）："
+        f"{fabric['mainline']} —— 旧口径 `裁剪 → 打包` / `配料 → 打包` 会让新建库的面料单多出工序"
     )
     assert effective_fabric_mainline(fabric["mainline"]) == FABRIC_MAINLINE_EFFECTIVE, (
-        f"布料主线的**迁移链终态**应为 裁剪 → 打包，实测 "
+        f"面料主线的**迁移链终态**应为 仅裁剪，实测 "
         f"{effective_fabric_mainline(fabric['mainline'])} —— "
-        f"终态 = bootstrap 字面量 + V88 ③ 的 `配料` → `裁剪` 元素替换（issue #4676）"
+        f"终态 = bootstrap 字面量 + V88 ③（issue #4676）+ V257 收敛（issue #10390）"
     )
     assert all(row["status"] == "active" for row in rows), "路线终态必须都是 active（否则端点不可见）"
 
@@ -226,14 +226,14 @@ def test_schema_sql_terminal_state_has_both_routes():
 def test_curtain_mainline_carries_packing_in_every_source():
     """窗帘主线在两个源里都要含 `打包` 且**只一次**。
 
-    · `schema.sql`（bootstrap 终态）：主线**字面量**逐字等于 10 道（含 `打包` 一次）；
+    · `schema.sql`（bootstrap 终态）：主线**字面量**逐字等于 9 道（含 `打包` 一次；定型 issue #10372 已移出）；
     · `V79`（存量租户）：手术式 UPDATE 把 `打包` 插进默认路线的 `mainline`（插在 `外帘装袋`
       之前），幂等守卫 `NOT (mainline @> '["打包"]'::jsonb)`，且插入元素只出现一次。
     """
     schema_body = _strip_comments(_read(SCHEMA))
     literals = [ops for ops in re.findall(r"'(\[[^\]]*\])'::jsonb", schema_body)]
     assert any(tuple(re.findall(r'"([^"]+)"', ops)) == CURTAIN_MAINLINE for ops in literals), (
-        f"schema.sql 里没有 10 道的窗帘主线字面量：{literals}"
+        f"schema.sql 里没有 9 道的窗帘主线字面量：{literals}"
     )
     body = _strip_comments(_migration_sql())
     assert re.search(r"UPDATE\s+production_route_templates\s+SET\s+mainline\s*=", body, re.I), (

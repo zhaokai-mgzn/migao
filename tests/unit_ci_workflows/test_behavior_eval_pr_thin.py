@@ -108,7 +108,7 @@ EVAL_SLOT = "eval-stack-global"
 #    （改了用例库/评测基建 → 跑兜底网复验，`#3502`），只是当初不该触发那次 workflow run。
 NON_BEHAVIOR_PROBE_PATHS = (
     "docs/agent-feature-design.md",
-    "frontend/worker-h5/src/index.ts",
+    "frontend/bmini-app/report-h5/src/index.ts",
     "backend/admin-api/src/main/java/A.java",
     "tests/e2e/foo.spec.ts",
     "backend/ai-agent-service/tests/test_x.py",

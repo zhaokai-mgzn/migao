@@ -98,7 +98,6 @@ DEPLOY_WF = {
     "admin-api": "deploy-admin-api.yml",
     "ai-agent-service": "deploy-ai-agent-service.yml",
     "admin-web": "deploy-frontend.yml",
-    "worker-h5": "worker-h5-publish.yml",
     "bmini-h5-hosting": "bmini-h5-publish.yml",
 }
 
@@ -325,7 +324,7 @@ def make_repo(tmp_path: Path, *, head_age_secs: int, drift: bool) -> dict:
         p.write_text(rel, encoding="utf-8")
 
     for rel in ("backend/admin-api/a.py", "backend/ai-agent-service/a.py", "frontend/admin-web/a.ts",
-                "frontend/worker-h5/a.mjs", "frontend/bmini-app/a.ts", "frontend/mini-app/a.ts"):
+                "frontend/bmini-app/report-h5/a.mjs", "frontend/bmini-app/a.ts", "frontend/mini-app/a.ts"):
         touch(rel)
     # 六条腿的 workflow **真的**放进测试仓库（issue #5935）：对账步的前置判据问的是
     # 「main HEAD 这棵树里有没有这个 workflow」（`git cat-file -e HEAD:<path>`，见
@@ -598,7 +597,7 @@ def test_breaker_terminal_state_is_red(tmp_path):
     fx = make_repo(tmp_path, head_age_secs=2700 + 600, drift=True)
     ex = Exec(tmp_path, fx, {wf: runs(fx["head"], "failure") for wf in DEPLOY_WF.values()})
     assert ex.reconcile().returncode == 0
-    assert "断路器跳过=5" in ex.summary_text, f"前置条件：断路器必须跳闸 → {ex.summary_text}"
+    assert "断路器跳过=4" in ex.summary_text, f"前置条件：断路器必须跳闸 → {ex.summary_text}"
     _assert_red_with_issue(ex, ex.watchdog())
 
 
@@ -683,14 +682,14 @@ def test_repeated_red_tick_does_not_spam_the_same_commit(tmp_path):
 
 
 def test_alarm_surface_is_exactly_the_watched_legs(tmp_path):
-    """**可归因 + 豁免面**：五条腿全都「没上线」时，计入告警的必须是**5 条**
+    """**可归因 + 豁免面**：四条腿全都「没上线」时，计入告警的必须是**5 条**
     （受值守的腿）；`c-end-h5` 已随 C 端小程序下线删除（issue #9233），豁免面因此归零。"""
     fx = make_repo(tmp_path, head_age_secs=2700 + 600, drift=True)
     ex = Exec(tmp_path, fx, {wf: runs(fx["head"], "failure") for wf in DEPLOY_WF.values()})
     assert ex.reconcile().returncode == 0
     wd = ex.watchdog()
     blob = wd.stdout + ex.summary_text
-    assert "计入告警=5" in blob and "机制故障=0" in blob, f"告警面口径不对 →\n{blob}"
+    assert "计入告警=4" in blob and "机制故障=0" in blob, f"告警面口径不对 →\n{blob}"
     assert "豁免腿" in blob, "豁免面必须被具名说明（不是静默漏掉）"
 
 
@@ -747,7 +746,7 @@ def test_red_proof_ledger_and_lists_are_discriminating(tmp_path, monkeypatch):
     # ⑥ 把某条值守腿降级成「豁免」却不给豁免理由/锚（2026-11-26 起豁免面为空 ⇒ 用降级表达）
     broken = copy.deepcopy(ledger)
     for e in broken["entries"]:
-        if e["svc"] == "worker-h5":
+        if e["svc"] == "admin-web":
             e["watchdog"] = False
             e.pop("why", None)
     assert problems(broken, real_body) != []
@@ -769,7 +768,7 @@ def test_comment_only_change_is_not_red(tmp_path, monkeypatch):
 # 五、issue #5935：**「落状态」本身有判据 + 分级 + 事件驱动清零 + 防自激**
 # ══════════════════════════════════════════════════════════════════════════
 # 现场（run `36911070357`，2026-10-01T19:00:20Z，main HEAD `3fa84ab`）：对账步 rc=0、六条腿**各落了一条**
-# 状态，但**落的是错的**（全 `notarget`）⇒ 值守面报「5 条腿读不到对账状态」、`seen=6 acted=0` 且三桶全 0。
+# 状态，但**落的是错的**（全 `notarget`）⇒ 值守面报「4 条腿读不到对账状态」、`seen=6 acted=0` 且三桶全 0。
 # 真因 = 那条前置判据写作 `gh workflow view "$wf" --ref main`，而 gh 要求 `--ref` **必须**搭 `--yaml`
 # ⇒ **100% 失败**（本机实测：stderr `--yaml required when specifying --ref`、退出 1、0.063s；
 # run 日志里六条腿各报一次、每条 ≈58ms）⇒ 六条腿**全部**被误记成「不在 main 上」。
@@ -849,7 +848,7 @@ def test_reconcile_step_is_red_and_named_when_a_leg_is_left_unrecorded(tmp_path)
 # 病（现取读数）：run `46094064167` 的 `Reconcile and dispatch missing deploys` 步是 `set -euo pipefail`，
 # 而 `reconcile_one admin-api` 里的 `gh workflow run` 被 **HTTP 403 installation rate limit** 打掉
 # ⇒ **整步在第 1 条腿退出** ⇒ 后 4 条腿的种子位 `unrecorded` 没被替换 ⇒ 值守面 fail-closed 报
-# 「5 条腿读不到对账状态（机制故障）」。
+# 「4 条腿读不到对账状态（机制故障）」。
 # ⇒ 下面四条：① 限流只中止该腿、其余腿照跑、状态落 `ratelimited`、出声但**不**说机制故障
 #   ② 非限流的失败落 `aborted` 且具名 ③ `ratelimited` 是**已落**的合法态（不报机制故障，但**必须**出声）
 #   ④ **红证**：把逐腿兜底摘掉 ⇒ 复现「1 腿失败 ⇒ 5 腿 unrecorded」的原始形态（证明 ① 有牙）。
@@ -871,7 +870,7 @@ def _fail_one_leg(ex: "Exec", wf: str, mode: str) -> None:
 
 def test_rate_limited_leg_does_not_kill_the_round_and_is_not_a_mechanism_failure(tmp_path):
     """**判据 1（#9310，会红）**：第 1 条腿的 `gh workflow run` 被 403 限流 ⇒
-    ① 其余 4 条腿**仍被对账**（`gh workflow run` 调用次数 = 5 = 腿数）② 该腿落 `ratelimited`
+    ① 其余 3 条腿**仍被对账**（`gh workflow run` 调用次数 = 5 = 腿数）② 该腿落 `ratelimited`
     ③ 退出码/告警明确「本轮被限流」而**不是**「机制故障」。"""
     fx = make_repo(tmp_path, head_age_secs=60, drift=True)
     ex = Exec(tmp_path, fx, NO_RUNS)
@@ -880,9 +879,9 @@ def test_rate_limited_leg_does_not_kill_the_round_and_is_not_a_mechanism_failure
     blob = rc.stdout + rc.stderr + ex.summary_text
     assert rc.returncode == 0, (
         f"限流**不许**打死整步（退出码 0，不是 3 / 1）→ rc={rc.returncode}\n{blob}")
-    assert len(DEPLOY_WF) == 5, f"反空跑锚点：腿数变了（现取 {len(DEPLOY_WF)}）⇒ 下面的 5 次断言要重算"
-    assert len(_dispatch_calls(ex)) == 5, (
-        f"其余 4 条腿必须仍被对账（一条腿失败不许中断后续腿）→ 调用={_dispatch_calls(ex)}")
+    assert len(DEPLOY_WF) == 4, f"反空跑锚点：腿数变了（现取 {len(DEPLOY_WF)}）⇒ 下面的 4 次断言要重算"
+    assert len(_dispatch_calls(ex)) == 4, (
+        f"其余 3 条腿必须仍被对账（一条腿失败不许中断后续腿）→ 调用={_dispatch_calls(ex)}")
     rows = _state_map(ex)
     assert rows["admin-api"] == "ratelimited", f"被限流的腿必须落 `ratelimited`（不留 unrecorded）→ {rows}"
     assert {rows[s] for s in DEPLOY_WF if s != "admin-api"} == {"dispatched"}, (
@@ -905,7 +904,7 @@ def test_leg_failure_other_than_rate_limit_is_aborted_and_named(tmp_path):
     assert rc.returncode == 3, (
         f"非限流的失败 = 机制故障 ⇒ 末道闸仍必须判红（退出码 3）；"
         f"但**所有**腿都要先跑完（fail-closed 只细化分类，不放宽）→ rc={rc.returncode}\n{blob}")
-    assert len(_dispatch_calls(ex)) == 5, f"其余 4 条腿必须仍被对账 → {_dispatch_calls(ex)}"
+    assert len(_dispatch_calls(ex)) == 4, f"其余 3 条腿必须仍被对账 → {_dispatch_calls(ex)}"
     rows = _state_map(ex)
     assert rows["admin-api"] == "aborted", f"非限流的失败必须落 `aborted` → {rows}"
     assert {rows[s] for s in DEPLOY_WF if s != "admin-api"} == {"dispatched"}, f"其余腿必须照常跑完 → {rows}"
@@ -935,7 +934,7 @@ def test_all_legs_rate_limited_is_not_mechanism_failure_but_is_loud(tmp_path):
     )
     rc = ex.reconcile_with_body(probe)
     out = rc.stdout + rc.stderr
-    assert "MISS_COUNT=0 RATE_COUNT=5" in out, (
+    assert "MISS_COUNT=0 RATE_COUNT=4" in out, (
         f"全 `ratelimited` **不得**算成「没落状态」（它是已落的合法态）→\n{out}")
     assert "gate_rc=0" in out, f"末道闸不得因此判红 →\n{out}"
     assert "::error::" not in out, f"限流轮不得给 ::error::（那是机制故障才有的）→\n{out}"
@@ -959,8 +958,8 @@ def test_watchdog_step_reports_a_throttled_round_without_false_clearing(tmp_path
     blob = wd.stdout + wd.stderr + ex.summary_text
     assert wd.returncode == 0, f"限流**不是**机制故障（不得 RC=3 / 1）→ rc={wd.returncode}\n{blob}"
     assert "::warning::" in wd.stdout + wd.stderr, f"必须出声 →\n{blob}"
-    assert "机制故障=0" in blob and "被限流=5" in blob, f"计数必须各自可见 →\n{blob}"
-    assert "被限流中止=5" in blob and "非机制故障" in blob, f"结论必须给新归因 →\n{blob}"
+    assert "机制故障=0" in blob and "被限流=4" in blob, f"计数必须各自可见 →\n{blob}"
+    assert "被限流中止=4" in blob and "非机制故障" in blob, f"结论必须给新归因 →\n{blob}"
     assert "::error::值守面机制故障" not in blob, f"限流不得报机制故障 →\n{blob}"
     assert [i for i in ex.issues if i["state"] == "open"], f"机制故障单**不得**被清零 → {ex.issues}"
     assert not any("清零" in c for i in ex.issues for c in i.get("comments", [])), (
@@ -970,13 +969,13 @@ def test_watchdog_step_reports_a_throttled_round_without_false_clearing(tmp_path
 def test_red_proof_without_per_leg_fallback_one_leg_kills_the_whole_round(tmp_path):
     """**判据 4（#9310 的红证，会红）**：把逐腿兜底**摘掉**（调用处的 `|| watchdog_abort` 去掉 +
     把外置的 `watchdog_dispatch` 换回改前的裸 `gh workflow run`）⇒ **复现原始形态**：
-    整步在第 1 条腿退出、只派出 1 次、**5 条腿全是 `unrecorded`**。
+    整步在第 1 条腿退出、只派出 1 次、**4 条腿全是 `unrecorded`**。
     ⇒ 「1 腿失败 ⇒ 5 腿 unrecorded」不是判据自己编的，而是摘掉修法后必然出现的形状。"""
     from unit_ci_workflows.injection import inject
 
     body = step_body(RECONCILE_STEP)
     broken = body
-    # ① 摘掉 5 条腿的调用处兜底（连行继续符一起摘，避免留下悬空 `\`）
+    # ① 摘掉 4 条腿的调用处兜底（连行继续符一起摘，避免留下悬空 `\`）
     for leg in DEPLOY_WF:
         broken = inject(
             broken,
@@ -1002,8 +1001,8 @@ def test_red_proof_without_per_leg_fallback_one_leg_kills_the_whole_round(tmp_pa
     assert rc.returncode != 0, f"摘掉兜底 ⇒ 必须复现「整步退出」→ rc={rc.returncode}\n{rc.stdout}{rc.stderr}"
     assert len(_dispatch_calls(ex)) == 1, (
         f"摘掉兜底 ⇒ 后 4 条腿**根本没被对账**（原始形态：只有第 1 次派发被尝试）→ {_dispatch_calls(ex)}")
-    assert sum(1 for s in DEPLOY_WF if rows.get(s) == "unrecorded") == 5, (
-        f"原始形态 = 5 条腿全是 `unrecorded`（种子位没被替换）→ {rows}")
+    assert sum(1 for s in DEPLOY_WF if rows.get(s) == "unrecorded") == 4, (
+        f"原始形态 = 4 条腿全是 `unrecorded`（种子位没被替换）→ {rows}")
 
 
 # ── 判据 2：`seen=N acted=0` 且原因桶全 0 ⇒ 必须归因（不留「说不出为什么」）──────────────
@@ -1169,7 +1168,7 @@ def test_terminal_state_does_not_redispatch(tmp_path):
     assert rc.returncode == 0, f"前置条件：对账步必须成功 → {rc.stderr}"
     dispatched = [c for c in ex.gh_calls if c.startswith("workflow run")]
     assert not dispatched, f"断路器跳闸后**不得**再 dispatch → {dispatched}"
-    assert "断路器跳过=5" in ex.summary_text, f"前置条件：五条腿都必须被断路器挡住 → {ex.summary_text}"
+    assert "断路器跳过=4" in ex.summary_text, f"前置条件：四条腿都必须被断路器挡住 → {ex.summary_text}"
 
 
 # ── 类级元守卫：`workflow_run` 的上游清单未登记即红 ──────────────────────────────────────

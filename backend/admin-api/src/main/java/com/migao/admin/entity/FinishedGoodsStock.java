@@ -46,6 +46,11 @@ public class FinishedGoodsStock {
     /** 单位 · 套（成品帘的计量单位） */
     public static final String UNIT_SET = "set";
 
+    /** 件类型：成品帘（V197 起 = 套 × 部位）。 */
+    public static final String PIECE_PART = "part";
+    /** 件类型：余料带回 / 绑带等专属件（V260 / issue #10438）。 */
+    public static final String PIECE_OPTION = "option";
+
     @TableId(type = IdType.AUTO)
     private Long id;
 
@@ -79,6 +84,12 @@ public class FinishedGoodsStock {
 
     /** 水洗唛短码快照（印在纸上的可抄入口） */
     private String shortCode;
+
+    /** 件类型（V260 / issue #10438）：{@link #PIECE_PART} 成品帘 / {@link #PIECE_OPTION} 专属件。 */
+    private String pieceKind;
+
+    /** 专属件语义名（余料带回 / 绑带；part 行为空串）。 */
+    private String optionName;
 
     private String productId;
 

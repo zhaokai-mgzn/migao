@@ -158,7 +158,9 @@ public class AuthController {
                 log.warn("小程序登录使用 body tenantId（兼容期，后续随域名路由移除）: tenantId={}", effectiveTenantId);
             } else {
                 throw BusinessException.validationError(
-                        "无法识别租户：请通过 <租户ID>.app.migaozn.com 域名访问或提供 tenantId");
+                        // 文案里**不写死任何域名**（issue #9894）：生产（cytda.com）的用户看到的应该是
+                        // 自己那套域，而不是测试域；租户子域的基域参数化见 issue #9892。
+                        "无法识别租户：请通过租户专属域名访问或提供 tenantId");
             }
         }
         log.info("微信小程序登录请求: effectiveTenantId={}", effectiveTenantId);

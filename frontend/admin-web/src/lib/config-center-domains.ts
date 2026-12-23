@@ -20,7 +20,7 @@
  * | 四 · 企业与账号 | 这家店**长什么样、谁能进来**？ | ⑤ 企业信息 / ⑥ AI 客服 / ⑦ 通知设置 |
  *
  * ⚠️ **归属的裁定依据（两处真值源的取舍，具名登记）**：设计 §2 的分区表把「工艺与路线」的内容
- * （工序库 / 工序与部位单价 / 工艺路线 / 路线规则）写在「报价与计费」那一行的合并格里，**同时又**
+ * （工序库 / 工序单价 / 工艺路线 / 路线规则）写在「报价与计费」那一行的合并格里，**同时又**
  * 在「生产执行」区里回答「这一单在车间怎么走」—— 两处冲突。**取「生产执行」**，理由三条：
  * ① 域序列里的 `③ 工艺与路线` **恰好落在「生产执行」区的下方**（`③` 在一/二区交界处，图与序列都指向二区）；
  * ② 该域内容（工序库 / 路线）就是「车间怎么走」那件事 —— 域只回答一个问题，放二区才自洽；
@@ -75,7 +75,7 @@ export interface ConfigDomain {
    * 用途只有一个：右栏标题旁的状态徽标**与主线同源**（设计 G4）—— 徽标文字直接取自
    * `ConfigReadinessBar` 的三态文案，判据取 `@/lib/config-readiness` 的 `worstState`
    *（**不在页面里另写一份判断**）。
-   * · 一个域可能覆盖**多步**（「工艺与路线」一个域 = 工序库 + 工序与部位单价 + 工艺路线 + 默认路线
+   * · 一个域可能覆盖**多步**（「工艺与路线」一个域 = 工序库 + 工序单价 + 工艺路线 + 默认路线
    *   四步中的三步）⇒ 徽标取**最差**的那一步（`worstState`），理由是域徽标回答的是
    *   「这一域还有没有事要做」；
    * · 空数组 ⇒ 本域**不显示**徽标（宁缺勿滥：编一个读数出来就是第二份会漂的口径）。
@@ -102,6 +102,7 @@ export type ConfigDomainKey =
   | 'calc'
   | 'processing-items'
   | 'fee-combinations'
+  | 'special-options'
   | 'operation-prices'
   | 'craft-route'
   | 'cutting-height'
@@ -112,7 +113,7 @@ export type ConfigDomainKey =
   | 'notifications'
 
 /**
- * 十一个域（**顺序即左栏顺序、也是依赖顺序**：先算钱 → 再干活 → 再省料 → 最后是这家店）。
+ * 十二个域（**顺序即左栏顺序、也是依赖顺序**：先算钱 → 再干活 → 再省料 → 最后是这家店）。
  *
  * ⚠️ **v2（issue #6585）**：由 8 个域拆到 **11 个** —— 原来的 `processing-fee`（「加工项与加工费」，
  * 一个域里塞两件事）拆成 `processing-items` + `fee-combinations`；原来的 `craft-route`
@@ -155,8 +156,18 @@ export const CONFIG_DOMAINS: readonly ConfigDomain[] = [
     mainlineSteps: ['fee-combinations'],
   },
   {
+    key: 'special-options',
+    label: '特殊选项',
+    zone: 'quote',
+    summary: '客户下单能加选的选项：对客价、是否可选、选中后是否打印专属水洗唛',
+    // `GET /api/admin/production/special-options`（V258，issue #10393；写面 processing:manage）
+    requiredCode: 'production:view',
+    // 配置主线暂无特殊选项步骤（不编读数 ⇒ 不显示徽标）
+    mainlineSteps: [],
+  },
+  {
     key: 'operation-prices',
-    label: '工序与部位单价',
+    label: '工序单价',
     zone: 'production',
     summary: '车间要做哪些活、每道活多少钱（给工人的计件单价）',
     // 工序库 / 工序-部位价目读面（`getOperationsCatalog` / `getOperationPositions`）

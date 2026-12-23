@@ -50,6 +50,9 @@ services:
     environment:
       TZ: Asia/Shanghai
       AI_AGENT_BASE_URL: http://ai-agent:8000
+      # 与 docker-compose.yml 的 admin-api **逐字一致**（issue #9884）：绿容器是「新镜像能不能起」的
+      # 预验证容器；少了这个键，预验证通过也证明不了「印出来的码指向本站」。
+      MIGAO_PUBLIC_DOMAIN: ${MIGAO_PUBLIC_DOMAIN:-migaozn.com}
     ports:
       - "127.0.0.1:${BG_ADMIN_API_PORT:-18080}:8080"
     # 与 docker-compose.yml 的 admin-api **逐字一致**（issue #8969）：green 是**探针容器**，

@@ -7,7 +7,7 @@
   "criteria_markers": {
     "_what": "判据的**结构锚**（认结构、不认注释文案）：一条腿「带 module 闭包判据」= 下列四组片段**逐字都在**（由 `closure_problems()` 核）。",
     "_why_four": "四组分别对应判据的四个必要面：① 起点 = 发布集内每个 `*.html` 入口（**不是**写死 index.html）；② 模块说明符 = 静态 `import` + 动态 `import()` 字面量（**不是**只认 `from`）；③ 空集判红（fail-closed）；④ 入口样式表 `<link rel=stylesheet href>` 断 200（正向盲区）。",
-    "entry_glob": "find \"$ROOT/frontend/worker-h5\" -maxdepth 1 -name '*.html' -type f",
+    "entry_glob": "find \"$ROOT/frontend/bmini-app/report-h5\" -maxdepth 1 -name '*.html' -type f",
     "import_scan": "import\\s*\\(?\\s*",
     "empty_set_fail_closed": "module 闭包集合为空",
     "stylesheet_check": "SHEET_QUEUE=\"$TMPDIR_RUN/closure.sheets\""

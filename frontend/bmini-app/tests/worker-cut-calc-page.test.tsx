@@ -53,6 +53,8 @@ jest.mock('../src/services/workerCutService', () => ({
 // 扫码能力：本文件默认「小程序端可用」（`scanCode` 走得到）；另一条用例钉住「不可用 ⇒ 不摆按钮」
 jest.mock('../src/utils/platform', () => ({
   canUseNativeScan: jest.fn(() => true),
+  hasTerminalCameraScan: jest.fn(() => false),
+  isTerminalShell: () => false,
   isH5: () => false,
   isWeapp: () => true,
 }))
@@ -61,7 +63,7 @@ import Taro from '@tarojs/taro'
 import WorkerCutCalcPage from '../src/pages/worker/cut-calc/index'
 import { fetchCurrentWorker } from '../src/services/workerService'
 import { fetchCuttingHeight } from '../src/services/workerCutService'
-import { canUseNativeScan } from '../src/utils/platform'
+import { canUseNativeScan, hasTerminalCameraScan } from '../src/utils/platform'
 import { setWorkerSessionId } from '../src/utils/workerSession'
 import { CUT_CALC_PAGE_ROUTE, REPORT_PAGE_ROUTE, WORKER_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
 
@@ -89,12 +91,14 @@ const DATA = {
 const mockWorker = fetchCurrentWorker as jest.Mock
 const mockCut = fetchCuttingHeight as jest.Mock
 const mockNative = canUseNativeScan as jest.Mock
+const mockTerminal = hasTerminalCameraScan as jest.Mock
 
 beforeEach(() => {
   jest.clearAllMocks()
   ;(Taro as any).__clearStorage?.()
   mockWorker.mockResolvedValue({ success: true, data: WORKER })
   mockNative.mockReturnValue(true)
+  mockTerminal.mockReturnValue(false)
 })
 
 const mountLoggedIn = async () => {
@@ -176,6 +180,45 @@ describe('① 旧码（加工单级）不猜部位：服务端拒绝 ⇒ 屏上�
   })
 })
 
+describe('多樘窗：选中的部位 tab 有可见状态', () => {
+  test('点第 2 个部位后，只有第 2 个 tab 高亮，且大字换成对应裁高', async () => {
+    mockCut.mockResolvedValue({
+      success: true,
+      data: {
+        ...DATA,
+        positions: [
+          { ...DATA.positions[0], order_item_id: 'item-2', position_name: '纱帘', scanned: true, cutting_height: 3.028 },
+          { ...DATA.positions[0], order_item_id: 'item-3', position_name: '布帘', scanned: false, cutting_height: 2.8 },
+        ],
+      },
+    })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+
+    const tab0 = await screen.findByTestId('worker-cut-calc-tab-0')
+    const tab1 = screen.getByTestId('worker-cut-calc-tab-1')
+    expect(tab0.className).toContain('is-on')
+    expect(tab1.className).not.toContain('is-on')
+    expect(screen.getByTestId('worker-cut-calc-height').textContent).toContain('3.028')
+
+    fireEvent.click(tab1)
+    expect(screen.getByTestId('worker-cut-calc-tab-0').className).not.toContain('is-on')
+    expect(screen.getByTestId('worker-cut-calc-tab-1').className).toContain('is-on')
+    expect(screen.getByTestId('worker-cut-calc-height').textContent).toContain('2.800')
+  })
+})
+
+describe('ready 后可继续扫下一件（issue #10317）', () => {
+  test('点「再扫一个」回到扫码入口', async () => {
+    mockCut.mockResolvedValue({ success: true, data: DATA })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+    await screen.findByTestId('worker-cut-calc-card')
+    fireEvent.click(screen.getByTestId('worker-cut-calc-rescan'))
+    expect(await screen.findByTestId('worker-cut-calc-scan')).toBeTruthy()
+  })
+})
+
 describe('④ 去报工只交这次扫到的码', () => {
   test('URL 带 t=<码>，不带套号 / 工序', async () => {
     mockCut.mockResolvedValue({ success: true, data: DATA })
@@ -217,6 +260,15 @@ describe('扫码入口：没有原生扫码能力时不留死路', () => {
     expect(screen.queryByTestId('worker-cut-calc-scan-button')).toBeNull()
     expect(screen.getByTestId('worker-cut-calc-scan-entry-hint')).toBeTruthy()
     expect(screen.getByTestId('worker-cut-calc-manual')).toBeTruthy()
+  })
+})
+
+describe('终端内扫码（issue #10069）', () => {
+  test('终端有摄像头 + 页面扫码能力 ⇒ 只摆扫一扫，手输入口不渲染', async () => {
+    mockTerminal.mockReturnValue(true)
+    await mountLoggedIn()
+    expect(screen.getByTestId('worker-cut-calc-scan-button')).toBeTruthy()
+    expect(screen.queryByTestId('worker-cut-calc-manual')).toBeNull()
   })
 })
 

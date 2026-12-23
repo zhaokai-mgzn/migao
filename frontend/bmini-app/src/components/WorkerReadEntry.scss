@@ -8,9 +8,8 @@
 .worker-read {
   display: flex;
   flex-direction: column;
-  gap: 16px;
   margin: 0 24px 16px;
-  padding: 24px;
+  padding: 8px 24px 24px;
   background: $bg-primary;
   border: 1px solid $border-color;
   border-radius: $radius-lg;
@@ -18,15 +17,18 @@
 
   &__hint,
   &__notice {
-    font-size: 24px;
+    display: block;
+    margin-top: 16px;
+    @include font-size-scaled(24);
     line-height: 1.5;
     color: $text-secondary;
   }
 
   &__input {
+    margin-top: 16px;
     min-height: 88px;
     padding: 0 20px;
-    font-size: 30px;
+    @include font-size-scaled(30);
     color: $text-primary;
     background: $bg-primary;
     border: 1px solid $border-color;
@@ -35,41 +37,49 @@
 
   &__primary,
   &__ghost {
+    margin-top: 16px;
     width: auto;
     min-height: 88px;
     line-height: 88px;
     border-radius: $radius-md;
-    font-size: 30px;
+    @include font-size-scaled(30);
     text-align: center;
   }
 
   &__primary {
     background: $primary-color;
-    color: #ffffff;
+    color: $bg-primary;
     font-weight: 700;
   }
 
   &__ghost {
-    background: #f2ede5;
+    background: $bg-secondary;
     color: $primary-color;
+
+    // Taro 的 [disabled] 默认白字（为深底按钮设计）⇒ 浅底按钮禁用时改用可读的次要字色
+    &[disabled] {
+      color: $text-secondary;
+      opacity: 0.7;
+    }
   }
 
   &__choices {
     display: flex;
     flex-wrap: wrap;
-    gap: 16px;
+    margin-top: 16px;
   }
 
   &__choice {
+    margin: 0 16px 16px 0;
     width: auto;
-    min-height: 80px;
-    line-height: 80px;
+    min-height: 88px;
+    line-height: 88px;
     padding: 0 28px;
     border: 1px solid $border-color;
     border-radius: $radius-full;
     background: $bg-primary;
     color: $text-primary;
-    font-size: 28px;
+    @include font-size-scaled(28);
     text-align: center;
   }
 }

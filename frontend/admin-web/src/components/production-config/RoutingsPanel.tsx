@@ -6,7 +6,7 @@
  * ## 它是什么
  *
  * 板子（`ProcessConfigBoard`）原 tab「工序管理」的第二大块（`routings-list`）：
- * 具名路线列表（默认徽标 + 主线道数 + 空壳标记 + 编辑主线 / 改名 / 设为默认 / 删除）
+ * 具名路线列表（默认徽标 + 工序道数 + 空壳标记 + 编辑工序 / 改名 / 设为默认 / 删除）
  * 与「适用条件」（路线规则 `GET/POST/DELETE /route-rules`）的读写。
  *
  * ## 单一实现（issue #6585 集成口径）
@@ -16,7 +16,7 @@
  * 本组件自己调 hook（自包含：单独 `render(<RoutingsPanel />)` 即发起自己的读面）。
  * `embedded=true` 只影响**区块标题**，其余一字不变。
  */
-import { AlertCircle, ArrowDown, ArrowUp, Check, Pencil, Plus, RefreshCw, Star, Trash2, X } from 'lucide-react'
+import { AlertCircle, Check, Pencil, Plus, RefreshCw, Star, Trash2, X } from 'lucide-react'
 import { Button, Modal, SELECT_CONTROL } from '@/components/ui'
 import { conditionText, inputCls, money, RulePriceCell } from '@/components/production-config/utils'
 import { useRoutingsFeature, type RoutingsFeature } from '@/components/production-config/features'
@@ -56,8 +56,8 @@ export function RoutingsPanel({
     ruleBusy, editingRulePriceId, setEditingRulePriceId, rulePriceDraft, setRulePriceDraft,
     rulePriceReasons, setRulePriceReasons, rulePriceBusy,
     newRouteOpen, setNewRouteOpen, newRoute, setNewRoute, busy,
-    routeList, paletteOps, stepView, draftSteps, missingSteps, anchorDefaultFor,
-    openEditor, closeEditor, addFromPalette, move, removeAt, saveSequence, createRoute, openRename,
+    routeList, paletteOps, stepView, draftSteps, missingSteps,
+    openEditor, closeEditor, addFromPalette, removeAt, saveSequence, createRoute, openRename,
     submitRename, runConfirm, deleteBlockReasons, removeRule, saveRulePrice, cancelRulePrice,
     deleteRuleTarget, routings,
     addConditionOp, setAddConditionOp, createCondition, logicalOps, optionNames,
@@ -72,7 +72,7 @@ export function RoutingsPanel({
         <div>
           <h2 className="text-base font-medium text-neutral-900">工艺路线（路线与规则）</h2>
           <p className="mt-0.5 text-sm text-neutral-500">
-            一条路线 = 一条有序主线，作业单按命中的主线走；基础的两条分别是成品帘加工与卖布单出库作业（裁剪 / 打包）。
+            一条路线 = 一组工序，作业单按命中的路线走（同组工序不分先后）；基础的两条分别是成品帘加工与卖布单出库作业（裁剪 / 打包）。
           </p>
         </div>
       )}
@@ -120,7 +120,7 @@ export function RoutingsPanel({
             <div className="mb-3 flex items-baseline gap-2">
               <h2 className="text-base font-medium text-neutral-900">工艺路线</h2>
               <span className="text-sm text-neutral-500">
-                共 <span data-testid="routings-total">{routings?.total ?? 0}</span> 条 · 每条 = 一条有序主线
+                共 <span data-testid="routings-total">{routings?.total ?? 0}</span> 条 · 每条 = 一组工序
               </span>
             </div>
 
@@ -145,7 +145,7 @@ export function RoutingsPanel({
 
             {routeList.length === 0 ? (
               <p className="py-8 text-center text-sm text-neutral-400" data-testid="routings-empty">
-                暂无工艺路线 —— 点右上「新建路线」建一条（一条路线 = 一条有序主线）
+                暂无工艺路线 —— 点右上「新建路线」建一条（一条路线 = 一组工序）
               </p>
             ) : (
               <div className="space-y-4">
@@ -173,12 +173,12 @@ export function RoutingsPanel({
                           )}
 
                           <span className="text-xs text-neutral-400" data-testid={`routing-mainline-count-${id}`}>
-                            主线 {mainline.length} 道
+                            工序 {mainline.length} 道
                           </span>
                           {isEmptyShell && (
                             <span
                               data-testid={`routing-empty-shell-${id}`}
-                              title="主线为空：这条路线被命中后一道工序都没有 —— 既不报错也不拦，该订单会拿到 0 道工序"
+                              title="路线为空：这条路线被命中后一道工序都没有 —— 既不报错也不拦，该订单会拿到 0 道工序"
                               className="rounded bg-red-50 px-1.5 py-0.5 text-[11px] text-red-600"
                             >
                               空壳 · 不可用
@@ -209,14 +209,14 @@ export function RoutingsPanel({
                               onClick={() => openEditor(routing)}
                             >
                               <Pencil className="w-3.5 h-3.5 mr-1.5" />
-                              编辑主线
+                              编辑工序
                             </Button>
                             <Button
                               variant="secondary"
                               size="sm"
                               data-testid={`routing-rename-${id}`}
                               onClick={() => openRename(routing)}
-                              title="只改路线总名，不动主线工序"
+                              title="只改路线总名，不动路线工序"
                             >
                               改名
                             </Button>
@@ -289,7 +289,7 @@ export function RoutingsPanel({
                               有 {missingSteps.length} 道工序在工序库中不存在或已停用（
                               {missingSteps.map((s) => s.operation).join('、')}
                               ）—— 保存会被拒，请先到「工序库」点「新增工序」把它建出来，
-                              或把它从主线里移除。
+                              或把它从路线里移除。
                             </p>
                           )}
 
@@ -326,10 +326,10 @@ export function RoutingsPanel({
 
                           {draftSteps.length === 0 ? (
                             <p className="text-sm text-neutral-400" data-testid={`routing-draft-empty-${id}`}>
-                              主线为空：从上方「从工序库选择要添加的工序…」选一道点「加入」
+                              路线为空：从上方「从工序库选择要添加的工序…」选一道点「加入」
                             </p>
                           ) : (
-                            <ol className="space-y-1.5">
+                            <ul className="space-y-1.5">
                               {draftSteps.map((step, i) => (
                                 <li
                                   key={`${step.operation}-${i}`}
@@ -339,7 +339,6 @@ export function RoutingsPanel({
                                   )}
                                   data-testid={`routing-draft-step-${id}-${step.seq}`}
                                 >
-                                  <span className="w-6 text-neutral-400">{step.seq}.</span>
                                   <span
                                     className="font-medium text-neutral-900"
                                     data-testid={`routing-draft-name-${id}-${step.seq}`}
@@ -362,26 +361,6 @@ export function RoutingsPanel({
                                   <span className="ml-auto flex items-center gap-1">
                                     <button
                                       type="button"
-                                      aria-label={`上移 ${step.operation}`}
-                                      data-testid={`routing-draft-up-${id}-${step.seq}`}
-                                      disabled={i === 0}
-                                      onClick={() => move(i, -1)}
-                                      className="rounded p-1 text-neutral-500 hover:bg-neutral-200 disabled:opacity-30"
-                                    >
-                                      <ArrowUp className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      aria-label={`下移 ${step.operation}`}
-                                      data-testid={`routing-draft-down-${id}-${step.seq}`}
-                                      disabled={i === draftSteps.length - 1}
-                                      onClick={() => move(i, 1)}
-                                      className="rounded p-1 text-neutral-500 hover:bg-neutral-200 disabled:opacity-30"
-                                    >
-                                      <ArrowDown className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
                                       aria-label={`删除 ${step.operation}`}
                                       data-testid={`routing-draft-remove-${id}-${step.seq}`}
                                       onClick={() => removeAt(i)}
@@ -392,15 +371,15 @@ export function RoutingsPanel({
                                   </span>
                                 </li>
                               ))}
-                            </ol>
+                            </ul>
                           )}
 
                           <p className="text-xs text-neutral-500">
-                            从上方「添加工序」选择器里选（v1 不做拖拽编排，用上移/下移调顺序）。
+                            从上方选择器里选工序加入，保存即可生效（同组工序不分先后）。
                           </p>
                         </div>
                       ) : (
-                        <ol className="mt-3 flex flex-wrap gap-1.5">
+                        <ul className="mt-3 flex flex-wrap gap-1.5">
                           {mainline.map((name, i) => {
                             const step = stepView(name, i)
                             return (
@@ -414,13 +393,12 @@ export function RoutingsPanel({
                                     : 'border-neutral-200 bg-neutral-50 text-neutral-700',
                                 )}
                               >
-                                <span className="mr-1 text-neutral-400">{step.seq}.</span>
                                 {step.operation}
                                 {step.missing && <span className="ml-1.5">工序库中不存在或已停用</span>}
                               </li>
                             )
                           })}
-                        </ol>
+                        </ul>
                       )}
                     </div>
                   )
@@ -450,7 +428,7 @@ export function RoutingsPanel({
       >
         <div className="space-y-3 text-sm">
           <p className="text-neutral-600">
-            创建后直接进入主线编辑，请把工序排进去 —— 主线为空的路线被命中后一道工序都没有。
+            创建后直接进入工序编辑，请添加工序 —— 路线为空的路线被命中后一道工序都没有。
           </p>
           <div>
             <label className="mb-1 block text-neutral-600" htmlFor="new-route-name">
@@ -467,11 +445,11 @@ export function RoutingsPanel({
         </div>
       </Modal>
 
-      {/* 改名：只改路线总名（不给 mainline ⇒ 服务端不动序列） */}
+      {/* 改名：只改路线总名（不给 mainline ⇒ 服务端不动工序集合） */}
       <Modal open={!!renameTarget} onClose={() => !busy && setRenameTarget(null)} title="更改路线名称" footer={null}>
         <div data-testid="routing-rename-modal" className="space-y-3 text-sm">
           <p className="text-neutral-600">
-            只改这条路线的<strong>总名</strong>，主线工序与单价都不动（主线是计件工资与完工判定的输入）。
+            只改这条路线的<strong>总名</strong>，路线工序与单价都不动（路线是计件工资与完工判定的输入）。
           </p>
           <input
             aria-label="路线名称"
@@ -552,7 +530,7 @@ export function RoutingsPanel({
             </p>
             <p className="text-neutral-500">
               删除后，订单命中这个条件时<strong>不再</strong>增删「{deleteRuleTarget.operation ?? '—'}」这道工序
-              （作业单按当前主线生成）。历史作业单一字不变。
+              （作业单按当前路线工序生成）。历史作业单一字不变。
             </p>
             {ruleDeleteReasons && (
               <ul className="space-y-0.5 text-xs text-red-600" data-testid="route-rule-delete-reasons">

@@ -44,10 +44,17 @@ PORTALED_PRINT_DOCS: tuple[str, ...] = (
     # 发货单自 issue #7902 起整体退场（纸统一在销售订单详情的打印层出）⇒ 不再受管
     "frontend/admin-web/src/components/orders/QuotationDoc.tsx",
     "frontend/admin-web/src/components/production/TaskCardPrint.tsx",
-    # issue #5651 新增的两份单据（A4 加工单 / 三联纸销售单）—— 与既有三份同一隔离约定
+    # issue #5651 新增的 A4 加工单 —— 与既有单据同一隔离约定
     "frontend/admin-web/src/components/orders/ProcessingDoc.tsx",
-    "frontend/admin-web/src/components/orders/SalesDoc.tsx",
+    # 📌 销售单自 issue #9864 起改走 PDF 通道（预览纸框截图 → 单页 241×140mm PDF），
+    # 不再 portal / 不再上 HTML 纸 ⇒ 不在门户式清单；但它的纸面仍受 C6 收款码判据约束（见下）。
 )
+
+#: 销售单（PDF 通道）—— 仍是一张纸面（预览纸框里的同一个 SalesDoc），不得在纸面出现收款码
+SALES_DOC = "frontend/admin-web/src/components/orders/SalesDoc.tsx"
+
+#: C6 的扫描面：门户式单据 + 销售单（PDF 通道）
+PAYMENT_QR_SCOPE: tuple[str, ...] = PORTALED_PRINT_DOCS + (SALES_DOC,)
 
 #: **已登记的非符合形态**（文件, 理由 + **死亡条件**）—— 逐条判断后登记，不是一律加白
 KNOWN_NON_CONFORMING: tuple[tuple[str, str], ...] = (
@@ -174,9 +181,11 @@ def test_c3_registry_is_not_vacuous():
     """C3：登记表非空 + 每个登记路径**存在**（判据不得在空表 / 漂移路径上静默通过）。"""
     # 下界与成员数**必须同步**（#5007②，判据 = test_gate_coverage_and_same_source.py 的
     # `test_frozen_declarations_are_pinned_exactly` + declaration_gate_registry.json 的逐项成员）
-    # issue #7902：发货单退场 ⇒ 门户式单据 5 → 4（报价单 / 加工单 / 销售单 / 洗水唛）。
-    assert len(PORTALED_PRINT_DOCS) >= 4, (
-        "受管门户式单据清单被清空/缩短到 <5 ⇒ 本守卫会空跑通过（判据必须能判红）"
+    # issue #7902：发货单退场 ⇒ 门户式单据 5 → 4（报价单 / 加工单 / 销售单 / 洗水唛）；
+    # issue #9864：销售单改走 PDF 通道（不再 portal）⇒ 门户式 4 → 3（报价单 / 加工单 / 洗水唛），
+    # 销售单的纸面仍由 C6/C7 覆盖（PAYMENT_QR_SCOPE）。
+    assert len(PORTALED_PRINT_DOCS) >= 3, (
+        "受管门户式单据清单被清空/缩短到 <3 ⇒ 本守卫会空跑通过（判据必须能判红）"
     )
     for rel in PORTALED_PRINT_DOCS:
         _read(rel)  # 不存在 ⇒ 抛错（不静默跳过）
@@ -254,7 +263,7 @@ def _payment_qr_problems(rel: str, code: str) -> list[str]:
 def test_c6_payment_qr_belongs_to_quotation_paper_only():
     """C6：非报价单的受管纸面**不得**出现收款码 —— 销售单页脚只留温馨提示（issue #7589）。"""
     offenders: list[str] = []
-    for rel in PORTALED_PRINT_DOCS:
+    for rel in PAYMENT_QR_SCOPE:
         offenders.extend(_payment_qr_problems(rel, _strip_comments(_read(rel))))
     assert offenders == [], (
         "销售单 / 发货单 / 加工单纸面**不印企业收款码**（issue #7589 用户裁定「销售单打印处右下角的"
@@ -267,7 +276,7 @@ def test_c6_payment_qr_belongs_to_quotation_paper_only():
 
 def test_c7_payment_qr_guard_is_not_vacuous():
     """C7：注入式红证 —— 往销售单注入 `usePaymentQrcodes` ⇒ C6 必红；报价单（允许清单）注入后仍绿。"""
-    rel = "frontend/admin-web/src/components/orders/SalesDoc.tsx"
+    rel = SALES_DOC
     original = _strip_comments(_read(rel))
     assert _payment_qr_problems(rel, original) == [], (
         f"`{rel}` 原文件本应干净（C6 已单独判）—— 这里先红说明判据或预期已变：{_payment_qr_problems(rel, original)}"
@@ -284,5 +293,5 @@ def test_c7_payment_qr_guard_is_not_vacuous():
     )
     # 负控 ②：允许清单内的单据不会被 C6 判红（否则白名单失效 = 等于把报价单也砍了）
     assert _payment_qr_problems(allowed, allowed_code) == [], "允许清单内的单据被误判红 ⇒ 白名单失效"
-    # 反空跑：受管清单本身不得被清空（清空后 C6 恒绿）
-    assert len(PORTALED_PRINT_DOCS) >= 4, "受管清单被清空到 <4 ⇒ C6 会空跑通过"
+    # 反空跑：受管清单本身不得被清空（清空后 C6 恒绿）—— 含 PDF 通道的销售单共 4 份
+    assert len(PAYMENT_QR_SCOPE) >= 4, "受管纸面清单被清空到 <4 ⇒ C6 会空跑通过"

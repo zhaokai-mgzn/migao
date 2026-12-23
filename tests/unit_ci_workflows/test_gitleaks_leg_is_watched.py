@@ -73,8 +73,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PR_CHECK = REPO_ROOT / ".github" / "workflows" / "pr-check.yml"
 REQUIRED_SNAPSHOT = REPO_ROOT / "tests" / "unit_ci_workflows" / "required_status_snapshot.json"
 
-CONTEXT = "Secret Scan (gitleaks)"
-JOB = "gitleaks-scan"
+CONTEXT = "Scan Guards"
+JOB = "scan-guards"
 STEP = "Run gitleaks secret scan"
 ACTION = "gitleaks/gitleaks-action"
 #: CLI 名（`gitleaks/gitleaks-action` 内部调的就是它；本机 PATH 上通常没有）
@@ -205,7 +205,7 @@ def test_red_proof_context_dropped_from_required_snapshot():
 
 
 def test_red_proof_job_removed():
-    """② 删掉 `gitleaks-scan` job ⇒ 必红（required 腿没了载体）。"""
+    """② 删掉 `scan-guards` job ⇒ 必红（required 腿没了载体）。"""
     def mut(doc, snap):
         doc["jobs"].pop(JOB, None)
 

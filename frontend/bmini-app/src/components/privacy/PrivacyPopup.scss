@@ -43,7 +43,7 @@
 .privacy-popup__title {
   margin-bottom: 20px;
   color: $text-primary;
-  font-size: 36px;
+  @include font-size-scaled(36);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -51,7 +51,7 @@
 .privacy-popup__intro {
   margin-bottom: 16px;
   color: $text-secondary;
-  font-size: 28px;
+  @include font-size-scaled(28);
   line-height: 1.6;
 }
 
@@ -64,14 +64,14 @@
 
 .privacy-popup__item-text {
   color: $text-primary;
-  font-size: 26px;
+  @include font-size-scaled(26);
   line-height: 1.6;
 }
 
 .privacy-popup__contract {
   margin-top: 6px;
   color: $brand-blue;
-  font-size: 26px;
+  @include font-size-scaled(26);
   line-height: 1.6;
   text-decoration: underline;
 }
@@ -79,7 +79,7 @@
 .privacy-popup__refuse-note {
   margin-top: 14px;
   color: $text-tertiary;
-  font-size: 24px;
+  @include font-size-scaled(24);
   line-height: 1.55;
 }
 
@@ -95,7 +95,7 @@
   border-radius: $radius-full;
   background: $brand-blue;
   color: $bg-primary;
-  font-size: 30px;
+  @include font-size-scaled(30);
   line-height: 88px;
 
   &::after {
@@ -114,7 +114,7 @@
   border-radius: $radius-full;
   background: transparent;
   color: $text-secondary;
-  font-size: 28px;
+  @include font-size-scaled(28);
   line-height: 76px;
 
   &::after {

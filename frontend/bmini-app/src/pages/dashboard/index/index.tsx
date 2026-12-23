@@ -117,7 +117,7 @@ export default function DashboardPage() {
 
   const renderLoading = () => (
     <View className='dashboard-loading'>
-      <Text>加载经营数据中...</Text>
+      <Text className='dashboard-loading__text'>加载经营数据中...</Text>
       {/* 底栏（issue #6574）：加载态也要有 —— 否则首屏那一下底栏整条消失 */}
       <MerchantTabBar current='dashboard' />
     </View>
@@ -190,7 +190,7 @@ export default function DashboardPage() {
           <Text className='dashboard-section__title'>今天要处理的事</Text>
           {prodTodos.length === 0 ? (
             <View className='dashboard-empty'>
-              <Text data-testid='production-todos-empty'>{emptyText}</Text>
+              <Text className='dashboard-empty__text' data-testid='production-todos-empty'>{emptyText}</Text>
             </View>
           ) : (
             prodTodos.map(todo => {
@@ -231,7 +231,7 @@ export default function DashboardPage() {
             {numeric(todoStats.todo_total) !== null && (
               <Text className='dashboard-section__sub' data-testid='production-todo-total'>
                 今天要处理的 {todoStats.todo_total} 件：待排产 {byType.to_schedule ?? 0} ·
-                卡在哪 {byType.stuck ?? 0} · 待发货 {byType.to_ship ?? 0}
+                待开工 {byType.stuck ?? 0} · 待发货 {byType.to_ship ?? 0}
               </Text>
             )}
             <View className='production-progress'>
@@ -308,6 +308,7 @@ export default function DashboardPage() {
             <Text className='dashboard-section__title'>经营数据</Text>
             <View className='dashboard-empty'>
               <Text
+                className='dashboard-empty__text'
                 data-testid={statsResult?.status === 'forbidden' ? 'dashboard-stats-forbidden' : 'dashboard-stats-error'}
                 onClick={statsResult?.status === 'error' ? load : undefined}
               >
@@ -325,6 +326,7 @@ export default function DashboardPage() {
           {tasksResult?.status !== 'ok' ? (
             <View className='dashboard-empty'>
               <Text
+                className='dashboard-empty__text'
                 data-testid={tasksResult?.status === 'forbidden' ? 'dashboard-tasks-forbidden' : 'dashboard-tasks-error'}
                 onClick={tasksResult?.status === 'error' ? load : undefined}
               >
@@ -335,7 +337,7 @@ export default function DashboardPage() {
             </View>
           ) : tasks.length === 0 ? (
             <View className='dashboard-empty'>
-              <Text>暂无待办，AI 正在处理中</Text>
+              <Text className='dashboard-empty__text'>暂无待办，AI 正在处理中</Text>
             </View>
           ) : (
             tasks.slice(0, 5).map(task => (

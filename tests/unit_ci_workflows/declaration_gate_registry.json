@@ -154,7 +154,7 @@
         "kind": "step-detect-regex",
         "step": "Detect admin-web changes",
         "emit_id": "detect_aw",
-        "predicate": "^(frontend/admin-web/|frontend/worker-h5/src/|\\.github/workflows/pr-check\\.yml$)"
+        "predicate": "^(frontend/admin-web/|frontend/bmini-app/report-h5/src/|\\.github/workflows/pr-check\\.yml$)"
       },
       "must_cover": [
         {
@@ -162,8 +162,8 @@
           "reason": "本腿的 `npm ci` / `tsc --noEmit` / `eslint` / `next build` / `vitest` **全部**以 `frontend/admin-web` 为根（vitest root = 该目录，`setupFiles: ./tests/setup.ts` 亦在其内；依赖全是 npm 公共包，无仓内 workspace 依赖）"
         },
         {
-          "path": "frontend/worker-h5/src",
-          "reason": "本腿有**跨包断言**读它：`frontend/admin-web/tests/unit/lib/copy-no-markdown-emphasis.test.ts` 的 `SRC_DIRS` 同时扫 `../worker-h5/src`（商家可见文案的 markdown 强调必须经渲染器上屏，issue #5194）。**原谓词只覆盖本包**（issue #6684 实测：#6675 只改 `frontend/worker-h5/**` ⇒ 本腿整段跳过 ⇒ 该守卫在 PR 上绿、合并后 main 上红，红只交给下一个碰 admin-web 的 PR）。覆盖判据 = tests/unit_ci_workflows/test_admin_web_gate_reads_worker_h5.py（从守卫源码现取 `SRC_DIRS` ⇄ 谓词覆盖率，漏一条即红；面变窄/解析变形也红）"
+          "path": "frontend/bmini-app/report-h5/src",
+          "reason": "本腿有**跨包断言**读它：`frontend/admin-web/tests/unit/lib/copy-no-markdown-emphasis.test.ts` 的 `SRC_DIRS` 同时扫 `../worker-h5/src`（商家可见文案的 markdown 强调必须经渲染器上屏，issue #5194）。**原谓词只覆盖本包**（issue #6684 实测：#6675 只改 `frontend/bmini-app/report-h5/**` ⇒ 本腿整段跳过 ⇒ 该守卫在 PR 上绿、合并后 main 上红，红只交给下一个碰 admin-web 的 PR）。覆盖判据 = tests/unit_ci_workflows/test_admin_web_gate_reads_worker_h5.py（从守卫源码现取 `SRC_DIRS` ⇄ 谓词覆盖率，漏一条即红；面变窄/解析变形也红）"
         }
       ],
       "uncovered": [
@@ -205,7 +205,7 @@
         "kind": "step-detect-regex",
         "step": "Detect admin-web changes",
         "emit_id": "detect_aw2",
-        "predicate": "^(frontend/admin-web/|frontend/worker-h5/src/|\\.github/workflows/pr-check\\.yml$)",
+        "predicate": "^(frontend/admin-web/|frontend/bmini-app/report-h5/src/|\\.github/workflows/pr-check\\.yml$)",
         "note": "与第 1 片**同一谓词**（两片必须同进同出，否则「只跑一半」会成为假绿）"
       },
       "must_cover": [
@@ -214,8 +214,8 @@
           "reason": "本腿的 `npm ci` / `tsc --noEmit` / `eslint` / `next build` / `vitest` **全部**以 `frontend/admin-web` 为根（vitest root = 该目录，`setupFiles: ./tests/setup.ts` 亦在其内；依赖全是 npm 公共包，无仓内 workspace 依赖）"
         },
         {
-          "path": "frontend/worker-h5/src",
-          "reason": "本腿有**跨包断言**读它：`frontend/admin-web/tests/unit/lib/copy-no-markdown-emphasis.test.ts` 的 `SRC_DIRS` 同时扫 `../worker-h5/src`（商家可见文案的 markdown 强调必须经渲染器上屏，issue #5194）。**原谓词只覆盖本包**（issue #6684 实测：#6675 只改 `frontend/worker-h5/**` ⇒ 本腿整段跳过 ⇒ 该守卫在 PR 上绿、合并后 main 上红，红只交给下一个碰 admin-web 的 PR）。覆盖判据 = tests/unit_ci_workflows/test_admin_web_gate_reads_worker_h5.py（从守卫源码现取 `SRC_DIRS` ⇄ 谓词覆盖率，漏一条即红；面变窄/解析变形也红）"
+          "path": "frontend/bmini-app/report-h5/src",
+          "reason": "本腿有**跨包断言**读它：`frontend/admin-web/tests/unit/lib/copy-no-markdown-emphasis.test.ts` 的 `SRC_DIRS` 同时扫 `../worker-h5/src`（商家可见文案的 markdown 强调必须经渲染器上屏，issue #5194）。**原谓词只覆盖本包**（issue #6684 实测：#6675 只改 `frontend/bmini-app/report-h5/**` ⇒ 本腿整段跳过 ⇒ 该守卫在 PR 上绿、合并后 main 上红，红只交给下一个碰 admin-web 的 PR）。覆盖判据 = tests/unit_ci_workflows/test_admin_web_gate_reads_worker_h5.py（从守卫源码现取 `SRC_DIRS` ⇄ 谓词覆盖率，漏一条即红；面变窄/解析变形也红）"
         }
       ],
       "uncovered": [
@@ -283,7 +283,7 @@
         "kind": "pull_request_paths",
         "where": "on.pull_request.paths",
         "paths": [
-          "frontend/worker-h5/**",
+          "frontend/bmini-app/report-h5/**",
           "frontend/admin-web/tailwind.config.ts",
           "docs/testing/terminal-shell-capability-matrix.md",
           ".github/workflows/worker-h5-tests.yml"
@@ -291,7 +291,7 @@
       },
       "must_cover": [
         {
-          "path": "frontend/worker-h5",
+          "path": "frontend/bmini-app/report-h5",
           "reason": "门禁自己住的模块（node --test 的对象）"
         }
       ],
@@ -368,8 +368,8 @@
     {
       "id": "case-truth-check-merge-probe",
       "workflow": "pr-check.yml",
-      "job": "case-truth-check",
-      "check_name": "Case Contract (truths_ref)",
+      "job": "case-guards",
+      "check_name": "Case Guards",
       "gated_steps": [
         "Merge-result freshness（把本树合并到 main 之后，生成物还会新鲜吗）"
       ],
@@ -599,17 +599,18 @@
     {
       "file": "tests/unit_ci_workflows/test_operation_display_name_guard.py",
       "symbol": "FACES",
-      "bound": 6,
+      "bound": 7,
       "members": [
         "frontend/admin-web/src/components/production/ProductionProgressTable.tsx",
         "frontend/admin-web/src/app/(dashboard)/production/piecework/page.tsx",
         "frontend/admin-web/src/components/production/PieceworkTable.tsx",
         "frontend/admin-web/src/components/chat/ProductionProgressCard.tsx",
         "frontend/admin-web/src/app/(dashboard)/processing-orders/[id]/production/page.tsx",
-        "frontend/admin-web/src/components/orders/ProcessingOrderBlock.tsx"
+        "frontend/admin-web/src/components/orders/ProcessingOrderBlock.tsx",
+        "frontend/admin-web/src/lib/batch-change.ts"
       ],
       "issue": "#5007",
-      "note": "该处只写 `assert len(...) >= N`（只防清空、不防删一项）⇒ 由逐项冻结承担「多一个/少一个都红」；下界断言本身按文件所有权留在原文件；issue #7274：A4 纸质加工单 ProcessingDoc 退役（纸面不印工序）⇒ 成员 7 → 6，下界同步 7 → 6。"
+      "note": "该处只写 `assert len(...) >= N`（只防清空、不防删一项）⇒ 由逐项冻结承担「多一个/少一个都红」；下界断言本身按文件所有权留在原文件；issue #7274：A4 纸质加工单 ProcessingDoc 退役（纸面不印工序）⇒ 成员 7 → 6，下界同步 7 → 6。issue #10385：裁剪批次变更提示的工序显示名（lib/batch-change.ts 走 operationDisplayName）登记为第 7 个受管面 ⇒ 成员 6 → 7，下界同步 6 → 7。"
     },
     {
       "file": "tests/unit_ci_workflows/test_operation_display_name_guard.py",
@@ -617,7 +618,7 @@
       "bound": 3,
       "members": [
         "frontend/admin-web/src/lib/operation-display.ts",
-        "frontend/worker-h5/src/shared/operation-display.mjs",
+        "frontend/bmini-app/report-h5/src/shared/operation-display.mjs",
         "frontend/bmini-app/src/utils/operationDisplayName.ts"
       ],
       "issue": "#5007",
@@ -626,29 +627,22 @@
     {
       "file": "tests/unit_ci_workflows/test_print_doc_convention_guard.py",
       "symbol": "PORTALED_PRINT_DOCS",
-      "bound": 4,
+      "bound": 3,
       "members": [
         "frontend/admin-web/src/components/orders/QuotationDoc.tsx",
         "frontend/admin-web/src/components/production/TaskCardPrint.tsx",
-        "frontend/admin-web/src/components/orders/ProcessingDoc.tsx",
-        "frontend/admin-web/src/components/orders/SalesDoc.tsx"
+        "frontend/admin-web/src/components/orders/ProcessingDoc.tsx"
       ],
       "issue": "#5007",
-      "note": "该处只写 `assert len(...) >= N`（只防清空、不防删一项）⇒ 由逐项冻结承担「多一个/少一个都红」；下界断言本身按文件所有权留在原文件（2026-10-27 issue #7902：ShipmentDoc 随发货单退场 ⇒ 成员 5→4、下界同步降到 4）"
+      "note": "该处只写 `assert len(...) >= N`（只防清空、不防删一项）⇒ 由逐项冻结承担「多一个/少一个都红」；下界断言本身按文件所有权留在原文件（2026-10-27 issue #7902：ShipmentDoc 随发货单退场 ⇒ 成员 5→4、下界同步降到 4；2026-12-15 issue #9864：销售单改走 PDF 通道、不再 portal ⇒ 成员 4→3、下界同步降到 3，纸面仍由 C6/C7 的 PAYMENT_QR_SCOPE 覆盖）"
     },
     {
       "file": "tests/unit_ci_workflows/test_needs_changes_tail_job_coverage.py",
       "symbol": "REQUIRED_PR_GATES",
-      "bound": 11,
+      "bound": 5,
       "members": [
-        "case-coverage-gate",
-        "case-trust-gate",
-        "case-truth-check",
-        "danger-scan",
-        "gitleaks-scan",
-        "llm-sink-ledger",
-        "qa-growth-gate",
-        "ui-regression-check",
+        "case-guards",
+        "scan-guards",
         "admin-api-test",
         "admin-web-test",
         "ci-workflow-tests"

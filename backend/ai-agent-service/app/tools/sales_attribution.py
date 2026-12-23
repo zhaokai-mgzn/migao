@@ -1,4 +1,4 @@
-"""AI 智能客服系统 - 商品归因 Tool（B 端黄金策，只读；issue #8157 · P1-3 后半）
+"""AI 智能客服系统 - 商品归因 Tool（B 端生意管家，只读；issue #8157 · P1-3 后半）
 
 商家问「这周为什么比上周少卖 / 哪个商品拖的」时，本工具按商品聚合**本期与紧邻上期
 两个等长窗口**的销售额，给出涨跌 Top N —— **全部算术在工具内**，模型只转述。
@@ -150,7 +150,7 @@ class SalesAttributionTool(BaseTool):
     )
     # 权限码（admin-api 目录）：订单列表读面 `order:list`（= 「销售订单」菜单节点码）。
     # 与 `GET /api/admin/orders` 的方法级 `@RequirePermission("order:list")` 同码 ⇒ 判据 2 绿。
-    required_permissions = ["order:list"]
+    required_permissions = ["order:view"]
     read_only = True   # 只读归因（BaseTool 默认值，显式声明以便权限面自检）
 
     parameters = {

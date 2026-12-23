@@ -73,7 +73,7 @@
 |---|---|---|
 | `https://api.migaozn.com/api/version` | `200` + JSON 含 `app` / `sha` / `builtAt` | 后端活着**且**是这次构建 |
 | `https://app.migaozn.com/b/` | `200` + 非空 body | B 端 H5 落地（商家扫码入口） |
-| `https://app.migaozn.com/w/` | `200` + 非空 body | 工人报工落地（车间入口） |
+| `https://app.migaozn.com/b/report/` | `200` + 非空 body | 工人报工落地（车间入口） |
 
 **刻意不探**：`merchant.migaozn.com/login`（200 只证静态壳，证明力弱）；`/terminal/latest.json`
 （终端发布尚未上线 ⇒ 现在探它 = 做一个**永久红**，正是审计 P1-04「成功即红」的教训；将来接了发布
@@ -153,7 +153,7 @@ curl -s https://api.migaozn.com/api/version                       # ⇒ {"app","
 curl -s -o /dev/null -w '%{http_code}\n' https://ai-api.migaozn.com/health
 curl -s https://ai-api.migaozn.com/version                        # issue #8203 新增（{app,sha,builtAt}）
 curl -s -o /dev/null -w '%{http_code}\n' https://app.migaozn.com/b/
-curl -s -o /dev/null -w '%{http_code}\n' https://app.migaozn.com/w/
+curl -s -o /dev/null -w '%{http_code}\n' https://app.migaozn.com/b/report/
 ```
 
 > 🔴 **不要用 `https://api.migaozn.com/actuator/health` 当回滚判据**：nginx 把 actuator 面整段屏蔽

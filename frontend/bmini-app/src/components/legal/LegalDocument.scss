@@ -1,0 +1,47 @@
+@use '../../styles/variables.scss' as *;
+
+.legal-page {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 40px 32px calc(64px + env(safe-area-inset-bottom));
+  background: $bg-primary;
+
+  &__title {
+    display: block;
+    margin-bottom: 16px;
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: $text-primary;
+  }
+
+  &__meta {
+    display: block;
+    margin-bottom: 28px;
+    font-size: 24px;
+    line-height: 1.7;
+    color: $text-secondary;
+  }
+
+  &__section {
+    margin-top: 28px;
+  }
+
+  &__heading {
+    display: block;
+    margin-bottom: 12px;
+    font-size: 30px;
+    font-weight: 600;
+    line-height: 1.6;
+    color: $text-primary;
+  }
+
+  &__paragraph {
+    display: block;
+    margin-bottom: 12px;
+    font-size: 28px;
+    line-height: 1.8;
+    color: $text-primary;
+    word-break: break-word;
+  }
+}

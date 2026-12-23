@@ -1,7 +1,7 @@
 # 依赖漏洞例外台账
 
 > 对象：GitHub Dependabot open alerts。每次改依赖或做季度复核时更新本文件；未登记的 runtime critical/high 不允许长期存在。
-> 最近更新：2026-12-05（issue #9600 分诊）。
+> 最近更新：2026-12-05（issue #9600 分诊；EX-002 已解决）。
 
 ## EX-001：development 区告警（113 条）按类接受
 
@@ -14,18 +14,19 @@
 | 复核 | **2027-03-05**（季度；Dependabot 自动 PR 正常滚动） |
 | 退出 | 下一次季度复核逐条重算；critical/high 若进入 runtime 链，升级为阻断项 |
 
-## EX-002：`swiper` runtime critical（1 条）
+## EX-002：`swiper` runtime critical（已解决，2026-12-05）
 
 | 字段 | 内容 |
 |---|---|
 | 包 / manifest | `swiper` @ `frontend/bmini-app/package-lock.json` |
-| 现行 / 修复 | 11.1.15（Taro 4.2.1 固定）/ 12.1.2 |
+| 现行 / 修复 | 11.1.15（Taro 4.2.1 固定）→ **12.1.2** |
 | 漏洞 | 原型污染（GHSA-hmx5-qpq5-p643，`>=6.5.1 <12.1.2`） |
-| 为什么不立即 override | `@tarojs/components` 4.2.1 直接依赖 `swiper@11.1.15`；12.x 是**跨大版本**。仓库同时有 `build:weapp` 与 `build:h5`，Taro 的 H5 Swiper 组件走该库；无兼容验证就 override 会把「安全修复」换成「组件运行时故障」 |
-| 补偿控制 | 小程序端使用原生 `<swiper>` 组件，不把用户 HTML/对象直接交给 Swiper；H5 面未接受不可信原型输入 |
-| 待验证 | Taro 是否发布兼容 swiper ≥12.1.2 的版本；或在 `build:h5` 产物中确认 swiper 未被打包 |
-| 复核 | **2026-12-19**（两周；跟随 Taro 上游） |
-| 退出 | 升级到兼容版本并通过 `build:weapp` + `build:h5`；或证明 weapp/H5 产物都不含受影响代码 |
+| 分诊时的顾虑 | `@tarojs/components` 4.2.1 直接依赖 `swiper@11.1.15`；12.x 是跨大版本。仓库同时有 `build:weapp` 与 `build:h5`，Taro 的 H5 Swiper 组件走该库；无兼容验证就 override 有组件运行时风险 |
+| 处置 | ✅ `overrides.swiper = 12.1.2`（`frontend/bmini-app/package.json`）；`npm ls swiper` = 12.1.2 overridden |
+| 验证 | ✅ `npm ci` + `npm test`（1421 passed）+ `build:h5` + `build:weapp` 全绿；`npm audit --omit=dev` 不再含 `swiper` |
+| 边界 | h5 产物仍含 Taro 的 Swiper 组件代码（12.1.2），但 bmini `src` 无 `<Swiper>` 使用；若未来引入 `<Swiper>`，需补 Taro × swiper 12 的兼容验收 |
+| 复核 | 已解决，无需复核；保留为历史记录 |
+| 退出 | 已完成（2026-12-05） |
 
 ## EX-003：runtime medium / low（5 条）
 
