@@ -50,6 +50,12 @@ AUTH_STORE = "frontend/admin-web/src/store/auth.ts"
 
 #: 冻结的「裸 fetch + Bearer」面（现取必须与它**逐项相等** —— 判据 1 用等号，不设下界）
 FROZEN_RAW_FETCH_SURFACES = (
+    "frontend/admin-web/src/app/print/[token]/page.tsx",
+    # issue #9871（打印站一次性打印页）：它**不是**商家登录态页面 —— 打印站客户端的隐藏 WebView2 打开它时
+    # 没有任何 cookie。token 来自 URL 里的一次性打印页 token：`GET /api/print/pages/<token>` 回一个
+    # **300 秒短时效** accessToken（服务端按任务创建人的角色/权限签发），本页只用它读订单/发货/工序/加工单
+    # 四个读面。所以本面的答案是「token 从打印页 token 换来的，且一次即焚、不落盘」，
+    # 不走 axios 的 refresh 拦截器（没有可刷新的会话）。
     "frontend/admin-web/src/lib/api.ts",
     # issue #8203（P0-03）：**错误上报器**（`src/lib/clientErrorReporter.ts`）。
     # 判据 1 的问句是「它的 token 从哪来」——本面的答案是**它不发 token**：

@@ -1,5 +1,4 @@
 import type { PoolLine } from './production-pool'
-
 // 通用 API 响应类型（后端统一格式：{success, data, error, requestId, timestamp}）
 export interface ApiResponse<T = unknown> {
   success: boolean
@@ -90,7 +89,7 @@ export interface User {
   /** 身份类型：employee=员工 / admin=企业管理员 / super_admin=平台超管（#5485） */
   identityType?: string
   /**
-   * 能力位（issue #5642 功能⑤）：能否唤出黄金策 —— **服务端单一真值**（`GET /api/auth/me` 下发）。
+   * 能力位（issue #5642 功能⑤）：能否唤出生意管家 —— **服务端单一真值**（`GET /api/auth/me` 下发）。
    * 🔴 前端**不得**自己判权限码：哪些码算管理员是服务端 `AdminGate` 的事，端侧只读这个布尔位
    * （⇒ 改一处即小程序端与 admin-web 两端同步）。`false` ⇒ 必须给「需要管理员授权」+ 可行动引导。
    */
@@ -103,6 +102,8 @@ export interface User {
      * 端侧**不自己判权限码**（与 `mibaoChat` 同一范式）。
      */
     aiService?: boolean
+    /** 能否作废订单（issue #10182，管理员专用）—— 服务端 `AdminGate.hasAllAdminPermissionCodes` 单一真值；端侧只消费布尔位 */
+    voidOrder?: boolean
   }
 }
 
@@ -915,13 +916,13 @@ export interface ProcessingOrder {
    * 走 `orderKindLabelOf()` 的单一真值。
    */
   order_kind?: 'processing' | 'outbound' | null
-  /** 承接方名称快照（派单时写死；事后改名不回写历史单）—— 由**智能派单**录入，作业单页不再录入/展示。 */
+  /** 承接方名称快照（派单时写死；事后改名不回写历史单）—— 由**批量派单**录入，作业单页不再录入/展示。 */
   processor?: string
   /** 外发承接方档案引用（issue #7723）：null/缺键 = 本厂自做 / 存量单。 */
   processorSupplierId?: string | null
   /** 回厂日（外发时由派单写入；任务卡「交期」读它）。 */
   expectedDeliveryDate?: string
-  status: 'generated' | 'issued' | 'in_processing' | 'completed' | 'cancelled'
+  status: 'generated' | 'issued' | 'in_processing' | 'completed' | 'outbound_completed' | 'cancelled'
   /**
    * 加工单级码的**人可读短码**（8 位，如 `7K3M9QP2`；键名**冻结**，issue #6867 设计 §11.9）
    * —— 扫码失败 / 相机权限被拒 / 手上没有扫码工具时，工人**手输它 = 扫码**（§11.7「不是可选项」）。
@@ -931,13 +932,11 @@ export interface ProcessingOrder {
    */
   short_code?: string | null
   /**
-   * 加工单二维码的**确切内容**（形如 `https://app.migaozn.com/o/7K3M9QP2`）—— 前端**不拼**、逐字用
-   * （`{base}/o/{短码}` 由服务端装配；前端自己拼 = 域名/路径段的第二份真值）。
+   * 加工单整单裁剪码的**确切内容**（形如 `https://app.migaozn.com/s/b/7K3M9QP2`）—— 前端**不拼**、逐字用
+   * （`{base}/s/b/{短码}` 由服务端装配；前端自己拼 = 域名/路径段的第二份真值）。
    *
-   * 🔴 它仍是**工人端扫码的稳定短链**（issue #6867）：缺它 ⇒ 扫码面出「无码」占位、**不回落加工单号**
-   * （回落 = 扫出来仍是纯文本、打不开任何页面，正是本单要治的病）。
-   * 🔴 它也是**加工单纸面左上角**那张码的唯一取值（issue #7891，2026-10-27 由销售单迁入；此前
-   * 一段时间的「纸面不印 QR」口径已被该次迁移取代）—— 纸面**逐字**用它，缺它整块不出现。
+   * 🔴 issue #10453 起，成品帘加工单纸面左上角印它（路径在微信已配置的 `/s/` 前缀下，
+   * 扫进小程序批量裁剪页）；面料单 / 缺它 ⇒ 纸面不画假码。旧 `/o/` 路由保留作浏览器兼容。
    */
   scan_url?: string | null
   items?: ProcessingOrderItem[]
@@ -997,7 +996,6 @@ export interface ProcessingOrderUpdateParams {
 /** 工序实例（加工单 × 部位 × 工序；应做数量由算料引擎给出，报工只确认） */
 export interface ProductionOperation {
   id: string
-  seq?: number
   /**
    * ⚠️ **工人端快照名**（变体名，如 `精裁-布`）：其它消费者仍要读它 ⇒ 保留；
    * **web 界面不得直接渲染该键**（issue #4621）—— 界面用 `operationDisplayName()`
@@ -1010,7 +1008,7 @@ export interface ProductionOperation {
   position?: string | null
   /** 工序分组：裁剪 / 车位 / 后道 / 其他 */
   group?: string | null
-  /** 单位：米/套/件/个/折 */
+  /** 单位：提供米/幅/卷（面料单 卷·米、成品帘 幅；存量兼容 套/件/个/折/孔） */
   unit?: string | null
   /** 应做数量 */
   qty?: number
@@ -1045,8 +1043,8 @@ export interface ProductionOperation {
    * 报工三态数量（issue #7140，**只加不改**）：合格 / 返工 / 报废。
    *
    * 🔴 返工 / 报废**既不推进进度也不计件**（既有口径，一字未改）—— 但它们是**质量读数**：
-   * 加这三个键之前它们只出现在黄金策的 agent 读面（`GET /api/admin/agent/production/worklog`）
-   * ⇒ 商家在观星台的生产明细上**看不到**（前端 0 消费者）。缺报工 ⇒ `0`（「没有这一笔」是真事实）。
+   * 加这三个键之前它们只出现在生意管家的 agent 读面（`GET /api/admin/agent/production/worklog`）
+   * ⇒ 商家在生意管家的生产明细上**看不到**（前端 0 消费者）。缺报工 ⇒ `0`（「没有这一笔」是真事实）。
    */
   qualified_qty?: number
   rework_qty?: number
@@ -1056,10 +1054,10 @@ export interface ProductionOperation {
    * 后端已去重、按首次报工时间升序、只取 `work_type='normal'`、空名折「未署名」；
    * 无报工 = 空数组 ⇒ 表格渲染「—」。**商家侧**生产明细专用，不得进顾客面卡片。
    */
-  workers?: string[]
+  workers?: string[]; reported_at?: string | null // 报工时间：最近一次 normal 报工 createdAt（ISO-8601）；无报工 null
 }
-
 /** 按部位（布帘/纱帘/帘头…）分组的工序实例 */
+
 export interface ProductionPosition {
   position_name?: string | null
   /**
@@ -1088,6 +1086,8 @@ export interface ProductionPosition {
   part_short_code?: string | null
   /** 该部位二维码的**确切内容**（如 `https://app.migaozn.com/s/7K3M9QP2`）—— 前端**不拼**，逐字用 */
   scan_url?: string | null
+  /** 专属件码（V260 / #10438）：键恒在（无专属件 = 空数组）；专属唛不得回落成品唛码 */
+  option_codes?: Array<{ label?: string | null; part_token?: string | null; part_short_code?: string | null; scan_url?: string | null }> | null
   /** 订单行商品名（读面按 `order_item_id` 回查订单行）：纸面/弹层标「这一张是给哪一件的」 */
   product_name?: string | null
   /** 订单行宽度（米；V63 列，读面回查；缺键不补默认值） */
@@ -1321,9 +1321,9 @@ export interface PieceworkSummary {
  * 「开了没完」（仅 C 模式）**不在本报表**。三态互斥且完备：`not_started`（从未报过工）/
  * `in_progress`（`0 < done_qty < qty`）/ `completed`（`done_qty ≥ qty`）。
  *
- * ⚠️ `stalled_hours` 的起算点是**上道完成时刻**（`predecessor.done_at`），**不是** `updated_at`
- * （后者会被任何更新污染 ⇒ 会静默给出错数，设计 §6.1 逐字点名）。`threshold_source` 恒为
- * `default`（S3 全局兜底）—— **不得**在前端把它渲染成「业务标准工时」。
+ * issue #9851：没有工序顺序，就没有「上道」；`stalled_hours` 的起算点改为**工序实例创建时刻**
+ * （`operation_created_at`）。`threshold_source` 恒为 `default`（S3 全局兜底）——
+ * **不得**在前端把它渲染成「业务标准工时」。
  */
 /**
  * 精裁输出清单的一行（issue #5693）—— 给裁床的「**裁多长（米）× 几片**」。
@@ -1413,14 +1413,13 @@ export interface StuckPointRow {
     operation_id?: string
     logical_name?: string | null
     position?: string | null
-    seq?: number | null
     unit?: string | null
     qty?: number | null
     done_qty?: number | null
     state?: string
   }
-  /** 立即前道（「上道几点完成」）—— `done_at` 是等待时长的**唯一**起算点 */
-  predecessor?: { operation_id?: string; logical_name?: string | null; seq?: number | null; done_at?: string | null }
+  /** 工序实例创建时刻（issue #9851 起为等待时长的起算点） */
+  operation_created_at?: string | null
   stalled_hours?: number | null
   threshold_hours?: number
   threshold_source?: string
@@ -1471,7 +1470,7 @@ export interface CatalogOperation {
   position?: string | null
   /** 作用域：部位级 / 套级（每樘窗一次；缺省按部位级渲染，见 `ProductionScope`） */
   scope?: ProductionScope | null
-  /** 单位：米/套/件/个/折 */
+  /** 单位：提供米/幅/卷（面料单 卷·米、成品帘 幅；存量兼容 套/件/个/折/孔） */
   unit?: string | null
   unit_price: number
   /**
@@ -1509,7 +1508,7 @@ export interface OperationsCatalog {
 }
 
 /**
- * 工艺路线模板（**具名主线 + 适用帘种 + 默认标记**，P2b / issue #4459 起的新结构）。
+ * 工艺路线模板（**具名工序集合 + 适用帘种 + 默认标记**，P2b / issue #4459 起的新结构）。
  *
  * ⚠️ 旧形态（`{curtain_type, craft, operation_count, operations}` 的「部位 × 工艺」展开快照）
  * **已随 P2b 退场**（`GET /routings` 的 javadoc 明写「前端由 P3（#4433）适配」）——
@@ -1523,7 +1522,7 @@ export interface Routing {
   is_default: boolean
   /** 适用帘种集合（取值域同 `OperationPosition.position`：布帘/纱帘/帘头） */
   positions?: string[]
-  /** 主线：**逻辑工序名**的有序序列（如 `["精裁","三边","韩褶"]`） */
+  /** 路线工序：**逻辑工序名**的集合（如 `["精裁","三边","韩褶"]`）；issue #9851 起无顺序语义 */
   mainline?: string[]
   status?: string | null
 }
@@ -1555,18 +1554,18 @@ export interface RouteSignalsResponse {
 
 /** PUT /api/admin/production/routings/{id} body —— **部分更新**：只写出现的字段（issue #4459 §1③） */
 export interface RoutingUpdateParams {
-  /** 改名**只改它**（不给 `mainline` 就不动序列） */
+  /** 改名**只改它**（不给 `mainline` 就不动工序集合） */
   name?: string
   /** 设为默认：**恰一条**（置 true 时服务端把既有默认降级）；⚠️ `false` ⇒ 422（零默认 ⇒ 建单全 fail-closed） */
   is_default?: boolean
-  /** 主线：逻辑工序名的有序序列（seq 由服务端归一为 1..N） */
+  /** 路线工序：逻辑工序名的集合（顺序无业务语义，issue #9851） */
   mainline?: string[]
   /** 适用帘种集合 */
   positions?: string[]
   status?: string
 }
 
-/** POST /api/admin/production/routings body（新建路线；初版主线可缺省，随后在编辑区排） */
+/** POST /api/admin/production/routings body（新建路线；初版路线工序可缺省，随后在编辑区添加） */
 export interface RoutingCreateParams {
   name: string
   mainline?: string[]
@@ -1576,8 +1575,7 @@ export interface RoutingCreateParams {
 }
 
 // ── 新模型只读面（issue #4500 = 母单 #4423 的 P2c，P3 #4433 的消费面）──
-// ⚠️ 两个端点都**只读**（写面留 v1b）。顺序由服务端定（Java 侧显式比较器，环境无关）——
-//    前端**不得**重排（重排会与服务端口径分叉）。
+// ⚠️ 两个端点都**只读**（写面留 v1b）。列表顺序只为展示稳定，不承载工序先后语义（issue #9851）。
 
 /**
  * 价目一行：**一道逻辑工序 = 一个单价**（issue #4937 / #4951 去部位化彻底版之后的终态）。
@@ -1787,10 +1785,6 @@ export interface RouteRule {
   action?: string | null
   /** 目标工序（逻辑名）—— issue #4643 起写面落库前归一、读面返回前同样归一（存量行兜底） */
   operation?: string | null
-  /** `insert` 的锚点工序（逻辑名）；`null` = 追加末尾 */
-  after_operation?: string | null
-  /** 规则应用顺序（`remove` 不先于 `insert` 完全由它决定）—— 顺序敏感 */
-  priority?: number | null
   status?: string | null
   /**
    * 客户单价 —— **元/套**（V77；行业口径：特殊选项按**套**收费）。
@@ -1813,7 +1807,7 @@ export interface RouteRuleCustomerPriceParams {
  *
  * 用户裁定：「只要能新增工序项就行了，并可以设置为特殊选项或者工序，也支持设置单价」。
  * ⚠️ **两本账**：这里的 `customer_unit_price` 是**对客元/套**（`production_route_rules`），
- * 与工序库 `POST /operations` 的 `unit_price`（**计件**，元/件·米·折，给工人）**互不换算**
+ * 与工序库 `POST /operations` 的 `unit_price`（**计件**，元/米·幅，给工人）**互不换算**
  * ⇒ 本 body **不带** `name` / `group_name` / `unit` / `unit_price` 那套工序字段。
  */
 export interface RouteRuleCreateParams {
@@ -1827,14 +1821,10 @@ export interface RouteRuleCreateParams {
   trigger_kind?: RouteRuleTriggerKind
   /** 触发值 —— `craft`/`processing_item` 必须**存在于对应词表**；`option` 可新建（#4389 join key 纪律） */
   trigger_value: string
-  /** 动作：`insert` 插入 / `remove` 移除；省略 = `insert`（老调用方行为不变） */
+  /** 动作：`insert` 加上 / `remove` 去掉；省略 = `insert`（老调用方行为不变） */
   action?: 'insert' | 'remove'
   /** 目标工序（**逻辑工序名**，与 `production_route_rules.operation` 逐字一致，如 `精裁`） */
   operation: string
-  /** 插入锚点（逻辑工序名）；省略 / `null` = 追加末尾（`remove` 不接受锚点） */
-  after_operation?: string | null
-  /** 规则应用顺序（越小越先）；省略 / `null` = 后端默认顺序 */
-  priority?: number | null
   /** 对客单价（**元/套**）；`null` = 未定价。**只允许 `trigger_kind='option'`**（两套账不互读） */
   customer_unit_price?: number | string | null
   /**
@@ -1868,7 +1858,6 @@ export interface RouteRuleTriggerOptions {
    */
   positions: string[]
 }
-
 
 /**
  * 路线写端点失败时的响应体（护栏理由）—— 后端**真实**信封（issue #4308「冻结补遗 ②」）：
@@ -2265,6 +2254,10 @@ export interface Order {
   statusHistory?: StatusHistory[]
   remarks?: OrderRemark[]      // 备注列表
   closeReason?: string         // 关闭原因
+  /** 订单作废标记（issue #10182）：`voidedAt` 非空 = 已作废（仅展示，不参与任何业务计算/操作） */
+  voidedAt?: string
+  voidedBy?: string
+  voidReason?: string
   remark?: string              // 兼容旧字段
   createdAt?: string
   updatedAt?: string
@@ -2735,11 +2728,8 @@ export interface CustomerSession {
 
 // ========== 系统设置类型 ==========
 
-// AI 配置
-export interface AiConfig {
-  botName: string
-  greetingTemplate: string
-}
+// AI 配置（issue #9784：定义拆到 `./ai-config`，本文件只 re-export —— 冻结行数只许下降）
+export type { AiConfig } from './ai-config'
 
 // 系统设置
 // #3103: notificationEmail 为僵尸字段（站内信无需邮箱，后端无邮件消费逻辑），已从类型移除
@@ -2747,6 +2737,11 @@ export interface SystemSettings {
   companyName: string
   logo?: string
   notificationEnabled: boolean
+  /**
+   * 启用批量派单（issue #10026）：默认关闭。
+   * 关闭 ⇒ 订单创建后直接下发加工（跳过批量派单）；开启 ⇒ 订单进入批量派单流程。
+   */
+  batchDispatchEnabled?: boolean
   /**
    * 企业编码（issue #5485）：员工登录标识 `用户名@企业编码` 的后半段。
    *
@@ -2769,6 +2764,8 @@ export interface SystemSettings {
 export interface PaymentQrcode {
   paymentType?: string
   imageUrl?: string
+  /** 服务端内联的图片 data URL（issue #10169：纸面 / 截图直接用，不依赖 OSS CORS）；取不到则缺席 */
+  imageDataUrl?: string
   payeeName?: string
   remark?: string
   status?: string
@@ -3349,14 +3346,16 @@ export interface WorkerProfile {
    */
   workerPages?: string[] | null
   /**
-   * 绑定的**逻辑工序**（issue #7749）：`null` / 缺省 = 不设工序（出入库/仓库等岗位；生产工人留空则扫码后自己选）。
-   * 绑定后工人扫码即自动选中这道工序、直接报工（工人屏不再出选择器）。
+   * 绑定的**逻辑工序集合**（V235 / issue #9822；单值口径 #7749 的扩展）。
+   * `null`/缺省/空数组 = 不设工序（出入库/仓库岗位；生产工人留空则自己选）；顺序 = 勾选顺序，恰 1 道自动选中、≥2 道只在这几道里选（多道都有活时由工人选）。
    */
+  workerOperations?: string[] | null
+  /** 兼容期单值字段（v1）：**仅在恰好 1 道时**下发；新代码读 `workerOperations`。 */
   workerOperation?: string | null
   /**
    * 工人**岗位**（issue #8337）：裁剪 / 车位 / 仓管 / 发货；`null` / 缺省 = 未设岗位
    * （菜单沿用逐人勾选 / 全部页面）。岗位**不是权限码** —— 只决定默认菜单取哪一组；
-   * 改岗位 ⇒ 服务端按岗位重新带出默认菜单（管理员之后仍可逐人微调，最多 3 项）。
+   * 改岗位 ⇒ 服务端按岗位重新带出默认菜单（管理员之后仍可逐人微调，无项数上限）。
    */
   workerPosition?: string | null
   createdAt?: string
@@ -3369,18 +3368,18 @@ export interface WorkerFormData {
   pin: string
   /** 工人端页面收窄（issue #6788）：`null` / 缺省 = 全部页面（默认，零回归）。 */
   workerPages?: string[] | null
-  /** 绑定的逻辑工序（issue #7749）：`null` / 缺省 = 不设工序（出入库/仓库等岗位；生产工人留空则扫码后自己选）。 */
-  workerOperation?: string | null
+  /** 绑定的逻辑工序集合（V235 / issue #9822）：`null` / 缺省 / `[]` = 不设工序（合法终态）。 */
+  workerOperations?: string[] | null
   /**
    * 工人**岗位**（issue #8337）：给了岗位又没给 `workerPages` ⇒ 服务端按岗位带出默认菜单；
-   * 同时给了 `workerPages` ⇒ 以显式集合为准（管理员可覆盖，仍受 3 项上限）。
+   * 同时给了 `workerPages` ⇒ 以显式集合为准（管理员可覆盖岗位默认，无项数上限）。
    */
   workerPosition?: string | null
 }
 
 /** 可绑定的逻辑工序目录项（`GET /api/admin/workers/operations`，issue #7749）。 */
 export interface WorkerOperationOption {
-  /** 逻辑工序名（写入 `users.worker_operation` 的值，如「韩褶」） */
+  /** 逻辑工序名（写入 `users.worker_operations` 数组的元素，如「韩褶」） */
   name: string
   /** 车间工位分组（裁剪 / 车位 / 后道 / 其他） */
   group: string
@@ -3402,7 +3401,10 @@ export interface EmployeeListParams extends PageParams {
 // 员工表单数据
 export interface EmployeeFormData {
   name: string
-  /** ⚠️ 手机号**仍是必填**（后端校验，issue #5485 未放开）——登录走账号密码，手机号仍用于档案/通知 */
+  /**
+   * 手机号（**选填**，2026-12-14 用户裁定放开）——登录走「用户名@企业编码 + 密码」，
+   * 手机号只是档案/通知字段；空串 = 未填写（后端落 NULL）。
+   */
   phone: string
   position: string
   /** RBAC 角色码（admin/operator/product_manager/自定义角色）；此前 UI 不传导致新建员工恒为 operator */
@@ -4148,7 +4150,7 @@ export interface BatchCandidates {
   candidates: BatchCandidate[]
 }
 
-// ========== 智能派单 / 池化派单（issue #5177，消费 #5169 已交付的三个端点）==========
+// ========== 批量派单 / 池化派单（issue #5177，消费 #5169 已交付的三个端点）==========
 
 /** 池内一行（`PoolLine`）见 `./production-pool`：本文件是冻结文件、只许向下（issue #8166 / #7091）。 */
 export type { PoolLine } from './production-pool'
@@ -4181,7 +4183,7 @@ export interface PoolGroup {
 }
 
 /**
- * 智能派单读面（`GET /api/admin/production/pool`）。
+ * 批量派单读面（`GET /api/admin/production/pool`）。
  *
  * ⚠️ 后端 Jackson `non_null` ⇒ `warnings` / `urgentLines` 等键在「无内容」时**可能缺席**，
  * 消费方一律用 `?? []` 兜底（不要假设键存在）。
@@ -4248,7 +4250,7 @@ export interface SavingSavedGroup {
    */
   materialKey: string
   /**
-   * 「物料」列的**展示名**（`商品名 × 颜色/门幅`，服务端组装 · issue #6535；与智能派单的
+   * 「物料」列的**展示名**（`商品名 × 颜色/门幅`，服务端组装 · issue #6535；与批量派单的
    * `PoolGroup.materialLabel` **同源**）。
    * 🔴 前端**不得**自己拼（那是第二份会漂的口径）；也**不得**退回 `materialKey`（内部标识上屏）。
    */
@@ -4448,7 +4450,7 @@ export interface PoolDispatchResult {
    * 要在界面上显示**单号**必须自己从看板数据里按 `orderId → orderNo` 映射（纯展示映射，不重算）。
    * 红证：把这里写成 `orderId`/`orderNo` ⇒ 服务端根本没这两个键 ⇒ 结果行渲染成空白，
    * 而 vitest 桩（`ok(data: unknown)`）不校验形状 ⇒ **判据被自己的文案喂绿**（已修：
-   * 两个智能派单测试的桩都改成显式 `PoolDispatchResult[]` 注解，形状错了 tsc 就红）。
+   * 两个批量派单测试的桩都改成显式 `PoolDispatchResult[]` 注解，形状错了 tsc 就红）。
    */
   orderRef: string
   processingOrderNo?: string | null
@@ -4658,10 +4660,8 @@ export interface WorkerPageCatalogResponse {
   positions?: string[]
   /** 岗位 → 一句说明（「仓管：拍照入库 + 补打入库标签 + 库存修正」）。 */
   position_labels?: Record<string, string>
-  /** 岗位 → 默认菜单（键在闭词表内；每组 ≤ `max_pages_per_worker`）。 */
+  /** 岗位 → 默认菜单（键在闭词表内；每组 = 该岗位的默认菜单，不是上限）。 */
   position_defaults?: Record<string, string[]>
-  /** 每工人首屏最多几项（issue #8337；写侧超限 ⇒ 422 具名拒错）。 */
-  max_pages_per_worker?: number
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

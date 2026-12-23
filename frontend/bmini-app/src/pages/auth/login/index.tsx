@@ -9,6 +9,7 @@ import AuthDiagPanel, { shouldShowAuthDiag } from '../../../components/auth/Auth
 import { workerLogin } from '../../../services/workerService'
 import { WORKER_HOME_ROUTE } from '../../../utils/inbound/gaps'
 import { reportReturnUrl, takeReportReturn } from '../../../utils/reportEntry'
+import { PRIVACY_POLICY_ROUTE, USER_AGREEMENT_ROUTE } from '../../../utils/legal'
 import './index.scss'
 
 /**
@@ -94,6 +95,16 @@ export default function LoginPage() {
   const [workerSubmitting, setWorkerSubmitting] = useState(false)
   const [workerError, setWorkerError] = useState('')
 
+  // 审核要求（2026-12-18）：协议必须由用户主动阅读并勾选同意，默认不勾选；
+  // 未勾选时不得收集/提交任何登录信息（三个入口 + 获取验证码共用这一道闸）。
+  const [agreed, setAgreed] = useState(false)
+
+  const requireAgreement = useCallback(() => {
+    if (agreed) return true
+    Taro.showToast({ title: '请先阅读并同意《用户服务协议》和《隐私政策》', icon: 'none' })
+    return false
+  }, [agreed])
+
   // 冷却计时：到点自动解锁「获取验证码」
   useEffect(() => {
     if (countdown <= 0) return
@@ -130,6 +141,7 @@ export default function LoginPage() {
       Taro.showToast({ title: '请输入密码', icon: 'none' })
       return
     }
+    if (!requireAgreement()) return
 
     // 两格拼回**既有**标识（单 `@`）：租户仍只由服务端按企业编码解析，前端不解析租户（#5485 I1）
     const success = await employeeLoginAction(`${username}@${tenantCode}`, password)
@@ -139,7 +151,7 @@ export default function LoginPage() {
     rememberAccount('employee', username)
     rememberTenantCode('employee', tenantCode)
     afterLoginSuccess()
-  }, [employeeUsername, employeeTenantCode, password, isLoading, employeeLoginAction, afterLoginSuccess])
+  }, [employeeUsername, employeeTenantCode, password, isLoading, employeeLoginAction, afterLoginSuccess, requireAgreement])
 
   /** 管理员登录：手机号 + 验证码（角色门禁在服务端，非管理员由服务端回文案） */
   const handleAdminLogin = useCallback(async () => {
@@ -148,13 +160,14 @@ export default function LoginPage() {
       Taro.showToast({ title: '请输入手机号和验证码', icon: 'none' })
       return
     }
+    if (!requireAgreement()) return
 
     const success = await smsLoginAction(phone.trim(), code.trim())
     if (!success) return
     // 只记手机号（账号名）；**验证码绝不落盘**（issue #6478 的红线）
     rememberAccount('admin', phone.trim())
     afterLoginSuccess()
-  }, [phone, code, isLoading, smsLoginAction, afterLoginSuccess])
+  }, [phone, code, isLoading, smsLoginAction, afterLoginSuccess, requireAgreement])
 
   /** 获取验证码：只挡空输入（格式/频控/是否注册由服务端判），成功后进入本地冷却 */
   const handleSendCode = useCallback(async () => {
@@ -164,6 +177,7 @@ export default function LoginPage() {
       Taro.showToast({ title: '请先输入手机号', icon: 'none' })
       return
     }
+    if (!requireAgreement()) return
 
     setSendingCode(true)
     const result = await sendSmsCode(value)
@@ -175,7 +189,7 @@ export default function LoginPage() {
     }
     setCountdown(CODE_COUNTDOWN_SECONDS)
     Taro.showToast({ title: '验证码已发送', icon: 'none' })
-  }, [phone, sendingCode, countdown])
+  }, [phone, sendingCode, countdown, requireAgreement])
 
   /**
    * 工人登录（issue #6467）：工号 + PIN（可选「设备标签」）→ **既有** `workerLogin`
@@ -197,6 +211,7 @@ export default function LoginPage() {
       Taro.showToast({ title: '请输入企业编码（向商家索取）', icon: 'none' })
       return
     }
+    if (!requireAgreement()) return
     setWorkerSubmitting(true)
     setWorkerError('')
     try {
@@ -220,7 +235,7 @@ export default function LoginPage() {
     } finally {
       setWorkerSubmitting(false)
     }
-  }, [workerNo, pin, deviceLabel, workerEnterpriseCode, workerSubmitting])
+  }, [workerNo, pin, deviceLabel, workerEnterpriseCode, workerSubmitting, requireAgreement])
 
   /** 三个入口各自的提交：三条身份链，互不共用表单也不共用动作 */
   const handleSubmit =
@@ -228,26 +243,6 @@ export default function LoginPage() {
 
   /** 提交中（工人入口用本地 in-flight 标记；商家两个入口用 store 的 isLoading） */
   const submitting = tab === 'worker' ? workerSubmitting : isLoading
-
-  // 服务条款
-  const handleTerms = useCallback(() => {
-    Taro.showModal({
-      title: '服务条款',
-      content: '本应用面向生意管家平台商家员工，使用即表示同意平台服务条款。',
-      showCancel: false,
-      confirmText: '我知道了',
-    })
-  }, [])
-
-  // 隐私协议
-  const handlePrivacy = useCallback(() => {
-    Taro.showModal({
-      title: '隐私协议',
-      content: '本应用仅使用您的账号信息完成登录校验，账号信息将严格保密。',
-      showCancel: false,
-      confirmText: '我知道了',
-    })
-  }, [])
 
   return (
     <View className='login-page'>
@@ -435,22 +430,42 @@ export default function LoginPage() {
         <Button
           className={`login-btn ${submitting ? 'login-btn--loading' : ''}`}
           loading={submitting}
-          disabled={submitting}
+          disabled={submitting ? true : undefined}
           onClick={handleSubmit}
         >
           {submitting ? '登录中...' : '登录'}
         </Button>
 
+        {/* 协议同意（审核要求 2026-12-18）：默认不勾选，必须由用户主动选择；
+            不得再用「登录即表示同意」这种默认同意的表达。协议链接打开独立全文页。 */}
         <View className='login-agreement'>
-          <Text className='login-agreement__text'>
-            登录即表示您同意
+          <View
+            className={`login-agreement__check ${agreed ? 'login-agreement__check--checked' : ''}`}
+            role='checkbox'
+            aria-checked={agreed}
+            data-testid='login-agreement-checkbox'
+            onClick={() => setAgreed((value) => !value)}
+          >
+            <Text className='login-agreement__check-mark'>{agreed ? '✓' : ''}</Text>
+          </View>
+          <Text
+            className='login-agreement__text'
+            onClick={() => setAgreed((value) => !value)}
+          >
+            我已阅读并同意
           </Text>
-          <Text className='login-agreement__link' onClick={handleTerms}>
-            《服务条款》
+          <Text
+            className='login-agreement__link'
+            onClick={() => Taro.navigateTo({ url: USER_AGREEMENT_ROUTE })}
+          >
+            《用户服务协议》
           </Text>
           <Text className='login-agreement__text'>和</Text>
-          <Text className='login-agreement__link' onClick={handlePrivacy}>
-            《隐私协议》
+          <Text
+            className='login-agreement__link'
+            onClick={() => Taro.navigateTo({ url: PRIVACY_POLICY_ROUTE })}
+          >
+            《隐私政策》
           </Text>
         </View>
       </View>

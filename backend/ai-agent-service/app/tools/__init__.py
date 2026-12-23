@@ -7,7 +7,7 @@ Agent 可调用的工具（Tool）门面：基础设施 + 注册器 + 全部已�
 所有 Tool 通过 HTTP API 调用 admin-api，不直接操作数据库（见 docs/TOOL_API_SPEC.md）。
 
 知识库域：知识卡片检索（KnowledgeSearchTool）已启用——LLM WIKI 板块替代旧 RAG
-（issue #3051），双端接线（黄金策 #3059 / 米宝 #3077）；KnowledgeManageTool（写侧）
+（issue #3051），双端接线（生意管家 #3059 / 米宝 #3077）；KnowledgeManageTool（写侧）
 不注册——知识管理在 admin-web 后台操作，不经 Agent（见 tools/registry.py）。
 """
 
@@ -41,6 +41,7 @@ from app.tools.product_image_generate import ProductImageGenerateTool
 from app.tools.knowledge_search import KnowledgeSearchTool
 from app.tools.order_query import OrderQueryTool
 from app.tools.customer_order_query import CustomerOrderQueryTool
+from app.tools.customer_order_cancel import CustomerOrderCancelTool
 # 收货地址查询已收敛为 customer_order_query 的 recent_address（issue #8726，等价变换）
 from app.tools.order_manage import OrderManageTool
 from app.tools.order_create import OrderCreateTool
@@ -102,7 +103,7 @@ __all__ = [
     # Tool 实现（= create_default_registry() 注册的全部类）
     "ProductSearchTool", "ProductDetailTool", "MarketingPosterTool",
     "ProductImageGenerateTool", "KnowledgeSearchTool", "OrderQueryTool",
-    "CustomerOrderQueryTool", "OrderManageTool",
+    "CustomerOrderQueryTool", "CustomerOrderCancelTool", "OrderManageTool",
     "OrderCreateTool", "ProductManageTool", "InventoryManageTool",
     "ProcessingOrderGenerateTool", "ProcessingOrderQueryTool",
     "ProcessingOrderUpdateTool",

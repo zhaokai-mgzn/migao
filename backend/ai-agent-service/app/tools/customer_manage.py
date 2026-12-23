@@ -18,6 +18,7 @@ from app.briefing.customer_value import (
 )
 from app.briefing.proactive import INCOMPLETE, NOT_WIRED, WIRED
 from app.tools.base import (
+    permission_granted,
     admin_api_failure,
     BaseTool,
     permission_denied,
@@ -46,7 +47,7 @@ PROFILE_VIEW_ENDPOINT = "/api/admin/customers/profile-view"
 #: 端点字面量按本仓风格留在**调用点**（静态归属机具只认调用点的字符串字面量）；常量与调用点
 #: 字面量的一致性由单测机械钉住。权限码逐条对齐（`CustomerController` / `OrderController` /
 #: `AfterSalesController` 的 `@RequirePermission`）：
-#: 客户 `customer:view`、订单 `order:list`、售后 `after_sales:view`。
+#: 客户 `customer:view`、订单 `order:view`、售后 `after_sales:view`。
 VALUE_VIEW_CUSTOMERS_ENDPOINT = "/api/admin/customers"
 VALUE_VIEW_ORDERS_ENDPOINT = "/api/admin/orders"
 VALUE_VIEW_AFTER_SALES_ENDPOINT = "/api/admin/after-sales"
@@ -138,7 +139,7 @@ class CustomerManageTool(BaseTool):
         "⚠️ 卡面值必须与你随后传给本工具的 data **同一份**（服务端不会重算）。"
         "【反例】建档 / 打标签 / 删标签 / 删客户**不在本工具能力内**——如实说明并引导用户到后台「客户列表」页面操作。"
         "【口径】value_view 依赖**三条既有只读端点**（客户 / 订单 / 售后）⇒ 需要同时持有 "
-        "customer:view、order:list、after_sales:view 三个权限码；缺哪个会**点名**说清。"
+        "customer:view、order:view、after_sales:view 三个权限码；缺哪个会**点名**说清。"
         "该视图里「未接线」的字段（欠款 / 客单价 / 最近活跃天数）在既有端点里**根本没有来源**"
         "⇒ 一律为「未知」，**不是 0 元、不是「从未发生」**。"
         "【标注】WRITE — update 需确认；五个查询 action 免确认"
@@ -147,9 +148,9 @@ class CustomerManageTool(BaseTool):
     # 权限码（admin-api 目录）：issue #5246 起 `CustomerController` 的读面 `customer:view`、
     # 写面（改客户 `PUT /api/admin/customers/{id}`）`customer:create`。
     # 粗筛取两码并集（任一命中即可进入工具），**action 级复检**在 execute 内按端点注解收严
-    # （防止仅持读码的岗位借黄金策改客户资料）。不用 allowed_roles —— 手写角色白名单
+    # （防止仅持读码的岗位借生意管家改客户资料）。不用 allowed_roles —— 手写角色白名单
     # 会与目录漂移（#4106 F4）。
-    required_permissions = ["customer:view", "customer:create"]
+    required_permissions = ["customer:view", "customer:manage"]
 
     read_only = False
     read_only_actions = READ_ONLY_ACTIONS  # 五个查询 action 免确认拦截
@@ -234,9 +235,9 @@ class CustomerManageTool(BaseTool):
 
         # 细粒度权限（与 `CustomerController` 的 `@RequirePermission` 逐端点对齐）：
         # 查询类 action 要 customer:view，写 action（update）要 customer:create
-        # （`PUT /api/admin/customers/{id}` 生效码）。防的是「只持读码的岗位」借黄金策改客户资料。
-        required = "customer:view" if action in self.read_only_actions else "customer:create"
-        if "*" not in (context.permissions or []) and required not in (context.permissions or []):
+        # （`PUT /api/admin/customers/{id}` 生效码）。防的是「只持读码的岗位」借生意管家改客户资料。
+        required = "customer:view" if action in self.read_only_actions else "customer:manage"
+        if not permission_granted(context.permissions or [], required):
             return permission_denied(
                 message=f"您没有权限执行该客户操作（缺少权限：{required}）",
                 suggestion=(
@@ -333,7 +334,7 @@ class CustomerManageTool(BaseTool):
             customers.append({
                 "id": record.get("id"),
                 # 生产回归修复：admin-api 客户数据无 name 字段（存 wechatNickname/nickname），
-                # 旧实现只读 name → 黄金策显示"姓名字段都为空"。逐级回退。
+                # 旧实现只读 name → 生意管家显示"姓名字段都为空"。逐级回退。
                 "name": record.get("name")
                         or record.get("wechatNickname")
                         or record.get("nickname")
@@ -688,7 +689,7 @@ class CustomerManageTool(BaseTool):
         # 写成模块常量会让本工具被判成「无 admin-api 调用点」⇒ 权限对账判据一起红）。
         endpoints = (
             ("customers", VALUE_VIEW_CUSTOMERS_ENDPOINT, "customer:view"),
-            ("orders", VALUE_VIEW_ORDERS_ENDPOINT, "order:list"),
+            ("orders", VALUE_VIEW_ORDERS_ENDPOINT, "order:view"),
             ("after_sales", VALUE_VIEW_AFTER_SALES_ENDPOINT, "after_sales:view"),
         )
         fetched = await asyncio.gather(
@@ -710,7 +711,7 @@ class CustomerManageTool(BaseTool):
                 error="cross_domain_fetch_failed",
                 message=("客户价值视图取数失败 —— 该视图跨三条只读端点，缺任一面都无法出结论"
                          f"（fail-closed）：{detail}"),
-                suggestion=("请确认当前账号同时具备 customer:view / order:list / after_sales:view "
+                suggestion=("请确认当前账号同时具备 customer:view / order:view / after_sales:view "
                             "三个权限码；若只是临时故障请稍后重试，也可先用 customer_manage 的 list "
                             "查看客户列表"),
             )

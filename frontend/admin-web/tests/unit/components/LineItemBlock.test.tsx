@@ -37,6 +37,7 @@ function props(overrides: Partial<BlockProps> = {}): BlockProps {
     onChangePlanOverrides: vi.fn(),
     onDerivedOptionDecision: vi.fn(),
     onProcessingFeeOverrideChange: vi.fn(),
+    onChangeProcessingFeeManualRows: vi.fn(),
     onRecommendedDecision: vi.fn(),
     onChangeRemark: vi.fn(),
     onChangeInstallRoom: vi.fn(),

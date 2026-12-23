@@ -20,7 +20,7 @@ import static org.mockito.Mockito.when;
 /**
  * 人工会话结束 ⇒ 微信客服联动 endHumanSession（issue #9198 = 母单 #9194 子项 5）。
  *
- * <p>口径：只对**人工中（state=2）**的当前段联动；非微信客服会话**零动作**；
+ * <p>口径：只对**人工中（state=3）**的当前段联动；非微信客服会话**零动作**；
  * 联动失败**绝不**冒泡（主流程的 ended 已经提交，失败只留日志）。</p>
  */
 class KfSessionEndListenerTest {

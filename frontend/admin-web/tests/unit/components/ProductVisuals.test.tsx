@@ -10,11 +10,11 @@ import {
 } from '@/components/corporate/ProductVisuals'
 
 describe('ProductVisuals（官网产品界面示意）', () => {
-  it('工作台示意：经营模块 + 黄金策问答 + 界面示意', () => {
+  it('工作台示意：经营模块 + 生意管家问答 + 界面示意', () => {
     render(<WorkbenchMock />)
     expect(screen.getByText('生意管家 · 工作台')).toBeInTheDocument()
     expect(screen.getByText('界面示意')).toBeInTheDocument()
-    for (const label of ['订单进度', '生产报工', '批次库存', '待处理事项', '订单趋势', '黄金策']) {
+    for (const label of ['订单进度', '生产报工', '批次库存', '待处理事项', '订单趋势', '生意管家']) {
       expect(screen.getAllByText(label).length).toBeGreaterThanOrEqual(1)
     }
   })

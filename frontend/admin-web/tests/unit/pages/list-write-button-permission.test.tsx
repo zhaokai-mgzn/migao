@@ -104,6 +104,7 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@/components/orders', () => ({
   OrderTable: () => <div data-testid="order-table" />,
   CloseOrderModal: () => null,
+  VoidOrderModal: () => null,
   RemarkModal: () => null,
   RefundOrderModal: () => null,
 }))

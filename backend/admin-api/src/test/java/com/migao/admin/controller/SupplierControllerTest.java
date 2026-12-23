@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>守三件**不会自己报错**的事：
  * <ol>
  *   <li><b>路由</b>：三条端点的动词 + 路径逐字（前端 `supplierApi` 与菜单锚点都按这个路径）；
- *   <li><b>权限码</b>：读 = `supplier:view`、写 = `inbound:create` —— 与菜单节点码 / RBAC 清单
+ *   <li><b>权限码</b>：读 = `supplier:view`、写 = `inbound:manage` —— 与菜单节点码 / RBAC 清单
  *       / `AUTHORIZATION_CENSUS` 逐字同码（不新造 `supplier:*`，否则菜单对所有人不可见）；</li>
  *   <li><b>归属认定</b>：`PUT /{id}` 必须标 `@TenantOwnedResource("supplier")`（#6158/#6167），
  *       读端点**不该**标（没有 id 归属可言）。</li>
@@ -58,11 +58,11 @@ class SupplierControllerTest {
     }
 
     @Test
-    @DisplayName("权限码：读面 supplier:view / 写面 inbound:create（与菜单节点码、RBAC 清单逐字同码）")
+    @DisplayName("权限码：读面 supplier:view / 写面 inbound:manage（与菜单节点码、RBAC 清单逐字同码）")
     void permissionCodesAreTheInboundOnes() {
         assertThat(permissionOf(method("list"))).isEqualTo("supplier:view");
-        assertThat(permissionOf(method("create"))).isEqualTo("inbound:create");
-        assertThat(permissionOf(method("update"))).isEqualTo("inbound:create");
+        assertThat(permissionOf(method("create"))).isEqualTo("inbound:manage");
+        assertThat(permissionOf(method("update"))).isEqualTo("inbound:manage");
     }
 
     @Test

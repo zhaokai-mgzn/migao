@@ -220,7 +220,7 @@ export const SALES_FORM_LABEL: Record<string, string> = {
 /**
  * 一条条件的**人话**（issue #4650 阶段 1）。
  *
- * 商家看到的不是「触发类型 / 动作 / 目标工序 / 插入锚点」，而是**这道工序在什么情况下做**；
+ * 商家看到的不是「触发类型 / 动作 / 目标工序」，而是**这道工序在什么情况下做**；
  * 目标工序由**所在抽屉 / 所在规则行**表达 ⇒ 话里不重复工序名。
  * 🔴 **部位限定要说出来（issue #4962）**：任何带 `position` 的规则都要把这一维说进人话
  * （`trigger_kind === 'position'` 时 `trigger_value` 与 `position` 是同一把值 ⇒ 只说一遍）。
@@ -235,9 +235,7 @@ export const conditionText = (rule: import('@/types').RouteRule) => {
   const triggerClause = rule.trigger_kind === 'position' ? '' : `${kind} = ${value}`
   const when = [positionClause, triggerClause].filter(Boolean).join('、') || `${kind} = ${value}`
   if (rule.action === 'remove') return `${when} 时不做`
-  return rule.after_operation
-    ? `${when} 时插入（在「${rule.after_operation}」之后）`
-    : `${when} 时插入（追加到末尾）`
+  return `${when} 时做`
 }
 
 /**

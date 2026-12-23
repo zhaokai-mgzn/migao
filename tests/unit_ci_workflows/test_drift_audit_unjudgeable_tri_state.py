@@ -247,3 +247,54 @@ def test_report_and_process_exit_code_come_from_one_implementation(tmp_path):
     repo2 = _fixture(tmp_path / "b", {"good.yml": GOOD})
     rc2, _out2, rep2 = _audit(repo2, tmp_path / "b")
     assert rep2["summary"]["tri_state"] == rc2 == 1
+
+
+def test_heartbeat_all_unknown_ignores_self_excluded_in_denominator(tmp_path):
+    """红证：自身排除后，分母仍是 `len(scheduled)` ⇒「全部未知」永远不成立。
+
+    现象（2026-12-05 定时腿 run 47470342067）：18 个调度工作流里 `drift-audit.yml` 被
+    自身排除，其余 17 个 `gh` 全部不可达；旧判据是 `len(unknown) == len(scheduled)`
+    （17 != 18）⇒ 状态停在 `ok`，于是 `heartbeat` 名下的
+    `fixture-record.yml|never-succeeded` 被全量对账读成「已归零未删」（假红），
+    而它其实从未成功过。修法 = 分母改为**本轮真正判定的**工作流（排除自身 + pending-merge）。
+    """
+    repo = tmp_path / "repo"
+    wf = repo / ".github" / "workflows"
+    wf.mkdir(parents=True)
+    # 宿主（本仓真实形态：drift-audit.yml 自己也在调度面里，必须被排除）
+    (wf / "drift-audit.yml").write_text(
+        "name: Drift Audit\n"
+        "on:\n  schedule:\n    - cron: '17 21 * * *'\n"
+        "jobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: 'true'\n",
+        encoding="utf-8")
+    # 被判定面：`gh` 不可达（fixture 里没有它 ⇒ _gh_runs 返回 None）
+    (wf / "other.yml").write_text(
+        "name: Other\n"
+        "on:\n  schedule:\n    - cron: '7 * * * *'\n"
+        "jobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: 'true'\n",
+        encoding="utf-8")
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps({
+        "schema": "migao.drift-audit-baseline/1",
+        "policy_version": 1,
+        "entries": {"heartbeat": {"other.yml|never-succeeded": 1}},
+    }), encoding="utf-8")
+    ghfix = tmp_path / "gh-fixture.json"
+    ghfix.write_text("{}", encoding="utf-8")
+    for args in (("init", "-q", "-b", "main"), ("config", "user.email", "f@e.com"),
+                 ("config", "user.name", "f"), ("add", "-A"), ("commit", "-qm", "base")):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    out = tmp_path / "drift.json"
+    p = subprocess.run(
+        [sys.executable, str(DRIFT), "--repo", str(repo), "--base", "main",
+         "--baseline", str(baseline), "--only", "heartbeat",
+         "--gh-fixture", str(ghfix), "--host-workflow", "Drift Audit",
+         "--json", str(out), "--check", "--strict-stale", "--fail-on-unknown"],
+        capture_output=True, text=True, cwd=str(REPO_ROOT))
+    rep = json.loads(out.read_text(encoding="utf-8"))
+    hb = next(c for c in rep["checks"] if c["id"] == "heartbeat")
+    assert hb["status"] == "unknown", p.stdout + p.stderr
+    assert rep["summary"]["stale_baseline_entry"] == 0, p.stdout
+    assert rep["summary"]["stale_baseline_unverifiable"] == 1, p.stdout
+    assert p.returncode == 3, p.stdout + p.stderr
+

@@ -613,3 +613,35 @@ def test_host_workflow_wiring_guard_is_not_vacuous():
         mutate(doc)
         assert job_wiring_problems(doc), f"注入「{label}」后仍判绿 ⇒ 该判据是空断言"
     assert job_wiring_problems(base) == [], "先决条件：未变异的真文件必须合规"
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 十三、取消死锁（issue #9454）：required 检查被 CANCELLED 且**没有补跑** ⇒ auto-merge 死等
+# ══════════════════════════════════════════════════════════════════════════════
+#: 2026-12-01 实测形态：一次并发取消把必需检查标成 `CANCELLED`，之后**没有新的 run**
+#: ⇒ `gh pr checks` 只有一行 CANCELLED、PR 页面**没有任何失败横幅**、auto-merge 永远等下去。
+#: 既有判据把 `CANCELLED` 归进 `RED_CONCLUSIONS` ⇒ 判成"已变红（PR 上已有可见信号）"⇒ **放行**
+#: ⇒ 五个 PR 同时卡死而监控全绿。本组用例锁住这条新判据及其负控。
+CANCELLED_CHECK = {"__typename": "CheckRun", "name": "ci workflow helper unit tests（中后段）",
+                   "status": "COMPLETED", "conclusion": "CANCELLED"}
+
+
+def test_cancelled_required_check_with_armed_automerge_is_flagged(tmp_path):
+    """🔴 红证：**只剩** CANCELLED（无真失败）+ 已 armed + 超阈值 ⇒ 必红且点名处置。"""
+    out = run_scan(tmp_path, [pr(rollup=(CANCELLED_CHECK,))], {})
+    assert out.rc == 1, f"取消死锁必须判红（否则五个 PR 会静默卡死）：\n{out.out}"
+    assert "CANCELLED" in out.out, f"读数必须点名 `CANCELLED` 这个形态：\n{out.out}"
+    assert "run rerun" in out.out, f"读数必须给出可执行处置（重跑该 run）：\n{out.out}"
+
+
+def test_cancelled_without_armed_automerge_stays_green(tmp_path):
+    """负控：同样只有 CANCELLED，但 auto-merge **未** armed ⇒ 不判红（无人被承诺自动合并）。"""
+    out = run_scan(tmp_path, [pr(rollup=(CANCELLED_CHECK,), armed=False)], {})
+    assert out.rc == 0, f"未 armed 时不应判成死锁（那是另一族问题）：\n{out.out}"
+
+
+def test_real_failure_next_to_cancelled_still_reads_as_red(tmp_path):
+    """负控：真失败 + 取消并存 ⇒ 仍走"已变红"（PR 上有可见横幅），不得被归因成死锁。"""
+    out = run_scan(tmp_path, [pr(rollup=(CANCELLED_CHECK, RED_CHECK))], {})
+    assert out.rc == 0, f"并存真失败时应按既有「已变红」口径放行：\n{out.out}"
+    assert "run rerun" not in out.out, f"不得把真失败误归因成取消死锁：\n{out.out}"

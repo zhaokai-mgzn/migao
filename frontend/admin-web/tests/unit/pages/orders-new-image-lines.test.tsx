@@ -18,7 +18,7 @@
  * 快通道的字段来源口径由 `image-recognize.test.ts` / `agent-page-fill.test.ts` 各自钉住。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react'
 
 // Mock API —— 与 `orders-new-decoupled.test.tsx` 同一套替身（本文件再补选品要用的两个端点）
 const mockCreateOrder = vi.fn()
@@ -28,6 +28,8 @@ const mockGetProcessingItems = vi.fn()
 // 图片识别入口（#6531）：建单页与建品页同一条「识别 + 一次性推理」链路
 const mockInterpret = vi.fn()
 const mockRecognize = vi.fn()
+// 客户档案按手机号联动（#9670）
+const mockGetCustomers = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   orderApi: { createOrder: (...args: any[]) => mockCreateOrder(...args) },
@@ -36,7 +38,7 @@ vi.mock('@/lib/api', () => ({
     getProduct: (...args: any[]) => mockGetProduct(...args),
   },
   processingItemApi: { getProcessingItems: (...args: any[]) => mockGetProcessingItems(...args) },
-  customerApi: { getCustomers: () => Promise.resolve({ data: { data: { items: [], total: 0 } } }) },
+  customerApi: { getCustomers: (...args: any[]) => mockGetCustomers(...args) },
   productionApi: {
     getCraftCalcConfig: () =>
       Promise.resolve({
@@ -190,13 +192,133 @@ async function recognizeReference(reference: string) {
   })
 }
 
+/** 识别计划（可指定明细原文）—— 用于「脏条目」检索召回的**页面接线**判据（issue #9665） */
+async function recognizeItems(items: string) {
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent(PAGE_FILL_EVENT, {
+        detail: {
+          component: PAGE_FILL_COMPONENT,
+          target_type: 'order',
+          fields: [
+            { key: 'items', label: '商品明细', value: items, source: PAGE_FILL_SOURCE_RECOGNIZED, reason: null, candidates: [], note: null, note_source: null },
+            { key: 'quantity', label: '数量', value: '6米', source: PAGE_FILL_SOURCE_RECOGNIZED, reason: null, candidates: [], note: null, note_source: null },
+          ],
+        },
+      }),
+    )
+  })
+}
+
+/** 识别计划：只带一个识别到的客户手机号（#9670 客户档案联动判据） */
+async function recognizePhone(phone: string) {
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent(PAGE_FILL_EVENT, {
+        detail: {
+          component: PAGE_FILL_COMPONENT,
+          target_type: 'order',
+          fields: [
+            { key: 'customer_phone', label: '电话', value: phone, source: PAGE_FILL_SOURCE_RECOGNIZED, reason: null, candidates: [], note: null, note_source: null },
+          ],
+        },
+      }),
+    )
+  })
+}
+
+/** 识别计划（**全字段**）—— 用于「撤销本次识别」判据（#9678） */
+async function recognizeFull(overrides: Record<string, string> = {}) {
+  const values: Record<string, string> = {
+    customer_name: '张三',
+    customer_phone: '13800138000',
+    customer_address: '杭州市西湖区文三路 1 号',
+    items: '雪尼尔遮光窗帘',
+    quantity: '2套',
+    curtain_width: '2.8',
+    curtain_height: '2.6',
+    open_count: '双开',
+    style: '拼色',
+    ...overrides,
+  }
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent(PAGE_FILL_EVENT, {
+        detail: {
+          component: PAGE_FILL_COMPONENT,
+          target_type: 'order',
+          fields: Object.entries(values).map(([key, value]) => ({
+            key,
+            label: key,
+            value,
+            source: PAGE_FILL_SOURCE_RECOGNIZED,
+            reason: null,
+            candidates: [],
+            note: null,
+            note_source: null,
+          })),
+        },
+      }),
+    )
+  })
+}
+
+/** 识别计划：多行单（issue #9677）—— 行级名称 / 数量 / 帘宽 / 帘高 */
+async function recognizeRows(
+  rows: Array<{ name: string; quantity?: string; width?: string; height?: string }>,
+) {
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent(PAGE_FILL_EVENT, {
+        detail: {
+          component: PAGE_FILL_COMPONENT,
+          target_type: 'order',
+          fields: [
+            {
+              key: 'customer_name',
+              label: '客户名',
+              value: '张三',
+              source: PAGE_FILL_SOURCE_RECOGNIZED,
+              reason: null,
+              candidates: [],
+              note: null,
+              note_source: null,
+            },
+          ],
+          line_items: rows,
+        },
+      }),
+    )
+  })
+}
+
+/** 客户档案（字段口径 = `handlePickCustomer` 读的那几个；#9670） */
+const MATCHED_CUSTOMER = {
+  id: 'c1',
+  wechatNickname: '张女士',
+  phone: '13800138000',
+  defaultReceiverName: '张女士',
+  defaultReceiverPhone: '13800138000',
+  defaultReceiverAddress: '杭州市西湖区文三路 1 号',
+  defaultLogisticsType: 'express',
+  defaultLogisticsCompany: '顺丰速运',
+}
+
 const priceInputs = () => screen.queryAllByLabelText('单价 (¥/米)') as HTMLInputElement[]
+
+/** 组级「净尺寸」输入框（与 `orders-new-number-parity.test.tsx::inputOf` 同一套取法：
+ *  标签是独立 `Label`、输入框靠 `closest('div')` 找，`getByLabelText` 关联不上） */
+const sizeInput = (label: string, idx = 0) =>
+  screen.getAllByText(label).map(
+    (el) => el.closest('div')!.querySelector('input') as HTMLInputElement,
+  )[idx]
 
 describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345）', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockGetProducts.mockResolvedValue({ data: { data: { items: CATALOG, total: 1 } } })
     mockGetProduct.mockResolvedValue({ data: { data: PRODUCT_DETAIL } })
+    mockGetCustomers.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
     mockGetProcessingItems.mockResolvedValue({ data: { data: { items: [] } } })
     mockInterpret.mockResolvedValue({ data: { data: { degraded: true, fields: [] } } })
     mockRecognize.mockResolvedValue({ data: { data: { degraded: true, fields: [] } } })
@@ -222,6 +344,171 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     // 判据 4：全程不落库
     expect(mockCreateOrder).not.toHaveBeenCalled()
     expect(panel).toBeInTheDocument()
+  })
+
+  it('判据 10（#9665）：条目带房间/数量 ⇒ 按语义段查目录（命中即不补查），候选照常出', async () => {
+    mockGetProducts.mockImplementation((params: { keyword: string }) =>
+      Promise.resolve({
+        data: { data: { items: params.keyword === '雪尼尔遮光窗帘' ? CATALOG : [], total: 1 } },
+      }),
+    )
+    render(<NewOrderPage />)
+    await recognizeItems('雪尼尔遮光窗帘 客厅 6米')
+
+    await waitFor(() => expect(mockGetProducts).toHaveBeenCalled())
+    // 整条原文不做 LIKE（改前 keyword = '雪尼尔遮光窗帘 客厅 6米' ⇒ 0 命中 ⇒ 面板只剩「都不是」）
+    expect(mockGetProducts.mock.calls.map((c) => c[0].keyword)).toEqual(['雪尼尔遮光窗帘'])
+    expect(await screen.findByTestId('order-line-picker-option-0-p1')).toBeInTheDocument()
+    expect(screen.queryByTestId('order-line-picker-no-candidate-0')).toBeNull()
+  })
+
+  it('识别结果卡挂到订单页专属落点 `of-interpret-slot`（#9669）', async () => {
+    mockInterpret.mockResolvedValue({
+      data: {
+        data: {
+          component: 'page_fill',
+          target_type: 'order',
+          fields: [
+            { key: 'customer_name', label: '客户名', value: '张三', source: PAGE_FILL_SOURCE_RECOGNIZED, reason: null, candidates: [], note: null, note_source: null },
+          ],
+        },
+      },
+    })
+    render(<NewOrderPage />)
+    fireEvent.change(screen.getByTestId('image-recognize-input'), {
+      target: { files: [new File(['x'], 'order.png', { type: 'image/png' })] },
+    })
+    // #9856：选图只上传，点「生成」才出结果卡
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    await waitFor(() => expect(generate.disabled).toBe(false))
+    fireEvent.click(generate)
+
+    const card = await screen.findByTestId('form-interpret-card')
+    // 卡片必须落在订单页落点**内部**（改前没有落点 ⇒ 退回内嵌在标题行里）
+    expect(within(screen.getByTestId('of-interpret-slot')).getByTestId('form-interpret-card')).toBe(card)
+  })
+
+  it('识别到手机号且唯一命中客户档案 ⇒ 出「带入」提示；带入后收货信息与常用物流生效（#9670）', async () => {
+    mockGetCustomers.mockResolvedValue({ data: { data: { items: [MATCHED_CUSTOMER], total: 1 } } })
+    render(<NewOrderPage />)
+    await recognizePhone('13800138000')
+
+    const hint = await screen.findByTestId('orders-new-customer-match')
+    expect(hint.textContent).toContain('张女士')
+    // 按手机号查、只取前 5 条（页面口径；客户档案查询复用既有端点）
+    expect(mockGetCustomers.mock.calls[0][0]).toMatchObject({ keyword: '13800138000', page: 1, size: 5 })
+
+    fireEvent.click(screen.getByTestId('orders-new-customer-match-apply'))
+
+    expect((screen.getByPlaceholderText('请输入收货人姓名') as HTMLInputElement).value).toBe('张女士')
+    expect((screen.getByPlaceholderText('请输入详细收货地址') as HTMLInputElement).value).toBe(
+      '杭州市西湖区文三路 1 号',
+    )
+    expect((screen.getByTestId('order-logistics-type') as HTMLSelectElement).value).toBe('express')
+    expect((screen.getByTestId('order-logistics-company') as HTMLInputElement).value).toBe('顺丰速运')
+    // 带入后提示退场（不留一条已处理的常驻面）
+    expect(screen.queryByTestId('orders-new-customer-match')).toBeNull()
+  })
+
+  it('多命中 ⇒ 不提示、不猜客户（#9670）', async () => {
+    mockGetCustomers.mockResolvedValue({
+      data: { data: { items: [MATCHED_CUSTOMER, { ...MATCHED_CUSTOMER, id: 'c2' }], total: 2 } },
+    })
+    render(<NewOrderPage />)
+    await recognizePhone('13800138000')
+
+    await waitFor(() => expect(mockGetCustomers).toHaveBeenCalled())
+    expect(screen.queryByTestId('orders-new-customer-match')).toBeNull()
+  })
+
+  it('档案查询失败 ⇒ **失败可见**（不冒充「没匹配到」），识别填的字段照旧生效（#9670）', async () => {
+    mockGetCustomers.mockRejectedValue(new Error('boom'))
+    render(<NewOrderPage />)
+    await recognizePhone('13800138000')
+
+    // 读失败不许被吞成空态（本仓「读失败被吞」类级守卫）：有可见失败提示、且**没有**匹配卡片
+    expect(await screen.findByTestId('orders-new-customer-match-failed')).toBeInTheDocument()
+    expect(screen.queryByTestId('orders-new-customer-match')).toBeNull()
+    expect((screen.getByPlaceholderText('请输入 11 位手机号') as HTMLInputElement).value).toBe(
+      '13800138000',
+    )
+  })
+
+  it('撤销本次识别：清回空字段 / 撤回备注行 / 清尺寸 / 撤工艺留痕 / 去徽标（#9678）', async () => {
+    render(<NewOrderPage />)
+    // 识别前没有撤销入口
+    expect(screen.queryByTestId('order-recognize-undo')).toBeNull()
+
+    // 先选商品：尺寸行与行内工艺留痕**只在选了商品后渲染**（没有商品时组里只有「选择商品」入口）
+    fireEvent.click(await screen.findByText('点击搜索并选择商品'))
+    fireEvent.click(await screen.findByText('雪尼尔遮光窗帘'))
+    await screen.findByText('窗宽 (米)')
+
+    await recognizeFull()
+
+    expect((screen.getByPlaceholderText('请输入收货人姓名') as HTMLInputElement).value).toBe('张三')
+    expect(screen.getByTestId('recognized-marker-customerPhone')).toBeInTheDocument()
+    expect(screen.getByTestId('recognized-craft-note').textContent).toContain('打开方式')
+    expect(Number(sizeInput('窗宽 (米)').value)).toBe(2.8)
+    expect((screen.getByPlaceholderText(/可填写发货要求/) as HTMLTextAreaElement).value).toContain(
+      '[图片识别]',
+    )
+
+    fireEvent.click(screen.getByTestId('order-recognize-undo'))
+
+    expect((screen.getByPlaceholderText('请输入收货人姓名') as HTMLInputElement).value).toBe('')
+    expect((screen.getByPlaceholderText('请输入 11 位手机号') as HTMLInputElement).value).toBe('')
+    expect((screen.getByPlaceholderText('请输入详细收货地址') as HTMLInputElement).value).toBe('')
+    expect(screen.queryByTestId('recognized-marker-customerPhone')).toBeNull()
+    expect(screen.queryByTestId('recognized-craft-note')).toBeNull()
+    expect(sizeInput('窗宽 (米)').value).toBe('')
+    expect((screen.getByPlaceholderText(/可填写发货要求/) as HTMLTextAreaElement).value).toBe('')
+    // 撤销后入口退场（没有可撤销的东西）
+    expect(screen.queryByTestId('order-recognize-undo')).toBeNull()
+  })
+
+  it('撤销只回滚仍等于识别值的字段：手改过的手机号不动、徽标保留（#9678）', async () => {
+    render(<NewOrderPage />)
+    await recognizeFull()
+    fireEvent.change(screen.getByPlaceholderText('请输入 11 位手机号'), {
+      target: { value: '13900000000' },
+    })
+
+    fireEvent.click(screen.getByTestId('order-recognize-undo'))
+
+    // 手改过的值**不覆盖**（撤销不是「清空表单」），其余识别值照常回滚
+    expect((screen.getByPlaceholderText('请输入 11 位手机号') as HTMLInputElement).value).toBe(
+      '13900000000',
+    )
+    expect(screen.getByTestId('recognized-marker-customerPhone')).toBeInTheDocument()
+    expect((screen.getByPlaceholderText('请输入收货人姓名') as HTMLInputElement).value).toBe('')
+  })
+
+  it('多行单按行落值（#9677）：尺寸不预填到第一行空行，选中该行商品建行后才落值', async () => {
+    render(<NewOrderPage />)
+    // 先给第一组选商品，让尺寸行渲染（没有商品时组里只有「选择商品」入口）
+    fireEvent.click(await screen.findByText('点击搜索并选择商品'))
+    fireEvent.click(await screen.findByText('雪尼尔遮光窗帘'))
+    await screen.findByText('窗宽 (米)')
+
+    await recognizeRows([
+      { name: '雪尼尔遮光窗帘', quantity: '2', width: '2.8', height: '2.6' },
+    ])
+
+    // 行级尺寸属于**该行**：不再预填到第一行空尺寸行（改前会填成 2.8）
+    expect(sizeInput('窗宽 (米)').value).toBe('')
+
+    fireEvent.click(await screen.findByTestId('order-line-picker-option-0-p1'))
+
+    // 建出来的那一行带走行级尺寸 + 尺寸徽标
+    await waitFor(() =>
+      expect(screen.getAllByTestId('recognized-marker-curtain_width').length).toBeGreaterThan(0),
+    )
+    const widthInputs = screen
+      .getAllByText('窗宽 (米)')
+      .map((el) => el.closest('div')!.querySelector('input') as HTMLInputElement)
+    expect(widthInputs.length).toBe(2)
+    expect(Number(widthInputs[1].value)).toBe(2.8)
   })
 
   it('判据 3/6/7：选品 ⇒ 建行（带 [图片识别] 徽标 + 单价取 SKU 价）且可就地改', async () => {
@@ -313,13 +600,19 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     expect(screen.queryByTestId('order-line-picker-no-candidate-0')).toBeNull()
   })
 
-  it('订单侧入口与建品页同形（#6531）：有「补充一句（可选）」，选图走一次性推理（不调 recognize）', async () => {
+  it('订单侧入口与建品页同形（#6531/#9856）：有「补充一句（可选）」，选图只上传、点「生成」才一次性推理（不调 recognize）', async () => {
     render(<NewOrderPage />)
 
     expect(screen.getByTestId('image-recognize-hint')).toBeInTheDocument()
     fireEvent.change(screen.getByTestId('image-recognize-input'), {
       target: { files: [new File(['x'], 'order.png', { type: 'image/png' })] },
     })
+
+    // #9856：选图不自动生成；等上传落定后点「生成」
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    await waitFor(() => expect(generate.disabled).toBe(false))
+    expect(mockInterpret).not.toHaveBeenCalled()
+    fireEvent.click(generate)
 
     await waitFor(() => expect(mockInterpret).toHaveBeenCalledTimes(1))
     expect(mockInterpret.mock.calls[0][0]).toBe('order')

@@ -150,7 +150,7 @@ def _parse_interact_block_or_report(
 def _filter_products_by_reference(content: str, products: Any) -> List[Dict[str, Any]]:
     """引用对齐过滤：只保留回复文本中实际引用的商品（按 name/id 子串匹配）。
 
-    背景（issue #3009 / case PR-018）：B 端黄金策「低库存清单」等分析型查询里，
+    背景（issue #3009 / case PR-018）：B 端生意管家「低库存清单」等分析型查询里，
     LLM 用 product_search 取数据做推断并在文本中给出筛选结论；此前的卡片把
     工具原始返回全量渲染，出现「文本 5 件、卡片 20 件」的两层皮。本函数在
     LLM 文本生成后按引用过滤，未被文本提及的商品一律不渲染。

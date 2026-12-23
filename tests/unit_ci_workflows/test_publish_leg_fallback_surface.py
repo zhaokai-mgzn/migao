@@ -5,7 +5,7 @@
 
 | 事实 | 现取读数（2026-09-27，可复算） |
 |---|---|
-| 自走触发面 == {`push`} 的腿 | **2 条**：`.github/workflows/worker-h5-publish.yml` · `.github/workflows/bmini-h5-publish.yml` |
+| 自走触发面 == {`push`} 的腿 | **1 条**：`.github/workflows/bmini-h5-publish.yml`（`/w/` 发布腿已于 issue #10043 退役） |
 | 那个 `push` 真的会跑吗 | **基本不会**：最近 200 条 `push` run 覆盖 2026-09-25T09:41Z~2026-09-27T07:23Z、去重后 43 个 sha；同一窗口 `git log origin/main -40` 的 40 个 commit 里**只有 1 个**在其中 ⇒ **39/40 零 push run**（auto-merge 用 `GITHUB_TOKEN` 合并 ⇒ push run 被吞） |
 | 后果 | 合并后 `/w/` `/b/` **静默停在旧产物**（无红无告警）；两次都靠人工 `workflow_dispatch` 补，其中一次 = 2026-09-27 02:25Z 的 `/b/index.html` |
 
@@ -56,10 +56,10 @@ FALLBACK_EVENTS = frozenset({"schedule", "workflow_run"})
 # 触发面只有它 ⇒ 需要兜底（这就是要判的形状本身）。
 PUSH_ONLY = frozenset({"push"})
 # 发布 / 守护腿的冻结元组（现取 2 条）。改它必须同批改登记表 ⇒ diff 里看得见。
-PUBLISH_LEG_FILES_FROZEN = ("worker-h5-publish.yml", "bmini-h5-publish.yml")
+PUBLISH_LEG_FILES_FROZEN = ("bmini-h5-publish.yml",)
 # 2026-11-26（issue #9233）：C 端 H5 发布腿随 C 端小程序整目录删除而退场 ⇒ 冻结元组收窄（只许缩短）。
 # 登记条数上限（只许缩短）；与登记表 `frozen_max` 两处一起改才生效。
-LEGS_FROZEN = 3
+LEGS_FROZEN = 2
 #: 覆盖面登记每条必须带的键（缺一 ⇒ 红；「缺口不许匿名存在」）。
 BOUNDARY_KEYS = ("face", "reason", "recompute")
 

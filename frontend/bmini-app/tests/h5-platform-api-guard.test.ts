@@ -60,6 +60,7 @@ describe('类级守卫：小程序专有 API 必须同时给 h5 去处（issue #
     // ⇒ 进射程；调用点唯一 = `src/utils/privacy.ts`（已按 `isH5()` 分支 + 台账登记）。
     expect(Array.from(new Set(hazardous.map((u) => u.api))).sort()).toEqual([
       'createOffscreenCanvas',
+      'getMenuButtonBoundingClientRect',
       'getRecorderManager',
       'login',
       'onNeedPrivacyAuthorization',

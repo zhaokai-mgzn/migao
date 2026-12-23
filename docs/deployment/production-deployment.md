@@ -86,7 +86,7 @@ rollback.md 回滚（重新发布上一稳定版本）
 | `api.migaozn.com` | **Spring Security**（`backend/admin-api/src/main/java/com/migao/admin/security/SecurityConfig.java`） | HSTS `max-age=31536000; includeSubDomains` + `nosniff` + `X-Frame-Options: DENY` | 依赖 `backend/admin-api/src/main/resources/application.yml` 的 `server.forward-headers-strategy: native`（Tomcat RemoteIpValve；否则 nginx 终止 TLS 后应用认为请求是 http ⇒ HSTS **一个字都不发**，审计前的实际形态）。**不能选 `framework`**：它会剥离 `X-Forwarded-*` 请求头，而 `SameOriginOriginHeaderFilter` 直接读这些头 ⇒ 同源判定会翻成跨域（app 域写请求被 CORS 拦） |
 | `ai-api.migaozn.com` | **nginx**（`deploy/swas/nginx.conf` 的 ai-api server 段） | HSTS + `nosniff` | FastAPI 一个安全头都不发 |
 | `merchant.migaozn.com` / `migaozn.com` / `www` | **nginx**（admin-web server 段的 `location /`） | HSTS + `nosniff` | 含官网 `/download`；**有意不加 CSP**（Next.js App Router 内联 RSC 脚本，非 nonce 的最 CSP 会白屏） |
-| `app.migaozn.com` 的 `/`、`/w/`、`/b/`、`/b/report/`、`/terminal/` | **nginx**（各静态 location） | HSTS + `nosniff`；`/w/` 与 `/b/` 另有 **CSP** | 见下方「CSP 的刻意放宽」 |
+| `app.migaozn.com` 的 `/`、`/b/report/`、`/b/`、`/b/report/`、`/terminal/` | **nginx**（各静态 location） | HSTS + `nosniff`；`/b/report/` 与 `/b/` 另有 **CSP** | 见下方「CSP 的刻意放宽」 |
 
 **红线**：`api.migaozn.com` 的 HSTS **只能由 Spring 发** —— nginx 再补一条 ⇒ 响应里出现两个 STS 头，
 按 RFC 6797 浏览器会**整条忽略**（等于把 HSTS 关掉）。判据 = `tests/unit_ci_workflows/test_prod_security_headers.py`
@@ -105,7 +105,7 @@ rollback.md 回滚（重新发布上一稳定版本）
 ### 5.2 短链 token：**有意取舍** + 日志侧脱敏（issue #8197 P1-10）
 
 **接受的取舍（有意，不是待修）**：报工 / 入库 / 加工单三种短码把 token 放在 URL query
-（`/b/?t=<token>`、`/w/?t=<token>`，由 `WorkerShortLinkController` / `InboundLabelShortLinkController` /
+（`/b/?t=<token>`、`/b/report/?t=<token>`，由 `WorkerShortLinkController` / `InboundLabelShortLinkController` /
 `ProcessingOrderShortLinkController` 302 出来）。它同时出现在：浏览器历史、Referer、以及**任一**
 访问日志。代价面：纸上的二维码被拍照即可复用，且**改撤前一直有效**（token 不是一次性票据）。
 之所以接受：换一次性票据是**后端契约变更**（工人端 / 打印侧 / 扫码 SDK 全部要动），不在加固包内。
@@ -239,6 +239,77 @@ rollback.md 回滚（重新发布上一稳定版本）
 一侧有值 ⇒ INCOMPLETE 红 / `file:` 缺失 ⇒ 前置红且零 `up -d`）。
   **取不到 env 文件 ⇒ SKIPPED 不可判定，不判绿**（env 不入仓 ⇒ CI 里通常是 SKIPPED；在服务器上只读复核：
   `MIGAO_SWAS_ENV_DIR=/opt/migao-deploy python3 -m pytest tests/unit_ci_workflows/test_swas_container_runtime.py -q -k env_file`）。
+
+### 5.6 发货单告知短信：生产显式开启 + 模板变量契约（issue #9889 / #9895）
+
+**背景**：用户需求「成功生成发货单后给订单客户发告知短信，内容包含物流号和订单摘要信息」，
+并追加口径「**测试环境没有接入短信服务，只有生产环境接入了，这个功能只能在生产环境开启**」。
+
+**口径（三条）**：
+
+1. **缺省关闭，只有生产显式打开**：`application.yml` 里 `shipment.notice.sms.enabled` 缺省
+   `${SHIPMENT_NOTICE_SMS_ENABLED:false}` ⇒ 测试环境 / 本地**一条短信都不发、也不调用阿里云客户端**
+   （代码层还有第二道闸：AK/SK 没配时 `SmsConfig` 根本不创建短信客户端 bean）。
+2. **模板只维护一条（通用「订单进度通知」）** —— 用户 2026-12-15 裁定「能否共用一个模板，不要搞太多模板」：
+
+   - 业务通知**只报这一条**，四个槽位是**订单维度**的通用形状；将来的「已签收 / 售后进度 / 对账提醒」
+     等通知**复用同一条模板**（差异只放 `${summary}` 的文案里），**不必再走一次模板审核**；
+   - **登录验证码必须单独一条**：它的正文是「验证码为 `${code}`」，与业务通知内容形态不同，
+     混用会发出内容错误的短信，且违反「模板内容与用途一致」（阿里云[短信模板规范](https://help.aliyun.com/zh/sms/user-guide/message-template-specifications)）；
+   - ⛔ **不要把所有内容塞进一个 `${content}` 变量**：模板变量有长度上限（代码按 **35 字**截断），
+     订单号 + 运单号 + 摘要塞在一起会被截断，**物流号可能被截掉**（那正是本条通知要传达的信息）。
+
+   模板变量是契约（正文在阿里云控制台审核，变量名与个数必须一致）：
+
+   | 变量 | 内容 | 来源 |
+   |---|---|---|
+   | `${orderNo}` | 订单号 | `orders.order_no` |
+   | `${logisticsCompany}` | 承运商 | 发货单 / 物流面 |
+   | `${trackingNo}` | 物流单号 | 发货单 / 物流面 |
+   | `${summary}` | 订单摘要：首个商品名 + 项数 + 金额（≤35 字，超长截断；金额缺失**不填 0**） | 订单行 + `orders.total_amount` |
+
+3. **「没发」分三级、都可 grep**（`INCIDENT_*` 一律 incident 级）：
+
+   | 日志标记 | 级别 | 场景 | 是否影响发货 |
+   |---|---|---|---|
+   | `[发货通知] 告知短信已提交` | INFO | 正常提交到阿里云 | 否 |
+   | `INCIDENT_SHIPMENT_NOTICE_SMS_SKIPPED` | WARN | 缺模板码 / 客户手机号缺失或非法 | 否 |
+   | `INCIDENT_SHIPMENT_NOTICE_SMS_FAILED` | ERROR + 堆栈 | AK/SK/签名没配全、平台返回非 OK、网络异常 | 否（fail-soft） |
+   | `SHIPMENT_NOTICE_SKIPPED_NO_TRACKING_NO` | INFO | 「无需物流」单（无运单号）⇒ 不发 | 否 |
+
+**上线步骤（缺一不发，但都不影响发货）**：
+
+1. **阿里云报备模板**：控制台提交**一条**「订单进度通知」通用模板（**与登录验证码模板不是同一个**），
+   变量固定为上面四个。建议正文（订单维度的通用话术，发货 / 签收 / 售后都能套，审核也更容易过）：
+   `您的订单${orderNo}有新进展：${summary}。承运商${logisticsCompany}，运单号${trackingNo}。`
+   审核通过后拿到模板码 —— 以后加通知**不再新增模板**；
+2. **生产 env**：`/opt/migao-deploy/.env.admin-api` 追加
+   `SHIPMENT_NOTICE_SMS_ENABLED=true` 与 `SHIPMENT_NOTICE_SMS_TEMPLATE_CODE=<模板码>`
+   （AK/SK/签名复用既有 `ALIYUN_SMS_ACCESS_KEY_ID` / `ALIYUN_SMS_ACCESS_KEY_SECRET` / `ALIYUN_SMS_SIGN_NAME`）；
+   ⚠️ 不要写进 compose 的 `environment:`（那里优先级高于 `env_file`，写错会把真值覆盖成空串）；
+3. **走受控发布**：`./scripts/cut-release.sh`（生产只认 `release` 线）⇒ 部署 admin-api。
+
+**验证（生产，只读）**：
+
+```bash
+# ① 部署身份：容器真身的 tag 必须是期望的 sha
+docker inspect --format '{{.Config.Image}}' migao-admin-api
+# ② 开关进容器了（读容器 env，不读宿主猜测）
+docker exec migao-admin-api printenv SHIPMENT_NOTICE_SMS_ENABLED SHIPMENT_NOTICE_SMS_TEMPLATE_CODE
+# ③ 一次真实发货后看标记（正常 ⇒ INFO「告知短信已提交」；跳过/失败 ⇒ 对应 INCIDENT）
+docker logs --since 10m migao-admin-api 2>&1 | grep -E '发货通知|INCIDENT_SHIPMENT_NOTICE|SHIPMENT_NOTICE_SKIPPED_NO_TRACKING_NO'
+```
+
+**关闭 / 回滚**：把 `SHIPMENT_NOTICE_SMS_ENABLED` 改为 `false` 并重启容器即可，**不需要回滚代码**
+（缺省就是关闭 ⇒ 删掉变量同样安全）。
+
+**已知边界（有意）**：① 分批发货 ⇒ 每张真实发货单一条短信；② 「无需物流」单不发（没有物流号可告知）；
+③ `PUT /api/admin/orders/{id}/status` 直接转 `shipped` 的路径**不建发货单** ⇒ 不发（需求的锚点是「发货单生成后」）。
+
+**判据（会红）**：`backend/admin-api/src/test/java/com/migao/admin/shipment/ShipmentNoticeNotifierTest.java`
+（缺省关闭零调用 / 提交后才发 / 回滚零短信 / 无事务仍发 / 变量逐值精确 / 手机号缺失非法跳过 /
+失败不冒泡 / 无需物流留痕 / 事件 toString 不泄露手机号），行为用例见
+`.github/cases/order.yml` 的 `OR-077`。
 
 ## 6. 与测试环境的差异提醒
 

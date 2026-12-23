@@ -115,6 +115,15 @@
         "PG-098"
       ],
       "note": "issue #7860 接入：同一次「报返工」必须只改记一笔、只生成一张返工单 —— 车间戴手套连点 / 弱网重发都是真实形态。重放 = `replayFirstResult`（同键回放首次结果，不重复改记）；整笔一个事务 ⇒ 失败时占位与改记一起回滚，换键重试是合法路径。判据 = ProductionReworkServiceTest#replayDoesNotAmendTwice。"
+    },
+    {
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionCutBatchService.java",
+      "anchor": "clientRequestIdService.claim(tenantId, clientRequestId, ENDPOINT_CUT_BATCH_REPORT)",
+      "surface": "POST /api/worker/production/cut-batch/report（加工单整单批量裁剪报工）",
+      "case_ids": [
+        "PG-101"
+      ],
+      "note": "issue #10453 接入：一次提交多套裁剪项，整批占位 / 快照同事务；失败整批回滚（占位随事务回滚），同键重放不二次落账。判据 = ProductionCutBatchServiceTest#replayedRequestDoesNotApplyAgain。"
     }
   ],
   "declaring_delegates": [
@@ -156,6 +165,14 @@
       "surface": "工人发货 / 打包 / 拆包（读头并透传到 OrderShipmentService）",
       "case_ids": [
         "OR-049"
+      ]
+    },
+    {
+      "file": "backend/admin-api/src/main/java/com/migao/admin/controller/WorkerCutBatchController.java",
+      "anchor": "@RequestHeader(value = ClientRequestIdService.HEADER, required = false)",
+      "surface": "整单批量裁剪报工（读头并透传到 ProductionCutBatchService）",
+      "case_ids": [
+        "PG-101"
       ]
     }
   ],

@@ -79,11 +79,11 @@ class VisionInterpretRequest(BaseModel):
     """识别 + 一次性推理请求（issue #6367 包 P1 · 建品页表单内入口）
 
     与 `VisionRecognizeRequest` 的唯一差别是**多一句商家自己写的补充要求**（`hint`）：
-    表单内的按钮 + 一句文字输入框 ⇒ 走「上传 → 识别 → **一次**推理」，**不经过黄金策对话**。
+    表单内的按钮 + 一句文字输入框 ⇒ 走「上传 → 识别 → **一次**推理」，**不经过生意管家对话**。
 
     - `hint` **可选**、纯文本、**≤200 字**（超限 ⇒ 400，见 `app/vision/interpret.py` 的
       `HINT_MAX_CHARS`；**不静默截断**）；
-    - 推理**复用黄金策主模型**（`LLMFactory.create_skill_llm`），**不新增模型依赖 / 配置项**。
+    - 推理**复用生意管家主模型**（`LLMFactory.create_skill_llm`），**不新增模型依赖 / 配置项**。
     """
     tenant_id: int = Field(..., description="租户 ID")
     target_type: str = Field(..., description="识别 target：product（商品）/ order（订单）")
@@ -121,10 +121,15 @@ class OperationQtyPosition(BaseModel):
     """待算应做数量的单个部位（issue #4208）
 
     请求可带 `curtain_type` / `craft`（契约形状，同 admin-api 侧），但**本端点不需要**：
-    工序清单由调用方给出（真相源 = DB 工序库 #4193），数量只取决于 `operations` + `calc_info`。
+    工序清单由调用方给出（真相源 = DB 工序库 #4193），数量取决于 `operations` + `unit_by_operation`
+    + `calc_info`。
     """
     position_name: str = Field(..., description="部位名（原样回传，不参与计算）")
     operations: List[str] = Field(default_factory=list, description="该部位的工序名列表")
+    unit_by_operation: Dict[str, Optional[str]] = Field(
+        default_factory=dict,
+        description="工序名 → 库内单位（issue #9849，数量口径真源；缺省/None 回落引擎目录）",
+    )
     calc_info: Dict[str, Any] = Field(default_factory=dict, description="算料引擎输出（fabric_meters/pleat_count 等）")
 
 
@@ -415,7 +420,7 @@ async def vision_interpret(
 
     与紧邻的 `/vision/recognize` 同一条链路、同一套 Service Token 依赖、**同一个出口形状**
     （`{"component":"page_fill","target_type":…,"fields":[…]}`，逐字段八键），差别只有两点：
-    ① 多一次**文本推理**（黄金策主模型，产出 `[黄金策解读]` 来源的解读）；
+    ① 多一次**文本推理**（生意管家主模型，产出 `[生意管家解读]` 来源的解读）；
     ② 可带一句商家的补充要求 `hint`（≤200 字）。
 
     🔴 **不落库**：本端点只回「填哪几格」，**提交永远是商家在页面上点按钮的动作**。
@@ -548,6 +553,8 @@ async def operation_qty(
 
     本端点**只答数量**：路线 / 单价 / 开始标记的真相源是 DB 工序库（#4193），不在此返回。
     （`is_must_finish` / 必完标记自 #4961 起已退场，更不在本端点返回。）
+    `unit_by_operation`（issue #9849）逐工序带**库内单位**（数量口径真源）；缺省 / null 回落
+    引擎目录单位（旧调用方兼容）。目录外工序（#6117 裁定）仍兜底 1。
     兜底口径（不把加工单生成打成硬失败）：缺键 / **非正数**（显式 0 与负数，issue #4228）/
     引擎不认识的工序或单位 ⇒ qty=1（**绝不落 0**，应做 0 会让 `done_qty ≥ qty` 恒真 ⇒ 假完工）
     + `qty_source="fallback"`，HTTP 仍 200。
@@ -563,7 +570,9 @@ async def operation_qty(
         qty_by_operation: Dict[str, float] = {}
         qty_source_by_operation: Dict[str, str] = {}
         for operation in position.operations:
-            qty, source = qty_and_source(operation, position.calc_info)
+            qty, source = qty_and_source(
+                operation, position.calc_info, position.unit_by_operation.get(operation)
+            )
             qty_by_operation[operation] = qty
             qty_source_by_operation[operation] = source
         positions.append({

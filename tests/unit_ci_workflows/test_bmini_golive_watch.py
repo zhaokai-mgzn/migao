@@ -72,7 +72,7 @@ LEAK_URLS = (
     "https://app.cytda.com/b/js/app.js",
 )
 #: C 端面（**任何**被探的 URL 都不许是它们）
-C_END_URLS = ("https://app.cytda.com/", "https://app.cytda.com/w/", "https://app.migaozn.com/")
+C_END_URLS = ("https://app.cytda.com/", "https://app.migaozn.com/")
 MERCHANT_VERSION_URL = "https://merchant.cytda.com/version.json"
 
 ALL_FACES = "health,identity,leak,budget"
@@ -374,7 +374,7 @@ def test_script_contains_no_c_end_url():
         assert "/w/" not in url, f"不得探工人端：{url}"
     assert "frontend/mini-app" not in text, "不得碰 C 端产物目录"
     # 自证：换成一个 C 端 URL，检测器必须命中
-    assert {u for u in _URL_RE.findall("curl https://app.cytda.com/w/")} & set(C_END_URLS)
+    assert {u for u in _URL_RE.findall("curl https://app.cytda.com/")} & set(C_END_URLS)
 
 
 def test_behaviour_probes_only_b_end_faces(tmp_path):
@@ -444,7 +444,7 @@ def test_prod_smoke_section_filter_keeps_default_semantics(tmp_path):
         "https://ai-api.cytda.com/version",
         "https://app.cytda.com/",
         "https://app.cytda.com/b/",
-        "https://app.cytda.com/w/",
+        "https://app.cytda.com/b/report/",
     )
     table = _green_table()
     for url in smoke_faces:

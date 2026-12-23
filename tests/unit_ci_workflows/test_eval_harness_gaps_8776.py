@@ -251,7 +251,10 @@ class TestVerdictBucketsStayApart:
             "ok", "reason", "flake_released", "total", "passed",
             # 非阻塞桶（issue #9280）：环境前置缺失**不阻塞** `ok`，但必须出现在两处 return 点
             # 与 summary 里 —— 同 `flake_released` 的位置，不是"又一个阻塞桶"。
-            "env_missing"}
+            "env_missing",
+            # 非阻塞桶（issue #9755）：整轮超时 + 零工具 = 基础设施（agent 行为未被观测），
+            # 同上位置；仍然"非阻塞 ≠ 静默"（必须进 reason）。
+            "infra_timeouts"}
         assert "write_not_persisted_failures" in lr._BLOCKING_VERDICT_KEYS
         assert set(lr.completion_verdict([])) == expected, sorted(lr.completion_verdict([]))
         assert set(_verdict(score=1.0)) == expected, sorted(_verdict(score=1.0))

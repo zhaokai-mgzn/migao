@@ -253,7 +253,7 @@ def test_criterion2_real_repo_pr_jobs_are_still_counted():
     """
     mod = _load_module()
     scan = mod.scan_pr_jobs(WORKFLOWS_DIR)
-    for name in (PR_ONLY_JOB, "QA Growth Gate", "Enable auto-merge",
+    for name in (PR_ONLY_JOB, "Scan Guards", "Enable auto-merge",
                  "Enable auto-merge (bot, safe classes only)", UNCOVERED_JOB,
                  "Reconcile and dispatch missing deploys"):
         assert name in scan.jobs, f"{name} 被误判为「不在 PR 事件上创建」"
@@ -438,7 +438,7 @@ class TestRedProofs:
         mutated = mutated_script(tmp_path, "if all(value is False for value in values):", "if True:")
         jobs = _load_module(mutated).scan_pr_jobs(WORKFLOWS_DIR).jobs
         assert PR_ONLY_JOB not in jobs, "修过头后 E2E quality gate 仍在 ⇒ 该红证没有判别力"
-        assert "QA Growth Gate" not in jobs
+        assert "Scan Guards" not in jobs
         # 含 `!contains(…)` 的那两条**解析不了**，走的是 `except _Unparsable` 支 ⇒ 不受本次变异影响
         # （证明这是**单点**变异：只打掉「解析成功」这一支，不是把整个函数打坏）
         assert "Enable auto-merge" in jobs

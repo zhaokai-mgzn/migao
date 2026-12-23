@@ -41,6 +41,14 @@ from app.tools.curtain_calc import (
     ceil_to_step,
 )
 
+#: 本文件的算例锚 = 卷边 **显式 0.3**（issue #9861 起产品默认值是 0.03）。
+#: ⚠️ 为什么钉住而不是跟随默认值：本文件是 `docs/curtain-fabric-quote-rules.md` 的**算例锚**
+#: （2.7m 窗 / 2.8m 门幅 ⇒ 定宽买高、罗马帘 `(2+0.2)×(2+0.3)`），这些算例的公式与数字都是按
+#: 卷边 0.3 写的；跟随默认值会让它们**失去对象**（2.7 + 0.03 ≤ 2.8 ⇒ 不再超限）。
+#: 产品默认值本身由 `tests/test_production/test_hem_margin_config.py` 与
+#: `tests/unit_ci_workflows/test_craft_calc_default_value_chain.py` 覆盖。
+HEM_ANCHOR = {"hem_margin": 0.3}
+
 #: 仓根（tests/ → ai-agent-service/ → backend/ → 仓根），与既有测试同惯例
 REPO_ROOT = Path(__file__).resolve().parents[3]
 QUOTE_RULES_DOC = REPO_ROOT / "docs" / "curtain-fabric-quote-rules.md"
@@ -94,6 +102,7 @@ def test_fixed_width_meters_when_over_limit():
         fullness=2.0,
         fabric_width=2.8,
         mounting="eyelet",
+        config=HEM_ANCHOR,
     )
     assert meters == pytest.approx(9.0)
     assert formula == "fixed_width"
@@ -110,6 +119,7 @@ def test_fixed_width_panel_round_up():
         window_height=2.7,
         fullness=2.0,
         fabric_width=1.4,
+        config=HEM_ANCHOR,
     )
     # P=5, L=3.0, M=15.0
     assert meters == pytest.approx(15.0)
@@ -150,6 +160,7 @@ def test_pattern_repeat_adds_to_panel_length():
         mounting="eyelet",
         has_pattern=True,
         pattern_repeat=0.4,
+        config=HEM_ANCHOR,
     )
     # P=3, L=2.7+0.3+0.4=3.4, M=10.2
     assert meters == pytest.approx(10.2)
@@ -168,6 +179,7 @@ def test_roman_shade_meters():
         fullness=1.0,
         fabric_width=2.8,
         mounting="roman",
+        config=HEM_ANCHOR,
     )
     # (2+0.2)×(2+0.3) = 2.2×2.3 = 5.06
     assert meters == pytest.approx(5.06)
@@ -229,6 +241,7 @@ def test_quote_warning_on_over_limit():
         mounting="eyelet",
         fabric_width=2.8,
         fabric_price=30.0,
+        config=HEM_ANCHOR,
     )
     assert quote["fabric_meters"] == pytest.approx(9.0)
     assert quote.get("warning")  # 必须有告警
@@ -922,8 +935,8 @@ class TestCraftSpecOutput:
         """**回归护栏**：加工类型（定高买宽/定宽买高）的算料侧真值 = `formula_used`，不新增重复字段。"""
         assert build_quote(window_width=3.0, window_height=2.7,
                            fabric_width=3.0)["formula_used"] == "fixed_height"
-        assert build_quote(window_width=3.0, window_height=2.7,
-                           fabric_width=2.8)["formula_used"] == "fixed_width"
+        assert build_quote(window_width=3.0, window_height=2.7, fabric_width=2.8,
+                           config=HEM_ANCHOR)["formula_used"] == "fixed_width"
 
 
 class TestCraftSpecToolPassthrough:
@@ -984,7 +997,7 @@ class TestPanelsOutput:
         """定宽买高（成品高超门幅定高上限）⇒ 输出含 `panels`，且与幅数公式一致。"""
         q = build_quote(
             window_width=3.0, window_height=2.7, mounting="eyelet",
-            fabric_width=2.8, fabric_price=30.0,
+            fabric_width=2.8, fabric_price=30.0, config=HEM_ANCHOR,
         )
         assert q["formula_used"] == "fixed_width"
         expected = math.ceil((3.0 + 0.3) * 2.0 / 2.8)     # ceil((W+0.3)×N/G)
@@ -997,7 +1010,7 @@ class TestPanelsOutput:
         q = build_quote(
             window_width=3.0, window_height=2.7, mounting="eyelet",
             fabric_width=2.8, fabric_price=30.0,
-            has_pattern=True, pattern_repeat=0.5,
+            has_pattern=True, pattern_repeat=0.5, config=HEM_ANCHOR,
         )
         assert q["panels"] == math.ceil((3.0 + 0.3) * 2.0 / 2.8)
         assert q["fabric_meters"] == pytest.approx(q["panels"] * (2.7 + 0.3 + 0.5))
@@ -1010,6 +1023,7 @@ class TestPanelsOutput:
         q = build_quote(
             window_width=6.6, window_height=2.92, mounting="s_hook",
             fabric_width=2.8, fabric_price=30.0, pleat_count=48, open_count=2,
+            config=HEM_ANCHOR,
         )
         assert q["formula_used"] == "fixed_width_pleats"
         pleat_meters = round(0.25 * 48 + 0.3, 2)             # 褶数法用料（双开余量 0.3）
@@ -1031,7 +1045,7 @@ class TestPanelsOutput:
         """**回归护栏**：补 `panels` 不得动任何一个金额/米数（本单不改钱）。"""
         q = build_quote(
             window_width=3.0, window_height=2.7, mounting="eyelet",
-            fabric_width=2.8, fabric_price=30.0,
+            fabric_width=2.8, fabric_price=30.0, config=HEM_ANCHOR,
         )
         assert q["fabric_meters"] == pytest.approx(9.0)      # 修前既有值（逐值不变）
         assert q["processing_meters"] == pytest.approx(9.0)
@@ -1050,9 +1064,10 @@ class TestPanelsOutput:
         """Tool 层：幅数必须**穿过 execute** 落到 `data` —— 否则 LLM 拿不到、订单也落不了库。"""
         from app.tools.curtain_calc import CurtainCalcTool
 
+        # 窗高 2.8（= 卷边 0.03 下仍超 2.8 门幅的最小常见值；工具层没有 config 入参）
         result = await CurtainCalcTool().execute(
             context=sample_tool_context,
-            window_width=3.0, window_height=2.7,
+            window_width=3.0, window_height=2.8,
             fabric_width=2.8, fabric_price=30.0,
         )
         assert result.success is True
@@ -1246,7 +1261,7 @@ class TestMetersRoundingSingleGate:
          3.9, 390.0),
         ("定宽买高（窗高 + 卷边超门幅）",
          dict(window_width=3.0, window_height=2.63, formula="fullness", fullness=2.0,
-              fabric_width=2.8, fabric_price=100.0),
+              fabric_width=2.8, fabric_price=100.0, config=HEM_ANCHOR),
          8.8, 880.0),
     )
 
@@ -1272,7 +1287,7 @@ class TestMetersRoundingSingleGate:
         """同族红证②：定宽买高 `3 幅 × (2.63 + 0.3) = 8.79` ⇒ 进位 **8.8**（不是 8.79）。"""
         q = build_quote(
             window_width=3.0, window_height=2.63, formula="fullness", fullness=2.0,
-            fabric_width=2.8, fabric_price=100.0)
+            fabric_width=2.8, fabric_price=100.0, config=HEM_ANCHOR)
         assert q["formula_used"] == "fixed_width_fullness"
         assert q["panels"] == 3, "3 幅 × 2.93 米 ⇒ 8.79 米（幅数由 `ceil(6.0/2.8)` 决定）"
         assert q["fabric_meters"] == 8.8, (
@@ -1288,7 +1303,7 @@ class TestMetersRoundingSingleGate:
         """
         q = build_quote(
             window_width=3.0, window_height=2.63, formula="fullness", fullness=2.0,
-            fabric_width=2.8, fabric_widths=[2.8], fabric_price=100.0)
+            fabric_width=2.8, fabric_widths=[2.8], fabric_price=100.0, config=HEM_ANCHOR)
         assert q["fabric_meters"] == 8.8, (
             f"门幅规则路径的米数必须与单一门幅路径**同值**，实际 {q['fabric_meters']}"
         )
@@ -1398,10 +1413,12 @@ class TestMetersRoundingSingleGate:
         （残余口径缺口**如实登记**在 PR body：罗马帘仍不进位，如需收敛另开单。）
         """
         q = build_quote(
-            window_width=2.0, window_height=2.0, mounting="roman", fullness=1.0, fabric_price=100.0)
+            window_width=2.0, window_height=2.0, mounting="roman", fullness=1.0,
+            fabric_price=100.0, config=HEM_ANCHOR)
         assert q["formula_used"] == "roman_panel"
         assert q["fabric_meters"] == 5.06, (
             f"罗马帘米数必须逐值不变（5.06），实际 {q['fabric_meters']} —— 越界改到被剔除的路径"
         )
         assert q["fabric_cost"] == 506.0
-        assert calculate_fabric_meters(2.0, 2.0, 1.0, 2.8, mounting="roman")[0] == 5.06
+        assert calculate_fabric_meters(2.0, 2.0, 1.0, 2.8, mounting="roman",
+                                       config=HEM_ANCHOR)[0] == 5.06

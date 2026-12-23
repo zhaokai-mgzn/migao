@@ -19,6 +19,8 @@ export const auditApi = {
       userId?: string
       start?: string
       end?: string
+      /** 只看失败（业务失败 `details.success=false` + 登录失败），issue #9639 的读侧配套 */
+      failedOnly?: boolean
     },
   ) =>
     request.get<ApiResponse<PageResponse<AuditLogEntry>>>('/api/admin/settings/audit-logs', {

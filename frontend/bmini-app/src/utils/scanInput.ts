@@ -34,10 +34,12 @@ export type ScanLandingFrom =
   | 'link-qr'
   /** A 档 `q` 里的**部位短链**（`/s/<短码>`）：小程序不跟随 302 ⇒ 这份码要先换 token（issue #8196） */
   | 'link-qr-short'
+  /** A 档 `q` 里的整单批量裁剪码（`/s/b/<加工单短码>`）：进小程序本单批量裁剪页（issue #10453） */
+  | 'link-qr-batch'
   | 'none'
 
 /** 该去哪一页：报工页 / 补打页 / 不去（不是落地形态） */
-export type ScanLandingKind = 'report' | 'reprint' | 'none'
+export type ScanLandingKind = 'report' | 'cut_batch' | 'reprint' | 'none'
 
 export interface ScanLanding {
   kind: ScanLandingKind
@@ -131,6 +133,8 @@ function paramInText(text: string, keys: readonly string[]): string {
 
 /** `/s/<码>` / `/o/<码>` / `/i/<码>` 的路径段（三个公开短码前缀，顺序无关）。 */
 function segmentInText(text: string): string {
+  const batch = /\/s\/b\/([A-Za-z0-9_-]+)/.exec(text)
+  if (batch) return batch[1]
   const hit = /\/(?:s|o|i)\/([A-Za-z0-9_-]+)/.exec(text)
   return hit ? hit[1] : ''
 }
@@ -157,9 +161,11 @@ export function codeFromScanText(text: string | null | undefined): string {
   return raw
 }
 
-/** 该去哪一页：`/i/` 是入库标签（补打页），其余（`/s/` `/o/` 裸码 / 单号）都是报工页。 */
+/** 该去哪一页：`/i/` 是入库标签（补打页）、`/s/b/` 是整单批量裁剪页，其余是报工页。 */
 function kindOfLink(text: string): ScanLandingKind {
-  return /\/i\/[A-Za-z0-9_-]+/.test(text) ? 'reprint' : 'report'
+  if (/\/i\/[A-Za-z0-9_-]+/.test(text)) return 'reprint'
+  if (/\/s\/b\/[A-Za-z0-9_-]+/.test(text)) return 'cut_batch'
+  return 'report'
 }
 
 /**
@@ -174,6 +180,7 @@ function kindOfLink(text: string): ScanLandingKind {
 export function isPartShortLink(text: string | null | undefined): boolean {
   const raw = String(text ?? '').trim()
   if (raw === '') return false
+  if (/\/s\/b\//.test(raw)) return false
   // 显式 `t` / `token` / `code` 参数优先（那是 302 落点 / 手输形态）⇒ 码不来自路径段
   if (paramInText(raw, SCAN_PARAM_KEYS) !== '') return false
   return /\/s\/[A-Za-z0-9_-]+/.test(raw)
@@ -194,10 +201,11 @@ export function resolveScanLanding(entry: ScanEntry = {}): ScanLanding {
   const q = String(entry.q ?? entry.query?.q ?? entry.params?.q ?? '').trim()
   if (q !== '') {
     const link = decodeLoose(q)
+    const kind = kindOfLink(link)
     return {
-      kind: kindOfLink(link),
+      kind,
       code: codeFromScanText(link),
-      from: isPartShortLink(link) ? 'link-qr-short' : 'link-qr',
+      from: kind === 'cut_batch' ? 'link-qr-batch' : (isPartShortLink(link) ? 'link-qr-short' : 'link-qr'),
     }
   }
   const scene = String(entry.scene ?? entry.query?.scene ?? entry.params?.scene ?? '').trim()

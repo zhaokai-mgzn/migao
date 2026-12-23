@@ -4,7 +4,7 @@ import { BasePage } from '../base.page'
 /**
  * CustomerListPage POM — src/app/(dashboard)/customers/page.tsx
  *
- * SearchBar (keyword, channel, VIP level).
+ * SearchPanel (collapsible; keyword, channel, VIP level).
  * Table: avatar, name, phone, channel, VIP, tags, last active.
  * Tag management modal with create/edit/delete.
  */
@@ -19,6 +19,7 @@ export class CustomerListPage extends BasePage {
   readonly vipLevelSelect: Locator
   readonly searchButton: Locator
   readonly resetButton: Locator
+  readonly searchToggle: Locator
 
   // ─── Table ───────────────────────────────────────────────────
   readonly table: Locator
@@ -46,8 +47,9 @@ export class CustomerListPage extends BasePage {
     this.keywordInput = page.locator('input[placeholder*="客户名"]')
     this.channelSelect = page.locator('select').nth(0)
     this.vipLevelSelect = page.locator('select').nth(1)
-    this.searchButton = page.getByRole('button', { name: /搜索/ })
+    this.searchButton = page.getByRole('button', { name: /查询/ })
     this.resetButton = page.getByRole('button', { name: /重置/ })
+    this.searchToggle = page.getByTestId('search-panel-toggle')
 
     // Table
     this.table = page.locator('table')
@@ -70,6 +72,8 @@ export class CustomerListPage extends BasePage {
   async goto(): Promise<void> {
     await this.page.goto('/customers')
     await this.waitForLoadingComplete()
+    // issue #10227：客户筛选默认收起；既有功能用例从展开筛选入口开始。
+    await this.searchToggle.click()
   }
 
   // ─── Search ──────────────────────────────────────────────────

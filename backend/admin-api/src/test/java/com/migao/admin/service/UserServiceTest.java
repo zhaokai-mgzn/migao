@@ -1,5 +1,5 @@
 package com.migao.admin.service;
-// case_ids: HR-002, DF-007, HR-007, HR-004, UI-040, OR-053
+// case_ids: HR-002, DF-007, HR-007, HR-004, UI-040, OR-053, API-023
 
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.entity.Role;
@@ -378,6 +378,30 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("创建用户 - 手机号选填：留空 ⇒ 跳过唯一性查询且落 NULL（不落空串），账号仍可建")
+    void createUser_PhoneOptional_SkipsUniquenessAndStoresNull() {
+        // 2026-12-14 用户裁定「新增员工时手机号要改成选填，不能必填」。
+        // 没 stub userMapper.selectOne ⇒ 一旦还去查手机号唯一性，这里会因 strict stubs / 落库前
+        // 读到 null 而暴露；同时用 never() 钉住「没填就不查」。
+        when(userMapper.insert(any(User.class))).thenAnswer(invocation -> {
+            User u = invocation.getArgument(0);
+            u.setId("user-no-phone");
+            return 1;
+        });
+        Role adminRole = Role.builder().id("role-001").code("admin").tenantId(1L).build();
+        when(roleMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(adminRole);
+        when(userRoleMapper.reviveSoftDeleted(any(), anyString(), anyString())).thenReturn(0);
+        when(userRoleMapper.insertIfAbsent(any(UserRole.class))).thenReturn(1);
+
+        User result = userService.createUser(null, "password123", "无手机号", "admin", "管理员", null, 1L);
+
+        assertThat(result.getId()).isEqualTo("user-no-phone");
+        // phone 必须是 NULL（未填写），不是 ""（空串会变成一个可被「别人也留空」争用的唯一值）
+        verify(userMapper).insert(argThat((User u) -> u.getPhone() == null));
+        verify(userMapper, never()).selectOne(any(LambdaQueryWrapper.class));
+    }
+
+    @Test
     @DisplayName("创建用户 - 角色为空白 ⇒ 拒绝（fail-closed，issue #5987；修前会静默落成 operator）")
     void createUser_BlankRole_Rejected() {
         // issue #5987：`.role(role != null ? role : "operator")` 把「没传角色」静默变成运营级
@@ -596,6 +620,21 @@ class UserServiceTest {
 
         // then
         assertThat(defaultPassword).isEqualTo("12345"); // 短于6位直接用全部
+    }
+
+    @Test
+    @DisplayName("重置密码 - 未填手机号 ⇒ 明确 422 文案（修前 NPE ⇒ 500），且不改库")
+    void resetPassword_NoPhone_RejectedWithActionableMessage() {
+        // 手机号选填（2026-12-14）⇒ 「默认密码 = 手机号后 6 位」这条路对无手机号员工不成立；
+        // 必须给出可行动出口（直接指定新密码），不能 NPE 成 500。
+        testUser.setPhone(null);
+        when(userMapper.selectById("user-001")).thenReturn(testUser);
+
+        assertThatThrownBy(() -> userService.resetPassword("user-001"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("手机号")
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo("VALIDATION_ERROR"));
+        verify(userMapper, never()).updateById(any(User.class));
     }
 
     @Test

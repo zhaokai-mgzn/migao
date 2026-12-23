@@ -309,8 +309,9 @@ export default function PurchaseOrdersPage() {
   return (
     // 与全站页面对齐的外边距（其余页面同款 `p-6`）：缺了它内容会贴着侧边栏，
     // 标题、按钮、卡片三者不在同一条网格上（观感就是「页面是歪的」）。
-    <div className="p-6">
+    <div data-testid="purchase-orders-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       <PageHeader
+        className="shrink-0"
         title="采购单"
         subtitle="下单、分次收货、关闭都在这一页；已收和未收按收货记录实时算"
         actions={
@@ -324,7 +325,7 @@ export default function PurchaseOrdersPage() {
 
       {loadError && <ListLoadError message={loadError} onRetry={load} testId="purchase-orders-load-error" />}
 
-      <PageCard className="mt-4">
+      <PageCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* issue #8048：加载态 = 通用表格骨架（#8036 口径），与 8 列对齐；
             不再印裸「加载中…」+ 空白表体。
             🔴 只在**首次加载**（列表为空）出骨架：建单 / 收货 / 关单会触发刷新，
@@ -341,18 +342,18 @@ export default function PurchaseOrdersPage() {
             {canWrite ? '还没有采购单 —— 点右上角「新建采购单」开始' : '还没有采购单'}
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div data-testid="purchase-table-scroll" className="min-h-0 flex-1 overflow-auto">
             <table className="w-full text-sm" data-testid="purchase-table">
               <thead>
                 <tr className="text-left text-neutral-500 border-b border-neutral-100">
-                  <th className="py-2 font-normal whitespace-nowrap">单号</th>
-                  <th className="py-2 font-normal whitespace-nowrap">供应商</th>
-                  <th className="py-2 font-normal whitespace-nowrap">下单日</th>
-                  <th className="py-2 font-normal whitespace-nowrap">预计到货</th>
-                  <th className="py-2 font-normal whitespace-nowrap">状态</th>
-                  <th className="py-2 font-normal whitespace-nowrap">收货进度</th>
-                  <th className="py-2 font-normal whitespace-nowrap text-right">金额</th>
-                  <th className="py-2 font-normal whitespace-nowrap text-right sticky right-0 bg-white">操作</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">单号</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">供应商</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">下单日</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">预计到货</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">状态</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">收货进度</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap text-right">金额</th>
+                  <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 py-2 font-normal whitespace-nowrap text-right">操作</th>
                 </tr>
               </thead>
               <tbody>

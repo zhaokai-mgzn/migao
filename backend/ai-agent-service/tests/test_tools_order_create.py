@@ -1,5 +1,5 @@
 """OrderCreateTool 单元测试 — 创建订单（SMS 安全 + 参数校验 + camelCase 透传）"""
-# case_ids: OR-008, OR-009, OR-010, OR-022
+# case_ids: OR-008, OR-009, OR-010, OR-022, CH-057
 import pytest
 from unittest.mock import AsyncMock, patch
 
@@ -182,10 +182,11 @@ class TestOrderCreateStoreSms:
 
 
 class TestOrderCreateNeedsSms:
-    """_needs_sms_verification — 仅 customer 需要"""
+    """_needs_sms_verification — 2026-12-06 起**恒 False**（用户裁定移除 C 端 OTP，issue #9682）"""
 
-    def test_customer_needs_sms(self, tool, customer_ctx):
-        assert tool._needs_sms_verification(customer_ctx) is True
+    def test_customer_no_sms(self, tool, customer_ctx):
+        """C 端顾客不再要求验证码；这是 CH-057「2–3 轮下单」的前置。"""
+        assert tool._needs_sms_verification(customer_ctx) is False
 
     def test_admin_skips_sms(self, tool, admin_tool_context):
         assert tool._needs_sms_verification(admin_tool_context) is False
@@ -199,6 +200,23 @@ class TestOrderCreateValidation:
         result = await tool.execute(context=guest, customer_name="张三", customer_phone="13800138000", items=[])
         assert result.success is False
         assert "权限" in result.error
+
+    async def test_customer_ordering_disabled_blocks_create(self, tool, valid_items):
+        """issue #9682：企业未开闸 ⇒ C 端 order_create 拒绝执行（微信客服默认关）。"""
+        ctx = ToolContext(
+            tenant_id=1, user_id="c", session_id="s", role="customer",
+            ai_ordering_enabled=False,
+        )
+        result = await tool.execute(
+            context=ctx, customer_name="张三", customer_phone="13800138000", items=valid_items,
+        )
+        assert result.success is False
+        assert result.error == "ordering_disabled"
+        assert "人工" in result.suggestion
+
+    def test_customer_ordering_default_is_enabled(self):
+        """既有 chat / 评测路径不受影响：ToolContext 默认开。"""
+        assert ToolContext(tenant_id=1, user_id="c", role="customer").ai_ordering_enabled is True
 
     async def test_missing_customer_name(self, tool, agent_ctx, valid_items):
         result = await tool.execute(context=agent_ctx, customer_name="", customer_phone="13800138000", items=valid_items)
@@ -294,44 +312,23 @@ class TestOrderCreateDuplicateLines:
 
 
 class TestOrderCreateSmsFlow:
-    """customer 角色 SMS 验证流程（#518 安全）"""
+    """C 端 SMS 验证已于 2026-12-06 移除（issue #9682）—— 不再有「缺码/错码」失败面。
 
-    async def test_customer_missing_sms_code(self, tool, customer_ctx, valid_items):
-        result = await tool.execute(context=customer_ctx, customer_name="张三", customer_phone="13800138000", items=valid_items)
-        assert result.success is False
-        assert "缺少短信验证码" in result.error
+    原 `test_customer_missing_sms_code` / `test_customer_invalid_sms_format` /
+    `test_customer_wrong_sms_code` 三条断言的是**已被产品裁定删除的闸门**；
+    正面的「无码可下单」由 `TestOrderCreateSuccess.test_customer_success_without_sms` 覆盖，
+    `_needs_sms_verification` 恒 False 由 `TestOrderCreateNeedsSms` 覆盖。
+    """
 
-    async def test_customer_invalid_sms_format(self, tool, customer_ctx, valid_items):
-        result = await tool.execute(context=customer_ctx, customer_name="张三", customer_phone="13800138000", items=valid_items, sms_code="12ab")
-        assert result.success is False
-        assert "验证码格式无效" in result.error
-
-    @patch("app.tools.order_create.RedisClient")
-    async def test_customer_wrong_sms_code(self, mock_redis_cls, tool, customer_ctx, valid_items):
-        mock_redis = AsyncMock()
-        mock_redis.get = AsyncMock(return_value="999999")
-        mock_redis_cls.return_value = mock_redis
-
-        result = await tool.execute(
-            context=customer_ctx, customer_name="张三", customer_phone="13800138000",
-            items=valid_items, sms_code="123456",
-        )
-
-        assert result.success is False
-        assert "验证码错误或已过期" in result.error
+    def test_no_sms_gate_on_customer(self, tool, customer_ctx):
+        assert tool._needs_sms_verification(customer_ctx) is False
 
 
 class TestOrderCreateSuccess:
     """创建订单成功路径"""
 
     @patch("app.tools.order_create.get_admin_api_client")
-    @patch("app.tools.order_create.RedisClient")
-    async def test_customer_success_with_sms(self, mock_redis_cls, mock_get_client, tool, customer_ctx, valid_items):
-        mock_redis = AsyncMock()
-        mock_redis.get = AsyncMock(return_value="123456")
-        mock_redis.delete = AsyncMock(return_value=True)
-        mock_redis_cls.return_value = mock_redis
-
+    async def test_customer_success_without_sms(self, mock_get_client, tool, customer_ctx, valid_items):
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(return_value={"success": True, "data": {"id": "order-123"}})
         _with_library(mock_client, 99.5)
@@ -339,12 +336,13 @@ class TestOrderCreateSuccess:
 
         result = await tool.execute(
             context=customer_ctx, customer_name="张三", customer_phone="13800138000",
-            items=valid_items, sms_code="123456",
+            items=valid_items,
         )
 
         assert result.success is True
         assert "order-123" in result.message
-        mock_redis.delete.assert_awaited_once()
+        # 来源归因（V228，issue #9690）：请求头带会话 id，服务端据此写 source=ai
+        assert mock_client.post.call_args.kwargs["headers"]["X-Source-Session-Id"] == "s"
 
     @patch("app.tools.order_create.get_admin_api_client")
     async def test_agent_success_without_sms(self, mock_get_client, tool, agent_ctx, valid_items):
@@ -445,6 +443,10 @@ class TestOrderCreatePayload:
                 "formula": "pleat", "craftTier": "economy",
                 "hasPattern": False, "corner": "转角",
                 "pleat_count": 48, "fullness": 2.0, "fullness_actual": 1.86,
+                # issue #9755：填了 craft 就必须逐项写加工项（`processing_items_missing` 闸门）；
+                # 本判据只关心「11 个要素原样上行」，故补一条最小合法加工项。
+                "processingItems": [
+                    {"id": "pi-1", "name": "打孔", "unit": "米", "quantity": 3}],
             },
         }]
 
@@ -654,3 +656,44 @@ class TestOrderCreateFailure:
 
         assert result.success is False
         assert result.error == "tool_execution_failed"
+
+
+class TestProcessingItemsFailFast:
+    """「填了工艺却漏传加工项」必须被写面拦下（issue #9755，判定档 OR-014 实证）。
+
+    病灶现场（run 47949070684）：模型查了 `processing_item_query`、把 `craft=打孔` 写进
+    `processing_info`，**却没传 `processingItems`** ⇒ 顾客在确认卡上看到的加工费与实际
+    落库/收款金额可能不一致（漏收加工费）。工具描述里早已写明「把所选写入 processingItems」，
+    但只靠描述已被实测证明可漏 ⇒ 在写面 fail-fast，模型下一轮补齐即可自愈。
+
+    两条：① 有 craft + 无加工项 ⇒ 拒绝并点名 `processing_items_missing`；
+    ② 无 craft（普通商品）⇒ 不传加工项**合法**（不得把闸门变成全局硬门槛）。
+    """
+
+    @pytest.mark.asyncio
+    async def test_craft_without_processing_items_is_rejected(self, tool, agent_ctx):
+        result = await tool.execute(
+            context=agent_ctx, customer_name="张三", customer_phone="13800138000",
+            items=[{
+                "product_name": "遮光窗帘", "quantity": 3, "unit_price": 168, "subtotal": 504,
+                "processing_info": {"curtainType": "布帘", "craft": "打孔"},
+            }],
+        )
+        assert result.success is False
+        assert result.error == "processing_items_missing"
+        assert "processingItems" in (result.suggestion or "")
+
+    @pytest.mark.asyncio
+    async def test_no_craft_without_processing_items_is_allowed(self, tool, agent_ctx):
+        with patch.object(tool, "_needs_sms_verification", return_value=False), \
+             patch("app.tools.order_create.get_admin_api_client") as gc:
+            gc.return_value.post = AsyncMock(return_value={"success": True, "data": {"id": "o1"}})
+            _with_library(gc.return_value, 168.0, name="遮光窗帘")
+            result = await tool.execute(
+                context=agent_ctx, customer_name="张三", customer_phone="13800138000",
+                items=[{
+                    "product_name": "遮光窗帘", "quantity": 3, "unit_price": 168, "subtotal": 504,
+                    "processing_info": {"curtainType": "布帘"},
+                }],
+            )
+        assert result.success is True

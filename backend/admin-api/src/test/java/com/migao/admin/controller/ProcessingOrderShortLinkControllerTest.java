@@ -6,6 +6,7 @@ import com.migao.admin.entity.Tenant;
 import com.migao.admin.mapper.ProcessingOrderMapper;
 import com.migao.admin.mapper.ProcessingSetPartTokenMapper;
 import com.migao.admin.mapper.TenantMapper;
+import com.migao.admin.service.PrintedCodeFallback;
 import com.migao.admin.service.ProcessingOrderShortLinkService;
 import com.migao.admin.service.WorkerShortLinkService;
 import org.junit.jupiter.api.DisplayName;
@@ -78,6 +79,10 @@ class ProcessingOrderShortLinkControllerTest {
 
     /** 用**真实**服务层装配（归一化 / 跨租户解析 / Location 拼装都必须是生产那一份）。 */
     private static MockMvc realMvc(ProcessingOrderMapper orderMapper) {
+        return realMvc(orderMapper, new PrintedCodeFallback(""));
+    }
+
+    private static MockMvc realMvc(ProcessingOrderMapper orderMapper, PrintedCodeFallback fallback) {
         TenantMapper tenantMapper = mock(TenantMapper.class);
         when(tenantMapper.selectOne(any()))
                 .thenReturn(Tenant.builder().id(7L).code("migao").status("active").build());
@@ -85,7 +90,7 @@ class ProcessingOrderShortLinkControllerTest {
                 new WorkerShortLinkService(mock(ProcessingSetPartTokenMapper.class), tenantMapper);
         return MockMvcBuilders.standaloneSetup(
                 new ProcessingOrderShortLinkController(
-                        new ProcessingOrderShortLinkService(orderMapper), shortLinkService)).build();
+                        new ProcessingOrderShortLinkService(orderMapper), shortLinkService, fallback)).build();
     }
 
     private static Map<String, String> queryParams(String location) {
@@ -247,5 +252,52 @@ class ProcessingOrderShortLinkControllerTest {
             }
         }
         throw new IllegalStateException("找不到 admin-api 主源码根（src/main/java 与仓库相对路径都不存在）");
+    }
+
+    @Test
+    @DisplayName("兜底（issue #9888）：本库未知 + 形态合法 + 配了兜底源 ⇒ 302 到生产 /o/ 同码")
+    void unknownValidCodeRedirectsToConfiguredFallback() throws Exception {
+        ProcessingOrderMapper mapper = mock(ProcessingOrderMapper.class);
+        when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(null);
+        MockMvc mvc = realMvc(mapper, new PrintedCodeFallback("https://app.cytda.com/"));
+
+        mvc.perform(get("/o/" + SHORT_CODE))
+                .andExpect(status().isFound())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("Location", "https://app.cytda.com/o/" + SHORT_CODE));
+    }
+
+    @Test
+    @DisplayName("兜底边界：形态不合法 / 已撤销不得转发（生产行为不变）")
+    void fallbackNeverHidesMalformedOrRevoked() throws Exception {
+        ProcessingOrderMapper mapper = mock(ProcessingOrderMapper.class);
+        when(mapper.selectByShortCodeGlobal(anyString())).thenReturn(null);
+        MockMvc withFallback = realMvc(mapper, new PrintedCodeFallback("https://app.cytda.com"));
+        withFallback.perform(get("/o/TOO-SHORT")).andExpect(status().isNotFound());
+
+        when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(row(null, SHORT_CODE));
+        withFallback.perform(get("/o/" + SHORT_CODE))
+                .andExpect(status().isGone())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().doesNotExist("Location"));
+    }
+
+    @Test
+    @DisplayName("整单批量码走 /s/b/{短码}（issue #10453）：同一个加工单短码同样 302 / 410，不需要 /o 规则")
+    void batchShortPathSharesTheSameProcessingOrderResolution() throws Exception {
+        ProcessingOrderMapper mapper = mock(ProcessingOrderMapper.class);
+        when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(row(FIXTURE_TOKEN, SHORT_CODE));
+
+        realMvc(mapper).perform(get("/s/b/" + SHORT_CODE))
+                .andExpect(status().isFound())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("Location", "/b/report/?t=" + FIXTURE_TOKEN
+                                + "&tenant_id=7&tenant_code=migao"));
+
+        when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(row(null, SHORT_CODE));
+        realMvc(mapper).perform(get("/s/b/" + SHORT_CODE))
+                .andExpect(status().isGone())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().doesNotExist("Location"));
     }
 }

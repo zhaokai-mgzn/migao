@@ -29,7 +29,7 @@ admin-api 腿的第 4 个参数）**同批**加上 `deploy/swas/**`。
    `deploy-*.yml` 的 `on.push.paths` 与 `deploy-reconcile.yml` 的腿参数里，**只改一处 ⇒ 触发面与
    对账面脱钩**（同类病的根源）。⇒ 逐服务**双向**比对两处（防静默 / 防空转）+ 排除项对齐 +
    存量缺口台账（只许缩短）；另配**执行式**版本：触发面的每一条正向路径都真的能落到自己的对账腿。
-4. **另外 4 条腿逐值不变**：冻结它们的调用点 + 执行式验证各自判定未变。
+4. **另外 3 条腿逐值不变**：冻结它们的调用点 + 执行式验证各自判定未变。
 
 ⚠️ 桩化的诚实标注（与 `test_reconcile_no_silent_skip.py` 同口径）：`gh`/`docker` 是**桩**，
 本文件证明的是「判定逻辑在给定 diff 下会 dispatch」，**不是**「GitHub 真的会 dispatch」。
@@ -69,7 +69,7 @@ APPLIED_SURFACE = (
     "nginx -s reload",
 )
 
-# 另外 4 条对账腿的调用点（**冻结**：本单只允许 admin-api 那条变；改动其中任何一条 ⇒ 红）。
+# 另外 3 条对账腿的调用点（**冻结**：本单只允许 admin-api 那条变；改动其中任何一条 ⇒ 红）。
 OTHER_LEGS_FROZEN = {
     "ai-agent-service": {
         "wf": "deploy-ai-agent-service.yml",
@@ -77,7 +77,6 @@ OTHER_LEGS_FROZEN = {
         "extra": ":(exclude)backend/ai-agent-service/tests",
     },
     "admin-web": {"wf": "deploy-frontend.yml", "path": "frontend/admin-web", "extra": ""},
-    "worker-h5": {"wf": "worker-h5-publish.yml", "path": "frontend/worker-h5", "extra": ""},
     "bmini-h5-hosting": {"wf": "bmini-h5-publish.yml", "path": "frontend/bmini-app", "extra": ""},
 }
 
@@ -681,11 +680,11 @@ def test_applied_surface_criterion_has_discriminating_power():
 
 
 # ══════════════════════════════════════════════════════════════════════════
-# 判据 ④：另外 4 条对账腿**逐值不变**（本单只允许 admin-api 那条变）
+# 判据 ④：另外 3 条对账腿**逐值不变**（本单只允许 admin-api 那条变）
 # ══════════════════════════════════════════════════════════════════════════
 
 def check_other_legs_frozen(calls: dict) -> None:
-    """另外 4 条腿的调用点必须**逐字**等于冻结表（本单裁定：只加 admin-api 一条）。
+    """另外 3 条腿的调用点必须**逐字**等于冻结表（本单裁定：只加 admin-api 一条）。
 
     ⚠️ 冻结表是**「#5001 当时那 5 条腿」的快照**，不是「全部对账腿」：**新引入**的腿（如 issue #4184 的
     `c-end-h5`）按设计**不在**其中 —— 它由 `test_swas_deploy_ci_hardening.py::SVC_TO_DEPLOY_WORKFLOW`
@@ -694,14 +693,14 @@ def check_other_legs_frozen(calls: dict) -> None:
     """
     actual = {svc: {"wf": calls[svc]["wf"], "path": calls[svc]["path"], "extra": calls[svc]["excl"]}
               for svc in OTHER_LEGS_FROZEN if svc in calls}
-    assert set(actual) == set(OTHER_LEGS_FROZEN), f"另外 4 条腿有缺失：{sorted(set(OTHER_LEGS_FROZEN) - set(actual))}"
+    assert set(actual) == set(OTHER_LEGS_FROZEN), f"另外 3 条腿有缺失：{sorted(set(OTHER_LEGS_FROZEN) - set(actual))}"
     assert actual == OTHER_LEGS_FROZEN, (
-        f"另外 4 条对账腿的调用点变了（本单裁定：只加 admin-api 一条）\n  期望 {OTHER_LEGS_FROZEN}\n  实得 {actual}"
+        f"另外 3 条对账腿的调用点变了（本单裁定：只加 admin-api 一条）\n  期望 {OTHER_LEGS_FROZEN}\n  实得 {actual}"
     )
 
 
 def test_other_reconcile_legs_are_unchanged():
-    """🔴 另外 4 条腿的调用点冻结（改其中任何一条 ⇒ 红）。"""
+    """🔴 另外 3 条腿的调用点冻结（改其中任何一条 ⇒ 红）。"""
     check_other_legs_frozen(parse_calls())
 
 

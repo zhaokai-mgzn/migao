@@ -95,12 +95,20 @@ ENV_REQUIRE_REALDB = "MIGAO_REQUIRE_REALDB"
 #: **冻结登记表**：依赖真 PG 的测试模块（判据⑤按它比对实际集合）。
 #: 有意新增 / 删除 / 改名一份真库判据 ⇒ 同批更新这里（判据不许悄悄消失，也不许悄悄多一份拷贝）。
 REALDB_TEST_MODULES: frozenset[str] = frozenset({
+    # issue #9861：算料配置默认值链（引擎常量 ⇄ 列默认值）—— 真库两遍幂等 + 只回填旧默认值
+    "test_craft_calc_default_value_chain.py",
     "test_cutting_plan_meters_migration.py",
     "test_deposition_total_migration.py",
     "test_inbound_opening_register.py",
     "test_inbound_order_idempotency.py",
     "test_must_finish_retire_migration.py",
     "test_processing_item_route_rules_seed.py",
+    # issue #10174：工序定义 expand 迁移（V249）—— 真库两遍幂等 + 旧变体归并 + 未定价 NULL 保留。
+    "test_production_operation_definitions_migration.py",
+    # issue #10206：条件 / 特殊选项 expand 迁移（V252）—— 真库回填 ID 映射 + 两遍幂等 + 旧规则不动。
+    "test_operation_conditions_migration.py",
+    # issue #10207：路线模板子表 + craft_id（V253）—— 真库回填 + 两遍幂等 + 旧 JSONB 不动。
+    "test_route_template_links_migration.py",
     "test_product_roll_length_migration.py",
     "test_restore_route_rule_positions_migration.py",
     "test_schema_bootstrap_order.py",
@@ -137,6 +145,9 @@ REALDB_TEST_MODULES: frozenset[str] = frozenset({
     # 保护面 = 「词元小助手」这类含旧名子串的**商户自定义名**，只有**真行**上才分得清逐字相等与模糊匹配；
     # 缺 PG ⇒ CI 判红（不是静默跳过）。
     "test_v222_bot_name_cyyuan_backfill.py",
+    # issue #10372：定型去默认主线 + V255 补 加工项=定型 规则/条件 —— 真库两遍幂等 +
+    # 有/无加工项/已有规则租户的终态；缺 PG ⇒ CI 判红（不是静默跳过）。
+    "test_dingxing_processing_item_migration.py",
     # issue #4945（处 2）：加工单过程明细三段夹具（`production_work_logs`）—— 在**全新库**上按
     # 评测栈的建库顺序跑 schema + 两个 seed（`ON_ERROR_STOP=1`，含幂等二跑），再核 PG-057 声明的
     # 数值与真库读数逐值相等。缺 PG ⇒ CI 判红（不是静默跳过）——「本机无 docker」不构成理由：

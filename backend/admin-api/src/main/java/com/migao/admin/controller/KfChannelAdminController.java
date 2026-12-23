@@ -3,10 +3,15 @@ package com.migao.admin.controller;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
+import com.migao.admin.exception.BusinessException;
 import com.migao.admin.security.RequirePermission;
+import com.migao.admin.security.SecurityUser;
 import com.migao.admin.service.kf.KfChannelAdminService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -59,15 +64,47 @@ public class KfChannelAdminController {
 
     /** 勾选多个客服账号 ⇒ 一次建多条渠道（单条失败不整体回滚，失败原因逐条返回）。 */
     @PostMapping("/batch")
-    public ApiResponse<KfChannelAdminService.ListResult> createMany(@RequestBody BatchRequest request) {
+    public ApiResponse<KfChannelAdminService.ListResult> createMany(@RequestBody BatchRequest request,
+                                                                   HttpServletRequest http) {
         return ApiResponse.success(service.createMany(TenantContext.getTenantId(),
-                request.corpId(), request.secret(), request.openKfids()));
+                request.corpId(), request.secret(), request.openKfids(), operator(http)));
     }
 
     @PostMapping
-    public ApiResponse<KfChannelAdminService.CreateResult> create(@RequestBody CreateRequest request) {
+    public ApiResponse<KfChannelAdminService.CreateResult> create(@RequestBody CreateRequest request,
+                                                                 HttpServletRequest http) {
         return ApiResponse.success(service.create(TenantContext.getTenantId(),
-                new KfChannelAdminService.CreateCommand(request.corpId(), request.openKfid(), request.secret())));
+                new KfChannelAdminService.CreateCommand(request.corpId(), request.openKfid(), request.secret(),
+                        operator(http))));
+    }
+
+    /**
+     * 操作人 = 当前登录用户（取法同 {@code SettingsController.changePassword}）。
+     * 拿不到就**失败**，不静默降级成匿名 —— 接入留痕（issue #9577）不允许「谁知道是谁接的」。
+     */
+    private static KfChannelAdminService.Operator operator(HttpServletRequest request) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof SecurityUser securityUser)) {
+            throw BusinessException.authFailed("用户未认证");
+        }
+        return new KfChannelAdminService.Operator(securityUser.getUserId(), clientIp(request),
+                request.getHeader("User-Agent"));
+    }
+
+    /** nginx 覆盖 X-Real-IP → X-Forwarded-For 首位 → remoteAddr（同 RegistrationController 口径）。 */
+    private static String clientIp(HttpServletRequest request) {
+        String realIp = request.getHeader("X-Real-IP");
+        if (realIp != null && !realIp.isBlank()) {
+            return realIp.trim();
+        }
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            String first = forwarded.split(",")[0].trim();
+            if (!first.isEmpty()) {
+                return first;
+            }
+        }
+        return request.getRemoteAddr();
     }
 
     /** 删除渠道：仅「待自检 / 已停用」且**无历史会话**的渠道可删（有会话请改用停用）。 */

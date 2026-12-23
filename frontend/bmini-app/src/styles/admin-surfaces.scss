@@ -1,58 +1,71 @@
+@use "../styles/variables.scss" as *;
+
+@use './variables.scss' as *;
+
 /**
  * 管理面（手机端）样式 —— issue #5654
  *
  * 设计口径（用户原话：「其他 ERP 展示了大量的数据信息，我们作为 AI 时代的新产品可以设计的
  * 更智能一点」+ 车间场景：单手、可能戴手套）：
  * - **卡片 + 关键数字 + 一步动作**，**没有任何宽表格 / 横向滚动**（本单 4 项零宽表）；
- * - 主行动按钮高度 ≥ 88rpx（戴手套也能点），一步动作只放一个；
+ * - 主行动按钮高度 ≥ 88 设计 px（戴手套也能点），一步动作只放一个；
  * - 危险/不可逆动作（派单 / 过账 / 工单流转）走二次确认，按钮用金色描边与普通「刷新」区分。
+ *
+ * 视觉 = 与工人端 / 商家端同一套 `variables.scss`（暖色织物色板、圆角、阴影、字号地板），
+ * 2026-12-18（issue #10073）收口：不再自持一套 rpx / 灰蓝字面量。
  */
 
 .admin-surface {
   min-height: 100vh;
-  background: #faf7f2;
-  padding-bottom: 40rpx;
+  background: $bg-secondary;
+  padding-bottom: calc(40px + env(safe-area-inset-bottom));
 }
 
 // ── 页头：一句话说清「这一页在管什么 + 现在多少条」 ──
 .admin-surface__header {
-  padding: 28rpx 24rpx 12rpx;
-  background: linear-gradient(135deg, #2e3d5c 0%, #48618f 100%);
+  padding: 32px 24px 16px;
+  background: $gradient-brand;
+  box-shadow: $shadow-card;
 }
 
 .admin-surface__title {
   display: block;
-  font-size: 34rpx;
-  font-weight: 600;
-  color: #ffffff;
+  @include font-size-scaled(40);
+  font-weight: 700;
+  color: $bg-primary;
 }
 
 .admin-surface__subtitle {
   display: block;
-  margin-top: 8rpx;
-  font-size: 22rpx;
-  color: rgba(255, 255, 255, 0.78);
+  margin-top: 8px;
+  @include font-size-scaled(24);
+  line-height: 1.5;
+  color: rgba($bg-primary, 0.82);
 }
 
 .admin-surface__body {
-  padding: 16rpx 24rpx;
+  padding: 16px 24px;
 }
 
 // ── 卡片 ──
 .admin-card {
-  background: #ffffff;
-  border-radius: 16rpx;
-  padding: 24rpx;
-  margin-bottom: 16rpx;
-  box-shadow: 0 2rpx 8rpx rgba(36, 31, 24, 0.06);
+  box-sizing: border-box;
+  background: $bg-primary;
+  border: 1px solid $border-color;
+  border-radius: $radius-lg;
+  padding: 24px;
+  margin-bottom: 16px;
+  box-shadow: $shadow-card;
 
   &--selectable {
-    border: 1rpx solid #e6dfd3;
+    border: 1px solid $border-color;
   }
 
   &--selected {
-    border: 2rpx solid #3a4e75;
-    background: #eef2f8;
+    // 用不占布局的描边（改 border 宽度会让选中/取消时卡片高度跳动，issue #10115 审计）
+    border-color: $primary-color;
+    background: $primary-light;
+    box-shadow: 0 0 0 1px $primary-color, $shadow-card;
   }
 
   &__row {
@@ -61,44 +74,53 @@
     justify-content: space-between;
   }
 
+  &__row > .admin-chip,
+  &__row > .admin-card__amount {
+    margin-left: 16px;
+    flex-shrink: 0;
+  }
+
   &__title {
-    font-size: 30rpx;
+    @include font-size-scaled(30);
     font-weight: 600;
-    color: #312c26;
+    color: $text-primary;
   }
 
   &__meta {
     display: block;
-    margin-top: 8rpx;
-    font-size: 24rpx;
-    color: #625545;
+    margin-top: 8px;
+    @include font-size-scaled(26);
+    line-height: 1.5;
+    color: $text-secondary;
   }
 
   &__note {
     display: block;
-    margin-top: 8rpx;
-    font-size: 22rpx;
-    color: #b8aa94;
+    margin-top: 8px;
+    @include font-size-scaled(24);
+    line-height: 1.5;
+    color: $text-secondary;
   }
 
   &__amount {
-    font-size: 30rpx;
-    font-weight: 600;
-    color: #c06a3e;
+    @include font-size-scaled(32);
+    font-weight: 700;
+    color: $brand-gold;
   }
 }
 
 // ── 状态徽标（订单/单据状态用语义色，不靠颜色单一维度：文案恒在） ──
 .admin-chip {
-  display: inline-block;
-  padding: 4rpx 14rpx;
-  border-radius: 999rpx;
-  font-size: 22rpx;
-  line-height: 32rpx;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 14px;
+  border-radius: $radius-full;
+  @include font-size-scaled(24);
+  line-height: 36px;
 
   &--draft,
   &--pending {
-    background: #ffffff4e0;
+    background: #fffbeb;
     color: #b45309;
   }
 
@@ -112,17 +134,17 @@
   &--rejected,
   &--closed {
     background: #f2ede5;
-    color: #625545;
+    color: $text-secondary;
   }
 
   &--processing {
-    background: #eef2f8;
-    color: #3a4e75;
+    background: $primary-light;
+    color: $primary-color;
   }
 
   &--urgent {
     background: #fef2f2;
-    color: #dc2626;
+    color: $error-color;
   }
 }
 
@@ -130,100 +152,116 @@
 .admin-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 12rpx;
-  padding: 8rpx 0 16rpx;
+  padding: 8px 0 4px;
+}
+
+.admin-filters .admin-filter {
+  margin: 0 12px 12px 0;
 }
 
 .admin-filter {
-  padding: 10rpx 22rpx;
-  border-radius: 999rpx;
-  background: #ffffff;
-  border: 1rpx solid #e6dfd3;
-  font-size: 24rpx;
-  color: #625545;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  padding: 0 24px;
+  border-radius: $radius-full;
+  background: $bg-primary;
+  border: 1px solid $border-color;
+  @include font-size-scaled(26);
+  color: $text-secondary;
 
   &--active {
-    background: #3a4e75;
-    border-color: #3a4e75;
-    color: #ffffff;
+    background: $primary-color;
+    border-color: $primary-color;
+    color: $bg-primary;
+    font-weight: 600;
   }
 }
 
 // ── 动作按钮 ──
 .admin-action {
-  margin-top: 16rpx;
-  height: 88rpx;
-  line-height: 88rpx;
+  margin-top: 16px;
+  min-height: 88px;
+  line-height: 88px;
+  padding: 0 24px;
+  box-sizing: border-box;
   text-align: center;
-  border-radius: 16rpx;
-  font-size: 30rpx;
+  border-radius: $radius-lg;
+  @include font-size-scaled(30);
   font-weight: 600;
-  background: #3a4e75;
-  color: #ffffff;
+  background: $primary-color;
+  color: $bg-primary;
 
   &--gold {
-    background: #c06a3e;
+    background: $brand-gold;
   }
 
   &--ghost {
-    background: #ffffff;
-    border: 1rpx solid #c06a3e;
+    background: $bg-primary;
+    border: 1px solid $brand-gold;
     color: #b45309;
   }
 
   &--inline {
-    display: inline-block;
-    margin: 0;
-    padding: 0 28rpx;
-    height: 64rpx;
-    line-height: 64rpx;
-    font-size: 26rpx;
-    border-radius: 12rpx;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    margin: 0 12px 12px 0;
+    padding: 0 28px;
+    min-height: 72px;
+    line-height: 72px;
+    @include font-size-scaled(26);
+    border-radius: $radius-md;
   }
 
   &--disabled {
-    background: #e6dfd3;
-    color: #ffffff;
+    background: $border-color;
+    // 浅底上用深字（原白字落浅底几乎不可读，issue #10115 审计）
+    color: $text-primary;
   }
 }
 
 // ── 四态块（SurfaceState） ──
 .surface-state {
-  margin: 24rpx 24rpx 0;
-  padding: 40rpx 24rpx;
-  border-radius: 16rpx;
-  background: #ffffff;
+  margin: 24px 24px 0;
+  padding: 40px 24px;
+  border: 1px solid $border-color;
+  border-radius: $radius-lg;
+  background: $bg-primary;
+  box-shadow: $shadow-card;
   text-align: center;
 
   &--forbidden {
-    background: #ffffff8ec;
-    border: 1rpx solid #e7b99d;
+    background: $bg-primary;
+    border: 1px solid $brand-gold-light;
   }
 
   &--error {
     background: #fef2f2;
-    border: 1rpx solid #fee2e2;
+    border: 1px solid #fee2e2;
   }
 
   &__text {
-    font-size: 26rpx;
-    color: #625545;
-    line-height: 40rpx;
+    @include font-size-scaled(26);
+    color: $text-secondary;
+    line-height: 40px;
   }
 }
 
 // ── 提示条（写动作被拒 / 校验提示：**必须上屏**，不靠一次性 toast） ──
 .admin-notice {
-  margin: 16rpx 0;
-  padding: 20rpx 24rpx;
-  border-radius: 12rpx;
-  background: #ffffff8ec;
-  border: 1rpx solid #e7b99d;
+  margin: 16px 0;
+  padding: 20px 24px;
+  border-radius: $radius-md;
+  background: $bg-primary;
+  border: 1px solid $brand-gold-light;
 
   &__text {
-    font-size: 26rpx;
+    @include font-size-scaled(26);
     color: #b45309;
-    line-height: 38rpx;
+    line-height: 38px;
   }
 
   &--error {
@@ -232,53 +270,56 @@
   }
 
   &--error &__text {
-    color: #dc2626;
+    color: $error-color;
   }
 }
 
 // ── 分组标题 ──
 .admin-section-title {
   display: block;
-  margin: 24rpx 0 12rpx;
-  font-size: 28rpx;
+  margin: 24px 0 12px;
+  @include font-size-scaled(30);
   font-weight: 600;
-  color: #312c26;
+  color: $text-primary;
 }
 
 .admin-hint {
   display: block;
-  margin-top: 8rpx;
-  font-size: 22rpx;
-  color: #b8aa94;
-  line-height: 34rpx;
+  margin-top: 8px;
+  @include font-size-scaled(24);
+  color: $text-secondary;
+  line-height: 36px;
 }
 
 // ── 预览/汇总数字块 ──
 .admin-metrics {
   display: flex;
   flex-wrap: wrap;
-  gap: 16rpx;
-  margin-top: 12rpx;
+  margin-top: 12px;
+}
+
+.admin-metrics .admin-metric {
+  margin: 0 16px 16px 0;
 }
 
 .admin-metric {
   flex: 1 1 46%;
-  background: #faf7f2;
-  border-radius: 12rpx;
-  padding: 16rpx;
+  background: $bg-secondary;
+  border-radius: $radius-md;
+  padding: 16px;
 
   &__label {
     display: block;
-    font-size: 22rpx;
-    color: #625545;
+    @include font-size-scaled(24);
+    color: $text-secondary;
   }
 
   &__value {
     display: block;
-    margin-top: 6rpx;
-    font-size: 30rpx;
+    margin-top: 6px;
+    @include font-size-scaled(32);
     font-weight: 600;
-    color: #312c26;
+    color: $text-primary;
   }
 }
 
@@ -286,15 +327,16 @@
 .admin-bottombar {
   position: sticky;
   bottom: 0;
-  margin-top: 16rpx;
-  padding: 20rpx 24rpx 28rpx;
-  background: #ffffff;
-  border-top: 1rpx solid #e6dfd3;
+  margin-top: 16px;
+  padding: 20px 24px calc(28px + env(safe-area-inset-bottom));
+  background: $bg-primary;
+  border-top: 1px solid $border-color;
+  box-shadow: $shadow-card;
 
   &__count {
     display: block;
-    font-size: 24rpx;
-    color: #625545;
-    margin-bottom: 12rpx;
+    @include font-size-scaled(26);
+    color: $text-secondary;
+    margin-bottom: 12px;
   }
 }

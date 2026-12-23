@@ -38,7 +38,7 @@ from tests.test_chat import _memory, _session
 
 QUESTION = "我想看下当前的生产风险"
 #: 信封的开放标记（**判据取模块常量**：不在测试里另写一份字面量）。
-OPEN = "黄金策正在用户当前页面上"
+OPEN = "生意管家正在用户当前页面上"
 
 MERCHANT_PERMISSIONS = ("order:list", "order:detail", "product:list", "dashboard:view",
                         "production:list", "shipment:list", "stock:list")
@@ -202,9 +202,9 @@ class TestReadBackNormalisation:
             QUESTION,
             "",
             # 以同样的句子开头，但不是我们渲染的信封（缺尾部提示 / 缺收尾括号）
-            "（黄金策正在用户当前页面上：/production）这个页面是干嘛的？",
+            "（生意管家正在用户当前页面上：/production）这个页面是干嘛的？",
             # 正文中间出现（不是开头）⇒ 不动
-            QUESTION + "（黄金策正在用户当前页面上：/production）",
+            QUESTION + "（生意管家正在用户当前页面上：/production）",
         )
         for text in cases:
             assert PR.strip_page_context_envelope(text) == text, f"误伤用户内容：{text!r}"

@@ -175,8 +175,9 @@ export default function ReworkOrdersPage() {
   }
 
   return (
-    <div className="p-6">
+    <div data-testid="rework-orders-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       <PageHeader
+        className="shrink-0"
         title="返工单"
         subtitle="售后判定要返工的活在这里跟到完工：完工后售后状态才跟着推进，花的钱按返工报工计入质量成本。车间工人报返工的单也会出现在这里，同样能直接开工处理。"
         actions={
@@ -188,8 +189,8 @@ export default function ReworkOrdersPage() {
         }
       />
 
-      <PageCard className="mt-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <PageCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-neutral-600" data-testid="rework-counts">
             未完结 {counts.draft + counts.in_progress} 张（待开工 {counts.draft} · 返工中 {counts.in_progress}）·
             已完成 {counts.done} 张 · 已取消 {counts.cancelled} 张
@@ -212,7 +213,7 @@ export default function ReworkOrdersPage() {
           </label>
         </div>
 
-        <p className="mb-3 text-xs text-neutral-500">
+        <p className="mb-3 shrink-0 text-xs text-neutral-500">
           返工成本按「返工报工」的计件金额计入质量成本，本页不产生金额；
           <Link href="/dashboard" className="ml-1 text-primary-600 hover:underline">
             去经营报表看质量成本
@@ -252,24 +253,24 @@ export default function ReworkOrdersPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div data-testid="rework-table-scroll" className="min-h-0 flex-1 overflow-auto">
             <table className="w-full text-sm" data-testid="rework-orders-table">
               <thead>
                 <tr className="text-left text-xs text-neutral-500 border-b border-neutral-200">
-                  <th className="py-2 whitespace-nowrap">返工单号</th>
-                  <th className="py-2 whitespace-nowrap">来源</th>
-                  <th className="py-2 whitespace-nowrap">关联售后单</th>
-                  <th className="py-2 whitespace-nowrap">关联加工单</th>
-                  <th className="py-2 whitespace-nowrap">工序</th>
-                  <th className="py-2 whitespace-nowrap">套号</th>
-                  <th className="py-2 whitespace-nowrap">部位</th>
-                  <th className="py-2 whitespace-nowrap">数量</th>
-                  <th className="py-2 whitespace-nowrap">原因</th>
-                  <th className="py-2 whitespace-nowrap">状态</th>
-                  <th className="py-2 whitespace-nowrap">发起人</th>
-                  <th className="py-2 whitespace-nowrap">开工</th>
-                  <th className="py-2 whitespace-nowrap">完工</th>
-                  <th className="py-2 pl-2 pr-3 text-right whitespace-nowrap sticky right-0 bg-white">操作</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">返工单号</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">来源</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">关联售后单</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">关联加工单</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">工序</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">套号</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">部位</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">数量</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">原因</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">状态</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">发起人</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">开工</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">完工</th>
+                  <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 py-2 pl-2 pr-3 text-right whitespace-nowrap">操作</th>
                 </tr>
               </thead>
               <tbody>

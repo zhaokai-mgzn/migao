@@ -17,7 +17,7 @@
 | 谁 | 第一批 **1~2 家** B 端试用客户（布艺加工 / 窗帘门店），**先把链路跑通再扩量** |
 | 终端 | **APK**（商米 V2s 手持机）+ **EXE**（Windows 一体机，WebView2） |
 | 小程序 | 现有**三角色**（管理员 / 员工 / 工人）；工人扫码报工走 **A 档**（微信里扫普通链接二维码直接开小程序报工页） |
-| 入口 | PC 端 `merchant.migaozn.com`；手机端 `/b/`（bmini h5）+ 小程序；兼容期工人端 `/w/` |
+| 入口 | PC 端 `merchant.migaozn.com`；手机端 `/b/`（bmini h5）+ 小程序；兼容期工人端 `/b/report/` |
 | **只读** | 上线验收只读。**脚本不登录、不 POST、不写库**（登录探测会触发 `LoginFailureGuard` 的失败计数 ⇒ 锁号，那本身就是写） |
 | **无人值守删除** | 一律没有（铁律 10）。停用走可逆的 `tenants.status`，删除走人工工单（§6.5） |
 
@@ -65,7 +65,7 @@
 | 工人 PIN 重置 | `/employees` 工人页签 | `PUT /api/admin/workers/{id}/pin` | `pin`（可省 ⇒ 随机 6 位） | `employee:create` |
 
 - **员工**登录 = `<username>@<企业编码>` + 密码；**工人**没有登录用户名、没有菜单权限 —— 只有**工号 + PIN**，
-  只能进工人端（`/b/report/` 或 `/w/`）扫码报工。**别把工人建成员工**：建错了会「看起来像员工」
+  只能进工人端（`/b/report/` 或 `/b/report/`）扫码报工。**别把工人建成员工**：建错了会「看起来像员工」
   （能改岗位/权限），而那条路对工人根本不成立。
 - 岗位/角色是 **fail-closed**：三样都不给 ⇒ `422`（不兜底成运营级权限）。页面强制选岗位 ⇒ 只有 API 直连会撞到。
 - 工号冲突是 `409` + 明确文案（不是 500）。
@@ -178,7 +178,7 @@ curl -fsS https://app.migaozn.com/terminal/latest.json | python3 -m json.tool
 |---|---|---|---|
 | 管理员 | `merchant.migaozn.com` | 手机号（或 `<用户名>@<企业编码>`）+ 密码 | 首登强制改密 |
 | 员工 | `/b/`（手机浏览器或小程序） | `<用户名>@<企业编码>` + 密码 | 与 PC 同一账号 |
-| 工人 | `/b/report/?t=<token>`、`/w/`、或扫码进小程序 | **工号 + PIN** | 无用户名、无菜单 |
+| 工人 | `/b/report/?t=<token>`、`/b/report/`、或扫码进小程序 | **工号 + PIN** | 无用户名、无菜单 |
 | 扫码交接 | `/b/` 顶栏「手机端」图标 → 二维码 | 一次性票据 `?qr=`（**120 秒、单次有效**） | 人坐在 PC 前把会话交到手机 |
 
 ### 3.2 工人扫码报工（A 档链路，逐跳）
@@ -202,9 +202,9 @@ curl -fsS https://app.migaozn.com/terminal/latest.json | python3 -m json.tool
   ⇒ 页面给**明确错误**、不重试、不换新码（撤了就是那张纸作废）。
 - 加工单级码 `/o/<短码>` **同族**：302 → 同一个报工页（带 `tenant_code`）。
 
-### 3.3 `/b/` 与 `/w/` 同源核对
+### 3.3 `/b/` 与 `/b/report/` 同源核对
 
-`/b/` 就是 `frontend/bmini-app` 的 `build:h5` 产物（Taro 双编译），`/w/` 是兼容期的 worker-h5。
+`/b/` 就是 `frontend/bmini-app` 的 `build:h5` 产物（Taro 双编译），`/b/report/` 是兼容期的 worker-h5。
 **核对动作**（两人各持一端，同一工人、同一张码）：
 
 1. 两边都能打开 200（脚本 `bmini-report-page` / `worker-h5-page`）。
@@ -289,7 +289,7 @@ python3 scripts/trial_onboarding_check.py \
 | `windows-manifest` | `{app}/terminal/latest.json` | 字段齐 + `sha256` 64 位 + `size`>0 + 载荷 200 且大小一致 |
 | `android-manifest` | `{app}/terminal/android/latest.json` | 同上 + `versionCode` 正整数 |
 | `bmini-report-page` | `{app}/b/report/` | 200 + HSTS + nosniff + CSP |
-| `worker-h5-page` | `{app}/w/` | 200 + HSTS + nosniff + CSP |
+| `worker-h5-page` | `{app}/b/report/` | 200 + HSTS + nosniff + CSP |
 | `shortlink-json-contract` | `{app}/s/<未知码>/json` | **404 + `application/json` + `{"error":"not_found"}`** |
 | `tenant-binding-{worker,order}` | `{app}/s/<码>`、`{app}/o/<码>` | 302 + 落点 `tenant_code` == 入参企业编码 |
 | `shortlink-json-parity` | `{app}/s/<真码>/json` | 与 302 面**同一份** token（A 档拿到旧 token = 报工失败） |

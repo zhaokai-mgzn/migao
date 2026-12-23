@@ -47,5 +47,32 @@
 </head>
 <body>
   <div id="app"></div>
+  <script>
+    /* ── H5 版本检查（F-01，2026-12-21 验收发现）──────────────────────────────
+       终端 App 的 WebView 常驻时，发布新 H5 后页面不会自动刷新（旧 chunk 仍在内存 ⇒
+       成品出库单收货人截断、入库标签缺二维码）。这里轮询 index.html 的 ETag/Last-Modified：
+       变化即整页重载（新 index.html 引用新构建的资源）。no-store 保证不走缓存。
+       只在 H5 模板里（小程序不消费本文件）。 */
+    (function () {
+      var initial = null
+      var busy = false
+      function check() {
+        if (busy || document.hidden) return
+        busy = true
+        fetch('./index.html', { cache: 'no-store' })
+          .then(function (r) { return r.headers.get('etag') || r.headers.get('last-modified') || '' })
+          .then(function (tag) {
+            busy = false
+            if (!tag) return
+            if (initial === null) { initial = tag; return }
+            if (tag !== initial) { location.reload() }
+          })
+          .catch(function () { busy = false })
+      }
+      check()
+      setInterval(check, 300000)
+      document.addEventListener('visibilitychange', check)
+    })()
+  </script>
 </body>
 </html>

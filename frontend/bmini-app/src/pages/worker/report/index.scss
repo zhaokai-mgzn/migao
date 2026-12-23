@@ -1,10 +1,14 @@
-/* 扫码报工页（issue #7812 P2a）—— 车间手机 / PAD：单手可点、触控 ≥44px、弱光高对比。 */
+@use "../../../styles/variables.scss" as *;
+
+/* 扫码报工页（issue #7812 P2a）—— 车间手机 / PAD：单手可点、触控 ≥44px、弱光高对比。
+   2026-12-18（issue #10073）：色值 / 阴影统一走 `variables.scss`；本套工序改为固定列
+   （名称弹性列 + 应做 / 状态 / 已报右对齐列），与终端 H5 报工页同一形态。 */
 .worker-report {
   min-height: 100vh;
   width: 100%;
   box-sizing: border-box;
   padding: 24px 24px 48px;
-  background: #faf7f2;
+  background: $bg-secondary;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -12,18 +16,31 @@
   &__header {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    // 列方向默认 align-items: stretch 会把返回按钮拉成整行宽（issue #10115 截图实测）⇒ 显式左对齐
+    align-items: flex-start;
+  }
+
+  /* 页头第一行：返回（左）+ 字体大小入口（右，issue #10256）——两件都点得到，不与标题挤一行 */
+  &__topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
   }
 
   &__title {
-    font-size: 36px;
+    display: block;
+    margin-top: 12px;
+    @include font-size-scaled(40);
     font-weight: 700;
-    color: #312c26;
+    color: $text-primary;
   }
 
   &__worker {
-    font-size: 24px;
-    color: #7e6f57;
+    display: block;
+    margin-top: 4px;
+    @include font-size-scaled(26);
+    color: $text-secondary;
   }
 
   /* 未登录的**就地**登录（issue #8194）：卡片形态由共享组件 `WorkerLoginForm.scss` 承担，
@@ -42,19 +59,19 @@
   &__card,
   &__legacy,
   &__finished {
-    background: #ffffff;
+    background: $bg-primary;
     border-radius: 20px;
     padding: 24px;
     display: flex;
     flex-direction: column;
     gap: 16px;
-    box-shadow: 0 1px 2px rgba(36, 31, 24, 0.04), 0 4px 16px rgba(36, 31, 24, 0.06);
+    box-shadow: $shadow-card;
   }
 
   /* 成品入库卡（issue #8287）：与报工卡同底，但补一道细描边 —— 它是**另一件事**（入库/贴标），
      不是报工流程的一部分，白卡叠白卡时靠描边分出边界。 */
   &__finished {
-    border: 1px solid #d4c9b8;
+    border: 1px solid $border-color;
   }
 
   &__label-rows {
@@ -63,25 +80,25 @@
     gap: 8px;
     padding: 12px 16px;
     border-radius: 12px;
-    background: #faf7f2;
+    background: $bg-secondary;
   }
 
   &__label-row {
     display: flex;
     gap: 16px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.4;
   }
 
   &__label-key {
     flex: 0 0 120px;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__label-value {
     flex: 1 1 auto;
     min-width: 0;
-    color: #312c26;
+    color: $text-primary;
     word-break: break-all;
   }
 
@@ -90,94 +107,517 @@
     min-height: 96px;
     line-height: 96px;
     border-radius: 16px;
-    font-size: 32px;
+    @include font-size-scaled(32);
     text-align: center;
   }
 
   &__primary {
-    background: #3a4e75;
-    color: #ffffff;
+    background: $primary-color;
+    color: $bg-primary;
     font-weight: 700;
   }
 
   &__ghost {
     background: #f2ede5;
-    color: #3a4e75;
+    color: $primary-color;
+
+    &[disabled] {
+      color: $text-secondary;
+      opacity: 0.7;
+    }
   }
 
   &__input {
     min-height: 88px;
     padding: 0 20px;
-    border: 1px solid #d4c9b8;
-    border-radius: 16px;
-    font-size: 30px;
-    background: #ffffff;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
+    @include font-size-scaled(30);
+    background: $bg-primary;
+    color: $text-primary;
+    box-sizing: border-box;
   }
 
   &__hint {
-    font-size: 24px;
-    color: #7e6f57;
+    @include font-size-scaled(24);
+    color: $text-secondary;
   }
 
-  &__set {
-    font-size: 38px;
+  /* 订单信息（issue #10162）：订单号 / 客户 / 加工单号 —— 报工详情页恢复订单信息，不是只有工序列表 */
+  &__order {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: 20px;
+    padding: 18px 24px;
+    box-shadow: $shadow-card;
+  }
+
+  &__order-line {
+    @include font-size-scaled(26);
+    line-height: 1.5;
+    color: $text-secondary;
+  }
+
+  /* 本部位生产信息（issue #10194）：从旧 H5 报工屏迁来的规格块 —— 缺值行不渲染，
+     长值折行（不省略），标签固定列、值吃剩余宽度。 */
+  &__spec {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding-top: 16px;
+    border-top: 1px solid $border-color;
+  }
+
+  &__spec-title {
+    @include font-size-scaled(26);
     font-weight: 700;
-    color: #312c26;
+    color: $text-secondary;
+  }
+
+  &__spec-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  &__spec-label {
+    flex: 0 0 150px;
+    @include font-size-scaled(26);
+    line-height: 1.5;
+    color: $text-secondary;
+  }
+
+  &__spec-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    @include font-size-scaled(26);
+    line-height: 1.5;
+    font-weight: 600;
+    color: $text-primary;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+
+  &__set-title {
+    display: block;
+    @include font-size-scaled(38);
+    font-weight: 700;
+    color: $text-primary;
   }
 
   &__op {
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
-    color: #232e46;
+    color: $brand-navy;
   }
 
   &__line {
-    font-size: 28px;
+    @include font-size-scaled(28);
     color: #484036;
   }
 
   &__notice,
   &__receipt {
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.5;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__receipt {
-    color: #2e3d5c;
+    color: $primary-color;
     font-weight: 600;
   }
 
   &__error {
-    font-size: 26px;
-    color: #dc2626;
+    @include font-size-scaled(26);
+    color: $error-color;
   }
 
   &__sets,
   &__positions,
-  &__picker,
-  &__worktype {
+  &__picker {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
     align-items: center;
   }
 
   &__set,
   &__position,
   &__choice {
+    // Taro Button 默认 width:100% ⇒ 候选按钮不显式 width:auto 会变成整行堆叠（issue #10115 审计）
+    width: auto;
+    flex: 0 0 auto;
+    margin: 0 12px 12px 0;
     min-height: 88px;
     line-height: 88px;
     padding: 0 24px;
-    border-radius: 16px;
+    border-radius: $radius-lg;
     background: #f2ede5;
-    color: #312c26;
-    font-size: 30px;
+    color: $text-primary;
+    @include font-size-scaled(30);
   }
 
   &__choice.is-on {
-    background: #eef2f8;
-    color: #2e3d5c;
+    background: $primary-light;
+    color: $primary-color;
     font-weight: 700;
+  }
+
+  /* ── 报工成功 / 失败的强提示（issue #10022）──
+     两块的尺寸与位置相同（报工按钮上方），只有颜色与文案不同 ⇒ 工人一眼就能判「报上了 / 没报上」。
+     绿色 / 红色都是**既有提醒色**的低饱和底，不新造品牌色。 */
+  &__success {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 24px;
+    border-radius: 20px;
+    background: #ecfdf5;
+    border: 2px solid #059669;
+  }
+
+  &__success-title {
+    @include font-size-scaled(40);
+    font-weight: 800;
+    color: #047857;
+  }
+
+  &__success-main {
+    @include font-size-scaled(32);
+    font-weight: 700;
+    color: #047857;
+  }
+
+  &__success-meta {
+    @include font-size-scaled(24);
+    color: #059669;
+  }
+
+  &__failure {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 24px;
+    border-radius: 20px;
+    background: #fef2f2;
+    border: 2px solid #dc2626;
+  }
+
+  &__failure-title {
+    @include font-size-scaled(34);
+    font-weight: 800;
+    color: #b91c1c;
+  }
+
+  &__failure-hint {
+    @include font-size-scaled(24);
+    color: #b91c1c;
+  }
+
+  /* ── 本套工序（全量只读展示，issue #10022）──
+     2026-12-18（issue #10073）：固定四列（name 1fr / 应做 / 状态 / 已报），不再 flex-wrap。
+     旧版在窄屏会把「已报工 / 已报数量」挤到下一行、行高参差；现在数字列 nowrap，
+     只有工序名可折行（长名不挤压数字列）。报工人由 #10070 作为整行第二行渲染。 */
+  &__overview {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 8px;
+    padding-top: 24px;
+    border-top: 1px solid $border-color;
+  }
+
+  &__overview-title {
+    @include font-size-scaled(30);
+    font-weight: 700;
+    color: $text-primary;
+  }
+
+  &__overview-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 20px 24px 8px;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
+    background: $bg-secondary;
+  }
+
+  &__overview-position {
+    padding-bottom: 12px;
+    @include font-size-scaled(28);
+    font-weight: 700;
+    color: $primary-color;
+  }
+
+  &__overview-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    column-gap: 8px;
+    align-items: center;
+    min-height: 88px;
+    padding: 12px 0;
+    border-top: 1px solid $border-color;
+    @include font-size-scaled(26);
+    color: $text-primary;
+  }
+
+  &__overview-row.is-done {
+    color: $text-secondary;
+  }
+
+  &__overview-name {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    min-width: 0;
+    white-space: nowrap;
+    // WebView 83（Chrome 83）的 flex 不支持 gap ⇒ 子项间距用显式 margin-left（#10094）。
+  }
+
+  /* 大 / 特大档（issue #10256，390 宽 e2e 实测）：固定四列会让「应做 / 状态 / 已报」三列吃掉整行，
+     工序名被挤成 0 宽、与「我的工序」徽标重叠。放大档改为「工序名独占一行 + 三个数字一行」
+     （标准档保持原四列，逐字不变）。 */
+  .font-scale--large &__overview-row,
+  .font-scale--xlarge &__overview-row {
+    grid-template-columns: auto auto auto;
+    justify-content: space-between;
+    row-gap: 6px;
+  }
+
+  .font-scale--large &__overview-name,
+  .font-scale--xlarge &__overview-name {
+    grid-column: 1 / -1;
+  }
+
+  &__overview-op {
+    flex: 0 1 auto;
+    min-width: 0;
+    @include font-size-scaled(28);
+    font-weight: 600;
+    line-height: 1.35;
+    // 长工序名允许折行（issue #10317：截断后工人无法核对整套还有哪几道）
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  &__overview-mine {
+    flex: 0 0 auto;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: $radius-full;
+    background: $primary-color;
+    color: $bg-primary;
+    // 字号下限判据（tests/unit_ci_workflows/test_bmini_mobile_typography_floor.py）：≥ 24 设计 px
+    @include font-size-scaled(24);
+    line-height: 36px;
+  }
+
+  &__overview-qty,
+  &__overview-status,
+  &__overview-done {
+    justify-self: end;
+    white-space: nowrap;
+    @include font-size-scaled(24);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 报工人 / 报工时间（issue #10247）：整行完整显示，不折叠、不截断（名字多就换行）。 */
+  &__overview-meta {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  &__overview-workers {
+    flex: 0 1 auto;
+    min-width: 0;
+    color: $text-secondary;
+    @include font-size-scaled(24);
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  &__overview-time {
+    flex: 0 0 auto;
+    margin-left: 12px;
+    color: $text-secondary;
+    @include font-size-scaled(24);
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  &__overview-qty,
+  &__overview-done {
+    color: $text-secondary;
+  }
+
+  &__overview-status {
+    flex: 0 0 auto;
+    padding: 2px 12px;
+    border-radius: $radius-full;
+    background: #f2ede5;
+    color: $text-secondary;
+    line-height: 36px;
+  }
+
+  &__overview-row.is-done &__overview-status {
+    background: #ecfdf5;
+    color: #047857;
+  }
+
+  /* ── 返工入口栏 + 件级返工记录（issue #10139，对齐 H5 `/w/`）── */
+  &__entries {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  /* 入口按钮也是卡片形态（worker-card-contrast-guard 判据 1）：必须有可见边框。 */
+  &__entry {
+    width: auto;
+    flex: 0 0 auto;
+    margin: 0 12px 12px 0;
+    min-height: 88px;
+    line-height: 88px;
+    padding: 0 28px;
+    @include font-size-scaled(26);
+    font-weight: 600;
+    text-align: center;
+    color: $primary-color;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $radius-full;
+  }
+
+  &__entry.is-blocked {
+    color: $text-secondary;
+    background: #f2ede5;
+  }
+
+  &__rework {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: 20px;
+    box-shadow: $shadow-card;
+  }
+
+  &__rework-head {
+    display: flex;
+    align-items: baseline;
+  }
+
+  &__rework-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    @include font-size-scaled(30);
+    font-weight: 700;
+    color: $text-primary;
+  }
+
+  &__rework-state {
+    flex: 0 0 auto;
+    margin-left: 16px;
+    padding: 2px 14px;
+    border-radius: $radius-full;
+    background: #fef3c7;
+    color: $warning-color;
+    @include font-size-scaled(24);
+    font-weight: 600;
+    line-height: 36px;
+  }
+
+  &__rework-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__rework-record {
+    padding: 16px 20px;
+    background: $bg-secondary;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
+  }
+
+  &__rework-record-top {
+    display: flex;
+    align-items: baseline;
+  }
+
+  &__rework-op {
+    flex: 1 1 auto;
+    min-width: 0;
+    @include font-size-scaled(28);
+    font-weight: 600;
+    color: $text-primary;
+  }
+
+  &__rework-time {
+    flex: 0 0 auto;
+    margin-left: 16px;
+    @include font-size-scaled(24);
+    color: $text-secondary;
+  }
+
+  &__rework-reason {
+    display: block;
+    margin-top: 6px;
+    @include font-size-scaled(26);
+    line-height: 1.5;
+    color: $text-primary;
+  }
+
+  &__rework-meta {
+    display: block;
+    margin-top: 6px;
+    @include font-size-scaled(24);
+    color: $text-secondary;
+  }
+
+  &__rework-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 16px;
+    border-top: 1px solid $border-color;
+  }
+
+  &__rework-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 12px;
+
+    /* Taro <Button> 默认是块级 + 左右 margin:auto（会竖排居中）；与手持 H5 `.wh5-q-actions` 同口径：
+       主按钮吃剩余宽度、取消按内容宽度，两个按钮同高（issue #10139 截图返工）。 */
+    .worker-report__primary {
+      flex: 1 1 auto;
+      width: auto;
+      margin: 0;
+      padding: 0 24px;
+      box-sizing: border-box;
+    }
+
+    .worker-report__ghost {
+      flex: 0 0 auto;
+      width: auto;
+      margin: 0;
+      padding: 0 28px;
+      box-sizing: border-box;
+    }
   }
 }

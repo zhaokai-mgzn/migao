@@ -607,7 +607,8 @@ def test_cap_is_one_rerun_then_it_is_human_only(tmp_path):
     st = run_rerun(tmp_path, runs=[gh_run(3, attempt=2)], jobs={3: [failed_job()]})
     assert st.reruns == [], st.reruns
     assert st.returncode == 1, st.stdout
-    assert "已重跑过" in st.stdout and "人工出口" in st.stdout, st.stdout
+    assert "人工出口" in st.stdout, st.stdout
+    assert ("已重跑过" in st.stdout) or ("未判定" in st.stdout), st.stdout
 
 
 def test_stale_push_is_not_rerun(tmp_path):

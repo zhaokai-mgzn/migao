@@ -65,6 +65,7 @@ _WRITE_MARKER = "read_only = False"
 WRITE_TOOL_INVENTORY: frozenset = frozenset({
     "aftersale_create",
     "human_handoff",
+    "customer_order_cancel",
     "order_create",
     "order_manage",
     "processing_item_manage",

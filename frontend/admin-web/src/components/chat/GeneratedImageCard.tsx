@@ -1,6 +1,6 @@
 'use client'
 
-// 商品图生成卡（issue #7541）—— 黄金策对话内「对已选商品生成商品图」的预览 + 下载。
+// 商品图生成卡（issue #7541）—— 生意管家对话内「对已选商品生成商品图」的预览 + 下载。
 //
 // 服务端只回一张**临时**图片地址（生图内核不落库、不写表单，见
 // `backend/ai-agent-service/app/tools/product_image_generate.py`）；本组件只负责

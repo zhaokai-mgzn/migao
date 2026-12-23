@@ -128,7 +128,10 @@ public class ProcessingPositionOperation {
     /** 生产开始标记 */
     private Boolean isStartMarker;
 
-    /** pending 待做 / done 已报工 */
+    public static final String STATUS_PENDING = "pending";
+    public static final String STATUS_DONE = "done";
+
+    /** pending 待做 / done 已报工（合法值单一来源 = 本类 STATUS_PENDING / STATUS_DONE） */
     private String status;
 
     /** 合格累计数量（仅正常报工累加） */
@@ -161,6 +164,13 @@ public class ProcessingPositionOperation {
      * 后续重扫 / 续报 / 换人再扫都**不改写**已记下的开工时刻（与 {@link #doneAt} 同款幂等形态）。</p>
      */
     private OffsetDateTime startedAt;
+
+    /** 订单作废联动标记（V250，issue #10182）；null = 生效。 */
+    private OffsetDateTime voidedAt;
+
+    private String voidedBy;
+
+    private String voidReason;
 
     private OffsetDateTime createdAt;
 

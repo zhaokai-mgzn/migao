@@ -63,7 +63,7 @@ import {
  * 2026-10-06 的组内重排与一级项落位若被无声改回，这里当场红并具名报出差异。
  */
 const EXPECTED_GROUPS: { key: string; name: string; keys: string[] }[] = [
-  // 🔴 2026-11-06（用户裁定「观星台菜单调整」）：八大组 ——
+  // 🔴 2026-11-06（用户裁定「生意管家菜单调整」）：八大组 ——
   // 旧「交易管理」+「基础资料」合并为「订单/商品」、新增「财务」、「质量」正名「质量管理」、
   // 「仓储与物料」正名「仓储/物料」、入库单由供应链移入仓储/物料、供应商移入供应链。
   { key: 'customer-service', name: '客户服务', keys: ['human-sessions', 'after-sales', 'knowledge'] },
@@ -723,7 +723,7 @@ describe('searchMenu：命中面 = 菜单名 ∪ 组名 ∪ keywords（+ 排序�
     ['菜单名前缀（rank 0）+ 组名（rank 3）', '订单', ['orders', 'products', 'price-books', 'customers']],
     // 🔴 #6580：「加工项管理」「工艺配置」两个菜单项已移除（其 keywords 里的「生产」族别名随之消失）
     // ⇒ 「生产」靠**旧名关键词**「生产看板」命中「作业看板」这一项（rank 2）。
-    // ⚠️ 另两项（智能派单 / 计件工资）靠**组名**「生产管理」命中（rank 3，同档内按菜单自身顺序）
+    // ⚠️ 另两项（批量派单 / 计件工资）靠**组名**「生产管理」命中（rank 3，同档内按菜单自身顺序）
     // 🔴 #8086：质检记录 / 返工单已拆到「质量」组（组名不含「生产」）⇒ 命中面回到生产管理的三项
     ['旧名关键词（rank 2）+ 组名（rank 3）', '生产', ['production-board', 'production-pool']],
     ['拼音首字母 keywords（rank 2）', 'ddlb', ['orders']],
@@ -820,7 +820,7 @@ describe('权限过滤的端到端口径（可见项 key 集合，逐条精确�
     [
       '生产（读码+管理码）/仓管混合权限 ⇒ 生产管理组 2 项 + 供应链组 1 项（入库单）+ 仓储与物料组 1 项（余料） + 一级项「企业基础设置」（#8087 拆码后）',
       // issue #5291：作业看板/计件工资挂**读**码 production:view。
-      // 🔴 issue #5699（P4）：**每个子菜单恰好一个码** —— 智能派单 = processing:view（该页读码）、
+      // 🔴 issue #5699（P4）：**每个子菜单恰好一个码** —— 批量派单 = processing:view（该页读码）、
       // 省料看板 = product:list（该页读码）⇒ 本组权限（读码+管理码、无 product:list、无 processing:view）
       // 里这两项**都不在**。
       // 🔴 #6580：「加工项管理」「工艺配置」两个菜单项已移除；一级项「企业基础设置」的节点码
@@ -839,6 +839,8 @@ describe('权限过滤的端到端口径（可见项 key 集合，逐条精确�
         // 🔴 issue #8087（裁定 C）：本权限集只有 `inbound:view` ⇒ 供应商/采购/盘点/出库**都不在**
         //（它们各自要 `supplier:view` / `purchase:view` / `stock:view`）
         'production-board',
+        // RBAC v2：processing:manage 隐含 processing:view ⇒ 批量派单（节点码 processing:view）可见
+        'production-pool',
         'inbound-orders',
         'production-remnants',
         // 2026-11-06：计件工资已移入「财务」组 ⇒ 组序上排在仓储/物料之后
@@ -853,12 +855,12 @@ describe('权限过滤的端到端口径（可见项 key 集合，逐条精确�
       ['inbound-orders', 'notifications'],
     ],
     [
-      '只有 processing:manage ⇒ 入库单**不在**（inbound:view 是独立门禁）；生产组整组消失、仓储组只剩余料台账（#5699 P4）',
+      '只有 processing:manage ⇒ 入库单**不在**（inbound:view 是独立门禁）；生产组只剩批量派单（manage 隐含 view）、仓储组只剩余料台账（#5699 P4）',
       { permissions: ['processing:manage'] },
-      ['production-remnants', 'notifications'],
+      ['production-pool', 'production-remnants', 'notifications'],
     ],
     [
-      '只持生产**读**码 production:view ⇒ 作业看板/计件工资/一级项「企业基础设置」（#6580）在；智能派单/余料/省料**不在**',
+      '只持生产**读**码 production:view ⇒ 作业看板/计件工资/一级项「企业基础设置」（#6580）在；批量派单/余料/省料**不在**',
       { permissions: ['production:view'] },
       [
         // 🔴 #6580：生产管理组只剩「作业看板 → 计件工资」（加工项管理/工艺配置已移除）
@@ -1016,7 +1018,7 @@ describe('非菜单页归属兜底（issue #8085）', () => {
       standaloneItems,
     ).map((i) => i.path)
     const groups = visibleMenuGroups(menuGroups, { permissions: ['*'] })
-    // 有意排除：外部门户/认证页（无侧边栏）+ `/chat`（黄金策对话经右下角 FAB，**有意**不进菜单）
+    // 有意排除：外部门户/认证页（无侧边栏）+ `/chat`（生意管家对话经右下角 FAB，**有意**不进菜单）
     const EXCLUDED = new Set(['/', '/login', '/register', '/about', '/contact', '/services', '/download', '/change-password', '/chat'])
     const routes = dashboardStaticRoutes().filter((r) => !EXCLUDED.has(r))
     expect(routes.length).toBeGreaterThan(30)

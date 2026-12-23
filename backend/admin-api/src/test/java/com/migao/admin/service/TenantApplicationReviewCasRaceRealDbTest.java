@@ -135,7 +135,7 @@ class TenantApplicationReviewCasRaceRealDbTest {
      */
     private static final int ROUNDS = 20;
 
-    private static final String COMPANY = "ta-6954-观星台布艺有限公司";
+    private static final String COMPANY = "ta-6954-生意管家布艺有限公司";
 
     /**
      * 审阅人（= 真实链路里 {@code RegistrationController} 的 {@code currentUser.getUserId()}）。

@@ -316,6 +316,31 @@ class WorkerCuttingHeightServiceTest {
         assertThat(out.get("batch_no")).isNull();
     }
 
+    @Test
+    @DisplayName("⑧ 工人绑定工序透传：operation / completed 随裁高读面下发（前端扫码自动报工的判据）")
+    void workerOperationFieldsArePassedThroughForAutoReport() {
+        Map<String, Object> operation = new LinkedHashMap<>();
+        operation.put("operation_id", "op-cut");
+        operation.put("operation", "裁剪-布");
+        operation.put("logical_name", "裁剪");
+        operation.put("determined_by", "worker");
+        Map<String, Object> view = setPositionView();
+        view.put("operation", operation);
+        view.put("completed", false);
+        view.put("needs_selection", List.of());
+        when(productionScanService.resolve("7K3M9QP2", null, null, null, TENANT,
+                List.of("裁剪"), "worker-zhang")).thenReturn(view);
+        stubOrderLine(items());
+        when(cuttingHeightConfigMapper.selectActiveByTenant(TENANT)).thenReturn(storedConfig());
+
+        Map<String, Object> out = service.read("7K3M9QP2", TENANT, List.of("裁剪"), "worker-zhang");
+
+        assertThat(out.get("operation")).isEqualTo(operation);
+        assertThat(out.get("logical_name")).isEqualTo("裁剪");
+        assertThat(out.get("completed")).isEqualTo(false);
+        assertThat(out.get("needs_selection")).isEqualTo(List.of());
+    }
+
     private static Map<String, Object> setPositionView() {
         Map<String, Object> scanned = new LinkedHashMap<>();
         scanned.put("order_item_id", "it-cloth");

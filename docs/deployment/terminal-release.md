@@ -1,17 +1,33 @@
-# 观星台终端发布与回滚（Windows 一体机 / Android 手持机）
+# 生意管家终端发布与回滚（Windows 一体机 / Android 手持机）
 
 > 关联：issue #8195（本仓发布腿 + 官网下载页）、终端仓 `zhaokai-mgzn/migao-terminal` 的 `docs/release.md`（产物怎么构建）。
 > 本文只讲**从终端仓 Release 到线上可用**这一段，不重复构建步骤。
 
 ## 1. 线上坐标（终端程序里写死的，不是本仓的自由选择）
 
+**两套环境，域名与静态根都不同 —— 别搞混**（唯一真值 = 终端仓 `src/terminal/Env.cs`）：
+
+| | 生产（正式渠道） | 测试（联调渠道） |
+|---|---|---|
+| 业务域 | `https://app.cytda.com` | `https://app.migaozn.com` |
+| 官网 | `https://www.cytda.com` | `https://www.migaozn.com` |
+| 发布目标 | `target=prod`（**必须显式点名**） | `target=test`（workflow 默认值） |
+| 终端构建 | `Env.BaseUrl` 缺省即生产 | 仅联调时改 `Env.cs`（或构建覆盖） |
+
+生产坐标：
+
 | 件 | 地址 / 位置 | 出处 |
 |---|---|---|
-| Windows 更新清单 | `https://app.migaozn.com/terminal/latest.json` | 终端 `src/terminal/Program.cs` 的 `latestJsonUrl` 默认值 |
-| Android 更新清单 | `https://app.migaozn.com/terminal/android/latest.json` | 终端 `android/.../Updater.java` 的 `DEFAULT_MANIFEST` |
-| 安装包 | `https://app.migaozn.com/terminal/<文件名>`（清单里的 `download_url`） | 发布腿生成 |
-| 官网下载页 | `https://migaozn.com/download`（`www` 301 到裸域） | 本仓 `frontend/admin-web/src/app/(corporate)/download/` |
+| Windows 更新清单 | `https://app.cytda.com/terminal/latest.json` | 终端 `src/terminal/Env.cs` 的 `WindowsManifestUrl`（由 `BaseUrl` 派生） |
+| Android 更新清单 | `https://app.cytda.com/terminal/android/latest.json` | 终端 `android/.../Updater.java` 的 `DEFAULT_MANIFEST` |
+| Android 兼容版更新清单 | `https://app.cytda.com/terminal/compat/android/latest.json` | 兼容版仓 `migao-terminal-compat` 的 `Env.ANDROID_MANIFEST` |
+| 安装包 | `https://app.cytda.com/terminal/<文件名>`（清单里的 `download_url`） | 发布腿生成 |
+| 官网下载页 | `https://www.cytda.com/download`（`www` 308 到裸域） | 本仓 `frontend/admin-web/src/app/(corporate)/download/` |
 | 静态根 | `/opt/migao-deploy/h5` 下的 `terminal/` 子树 | `deploy/swas/nginx.conf` 的 `root` + `location /terminal/` |
+
+> ⚠️ **两个域是两套独立静态根**：只发 `target=prod` 时，`app.migaozn.com` 仍停在上一个版本
+> （2026-12-10 实测：生产已 `1.0.20`、测试还停在 `1.0.19`，从测试域下载就拿不到新包）。
+> 发版时按需各发一次；**下载页两条腿都读同源清单，所以「页面显示哪个版本」取决于你发了哪个域**。
 
 nginx 口径（`deploy/swas/nginx.conf`）：`/terminal/` 有**自己的 location**，`try_files $uri =404`
 ⇒ 缺失文件是 404，**不回落**根 `index.html`（回落 = HTTP 200 的一页 C 端米宝 HTML，监控不红）；
@@ -26,9 +42,9 @@ nginx 口径（`deploy/swas/nginx.conf`）：`/terminal/` 有**自己的 locatio
 - 可选：Release 里带 `latest-android.json` ⇒ 未显式给 `android_version_code` 时从中读 `versionCode`。
 - 从 Release 的 tag 推导 Windows 版本（`terminal-v1.0.1` / `v1.0.1` ⇒ `1.0.1`），也可用 `version` 输入显式给出。
 
-> ⚠️ **发布源这一侧尚未闭合**：终端仓当前**没有**发布 workflow（`.github/workflows/android.yml`
-> 只上传 artifact，Windows 出包在本地 `build/package.ps1`）⇒ 「Release 里的 exe/apk 从哪来」
-> 由终端仓另单（terminal#12）补齐。**发布腿已按上面的命名契约可用**，缺资产时第一步就判红并列出实际资产。
+> **发布源已闭合**（terminal#12 之前的缺口已补）：终端仓 `.github/workflows/release.yml` 由 tag
+> `v<major>.<minor>.<patch>` 触发，复用 `windows.yml` / `android.yml` 出包（Android 强制签名），
+> 汇总资产后创建**已发布** Release。本仓发布腿只搬资产，缺资产时第一步就判红并列出实际资产。
 
 ## 3. 一次性前置（由人完成，缺了 workflow 会出声失败）
 
@@ -37,22 +53,29 @@ nginx 口径（`deploy/swas/nginx.conf`）：`/terminal/` 有**自己的 locatio
 ```bash
 # fine-grained PAT：Repository access = 仅 zhaokai-mgzn/migao-terminal，Permissions = Contents: Read-only
 gh secret set TERMINAL_REPO_TOKEN --repo zhaokai-mgzn/migao --body '<PAT>'
+
+# 兼容版仓同样是 private，发布腿用另一个只读 token（仅 migao-terminal-compat，Contents: Read-only）
+gh secret set TERMINAL_COMPAT_REPO_TOKEN --repo zhaokai-mgzn/migao --body '<PAT>'
 ```
 
 其余凭据都是既有的（`ALIYUN_ACCESS_KEY_ID/SECRET` + `ACR_USERNAME/ACR_PASSWORD`），**不新增**。
 
 ## 4. 发布步骤（人工闸，必须点名 tag）
 
+> 🔴 **非部署机不允许发布生产**（2026-12-22 用户裁定）：GitHub 上 `target=prod` 已关闭（机器闸门步骤直接 `exit 1`）；
+> `target=test` 仍走 GitHub workflow 不受影响。terminal 的 prod 发布只能在部署机上执行（本地入口待补，见 issue #10433）。
+
 ```bash
-# 1) 确认终端的 versionCode 大于线上
-curl -fsS https://app.migaozn.com/terminal/android/latest.json | python3 -m json.tool
+# 1) 确认终端的 versionCode 大于**目标环境**线上（生产看 cytda，测试看 migaozn —— 别比错域）
+curl -fsS https://app.cytda.com/terminal/android/latest.json | python3 -m json.tool
 
 # 2) 触发（workflow_dispatch；失败在 run 上可见，不静默半成品）
 gh workflow run terminal-publish.yml --ref main \
-  -f release_tag=terminal-v1.0.1 \
+  -f release_tag=v1.0.20 \
   -f android_version_code=<大于线上> \
-  -f version=1.0.1.0 \
-  -f notes='首个发布版：车间一体机裁高终端'
+  -f version=1.0.20.0 \
+  -f target=prod \
+  -f notes='版本说明（会展示在下载页）'
 
 # 3) 看结论（不要只看「有没有绿」——看最后两步的断言读数）
 gh run watch $(gh run list --workflow terminal-publish.yml --limit 1 --json databaseId --jq '.[0].databaseId')
@@ -82,8 +105,9 @@ gh run watch $(gh run list --workflow terminal-publish.yml --limit 1 --json data
 
 ## 6. 证书现状（如实登记）
 
-- **Windows 未签名**：已购的 `migaozn.com` 是 TLS 域名证书（DV，EKU=Server Authentication），
-  **不能**用于 Authenticode；代码签名需另买 OV/EV 且要云签名/HSM 形态（否则 CI 无法自动出包）。
+- **Windows 未签名**：已购的是 **TLS 域名证书**（DV，EKU=Server Authentication ——
+  `migaozn.com` 与生产域 `cytda.com` 均在用），**不能**用于 Authenticode；
+  代码签名需另买 OV/EV 且要云签名/HSM 形态（否则 CI 无法自动出包）。
 - 因此 Windows 首次运行会出现 **SmartScreen** 提示（「Windows 已保护你的电脑」）⇒ 官网下载页只写**商家要做的动作**
   （「更多信息 → 仍要运行」）并公布 **SHA256**；安装程序启动时也会把自己的 SHA-256 写进日志/界面（终端仓实现）。
 - 🔴 **本节是采购现状的唯一留档处，不上官网**（2026-11-24 用户裁定：「这种信息不适合放到官网」）：
@@ -110,3 +134,26 @@ gh run watch $(gh run list --workflow terminal-publish.yml --limit 1 --json data
 - `TERMINAL_REPO_TOKEN` 是人工前置；本仓判据**不验证**它是否已配置（需要一个真 token 才能验），
   只保证「缺它 ⇒ 第一步出声失败」。
 - 线上 served 断言跑在发布腿里（`.github/workflows/terminal-publish.yml` 最后一步），本文**不代替**它。
+
+## 9. 兼容版（老安卓一体机）独立发行线
+
+标准版（Windows / Android 手持标签机）与兼容版是**两条独立发行线**，不共用包名、更新清单与签名：
+
+| | 标准版 | 兼容版 |
+|---|---|---|
+| 仓库 | `zhaokai-mgzn/migao-terminal` | `zhaokai-mgzn/migao-terminal-compat`（private） |
+| applicationId | `com.migao.terminal` | `com.migao.terminal.compat` |
+| 应用名 | 生意管家终端 | 生意管家终端·兼容版 |
+| 安装包 | `CytdaTerminal.apk`（随 Release 名） | `CytdaTerminalCompat.apk` |
+| 更新清单 | `/terminal/android/latest.json` | `/terminal/compat/android/latest.json` |
+| 功能 | WebView H5 完整版（Chrome 75+） | 原生裁高（不依赖 WebView）：登录 / 扫码 / 裁高 / 串口下发 / 完成报工 / 自动更新 |
+| 签名 | 标准版 keystore | **独立的兼容版 keystore**（两个 App 不共享签名） |
+
+- 兼容版从 `v1.0.0` 起独立编号；发布 workflow 为
+  `.github/workflows/terminal-compat-publish.yml`（同样只允许 `workflow_dispatch`，prod 目标有机器闸门）。
+  它将 Release 资产落到 `terminal/compat/` 子树（`payload/latest-android.json → compat/android/latest.json`）。
+- 标准版仓库不再承载兼容版代码；原 `v1.0.46` 已从标准版发布线撤回。两条线的码不得互相引用。
+- 官网下载页同时读三份清单：Windows、Android 标准版、Android 兼容版；用「菜单 → 关于 → Chrome 版本」
+  那一行判断该下哪个（< 75 用兼容版）。任一份未发布只显示它自己的「暂未发布」。
+- 兼容版的跨仓读权限 = 主仓 secret `TERMINAL_COMPAT_REPO_TOKEN`；兼容版自身的 `ANDROID_KEYSTORE_*`
+  在兼容版仓 Secrets 里，**换 key 同样会让已装兼容版无法升级**。

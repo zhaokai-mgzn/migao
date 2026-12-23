@@ -11,6 +11,7 @@ import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.ProductionOperationMapper;
 import com.migao.admin.mapper.ProductionOperationPositionMapper;
 import com.migao.admin.mapper.ProductionOperationPriceVersionMapper;
+import com.migao.admin.mapper.ProductionRouteRuleMapper;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.LongValue;
 import org.apache.ibatis.mapping.Environment;
@@ -428,6 +429,7 @@ class ProductionOperationPriceVersionConcurrentRealDbTest {
                 s.getMapper(ProductionOperationMapper.class),
                 s.getMapper(ProductionOperationPriceVersionMapper.class),
                 s.getMapper(ProductionOperationPositionMapper.class),
+                mock(ProductionRouteRuleMapper.class),
                 mock(ProductionOperationQueryService.class));
     }
 

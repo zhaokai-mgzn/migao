@@ -49,9 +49,15 @@ import DownloadPage from '@/app/(corporate)/download/page'
 import LoginPage from '@/app/login/page'
 import RegisterPage from '@/app/register/page'
 
+// `/download` 在 SSR 阶段就会读发布清单（issue #9805）：给固定 404 应答 ⇒ 不联网、也不受清单内容影响
+// （本文件只看「首屏有没有 h1 / 骨架」，不判定版本信息；版本判据在 corporate-download.test.tsx）。
+vi.stubGlobal(
+  'fetch',
+  vi.fn(async () => ({ ok: false, status: 404, json: async () => ({}) }) as unknown as Response),
+)
+
 /** 骨架字面量（`frontend/admin-web/src/components/providers/AuthProvider.tsx` 的加载态）。 */
 const SHELL_LITERAL = '加载中...'
-
 /** 匿名可见面 = 官网五页（含终端下载页，issue #9136）+ 登录 / 注册。 */
 const ANONYMOUS_SURFACE: Array<{ pathname: string; Page: ComponentType }> = [
   { pathname: '/', Page: HomePage },
@@ -63,14 +69,23 @@ const ANONYMOUS_SURFACE: Array<{ pathname: string; Page: ComponentType }> = [
   { pathname: '/register', Page: RegisterPage },
 ]
 
-/** 跑一遍真实根布局 + 真实页面（不执行任何 `useEffect` ⇒ 等价于"无 JS / 水合前"）。 */
-function firstScreen(pathname: string, Page: ComponentType): string {
+/**
+ * 跑一遍真实根布局 + 真实页面（不执行任何 `useEffect` ⇒ 等价于"无 JS / 水合前"）。
+ *
+ * ⚠️ 页面可能是 **async 服务端组件**（issue #9805：`/download` 在服务端读发布清单）——
+ * `renderToString` 不会替你 await，所以先取出页面元素再塞进根布局；少了这一步，
+ * async 页面会渲染成空壳，「首屏有 h1」这条判据就变成假红。
+ */
+async function firstScreen(pathname: string, Page: ComponentType): Promise<string> {
   mockPathname = pathname
-  return renderToString(
-    <RootLayout>
-      <Page />
-    </RootLayout>,
-  )
+  // 异步组件**先 await 再塞进树**：`renderToString` 不会替你 await，async 页面会渲染成空壳。
+  // 判据 = 组件的构造器名（不维护名单）；async 组件按定义**不能有 hooks**，
+  // 所以这里直接调用不会丢掉 React 的 hooks 上下文（有 hooks 的页面仍走 `<Page />` 常规渲染）。
+  const isAsync = (Page as unknown as { constructor: { name: string } }).constructor?.name === 'AsyncFunction'
+  const page = isAsync
+    ? await (Page as unknown as (props: Record<string, never>) => Promise<ReactNode>)({})
+    : <Page />
+  return renderToString(<RootLayout>{page}</RootLayout>)
 }
 
 describe('匿名可见面首屏：真实根布局 + 真实页面 ⇒ 必须有 h1 与正文（issue #6665）', () => {
@@ -86,10 +101,10 @@ describe('匿名可见面首屏：真实根布局 + 真实页面 ⇒ 必须有 h
     ])
   })
 
-  it('每条匿名可见路由的首屏 HTML 里都有 h1（爬虫 / 无 JS / 慢网第一眼看到的就是它）', () => {
+  it('每条匿名可见路由的首屏 HTML 里都有 h1（爬虫 / 无 JS / 慢网第一眼看到的就是它）', async () => {
     const missing: string[] = []
     for (const { pathname, Page } of ANONYMOUS_SURFACE) {
-      const html = firstScreen(pathname, Page)
+      const html = await firstScreen(pathname, Page)
       if (!/<h1[\s>]/.test(html)) missing.push(pathname)
     }
     expect(
@@ -101,10 +116,10 @@ describe('匿名可见面首屏：真实根布局 + 真实页面 ⇒ 必须有 h
     ).toEqual([])
   })
 
-  it('每条匿名可见路由的首屏 HTML 里都**没有**「加载中...」骨架（骨架不再是首屏形态）', () => {
+  it('每条匿名可见路由的首屏 HTML 里都**没有**「加载中...」骨架（骨架不再是首屏形态）', async () => {
     const shelled: string[] = []
     for (const { pathname, Page } of ANONYMOUS_SURFACE) {
-      const html = firstScreen(pathname, Page)
+      const html = await firstScreen(pathname, Page)
       if (html.includes(SHELL_LITERAL)) shelled.push(pathname)
     }
     expect(
@@ -114,8 +129,8 @@ describe('匿名可见面首屏：真实根布局 + 真实页面 ⇒ 必须有 h
     ).toEqual([])
   })
 
-  it('正文确实进了首屏（以 /contact 为例逐字锚定：H1 标题 + 页头导语）', () => {
-    const html = firstScreen('/contact', ContactPage)
+  it('正文确实进了首屏（以 /contact 为例逐字锚定：H1 标题 + 页头导语）', async () => {
+    const html = await firstScreen('/contact', ContactPage)
     expect(html).toContain('联系我们')
     expect(html).toContain('关于开通、成本与 AI 的边界')
   })
@@ -130,10 +145,10 @@ describe('匿名可见面首屏：真实根布局 + 真实页面 ⇒ 必须有 h
     expect(html.includes('未登录不该看到的业务正文')).toBe(false)
   })
 
-  it('判别力自证（注入式红证）：把公开路由当成受保护路由 ⇒ 首屏 h1 断言必红', () => {
+  it('判别力自证（注入式红证）：把公开路由当成受保护路由 ⇒ 首屏 h1 断言必红', async () => {
     // 注入 = 复现旧门控的判据形态（所有路由都走受保护分支）：
     // 用受保护路径渲染同一个页面组件，断言形态与第 2 条一致 ⇒ 它红了就证明第 2 条有判别力。
-    const injected = firstScreen('/orders', ContactPage)
+    const injected = await firstScreen('/orders', ContactPage)
     expect(
       /<h1[\s>]/.test(injected),
       '注入对照失效：受保护路径下本该被门控拦住（h1 不出现），却出现了 —— 说明本自证写错了',

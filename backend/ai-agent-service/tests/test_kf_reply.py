@@ -1,4 +1,4 @@
-# case_ids: KF-019
+# case_ids: KF-019, KF-060
 """app/api/kf_reply.py 单元测试 — 微信客服 AI 回复生成（issue #9302）。
 
 口径（用户裁定 2026-11-28：C 端「不提供 agent 形态，只提供技术能力」）：
@@ -17,7 +17,13 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.customer_service_agent import AgentResponse
-from app.api.kf_reply import ERR_REPLY_UNAVAILABLE, generate_reply
+from app.graph.skills.base_skill import build_tool_context
+from app.api.kf_reply import (
+    ERR_REPLY_UNAVAILABLE,
+    KfReplyRequest,
+    _schedule_memory_extraction,
+    generate_reply,
+)
 from app.config import settings
 
 
@@ -66,6 +72,24 @@ class TestGenerateReply:
         assert (generated.text if generated else "") == "这款雪尼尔 68 元一米"
         assert "正在查询" not in (generated.text if generated else "")
         assert (generated.tool_calls if generated else -1) == 1
+
+    @pytest.mark.asyncio
+    async def test_context_disables_customer_ordering(self):
+        """issue #9682：微信客服通道默认关闸 ⇒ 内核上下文 ai_ordering_enabled=False。"""
+        agent = _FakeAgent([_text("好的")])
+        with patch("app.api.kf_reply.get_agent", return_value=agent):
+            await generate_reply(1, "s-1", "我想下单", "wm-1")
+        assert agent.last_context is not None
+        assert agent.last_context.ai_ordering_enabled is False
+
+    @pytest.mark.asyncio
+    async def test_context_enables_customer_ordering_when_tenant_opened(self):
+        """issue #9682：企业开闸（tenant_ai_configs.ai_ordering_enabled=true）⇒ 上下文放行建单。"""
+        agent = _FakeAgent([_text("好的")])
+        with patch("app.api.kf_reply.get_agent", return_value=agent):
+            await generate_reply(1, "s-1", "我想下单", "wm-1", ai_ordering_enabled=True)
+        assert agent.last_context is not None
+        assert agent.last_context.ai_ordering_enabled is True
 
     @pytest.mark.asyncio
     async def test_three_tool_calls_allowed(self):
@@ -194,6 +218,80 @@ class TestReplyEndpoint:
         assert _post(client, token="wrong-token").status_code in (401, 403)
 
 
+class TestMemoryExtractionScheduling:
+    """KF 回复成功后写入 C 端长期记忆（issue #9675）。"""
+
+    @pytest.mark.asyncio
+    async def test_success_schedules_extract_and_save(self):
+        req = KfReplyRequest(
+            tenant_id=1, session_id="s-1", external_userid="wm-1",
+            text="我喜欢奶油风窗帘，以后都按这个风格推荐",
+        )
+        with patch(
+            "app.memory.extractor.extract_and_save",
+            new_callable=AsyncMock,
+            return_value=1,
+        ) as mock_save:
+            task = _schedule_memory_extraction(req, "好的，已记下您的偏好。")
+            result = await task
+
+        assert result == 1
+        mock_save.assert_awaited_once_with(
+            tenant_id=1,
+            user_id="wm-1",
+            user_message="我喜欢奶油风窗帘，以后都按这个风格推荐",
+            assistant_reply="好的，已记下您的偏好。",
+            session_id="s-1",
+            agent_type="xiaobu",
+        )
+
+    def test_missing_external_userid_skips(self):
+        req = KfReplyRequest(tenant_id=1, session_id="s-1", text="我喜欢奶油风")
+        with patch("app.memory.extractor.extract_and_save") as mock_save:
+            assert _schedule_memory_extraction(req, "好的") is None
+        mock_save.assert_not_called()
+
+    def test_missing_tenant_or_session_skips(self):
+        for req in (
+            KfReplyRequest(session_id="s-1", external_userid="wm-1", text="x"),
+            KfReplyRequest(tenant_id=1, external_userid="wm-1", text="x"),
+        ):
+            with patch("app.memory.extractor.extract_and_save") as mock_save:
+                assert _schedule_memory_extraction(req, "好的") is None
+            mock_save.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_endpoint_schedules_after_success(self):
+        from app.api.kf_reply import Generated, kf_reply_endpoint
+
+        req = KfReplyRequest(
+            tenant_id=1, session_id="s-1", external_userid="wm-1", text="x",
+        )
+        with patch(
+            "app.api.kf_reply.generate_reply",
+            new=AsyncMock(return_value=Generated(text="好的", tool_calls=0)),
+        ), patch("app.api.kf_reply._schedule_memory_extraction") as mock_sched:
+            resp = await kf_reply_endpoint(req, authorized=True)
+
+        assert resp["success"] is True
+        mock_sched.assert_called_once_with(req, "好的")
+
+    @pytest.mark.asyncio
+    async def test_endpoint_does_not_schedule_on_failure(self):
+        from app.api.kf_reply import kf_reply_endpoint
+
+        req = KfReplyRequest(
+            tenant_id=1, session_id="s-1", external_userid="wm-1", text="x",
+        )
+        with patch(
+            "app.api.kf_reply.generate_reply", new=AsyncMock(return_value=None)
+        ), patch("app.api.kf_reply._schedule_memory_extraction") as mock_sched:
+            resp = await kf_reply_endpoint(req, authorized=True)
+
+        assert resp["success"] is False
+        mock_sched.assert_not_called()
+
+
 class TestKfReplyRequestContract:
     """跨端契约：Java `KfReplyClient` 发的 `history` / `external_userid` 必须被 Pydantic 收下。"""
 
@@ -212,3 +310,17 @@ class TestKfReplyRequestContract:
         )
         assert req.external_userid == "wm-1"
         assert [t.role for t in req.history] == ["user", "assistant"]
+
+
+def test_tool_context_propagates_ordering_gate():
+    """issue #9682：AgentState → ToolContext 必须带上开闸位（否则工具层永远默认 True）。"""
+    ctx = build_tool_context({
+        "tenant_id": 1,
+        "user_id": 1,
+        "session_id": "s",
+        "role": "customer",
+        "identity_type": "wechat_kf",
+        "ai_ordering_enabled": False,
+        "permissions": [],
+    })
+    assert ctx.ai_ordering_enabled is False

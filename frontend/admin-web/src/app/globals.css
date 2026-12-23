@@ -152,3 +152,46 @@ body {
 .product-description strong, .product-description b { font-weight: 600; }
 .product-description em, .product-description i { font-style: italic; }
 .product-description u { text-decoration: underline; }
+
+/* ── 老浏览器降级（issue #9810；现场 = 商米 Qbao_h2 / Android 11 / Chrome 56）──────────
+   终端机型千奇百怪、**不能要求客户升级浏览器**（用户 2026-12-14 裁定）⇒ 只能官网侧降级。
+   Tailwind 3 的产物里有三类老引擎在**解析阶段**就丢掉的东西（线上样式表 83.9 KB 现数）：
+     · `rgb(… / 0.8)` 斜杠透明度（Chrome 65+）⇒ **210 处**半透明背景整条失效，官网导航栏变**全透明**，
+       正文从底下透出来（现场截图：logo 压着正文）；
+     · `display: grid`（Chrome 57+）⇒ 两列卡片退化成普通块、且没有间距；
+     · flex 的 `gap`（Chrome 84+）⇒ 导航项 / 页头 chips 挤在一起。
+
+   口径：**只保「看得清、点得着」**，不做像素级还原。
+   三条都用 `@supports` **能力探测**（不看 UA —— 机型千奇百怪，UA 会漂移），
+   作用域限官网 `.corporate` ⇒ 现代浏览器与后台页面一行都不受影响。
+   判据 = frontend/admin-web/tests/unit/pages/corporate-legacy-css-fallback.test.ts
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* ① 导航栏：半透明背景在老引擎上整条失效 ⇒ 给实底色（否则正文透出来、压住 logo） */
+@supports not (background-color: rgb(0 0 0 / 0.5)) {
+  .corporate header {
+    background-color: #fafafa;
+    border-bottom-color: #e5e5e5;
+  }
+}
+
+/* ② 卡片两列：`display: grid` 不支持 ⇒ 退化成块级，用 margin 补回纵向间距 */
+@supports not (display: grid) {
+  .corporate .grid {
+    display: block;
+  }
+  .corporate .grid > * + * {
+    margin-top: 1.75rem;
+  }
+}
+
+/* ③ flex 的 gap 不支持 ⇒ 导航项与页头 chips 用 margin 补间距 */
+@supports not (gap: 1rem) {
+  .corporate nav > * + * {
+    margin-left: 0.25rem;
+  }
+  .corporate .flex-wrap > * {
+    margin-right: 0.625rem;
+    margin-bottom: 0.625rem;
+  }
+}

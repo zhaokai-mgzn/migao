@@ -92,6 +92,7 @@ class OrderRollAllocationAuthorityTest {
         put("WorkerInboundService.java", "inbound_order_items.roll_length_m —— 工人面请求原样落行（issue #6812 起该来源=photo，卷长是**每卷米数**、参与米数换算）");
         put("InboundOrderService.java", "inbound_order_items.roll_count / roll_length_m —— 按卷录入的准入（requireRollCount / requireRollLength）+ 入库米数换算（metersOfRolls，issue #6812 / #7709）");
         put("ProductService.java", "products.roll_length_m —— 商品货号级卷长配置（默认值的来源）");
+        put("OrderEntityWriteService.java", "OrderCreateRequest.OrderItemRequest —— 改单请求行原样转建单行类型（输入 DTO 透传，不产生权威值；卷数/卷长仍由 OrderSharedParts.applyRollAllocation 决定，issue #10283）");
     }};
 
     /** `<接收者>.setRollCount(` / `<接收者>.setRollLengthM(`（group 1 = 接收者，group 2 = 列名）。 */

@@ -248,7 +248,7 @@ class AgentBatchControllerTest extends BaseControllerTest {
     class Permission {
 
         @Test
-        @DisplayName("六端点都要求 product:create —— 与 AgentProductController 的逐条写端点**逐字同码**")
+        @DisplayName("六端点都要求 product:manage —— 与 AgentProductController 的逐条写端点**逐字同码**")
         void requiresSameCodeAsSingleWrite() throws Exception {
             RequirePermission onBatch = AgentBatchController.class.getAnnotation(RequirePermission.class);
             assertThat(onBatch).as("类级注解覆盖四个端点（方法级优先、其次类级）").isNotNull();
@@ -263,7 +263,7 @@ class AgentBatchControllerTest extends BaseControllerTest {
                     .isEqualTo(onSingleWrite.value());
             assertThat(onBatch.value())
                     .as("仓库里**没有** product:update 这个码 —— 用它 = 端点在所有角色上永久 403")
-                    .isEqualTo("product:create");
+                    .isEqualTo("product:manage");
         }
 
         @Test
@@ -271,7 +271,7 @@ class AgentBatchControllerTest extends BaseControllerTest {
         void doesNotIntroduceNewPermissionCode() throws Exception {
             String source = java.nio.file.Files.readString(java.nio.file.Paths.get(
                     "src/main/java/com/migao/admin/controller/agent/AgentBatchController.java"));
-            assertThat(source).contains("@RequirePermission(\"product:create\")");
+            assertThat(source).contains("@RequirePermission(value = \"product:manage\", legacy = {\"product:create\"})");
             assertThat(source).doesNotContain("product:batch").doesNotContain("batch:update");
         }
     }

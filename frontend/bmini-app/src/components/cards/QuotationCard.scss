@@ -1,3 +1,5 @@
+@use '../../styles/variables.scss' as *;
+
 .quotation-card {
   background: #ffffff;
   border-radius: 16rpx;
@@ -21,7 +23,7 @@
 }
 
 .quotation-card__header-sub {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #b8aa94;
 }
 
@@ -44,7 +46,7 @@
 
 .quotation-card__row-detail {
   flex: 1;
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #b8aa94;
   overflow: hidden;
   white-space: nowrap;
@@ -65,7 +67,7 @@
 
 .quotation-card__spec-title {
   display: block;
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #7e6f57;
   padding-bottom: 6rpx;
@@ -80,24 +82,25 @@
 .quotation-card__spec-label {
   width: 160rpx;
   flex-shrink: 0;
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #b8aa94;
 }
 
 .quotation-card__spec-value {
   flex: 1;
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #484036;
   word-break: break-all;
 }
 
 .quotation-card__warning {
-  margin-top: 12rpx;
-  padding: 12rpx 16rpx;
-  background: #ffffff7e6;
-  border-radius: 8rpx;
+  margin-top: 12px;
+  padding: 12px 16px;
+  background: #fffbeb;
+  border-color: #fde68a;
+  border-radius: $radius-sm;
 }.quotation-card__warning-text {
-  font-size: 22rpx;
+  font-size: 24px;
   color: #c06a3e;
 }
 
@@ -123,7 +126,7 @@
 
 .quotation-card__note {
   display: block;
-  font-size: 20rpx;
+  font-size: 24rpx;
   color: #b8aa94;
   padding-bottom: 8rpx;
 }

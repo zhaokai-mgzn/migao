@@ -128,6 +128,24 @@ public class WorkerShipmentController {
     }
 
     /**
+     * 整单出库完成（issue #10135）：成品出库单预览里的「出库完成」按钮。
+     *
+     * <p>POST /api/worker/shipment/orders/{orderId}/outbound-complete</p>
+     *
+     * <p>同一事务：成品在库行出库 + 成品出库单 → 订单 {@code → shipped} → 加工单
+     * {@code → outbound_completed}（出库完成终态）。不要求运单号 / 照片 / 实发明细。</p>
+     */
+    @PostMapping("/orders/{orderId}/outbound-complete")
+    public ApiResponse<Map<String, Object>> completeOutbound(
+            @PathVariable String orderId,
+            @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId,
+            @RequestHeader(value = ClientRequestIdService.HEADER, required = false) String clientRequestId) {
+        WorkerIdentity identity = requireWorker(sessionId);
+        return ApiResponse.success(orderShipmentService.completeOutbound(
+                orderId, TenantContext.getTenantId(), clientRequestId, identity));
+    }
+
+    /**
      * 撤销打包：{@code packed → producing}（**必带理由** + 留痕；商家侧无此入口）。
      *
      * <p>POST /api/worker/shipment/orders/{orderId}/unpack body {@code {reason}}</p>
@@ -142,6 +160,25 @@ public class WorkerShipmentController {
         return ApiResponse.success(orderShipmentService.unpack(
                 orderId, body == null ? null : (body.get("reason") == null ? null : String.valueOf(body.get("reason"))),
                 TenantContext.getTenantId(), clientRequestId, identity));
+    }
+
+    /**
+     * 出库页面单订单详情（issue #10270）：入库标签二维码扫进来后看这一单 ——
+     * 订单详情 / 全部成品帘明细（入库标签号 + 仓位号）/ 已完成套数 / 是否可出库。
+     *
+     * <p>GET /api/worker/shipment/orders/{orderId}/outbound-view</p>
+     */
+    @GetMapping("/orders/{orderId}/outbound-view")
+    public ApiResponse<Map<String, Object>> outboundView(
+            @PathVariable String orderId,
+            @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId) {
+        requireWorker(sessionId);
+        Map<String, Object> view = workerShipmentReadyService.orderOutboundView(
+                TenantContext.getTenantId(), orderId);
+        if (view == null) {
+            throw BusinessException.notFound("订单不存在或不属于当前企业");
+        }
+        return ApiResponse.success(view);
     }
 
     /**

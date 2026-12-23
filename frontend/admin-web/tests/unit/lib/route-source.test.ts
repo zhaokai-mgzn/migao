@@ -46,7 +46,7 @@ describe('routeSourceNotice — 加工单路线来源提示（四态）', () => 
     expect(n?.detail).toContain('本单实际使用：布帘×韩褶')
     // #6826：旧页名「工艺配置」已撤 ⇒ 建路线 / 新增工序各指**承载该动作**的两个域
     expect(n?.detail).toContain('企业基础设置 → 工艺路线')
-    expect(n?.detail).toContain('企业基础设置 → 工序与部位单价')
+    expect(n?.detail).toContain('企业基础设置 → 工序单价')
     expect(n?.detail).not.toContain('工艺配置')
   })
 

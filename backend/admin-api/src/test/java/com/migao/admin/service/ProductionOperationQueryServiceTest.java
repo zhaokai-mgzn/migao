@@ -1,4 +1,4 @@
-// case_ids: PG-018, PG-032, PG-035, PG-039, PP-012
+// case_ids: PG-018, PG-032, PG-035, PG-039, PG-100, PP-012
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -173,6 +174,41 @@ class ProductionOperationQueryServiceTest {
         assertThat((List<?>) result.get("groups")).isEmpty();
     }
 
+    @Test
+    @DisplayName("工序目录 include_disabled=true ⇒ 停用行也返回并带 status（商家能分辨「已停用」）")
+    void catalogCanIncludeDisabledOperationsWithStatus() {
+        ProductionOperation active = op("op-v54-01", "精裁-布", "裁剪", "布帘", "米", "0.40", false, true, 1);
+        ProductionOperation disabled = ProductionOperation.builder()
+                .id("op-v54-02").tenantId(TENANT).name("韩褶-布").groupName("车位").position("布帘")
+                .unit("折").unitPrice(new BigDecimal("0.40")).isMustFinish(false).isStartMarker(false)
+                .sortOrder(2).status("disabled").deleted(0).build();
+        when(productionOperationMapper.selectList(any())).thenReturn(List.of(active, disabled));
+
+        Map<String, Object> result = service().catalog(TENANT, true);
+
+        assertThat(result.get("total")).isEqualTo(2);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> groups = (List<Map<String, Object>>) result.get("groups");
+        List<Object> statuses = new ArrayList<>();
+        for (Map<String, Object> group : groups) {
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> operations = (List<Map<String, Object>>) group.get("operations");
+            for (Map<String, Object> operation : operations) {
+                statuses.add(operation.get("status"));
+            }
+        }
+        assertThat(statuses).containsExactly("active", "disabled");
+
+        // 默认（单参重载）仍只读活跃 —— 查询条件里必须钉住 status=active；
+        // include_disabled 形态则把 disabled 放进 IN 条件（否则停用行永远读不回来）。
+        ArgumentCaptor<LambdaQueryWrapper<ProductionOperation>> captor =
+                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(productionOperationMapper).selectList(captor.capture());
+        assertThat(captor.getValue().getSqlSegment().toUpperCase())
+                .as("include_disabled=true 的查询必须按 status IN (active, disabled) 取行")
+                .contains("STATUS IN");
+    }
+
     // ══════════════════ 数量口径缺口的读面标记（issue #6117）══════════════════
     //
     // 缺陷：商家自建工序不在算料引擎的工序目录（`routing.py::OPERATION_CATALOG`）里 ⇒ 派工
@@ -190,18 +226,39 @@ class ProductionOperationQueryServiceTest {
     }
 
     @Test
-    @DisplayName("#6117 读面标记：目录外工序（商家自建）⇒ qty_rule_missing=true")
+    @DisplayName("#6117 / #10175 读面标记：目录外工序 + 无数量口径的单位（个）⇒ qty_rule_missing=true")
     void catalogMarksCustomOperationAsMissingQtyRule() {
         when(productionOperationMapper.selectList(any())).thenReturn(List.of(
-                op("op-custom", "验收探针工序-6117", "其他", null, "米", "0.90", false, false, 99)));
+                op("op-custom", "验收探针工序-6117", "其他", null, "个", "0.90", false, false, 99)));
 
         Map<String, Object> result = service().catalog(TENANT);
         List<Map<String, Object>> ops = groupOperations(result, "其他");
 
         assertThat(ops.get(0).get("name")).isEqualTo("验收探针工序-6117");
         assertThat(ops.get(0).get(ProductionOperationQueryService.QTY_RULE_MISSING_KEY))
-                .as("商家自建工序不在算料目录内 ⇒ 读面必须标出来（改前该键根本不存在 = 静默）")
+                .as("目录外且单位「个」无数量口径 ⇒ 读面必须标出来（仍按 1 计件）")
                 .isEqualTo(true);
+    }
+
+    @Test
+    @DisplayName("#10175 读面标记：目录外工序带米/折/幅/孔/套/卷 ⇒ 单位即口径，qty_rule_missing=false")
+    void catalogDoesNotMarkCustomOperationsWithQtyUnitAsMissing() {
+        when(productionOperationMapper.selectList(any())).thenReturn(List.of(
+                op("op-x-liao", "下料", "其他", null, "米", "0.35", false, false, 100),
+                op("op-x-liao2", "外帘配料", "其他", null, "米", "0.25", false, false, 101),
+                op("op-x-zhe", "自建工序折", "其他", null, "折", "1.00", false, false, 102),
+                op("op-x-fu", "自建工序幅", "其他", null, "幅", "1.00", false, false, 103),
+                op("op-x-kong", "自建工序孔", "其他", null, "孔", "1.00", false, false, 104),
+                op("op-x-tao", "自建工序套", "其他", null, "套", "1.00", false, false, 105),
+                op("op-x-juan", "自建工序卷", "其他", null, "卷", "1.00", false, false, 106)));
+
+        Map<String, Object> result = service().catalog(TENANT);
+        List<Map<String, Object>> ops = groupOperations(result, "其他");
+
+        assertThat(ops).hasSize(7);
+        assertThat(ops).extracting(o -> o.get(ProductionOperationQueryService.QTY_RULE_MISSING_KEY))
+                .as("下料 / 外帘配料是独立工序（不是精裁）—— 带单位米就按米计，不得再标「数量按 1 计」")
+                .containsOnly(false);
     }
 
     @Test
@@ -228,17 +285,22 @@ class ProductionOperationQueryServiceTest {
     }
 
     @Test
-    @DisplayName("#6117 写面同源：商家建**逻辑工序名**（韩褶）⇒ 不告警（目录内，只有变体名才是目录键）")
+    @DisplayName("#6117 / #10175 写面同源：逻辑名算目录内；目录外只有单位支持数量口径才不算缺口径")
     void qtyRuleJudgementAcceptsLogicalNameAsInCatalog() {
         // 用户裁定的「目录内」例子 = 韩褶（**逻辑名**）；引擎目录的键是 韩褶-布 / 韩褶-纱。
         // 判定必须把两者都算「目录内」，否则商家建的 `韩褶` 会被误报成缺口径（误报 = 另一种误导）。
-        assertThat(ProductionOperationQueryService.qtyRuleMissing("韩褶")).isFalse();
-        assertThat(ProductionOperationQueryService.qtyRuleMissing("韩褶-布")).isFalse();
-        assertThat(ProductionOperationQueryService.qtyRuleMissing("外帘装袋")).isFalse();
-        assertThat(ProductionOperationQueryService.qtyRuleMissing("配料")).isFalse();
-        assertThat(ProductionOperationQueryService.qtyRuleMissing("验收探针工序-6117")).isTrue();
-        // 目录为空名也要标（缺省“米”单位也救不了它 —— 键不在目录里 ⇒ 兜底 1）
-        assertThat(ProductionOperationQueryService.qtyRuleMissing(null)).isTrue();
+        assertThat(ProductionOperationQueryService.qtyRuleMissing("韩褶", null)).isFalse();
+        assertThat(ProductionOperationQueryService.qtyRuleMissing("韩褶-布", "折")).isFalse();
+        assertThat(ProductionOperationQueryService.qtyRuleMissing("外帘装袋", "套")).isFalse();
+        assertThat(ProductionOperationQueryService.qtyRuleMissing("配料", "米")).isFalse();
+        assertThat(ProductionOperationQueryService.qtyRuleMissing("验收探针工序-6117", "个")).isTrue();
+        // #10175：目录外工序（下料是独立工序）带数量口径单位 ⇒ 单位即口径；无单位/未知单位仍缺
+        assertThat(ProductionOperationQueryService.qtyRuleMissing("下料", "米")).isFalse();
+        assertThat(ProductionOperationQueryService.qtyRuleMissing("外帘配料", "米")).isFalse();
+        assertThat(ProductionOperationQueryService.qtyRuleMissing("下料", null)).isTrue();
+        assertThat(ProductionOperationQueryService.qtyRuleMissing("下料", "打")).isTrue();
+        // 名字为空也要标（单位也救不了「没有工序」这件事）
+        assertThat(ProductionOperationQueryService.qtyRuleMissing(null, "米")).isTrue();
     }
 
     // ══════════════════ 路线模板（P2b：具名主线 + 适用帘种）══════════════════
@@ -469,8 +531,8 @@ class ProductionOperationQueryServiceTest {
     // ══════════════════ 新读面：规则表 / 部位价目 / 稳定排序 ══════════════════
 
     @Test
-    @DisplayName("routeRules：只取活跃行，**按 (priority, id) 稳定排序**（规则顺序敏感 ⇒ 派生必须确定）")
-    void routeRulesAreOrderedByPriorityThenId() {
+    @DisplayName("routeRules：只取活跃行，**按 id 稳定排序**（issue #9851 规则无优先级；排序只为可复现）")
+    void routeRulesAreOrderedById() {
         when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of());
 
         service().routeRules(TENANT);
@@ -480,8 +542,8 @@ class ProductionOperationQueryServiceTest {
         verify(productionRouteRuleMapper).selectList(captor.capture());
         String sql = captor.getValue().getSqlSegment();
         assertThat(sql).contains("tenant_id").contains("deleted").contains("status");
-        assertThat(sql).as("排序必须确定（priority 升序、同序按 id）—— 否则同一张单两次生成得到不同工序序列")
-                .contains("priority").contains("id");
+        assertThat(sql).as("排序必须确定（按 id）；issue #9851 起不得再按 priority 排")
+                .contains("id").doesNotContain("priority");
     }
 
     @Test
@@ -602,6 +664,38 @@ class ProductionOperationQueryServiceTest {
     }
 
     @Test
+    @DisplayName("compatibleVariantNameOf / #10251：缺部位变体时回退同一逻辑工序的代表库行（接高 × 纱帘 → 接高-布）")
+    void compatibleVariantNameFallsBackToAMirrorRowOfTheSameLogicalOperation() {
+        Map<String, Map<String, Object>> catalog = new LinkedHashMap<>();
+        catalog.put("接高-布", Map.of());
+        // 严格解析（旧口径）仍然部位敏感 ⇒ 纱帘没有 接高-纱
+        assertThat(service().variantNameOf("接高", "纱帘", catalog)).isNull();
+        // 兼容解析（写面 + 实例化侧）：取价同源（布帘）的代表行
+        assertThat(service().compatibleVariantNameOf("接高", "纱帘", catalog)).isEqualTo("接高-布");
+        assertThat(service().compatibleVariantNameOf("接高", "布帘", catalog)).isEqualTo("接高-布");
+        assertThat(service().compatibleVariantNameOf("接高", "帘头", catalog)).isEqualTo("接高-布");
+        assertThat(service().compatibleVariantNameOf("接高", "布料", catalog)).isEqualTo("接高-布");
+    }
+
+    @Test
+    @DisplayName("compatibleVariantNameOf / #10251：有部位变体时优先用部位变体（兼容回退不覆盖既有解析）")
+    void compatibleVariantNamePrefersThePositionVariant() {
+        Map<String, Map<String, Object>> catalog = new LinkedHashMap<>();
+        catalog.put("精裁-布", Map.of());
+        catalog.put("精裁-纱", Map.of());
+        assertThat(service().compatibleVariantNameOf("精裁", "纱帘", catalog)).isEqualTo("精裁-纱");
+        assertThat(service().compatibleVariantNameOf("精裁", "布帘", catalog)).isEqualTo("精裁-布");
+    }
+
+    @Test
+    @DisplayName("compatibleVariantNameOf / #10251：库里没有任何该逻辑工序的库行 ⇒ null（不发明执行名）")
+    void compatibleVariantNameReturnsNullWhenNoMirrorRowExists() {
+        assertThat(service().compatibleVariantNameOf("接高", "纱帘", Map.of("韩褶-布", Map.of()))).isNull();
+        assertThat(service().compatibleVariantNameOf("不存在的自定义工序", "布帘",
+                Map.of("韩褶-布", Map.of()))).isNull();
+    }
+
+    @Test
     @DisplayName("normalizeOperationName：35 条已登记；未登记的名字**原样返回**（商家自建工序不得 500）")
     void normalizeOperationNameIsIdentityForUnknownNames() {
         assertThat(service().normalizeOperationName("精裁-布")).isEqualTo("精裁");
@@ -695,5 +789,14 @@ class ProductionOperationQueryServiceTest {
             // （它们走「裸逻辑名」那一档）⇒ 取一个代表部位即可。
             default -> "布帘";
         };
+    }
+
+    @Test
+    @DisplayName("#10402 单位归一：折/孔→幅；卷保持卷（面料单整卷，卷≠幅）")
+    void displayUnitKeepsRollAndNormalizesLegacyCurtainUnits() {
+        assertThat(ProductionOperationQueryService.displayUnit("折")).isEqualTo("幅");
+        assertThat(ProductionOperationQueryService.displayUnit("孔")).isEqualTo("幅");
+        assertThat(ProductionOperationQueryService.displayUnit("卷")).isEqualTo("卷");
+        assertThat(ProductionOperationQueryService.displayUnit("幅")).isEqualTo("幅");
     }
 }
