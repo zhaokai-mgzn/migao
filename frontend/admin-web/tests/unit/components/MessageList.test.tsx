@@ -1,3 +1,4 @@
+// case_ids: UI-019
 /**
  * MessageList 组件测试 — #954
  *
@@ -95,6 +96,16 @@ describe('MessageList — #954 中断文案', () => {
     mockChatStore.messages = []
     mockChatStore.currentSessionId = null
     mockChatStore.isLoadingMessages = false
+  })
+
+  it('AI 消息头像使用生意管家品牌机器人 MibaoLogo，不再出现 🤖 emoji', () => {
+    mockChatStore.currentSessionId = 's1'
+    mockChatStore.messages = [makeAiMsg({ content: '你好' })]
+
+    const { container } = render(<MessageList />)
+
+    expect(screen.getByTestId('mibao-logo')).toBeInTheDocument()
+    expect(container.textContent).not.toContain('🤖')
   })
 
   it('BT-1: wasAborted=true 且 content 为空 → 显示"对话已中断"', () => {

@@ -80,8 +80,8 @@ export default function ProductionProgressCard({ data }: ProductionProgressCardP
     ?? data?.progress_percent
     ?? (total > 0 ? Math.round((done / total) * 100) : 0)
 
-  const currentFromOps = operations.find((operation) => operation.status !== 'done')
-  const current = data?.current_operation || currentFromOps?.operation
+  // issue #9851：没有工序顺序 ⇒ 多道待做时后端不给 current_operation，不再从工序树里猜第一道。
+  const current = data?.current_operation || ''
   const remaining = pendingList
     ? pendingList.length
     : operations.filter((operation) => operation.status !== 'done').length

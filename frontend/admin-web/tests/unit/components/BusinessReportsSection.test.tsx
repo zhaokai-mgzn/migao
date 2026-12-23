@@ -79,6 +79,20 @@ describe('经营报表 · 报表五卡（组件级判据）', () => {
     expect(document.body.textContent).not.toContain('¥0.00')
   })
 
+  it('390 报表五卡：网格在窄屏强制单列，卡片与卡头可收缩换行（UI-02）', async () => {
+    emptyAll()
+    render(<BusinessReportsSection />)
+
+    await waitFor(() => expect(screen.getByTestId('reports-margin-empty')).toBeInTheDocument())
+    const header = screen.getByText('订单毛利')
+    expect(header.parentElement?.className).toContain('flex-wrap')
+    const grid = header.closest('.grid')!
+    expect(grid.className).toContain('grid-cols-1')
+    expect(grid.className).toContain('lg:grid-cols-2')
+    const card = header.closest('.bg-white')!
+    expect(card.className).toContain('min-w-0')
+  })
+
   it('有数据时给出合计，并提示「成本未知的单未计入」', async () => {
     emptyAll()
     reportApi.orderMargins.mockImplementation(() =>

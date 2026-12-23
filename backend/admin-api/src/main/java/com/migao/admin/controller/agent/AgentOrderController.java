@@ -1,20 +1,29 @@
 package com.migao.admin.controller.agent;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.OrderDetailResponse;
+import com.migao.admin.dto.OrderFunnelResponse;
+import com.migao.admin.dto.OrderFunnelThresholds;
+import com.migao.admin.dto.OrderSessionStageResponse;
 import com.migao.admin.dto.OrderListResponse;
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.dto.agent.AgentOrderCreateRequest;
 import com.migao.admin.dto.agent.AgentOrderResolveResponse;
 import com.migao.admin.dto.agent.AgentOrderUpdateRequest;
+import com.migao.admin.dto.agent.OrderFunnelEnabledRequest;
+import com.migao.admin.dto.agent.OrderFunnelGatesRequest;
 import com.migao.admin.security.SecurityUser;
 import com.migao.admin.security.PermissionInterceptor;
 import com.migao.admin.service.ClientRequestIdService;
 import com.migao.admin.service.OrderAgentFacade;
 import com.migao.admin.service.OrderCreationService;
+import com.migao.admin.service.OrderFunnelService;
+import com.migao.admin.service.OrderSessionEventService;
 import com.migao.admin.service.OrderQueryService;
 import com.migao.admin.service.OrderSharedParts;
+import com.migao.admin.service.OrderStatusTransitions;
 import com.migao.admin.security.RequirePermission;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +32,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 /**
  * Agent 专用订单管理控制器。
  * 与表单 API (/api/admin/orders) 的关键差异：
@@ -30,7 +41,7 @@ import org.springframework.web.bind.annotation.*;
  * - 统一 PATCH 端点（一个接口覆盖 status/logistics/payment/cancel/refund）
  * - 提供订单号→UUID 解析端点
  *
- * <p>类级 {@code @RequirePermission("order:list")} 覆盖全部 action；**退款**是唯一的例外：
+ * <p>类级 {@code @RequirePermission(value = "order:view", legacy = {"order:list"})} 覆盖全部 action；**退款**是唯一的例外：
  * 它额外要求 {@code order:refund}（见 {@link #updateOrder}），与表单路径
  * {@code OrderController} 的退款路由同码。</p>
  *
@@ -43,11 +54,18 @@ import org.springframework.web.bind.annotation.*;
  * 与表单路径 {@code OrderController} 的 {@code /{id}/refund} 同口径）。</p>
  */
 @Slf4j
-@RequirePermission("order:list")
+@RequirePermission(value = "order:view", legacy = {"order:list"})
 @RestController
 @RequestMapping("/api/admin/agent/orders")
 @RequiredArgsConstructor
 public class AgentOrderController {
+
+    /**
+     * 来源会话请求头（V228，issue #9690，父单 #9682）：ai-agent 的 {@code order_create} 工具注入
+     * {@code context.session_id}，服务端据此写 {@code orders.source='ai'} + {@code source_session_id}。
+     * 缺省（老客户端 / 人工调用）⇒ 不归因（NULL = 未采集）。
+     */
+    public static final String SOURCE_SESSION_HEADER = "X-Source-Session-Id";
 
     /**
      * 建单 / 改单共用的<b>共享部件</b>（明细装配 / 取价 / 总额 / 库存前置 / 批次台账访问器）的唯一实现点。
@@ -80,6 +98,10 @@ public class AgentOrderController {
      * 不在此类另写授权逻辑 —— 见 {@link PermissionInterceptor#requirePermission(String)}。
      */
     private final PermissionInterceptor permissionInterceptor;
+    /** 下单漏斗只读聚合（issue #9692，父单 #9682）：GET /funnel。 */
+    private final OrderFunnelService orderFunnelService;
+    /** 订单会话事件（V230，issue #9710）：建单成功落 created 事件（best-effort）。 */
+    private final OrderSessionEventService orderSessionEventService;
 
     /**
      * Agent 专用创建订单。
@@ -97,10 +119,11 @@ public class AgentOrderController {
      * **缺省不报错**（向后兼容未升级的调用方，走原路径）。</p>
      */
     @PostMapping
-    @RequirePermission("order:create")  // issue #5246：建单写码（覆盖类级读码）
+    @RequirePermission(value = "order:manage", legacy = {"order:create"})  // issue #5246：建单写码（覆盖类级读码）
     public ApiResponse<OrderDetailResponse> createOrder(
             @Valid @RequestBody AgentOrderCreateRequest request,
-            @RequestHeader(value = ClientRequestIdService.HEADER, required = false) String clientRequestId) {
+            @RequestHeader(value = ClientRequestIdService.HEADER, required = false) String clientRequestId,
+            @RequestHeader(value = SOURCE_SESSION_HEADER, required = false) String sourceSessionId) {
         Long tenantId = TenantContext.getTenantId();
         // C 端数据隔离：绑定当前真实用户（ServiceTokenFilter 从 X-User-Id 透传）
         request.setUserId(currentUserId());
@@ -111,7 +134,10 @@ public class AgentOrderController {
                 request.getItems() != null ? request.getItems().size() : 0, tenantId,
                 request.getUserId(), clientRequestId);
         try {
-            OrderDetailResponse result = orderCreationService.createOrderForAgent(request, tenantId, orderSharedParts);
+            OrderDetailResponse result = orderCreationService.createOrderForAgent(request, tenantId, orderSharedParts,
+                    sourceSessionId);
+            // 会话事件（V230，issue #9710）：无会话头（B 端/后台）不记，有会话才落 created。
+            orderSessionEventService.record(tenantId, sourceSessionId, "created", result.getOrderNo());
             return ApiResponse.success(result);
         } catch (Exception e) {
             log.warn("[Agent] 创建订单失败: {}", e.getMessage());
@@ -127,26 +153,42 @@ public class AgentOrderController {
      * <p><b>action 级权限复检（issue #4148）</b>：本入口覆盖 status/logistics/payment/cancel/<b>refund</b>
      * 五个 action。issue #5246 起本端点的**门槛码**是写码 {@code order:update}（不再是读码
      * {@code order:list}），但「能改单」**不等于**「能退款」 ⇒ 不复检就等于「持有 order:update 的
-     * 商户员工可借黄金策退款」，与表单路径 {@code OrderController} 的 {@code order:refund} 口径不一致。
+     * 商户员工可借生意管家退款」，与表单路径 {@code OrderController} 的 {@code order:refund} 口径不一致。
      * 判据与注解**同一处**（{@link PermissionInterceptor#requirePermission(String)}）：
      * 旁路角色（平台管理员/内部服务）、{@code *} 通配、取码来源逐条一致；其余 action 不收窄。</p>
      */
     @PatchMapping("/{id}")
-    @RequirePermission("order:update")  // issue #5246：改单写码；退款在其上**额外**复检 order:refund
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})  // issue #5246：改单写码；退款在其上**额外**复检 order:refund
     public ApiResponse<OrderDetailResponse> updateOrder(@PathVariable String id,
                                                          @RequestBody AgentOrderUpdateRequest request) {
         if ("refund".equals(request.getAction())) {
-            permissionInterceptor.requirePermission("order:refund");
+            permissionInterceptor.requirePermission("order:manage", new String[]{"order:refund"});
         }
         Long tenantId = TenantContext.getTenantId();
         log.info("[Agent] 更新订单: id={}, action={}, tenantId={}", id, request.getAction(), tenantId);
         try {
-            Object result = orderAgentFacade.updateOrderForAgent(id, request, tenantId);
-            return ApiResponse.success((OrderDetailResponse) result);
+            OrderDetailResponse result = (OrderDetailResponse)
+                    orderAgentFacade.updateOrderForAgent(id, request, tenantId);
+            // 取消链路落 cancelled 事件（V230，issue #9712 第二写点）：这里在**门面事务返回之后**，
+            // 订单已提交 ⇒ 事件不会先于事实落库。归因与「无会话不记」由事件服务单点负责。
+            if (isCancellation(request)) {
+                orderSessionEventService.recordCancellation(tenantId, result.getId(), result.getOrderNo());
+            }
+            return ApiResponse.success(result);
         } catch (Exception e) {
             log.warn("[Agent] 更新订单失败: id={}, error={}", id, e.getMessage());
             throw e;
         }
+    }
+
+    /**
+     * 是否**取消链路**：显式 {@code cancel}，或 {@code update_status} 的目标状态是 cancelled
+     * —— 后者在 {@code OrderLifecycleService.updateOrderStatus} 里同样路由到取消实现点。
+     */
+    private static boolean isCancellation(AgentOrderUpdateRequest request) {
+        return "cancel".equals(request.getAction())
+                || ("update_status".equals(request.getAction())
+                    && OrderStatusTransitions.CANCELLED.equals(request.getStatus()));
     }
 
     /**
@@ -203,6 +245,69 @@ public class AgentOrderController {
         PageResponse<OrderListResponse> result = orderQueryService.getMyOrderPage(
                 page, size, status, tenantId, userId, userPhone);
         return ApiResponse.success(result);
+    }
+
+    /**
+     * 下单漏斗读数（issue #9692，父单 #9682）。
+     *
+     * <p>GET /api/admin/agent/orders/funnel?days=7 —— 只读；类级 {@code order:list} 覆盖。
+     * 只覆盖已有数据的段（会话 → AI 建单 → 支付 + 人工介入 + 未归因）；意图/槽位/选品段
+     * 需要先埋点，不在本端点里假装有。</p>
+     */
+    @GetMapping("/funnel")
+    public ApiResponse<OrderFunnelResponse> funnel(
+            @RequestParam(value = "days", required = false) Integer days) {
+        return ApiResponse.success(orderFunnelService.funnel(TenantContext.getTenantId(), days));
+    }
+
+    /**
+     * 每会话阶段（issue #9708，父单 #9682）：只读推导。
+     *
+     * <p>GET /api/admin/agent/orders/funnel/sessions?days=7&amp;limit=50 —— 类级 {@code order:list}。
+     * `stage` = paid / created / human / ai_replied / arrived（取最远到达；人工介入另给布尔位）。</p>
+     */
+    @GetMapping("/funnel/sessions")
+    public ApiResponse<List<OrderSessionStageResponse>> funnelSessions(
+            @RequestParam(value = "days", required = false) Integer days,
+            @RequestParam(value = "limit", required = false) Integer limit) {
+        return ApiResponse.success(
+                orderFunnelService.sessions(TenantContext.getTenantId(), days, limit));
+    }
+
+    /**
+     * 保存开闸门槛（issue #9700，父单 #9682）。
+     *
+     * <p>PUT /api/admin/agent/orders/funnel/gates —— 方法级 {@code system:manage} 覆盖类级
+     * {@code order:list}：门槛是**企业设置**，不是看订单的读权限。</p>
+     *
+     * <p>🔴 刻意**不用** {@code @Valid}：本端点没有 {@code {id}}（写的是当前租户自己的配置），
+     * 不适用 {@code @TenantOwnedResource} 的「按 id 先做归属认定」；范围校验在
+     * {@link OrderFunnelService#updateThresholds} 里手工做（非法值仍 422），
+     * 由 {@code TenantOwnedWriteEndpointGuardTest} 的面（只收 {@code @Valid}）不会误伤。</p>
+     */
+    @AuditLog(action = "update_ordering_gates", resourceType = "settings")
+    @PutMapping("/funnel/gates")
+    @RequirePermission("system:manage")
+    public ApiResponse<OrderFunnelThresholds> updateFunnelGates(
+            @RequestBody OrderFunnelGatesRequest request) {
+        return ApiResponse.success(
+                orderFunnelService.updateThresholds(TenantContext.getTenantId(), request));
+    }
+
+    /**
+     * 开闸 / 关闸（issue #9702，父单 #9682）。
+     *
+     * <p>PUT /api/admin/agent/orders/funnel/enabled —— `{enabled:true}` 需三条门槛全达标
+     * （服务端当场重算，未达标 422 并逐条说明）；`{enabled:false}` 随时可。
+     * 本轮只落决策/审计状态，`order_create` 行为不变。</p>
+     */
+    @AuditLog(action = "update_ai_ordering_enabled", resourceType = "settings")
+    @PutMapping("/funnel/enabled")
+    @RequirePermission("system:manage")
+    public ApiResponse<OrderFunnelThresholds> updateFunnelEnabled(
+            @RequestBody OrderFunnelEnabledRequest request) {
+        return ApiResponse.success(
+                orderFunnelService.updateEnabled(TenantContext.getTenantId(), request));
     }
 
     /** 从 SecurityContext 提取当前真实用户 ID（ServiceTokenFilter 已透传 X-User-Id） */

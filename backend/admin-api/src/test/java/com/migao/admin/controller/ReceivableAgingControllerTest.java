@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 应收账龄端点契约（issue #7370，P0-2 段 2）。
  *
- * <p>守三件不会自己报错的事：① 路由逐字（前端与黄金策都按它取数）；② 权限码复用**既有** {@code customer:view}
+ * <p>守三件不会自己报错的事：① 路由逐字（前端与生意管家都按它取数）；② 权限码复用**既有** {@code customer:view}
  * （不新造 {@code credit:view} —— 新码今天没人持有 ⇒ 页面对所有人不可见，#4203 同族坑）；
  * ③ 读端点**不加** {@code @TenantOwnedResource}（它没有路径 id，租户隔离由 TenantContext + RLS 承担）。</p>
  */

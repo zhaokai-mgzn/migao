@@ -1,4 +1,5 @@
 import request from './request'
+import { orderStockPreviewApi } from './order-stock-preview-api'
 import type { KfSessionStatus } from './kf-session-status'
 import {
   buildProductPayload,
@@ -66,7 +67,7 @@ import type {
   OrderListParams,
   OrderFormData,
   OrderStatusUpdateParams,
-  // 订单加急 / 到货日 + 智能派单（issue #5177）
+  // 订单加急 / 到货日 + 批量派单（issue #5177）
   OrderUrgencyParams,
   PoolBoard,
   PoolDispatchRequest,
@@ -199,7 +200,7 @@ import type {
   // 库存明细（issue #6404）：`GET /api/admin/stock-ledger` 的行类型
   StockLedgerEntry,
 } from '@/types'
-import type { OrderContentUpdateParams } from '@/types'
+import type { OrderContentEditParams } from '@/types/order-content-edit'
 import type {
   QualityInspectionRecord,
   QualityInspectionResult,
@@ -798,7 +799,7 @@ export const orderApi = {
    * 桌面端拿不到那个身份 ⇒ 调工人面只会 401。两面同源保证「桌面看到的实发 = 车间记的实发」。
    *
    * 口径消费方 = `SalesDoc` 的数量列（判定见 `lib/sales-shipment.ts`）：有实发印实发，
-   * 未发货才印订单数量**并显式标明基准** —— 不新造第三套数量口径。
+   * 未发货才印订单数量（纸面说明文案自 issue #9977 起不再印） —— 不新造第三套数量口径。
    */
   getOrderShipments: (id: string) =>
     request.get<ApiResponse<OrderShipmentRead>>(`/api/admin/orders/${id}/shipments`),
@@ -824,6 +825,7 @@ export const orderApi = {
   // 创建订单
   createOrder: (data: OrderFormData) => 
     request.post<ApiResponse<Order>>('/api/admin/orders', data),
+  stockPreview: orderStockPreviewApi.preview,
   
   // 更新订单状态（可选携带物流信息）
   // 后端只接收 { status }，且 status 为后端枚举。这里自动将前端枚举映射为后端枚举。
@@ -841,13 +843,13 @@ export const orderApi = {
     request.put<ApiResponse<void>>(`/api/admin/orders/${id}/logistics`, buildLogisticsPayload(data)),
 
   // 关闭订单 → 后端实际为取消订单接口（无 body）
-  closeOrder: (id: string, data?: CloseOrderParams) =>
-    request.put<ApiResponse<void>>(`/api/admin/orders/${id}/cancel`, buildCloseOrderPayload(data)),
+  closeOrder: (id: string, data?: CloseOrderParams) => request.put<ApiResponse<void>>(`/api/admin/orders/${id}/cancel`, buildCloseOrderPayload(data)),
+  voidOrder: (id: string, data: { reason: string }) => request.post<ApiResponse<void>>(`/api/admin/orders/${id}/void`, data), // 管理员订单作废（issue #10182）
 
-  // 确认付款
-  confirmPayment: (id: string) =>
-    request.put<ApiResponse<void>>(`/api/admin/orders/${id}/payment`),
-
+  // 确认付款（可选收款方式，issue #10357）
+  confirmPayment: (id: string, data?: { paymentMethod?: string; paymentMethodRemark?: string }) =>
+    request.put<ApiResponse<void>>(`/api/admin/orders/${id}/payment`, data),
+  getPaymentMethodOptions: () => request.get<ApiResponse<Array<{ method: string; remark?: string | null }>>>('/api/admin/orders/payment-method-options'),
   // 退款
   // 后端 PUT /api/admin/orders/{id}/refund，body: { refund_reason, refund_amount }（refund_amount 缺省=全额）
   refundOrder: (id: string, data?: RefundOrderParams) =>
@@ -857,9 +859,9 @@ export const orderApi = {
    * **修改待付款订单内容**（issue #5842）：收货信息 + 商品明细（商品/数量/单价/宽高）+ 加工项。
    *
    * `PUT /api/admin/orders/{id}/content`；**金额由服务端重算**（请求体里没有小计/总额字段，
-   * 见 `OrderContentUpdateParams`）。只有「待付款」的订单可改，其余状态后端返回 422 + 中文文案。
+   * 见 `OrderContentEditParams`）。只有「待付款」的订单可改，其余状态后端返回 422 + 中文文案。
    */
-  updateOrderContent: (id: string, data: OrderContentUpdateParams) =>
+  updateOrderContent: (id: string, data: OrderContentEditParams) =>
     request.put<ApiResponse<Order>>(`/api/admin/orders/${id}/content`, data),
 
   addRemark: (id: string, content: string) =>
@@ -940,11 +942,11 @@ export const imageRecognizeApi = {
    * 「识别 + **一次性**推理」（issue #6367 包 P3，冻结契约）—— 建品页表单内那个入口。
    *
    * 与 `recognize` 的差别只有两点（其余同族：同样先 `uploadApi.uploadImage`、同样**只回字段候选**）：
-   * - 端点 `/api/admin/image-recognition/interpret`（admin-api 代理，服务端复用黄金策主模型）；
+   * - 端点 `/api/admin/image-recognition/interpret`（admin-api 代理，服务端复用生意管家主模型）；
    * - 请求体多一个**可选** `hint`（商家的一句话要求，≤200 字，`maxLength` 由输入框限住）：
    *   **空串 / 缺省 ⇒ 该键不出现**（「没补充」不等于「补充了空字符串」）。
    *
-   * 响应 = `PageFillPlan`：每格带 `source`（从图上抄的 / 黄金策推的）与 `note`（依据），
+   * 响应 = `PageFillPlan`：每格带 `source`（从图上抄的 / 生意管家推的）与 `note`（依据），
    * 前端**只比对字符串做展示**。
    * 🔴 **不落库**：同 `recognize` —— 结果只填表，提交永远是人的动作。
    */
@@ -965,10 +967,10 @@ export type {
 } from './api-product-image'
 
 /**
- * 智能派单 API（issue #5177；消费 #5169 已交付的三个端点）。
+ * 批量派单 API（issue #5177；消费 #5169 已交付的三个端点）。
  *
  * 端点与后端一一对应：
- *   GET  /api/admin/production/pool            智能派单读面（含加急插队区 + 物料分组）
+ *   GET  /api/admin/production/pool            批量派单读面（含加急插队区 + 物料分组）
  *   POST /api/admin/production/pool/preview    成批预览（服务端算米数，前端只渲染）
  *   POST /api/admin/production/pool/dispatch   派单（成批 `pooled:true`；加急插队 = 单订单 + `pooled:false`）
  *
@@ -1274,8 +1276,8 @@ export const productionApi = {
     ),
 
   // 工艺库 + 工艺路线（只读；工序库页数据源）
-  getOperationsCatalog: () =>
-    request.get<ApiResponse<OperationsCatalog>>('/api/admin/production/operations-catalog'),
+  getOperationsCatalog: (includeDisabled = false) =>
+    request.get<ApiResponse<OperationsCatalog>>(`/api/admin/production/operations-catalog${includeDisabled ? '?include_disabled=true' : ''}`),
 
   getRoutings: () =>
     request.get<ApiResponse<RoutingsResponse>>('/api/admin/production/routings'),
@@ -1904,8 +1906,8 @@ export const settingsApi = {
    * 后端 `SettingsController.getPaymentQrcodes` 按 `payment_type` 分组返回；
    * 无码 ⇒ 空 map（调用方据此**整块不渲染**，不画假码）。
    */
-  getPaymentQrcodes: () =>
-    request.get<ApiResponse<PaymentQrcodeMap>>('/api/admin/settings/payment-qrcodes'),
+  getPaymentQrcodes: (inlineImages = false) =>
+    request.get<ApiResponse<PaymentQrcodeMap>>('/api/admin/settings/payment-qrcodes', { params: inlineImages ? { inlineImages: true } : undefined }),
 
   /**
    * 保存某类型收款码（issue #7219）：企业设置「收款码」上传后即时落库。
@@ -2005,11 +2007,11 @@ export const workerApi = {
     request.get<ApiResponse<WorkerOperationsResponse>>('/api/admin/workers/operations'),
 
   /**
-   * 设/清这位工人绑定的工序（issue #7749）：`workerOperation` 传 `null` / 空串 ⇒ 清空绑定
-   * （= 回到「扫码后自己选工序」）。非法工序名由服务端 422 拒绝（前端不自己过滤选项）。
+   * 设/清这位工人绑定的工序集合（V235 / issue #9822；单值口径 #7749 的扩展）：
+   * `null` / 空数组 ⇒ 清空绑定；超过 10 道 / 非法项 ⇒ 服务端 422 + `error.details` 逐条。
    */
-  updateWorkerOperation: (id: string, workerOperation: string | null) =>
-    request.put<ApiResponse<WorkerProfile>>(`/api/admin/workers/${id}/operation`, { workerOperation }),
+  updateWorkerOperation: (id: string, workerOperations: string[] | null) =>
+    request.put<ApiResponse<WorkerProfile>>(`/api/admin/workers/${id}/operation`, { workerOperations }),
 
   /**
    * 设/清这位工人的**岗位**（issue #8337）：服务端按岗位**重新带出默认菜单**
@@ -2246,7 +2248,6 @@ const api = {
 
 export default api
 
-
 // ── 裁高（定高）配置（母单 #5161）──
 // 读面（GET / preview）挂生产域读码 production:view；写面（PUT）是 processing:manage（类级）。
 // 🔴 命中口径**由服务端判**（POST …/preview）：前端不自己按名字比一遍（第二份口径）。
@@ -2261,7 +2262,6 @@ export const cuttingHeightApi = {
       data,
     ),
 }
-
 
 // ── 工人端页面目录（issue #6828）──
 // 逐人配菜单时的**选项来源**：页键 + 人话名都由服务端给（读挂生产域读码 production:view）。

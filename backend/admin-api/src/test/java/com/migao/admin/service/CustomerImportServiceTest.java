@@ -4,7 +4,7 @@ package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
-import com.migao.admin.dto.CustomerImportAnalysis;
+import com.migao.admin.dto.MigrationAnalysis;
 import com.migao.admin.dto.CustomerImportKey;
 import com.migao.admin.dto.CustomerImportReport;
 import com.migao.admin.dto.MappingSuggestion;
@@ -53,7 +53,7 @@ class CustomerImportServiceTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Mock
-    private CustomerImportAiClient aiClient;
+    private MigrationAiClient aiClient;
 
     @Mock
     private CustomerProfileMapper customerProfileMapper;
@@ -65,7 +65,7 @@ class CustomerImportServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CustomerImportService(new CustomerImportParser(), aiClient,
+        service = new CustomerImportService(new MigrationExcelParser(), aiClient,
                 customerProfileMapper, customerService);
         TenantContext.setTenantId(1L);
         when(customerProfileMapper.findKeysByExternalIds(anyLong(), anyList())).thenReturn(List.of());
@@ -81,12 +81,12 @@ class CustomerImportServiceTest {
 
     @Test
     void analyzeFallsBackToDeterministicWhenAiUnavailable() throws Exception {
-        when(aiClient.suggest(anyList(), anyList(), anyList())).thenReturn(null);
+        when(aiClient.suggest(eq(MigrationResource.CUSTOMER), anyList(), anyList(), anyList())).thenReturn(null);
         MockMultipartFile file = xlsx(
                 List.of("客户编号", "客户名称", "手机号", "地址"),
                 List.of(List.of("C001", "张三布行", "13800138000", "绍兴市柯桥区")));
 
-        CustomerImportAnalysis analysis = service.analyze(file);
+        MigrationAnalysis analysis = service.analyze(file);
 
         assertThat(analysis.isAiDegraded()).isTrue();
         assertThat(analysis.getSuggestions()).extracting(MappingSuggestion::targetField)
@@ -98,8 +98,8 @@ class CustomerImportServiceTest {
 
     @Test
     void analyzeUsesAiForUnknownHeaders() throws Exception {
-        when(aiClient.suggest(anyList(), anyList(), anyList())).thenReturn(
-                new CustomerImportAiClient.Result(List.of(
+        when(aiClient.suggest(eq(MigrationResource.CUSTOMER), anyList(), anyList(), anyList())).thenReturn(
+                new MigrationAiClient.Result(List.of(
                         new MappingSuggestion(0, "往来单位", "displayName", 0.95, "AI"),
                         new MappingSuggestion(1, "联络", "phone", 0.9, "AI"),
                         new MappingSuggestion(2, "落脚点", "address", 0.9, "AI"),
@@ -111,7 +111,7 @@ class CustomerImportServiceTest {
                 List.of("往来单位", "联络", "落脚点"),
                 List.of(List.of("张三布行", "13800138000", "绍兴市柯桥区")));
 
-        CustomerImportAnalysis analysis = service.analyze(file);
+        MigrationAnalysis analysis = service.analyze(file);
 
         assertThat(analysis.isAiDegraded()).isFalse();
         assertThat(analysis.getSuggestions()).extracting(MappingSuggestion::targetField)
@@ -120,12 +120,12 @@ class CustomerImportServiceTest {
 
     @Test
     void analyzePrefersSpecificAliasOverGenericCustomerAlias() throws Exception {
-        when(aiClient.suggest(anyList(), anyList(), anyList())).thenReturn(null);
+        when(aiClient.suggest(eq(MigrationResource.CUSTOMER), anyList(), anyList(), anyList())).thenReturn(null);
         MockMultipartFile file = xlsx(
                 List.of("客户等级", "客户电话", "客户备注"),
                 List.of(List.of("vip1", "13800138000", "老客户")));
 
-        CustomerImportAnalysis analysis = service.analyze(file);
+        MigrationAnalysis analysis = service.analyze(file);
 
         assertThat(analysis.getSuggestions()).extracting(MappingSuggestion::targetField)
                 .containsExactly("vipLevel", "phone", "agentNotes");

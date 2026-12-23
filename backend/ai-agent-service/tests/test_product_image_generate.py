@@ -82,7 +82,7 @@ class TestToolContract:
     def test_tool_is_readonly_and_b_end_only(self, tool):
         assert tool.read_only is True
         assert tool.c_end_reachable is False
-        assert tool.required_permissions == ["product:list"]
+        assert tool.required_permissions == ["product:view"]
 
     def test_parameters_declare_required_product_id_and_kind_enum(self, tool):
         params = tool.parameters

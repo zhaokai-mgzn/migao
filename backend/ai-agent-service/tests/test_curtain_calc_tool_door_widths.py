@@ -13,10 +13,12 @@
 1. schema 暴露 `fabric_widths`（数组、元素 number），且 `fabric_width` 的文案**明说会被忽略**；
 2. 工具 `description` 告诉模型「顾客没指定门幅 ⇒ 传 fabric_widths，系统自动选」；
 3. `execute(fabric_widths=[2.8, 3.2], 成品高 2.75)` ⇒ 自动解 = **3.2 门幅 + 定高买宽**
-   （2.8 会判需接高：`2.75 + 0.3 = 3.05 > 2.8`）；
-4. `execute(fabric_widths=[2.8, 3.2], 成品高 3.0)` ⇒ **倒幅**（issue #5030：用料 `T = 3.0 × 2 = 6.0`
-   ⇒ 2.8 档 `ceil_mm(6.0/2.8) = 3` 幅、3.2 档 `ceil_mm(6.0/3.2) = 2` 幅 ⇒ 取分幅最少的 **3.2 / 2 幅**）；
-5. **只给 2.8**（成品高 2.75）**且显式给 `fabric_width=3.2`** ⇒ 仍倒幅、门幅 **2.8**
+   （2.8 会判需接高：`2.78 + 0.03 = 2.81 > 2.8`；⚠️ 卷边默认值 issue #9861 起是 0.03 ⇒
+   本文件的窗高按新默认值挑，工具层没有 config 入参、只能靠几何）；
+4. `execute(fabric_widths=[2.8, 3.2], 成品高 3.2)` ⇒ **倒幅**（issue #5030：用料 `T = 3.0 × 2 = 6.0`
+   ⇒ 2.8 档 `ceil_mm(6.0/2.8) = 3` 幅、3.2 档 `ceil_mm(6.0/3.2) = 2` 幅 ⇒ 取分幅最少的 **3.2 / 2 幅**；
+   `3.2 + 0.03 = 3.23 > 3.2` ⇒ 两个门幅都不可行 ⇒ 必走倒幅）；
+5. **只给 2.8**（成品高 2.78）**且显式给 `fabric_width=3.2`** ⇒ 仍倒幅、门幅 **2.8**
    （候选集**压过**显式单值门幅）—— 证明候选集**真的参与判定**；
 6. **不传 `fabric_widths`** ⇒ 既有单一门幅口径**逐值不变**（回归不变量）；
 7. `build_quote` **真的收到** `fabric_widths`（接线红证见下）。
@@ -109,8 +111,9 @@ def test_tool_description_tells_model_to_pass_candidates():
 # ══════════════════════════════════════════════════════════════════════════════
 
 async def test_candidates_pick_widest_feasible_and_fixed_height(monkeypatch):
-    # 2.75 + 0.3 = 3.05：2.8 不可行、3.2 可行 ⇒ 自动解 = 3.2 + 定高买宽，用料 = T = 3.0 × 2 = 6.0
-    result = await _run(monkeypatch, window_height=2.75, fabric_widths=[2.8, 3.2])
+    # 2.78 + 0.03 = 2.81（默认卷边，issue #9861）：2.8 不可行、3.2 可行 ⇒ 自动解 = 3.2 + 定高买宽，
+    # 用料 = T = 3.0 × 2 = 6.0
+    result = await _run(monkeypatch, window_height=2.78, fabric_widths=[2.8, 3.2])
     assert result.success is True, result.message
     assert result.data["door_width"] == 3.2
     assert result.data["cutting_mode"] == cc.CUTTING_MODE_FIXED_HEIGHT
@@ -120,16 +123,16 @@ async def test_candidates_pick_widest_feasible_and_fixed_height(monkeypatch):
 
 
 async def test_candidates_fall_back_to_rotated_when_none_feasible(monkeypatch):
-    # 3.0 + 0.3 = 3.3 > 3.2 ⇒ 无可行门幅 ⇒ 倒幅；issue #5030 后 T = 3.0 × 2 = 6.0
+    # 3.2 + 0.03 = 3.23 > 3.2 ⇒ 无可行门幅 ⇒ 倒幅；issue #5030 后 T = 3.0 × 2 = 6.0
     # ⇒ 2.8 档 ceil_mm(6.0/2.8) = 3 幅、3.2 档 ceil_mm(6.0/3.2) = 2 幅 ⇒ 取分幅最少 = 3.2 / 2 幅
-    # ⇒ 用料 2 × (3.0 + 0.3) = 6.6。
+    # ⇒ 用料 2 × (3.2 + 0.03) = 6.46 ⇒ 进位 6.5。
     # ⚠️ 口径变更后本条**也**成了接线判别（候选路径选中 3.2/2 幅；不接线走显式/缺省单值口径是
     # 2.8/3 幅）—— 接线红证仍以判据 3 / 5 / 7 为主（理由见模块 docstring）。
-    result = await _run(monkeypatch, window_height=3.0, fabric_widths=[2.8, 3.2])
+    result = await _run(monkeypatch, window_height=3.2, fabric_widths=[2.8, 3.2])
     assert result.success is True, result.message
     assert result.data["cutting_mode"] == cc.CUTTING_MODE_FIXED_WIDTH
     assert result.data["panels"] == 2
-    assert result.data["fabric_meters"] == pytest.approx(6.6)
+    assert result.data["fabric_meters"] == pytest.approx(6.5)
     assert result.data["formula_used"] == "fixed_width"
 
 
@@ -143,11 +146,11 @@ async def test_narrow_only_candidate_also_rotates(monkeypatch):
     # ⚠️ 米数锚点 **9.15 → 9.2**（issue #5084 改钉）：3 幅 × 3.05 = 9.15 是**未进位**值，
     #    声明口径 = 真值源 `docs/curtain-fabric-quote-rules.md` §8「一律向上进位到 0.1」
     #    ⇒ 期望值取进位后的值（算例对照见本 PR「改钉清单」）；判定结构（幅数 / 门幅）一字未动。
-    result = await _run(monkeypatch, window_height=2.75, fabric_width=3.2, fabric_widths=[2.8])
+    result = await _run(monkeypatch, window_height=2.78, fabric_width=3.2, fabric_widths=[2.8])
     assert result.data["cutting_mode"] == cc.CUTTING_MODE_FIXED_WIDTH
     assert result.data["door_width"] == 2.8
     assert result.data["panels"] == 3
-    assert result.data["fabric_meters"] == pytest.approx(9.2)
+    assert result.data["fabric_meters"] == pytest.approx(8.5)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -158,11 +161,11 @@ async def test_without_candidates_single_width_behaviour_is_unchanged(monkeypatc
     # 不传候选集 ⇒ 既有单一门幅口径：3.05 > 2.8 ⇒ 倒幅（与 #5013 之前逐值一致）
     # 米数已按 #5084 改钉为进位后的值（旧锚点 = 未进位的缺陷证据）—— 声明口径 = 真值源
     # `docs/curtain-fabric-quote-rules.md` §8「一律向上进位到 0.1」；算例对照见本 PR「改钉清单」。
-    result = await _run(monkeypatch, window_height=2.75, fabric_width=2.8)
+    result = await _run(monkeypatch, window_height=2.78, fabric_width=2.8)
     assert result.data["door_width"] == 2.8
     assert result.data["cutting_mode"] == cc.CUTTING_MODE_FIXED_WIDTH
     assert result.data["splice"] is False
-    assert result.data["fabric_meters"] == pytest.approx(9.2)
+    assert result.data["fabric_meters"] == pytest.approx(8.5)
 
 
 async def test_build_quote_receives_candidates_verbatim(monkeypatch):
@@ -177,7 +180,7 @@ async def test_build_quote_receives_candidates_verbatim(monkeypatch):
     monkeypatch.setattr(cc, "get_admin_api_client", lambda: _FakeAdminApi(NO_ROW_RESPONSE))
     monkeypatch.setattr(cc, "build_quote", recorder)
     result = await CurtainCalcTool().execute(
-        _ctx(), **{**ANCHOR, "window_height": 2.75, "fabric_widths": [2.8, 3.2]}
+        _ctx(), **{**ANCHOR, "window_height": 2.78, "fabric_widths": [2.8, 3.2]}
     )
 
     assert result.success is True, result.message

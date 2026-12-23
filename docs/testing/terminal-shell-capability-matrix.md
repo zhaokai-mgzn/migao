@@ -2,22 +2,32 @@
 
 > 一句话：**同一份业务面，跑遍所有壳档案** —— 页面显隐的差异**只允许**来自本机能力
 > （`window.migaoTerminal.capabilities`），不允许来自「这是 Windows / 这是安卓」这类设备类型判断。
-> 判据真值 = `frontend/worker-h5/tests/worker-h5-8609-shell-matrix.test.mjs`（本文件是它的**人读矩阵**，
+> 判据真值 = `frontend/bmini-app/report-h5/tests/worker-h5-8609-shell-matrix.test.mjs`（本文件是它的**人读矩阵**，
 > 两者由元守卫 d 钉在同一份档位清单上：文档缺档名 ⇒ 判据红）。
 > 迁移期三态（`absent` / `unknown` / `present`）与 fail-closed 主体在 B 包
-> （`frontend/worker-h5/tests/worker-h5-8609-capabilities.test.mjs`，**本包不重造**）。
+> （`frontend/bmini-app/report-h5/tests/worker-h5-8609-capabilities.test.mjs`，**本包不重造**）。
 
 口径来源（用户 2026-11-04 逐字三条，同一次裁定）：
 「安卓一体机和 window 一体机功能完全一样，也有串口和下发动作」/「手持标签机不需要裁高计算/下发」/「接受，我也希望一个包搞定」。
 
 ## 1. 形态：一份业务面 + 两个薄壳 + 一个 apk
 
-- **业务面只有一份**：`https://app.migaozn.com/w/`（worker-h5）。exe / apk 都只是壳，壳只做
+- **业务面只有一份**：`https://app.migaozn.com/b/report/`（worker-h5）。exe / apk 都只是壳，壳只做
   WebView 宿主 + 能力桥 + 串口/蓝牙/更新，**不把业务搬进壳**。
 - **菜单 = 三轴与**：`users.worker_pages`（第一轴）∩ 租户页面开关 ∩ **本机 capabilities**（第三轴，issue #8609）。
   三轴里只有第三轴是「同一账号在两台机器上看到不同菜单」的合法原因 —— 不按工人账号拆菜单
   （同一工人今天一体机、明天手持机 ⇒ 写进账号 = 运维灾难，issue 边界「有意不做」）。
 - **一个 apk 覆盖两种安卓设备**：手持标签机与安卓一体机同一个安装包，靠运行时能力探测收敛菜单。
+
+## 1.1 老 WebView 浏览器基线（Chrome 78，`/b/report/` 与 `/b/` 同一条门槛）
+
+- 车间 Android 6.0.1 一体机（Allwinner YF_XXXG）系统 WebView = **Chrome 78.0.3904.62**；
+  商米 V2s 手持机 WebView 83。取最老 ⇒ 两个业务面的**最低门槛 = Chrome 78（语言级 ≈ ES2019）**。
+- `/b/report/` worker-h5：零构建纯 ESM 目录，源码本身不得含 `?.` / `??` / 逻辑赋值（#9804）。
+- `/b/` bmini H5：Taro 产物后处理门禁 `frontend/bmini-app/scripts/h5-chrome78.mjs`
+  （acorn `ecmaVersion: 2019` 逐文件判 + esbuild `target: 'chrome78'` 降级；`npm run build:h5` 后自动跑，issue #9969）。
+- 高于 ES2019 的 API（如 `String.prototype.replaceAll`）由同一脚本按实测产物补 ES5 垫片；
+  新依赖带进来的新语法由同一门禁拦住（失败非零退出并具名）。
 
 ## 2. 设备档案矩阵（档 × 能力 × 期望入口）
 
@@ -72,7 +82,7 @@
 
 ## 5. 负向：三条没有 UI 面的能力键
 
-`scan.hid` / `scan.camera` / `update.channel` 在 `/w/` 上**没有任何 UI 差异**（扫码是键盘楔，
+`scan.hid` / `scan.camera` / `update.channel` 在 `/b/report/` 上**没有任何 UI 差异**（扫码是键盘楔，
 扫码枪与摄像头在页面看来一样；更新通道是壳自己的事）⇒ **有意不进能力台账**（读了不用 = 假轴）：
 对这三键注入任意取值（在场 / 缺省 / `null` / 布尔 / 空串 / 数字 / 数组 / 对象 / 怪字符串）
 ⇒ 五个页面面渲染**逐字不变**、能力读取器不变。给其中一键加一条 UI 分支 ⇒ 当场红。
@@ -83,13 +93,13 @@
 cd /Users/guangzhen.zk/ai native/migao
 
 # 本包（壳差异矩阵）：五档 × 五面 + 两端同一批 + 负向三键 + 2³ + 元守卫 d
-node --test frontend/worker-h5/tests/worker-h5-8609-shell-matrix.test.mjs
+node --test frontend/bmini-app/report-h5/tests/worker-h5-8609-shell-matrix.test.mjs
 
 # B 包判据面（三态 / fail-closed / 元守卫 a/b/c，本包不重造）
-node --test frontend/worker-h5/tests/worker-h5-8609-capabilities.test.mjs
+node --test frontend/bmini-app/report-h5/tests/worker-h5-8609-capabilities.test.mjs
 
 # 该面全量（CI 的 worker-h5-node-tests 同口径）
-node --test frontend/worker-h5/tests/*.test.mjs
+node --test frontend/bmini-app/report-h5/tests/*.test.mjs
 ```
 
 零依赖（Node 内置 test runner，不需要 `npm ci`）、零网络、零 LLM、纯函数渲染 —— 可安全在 PR/CI 里重复跑。

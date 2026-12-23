@@ -63,7 +63,7 @@ export const WASH_CODE_PATH = '/s/'
  *
  * **历史沿革（不删）**：这里曾有 `REPORT_PAGE_ROUTE = '/pages/production/index/index'`（洗水码的
  * 「下一步」路由）+ 一个 `WASH_CODE_ACTION` 按钮（`LabelCodeAction` 那一族类型随之退场）。
- * 那一页 2026-10-14 按 #6868 整页删除（当时报工唯一实现 = `frontend/worker-h5` 的 `/w/`），
+ * 那一页 2026-10-14 按 #6868 整页删除（当时报工唯一实现 = `frontend/bmini-app/report-h5` 的 `/w/`），
  * 2026-10-26 用户改判（#7806）后由 #7812 在 bmini 里重建（路由常量现在住在 `./gaps.ts` 的
  * `REPORT_PAGE_ROUTE`），#7879 起纸上的码直接 302 到 `/b/?t=` ⇒ 工人扫码即落在那一页。
  *

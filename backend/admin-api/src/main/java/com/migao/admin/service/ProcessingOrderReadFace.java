@@ -159,13 +159,12 @@ class ProcessingOrderReadFace {
     }
 
     /**
-     * 加工单纸上的码 = {@code {稳定域名}/o/{短码}}（issue #6867 / B3；设计
+     * 加工单纸上的码 = {@code {稳定域名}/s/b/{短码}}（整单批量裁剪码；issue #10453）。
      * {@code docs/design/worker-h5-scan-and-report.md} §11.3 的「后端 · 读面键」行）。
      *
      * <p><b>服务端拼装</b>（前端不拼 URL —— 拼法只有这一份），域名走上面 {@link #shortLinkBaseUrl}
-     * 那条既有配置。形态与 {@code ProductionService.scanUrlOf(ProcessingSetPartToken)} **同款**
-     * （设计 §11.3 明写「base + 路径段不同 ⇒ **各自一份，不许互相拼**」：{@code /s/} 解「哪一张
-     * 部位纸」、{@code /o/} 解「哪一张加工单纸」，两个码空间互不命中）。</p>
+     * 那条既有配置。`/s/b/` 是 `/s/` 微信二维码规则下的整单批量裁剪码，与部位码 `/s/<短码>`
+     * 以路径段区分（部位码仍走既有 `/s/{短码}`，不受影响）。</p>
      *
      * <p>🔴 <b>短码为空（存量行尚未分配）⇒ 返回 {@code null}</b>，**绝不产出 {@code /o/null}
      * 这种假码** —— 前端按「无码」处（纸面印 {@code —}），而不是把一个扫不开也输不进的串印出去。
@@ -180,7 +179,7 @@ class ProcessingOrderReadFace {
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
-        return base + "/o/" + po.getShortCode();
+        return base + "/s/b/" + po.getShortCode();
     }
 
     @SuppressWarnings("unchecked")
@@ -200,6 +199,7 @@ class ProcessingOrderReadFace {
         resp.setIssuedAt(po.getIssuedAt());
         resp.setInProcessingAt(po.getInProcessingAt());
         resp.setCompletedAt(po.getCompletedAt());
+        resp.setOutboundCompletedAt(po.getOutboundCompletedAt());
         resp.setCancelledAt(po.getCancelledAt());
         resp.setCancelledReason(po.getCancelledReason());
         resp.setPrintCount(po.getPrintCount());

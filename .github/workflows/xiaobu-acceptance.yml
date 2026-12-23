@@ -61,7 +61,7 @@ on:
           # （每次重建、互不污染，比共享环境更安全）。
           - adversarial
       persona:
-        description: '被测 Agent：xiaobu（C 端米宝，默认）| mibao（B 端黄金策，独立栈并行评测 #3483 T3）——B 端走 C 端模式（flash + 并发 + 独立栈）'
+        description: '被测 Agent：xiaobu（C 端米宝，默认）| mibao（B 端生意管家，独立栈并行评测 #3483 T3）——B 端走 C 端模式（flash + 并发 + 独立栈）'
         required: false
         default: xiaobu
         type: choice
@@ -752,7 +752,7 @@ jobs:
         with:
           script: |
             const runUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
-            const personaLabel = "${{ github.event.inputs.persona || 'xiaobu' }}" === "xiaobu" ? "米宝 C 端" : "黄金策 B 端"
+            const personaLabel = "${{ github.event.inputs.persona || 'xiaobu' }}" === "xiaobu" ? "米宝 C 端" : "生意管家 B 端"
             const title = `[Xiaobu] ${personaLabel} 验收失败 — ${new Date().toISOString().slice(0, 10)}`
             // 去重守卫（issue #2746）：同日同标题 open issue 已存在 → 仅评论追加，不重复建
             const q = `repo:${context.repo.owner}/${context.repo.repo} is:issue is:open in:title "${title}"`

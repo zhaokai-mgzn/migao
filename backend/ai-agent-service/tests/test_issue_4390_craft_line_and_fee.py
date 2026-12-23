@@ -313,6 +313,8 @@ class TestChecklistFieldsReachOrder:
                 "curtain_type": "纱帘", "craft": "打孔", "open_count": 3,
                 "is_shaped": False, "formula": "fullness",
                 "has_pattern": True, "window_type": "飘窗",
+                # issue #9755：填了 craft 就必须写加工项（漏传 ⇒ 漏收加工费 ⇒ 写面拒绝）
+                "processingItems": [{"id": "pi-1", "name": "打孔", "unit": "米", "quantity": 3}],
                 # 已退役键（issue #4873）：写面必须显式丢弃，否则「净删」只落在文档层
                 "pleatSpacing": 0.15,
             },

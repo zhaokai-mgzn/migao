@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// case_ids: UI-019, UI-030, UI-115
+// case_ids: UI-019, UI-030, UI-115, PG-091
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 
@@ -180,7 +180,7 @@ describe('ShipOrder 发货前置守卫：卖布单（issue #7079 第 5 包）', 
     mockPODetail.mockResolvedValue({ data: { data: po('issued') } })
     render(<ShipOrder />)
     await waitFor(() => {
-      expect(screen.getByText(/先完成出库作业单的裁剪与打包报工，再发货/)).toBeInTheDocument()
+      expect(screen.getByText(/先完成出库作业单的裁剪报工，再发货/)).toBeInTheDocument()
     })
     // 可行动出口：回订单详情去生成/完成那张出库作业单
     expect(screen.getByText('返回订单详情')).toBeInTheDocument()
@@ -198,7 +198,7 @@ describe('ShipOrder 发货前置守卫：卖布单（issue #7079 第 5 包）', 
     mockPODetail.mockRejectedValue(new Error('404'))
     render(<ShipOrder />)
     await waitFor(() => {
-      expect(screen.getByText(/先完成出库作业单的裁剪与打包报工，再发货/)).toBeInTheDocument()
+      expect(screen.getByText(/先完成出库作业单的裁剪报工，再发货/)).toBeInTheDocument()
     })
     expect(screen.queryByText('确认发货')).not.toBeInTheDocument()
   })
@@ -212,7 +212,7 @@ describe('ShipOrder 发货前置守卫：卖布单（issue #7079 第 5 包）', 
     await waitFor(() => {
       expect(screen.getByText('确认发货')).toBeInTheDocument()
     })
-    expect(screen.queryByText(/先完成出库作业单的裁剪与打包报工，再发货/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/先完成出库作业单的裁剪报工，再发货/)).not.toBeInTheDocument()
   })
 
   it('UI-115 判据 4（反向护栏）：无作业的普通单（缺键）⇒ 不查作业单、直接渲染发货表单', async () => {

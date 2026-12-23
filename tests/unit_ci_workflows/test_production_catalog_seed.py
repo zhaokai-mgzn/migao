@@ -1,4 +1,4 @@
-# case_ids: PG-018, PP-012, PG-066
+# case_ids: PG-018, PP-012, PG-066, PG-091
 """工序库 / 工艺路线种子**多源**收敛守卫（issue #4116 P0-2；#4230 扩为多源）。
 
 ⚠️ 本文件的用例声明行**必须**在文件前 50 行内（`.github/growth_gate.py` 的
@@ -97,7 +97,7 @@ from unit_ci_workflows._migration_paths import (
 # 退休台账（issue #4365）—— 定义处在 `_retired_craft_rules.py`（**单一真相源**），本模块只 re-export
 # （判据与注入自证共用同一份；别再在本文件里定义第二份 —— 两套真相源 = 改一处漏一处）。
 from unit_ci_workflows._retired_craft_rules import (  # noqa: E402
-    RETIRED_CRAFT_RULE_KEYS, retired_rule_keys)
+    RETIRED_CRAFT_RULE_KEYS, RETIRED_SALES_FORM_RULE_KEYS, retired_rule_keys)
 
 
 
@@ -1353,6 +1353,9 @@ POSITION_SEED_SQLS = values_sources_for("production_operation_positions")
 TEMPLATE_SEED_SQLS = values_sources_for("production_route_templates")
 RULE_SEED_SQLS = values_sources_for("production_route_rules")
 
+#: issue #10390：售卖方式两条退休规则已移到共享台账 `_retired_craft_rules.py`（单一真相源）。
+#: 键形 = `(触发类型, 触发值, 部位, 动作, 工序, 锚点)`（与 `route_rule_rows()` 的 6 元组同序）。
+
 #: 开租播种特殊选项规则的**部位限定**锚点（issue #6114）。
 #: 钉的是 `addRule(...)` 在**特殊选项分支**里传的 `position` 实参形态，以及那个实参背后常量的值
 #: —— 两者都由正则**现取**（不写死行号、不写死具体常量名）。
@@ -1810,16 +1813,19 @@ def test_route_template_converges_across_three_sources(schema_sql):
         f"迁移侧的具名路线不是 2 行（窗帘默认 + 布料）：{len(migration)} —— "
         f"每租户恰好两条基础路线（issue #4529）"
     )
-    # ⚠️ 迁移链的**终态** = 字面量种子 + V79 的手术式 `打包` 插入（V71 已发布 ⇒ 不可改，
-    #    窗帘路线的 10 道只能由新迁移补）。这里按 V79 的语义把字面量升到终态再比对真值源。
-    assert [r for r in migration if r["is_default"]][0]["mainline"] == \
-        tuple(s for s in mainline if s != "打包"), (
-        "窗帘路线的**字面量**种子漂移（V71 的 9 道）—— 第 10 道 `打包` 由 V79 的 UPDATE 追加，"
-        "两处都要与真值源一致"
+    # ⚠️ 迁移链的**终态** = 字面量种子 + V79 的手术式 `打包` 插入 + V255 的定型移除
+    #    （V71 已发布 ⇒ 不可改）。字面量仍需保留定型（历史种子），所以先按 V255 前态比对。
+    literal_expected = list(s for s in mainline if s != "打包")
+    literal_expected.insert(literal_expected.index("复烫"), "定型")
+    assert [r for r in migration if r["is_default"]][0]["mainline"] == tuple(literal_expected), (
+        "窗帘路线的**字面量**种子漂移（V71 的 9 道，含定型）—— 打包由 V79 追加、定型由 V255 移除，"
+        "字面量与真值源都要对得上"
     )
-    terminal = _with_v88_fabric_mainline_rewrite(_with_packing_on_default_route(migration))
+    terminal = _with_fabric_cut_only(
+        _with_dingxing_removed(
+            _with_v88_fabric_mainline_rewrite(_with_packing_on_default_route(migration))))
     assert terminal == truth, (
-        f"具名路线（迁移链终态 = V71 字面量 + V79 的打包插入 + V88 ③ 的 `配料` → `裁剪`）"
+        f"具名路线（迁移链终态 = V71 字面量 + V79 的打包插入 + V88 ③ 的 `配料` → `裁剪` + V255 去定型 + V257 面料只因裁剪）"
         f"≠ routing.py：{terminal} ≠ {truth}"
     )
     # 🔴 **口径折算已撤（issue #4952）**：真值源 `routing.py::FABRIC_MAINLINE_STEPS` 已改判为
@@ -1829,6 +1835,23 @@ def test_route_template_converges_across_three_sources(schema_sql):
     assert route_template_rows(schema_sql) == truth, (
         f"具名路线：schema.sql 终态 ≠ routing.py（bootstrap 库与迁移库路线不同）："
         f"{route_template_rows(schema_sql)} ≠ {truth}")
+
+
+def _with_dingxing_removed(rows: list) -> list:
+    """把迁移链升到 V255 终态：默认路线去掉定型（issue #10372）。
+
+    V71 字面量是已发布迁移、必须保留定型；V255 是移除它的那一笔。缺 V255 或它不再移除定型 ⇒ 红。
+    """
+    hits = [path for path in sorted(_LIVE_MIGRATION_DIR.glob("V*.sql"))
+            if re.search(r"mainline\s*=\s*t\.mainline\s*-\s*'定型'", path.read_text(encoding="utf-8"))]
+    assert hits, "活迁移目录里找不到「默认路线 mainline 去定型」的迁移（V255 / issue #10372）"
+    out = []
+    for row in rows:
+        if row["is_default"]:
+            out.append({**row, "mainline": tuple(s for s in row["mainline"] if s != "定型")})
+        else:
+            out.append(row)
+    return out
 
 
 def _with_v88_fabric_mainline_rewrite(rows: list) -> list:
@@ -1848,6 +1871,23 @@ def _with_v88_fabric_mainline_rewrite(rows: list) -> list:
             continue
         out.append({**row, "mainline": tuple(rewrite.get(s, s) for s in row["mainline"])})
     return out
+
+
+def _with_fabric_cut_only(rows: list) -> list:
+    """把迁移链升到 V257 终态：含 `布料` 部位的路线主线 = `["裁剪"]`（issue #10390）。
+
+    V88 的终态是 `裁剪 → 打包`；V257 把面料单收敛为仅 `裁剪`（整卷 / 散剪一致）。V257 缺席或
+    不再收敛 ⇒ 本函数不生效 ⇒ 与真值源/`schema.sql` 比对红（V257 存在性另由 `test_fabric_route_seed` 钉）。
+    """
+    v257 = REPO / "backend/admin-api/src/main/resources/db/migration/V257__fabric_cut_only.sql"
+    if not v257.exists():
+        return rows
+    return [
+        {**row, "mainline": ("裁剪",)}
+        if row["positions"] == ("布料",)
+        else row
+        for row in rows
+    ]
 
 
 def _v88_fabric_mainline_rewrite() -> dict:
@@ -1898,14 +1938,14 @@ def test_route_rules_converge_across_three_sources(schema_sql):
     """
     truth = _truth_rule_rows()
     raw_migration = route_rule_rows_multi(RULE_SEED_SQLS)
-    ledger = retired_rule_keys()
+    ledger = retired_rule_keys() | frozenset(RETIRED_SALES_FORM_RULE_KEYS)
     migration = {k: v for k, v in raw_migration.items() if k not in ledger}
     bootstrap = route_rule_rows(schema_sql)
     # 自证：退休台账**确实**从迁移侧扣掉了行（否则「扣除」是空操作 ⇒ 判据可能空跑）
     removed = set(raw_migration) - set(migration)
     assert removed == set(ledger), (
         f"迁移侧被扣掉的行 ≠ 退休台账：扣掉 {sorted(removed)}，台账 {sorted(ledger)}"
-        " —— 台账只许缩短；改台账必须同时改 V135 与两侧终态")
+        " —— 台账只许缩短；改台账必须同时改 V135/V257 与两侧终态")
     # 比对键统一去掉 `position` 维（真值源没有该键 —— 它不在本单射程内）
     migration = {(k[0], k[1], k[3], k[4], k[5]): v for k, v in migration.items()}
     bootstrap = {(k[0], k[1], k[3], k[4], k[5]): v for k, v in bootstrap.items()}
@@ -1945,14 +1985,15 @@ def test_rule_positions_are_kept_across_seed_and_bootstrap(schema_sql):
         "`production_route_rules.position`」的意图**已作废**（#4962 要把部位维加回来，"
         "见 issue #4936 / #4962 的裁定）⇒ 不得复活；部位维的唯一载体就是这一列")
 
+    retired = retired_rule_keys() | frozenset(RETIRED_SALES_FORM_RULE_KEYS)
     migration = {(k[0], k[1], k[3], k[4], k[5]): k[2]
                  for k in route_rule_rows_multi(RULE_SEED_SQLS)
-                 if k not in retired_rule_keys()}
+                 if k not in retired}
     bootstrap = {(k[0], k[1], k[3], k[4], k[5]): k[2] for k in route_rule_rows(schema_sql)}
     assert migration, "迁移侧的规则字面量一行都没解析出来 ⇒ 本判据会空跑"
     assert any(pos is not None for pos in migration.values()), (
         "迁移侧没有任何 `position` 非 NULL 的规则 ⇒ 「逐条比对」是空操作（红证前提不成立）")
-    expected = len(route_rule_rows_multi(RULE_SEED_SQLS)) - len(retired_rule_keys())
+    expected = len(route_rule_rows_multi(RULE_SEED_SQLS)) - len(retired)
     assert len(migration) == expected, f"迁移侧的活跃规则键数 = {len(migration)}，期望 {expected}（判据会空跑？）"
     assert len(bootstrap) == expected, f"bootstrap 的活跃规则键数 = {len(bootstrap)}，期望 {expected}"
 
@@ -2572,7 +2613,7 @@ def test_java_engine_qty_catalog_matches_python_catalog():
 #: 「判定被消费」的两条接线锚（`<仓库相对路径>::<可检索文本>`）—— `view.put` 摘掉 ⇒ 判据红。
 QTY_RULE_WIRING = (
     ("backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationQueryService.java",
-     "view.put(QTY_RULE_MISSING_KEY, qtyRuleMissing(op.getName()));"),
+     "view.put(QTY_RULE_MISSING_KEY, qtyRuleMissing(op.getName(), op.getUnit()));"),
     ("backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationCommandService.java",
      'view.put("qty_rule_hint", ProductionOperationQueryService.QTY_RULE_MISSING_HINT);'),
 )
@@ -2618,3 +2659,80 @@ def test_java_engine_qty_catalog_parser_self_check():
         except AssertionError:
             continue
         raise AssertionError(f"坏形态未被 fail-closed 抛错 ⇒ 判据会空跑：{bad}")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 工序「单位」= 数量口径真源（issue #9849）：库内单位必须进算料请求 + 白名单同源
+#
+# 病：工序设置里能改「单位」，但 Java 算料请求只发工序名、ai-agent 按静态目录单位算数量
+# ⇒ 显示「应做 12.3 套」「元/套」时数量仍从米数来，计件工资直接算错。
+# 本段钉两条跨端不变量（防同类漂移）：
+#   ① Java 保存白名单 == ai-agent 数量口径单位集（KNOWN_QTY_UNITS ∪ FIXED_ONE_UNITS）；
+#   ② 单位从「库 → 请求 → 端点 → 引擎」的接线锚点都在（摘掉任一处即红）。
+# ══════════════════════════════════════════════════════════════════════════════
+
+UNIT_COMMAND_SERVICE_JAVA = (
+    REPO / "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationCommandService.java")
+UNIT_PAYLOAD_BUILDER_JAVA = (
+    REPO / "backend/admin-api/src/main/java/com/migao/admin/service/ProcessingPositionPayloadBuilder.java")
+UNIT_QTY_ENDPOINT_PY = REPO / "backend/ai-agent-service/app/api/internal.py"
+UNIT_QTY_ROUTING_PY = REPO / "backend/ai-agent-service/app/production/routing.py"
+
+
+def test_java_supported_units_match_engine_qty_units():
+    """Java 保存白名单必须逐字等于引擎数量口径单位集（少一个 ⇒ 合法单位被拒；多一个 ⇒ 错单位落库）。"""
+    sys.path.insert(0, str(ROUTING_PY_DIR))
+    try:
+        from app.production.routing import FIXED_ONE_UNITS, KNOWN_QTY_UNITS
+    finally:
+        sys.path.pop(0)
+    source = UNIT_COMMAND_SERVICE_JAVA.read_text(encoding="utf-8")
+    java_units = _java_string_list(source, "SUPPORTED_UNITS")
+    engine_units = set(KNOWN_QTY_UNITS) | set(FIXED_ONE_UNITS)
+    assert java_units == engine_units, (
+        "Java 单位白名单 ≠ ai-agent 数量口径单位集："
+        f"Java 多出 {sorted(java_units - engine_units)}；Java 缺 {sorted(engine_units - java_units)}")
+
+
+def test_java_known_qty_units_match_engine_known_units():
+    """issue #10175：Java 侧「单位即口径」清单必须逐字等于引擎 KNOWN_QTY_UNITS。
+
+    该清单决定「目录外工序带这个单位时 qty_rule_missing=false」；少一个 ⇒ 合法单位仍被告警
+    「数量按 1 计」；多一个 ⇒ 引擎其实不认的单位被当成有口径（静默按 1 计）。
+    """
+    sys.path.insert(0, str(ROUTING_PY_DIR))
+    try:
+        from app.production.routing import KNOWN_QTY_UNITS
+    finally:
+        sys.path.pop(0)
+    source = OPERATION_QUERY_SERVICE_JAVA.read_text(encoding="utf-8")
+    java_units = _java_string_list(source, "KNOWN_QTY_UNITS")
+    engine_units = set(KNOWN_QTY_UNITS)
+    assert java_units == engine_units, (
+        "Java 侧 KNOWN_QTY_UNITS ≠ ai-agent KNOWN_QTY_UNITS："
+        f"Java 多出 {sorted(java_units - engine_units)}；Java 缺 {sorted(engine_units - java_units)}")
+
+
+def test_unit_wiring_is_consumed_from_db_to_engine():
+    """单位接线锚点：库 → 算料请求 → 端点模型 → 引擎有效单位（任一处摘掉即红）。"""
+    builder = UNIT_PAYLOAD_BUILDER_JAVA.read_text(encoding="utf-8")
+    for anchor in (
+            'position.put("unit_by_operation", unitByOperation);',
+            'Object unit = operation.get("unit");',
+    ):
+        assert anchor in builder, f"算料请求未把库内单位带出去：缺 `{anchor}`"
+    endpoint = UNIT_QTY_ENDPOINT_PY.read_text(encoding="utf-8")
+    for anchor in (
+            "unit_by_operation: Dict[str, Optional[str]]",
+            "position.unit_by_operation.get(operation)",
+    ):
+        assert anchor in endpoint, f"算料端点未消费库内单位：缺 `{anchor}`"
+    routing = UNIT_QTY_ROUTING_PY.read_text(encoding="utf-8")
+    for anchor in (
+            "def _qty_unit(operation: str, unit: Optional[str] = None) -> Optional[str]:",
+            "effective = _qty_unit(operation, unit)",
+    ):
+        assert anchor in routing, f"数量引擎未按传入单位选口径：缺 `{anchor}`"
+    command = UNIT_COMMAND_SERVICE_JAVA.read_text(encoding="utf-8")
+    assert "if (!SUPPORTED_UNITS.contains(text))" in command, (
+        "工序保存未校验单位白名单 ⇒ 未知单位会落库并造成显示口径与数量口径脱节")

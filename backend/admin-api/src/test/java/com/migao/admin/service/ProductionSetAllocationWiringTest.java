@@ -13,6 +13,7 @@ import com.migao.admin.mapper.ProcessingOrderMapper;
 import com.migao.admin.mapper.ProcessingOrderSetMapper;
 import com.migao.admin.mapper.ProcessingPositionOperationMapper;
 import com.migao.admin.mapper.ProcessingSetPartTokenMapper;
+import com.migao.admin.mapper.ProcessingSetPartTokenMapper.OptionTokenRow;
 import com.migao.admin.mapper.ProcessingSetPartTokenMapper.PartTokenRow;
 import com.migao.admin.mapper.ProductionWorkLogMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -140,6 +141,40 @@ class ProductionSetAllocationWiringTest {
         assertThat(tokens.getAllValues()).extracting(PartTokenRow::shortCode)
                 .as("同一批的 3 个部位短码必须互不相同（碰撞重试生效；全同 = 判据恒真的坏实现）")
                 .doesNotHaveDuplicates();
+    }
+
+    @Test
+    @DisplayName("#10438 快照勾选余料带回 / 绑带 ⇒ 实例化时额外生成各自的专属件码（与部位码不同行、不同短码）")
+    void instantiateCreatesOptionTokensForSpecialOptions() {
+        ProcessingOrderSet set = ProcessingOrderSet.builder()
+                .id("set-1").tenantId(TENANT).processingOrderId(PO_ID)
+                .setIndex(1).setNo(PO_NO + "-001").craftLineId("cl-A").deleted(0).build();
+        when(orderSetAllocator.ensureSets(any(), any(), eq(TENANT))).thenReturn(List.of(set));
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(
+                orderItem("i-1", "cl-A"), orderItem("i-2", "cl-A"), orderItem("i-3", "cl-A")));
+        Map<String, Object> withOptions = new LinkedHashMap<>();
+        withOptions.put("itemId", "i-1");
+        withOptions.put("craftLineId", "cl-A");
+        withOptions.put("specialOptions", List.of("余料带回-布", "布绑带"));
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(
+                ProcessingOrder.builder()
+                        .id(PO_ID).tenantId(TENANT).orderId(ORDER_ID).processingOrderNo(PO_NO)
+                        .status("generated").qrToken("tok-4789")
+                        .itemsSnapshot(List.of(withOptions, snapshotRow("i-2", "cl-A"), snapshotRow("i-3", "cl-A")))
+                        .deleted(0).build());
+
+        service.instantiate(ORDER_ID, body(), TENANT);
+
+        ArgumentCaptor<OptionTokenRow> options = ArgumentCaptor.forClass(OptionTokenRow.class);
+        verify(setPartTokenMapper, times(2)).insertOptionIgnoreConflict(options.capture());
+        assertThat(options.getAllValues()).extracting(OptionTokenRow::optionName)
+                .containsExactlyInAnyOrder("余料带回", "绑带");
+        assertThat(options.getAllValues()).allSatisfy(t -> {
+            assertThat(t.orderItemId()).isEqualTo("i-1");
+            assertThat(t.token()).hasSize(32);
+            assertThat(t.shortCode()).hasSize(8);
+            assertThat(t.shortCode()).matches("[0-9ABCDEFGHJKMNPQRSTVWXYZ]{8}");
+        });
     }
 
     @Test

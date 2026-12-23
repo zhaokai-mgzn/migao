@@ -91,7 +91,10 @@ public class ApprovalController {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null
                 && authentication.getPrincipal() instanceof SecurityUser user) {
-            return new ApprovalService.Operator(user.getUserId(), user.getDisplayName());
+            // issue #10044：企业侧只有「管理员」这一个岗位（`admin`），**没有** super_admin
+            // （后者是平台身份，不在企业 users 表、也没有租户上下文）。
+            boolean admin = user.getRoles().stream().anyMatch("admin"::equals);
+            return new ApprovalService.Operator(user.getUserId(), user.getDisplayName(), admin);
         }
         return null;
     }

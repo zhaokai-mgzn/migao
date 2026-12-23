@@ -19,15 +19,6 @@
       "ref_kind": "与镜像 tag 同源的 commit（不是 main 的最新；issue #5120）"
     },
     {
-      "id": "worker-h5",
-      "path": "deploy/scripts/swas-h5-publish-ci.sh",
-      "what": "工人端 H5 发布腿（`w/` 子树）。",
-      "command_content_source": "$COMMAND_CONTENT（env 前缀 + `$REMOTE_FETCH`）",
-      "bootstrap_mode": "fetch-by-ref（codeload `tar.gz/$SCRIPT_SHA` ⇒ `deploy/swas/h5-publish-remote.sh`）",
-      "byte_guard_since": "#6124（本包新增）",
-      "ref_kind": "**与产物 ref 天然同一个**：本腿产物就是源码树（`frontend/worker-h5/` 零构建），`$SHA` 一个 commit 同时当两者。"
-    },
-    {
       "id": "bmini-h5",
       "path": "deploy/scripts/bmini-h5-publish-ci.sh",
       "what": "B 端商家端 H5 发布腿（`b/` 子树）。",
@@ -48,7 +39,7 @@
     {
       "id": "terminal",
       "path": "deploy/scripts/terminal-publish-ci.sh",
-      "what": "观星台终端静态落位（`terminal/` 子树：exe/apk + 两份更新清单，issue #8195）。",
+      "what": "生意管家终端静态落位（`terminal/` 子树：exe/apk + 两份更新清单，issue #8195）。",
       "command_content_source": "$COMMAND_CONTENT（env 前缀 + `$REMOTE_FETCH`）",
       "bootstrap_mode": "fetch-by-ref（codeload `tar.gz/$SCRIPT_SHA` ⇒ `deploy/swas/terminal-publish-remote.sh`）",
       "byte_guard_since": "#8195（本包新增；与 #6124 的既有闸同口径）",

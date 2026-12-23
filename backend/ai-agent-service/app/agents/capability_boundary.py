@@ -253,7 +253,7 @@ def _compute_mibao_reachable_tool_names() -> FrozenSet[str]:
 
     ⚠️ 必须走 `create_skill_registry` 这条真实现：它按 #4125 把「同一 persona 家族的
     **只读**工具」并入每个 skill（`settings_skill` 的 `default_persona=mibao` ⇒
-    `validate_input` / `settings_manage` / `notification_manage` 对黄金策可达）。
+    `validate_input` / `settings_manage` / `notification_manage` 对生意管家可达）。
     手搓「skill_names 的 tool_names 并集」会漏掉这条通道 —— 2026-10-19 实证：据此把三条
     用例误判成「空断言」，方向整个反了（见 https://github.com/zhaokai-mgzn/migao/wiki/agent-capability-paradigm §五）。
 
@@ -370,7 +370,7 @@ def render_capability_boundary(
     """渲染 prompt 段。分组顺序固定（本轮可办 → 本域不可达 → 暂未接线 → 按裁定不做）。
 
     `skill_name`（issue #8119）：给定时按**本轮 skill 的声明面**投影 —— 本域不可达的写能力
-    不进「✅ 可直接办理」，而进「➡️ 本域不直接办、但黄金策在对应场景可以办」。
+    不进「✅ 可直接办理」，而进「➡️ 本域不直接办、但生意管家在对应场景可以办」。
     为什么必须这样：#7291 的投影原先按 **persona 全局**给，于是 order 回合的 prompt 里既有
     「✅ 商品改名可直接办理（以本段为准）」、又有 `prompts/order.md` 的「本域无可写工具」，
     而本轮**确实没有** `product_update` ⇒ 两句话互相打架（同族 #7347 / #7758）。

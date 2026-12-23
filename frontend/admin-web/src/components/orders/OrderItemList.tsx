@@ -40,6 +40,7 @@ import { isFabricSaleLine } from '@/lib/sale-form'
 import {
   feeFormula,
   isUnpriced,
+  manualFeeRowsOf,
   readFeeDetail,
   type ProcessingFeeDetail,
 } from '@/lib/order-fee-display'
@@ -330,6 +331,8 @@ function ItemRow({ item }: { item: OrderItem }) {
   const feeDetail = isFabricSaleLine(item.processingInfo) ? null : readFeeDetail(item.processingInfo)
   const feeExpr = feeFormula(feeDetail)
   const unpriced = isUnpriced(feeDetail)
+  // 本单手工加工费组合行（issue #9835 第 2 项）：名称 + 金额逐行摆出（不藏钱）
+  const manualFeeRows = manualFeeRowsOf(feeDetail)
   /** 选项那半（issue #4594）：组合未定价时它**照常计入**行金额 ⇒ 展示面必须报出来 */
   const specialOptionsTotal = numericOrNull(feeDetail?.special_options_total) ?? 0
 
@@ -443,6 +446,16 @@ function ItemRow({ item }: { item: OrderItem }) {
             )}
           </>
         )}
+        {manualFeeRows.map((row) => (
+          <div
+            key={row.key}
+            data-testid="order-item-manual-fee-row"
+            className="mt-0.5 text-xs text-neutral-500 tabular-nums break-words"
+          >
+            <span className="text-neutral-600">{row.name}</span>
+            <span className="ml-1 text-neutral-700">{formatAmount(row.amount)}</span>
+          </div>
+        ))}
       </div>
       <div className="col-span-2 text-right">
         <div className="text-sm font-medium text-neutral-900">

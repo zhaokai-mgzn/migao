@@ -1068,8 +1068,8 @@ def test_node_test_targets_are_globs_in_the_registered_carriers() -> None:
 
 def test_node_test_glob_guard_has_discriminating_power() -> None:
     """判据 13 的判别力自证（**内存构造**，不改磁盘）+ 两条对照读数。"""
-    good = "run: node --test frontend/worker-h5/tests/*.test.mjs\n"
-    directory_form = "run: node --test frontend/worker-h5/tests\n"
+    good = "run: node --test frontend/bmini-app/report-h5/tests/*.test.mjs\n"
+    directory_form = "run: node --test frontend/bmini-app/report-h5/tests\n"
     assert node_test_glob_problems(good) == [], "glob 形态被误判 ⇒ 判据在误伤"
     assert node_test_glob_problems(directory_form) != [], "目录形态不判红 ⇒ 判据是空断言"
     # 对照读数①：只加一条注释 ⇒ **不红**（判据判的是调用形态，不是「文件变了没有」）

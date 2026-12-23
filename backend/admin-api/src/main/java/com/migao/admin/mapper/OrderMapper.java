@@ -31,13 +31,19 @@ public interface OrderMapper extends BaseMapper<Order> {
                                     @Param("phone") String phone,
                                     @Param("limit") int limit);
 
+    /** 订单收款方式历史（issue #10357）：历史用过的（方式 + 银行/自定义备注）供下拉直接选择。 */
+    @Select("SELECT DISTINCT payment_method, payment_method_remark FROM orders " +
+            "WHERE tenant_id = #{tenantId} AND deleted = 0 AND payment_method IS NOT NULL " +
+            "ORDER BY payment_method, payment_method_remark")
+    List<Order> selectPaymentMethodHistory(@Param("tenantId") Long tenantId);
+
     @Select("SELECT DATE(created_at) as date, COUNT(*) as orders, COALESCE(SUM(total_amount), 0) as amount " +
-            "FROM orders WHERE deleted = 0 AND created_at >= #{startDate} " +
+            "FROM orders WHERE deleted = 0 AND voided_at IS NULL AND created_at >= #{startDate} " +
             "GROUP BY DATE(created_at) ORDER BY date")
     List<Map<String, Object>> selectOrderTrend(@Param("startDate") OffsetDateTime startDate);
 
     @Select("SELECT status, COUNT(*) as count FROM orders " +
-            "WHERE deleted = 0 GROUP BY status")
+            "WHERE deleted = 0 AND voided_at IS NULL GROUP BY status")
     List<Map<String, Object>> selectOrderStatusDistribution();
 
     /**
@@ -162,7 +168,7 @@ public interface OrderMapper extends BaseMapper<Order> {
             // ⚠️ 不能用 `/dashboard/pending-tasks` 代替 —— 那是**任务列表**且每类上限 5 条，
             //    拿它当计数会把「≤5」误报成总数。
             "COUNT(*) FILTER (WHERE status = 'pending') AS pending_payment_orders " +
-            "FROM orders WHERE deleted = 0")
+            "FROM orders WHERE deleted = 0 AND voided_at IS NULL")
     Map<String, Object> selectDashboardOrderStats(
             @Param("todayStart") OffsetDateTime todayStart,
             @Param("tomorrowStart") OffsetDateTime tomorrowStart,

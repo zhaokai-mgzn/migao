@@ -140,7 +140,8 @@ class SkuBatchGuardRealDbTest {
                     + TENANT_ID + ", '布艺遮光帘B')");
             st.execute(skuInsert(SUG_SKU_A_ID, SUG_PRODUCT_ID, DOOR_WIDTH_A, "100", "60", SUG_SKU_A));
             st.execute(skuInsert(SUG_SKU_B_ID, SUG_PRODUCT_ID, DOOR_WIDTH_B, "88", "60", SUG_SKU_B));
-            // 租户算料配置：只给主键与租户 ⇒ 其余列取库默认值（hem_margin 默认 0.3，与引擎常量同值）
+            // 租户算料配置：只给主键与租户 ⇒ 其余列取库默认值（hem_margin 取**建库脚本冻结的** 0.3 ——
+            // 本测试只应用 bootstrap schema；产品生效默认值 = 迁移链尾，issue #9861 起为 0.03）
             st.execute("INSERT INTO craft_calc_configs (id, tenant_id) VALUES ('cfg-acc-5174', "
                     + TENANT_ID + ")");
         }

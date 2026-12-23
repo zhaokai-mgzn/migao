@@ -1,4 +1,4 @@
-# case_ids: MC-035, MC-036, MC-037
+# case_ids: MC-035, MC-036, MC-037, OR-081
 """RBAC 单一真值源 **P4：子菜单粒度**（跟踪单 issue #5699；设计真值源 `docs/design/rbac-single-source.md`）。
 
 ## 它判什么（三条不变量 + 两张台账）
@@ -47,7 +47,7 @@
   `processing:manage` …）。**P4 一个写端点的码都没改**（见下条的自证读数）。
 
 ⇒ 推论（**必须知道，否则会误判**）：一个岗位**可以**「看得见页面、读得到数据、点写按钮 403」——
-这在 P4 之后**仍然存在**，且**不是** P4 引入的（`product_manager`@回退 的「智能派单 → 派单按钮」今天就是这样）。
+这在 P4 之后**仍然存在**，且**不是** P4 引入的（`product_manager`@回退 的「批量派单 → 派单按钮」今天就是这样）。
 要消掉它只有两条路，两条都**不在**本阶段射程：① 把写动作对齐到页面读码（= **放宽写面**，须人类裁定）；
 ② 在前端按写码隐藏/禁用写按钮（那是**页内 UI 动作**，不是权限边界 —— 裁定说页内功能不作边界，
 但也不要求把写权限并进读码）。登记在 `UNCOVERED_FACES` 的「页内写动作的边界」一条。
@@ -211,6 +211,9 @@ WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
     "POST /api/admin/orders/fee-preview": (
         "计算/预览", "加工费预览（不写库）；owner = 交易域读面 + 本台账",
     ),
+    "POST /api/admin/orders/stock-preview": (
+        "计算/预览", "下单库存预览（不写库；只读快照 + 批次余量，issue #10422）；owner = 交易域读面 + 本台账",
+    ),
     "POST /api/admin/production/pool/preview": (
         "计算/预览", "派单预览（不写库；`ProductionPoolController` 方法级 `processing:view`）；owner = 生产域读面 + 本台账",
     ),
@@ -222,6 +225,13 @@ WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
         "也没有 update/delete 语句可调）；码沿用 `order:detail` 是**产品口径**：打印入口就在订单详情页，"
         "**能看这张单就该能打**（另造 `order:print` 会让现网种子岗位全体 403，而那个失效不会有任何东西变红）。"
         "owner = 交易域读面 + 打印中心（issue #7902）+ 本台账",
+    ),
+    "POST /api/admin/print/local-pages": (
+        "真写",
+        "本机直打打印页（`LocalPrintController`，issue #10157）：为这台电脑上的终端本机打印服务签发一次性打印页"
+        "（只往 print_station_jobs 落一行 token 记录，不改任何业务对象）；码沿用 `order:detail` 是**产品口径** ——"
+        "打印入口就在订单详情页，能看这张单就该能打（与 `POST /api/admin/orders/{}/print-logs` 同族）。"
+        "owner = 交易域读面 + 打印中心（issue #10157）+ 本台账",
     ),
 }
 
@@ -244,7 +254,14 @@ WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
 #: 🔴 **15 → 16**（issue #9628 图片消息，2026-12-05）：**新增**一个端点
 #: `POST /api/admin/kf/media/images` 命中本形态 —— 计数 +1 是**新端点**，**不是**有人把既有端点的码
 #: 从写码改回读码（后者仍会红：现取 > 上限即红）。码沿用 `agent:session` 与同面「发文本」一致。
-WRITE_UNDER_READ_CODE_CAP = 16
+#: 🔴 **16 → 17**（issue #10157 本机直打，2026-12-19）：**新增**一个端点
+#: `POST /api/admin/print/local-pages`（生成本机一次性打印页）命中本形态 —— 计数 +1 是**新端点**，
+#: **不是**有人把既有端点的码从写码改回读码（后者仍会红：现取 > 上限即红）。码沿用 `order:detail`
+#: 与同族 `POST /api/admin/orders/{}/print-logs` 一致：打印入口就在订单详情页，能看这张单就该能打。
+#: 🔴 **17 → 18**（issue #10422 下单库存预览，2026-12-22）：**新增**一个只读预览端点
+#: `POST /api/admin/orders/stock-preview` 命中本形态 —— 计数 +1 是**新端点**，不是改码；
+#: 与同族 `POST /api/admin/orders/fee-preview` 同归类（计算/预览，挂 `order:list` 读码，不写库）。
+WRITE_UNDER_READ_CODE_CAP = 18
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -284,7 +301,7 @@ P4_AUTHORIZATION_CENSUS: dict[str, dict[str, object]] = {
             "`operator` / `product_manager` / `admin` 两码都持 ⇒ 无变化。**失去者：无**。"
         ),
         "units_changed": (),
-        "menu_nodes": ("frontend:智能派单", "auth:智能派单", "controller:智能派单"),
+        "menu_nodes": ("frontend:批量派单", "auth:批量派单", "controller:批量派单"),
     },
     "/production/saving-board": {
         "gate_before": "processing:manage",
@@ -369,7 +386,7 @@ UNCOVERED_FACES: tuple[dict[str, str], ...] = (
     {
         "face": "页内写动作的边界",
         "reason": (
-            "子菜单粒度**不覆盖写动作**：页面内的写按钮仍按各自**写码**拦截（「智能派单」页的派单按钮 = "
+            "子菜单粒度**不覆盖写动作**：页面内的写按钮仍按各自**写码**拦截（「批量派单」页的派单按钮 = "
             "`processing:update`）⇒ 持页面读码但无写码的岗位会「看得见页、读得到池、点派单 403」。"
             "这不是 P4 引入的形态（`product_manager`@回退 今天即如此），P4 让客服/销售/财务**也**落到这个形态。"
             "两条出口（写动作对齐读码 = 放宽写面须人裁 / 前端按写码隐藏按钮 = 页内 UI 动作）都不在本阶段射程。"
@@ -721,9 +738,9 @@ def test_menu_sources_and_route_guard_must_agree_with_the_page_code():
     assert menu_source_problems(manifest, present, parity) == [], "前提：当前树四面一致"
     mutated = dict(present)
     mutated["menu_node_codes"] = dict(present["menu_node_codes"])
-    mutated["menu_node_codes"]["智能派单"] = "production:view"
+    mutated["menu_node_codes"]["批量派单"] = "production:view"
     hits = menu_source_problems(manifest, mutated, parity)
-    assert any("C1" in h and "智能派单" in h for h in hits), f"C1 与页面码不同没被判红：{hits}"
+    assert any("C1" in h and "批量派单" in h for h in hits), f"C1 与页面码不同没被判红：{hits}"
 
     mutated2 = dict(present)
     mutated2["route_guard"] = [
@@ -792,8 +809,10 @@ def test_p4_census_only_touches_read_endpoints():
     # 码沿 `order:detail` 是产品口径：打印入口在订单详情页、能看就能打；理由见台账该条）
     # ⇒ 14（issue #9414 新增「接管转人工」端点，码沿 `agent:session`，与同面开会话一致；理由见台账该条）
     # ⇒ 16（issue #9628 新增「坐席发图」端点，码沿 `agent:session`，与同面发文本一致；理由见台账该条）。
+    # ⇒ 17（issue #10157 新增「本机直打打印页」端点，码沿 `order:detail`，与同族打印流水登记一致；理由见台账该条）。
+    # ⇒ 18（issue #10422 新增「下单库存预览」端点，码沿 `order:list`，与同族 fee-preview 一致；理由见台账该条）。
     live = write_under_read_code(load_parity_guard())
-    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 16, (
+    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 18, (
         f"写侧台账条数漂移（现取 {len(live)} / 上限 {WRITE_UNDER_READ_CODE_CAP}）⇒ "
         "要么有人改了写端点的码（本阶段射程外、须人裁），要么漏登记"
     )

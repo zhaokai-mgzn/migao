@@ -7,7 +7,7 @@ r"""**main 侧生成物新鲜度守护腿**的判据（issue #5687 族的 burn-d
 ## 病灶（实测：同一天咬了两次）
 
 `生成物新鲜度（render + diff）` 原先**只在 `pull_request` 面跑** —— 它是 `pr-check.yml` 的
-`case-truth-check` job（`Case Contract (truths_ref)`）里的一个 step，而那个 job 带
+`case-guards` job（`Case Contract (truths_ref)`）里的一个 step，而那个 job 带
 `if: github.event_name == 'pull_request'`。⇒
 
 - **main 可以先漂移**（有人改了 `.github/cases/**` 却没提交生成物）；
@@ -1347,7 +1347,7 @@ def _job_text(text: str, job_id: str) -> str:
     return "\n".join(ln for ln in body.splitlines() if not ln.strip().startswith("#"))
 
 
-def _job_span(text: str, job_id: str = "case-truth-check") -> tuple[int, int]:
+def _job_span(text: str, job_id: str = "case-guards") -> tuple[int, int]:
     """该 job 在原文里的 `[start, end)` 区间（供**只在它内部**做变异用；别的 job 有同名 needle）。"""
     marker = f"\n  {job_id}:\n"
     assert marker in text, f"找不到 job `{job_id}`（结构变了）"
@@ -1365,9 +1365,9 @@ def _job_span(text: str, job_id: str = "case-truth-check") -> tuple[int, int]:
 def probe_wiring_problems(pr_check_text: str) -> list[str]:
     """**纯函数**：`pr-check` 必须 ① 跑合并探测 ② **路径门控** ③ checkout 够历史 ④ 门控覆盖受管用例面。"""
     problems: list[str] = []
-    job = _job_text(pr_check_text, "case-truth-check")
+    job = _job_text(pr_check_text, "case-guards")
     if not job:
-        return ["找不到 `case-truth-check` job（结构变了 ⇒ 本判据需同批改）"]
+        return ["找不到 `case-guards` job（结构变了 ⇒ 本判据需同批改）"]
     if PROBE_STEP_NEEDLE not in job:
         problems.append(f"没有跑合并探测（缺 `{PROBE_STEP_NEEDLE}`）⇒ `FM-E18` 的时序面仍无人判")
     if "probe_face" not in job or PROBE_GATE_NEEDLE not in job:
@@ -1376,7 +1376,7 @@ def probe_wiring_problems(pr_check_text: str) -> list[str]:
     # 🔴 必须**看结构**（checkout 步的 `with.fetch-depth`），不能只看 job 文本里有没有那个串 ——
     #    本 job 的错误提示里就写着 `fetch-depth: 0`（引用 ≠ 实现，同族 `FM-A11`）。
     doc = yaml.safe_load(pr_check_text)
-    steps = [s for s in (((doc.get("jobs") or {}).get("case-truth-check") or {}).get("steps") or [])
+    steps = [s for s in (((doc.get("jobs") or {}).get("case-guards") or {}).get("steps") or [])
              if isinstance(s, dict)]
     checkouts = [s for s in steps if str(s.get("uses") or "").startswith("actions/checkout")]
     if not any(str((s.get("with") or {}).get("fetch-depth")) == "0" for s in checkouts):
@@ -1562,7 +1562,7 @@ class TestProbeWiring:
         """**红证（判据 14）**：逐条破坏接线 ⇒ 各能单独变红。"""
         text = PR_CHECK.read_text(encoding="utf-8")
         if mutation == "drop_depth":
-            # `fetch-depth: 0` 在**别的 job** 里也有 ⇒ 只在 `case-truth-check` 内变异
+            # `fetch-depth: 0` 在**别的 job** 里也有 ⇒ 只在 `case-guards` 内变异
             start, end = _job_span(text)
             block = text[start:end]
             needle = "          fetch-depth: 0\n"
@@ -1590,8 +1590,8 @@ class TestProbeWiring:
         """**对照读数**：只加注释（哪怕里面出现 needle 字样）⇒ 不红（判据读的是 job 里的真实现）。"""
         text = PR_CHECK.read_text(encoding="utf-8")
         assert probe_wiring_problems(text) == [], "基线本身应当绿"
-        noisy = text.replace("  case-truth-check:\n",
-                             "  case-truth-check:\n    # 注释里提到 --merge-probe origin/main 与 "
+        noisy = text.replace("  case-guards:\n",
+                             "  case-guards:\n    # 注释里提到 --merge-probe origin/main 与 "
                              "steps.probe_face.outputs.probe == 'true' 都不算实现\n", 1)
         assert noisy != text and probe_wiring_problems(noisy) == [], "只加注释却判红 ⇒ 判据在读原文"
 

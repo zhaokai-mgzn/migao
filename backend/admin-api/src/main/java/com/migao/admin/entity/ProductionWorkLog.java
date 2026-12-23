@@ -75,7 +75,26 @@ public class ProductionWorkLog {
     /** 报工三态：normal 正常 / rework 返工 / scrap 报废 */
     private String workType;
 
+    /**
+     * 分配批次号（issue #10137）：派工/自动分配写入快照的批次（{@code processing_order} 扣账批次）。
+     * 仅裁剪工序报工写入；无分配 / 非裁剪工序为 {@code null}。
+     */
+    private String assignedBatchNo;
+
+    /**
+     * 实际裁剪批次号（issue #10137）：裁剪工序报工时工人确认的批次。
+     * 与 {@link #assignedBatchNo} 不一致是允许的（工人按实际卷裁），两者都在 = 审计记录。
+     */
+    private String actualBatchNo;
+
     private LocalDate workDate;
+
+    /** 订单作废联动标记（V250，issue #10182）；null = 生效。作废后只展示，不参与计件/工资等任何计算。 */
+    private OffsetDateTime voidedAt;
+
+    private String voidedBy;
+
+    private String voidReason;
 
     private OffsetDateTime createdAt;
 

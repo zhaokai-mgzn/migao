@@ -674,12 +674,14 @@ gate_check() {
 # 代价 = 一轮 CI 往返。本块只补本地门禁，**不动 CI**。
 #
 # 触发面 = 该腿**判定对象的输入闭包**（唯一实现就在下面这个函数里）：模块目录本身 + 它 import / **现取**到的
-# **跨目录**仓内文件（现取 3 个：① frontend/admin-web/src/lib/print-media.json，被 bmini 的
+# **跨目录**仓内文件（现取 4 个：① frontend/admin-web/src/lib/print-media.json，被 bmini 的
 # src/utils/inbound/truth.ts import；② backend/ai-agent-service/app/api/chat.py，被
 # frontend/bmini-app/tests/chat-empty-state.test.tsx **现取**当「快捷入口单一真值」（issue #6476）；
-# ③ frontend/worker-h5/src/shipment.mjs，被
+# ③ frontend/bmini-app/report-h5/src/shipment.mjs，被
 # frontend/bmini-app/tests/ship-label-rows-parity.test.ts **现取**当「发货联行清单同源」真值
-# （issue #8287：/w/ 行清单改了而 bmini 不重跑 = 两端悄悄对不上，且没有别的腿会发现）——
+# （issue #8287：/w/ 行清单改了而 bmini 不重跑 = 两端悄悄对不上，且没有别的腿会发现）；
+# ④ frontend/admin-web/src/lib/kf-session-status.ts，被 frontend/bmini-app/tests/kf-seat-parity.test.ts
+# **现取**当「发不出去口径同源」真值（issue #9759：PC 改了原因文案 / 状态集合而手机端不跟 = 静默漂移）——
 # 前两条漏跑 = 空态文案 / 打印纸型与入口对不上没人发现）。闭包由判据
 # `tests/unit_ci_workflows/test_local_gate_matrix.py` 现取（C5：跨目录输入被谓词命中或登记在
 # local_gate_matrix.json 的 trigger_face_uncovered_inputs，未登记即红），
@@ -690,11 +692,14 @@ gate_check() {
 # `… | grep -q .` —— `grep -q` 命中即退，上游 printf 吃 SIGPIPE ⇒ `set -o pipefail` 下
 # 「命中」被读成「不命中」= 假绿。
 bmini_face_paths() {
+  # `frontend/admin-web/src/lib/kf-ai-sessions\.ts$`（issue #9760）：bmini 的 `tests/seat-ai-band.test.ts`
+  # 读 PC 的分档/徽标真值源码做逐字同源比对 ⇒ 同 `kf-session-status.ts` 一样纳入谓词。
+  #
   # `assets/brand/logo-144\.png$`（issue #8614 / PR #8616）：bmini 的 `tests/brand-logo.test.ts`
   # 逐字节读仓根这份品牌标位图 ⇒ 它是本腿判定对象的**跨目录输入**。登记进
   # `trigger_face_uncovered_inputs` 的出口走不通（那份台账 **只许缩短**，实测 3 > 上限 2 直接红），
   # 所以按判据自己给的出口 ① **纳入谓词**：换图时 bmini 腿真跑一遍，比"换图后没人验"更安全。
-  grep -E '^(frontend/bmini-app/|frontend/admin-web/src/lib/print-media\.json$|backend/ai-agent-service/app/api/chat\.py$|frontend/worker-h5/src/shipment\.mjs$|assets/brand/logo-144\.png$)' || true
+  grep -E '^(frontend/bmini-app/|frontend/admin-web/src/lib/print-media\.json$|frontend/admin-web/src/lib/kf-session-status\.ts$|frontend/admin-web/src/lib/kf-ai-sessions\.ts$|frontend/admin-web/src/config/kf-quick-replies\.ts$|backend/ai-agent-service/app/api/chat\.py$|frontend/bmini-app/report-h5/src/shipment\.mjs$|assets/brand/logo-144\.png$|docs/testing/terminal-shell-capability-matrix\.md$|frontend/admin-web/tailwind\.config\.ts$)' || true
 }
 bmini_face_hit() {
   local hit
@@ -789,7 +794,7 @@ worker_h5_face_paths() {
   # docs/testing/terminal-shell-capability-matrix.md 是**壳差异矩阵判据的输入**（issue #8609 C 包：
   # tests/worker-h5-8609-shell-matrix.test.mjs 的元守卫 d 逐档名读它）⇒ 改这份文档必须重跑本腿，
   # 否则「文档说一套、判据判一套」在不命中 paths 的 PR 上不会有人发现（判据 C5 会判「跨目录输入未覆盖」）。
-  grep -E '^(frontend/worker-h5/|frontend/shared/|frontend/admin-web/tailwind\.config\.ts$|docs/testing/terminal-shell-capability-matrix\.md$)' || true
+  grep -E '^(frontend/bmini-app/report-h5/|frontend/shared/|frontend/admin-web/tailwind\.config\.ts$|docs/testing/terminal-shell-capability-matrix\.md$)' || true
 }
 # 命中判定与 cases_face_hit() / redproof_face_hit() / bmini_face_hit() **同款**：用变量收结果再判空，
 # **不要**写成 `… | grep -q .` —— `grep -q` 命中即退，上游 printf 吃 SIGPIPE ⇒ `set -o pipefail` 下
@@ -1136,11 +1141,11 @@ case "$MODE" in
     # （服务不在跑 / 凭据被拒 401）⇒ 未就绪（跳过）+ 一行可行动文案，**不是**失败 —— 此前这形态被
     # 报成 ai-agent 腿 20 条 failed（实测 2.79s），读者会以为那是代码回归。
     # 就绪 ⇒ ✅；该面随后在下面那条 ai-agent 腿内**真跑并判红绿**（探针只看探通不通，不看断言）。
-    report_env ai-agent-e2e "ai-agent e2e 前置就绪（黄金策全场景：需本机服务 + 凭据）" bash -c "python3 '$ROOT/scripts/ai-agent-e2e-readiness.py'"
+    report_env ai-agent-e2e "ai-agent e2e 前置就绪（生意管家全场景：需本机服务 + 凭据）" bash -c "python3 '$ROOT/scripts/ai-agent-e2e-readiness.py'"
     report_gated ai-agent ai_agent_face_paths "ai-agent 单测"        bash -c "cd '$ROOT/backend/ai-agent-service' && .venv/bin/python -m pytest $AI_AGENT_TESTS"
     report_gated admin-web-vitest admin_web_face_paths "admin-web vitest"     bash -c "cd '$ROOT/frontend/admin-web' && npx vitest run"
     report_gated admin-web-tsc admin_web_face_paths "admin-web tsc"        bash -c "cd '$ROOT/frontend/admin-web' && npx tsc --noEmit"
-    report_gated worker-h5-node-tests worker_h5_face_paths "worker-h5 页面测试（Node 内置 runner）" bash -c "cd '$ROOT' && node --test frontend/worker-h5/tests/\*.test.mjs"
+    report_gated worker-h5-node-tests worker_h5_face_paths "worker-h5 页面测试（Node 内置 runner）" bash -c "cd '$ROOT' && node --test frontend/bmini-app/report-h5/tests/\*.test.mjs"
     report "QA Growth Gate 预检"  gate_check
     report "UI 回退检测"        bash -c "cd '$ROOT' && ./check-ui-regression.sh"
     # 与 CI 的 Case Coverage Gate 同一脚本同一参数（判据单一实现在 scripts/case_coverage.py）
@@ -1154,11 +1159,11 @@ case "$MODE" in
     # （服务不在跑 / 凭据被拒 401）⇒ 未就绪（跳过）+ 一行可行动文案，**不是**失败 —— 此前这形态被
     # 报成 ai-agent 腿 20 条 failed（实测 2.79s），读者会以为那是代码回归。
     # 就绪 ⇒ ✅；该面随后在下面那条 ai-agent 腿内**真跑并判红绿**（探针只看探通不通，不看断言）。
-    report_env ai-agent-e2e "ai-agent e2e 前置就绪（黄金策全场景：需本机服务 + 凭据）" bash -c "python3 '$ROOT/scripts/ai-agent-e2e-readiness.py'"
+    report_env ai-agent-e2e "ai-agent e2e 前置就绪（生意管家全场景：需本机服务 + 凭据）" bash -c "python3 '$ROOT/scripts/ai-agent-e2e-readiness.py'"
     report_gated ai-agent ai_agent_face_paths "ai-agent 全量"        bash -c "cd '$ROOT/backend/ai-agent-service' && .venv/bin/python -m pytest $AI_AGENT_TESTS"
     report_gated admin-web-vitest admin_web_face_paths "admin-web vitest"     bash -c "cd '$ROOT/frontend/admin-web' && npx vitest run"
     report_gated admin-web-tsc admin_web_face_paths "admin-web tsc"        bash -c "cd '$ROOT/frontend/admin-web' && npx tsc --noEmit"
-    report_gated worker-h5-node-tests worker_h5_face_paths "worker-h5 页面测试（Node 内置 runner）" bash -c "cd '$ROOT' && node --test frontend/worker-h5/tests/\*.test.mjs"
+    report_gated worker-h5-node-tests worker_h5_face_paths "worker-h5 页面测试（Node 内置 runner）" bash -c "cd '$ROOT' && node --test frontend/bmini-app/report-h5/tests/\*.test.mjs"
     report "QA Growth Gate 预检"  gate_check
     report "UI 回退检测"        bash -c "cd '$ROOT' && ./check-ui-regression.sh"
     # 与 CI 的 Case Coverage Gate 同一脚本同一参数（判据单一实现在 scripts/case_coverage.py）
@@ -1167,7 +1172,7 @@ case "$MODE" in
   frontend)
     report_gated admin-web-vitest admin_web_face_paths "admin-web vitest"     bash -c "cd '$ROOT/frontend/admin-web' && npx vitest run"
     report_gated admin-web-tsc admin_web_face_paths "admin-web tsc"        bash -c "cd '$ROOT/frontend/admin-web' && npx tsc --noEmit"
-    report_gated worker-h5-node-tests worker_h5_face_paths "worker-h5 页面测试（Node 内置 runner）" bash -c "cd '$ROOT' && node --test frontend/worker-h5/tests/\*.test.mjs"
+    report_gated worker-h5-node-tests worker_h5_face_paths "worker-h5 页面测试（Node 内置 runner）" bash -c "cd '$ROOT' && node --test frontend/bmini-app/report-h5/tests/\*.test.mjs"
     ;;
   backend)
     report_gated admin-api admin_api_face_paths "admin-api 全量"       bash -c "cd '$ROOT/backend/admin-api' && ./mvnw test"
@@ -1178,7 +1183,7 @@ case "$MODE" in
     # （服务不在跑 / 凭据被拒 401）⇒ 未就绪（跳过）+ 一行可行动文案，**不是**失败 —— 此前这形态被
     # 报成 ai-agent 腿 20 条 failed（实测 2.79s），读者会以为那是代码回归。
     # 就绪 ⇒ ✅；该面随后在下面那条 ai-agent 腿内**真跑并判红绿**（探针只看探通不通，不看断言）。
-    report_env ai-agent-e2e "ai-agent e2e 前置就绪（黄金策全场景：需本机服务 + 凭据）" bash -c "python3 '$ROOT/scripts/ai-agent-e2e-readiness.py'"
+    report_env ai-agent-e2e "ai-agent e2e 前置就绪（生意管家全场景：需本机服务 + 凭据）" bash -c "python3 '$ROOT/scripts/ai-agent-e2e-readiness.py'"
     report_gated ai-agent ai_agent_face_paths "ai-agent 全量"        bash -c "cd '$ROOT/backend/ai-agent-service' && .venv/bin/python -m pytest $AI_AGENT_TESTS"
     ;;
   gate)

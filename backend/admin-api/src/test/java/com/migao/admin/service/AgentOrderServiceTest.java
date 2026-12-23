@@ -46,6 +46,7 @@ class AgentOrderServiceTest {
     @Mock(lenient = true)
     private com.migao.admin.mapper.ProductionRouteRuleMapper routeRuleMapper;
 
+    @Mock(lenient = true) private ApprovalService approvalService;
     @Mock private OrderMapper orderMapper;
     @Mock private OrderItemMapper orderItemMapper;
     @Mock private OrderLogisticsMapper orderLogisticsMapper;
@@ -76,6 +77,9 @@ class AgentOrderServiceTest {
 
     @BeforeEach
     void setUp() {
+        // issue #10027：退款闸门走生命周期实现点（门面懒构造那份）⇒ 装桩放行
+        ReflectionTestUtils.setField(orderService, "approvalService", approvalService);
+        lenient().when(approvalService.consumeOrThrow(any(), any(), any(), any(), any())).thenReturn("ap-test");
         // 🔴 `TenantContext` 是 **ThreadLocal**：`OrderLifecycleService` 的物流写面用的是
         // `TenantContext.getTenantId()`（不是门面入参）⇒ 不显式设置时，本类每个用例的读数取决于
         // 「同一线程上一个测试留下了什么」。实测同一份代码两次跑分别得到 `1L` / `null`

@@ -27,7 +27,7 @@
 # 边界（照实登记，不写成恒真判据）：
 #   · 「先起新容器 → 健康检查通过 → 再切流量」的**蓝绿**形态需要改 `deploy/swas/deploy.sh`（本单未授权），
 #     本单实现的是 issue 明示可接受的替代式 —— **失败即回滚到上一个可用镜像**；
-#   · **硬超时不做自动回滚**：远端 RunCommand 的 `--timeout 3600` ⇒ 超时那一刻远端**可能仍在跑**，
+#   · **硬超时不做自动回滚**：远端 RunCommand 的 `--timeout ${RUNCOMMAND_TIMEOUT_SECONDS:-4500}` ⇒ 超时那一刻远端**可能仍在跑**，
 #     此刻回滚会与它抢 deploy.sh 的 flock（等待 LOCK_WAIT_SECONDS = 1800s 后才失败）⇒ 改为显式告警 + 恢复手册。
 #
 # ── 2026-09-21 部署链加固之二（issue #4852，排队的旧 run 静默回退生产）──
@@ -122,7 +122,7 @@ fi
 # ⚠️ **C′ 下这个预算必须显著变大**（issue #5814）：构建就发生在远端这次 RunCommand 调用**之内**
 #    （冷构建实测 **1782s = 29.7min**），而默认 900s 会在构建还没跑完时就判「硬超时」⇒
 #    表现成「CI 报硬超时、远端其实还在构建」的**假失败**（而且它会走 recovery_manual，不做回滚）。
-#    ⇒ SERVICE_KEY 非空时默认抬到 4500s（= **远端锁等待上限 1800s** + **冷构建上界 2400s** + 余量 300s）。
+#    ⇒ SERVICE_KEY 非空时默认抬到 4800s（= **远端锁等待上限 1800s** + **冷构建上界 2400s** + 远端余量 300s + CI 轮询余量 300s）。
 #    🔴 为什么用**上界 2400s**而不是实测 1782s（2026-10-01 主会话裁定）：1782s 只是**一个样本**，
 #    被脚本声明、并被判据钉住的是 `BUILD_TIMEOUT_SECS=2400`（deploy/swas/deploy.sh）⇒ 预算要覆盖
 #    **可能的最坏墙钟**，不是历史观测值。用样本做不等式 ⇒ 冷构建真发生时撞预算 ⇒ run 被 CI
@@ -132,8 +132,12 @@ fi
 #    （实测一次并发部署 ~28min）再开始构建 ⇒ 预算若不含等待，等待本身就会把调用推过预算 ⇒
 #    表现成「CI 报硬超时、远端其实还在正常部署」的**假失败**（走 recovery_manual，不做回滚）。
 #    显式给 SWAS_DEPLOY_TIMEOUT_SECONDS 时仍以显式值为准（不偷偷覆盖人的意图）。
-C_BUILD_DEPLOY_TIMEOUT_SECONDS=${SWAS_C_BUILD_DEPLOY_TIMEOUT_SECONDS:-4500}
+C_BUILD_DEPLOY_TIMEOUT_SECONDS=${SWAS_C_BUILD_DEPLOY_TIMEOUT_SECONDS:-4800}
 DEPLOY_TIMEOUT_SECONDS=${SWAS_DEPLOY_TIMEOUT_SECONDS:-900}
+# 远端 RunCommand 的 `--timeout`（秒）—— issue #10363：必须 **≥ deploy.sh 内部最坏**
+# （锁等待 1800 + 构建上界 2400 = 4200）+ 300 余量 = **4500**；同时必须 **< CI 单次预算 4800**
+# ⇒ 远端被云助手超时杀死后，CI 仍有 300s 拿到失败结果并归因（不会把超时读成「还在跑」）。
+RUNCOMMAND_TIMEOUT_SECONDS=${SWAS_RUNCOMMAND_TIMEOUT_SECONDS:-4500}
 # ⚠️ **保持上面那一行在行首**：既有判据
 #    （tests/unit_ci_workflows/test_swas_deploy_ci_hardening.py 的墙钟锚点）按 `^DEPLOY_TIMEOUT_SECONDS=…`
 #    逐字取默认值 ⇒ 把它挤进 if 分支会让那条判据失效（判据本体不动，靠**保持锚点形态**兼容）。
@@ -305,6 +309,9 @@ capture_remote_log() {
   # ⚠️ 不接 `head -1`：pipefail 下 `head` 提前退出会让上游吃 SIGPIPE ⇒ 整条管道非零 ⇒ set -e 误杀。
   REMOTE_ABORT_REASON=$(printf '%s\n' "$REMOTE_LOG" | sed -n 's/^ *ABORT_REASON=//p')
   REMOTE_ABORT_REASON=${REMOTE_ABORT_REASON%%$'\n'*}
+  # 远端可重试性（issue #10363）：构建超时 / 缺 buildx 打 `RETRYABLE=0` ⇒ 不自动重试（未切换任何服务）。
+  REMOTE_RETRYABLE=$(printf '%s\n' "$REMOTE_LOG" | sed -n 's/^ *RETRYABLE=//p')
+  REMOTE_RETRYABLE=${REMOTE_RETRYABLE%%$'\n'*}
   return 0
 }
 
@@ -322,6 +329,10 @@ gate_abort_label() {
       echo "构建前磁盘余量不足（门槛 BUILD_MIN_FREE_MB）" ;;
     BUILD_CACHE_RECLAIM_INSUFFICIENT)
       echo "构建缓存回收后磁盘余量仍不足（门槛 BUILD_MIN_FREE_MB）" ;;
+    BUILD_TIMEOUT)
+      echo "服务器侧构建超时（上界 BUILD_TIMEOUT_SECS）" ;;
+    BUILDX_MISSING)
+      echo "缺少 Docker Buildx（BuildKit）插件" ;;
     "") echo "" ;;
     *) echo "$1" ;;
   esac
@@ -333,6 +344,32 @@ gate_abort_label() {
 is_gate_abort() {
   if [ -n "${REMOTE_ABORT_REASON:-}" ]; then echo 1; else echo 0; fi
   return 0
+}
+
+# 远端是否**明确标记不可自动重试**（issue #10363）：只认 0；空/缺失 ⇒ 沿用旧行为（可重试），
+# 绝不因读不到标记而静默改变语义。
+is_non_retryable() {
+  if [ "${REMOTE_RETRYABLE:-}" = "0" ]; then echo 1; else echo 0; fi
+  return 0
+}
+
+build_abort_hint() {
+  case "$1" in
+    BUILD_TIMEOUT) echo "构建超时（rc=124）：看远端构建日志定位慢在哪一步（apt/pip/Maven），并确认磁盘/网络正常；本次未切换服务，补好缓存后复跑" ;;
+    BUILDX_MISSING) echo "缺少 Docker Buildx（BuildKit）：在服务器执行 apt-get install -y docker-buildx，确认 docker buildx version 可用后复跑" ;;
+    *) echo "按远端日志排查根因后复跑" ;;
+  esac
+  return 0
+}
+
+# 远端在「构建前置阶段」失败且标记不可重试 ⇒ 未切换任何服务：不重试、不回滚，直接具名收口。
+report_non_retryable_build_failure() {
+  say ""
+  say "::error::部署失败（tag=\`$IMAGE_TAG\`）：远端在**构建阶段**失败且标记不可重试（$(gate_abort_label "$REMOTE_ABORT_REASON")，标记 \`ABORT_REASON=$REMOTE_ABORT_REASON\`）"
+  say "**未切换任何服务**（旧容器仍在服务）⇒ 本次**不自动重试、不自动回滚**（重试只会把耗时翻倍；issue #10363）。"
+  say "排查：$(build_abort_hint "$REMOTE_ABORT_REASON")"
+  recovery_manual
+  exit 1
 }
 
 # 逐服务生效 tag → 一行（`admin-api=sha-x / ai-agent=sha-y / admin-web=sha-z`）；
@@ -434,7 +471,7 @@ fi
 #    占位符（`deploy_attempt` 替换；渲染后仍留占位符 ⇒ 当场报错，绝不静默当「无许可」）。
 #    写成 `export …;` 前置（而不是 `${VAR}=… bash …` 前缀）⇒ 「cp → mv -f → bash deploy.sh」
 #    的**原子安装形态**逐字不变（那是既有护栏，见 tests/unit_ci_workflows/test_swas_deploy_ci_bootstrap.py）。
-BOOTSTRAP="export ALLOW_DOWNGRADE=__ALLOW_DOWNGRADE__; export BUILD_SERVICE=__BUILD_SERVICE__ APT_MIRROR=__APT_MIRROR__ PIP_INDEX_URL=__PIP_INDEX_URL__ BUILD_TIMEOUT_SECS=__BUILD_TIMEOUT_SECS__ BUILD_SHA=__BUILD_SHA__ BUILT_AT=__BUILT_AT__; PREV=\$(cat /opt/migao-deploy/.last-good-tag 2>/dev/null || true); if [ -z \"\$PREV\" ] && command -v docker >/dev/null 2>&1; then PREV=\$(docker ps --format '{{.Image}}' 2>/dev/null | grep 'ai-customer-service/' | sed 's/.*://' | sort | uniq -c | sort -rn | head -1 | awk '{print \$2}'); fi; echo \"PREV_GOOD_TAG=\${PREV:-}\"; ${REGISTRY_SETUP}SRC=\$(mktemp -d) && TAR=\$(mktemp) && curl -fsSL --retry 3 https://codeload.github.com/zhaokai-mgzn/migao/tar.gz/__BOOTSTRAP_REF__ -o \"\$TAR\" && tar xzf \"\$TAR\" -C \"\$SRC\" --strip-components=1 && mkdir -p /opt/migao-deploy && cp \"\$SRC\"/deploy/swas/deploy.sh /opt/migao-deploy/.deploy.sh.new && mv -f /opt/migao-deploy/.deploy.sh.new /opt/migao-deploy/deploy.sh && bash /opt/migao-deploy/deploy.sh ${IMAGE_TAG}; rc=\$?; if [ \$rc -eq 0 ]; then echo \"${IMAGE_TAG}\" > /opt/migao-deploy/.last-good-tag; fi; rm -rf \"\$SRC\" \"\$TAR\"; exit \$rc"
+BOOTSTRAP="export ALLOW_DOWNGRADE=__ALLOW_DOWNGRADE__; export BUILD_SERVICE=__BUILD_SERVICE__ APT_MIRROR=__APT_MIRROR__ PIP_INDEX_URL=__PIP_INDEX_URL__ BUILD_TIMEOUT_SECS=__BUILD_TIMEOUT_SECS__ BUILD_SHA=__BUILD_SHA__ BUILT_AT=__BUILT_AT__; PREV=\$(cat /opt/migao-deploy/.last-good-tag 2>/dev/null || true); if [ -z \"\$PREV\" ] && command -v docker >/dev/null 2>&1; then PREV=\$(docker ps --format '{{.Image}}' 2>/dev/null | grep 'ai-customer-service/' | sed 's/.*://' | sort | uniq -c | sort -rn | head -1 | awk '{print \$2}'); fi; echo \"PREV_GOOD_TAG=\${PREV:-}\"; ${REGISTRY_SETUP}SRC=\$(mktemp -d) && TAR=\$(mktemp) && CACHE_DIR=/opt/migao-deploy/.src-cache && CACHE_FILE=\"\$CACHE_DIR/\$(printf '%s' __BOOTSTRAP_REF__ | od -An -tx1 | tr -d ' \\n').tar.gz\" && mkdir -p \"\$CACHE_DIR\" && if [ -s \"\$CACHE_FILE\" ] && ! tar tzf \"\$CACHE_FILE\" >/dev/null 2>&1; then rm -f \"\$CACHE_FILE\"; fi && if [ ! -s \"\$CACHE_FILE\" ]; then curl -fsSL --retry 3 https://codeload.github.com/zhaokai-mgzn/migao/tar.gz/__BOOTSTRAP_REF__ -o \"\$TAR\" && tar tzf \"\$TAR\" >/dev/null 2>&1 && mv -f \"\$TAR\" \"\$CACHE_FILE\"; fi && ls -1t \"\$CACHE_DIR\"/*.tar.gz 2>/dev/null | tail -n +4 | while IFS= read -r _f; do rm -f \"\$_f\"; done && tar xzf \"\$CACHE_FILE\" -C \"\$SRC\" --strip-components=1 && mkdir -p /opt/migao-deploy && cp \"\$SRC\"/deploy/swas/deploy.sh /opt/migao-deploy/.deploy.sh.new && mv -f /opt/migao-deploy/.deploy.sh.new /opt/migao-deploy/deploy.sh && bash /opt/migao-deploy/deploy.sh ${IMAGE_TAG}; rc=\$?; if [ \$rc -eq 0 ]; then echo \"${IMAGE_TAG}\" > /opt/migao-deploy/.last-good-tag; fi; rm -rf \"\$SRC\" \"\$TAR\"; exit \$rc"
 
 # ══════════════════════════════════════════════════════════════════════════
 # ⑤ 部署脚本**自己**也必须与镜像 tag 同源（issue #5120）
@@ -527,6 +564,7 @@ deploy_attempt() {
   EFFECTIVE_TAGS=""
   DOWNGRADE_SKIPS=""
   REMOTE_ABORT_REASON=""
+  REMOTE_RETRYABLE=""
   # 每次尝试**各自**一个墙钟预算：一次尝试绝不无限轮询
   DEADLINE=$(( $(date +%s) + DEPLOY_TIMEOUT_SECONDS ))
 
@@ -594,7 +632,7 @@ deploy_attempt() {
         --instance-id "$INSTANCE_ID" \
         --name migao-ci-deploy \
         --type RunShellScript \
-        --timeout 3600 \
+        --timeout "${RUNCOMMAND_TIMEOUT_SECONDS:-4500}" \
         --region-id "$REGION" \
         --command-content "$bootstrap" 2>&1); then
       echo "  ⚠️ RunCommand 调用失败(第 $attempt 次):"; echo "$INVOKE" | head -c 1500; echo
@@ -628,7 +666,7 @@ deploy_attempt() {
     i=$((i + 1))
     if [ "$(remaining_seconds)" -le 0 ]; then
       echo "❌ 硬超时：本次「发起 SWAS 调用 + 轮询结果」已超过 ${DEPLOY_TIMEOUT_SECONDS}s（已轮询 $i 次）"
-      echo "   远端 RunCommand 的 timeout=3600s ⇒ 它**可能仍在跑**；此处**不做自动回滚**"
+      echo "   远端 RunCommand 的 timeout=${RUNCOMMAND_TIMEOUT_SECONDS:-4500}s ⇒ 它**可能仍在跑**；此处**不做自动回滚**"
       echo "   （此刻回滚会与它抢 deploy.sh 的 flock —— 那把锁要等 LOCK_WAIT_SECONDS = 1800s 才会失败退出）。"
       DEPLOY_RC=2
       return 0
@@ -697,6 +735,11 @@ if [ "$ATTEMPT_RC" -eq 2 ]; then
   exit 1
 fi
 
+# ── 远端明确失败，但标记不可重试（构建超时 / 缺 buildx，issue #10363）⇒ 不重试、不回滚 ──
+if [ "$(is_non_retryable)" = "1" ]; then
+  report_non_retryable_build_failure
+fi
+
 # ── 远端明确失败 ⇒ **自动重试 1 次**（issue #4767 ③）────────────────────────
 say ""
 say "⚠️ 第 1 次部署失败（tag=\`$IMAGE_TAG\`）—— 10s 后**自动重试一次**"
@@ -712,6 +755,11 @@ if [ "$ATTEMPT_RC" -eq 0 ]; then
   say ""
   say "✅ SWAS 部署成功（第 2 次尝试，tag=\`$IMAGE_TAG\`）$(effective_suffix)"
   exit 0
+fi
+
+# ── 第 2 次尝试也失败且标记不可重试 ⇒ 同上，不进入回滚（未切换任何服务） ──
+if [ "$(is_non_retryable)" = "1" ]; then
+  report_non_retryable_build_failure
 fi
 
 # ── 🔴 重试仍失败，但原因是**前置闸门**（issue #6505）⇒ 未开始部署，环境未受影响 ──────

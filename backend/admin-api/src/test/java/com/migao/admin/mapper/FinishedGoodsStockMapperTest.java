@@ -129,6 +129,14 @@ class FinishedGoodsStockMapperTest {
     }
 
     @Test
+    @DisplayName("🔴 批量在库行带出入库单号（issue #10122：详情展示每件成品帘的入库标签号）")
+    void batchInStockCarriesInboundNo() throws Exception {
+        String sql = sqlOf("selectInStockByOrderIds", Select.class);
+        assertThat(sql).contains("LEFT JOIN inbound_orders", "io.inbound_no AS inbound_no",
+                "f.order_id IN", "f.tenant_id = #{tenantId}");
+    }
+
+    @Test
     @DisplayName("🔴 类级守卫：每条手写 SQL 都标 @InterceptorIgnore(tenantLine=true)（自己写 tenant_id，禁止插件二次注入）")
     void everyHandWrittenSqlOptsOutOfTenantPlugin() {
         java.util.List<String> offenders = new java.util.ArrayList<>();

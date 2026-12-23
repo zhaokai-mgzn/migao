@@ -1,6 +1,6 @@
 #!/bin/bash
 # ══════════════════════════════════════════════════════════════════════════════
-# 观星台终端（Windows EXE / Android APK）静态落位 —— **远端执行体**（issue #8195）
+# 生意管家终端（Windows EXE / Android APK）静态落位 —— **远端执行体**（issue #8195）
 #
 # 落位：`app.migaozn.com` 静态根（nginx `root` = `/opt/migao-deploy/h5`）下的 **`terminal/`** 子树：
 #   `<静态根>/terminal/latest.json`           ← Windows 更新清单（终端 Program.cs 硬编码读取）
@@ -38,6 +38,7 @@ set -euo pipefail
 #    而不是「悄悄回落」—— 把空值当默认值会把一个写错的调用变成一次真实发布。
 STATIC_ROOT=${TERMINAL_STATIC_ROOT-/opt/migao-deploy/h5}
 SUBDIR=${TERMINAL_SUBDIR-terminal}
+ANDROID_ONLY=${TERMINAL_ANDROID_ONLY:-0}
 IMAGE=${TERMINAL_PUBLISH_IMAGE:-}
 FROM_DIR=${TERMINAL_PUBLISH_FROM_DIR:-}
 RELEASE_TAG=${TERMINAL_RELEASE_TAG:-}
@@ -66,6 +67,7 @@ parse_args() {
       --image)       IMAGE=${2:-}; shift 2 ;;
       --static-root) STATIC_ROOT=${2:-}; shift 2 ;;
       --subdir)      SUBDIR=${2:-}; shift 2 ;;
+      --android-only) ANDROID_ONLY=1; shift ;;
       --release-tag) RELEASE_TAG=${2:-}; shift 2 ;;
       -h|--help)     sed -n 's/^# \{0,1\}//p' "$0" | sed -n '1,40p'; exit 0 ;;
       *)             die "未知参数：$1（-h 看用法）" ;;
@@ -171,21 +173,35 @@ check_manifest() {
 # 载荷完整性（**在写入目标之前**，fail-closed）。
 assert_payload_complete() {
   local unexpected=""
-  [ -f "$STAGE/latest.json" ] || die "载荷里没有 latest.json（发布源不是 prepare 生成的目录？）"
-  [ -f "$STAGE/latest-android.json" ] || die "载荷里没有 latest-android.json（发布源不是 prepare 生成的目录？）"
+  if [ "$ANDROID_ONLY" = "1" ]; then
+    [ -f "$STAGE/latest-android.json" ] || die "载荷里没有 latest-android.json（发布源不是 prepare --android-only 生成的目录？）"
+    [ ! -f "$STAGE/latest.json" ] || die "兼容版载荷不应包含 latest.json（Windows 清单）"
+  else
+    [ -f "$STAGE/latest.json" ] || die "载荷里没有 latest.json（发布源不是 prepare 生成的目录？）"
+    [ -f "$STAGE/latest-android.json" ] || die "载荷里没有 latest-android.json（发布源不是 prepare 生成的目录？）"
+  fi
   # 只允许发布面内的文件：多一个文件就是「有人把别的目录当载荷发」的形态
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
-    case "$rel" in
-      latest.json|latest-android.json|*.exe|*.apk) : ;;
-      *) unexpected="${unexpected} ${rel}" ;;
-    esac
+    if [ "$ANDROID_ONLY" = "1" ]; then
+      case "$rel" in
+        latest-android.json|*.apk) : ;;
+        *) unexpected="${unexpected} ${rel}" ;;
+      esac
+    else
+      case "$rel" in
+        latest.json|latest-android.json|*.exe|*.apk) : ;;
+        *) unexpected="${unexpected} ${rel}" ;;
+      esac
+    fi
   done < <(cd "$STAGE" && find . -mindepth 1 -type f | sed 's|^\./||')
-  [ -z "$unexpected" ] || die "载荷里有发布面之外的文件：${unexpected}（只允许 exe/apk/两份清单）"
+  [ -z "$unexpected" ] || die "载荷里有发布面之外的文件：${unexpected}（只允许清单与安装包）"
   [ -z "$(find "$STAGE" -mindepth 1 -type d)" ] || die "载荷里不该有子目录（会打乱落位布局）"
   [ -z "$(find "$STAGE" -mindepth 1 -type l)" ] || die "载荷里不许有符号链接（越界读风险）"
 
-  check_manifest "$STAGE/latest.json" "Windows"
+  if [ "$ANDROID_ONLY" != "1" ]; then
+    check_manifest "$STAGE/latest.json" "Windows"
+  fi
   check_manifest "$STAGE/latest-android.json" "Android"
   echo "PAYLOAD_MANIFEST_OK=1"
 }
@@ -215,19 +231,23 @@ main() {
   mv "$TARGET/latest-android.json" "$TARGET/android/latest.json"
 
   PARENT_AFTER="$(file_sha256_or_absent "$STATIC_ROOT/index.html")"
-  local staged_latest staged_android published_latest published_android file_count
-  staged_latest="$(file_sha256 "$STAGE/latest.json")"
+  local staged_latest="" staged_android published_latest="" published_android file_count
   staged_android="$(file_sha256 "$STAGE/latest-android.json")"
-  published_latest="$(file_sha256 "$TARGET/latest.json")"
   published_android="$(file_sha256 "$TARGET/android/latest.json")"
+  if [ "$ANDROID_ONLY" != "1" ]; then
+    staged_latest="$(file_sha256 "$STAGE/latest.json")"
+    published_latest="$(file_sha256 "$TARGET/latest.json")"
+  fi
   file_count="$(find "$TARGET" -type f | wc -l | tr -d ' ')"
 
   echo "TARGET=$TARGET"
   echo "RELEASE_TAG=$RELEASE_TAG"
   echo "PARENT_INDEX_BEFORE_SHA256=$PARENT_BEFORE"
   echo "PARENT_INDEX_AFTER_SHA256=$PARENT_AFTER"
-  echo "STAGED_LATEST_SHA256=$staged_latest"
-  echo "PUBLISHED_LATEST_SHA256=$published_latest"
+  if [ "$ANDROID_ONLY" != "1" ]; then
+    echo "STAGED_LATEST_SHA256=$staged_latest"
+    echo "PUBLISHED_LATEST_SHA256=$published_latest"
+  fi
   echo "STAGED_ANDROID_SHA256=$staged_android"
   echo "PUBLISHED_ANDROID_SHA256=$published_android"
   echo "PUBLISHED_FILE_COUNT=$file_count"
@@ -236,7 +256,9 @@ main() {
   echo "PUBLISHED_FILES_END"
 
   [ "$PARENT_BEFORE" = "$PARENT_AFTER" ] || die "红线被破坏：静态根的 index.html 在发布前后不一致"
-  [ "$published_latest" = "$staged_latest" ] || die "发布后的 latest.json 与载荷不一致（拷贝过程出问题？）"
+  if [ "$ANDROID_ONLY" != "1" ]; then
+    [ "$published_latest" = "$staged_latest" ] || die "发布后的 latest.json 与载荷不一致（拷贝过程出问题？）"
+  fi
   [ "$published_android" = "$staged_android" ] || die "发布后的 android/latest.json 与载荷不一致（拷贝过程出问题？）"
   echo "✅ 已发布 ${TARGET}（${file_count} 个文件；父目录 index.html 未被触碰：${PARENT_AFTER}）"
 }

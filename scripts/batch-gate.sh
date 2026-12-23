@@ -665,7 +665,7 @@ FACES = [
     ("cases 面门禁", (".github/cases/", ".github/case-trust-", "tests/agent_eval/eval_cases/",
                     "docs/testing/mibao-verification-cases.md")),
     ("bmini-app", ("frontend/bmini-app/", "frontend/admin-web/src/lib/print-media.json",
-                   "frontend/worker-h5/src/shipment.mjs")),
+                   "frontend/bmini-app/report-h5/src/shipment.mjs")),
     ("admin-api", ("backend/admin-api/",)),
     ("ai-agent", ("backend/ai-agent-service/",)),
     ("admin-web", ("frontend/admin-web/",)),

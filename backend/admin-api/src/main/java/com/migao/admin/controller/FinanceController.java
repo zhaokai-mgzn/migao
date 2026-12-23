@@ -88,7 +88,7 @@ public class FinanceController {
      */
     @AuditLog(action = "create", resourceType = "finance")
     @PostMapping("/transactions")
-    @RequirePermission("finance:create")
+    @RequirePermission(value = "finance:manage", legacy = {"finance:create"})
     public ApiResponse<FinanceTransactionListResponse> createTransaction(
             @Valid @RequestBody FinanceTransactionCreateRequest request) {
         log.info("登记资金流水: type={}, amount={}, paymentMethod={}", request.getType(), request.getAmount(), request.getPaymentMethod());
@@ -106,7 +106,7 @@ public class FinanceController {
      */
     @AuditLog(action = "allocate_receipt", resourceType = "finance")
     @PostMapping("/receipts/{transactionId}/allocations")
-    @RequirePermission("finance:create")
+    @RequirePermission(value = "finance:manage", legacy = {"finance:create"})
     @com.migao.admin.security.TenantOwnedResource("receiptTransaction")
     public ApiResponse<ReceiptAllocationView> allocateReceipt(
             @PathVariable String transactionId,

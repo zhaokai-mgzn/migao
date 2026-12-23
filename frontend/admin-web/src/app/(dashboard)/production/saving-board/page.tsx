@@ -106,9 +106,10 @@ export default function SavingBoardPage() {
   const amountComparison = comparisonText(comparison?.savedAmount, 'amount')
 
   return (
-    <div className="p-6 space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       {/* 页头：标题 + **一句**规则（用户要求「用数据和规则说清楚」） */}
       <PageHeader
+        className="shrink-0"
         title={
           <span className="flex items-center gap-2">
             <Layers className="w-5 h-5 text-primary-600" />
@@ -140,7 +141,7 @@ export default function SavingBoardPage() {
       />
 
       {error && (
-        <div data-testid="saving-error" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
+        <div data-testid="saving-error" className="shrink-0 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           加载失败：{error}
         </div>
       )}
@@ -155,9 +156,9 @@ export default function SavingBoardPage() {
       ) : (
         <>
           {/* ① 结论：省了多少布 / 省了多少钱（数值全部原样来自服务端，只做取值与拼装） */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-2">
             <Card>
-              <div className="p-5" data-testid="saving-metric-saved-meters">
+              <div className="p-3" data-testid="saving-metric-saved-meters">
                 <div className="text-sm text-neutral-500">
                   {meters.period ? `省下的布 · ${meters.period}` : '省下的布'}
                 </div>
@@ -180,7 +181,7 @@ export default function SavingBoardPage() {
               </div>
             </Card>
             <Card>
-              <div className="p-5" data-testid="saving-metric-saved-amount">
+              <div className="p-3" data-testid="saving-metric-saved-amount">
                 <div className="text-sm text-neutral-500">
                   {amount.period ? `省下的钱 · ${amount.period}` : '省下的钱'}
                 </div>
@@ -205,23 +206,23 @@ export default function SavingBoardPage() {
           </div>
 
           {/* ② 趋势：几乎用完的布 · 批数（服务端 `batchTrend`，只含系统采购入库的批次） */}
-          <Card>
-            <div className="p-5" data-testid="saving-batch-trend">
-              <h2 className="text-sm font-medium text-neutral-900 mb-1">{batchTrendTitle(bucketLabel)}</h2>
-              <p className="text-xs text-neutral-500 mb-3">{batchTrendNote()}</p>
+          <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 flex-1 flex-col p-3" data-testid="saving-batch-trend">
+              <h2 className="shrink-0 text-sm font-medium text-neutral-900 mb-1">{batchTrendTitle(bucketLabel)}</h2>
+              <p className="shrink-0 text-xs text-neutral-500 mb-2">{batchTrendNote()}</p>
               {batchTrend.length === 0 ? (
                 <div data-testid="saving-batch-trend-empty" className="px-4 py-10 text-center text-neutral-400 text-sm">
                   {NO_DATA}
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div data-testid="saving-batch-trend-scroll" className="min-h-0 flex-1 overflow-auto">
                   <table className="w-full text-sm">
-                    <thead className="bg-neutral-50 text-neutral-600">
+                    <thead className="sticky top-0 z-10 bg-neutral-50 text-neutral-600">
                       <tr>
-                        <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">时间</th>
-                        <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">几乎用完的布（批）</th>
-                        <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">当期收进的布（批）</th>
-                        <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">占比</th>
+                        <th className="whitespace-nowrap px-4 py-2 text-left font-medium">时间</th>
+                        <th className="whitespace-nowrap px-4 py-2 text-right font-medium">几乎用完的布（批）</th>
+                        <th className="whitespace-nowrap px-4 py-2 text-right font-medium">当期收进的布（批）</th>
+                        <th className="whitespace-nowrap px-4 py-2 text-right font-medium">占比</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -231,14 +232,14 @@ export default function SavingBoardPage() {
                           data-testid={`saving-batch-trend-${p.period ?? 'nodate'}`}
                           className="border-t border-neutral-100"
                         >
-                          <td className="px-4 py-2.5 text-neutral-600 whitespace-nowrap">{formatPeriod(p.period)}</td>
-                          <td className="px-4 py-2.5 text-right font-mono text-neutral-900">
+                          <td className="whitespace-nowrap px-4 py-1.5 text-neutral-600">{formatPeriod(p.period)}</td>
+                          <td className="px-4 py-1.5 text-right font-mono text-neutral-900">
                             {formatMetric(p.le0_2Count, 0)}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono text-neutral-900">
+                          <td className="px-4 py-1.5 text-right font-mono text-neutral-900">
                             {formatMetric(p.batchCount, 0)}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono text-neutral-900">{formatShare(p.le0_2Share)}</td>
+                          <td className="px-4 py-1.5 text-right font-mono text-neutral-900">{formatShare(p.le0_2Share)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -249,8 +250,8 @@ export default function SavingBoardPage() {
           </Card>
 
           {/* ③ 省在哪：逐单省料汇总（与逐单明细逐值相等）+ 合计行（服务端 total）；默认收起 */}
-          <Card>
-            <details className="p-5" data-testid="saving-saved-groups-details">
+          <Card className="shrink-0">
+            <details className="p-3" data-testid="saving-saved-groups-details">
               <summary className="cursor-pointer text-sm font-medium text-neutral-900">省料明细（按月 × 物料）</summary>
               <div className="mt-3" data-testid="saving-saved-groups">
                 {savedGroups.length === 0 ? (
@@ -258,9 +259,9 @@ export default function SavingBoardPage() {
                     {NO_DATA}
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div className="max-h-56 overflow-auto">
                     <table className="w-full text-sm">
-                      <thead className="bg-neutral-50 text-neutral-600">
+                      <thead className="sticky top-0 z-10 bg-neutral-50 text-neutral-600">
                         <tr>
                           <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">时间</th>
                           <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">物料</th>
@@ -326,7 +327,7 @@ export default function SavingBoardPage() {
       {/* ④ 口径与边界（折叠）：首屏之外的口径一次说完，默认收起 */}
       <details
         data-testid="saving-footnotes"
-        className="rounded-lg border border-neutral-200 bg-white p-4 text-xs text-neutral-600"
+        className="shrink-0 rounded-lg border border-neutral-200 bg-white p-2.5 text-xs text-neutral-600"
       >
         <summary className="cursor-pointer text-sm font-medium text-neutral-800">口径与边界</summary>
         <ul className="mt-2 list-disc pl-4 space-y-0.5">

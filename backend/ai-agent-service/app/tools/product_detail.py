@@ -38,7 +38,7 @@ class ProductDetailTool(BaseTool):
     # 的详情端点 `@RequirePermission("product:list")`）。
     # 本工具**双端**（C 端顾客看商品 + B 端看商品）⇒ c_end_reachable=True：C 端 JWT 没有
     # permissions claim，C 端按角色层放行（与加码前逐字一致，零回归）。
-    required_permissions = ["product:list"]
+    required_permissions = ["product:view"]
     c_end_reachable = True
     read_only = True   # 只读（BaseTool 默认值，显式声明以便权限面自检）
     

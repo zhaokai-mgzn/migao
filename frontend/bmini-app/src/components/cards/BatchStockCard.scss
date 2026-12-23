@@ -45,14 +45,20 @@
   }
 
   &__label {
+    flex: 1 1 auto;
+    min-width: 0;
     font-size: 24px;
     color: #7e6f57;
+    word-break: break-word;
   }
 
   &__value {
+    flex-shrink: 0;
+    margin-left: 12px;
     font-size: 24px;
     font-weight: 500;
     color: #312c26;
+    white-space: nowrap;
   }
 
   &__empty {

@@ -55,11 +55,13 @@ import static org.mockito.Mockito.verify;
  * ① 把「目标工序存在」校验删掉 ⇒ {@link #unknownOperationIsRejectedAndNothingIsWritten} 红
  * （不再抛 422，且 insert 会被调用）；② 把重复预检删掉 ⇒ {@link #duplicateOptionIsConflict} 红；
  * ③ 把 {@code setScale(2, UNNECESSARY)} 换成 {@code round} ⇒ {@link #threeDecimalPriceIsRejected} 红；
- * ④ 把「目标工序在规则生效的**每个部位**上都解析得到」判据删掉（issue #6428）⇒
- * {@link #positionLimitedRuleWithoutVariantOnItsPositionIsRejected} 与
- * {@link #unlimitedRuleWithoutVariantOnEveryPositionIsRejected} 红（422 变 200、insert 被调用）；
- * 把 {@code ProductionOperationQueryService#variantNameOf} 改成恒返回逻辑名（护栏退化成空断言）⇒
- * 同两条 + {@link #variantResolutionIsPositionSensitive} 红（**这两条走真实实现，不是 mock 桩**）。
+ * ④ 把「未知工序」存在性校验删掉 ⇒ {@link #unknownOperationIsRejectedAndNothingIsWritten} 红；
+ * ⑤ 把写面的解析从兼容解析改回严格部位解析（issue #10251 / #6428 的旧口径）⇒
+ * {@link #positionLimitedRuleWithClothOnlyOperationIsAccepted} 与
+ * {@link #joinHeightProcessingItemConditionIsAccepted} 红（用户报障：加工项「接高」→ 插「接高」保存 422）；
+ * 把 {@code ProductionOperationQueryService#compatibleVariantNameOf} 的回退摘掉 ⇒
+ * 同两条 + {@link #compatibleResolutionPrefersPositionVariantThenFallsBackToRepresentative} 红
+ * （**这些用例走真实实现，不是 mock 桩**）。
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("特殊选项写面（issue #4570）：新建 + 护栏")
@@ -83,11 +85,13 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     private ProductionRouteSignalMapper productionRouteSignalMapper;
     @Mock
     private ProcessingItemMapper processingItemMapper;
+    @Mock
+    private ProductionRouteConditionService productionRouteConditionService;
 
     private ProductionRoutingCommandService service;
     /**
-     * 读面用**真实对象**（只 mock Mapper）：{@code variantNameOf} 是「工序 × 部位 → 变体名」的
-     * **唯一实现**（issue #6428 的写面判据与实例化侧共用）——mock 掉它 = 判据退化成空断言。
+     * 读面用**真实对象**（只 mock Mapper）：{@code compatibleVariantNameOf} 是「逻辑工序 + 部位 → 执行名」
+     * 的**唯一实现**（issue #10251 的写面判据与实例化侧共用）——mock 掉它 = 判据退化成空断言。
      */
     private ProductionOperationQueryService queryService;
 
@@ -101,8 +105,8 @@ class ProductionRoutingCommandServiceOptionCreateTest {
                 productionRouteTemplateMapper, productionRoutingVersionMapper, productionOperationMapper,
                 queryService, productionRouteRuleMapper, processingItemMapper);
         // 工序库：4 道（**变体名**口径 —— 库里存的是「三边/精裁」这类裸逻辑名与「精裁-布」变体名）。
-        // `花边-布` 是 #6420 的实证形态：**有布帘库行、没有纱帘库行**（`花边-纱`）——
-        // 规则一旦在纱帘上生效，`variantNameOf("花边","纱帘",catalog)` = null ⇒ 整单 fail-closed。
+        // `花边-布` 是 #6420 的实证形态：**有布帘库行、没有纱帘库行**（`花边-纱`）。
+        // issue #10251 起写面/实例化走兼容解析：缺部位变体时回退到同一逻辑工序的代表库行。
         lenient().when(productionOperationMapper.selectList(any())).thenReturn(List.of(
                 op("op-1", "三边"), op("op-2", "精裁-布"), op("op-3", "外帘打卷"),
                 op("op-4", "花边-布")));
@@ -143,14 +147,52 @@ class ProductionRoutingCommandServiceOptionCreateTest {
         return captor.getValue();
     }
 
+    @Test
+    @DisplayName("PG-032 改特殊选项对客价后同事务同步 P2a 条件/选项真值源（#10206）")
+    void updateCustomerPriceSyncsConditionTruthSource() {
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "productionRouteConditionService", productionRouteConditionService);
+        ProductionRouteRule rule = ProductionRouteRule.builder()
+                .id("r-price").tenantId(TENANT).triggerKind("option").triggerValue("加流苏")
+                .action("insert").operation("三边").status("active").deleted(0).build();
+        lenient().when(productionRouteRuleMapper.selectById("r-price")).thenReturn(rule);
+        service.updateRuleCustomerUnitPrice("r-price", body("customer_unit_price", "8.00"), TENANT);
+        verify(productionRouteConditionService).sync(TENANT);
+    }
+
+    @Test
+    @DisplayName("PG-032 删条件规则后同事务同步 P2a 条件/选项真值源（#10206）")
+    void deleteRuleSyncsConditionTruthSource() {
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "productionRouteConditionService", productionRouteConditionService);
+        ProductionRouteRule rule = ProductionRouteRule.builder()
+                .id("r-del").tenantId(TENANT).triggerKind("option").triggerValue("加流苏")
+                .action("insert").operation("三边").status("active").deleted(0).build();
+        lenient().when(productionRouteRuleMapper.selectById("r-del")).thenReturn(rule);
+        lenient().when(productionRouteRuleMapper.markDeletedByIdAndTenant("r-del", TENANT)).thenReturn(1);
+        service.deleteRouteRule("r-del", TENANT);
+        verify(productionRouteConditionService).sync(TENANT);
+    }
+
     // ── 正常路径 ──────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("PG-032 新建特殊选项：trigger_kind=option / action=insert / 目标工序逻辑名 / 元每套原样落库")
+    @DisplayName("PG-032 新建特殊选项后同事务同步 P2a 条件/选项真值源（#10206）")
+    void createOptionRuleSyncsConditionTruthSource() {
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "productionRouteConditionService", productionRouteConditionService);
+        service.createOptionRule(body("trigger_value", "加流苏", "operation", "三边"), TENANT);
+        verify(productionRouteConditionService).sync(TENANT);
+    }
+
+    // ── 正常路径 ──────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("PG-032 新建特殊选项：trigger_kind=option / action=insert / 目标工序逻辑名 / 元每套原样落库；旧锚点/优先级被忽略")
     void createsOptionRuleWithCustomerPrice() {
         Map<String, Object> result = service.createOptionRule(
                 body("trigger_value", "加流苏", "operation", "三边",
-                        "after_operation", "三边", "customer_unit_price", "5.00"),
+                        "after_operation", "三边", "priority", "99", "customer_unit_price", "5.00"),
                 TENANT);
 
         ProductionRouteRule row = inserted();
@@ -158,20 +200,22 @@ class ProductionRoutingCommandServiceOptionCreateTest {
         assertThat(row.getAction()).isEqualTo("insert");
         assertThat(row.getTriggerValue()).isEqualTo("加流苏");
         assertThat(row.getOperation()).isEqualTo("三边");
-        assertThat(row.getAfterOperation()).isEqualTo("三边");
+        assertThat(row.getAfterOperation())
+                .as("issue #9851：规则无锚点，旧客户端传来的 after_operation 不落库").isNull();
+        assertThat(row.getPriority())
+                .as("issue #9851：规则无优先级，旧客户端传来的 priority 不落库").isNull();
         assertThat(row.getCustomerUnitPrice()).isEqualByComparingTo("5.00");
         assertThat(row.getStatus()).isEqualTo("active");
         assertThat(row.getDeleted()).isEqualTo(0);
         assertThat(row.getTenantId()).isEqualTo(TENANT);
-        // 优先级缺省 = 本租户现有最大 + 10（规则表空 ⇒ 10），保证「排在最后生效」
-        assertThat(row.getPriority()).isEqualTo(10);
         assertThat(result).containsEntry("trigger_value", "加流苏")
                 .containsEntry("operation", "三边")
-                .containsEntry("customer_unit_price", new BigDecimal("5.00"));
+                .containsEntry("customer_unit_price", new BigDecimal("5.00"))
+                .doesNotContainKeys("after_operation", "priority");
     }
 
     @Test
-    @DisplayName("PG-032 目标工序 / 锚点传**变体名** ⇒ 落库与回显都是**逻辑名**（精裁-布 → 精裁，issue #4643）")
+    @DisplayName("PG-032 目标工序传**变体名** ⇒ 落库与回显都是**逻辑名**（精裁-布 → 精裁，issue #4643）；旧锚点不落库")
     void acceptsVariantOperationName() {
         Map<String, Object> result = service.createOptionRule(
                 // 限定布帘（issue #6428）：库里有「精裁-布」、没有「精裁-纱」⇒ 不限部位会被 422
@@ -179,11 +223,12 @@ class ProductionRoutingCommandServiceOptionCreateTest {
                         "position", "布帘"), TENANT);
 
         ProductionRouteRule row = inserted();
-        // 改前实测：operation/after_operation 落的是变体名「精裁-布」⇒ GET /route-rules 回传变体名、
-        // 规则表与删除确认文案上屏两套工序名（红证）。
+        // 改前实测：operation 落的是变体名「精裁-布」⇒ GET /route-rules 回传变体名、
+        // 规则表与删除确认文案上屏两套工序名（红证）。issue #9851 起锚点不再落库/回显。
         assertThat(row.getOperation()).isEqualTo("精裁");
-        assertThat(row.getAfterOperation()).isEqualTo("精裁");
-        assertThat(result).containsEntry("operation", "精裁").containsEntry("after_operation", "精裁");
+        assertThat(row.getAfterOperation()).isNull();
+        assertThat(result).containsEntry("operation", "精裁")
+                .doesNotContainKeys("after_operation", "priority");
     }
 
     @Test
@@ -218,12 +263,13 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-032 显式优先级原样落库（不被「最大值 + 10」覆盖）")
-    void explicitPriorityWins() {
-        service.createOptionRule(
+    @DisplayName("PG-032 旧客户端显式 priority 被忽略（issue #9851：规则无优先级，不落库也不回显）")
+    void legacyPriorityIsIgnored() {
+        Map<String, Object> result = service.createOptionRule(
                 body("trigger_value", "加流苏", "operation", "三边", "priority", "999"), TENANT);
 
-        assertThat(inserted().getPriority()).isEqualTo(999);
+        assertThat(inserted().getPriority()).isNull();
+        assertThat(result).doesNotContainKey("priority");
     }
 
     // ── 护栏 ──────────────────────────────────────────────────────────────
@@ -246,14 +292,14 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-032 锚点工序不在工序库 ⇒ 422（落到末尾与商家预期不符）")
-    void unknownAnchorIsRejected() {
-        assertThatThrownBy(() -> service.createOptionRule(
-                body("trigger_value", "加流苏", "operation", "三边", "after_operation", "没有这道"), TENANT))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(thrown -> assertThat(((BusinessException) thrown).getDetails())
-                        .extracting("field").containsExactly("after_operation"));
-        verify(productionRouteRuleMapper, never()).insert(any(ProductionRouteRule.class));
+    @DisplayName("PG-032 旧锚点工序不在工序库 ⇒ 忽略它照常建规则（issue #9851：无锚点校验、无锚点语义）")
+    void unknownAnchorIsIgnored() {
+        Map<String, Object> result = service.createOptionRule(
+                body("trigger_value", "加流苏", "operation", "三边", "after_operation", "没有这道"), TENANT);
+
+        assertThat(inserted().getOperation()).isEqualTo("三边");
+        assertThat(inserted().getAfterOperation()).isNull();
+        assertThat(result).doesNotContainKey("after_operation");
     }
 
     @Test
@@ -365,6 +411,7 @@ class ProductionRoutingCommandServiceOptionCreateTest {
         ProductionRouteRule row = inserted();
         assertThat(row.getTriggerKind()).isEqualTo("position");
         assertThat(row.getTriggerValue()).isEqualTo("布帘");
+        assertThat(row.getAfterOperation()).as("issue #9851：规则无锚点").isNull();
         assertThat(row.getPosition()).as("部位维触发必须**镜像**进 position 列（实例化侧的唯一判据）")
                 .isEqualTo("布帘");
         assertThat(row.getCustomerUnitPrice()).as("部位维行不按套计价 ⇒ 对客单价必须为空").isNull();
@@ -459,11 +506,14 @@ class ProductionRoutingCommandServiceOptionCreateTest {
         assertThat(row.getTriggerValue()).isEqualTo("罗马帘");
         assertThat(row.getAction()).isEqualTo("insert");
         assertThat(row.getOperation()).isEqualTo("三边");
-        assertThat(row.getAfterOperation()).isEqualTo("精裁");
+        assertThat(row.getAfterOperation())
+                .as("issue #9851：规则无锚点 ⇒ 旧 after_operation 不落库").isNull();
+        assertThat(row.getPriority()).as("issue #9851：规则无优先级 ⇒ 旧 priority 不落库").isNull();
         assertThat(row.getCustomerUnitPrice()).as("craft 行不按套计价 ⇒ 对客单价必须为空").isNull();
         assertThat(result).containsEntry("trigger_kind", "craft")
                 .containsEntry("trigger_value", "罗马帘")
-                .containsEntry("action", "insert");
+                .containsEntry("action", "insert")
+                .doesNotContainKeys("after_operation", "priority");
     }
 
     @Test
@@ -555,24 +605,18 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-053 action='remove' ⇒ 落 remove 行（不再写死 insert）；带锚点 ⇒ 422")
-    void removeActionIsAcceptedAndAnchorIsRejected() {
+    @DisplayName("PG-053 action='remove' ⇒ 落 remove 行（不再写死 insert）；旧锚点被忽略、不拒")
+    void removeActionIsAcceptedAndAnchorIsIgnored() {
         stubCrafts("打孔");
 
-        service.createRouteRule(
-                body("trigger_kind", "craft", "trigger_value", "打孔", "action", "remove",
-                        "operation", "三边"),
-                TENANT);
-        assertThat(inserted().getAction()).isEqualTo("remove");
-        assertThat(inserted().getAfterOperation()).isNull();
-
-        assertThatThrownBy(() -> service.createRouteRule(
+        Map<String, Object> result = service.createRouteRule(
                 body("trigger_kind", "craft", "trigger_value", "打孔", "action", "remove",
                         "operation", "三边", "after_operation", "外帘打卷"),
-                TENANT))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(thrown -> assertThat(((BusinessException) thrown).getDetails())
-                        .extracting("field").containsExactly("after_operation"));
+                TENANT);
+        assertThat(inserted().getAction()).isEqualTo("remove");
+        assertThat(inserted().getAfterOperation())
+                .as("issue #9851：remove 本就没有锚点，旧客户端多传的 after_operation 只能被忽略").isNull();
+        assertThat(result).doesNotContainKeys("after_operation", "priority");
     }
 
     @Test
@@ -612,54 +656,74 @@ class ProductionRoutingCommandServiceOptionCreateTest {
         verify(productionRouteRuleMapper, never()).insert(any(ProductionRouteRule.class));
     }
 
-    // ══════════ PG-100 / #6428：目标工序必须在规则**生效的每个部位**上解析得到 ══════════
+    // ══════════ PG-100 / #10251：新模型（一道工序一个身份）下的可解析性判据 ══════════
     //
-    // 病（#6420 实证）：写面只校验「工序库里有这道工序」（存在性），而实例化按 **工序 × 部位** 取变体名
-    // （`variantNameOf`）——「花边」只有布帘库行（`花边-布`）时，一条**不限部位**的规则照样存得下，
-    // 一直到有**纱帘单**命中它，才在**生产环节**整单 fail-closed（租户 25：纱帘单 22/22 全挂）。
-    // 本组把「写面与实例化侧同一份解析判据」钉住（红证见类 javadoc ④）。
+    // 沿革：#6428（#8507）曾在写面按「逻辑名 × 部位 → 旧变体名」严格判可解析性 —— 因为当时
+    // 实例化按部位取旧变体名，缺变体的部位会整单 fail-closed（#6420）。
+    // P1b（#10181）后工序单价页已切到工序定义真值源（一道逻辑工序一行、无部位变体），
+    // 旧 `production_operations` 只是执行侧兼容镜像：像「接高」只有 `接高-布` 一个历史镜像行，
+    // 定义表里却有「接高」。
+    // ⇒ 新口径（issue #10251）：写面与实例化侧改用**兼容名解析** `compatibleVariantNameOf` ——
+    // 先按部位取旧变体，取不到时只要该逻辑工序在库里有任一库行就取确定性代表（布帘优先）。
+    // 旧严格解析 `variantNameOf` 保留给依赖「部位敏感」语义的存量判据。
 
     @Test
-    @DisplayName("PG-100 / #6428 规则限定「纱帘」但库里只有「花边-布」⇒ 422：具名值 + 部位 + 去哪儿配，一个字节都不写")
-    void positionLimitedRuleWithoutVariantOnItsPositionIsRejected() {
-        assertThatThrownBy(() -> service.createOptionRule(
-                body("trigger_value", "加花边", "operation", "花边", "position", "纱帘"), TENANT))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(thrown -> {
-                    BusinessException e = (BusinessException) thrown;
-                    assertThat(e.getHttpStatus()).isEqualTo(422);
-                    assertThat(e.getCode()).isEqualTo("VALIDATION_ERROR");
-                    assertThat(e.getDetails()).extracting("field").containsExactly("operation");
-                    assertThat(e.getDetails().get(0).getMessage())
-                            .as("可行动理由必须点名「哪个值 + 哪个部位 + 去哪儿配」，且与运行期同词（无法实例化工序）")
-                            .contains("花边").contains("纱帘")
-                            // 页面坐标按**当前 IA**（#6580 起「工艺配置」菜单项已撤，配置面在「企业基础设置」页内；
-                            // 判据 = test_removed_page_copy_guard，服务端文案里出现已移除页面名即红）
-                            .contains("企业基础设置").contains("工序与部位单价")
-                            .contains("无法实例化工序");
-                });
-        verify(productionRouteRuleMapper, never()).insert(any(ProductionRouteRule.class));
+    @DisplayName("PG-100 / #10251 规则限定「纱帘」、工序只有布帘库行 ⇒ 照常落库（兼容名解析回退到 花边-布）")
+    void positionLimitedRuleWithClothOnlyOperationIsAccepted() {
+        Map<String, Object> result = service.createOptionRule(
+                body("trigger_value", "加花边", "operation", "花边", "position", "纱帘"), TENANT);
+
+        ProductionRouteRule row = inserted();
+        assertThat(row.getOperation()).isEqualTo("花边");
+        assertThat(row.getPosition()).isEqualTo("纱帘");
+        assertThat(result).containsEntry("operation", "花边").containsEntry("position", "纱帘");
+        Map<String, Map<String, Object>> catalog = queryService.operationsByName(TENANT);
+        assertThat(queryService.compatibleVariantNameOf("花边", "纱帘", catalog))
+                .as("执行侧快照名 = 该逻辑工序在库里唯一的库行（兼容镜像）")
+                .isEqualTo("花边-布");
     }
 
     @Test
-    @DisplayName("PG-100 / #6428 **不限部位**的规则把「花边」用到没有该变体的纱帘 ⇒ 422（#6420 的写面闸）")
-    void unlimitedRuleWithoutVariantOnEveryPositionIsRejected() {
-        assertThatThrownBy(() -> service.createOptionRule(
-                body("trigger_value", "加花边", "operation", "花边"), TENANT))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(thrown -> {
-                    BusinessException e = (BusinessException) thrown;
-                    assertThat(e.getHttpStatus()).isEqualTo(422);
-                    assertThat(e.getDetails()).extracting("field").containsExactly("operation");
-                    assertThat(e.getDetails().get(0).getMessage())
-                            .as("#6420 的形态：不限部位 ⇒ 必须在写面拦下，而不是等纱帘单命中才炸")
-                            .contains("不限部位").contains("纱帘").contains("花边");
-                });
-        verify(productionRouteRuleMapper, never()).insert(any(ProductionRouteRule.class));
+    @DisplayName("PG-100 / #10251 **不限部位**的规则把「花边」用到纱帘 ⇒ 照常落库（不再按旧变体缺失拦保存）")
+    void unlimitedRuleOnClothOnlyOperationIsAccepted() {
+        Map<String, Object> result = service.createOptionRule(
+                body("trigger_value", "加花边", "operation", "花边"), TENANT);
+
+        ProductionRouteRule row = inserted();
+        assertThat(row.getOperation()).isEqualTo("花边");
+        assertThat(row.getPosition()).as("不限部位 = null（不静默改写部位限定）").isNull();
+        assertThat(result).containsEntry("position", null);
+        Map<String, Map<String, Object>> catalog = queryService.operationsByName(TENANT);
+        for (String position : List.of("布帘", "纱帘", "帘头", "布料")) {
+            assertThat(queryService.compatibleVariantNameOf("花边", position, catalog))
+                    .as("兼容名解析在「%s」上都能取到代表库行（执行侧不再整单 fail-closed）", position)
+                    .isEqualTo("花边-布");
+        }
     }
 
     @Test
-    @DisplayName("PG-100 / #6428 负控：限定到**有该变体**的部位（布帘）⇒ 照常落库（不是「一律拒花边」）")
+    @DisplayName("PG-100 / #10251 用户报障：加工项「接高」→ 插「接高」（工序只有 接高-布 库行）⇒ 保存成功")
+    void joinHeightProcessingItemConditionIsAccepted() {
+        lenient().when(productionOperationMapper.selectList(any())).thenReturn(List.of(
+                op("op-1", "三边"), op("op-2", "精裁-布"), op("op-3", "外帘打卷"),
+                op("op-4", "花边-布"), op("op-5", "接高-布")));
+        stubProcessingItems("接高");
+
+        Map<String, Object> result = service.createRouteRule(
+                body("trigger_kind", "processing_item", "trigger_value", "接高",
+                        "action", "insert", "operation", "接高"), TENANT);
+
+        ProductionRouteRule row = inserted();
+        assertThat(row.getTriggerKind()).isEqualTo("processing_item");
+        assertThat(row.getTriggerValue()).isEqualTo("接高");
+        assertThat(row.getAction()).isEqualTo("insert");
+        assertThat(row.getOperation()).isEqualTo("接高");
+        assertThat(row.getPosition()).isNull();
+        assertThat(result).containsEntry("trigger_value", "接高").containsEntry("operation", "接高");
+    }
+
+    @Test
+    @DisplayName("PG-100 / #10251 负控：限定到**有该变体**的部位（布帘）⇒ 照常落库（兼容解析不改变既有结果）")
     void positionLimitedRuleWithVariantIsAccepted() {
         Map<String, Object> result = service.createOptionRule(
                 body("trigger_value", "加花边", "operation", "花边", "position", "布帘"), TENANT);
@@ -671,7 +735,7 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-100 / #6428 帘头格走**显式帘头条目**（花边 × 帘头 → 花边-布）⇒ 限定帘头同样落库")
+    @DisplayName("PG-100 / #10251 帘头格走**显式帘头条目**（花边 × 帘头 → 花边-布）⇒ 限定帘头同样落库")
     void headPositionResolvesThroughTheExplicitHeadEntry() {
         service.createOptionRule(
                 body("trigger_value", "加花边", "operation", "花边", "position", "帘头"), TENANT);
@@ -680,7 +744,7 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-100 / #6428 边界：部位无关的裸名行（外帘打卷）在任何部位都解析得到 ⇒ 不限部位照常落库")
+    @DisplayName("PG-100 / #10251 边界：部位无关的裸名行（外帘打卷）在任何部位都解析得到 ⇒ 不限部位照常落库")
     void bareOperationResolvesOnEveryPosition() {
         service.createOptionRule(body("trigger_value", "加流苏", "operation", "外帘打卷"), TENANT);
 
@@ -689,7 +753,7 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-100 / #6428 边界：action='remove' **不做变体解析**（只按逻辑名从序列删）⇒ 不判部位")
+    @DisplayName("PG-100 / #10251 边界：action='remove' **不做变体解析**（只按逻辑名从序列删）⇒ 不判部位")
     void removeRuleIsNotJudgedByPositionResolution() {
         stubCrafts("打孔");
         service.createRouteRule(
@@ -702,44 +766,47 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-100 / #6428 生效部位按**产品形态**分派：非 sales_form 规则不套用到布料单 ⇒ 理由里不点布料")
-    void nonSalesFormRuleIsNotJudgedOnFabricPosition() {
-        assertThatThrownBy(() -> service.createOptionRule(
-                body("trigger_value", "加花边", "operation", "花边"), TENANT))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(thrown -> assertThat(((BusinessException) thrown).getDetails().get(0).getMessage())
-                        // 实例化侧：布料单只吃 sales_form 规则（`buildRoute` 的形态分派）⇒「花边」
-                        // 在布料部位解析不到**不会**发生（这条规则根本不在布料单上生效）——
-                        // 判据若把布料算进来就会误报
-                        .contains("纱帘").doesNotContain("布料"));
+    @DisplayName("PG-100 / #10251 非 sales_form 的不限部位规则（花边只有布帘库行）⇒ 照常落库")
+    void nonSalesFormRuleIsAcceptedWithCompatResolution() {
+        service.createOptionRule(body("trigger_value", "加花边", "operation", "花边"), TENANT);
+
+        assertThat(inserted().getOperation()).isEqualTo("花边");
+        assertThat(inserted().getPosition()).isNull();
     }
 
     @Test
-    @DisplayName("PG-100 / #6428 sales_form 规则只吃布料单 ⇒ 目标工序在布料解析不到照样 422")
-    void salesFormRuleIsJudgedOnFabricPosition() {
-        assertThatThrownBy(() -> service.createRouteRule(
+    @DisplayName("PG-100 / #10251 sales_form 规则只吃布料单 ⇒ 只有布帘库行的工序在布料上取兼容代表并落库")
+    void salesFormRuleIsAcceptedWithCompatResolution() {
+        service.createRouteRule(
                 body("trigger_kind", "sales_form", "trigger_value", "full_roll", "operation", "花边"),
-                TENANT))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(thrown -> assertThat(((BusinessException) thrown).getDetails().get(0).getMessage())
-                        .contains("布料"));
-        verify(productionRouteRuleMapper, never()).insert(any(ProductionRouteRule.class));
+                TENANT);
+
+        assertThat(inserted().getOperation()).isEqualTo("花边");
+        Map<String, Map<String, Object>> catalog = queryService.operationsByName(TENANT);
+        assertThat(queryService.compatibleVariantNameOf("花边", "布料", catalog)).isEqualTo("花边-布");
     }
 
     @Test
-    @DisplayName("PG-100 / #6428 判别力自证：variantNameOf 部位敏感（恒返回逻辑名 ⇒ 两条 422 用例与本条红）")
-    void variantResolutionIsPositionSensitive() {
+    @DisplayName("PG-100 / #10251 判别力自证：严格解析仍部位敏感；兼容解析先取部位变体、缺时才回退代表")
+    void compatibleResolutionPrefersPositionVariantThenFallsBackToRepresentative() {
         Map<String, Map<String, Object>> catalog = queryService.operationsByName(TENANT);
-        // 有布帘库行 ⇒ 解析得到（不是「一律 null」的假护栏）
+        // 严格解析（旧语义）：有布帘库行 ⇒ 解析得到；纱帘没有 花边-纱 ⇒ 必须为 null
         assertThat(queryService.variantNameOf("花边", "布帘", catalog)).isEqualTo("花边-布");
-        // 帘头走显式帘头条目（issue #4777），同样解析得到
         assertThat(queryService.variantNameOf("花边", "帘头", catalog)).isEqualTo("花边-布");
-        // 纱帘没有 `花边-纱` ⇒ **必须**是 null —— 写面 422 的唯一依据（恒真 = 空断言）
         assertThat(queryService.variantNameOf("花边", "纱帘", catalog)).isNull();
-        // 部位无关的裸名行（打包 / 质检 同形态）在任何部位都解析得到 —— #6428 的边界：
-        // 护栏**不得**把这类工序判成非法
-        assertThat(queryService.variantNameOf("外帘打卷", "布帘", catalog)).isEqualTo("外帘打卷");
-        assertThat(queryService.variantNameOf("外帘打卷", "纱帘", catalog)).isEqualTo("外帘打卷");
-        assertThat(queryService.variantNameOf("外帘打卷", "帘头", catalog)).isEqualTo("外帘打卷");
+        // 兼容解析（写面 + 实例化侧）：缺部位变体时回退到同一逻辑工序的代表库行
+        assertThat(queryService.compatibleVariantNameOf("花边", "纱帘", catalog)).isEqualTo("花边-布");
+        // 有部位变体时优先取部位变体（不让兼容回退覆盖既有结果）—— 用登记过的 精裁-布 / 精裁-纱 判
+        Map<String, Map<String, Object>> both = new LinkedHashMap<>(catalog);
+        both.put("精裁-纱", Map.of());
+        assertThat(queryService.compatibleVariantNameOf("精裁", "纱帘", both)).isEqualTo("精裁-纱");
+        assertThat(queryService.compatibleVariantNameOf("精裁", "布帘", both)).isEqualTo("精裁-布");
+        // 部位无关的裸名行在任何部位都解析得到
+        assertThat(queryService.compatibleVariantNameOf("外帘打卷", "布帘", catalog)).isEqualTo("外帘打卷");
+        assertThat(queryService.compatibleVariantNameOf("外帘打卷", "纱帘", catalog)).isEqualTo("外帘打卷");
+        assertThat(queryService.compatibleVariantNameOf("外帘打卷", "帘头", catalog)).isEqualTo("外帘打卷");
+        // 库里完全没有该逻辑工序的任何库行 ⇒ 不发明名字
+        assertThat(queryService.compatibleVariantNameOf("不存在的工序", "纱帘", catalog)).isNull();
     }
+
 }

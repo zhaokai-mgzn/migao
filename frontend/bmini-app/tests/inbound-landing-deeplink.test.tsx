@@ -40,6 +40,7 @@ import {
   WASH_CODE_MESSAGE,
 } from '../src/utils/inbound/codeSpace'
 import { REPRINT_PAGE_ROUTE } from '../src/utils/inbound/gaps'
+import { replaceH5Landing } from '../src/utils/h5BootLanding'
 import { BMINI_ROOT, stripComments } from './helpers/h5PlatformLists'
 
 const ORIGINAL_TARO_ENV = process.env.TARO_ENV
@@ -62,7 +63,12 @@ jest.mock('../src/utils/errorHandler', () => ({
   setupErrorHandler: jest.fn(),
   setupNetworkListener: jest.fn(),
 }))
+jest.mock('../src/utils/h5BootLanding', () => {
+  const actual = jest.requireActual('../src/utils/h5BootLanding')
+  return { ...actual, replaceH5Landing: jest.fn() }
+})
 
+const mockReplaceH5Landing = replaceH5Landing as jest.Mock
 const BASE_HREF = 'http://localhost/b/'
 
 /** 把地址栏设成落地页形态（jsdom：改 search、不动 hash，与真实 302 落点一致） */
@@ -171,33 +177,37 @@ describe('落地页深链：按码空间分流（复用 codeSpace 的既有判�
 })
 
 describe('落地页深链：启动器 App（h5 落地）', () => {
-  it('D5 🔴 `/b/?code=<短码>` ⇒ 启动器把码交给补打页（`Taro.redirectTo`）', () => {
+  it('D5 🔴 `/b/?code=<短码>` ⇒ 启动器整页替换到补打 hash 路由（issue #10078）', () => {
     gotoLanding('?code=ABCD2345&tenant_id=7')
     const App = loadApp()
     render(<App>{null}</App>)
-    expect(Taro.redirectTo).toHaveBeenCalledWith({ url: `${REPRINT_PAGE_ROUTE}?code=ABCD2345` })
+    expect(mockReplaceH5Landing).toHaveBeenCalledWith(`${REPRINT_PAGE_ROUTE}?code=ABCD2345`)
+    expect(Taro.redirectTo).not.toHaveBeenCalled()
   })
 
   it('D5 洗水码**照样**交给补打页（判定与文案在页面里；启动器只搬运、不自己判）', () => {
     gotoLanding('?code=https%3A%2F%2Fapp.migaozn.com%2Fs%2F7K3M9QP2')
     const App = loadApp()
     render(<App>{null}</App>)
-    expect(Taro.redirectTo).toHaveBeenCalledWith({
-      url: `${REPRINT_PAGE_ROUTE}?code=${encodeURIComponent('https://app.migaozn.com/s/7K3M9QP2')}`,
-    })
+    expect(mockReplaceH5Landing).toHaveBeenCalledWith(
+      `${REPRINT_PAGE_ROUTE}?code=${encodeURIComponent('https://app.migaozn.com/s/7K3M9QP2')}`,
+    )
+    expect(Taro.redirectTo).not.toHaveBeenCalled()
   })
 
   it('D5 出现但为空 ⇒ 也交给补打页（页面给"8 位短码"提示，不静默当没有参数）', () => {
     gotoLanding('?code=')
     const App = loadApp()
     render(<App>{null}</App>)
-    expect(Taro.redirectTo).toHaveBeenCalledWith({ url: `${REPRINT_PAGE_ROUTE}?code=` })
+    expect(mockReplaceH5Landing).toHaveBeenCalledWith(`${REPRINT_PAGE_ROUTE}?code=`)
+    expect(Taro.redirectTo).not.toHaveBeenCalled()
   })
 
   it('D5 没有这个参数 ⇒ **不抢路由**（商家 h5 正常开首页；空跑反证）', () => {
     gotoLanding('?tenant_id=7')
     const App = loadApp()
     render(<App>{null}</App>)
+    expect(mockReplaceH5Landing).not.toHaveBeenCalled()
     expect(Taro.redirectTo).not.toHaveBeenCalled()
     expect(mockAuthInitialize).toHaveBeenCalledTimes(1)
   })

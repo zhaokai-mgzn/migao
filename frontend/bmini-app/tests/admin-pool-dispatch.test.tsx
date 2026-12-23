@@ -1,6 +1,6 @@
 // case_ids: BM-009
 /**
- * 智能派单（管理面手机端，issue #5654 项①）—— 端到端判据
+ * 批量派单（管理面手机端，issue #5654 项①）—— 端到端判据
  *
  * 链路：打开页面 → `GET /api/admin/production/pool`（池 + 加急插队区）→ 勾选 → 预览
  *       → 二次确认 → `POST .../pool/dispatch` → 逐单结果上屏 + 重新拉池。
@@ -11,7 +11,7 @@
  * ③ **二次确认**：弹窗取消 ⇒ **一次都不调** dispatch（红证：去掉确认分支 ⇒ 必红）；
  * ④ **加急单不进成批**：加急区走「立刻单派」= 单订单 + `pooled:false`；
  * ⑤ **失败不静默**：逐单失败也上屏（`success:false` 的那行必须看得见）；
- * ⑥ **无权限有文案**：403 ⇒ 「无「智能派单」查看权限（需要权限码 processing:view）」；
+ * ⑥ **无权限有文案**：403 ⇒ 「无「批量派单」查看权限（需要权限码 processing:view）」；
  * ⑦ 未勾选 ⇒ 明说「先勾选要合并派单的加工单」，且不发预览请求。
  */
 import React from 'react'
@@ -118,7 +118,7 @@ beforeEach(() => {
   })
 })
 
-describe('管理面①智能派单（issue #5654）', () => {
+describe('管理面①批量派单（issue #5654）', () => {
   it('能打开能读数据：超时告警 / 加急区 / 物料分组都在屏上（#6588：不再提示「去电脑端开启池化」）', async () => {
     await renderPage()
     // #6588：原「池化派单未开启：…（合并需先在电脑端开启池化）」指向一个**不存在**的出口
@@ -176,14 +176,14 @@ describe('管理面①智能派单（issue #5654）', () => {
     expect(screen.getByTestId('pool-selected-count').textContent).toContain('已选 0 单')
   })
 
-  it('无权限有文案：403 ⇒ 逐字「无「智能派单」查看权限（需要权限码 processing:view）」', async () => {
+  it('无权限有文案：403 ⇒ 逐字「无「批量派单」查看权限（需要权限码 processing:view）」', async () => {
     mockGetPool.mockResolvedValue({
       status: 'forbidden',
-      message: '无「智能派单」查看权限（需要权限码 processing:view）',
+      message: '无「批量派单」查看权限（需要权限码 processing:view）',
     })
     render(<AdminPoolPage />)
     const block = await screen.findByTestId('admin-surface-forbidden')
-    expect(block.textContent).toBe('无「智能派单」查看权限（需要权限码 processing:view）')
+    expect(block.textContent).toBe('无「批量派单」查看权限（需要权限码 processing:view）')
   })
 
   it('写权限不足 ⇒ 文案上屏且**不发请求**（不让管理员白等一次必然 403 的往返）', async () => {
@@ -193,7 +193,7 @@ describe('管理面①智能派单（issue #5654）', () => {
     fireEvent.click(screen.getByTestId('pool-preview-btn'))
     await waitFor(() =>
       expect(screen.getByTestId('pool-notice').textContent).toBe(
-        '无「智能派单」派单权限（需要权限码 processing:update）',
+        '无「批量派单」派单权限（需要权限码 processing:update）',
       ),
     )
     expect(mockPreview).not.toHaveBeenCalled()

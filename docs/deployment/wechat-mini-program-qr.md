@@ -1,6 +1,11 @@
 # 微信小程序 A 档：扫普通链接二维码直接打开报工页
 
 > 关联 issue #8196（**仓库侧**；用户侧的微信后台规则 / appid / 上传私钥 / 提审发布 **未做** ⇒ 部分交付）。
+> 🔴 **2026-12-17 补记（issue #10022）；2026-12-18 修订（issue #10063）**：工人端新增**小程序内全局悬浮「扫一扫」**
+> （`frontend/bmini-app/src/components/WorkerScanBar.tsx`；原顶部常驻条已改为右下角悬浮，全部工人页显示、裁高计算页除外）—— 日常扫码**不再依赖微信自带扫一扫**
+> （那条路要求本文的 A 档规则已发布，否则微信只会打开 H5 浏览器页，正是用户 11:45 的现场）。
+> 同时修正本文的域名：**生产 = `app.cytda.com`**，测试 = `app.migaozn.com`
+> （旧文把测试域当成线上域，照做在产线上**不生效**），并补 `/o/`（加工单级码）的规则口径。
 > 本文只讲「从仓库到小程序能扫开」这一段；工人扫码报工的页面口径见
 > `frontend/bmini-app/src/pages/worker/report/index.tsx` 的类注释。
 
@@ -8,11 +13,11 @@
 
 | 项 | 口径 |
 |---|---|
-| A 档 | 微信「扫普通链接二维码打开小程序」：微信里扫纸上的 `https://app.migaozn.com/s/<短码>` ⇒ **直接打开小程序的报工页**（参数在 `q`） |
+| A 档 | 微信「扫普通链接二维码打开小程序」：微信里扫纸上的 `https://app.cytda.com/s/<短码>` ⇒ **直接打开小程序的报工页**（参数在 `q`） |
 | 短码 | 🔴 **不可重印**：`/s/<短码>` 路径段与 8 位 Crockford Base32 短码**一字不动**；302 面继续服务浏览器与其它扫码工具 |
 | 小程序范围 | 维持现有**三角色**（管理员 / 员工 / 工人）；**不改**三角色登录页（`pages/auth/login?tab=worker` 保留为常规入口） |
 | 工人菜单 / 样式 | 与 `/b/` **单一真源**：`/b/` 就是同一份 `frontend/bmini-app/src` 的 `build:h5` 产物（Taro 双编译），不是第二套代码 |
-| 不改 | `/w/`（worker-h5 兼容期）与 `/b/` 的既有语义；短链 302 的目标与查询键 |
+| 不改 | `/b/report/`（worker-h5 兼容期）与 `/b/` 的既有语义；短链 302 的目标与查询键 |
 
 **为什么还要一个 JSON 面**：小程序**不跟随 HTTP 302**。微信把整条链接放进
 `getEnterOptionsSync().query.q`，页面手里只有一个短码；`/s/<短码>` 的 302 在小程序里等于一个空响应
@@ -23,16 +28,16 @@
 
 | 件 | 值 / 位置 | 所有者 |
 |---|---|---|
-| 二维码内容（印在纸上） | `https://app.migaozn.com/s/<短码>` | 仓库（`WorkerShortLinkService`） |
-| 短链 302（浏览器 / 任意扫码工具） | `https://app.migaozn.com/s/<短码>` ⇒ `302` `/b/report/?t=<token>&tenant_id=…&tenant_code=…` | 仓库（`WorkerShortLinkController`） |
+| 二维码内容（印在纸上） | `https://app.cytda.com/s/<短码>` | 仓库（`WorkerShortLinkService`） |
+| 短链 302（浏览器 / 任意扫码工具） | `https://app.cytda.com/s/<短码>` ⇒ `302` `/b/report/?t=<token>&tenant_id=…&tenant_code=…` | 仓库（`WorkerShortLinkController`） |
 | **短链 JSON 解析**（小程序 A 档） | `GET /s/<短码>/json` ⇒ `200 {"reportPath":"/b/report/","token":"<token>"}`；未知 ⇒ `404 {"error":"not_found"}`；已撤销 ⇒ `410 {"error":"revoked"}` | 仓库（`WorkerShortLinkController#resolveJson`） |
 | 小程序页面 | `pages/worker/report/index` | 仓库（`frontend/bmini-app/src/pages/worker/report/`） |
-| 校验文件（微信生成） | `https://app.migaozn.com/<名字>.txt`；源文件放 `deploy/swas/wechat-verify/` | **文件内容 = 用户侧**；承接 = 仓库（`deploy.sh` + `nginx.conf`） |
+| 校验文件（微信生成） | 业务域名：`https://app.cytda.com/<名字>.txt`（根下）；扫码规则：`https://app.cytda.com/s/<名字>.txt`（规则前缀目录）。源文件放 `deploy/swas/wechat-verify/`，`deploy.sh` 同拷根下与 `s/` | **文件内容 = 用户侧**；承接 = 仓库（`deploy.sh` + `nginx.conf`） |
 | 静态根 | `/opt/migao-deploy/h5`（nginx `root`；宿主上 ≈ 部署目录的 `h5/`，`deploy/swas/docker-compose.yml` 的只读挂载） | 仓库（发布腿 / `deploy.sh`） |
 | appid / 上传私钥 / 后台规则 / 提审 | 微信公众平台（mp.weixin.qq.com） | **用户侧**（仓库里 `project.config.json` 的 `appid: "touristappid"` 是占位，**不要**把真 appid / 私钥写进仓） |
 
 > 小程序请求 API 用的是 `TARO_APP_API_URL`（`frontend/bmini-app/src/utils/constants.ts::API_BASE_URL`）。
-> **线上小程序只有一个合法域名 = `https://app.migaozn.com`**（`deploy/scripts/wx-mini-test-env-setup.sh` 的
+> **线上小程序只有一个合法域名 = `https://app.cytda.com`**（`deploy/scripts/wx-mini-test-env-setup.sh` 的
 > `WX_API_DOMAIN`；bmini 的 h5 发布腿也注入同一个值）—— 它同时承担 `/api/`（反代 admin-api）与 `/s/`
 > （短链面，`worker_entry` 限流），所以 `/s/<短码>/json` 跟二维码链接**同域**、不需要再加 `api.` 域名。
 > ⚠️ 构建 weapp 时必须显式给 `TARO_APP_API_URL`（见 §5）：不给会烘进 `http://localhost:8080`，上传后真机连不上。
@@ -75,11 +80,16 @@ docker compose exec -T admin-api printenv | grep -E '^WECHAT_BMINI_'   # 期望�
 
    | 字段 | 值 |
    |---|---|
-   | 二维码规则（URL 前缀） | `https://app.migaozn.com/s/`（必须 https、以 `/` 结尾） |
+   | 二维码规则（URL 前缀） | `https://app.cytda.com/s/`（必须 https、以 `/` 结尾） |
+   | 加工单级码（建议一起配） | `https://app.cytda.com/o/`（同样填 `pages/worker/report/index`）—— 仓库侧解析已支持：`/o/` 的短码原样交给工人扫码端点，不需要 JSON 换 token |
+   | 测试环境（可选） | 测试域 = `https://app.migaozn.com`：规则前缀相应填 `https://app.migaozn.com/s/` 与 `/o/`，校验文件同样由 `deploy.sh` 落位根下与 `s/` |
    | 小程序功能页面 | `pages/worker/report/index` |
    | 测试链接 / 是否发布 | 先用「测试链接」验，通过后再发布规则（规则本身也可能进审核） |
 
-3. 按后台提示**下载校验文件**，原样放进 `deploy/swas/wechat-verify/`（说明见该目录 README），
+3. 按后台提示**下载校验文件**，原样放进 `deploy/swas/wechat-verify/`（说明见该目录 README）。
+   注意后台给的是**规则前缀目录**的 URL：`https://app.cytda.com/s/<名字>.txt`；
+   若同时配置业务域名，业务域名用的是**根下** `https://app.cytda.com/<名字>.txt`。两处都要能访问；
+   实测两个后台可能给同一份文件（同名同内容），`deploy.sh` 会同时落到根下与 `s/`。
    部署后用 `curl` 自证（§4）。校验通过后后台才允许保存/发布规则。
 
 **规则命中后 `q` 怎么映射**（真值 = `frontend/bmini-app/src/utils/scanInput.ts::resolveScanLanding`
@@ -87,7 +97,7 @@ docker compose exec -T admin-api printenv | grep -E '^WECHAT_BMINI_'   # 期望�
 
 | 扫到的链接 | `q`（URL-encoded 整条链接） | 解析 | 动作 |
 |---|---|---|---|
-| `…/s/7K3M9QP2` | `https%3A%2F%2Fapp.migaozn.com%2Fs%2F7K3M9QP2` | `code=7K3M9QP2`、`from=link-qr-short` | 调 `GET /s/7K3M9QP2/json` 换 **token** ⇒ 走既有报工流程（未登录 ⇒ 就地登录，登录后继续手里的码） |
+| `…/s/7K3M9QP2` | `https%3A%2F%2Fapp.cytda.com%2Fs%2F7K3M9QP2` | `code=7K3M9QP2`、`from=link-qr-short` | 调 `GET /s/7K3M9QP2/json` 换 **token** ⇒ 走既有报工流程（未登录 ⇒ 就地登录，登录后继续手里的码） |
 | `…/b/report/?t=<token>` | 同上（302 落点形态） | `code=<token>`、`from=link-qr` | 直接用 `t`，**不**多打一跳 |
 | 页面参数 `?t=<token>`（启动器 `redirectTo` 带过来） | — | `from=param-t` | 行为不变 |
 | 直接打开 `/b/report/`（无码） | — | `kind=none` | 行为不变（手输码 / 扫一扫） |
@@ -95,27 +105,30 @@ docker compose exec -T admin-api printenv | grep -E '^WECHAT_BMINI_'   # 期望�
 | JSON 面读不到（离线 / 旧后端无此路径） | — | 无状态码 | **退回既有行为**：短码原样交给工人扫码端点（`ProductionScanService` 本来就认短码）——已印出去的码不能因为新版前端而作废 |
 
 > 规则前缀**没命中**时，微信按普通链接处理（浏览器打开 ⇒ 走 302 的 H5 路径）。
-> `/o/<短码>`（加工单级）本包**不配** A 档规则（见 §9）。
+> `/o/<短码>`（加工单级）**建议一起配**规则（见上表与 §9）；不配时它仍走浏览器路径（302 可用）。
 
 ## 4. 校验文件落位与部署（仓库侧已自动化）
 
 - 承接位：[`deploy/swas/wechat-verify/`](../../deploy/swas/wechat-verify/README.md)（README + **你在微信后台下载的真文件**；可以提交 —— 部署只从仓库源码包取它。目录里**不许有**示例/占位 `.txt`（判据会判红））。
 - 落位：[`deploy/swas/deploy.sh`](../../deploy/swas/deploy.sh) 的 `1.3.1` 段把该目录下**所有 `*.txt`**
-  **幂等**拷到静态根根下；只**增 / 覆盖**、**不删**任何别的文件（那个根同时是 C 端 h5 的落地面）；
+  **幂等**拷到静态根根下**和** `s/` 子目录；只**增 / 覆盖**、**不删**任何别的文件（那个根同时是 C 端 h5 的落地面）；
   源目录空 / 源码树不在 / 静态根不存在 ⇒ **出声跳过**，不拖垮部署。
-  ⚠️ **首次部署**（静态根还没被创建）时本段会跳过 ⇒ 等 h5 落位后**再跑一次部署**（或手动把文件 `cp` 到静态根根下）。
-- 服务：[`deploy/swas/nginx.conf`](../../deploy/swas/nginx.conf) 的
-  `location ~ ^/[^/]+\.txt$ { try_files $uri =404; }` —— **缺失就是 404**，
-  **绝不**回落 SPA 的 `index.html`（回落 = HTTP 200 的一页 HTML，与「内容对不上」无法区分）；
-  该正则只匹配**根下单段**，不劫持 `/b/` `/w/` `/terminal/`。
+  ⚠️ **首次部署**（静态根还没被创建）时本段会跳过 ⇒ 等 h5 落位后**再跑一次部署**（或手动把文件 `cp` 到静态根根下与 `s/` 下）。
+- 服务：[`deploy/swas/nginx.conf`](../../deploy/swas/nginx.conf) 给两个面各一条**显式**的静态 location：
+  - `location ~ ^/[^/]+\.txt$ { try_files $uri =404; }` —— **业务域名**校验（根下）；缺失就是 404，**绝不**回落 SPA 的 `index.html`；
+  - `location ~ ^/s/[^/]+\.txt$ { try_files $uri =404; }` —— **扫普通链接二维码**规则校验（`/s/` 规则前缀）；窄正则只匹配单段 `.txt`，不劫持 `/s/<短码>` 的短链反代。
+  两个面缺失都必须 404（回落 HTML 会让「校验文件不在」伪装成 200，与「内容对不上」无法区分）。
 
 部署后自证（任意能上网的机器）：
 
 ```bash
 NAME='<微信给的文件名，不含 .txt>'
-curl -s "https://app.migaozn.com/${NAME}.txt" | diff - "deploy/swas/wechat-verify/${NAME}.txt" && echo OK
-curl -sI "https://app.migaozn.com/${NAME}.txt" | grep -iE '^HTTP/|^content-type'   # 期望 200 + text/plain
-curl -s -o /dev/null -w '%{http_code}\n' https://app.migaozn.com/__missing__.txt    # 期望 404（不是 200）
+curl -s "https://app.cytda.com/${NAME}.txt" | diff - "deploy/swas/wechat-verify/${NAME}.txt" && echo ROOT-OK
+curl -s "https://app.cytda.com/s/${NAME}.txt" | diff - "deploy/swas/wechat-verify/${NAME}.txt" && echo S-OK
+curl -sI "https://app.cytda.com/${NAME}.txt" | grep -iE '^HTTP/|^content-type'   # 期望 200 + text/plain
+curl -sI "https://app.cytda.com/s/${NAME}.txt" | grep -iE '^HTTP/|^content-type' # 期望 200 + text/plain
+curl -s -o /dev/null -w '%{http_code}\n' https://app.cytda.com/__missing__.txt    # 期望 404（不是 200）
+curl -s -o /dev/null -w '%{http_code}\n' https://app.cytda.com/s/__missing__.txt  # 期望 404（不是短链代理/HTML）
 ```
 
 判据（本地可复算，零网络）：
@@ -208,12 +221,16 @@ cd ../../backend/admin-api
 
 ## 9. 未覆盖（照实登记）
 
-- **用户侧**：微信 appid、上传私钥、后台二维码规则（`https://app.migaozn.com/s/` → `pages/worker/report/index`）、
+- **用户侧**：微信 appid、上传私钥、后台二维码规则（生产 `https://app.cytda.com/s/` 与 `/o/` → `pages/worker/report/index`）、
   规则发布与**审核**、服务器域名白名单 —— 仓库里**没有**也**不该有**这些值。
 - **校验文件的真实文件名 / 内容**：微信生成，用户下载后原样放入；仓库只做承接（判据禁止预置假文件）。
 - **真机扫码**：需要人 + 真微信 + 真纸码（本仓 CI 不跑真机）。
-- **`/o/<短码>`（加工单级二维码）的 A 档规则**：本包只配 `/s/`。`/o/` 的码在浏览器路径下照旧 302 可用；
-  若以后也要直开小程序，需要同款 JSON 面 + 规则（**另一张单**）。
+- **`/o/<短码>`（加工单级二维码）的 A 档规则**：仓库侧**已支持**（`/o/` 的短码原样交给工人扫码端点，
+  不需要 JSON 换 token，见 `resolveScanLanding` 的 `link-qr` 分支）；后台规则**建议与 `/s/` 一起配**
+  （`https://app.cytda.com/o/`），否则 `/o/` 的码在微信里仍走浏览器。判据：
+  `frontend/bmini-app/tests/worker-scanbar.test.tsx` 的 `/o/` 用例 + `report-landing.test.ts`。
+- **小程序内扫码**：全局悬浮「扫一扫」不依赖任何微信后台规则（`Taro.scanCode` + 端内解析），
+  是本次后的**主路径**；A 档只影响「用微信自带扫一扫」这一条外部入口。
 - **多环境 appid**（云测试 / 正式各一个小程序）：未区分，属用户侧配置管理。
 - **`q` 的微信端差异**（不同微信版本对 `q` 的编码形态）：解析侧对百分号 / 中文 / 重复参数都做了容错
   （判据在 `worker-report-wechat-qr.test.tsx`），但**真机读数**仍要 §7 的第 5 步人工确认。

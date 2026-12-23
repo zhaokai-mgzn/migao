@@ -1,13 +1,19 @@
 package com.migao.admin.controller.agent;
 
-// case_ids: OR-016
+// case_ids: OR-001, OR-016
 
 import com.migao.admin.controller.BaseControllerTest;
 import com.migao.admin.dto.OrderDetailResponse;
+import com.migao.admin.dto.OrderFunnelResponse;
+import com.migao.admin.dto.OrderFunnelThresholds;
+import com.migao.admin.dto.OrderSessionStageResponse;
 import com.migao.admin.dto.agent.AgentOrderCreateRequest;
+import com.migao.admin.dto.agent.AgentOrderUpdateRequest;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.service.OrderAgentFacade;
 import com.migao.admin.service.OrderCreationService;
+import com.migao.admin.service.OrderFunnelService;
+import com.migao.admin.service.OrderSessionEventService;
 import com.migao.admin.service.OrderQueryService;
 import com.migao.admin.service.OrderSharedParts;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,12 +27,20 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -64,6 +78,12 @@ class AgentOrderControllerTest extends BaseControllerTest {
     private OrderQueryService orderQueryService;
     @Mock
     private UserMapper userMapper;
+    /** 下单漏斗只读聚合（issue #9692）：GET /funnel */
+    @Mock
+    private OrderFunnelService orderFunnelService;
+    /** 订单会话事件（V230，issue #9710）：建单成功落 created。 */
+    @Mock
+    private OrderSessionEventService orderSessionEventService;
 
     @InjectMocks
     private AgentOrderController controller;
@@ -78,7 +98,7 @@ class AgentOrderControllerTest extends BaseControllerTest {
         OrderDetailResponse detail = new OrderDetailResponse();
         detail.setId("order-1");
         detail.setOrderNo("ORD-1");
-        when(orderCreationService.createOrderForAgent(any(AgentOrderCreateRequest.class), eq(TEST_TENANT_ID), eq(orderSharedParts)))
+        when(orderCreationService.createOrderForAgent(any(AgentOrderCreateRequest.class), eq(TEST_TENANT_ID), eq(orderSharedParts), any()))
                 .thenReturn(detail);
     }
 
@@ -93,8 +113,20 @@ class AgentOrderControllerTest extends BaseControllerTest {
 
         ArgumentCaptor<AgentOrderCreateRequest> captor =
                 ArgumentCaptor.forClass(AgentOrderCreateRequest.class);
-        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts));
+        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts), isNull());
         assertThat(captor.getValue().getClientRequestId()).isEqualTo("req-key-1");
+    }
+
+    @Test
+    @DisplayName("带 X-Source-Session-Id 的建单落 created 事件（V230，issue #9710）")
+    void sourceSessionRecordsCreatedEvent() throws Exception {
+        mockMvc.perform(post(URL)
+                        .header("X-Source-Session-Id", "sess-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(false)))
+                .andExpect(status().isOk());
+
+        verify(orderSessionEventService).record(TEST_TENANT_ID, "sess-1", "created", "ORD-1");
     }
 
     @Test
@@ -107,7 +139,7 @@ class AgentOrderControllerTest extends BaseControllerTest {
 
         ArgumentCaptor<AgentOrderCreateRequest> captor =
                 ArgumentCaptor.forClass(AgentOrderCreateRequest.class);
-        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts));
+        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts), isNull());
         assertThat(captor.getValue().getClientRequestId()).isNull();
     }
 
@@ -121,8 +153,141 @@ class AgentOrderControllerTest extends BaseControllerTest {
 
         ArgumentCaptor<AgentOrderCreateRequest> captor =
                 ArgumentCaptor.forClass(AgentOrderCreateRequest.class);
-        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts));
+        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts), isNull());
         assertThat(captor.getValue().getClientRequestId()).isNull();
+    }
+
+    @Test
+    @DisplayName("请求头 X-Source-Session-Id 透传到服务层（订单↔会话归因，V228）")
+    void sourceSessionHeaderIsPassedIntoService() throws Exception {
+        mockMvc.perform(post(URL)
+                        .header(AgentOrderController.SOURCE_SESSION_HEADER, "sess-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(false)))
+                .andExpect(status().isOk());
+
+        verify(orderCreationService).createOrderForAgent(any(AgentOrderCreateRequest.class), eq(TEST_TENANT_ID),
+                eq(orderSharedParts), eq("sess-1"));
+    }
+
+    @Test
+    @DisplayName("GET /funnel?days=30 返回漏斗读数（issue #9692）")
+    void funnelReturnsStats() throws Exception {
+        when(orderFunnelService.funnel(eq(TEST_TENANT_ID), eq(30)))
+                .thenReturn(OrderFunnelResponse.builder()
+                        .days(30).sessions(100).aiOrders(20).aiPaidOrders(5)
+                        .humanSessions(10).unattributedOrders(70)
+                        .aiOrderRate(0.2).aiPaidRate(0.25).build());
+
+        mockMvc.perform(get(URL + "/funnel").param("days", "30"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.days").value(30))
+                .andExpect(jsonPath("$.data.aiOrders").value(20))
+                .andExpect(jsonPath("$.data.aiOrderRate").value(0.2));
+    }
+
+    @Test
+    @DisplayName("GET /funnel/sessions?days=7 返回每会话阶段（issue #9708）")
+    void funnelSessionsReturnsStages() throws Exception {
+        when(orderFunnelService.sessions(eq(TEST_TENANT_ID), eq(7), isNull()))
+                .thenReturn(List.of(OrderSessionStageResponse.builder()
+                        .sessionId("s-1").stage("paid").orderNo("PO-1").humanHandoff(false).build()));
+
+        mockMvc.perform(get(URL + "/funnel/sessions").param("days", "7"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].sessionId").value("s-1"))
+                .andExpect(jsonPath("$.data[0].stage").value("paid"));
+    }
+
+    @Test
+    @DisplayName("PUT /funnel/gates 保存企业门槛（issue #9700）")
+    void updateFunnelGates() throws Exception {
+        when(orderFunnelService.updateThresholds(eq(TEST_TENANT_ID), any()))
+                .thenReturn(OrderFunnelThresholds.builder()
+                        .sessions(150).aiOrderRate(0.3).aiPaidRate(0.5).enabled(false).build());
+
+        mockMvc.perform(put(URL + "/funnel/gates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessions\":150,\"aiOrderRate\":0.3,\"aiPaidRate\":0.5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sessions").value(150))
+                .andExpect(jsonPath("$.data.aiOrderRate").value(0.3));
+    }
+
+    @Test
+    @DisplayName("PUT /funnel/enabled 开闸/关闸（issue #9702）")
+    void updateFunnelEnabled() throws Exception {
+        when(orderFunnelService.updateEnabled(eq(TEST_TENANT_ID), any()))
+                .thenReturn(OrderFunnelThresholds.builder()
+                        .sessions(100).aiOrderRate(0.2).aiPaidRate(0.4).enabled(true).build());
+
+        mockMvc.perform(put(URL + "/funnel/enabled")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.enabled").value(true));
+    }
+
+    /*
+     * 取消链路落 cancelled 事件（V230，issue #9710 的第二个写点）。
+     *
+     * 判据形状：**事实发生之后**才写（controller 在门面事务返回后调用），且归因只认订单的
+     * `orders.source_session_id`（V228）—— 事件表不接收客户端自报的会话 id，空会话由
+     * `OrderSessionEventService.record` 内部跳过（不阻断取消）。
+     */
+
+    @Test
+    @DisplayName("cancel action ⇒ 落 cancelled 事件（归因由事件服务按订单行解析）")
+    void cancelRecordsCancelledEvent() throws Exception {
+        when(orderAgentFacade.updateOrderForAgent(eq("ORD-1"), any(AgentOrderUpdateRequest.class), eq(TEST_TENANT_ID)))
+                .thenReturn(cancelledDetail());
+
+        mockMvc.perform(patch(URL + "/ORD-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"cancel\",\"cancelReason\":\"客户改主意\"}"))
+                .andExpect(status().isOk());
+
+        verify(orderSessionEventService).recordCancellation(TEST_TENANT_ID, "order-1", "ORD-1");
+    }
+
+    @Test
+    @DisplayName("update_status → cancelled 也是取消链路 ⇒ 同样落 cancelled 事件")
+    void updateStatusToCancelledRecordsEvent() throws Exception {
+        when(orderAgentFacade.updateOrderForAgent(eq("ORD-1"), any(AgentOrderUpdateRequest.class), eq(TEST_TENANT_ID)))
+                .thenReturn(cancelledDetail());
+
+        mockMvc.perform(patch(URL + "/ORD-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"update_status\",\"status\":\"cancelled\"}"))
+                .andExpect(status().isOk());
+
+        verify(orderSessionEventService).recordCancellation(TEST_TENANT_ID, "order-1", "ORD-1");
+    }
+
+    @Test
+    @DisplayName("非取消 action（确认收款）不写 cancelled 事件")
+    void nonCancelActionDoesNotRecordEvent() throws Exception {
+        OrderDetailResponse detail = new OrderDetailResponse();
+        detail.setId("order-1");
+        detail.setOrderNo("ORD-1");
+        detail.setStatus("confirmed");
+        when(orderAgentFacade.updateOrderForAgent(eq("ORD-1"), any(AgentOrderUpdateRequest.class), eq(TEST_TENANT_ID)))
+                .thenReturn(detail);
+
+        mockMvc.perform(patch(URL + "/ORD-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"confirm_payment\"}"))
+                .andExpect(status().isOk());
+
+        verify(orderSessionEventService, never()).recordCancellation(any(), any(), any());
+    }
+
+    private static OrderDetailResponse cancelledDetail() {
+        OrderDetailResponse detail = new OrderDetailResponse();
+        detail.setId("order-1");
+        detail.setOrderNo("ORD-1");
+        detail.setStatus("cancelled");
+        return detail;
     }
 
     /**

@@ -1,4 +1,4 @@
-// case_ids: PR-010, UI-143
+// case_ids: PR-010, UI-143, UI-165
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -172,6 +172,21 @@ describe('ProductsPage', () => {
     expect(screen.queryByText('商品列表')).not.toBeInTheDocument()
   })
 
+  it('页面根与筛选入口保留一屏高度链（#10225）', () => {
+    const { container } = render(<ProductsPage />)
+    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    expect(screen.getByTestId('search-panel-toggle')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('筛选收起摘要只读已提交 URL 条件（#10225）', () => {
+    const sp = getSearchParams()
+    sp.set('skuCode', 'CL-001')
+    sp.set('status', 'on_sale')
+    render(<ProductsPage />)
+    expect(screen.getByTestId('search-panel-summary').textContent).toContain('商品货号：CL-001')
+    expect(screen.getByTestId('search-panel-summary').textContent).toContain('状态：出售中')
+  })
+
   // issue #8036：加载态必须是**表格骨架**（灰底 + 脉冲占位），不再是裸「加载中…」+ 空白表体
   // —— 2026-10-24 真栈截图 08-products-list.png 里那形态会让商家误读成「这个店没有商品」。
   it('加载中：渲染 table-skeleton，且不出现裸「加载中…」文案（#8036）', () => {
@@ -217,6 +232,7 @@ describe('ProductsPage', () => {
 
   it('should show search/filter section when products exist', async () => {
     render(<ProductsPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     await waitFor(() => {
       const searchArea = screen.getByTestId('search-area')
       expect(within(searchArea).getByText('商品标题')).toBeInTheDocument()
@@ -227,6 +243,7 @@ describe('ProductsPage', () => {
 
   it('🔴 「商品ID」筛选整条移除（#5877 用户追加裁定）：搜索区与全页都不再出现它', async () => {
     render(<ProductsPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     await waitFor(() => expect(screen.getByTestId('search-area')).toBeInTheDocument())
     // 搜索区里不再有该筛选项（不是隐藏：label 与 input 都不在 DOM 里）
     const searchArea = screen.getByTestId('search-area')
@@ -239,8 +256,9 @@ describe('ProductsPage', () => {
     expect(within(searchArea).getByText('商品货号')).toBeInTheDocument()
   })
 
-  it('商品货号的 placeholder 是「请输入商品货号」（#5877：修掉从商品ID复制粘贴的残留）', () => {
+  it('商品货号的 placeholder 是「请输入商品货号」（#5877：修掉从商品ID复制粘贴的残留）', async () => {
     render(<ProductsPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     expect(screen.getByPlaceholderText('请输入商品货号')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('请输入商品标题')).toBeInTheDocument()
   })
@@ -283,6 +301,7 @@ describe('ProductsPage', () => {
   it('空态分流（issue #8040）：真没有商品 ⇒ 说清去哪建/导入；筛选下为空 ⇒ 说清换个条件', async () => {
     mockGetProducts.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
     render(<ProductsPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
 
     // ① 真为空：说清去处（新建 / 导入）—— 不再是裸「暂无数据」
     const trulyEmpty = await screen.findByTestId('table-empty')
@@ -330,6 +349,7 @@ describe('ProductsPage', () => {
 
   it('should refetch when status filter changes (immediate)', async () => {
     render(<ProductsPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     await waitFor(() => {
       expect(mockGetProducts).toHaveBeenCalledTimes(1)
     })
@@ -348,6 +368,7 @@ describe('ProductsPage', () => {
 
   it('should reset page to 1 when status filter changes', async () => {
     render(<ProductsPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     await waitFor(() => {
       expect(mockGetProducts).toHaveBeenCalledTimes(1)
     })
@@ -366,6 +387,7 @@ describe('ProductsPage', () => {
 
   it('should refetch when createdFrom date changes (immediate)', async () => {
     render(<ProductsPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     await waitFor(() => {
       expect(mockGetProducts).toHaveBeenCalledTimes(1)
     })
@@ -385,6 +407,7 @@ describe('ProductsPage', () => {
 
   it('should refetch when createdTo date changes (immediate)', async () => {
     render(<ProductsPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     await waitFor(() => {
       expect(mockGetProducts).toHaveBeenCalledTimes(1)
     })
@@ -403,6 +426,7 @@ describe('ProductsPage', () => {
 
   it('should debounce text input changes by 300ms before syncUrl', async () => {
     render(<ProductsPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     await waitFor(() => {
       expect(mockGetProducts).toHaveBeenCalledTimes(1)
     })
@@ -429,6 +453,7 @@ describe('ProductsPage', () => {
 
   it('should keep Enter key search working after onChange debounce', async () => {
     render(<ProductsPage />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
     await waitFor(() => {
       expect(mockGetProducts).toHaveBeenCalledTimes(1)
     })

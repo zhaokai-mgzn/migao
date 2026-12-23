@@ -66,7 +66,7 @@ describe('shouldRedirectToLogin（401 跳转守卫 — 防死循环核心）', (
 })
 
 describe('PUBLIC_ROUTES（公开面单一源，防漏配 / 防顺手放宽）', () => {
-  it('恰好是「首页 + 认证页 + 官网公开页」七项', () => {
+  it('恰好是「首页 + 认证页 + 官网公开页 + 打印页」八项', () => {
     expect([...PUBLIC_ROUTES].sort()).toEqual([
       '/',
       '/about',
@@ -74,6 +74,9 @@ describe('PUBLIC_ROUTES（公开面单一源，防漏配 / 防顺手放宽）', 
       // 官网终端下载页（2026-11-24，issue #9136）：漏了它 ⇒ 匿名访客打开下载页会被弹去登录页（浏览器实测）。
       '/download',
       '/login',
+      // 打印站一次性打印页（2026-12-15，issue #9871）：打印站客户端在隐藏 WebView2 里打开，
+      // 不带登录态，靠 URL 里的一次性 token 换短期 Bearer。
+      '/print',
       '/register',
       '/services',
     ])

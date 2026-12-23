@@ -23,3 +23,4 @@
 #   这两个文件里将来若真的混进真 token，路径豁免会把它一起放过）。
 6fd7a4df40f801191ffe46b71b10ded10d96d3ac:backend/admin-api/src/test/java/com/migao/admin/controller/ClientErrorControllerTest.java:jwt:301
 6fd7a4df40f801191ffe46b71b10ded10d96d3ac:frontend/admin-web/tests/unit/lib/clientErrorReporter.test.ts:jwt:43
+3f1dd3b7e80e35e06d4f1ed860f32dc4f8454cc8:frontend/admin-web/src/components/orders/order-columns.ts:generic-api-key:80

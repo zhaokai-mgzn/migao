@@ -1028,7 +1028,7 @@ cases:
       - "判据 1（Java，会红）：自检命中账号后调 `listServicers`，非空 ⇒ ChannelView.servicerCount = 人数。执行点 = KfChannelAdminServiceTest#verifyReportsServicerCount"
       - "判据 2（Java，会红）：`listServicers` 抛错 ⇒ 自检仍通过且 servicerCount = null（未知 ≠ 0）。执行点 = 同文件#verifyFailsOpenWhenServicerListFails"
       - "判据 3（Java）：list 只对 active 渠道查接待人员，非 active 不发请求。执行点 = 同文件#listIncludesServicerCountForActiveOnly"
-      - "判据 4（前端，会红）：servicerCount>0 ⇒ 渲染告警（人数 + 「发不出消息」+ 企微后台移除指引）；null/0 ⇒ 不渲染。执行点 = WechatKfOnboarding.test.tsx 两条"
+      - "判据 4（前端，会红）：servicerCount>0 ⇒ 只显示「已绑定 N 名接待人员」，**不再**告警「会被接管」（口径已于 #9559 反转）；null/0 的缺失提示与绑定入口见 KF-064。执行点 = WechatKfOnboarding.test.tsx"
     skip_reason: "[backend-contract] 确定性单测（Java mock + jsdom），不进 agent-eval 冒烟"
     merge_log: "2026-12-03 新增（issue #9509）：把「客服账号被绑接待人员 ⇒ 本平台发不出消息」从事后报错变成接入页可见告警；不自动解绑（不可逆动作留给商户）。"
     traces:
@@ -1373,4 +1373,161 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfOutboxSenderTest.java"
         - "frontend/admin-web/tests/unit/pages/human-sessions-v2.test.tsx"
       ci: [pr-check.yml]
+      verifies: []
+
+  - id: KF-060
+    legacy_id: ""
+    title: "微信客服 AI 回复后写入 C 端长期记忆（external_userid 为稳定 user_id）"
+    domains: [kf, chat]
+    tier: normal
+    tags: [kf, memory, xiaobu, long_term]
+    truths_ref: [ai-chat.context-memory]
+    user_inputs:
+      - "顾客说「我喜欢奶油风窗帘，以后都按这个风格推荐」→ AI 回复成功"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "kf_reply_endpoint 成功后 fire-and-forget 调 extract_and_save(tenant_id, user_id=external_userid, session_id, text, reply, agent_type='xiaobu')"
+      - "extract_and_save 直写 user_memories（不等会话关闭；KF 会话结束在 admin-api 不调 ai-agent close，候选无落库时机）"
+      - "无 external_userid / tenant_id / session_id 时跳过，不产生按会话碎的垃圾记忆"
+      - "抽取失败只留 warning，不影响已返回的回复（KF 8s 预算不阻塞）"
+    skip_reason: "[backend-contract] 纯单元测试（tests/test_kf_reply.py），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-05 新增（issue #9675）：微信客服通道写 C 端长期记忆"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_kf_reply.py"
+      ci: [pr-check.yml]
+      verifies: []
+
+  - id: KF-061
+    legacy_id: ""
+    title: "在线接待分诊：人工接待结束后顾客没再说话 ⇒ 同一段会话不再同时挂在「已结束」和「AI 接待中」（issue #9730）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, triage, lane]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "坐席在工作台结束一条企业微信会话；顾客此时还没有再发消息"
+    precondition: "backend-contract：真 PG（一次性 initdb + pg_ctl，PgCluster；CI 注入 MIGAO_REQUIRE_REALDB=1 ⇒ 缺 PG 判红不 skip）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "人工接待结束后顾客没再说话（ended_at 晚于 last_msg_at）⇒ 该段不出现在 /api/admin/kf/sessions/ai（「AI 接待中」）"
+      - "结束后顾客又发消息（last_msg_at 晚于 ended_at）⇒ 该段仍在 AI 段（AI 真接了话，坐席要能只读看）"
+      - "待接待/接待中的人工会话、state=4、段已关（closed_at 非空）⇒ 仍不在 AI 段（#9414/#9541 既有口径不回归）"
+      - "多轮人工接待按「最后一次结束 vs 最后一次顾客消息」比较；租户隔离不变"
+      - "last_msg_at 为空（拿不到真值）⇒ 不隐藏（宁可多显示，不许静默吞掉会话）"
+    skip_reason: "[backend-contract] 真 PG 单测（java-test.sh），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-07 新增（issue #9730）：AI 段补「人工接待结束后无新顾客消息」排除；用户现场报告同一会话同时挂在两段"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/KfAiLaneRealDbTest.java"
+      ci: [pr-check.yml]
+      verifies: []
+
+  - id: KF-062
+    legacy_id: ""
+    title: "在线接待「已结束」段下发真实 endedAt：显示/排序不再拿 createdAt 冒充结束时刻（issue #9731）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, contract, ended]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "坐席打开在线接待工作台的「已结束」段，读一条会话的「结束于 … 前」"
+    precondition: "backend-contract：Mockito（AgentSessionMapper / AgentMessageMapper 等替身），非真库"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "ended 会话：列表行 endedAt == 实体上的 endedAt（= 坐席真正结束的时刻），且 != createdAt"
+      - "waiting / active 会话：列表行 endedAt 为 null（不拿 createdAt / now 冒充；transferred 无写入路径 ⇒ 同样允许 null）"
+      - "列表 DTO 是唯一组装面：前端 sortSessions 与「结束于」的既有 `endedAt ?? createdAt` 兜底不改"
+    skip_reason: "[backend-contract] Java 单测（java-test.sh，XML 读数），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-07 新增（issue #9731）：列表 DTO 补 endedAt 并映射；修前「结束于 … 前」显示的是创建时间"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/AgentSessionServiceTest.java"
+      ci: [pr-check.yml]
+      verifies: []
+
+  - id: KF-063
+    legacy_id: ""
+    title: "在线接待：左栏可拖动拉伸、会话区定高滚动且输入框固定、待接待菜单红色数字提醒（issue #9793）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, ui, layout, badge]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "用户 2026-12-09：左侧会话列表支持左右拉伸；右侧会话框固定高度、框内上下滚动、底部输入框固定（参考钉钉会话页）；有「待接待」时左侧菜单「客户服务」「在线接待」右侧加红色数字，点击待接待列表查看后消失"
+    precondition: "frontend-contract：jsdom + mock agentSessionApi / kfSeatApi / kfAiSessionApi；真实登录截图另跑本地栈（不进入 CI）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "左栏宽度可拖动（指针）/ 键盘 ←→ / 双击恢复默认；夹在 240–560px；宽度落 localStorage，重新进页面恢复"
+      - "会话区高度夹在视口内：布局外壳对本路由用 h-dvh + overflow-hidden（其它页 min-h-screen 不变），中心列与消息区 min-h-0；页面本身不出现纵向滚动，消息区 overflow-y-auto 内部滚动，底部输入框固定（1440×900 / 1280×720 各量一次）"
+      - "角标真值 = 未查看过的 waiting 会话 id 集合（不是裸条数）：已看过的会话不再计数，新来的才点亮；已见集合落 localStorage（上限 500）"
+      - "「客户服务」组标题与「在线接待」叶子项共用同一份未读数；0 不渲染、>99 显示 99+；折叠态叠在图标右上角"
+      - "用户处于「待接待」段即标记已查看（数字消失）；切到接待中 / AI / 已结束段不标记（新 waiting 会重新点亮）"
+      - "工作台页内由页面 5s 列表轮询发布，侧栏不重复轮询；不在工作台页时侧栏按 status=waiting 15s 兜底；无 agent:session 权限不轮询不画"
+    skip_reason: "[frontend-contract] jsdom 渲染判据 + 本地真栈截图，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-09 新增（issue #9793）：左栏拉伸（240–560px、键盘出口、记忆）；待接待红色数字（未查看 id 集合、查看即清零、新会话重新点亮）；会话区定高滚动以真实数据复核（高度链沿用 #9629，失败态/空态口径不变）"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/lib/kf-waiting-badge.test.ts"
+        - "frontend/admin-web/tests/unit/pages/human-sessions-v2.test.tsx"
+        - "frontend/admin-web/tests/unit/components/Sidebar.test.tsx"
+        - "tests/e2e/specs/agent-workspace/human-sessions-fixed-height.spec.ts"
+      ci: [pr-check.yml]
+      verifies: []
+
+  - id: KF-064
+    legacy_id: ""
+    title: "接入页：接待人员是标准步骤（0 人强提示「待接入会话谁也结束不了」+ 选人绑定）"
+    domains: [kf, frontend]
+    tier: edge
+    tags: [kf, onboarding, servicer, rescue, ui]
+    truths_ref: [kf.onboarding]
+    user_inputs:
+      - "商家打开微信客服接入页：渠道已接通，servicerCount = 0 / null / 2"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "0 或读不到（null）⇒ 黄色提示「还没有接待人员……这段会话谁也结束不了」+「选择成员」入口（不谎报已具备）"
+      - "点「选择成员」⇒ `GET /channels/{id}/servicer-candidates`；选人后「确认绑定」⇒ `POST /channels/{id}/servicers`，成功后刷新渠道列表（servicerCount 变 1+）"
+      - "servicerCount>0 ⇒ 只显示「已绑定 N 名接待人员」，**不再**出现「会被企微接走请移除」的旧告警（口径反转 #9559）"
+      - "引导第 4 步文案：「建客服账号 + 绑定 1 名接待人员」，并说明应用托管账号在企微后台改不了接待人员"
+    skip_reason: "[frontend-contract] jsdom 渲染判据（vitest + mock kfApi），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9559）：把「兜底接待人」变成标准接入步骤的 UI 面 —— 0 人强提示、可绑定、口径反转。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/WechatKfOnboarding.test.tsx"
+      ci: [pr-check.yml]
+      verifies: []
+
+  # ── KF-040 日期衰减（issue #9453）────────────────────────────────────────────
+  # 为什么归 kf 域：它由微信客服这条线的一次事故带出来（2026-12-01 五个 KF PR 同时卡死），
+  # 但**判据本身是 CI 基础设施**（台账到期日 / fixture 窗口日期），所以走 backend-contract 分类
+  # （正确判定层在单测，不在 LLM 层）。
+  - id: KF-040
+    legacy_id: ""
+    title: "日期衰减看护 — 台账到期日与 fixture 窗口日期不得「到点自动炸」"
+    domains: [kf]
+    tier: normal
+    tags: [ci, guard, date-decay]
+    truths_ref: [kf.date-decay]
+    user_inputs:
+      - "扫描 .github/**/*.json 的 *_expires / review_by 到期日，以及测试文件里越过命名窗口常量的绝对日期"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "台账到期日：已过期 ⇒ 判红并点名「文件 · 字段=日期（剩 N 天）」；14 天内到期 ⇒ 打印预警但**不阻断**"
+      - "fixture 窗口日期：测试文件声明命名窗口常量（*WINDOW_DAYS*，7≤N≤730）又写绝对日期时，日期距今 > N 天 ⇒ 判红并要求改相对日期"
+      - "红证：造一颗写死日期的炸弹必红、相对日期不误伤、过期台账必红（`test_date_decay_guard.py`）"
+      - "每日看护：`drift-audit.yml` 的 `date-decay` job 跑同一份判定（`date_decay_scan.py` 单一源），写 Step Summary 并在过期时判红"
+    skip_reason: "[backend-contract] 判定层在单测（date_decay_scan.py + test_date_decay_guard.py），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-01 新增（issue #9453）：2026-12-01 一天炸两颗日期雷 —— skip 台账 pending_expires 到期把 main 上所有 PR 拖红；客户价值 fixture 写死 2026-09-01 越过 90 天窗口，伪装成业务聚合 bug"
+    traces:
+      tests:
+        - "tests/unit_ci_workflows/test_date_decay_guard.py"
+        - "tests/unit_ci_workflows/date_decay_scan.py"
+      ci: [drift-audit.yml]
       verifies: []

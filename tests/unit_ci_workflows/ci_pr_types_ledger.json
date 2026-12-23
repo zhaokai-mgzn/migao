@@ -33,7 +33,7 @@
     },
     {
       "file": "worker-h5-tests.yml",
-      "reason": "非 required，但已用**更窄的 `paths`** 按改动面门控（`frontend/worker-h5/**` + 自己的 workflow）⇒ 同 `demo-evidence`：`paths` 已经把面收得比 `types` 更窄。本包**有意不动**它（不在 9 条授权面内）。",
+      "reason": "非 required，但已用**更窄的 `paths`** 按改动面门控（`frontend/bmini-app/report-h5/**` + 自己的 workflow）⇒ 同 `demo-evidence`：`paths` 已经把面收得比 `types` 更窄。本包**有意不动**它（不在 9 条授权面内）。",
       "evidence": "git show origin/main:.github/workflows/worker-h5-tests.yml | sed -n '/^on:/,/^permissions:/p'"
     }
   ],
