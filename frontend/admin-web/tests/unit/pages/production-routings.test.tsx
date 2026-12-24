@@ -663,6 +663,7 @@ const ENGINE_DEFAULT_CALC_CONFIG = {
   default_formula: 'pleat',
   // 🔴 #5030：宽方向的 `side_margin` 已整体退场（用户 2026-09-21 裁定）⇒ 换回**仍在场**的高方向卷边键
   hem_margin: 0.3,
+  join_band_max_gap: 0.06,
   meters_rounding_step: 0.1,
   // 🔴 #5130：两个**企业阈值**（超宽 / 超高判据）；默认 6 / 4，与引擎常量逐值一致
   oversize_width_threshold: 6,

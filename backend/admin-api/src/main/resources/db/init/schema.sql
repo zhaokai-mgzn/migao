@@ -1269,6 +1269,7 @@ CREATE TABLE IF NOT EXISTS craft_calc_configs (
         '{"standard": {"fullness": 2.0, "label": "标准工艺"}, "economy": {"fullness": 1.8, "label": "经济工艺"}}'::jsonb,
     default_formula VARCHAR(16) NOT NULL DEFAULT 'pleat',
     hem_margin NUMERIC(6,3) NOT NULL DEFAULT 0.3,
+    join_band_max_gap NUMERIC(6,3) NOT NULL DEFAULT 0.06,   -- 接高布带阈值（净窗高−门幅，V268 / #10490）
     meters_rounding_step NUMERIC(6,3) NOT NULL DEFAULT 0.1,
     oversize_width_threshold NUMERIC(6,3) NOT NULL DEFAULT 6,
     oversize_height_threshold NUMERIC(6,3) NOT NULL DEFAULT 4,
@@ -1342,6 +1343,9 @@ COMMENT ON COLUMN craft_calc_configs.tiers IS
 COMMENT ON COLUMN craft_calc_configs.default_formula IS
     '兜底用料公式：pleat（韩褶公式＝褶数法，默认）/ fullness（褶倍数公式＝倍数法）。'
     '⚠️ 只是**工艺推导表缺失时的兜底**（韩褶/打孔由 craft 推导），不是恒定生效的默认值。';
+COMMENT ON COLUMN craft_calc_configs.join_band_max_gap IS
+    '接高布带阈值（米；净窗高 − 所选门幅），默认 0.06（V268，issue #10490）；0 允许、负数拒绝。'
+    '只在加工项勾选「接高布带」时参与推导，不改变接宽上限。';
 COMMENT ON COLUMN craft_calc_configs.hem_margin IS
     '高方向**上下卷边**合计（米；脚位+止口），引擎默认 0.3（V110，issue #4976 包 1b）。'
     '护栏：必须 > 0。消费点：定高可行性 / 定宽买高每幅长 / 折数法 / 罗马帘（**几何层**）。'

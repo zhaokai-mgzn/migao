@@ -6,6 +6,7 @@
 - 高度条数固定 1 条 15cm；裁剪片数 `N = ceil(T / D)`；布带另加面料 `N × 0.15` 米，面料米数 = `T + N × 0.15`（进位）；主加工费米数仍为 `T`（用于加工费组合价 × T），不因布带另加米数而多收主加工费。
 - 「接高布带」进入加工费组合键；额外费用走现有「自定义加工费」行：勾选后自动带出名称=接高布带、单位=米、数量=布带另加米数、单价留空可改（也可由商家自定义组合定义）。接高布带不插工序、不派生拼接。
 - 订单详情显示 `接高布带 1 条 15cm · N 片 · 布带 +N×0.15 米`，并分别展示面料米数与加工费米数；水洗唛用料追加 `（布带0.75米）`；报价单 / 销售单 / 加工单 A4 追加 `接高布带: 0.75米` 明细行。
+- 接高布带的触发阈值（净窗高 − 门幅）做成租户级算料口径配置 `join_band_max_gap`（默认 0.06 米，0 允许、负数拒绝），「企业基础设置 → 算料口径」可改；改它只影响接高布带成立与否，不改变接宽上限。
 - 接高（人工自定义高度）不再受 0.1 米上限约束；接宽仍保持 0.1 米上限；接高布带不使用手工接高，也不改写接高字段。
 - 判据：`test_curtain_calc_join_height_unified.py`、`test_curtain_calc_derive_plan.py`、`test_curtain_calc_fabric_plan.py`、`test_craft_calc.py`、`test_door_width_plan_endpoint.py`、`frontend/admin-web/tests/unit/lib/order-create/calc.test.ts`、`craft-calc-request.test.ts`、`craft-display.test.ts`、`wash-label-content.test.ts`、`orders-new-plan.test.tsx`、`ProcessingItemSeedServiceTest`、`NewTenantOnboardingCategoryRealDbTest`；用例 CH-042 / OR-032 / OR-034 / OR-036 / OR-040 / OR-052 / MC-243 / PP-011 / OB-007。
 

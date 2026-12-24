@@ -156,6 +156,24 @@ class TestPriority:
         assert p["meters"] == pytest.approx(6.6 + 0.45)
 
 
+    def test_threshold_is_configurable(self):
+        # 默认 6cm（0.06）：H=2.85、门幅 2.8 ⇒ 净缺口 0.05，走接高布带
+        loose = resolve_fabric_plan(
+            window_height=2.85, fixed_height_meters=6.6,
+            door_widths=[2.8, 3.2], config={"hem_margin": 0.03, "join_band_max_gap": 0.06},
+            join_band_requested=True,
+        )
+        assert loose["door_width"] == 2.8 and loose["join_band_pieces"] is not None
+        # 把算料口径阈值收到 0.04：2.8 不再成立 ⇒ 回到合适门幅 3.2、不接高布带
+        strict = resolve_fabric_plan(
+            window_height=2.85, fixed_height_meters=6.6,
+            door_widths=[2.8, 3.2], config={"hem_margin": 0.03, "join_band_max_gap": 0.04},
+            join_band_requested=True,
+        )
+        assert strict["door_width"] == 3.2
+        assert strict["join_band_pieces"] is None
+
+
 class TestBuildQuoteWiring:
     def test_single_width_within_six_cm_derives_join_band(self):
         q = build_quote(
