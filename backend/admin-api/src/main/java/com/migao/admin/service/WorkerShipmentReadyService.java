@@ -32,8 +32,9 @@ import java.util.Map;
  * <table border="1">
  *   <caption>口径来源</caption>
  *   <tr><th>这一行能不能出现在列表里</th><th>判据出处（唯一一份）</th></tr>
- *   <tr><td>订单处于**可发货状态**（{@code confirmed/producing/packed}）</td>
- *       <td>{@link OrderShipmentService#SHIPPABLE_FROM}（与工人发货端点、商家发货路**同一份**）</td></tr>
+ *   <tr><td>订单处于**可发货状态**（{@code pending/confirmed/producing/packed}）</td>
+ *       <td>{@link OrderShipmentService#SHIPPABLE_FROM}（与工人发货端点、商家发货路**同一份**；
+ *           issue #10458：未付款也可出库）</td></tr>
  *   <tr><td>**本单全部成品件已在库**（套 × 部位全部入库；issue #10071 起不再看工序完工）</td>
  *       <td>{@link FinishedGoodsReadinessService#allPiecesInStock}</td></tr>
  * </table>
@@ -41,10 +42,9 @@ import java.util.Map;
  * 列表行按**订单粒度**（多套仍是一行，不展示各套细节）。
  * 反过来，可见列表里出现一张发不出去的单（或反过来有单可发却不在列表里），都意味着上面两处之一被改了。</p>
  *
- * <h2>为什么**不**包含「无作业单 / 无需报工」的订单</h2>
- * <p>它们的生产**没有可完工的套**（{@code total_sets == 0}），把它算成「全完工」是把
- * 「没有这件事」说成「这件事做完了」—— 本仓最忌的静默错误（同 {@code isCompleted} 的空套口径）。
- * 这类订单走原有发货路径；本列表的语义严格是「**车间把这单的多套都做完了**」。</p>
+ * <h2>不再要求「活跃加工单 / 套数 &gt; 0」</h2>
+ * <p>issue #10458 起出库事实源 = 本单全部成品件在库；加工单已取消、或订单仍待付款时，
+ * 只要成品在库就应出现在待出库列表。{@code total_sets} 仅作为展示读数，不再是否决条件。</p>
  *
  * <h2>边界（如实登记）</h2>
  * <ul>
@@ -52,7 +52,7 @@ import java.util.Map;
  *       {@code scan.truncated}，**截断不静默**（与 {@code ProductionTodoService} 同纪律）。</li>
  *   <li>出库判定只看**本单全部成品件已在库**（{@link FinishedGoodsReadinessService}）；工序是否报满 /
  *       加工单是否 completed 不再影响出库判定（issue #10071）。</li>
- *   <li>不做关键词筛选 / 分页：本租户同时处于 {@code confirmed/producing/packed} 的单量级是「几十」，
+ *   <li>不做关键词筛选 / 分页：本租户同时处于 {@code pending/confirmed/producing/packed} 的单量级是「几十」，
  *       一次全给比翻页更好用（工人现场要的是"今天能发哪些"）；超出扫描上限时按最新在前截断并显式标记。</li>
  * </ul>
  */
@@ -133,8 +133,7 @@ public class WorkerShipmentReadyService {
         List<Map<String, Object>> items = new ArrayList<>();
         List<Order> listed = new ArrayList<>();
         for (Order order : candidates) {
-            Map<String, Object> sets = completion.get(order.getId());
-            if (!allPiecesInStockForOutbound(order, sets,
+            if (!allPiecesInStockForOutbound(order,
                     stockByOrder.getOrDefault(order.getId(), List.of()), tenantId)) {
                 continue;
             }
@@ -145,7 +144,7 @@ public class WorkerShipmentReadyService {
         Map<String, List<OrderItem>> itemsByOrder = loadOrderItemsByOrder(
                 listed.stream().map(Order::getId).toList(), tenantId);
         for (Order order : listed) {
-            items.add(rowView(order, completion.get(order.getId()),
+            items.add(rowView(order, completion.getOrDefault(order.getId(), Map.of()),
                     itemsByOrder.getOrDefault(order.getId(), List.of()),
                     stockByOrder.getOrDefault(order.getId(), List.of())));
         }
@@ -191,7 +190,7 @@ public class WorkerShipmentReadyService {
                 .getOrDefault(orderId, List.of());
         Map<String, Object> row = rowView(order, sets, orderItems, stockRows);
         row.put("completed_sets", sets.get("completed_sets"));
-        row.put("all_pieces_in_stock", allPiecesInStockForOutbound(order, sets, stockRows, tenantId));
+        row.put("all_pieces_in_stock", allPiecesInStockForOutbound(order, stockRows, tenantId));
         row.put("order_sets", orderSetsOf(tenantId, sets, orderItems, stockRows));
         return row;
     }
@@ -326,17 +325,15 @@ public class WorkerShipmentReadyService {
      * 出库判定（issue #10071）：本单全部成品件已完成打包入库（在库）。
      *
      * <p>列表只认这一条路径；工序是否报满 / 加工单是否 completed 不再影响出库判定。
-     * 无套订单（没有可出库的成品件）不走本路径，维持既有边界。</p>
+     * 没有活跃加工单/套数的订单也走本路径（issue #10458）；成品在库是唯一判据。</p>
      */
-    private boolean allPiecesInStockForOutbound(Order order, Map<String, Object> sets,
-                                                List<FinishedGoodsStock> stockRows, Long tenantId) {
-        if (finishedGoodsReadinessService == null || sets == null) {
+    private boolean allPiecesInStockForOutbound(Order order, List<FinishedGoodsStock> stockRows,
+                                                Long tenantId) {
+        if (finishedGoodsReadinessService == null) {
             return false;
         }
-        Object total = sets.get("total_sets");
-        if (!(total instanceof Integer totalCount) || totalCount <= 0) {
-            return false;
-        }
+        // issue #10458：出库唯一事实源 = 本单全部成品件已在库。active PO/套数（sets）不再是否决条件：
+        // 加工单已取消、或订单仍 pending 时，只要成品在库就应可出库。
         return finishedGoodsReadinessService.allPiecesInStock(order, tenantId, stockRows);
     }
 
@@ -394,8 +391,8 @@ public class WorkerShipmentReadyService {
         row.put("logistics_type", order.getLogisticsType());
         row.put("logistics_type_label", logisticsTypeLabel(order.getLogisticsType()));
         row.put("logistics_company", order.getLogisticsCompany());
-        row.put("total_sets", sets.get("total_sets"));
-        row.put("processing_order_no", sets.get("processing_order_no"));
+        row.put("total_sets", totalSetsOf(sets, stockRows));
+        row.put("processing_order_no", sets == null ? null : sets.get("processing_order_no"));
         row.put("remark", order.getRemark());
         // 安装信息（issue #7856）：服务端拼装好的**展示串**（前端只渲染，缺值不印）。
         putIfPresent(row, "curtain_types", joinDistinct(curtainTypesOf(orderItems)));
@@ -403,6 +400,26 @@ public class WorkerShipmentReadyService {
         putIfPresent(row, "install_rooms", joinDistinct(installRoomsOf(orderItems)));
         row.put("finished_curtains", finishedCurtainsOf(stockRows));
         return row;
+    }
+
+    /**
+     * 套数读数：有活跃加工单时取它；没有（如加工单已取消）时从在库成品行按 set_no 去重回读。
+     * 不造数：在库行也没有就仍然 null（前端按「缺值」显示）。
+     */
+    private static Object totalSetsOf(Map<String, Object> sets, List<FinishedGoodsStock> stockRows) {
+        Object total = sets == null ? null : sets.get("total_sets");
+        if (total instanceof Number number && number.intValue() > 0) {
+            return number;
+        }
+        if (stockRows == null || stockRows.isEmpty()) {
+            return total;
+        }
+        long count = stockRows.stream()
+                .filter(stock -> stock != null && stock.getSetNo() != null)
+                .map(FinishedGoodsStock::getSetNo)
+                .distinct()
+                .count();
+        return count > 0 ? (int) count : total;
     }
 
     /**

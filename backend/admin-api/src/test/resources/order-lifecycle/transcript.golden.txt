@@ -79,9 +79,15 @@ CASE 12 shipWithLogistics(noLogistics)
   OUTCOME OK
 CASE 13 variant=13
   OUTCOME ERR BusinessException :: 无效的发货方式: airdrop（只接受 logistics 物流发货 / none 无需物流）
-CASE 14 variant=14
+CASE 14 shipWithLogistics(pending)
   orderMapper.selectById(order-14, Order{id=order-14,tenant=1,no=ORD-order-14,status=pending,total=900.00,actual=900.00,refund=null,user=null})
-  OUTCOME ERR BusinessException :: 仅已确认/生产中/已发货状态可发货，当前状态: pending
+  orderLogisticsMapper.updateShippingDetails(1, order-14, 顺丰, SF1, null, null, null, ->1)
+  orderMapper.selectById(order-14, Order{id=order-14,tenant=1,no=ORD-order-14,status=pending,total=900.00,actual=900.00,refund=null,user=null})
+  orderItemMapper.selectList(Wrapper{}, ->0 items)
+  processingOrderMapper.selectActiveByOrderId(order-14, 1, ->Po{id=po-order-4,no=JG-order-4,status=generated})
+  orderItemMapper.selectList(Wrapper{}, ->0 items)
+  orderMapper.update(<entity>, Wrapper{MPGENVAL1=shipped;MPGENVAL2=@businessClock;}, ->1)
+  OUTCOME OK
 CASE 15 variant=15
   orderMapper.selectById(order-15, Order{id=order-15,tenant=1,no=ORD-order-15,status=confirmed,total=900.00,actual=900.00,refund=null,user=null})
   orderLogisticsMapper.selectByOrderId(order-15, 1, ->0 rows)

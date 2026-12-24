@@ -48,11 +48,8 @@ import static org.mockito.Mockito.when;
  *
  * <h3>这张列表的危险形态（本类逐条钉住）</h3>
  * <ol>
- *   <li><b>半完工单出现在列表里</b> ⇒ 工人会把还差几套的订单发走（客户投诉 / 补发运费）；</li>
- *   <li><b>套都做完但作业单没置完成</b> 的单出现在列表里 ⇒ 点发货被服务端 422 拒，
- *       「看得见却发不出去」比少一行更坏（工人会反复刷新、来问人）；</li>
- *   <li><b>没有套的订单</b>（无作业单 / 无需报工）被算成「全完工」⇒ 把「没有这件事」说成
- *       「这件事做完了」（同 {@code ProcessingSetReadService.isCompleted} 的空套口径）；</li>
+ *   <li><b>半成品在库的订单出现在列表里</b> ⇒ 工人会把还差几套的订单发走（客户投诉 / 补发运费）；</li>
+ *   <li><b>加工单已取消 / 无活跃加工单，但成品已在库</b> 的订单被藏掉（issue #10458 的现场形态）；</li>
  *   <li><b>物流方式缺失被猜成「快递」</b> ⇒ 客户要物流专线（四季安）时按快递发。</li>
  * </ol>
  *
@@ -188,17 +185,42 @@ class WorkerShipmentReadyServiceTest {
     }
 
     @Test
-    @DisplayName("#7761 套数缺键 / 0 套 ⇒ 不进列表（「没有可完工的套」不是「全完工」）")
-    void ordersWithoutSetsAreNotListed() {
+    @DisplayName("🔴 没有活跃加工单/套数（如加工单已取消）但全部成品在库 ⇒ 仍进列表（issue #10458）")
+    void ordersWithoutActiveProcessingOrderAreListedWhenGoodsInStock() {
         givenCandidates(order("o-1", "0901-000084"), order("o-2", "0901-000085"));
         Map<String, Map<String, Object>> completion = new LinkedHashMap<>();
-        completion.put("o-1", sets("JG-1", 0, 0, "completed"));
+        completion.put("o-1", sets("JG-1", 0, 0, "cancelled"));
         // o-2 完全没有活跃加工单 ⇒ setCompletionByOrderIds 里没有它的键
         givenCompletion(completion);
 
         assertThat(items(service.listReadyOrders(TENANT)))
-                .as("无套 / 0 套的订单不得被当成「全完工」")
-                .isEmpty();
+                .as("出库只看成品在库；活跃加工单/套数不再是否决条件")
+                .hasSize(2);
+    }
+
+    @Test
+    @DisplayName("无活跃加工单时套数从在库成品行回读（列表不因加工单已取消显示缺值）")
+    void totalSetsFallsBackToInStockRowsWhenNoActiveProcessingOrder() {
+        givenCandidates(order("o-1", "0901-000084"));
+        givenCompletion(new LinkedHashMap<>());
+        List<FinishedGoodsStock> stockRows = new ArrayList<>(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1).build(),
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("2").setIndex(2).build(),
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("3").setIndex(3).build()));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(stockRows);
+
+        List<Map<String, Object>> rows = items(service.listReadyOrders(TENANT));
+
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.get("total_sets")).isEqualTo(3);
+            assertThat(row.get("processing_order_no")).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("待付款也在可发货状态集合里（issue #10458）")
+    void pendingStatusIsShippable() {
+        assertThat(OrderShipmentService.SHIPPABLE_FROM).contains("pending");
     }
 
     @Test

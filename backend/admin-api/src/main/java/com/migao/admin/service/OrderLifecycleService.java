@@ -673,7 +673,11 @@ public class OrderLifecycleService {
         // 本路多认 shipped：已发货后仅补记/纠正物流（不流转状态），故它是合法的记物流态。
         String status = order.getStatus();
         if (!OrderShipmentService.SHIPPABLE_FROM.contains(status) && !OrderStatusTransitions.SHIPPED.equals(status)) {
-            throw BusinessException.validationError("仅已确认/生产中/已发货状态可发货，当前状态: " + status);
+            throw BusinessException.validationError(String.format(
+                    "当前状态（%s）不可发货：仅 %s 可发货",
+                    OrderStatusTransitions.label(status),
+                    OrderShipmentService.SHIPPABLE_FROM.stream()
+                            .map(OrderStatusTransitions::label).toList()));
         }
         String trimmedTrackingNo = StringUtils.hasText(trackingNo) ? trackingNo.trim() : "";
         String company = StringUtils.hasText(logisticsCompany)
@@ -712,8 +716,9 @@ public class OrderLifecycleService {
 
 
     /**
-     * 发货联动：confirmed/producing 状态的订单在记录物流后原子流转为 shipped。
-     * 已 shipped/completed 保持原状态（仅更新物流）；pending/cancelled 不强制流转。
+     * 发货联动：可发货状态（pending/confirmed/producing/packed）的订单在记录物流后原子流转为 shipped。
+     * 已 shipped/completed 保持原状态（仅更新物流）；cancelled 等不可发货状态不流转。
+     * pending 发货时补扣库存/销量一次（issue #10458）。
      *
      * @return 本次是否**真的**发生了 {@code →shipped} 的流转（issue #6181：调用方据此决定要不要建
      *         发货单 —— 见 {@link OrderService.OrderShipmentOutcome#transitioned()}）。{@code rows == 0}
@@ -726,7 +731,7 @@ public class OrderLifecycleService {
             return false;
         }
         String currentStatus = order.getStatus();
-        if (OrderStatusTransitions.CONFIRMED.equals(currentStatus) || OrderStatusTransitions.PRODUCING.equals(currentStatus)) {
+        if (OrderShipmentService.SHIPPABLE_FROM.contains(currentStatus)) {
             // issue #7165：商家/生产端/agent 发货（无工人身份）⇒ 完成「发货」工序但不计件；再走守卫
             if (documentOperationLinkage != null) {
                 documentOperationLinkage.completeShippingOperations(order, null, order.getTenantId());
@@ -734,6 +739,11 @@ public class OrderLifecycleService {
             // P1 修复（验收复核 #3345）：与 updateOrderStatus 路径同一守卫——含加工项订单
             // 须有 completed 加工单才能发货，防止 agent 发货路径绕过加工环节
             assertProcessingCompletedBeforeShip(order);
+            // issue #10458：未付款也可发货（pending 从未扣过库存/销量，发货时补扣一次）；
+            // packed 只是状态里程碑，不能因为此前只认 confirmed/producing 而永远发不出去。
+            if (OrderStatusTransitions.PENDING.equals(currentStatus)) {
+                orderStockService.deductStockAndIncreaseSales(orderId);
+            }
             int rows = transitionStatusAtomic(orderId, currentStatus, OrderStatusTransitions.SHIPPED, null);
             if (rows == 0) {
                 throw BusinessException.validationError("订单状态已并发变更，请刷新后重试");

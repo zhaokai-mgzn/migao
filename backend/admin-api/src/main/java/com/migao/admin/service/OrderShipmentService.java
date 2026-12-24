@@ -116,8 +116,13 @@ public class OrderShipmentService {
      * <p>🔴 <b>商家/生产发货路共用同一份</b>（issue #6171）：{@link OrderService#shipWithLogistics}
      * 的状态前置此前把这三个字面量抄了一遍 —— 抄两份就会漂移（一条路加了状态、另一条没加），
      * 而两条路都会把订单置 {@code shipped}。现在只有这一份。</p>
+     *
+     * <p><b>issue #10458 追加 {@code pending}</b>：未收款也可发货 —— 出库由订单闭环（发货）控制，
+     * 不再由收款动作控制。未收款订单发货时由本服务/生命周期服务补扣库存与销量一次
+     * （订单生成即占用库存的改造在后续库存阶段接入；在此之前 pending 发货仍需补扣）。</p>
      */
-    public static final List<String> SHIPPABLE_FROM = List.of(OrderStatusTransitions.CONFIRMED, OrderStatusTransitions.PRODUCING, OrderStatusTransitions.PACKED);
+    public static final List<String> SHIPPABLE_FROM = List.of(OrderStatusTransitions.PENDING,
+            OrderStatusTransitions.CONFIRMED, OrderStatusTransitions.PRODUCING, OrderStatusTransitions.PACKED);
 
     /**
      * 物流类型白名单（issue #8071）：{@code express} 快递 / {@code logistics} 物流专线。
@@ -212,6 +217,13 @@ public class OrderShipmentService {
      */
     @Autowired(required = false)
     private FinishedGoodsReadinessService finishedGoodsReadinessService;
+
+    /**
+     * 未付款发货（issue #10458）：pending 订单从未扣过库存/销量，发货时补扣一次。
+     * 字段注入（不扩构造签名）；生产装配一定注入。pending 发货路径若未装配则 fail-closed。
+     */
+    @Autowired(required = false)
+    private OrderStockService orderStockService;
 
     // ══════════════════════════════════════════════════════════════════════════════
     // 拍照识别（**不落库**，与 #5321 的页面快通道同一份内核）
@@ -392,10 +404,14 @@ public class OrderShipmentService {
                 : finishedGoodsReadinessService.finishedCurtainReady(order, tenantId);
         OrderShipGuard.assertProcessingCompletedBeforeShip(
                 orderItemMapper, processingOrderMapper, objectMapper, order, finishedCurtainReady);
+        // issue #10458：未付款（pending）也可发货；pending 从未扣过库存/销量，这里补一次。
+        if (OrderStatusTransitions.PENDING.equals(current)) {
+            deductStockForPendingShipment(order, current);
+        }
 
         OrderShipment shipment = activeShipment(orderId, tenantId)
                 .orElseGet(() -> newShipment(order, sourceOf(body)));
-        // 一步到底（confirmed/producing → shipped）时**补记** packed_at：
+        // 一步到底（pending/confirmed/producing → shipped）时**补记** packed_at：
         // 「发出去的货必然已经被打包过」是物理事实，不补记就会留下"跳过打包"的无痕形态。
         if (shipment.getPackedAt() == null) {
             shipment.setPackedAt(OffsetDateTime.now());
@@ -449,6 +465,18 @@ public class OrderShipmentService {
         // 仓位号用**出库前**的在库行（发货后它们已置 shipped，不再是 in_stock）
         result.put("finished_bins", finishedBins(issued));
         return result;
+    }
+
+    /** pending 发货的库存/销量补扣（issue #10458；库存时点迁到建单占用后此补扣会退场）。 */
+    private void deductStockForPendingShipment(Order order, String currentStatus) {
+        if (!OrderStatusTransitions.PENDING.equals(currentStatus)) {
+            return;
+        }
+        if (orderStockService == null) {
+            throw new IllegalStateException(
+                    "待付款订单发货需要补扣库存/销量，但 OrderStockService 未装配（拒绝静默跳过）");
+        }
+        orderStockService.deductStockAndIncreaseSales(order.getId());
     }
 
     /**
@@ -516,6 +544,10 @@ public class OrderShipmentService {
                 : finishedGoodsReadinessService.finishedCurtainReady(order, tenantId);
         OrderShipGuard.assertProcessingCompletedBeforeShip(
                 orderItemMapper, processingOrderMapper, objectMapper, order, finishedCurtainReady);
+        // issue #10458：未付款（pending）也可整单出库；pending 补扣库存/销量一次。
+        if (OrderStatusTransitions.PENDING.equals(current)) {
+            deductStockForPendingShipment(order, current);
+        }
 
         OffsetDateTime now = businessClock.nowOffset();
         // 加工单收口到「出库完成」终态（未取消的活跃单；0 行 = 无加工单 / 已出库完成，幂等）。

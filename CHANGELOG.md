@@ -1,5 +1,12 @@
 # 变更日志
 
+### 未付款的成品在库订单也可出库；加工单取消不再隐藏待出库单（2026-12-24，issue #10458）
+
+- 待出库单/发货不再以订单已收款或存在活跃加工单为前提：工人端列表与订单出库页只按「当前订单全部成品件已在库」判断；`pending` 订单、加工单已取消/无活跃加工单但成品在库的订单都可见、可出库。
+- 可发货状态集合加入 `pending`（与 `confirmed/producing/packed` 共用一份）；工人 `ship` / `completeOutbound` 与商家/生产/Agent 物流发货均支持。未付款订单发货时按现有口径补扣库存与销量一次（订单生成即占用库存的时点改造在后续库存阶段接入）。
+- 商家/生产物流发货路补齐 `packed → shipped`；`cancelled/completed` 等终态仍拒绝，且拒绝前零写入。
+- 判据：`WorkerShipmentReadyServiceTest`（无活跃单/取消单但成品在库进列表、pending 在可发货集合）、`OrderShipmentServiceTest`（pending 发货与整单出库）、`OrderLifecycleServiceTest`（pending/packed 物流发货）、`WaybillOrderContextServiceTest`、`OrderLifecycleSliceSnapshotTest` / `OrderLifecycleSliceSourceIdentityTest`（具名行为变更）、`MerchantShipmentRouteTest`。
+
 ### 修改订单保留订单明细行身份，以及已进加工单的行不可删除（2026-12-24，issue #10460）
 
 - 改单页把回填到的原 `order_items.id` 随保存载荷带回；服务端带 id 的明细行原地更新（保留订单行身份），不带 id 的行新增，未提交的旧行才软删。既有无 id 客户端仍按原来的「整体替换」兼容处理。
