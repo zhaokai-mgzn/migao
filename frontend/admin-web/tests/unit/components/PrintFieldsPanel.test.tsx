@@ -46,6 +46,40 @@ describe('企业设置 · 打印字段（issue #10475）', () => {
     expect(saved.quotation).toContain('col.code')
   })
 
+  it('默认只给标准/精简两个预设，逐项勾选收进折叠的高级自定义', async () => {
+    mockGet.mockResolvedValue({ data: { data: {} } })
+    mockSave.mockResolvedValue({ data: { data: {} } })
+
+    render(<PrintFieldsPanel />)
+    await waitFor(() => expect(screen.getByTestId('print-field-preset-standard')).toBeTruthy())
+
+    expect(screen.getByTestId('print-field-preset-standard').getAttribute('aria-checked')).toBe('true')
+    const advanced = screen.getByTestId('print-fields-advanced') as HTMLDetailsElement
+    expect(advanced.open).toBe(false)
+
+    screen.getByTestId('print-field-preset-compact').click()
+    await waitFor(() => expect(mockSave).toHaveBeenCalled())
+    const saved = mockSave.mock.calls[0][0] as { quotation: string[] }
+    expect(saved.quotation).toContain('customer')
+    expect(saved.quotation).toContain('col.code')
+    expect(saved.quotation).not.toContain('wash')
+    expect(saved.quotation).not.toContain('manualFee')
+  })
+
+  it('已保存的逐项配置仍回显为自定义，不被预设覆盖', async () => {
+    mockGet.mockResolvedValue({ data: { data: { quotation: ['customer', 'col.code'] } } })
+    mockSave.mockResolvedValue({ data: { data: {} } })
+
+    render(<PrintFieldsPanel />)
+    await waitFor(() => expect(screen.getByTestId('print-field-preset-standard')).toBeTruthy())
+
+    expect(screen.getByTestId('print-field-preset-standard').getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByTestId('print-field-preset-compact').getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText(/当前：自定义/)).toBeTruthy()
+    expect(screen.getByTestId('print-field-quotation-customer')).toBeTruthy()
+    expect(mockSave).not.toHaveBeenCalled()
+  })
+
   it('明细列全关被拦下：不发保存请求', async () => {
     mockGet.mockResolvedValue({ data: { data: { sales: ['customer'] } } })
     mockSave.mockResolvedValue({ data: { data: {} } })

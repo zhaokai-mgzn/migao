@@ -8,12 +8,18 @@ import { printFieldsApi } from '@/lib/api-print-fields'
 import {
   allFieldIds,
   normalizePrintFieldsConfig,
+  presetFieldIds,
+  presetOf,
   PRINT_FIELD_DOC_LABELS,
   PRINT_FIELD_DOCS,
   PRINT_FIELD_GROUP_LABELS,
+  PRINT_FIELD_PRESET_DESCRIPTIONS,
+  PRINT_FIELD_PRESET_LABELS,
+  PRINT_FIELD_PRESETS,
   PRINT_FIELD_SCHEMA,
   type PrintFieldDoc,
   type PrintFieldGroup,
+  type PrintFieldPreset,
   type PrintFieldsConfig,
 } from '@/lib/print-fields'
 import { useRefreshPrintFields } from '@/lib/print-fields-context'
@@ -55,6 +61,8 @@ export default function PrintFieldsPanel() {
     const saved = config[doc]
     return new Set(saved === undefined ? allFieldIds(doc) : saved)
   }, [config, doc])
+
+  const activePreset = useMemo(() => presetOf(doc, config[doc]), [config, doc])
 
   const groups = useMemo(
     () =>
@@ -100,12 +108,16 @@ export default function PrintFieldsPanel() {
     void apply(next)
   }
 
+  const applyPreset = (preset: PrintFieldPreset) => {
+    void apply(new Set(presetFieldIds(doc, preset)))
+  }
+
   return (
     <div className="border-t border-neutral-100 pt-6" data-testid="print-fields-panel">
       <div className="mb-3">
         <h3 className="text-base font-semibold text-neutral-900">打印字段</h3>
         <p className="text-sm text-neutral-500 mt-0.5">
-          勾选每张单据要印在纸上的内容，未勾选的不印（减少纸张与干扰）；默认全部展示，勾选后即时保存。
+          选择每张单据要印多少内容，点选后即时保存；需要逐项取舍时再展开高级自定义。
         </p>
       </div>
 
@@ -138,42 +150,82 @@ export default function PrintFieldsPanel() {
           </Button>
         </div>
       ) : (
-        <div className="space-y-4">
-          {groups.map(({ group, fields }) => (
-            <div key={group}>
-              <div className="text-xs font-medium text-neutral-500 mb-1.5">
-                {PRINT_FIELD_GROUP_LABELS[group]}
-              </div>
-              <div className="flex flex-wrap gap-x-4 gap-y-2">
-                {fields.map((field) => (
-                  <label
-                    key={field.id}
-                    className="inline-flex items-center gap-1.5 text-sm text-neutral-700 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selected.has(field.id)}
-                      disabled={saving}
-                      onChange={(e) => toggle(field.id, e.target.checked)}
-                      data-testid={`print-field-${doc}-${field.id}`}
-                    />
-                    {field.label}
-                  </label>
-                ))}
-              </div>
+        <div className="space-y-3">
+          <div>
+            <div className="text-xs font-medium text-neutral-500 mb-1.5">打印内容</div>
+            <div role="radiogroup" aria-label="打印内容预设" className="grid gap-2 sm:grid-cols-2">
+              {PRINT_FIELD_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  role="radio"
+                  aria-checked={activePreset === preset}
+                  disabled={saving}
+                  onClick={() => applyPreset(preset)}
+                  data-testid={`print-field-preset-${preset}`}
+                  className={
+                    activePreset === preset
+                      ? 'rounded-lg border border-primary-500 bg-primary-50 px-3 py-2 text-left'
+                      : 'rounded-lg border border-neutral-200 px-3 py-2 text-left hover:bg-neutral-50'
+                  }
+                >
+                  <div className="text-sm font-medium text-neutral-900">
+                    {PRINT_FIELD_PRESET_LABELS[preset]}
+                  </div>
+                  <div className="text-xs text-neutral-500 mt-0.5">
+                    {PRINT_FIELD_PRESET_DESCRIPTIONS[preset]}
+                  </div>
+                </button>
+              ))}
             </div>
-          ))}
-          <div className="flex items-center gap-2 pt-1">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={saving}
-              onClick={() => void apply(new Set(allFieldIds(doc)))}
-            >
-              恢复默认（全选）
-            </Button>
-            {saving && <span className="text-xs text-neutral-400">保存中…</span>}
+            <p className="text-xs text-neutral-400 mt-1.5">
+              当前：{activePreset === 'custom' ? `自定义（已选 ${selected.size} 项）` : PRINT_FIELD_PRESET_LABELS[activePreset]}
+            </p>
           </div>
+
+          <details
+            data-testid="print-fields-advanced"
+            className="rounded border border-neutral-200 px-3 py-2"
+          >
+            <summary className="cursor-pointer text-sm text-neutral-700">
+              高级自定义（逐项勾选）
+            </summary>
+            <div className="space-y-4 pt-3">
+              {groups.map(({ group, fields }) => (
+                <div key={group}>
+                  <div className="text-xs font-medium text-neutral-500 mb-1.5">
+                    {PRINT_FIELD_GROUP_LABELS[group]}
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-2">
+                    {fields.map((field) => (
+                      <label
+                        key={field.id}
+                        className="inline-flex items-center gap-1.5 text-sm text-neutral-700 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selected.has(field.id)}
+                          disabled={saving}
+                          onChange={(e) => toggle(field.id, e.target.checked)}
+                          data-testid={`print-field-${doc}-${field.id}`}
+                        />
+                        {field.label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={saving}
+                onClick={() => void apply(new Set(allFieldIds(doc)))}
+              >
+                恢复标准版（全选）
+              </Button>
+            </div>
+          </details>
+          {saving && <span className="text-xs text-neutral-400">保存中…</span>}
         </div>
       )}
     </div>
