@@ -182,9 +182,9 @@ public class QualityCheckService {
                                                String inspectorKind, OffsetDateTime inspectedAt, WorkerIdentity actor,
                                                String setNoArg, boolean recheck, String clientRequestId) {
         String scopedKey = scopedKey(inspectorId, clientRequestId);
-        ClientRequestIdService ids = clientRequestIdService;
-        if (ids != null && !ids.claim(tenantId, scopedKey, ENDPOINT_CREATE)) {
-            return ids.replay(tenantId, scopedKey, Map.class)
+        if (clientRequestIdService != null
+                && !clientRequestIdService.claim(tenantId, scopedKey, ENDPOINT_CREATE)) {
+            return clientRequestIdService.replay(tenantId, scopedKey, Map.class)
                     .orElseThrow(() -> new BusinessException("REQUEST_IN_PROGRESS",
                             "同一 X-Client-Request-Id 的质检请求正在处理中，本次未重复质检",
                             409,
@@ -196,13 +196,13 @@ public class QualityCheckService {
             created = create(tenantId, orderItemId, result, reason, reasonCode, inspectorId, inspectorName,
                     inspectorKind, inspectedAt, actor, setNoArg);
         } catch (RuntimeException e) {
-            if (ids != null) {
-                ids.discard(tenantId, scopedKey);
+            if (clientRequestIdService != null) {
+                clientRequestIdService.discard(tenantId, scopedKey);
             }
             throw e;
         }
-        if (ids != null) {
-            ids.complete(tenantId, scopedKey, created);
+        if (clientRequestIdService != null) {
+            clientRequestIdService.complete(tenantId, scopedKey, created);
         }
         return created;
     }

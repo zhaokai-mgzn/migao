@@ -124,6 +124,16 @@
         "PG-101"
       ],
       "note": "issue #10453 接入：一次提交多套裁剪项，整批占位 / 快照同事务；失败整批回滚（占位随事务回滚），同键重放不二次落账。判据 = ProductionCutBatchServiceTest#replayedRequestDoesNotApplyAgain。"
+    },
+    {
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/QualityCheckService.java",
+      "anchor": "clientRequestIdService.claim(tenantId, scopedKey, ENDPOINT_CREATE)",
+      "surface": "POST /api/worker/quality/inspections（工人端质检写请求，按租户 + 工人 + 端点作用域幂等）",
+      "case_ids": [
+        "PG-082",
+        "PG-099"
+      ],
+      "note": "issue #10328：重试回放首次结果，不新增质检单、不重复联动计件。"
     }
   ],
   "declaring_delegates": [
@@ -173,6 +183,15 @@
       "surface": "整单批量裁剪报工（读头并透传到 ProductionCutBatchService）",
       "case_ids": [
         "PG-101"
+      ]
+    },
+    {
+      "file": "backend/admin-api/src/main/java/com/migao/admin/controller/WorkerQualityController.java",
+      "anchor": "@RequestHeader(value = ClientRequestIdService.HEADER, required = false)",
+      "surface": "POST /api/worker/quality/inspections（读头并透传给 QualityCheckService#createForWorker）",
+      "case_ids": [
+        "PG-082",
+        "PG-099"
       ]
     }
   ],
