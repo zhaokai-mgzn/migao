@@ -7,11 +7,13 @@ import com.migao.admin.entity.FinishedGoodsStock;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.ProcessingOrderSet;
+import com.migao.admin.entity.ProcessingSetPartToken;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.FinishedGoodsStockMapper;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ProcessingOrderSetMapper;
+import com.migao.admin.mapper.ProcessingSetPartTokenMapper;
 import com.migao.admin.service.FinishedGoodsReadinessService;
 import com.migao.admin.service.OrderShipmentService;
 import com.migao.admin.service.ProcessingSetReadService;
@@ -88,6 +90,10 @@ class WorkerShipmentReadyServiceTest {
     @Mock
     private FinishedGoodsReadinessService finishedGoodsReadinessService;
 
+    /** 专属件码（issue #10438/#10480）：套数摘要要按本套应有哪些专属件核对在库。 */
+    @Mock
+    private ProcessingSetPartTokenMapper tokenMapper;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private WorkerShipmentReadyService service;
@@ -102,6 +108,7 @@ class WorkerShipmentReadyServiceTest {
         // 默认：本单全部成品件已在库（各用例按需覆盖为 false 验证「未全部入库不进列表」）。
         lenient().when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
                 .thenReturn(true);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "tokenMapper", tokenMapper);
     }
 
     // ── 夹具 ────────────────────────────────────────────────────────────────
@@ -555,6 +562,55 @@ class WorkerShipmentReadyServiceTest {
                     .containsEntry("piece_kind", FinishedGoodsStock.PIECE_OPTION)
                     .containsEntry("option_name", "余料带回")
                     .containsEntry("in_stock", true));
+        });
+    }
+
+    @Test
+    @DisplayName("#10480 套商品摘要：成品帘在库但余料带回/绑带未入库 ⇒ 该套不能标已入库，并列出缺失专属件")
+    void outboundViewSetSummaryRequiresOptionPiecesInStock() {
+        Order order = order("o-1", "SO-1");
+        when(orderMapper.selectOne(any())).thenReturn(order);
+        givenCompletion(Map.of("o-1", sets("PO-1", 1, 0, "in_processing")));
+        givenOrderItems(OrderItem.builder().id("i1").tenantId(TENANT).orderId("o-1")
+                .productName("蜂巢帘").curtainType("布帘").deleted(0).build());
+        when(processingOrderSetMapper.selectList(any())).thenReturn(List.of(
+                ProcessingOrderSet.builder().id("s1").tenantId(TENANT).processingOrderId("po-PO-1")
+                        .setNo("1").setIndex(1).positionItemIds(List.of("i1")).build()));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").orderItemId("i1")
+                        .setNo("1").setIndex(1).productName("蜂巢帘")
+                        .pieceKind(FinishedGoodsStock.PIECE_PART)
+                        .inboundNo("RK-1").binCode("A-01").status("in_stock").deleted(0).build()));
+        when(tokenMapper.selectByOrderId(TENANT, "o-1")).thenReturn(List.of(
+                ProcessingSetPartToken.builder().id("opt-token-1")
+                        .orderItemId("i1").pieceKind(ProcessingSetPartToken.KIND_OPTION)
+                        .optionName("余料带回").tenantId(TENANT).deleted(0).build(),
+                ProcessingSetPartToken.builder().id("opt-token-2")
+                        .orderItemId("i1").pieceKind(ProcessingSetPartToken.KIND_OPTION)
+                        .optionName("绑带").tenantId(TENANT).deleted(0).build()));
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(false);
+
+        Map<String, Object> view = service.orderOutboundView(TENANT, "o-1");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> orderSets = (List<Map<String, Object>>) view.get("order_sets");
+        assertThat(orderSets).singleElement().satisfies(set -> {
+            assertThat(set).containsEntry("all_in_stock", false);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> products = (List<Map<String, Object>>) set.get("products");
+            assertThat(products).hasSize(3);
+            assertThat(products).anySatisfy(p -> assertThat(p)
+                    .containsEntry("piece_kind", FinishedGoodsStock.PIECE_PART)
+                    .containsEntry("in_stock", true));
+            assertThat(products).anySatisfy(p -> assertThat(p)
+                    .containsEntry("piece_kind", FinishedGoodsStock.PIECE_OPTION)
+                    .containsEntry("option_name", "余料带回")
+                    .containsEntry("in_stock", false));
+            assertThat(products).anySatisfy(p -> assertThat(p)
+                    .containsEntry("piece_kind", FinishedGoodsStock.PIECE_OPTION)
+                    .containsEntry("option_name", "绑带")
+                    .containsEntry("in_stock", false));
         });
     }
 
