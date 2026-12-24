@@ -1,4 +1,4 @@
-// case_ids: MC-201
+// case_ids: MC-201, OR-086
 package com.migao.admin.service;
 
 import org.junit.jupiter.api.DisplayName;
@@ -79,20 +79,28 @@ class OrderLifecycleSliceSourceIdentityTest {
 
     static {
         QUALIFICATIONS.put("void cancelOrder(", Map.of(
-                "batchStock().reverse(", "orderSharedParts.batchStock().reverseForTermination(",
-                // issue #10463：取消改为按标记释放库存占用/回退已确认销量。
+                // issue #10469：批次回补改经终止服务的共用实现（已裁剪行登记报废，不再回补）。
+                "                batchStock().reverse(order.getTenantId(), activePo.getProcessingOrderNo(),\n"
+                        + "                        order.getOrderNo(), \"订单取消，加工单自动作废，回补批次库存\");\n",
+                "                orderTerminationService.reverseBatchForTermination(order, List.of(activePo),\n"
+                        + "                        \"订单取消，加工单自动作废，回补批次库存\");\n",
+                // issue #10484：库存占用释放/销量回退/退款统一收口到终止服务。
                 "        // 已确认/生产中的订单被取消时，恢复库存和销量，并补记退款流水（与 confirmPayment 的 income 对冲）\n"
                         + "        if (OrderStatusTransitions.CONFIRMED.equals(previousStatus) || OrderStatusTransitions.PRODUCING.equals(previousStatus)) {\n"
-                        + "            restoreStockAndDecreaseSales(id);\n",
-                "        // issue #10463：先释放库存占用（已裁剪行不回补），再回退已确认的销量；\n"
-                        + "        // 已收款订单仍补记退款流水（与 confirmPayment 的 income 对冲）。\n"
-                        + "        if (order.getStockReservedAt() != null) {\n"
-                        + "            orderStockService.releaseStockReservation(id);\n"
-                        + "        }\n"
-                        + "        if (order.getSalesConfirmedAt() != null) {\n"
-                        + "            orderStockService.reverseSalesAtTermination(id);\n"
-                        + "        }\n"
-                        + "        if (OrderStatusTransitions.CONFIRMED.equals(previousStatus) || OrderStatusTransitions.PRODUCING.equals(previousStatus)) {\n"));
+                        + "            restoreStockAndDecreaseSales(id);\n"
+                        + "            BigDecimal remainingRefund = effectiveActualAmount(order).subtract(\n"
+                        + "                    order.getRefundAmount() != null ? order.getRefundAmount() : BigDecimal.ZERO);\n"
+                        + "            if (remainingRefund.compareTo(BigDecimal.ZERO) > 0) {\n"
+                        + "                recordFinanceTransaction(order, remainingRefund, \"refund\", \"订单取消退款\");\n"
+                        + "            }\n"
+                        + "        }\n",
+                "        // issue #10484：库存/销量/退款与作废共用同一终止实现。\n"
+                        + "        orderTerminationService.settle(order, previousStatus, \"订单取消退款\");\n",
+                // issue #10484：终止前置闸门（已发货/有成品在库 ⇒ 409）。
+                "\n        // 加工单联动（issue #3340）：未发加工 → 自动作废加工单；已发加工及以上 → 拦截，须先处理加工单\n",
+                "        // issue #10484：终止前置闸门（已发货/已完成或仍有成品在库 ⇒ 409，零写入）\n"
+                        + "        orderTerminationService.assertReversible(order, order.getTenantId(), \"取消\");\n\n"
+                        + "        // 加工单联动（issue #3340）：未发加工 → 自动作废加工单；已发加工及以上 → 拦截，须先处理加工单\n"));
         QUALIFICATIONS.put("void updateOrderStatus(", Map.of(
                 "cancelOrder(id, null);", "cancelOrder(id, null, orderSharedParts);",
                 // issue #10463：发货时确认销量（库存占用已在建单/确认时完成）。
@@ -294,7 +302,7 @@ class OrderLifecycleSliceSourceIdentityTest {
                 .isFalse();
 
         // ③ 撤掉具名限定（把新载体改回基线的原形态）
-        String unqualified = carrier.replace("orderSharedParts.batchStock().reverseForTermination(", "batchStock().reverse(");
+        String unqualified = carrier.replace("orderTerminationService.reverseBatchForTermination(", "batchStock().reverse(");
         assertThat(unqualified).as("注入必须真的生效").isNotEqualTo(carrier);
         assertThat(bodyMatches(baseline, facade, unqualified, decl))
                 .as("具名限定被撤掉 ⇒ 方法体与基线不再「只差白名单里的那一处」⇒ 必须判假")

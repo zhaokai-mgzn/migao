@@ -4,6 +4,7 @@ import com.migao.admin.dto.*;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.ProductSku;
 import com.migao.admin.mapper.FinanceTransactionMapper;
+import com.migao.admin.mapper.FinishedGoodsStockMapper;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderLogisticsMapper;
 import com.migao.admin.mapper.OrderMapper;
@@ -303,6 +304,13 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
     private OrderLifecycleService orderLifecycleService;
 
     /**
+     * 成品在库读面（issue #10484）：只给测试切片里就地构造的终止服务做终止前置检查；
+     * Spring 装配下 OrderLifecycleService/OrderVoidService 直接注入真实 OrderTerminationService。
+     */
+    @Autowired(required = false)
+    private FinishedGoodsStockMapper finishedGoodsStockMapper;
+
+    /**
      * 取生命周期服务：Spring 装配下 = 上面的 bean；**直接 new / {@code @InjectMocks} 的既有单测**
      * 没有该 bean ⇒ 用本类已装配的协作者就地构造一个（同一份 Mapper / 服务 / 时钟实例，
      * 并把测试改写过的可选协作者一并带过去）⇒ 行为与拆分前逐字一致。
@@ -317,7 +325,9 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
         if (service == null) {
             service = new OrderLifecycleService(orderMapper, orderItemMapper, orderLogisticsMapper,
                     processingOrderMapper, objectMapper, notificationService, userService,
-                    stockService(), feeSupport(), businessClock, approvalService);
+                    stockService(), feeSupport(), businessClock, approvalService,
+                    new OrderTerminationService(stockService(), feeSupport(), stockBatchConsumptionService,
+                            finishedGoodsStockMapper));
             service.adoptOptionalCollaborators(poolChangeNotifier, documentOperationLinkage);
             this.orderLifecycleService = service;
         }
