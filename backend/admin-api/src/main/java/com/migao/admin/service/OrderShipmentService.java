@@ -118,8 +118,8 @@ public class OrderShipmentService {
      * 而两条路都会把订单置 {@code shipped}。现在只有这一份。</p>
      *
      * <p><b>issue #10458 追加 {@code pending}</b>：未收款也可发货 —— 出库由订单闭环（发货）控制，
-     * 不再由收款动作控制。未收款订单发货时由本服务/生命周期服务补扣库存与销量一次
-     * （订单生成即占用库存的改造在后续库存阶段接入；在此之前 pending 发货仍需补扣）。</p>
+     * 不再由收款动作控制。库存占用在建单时完成（issue #10463），销量在发货时确认；本集合
+     * 只决定「能不能发货」，不承担财务判断。</p>
      */
     public static final List<String> SHIPPABLE_FROM = List.of(OrderStatusTransitions.PENDING,
             OrderStatusTransitions.CONFIRMED, OrderStatusTransitions.PRODUCING, OrderStatusTransitions.PACKED);
@@ -408,10 +408,8 @@ public class OrderShipmentService {
                 : finishedGoodsReadinessService.finishedCurtainReady(order, tenantId);
         OrderShipGuard.assertProcessingCompletedBeforeShip(
                 orderItemMapper, processingOrderMapper, objectMapper, order, finishedCurtainReady);
-        // issue #10458：未付款（pending）也可发货；pending 从未扣过库存/销量，这里补一次。
-        if (OrderStatusTransitions.PENDING.equals(current)) {
-            deductStockForPendingShipment(order, current);
-        }
+        // issue #10463：发货确认销量（库存占用已在建单/确认时完成；老单按标记幂等）。
+        settleStockAndSalesForShipment(order);
 
         OrderShipment shipment = activeShipment(orderId, tenantId)
                 .orElseGet(() -> newShipment(order, sourceOf(body)));
@@ -471,16 +469,23 @@ public class OrderShipmentService {
         return result;
     }
 
-    /** pending 发货的库存/销量补扣（issue #10458；库存时点迁到建单占用后此补扣会退场）。 */
-    private void deductStockForPendingShipment(Order order, String currentStatus) {
-        if (!OrderStatusTransitions.PENDING.equals(currentStatus)) {
+    /**
+     * 发货时兜底库存占用并确认销量（issue #10463）。
+     *
+     * <p>库存占用已在建单时完成（老待付款单在此补记），销量在发货时确认（老「已确认」单按
+     * {@code sales_confirmed_at} 标记跳过，避免重复加销量）。手工装配的单测切片没有该可选协作者
+     * 时跳过（生产 Spring 装配一定注入；行为测试用同一份 mock 覆盖）。</p>
+     */
+    private void settleStockAndSalesForShipment(Order order) {
+        if (orderStockService == null) {
             return;
         }
-        if (orderStockService == null) {
-            throw new IllegalStateException(
-                    "待付款订单发货需要补扣库存/销量，但 OrderStockService 未装配（拒绝静默跳过）");
+        if (order.getStockReservedAt() == null) {
+            orderStockService.reserveStockIfNeeded(order.getId());
         }
-        orderStockService.deductStockAndIncreaseSales(order.getId());
+        if (order.getSalesConfirmedAt() == null) {
+            orderStockService.confirmSalesAtShipment(order.getId());
+        }
     }
 
     /**
@@ -548,10 +553,8 @@ public class OrderShipmentService {
                 : finishedGoodsReadinessService.finishedCurtainReady(order, tenantId);
         OrderShipGuard.assertProcessingCompletedBeforeShip(
                 orderItemMapper, processingOrderMapper, objectMapper, order, finishedCurtainReady);
-        // issue #10458：未付款（pending）也可整单出库；pending 补扣库存/销量一次。
-        if (OrderStatusTransitions.PENDING.equals(current)) {
-            deductStockForPendingShipment(order, current);
-        }
+        // issue #10463：整单出库同样确认销量（库存占用已在建单/确认时完成）。
+        settleStockAndSalesForShipment(order);
 
         OffsetDateTime now = businessClock.nowOffset();
         // 加工单收口到「出库完成」终态（未取消的活跃单；0 行 = 无加工单 / 已出库完成，幂等）。

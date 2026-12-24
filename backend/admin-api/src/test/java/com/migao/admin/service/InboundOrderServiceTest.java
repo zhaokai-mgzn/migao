@@ -219,6 +219,18 @@ class InboundOrderServiceTest {
     private InboundOrder lastInsertedOrder;
     private List<InboundOrderItem> lastInsertedLines = List.of();
 
+    @Test
+    @DisplayName("#10468 预生成默认批次号：PC-yyMMdd-NNN、逐号不重复、数量越界显式拒绝")
+    void previewBatchNosGeneratesDefaults() {
+        List<String> nos = service.previewBatchNos(2, TENANT);
+        assertThat(nos).hasSize(2).doesNotHaveDuplicates();
+        assertThat(nos).allMatch(no -> no.matches("PC-\\d{6}-\\d{3,4}"));
+
+        assertThatThrownBy(() -> service.previewBatchNos(0, TENANT))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("1~100");
+    }
+
     // ============================================================ 工具
 
     private static ProductSku sku(long id, String productId, int stock, BigDecimal avgCost) {
@@ -358,6 +370,54 @@ class InboundOrderServiceTest {
             assertThatThrownBy(() -> service.create(req, TENANT, "op"))
                     .isInstanceOf(BusinessException.class)
                     .hasMessageContaining("至少要有 1 行明细");
+            verify(inboundOrderMapper, never()).insertIgnoreInboundNoConflict(any(InboundOrder.class));
+        }
+
+        @Test
+        @DisplayName("#10468 建单带 batchNo ⇒ 原样落明细行（旧 ERP 批次号）/ 留空为 null")
+        void createStoresProvidedBatchNo() {
+            when(productMapper.selectById("prod-1")).thenReturn(new Product());
+            when(productSkuMapper.selectList(any(LambdaQueryWrapper.class)))
+                    .thenReturn(List.of(sku(11L, "prod-1", 5, null)));
+            when(inboundOrderMapper.selectOne(any(LambdaQueryWrapper.class)))
+                    .thenAnswer(inv -> lastInsertedOrder);
+            when(inboundOrderItemMapper.selectList(any(LambdaQueryWrapper.class)))
+                    .thenAnswer(inv -> lastInsertedLines);
+
+            InboundOrderCreateRequest.Item withNo = item("prod-1", 11L, 30, "12.50");
+            withNo.setBatchNo("OLD-ERP-0001");
+            service.create(request(withNo), TENANT, "op");
+            ArgumentCaptor<InboundOrderItem> cap = ArgumentCaptor.forClass(InboundOrderItem.class);
+            verify(inboundOrderItemMapper).insert(cap.capture());
+            assertThat(cap.getValue().getBatchNo()).isEqualTo("OLD-ERP-0001");
+
+            InboundOrderCreateRequest.Item auto = item("prod-1", 11L, 30, "12.50");
+            service.create(request(auto), TENANT, "op");
+            ArgumentCaptor<InboundOrderItem> autoCap = ArgumentCaptor.forClass(InboundOrderItem.class);
+            verify(inboundOrderItemMapper, times(2)).insert(autoCap.capture());
+            assertThat(autoCap.getValue().getBatchNo()).isNull();
+        }
+
+        @Test
+        @DisplayName("#10468 同单两行填同一批次号 / 批次号超 32 字符 ⇒ 校验阶段显式拒绝（零写入）")
+        void rejectsDuplicateOrTooLongBatchNo() {
+            when(productMapper.selectById("prod-1")).thenReturn(new Product());
+            when(productSkuMapper.selectList(any(LambdaQueryWrapper.class)))
+                    .thenReturn(List.of(sku(11L, "prod-1", 0, null)));
+            InboundOrderCreateRequest.Item a = item("prod-1", 11L, 1, null);
+            a.setBatchNo("OLD-ERP-0001");
+            InboundOrderCreateRequest.Item b = item("prod-1", 12L, 1, null);
+            b.setBatchNo("OLD-ERP-0001");
+            assertThatThrownBy(() -> service.create(request(a, b), TENANT, "op"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("重复")
+                    .hasMessageContaining("一个批次号只能用于一个明细行");
+
+            InboundOrderCreateRequest.Item tooLong = item("prod-1", 11L, 1, null);
+            tooLong.setBatchNo("X".repeat(33));
+            assertThatThrownBy(() -> service.create(request(tooLong), TENANT, "op"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("最多 32 个字符");
             verify(inboundOrderMapper, never()).insertIgnoreInboundNoConflict(any(InboundOrder.class));
         }
     }
@@ -597,6 +657,55 @@ class InboundOrderServiceTest {
             org.mockito.InOrder inOrder = inOrder(inboundOrderMapper, productSkuMapper);
             inOrder.verify(inboundOrderMapper).markPosted(anyString(), anyLong(), any(), any());
             inOrder.verify(productSkuMapper).receiveStock(anyLong(), any(), any(), anyString(), any());
+        }
+
+        @Test
+        @DisplayName("#10468 过账：明细行带 batchNo（旧 ERP 批次号）⇒ 原样落批次行/回写/加库存，不生成 PC 号")
+        void postUsesProvidedBatchNo() {
+            InboundOrder order = draftOrder();
+            InboundOrderItem l = line(100L, 11L);
+            l.setBatchNo("OLD-ERP-0001");
+            when(inboundOrderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
+            when(inboundOrderItemMapper.selectList(any(LambdaQueryWrapper.class)))
+                    .thenReturn(List.of(l))
+                    .thenReturn(List.of(l));
+            when(productSkuMapper.selectById(11L)).thenReturn(sku(11L, "prod-1", 5, null));
+            when(productSkuMapper.receiveStock(eq(11L), eq(new BigDecimal("30")), any(), anyString(), any()))
+                    .thenReturn(java.util.Map.of("beforeQuantity", new BigDecimal("5"),
+                            "afterQuantity", new BigDecimal("35")));
+
+            service.post("RK-20260923-0001", TENANT, "op");
+
+            ArgumentCaptor<StockBatch> batchCap = ArgumentCaptor.forClass(StockBatch.class);
+            verify(stockBatchMapper).update(batchCap.capture());
+            assertThat(batchCap.getValue().getBatchNo()).isEqualTo("OLD-ERP-0001");
+            ArgumentCaptor<String> receiveCap = ArgumentCaptor.forClass(String.class);
+            verify(productSkuMapper).receiveStock(eq(11L), eq(new BigDecimal("30")), any(), receiveCap.capture(), any());
+            assertThat(receiveCap.getValue()).isEqualTo("OLD-ERP-0001");
+            ArgumentCaptor<InboundOrderItem> patchCap = ArgumentCaptor.forClass(InboundOrderItem.class);
+            verify(inboundOrderItemMapper).updateById(patchCap.capture());
+            assertThat(patchCap.getValue().getBatchNo()).isEqualTo("OLD-ERP-0001");
+        }
+
+        @Test
+        @DisplayName("#10468 过账：商家填的批次号已被占用 ⇒ 显式 409，不静默换号、不加库存")
+        void postRejectsOccupiedProvidedBatchNo() {
+            batchNosTaken.add("OLD-ERP-0001");
+            InboundOrder order = draftOrder();
+            InboundOrderItem l = line(100L, 11L);
+            l.setBatchNo("OLD-ERP-0001");
+            when(inboundOrderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
+            when(inboundOrderItemMapper.selectList(any(LambdaQueryWrapper.class)))
+                    .thenReturn(List.of(l))
+                    .thenReturn(List.of(l));
+            when(productSkuMapper.selectById(11L)).thenReturn(sku(11L, "prod-1", 5, null));
+
+            assertThatThrownBy(() -> service.post("RK-20260923-0001", TENANT, "op"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("已被占用")
+                    .hasMessageContaining("OLD-ERP-0001");
+            verify(productSkuMapper, never()).receiveStock(anyLong(), any(), any(), anyString(), any());
+            verify(inboundOrderItemMapper, never()).updateById(any(InboundOrderItem.class));
         }
 
         @Test

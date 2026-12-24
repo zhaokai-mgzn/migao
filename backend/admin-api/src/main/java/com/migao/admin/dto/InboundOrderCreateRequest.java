@@ -94,6 +94,15 @@ public class InboundOrderCreateRequest {
         private String dyeLot;
 
         /**
+         * 批次号（可空；issue #10468）：留空 ⇒ 过账时按 {@code PC-yyMMdd-NNN} **默认生成**；
+         * 填了 ⇒ 该行直接使用本值（可以是旧 ERP 批次号，格式不限 `PC-*`）。
+         *
+         * <p>最多 32 个字符（列宽 VARCHAR(32)）；同租户内批次号唯一（冲突在过账时显式 409，
+         * 不静默换号）；同一张单的多行不得填同一个批次号。</p>
+         */
+        private String batchNo;
+
+        /**
          * 旧系统批次号（可空，外部事实；V118 / issue #5153）—— **只在期初建账
          * （{@code source=opening}）时可填**，采购收货填了会被拒。
          *

@@ -193,6 +193,11 @@ public class OrderEntityWriteService {
                     active.getProcessingOrderNo()));
         }
         List<OrderItem> existingItems = loadOrderItems(order.getId(), tenantId);
+        // issue #10463：已裁剪的材料不可回库，订单内容不再允许改动（改地址也请在拆单/新单流程处理）
+        if (existingItems.stream().anyMatch(item -> item != null && item.getMaterialConsumedAt() != null)) {
+            throw BusinessException.validationError("订单已有材料裁剪，不能再修改订单内容；如需变更请新建订单");
+        }
+        boolean stockReserved = order.getStockReservedAt() != null;
         Set<String> existingItemIds = existingItems.stream()
                 .map(OrderItem::getId)
                 .filter(StringUtils::hasText)
@@ -229,11 +234,6 @@ public class OrderEntityWriteService {
         // ② 订单状态闸门（唯一实现点 = OrderStatusTransitions；待付款，或加工单仍是初始化态）
         OrderStatusTransitions.assertContentEditable(previousStatus,
                 active == null ? null : active.getStatus());
-        // 已确认/生产中/已打包已扣过库存与销量 ⇒ 保存时对称回补 + 重扣；待付款未扣过 ⇒ 只校验
-        boolean stockApplied = OrderStatusTransitions.CONFIRMED.equals(previousStatus)
-                || OrderStatusTransitions.PRODUCING.equals(previousStatus)
-                || OrderStatusTransitions.PACKED.equals(previousStatus);
-
         // ③ 新明细：服务端闸门 → 加工费取价 → 总额重算（**不信客户端任何金额**）
         List<OrderCreateRequest.OrderItemRequest> items = toCreateItems(request.getItems());
         orderSharedParts.assertItemAmountsValid(items);
@@ -264,10 +264,10 @@ public class OrderEntityWriteService {
                     totalAmount, discountAmount, expected, actualAmount));
         }
 
-        // ⑤ 库存：已扣过的先按旧明细回补（供新明细校验拿到完整余量），再按新明细校验；
-        //    pending 未扣过 ⇒ 只校验"改完还买得起"（既有行为）。
-        if (stockApplied) {
-            orderSharedParts.restoreStockAndDecreaseSales(order.getId());
+        // ⑤ 库存（issue #10463）：已占用的先释放旧明细（未裁剪），供新明细校验拿到完整余量；
+        //    保存后再按新明细重新占用。未占用的老待付款单只校验、不改库存。
+        if (stockReserved) {
+            orderSharedParts.releaseStockReservation(order.getId());
         }
         orderSharedParts.validateStockSufficientForItems(draftItems(items), "修改订单");
 
@@ -345,9 +345,9 @@ public class OrderEntityWriteService {
                     .eq(OrderItem::getOrderId, order.getId())
                     .in(OrderItem::getId, removedItemIds));
         }
-        // ⑨ 已扣过库存/销量的订单：按新明细重新扣减（与确认付款同一套口径；回补已在 ⑤ 完成）
-        if (stockApplied) {
-            orderSharedParts.deductStockAndIncreaseSales(order.getId());
+        // ⑨ 已占用库存的订单：按新明细重新占用（销量只在发货确认，不在改单时动作）
+        if (stockReserved) {
+            orderSharedParts.reserveStockAtCreation(order.getId());
         }
 
         recordContentEditAudit(order, before,

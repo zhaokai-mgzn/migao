@@ -11,7 +11,7 @@
 //   ② 建单：勾 SKU ⇒ 一行 = 一个批次 ⇒ 提交 payload **逐字段**不变（PR-037）；
 //   ③ 数值语义：数量「大于 0 且最多 1 位小数」（PR-046 / PR-048 / UI-055）；
 //   ④ 期初建账单条录入：来源=opening ⇒ 旧系统批次号列 + 0.5 米尾料可提交（PR-062）；
-//   ⑤ 批次号「看得见」：明细列在草稿态恒为「过账后生成」（**草稿不发号**，生成时机不变，UI-074）；
+//   ⑤ 批次号默认生成且可修改（issue #10468）：勾选 SKU 后带出服务端预生成的默认批次号，可改成旧 ERP 批次号；
 //   ⑥ 「单据信息」版式收口（issue #5912）：入库日期 = **标准尺寸**的原生 date 控件且**默认当天**（本地日）、
 //      备注 = **多行文本域** —— 这条**取代** #5871「日期跨 2 列」的口径（跨列正是控件被拉伸的成因）。
 //
@@ -20,6 +20,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 const mockCreate = vi.fn()
+// #10468：新增入库单页的默认批次号预生成（只预检不占号）
+const mockNextBatchNos = vi.fn()
 const mockGetProducts = vi.fn()
 const mockGetProduct = vi.fn()
 // #7799：仓库下拉的数据源（`warehouseApi.list()` ⇒ `Warehouse[]`）
@@ -52,6 +54,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api', () => ({
   inboundOrderApi: {
     create: (...a: unknown[]) => mockCreate(...a),
+    nextBatchNos: (...a: unknown[]) => mockNextBatchNos(...a),
   },
   productApi: {
     getProducts: (...a: unknown[]) => mockGetProducts(...a),
@@ -97,8 +100,17 @@ const ACTIVE_SUPPLIER = { id: 'sup-1', name: '柯桥××布行', status: 'active
 const INACTIVE_SUPPLIER = { id: 'sup-2', name: '已停用布行', status: 'inactive', type: 'material' }
 const PROCESSOR_SUPPLIER = { id: 'sup-3', name: '外发加工厂', status: 'active', type: 'processor' }
 
+let batchNoSeq = 0
+
 beforeEach(() => {
   vi.clearAllMocks()
+  // #10468：每个用例从 0001 起按调用次数发默认批次号（与真实服务端同形）
+  batchNoSeq = 0
+  mockNextBatchNos.mockImplementation(() =>
+    Promise.resolve({
+      data: { data: [`PC-261224-${String(++batchNoSeq).padStart(3, '0')}`] },
+    }),
+  )
   mockWarehouseList.mockResolvedValue({
     data: { data: [MATERIAL_WAREHOUSE, STORE_WAREHOUSE, FINISHED_WAREHOUSE] },
   })
@@ -136,11 +148,15 @@ async function openWithLine() {
   fireEvent.change(screen.getByPlaceholderText('商品名称 / 货号'), { target: { value: '遮光' } })
   fireEvent.click(await screen.findByRole('button', { name: /遮光窗帘布/ }))
   fireEvent.click(await screen.findByRole('checkbox'))
+  // #10468：等服务端预生成的默认批次号落到输入框里，避免依赖微任务时序
+  const batch = (await screen.findByLabelText(/批次号$/)) as HTMLInputElement
+  await waitFor(() => expect(batch.value).toMatch(/^PC-\d{6}-\d{3,4}$/))
   return {
     rolls: (await screen.findByLabelText(/卷数$/)) as HTMLInputElement,
     qty: (await screen.findByLabelText(/入库米数（米）$/)) as HTMLInputElement,
     cost: screen.getByLabelText(/单价$/) as HTMLInputElement,
     roll: screen.getByLabelText(/卷长$/) as HTMLInputElement,
+    batch,
   }
 }
 
@@ -250,6 +266,7 @@ describe('建单：一行 = 一个批次，payload 逐字段（PR-037）', () =>
         quantity: 30,
         unitCost: 12.5,
         dyeLot: 'G-2026-0912',
+        batchNo: 'PC-261224-001',
         legacyBatchNo: null,
         rollLengthM: null,
         rollCount: null,
@@ -319,20 +336,30 @@ describe('建单：一行 = 一个批次，payload 逐字段（PR-037）', () =>
   })
 })
 
-describe('批次号「看得见」（UI-074）—— 生成时机**不变**：草稿不发号', () => {
-  it('明细表有「批次号」列，且草稿态逐行显示「过账后生成」（不是空白、不是假号）', async () => {
+describe('批次号默认生成且可修改（issue #10468；UI-074 / PR-037 改判）', () => {
+  it('明细表「批次号」列是输入框：勾选 SKU 后带出服务端预生成的默认号，并随行提交', async () => {
+    mockCreate.mockResolvedValue({ data: { data: createdOrder } })
     render(<NewInboundOrderPage />)
-    await openWithLine()
+    const { batch } = await openWithLine()
 
-    const table = screen.getByRole('table')
-    expect(table).toBeInTheDocument()
-    const header = table.querySelector('thead')!
-    expect(header.textContent).toContain('批次号')
-    // 列头在、行里也得有值：草稿未过账 ⇒ 「过账后生成」
-    // （批次号 PC-yyMMdd-NNN 由服务端在**过账**时逐行生成，草稿阶段不得凭空造号）
-    expect(table.querySelector('tbody')!.textContent).toContain('过账后生成')
-    // 不许出现「像批次号但不是」的东西（前端不生成号段）
-    expect(table.querySelector('tbody')!.textContent).not.toMatch(/PC-\d{8}-\d{4}/)
+    expect(screen.getByText('批次号')).toBeInTheDocument()
+    expect(batch.value).toBe('PC-261224-001')
+    fireEvent.click(screen.getByRole('button', { name: '确认入库' }))
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+    expect(mockCreate.mock.calls[0][0].items[0].batchNo).toBe('PC-261224-001')
+  })
+
+  it('批次号可改成旧 ERP 批次号（非 PC 号段）并随行提交', async () => {
+    mockCreate.mockResolvedValue({ data: { data: createdOrder } })
+    render(<NewInboundOrderPage />)
+    const { batch } = await openWithLine()
+
+    fireEvent.change(batch, { target: { value: 'OLD-ERP-2024-0001' } })
+    fireEvent.click(screen.getByRole('button', { name: '确认入库' }))
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+    expect(mockCreate.mock.calls[0][0].items[0].batchNo).toBe('OLD-ERP-2024-0001')
   })
 })
 
@@ -354,6 +381,7 @@ describe('入库数量：1 位小数（PR-046，issue #5063）', () => {
       quantity: 60.5,
       unitCost: null,
       dyeLot: null,
+      batchNo: 'PC-261224-001',
       legacyBatchNo: null,
       rollLengthM: null,
       rollCount: null,
@@ -449,6 +477,7 @@ describe('期初建账单条录入（PR-062，V118 / issue #5153）', () => {
         quantity: 0.5,
         unitCost: null,
         dyeLot: null,
+        batchNo: 'PC-261224-001',
         legacyBatchNo: 'OLD-2024-0001',
         rollLengthM: null,
         rollCount: null,

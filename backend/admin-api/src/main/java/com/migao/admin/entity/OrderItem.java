@@ -151,6 +151,12 @@ public class OrderItem {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal rollLengthM;
 
+    /**
+     * 材料裁剪时刻（列 {@code order_items.material_consumed_at}，V261 / issue #10463）。
+     * 裁剪/精裁报工后写入；非 NULL 的行在取消/作废时不回补 SKU 库存。不由改单整行更新触碰。
+     */
+    private OffsetDateTime materialConsumedAt;
+
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;
 

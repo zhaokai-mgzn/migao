@@ -225,6 +225,8 @@ public class OrderLifecycleService {
                 documentOperationLinkage.completeShippingOperations(order, null, order.getTenantId());
             }
             assertProcessingCompletedBeforeShip(order);
+            // issue #10463：发货确认销量（库存占用已在建单/确认时完成；老数据按标记幂等）
+            settleShipmentStockAndSales(order);
         }
 
         // 统一走带库存/销量副作用的路径，避免与 confirmPayment/cancelOrder 逻辑不一致
@@ -326,17 +328,15 @@ public class OrderLifecycleService {
             throw BusinessException.notFound("订单");
         }
 
-        // 前置库存校验：库存不足直接拒绝确认支付
-        validateStockSufficient(order);
+        // issue #10463：库存已在建单时占用；老待付款单在确认收款时补记占用（新单 no-op）。
+        // 收款只记财务：不再扣库存、不再增加销量（销量在发货确认）。
+        orderStockService.reserveStockIfNeeded(id);
 
-        // 原子状态流转：仅 pending → confirmed，防止并发重复扣减库存
+        // 原子状态流转：仅 pending → confirmed（待付款 → 已确认收款）
         int rows = transitionStatusAtomic(id, OrderStatusTransitions.PENDING, OrderStatusTransitions.CONFIRMED, null);
         if (rows == 0) {
             throw BusinessException.validationError("只有待确认状态的订单可以确认支付，订单状态可能已变更");
         }
-
-        // 扣减库存 + 增加销量
-        deductStockAndIncreaseSales(id);
 
         // 登记资金流水（收款）——失败不影响订单主流程
         Order freshOrder = orderMapper.selectById(id);
@@ -464,9 +464,15 @@ public class OrderLifecycleService {
             throw BusinessException.validationError("订单状态已并发变更，请刷新后重试");
         }
 
-        // 已确认/生产中的订单被取消时，恢复库存和销量，并补记退款流水（与 confirmPayment 的 income 对冲）
+        // issue #10463：先释放库存占用（已裁剪行不回补），再回退已确认的销量；
+        // 已收款订单仍补记退款流水（与 confirmPayment 的 income 对冲）。
+        if (order.getStockReservedAt() != null) {
+            orderStockService.releaseStockReservation(id);
+        }
+        if (order.getSalesConfirmedAt() != null) {
+            orderStockService.reverseSalesAtTermination(id);
+        }
         if (OrderStatusTransitions.CONFIRMED.equals(previousStatus) || OrderStatusTransitions.PRODUCING.equals(previousStatus)) {
-            restoreStockAndDecreaseSales(id);
             BigDecimal remainingRefund = effectiveActualAmount(order).subtract(
                     order.getRefundAmount() != null ? order.getRefundAmount() : BigDecimal.ZERO);
             if (remainingRefund.compareTo(BigDecimal.ZERO) > 0) {
@@ -715,6 +721,16 @@ public class OrderLifecycleService {
     }
 
 
+    /** 发货时兜底库存占用并确认销量（issue #10463；幂等，老数据按标记跳过）。 */
+    private void settleShipmentStockAndSales(Order order) {
+        if (order.getStockReservedAt() == null) {
+            orderStockService.reserveStockIfNeeded(order.getId());
+        }
+        if (order.getSalesConfirmedAt() == null) {
+            orderStockService.confirmSalesAtShipment(order.getId());
+        }
+    }
+
     /**
      * 发货联动：可发货状态（pending/confirmed/producing/packed）的订单在记录物流后原子流转为 shipped。
      * 已 shipped/completed 保持原状态（仅更新物流）；cancelled 等不可发货状态不流转。
@@ -739,11 +755,9 @@ public class OrderLifecycleService {
             // P1 修复（验收复核 #3345）：与 updateOrderStatus 路径同一守卫——含加工项订单
             // 须有 completed 加工单才能发货，防止 agent 发货路径绕过加工环节
             assertProcessingCompletedBeforeShip(order);
-            // issue #10458：未付款也可发货（pending 从未扣过库存/销量，发货时补扣一次）；
-            // packed 只是状态里程碑，不能因为此前只认 confirmed/producing 而永远发不出去。
-            if (OrderStatusTransitions.PENDING.equals(currentStatus)) {
-                orderStockService.deductStockAndIncreaseSales(orderId);
-            }
+            // issue #10463：发货确认销量（老单按标记幂等）；库存占用已在建单/确认时完成。
+            // issue #10458：pending/packed 同样是可发货状态，不能因为旧白名单而永远发不出去。
+            settleShipmentStockAndSales(order);
             int rows = transitionStatusAtomic(orderId, currentStatus, OrderStatusTransitions.SHIPPED, null);
             if (rows == 0) {
                 throw BusinessException.validationError("订单状态已并发变更，请刷新后重试");

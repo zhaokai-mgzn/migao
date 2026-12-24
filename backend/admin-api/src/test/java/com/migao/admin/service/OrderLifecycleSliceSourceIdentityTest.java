@@ -79,9 +79,46 @@ class OrderLifecycleSliceSourceIdentityTest {
 
     static {
         QUALIFICATIONS.put("void cancelOrder(", Map.of(
-                "batchStock().reverse(", "orderSharedParts.batchStock().reverse("));
+                "batchStock().reverse(", "orderSharedParts.batchStock().reverse(",
+                // issue #10463：取消改为按标记释放库存占用/回退已确认销量。
+                "        // 已确认/生产中的订单被取消时，恢复库存和销量，并补记退款流水（与 confirmPayment 的 income 对冲）\n"
+                        + "        if (OrderStatusTransitions.CONFIRMED.equals(previousStatus) || OrderStatusTransitions.PRODUCING.equals(previousStatus)) {\n"
+                        + "            restoreStockAndDecreaseSales(id);\n",
+                "        // issue #10463：先释放库存占用（已裁剪行不回补），再回退已确认的销量；\n"
+                        + "        // 已收款订单仍补记退款流水（与 confirmPayment 的 income 对冲）。\n"
+                        + "        if (order.getStockReservedAt() != null) {\n"
+                        + "            orderStockService.releaseStockReservation(id);\n"
+                        + "        }\n"
+                        + "        if (order.getSalesConfirmedAt() != null) {\n"
+                        + "            orderStockService.reverseSalesAtTermination(id);\n"
+                        + "        }\n"
+                        + "        if (OrderStatusTransitions.CONFIRMED.equals(previousStatus) || OrderStatusTransitions.PRODUCING.equals(previousStatus)) {\n"));
         QUALIFICATIONS.put("void updateOrderStatus(", Map.of(
-                "cancelOrder(id, null);", "cancelOrder(id, null, orderSharedParts);"));
+                "cancelOrder(id, null);", "cancelOrder(id, null, orderSharedParts);",
+                // issue #10463：发货时确认销量（库存占用已在建单/确认时完成）。
+                "            assertProcessingCompletedBeforeShip(order);\n        }",
+                "            assertProcessingCompletedBeforeShip(order);\n"
+                        + "            // issue #10463：发货确认销量（库存占用已在建单/确认时完成；老数据按标记幂等）\n"
+                        + "            settleShipmentStockAndSales(order);\n        }"));
+        // issue #10463：确认收款只补记库存占用（兼容老待付款单），销量在发货时确认。
+        QUALIFICATIONS.put("void confirmPayment(", Map.of(
+                "        // 前置库存校验：库存不足直接拒绝确认支付\n"
+                        + "        validateStockSufficient(order);\n\n"
+                        + "        // 原子状态流转：仅 pending → confirmed，防止并发重复扣减库存\n"
+                        + "        int rows = transitionStatusAtomic(id, OrderStatusTransitions.PENDING, OrderStatusTransitions.CONFIRMED, null);\n"
+                        + "        if (rows == 0) {\n"
+                        + "            throw BusinessException.validationError(\"只有待确认状态的订单可以确认支付，订单状态可能已变更\");\n"
+                        + "        }\n\n"
+                        + "        // 扣减库存 + 增加销量\n"
+                        + "        deductStockAndIncreaseSales(id);\n",
+                "        // issue #10463：库存已在建单时占用；老待付款单在确认收款时补记占用（新单 no-op）。\n"
+                        + "        // 收款只记财务：不再扣库存、不再增加销量（销量在发货确认）。\n"
+                        + "        orderStockService.reserveStockIfNeeded(id);\n\n"
+                        + "        // 原子状态流转：仅 pending → confirmed（待付款 → 已确认收款）\n"
+                        + "        int rows = transitionStatusAtomic(id, OrderStatusTransitions.PENDING, OrderStatusTransitions.CONFIRMED, null);\n"
+                        + "        if (rows == 0) {\n"
+                        + "            throw BusinessException.validationError(\"只有待确认状态的订单可以确认支付，订单状态可能已变更\");\n"
+                        + "        }\n"));
         QUALIFICATIONS.put("shipWithLogistics(String orderId, String trackingNo, String logisticsCompany,",
                 Map.of("new OrderShipmentOutcome(result, transitioned);",
                         "new OrderService.OrderShipmentOutcome(result, transitioned);",
@@ -99,11 +136,9 @@ class OrderLifecycleSliceSourceIdentityTest {
                         "            assertProcessingCompletedBeforeShip(order);\n"
                                 + "            int rows = transitionStatusAtomic(orderId, currentStatus, OrderStatusTransitions.SHIPPED, null);",
                         "            assertProcessingCompletedBeforeShip(order);\n"
-                                + "            // issue #10458：未付款也可发货（pending 从未扣过库存/销量，发货时补扣一次）；\n"
-                                + "            // packed 只是状态里程碑，不能因为此前只认 confirmed/producing 而永远发不出去。\n"
-                                + "            if (OrderStatusTransitions.PENDING.equals(currentStatus)) {\n"
-                                + "                orderStockService.deductStockAndIncreaseSales(orderId);\n"
-                                + "            }\n"
+                                + "            // issue #10463：发货确认销量（老单按标记幂等）；库存占用已在建单/确认时完成。\n"
+                                + "            // issue #10458：pending/packed 同样是可发货状态，不能因为旧白名单而永远发不出去。\n"
+                                + "            settleShipmentStockAndSales(order);\n"
                                 + "            int rows = transitionStatusAtomic(orderId, currentStatus, OrderStatusTransitions.SHIPPED, null);"));
         // issue #10027：退款前必须先消费一条管理员审批（破坏性动作的第二道闸）。
         // 这是**行为变更**，不是搬运改写 ⇒ 具名登记旧行 ← 新块；方法体其余部分仍逐字节相同。
@@ -247,8 +282,9 @@ class OrderLifecycleSliceSourceIdentityTest {
         //   🔴 锚点 = **类声明**，不是某个具体方法的签名：issue #8681 第六批把门面的 cancelOrder 转发删掉之后，
         //   按方法签名定位的注入会**静默失配**（replace 不命中）⇒ 把「注入没生效」误读成「判据没牙」。
         //   类声明不会随某个入口退休而消失，且注入后门面里确实多出一份实现 ⇒ 断言仍具判别力。
-        String bodyInCarrier = methodBody(carrier, decl);
-        String baselineForm = bodyInCarrier.replace("orderSharedParts.batchStock().reverse(", "batchStock().reverse(");
+        // issue #10463：载体方法体已按行为变更（具名限定）改写 ⇒ 注入「基线形态」才是门面残留判据
+        // 真正要抓的东西（把旧实现搬回门面 = 两份口径）。
+        String baselineForm = methodBody(baseline, decl);
         String launderedFacade = facade.replace("public class OrderService extends ServiceImpl<OrderMapper, Order> {",
                 "public class OrderService extends ServiceImpl<OrderMapper, Order> {\n" + baselineForm);
         assertThat(launderedFacade).as("注入必须真的生效").isNotEqualTo(facade);

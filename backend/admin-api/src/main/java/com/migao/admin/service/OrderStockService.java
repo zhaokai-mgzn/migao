@@ -10,13 +10,17 @@ import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ProductMapper;
 import com.migao.admin.mapper.ProductSkuMapper;
+import com.migao.admin.time.BusinessClock;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +54,10 @@ public class OrderStockService {
     private final ProductMapper productMapper;
     private final ProductSkuMapper productSkuMapper;
     private final StockLedgerService stockLedgerService;
+
+    /** 库存/销量时点标记的唯一时间源（V261 / issue #10463）；测试切片用默认业务时钟。 */
+    @Autowired(required = false)
+    private BusinessClock businessClock = new BusinessClock();
 
     /**
      * 校验订单明细对应的 SKU 库存是否充足（按 processingInfo 匹配 SKU，判据见 {@link #matchSkuId}）。
@@ -123,6 +131,219 @@ public class OrderStockService {
                         String.format("商品「%s」库存不足：需要 %s 米，当前仅剩 %s 米，请先补货后再%s",
                                 item.getProductName() != null ? item.getProductName() : skuId,
                                 needed.toPlainString(), stock.toPlainString(), actionLabel));
+            }
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // 库存时点解耦（V261 / issue #10463）：建单占用 / 发货确认销量 / 裁剪后不回补
+    // ══════════════════════════════════════════════════════════════════════
+
+    /**
+     * 建单占用库存（issue #10463）：只扣 SKU 库存，不发销量；`stock_reserved_at` 为空才执行（幂等）。
+     *
+     * <p>与确认收款彻底解耦：收款（{@link OrderLifecycleService#confirmPayment}）不再扣库存。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    void reserveStockAtCreation(String orderId) {
+        reserveStock(orderId, "下单", "订单创建占用库存");
+    }
+
+    /**
+     * 确认收款 / 发货前补记库存占用（老待付款单兼容；新单建单已占用则 no-op）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    void reserveStockIfNeeded(String orderId) {
+        reserveStock(orderId, "发货", "订单发货前补记库存占用");
+    }
+
+    private void reserveStock(String orderId, String actionLabel, String note) {
+        Order order = orderMapper.selectById(orderId);
+        if (order == null) {
+            return;
+        }
+        if (order.getStockReservedAt() != null) {
+            return;
+        }
+        // 先 CAS 占用标记（事务内失败会一并回滚），并发调用只放行一个
+        OffsetDateTime now = businessClock.nowOffset();
+        int marked = orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                .eq(Order::getId, orderId)
+                .isNull(Order::getStockReservedAt)
+                .set(Order::getStockReservedAt, now));
+        if (marked == 0) {
+            return;
+        }
+        order.setStockReservedAt(now);
+        List<OrderItem> items = orderItemMapper.selectList(
+                new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, orderId));
+        if (items == null) {
+            return;
+        }
+        for (OrderItem item : items) {
+            holdSkuStock(item, order, actionLabel, note);
+        }
+    }
+
+    /**
+     * 发货确认销量（issue #10463）：只加销量，不动库存；`sales_confirmed_at` 为空才执行（幂等）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    void confirmSalesAtShipment(String orderId) {
+        Order order = orderMapper.selectById(orderId);
+        if (order == null || order.getSalesConfirmedAt() != null) {
+            return;
+        }
+        OffsetDateTime now = businessClock.nowOffset();
+        int marked = orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                .eq(Order::getId, orderId)
+                .isNull(Order::getSalesConfirmedAt)
+                .set(Order::getSalesConfirmedAt, now));
+        if (marked == 0) {
+            return;
+        }
+        if (order != null) {
+            order.setSalesConfirmedAt(now);
+        }
+        List<OrderItem> items = orderItemMapper.selectList(
+                new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, orderId));
+        if (items != null) {
+            adjustSalesOnly(items, true);
+        }
+    }
+
+    /**
+     * 释放库存占用（issue #10463）：只回补尚未裁剪的 SKU 库存；已裁剪行不回补。
+     * `stock_reserved_at` 有值才执行（幂等）；销量不在本方法处理。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    void releaseStockReservation(String orderId) {
+        Order order = orderMapper.selectById(orderId);
+        if (order == null || order.getStockReservedAt() == null) {
+            return;
+        }
+        int cleared = orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                .eq(Order::getId, orderId)
+                .isNotNull(Order::getStockReservedAt)
+                .set(Order::getStockReservedAt, null));
+        if (cleared == 0) {
+            return;
+        }
+        order.setStockReservedAt(null);
+        List<OrderItem> items = orderItemMapper.selectList(
+                new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, orderId));
+        if (items == null) {
+            return;
+        }
+        for (OrderItem item : items) {
+            if (item != null && item.getMaterialConsumedAt() == null) {
+                releaseHeldSkuStock(item, order, "订单终止释放库存占用（未裁剪）");
+            }
+        }
+    }
+
+    /**
+     * 订单终止时回退已经确认的销量（issue #10463）；`sales_confirmed_at` 有值才执行（幂等）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    void reverseSalesAtTermination(String orderId) {
+        Order order = orderMapper.selectById(orderId);
+        if (order == null || order.getSalesConfirmedAt() == null) {
+            return;
+        }
+        int cleared = orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                .eq(Order::getId, orderId)
+                .isNotNull(Order::getSalesConfirmedAt)
+                .set(Order::getSalesConfirmedAt, null));
+        if (cleared == 0) {
+            return;
+        }
+        if (order != null) {
+            order.setSalesConfirmedAt(null);
+        }
+        List<OrderItem> items = orderItemMapper.selectList(
+                new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, orderId));
+        if (items != null) {
+            adjustSalesOnly(items, false);
+        }
+    }
+
+    /** 与订单门面共用同一个业务时钟（issue #10463）：时点标记的时间可复算（快照判据）。 */
+    void useBusinessClock(BusinessClock clock) {
+        if (clock != null) {
+            this.businessClock = clock;
+        }
+    }
+
+    /** 某个订单是否已有材料裁剪（issue #10463）：取消/作废的库存回补与内容编辑要看它。 */
+    boolean hasConsumedMaterial(String orderId) {
+        List<OrderItem> items = orderItemMapper.selectList(
+                new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, orderId));
+        return items != null && items.stream().anyMatch(item -> item != null && item.getMaterialConsumedAt() != null);
+    }
+
+    /** 扣减 SKU 但**不**增加销量（建单占用）；库存台账仍按原子 RETURNING 落账。 */
+    private void holdSkuStock(OrderItem item, Order order, String actionLabel, String note) {
+        Long skuId = matchSkuId(item, actionLabel);
+        if (skuId == null || item.getQuantity() == null) {
+            return;
+        }
+        BigDecimal deductQty = StockQuantity.toStockScaleByCeiling(item.getQuantity());
+        StockChange change = StockChange.from(productSkuMapper.deductStock(skuId, deductQty, order.getTenantId()));
+        if (change == null) {
+            throw BusinessException.validationError(
+                    String.format("商品「%s」库存不足：需要 %s 米，当前库存已被并发订单占用，请先补货后再%s",
+                            item.getProductName() != null ? item.getProductName() : skuId,
+                            deductQty.toPlainString(), actionLabel));
+        }
+        recordAtomicStockChange(StockLedger.REASON_ORDER, order, item.getProductId(), skuId, change, note);
+    }
+
+    /** 回补 SKU 但**不**减少销量（未裁剪行释放占用）；台账仍按原子 RETURNING 落账。 */
+    private void releaseHeldSkuStock(OrderItem item, Order order, String note) {
+        Long skuId = matchSkuId(item, "取消回补");
+        if (skuId == null || item.getQuantity() == null) {
+            return;
+        }
+        StockChange change = restoreStockForLedger(skuId, item);
+        if (change != null) {
+            recordAtomicStockChange(StockLedger.REASON_ORDER, order, item.getProductId(), skuId, change, note);
+        }
+    }
+
+    /**
+     * 只调整销量（商品级 + SKU 级），不碰库存（issue #10463：发货确认 / 终止回退）。
+     */
+    private void adjustSalesOnly(List<OrderItem> items, boolean increase) {
+        Map<String, BigDecimal> productQtyMap = new java.util.HashMap<>();
+        Map<String, BigDecimal> productAmountMap = new java.util.HashMap<>();
+        for (OrderItem item : items) {
+            if (item == null) {
+                continue;
+            }
+            if (item.getProductId() != null) {
+                BigDecimal qty = item.getQuantity() != null ? item.getQuantity() : BigDecimal.ZERO;
+                BigDecimal amount = item.getSubtotal() != null ? item.getSubtotal() : BigDecimal.ZERO;
+                productQtyMap.merge(item.getProductId(), qty, BigDecimal::add);
+                productAmountMap.merge(item.getProductId(), amount, BigDecimal::add);
+            }
+            Long skuId = matchSkuId(item, increase ? "发货确认销量" : "订单终止回退销量");
+            if (skuId != null && item.getQuantity() != null) {
+                BigDecimal qty = StockQuantity.toStockScaleByCeiling(item.getQuantity());
+                if (increase) {
+                    productSkuMapper.increaseSalesCount(skuId, qty);
+                } else {
+                    productSkuMapper.decreaseSalesCount(skuId, qty);
+                }
+            }
+        }
+        for (Map.Entry<String, BigDecimal> entry : productQtyMap.entrySet()) {
+            BigDecimal totalQty = StockQuantity.toStockScaleByCeiling(entry.getValue());
+            BigDecimal totalAmount = productAmountMap.getOrDefault(entry.getKey(), BigDecimal.ZERO);
+            if (increase) {
+                productMapper.increaseSales(entry.getKey(), totalQty, totalAmount);
+            } else {
+                productMapper.decreaseSales(entry.getKey(), totalQty, totalAmount);
             }
         }
     }
