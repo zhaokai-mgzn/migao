@@ -173,8 +173,8 @@ public class QualityCheckService {
      * <p>🔴 claim 必须先于待复检门禁：首次「记返工」成功后，这一件的最新判定就是 rework；
      * 若重试先走门禁会被 409 挡住，而幂等要的是回放首次成功结果。</p>
      *
-     * <p>整笔在同一事务内：校验/落库失败时占位随之回滚（并显式 discard），同键可用新输入重试；
-     * 落库成功但快照写失败时也不得释放占位（宁可 fail-closed，由陈旧占位回收自愈）。</p>
+     * <p>整笔在同一事务内：校验 / 落库 / 写快照任一失败都会整体回滚（并显式 discard），
+     * 同键可安全重试；不会出现「质检单已落库但占位被释放」导致重复落单的窗口。</p>
      */
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public Map<String, Object> createForWorker(Long tenantId, String orderItemId, String result, String reason,
