@@ -1,4 +1,4 @@
-// case_ids: PR-079
+// case_ids: PR-079, OR-084
 //
 // PR-079（issue #5177）：订单详情页上的**加急 / 到货日改单控件**（`OrderUrgencyPanel`）。
 //
@@ -50,7 +50,7 @@ const order = (over: Partial<Order> = {}): Order =>
     ...over,
   }) as Order
 
-const dateInput = () => screen.getByLabelText('要求到货日') as HTMLInputElement
+const dateInput = () => screen.getByLabelText('交付日期') as HTMLInputElement
 /** 加急开关 = `role="switch"` 的按钮 ⇒ 状态读 `aria-checked`（不是 `checked`） */
 const urgentSwitch = () => screen.getByLabelText('加急')
 const isUrgentOn = () => urgentSwitch().getAttribute('aria-checked') === 'true'

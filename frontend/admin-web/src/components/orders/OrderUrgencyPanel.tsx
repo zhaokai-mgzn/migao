@@ -62,7 +62,7 @@ export default function OrderUrgencyPanel({
       toast.success('生产标记已更新')
       onChanged()
     } catch (e) {
-      toastRequestError(e, '更新加急 / 到货日失败')
+      toastRequestError(e, '更新加急 / 交付日期失败')
     } finally {
       setSaving(false)
     }
@@ -75,7 +75,7 @@ export default function OrderUrgencyPanel({
       <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-1.5 text-sm font-medium text-neutral-900">
             <Zap className="w-4 h-4 text-neutral-500" />
-            加急 / 到货日
+            加急 / 交付日期
           </div>
           {/* 徽标 = 库里的事实（服务端值），不是本地草稿 */}
           <span data-testid="order-urgency-badge">
@@ -141,7 +141,7 @@ export default function OrderUrgencyPanel({
               htmlFor="order-required-delivery-date"
               className="block text-sm text-neutral-600 mb-1"
             >
-              要求到货日
+              交付日期
             </label>
             <input
               type="date"

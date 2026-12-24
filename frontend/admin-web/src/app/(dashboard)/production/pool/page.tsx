@@ -499,7 +499,7 @@ export default function ProductionPoolPage() {
                               <th className="text-right px-3 py-2 font-medium whitespace-nowrap">需求米数</th>
                               <th className="text-right px-3 py-2 font-medium whitespace-nowrap">等待时长</th>
                               <th className="text-left px-3 py-2 font-medium whitespace-nowrap">加急标记</th>
-                              <th className="text-left px-3 py-2 font-medium whitespace-nowrap">到货日</th>
+                              <th className="text-left px-3 py-2 font-medium whitespace-nowrap">交付日期</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -693,7 +693,7 @@ export default function ProductionPoolPage() {
                         </th>
                         <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">等待时长</th>
                         <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">标记</th>
-                        <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">到货日</th>
+                        <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">交付日期</th>
                         {/* 右缘冻结（issue #6717）：宽表里「操作」列不得落到默认视口外 */}
                         <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-2.5 text-right font-medium whitespace-nowrap">操作</th>
                       </tr>

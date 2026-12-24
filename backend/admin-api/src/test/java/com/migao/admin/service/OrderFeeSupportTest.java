@@ -1,4 +1,4 @@
-// case_ids: MC-199
+// case_ids: MC-199, OR-084
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -99,6 +99,23 @@ class OrderFeeSupportTest {
         verify(financeTransactionMapper).insert(captor.capture());
         assertThat(captor.getValue().getType()).isEqualTo("refund");
         assertThat(captor.getValue().getPaymentMethod()).isEqualTo("bank_transfer");
+    }
+
+    @Test
+    @DisplayName("#10465 确认收款生成的收入流水沿用订单当前收款方式")
+    void incomeInheritsOrderPaymentMethod() {
+        when(financeTransactionMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        Order paid = Order.builder()
+                .id("order-1").tenantId(1L).orderNo("ORD-1")
+                .totalAmount(new BigDecimal("100.00")).actualAmount(new BigDecimal("100.00"))
+                .paymentMethod("wechat").build();
+
+        feeSupport.recordIncomeFinanceTransaction(paid, new BigDecimal("100.00"), "income", "订单确认收款");
+
+        ArgumentCaptor<FinanceTransaction> captor = ArgumentCaptor.forClass(FinanceTransaction.class);
+        verify(financeTransactionMapper).insert(captor.capture());
+        assertThat(captor.getValue().getType()).isEqualTo("income");
+        assertThat(captor.getValue().getPaymentMethod()).isEqualTo("wechat");
     }
 
     @Test

@@ -13,7 +13,7 @@ export function useOrderPaymentMethodOptions(): OrderPaymentMethodOption[] {
   const [options, setOptions] = useState<OrderPaymentMethodOption[]>([])
   useEffect(() => {
     let alive = true
-    const load = orderApi.getPaymentMethodOptions
+    const load = orderApi?.getPaymentMethodOptions
     // 部分单测替身只 mock 用到的 orderApi 方法；没有该方法时跳过（不制造真实网络请求）
     if (typeof load !== 'function') return
     void Promise.resolve(load())

@@ -1,4 +1,4 @@
-// case_ids: CU-009, OR-045
+// case_ids: CU-009, OR-045, CU-014, OR-084
 
 package com.migao.admin.service;
 
@@ -174,6 +174,33 @@ class CustomerProfileIdentityServiceTest {
                 .build();
 
         identityService.fillOrderContact(filled, TENANT, "李四", PHONE, "浙江省杭州市", "express", "顺丰");
+
+        verifyNoInteractions(jdbcTemplate);
+    }
+
+    @Test
+    @DisplayName("#10465 默认收款方式为空 ⇒ 建单收款方式补进档案（含同一次写入的备注）")
+    void fillOrderPayment_writesWhenBlank() {
+        CustomerProfile blank = CustomerProfile.builder().id("cust-1").tenantId(TENANT).build();
+
+        identityService.fillOrderPayment(blank, TENANT, "bank_transfer", "郑州银行");
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).update(sql.capture(),
+                eq("bank_transfer"), eq("郑州银行"), eq("cust-1"), eq(TENANT));
+        assertThat(sql.getValue())
+                .contains("default_payment_method", "default_payment_method_remark")
+                .contains("CASE WHEN NULLIF(BTRIM(default_payment_method), '') IS NULL");
+    }
+
+    @Test
+    @DisplayName("#10465 默认收款方式已有值 / 未传方式 ⇒ 不写（补空不覆盖）")
+    void fillOrderPayment_skipsWhenPresentOrMissing() {
+        CustomerProfile filled = CustomerProfile.builder()
+                .id("cust-1").tenantId(TENANT).defaultPaymentMethod("wechat").build();
+        identityService.fillOrderPayment(filled, TENANT, "bank_transfer", "郑州银行");
+        identityService.fillOrderPayment(CustomerProfile.builder().id("cust-2").tenantId(TENANT).build(),
+                TENANT, null, null);
 
         verifyNoInteractions(jdbcTemplate);
     }

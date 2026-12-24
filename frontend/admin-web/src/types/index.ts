@@ -2237,6 +2237,10 @@ export interface Order {
   // 🔴 issue #7078：`paymentNo`（支付宝交易号）**已删** —— 系统没有在线支付交易号的真值源，
   // 该行已从屏幕撤下；留着本键就是「幽灵字段」（#6882 同类，编译器与测试都不拦 ⇒ 恒 "-"）。
   paidAt?: string              // 支付时间（orders.paid_at：确认收款时刻，服务端下发）
+  /** 收款方式（#10357；#10465 起建单可录、确认付款后锁定）：wechat/alipay/bank_transfer/cash/other */
+  paymentMethod?: string | null
+  /** 收款方式备注（银行转账哪家银行 / 其他自定义说明） */
+  paymentMethodRemark?: string | null
   shippedAt?: string           // 发货时间（orders.shipped_at，V148；#7078 起详情面下发）
   receivedAt?: string          // 确认收货时间（orders.received_at：进入已完成的时刻）
   items?: OrderItem[]          // 商品明细
@@ -2271,8 +2275,8 @@ export interface Order {
   /** **外发加工**（V194，issue #7746 后续）：true ⇒ 不进成批候选、派单时必须选承接方（加工厂）。 */
   isOutsourced?: boolean
   /**
-   * **要求到货日**（issue #5177；库列 `orders.required_delivery_date`，DATE）。
-   * `YYYY-MM-DD`；`null` = **未指定**（不猜、不写死默认）。
+   * **交付日期**（issue #5177；库列 `orders.required_delivery_date`，DATE）。
+   * `YYYY-MM-DD`；`null` = 未指定（建单未传时由服务端默认业务日 + 7 天，显式清空才为 null）。
    */
   requiredDeliveryDate?: string | null
   /**
@@ -2334,10 +2338,13 @@ export interface OrderFormData {
   /** **外发加工**（V194）：`true` ⇒ 派单时必须选承接方；未勾选时本键不得出现（同 isUrgent 的三态纪律）。 */
   isOutsourced?: boolean
   /**
-   * **要求到货日**（issue #5177）：`YYYY-MM-DD`。
-   * **缺省 = 不传 = 未指定**（不猜）—— 未填时本键**不得出现**在请求体里。
+   * **交付日期**（issue #5177；#10465 起默认 7 天后、支持清空）：`YYYY-MM-DD`。
+   * 未传时服务端默认业务日 + 7 天；清空必须显式传 `""`（空串 ≠ 未传）。
    */
   requiredDeliveryDate?: string
+  /** 收款方式（#10465）：建单选填、可被客户档案默认值带出 */
+  paymentMethod?: string
+  paymentMethodRemark?: string
   remark?: string
   items: OrderItemFormData[]
 }
@@ -2516,6 +2523,9 @@ export interface Customer {
   /** express 快递 / logistics 物流专线（customer_profiles.default_logistics_type） */
   defaultLogisticsType?: string
   defaultLogisticsCompany?: string
+  /** 默认收款方式（#10465）：下单选客户自动带出 */
+  defaultPaymentMethod?: string
+  defaultPaymentMethodRemark?: string
 }
 
 // 客户列表查询参数
@@ -2555,6 +2565,9 @@ export interface CustomerProfile {
   /** express 快递 / logistics 物流专线 */
   defaultLogisticsType?: string
   defaultLogisticsCompany?: string
+  /** 默认收款方式（#10465） */
+  defaultPaymentMethod?: string
+  defaultPaymentMethodRemark?: string
 }
 
 // 客户详情页响应（后端契约：{ id, profile, tags, orders, sessions }）
@@ -3724,9 +3737,13 @@ export interface FinanceSummary {
 export interface ReceivableReconciliationItem {
   orderId: string
   orderNo: string
+  createdByName?: string | null
   customerName?: string
   customerPhone?: string
   status: string
+  paymentMethod?: string | null
+  paymentMethodRemark?: string | null
+  paidAt?: string | null
   receivableAmount: number
   receivedAmount: number
   refundAmount: number

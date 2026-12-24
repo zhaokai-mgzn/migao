@@ -139,14 +139,21 @@ public class OrderLifecycleService {
     }
 
     private void recordFinanceTransaction(Order order, String type, String remark) {
-        orderFeeSupport.recordFinanceTransaction(order, type, remark);
+        if ("income".equals(type)) {
+            // #10465：收入流水沿用订单当前收款方式（确认收款时最终值已落订单）。
+            orderFeeSupport.recordIncomeFinanceTransaction(order, effectiveActualAmount(order), type, remark);
+        } else {
+            orderFeeSupport.recordFinanceTransaction(order, type, remark);
+        }
     }
 
     private void recordFinanceTransaction(Order order, BigDecimal amount, String type, String remark) {
-        // issue #10367：退款走专用入口写 paymentMethod；冻结的 cancelOrder/refundOrder 方法体不能改，
-        // 由这层委托按类型分流（income 仍走原入口，保持既有口径）。
+        // issue #10367 / #10465：收入 / 退款各走专用入口写 paymentMethod；冻结的 cancelOrder /
+        // refundOrder 方法体不能改，由这层委托按类型分流。
         if ("refund".equals(type)) {
             orderFeeSupport.recordRefundFinanceTransaction(order, amount, type, remark);
+        } else if ("income".equals(type)) {
+            orderFeeSupport.recordIncomeFinanceTransaction(order, amount, type, remark);
         } else {
             orderFeeSupport.recordFinanceTransaction(order, amount, type, remark);
         }

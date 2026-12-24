@@ -1,4 +1,4 @@
-// case_ids: PR-079
+// case_ids: PR-079, OR-084
 //
 // PR-079（issue #5177）：订单页上的**加急 / 要求到货日**字段（建单写面 + 列表读面）。
 //
@@ -85,6 +85,7 @@ vi.mock('sonner', () => ({
 
 import NewOrderPage from '@/app/(dashboard)/orders/new/page'
 import OrdersPage from '@/app/(dashboard)/orders/page'
+import { defaultDeliveryDate } from '@/lib/order-urgency'
 
 const ok = (data: unknown) => ({ data: { data } })
 
@@ -135,34 +136,47 @@ describe('新建订单页 · 加急 / 到货日（PR-079 判据 2：缺省不变
     fireEvent.click(screen.getByText('提交订单'))
   }
 
-  it('🔴 不勾不填 ⇒ 请求体里**没有** `isUrgent` / `requiredDeliveryDate` 两个键', async () => {
+  it('#10465 不勾加急 ⇒ isUrgent 键不出现；交付日期默认 7 天后并随请求提交', async () => {
     render(<NewOrderPage />)
     await screen.findByText('新增订单')
 
-    // 页面显示 = 不加急 / 未指定（不默认勾上）—— 非空断言的前提
-    // 加急开关 = `role="switch"` 的按钮 ⇒ 状态读 `aria-checked`
+    // 页面显示 = 不加急 / 默认今天 + 7 天（可清空）
     expect(screen.getByLabelText('加急')).toHaveAttribute('aria-checked', 'false')
-    expect((screen.getByLabelText('要求到货日') as HTMLInputElement).value).toBe('')
+    const defaultDate = screen.getByLabelText('交付日期') as HTMLInputElement
+    expect(defaultDate.value).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(defaultDate.value).toBe(defaultDeliveryDate())
 
     await addOneProduct()
     await fillCustomerAndSubmit()
 
     await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
     const body = mockCreateOrder.mock.calls[0][0]
-    // 🔴 键**不存在**（不是 `false` / `null`）—— 「没填」与「显式不加急」必须能区分
+    // 加急键不存在；交付日期总是带键（默认值）
     expect(Object.prototype.hasOwnProperty.call(body, 'isUrgent')).toBe(false)
-    expect(Object.prototype.hasOwnProperty.call(body, 'requiredDeliveryDate')).toBe(false)
+    expect(body.requiredDeliveryDate).toBe(defaultDate.value)
     // 反向断言：这一单确实提交成功了（否则上面两条会因「压根没提交」而空跑通过）
     expect(body.customerName).toBe('张三')
     expect(body.items).toHaveLength(1)
   })
 
-  it('勾上加急 + 填到货日 ⇒ 请求体带 `isUrgent: true` 与 `YYYY-MM-DD`（与售后 priority 无关）', async () => {
+  it('#10465 清空交付日期 ⇒ 请求体显式带 `requiredDeliveryDate: ""`（不能省略，否则服务端补回 +7 天）', async () => {
+    render(<NewOrderPage />)
+    await screen.findByText('新增订单')
+    fireEvent.change(screen.getByLabelText('交付日期'), { target: { value: '' } })
+    await addOneProduct()
+    await fillCustomerAndSubmit()
+    await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
+    const body = mockCreateOrder.mock.calls[0][0]
+    expect(Object.prototype.hasOwnProperty.call(body, 'requiredDeliveryDate')).toBe(true)
+    expect(body.requiredDeliveryDate).toBe('')
+  })
+
+  it('勾上加急 + 填交付日期 ⇒ 请求体带 `isUrgent: true` 与 `YYYY-MM-DD`（与售后 priority 无关）', async () => {
     render(<NewOrderPage />)
     await screen.findByText('新增订单')
 
     fireEvent.click(screen.getByLabelText('加急'))
-    fireEvent.change(screen.getByLabelText('要求到货日'), { target: { value: '2026-10-01' } })
+    fireEvent.change(screen.getByLabelText('交付日期'), { target: { value: '2026-10-01' } })
 
     await addOneProduct()
     await fillCustomerAndSubmit()
@@ -176,13 +190,13 @@ describe('新建订单页 · 加急 / 到货日（PR-079 判据 2：缺省不变
     expect(Object.prototype.hasOwnProperty.call(body, 'priorityLevel')).toBe(false)
   })
 
-  it('「要求到货日」的 label 与日期控件在**同一行**（issue #5915）：label 不再独占一行、控件不再撑满整格', async () => {
+  it('「交付日期」的 label 与日期控件在**同一行**（issue #5915）：label 不再独占一行、控件不再撑满整格', async () => {
     render(<NewOrderPage />)
     await screen.findByText('新增订单')
 
-    const input = screen.getByLabelText('要求到货日') as HTMLInputElement
+    const input = screen.getByLabelText('交付日期') as HTMLInputElement
     // label 仍是**真 label**（`getByLabelText` 取得到已经证明关联生效；这里再把关联本身钉死）
-    const label = screen.getByText('要求到货日', { selector: 'label' }) as HTMLLabelElement
+    const label = screen.getByText('交付日期', { selector: 'label' }) as HTMLLabelElement
     expect(input.id).toBe('requiredDeliveryDate')
     expect(label.htmlFor).toBe(input.id)
 
@@ -199,8 +213,8 @@ describe('新建订单页 · 加急 / 到货日（PR-079 判据 2：缺省不变
     // 控件不再撑满整格（并排后被 `w-full` 撑开的正是「另起一行」的成因）
     expect(input.className).not.toMatch(/(^|\s)w-full(\s|$)/)
 
-    // 提示仍在（另起一行、文案一字未改）：本单只动排法，不动口径
-    expect(screen.getByText(/留空 = 未指定（不填就是不填，不猜一个日期）/)).toBeInTheDocument()
+    // 提示仍在（另起一行）
+    expect(screen.getByText(/默认今天后第 7 天；清空 = 未指定/)).toBeInTheDocument()
   })
 })
 

@@ -18,6 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +87,13 @@ public class OrderCreationService {
     @Autowired(required = false)
     private PoolChangeNotifier poolChangeNotifier;
 
+    /**
+     * 业务时钟（#10465）：建单时「今天 + 7 天」交付日期默认值的唯一时间源。
+     * 字段注入不扩构造签名（本类构造被多处测试显式装配）；缺省实例同为 Asia/Shanghai 口径。
+     */
+    @Autowired(required = false)
+    private com.migao.admin.time.BusinessClock businessClock = new com.migao.admin.time.BusinessClock();
+
     public OrderCreationService(OrderMapper orderMapper,
                                 ProductMapper productMapper,
                                 ProductSkuMapper productSkuMapper,
@@ -104,6 +114,25 @@ public class OrderCreationService {
         this.orderPricingService = orderPricingService;
         this.approvalService = approvalService;
         this.orderQueryService = orderQueryService;
+    }
+
+    /**
+     * 建单交付日期解析（#10465）：未传 / null ⇒ 业务日 + 7 个自然日；空串 ⇒ 未指定（null）；
+     * {@code YYYY-MM-DD} ⇒ 该日期；其它形态 ⇒ 422（不静默回落）。
+     */
+    static LocalDate parseDeliveryDateForCreate(String raw, LocalDate today) {
+        if (raw == null) {
+            return today.plusDays(7);
+        }
+        if (raw.isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(raw.trim(), DateTimeFormatter.ISO_LOCAL_DATE);
+        } catch (DateTimeParseException e) {
+            throw BusinessException.validationError(
+                    "交付日期格式不正确：" + raw + "（期望 YYYY-MM-DD，或传空串表示未指定）");
+        }
     }
 
     /**
@@ -271,17 +300,19 @@ public class OrderCreationService {
                 OrderPaymentMethod.normalize(request.getPaymentMethod(), request.getPaymentMethodRemark());
         order.setPaymentMethod(paymentMethod.method());
         order.setPaymentMethodRemark(paymentMethod.remark());
-        // 订单级加急 / 客户要求到货日（V120，issue #5177）—— 🔴 **缺省值不变**：
-        // `isUrgent == null` ⇒ **不写该列**（MyBatis-Plus 默认策略下 null 字段不进 INSERT）
-        // ⇒ 落列默认 FALSE = 今天的行为（所有单都不加急、都进池）；
-        // `requiredDeliveryDate == null` ⇒ 不写 ⇒ NULL = **未指定**（不用今天/承诺交期顶替 —— 不猜）。
+        // 订单级加急 / 交付日期（V120，issue #5177；#10465 起交付日期默认 +7 天）：
+        // `isUrgent == null` ⇒ 不写该列（落列默认 FALSE = 今天的行为，所有单都不加急、都进池）；
+        // `requiredDeliveryDate` 未传 / null ⇒ 服务端取业务日 + 7 个自然日；
+        // 显式空串 ⇒ 未指定（NULL）；日期串 ⇒ 校验后落库。所有建单入口（表单 / AI / 接口）同一口径。
         // 这两列只影响**是否入池/派单时机**，不参与本方法任何金额计算
         //（totalAmount / actualAmount / discountAmount 的算式一字未动 ⇒ 对客口径逐值不变，判据 6）。
         if (request.getIsUrgent() != null) {
             order.setIsUrgent(request.getIsUrgent());
         }
-        if (request.getRequiredDeliveryDate() != null) {
-            order.setRequiredDeliveryDate(request.getRequiredDeliveryDate());
+        LocalDate requiredDeliveryDate = parseDeliveryDateForCreate(
+                request.getRequiredDeliveryDate(), businessClock.today());
+        if (requiredDeliveryDate != null) {
+            order.setRequiredDeliveryDate(requiredDeliveryDate);
         }
         // 外发加工标记（V194）：与加急同一条纪律 —— 未传 ⇒ 不写列（落默认 FALSE），不猜。
         if (request.getIsOutsourced() != null) {
@@ -317,7 +348,8 @@ public class OrderCreationService {
         try {
             customerService.createFromOrder(tenantId, request.getCustomerName(),
                     request.getCustomerPhone(), request.getCustomerAddress(),
-                    order.getLogisticsType(), order.getLogisticsCompany(), request.getUserId());
+                    order.getLogisticsType(), order.getLogisticsCompany(), request.getUserId(),
+                    paymentMethod.method(), paymentMethod.remark());
         } catch (Exception e) {
             log.warn("订单创建后自动建档客户失败，忽略: orderId={}, phone={}, error={}",
                     order.getId(), request.getCustomerPhone(), e.getMessage());

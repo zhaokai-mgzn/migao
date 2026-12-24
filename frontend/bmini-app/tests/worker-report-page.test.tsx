@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-086, BM-087, BM-083, BM-084, BM-085
+// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-086, BM-087, BM-083, BM-084, BM-085, BM-090
 /**
  * 工人**扫码报工页**判据（issue #7812 P2a；页面 = `src/pages/worker/report/index.tsx`）。
  *
@@ -1236,5 +1236,72 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     await waitFor(() => expect(mockResolve).toHaveBeenCalledTimes(2))
     expect(await screen.findByTestId('worker-report-submit')).toBeTruthy()
     expect(mockComplete).not.toHaveBeenCalled()
+  })
+
+  it('🔴 #10465 超期 ⇒ 页头红条「已超期 N 天」+ 交付日期，不阻断报工', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...MAIN_VIEW,
+        delivery_state: 'overdue',
+        delivery_date: '2026-12-22',
+        delivery_days_left: -2,
+      },
+    })
+    await scanByManual('ab12cd34')
+
+    const banner = await screen.findByTestId('worker-report-delivery')
+    expect(banner.getAttribute('data-tone')).toBe('overdue')
+    expect(banner.textContent).toContain('已超期 2 天')
+    expect(banner.textContent).toContain('2026-12-22')
+    // 强提示不挡报工：报工按钮仍在
+    expect(await screen.findByTestId('worker-report-submit')).toBeTruthy()
+    expect(screen.getByTestId('worker-report-card')).toBeTruthy()
+  })
+
+  it('#10465 临近 / 今天 ⇒ 顶部提示条（还剩 N 天 / 今天交付）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...MAIN_VIEW,
+        delivery_state: 'near',
+        delivery_date: '2026-12-26',
+        delivery_days_left: 2,
+      },
+    })
+    await scanByManual('ab12cd34')
+    const banner = await screen.findByTestId('worker-report-delivery')
+    expect(banner.textContent).toContain('还剩 2 天交付')
+  })
+
+  it('#10465 正常 / 未设置 ⇒ 只给普通行，不出现强提示条', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...MAIN_VIEW,
+        delivery_state: 'normal',
+        delivery_date: '2026-12-31',
+        delivery_days_left: 7,
+      },
+    })
+    await scanByManual('ab12cd34')
+    const line = await screen.findByTestId('worker-report-delivery-line')
+    expect(line.textContent).toContain('交付日期 2026-12-31 · 还有 7 天')
+    expect(screen.queryByTestId('worker-report-delivery')).toBeNull()
+  })
+
+  it('#10465 已发货/已完成（closed）⇒ 不显示交付提示；旧后端无字段 ⇒ 同样不显示', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: { ...MAIN_VIEW, delivery_state: 'closed', delivery_date: '2026-12-01', delivery_days_left: -20 },
+    })
+    await scanByManual('ab12cd34')
+    await screen.findByTestId('worker-report-card')
+    expect(screen.queryByTestId('worker-report-delivery')).toBeNull()
+    expect(screen.queryByTestId('worker-report-delivery-line')).toBeNull()
   })
 })

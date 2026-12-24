@@ -88,6 +88,44 @@ public class OrderFeeSupport {
     }
 
     /**
+     * 登记收入流水（#10465）：沿用订单当前收款方式 —— 确认收款时最终值已先落到订单上，
+     * 本次生成的流水即与订单一致；只写这一笔，不回头改该单其它收入流水。
+     *
+     * <p>既有 {@link #recordFinanceTransaction(Order, BigDecimal, String, String)} 的方法体被
+     * 拆分基线冻结，不能在方法体内追加字段；本入口与原方法早退口径 / 兜底 / 日志一致，只多写
+     * {@code paymentMethod}。</p>
+     */
+    void recordIncomeFinanceTransaction(Order order, BigDecimal amount, String type, String remark) {
+        try {
+            if (order == null) {
+                return;
+            }
+            if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+                return;
+            }
+            FinanceTransaction txn = FinanceTransaction.builder()
+                    .tenantId(order.getTenantId())
+                    .transactionNo(generateFinanceTransactionNo(order.getTenantId()))
+                    .orderId(order.getId())
+                    .orderNo(order.getOrderNo())
+                    .type(type)
+                    .amount(amount)
+                    .status(STATUS_SUCCESS)
+                    .operator("系统")
+                    .occurredAt(OffsetDateTime.now())
+                    .remark(remark)
+                    .paymentMethod(order.getPaymentMethod())
+                    .build();
+            financeTransactionMapper.insert(txn);
+            log.info("登记资金流水: transactionNo={}, type={}, amount={}, orderNo={}",
+                    txn.getTransactionNo(), type, amount, order.getOrderNo());
+        } catch (Exception e) {
+            log.warn("登记资金流水失败（不影响订单主流程）: orderNo={}, type={}, error={}",
+                    order != null ? order.getOrderNo() : null, type, e.getMessage());
+        }
+    }
+
+    /**
      * 登记退款流水（issue #10367）：沿用原订单的收款方式，按支付方式汇总才不落进「其他」。
      *
      * <p>既有 {@link #recordFinanceTransaction(Order, BigDecimal, String, String)} 的方法体是拆分时的
