@@ -13,7 +13,7 @@ import {
   usePrintFields,
   useRefreshPrintFields,
 } from '@/lib/print-fields-context'
-import { allFieldIds } from '@/lib/print-fields'
+import { balancedFieldIds } from '@/lib/print-fields'
 
 function Probe() {
   const fields = usePrintFields('sales')
@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 describe('打印字段上下文（issue #10475）', () => {
-  it('读失败 ⇒ 默认全部字段（不因 403 / 网络失败少印）', async () => {
+  it('读失败 ⇒ 默认平衡字段（保留关键信息，不因 403 崩掉）', async () => {
     mockGet.mockRejectedValue(new Error('403'))
     render(
       <PrintFieldsProvider>
@@ -44,7 +44,7 @@ describe('打印字段上下文（issue #10475）', () => {
       </PrintFieldsProvider>
     )
     await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1))
-    expect(screen.getByTestId('count').textContent).toBe(String(allFieldIds('sales').length))
+    expect(screen.getByTestId('count').textContent).toBe(String(balancedFieldIds('sales').length))
     expect(screen.getByTestId('code').textContent).toBe('true')
   })
 

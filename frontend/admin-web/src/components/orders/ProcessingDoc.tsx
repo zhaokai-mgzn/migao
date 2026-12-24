@@ -20,7 +20,7 @@ import {
 // 纸面标题按**作业单两型**（issue #7891）：真值只有一份（`lib/processing-order.ts`），本组件不另写映射
 import { orderKindOf, workOrderDocTitleOf } from '@/lib/processing-order'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
-// 打印字段自定义（issue #10475）：按企业设置勾选上纸字段；未配置 ⇒ 默认全字段
+// 打印字段自定义（issue #10475 / #10491）：在打印设置里勾选上纸字段；未配置 ⇒ 平衡默认
 import { hasPrintField } from '@/lib/print-fields'
 import { usePrintFields } from '@/lib/print-fields-context'
 import { cn } from '@/lib/utils'

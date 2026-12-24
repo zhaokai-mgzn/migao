@@ -6,20 +6,15 @@ import { Button } from '@/components/ui'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import { printFieldsApi } from '@/lib/api-print-fields'
 import {
-  allFieldIds,
+  balancedFieldIds,
+  isBalancedSelection,
   normalizePrintFieldsConfig,
-  presetFieldIds,
-  presetOf,
   PRINT_FIELD_DOC_LABELS,
   PRINT_FIELD_DOCS,
   PRINT_FIELD_GROUP_LABELS,
-  PRINT_FIELD_PRESET_DESCRIPTIONS,
-  PRINT_FIELD_PRESET_LABELS,
-  PRINT_FIELD_PRESETS,
   PRINT_FIELD_SCHEMA,
   type PrintFieldDoc,
   type PrintFieldGroup,
-  type PrintFieldPreset,
   type PrintFieldsConfig,
 } from '@/lib/print-fields'
 import { useRefreshPrintFields } from '@/lib/print-fields-context'
@@ -27,12 +22,12 @@ import { useRefreshPrintFields } from '@/lib/print-fields-context'
 const GROUPS: PrintFieldGroup[] = ['header', 'column', 'extra']
 
 /**
- * 企业信息 · 打印字段（issue #10475）。
+ * 打印字段（issue #10475；issue #10491 移到打印预览的「打印设置」里）。
  *
- * 按单据勾选「哪些字段上纸」：保存后落租户级配置（`tenants.print_fields`，跨设备 / 跨账号生效）。
- * 未改动的单据保持缺省 = 全部字段（不改既有纸面）。
+ * 按单据勾选「哪些字段上纸」：保存后落租户级配置（`tenant_print_fields`，跨设备 / 跨账号生效）。
+ * 未改动的单据走「省纸 + 关键信息」平衡默认；`embedded` 用于嵌进打印设置面板时去掉外层分隔。
  */
-export default function PrintFieldsPanel() {
+export default function PrintFieldsPanel({ embedded = false }: { embedded?: boolean }) {
   const refreshShared = useRefreshPrintFields()
   const [doc, setDoc] = useState<PrintFieldDoc>('quotation')
   const [config, setConfig] = useState<PrintFieldsConfig>({})
@@ -59,10 +54,10 @@ export default function PrintFieldsPanel() {
 
   const selected = useMemo(() => {
     const saved = config[doc]
-    return new Set(saved === undefined ? allFieldIds(doc) : saved)
+    return new Set(saved === undefined ? balancedFieldIds(doc) : saved)
   }, [config, doc])
 
-  const activePreset = useMemo(() => presetOf(doc, config[doc]), [config, doc])
+  const balanced = useMemo(() => isBalancedSelection(doc, config[doc]), [config, doc])
 
   const groups = useMemo(
     () =>
@@ -108,16 +103,14 @@ export default function PrintFieldsPanel() {
     void apply(next)
   }
 
-  const applyPreset = (preset: PrintFieldPreset) => {
-    void apply(new Set(presetFieldIds(doc, preset)))
-  }
-
   return (
-    <div className="border-t border-neutral-100 pt-6" data-testid="print-fields-panel">
-      <div className="mb-3">
-        <h3 className="text-base font-semibold text-neutral-900">打印字段</h3>
+    <div className={embedded ? '' : 'border-t border-neutral-100 pt-6'} data-testid="print-fields-panel">
+      <div className={embedded ? 'mb-2' : 'mb-3'}>
+        <h3 className={embedded ? 'text-sm font-semibold text-neutral-900' : 'text-base font-semibold text-neutral-900'}>
+          打印字段
+        </h3>
         <p className="text-sm text-neutral-500 mt-0.5">
-          选择每张单据要印多少内容，点选后即时保存；需要逐项取舍时再展开高级自定义。
+          默认已按「省纸 + 关键信息」平衡预选：保留安装位置、加工费、金额汇总等关键项；点选即保存，需要增减时展开高级自定义。
         </p>
       </div>
 
@@ -151,37 +144,9 @@ export default function PrintFieldsPanel() {
         </div>
       ) : (
         <div className="space-y-3">
-          <div>
-            <div className="text-xs font-medium text-neutral-500 mb-1.5">打印内容</div>
-            <div role="radiogroup" aria-label="打印内容预设" className="grid gap-2 sm:grid-cols-2">
-              {PRINT_FIELD_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  role="radio"
-                  aria-checked={activePreset === preset}
-                  disabled={saving}
-                  onClick={() => applyPreset(preset)}
-                  data-testid={`print-field-preset-${preset}`}
-                  className={
-                    activePreset === preset
-                      ? 'rounded-lg border border-primary-500 bg-primary-50 px-3 py-2 text-left'
-                      : 'rounded-lg border border-neutral-200 px-3 py-2 text-left hover:bg-neutral-50'
-                  }
-                >
-                  <div className="text-sm font-medium text-neutral-900">
-                    {PRINT_FIELD_PRESET_LABELS[preset]}
-                  </div>
-                  <div className="text-xs text-neutral-500 mt-0.5">
-                    {PRINT_FIELD_PRESET_DESCRIPTIONS[preset]}
-                  </div>
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-neutral-400 mt-1.5">
-              当前：{activePreset === 'custom' ? `自定义（已选 ${selected.size} 项）` : PRINT_FIELD_PRESET_LABELS[activePreset]}
-            </p>
-          </div>
+          <p className="text-xs text-neutral-400">
+            当前：{balanced ? `推荐平衡（已选 ${selected.size} 项）` : `自定义（已选 ${selected.size} 项）`}
+          </p>
 
           <details
             data-testid="print-fields-advanced"
@@ -219,9 +184,10 @@ export default function PrintFieldsPanel() {
                 variant="secondary"
                 size="sm"
                 disabled={saving}
-                onClick={() => void apply(new Set(allFieldIds(doc)))}
+                onClick={() => void apply(new Set(balancedFieldIds(doc)))}
+                data-testid="print-fields-restore-balanced"
               >
-                恢复标准版（全选）
+                恢复推荐（平衡）
               </Button>
             </div>
           </details>

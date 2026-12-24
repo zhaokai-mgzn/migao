@@ -17,6 +17,13 @@ vi.mock('@/lib/api', () => ({
 // 纸面标题的企业名：替身可控（真实现读登录态 tenantName，缺失才回落设置读面 —— 异步）
 const companyNameStub = vi.hoisted(() => ({ value: '' }))
 vi.mock('@/lib/use-company-name', () => ({ useCompanyName: () => companyNameStub.value }))
+// issue #10491：默认字段改为「平衡预选」；本文件专测单据渲染，统一给全字段替身，既有覆盖不降级
+vi.mock('@/lib/print-fields-context', async () => {
+  const { allFieldIds } = await import('@/lib/print-fields')
+  return {
+    usePrintFields: (doc: 'quotation' | 'sales' | 'processing') => new Set(allFieldIds(doc)),
+  }
+})
 afterEach(() => {
   companyNameStub.value = ''
 })

@@ -1,12 +1,14 @@
 /**
- * 打印字段自定义（issue #10475；issue #10488 增加设置页预设）—— 企业设置里勾选「这张单据印哪些字段」。
+ * 打印字段自定义（issue #10475；issue #10488 预设；issue #10491 改为单一平衡默认）——
+ * 在「打印预览 → 打印设置」里选择「这张单据印哪些字段」。
  *
  * 三段口径：
  * - **字段清单**（本文件）：每份单据可勾选的字段 = 表头信息 / 明细列 / 附加信息；
  * - **持久化**：租户级 JSON（`tenant_print_fields.config`，键 = quotation/sales/processing，值 = 字段 id 数组），
  *   读面 `GET /api/admin/print-fields`（order:view）、写面 `PUT`（system:manage）；
  * - **消费**：单据组件用 `usePrintFields(doc)` 取「本次要印的字段 id 集合」——未配置 / 坏值 / 读失败
- *   一律回落「全部字段」（既有纸面行为不变，不静默少印字段）。
+ *   一律回落「省纸 + 关键信息」的平衡默认（保留安装位置 / 加工费 / 汇总等关键项，去掉水洗唛补充 /
+ *   未采集字段说明等非关键附项；既有已保存的自定义配置不变）。
  *
  * 🔴 字段 id 是**稳定契约**（存进数据库）：只许新增，不许改名 / 复用；显示的 label 可随文案调整。
  */
@@ -65,7 +67,7 @@ const EXTRA = {
 
 const col = (id: string, label: string): PrintFieldDef => ({ id: `col.${id}`, label, group: 'column' })
 
-/** 每份单据的可勾选字段（顺序 = 设置页显示顺序；**默认全选**） */
+/** 每份单据的可勾选字段（顺序 = 设置页显示顺序；**默认走平衡预选**，见 balancedFieldIds） */
 export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
   quotation: [
     HEADER.docNo,
@@ -150,47 +152,32 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
   ],
 }
 
-/** 设置页的两个预设（issue #10488）：普通商家只需在这两个里选，逐项勾选收进高级自定义 */
-export type PrintFieldPreset = 'standard' | 'compact'
-export type PrintFieldPresetOrCustom = PrintFieldPreset | 'custom'
+/**
+ * 默认「省纸 + 关键信息」平衡（issue #10491）：
+ * 保留表头、明细列、安装位置、加工费 / 自定义加工费、金额汇总、页脚、收款码、套标题；
+ * 去掉水洗唛补充（生产细节）与未采集字段说明（系统说明）。不是二选一，未配置时就走这一套。
+ */
+const BALANCED_EXCLUDED = new Set(['wash', 'gapNote'])
 
-export const PRINT_FIELD_PRESETS: PrintFieldPreset[] = ['standard', 'compact']
-
-export const PRINT_FIELD_PRESET_LABELS: Record<PrintFieldPreset, string> = {
-  standard: '标准版',
-  compact: '精简版',
-}
-
-export const PRINT_FIELD_PRESET_DESCRIPTIONS: Record<PrintFieldPreset, string> = {
-  standard: '字段齐全，单据信息更完整',
-  compact: '少印附加信息，更省纸',
-}
-
-const COMPACT_KEEP_EXTRAS = new Set(['setLabel', 'paymentQr', 'processingFee', 'summary', 'footer'])
-
-export function presetFieldIds(doc: PrintFieldDoc, preset: PrintFieldPreset): string[] {
-  if (preset === 'standard') return allFieldIds(doc)
-  return PRINT_FIELD_SCHEMA[doc]
-    .filter((field) => field.group !== 'extra' || COMPACT_KEEP_EXTRAS.has(field.id))
-    .map((field) => field.id)
-}
-
-/** 已保存配置对应哪个预设；都匹配不上 ⇒ custom（保留用户原来的逐项选择） */
-export function presetOf(doc: PrintFieldDoc, saved?: string[] | null): PrintFieldPresetOrCustom {
-  if (!Array.isArray(saved)) return 'standard'
-  const resolved = resolveFieldIds(doc, saved)
-  const same = (ids: string[]) =>
-    ids.length === resolved.size && ids.every((id) => resolved.has(id))
-  if (same(allFieldIds(doc))) return 'standard'
-  if (same(presetFieldIds(doc, 'compact'))) return 'compact'
-  return 'custom'
-}
-
-/** 已保存的字段配置（服务端 JSON）；缺键 / 空 ⇒ 该单据用默认全字段 */
+/** 已保存的字段配置（服务端 JSON）；缺键 / 空 ⇒ 该单据用平衡默认 */
 export type PrintFieldsConfig = Partial<Record<PrintFieldDoc, string[]>>
 
 export function allFieldIds(doc: PrintFieldDoc): string[] {
   return PRINT_FIELD_SCHEMA[doc].map((field) => field.id)
+}
+
+export function balancedFieldIds(doc: PrintFieldDoc): string[] {
+  return PRINT_FIELD_SCHEMA[doc]
+    .filter((field) => !BALANCED_EXCLUDED.has(field.id))
+    .map((field) => field.id)
+}
+
+/** 已保存配置是否就是平衡默认（用于设置页显示「推荐平衡」还是「自定义」） */
+export function isBalancedSelection(doc: PrintFieldDoc, saved?: string[] | null): boolean {
+  if (!Array.isArray(saved)) return true
+  const resolved = resolveFieldIds(doc, saved)
+  const balanced = balancedFieldIds(doc)
+  return balanced.length === resolved.size && balanced.every((id) => resolved.has(id))
 }
 
 /**
@@ -201,7 +188,7 @@ export function resolveFieldIds(doc: PrintFieldDoc, saved?: string[] | null): Se
   const schema = PRINT_FIELD_SCHEMA[doc]
   const known = new Set(schema.map((field) => field.id))
   const columnIds = schema.filter((field) => field.group === 'column').map((field) => field.id)
-  if (!Array.isArray(saved)) return new Set(known)
+  if (!Array.isArray(saved)) return new Set(balancedFieldIds(doc))
   const picked = new Set(saved.filter((id) => known.has(id)))
   const hasColumn = columnIds.some((id) => picked.has(id))
   if (!hasColumn) {
