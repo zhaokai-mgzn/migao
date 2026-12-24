@@ -274,6 +274,10 @@ export interface OrderLineItem {
   cuttingModeTouched: boolean
   /** 接高布带自定义加工费行被用户删除过（页面态；防止自动补回；接高布带失效时重置） */
   joinBandFeeRowDismissed?: boolean
+  /** 绑带自动加工费行被用户删除过（页面态；防止自动补回；取消绑带/关闭自动费时重置） */
+  tiebackFeeRowDismissed?: boolean
+  /** 已自动带出加工费行的绑带风格选项名（issue #10507；服务端据此跳过该选项的按套对客价） */
+  autoFeeOptionKeys?: string[]
   /** 最近一次算料试算结果（含**后端产出**的公式串）—— `null` = 还没算过 */
   calc: CraftCalcResult | null
   /** 试算失败原因（行内显式提示；**不退回任何估算值**） */

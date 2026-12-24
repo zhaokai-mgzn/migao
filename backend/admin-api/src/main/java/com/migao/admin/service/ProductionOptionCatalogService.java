@@ -53,12 +53,18 @@ public class ProductionOptionCatalogService {
             "拼1次", "拼2次", "拼3次", "加铅块", "接高", "双眼皮接高", "扣环", "抱枕", "防翘扣",
             "一分为二", "余料做绑带", "余料做帘头");
 
+    /** V269 / issue #10507：绑带风格目录（独立于 19 项旧 join key，旧「布/纱绑带」只留历史兼容）。 */
+    public static final List<String> TIEBACK_OPTION_NAMES = List.of("新式绑带", "老式绑带");
+    private static final List<String> LEGACY_BANDING_OPTION_NAMES = List.of("布绑带", "纱绑带", "余料做绑带");
+
     private static final String UNIT_SET = "套";
     private static final String SOURCE_BUILTIN = "builtin";
     /** 商家在「特殊选项」面板里新增的选项：与路线规则同步互不覆盖（sync 只清理 source=route_rules 的行）。 */
     public static final String SOURCE_MANUAL = "manual";
     private static final Set<String> UPDATABLE_KEYS = Set.of(
-            "order_enabled", "wash_label_print", "customer_unit_price");
+            "order_enabled", "wash_label_print", "customer_unit_price",
+            "auto_fee_enabled", "auto_fee_unit_price", "auto_fee_count_mode",
+            "auto_material_per_piece", "auto_material_min_height");
     private static final Set<String> CREATABLE_KEYS = Set.of(
             "name", "order_enabled", "wash_label_print", "customer_unit_price");
 
@@ -71,7 +77,8 @@ public class ProductionOptionCatalogService {
         return OptionFamilyNames.TAKE_AWAY_FABRIC.equals(name)
                 || OptionFamilyNames.TAKE_AWAY_SHEER.equals(name)
                 || OptionFamilyNames.BANDING_FABRIC.equals(name)
-                || OptionFamilyNames.BANDING_SHEER.equals(name);
+                || OptionFamilyNames.BANDING_SHEER.equals(name)
+                || TIEBACK_OPTION_NAMES.contains(name);
     }
 
     /**
@@ -99,21 +106,31 @@ public class ProductionOptionCatalogService {
         List<ApiResponse.ErrorDetail> details = new ArrayList<>();
         if (body == null || body.isEmpty()) {
             throw BusinessException.validationError("特殊选项没有可保存的字段",
-                    List.of(BusinessException.detail("body", "至少传 order_enabled / wash_label_print / customer_unit_price 之一")),
+                    List.of(BusinessException.detail("body", "至少传 order_enabled / wash_label_print / customer_unit_price / 自动加工费字段之一")),
                     "按可写字段重试");
         }
         for (String field : body.keySet()) {
             if (!UPDATABLE_KEYS.contains(field)) {
                 details.add(BusinessException.detail(field,
-                        "特殊选项不接收字段「" + field + "」（可写：order_enabled / wash_label_print / customer_unit_price）"));
+                        "特殊选项不接收字段「" + field + "」（可写：order_enabled / wash_label_print / customer_unit_price / auto_fee_* / auto_material_*）"));
             }
         }
         boolean hasOrderEnabled = body.containsKey("order_enabled");
         boolean hasWashLabelPrint = body.containsKey("wash_label_print");
         boolean hasPrice = body.containsKey("customer_unit_price");
+        boolean hasAutoFeeEnabled = body.containsKey("auto_fee_enabled");
+        boolean hasAutoFeeUnitPrice = body.containsKey("auto_fee_unit_price");
+        boolean hasAutoFeeCountMode = body.containsKey("auto_fee_count_mode");
+        boolean hasAutoMaterialPerPiece = body.containsKey("auto_material_per_piece");
+        boolean hasAutoMaterialMinHeight = body.containsKey("auto_material_min_height");
         Boolean orderEnabled = null;
         Boolean washLabelPrint = null;
         BigDecimal price = null;
+        Boolean autoFeeEnabled = null;
+        BigDecimal autoFeeUnitPrice = null;
+        String autoFeeCountMode = null;
+        BigDecimal autoMaterialPerPiece = null;
+        BigDecimal autoMaterialMinHeight = null;
         if (hasOrderEnabled) {
             orderEnabled = optionalBoolean(body.get("order_enabled"), "order_enabled", details);
             hasOrderEnabled = orderEnabled != null;
@@ -125,9 +142,38 @@ public class ProductionOptionCatalogService {
         if (hasPrice) {
             price = optionalPrice(body.get("customer_unit_price"), details);
         }
+        if (hasAutoFeeEnabled) {
+            autoFeeEnabled = optionalBoolean(body.get("auto_fee_enabled"), "auto_fee_enabled", details);
+            hasAutoFeeEnabled = autoFeeEnabled != null;
+        }
+        if (hasAutoFeeUnitPrice) {
+            autoFeeUnitPrice = optionalDecimal(body.get("auto_fee_unit_price"), "auto_fee_unit_price",
+                    2, "自动加工费单价必须是 ≥ 0 且最多两位小数的数字（元/套）", details);
+        }
+        if (hasAutoFeeCountMode) {
+            Object rawMode = body.get("auto_fee_count_mode");
+            if (rawMode == null) {
+                autoFeeCountMode = null;
+            } else {
+                autoFeeCountMode = String.valueOf(rawMode).trim();
+                if (!"per_set".equals(autoFeeCountMode) && !"per_open".equals(autoFeeCountMode)) {
+                    details.add(BusinessException.detail("auto_fee_count_mode",
+                            "自动加工费计费数量只支持 per_set / per_open"));
+                    autoFeeCountMode = null;
+                }
+            }
+        }
+        if (hasAutoMaterialPerPiece) {
+            autoMaterialPerPiece = optionalDecimal(body.get("auto_material_per_piece"), "auto_material_per_piece",
+                    3, "每个绑带额外用料必须是 ≥ 0 且最多三位小数的数字（米）", details);
+        }
+        if (hasAutoMaterialMinHeight) {
+            autoMaterialMinHeight = optionalDecimal(body.get("auto_material_min_height"), "auto_material_min_height",
+                    3, "窗高门槛必须是 ≥ 0 且最多三位小数的数字（米）", details);
+        }
         if (!details.isEmpty()) {
             throw BusinessException.validationError("特殊选项校验未通过", details,
-                    "按上面每一条改：开关传布尔值、单价传 ≥ 0 且最多两位小数（空 = 未定价）");
+                    "按上面每一条改：开关传布尔值、金额/米数传 ≥ 0 且最多对应小数位（空 = 未设置）");
         }
 
         List<ProductionOption> rows = activeRows(tenantId).stream()
@@ -154,6 +200,26 @@ public class ProductionOptionCatalogService {
             if (hasPrice) {
                 wrapper.set(ProductionOption::getCustomerUnitPrice, price);
                 row.setCustomerUnitPrice(price);
+            }
+            if (hasAutoFeeEnabled) {
+                wrapper.set(ProductionOption::getAutoFeeEnabled, autoFeeEnabled);
+                row.setAutoFeeEnabled(autoFeeEnabled);
+            }
+            if (hasAutoFeeUnitPrice) {
+                wrapper.set(ProductionOption::getAutoFeeUnitPrice, autoFeeUnitPrice);
+                row.setAutoFeeUnitPrice(autoFeeUnitPrice);
+            }
+            if (hasAutoFeeCountMode) {
+                wrapper.set(ProductionOption::getAutoFeeCountMode, autoFeeCountMode);
+                row.setAutoFeeCountMode(autoFeeCountMode);
+            }
+            if (hasAutoMaterialPerPiece) {
+                wrapper.set(ProductionOption::getAutoMaterialPerPiece, autoMaterialPerPiece);
+                row.setAutoMaterialPerPiece(autoMaterialPerPiece);
+            }
+            if (hasAutoMaterialMinHeight) {
+                wrapper.set(ProductionOption::getAutoMaterialMinHeight, autoMaterialMinHeight);
+                row.setAutoMaterialMinHeight(autoMaterialMinHeight);
             }
             optionMapper.update(null, wrapper);
             names.add(row.getName());
@@ -390,6 +456,14 @@ public class ProductionOptionCatalogService {
                             .set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE)
                             .set(ProductionOption::getUpdatedAt, now));
                 }
+                if (LEGACY_BANDING_OPTION_NAMES.contains(name)
+                        && !Boolean.FALSE.equals(current.getOrderEnabled())) {
+                    optionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
+                            .eq(ProductionOption::getId, current.getId())
+                            .eq(ProductionOption::getTenantId, tenantId)
+                            .set(ProductionOption::getOrderEnabled, false)
+                            .set(ProductionOption::getUpdatedAt, now));
+                }
                 continue;
             }
             String id = ProductionRouteConditionService.specialOptionId(tenantId, name);
@@ -399,15 +473,111 @@ public class ProductionOptionCatalogService {
                         .customerUnitPrice(null).status(ProductionOperationDefinition.STATUS_ACTIVE)
                         .sortOrder(0).source(SOURCE_BUILTIN)
                         .createdAt(now).updatedAt(now).deleted(0)
-                        .orderEnabled(true).washLabelPrint(defaultWashLabelPrint(name))
+                        .orderEnabled(!LEGACY_BANDING_OPTION_NAMES.contains(name))
+                        .washLabelPrint(defaultWashLabelPrint(name))
                         .build());
                 inserted.add(name);
             } catch (DuplicateKeyException e) {
                 log.info("特殊选项已由并发补齐，跳过: tenantId={}, name={}", tenantId, name);
             }
         }
+        // V269 / issue #10507：绑带风格独立目录（不混进 19 项历史 join key 清单，旧消费面不受影响）。
+        for (String name : TIEBACK_OPTION_NAMES) {
+            ProductionOption current = byName.get(name);
+            if (current != null) {
+                if (Integer.valueOf(1).equals(current.getDeleted())) {
+                    optionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
+                            .eq(ProductionOption::getId, current.getId())
+                            .eq(ProductionOption::getTenantId, tenantId)
+                            .set(ProductionOption::getDeleted, 0)
+                            .set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE)
+                            .set(ProductionOption::getUpdatedAt, now));
+                }
+                continue;
+            }
+            String id = ProductionRouteConditionService.specialOptionId(tenantId, name);
+            try {
+                optionMapper.insert(ProductionOption.builder()
+                        .id(id).tenantId(tenantId).name(name).unit(UNIT_SET)
+                        .customerUnitPrice(new BigDecimal("10.00"))
+                        .status(ProductionOperationDefinition.STATUS_ACTIVE)
+                        .sortOrder(0).source(SOURCE_BUILTIN)
+                        .createdAt(now).updatedAt(now).deleted(0)
+                        .orderEnabled(true).washLabelPrint(true)
+                        .exclusiveGroup("绑带")
+                        .autoFeeEnabled(true)
+                        .autoFeeUnitPrice(new BigDecimal("10.00"))
+                        .autoFeeCountMode("per_open")
+                        .autoMaterialPerPiece(new BigDecimal("0.200"))
+                        .autoMaterialMinHeight(new BigDecimal("2.400"))
+                        .build());
+                inserted.add(name);
+            } catch (DuplicateKeyException e) {
+                log.info("绑带风格选项已由并发补齐，跳过: tenantId={}, name={}", tenantId, name);
+            }
+        }
+        // 新单不再暴露旧的布/纱派生绑带键（历史订单仍按落库值读）；旧键保留用于历史路由兼容。
+        for (String name : LEGACY_BANDING_OPTION_NAMES) {
+            ProductionOption legacy = byName.get(name);
+            if (legacy == null) {
+                legacy = optionMapper.selectOne(new LambdaQueryWrapper<ProductionOption>()
+                        .eq(ProductionOption::getTenantId, tenantId)
+                        .eq(ProductionOption::getName, name)
+                        .last("LIMIT 1"));
+            }
+            if (legacy != null && !Integer.valueOf(1).equals(legacy.getDeleted())) {
+                optionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
+                        .eq(ProductionOption::getId, legacy.getId())
+                        .eq(ProductionOption::getTenantId, tenantId)
+                        .set(ProductionOption::getOrderEnabled, false)
+                        .set(ProductionOption::getUpdatedAt, now));
+            }
+        }
         log.info("开租补齐特殊选项目录: tenantId={}, inserted={}", tenantId, inserted.size());
+        ensureTiebackRouteRules(tenantId, now);
         return inserted.size();
+    }
+
+    /** V269 / issue #10507：新租户补齐绑带风格 → 既有「绑带」逻辑工序的路由规则（幂等）。 */
+    private void ensureTiebackRouteRules(Long tenantId, OffsetDateTime now) {
+        // 只有已具备旧绑带路由（= 该租户的行业模板含窗帘工序）才补新规则，避免给无该工序的行业写死规则。
+        List<ProductionRouteRule> legacyRules = routeRuleMapper.selectList(
+                new LambdaQueryWrapper<ProductionRouteRule>()
+                        .eq(ProductionRouteRule::getTenantId, tenantId)
+                        .eq(ProductionRouteRule::getDeleted, 0)
+                        .eq(ProductionRouteRule::getTriggerKind, "option")
+                        .in(ProductionRouteRule::getTriggerValue, LEGACY_BANDING_OPTION_NAMES));
+        if (legacyRules == null || legacyRules.isEmpty()) return;
+        List<ProductionRouteRule> existing = routeRuleMapper.selectList(
+                new LambdaQueryWrapper<ProductionRouteRule>()
+                        .eq(ProductionRouteRule::getTenantId, tenantId)
+                        .eq(ProductionRouteRule::getDeleted, 0)
+                        .eq(ProductionRouteRule::getTriggerKind, "option")
+                        .in(ProductionRouteRule::getTriggerValue, TIEBACK_OPTION_NAMES));
+        Set<String> triggers = new LinkedHashSet<>();
+        if (existing != null) {
+            existing.forEach(rule -> triggers.add(rule.getTriggerValue()));
+        }
+        for (String name : TIEBACK_OPTION_NAMES) {
+            if (triggers.contains(name)) continue;
+            try {
+                routeRuleMapper.insert(ProductionRouteRule.builder()
+                        .id("rr-tieback-" + java.util.UUID.randomUUID())
+                        .tenantId(tenantId)
+                        .triggerKind("option")
+                        .triggerValue(name)
+                        .position(null)
+                        .action("insert")
+                        .operation("绑带")
+                        .status(ProductionOperationDefinition.STATUS_ACTIVE)
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .deleted(0)
+                        .build());
+            } catch (DuplicateKeyException e) {
+                log.info("绑带风格路线规则已由并发补齐，跳过: tenantId={}, name={}", tenantId, name);
+            }
+        }
     }
 
     private List<ProductionOption> activeRows(Long tenantId) {
@@ -442,6 +612,12 @@ public class ProductionOptionCatalogService {
         boolean priceMixed = false;
         boolean orderEnabled = false;
         boolean washLabelPrint = false;
+        String exclusiveGroup = null;
+        boolean autoFeeEnabled = false;
+        BigDecimal autoFeeUnitPrice = null;
+        String autoFeeCountMode = null;
+        BigDecimal autoMaterialPerPiece = null;
+        BigDecimal autoMaterialMinHeight = null;
         for (ProductionOption row : rows) {
             if (row.getName() != null && !names.contains(row.getName())) {
                 names.add(row.getName());
@@ -455,6 +631,23 @@ public class ProductionOptionCatalogService {
             }
             orderEnabled = orderEnabled || Boolean.TRUE.equals(row.getOrderEnabled());
             washLabelPrint = washLabelPrint || Boolean.TRUE.equals(row.getWashLabelPrint());
+            if (exclusiveGroup == null && row.getExclusiveGroup() != null
+                    && !row.getExclusiveGroup().isBlank()) {
+                exclusiveGroup = row.getExclusiveGroup().trim();
+            }
+            autoFeeEnabled = autoFeeEnabled || Boolean.TRUE.equals(row.getAutoFeeEnabled());
+            if (autoFeeUnitPrice == null) {
+                autoFeeUnitPrice = row.getAutoFeeUnitPrice();
+            }
+            if (autoFeeCountMode == null && row.getAutoFeeCountMode() != null) {
+                autoFeeCountMode = row.getAutoFeeCountMode();
+            }
+            if (autoMaterialPerPiece == null) {
+                autoMaterialPerPiece = row.getAutoMaterialPerPiece();
+            }
+            if (autoMaterialMinHeight == null) {
+                autoMaterialMinHeight = row.getAutoMaterialMinHeight();
+            }
         }
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("key", key);
@@ -463,6 +656,12 @@ public class ProductionOptionCatalogService {
         view.put("price_mixed", priceMixed);
         view.put("order_enabled", orderEnabled);
         view.put("wash_label_print", washLabelPrint);
+        view.put("exclusive_group", exclusiveGroup);
+        view.put("auto_fee_enabled", autoFeeEnabled);
+        view.put("auto_fee_unit_price", autoFeeUnitPrice);
+        view.put("auto_fee_count_mode", autoFeeCountMode);
+        view.put("auto_material_per_piece", autoMaterialPerPiece);
+        view.put("auto_material_min_height", autoMaterialMinHeight);
         return view;
     }
 
@@ -473,6 +672,27 @@ public class ProductionOptionCatalogService {
         details.add(BusinessException.detail(field,
                 "「" + field + "」必须是布尔值（true / false）"));
         return null;
+    }
+
+    private BigDecimal optionalDecimal(Object raw, String field, int maxScale,
+                                       String message, List<ApiResponse.ErrorDetail> details) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof String text && text.isBlank()) {
+            return null;
+        }
+        try {
+            BigDecimal value = new BigDecimal(String.valueOf(raw).trim());
+            if (value.signum() < 0 || value.stripTrailingZeros().scale() > maxScale) {
+                details.add(BusinessException.detail(field, message));
+                return null;
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            details.add(BusinessException.detail(field, message));
+            return null;
+        }
     }
 
     private BigDecimal optionalPrice(Object raw, List<ApiResponse.ErrorDetail> details) {

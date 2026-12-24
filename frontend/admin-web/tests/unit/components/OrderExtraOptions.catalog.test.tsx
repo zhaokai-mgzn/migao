@@ -1,4 +1,4 @@
-// case_ids: OR-009, UI-038
+// case_ids: OR-009, UI-038, OR-087
 /**
  * 下单页特殊选项读取租户目录（issue #10393）：
  * `order_enabled=false` 的项不渲染；自定义选项渲染；读面未返回时回落到内置词表。
@@ -53,6 +53,26 @@ describe('OrderExtraOptions：租户特殊选项目录（issue #10393）', () =>
     await waitFor(() => expect(vi.mocked(optionCatalogApi.list)).toHaveBeenCalled())
     const buttons = screen.getAllByRole('button').map((button) => button.textContent)
     expect(buttons).toEqual(specialOptionDisplayOptions())
+  })
+
+  it('同组绑带互斥：选中新式后点老式，只保留老式（issue #10507）', async () => {
+    vi.mocked(optionCatalogApi.list).mockResolvedValue({
+      data: {
+        success: true,
+        data: [
+          { ...group('新式绑带', ['新式绑带']), exclusive_group: '绑带' },
+          { ...group('老式绑带', ['老式绑带']), exclusive_group: '绑带' },
+        ],
+      },
+    } as never)
+    const onChange = vi.fn()
+    const { rerender } = render(<OrderExtraOptions value={[]} onChange={onChange} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: '新式绑带' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: '新式绑带' }))
+    expect(onChange).toHaveBeenLastCalledWith(['新式绑带'])
+    rerender(<OrderExtraOptions value={['新式绑带']} onChange={onChange} />)
+    fireEvent.click(screen.getByRole('button', { name: '老式绑带' }))
+    expect(onChange).toHaveBeenLastCalledWith(['老式绑带'])
   })
 
   it('存量已选但后来被隐藏的选项仍显示为已选（可取消，不静默留在订单里）', async () => {

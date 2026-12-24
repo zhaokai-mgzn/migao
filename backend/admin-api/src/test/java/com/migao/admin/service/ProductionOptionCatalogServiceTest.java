@@ -1,4 +1,4 @@
-// case_ids: PG-020, PG-039
+// case_ids: PG-020, PG-039, OR-087
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -115,6 +115,29 @@ class ProductionOptionCatalogServiceTest {
     }
 
     @Test
+    @DisplayName("update：绑带自动加工费/加料字段整组写回并返回（issue #10507）")
+    void updateTiebackAutoFeeFields() {
+        ProductionOption row = option("sp-x", "新式绑带", "10.00", true, true);
+        when(optionMapper.selectList(any())).thenReturn(List.of(row));
+
+        Map<String, Object> result = service.update(TENANT, "新式绑带", Map.of(
+                "auto_fee_enabled", true,
+                "auto_fee_unit_price", "12.00",
+                "auto_fee_count_mode", "per_open",
+                "auto_material_per_piece", "0.250",
+                "auto_material_min_height", "2.500"));
+
+        assertThat(row.getAutoFeeEnabled()).isTrue();
+        assertThat(row.getAutoFeeUnitPrice()).isEqualByComparingTo("12.00");
+        assertThat(row.getAutoFeeCountMode()).isEqualTo("per_open");
+        assertThat(row.getAutoMaterialPerPiece()).isEqualByComparingTo("0.250");
+        assertThat(row.getAutoMaterialMinHeight()).isEqualByComparingTo("2.500");
+        assertThat(result.get("auto_fee_enabled")).isEqualTo(true);
+        assertThat(result.get("auto_fee_unit_price")).isEqualTo(new BigDecimal("12.00"));
+        assertThat(result.get("auto_material_per_piece")).isEqualTo(new BigDecimal("0.250"));
+    }
+
+    @Test
     @DisplayName("update：对客价同时写回全部路线规则（避免下一次 sync 覆盖目录价）")
     void updatePricePropagatesToRouteRules() {
         when(optionMapper.selectList(any())).thenReturn(List.of(
@@ -155,23 +178,25 @@ class ProductionOptionCatalogServiceTest {
     }
 
     @Test
-    @DisplayName("ensureBuiltinCatalog：补齐 19 个 join key，4 个专属水洗唛默认开启，其余默认关闭")
+    @DisplayName("ensureBuiltinCatalog：补齐 21 个 join key，旧绑带隐藏，新式/老式绑带默认水洗唛开启")
     void ensureBuiltinCatalogSeedsDefaults() {
         when(optionMapper.selectList(any())).thenReturn(List.of());
 
         int inserted = service.ensureBuiltinCatalog(TENANT);
 
-        assertThat(inserted).isEqualTo(ProductionOptionCatalogService.BUILTIN_OPTION_NAMES.size());
-        assertThat(inserted).isEqualTo(19);
+        assertThat(inserted).isEqualTo(21);
         ArgumentCaptor<ProductionOption> captor = ArgumentCaptor.forClass(ProductionOption.class);
-        verify(optionMapper, times(19)).insert(captor.capture());
+        verify(optionMapper, times(21)).insert(captor.capture());
         List<ProductionOption> rows = captor.getAllValues();
         assertThat(rows).extracting(ProductionOption::getName)
-                .containsExactlyElementsOf(ProductionOptionCatalogService.BUILTIN_OPTION_NAMES);
-        assertThat(rows).allMatch(o -> Boolean.TRUE.equals(o.getOrderEnabled()));
+                .hasSize(21)
+                .containsAll(ProductionOptionCatalogService.BUILTIN_OPTION_NAMES)
+                .contains("新式绑带", "老式绑带");
+        assertThat(rows.stream().filter(o -> "布绑带".equals(o.getName()) || "纱绑带".equals(o.getName())))
+                .allMatch(o -> Boolean.FALSE.equals(o.getOrderEnabled()));
         assertThat(rows.stream().filter(o -> Boolean.TRUE.equals(o.getWashLabelPrint())))
                 .extracting(ProductionOption::getName)
-                .containsExactly("余料带回-布", "余料带回-纱", "布绑带", "纱绑带");
+                .containsExactly("余料带回-布", "余料带回-纱", "布绑带", "纱绑带", "新式绑带", "老式绑带");
     }
 
     @Test
@@ -182,8 +207,8 @@ class ProductionOptionCatalogServiceTest {
 
         int inserted = service.ensureBuiltinCatalog(TENANT);
 
-        assertThat(inserted).isEqualTo(18);
-        verify(optionMapper, times(18)).insert(any(ProductionOption.class));
+        assertThat(inserted).isEqualTo(20);
+        verify(optionMapper, times(20)).insert(any(ProductionOption.class));
         assertThat(existing.getOrderEnabled()).isEqualTo(false);
         assertThat(existing.getCustomerUnitPrice()).isEqualByComparingTo("1.00");
     }

@@ -35,6 +35,7 @@
 
 import DateTimeCell from '@/components/common/DateTimeCell'
 import { buildOrderFeeComposition, formatMoney, type OrderFeeLine } from '@/lib/order-fee-display'
+import { buildFabricExtraRows } from '@/lib/fabric-extra-display'
 import { cn } from '@/lib/utils'
 import type { OrderItem } from '@/types'
 
@@ -65,6 +66,7 @@ export default function OrderFeeBreakdown({
   className,
 }: OrderFeeBreakdownProps) {
   const composition = buildOrderFeeComposition(items, { goodsTotal, orderTotal })
+  const fabricExtraRows = buildFabricExtraRows(items)
   // 没有商品也没有订单金额 ⇒ 没有费用可读（页面另有「暂无商品」空态）
   if (items.length === 0 && orderTotal == null) return null
 
@@ -101,6 +103,25 @@ export default function OrderFeeBreakdown({
           testId="fee-breakdown-goods"
           value={formatMoney(composition.goodsTotal)}
         />
+
+        {/* 接高布带 / 绑带的额外用料已并入主布行；这里只做「其中」拆分，不参与加总（issue #10507）。 */}
+        {fabricExtraRows.length > 0 && (
+          <div data-testid="fee-breakdown-extra-materials">
+            {fabricExtraRows.map((row) => (
+              <div
+                key={row.key}
+                data-testid="fee-breakdown-extra-material"
+                className="flex items-baseline justify-between gap-3 py-1 pl-6 text-xs"
+              >
+                <span className="min-w-0 text-neutral-500">
+                  <span className="text-neutral-600">其中：{row.label}</span>
+                  <span className="ml-1.5 text-[11px] text-neutral-400">已含在主布行</span>
+                </span>
+                <span className="whitespace-nowrap text-neutral-700 tabular-nums">{row.expr}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {composition.showProcessingFee && (
           <FeeRow

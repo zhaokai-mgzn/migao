@@ -278,6 +278,11 @@ public class ProcessingOrderResponse {
         private Object plannedMeters;
         /** 排料省下的米数 = {@code formulaMeters − plannedMeters}（不可并排时为 0）。 */
         private Object savedMeters;
+
+        /** 接高布带快照（issue #10490）：条数/片数/额外米数/基础米数。 */
+        private Object joinBand;
+        /** 绑带快照（issue #10507）：风格/片数/额外米数/余料或加料模式。 */
+        private Object tieback;
     }
 
     @Data

@@ -20,6 +20,18 @@ export interface SpecialOptionGroup {
   order_enabled: boolean
   /** 选中后是否每套额外打印一张专属水洗唛 */
   wash_label_print: boolean
+  /** 同组单选题组键（V269 / issue #10507）；null = 不互斥。 */
+  exclusive_group?: string | null
+  /** 是否自动带出绑带加工费行 */
+  auto_fee_enabled?: boolean
+  /** 每只绑带加工费单价（元/套） */
+  auto_fee_unit_price?: number | null
+  /** 自动加工费计费数量：per_set 固定 1 / per_open 按开数 */
+  auto_fee_count_mode?: 'per_set' | 'per_open' | null
+  /** 每只绑带额外面料米数 */
+  auto_material_per_piece?: number | null
+  /** 额外用料净窗高阈值（米） */
+  auto_material_min_height?: number | null
 }
 
 export interface SpecialOptionUpdateParams {
@@ -27,6 +39,11 @@ export interface SpecialOptionUpdateParams {
   wash_label_print?: boolean
   /** 空串 / null = 未定价（≠ 0 元） */
   customer_unit_price?: number | null
+  auto_fee_enabled?: boolean
+  auto_fee_unit_price?: number | null
+  auto_fee_count_mode?: 'per_set' | 'per_open' | null
+  auto_material_per_piece?: number | null
+  auto_material_min_height?: number | null
 }
 
 export interface SpecialOptionCreateParams {

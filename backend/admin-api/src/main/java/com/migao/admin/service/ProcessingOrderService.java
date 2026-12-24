@@ -638,7 +638,8 @@ public class ProcessingOrderService {
             // 缺值不落键（`copyIfPresent` 语义）⇒ 没填的单在快照里**没有**这两个键（纸面不印）。
             "installCommunity", "installRoom",
             // 接高布带（issue #10490）：订单详情 / 水洗唛 / 单据打印要显示 1条15cm·N片·布带+N×0.15米
-            "joinBand");
+            // 绑带（issue #10507）：风格 / 余料加料模式 / 额外米数，随快照进水洗唛与加工单
+            "joinBand", "tieback");
 
     /**
      * **订单级**字段进加工单快照的键（issue #5177 范围 5「透传」）—— 与

@@ -311,6 +311,11 @@
       "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
       "note": "issue #10393：开租补齐内置特殊选项时，先按名字查缺再插（稳定 id），并发插入撞唯一索引时 catch DuplicateKeyException 跳过"
     },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java::routeRuleMapper": {
+      "table": "production_route_rules",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "note": "issue #10507：开租补绑带风格路由规则时先查旧绑带路由与已有新规则，撞唯一键 catch DuplicateKeyException 跳过"
+    },
     "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java::craftMapper": {
       "table": "production_crafts",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",

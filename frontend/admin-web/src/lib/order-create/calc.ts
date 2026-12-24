@@ -53,6 +53,7 @@ import {
   type SystemAutoFeatureRow,
 } from '@/lib/order-create/types'
 import { uniqueColors } from '@/lib/order-create/display'
+import { readTiebackSnapshot, type TiebackCalcResult } from '@/lib/tieback-auto-fee'
 
 export function genId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -800,6 +801,15 @@ export function buildLineProcessingInfo(
     }
   }
 
+  // 绑带快照（issue #10507）：风格 / 片数 / 额外米数 / 余料或加料模式，供详情、费用明细与纸面读取。
+  const tiebackSnapshot = readTiebackSnapshot(line.calc as TiebackCalcResult | null)
+  if (tiebackSnapshot) {
+    info.tieback = tiebackSnapshot
+  }
+  if (line.autoFeeOptionKeys && line.autoFeeOptionKeys.length > 0) {
+    info.autoFeeOptionKeys = line.autoFeeOptionKeys
+  }
+
   // 部位备注（issue #5685）：**有值才落键**（缺值不写 `""`）—— 逐字透传商家的输入（只去首尾空白）。
   if (remark) info.remark = remark
   // 安装位置（issue #7856）：同上 —— 缺值不落键（写 `""` 会被下游读成「填过」，纸面多印一行空值）。
@@ -810,8 +820,13 @@ export function buildLineProcessingInfo(
   //    一个都不写 ⇒ 服务端判「缺加工费米数」⇒ 加工费按 0 计（#4450 实证的第二处缺口）。
   // 接高布带：加工费米数 = 基础定高用料 T（不含布带另加 N×0.15）；订单数量/面料米数是 T+额外。
   const joinBandBase = Number(plan?.join_band_base_m)
+  const tiebackBase = Number(tiebackSnapshot?.baseMeters)
   const meters =
-    Number.isFinite(joinBandBase) && joinBandBase > 0 ? joinBandBase : Number(line.quantity)
+    Number.isFinite(joinBandBase) && joinBandBase > 0
+      ? joinBandBase
+      : Number.isFinite(tiebackBase) && tiebackBase > 0
+        ? tiebackBase
+        : Number(line.quantity)
   if (Number.isFinite(meters) && meters > 0) info.processingMeters = meters
   const calcMeters = Number(line.calc?.fabric_meters)
   if (Number.isFinite(calcMeters) && calcMeters > 0) info.fabric_meters = calcMeters
