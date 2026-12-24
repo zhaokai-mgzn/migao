@@ -745,11 +745,11 @@ export default function FinancePage() {
           {recLoading && recs.length === 0 ? (
             <TableSkeleton rows={recSize} columns={12} />
           ) : (
-          <div data-testid="finance-reconciliation-scroll" className="min-h-0 flex-1 overflow-auto">
+          <div data-testid="finance-reconciliation-scroll" className="min-h-0 flex-1 overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="sticky top-0 z-10 w-8 bg-neutral-50 px-3 py-2 text-left">
+                  <th className="sticky top-0 z-10 w-8 bg-neutral-50 px-3 py-2 text-left whitespace-nowrap">
                     {canConfirmPayments && (
                       <input
                         type="checkbox"

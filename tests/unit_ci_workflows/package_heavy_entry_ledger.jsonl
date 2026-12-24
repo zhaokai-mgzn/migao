@@ -368,3 +368,4 @@
 {"id":"1798077279.22784.11077","ts":"2026-12-24T01:54:39Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10465-order-payment-delivery-export","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798078996.42708.28705","ts":"2026-12-24T02:23:16Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10465-order-payment-delivery-export","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798081220.70730.7095","ts":"2026-12-24T03:00:21Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10465-order-payment-delivery-export","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798082355.59902.10799","ts":"2026-12-24T03:19:15Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10465-order-payment-delivery-export","why":"--allow-package-heavy（命令行显式）"}

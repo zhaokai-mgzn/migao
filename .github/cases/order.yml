@@ -5374,6 +5374,7 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderFeeSupportTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderServiceSliceWiringTest.java"
         - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
         - "frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx"
         - "frontend/admin-web/tests/unit/lib/order-urgency.test.ts"
@@ -5382,6 +5383,7 @@ cases:
         - "frontend/admin-web/tests/unit/components/OrderUrgencyPanel.test.tsx"
         - "frontend/admin-web/tests/unit/components/OrderTableUrgency.test.tsx"
         - "frontend/admin-web/tests/unit/orders-key-column-geometry-guard.test.tsx"
+        - "frontend/admin-web/tests/unit/list-table-nowrap-guard.test.ts"
         - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerProfileIdentityServiceTest.java"
       ci:
