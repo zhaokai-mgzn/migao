@@ -364,3 +364,6 @@
 {"id":"1797959300.94624.4972","ts":"2026-12-22T17:08:20Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10438-piece-label-flow","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798076491.17134.2605","ts":"2026-12-24T01:41:31Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10466-short-doc-no","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1798076036.7644.22896","ts":"2026-12-24T01:33:56Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10468-inbound-editable-batchno","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1798077266.22636.19854","ts":"2026-12-24T01:54:26Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10465-order-payment-delivery-export","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1798077279.22784.11077","ts":"2026-12-24T01:54:39Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10465-order-payment-delivery-export","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798078996.42708.28705","ts":"2026-12-24T02:23:16Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10465-order-payment-delivery-export","why":"--allow-package-heavy（命令行显式）"}
