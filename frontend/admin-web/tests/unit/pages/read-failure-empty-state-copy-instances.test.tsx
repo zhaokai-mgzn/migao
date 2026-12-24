@@ -55,7 +55,7 @@ vi.mock('@/lib/api', () => ({
   productApi: { getProducts: (...a: unknown[]) => mockGetProducts(...a) },
   categoryApi: { getCategories: (...a: unknown[]) => mockGetCategories(...a) },
   shipmentApi: { list: (...a: unknown[]) => mockShipmentList(...a) },
-  remnantApi: { ledger: (...a: unknown[]) => mockLedger(...a) },
+  remnantApi: { ledger: (...a: unknown[]) => mockLedger(...a), rawScraps: vi.fn().mockResolvedValue({ data: { data: { total: 0, page: 1, size: 100, items: [] } } }) },
 }))
 
 // 登录态：`/products` 的「新增商品」按 `product:create` 显隐（与既有测试同口径）

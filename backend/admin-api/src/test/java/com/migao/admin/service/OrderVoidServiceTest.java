@@ -149,7 +149,7 @@ class OrderVoidServiceTest {
         verify(productionWorkLogMapper).update(any(), any());
         verify(qualityCheckMapper).update(any(), any());
         verify(reworkOrderMapper).update(any(), any());
-        verify(stockBatchConsumptionService).reverse(eq(TENANT), eq("JG-20261219-0001"),
+        verify(stockBatchConsumptionService).reverseForTermination(eq(TENANT), eq("JG-20261219-0001"),
                 eq("20261219000000001"), anyString());
         verify(pieceworkSettlementMapper).voidActive(eq("st-1"), eq(TENANT), eq(ACTOR), anyString(), any());
         verify(orderStockService).releaseStockReservation(ORDER_ID);

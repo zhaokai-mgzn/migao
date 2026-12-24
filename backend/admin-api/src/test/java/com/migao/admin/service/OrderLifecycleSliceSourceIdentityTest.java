@@ -79,7 +79,7 @@ class OrderLifecycleSliceSourceIdentityTest {
 
     static {
         QUALIFICATIONS.put("void cancelOrder(", Map.of(
-                "batchStock().reverse(", "orderSharedParts.batchStock().reverse(",
+                "batchStock().reverse(", "orderSharedParts.batchStock().reverseForTermination(",
                 // issue #10463：取消改为按标记释放库存占用/回退已确认销量。
                 "        // 已确认/生产中的订单被取消时，恢复库存和销量，并补记退款流水（与 confirmPayment 的 income 对冲）\n"
                         + "        if (OrderStatusTransitions.CONFIRMED.equals(previousStatus) || OrderStatusTransitions.PRODUCING.equals(previousStatus)) {\n"
@@ -294,7 +294,7 @@ class OrderLifecycleSliceSourceIdentityTest {
                 .isFalse();
 
         // ③ 撤掉具名限定（把新载体改回基线的原形态）
-        String unqualified = carrier.replace("orderSharedParts.batchStock().reverse(", "batchStock().reverse(");
+        String unqualified = carrier.replace("orderSharedParts.batchStock().reverseForTermination(", "batchStock().reverse(");
         assertThat(unqualified).as("注入必须真的生效").isNotEqualTo(carrier);
         assertThat(bodyMatches(baseline, facade, unqualified, decl))
                 .as("具名限定被撤掉 ⇒ 方法体与基线不再「只差白名单里的那一处」⇒ 必须判假")

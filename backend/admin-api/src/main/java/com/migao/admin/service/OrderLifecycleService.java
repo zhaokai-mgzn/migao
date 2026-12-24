@@ -456,7 +456,7 @@ public class OrderLifecycleService {
                 // 派工扣减的**对称回补**（V116 / issue #5145 判据 3）：本分支绕过
                 // ProcessingOrderService.updateStatus（直接置 cancelled）⇒ 必须在此接同一句话，
                 // 否则这条路上批次账只扣不回补。幂等由服务层保证（已回补的行跳过 ⇒ 可重跑）。
-                orderSharedParts.batchStock().reverse(order.getTenantId(), activePo.getProcessingOrderNo(),
+                orderSharedParts.batchStock().reverseForTermination(order.getTenantId(), activePo.getProcessingOrderNo(),
                         order.getOrderNo(), "订单取消，加工单自动作废，回补批次库存");
             } else {
                 throw BusinessException.validationError(String.format(

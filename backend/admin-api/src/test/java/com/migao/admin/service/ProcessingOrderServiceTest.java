@@ -1,5 +1,5 @@
 package com.migao.admin.service;
-// case_ids: PG-001, PG-002, PG-003, PG-004, PG-005, PG-006, PG-007, PG-008, PG-011, PG-018, PG-019, PG-022, PG-023, PG-025, PG-060, PG-069, PG-090, PG-094, PG-095, PG-100, UI-030, PR-068, PR-069, PR-070, PR-077, PR-081, OR-080
+// case_ids: PG-001, PG-002, PG-003, PG-004, PG-005, PG-006, PG-007, PG-008, PG-011, PG-018, PG-019, PG-022, PG-023, PG-025, PG-060, PG-069, PG-090, PG-094, PG-095, PG-100, UI-030, PR-068, PR-069, PR-070, PR-077, PR-081, OR-080, OR-085
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -544,6 +544,23 @@ class ProcessingOrderServiceTest {
         ordered.verify(processingOrderMapper).insertIgnoreProcessingNoConflict(any(ProcessingOrder.class), anyString());
         ordered.verify(stockBatchConsumptionService)
                 .apply(eq(TENANT), anyString(), eq("ORD-20260912-0001"), anyList());
+    }
+
+    @Test
+    @DisplayName("issue #10469：已裁剪明细行重新派单时不再扣批次（不冲销再重扣）")
+    void generateSkipsBatchDeductionForAlreadyConsumedItem() {
+        stubLibrary();
+        OrderItem consumed = orderItemForRule("米白");
+        consumed.setMaterialConsumedAt(java.time.OffsetDateTime.now());
+        stubGenerate(List.of(consumed));
+
+        var results = realChainService().generate(List.of("order-001"),
+                List.of(batchAssignment("item-1", "PC-20260923-0001")), TENANT, "文员");
+
+        assertThat(results).hasSize(1);
+        assertThat(results.get(0).isSuccess()).isTrue();
+        verify(stockBatchConsumptionService, never()).plan(any(), anyList());
+        verify(stockBatchConsumptionService, never()).apply(any(), any(), any(), anyList());
     }
 
     // ── 直派全关（issue #7507 → #7634）：作业单统一在批量派单页生成 ──────────────

@@ -12,6 +12,15 @@
 - 历史单号保持原样、仍可搜索；单据日期仍以单号中的 6 位日期表示。订单 / 加工单的全局唯一与其余单号的租户内唯一范围不变。
 - 订单与低量单号（返工 / 调拨 / 盘点 / 发货）的当日序号改为数据库原子计数器取号，跨实例 / 重启不重号；照片识别批次号的硬闸同时接受新旧两种形态。
 - 判据：`OrderServiceTest`、`ProcessingOrderNoAllocatorTest`、`InboundOrderServiceTest`、`OutboundOrderServiceTest`、`AfterSalesTicketServiceTest`、`PurchaseOrderServiceTest`、`SupplierPaymentServiceTest`、`ReworkOrderServiceTest`、`StockTransferServiceTest`、`StocktakeServiceTest`、`OrderShipmentServiceTest`、`backend/ai-agent-service/tests/test_vision/test_recognizer.py`。
+
+### 批次原料裁剪后不回补/不重扣，订单终止登记报废原料并展示在余料台账页（2026-12-24，issue #10469）
+
+- 加工单作废 / 订单终止的批次净额回补跳过已裁剪明细行（`order_items.material_consumed_at` 非空）；未裁剪行仍按原口径回补。
+- 已裁剪明细行在改单截停续产 / 重新派单时不再进入批次扣减计划，避免同一批原料被「冲销再重扣」。
+- 新增「报废原料」台账（V264 `raw_material_scraps`）：订单终止时把已裁剪行的批次净消耗按 (加工单, 订单行, 批次) 幂等登记，记录来源订单/批次/缸号/米数/原因；沿用余料零价值口径，不计价、不进库存金额。
+- 余料台账页新增「报废原料」分区（不新增菜单），读面 `GET /api/admin/production/remnants/raw-scraps`，支持批次/订单过滤与分页。
+- 判据：`StockBatchConsumptionServiceTest`、`RawMaterialScrapServiceTest`、`ProcessingOrderServiceTest`、`RemnantControllerTest`、`frontend/admin-web/tests/unit/pages/production-remnants.test.tsx`；用例 OR-085。
+
 ### 新增入库单批次号默认生成且可修改（支持旧 ERP 批次号）（2026-12-24，issue #10468）
 
 - 新增入库单页「批次号」列由「过账后生成」改为输入框：勾选 SKU 时服务端预生成默认批次号（`PC-yyyyMMdd-NNNN`，新端点 `GET /api/admin/inbound-orders/next-batch-nos`）并带入输入框，可直接提交，也可改成旧 ERP 的批次号（格式不限）；留空提交则仍由服务端按原规则默认生成。

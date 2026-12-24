@@ -459,6 +459,12 @@ class OrderLifecycleSliceSnapshotTest {
                     inv.getArgument(2), inv.getArgument(3), "->1");
             return 1;
         }).when(stockBatchConsumptionService).reverse(any(), any(), any(), any());
+
+        doAnswer(inv -> {
+            rec("stockBatchConsumptionService.reverseForTermination", inv.getArgument(0), inv.getArgument(1),
+                    inv.getArgument(2), inv.getArgument(3), "->1");
+            return 1;
+        }).when(stockBatchConsumptionService).reverseForTermination(any(), any(), any(), any());
     }
 
     private void rec(String method, Object... args) {

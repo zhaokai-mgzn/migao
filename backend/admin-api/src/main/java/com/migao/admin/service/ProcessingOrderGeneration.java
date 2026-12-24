@@ -653,14 +653,23 @@ class ProcessingOrderGeneration {
             }
         }
         Map<String, String> productIdByItemId = new LinkedHashMap<>();
+        Set<String> consumedItemIds = new LinkedHashSet<>();
         for (OrderItem item : items) {
             if (item.getId() != null) {
                 productIdByItemId.put(item.getId(), item.getProductId());
+                if (item.getMaterialConsumedAt() != null) {
+                    consumedItemIds.add(item.getId());
+                }
             }
         }
         List<StockBatchConsumptionService.Designation> designations = new ArrayList<>();
         for (BatchAssignment a : assignments) {
             String itemId = a.getItemId() == null ? null : a.getItemId().trim();
+            // issue #10469：材料已裁剪的行（material_consumed_at 非空）不再扣批次 —— 否则截停重排
+            // 会把已消耗的同一批料再扣一次（旧单的回补已按「已裁剪不回补」跳过）。
+            if (consumedItemIds.contains(itemId)) {
+                continue;
+            }
             Map<String, Object> row = itemId == null ? null : rowByItemId.get(itemId);
             if (row == null) {
                 throw BusinessException.validationError(String.format(

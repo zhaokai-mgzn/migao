@@ -1,4 +1,4 @@
-// case_ids: PP-010, CU-010, UI-046
+// case_ids: PP-010, CU-010, UI-046, OR-085
 // 余料台账匹配入口选择器 + 报废确认弹层（issue #6669 第 2、3 条）。
 /**
  * `/production/remnants`（余料台账）**首条页面级判据**（issue #6669 第 2、3 条）。
@@ -19,15 +19,23 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 
 const mockLedger = vi.fn()
+const mockRawScraps = vi.fn()
 const mockMatch = vi.fn()
 const mockRecover = vi.fn()
 const mockScrap = vi.fn()
 const mockGetOrders = vi.fn()
 const mockGetOrder = vi.fn()
 
+vi.mock('@/lib/remnant-scrap-api', () => ({
+  remnantScrapApi: {
+    list: (...a: unknown[]) => mockRawScraps(...a),
+  },
+}))
+
 vi.mock('@/lib/api', () => ({
   remnantApi: {
     ledger: (...a: unknown[]) => mockLedger(...a),
+    rawScraps: (...a: unknown[]) => mockRawScraps(...a),
     match: (...a: unknown[]) => mockMatch(...a),
     recover: (...a: unknown[]) => mockRecover(...a),
     scrap: (...a: unknown[]) => mockScrap(...a),
@@ -127,6 +135,7 @@ describe('余料台账 /production/remnants（issue #6669 第 2、3 条）', () 
   beforeEach(() => {
     vi.clearAllMocks()
     mockLedger.mockResolvedValue({ data: { data: LEDGER } })
+    mockRawScraps.mockResolvedValue({ data: { data: { total: 0, page: 1, size: 100, items: [] } } })
     mockScrap.mockResolvedValue({ data: { data: {} } })
     mockMatch.mockResolvedValue({
       data: {
@@ -210,4 +219,43 @@ describe('余料台账 /production/remnants（issue #6669 第 2、3 条）', () 
     expect(promptSpy).not.toHaveBeenCalled() // 🔴 原生 prompt 零调用
     promptSpy.mockRestore()
   })
+
+  it('issue #10469：切换到「报废原料」显示来源订单/批次/米数，且不新增菜单', async () => {
+    mockRawScraps.mockResolvedValue({
+      data: {
+        data: {
+          total: 1,
+          page: 1,
+          size: 100,
+          items: [
+            {
+              id: 9,
+              sourceOrderNo: 'ORD20261224001',
+              sourceProcessingOrderNo: 'JG-20261224-0001',
+              batchNo: 'PC-20261224-0001',
+              dyeLot: 'L1',
+              productId: 'prod-1',
+              productName: '布艺遮光帘A',
+              skuCode: 'SKU-1',
+              scrapMeters: 2.7,
+              scrapReason: '订单终止，已裁剪原料不可回库',
+              createdBy: 'admin',
+              createdAt: '2026-12-24T02:00:00Z',
+            },
+          ],
+        },
+      },
+    })
+    render(<RemnantLedgerPage />)
+
+    fireEvent.click(await screen.findByTestId('remnant-view-scraps'))
+
+    const row = await screen.findByTestId('raw-scrap-row-9')
+    expect(within(row).getByText('ORD20261224001')).toBeTruthy()
+    expect(within(row).getByText('PC-20261224-0001')).toBeTruthy()
+    expect(within(row).getByText('2.70 米')).toBeTruthy()
+    expect(screen.getByTestId('raw-scrap-section')).toBeTruthy()
+    expect(screen.queryByTestId('remnant-table-scroll')).toBeNull()
+  })
+
 })

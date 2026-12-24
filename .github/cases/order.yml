@@ -5389,3 +5389,44 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: OR-085
+    legacy_id: ""
+    title: "批次原料裁剪后不回补/不重扣，订单终止登记报废原料并在余料台账页展示"
+    domains:
+      - order
+      - stock
+      - production
+    tier: normal
+    tags:
+      - order
+      - stock
+      - batch-ledger
+      - production
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-23 逐字：「批次原料不能冲销再重扣」「只要进行裁剪后的库存就不能再回补了…可以作为其他类型资产记录下来」"
+      - "用户 2026-12-24 逐字：报废原料叫「报废原料」，展示在现有「余料台账」页面，不新增菜单"
+    expectations: []
+    precondition: "[backend-contract] 纯后端批次/订单终止判据（无 LLM 环节）：V264 raw_material_scraps + reverseForTermination + 生成链跳过已裁剪行"
+    data_checks:
+      - "判据 1·**裁剪后不回补**：加工单作废/订单终止的批次净额回补跳过 order_items.material_consumed_at 非空的明细行；未裁剪行按原口径回补。执行点 = StockBatchConsumptionServiceTest.reverseSkipsConsumedRowWithoutScrap / reverseForTerminationRestoresOnlyUnconsumedRows。"
+      - "判据 2·**不冲销再重扣**：已裁剪明细行在加工单重新生成（改单截停续产/重派）时不再进入批次扣减计划，避免同一批原料被扣两次。执行点 = ProcessingOrderServiceTest.generateSkipsBatchDeductionForAlreadyConsumedItem。"
+      - "判据 3·**报废原料台账**：订单终止（作废/取消）把已裁剪行的批次净消耗按 (租户, 加工单, 订单行, 批次) 幂等登记为报废原料，字段含来源订单/批次/缸号/米数/原因；不写库存金额、不计价（余料零价值口径）。执行点 = StockBatchConsumptionServiceTest.reverseForTerminationRecordsScrap、RawMaterialScrapServiceTest.recordWritesBatchSnapshotAndReason / recordIsIdempotentOnConflict。"
+      - "判据 4·**既有余料台账页展示**：新增 GET /api/admin/production/remnants/raw-scraps（租户 + 批次/订单过滤 + 分页），余料台账页新增「报废原料」分区，不新增菜单。执行点 = RemnantControllerTest.rawScrapsPassesTenantAndFilters、RawMaterialScrapServiceTest.pageMapsRowsAndFilters、frontend/admin-web/tests/unit/pages/production-remnants.test.tsx。"
+    skip_reason: "[backend-contract] 纯后端批次账 + 余料台账页只读列表，无 LLM 写路径；由 admin-api 单测 + 前端页面单测执行"
+    merge_log: "2026-12-24 新增（issue #10469）：裁剪后的批次原料不回补/不重扣；订单终止时登记零价值「报废原料」，在余料台账页展示。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/StockBatchConsumptionServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/StockBatchConsumptionScrapSupportTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/RawMaterialScrapServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/mapper/RawMaterialScrapMapperTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProcessingOrderServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/RemnantControllerTest.java"
+        - "frontend/admin-web/tests/unit/pages/production-remnants.test.tsx"
+        - "frontend/admin-web/tests/unit/components/RemnantScrapSection.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/remnant-scrap-api.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
