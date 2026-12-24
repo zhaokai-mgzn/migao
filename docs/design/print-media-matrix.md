@@ -449,7 +449,7 @@ UI-140（加工单工艺按水洗唛形态）。
 ## 10. 字段自定义与自适应版式（issue #10475，2026-12-24）
 
 ### 10.1 打印字段（租户级）
-- 企业设置 · 打印字段面板（`frontend/admin-web/src/components/settings/PrintFieldsPanel.tsx`）：按 **报价单 / 销售单 / 加工单（含面料单）** 勾选表头信息 / 明细列 / 附加信息。
+- 企业设置 · 打印字段面板（`frontend/admin-web/src/components/settings/PrintFieldsPanel.tsx`）：按 **报价单 / 销售单 / 加工单（含面料单）** 选择「标准版 / 精简版」预设（issue #10488，点击即保存），逐项勾选收进默认折叠的「高级自定义」；旧的自定义配置回显为「自定义」且不被覆盖。
 - 存储：`tenant_print_fields`（租户主键一行，`config` 为 JSON 文本：`{ quotation: string[], sales: string[], processing: string[] }`，迁移 V265）；读面 `GET /api/admin/print-fields`（order:view），写面 `PUT`（system:manage）。
 - 字段 id 是稳定契约（`frontend/admin-web/src/lib/print-fields.ts` 的 `PRINT_FIELD_SCHEMA`，只许新增不许改名）；未配置 / 坏值 / 读失败 ⇒ 默认全部字段；未知字段丢弃；**明细列至少保留一列**（全关回落全部列）。
 - 消费：三份单据组件经 `PrintFieldsProvider`（dashboard 布局 + 打印站页）读 `usePrintFields(doc)`；只控制「印不印」，不改金额 / 取值口径。

@@ -1,9 +1,9 @@
 /**
- * 打印字段自定义（issue #10475）—— 企业设置里勾选「这张单据印哪些字段」。
+ * 打印字段自定义（issue #10475；issue #10488 增加设置页预设）—— 企业设置里勾选「这张单据印哪些字段」。
  *
  * 三段口径：
  * - **字段清单**（本文件）：每份单据可勾选的字段 = 表头信息 / 明细列 / 附加信息；
- * - **持久化**：租户级 JSON（`tenants.print_fields`，键 = quotation/sales/processing，值 = 字段 id 数组），
+ * - **持久化**：租户级 JSON（`tenant_print_fields.config`，键 = quotation/sales/processing，值 = 字段 id 数组），
  *   读面 `GET /api/admin/print-fields`（order:view）、写面 `PUT`（system:manage）；
  * - **消费**：单据组件用 `usePrintFields(doc)` 取「本次要印的字段 id 集合」——未配置 / 坏值 / 读失败
  *   一律回落「全部字段」（既有纸面行为不变，不静默少印字段）。
@@ -148,6 +148,42 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
     EXTRA.craft,
     EXTRA.gapNote,
   ],
+}
+
+/** 设置页的两个预设（issue #10488）：普通商家只需在这两个里选，逐项勾选收进高级自定义 */
+export type PrintFieldPreset = 'standard' | 'compact'
+export type PrintFieldPresetOrCustom = PrintFieldPreset | 'custom'
+
+export const PRINT_FIELD_PRESETS: PrintFieldPreset[] = ['standard', 'compact']
+
+export const PRINT_FIELD_PRESET_LABELS: Record<PrintFieldPreset, string> = {
+  standard: '标准版',
+  compact: '精简版',
+}
+
+export const PRINT_FIELD_PRESET_DESCRIPTIONS: Record<PrintFieldPreset, string> = {
+  standard: '字段齐全，单据信息更完整',
+  compact: '少印附加信息，更省纸',
+}
+
+const COMPACT_KEEP_EXTRAS = new Set(['setLabel', 'paymentQr', 'processingFee', 'summary', 'footer'])
+
+export function presetFieldIds(doc: PrintFieldDoc, preset: PrintFieldPreset): string[] {
+  if (preset === 'standard') return allFieldIds(doc)
+  return PRINT_FIELD_SCHEMA[doc]
+    .filter((field) => field.group !== 'extra' || COMPACT_KEEP_EXTRAS.has(field.id))
+    .map((field) => field.id)
+}
+
+/** 已保存配置对应哪个预设；都匹配不上 ⇒ custom（保留用户原来的逐项选择） */
+export function presetOf(doc: PrintFieldDoc, saved?: string[] | null): PrintFieldPresetOrCustom {
+  if (!Array.isArray(saved)) return 'standard'
+  const resolved = resolveFieldIds(doc, saved)
+  const same = (ids: string[]) =>
+    ids.length === resolved.size && ids.every((id) => resolved.has(id))
+  if (same(allFieldIds(doc))) return 'standard'
+  if (same(presetFieldIds(doc, 'compact'))) return 'compact'
+  return 'custom'
 }
 
 /** 已保存的字段配置（服务端 JSON）；缺键 / 空 ⇒ 该单据用默认全字段 */
