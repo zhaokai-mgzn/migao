@@ -10,6 +10,7 @@ export interface StatementRecognizedRow {
   direction?: string | null
   payerName?: string | null
   payerAccount?: string | null
+  payerAccountHash?: string | null
   summary?: string | null
   confidence?: number | null
   lowConfidence?: boolean
@@ -29,6 +30,7 @@ export interface StatementRowInput {
   direction?: string | null
   payerName?: string | null
   payerAccount?: string | null
+  payerAccountHash?: string | null
   summary?: string | null
   confidence?: number | null
 }

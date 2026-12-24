@@ -97,6 +97,8 @@ class FinanceStatementServiceTest {
         row.setAmount(new BigDecimal("100.00"));
         row.setTransactionNo("TX-1");
         row.setTransactionTime("2026-12-24 10:30:00");
+        row.setPayerAccount("****1234");
+        row.setPayerAccountHash("recognized-hash");
         StatementImportRequest request = new StatementImportRequest();
         request.setChannel("wechat");
         request.setRows(List.of(row, row));
@@ -106,7 +108,10 @@ class FinanceStatementServiceTest {
 
         assertThat(result.getInsertedCount()).isEqualTo(1);
         assertThat(result.getDuplicateCount()).isEqualTo(1);
-        verify(lineMapper, times(1)).insert(any(FinanceStatementLine.class));
+        ArgumentCaptor<FinanceStatementLine> lineCap = ArgumentCaptor.forClass(FinanceStatementLine.class);
+        verify(lineMapper, times(1)).insert(lineCap.capture());
+        assertThat(lineCap.getValue().getPayerAccountHash()).isEqualTo("recognized-hash");
+        assertThat(lineCap.getValue().getPayerAccount()).isEqualTo("****1234");
         verify(orderPaymentService, never()).confirmPayment(any(), any(), any());
     }
 

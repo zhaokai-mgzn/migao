@@ -31,6 +31,7 @@ interface EditableRow {
   direction: string
   payerName: string
   payerAccount: string
+  payerAccountHash?: string
   summary: string
   lowConfidence?: boolean
   warnings?: string[]
@@ -44,6 +45,7 @@ const editableOf = (row: StatementRecognitionResult['rows'][number], i: number):
   direction: row.direction ?? 'income',
   payerName: row.payerName ?? '',
   payerAccount: row.payerAccount ?? '',
+  payerAccountHash: row.payerAccountHash ?? undefined,
   summary: row.summary ?? '',
   lowConfidence: row.lowConfidence,
   warnings: row.warnings,
@@ -126,7 +128,8 @@ export default function StatementReconciliationPanel() {
         rows: valid.map((r) => ({
           transactionTime: r.transactionTime || null, transactionNo: r.transactionNo || null,
           amount: Number(r.amount), direction: r.direction, payerName: r.payerName || null,
-          payerAccount: r.payerAccount || null, summary: r.summary || null,
+          payerAccount: r.payerAccount || null, payerAccountHash: r.payerAccountHash || null,
+          summary: r.summary || null,
         })),
       })
       const d = res.data.data
@@ -253,7 +256,9 @@ export default function StatementReconciliationPanel() {
                         <input className={`${width} rounded border border-neutral-300 px-2 py-1`}
                           inputMode={field === 'amount' ? 'decimal' : undefined} placeholder={placeholder}
                           value={row[field as keyof EditableRow] as string}
-                          onChange={(e) => updateRow(row.key, { [field]: e.target.value })} />
+                          onChange={(e) => updateRow(row.key, field === 'payerAccount'
+                            ? { payerAccount: e.target.value, payerAccountHash: undefined }
+                            : { [field]: e.target.value })} />
                       </td>
                     ))}
                     <td className="max-w-[220px] p-1 text-xs text-amber-700">{(row.warnings ?? []).join('；')}</td>

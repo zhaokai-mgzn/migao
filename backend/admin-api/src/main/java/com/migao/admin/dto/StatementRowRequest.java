@@ -17,6 +17,8 @@ public class StatementRowRequest {
     private String direction;
     private String payerName;
     private String payerAccount;
+    /** 识别时得到的账号指纹；付款账号仍为脱敏值时沿用，避免把 `****1234` 当账号 */
+    private String payerAccountHash;
     private String summary;
     private Double confidence;
 }

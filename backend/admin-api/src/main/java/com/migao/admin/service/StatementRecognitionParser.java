@@ -43,6 +43,7 @@ final class StatementRecognitionParser {
             String txnNo = textOf(node, "transaction_no", "transactionNo");
             String payerName = textOf(node, "payer_name", "payerName");
             String payerAccount = textOf(node, "payer_account", "payerAccount");
+            String payerAccountHash = StatementSupport.hashAccount(payerAccount);
             String summary = textOf(node, "summary", "remark", "memo");
             String direction = StatementSupport.normalizeDirection(textOf(node, "direction", "type"));
             Double confidence = confidenceOf(node.get("confidence"));
@@ -70,6 +71,7 @@ final class StatementRecognitionParser {
                     .direction(direction)
                     .payerName(payerName)
                     .payerAccount(StatementSupport.maskAccount(payerAccount))
+                    .payerAccountHash(payerAccountHash)
                     .summary(summary)
                     .confidence(confidence)
                     .lowConfidence(low)
@@ -87,6 +89,7 @@ final class StatementRecognitionParser {
         raw.put("direction", row.getDirection());
         raw.put("payerName", row.getPayerName());
         raw.put("payerAccount", StatementSupport.maskAccount(row.getPayerAccount()));
+        raw.put("payerAccountHash", row.getPayerAccountHash());
         raw.put("summary", row.getSummary());
         raw.put("confidence", row.getConfidence());
         return raw;

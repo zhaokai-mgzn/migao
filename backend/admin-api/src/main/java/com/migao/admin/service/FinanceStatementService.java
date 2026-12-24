@@ -149,7 +149,10 @@ public class FinanceStatementService {
             String txnNo = trimToNull(row.getTransactionNo());
             String payerName = trimToNull(row.getPayerName());
             String summary = trimToNull(row.getSummary());
-            String accountHash = StatementSupport.hashAccount(row.getPayerAccount());
+            String accountInput = row.getPayerAccount();
+            String accountHash = (accountInput == null || accountInput.isBlank() || accountInput.contains("*"))
+                    ? trimToNull(row.getPayerAccountHash())
+                    : StatementSupport.hashAccount(accountInput);
             String hash = StatementSupport.lineHash(channel, txnNo, time, row.getAmount(), payerName, summary);
             if (!seenHashes.add(hash)) {
                 duplicate++;

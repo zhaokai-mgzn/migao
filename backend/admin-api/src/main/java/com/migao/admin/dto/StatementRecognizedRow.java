@@ -21,6 +21,8 @@ public class StatementRecognizedRow {
     private String payerName;
     /** 脱敏后的账号（仅展示） */
     private String payerAccount;
+    /** 账号原文的指纹（供确认导入时延用；不展示） */
+    private String payerAccountHash;
     private String summary;
     /** 0~1；识别模型未给时为 null（页面按低置信度提示） */
     private Double confidence;
