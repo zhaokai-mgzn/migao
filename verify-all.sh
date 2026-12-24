@@ -794,7 +794,8 @@ worker_h5_face_paths() {
   # docs/testing/terminal-shell-capability-matrix.md 是**壳差异矩阵判据的输入**（issue #8609 C 包：
   # tests/worker-h5-8609-shell-matrix.test.mjs 的元守卫 d 逐档名读它）⇒ 改这份文档必须重跑本腿，
   # 否则「文档说一套、判据判一套」在不命中 paths 的 PR 上不会有人发现（判据 C5 会判「跨目录输入未覆盖」）。
-  grep -E '^(frontend/bmini-app/report-h5/|frontend/shared/|frontend/admin-web/tailwind\.config\.ts$|docs/testing/terminal-shell-capability-matrix\.md$)' || true
+  # 工人端共享业务层（issue #10298 试点）与发布拷贝脚本同属本腿输入（C8 判据：改 shared / 拷贝脚本必须重跑）。
+  grep -E '^(frontend/bmini-app/report-h5/|frontend/bmini-app/shared/|frontend/bmini-app/scripts/copy-report-h5\.mjs$|frontend/shared/|frontend/admin-web/tailwind\.config\.ts$|docs/testing/terminal-shell-capability-matrix\.md$)' || true
 }
 # 命中判定与 cases_face_hit() / redproof_face_hit() / bmini_face_hit() **同款**：用变量收结果再判空，
 # **不要**写成 `… | grep -q .` —— `grep -q` 命中即退，上游 printf 吃 SIGPIPE ⇒ `set -o pipefail` 下

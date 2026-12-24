@@ -12,7 +12,8 @@
     "sourceMap": true,
     "baseUrl": "./",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@shared/*": ["./shared/*"]
     },
     "rootDir": ".",
     "jsx": "react-jsx",
@@ -23,6 +24,6 @@
     "skipLibCheck": true,
     "strict": true
   },
-  "include": ["./src", "./types"],
+  "include": ["./src", "./types", "./shared"],
   "compileOnSave": false
 }
