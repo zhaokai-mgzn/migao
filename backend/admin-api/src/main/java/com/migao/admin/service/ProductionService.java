@@ -2,7 +2,6 @@ package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.migao.admin.dto.BatchStockViews;
@@ -107,9 +106,6 @@ public class ProductionService {
      * `精裁` / `精裁-布` 是另一道 ⇒ 不要批次（复用唯一归一表，不新增映射）。</p>
      */
     public static final String OPERATION_CUTTING = "裁剪";
-
-    /** 会实际消耗材料的逻辑工序（裁剪 / 精裁）；报工后 order_items.material_consumed_at 落笔（V261 / #10463）。 */
-    private static final Set<String> MATERIAL_CUTTING_OPERATIONS = Set.of(OPERATION_CUTTING, "精裁");
 
     /**
      * 回放标记键名（与既有 {@code ClientRequestIdService.replayedMarker} 同口径，
@@ -1495,33 +1491,12 @@ public class ProductionService {
                             + "按实际裁的那一卷改即可");
         }
     }
-
     /**
      * 本道工序是否要确认批次（**唯一判据**，解析面与记账面共用 —— 两处各写一份必然漂）。
      *
      * @return 该行明细（需要批次时）；`null` = 本道工序不涉及裁剪批次（非「裁剪」/ 明细取不到 /
      *         该 SKU 零批次入库 / 批次服务未装配）
      */
-    /**
-     * 裁剪/精裁报工 ⇢ 订单行落 {@code material_consumed_at}（V261 / issue #10463）。
-     * 只在字段为空时落笔（幂等）；非裁剪类报工不写。
-     */
-    private void markMaterialConsumedIfCutting(ProcessingPositionOperation op, Long tenantId) {
-        if (op == null || !StringUtils.hasText(op.getOrderItemId())) {
-            return;
-        }
-        String logical = ProductionOperationQueryService.logicalOperationName(op.getOperationName());
-        if (!MATERIAL_CUTTING_OPERATIONS.contains(logical)) {
-            return;
-        }
-        // 字符串列名：Standalone 单测没有 MyBatis-Plus 的 Lambda 列名缓存（同本类其它 query 注释）
-        orderItemMapper.update(null, new UpdateWrapper<OrderItem>()
-                .eq("tenant_id", tenantId)
-                .eq("id", op.getOrderItemId())
-                .isNull("material_consumed_at")
-                .set("material_consumed_at", businessClock.nowOffset()));
-    }
-
     private OrderItem cuttingBatchItem(ProcessingPositionOperation op, Long tenantId) {
         if (stockBatchConsumptionService == null || op == null
                 || !OPERATION_CUTTING.equals(ProductionOperationQueryService.logicalOperationName(op.getOperationName()))
@@ -1623,7 +1598,7 @@ public class ProductionService {
         if (rows == 0) {
             return 0;
         }
-        markMaterialConsumedIfCutting(op, tenantId);
+        ProductionMaterialConsumptionMarker.markIfCutting(orderItemMapper, op, tenantId, businessClock);
         if (isDoneQty(doneQty, op.getQty())) {
             positionOperationMapper.recordCompletionIfDone(op.getId(), tenantId, OffsetDateTime.now());
         }
@@ -1779,12 +1754,7 @@ public class ProductionService {
                 log.info("全部工序完成，加工单完工: orderNo={}, po={}", order.getOrderNo(), po.getProcessingOrderNo());
             }
         }
-
-        // issue #10463：裁剪/精裁报工即认定材料已消耗；后续取消/作废不得再回补这批 SKU 库存
-        if (advances) {
-            markMaterialConsumedIfCutting(op, tenantId);
-        }
-
+        if (advances) ProductionMaterialConsumptionMarker.markIfCutting(orderItemMapper, op, tenantId, businessClock);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("operation_id", op.getId());
         result.put("done_qty", doneQty);
