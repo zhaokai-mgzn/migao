@@ -11,6 +11,7 @@ import com.migao.admin.mapper.ProductMapper;
 import com.migao.admin.time.BusinessClock;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
@@ -246,60 +247,95 @@ public class OrderSharedParts {
                                    List<OrderPricingService.LinePricing> linePricings,
                                    String installCommunity) {
         for (int i = 0; i < items.size(); i++) {
-            OrderCreateRequest.OrderItemRequest itemRequest = items.get(i);
-            // ── 加工费可审计构成落库（issue #4406）──
-            // 为什么落 `processing_info.processingFeeDetail` 而不是新列：加工费是**行级一个数 +
-            // 构成**，构成（组合/命中规则/单价/来源/米数/来源/三态）与 processing_info 同生命周期
-            // （R13 快照优先：改组合价后**已生成订单一字不变** ⇒ 读面读存量、不重算）。
-            // JSON **字符串**形态先归一化成 Map 再挂（否则 `put` 无处可落、detail 静默丢失）；
-            // 且**另起一份可变副本**（`Map.of` / `List.of` 一类不可变容器 `put` 会抛
-            // UnsupportedOperationException ⇒ 下单直接 500；同时也不该就地改调用方传进来的对象）。
-            Map<String, Object> normalizedInfo = OrderLineCraftFields.normalize(
-                    itemRequest.getProcessingInfo(), objectMapper);
-            // 安装信息（issue #7856）两键在**同一处**落：订单级 `installCommunity` 扇到每行，
-            // 件级 `installRoom` 落本行（显式 API 字段 > 调用方自己塞进 processingInfo 的同名键）。
-            String installRoom = itemRequest.getInstallRoom();
-            if (normalizedInfo != null || installCommunity != null || installRoom != null) {
-                Map<String, Object> annotated = normalizedInfo == null
-                        ? new LinkedHashMap<>()
-                        : new LinkedHashMap<>(normalizedInfo);
-                if (normalizedInfo != null) {
-                    // 加工费可审计构成只在原本就有 processing_info 的行上挂（与改前逐字同语义）
-                    ProcessingFeeCalculator.attach(annotated, itemFees.get(i));
-                }
-                if (installCommunity != null) {
-                    annotated.put(OrderInstallInfo.KEY_INSTALL_COMMUNITY, installCommunity);
-                }
-                if (installRoom != null) {
-                    annotated.put(OrderInstallInfo.KEY_INSTALL_ROOM, installRoom);
-                }
-                itemRequest.setProcessingInfo(annotated);
-                normalizedInfo = annotated;
-            }
-            OrderItem item = new OrderItem();
-            item.setTenantId(tenantId);
-            item.setOrderId(order.getId());
-            item.setProductId(itemRequest.getProductId());
-            // 定价依据落列（V180，issue #7375 段 2）：SKU + 命中层级 + 被改写前的客户端价
-            applyPricingTrace(item, linePricings, i);
-            item.setProductName(itemRequest.getProductName());
-            item.setQuantity(itemRequest.getQuantity());
-            item.setUnitPrice(itemRequest.getUnitPrice());
-            item.setWidth(itemRequest.getWidth());
-            item.setHeight(itemRequest.getHeight());
-            item.setProcessingInfo(itemRequest.getProcessingInfo());
-            // 下单行要素落列（V63，issue #4362，S1）：两个采集端（C 端元元澄清清单 / B 端生意管家
-            // order_create）写入的 processing_info 顶层工艺规格键在此**物化**到 order_items 的列上。
-            // 判在本方法（表单 / Agent / 程序化三条路径的**唯一共享入口**）才无死角；
-            // 全部可空、不设必填校验（用户裁定「部位不是必填的」）⇒ 缺键就是缺。
-            OrderLineCraftFields.materialize(normalizedInfo, item);
-            // ── 售卖方式偏好 + 「优先整卷发货」分配落列（V111，用户裁定 2026-09-21）──
-            // 三列语义见 OrderItem 的字段 javadoc；判在**本方法**（表单 / Agent / 程序化三条路径
-            // 的唯一共享入口）才无死角 —— 与上面 V63 的行要素物化同一理由。
-            applyRollAllocation(itemRequest, item);
-            item.setSubtotal(resolveItemSubtotal(itemRequest));
-            orderItemMapper.insert(item);
+            orderItemMapper.insert(buildOrderItem(order, items.get(i), itemFees.get(i), tenantId,
+                    linePricings, i, installCommunity));
         }
+    }
+
+    /**
+     * 内容编辑（issue #10460）：提交里带原行 id 的明细 → 原地更新（保留 order_items.id）；
+     * 不带 id 的明细 → 新增。行 id 的存在性与唯一性由调用方先校验，这里不做第二次业务判断。
+     */
+    void persistEditedOrderItems(Order order, List<OrderCreateRequest.OrderItemRequest> items,
+                                 List<ProcessingFeeCalculator.Fee> itemFees, Long tenantId,
+                                 List<OrderPricingService.LinePricing> linePricings,
+                                 String installCommunity, List<String> itemIds) {
+        if (itemIds == null || itemIds.size() != items.size()) {
+            throw new IllegalArgumentException("itemIds 必须与 items 一一对应");
+        }
+        for (int i = 0; i < items.size(); i++) {
+            OrderItem item = buildOrderItem(order, items.get(i), itemFees.get(i), tenantId,
+                    linePricings, i, installCommunity);
+            String id = itemIds.get(i);
+            if (StringUtils.hasText(id)) {
+                item.setId(id.trim());
+                orderItemMapper.updateById(item);
+            } else {
+                orderItemMapper.insert(item);
+            }
+        }
+    }
+
+    /**
+     * 一行订单明细的唯一装配点（建单 / 改单共用）：加工费构成、安装信息、行要素物化、整卷分配、
+     * 定价依据、小计全部在此落齐，调用方只决定 insert / update。
+     */
+    private OrderItem buildOrderItem(Order order, OrderCreateRequest.OrderItemRequest itemRequest,
+                                     ProcessingFeeCalculator.Fee itemFee, Long tenantId,
+                                     List<OrderPricingService.LinePricing> linePricings,
+                                     int index, String installCommunity) {
+        // ── 加工费可审计构成落库（issue #4406）──
+        // 为什么落 `processing_info.processingFeeDetail` 而不是新列：加工费是**行级一个数 +
+        // 构成**，构成（组合/命中规则/单价/来源/米数/来源/三态）与 processing_info 同生命周期
+        // （R13 快照优先：改组合价后**已生成订单一字不变** ⇒ 读面读存量、不重算）。
+        // JSON **字符串**形态先归一化成 Map 再挂（否则 `put` 无处可落、detail 静默丢失）；
+        // 且**另起一份可变副本**（`Map.of` / `List.of` 一类不可变容器 `put` 会抛
+        // UnsupportedOperationException ⇒ 下单直接 500；同时也不该就地改调用方传进来的对象）。
+        Map<String, Object> normalizedInfo = OrderLineCraftFields.normalize(
+                itemRequest.getProcessingInfo(), objectMapper);
+        // 安装信息（issue #7856）两键在**同一处**落：订单级 `installCommunity` 扇到每行，
+        // 件级 `installRoom` 落本行（显式 API 字段 > 调用方自己塞进 processingInfo 的同名键）。
+        String installRoom = itemRequest.getInstallRoom();
+        if (normalizedInfo != null || installCommunity != null || installRoom != null) {
+            Map<String, Object> annotated = normalizedInfo == null
+                    ? new LinkedHashMap<>()
+                    : new LinkedHashMap<>(normalizedInfo);
+            if (normalizedInfo != null) {
+                // 加工费可审计构成只在原本就有 processing_info 的行上挂（与改前逐字同语义）
+                ProcessingFeeCalculator.attach(annotated, itemFee);
+            }
+            if (installCommunity != null) {
+                annotated.put(OrderInstallInfo.KEY_INSTALL_COMMUNITY, installCommunity);
+            }
+            if (installRoom != null) {
+                annotated.put(OrderInstallInfo.KEY_INSTALL_ROOM, installRoom);
+            }
+            itemRequest.setProcessingInfo(annotated);
+            normalizedInfo = annotated;
+        }
+        OrderItem item = new OrderItem();
+        item.setTenantId(tenantId);
+        item.setOrderId(order.getId());
+        item.setProductId(itemRequest.getProductId());
+        // 定价依据落列（V180，issue #7375 段 2）：SKU + 命中层级 + 被改写前的客户端价
+        applyPricingTrace(item, linePricings, index);
+        item.setProductName(itemRequest.getProductName());
+        item.setQuantity(itemRequest.getQuantity());
+        item.setUnitPrice(itemRequest.getUnitPrice());
+        item.setWidth(itemRequest.getWidth());
+        item.setHeight(itemRequest.getHeight());
+        item.setProcessingInfo(itemRequest.getProcessingInfo());
+        // 下单行要素落列（V63，issue #4362，S1）：两个采集端（C 端元元澄清清单 / B 端生意管家
+        // order_create）写入的 processing_info 顶层工艺规格键在此**物化**到 order_items 的列上。
+        // 判在本方法（表单 / Agent / 程序化三条路径的**唯一共享入口**）才无死角；
+        // 全部可空、不设必填校验（用户裁定「部位不是必填的」）⇒ 缺键就是缺。
+        OrderLineCraftFields.materialize(normalizedInfo, item);
+        // ── 售卖方式偏好 + 「优先整卷发货」分配落列（V111，用户裁定 2026-09-21）──
+        // 三列语义见 OrderItem 的字段 javadoc；判在**本方法**（表单 / Agent / 程序化三条路径
+        // 的唯一共享入口）才无死角 —— 与上面 V63 的行要素物化同一理由。
+        applyRollAllocation(itemRequest, item);
+        item.setSubtotal(resolveItemSubtotal(itemRequest));
+        return item;
     }
 
     /**

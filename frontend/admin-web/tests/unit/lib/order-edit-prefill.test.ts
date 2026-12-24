@@ -121,6 +121,8 @@ describe('orderToEditLines（issue #10387）', () => {
     expect(line.metersSource).toBe('人工指定')
     expect(line.edgeMeters).toBe(1.5)
     expect(line.edgeUnitPrice).toBe(8)
+    expect(line.persistedItemId).toBe('item-main')
+    expect(line.persistedEdgeItemId).toBe('item-edge')
   })
 
   it('商品详情缺失也能回填（用订单快照兜底；不编造 productId）', () => {
