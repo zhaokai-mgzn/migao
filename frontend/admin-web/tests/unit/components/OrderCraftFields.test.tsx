@@ -56,6 +56,7 @@ const CALC_CONFIG: CraftCalcConfig = {
   },
   default_formula: 'pleat',
   hem_margin: 0.3,
+  join_band_max_gap: 0.06,
   meters_rounding_step: 0.1,
   // issue #5130：两个**企业阈值**（超宽 / 超高判据）—— 本文件不判它们，但类型要求键齐（与引擎键集同源）
   oversize_width_threshold: 6,

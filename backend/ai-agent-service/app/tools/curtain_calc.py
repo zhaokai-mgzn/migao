@@ -212,6 +212,15 @@ def resolve_craft_rule(craft: Optional[str]) -> tuple:
     return None, None
 
 
+#: 「接高布带」工艺的固定布带高度（米）—— issue #10490，用户 2026-12-24 确认。
+JOIN_BAND_HEIGHT_M = 0.15
+#: 「接高布带」的**触发阈值**（米）：`净窗高 − 所选门幅 ≤ 0.06` 且几何上该门幅单幅装不下时触发。
+#: ⚠️ 阈值比的是**净窗高**与**所选/当前 SKU 门幅**（不是最大门幅、也不是 `need_h = 窗高 + 卷边`）——
+#: 用户 2026-12-24 更正：门幅有 2.8 / 3.2 / 3.4、窗高 2.8 时，选 2.8 也允许走接高布带。
+JOIN_BAND_MAX_GAP_M = 0.06
+#: 「接高布带」在加工项目录里的名字（进顾客侧加工费组合键的 join key）。
+JOIN_BAND_ITEM_NAME = "接高布带"
+
 # ── 算料公式配置（issue #4527，用户追加裁定：「可能得支持每个商家自定义配置」）──────────────
 # 口径：**公式参数一律从这个配置对象读**，不得写死在公式体内。`config=None` ⇒ 本默认值。
 # 默认值 = 既有模块常量**逐值不变** ⇒ 「不传配置 ⇒ 数值与改前一致」是本模块的回归不变量。
@@ -231,6 +240,7 @@ DEFAULT_CRAFT_CALC_CONFIG: MappingProxyType = MappingProxyType({
     "tiers": {k: dict(v) for k, v in DEFAULT_CRAFT_TIERS.items()},
     "default_formula": FORMULA_PLEAT,                          # 默认公式 = 韩褶公式
     "hem_margin": HEM_MARGIN,                                  # 高方向上下卷边合计（脚位+止口，issue #4976 包 1b）
+    "join_band_max_gap": JOIN_BAND_MAX_GAP_M,                  # 接高布带阈值（净窗高−门幅，米；issue #10490；可配）
     "meters_rounding_step": 0.1,                               # 用料米数**向上进位**步长（米）
     "oversize_width_threshold": OVERSIZE_WIDTH_THRESHOLD,      # 超宽阈值（净窗宽，米；issue #5130）
     "oversize_height_threshold": OVERSIZE_HEIGHT_THRESHOLD,    # 超高阈值（净窗高，米；issue #5130）
@@ -248,7 +258,7 @@ _POSITIVE_CONFIG_KEYS = ("per_fold_single",)
 #: ⚠️ 与 Java 侧 `CraftCalcConfigService.NON_NEGATIVE_KEYS` 同集合（写面护栏同口径）。
 _NON_NEGATIVE_CONFIG_KEYS = (
     "margin_single", "margin_multi", "margin_mixed_single", "margin_mixed_multi",
-    "min_fullness", "hem_margin",
+    "min_fullness", "hem_margin", "join_band_max_gap",
     "meters_rounding_step", "oversize_width_threshold", "oversize_height_threshold",
 )
 
@@ -275,15 +285,6 @@ _NON_NEGATIVE_CONFIG_KEYS = (
 #: ⚠️ **接高不再受这个上限约束**（2026-12-24 用户裁定：接高是用户自定义拼接高度、没有固定标准；
 #: 人工输入多少就采用多少）。这里只留给「接宽」用；别再拿它去拦 `join_height_m`。
 MAX_JOIN_GAP_M = 0.1
-
-#: 「接高布带」工艺的固定布带高度（米）—— issue #10490，用户 2026-12-24 确认。
-JOIN_BAND_HEIGHT_M = 0.15
-#: 「接高布带」的**触发阈值**（米）：`净窗高 − 所选门幅 ≤ 0.06` 且几何上该门幅单幅装不下时触发。
-#: ⚠️ 阈值比的是**净窗高**与**所选/当前 SKU 门幅**（不是最大门幅、也不是 `need_h = 窗高 + 卷边`）——
-#: 用户 2026-12-24 更正：门幅有 2.8 / 3.2 / 3.4、窗高 2.8 时，选 2.8 也允许走接高布带。
-JOIN_BAND_MAX_GAP_M = 0.06
-#: 「接高布带」在加工项目录里的名字（进顾客侧加工费组合键的 join key）。
-JOIN_BAND_ITEM_NAME = "接高布带"
 
 #: 拼次（数字）→ 特殊选项名。**值域恰为 {1,2,3}**（R5）——`0` 与 `≥4` ⇒ `None`。
 #: 选项名是**冻结的 join key**（进工序与计件，`app/production/routing.py::SPECIAL_OPTION_ROUTINGS`），
@@ -318,6 +319,7 @@ def _manual_join_height_ok(value: float) -> bool:
 def _join_band_ok(
     window_height: float, door_width: float, need_height: float,
     effective_door_width: Optional[float] = None,
+    max_gap: float = JOIN_BAND_MAX_GAP_M,
 ) -> bool:
     """「接高布带」是否成立（唯一判定点）。
 
@@ -329,7 +331,7 @@ def _join_band_ok(
     net_gap = float(window_height) - float(door_width)
     height_gap = float(need_height) - float(effective_door_width or door_width)
     return (
-        net_gap <= JOIN_BAND_MAX_GAP_M + _JOIN_EPS
+        net_gap <= max_gap + _JOIN_EPS
         and height_gap > _JOIN_EPS
     )
 
@@ -404,6 +406,7 @@ def derive_plan(
     """
     cfg = resolve_craft_calc_config(config)
     hem_margin = cfg["hem_margin"]
+    join_band_max_gap = cfg["join_band_max_gap"]
 
     door = float(door_width)
     if not (door > 0):
@@ -441,7 +444,8 @@ def derive_plan(
         这里 = 系统自动推导的固定 15cm 布带工艺，只在 `净窗高 − 门幅 ≤ 6cm` 且单幅装不下时触发。
         片数 = `ceil(T / D)`（沿宽度方向裁几段门幅宽的布带）；高度条数恒为 1。
         """
-        feasible = join_band_requested and _join_band_ok(window_height, door, need_h)
+        feasible = join_band_requested and _join_band_ok(
+            window_height, door, need_h, max_gap=join_band_max_gap)
         pieces = _panels_for_door(total, door) if feasible else None
         extra = round(pieces * JOIN_BAND_HEIGHT_M, 3) if feasible else None
         height_gap = round(need_h - door, 3)
@@ -456,7 +460,7 @@ def derive_plan(
             "join_band_extra_m": extra,
             "join_band_base_m": total if feasible else None,
             "reason": (
-                f"净窗高 {window_height} − 门幅 {door} = {net_gap} 米 ≤ {JOIN_BAND_MAX_GAP_M} 米；"
+                f"净窗高 {window_height} − 门幅 {door} = {net_gap} 米 ≤ {join_band_max_gap} 米；"
                 f"成品高+卷边 {need_h} 米 > 门幅 {door} 米（缺口 {height_gap} 米）"
                 f"⇒ 接高布带：高 1 条（{JOIN_BAND_HEIGHT_M} 米）、共 {pieces} 片"
                 f"（ceil(用料 T {round(total, 3)} 米 ÷ 门幅 {door} 米)），"
@@ -464,7 +468,7 @@ def derive_plan(
                 if feasible else
                 f"净窗高 {window_height} − 门幅 {door} = {net_gap} 米，"
                 f"成品高+卷边 {need_h} 米（缺口 {height_gap} 米）⇒ 不满足接高布带条件"
-                f"（须在加工项勾选「接高布带」、净缺口 ≤ {JOIN_BAND_MAX_GAP_M} 米且单幅装不下）"
+                f"（须在加工项勾选「接高布带」、净缺口 ≤ {join_band_max_gap} 米且单幅装不下）"
             ),
         }
 
@@ -1334,6 +1338,7 @@ def judge_door_width_choice(
     """
     cfg = resolve_craft_calc_config(config)
     hem_margin = cfg["hem_margin"]
+    join_band_max_gap = cfg["join_band_max_gap"]
     selected = (
         float(selected_door_width)
         if isinstance(selected_door_width, (int, float))
@@ -1364,7 +1369,8 @@ def judge_door_width_choice(
             return {"verdict": DOOR_WIDTH_VERDICT_UNKNOWN, "suggestion": None}
         need_height = round(float(window_height) + hem_margin, 3)
         if need_height > selected_eff:
-            if _join_band_ok(window_height, selected, need_height, selected_eff):
+            if _join_band_ok(window_height, selected, need_height, selected_eff,
+                             max_gap=join_band_max_gap):
                 # 选**较窄**门幅也可以成立：走接高布带（不是「不可行」）；规则解（更宽门幅）仍提示
                 return {
                     "verdict": DOOR_WIDTH_VERDICT_SUBOPTIMAL,
@@ -1372,7 +1378,7 @@ def judge_door_width_choice(
                         f"所选 {_num(selected)} 米门幅可走接高布带"
                         f"（净窗高 {_num(window_height)} − 门幅 {_num(selected)} = "
                         f"{_num(round(float(window_height) - selected, 3))} 米 ≤ "
-                        f"{_num(JOIN_BAND_MAX_GAP_M)} 米，1 条 15cm）；"
+                        f"{_num(join_band_max_gap)} 米，1 条 15cm）；"
                         f"规则解 = {_num(door_width)} 米门幅可单幅做成"
                     ),
                 }
@@ -1489,6 +1495,7 @@ def resolve_fabric_plan(
     """
     cfg = resolve_craft_calc_config(config)
     hem_margin = cfg["hem_margin"]
+    join_band_max_gap = cfg["join_band_max_gap"]
 
     if cutting_mode not in (
         None, CUTTING_MODE_FIXED_HEIGHT, CUTTING_MODE_FIXED_WIDTH, CUTTING_MODE_SPLICE
@@ -1547,7 +1554,8 @@ def resolve_fabric_plan(
         """
         band_candidates = [
             (g, ge) for g, ge in candidates
-            if join_band_requested and _join_band_ok(window_height, g, need_height)
+            if join_band_requested and _join_band_ok(
+                window_height, g, need_height, max_gap=join_band_max_gap)
         ]
         if not band_candidates:
             width, eff = widest_width, widest_eff
@@ -1594,7 +1602,7 @@ def resolve_fabric_plan(
             "join_band_base_m": total,
             "join_band_reason": (
                 f"净窗高 {window_height} − 所选门幅 {width} = {net_gap} 米 ≤ "
-                f"{JOIN_BAND_MAX_GAP_M} 米；成品高+卷边 {need_height} 米 > 门幅 {eff} 米"
+                f"{join_band_max_gap} 米；成品高+卷边 {need_height} 米 > 门幅 {eff} 米"
                 f"（缺口 {height_gap} 米）⇒ 接高布带："
                 f"高 1 条（{JOIN_BAND_HEIGHT_M} 米）、共 {pieces} 片（ceil(用料 {round(total, 3)} 米 ÷ 门幅 {eff} 米)），"
                 f"布带另加 {extra} 米 ⇒ 总用料 {round(total + extra, 3)} 米"

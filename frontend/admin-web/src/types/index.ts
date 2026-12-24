@@ -1728,6 +1728,7 @@ export interface CraftCalcConfig {
   default_formula: string
   /** **高方向**上下卷边合计（米；脚位+止口）—— 引擎 `HEM_MARGIN`（issue #4976 包 1b：可配） */
   hem_margin: number
+  join_band_max_gap: number // 接高布带阈值（净窗高−门幅，米；可配，默认 0.06）
   /** 用料**向上进位**步长（米） */
   meters_rounding_step: number
   /**
@@ -1745,7 +1746,6 @@ export interface CraftCalcConfig {
    */
   oversize_height_threshold: number
 }
-
 /**
  * 算料配置读面响应：`source='default'` = 本租户**没有**配置行（值 = 算料引擎默认值）；
  * `'stored'` = 已保存的商家配置。页面据此区分「系统默认值」与「我的配置」。
