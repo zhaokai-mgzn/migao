@@ -1,5 +1,11 @@
 # 变更日志
 
+### 工人端质检写请求增加幂等保护（2026-12-24，issue #10328）
+
+- `POST /api/worker/quality/inspections` 接收 `X-Client-Request-Id`，按租户 + 工人 + 端点做 claim/replay；弱网下同一次提交重试回放首次结果，不新增质检单、不重复联动计件。
+- 工人端 H5 质检表单（记返工 / 复检通过）发送幂等键并把未确认提交落盘：同输入重试复用同一个键，服务端答复或成功后清键，输入变化换新键；共用设备不跨工人复用。
+- 判据：`QualityCheckIdempotencyTest`、`WorkerQualityControllerTest`、`WorkerQualityControllerTest#pendingReworkBlocksBlindRepeat`、`frontend/bmini-app/report-h5/tests/worker-h5-quality-idempotency.test.mjs`、`worker-h5-api.test.mjs`；用例 PG-082 / PG-083 / PG-099。
+
 ### 新增自定义加工费时单价默认取当前商品行的布料单价（2026-12-24，issue #10493）
 
 - 新增订单页「加工费组合」块里点「添加自定义加工费」，新行的单价默认填当前商品行的布料单价（本行「单价 (¥/米)」的值），可继续手工修改；布料单价缺失时仍留空。

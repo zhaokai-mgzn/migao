@@ -20,6 +20,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -64,6 +67,9 @@ public class QualityCheckService {
 
     /** 表名（读面按 id 反查时用；不新造第二份字符串常量在别处）。 */
     public static final String TABLE = "quality_inspections";
+
+    /** 工人端质检写入端点标识（幂等键诊断列；与 Controller 路径逐字一致）。 */
+    public static final String ENDPOINT_CREATE = "POST /api/worker/quality/inspections";
 
     /**
      * 质检三态（<b>成品帘判定</b>）：{@code pass} 合格 / {@code rework} 返工 / {@code scrap} 报废。
@@ -149,8 +155,101 @@ public class QualityCheckService {
     /** 未装 Spring 容器时的业务时钟（同口径，仅供单测/切片兜底）。 */
     private static final BusinessClock DEFAULT_CLOCK = new BusinessClock();
 
+    /**
+     * 写请求幂等（issue #10328）：字段注入与 {@link #documentOperationLinkage} 同款
+     * （构造签名被既有单测显式装配）。{@code null} = 单测切片 ⇒ 跳过幂等，行为与改前一致。
+     */
+    @Autowired(required = false)
+    private ClientRequestIdService clientRequestIdService;
+
     private BusinessClock clock() {
         return businessClock != null ? businessClock : DEFAULT_CLOCK;
+    }
+
+    /**
+     * 工人端质检写入口（issue #10328）：先按 {@code (租户, 工人, 端点, 幂等键)} 做 claim/replay，
+     * 再校验件级待复检门禁并落库；重复请求回放首次结果，不新增质检单、不重复联动计件。
+     *
+     * <p>🔴 claim 必须先于待复检门禁：首次「记返工」成功后，这一件的最新判定就是 rework；
+     * 若重试先走门禁会被 409 挡住，而幂等要的是回放首次成功结果。</p>
+     *
+     * <p>整笔在同一事务内：校验/落库失败时占位随之回滚（并显式 discard），同键可用新输入重试；
+     * 落库成功但快照写失败时也不得释放占位（宁可 fail-closed，由陈旧占位回收自愈）。</p>
+     */
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> createForWorker(Long tenantId, String orderItemId, String result, String reason,
+                                               String reasonCode, String inspectorId, String inspectorName,
+                                               String inspectorKind, OffsetDateTime inspectedAt, WorkerIdentity actor,
+                                               String setNoArg, boolean recheck, String clientRequestId) {
+        String scopedKey = scopedKey(inspectorId, clientRequestId);
+        ClientRequestIdService ids = clientRequestIdService;
+        if (ids != null && !ids.claim(tenantId, scopedKey, ENDPOINT_CREATE)) {
+            return ids.replay(tenantId, scopedKey, Map.class)
+                    .orElseThrow(() -> new BusinessException("REQUEST_IN_PROGRESS",
+                            "同一 X-Client-Request-Id 的质检请求正在处理中，本次未重复质检",
+                            409,
+                            "请勿重复提交；请稍后刷新本件质检记录确认结果（换新幂等键重试会重复落质检单）"));
+        }
+        Map<String, Object> created;
+        try {
+            requireNoPendingRework(tenantId, orderItemId, setNoArg, result, recheck);
+            created = create(tenantId, orderItemId, result, reason, reasonCode, inspectorId, inspectorName,
+                    inspectorKind, inspectedAt, actor, setNoArg);
+        } catch (RuntimeException e) {
+            if (ids != null) {
+                ids.discard(tenantId, scopedKey);
+            }
+            throw e;
+        }
+        if (ids != null) {
+            ids.complete(tenantId, scopedKey, created);
+        }
+        return created;
+    }
+
+    /**
+     * 件级闭环（issue #7973）：最新判定 = {@code rework} 且未复检 ⇒ 普通「记返工」被拒（409）。
+     *
+     * <p>🔴 {@code recheck} 是显式的新一轮判定入口：修好了走 {@code pass}，没修好走
+     * {@code rework} + {@code recheck=true}（不是盲重复提交）。</p>
+     */
+    private void requireNoPendingRework(Long tenantId, String orderItemId, String setNo,
+                                        String result, boolean recheck) {
+        if (!"rework".equals(result) || recheck) {
+            return;
+        }
+        Map<String, Object> latest = latestForPiece(tenantId, orderItemId, setNo);
+        if (latest == null || !"rework".equals(latest.get("result"))) {
+            return;
+        }
+        throw new BusinessException("QUALITY_REWORK_PENDING",
+                "这一件已记「做工返工」，正在等复检",
+                409,
+                "请在质检记录里点「复检通过」（修好了）或「复检仍有问题」（还没修好）；后者会追加一条新判定");
+    }
+
+    /**
+     * 幂等键作用域（issue #10328）：租户由 {@code ClientRequestIdService} 的库表键承担，
+     * 这里把**工人 + 端点 + 原始键**串成确定性的 64 位十六进制摘要（避免拼接后超过 128 列宽），
+     * 保证同一键跨工人 / 跨端点不会互相回放。
+     */
+    static String scopedKey(String workerId, String clientRequestId) {
+        if (!StringUtils.hasText(clientRequestId)) {
+            return null;
+        }
+        String raw = (workerId == null ? "" : workerId.trim()) + "\n" + ENDPOINT_CREATE
+                + "\n" + clientRequestId.trim();
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 不可用", e);
+        }
     }
 
     /**
