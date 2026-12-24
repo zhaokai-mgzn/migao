@@ -55,7 +55,7 @@ public final class RemnantViews {
             OffsetDateTime createdAt) {
     }
 
-    /** 报废原料一行（V262 / issue #10469）：裁剪后订单终止时不可回库的批次原料。 */
+    /** 报废原料一行（V264 / issue #10469）：裁剪后订单终止时不可回库的批次原料。 */
     public record RawScrapLine(
             Long id,
             String sourceOrderNo,

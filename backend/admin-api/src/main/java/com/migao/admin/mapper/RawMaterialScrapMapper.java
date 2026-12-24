@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 /**
- * 报废原料台账 Mapper（V262 / issue #10469）。
+ * 报废原料台账 Mapper（V264 / issue #10469）。
  *
  * <p>写入走 {@link com.migao.admin.service.RawMaterialScrapService}，用
  * {@code ON CONFLICT DO NOTHING} 撞部分唯一索引

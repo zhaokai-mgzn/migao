@@ -2628,7 +2628,7 @@ CREATE INDEX IF NOT EXISTS idx_fabric_remnants_tenant_status
 CREATE INDEX IF NOT EXISTS idx_fabric_remnants_tenant_batch
     ON fabric_remnants (tenant_id, source_batch_no, id);
 
--- 报废原料台账（V262 / issue #10469）：裁剪后订单终止时不可回库的批次原料；
+-- 报废原料台账（V264 / issue #10469）：裁剪后订单终止时不可回库的批次原料；
 -- 零价值（只记实物数量与来源），展示在现有余料台账页，不新增菜单。
 CREATE TABLE IF NOT EXISTS raw_material_scraps (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

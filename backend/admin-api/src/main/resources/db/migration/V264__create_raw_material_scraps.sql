@@ -1,4 +1,4 @@
--- V262__create_raw_material_scraps.sql — 报废原料台账（issue #10469）
+-- V264__create_raw_material_scraps.sql — 报废原料台账（issue #10469）
 --
 -- 口径（用户 2026-12-23 裁定）：
 --   1. 裁剪后的批次原料不可回冲/重扣（material_consumed_at 已落笔的订单行）；

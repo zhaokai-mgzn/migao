@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 报废原料台账（V262 / issue #10469）。
+ * 报废原料台账（V264 / issue #10469）。
  *
  * <p>写面：订单终止时把「已裁剪（{@code order_items.material_consumed_at} 非空）且不可回补」
  * 的批次净消耗登记为报废原料（幂等，不改库存、不计价）。读面：余料台账页的「报废原料」列表。</p>
