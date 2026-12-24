@@ -9,6 +9,7 @@ import com.migao.admin.mapper.CustomerPaymentIdentityMapper;
 import com.migao.admin.mapper.CustomerProfileMapper;
 import com.migao.admin.time.BusinessClock;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -86,7 +87,11 @@ public class CustomerPaymentIdentityService {
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
-        identityMapper.insert(entity);
+        try {
+            identityMapper.insert(entity);
+        } catch (DuplicateKeyException e) {
+            throw BusinessException.validationError("该付款账号已绑定其他客户，不能重复绑定");
+        }
         return toResponse(entity);
     }
 
@@ -173,19 +178,23 @@ public class CustomerPaymentIdentityService {
             }
         }
         OffsetDateTime now = businessClock.nowOffset();
-        identityMapper.insert(CustomerPaymentIdentity.builder()
-                .tenantId(tenantId)
-                .customerId(customerId)
-                .channel(normalizedChannel)
-                .payerName(name)
-                .normalizedName(normalizedName)
-                .accountHash(accountHash)
-                .accountTail(accountTail)
-                .source(CustomerPaymentIdentity.SOURCE_LEARNED)
-                .createdBy(operator)
-                .createdAt(now)
-                .updatedAt(now)
-                .build());
+        try {
+            identityMapper.insert(CustomerPaymentIdentity.builder()
+                    .tenantId(tenantId)
+                    .customerId(customerId)
+                    .channel(normalizedChannel)
+                    .payerName(name)
+                    .normalizedName(normalizedName)
+                    .accountHash(accountHash)
+                    .accountTail(accountTail)
+                    .source(CustomerPaymentIdentity.SOURCE_LEARNED)
+                    .createdBy(operator)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build());
+        } catch (DuplicateKeyException e) {
+            return new SaveResult(false, "付款账号已被其他客户占用，付款身份未保存");
+        }
         return new SaveResult(true, null);
     }
 
