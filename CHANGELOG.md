@@ -6,6 +6,13 @@
 - 工人端出库详情的套数摘要按本套应有的专属件码逐件核对；成品帘已入库但余料带回 / 绑带未入库时，该套显示未完成并列出缺失专属件。
 - 判据：`FinishedGoodsReadinessServiceTest#optionPieceStockDoesNotCountAsCurtainPiece`、`WorkerShipmentReadyServiceTest#outboundViewSetSummaryRequiresOptionPiecesInStock`。
 
+### 打印单据支持自定义字段，版面改为自适应紧凑排版（2026-12-24，issue #10475）
+
+- 企业设置新增「打印字段」：报价单 / 销售单 / 加工单（含面料单）可逐项勾选上纸的表头信息、明细列与附加信息；租户级保存（跨设备生效），未配置时默认全部字段、存量纸面不变。明细列至少保留一列。
+- 三份正文单据版式重设计：加工单去掉「每套重复一份表头 + 独立套标题」改为单表（表头只出现一次、跨页自动重复），报价单第 2 套起不再重复表头；销售单 / 报价单的安装位置、加工项、加工费、自定义加工费、水洗唛补充合并为每条商品一条紧凑附加信息行。
+- 套数 ≥8 自动进入紧凑密度（只收紧行高与内边距，字号仍取介质矩阵 11pt）；目标 A4 一页装下 10 套窗帘，装不下仍由打印前纸面自检如实提示，不静默裁切。
+- 判据：`frontend/admin-web/tests/unit/lib/print-fields.test.ts`、`PrintFieldsPanel.test.tsx`、`PrintFieldsGating.test.tsx`、`PrintLayoutDensity.test.tsx`、三份单据单测、`PrintFieldsControllerTest`；用例 UI-189 / UI-190。
+
 ### 所有业务单号缩短为「日期 + 当日序号」（2026-12-24，issue #10466）
 
 - 用户反馈单号太长、界面和纸面上看不便。日期保留、只压缩长度：订单号由 17 位纯数字改为 `yyMMdd-NNNN`（如 `261224-0042`，11 位）；加工单 / 批次 / 入库 / 出库 / 采购 / 付款 / 售后 / 财务流水 / 返工 / 调拨 / 盘点 / 发货单统一为 `前缀-yyMMdd-NNN`（3 位当日序号，超 999 自然变 4 位，如 `JG-261224-001`、`PC-261224-001`）。

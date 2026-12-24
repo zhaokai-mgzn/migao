@@ -173,7 +173,7 @@ const workOrderQr = (): Element | null => document.querySelector('[data-testid="
 
 /** 明细区逐格取值（帘种/货号/颜色/门幅/尺寸/褶法/数量/单位/单价/金额）—— 用于「切介质取值不变」的逐格比对 */
 function rowCells(): string[][] {
-  return Array.from(document.querySelectorAll('[data-testid^="sales-item-"]')).map((tr) =>
+  return Array.from(document.querySelectorAll('tr[data-testid^="sales-item-"]')).map((tr) =>
     Array.from(tr.querySelectorAll('td')).map((td) => td.textContent?.trim() || '')
   )
 }
@@ -640,7 +640,7 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(text('sales-qty-unmatched')).toContain('1 行实发明细未挂到订单行')
     expect(document.querySelector('[data-testid="sales-qty-basis"]')).toBeNull()
     // 挂不上的那行**不进**本表（不猜归属），但绝不静默
-    expect(document.querySelectorAll('[data-testid^="sales-item-"]')).toHaveLength(1)
+    expect(document.querySelectorAll('tr[data-testid^="sales-item-"]')).toHaveLength(1)
   })
 
   // ══════════════════════════════════════════════════════════════════════════════
@@ -781,12 +781,13 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     const row = processingRow(0)
     expect(row?.closest('table')).toBe(document.querySelector('.sales-doc-table'))
     expect(row?.closest('tbody')?.getAttribute('data-testid')).toBe('sales-doc-body')
-    expect(row?.querySelectorAll('td')).toHaveLength(1)
-    expect(row?.querySelector('td')?.getAttribute('colspan')).toBe(String(SALES_DOC_COLUMNS.length))
+    const detailTr = row?.closest('tr')
+    expect(detailTr?.querySelectorAll('td')).toHaveLength(1)
+    expect(detailTr?.querySelector('td')?.getAttribute('colspan')).toBe(String(SALES_DOC_COLUMNS.length))
     expect(document.querySelectorAll('.sales-doc-table thead th')).toHaveLength(SALES_DOC_COLUMNS.length)
     // 单行紧凑（三联纸单联可用高只有 128mm）：0.85em + 折行不裁（issue #7715）
-    expect(row?.querySelector('td')?.className).toContain('text-[0.85em]')
-    expect(row?.querySelector('td')?.className).toContain('break-words')
+    expect(detailTr?.querySelector('td')?.className).toContain('text-[0.85em]')
+    expect(detailTr?.querySelector('td')?.className).toContain('break-words')
     // 行/列自洽交给类级不变量：子行 Σ(colSpan) 必须等于表头列数（issue #6595）
     expect(dataTables(doc()).every((table) => collectTableIntegrity([table]).length === 1)).toBe(true) // 单据：销售单 SalesDoc
   })
@@ -834,7 +835,7 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     )
     expect(processingText(0)).toBe('加工项：定型 6.3\n特殊选项：拼2次-布')
     expect(processingText(0)).toBe(processingPaperLine(info))
-    expect(processingRow(0)?.querySelector('td')?.className).toContain('whitespace-pre-line')
+    expect(processingRow(0)?.closest('td')?.className).toContain('whitespace-pre-line')
   })
 
   it('⑭ **绑定**：A 行的加工项不出现在 B 行子行（不串行），且子行紧跟自己的商品行', () => {
@@ -864,8 +865,8 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(processingText(0)).not.toContain('打孔')
     expect(processingText(1)).not.toContain('定型')
     // 位置：子行紧跟**自己**那一行的商品行之后
-    expect(processingRow(0)?.previousElementSibling?.getAttribute('data-testid')).toBe('sales-item-0')
-    expect(processingRow(1)?.previousElementSibling?.getAttribute('data-testid')).toBe('sales-item-1')
+    expect(processingRow(0)?.closest('tr')?.previousElementSibling?.getAttribute('data-testid')).toBe('sales-item-0')
+    expect(processingRow(1)?.closest('tr')?.previousElementSibling?.getAttribute('data-testid')).toBe('sales-item-1')
   })
 
   it('⑭ 布料行 / 无加工项的行 ⇒ 不出子行（不印空行、不印「加工项：—」）', () => {
@@ -1021,14 +1022,17 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
       Array.from(document.querySelectorAll('[data-testid="sales-doc-body"] tr')).map((tr) =>
         tr.getAttribute('data-testid')
       )
-    ).toEqual([
-      'sales-item-0',
+    ).toEqual(['sales-item-0', 'sales-detail-0'])
+    // 附加信息合并进同一条详情子行（issue #10475）：加工项 / 主加工费 / 自定义加工费 / 水洗唛都在其中
+    for (const id of [
       'sales-item-processing-0',
       'sales-item-combo-fee-0',
       'sales-item-manual-fee-0-0',
       'sales-item-manual-fee-0-1',
       'sales-wash-0',
-    ])
+    ]) {
+      expect(screen.getByTestId(id)).toBeTruthy()
+    }
     expect(screen.getByTestId('sales-item-combo-fee-0').textContent).toContain('加工费')
     expect(text('sales-combo-fee-qty-0')).toBe('13.3')
     expect(text('sales-combo-fee-unit-0')).toBe('米')

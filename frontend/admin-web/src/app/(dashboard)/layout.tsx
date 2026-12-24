@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import FloatingAssistant from '@/components/ai-assistant/FloatingAssistant'
 import FeatureGuide from '@/components/onboarding/FeatureGuide'
 import AccessDenied from '@/components/common/AccessDenied'
+import { PrintFieldsProvider } from '@/lib/print-fields-context'
 
 // 路由 → 所需权限码映射（与后端 @RequirePermission 口径一致，前端作为第二道防线；
 // 后端仍会 403 拒绝无权限请求，此处仅优化体验避免空白/报错页）。
@@ -214,6 +215,7 @@ export default function DashboardLayout({
     ['/after-sales', '/orders', '/products', '/customers', '/employees', '/production', '/shipments', '/approvals', '/rework-orders', '/quality-inspections', '/categories', '/purchase-orders', '/stocktakes', '/inbound-orders', '/outbound-orders', '/stock-ledger', '/notifications', '/knowledge', '/price-books', '/finance', '/suppliers', '/production/remnants', '/roles', '/production/saving-board'].includes(pathname)
 
   return (
+    <PrintFieldsProvider>
     <div className="min-h-screen bg-neutral-50">
       {/* 侧边栏（issue #5271：桌面端常驻栏 / 移动端抽屉） */}
       <Sidebar
@@ -309,5 +311,6 @@ export default function DashboardLayout({
           `frontend/admin-web/src/lib/feature-guide.ts`。放在 FloatingAssistant 之后 ⇒ 弹窗盖在浮球之上。 */}
       <FeatureGuide enabled={!permissionDenied} />
     </div>
+    </PrintFieldsProvider>
   )
 }

@@ -1,4 +1,4 @@
-// case_ids: UI-027, UI-134, UI-062, UI-135
+// case_ids: UI-027, UI-134, UI-062, UI-135, UI-190
 /**
  * 打印链路（issue #5914）—— 真实浏览器判据。
  *
@@ -413,6 +413,27 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
   })
 
+  test('⑥ 10 套报价单 A4 一页装下（issue #10475：自适应紧凑版式）', async ({ page }) => {
+    await mockOrderApi(page, baseOrder(10))
+    await page.goto(`/orders/${ORDER_ID}`)
+    await page.getByTestId('order-print-entry').click()
+    await expect(page.locator('.print-preview-doc .quotation-print-area')).toHaveAttribute('data-density', 'compact')
+    await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
+    await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
+  })
+
+  test('⑥-2 10 套销售单切 A4 ⇒ 紧凑版式一页装下（issue #10475）', async ({ page }) => {
+    await mockOrderApi(page, baseOrder(10))
+    await page.goto(`/orders/${ORDER_ID}`)
+    await page.getByTestId('order-print-entry').click()
+    await page.getByTestId('print-preview-doc-sales').click()
+    await openPrintSettings(page)
+    await page.getByTestId('print-media-option-a4').click()
+    await expect(page.locator('.print-preview-doc .sales-print-area')).toHaveAttribute('data-density', 'compact')
+    await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
+    await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
+  })
+
   test('④ 复制截图：剪贴板拿到**真尺寸**的 PNG（241×140 的三联纸单据）', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await mockOrderApi(page, baseOrder(2))
@@ -588,6 +609,20 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
 
   // 🔴 2026-12-23（issue #10453）：加工单纸面左上角恢复**整单裁剪码**（`/s/b/<加工单短码>`）。
   //    码值是服务端下发的 scan_url；竖排「扫码裁剪」；扫描与网址的负责面不在此（真机验收另列）。
+  test('⑥-3 10 套加工单 A4 一页装下（issue #10475：单表头 + 合并附加信息行）', async ({ page }) => {
+    await mockProductionPrintApi(page, { scanUrl: null, shortCode: null }, 10)
+    await page.goto(`/orders/${ORDER_ID}`)
+    await page.getByTestId('order-print-entry').click()
+    await page.getByTestId('print-preview-doc-processing').click()
+    await expect(
+      page.locator('.print-preview-doc .processing-print-area')
+    ).toHaveAttribute('data-density', 'compact')
+    await expect(page.locator('.print-preview-doc .processing-doc-table thead')).toHaveCount(1)
+    await expect(page.locator('.print-preview-doc .processing-set')).toHaveCount(10)
+    await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
+    await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
+  })
+
   test('⑤ 加工单左上角整单裁剪码（issue #10453：有 scan_url 就出码、竖排「扫码裁剪」）', async ({ page }) => {
     const scan: { scanUrl: string | null; shortCode: string | null } = {
       scanUrl: 'https://app.migaozn.com/s/b/7K3M9QP2',
@@ -681,7 +716,8 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
  */
 async function mockProductionPrintApi(
   page: any,
-  scan: { scanUrl: string | null; shortCode: string | null }
+  scan: { scanUrl: string | null; shortCode: string | null },
+  itemCount = 1
 ) {
   const body = (data: unknown) => JSON.stringify({ success: true, data })
   // 发货明细读面（订单详情页会一起取）：给 empty 成功读，避免读失败横幅抢版面
@@ -708,9 +744,13 @@ async function mockProductionPrintApi(
         generatedAt: '2026-10-27T09:00:00+08:00',
         short_code: scan.shortCode,
         scan_url: scan.scanUrl,
-        items: [
-          { itemId: 'item-1', productName: '布艺遮光帘1', colorName: '米白', quantity: 12.5, unit: '米' },
-        ],
+        items: Array.from({ length: itemCount }, (_, i) => ({
+          itemId: `item-${i + 1}`,
+          productName: `布艺遮光帘${i + 1}`,
+          colorName: '米白',
+          quantity: 12.5,
+          unit: '米',
+        })),
       }),
     })
   )
@@ -719,7 +759,7 @@ async function mockProductionPrintApi(
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: body({ ...baseOrder(1), id: ORDER_ID, orderNo: 'ORD20261027001' }),
+      body: body({ ...baseOrder(itemCount), id: ORDER_ID, orderNo: 'ORD20261027001' }),
     })
   )
   // 工序树 / 计件 / 卡点 / 精裁清单 / 质检：本用例只关心那张 A4，但页面会一起取

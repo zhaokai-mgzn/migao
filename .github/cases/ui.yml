@@ -7382,3 +7382,75 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-189
+    legacy_id: ""
+    title: "打印设置支持按单据（报价单/销售单/加工单）自定义上纸字段，租户级保存；未配置默认全字段"
+    domains:
+      - ui
+      - frontend
+      - backend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - print
+      - settings
+    truths_ref:
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-24：打印单据比较费纸、格式乱、信息也太多，能不能在打印设置中直接让用户自定义字段"
+    precondition: "vitest + mock API（printFieldsApi）+ jsdom；企业设置 · 打印字段面板；后端 MockMvc PrintFieldsControllerTest（mock TenantMapper）。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1（会红）：企业设置出现「打印字段」面板，可切换报价单/销售单/加工单并逐项勾选表头信息 / 明细列 / 附加信息；修改即保存到 GET/PUT /api/admin/print-fields。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx + tests/unit/lib/print-fields.test.ts。"
+      - "判据 2（会红）：未配置 / 坏值 / 未知字段 ⇒ 默认全部字段且未知字段被丢弃；明细列全关 ⇒ 回落全部列（不允许无列）。执行点 = tests/unit/lib/print-fields.test.ts。"
+      - "判据 3（会红）：三份单据组件按勾选过滤表头 / 明细列 / 附加信息 / 汇总 / 页脚 / 收款码；未勾选内容不上纸。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx。"
+      - "判据 4（会红）：租户级持久化（tenant_print_fields.config JSON 文本，迁移 V264），读面 order:view / 写面 system:manage；未知单据键与非字符串项被丢弃。执行点 = backend/admin-api/src/test/java/com/migao/admin/controller/PrintFieldsControllerTest.java。"
+    skip_reason: "[backend-contract] 设置面板 + 单据渲染 + 端点单测（vitest / JUnit），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-24 新增（issue #10475）：打印字段自定义（租户级、按单据、默认全字段）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/lib/print-fields.test.ts"
+        - "frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/PrintFieldsControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-190
+    legacy_id: ""
+    title: "打印单据版面重设计：去掉每套重复表头与冗余子行；10 套窗帘 A4 自适应紧凑排版"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - print
+      - layout
+    truths_ref:
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-24：把单据版面全部重新设计一下，最好是可以自适应，一张 A4 页面能排版装下一个订单有 10 套窗帘；另外现在的版面有一些信息冗余，也得精简"
+    precondition: "vitest + jsdom：ProcessingDoc / QuotationDoc / SalesDoc 渲染 10 个商品行；销售单同时覆盖 A4 与 241×140 介质。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1（会红）：10 套加工单 ⇒ data-density=compact；整单只有 1 个 thead（10 列），10 个 .processing-set + 10 条数据行；附加信息（安装位置 / 加工方式 / 特殊选项）合并为每条套一行。执行点 = frontend/admin-web/tests/unit/components/PrintLayoutDensity.test.tsx。"
+      - "判据 2（会红）：10 套报价单 ⇒ compact；第 2 套起表头 display:none（只保留首套表头，列宽由 colgroup 保持）；加工费 / 自定义加工费 / 水洗唛合并为一条附加信息行。"
+      - "判据 3（会红）：10 套销售单 ⇒ compact；每条商品只有商品行 + 一条合并详情行（加工项 / 加工费 / 自定义加工费 / 水洗唛）。"
+      - "判据 4：字号仍取介质矩阵（A4 = 11pt）不下降；紧凑仅收紧内边距 / 行高；超出页面由打印前自检如实报溢出，不静默裁切。"
+    skip_reason: "[backend-contract] 纯前端版式（vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-24 新增（issue #10475）：三份正文单据统一紧凑版式 + 套数自适应密度，目标 A4 一页装下 10 套。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/PrintLayoutDensity.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/SalesDoc.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
