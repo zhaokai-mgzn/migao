@@ -100,7 +100,10 @@ public class CustomerPaymentIdentityService {
         if (entity == null) {
             throw BusinessException.notFound("付款身份");
         }
-        identityMapper.deleteById(identityId);
+        int deleted = identityMapper.deleteById(identityId);
+        if (deleted == 0) {
+            throw BusinessException.notFound("付款身份");
+        }
     }
 
     /** 对某个订单客户计算付款身份命中分：账号指纹 60 / 归一化名称 35。 */

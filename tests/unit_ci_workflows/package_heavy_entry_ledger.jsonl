@@ -373,3 +373,4 @@
 {"id":"1798086837.58953.26616","ts":"2026-12-24T04:33:58Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10479-statement-image-reconciliation","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798088208.70783.10986","ts":"2026-12-24T04:56:48Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10479-statement-image-reconciliation","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798088534.80793.20872","ts":"2026-12-24T05:02:14Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10479-statement-image-reconciliation","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798088999.14778.27203","ts":"2026-12-24T05:09:59Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10479-statement-image-reconciliation","why":"--allow-package-heavy（命令行显式）"}

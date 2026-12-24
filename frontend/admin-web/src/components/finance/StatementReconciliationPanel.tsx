@@ -300,12 +300,12 @@ export default function StatementReconciliationPanel() {
                     <td className="p-2"><input type="checkbox" aria-label={`选择流水 ${line.id}`} disabled={!selectable}
                       checked={selectedIds.includes(line.id)} onChange={() => toggleSelected(line.id)} className="h-4 w-4" /></td>
                     <td className="whitespace-nowrap p-2">{timeText(line.transactionTime)}</td>
-                    <td className="whitespace-nowrap p-2">{CHANNEL_LABEL[line.channel] ?? line.channel}</td>
+                    <td className="whitespace-nowrap p-2">{CHANNEL_LABEL[line.channel] ?? '未知渠道'}</td>
                     <td className="max-w-[150px] break-all p-2">{line.transactionNo || '—'}</td>
                     <td className="whitespace-nowrap p-2">{money(line.amount)}</td>
                     <td className="p-2">{line.payerName || '—'}</td>
                     <td className="max-w-[180px] break-all p-2">{line.summary || '—'}</td>
-                    <td className="p-2 text-xs"><div>{line.status === 'confirmed' ? '已确认' : line.status === 'ignored' ? '已忽略' : '草稿'}</div><div className="text-neutral-500">{MATCH_LABEL[line.matchStatus] ?? line.matchStatus}</div></td>
+                    <td className="p-2 text-xs"><div>{line.status === 'confirmed' ? '已确认' : line.status === 'ignored' ? '已忽略' : '草稿'}</div><div className="text-neutral-500">{MATCH_LABEL[line.matchStatus] ?? '未知状态'}</div></td>
                     <td className="p-2">
                       {line.matchedOrderNo ? (
                         <div><div className="font-medium">{line.matchedOrderNo}</div><div className="text-xs text-neutral-500">{line.matchedCustomerName}</div><div className="text-xs text-neutral-500">{line.matchReason}</div></div>

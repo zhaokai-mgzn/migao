@@ -141,7 +141,8 @@ public class FinanceStatementService {
         int skipped = 0;
         Set<String> seenHashes = new HashSet<>();
         for (StatementRowRequest row : request.getRows()) {
-            if (row.getAmount() == null || row.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            BigDecimal amount = MoneyScale.requireTwoDecimalsOrNull(row.getAmount(), "账单流水金额 amount");
+            if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
                 skipped++;
                 continue;
             }
@@ -153,7 +154,7 @@ public class FinanceStatementService {
             String accountHash = (accountInput == null || accountInput.isBlank() || accountInput.contains("*"))
                     ? trimToNull(row.getPayerAccountHash())
                     : StatementSupport.hashAccount(accountInput);
-            String hash = StatementSupport.lineHash(channel, txnNo, time, row.getAmount(), payerName, summary);
+            String hash = StatementSupport.lineHash(channel, txnNo, time, amount, payerName, summary);
             if (!seenHashes.add(hash)) {
                 duplicate++;
                 continue;
@@ -172,7 +173,7 @@ public class FinanceStatementService {
                     .channel(channel)
                     .transactionNo(txnNo)
                     .transactionTime(time)
-                    .amount(row.getAmount().setScale(2, RoundingMode.HALF_UP))
+                    .amount(amount)
                     .direction(StatementSupport.normalizeDirection(row.getDirection()))
                     .payerName(payerName)
                     .payerAccount(StatementSupport.maskAccount(row.getPayerAccount()))
@@ -758,10 +759,11 @@ public class FinanceStatementService {
             }
         }
         if (order.getCustomerName() != null && !order.getCustomerName().isBlank()) {
-            return customerProfileMapper.selectOne(new LambdaQueryWrapper<CustomerProfile>()
-                    .eq(CustomerProfile::getTenantId, tenantId)
-                    .eq(CustomerProfile::getWechatNickname, order.getCustomerName())
-                    .last("LIMIT 1"));
+            return customerProfileMapper.selectList(new LambdaQueryWrapper<CustomerProfile>()
+                            .eq(CustomerProfile::getTenantId, tenantId)
+                            .eq(CustomerProfile::getWechatNickname, order.getCustomerName())
+                            .last("LIMIT 1"))
+                    .stream().findFirst().orElse(null);
         }
         return null;
     }
