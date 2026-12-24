@@ -284,6 +284,8 @@
         "where": "on.pull_request.paths",
         "paths": [
           "frontend/bmini-app/report-h5/**",
+          "frontend/bmini-app/shared/**",
+          "frontend/bmini-app/scripts/copy-report-h5.mjs",
           "frontend/admin-web/tailwind.config.ts",
           "docs/testing/terminal-shell-capability-matrix.md",
           ".github/workflows/worker-h5-tests.yml"
@@ -293,6 +295,10 @@
         {
           "path": "frontend/bmini-app/report-h5",
           "reason": "门禁自己住的模块（node --test 的对象）"
+        },
+        {
+          "path": "frontend/bmini-app/shared",
+          "reason": "工人端共享业务层（issue #10298 试点）：node --test 与静态守卫直接消费"
         }
       ],
       "uncovered": [],
