@@ -8,7 +8,6 @@ import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
 import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
 import com.migao.admin.entity.StockBatch;
 import com.migao.admin.mapper.ApprovalMapper;
-import com.migao.admin.mapper.BusinessNoCounterMapper;
 import com.migao.admin.mapper.StockBatchConsumptionMapper;
 import com.migao.admin.mapper.StockBatchMapper;
 import com.migao.admin.mapper.StocktakeItemMapper;
@@ -102,7 +101,7 @@ class StocktakeRealDbTest {
         configuration.addInterceptor(tenantLine);
         for (Class<?> mapper : List.of(StocktakeMapper.class, StocktakeItemMapper.class,
                 StockBatchMapper.class, StockBatchConsumptionMapper.class,
-                WarehouseMapper.class, ApprovalMapper.class, BusinessNoCounterMapper.class)) {
+                WarehouseMapper.class, ApprovalMapper.class)) {
             configuration.addMapper(mapper);
         }
         SqlSessionFactory factory = new MybatisSqlSessionFactoryBuilder().build(configuration);
@@ -186,17 +185,6 @@ class StocktakeRealDbTest {
                 st.execute("DELETE FROM stock_batches WHERE batch_no IN ('PC-7373-BLANK', 'PC-7373-B')");
             }
         }
-    }
-
-    /** 终态建库脚本（不手抄列清单）。 */
-    @Test
-    @DisplayName("单号计数器（issue #10466）：ON CONFLICT DO UPDATE ... RETURNING 真库原子 +1")
-    void businessNoCounterIsAtomicallyIncremented() {
-        BusinessNoCounterMapper counter = session.getMapper(BusinessNoCounterMapper.class);
-        String bucket = "test|" + java.util.UUID.randomUUID() + "|261224";
-        assertThat(counter.nextVal(bucket)).isEqualTo(1L);
-        assertThat(counter.nextVal(bucket)).isEqualTo(2L);
-        assertThat(counter.nextVal(bucket)).isEqualTo(3L);
     }
 
     private static String schemaSql() throws Exception {

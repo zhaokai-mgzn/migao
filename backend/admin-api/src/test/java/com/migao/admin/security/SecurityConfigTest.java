@@ -293,6 +293,10 @@ class SecurityConfigTest {
 
     @MockBean
     private com.migao.admin.mapper.PurchaseOrderReceiptMapper purchaseOrderReceiptMapper;
+
+    /** 业务单号当日序号计数器（V262，issue #10466）：本上下文关闭 MyBatis 自动配置 ⇒ 必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.BusinessNoCounterMapper businessNoCounterMapper;
     @MockBean
     private com.migao.admin.service.AfterSalesTicketService afterSalesTicketService;
 
