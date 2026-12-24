@@ -679,7 +679,7 @@ cases:
       - "判据 2·建单补空写回：createFromOrder 传入订单收款方式；fillOrderPayment 仅在档案默认值为空时写（方式与备注同一次写，已有值不覆盖）。执行点 = CustomerProfileIdentityServiceTest（#10465 两用例）。"
       - "判据 3·客户详情页「收款偏好」卡：显示服务端默认值、可改并保存、置空发空串清空；不与其他收货字段混用清空语义。执行点 = frontend/admin-web/tests/unit/pages/customer-detail.test.tsx。"
     skip_reason: "[backend-contract] 客户档案字段与页面读写契约（Java 单测 + vitest），无 LLM 行为，不进 agent-eval 冒烟"
-    merge_log: "2026-12-24 新增（issue #10465）：V262 customer_profiles 两列；客户详情收款偏好卡；建单补空写回；下单选客户自动带出。"
+    merge_log: "2026-12-24 新增（issue #10465）：V263 customer_profiles 两列；客户详情收款偏好卡；建单补空写回；下单选客户自动带出。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerServiceTest.java"

@@ -279,6 +279,7 @@ cases:
       - "用户 2026-12-24：日期按下单时间、商品明细合并一格只展示摘要、排除已取消、放财务对账页、暂不加付款人/外部流水号"
       - "用户 2026-12-24：导出对账并完成对账后，怎么能支持对账成功后快速确认付款"
     expectations: []
+    precondition: "进入财务对账页「应收对账」页签（finance:view）并可查询；批量确认收款需 finance:manage 权限，且所选订单处于待付款、同租户、未作废状态。"
     data_checks:
       - "判据 1·筛选与排除：应收对账列表/导出共用同一 wrapper（日期按下单时间、关键词、制单人模糊、收款方式等值；status != cancelled 且 voided_at IS NULL）。执行点 = FinanceReconciliationExportTest。"
       - "判据 2·导出：GET /api/admin/finance/reconciliation/export 权限 finance:view + 导出审计 + 频次闸；全量不分页；表头 14 列；商品摘要按商品名合并数量一单一行；金额为数值单元格；收款方式中文含备注；文件名含日期区间。执行点 = FinanceReconciliationExportTest + FinanceControllerTest。"
