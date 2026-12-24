@@ -3932,16 +3932,8 @@ export interface InboundOrderItemInput {
   quantity: number
   unitCost?: number | null
   dyeLot?: string | null
-  /**
-   * 批次号（可空；issue #10468）：留空 ⇒ 服务端默认生成 `PC-yyyyMMdd-NNNN`；
-   * 填了 ⇒ 该行直接使用本值（可填旧 ERP 批次号），最多 32 字符、租户内唯一。
-   */
-  batchNo?: string | null
-  /**
-   * 旧系统批次号（可空；V118 / issue #5153）—— **只在期初建账（`source: 'opening'`）时可填**，
-   * 采购收货填了会被服务端拒绝（系统批次号与旧系统批次号不得互相冒充）。
-   */
-  legacyBatchNo?: string | null
+  batchNo?: string | null // #10468 批次号：留空默认生成；填了原样使用（可为旧 ERP 号，≤32 字符、租户内唯一）
+  legacyBatchNo?: string | null // 旧系统批次号：仅期初建账可填（V118/#5153），与系统批次号两列两义
   /** 每卷米数（卷长）：与 `rollCount` 成对时参与换算（入库米数 = 卷数 × 卷长） */
   rollLengthM?: number | null
   /** 卷数（正整数，可空；issue #7709）—— 填了就必须填 `rollLengthM`，入库米数由服务端算 */
