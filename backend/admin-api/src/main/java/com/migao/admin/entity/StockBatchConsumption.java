@@ -77,7 +77,7 @@ public class StockBatchConsumption {
     /** 批次主键（批次行不可删 ⇒ 有 FK：扣一个不存在的批次当场失败） */
     private Long batchId;
 
-    /** 批次号 PC-yyyyMMdd-NNNN（冗余，读面按批次号查/展示不必 join） */
+    /** 批次号 PC-yyMMdd-NNN（冗余，读面按批次号查/展示不必 join） */
     private String batchNo;
 
     private String productId;
@@ -134,7 +134,7 @@ public class StockBatchConsumption {
      */
     private String stocktakeRunId;
 
-    /** 加工单号 JG-yyyyMMdd-NNNN（扣减与回补同号 ⇒ 可按整单对账） */
+    /** 加工单号 JG-yyMMdd-NNN（扣减与回补同号 ⇒ 可按整单对账） */
     private String processingOrderNo;
 
     /** 订单号（冗余，便于「按订单查回来」时不 join processing_orders） */

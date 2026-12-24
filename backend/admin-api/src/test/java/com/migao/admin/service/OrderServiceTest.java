@@ -1366,7 +1366,7 @@ class OrderServiceTest {
             Order o = invocation.getArgument(0);
             o.setId("order-gen");
             // 验证订单号格式
-            assertThat(o.getOrderNo()).matches("\\d{17}");
+            assertThat(o.getOrderNo()).matches("\\d{6}-\\d{4}");
             return 1;
         });
         when(orderItemMapper.insert(any(OrderItem.class))).thenReturn(1);
@@ -1384,7 +1384,7 @@ class OrderServiceTest {
         orderCreationService.createOrder(request, 1L, orderService.sharedParts());
 
         // then
-        verify(orderMapper).insert(argThat((Order o) -> o.getOrderNo() != null && o.getOrderNo().matches("\\d{17}")));
+        verify(orderMapper).insert(argThat((Order o) -> o.getOrderNo() != null && o.getOrderNo().matches("\\d{6}-\\d{4}")));
     }
 
     @Test
@@ -1394,9 +1394,9 @@ class OrderServiceTest {
         String no1 = (String) ReflectionTestUtils.invokeMethod(orderService.sharedParts(), "generateOrderNo");
         String no2 = (String) ReflectionTestUtils.invokeMethod(orderService.sharedParts(), "generateOrderNo");
 
-        // then: 均为 17 位且互不相同
-        assertThat(no1).matches("\\d{17}");
-        assertThat(no2).matches("\\d{17}");
+        // then: 均为 yyMMdd-NNNN 且互不相同
+        assertThat(no1).matches("\\d{6}-\\d{4}");
+        assertThat(no2).matches("\\d{6}-\\d{4}");
         assertThat(no1).isNotEqualTo(no2);
     }
 

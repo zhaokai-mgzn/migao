@@ -329,7 +329,7 @@ describe('批次号「看得见」（UI-074）—— 生成时机**不变**：�
     const header = table.querySelector('thead')!
     expect(header.textContent).toContain('批次号')
     // 列头在、行里也得有值：草稿未过账 ⇒ 「过账后生成」
-    // （批次号 PC-yyyyMMdd-NNNN 由服务端在**过账**时逐行生成，草稿阶段不得凭空造号）
+    // （批次号 PC-yyMMdd-NNN 由服务端在**过账**时逐行生成，草稿阶段不得凭空造号）
     expect(table.querySelector('tbody')!.textContent).toContain('过账后生成')
     // 不许出现「像批次号但不是」的东西（前端不生成号段）
     expect(table.querySelector('tbody')!.textContent).not.toMatch(/PC-\d{8}-\d{4}/)

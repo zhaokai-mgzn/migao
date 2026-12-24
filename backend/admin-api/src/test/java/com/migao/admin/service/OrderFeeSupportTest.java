@@ -64,7 +64,7 @@ class OrderFeeSupportTest {
     }
 
     @Test
-    @DisplayName("收款流水：字段与单号逐字（FIN-<业务日>-0001），单号取当天最大序号 +1")
+    @DisplayName("收款流水：字段与单号逐字（FIN-<yyMMdd>-NNN），单号取当天最大序号 +1")
     void recordsIncomeTransactionVerbatim() {
         when(financeTransactionMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
 
@@ -74,7 +74,7 @@ class OrderFeeSupportTest {
         ArgumentCaptor<FinanceTransaction> captor = ArgumentCaptor.forClass(FinanceTransaction.class);
         verify(financeTransactionMapper).insert(captor.capture());
         FinanceTransaction txn = captor.getValue();
-        assertThat(txn.getTransactionNo()).isEqualTo("FIN-20261104-0001");
+        assertThat(txn.getTransactionNo()).isEqualTo("FIN-261104-001");
         assertThat(txn.getOrderId()).isEqualTo("order-1");
         assertThat(txn.getOrderNo()).isEqualTo("ORD-1");
         assertThat(txn.getType()).isEqualTo("income");
@@ -139,18 +139,18 @@ class OrderFeeSupportTest {
     }
 
     @Test
-    @DisplayName("流水号：当天最大序号 +1、按 10000 回绕；读不到历史 ⇒ 0001")
+    @DisplayName("流水号：当天最大序号 +1、按 10000 回绕；读不到历史 ⇒ 001")
     void transactionNoSequenceAndWrap() {
         when(financeTransactionMapper.selectOne(any(LambdaQueryWrapper.class)))
-                .thenReturn(txn("FIN-20261104-0007"));
-        assertThat(feeSupport.generateFinanceTransactionNo(1L)).isEqualTo("FIN-20261104-0008");
+                .thenReturn(txn("FIN-261104-007"));
+        assertThat(feeSupport.generateFinanceTransactionNo(1L)).isEqualTo("FIN-261104-008");
 
         when(financeTransactionMapper.selectOne(any(LambdaQueryWrapper.class)))
-                .thenReturn(txn("FIN-20261104-9999"));
-        assertThat(feeSupport.generateFinanceTransactionNo(1L)).isEqualTo("FIN-20261104-0000");
+                .thenReturn(txn("FIN-261104-9999"));
+        assertThat(feeSupport.generateFinanceTransactionNo(1L)).isEqualTo("FIN-261104-000");
 
         when(financeTransactionMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
-        assertThat(feeSupport.generateFinanceTransactionNo(1L)).isEqualTo("FIN-20261104-0001");
+        assertThat(feeSupport.generateFinanceTransactionNo(1L)).isEqualTo("FIN-261104-001");
     }
 
     private static Order order(BigDecimal total, BigDecimal actual) {

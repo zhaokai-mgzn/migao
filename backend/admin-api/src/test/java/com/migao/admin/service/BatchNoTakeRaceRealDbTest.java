@@ -800,10 +800,10 @@ class BatchNoTakeRaceRealDbTest {
                 + ")");
     }
 
-    /** 当天第 i 个候选号（与生产 `generateBatchNo()` 同口径：`PC-yyyyMMdd-%04d`）。 */
+    /** 当天第 i 个候选号（与生产 `generateBatchNo()` 同口径：`PC-yyMMdd-%03d`）。 */
     private static String batchNo(int i) {
-        return "PC-" + BUSINESS_CLOCK.today().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"))
-                + "-" + String.format("%04d", i);
+        return "PC-" + BUSINESS_CLOCK.today().format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd"))
+                + "-" + String.format("%03d", i);
     }
 
     private static String schemaSql() throws IOException {

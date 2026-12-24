@@ -20,7 +20,7 @@ public class InboundOrderResponse {
 
     private String id;
 
-    /** 入库单号 RK-yyyyMMdd-NNNN（租户内唯一） */
+    /** 入库单号 RK-yyMMdd-NNN（租户内唯一） */
     private String inboundNo;
 
     private String supplier;

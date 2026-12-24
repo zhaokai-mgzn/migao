@@ -14,12 +14,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
-import java.time.format.DateTimeFormatter;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
@@ -63,8 +62,8 @@ import java.util.stream.Collectors;
 public class OrderSharedParts {
 
     /**
-     * 订单号序列号（线程安全）—— 随 {@code generateOrderNo} 从门面搬来（issue #8681，P2-1e 第九批），
-     * 是「9 位后缀 = 5 位随机数 + 4 位原子序列」里的原子序列本体。
+     * 订单号序列号（线程安全）—— 随 {@code generateOrderNo} 从门面搬来（issue #8681，P2-1e 第九批）；
+     * issue #10466 起生产改走 DB 计数器，这里只作未注入 mapper 的测试切片兜底。
      */
     private static final AtomicInteger ORDER_SEQ = new AtomicInteger(0);
 
@@ -93,6 +92,14 @@ public class OrderSharedParts {
      * 它对该参数的<b>唯一</b>用法就是本访问器（原话：{@code orderService.batchStock()}）。</p>
      */
     private final StockBatchConsumptionService stockBatchConsumptionService;
+
+    /**
+     * 订单号当日序号计数器（issue #10466）—— 字段注入而不是加构造参数：
+     * 构造签名被 {@code OrderSharedPartsTest} 直接装配；生产由 Spring 注入，测试切片缺省时退回
+     * {@code ORDER_SEQ}（见 {@link #generateOrderNo()}）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.mapper.BusinessNoCounterMapper noCounterMapper;
 
     public OrderSharedParts(OrderItemMapper orderItemMapper,
                             ObjectMapper objectMapper,
@@ -440,17 +447,19 @@ public class OrderSharedParts {
 
 
     /**
-     * 生成订单号
-     * 格式: 17位纯数字 = yyyyMMdd(8) + 9位随机数，简洁唯一
+     * 生成订单号：{@code yyMMdd-NNNN}（issue #10466，用户裁定保留日期只压缩）。
+     *
+     * <p>当日序号由 DB 原子计数器（{@link com.migao.admin.mapper.BusinessNoCounterMapper}）给出，
+     * 跨实例 / 重启安全且全局唯一（orders.order_no 是全局唯一约束）；日期不参与序号池 ⇒
+     * 每天从 0001 起。测试 / 未注入 mapper 的切片环境退回进程内 {@code ORDER_SEQ}。</p>
      */
     String generateOrderNo() {
-        String datePart = businessClock.today().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        // 9 位后缀 = 5 位随机数 + 4 位原子序列。
-        // 原实现取 nanoTime 尾 9 位：每秒回绕一次、跨实例易碰撞。
-        // 改用随机 + 原子计数器，降低碰撞概率并启用原先闲置的 ORDER_SEQ。
-        int randomPart = ThreadLocalRandom.current().nextInt(100_000);   // 0..99999
-        int seqPart = ORDER_SEQ.incrementAndGet() % 10_000;             // 0..9999，防随机碰撞
-        return String.format("%s%05d%04d", datePart, randomPart, seqPart);
+        LocalDate today = businessClock.today();
+        String day = DocNoFormat.day(today);
+        long seq = noCounterMapper != null
+                ? noCounterMapper.nextVal("ORDER|" + day)
+                : ORDER_SEQ.incrementAndGet();
+        return DocNoFormat.order(today, seq);
     }
 
     /**

@@ -142,7 +142,11 @@ public class OrderShipmentService {
      */
     public static final int LIST_LIMIT = 200;
 
-    private static final DateTimeFormatter SHIPMENT_NO_TS = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    /** 发货单号当日序号计数器（issue #10466）—— 字段注入，测试切片缺省时退回进程内序列。 */
+    @Autowired(required = false)
+    private com.migao.admin.mapper.BusinessNoCounterMapper noCounterMapper;
+    private static final java.util.concurrent.atomic.AtomicLong SHIPMENT_SEQ =
+            new java.util.concurrent.atomic.AtomicLong(0);
 
     /**
      * 业务时钟（issue #3802）：发货时刻 {@code orders.shipped_at}（V148，issue #6262）的**唯一**取值来源。
@@ -1036,8 +1040,11 @@ public class OrderShipmentService {
     }
 
     private String nextShipmentNo(Order order) {
-        return "SH" + OffsetDateTime.now().format(SHIPMENT_NO_TS)
-                + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
+        java.time.LocalDate today = businessClock.today();
+        long seq = noCounterMapper != null
+                ? noCounterMapper.nextVal(DocNoFormat.bucket("SH", order.getTenantId(), today))
+                : SHIPMENT_SEQ.incrementAndGet();
+        return DocNoFormat.withSeq(DocNoFormat.prefix("SH", today), (int) seq);
     }
 
     private void persist(OrderShipment shipment) {

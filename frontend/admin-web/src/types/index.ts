@@ -1343,7 +1343,7 @@ export interface CutPlanRow {
   /** 组件（明细行角色：主布 / 配布边 / 纱）—— 界面**不再展示**（issue #7737）；键仍下发 */
   component?: string | null
   /**
-   * **派工指定批次**（issue #6754）：这一行「**从哪一批裁**」（`PC-yyyyMMdd-NNNN`）。
+   * **派工指定批次**（issue #6754）：这一行「**从哪一批裁**」（`PC-yyMMdd-NNN`）。
    *
    * 真值源 = 批次消耗台账（与工人端**部位规格面**的 `batch_no` **同一份取数**）；
    * `null` = **未指派 / 作废后净额归零**（≠「本系统没有这个字段」）⇒ 界面印 `—`。
@@ -3737,7 +3737,7 @@ export interface ReceivableReconciliationItem {
 // 入库单 / 批次（V111，issue #5034）
 // ============================================================
 // 一次布料收货 = 一张入库单；**一个 SKU 行 = 一个批次**（用户裁定 2026-09-23）。
-// 批次号 PC-yyyyMMdd-NNNN 由服务端在**过账时**自动生成。
+// 批次号 PC-yyMMdd-NNN 由服务端在**过账时**自动生成。
 
 /** 入库单状态：draft 草稿（不动库存）/ posted 已过账（终态）/ cancelled 已作废 */
 export type InboundOrderStatus = 'draft' | 'posted' | 'cancelled'
@@ -3745,7 +3745,7 @@ export type InboundOrderStatus = 'draft' | 'posted' | 'cancelled'
 /** 入库单列表行（含明细聚合） */
 export interface InboundOrderLine {
   id: string
-  /** 入库单号 RK-yyyyMMdd-NNNN */
+  /** 入库单号 RK-yyMMdd-NNN */
   inboundNo: string
   supplier?: string
   supplierDocNo?: string
@@ -3900,7 +3900,7 @@ export interface InboundOrder {
 /** 批次视图（只读） */
 export interface InboundBatch {
   id: number
-  /** 批次号 PC-yyyyMMdd-NNNN */
+  /** 批次号 PC-yyMMdd-NNN */
   batchNo: string
   productId: string
   skuId?: number
@@ -4023,7 +4023,7 @@ export interface InboundOrderListParams {
 /** 批次余量（**派生** = 入库量 − 已派工消耗；三者一起回，读的人不必自己减） */
 export interface BatchRemaining {
   batchId: number
-  /** 批次号 PC-yyyyMMdd-NNNN */
+  /** 批次号 PC-yyMMdd-NNN */
   batchNo: string
   productId: string
   skuId?: number
@@ -4697,7 +4697,7 @@ export interface OutboundOrderItem {
 /** 出库单（列表/详情同形状；列表不含明细） */
 export interface OutboundOrder {
   id: string
-  /** 出库单号 CK-yyyyMMdd-NNNN */
+  /** 出库单号 CK-yyMMdd-NNN */
   outboundNo: string
   bizCategory: StockBizCategory
   source: OutboundOrderSource

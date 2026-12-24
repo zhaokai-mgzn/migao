@@ -64,7 +64,7 @@ public class InboundOrderItem {
     /** 行金额 = quantity * unitCost；NULL 单价 ⇒ NULL（不用 0 冒充） */
     private BigDecimal amount;
 
-    /** 本行批次号 PC-yyyyMMdd-NNNN；**过账时才写**（草稿为 NULL） */
+    /** 本行批次号 PC-yyMMdd-NNN；**过账时才写**（草稿为 NULL） */
     private String batchNo;
 
     /** 供应商缸号（外部事实，可空；**不得**用 batchNo 冒充） */

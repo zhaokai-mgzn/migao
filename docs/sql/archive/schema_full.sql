@@ -4,7 +4,10 @@
 -- 本文件是 **2026-05-30 的一次性快照**，此后未随迁移链更新，**两个方向都已失真**
 -- （2026-09-11 实测，逐表比对 backend/admin-api/src/main/resources/db/init/schema.sql）：
 --
---   本文件缺失（schema.sql 已有，共 80 张）：
+--   本文件缺失（schema.sql 已有，共 81 张）：
+--     business_no_counters
+--      业务单号当日序号计数器（V261，issue #10466 —— 单号压缩为 yyMMdd-NNN 后跨实例 / 重启
+--      安全地取当日序号；全局单号（订单 / 加工单）与租户内单号各一桶）。
 --     kf_suites, kf_channels, kf_inbox, kf_sync_cursor, kf_session_remote,
 --     kf_send_budget, kf_outbox, kf_policies, kf_agents, kf_media,
 --     kf_customer_link, kf_handoff, kf_customer_bindings

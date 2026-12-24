@@ -98,7 +98,7 @@ public class InboundOrderCreateRequest {
          * （{@code source=opening}）时可填**，采购收货填了会被拒。
          *
          * <p>与 {@link #dyeLot} 一样是**外部事实**，原样登记；与系统生成的
-         * {@code batch_no}（{@code PC-yyyyMMdd-NNNN}）**两列两义**，永不互相赋值
+         * {@code batch_no}（{@code PC-yyMMdd-NNN}）**两列两义**，永不互相赋值
          * （V111 明令不得互相冒充）。过账时透传到 {@code stock_batches.legacy_batch_no}。</p>
          */
         private String legacyBatchNo;

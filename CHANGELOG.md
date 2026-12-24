@@ -1,5 +1,12 @@
 # 变更日志
 
+### 所有业务单号缩短为「日期 + 当日序号」（2026-12-24，issue #10466）
+
+- 用户反馈单号太长、界面和纸面上看不便。日期保留、只压缩长度：订单号由 17 位纯数字改为 `yyMMdd-NNNN`（如 `261224-0042`，11 位）；加工单 / 批次 / 入库 / 出库 / 采购 / 付款 / 售后 / 财务流水 / 返工 / 调拨 / 盘点 / 发货单统一为 `前缀-yyMMdd-NNN`（3 位当日序号，超 999 自然变 4 位，如 `JG-261224-001`、`PC-261224-001`）。
+- 历史单号保持原样、仍可搜索；单据日期仍以单号中的 6 位日期表示。订单 / 加工单的全局唯一与其余单号的租户内唯一范围不变。
+- 订单与低量单号（返工 / 调拨 / 盘点 / 发货）的当日序号改为数据库原子计数器取号，跨实例 / 重启不重号；照片识别批次号的硬闸同时接受新旧两种形态。
+- 判据：`OrderServiceTest`、`ProcessingOrderNoAllocatorTest`、`InboundOrderServiceTest`、`OutboundOrderServiceTest`、`AfterSalesTicketServiceTest`、`PurchaseOrderServiceTest`、`SupplierPaymentServiceTest`、`ReworkOrderServiceTest`、`StockTransferServiceTest`、`StocktakeServiceTest`、`OrderShipmentServiceTest`、`backend/ai-agent-service/tests/test_vision/test_recognizer.py`。
+
 ### 未付款的成品在库订单也可出库；加工单取消不再隐藏待出库单（2026-12-24，issue #10458）
 
 - 待出库单/发货不再以订单已收款或存在活跃加工单为前提：工人端列表与订单出库页只按「当前订单全部成品件已在库」判断；`pending` 订单、加工单已取消/无活跃加工单但成品在库的订单都可见、可出库。

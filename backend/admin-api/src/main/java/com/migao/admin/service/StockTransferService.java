@@ -19,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -53,6 +52,12 @@ public class StockTransferService {
     private final WarehouseService warehouseService;
     private final com.migao.admin.time.BusinessClock businessClock;
 
+    /** 调拨单号当日序号计数器（issue #10466）—— 字段注入，测试切片缺省时退回进程内序列。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.mapper.BusinessNoCounterMapper noCounterMapper;
+    private static final java.util.concurrent.atomic.AtomicLong TRANSFER_SEQ =
+            new java.util.concurrent.atomic.AtomicLong(0);
+
     /**
      * 建单并**立即完成**（段 1 = 即时调拨）。
      *
@@ -75,7 +80,7 @@ public class StockTransferService {
 
         StockTransfer transfer = StockTransfer.builder()
                 .tenantId(tenantId)
-                .transferNo(nextTransferNo())
+                .transferNo(nextTransferNo(tenantId))
                 .fromWarehouseId(from.getId())
                 .toWarehouseId(to.getId())
                 .status(StockTransfer.STATUS_COMPLETED)
@@ -177,11 +182,13 @@ public class StockTransferService {
                 .build();
     }
 
-    /** 单号：TT + 业务日期 + 4 位随机（同租户唯一索引兜底）。 */
-    private String nextTransferNo() {
-        String day = businessClock.today().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        int suffix = (int) (Math.random() * 9000) + 1000;
-        return "TT" + day + suffix;
+    /** 单号：{@code TT-yyMMdd-NNN}（issue #10466；当日序号来自租户内原子计数器）。 */
+    private String nextTransferNo(Long tenantId) {
+        java.time.LocalDate today = businessClock.today();
+        long seq = noCounterMapper != null
+                ? noCounterMapper.nextVal(DocNoFormat.bucket("TT", tenantId, today))
+                : TRANSFER_SEQ.incrementAndGet();
+        return DocNoFormat.withSeq(DocNoFormat.prefix("TT", today), (int) seq);
     }
 
     /** 段 1 不自动建仓：缺省仓由建仓接口显式设置。 */

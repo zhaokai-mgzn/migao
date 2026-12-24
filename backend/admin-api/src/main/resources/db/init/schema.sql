@@ -5460,3 +5460,12 @@ COMMENT ON TABLE print_station_jobs IS
     '生意管家打印站任务（V240，issue #9871）：一次 = 某单据 → 某打印站的某台打印机；打印页 token 只存哈希、一次性、10 分钟。';
 COMMENT ON COLUMN print_station_jobs.doc_header_id IS
     '本次打印使用的单据抬头 id（tenant_doc_headers.id）；NULL ⇒ 打印页按默认抬头回落';
+
+
+CREATE TABLE IF NOT EXISTS business_no_counters (
+    bucket VARCHAR(64) PRIMARY KEY,
+    next_val BIGINT NOT NULL
+);
+
+COMMENT ON TABLE business_no_counters IS
+    '业务单号当日序号计数器（V261 / issue #10466）：bucket = 类型|租户（全局单号为 G）|yyMMdd。';

@@ -65,7 +65,7 @@ public class InboundOrder {
 
     private Long tenantId;
 
-    /** 业务单号 RK-yyyyMMdd-NNNN（**租户内**唯一，V117 起；DB 唯一索引兜底防重号） */
+    /** 业务单号 RK-yyMMdd-NNN（**租户内**唯一，V117 起；DB 唯一索引兜底防重号） */
     private String inboundNo;
 
     /** 供应商（文本，MVP 不建主数据） */

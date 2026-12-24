@@ -217,6 +217,8 @@ class OrderShipmentServiceTest {
         org.mockito.ArgumentCaptor<OrderShipment> captor =
                 org.mockito.ArgumentCaptor.forClass(OrderShipment.class);
         verify(orderShipmentMapper).insert(captor.capture());
+        assertThat(captor.getValue().getShipmentNo()).as("单号压缩为 SH-yyMMdd-NNN")
+                .matches("SH-\\d{6}-\\d{3,4}");
         assertThat(captor.getValue().getPackedByWorkerId()).isEqualTo(WORKER_ID);
         assertThat(captor.getValue().getPackedByWorkerName()).isEqualTo(WORKER_NAME);
         assertThat(captor.getValue().getPackedAt()).isNotNull();

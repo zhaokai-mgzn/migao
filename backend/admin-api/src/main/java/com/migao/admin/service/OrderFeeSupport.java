@@ -125,19 +125,18 @@ public class OrderFeeSupport {
     }
 
     /**
-     * 生成资金流水号（防重启重复）：FIN-yyyyMMdd-XXXX，从 DB 查当天最大序号 +1
+     * 生成资金流水号（防重启重复）：FIN-yyMMdd-NNN，从 DB 查当天最大序号 +1
      */
     String generateFinanceTransactionNo(Long tenantId) {
-        String datePart = businessClock.today().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String prefix = "FIN-" + datePart + "-";
+        String prefix = DocNoFormat.prefix("FIN", businessClock.today());
         int nextSeq = 1;
         try {
             FinanceTransaction latest = financeTransactionMapper.selectOne(
                     new LambdaQueryWrapper<FinanceTransaction>()
                             .eq(FinanceTransaction::getTenantId, tenantId)
                             .likeRight(FinanceTransaction::getTransactionNo, prefix)
-                            .orderByDesc(FinanceTransaction::getTransactionNo)
-                            .last("LIMIT 1"));
+                            .last("ORDER BY CAST(SUBSTRING(transaction_no, " + (prefix.length() + 1)
+                                    + ") AS INTEGER) DESC LIMIT 1"));
             if (latest != null && latest.getTransactionNo() != null) {
                 String[] parts = latest.getTransactionNo().split("-");
                 if (parts.length == 3) {
@@ -147,6 +146,6 @@ public class OrderFeeSupport {
         } catch (Exception e) {
             log.warn("查询最新流水号失败，使用默认序号: {}", e.getMessage());
         }
-        return String.format("FIN-%s-%04d", datePart, nextSeq % 10000);
+        return DocNoFormat.withSeq(prefix, nextSeq);
     }
 }

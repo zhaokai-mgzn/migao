@@ -104,7 +104,7 @@ class BatchStockQueryTool(BaseTool):
             },
             "batch_no": {
                 "type": "string",
-                "description": "批次号（如 PC-20260901-0001，可只给一段），仅 batches 用；大小写不敏感的子串匹配",
+                "description": "批次号（新单如 PC-261224-001，旧单如 PC-20260901-0001，可只给一段），仅 batches 用；大小写不敏感的子串匹配",
             },
             "dye_lot": {
                 "type": "string",

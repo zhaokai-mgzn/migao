@@ -32,7 +32,7 @@ import { usePermission } from '@/lib/permission'
 // 建单入口（issue #5844，用户 2026-10-01 裁定）：**独立整页** `/inbound-orders/new`
 //   —— 与 `/orders/new`、`/products/new` 同构；本页**不再有建单弹窗**（版式件与全站不同族）。
 // 批次号可见化（issue #5844，**只做可见、不改生成时机**）：列表列「批次号」= 该单过账后
-//   **逐行**生成的 `PC-yyyyMMdd-NNNN` 聚合（草稿未过账 ⇒ 「过账后生成」，作废 ⇒ 「-」）。
+//   **逐行**生成的 `PC-yyMMdd-NNN` 聚合（草稿未过账 ⇒ 「过账后生成」，作废 ⇒ 「-」）。
 
 const STATUS_OPTIONS: { value: InboundOrderStatus | ''; label: string }[] = [
   { value: '', label: '全部状态' },

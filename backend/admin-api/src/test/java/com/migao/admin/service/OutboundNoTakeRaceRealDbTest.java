@@ -96,7 +96,7 @@ class OutboundNoTakeRaceRealDbTest {
     private static final ThreadLocal<Long> TENANT = ThreadLocal.withInitial(() -> TENANT_ID);
 
     private static final BusinessClock BUSINESS_CLOCK = new BusinessClock();
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyMMdd");
 
     private static PgCluster cluster;
     private static DataSource dataSource;
@@ -295,7 +295,7 @@ class OutboundNoTakeRaceRealDbTest {
                 + " 仓库=" + created.getWarehouse() + " 订单=" + created.getOrderNo()
                 + " 过账人=" + created.getPostedBy());
 
-        assertThat(no).as("单号成形：CK-yyyyMMdd-NNNN").matches("CK-\\d{8}-\\d{4}");
+        assertThat(no).as("单号成形：CK-yyMMdd-NNN").matches("CK-\\d{6}-\\d{3,4}");
         assertThat(created.getStatus()).as("建单即过账（出库没有草稿态）").isEqualTo(OutboundOrder.STATUS_POSTED);
         assertThat(created.getBizCategory()).as("成品出库").isEqualTo(OutboundOrder.BIZ_FINISHED);
         assertThat(created.getSource()).as("扫水洗唛出库").isEqualTo(OutboundOrder.SOURCE_SCAN);
@@ -557,9 +557,9 @@ class OutboundNoTakeRaceRealDbTest {
         return out;
     }
 
-    /** 当天第 i 个候选号（与生产 `generateOutboundNo()` 同口径：`CK-yyyyMMdd-%04d`）。 */
+    /** 当天第 i 个候选号（与生产 `generateOutboundNo()` 同口径：`CK-yyMMdd-%03d`）。 */
     private static String outboundNo(int i) {
-        return "CK-" + BUSINESS_CLOCK.today().format(DATE_FMT) + "-" + String.format("%04d", i);
+        return "CK-" + BUSINESS_CLOCK.today().format(DATE_FMT) + "-" + String.format("%03d", i);
     }
 
     private static String schemaSql() throws IOException {
