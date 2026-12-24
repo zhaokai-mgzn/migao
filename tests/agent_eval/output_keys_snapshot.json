@@ -231,6 +231,11 @@
     "fullness",
     "install_cost",
     "is_shaped",
+    "join_band_base_m",
+    "join_band_extra_m",
+    "join_band_pieces",
+    "join_band_reason",
+    "join_band_strips",
     "mixed_color_surcharge",
     "panels",
     "plan",
@@ -249,7 +254,7 @@
     "**{'panels': panels} if panels is not None else {}",
     "data=(None, meters_fixed_height, f'fixed_height{suffix}', '')"
    ],
-   "source_sha256": "d3fbd031649998504db1de31544db0aab79ab642db01b6f7b4ed2bf804792196"
+   "source_sha256": "be2a58d14f1b7b6f7cd355937edca5230549654748c4aae84eb7619a4c7c82e8"
   },
   "customer_manage": {
    "actions": {
