@@ -36,7 +36,7 @@
 --      「建议之后到底有没有人管」就永远只能靠回忆。
 --     client_request_keys, craft_calc_configs, daily_briefings, fabric_remnants,
 --     raw_material_scraps
---       报废原料台账（V262，issue #10469 —— 裁剪后订单终止时不可回库的批次原料，零价值；展示在余料台账页）,
+--       报废原料台账（V264，issue #10469 —— 裁剪后订单终止时不可回库的批次原料，零价值；展示在余料台账页）,
 --     finance_transactions,
 --     receipt_allocations
 --      客户收款核销（V176，issue #7370 段 3 —— 一笔收款冲抵多张订单；现金真值仍在 finance_transactions，
