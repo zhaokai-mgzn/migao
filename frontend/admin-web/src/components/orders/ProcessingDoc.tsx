@@ -12,6 +12,7 @@ import { processingComboText } from '@/lib/processing-combo'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
 import {
   washLabelCraftMode,
+  washLabelJoinBandLine,
   washLabelPleats,
   washLabelSize,
   washLabelSnapshotIndex,
@@ -503,6 +504,7 @@ function SetBlock({
   const specialOptions = washLabelSpecialOptions(snapshot)
   const washLines = [
     craftMode ? `加工方式：${craftMode}` : '',
+    washLabelJoinBandLine(snapshot) || washLabelJoinBandLine(item.processingInfo as never),
     specialOptions ? `特殊选项：${specialOptions}` : '',
   ]
     .filter((line) => line !== '')

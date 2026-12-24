@@ -37,9 +37,12 @@ import {
   toWashLabelInputs,
   washLabelCopies,
   washLabelDocNo,
+  washLabelJoinBandLine,
   washLabelItemsWithProductCodes,
   washLabelOptionGroupsOf,
   washLabelPleats,
+  washLabelJoinBandExtra,
+  washLabelMeters,
   washLabelRows,
   washLabelSheets,
   washLabelSubtitle,
@@ -110,6 +113,27 @@ const textOf = (rows: ReturnType<typeof washLabelRows>, key: WashLabelRowKey) =>
   rows.find((row) => row.key === key)?.text
 
 describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7833）', () => {
+  it('接高布带：用料后追加（布带0.75米），不新增行、不改 15 行契约（issue #10490）', () => {
+    const item = {
+      ...ITEM,
+      fabric_meters: 14.1,
+      joinBand: { strips: 1, pieces: 5, extraMeters: 0.75, baseMeters: 13.35, doorWidth: 2.8 },
+    } as unknown as ProcessingOrderItem
+    expect(washLabelJoinBandExtra(item)).toBe('0.75')
+    expect(washLabelJoinBandLine(item)).toBe('接高布带: 0.75米')
+    expect(washLabelMeters(item)).toBe('14.1米（布带0.75米）')
+    const rows = washLabelRows({
+      position: POSITION,
+      item,
+      setNo: 1,
+      setCount: 2,
+      customerName: CUSTOMER,
+      processingOrderNo: PROCESSING_ORDER_NO,
+    })
+    expect(rows).toHaveLength(15)
+    expect(textOf(rows, 'meters')).toBe('用料: 14.1米（布带0.75米）')
+  })
+
   it('判据 ①：全字段齐备时，行序与行文本逐字 == 真实工单的纸面', () => {
     const rows = fullRows()
 

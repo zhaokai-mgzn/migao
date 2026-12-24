@@ -29,6 +29,10 @@ export interface CraftPlanConclusionInput {
   joinHeightM?: number | null
   /** 接宽缺口（米；`null` / 0 ⇒ 不需要） */
   joinWidthM?: number | null
+  /** 接高布带（issue #10490）：条数（固定 1 条 15cm）/ 裁片数 / 布带另加米数 */
+  joinBandStrips?: number | null
+  joinBandPieces?: number | null
+  joinBandExtraM?: number | null
   /** 门幅（米；来自所选 SKU） */
   doorWidth?: number | string | null
   /** 工艺（来自勾选的工艺项） */
@@ -65,6 +69,14 @@ export function craftPlanConclusionOf(input: CraftPlanConclusionInput): CraftPla
   const splices = spliceTimes === null ? 0 : Math.trunc(spliceTimes)
   const joinHeight = positive(input.joinHeightM)
   const joinWidth = positive(input.joinWidthM)
+  const joinBandPieces = positive(input.joinBandPieces)
+  const joinBandStrips = positive(input.joinBandStrips) ?? 1
+  const joinBandExtra = positive(input.joinBandExtraM)
+  const joinBandText =
+    joinBandPieces === null
+      ? null
+      : `${Math.trunc(joinBandStrips)} 条 15cm · ${Math.trunc(joinBandPieces)} 片` +
+        (joinBandExtra === null ? '' : ` · 布带 +${num(joinBandExtra)} 米`)
   const panels = positive(input.panels)
   const panelLabel = panels !== null && panels > 1 ? `分 ${Math.trunc(panels)} 幅` : '整幅（不分幅）'
 
@@ -81,6 +93,7 @@ export function craftPlanConclusionOf(input: CraftPlanConclusionInput): CraftPla
   if (panels !== null && panels > 1) needs.push(panelLabel)
   if (splices > 0) needs.push(spliceText)
   if (joinHeight !== null) needs.push(`接高 ${num(joinHeight)} 米`)
+  if (joinBandPieces !== null) needs.push(`接高布带 ${Math.trunc(joinBandPieces)} 片`)
   if (joinWidth !== null) needs.push(`接宽 ${num(joinWidth)} 米`)
   const headline = needs.length > 0 ? `需要：${needs.join('、')}` : '整幅裁：不用拼接、不用接高接宽'
 
@@ -104,6 +117,7 @@ export function craftPlanConclusionOf(input: CraftPlanConclusionInput): CraftPla
       { label: '门幅', value: doorWidthText },
       { label: '分幅', value: panelLabel },
       { label: '拼接', value: spliceText },
+      ...(joinBandText === null ? [] : [{ label: '接高布带', value: joinBandText }]),
       { label: '接高', value: joinHeight !== null ? `${num(joinHeight)} 米` : '不需要' },
       { label: '接宽', value: joinWidth !== null ? `${num(joinWidth)} 米` : '不需要' },
     ],

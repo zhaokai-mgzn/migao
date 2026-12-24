@@ -414,7 +414,9 @@ export interface CraftCalcParams {
   cutting_mode?: string
   /** **人工覆盖**拼次（0~3）—— 契约 #5200 §四 R7 / R5（不发明「拼4次」） */
   splice_times?: number
-  /** **人工加**接高缺口（米，`0 < x ≤ 0.1`；超限 ⇒ 后端 422 fail-closed）—— 契约 #5200 §三 R1/R2 */
+  /** 是否在加工项勾选「接高布带」——勾选才推导（默认不自动选） */
+  join_band_requested?: boolean
+  /** **人工加**接高（用户自定义高度，>0 即可、无固定上限） */
   join_height_m?: number
   /** **人工加**接宽缺口（米，`0 < x ≤ 0.1`）—— 契约 #5200 §三 R1/R2 */
   join_width_m?: number
@@ -433,6 +435,10 @@ export interface CraftCalcPlanCandidate {
   meters: number | null
   feasible: boolean
   splice_times?: number
+  join_band_strips?: number | null
+  join_band_pieces?: number | null
+  join_band_extra_m?: number | null
+  join_band_base_m?: number | null
   /** 可读依据（哪几个数比出来的）—— 商家要能核对判定 */
   reason: string
 }
@@ -452,6 +458,16 @@ export interface CraftCalcPlan {
   join_height_m: number | null
   /** 接宽缺口（米）；无 ⇒ `null`（接宽只出现在倒幅） */
   join_width_m: number | null
+  /** 接高布带：高 1 条 15cm；无 ⇒ `null` */
+  join_band_strips?: number | null
+  /** 接高布带：沿宽度方向裁几片 */
+  join_band_pieces?: number | null
+  /** 接高布带另加面料米数 = pieces × 0.15 */
+  join_band_extra_m?: number | null
+  /** 接高布带的基础定高用料 T（加工费米数用它） */
+  join_band_base_m?: number | null
+  /** 接高布带可读依据 */
+  join_band_reason?: string | null
   /** 最终用料（米）—— **必须等于** {@link CraftCalcResult.fabric_meters}（单点口径） */
   meters: number
   /** `true` = 系统推导 / `false` = 人工覆盖（契约 §四 R7） */
@@ -578,6 +594,8 @@ export interface DoorWidthPlanParams {
   cutting_mode?: string
   /** **客服所选**门幅（米）；裁决用 */
   selected_door_width?: number
+  /** 是否勾选「接高布带」——勾选时取满足 H−D≤6cm 的最小候选门幅 */
+  join_band_requested?: boolean
   /** 门幅**有效余量**（米） */
   allowance?: number
   open_count?: number
@@ -609,6 +627,11 @@ export interface DoorWidthPlanResult {
   /** 定宽买高 ⇒ 分幅数；定高买宽 ⇒ `null`（**幅数无定义**，不发明数字） */
   panels: number | null
   splice: boolean
+  join_band_strips?: number | null
+  join_band_pieces?: number | null
+  join_band_extra_m?: number | null
+  join_band_base_m?: number | null
+  join_band_reason?: string | null
   /** 四态裁决：`optimal` / `suboptimal` / `infeasible` / `unknown` */
   verdict: 'optimal' | 'suboptimal' | 'infeasible' | 'unknown'
   /** 可执行建议（`suboptimal` / `infeasible` 时非空；其余 ⇒ `null`） */

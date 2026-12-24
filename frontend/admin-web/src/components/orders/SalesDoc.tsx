@@ -21,6 +21,7 @@ import { installCommunityText, installRoomText } from '@/lib/install-info'
 import {
   washLabelBatchNo,
   washLabelCraftMode,
+  washLabelJoinBandLine,
   washLabelPleats,
   washLabelRemark,
   washLabelSize,
@@ -450,6 +451,7 @@ export default function SalesDoc({
                 const washLines = [
                   `第${idx + 1}套/共${items.length}套`,
                   craftMode ? `加工方式：${craftMode}` : '',
+                  washLabelJoinBandLine(item.processingInfo as never),
                   itemRemark ? `备注：${itemRemark}` : '',
                   `布料批次：${batchNo || SALES_DOC_MISSING}`,
                 ]

@@ -4268,7 +4268,7 @@ SELECT 'pi-v83-' || t.id || '-' || v.seq,
        t.id,
        v.name,
        'pc-v83-' || t.id || '-fee',
-       '米',
+       CASE WHEN v.name = '接高布带' THEN '片' ELSE '米' END,
        v.description,
        v.craft_hint,
        'active'
@@ -4289,7 +4289,8 @@ SELECT 'pi-v83-' || t.id || '-' || v.seq,
       ('13'::text, '换货'::text,      NULL::varchar(16),   'ERP 加工费单项'::text),
       ('14'::text, '超高'::text,      NULL::varchar(16),   '自动推导特征（成品高+卷边 > 门幅）—— 不得手选'::text),
       ('15'::text, '超宽'::text,      NULL::varchar(16),   '自动推导特征（成品宽+卷边 > 门幅）—— 不得手选'::text),
-      ('16'::text, '倒幅'::text,      NULL::varchar(16),   '自动推导特征（加工类型=定宽买高）—— 不得手选'::text)
+      ('16'::text, '倒幅'::text,      NULL::varchar(16),   '自动推导特征（加工类型=定宽买高）—— 不得手选'::text),
+      ('17'::text, '接高布带'::text,  NULL::varchar(16),   '手选加工项（勾选后自动取可接高布带门幅并推导）'::text)
   ) AS v(seq, name, craft_hint, description)
    ON TRUE
  WHERE t.deleted = 0

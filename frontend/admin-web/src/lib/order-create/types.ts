@@ -272,6 +272,8 @@ export interface OrderLineItem {
    * 此后**不再被推导覆盖**。
    */
   cuttingModeTouched: boolean
+  /** 接高布带自定义加工费行被用户删除过（页面态；防止自动补回；接高布带失效时重置） */
+  joinBandFeeRowDismissed?: boolean
   /** 最近一次算料试算结果（含**后端产出**的公式串）—— `null` = 还没算过 */
   calc: CraftCalcResult | null
   /** 试算失败原因（行内显式提示；**不退回任何估算值**） */

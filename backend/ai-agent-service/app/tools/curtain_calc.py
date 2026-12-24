@@ -271,8 +271,19 @@ _NON_NEGATIVE_CONFIG_KEYS = (
 #   · 缺口 > `MAX_JOIN_GAP_M` ⇒ **回落倒幅**（B：与 auto 路径、与本节 `derive_plan` 的候选选择一致）。
 #     ⚠️ **已知并接受**：显式要求「接高」而缺口超限 ⇒ 会被**静默改成倒幅**（B 的固有代价，用户已选）。
 # 判定阈值**复用同一处**（`_join_gap_ok` / `MAX_JOIN_GAP_M`）—— 不得再各写一份 `0.1`。
-#: 接高 / 接宽缺口的**上限**（米）—— 裁定 5。缺口 > 上限 ⇒ 该候选**不可行**，不得判接高/接宽。
+#: 接宽缺口的**上限**（米）—— 裁定 5。缺口 > 上限 ⇒ 该候选**不可行**，不得判接宽。
+#: ⚠️ **接高不再受这个上限约束**（2026-12-24 用户裁定：接高是用户自定义拼接高度、没有固定标准；
+#: 人工输入多少就采用多少）。这里只留给「接宽」用；别再拿它去拦 `join_height_m`。
 MAX_JOIN_GAP_M = 0.1
+
+#: 「接高布带」工艺的固定布带高度（米）—— issue #10490，用户 2026-12-24 确认。
+JOIN_BAND_HEIGHT_M = 0.15
+#: 「接高布带」的**触发阈值**（米）：`净窗高 − 所选门幅 ≤ 0.06` 且几何上该门幅单幅装不下时触发。
+#: ⚠️ 阈值比的是**净窗高**与**所选/当前 SKU 门幅**（不是最大门幅、也不是 `need_h = 窗高 + 卷边`）——
+#: 用户 2026-12-24 更正：门幅有 2.8 / 3.2 / 3.4、窗高 2.8 时，选 2.8 也允许走接高布带。
+JOIN_BAND_MAX_GAP_M = 0.06
+#: 「接高布带」在加工项目录里的名字（进顾客侧加工费组合键的 join key）。
+JOIN_BAND_ITEM_NAME = "接高布带"
 
 #: 拼次（数字）→ 特殊选项名。**值域恰为 {1,2,3}**（R5）——`0` 与 `≥4` ⇒ `None`。
 #: 选项名是**冻结的 join key**（进工序与计件，`app/production/routing.py::SPECIAL_OPTION_ROUTINGS`），
@@ -283,7 +294,7 @@ SPLICE_OPTION_BY_TIMES: Dict[int, str] = {1: "拼1次", 2: "拼2次", 3: "拼3�
 #: 候选表顺序（契约 §三 的表序）—— 也是选优的第 ④ 顺位（前三位全并列时按它取）。
 _PLAN_CANDIDATE_KEYS = (
     "fixed_height",
-    "fixed_height_join_height",
+    "fixed_height_join_band",
     "fixed_width",
     "fixed_width_join_width",
     "fixed_width_join_height",
@@ -295,8 +306,32 @@ _JOIN_EPS = 1e-9
 
 
 def _join_gap_ok(gap: float) -> bool:
-    """缺口是否在上限内（`0 < gap ≤ 0.1`）—— **R1 的唯一判定点**。"""
+    """**接宽**缺口是否在上限内（`0 < gap ≤ 0.1`）—— 接宽的唯一判定点。"""
     return _JOIN_EPS < gap <= MAX_JOIN_GAP_M + _JOIN_EPS
+
+
+def _manual_join_height_ok(value: float) -> bool:
+    """**人工**接高是否合法 —— 用户自定义拼接高度，**没有固定上限**（只要 > 0）。"""
+    return value > _JOIN_EPS
+
+
+def _join_band_ok(
+    window_height: float, door_width: float, need_height: float,
+    effective_door_width: Optional[float] = None,
+) -> bool:
+    """「接高布带」是否成立（唯一判定点）。
+
+    两条同时成立（用户 2026-12-24 口径）：
+    ① 净窗高 − 门幅 ≤ 6cm（阈值比**净窗高**，不看卷边）—— 此阈值下 1 条 15cm 布带就能补齐高度缺口，
+       不再另设第二条「高度缺口 ≤ 15cm」的判据（用户明确：那两句是重复的）；
+    ② 几何上单幅装不下（`need_height > 门幅`，否则本来就是普通定高买宽）。
+    """
+    net_gap = float(window_height) - float(door_width)
+    height_gap = float(need_height) - float(effective_door_width or door_width)
+    return (
+        net_gap <= JOIN_BAND_MAX_GAP_M + _JOIN_EPS
+        and height_gap > _JOIN_EPS
+    )
 
 
 def splice_option_for(times: Optional[int]) -> Optional[str]:
@@ -317,6 +352,7 @@ def derive_plan(
     splice_times: Optional[int] = None,
     join_height_m: Optional[float] = None,
     join_width_m: Optional[float] = None,
+    join_band_requested: bool = False,
     style: Optional[str] = None,
 ) -> Dict[str, Any]:
     """**自动推导工艺配置**（issue #5201 = 母单 #5200 子单 A，用户 2026-09-22 裁定）。
@@ -335,7 +371,7 @@ def derive_plan(
     | # | key | 可行条件 | 用料 | 拼接 | 接高/接宽 |
     |---|---|---|---|---|---|
     | 1 | `fixed_height` | `need_h ≤ D` | `T` | 0 | — |
-    | 2 | `fixed_height_join_height` | `0 < need_h − D ≤ 0.1` | `T` | 0 | 接高 gap = `need_h − D` |
+    | 2 | `fixed_height_join_band` | `净窗高 − D ≤ 0.06` 且 `0 < need_h − D ≤ 0.15` | `T` | 0 | 接高布带 1 条 / 片数见字段 |
     | 3 | `fixed_width` | 恒可行 | `P × need_h` | `P − 1` | — |
     | 4 | `fixed_width_join_width` | `T − (P−1)×D ≤ 0.1` 且 `P ≥ 2` | `(P−1) × need_h` | `P − 2` | 接宽 gap = `T − (P−1)×D` |
     | 5 | `fixed_width_join_height` | **恒不可行** | — | `P − 1` | — |
@@ -347,7 +383,9 @@ def derive_plan(
         config: 算料配置（读 `hem_margin`；**不新造第二份常量**）
         cutting_mode: **人工覆盖**加工类型（`定高买宽` / `定宽买高`）；给 ⇒ `auto=false`
         splice_times: **人工覆盖**拼次（0~3）；给 ⇒ `auto=false`
-        join_height_m / join_width_m: **人工加**接高/接宽（`0 < x ≤ 0.1`；超限 ⇒ ValueError）
+        join_height_m: **人工加**接高（用户自定义高度，`> 0` 即可、**无固定上限**）；
+        join_width_m: **人工加**接宽（`0 < x ≤ 0.1`；超限 ⇒ ValueError）
+        join_band_requested: 商家是否在加工项勾选「接高布带」——**只有勾选才推导**（默认不自动选）
         style: 款式（`拼色` 且出现拼接 ⇒ 冲突告知，R4；**不静默改款式**）
 
     Returns:
@@ -361,7 +399,7 @@ def derive_plan(
         渲染告知），两侧不冲突；若母单裁定改名/并入 `reason`，改本函数一处即可。
 
     Raises:
-        ValueError: 门幅非正 / 加工类型表外 / 人工拼次越界 / 人工接高接宽超 0.1 米上限
+        ValueError: 门幅非正 / 加工类型表外 / 人工拼次越界 / 人工接宽超 0.1 米上限
             或与加工类型矛盾（**fail-closed，不静默兜底**）
     """
     cfg = resolve_craft_calc_config(config)
@@ -396,21 +434,37 @@ def derive_plan(
             ),
         }
 
-    def _fixed_height_join_height() -> Dict[str, Any]:
-        gap = round(need_h - door, 3)
-        feasible = _join_gap_ok(gap)
+    def _fixed_height_join_band() -> Dict[str, Any]:
+        """「接高布带」（issue #10490）—— 固定 15cm 一条，高度只接 1 条。
+
+        与原「接高」**不是同一工艺**：原接高 = 用户自定义拼接高度（人工输入、无固定标准）；
+        这里 = 系统自动推导的固定 15cm 布带工艺，只在 `净窗高 − 门幅 ≤ 6cm` 且单幅装不下时触发。
+        片数 = `ceil(T / D)`（沿宽度方向裁几段门幅宽的布带）；高度条数恒为 1。
+        """
+        feasible = join_band_requested and _join_band_ok(window_height, door, need_h)
+        pieces = _panels_for_door(total, door) if feasible else None
+        extra = round(pieces * JOIN_BAND_HEIGHT_M, 3) if feasible else None
+        height_gap = round(need_h - door, 3)
+        net_gap = round(float(window_height) - door, 3)
         return {
-            "key": "fixed_height_join_height", "feasible": feasible,
-            # R2：接高**不参与算料** ⇒ 可行时用料仍是 `T`（不加加高条、不改米数、不改加工费米数）
-            "meters": total if feasible else None, "splice_times": 0,
-            "join_height_m": gap if feasible else None, "join_width_m": None,
+            "key": "fixed_height_join_band", "feasible": feasible,
+            # 接高布带的布带**另用面料**：每条片 15cm 高 × 门幅宽 ⇒ 另加 `片数 × 0.15` 米
+            "meters": round(total + extra, 3) if feasible else None, "splice_times": 0,
+            "join_height_m": None, "join_width_m": None,
+            "join_band_strips": 1 if feasible else None,
+            "join_band_pieces": pieces,
+            "join_band_extra_m": extra,
+            "join_band_base_m": total if feasible else None,
             "reason": (
-                f"缺口 {gap} 米 ≤ 上限 {MAX_JOIN_GAP_M} 米 ⇒ 定高买宽 + 接高；"
-                f"接高不参与算料 ⇒ 用料仍 {round(total, 3)} 米（与不接高逐值相等，裁定 5）"
+                f"净窗高 {window_height} − 门幅 {door} = {net_gap} 米 ≤ {JOIN_BAND_MAX_GAP_M} 米；"
+                f"成品高+卷边 {need_h} 米 > 门幅 {door} 米（缺口 {height_gap} 米）"
+                f"⇒ 接高布带：高 1 条（{JOIN_BAND_HEIGHT_M} 米）、共 {pieces} 片"
+                f"（ceil(用料 T {round(total, 3)} 米 ÷ 门幅 {door} 米)），"
+                f"布带另加 {extra} 米 ⇒ 总用料 {round(total + extra, 3)} 米"
                 if feasible else
-                f"缺口 {gap} 米 > 上限 {MAX_JOIN_GAP_M} 米（裁定 5）⇒ 不得判接高"
-                if gap > 0 else
-                f"成品高 {need_h} 米 ≤ 门幅 {door} 米 ⇒ 无缺口，无需接高"
+                f"净窗高 {window_height} − 门幅 {door} = {net_gap} 米，"
+                f"成品高+卷边 {need_h} 米（缺口 {height_gap} 米）⇒ 不满足接高布带条件"
+                f"（须在加工项勾选「接高布带」、净缺口 ≤ {JOIN_BAND_MAX_GAP_M} 米且单幅装不下）"
             ),
         }
 
@@ -463,12 +517,17 @@ def derive_plan(
         }
 
     candidates = [
-        _fixed_height(), _fixed_height_join_height(), _fixed_width(),
+        _fixed_height(), _fixed_height_join_band(), _fixed_width(),
         _fixed_width_join_width(), _fixed_width_join_height(),
     ]
     order = {key: i for i, key in enumerate(_PLAN_CANDIDATE_KEYS)}
     manual = any(v is not None for v in (cutting_mode, splice_times, join_height_m, join_width_m))
     join_h = join_w = None
+    join_band_strips: Optional[int] = None
+    join_band_pieces: Optional[int] = None
+    join_band_extra_m: Optional[float] = None
+    join_band_base_m: Optional[float] = None
+    join_band_reason: Optional[str] = None
     win_panels: Optional[int] = None
     win_splice: Optional[int] = None
     win_key: Optional[str] = None
@@ -487,6 +546,8 @@ def derive_plan(
         —— 与 `resolve_fabric_plan`（issue #5013「定高买宽可行 ⇒ 用它」）同口径。
         """
         joins = sum(1 for k in ("join_height_m", "join_width_m") if c[k] is not None)
+        if c.get("join_band_strips"):
+            joins += 1
         return (c["splice_times"], round(c["meters"], 3), joins, order[c["key"]])
 
     def _auto_mode() -> str:
@@ -537,12 +598,13 @@ def derive_plan(
     if manual:
         # ── R7 人工覆盖：**逐字采用**，不再自动改判（裁定 4/6）──────────────────
         # 人工加 = 恒可行，但仍受 R1 的 0.1 上限与 R2 的零用料约束。
-        for label, value in (("join_height_m", join_height_m), ("join_width_m", join_width_m)):
-            if value is not None and not _join_gap_ok(round(float(value), 3)):
-                raise ValueError(
-                    f"人工 {label} = {value} 米超出上限 {MAX_JOIN_GAP_M} 米"
-                    f"（裁定 5：接高/接宽都只能最多接 {MAX_JOIN_GAP_M} 米）"
-                )
+        if join_height_m is not None and not _manual_join_height_ok(round(float(join_height_m), 3)):
+            raise ValueError(f"人工接高 join_height_m = {join_height_m} 米必须大于 0（用户自定义高度）")
+        if join_width_m is not None and not _join_gap_ok(round(float(join_width_m), 3)):
+            raise ValueError(
+                f"人工 join_width_m = {join_width_m} 米超出上限 {MAX_JOIN_GAP_M} 米"
+                f"（裁定 5：接宽只能最多接 {MAX_JOIN_GAP_M} 米）"
+            )
         if join_height_m is not None and cutting_mode == CUTTING_MODE_FIXED_WIDTH:
             raise ValueError(
                 "人工接高（join_height_m）只适用于「定高买宽」—— 倒幅下幅长按米购买、高方向无缺口，"
@@ -584,6 +646,8 @@ def derive_plan(
             return {
                 "cutting_mode": None, "door_width": door, "panels": None, "splice_times": None,
                 "splice_option": None, "join_height_m": None, "join_width_m": None,
+                "join_band_strips": None, "join_band_pieces": None,
+                "join_band_extra_m": None, "join_band_base_m": None, "join_band_reason": None,
                 "meters": None, "auto": True,
                 "reason": (
                     f"全部候选不可行（门幅 {door} 米 / 成品高 {need_h} 米 / 用料 T {round(total, 3)} 米）"
@@ -599,7 +663,7 @@ def derive_plan(
         # （接宽那条布条顶掉了第 P 幅与前面几幅之间的**一次**拼接）⇒ `P − 2`。
         effective_mode, win_panels, win_splice = {
             "fixed_height": (CUTTING_MODE_FIXED_HEIGHT, None, 0),
-            "fixed_height_join_height": (CUTTING_MODE_FIXED_HEIGHT, None, 0),
+            "fixed_height_join_band": (CUTTING_MODE_FIXED_HEIGHT, None, 0),
             "fixed_width": (CUTTING_MODE_FIXED_WIDTH, panels, panels - 1),
             # 契约订正 v1.2：`panels` **恒等于「实际买布幅数」** —— 接宽方案下第 P 幅被一条
             # ≤0.1 米的接宽布条顶掉 ⇒ 实际只买 `P − 1` 幅（不得写成几何 `P`：界面会显示「P 幅」
@@ -609,6 +673,11 @@ def derive_plan(
         }[win_key]
         win_meters = win["meters"]
         join_h, join_w = win["join_height_m"], win["join_width_m"]
+        join_band_strips = win.get("join_band_strips")
+        join_band_pieces = win.get("join_band_pieces")
+        join_band_extra_m = win.get("join_band_extra_m")
+        join_band_base_m = win.get("join_band_base_m")
+        join_band_reason = win.get("reason") if join_band_pieces is not None else None
 
     # ── 拼N次（R3/R5）：N = 实际拼接次数，**用单色公式**（调用方传进来的 T 本就是单色口径）──
     # ⚠️ `MIXED_COLOR_PATCH_METERS_BY_TIMES` 是**拼色款式**的每折吃布系数，与「拼N次」**是两件事**
@@ -643,7 +712,7 @@ def derive_plan(
             f"（门幅 {door} 米 / 成品高 {need_h} 米 / 用料 T {round(total, 3)} 米），系统不再自动改判"
         )
         if join_h is not None:
-            reason += f"；人工加接高 {join_h} 米（≤ 上限 {MAX_JOIN_GAP_M} 米，不参与算料）"
+            reason += f"；人工加接高 {join_h} 米（用户自定义高度，不参与算料）"
         if join_w is not None:
             reason += (
                 f"；人工加接宽 {join_w} 米（≤ 上限 {MAX_JOIN_GAP_M} 米，不参与算料）"
@@ -684,6 +753,11 @@ def derive_plan(
         "splice_option": splice_option,
         "join_height_m": join_h,
         "join_width_m": join_w,
+        "join_band_strips": join_band_strips,
+        "join_band_pieces": join_band_pieces,
+        "join_band_extra_m": join_band_extra_m,
+        "join_band_base_m": join_band_base_m,
+        "join_band_reason": join_band_reason,
         "meters": round(win_meters, 3) if win_meters is not None else None,
         "auto": not manual,
         "reason": reason,
@@ -1290,6 +1364,18 @@ def judge_door_width_choice(
             return {"verdict": DOOR_WIDTH_VERDICT_UNKNOWN, "suggestion": None}
         need_height = round(float(window_height) + hem_margin, 3)
         if need_height > selected_eff:
+            if _join_band_ok(window_height, selected, need_height, selected_eff):
+                # 选**较窄**门幅也可以成立：走接高布带（不是「不可行」）；规则解（更宽门幅）仍提示
+                return {
+                    "verdict": DOOR_WIDTH_VERDICT_SUBOPTIMAL,
+                    "suggestion": (
+                        f"所选 {_num(selected)} 米门幅可走接高布带"
+                        f"（净窗高 {_num(window_height)} − 门幅 {_num(selected)} = "
+                        f"{_num(round(float(window_height) - selected, 3))} 米 ≤ "
+                        f"{_num(JOIN_BAND_MAX_GAP_M)} 米，1 条 15cm）；"
+                        f"规则解 = {_num(door_width)} 米门幅可单幅做成"
+                    ),
+                }
             return {
                 "verdict": DOOR_WIDTH_VERDICT_INFEASIBLE,
                 "suggestion": (
@@ -1368,6 +1454,7 @@ def resolve_fabric_plan(
     allowance: float = 0.0,
     open_count: int = 1,
     cutting_mode: Optional[str] = None,
+    join_band_requested: bool = False,
     config: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """**门幅与加工类型的自动选择**（issue #5013，用户 2026-09-21 裁定）。
@@ -1437,6 +1524,11 @@ def resolve_fabric_plan(
             "splice": False,
             "splice_gap": 0.0,
             "splice_strips": 0,
+            "join_band_strips": None,
+            "join_band_pieces": None,
+            "join_band_extra_m": None,
+            "join_band_base_m": None,
+            "join_band_reason": None,
             "meters": total,
             "auto": auto,
             "reason": (
@@ -1446,27 +1538,88 @@ def resolve_fabric_plan(
             ),
         }
 
+    def _join_band() -> Dict[str, Any]:
+        """「接高布带」候选方案（issue #10490，用户 2026-12-24 口径）。
+
+        触发：**所选/候选门幅**装不下（`need_height > 有效门幅`），且 `净窗高 − 该门幅 ≤ 6cm`。
+        注意：**不是**拿最大门幅来比 —— 门幅 2.8/3.2/3.4、窗高 2.8 时选 2.8 也可以走接高布带。
+        高 1 条 15cm；总片数 = `ceil(T / 门幅)`；面料米数另加 `片数 × 0.15`。
+        """
+        band_candidates = [
+            (g, ge) for g, ge in candidates
+            if join_band_requested and _join_band_ok(window_height, g, need_height)
+        ]
+        if not band_candidates:
+            width, eff = widest_width, widest_eff
+            pieces = extra = None
+            net_gap = round(float(window_height) - width, 3)
+            height_gap = round(need_height - eff, 3)
+            return {
+                "cutting_mode": CUTTING_MODE_FIXED_HEIGHT,
+                "door_width": width,
+                "effective_door_width": eff,
+                "panels": None,
+                "splice": False,
+                "splice_gap": 0.0,
+                "splice_strips": 0,
+                "join_band_strips": None,
+                "join_band_pieces": None,
+                "join_band_extra_m": None,
+                "join_band_base_m": None,
+                "join_band_reason": (
+                    f"接高布带不成立：净窗高 {window_height} − 所选门幅 = {net_gap} 米，"
+                    f"成品高+卷边−门幅 = {height_gap} 米"
+                ),
+                "meters": None,
+                "auto": auto,
+                "reason": "",
+            }
+        # 可行集里取**最小门幅**（与既有「不占宽幅布」偏好一致；不是最大门幅）
+        width, eff = band_candidates[0]
+        pieces = _panels_for_door(total, width)
+        extra = round(pieces * JOIN_BAND_HEIGHT_M, 3)
+        net_gap = round(float(window_height) - width, 3)
+        height_gap = round(need_height - eff, 3)
+        return {
+            "cutting_mode": CUTTING_MODE_FIXED_HEIGHT,
+            "door_width": width,
+            "effective_door_width": eff,
+            "panels": None,
+            "splice": False,
+            "splice_gap": 0.0,
+            "splice_strips": 0,
+            "join_band_strips": 1,
+            "join_band_pieces": pieces,
+            "join_band_extra_m": extra,
+            "join_band_base_m": total,
+            "join_band_reason": (
+                f"净窗高 {window_height} − 所选门幅 {width} = {net_gap} 米 ≤ "
+                f"{JOIN_BAND_MAX_GAP_M} 米；成品高+卷边 {need_height} 米 > 门幅 {eff} 米"
+                f"（缺口 {height_gap} 米）⇒ 接高布带："
+                f"高 1 条（{JOIN_BAND_HEIGHT_M} 米）、共 {pieces} 片（ceil(用料 {round(total, 3)} 米 ÷ 门幅 {eff} 米)），"
+                f"布带另加 {extra} 米 ⇒ 总用料 {round(total + extra, 3)} 米"
+            ),
+            "meters": round(total + extra, 3),
+            "auto": auto,
+            "reason": "",
+        }
+
+    def _height_fallback() -> Dict[str, Any]:
+        """装不下时的回落：**只有勾选「接高布带」**才看接高布带（≤6cm），否则倒幅。"""
+        if join_band_requested:
+            band = _join_band()
+            if band["join_band_pieces"] is not None:
+                band["reason"] = band["join_band_reason"]
+                return band
+        return _fixed_width()
+
     def _splice() -> Dict[str, Any]:
-        """接高 —— **已按用户 2026-09-23 裁定统一到新口径**（「乙 = 统一到新口径」+ 回落路线「B」，issue #5213）。
+        """**人工**「接高」—— 用户自定义拼接高度，无固定上限（2026-12-24 用户裁定）。
 
-        **触达条件**（谁能走到它）：`resolve_fabric_plan` 由 `build_quote(fabric_widths=[...])`
-        （`/production/door-width-plan` 端点与显式候选门幅集）或显式 `cutting_mode="接高"` /
-        `"定高买宽"` 调用时；且**所有候选门幅都装不下成品高**（否则调用方直接走 `_fixed_height()`）。
-
-        **口径**（与 `derive_plan` 的 `fixed_height_join_height` **同一真值**，阈值**复用** `_join_gap_ok`）：
-          · 缺口 ≤ `MAX_JOIN_GAP_M`（0.1 米）⇒ **接高**：`splice=True`、`splice_gap` = 物理缺口、
-            `splice_strips=0`、**`meters = T`** —— 裁定 5「接高**不参与算料**」⇒ 不另买加高条、不改米数；
-          · 缺口 > 上限 ⇒ **回落倒幅** `_fixed_width()`（B：与 auto 路径、与 `derive_plan` 在新口径下的
-            候选选择一致）。⚠️ **已知并接受**：显式要求「接高」而缺口超限 ⇒ 会被**静默改成倒幅**（B 的固有代价）。
-          · 对花（`pattern_repeat`）**不进判定**：它过去只服务于「加高条段数 × 片宽」那笔另买布，
-            该笔随「接高不参与算料」退场 ⇒ 唯一判据 = 物理缺口 `need_height − 有效门幅` ≤ `MAX_JOIN_GAP_M`
-            （与 `derive_plan` 的 `_fixed_height_join_height` 同源；若把 `+ 花距` 加回判定，
-            缺口 0.1 + 花距 0.4 的算例会从「接高」翻成「倒幅」，判据必红）。
+        auto 模式不再自动选它（auto 只在「接高布带 ≤6cm」与倒幅之间选）；只有显式
+        `cutting_mode="接高"` 才走这里。缺口只作为展示/校验信息，`meters` 仍为 `T`（不参与算料）。
         """
         gap = round(need_height - widest_eff, 3)
-        if not _join_gap_ok(gap):
-            # 缺口超上限 ⇒ 接高不成立 ⇒ 回落倒幅（乙 + B）；文案与米数由 `_fixed_width()` 出
-            return _fixed_width()
         return {
             "cutting_mode": CUTTING_MODE_FIXED_HEIGHT,
             "door_width": widest_width,
@@ -1475,13 +1628,17 @@ def resolve_fabric_plan(
             "splice": True,
             "splice_gap": gap,
             "splice_strips": 0,
+            "join_band_strips": None,
+            "join_band_pieces": None,
+            "join_band_extra_m": None,
+            "join_band_reason": None,
             "meters": total,
             "auto": auto,
             "reason": (
-                f"成品高 {window_height} + 上下卷边 {hem_margin} = {need_height} 米 > 最宽门幅 "
-                f"{widest_width} 米（有效 {widest_eff} 米）⇒ 缺口 {gap} 米 ≤ 上限 {MAX_JOIN_GAP_M} 米"
-                f" ⇒ 接高（取最宽门幅使缺口最小）：接高不参与算料 ⇒ 用料仍 "
-                f"{round(total, 3)} 米（不另买加高条，裁定 5）"
+                f"人工接高（用户自定义高度，无固定上限）：成品高 {window_height} + 上下卷边 "
+                f"{hem_margin} = {need_height} 米 > 最宽门幅 {widest_width} 米"
+                f"（有效 {widest_eff} 米，缺口 {gap} 米）⇒ 接高；不参与算料（用料仍 "
+                f"{round(total, 3)} 米）"
             ),
         }
 
@@ -1499,6 +1656,10 @@ def resolve_fabric_plan(
             "splice": False,
             "splice_gap": 0.0,
             "splice_strips": 0,
+            "join_band_strips": None,
+            "join_band_pieces": None,
+            "join_band_extra_m": None,
+            "join_band_reason": None,
             "meters": panels * (need_height + repeat),
             "auto": auto,
             "reason": (
@@ -1512,12 +1673,17 @@ def resolve_fabric_plan(
     if cutting_mode == CUTTING_MODE_FIXED_WIDTH:
         return _fixed_width()
     if cutting_mode == CUTTING_MODE_SPLICE:
-        # 成品高未超门幅 ⇒ 无可接之处，如实走单幅（**显式告知，不静默**）
+        # 人工接高（自定义高度）⇒ 可行时单幅，否则走人工接高（无固定上限）
         return _fixed_height() if feasible else _splice()
     if cutting_mode == CUTTING_MODE_FIXED_HEIGHT:
-        return _fixed_height() if feasible else _splice()
-    # 自动（裁定 4）：定高买宽可行 ⇒ 它；否则 ⇒ **倒幅**。接高**不参与自动比较**。
-    return _fixed_height() if feasible else _fixed_width()
+        return _fixed_height() if feasible else _height_fallback()
+    # 自动：商家勾选「接高布带」⇒ 先取最小可接高布带门幅；否则定高买宽可行取最小门幅，装不下倒幅。
+    if join_band_requested:
+        band = _join_band()
+        if band["join_band_pieces"] is not None:
+            band["reason"] = band["join_band_reason"]
+            return band
+    return _fixed_height() if feasible else _height_fallback()
 
 
 def calculate_fabric_meters(
@@ -1675,6 +1841,7 @@ def build_quote(
     splice_times: Optional[int] = None,
     join_height_m: Optional[float] = None,
     join_width_m: Optional[float] = None,
+    join_band_requested: bool = False,
     derive_plan_config: bool = False,
 ) -> Dict[str, Any]:
     """构建完整报价单。
@@ -1785,6 +1952,8 @@ def build_quote(
     plan_state: Dict[str, Any] = {
         "door_width": fabric_width, "cutting_mode": None, "splice": False, "reason": "",
         "plan": None,
+        "join_band_strips": None, "join_band_pieces": None,
+        "join_band_extra_m": None, "join_band_base_m": None, "join_band_reason": None,
     }
     # ⚠️ **三项输入自动推导（issue #5201）是另一条通路**，且它有一个**显式开关** —— 不能拿
     # `fabric_width is not None` 当开关：端点为了「缺省 ⇒ 既有常量 `_FABRIC_WIDTH`」（契约 §四）
@@ -1830,13 +1999,22 @@ def build_quote(
                 splice_times=splice_times,
                 join_height_m=join_height_m,
                 join_width_m=join_width_m,
+                join_band_requested=join_band_requested,
                 style=style,
             )
-            plan_state.update(plan=plan)
+            plan_state.update(
+                plan=plan,
+                join_band_strips=plan.get("join_band_strips"),
+                join_band_pieces=plan.get("join_band_pieces"),
+                join_band_extra_m=plan.get("join_band_extra_m"),
+                join_band_base_m=plan.get("join_band_base_m"),
+                join_band_reason=plan.get("join_band_reason"),
+            )
             tail = "width" if plan["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH else "height"
             # 只有「真的换了做法」（倒幅 / 接高 / 接宽）才告警 —— 定高买宽单幅是**正常路径**，不 nag。
             over = plan["reason"] if (plan["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
-                                      or plan["join_height_m"] is not None) else ""
+                                      or plan["join_height_m"] is not None
+                                      or plan["join_band_pieces"] is not None) else ""
             return plan["panels"], plan["meters"], f"fixed_{tail}{suffix}", over
         if fabric_widths:
             plan = resolve_fabric_plan(
@@ -1847,6 +2025,7 @@ def build_quote(
                 pattern_repeat=pattern_repeat,
                 open_count=open_count,
                 cutting_mode=cutting_mode,
+                join_band_requested=join_band_requested,
                 config=cfg,
             )
             fabric_width = plan["door_width"]
@@ -1855,6 +2034,11 @@ def build_quote(
                 cutting_mode=plan["cutting_mode"],
                 splice=plan["splice"],
                 reason=plan["reason"],
+                join_band_strips=plan.get("join_band_strips"),
+                join_band_pieces=plan.get("join_band_pieces"),
+                join_band_extra_m=plan.get("join_band_extra_m"),
+                join_band_base_m=plan.get("join_band_base_m"),
+                join_band_reason=plan.get("join_band_reason"),
             )
             tail = "width" if plan["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH else "height"
             # 只有「真的换了做法」（倒幅 / 接高）才告警 —— 定高买宽单幅是**正常路径**，不 nag。
@@ -1966,9 +2150,17 @@ def build_quote(
                 splice_times=splice_times,
                 join_height_m=join_height_m,
                 join_width_m=join_width_m,
+                join_band_requested=join_band_requested,
                 style=style,
             )
-            plan_state.update(cutting_mode=plan["cutting_mode"], plan=plan)
+            plan_state.update(
+                cutting_mode=plan["cutting_mode"], plan=plan,
+                join_band_strips=plan.get("join_band_strips"),
+                join_band_pieces=plan.get("join_band_pieces"),
+                join_band_extra_m=plan.get("join_band_extra_m"),
+                join_band_base_m=plan.get("join_band_base_m"),
+                join_band_reason=plan.get("join_band_reason"),
+            )
             panels, meters, formula_used = (
                 plan["panels"],
                 plan["meters"],
@@ -1979,6 +2171,7 @@ def build_quote(
             warning = plan["reason"] if (
                 plan["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
                 or plan["join_height_m"] is not None
+                or plan["join_band_pieces"] is not None
             ) else ""
         elif fabric_widths and _fu != "roman_panel":
             panels, meters, formula_used, warning = _resolve_plan(_t, "")
@@ -2190,6 +2383,11 @@ def build_quote(
         "cutting_mode": plan_state["cutting_mode"] or cutting_mode,
         "splice": plan_state["splice"],
         "door_width_reason": plan_state["reason"],
+        "join_band_strips": plan_state["join_band_strips"],
+        "join_band_pieces": plan_state["join_band_pieces"],
+        "join_band_extra_m": plan_state["join_band_extra_m"],
+        "join_band_base_m": plan_state["join_band_base_m"],
+        "join_band_reason": plan_state["join_band_reason"],
         # ── 自动推导的工艺配置（issue #5201 = 母单 #5200 子单 A）：**键恒在** ──────────
         # `None` = 本次调用**没走**三项输入通路（未接线口径逐值不变 ⇒ 回归不变量）；
         # 非空时它是一个完整对象（契约 §四）：`cutting_mode` / `door_width` / `panels` /

@@ -636,7 +636,9 @@ public class ProcessingOrderService {
             //     （订单级键塞进那一组会恒取不到 —— 那组的来源是 `orders` 行，本键的来源是明细行）。
             // 不进白名单 ⇒ 纸面少两行，且快照是固化真相、事后补不回来。
             // 缺值不落键（`copyIfPresent` 语义）⇒ 没填的单在快照里**没有**这两个键（纸面不印）。
-            "installCommunity", "installRoom");
+            "installCommunity", "installRoom",
+            // 接高布带（issue #10490）：订单详情 / 水洗唛 / 单据打印要显示 1条15cm·N片·布带+N×0.15米
+            "joinBand");
 
     /**
      * **订单级**字段进加工单快照的键（issue #5177 范围 5「透传」）—— 与

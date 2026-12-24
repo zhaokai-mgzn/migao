@@ -354,7 +354,7 @@ class NewTenantOnboardingCategoryRealDbTest {
     // ══════════════════════════════ 判据 5：入驻即种默认加工项目录（issue #7148）
 
     @Test
-    @DisplayName("判据5·真库：入驻后加工项目录恰 15 项存活项（挂「加工费」分类、craftHint 照目录）⇒ 再种幂等")
+    @DisplayName("判据5·真库：入驻后加工项目录恰 16 项存活项（挂「加工费」分类、craftHint 照目录）⇒ 再种幂等")
     void onboardingSeedsProcessingCatalogOnRealDatabase() throws Exception {
         long appId = insertPendingApplication("杭州加工项布艺有限公司", "13800001505");
         long tenantId = approveAndGetTenantId(

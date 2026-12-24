@@ -669,6 +669,28 @@ class ProcessingOrderServiceTest {
                 .doesNotContainKey("remark");
     }
 
+    // ── 接高布带（issue #10490）：processing_info.joinBand ⇒ 加工单快照（水洗唛 / 单据打印用）──
+
+    @Test
+    @DisplayName("🔴 #10490 接高布带随加工单固化：processing_info.joinBand 逐字带进快照")
+    @SuppressWarnings("unchecked")
+    void joinBandIsFrozenIntoSnapshot() {
+        stubLibrary();
+        OrderItem item = orderItemWithProcessing("米白");
+        ((Map<String, Object>) item.getProcessingInfo()).put("joinBand",
+                Map.of("strips", 1, "pieces", 5, "extraMeters", 0.75, "baseMeters", 13.35, "doorWidth", 2.8));
+        stubGenerate(List.of(item));
+
+        var results = realChainService().generate(List.of("order-001"), TENANT, "文员");
+
+        assertThat(results.get(0).isSuccess()).isTrue();
+        ArgumentCaptor<ProcessingOrder> poCaptor = ArgumentCaptor.forClass(ProcessingOrder.class);
+        verify(processingOrderMapper).insertIgnoreProcessingNoConflict(poCaptor.capture(), anyString());
+        assertThat(capturedSnapshot(poCaptor).get(0))
+                .as("joinBand 进了 CRAFT_SPEC_SNAPSHOT_KEYS ⇒ 快照逐行带上（删掉 ⇒ 本断言红）")
+                .containsKey("joinBand");
+    }
+
     // ── 安装信息（issue #7856）：processing_info 顶层两键 ⇒ 加工单快照（固化真相）────────────
     //
     // 用户 2026-10-26 裁定：两个信息都**不是订单基础字段** ⇒ 落 order_items.processing_info

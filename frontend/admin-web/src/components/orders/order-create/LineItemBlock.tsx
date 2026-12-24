@@ -475,6 +475,9 @@ export function LineItemBlock({
     spliceText: spliceOption ?? (plan ? craftPlanSpliceText(plan) : null),
     joinHeightM: plan?.join_height_m ?? null,
     joinWidthM: plan?.join_width_m ?? null,
+    joinBandStrips: plan?.join_band_strips ?? null,
+    joinBandPieces: plan?.join_band_pieces ?? null,
+    joinBandExtraM: plan?.join_band_extra_m ?? null,
     doorWidth: plan?.door_width ?? null,
     craft: lineCraft ?? null,
     craftIsDefault: !lineCraft,
@@ -536,6 +539,7 @@ export function LineItemBlock({
       ? line.planOverrides?.joinWidthM
       : undefined
   const joinGapOverLimit =
+    canJoinWidth &&
     joinGapRaw !== undefined &&
     joinGapRaw !== null &&
     Number.isFinite(Number(joinGapRaw)) &&
@@ -1377,7 +1381,7 @@ export function LineItemBlock({
                     {/* ===== 人工加 / 改（issue #5202 · 裁定 4/6）=====
                         自动推导的工艺配置**仍能人工修改**；人工改过的项随请求**显式下发**
                         （契约 #5200 §四 R7 ⇒ `auto=false`，此后不再被推导改判）。
-                        上限（裁定 5）：接高 / 接宽缺口 ≤ 0.1 米；接高只在「定高买宽」下成立、
+                        接高可自定义且无上限；接宽缺口 ≤ 0.1 米；接高只在「定高买宽」下成立、
                         接宽只在「倒幅」下成立（契约订正 v1.1 ③）。
                     🔴 **2026-09-30 第四批：本期隐藏**（用户逐字「人工加 / 改**先隐藏**，本期不需要该功能」）。
                     形态 = `display:none`（`hidden` 类 ⇒ 屏幕上与**无障碍树**上都不存在，**不是**「藏在折叠里、
@@ -1401,7 +1405,7 @@ export function LineItemBlock({
                       {canJoinHeight || canJoinWidth ? (
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                           <span className="text-neutral-500">
-                            人工加{canJoinHeight ? '接高' : '接宽'}（米，≤ {JOIN_GAP_MAX_METERS}）
+                            人工加{canJoinHeight ? '接高（自定义高度）' : `接宽（米，≤ ${JOIN_GAP_MAX_METERS}）`}
                           </span>
                           <NumberInput
                             data-testid={
@@ -1432,7 +1436,7 @@ export function LineItemBlock({
                       )}
                       {joinGapOverLimit && (
                         <p data-testid="craft-plan-join-error" className="mt-1 text-xs text-red-600">
-                          缺口 {String(joinGapRaw)} 米超出上限 {JOIN_GAP_MAX_METERS} 米 ⇒ 不可加
+                          缺口 {String(joinGapRaw)} 米超出接宽上限 {JOIN_GAP_MAX_METERS} 米 ⇒ 不可加
                           （上限是硬规则；系统不会替你截断成 {JOIN_GAP_MAX_METERS} 米，
                           也不会把这个数发出去）
                         </p>
