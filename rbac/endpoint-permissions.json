@@ -1470,6 +1470,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/production/remnants/raw-scraps": [
+      {
+        "controller": "com/migao/admin/controller/RemnantController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/production/remnants/small-item-specs": [
       {
         "controller": "com/migao/admin/controller/RemnantController.java",
