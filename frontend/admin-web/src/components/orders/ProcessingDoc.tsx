@@ -35,7 +35,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * ## 制式（四段，逐条对实证 #3）
  *
  * ① **表头**：订单日期 / 客户 / 电话 / 地址 / 备注 / **制单人** / **单号** / **交付日期** /
- *    **货运**（表头左上角另印**整单裁剪码**：issue #10453，路径 `/s/b/`，只成品帘加工单印）；
+ *    **货运**（表头左上角另印**整单裁剪码**：issue #10453，路径 `/s/b/`，成品帘加工单与面料单都印）；
  * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **8 列表**
  *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 褶法 | 用料 | 批号 | 备注；
  *    「加工项」自 issue #9986 由补位行改为独立列、issue #9988 列名由「加工费组合」改「加工项」；
@@ -100,7 +100,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * 用户要求恢复：码只负责进小程序的本单批量裁剪页，全部套在页面里列出、可逐套调整后再报——
  * 不再拿一个码暗示某一套。口径：
  * 1. 码值逐字取服务端 `processingOrder.scan_url`（`{base}/s/b/{加工单短码}`），前端不拼 URL；
- * 2. 只成品帘加工单印；面料单没有成品套帘，不印；
+ * 2. 成品帘加工单与面料单都印；面料单没有成品套帘，不印；
  * 3. 缺码不画假码、不印短码；标签竖排「扫码裁剪」；
  * 4. 回归判据 = `ProcessingDoc.test.tsx` + e2e print-preview ⑤。
  *
@@ -229,9 +229,9 @@ export default function ProcessingDoc({
   // 缺键 / null ⇒ 加工单（存量单口径 = `orderKindOf` 同一把尺，不在本组件另写映射）
   const orderKind = processingOrder ? orderKindOf(processingOrder) : null
   const docTitle = workOrderDocTitleOf(orderKind)
-  // 整单裁剪码（issue #10453）：只成品帘加工单印；值**逐字**取服务端 `scan_url`
-  // （`{base}/s/b/{加工单短码}`，前端不拼）。面料单没有成品套帘 ⇒ 不印。
-  const scanUrl = orderKind === 'processing' ? (processingOrder?.scan_url ?? '').trim() : ''
+  // 整单裁剪码（issue #10453）：成品帘加工单与面料单（issue #10397）都印；值**逐字**取服务端
+  // `scan_url`（`{base}/s/b/{加工单短码}`，前端不拼）。面料单扫码复用批量裁剪页报裁剪。
+  const scanUrl = (processingOrder?.scan_url ?? '').trim()
   // 交付日期：加工单的交期优先，缺则回落到订单的「要求到货日」（#5177）—— 都是服务端字段
   const delivery = formatDate(processingOrder?.expectedDeliveryDate ?? order.requiredDeliveryDate)
   const orderDate = formatDate(order.createdAt)

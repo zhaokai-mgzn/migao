@@ -260,7 +260,7 @@ public interface ProcessingOrderMapper extends BaseMapper<ProcessingOrder> {
      * 有值），租户隔离由 SQL **显式**持有 ⇒ 不依赖拦截器是否挂上（同
      * {@code ProcessingSetPartTokenMapper.insertIgnoreConflict} 的显式租户列纪律）。</p>
      *
-     * <p>⚠️ 与「{@code /o/{短码}} 跨租户解析」是**两件事**：那个入口没有租户上下文（由短码本身解出
+     * <p>⚠️ 与「{@code /s/b/{短码}} 跨租户解析」是**两件事**：那个入口没有租户上下文（由短码本身解出
      * 租户），归 B2；本方法的租户谓词是**刻意的**，不是遗漏。短码的**跨租户**唯一性由部分唯一索引
      * {@code uk_processing_orders_short_code} 兜底（列级、与租户无关）。</p>
      *
@@ -272,10 +272,10 @@ public interface ProcessingOrderMapper extends BaseMapper<ProcessingOrder> {
     ProcessingOrder selectByShortCode(@Param("shortCode") String shortCode, @Param("tenantId") Long tenantId);
 
     /**
-     * 短码 ⇒ **跨租户**解析加工单（issue #6867 / B2）：公开入口 {@code GET /o/{短码}} 的唯一读面。
+     * 短码 ⇒ **跨租户**解析加工单（issue #6867 / B2）：公开入口 {@code GET /s/b/{短码}} 的唯一读面。
      *
      * <p>🔴 {@code @InterceptorIgnore(tenantLine = "true")} 是**必须的**（不是优化）：
-     * {@code /o/{短码}} 是公开入口（无 JWT / 无工人 session）⇒ {@code TenantContext} 为空 ⇒
+     * {@code /s/b/{短码}} 是公开入口（无 JWT / 无工人 session）⇒ {@code TenantContext} 为空 ⇒
      * 多租户拦截器会抛 {@code Tenant context not initialized} ⇒ 纸上的码恒 500。
      * 短码本身**全局唯一**（部分唯一索引 {@code uk_processing_orders_short_code}，列级、跨租户）
      * ⇒ 跨租户查询最多命中一行，租户由短码解出（设计 §11.6）。同款手法见
@@ -333,7 +333,7 @@ public interface ProcessingOrderMapper extends BaseMapper<ProcessingOrder> {
      *
      * <p>🔴 <b>不碰 {@code short_code}</b>（issue #6867；设计
      * {@code docs/design/worker-h5-scan-and-report.md} §11.6 逐字复用 §1.3.1）：短码是「哪一张纸」，
-     * 撤销只作废这张纸的**当前 token**（{@code /o/{短码}} 见 token 为空 ⇒ 410 Gone，那一跳是 B2）。
+     * 撤销只作废这张纸的**当前 token**（{@code /s/b/{短码}} 见 token 为空 ⇒ 410 Gone，那一跳是 B2）。
      * 一并清短码 ⇒ 已打印的纸**永久成为废纸**（换域名/路径都不废纸这件事正是短码存在的理由）。</p>
      */
     @Update("UPDATE processing_orders SET qr_token = NULL, updated_at = #{updatedAt} " +

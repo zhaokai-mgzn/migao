@@ -936,7 +936,7 @@ export interface ProcessingOrder {
    * （`{base}/s/b/{短码}` 由服务端装配；前端自己拼 = 域名/路径段的第二份真值）。
    *
    * 🔴 issue #10453 起，成品帘加工单纸面左上角印它（路径在微信已配置的 `/s/` 前缀下，
-   * 扫进小程序批量裁剪页）；面料单 / 缺它 ⇒ 纸面不画假码。旧 `/o/` 路由保留作浏览器兼容。
+   * 扫进小程序批量裁剪页）；缺它 ⇒ 纸面不画假码。旧 `/o/` 路由已随 issue #10397 移除；面料单也印同一整单码。
    */
   scan_url?: string | null
   items?: ProcessingOrderItem[]

@@ -65,7 +65,7 @@ import {
  * ④ 🔴 **缺值不许静默留空**：一律显式占位 `—`；本系统**没有采集**的字段（制单人 / 批号）
  *    另标「未采集」——「客户没填」与「我们没有这个列」必须可区分；
  * ⑤ 🔴 **加工单左上角整单裁剪码**（issue #10453）：有 `scan_url` 就出码，码值逐字取服务端，
- *    竖排「扫码裁剪」；无码不画假码；短码不上纸；面料单不印；
+ *    竖排「扫码裁剪」；无码不画假码；短码不上纸；面料单也印（issue #10397，复用批量裁剪页报裁剪）；
  * ⑤b 🔴 **纸面标题按作业单两型**（issue #7891）：成品帘 ⇒「加工单」、面料单 ⇒「面料单」
  *    （用户逐字「面料单就叫面料单，不要叫裁剪单」）；缺键 ⇒ 加工单（存量单口径）；
  * ②b 🔴 **「工艺」行已整行退场**（issue #7909，用户 2026-10-27 逐字「加工单也要移除」）——
@@ -608,7 +608,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(paperTextOf(doc())).toContain('PO260926-0007')
   })
 
-  it('🔴 ⑤ 无 `scan_url` / 无加工单 / 面料单 ⇒ 不出现假码，纸面照旧渲染', () => {
+  it('🔴 ⑤ 无 `scan_url` / 无加工单 ⇒ 不出现假码；面料单有 `scan_url` 照常印码', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
@@ -619,7 +619,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(document.querySelector('[data-testid="processing-doc-qr-placeholder"]')).toBeNull()
     expect(paperTextOf(doc())).not.toContain(SHORT_CODE)
 
-    // 面料单没有成品套帘：即使读面带 scan_url 也不印
+    // 面料单（issue #10397）复用整单码：有 scan_url 就印，工人扫 /s/b/ 进批量裁剪页报裁剪
     cleanup()
     render(
       <ProcessingDoc
@@ -631,9 +631,10 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
         })}
       />
     )
-    expect(document.querySelector('[data-testid="processing-doc-qr"]')).toBeNull()
+    expect(document.querySelectorAll('[data-testid="processing-doc-qr"]')).toHaveLength(1)
+    expect(document.querySelector('[data-testid="processing-doc-qr-svg"] title')?.textContent).toBe(SCAN_URL)
 
-    // 没有作业单读面（存量 / 读面没取到）⇒ 同样不出现
+    // 没有作业单读面（存量 / 读面没取到）⇒ 不出现
     cleanup()
     render(<ProcessingDoc order={buildOrder()} processingOrder={null} />)
     expect(document.querySelector('[data-testid="processing-doc-qr"]')).toBeNull()

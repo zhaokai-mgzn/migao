@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 加工单级**公开短链** {@code GET /o/{shortCode}}（issue #6867 / 实现包 B2；设计
+ * 加工单级**公开短链** {@code GET /s/b/{shortCode}}（issue #6867 / 实现包 B2；设计
  * {@code docs/design/worker-h5-scan-and-report.md} §11.3 / §11.6 / §11.9(B2 行) / §11.10）。
  *
  * <h2>它钉什么（每条都对着一个真实缺陷形态）</h2>
@@ -62,7 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@code SecurityConfigTest#workerProductionScanWithoutWorkerSessionIsUnauthorized} 钉；
  * 也不证明真库上的部分唯一索引兜底（B1 的射程，见 {@code ProcessingOrderShortCodeMapperTest}）。
  */
-@DisplayName("加工单级短链 /o/{短码} ⇒ 服务端 302（issue #6867 / B2）")
+@DisplayName("整单批量裁剪短链 /s/b/{短码} ⇒ 服务端 302（issue #6867 / #10453）")
 class ProcessingOrderShortLinkControllerTest {
 
     /** 8 位 Crockford Base32（末位 {@code 2} ⇒ 抄成 {@code O/I/L} 的别名红证另有专门用例）。 */
@@ -113,7 +113,7 @@ class ProcessingOrderShortLinkControllerTest {
         ProcessingOrderMapper mapper = mock(ProcessingOrderMapper.class);
         when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(row(FIXTURE_TOKEN, SHORT_CODE));
 
-        MockHttpServletResponse response = realMvc(mapper).perform(get("/o/" + SHORT_CODE))
+        MockHttpServletResponse response = realMvc(mapper).perform(get("/s/b/" + SHORT_CODE))
                 .andExpect(status().isFound())
                 .andReturn().getResponse();
 
@@ -135,7 +135,7 @@ class ProcessingOrderShortLinkControllerTest {
         ProcessingOrderMapper mapper = mock(ProcessingOrderMapper.class);
         when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(row(FIXTURE_TOKEN, SHORT_CODE));
 
-        MockHttpServletResponse response = realMvc(mapper).perform(get("/o/" + SHORT_CODE))
+        MockHttpServletResponse response = realMvc(mapper).perform(get("/s/b/" + SHORT_CODE))
                 .andExpect(status().isFound())
                 .andReturn().getResponse();
 
@@ -153,7 +153,7 @@ class ProcessingOrderShortLinkControllerTest {
         ProcessingOrderMapper mapper = mock(ProcessingOrderMapper.class);
         when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(null);
 
-        MockHttpServletResponse response = realMvc(mapper).perform(get("/o/" + SHORT_CODE))
+        MockHttpServletResponse response = realMvc(mapper).perform(get("/s/b/" + SHORT_CODE))
                 .andExpect(status().isNotFound())
                 .andReturn().getResponse();
         assertThat(response.getContentAsString()).isEmpty();
@@ -167,10 +167,10 @@ class ProcessingOrderShortLinkControllerTest {
         MockMvc mvc = realMvc(mapper);
 
         for (String malformed : List.of("TOO-SHORT", "7K3M9QP", "7K3M9QP2X", "7K3M9QP-", "ABCDEFGU")) {
-            mvc.perform(get("/o/" + malformed)).andExpect(status().isNotFound());
+            mvc.perform(get("/s/b/" + malformed)).andExpect(status().isNotFound());
         }
         // 32 位 qr_token 喂进本入口 ⇒ 也不是短码（本路径**只**认短码，不回落任何既有形态）
-        mvc.perform(get("/o/" + "0123456789abcdef0123456789abcdef")).andExpect(status().isNotFound());
+        mvc.perform(get("/s/b/" + "0123456789abcdef0123456789abcdef")).andExpect(status().isNotFound());
         verify(mapper, never()).selectByShortCodeGlobal(anyString());
     }
 
@@ -183,7 +183,7 @@ class ProcessingOrderShortLinkControllerTest {
         MockMvc mvc = realMvc(mapper);
 
         for (String handwritten : List.of("7k3m9qp0", "7K3M9QPO", "7K3M9QP1", "7K3M9QPI", "7K3M9QPL")) {
-            mvc.perform(get("/o/" + handwritten))
+            mvc.perform(get("/s/b/" + handwritten))
                     .andExpect(status().isFound());
         }
     }
@@ -196,7 +196,7 @@ class ProcessingOrderShortLinkControllerTest {
         when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(revoked);
         MockMvc mvc = realMvc(mapper);
 
-        MockHttpServletResponse gone = mvc.perform(get("/o/" + SHORT_CODE))
+        MockHttpServletResponse gone = mvc.perform(get("/s/b/" + SHORT_CODE))
                 .andExpect(status().isGone())
                 .andReturn().getResponse();
         assertThat(gone.getContentAsString()).isEmpty();
@@ -205,7 +205,7 @@ class ProcessingOrderShortLinkControllerTest {
         // 「重新发码」= 只补 token（B1 的 fillMissingShortCode 只补 NULL 行），短码一字未动
         ProcessingOrder reissued = row(REISSUED_TOKEN, SHORT_CODE);
         when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(reissued);
-        MockHttpServletResponse found = mvc.perform(get("/o/" + SHORT_CODE))
+        MockHttpServletResponse found = mvc.perform(get("/s/b/" + SHORT_CODE))
                 .andExpect(status().isFound())
                 .andReturn().getResponse();
 
@@ -255,16 +255,16 @@ class ProcessingOrderShortLinkControllerTest {
     }
 
     @Test
-    @DisplayName("兜底（issue #9888）：本库未知 + 形态合法 + 配了兜底源 ⇒ 302 到生产 /o/ 同码")
+    @DisplayName("兜底（issue #9888）：本库未知 + 形态合法 + 配了兜底源 ⇒ 302 到生产 /s/b/ 同码")
     void unknownValidCodeRedirectsToConfiguredFallback() throws Exception {
         ProcessingOrderMapper mapper = mock(ProcessingOrderMapper.class);
         when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(null);
         MockMvc mvc = realMvc(mapper, new PrintedCodeFallback("https://app.cytda.com/"));
 
-        mvc.perform(get("/o/" + SHORT_CODE))
+        mvc.perform(get("/s/b/" + SHORT_CODE))
                 .andExpect(status().isFound())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                        .header().string("Location", "https://app.cytda.com/o/" + SHORT_CODE));
+                        .header().string("Location", "https://app.cytda.com/s/b/" + SHORT_CODE));
     }
 
     @Test
@@ -273,10 +273,10 @@ class ProcessingOrderShortLinkControllerTest {
         ProcessingOrderMapper mapper = mock(ProcessingOrderMapper.class);
         when(mapper.selectByShortCodeGlobal(anyString())).thenReturn(null);
         MockMvc withFallback = realMvc(mapper, new PrintedCodeFallback("https://app.cytda.com"));
-        withFallback.perform(get("/o/TOO-SHORT")).andExpect(status().isNotFound());
+        withFallback.perform(get("/s/b/TOO-SHORT")).andExpect(status().isNotFound());
 
         when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(row(null, SHORT_CODE));
-        withFallback.perform(get("/o/" + SHORT_CODE))
+        withFallback.perform(get("/s/b/" + SHORT_CODE))
                 .andExpect(status().isGone())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .header().doesNotExist("Location"));
@@ -299,5 +299,14 @@ class ProcessingOrderShortLinkControllerTest {
                 .andExpect(status().isGone())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .header().doesNotExist("Location"));
+    }
+
+    @Test
+    @DisplayName("issue #10397：旧 /o/{短码} 已移除（不再放行、不再解析）")
+    void legacyOrderShortPathIsRemoved() throws Exception {
+        ProcessingOrderMapper mapper = mock(ProcessingOrderMapper.class);
+        realMvc(mapper).perform(get("/o/" + SHORT_CODE))
+                .andExpect(status().isNotFound());
+        verify(mapper, never()).selectByShortCodeGlobal(anyString());
     }
 }

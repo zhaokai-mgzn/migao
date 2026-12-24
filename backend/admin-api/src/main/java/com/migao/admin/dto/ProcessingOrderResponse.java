@@ -95,8 +95,8 @@ public class ProcessingOrderResponse {
     private String shortCode;
 
     /**
-     * 加工单纸上的码 = {@code {稳定域名}/o/{短码}}（issue #6867 / B3；键名**冻结**，同上）。
-     * **服务端拼装**（前端不拼 URL）；短码为空 ⇒ 本键也 {@code null}（**不产出 {@code /o/null} 假码**）。
+     * 加工单纸上的码 = {@code {稳定域名}/s/b/{短码}}（issue #6867 / B3；键名**冻结**，同上）。
+     * **服务端拼装**（前端不拼 URL）；短码为空 ⇒ 本键也 {@code null}（**不产出 {@code /s/b/null} 假码**）。
      * 印刷面直接把本键当二维码内容（{@code qrValue}）。
      */
     @JsonProperty("scan_url")
