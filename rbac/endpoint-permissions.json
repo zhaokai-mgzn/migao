@@ -849,6 +849,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/inbound-orders/next-batch-nos": [
+      {
+        "controller": "com/migao/admin/controller/InboundOrderController.java",
+        "class": null,
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/inbound-orders/opening-template": [
       {
         "controller": "com/migao/admin/controller/InboundOrderController.java",

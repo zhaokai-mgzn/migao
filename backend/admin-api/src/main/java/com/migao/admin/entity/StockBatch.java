@@ -34,7 +34,7 @@ public class StockBatch {
 
     private Long tenantId;
 
-    /** 批次号 PC-yyyyMMdd-NNNN（租户内唯一） */
+    /** 批次号（租户内唯一）：默认 PC-yyyyMMdd-NNNN；issue #10468 起也可为商家填写的旧 ERP 批次号 */
     private String batchNo;
 
     private String productId;

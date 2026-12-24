@@ -18,10 +18,10 @@
 //   数量口径仍是「大于 0 且最多 1 位小数」（issue #5063 / #5153）—— 与后端**同一判据**，
 //   见 lib/stock-quantity.ts；超 1 位小数**显式拒绝**（不静默取整）。
 //
-// 批次号（issue #5844 只做「看得见」，**生成时机不变**）：`PC-yyyyMMdd-NNNN`，**过账时逐行生成**
-//   （一行 = 一个批次），与入库单号 `RK-yyyyMMdd-NNNN`、加工单 `JG-*`、售后 `AS-*` 同族。
-//   草稿**不发号**（批次号 = 「真的收货了」的标识）⇒ 本页明细列的批次号恒为「过账后生成」，
-//   列在这里是为了让商家建单时就知道「这批货将来靠哪个号追溯」。
+// 批次号（issue #10468 起**默认生成、可修改**）：选中一行时向服务端预生成默认 `PC-yyyyMMdd-NNNN`
+//   （与入库单号 `RK-yyyyMMdd-NNNN`、加工单 `JG-*`、售后 `AS-*` 同族），显示在「批次号」输入框里；
+//   商家可直接提交，也可改成旧 ERP 的批次号（格式不限）。留空提交 ⇒ 服务端过账时仍按规则默认生成；
+//   填了的值由服务端在过账时原子占号（同租户唯一，冲突显式 409，不静默换号）。
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -39,98 +39,14 @@ import SkuPicker, { type SkuPickerChoice, skuLineLabel } from '@/components/prod
 import { cn } from '@/lib/utils'
 import { checkStockQuantity } from '@/lib/stock-quantity'
 
-/** 入库明细行（含 SKU 的展示快照，提交时只取 productId/skuId/quantity/unitCost/dyeLot/legacyBatchNo/rollLengthM） */
-interface DraftLine {
-  productId: string
-  // 🔴 issue #5904：SKU id 是**雪花号字符串**（实测 ≈2.1e18，远超 JS 安全整数 9.007e15）——
-  // 全程**原样透传**，不许 `Number()`（一转换就吞末位 ⇒ 服务端查不到该 SKU ⇒ 建单必失败）
-  skuId: string
-  label: string
-  stock: number
-  /**
-   * 卷数（可选；issue #7644 / #7709）—— 与「卷长(米/卷)」一起构成**按卷录入**：
-   * 两者齐备 ⇒ 入库米数格只读，格下显示「卷数 × 卷长 = 米数」的换算供核对；
-   * 只填卷长（卷数留空）⇒ 按 1 卷自动带出入库米数（issue #10171）；
-   * 卷数留空仍可手填入库米数（散剪 / 尾料按米买走这条路）。
-   *
-   * 🔴 **本页不再负责乘**（issue #7709）：换算的唯一权威是服务端（`InboundOrderService.metersOfRolls`）——
-   * 提交时把卷数原样带上（`rollCount`），由服务端算出 `inbound_order_items.quantity`（恒为米）。
-   * 改前换算在前端（#7646），客户端没乘（旧 bundle / 直接填数量）就把「1 卷 × 70 米」记成 1 米。
-   * 格下那行米数**只是预览**：它不进库存，服务端也不采信随行的 quantity。
-   */
-  rollCount: string
-  quantity: string
-  unitCost: string
-  dyeLot: string
-  /** 旧系统批次号（只录入期建账时才提交；系统批次号由服务端生成，两者不得互相冒充） */
-  legacyBatchNo: string
-  rollLengthM: string
-}
-
-/** 单据来源（V117；`opening` = 期初建账/批次初始化） */
-const SOURCE_OPTIONS: { value: 'purchase' | 'opening'; label: string }[] = [
-  { value: 'purchase', label: '采购收货（正常入库）' },
-  { value: 'opening', label: '期初建账（按实物登记在库批次）' },
-]
-
-/** 明细行输入框：与 `Input` 同族（h-9 / rounded-lg / 同一 focus ring），只是窄一档放进表格 */
-const CELL_INPUT = 'h-9 px-2 text-sm'
-
-/**
- * 仓库类型 → 中文（issue #7799）。
- *
- * 只印商家看得懂的三种；`finished` 在本页**根本不会出现**（成品仓不能收布料，见下面的候选过滤），
- * 未登记的类型缺省不印括号（不把内部标识摆上屏）。
- */
-const WAREHOUSE_TYPE_LABEL: Record<string, string> = {
-  material: '原料仓',
-  store: '门店仓',
-  processing: '加工仓',
-}
-
-/** 选项文案 = `名称（类型中文）`；类型未知 ⇒ 只印名称（不写括号里一个空壳） */
-function warehouseOptionLabel(w: Warehouse): string {
-  const type = w.warehouseType ? WAREHOUSE_TYPE_LABEL[w.warehouseType] : undefined
-  return type ? `${w.name}（${type}）` : w.name
-}
-
-/**
- * 卷数 × 卷长 ⇒ 入库米数**预览**（商家端「按卷录入」的显示，issue #7709 / #10171）。
- *
- * 🔴 它**只用于上屏核对**：真正的换算在服务端（`InboundOrderService.metersOfRolls`），
- * 提交时随行带的是 `rollCount` + `rollLengthM`，服务端据此算 `inbound_order_items.quantity`。
- * 改前这里是**权威换算**（#7646），客户端不乘就少记 70 倍
- * （实测 RK-20261024-0001：1 卷 × 70 米 ⇒ 库存 1 米，下单报「仅剩 1.0 米」）。
- *
- * 卷数留空时按 **1 卷**理解（issue #10171 用户要求：输入每卷米数就自动填入库米数）——
- * 这只影响上屏预览与按米提交的 `quantity`；`rollCount` 仍为 null，服务端按按米录入处理。
- *
- * 不静默取整：`1 卷 × 67.25 米 = 67.25` 原样返回，交给 `checkStockQuantity` 显式拒绝
- * （0.1 米粒度）；只把浮点尾差（`3 × 0.1 = 0.30000000000000004`）按 2 位归一。
- */
-function metersFromRolls(rollCount: string, rollLengthM: string): string | null {
-  if (rollLengthM.trim() === '') return null
-  const count = rollCount.trim() === '' ? 1 : Number(rollCount)
-  const len = Number(rollLengthM)
-  if (!Number.isFinite(count) || !Number.isFinite(len) || count <= 0 || len <= 0) return null
-  return String(Number((count * len).toFixed(2)))
-}
-
-/**
- * **本地当天** `YYYY-MM-DD`（`<input type="date">` 的取值口径，issue #5912）。
- *
- * ⚠️ 不得写成 `new Date().toISOString().slice(0, 10)`：那是 **UTC 日**，在 UTC+8 的每天
- * 00:00~08:00（CST）会**倒退一天**（同族实证：issue #4783 / #4772；正确参照物 = 同仓
- * `orders/page.tsx` 与 `finance/page.tsx` 的私有 `formatDate`）。
- * 未抽公共函数的原因同 `products/page.tsx` 的 `formatLocalDate`：仓内没有本地日期工具，
- * 且这几个页面的用途各不相同 —— 为一处使用抽公共模块属过度建设，故就地最小实现。
- */
-function localToday(): string {
-  const d = new Date()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${m}-${day}`
-}
+import {
+  CELL_INPUT,
+  SOURCE_OPTIONS,
+  metersFromRolls,
+  localToday,
+  warehouseOptionLabel,
+  type DraftLine,
+} from './inbound-draft'
 
 export default function NewInboundOrderPage() {
   const router = useRouter()
@@ -251,26 +167,42 @@ export default function NewInboundOrderPage() {
 
   /** 勾选 SKU ⇒ 加入/移出草稿行（勾选器只报「哪个商品的哪个 SKU」，留不留原文不动） */
   const toggleSku = ({ product, sku }: SkuPickerChoice) => {
-    setDraftLines((prev) => {
-      if (prev.some((l) => l.skuId === sku.id)) {
-        return prev.filter((l) => l.skuId !== sku.id)
-      }
-      return [
-        ...prev,
-        {
-          productId: product.id,
-          skuId: sku.id,
-          label: skuLineLabel(product, sku),
-          stock: sku.stock ?? 0,
-          rollCount: '',
-          quantity: '1',
-          unitCost: '',
-          dyeLot: '',
-          legacyBatchNo: '',
-          rollLengthM: '',
-        },
-      ]
-    })
+    const exists = draftLines.some((l) => l.skuId === sku.id)
+    if (exists) {
+      setDraftLines((prev) => prev.filter((l) => l.skuId !== sku.id))
+      return
+    }
+    setDraftLines((prev) => [
+      ...prev,
+      {
+        productId: product.id,
+        skuId: sku.id,
+        label: skuLineLabel(product, sku),
+        stock: sku.stock ?? 0,
+        rollCount: '',
+        quantity: '1',
+        unitCost: '',
+        dyeLot: '',
+        batchNo: '',
+        legacyBatchNo: '',
+        rollLengthM: '',
+      },
+    ])
+    // 默认批次号（issue #10468）：向服务端预生成（只预检不占号）。失败/未接该端点 ⇒ 留空，
+    // 提交时由服务端在过账时按规则默认生成（不阻断建单，也不在前端编造号段）。
+    const fetchNextBatchNos = inboundOrderApi.nextBatchNos
+    if (typeof fetchNextBatchNos !== 'function') return
+    void fetchNextBatchNos(1)
+      .then((res) => {
+        const candidate = res?.data?.data?.[0]
+        if (!candidate) return
+        setDraftLines((prev) =>
+          prev.map((l) => (l.skuId === sku.id && l.batchNo === '' ? { ...l, batchNo: candidate } : l)),
+        )
+      })
+      .catch(() => {
+        // 留空 ⇒ 提交时服务端默认生成
+      })
   }
 
   /** 行内「×」：按 skuId 摘掉这一行（不经勾选器 —— 勾选器只认它自己右栏里列出的 SKU） */
@@ -348,6 +280,11 @@ export default function NewInboundOrderPage() {
         toast.error(`「${l.label}」的入库单价必须大于 0（不记单价请留空）`)
         return
       }
+      // 批次号（issue #10468）：可留空（服务端默认生成），填了最多 32 个字符（与后端列宽同一判据）
+      if (l.batchNo.trim().length > 32) {
+        toast.error(`「${l.label}」的批次号最多 32 个字符（当前 ${l.batchNo.trim().length} 个）`)
+        return
+      }
     }
     setSubmitting(true)
     // 真仓 id 取自已加载的候选项（`Warehouse.id` 本来就是 number ⇒ 不需要把下拉里的字符串再转一次；
@@ -372,6 +309,8 @@ export default function NewInboundOrderPage() {
           quantity: Number(l.quantity),
           unitCost: l.unitCost === '' ? null : Number(l.unitCost),
           dyeLot: l.dyeLot || null,
+          // 批次号（issue #10468）：默认带预生成号，可修改；留空 ⇒ 服务端默认生成
+          batchNo: l.batchNo.trim() || null,
           // 旧系统批次号**只在期初建账时提交**（采购入库填了后端会拒 —— 两列两义，不得互相冒充）
           legacyBatchNo: form.source === 'opening' ? l.legacyBatchNo || null : null,
           rollLengthM: l.rollLengthM === '' ? null : Number(l.rollLengthM),
@@ -670,9 +609,16 @@ export default function NewInboundOrderPage() {
                             />
                           </td>
                         )}
-                        {/* 批次号：草稿不发号（过账时逐行生成）—— 列出来是为了建单时就知道追溯标识 */}
-                        <td className="px-3 py-2 text-xs text-neutral-400 whitespace-nowrap">
-                          过账后生成
+                        {/* 批次号（issue #10468）：默认生成、可修改（可直接改成旧 ERP 批次号）；
+                            留空提交 ⇒ 服务端过账时按规则默认生成 */}
+                        <td className="px-3 py-2">
+                          <Input
+                            aria-label={`${l.label} 批次号`}
+                            placeholder="留空自动生成"
+                            value={l.batchNo}
+                            onChange={(e) => patchLine(l.skuId, { batchNo: e.target.value })}
+                            className={cn(CELL_INPUT, 'font-mono')}
+                          />
                         </td>
                         <td className="px-3 py-2 text-right">
                           <button
@@ -695,7 +641,8 @@ export default function NewInboundOrderPage() {
                   <strong className="text-neutral-500">散剪 / 尾料按米买</strong>：
                   卷数留空，入库米数（米）直接填。入库米数按 0.1 米粒度、大于 0（0.5 米的尾料能登记；
                   0 与 2.755 会被拒绝；超 1 位小数不会四舍五入）；单价留空 = 只加数量、不算成本（均价保持原值）；
-                  缸号与旧系统批次号都是外部事实，与系统生成的批次号是三件不同的事。
+                  批次号默认按规则生成，可直接改成旧 ERP 的批次号（批次号在同一租户内不能重复，留空则提交时自动生成）；
+                  缸号与旧系统批次号都是外部事实，与批次号是三件不同的事。
                 </p>
               </div>
             ) : (
@@ -722,7 +669,7 @@ export default function NewInboundOrderPage() {
               ¥{draftTotal.toFixed(2)}
             </span>
             <span className="text-xs text-neutral-400">
-              共 {draftLines.length} 行；过账后逐行生成批次号
+              共 {draftLines.length} 行；批次号默认生成，可修改
             </span>
           </div>
           <div className="flex gap-2">
