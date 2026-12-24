@@ -5334,6 +5334,7 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionMaterialConsumptionMarkerTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/shipment/OrderShipmentServiceTest.java"
       ci:
         - pr-check.yml
