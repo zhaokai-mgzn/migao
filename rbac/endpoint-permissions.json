@@ -2334,15 +2334,6 @@
         "imperative": []
       }
     ],
-    "GET /o/{}": [
-      {
-        "controller": "com/migao/admin/controller/ProcessingOrderShortLinkController.java",
-        "class": null,
-        "method": null,
-        "effective": null,
-        "imperative": []
-      }
-    ],
     "GET /s/b/{}": [
       {
         "controller": "com/migao/admin/controller/ProcessingOrderShortLinkController.java",

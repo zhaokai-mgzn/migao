@@ -143,7 +143,7 @@ public class ProcessingOrderService {
      *
      * <p><b>与 {@code ProductionService.shortLinkBaseUrl} 取自同一条既有配置</b>
      * （{@code migao.worker.short-link-base-url}，缺省 {@code https://app.migaozn.com}）——
-     * 域名**不在代码里写第二份字面量**，加工单纸上的码（{@code /o/}）与部位码（{@code /s/}）
+     * 域名**不在代码里写第二份字面量**，加工单纸上的码（{@code /s/b/}）与部位码（{@code /s/}）
      * 因此换域名时同批生效。</p>
      *
      * <p>字段注入 + <b>内联默认值</b>：本类构造签名被多处测试显式 {@code new}（见

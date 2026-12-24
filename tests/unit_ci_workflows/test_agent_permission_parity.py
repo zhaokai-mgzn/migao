@@ -1250,18 +1250,9 @@ UNANNOTATED_ENDPOINTS: dict[str, str] = {
                  "（响应体为空，`Location` 里只有落地页 + 短码 + 租户 id）。它与 `/s/{}` 是"
                  "**两个码空间**（入库标签 vs 报工短链），混用会把「扫标签」变成「进报工页」"
                  "⇒ 互斥判据见 tests/unit_ci_workflows/test_public_code_spaces_are_disjoint.py",
-    "GET /s/b/{}": "整单批量裁剪码的浏览器兼容入口（issue #10453，`permitAll`）：码印在**成品帘加工单**上，"
-                   "纸上的码对**任何**持码人等价 ⇒ 服务端 302 到报工页；与 `/o/{}` 共用同一份加工单解析和"
-                   "响应三形态，只是换到微信 `/s/` 规则下的专用子路径 `/s/b/<短码>`（不与部位码 `/s/<短码>` 共用"
-                   "单段解释）；无业务数据、查询参数恰好三个。",
-    "GET /o/{}": "加工单级公开入口（issue #6867 / 实现包 B2，`permitAll`）：码印在**加工单纸**上，"
-                 "纸上的码对**任何**持码人等价 ⇒ 服务端 302 到报工页（`/w/?t=…`）；"
-                 "**只回跳转、不泄露业务字段**（响应体为空，`Location` 查询参数**恰好三个**："
-                 "`t` / `tenant_id` / `tenant_code`），且**它不是数据入口** —— 真数据在 "
-                 "`/api/worker/**` 上（那一层要求有效工人 session，无 session ⇒ 401；"
-                 "纵向越权由 `ADMIN_API_REJECTED_ROLES` 含 worker 挡 `/api/admin/**`）。"
-                 "它与 `/s/{}`（部位纸）、`/i/{}`（入库标签）是**三个码空间**，各自解析自己的表"
-                 "⇒ 互斥判据见 tests/unit_ci_workflows/test_public_code_spaces_are_disjoint.py",
+    "GET /s/b/{}": "整单批量裁剪码的浏览器兼容入口（issue #10453，`permitAll`）：码印在**成品帘加工单 / 面料单**上，"
+                   "纸上的码对**任何**持码人等价 ⇒ 服务端 302 到报工页；走微信 `/s/` 规则下的专用子路径 `/s/b/<短码>`"
+                   "（不与部位码 `/s/<短码>` 共用单段解释；旧 `/o/` 已随 issue #10397 移除）；无业务数据、查询参数恰好三个。",
     # issue #9871（生意管家打印站）：打印站面与打印页入口**刻意不走商家权限码** ——
     # 打印站没有商家登录态，凭据是「一次性配对码 / 设备 token / 一次性打印页 token」，
     # 认证都在端点内（PrintStationAgentController.requireStation / PrintStationJobService.resolvePrintPage）。

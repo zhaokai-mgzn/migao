@@ -229,8 +229,11 @@ const conditionText = (rule: RouteRule) => {
   // `position` 档的「什么时候」**就是**部位（`trigger_value` = `position`）⇒ 只说一遍
   const triggerClause = rule.trigger_kind === 'position' ? '' : `${kind} = ${value}`
   const when = [positionClause, triggerClause].filter(Boolean).join('、') || `${kind} = ${value}`
-  if (rule.action === 'remove') return `${when} 时不做`
-  return `${when} 时做`
+  const retired = rule.trigger_kind === 'sales_form'
+    || rule.position === '布料'
+    || (rule.trigger_kind === 'position' && rule.trigger_value === '布料')
+  const text = rule.action === 'remove' ? `${when} 时不做` : `${when} 时做`
+  return retired ? `${text}（已退场，不再生效）` : text
 }
 
 /**

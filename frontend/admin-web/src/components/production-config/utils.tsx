@@ -234,8 +234,12 @@ export const conditionText = (rule: import('@/types').RouteRule) => {
   const positionClause = rule.position ? `${TRIGGER_KIND_LABEL.position} = ${rule.position}` : ''
   const triggerClause = rule.trigger_kind === 'position' ? '' : `${kind} = ${value}`
   const when = [positionClause, triggerClause].filter(Boolean).join('、') || `${kind} = ${value}`
-  if (rule.action === 'remove') return `${when} 时不做`
-  return `${when} 时做`
+  // issue #10397：面料单不消费条件规则 ⇒ `sales_form` 与 `布料` 条件永不生效，读面显式标退场
+  const retired = rule.trigger_kind === 'sales_form'
+    || rule.position === '布料'
+    || (rule.trigger_kind === 'position' && rule.trigger_value === '布料')
+  const text = rule.action === 'remove' ? `${when} 时不做` : `${when} 时做`
+  return retired ? `${text}（已退场，不再生效）` : text
 }
 
 /**

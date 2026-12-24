@@ -511,7 +511,7 @@ public class ProductionService {
      *
      * <p>🔴 <b>加工单级 {@code short_code} 不碰</b>（issue #6867 / B1）：本方法写的那条 UPDATE 只写
      * {@code qr_token}（{@link ProcessingOrderMapper#revokeQrToken}），短码是加工单纸的稳定入口
-     * （{@code /o/{短码}} 见 token 为空 ⇒ 410 Gone，那一跳归 B2）—— 一并清短码 = 把已经打出去的纸
+     * （{@code /s/b/{短码}} 见 token 为空 ⇒ 410 Gone，那一跳归 B2）—— 一并清短码 = 把已经打出去的纸
      * **永久作废**，与「稳定性放服务端、换域名/改路径都不废纸」这个设计目的正好相反。</p>
      *
      * <p>🔴 <b>印刷品载体必须一起作废（issue #4946）</b>：打印出来的已经是**一部位一码**

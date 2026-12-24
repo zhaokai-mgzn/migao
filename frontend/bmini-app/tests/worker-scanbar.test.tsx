@@ -20,7 +20,7 @@
  * |---|---|---|
  * | ① | 悬浮按钮渲染出来（文案「扫一扫」），不是菜单里的一行卡 | 把组件从工作台/页面摘掉 ⇒ 红 |
  * | ② | 扫 `/s/<短码>` ⇒ `navigateTo` 报工页，`?t=<短码>`（码原样交给服务端归一，不在端侧猜形态） | 改成跳到 H5 / 写死 token ⇒ 红 |
- * | ③ | 扫 `/o/<短码>`（加工单级码）⇒ 同样落报工页 | 只认 `/s/` ⇒ 红 |
+ * | ③ | 旧 `/o/<短码>`（issue #10397 已移除）⇒ 不再按短链提取短码 | 加回 `/o/` 解析 ⇒ 红 |
  * | ③′ | 扫 302 落点 `/b/report/?t=<token>` ⇒ 报工页直接带 token | 把整条 URL 当码 ⇒ 红 |
  * | ④ | 扫 `/i/<短码>`（入库标签）⇒ 补打页，参数名 `code`（与后端 `LANDING_CODE_PARAM` 同名） | 参数名写成 `t` ⇒ 红 |
  * | ⑤ | 码里没有 code（如 `?t=` 空值）⇒ 明确提示、**不跳**空白页 | 静默 `navigateTo` 空码 ⇒ 红 |
@@ -36,7 +36,7 @@
  *
  * 扫码动作的「码 → 哪一页」判定必须和报工页共用同一份 `resolveScanLanding`
  * （`src/utils/scanInput.ts`，issue #7879）；本文件同时反向钉住「不出现第二套解析」——
- * 组件源码里不许出现 `/s/` `/o/` 的字面正则（那是服务端/解析器的活）。
+ * 组件源码里不许出现 `/s/` 的字面正则（那是服务端/解析器的活）。
  */
 import fs from 'fs'
 import path from 'path'
@@ -122,13 +122,11 @@ describe('工人端全局悬浮「扫一扫」（issue #10022 → #10063）', ()
     )
   })
 
-  it('③ 扫 /o/<短码>（加工单级码）⇒ 同样落报工页', async () => {
+  it('③ 旧 /o/<短码> 已移除（issue #10397）⇒ 不再按短链提取短码', async () => {
     await scan({ result: 'https://app.cytda.com/o/7K3M9QP2' })
-    await waitFor(() =>
-      expect(mockNavigate).toHaveBeenCalledWith({
-        url: `${REPORT_PAGE_ROUTE}?t=7K3M9QP2`,
-      }),
-    )
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1))
+    const url = String(mockNavigate.mock.calls[0][0]?.url ?? '')
+    expect(url).not.toContain('?t=7K3M9QP2')
   })
 
   it('③′ 扫 302 落点 /b/report/?t=<token> ⇒ 直接带 token 进报工页', async () => {

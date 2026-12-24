@@ -16,7 +16,7 @@ class PrintedCodeFallbackTest {
     @DisplayName("未配置兜底源 ⇒ 不转发（生产行为不变）")
     void disabledWhenOriginBlank() {
         assertThat(new PrintedCodeFallback("").fallbackLocation("s", "7K3M9QP2")).isNull();
-        assertThat(new PrintedCodeFallback(null).fallbackLocation("o", "7K3M9QP2")).isNull();
+        assertThat(new PrintedCodeFallback(null).fallbackLocation("s/b", "7K3M9QP2")).isNull();
     }
 
     @Test
@@ -25,8 +25,8 @@ class PrintedCodeFallbackTest {
         PrintedCodeFallback fallback = new PrintedCodeFallback(" https://app.cytda.com/ ");
         assertThat(fallback.fallbackLocation("s", "7k3m9qpo"))
                 .isEqualTo("https://app.cytda.com/s/7K3M9QP0");
-        assertThat(fallback.fallbackLocation("o", "7K3M9QP2"))
-                .isEqualTo("https://app.cytda.com/o/7K3M9QP2");
+        assertThat(fallback.fallbackLocation("s/b", "7K3M9QP2"))
+                .isEqualTo("https://app.cytda.com/s/b/7K3M9QP2");
         assertThat(fallback.fallbackLocation("i", "7K3M9QP2"))
                 .isEqualTo("https://app.cytda.com/i/7K3M9QP2");
     }

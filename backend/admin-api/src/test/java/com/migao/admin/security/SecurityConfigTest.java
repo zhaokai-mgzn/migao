@@ -1546,7 +1546,8 @@ class SecurityConfigTest {
     }
 
     /**
-     * 🔴 加工单级短码 {@code GET /o/{短码}} 必须是**公开入口**（issue #6867 / B2；设计 §11.3 / §11.6）。
+     * 🔴 整单批量码 {@code GET /s/b/{短码}} 必须是**公开入口**（issue #10453；旧 {@code /o/} 已随
+     * issue #10397 移除）。
      *
      * <p><b>为什么这条必须有</b>：码印在**加工单纸**上，纸上的码对**任何**持码人等价
      * （扫码工具 / 系统相机 / 手输 URL）—— 而它落在 {@code anyRequest().authenticated()} 上
@@ -1554,16 +1555,12 @@ class SecurityConfigTest {
      *
      * <p><b>判据形态</b>：未认证请求能**到达控制器**（⇒ 未知短码得 404，而不是 401）；
      * 302 那一半由紧随其后的 {@link #processingOrderShortLinkRedirectsThroughSecurityChain()} 钉。
-     * <b>红证</b>：从 {@code SecurityConfig} 的 {@code permitAll} 名单里删掉 {@code "/o/**"}
+     * <b>红证</b>：从 {@code SecurityConfig} 的 {@code permitAll} 名单里删掉 {@code "/s/**"}
      * ⇒ 实测 <b>401</b>（不是 404）⇒ 本用例必红。</p>
      */
     @Test
-    @DisplayName("公开端点 - 加工单级短码 /o/{短码} 无需认证（删 permitAll ⇒ 401 ⇒ 必红）")
+    @DisplayName("公开端点 - 整单批量码 /s/b/{短码} 无需认证（删 permitAll ⇒ 401 ⇒ 必红）")
     void processingOrderShortLinkIsPublic() throws Exception {
-        mockMvc.perform(get("/o/ZZZZZZZZ"))
-                .andExpect(status().isNotFound());
-        // issue #10453：同一张纸的整单批量码路径 /s/b/... 也必须落在 permitAll 的 /s/** 下；
-        // 未知短码得 404（到达控制器）而不是 401（码等于没用）。
         mockMvc.perform(get("/s/b/ZZZZZZZZ"))
                 .andExpect(status().isNotFound());
     }
@@ -1587,7 +1584,7 @@ class SecurityConfigTest {
                         .processingOrderNo("JG-20261014-0001")
                         .qrToken(partCode).shortCode(shortCode).deleted(0).build());
 
-        mockMvc.perform(get("/o/" + shortCode))
+        mockMvc.perform(get("/s/b/" + shortCode))
                 .andExpect(status().isFound())
                 .andExpect(header().string("Location", "/b/report/?t=" + partCode + "&tenant_id=7"))
                 .andExpect(content().string(""));

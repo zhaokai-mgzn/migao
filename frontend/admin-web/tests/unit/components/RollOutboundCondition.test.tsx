@@ -45,6 +45,9 @@ describe('售卖方式规则的人话（issue #7523）', () => {
     const fullRoll = conditionText(rule({}))
     expect(fullRoll).toContain('售卖方式 = 整卷')
     expect(fullRoll).toContain('时做')
+    // issue #10397：存量售卖方式规则读面显式标退场（不再误导商家以为生效）
+    expect(fullRoll).toContain('已退场，不再生效')
+    expect(conditionText(rule({ trigger_value: 'bulk_cut', action: 'remove' }))).toContain('已退场，不再生效')
     // issue #9851：insert 不再拼接锚点 / 末尾 / 插入措辞
     expect(fullRoll).not.toContain('在「裁剪」之后')
     expect(fullRoll).not.toContain('之后')

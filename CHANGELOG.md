@@ -6,6 +6,14 @@
 - 工人端 H5 质检表单（记返工 / 复检通过）发送幂等键并把未确认提交落盘：同输入重试复用同一个键，服务端答复或成功后清键，输入变化换新键；共用设备不跨工人复用。
 - 判据：`QualityCheckIdempotencyTest`、`WorkerQualityControllerTest`、`WorkerQualityControllerTest#pendingReworkBlocksBlindRepeat`、`frontend/bmini-app/report-h5/tests/worker-h5-quality-idempotency.test.mjs`、`worker-h5-api.test.mjs`；用例 PG-082 / PG-083 / PG-099。
 
+
+### 面料单可扫码报工计件，条件规则下线售卖方式与布料入口（2026-12-24，issue #10397）
+
+- 面料单（散剪）A4 纸面印整单裁剪码 `/s/b/<加工单短码>`，扫码进入本单裁剪页；面料单只有一道「裁剪」，报满即完工并计件，无成品套帘时以虚拟 1 套展示。
+- 条件规则「什么时候」去掉「售卖方式」，部位下拉不再提供「布料」；后端拒收这两类新规则（422），存量规则读面保留并标「已退场，不再生效」；路线模板 / 工序格里的「布料」仍可照常使用。
+- 删除旧 `/o/` 加工单短链及其微信/nginx 配置与探针，统一走 `/s/` 短链。
+- 判据：`ProductionCutBatchServiceTest`、`ProductionRoutingCommandServiceOptionCreateTest`、`ProcessingOrderShortLinkControllerTest`、`ProcessingDoc.test.tsx`、`production-routings.test.tsx`、`worker-scanbar.test.tsx`；用例 PG-053 / PG-101 / UI-134。
+
 ### 新增自定义加工费时单价默认取当前商品行的布料单价（2026-12-24，issue #10493）
 
 - 新增订单页「加工费组合」块里点「添加自定义加工费」，新行的单价默认填当前商品行的布料单价（本行「单价 (¥/米)」的值），可继续手工修改；布料单价缺失时仍留空。
