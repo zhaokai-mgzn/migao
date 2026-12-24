@@ -204,3 +204,6 @@ body {
   padding: 1px 3px;
   line-height: 1.25;
 }
+.sales-print-area[data-density='compact'] table {
+  font-size: 0.9em;
+}

@@ -269,9 +269,10 @@ export default function ProcessingDoc({
       <style>{`
         .processing-print-area { display: none; }
         /* 紧凑密度同时作用于屏幕预览与打印（issue #10475）——预览层量的是同一份 DOM */
-        .processing-print-area[data-density='compact'] .processing-doc-table th,
-        .processing-print-area[data-density='compact'] .processing-doc-table td { padding: 1px 3px; line-height: 1.25; }
-        .processing-print-area[data-density='compact'] .processing-set-label td { padding: 0 3px; }
+        .processing-print-area[data-density='compact'] table { font-size: 0.9em; }
+        .processing-print-area[data-density='compact'] table th,
+        .processing-print-area[data-density='compact'] table td { padding: 1px 3px; line-height: 1.25; }
+        .processing-print-area[data-density='compact'] .processing-set-label td { padding: 0 3px; font-size: 0.9em; }
         @media print {
           body > *:not(.print-doc) { display: none !important; }
           /* 🔴 只有「本次目标」上纸（issue #5914）—— 非目标单据不占版面、不抢纸型。 */
@@ -296,9 +297,10 @@ export default function ProcessingDoc({
           /* ③ 分页：每套一块、不跨页裁切；表头在每一页重复（长单第二页起仍认得出列） */
           .processing-set { break-inside: avoid; page-break-inside: avoid; }
           /* 套数多 ⇒ 收紧内边距与行高（字号仍取介质矩阵，不降到 11pt 以下） */
-          .processing-print-area[data-density='compact'] .processing-doc-table th,
-          .processing-print-area[data-density='compact'] .processing-doc-table td { padding: 1px 3px; line-height: 1.25; }
-          .processing-print-area[data-density='compact'] .processing-set-label td { padding: 0 3px; }
+          .processing-print-area[data-density='compact'] table { font-size: 0.9em; }
+          .processing-print-area[data-density='compact'] table th,
+          .processing-print-area[data-density='compact'] table td { padding: 1px 3px; line-height: 1.25; }
+          .processing-print-area[data-density='compact'] .processing-set-label td { padding: 0 3px; font-size: 0.9em; }
           .processing-doc-table thead { display: table-header-group; }
           .processing-doc-table tr { break-inside: avoid; page-break-inside: avoid; }
         }
@@ -535,6 +537,8 @@ function SetBlock({
 
   const showInstallRoom = installRoom !== '' && hasPrintField(fields, 'installRoom')
   const showCraft = washLines !== '' && hasPrintField(fields, 'craft')
+  const installInTitle = showInstallRoom && hasPrintField(fields, 'setLabel')
+  const installInDetail = showInstallRoom && !installInTitle
   const colSpan = columns.length
 
   return (
@@ -542,7 +546,12 @@ function SetBlock({
       {hasPrintField(fields, 'setLabel') && (
         <tr className="processing-set-label">
           <td colSpan={colSpan} className="border border-neutral-400 px-1.5 py-0.5 font-semibold">
-            第{index + 1}套/共{total}套
+            <span>第{index + 1}套/共{total}套</span>
+            {installInTitle && (
+              <span className="ml-3 font-normal text-neutral-600" data-testid={`processing-doc-install-room-${index}`}>
+                安装位置：{installRoom}
+              </span>
+            )}
           </td>
         </tr>
       )}
@@ -571,13 +580,13 @@ function SetBlock({
           </DocTd>
         ))}
       </tr>
-      {(showInstallRoom || showCraft) && (
+      {(installInDetail || showCraft) && (
         <tr data-testid={`processing-doc-sub-${index}`}>
           <DocTd colSpan={colSpan} className="text-[0.85em] text-neutral-700">
-            {showInstallRoom && (
+            {installInDetail && (
               <span data-testid={`processing-doc-install-room-${index}`}>安装位置：{installRoom}</span>
             )}
-            {showInstallRoom && showCraft && <span className="mx-2 text-neutral-400">·</span>}
+            {installInDetail && showCraft && <span className="mx-2 text-neutral-400">·</span>}
             {showCraft && (
               <span data-testid={`processing-doc-wash-${index}`} className="whitespace-pre-line">
                 {washLines}

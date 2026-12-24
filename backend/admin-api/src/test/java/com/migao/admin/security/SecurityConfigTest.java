@@ -218,6 +218,10 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.PrintLogMapper printLogMapper;
 
+    /** 打印字段自定义（issue #10475）：全上下文测试关 MyBatis 自动配置 ⇒ 新 mapper 必须 @MockBean 顶替 */
+    @MockBean
+    private com.migao.admin.mapper.TenantPrintFieldsMapper tenantPrintFieldsMapper;
+
     /**
      * 生意管家打印站（V239/V240，issue #9871）：同上（本上下文排除 MyBatis 自动配置 ⇒
      * mapper 必须顶替；未顶替整棵上下文起不来）。元守卫 =

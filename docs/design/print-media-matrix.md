@@ -455,10 +455,10 @@ UI-140（加工单工艺按水洗唛形态）。
 - 消费：三份单据组件经 `PrintFieldsProvider`（dashboard 布局 + 打印站页）读 `usePrintFields(doc)`；只控制「印不印」，不改金额 / 取值口径。
 
 ### 10.2 自适应版式
-- 加工单：全部套共用一张表（唯一 `thead`，跨页 `table-header-group` 重复）；每套一个 `<tbody class="processing-set">`，套序标题行 + 数据行 + 一条合并附加信息行（安装位置 / 加工方式 / 特殊选项）。
-- 报价单：保留每套一表，但 `.quotation-set + .quotation-set thead { display: none; }` 只保留首套表头；隐藏表头的表用 `<colgroup>` 保持列宽；附加信息合并为一条子行。
+- 加工单：全部套共用一张表（唯一 `thead`，跨页 `table-header-group` 重复）；每套一个 `<tbody class="processing-set">`，套序标题行（含安装位置）+ 数据行 + 一条合并附加信息行（加工方式 / 特殊选项；套标题隐藏时安装位置留在附加信息行）。
+- 报价单：**沿用旧系统制式**（用户 2026-12-24 给出现行「亿家纺织报价单」参照件：一页 8 套）——每套一段：`第N套/共M套 · 安装位置 · 本套金额` 标题行 + 一套一表（表头每套重复）+ 面料行 + 一条合并附加信息行；每套 `<colgroup>` 保持列宽。
 - 销售单：商品行 + 一条合并详情行（安装位置 / 加工项 / 加工费 / 自定义加工费 / 水洗唛）；PDF 通道与 A4 介质共用同一结构。
-- 套数 ≥8 ⇒ 根节点 `data-density="compact"`，仅收紧内边距 / 行高（A4 字号仍是介质矩阵的 `minFontPt` = 11pt，不下调）；销售单紧凑规则在 `app/globals.css`（其余两份单据在各自条件化 `<style>` 内）。
+- 套数 ≥8 ⇒ 根节点 `data-density="compact"`：收紧内边距 / 行高，表格字号为正文的 `0.9em`（A4 正文基准 11pt ⇒ 约 9.9pt，仍高于旧版 9pt 下限；标题保持正文基准），使「一行套标题 + 表头 + 面料行 + 一条附加信息行」的 10 套单页可排；销售单紧凑规则在 `app/globals.css`（其余两份单据在各自条件化 `<style>` 内，且同时作用于屏幕预览与打印）。
 - 目标：A4 一页装下 10 套窗帘；超出时仍由 `PrintDocPreview` 的纸面自检如实报溢出，不静默裁切。
 - 判据：`frontend/admin-web/tests/unit/components/PrintLayoutDensity.test.tsx`（UI-190）+ 三份单据单测；字段配置判据见 UI-189。
 

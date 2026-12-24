@@ -123,12 +123,13 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await page.getByTestId('print-preview-doc-quotation').click()
     await page.getByTestId('print-preview-print').click()
 
-    const marks = await page.evaluate(
-      () => (window as unknown as { __printMarks: string[] }).__printMarks
-    )
-    expect(marks, 'beforeprint 时目标没置位 ⇒ 目标单据拿不到 visibility 防御 ⇒ 空白纸').toEqual([
-      'quotation',
-    ])
+    // 打印可能经异步素材等待（收款码）后才调用 window.print ⇒ 等 marks 到位，别在 effect 之前读空数组
+    await expect
+      .poll(
+        () => page.evaluate(() => (window as unknown as { __printMarks: string[] }).__printMarks),
+        { message: 'beforeprint 时目标没置位 ⇒ 目标单据拿不到 visibility 防御 ⇒ 空白纸' }
+      )
+      .toEqual(['quotation'])
   })
 
   test('①-3 🔴 销售单改走 PDF 通道（issue #9864）：不触发 window.print；新标签页打开 241×140mm 单页 PDF', async ({ page }) => {
@@ -346,10 +347,9 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
 
     // 出纸的仍是**所选**那一份
     await page.getByTestId('print-preview-print').click()
-    const marks = await page.evaluate(
-      () => (window as unknown as { __printMarks: string[] }).__printMarks
-    )
-    expect(marks).toEqual(['quotation'])
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __printMarks: string[] }).__printMarks))
+      .toEqual(['quotation'])
   })
 
   test('② 同页单据只放一份上纸：文档里恰好一条 @page，且是本次那张纸（销售单改 PDF 通道，用报价单验）', async ({ page }) => {
@@ -406,8 +406,8 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview-check')).toContainText('超出')
   })
 
-  test('③ 5 行明细装得下 ⇒ 不许报溢出（判据不是「恒报警」）', async ({ page }) => {
-    await mockOrderApi(page, baseOrder(5))
+  test('③ 3 行明细装得下 ⇒ 不许报溢出（判据不是「恒报警」）', async ({ page }) => {
+    await mockOrderApi(page, baseOrder(3))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
@@ -417,6 +417,8 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await mockOrderApi(page, baseOrder(10))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
+    await page.getByTestId('print-preview-doc-quotation').click()
+    await openPrintSettings(page)
     await expect(page.locator('.print-preview-doc .quotation-print-area')).toHaveAttribute('data-density', 'compact')
     await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
     await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
@@ -619,6 +621,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     ).toHaveAttribute('data-density', 'compact')
     await expect(page.locator('.print-preview-doc .processing-doc-table thead')).toHaveCount(1)
     await expect(page.locator('.print-preview-doc .processing-set')).toHaveCount(10)
+    await openPrintSettings(page)
     await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
     await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
   })

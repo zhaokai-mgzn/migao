@@ -76,15 +76,14 @@ describe('A4 单据自适应版式（issue #10475）', () => {
     expect(root.textContent).toContain('第10套/共10套')
   })
 
-  it('10 套报价单：只保留首套表头（其余套不重复印），且为 compact', () => {
+  it('10 套报价单：每套一段（沿用旧系统制式：套标题 + 表头 + 面料行 + 附加信息行），compact', () => {
     render(<QuotationDoc order={order(10)} />)
     const root = document.querySelector('.quotation-print-area') as HTMLElement
     expect(root.getAttribute('data-density')).toBe('compact')
     expect(document.querySelectorAll('.quotation-set')).toHaveLength(10)
-    const css = Array.from(root.querySelectorAll('style'))
-      .map((s) => s.textContent || '')
-      .join('\n')
-    expect(css).toMatch(/\.quotation-set \+ \.quotation-set thead\s*\{\s*display:\s*none/)
+    expect(document.querySelectorAll('.quotation-set thead th')).toHaveLength(100)
+    // 每套一张表、列宽由 colgroup 保持（套与套对齐）
+    expect(document.querySelectorAll('.quotation-set colgroup')).toHaveLength(10)
   })
 
   it('10 套销售单：compact，附加信息合并为每条详情子行', () => {

@@ -305,9 +305,10 @@ export default function QuotationDoc({
       <style>{`
         .quotation-print-area { display: none; }
         /* 紧凑密度 / 第 2 套起不重复表头 同时作用于屏幕预览与打印（issue #10475）——预览层量的是同一份 DOM */
-        .quotation-print-area[data-density='compact'] .quotation-set th,
-        .quotation-print-area[data-density='compact'] .quotation-set td { padding: 1px 3px; line-height: 1.25; }
-        .quotation-set + .quotation-set thead { display: none; }
+        .quotation-print-area[data-density='compact'] table { font-size: 0.9em; }
+        .quotation-print-area[data-density='compact'] table th,
+        .quotation-print-area[data-density='compact'] table td { padding: 1px 3px; line-height: 1.25; }
+        .quotation-print-area[data-density='compact'] .quotation-set > div:first-child { font-size: 0.85em; line-height: 1.25; }
         @media print {
           body > *:not(.print-doc) { display: none !important; }
           /* 🔴 只有「本次目标」上纸（issue #5914）；正文字号取介质矩阵（issue #10107 由 9pt 抬到 11pt） */
@@ -334,10 +335,11 @@ export default function QuotationDoc({
           .quotation-print-area[data-print-target='quotation'] * { visibility: visible; }
           .quotation-set { break-inside: avoid; }
           /* 套数多 ⇒ 收紧内边距与行高（字号仍取介质矩阵）；第 2 套起不再重复表头（issue #10475） */
-          .quotation-print-area[data-density='compact'] .quotation-set th,
-          .quotation-print-area[data-density='compact'] .quotation-set td { padding: 1px 3px; line-height: 1.25; }
-          .quotation-set + .quotation-set thead { display: none; }
-        }
+          .quotation-print-area[data-density='compact'] table { font-size: 0.9em; }
+          .quotation-print-area[data-density='compact'] table th,
+          .quotation-print-area[data-density='compact'] table td { padding: 1px 3px; line-height: 1.25; }
+          .quotation-print-area[data-density='compact'] .quotation-set > div:first-child { font-size: 0.85em; line-height: 1.25; }
+          }
       `}</style>
 
       {/* ===== ① 表头（issue #7219：企业名 + 收款码右上角；issue #9972：标题 = 企业名 + 单据名） ===== */}
@@ -526,7 +528,7 @@ function SetBlock({
     batchNo ? `布料批次：${batchNo}` : '',
   ]
     .filter((line) => line !== '')
-    .join('\n')
+    .join(' · ')
   // 安装位置（件级，issue #10005）：与屏幕 / 其它单据同一读取口；缺值不印空行。
   const installRoom = installRoomText(item.installRoom)
   // 本单手工（自定义）加工费行（issue #9985）：与屏幕面同一份 `manualFeeRowsOf`；
@@ -540,7 +542,9 @@ function SetBlock({
   const showProcessingFee = combinationFee > 0 && hasPrintField(fields, 'processingFee')
   const showManualFee = manualFeeRows.length > 0 && hasPrintField(fields, 'manualFee')
   const showWash = washLines !== '' && hasPrintField(fields, 'wash')
-  const detailRow = showInstallRoom || showProcessingFee || showManualFee || showWash
+  // 安装位置搬进套标题行（对齐旧系统制式：第N套/共M套 · 安装位置 · 本套金额）；未显示套标题时留在附加信息行
+  const installInDetail = showInstallRoom && !showSetLabel
+  const detailRow = installInDetail || showProcessingFee || showManualFee || showWash
   const colCount = columns.length
   const valueOf = (key: string): React.ReactNode => {
     switch (key) {
@@ -572,11 +576,16 @@ function SetBlock({
   return (
     <div className="quotation-set mb-1">
       {showSetLabel && (
-        <div className="flex items-center justify-between font-semibold text-[0.95em]">
-          <span>
+        <div className="flex items-center justify-between gap-2 font-semibold text-[0.95em]">
+          <span className="whitespace-nowrap">
             第{index + 1}套/共{total}套
           </span>
-          <span>本套金额 {formatAmount(paperLineSubtotal(item))}</span>
+          {showInstallRoom && (
+            <span className="min-w-0 flex-1 truncate text-neutral-600" data-testid={`quotation-set-install-room-${index}`}>
+              安装位置：{installRoom}
+            </span>
+          )}
+          <span className="whitespace-nowrap">本套金额 {formatAmount(paperLineSubtotal(item))}</span>
         </div>
       )}
       <table className="w-full border-collapse" style={{ tableLayout: 'fixed' }}>
@@ -612,7 +621,7 @@ function SetBlock({
           {detailRow && (
             <tr data-testid={`quotation-set-detail-${index}`}>
               <DocTd colSpan={colCount} className="text-[0.9em] text-neutral-700">
-                {showInstallRoom && (
+                {installInDetail && (
                   <span data-testid={`quotation-set-install-room-${index}`}>安装位置：{installRoom}</span>
                 )}
                 {showProcessingFee && (
