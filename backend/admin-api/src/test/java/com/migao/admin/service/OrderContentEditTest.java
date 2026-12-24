@@ -1,4 +1,4 @@
-// case_ids: OR-055, OR-079, OR-080, OR-082, OR-083, OR-084
+// case_ids: OR-055, OR-079, OR-080, OR-082, OR-083, OR-084, OR-085
 
 package com.migao.admin.service;
 
@@ -469,7 +469,7 @@ class OrderContentEditTest {
         assertThat(detail).isNotNull();
         verify(processingOrderMapper, never()).markStatusIfFrom(any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any());
-        verify(stockBatchConsumptionService, never()).reverse(
+        verify(stockBatchConsumptionService, never()).reverseForTermination(
                 eq(TENANT), eq("JG-20261001-0001"), eq("ORD-20261001-0001"), anyString());
     }
 
@@ -530,7 +530,7 @@ class OrderContentEditTest {
         // 保存订单内容本身不再作废加工单：操作员改单后再确认是否截停。
         verify(processingOrderMapper, never()).markStatusIfFrom(any(), any(), eq("generated"), eq("cancelled"),
                 any(), any(), any(), any(), any(), any(), any(), any());
-        verify(stockBatchConsumptionService, never()).reverse(
+        verify(stockBatchConsumptionService, never()).reverseForTermination(
                 eq(TENANT), eq("JG-20261001-0001"), eq("ORD-20261001-0001"), anyString());
         // issue #10463：销量只在发货确认，不在改单时增减；库存占用由标记控制
         verify(productMapper, never()).decreaseSales(eq("prod-1"), any(), any());

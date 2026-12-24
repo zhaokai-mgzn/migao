@@ -1,4 +1,4 @@
-// case_ids: MC-201, MC-238, OR-084
+// case_ids: MC-201, MC-238, OR-084, OR-085
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -471,7 +471,7 @@ class OrderLifecycleServiceTest {
 
         verify(processingOrderMapper).markStatusIfFrom(eq("po-1"), eq(1L), eq("generated"), eq("cancelled"),
                 any(), any(), any(), any(), any(), any(), eq("订单取消，加工单自动作废"), any());
-        verify(batch).reverse(eq(1L), eq("JG-1"), eq("ORD-order-1"), eq("订单取消，加工单自动作废，回补批次库存"));
+        verify(batch).reverseForTermination(eq(1L), eq("JG-1"), eq("ORD-order-1"), eq("订单取消，加工单自动作废，回补批次库存"));
     }
 
     // ─────────────────────────────────────────── 夹具

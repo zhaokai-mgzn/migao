@@ -42,6 +42,7 @@ import { AlertCircle, RefreshCw, Search } from 'lucide-react'
 import { Button, Modal, Pagination, PageHeader, SELECT_CONTROL } from '@/components/ui'
 import { orderApi, remnantApi } from '@/lib/api'
 import { InlineMarkdown } from '@/lib/inline-markdown'
+import RemnantScrapSection from '@/components/production/RemnantScrapSection'
 // 订单行商品身份（颜色 / 门幅）的唯一读取口 —— issue #6882
 import { orderItemSku } from '@/lib/order-item-sku'
 // 候选行摊平（纯函数，可定点判据）—— issue #6883
@@ -154,6 +155,9 @@ export default function RemnantLedgerPage() {
   // 屏上「共 N 块」= 服务端 total，且 `Pagination` 会把「第 X-Y 条 / 共 N 条」一并说清。
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[3])
+
+  // 报废原料（issue #10469）：同一页面第二个分区（组件独立，不新增菜单）
+  const [view, setView] = useState<'remnants' | 'scraps'>('remnants')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -295,6 +299,33 @@ export default function RemnantLedgerPage() {
         }
       />
 
+      <div className="flex shrink-0 items-center gap-2" role="tablist" aria-label="余料台账视图">
+        <Button
+          type="button"
+          role="tab"
+          aria-selected={view === 'remnants'}
+          data-testid="remnant-view-remnants"
+          variant={view === 'remnants' ? 'primary' : 'secondary'}
+          size="sm"
+          onClick={() => setView('remnants')}
+        >
+          余料台账
+        </Button>
+        <Button
+          type="button"
+          role="tab"
+          aria-selected={view === 'scraps'}
+          data-testid="remnant-view-scraps"
+          variant={view === 'scraps' ? 'primary' : 'secondary'}
+          size="sm"
+          onClick={() => setView('scraps')}
+        >
+          报废原料
+        </Button>
+      </div>
+
+      {view === 'remnants' && (
+        <>
       {error && (
         <div
           data-testid="remnant-ledger-load-failed"
@@ -640,6 +671,10 @@ export default function RemnantLedgerPage() {
           />
         </div>
       )}
+        </>
+      )}
+
+      {view === 'scraps' && <RemnantScrapSection />}
 
       {/* 报废确认（issue #6669 第 3 条）：自研 Modal —— 带上下文（哪一块 / 尺寸 / 来源）+ 不可撤销说明 */}
       <Modal

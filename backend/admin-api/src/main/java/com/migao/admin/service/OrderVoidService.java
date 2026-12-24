@@ -136,7 +136,7 @@ public class OrderVoidService {
 
         // 批次库存回补：与既有取消/加工单作废同一条对称回补（幂等，已回补的行跳过）。
         for (ProcessingOrder po : processingOrders) {
-            stockBatchConsumptionService.reverse(tenantId, po.getProcessingOrderNo(),
+            stockBatchConsumptionService.reverseForTermination(tenantId, po.getProcessingOrderNo(),
                     order.getOrderNo(), "订单作废，回补批次库存：" + trimmedReason);
         }
 
