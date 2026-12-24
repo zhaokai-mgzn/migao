@@ -896,7 +896,7 @@
       "symbol": "create",
       "form": "builder",
       "params": "String afterSalesTicketId, String reason, String processingOrderId, ApprovalService.Operator operator",
-      "anchor": "ReworkOrder.builder() .tenantId(ticket.getTenantId()) .reworkNo(nextReworkNo())"
+      "anchor": "ReworkOrder.builder() .tenantId(ticket.getTenantId()) .reworkNo(nextReworkNo(ticket.getTenantId()))"
     },
     {
       "table": "rework_orders",
@@ -904,7 +904,7 @@
       "symbol": "createWorkerRework",
       "form": "builder",
       "params": "Long tenantId, String orderId, String processingOrderId, String operationId, String operationName, java.math.BigDecimal qty, String reason, String workerId, String workerName, String workLogId, String orderItemId, String setId, String setNo, String positionName",
-      "anchor": "ReworkOrder.builder() .tenantId(tenantId) .reworkNo(nextReworkNo()) .sou"
+      "anchor": "ReworkOrder.builder() .tenantId(tenantId) .reworkNo(nextReworkNo(tenantId)) .sou"
     },
     {
       "table": "roles",
@@ -936,7 +936,7 @@
       "symbol": "transfer",
       "form": "builder",
       "params": "StockTransferRequest request, Long tenantId",
-      "anchor": "StockTransfer.builder() .tenantId(tenantId) .transferNo(nextTransferNo())"
+      "anchor": "StockTransfer.builder() .tenantId(tenantId) .transferNo(nextTransferNo(tenantId))"
     },
     {
       "table": "stocktakes",
@@ -960,7 +960,7 @@
       "symbol": "open",
       "form": "builder",
       "params": "Long warehouseId, String note, ApprovalService.Operator operator",
-      "anchor": "Stocktake.builder() .tenantId(warehouse.getTenantId()) .stocktakeNo(nextStocktakeNo())"
+      "anchor": "Stocktake.builder() .tenantId(warehouse.getTenantId()) .stocktakeNo(nextStocktakeNo(warehouse.getTenantId()))"
     },
     {
       "table": "supplier_payments",
