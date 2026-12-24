@@ -5339,7 +5339,7 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
-- id: OR-084
+  - id: OR-084
     legacy_id: ""
     title: "#10465 订单收款方式闭环（客户档案默认带出/建单可录/确认收款继承并锁定）+ 交付日期默认 7 天/可清空/界面改名"
     domains:
@@ -5373,6 +5373,7 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderFeeSupportTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleServiceTest.java"
         - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
         - "frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx"
         - "frontend/admin-web/tests/unit/lib/order-urgency.test.ts"

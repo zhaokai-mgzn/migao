@@ -1,5 +1,6 @@
 import request from './request'
 import { orderStockPreviewApi } from './order-stock-preview-api'
+import { financeReconciliationApi } from './finance-reconciliation-api'
 import type { KfSessionStatus } from './kf-session-status'
 import {
   buildProductPayload,
@@ -2208,36 +2209,9 @@ export const financeApi = {
   // 手动登记收支
   createTransaction: (data: FinanceTransactionFormData) =>
     request.post<ApiResponse<FinanceTransaction>>('/api/admin/finance/transactions', data),
-
-  // 应收对账（订单维度；#10465 补制单人 / 收款方式筛选）
-  getReconciliation: (params?: {
-    page?: number
-    size?: number
-    startDate?: string
-    endDate?: string
-    keyword?: string
-    creator?: string
-    paymentMethod?: string
-  }) =>
-    request.get<ApiResponse<PageResponse<ReceivableReconciliationItem>>>('/api/admin/finance/reconciliation', { params }),
-
-  // 应收对账导出（#10465）：与列表同筛选，全量不分页
-  exportReconciliation: (params?: {
-    startDate?: string
-    endDate?: string
-    keyword?: string
-    creator?: string
-    paymentMethod?: string
-  }) =>
-    request.get<Blob>('/api/admin/finance/reconciliation/export', { params, responseType: 'blob' }),
-
-  // 应收对账后批量确认收款（#10465）：逐单独立事务，返回成功 / 失败明细
-  confirmReconciliationPayments: (orderIds: string[]) =>
-    request.post<ApiResponse<{
-      successCount: number
-      failedCount: number
-      failures: Array<{ orderId: string; orderNo?: string | null; reason: string }>
-    }>>('/api/admin/finance/reconciliation/confirm-payments', { orderIds }),
+  getReconciliation: financeReconciliationApi.getReconciliation,
+  exportReconciliation: financeReconciliationApi.exportReconciliation,
+  confirmReconciliationPayments: financeReconciliationApi.confirmReconciliationPayments,
 }
 
 const api = {

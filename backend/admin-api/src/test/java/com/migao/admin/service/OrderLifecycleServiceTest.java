@@ -1,4 +1,4 @@
-// case_ids: MC-201, MC-238
+// case_ids: MC-201, MC-238, OR-084
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -174,7 +174,8 @@ class OrderLifecycleServiceTest {
         lifecycle.confirmPayment("order-b");
         verify(orderStockService).reserveStockIfNeeded("order-b");
         verify(orderStockService, never()).deductStockAndIncreaseSales(any());
-        verify(orderFeeSupport).recordFinanceTransaction(any(), eq("income"), eq("订单确认收款"));
+        verify(orderFeeSupport).recordIncomeFinanceTransaction(any(), eq(new BigDecimal("600.00")),
+                eq("income"), eq("订单确认收款"));
 
         // ③ 状态流转（confirmed → producing）：原子 CAS 落库
         when(orderMapper.selectById("order-c")).thenReturn(order("order-c", OrderStatusTransitions.CONFIRMED));

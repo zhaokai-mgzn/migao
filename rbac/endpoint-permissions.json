@@ -804,6 +804,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/finance/reconciliation/export": [
+      {
+        "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/finance/summary": [
       {
         "controller": "com/migao/admin/controller/FinanceController.java",
@@ -2670,6 +2679,15 @@
       }
     ],
     "POST /api/admin/finance/receipts/{}/allocations": [
+      {
+        "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/reconciliation/confirm-payments": [
       {
         "controller": "com/migao/admin/controller/FinanceController.java",
         "class": "finance:view",
