@@ -3426,14 +3426,14 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("发货：pending / cancelled 状态不可发货（与 PUT /logistics 同一状态前置）")
+    @DisplayName("发货：cancelled 等终态不可发货（pending 自 issue #10458 起可发货）")
     void shipRejectsWrongOrderStatus() {
-        testOrder.setStatus("pending");
+        testOrder.setStatus("cancelled");
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
 
         assertThatThrownBy(() -> orderLifecycleService.shipWithLogistics("order-001", "SF1", "顺丰"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("仅已确认/生产中/已发货");
+                .hasMessageContaining("不可发货");
     }
 
     // ================================================================

@@ -190,6 +190,41 @@ class OrderLifecycleServiceTest {
     }
 
     @Test
+    @DisplayName("🔴 待付款可发货（issue #10458）：pending 经物流发货流转 shipped 并补扣库存/销量")
+    void unpaidPendingOrderCanShipAndDeductsStock() {
+        when(orderMapper.selectById("order-pending"))
+                .thenReturn(order("order-pending", OrderStatusTransitions.PENDING));
+        when(orderMapper.update(isNull(), any(Wrapper.class))).thenReturn(1);
+        when(orderItemMapper.selectList(any())).thenReturn(List.of());
+        when(orderLogisticsMapper.updateShippingDetails(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(1);
+
+        OrderService.OrderShipmentOutcome outcome = lifecycle.shipWithLogistics(
+                "order-pending", "SF-PENDING", "顺丰");
+
+        assertThat(outcome.transitioned()).isTrue();
+        assertThat(outcome.result()).containsEntry("status", OrderStatusTransitions.SHIPPED);
+        verify(orderStockService).deductStockAndIncreaseSales("order-pending");
+    }
+
+    @Test
+    @DisplayName("已打包订单也能经商家/物流路流转 shipped（修掉 SHIPPABLE_FROM 含 packed 但未流转的断点）")
+    void packedOrderTransitionsToShipped() {
+        when(orderMapper.selectById("order-packed"))
+                .thenReturn(order("order-packed", OrderStatusTransitions.PACKED));
+        when(orderMapper.update(isNull(), any(Wrapper.class))).thenReturn(1);
+        when(orderItemMapper.selectList(any())).thenReturn(List.of());
+        when(orderLogisticsMapper.updateShippingDetails(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(1);
+
+        OrderService.OrderShipmentOutcome outcome = lifecycle.shipWithLogistics(
+                "order-packed", "SF-PACKED", "顺丰");
+
+        assertThat(outcome.transitioned()).isTrue();
+        verify(orderStockService, never()).deductStockAndIncreaseSales("order-packed");
+    }
+
+    @Test
     @DisplayName("直测：发货两个重载都返回「结果快照 + 本次是否真的流转」的显式标志（调用方据此决定建不建发货单）")
     void shippingOutcomeIsExplicitOnBothOverloads() {
         when(orderMapper.update(isNull(), any(Wrapper.class))).thenReturn(1);

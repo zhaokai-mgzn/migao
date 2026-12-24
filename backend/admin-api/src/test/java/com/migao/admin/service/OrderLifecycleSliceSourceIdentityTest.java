@@ -84,7 +84,27 @@ class OrderLifecycleSliceSourceIdentityTest {
                 "cancelOrder(id, null);", "cancelOrder(id, null, orderSharedParts);"));
         QUALIFICATIONS.put("shipWithLogistics(String orderId, String trackingNo, String logisticsCompany,",
                 Map.of("new OrderShipmentOutcome(result, transitioned);",
-                        "new OrderService.OrderShipmentOutcome(result, transitioned);"));
+                        "new OrderService.OrderShipmentOutcome(result, transitioned);",
+                        // issue #10458：状态话术改为从 SHIPPABLE_FROM 现取（pending 也可发货）。
+                        "            throw BusinessException.validationError(\"仅已确认/生产中/已发货状态可发货，当前状态: \" + status);",
+                        "            throw BusinessException.validationError(String.format(\n"
+                                + "                    \"当前状态（%s）不可发货：仅 %s 可发货\",\n"
+                                + "                    OrderStatusTransitions.label(status),\n"
+                                + "                    OrderShipmentService.SHIPPABLE_FROM.stream()\n"
+                                + "                            .map(OrderStatusTransitions::label).toList()));"));
+        // issue #10458：pending 未付款也可发货；packed 也应能经物流路流转。两处行为变更具名登记。
+        QUALIFICATIONS.put("boolean shipOrderIfApplicable(",
+                Map.of("        if (OrderStatusTransitions.CONFIRMED.equals(currentStatus) || OrderStatusTransitions.PRODUCING.equals(currentStatus)) {",
+                        "        if (OrderShipmentService.SHIPPABLE_FROM.contains(currentStatus)) {",
+                        "            assertProcessingCompletedBeforeShip(order);\n"
+                                + "            int rows = transitionStatusAtomic(orderId, currentStatus, OrderStatusTransitions.SHIPPED, null);",
+                        "            assertProcessingCompletedBeforeShip(order);\n"
+                                + "            // issue #10458：未付款也可发货（pending 从未扣过库存/销量，发货时补扣一次）；\n"
+                                + "            // packed 只是状态里程碑，不能因为此前只认 confirmed/producing 而永远发不出去。\n"
+                                + "            if (OrderStatusTransitions.PENDING.equals(currentStatus)) {\n"
+                                + "                orderStockService.deductStockAndIncreaseSales(orderId);\n"
+                                + "            }\n"
+                                + "            int rows = transitionStatusAtomic(orderId, currentStatus, OrderStatusTransitions.SHIPPED, null);"));
         // issue #10027：退款前必须先消费一条管理员审批（破坏性动作的第二道闸）。
         // 这是**行为变更**，不是搬运改写 ⇒ 具名登记旧行 ← 新块；方法体其余部分仍逐字节相同。
         QUALIFICATIONS.put("void refundOrder(", Map.of(

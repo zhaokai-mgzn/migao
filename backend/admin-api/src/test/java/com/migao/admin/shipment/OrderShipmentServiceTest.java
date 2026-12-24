@@ -102,6 +102,8 @@ class OrderShipmentServiceTest {
     @Mock private com.migao.admin.service.FinishedGoodsService finishedGoodsService;
     /** 新出库判定（issue #10071）：全部成品件已打包入库 ⇒ 可发货。 */
     @Mock private com.migao.admin.service.FinishedGoodsReadinessService finishedGoodsReadinessService;
+    /** 未付款发货（issue #10458）：pending 订单发货时补扣库存/销量（后续阶段迁到建单占用）。 */
+    @Mock private com.migao.admin.service.OrderStockService orderStockService;
 
     @InjectMocks private OrderShipmentService service;
 
@@ -405,6 +407,26 @@ class OrderShipmentServiceTest {
         assertThat(saved.getShippedByWorkerName()).isEqualTo(WORKER_NAME);
     }
 
+    @Test
+    @DisplayName("🔴 待付款订单成品在库也可发货（issue #10458）：pending → shipped，且补扣库存/销量一次")
+    void shipPendingOrderDeductsStockOnce() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "orderStockService", orderStockService);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("pending"));
+        givenOrderItems(plainItem());
+        when(orderShipmentMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> result = service.ship(ORDER_ID, shipBody(), TENANT, KEY, worker());
+
+        assertThat(result.get("status")).isEqualTo(OrderStatusTransitions.SHIPPED);
+        // 方法本身是包内实现点（外部包不可直接调用），这里按调用记录核对「补扣了一次」
+        assertThat(org.mockito.Mockito.mockingDetails(orderStockService).getInvocations())
+                .anySatisfy(invocation -> {
+                    assertThat(invocation.getMethod().getName()).isEqualTo("deductStockAndIncreaseSales");
+                    assertThat(invocation.getArguments()).containsExactly(ORDER_ID);
+                });
+        verify(finishedGoodsService).issueOnShip(any(Order.class), eq(TENANT), anyString());
+    }
+
     // ══════════════════════════════════════════════════════════════════════════
     // ④ 加工单守卫（issue #3340）**不许被绕过** + 守卫在写之前
     // ══════════════════════════════════════════════════════════════════════════
@@ -601,6 +623,25 @@ class OrderShipmentServiceTest {
         assertThat(captor.getValue().getShippedByWorkerName()).isEqualTo(WORKER_NAME);
         assertThat(captor.getValue().getPackedByWorkerName())
                 .as("快速出库同样补记打包留痕（物理上货必然已经打包过）").isEqualTo(WORKER_NAME);
+    }
+
+    @Test
+    @DisplayName("🔴 待付款订单成品在库也可整单出库（issue #10458），且补扣库存/销量一次")
+    void completeOutboundPendingOrderDeductsStockOnce() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "orderStockService", orderStockService);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("pending"));
+        givenOrderItems(plainItem());
+        when(orderShipmentMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> result = service.completeOutbound(ORDER_ID, TENANT, KEY, worker());
+
+        assertThat(result.get("status")).isEqualTo("shipped");
+        assertThat(org.mockito.Mockito.mockingDetails(orderStockService).getInvocations())
+                .anySatisfy(invocation -> {
+                    assertThat(invocation.getMethod().getName()).isEqualTo("deductStockAndIncreaseSales");
+                    assertThat(invocation.getArguments()).containsExactly(ORDER_ID);
+                });
+        verify(finishedGoodsService).issueOnShip(any(Order.class), eq(TENANT), eq(WORKER_NAME));
     }
 
     @Test

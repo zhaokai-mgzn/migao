@@ -315,7 +315,7 @@ class OrderLifecycleSliceSnapshotTest {
                 return "CASE " + index + " shipWithLogistics(bad method)";
             }
             case 14 -> {
-                // 发货：待付款不可发货
+                // 发货：待付款可发货（issue #10458；未付款不再由收款动作卡住出库）
                 currentOrder = order(orderId, OrderStatusTransitions.PENDING, "900.00", "900.00");
                 lifecycle().shipWithLogistics(orderId, "SF1", "顺丰");
                 return "CASE " + index + " shipWithLogistics(pending)";
