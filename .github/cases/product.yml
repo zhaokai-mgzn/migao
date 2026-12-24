@@ -1617,6 +1617,7 @@ cases:
     data_checks:
       - "建单只写单据+明细（含货号/颜色/门幅快照），状态 draft；receiveStock / stock_ledger 写入 / 批次台账**均不得**被调用"
       - "🔴 2026-11-06（用户裁定「生意管家菜单调整」）：组名由「仓储与物料」正名为「仓储/物料」（key 仍 `inventory-center`）、「交易管理」+「基础资料」合并为「订单/商品」、新增「财务」、「质量」→「质量管理」；入库单由「供应链」**移回本组并排第一**、供应商移入供应链。本用例判据随之更新（三源同构判据不变）。"
+      - "🔴 2026-12-24 追加（issue #10468）：建单明细 `items[].batchNo` 可空 —— 填了（旧 ERP 批次号，格式不限）⇒ 原样落 `inbound_order_items.batch_no`（建单即过账时由 post 优先使用，不生成 PC 号）；留空 ⇒ 过账时按 `PC-yyyyMMdd-NNNN` 默认生成。校验：最多 32 字符；同一张单的多行不得重复（校验阶段显式拒绝、零写入）。"
     skip_reason: "[backend-contract] 入库单是后台/仓储单据流（无生意管家工具面，AI 侧未接）⇒ 由 admin-api 单测与 admin-web 组件测覆盖，不进入 agent-eval 冒烟"
     merge_log: "2026-09-23 新增（issue #5034，V111）：商品布料入库单 —— 批次号自动生成 + 自动加库存 + 移动加权平均成本 + 左侧菜单入口 ｜ 2026-09-24（issue #5148 用例库同步）：**整格改判** —— 本条仍写「数量 ≥1 整数 / 按米入库暂不支持小数米」，而 #5063（V115，已合入 94aacbc46）已把入库数量放宽到 **1 位小数**（超 1 位小数由服务端显式拒绝）⇒ 陈旧真值源订正为现状口径。**判据一格不放宽**：被拒的仍是 0 / 负数 / 超 1 位小数 / 非正单价 / 串 SKU。"
     traces:
@@ -1645,8 +1646,9 @@ cases:
       - tool: direct_reply
     data_checks:
       - "过账一次性完成四件事：批次号 PC-yyyyMMdd-NNNN 回写明细行、receiveStock 加库存、stock_ledger_entries 记 reason=inbound 且 before/after 与成本快照齐备、stock_batches 记批次（带 dye_lot）；状态转 posted 并留痕操作人"
+      - "🔴 2026-12-24 追加（issue #10468，可修改批次号）：明细行带 `batchNo`（旧 ERP 批次号，格式不限）⇒ 过账**原样**落 `stock_batches.batch_no`、回写明细行并作为 receiveStock 的 latest_batch_no（不生成 PC 号）；留空 ⇒ 仍按 PC-yyyyMMdd-NNNN 默认生成。该号同租户唯一：已被占用时显式 409（不静默换号、不加库存、不回写行）。旧 `legacy_batch_no` 字段与「仅期初建账可填」校验保留。"
     skip_reason: "[backend-contract] 入库单是后台/仓储单据流（无生意管家工具面，AI 侧未接）⇒ 由 admin-api 单测与 admin-web 组件测覆盖，不进入 agent-eval 冒烟"
-    merge_log: "2026-09-23 新增（issue #5034，V111）：商品布料入库单 —— 批次号自动生成 + 自动加库存 + 移动加权平均成本 + 左侧菜单入口"
+    merge_log: "2026-09-23 新增（issue #5034，V111）：商品布料入库单 —— 批次号自动生成 + 自动加库存 + 移动加权平均成本 + 左侧菜单入口 ｜ 2026-12-24（issue #10468，用户逐字「新增入库单时默认生成一个批次号，但同时也要允许修改，这样就能支持新老两种批次号了」）：批次号改为可空自定义 —— 留空默认生成、填了原样使用；新增预生成端点 GET /api/admin/inbound-orders/next-batch-nos（只预检不占号）；占用冲突 409 不静默换号；同单多行不得重复。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/InboundOrderServiceTest.java"

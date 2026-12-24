@@ -3933,6 +3933,11 @@ export interface InboundOrderItemInput {
   unitCost?: number | null
   dyeLot?: string | null
   /**
+   * 批次号（可空；issue #10468）：留空 ⇒ 服务端默认生成 `PC-yyyyMMdd-NNNN`；
+   * 填了 ⇒ 该行直接使用本值（可填旧 ERP 批次号），最多 32 字符、租户内唯一。
+   */
+  batchNo?: string | null
+  /**
    * 旧系统批次号（可空；V118 / issue #5153）—— **只在期初建账（`source: 'opening'`）时可填**，
    * 采购收货填了会被服务端拒绝（系统批次号与旧系统批次号不得互相冒充）。
    */

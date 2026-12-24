@@ -1036,6 +1036,7 @@ export const stockLedgerApi = {
 //   POST   /api/admin/inbound-orders            建单（草稿，不动库存）
 //   GET    /api/admin/inbound-orders/{id}       详情（id 可为 UUID/单号/前缀）
 //   PATCH  /api/admin/inbound-orders/{id}       动作：post 过账 / cancel 作废
+//   GET    /api/admin/inbound-orders/next-batch-nos  预生成默认批次号（count）
 //   GET    /api/admin/inbound-orders/batches    批次查询（skuId/dyeLot/inboundNo/legacyBatchNo）
 //   GET    /api/admin/inbound-orders/opening-template  期初建账模板（.xlsx）
 //   POST   /api/admin/inbound-orders/opening-import    期初建账 Excel 批量导入（V118 / issue #5153）
@@ -1048,6 +1049,10 @@ export const inboundOrderApi = {
 
   create: (data: InboundOrderCreateParams) =>
     request.post<ApiResponse<InboundOrder>>('/api/admin/inbound-orders', data),
+
+  // 预生成批次号（issue #10468）：新增入库单页的默认批次号（默认生成、可修改成旧 ERP 批次号）
+  nextBatchNos: (count = 1) =>
+    request.get<ApiResponse<string[]>>('/api/admin/inbound-orders/next-batch-nos', { params: { count } }),
 
   // 过账：服务端自动生成批次号 + 加库存 + 落台账 + 按移动加权平均算成本（幂等闸：仅草稿可过账）
   post: (id: string) =>

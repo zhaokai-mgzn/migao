@@ -112,7 +112,7 @@ public class InboundOrderResponse {
 
         private BigDecimal amount;
 
-        /** 批次号（**过账后才有**；草稿为 null） */
+        /** 批次号（建单时填的自定义号或过账时生成；工人拍照草稿为 null） */
         private String batchNo;
 
         /**
