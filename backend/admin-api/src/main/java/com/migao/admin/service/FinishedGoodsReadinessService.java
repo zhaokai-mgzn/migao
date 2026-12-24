@@ -81,14 +81,14 @@ public class FinishedGoodsReadinessService {
      */
     private boolean allOptionPiecesInStock(Order order, Long tenantId,
                                            List<FinishedGoodsStock> rows) {
-        if (tokenMapper == null || rows == null || rows.isEmpty()) {
-            return rows != null;
+        if (tokenMapper == null) {
+            return true;
         }
         List<ProcessingSetPartToken> tokens = tokenMapper.selectByOrderId(tenantId, order.getId());
         if (tokens == null || tokens.isEmpty()) {
             return true;
         }
-        Set<String> inStockTokenIds = rows.stream()
+        Set<String> inStockTokenIds = rows == null ? Set.of() : rows.stream()
                 .filter(Objects::nonNull)
                 .map(FinishedGoodsStock::getPartTokenId)
                 .filter(Objects::nonNull)
@@ -115,8 +115,11 @@ public class FinishedGoodsReadinessService {
                 .map(OrderItem::getId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+        // V260 / issue #10438：专属件与成品帘共用 order_item_id，但专属件在库不代表成品帘在库
+        // （#10480：只有余料带回/绑带在库时曾被误算成商品行已入库）⇒ 商品行只认 part 在库行。
         Set<String> inStockItemIds = rows.stream()
                 .filter(Objects::nonNull)
+                .filter(row -> !FinishedGoodsStock.PIECE_OPTION.equals(row.getPieceKind()))
                 .map(FinishedGoodsStock::getOrderItemId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());

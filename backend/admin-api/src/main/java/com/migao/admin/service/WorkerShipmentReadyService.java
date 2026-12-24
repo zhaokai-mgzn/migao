@@ -7,19 +7,23 @@ import com.migao.admin.entity.FinishedGoodsStock;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.ProcessingOrderSet;
+import com.migao.admin.entity.ProcessingSetPartToken;
 import com.migao.admin.mapper.FinishedGoodsStockMapper;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ProcessingOrderSetMapper;
+import com.migao.admin.mapper.ProcessingSetPartTokenMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 工人端发货页的「全部套都完工」待发货列表（issue #7761）—— <b>只读聚合面</b>。
@@ -97,6 +101,13 @@ public class WorkerShipmentReadyService {
      * 即使工序没有全部报满 / 加工单尚未 completed。
      */
     private final FinishedGoodsReadinessService finishedGoodsReadinessService;
+
+    /**
+     * 专属件码（V260 / issue #10438；#10480）：出库详情的套数摘要要按本套应有专属件核对在库。
+     * 字段注入 + required=false（构造签名被既有测试直接装配；未接线时退化为只看在库行）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProcessingSetPartTokenMapper tokenMapper;
 
     /**
      * 待出库单列表（issue #10071：本单全部成品件已打包入库 ⇒ 可出库；订单内多套仍按**订单粒度**一行）。
@@ -188,10 +199,12 @@ public class WorkerShipmentReadyService {
                 .getOrDefault(orderId, List.of());
         List<OrderItem> orderItems = loadOrderItemsByOrder(List.of(orderId), tenantId)
                 .getOrDefault(orderId, List.of());
+        Map<String, List<ProcessingSetPartToken>> optionTokensByItem =
+                loadOptionTokensByItem(tenantId, orderId);
         Map<String, Object> row = rowView(order, sets, orderItems, stockRows);
         row.put("completed_sets", sets.get("completed_sets"));
         row.put("all_pieces_in_stock", allPiecesInStockForOutbound(order, stockRows, tenantId));
-        row.put("order_sets", orderSetsOf(tenantId, sets, orderItems, stockRows));
+        row.put("order_sets", orderSetsOf(tenantId, sets, orderItems, stockRows, optionTokensByItem));
         return row;
     }
 
@@ -201,7 +214,8 @@ public class WorkerShipmentReadyService {
      */
     private List<Map<String, Object>> orderSetsOf(Long tenantId, Map<String, Object> sets,
                                                   List<OrderItem> orderItems,
-                                                  List<FinishedGoodsStock> stockRows) {
+                                                  List<FinishedGoodsStock> stockRows,
+                                                  Map<String, List<ProcessingSetPartToken>> optionTokensByItem) {
         Map<String, OrderItem> itemById = new LinkedHashMap<>();
         if (orderItems != null) {
             for (OrderItem item : orderItems) {
@@ -220,6 +234,8 @@ public class WorkerShipmentReadyService {
                 }
             }
         }
+        Map<String, List<ProcessingSetPartToken>> expectedByItem = optionTokensByItem == null
+                ? Map.of() : optionTokensByItem;
         List<Map<String, Object>> out = new ArrayList<>();
         Object processingOrderId = sets == null ? null : sets.get("processing_order_id");
         List<ProcessingOrderSet> setRows = processingOrderId == null ? List.of()
@@ -244,18 +260,12 @@ public class WorkerShipmentReadyService {
                         if (item == null && (stocks == null || stocks.isEmpty())) {
                             continue;
                         }
-                        if (stocks == null || stocks.isEmpty()) {
+                        List<Map<String, Object>> itemProducts = new ArrayList<>();
+                        boolean complete = addItemProducts(itemProducts, itemId, item, stocks,
+                                expectedByItem.getOrDefault(itemId, List.of()));
+                        products.addAll(itemProducts);
+                        if (!complete) {
                             allInStock = false;
-                            products.add(productSummary(itemId, item, null));
-                            continue;
-                        }
-                        if (!hasPartStock(stocks)) {
-                            // 只有专属件在库、成品帘还没入库 ⇒ 这一套不能标「已入库」
-                            allInStock = false;
-                            products.add(productSummary(itemId, item, null));
-                        }
-                        for (FinishedGoodsStock stock : stocks) {
-                            products.add(productSummary(itemId, item, stock));
                         }
                     }
                 }
@@ -275,26 +285,87 @@ public class WorkerShipmentReadyService {
                     continue;
                 }
                 List<FinishedGoodsStock> stocks = stocksByItem.get(item.getId());
+                List<Map<String, Object>> itemProducts = new ArrayList<>();
+                boolean complete = addItemProducts(itemProducts, item.getId(), item, stocks,
+                        expectedByItem.getOrDefault(item.getId(), List.of()));
                 Map<String, Object> one = new LinkedHashMap<>();
                 one.put("set_no", null);
                 one.put("set_index", index++);
-                if (stocks == null || stocks.isEmpty()) {
-                    one.put("products", List.of(productSummary(item.getId(), item, null)));
-                    one.put("all_in_stock", false);
-                } else {
-                    boolean complete = hasPartStock(stocks);
-                    one.put("products", complete
-                            ? stocks.stream().map(stock -> productSummary(item.getId(), item, stock)).toList()
-                            : java.util.stream.Stream.concat(
-                                    java.util.stream.Stream.of(productSummary(item.getId(), item, null)),
-                                    stocks.stream().map(stock -> productSummary(item.getId(), item, stock)))
-                            .toList());
-                    one.put("all_in_stock", complete);
-                }
+                one.put("products", itemProducts);
+                one.put("all_in_stock", !itemProducts.isEmpty() && complete);
                 out.add(one);
             }
         }
         return out;
+    }
+
+    /**
+     * 一个订单行（一套里的一个部位）的成品摘要：成品帘（part）+ 该行应有的专属件
+     * （余料带回 / 绑带…，V260 / issue #10438）。缺失的件也列出（in_stock=false），
+     * 有任一件不在库 ⇒ 返回 false（#10480：此前只看当前在库行，余料带回 / 绑带未入库也标「已入库」）。
+     */
+    private static boolean addItemProducts(List<Map<String, Object>> products, String itemId,
+                                           OrderItem item, List<FinishedGoodsStock> stocks,
+                                           List<ProcessingSetPartToken> expectedOptions) {
+        boolean complete = true;
+        if (!hasPartStock(stocks)) {
+            // 只有专属件在库、成品帘还没入库 ⇒ 这一套不能标「已入库」
+            products.add(productSummary(itemId, item, null));
+            complete = false;
+        }
+        Set<String> inStockTokenIds = new HashSet<>();
+        if (stocks != null) {
+            for (FinishedGoodsStock stock : stocks) {
+                if (stock != null && stock.getPartTokenId() != null) {
+                    inStockTokenIds.add(stock.getPartTokenId());
+                }
+            }
+        }
+        if (expectedOptions != null) {
+            for (ProcessingSetPartToken option : expectedOptions) {
+                if (option != null && !inStockTokenIds.contains(option.getId())) {
+                    products.add(missingOptionSummary(option));
+                    complete = false;
+                }
+            }
+        }
+        if (stocks != null) {
+            for (FinishedGoodsStock stock : stocks) {
+                products.add(productSummary(itemId, item, stock));
+            }
+        }
+        return complete;
+    }
+
+    /** 应有但尚未入库的专属件（套数摘要里也要看得见，不静默消失）。 */
+    private static Map<String, Object> missingOptionSummary(ProcessingSetPartToken option) {
+        Map<String, Object> product = new LinkedHashMap<>();
+        product.put("order_item_id", option.getOrderItemId());
+        product.put("product_name", option.getOptionName());
+        product.put("curtain_type", null);
+        product.put("piece_kind", FinishedGoodsStock.PIECE_OPTION);
+        product.put("option_name", option.getOptionName());
+        product.put("in_stock", false);
+        product.put("inbound_no", null);
+        product.put("bin_code", null);
+        return product;
+    }
+
+    /** 本单当前活跃专属件码按订单行分组（V260 / issue #10438）；映射器未装配 / 无码 ⇒ 空表。 */
+    private Map<String, List<ProcessingSetPartToken>> loadOptionTokensByItem(Long tenantId, String orderId) {
+        Map<String, List<ProcessingSetPartToken>> grouped = new LinkedHashMap<>();
+        if (tokenMapper == null) {
+            return grouped;
+        }
+        List<ProcessingSetPartToken> rows = tokenMapper.selectByOrderId(tenantId, orderId);
+        if (rows != null) {
+            for (ProcessingSetPartToken row : rows) {
+                if (row != null && row.isOptionPiece() && row.getOrderItemId() != null) {
+                    grouped.computeIfAbsent(row.getOrderItemId(), key -> new ArrayList<>()).add(row);
+                }
+            }
+        }
+        return grouped;
     }
 
     private static boolean hasPartStock(List<FinishedGoodsStock> stocks) {

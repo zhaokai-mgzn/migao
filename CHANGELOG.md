@@ -1,5 +1,11 @@
 # 变更日志
 
+### 成品出库就绪不再把余料带回/绑带在库行误算作成品帘在库（2026-12-24，issue #10480）
+
+- 成品出库就绪判定只把 `piece_kind=part` 的在库行算作成品帘；余料带回 / 绑带的在库行只满足自身，不能顶替成品帘 ⇒ 只有专属件在库时整单不再被误判为可出库。
+- 工人端出库详情的套数摘要按本套应有的专属件码逐件核对；成品帘已入库但余料带回 / 绑带未入库时，该套显示未完成并列出缺失专属件。
+- 判据：`FinishedGoodsReadinessServiceTest#optionPieceStockDoesNotCountAsCurtainPiece`、`WorkerShipmentReadyServiceTest#outboundViewSetSummaryRequiresOptionPiecesInStock`。
+
 ### 所有业务单号缩短为「日期 + 当日序号」（2026-12-24，issue #10466）
 
 - 用户反馈单号太长、界面和纸面上看不便。日期保留、只压缩长度：订单号由 17 位纯数字改为 `yyMMdd-NNNN`（如 `261224-0042`，11 位）；加工单 / 批次 / 入库 / 出库 / 采购 / 付款 / 售后 / 财务流水 / 返工 / 调拨 / 盘点 / 发货单统一为 `前缀-yyMMdd-NNN`（3 位当日序号，超 999 自然变 4 位，如 `JG-261224-001`、`PC-261224-001`）。
