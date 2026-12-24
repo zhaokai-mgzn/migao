@@ -239,7 +239,7 @@ export default function StatementReconciliationPanel() {
             <table className="w-full text-sm">
               <thead><tr className="border-b border-neutral-200 text-left text-neutral-500">
                 {['交易时间', '交易号', '金额', '付款人', '付款账号', '摘要', '提示'].map((h) => <th key={h} className="whitespace-nowrap p-2">{h}</th>)}
-                <th className="p-2" />
+                <th className="whitespace-nowrap p-2" />
               </tr></thead>
               <tbody>
                 {rows.map((row) => (
@@ -314,7 +314,7 @@ export default function StatementReconciliationPanel() {
                           {(line.candidates ?? []).map((c) => (
                             <div key={c.orderId} className="mt-1">
                               <button type="button" disabled={matching} onClick={() => void handleManualMatch(line.id, c.orderId)} className="text-left text-xs text-primary-600 hover:underline">{c.orderNo} · {c.customerName} · {money(c.amount)}</button>
-                              <div className="text-[11px] text-neutral-400">{c.reasons.join('、')}</div>
+                              <div className="text-xs text-neutral-400">{c.reasons.join('、')}</div>
                             </div>
                           ))}
                         </div>
@@ -366,15 +366,15 @@ export default function StatementReconciliationPanel() {
         </div>
       )}
 
-      <Modal open={finalOpen} onClose={() => setFinalOpen(false)} title="最终核对（确认后才会落库并更新订单状态）" width={760}
+      <Modal open={finalOpen} onClose={() => setFinalOpen(false)} title="最终核对（确认后才会保存并更新订单状态）" width={760}
         footer={<div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setFinalOpen(false)}>返回修改</Button>
-          <Button onClick={() => void handleFinalize()} loading={finalizing} data-testid="statement-finalize">确认对账并落库</Button>
+          <Button onClick={() => void handleFinalize()} loading={finalizing} data-testid="statement-finalize">确认对账并保存</Button>
         </div>}>
         <div className="space-y-3 text-sm">
-          <p className="rounded bg-amber-50 p-3 text-amber-800">自动匹配/人工匹配目前只是建议，订单状态尚未改变。请检查下面的流水与订单；点击「确认对账并落库」后才会写入正式对账，并对勾选的订单确认收款、更新为已收款。</p>
+          <p className="rounded bg-amber-50 p-3 text-amber-800">自动匹配/人工匹配目前只是建议，订单状态尚未改变。请检查下面的流水与订单；点击「确认对账并保存」后才会写入正式对账，并对勾选的订单确认收款、更新为已收款。</p>
           <p>本次将确认 <b>{selectedLines.length}</b> 条流水，关联 <b>{selectedLines.length}</b> 张订单，其中勾选确认收款 <b>{selectedLines.filter((l) => confirmPayment[l.id] ?? true).length}</b> 张。</p>
-          <div className="max-h-[360px] overflow-y-auto rounded border border-neutral-200">
+          <div className="max-h-[360px] overflow-auto rounded border border-neutral-200">
             <table className="w-full text-sm">
               <thead><tr className="border-b border-neutral-200 bg-neutral-50 text-left">
                 {['流水', '金额', '匹配订单', '确认收款并改状态'].map((h) => <th key={h} className="whitespace-nowrap p-2">{h}</th>)}

@@ -105,7 +105,7 @@ export default function CustomerPaymentIdentitiesCard({ customerId }: { customer
                 <span className="font-medium">{it.payerName}</span>
                 <span className="ml-2 text-xs text-neutral-500">{CHANNEL_LABEL[it.channel] ?? it.channel}</span>
                 {it.accountTail && <span className="ml-2 text-xs text-neutral-500">尾号 {it.accountTail}</span>}
-                <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">{SOURCE_LABEL[it.source] ?? it.source}</span>
+                <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500">{SOURCE_LABEL[it.source] ?? it.source}</span>
                 {it.note && <div className="text-xs text-neutral-400">{it.note}</div>}
               </div>
               <button type="button" disabled={deletingId === it.id} onClick={() => void handleDelete(it.id)}
