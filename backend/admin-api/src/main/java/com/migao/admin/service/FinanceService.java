@@ -360,7 +360,7 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
         List<Order> orders = orderMapper.selectList(wrapper);
 
         List<String> orderIds = orders.stream().map(Order::getId).collect(Collectors.toList());
-        Map<String, BigDecimal> refundMap = sumRefundByOrder(orderIds, tenantId);
+        Map<String, BigDecimal> refundByOrder = sumRefundByOrder(orderIds, tenantId);
         Map<String, String> summaries = orderItemSummaries(orderIds, tenantId);
 
         String suffix = (StringUtils.hasText(startDate) ? startDate : "") + "_"
@@ -389,7 +389,7 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
                 Order o = orders.get(r);
                 BigDecimal receivable = nz(o.getTotalAmount());
                 BigDecimal received = o.getActualAmount() != null ? o.getActualAmount() : receivable;
-                BigDecimal refund = refundMap.getOrDefault(o.getId(), BigDecimal.ZERO);
+                BigDecimal refund = refundByOrder.getOrDefault(o.getId(), BigDecimal.ZERO);
                 Row row = sheet.createRow(r + 1);
                 int c = 0;
                 row.createCell(c++).setCellValue(o.getOrderNo() == null ? "" : o.getOrderNo());
@@ -465,7 +465,7 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
     /** 商品摘要（#10465）：按商品名合并数量，一单一行（同一订单的金额不随商品行重复）。 */
     private Map<String, String> orderItemSummaries(List<String> orderIds, Long tenantId) {
         if (orderItemMapper == null || orderIds.isEmpty()) {
-            return Collections.emptyMap();
+            return new LinkedHashMap<>();
         }
         List<OrderItem> items = orderItemMapper.selectList(
                 new LambdaQueryWrapper<OrderItem>()
