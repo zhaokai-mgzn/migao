@@ -1547,7 +1547,7 @@ def resolve_fabric_plan(
         """
         band_candidates = [
             (g, ge) for g, ge in candidates
-            if join_band_requested and _join_band_ok(window_height, g, need_height, ge)
+            if join_band_requested and _join_band_ok(window_height, g, need_height)
         ]
         if not band_candidates:
             width, eff = widest_width, widest_eff
@@ -1576,7 +1576,7 @@ def resolve_fabric_plan(
             }
         # 可行集里取**最小门幅**（与既有「不占宽幅布」偏好一致；不是最大门幅）
         width, eff = band_candidates[0]
-        pieces = _panels_for_door(total, eff)
+        pieces = _panels_for_door(total, width)
         extra = round(pieces * JOIN_BAND_HEIGHT_M, 3)
         net_gap = round(float(window_height) - width, 3)
         height_gap = round(need_height - eff, 3)
