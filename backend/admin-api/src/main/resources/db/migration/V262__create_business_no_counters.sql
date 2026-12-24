@@ -1,4 +1,4 @@
--- V261 / issue #10466：业务单号当日序号计数器（保存 Compact 单号所需的当日流水）。
+-- V262 / issue #10466：业务单号当日序号计数器（保存 Compact 单号所需的当日流水）。
 --
 -- 背景（用户 2026-12-24）：业务单号带 8 位日期（yyyyMMdd）过长，用户与工人看不便；
 -- 统一压缩为「前缀-yyMMdd-NNN」（超 999 自然变 4 位）。日期仍保留，唯一范围不变。
@@ -17,6 +17,6 @@ CREATE TABLE IF NOT EXISTS business_no_counters (
 );
 
 COMMENT ON TABLE business_no_counters IS
-    '业务单号当日序号计数器（V261 / issue #10466）：bucket = 类型|租户（全局单号为 G）|yyMMdd。';
+    '业务单号当日序号计数器（V262 / issue #10466）：bucket = 类型|租户（全局单号为 G）|yyMMdd。';
 
 COMMIT;

@@ -5468,4 +5468,4 @@ CREATE TABLE IF NOT EXISTS business_no_counters (
 );
 
 COMMENT ON TABLE business_no_counters IS
-    '业务单号当日序号计数器（V261 / issue #10466）：bucket = 类型|租户（全局单号为 G）|yyMMdd。';
+    '业务单号当日序号计数器（V262 / issue #10466）：bucket = 类型|租户（全局单号为 G）|yyMMdd。';

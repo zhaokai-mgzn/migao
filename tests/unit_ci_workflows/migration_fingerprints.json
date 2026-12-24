@@ -249,13 +249,13 @@
     "V252__expand_operation_conditions_special_options.sql": "sha256:80f7bbade4d4c5abd587f2f1f03a89f95a258cc687a7d34b711669af66cd364f",
     "V253__normalize_route_template_links.sql": "sha256:010f8f1d1a77de5fe631fa55485a4fb087e6582ff97ee43631e2cd2cf94e2570",
     "V254__add_order_payment_method.sql": "sha256:61c718308e3b2fa3739584f40c013d478ee63e3d97a030edcfd4d20be08510dd",
-    "schema.sql": "sha256:be8d0ea1d4f13194766a9083b1fd8e74da0bad3b43cfe84ac9c2cfd465e66337",
+    "schema.sql": "sha256:0e434c0d290614d206025b8ac737630ac34d5bfe2f04771ddfdecfe7dc7f94b5",
     "V255__move_dingxing_to_processing_item_rule.sql": "sha256:b0329717cd2f6060f9a21dca1b9c03500e6fdaf0f7bc6d078cb9edba8b24612e",
     "V256__create_tenant_doc_headers.sql": "sha256:44fecbe537a8764dcd7f6bb900995f3a93f11de04611bca419b21ded0f4c0f69",
     "V257__fabric_cut_only.sql": "sha256:a893c666fcc954c2662f1d6ca77aaa36f9b1bda4ad5be2f010944186423fcf87",
     "V258__manage_special_options.sql": "sha256:06556566fb87b7722f765c76150094aceda0c331b21293f946d644310b11687b",
     "V259__restore_fabric_outbound_roll_unit.sql": "sha256:c552a7e940adbe3df6b01b8f5712f7339eca599c7be7b07a4875dc7af5305384",
     "V260__piece_labels_and_special_options.sql": "sha256:a8f2efd7c6ab700202322ecde6b96fb679220f4580953a579bdfdfa665dcac40",
-    "V261__create_business_no_counters.sql": "sha256:1f93b65a8bc27856186b11b73a133e1e8f21e495ce15e669322781d6f323f684"
+    "V262__create_business_no_counters.sql": "sha256:3b7503dbe4b2715403632b22ab2235b3ee3d99a1588828303f1b78a31988b740"
   }
 }
