@@ -4361,49 +4361,13 @@ SELECT 'rr-v93-' || t.id || '-' || r.rid, t.id, r.trigger_kind, r.trigger_value,
           AND COALESCE(e.operation, '') = COALESCE(r.operation, ''))
 ON CONFLICT (id) DO NOTHING;
 
--- 绑带自动加工费 / 自动用料（V269 / issue #10507）：bootstrap 必须同步，否则全新库缺列、缺风格选项。
+-- 绑带自动加工费 / 自动用料（V269 / issue #10507）：bootstrap 必须同步列，否则全新库缺列。
 ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS exclusive_group VARCHAR(32);
 ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_fee_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_fee_unit_price NUMERIC(12,2);
 ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_fee_count_mode VARCHAR(16) NOT NULL DEFAULT 'per_set';
 ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_material_per_piece NUMERIC(6,3);
 ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_material_min_height NUMERIC(6,3);
-
-INSERT INTO production_special_options
-    (id, tenant_id, name, unit, customer_unit_price, status, sort_order, source,
-     created_at, updated_at, deleted, order_enabled, wash_label_print,
-     exclusive_group, auto_fee_enabled, auto_fee_unit_price, auto_fee_count_mode,
-     auto_material_per_piece, auto_material_min_height)
-SELECT 'sp-' || md5(t.id::text || '|' || v.name),
-       t.id, v.name, '套', 10.00, 'active', 0, 'builtin',
-       NOW(), NOW(), 0, TRUE, TRUE,
-       '绑带', TRUE, 10.00, 'per_open', 0.200, 2.400
-  FROM tenants t
- CROSS JOIN (VALUES ('新式绑带'), ('老式绑带')) AS v(name)
- WHERE t.deleted = 0
-ON CONFLICT DO NOTHING;
-
-UPDATE production_special_options
-   SET order_enabled = FALSE,
-       updated_at = NOW()
- WHERE deleted = 0
-   AND name IN ('布绑带', '纱绑带', '余料做绑带');
-
-INSERT INTO production_route_rules
-    (id, tenant_id, trigger_kind, trigger_value, position, action,
-     operation, after_operation, priority, status, created_at, updated_at, deleted)
-SELECT 'rr-tieback-' || md5(t.id::text || '|' || v.name),
-       t.id, 'option', v.name, NULL, 'insert',
-       '绑带', NULL, 300, 'active', NOW(), NOW(), 0
-  FROM tenants t
- CROSS JOIN (VALUES ('新式绑带'), ('老式绑带')) AS v(name)
- WHERE t.deleted = 0
-   AND EXISTS (
-       SELECT 1 FROM production_operations op
-        WHERE op.tenant_id = t.id AND op.deleted = 0 AND op.status = 'active'
-          AND op.name IN ('绑带-布', '绑带-纱')
-   )
-ON CONFLICT DO NOTHING;
 
 -- ================================================
 -- 定时任务（用户「预约」）—— issue #6486 包 1（V149）
