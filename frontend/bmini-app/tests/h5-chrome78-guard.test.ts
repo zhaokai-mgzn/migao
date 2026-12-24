@@ -93,8 +93,10 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('h5 产物 Chrome 78 门禁（issue #9969 / #8302）', () => {
-  it('report-h5 源码（无构建步骤）同样不得含 Chrome 78 解析不了的语法（issue #10429 回归）', () => {
-    const files = sourceFiles(join(APP_ROOT, 'report-h5/src'))
+  it('report-h5 与 shared 源码（无构建步骤）同样不得含 Chrome 78 解析不了的语法（issue #10429 / #10298 回归）', () => {
+    const sharedFiles = sourceFiles(join(APP_ROOT, 'shared'))
+    expect(sharedFiles.length).toBeGreaterThan(0)
+    const files = [...sourceFiles(join(APP_ROOT, 'report-h5/src')), ...sharedFiles]
     expect(files.length).toBeGreaterThan(0)
     for (const file of files) {
       const code = readFileSync(file, 'utf8')

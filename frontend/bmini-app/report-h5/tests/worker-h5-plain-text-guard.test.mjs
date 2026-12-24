@@ -130,6 +130,8 @@ const SOURCE_FILES = [
   '../src/render.mjs',
   '../src/scan-input.mjs',
   '../src/shipment.mjs',
+  // 共享业务层（issue #10298 试点）：待出库单 / 成品出库单文案搬到这里，同样必须受本判据约束
+  '../../shared/worker/shipment.mjs',
   '../src/shared/operation-display.mjs',
   '../src/styles.css',
 ]
