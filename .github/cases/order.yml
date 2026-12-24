@@ -5301,3 +5301,41 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: OR-083
+    legacy_id: ""
+    title: "库存时点解耦：建单占用 SKU 库存、收款不扣库存不记销量、发货确认销量、裁剪后不回补（V261 时点标记）"
+    domains:
+      - order
+      - stock
+    tier: normal
+    tags:
+      - order
+      - stock
+      - ledger
+      - production
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-23 逐字：「只要订单生成就先把库存占住」「不是发货确认消耗，应该是裁剪后就算消耗了，一旦材料就无法回库了」「批次原料不能冲销再重扣」"
+    expectations: []
+    precondition: "[backend-contract] 纯后端库存时点判据（无 LLM 环节）：orders.stock_reserved_at / sales_confirmed_at 与 order_items.material_consumed_at（V261）。"
+    data_checks:
+      - "判据 1·**建单占用**：OrderCreationService 建单后调 reserveStockAtCreation，按 CAS 标记只扣一次 SKU 库存、落 reason=order 台账行；不增加商品/SKU 销量。执行点 = OrderStockServiceTest.creationReservesSkuWithoutAnySales / reservationIsIdempotentByMarker。"
+      - "判据 2·**收款不动库存**：confirmPayment 只补记缺失的库存占用（兼容老待付款单）并登记收款流水，不再 validateStockSufficient/deductStockAndIncreaseSales。执行点 = OrderServiceTest.confirmPayment_deductsStockAndIncreasesSales / confirmPayment_sufficientStock_deducts。"
+      - "判据 3·**发货确认销量**：两条发货路（生命周期 transitionStatusAtomic 前、OrderShipmentService）按 sales_confirmed_at 标记只增加销量一次，不扣减库存；未付款 pending 可发货。执行点 = OrderStockServiceTest.shipmentConfirmsSalesWithoutTouchingStock、OrderLifecycleServiceTest.unpaidPendingOrderCanShipAndDeductsStock、OrderShipmentServiceTest.shipPendingOrderDeductsStockOnce。"
+      - "判据 4·**裁剪后不回库**：ProductionService 裁剪/精裁报工落 order_items.material_consumed_at；取消/作废释放库存占用时跳过已裁剪行、并按标记回退已确认销量；已有材料裁剪的订单禁止改内容。执行点 = OrderStockServiceTest.releaseRestoresOnlyUnconsumedRows / terminationReversesSalesWithoutRestoringStock、ProductionServiceTest.cuttingReportMarksMaterialConsumedAt、OrderContentEditTest.materialConsumedOrderContentEditIsRejected。"
+      - "判据 5·**存量回填**：V261 按 paid_at/updated_at/created_at 回填已收款及之后订单的 stock_reserved_at / sales_confirmed_at，并按已完成裁剪工序回填 material_consumed_at，老订单终止不再按状态重复回补。"
+    skip_reason: "[backend-contract] 纯后端库存/订单时点，无 LLM 写路径；由 admin-api 单测执行"
+    merge_log: "2026-12-24 新增（issue #10463）：库存与订单/财务解耦（建单占用、收款不扣库存、发货确认销量、裁剪后无回补 + V261 时点标记与存量回填）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderStockServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionMaterialConsumptionMarkerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/OrderShipmentServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []

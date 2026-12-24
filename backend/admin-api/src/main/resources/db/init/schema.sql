@@ -835,7 +835,10 @@ CREATE TABLE orders (
     void_reason TEXT,                               -- 作废原因（必填，留痕）
     -- 收款方式（V254，issue #10357）：复用财务支付方式词表
     payment_method VARCHAR(32),                     -- 收款方式：wechat 微信 / alipay 支付宝 / bank_transfer 银行转账 / cash 现金 / other 其他；NULL = 未采集
-    payment_method_remark VARCHAR(64)               -- 银行转账（哪家银行）/ 其他（自定义说明）的备注；其余方式为 NULL
+    payment_method_remark VARCHAR(64),              -- 银行转账（哪家银行）/ 其他（自定义说明）的备注；其余方式为 NULL
+    -- 库存/销量时点标记（V261，issue #10463）
+    stock_reserved_at TIMESTAMP WITH TIME ZONE,     -- 库存占用时刻（建单占用 SKU 库存或老单补记）；NULL=尚未占用
+    sales_confirmed_at TIMESTAMP WITH TIME ZONE      -- 销量确认时刻（发货确认销量；旧口径在确认收款时已加销量故老数据回填）
 );
 
 -- 订单明细表
@@ -878,7 +881,9 @@ CREATE TABLE order_items (
     roll_length_m NUMERIC(8,2),                     -- 下单时货号「1 卷 = 多少米」的快照（订单是快照不是视图）
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER DEFAULT 0
+    deleted INTEGER DEFAULT 0,
+    -- 材料裁剪时刻（V261，issue #10463）：裁剪/精裁报工后写入；非 NULL 不退库存
+    material_consumed_at TIMESTAMP WITH TIME ZONE
 );
 
 -- 物流跟踪记录表

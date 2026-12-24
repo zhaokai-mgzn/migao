@@ -265,6 +265,7 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
         if (service == null) {
             service = new OrderStockService(orderMapper, orderItemMapper, productMapper,
                     productSkuMapper, stockLedgerService);
+            service.useBusinessClock(businessClock);
             this.orderStockService = service;
         }
         return service;

@@ -1,4 +1,4 @@
-// case_ids: OR-055, OR-079, OR-080, OR-082
+// case_ids: OR-055, OR-079, OR-080, OR-082, OR-083
 
 package com.migao.admin.service;
 
@@ -454,6 +454,23 @@ class OrderContentEditTest {
     }
 
     @Test
+    @DisplayName("issue #10463 已有材料裁剪的订单不可再改内容（裁剪后材料不可回库）")
+    void materialConsumedOrderContentEditIsRejected() {
+        order.setStatus("confirmed");
+        oldItem.setMaterialConsumedAt(java.time.OffsetDateTime.now());
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(null);
+        givenOrderItems(oldItem);
+
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(
+                ORDER_ID, request("3", "50", "150"), orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已有材料裁剪");
+        verify(orderMapper, never()).update(any(), any());
+        verify(orderItemMapper, never()).delete(any());
+    }
+
+    @Test
     @DisplayName("② 关联加工单仍是初始化态（generated）⇒ 允许改单；不自动作废加工单（截停由操作员改单后确认，issue #10418）")
     void generatedProcessingOrderAllowsEditWithoutAutoCancel() {
         order.setStatus("confirmed");
@@ -478,9 +495,9 @@ class OrderContentEditTest {
                 any(), any(), any(), any(), any(), any(), any(), any());
         verify(stockBatchConsumptionService, never()).reverse(
                 eq(TENANT), eq("JG-20261001-0001"), eq("ORD-20261001-0001"), anyString());
-        // 已确认订单已扣过库存/销量 ⇒ 先回补旧明细、再按新明细重扣
-        verify(productMapper).decreaseSales(eq("prod-1"), any(), any());
-        verify(productMapper).increaseSales(eq("prod-1"), any(), any());
+        // issue #10463：销量只在发货确认，不在改单时增减；库存占用由标记控制
+        verify(productMapper, never()).decreaseSales(eq("prod-1"), any(), any());
+        verify(productMapper, never()).increaseSales(eq("prod-1"), any(), any());
     }
 
     @Test

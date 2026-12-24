@@ -1491,7 +1491,6 @@ public class ProductionService {
                             + "按实际裁的那一卷改即可");
         }
     }
-
     /**
      * 本道工序是否要确认批次（**唯一判据**，解析面与记账面共用 —— 两处各写一份必然漂）。
      *
@@ -1599,6 +1598,7 @@ public class ProductionService {
         if (rows == 0) {
             return 0;
         }
+        ProductionMaterialConsumptionMarker.markIfCutting(orderItemMapper, op, tenantId, businessClock);
         if (isDoneQty(doneQty, op.getQty())) {
             positionOperationMapper.recordCompletionIfDone(op.getId(), tenantId, OffsetDateTime.now());
         }
@@ -1754,7 +1754,7 @@ public class ProductionService {
                 log.info("全部工序完成，加工单完工: orderNo={}, po={}", order.getOrderNo(), po.getProcessingOrderNo());
             }
         }
-
+        if (advances) ProductionMaterialConsumptionMarker.markIfCutting(orderItemMapper, op, tenantId, businessClock);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("operation_id", op.getId());
         result.put("done_qty", doneQty);

@@ -107,7 +107,10 @@ class OrderVoidServiceTest {
 
     private void adminCanOperate() {
         when(roleService.getUserPermissions(ACTOR)).thenReturn(List.of("*"));
-        when(orderMapper.selectOne(any())).thenReturn(order("confirmed"));
+        Order confirmed = order("confirmed");
+        confirmed.setStockReservedAt(java.time.OffsetDateTime.now());
+        confirmed.setSalesConfirmedAt(java.time.OffsetDateTime.now());
+        when(orderMapper.selectOne(any())).thenReturn(confirmed);
         when(orderMapper.update(any(), any())).thenReturn(1);
         when(processingOrderMapper.selectList(any())).thenReturn(List.of(processingOrder()));
         when(productionWorkLogMapper.selectList(any())).thenReturn(List.of(
@@ -149,7 +152,8 @@ class OrderVoidServiceTest {
         verify(stockBatchConsumptionService).reverse(eq(TENANT), eq("JG-20261219-0001"),
                 eq("20261219000000001"), anyString());
         verify(pieceworkSettlementMapper).voidActive(eq("st-1"), eq(TENANT), eq(ACTOR), anyString(), any());
-        verify(orderStockService).restoreStockAndDecreaseSales(ORDER_ID);
+        verify(orderStockService).releaseStockReservation(ORDER_ID);
+        verify(orderStockService).reverseSalesAtTermination(ORDER_ID);
         verify(orderFeeSupport).recordRefundFinanceTransaction(any(Order.class), any(BigDecimal.class),
                 eq("refund"), anyString());
         // 只打标记：没有删除调用（覆盖订单 / 加工单 / 套 / 工序 / 报工 / 质检 / 返工 / 结算）

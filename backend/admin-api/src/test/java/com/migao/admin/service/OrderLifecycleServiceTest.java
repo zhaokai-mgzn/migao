@@ -158,18 +158,22 @@ class OrderLifecycleServiceTest {
         when(orderFeeSupport.effectiveActualAmount(any())).thenReturn(new BigDecimal("600.00"));
         when(orderItemMapper.selectList(any())).thenReturn(List.of());
 
-        // ① 取消（已确认）：回补库存 + 补记退款流水（与确认支付的 income 对冲）
-        when(orderMapper.selectById("order-a")).thenReturn(order("order-a", OrderStatusTransitions.CONFIRMED));
+        // ① 取消（已确认）：释放库存占用 + 回退销量 + 补记退款流水（与确认支付的 income 对冲）
+        Order orderA = order("order-a", OrderStatusTransitions.CONFIRMED);
+        orderA.setStockReservedAt(java.time.OffsetDateTime.now());
+        orderA.setSalesConfirmedAt(java.time.OffsetDateTime.now());
+        when(orderMapper.selectById("order-a")).thenReturn(orderA);
         lifecycle.cancelOrder("order-a", "客户不要了", orderService.sharedParts());
-        verify(orderStockService).restoreStockAndDecreaseSales("order-a");
+        verify(orderStockService).releaseStockReservation("order-a");
+        verify(orderStockService).reverseSalesAtTermination("order-a");
         verify(orderFeeSupport).recordRefundFinanceTransaction(any(), eq(new BigDecimal("600.00")),
                 eq("refund"), eq("订单取消退款"));
 
-        // ② 确认支付：库存前置校验 + 原子流转 + 扣减库存 + 收款流水
+        // ② 确认支付：补记库存占用（兼容老待付款单）+ 原子流转 + 收款流水；销量不在收款时确认
         when(orderMapper.selectById("order-b")).thenReturn(order("order-b", OrderStatusTransitions.PENDING));
         lifecycle.confirmPayment("order-b");
-        verify(orderStockService).validateStockSufficient(any());
-        verify(orderStockService).deductStockAndIncreaseSales("order-b");
+        verify(orderStockService).reserveStockIfNeeded("order-b");
+        verify(orderStockService, never()).deductStockAndIncreaseSales(any());
         verify(orderFeeSupport).recordFinanceTransaction(any(), eq("income"), eq("订单确认收款"));
 
         // ③ 状态流转（confirmed → producing）：原子 CAS 落库
@@ -190,7 +194,7 @@ class OrderLifecycleServiceTest {
     }
 
     @Test
-    @DisplayName("🔴 待付款可发货（issue #10458）：pending 经物流发货流转 shipped 并补扣库存/销量")
+    @DisplayName("🔴 待付款可发货（issue #10458）：pending 经物流发货流转 shipped，补记库存占用并确认销量")
     void unpaidPendingOrderCanShipAndDeductsStock() {
         when(orderMapper.selectById("order-pending"))
                 .thenReturn(order("order-pending", OrderStatusTransitions.PENDING));
@@ -204,7 +208,8 @@ class OrderLifecycleServiceTest {
 
         assertThat(outcome.transitioned()).isTrue();
         assertThat(outcome.result()).containsEntry("status", OrderStatusTransitions.SHIPPED);
-        verify(orderStockService).deductStockAndIncreaseSales("order-pending");
+        verify(orderStockService).reserveStockIfNeeded("order-pending");
+        verify(orderStockService).confirmSalesAtShipment("order-pending");
     }
 
     @Test
@@ -358,13 +363,16 @@ class OrderLifecycleServiceTest {
     @DisplayName("直测：已确认取消会回补库存并补记退款流水（与 confirmPayment 的 income 对冲）")
     void cancelOrderOnConfirmedRestoresStockAndRecordsRefund() {
         Order order = order("order-1", OrderStatusTransitions.CONFIRMED);
+        order.setStockReservedAt(java.time.OffsetDateTime.now());
+        order.setSalesConfirmedAt(java.time.OffsetDateTime.now());
         when(orderMapper.selectById("order-1")).thenReturn(order);
         when(orderMapper.update(isNull(), any(Wrapper.class))).thenReturn(1);
         when(orderFeeSupport.effectiveActualAmount(order)).thenReturn(new BigDecimal("600.00"));
 
         lifecycle.cancelOrder("order-1", "客户不要了", orderService.sharedParts());
 
-        verify(orderStockService).restoreStockAndDecreaseSales("order-1");
+        verify(orderStockService).releaseStockReservation("order-1");
+        verify(orderStockService).reverseSalesAtTermination("order-1");
         verify(orderFeeSupport).recordRefundFinanceTransaction(
                 same(order), eq(new BigDecimal("600.00")), eq("refund"), eq("订单取消退款"));
     }

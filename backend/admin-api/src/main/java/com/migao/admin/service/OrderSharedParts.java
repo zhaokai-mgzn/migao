@@ -670,6 +670,20 @@ public class OrderSharedParts {
     }
 
     /**
+     * 建单占用库存（issue #10463）：订单创建后占用 SKU 库存；唯一实现点仍是 {@link OrderStockService}。
+     */
+    void reserveStockAtCreation(String orderId) {
+        orderStockService.reserveStockAtCreation(orderId);
+    }
+
+    /**
+     * 改单释放旧库存占用（issue #10463）：未裁剪行回补；释放后由 {@link #reserveStockAtCreation} 重新占用新明细。
+     */
+    void releaseStockReservation(String orderId) {
+        orderStockService.releaseStockReservation(orderId);
+    }
+
+    /**
      * 内容编辑（issue #10387）：已扣过库存/销量的订单按旧明细回补，保存新明细后再扣回。
      * 唯一实现点仍是 {@link OrderStockService}，本处只做转发（与上面的库存校验同口径）。
      */
