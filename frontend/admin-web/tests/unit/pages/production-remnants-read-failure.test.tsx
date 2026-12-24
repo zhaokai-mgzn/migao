@@ -56,7 +56,6 @@ const mockGetOrder = vi.fn()
 vi.mock('@/lib/api', () => ({
   remnantApi: {
     ledger: (...a: unknown[]) => mockLedger(...a),
-    rawScraps: vi.fn().mockResolvedValue({ data: { data: { total: 0, page: 1, size: 100, items: [] } } }),
     match: (...a: unknown[]) => mockMatch(...a),
     recover: (...a: unknown[]) => mockRecover(...a),
     scrap: (...a: unknown[]) => mockScrap(...a),
