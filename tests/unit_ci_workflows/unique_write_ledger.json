@@ -325,6 +325,16 @@
       "table": "raw_material_scraps",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/RawMaterialScrapMapper.java",
       "note": "issue #10469：报废原料登记走 RawMaterialScrapMapper#insertIgnoreConflict（ON CONFLICT (tenant_id, source_processing_order_no, source_order_item_id, batch_id) WHERE deleted = 0 DO NOTHING）；0 行 = 已有记录（幂等重放），不抛异常、不污染事务。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/CustomerPaymentIdentityService.java::identityMapper": {
+      "table": "customer_payment_identities",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/CustomerPaymentIdentityService.java",
+      "note": "issue #10479：新增与匹配沉淀两处 insert 都 catch DuplicateKeyException（并发撞付款账号唯一索引时转为校验错误/保存提示，不冒泡 500）。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/FinanceStatementService.java::lineMapper": {
+      "table": "finance_statement_lines",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/FinanceStatementService.java",
+      "note": "issue #10479：导入草稿时按行哈希去重并 catch DuplicateKeyException 计入 duplicate，不冒泡 500；最终匹配的唯一订单索引由最终确认门预检 + 同事务写入保证，冲突按业务校验拒绝。"
     }
   }
 }

@@ -39,6 +39,15 @@
         "imperative": []
       }
     ],
+    "DELETE /api/admin/customers/{}/payment-identities/{}": [
+      {
+        "controller": "com/migao/admin/controller/CustomerPaymentIdentityController.java",
+        "class": null,
+        "method": "customer:manage",
+        "effective": "customer:manage",
+        "imperative": []
+      }
+    ],
     "DELETE /api/admin/customers/{}/tags/{}": [
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
@@ -687,6 +696,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/customers/{}/payment-identities": [
+      {
+        "controller": "com/migao/admin/controller/CustomerPaymentIdentityController.java",
+        "class": null,
+        "method": "customer:view",
+        "effective": "customer:view",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/dashboard/active-sessions": [
       {
         "controller": "com/migao/admin/controller/DashboardController.java",
@@ -807,6 +825,24 @@
     "GET /api/admin/finance/reconciliation/export": [
       {
         "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/finance/statement-lines": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/finance/statement-lines/order-search": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
         "class": "finance:view",
         "method": null,
         "effective": "finance:view",
@@ -2678,6 +2714,15 @@
         "imperative": []
       }
     ],
+    "POST /api/admin/customers/{}/payment-identities": [
+      {
+        "controller": "com/migao/admin/controller/CustomerPaymentIdentityController.java",
+        "class": null,
+        "method": "customer:manage",
+        "effective": "customer:manage",
+        "imperative": []
+      }
+    ],
     "POST /api/admin/customers/{}/tags/{}": [
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
@@ -2717,6 +2762,69 @@
     "POST /api/admin/finance/reconciliation/confirm-payments": [
       {
         "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-imports": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-imports/recognize": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-lines/auto-match": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-lines/finalize": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-lines/{}/ignore": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-lines/{}/match": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-lines/{}/unmatch": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
         "class": "finance:view",
         "method": "finance:manage",
         "effective": "finance:manage",

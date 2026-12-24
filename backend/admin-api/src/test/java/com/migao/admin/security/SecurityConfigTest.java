@@ -319,6 +319,12 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.service.CustomerService customerService;
 
+    @MockBean
+    private com.migao.admin.service.FinanceStatementService financeStatementService;
+
+    @MockBean
+    private com.migao.admin.service.CustomerPaymentIdentityService customerPaymentIdentityService;
+
     // LLM WIKI 板块（issue #3051）：知识卡片服务（其依赖 Mapper 已在上方 @MockBean）
     @MockBean
     private com.migao.admin.service.KnowledgeCardService knowledgeCardService;
@@ -515,6 +521,12 @@ class SecurityConfigTest {
     private com.migao.admin.mapper.CategoryMapper categoryMapper;
     @MockBean
     private com.migao.admin.mapper.CustomerProfileMapper customerProfileMapper;
+    @MockBean
+    private com.migao.admin.mapper.CustomerPaymentIdentityMapper customerPaymentIdentityMapper;
+    @MockBean
+    private com.migao.admin.mapper.FinanceStatementImportMapper financeStatementImportMapper;
+    @MockBean
+    private com.migao.admin.mapper.FinanceStatementLineMapper financeStatementLineMapper;
     @MockBean
     private com.migao.admin.mapper.CustomerSegmentMapper customerSegmentMapper;
     @MockBean

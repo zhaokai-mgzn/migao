@@ -1505,6 +1505,30 @@
       "form": "builder",
       "params": "Order order, BigDecimal amount, String type, String remark",
       "anchor": "FinanceTransaction.builder() .tenantId(order.getTenantId()) .transactionNo(gener"
+    },
+    {
+      "table": "finance_statement_lines",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/FinanceStatementService.java",
+      "symbol": "importRows",
+      "form": "builder",
+      "params": "Long tenantId, StatementImportRequest request, String operator",
+      "anchor": "FinanceStatementLine.builder() .tenantId(tenantId) .importId(batch.getId())"
+    },
+    {
+      "table": "finance_statement_lines",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/FinanceStatementService.java",
+      "symbol": "ignore",
+      "form": "lambda_set",
+      "params": "Long tenantId, String lineId",
+      "anchor": ".set(FinanceStatementLine::getStatus, FinanceStatementLine.STATUS_IGNORED) .set(FinanceStatementLine::ge"
+    },
+    {
+      "table": "finance_statement_lines",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/FinanceStatementService.java",
+      "symbol": "finalizeReconciliation",
+      "form": "lambda_set",
+      "params": "Long tenantId, StatementFinalizeRequest request, String operator",
+      "anchor": ".set(FinanceStatementLine::getStatus, FinanceStatementLine.STATUS_CONFIRMED) .set(FinanceStatementLi"
     }
   ],
   "bare_literal_baseline": {
@@ -2551,6 +2575,16 @@
       "values": [
         "active",
         "disabled"
+      ]
+    },
+    "finance_statement_lines": {
+      "authority": "entity_constants",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/entity/FinanceStatementLine.java",
+      "symbol": "STATUS_DRAFT / STATUS_CONFIRMED / STATUS_IGNORED",
+      "values": [
+        "draft",
+        "confirmed",
+        "ignored"
       ]
     }
   },

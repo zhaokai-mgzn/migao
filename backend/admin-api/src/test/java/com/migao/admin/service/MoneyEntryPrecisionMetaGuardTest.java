@@ -235,6 +235,8 @@ class MoneyEntryPrecisionMetaGuardTest {
                         "apply() 落字段前过 MoneyScale（批次值来自外部表格输入）"),
                 site("com/migao/admin/service/FinanceService.java", "FinanceTransaction.builder()", Admission.GATED,
                         "createTransaction 与 recordRefund 两条入口各自过 MoneyScale（流水列 NUMERIC(12,2)）"),
+                site("com/migao/admin/service/FinanceStatementService.java", "FinanceStatementLine.builder()", Admission.GATED,
+                        "账单流水金额来自图片识别/人工确认，导入草稿前过 MoneyScale（流水列 NUMERIC(12,2)）"),
                 site("com/migao/admin/service/InboundOrderService.java", "setUnitCost", Admission.GATED,
                         "建单请求行的 unitCost（DTO 写面）在 validateRequest 过 MoneyScale（先于任何写）"),
                 site("com/migao/admin/service/InboundOrderService.java", "InboundOrderItem.builder()", Admission.GATED,

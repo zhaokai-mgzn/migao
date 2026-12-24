@@ -24,6 +24,7 @@ import {
 } from '@/types'
 import { cn } from '@/lib/utils'
 import DateTimeCell from '@/components/common/DateTimeCell'
+import StatementReconciliationPanel from '@/components/finance/StatementReconciliationPanel'
 import { money } from '@/lib/money'
 
 // 🔴 issue #6669 第 7 条：格式规则**不再在这里维护** —— 收敛到 `@/lib/money`（与计件工资页共用一处真值）。
@@ -58,12 +59,13 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   cancelled: '已取消',
 }
 
-type TabKey = 'transactions' | 'summary' | 'reconciliation'
+type TabKey = 'transactions' | 'summary' | 'reconciliation' | 'statement'
 
 const tabs: { key: TabKey; label: string }[] = [
   { key: 'transactions', label: '资金流水' },
   { key: 'summary', label: '收支汇总' },
   { key: 'reconciliation', label: '应收对账' },
+  { key: 'statement', label: '账单流水' },
 ]
 
 export default function FinancePage() {
@@ -830,6 +832,11 @@ export default function FinancePage() {
             onChange={(p) => { setRecPage(p); setSelectedOrderIds([]) }}
             onPageSizeChange={(size) => { setRecSize(size); setRecPage(1); setSelectedOrderIds([]) }}
           />
+        </div>
+      )}
+      {tab === 'statement' && (
+        <div className="min-h-0 flex-1 overflow-auto p-4">
+          <StatementReconciliationPanel />
         </div>
       )}
       </PageCard>
