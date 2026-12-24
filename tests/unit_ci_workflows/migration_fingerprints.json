@@ -258,12 +258,8 @@
     "V261__order_stock_reservation_markers.sql": "sha256:547ecd638434a21415dd987963a356892dc8bc484e2fbdcd876e02dd383706d9",
     "V262__create_business_no_counters.sql": "sha256:aed164a91cba70874a26c2629529a3719dfe241655752cc72681d04854b59d1e",
     "V263__add_customer_default_payment_method.sql": "sha256:c2e981e995566f1f6639f03f3c282045956e5e05aea8d7b33f97d0112b17500f",
-<<<<<<< HEAD
     "schema.sql": "sha256:6129e3bac1e31db9ce6b277bb3f700ce208b5967d7506414122bd7eeb19be7c7",
-    "V264__create_raw_material_scraps.sql": "sha256:479251182ff684407b6068bda7295ead6981d51a9e4a015cbd1944dbbf365bdc"
-=======
-    "V264__add_tenant_print_fields.sql": "sha256:c86e1e86b06b0eac874b0f6a858a4bd96f04d4e78b7b2eb745a404c6ff8b67c0",
-    "schema.sql": "sha256:749353f91c45322821f09aa378112b26f549e01d3cc6b583d2650c7da79d9253"
->>>>>>> acc0ef0b6 (feat(print): 单据字段自定义 + 自适应紧凑版式（A4 一页 10 套）（#10475）)
+    "V264__create_raw_material_scraps.sql": "sha256:479251182ff684407b6068bda7295ead6981d51a9e4a015cbd1944dbbf365bdc",
+    "V265__add_tenant_print_fields.sql": "sha256:ee839a6c8c8a906247685f3b322b625d433703f6d3252a50242ec6abfdaa8cd0"
   }
 }

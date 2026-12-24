@@ -19,12 +19,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TenantPrintFieldsMapperTest {
 
     private static final Path MIGRATION =
-            Path.of("src/main/resources/db/migration/V264__add_tenant_print_fields.sql");
+            Path.of("src/main/resources/db/migration/V265__add_tenant_print_fields.sql");
     private static final Path MAPPER =
             Path.of("src/main/java/com/migao/admin/mapper/TenantPrintFieldsMapper.java");
 
     @Test
-    @DisplayName("V264 建表：tenant_print_fields（tenant_id PK / config / updated_at），不往 tenants 加列")
+    @DisplayName("V265 建表：tenant_print_fields（tenant_id PK / config / updated_at），不往 tenants 加列")
     void migrationCreatesDedicatedTable() throws Exception {
         String sql = Files.readString(MIGRATION);
         assertThat(sql).contains("CREATE TABLE IF NOT EXISTS tenant_print_fields");
