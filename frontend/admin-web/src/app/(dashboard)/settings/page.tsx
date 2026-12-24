@@ -71,7 +71,6 @@ import { Button, PageHeader } from '@/components/ui'
 import { settingsApi, uploadApi, briefingApi, productionApi } from '@/lib/api'
 import { CalcCaliberPanel } from '@/components/settings/CalcCaliberPanel'
 import DocHeadersPanel from '@/components/settings/DocHeadersPanel'
-import PrintFieldsPanel from '@/components/settings/PrintFieldsPanel'
 import { RemnantItemSizesPanel } from '@/components/settings/RemnantItemSizesPanel'
 import OptionCatalogPanel from '@/components/settings/OptionCatalogPanel'
 // 物流取号域面板（issue #8698 P0）：承运商注册表 + 租户级配置
@@ -793,8 +792,7 @@ function EnterpriseDomainPanel() {
               可维护多条；打印预览默认用默认抬头并可切换。 */}
           <DocHeadersPanel defaultCompanyName={settings.companyName} />
 
-          {/* 打印字段（issue #10475）：按单据勾选要上纸的字段，租户级保存 */}
-          <PrintFieldsPanel />
+          {/* 打印字段（issue #10475 / #10491）：已移到打印预览的「打印设置」里，不再在企业信息页设置 */}
 
           {/* 企业编码（issue #5485）：员工登录标识 `用户名@企业编码` 的后半段。
               ⚠️ 这是全员登录的凭据组成部分 —— 改了它，员工手上的登录方式就变了，

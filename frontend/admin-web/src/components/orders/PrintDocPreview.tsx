@@ -12,6 +12,8 @@ import type { PrintBatchController, PrintTarget } from '@/lib/print-doc'
 import { PRINT_TARGET_SPECS } from '@/lib/print-doc'
 // 纸型 → 打印机引导 + 本机登记（issue #7957）：浏览器**不能**选/读打印机 ⇒ 只做提示与登记
 import { printerKindOf, readPrinterName, savePrinterName } from '@/lib/print-printer'
+import { usePermission } from '@/lib/permission'
+import PrintFieldsPanel from '@/components/settings/PrintFieldsPanel'
 
 /**
  * 打印前的**纸面自检层**（issue #5914 的功能③）—— 真尺寸纸框 + 溢出/页数自检 + 纸型提示。
@@ -277,6 +279,9 @@ export default function PrintDocPreview({
 }: PrintDocPreviewProps) {
   // 纸的**整幅尺寸**取自介质矩阵（issue #7816：洗水唛改回固定 50×150，不再有「按内容撑开」的长度）
   const box = printPageBoxMm(media)
+  // 打印字段设置放在「打印设置」里（issue #10491）；只有能改企业配置的人看到写面入口
+  const { has } = usePermission()
+  const canManagePrintFields = has('system:manage')
   // 纸框的**版面内缩**（不是 `@page` 边距：A4 的 `@page` 边距是 0、内缩在单据容器 padding 上，issue #7309）
   const margin = printContentInsetMm(media)
   const usable = { widthMm: box.widthMm - margin.xMm * 2, heightMm: box.heightMm - margin.yMm * 2 }
@@ -466,7 +471,7 @@ export default function PrintDocPreview({
         {!logsOpen && settingsOpen && (
           <div
             id="print-settings-panel"
-            className="space-y-2 border-b border-neutral-200 bg-neutral-50 px-4 py-3"
+            className="max-h-[60vh] shrink-0 space-y-2 overflow-y-auto border-b border-neutral-200 bg-neutral-50 px-4 py-3"
             data-testid="print-settings-panel"
           >
             <div
@@ -533,6 +538,11 @@ export default function PrintDocPreview({
               <div className="text-xs text-neutral-500" data-testid="print-preview-measure">
                 版面占用 {check.contentMm}mm / 可用 {check.limitMm}mm
                 {check.sheets > 1 ? ` · 共 ${check.sheets} 张` : ''} · 预计 {check.pages} 页
+              </div>
+            )}
+            {canManagePrintFields && (
+              <div className="border-t border-neutral-200 pt-3" data-testid="print-fields-settings-section">
+                <PrintFieldsPanel embedded />
               </div>
             )}
           </div>

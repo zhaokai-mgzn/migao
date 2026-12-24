@@ -8,7 +8,7 @@ import { resolveFieldIds, type PrintFieldDoc, type PrintFieldsConfig } from './p
  * 打印字段配置的加载 + 共享（issue #10475）。
  *
  * 挂在 `(dashboard)/layout` 与打印站页面：一次请求供页面内所有单据组件读；读失败 / 未登录
- * ⇒ 保持空配置 ⇒ 每份单据回落默认全字段（**不静默少印**，也不让打印层因 403 崩掉）。
+ * ⇒ 保持空配置 ⇒ 每份单据回落「省纸 + 关键信息」的平衡默认（不让打印层因 403 崩掉）。
  */
 interface PrintFieldsContextValue {
   config: PrintFieldsConfig
@@ -29,7 +29,7 @@ export function PrintFieldsProvider({ children }: { children: ReactNode }) {
       const data = res.data?.data
       setConfig(data && typeof data === 'object' ? (data as PrintFieldsConfig) : {})
     } catch {
-      // 读失败 / 无权限：保持空配置（= 默认全字段），不打断页面
+      // 读失败 / 无权限：保持空配置（= 平衡默认），不打断页面
     }
   }, [])
 
@@ -41,7 +41,7 @@ export function PrintFieldsProvider({ children }: { children: ReactNode }) {
   return <PrintFieldsContext.Provider value={value}>{children}</PrintFieldsContext.Provider>
 }
 
-/** 某份单据**本次要印的字段 id 集合**（未配置 ⇒ 全部字段） */
+/** 某份单据**本次要印的字段 id 集合**（未配置 ⇒ 平衡默认） */
 export function usePrintFields(doc: PrintFieldDoc): Set<string> {
   const { config } = useContext(PrintFieldsContext)
   return useMemo(() => resolveFieldIds(doc, config[doc]), [config, doc])

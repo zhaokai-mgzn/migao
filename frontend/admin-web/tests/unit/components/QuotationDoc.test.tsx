@@ -16,6 +16,13 @@ vi.mock('@/lib/api', () => ({
 // 裁边算法有自己的判据（tests/unit/lib/qr-image.test.ts）；这里桩成恒等，免得 jsdom 的
 // 图片加载把收款码用例拖进 2s 超时（issue #7536）
 vi.mock('@/lib/qr-image', () => ({ trimWhiteMargin: (url: string) => Promise.resolve(url) }))
+// issue #10491：默认字段改为「平衡预选」；本文件专测单据渲染，统一给全字段替身，水洗唛等既有覆盖不降级
+vi.mock('@/lib/print-fields-context', async () => {
+  const { allFieldIds } = await import('@/lib/print-fields')
+  return {
+    usePrintFields: (doc: 'quotation' | 'sales' | 'processing') => new Set(allFieldIds(doc)),
+  }
+})
 
 import QuotationDoc from '@/components/orders/QuotationDoc'
 import ProcessingDoc from '@/components/orders/ProcessingDoc'

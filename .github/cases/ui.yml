@@ -7384,7 +7384,7 @@ cases:
       verifies: []
   - id: UI-189
     legacy_id: ""
-    title: "打印设置支持按单据（报价单/销售单/加工单）自定义上纸字段，租户级保存；未配置默认全字段"
+    title: "打印设置支持按单据（报价单/销售单/加工单）自定义上纸字段，租户级保存；未配置默认「省纸 + 关键信息」平衡字段，面板位于打印预览的打印设置"
     domains:
       - ui
       - frontend
@@ -7399,17 +7399,17 @@ cases:
       - frontend-fix.vitest
     user_inputs:
       - "用户 2026-12-24：打印单据比较费纸、格式乱、信息也太多，能不能在打印设置中直接让用户自定义字段"
-    precondition: "vitest + mock API（printFieldsApi）+ jsdom；企业设置 · 打印字段面板；后端 MockMvc PrintFieldsControllerTest（mock TenantMapper）。"
+    precondition: "vitest + mock API（printFieldsApi）+ jsdom；打印预览 → 打印设置 · 打印字段面板（system:manage 可见）；后端 MockMvc PrintFieldsControllerTest（mock TenantMapper）。"
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据 1（会红）：企业设置出现「打印字段」面板，可切换报价单/销售单/加工单；默认只给「标准版 / 精简版」两个预设（点击即保存），逐项勾选收进默认折叠的「高级自定义」；修改保存到 GET/PUT /api/admin/print-fields。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx + tests/unit/lib/print-fields.test.ts。"
-      - "判据 1b（会红）：已保存的逐项配置回显为「自定义」且不被预设覆盖；标准版 = 全部字段，精简版 = 表头 + 明细列 + 金额汇总/页脚/收款码/套标题。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx + tests/unit/lib/print-fields.test.ts。"
-      - "判据 2（会红）：未配置 / 坏值 / 未知字段 ⇒ 默认全部字段且未知字段被丢弃；明细列全关 ⇒ 回落全部列（不允许无列）。执行点 = tests/unit/lib/print-fields.test.ts。"
+      - "判据 1（会红）：打印预览「打印设置」出现「打印字段」面板（仅 system:manage 可见，且企业信息页不再有），可切换报价单/销售单/加工单；默认无标准/精简二选一，逐项勾选收进默认折叠的「高级自定义」；修改保存到 GET/PUT /api/admin/print-fields。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx + PrintDocPreview.test.tsx + tests/unit/lib/print-fields.test.ts。"
+      - "判据 1b（会红）：未配置 / 读失败 / 坏值 ⇒ 平衡默认（保留表头、明细列、安装位置、加工费/自定义加工费、金额汇总、页脚、收款码、套标题；去掉水洗唛补充、未采集说明）；已保存配置回显「自定义」且不被覆盖；可一键恢复推荐（平衡）。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx + tests/unit/lib/print-fields.test.ts + print-fields-context.test.tsx。"
+      - "判据 2（会红）：未知字段被丢弃；明细列全关 ⇒ 回落全部列（不允许无列）。执行点 = tests/unit/lib/print-fields.test.ts。"
       - "判据 3（会红）：三份单据组件按勾选过滤表头 / 明细列 / 附加信息 / 汇总 / 页脚 / 收款码；未勾选内容不上纸。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx。"
       - "判据 4（会红）：租户级持久化（tenant_print_fields.config JSON 文本，迁移 V265），读面 order:view / 写面 system:manage；未知单据键与非字符串项被丢弃。执行点 = backend/admin-api/src/test/java/com/migao/admin/controller/PrintFieldsControllerTest.java。"
     skip_reason: "[backend-contract] 设置面板 + 单据渲染 + 端点单测（vitest / JUnit），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-12-24 新增（issue #10475）：打印字段自定义（租户级、按单据、默认全字段）。"
+    merge_log: "2026-12-24 新增（issue #10475）：打印字段自定义（租户级、按单据）；2026-12-24 调整（issue #10491）：平衡默认 + 面板移到打印设置。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/lib/print-fields.test.ts"

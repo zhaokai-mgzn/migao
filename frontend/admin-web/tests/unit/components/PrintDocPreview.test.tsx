@@ -1,8 +1,21 @@
-// case_ids: UI-027, OR-072
+// case_ids: UI-027, OR-072, UI-189
 // @vitest-environment jsdom
 
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+
+const permissionMock = vi.hoisted(() => ({ canManage: false }))
+vi.mock('@/lib/permission', () => ({
+  usePermission: () => ({
+    has: (code: string) => code === 'system:manage' && permissionMock.canManage,
+    permissions: [],
+    isAdmin: permissionMock.canManage,
+  }),
+}))
+const printFieldsApiMock = vi.hoisted(() => ({ getManage: vi.fn() }))
+vi.mock('@/lib/api-print-fields', () => ({
+  printFieldsApi: { getManage: printFieldsApiMock.getManage, get: vi.fn(), save: vi.fn() },
+}))
 
 const captureMocks = vi.hoisted(() => ({
   captureNodeToPngBlob: vi.fn(),
@@ -104,6 +117,38 @@ const MM_TO_PX = 96 / 25.4
 function openPrintSettings() {
   fireEvent.click(screen.getByTestId('print-settings-toggle'))
 }
+
+describe('打印字段设置位置（issue #10491）', () => {
+  afterEach(() => {
+    cleanup()
+    permissionMock.canManage = false
+    printFieldsApiMock.getManage.mockReset()
+  })
+
+  function renderPreview() {
+    return render(
+      <PrintDocPreview target="processing" title="加工单" media="a4" onPrint={() => {}} onClose={() => {}}>
+        <div>单据</div>
+      </PrintDocPreview>
+    )
+  }
+
+  it('管理员展开「打印设置」才看到打印字段面板；非管理员不显示写面入口', async () => {
+    printFieldsApiMock.getManage.mockResolvedValue({ data: { data: {} } })
+    permissionMock.canManage = true
+    renderPreview()
+    expect(screen.queryByTestId('print-fields-panel')).toBeNull()
+    openPrintSettings()
+    expect(await screen.findByTestId('print-fields-panel')).toBeTruthy()
+    await screen.findByTestId('print-field-quotation-customer')
+    cleanup()
+
+    permissionMock.canManage = false
+    renderPreview()
+    openPrintSettings()
+    expect(screen.queryByTestId('print-fields-panel')).toBeNull()
+  })
+})
 
 describe('打印机引导与本机登记（issue #7957）', () => {
   afterEach(() => {
