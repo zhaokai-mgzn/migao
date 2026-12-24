@@ -1,5 +1,11 @@
 # 变更日志
 
+### 取消/作废统一订单终止服务，拦截已发货/有成品订单直接终止（2026-12-24，issue #10484）
+
+- 新增 `OrderTerminationService`：取消与作废共用同一终止实现（批次原料终止回补/已裁剪报废登记、库存占用释放、已确认销量回退、剩余应收退款流水），保留两者权限、状态闸门、加工单/计件结算标记与留痕差异。
+- 终止前置拦截：订单已发货/已完成（或 `shipped_at` 非空），或仍有成品在库行（`finished_goods_stock.status=in_stock`）时，取消/作废显式 409，要求先完成出库/成品冲销；拒绝发生在任何写操作之前。
+- 判据：`OrderTerminationServiceTest`、`OrderVoidServiceTest`（新增已发货/成品在库拒绝用例）、`OrderLifecycleServiceTest`（新增取消侧拒绝用例）、`OrderLifecycleSliceSnapshotTest`/`SourceIdentityTest`；用例 OR-086。
+
 ### 成品出库就绪不再把余料带回/绑带在库行误算作成品帘在库（2026-12-24，issue #10480）
 
 - 成品出库就绪判定只把 `piece_kind=part` 的在库行算作成品帘；余料带回 / 绑带的在库行只满足自身，不能顶替成品帘 ⇒ 只有专属件在库时整单不再被误判为可出库。

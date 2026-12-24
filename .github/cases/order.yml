@@ -5430,3 +5430,41 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: OR-086
+    legacy_id: ""
+    title: "取消/作废统一订单终止服务：共用批次/库存/销量/退款收口，已发货或有成品在库前置拦截"
+    domains:
+      - order
+      - stock
+      - production
+    tier: normal
+    persona: ""
+    tags:
+      - order
+      - termination
+      - cancel
+      - void
+      - stock
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-24 口径：取消与作废保留两种业务语义（权限/后果差异），共用底层订单终止实现；作废不得在未做完整冲销时处理已发货/有成品订单"
+    expectations: []
+    precondition: "[backend-contract] 纯后端订单终止判据（无 LLM 环节）：OrderTerminationService + 取消/作废双入口。"
+    data_checks:
+      - "判据 1·**共用终止**：取消（OrderLifecycleService.cancelOrder）与作废（OrderVoidService.voidOrder）都调用 OrderTerminationService 做批次终止回补（已裁剪行登记报废）、库存占用释放、已确认销量回退与剩余退款流水。执行点 = OrderTerminationServiceTest.settleReleasesAndRefundsRemaining / reverseBatchCallsEveryProcessingOrder，OrderVoidServiceTest.adminVoidMarksEverythingWithoutDeleting，OrderLifecycleServiceTest.lifecycleEntriesExecuteAtTheImplementationPoint。"
+      - "判据 2·**已发货拦截**：订单状态 shipped/completed 或 shipped_at 非空 ⇒ 取消/作废 409，零写入；必须先完成出库/成品冲销。执行点 = OrderTerminationServiceTest.shippedOrCompletedIsRejected / shippedAtIsRejected，OrderVoidServiceTest.shippedOrderIsRejectedBeforeAnyWrite，OrderLifecycleServiceTest.cancelOrderWithShippedAtIsRejected。"
+      - "判据 3·**有成品在库拦截**：finished_goods_stock 仍有 in_stock 行 ⇒ 取消/作废 409（要求先撤销打包/成品冲销）。执行点 = OrderTerminationServiceTest.finishedGoodsInStockIsRejected，OrderVoidServiceTest.orderWithFinishedGoodsInStockIsRejected，OrderLifecycleServiceTest.cancelOrderWithFinishedGoodsInStockIsRejected。"
+      - "判据 4·**权限/语义差异保留**：作废仍仅管理员、原因必填、订单/加工单/套/工序/报工/质检/返工/结算只标记不删除；取消仍限定待付款/已确认/生产中且仅 generated 加工单联动作废。执行点 = OrderVoidServiceTest.nonAdminIsRejected / adminVoidMarksEverythingWithoutDeleting / alreadyCancelledIsRejected / reasonIsRequired，OrderLifecycleServiceTest.cancelOrderCancelsActiveProcessingOrderViaCas。"
+    skip_reason: "[backend-contract] 纯后端订单终止 + 库存/财务副作用，无 LLM 写路径；由 admin-api 单测执行"
+    merge_log: "2026-12-24 新增（issue #10484）：取消/作废共用 OrderTerminationService 终止副作用；已发货/有成品在库订单直接终止前置拦截。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderTerminationServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderVoidServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleSliceSnapshotTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleSliceSourceIdentityTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []

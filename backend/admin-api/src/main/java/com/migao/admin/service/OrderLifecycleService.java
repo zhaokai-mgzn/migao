@@ -85,6 +85,9 @@ public class OrderLifecycleService {
     /** 破坏性动作审批闸门（issue #10027）：退款必须先有企业管理员审批过的 `refund` 记录。 */
     private final ApprovalService approvalService;
 
+    /** 取消/作废共用的订单终止实现（issue #10484）。 */
+    private final OrderTerminationService orderTerminationService;
+
     /**
      * 池化事件通知点（issue #5182）：**既有业务完成之后**追加的一句 fail-soft 通知。
      *
@@ -425,6 +428,8 @@ public class OrderLifecycleService {
         if (closeReason != null && !closeReason.isBlank() && closeReason.length() > 500) {
             throw BusinessException.validationError("关闭原因不能超过 500 个字符");
         }
+        // issue #10484：终止前置闸门（已发货/已完成或仍有成品在库 ⇒ 409，零写入）
+        orderTerminationService.assertReversible(order, order.getTenantId(), "取消");
 
         // 加工单联动（issue #3340）：未发加工 → 自动作废加工单；已发加工及以上 → 拦截，须先处理加工单
         ProcessingOrder activePo = processingOrderMapper.selectActiveByOrderId(order.getId(), order.getTenantId());
@@ -456,8 +461,8 @@ public class OrderLifecycleService {
                 // 派工扣减的**对称回补**（V116 / issue #5145 判据 3）：本分支绕过
                 // ProcessingOrderService.updateStatus（直接置 cancelled）⇒ 必须在此接同一句话，
                 // 否则这条路上批次账只扣不回补。幂等由服务层保证（已回补的行跳过 ⇒ 可重跑）。
-                orderSharedParts.batchStock().reverseForTermination(order.getTenantId(), activePo.getProcessingOrderNo(),
-                        order.getOrderNo(), "订单取消，加工单自动作废，回补批次库存");
+                orderTerminationService.reverseBatchForTermination(order, List.of(activePo),
+                        "订单取消，加工单自动作废，回补批次库存");
             } else {
                 throw BusinessException.validationError(String.format(
                         "订单已发加工（加工单 %s 状态：%s），请先在订单详情或让生意管家处理加工单后再取消订单",
@@ -471,21 +476,8 @@ public class OrderLifecycleService {
             throw BusinessException.validationError("订单状态已并发变更，请刷新后重试");
         }
 
-        // issue #10463：先释放库存占用（已裁剪行不回补），再回退已确认的销量；
-        // 已收款订单仍补记退款流水（与 confirmPayment 的 income 对冲）。
-        if (order.getStockReservedAt() != null) {
-            orderStockService.releaseStockReservation(id);
-        }
-        if (order.getSalesConfirmedAt() != null) {
-            orderStockService.reverseSalesAtTermination(id);
-        }
-        if (OrderStatusTransitions.CONFIRMED.equals(previousStatus) || OrderStatusTransitions.PRODUCING.equals(previousStatus)) {
-            BigDecimal remainingRefund = effectiveActualAmount(order).subtract(
-                    order.getRefundAmount() != null ? order.getRefundAmount() : BigDecimal.ZERO);
-            if (remainingRefund.compareTo(BigDecimal.ZERO) > 0) {
-                recordFinanceTransaction(order, remainingRefund, "refund", "订单取消退款");
-            }
-        }
+        // issue #10484：库存/销量/退款与作废共用同一终止实现。
+        orderTerminationService.settle(order, previousStatus, "订单取消退款");
         log.info("取消订单成功: id={}, reason={}", id, closeReason);
         // 🔴 事件驱动自动成批（issue #5182 挂载点 ③-b）：取消会改变池的候选集
         // （作废加工单已在上面对称回补批次 ⇒ 腾出来的余量可能让别的单凑得满）。
