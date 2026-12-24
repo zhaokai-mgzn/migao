@@ -44,6 +44,8 @@
     "daily_briefings.content",
     "daily_briefings.proactive_status",
     "daily_briefings.source_snapshot",
+    "finance_statement_imports.image_urls",
+    "finance_statement_lines.raw_json",
     "kf_agents.skills",
     "kf_inbox.payload",
     "kf_outbox.parts",
@@ -56,6 +58,7 @@
     "order_shipments.photo_refs",
     "order_shipments.recognition",
     "piecework_settlements.line_items",
+    "print_stations.printers",
     "processing_fee_combinations.items",
     "processing_items.options",
     "processing_order_sets.position_item_ids",
@@ -82,7 +85,6 @@
     "users.worker_operations",
     "users.worker_pages",
     "waybill_orders.request_snapshot",
-    "waybill_orders.response_snapshot",
-    "print_stations.printers"
+    "waybill_orders.response_snapshot"
   ]
 }

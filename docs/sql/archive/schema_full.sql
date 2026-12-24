@@ -4,10 +4,13 @@
 -- 本文件是 **2026-05-30 的一次性快照**，此后未随迁移链更新，**两个方向都已失真**
 -- （2026-09-11 实测，逐表比对 backend/admin-api/src/main/resources/db/init/schema.sql）：
 --
---   本文件缺失（schema.sql 已有，共 82 张）：
+--   本文件缺失（schema.sql 已有，共 85 张）：
 --     business_no_counters
 --      业务单号当日序号计数器（V262，issue #10466 —— 单号压缩为 yyMMdd-NNN 后跨实例 / 重启
 --      安全地取当日序号；tenant_id 区分租户，全局单号 tenant_id = 0）。
+--     customer_payment_identities, finance_statement_imports, finance_statement_lines
+--      账单流水对账（V266，issue #10479 —— 图片导入识别、自动/人工匹配与最终确认门；
+--      三张表一起：付款身份、导入批次、逐行流水/匹配建议）。
 --     kf_suites, kf_channels, kf_inbox, kf_sync_cursor, kf_session_remote,
 --     kf_send_budget, kf_outbox, kf_policies, kf_agents, kf_media,
 --     kf_customer_link, kf_handoff, kf_customer_bindings

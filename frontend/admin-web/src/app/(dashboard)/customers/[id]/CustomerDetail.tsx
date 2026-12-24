@@ -13,19 +13,17 @@ import type { CustomerDetail, CustomerTag, CustomerOrder, CustomerSession, Custo
 import { CustomerChannelLabels } from '@/types'
 import { LOGISTICS_TYPES, logisticsCompaniesFor } from '@/lib/logistics'
 import PaymentMethodField from '@/components/orders/PaymentMethodField'
+import CustomerPaymentIdentitiesCard from '@/components/customers/CustomerPaymentIdentitiesCard'
 import { paymentMethodNeedsRemark } from '@/lib/payment-method'
 import { useOrderPaymentMethodOptions } from '@/lib/use-payment-method-options'
 import dayjs from 'dayjs'
 import { cn } from '@/lib/utils'
-
 const fmtMoney = (v: number | null | undefined) =>
   v == null ? '—' : Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
 const TAG_COLORS = [
   '#48618f', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6',
   '#EC4899', '#06B6D4', '#F97316', '#14B8A6', '#6366F1',
 ]
-
 // —— 后端详情响应 → 前端平铺 CustomerDetail 字段映射 ——
 // 后端 GET /api/admin/customers/{id} 返回 { id, profile, tags, orders, sessions }，
 // profile 使用 wechatNickname / sourceChannel / agentNotes / registeredAt 等原始字段。
@@ -589,6 +587,8 @@ export default function CustomerDetailPage() {
               />
             </div>
           </div>
+          {/* 付款身份（#10479）：解决账单付款名与客户姓名不一致；维护一次后续自动匹配 */}
+          <CustomerPaymentIdentitiesCard customerId={id} />
 
           {/* 标签管理 */}
           <div className="bg-white border border-neutral-200 rounded-lg p-6">

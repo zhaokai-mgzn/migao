@@ -160,6 +160,12 @@ def build_messages(
         "潦草/模糊的低于 0.6。",
         "4. 不要输出任何解释文字，只要那一个 JSON 对象。",
     ]
+    if target_type == "statement":
+        lines += [
+            "",
+            "账单流水 `rows` 字段：value 必须是 JSON 数组**字符串**（例：\"[{\\\"transaction_time\\\":\\\"2026-12-24 10:30:00\\\", \\\"amount\\\":\\\"100.00\\\"}]\"）；"
+            "不要直接输出数组对象。每行至少要有金额或交易号/付款人之一；完全看不清的行不要输出。",
+        ]
     if target_type == "order":
         lines += [
             "",
@@ -371,7 +377,11 @@ def _resolve(
     if not isinstance(entry, dict):
         return None, _NOT_RECOGNISED, None
 
-    value = _as_text(entry.get("value"))
+    raw_value = entry.get("value")
+    if target_type == "statement" and field.key == "rows" and isinstance(raw_value, (list, dict)):
+        value = json.dumps(raw_value, ensure_ascii=False)
+    else:
+        value = _as_text(raw_value)
     reason = _as_text(entry.get("reason"))
     if value and reason and _SELF_DENY_RE.search(reason):
         # 🔴 自相矛盾：模型一边给值、一边说「图上没有这一格」（issue #6386 真跑亲见 ——

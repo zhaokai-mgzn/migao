@@ -6,6 +6,15 @@
 - 终止前置拦截：订单已发货/已完成（或 `shipped_at` 非空），或仍有成品在库行（`finished_goods_stock.status=in_stock`）时，取消/作废显式 409，要求先完成出库/成品冲销；拒绝发生在任何写操作之前。
 - 判据：`OrderTerminationServiceTest`、`OrderVoidServiceTest`（新增已发货/成品在库拒绝用例）、`OrderLifecycleServiceTest`（新增取消侧拒绝用例）、`OrderLifecycleSliceSnapshotTest`/`SourceIdentityTest`；用例 OR-086。
 
+### 账单图片导入对账：自动/人工匹配 + 最终确认门（2026-12-24，issue #10479）
+
+- 财务对账页新增「账单流水」页签：只支持上传微信/支付宝/银行账单图片（支持多张/截图），**不提供 Excel/CSV 导入**；识别走 ai-agent `statement` target，识别结果先进入确认表（逐行修正/删除/手工补行、低置信度高亮、degraded 明确提示），确认后才生成草稿流水。
+- 自动匹配默认只取流水交易时间前后 7 天、同租户未确认收款且未取消/作废的订单；按订单号、金额、日期、客户付款身份、姓名/手机号打分，最高分 ≥80 且与第二名分差 ≥20、金额精确且未被占用才产生「建议匹配」，其余进入候选队列/无候选；银行流水号只做幂等与审计证据，无付款人/订单号的银行流水进入待认领人工选单。
+- 客户详情新增「付款身份」卡：按渠道维护多条付款名称/账号（账号只存指纹、前端只显示尾号）；同一账号绑定其他客户显式拒绝；客户资料匹配时账号命中 60 分、归一化名称 35 分；最终确认时可把本次付款账号/名称保存回客户（已绑定其他客户不覆盖）。
+- 最终核对是唯一写入口：先全量预检（待付款、未收款、未作废、金额一致、未被其他流水占用），任一冲突整批拒绝；用户确认后才落正式对账，并按逐条勾选调用现有确认收款逻辑更新订单状态；不勾选则只建立对账关系、订单保持待付款。
+- 迁移：V266 新增 `customer_payment_identities` / `finance_statement_imports` / `finance_statement_lines`（草稿/已确认/忽略、匹配建议/已确认等状态与唯一约束）。
+- 判据：`FinanceStatementServiceTest` / `CustomerPaymentIdentityServiceTest` / `FinanceStatementControllerTest` / `CustomerPaymentIdentityControllerTest` / `test_targets_statement.py`，前端 `StatementReconciliationPanel.test.tsx` / `CustomerPaymentIdentitiesCard.test.tsx` / `finance-statement-api.test.ts`；用例 FN-008。
+
 ### 成品出库就绪不再把余料带回/绑带在库行误算作成品帘在库（2026-12-24，issue #10480）
 
 - 成品出库就绪判定只把 `piece_kind=part` 的在库行算作成品帘；余料带回 / 绑带的在库行只满足自身，不能顶替成品帘 ⇒ 只有专属件在库时整单不再被误判为可出库。
