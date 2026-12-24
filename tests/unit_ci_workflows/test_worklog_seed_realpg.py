@@ -461,8 +461,8 @@ def test_eval_seed_production_master_lands_on_real_postgres(seeded_pg):
         "出库定义的单位必须是「卷」（V259 / issue #10402）")
     assert seeded_pg.scalar(
         "SELECT count(*) FROM processing_items "
-        "WHERE tenant_id = 1 AND deleted = 0 AND status = 'active'") == "15", (
-        "加工项目录应为 15 项存活（ERP 目录 16 项 − V123 撤出的「接高」）")
+        "WHERE tenant_id = 1 AND deleted = 0 AND status = 'active'") == "16", (
+        "加工项目录应为 16 项存活（ERP 目录 16 项 − V123 撤出的「接高」+ V261 新增的「接高布带」）")
 
 
 def test_eval_seed_production_master_is_idempotent(seeded_pg):
@@ -556,9 +556,9 @@ def test_phase8_fills_a_late_created_tenant_shape(seeded_pg):
         {_LATE_TENANT_COUNTS_SQL}
         ROLLBACK;
     """).strip()
-    assert mutated == "30|31|2|26|4|19|10|15|26", (
+    assert mutated == "30|31|2|26|4|19|10|16|26", (
         "「晚建租户」形状下 Phase 8 的落地读数不符（定义|价目|模板|条件|工艺|选项|路线节点|存活加工项|活跃规则）："
-        f"{mutated} —— 期望 30|31|2|26|4|19|10|15|26")
+        f"{mutated} —— 期望 30|31|2|26|4|19|10|16|26")
     # 回滚后原有夹具状态逐值复原
     assert seeded_pg.scalar(_PRODUCTION_COUNTS_SQL) == "30|31|2|27|4|19|10", (
         "回滚没把生产主数据复原（注入有残留）")

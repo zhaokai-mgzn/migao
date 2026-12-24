@@ -92,10 +92,12 @@ import {
   type AutoFeatureDecision,
   type OrderLineItem,
   type OrderProductSku,
+  type ProcessingFeeManualRow,
   type ProductDetail,
   type ProductGroup,
   type SaleForm,
 } from '@/lib/order-create/types'
+import { JOIN_BAND_ITEM_NAME } from '@/lib/craft-calc-request'
 import {
   OPEN_COUNT_LABEL,
   PRICING_ENTRY,
@@ -123,6 +125,7 @@ import {
   edgeMetersOf,
   edgeUnitPriceOf,
   heightFromDoorWidth,
+  joinBandRequestedOf,
   mergePlanOverrides,
   pickAutoSkuForColor,
   recommendedItemNamesOf,
@@ -1432,7 +1435,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       quantity: qty,
       metersSource: LINE_METERS_SOURCE_MANUAL,
       metersManualSignature: craftCalcSignature(craftCalcParamsOf(calcInputOf(line, calcConfig))),
-      selectedProcessing: requantifyProcessing(line, qty),
+      selectedProcessing: requantifyProcessing(
+        line,
+        qty,
+        Number(line.calc?.plan?.join_band_pieces)
+      ),
     })
   }
 
@@ -1507,7 +1514,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
             calc: hit.calc,
             calcError: null,
             quantity: meters,
-            selectedProcessing: requantifyProcessing(it, meters),
+            selectedProcessing: requantifyProcessing(
+              it,
+              meters,
+              Number(hit.calc?.plan?.join_band_pieces)
+            ),
           }
         })
       )
@@ -1520,6 +1531,52 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     // 依赖**只含入参签名**：试算会写回 quantity，若用行数组当依赖会自激成请求风暴
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calcSignature])
+
+  // ===== 接高布带的自定义加工费行（issue #10490）=====
+  // 勾选接高布带并落到算料结果后，自动补一行「接高布带 / 米 / 数量=布带另加米数」；
+  // 名称与单价由商家改（接口单价留空，由商家按自定义加工费组合填）。取消勾选 / 布带失效时移除。
+  useEffect(() => {
+    setLineItems((prev) => {
+      let changed = false
+      const next = prev.map((it) => {
+        const band = it.calc?.plan
+        const pieces = Number(band?.join_band_pieces)
+        const active = Number.isFinite(pieces) && pieces > 0
+        const autoId = `join-band-${it.id}`
+        const rows = it.processingFeeManualRows ?? []
+        const hasAuto = rows.some((r) => r.id === autoId)
+        const hasJoinBandRow = rows.some(
+          (r) => r.id === autoId || r.name.trim() === JOIN_BAND_ITEM_NAME
+        )
+        if (!active) {
+          if (!hasAuto && !it.joinBandFeeRowDismissed) return it
+          changed = true
+          return {
+            ...it,
+            processingFeeManualRows: rows.filter((r) => r.id !== autoId),
+            joinBandFeeRowDismissed: false,
+          }
+        }
+        if (hasJoinBandRow || it.joinBandFeeRowDismissed) return it
+        const extra = Number(band?.join_band_extra_m)
+        changed = true
+        return {
+          ...it,
+          processingFeeManualRows: [
+            ...rows,
+            {
+              id: autoId,
+              name: JOIN_BAND_ITEM_NAME,
+              unitPrice: null,
+              unit: '米',
+              quantity: Number.isFinite(extra) && extra > 0 ? extra : null,
+            } satisfies ProcessingFeeManualRow,
+          ],
+        }
+      })
+      return changed ? next : prev
+    })
+  }, [lineItems])
 
   // ===== 自动特征判定（issue #4976 包 2b：判定移到服务端）=====
   //
@@ -1616,8 +1673,15 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           const withPlan: OrderLineItem = { ...it, doorWidthPlan: hit.data, doorWidthPlanError: hit.error }
           // 规则**不产生米数** ⇒ 只写规则字段 + （规则到了才做得了的）**默认 SKU 补选**。
           if (!hit.data || hit.data.state !== 'single_panel') return withPlan
-          // 只在「还没选」或「上次也是规则自动选的」时补 —— 客服手选过就**不覆盖**（同「手改留痕」纪律）
-          if (withPlan.selectedSku !== null && !withPlan.skuAutoSelected) return withPlan
+          // 只在「还没选」或「上次也是规则自动选的」时补 —— 客服手选过就**不覆盖**（同「手改留痕」纪律）。
+          // ⚠️ 例外：勾选「接高布带」时按用户要求自动改用最小可接高布带门幅（如 3.2 → 2.8）。
+          if (
+            withPlan.selectedSku !== null &&
+            !withPlan.skuAutoSelected &&
+            !joinBandRequestedOf(withPlan)
+          ) {
+            return withPlan
+          }
           const skusOfColor = (withPlan.product?.skus ?? []).filter(
             (sku) => sku.colorId === withPlan.selectedColorId
           )
@@ -2712,9 +2776,17 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                         onProcessingFeeOverrideChange={(p) =>
                           updateLineItem(line.id, { processingFeeOverride: p })
                         }
-                        onChangeProcessingFeeManualRows={(rows) =>
-                          updateLineItem(line.id, { processingFeeManualRows: rows })
-                        }
+                        onChangeProcessingFeeManualRows={(rows) => {
+                          const autoId = `join-band-${line.id}`
+                          const hadAuto = (line.processingFeeManualRows ?? []).some(
+                            (r) => r.id === autoId
+                          )
+                          const hasAuto = rows.some((r) => r.id === autoId)
+                          updateLineItem(line.id, {
+                            processingFeeManualRows: rows,
+                            ...(hadAuto && !hasAuto ? { joinBandFeeRowDismissed: true } : {}),
+                          })
+                        }}
                         // 推荐组合的采纳 / 全不采纳（2026-09-28）：一次写整份勾选态
                         onRecommendedDecision={(decision) =>
                           decideRecommendedItems(line, decision)

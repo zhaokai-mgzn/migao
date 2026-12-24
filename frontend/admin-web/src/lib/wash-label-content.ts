@@ -225,9 +225,26 @@ export function washLabelCraftMode(item?: ProcessingOrderItem | null): string {
   return unique.join(' · ')
 }
 
-/** 用料 = 面料米数优先，退回加工费米数 */
+/** 接高布带另加面料米数（米，数字文本）；缺键 / 非正 ⇒ 空串 */
+export function washLabelJoinBandExtra(item?: ProcessingOrderItem | null): string {
+  const raw = (item ?? {}) as Record<string, unknown>
+  const band = (raw.joinBand ?? raw.join_band) as Record<string, unknown> | undefined
+  if (!band || typeof band !== 'object') return ''
+  const extra = Number(band.extraMeters ?? band.extra_meters)
+  return Number.isFinite(extra) && extra > 0 ? String(Number(extra.toFixed(3))) : ''
+}
+
+/** 单据附加信息行：`接高布带: 0.75米`（无接高布带 ⇒ 空串） */
+export function washLabelJoinBandLine(item?: ProcessingOrderItem | null): string {
+  const extra = washLabelJoinBandExtra(item)
+  return extra === '' ? '' : `接高布带: ${extra}米`
+}
+
+/** 用料 = 面料米数优先，退回加工费米数；接高布带时带出布带另加米数 */
 export function washLabelMeters(item?: ProcessingOrderItem | null): string {
-  return specValue(craftSpecRows(item), ...METERS_LABELS)
+  const meters = specValue(craftSpecRows(item), ...METERS_LABELS)
+  const extra = washLabelJoinBandExtra(item)
+  return meters !== '' && extra !== '' ? `${meters}（布带${extra}米）` : meters
 }
 
 /**

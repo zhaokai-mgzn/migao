@@ -8,6 +8,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
+  buildLineProcessingInfo,
   calcInputOf,
   createEmptyLineItem,
   cuttingModeOf,
@@ -18,7 +19,9 @@ import {
   heightFromDoorWidth,
   nonNegativeOrNull,
   positiveOrNull,
+  processingDetailsOf,
   rollFieldsOf,
+  joinBandRequestedOf,
 } from '@/lib/order-create/calc'
 
 describe('calc — 加工项数量（#4882 口径：恒等于面料米数，下限 1）', () => {
@@ -167,5 +170,63 @@ describe('calc — 试算入参装配（算料联动的出口）', () => {
     line.cuttingModeTouched = true
     line.craft = { ...line.craft, cuttingMode: '定宽买高' }
     expect(calcInputOf(line, null).cuttingModeOverride).toBe('定宽买高')
+  })
+})
+
+
+describe('calc — 接高布带（issue #10490）', () => {
+  const joinBandLine = () => {
+    const line = createEmptyLineItem('g1')
+    line.width = 1.5
+    line.height = 2.8
+    line.quantity = 14.1
+    line.processingItems = [
+      { id: 'pi-join', name: '接高布带', unit: '片' } as never,
+    ]
+    line.selectedProcessing = { 'pi-join': { selected: true, qty: 1 } }
+    line.calc = {
+      fabric_meters: 14.1,
+      pleat_count: 52,
+      per_fold: 0.25,
+      fullness: 2,
+      formula_text: '',
+      plan: {
+        join_band_strips: 1,
+        join_band_pieces: 5,
+        join_band_extra_m: 0.75,
+        join_band_base_m: 13.35,
+        door_width: 2.8,
+      },
+    } as never
+    return line
+  }
+
+  it('勾选加工项「接高布带」=> 请求面/试算入参带 joinBandRequested', () => {
+    const line = joinBandLine()
+    expect(joinBandRequestedOf(line)).toBe(true)
+    expect(calcInputOf(line, null).joinBandRequested).toBe(true)
+    line.selectedProcessing = { 'pi-join': { selected: false, qty: 1 } }
+    expect(joinBandRequestedOf(line)).toBe(false)
+    expect(calcInputOf(line, null).joinBandRequested).toBe(false)
+  })
+
+  it('加工项数量 = 裁片数 N（不是总米数）', () => {
+    const line = joinBandLine()
+    expect(processingDetailsOf(line)).toEqual([
+      { id: 'pi-join', name: '接高布带', quantity: 5, unit: '片' },
+    ])
+  })
+
+  it('落库：joinBand 快照 + 加工费米数用 T（基础定高用料）', () => {
+    const info = buildLineProcessingInfo(joinBandLine(), null) as Record<string, unknown>
+    expect(info.processingMeters).toBe(13.35)
+    expect(info.fabric_meters).toBe(14.1)
+    expect(info.joinBand).toEqual({
+      strips: 1,
+      pieces: 5,
+      extraMeters: 0.75,
+      baseMeters: 13.35,
+      doorWidth: 2.8,
+    })
   })
 })

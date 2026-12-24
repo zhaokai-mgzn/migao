@@ -17,6 +17,7 @@ import { processingPaperColumn } from '@/lib/processing-item-text'
 import {
   washLabelBatchNo,
   washLabelCraftMode,
+  washLabelJoinBandLine,
   washLabelPleats,
   washLabelRemark,
   washLabelSize,
@@ -524,6 +525,7 @@ function SetBlock({
   const batchNo = washLabelBatchNo(snapshot)
   const washLines = [
     craftMode ? `加工方式：${craftMode}` : '',
+    washLabelJoinBandLine(item.processingInfo as never),
     itemRemark ? `备注：${itemRemark}` : '',
     batchNo ? `布料批次：${batchNo}` : '',
   ]
