@@ -1,5 +1,7 @@
 'use client'
 
+import { SALE_FORM_FABRIC } from '@/lib/sale-form'
+
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -230,8 +232,8 @@ const conditionText = (rule: RouteRule) => {
   const triggerClause = rule.trigger_kind === 'position' ? '' : `${kind} = ${value}`
   const when = [positionClause, triggerClause].filter(Boolean).join('、') || `${kind} = ${value}`
   const retired = rule.trigger_kind === 'sales_form'
-    || rule.position === '布料'
-    || (rule.trigger_kind === 'position' && rule.trigger_value === '布料')
+    || rule.position === SALE_FORM_FABRIC
+    || (rule.trigger_kind === 'position' && rule.trigger_value === SALE_FORM_FABRIC)
   const text = rule.action === 'remove' ? `${when} 时不做` : `${when} 时做`
   return retired ? `${text}（已退场，不再生效）` : text
 }

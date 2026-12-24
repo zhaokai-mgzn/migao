@@ -15,6 +15,7 @@
  * - **不在这里判任何口径**：就绪度判据在 `@/lib/config-readiness`，护栏理由在
  *   `@/lib/production-guard-reasons`（本模块只搬运展示层共用的那几件东西）。
  */
+import { SALE_FORM_FABRIC } from '@/lib/sale-form'
 import { Check, Pencil, X } from 'lucide-react'
 import type { CatalogOperation, OperationPosition, ProductionSource, RouteRule } from '@/types'
 import { cn } from '@/lib/utils'
@@ -236,8 +237,8 @@ export const conditionText = (rule: import('@/types').RouteRule) => {
   const when = [positionClause, triggerClause].filter(Boolean).join('、') || `${kind} = ${value}`
   // issue #10397：面料单不消费条件规则 ⇒ `sales_form` 与 `布料` 条件永不生效，读面显式标退场
   const retired = rule.trigger_kind === 'sales_form'
-    || rule.position === '布料'
-    || (rule.trigger_kind === 'position' && rule.trigger_value === '布料')
+    || rule.position === SALE_FORM_FABRIC
+    || (rule.trigger_kind === 'position' && rule.trigger_value === SALE_FORM_FABRIC)
   const text = rule.action === 'remove' ? `${when} 时不做` : `${when} 时做`
   return retired ? `${text}（已退场，不再生效）` : text
 }
