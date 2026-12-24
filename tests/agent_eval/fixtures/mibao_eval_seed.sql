@@ -862,6 +862,600 @@ BEGIN
 END $$;
 
 -- ============================================================================
+-- Phase 8（issue #10019）：tenant=1 的生产主数据 —— 工序库 / 工艺 / 路线 / 条件规则
+-- ============================================================================
+-- 病根（issue #10019）：迁移里的开租生产种子（V54/V71/V79/V84/V186…）只对
+-- 「迁移执行时已存在」的租户生效；测试/评测栈的 tenant=1 在迁移之后才建出 ⇒
+-- 工序库只剩 V186 的「出库」、工艺/路线/规则全空 ⇒ resolveRoute **T3 fail-closed**
+-- （INCIDENT_PRODUCTION_ROUTING_UNRESOLVED）⇒ 加工单 / 水洗唛 / 派工 / 报工一条真路径都跑不出来。
+-- 处置（issue #10019 选项 A）：**只在评测 fixture 补种 tenant=1 的主数据**，不动迁移、不动生产。
+--
+-- 口径：legacy 四表（production_operations / production_operation_positions /
+-- production_route_templates / production_route_rules 字面量）与
+-- `backend/admin-api/src/main/resources/db/init/schema.sql` 的 bootstrap 终态**逐行同源**
+-- （守卫：tests/unit_ci_workflows/test_production_catalog_seed.py 的 eval-seed 段）；
+-- 运行面新真值源（V249 工序定义 / V252 条件+特殊选项 / V253 路线关系表 / V255 定型规则 /
+-- V258 内置特殊选项）由同一批 legacy 行**按迁移/Java 同步同一口径派生**，不手抄第二份真值。
+-- 幂等：全部 ON CONFLICT / NOT EXISTS；同一份 seed 连跑两次行数逐字节一致。
+-- 只种 tenant=1；不新建 tenant、不动其它租户。
+-- ============================================================================
+
+-- 8.1 工序库（legacy 行；运行面仍用其变体名 / 单位 / 分组 / 起裁标记）
+INSERT INTO production_operations
+    (id, tenant_id, name, group_name, position, unit, unit_price,
+     is_must_finish, is_start_marker, sort_order, status, deleted)
+VALUES
+  ('op-v54-01', 1, '精裁-布', '裁剪', '布帘', '米', 0.4, FALSE, TRUE, 1, 'active', 0),
+  ('op-v54-02', 1, '精裁-纱', '裁剪', '纱帘', '米', 0.4, FALSE, TRUE, 2, 'active', 0),
+  ('op-v54-03', 1, '裁剪-布', '裁剪', '布帘', '米', 0.4, FALSE, FALSE, 3, 'active', 0),
+  ('op-v54-04', 1, '裁剪-纱', '裁剪', '纱帘', '米', 0.4, FALSE, FALSE, 4, 'active', 0),
+  ('op-v54-05', 1, '布三边', '车位', NULL, '米', 0.4, FALSE, FALSE, 5, 'active', 0),
+  ('op-v54-06', 1, '纱三边', '车位', NULL, '米', 0.4, FALSE, FALSE, 6, 'active', 0),
+  ('op-v54-07', 1, '韩褶-布', '车位', '布帘', '折', 0.4, FALSE, FALSE, 7, 'active', 0),
+  ('op-v54-08', 1, '韩褶-纱', '车位', '纱帘', '折', 0.4, FALSE, FALSE, 8, 'active', 0),
+  ('op-v54-09', 1, '上车布-布', '车位', '布帘', '米', 0.5, FALSE, FALSE, 9, 'active', 0),
+  ('op-v54-10', 1, '上车布-纱', '车位', '纱帘', '米', 0.5, FALSE, FALSE, 10, 'active', 0),
+  ('op-v54-11', 1, '打孔-布', '车位', '布帘', '孔', 0.15, FALSE, FALSE, 11, 'active', 0),
+  ('op-v54-12', 1, '打孔-纱', '车位', '纱帘', '孔', 0.15, FALSE, FALSE, 12, 'active', 0),
+  ('op-v54-13', 1, '拼1次-布', '车位', '布帘', '幅', 0.8, FALSE, FALSE, 13, 'active', 0),
+  ('op-v54-14', 1, '拼2次-布', '车位', '布帘', '幅', 1.2, FALSE, FALSE, 14, 'active', 0),
+  ('op-v54-15', 1, '拼3次-布', '车位', '布帘', '幅', 1.6, FALSE, FALSE, 15, 'active', 0),
+  ('op-v54-16', 1, '花边-布', '车位', '布帘', '米', 0.6, FALSE, FALSE, 16, 'active', 0),
+  ('op-v54-17', 1, '铅坠-布', '车位', '布帘', '米', 0.3, FALSE, FALSE, 17, 'active', 0),
+  ('op-v54-18', 1, '接高-布', '车位', '布帘', '幅', 1.0, FALSE, FALSE, 18, 'active', 0),
+  ('op-v54-19', 1, '帘头制作', '车位', '帘头', '个', 2.0, FALSE, FALSE, 19, 'active', 0),
+  ('op-v54-20', 1, '熨烫-布', '后道', '布帘', '米', 0.35, FALSE, FALSE, 20, 'active', 0),
+  ('op-v54-21', 1, '定型-布', '后道', '布帘', '米', 0.4, FALSE, FALSE, 21, 'active', 0),
+  ('op-v54-22', 1, '复烫-布', '后道', '布帘', '米', 0.35, FALSE, FALSE, 22, 'active', 0),
+  ('op-v54-23', 1, '布帘车被', '后道', NULL, '米', 0.4, FALSE, FALSE, 23, 'active', 0),
+  ('op-v54-24', 1, '外帘打卷', '后道', '外帘', '套', 1.0, FALSE, FALSE, 24, 'active', 0),
+  ('op-v54-25', 1, '外帘装袋', '后道', '外帘', '套', 1.0, FALSE, FALSE, 25, 'active', 0),
+  ('op-v54-26', 1, '质检', '后道', NULL, '套', 1.5, FALSE, FALSE, 26, 'active', 0),
+  ('op-v54-27', 1, '外帘发货', '后道', '外帘', '套', 1.0, FALSE, FALSE, 27, 'active', 0),
+  ('op-v54-28', 1, '绑带-布', '其他', '布帘', '套', 0.5, FALSE, FALSE, 28, 'active', 0),
+  ('op-v54-29', 1, '抱枕', '其他', NULL, '个', 2.0, FALSE, FALSE, 29, 'active', 0),
+  ('op-v54-30', 1, '腰靠垫', '其他', NULL, '个', 2.0, FALSE, FALSE, 30, 'active', 0),
+  ('op-v56-01', 1, '绑带-纱', '其他', NULL, '套', 0.5, FALSE, FALSE, 31, 'active', 0),
+  ('op-v56-02', 1, 'logo条-布', '车位', NULL, '米', 0.6, FALSE, FALSE, 32, 'active', 0),
+  ('op-v56-03', 1, '立边-布', '车位', NULL, '米', 0.5, FALSE, FALSE, 33, 'active', 0),
+  ('op-v56-04', 1, '扣环-布', '车位', NULL, '个', 0.3, FALSE, FALSE, 34, 'active', 0),
+  ('op-v56-05', 1, '防翘扣-布', '车位', NULL, '个', 0.2, FALSE, FALSE, 35, 'active', 0),
+  -- 末 2 行（op-v79-*）来自 V79__seed_fabric_route_and_packing_operation.sql（issue #4529 包 F）：
+  -- `配料`（布料单前道，单位 = 米）/ `打包`（跨产品形态的**套级**工序，单位 = 套）。
+  -- ⚠️ 单价 0 是 `production_operations.unit_price NOT NULL DEFAULT 0` 的产物，**不是定价 0**：
+  -- 「未定价」由部位价目行的 `unit_price = NULL + applicable = TRUE` 承载（见下方 120 行种子）。
+  -- 🔴 `配料` 行**直接种成软删态**（`deleted = 1`）：V88（issue #4676）在迁移链上把它软删 ⇒ 本文件
+  -- 是**终态**（全新库不跑迁移链），必须与迁移链终态**逐项一致**，否则新建库与迁移库口径分裂
+  -- （`配料` 会出现在新单实例里 = 设计 S6）。行**保留**（不删行）⇒ 留痕可审计、回滚可认领
+  -- （同下方 `production_route_rules` 的系数档软删口径）。
+  ('op-v79-01', 1, '配料', '后道', NULL, '米', 0, FALSE, FALSE, 36, 'active', 1),
+  ('op-v79-02', 1, '打包', '后道', NULL, '套', 0, FALSE, FALSE, 37, 'active', 0),
+  -- ── issue #4937（去部位化彻底版）：补 **4 道纱帘变体**（`deleted = 0`）──
+  -- 病根：`buildRoute` 原来靠 `applicable` 过滤把 `熨烫/定型/复烫/车被` 从**纱帘**路线上滤掉；
+  -- 该过滤退场后，这 4 道会进入纱帘主线的实例化路径 —— 而工序库里**没有**它们的纱帘变体
+  -- ⇒ `variantNameOf` 返回 `null` ⇒ **整张纱帘单 fail-closed**（一张也建不出来）。
+  -- ⇒ 补齐变体行（单价逐字与对应 `-布` 变体相同 —— **不发明单价**；
+  --    分组/单位取对应 `-布` 变体的值：后道 / 米）。
+  -- ⚠️ 这 4 行**只**进 `production_operations`（工序库 = 「这道工序在哪个帘种上有变体」）——
+  --    **不进** `production_operation_positions` 的价目矩阵：矩阵已按 O4 塌缩为「一道逻辑工序一行」，
+  --    且价目行的键是**逻辑工序**（`熨烫`/`定型`/`复烫`/`车被` 都已有那一行）。
+  -- 核验 = `RoutingModelFixture`（Java 测试夹具的工序库行）与
+  -- `tests/test_production/test_route_model_v2.py`（Python 侧的实例化路径）两侧同口径。
+  ('op-v54-31', 1, '熨烫-纱', '后道', '纱帘', '米', 0.35, FALSE, FALSE, 38, 'active', 0),
+  ('op-v54-32', 1, '定型-纱', '后道', '纱帘', '米', 0.4, FALSE, FALSE, 39, 'active', 0),
+  ('op-v54-33', 1, '复烫-纱', '后道', '纱帘', '米', 0.35, FALSE, FALSE, 40, 'active', 0),
+  ('op-v54-34', 1, '车被-纱', '后道', '纱帘', '米', 0.4, FALSE, FALSE, 41, 'active', 0),
+  -- issue #7523（用户裁定 2026-10-23）：整卷布料单的「出库」独立工序（单位 卷；原值 0 = 未定价载体在价目矩阵）
+  ('op-v186-01', 1, '出库', '后道', NULL, '卷', 0, FALSE, FALSE, 42, 'active', 0)
+ON CONFLICT DO NOTHING;
+
+-- 来源 / 作用域回填（与 schema.sql / V62 / V67 同口径；只补 NULL）
+UPDATE production_operations
+   SET source = CASE
+           WHEN id LIKE 'op-v54-%' THEN '占位待确认'
+           WHEN id LIKE 'op-v56-%' THEN '推算'
+           WHEN id LIKE 'op-v79-%' THEN '占位待确认'
+           WHEN id LIKE 'op-v186-%' THEN '占位待确认'
+       END
+ WHERE tenant_id = 1 AND source IS NULL
+   AND (id LIKE 'op-v54-%' OR id LIKE 'op-v56-%' OR id LIKE 'op-v79-%' OR id LIKE 'op-v186-%');
+
+UPDATE production_operations
+   SET scope = 'set'
+ WHERE tenant_id = 1 AND name IN ('外帘打卷', '外帘装袋', '外帘发货', '打包');
+
+-- 8.2 价目行（30 个存活格 = 一道逻辑工序一行；与 schema.sql 的 120 行终态折叠后逐值一致）
+INSERT INTO production_operation_positions
+    (id, tenant_id, logical_name, position, unit_price, applicable, status, deleted)
+VALUES
+  ('opp-v70-01', 1, '精裁', '通用', 0.4, TRUE, 'active', 0),
+  ('opp-v70-04', 1, '裁剪', '通用', 0.4, TRUE, 'active', 0),
+  ('opp-v70-07', 1, '三边', '通用', 0.4, TRUE, 'active', 0),
+  ('opp-v70-10', 1, '韩褶', '通用', 0.4, TRUE, 'active', 0),
+  ('opp-v70-13', 1, '上车布', '通用', 0.5, TRUE, 'active', 0),
+  ('opp-v70-16', 1, '打孔', '通用', 0.15, TRUE, 'active', 0),
+  ('opp-v70-19', 1, '拼1次', '通用', 0.8, TRUE, 'active', 0),
+  ('opp-v70-22', 1, '拼2次', '通用', 1.2, TRUE, 'active', 0),
+  ('opp-v70-25', 1, '拼3次', '通用', 1.6, TRUE, 'active', 0),
+  ('opp-v70-28', 1, '花边', '通用', 0.6, TRUE, 'active', 0),
+  ('opp-v70-31', 1, '铅坠', '通用', 0.3, TRUE, 'active', 0),
+  ('opp-v70-34', 1, '接高', '通用', 1.0, TRUE, 'active', 0),
+  ('opp-v70-39', 1, '帘头制作', '通用', 2.0, TRUE, 'active', 0),
+  ('opp-v70-40', 1, '熨烫', '通用', 0.35, TRUE, 'active', 0),
+  ('opp-v70-43', 1, '定型', '通用', 0.4, TRUE, 'active', 0),
+  ('opp-v70-46', 1, '复烫', '通用', 0.35, TRUE, 'active', 0),
+  ('opp-v70-49', 1, '车被', '通用', 0.4, TRUE, 'active', 0),
+  ('opp-v70-52', 1, '外帘打卷', '通用', 1.0, TRUE, 'active', 0),
+  ('opp-v70-55', 1, '外帘装袋', '通用', 1.0, TRUE, 'active', 0),
+  ('opp-v70-58', 1, '质检', '通用', 1.5, TRUE, 'active', 0),
+  ('opp-v70-61', 1, '外帘发货', '通用', 1.0, TRUE, 'active', 0),
+  ('opp-v70-64', 1, '绑带', '通用', 0.5, TRUE, 'active', 0),
+  ('opp-v70-67', 1, '抱枕', '通用', 2.0, TRUE, 'active', 0),
+  ('opp-v70-70', 1, '腰靠垫', '通用', 2.0, TRUE, 'active', 0),
+  ('opp-v70-73', 1, 'logo条', '通用', 0.6, TRUE, 'active', 0),
+  ('opp-v70-76', 1, '立边', '通用', 0.5, TRUE, 'active', 0),
+  ('opp-v70-79', 1, '扣环', '通用', 0.3, TRUE, 'active', 0),
+  ('opp-v70-82', 1, '防翘扣', '通用', 0.2, TRUE, 'active', 0),
+  ('opp-v79-29', 1, '配料', '通用', NULL, TRUE, 'active', 0),
+  ('opp-v79-33', 1, '打包', '通用', NULL, TRUE, 'active', 0),
+  ('opp-v186-01', 1, '出库', '通用', NULL, TRUE, 'active', 0)
+ON CONFLICT (id) DO NOTHING;
+
+-- 8.3 具名路线模板（2 条：窗帘默认 + 布料；主线已是 V255 去定型 / V257 面料只裁剪的终态）
+INSERT INTO production_route_templates
+    (id, tenant_id, name, is_default, positions, mainline, status)
+VALUES
+  ('rt-v70-01', 1, '窗帘工序路线（默认）', TRUE,
+   '["布帘", "纱帘", "帘头"]'::jsonb,
+   '["精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]'::jsonb,
+   'active'),
+  -- 第 2 条基础路线（V79，issue #4529 包 F）：面料单专用，`is_default=FALSE`
+  -- （每租户**恰好一条**默认 —— 部分唯一索引 uk_production_route_templates_tenant_default 保证）。
+  -- 🔴 主线自 issue #10390（用户 2026-12-22 裁定）起 = `["裁剪"]`（整卷 / 散剪一致；
+  -- 面料单独立路线、不消费条件规则）—— 本文件是终态，必须与迁移链终态（V257）**逐项一致**。
+  -- ⚠️ 模板本身**必须保留**（`positions = ["布料"]`）：删它会让 `routeTemplateFor` 返回 null
+  -- ⇒ T2 回落默认路线（窗帘 10 道）⇒ 面料单**多出**一堆窗帘工序（更糟）。
+  ('rt-v79-01', 1, '布料工序路线', FALSE,
+   '["布料"]'::jsonb,
+   '["裁剪"]'::jsonb,
+   'active')
+ON CONFLICT (id) DO NOTHING;
+
+-- 8.4 条件规则（legacy 镜像；运行面读 8.9 的 conditions）
+INSERT INTO production_route_rules
+    (id, tenant_id, trigger_kind, trigger_value, position, action,
+     operation, after_operation, priority, status)
+VALUES
+  ('rr-v70-01', 1, 'craft', '韩褶', NULL, 'insert', '韩褶', '三边', 10, 'active'),
+  ('rr-v70-02', 1, 'craft', '韩褶', '布帘', 'insert', '上车布', '韩褶', 20, 'active'),
+  ('rr-v70-03', 1, 'craft', '打孔', NULL, 'insert', '打孔', '三边', 30, 'active'),
+  -- 🔴 `rr-v70-04/05/06`（craft='四爪钩' 三条：insert 上车布 / remove 定型 / remove 复烫）
+  -- **已退场**（issue #4365，用户裁定 2026-09-27「移除四爪钩这个场景」）：四爪钩是**加工项/配件**、
+  -- 不是工艺（真值源 §8）⇒ 建库终态不再种它们；存量库由
+  -- `backend/admin-api/src/main/resources/db/migration/V135__retire_craft_sig_hook.sql` 软删。
+  ('rr-v70-07', 1, 'craft', '穿杆', NULL, 'remove', '定型', NULL, 70, 'active'),
+  ('rr-v70-08', 1, 'craft', '穿杆', NULL, 'remove', '复烫', NULL, 80, 'active'),
+  ('rr-v70-09', 1, 'craft', '平幔', NULL, 'insert', '帘头制作', '三边', 90, 'active'),
+  ('rr-v70-10', 1, 'craft', '平幔', NULL, 'remove', '复烫', NULL, 100, 'active'),
+  ('rr-v70-11', 1, 'option', '拼1次', NULL, 'insert', '拼1次', '三边', 110, 'active'),
+  ('rr-v70-12', 1, 'option', '拼2次', NULL, 'insert', '拼2次', '三边', 120, 'active'),
+  ('rr-v70-13', 1, 'option', '拼3次', NULL, 'insert', '拼3次', '三边', 130, 'active'),
+  ('rr-v70-14', 1, 'option', '加花边', NULL, 'insert', '花边', '三边', 140, 'active'),
+  ('rr-v70-15', 1, 'option', '加铅块', NULL, 'insert', '铅坠', '三边', 150, 'active'),
+  ('rr-v70-16', 1, 'option', '接高', NULL, 'insert', '接高', '精裁', 160, 'active'),
+  ('rr-v70-17', 1, 'option', '双眼皮接高', NULL, 'insert', '接高', '精裁', 170, 'active'),
+  ('rr-v70-18', 1, 'option', '余料做绑带', NULL, 'insert', '绑带', '车被', 180, 'active'),
+  ('rr-v70-19', 1, 'option', '布绑带', NULL, 'insert', '绑带', '车被', 190, 'active'),
+  ('rr-v70-20', 1, 'option', '余料做帘头', NULL, 'insert', '帘头制作', '三边', 200, 'active'),
+  ('rr-v70-21', 1, 'option', '抱枕', NULL, 'insert', '抱枕', '外帘打卷', 210, 'active'),
+  ('rr-v70-22', 1, 'option', '纱绑带', NULL, 'insert', '绑带', '车被', 220, 'active'),
+  ('rr-v70-23', 1, 'option', '加logo条', NULL, 'insert', 'logo条', '三边', 230, 'active'),
+  ('rr-v70-24', 1, 'option', '加立边', NULL, 'insert', '立边', '三边', 240, 'active'),
+  ('rr-v70-25', 1, 'option', '扣环', NULL, 'insert', '扣环', '三边', 250, 'active'),
+  ('rr-v70-26', 1, 'option', '防翘扣', NULL, 'insert', '防翘扣', '三边', 260, 'active')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO production_route_rules
+    (id, tenant_id, trigger_kind, trigger_value, position, action,
+     operation, after_operation, priority, status)
+VALUES
+  ('rr-v84-1-01', 1, 'processing_item', '花边', NULL, 'insert', '花边', '三边', 270, 'active'),
+  ('rr-v84-1-02', 1, 'processing_item', '扣环', NULL, 'insert', '扣环', '三边', 280, 'active'),
+  ('rr-v84-1-03', 1, 'processing_item', '接高', NULL, 'insert', '接高', '精裁', 290, 'active')
+ON CONFLICT (id) DO NOTHING;
+
+-- V255（issue #10372）派生规则：定型不再进默认主线，改由「加工项=定型」触发。
+INSERT INTO production_route_rules
+    (id, tenant_id, trigger_kind, trigger_value, position, action,
+     operation, after_operation, priority, status)
+VALUES
+  ('rr-v255-1', 1, 'processing_item', '定型', NULL, 'insert', '定型', NULL, 300, 'active')
+ON CONFLICT (id) DO NOTHING;
+
+-- 特殊选项对客按套单价（V82 的 16 个占位初始值；只填 NULL，不覆盖商家改过的价）
+UPDATE production_route_rules r
+   SET customer_unit_price = v.unit_price,
+       updated_at = NOW()
+  FROM (VALUES
+           ('拼1次', 3.00),
+           ('拼2次', 5.00),
+           ('拼3次', 7.00),
+           ('加花边', 4.00),
+           ('加铅块', 6.00),
+           ('接高', 2.50),
+           ('双眼皮接高', 5.00),
+           ('余料做绑带', 2.00),
+           ('布绑带', 3.00),
+           ('余料做帘头', 8.00),
+           ('抱枕', 12.00),
+           ('纱绑带', 3.00),
+           ('加logo条', 2.00),
+           ('加立边', 4.00),
+           ('扣环', 1.50),
+           ('防翘扣', 1.50)
+       ) AS v(trigger_value, unit_price)
+ WHERE r.tenant_id = 1
+   AND r.deleted = 0
+   AND r.trigger_kind = 'option'
+   AND r.action <> 'factor'
+   AND r.trigger_value = v.trigger_value
+   AND r.customer_unit_price IS NULL;
+
+-- 8.4b 售卖方式规则退场（V257 / issue #10390）：测试环境可能还留着 V186 的
+-- `sales_form=full_roll → insert 出库 / remove 裁剪` 两条活跃规则（旧口径）；面料单现在是
+-- 「独立路线、只有裁剪一道、不消费条件规则」⇒ 两条旧规则与其条件一律软删停用（幂等）。
+UPDATE production_route_rules
+   SET deleted = 1, status = 'disabled', updated_at = NOW()
+ WHERE tenant_id = 1 AND deleted = 0 AND id LIKE 'rr-v186-%';
+
+UPDATE production_operation_conditions
+   SET deleted = 1, status = 'disabled', updated_at = NOW()
+ WHERE tenant_id = 1 AND deleted = 0 AND id LIKE 'rr-v186-%';
+
+-- 8.5 工序定义（V249 / V251 同式：一逻辑工序一行）
+INSERT INTO production_operation_definitions
+    (id, tenant_id, name, group_name, unit, scope, unit_price,
+     is_start_marker, sort_order, status, source, created_at, updated_at)
+SELECT 'od-' || d.tenant_id || '-' || substr(md5(d.name), 1, 24),
+       d.tenant_id, d.name, d.group_name, d.unit, d.scope,
+       p.unit_price, d.is_start_marker, d.sort_order, d.status, d.source,
+       d.created_at, d.updated_at
+FROM (
+    SELECT tenant_id, logical_name AS name, group_name, unit, scope,
+           is_start_marker, sort_order,
+           CASE WHEN status = 'active' THEN 'active' ELSE 'disabled' END AS status,
+           source, created_at, updated_at,
+           ROW_NUMBER() OVER (
+               PARTITION BY tenant_id, logical_name
+               ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END,
+                        CASE WHEN position = '布帘' THEN 0 ELSE 1 END,
+                        CASE WHEN name = logical_name THEN 0 ELSE 1 END,
+                        CASE WHEN position IS NOT NULL THEN 0 ELSE 1 END,
+                        id COLLATE "C"
+           ) AS rn
+    FROM (
+        SELECT o.*,
+               CASE o.name
+                   WHEN '精裁-布' THEN '精裁'
+                   WHEN '精裁-纱' THEN '精裁'
+                   WHEN '裁剪-布' THEN '裁剪'
+                   WHEN '裁剪-纱' THEN '裁剪'
+                   WHEN '布三边' THEN '三边'
+                   WHEN '纱三边' THEN '三边'
+                   WHEN '韩褶-布' THEN '韩褶'
+                   WHEN '韩褶-纱' THEN '韩褶'
+                   WHEN '上车布-布' THEN '上车布'
+                   WHEN '上车布-纱' THEN '上车布'
+                   WHEN '打孔-布' THEN '打孔'
+                   WHEN '打孔-纱' THEN '打孔'
+                   WHEN '拼1次-布' THEN '拼1次'
+                   WHEN '拼2次-布' THEN '拼2次'
+                   WHEN '拼3次-布' THEN '拼3次'
+                   WHEN '花边-布' THEN '花边'
+                   WHEN '铅坠-布' THEN '铅坠'
+                   WHEN '接高-布' THEN '接高'
+                   WHEN '帘头制作' THEN '帘头制作'
+                   WHEN '熨烫-布' THEN '熨烫'
+                   WHEN '定型-布' THEN '定型'
+                   WHEN '复烫-布' THEN '复烫'
+                   WHEN '布帘车被' THEN '车被'
+                   WHEN '外帘打卷' THEN '外帘打卷'
+                   WHEN '外帘装袋' THEN '外帘装袋'
+                   WHEN '质检' THEN '质检'
+                   WHEN '外帘发货' THEN '外帘发货'
+                   WHEN '绑带-布' THEN '绑带'
+                   WHEN '抱枕' THEN '抱枕'
+                   WHEN '腰靠垫' THEN '腰靠垫'
+                   WHEN '绑带-纱' THEN '绑带'
+                   WHEN 'logo条-布' THEN 'logo条'
+                   WHEN '立边-布' THEN '立边'
+                   WHEN '扣环-布' THEN '扣环'
+                   WHEN '防翘扣-布' THEN '防翘扣'
+                   WHEN '熨烫-纱' THEN '熨烫'
+                   WHEN '定型-纱' THEN '定型'
+                   WHEN '复烫-纱' THEN '复烫'
+                   WHEN '车被-纱' THEN '车被'
+                   ELSE o.name
+               END AS logical_name
+          FROM production_operations o
+         WHERE o.tenant_id = 1 AND o.deleted = 0
+    ) ops
+) d
+LEFT JOIN (
+    SELECT tenant_id, logical_name, unit_price
+    FROM (
+        SELECT p.*,
+               ROW_NUMBER() OVER (
+                   PARTITION BY tenant_id, logical_name
+                   ORDER BY CASE WHEN applicable IS TRUE THEN 0 ELSE 1 END,
+                            CASE WHEN position = '布帘' THEN 0 ELSE 1 END,
+                            COALESCE(position, '') COLLATE "C",
+                            COALESCE(id, '') COLLATE "C"
+               ) AS rn
+        FROM production_operation_positions p
+        WHERE p.tenant_id = 1 AND p.deleted = 0 AND p.status = 'active'
+    ) price_rows
+    WHERE rn = 1
+) p
+  ON p.tenant_id = d.tenant_id
+ AND p.logical_name = d.name
+WHERE d.rn = 1
+ON CONFLICT DO NOTHING;
+
+-- 8.6 工序定义版本账（每个定义一行初始版本）
+INSERT INTO production_operation_definition_versions
+    (id, tenant_id, operation_id, name, group_name, unit, scope, unit_price,
+     is_start_marker, sort_order, status, source, created_at)
+SELECT 'odv-' || d.tenant_id || '-' || substr(md5(d.name), 1, 24),
+       d.tenant_id, d.id, d.name, d.group_name, d.unit, d.scope, d.unit_price,
+       d.is_start_marker, d.sort_order, d.status, d.source, NOW()
+FROM production_operation_definitions d
+WHERE d.tenant_id = 1 AND d.deleted = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM production_operation_definition_versions v
+       WHERE v.operation_id = d.id AND v.deleted = 0
+  )
+ON CONFLICT DO NOTHING;
+
+-- 8.7 工艺词表（默认韩褶 + 规则里出现的触发工艺）
+INSERT INTO production_crafts
+    (id, tenant_id, name, is_default, status, created_at, updated_at, deleted)
+SELECT 'pc-v72-1', 1, '韩褶', TRUE, 'active', NOW(), NOW(), 0
+WHERE NOT EXISTS (
+    SELECT 1 FROM production_crafts
+     WHERE tenant_id = 1 AND name = '韩褶' AND deleted = 0
+)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO production_crafts
+    (id, tenant_id, name, is_default, status, created_at, updated_at, deleted)
+SELECT 'pc-v252-' || md5(r.tenant_id::text || '|' || r.trigger_value),
+       r.tenant_id, r.trigger_value, FALSE, 'active', NOW(), NOW(), 0
+FROM (
+    SELECT DISTINCT tenant_id, trigger_value
+      FROM production_route_rules
+     WHERE tenant_id = 1 AND deleted = 0 AND trigger_kind = 'craft'
+       AND NULLIF(trigger_value, '') IS NOT NULL
+) r
+WHERE NOT EXISTS (
+    SELECT 1 FROM production_crafts c
+     WHERE c.tenant_id = r.tenant_id AND c.name = r.trigger_value AND c.deleted = 0
+)
+ON CONFLICT DO NOTHING;
+
+UPDATE production_crafts SET is_default = TRUE, updated_at = NOW()
+ WHERE tenant_id = 1 AND name = '韩褶' AND deleted = 0
+   AND NOT EXISTS (
+       SELECT 1 FROM production_crafts
+        WHERE tenant_id = 1 AND deleted = 0 AND is_default
+   );
+
+-- 8.8 特殊选项（16 个条件选项 + V258 的 3 个内置目录项）
+INSERT INTO production_special_options
+    (id, tenant_id, name, unit, customer_unit_price, status, sort_order, source,
+     created_at, updated_at, deleted, order_enabled, wash_label_print)
+SELECT 'sp-' || md5(x.tenant_id::text || '|' || x.name),
+       x.tenant_id, x.name, '套', x.price,
+       CASE WHEN x.any_active = 1 THEN 'active' ELSE 'disabled' END,
+       0, 'route_rules', NOW(), NOW(), 0, TRUE,
+       CASE WHEN x.name IN ('余料带回-布', '余料带回-纱', '布绑带', '纱绑带') THEN TRUE ELSE FALSE END
+FROM (
+    SELECT r.tenant_id,
+           r.trigger_value AS name,
+           COALESCE(
+               (ARRAY_AGG(r.customer_unit_price ORDER BY r.updated_at DESC NULLS LAST, r.id DESC)
+                    FILTER (WHERE r.status = 'active' AND r.customer_unit_price IS NOT NULL))[1],
+               CASE WHEN MAX(CASE WHEN r.status = 'active' THEN 1 ELSE 0 END) = 0 THEN
+                   (ARRAY_AGG(r.customer_unit_price ORDER BY r.updated_at DESC NULLS LAST, r.id DESC)
+                        FILTER (WHERE r.customer_unit_price IS NOT NULL))[1]
+               END
+           ) AS price,
+           MAX(CASE WHEN r.status = 'active' THEN 1 ELSE 0 END) AS any_active
+      FROM production_route_rules r
+     WHERE r.tenant_id = 1 AND r.deleted = 0 AND r.trigger_kind = 'option'
+       AND r.action IN ('insert', 'remove')
+     GROUP BY r.tenant_id, r.trigger_value
+) x
+WHERE NOT EXISTS (
+    SELECT 1 FROM production_special_options so
+     WHERE so.tenant_id = x.tenant_id AND so.name = x.name AND so.deleted = 0
+)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO production_special_options
+    (id, tenant_id, name, unit, customer_unit_price, status, sort_order, source,
+     created_at, updated_at, deleted, order_enabled, wash_label_print)
+VALUES
+  ('sp-' || md5('1|余料带回-布'), 1, '余料带回-布', '套', NULL, 'active', 0, 'builtin', NOW(), NOW(), 0, TRUE, TRUE),
+  ('sp-' || md5('1|余料带回-纱'), 1, '余料带回-纱', '套', NULL, 'active', 0, 'builtin', NOW(), NOW(), 0, TRUE, TRUE),
+  ('sp-' || md5('1|一分为二'), 1, '一分为二', '套', NULL, 'active', 0, 'builtin', NOW(), NOW(), 0, TRUE, FALSE)
+ON CONFLICT DO NOTHING;
+
+-- 8.8b 「接高」撤出目录（V123 / issue #5230）后的两种形态：
+--   · 旧租户：库里有「接高」软删留痕行 ⇒ V84 的「加工项=接高」规则仍能解析（历史单可重放）；
+--   · 新租户（onboarding 播种）：目录只有 15 项、**连留痕行都没有** ⇒ 条件行无 processing_item 可引，
+--     把那条规则/条件一并软停用（不留「活跃但永不命中」的规则）。
+-- 该目录行是评测种子禁增项（tests/unit_ci_workflows/test_eval_seed_catalog.py 锁定只插 3 条带价夹具）⇒ 只收敛，不补行。
+UPDATE processing_items
+   SET deleted = 1, status = 'disabled', updated_at = NOW()
+ WHERE tenant_id = 1 AND name = '接高' AND deleted = 0;
+
+UPDATE production_route_rules
+   SET deleted = 1, status = 'disabled', updated_at = NOW()
+ WHERE tenant_id = 1 AND id = 'rr-v84-1-03' AND deleted = 0
+   AND NOT EXISTS (SELECT 1 FROM processing_items WHERE tenant_id = 1 AND name = '接高');
+
+UPDATE production_operation_conditions
+   SET deleted = 1, status = 'disabled', updated_at = NOW()
+ WHERE tenant_id = 1 AND id = 'rr-v84-1-03' AND deleted = 0
+   AND NOT EXISTS (SELECT 1 FROM processing_items WHERE tenant_id = 1 AND name = '接高');
+
+-- 8.9 运行面条件（V252 同式：规则 → 触发维 ID + 目标工序定义）
+INSERT INTO production_operation_conditions
+    (id, tenant_id, operation_id, trigger_kind, craft_id, processing_item_id,
+     special_option_id, sales_form, position, action, status,
+     created_at, updated_at, deleted)
+SELECT r.id,
+       r.tenant_id,
+       d.id,
+       CASE r.trigger_kind
+           WHEN 'craft' THEN 'craft'
+           WHEN 'option' THEN 'special_option'
+           WHEN 'processing_item' THEN 'processing_item'
+           WHEN 'sales_form' THEN 'sales_form'
+           WHEN 'position' THEN NULL
+       END,
+       c.id,
+       CASE WHEN r.trigger_kind = 'processing_item' THEN pi.id END,
+       sp.id,
+       CASE WHEN r.trigger_kind IN ('sales_form') THEN r.trigger_value ELSE NULL END,
+       CASE WHEN r.trigger_kind = 'position'
+                 THEN COALESCE(NULLIF(r.position, ''), r.trigger_value)
+            ELSE r.position END,
+       r.action,
+       r.status,
+       COALESCE(r.created_at, NOW()),
+       COALESCE(r.updated_at, NOW()),
+       0
+FROM production_route_rules r
+JOIN production_operation_definitions d
+  ON d.tenant_id = r.tenant_id AND d.name = r.operation AND d.deleted = 0
+LEFT JOIN production_crafts c
+  ON r.trigger_kind = 'craft' AND c.tenant_id = r.tenant_id
+ AND c.name = r.trigger_value AND c.deleted = 0
+LEFT JOIN LATERAL (
+    SELECT p.id
+      FROM processing_items p
+     WHERE p.tenant_id = r.tenant_id AND p.name = r.trigger_value
+     ORDER BY (p.deleted = 0) DESC, p.id
+     LIMIT 1
+) pi ON TRUE
+LEFT JOIN production_special_options sp
+  ON r.trigger_kind = 'option' AND sp.tenant_id = r.tenant_id
+ AND sp.name = r.trigger_value AND sp.deleted = 0
+WHERE r.tenant_id = 1
+  AND r.deleted = 0
+  AND r.action IN ('insert', 'remove')
+  AND (
+       (r.trigger_kind = 'craft' AND c.id IS NOT NULL)
+    OR (r.trigger_kind = 'processing_item' AND pi.id IS NOT NULL)
+    OR (r.trigger_kind = 'option' AND sp.id IS NOT NULL)
+    OR (r.trigger_kind = 'sales_form' AND NULLIF(r.trigger_value, '') IS NOT NULL)
+    OR (r.trigger_kind = 'position'
+        AND COALESCE(NULLIF(r.position, ''), r.trigger_value) IS NOT NULL)
+  )
+ON CONFLICT (id) DO NOTHING;
+
+-- 8.10 路线模板关系表（V253 同式：JSONB 兼容镜像 → 子表真值源）
+INSERT INTO production_route_template_operations (tenant_id, route_id, operation_id)
+SELECT t.tenant_id, t.id, d.id
+  FROM production_route_templates t
+  CROSS JOIN LATERAL jsonb_array_elements_text(t.mainline) AS m(op)
+  JOIN production_operation_definitions d
+    ON d.tenant_id = t.tenant_id AND d.name = m.op AND d.deleted = 0
+ WHERE t.tenant_id = 1 AND t.deleted = 0
+ON CONFLICT (route_id, operation_id) DO NOTHING;
+
+INSERT INTO production_route_template_positions (tenant_id, route_id, position)
+SELECT t.tenant_id, t.id, p.position
+  FROM production_route_templates t
+  CROSS JOIN LATERAL jsonb_array_elements_text(t.positions) AS p(position)
+ WHERE t.tenant_id = 1 AND t.deleted = 0 AND NULLIF(BTRIM(p.position), '') IS NOT NULL
+ON CONFLICT (route_id, position) DO NOTHING;
+
+-- 8.11 加工项的工艺声明（V253 同式）
+UPDATE processing_items pi
+   SET craft_id = c.id
+  FROM production_crafts c
+ WHERE pi.tenant_id = 1
+   AND pi.craft_hint IS NOT NULL AND BTRIM(pi.craft_hint) <> ''
+   AND pi.craft_id IS NULL
+   AND c.tenant_id = 1 AND c.name = pi.craft_hint AND c.deleted = 0;
+
+-- 8.12 注入核对（fail-closed：任何一项不成立 ⇒ 整个 seed 失败并指明读数）
+DO $$
+DECLARE
+  v_defs    INTEGER;
+  v_tpl     INTEGER;
+  v_default INTEGER;
+  v_conds   INTEGER;
+  v_rules   INTEGER;
+  v_crafts  INTEGER;
+  v_cdefault INTEGER;
+  v_opts    INTEGER;
+  v_missing INTEGER;
+BEGIN
+  SELECT count(*) INTO v_defs FROM production_operation_definitions
+   WHERE tenant_id = 1 AND deleted = 0 AND status = 'active';
+  SELECT count(*) INTO v_tpl FROM production_route_templates
+   WHERE tenant_id = 1 AND deleted = 0 AND status = 'active';
+  SELECT count(*) INTO v_default FROM production_route_templates
+   WHERE tenant_id = 1 AND deleted = 0 AND is_default;
+  SELECT count(*) INTO v_conds FROM production_operation_conditions
+   WHERE tenant_id = 1 AND deleted = 0 AND status = 'active';
+  SELECT count(*) INTO v_rules FROM production_route_rules
+   WHERE tenant_id = 1 AND deleted = 0 AND action IN ('insert', 'remove');
+  SELECT count(*) INTO v_crafts FROM production_crafts
+   WHERE tenant_id = 1 AND deleted = 0 AND status = 'active';
+  SELECT count(*) INTO v_cdefault FROM production_crafts
+   WHERE tenant_id = 1 AND deleted = 0 AND is_default;
+  SELECT count(*) INTO v_opts FROM production_special_options
+   WHERE tenant_id = 1 AND deleted = 0 AND status = 'active';
+
+  SELECT count(*) INTO v_missing
+    FROM production_route_rules r
+   WHERE r.tenant_id = 1 AND r.deleted = 0 AND r.action IN ('insert', 'remove')
+     AND NOT EXISTS (
+         SELECT 1 FROM production_operation_conditions c
+          WHERE c.id = r.id AND c.deleted = 0 AND c.status = 'active'
+     );
+  IF v_missing > 0 THEN
+    RAISE EXCEPTION 'B 端 Phase 8 注入失败：% 条活跃条件规则没有对应的运行面条件行', v_missing;
+  END IF;
+
+  SELECT count(*) INTO v_missing
+    FROM production_route_templates t
+    CROSS JOIN LATERAL jsonb_array_elements_text(t.mainline) AS m(op)
+    LEFT JOIN production_operation_definitions d
+      ON d.tenant_id = t.tenant_id AND d.name = m.op AND d.deleted = 0
+   WHERE t.tenant_id = 1 AND t.deleted = 0 AND d.id IS NULL;
+  IF v_missing > 0 THEN
+    RAISE EXCEPTION 'B 端 Phase 8 注入失败：路线主线有 % 项找不到工序定义', v_missing;
+  END IF;
+
+  IF v_defs < 30 OR v_tpl < 2 OR v_default <> 1
+     OR v_conds < 26 OR v_rules < 26 OR v_crafts < 4 OR v_cdefault <> 1
+     OR v_opts < 16 THEN
+    RAISE EXCEPTION
+      'B 端 Phase 8 注入失败：定义=% 模板=% 默认模板=% 条件=% 规则=% 工艺=% 默认工艺=% 选项=%（期望 ≥30 / ≥2 / 1 / ≥26 / ≥26 / ≥4 / 1 / ≥16）',
+      v_defs, v_tpl, v_default, v_conds, v_rules, v_crafts, v_cdefault, v_opts;
+  END IF;
+
+  RAISE NOTICE 'B 端 Phase 8 核对: 定义=% 模板=% 条件=% 规则=% 工艺=% 选项=%',
+    v_defs, v_tpl, v_conds, v_rules, v_crafts, v_opts;
+END $$;
+
+-- ============================================================================
 -- 遗留 TODO（#3496 / #3519 剩余失败）：
 --   · AS-004 工单 seed —— ✅ 已完成（本文件 Phase 3 段，issue #3519）。
 --     ⚠️ 数据到位 ≠ 用例必过，另有 2 个**非种子**缺口需单独处理（本次已核实，勿误判为
