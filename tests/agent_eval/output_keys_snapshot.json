@@ -254,7 +254,7 @@
     "**{'panels': panels} if panels is not None else {}",
     "data=(None, meters_fixed_height, f'fixed_height{suffix}', '')"
    ],
-   "source_sha256": "be2a58d14f1b7b6f7cd355937edca5230549654748c4aae84eb7619a4c7c82e8"
+   "source_sha256": "1d0361fa3f8d7bb6e9e83f43c358a9f4771e3c9db41d852dce6ee5a89ee32249"
   },
   "customer_manage": {
    "actions": {
