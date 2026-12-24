@@ -74,7 +74,7 @@ export default function CustomerPaymentIdentitiesCard({ customerId }: { customer
           微信/支付宝/银行账单里的付款名或账号可能与客户姓名不一致；在这里维护一次，后续账单对账自动匹配。账号只展示尾号。
         </p>
       </div>
-      <div className="grid gap-2 md:grid-cols-[120px_1fr_1fr_1fr_auto] md:items-end">
+      <div className="grid gap-2 sm:grid-cols-2">
         <Select label="渠道" value={channel} onChange={(e) => setChannel(e.target.value as CustomerPaymentIdentityChannel)} options={CHANNELS} />
         <label className="text-sm">
           <span className="mb-1 block text-xs text-neutral-500">付款名称</span>
@@ -91,7 +91,9 @@ export default function CustomerPaymentIdentitiesCard({ customerId }: { customer
           <input className="w-full rounded border border-neutral-300 px-3 py-2 text-sm" value={note}
             onChange={(e) => setNote(e.target.value)} />
         </label>
-        <Button onClick={() => void handleAdd()} loading={saving} data-testid="add-payment-identity">添加</Button>
+        <div className="sm:col-span-2 flex justify-end">
+          <Button onClick={() => void handleAdd()} loading={saving} data-testid="add-payment-identity">添加</Button>
+        </div>
       </div>
       {identities.length === 0 ? (
         <p className="mt-4 text-xs text-neutral-400">还没有付款身份；添加后对账会自动用到。</p>
