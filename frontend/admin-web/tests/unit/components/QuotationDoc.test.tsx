@@ -167,12 +167,10 @@ const docText = () => doc()?.textContent || ''
  * 「加工费」数据行的逐格文本（按 DOM 顺序；含 `colSpan=5` 的行标签格）。
  * 用途：单价格必须逐字等于**组合价**，而不是总额（issue #7716）。
  */
-const feeRowCells = (): string[] => {
-  const row = Array.from(doc()?.querySelectorAll('.quotation-set tbody tr') ?? []).find(
-    (tr) => tr.querySelector('td')?.textContent?.trim() === '加工费'
-  )
-  if (!row) throw new Error('纸面上没有「加工费」数据行 —— 单据没渲染或行被吞掉了')
-  return Array.from(row.querySelectorAll('td')).map((td) => td.textContent?.trim() ?? '')
+const feeText = (): string => {
+  const span = doc()?.querySelector('[data-testid="quotation-set-processing-fee-0"]')
+  if (!span) throw new Error('纸面上没有「加工费」数据 —— 单据没渲染或行被吞掉了')
+  return span.textContent?.trim() ?? ''
 }
 
 describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
@@ -435,13 +433,13 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     it('🔴 加工费行单价 = 组合价 元/米（7.00），不是总额（issue #7716）', () => {
       render(<QuotationDoc order={buildOrder({ items: [buildFeeItem()] })} />)
       // 修前这一行 = ['加工费', '', '7.3', '51.10', '51.10']（单价拿总额充数）⇒ 当场红
-      expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '51.10'])
-      // 加工费行标签跨前 6 列（帘种/货号/颜色/门幅/尺寸/加工项），褶法格留空、后三列金额不变（10 列栅格）
-      const feeRow = Array.from(doc()!.querySelectorAll('.quotation-set tbody tr')).find(
-        (tr) => tr.querySelector('td')?.textContent?.trim() === '加工费'
+      expect(feeText()).toBe('加工费 7.3 米 × 7.00 = 51.10')
+      // 附加信息合并为一条紧凑子行（issue #10475）：单格 colSpan = 当前可见列数
+      const detail = doc()!.querySelector('[data-testid="quotation-set-detail-0"]')
+      expect(detail?.querySelectorAll('td')).toHaveLength(1)
+      expect(detail?.querySelector('td')?.getAttribute('colspan')).toBe(
+        String(doc()!.querySelectorAll('.quotation-set thead th').length)
       )
-      expect(feeRow?.querySelector('td')?.getAttribute('colspan')).toBe('6')
-      expect(feeRow?.querySelectorAll('td')).toHaveLength(5)
       // 面料行不受影响（同一条据把「改错面料行」也挡住）
       expect(docText()).toContain('30.80')
     })
@@ -468,7 +466,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         />
       )
       // 单价 × 数量 = 小计 自洽：8.2 × 7.00 = 57.40
-      expect(feeRowCells()).toEqual(['加工费', '', '8.2', '7.00', '57.40'])
+      expect(feeText()).toBe('加工费 8.2 米 × 7.00 = 57.40')
     })
 
     it('加工费行缺 detail（存量单）⇒ 单价印缺值占位「—」、数量回落面料米数、小计照印（不编价）', () => {
@@ -479,7 +477,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
           })}
         />
       )
-      expect(feeRowCells()).toEqual(['加工费', '', '12.5', PAPER_MISSING, '250.00'])
+      expect(feeText()).toBe(`加工费 12.5 米 × ${PAPER_MISSING} = 250.00`)
     })
 
     it('加工费行有按套选项时：单价仍是组合价、小计仍是整笔加工费（不编「平均单价」）', () => {
@@ -505,7 +503,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         />
       )
       // 51.10（组合那半）+ 12.00（按套选项）= 63.10；单价不摊成 8.64（纸面从没有过这个价）
-      expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '63.10'])
+      expect(feeText()).toBe('加工费 7.3 米 × 7.00 = 63.10')
     })
 
     // 🔴 issue #7724（同一张用户截图）：纸面同时印着「本套金额 327.04」与「本单应收 275.94」——
@@ -527,7 +525,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(docText()).toContain('本套金额 275.94')
       expect(docText()).not.toContain('327.04')
       // 加工费行仍是「单价 7.00 / 小计 51.10」（#7716 的口径不回退）
-      expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '51.10'])
+      expect(feeText()).toBe('加工费 7.3 米 × 7.00 = 51.10')
     })
 
     it('#9985 / #10006 自定义加工费并入主表逐行子行（不再单起 4 列表），主加工费行扣掉它（不双算）', () => {
@@ -557,7 +555,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         />
       )
       // 主「加工费」行只组合那半：51.10 + 自定义 100.00 = 151.10（行加工费，不双算）
-      expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '51.10'])
+      expect(feeText()).toBe('加工费 7.3 米 × 7.00 = 51.10')
       const manual = doc()!.querySelector('[data-testid="quotation-set-manual-fee-0-0"]')
       expect(manual?.textContent).toBe('自定义加工费：安装费 · 2 套 × ¥50.00/套 = ¥100.00')
       expect(docText()).not.toContain('1,251.10')
@@ -751,16 +749,15 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         />
       )
       const rows = Array.from(doc()!.querySelectorAll('.quotation-set tbody tr'))
-      // 面料行 + 加工费行 + 水洗唛补充行（issue #10183：加工方式）
-      expect(rows).toHaveLength(3)
-      const indexes = {
-        fabric: rows.findIndex((tr) => tr.querySelectorAll('td')[1]?.textContent?.trim() === '0012'),
-        fee: rows.findIndex((tr) => tr.querySelector('td')?.textContent?.trim() === '加工费'),
-      }
-      expect(indexes).toEqual({ fabric: 0, fee: 1 })
+      // 面料行 + 合并后的附加信息行（issue #10475：加工费/水洗唛同在一条紧凑子行）
+      expect(rows).toHaveLength(2)
+      expect(rows[0].querySelectorAll('td')[1]?.textContent?.trim()).toBe('0012')
+      expect(doc()!.querySelector('[data-testid="quotation-set-detail-0"]')?.textContent).toContain(
+        '加工费 7.3 米 × 7.00 = 51.10'
+      )
       // 加工项落在面料行第 6 格（只留名称，不带 7.3）；既有「加工费」行的单价 / 数量 / 小计**逐字不变**
       expect(setProcessing(0)?.textContent?.trim()).toBe('定型')
-      expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '51.10'])
+      expect(feeText()).toBe('加工费 7.3 米 × 7.00 = 51.10')
       expect(docText()).toContain('本套金额 275.94')
     })
 

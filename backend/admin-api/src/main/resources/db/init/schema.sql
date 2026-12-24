@@ -5514,3 +5514,13 @@ CREATE TABLE IF NOT EXISTS business_no_counters (
 
 COMMENT ON TABLE business_no_counters IS
     '业务单号当日序号计数器（V262 / issue #10466）：bucket = 类型|yyMMdd（租户维度在 tenant_id 列；全局单号 tenant_id = 0）。';
+
+
+CREATE TABLE IF NOT EXISTS tenant_print_fields (
+    tenant_id BIGINT PRIMARY KEY REFERENCES tenants(id),
+    config TEXT NOT NULL DEFAULT '{}',
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE tenant_print_fields IS
+    '打印字段自定义（V265，issue #10475）：每租户一行，config 为 JSON 文本（quotation/sales/processing → 字段 id 数组）；空/缺省 ⇒ 默认全部字段。';

@@ -1218,6 +1218,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/print-fields": [
+      {
+        "controller": "com/migao/admin/controller/PrintFieldsController.java",
+        "class": null,
+        "method": "order:view",
+        "effective": "order:view",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/print-stations": [
       {
         "controller": "com/migao/admin/controller/PrintStationController.java",
@@ -1836,6 +1845,15 @@
         "class": null,
         "method": "order:list",
         "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/settings/print-fields": [
+      {
+        "controller": "com/migao/admin/controller/PrintFieldsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
         "imperative": []
       }
     ],
@@ -4340,6 +4358,15 @@
         "class": "order:list",
         "method": "product:manage",
         "effective": "product:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/print-fields": [
+      {
+        "controller": "com/migao/admin/controller/PrintFieldsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
         "imperative": []
       }
     ],

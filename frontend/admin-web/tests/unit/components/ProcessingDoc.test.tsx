@@ -275,7 +275,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(doc()?.textContent).toContain('第1套/共3套')
     expect(doc()?.textContent).toContain('第3套/共3套')
     // 列清单 = 唯一真值（组件按 PROCESSING_DOC_COLUMNS 渲染）
-    const headers = Array.from(document.querySelectorAll('.processing-set thead th')).map((th) =>
+    const headers = Array.from(document.querySelectorAll('.processing-doc-table thead th')).map((th) =>
       th.textContent?.trim()
     )
     expect(headers.slice(0, PROCESSING_DOC_COLUMNS.length)).toEqual([...PROCESSING_DOC_COLUMNS])
@@ -293,7 +293,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
 
   it('② issue #6869：逐格印商品身份（货号 / 颜色 / 门幅）—— 货号取响应真字段 `skuCode`', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
-    const cells = Array.from(doc()!.querySelectorAll('.processing-doc-table tbody tr td')).map(
+    const cells = Array.from(doc()!.querySelectorAll('.processing-data-row td')).map(
       (td) => td.textContent?.trim() ?? ''
     )
     expect(cells.slice(0, PROCESSING_DOC_COLUMNS.length)).toEqual([
@@ -330,14 +330,14 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       />
     )
     const firstSet = doc()?.querySelector('.processing-set')
-    const headers = Array.from(firstSet?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
+    const headers = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
       (th) => th.textContent?.trim()
     )
     expect(headers[0]).toBe('帘种')
     expect(headers).toEqual([...PROCESSING_DOC_COLUMNS])
     const blocks = Array.from(doc()?.querySelectorAll('.processing-set') ?? [])
     expect(
-      blocks.map((block) => block.querySelector('tbody tr td')?.textContent?.trim() ?? '')
+      blocks.map((block) => block.querySelector('.processing-data-row td')?.textContent?.trim() ?? '')
     ).toEqual(['布帘', '纱帘', '—'])
     // 表格列数不变量：第一列多了帘种，每行仍与表头同列数（issue #6595）
     const tables = collectTableIntegrity(dataTables(doc()))
@@ -392,7 +392,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
   it('🔴 加工项缺值 ⇒ 该格为空（表头仍在、不印占位、不再另起补位行）', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     expect(cellText('processing-doc-combo')).toBe('')
-    const rows = Array.from(doc()?.querySelectorAll('.processing-doc-table tbody tr') ?? [])
+    const rows = Array.from(doc()?.querySelectorAll('.processing-data-row') ?? [])
     expect(rows).toHaveLength(1)
     const headers = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
       (th) => th.textContent?.trim()
@@ -459,7 +459,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
         processingOrder={buildProcessingOrder()}
       />
     )
-    const cells = Array.from(doc()!.querySelectorAll('.processing-doc-table tbody tr td')).map(
+    const cells = Array.from(doc()!.querySelectorAll('.processing-data-row td')).map(
       (td) => td.textContent?.trim() ?? ''
     )
     expect(cells[PROCESSING_DOC_COLUMNS.length - 1]).toBe('公式--48个折')
@@ -716,9 +716,9 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       join(process.cwd(), 'src/components/orders/ProcessingDoc.tsx'),
       'utf-8'
     )
-    const declared = Array.from(source.matchAll(/<DocTh[^>]*?w-\[(\d+)%\][^>]*?>\s*\{?PROCESSING_DOC_COLUMNS\[(\d)\]/g)).map(
-      (m) => ({ index: Number(m[2]), percent: Number(m[1]) })
-    )
+    const declared = Array.from(
+      source.matchAll(/key: '(\w+)', label: PROCESSING_DOC_COLUMNS\[(\d)\], width: (\d+)/g)
+    ).map((m) => ({ index: Number(m[2]), percent: Number(m[3]) }))
     // 🔴 issue #7909：列序变了 ⇒ 批号的下标**现取**（写死 7 = 下次改列序时这条判据静默空跑）
     const batchIdx = PROCESSING_DOC_COLUMNS.indexOf('批号')
     expect(batchIdx).toBeGreaterThanOrEqual(0)
@@ -784,7 +784,7 @@ describe('ProcessingDoc 用料列单位（issue #6901 / #10024）', () => {
     expect(headers).toContain('用料(套)')
     expect(headers).not.toContain('用料(米)')
     // 值仍是纯数量（单位在列名里；同格不重复印）
-    const cells = Array.from(doc()!.querySelectorAll('.processing-doc-table tbody tr td')).map(
+    const cells = Array.from(doc()!.querySelectorAll('.processing-data-row td')).map(
       (td) => td.textContent?.trim() ?? ''
     )
     expect(cells[PROCESSING_DOC_COLUMNS.indexOf('用料')]).toBe('2')
@@ -945,8 +945,8 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     const blocks = Array.from(document.querySelectorAll('.processing-set'))
     expect(blocks).toHaveLength(3)
     for (const block of blocks) {
-      expect(block.querySelectorAll('thead th')).toHaveLength(10)
-      expect(block.querySelectorAll('tbody tr')[0]?.querySelectorAll('td')).toHaveLength(10)
+      expect(doc()!.querySelectorAll('.processing-doc-table thead th')).toHaveLength(10)
+      expect(block.querySelector('.processing-data-row')?.querySelectorAll('td')).toHaveLength(10)
     }
   })
 

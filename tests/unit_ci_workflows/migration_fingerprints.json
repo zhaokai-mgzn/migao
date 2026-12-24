@@ -258,7 +258,8 @@
     "V261__order_stock_reservation_markers.sql": "sha256:547ecd638434a21415dd987963a356892dc8bc484e2fbdcd876e02dd383706d9",
     "V262__create_business_no_counters.sql": "sha256:aed164a91cba70874a26c2629529a3719dfe241655752cc72681d04854b59d1e",
     "V263__add_customer_default_payment_method.sql": "sha256:c2e981e995566f1f6639f03f3c282045956e5e05aea8d7b33f97d0112b17500f",
-    "schema.sql": "sha256:6129e3bac1e31db9ce6b277bb3f700ce208b5967d7506414122bd7eeb19be7c7",
-    "V264__create_raw_material_scraps.sql": "sha256:479251182ff684407b6068bda7295ead6981d51a9e4a015cbd1944dbbf365bdc"
+    "schema.sql": "sha256:f4310c3a8ffa1f07fb07e596b276918f9a00cb373a85366e371a6b6c821b4d92",
+    "V264__create_raw_material_scraps.sql": "sha256:479251182ff684407b6068bda7295ead6981d51a9e4a015cbd1944dbbf365bdc",
+    "V265__add_tenant_print_fields.sql": "sha256:ee839a6c8c8a906247685f3b322b625d433703f6d3252a50242ec6abfdaa8cd0"
   }
 }
