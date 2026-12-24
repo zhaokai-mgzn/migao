@@ -1940,7 +1940,9 @@ export function LineItemBlock({
                         {
                           id: genId(),
                           name: '',
-                          unitPrice: null,
+                          // 单价默认取当前商品行的布料单价（用户 2026-12-24 要求），可继续手改；
+                          // 布料单价缺失 ⇒ 留空，不凭空造一个 0。
+                          unitPrice: Number.isFinite(line.unitPrice) ? line.unitPrice : null,
                           unit: '米',
                           quantity:
                             Number.isFinite(Number(line.quantity)) && Number(line.quantity) > 0
