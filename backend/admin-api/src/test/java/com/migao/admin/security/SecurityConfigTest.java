@@ -404,6 +404,11 @@ class SecurityConfigTest {
      */
     @MockBean
     private com.migao.admin.service.RemnantService remnantService;
+    /** 报废原料台账（issue #10469）：RemnantController 的新构造依赖 + 其 mapper 不进无 sqlSessionFactory 的上下文。 */
+    @MockBean
+    private com.migao.admin.service.RawMaterialScrapService rawMaterialScrapService;
+    @MockBean
+    private com.migao.admin.mapper.RawMaterialScrapMapper rawMaterialScrapMapper;
 
     @MockBean
     private com.migao.admin.service.NotificationService notificationService;
