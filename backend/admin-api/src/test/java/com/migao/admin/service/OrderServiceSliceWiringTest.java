@@ -167,15 +167,17 @@ class OrderServiceSliceWiringTest {
     }
 
     @Test
-    @DisplayName("门面委托：confirmPayment 的「校验 → 扣减 → 收款流水」三步都落在两个新服务上")
+    @DisplayName("门面委托：confirmPayment 的「补记库存占用 → 收款流水」落在两个服务上，不再扣库存/记销量")
     void confirmPaymentDelegatesStockAndFee() {
         when(orderMapper.selectById("order-8191")).thenReturn(order);
         when(orderMapper.update(any(), any())).thenReturn(1);
 
         lifecycle().confirmPayment("order-8191");
 
-        verify(orderStockService).validateStockSufficient(order);
-        verify(orderStockService).deductStockAndIncreaseSales("order-8191");
+        // issue #10463：收款只补记库存占用（兼容老待付款单），销量在发货确认
+        verify(orderStockService).reserveStockIfNeeded("order-8191");
+        verify(orderStockService, never()).validateStockSufficient(any());
+        verify(orderStockService, never()).deductStockAndIncreaseSales(anyString());
         verify(orderStockService, never()).restoreStockAndDecreaseSales(anyString());
         // 收款点是 3 参重载（金额取订单实收，由 OrderFeeSupport 自己算）—— 门面不预先算金额
         verify(orderFeeSupport).recordFinanceTransaction(order, "income", "订单确认收款");
@@ -185,6 +187,8 @@ class OrderServiceSliceWiringTest {
     @Test
     @DisplayName("门面委托：cancelOrder 的「回补库存 + 退款流水」两步都落在两个新服务上")
     void cancelOrderDelegatesRestoreAndRefund() {
+        order.setStockReservedAt(java.time.OffsetDateTime.now());
+        order.setSalesConfirmedAt(java.time.OffsetDateTime.now());
         when(orderMapper.selectById("order-8191")).thenReturn(order);
         when(orderMapper.update(any(), any())).thenReturn(1);
         when(processingOrderMapper.selectActiveByOrderId(any(), any())).thenReturn(null);
@@ -192,7 +196,10 @@ class OrderServiceSliceWiringTest {
 
         lifecycle().cancelOrder("order-8191", "客户不要了", orderService.sharedParts());
 
-        verify(orderStockService).restoreStockAndDecreaseSales("order-8191");
+        // issue #10463：按标记释放库存占用 + 回退已确认销量（不再按状态调旧回补）
+        verify(orderStockService).releaseStockReservation("order-8191");
+        verify(orderStockService).reverseSalesAtTermination("order-8191");
+        verify(orderStockService, never()).restoreStockAndDecreaseSales(anyString());
         verify(orderStockService, never()).deductStockAndIncreaseSales(anyString());
         verify(orderFeeSupport).effectiveActualAmount(order);
         verify(orderFeeSupport).recordRefundFinanceTransaction(

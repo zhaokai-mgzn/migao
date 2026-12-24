@@ -408,7 +408,7 @@ class OrderShipmentServiceTest {
     }
 
     @Test
-    @DisplayName("🔴 待付款订单成品在库也可发货（issue #10458）：pending → shipped，且补扣库存/销量一次")
+    @DisplayName("🔴 待付款订单成品在库也可发货（issue #10458）：pending → shipped，补记占用并确认销量")
     void shipPendingOrderDeductsStockOnce() {
         org.springframework.test.util.ReflectionTestUtils.setField(service, "orderStockService", orderStockService);
         when(orderMapper.selectById(ORDER_ID)).thenReturn(order("pending"));
@@ -420,10 +420,8 @@ class OrderShipmentServiceTest {
         assertThat(result.get("status")).isEqualTo(OrderStatusTransitions.SHIPPED);
         // 方法本身是包内实现点（外部包不可直接调用），这里按调用记录核对「补扣了一次」
         assertThat(org.mockito.Mockito.mockingDetails(orderStockService).getInvocations())
-                .anySatisfy(invocation -> {
-                    assertThat(invocation.getMethod().getName()).isEqualTo("deductStockAndIncreaseSales");
-                    assertThat(invocation.getArguments()).containsExactly(ORDER_ID);
-                });
+                .extracting(invocation -> invocation.getMethod().getName())
+                .contains("reserveStockIfNeeded", "confirmSalesAtShipment");
         verify(finishedGoodsService).issueOnShip(any(Order.class), eq(TENANT), anyString());
     }
 
@@ -626,7 +624,7 @@ class OrderShipmentServiceTest {
     }
 
     @Test
-    @DisplayName("🔴 待付款订单成品在库也可整单出库（issue #10458），且补扣库存/销量一次")
+    @DisplayName("🔴 待付款订单成品在库也可整单出库（issue #10458），补记占用并确认销量")
     void completeOutboundPendingOrderDeductsStockOnce() {
         org.springframework.test.util.ReflectionTestUtils.setField(service, "orderStockService", orderStockService);
         when(orderMapper.selectById(ORDER_ID)).thenReturn(order("pending"));
@@ -637,10 +635,8 @@ class OrderShipmentServiceTest {
 
         assertThat(result.get("status")).isEqualTo("shipped");
         assertThat(org.mockito.Mockito.mockingDetails(orderStockService).getInvocations())
-                .anySatisfy(invocation -> {
-                    assertThat(invocation.getMethod().getName()).isEqualTo("deductStockAndIncreaseSales");
-                    assertThat(invocation.getArguments()).containsExactly(ORDER_ID);
-                });
+                .extracting(invocation -> invocation.getMethod().getName())
+                .contains("reserveStockIfNeeded", "confirmSalesAtShipment");
         verify(finishedGoodsService).issueOnShip(any(Order.class), eq(TENANT), eq(WORKER_NAME));
     }
 

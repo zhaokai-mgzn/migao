@@ -140,9 +140,15 @@ public class OrderVoidService {
                     order.getOrderNo(), "订单作废，回补批次库存：" + trimmedReason);
         }
 
-        // 取消订单的财务/库存逆操作：只有已扣库存（confirmed 及之后）才需要。
+        // issue #10463：先释放未裁剪的库存占用、回退已确认销量（幂等，老单按标记处理）。
+        // 已收款订单仍记退款流水（取消/作废的财务后果，与库存时点解耦）。
+        if (order.getStockReservedAt() != null) {
+            orderStockService.releaseStockReservation(order.getId());
+        }
+        if (order.getSalesConfirmedAt() != null) {
+            orderStockService.reverseSalesAtTermination(order.getId());
+        }
         if (previousStatus != null && !OrderStatusTransitions.PENDING.equals(previousStatus)) {
-            orderStockService.restoreStockAndDecreaseSales(order.getId());
             BigDecimal actual = orderFeeSupport.effectiveActualAmount(order);
             BigDecimal alreadyRefunded = order.getRefundAmount() != null ? order.getRefundAmount() : BigDecimal.ZERO;
             BigDecimal remainingRefund = actual == null ? BigDecimal.ZERO : actual.subtract(alreadyRefunded);

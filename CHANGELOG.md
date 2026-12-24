@@ -7,6 +7,15 @@
 - 原有「旧系统批次号」（`legacyBatchNo` / `legacy_batch_no`）字段与「仅期初建账可填」校验保留，向后兼容。
 - 判据：`InboundOrderServiceTest`（自定义批次号落库/过账原样使用/占用冲突不加库存/单内重复与超长拒绝/预生成批次号）、`InboundOrderControllerTest`；`frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx`（默认批次号带出与修改为旧 ERP 批次号）。
 
+### 库存与订单/财务时点解耦：建单占用库存、收款不动库存、发货确认销量、裁剪后不回补（2026-12-24，issue #10463）
+
+- 下单成功即占用该订单明细的 SKU 库存（`orders.stock_reserved_at` 标记，幂等；库存不足仍显式拒绝建单）；确认收款只补记缺失的库存占用并登记收款流水，不再校验/扣减库存、不再增加销量。
+- 销量改为发货时确认（`orders.sales_confirmed_at` 标记，两条发货路与商家/工人/Agent 共用同一实现）：只增加商品级与 SKU 级销量，不再动库存。未付款订单照常可发货。
+- 裁剪 / 精裁报工即写入 `order_items.material_consumed_at`；取消、作废、改单释放库存占用时**跳过已裁剪的明细行**（材料已消耗不可回库），并只回退已确认过的销量。已有材料裁剪的订单禁止再修改内容（422）。
+- V261 迁移新增上述三列并按 `paid_at`/`updated_at`/`created_at` 回填存量已收款订单时点、按已完成裁剪工序回填已消耗标记，老订单终止不再按状态重复回补。
+- 未包含：批次原料不回补/重扣与「报废原料」台账（余料台账展示）留待后续 issue。
+- 判据：`OrderStockServiceTest`（建单占用/发货销量/终止释放跳过已裁剪/只回退销量）、`OrderServiceTest` / `OrderLifecycleServiceTest` / `OrderShipmentServiceTest` / `OrderVoidServiceTest` / `OrderContentEditTest` / `ProductionServiceTest`（新时点）、`OrderLifecycleSliceSnapshotTest` / `OrderServiceSliceSnapshotTest` 重录、迁移守卫测试；用例 OR-083。
+
 ### 未付款的成品在库订单也可出库；加工单取消不再隐藏待出库单（2026-12-24，issue #10458）
 
 - 待出库单/发货不再以订单已收款或存在活跃加工单为前提：工人端列表与订单出库页只按「当前订单全部成品件已在库」判断；`pending` 订单、加工单已取消/无活跃加工单但成品在库的订单都可见、可出库。

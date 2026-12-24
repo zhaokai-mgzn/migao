@@ -296,6 +296,8 @@ public class OrderCreationService {
         // `processing_info.installCommunity`）—— 订单级语义、行数组载体 ⇒ 落每行同一字符串。
         // 归一 + 准入（去空白 / 折叠内部换行 / ≤40 字，超长 422）在这里做一次，落库前就拒。
         orderSharedParts.persistOrderItems(order, request.getItems(), itemFees, tenantId, linePricings, installCommunity);
+        // issue #10463：建单即占用库存（不再等确认收款）；销量在发货时确认
+        orderSharedParts.reserveStockAtCreation(order.getId());
 
         // 审批留痕回填（issue #7374 段 1）：超授信是被审批放行的，把那笔审批的「用在哪」补成这张订单
         // （闸门跑在下单之前，那时还没有 order id —— 所以是事后回填，不是闸门内直接写）
