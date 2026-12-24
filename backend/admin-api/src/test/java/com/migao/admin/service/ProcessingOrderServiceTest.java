@@ -1486,7 +1486,7 @@ class ProcessingOrderServiceTest {
                             results.get(0).getCode(), results.get(0).getMessage())
                     .isTrue();
             String freshNo = results.get(0).getProcessingOrderNo();
-            assertThat(freshNo).isNotEqualTo(occupied).matches("JG-\\d{8}-\\d{4}");
+            assertThat(freshNo).isNotEqualTo(occupied).matches("JG-\\d{6}-\\d{3,4}");
             assertThat(table).as("新单必须真的落库（不是只换了响应里的字符串）").containsKey(freshNo);
             assertThat(table.get(freshNo).getOrderId()).isEqualTo("order-001");
         } finally {
@@ -1589,9 +1589,9 @@ class ProcessingOrderServiceTest {
         when(orderMapper.selectById("order-001")).thenReturn(confirmedOrder);
         when(orderItemMapper.selectList(any())).thenReturn(List.of(orderItemWithProcessing("米白")));
         when(processingOrderMapper.selectActiveByOrderId("order-001", TENANT)).thenReturn(null);
-        String today = businessClock.today().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"));
+        String today = businessClock.today().format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd"));
         when(processingOrderMapper.selectMaxProcessingOrderNo("JG-" + today + "-"))
-                .thenReturn("JG-" + today + "-0041");
+                .thenReturn("JG-" + today + "-041");
         when(processingOrderMapper.insertIgnoreProcessingNoConflict(any(ProcessingOrder.class), anyString()))
                 .thenReturn(1);
 
@@ -1600,7 +1600,7 @@ class ProcessingOrderServiceTest {
         assertThat(results.get(0).isSuccess()).isTrue();
         assertThat(results.get(0).getProcessingOrderNo())
                 .as("下一个号 = 库内当日最大号 + 1（换进程 / 换副本都不会重号）")
-                .isEqualTo("JG-" + today + "-0042");
+                .isEqualTo("JG-" + today + "-042");
     }
 
     /** 并发用例的明细：行归属由 orderId 决定（与生产 loadOrderItems 的租户/订单过滤同构）。 */

@@ -94,7 +94,7 @@ public class InboundOrderCreateRequest {
         private String dyeLot;
 
         /**
-         * 批次号（可空；issue #10468）：留空 ⇒ 过账时按 {@code PC-yyyyMMdd-NNNN} **默认生成**；
+         * 批次号（可空；issue #10468）：留空 ⇒ 过账时按 {@code PC-yyMMdd-NNN} **默认生成**；
          * 填了 ⇒ 该行直接使用本值（可以是旧 ERP 批次号，格式不限 `PC-*`）。
          *
          * <p>最多 32 个字符（列宽 VARCHAR(32)）；同租户内批次号唯一（冲突在过账时显式 409，
@@ -107,7 +107,7 @@ public class InboundOrderCreateRequest {
          * （{@code source=opening}）时可填**，采购收货填了会被拒。
          *
          * <p>与 {@link #dyeLot} 一样是**外部事实**，原样登记；与系统生成的
-         * {@code batch_no}（{@code PC-yyyyMMdd-NNNN}）**两列两义**，永不互相赋值
+         * {@code batch_no}（{@code PC-yyMMdd-NNN}）**两列两义**，永不互相赋值
          * （V111 明令不得互相冒充）。过账时透传到 {@code stock_batches.legacy_batch_no}。</p>
          */
         private String legacyBatchNo;

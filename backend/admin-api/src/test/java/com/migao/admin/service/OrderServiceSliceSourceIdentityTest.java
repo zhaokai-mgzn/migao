@@ -23,7 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>拆出去的是<b>搬运</b>，不是重写：库存族（18 个方法）与财务流水族（4 个方法）的**方法体**
  * 必须与拆分前逐字节相同。证据是随本判据一起入库的**拆分前源码**
  * {@code src/test/resources/order-slice/OrderService.baseline.txt}（取自 {@code origin/main}
- * 的 {@code OrderService.java}，2685 行，sha256 钉在本类里 ⇒ 基线被改会当场红）。</p>
+ * 的 {@code OrderService.java}，2685 行，sha256 钉在本类里 ⇒ 基线被改会当场红；
+ * issue #10466 单号压缩时同步更新过财务流水号方法体与指纹，PR diff 可见）。</p>
  *
  * <p><b>三条断言</b>：① 基线里每个方法体都**原样**出现在新载体文件里；② 门面 {@link OrderService}
  * 里**不再有**这些方法体（唯一实现点，不留第二份口径）；③ 写面锚点只在新载体出现
@@ -36,7 +37,7 @@ class OrderServiceSliceSourceIdentityTest {
 
     /** 拆分前 {@code OrderService.java}（origin/main）的 sha256 —— 基线被改动即判红。 */
     private static final String BASELINE_SHA256 =
-            "ae83d13a7ca5083223e0535535aa114fced4b0ec2a7a7d2d546e7d3fdf60b6cc";
+            "a15608ea535d0c2860d79f58a99017dae059b6b6eccb609e75758e256de745f0";
 
     private static final String SERVICE_DIR = "src/main/java/com/migao/admin/service/";
 

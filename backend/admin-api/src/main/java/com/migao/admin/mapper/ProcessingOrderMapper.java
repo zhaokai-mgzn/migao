@@ -423,11 +423,14 @@ public interface ProcessingOrderMapper extends BaseMapper<ProcessingOrder> {
      * <p>🔴 <b>不带 {@code deleted = 0}</b>：该唯一索引**没有** {@code deleted} 谓词 ⇒ 软删行的号
      * 仍然被占用，过滤掉它就会反复生成同一个已废号（重试有上限，最终报冲突）。</p>
      *
-     * @param prefix 当日前缀（{@code JG-yyyyMMdd-}）
-     * @return 最大单号（无行 ⇒ {@code null}）；行按字符串取 MAX，同一前缀下与数字序等价（4 位左零补齐）
+     * @param prefix 当日前缀（{@code JG-yyMMdd-}）
+     * @return 当日序号最大的单号（无行 ⇒ {@code null}）；按**尾部数字**排序而不是字符串排序 ——
+     *         issue #10466 起 3 位序号超过 999 会自然变 4 位（`1000` 字典序小于 `999`，按字符串 MAX 会取错）
      */
     @InterceptorIgnore(tenantLine = "true")
-    @Select("SELECT MAX(processing_order_no) FROM processing_orders "
-            + "WHERE processing_order_no LIKE (CAST(#{prefix} AS VARCHAR) || '%')")
+    @Select("SELECT processing_order_no FROM processing_orders "
+            + "WHERE processing_order_no LIKE (CAST(#{prefix} AS VARCHAR) || '%') "
+            + "ORDER BY CAST(SUBSTRING(processing_order_no, LENGTH(CAST(#{prefix} AS VARCHAR)) + 1) AS INTEGER) DESC "
+            + "LIMIT 1")
     String selectMaxProcessingOrderNo(@Param("prefix") String prefix);
 }

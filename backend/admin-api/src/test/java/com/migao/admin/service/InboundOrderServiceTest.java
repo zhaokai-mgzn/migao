@@ -66,7 +66,7 @@ import static org.mockito.Mockito.when;
  *       若建单即加库存，录错一行就得反向出库去冲 —— 而库存是资金级数据，冲销必须留痕。</li>
  *   <li><b>过账一次性</b>：{@code draft → posted} 是幂等闸，已过账再调必须被拒
  *       （放行 = 重复入库 = 虚增库存，是超卖的反面但同样是账实不符）。</li>
- *   <li><b>批次号自动生成且落在行上</b>：{@code PC-yyyyMMdd-NNNN}，草稿态为 NULL
+ *   <li><b>批次号自动生成且落在行上</b>：{@code PC-yyMMdd-NNN}，草稿态为 NULL
  *       （批次号 = 「真的收货了」的标识），过账后明细行与批次台账都要有。</li>
  * </ol>
  *
@@ -173,9 +173,9 @@ class InboundOrderServiceTest {
 
     private int insertSeq = 0;
 
-    /** 批次号尾部四位序号（`PC-yyyyMMdd-NNNN` → NNNN）。 */
+    /** 批次号尾部当日序号（`PC-yyMMdd-NNN` → NNN / 超 999 为 NNNN）。 */
     private static int ordinalOf(String batchNo) {
-        return Integer.parseInt(batchNo.substring(batchNo.length() - 4));
+        return Integer.parseInt(batchNo.substring(batchNo.lastIndexOf('-') + 1));
     }
 
     /** 进程内批次号计数器（`BATCH_SEQ`）的**现取值**：期望值由它算，不写死（防执行顺序漂移）。 */
@@ -220,11 +220,11 @@ class InboundOrderServiceTest {
     private List<InboundOrderItem> lastInsertedLines = List.of();
 
     @Test
-    @DisplayName("#10468 预生成默认批次号：PC-yyyyMMdd-NNNN、逐号不重复、数量越界显式拒绝")
+    @DisplayName("#10468 预生成默认批次号：PC-yyMMdd-NNN、逐号不重复、数量越界显式拒绝")
     void previewBatchNosGeneratesDefaults() {
         List<String> nos = service.previewBatchNos(2, TENANT);
         assertThat(nos).hasSize(2).doesNotHaveDuplicates();
-        assertThat(nos).allMatch(no -> no.matches("PC-\\d{8}-\\d{4}"));
+        assertThat(nos).allMatch(no -> no.matches("PC-\\d{6}-\\d{3,4}"));
 
         assertThatThrownBy(() -> service.previewBatchNos(0, TENANT))
                 .isInstanceOf(BusinessException.class)
@@ -298,7 +298,7 @@ class InboundOrderServiceTest {
             InboundOrder saved = orderCap.getValue();
             assertThat(saved.getStatus()).isEqualTo(InboundOrder.STATUS_DRAFT);
             assertThat(saved.getInboundNo()).startsWith("RK-")
-                    .matches("RK-\\d{8}-\\d{4}");
+                    .matches("RK-\\d{6}-\\d{3,4}");
             assertThat(saved.getInboundDate()).isEqualTo(businessClock.today());
             assertThat(saved.getCreatedBy()).isEqualTo("13800000000");
             // PR-058（V117）：来源缺省 = purchase（存量口径不变）、未带运行标识则不去重
@@ -534,7 +534,7 @@ class InboundOrderServiceTest {
             assertThat(batch.getLegacyBatchNo()).isEqualTo("OLD-2024-0001");
             assertThat(batch.getDyeLot()).isEqualTo("缸A-8891");
             // 「不得互相冒充」：系统批次号是 PC-*，与旧号各占一列、值不同
-            assertThat(batch.getBatchNo()).matches("PC-\\d{8}-\\d{4}");
+            assertThat(batch.getBatchNo()).matches("PC-\\d{6}-\\d{3,4}");
             assertThat(batch.getBatchNo()).isNotEqualTo(batch.getLegacyBatchNo());
         }
     }
@@ -625,7 +625,7 @@ class InboundOrderServiceTest {
             ArgumentCaptor<String> batchCap = ArgumentCaptor.forClass(String.class);
             verify(productSkuMapper).receiveStock(eq(11L), eq(BigDecimal.valueOf(30)), eq(new BigDecimal("12.50")), batchCap.capture(), any());
             String batchNo = batchCap.getValue();
-            assertThat(batchNo).matches("PC-\\d{8}-\\d{4}");
+            assertThat(batchNo).matches("PC-\\d{6}-\\d{3,4}");
 
             // ② 批次号回写到明细行（草稿态是 NULL ⇒ 过账后必须有）
             ArgumentCaptor<InboundOrderItem> patchCap = ArgumentCaptor.forClass(InboundOrderItem.class);
@@ -846,7 +846,7 @@ class InboundOrderServiceTest {
             List<StockBatch> batches = batchCap.getAllValues();
             List<String> batchNos = batches.stream().map(StockBatch::getBatchNo).toList();
             assertThat(batchNos).hasSize(2).doesNotHaveDuplicates();
-            assertThat(batchNos).allMatch(no -> no != null && no.matches("PC-\\d{8}-\\d{4}"));
+            assertThat(batchNos).allMatch(no -> no != null && no.matches("PC-\\d{6}-\\d{3,4}"));
             // 每行的批次行都挂在自己那行明细上（不是把整单的行都挂到第一行）
             assertThat(batches).extracting(StockBatch::getInboundItemId).containsExactly(100L, 101L);
 
@@ -898,13 +898,13 @@ class InboundOrderServiceTest {
                 return 1;                           // 换号后拿到号
             }).when(stockBatchMapper).update(any(StockBatch.class));
             // 基线紧贴被测调用读（计数器是进程内静态的；不写死绝对值 ⇒ 与执行顺序无关）
-            String today = businessClock.today().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"));
+            String today = businessClock.today().format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd"));
             int seqBefore = batchSeq();
 
             service.post("RK-20260923-0001", TENANT, "op");
 
             assertThat(attempted).as("写号必须被**尝试两次**（第一次被抢 ⇒ 换号再试）").hasSize(2);
-            assertThat(attempted.get(0)).as("第一次尝试的候选号").matches("PC-\\d{8}-\\d{4}");
+            assertThat(attempted.get(0)).as("第一次尝试的候选号").matches("PC-\\d{6}-\\d{3,4}");
             assertThat(attempted.get(0)).as("第一次候选必须是今天号段里的号（不是别的天）")
                     .startsWith("PC-" + today + "-");
             assertThat(attempted.get(1))
@@ -964,7 +964,7 @@ class InboundOrderServiceTest {
      * <ol>
      *   <li><b>并发过账闸</b>：抢不到过账权（条件更新影响行数 0）⇒ 拒绝，且**不加库存、不落台账、不落批次**；</li>
      *   <li><b>单号重试</b>：进程重启（计数器归零）后当天首个建单**必须成功**（改前撞
-     *       {@code RK-<今天>-0001} 直接失败）；mock 承担真库的唯一索引语义，重号当场抛
+     *       {@code RK-<今天>-001} 直接失败）；mock 承担真库的唯一索引语义，重号当场抛
      *       {@link org.springframework.dao.DuplicateKeyException}；</li>
      *   <li><b>建单幂等</b>：同一 {@code importRunId} 重跑 ⇒ 只落一张单、返回同一张
      *       （否则两张草稿都过账 = 库存加两次）。</li>
@@ -1038,7 +1038,7 @@ class InboundOrderServiceTest {
             resetInboundSeq();   // 计数器归零 ⇒ 本次取到当天 0001（可预期，便于断言「换号」）
             service.create(request(item("prod-1", 11L, 30, "12.50")), TENANT, "op");
             String first = lastInsertedOrder.getInboundNo();
-            assertThat(first).matches("RK-\\d{8}-\\d{4}").endsWith("-0001");
+            assertThat(first).matches("RK-\\d{6}-\\d{3,4}").endsWith("-001");
 
             // 模拟服务重启 / 换副本：计数器从 0 重走 ⇒ 下一个候选号**又是** 0001（已被占）
             resetInboundSeq();
@@ -1046,7 +1046,7 @@ class InboundOrderServiceTest {
             service.create(request(item("prod-1", 11L, 30, "12.50")), TENANT, "op");
             String second = lastInsertedOrder.getInboundNo();
 
-            assertThat(second).matches("RK-\\d{8}-\\d{4}").endsWith("-0002");
+            assertThat(second).matches("RK-\\d{6}-\\d{3,4}").endsWith("-002");
             assertThat(second).isNotEqualTo(first);
             // 判别力：第二次确实**闯了两次库**（0001 被占 ⇒ 0 行 ⇒ 换号重来）
             verify(inboundOrderMapper, times(2)).insertIgnoreInboundNoConflict(any(InboundOrder.class));
@@ -1059,7 +1059,7 @@ class InboundOrderServiceTest {
             resetInboundSeq();
             service.create(request(item("prod-1", 11L, 30, "12.50")), TENANT, "op");
             String taken = lastInsertedOrder.getInboundNo();
-            assertThat(taken).endsWith("-0001");
+            assertThat(taken).endsWith("-001");
 
             // 钉住**第一次**候选 = 已被占用的那个号（= 另一个实例的计数器从同一位置起步，
             // 或重启后重走 0001）—— 这正是 #6266 的可达形态；进程内原子计数器天然给不同候选，
@@ -1075,7 +1075,7 @@ class InboundOrderServiceTest {
             assertThat(lastInsertedOrder.getInboundNo())
                     .as("落败的候选必须被**换号重试**吸收，而不是让这一单建不成")
                     .isNotEqualTo(taken)
-                    .endsWith("-0002");
+                    .endsWith("-002");
             verify(inboundOrderMapper, times(2)).insertIgnoreInboundNoConflict(any(InboundOrder.class));
         }
 

@@ -800,11 +800,10 @@ public class AfterSalesTicketService extends ServiceImpl<AfterSalesTicketMapper,
 
     /**
      * 生成工单号（防重启重复）
-     * 格式: AS-yyyyMMdd-XXXX，从 DB 查询当天最大序号 +1
+     * 格式: AS-yyMMdd-NNN，从 DB 查询当天最大序号 +1
      */
     private String generateTicketNo() {
-        String datePart = businessClock.today().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String prefix = "AS-" + datePart + "-";
+        String prefix = DocNoFormat.prefix("AS", businessClock.today());
 
         // 从 DB 查当天最大工单号，防止重启后 AtomicInteger 归零导致重复
         int nextSeq = 1;
@@ -812,8 +811,8 @@ public class AfterSalesTicketService extends ServiceImpl<AfterSalesTicketMapper,
             AfterSalesTicket latest = afterSalesTicketMapper.selectOne(
                 new LambdaQueryWrapper<AfterSalesTicket>()
                     .likeRight(AfterSalesTicket::getTicketNo, prefix)
-                    .orderByDesc(AfterSalesTicket::getTicketNo)
-                    .last("LIMIT 1")
+                    .last("ORDER BY CAST(SUBSTRING(ticket_no, " + (prefix.length() + 1)
+                            + ") AS INTEGER) DESC LIMIT 1")
             );
             if (latest != null && latest.getTicketNo() != null) {
                 String[] parts = latest.getTicketNo().split("-");
@@ -825,7 +824,7 @@ public class AfterSalesTicketService extends ServiceImpl<AfterSalesTicketMapper,
             log.warn("查询最新工单号失败，使用默认序号: {}", e.getMessage());
         }
 
-        return String.format("AS-%s-%04d", datePart, nextSeq % 10000);
+        return DocNoFormat.withSeq(prefix, nextSeq);
     }
 
     /**

@@ -64,7 +64,7 @@ public class InboundOrderItem {
     /** 行金额 = quantity * unitCost；NULL 单价 ⇒ NULL（不用 0 冒充） */
     private BigDecimal amount;
 
-    /** 本行批次号：建单时填了自定义号（如旧 ERP 批次号）就随行落库；留空则过账时按 PC-yyyyMMdd-NNNN 生成 */
+    /** 本行批次号：默认 `PC-yyMMdd-NNN`（issue #10466）；issue #10468 起建单可填自定义号（如旧 ERP 批次号），留空则过账时生成并落库 */
     private String batchNo;
 
     /** 供应商缸号（外部事实，可空；**不得**用 batchNo 冒充） */

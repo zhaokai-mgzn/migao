@@ -79,11 +79,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiredArgsConstructor(onConstructor_ = @Autowired)
 public class InboundOrderService {
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
-    /** 入库单号序号（RK-yyyyMMdd-NNNN）；DB 唯一索引兜底防重号，同 ProcessingOrderService 口径 */
+    /** 入库单号序号（RK-yyMMdd-NNN）；DB 唯一索引兜底防重号，同 ProcessingOrderService 口径 */
     private static final AtomicInteger INBOUND_SEQ = new AtomicInteger(0);
-    /** 批次号序号（PC-yyyyMMdd-NNNN） */
+    /** 批次号序号（PC-yyMMdd-NNN） */
     private static final AtomicInteger BATCH_SEQ = new AtomicInteger(0);
 
     /** 列表一次最多返回的单据数（同族页面口径；入库单是流水型单据，不做深分页） */
@@ -166,7 +165,7 @@ public class InboundOrderService {
      * 建单（草稿态，**不动库存**）。
      *
      * <p>批次号：请求里填了自定义批次号（如旧 ERP 批次号）就随明细行落库、过账时原样使用；
-     * 留空则此时不生成，过账时按 {@code PC-yyyyMMdd-NNNN} 默认生成（见 {@link #post}）。</p>
+     * 留空则此时不生成，过账时按 {@code PC-yyMMdd-NNN} 默认生成（见 {@link #post}）。</p>
      *
      * <p><b>幂等（issue #5148 GAP-02）</b>：带 {@code importRunId} 时，同一
      * {@code (tenantId, importRunId)} 只建一张单 —— 已存在则直接返回那一张（不建第二张；
@@ -1052,7 +1051,7 @@ public class InboundOrderService {
      * 旧系统批次号准入（V118 / issue #5153）：**只在期初建账（{@code source=opening}）时可填**。
      *
      * <p>为什么必须在语义层挡住：{@code legacy_batch_no} 与 {@code batch_no}（服务端生成的
-     * {@code PC-yyyyMMdd-NNNN}）是**两列两义**，V111 明令不得互相冒充（{@code dye_lot} 亦然）。
+     * {@code PC-yyMMdd-NNN}）是**两列两义**，V111 明令不得互相冒充（{@code dye_lot} 亦然）。
      * 采购收货的批次号由服务端生成，没有「旧系统批次号」这个事实 —— 放行它只会让两列的含义
      * 在数据里混起来（事后无法区分哪个号是系统发的）。</p>
      */
@@ -1071,7 +1070,7 @@ public class InboundOrderService {
     }
 
     /**
-     * 可自定义批次号准入（issue #10468）：留空 ⇒ {@code null}（过账时按 {@code PC-yyyyMMdd-NNNN}
+     * 可自定义批次号准入（issue #10468）：留空 ⇒ {@code null}（过账时按 {@code PC-yyMMdd-NNN}
      * 默认生成）；填了 ⇒ 原样作为该行批次号（可用于旧 ERP 批次号，格式不限），最多 32 个字符
      * （{@code stock_batches.batch_no} / {@code inbound_order_items.batch_no} 列宽 VARCHAR(32)）。
      */
@@ -1213,15 +1212,15 @@ public class InboundOrderService {
     }
 
     /**
-     * 入库单号：{@code RK-yyyyMMdd-NNNN}。
+     * 入库单号：{@code RK-yyMMdd-NNN}。
      *
-     * <p>与订单号（17 位数字）、加工单号 {@code JG-yyyyMMdd-NNNN}、售后单号 {@code AS-*} 同族：
+     * <p>与订单号（17 位数字）、加工单号 {@code JG-yyMMdd-NNN}、售后单号 {@code AS-*} 同族：
      * 前缀 + 日期 + 序号。序号是进程内原子计数器（降低同秒重叠），**号归不归我由 DB 唯一的单号索引
      * 在插入那一刻裁**（{@link #insertWithFreshInboundNo}；issue #6266）。</p>
      */
     private String generateInboundNo() {
-        return "RK-" + businessClock.today().format(DATE_FMT) + "-"
-                + String.format("%04d", INBOUND_SEQ.incrementAndGet() % 10_000);
+        return DocNoFormat.withSeq(DocNoFormat.prefix("RK", businessClock.today()),
+                INBOUND_SEQ.incrementAndGet());
     }
 
     /**
@@ -1321,14 +1320,14 @@ public class InboundOrderService {
     }
 
     /**
-     * 批次号：{@code PC-yyyyMMdd-NNNN}（{@code PC} = 批次拼音首字母，与 JG/AS/FIN/RK 不撞前缀）。
+     * 批次号：{@code PC-yyMMdd-NNN}（{@code PC} = 批次拼音首字母，与 JG/AS/FIN/RK 不撞前缀）。
      *
      * <p><b>一个 SKU 行 = 一个批次</b>（V111 文件头的用户裁定）：每次调用生成一个号，
      * 由 {@link #post} 在明细行循环内**逐行**取 —— 同一 SKU 的两行若缸号不同，本就是两批。</p>
      */
     private String generateBatchNo() {
-        return "PC-" + businessClock.today().format(DATE_FMT) + "-"
-                + String.format("%04d", BATCH_SEQ.incrementAndGet() % 10_000);
+        return DocNoFormat.withSeq(DocNoFormat.prefix("PC", businessClock.today()),
+                BATCH_SEQ.incrementAndGet());
     }
 
     /**

@@ -18,7 +18,7 @@ public class OutboundOrderView {
 
     private String id;
 
-    /** 出库单号 CK-yyyyMMdd-NNNN（租户内唯一） */
+    /** 出库单号 CK-yyMMdd-NNN（租户内唯一） */
     private String outboundNo;
 
     /** fabric 布料 / finished 成品 */

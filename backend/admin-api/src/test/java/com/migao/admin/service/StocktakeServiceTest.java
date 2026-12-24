@@ -114,6 +114,7 @@ class StocktakeServiceTest {
         var view = service.open(1L, "月末盘点", null);
 
         assertThat(view.getStatus()).isEqualTo("counting");
+        assertThat(view.getStocktakeNo()).as("单号压缩为 PD-yyMMdd-NNN").matches("PD-\\d{6}-\\d{3,4}");
         assertThat(view.getItems()).hasSize(2);
         assertThat(view.getItems().get(0).getBookQty()).isEqualByComparingTo("100");
         Mockito.verify(itemMapper, Mockito.times(2)).insert(any(StocktakeItem.class));

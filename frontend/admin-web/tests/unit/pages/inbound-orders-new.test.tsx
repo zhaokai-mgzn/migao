@@ -108,7 +108,7 @@ beforeEach(() => {
   batchNoSeq = 0
   mockNextBatchNos.mockImplementation(() =>
     Promise.resolve({
-      data: { data: [`PC-20261224-${String(++batchNoSeq).padStart(4, '0')}`] },
+      data: { data: [`PC-261224-${String(++batchNoSeq).padStart(3, '0')}`] },
     }),
   )
   mockWarehouseList.mockResolvedValue({
@@ -150,7 +150,7 @@ async function openWithLine() {
   fireEvent.click(await screen.findByRole('checkbox'))
   // #10468：等服务端预生成的默认批次号落到输入框里，避免依赖微任务时序
   const batch = (await screen.findByLabelText(/批次号$/)) as HTMLInputElement
-  await waitFor(() => expect(batch.value).toMatch(/^PC-\d{8}-\d{4}$/))
+  await waitFor(() => expect(batch.value).toMatch(/^PC-\d{6}-\d{3,4}$/))
   return {
     rolls: (await screen.findByLabelText(/卷数$/)) as HTMLInputElement,
     qty: (await screen.findByLabelText(/入库米数（米）$/)) as HTMLInputElement,
@@ -266,7 +266,7 @@ describe('建单：一行 = 一个批次，payload 逐字段（PR-037）', () =>
         quantity: 30,
         unitCost: 12.5,
         dyeLot: 'G-2026-0912',
-        batchNo: 'PC-20261224-0001',
+        batchNo: 'PC-261224-001',
         legacyBatchNo: null,
         rollLengthM: null,
         rollCount: null,
@@ -343,11 +343,11 @@ describe('批次号默认生成且可修改（issue #10468；UI-074 / PR-037 改
     const { batch } = await openWithLine()
 
     expect(screen.getByText('批次号')).toBeInTheDocument()
-    expect(batch.value).toBe('PC-20261224-0001')
+    expect(batch.value).toBe('PC-261224-001')
     fireEvent.click(screen.getByRole('button', { name: '确认入库' }))
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
-    expect(mockCreate.mock.calls[0][0].items[0].batchNo).toBe('PC-20261224-0001')
+    expect(mockCreate.mock.calls[0][0].items[0].batchNo).toBe('PC-261224-001')
   })
 
   it('批次号可改成旧 ERP 批次号（非 PC 号段）并随行提交', async () => {
@@ -381,7 +381,7 @@ describe('入库数量：1 位小数（PR-046，issue #5063）', () => {
       quantity: 60.5,
       unitCost: null,
       dyeLot: null,
-      batchNo: 'PC-20261224-0001',
+      batchNo: 'PC-261224-001',
       legacyBatchNo: null,
       rollLengthM: null,
       rollCount: null,
@@ -477,7 +477,7 @@ describe('期初建账单条录入（PR-062，V118 / issue #5153）', () => {
         quantity: 0.5,
         unitCost: null,
         dyeLot: null,
-        batchNo: 'PC-20261224-0001',
+        batchNo: 'PC-261224-001',
         legacyBatchNo: 'OLD-2024-0001',
         rollLengthM: null,
         rollCount: null,

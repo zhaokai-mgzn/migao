@@ -3,7 +3,7 @@ CASE 0 cancelOrder(confirmed)
   processingOrderMapper.selectActiveByOrderId(order-0, 1, ->null)
   orderMapper.update(<entity>, Wrapper{MPGENVAL1=cancelled;MPGENVAL2=客户不要了;}, ->1)
   financeTransactionMapper.selectOne(Wrapper{}, ->null)
-  financeTransactionMapper.insert(Txn{no=FIN-20261104-0001,orderId=order-0,orderNo=ORD-order-0,type=refund,amount=1000.00,status=success,operator=系统,remark=订单取消退款}, ->1)
+  financeTransactionMapper.insert(Txn{no=FIN-261104-001,orderId=order-0,orderNo=ORD-order-0,type=refund,amount=1000.00,status=success,operator=系统,remark=订单取消退款}, ->1)
   OUTCOME OK
 CASE 1 cancelOrder(pending)
   orderMapper.selectById(order-1, Order{id=order-1,tenant=1,no=ORD-order-1,status=pending,total=520.00,actual=520.00,refund=null,user=null})
@@ -17,7 +17,7 @@ CASE 2 cancelOrder(producing+po generated)
   stockBatchConsumptionService.reverse(1, JG-order-2, ORD-order-2, 订单取消，加工单自动作废，回补批次库存, ->1)
   orderMapper.update(<entity>, Wrapper{MPGENVAL1=cancelled;MPGENVAL2=客户改主意;}, ->1)
   financeTransactionMapper.selectOne(Wrapper{}, ->null)
-  financeTransactionMapper.insert(Txn{no=FIN-20261104-0001,orderId=order-2,orderNo=ORD-order-2,type=refund,amount=800.00,status=success,operator=系统,remark=订单取消退款}, ->1)
+  financeTransactionMapper.insert(Txn{no=FIN-261104-001,orderId=order-2,orderNo=ORD-order-2,type=refund,amount=800.00,status=success,operator=系统,remark=订单取消退款}, ->1)
   OUTCOME OK
 CASE 3 variant=3
   orderMapper.selectById(order-3, Order{id=order-3,tenant=1,no=ORD-order-3,status=confirmed,total=300.00,actual=300.00,refund=null,user=null})
@@ -36,13 +36,13 @@ CASE 6 refundOrder(partial)
   orderMapper.selectById(order-6, Order{id=order-6,tenant=1,no=ORD-order-6,status=confirmed,total=600.00,actual=600.00,refund=null,user=null})
   orderMapper.update(<entity>, Wrapper{MPGENVAL1=@wallClock;}, ->1)
   financeTransactionMapper.selectOne(Wrapper{}, ->null)
-  financeTransactionMapper.insert(Txn{no=FIN-20261104-0001,orderId=order-6,orderNo=ORD-order-6,type=refund,amount=30.00,status=success,operator=系统,remark=订单退款: 少发一件}, ->1)
+  financeTransactionMapper.insert(Txn{no=FIN-261104-001,orderId=order-6,orderNo=ORD-order-6,type=refund,amount=30.00,status=success,operator=系统,remark=订单退款: 少发一件}, ->1)
   OUTCOME OK
 CASE 7 refundOrder(full)
   orderMapper.selectById(order-7, Order{id=order-7,tenant=1,no=ORD-order-7,status=shipped,total=450.00,actual=450.00,refund=null,user=null})
   orderMapper.update(<entity>, Wrapper{MPGENVAL1=@wallClock;}, ->1)
   financeTransactionMapper.selectOne(Wrapper{}, ->null)
-  financeTransactionMapper.insert(Txn{no=FIN-20261104-0001,orderId=order-7,orderNo=ORD-order-7,type=refund,amount=450.00,status=success,operator=系统,remark=订单退款: 退款}, ->1)
+  financeTransactionMapper.insert(Txn{no=FIN-261104-001,orderId=order-7,orderNo=ORD-order-7,type=refund,amount=450.00,status=success,operator=系统,remark=订单退款: 退款}, ->1)
   OUTCOME OK
 CASE 8 variant=8
   orderMapper.selectById(order-8, Order{id=order-8,tenant=1,no=ORD-order-8,status=pending,total=450.00,actual=450.00,refund=null,user=null})
@@ -149,7 +149,7 @@ CASE 20 updateOrderStatus(pending->confirmed)
   orderMapper.update(<entity>, Wrapper{MPGENVAL1=confirmed;MPGENVAL2=@businessClock;}, ->1)
   orderMapper.selectById(order-20, Order{id=order-20,tenant=1,no=ORD-order-20,status=pending,total=260.00,actual=260.00,refund=null,user=null})
   financeTransactionMapper.selectOne(Wrapper{}, ->null)
-  financeTransactionMapper.insert(Txn{no=FIN-20261104-0001,orderId=order-20,orderNo=ORD-order-20,type=income,amount=260.00,status=success,operator=系统,remark=订单确认收款}, ->1)
+  financeTransactionMapper.insert(Txn{no=FIN-261104-001,orderId=order-20,orderNo=ORD-order-20,type=income,amount=260.00,status=success,operator=系统,remark=订单确认收款}, ->1)
   OUTCOME OK
 CASE 21 confirmPayment
   orderMapper.selectById(order-21, Order{id=order-21,tenant=1,no=ORD-order-21,status=pending,total=180.00,actual=180.00,refund=null,user=null})
@@ -159,7 +159,7 @@ CASE 21 confirmPayment
   orderMapper.update(<entity>, Wrapper{MPGENVAL1=confirmed;MPGENVAL2=@businessClock;}, ->1)
   orderMapper.selectById(order-21, Order{id=order-21,tenant=1,no=ORD-order-21,status=pending,total=180.00,actual=180.00,refund=null,user=null})
   financeTransactionMapper.selectOne(Wrapper{}, ->null)
-  financeTransactionMapper.insert(Txn{no=FIN-20261104-0001,orderId=order-21,orderNo=ORD-order-21,type=income,amount=180.00,status=success,operator=系统,remark=订单确认收款}, ->1)
+  financeTransactionMapper.insert(Txn{no=FIN-261104-001,orderId=order-21,orderNo=ORD-order-21,type=income,amount=180.00,status=success,operator=系统,remark=订单确认收款}, ->1)
   OUTCOME OK
 CASE 22 revertProducingToConfirmed
   orderMapper.update(<entity>, Wrapper{MPGENVAL1=confirmed;MPGENVAL2=作业单作废;}, ->1)

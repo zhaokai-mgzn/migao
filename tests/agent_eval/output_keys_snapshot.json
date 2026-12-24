@@ -122,7 +122,7 @@
     "**data",
     "data=response.get('data') or {}"
    ],
-   "source_sha256": "c1ca3ec05cd64518206a51b737e7eb03964c9a52c763e36847939ef26fb7cf03"
+   "source_sha256": "8b13ee573644c8b0e3e1b1aa39de41b875361164fef9d512bfd4fece992d00fa"
   },
   "briefing_query": {
    "actions": null,

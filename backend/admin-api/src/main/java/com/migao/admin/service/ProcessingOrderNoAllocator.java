@@ -9,7 +9,6 @@ import com.migao.admin.mapper.ProcessingOrderMapper;
 import com.migao.admin.time.BusinessClock;
 import lombok.extern.slf4j.Slf4j;
 
-import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 
 /**
@@ -53,7 +52,6 @@ final class ProcessingOrderNoAllocator {
      */
     static final int ATTEMPTS = 20;
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     /**
      * <b>测试探针</b>（生产恒为 {@code null}）：把**第一次**取号钉成给定候选。
@@ -85,13 +83,13 @@ final class ProcessingOrderNoAllocator {
                                 BusinessClock businessClock, Order order, ProcessingOrder po) {
         // 主键由服务端生成：手写 INSERT 不走 MyBatis-Plus 的 ASSIGN_UUID（与入库/出库同口径）
         po.setId(UUID.randomUUID().toString().replace("-", ""));
-        String prefix = "JG-" + businessClock.today().format(DATE_FMT) + "-";
+        String prefix = DocNoFormat.prefix("JG", businessClock.today());
         int start = nextSeq(mapper, prefix);
         String itemsSnapshotJson = snapshotJson(objectMapper, po.getItemsSnapshot());
         String taken = AtomicNoAllocator.take(ATTEMPTS, "加工单号", po.getTenantId(),
                 attempt -> attempt == 0 && PROBE_FIRST_CANDIDATE != null
                         ? PROBE_FIRST_CANDIDATE
-                        : prefix + String.format("%04d", (start + attempt) % 10_000),
+                        : DocNoFormat.withSeq(prefix, start + attempt),
                 candidate -> {
                     po.setProcessingOrderNo(candidate);
                     if (mapper.insertIgnoreProcessingNoConflict(po, itemsSnapshotJson) == 1) {
@@ -124,7 +122,7 @@ final class ProcessingOrderNoAllocator {
             return 1;
         }
         try {
-            return (Integer.parseInt(max.substring(prefix.length())) + 1) % 10_000;
+            return (Integer.parseInt(max.substring(prefix.length())) + 1) % DocNoFormat.DAILY_SEQ_MOD;
         } catch (NumberFormatException e) {
             return 1;
         }
