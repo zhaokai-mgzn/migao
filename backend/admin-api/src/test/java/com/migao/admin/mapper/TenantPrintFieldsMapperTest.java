@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 打印字段 Mapper 存储契约（issue #10475）。
  *
  * <p>钉住会静默坏掉的三件事：① 表名 / 列名与 V264 迁移一致；
- * ② 保存是单语句幂等 upsert（并发保存只有一个落库）；③ 表不依赖 bootstrap schema（冻结面）。</p>
+ * ② 保存是单语句幂等 upsert（并发保存只有一个落库）；③ 建表语句同步进 bootstrap schema（建库即终态）。</p>
  */
 @DisplayName("打印字段 Mapper 存储契约（issue #10475）")
 class TenantPrintFieldsMapperTest {
@@ -32,6 +32,10 @@ class TenantPrintFieldsMapperTest {
         assertThat(sql).contains("config TEXT NOT NULL DEFAULT '{}'");
         assertThat(sql).contains("updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()");
         assertThat(sql).doesNotContain("ALTER TABLE tenants");
+        // bootstrap 建库脚本必须同步（test_schema_integrity 要求迁移链表在 schema 里）
+        String schema = Files.readString(Path.of("src/main/resources/db/init/schema.sql"));
+        assertThat(schema).contains("CREATE TABLE IF NOT EXISTS tenant_print_fields");
+        assertThat(schema).contains("config TEXT NOT NULL DEFAULT '{}'");
     }
 
     @Test
