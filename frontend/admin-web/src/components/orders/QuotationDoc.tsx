@@ -581,7 +581,7 @@ function SetBlock({
             第{index + 1}套/共{total}套
           </span>
           {showInstallRoom && (
-            <span className="min-w-0 flex-1 truncate text-neutral-600" data-testid={`quotation-set-install-room-${index}`}>
+            <span className="min-w-0 flex-1 break-words text-neutral-600" data-testid={`quotation-set-install-room-${index}`}>
               安装位置：{installRoom}
             </span>
           )}
