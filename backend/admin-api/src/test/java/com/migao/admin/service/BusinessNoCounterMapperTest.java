@@ -32,6 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("真库：business_no_counters 原子递增（跨 session）")
 class BusinessNoCounterMapperTest {
 
+    private static final long TENANT_ID = 10466L;
+
     private static PgCluster cluster;
     private static SqlSessionFactory factory;
     private static SqlSession session;
@@ -65,20 +67,22 @@ class BusinessNoCounterMapperTest {
     void incrementsWithinOneSession() {
         BusinessNoCounterMapper counter = session.getMapper(BusinessNoCounterMapper.class);
         String bucket = "test|" + java.util.UUID.randomUUID() + "|261224";
-        assertThat(counter.nextVal(bucket)).isEqualTo(1L);
-        assertThat(counter.nextVal(bucket)).isEqualTo(2L);
-        assertThat(counter.nextVal(bucket)).isEqualTo(3L);
+        long tenantId = TENANT_ID;
+        assertThat(counter.nextVal(tenantId, bucket)).isEqualTo(1L);
+        assertThat(counter.nextVal(tenantId, bucket)).isEqualTo(2L);
+        assertThat(counter.nextVal(tenantId, bucket)).isEqualTo(3L);
     }
 
     @Test
     @DisplayName("换一个 session 继续取同一桶 ⇒ 从 4 起（计数状态落库，不是在内存）")
     void continuesAcrossSessions() {
         String bucket = "test|" + java.util.UUID.randomUUID() + "|261224";
+        long tenantId = TENANT_ID;
         try (SqlSession first = factory.openSession(true)) {
-            assertThat(first.getMapper(BusinessNoCounterMapper.class).nextVal(bucket)).isEqualTo(1L);
+            assertThat(first.getMapper(BusinessNoCounterMapper.class).nextVal(tenantId, bucket)).isEqualTo(1L);
         }
         try (SqlSession second = factory.openSession(true)) {
-            assertThat(second.getMapper(BusinessNoCounterMapper.class).nextVal(bucket)).isEqualTo(2L);
+            assertThat(second.getMapper(BusinessNoCounterMapper.class).nextVal(tenantId, bucket)).isEqualTo(2L);
         }
     }
 

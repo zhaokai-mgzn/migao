@@ -38,8 +38,8 @@ final class DocNoFormat {
         return day(date) + "-" + String.format("%04d", seq);
     }
 
-    /** 计数器桶：类型|租户（全局单号为 G）|日期。 */
-    static String bucket(String code, Long tenantId, LocalDate date) {
-        return code + "|" + (tenantId == null ? "G" : tenantId) + "|" + day(date);
+    /** 计数器桶：类型|日期（租户维度落在计数表的 tenant_id 列，全局单号用 tenant_id = 0）。 */
+    static String bucket(String code, LocalDate date) {
+        return code + "|" + day(date);
     }
 }

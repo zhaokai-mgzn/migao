@@ -339,7 +339,7 @@ public class StocktakeService {
     private String nextStocktakeNo(Long tenantId) {
         java.time.LocalDate today = businessClock.today();
         long seq = noCounterMapper != null
-                ? noCounterMapper.nextVal(DocNoFormat.bucket("PD", tenantId, today))
+                ? noCounterMapper.nextVal(tenantId, DocNoFormat.bucket("PD", today))
                 : STOCKTAKE_SEQ.incrementAndGet();
         return DocNoFormat.withSeq(DocNoFormat.prefix("PD", today), (int) seq);
     }

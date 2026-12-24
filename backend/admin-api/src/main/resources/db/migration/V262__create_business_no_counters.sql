@@ -12,11 +12,13 @@
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS business_no_counters (
-    bucket VARCHAR(64) PRIMARY KEY,
-    next_val BIGINT NOT NULL
+    tenant_id BIGINT NOT NULL,
+    bucket VARCHAR(64) NOT NULL,
+    next_val BIGINT NOT NULL,
+    PRIMARY KEY (tenant_id, bucket)
 );
 
 COMMENT ON TABLE business_no_counters IS
-    '业务单号当日序号计数器（V262 / issue #10466）：bucket = 类型|租户（全局单号为 G）|yyMMdd。';
+    '业务单号当日序号计数器（V262 / issue #10466）：bucket = 类型|yyMMdd（租户维度在 tenant_id 列；全局单号 tenant_id = 0）。';
 
 COMMIT;

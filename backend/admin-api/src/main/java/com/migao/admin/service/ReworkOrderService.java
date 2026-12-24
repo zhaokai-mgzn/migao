@@ -387,7 +387,7 @@ public class ReworkOrderService {
     private String nextReworkNo(Long tenantId) {
         java.time.LocalDate today = businessClock.today();
         long seq = noCounterMapper != null
-                ? noCounterMapper.nextVal(DocNoFormat.bucket("RG", tenantId, today))
+                ? noCounterMapper.nextVal(tenantId, DocNoFormat.bucket("RG", today))
                 : REWORK_SEQ.incrementAndGet();
         return DocNoFormat.withSeq(DocNoFormat.prefix("RG", today), (int) seq);
     }

@@ -457,7 +457,7 @@ public class OrderSharedParts {
         LocalDate today = businessClock.today();
         String day = DocNoFormat.day(today);
         long seq = noCounterMapper != null
-                ? noCounterMapper.nextVal("ORDER|" + day)
+                ? noCounterMapper.nextVal(0L, "ORDER|" + day)
                 : ORDER_SEQ.incrementAndGet();
         return DocNoFormat.order(today, seq);
     }

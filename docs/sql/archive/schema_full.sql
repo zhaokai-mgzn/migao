@@ -7,7 +7,7 @@
 --   本文件缺失（schema.sql 已有，共 81 张）：
 --     business_no_counters
 --      业务单号当日序号计数器（V262，issue #10466 —— 单号压缩为 yyMMdd-NNN 后跨实例 / 重启
---      安全地取当日序号；全局单号（订单 / 加工单）与租户内单号各一桶）。
+--      安全地取当日序号；tenant_id 区分租户，全局单号 tenant_id = 0）。
 --     kf_suites, kf_channels, kf_inbox, kf_sync_cursor, kf_session_remote,
 --     kf_send_budget, kf_outbox, kf_policies, kf_agents, kf_media,
 --     kf_customer_link, kf_handoff, kf_customer_bindings

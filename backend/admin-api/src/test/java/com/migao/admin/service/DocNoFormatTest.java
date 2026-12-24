@@ -38,9 +38,9 @@ class DocNoFormatTest {
     }
 
     @Test
-    @DisplayName("计数器桶：类型|租户（全局单号为 G）|yyMMdd")
-    void bucketEncodesTenantScopeAndDay() {
-        assertThat(DocNoFormat.bucket("RG", 7L, DAY)).isEqualTo("RG|7|261224");
-        assertThat(DocNoFormat.bucket("ORDER", null, DAY)).isEqualTo("ORDER|G|261224");
+    @DisplayName("计数器桶：类型|yyMMdd（租户维度落在计数表 tenant_id 列）")
+    void bucketEncodesTypeAndDay() {
+        assertThat(DocNoFormat.bucket("RG", DAY)).isEqualTo("RG|261224");
+        assertThat(DocNoFormat.bucket("ORDER", DAY)).isEqualTo("ORDER|261224");
     }
 }

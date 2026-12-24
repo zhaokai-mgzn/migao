@@ -186,7 +186,7 @@ public class StockTransferService {
     private String nextTransferNo(Long tenantId) {
         java.time.LocalDate today = businessClock.today();
         long seq = noCounterMapper != null
-                ? noCounterMapper.nextVal(DocNoFormat.bucket("TT", tenantId, today))
+                ? noCounterMapper.nextVal(tenantId, DocNoFormat.bucket("TT", today))
                 : TRANSFER_SEQ.incrementAndGet();
         return DocNoFormat.withSeq(DocNoFormat.prefix("TT", today), (int) seq);
     }

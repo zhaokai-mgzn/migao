@@ -1042,7 +1042,7 @@ public class OrderShipmentService {
     private String nextShipmentNo(Order order) {
         java.time.LocalDate today = businessClock.today();
         long seq = noCounterMapper != null
-                ? noCounterMapper.nextVal(DocNoFormat.bucket("SH", order.getTenantId(), today))
+                ? noCounterMapper.nextVal(order.getTenantId(), DocNoFormat.bucket("SH", today))
                 : SHIPMENT_SEQ.incrementAndGet();
         return DocNoFormat.withSeq(DocNoFormat.prefix("SH", today), (int) seq);
     }
