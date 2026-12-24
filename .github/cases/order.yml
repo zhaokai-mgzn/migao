@@ -5339,3 +5339,53 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: OR-084
+    legacy_id: ""
+    title: "#10465 订单收款方式闭环（客户档案默认带出/建单可录/确认收款继承并锁定）+ 交付日期默认 7 天/可清空/界面改名"
+    domains:
+      - order
+      - customer
+      - ui
+    tier: normal
+    persona: ""
+    tags:
+      - order
+      - payment-method
+      - delivery-date
+      - admin-web
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-24：下单/改单允许选择收款方式；客户档案要有默认支付方式，选择客户后自动带出；新客户保存订单后把付款方式一并保存进客户档案"
+      - "用户 2026-12-24：要求到货日改称交付日期，默认 7 天后的日期；AI/接口建单也自动带 7 天；允许清空；临近按剩 3 天内算"
+    expectations: []
+    precondition: "新建订单（后台表单 / AI 建单 / 接口）未传 requiredDeliveryDate 时服务端默认业务日（Asia/Shanghai）+7 天；显式空串 = 未指定。修改订单未传 = 不改、空串 = 清空。"
+    data_checks:
+      - "判据 1·建单交付日期三态：未传 ⇒ 业务日 +7 天；空串 ⇒ null（未指定）；非法格式 ⇒ 422。执行点 = OrderCreationServiceTest（#10465 两个用例）+ ProductionScan 无直接关系。"
+      - "判据 2·收款方式写面：建单把归一后的收款方式交给客户档案（补空不覆盖）；确认收款本次传入则先落订单再确认、未传/空串继承订单现值，只影响本次收入流水（不再批量改历史流水）；已确认（paidAt 非空）后改单改收款方式 ⇒ 422。执行点 = OrderCreationServiceTest / OrderPaymentServiceTest / OrderFeeSupportTest / OrderContentEditTest。"
+      - "判据 3·客户档案补空写回：默认收款方式为空时按订单方式补写（方式与备注同一次写）；已有值不覆盖。执行点 = CustomerProfileIdentityServiceTest（CU-014 同文件）。"
+      - "判据 4·前端闭环：建单表单在费用明细抽屉内录入收款方式、吸底条常显摘要；选客户时带出档案默认值（改单回填不覆盖）；交付日期默认 +7 天、清空提交空串；新建/改单请求体带 paymentMethod 与 requiredDeliveryDate。执行点 = frontend/admin-web/tests/unit/pages/orders-new.test.tsx、orders-urgency.test.tsx、tests/unit/lib/order-urgency.test.ts。"
+    skip_reason: "[backend-contract] 管理端订单收款与交付日期确定性判据（Java 单测 + vitest），无 LLM 行为，不进 agent-eval 冒烟"
+    merge_log: "2026-12-24 新增（issue #10465）：交付日期服务端默认 +7 天并可显式清空；收款方式建单可录/客户档案默认值带出/建单补空写回/确认收款继承并锁定。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderCreationServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderFeeSupportTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderServiceSliceWiringTest.java"
+        - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/order-urgency.test.ts"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+        - "frontend/admin-web/tests/unit/components/OrderUrgencyPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/components/OrderTableUrgency.test.tsx"
+        - "frontend/admin-web/tests/unit/orders-key-column-geometry-guard.test.tsx"
+        - "frontend/admin-web/tests/unit/list-table-nowrap-guard.test.ts"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerProfileIdentityServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []

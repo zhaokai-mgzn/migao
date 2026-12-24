@@ -1,4 +1,4 @@
-// case_ids: OR-055, OR-079, OR-080, OR-082, OR-083
+// case_ids: OR-055, OR-079, OR-080, OR-082, OR-083, OR-084
 
 package com.migao.admin.service;
 
@@ -276,6 +276,43 @@ class OrderContentEditTest {
                 .anySatisfy(v -> assertThat(v).isEqualByComparingTo("150"));
         // 且**绝不**回退到整实体回写（那会把内存里读到的旧 status 一并写回、静默回滚并发状态变更）
         verify(orderMapper, never()).updateById(any(Order.class));
+    }
+
+    @Test
+    @DisplayName("#10465 已确认收款（paidAt 非空）后改单：收款方式不同值 ⇒ 422 且零写入")
+    void paidOrderPaymentMethodIsLocked() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        order.setPaidAt(java.time.OffsetDateTime.parse("2026-12-24T10:00:00+08:00"));
+        order.setPaymentMethod("wechat");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest req = request("3", "50", "150");
+        req.setPaymentMethod("alipay");
+
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(
+                ORDER_ID, req, orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已确认收款，收款方式已锁定");
+        verify(orderMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("#10465 已确认收款后改单：收款方式原样回传（未改）不拦，其它内容照常可改")
+    void paidOrderUnchangedPaymentMethodStillEdits() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        order.setPaidAt(java.time.OffsetDateTime.parse("2026-12-24T10:00:00+08:00"));
+        order.setPaymentMethod("bank_transfer");
+        order.setPaymentMethodRemark("郑州银行");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest req = request("3", "50", "150");
+        req.setPaymentMethod("bank_transfer");
+        req.setPaymentMethodRemark(" 郑州银行 ");
+        when(orderMapper.update(isNull(), any())).thenReturn(1);
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, req, orderService.sharedParts());
+
+        verify(orderMapper).update(isNull(), any());
     }
 
     @Test
@@ -829,7 +866,7 @@ class OrderContentEditTest {
         badDate.setRequiredDeliveryDate("2026/12/25");
         assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, badDate, orderService.sharedParts()))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("到货日格式不正确");
+                .hasMessageContaining("交付日期格式不正确");
 
         OrderContentUpdateRequest longRemark = request("3", "50", "150");
         longRemark.setRemark("长".repeat(2001));

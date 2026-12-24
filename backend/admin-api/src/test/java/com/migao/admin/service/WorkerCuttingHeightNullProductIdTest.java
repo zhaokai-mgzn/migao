@@ -1,4 +1,4 @@
-// case_ids: PG-059
+// case_ids: PG-059, FN-007, BM-090
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -437,9 +437,14 @@ class WorkerCuttingHeightNullProductIdTest {
                                 Verdict.READ_IS_NULL_TOLERANT, "getOrDefault(line.getProductId(), List.of()) ⇒ 空键安全。"
                                 + "2026-12-19（issue #10182）：订单作废读面过滤新增一行（1053→1054），判定未变")),
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/FinanceService.java|refundMap",
-                        new IndexSite("refundMap", "sumRefundByOrder", "o.getId()", "o.getId()", 323,
+                        new IndexSite("refundMap", "sumRefundByOrder", "o.getId()", "o.getId()", 344,
                                 Verdict.KEY_PROVABLY_NON_NULL,
-                                "键 = Order.getId()（已注入参数非空）⇒ 键来源确非空；读取点另有 getOrDefault 兜底")),
+                                "键 = Order.getId()（已注入参数非空）⇒ 键来源确非空；读取点另有 getOrDefault 兜底"
+                                        + "（2026-12-24 / issue #10465：应收对账新增筛选/导出后行号 323→344，判定未变）")),
+                Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/FinanceService.java|refundByOrder",
+                        new IndexSite("refundByOrder", "sumRefundByOrder", "o.getId()", "o.getId()", 392,
+                                Verdict.READ_IS_NULL_TOLERANT,
+                                "应收对账导出（issue #10465）使用 getOrDefault(o.getId(), ZERO) ⇒ 空键安全")),
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/OrderShipGuard.java|snapshot",
                         new IndexSite("snapshot", "snapshotProcessingSignatures", "row.getKey()", "row.getKey()", 157,
                                 Verdict.READ_IS_NULL_TOLERANT, "containsKey(row.getKey()) ⇒ 空键安全")),
@@ -448,7 +453,7 @@ class WorkerCuttingHeightNullProductIdTest {
                                 Verdict.READ_IS_NULL_TOLERANT, "getOrDefault(c.getId(), 0L) ⇒ 空键安全")),
                 // ── 存量：get + 可能为 null 的键 ⇒ 由调用点显式短路（本包不改这些文件，仅登记） ──
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionScanService.java|specByItemId",
-                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 1100,
+                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 1152,
                                 Verdict.KEY_NULLABLE,
                                 "调用点已 `specByItemId == null ? null : ...get(op.getOrderItemId())` 短路"
                                         + "（2026-10-24 / issue #7647：`resolve()` 追加批次三键后行号 594→603，判定未变）"

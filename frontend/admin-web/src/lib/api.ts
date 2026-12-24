@@ -1,5 +1,5 @@
 import request from './request'
-import { orderStockPreviewApi } from './order-stock-preview-api'
+import { orderStockPreviewApi } from './order-stock-preview-api'; import { financeReconciliationApi, type FinanceReconciliationQuery } from './finance-reconciliation-api'
 import type { KfSessionStatus } from './kf-session-status'
 import {
   buildProductPayload,
@@ -2208,10 +2208,10 @@ export const financeApi = {
   // 手动登记收支
   createTransaction: (data: FinanceTransactionFormData) =>
     request.post<ApiResponse<FinanceTransaction>>('/api/admin/finance/transactions', data),
-
-  // 应收对账（订单维度）
-  getReconciliation: (params?: { page?: number; size?: number; startDate?: string; endDate?: string; keyword?: string }) =>
+  getReconciliation: (params?: FinanceReconciliationQuery) =>
     request.get<ApiResponse<PageResponse<ReceivableReconciliationItem>>>('/api/admin/finance/reconciliation', { params }),
+  exportReconciliation: financeReconciliationApi.exportReconciliation,
+  confirmReconciliationPayments: financeReconciliationApi.confirmReconciliationPayments,
 }
 
 const api = {

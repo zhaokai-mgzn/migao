@@ -11,7 +11,10 @@ import { operationDisplayName } from '@/lib/operation-display'
 import { stopProduction } from '@/lib/order-stop-production'
 import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
 import { creditDraftFromRejection, type ApprovalDraft } from '@/lib/approval-request'
-import { urgencyRequestFields } from '@/lib/order-urgency'
+import { defaultDeliveryDate, urgencyRequestFields } from '@/lib/order-urgency'
+import PaymentMethodField from '@/components/orders/PaymentMethodField'
+import { paymentMethodNeedsRemark, paymentMethodText } from '@/lib/payment-method'
+import { useOrderPaymentMethodOptions } from '@/lib/use-payment-method-options'
 import { ORDER_DERIVATION_INPUT_KEYS, buildOrderPrefill, referenceFields, sizeTargetLineIndex } from '@/lib/image-recognize'
 import ImageRecognizeButton, { RecognizedBadge } from '@/components/image-recognize/ImageRecognizeButton'
 import OrderLinePicker, { type PickerEntryState } from '@/components/image-recognize/OrderLinePicker'
@@ -608,7 +611,15 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
   const [isUrgent, setIsUrgent] = useState(false)
   /** 外发加工标记（V194，issue #7746 后续）：缺省不勾；勾了 ⇒ 该单不进成批候选、派单必须选承接方 */
   const [isOutsourced, setIsOutsourced] = useState(false)
-  const [requiredDeliveryDate, setRequiredDeliveryDate] = useState('')
+  /** 交付日期（#10465）：新建默认业务日 + 7 天（可清空为未指定）；改单保留原值。 */
+  const [requiredDeliveryDate, setRequiredDeliveryDate] = useState(() =>
+    initialOrder ? (initialOrder.requiredDeliveryDate ?? '') : defaultDeliveryDate(),
+  )
+  // 收款方式（#10465）：建单可录入，选客户时从档案默认值带出；确认收款后锁定。
+  const [paymentMethod, setPaymentMethod] = useState(initialOrder?.paymentMethod ?? '')
+  const [paymentMethodRemark, setPaymentMethodRemark] = useState(initialOrder?.paymentMethodRemark ?? '')
+  const paymentMethodHistory = useOrderPaymentMethodOptions()
+  const paymentLocked = Boolean(initialOrder?.paidAt)
 
   // 表单错误
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -839,6 +850,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     setIsUrgent(initialOrder.isUrgent === true)
     setIsOutsourced(initialOrder.isOutsourced === true)
     setRequiredDeliveryDate(initialOrder.requiredDeliveryDate ?? '')
+    setPaymentMethod(initialOrder.paymentMethod ?? '')
+    setPaymentMethodRemark(initialOrder.paymentMethodRemark ?? '')
     void (async () => {
       const productIds = Array.from(
         new Set(
@@ -1216,6 +1229,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     // 不编造「快递」默认值、也不把上一个客户的档案留在界面上。
     setLogisticsType(c.defaultLogisticsType ?? '')
     setLogisticsCompany(c.defaultLogisticsCompany ?? '')
+    // 默认收款方式（#10465）：只在新增订单带出；改单以订单自己的值为准，不重新覆盖。
+    if (!isEdit) {
+      setPaymentMethod(c.defaultPaymentMethod ?? '')
+      setPaymentMethodRemark(c.defaultPaymentMethodRemark ?? '')
+    }
     setCustomerModalOpen(false)
     setCustomerKeyword('')
     setCustomerResults([])
@@ -2183,6 +2201,12 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           isUrgent,
           isOutsourced,
           requiredDeliveryDate,
+          ...(paymentLocked
+            ? {}
+            : {
+                paymentMethod,
+                paymentMethodRemark: paymentMethodNeedsRemark(paymentMethod) ? paymentMethodRemark.trim() : '',
+              }),
           remark: remark.trim(),
           items: items.map((row) => ({
             ...(row.id ? { id: row.id } : {}),
@@ -2263,6 +2287,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         // 「没填」与「显式不加急」在请求体上必须能区分（后端库列 NOT NULL DEFAULT FALSE / NULL）。
         // 不写死默认值（#4419 同族口径）；与售后 priority 零联动。
         ...urgencyRequestFields(isUrgent, requiredDeliveryDate, isOutsourced),
+        paymentMethod,
+        paymentMethodRemark: paymentMethodNeedsRemark(paymentMethod) ? paymentMethodRemark.trim() : '',
         remark: finalRemark || undefined,
         items,
       }
@@ -2714,12 +2740,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
             </div>
           </Card>
 
-          {/* 加急 / 要求到货日（issue #5177）：**做在订单上**（不是售后页）——
-              加急单在批量派单页走「加急订单（不参与合并）」，到货日是派单排序键。
-              2026-09-29：主区改全宽 ⇒ 本卡压成**一行**（开关 + 到货日并排），不再竖排占高。 */}
+          {/* 加急 / 交付日期（issue #5177；#10465 改名 + 默认 7 天）——
+              加急单在批量派单页走「加急订单（不参与合并）」，交付日期是派单排序键。 */}
           <Card className="min-w-0">
             <div className="p-4">
-              <SectionTitle icon={<Zap className="w-4 h-4" />} title="加急 / 到货日" />
+              <SectionTitle icon={<Zap className="w-4 h-4" />} title="加急 / 交付日期" />
               <div className="mt-2 grid grid-cols-1 items-start gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
                 <div className="flex items-start gap-3">
                   {/*
@@ -2780,17 +2805,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                   </span>
                 </div>
                 <div className="min-w-[12rem] sm:col-span-2 xl:col-span-1">
-                  {/* 要求到货日：label 与日期控件**同一行**（issue #5915 —— 用户 2026-10-01：
-                      「要求到货日能否和日期选择控件放一行？」）。改前 label 是 `block + mb-1.5`
-                      （独占一行）、控件 `w-full`（撑满该格）⇒ 这一格是竖排，与本卡外面「开关 + 到货日」
-                      的并排不一致，还多占一行高度。提示仍**另起一行、整格宽**，文案一字未改。
-                      ⚠️ `htmlFor` ↔ `id` 的关联必须留着（`getByLabelText('要求到货日')` 与点 label 聚焦都靠它）。 */}
+                  {/* 交付日期（#10465）：默认业务日 + 7 天；清空 = 显式未指定。 */}
                   <div className="flex items-center gap-2">
                     <label
                       htmlFor="requiredDeliveryDate"
                       className="shrink-0 whitespace-nowrap text-sm font-medium text-neutral-700"
                     >
-                      要求到货日
+                      交付日期
                     </label>
                     <input
                       type="date"
@@ -2801,7 +2822,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     />
                   </div>
                   <p className="mt-1 text-xs text-neutral-400">
-                    留空 = 未指定（不填就是不填，不猜一个日期）；到货日越早，在批量派单页排得越前
+                    默认今天后第 7 天；清空 = 未指定。交付日期越早，在批量派单页排得越前
                   </p>
                 </div>
               </div>
@@ -2854,6 +2875,15 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 {stockPreviewPending && pricedLines.length > 0 && (
                   <span className="text-xs text-neutral-400">库存检查中…</span>
                 )}
+                <button
+                  type="button"
+                  data-testid="fee-payment-summary"
+                  onClick={() => setFeeDetailOpen(true)}
+                  className="text-xs text-neutral-500 underline decoration-dotted underline-offset-2 hover:text-primary-600"
+                  title="点击展开费用明细填写 / 查看收款方式"
+                >
+                  收款方式：{paymentMethodText(paymentMethod, paymentMethodRemark) ?? '未指定'}
+                </button>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -3207,6 +3237,29 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                   <span className="text-lg font-semibold text-primary-600">
                     {formatAmount(totals.total)}
                   </span>
+                </div>
+
+                {/* 收款信息（#10465）：放费用明细抽屉内，吸底条常显摘要作为入口；确认收款后锁定只读 */}
+                <div className="pt-3 mt-2 border-t border-neutral-100" data-testid="order-payment-section">
+                  <p className="text-sm font-medium text-neutral-700 mb-1.5">收款信息</p>
+                  {paymentLocked ? (
+                    <p className="text-sm text-neutral-900" data-testid="order-payment-locked">
+                      {paymentMethodText(paymentMethod, paymentMethodRemark) ?? '未指定'}
+                      <span className="ml-2 text-xs text-neutral-500">已确认收款，收款方式已锁定</span>
+                    </p>
+                  ) : (
+                    <PaymentMethodField
+                      idPrefix="order-payment"
+                      paymentMethod={paymentMethod}
+                      onPaymentMethodChange={setPaymentMethod}
+                      paymentMethodRemark={paymentMethodRemark}
+                      onPaymentMethodRemarkChange={setPaymentMethodRemark}
+                      historyOptions={paymentMethodHistory}
+                    />
+                  )}
+                  <p className="mt-1 text-xs text-neutral-400">
+                    选填；确认付款时的选择会覆盖这里，确认收款后锁定
+                  </p>
                 </div>
 
                 {/* 优惠金额 — issue #672；双向联动 + blur 归一化（修复输入被每键重格式化吞键锁死） */}

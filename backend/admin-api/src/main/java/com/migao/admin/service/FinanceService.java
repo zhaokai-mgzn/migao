@@ -6,19 +6,32 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.migao.admin.dto.*;
 import com.migao.admin.entity.FinanceTransaction;
 import com.migao.admin.entity.Order;
+import com.migao.admin.entity.OrderItem;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.FinanceTransactionMapper;
+import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.time.BusinessClock;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -56,6 +69,19 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
 
     private final FinanceTransactionMapper financeTransactionMapper;
     private final OrderMapper orderMapper;
+
+    /**
+     * 应收对账导出取商品摘要（#10465）。字段注入不扩构造签名（既有单测直接 new FinanceService(2 参)）；
+     * 生产 Spring 注入；缺省（单测未装配）时导出降级为空摘要，不阻断导出。
+     */
+    @Autowired(required = false)
+    private OrderItemMapper orderItemMapper;
+
+    /** 应收对账导出列（#10465）：商品摘要一单一行、不展开，避免同一订单金额被 Excel 重复求和。 */
+    static final String[] RECONCILIATION_EXPORT_HEADERS = {
+            "订单号", "制单人", "下单时间", "收款确认时间", "客户姓名", "客户电话", "商品摘要",
+            "收款方式", "应收金额", "优惠金额", "实收金额", "已退金额", "订单状态", "备注"
+    };
 
     private static final Set<String> VALID_TYPES = Set.of("income", "refund");
     private static final Set<String> VALID_METHODS = Set.of("wechat", "alipay", "bank_transfer", "cash", "other");
@@ -289,10 +315,106 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
     // ==================== 应收对账 ====================
 
     /**
-     * 应收对账（订单维度）
+     * 应收对账（订单维度）—— 保留旧签名（无制单人 / 收款方式筛选）。
      */
     public PageResponse<ReceivableReconciliationResponse> getReconciliation(
             long page, long size, String startDate, String endDate, String keyword, Long tenantId) {
+        return getReconciliation(page, size, startDate, endDate, keyword, null, null, tenantId);
+    }
+
+    /**
+     * 应收对账（订单维度，#10465 起支持制单人 / 收款方式筛选，并排除已取消 / 已作废）。
+     */
+    public PageResponse<ReceivableReconciliationResponse> getReconciliation(
+            long page, long size, String startDate, String endDate, String keyword,
+            String creator, String paymentMethod, Long tenantId) {
+        LambdaQueryWrapper<Order> wrapper = reconciliationWrapper(
+                startDate, endDate, keyword, creator, paymentMethod, tenantId);
+        wrapper.orderByDesc(Order::getCreatedAt);
+
+        Page<Order> orderPage = new Page<>(page, size);
+        Page<Order> result = orderMapper.selectPage(orderPage, wrapper);
+
+        List<String> orderIds = result.getRecords().stream()
+                .map(Order::getId)
+                .collect(Collectors.toList());
+        Map<String, BigDecimal> refundMap = sumRefundByOrder(orderIds, tenantId);
+
+        List<ReceivableReconciliationResponse> items = result.getRecords().stream()
+                .map(o -> toReconciliation(o, refundMap.getOrDefault(o.getId(), BigDecimal.ZERO)))
+                .collect(Collectors.toList());
+
+        return PageResponse.of(result.getTotal(), result.getCurrent(), result.getSize(), items);
+    }
+
+    /**
+     * 应收对账导出（#10465）：与列表同一套筛选（日期按下单时间；排除已取消 / 已作废；
+     * 「仅看异常」不作用于导出），不分页、全量导出。商品摘要一单一行、合并一格。
+     */
+    public void exportReconciliation(String startDate, String endDate, String keyword,
+                                     String creator, String paymentMethod,
+                                     Long tenantId, HttpServletResponse response) throws IOException {
+        LambdaQueryWrapper<Order> wrapper = reconciliationWrapper(
+                startDate, endDate, keyword, creator, paymentMethod, tenantId);
+        wrapper.orderByDesc(Order::getCreatedAt);
+        List<Order> orders = orderMapper.selectList(wrapper);
+
+        List<String> orderIds = orders.stream().map(Order::getId).collect(Collectors.toList());
+        Map<String, BigDecimal> refundByOrder = sumRefundByOrder(orderIds, tenantId);
+        Map<String, String> summaries = orderItemSummaries(orderIds, tenantId);
+
+        String suffix = (StringUtils.hasText(startDate) ? startDate : "") + "_"
+                + (StringUtils.hasText(endDate) ? endDate : "");
+        String fileName = "订单对账" + (suffix.equals("_") ? "" : "_" + suffix) + ".xlsx";
+        String encoded = URLEncoder.encode(fileName, StandardCharsets.UTF_8);
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setHeader("Content-Disposition", "attachment; filename=" + encoded);
+
+        try (Workbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("订单对账");
+            CellStyle headerStyle = workbook.createCellStyle();
+            Font headerFont = workbook.createFont();
+            headerFont.setBold(true);
+            headerStyle.setFont(headerFont);
+            CellStyle moneyStyle = workbook.createCellStyle();
+            moneyStyle.setDataFormat(workbook.createDataFormat().getFormat("0.00"));
+
+            Row header = sheet.createRow(0);
+            for (int i = 0; i < RECONCILIATION_EXPORT_HEADERS.length; i++) {
+                Cell cell = header.createCell(i);
+                cell.setCellValue(RECONCILIATION_EXPORT_HEADERS[i]);
+                cell.setCellStyle(headerStyle);
+            }
+            for (int r = 0; r < orders.size(); r++) {
+                Order o = orders.get(r);
+                BigDecimal receivable = nz(o.getTotalAmount());
+                BigDecimal received = o.getActualAmount() != null ? o.getActualAmount() : receivable;
+                BigDecimal refund = refundByOrder.getOrDefault(o.getId(), BigDecimal.ZERO);
+                Row row = sheet.createRow(r + 1);
+                int c = 0;
+                row.createCell(c++).setCellValue(o.getOrderNo() == null ? "" : o.getOrderNo());
+                row.createCell(c++).setCellValue(o.getCreatedByName() == null ? "" : o.getCreatedByName());
+                row.createCell(c++).setCellValue(formatExportTime(o.getCreatedAt()));
+                row.createCell(c++).setCellValue(formatExportTime(o.getPaidAt()));
+                row.createCell(c++).setCellValue(o.getCustomerName() == null ? "" : o.getCustomerName());
+                row.createCell(c++).setCellValue(o.getCustomerPhone() == null ? "" : o.getCustomerPhone());
+                row.createCell(c++).setCellValue(summaries.getOrDefault(o.getId(), ""));
+                String paymentText = OrderPaymentMethod.displayText(
+                        o.getPaymentMethod(), o.getPaymentMethodRemark());
+                row.createCell(c++).setCellValue(paymentText == null ? "未指定" : paymentText);
+                moneyCell(row, c++, receivable, moneyStyle);
+                moneyCell(row, c++, o.getDiscountAmount(), moneyStyle);
+                moneyCell(row, c++, received, moneyStyle);
+                moneyCell(row, c++, refund, moneyStyle);
+                row.createCell(c++).setCellValue(OrderStatusTransitions.label(o.getStatus()));
+                row.createCell(c).setCellValue(o.getRemark() == null ? "" : o.getRemark());
+            }
+            workbook.write(response.getOutputStream());
+        }
+    }
+
+    private LambdaQueryWrapper<Order> reconciliationWrapper(String startDate, String endDate, String keyword,
+                                                            String creator, String paymentMethod, Long tenantId) {
         LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Order::getTenantId, tenantId);
         if (StringUtils.hasText(startDate)) {
@@ -306,38 +428,72 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
                     .or().like(Order::getCustomerName, keyword)
                     .or().like(Order::getCustomerPhone, keyword));
         }
-        wrapper.orderByDesc(Order::getCreatedAt);
+        if (StringUtils.hasText(creator)) {
+            wrapper.like(Order::getCreatedByName, creator.trim());
+        }
+        if (StringUtils.hasText(paymentMethod)) {
+            wrapper.eq(Order::getPaymentMethod, paymentMethod.trim());
+        }
+        // 应收对账与导出一致：不收已取消 / 已作废（作废可能与取消并存，两条件都挡）
+        wrapper.ne(Order::getStatus, OrderStatusTransitions.CANCELLED)
+                .isNull(Order::getVoidedAt);
+        return wrapper;
+    }
 
-        Page<Order> orderPage = new Page<>(page, size);
-        Page<Order> result = orderMapper.selectPage(orderPage, wrapper);
+    private ReceivableReconciliationResponse toReconciliation(Order o, BigDecimal refund) {
+        BigDecimal receivable = nz(o.getTotalAmount());
+        BigDecimal received = o.getActualAmount() != null ? o.getActualAmount() : receivable;
+        // 差额 = 应收 - 实收 + 已退（净应收口径：退款订单差额不为 0，标识资金未完全收回）
+        return ReceivableReconciliationResponse.builder()
+                .orderId(o.getId())
+                .orderNo(o.getOrderNo())
+                .createdByName(o.getCreatedByName())
+                .customerName(o.getCustomerName())
+                .customerPhone(o.getCustomerPhone())
+                .status(o.getStatus())
+                .paymentMethod(o.getPaymentMethod())
+                .paymentMethodRemark(o.getPaymentMethodRemark())
+                .paidAt(o.getPaidAt())
+                .receivableAmount(receivable)
+                .receivedAmount(received)
+                .refundAmount(refund)
+                .difference(receivable.subtract(received).add(refund))
+                .createdAt(o.getCreatedAt())
+                .build();
+    }
 
-        List<String> orderIds = result.getRecords().stream()
-                .map(Order::getId)
-                .collect(Collectors.toList());
-        Map<String, BigDecimal> refundMap = sumRefundByOrder(orderIds, tenantId);
+    /** 商品摘要（#10465）：按商品名合并数量，一单一行（同一订单的金额不随商品行重复）。 */
+    private Map<String, String> orderItemSummaries(List<String> orderIds, Long tenantId) {
+        if (orderItemMapper == null || orderIds.isEmpty()) {
+            return new LinkedHashMap<>();
+        }
+        List<OrderItem> items = orderItemMapper.selectList(
+                new LambdaQueryWrapper<OrderItem>()
+                        .eq(OrderItem::getTenantId, tenantId)
+                        .in(OrderItem::getOrderId, orderIds));
+        Map<String, Map<String, BigDecimal>> byOrder = new LinkedHashMap<>();
+        for (OrderItem item : items) {
+            String name = StringUtils.hasText(item.getProductName()) ? item.getProductName().trim() : "未命名商品";
+            Map<String, BigDecimal> perName = byOrder.computeIfAbsent(item.getOrderId(), k -> new LinkedHashMap<>());
+            BigDecimal qty = item.getQuantity() == null ? BigDecimal.ZERO : item.getQuantity();
+            perName.merge(name, qty, BigDecimal::add);
+        }
+        Map<String, String> out = new HashMap<>();
+        byOrder.forEach((orderId, perName) -> out.put(orderId, perName.entrySet().stream()
+                .map(e -> e.getKey() + "×" + e.getValue().stripTrailingZeros().toPlainString())
+                .collect(Collectors.joining("；"))));
+        return out;
+    }
 
-        List<ReceivableReconciliationResponse> items = result.getRecords().stream()
-                .map(o -> {
-                    BigDecimal receivable = nz(o.getTotalAmount());
-                    BigDecimal received = o.getActualAmount() != null ? o.getActualAmount() : receivable;
-                    BigDecimal refund = refundMap.getOrDefault(o.getId(), BigDecimal.ZERO);
-                    // 差额 = 应收 - 实收 + 已退（净应收口径：退款订单差额不为 0，标识资金未完全收回）
-                    return ReceivableReconciliationResponse.builder()
-                            .orderId(o.getId())
-                            .orderNo(o.getOrderNo())
-                            .customerName(o.getCustomerName())
-                            .customerPhone(o.getCustomerPhone())
-                            .status(o.getStatus())
-                            .receivableAmount(receivable)
-                            .receivedAmount(received)
-                            .refundAmount(refund)
-                            .difference(receivable.subtract(received).add(refund))
-                            .createdAt(o.getCreatedAt())
-                            .build();
-                })
-                .collect(Collectors.toList());
+    private static void moneyCell(Row row, int col, BigDecimal value, CellStyle style) {
+        Cell cell = row.createCell(col);
+        cell.setCellValue(value == null ? 0d : value.doubleValue());
+        cell.setCellStyle(style);
+    }
 
-        return PageResponse.of(result.getTotal(), result.getCurrent(), result.getSize(), items);
+    private static String formatExportTime(OffsetDateTime time) {
+        return time == null ? "" : time.atZoneSameInstant(BusinessClock.BUSINESS_ZONE)
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
     }
 
     // ==================== 私有工具方法 ====================

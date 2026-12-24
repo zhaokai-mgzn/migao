@@ -1497,6 +1497,14 @@
       "form": "lambda_set",
       "params": "ProcessingOrder oldPo, ProcessingOrder newPo, List<ProcessingPositionOperation> oldOps, Set<String> revokeIds, Long tenantId, OffsetDateTime now, List<Map<String, Object>> carried, List<Map<String, Object>> unmatched",
       "anchor": ".set(ProcessingPositionOperation::getStatus, ProcessingPositionOperation.STATUS_DONE) .set(Processin"
+    },
+    {
+      "table": "finance_transactions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderFeeSupport.java",
+      "symbol": "recordIncomeFinanceTransaction",
+      "form": "builder",
+      "params": "Order order, BigDecimal amount, String type, String remark",
+      "anchor": "FinanceTransaction.builder() .tenantId(order.getTenantId()) .transactionNo(gener"
     }
   ],
   "bare_literal_baseline": {

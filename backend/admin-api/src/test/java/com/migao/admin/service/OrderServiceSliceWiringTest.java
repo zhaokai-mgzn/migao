@@ -1,4 +1,4 @@
-// case_ids: MC-199
+// case_ids: MC-199, OR-084
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -171,6 +171,7 @@ class OrderServiceSliceWiringTest {
     void confirmPaymentDelegatesStockAndFee() {
         when(orderMapper.selectById("order-8191")).thenReturn(order);
         when(orderMapper.update(any(), any())).thenReturn(1);
+        when(orderFeeSupport.effectiveActualAmount(order)).thenReturn(new BigDecimal("100.00"));
 
         lifecycle().confirmPayment("order-8191");
 
@@ -179,9 +180,10 @@ class OrderServiceSliceWiringTest {
         verify(orderStockService, never()).validateStockSufficient(any());
         verify(orderStockService, never()).deductStockAndIncreaseSales(anyString());
         verify(orderStockService, never()).restoreStockAndDecreaseSales(anyString());
-        // 收款点是 3 参重载（金额取订单实收，由 OrderFeeSupport 自己算）—— 门面不预先算金额
-        verify(orderFeeSupport).recordFinanceTransaction(order, "income", "订单确认收款");
-        verify(orderFeeSupport, never()).effectiveActualAmount(order);
+        // 收款点是 3 参重载（金额取订单实收，由 OrderFeeSupport 自己算）；#10465 收入改走专用入口以继承订单收款方式
+        verify(orderFeeSupport).recordIncomeFinanceTransaction(eq(order), eq(new BigDecimal("100.00")),
+                eq("income"), eq("订单确认收款"));
+        verify(orderFeeSupport).effectiveActualAmount(order);
     }
 
     @Test

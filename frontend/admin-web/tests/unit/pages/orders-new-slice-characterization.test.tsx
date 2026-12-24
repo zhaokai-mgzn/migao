@@ -1,4 +1,4 @@
-// case_ids: MC-243
+// case_ids: MC-243, OR-084
 /**
  * **下单页切片 · 行为冻结判据（characterization test）** —— issue #8725 第一档。
  *

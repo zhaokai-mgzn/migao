@@ -289,6 +289,18 @@ public class OrderEntityWriteService {
         OrderPaymentMethod.Value paymentMethod = request.getPaymentMethod() == null
                 ? null
                 : OrderPaymentMethod.normalize(request.getPaymentMethod(), request.getPaymentMethodRemark());
+        // #10465：确认收款（paid_at 非空）后收款方式锁定 —— 改单只能改其它内容。
+        // 传了与库值相同的值视为「没改」（不拦截，便于整表单回传）；传了不同值 ⇒ 422。
+        if (paymentMethod != null && order.getPaidAt() != null) {
+            OrderPaymentMethod.Value locked = OrderPaymentMethod.isAllowed(order.getPaymentMethod())
+                    ? OrderPaymentMethod.normalize(order.getPaymentMethod(), order.getPaymentMethodRemark())
+                    : new OrderPaymentMethod.Value(null, null);
+            if (!locked.equals(paymentMethod)) {
+                throw BusinessException.validationError(
+                        "订单已确认收款，收款方式已锁定，不能再修改；其它内容仍可正常修改");
+            }
+            paymentMethod = null;
+        }
         // issue #10418（客户 2026-12-22 最新口径）：改单不再自动作废旧加工单/旧二维码；
         // 保存后由操作员确认「是否截停生产流程」——
         //   不截停 ⇒ 旧加工单保持活跃、已打印二维码继续正常报工；
@@ -666,7 +678,7 @@ public class OrderEntityWriteService {
             return LocalDate.parse(raw.trim(), DateTimeFormatter.ISO_LOCAL_DATE);
         } catch (DateTimeParseException e) {
             throw BusinessException.validationError(
-                    "到货日格式不正确：" + raw + "（期望 YYYY-MM-DD，或传空串清空到货日）");
+                    "交付日期格式不正确：" + raw + "（期望 YYYY-MM-DD，或传空串清空交付日期）");
         }
     }
 

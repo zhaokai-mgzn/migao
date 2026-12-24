@@ -12,6 +12,9 @@ import { customerApi } from '@/lib/api'
 import type { CustomerDetail, CustomerTag, CustomerOrder, CustomerSession, CustomerChannel, CustomerDetailResponse, CustomerCreditStatus } from '@/types'
 import { CustomerChannelLabels } from '@/types'
 import { LOGISTICS_TYPES, logisticsCompaniesFor } from '@/lib/logistics'
+import PaymentMethodField from '@/components/orders/PaymentMethodField'
+import { paymentMethodNeedsRemark } from '@/lib/payment-method'
+import { useOrderPaymentMethodOptions } from '@/lib/use-payment-method-options'
 import dayjs from 'dayjs'
 import { cn } from '@/lib/utils'
 
@@ -46,6 +49,8 @@ function mapCustomerDetail(detail: CustomerDetailResponse): CustomerDetail {
     defaultReceiverAddress: profile.defaultReceiverAddress,
     defaultLogisticsType: profile.defaultLogisticsType,
     defaultLogisticsCompany: profile.defaultLogisticsCompany,
+    defaultPaymentMethod: profile.defaultPaymentMethod,
+    defaultPaymentMethodRemark: profile.defaultPaymentMethodRemark,
   }
 }
 
@@ -99,6 +104,13 @@ export default function CustomerDetailPage() {
   })
   const [savingReceiver, setSavingReceiver] = useState(false)
 
+  // 默认收款方式（#10465）：下单选客户时自动带出；置空 = 未指定（后端按空串清空）
+  const [paymentMethod, setPaymentMethod] = useState('')
+  const [paymentMethodRemark, setPaymentMethodRemark] = useState('')
+  const [paymentBaseline, setPaymentBaseline] = useState({ method: '', remark: '' })
+  const [savingPayment, setSavingPayment] = useState(false)
+  const paymentHistory = useOrderPaymentMethodOptions()
+
   // 授信与往来（issue #7370）
   const [credit, setCredit] = useState<CustomerCreditStatus | null>(null)
   const [creditLimitInput, setCreditLimitInput] = useState('')
@@ -142,6 +154,13 @@ export default function CustomerDetailPage() {
       }
       setReceiver(loadedReceiver)
       setReceiverBaseline(loadedReceiver)
+      const loadedPayment = {
+        method: mapped.defaultPaymentMethod || '',
+        remark: mapped.defaultPaymentMethodRemark || '',
+      }
+      setPaymentMethod(loadedPayment.method)
+      setPaymentMethodRemark(loadedPayment.remark)
+      setPaymentBaseline(loadedPayment)
     } catch (error) {
       setLoadError(true)
       toast.error('加载客户信息失败')
@@ -228,6 +247,30 @@ export default function CustomerDetailPage() {
       console.error('保存收货信息失败:', error)
     } finally {
       setSavingReceiver(false)
+    }
+  }
+
+  const handleSavePayment = async () => {
+    if (!customer) return
+    const remark = paymentMethodNeedsRemark(paymentMethod) ? paymentMethodRemark.trim() : ''
+    if (paymentMethod === paymentBaseline.method && remark === paymentBaseline.remark) {
+      toast.info('默认收款方式没有改动')
+      return
+    }
+    setSavingPayment(true)
+    try {
+      // 空串是显式清空（后端三态：未传不改、空串清空）
+      const payload = { defaultPaymentMethod: paymentMethod, defaultPaymentMethodRemark: remark }
+      await customerApi.updateCustomer(id, payload)
+      setCustomer({ ...customer, ...payload })
+      setPaymentMethodRemark(remark)
+      setPaymentBaseline({ method: paymentMethod, remark })
+      toast.success(paymentMethod ? '默认收款方式已保存' : '默认收款方式已清空')
+    } catch (error) {
+      toast.error('保存默认收款方式失败')
+      console.error('保存默认收款方式失败:', error)
+    } finally {
+      setSavingPayment(false)
     }
   }
 
@@ -514,6 +557,36 @@ export default function CustomerDetailPage() {
                   ))}
                 </datalist>
               </label>
+            </div>
+          </div>
+
+          {/* 默认收款方式（#10465）：建单选客户时自动带出，仍可改 */}
+          <div className="bg-white border border-neutral-200 rounded-lg p-6" data-testid="customer-payment-card">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-neutral-900">收款偏好</h3>
+                <p className="mt-0.5 text-xs text-neutral-500">新增订单选择该客户时自动带出，可在订单里修改</p>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                data-testid="save-payment"
+                onClick={handleSavePayment}
+                loading={savingPayment}
+              >
+                <Save className="w-3.5 h-3.5 mr-1" />
+                保存
+              </Button>
+            </div>
+            <div className="max-w-sm">
+              <PaymentMethodField
+                idPrefix="customer-payment"
+                paymentMethod={paymentMethod}
+                onPaymentMethodChange={setPaymentMethod}
+                paymentMethodRemark={paymentMethodRemark}
+                onPaymentMethodRemarkChange={setPaymentMethodRemark}
+                historyOptions={paymentHistory}
+              />
             </div>
           </div>
 

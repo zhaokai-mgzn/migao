@@ -658,6 +658,10 @@ CREATE TABLE customer_profiles (
     default_receiver_phone VARCHAR(20),  -- 默认收货人电话（新增订单选客户自动带出）
     default_receiver_address TEXT,  -- 默认收货详细地址（单字段文本，与 orders.customer_address 同口径）
 
+    -- 默认收款方式（#10465，V261；下单选客户自动带出）
+    default_payment_method VARCHAR(32),  -- wechat/alipay/bank_transfer/cash/other；NULL=未指定
+    default_payment_method_remark VARCHAR(64),  -- 银行转账哪家银行 / 其他自定义说明
+
     -- 生命周期
     lifecycle_stage VARCHAR(32) DEFAULT 'new',  -- new / growing / mature / declining / churned
     churn_risk_score DECIMAL(5, 4) DEFAULT 0.0000,  -- 流失风险评分 0-1

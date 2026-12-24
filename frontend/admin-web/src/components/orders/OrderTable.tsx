@@ -519,7 +519,7 @@ function renderOrderColumnHeader(key: OrderColumnKey) {
     case 'deliveryDate':
       return (
         <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
-          到货日
+          交付日期
         </th>
       )
     case 'remark':

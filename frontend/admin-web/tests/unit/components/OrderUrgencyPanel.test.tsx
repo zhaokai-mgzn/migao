@@ -1,4 +1,4 @@
-// case_ids: PR-079
+// case_ids: PR-079, OR-084
 //
 // PR-079（issue #5177）：订单详情页上的**加急 / 到货日改单控件**（`OrderUrgencyPanel`）。
 //
@@ -50,7 +50,7 @@ const order = (over: Partial<Order> = {}): Order =>
     ...over,
   }) as Order
 
-const dateInput = () => screen.getByLabelText('要求到货日') as HTMLInputElement
+const dateInput = () => screen.getByLabelText('交付日期') as HTMLInputElement
 /** 加急开关 = `role="switch"` 的按钮 ⇒ 状态读 `aria-checked`（不是 `checked`） */
 const urgentSwitch = () => screen.getByLabelText('加急')
 const isUrgentOn = () => urgentSwitch().getAttribute('aria-checked') === 'true'
@@ -185,7 +185,7 @@ describe('OrderUrgencyPanel（PR-079）', () => {
   })
 
   it('保存失败：不上报 onChanged（徽标不假装成功），并给出错误提示', async () => {
-    mockUpdateUrgency.mockRejectedValueOnce(new Error('到货日格式不正确'))
+    mockUpdateUrgency.mockRejectedValueOnce(new Error('交付日期格式不正确'))
     const onChanged = vi.fn()
 
     render(<OrderUrgencyPanel order={order({ isUrgent: false, requiredDeliveryDate: null })} onChanged={onChanged} />)

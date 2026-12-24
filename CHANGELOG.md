@@ -22,6 +22,16 @@
 - 未包含：批次原料不回补/重扣与「报废原料」台账（余料台账展示）留待后续 issue。
 - 判据：`OrderStockServiceTest`（建单占用/发货销量/终止释放跳过已裁剪/只回退销量）、`OrderServiceTest` / `OrderLifecycleServiceTest` / `OrderShipmentServiceTest` / `OrderVoidServiceTest` / `OrderContentEditTest` / `ProductionServiceTest`（新时点）、`OrderLifecycleSliceSnapshotTest` / `OrderServiceSliceSnapshotTest` 重录、迁移守卫测试；用例 OR-083。
 
+### 收款方式闭环 + 交付日期默认 7 天/扫码提示 + 财务对账应收导出与批量确认收款（2026-12-24，issue #10465）
+
+- 客户档案新增默认收款方式（复用微信/支付宝/银行转账/现金/其他词表 + 银行/其他备注）：客户详情「收款偏好」卡可维护；新增订单选择客户时自动带出（可改）；建单保存后若档案默认值为空则补写本次收款方式（补空不覆盖，改单/确认不回写）。
+- 新增/修改订单页在「费用明细」抽屉内可录收款方式，吸底条常显摘要；确认付款时预填订单值、可做最后一次修改，最终值同时落到订单与本次确认生成的收入流水（未传/空则继承订单现值，不再批量改历史流水）；确认收款后收款方式锁定，改单不得修改。
+- 「要求到货日」统一改名「交付日期」；新建订单（后台表单/AI/接口）未传时服务端默认业务日（Asia/Shanghai）+7 个自然日，显式空串 = 未指定，修改订单空串 = 清空；历史/迁移数据不回填。
+- 工人扫码报工页随扫码响应展示交付状态：剩 1–3 天临近、0 天今天、负数超期，超期在页头红色提示「已超期 N 天」+ 交付日期（不弹窗、不阻断报工、不可关闭）；正常/未设置为普通行，已发货/已完成/已取消/已作废不提示。
+- 财务对账页「应收对账」新增制单人 / 收款方式筛选并排除已取消 / 已作废；新增「导出 Excel」按当前生效筛选全量导出（日期按下单时间；商品摘要一单一行合并一格；14 列）；对账完成后可勾选待付款订单「批量确认收款」（finance:manage，逐单独立事务、沿用订单收款方式、失败单列原因）。
+- 迁移：V263 为客户档案增加 `default_payment_method` / `default_payment_method_remark`。
+- 判据：`OrderCreationServiceTest` / `OrderPaymentServiceTest` / `OrderFeeSupportTest` / `OrderContentEditTest` / `CustomerServiceTest` / `CustomerProfileIdentityServiceTest` / `ProductionScanDeliveryTest` / `FinanceReconciliationExportTest` / `ReconciliationConfirmServiceTest` / `FinanceControllerTest`，前端 `orders-new.test.tsx` / `orders-urgency.test.tsx` / `order-urgency.test.ts` / `customer-detail.test.tsx` / `finance.test.tsx`，工人端 `worker-report-page.test.tsx`。
+
 ### 未付款的成品在库订单也可出库；加工单取消不再隐藏待出库单（2026-12-24，issue #10458）
 
 - 待出库单/发货不再以订单已收款或存在活跃加工单为前提：工人端列表与订单出库页只按「当前订单全部成品件已在库」判断；`pending` 订单、加工单已取消/无活跃加工单但成品在库的订单都可见、可出库。

@@ -1,4 +1,4 @@
-// case_ids: UI-086
+// case_ids: UI-086, OR-084
 // 类级元守卫（issue #6398）：**页面/组件里的表格与手写药丸不得被压成竖排**。
 //
 // 病灶（与 UI-056「按钮标签竖排」**同一机制**，只是落在表格上）：`<table className="w-full">`
@@ -64,7 +64,7 @@ const FROZEN_TABLES: string[] = [
   'src/app/(dashboard)/production/piecework/page.tsx::表[~|计件数量|金额]',
   'src/app/(dashboard)/production/piecework/page.tsx::表[工人|计件数量|金额]',
   'src/app/(dashboard)/production/piecework/page.tsx::表[工序|计件数量|金额]',
-  'src/app/(dashboard)/production/pool/page.tsx::表[单号|单号|物料（商品 × 颜色 × 门幅）|需求米数|等待时长|加急标记|到货日]',
+  'src/app/(dashboard)/production/pool/page.tsx::表[单号|单号|物料（商品 × 颜色 × 门幅）|需求米数|等待时长|加急标记|交付日期]',
   // 2026-10-10（issue #6662）：库存表头改引用单一源常量 ⇒ 锚里的表达式归一化成 `~`（**缺陷未修**，仍是缺 nowrap 的存量条目）
   'src/app/(dashboard)/products/[id]/ProductDetail.tsx::表[颜色|门幅|货号|库存（~）|价格]',
   'src/app/(dashboard)/products/page.tsx::表[行号|货号|原因]',

@@ -1551,7 +1551,7 @@ function OperationSection({
           保存成功后父级 loadOrder 重新拉单，徽标刷新为服务端真值。 */}
       {order.voidedAt ? (
         <div className="mt-5 border-t border-neutral-100 pt-4 text-sm text-neutral-500">
-          加急：{order.isUrgent ? '是' : '否'} · 要求到货日：{order.requiredDeliveryDate || '未指定'}（已作废，仅供查看）
+          加急：{order.isUrgent ? '是' : '否'} · 交付日期：{order.requiredDeliveryDate || '未指定'}（已作废，仅供查看）
         </div>
       ) : (
         <div className="mt-5 border-t border-neutral-100 pt-4">
