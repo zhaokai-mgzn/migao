@@ -307,6 +307,13 @@ export interface OrderLineItem {
   extraProcessingItems?: ProcessingItem[]
   /** 修改订单回填：原订单行的商品名快照（保存时优先于当前商品名，避免改地址顺手改名） */
   persistedProductName?: string
+  /**
+   * 修改订单回填：本表单行对应的原 `order_items.id`（新建行为空）。
+   * 保存时原样回传，服务端据此原地更新、保留订单行身份（issue #10460）。
+   */
+  persistedItemId?: string
+  /** 修改订单回填：被合并进主布行的配布边行的原 `order_items.id`（无则空） */
+  persistedEdgeItemId?: string
 }
 
 /**

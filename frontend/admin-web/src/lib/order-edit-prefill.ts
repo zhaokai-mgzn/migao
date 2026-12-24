@@ -266,6 +266,8 @@ function buildLine(
     shapedItemTouched: true,
     sellingMethod: text(extra.sellingMethod) ?? text(info.sellingMethod),
     persistedProductName: text(item.productName),
+    persistedItemId: item.id,
+    persistedEdgeItemId: edge?.id,
     persistedProcessingInfo: info,
     // 配方/用料由页面在 edit 模式下重新试算（不覆盖已回填的数量）
     calc: null,

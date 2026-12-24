@@ -187,6 +187,7 @@ describe('修改订单复用创建订单界面（issue #10387）', () => {
     })
     // 金额由服务端重算：改单请求里的明细不带 subtotal
     expect(payload.items[0]).not.toHaveProperty('subtotal')
+    expect(payload.items[0].id).toBe('item-1')
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/orders/order-1'))
   })
 

@@ -192,6 +192,40 @@ public class OrderEntityWriteService {
                     "订单已生成加工单（%s），内容不能再修改；如需改内容请先作废该加工单",
                     active.getProcessingOrderNo()));
         }
+        List<OrderItem> existingItems = loadOrderItems(order.getId(), tenantId);
+        Set<String> existingItemIds = existingItems.stream()
+                .map(OrderItem::getId)
+                .filter(StringUtils::hasText)
+                .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+        Set<String> submittedItemIds = new java.util.LinkedHashSet<>();
+        for (OrderContentUpdateRequest.Item source : request.getItems()) {
+            if (!StringUtils.hasText(source.getId())) {
+                continue;
+            }
+            String itemId = source.getId().trim();
+            if (!submittedItemIds.add(itemId)) {
+                throw BusinessException.validationError("订单明细行 id 重复：" + itemId);
+            }
+            if (!existingItemIds.contains(itemId)) {
+                throw BusinessException.validationError("订单明细行 id 不属于该订单：" + itemId);
+            }
+            source.setId(itemId);
+        }
+        List<String> removedItemIds = existingItemIds.stream()
+                .filter(existingId -> !submittedItemIds.contains(existingId))
+                .toList();
+        // 验收 4（issue #10460）：活跃加工单快照已经引用的订单行不能删 —— 否则冲压的进度/计件
+        // 会挂在一个老板已经看不见的行上。成品在库行的同口径拦截由后续阶段接入。
+        if (active != null && !removedItemIds.isEmpty()) {
+            Set<String> activeItemIds = OrderShipGuard
+                    .snapshotProcessingSignatures(objectMapper, active.getItemsSnapshot()).keySet();
+            List<String> referenced = removedItemIds.stream().filter(activeItemIds::contains).toList();
+            if (!referenced.isEmpty()) {
+                throw BusinessException.validationError(String.format(
+                        "订单明细行已被加工单（%s）引用，不能删除或替换：%s",
+                        active.getProcessingOrderNo(), String.join(", ", referenced)));
+            }
+        }
         // ② 订单状态闸门（唯一实现点 = OrderStatusTransitions；待付款，或加工单仍是初始化态）
         OrderStatusTransitions.assertContentEditable(previousStatus,
                 active == null ? null : active.getStatus());
@@ -238,8 +272,7 @@ public class OrderEntityWriteService {
         orderSharedParts.validateStockSufficientForItems(draftItems(items), "修改订单");
 
         // ⑥ 审计留痕：改动前快照（下一行起 order 对象就被就地改写了）
-        //   明细取一次复用：「安装小区」的「未传 = 沿用原值」要靠改动前的行（见下方 ⑧）。
-        List<OrderItem> existingItems = loadOrderItems(order.getId(), tenantId);
+        //   明细在入口处已取一次复用：「安装小区」的「未传 = 沿用原值」要靠改动前的行（见下方 ⑧）。
         Map<String, Object> before = contentSnapshot(order, existingItems);
         // 安装信息（issue #7856）：归一 + 准入同样**在任何写之前**（⑦ 的订单更新 / ⑧ 的明细替换都不落半成品）
         String installCommunity = resolveUpdatedInstallCommunity(request.getInstallCommunity(), existingItems);
@@ -299,13 +332,19 @@ public class OrderEntityWriteService {
                     PoolChangeNotifier.TRIGGER_ORDER_UPDATED);
         }
 
-        // ⑧ 明细整体替换：旧行**软删**（@TableLogic）后按新明细落库（与建单同一份 persistOrderItems）
-        orderItemMapper.delete(new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, order.getId()));
+        // ⑧ 明细保存（issue #10460）：提交里带 id 的行原地更新（保留 order_items.id），
+        //    不带 id 的行新增；原订单里没提交的行才软删。旧客户端不带 id 时保持原「整体替换」行为。
         // 改单路径不做服务端定价（改价属于 P1-2 审批面）：传 null ⇒ 不写定价依据列
         // 安装小区（issue #7856）：**未传 ⇒ 沿用原值**（改动前明细第一条非空），传空串 ⇒ 清空；
         // 与 discountAmount / actualAmount 的「未传 = 不改、不猜、不清零」同一口径
-        // （明细被**整体替换** ⇒ 不沿用就会在「只想改收货地址」时静默抹掉安装小区）。
-        orderSharedParts.persistOrderItems(order, items, itemFees, tenantId, null, installCommunity);
+        // （旧客户端整体替换时 ⇒ 不沿用就会在「只想改收货地址」时静默抹掉安装小区）。
+        orderSharedParts.persistEditedOrderItems(order, items, itemFees, tenantId, null, installCommunity,
+                request.getItems().stream().map(OrderContentUpdateRequest.Item::getId).toList());
+        if (!removedItemIds.isEmpty()) {
+            orderItemMapper.delete(new LambdaQueryWrapper<OrderItem>()
+                    .eq(OrderItem::getOrderId, order.getId())
+                    .in(OrderItem::getId, removedItemIds));
+        }
         // ⑨ 已扣过库存/销量的订单：按新明细重新扣减（与确认付款同一套口径；回补已在 ⑤ 完成）
         if (stockApplied) {
             orderSharedParts.deductStockAndIncreaseSales(order.getId());

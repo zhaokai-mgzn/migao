@@ -2392,6 +2392,8 @@ export interface OrderContentUpdateParams {
 
 /** 内容编辑的明细行（字段集 = 建单行里**可编辑**的那些；`subtotal` 刻意缺席，见上） */
 export interface OrderContentUpdateItem {
+  /** 原订单行 id（issue #10460）：带它 ⇒ 服务端原地更新该行；缺省 ⇒ 新增行 */
+  id?: string
   productId?: string
   productName: string
   quantity: number

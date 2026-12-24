@@ -133,6 +133,8 @@ import { CostRow, Row, SectionTitle } from '@/components/orders/order-create/pri
 
 /** 订单明细行（新增用建单 DTO；修改用同一形状去掉 subtotal 后交 updateOrderContent） */
 type OrderItemPayload = OrderItemFormData & {
+  /** 原订单行 id（issue #10460）：只有改单回填的行才有 */
+  id?: string
   sellingMethod?: string
   rollCount?: number
   rollLengthM?: number
@@ -2091,6 +2093,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
       const rows: OrderItemPayload[] = [
         {
+          // 改单回填的已存在订单行：带回原 id，服务端原地更新（issue #10460）
+          ...(line.persistedItemId ? { id: line.persistedItemId } : {}),
           // 改单回填的无产品行（productId 为空）不发虚构 id —— 服务端按「未挂货号」处理
           productId: line.product!.id || undefined,
           // 修改订单优先用订单行商品名快照（改地址不顺手把历史商品名改成当前目录名）
@@ -2131,6 +2135,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         )?.name
         const edgeMeters = edgeMetersOf(line)
         rows.push({
+          ...(line.persistedEdgeItemId ? { id: line.persistedEdgeItemId } : {}),
           productName: COMPONENT_ROLE_EDGE,
           quantity: edgeMeters,
           unitPrice: edgePrice,
@@ -2180,6 +2185,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           requiredDeliveryDate,
           remark: remark.trim(),
           items: items.map((row) => ({
+            ...(row.id ? { id: row.id } : {}),
             productId: row.productId,
             productName: row.productName,
             quantity: row.quantity,
