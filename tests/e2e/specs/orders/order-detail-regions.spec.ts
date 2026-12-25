@@ -55,6 +55,8 @@ const MOCK_ORDER = {
       skuCode: 'SKU-001',
       unitPrice: 168,
       quantity: 20,
+      width: 2.8,
+      height: 2.6,
       amount: 3360,
       subtotal: 3360,
       processingFee: 600,
@@ -269,6 +271,9 @@ test.describe('订单详情三区与操作层级（issue #8838 / #8848）', () =
     // 商品明细与作业单区块同版式（issue #10511）：本单 2 个商品 ⇒ 左列表 + 右选中明细
     await expect(goods.getByTestId('order-product-master-detail')).toBeVisible()
     await expect(goods.getByTestId('order-product-detail')).toContainText('全遮光雪尼尔')
+    // 用户 2026-12-25 追加：尺寸（宽×高）不能缺 —— 旧表格没有这一项（issue #10511）
+    await expect(goods.getByTestId('order-product-detail')).toContainText('宽 2.8m')
+    await expect(goods.getByTestId('order-product-detail')).toContainText('高 2.6m')
     await expect(goods.getByRole('button', { name: '退款' })).toHaveCount(0)
     await expect(goods.getByTestId('order-print-entry')).toHaveCount(0)
     // 加急/到货日已按 2026-11-09 口径上收顶部 ⇒ 商品信息区域（含基础信息）里不该再有它

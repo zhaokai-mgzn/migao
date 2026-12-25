@@ -429,6 +429,22 @@ describe('OrderDetailPage', () => {
     expect(pricing).toHaveTextContent('¥1,990.00')
   })
 
+  it('商品明细显示宽×高尺寸（旧表格缺失，issue #10511 用户追加）', async () => {
+    mockGetOrder.mockResolvedValue({
+      data: {
+        data: {
+          ...mockOrder,
+          items: [{ ...mockOrder.items[0], width: 2.8, height: 2.6 }],
+        },
+      },
+    })
+    render(<OrderDetailPage />)
+    const detail = await screen.findByTestId('order-product-detail')
+    const attrs = within(detail).getByTestId('order-item-attrs')
+    expect(attrs).toHaveTextContent('宽 2.8m')
+    expect(attrs).toHaveTextContent('高 2.6m')
+  })
+
   it('should show empty state when order not found', async () => {
     mockGetOrder.mockResolvedValue({ data: { data: null } })
     render(<OrderDetailPage />)
