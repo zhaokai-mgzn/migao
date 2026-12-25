@@ -266,7 +266,9 @@ test.describe('订单详情三区与操作层级（issue #8838 / #8848）', () =
     await expect(goods.getByTestId('order-basic-info')).toBeVisible()
     await expect(goods.getByTestId('order-product-info')).toBeVisible()
     await expect(goods.getByTestId('order-receiving-info')).toBeVisible()
-    await expect(goods.getByRole('columnheader', { name: '商品合计' })).toBeVisible()
+    // 商品明细与作业单区块同版式（issue #10511）：本单 2 个商品 ⇒ 左列表 + 右选中明细
+    await expect(goods.getByTestId('order-product-master-detail')).toBeVisible()
+    await expect(goods.getByTestId('order-product-detail')).toContainText('全遮光雪尼尔')
     await expect(goods.getByRole('button', { name: '退款' })).toHaveCount(0)
     await expect(goods.getByTestId('order-print-entry')).toHaveCount(0)
     // 加急/到货日已按 2026-11-09 口径上收顶部 ⇒ 商品信息区域（含基础信息）里不该再有它
