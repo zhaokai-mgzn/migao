@@ -85,6 +85,7 @@ describe('LineItemBlock — 部位行', () => {
 
   it('额外用料可改、总用料只读；回调只交额外值（issue #10510）', () => {
     const onChangeExtraMaterial = vi.fn()
+    const onChangeBaseMaterial = vi.fn()
     const line = createEmptyLineItem('g1')
     line.quantity = 14.35
     line.height = 2.5
@@ -113,12 +114,19 @@ describe('LineItemBlock — 部位行', () => {
       },
     } as never
 
-    render(<LineItemBlock {...props({ line, onChangeExtraMaterial })} />)
+    render(<LineItemBlock {...props({ line, onChangeExtraMaterial, onChangeBaseMaterial })} />)
 
-    expect(screen.getByLabelText('用料米数')).toHaveProperty('readOnly', true)
+    expect(screen.getByLabelText('主布用料（米）')).toHaveProperty('readOnly', false)
+    expect(screen.getByLabelText('总用料')).toHaveProperty('readOnly', true)
+    expect(screen.getByTestId('material-total')).toHaveValue('14.35')
     expect(screen.getByTestId('meters-derived-hint')).toHaveTextContent(
-      '总用料 = 基础 13.35 米 + 额外 1 米'
+      '总用料 = 主布 13.35 米 + 加工 1 米'
     )
+
+    fireEvent.change(screen.getByLabelText('主布用料（米）'), {
+      target: { value: '14' },
+    })
+    expect(onChangeBaseMaterial).toHaveBeenCalledWith(14)
 
     fireEvent.change(screen.getByLabelText('接高布带另加用料（米）'), {
       target: { value: '0.5' },
@@ -130,7 +138,7 @@ describe('LineItemBlock — 部位行', () => {
     })
     expect(onChangeExtraMaterial).toHaveBeenCalledWith('tieback', 0.2)
 
-    fireEvent.click(screen.getByRole('button', { name: /恢复自动（0.75 米）/ }))
+    fireEvent.click(screen.getByRole('button', { name: /恢复系统值（0.75 米）/ }))
     expect(onChangeExtraMaterial).toHaveBeenCalledWith('joinBand', null)
   })
 
@@ -172,7 +180,7 @@ describe('LineItemBlock — 部位行', () => {
     rerender(<LineItemBlock {...props({ line: overridden })} />)
     expect(screen.getByTestId('extra-material-panel')).toBeInTheDocument()
     expect(screen.getByLabelText('绑带额外用料（米）')).toHaveValue('0')
-    expect(screen.getByText('余料')).toBeInTheDocument()
-    expect(screen.getByLabelText('用料米数')).toHaveProperty('readOnly', true)
+    expect(screen.getByLabelText('总用料')).toHaveProperty('readOnly', true)
+    expect(screen.getByLabelText('主布用料（米）')).toHaveProperty('readOnly', false)
   })
 })

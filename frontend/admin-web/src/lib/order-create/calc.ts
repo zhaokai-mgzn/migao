@@ -801,6 +801,7 @@ export function buildLineProcessingInfo(
       doorWidth: Number(plan?.door_width) || 0,
       autoExtraMeters: Number(joinBandAuto ?? plan?.join_band_extra_m) || 0,
       extraOverridden: line.extraMaterialOverrides?.joinBand != null,
+      baseOverridden: line.baseMaterialOverride != null,
     }
   }
 

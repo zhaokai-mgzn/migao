@@ -160,6 +160,36 @@ describe('orderToEditLines（issue #10387）', () => {
     expect(orderToEditLines(automatic, { p1: PRODUCT }, CATALOG)[0].extraMaterialOverrides).toBeUndefined()
   })
 
+  it('主布手改值只在 baseOverridden=true 时回填（issue #10516）', () => {
+    const overridden = {
+      ...ORDER,
+      items: [
+        {
+          ...MAIN_ITEM,
+          processingInfo: {
+            ...MAIN_ITEM.processingInfo,
+            joinBand: { baseMeters: 14, baseOverridden: true },
+          },
+        },
+      ],
+    } as unknown as Order
+    expect(orderToEditLines(overridden, { p1: PRODUCT }, CATALOG)[0].baseMaterialOverride).toBe(14)
+
+    const automatic = {
+      ...ORDER,
+      items: [
+        {
+          ...MAIN_ITEM,
+          processingInfo: {
+            ...MAIN_ITEM.processingInfo,
+            joinBand: { baseMeters: 13.35 },
+          },
+        },
+      ],
+    } as unknown as Order
+    expect(orderToEditLines(automatic, { p1: PRODUCT }, CATALOG)[0].baseMaterialOverride).toBeNull()
+  })
+
   it('商品详情缺失也能回填（用订单快照兜底；不编造 productId）', () => {
     const lines = orderToEditLines(ORDER, {}, CATALOG)
     expect(lines).toHaveLength(1)

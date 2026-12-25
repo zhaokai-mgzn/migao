@@ -229,7 +229,26 @@ describe('calc — 接高布带（issue #10490）', () => {
       doorWidth: 2.8,
       autoExtraMeters: 0.75,
       extraOverridden: false,
+      baseOverridden: false,
     })
+  })
+
+  it('主布手改：processingMeters / joinBand.baseMeters 用主布手改值，并标记 baseOverridden', () => {
+    const line = joinBandLine()
+    line.baseMaterialOverride = 14
+    line.calc = {
+      ...(line.calc as never as Record<string, unknown>),
+      fabric_meters: 14.75,
+      plan: {
+        ...((line.calc as never as { plan: Record<string, unknown> }).plan),
+        join_band_base_m: 14,
+      },
+    } as never
+    const info = buildLineProcessingInfo(line, null) as Record<string, any>
+    expect(info.processingMeters).toBe(14)
+    expect(info.joinBand.baseMeters).toBe(14)
+    expect(info.joinBand.baseOverridden).toBe(true)
+    expect(info.fabric_meters).toBe(14.75)
   })
 
   it('落库：绑带快照 + 自动费标记；与接高布带并存时 processingMeters 仍是基础 T', () => {

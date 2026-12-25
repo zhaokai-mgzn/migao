@@ -17,7 +17,7 @@ describe('费用明细：额外用料拆分行（issue #10507）', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0]).toMatchObject({ label: '接高布带料', expr: '0.75 米 × ¥8.00/米 = ¥6.00', amount: 6 })
     expect(rows[1]).toMatchObject({
-      label: '绑带料（新式绑带-加料）',
+      label: '绑带料（加 0.4 米）',
       expr: '0.4 米 × ¥8.00/米 = ¥3.20',
       amount: 3.2,
     })
@@ -38,7 +38,7 @@ describe('费用明细：额外用料拆分行（issue #10507）', () => {
     ])
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({
-      label: '第 2 套 · 绑带料（新式绑带-加料）',
+      label: '第 2 套 · 绑带料（加 0.2 米）',
       expr: '0.2 米 × ¥10.00/米 = ¥2.00',
       amount: 2,
     })

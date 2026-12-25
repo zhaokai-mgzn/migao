@@ -1488,6 +1488,38 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     }
   }
 
+  /**
+   * 操作员改「主布用料」（issue #10516）：有额外用料时主布可输入，总用料 = 主布 + Σ 加工。
+   * 改完立即重算当前行；`null` / ≤0 = 清掉手改、恢复引擎基础 T。
+   */
+  const applyBaseMaterialOverride = (
+    line: OrderLineItem,
+    value: number | null
+  ): Partial<OrderLineItem> => {
+    const baseMaterialOverride =
+      value !== null && Number.isFinite(value) && value > 0 ? value : null
+    const next = { ...line, baseMaterialOverride }
+    const config = selectedTiebackConfig(optionCatalog, next)
+    const adjustedCalc = applyExtraMaterialsToCalc(next.calc, next, config)
+    const meters = Number(adjustedCalc?.fabric_meters)
+    return {
+      baseMaterialOverride,
+      calc: adjustedCalc,
+      metersSource: METERS_SOURCE_FORMULA,
+      metersManualSignature: undefined,
+      ...(Number.isFinite(meters) && meters > 0
+        ? {
+            quantity: meters,
+            selectedProcessing: requantifyProcessing(
+              next,
+              meters,
+              Number(adjustedCalc?.plan?.join_band_pieces)
+            ),
+          }
+        : {}),
+    }
+  }
+
   /** 「恢复按公式计算」（issue #4434）：显式切回 ⇒ 下一次试算重新预填数量（并清掉「未跟随」告知） */
   const restoreFormulaMeters = (line: OrderLineItem) => {
     updateLineItem(line.id, {
@@ -2912,6 +2944,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                             applyExtraMaterialOverride(it, kind, value)
                           )
                         }}
+                        onChangeBaseMaterial={(value) =>
+                          updateLineItem(line.id, (it) =>
+                            applyBaseMaterialOverride(it, value)
+                          )
+                        }
                         // 推荐组合的采纳 / 全不采纳（2026-09-28）：一次写整份勾选态
                         onRecommendedDecision={(decision) =>
                           decideRecommendedItems(line, decision)

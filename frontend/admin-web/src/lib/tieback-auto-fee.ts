@@ -37,6 +37,8 @@ export interface TiebackCalcInfo {
   autoExtraMeters?: number
   /** 是否由操作员手改了额外米数（issue #10510；随快照落库，改单可恢复） */
   extraOverridden?: boolean
+  /** 是否由操作员手改了主布米数（issue #10516；随快照落库，改单可恢复） */
+  baseOverridden?: boolean
 }
 
 export type TiebackCalcPlan = CraftCalcPlan & {
@@ -247,6 +249,7 @@ export interface TiebackSnapshot {
   threshold?: number | null
   autoExtraMeters?: number
   extraOverridden?: boolean
+  baseOverridden?: boolean
 }
 
 /** 读落库快照（camelCase `processingInfo.tieback` 优先，兼容服务端快照 snake_case）。 */
@@ -270,6 +273,7 @@ export function readTiebackSnapshot(source: unknown): TiebackSnapshot | null {
     autoExtraMeters:
       finiteNumber(row.autoExtraMeters ?? row.auto_extra_meters) ?? undefined,
     extraOverridden: row.extraOverridden === true || row.extra_overridden === true,
+    baseOverridden: row.baseOverridden === true || row.base_overridden === true,
   }
   return snapshot.style || snapshot.extraMeters !== undefined || snapshot.materialMode
     ? snapshot

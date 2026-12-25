@@ -98,6 +98,18 @@ describe('额外用料统一表达（issue #10510）', () => {
     expect(reset.tieback?.extraOverridden).toBe(false)
   })
 
+  it('主布可手改：基础 T 用覆盖值，总用料 = 主布 + Σ 加工（issue #10516）', () => {
+    const l = { ...line({ joinBand: 0.5 }), baseMaterialOverride: 14 }
+    const entries = extraMaterialEntries(calc, l)
+    expect(entries.map((entry) => entry.baseMeters)).toEqual([14, 14])
+
+    const applied = applyExtraMaterialsToCalc(calc, l, null)!
+    expect(applied.fabric_meters).toBe(14.9)
+    expect(applied.plan?.join_band_base_m).toBe(14)
+    expect(applied.tieback?.baseMeters).toBe(14)
+    expect(applied.tieback?.baseOverridden).toBe(true)
+  })
+
   it('接高布带与绑带在注册表里各自声明费用行是否跟随额外米数', () => {
     expect(EXTRA_MATERIAL_KINDS).toEqual([
       expect.objectContaining({ kind: 'joinBand', feeRowQuantityFollowsExtra: true }),

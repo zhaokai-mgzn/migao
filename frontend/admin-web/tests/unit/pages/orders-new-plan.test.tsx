@@ -1652,10 +1652,7 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
     // issue #10510：改接高布带加工费行数量 = 改额外用料；总用料按「基础 + 额外」重算且只读
     fireEvent.change(screen.getByTestId('manual-fee-quantity'), { target: { value: '0.6' } })
     fireEvent.click(screen.getByRole('button', { name: /^1\s*用料与规格/ }))
-    const totalInput = screen
-      .getByText('用料米数')
-      .closest('div')!
-      .querySelector('input') as HTMLInputElement
+    const totalInput = screen.getByLabelText('总用料') as HTMLInputElement
     await waitFor(() => expect(totalInput.value).toBe('13.95'))
     expect(totalInput.readOnly).toBe(true)
     expect(
@@ -1663,8 +1660,12 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
     ).toHaveValue('0.6')
 
     // 清掉手改 ⇒ 恢复引擎自动值 0.75（总用料回到 14.1），加工费行数量同步
-    fireEvent.click(screen.getByRole('button', { name: /恢复自动（0.75 米）/ }))
+    fireEvent.click(screen.getByRole('button', { name: /恢复系统值（0.75 米）/ }))
     await waitFor(() => expect(totalInput.value).toBe('14.1'))
+
+    // issue #10516：有额外用料时主布可输入，总用料按「主布 + 加工」重算
+    fireEvent.change(screen.getByLabelText('主布用料（米）'), { target: { value: '14' } })
+    await waitFor(() => expect(totalInput.value).toBe('14.75'))
     fireEvent.click(screen.getByRole('button', { name: /^2\s*加工项/ }))
     await waitFor(() => expect(screen.getByTestId('manual-fee-quantity')).toHaveValue('0.75'))
   })
