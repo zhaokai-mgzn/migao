@@ -218,11 +218,10 @@ class ProductionOptionCatalogServiceTest {
         service.ensureBuiltinCatalog(TENANT);
 
         ArgumentCaptor<ProductionRouteRule> captor = ArgumentCaptor.forClass(ProductionRouteRule.class);
-        verify(routeRuleMapper, times(8)).insert(captor.capture());
+        verify(routeRuleMapper, times(4)).insert(captor.capture());
         assertThat(captor.getAllValues())
                 .extracting(r -> r.getTriggerValue() + "|" + r.getPosition())
-                .contains("布绑带|布帘", "布绑带|纱帘", "纱绑带|布帘", "纱绑带|纱帘",
-                        "新式绑带|布帘", "新式绑带|纱帘", "老式绑带|布帘", "老式绑带|纱帘");
+                .containsExactlyInAnyOrder("布绑带|布帘", "布绑带|纱帘", "纱绑带|布帘", "纱绑带|纱帘");
     }
 
     @Test

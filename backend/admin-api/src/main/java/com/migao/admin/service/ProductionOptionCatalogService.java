@@ -369,6 +369,11 @@ public class ProductionOptionCatalogService {
         log.info("新增特殊选项: tenantId={}, key={}, names={}, orderEnabled={}, washLabelPrint={}, price={}",
                 tenantId, name, rows.stream().map(ProductionOption::getName).toList(),
                 finalOrderEnabled, finalWashLabelPrint, price);
+        List<String> tiebackNames = rows.stream().map(ProductionOption::getName)
+                .filter(TIEBACK_ROUTE_TRIGGER_NAMES::contains).toList();
+        if (!tiebackNames.isEmpty()) {
+            ensureTiebackRouteRules(tenantId, now, tiebackNames);
+        }
         return groupView(name, rows);
     }
 
@@ -519,7 +524,7 @@ public class ProductionOptionCatalogService {
             }
         }
         log.info("开租补齐特殊选项目录: tenantId={}, inserted={}", tenantId, inserted.size());
-        ensureTiebackRouteRules(tenantId, now);
+        ensureTiebackRouteRules(tenantId, now, BANDING_FAMILY_OPTION_NAMES);
         return inserted.size();
     }
 
@@ -527,7 +532,8 @@ public class ProductionOptionCatalogService {
      * 绑带族与客户自定义新式/老式的路由规则：按「绑带-布 / 绑带-纱」工序是否存在落
      * 布帘/纱帘两个部位，不再从 legacy 规则反推（legacy 可能只落了布帘，issue #10532）。
      */
-    private void ensureTiebackRouteRules(Long tenantId, OffsetDateTime now) {
+    private void ensureTiebackRouteRules(Long tenantId, OffsetDateTime now, List<String> triggerNames) {
+        if (triggerNames == null || triggerNames.isEmpty()) return;
         List<ProductionOperation> ops = operationMapper.selectList(
                 new LambdaQueryWrapper<ProductionOperation>()
                         .eq(ProductionOperation::getTenantId, tenantId)
@@ -551,7 +557,7 @@ public class ProductionOptionCatalogService {
         if (existing != null) {
             existing.forEach(rule -> triggers.add(rule.getTriggerValue() + "|" + rule.getPosition()));
         }
-        for (String name : TIEBACK_ROUTE_TRIGGER_NAMES) {
+        for (String name : triggerNames) {
             for (String position : positions) {
                 if (triggers.contains(name + "|" + position)) continue;
                 try {

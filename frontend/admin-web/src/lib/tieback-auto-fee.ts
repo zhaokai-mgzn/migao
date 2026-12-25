@@ -210,8 +210,10 @@ export function syncTiebackAutoFeeRow(
     }
   } else if (existing) {
     const previousStyle = line.autoFeeOptionKeys?.[0]
-    const nextName =
-      previousStyle && previousStyle !== autoRow.name ? autoRow.name : existing.name
+    // autoFeeOptionKeys 是落库键（布绑带/纱绑带…），autoRow.name 是展示名（绑带）；
+    // 同一风格内保留商家改过的费用行名称，换风格才重置。
+    const styleChanged = previousStyle ? !(config?.optionKeys ?? []).includes(previousStyle) : false
+    const nextName = styleChanged ? autoRow.name : existing.name
     const merged = {
       ...existing,
       name: nextName,
