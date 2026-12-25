@@ -1,5 +1,10 @@
 # 变更日志
 
+### 自建卖布单的作业单落库保留 order_kind=outbound（2026-12-25，issue #10528）
+
+- 修复自定义 INSERT `ProcessingOrderMapper#insertIgnoreProcessingNoConflict` 的显式列清单漏掉 `order_kind`：卖布单生成时实体已判定 `outbound`，但落库走了 DB 默认值 `processing`，导致 `/s/b/` 批量裁剪读面按成品帘返回 0 条裁剪工序。
+- 判据：`ProcessingOrderMapperTest#insertIgnoreProcessingNoConflict_includesOrderKind`、`#allCustomProcessingOrderInsertsIncludeOrderKind`；关联 #10498。
+
 ### 成品帘与专属件同套同部位可同时入成品仓（2026-12-25，issue #10525）
 
 - 修复测试库残留“不含 `piece_kind`”的旧唯一索引导致主件先入后专属件 409、专属件先入后主件 `finished_inbound_error` 的 P1：新增补偿迁移 V270，按谓词清理 `finished_goods_stock` 上含 `order_item_id` 且不含 `piece_kind` 的唯一索引（保留 legacy `set_id IS NULL` 索引），并确保 V260 的 part/option 两条部分唯一索引为终态。
