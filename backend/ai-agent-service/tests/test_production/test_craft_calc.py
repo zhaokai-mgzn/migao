@@ -842,6 +842,18 @@ class TestPlanManualOverride:
         assert data["fabric_meters"] == 14.0, "倒幅 5 幅 × 幅长 2.8 米（R7 逐字采用人工加工类型）"
         assert data["fabric_meters"] == plan["meters"]
 
+    def test_manual_cutting_mode_keeps_requested_join_band(self, client):
+        """改单页回填显式 cutting_mode 时，接高布带仍必须生效（#10518 的端点红证）。"""
+        data = _data(client, {
+            **PLAN, "height": 2.8, "fabric_width": 2.8,
+            "cutting_mode": "定高买宽", "join_band_requested": True,
+        })
+        plan = data["plan"]
+        assert plan["auto"] is False
+        assert plan["join_band_pieces"] == 5
+        assert plan["join_band_extra_m"] == pytest.approx(0.75)
+        assert data["fabric_meters"] == 14.1
+
     def test_manual_splice_times_drives_panels_and_meters(self, client):
         data = _data(client, {**PLAN, "cutting_mode": "定宽买高", "splice_times": 2})
         plan = data["plan"]

@@ -53,6 +53,8 @@ export type TiebackCalcPlan = CraftCalcPlan & {
 export type TiebackCalcResult = CraftCalcResult & {
   tieback?: TiebackCalcInfo
   plan?: TiebackCalcPlan | null
+  /** 前端派生：主布未手改前的引擎基础 T，清空主布覆盖时恢复（issue #10520） */
+  autoBaseMeters?: number | null
 }
 
 function finiteNumber(value: unknown): number | null {

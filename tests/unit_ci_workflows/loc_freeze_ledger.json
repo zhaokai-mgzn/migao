@@ -44,9 +44,9 @@
     },
     {
       "path": "backend/ai-agent-service/app/tools/curtain_calc.py",
-      "lines": 2933,
+      "lines": 2945,
       "frozen_at": "2026-10-30",
-      "note": "issue #10490 接高布带：新增 198 行在 derive_plan / resolve_fabric_plan 同一份候选推导里（布带触发、选最小门幅、片数/另加米数）；拆出独立模块会形成第二份工艺判定，故显式抬高冻结值（diff 可见）。"
+      "note": "issue #10490 接高布带：新增 198 行在 derive_plan / resolve_fabric_plan 同一份候选推导里（布带触发、选最小门幅、片数/另加米数）；拆出独立模块会形成第二份工艺判定，故显式抬高冻结值（diff 可见）。issue #10518 改单回填保留接高布带：manual 分支必须复用同一候选表和 join_band 字段，拆分会复制候选判定；2933→2945，显式抬高冻结值（diff 可见）。"
     },
     {
       "path": "frontend/admin-web/src/lib/api.ts",

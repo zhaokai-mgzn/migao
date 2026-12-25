@@ -5536,8 +5536,9 @@ cases:
       - "判据 4·**不常驻**：系统额外为 0 且未手改时不渲染额外用料区，总用料恢复可编辑；手改成 0 后重新出现并保留恢复系统值图标。订单行不展示「自动 / 加料 / 余料」字样。执行点 = LineItemBlock.test.tsx（系统 0 隐藏 / 手改 0 出现）、截图验证。"
       - "判据 5·**统一注册表可扩展**：接高布带/绑带在 EXTRA_MATERIAL_KINDS 注册，声明费用行是否跟随额外米数；后续新工艺复用同一 extraMaterialOverrides 映射与额外用料区。执行点 = extra-material.test.ts（注册表与条目顺序）。"
       - "判据 6·**费用明细文案**：绑带额外料行显示 `绑带料（加 X 米）`（如 `绑带料（加 0.4 米）`），保留「已含在主布行」与金额说明。执行点 = fabric-extra-display.test.ts、OrderFeeBreakdown.test.tsx。"
+      - "判据 7·**改单回填/多门幅/主布归零（#10518/#10519/#10520）**：改单显式加工类型不得吞掉接高布带额外用料；勾选接高布带自动态落最小可接高门幅，手选门幅不被静默覆盖；主布清空/0 恢复引擎自动基础 T，显示值 = 计算值 = 落库值。执行点 = orders-new-plan.test.tsx、extra-material.test.ts、test_curtain_calc_derive_plan.py、test_production/test_craft_calc.py。"
     skip_reason: "[frontend-contract] 订单页额外用料模型、回填与展示均为确定性前端逻辑，无 LLM 写路径；由 admin-web 单测执行"
-    merge_log: "2026-12-25 新增（issue #10510），同日后续 #10516：主布可输入、加工额外可调、总用料只读；订单行去掉自动/加料文案；费用明细绑带料改为「加 X 米」。"
+    merge_log: "2026-12-25 新增（issue #10510），同日后续 #10516：主布可输入、加工额外可调、总用料只读；订单行去掉自动/加料文案；费用明细绑带料改为「加 X 米」。2026-12-25 修复 #10518/#10519/#10520：改单显式加工类型保留接高布带、多门幅接高自动选最小门幅且不覆盖手选、主布清空/0 恢复引擎基础 T。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/lib/extra-material.test.ts"

@@ -359,6 +359,19 @@ class TestCriterion9ManualOverride:
         assert p["meters"] == pytest.approx(3 * NEED_H)
         assert "人工" in p["reason"]
 
+    def test_manual_fixed_height_keeps_requested_join_band(self):
+        """改单回填会显式传 cutting_mode；接高布带仍是加工项，不得被人工覆盖分支丢掉（#10518）。"""
+        p = plan(
+            window_height=3.0, door_width=3.2, fixed_height_meters=6.6,
+            cutting_mode=CUTTING_MODE_FIXED_HEIGHT, join_band_requested=True,
+        )
+        assert p["auto"] is False
+        assert p["cutting_mode"] == CUTTING_MODE_FIXED_HEIGHT
+        assert p["join_band_strips"] == 1
+        assert p["join_band_pieces"] == 3
+        assert p["join_band_extra_m"] == pytest.approx(0.45)
+        assert p["meters"] == pytest.approx(7.05)
+
     def test_manual_join_height_within_limit(self):
         # 人工加接高：恒可行（本算例自动判不可行 —— 缺口为 0），但**不进算料**
         p = plan(cutting_mode=CUTTING_MODE_FIXED_HEIGHT, join_height_m=0.05)

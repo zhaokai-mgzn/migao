@@ -479,7 +479,11 @@ export function doorWidthParamsOf(
   if (calc?.craft) params.craft = calc.craft
   if (calc?.has_pattern !== undefined) params.has_pattern = calc.has_pattern
   if (calc?.pattern_repeat !== undefined) params.pattern_repeat = calc.pattern_repeat
-  if (line.craft.cuttingMode) params.cutting_mode = line.craft.cuttingMode
+  // 勾选接高布带时，默认档不是「客服显式选的」⇒ 不把默认加工类型带进门幅规则
+  // （否则规则面不会落到最小可接高门幅）；未勾选时保持既有的默认档几何裁决。
+  if (line.craft.cuttingMode && (!joinBandRequestedOf(line) || line.cuttingModeTouched)) {
+    params.cutting_mode = line.craft.cuttingMode
+  }
   if (joinBandRequestedOf(line)) params.join_band_requested = true
   const selected = parseDoorWidth(line.selectedSku?.doorWidth)
   if (selected !== null) params.selected_door_width = selected
