@@ -264,6 +264,7 @@
     "V267__add_join_band_processing_item.sql": "sha256:2763a77cee7ad77d8663165e2c3ddfbf59c3e1fa1b329c7c7f7ee1fe23124c81",
     "V268__add_join_band_max_gap.sql": "sha256:8950025cef94631e05e4709b2bac41157b61544b7b98584d20b18ea239d016d7",
     "V269__add_tieback_auto_fee.sql": "sha256:f641bd2a83bfb7448d005c988a3a5472f2b64a29b2879f2be492f79b088181c5",
+    "V270__repair_finished_goods_piece_unique_indexes.sql": "sha256:caf9d85d80a44850ac4e0802905dd6c11464162ad4608d0bac8e0ae7435c4b8c",
     "schema.sql": "sha256:4aa6abdbd5904f5eef349be3e6d365f9ac8ccfda632029879e25f385ccb775b4"
   }
 }

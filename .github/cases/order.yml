@@ -5553,3 +5553,34 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: OR-090
+    legacy_id: ""
+    title: "成品帘与专属件同套同部位可同时入成品仓（补偿迁移清理 piece_kind 不明的旧唯一索引）"
+    domains:
+      - order
+      - production
+      - stock
+    tier: normal
+    tags:
+      - order
+      - production
+      - finished-goods
+      - migration
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "第二轮测试环境验收 P1：order 0008/0009 主件与专属件同套同部位不能同时入库（issue #10525）"
+    expectations: []
+    precondition: "[backend-contract] 纯后端补偿迁移（无 LLM 环节）：清理 finished_goods_stock 上含 order_item_id 且不含 piece_kind 的唯一索引（保留 legacy set_id IS NULL 索引），确保 V260 的 part/option 两条部分唯一索引为终态。"
+    data_checks:
+      - "判据 1·**旧索引清理**：V270 按 pg_indexes 谓词扫描 finished_goods_stock 的唯一索引，DROP 含 order_item_id 且不含 piece_kind 的索引，保留 uk_finished_goods_legacy_item_in_stock；重复执行幂等。执行点 = tests/unit_ci_workflows/test_finished_goods_piece_index_repair.py::test_migration_is_registered_and_cleans_piece_insensitive_order_item_indexes。"
+      - "判据 2·**终态索引**：迁移后 uk_finished_goods_set_part_in_stock（piece_kind='part'）与 uk_finished_goods_option_in_stock（piece_kind='option'）存在；终态 DO 块在仍有 piece_kind 不明的 order_item 唯一索引时抛错。执行点 = 同一测试文件（SQL 谓词 + 终态断言）。"
+      - "判据 3·**建库基线一致**：schema.sql 只保留 V260 的 part/option 索引，不再含 uk_finished_goods_order_item_in_stock。执行点 = test_bootstrap_schema_has_piece_aware_part_and_option_indexes。"
+    skip_reason: "[backend-contract] 纯后端迁移与索引终态判据，无 LLM 写路径；由迁移守卫测试 + 测试环境重放执行"
+    merge_log: "2026-12-25 新增（issue #10525）：修复测试库旧唯一索引导致专属件与成品帘同套同部位不能同时入库的 P1；补偿迁移按谓词清理并加终态断言。"
+    traces:
+      tests:
+        - "tests/unit_ci_workflows/test_finished_goods_piece_index_repair.py"
+      ci:
+        - pr-check.yml
+      verifies: []
