@@ -7,7 +7,6 @@ BEGIN;
 -- 1. 既有「绑带」族重新可选，并配置与 V269 同口径的自动加工费/额外用料
 UPDATE production_special_options
    SET order_enabled = TRUE,
-       customer_unit_price = 10.00,
        exclusive_group = '绑带',
        auto_fee_enabled = TRUE,
        auto_fee_unit_price = 10.00,
@@ -24,7 +23,8 @@ UPDATE production_special_options
        updated_at = NOW()
  WHERE deleted = 0
    AND name IN ('新式绑带', '老式绑带')
-   AND id = 'sp-' || md5(tenant_id::text || '|' || name);
+   AND id = 'sp-' || md5(tenant_id::text || '|' || name)
+   AND source <> 'manual';
 
 -- 3. 删除 V271 产生的悬空通用「绑带」行及其路由规则（只认确定性 id，保留客户自定义同名行）
 UPDATE production_special_options
@@ -42,6 +42,13 @@ UPDATE production_route_rules
  WHERE deleted = 0
    AND trigger_value = '绑带'
    AND id = 'rr-tieback-' || md5(tenant_id::text || '|绑带|' || position);
+
+UPDATE production_operation_conditions
+   SET deleted = 1,
+       status = 'disabled',
+       updated_at = NOW()
+ WHERE deleted = 0
+   AND special_option_id = 'sp-' || md5(tenant_id::text || '|绑带');
 
 -- 4. 布/纱族 + 客户自定义新式/老式：按「绑带-布 / 绑带-纱」工序是否存在补布帘/纱帘规则
 INSERT INTO production_route_rules

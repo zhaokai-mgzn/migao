@@ -64,7 +64,13 @@ describe('绑带自动加工费 / 用料（issue #10507）', () => {
     }]
     const config = selectedTiebackConfig(family, line(2.5, 2, ['布绑带']))!
     expect(config.optionName).toBe('绑带')
+    expect(config.optionKeys).toEqual(['布绑带'])
     expect(tiebackAutoFeeRow(line(2.5, 2, ['布绑带']), config)?.name).toBe('绑带')
+    const sync = syncTiebackAutoFeeRow(
+      { id: 'line-family', height: 2.5, craft: { openCount: 2, specialOptions: ['布绑带'] } } as never,
+      family,
+    )
+    expect(sync?.autoFeeOptionKeys).toEqual(['布绑带'])
   })
   it('按开数计算额外用料，2.4 米为门槛（含等于）', () => {
     const config = selectedTiebackConfig(groups, line(2.5, 2, ['新式绑带']) as never)!

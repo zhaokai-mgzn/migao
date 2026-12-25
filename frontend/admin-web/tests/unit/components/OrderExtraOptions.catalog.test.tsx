@@ -75,6 +75,26 @@ describe('OrderExtraOptions：租户特殊选项目录（issue #10393）', () =>
     expect(onChange).toHaveBeenLastCalledWith(['老式绑带'])
   })
 
+  it('既有布/纱族 key=绑带 与 新式绑带 同组互斥（issue #10532）', async () => {
+    vi.mocked(optionCatalogApi.list).mockResolvedValue({
+      data: {
+        success: true,
+        data: [
+          { ...group('绑带', ['布绑带', '纱绑带']), exclusive_group: '绑带' },
+          { ...group('新式绑带', ['新式绑带']), exclusive_group: '绑带' },
+        ],
+      },
+    } as never)
+    const onChange = vi.fn()
+    const { rerender } = render(<OrderExtraOptions value={[]} onChange={onChange} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: '绑带' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: '绑带' }))
+    expect(onChange).toHaveBeenLastCalledWith(['布绑带'])
+    rerender(<OrderExtraOptions value={['布绑带']} onChange={onChange} />)
+    fireEvent.click(screen.getByRole('button', { name: '新式绑带' }))
+    expect(onChange).toHaveBeenLastCalledWith(['新式绑带'])
+  })
+
   it('存量已选但后来被隐藏的选项仍显示为已选（可取消，不静默留在订单里）', async () => {
     vi.mocked(optionCatalogApi.list).mockResolvedValue({
       data: { success: true, data: [group('绑带', ['布绑带', '纱绑带'], false)] },
