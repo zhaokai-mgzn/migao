@@ -119,6 +119,13 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
+// 行为冻结只判「切片前后是否一致」；交付日期默认值取业务日 +7，跨日会让整页 HTML 漂移。
+// 固定一个业务日，避免这条 characterization 在午夜后无意义地变红（不改变被测代码）。
+vi.mock('@/lib/order-urgency', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/order-urgency')>()
+  return { ...actual, defaultDeliveryDate: () => '2026-12-31' }
+})
+
 vi.mock('next/link', () => ({
   default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => (
     <a href={href} {...rest}>
