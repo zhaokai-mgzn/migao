@@ -133,4 +133,46 @@ describe('LineItemBlock — 部位行', () => {
     fireEvent.click(screen.getByRole('button', { name: /恢复自动（0.75 米）/ }))
     expect(onChangeExtraMaterial).toHaveBeenCalledWith('joinBand', null)
   })
+
+  it('额外用料未命中（自动 0 且未手改）不常驻；手改成 0 后出现并保持可恢复（issue #10510）', () => {
+    const line = createEmptyLineItem('g1')
+    line.quantity = 13.3
+    line.height = 2.1
+    line.craft = { ...line.craft, openCount: 2, specialOptions: ['新式绑带'] }
+    line.calc = {
+      fabric_meters: 13.3,
+      tieback: {
+        style: '新式绑带',
+        pieces: 2,
+        extraMeters: 0,
+        baseMeters: 13.3,
+        materialMode: '余料',
+        threshold: 2.4,
+        autoExtraMeters: 0,
+        extraOverridden: false,
+      },
+    } as never
+
+    const { rerender } = render(<LineItemBlock {...props({ line })} />)
+    expect(screen.queryByTestId('extra-material-panel')).toBeNull()
+    expect(screen.queryByLabelText('绑带额外用料（米）')).toBeNull()
+    expect(screen.getByLabelText('用料米数')).toHaveProperty('readOnly', false)
+
+    const overridden = {
+      ...line,
+      extraMaterialOverrides: { tieback: 0 },
+      calc: {
+        fabric_meters: 13.3,
+        tieback: {
+          ...(line.calc as any).tieback,
+          extraOverridden: true,
+        },
+      },
+    } as never
+    rerender(<LineItemBlock {...props({ line: overridden })} />)
+    expect(screen.getByTestId('extra-material-panel')).toBeInTheDocument()
+    expect(screen.getByLabelText('绑带额外用料（米）')).toHaveValue('0')
+    expect(screen.getByText('余料')).toBeInTheDocument()
+    expect(screen.getByLabelText('用料米数')).toHaveProperty('readOnly', true)
+  })
 })
