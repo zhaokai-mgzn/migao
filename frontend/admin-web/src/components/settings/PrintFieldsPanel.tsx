@@ -68,18 +68,25 @@ export default function PrintFieldsPanel({ embedded = false }: { embedded?: bool
     [doc]
   )
 
-  const apply = async (next: Set<string>) => {
-    // 明细列至少保留一列（后端也会兜底，但前端先兜住，避免发出一个「全关」的中间态）
-    const hasColumn = PRINT_FIELD_SCHEMA[doc].some(
-      (field) => field.group === 'column' && next.has(field.id)
-    )
-    if (!hasColumn) {
-      toast.error('明细列至少保留一列')
-      return
+  /** 逐项保存；`next = null` 表示「恢复推荐」= 删除该单据的覆盖，回到未配置默认。 */
+  const apply = async (next: Set<string> | null) => {
+    if (next !== null) {
+      // 明细列至少保留一列（后端也会兜底，但前端先兜住，避免发出一个「全关」的中间态）
+      const hasColumn = PRINT_FIELD_SCHEMA[doc].some(
+        (field) => field.group === 'column' && next.has(field.id)
+      )
+      if (!hasColumn) {
+        toast.error('明细列至少保留一列')
+        return
+      }
     }
-    const nextConfig: PrintFieldsConfig = {
-      ...config,
-      [doc]: PRINT_FIELD_SCHEMA[doc].filter((field) => next.has(field.id)).map((field) => field.id),
+    const nextConfig: PrintFieldsConfig = { ...config }
+    if (next === null) {
+      delete nextConfig[doc]
+    } else {
+      nextConfig[doc] = PRINT_FIELD_SCHEMA[doc]
+        .filter((field) => next.has(field.id))
+        .map((field) => field.id)
     }
     const prev = config
     setConfig(nextConfig)
@@ -184,7 +191,7 @@ export default function PrintFieldsPanel({ embedded = false }: { embedded?: bool
                 variant="secondary"
                 size="sm"
                 disabled={saving}
-                onClick={() => void apply(new Set(balancedFieldIds(doc)))}
+                onClick={() => void apply(null)}
                 data-testid="print-fields-restore-balanced"
               >
                 恢复推荐（平衡）
