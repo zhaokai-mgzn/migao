@@ -115,7 +115,7 @@ export default function OrderFeeBreakdown({
               >
                 <span className="min-w-0 text-neutral-500">
                   <span className="text-neutral-600">其中：{row.label}</span>
-                  <span className="ml-1.5 text-[11px] text-neutral-400">已含在主布行</span>
+                  <span className="ml-1.5 text-xs text-neutral-400">已含在主布行</span>
                 </span>
                 <span className="whitespace-nowrap text-neutral-700 tabular-nums">{row.expr}</span>
               </div>

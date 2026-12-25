@@ -3156,7 +3156,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                                   >
                                     <span className="min-w-0 text-neutral-500">
                                       其中：{row.label}
-                                      <span className="ml-1.5 text-[11px] text-neutral-400">
+                                      <span className="ml-1.5 text-xs text-neutral-400">
                                         已含在主布行
                                       </span>
                                     </span>

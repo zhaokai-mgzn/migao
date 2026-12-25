@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { usePermission } from '@/lib/permission'
 import { Modal } from '@/components/ui'
 import { FIELD_CONTROL } from '@/components/ui/FormPanel'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 import {
   useOptionCatalog,
   updateOptionGroup,
@@ -471,7 +472,7 @@ export default function OptionCatalogPanel() {
                       >
                         {group.wash_label_print ? '打印' : '不打印'}
                       </button>
-                      <div className="mt-1 text-[11px] text-neutral-400">
+                      <div className="mt-1 text-xs text-neutral-400">
                         打开后，选中该选项的订单每套额外打印一张专属水洗唛
                       </div>
                     </td>
@@ -487,7 +488,7 @@ export default function OptionCatalogPanel() {
                       >
                         {group.auto_fee_enabled ? '已开启' : '配置'}
                       </button>
-                      <div className="mt-1 text-[11px] text-neutral-400">
+                      <div className="mt-1 text-xs text-neutral-400">
                         {group.auto_fee_enabled
                           ? `每只 ¥${Number(group.auto_fee_unit_price ?? 0).toFixed(2)} / ${
                               group.auto_material_min_height != null
@@ -566,7 +567,7 @@ export default function OptionCatalogPanel() {
               placeholder="如 免熨 / 加底边"
               className={FIELD_CONTROL}
             />
-            <p className="mt-1 text-[11px] text-neutral-400">
+            <p className="mt-1 text-xs text-neutral-400">
               下单页按这个名字显示；「余料带回 / 绑带」填语义名，按帘种自动展开布 / 纱版本。
             </p>
           </div>
@@ -588,7 +589,7 @@ export default function OptionCatalogPanel() {
               placeholder="未定价"
               className={FIELD_CONTROL}
             />
-            <p className="mt-1 text-[11px] text-neutral-400">
+            <p className="mt-1 text-xs text-neutral-400">
               空 = 未定价（不是 0 元）；填 0 表示真 0 元。下单可选 / 专属水洗唛先按默认值，新增后可继续调整。
             </p>
           </div>
@@ -713,7 +714,7 @@ export default function OptionCatalogPanel() {
                 id="option-auto-count-mode"
                 value={autoCountMode}
                 onChange={(e) => setAutoCountMode(e.target.value as 'per_set' | 'per_open')}
-                className={FIELD_CONTROL}
+                className={SELECT_CONTROL}
               >
                 <option value="per_open">按开数（单开 1、双开 2…）</option>
                 <option value="per_set">固定 1 套</option>

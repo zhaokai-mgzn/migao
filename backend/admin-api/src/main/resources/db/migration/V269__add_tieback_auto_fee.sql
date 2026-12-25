@@ -50,20 +50,26 @@ UPDATE production_special_options
  WHERE deleted = 0
    AND name IN ('布绑带', '纱绑带', '余料做绑带');
 
--- 两个风格选项都触发既有「绑带」逻辑工序；运行期按部位自动选 绑带-布 / 绑带-纱。
+-- 两个风格选项都触发既有「绑带」逻辑工序；按部位分别落规则（不写 NULL = 不限部位，
+-- 否则会在没有 绑带-帘头 变体的帘头单上命中并 fail-closed）。
 INSERT INTO production_route_rules
     (id, tenant_id, trigger_kind, trigger_value, position, action,
      operation, after_operation, priority, status, created_at, updated_at, deleted)
-SELECT 'rr-tieback-' || md5(t.id::text || '|' || v.name),
-       t.id, 'option', v.name, NULL, 'insert',
+SELECT 'rr-tieback-' || md5(t.id::text || '|' || v.name || '|' || v.position),
+       t.id, 'option', v.name, v.position, 'insert',
        '绑带', NULL, 300, 'active', NOW(), NOW(), 0
   FROM tenants t
- CROSS JOIN (VALUES ('新式绑带'), ('老式绑带')) AS v(name)
+ CROSS JOIN (VALUES
+       ('新式绑带', '布帘', '绑带-布'),
+       ('新式绑带', '纱帘', '绑带-纱'),
+       ('老式绑带', '布帘', '绑带-布'),
+       ('老式绑带', '纱帘', '绑带-纱')
+   ) AS v(name, position, op_name)
  WHERE t.deleted = 0
    AND EXISTS (
        SELECT 1 FROM production_operations op
         WHERE op.tenant_id = t.id AND op.deleted = 0 AND op.status = 'active'
-          AND op.name IN ('绑带-布', '绑带-纱')
+          AND op.name = v.op_name
    )
 ON CONFLICT DO NOTHING;
 

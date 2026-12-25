@@ -147,8 +147,8 @@ public class ProductionOptionCatalogService {
             hasAutoFeeEnabled = autoFeeEnabled != null;
         }
         if (hasAutoFeeUnitPrice) {
-            autoFeeUnitPrice = optionalDecimal(body.get("auto_fee_unit_price"), "auto_fee_unit_price",
-                    2, "自动加工费单价必须是 ≥ 0 且最多两位小数的数字（元/套）", details);
+            autoFeeUnitPrice = optionalMoney(body.get("auto_fee_unit_price"), "auto_fee_unit_price",
+                    "自动加工费单价必须是 ≥ 0 且最多两位小数的数字（元/套）", details);
         }
         if (hasAutoFeeCountMode) {
             Object rawMode = body.get("auto_fee_count_mode");
@@ -548,6 +548,14 @@ public class ProductionOptionCatalogService {
                         .eq(ProductionRouteRule::getTriggerKind, "option")
                         .in(ProductionRouteRule::getTriggerValue, LEGACY_BANDING_OPTION_NAMES));
         if (legacyRules == null || legacyRules.isEmpty()) return;
+        // 旧绑带路由已显式限定布帘 / 纱帘；新风格沿用同一组部位（不写 NULL，避免帘头单命中）。
+        Set<String> positions = new LinkedHashSet<>();
+        for (ProductionRouteRule legacy : legacyRules) {
+            if (legacy != null && legacy.getPosition() != null && !legacy.getPosition().isBlank()) {
+                positions.add(legacy.getPosition());
+            }
+        }
+        if (positions.isEmpty()) return;
         List<ProductionRouteRule> existing = routeRuleMapper.selectList(
                 new LambdaQueryWrapper<ProductionRouteRule>()
                         .eq(ProductionRouteRule::getTenantId, tenantId)
@@ -556,26 +564,29 @@ public class ProductionOptionCatalogService {
                         .in(ProductionRouteRule::getTriggerValue, TIEBACK_OPTION_NAMES));
         Set<String> triggers = new LinkedHashSet<>();
         if (existing != null) {
-            existing.forEach(rule -> triggers.add(rule.getTriggerValue()));
+            existing.forEach(rule -> triggers.add(rule.getTriggerValue() + "|" + rule.getPosition()));
         }
         for (String name : TIEBACK_OPTION_NAMES) {
-            if (triggers.contains(name)) continue;
-            try {
-                routeRuleMapper.insert(ProductionRouteRule.builder()
-                        .id("rr-tieback-" + java.util.UUID.randomUUID())
-                        .tenantId(tenantId)
-                        .triggerKind("option")
-                        .triggerValue(name)
-                        .position(null)
-                        .action("insert")
-                        .operation("绑带")
-                        .status(ProductionOperationDefinition.STATUS_ACTIVE)
-                        .createdAt(now)
-                        .updatedAt(now)
-                        .deleted(0)
-                        .build());
-            } catch (DuplicateKeyException e) {
-                log.info("绑带风格路线规则已由并发补齐，跳过: tenantId={}, name={}", tenantId, name);
+            for (String position : positions) {
+                if (triggers.contains(name + "|" + position)) continue;
+                try {
+                    routeRuleMapper.insert(ProductionRouteRule.builder()
+                            .id("rr-tieback-" + java.util.UUID.randomUUID())
+                            .tenantId(tenantId)
+                            .triggerKind("option")
+                            .triggerValue(name)
+                            .position(position)
+                            .action("insert")
+                            .operation("绑带")
+                            .status(ProductionOperationDefinition.STATUS_ACTIVE)
+                            .createdAt(now)
+                            .updatedAt(now)
+                            .deleted(0)
+                            .build());
+                } catch (DuplicateKeyException e) {
+                    log.info("绑带风格路线规则已由并发补齐，跳过: tenantId={}, name={}, position={}",
+                            tenantId, name, position);
+                }
             }
         }
     }
@@ -689,6 +700,32 @@ public class ProductionOptionCatalogService {
                 return null;
             }
             return value;
+        } catch (NumberFormatException e) {
+            details.add(BusinessException.detail(field, message));
+            return null;
+        }
+    }
+
+    private BigDecimal optionalMoney(Object raw, String field, String message,
+                                     List<ApiResponse.ErrorDetail> details) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof String text && text.isBlank()) {
+            return null;
+        }
+        try {
+            BigDecimal value = new BigDecimal(String.valueOf(raw).trim());
+            if (value.signum() < 0) {
+                details.add(BusinessException.detail(field, message));
+                return null;
+            }
+            try {
+                return MoneyScale.requireTwoDecimalsOrNull(value, "自动加工费单价");
+            } catch (BusinessException e) {
+                details.add(BusinessException.detail(field, message));
+                return null;
+            }
         } catch (NumberFormatException e) {
             details.add(BusinessException.detail(field, message));
             return null;
