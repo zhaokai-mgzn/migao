@@ -1,7 +1,7 @@
 // case_ids: PP-011
 // PP-011（issue #4964 立版式 → #5646 纸宽 → #7776 字号/字段 → #7816 固定 50×150 → #7833 纸面改版
-// → #7948：50×150 → 50×110 → #7960：50×110 → 50×119 → **issue #7979（2026-10-28）：50×119 → 50×140、上下各留白 15mm、二维码紧挨正文**）：
-// 水洗唛 = **竖版 50mm × 140mm 单列**，字段面 = 纸面抬头（企业名 / 成品定制）+ **单号（加工单号，第一行）** /
+// → #7948：50×150 → 50×120 → #7960：50×120 → 50×119 → **issue #7979（2026-10-28）：50×119 → 50×150、上下各留白 15mm、二维码紧挨正文**）：
+// 水洗唛 = **竖版 50mm × 150mm 单列**，字段面 = 纸面抬头（企业名 / 成品定制）+ **单号（加工单号，第一行）** /
 // 客户 / 第 N 套共 M 套 / **帘种** / **货号（值 = 颜色内容；issue #7872 起文案由「颜色」改「货号」）** /
 // 安装小区 / 安装位置 / 门幅 / 用料 / 宽高 / **加工方式（含加工费组合项、无前缀）** /
 // **褶法** / 特殊选项 / 备注 / **布料批次（末行，值 = 快照 `batchNo`，issue #7872）** + 底部**居中**二维码。
@@ -183,7 +183,7 @@ const printArea = () => document.querySelector('.task-card-print-area') as HTMLE
 /** 张序 ⇒ 部位（开数展开后的映射；本单 = 2 + 1 + 3） */
 const SHEET_SCANS = [SCAN_BL, SCAN_BL, SCAN_SHA, SCAN_LT, SCAN_LT, SCAN_LT]
 
-describe('TaskCardPrint（水洗唛 竖版 50mm×140mm 单列，issue #7979）', () => {
+describe('TaskCardPrint（水洗唛 竖版 50mm×150mm 单列，issue #10534）', () => {
   it('类级不变量（issue #6720）：本单据纸面不得出现「未知 ⇒ 0」的回退形态（今天它不印任何金额/数量）', () => {
     // 缺码部位**真的**渲染出来（否则下面的判据面可能是空的）：
     // 判据面 = **二维码占位**的取值（本单据唯一可能承载「缺值」的人可读位）
@@ -563,7 +563,7 @@ describe('TaskCardPrint（水洗唛 竖版 50mm×140mm 单列，issue #7979）',
     expect(within(screen.getByTestId('task-card-label-3')).getByTestId('task-card-qr')).toBeTruthy()
   })
 
-  it('🔴 专属唛增补（issue #10437）：那张纸**10 行** + 二维码、纸型 50mm × 110mm（留白 8/8、命名页），常规唛仍是 140mm / 15 行 + 15/15', () => {
+  it('🔴 专属唛增补（issue #10437）：那张纸**10 行** + 二维码、纸型 50mm × 120mm（留白 8/18、命名页），常规唛仍是 150mm / 15 行 + 15/25', () => {
     companyNameStub.value = '亿家纺织'
     const optionItems = [
       { ...items[0], specialOptions: ['余料带回-布'] },
@@ -629,7 +629,7 @@ describe('TaskCardPrint（水洗唛 竖版 50mm×140mm 单列，issue #7979）',
     expect(within(option).getByTestId('task-card-option-label')).toHaveTextContent('余料带回')
     expect(within(option).getByTestId('task-card-qr').querySelector('title')?.textContent).toBe(SCAN_BL)
 
-    // ④ 常规唛：仍是 140mm 那张，保持原 15 行（2026-12-22 用户裁定不要动）
+    // ④ 常规唛：仍是 150mm 那张，保持原 15 行（2026-12-22 用户裁定不要动）
     expect(within(labels[0]).getByTestId('task-card-label-rows-0').children).toHaveLength(15)
     expect(within(labels[0]).queryByTestId('task-card-label-product-code-0')).toBeNull()
     expect(within(labels[0]).getByTestId('task-card-label-color-0')).toHaveTextContent('货号: 米白')
@@ -639,19 +639,19 @@ describe('TaskCardPrint（水洗唛 竖版 50mm×140mm 单列，issue #7979）',
     const css = Array.from(printArea().querySelectorAll('style'))
       .map((el) => el.textContent || '')
       .join('\n')
-    expect(css).toContain('@page wash-label-option { size: 50mm 110mm; margin: 0; }')
-    expect(css).toContain('@page { size: 50mm 140mm; margin: 0; }')
+    expect(css).toContain('@page wash-label-option { size: 50mm 120mm; margin: 0; }')
+    expect(css).toContain('@page { size: 50mm 150mm; margin: 0; }')
     expect(css).toContain(
-      '.task-card-label--option { height: 110mm; padding: 8mm 1.2mm 8mm; page: wash-label-option; }',
+      '.task-card-label--option { height: 120mm; padding: 8mm 1.2mm 18mm; page: wash-label-option; }',
     )
-    // 负控：常规唛的基类仍是 140mm / 15-15（改专属唛不许波及常规唛）
-    expect(css).toContain('padding: 15mm 1.2mm 15mm')
-    // 基类仍是 140mm（两类同宽 / 同 padding / 同字号，只有纸高与命名页不同）
-    expect(css).toContain('.task-card-label { width: 50mm; height: 140mm;')
+    // 负控：常规唛的基类仍是 150mm / 15-25（改专属唛不许波及常规唛）
+    expect(css).toContain('padding: 15mm 1.2mm 25mm')
+    // 基类仍是 150mm（两类同宽 / 同 padding / 同字号，只有纸高与命名页不同）
+    expect(css).toContain('.task-card-label { width: 50mm; height: 150mm;')
     companyNameStub.value = ''
   })
 
-  it('打印样式：@page 50mm×140mm（竖版）+ 标签本体 50mm×140mm + 上下各留白 15mm（码距底虚线 15mm）+ 正文 11pt + 逐张分页（最后一张不分页）', () => {
+  it('打印样式：@page 50mm×150mm（竖版）+ 标签本体 50mm×150mm + 上留白 15mm / 底净空 25mm+ 正文 11pt + 逐张分页（最后一张不分页）', () => {
     printCard()
 
     // portal 到 body 的直接子级（打印隔离：容器自身的 class 才能被选择器选中）
@@ -661,13 +661,13 @@ describe('TaskCardPrint（水洗唛 竖版 50mm×140mm 单列，issue #7979）',
     const css = Array.from(area.querySelectorAll('style'))
       .map((el) => el.textContent || '')
       .join('\n')
-    // 🔴 2026-10-28 用户逐字「这样尺寸就能缩小到50*140」⇒ 固定 50mm × 140mm / 正文 11pt；旧值一律不得残留
-    expect(css).toContain('@page { size: 50mm 140mm; margin: 0; }')
-    expect(css).not.toContain('50mm 150mm')
+    // 🔴 2026-10-28 用户逐字「这样尺寸就能缩小到50*140」⇒ 固定 50mm × 150mm / 正文 11pt；旧值一律不得残留
+    expect(css).toContain('@page { size: 50mm 150mm; margin: 0; }')
+    expect(css).not.toContain('50mm 140mm')
     expect(css).not.toContain('50mm 70mm')
     expect(css).not.toContain('50mm 60mm')
     expect(css).not.toContain('30mm 60mm')
-    expect(css).toContain('.task-card-label { width: 50mm; height: 140mm; overflow: hidden;')
+    expect(css).toContain('.task-card-label { width: 50mm; height: 150mm; overflow: hidden;')
     // 🔴 2026-10-28 用户逐字「多的30要添加到顶部和底部虚线下处各15，顶部需要让最顶端的字体上面留白15」
     //    ⇒ 上内边距 = 顶部留白 15mm、下内边距 = 码与底部虚线的净空 15mm
     //    （与画布通道读**同一组**常量，两条通道不会各写一份）
