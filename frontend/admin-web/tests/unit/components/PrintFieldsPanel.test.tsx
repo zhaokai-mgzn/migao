@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { toast } from 'sonner'
 
 const mockGet = vi.hoisted(() => vi.fn())
 const mockSave = vi.hoisted(() => vi.fn())
@@ -20,6 +21,7 @@ vi.mock('@/lib/print-fields-context', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import PrintFieldsPanel from '@/components/settings/PrintFieldsPanel'
+import { PRINT_FIELD_SCHEMA } from '@/lib/print-fields'
 
 afterEach(() => {
   cleanup()
@@ -82,8 +84,10 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
     expect(mockSave).not.toHaveBeenCalled()
   })
 
-  it('「恢复推荐（平衡）」保存的是保留关键信息的平衡集合（仍去掉水洗唛/未采集说明）', async () => {
-    mockGet.mockResolvedValue({ data: { data: { quotation: ['customer', 'col.code'] } } })
+  it('「恢复推荐（平衡）」清除当前单据覆盖，回到未配置默认，其它单据配置保留', async () => {
+    mockGet.mockResolvedValue({
+      data: { data: { quotation: ['customer', 'col.code'], sales: ['customer', 'col.code'] } },
+    })
     mockSave.mockResolvedValue({ data: { data: {} } })
 
     render(<PrintFieldsPanel />)
@@ -91,13 +95,34 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
 
     screen.getByTestId('print-fields-restore-balanced').click()
     await waitFor(() => expect(mockSave).toHaveBeenCalled())
-    const saved = mockSave.mock.calls[0][0] as { quotation: string[] }
-    expect(saved.quotation).toContain('customer')
-    expect(saved.quotation).toContain('col.code')
-    expect(saved.quotation).toContain('installRoom')
-    expect(saved.quotation).toContain('processingFee')
-    expect(saved.quotation).toContain('summary')
-    expect(saved.quotation).not.toContain('wash')
+    const saved = mockSave.mock.calls[0][0] as { quotation?: string[]; sales?: string[] }
+    expect(saved.quotation).toBeUndefined()
+    expect(saved.sales).toEqual(['customer', 'col.code'])
+    await waitFor(() => expect(screen.getByText(/当前：推荐平衡/)).toBeTruthy())
+  })
+
+  it.each([
+    ['销售单', 'sales'],
+    ['加工单 / 面料单', 'processing'],
+  ])('「恢复推荐（平衡）」在%s标签也只清除当前单据覆盖', async (tab, doc) => {
+    mockGet.mockResolvedValue({
+      data: { data: { quotation: ['customer', 'col.code'], sales: ['customer', 'col.code'], processing: ['customer', 'col.code'] } },
+    })
+    mockSave.mockResolvedValue({ data: { data: {} } })
+
+    render(<PrintFieldsPanel />)
+    await waitFor(() => expect(screen.getByTestId('print-field-quotation-customer')).toBeTruthy())
+    screen.getByRole('tab', { name: tab }).click()
+    await waitFor(() => expect(screen.getByTestId(`print-field-${doc}-customer`)).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('print-fields-restore-balanced')).toBeTruthy())
+
+    screen.getByTestId('print-fields-restore-balanced').click()
+    await waitFor(() => expect(mockSave).toHaveBeenCalled())
+    const saved = mockSave.mock.calls[0][0] as { quotation?: string[]; sales?: string[]; processing?: string[] }
+    expect(saved[doc as 'sales' | 'processing']).toBeUndefined()
+    for (const other of ['quotation', 'sales', 'processing'] as const) {
+      if (other !== doc) expect(saved[other]).toEqual(['customer', 'col.code'])
+    }
   })
 
   it('设置面板放在「打印预览 → 打印设置」里，不再放到企业信息页（issue #10491）', () => {
@@ -109,15 +134,26 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
   })
 
   it('明细列全关被拦下：不发保存请求', async () => {
-    mockGet.mockResolvedValue({ data: { data: { sales: ['customer'] } } })
+    const columns = PRINT_FIELD_SCHEMA.sales
+      .filter((field) => field.group === 'column')
+      .map((field) => field.id)
+    mockGet.mockResolvedValue({ data: { data: { sales: ['customer', ...columns] } } })
     mockSave.mockResolvedValue({ data: { data: {} } })
 
     render(<PrintFieldsPanel />)
     await waitFor(() => expect(screen.getByTestId('print-field-quotation-customer')).toBeTruthy())
-    // 切到销售单（配置里只有 customer ⇒ 明细列按兜底仍全开）
     screen.getByRole('tab', { name: '销售单' }).click()
     await waitFor(() => expect(screen.getByTestId('print-field-sales-col.code')).toBeTruthy())
-    const code = screen.getByTestId('print-field-sales-col.code') as HTMLInputElement
-    expect(code.checked).toBe(true)
+
+    for (const id of columns.slice(0, -1)) {
+      const before = mockSave.mock.calls.length
+      ;(screen.getByTestId(`print-field-sales-${id}`) as HTMLInputElement).click()
+      await waitFor(() => expect(mockSave.mock.calls.length).toBe(before + 1))
+    }
+    mockSave.mockClear()
+    const last = screen.getByTestId(`print-field-sales-${columns[columns.length - 1]}`) as HTMLInputElement
+    last.click()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('明细列至少保留一列'))
+    expect(mockSave).not.toHaveBeenCalled()
   })
 })
