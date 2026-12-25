@@ -53,8 +53,13 @@ public class ProductionOptionCatalogService {
             "拼1次", "拼2次", "拼3次", "加铅块", "接高", "双眼皮接高", "扣环", "抱枕", "防翘扣",
             "一分为二", "余料做绑带", "余料做帘头");
 
-    /** V269 / issue #10507：绑带风格目录（独立于 19 项旧 join key，旧「布/纱绑带」只留历史兼容）。 */
-    public static final List<String> TIEBACK_OPTION_NAMES = List.of("新式绑带", "老式绑带");
+    /**
+     * 绑带目录：默认只种通用「绑带」；新式/老式绑带由客户自定义（issue #10530）。
+     * 识别面保留新式/老式，客户新增后仍能走自动加工费/额外用料。
+     */
+    public static final List<String> TIEBACK_OPTION_NAMES = List.of("绑带", "新式绑带", "老式绑带");
+    /** 开租/种子只补这一个通用绑带（issue #10530 用户裁定）。 */
+    public static final List<String> BUILTIN_TIEBACK_OPTION_NAMES = List.of("绑带");
     private static final List<String> LEGACY_BANDING_OPTION_NAMES = List.of("布绑带", "纱绑带", "余料做绑带");
 
     private static final String UNIT_SET = "套";
@@ -481,8 +486,8 @@ public class ProductionOptionCatalogService {
                 log.info("特殊选项已由并发补齐，跳过: tenantId={}, name={}", tenantId, name);
             }
         }
-        // V269 / issue #10507：绑带风格独立目录（不混进 19 项历史 join key 清单，旧消费面不受影响）。
-        for (String name : TIEBACK_OPTION_NAMES) {
+        // 默认只种一个通用「绑带」（issue #10530；新式/老式由客户自定义添加或修改）。
+        for (String name : BUILTIN_TIEBACK_OPTION_NAMES) {
             ProductionOption current = byName.get(name);
             if (current != null) {
                 if (Integer.valueOf(1).equals(current.getDeleted())) {
@@ -566,7 +571,7 @@ public class ProductionOptionCatalogService {
         if (existing != null) {
             existing.forEach(rule -> triggers.add(rule.getTriggerValue() + "|" + rule.getPosition()));
         }
-        for (String name : TIEBACK_OPTION_NAMES) {
+        for (String name : BUILTIN_TIEBACK_OPTION_NAMES) {
             for (String position : positions) {
                 if (triggers.contains(name + "|" + position)) continue;
                 try {

@@ -178,25 +178,26 @@ class ProductionOptionCatalogServiceTest {
     }
 
     @Test
-    @DisplayName("ensureBuiltinCatalog：补齐 21 个 join key，旧绑带隐藏，新式/老式绑带默认水洗唛开启")
+    @DisplayName("ensureBuiltinCatalog：补齐 20 个 join key，旧绑带隐藏，默认只种通用「绑带」")
     void ensureBuiltinCatalogSeedsDefaults() {
         when(optionMapper.selectList(any())).thenReturn(List.of());
 
         int inserted = service.ensureBuiltinCatalog(TENANT);
 
-        assertThat(inserted).isEqualTo(21);
+        assertThat(inserted).isEqualTo(20);
         ArgumentCaptor<ProductionOption> captor = ArgumentCaptor.forClass(ProductionOption.class);
-        verify(optionMapper, times(21)).insert(captor.capture());
+        verify(optionMapper, times(20)).insert(captor.capture());
         List<ProductionOption> rows = captor.getAllValues();
         assertThat(rows).extracting(ProductionOption::getName)
-                .hasSize(21)
+                .hasSize(20)
                 .containsAll(ProductionOptionCatalogService.BUILTIN_OPTION_NAMES)
-                .contains("新式绑带", "老式绑带");
+                .contains("绑带")
+                .doesNotContain("新式绑带", "老式绑带");
         assertThat(rows.stream().filter(o -> "布绑带".equals(o.getName()) || "纱绑带".equals(o.getName())))
                 .allMatch(o -> Boolean.FALSE.equals(o.getOrderEnabled()));
         assertThat(rows.stream().filter(o -> Boolean.TRUE.equals(o.getWashLabelPrint())))
                 .extracting(ProductionOption::getName)
-                .containsExactly("余料带回-布", "余料带回-纱", "布绑带", "纱绑带", "新式绑带", "老式绑带");
+                .containsExactly("余料带回-布", "余料带回-纱", "布绑带", "纱绑带", "绑带");
     }
 
     @Test
@@ -207,8 +208,8 @@ class ProductionOptionCatalogServiceTest {
 
         int inserted = service.ensureBuiltinCatalog(TENANT);
 
-        assertThat(inserted).isEqualTo(20);
-        verify(optionMapper, times(20)).insert(any(ProductionOption.class));
+        assertThat(inserted).isEqualTo(19);
+        verify(optionMapper, times(19)).insert(any(ProductionOption.class));
         assertThat(existing.getOrderEnabled()).isEqualTo(false);
         assertThat(existing.getCustomerUnitPrice()).isEqualByComparingTo("1.00");
     }
