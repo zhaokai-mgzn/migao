@@ -1,19 +1,19 @@
 // case_ids: OR-034, UI-149
 // @vitest-environment jsdom
 /**
- * CraftSpecGrid —— 商品明细与作业单区块共用的工艺规格多列网格（issue #10511）。
+ * CraftFieldGrid —— 商品明细与作业单区块共用的工艺规格多列网格（issue #10511）。
  *
  * 两处各写一份网格 ⇒ 一处改成多列、另一处仍是竖排（用户看到的同一件事实在两个区块里
  * 长得不一样）⇒ 共享组件是版式单一真值；本文件钉住它的多列结构、长字段跨行与空态。
  */
 import { describe, it, expect } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
-import CraftSpecGrid from '@/components/orders/CraftSpecGrid'
+import CraftFieldGrid from '@/components/orders/CraftFieldGrid'
 
-describe('CraftSpecGrid — 商品明细 / 作业单共用的工艺规格网格（issue #10511）', () => {
+describe('CraftFieldGrid — 商品明细 / 作业单共用的工艺规格网格（issue #10511）', () => {
   it('渲染全部 label/value；长字段（算料公式 / 特殊选项）跨满行，普通字段不跨', () => {
     render(
-      <CraftSpecGrid
+      <CraftFieldGrid
         testId="craft-spec-grid"
         rows={[
           { label: '工艺', value: '韩褶' },
@@ -34,7 +34,7 @@ describe('CraftSpecGrid — 商品明细 / 作业单共用的工艺规格网格�
   })
 
   it('rows 为空 ⇒ 整块不渲染（不印空标题）', () => {
-    const { container } = render(<CraftSpecGrid rows={[]} testId="craft-spec-grid" />)
+    const { container } = render(<CraftFieldGrid rows={[]} testId="craft-spec-grid" />)
     expect(container.textContent).toBe('')
     expect(screen.queryByTestId('craft-spec-grid')).toBeNull()
   })

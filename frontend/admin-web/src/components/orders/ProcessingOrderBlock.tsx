@@ -13,7 +13,7 @@ import { craftSpecLine } from '@/lib/craft-display'
 // 订单行自己的 `unit` 键 DTO 未下发 ⇒ 由调用方补加工单**快照行**的单位）
 import { craftRowsWithoutDoorWidth, quantityWithUnit } from '@/lib/order-item-sku'
 // 工艺规格多列网格（issue #10511）：与订单详情「商品明细」共用同一份渲染
-import CraftSpecGrid from './CraftSpecGrid'
+import CraftFieldGrid from './CraftFieldGrid'
 // 工序清单的索引 / 状态文案（issue #6901）：唯一实现 = `lib/operation-list.ts`
 // （🔴 纸面自 issue #7274 起**不印工序** ⇒ 屏幕块直接走这一份，不再经 `./ProcessingDoc` 转出）；
 // 显示名一律走仓内**唯一**口径 `lib/operation-display.ts`（issue #4621）
@@ -238,7 +238,7 @@ function ProcessingItemDetail({
       )}
       {/* 工艺规格：无任何工艺键（存量单）时整块不出现；一行多项（issue #10302）；
           网格实现与订单详情「商品明细」共用（issue #10511） */}
-      <CraftSpecGrid rows={specRows} testId="po-item-craft-spec" />
+      <CraftFieldGrid rows={specRows} testId="po-item-craft-spec" />
       {(item.processingItems ?? []).length > 0 && (
         <ul className="mt-1.5 flex flex-wrap gap-1.5 text-xs text-amber-700">
           {(item.processingItems ?? []).map((p, pi) => (

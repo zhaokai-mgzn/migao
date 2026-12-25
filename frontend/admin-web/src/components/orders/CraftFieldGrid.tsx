@@ -16,13 +16,13 @@ import type { CraftSpecRow } from '@/lib/craft-display'
 /** 长字段在网格里跨满行（算料公式 / 特殊选项会写满整行，挤在半列里会断成多行） */
 const FULL_WIDTH_SPEC_LABELS = new Set(['算料公式', '特殊选项'])
 
-interface CraftSpecGridProps {
+interface CraftFieldGridProps {
   rows: CraftSpecRow[]
   /** 区块判据锚（订单详情 = `order-craft-spec`，作业单 = `po-item-craft-spec`） */
   testId?: string
 }
 
-export default function CraftSpecGrid({ rows, testId }: CraftSpecGridProps) {
+export default function CraftFieldGrid({ rows, testId }: CraftFieldGridProps) {
   if (rows.length === 0) return null
   return (
     <div className="mt-2" data-testid={testId}>

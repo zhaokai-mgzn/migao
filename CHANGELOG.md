@@ -4,7 +4,7 @@
 
 - 「商品明细」不再用 8 列表格：宽屏左侧商品摘要列表 + 右侧当前选中商品完整明细（吸顶、内部滚动），窄屏摘要行 + 选中行后展开明细；明细 DOM 只有当前选中项一份。
 - 单商品直接显示完整明细卡（与作业单区块单商品形态一致）；明细内展示品名/颜色、属性行（货号/方式/门幅/宽/高/数量）、工艺规格多列网格（算料公式/特殊选项跨满行）、部位备注、安装位置、单价/数量/金额，多行同商品另显示商品合计。
-- 工艺规格网格抽成 `CraftSpecGrid`，商品明细与作业单共用同一份渲染；费用明细、纸面单据、金额口径不变。
+- 工艺规格网格抽成 `CraftFieldGrid`，商品明细与作业单共用同一份渲染；费用明细、纸面单据、金额口径不变。
 - 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`、`OrderDetailCraftSpec.test.tsx`、`ProcessingOrderBlock.test.tsx`、`tests/e2e/specs/orders/order-detail-regions.spec.ts`。
 
 ### 额外用料统一表达：总用料只读、操作员只改各工艺额外用料（2026-12-25，issue #10510）

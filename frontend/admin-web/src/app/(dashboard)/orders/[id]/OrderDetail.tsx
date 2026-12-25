@@ -68,7 +68,7 @@ import type { ProductionOperationsWithWorkLogs, ProductionWorkLog } from '@/lib/
 import { normalizeOrderStatus } from '@/types'
 import { orderItemSku } from '@/lib/order-item-sku'
 // 工艺规格多列网格（issue #10511）：与作业单区块共用同一份渲染
-import CraftSpecGrid from '@/components/orders/CraftSpecGrid'
+import CraftFieldGrid from '@/components/orders/CraftFieldGrid'
 // 整卷售卖的分配文案（issue #5846）：**同一份**渲染实现（含负差额告警）——
 // 该函数/组件此前只在明细组件里、**没有任何页面渲染它**（功能是没接线的死代码）。
 import { RollAllocationNote } from '@/components/orders/OrderItemList'
@@ -1770,7 +1770,7 @@ function ProductItemDetail({ group, item }: { group: ProductGroup; item: OrderIt
       <RollAllocationNote item={item} withPrefix={false} />
       {/* 工艺规格（issue #4355 / 设计文档 §4.9 ②）：直读 processing_info，缺值行已丢弃；
           门幅只在属性行出现一次（#6893） */}
-      <CraftSpecGrid rows={sku.specRows} testId="order-craft-spec" />
+      <CraftFieldGrid rows={sku.specRows} testId="order-craft-spec" />
       {/* **部位备注**（issue #5685）：真值 = `processing_info.remark`，缺值不渲染 */}
       {remark && (
         <div data-testid="order-item-remark" className="mt-1 flex flex-wrap gap-x-1.5 text-xs">
