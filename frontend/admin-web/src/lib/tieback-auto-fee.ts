@@ -18,7 +18,10 @@ export const TIEBACK_MATERIAL_MODE_EXTRA = '加料'
 export type TiebackCountMode = 'per_set' | 'per_open'
 
 export interface TiebackAutoConfig {
+  /** 展示名（目录组 key，如「绑带」）；用于费用行名称/纸面口径。 */
   optionName: string
+  /** 实际落库的 join key（布绑带/纱绑带/新式绑带…）；用于 autoFeeOptionKeys 精确匹配。 */
+  optionKeys: string[]
   autoFeeEnabled: boolean
   autoFeeUnitPrice: number | null
   autoFeeCountMode: TiebackCountMode
@@ -90,7 +93,9 @@ export function tiebackConfigOf(
   const perPiece = finiteNumber(group.auto_material_per_piece)
   const minHeight = finiteNumber(group.auto_material_min_height)
   return {
-    optionName,
+    // 展示名统一取组 key（既有布/纱族 → 「绑带」）；落库键仍由行帘种派生，费用行名称跟随展示口径。
+    optionName: group.key,
+    optionKeys: [optionName],
     autoFeeEnabled: group.auto_fee_enabled === true,
     autoFeeUnitPrice: unitPrice,
     autoFeeCountMode: group.auto_fee_count_mode === 'per_open' ? 'per_open' : 'per_set',
@@ -205,8 +210,10 @@ export function syncTiebackAutoFeeRow(
     }
   } else if (existing) {
     const previousStyle = line.autoFeeOptionKeys?.[0]
-    const nextName =
-      previousStyle && previousStyle !== autoRow.name ? autoRow.name : existing.name
+    // autoFeeOptionKeys 是落库键（布绑带/纱绑带…），autoRow.name 是展示名（绑带）；
+    // 同一风格内保留商家改过的费用行名称，换风格才重置。
+    const styleChanged = previousStyle ? !(config?.optionKeys ?? []).includes(previousStyle) : false
+    const nextName = styleChanged ? autoRow.name : existing.name
     const merged = {
       ...existing,
       name: nextName,
@@ -228,7 +235,7 @@ export function syncTiebackAutoFeeRow(
     lineChanged = true
   }
 
-  const autoFeeOptionKeys = autoRow ? [autoRow.name] : []
+  const autoFeeOptionKeys = autoRow ? (config?.optionKeys ?? []) : []
   if (JSON.stringify(line.autoFeeOptionKeys ?? []) !== JSON.stringify(autoFeeOptionKeys)) {
     lineChanged = true
   }

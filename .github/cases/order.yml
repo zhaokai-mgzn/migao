@@ -5492,9 +5492,10 @@ cases:
       - "判据 1·**绑带互斥与自动加工费**：新式绑带/老式绑带同属 exclusive_group=绑带，只能选一个；autofee 10元/套、按开数计数量，生成独立加工费行；autoFeeOptionKeys 标记后服务端不再按套收该选项对客价。执行点 = tieback-auto-fee.test.ts、OrderExtraOptions.catalog.test.tsx、ProcessingFeeCalculatorTest.autoFeeOptionSkipsPerSetOptionPriceAndCountsManualRow。"
       - "判据 2·**额外用料口径**：H<2.4 为余料、额外 0m；H≥2.4 每只加 0.2m，extra=N×0.2 并入 fabric_meters 与订单数量，processing_meters 保持基础 T；接高布带额外用料叠加不互斥。执行点 = tieback-auto-fee.test.ts（applyTiebackToCalc 保 baseMeters）。"
       - "判据 3·**不重复收费 + 费用明细拆分**：额外用料已含主布行，不生成独立绑带料收费行；费用明细按套显示「其中：接高布带料 / 绑带料 [已含在主布行]」，金额不参与加总。执行点 = fabric-extra-display.test.ts。"
-      - "判据 4·**纸面与目录配置**：水洗唛用料行区分布带/绑带额外米数、特殊选项带 -余料/-加料 后缀；加工/销售/报价单增加对应附加行；企业设置自动费字段可读写，旧布绑带/纱绑带新单隐藏。执行点 = wash-label-content.test.ts、ProductionOptionCatalogServiceTest.ensureBuiltinCatalogSeedsDefaults。"
+      - "判据 4·**纸面与目录配置**：水洗唛用料行区分布带/绑带额外米数、特殊选项带 -余料/-加料 后缀；加工/销售/报价单增加对应附加行；企业设置自动费字段可读写。执行点 = wash-label-content.test.ts、ProductionOptionCatalogServiceTest.ensureBuiltinCatalogSeedsDefaults。"
+      - "判据 5·**默认种子唯一绑带（#10530/#10532）**：种子只保留既有「绑带」族（布绑带/纱绑带）作为唯一选项，自动费 10 元/套、按开数、每只 0.2m、阈值 2.4m；新式/老式默认隐藏、由客户自定义；路由按绑带-布/绑带-纱补齐布帘/纱帘。执行点 = ProductionOptionCatalogServiceTest.ensureBuiltinCatalogSeedsDefaults / ensureBuiltinCatalogSeedsBothTiebackPositions、tieback-auto-fee.test.ts。"
     skip_reason: "[backend-contract] 订单算料/加工费/纸面/配置读取均为确定性逻辑，无 LLM 写路径；由 admin-api 单测 + admin-web 单测执行"
-    merge_log: "2026-12-25 新增（issue #10507）：新式/老式绑带自动加工费与按窗高自动加料；费用明细及水洗唛/单据展示绑带额外用料与余料/加料模式。"
+    merge_log: "2026-12-25 新增（issue #10507）：新式/老式绑带自动加工费与按窗高自动加料；费用明细及水洗唛/单据展示绑带额外用料与余料/加料模式。｜ 2026-12-25 补充（#10530/#10532）：默认种子只保留既有「绑带」族；新式/老式改成客户自定义，默认隐藏，并补布帘/纱帘两个部位的路由规则。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionOptionCatalogServiceTest.java"

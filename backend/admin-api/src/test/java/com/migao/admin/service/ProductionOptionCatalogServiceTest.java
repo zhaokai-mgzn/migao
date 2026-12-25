@@ -4,10 +4,12 @@ package com.migao.admin.service;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.migao.admin.entity.ProductionOperationCondition;
+import com.migao.admin.entity.ProductionOperation;
 import com.migao.admin.entity.ProductionOption;
 import com.migao.admin.entity.ProductionRouteRule;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.ProductionOperationConditionMapper;
+import com.migao.admin.mapper.ProductionOperationMapper;
 import com.migao.admin.mapper.ProductionOptionMapper;
 import com.migao.admin.mapper.ProductionRouteRuleMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -46,6 +48,7 @@ class ProductionOptionCatalogServiceTest {
     @Mock private ProductionOptionMapper optionMapper;
     @Mock private ProductionRouteRuleMapper routeRuleMapper;
     @Mock private ProductionOperationConditionMapper conditionMapper;
+    @Mock private ProductionOperationMapper operationMapper;
 
     @InjectMocks private ProductionOptionCatalogService service;
 
@@ -178,26 +181,47 @@ class ProductionOptionCatalogServiceTest {
     }
 
     @Test
-    @DisplayName("ensureBuiltinCatalog：补齐 20 个 join key，旧绑带隐藏，默认只种通用「绑带」")
+    @DisplayName("ensureBuiltinCatalog：补齐 19 个 join key，默认绑带族开启自动费，新式/老式不种")
     void ensureBuiltinCatalogSeedsDefaults() {
         when(optionMapper.selectList(any())).thenReturn(List.of());
 
         int inserted = service.ensureBuiltinCatalog(TENANT);
 
-        assertThat(inserted).isEqualTo(20);
+        assertThat(inserted).isEqualTo(19);
         ArgumentCaptor<ProductionOption> captor = ArgumentCaptor.forClass(ProductionOption.class);
-        verify(optionMapper, times(20)).insert(captor.capture());
+        verify(optionMapper, times(19)).insert(captor.capture());
         List<ProductionOption> rows = captor.getAllValues();
         assertThat(rows).extracting(ProductionOption::getName)
-                .hasSize(20)
+                .hasSize(19)
                 .containsAll(ProductionOptionCatalogService.BUILTIN_OPTION_NAMES)
-                .contains("绑带")
                 .doesNotContain("新式绑带", "老式绑带");
         assertThat(rows.stream().filter(o -> "布绑带".equals(o.getName()) || "纱绑带".equals(o.getName())))
+                .allMatch(o -> Boolean.TRUE.equals(o.getOrderEnabled())
+                        && Boolean.TRUE.equals(o.getAutoFeeEnabled())
+                        && "绑带".equals(o.getExclusiveGroup()));
+        assertThat(rows.stream().filter(o -> "余料做绑带".equals(o.getName())))
                 .allMatch(o -> Boolean.FALSE.equals(o.getOrderEnabled()));
         assertThat(rows.stream().filter(o -> Boolean.TRUE.equals(o.getWashLabelPrint())))
                 .extracting(ProductionOption::getName)
-                .containsExactly("余料带回-布", "余料带回-纱", "布绑带", "纱绑带", "绑带");
+                .containsExactly("余料带回-布", "余料带回-纱", "布绑带", "纱绑带");
+    }
+
+    @Test
+    @DisplayName("ensureBuiltinCatalog：按绑带-布/纱工序补齐布帘/纱帘规则（#10532）")
+    void ensureBuiltinCatalogSeedsBothTiebackPositions() {
+        when(optionMapper.selectList(any())).thenReturn(List.of());
+        when(operationMapper.selectList(any())).thenReturn(List.of(
+                ProductionOperation.builder().id("op-b").tenantId(TENANT).name("绑带-布").status("active").deleted(0).build(),
+                ProductionOperation.builder().id("op-s").tenantId(TENANT).name("绑带-纱").status("active").deleted(0).build()));
+        when(routeRuleMapper.selectList(any())).thenReturn(List.of());
+
+        service.ensureBuiltinCatalog(TENANT);
+
+        ArgumentCaptor<ProductionRouteRule> captor = ArgumentCaptor.forClass(ProductionRouteRule.class);
+        verify(routeRuleMapper, times(4)).insert(captor.capture());
+        assertThat(captor.getAllValues())
+                .extracting(r -> r.getTriggerValue() + "|" + r.getPosition())
+                .containsExactlyInAnyOrder("布绑带|布帘", "布绑带|纱帘", "纱绑带|布帘", "纱绑带|纱帘");
     }
 
     @Test
@@ -208,8 +232,8 @@ class ProductionOptionCatalogServiceTest {
 
         int inserted = service.ensureBuiltinCatalog(TENANT);
 
-        assertThat(inserted).isEqualTo(19);
-        verify(optionMapper, times(19)).insert(any(ProductionOption.class));
+        assertThat(inserted).isEqualTo(18);
+        verify(optionMapper, times(18)).insert(any(ProductionOption.class));
         assertThat(existing.getOrderEnabled()).isEqualTo(false);
         assertThat(existing.getCustomerUnitPrice()).isEqualByComparingTo("1.00");
     }

@@ -55,6 +55,23 @@ const calc = (fabric_meters: number, joinBase?: number): TiebackCalcResult =>
   }) as unknown as TiebackCalcResult
 
 describe('绑带自动加工费 / 用料（issue #10507）', () => {
+  it('既有布/纱族选中时，费用行名称取组展示名「绑带」（issue #10532）', () => {
+    const family: SpecialOptionGroup[] = [{
+      key: '绑带', names: ['布绑带', '纱绑带'], customer_unit_price: 10, price_mixed: false,
+      order_enabled: true, wash_label_print: true, exclusive_group: '绑带', auto_fee_enabled: true,
+      auto_fee_unit_price: 10, auto_fee_count_mode: 'per_open', auto_material_per_piece: 0.2,
+      auto_material_min_height: 2.4,
+    }]
+    const config = selectedTiebackConfig(family, line(2.5, 2, ['布绑带']))!
+    expect(config.optionName).toBe('绑带')
+    expect(config.optionKeys).toEqual(['布绑带'])
+    expect(tiebackAutoFeeRow(line(2.5, 2, ['布绑带']), config)?.name).toBe('绑带')
+    const sync = syncTiebackAutoFeeRow(
+      { id: 'line-family', height: 2.5, craft: { openCount: 2, specialOptions: ['布绑带'] } } as never,
+      family,
+    )
+    expect(sync?.autoFeeOptionKeys).toEqual(['布绑带'])
+  })
   it('按开数计算额外用料，2.4 米为门槛（含等于）', () => {
     const config = selectedTiebackConfig(groups, line(2.5, 2, ['新式绑带']) as never)!
     expect(config.optionName).toBe('新式绑带')
@@ -185,6 +202,24 @@ describe('绑带自动加工费 / 用料（issue #10507）', () => {
     )!
     expect(removed.processingFeeManualRows).toEqual([])
     expect(removed.autoFeeOptionKeys).toEqual([])
+  })
+
+  it('既有布/纱族的商家改名不被自动费同步重置（issue #10532）', () => {
+    const family: SpecialOptionGroup[] = [{
+      key: '绑带', names: ['布绑带', '纱绑带'], customer_unit_price: null, price_mixed: false,
+      order_enabled: true, wash_label_print: true, exclusive_group: '绑带', auto_fee_enabled: true,
+      auto_fee_unit_price: 10, auto_fee_count_mode: 'per_open', auto_material_per_piece: 0.2,
+      auto_material_min_height: 2.4,
+    }]
+    const line = {
+      id: 'line-family-rename', height: 2.5,
+      craft: { openCount: 3, specialOptions: ['布绑带'] },
+      processingFeeManualRows: [{ id: 'tieback-fee-line-family-rename', name: '我的绑带', unitPrice: 10, unit: '套', quantity: 2 }],
+      autoFeeOptionKeys: ['布绑带'],
+    }
+    const result = syncTiebackAutoFeeRow(line as never, family)!
+    expect(result.processingFeeManualRows[0].name).toBe('我的绑带')
+    expect(result.autoFeeOptionKeys).toEqual(['布绑带'])
   })
 
   it('用户删过自动费行 ⇒ 标记保留期间不强补；重选风格才可恢复', () => {

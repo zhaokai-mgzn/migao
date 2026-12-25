@@ -1456,14 +1456,14 @@
       "symbol": "ensureBuiltinCatalog",
       "form": "builder",
       "params": "Long tenantId",
-      "anchor": "ProductionOption.builder() .id(id).tenantId(tenantId).name(name).unit(UNIT_SET) .customerUnitPrice(null).status(ProductionOperationDefinition.STATUS_ACTIVE)"
+      "anchor": "ProductionOption.builder() .id(id).tenantId(tenantId).name(name).unit(UNIT_SET) .customerUnitPrice(bandingFamily ? new BigDecimal(\"10.00\") : null) .status(ProductionOperationDefinition.STATUS_ACTIVE)"
     },
     {
       "table": "production_route_rules",
       "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
       "symbol": "ensureTiebackRouteRules",
       "form": "builder",
-      "params": "Long tenantId, OffsetDateTime now",
+      "params": "Long tenantId, OffsetDateTime now, List<String> triggerNames",
       "anchor": "ProductionRouteRule.builder() .id(\"rr-tieback-\" + java.util.UUID.randomUUID()) .tenantId(tenantId)"
     },
     {

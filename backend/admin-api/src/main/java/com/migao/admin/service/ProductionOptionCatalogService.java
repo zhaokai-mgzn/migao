@@ -7,9 +7,11 @@ import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.entity.ProductionOperationCondition;
 import com.migao.admin.entity.ProductionOperationDefinition;
 import com.migao.admin.entity.ProductionOption;
+import com.migao.admin.entity.ProductionOperation;
 import com.migao.admin.entity.ProductionRouteRule;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.ProductionOperationConditionMapper;
+import com.migao.admin.mapper.ProductionOperationMapper;
 import com.migao.admin.mapper.ProductionOptionMapper;
 import com.migao.admin.mapper.ProductionRouteRuleMapper;
 import lombok.RequiredArgsConstructor;
@@ -54,13 +56,17 @@ public class ProductionOptionCatalogService {
             "一分为二", "余料做绑带", "余料做帘头");
 
     /**
-     * 绑带目录：默认只种通用「绑带」；新式/老式绑带由客户自定义（issue #10530）。
-     * 识别面保留新式/老式，客户新增后仍能走自动加工费/额外用料。
+     * 客户自定义的新式/老式绑带选项名。默认种子不再种它们；保留识别面，客户新增后仍能走
+     * 自动加工费/额外用料（issue #10530 / #10532）。
      */
-    public static final List<String> TIEBACK_OPTION_NAMES = List.of("绑带", "新式绑带", "老式绑带");
-    /** 开租/种子只补这一个通用绑带（issue #10530 用户裁定）。 */
-    public static final List<String> BUILTIN_TIEBACK_OPTION_NAMES = List.of("绑带");
-    private static final List<String> LEGACY_BANDING_OPTION_NAMES = List.of("布绑带", "纱绑带", "余料做绑带");
+    public static final List<String> TIEBACK_OPTION_NAMES = List.of("新式绑带", "老式绑带");
+    /** 既有「绑带」族的两个落库键：默认唯一「绑带」选项由它们承载（显示名仍是「绑带」）。 */
+    private static final List<String> BANDING_FAMILY_OPTION_NAMES = List.of("布绑带", "纱绑带");
+    /** 绑带族 + 客户自定义新式/老式的路由触发名。 */
+    private static final List<String> TIEBACK_ROUTE_TRIGGER_NAMES =
+            List.of("布绑带", "纱绑带", "新式绑带", "老式绑带");
+    /** 旧绑带目录中继续隐藏的独立项（不是「绑带」族成员）。 */
+    private static final List<String> HIDDEN_BUILTIN_OPTION_NAMES = List.of("余料做绑带");
 
     private static final String UNIT_SET = "套";
     private static final String SOURCE_BUILTIN = "builtin";
@@ -74,6 +80,7 @@ public class ProductionOptionCatalogService {
             "name", "order_enabled", "wash_label_print", "customer_unit_price");
 
     private final ProductionOptionMapper optionMapper;
+    private final ProductionOperationMapper operationMapper;
     private final ProductionRouteRuleMapper routeRuleMapper;
     private final ProductionOperationConditionMapper conditionMapper;
 
@@ -362,6 +369,11 @@ public class ProductionOptionCatalogService {
         log.info("新增特殊选项: tenantId={}, key={}, names={}, orderEnabled={}, washLabelPrint={}, price={}",
                 tenantId, name, rows.stream().map(ProductionOption::getName).toList(),
                 finalOrderEnabled, finalWashLabelPrint, price);
+        List<String> tiebackNames = rows.stream().map(ProductionOption::getName)
+                .filter(TIEBACK_ROUTE_TRIGGER_NAMES::contains).toList();
+        if (!tiebackNames.isEmpty()) {
+            ensureTiebackRouteRules(tenantId, now, tiebackNames);
+        }
         return groupView(name, rows);
     }
 
@@ -461,7 +473,7 @@ public class ProductionOptionCatalogService {
                             .set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE)
                             .set(ProductionOption::getUpdatedAt, now));
                 }
-                if (LEGACY_BANDING_OPTION_NAMES.contains(name)
+                if (HIDDEN_BUILTIN_OPTION_NAMES.contains(name)
                         && !Boolean.FALSE.equals(current.getOrderEnabled())) {
                     optionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
                             .eq(ProductionOption::getId, current.getId())
@@ -472,57 +484,30 @@ public class ProductionOptionCatalogService {
                 continue;
             }
             String id = ProductionRouteConditionService.specialOptionId(tenantId, name);
+            boolean bandingFamily = BANDING_FAMILY_OPTION_NAMES.contains(name);
             try {
                 optionMapper.insert(ProductionOption.builder()
                         .id(id).tenantId(tenantId).name(name).unit(UNIT_SET)
-                        .customerUnitPrice(null).status(ProductionOperationDefinition.STATUS_ACTIVE)
+                        .customerUnitPrice(bandingFamily ? new BigDecimal("10.00") : null)
+                        .status(ProductionOperationDefinition.STATUS_ACTIVE)
                         .sortOrder(0).source(SOURCE_BUILTIN)
                         .createdAt(now).updatedAt(now).deleted(0)
-                        .orderEnabled(!LEGACY_BANDING_OPTION_NAMES.contains(name))
+                        .orderEnabled(!HIDDEN_BUILTIN_OPTION_NAMES.contains(name))
                         .washLabelPrint(defaultWashLabelPrint(name))
+                        .exclusiveGroup(bandingFamily ? "绑带" : null)
+                        .autoFeeEnabled(bandingFamily)
+                        .autoFeeUnitPrice(bandingFamily ? new BigDecimal("10.00") : null)
+                        .autoFeeCountMode(bandingFamily ? "per_open" : null)
+                        .autoMaterialPerPiece(bandingFamily ? new BigDecimal("0.200") : null)
+                        .autoMaterialMinHeight(bandingFamily ? new BigDecimal("2.400") : null)
                         .build());
                 inserted.add(name);
             } catch (DuplicateKeyException e) {
                 log.info("特殊选项已由并发补齐，跳过: tenantId={}, name={}", tenantId, name);
             }
         }
-        // 默认只种一个通用「绑带」（issue #10530；新式/老式由客户自定义添加或修改）。
-        for (String name : BUILTIN_TIEBACK_OPTION_NAMES) {
-            ProductionOption current = byName.get(name);
-            if (current != null) {
-                if (Integer.valueOf(1).equals(current.getDeleted())) {
-                    optionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
-                            .eq(ProductionOption::getId, current.getId())
-                            .eq(ProductionOption::getTenantId, tenantId)
-                            .set(ProductionOption::getDeleted, 0)
-                            .set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE)
-                            .set(ProductionOption::getUpdatedAt, now));
-                }
-                continue;
-            }
-            String id = ProductionRouteConditionService.specialOptionId(tenantId, name);
-            try {
-                optionMapper.insert(ProductionOption.builder()
-                        .id(id).tenantId(tenantId).name(name).unit(UNIT_SET)
-                        .customerUnitPrice(new BigDecimal("10.00"))
-                        .status(ProductionOperationDefinition.STATUS_ACTIVE)
-                        .sortOrder(0).source(SOURCE_BUILTIN)
-                        .createdAt(now).updatedAt(now).deleted(0)
-                        .orderEnabled(true).washLabelPrint(true)
-                        .exclusiveGroup("绑带")
-                        .autoFeeEnabled(true)
-                        .autoFeeUnitPrice(new BigDecimal("10.00"))
-                        .autoFeeCountMode("per_open")
-                        .autoMaterialPerPiece(new BigDecimal("0.200"))
-                        .autoMaterialMinHeight(new BigDecimal("2.400"))
-                        .build());
-                inserted.add(name);
-            } catch (DuplicateKeyException e) {
-                log.info("绑带风格选项已由并发补齐，跳过: tenantId={}, name={}", tenantId, name);
-            }
-        }
-        // 新单不再暴露旧的布/纱派生绑带键（历史订单仍按落库值读）；旧键保留用于历史路由兼容。
-        for (String name : LEGACY_BANDING_OPTION_NAMES) {
+        // 旧「余料做绑带」仍是独立项，继续隐藏；布/纱绑带是唯一通用「绑带」族的落库键，保留可选。
+        for (String name : HIDDEN_BUILTIN_OPTION_NAMES) {
             ProductionOption legacy = byName.get(name);
             if (legacy == null) {
                 legacy = optionMapper.selectOne(new LambdaQueryWrapper<ProductionOption>()
@@ -539,26 +524,27 @@ public class ProductionOptionCatalogService {
             }
         }
         log.info("开租补齐特殊选项目录: tenantId={}, inserted={}", tenantId, inserted.size());
-        ensureTiebackRouteRules(tenantId, now);
+        ensureTiebackRouteRules(tenantId, now, BANDING_FAMILY_OPTION_NAMES);
         return inserted.size();
     }
 
-    /** V269 / issue #10507：新租户补齐绑带风格 → 既有「绑带」逻辑工序的路由规则（幂等）。 */
-    private void ensureTiebackRouteRules(Long tenantId, OffsetDateTime now) {
-        // 只有已具备旧绑带路由（= 该租户的行业模板含窗帘工序）才补新规则，避免给无该工序的行业写死规则。
-        List<ProductionRouteRule> legacyRules = routeRuleMapper.selectList(
-                new LambdaQueryWrapper<ProductionRouteRule>()
-                        .eq(ProductionRouteRule::getTenantId, tenantId)
-                        .eq(ProductionRouteRule::getDeleted, 0)
-                        .eq(ProductionRouteRule::getTriggerKind, "option")
-                        .in(ProductionRouteRule::getTriggerValue, LEGACY_BANDING_OPTION_NAMES));
-        if (legacyRules == null || legacyRules.isEmpty()) return;
-        // 旧绑带路由已显式限定布帘 / 纱帘；新风格沿用同一组部位（不写 NULL，避免帘头单命中）。
+    /**
+     * 绑带族与客户自定义新式/老式的路由规则：按「绑带-布 / 绑带-纱」工序是否存在落
+     * 布帘/纱帘两个部位，不再从 legacy 规则反推（legacy 可能只落了布帘，issue #10532）。
+     */
+    private void ensureTiebackRouteRules(Long tenantId, OffsetDateTime now, List<String> triggerNames) {
+        if (triggerNames == null || triggerNames.isEmpty()) return;
+        List<ProductionOperation> ops = operationMapper.selectList(
+                new LambdaQueryWrapper<ProductionOperation>()
+                        .eq(ProductionOperation::getTenantId, tenantId)
+                        .eq(ProductionOperation::getDeleted, 0)
+                        .eq(ProductionOperation::getStatus, ProductionOperationDefinition.STATUS_ACTIVE)
+                        .in(ProductionOperation::getName, List.of("绑带-布", "绑带-纱")));
+        if (ops == null || ops.isEmpty()) return;
         Set<String> positions = new LinkedHashSet<>();
-        for (ProductionRouteRule legacy : legacyRules) {
-            if (legacy != null && legacy.getPosition() != null && !legacy.getPosition().isBlank()) {
-                positions.add(legacy.getPosition());
-            }
+        for (ProductionOperation op : ops) {
+            if ("绑带-布".equals(op.getName())) positions.add("布帘");
+            if ("绑带-纱".equals(op.getName())) positions.add("纱帘");
         }
         if (positions.isEmpty()) return;
         List<ProductionRouteRule> existing = routeRuleMapper.selectList(
@@ -566,12 +552,12 @@ public class ProductionOptionCatalogService {
                         .eq(ProductionRouteRule::getTenantId, tenantId)
                         .eq(ProductionRouteRule::getDeleted, 0)
                         .eq(ProductionRouteRule::getTriggerKind, "option")
-                        .in(ProductionRouteRule::getTriggerValue, TIEBACK_OPTION_NAMES));
+                        .in(ProductionRouteRule::getTriggerValue, TIEBACK_ROUTE_TRIGGER_NAMES));
         Set<String> triggers = new LinkedHashSet<>();
         if (existing != null) {
             existing.forEach(rule -> triggers.add(rule.getTriggerValue() + "|" + rule.getPosition()));
         }
-        for (String name : BUILTIN_TIEBACK_OPTION_NAMES) {
+        for (String name : triggerNames) {
             for (String position : positions) {
                 if (triggers.contains(name + "|" + position)) continue;
                 try {
@@ -589,7 +575,7 @@ public class ProductionOptionCatalogService {
                             .deleted(0)
                             .build());
                 } catch (DuplicateKeyException e) {
-                    log.info("绑带风格路线规则已由并发补齐，跳过: tenantId={}, name={}, position={}",
+                    log.info("绑带族路线规则已由并发补齐，跳过: tenantId={}, name={}, position={}",
                             tenantId, name, position);
                 }
             }

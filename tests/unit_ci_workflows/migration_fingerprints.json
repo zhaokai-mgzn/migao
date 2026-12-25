@@ -266,6 +266,7 @@
     "V269__add_tieback_auto_fee.sql": "sha256:f641bd2a83bfb7448d005c988a3a5472f2b64a29b2879f2be492f79b088181c5",
     "V270__repair_finished_goods_piece_unique_indexes.sql": "sha256:caf9d85d80a44850ac4e0802905dd6c11464162ad4608d0bac8e0ae7435c4b8c",
     "V271__single_tieback_seed.sql": "sha256:f500ce2e7fe3da428c106ccef4ff74057392c5e675234c7999bf9d9c41fb6ce9",
+    "V272__tieback_family_seed.sql": "sha256:60028b3381f3c11d41bbb3ad5508302b4f4f2075c974b0c028885ec489d8ae5b",
     "schema.sql": "sha256:4aa6abdbd5904f5eef349be3e6d365f9ac8ccfda632029879e25f385ccb775b4"
   }
 }
