@@ -3,9 +3,10 @@
 ### 接高布带改单回填 / 多门幅自动选择 / 主布归零恢复（2026-12-25，issue #10518 / #10519 / #10520）
 
 - 改单回填显式「定高买宽」时，接高布带加工项仍然生效：人工覆盖分支不再丢掉 `join_band_requested`，2.8/3.2 等门幅可回填出正确额外用料。
-- 勾选接高布带且未手选加工类型时，门幅规则不再把默认档当成人工覆盖，自动态落在满足 `净窗高 − 门幅 ≤ 6cm` 的最小门幅；未勾选接高布带时的默认几何裁决不变；客服手动选过的门幅不再被静默覆盖。
+- 勾选接高布带时，门幅规则不再把默认档当成人工覆盖，规则切到满足 `净窗高 − 门幅 ≤ 6cm` 的最小门幅；手选 2.8 保持 2.8、不会静默回到 3.2；未勾选接高布带时的默认几何裁决不变。
+- 改单回填时接高布带手改额外用料（如 0.6m）在算料返回前不会被清掉；回填值、恢复图标与加工费行保持一致。
 - 主布清空/填 0 时恢复引擎自动基础 T：输入显示值、总用料计算值与后续落库值重新一致，不再回落读上次手改后的快照。
-- 判据：`test_curtain_calc_derive_plan.py`、`test_production/test_craft_calc.py`、`extra-material.test.ts`、`orders-new-plan.test.tsx`。
+- 判据：`test_curtain_calc_derive_plan.py`、`test_production/test_craft_calc.py`、`extra-material.test.ts`、`orders-new-edit.test.tsx`、`orders-new-plan.test.tsx`。
 
 ### 主布可编辑的组合用料条（2026-12-25，issue #10516）
 
