@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef, useId, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, Printer, Zap, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -66,7 +66,9 @@ import OrderFeeBreakdown from '@/components/orders/OrderFeeBreakdown'
 import type { Order, OrderItem, LogisticsFormData, ProcessingOrder, ProductionPosition } from '@/types'
 import type { ProductionOperationsWithWorkLogs, ProductionWorkLog } from '@/lib/batch-change'
 import { normalizeOrderStatus } from '@/types'
-import { craftRowsWithoutDoorWidth } from '@/lib/order-item-sku'
+import { orderItemSku } from '@/lib/order-item-sku'
+// 工艺规格多列网格（issue #10511）：与作业单区块共用同一份渲染
+import CraftFieldGrid from '@/components/orders/CraftFieldGrid'
 // 整卷售卖的分配文案（issue #5846）：**同一份**渲染实现（含负差额告警）——
 // 该函数/组件此前只在明细组件里、**没有任何页面渲染它**（功能是没接线的死代码）。
 import { RollAllocationNote } from '@/components/orders/OrderItemList'
@@ -1603,160 +1605,217 @@ function SubSectionTitle({ children, className }: { children: React.ReactNode; c
 }
 
 /**
- * 工艺规格（issue #4355 / 设计文档 §4.9 ② 订单）。
+ * 商品明细（issue #10511）：与「作业单」区块同一套版式 —— 用户 2026-12-25 口径
+ * 「订单详情里面的商品明细能不能和作业单区块的设计保持一致」。
  *
- * 渲染 `order_items.processing_info` 里**已经落库**的那一份对象（直读，不二次推导 —— §4.9
- * 一致性硬约束：报价单展示的工艺参数必须就是下单落库的那一份）。
- * 缺值不渲染：无任何工艺键 ⇒ 整块不出现（存量单形态）；**绝不**出现 undefined/null/NaN。
+ * 宽屏（lg+）= 左侧商品摘要列表 + 右侧当前选中商品完整明细（吸顶、超长内部滚动）；
+ * 窄屏 = 摘要行 + 明细按外层网格 `order` 插到选中行之后。明细 DOM 始终只有一份。
+ * 单商品 ⇒ 直接一张完整明细卡（与作业单区块单商品形态一致）。
+ *
+ * 只读展示：金额仍走 `getItemAmount` / `groupTotal`（订单级金额由 `OrderFeeBreakdown` 承载，
+ * 本组件不重算）。
  */
-function CraftSpecList({ source }: { source?: Record<string, unknown> }) {
-  // 🔴 issue #6893：改前直调 `craftSpecRows(source)` —— 它会带出「门幅」行，而本表「规格尺寸」列
-  // 上面一行已经印了 `门幅${pi.doorWidth}` ⇒ 同一真值印两处（§31 P2）+ 一个只有标题的
-  // 「工艺规格」组。口径 = `craftRowsWithoutDoorWidth()`（= `orderItemSku().specRows` 的同一实现）。
-  const rows = craftRowsWithoutDoorWidth(source)
-  if (rows.length === 0) return null
-  return (
-    <div className="mt-1 space-y-0.5" data-testid="order-craft-spec">
-      <div className="text-xs font-medium text-neutral-500">工艺规格</div>
-      {rows.map((row) => (
-        <div key={row.label} className="flex flex-wrap justify-center gap-x-1.5 text-xs">
-          <span className="text-neutral-400">{row.label}</span>
-          <span className="text-neutral-700">{row.value}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
 function ProductTable({ groups }: { groups: ProductGroup[] }) {
-  if (groups.length === 0) {
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
+  const detailId = useId()
+  const entries = useMemo(
+    () => groups.flatMap((group) => group.rows.map((row) => ({ group, row }))),
+    [groups],
+  )
+  if (entries.length === 0) {
     return <div className="text-center text-neutral-400 py-8 text-sm">暂无商品</div>
+  }
+  const activeIndex =
+    selectedIndex !== null && selectedIndex < entries.length ? selectedIndex : 0
+  const active = entries[activeIndex]
+
+  if (entries.length === 1) {
+    return (
+      <div
+        className="rounded-md bg-neutral-50 p-3 text-sm"
+        data-testid="order-product-detail"
+        data-item-index="0"
+      >
+        <ProductItemDetail group={active.group} item={active.row} />
+      </div>
+    )
   }
 
   return (
-    <div className="overflow-x-auto rounded border border-neutral-200">
-      <table className="w-full text-sm">
-        <thead className="bg-neutral-50 text-neutral-600">
-          <tr>
-            {/* 整表统一居中（issue #7590）：改前 商品/货号/颜色/规格 左对齐、数量居中、金额三列右对齐
-                ⇒ 同一张表三种对齐并存，列与列之间没有稳定参照边（用户截图）。
-                现在对齐由下面的 `Th` / `Td` 一处承担，调用点不再逐列传 `align`。 */}
-            <Th>商品</Th>
-            <Th>商品货号</Th>
-            <Th>颜色</Th>
-            <Th>规格尺寸</Th>
-            <Th>单价</Th>
-            <Th>数量</Th>
-            <Th>金额</Th>
-            <Th>商品合计</Th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-neutral-100">
-          {groups.map((group) =>
-            group.rows.map((row, rowIdx) => (
-              <tr key={`${group.key}-${row.id || rowIdx}`} className="hover:bg-neutral-50/50">
-                {rowIdx === 0 && (
-                  <td
-                    rowSpan={group.rows.length}
-                    className="px-3 py-3 text-center align-top border-r border-neutral-100 font-medium text-neutral-900"
-                  >
-                    {group.productName}
-                  </td>
-                )}
-                {/* 🔴 issue #6882：原读 `row.sku` —— 详情响应里**没有这个键**（真值 = `skuCode`，
-                    由 `OrderService.convertToItemResponse` 从 `products.sku_code` 回填）⇒ 这一列恒 `-`。 */}
-                <Td>{row.skuCode || '-'}</Td>
-                <Td>{(row.processingInfo as any)?.colorName || '-'}</Td>
-                <Td>
-                  {(() => {
-                    const pi = row.processingInfo as any
-                    const sm: Record<string, string> = { bulk_cut: '散剪', full_roll: '整卷', per_meter: '按米', per_piece: '按件' }
-                    const parts: string[] = []
-                    if (pi?.sellingMethod) parts.push(sm[pi.sellingMethod] || pi.sellingMethod)
-                    if (pi?.doorWidth) parts.push(`门幅${pi.doorWidth}`)
-                    return parts.join(' / ') || '-'
-                  })()}
-                  {/* 整卷售卖（issue #5846）：订单行显示「整卷 N + 散剪 M 米」——
-                      渲染实现与明细组件共用一份（`RollAllocationNote`），负差额在这里也看得见。
-                      `roll_count` / `roll_length_m` 任一为空 ⇒ 整块不出现（不编数字）。 */}
-                  <RollAllocationNote item={row} withPrefix={false} />
-                  {/* 工艺规格（issue #4355 / 设计文档 §4.9 ②）：直读 processing_info，缺值行已丢弃 */}
-                  <CraftSpecList source={row.processingInfo} />
-                  {/* **部位备注**（issue #5685）：商家写的「这个数字怎么来的」（算料依据的人工说明）。
-                      真值 = `order_items.processing_info.remark`（顶层字符串）——**直读、不二次推导**。
-                      **缺值不渲染**：键缺席 / `null` / 空串 / 纯空白 ⇒ 该行不出现（不显示空行、
-                      不显示 `undefined`）。 */}
-                  {typeof (row.processingInfo as any)?.remark === 'string' &&
-                    (row.processingInfo as any).remark.trim() !== '' && (
-                      <div
-                        data-testid="order-item-remark"
-                        className="mt-1 flex flex-wrap justify-center gap-x-1.5 text-xs"
-                      >
-                        <span className="text-neutral-400">部位备注</span>
-                        <span className="text-neutral-700">
-                          {(row.processingInfo as any).remark}
-                        </span>
-                      </div>
-                    )}
-                  {/* **安装位置**（issue #7856）：真值 = 后端投影的 `item.installRoom`
-                      （= `processing_info.installRoom`，件级）。**缺值不渲染**：不显示 `-`、
-                      不显示空行 —— 与上面「部位备注」同一口径。 */}
-                  {typeof row.installRoom === 'string' && row.installRoom.trim() !== '' && (
-                    <div
-                      data-testid="order-item-install-room"
-                      className="mt-1 flex flex-wrap justify-center gap-x-1.5 text-xs"
-                    >
-                      <span className="text-neutral-400">安装位置</span>
-                      <span className="text-neutral-700">{row.installRoom}</span>
-                    </div>
+    <>
+      <div
+        className="flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-500"
+        data-testid="order-product-toolbar"
+      >
+        <span>共 {entries.length} 项</span>
+      </div>
+      <div
+        className="mt-2 grid grid-cols-1 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:items-start lg:gap-4"
+        data-testid="order-product-master-detail"
+      >
+        <div
+          className="contents lg:col-start-1 lg:row-start-1 lg:block"
+          data-testid="order-product-list"
+        >
+          {entries.map((entry, index) => {
+            const isActive = index === activeIndex
+            const color = orderItemSku(entry.row).color
+            return (
+              <div
+                key={entry.row.id || index}
+                data-testid={`order-product-row-${index}`}
+                style={{ order: index * 2 }}
+                className="mb-2 lg:mb-1.5"
+              >
+                <button
+                  type="button"
+                  aria-expanded={isActive}
+                  aria-controls={isActive ? detailId : undefined}
+                  onClick={() => setSelectedIndex(index)}
+                  className={cn(
+                    'flex w-full items-start justify-between gap-2 rounded-md border px-3 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                    isActive
+                      ? 'border-primary-400 bg-primary-50 ring-1 ring-primary-500/20'
+                      : 'border-neutral-200 bg-white hover:border-neutral-300 hover:bg-neutral-50',
                   )}
-                </Td>
-                <Td className="text-red-500 font-medium">
-                  {formatAmount(row.unitPrice)}
-                </Td>
-                <Td className="text-primary-600 font-medium">
-                  {row.quantity}
-                </Td>
-                <Td className="text-primary-600 font-medium">
-                  {formatAmount(getItemAmount(row))}
-                </Td>
-                {rowIdx === 0 && (
-                  <td
-                    rowSpan={group.rows.length}
-                    className="px-3 py-3 text-center align-top border-l border-neutral-100 text-primary-600 font-semibold"
-                  >
-                    {formatAmount(group.groupTotal)}
-                  </td>
-                )}
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
-    </div>
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span className="break-words text-sm font-medium text-neutral-900">
+                        {entry.row.productName}
+                      </span>
+                      {color && <span className="text-xs text-primary-600">{color}</span>}
+                      <span className="text-xs text-neutral-400">× {entry.row.quantity}</span>
+                    </div>
+                    <div className="mt-1 text-xs text-neutral-500 tabular-nums">
+                      {formatAmount(getItemAmount(entry.row))}
+                    </div>
+                  </div>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={cn(
+                      'mt-0.5 h-4 w-4 shrink-0 text-neutral-400 transition-transform',
+                      isActive && 'rotate-90 text-primary-600',
+                    )}
+                  />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+        <div
+          id={detailId}
+          data-testid="order-product-detail"
+          data-item-index={activeIndex}
+          role="region"
+          aria-label="商品明细"
+          style={{ order: activeIndex * 2 + 1 }}
+          className="min-w-0 rounded-md bg-neutral-50 p-3 text-sm lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto"
+        >
+          <ProductItemDetail group={active.group} item={active.row} />
+        </div>
+      </div>
+    </>
   )
+}
+
+/** 售卖方式展示名（与作业单区块 / OrderItemList 同一份词表） */
+const SELLING_METHOD_LABELS: Record<string, string> = {
+  bulk_cut: '散剪',
+  full_roll: '整卷',
+  per_meter: '按米',
+  per_piece: '按件',
 }
 
 /**
- * 表头 / 数据格（issue #7590）：**整表一律居中**。
- *
- * 改前对齐是**逐列参数**（商品/货号/颜色/规格 左、数量 中、单价/金额/商品合计 右）⇒ 同一张表
- * 三种对齐并存。用户裁定「都设计成居中」⇒ 对齐收敛成**表级一条规则**：这两个组件只服务这一张
- * 订单商品表（非导出），要改对齐就改这里，调用点不再有可漂移的旋钮。
+ * 单个商品行的完整明细（issue #10511）：品名/颜色、属性行、工艺规格多列网格、
+ * 部位备注、安装位置、价格信息。缺值不渲染（与作业单区块同一口径）。
  */
-function Th({ children, className }: { children: React.ReactNode; className?: string }) {
+function ProductItemDetail({ group, item }: { group: ProductGroup; item: OrderItem }) {
+  const sku = orderItemSku(item)
+  const info = (item.processingInfo ?? {}) as Record<string, unknown>
+  // 售卖方式：订单行字段优先，历史单回落到 processingInfo.sellingMethod（与 OrderItemList 同口径）
+  const rawSellingMethod =
+    typeof item.sellingMethod === 'string' && item.sellingMethod !== ''
+      ? item.sellingMethod
+      : typeof info.sellingMethod === 'string'
+        ? info.sellingMethod
+        : undefined
+  const sellingMethod = rawSellingMethod
+    ? SELLING_METHOD_LABELS[rawSellingMethod] || rawSellingMethod
+    : ''
+  const attrParts = [
+    sku.code ? `货号 ${sku.code}` : '',
+    sellingMethod ? `方式 ${sellingMethod}` : '',
+    sku.doorWidth ? `门幅 ${sku.doorWidth}` : '',
+    item.width ? `宽 ${item.width}m` : '',
+    item.height ? `高 ${item.height}m` : '',
+    item.quantity != null ? `数量 ${item.quantity}` : '',
+  ].filter(Boolean)
+  const remark = typeof info.remark === 'string' && info.remark.trim() !== '' ? info.remark : ''
+  const installRoom =
+    typeof item.installRoom === 'string' && item.installRoom.trim() !== '' ? item.installRoom : ''
   return (
-    <th
-      className={cn(
-        'px-3 py-2.5 text-xs font-semibold text-neutral-600 whitespace-nowrap text-center',
-        className
+    <>
+      <div className="font-medium text-neutral-900">
+        {item.productName}
+        {sku.color && <span className="ml-2 text-primary-600">{sku.color}</span>}
+      </div>
+      {attrParts.length > 0 && (
+        <div className="mt-1 text-xs text-neutral-500" data-testid="order-item-attrs">
+          {attrParts.join(' · ')}
+        </div>
       )}
-    >
-      {children}
-    </th>
+      {/* 整卷售卖（issue #5846）：与明细组件共用同一份渲染（含负差额告警） */}
+      <RollAllocationNote item={item} withPrefix={false} />
+      {/* 工艺规格（issue #4355 / 设计文档 §4.9 ②）：直读 processing_info，缺值行已丢弃；
+          门幅只在属性行出现一次（#6893） */}
+      <CraftFieldGrid rows={sku.specRows} testId="order-craft-spec" />
+      {/* **部位备注**（issue #5685）：真值 = `processing_info.remark`，缺值不渲染 */}
+      {remark && (
+        <div data-testid="order-item-remark" className="mt-1 flex flex-wrap gap-x-1.5 text-xs">
+          <span className="text-neutral-400">部位备注</span>
+          <span className="text-neutral-700">{remark}</span>
+        </div>
+      )}
+      {/* **安装位置**（issue #7856）：真值 = 后端投影的 `item.installRoom`，缺值不渲染 */}
+      {installRoom && (
+        <div
+          data-testid="order-item-install-room"
+          className="mt-1 flex flex-wrap gap-x-1.5 text-xs"
+        >
+          <span className="text-neutral-400">安装位置</span>
+          <span className="text-neutral-700">{installRoom}</span>
+        </div>
+      )}
+      <dl
+        className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4"
+        data-testid="order-item-pricing"
+      >
+        <div>
+          <dt className="text-neutral-400">单价</dt>
+          <dd className="font-medium text-red-500 tabular-nums">{formatAmount(item.unitPrice)}</dd>
+        </div>
+        <div>
+          <dt className="text-neutral-400">数量</dt>
+          <dd className="font-medium text-primary-600 tabular-nums">{item.quantity}</dd>
+        </div>
+        <div>
+          <dt className="text-neutral-400">金额</dt>
+          <dd className="font-medium text-primary-600 tabular-nums">
+            {formatAmount(getItemAmount(item))}
+          </dd>
+        </div>
+        {/* 同一商品多行时，商品合计 ≠ 行金额 ⇒ 单独列出；单行时与金额相同，不重复印（§31 P2） */}
+        {group.rows.length > 1 && (
+          <div>
+            <dt className="text-neutral-400">商品合计</dt>
+            <dd className="font-semibold text-primary-600 tabular-nums">
+              {formatAmount(group.groupTotal)}
+            </dd>
+          </div>
+        )}
+      </dl>
+    </>
   )
-}
-
-function Td({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <td className={cn('px-3 py-3 text-neutral-700 text-center', className)}>{children}</td>
 }

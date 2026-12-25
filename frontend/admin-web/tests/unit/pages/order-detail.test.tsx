@@ -357,29 +357,92 @@ describe('OrderDetailPage', () => {
     })
   })
 
-  // ===== 商品信息表：整表统一居中（issue #7590）=====
-  // 改前实测（2026-10-24 用户截图）：商品/商品货号/颜色/规格尺寸 左对齐、数量 居中、
-  // 单价/金额/商品合计 右对齐 ⇒ **同一张表三种对齐并存**，列与列之间没有稳定参照边。
-  // 用户裁定「要不都设计成居中」⇒ 判据 = 表内**每一个** th / td 都带 `text-center`，
-  // 且**不带** `text-left` / `text-right`（后者会按 CSS 顺序覆盖居中 ⇒「看着居中、其实逐格漂移」）。
-  it('商品信息表：每个表头与数据格都居中（issue #7590）', async () => {
+  // ===== 商品明细与作业单区块一致：宽屏主从 + 单份明细（issue #10511）=====
+  // 用户 2026-12-25 口径：「订单详情里面的商品明细能不能和作业单区块的设计保持一致」。
+  // 作业单区块（#10302）已是「左摘要列表 / 右选中明细 + 工艺规格多列网格」⇒ 商品明细同版式。
+  it('商品明细多商品：宽屏主从（左摘要列表 / 右选中明细）+ 单份明细 DOM + 点击切换', async () => {
+    mockGetOrder.mockResolvedValue({
+      data: {
+        data: {
+          ...mockOrder,
+          items: [
+            {
+              ...mockOrder.items[0],
+              id: 'i1',
+              productName: '甲布',
+              quantity: 2,
+              unitPrice: 100,
+              amount: 200,
+              subtotal: 200,
+            },
+            {
+              ...mockOrder.items[0],
+              id: 'i2',
+              productName: '乙布',
+              quantity: 3,
+              unitPrice: 50,
+              amount: 150,
+              subtotal: 150,
+              processingInfo: { colorName: '米白', craft: '韩褶' },
+            },
+          ],
+        },
+      },
+    })
     render(<OrderDetailPage />)
-    const header = await screen.findByRole('columnheader', { name: '商品合计' })
-    const table = header.closest('table')!
-    // 存在性断言要**触业务对象**（弱断言 `not.toBeNull` 会被 QA Growth Gate 判红）：
-    // 找不到表时 `tagName` 为 undefined ⇒ 这里同样红，且给出的是「扫的是不是 table」这个事实
-    expect(table.tagName, '找不到「商品信息」表 ⇒ 判据在扫空气').toBe('TABLE')
-    const cells = Array.from(table.querySelectorAll('th, td'))
-    expect(cells.length, '表内单元格不足 8 个 ⇒ 判据在扫空气').toBeGreaterThanOrEqual(8)
-    const label = (c: Element) => `${c.tagName}「${(c.textContent || '').trim().slice(0, 10)}」`
-    expect(
-      cells.filter((c) => !c.className.split(/\s+/).includes('text-center')).map(label),
-      '这些单元格没有居中（整表统一居中，见 issue #7590）'
-    ).toEqual([])
-    expect(
-      cells.filter((c) => /\btext-(left|right)\b/.test(c.className)).map(label),
-      '这些单元格同时带了 text-left / text-right ⇒ 会覆盖居中'
-    ).toEqual([])
+    const list = await screen.findByTestId('order-product-list')
+    const detail = screen.getByTestId('order-product-detail')
+    // 明细 DOM 始终只有当前选中项一份
+    expect(screen.getAllByTestId('order-product-detail')).toHaveLength(1)
+    expect(detail).toHaveAttribute('data-item-index', '0')
+    expect(within(detail).getByText('甲布')).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: /甲布/ })).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: /乙布/ })).toBeInTheDocument()
+    // 宽屏主从网格；窄屏列表 display:contents（明细按 order 插到选中行之后）
+    expect(screen.getByTestId('order-product-master-detail').className).toContain('lg:grid-cols-')
+    expect(list.className).toContain('contents')
+    expect(list.className).toContain('lg:block')
+    expect(detail.className).toContain('lg:sticky')
+    expect(detail.className).toContain('lg:col-start-2')
+    expect(screen.getByTestId('order-product-row-0').style.order).toBe('0')
+    expect(screen.getByTestId('order-product-row-1').style.order).toBe('2')
+    expect(detail.style.order).toBe('1')
+
+    await userEvent.click(within(list).getByRole('button', { name: /乙布/ }))
+    const switched = screen.getByTestId('order-product-detail')
+    expect(switched).toHaveAttribute('data-item-index', '1')
+    expect(within(switched).getByText('乙布')).toBeInTheDocument()
+    expect(switched.style.order).toBe('3')
+    // 工艺规格走与作业单同一份多列网格（长字段跨满行由共享组件保证）
+    const spec = within(switched).getByTestId('order-craft-spec')
+    expect(spec.querySelector('dl')?.className).toContain('auto-fill')
+  })
+
+  it('商品明细单商品：直接一张完整明细卡（无主从列表），价格信息可见', async () => {
+    render(<OrderDetailPage />)
+    const detail = await screen.findByTestId('order-product-detail')
+    expect(screen.queryByTestId('order-product-list')).toBeNull()
+    expect(within(detail).getByText('测试窗帘布')).toBeInTheDocument()
+    const pricing = within(detail).getByTestId('order-item-pricing')
+    expect(pricing).toHaveTextContent('单价')
+    expect(pricing).toHaveTextContent('¥99.50')
+    expect(pricing).toHaveTextContent('¥1,990.00')
+  })
+
+  it('商品明细显示宽×高尺寸（旧表格缺失，issue #10511 用户追加）', async () => {
+    mockGetOrder.mockResolvedValue({
+      data: {
+        data: {
+          ...mockOrder,
+          items: [{ ...mockOrder.items[0], width: 2.8, height: 2.6 }],
+        },
+      },
+    })
+    render(<OrderDetailPage />)
+    const detail = await screen.findByTestId('order-product-detail')
+    const attrs = within(detail).getByTestId('order-item-attrs')
+    expect(attrs).toHaveTextContent('宽 2.8m')
+    expect(attrs).toHaveTextContent('高 2.6m')
   })
 
   it('should show empty state when order not found', async () => {

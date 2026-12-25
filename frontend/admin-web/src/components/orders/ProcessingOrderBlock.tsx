@@ -12,6 +12,8 @@ import { craftSpecLine } from '@/lib/craft-display'
 // 数量 + 单位的**唯一**取值口（issue #6901：屏幕块与「复制全部」文本共用，不各拼一份 ——
 // 订单行自己的 `unit` 键 DTO 未下发 ⇒ 由调用方补加工单**快照行**的单位）
 import { craftRowsWithoutDoorWidth, quantityWithUnit } from '@/lib/order-item-sku'
+// 工艺规格多列网格（issue #10511）：与订单详情「商品明细」共用同一份渲染
+import CraftFieldGrid from './CraftFieldGrid'
 // 工序清单的索引 / 状态文案（issue #6901）：唯一实现 = `lib/operation-list.ts`
 // （🔴 纸面自 issue #7274 起**不印工序** ⇒ 屏幕块直接走这一份，不再经 `./ProcessingDoc` 转出）；
 // 显示名一律走仓内**唯一**口径 `lib/operation-display.ts`（issue #4621）
@@ -194,9 +196,6 @@ function toPlainText(po: ProcessingOrder, operations?: ProductionPosition[] | nu
   return lines.join('\n')
 }
 
-/** 长字段在工艺规格网格里跨满行（算料公式 / 特殊选项会写满整行，挤在半列里会断成多行） */
-const FULL_WIDTH_SPEC_LABELS = new Set(['算料公式', '特殊选项'])
-
 /**
  * 一个商品的完整明细（工艺规格 / 加工项 / 工序 / 备注）—— issue #10302。
  *
@@ -237,26 +236,9 @@ function ProcessingItemDetail({
           ）
         </div>
       )}
-      {/* 工艺规格：无任何工艺键（存量单）时整块不出现；一行多项（issue #10302） */}
-      {specRows.length > 0 && (
-        <div className="mt-2" data-testid="po-item-craft-spec">
-          <div className="text-xs font-medium text-neutral-600">工艺规格</div>
-          <dl className="mt-1 grid gap-x-4 gap-y-1 [grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr))]">
-            {specRows.map((row) => (
-              <div
-                key={row.label}
-                className={cn(
-                  'flex flex-wrap gap-x-2 text-xs',
-                  FULL_WIDTH_SPEC_LABELS.has(row.label) && 'col-span-full',
-                )}
-              >
-                <dt className="shrink-0 text-neutral-400">{row.label}</dt>
-                <dd className="min-w-0 break-words text-neutral-700">{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
+      {/* 工艺规格：无任何工艺键（存量单）时整块不出现；一行多项（issue #10302）；
+          网格实现与订单详情「商品明细」共用（issue #10511） */}
+      <CraftFieldGrid rows={specRows} testId="po-item-craft-spec" />
       {(item.processingItems ?? []).length > 0 && (
         <ul className="mt-1.5 flex flex-wrap gap-1.5 text-xs text-amber-700">
           {(item.processingItems ?? []).map((p, pi) => (
