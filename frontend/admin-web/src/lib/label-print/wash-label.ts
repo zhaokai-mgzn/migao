@@ -370,7 +370,7 @@ export function layoutWashLabel(
   const textGap = gap
   // 下净空同理按张取（专属唛 8mm / 常规唛 15mm）：二维码不许贴底部虚线，纸短了净空跟着收
   const bottomClearance = Math.round(mm(optionPaper ? LABEL_OPTION_BOTTOM_CLEARANCE_MM : LABEL_BOTTOM_CLEARANCE_MM))
-  /** 二维码**最低**允许的下沿（距纸底 15mm：从纸边起算，与系统打印的 `padding-bottom: 15mm` 同口径） */
+  /** 二维码**最低**允许的下沿（距纸底 25mm：从纸边起算，与系统打印的 `padding-bottom: 25mm` 同口径） */
   const footerBottomMax = heightPx - bottomClearance
   const footerTopMax = footerBottomMax - footerSize
   const footerX = Math.round((widthPx - footerSize) / 2)

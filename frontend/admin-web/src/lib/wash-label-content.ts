@@ -631,7 +631,7 @@ export const WASH_LABEL_REGULAR_MEDIA: PrintMediaId = 'label-50x140'
  *
  * 2026-12-22（issue #10437）：补充客户 / 套序 / 安装小区 / 安装位置 / 货号 / 颜色后
  * 共 10 行 + 二维码 ⇒ 50×80 装不下（内容 81.44mm > 可用 64mm）⇒ 纸长回到 **110mm**
- * （留白仍 8/8，可用 94mm）；常规唛仍是 140mm。两种纸长 = 两种标签纸。
+ * （#10437 留白 8/8、可用 94mm；#10534 后为 50×120、留白 8/18、可用 94mm）；常规唛 #10534 后为 50×150。两种纸长 = 两种标签纸。
  */
 export const WASH_LABEL_OPTION_MEDIA: PrintMediaId = 'label-50x110-option'
 

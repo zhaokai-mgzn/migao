@@ -68,7 +68,7 @@
 /** 纸面行的类型（引真值模块的类型，避免本文件另立一套键名） */
 import type { WashLabelRowKey } from '@/lib/wash-label-content'
 
-/** 标签本体**左 / 右**内边距（mm）—— 与 `.task-card-label { padding: 15mm 1.2mm 15mm }` 的左右值同一口径；
+/** 标签本体**左 / 右**内边距（mm）—— 与 `.task-card-label { padding: 15mm 1.2mm 25mm }` 的左右值同一口径；
  *  上沿是「顶部留白」（见 `WASH_LABEL_TOP_BLANK_MM`）、下沿是「底部净空」（见 `WASH_LABEL_BOTTOM_CLEARANCE_MM`） */
 export const WASH_LABEL_PADDING_MM = 1.2
 /**
@@ -82,7 +82,7 @@ export const WASH_LABEL_PADDING_MM = 1.2
  */
 export const WASH_LABEL_TOP_BLANK_MM = 15
 /**
- * **专属唛的顶部留白**（mm，issue #8163）—— 顶部 8mm，底部 18mm（#10534 后）。
+ * **专属唛的顶部留白**（mm，issue #8163）—— **8mm**（#10534 后底部单独由 `WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM` = 18mm 管）。
  *
  * 为什么不是 15：那两个 15mm 是 140mm 纸的口径（2026-10-28「多的30要添加到顶部和底部虚线下处各15」）；#10534 只动底部 +10mm；
  * 50×80 时若仍按 15/15，可用只剩 50mm < 内容 58.15mm ⇒ **必然静默裁行**。
@@ -111,8 +111,8 @@ export const WASH_LABEL_COMPANY_SUBTITLE_FONT_PT = 10
  *
  * 只影响专属唛：常规唛仍是 {@link WASH_LABEL_COMPANY_SUBTITLE_FONT_PT}（10pt / 常规字重）。
  *
- * 垂直预算（专属唛 = 50×110 短纸 / 10 行，issue #10437）：抬头块 = 14pt（5.93mm）+ **16pt（6.77mm）= 12.7mm**
- * （行高 1.2）；整张 ≈ 8（上留白）+ 12.7 + 0.5 + 10 × 4.6567 + 0.5 + 21.17 + 8（下净空）
+ * 垂直预算（专属唛 = 50×120 短纸 / 10 行，issue #10437 + #10534）：抬头块 = 14pt（5.93mm）+ **16pt（6.77mm）= 12.7mm**
+ * （行高 1.2）；整张 ≈ 8（上留白）+ 12.7 + 0.5 + 10 × 4.6567 + 0.5 + 21.17 + 18（下净空）
  * = **107.44mm ≤ 120mm**（可用 94mm、余 12.56mm ≈ 2.7 行 ⇒ 工艺折 1 行 = 86.10mm 仍装得下）。
  */
 export const WASH_LABEL_OPTION_SUBTITLE_FONT_PT = 16
@@ -149,14 +149,14 @@ export const WASH_LABEL_EMPHASIS_ROW_KEYS: readonly WashLabelRowKey[] = ['craft'
  * 纸面下沿（底部虚线）之上必须留出的空白（mm）—— 二维码不得贴虚线
  * （用户 2026-10-26「要离底部虚线留空」；2026-10-27 再次逐字「二维码不能直接沉底，务必和底部留点距离」；
  * 2026-10-28 定值 **6mm → 15mm**；2026-12-25（issue #10534）底部额外 +1cm → **25mm**。
- * 🔴 **从纸边起算**：系统打印 = `.task-card-label` 的 `padding-bottom: 15mm`；
+ * 🔴 **从纸边起算**：系统打印 = `.task-card-label` 的 `padding-bottom: 25mm`；
  * 画布通道 = `wash-label.ts` 的 `footerBottomMax = heightPx - 本值`（两条通道同一数值，改一处另一处会红）。
  */
 export const WASH_LABEL_BOTTOM_CLEARANCE_MM = 25
 /**
  * **专属唛的下净空**（mm，issue #8163）：二维码下沿距纸边（底部虚线）必须留出的空白 ——
  * 2026-12-25（issue #10534）在 8mm 基础上额外 +1cm → **18mm**（顶部仍 8mm）。
- * 🔴 系统打印 = `.task-card-label--option` 的 `padding-bottom: 8mm`；画布通道按 `input.media` 取。
- * ⛔ **不要**拿它去改常规唛的 `padding-bottom: 15mm`。
+ * 🔴 系统打印 = `.task-card-label--option` 的 `padding-bottom: 18mm`；画布通道按 `input.media` 取。
+ * ⛔ **不要**拿它去改常规唛的 `padding-bottom: 25mm`。
  */
 export const WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM = 18

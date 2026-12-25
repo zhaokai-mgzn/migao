@@ -115,17 +115,11 @@ describe('水洗唛版面度量：TS 单一真值 ⇄ 组件 CSS（改一处不�
     expect(printDotGeometry('label-50x110-option').heightPx).toBe(960)
   })
 
-  it('🔴 所有水洗唛底部额外增加 1cm（issue #10534）：常规 50×150 / 底 25mm，专属 50×120 / 底 18mm', () => {
-    expect(printPageBoxMm('label-50x140')).toEqual({ widthMm: 50, heightMm: 150 })
-    expect(printPageBoxMm('label-50x110-option')).toEqual({ widthMm: 50, heightMm: 120 })
+  it('🔴 所有水洗唛底部额外增加 1cm（issue #10534）：常规底 25mm，专属底 18mm', () => {
+    // 纸长 / @page / 点阵高度由 print-media / wash-label / render 的用例各自钉住；
+    // 本条只钉本次需求的「底部 +1cm」这一条，避免把同一读数抄第二份。
     expect(WASH_LABEL_BOTTOM_CLEARANCE_MM).toBe(25)
     expect(WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM).toBe(18)
-    expect(printPageRule('label-50x140')).toBe('@page { size: 50mm 150mm; margin: 0; }')
-    expect(printNamedPageRule('wash-label-option', 'label-50x110-option')).toBe(
-      '@page wash-label-option { size: 50mm 120mm; margin: 0; }',
-    )
-    expect(printDotGeometry('label-50x140').heightPx).toBe(1200)
-    expect(printDotGeometry('label-50x110-option').heightPx).toBe(960)
   })
 
   it('🔴 加工项 = **加黑加粗**（两条通道同读一份常量；一方加粗一方不加 ⇒ 红；issue #7987）', () => {

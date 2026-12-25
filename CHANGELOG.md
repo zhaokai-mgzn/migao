@@ -4,7 +4,7 @@
 
 - 按用户裁定（纸长同时 +10mm）：常规水洗唛 50×140mm → **50×150mm**（顶部 15mm 不变，底部净空 15→25mm）；专属唛（余料带回/绑带）50×110mm → **50×120mm**（顶部 8mm 不变，底部净空 8→18mm）。内容、字号、行数不变。
 - 系统打印 @page / 容器高度、直连画布 `dotGeometry`、打印预览纸框统一取新纸长；介质历史 id `label-50x140` / `label-50x110-option` 保留兼容既有打印任务。
-- 判据：`wash-label-metrics.test.ts`（新增底部 1cm 断言）、`wash-label.test.ts`、`render.test.ts`、`print-media.test.ts`、`TaskCardPrint.test.tsx`、`PrintDocPreview.test.tsx`；几何守卫与介质矩阵守卫。
+- 判据：`wash-label-metrics.test.ts`（新增底部 1cm 断言）、`wash-label.test.ts`、`render.test.ts`、`print-media.test.ts`、`TaskCardPrint.test.tsx`、`PrintDocPreview.test.tsx`；几何守卫与介质矩阵守卫复算通过。
 
 ### 绑带默认种子收敛回布/纱族（2026-12-25，issue #10532）
 

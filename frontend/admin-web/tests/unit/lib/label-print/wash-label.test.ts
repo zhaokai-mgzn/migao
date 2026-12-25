@@ -1,7 +1,8 @@
 // case_ids: PP-011
 // @vitest-environment jsdom
 //
-// PP-011（issue #6439 建版式 → #6656 与系统打印同一份纸面 → **2026-10-28（#7979）固定纸型 50×150 / 上下各留白 15mm**）：
+// PP-011（issue #6439 建版式 → #6656 与系统打印同一份纸面 → #7979（2026-10-28）纸型 50×140 / 上下各 15mm
+// → #10534（2026-12-25）纸型 50×150 / 上 15 下 25）：
 // 免驱动直连通道的**位图版式**（`frontend/admin-web/src/lib/label-print/wash-label.ts`）。
 //
 // 用户 2026-10-26 逐字（issue #7816）：「水洗唛长度不足，设置为打印50*150」「字体还是太小，可以再大一点」
@@ -14,7 +15,7 @@
 // 逐条判据（都能判红）：
 // ① **几何由机器自报值 + 介质矩阵推出**：`printerDPI` / `printerWidth` 一变，`dpmm` 与画布尺寸跟着变
 //    —— **写死机型口径 ⇒ 必红**（「不做打印机定制功能」的落点：接别家机器不改码）；
-//    兜底值转发介质矩阵（纸宽 50mm × 纸长 **140mm** 固定）；
+//    兜底值转发介质矩阵（纸宽 50mm × 纸长 **150mm** 固定）；
 // ② **纸面内容 = 行清单**（折行只插入断点、**不增删字**）—— 版式自己编字段 ⇒ 必红；
 //    **issue #7833 起正文不设行数预算**（`WashLabelRow` 无 `maxLines`）：末行**不再**以省略号收尾；
 // ③ **二维码在底部居中**，无码 ⇒ 虚线占位框（不画假码）；**不再有**加工单号 / 扫码报工 / 人可读短码；
@@ -196,7 +197,7 @@ describe('layoutWashLabel — 版式是纯函数（#6439 → #6656 → #7816）'
     const lastLine = layout.lines[layout.lines.length - 1]
     expect(qr.y).toBe(lastLine.y + lineStep + Math.round(WASH_LABEL_BLOCK_GAP_MM * geo.dpmm))
     // 离纸的下沿（底部虚线）至少留 WASH_LABEL_BOTTOM_CLEARANCE_MM（**从纸边起算**，与系统打印
-    // 的 `padding-bottom: 15mm` 同口径；改回「贴底」或旧值 6mm ⇒ 必红）
+    // 的 `padding-bottom: 25mm` 同口径；改回「贴底」或旧值 6mm ⇒ 必红）
     expect(qr.y + qr.size).toBeLessThanOrEqual(
       geo.heightPx - Math.round(WASH_LABEL_BOTTOM_CLEARANCE_MM * geo.dpmm),
     )
@@ -295,12 +296,19 @@ describe('🔴 专属唛短纸（issue #8107 → #10437）：纸高按 `input.me
     expect(Math.abs(option.geometry.heightPx - printDotGeometry('label-50x110-option').heightPx)).toBeLessThanOrEqual(1)
     // 🔴 留白**按张取**（issue #8163）：专属唛 8/18、常规唛 15/25 —— 同一份代码里两向都钉住
     expect(option.topBlank).toBe(Math.round(WASH_LABEL_OPTION_TOP_BLANK_MM * geo.dpmm))
-    // 常规唛（缺省 media）仍是 150mm 那张、留白仍是 15/15 —— 专属唛改版不许波及常规唛（负控）
+    // 常规唛（缺省 media）仍是 150mm 那张、留白仍是 15/25 —— 专属唛改版不许波及常规唛（负控）
     const regular = layoutWashLabel(input(), geo, measure)
     expect(regular.geometry.heightPx).toBe(Math.round(printPageBoxMm('label-50x140').heightMm * geo.dpmm))
     expect(regular.geometry.heightPx).toBeGreaterThan(option.geometry.heightPx)
     expect(regular.topBlank).toBe(Math.round(WASH_LABEL_TOP_BLANK_MM * geo.dpmm))
     expect(option.topBlank).toBeLessThan(regular.topBlank)
+    // 底部净空按张钉住：专属 18mm / 常规 25mm（#10534 的 +1cm 不只是纸高）
+    expect(option.qr!.y + option.qr!.size).toBeLessThanOrEqual(
+      option.geometry.heightPx - Math.round(WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM * geo.dpmm),
+    )
+    expect(regular.qr!.y + regular.qr!.size).toBeLessThanOrEqual(
+      regular.geometry.heightPx - Math.round(WASH_LABEL_BOTTOM_CLEARANCE_MM * geo.dpmm),
+    )
     // 纸高**只由 input.media 决定**：传进来的 geometry.heightPx 说 100mm 也没用（不再读常量/入参）
     const forced = layoutWashLabel(input({ media: 'label-50x110-option' }), { ...geo, heightPx: 99999 }, measure)
     expect(forced.geometry.heightPx).toBe(option.geometry.heightPx)

@@ -105,7 +105,7 @@ describe('打印介质矩阵（issue #5651）', () => {
     expect(option.note).toContain('94mm')
     expect(option.note).toContain('8mm')
     // 留白为什么是 8/18：原来的上下各 15mm 是 140mm 纸的口径 —— note 写明了，否则下一个人只会看到「怎么变 8 了」
-    expect(option.note).toContain('150mm 纸')
+    expect(option.note).toContain('140mm 纸')
     // 过期读数不得残留
     expect(option.note).not.toContain('11.01mm')
     expect(option.note).not.toContain('56.46mm')
@@ -128,7 +128,7 @@ describe('打印介质矩阵（issue #5651）', () => {
     // 🔴 退场即红：旧介质不得残留在矩阵里（否则「只登记在用介质」这条就形同虚设）
     // @ts-expect-error 故意传已退场的 id
     expect(() => printMediaSpec('label-50x100')).toThrow(/未知打印介质/)
-    // @ts-expect-error 故意传已退场的 id（#10437 由 50×80 回到 50×120）
+    // @ts-expect-error 故意传已退场的 id（#10437 由 50×80 回到 50×110；#10534 现为 50×120）
     expect(() => printMediaSpec('label-50x80-option')).toThrow(/未知打印介质/)
     // 入库标签 50×80（issue #7820，2026-10-26 用户裁定改尺寸 / 去品名 / 加入库日期 / 码到底部）：
     // 纸型 + 点阵口径同源在矩阵里，**待实测**（真机参数未核实）

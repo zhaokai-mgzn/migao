@@ -481,7 +481,7 @@ export default function TaskCardPrint({
                 🔴 2026-10-28 用户逐字「二维码紧挨文字排版，当前留白太多，这样尺寸就能缩小到50*140」
                 ⇒ `mt` 由「2 行正文（9.31mm）」收到**一个块间距** 0.5mm（与位图通道同一个
                 `WASH_LABEL_BLOCK_GAP_MM`）；码 80 CSS px（21.17mm），不画短码/说明字。
-                🔴 下沿仍由容器 `padding-bottom: 15mm` 兜住（与位图通道
+                🔴 下沿仍由容器 `padding-bottom: 25mm` 兜住（与位图通道
                 `WASH_LABEL_BOTTOM_CLEARANCE_MM` 同值）—— 减掉那 9mm 只让纸变短，不让码贴虚线。 */}
             <div className="mt-[0.5mm] flex shrink-0 items-center justify-center">
               {sheet.qrValue ? (
