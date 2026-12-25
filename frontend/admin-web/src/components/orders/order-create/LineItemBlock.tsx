@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react'
 import { FONT_PX_10, FONT_PX_11 } from '@/lib/design-tokens'
 import Link from 'next/link'
-import { Check, ChevronDown, ChevronRight, Pencil, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Pencil, RotateCcw, X } from 'lucide-react'
 import { RECOGNIZE_SOURCE_TAG } from '@/lib/image-recognize'
 import { type FeePreviewRow } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -517,9 +517,13 @@ export function LineItemBlock({
    * 只有「额外用料」可手改；总用料在存在额外项时只读，避免操作员直接改总数把拆分改坏。
    */
   const extraEntries = extraMaterialEntries(line.calc, line)
-  const hasExtraMaterial = extraEntries.length > 0
-  const extraMeters = extraEntries.reduce((sum, entry) => sum + entry.effectiveMeters, 0)
-  const baseMeters = extraEntries[0]?.baseMeters ?? null
+  // 「命中才出现」：自动值 > 0 才展示；手改成 0 也是有意覆盖，保留展示与恢复入口。
+  const visibleExtraEntries = extraEntries.filter(
+    (entry) => entry.autoMeters > 0 || entry.overrideMeters !== null
+  )
+  const hasExtraMaterial = visibleExtraEntries.length > 0
+  const extraMeters = visibleExtraEntries.reduce((sum, entry) => sum + entry.effectiveMeters, 0)
+  const baseMeters = visibleExtraEntries[0]?.baseMeters ?? null
   /**
    * **收起态摆出来的「当前工艺参数」读数**（issue #6399，2026-10-06 用户逐字「订单详情中，
    * 这里折叠的部分得把折叠的内容展示出来，不然用户不知道选择了什么，而且得**高亮展示**」）。
@@ -1012,55 +1016,77 @@ export function LineItemBlock({
                   />
                   {errQty && <p className="mt-1 text-sm text-red-600">{errQty}</p>}
                   {hasExtraMaterial && baseMeters !== null && (
-                    <p
-                      data-testid="meters-derived-hint"
-                      className="mt-1 text-xs text-neutral-500"
-                    >
-                      总用料 = 基础 {String(Number(baseMeters.toFixed(3)))} 米 + 额外{' '}
-                      {String(Number(extraMeters.toFixed(3)))} 米（总用料不可直接改）
-                    </p>
-                  )}
-                  {extraEntries.map((entry) => {
-                    const inputLabel =
-                      entry.kind === 'joinBand'
-                        ? '接高布带另加用料（米）'
-                        : `${entry.label}额外用料（米）`
-                    return (
-                      <div
-                        key={entry.kind}
-                        data-testid={`extra-material-input-${entry.kind}`}
-                        className="mt-2"
+                    <>
+                      <p
+                        data-testid="meters-derived-hint"
+                        className="mt-1 text-xs text-neutral-500"
                       >
-                        <Label>{inputLabel}</Label>
+                        总用料 = 基础 {String(Number(baseMeters.toFixed(3)))} 米 + 额外{' '}
+                        {String(Number(extraMeters.toFixed(3)))} 米（总用料不可直接改）
+                      </p>
+                      <div
+                        data-testid="extra-material-panel"
+                        className="mt-2 rounded border border-neutral-200 bg-neutral-50/60 px-3 py-2"
+                      >
                         <div className="flex items-center gap-2">
-                          <NumberInput
-                            value={entry.effectiveMeters}
-                            onChange={(next) =>
-                              onChangeExtraMaterial?.(entry.kind, next ?? 0)
-                            }
-                            decimals={3}
-                            min={0}
-                            aria-label={inputLabel}
-                            className="w-28 h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                          />
-                          {entry.overrideMeters !== null ? (
-                            <button
-                              type="button"
-                              onClick={() => onChangeExtraMaterial?.(entry.kind, null)}
-                              className="text-xs text-primary-600 underline underline-offset-2 hover:text-primary-700"
-                            >
-                              恢复自动（{String(Number(entry.autoMeters.toFixed(3)))} 米）
-                            </button>
-                          ) : (
-                            <span className="text-xs text-neutral-400">系统自动</span>
-                          )}
+                          <span className="text-xs font-medium text-neutral-600">额外用料</span>
+                          <span className="text-xs text-neutral-400">已计入总用料</span>
                         </div>
-                        {entry.supportsMode && (
-                          <p className="mt-1 text-xs text-neutral-400">0 = 余料；大于 0 = 加料</p>
-                        )}
+                        <div className="mt-1 divide-y divide-neutral-200/70">
+                          {visibleExtraEntries.map((entry) => {
+                            const inputLabel =
+                              entry.kind === 'joinBand'
+                                ? '接高布带另加用料（米）'
+                                : `${entry.label}额外用料（米）`
+                            return (
+                              <div
+                                key={entry.kind}
+                                data-testid={`extra-material-input-${entry.kind}`}
+                                className="flex flex-wrap items-center gap-2 py-1.5 first:pt-0 last:pb-0"
+                              >
+                                <span className="w-16 shrink-0 text-xs text-neutral-600">
+                                  {entry.label}
+                                </span>
+                                <NumberInput
+                                  value={entry.effectiveMeters}
+                                  onChange={(next) =>
+                                    onChangeExtraMaterial?.(entry.kind, next ?? 0)
+                                  }
+                                  decimals={3}
+                                  min={0}
+                                  aria-label={inputLabel}
+                                  className="h-8 w-20 rounded border border-neutral-300 bg-white px-2 text-right text-sm tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                                />
+                                <span className="text-xs text-neutral-400">米</span>
+                                {entry.supportsMode && (
+                                  <span
+                                    title="0 = 余料；大于 0 = 加料"
+                                    className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-xs text-neutral-500"
+                                  >
+                                    {entry.mode}
+                                  </span>
+                                )}
+                                {entry.overrideMeters !== null ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onChangeExtraMaterial?.(entry.kind, null)
+                                    }
+                                    className="ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
+                                  >
+                                    <RotateCcw className="h-3 w-3" />
+                                    恢复自动（{String(Number(entry.autoMeters.toFixed(3)))} 米）
+                                  </button>
+                                ) : (
+                                  <span className="ml-auto text-xs text-neutral-400">自动</span>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
                       </div>
-                    )
-                  })}
+                    </>
+                  )}
                   {/* 🔴 2026-09-30 第六批（用户逐字「= 加工费米数 这个直接移除」）：这行旁注**整条删除** ——
                       字段名「用料米数」本身已说明它就是加工费米数（`info.processingMeters = line.quantity`），
                       再写一行只是噪声。旧文留档（不再渲染）：把口径写在旁边 —— 商家一眼对得上加工费按哪个数算。 */}
