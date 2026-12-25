@@ -65,9 +65,7 @@ export function buildFabricExtraRows(items: ExtraItem[]): FabricExtraRow[] {
     const tieback = readTiebackSnapshot(info)
     const tiebackExtra = tieback?.extraMeters ?? 0
     if (tiebackExtra > 0) {
-      const style = tieback?.style ?? '绑带'
-      const mode = tieback?.materialMode
-      add('tieback', `绑带料（${style}${mode ? `-${mode}` : ''}）`, tiebackExtra)
+      add('tieback', `绑带料（加 ${formatExtra(tiebackExtra)} 米）`, tiebackExtra)
     }
   })
   return rows

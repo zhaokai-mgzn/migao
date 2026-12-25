@@ -86,7 +86,12 @@ export function extraMaterialOverrideOf(
 }
 
 /** 基础 T：接高布带 base 优先，其次绑带快照 base，最后才是算料米数。 */
-export function extraMaterialBaseOf(calc: TiebackCalcResult | null): number | null {
+export function extraMaterialBaseOf(
+  calc: TiebackCalcResult | null,
+  baseOverride?: number | null,
+): number | null {
+  const override = finiteNumber(baseOverride)
+  if (override !== null && override > 0) return override
   if (!calc) return null
   const planBase = finiteNumber(calc.plan?.join_band_base_m)
   if (planBase !== null && planBase > 0) return planBase
@@ -159,11 +164,11 @@ function tiebackEntry(
 /** 当前行生效的全部额外用料条目（按注册顺序）。 */
 export function extraMaterialEntries(
   calc: TiebackCalcResult | null,
-  line: Pick<OrderLineItem, 'height' | 'craft' | 'extraMaterialOverrides'>,
+  line: Pick<OrderLineItem, 'height' | 'craft' | 'extraMaterialOverrides' | 'baseMaterialOverride'>,
   config: TiebackAutoConfig | null = null,
 ): ExtraMaterialEntry[] {
   if (!calc) return []
-  const baseMeters = extraMaterialBaseOf(calc)
+  const baseMeters = extraMaterialBaseOf(calc, line.baseMaterialOverride)
   if (baseMeters === null || baseMeters <= 0) return []
   const entries: ExtraMaterialEntry[] = []
   const join = joinBandEntry(calc, line, baseMeters)
@@ -180,13 +185,13 @@ export function extraMaterialEntries(
  */
 export function applyExtraMaterialsToCalc(
   calc: TiebackCalcResult | null,
-  line: Pick<OrderLineItem, 'height' | 'craft' | 'extraMaterialOverrides'>,
+  line: Pick<OrderLineItem, 'height' | 'craft' | 'extraMaterialOverrides' | 'baseMaterialOverride'>,
   config: TiebackAutoConfig | null,
 ): TiebackCalcResult | null {
   if (!calc) return calc
   const entries = extraMaterialEntries(calc, line, config)
   const existingTieback = readTiebackSnapshot(calc)
-  const baseMeters = extraMaterialBaseOf(calc)
+  const baseMeters = extraMaterialBaseOf(calc, line.baseMaterialOverride)
 
   if (entries.length === 0) {
     if (!calc.tieback) return calc
@@ -220,6 +225,7 @@ export function applyExtraMaterialsToCalc(
             config?.autoMaterialMinHeight ?? existingTieback?.threshold ?? null,
           autoExtraMeters: tieback.autoMeters,
           extraOverridden: tieback.overrideMeters !== null,
+          baseOverridden: line.baseMaterialOverride != null,
         }
       : undefined
   const nextPlan = calc.plan

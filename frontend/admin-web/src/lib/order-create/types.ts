@@ -283,6 +283,11 @@ export interface OrderLineItem {
    * value = 手改米数（含 0）；缺键 / null = 跟随自动。总用料仍由 `基础 T + Σ 额外` 派生。
    */
   extraMaterialOverrides?: Record<string, number | null>
+  /**
+   * 操作员手改的**主布（基础）用料**（issue #10516）：有额外用料时「主布」可输入，
+   * 总用料 = 主布 + Σ 加工额外。缺失 / null = 跟随算料引擎的基础 T。
+   */
+  baseMaterialOverride?: number | null
   /** 最近一次算料试算结果（含**后端产出**的公式串）—— `null` = 还没算过 */
   calc: CraftCalcResult | null
   /** 试算失败原因（行内显式提示；**不退回任何估算值**） */

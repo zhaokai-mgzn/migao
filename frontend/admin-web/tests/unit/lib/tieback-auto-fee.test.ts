@@ -207,13 +207,21 @@ describe('绑带自动加工费 / 用料（issue #10507）', () => {
   it('快照可读，展示名带余料/加料后缀', () => {
     const item = {
       processingInfo: {
-        tieback: { style: '老式绑带', extraMeters: 0.2, materialMode: '余料' },
+        tieback: {
+          style: '老式绑带',
+          extraMeters: 0.2,
+          materialMode: '余料',
+          baseMeters: 14,
+          baseOverridden: true,
+        },
       },
     }
     expect(readTiebackSnapshot(item)).toMatchObject({
       style: '老式绑带',
       extraMeters: 0.2,
       materialMode: '余料',
+      baseMeters: 14,
+      baseOverridden: true,
     })
     expect(tiebackDisplayName('老式绑带', item)).toBe('老式绑带-余料')
     expect(tiebackDisplayName('加logo条', item)).toBe('加logo条')

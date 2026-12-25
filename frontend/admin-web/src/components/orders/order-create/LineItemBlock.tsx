@@ -131,6 +131,11 @@ export interface LineItemBlockProps {
    */
   onChangeExtraMaterial?: (kind: 'joinBand' | 'tieback', value: number | null) => void
   /**
+   * 操作员改「主布用料」（issue #10516）：有额外用料时主布可输入；总用料仍由
+   * 「主布 + Σ 加工」派生、不可直接改。`null` / 0 = 清掉主布手改。
+   */
+  onChangeBaseMaterial?: (value: number | null) => void
+  /**
    * **推荐组合的裁决**（2026-09-28）：`adopt` 采纳（把推荐项勾上）· `reject` 全不采纳（取消）。
    *
    * ⚠️ 必须是**一次整份写**的回调：逐项调 `onToggleProcessing` 会各写一次全量
@@ -176,6 +181,7 @@ export function LineItemBlock({
   onProcessingFeeOverrideChange,
   onChangeProcessingFeeManualRows,
   onChangeExtraMaterial,
+  onChangeBaseMaterial,
   onRecommendedDecision,
   onChangeRemark,
   onChangeInstallRoom,
@@ -995,97 +1001,104 @@ export function LineItemBlock({
                       常态**可编辑** —— 只读展示 + 点「改」那套已删除；算料结果照旧写回这个框，
                       商家要覆盖就**直接改**（一改 `metersSource` 即翻「人工指定」，留痕不变）。 */}
                   <Label required>用料米数</Label>
-                  {/* issue #5202：换成保留原始文本的数字框 —— 改前 `value={line.quantity || ''}`
-                      + `Number(raw)` 会把 `0` 渲染成空串（输入 "0" 当场清空 ⇒ 打不出 "0.5"）。 */}
-                  <NumberInput
-                    value={line.quantity}
-                    onChange={(next) => onChangeQty(next ?? 0)}
-                    decimals={3}
-                    placeholder="米"
-                    aria-label="用料米数"
-                    readOnly={hasExtraMaterial}
-                    title={
-                      hasExtraMaterial
-                        ? '总用料 = 基础 T + 额外用料；请改下方「额外用料」'
-                        : undefined
-                    }
-                    className={
-                      'w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15' +
-                      (hasExtraMaterial ? ' bg-neutral-50 text-neutral-500' : '')
-                    }
-                  />
-                  {errQty && <p className="mt-1 text-sm text-red-600">{errQty}</p>}
-                  {hasExtraMaterial && baseMeters !== null && (
-                    <>
-                      <p
-                        data-testid="meters-derived-hint"
-                        className="mt-1 text-xs text-neutral-500"
-                      >
-                        总用料 = 基础 {String(Number(baseMeters.toFixed(3)))} 米 + 额外{' '}
-                        {String(Number(extraMeters.toFixed(3)))} 米（总用料不可直接改）
-                      </p>
+                  {hasExtraMaterial && baseMeters !== null ? (
+                    <div
+                      data-testid="material-composite"
+                      className="flex flex-wrap items-center gap-1.5 rounded border border-neutral-300 bg-white px-2 py-1.5"
+                    >
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-neutral-500">主布</span>
+                        <NumberInput
+                          value={baseMeters}
+                          onChange={(next) => onChangeBaseMaterial?.(next ?? 0)}
+                          decimals={3}
+                          min={0}
+                          aria-label="主布用料（米）"
+                          data-testid="base-material-input"
+                          className="h-8 w-16 rounded border border-neutral-300 bg-white px-2 text-right text-sm tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                        />
+                        <span className="text-xs text-neutral-400">米</span>
+                      </div>
+                      <span className="h-4 w-px bg-neutral-200" />
                       <div
                         data-testid="extra-material-panel"
-                        className="mt-2 rounded border border-neutral-200 bg-neutral-50/60 px-3 py-2"
+                        className="flex flex-wrap items-center gap-1"
                       >
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-medium text-neutral-600">额外用料</span>
-                          <span className="text-xs text-neutral-400">已计入总用料</span>
-                        </div>
-                        <div className="mt-1 divide-y divide-neutral-200/70">
-                          {visibleExtraEntries.map((entry) => {
-                            const inputLabel =
-                              entry.kind === 'joinBand'
-                                ? '接高布带另加用料（米）'
-                                : `${entry.label}额外用料（米）`
-                            return (
-                              <div
-                                key={entry.kind}
-                                data-testid={`extra-material-input-${entry.kind}`}
-                                className="flex flex-wrap items-center gap-2 py-1.5 first:pt-0 last:pb-0"
-                              >
-                                <span className="w-16 shrink-0 text-xs text-neutral-600">
-                                  {entry.label}
-                                </span>
-                                <NumberInput
-                                  value={entry.effectiveMeters}
-                                  onChange={(next) =>
-                                    onChangeExtraMaterial?.(entry.kind, next ?? 0)
+                        <span className="text-xs text-neutral-500">加工</span>
+                        {visibleExtraEntries.map((entry) => {
+                          const inputLabel =
+                            entry.kind === 'joinBand'
+                              ? '接高布带另加用料（米）'
+                              : `${entry.label}额外用料（米）`
+                          return (
+                            <div
+                              key={entry.kind}
+                              data-testid={`extra-material-input-${entry.kind}`}
+                              className="flex items-center gap-1"
+                            >
+                              <span className="text-xs text-neutral-600">{entry.label}</span>
+                              <NumberInput
+                                value={entry.effectiveMeters}
+                                onChange={(next) =>
+                                  onChangeExtraMaterial?.(entry.kind, next ?? 0)
+                                }
+                                decimals={3}
+                                min={0}
+                                aria-label={inputLabel}
+                                className="h-8 w-16 rounded border border-neutral-300 bg-white px-2 text-right text-sm tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                              />
+                              <span className="text-xs text-neutral-400">米</span>
+                              {entry.overrideMeters !== null && (
+                                <button
+                                  type="button"
+                                  aria-label={`恢复系统值（${String(Number(entry.autoMeters.toFixed(3)))} 米）`}
+                                  title={`恢复系统值（${String(Number(entry.autoMeters.toFixed(3)))} 米）`}
+                                  onClick={() =>
+                                    onChangeExtraMaterial?.(entry.kind, null)
                                   }
-                                  decimals={3}
-                                  min={0}
-                                  aria-label={inputLabel}
-                                  className="h-8 w-20 rounded border border-neutral-300 bg-white px-2 text-right text-sm tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                                />
-                                <span className="text-xs text-neutral-400">米</span>
-                                {entry.supportsMode && (
-                                  <span
-                                    title="0 = 余料；大于 0 = 加料"
-                                    className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-xs text-neutral-500"
-                                  >
-                                    {entry.mode}
-                                  </span>
-                                )}
-                                {entry.overrideMeters !== null ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onChangeExtraMaterial?.(entry.kind, null)
-                                    }
-                                    className="ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
-                                  >
-                                    <RotateCcw className="h-3 w-3" />
-                                    恢复自动（{String(Number(entry.autoMeters.toFixed(3)))} 米）
-                                  </button>
-                                ) : (
-                                  <span className="ml-auto text-xs text-neutral-400">自动</span>
-                                )}
-                              </div>
-                            )
-                          })}
-                        </div>
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          )
+                        })}
                       </div>
-                    </>
+                      <span className="h-4 w-px bg-neutral-200" />
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-neutral-500">总</span>
+                        <NumberInput
+                          value={Number((baseMeters + extraMeters).toFixed(3))}
+                          onChange={() => undefined}
+                          readOnly
+                          aria-label="总用料"
+                          data-testid="material-total"
+                          title="总用料 = 主布 + 加工；不可直接修改"
+                          className="h-8 w-16 rounded border border-neutral-300 bg-neutral-50 px-2 text-right text-sm text-neutral-500 tabular-nums focus:outline-none"
+                        />
+                        <span className="text-xs text-neutral-400">米</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <NumberInput
+                      value={line.quantity}
+                      onChange={(next) => onChangeQty(next ?? 0)}
+                      decimals={3}
+                      placeholder="米"
+                      aria-label="用料米数"
+                      className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                    />
+                  )}
+                  {errQty && <p className="mt-1 text-sm text-red-600">{errQty}</p>}
+                  {hasExtraMaterial && baseMeters !== null && (
+                    <p
+                      data-testid="meters-derived-hint"
+                      className="mt-1 text-xs text-neutral-500"
+                    >
+                      总用料 = 主布 {String(Number(baseMeters.toFixed(3)))} 米 + 加工{' '}
+                      {String(Number(extraMeters.toFixed(3)))} 米（总用料不可直接改，改主布或加工会重新计算）
+                    </p>
                   )}
                   {/* 🔴 2026-09-30 第六批（用户逐字「= 加工费米数 这个直接移除」）：这行旁注**整条删除** ——
                       字段名「用料米数」本身已说明它就是加工费米数（`info.processingMeters = line.quantity`），

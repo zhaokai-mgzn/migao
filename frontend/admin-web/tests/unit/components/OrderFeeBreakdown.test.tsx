@@ -312,7 +312,7 @@ describe('OrderFeeBreakdown（订单详情页费用构成，issue #5843）', () 
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveTextContent('其中：接高布带料')
     expect(rows[0]).toHaveTextContent('已含在主布行')
-    expect(rows[1]).toHaveTextContent('其中：绑带料（新式绑带-加料）')
+    expect(rows[1]).toHaveTextContent('其中：绑带料（加 0.4 米）')
     expect(rows[1]).toHaveTextContent('0.4 米 × ¥23.80/米 = ¥9.52')
     // 订单等式仍只由商品合计 + 加工费构成，额外用料行不参与加总。
     expect(screen.getByTestId('fee-breakdown-equation')).toHaveTextContent(

@@ -241,6 +241,9 @@ function buildLine(
   const override = numOrNull(info.processingFeeOverride ?? info.processing_fee_override)
   const joinBandInfo = recordOf(info.joinBand ?? info.join_band)
   const tiebackInfo = recordOf(info.tieback)
+  const baseOverridden =
+    joinBandInfo?.baseOverridden === true || tiebackInfo?.baseOverridden === true
+  const baseMeters = numOrNull(joinBandInfo?.baseMeters ?? tiebackInfo?.baseMeters)
   const productWithSkus: ProductDetail = { ...fallback, skus }
   return {
     ...base,
@@ -278,6 +281,8 @@ function buildLine(
       }
       return Object.keys(overrides).length > 0 ? overrides : undefined
     })(),
+    // 操作员手改过的主布用料（issue #10516）：只有显式标记过才恢复；否则继续由算料引擎基础 T 重算。
+    baseMaterialOverride: baseOverridden && baseMeters !== null ? baseMeters : null,
     installRoom: text(info.installRoom) ?? text(info.install_room) ?? text(extra.installRoom),
     remark: text(info.remark),
     metersSource: METERS_SOURCE_MANUAL,
