@@ -402,13 +402,13 @@ public interface ProcessingOrderMapper extends BaseMapper<ProcessingOrder> {
     @Insert("INSERT INTO processing_orders (id, tenant_id, order_id, processing_order_no, processor,"
             + " processor_supplier_id, expected_delivery_date, status, items_snapshot, remark,"
             + " template_version, generated_by, generated_at, print_count, route_key, route_requested_key,"
-            + " route_source)"
+            + " route_source, order_kind)"
             + " VALUES (#{o.id}, #{o.tenantId}, #{o.orderId}, #{o.processingOrderNo},"
             + " #{o.processor,jdbcType=VARCHAR}, #{o.processorSupplierId,jdbcType=VARCHAR},"
             + " #{o.expectedDeliveryDate,jdbcType=DATE}, #{o.status}, CAST(#{itemsSnapshotJson} AS jsonb),"
             + " #{o.remark,jdbcType=VARCHAR}, #{o.templateVersion}, #{o.generatedBy}, #{o.generatedAt},"
             + " #{o.printCount}, #{o.routeKey,jdbcType=VARCHAR}, #{o.routeRequestedKey,jdbcType=VARCHAR},"
-            + " #{o.routeSource,jdbcType=VARCHAR}) ON CONFLICT DO NOTHING")
+            + " #{o.routeSource,jdbcType=VARCHAR}, #{o.orderKind,jdbcType=VARCHAR}) ON CONFLICT DO NOTHING")
     int insertIgnoreProcessingNoConflict(@Param("o") ProcessingOrder order,
                                         @Param("itemsSnapshotJson") String itemsSnapshotJson);
 
