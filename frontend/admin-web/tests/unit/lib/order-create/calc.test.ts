@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-087, OR-088
+// case_ids: MC-243, OR-087, OR-089
 /**
  * `lib/order-create/calc.ts` —— 下单页切片的**算料联动**（issue #8725 第一档）。
  *

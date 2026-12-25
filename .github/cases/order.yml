@@ -5509,7 +5509,7 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
-  - id: OR-088
+  - id: OR-089
     legacy_id: ""
     title: "额外用料统一表达：总用料派生只读，操作员只改各工艺额外用料（接高布带/绑带），可恢复自动"
     domains:

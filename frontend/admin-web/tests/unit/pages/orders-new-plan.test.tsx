@@ -1,4 +1,4 @@
-// case_ids: OR-036, OR-035, OR-040, OR-052, OR-088
+// case_ids: OR-036, OR-035, OR-040, OR-052, OR-089
 // @vitest-environment jsdom
 /**
  * 新增订单页：**三项输入收敛 + 用料联动自动重算**（issue #5202 —— 母单 #5200 子单 C）。
