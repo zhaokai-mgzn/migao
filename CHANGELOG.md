@@ -1,5 +1,12 @@
 # 变更日志
 
+### 默认种子只保留一个通用「绑带」（2026-12-25，issue #10530）
+
+- 按用户裁定：默认种子只种一个 `绑带` 选项（自动加工费 10 元/套、按开数、0.2m/只、阈值 2.4m）；`新式绑带` / `老式绑带` 不再默认种入，客户需要时在特殊选项面板自行启用/新增/修改。
+- 新租户 `ensureBuiltinCatalog` 只补 `绑带`；存量租户由 V271 补通用项、默认隐藏 V269 的内置新式/老式（行与历史规则保留）。
+- `TIEBACK_OPTION_NAMES` 仍识别通用/新式/老式，客户自定义风格仍能走自动费；V271 为通用项补布帘/纱帘 `绑带-布/绑带-纱` 路由规则。
+- 判据：`ProductionOptionCatalogServiceTest#ensureBuiltinCatalogSeedsDefaults` / `#ensureBuiltinCatalogKeepsExistingConfig`；`MigrationRunnerLiveChainRealDbTest`（V271 真 PG 迁移链）。
+
 ### 自建卖布单的作业单落库保留 order_kind=outbound（2026-12-25，issue #10528）
 
 - 修复自定义 INSERT `ProcessingOrderMapper#insertIgnoreProcessingNoConflict` 的显式列清单漏掉 `order_kind`：卖布单生成时实体已判定 `outbound`，但落库走了 DB 默认值 `processing`，导致 `/s/b/` 批量裁剪读面按成品帘返回 0 条裁剪工序。
