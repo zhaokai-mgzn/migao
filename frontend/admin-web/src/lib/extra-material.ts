@@ -93,6 +93,8 @@ export function extraMaterialBaseOf(
   const override = finiteNumber(baseOverride)
   if (override !== null && override > 0) return override
   if (!calc) return null
+  const autoBase = finiteNumber(calc.autoBaseMeters)
+  if (autoBase !== null && autoBase > 0) return autoBase
   const planBase = finiteNumber(calc.plan?.join_band_base_m)
   if (planBase !== null && planBase > 0) return planBase
   const tiebackBase = finiteNumber(readTiebackSnapshot(calc)?.baseMeters)
@@ -192,6 +194,7 @@ export function applyExtraMaterialsToCalc(
   const entries = extraMaterialEntries(calc, line, config)
   const existingTieback = readTiebackSnapshot(calc)
   const baseMeters = extraMaterialBaseOf(calc, line.baseMaterialOverride)
+  const autoBaseMeters = finiteNumber(calc.autoBaseMeters) ?? extraMaterialBaseOf(calc, null)
 
   if (entries.length === 0) {
     if (!calc.tieback) return calc
@@ -251,6 +254,7 @@ export function applyExtraMaterialsToCalc(
     : calc.plan
   const next: TiebackCalcResult = {
     ...calc,
+    autoBaseMeters: calc.autoBaseMeters ?? autoBaseMeters,
     fabric_meters: total,
     plan: nextPlan,
   }

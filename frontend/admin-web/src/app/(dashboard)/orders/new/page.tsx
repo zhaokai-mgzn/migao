@@ -1797,12 +1797,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           // 规则**不产生米数** ⇒ 只写规则字段 + （规则到了才做得了的）**默认 SKU 补选**。
           if (!hit.data || hit.data.state !== 'single_panel') return withPlan
           // 只在「还没选」或「上次也是规则自动选的」时补 —— 客服手选过就**不覆盖**（同「手改留痕」纪律）。
-          // ⚠️ 例外：勾选「接高布带」时按用户要求自动改用最小可接高布带门幅（如 3.2 → 2.8）。
-          if (
-            withPlan.selectedSku !== null &&
-            !withPlan.skuAutoSelected &&
-            !joinBandRequestedOf(withPlan)
-          ) {
+          // 勾选接高布带时，规则解已由服务端给出最小可接高门幅，自动态会跟随；手动选过则保持手动值。
+          if (withPlan.selectedSku !== null && !withPlan.skuAutoSelected) {
             return withPlan
           }
           const skusOfColor = (withPlan.product?.skus ?? []).filter(

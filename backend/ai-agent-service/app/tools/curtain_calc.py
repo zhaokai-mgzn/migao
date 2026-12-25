@@ -631,6 +631,16 @@ def derive_plan(
                 )
             win_splice = 0
             win_meters = total
+            # 改单回填会带显式 cutting_mode；接高布带仍是加工项勾选的结果，不能因人工覆盖分支丢掉。
+            if join_band_requested and join_height_m is None:
+                band = next(c for c in candidates if c["key"] == "fixed_height_join_band")
+                if band["feasible"]:
+                    join_band_strips = band["join_band_strips"]
+                    join_band_pieces = band["join_band_pieces"]
+                    join_band_extra_m = band["join_band_extra_m"]
+                    join_band_base_m = band["join_band_base_m"]
+                    join_band_reason = band["reason"]
+                    win_meters = band["meters"]
         else:
             if splice_times is not None and not 0 <= splice_times <= 3:
                 raise ValueError(
@@ -717,6 +727,8 @@ def derive_plan(
         )
         if join_h is not None:
             reason += f"；人工加接高 {join_h} 米（用户自定义高度，不参与算料）"
+        if join_band_pieces is not None:
+            reason += f"；接高布带由加工项触发（另加 {join_band_extra_m} 米）"
         if join_w is not None:
             reason += (
                 f"；人工加接宽 {join_w} 米（≤ 上限 {MAX_JOIN_GAP_M} 米，不参与算料）"

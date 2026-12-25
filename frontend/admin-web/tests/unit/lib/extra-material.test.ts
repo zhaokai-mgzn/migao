@@ -110,6 +110,20 @@ describe('额外用料统一表达（issue #10510）', () => {
     expect(applied.tieback?.baseOverridden).toBe(true)
   })
 
+  it('主布手改后清空/填 0：恢复引擎自动基础 T，而非手改后的快照（issue #10520）', () => {
+    const l = { ...line({ joinBand: 0.5 }), baseMaterialOverride: 14 }
+    const applied = applyExtraMaterialsToCalc(calc, l, null)!
+    expect(applied.autoBaseMeters).toBe(13.35)
+
+    const cleared = { ...line(), baseMaterialOverride: null }
+    const reset = applyExtraMaterialsToCalc(applied, cleared, null)!
+    expect(reset.autoBaseMeters).toBe(13.35)
+    expect(reset.fabric_meters).toBe(14.5)
+    expect(reset.plan?.join_band_base_m).toBe(13.35)
+    expect(reset.tieback?.baseMeters).toBe(13.35)
+    expect(extraMaterialEntries(reset, cleared).map((entry) => entry.baseMeters)).toEqual([13.35, 13.35])
+  })
+
   it('接高布带与绑带在注册表里各自声明费用行是否跟随额外米数', () => {
     expect(EXTRA_MATERIAL_KINDS).toEqual([
       expect.objectContaining({ kind: 'joinBand', feeRowQuantityFollowsExtra: true }),
