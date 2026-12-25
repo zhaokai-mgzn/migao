@@ -1,5 +1,10 @@
 # 变更日志
 
+### 成品帘与专属件同套同部位可同时入成品仓（2026-12-25，issue #10525）
+
+- 修复测试库残留“不含 `piece_kind`”的旧唯一索引导致主件先入后专属件 409、专属件先入后主件 `finished_inbound_error` 的 P1：新增补偿迁移 V270，按谓词清理 `finished_goods_stock` 上含 `order_item_id` 且不含 `piece_kind` 的唯一索引（保留 legacy `set_id IS NULL` 索引），并确保 V260 的 part/option 两条部分唯一索引为终态。
+- 判据：`V270__repair_finished_goods_piece_unique_indexes.sql`、`tests/unit_ci_workflows/test_finished_goods_piece_index_repair.py`；用例 OR-090。
+
 ### 接高布带改单回填 / 多门幅自动选择 / 主布归零恢复（2026-12-25，issue #10518 / #10519 / #10520）
 
 - 改单回填显式「定高买宽」时，接高布带加工项仍然生效：人工覆盖分支不再丢掉 `join_band_requested`，2.8/3.2 等门幅可回填出正确额外用料。
