@@ -539,7 +539,7 @@ def test_g0_anti_noop_geometry_is_parsed_and_nonempty():
 
 def test_g8_g10_option_label_short_paper_and_budget_are_consistent():
     """真值侧（issue #8107 → **#8163** → #10437）：专属唛的短纸型 = 矩阵 `label-50x110-option`、命名 @page 与它同源、
-    留白 8/8 与 metrics 同源、预算（可用 94 / 满字段 81.44 / 整张 ≤ 110 / 折 1 行 86.10）可复算。"""
+    留白 8/18 与 metrics 同源、预算（可用 94 / 满字段 81.44 / 整张 ≤ 120 / 折 1 行 86.10）可复算。"""
     problems = _problems(_read(LABEL_SRC))
     assert problems == [], (
         f"`{LABEL_SRC}` 专属唛几何/预算违规：\n  " + "\n  ".join(problems)

@@ -187,8 +187,8 @@ describe('打印介质矩阵（issue #5651）', () => {
   })
 
   it('🔴 ③·命名页：printNamedPageRule 是同一份纸型的第二个出口（尺寸仍只从矩阵取，issue #8107）', () => {
-    // 同一份打印任务里两种纸高并存：常规唛吃文档级 `@page`（50mm 140mm），
-    // 专属唛吃**命名页** `@page wash-label-option`（50mm 110mm，#10437）—— 两处都不许自写纸型字面量。
+    // 同一份打印任务里两种纸高并存：常规唛吃文档级 `@page`（50mm 150mm），
+    // 专属唛吃**命名页** `@page wash-label-option`（50mm 120mm，#10534）—— 两处都不许自写纸型字面量。
     expect(printNamedPageRule('wash-label-option', 'label-50x110-option')).toBe(
       '@page wash-label-option { size: 50mm 120mm; margin: 0; }',
     )

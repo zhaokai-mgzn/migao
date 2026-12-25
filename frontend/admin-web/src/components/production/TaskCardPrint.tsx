@@ -400,7 +400,7 @@ export default function TaskCardPrint({
       {sheets.map((sheet, sheetIndex) => {
         const { position } = sheet
         const rows = rowsBySheet[sheetIndex] ?? []
-        // 该张自己的纸型（issue #8107 / #10437：常规 50×140 / 专属唛 50×110）——
+        // 该张自己的纸型（issue #8107 / #10437 / #10534：常规 50×150 / 专属唛 50×120）——
         // 打印预览的纸面自检按**每张自己的纸高**判溢出，读的就是这里，不用文档级单一 limit
         const paper = printPageBoxMm(sheet.media)
 

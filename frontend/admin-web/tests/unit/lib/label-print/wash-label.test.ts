@@ -86,7 +86,7 @@ describe('resolveLabelGeometry — 几何取自机器自报值 + 介质矩阵（
     expect(geo.widthPx).toBe(MATRIX.effectiveWidthPx)
     expect(geo.widthPx).toBe(LABEL_HEAD_DOTS_DEFAULT)
     expect(geo.heightPx).toBe(Math.round(WASH_LABEL_DEFAULT_LENGTH_MM * geo.dpmm))
-    // 纸长 140mm × 203dpi = 1118.9 → 1119 点（矩阵里的 1120 = 140 × 8 dots/mm 的整点口径，差 1 点是 dpi 取整）
+    // 纸长 150mm × 203dpi = 1198.8 → 1199 点（矩阵里的 1200 = 150 × 8 dots/mm 的整点口径，差 1 点是 dpi 取整）
     expect(geo.heightPx).toBe(Math.round(BOX.heightMm * (MATRIX.dpi / 25.4)))
     expect(LABEL_DPI_DEFAULT).toBe(MATRIX.dpi)
   })
