@@ -101,11 +101,11 @@ import {
 import { JOIN_BAND_ITEM_NAME } from '@/lib/craft-calc-request'
 import { useOptionCatalog } from '@/lib/option-catalog'
 import {
-  applyTiebackToCalc,
   selectedTiebackConfig,
   syncTiebackAutoFeeRow,
   tiebackAutoFeeRowId,
 } from '@/lib/tieback-auto-fee'
+import { applyExtraMaterialsToCalc } from '@/lib/extra-material'
 import {
   OPEN_COUNT_LABEL,
   PRICING_ENTRY,
@@ -1453,6 +1453,41 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     })
   }
 
+  /**
+   * 操作员只改「额外用料」（issue #10510）：总用料 = 基础 T + 接高布带额外 + 绑带额外，
+   * 始终由算料结果派生。改完立即重算当前行（不等下一次试算），并切回「公式计算」；
+   * `null` = 清掉手改、恢复自动值。
+   */
+  const applyExtraMaterialOverride = (
+    line: OrderLineItem,
+    kind: string,
+    value: number | null
+  ): Partial<OrderLineItem> => {
+    const extraMaterialOverrides = { ...(line.extraMaterialOverrides ?? {}) }
+    if (value === null) delete extraMaterialOverrides[kind]
+    else extraMaterialOverrides[kind] = value
+    const next = { ...line, extraMaterialOverrides }
+    const config = selectedTiebackConfig(optionCatalog, next)
+    const adjustedCalc = applyExtraMaterialsToCalc(next.calc, next, config)
+    const meters = Number(adjustedCalc?.fabric_meters)
+    return {
+      extraMaterialOverrides,
+      calc: adjustedCalc,
+      metersSource: METERS_SOURCE_FORMULA,
+      metersManualSignature: undefined,
+      ...(Number.isFinite(meters) && meters > 0
+        ? {
+            quantity: meters,
+            selectedProcessing: requantifyProcessing(
+              next,
+              meters,
+              Number(adjustedCalc?.plan?.join_band_pieces)
+            ),
+          }
+        : {}),
+    }
+  }
+
   /** 「恢复按公式计算」（issue #4434）：显式切回 ⇒ 下一次试算重新预填数量（并清掉「未跟随」告知） */
   const restoreFormulaMeters = (line: OrderLineItem) => {
     updateLineItem(line.id, {
@@ -1510,10 +1545,12 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           if (hit.error) return { ...it, calcError: hit.error }
           // 修改订单：数量是订单已固化事实 ⇒ 只回填算料输出，不覆盖数量 / 加工项数量
           if (isEdit && it.metersSource !== METERS_SOURCE_FORMULA) {
-            return { ...it, calc: hit.calc, calcError: null }
+            const tiebackConfig = selectedTiebackConfig(optionCatalog, it)
+            const adjustedCalc = applyExtraMaterialsToCalc(hit.calc, it, tiebackConfig)
+            return { ...it, calc: adjustedCalc, calcError: null }
           }
           const tiebackConfig = selectedTiebackConfig(optionCatalog, it)
-          const adjustedCalc = applyTiebackToCalc(hit.calc, it, tiebackConfig)
+          const adjustedCalc = applyExtraMaterialsToCalc(hit.calc, it, tiebackConfig)
           const meters = Number(adjustedCalc?.fabric_meters)
           if (!Number.isFinite(meters) || meters <= 0) {
             return {
@@ -1560,17 +1597,34 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         const hasJoinBandRow = rows.some(
           (r) => r.id === autoId || r.name.trim() === JOIN_BAND_ITEM_NAME
         )
+        const extra = Number(band?.join_band_extra_m)
+        const nextQty = Number.isFinite(extra) && extra > 0 ? extra : null
         if (!active) {
-          if (!hasAuto && !it.joinBandFeeRowDismissed) return it
+          const hasOverride = it.extraMaterialOverrides?.joinBand != null
+          if (!hasAuto && !it.joinBandFeeRowDismissed && !hasOverride) return it
           changed = true
+          const overrides = { ...(it.extraMaterialOverrides ?? {}) }
+          delete overrides.joinBand
           return {
             ...it,
             processingFeeManualRows: rows.filter((r) => r.id !== autoId),
             joinBandFeeRowDismissed: false,
+            extraMaterialOverrides: overrides,
           }
         }
-        if (hasJoinBandRow || it.joinBandFeeRowDismissed) return it
-        const extra = Number(band?.join_band_extra_m)
+        if (it.joinBandFeeRowDismissed) return it
+        const autoRow = rows.find((r) => r.id === autoId)
+        if (autoRow) {
+          if (autoRow.quantity === nextQty) return it
+          changed = true
+          return {
+            ...it,
+            processingFeeManualRows: rows.map((r) =>
+              r.id === autoId ? { ...r, quantity: nextQty } : r
+            ),
+          }
+        }
+        if (hasJoinBandRow) return it
         changed = true
         return {
           ...it,
@@ -1581,7 +1635,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
               name: JOIN_BAND_ITEM_NAME,
               unitPrice: null,
               unit: '米',
-              quantity: Number.isFinite(extra) && extra > 0 ? extra : null,
+              quantity: nextQty,
             } satisfies ProcessingFeeManualRow,
           ],
         }
@@ -1598,9 +1652,18 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       let changed = false
       const next = prev.map((it) => {
         const patch = syncTiebackAutoFeeRow(it, optionCatalog)
-        if (!patch) return it
+        const clearOverride =
+          selectedTiebackConfig(optionCatalog, it) === null &&
+          it.extraMaterialOverrides?.tieback != null
+        if (!patch && !clearOverride) return it
         changed = true
-        return { ...it, ...patch }
+        const overrides = { ...(it.extraMaterialOverrides ?? {}) }
+        if (clearOverride) delete overrides.tieback
+        return {
+          ...it,
+          ...(patch ?? {}),
+          ...(clearOverride ? { extraMaterialOverrides: overrides } : {}),
+        }
       })
       return changed ? next : prev
     })
@@ -2806,22 +2869,48 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                         }
                         onChangeProcessingFeeManualRows={(rows) => {
                           const autoId = `join-band-${line.id}`
-                          const hadAuto = (line.processingFeeManualRows ?? []).some(
+                          const prevJoinAuto = (line.processingFeeManualRows ?? []).find(
                             (r) => r.id === autoId
                           )
-                          const hasAuto = rows.some((r) => r.id === autoId)
+                          const nextJoinAuto = rows.find((r) => r.id === autoId)
+                          const hadAuto = prevJoinAuto !== undefined
+                          const hasAuto = nextJoinAuto !== undefined
                           const tiebackAutoId = tiebackAutoFeeRowId(line.id)
                           const hadTiebackAuto = (line.processingFeeManualRows ?? []).some(
                             (r) => r.id === tiebackAutoId
                           )
                           const hasTiebackAuto = rows.some((r) => r.id === tiebackAutoId)
-                          updateLineItem(line.id, {
-                            processingFeeManualRows: rows,
-                            ...(hadAuto && !hasAuto ? { joinBandFeeRowDismissed: true } : {}),
-                            ...(hadTiebackAuto && !hasTiebackAuto
-                              ? { tiebackFeeRowDismissed: true }
-                              : {}),
+                          const joinExtraChanged =
+                            prevJoinAuto !== undefined &&
+                            nextJoinAuto !== undefined &&
+                            prevJoinAuto.quantity !== nextJoinAuto.quantity
+                          updateLineItem(line.id, (it) => {
+                            const base: Partial<OrderLineItem> = {
+                              processingFeeManualRows: rows,
+                              ...(hadAuto && !hasAuto
+                                ? { joinBandFeeRowDismissed: true }
+                                : {}),
+                              ...(hadTiebackAuto && !hasTiebackAuto
+                                ? { tiebackFeeRowDismissed: true }
+                                : {}),
+                            }
+                            if (!joinExtraChanged || !nextJoinAuto) return base
+                            // 接高布带加工费行的数量就是额外用料米数：改它即改额外用料，
+                            // 总用料按「基础 + 额外」重算（操作员不能直接改总用料）。
+                            return {
+                              ...base,
+                              ...applyExtraMaterialOverride(
+                                it,
+                                'joinBand',
+                                nextJoinAuto.quantity ?? 0
+                              ),
+                            }
                           })
+                        }}
+                        onChangeExtraMaterial={(kind, value) => {
+                          updateLineItem(line.id, (it) =>
+                            applyExtraMaterialOverride(it, kind, value)
+                          )
                         }}
                         // 推荐组合的采纳 / 全不采纳（2026-09-28）：一次写整份勾选态
                         onRecommendedDecision={(decision) =>

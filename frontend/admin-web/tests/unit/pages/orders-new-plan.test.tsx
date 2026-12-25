@@ -1,4 +1,4 @@
-// case_ids: OR-036, OR-035, OR-040, OR-052
+// case_ids: OR-036, OR-035, OR-040, OR-052, OR-088
 // @vitest-environment jsdom
 /**
  * 新增订单页：**三项输入收敛 + 用料联动自动重算**（issue #5202 —— 母单 #5200 子单 C）。
@@ -1648,5 +1648,24 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
     await waitFor(() => expect(screen.getByTestId('manual-fee-name')).toHaveValue('接高布带'))
     expect(screen.getByTestId('manual-fee-unit')).toHaveValue('米')
     expect(screen.getByTestId('manual-fee-quantity')).toHaveValue('0.75')
+
+    // issue #10510：改接高布带加工费行数量 = 改额外用料；总用料按「基础 + 额外」重算且只读
+    fireEvent.change(screen.getByTestId('manual-fee-quantity'), { target: { value: '0.6' } })
+    fireEvent.click(screen.getByRole('button', { name: /^1\s*用料与规格/ }))
+    const totalInput = screen
+      .getByText('用料米数')
+      .closest('div')!
+      .querySelector('input') as HTMLInputElement
+    await waitFor(() => expect(totalInput.value).toBe('13.95'))
+    expect(totalInput.readOnly).toBe(true)
+    expect(
+      screen.getByTestId('extra-material-input-joinBand').querySelector('input')
+    ).toHaveValue('0.6')
+
+    // 清掉手改 ⇒ 恢复引擎自动值 0.75（总用料回到 14.1），加工费行数量同步
+    fireEvent.click(screen.getByRole('button', { name: /恢复自动（0.75 米）/ }))
+    await waitFor(() => expect(totalInput.value).toBe('14.1'))
+    fireEvent.click(screen.getByRole('button', { name: /^2\s*加工项/ }))
+    await waitFor(() => expect(screen.getByTestId('manual-fee-quantity')).toHaveValue('0.75'))
   })
 })

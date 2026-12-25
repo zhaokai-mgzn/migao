@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-087
+// case_ids: MC-243, OR-087, OR-088
 /**
  * `lib/order-create/calc.ts` —— 下单页切片的**算料联动**（issue #8725 第一档）。
  *
@@ -227,15 +227,22 @@ describe('calc — 接高布带（issue #10490）', () => {
       extraMeters: 0.75,
       baseMeters: 13.35,
       doorWidth: 2.8,
+      autoExtraMeters: 0.75,
+      extraOverridden: false,
     })
   })
 
   it('落库：绑带快照 + 自动费标记；与接高布带并存时 processingMeters 仍是基础 T', () => {
     const line = joinBandLine()
     line.autoFeeOptionKeys = ['新式绑带']
+    line.extraMaterialOverrides = { joinBand: 0.6 }
     line.calc = {
       ...(line.calc as never as Record<string, unknown>),
-      fabric_meters: 14.5,
+      fabric_meters: 14.35,
+      plan: {
+        ...((line.calc as never as { plan: Record<string, unknown> }).plan),
+        join_band_extra_m: 0.6,
+      },
       tieback: {
         style: '新式绑带',
         pieces: 2,
@@ -243,17 +250,25 @@ describe('calc — 接高布带（issue #10490）', () => {
         baseMeters: 13.35,
         materialMode: '加料',
         threshold: 2.4,
+        autoExtraMeters: 0.4,
+        extraOverridden: true,
       },
     } as never
     const info = buildLineProcessingInfo(line, null) as Record<string, unknown>
     expect(info.processingMeters).toBe(13.35)
-    expect(info.fabric_meters).toBe(14.5)
+    expect(info.fabric_meters).toBe(14.35)
     expect(info.autoFeeOptionKeys).toEqual(['新式绑带'])
+    expect(info.joinBand).toMatchObject({
+      extraMeters: 0.6,
+      baseMeters: 13.35,
+      extraOverridden: true,
+    })
     expect(info.tieback).toMatchObject({
       style: '新式绑带',
       extraMeters: 0.4,
       baseMeters: 13.35,
       materialMode: '加料',
+      extraOverridden: true,
     })
   })
 })

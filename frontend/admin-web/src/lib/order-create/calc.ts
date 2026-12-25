@@ -798,6 +798,9 @@ export function buildLineProcessingInfo(
       extraMeters: Number(plan?.join_band_extra_m) || 0,
       baseMeters: Number(plan?.join_band_base_m) || 0,
       doorWidth: Number(plan?.door_width) || 0,
+      autoExtraMeters:
+        Number(plan?.join_band_auto_extra_m ?? plan?.join_band_extra_m) || 0,
+      extraOverridden: line.extraMaterialOverrides?.joinBand != null,
     }
   }
 

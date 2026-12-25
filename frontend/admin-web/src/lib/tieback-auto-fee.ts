@@ -33,6 +33,10 @@ export interface TiebackCalcInfo {
   baseMeters: number
   materialMode: typeof TIEBACK_MATERIAL_MODE_LEFT | typeof TIEBACK_MATERIAL_MODE_EXTRA
   threshold: number | null
+  /** 自动规则算出的额外米数（操作员手改前），用于「恢复自动」 */
+  autoExtraMeters?: number
+  /** 是否由操作员手改了额外米数（issue #10510；随快照落库，改单可恢复） */
+  extraOverridden?: boolean
 }
 
 export type TiebackCalcPlan = CraftCalcPlan & {
@@ -58,10 +62,6 @@ function finiteNumber(value: unknown): number | null {
 
 function round3(value: number): number {
   return Math.round((value + Number.EPSILON) * 1000) / 1000
-}
-
-function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100
 }
 
 /** 该目录项是否配置了绑带自动规则（auto_fee / auto_material 任一有效）。 */
@@ -130,51 +130,6 @@ export function tiebackMaterialOf(
     extraMeters: round3(pieces * perPiece),
     mode: TIEBACK_MATERIAL_MODE_EXTRA,
     pieces,
-  }
-}
-
-/**
- * 把绑带额外用料加进算料结果：
- * - `fabric_meters = base + extra`（base 已含接高布带额外米）；
- * - `processing_meters` 由 `baseMeters`（基础 T）承担，不让额外用料进入加工费米数；
- * - `plan.meters` 同步为总面料米数，保持「plan.meters === fabric_meters」契约；
- * - 未达门槛也写 `materialMode='余料'`，水洗唛可显示 `-余料`。
- */
-export function applyTiebackToCalc(
-  calc: TiebackCalcResult | null,
-  line: Pick<OrderLineItem, 'height' | 'craft'>,
-  config: TiebackAutoConfig | null,
-): TiebackCalcResult | null {
-  if (!config || !calc) return calc
-  const base = finiteNumber(calc.fabric_meters)
-  if (base === null || base <= 0) return calc
-  const { extraMeters, mode, pieces } = tiebackMaterialOf(line, config)
-  const planJoinBase = finiteNumber(calc.plan?.join_band_base_m)
-  const baseMeters = planJoinBase !== null && planJoinBase > 0 ? planJoinBase : base
-  const total = round2(base + extraMeters)
-  const info: TiebackCalcInfo = {
-    style: config.optionName,
-    pieces,
-    extraMeters,
-    baseMeters,
-    materialMode: mode,
-    threshold: config.autoMaterialMinHeight,
-  }
-  const plan = calc.plan
-    ? {
-        ...calc.plan,
-        meters: total,
-        tieback_base_m: baseMeters,
-        tieback_extra_m: extraMeters,
-        tieback_material_mode: mode,
-        tieback_style: config.optionName,
-      }
-    : calc.plan
-  return {
-    ...calc,
-    fabric_meters: total,
-    plan,
-    tieback: info,
   }
 }
 
@@ -288,6 +243,8 @@ export interface TiebackSnapshot {
   baseMeters?: number
   materialMode?: string
   threshold?: number | null
+  autoExtraMeters?: number
+  extraOverridden?: boolean
 }
 
 /** 读落库快照（camelCase `processingInfo.tieback` 优先，兼容服务端快照 snake_case）。 */
@@ -308,6 +265,9 @@ export function readTiebackSnapshot(source: unknown): TiebackSnapshot | null {
     baseMeters: finiteNumber(row.baseMeters ?? row.base_meters) ?? undefined,
     materialMode: typeof row.materialMode === 'string' ? row.materialMode : undefined,
     threshold: finiteNumber(row.threshold),
+    autoExtraMeters:
+      finiteNumber(row.autoExtraMeters ?? row.auto_extra_meters) ?? undefined,
+    extraOverridden: row.extraOverridden === true || row.extra_overridden === true,
   }
   return snapshot.style || snapshot.extraMeters !== undefined || snapshot.materialMode
     ? snapshot
