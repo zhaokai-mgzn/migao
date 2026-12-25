@@ -40,6 +40,8 @@ export interface TiebackCalcInfo {
 }
 
 export type TiebackCalcPlan = CraftCalcPlan & {
+  /** 前端派生：引擎算出的接高布带自动另加米数（操作员手改前），用于「恢复自动」 */
+  join_band_auto_extra_m?: number | null
   tieback_base_m?: number | null
   tieback_extra_m?: number | null
   tieback_material_mode?: string | null

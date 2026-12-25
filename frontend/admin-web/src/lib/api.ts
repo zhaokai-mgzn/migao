@@ -464,8 +464,6 @@ export interface CraftCalcPlan {
   join_band_pieces?: number | null
   /** 接高布带另加面料米数 = pieces × 0.15 */
   join_band_extra_m?: number | null
-  /** 前端派生：引擎算出的自动另加米数（操作员手改前），用于「恢复自动」 */
-  join_band_auto_extra_m?: number | null
   /** 接高布带的基础定高用料 T（加工费米数用它） */
   join_band_base_m?: number | null
   /** 接高布带可读依据 */
