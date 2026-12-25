@@ -22,6 +22,7 @@ import {
   washLabelRemark,
   washLabelSize,
   washLabelSnapshotIndex,
+  washLabelTiebackLine,
 } from '@/lib/wash-label-content'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
 import { PaperDocTitle } from './PaperDocTitle'
@@ -526,6 +527,7 @@ function SetBlock({
   const washLines = [
     craftMode ? `加工方式：${craftMode}` : '',
     washLabelJoinBandLine(item.processingInfo as never),
+    washLabelTiebackLine(item.processingInfo as never),
     itemRemark ? `备注：${itemRemark}` : '',
     batchNo ? `布料批次：${batchNo}` : '',
   ]

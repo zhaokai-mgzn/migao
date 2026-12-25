@@ -17,6 +17,7 @@ import {
   washLabelSize,
   washLabelSnapshotIndex,
   washLabelSpecialOptions,
+  washLabelTiebackLine,
 } from '@/lib/wash-label-content'
 // 纸面标题按**作业单两型**（issue #7891）：真值只有一份（`lib/processing-order.ts`），本组件不另写映射
 import { orderKindOf, workOrderDocTitleOf } from '@/lib/processing-order'
@@ -505,6 +506,7 @@ function SetBlock({
   const washLines = [
     craftMode ? `加工方式：${craftMode}` : '',
     washLabelJoinBandLine(snapshot) || washLabelJoinBandLine(item.processingInfo as never),
+    washLabelTiebackLine(snapshot) || washLabelTiebackLine(item.processingInfo as never),
     specialOptions ? `特殊选项：${specialOptions}` : '',
   ]
     .filter((line) => line !== '')

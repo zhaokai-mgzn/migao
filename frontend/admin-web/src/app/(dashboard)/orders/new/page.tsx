@@ -78,6 +78,7 @@ import {
 } from '@/lib/order-craft-fields'
 import { LOGISTICS_TYPES, describeLogisticsProfile, logisticsCompaniesFor } from '@/lib/logistics'
 import { buildFeeDetailDisplay } from '@/lib/order-fee-display'
+import { buildFabricExtraRows } from '@/lib/fabric-extra-display'
 import {
   type CraftCalcConfig,
   type Customer,
@@ -98,6 +99,13 @@ import {
   type SaleForm,
 } from '@/lib/order-create/types'
 import { JOIN_BAND_ITEM_NAME } from '@/lib/craft-calc-request'
+import { useOptionCatalog } from '@/lib/option-catalog'
+import {
+  applyTiebackToCalc,
+  selectedTiebackConfig,
+  syncTiebackAutoFeeRow,
+  tiebackAutoFeeRowId,
+} from '@/lib/tieback-auto-fee'
 import {
   OPEN_COUNT_LABEL,
   PRICING_ENTRY,
@@ -191,6 +199,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
   // ===== 行项数组 =====
   const [lineItems, setLineItems] = useState<OrderLineItem[]>(() => [createEmptyLineItem()])
+  /** 特殊选项租户配置（绑带自动加工费/材料规则、互斥组）；加载失败 ⇒ null，回落旧口径。 */
+  const { groups: optionCatalog } = useOptionCatalog()
 
   // ===== 商品搜索弹窗 =====
   const [productModalOpen, setProductModalOpen] = useState(false)
@@ -1502,7 +1512,9 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           if (isEdit && it.metersSource !== METERS_SOURCE_FORMULA) {
             return { ...it, calc: hit.calc, calcError: null }
           }
-          const meters = Number(hit.calc?.fabric_meters)
+          const tiebackConfig = selectedTiebackConfig(optionCatalog, it)
+          const adjustedCalc = applyTiebackToCalc(hit.calc, it, tiebackConfig)
+          const meters = Number(adjustedCalc?.fabric_meters)
           if (!Number.isFinite(meters) || meters <= 0) {
             return {
               ...it,
@@ -1511,13 +1523,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           }
           return {
             ...it,
-            calc: hit.calc,
+            calc: adjustedCalc,
             calcError: null,
             quantity: meters,
             selectedProcessing: requantifyProcessing(
               it,
               meters,
-              Number(hit.calc?.plan?.join_band_pieces)
+              Number(adjustedCalc?.plan?.join_band_pieces)
             ),
           }
         })
@@ -1528,9 +1540,9 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       cancelled = true
       clearTimeout(timer)
     }
-    // 依赖**只含入参签名**：试算会写回 quantity，若用行数组当依赖会自激成请求风暴
+    // 依赖**只含入参签名 + 绑带配置**：试算会写回 quantity，若用行数组当依赖会自激成请求风暴
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calcSignature])
+  }, [calcSignature, optionCatalog])
 
   // ===== 接高布带的自定义加工费行（issue #10490）=====
   // 勾选接高布带并落到算料结果后，自动补一行「接高布带 / 米 / 数量=布带另加米数」；
@@ -1577,6 +1589,22 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       return changed ? next : prev
     })
   }, [lineItems])
+
+  // ===== 绑带自动加工费行（issue #10507）=====
+  // 选择新式/老式绑带且有租户自动费规则时，自动补一条「风格名 / 套 / 开数（或固定 1）/ 默认单价」；
+  // 商家改过的单价保留；取消绑带/关闭自动费时移除；删除过则记住，不强行补回。
+  useEffect(() => {
+    setLineItems((prev) => {
+      let changed = false
+      const next = prev.map((it) => {
+        const patch = syncTiebackAutoFeeRow(it, optionCatalog)
+        if (!patch) return it
+        changed = true
+        return { ...it, ...patch }
+      })
+      return changed ? next : prev
+    })
+  }, [lineItems, optionCatalog])
 
   // ===== 自动特征判定（issue #4976 包 2b：判定移到服务端）=====
   //
@@ -2782,9 +2810,17 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                             (r) => r.id === autoId
                           )
                           const hasAuto = rows.some((r) => r.id === autoId)
+                          const tiebackAutoId = tiebackAutoFeeRowId(line.id)
+                          const hadTiebackAuto = (line.processingFeeManualRows ?? []).some(
+                            (r) => r.id === tiebackAutoId
+                          )
+                          const hasTiebackAuto = rows.some((r) => r.id === tiebackAutoId)
                           updateLineItem(line.id, {
                             processingFeeManualRows: rows,
                             ...(hadAuto && !hasAuto ? { joinBandFeeRowDismissed: true } : {}),
+                            ...(hadTiebackAuto && !hasTiebackAuto
+                              ? { tiebackFeeRowDismissed: true }
+                              : {}),
                           })
                         }}
                         // 推荐组合的采纳 / 全不采纳（2026-09-28）：一次写整份勾选态
@@ -3061,6 +3097,14 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                           acc + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0),
                         0
                       )
+                      // 绑带/接高布带额外用料已并入主布行；费用明细只做「其中」拆开展示（issue #10507）。
+                      const groupFabricExtras = buildFabricExtraRows(
+                        group.lines.map((line) => ({
+                          id: line.id,
+                          unitPrice: Number(line.unitPrice) || 0,
+                          processingInfo: processingInfoOfLine(line),
+                        }))
+                      )
                       const groupProc = group.lines.reduce((acc, l) => {
                         const i = feeIndexByLineId.get(l.id)
                         return acc + (i === undefined ? 0 : Number(feePreview?.items[i]?.processingFee) || 0)
@@ -3102,6 +3146,27 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                               expr={`${groupMeters} 米 × ${formatAmount(groupUnit)}/米`}
                               amount={groupSub}
                             />
+                            {groupFabricExtras.length > 0 && (
+                              <div data-testid="fee-detail-extra-materials" className="space-y-0.5">
+                                {groupFabricExtras.map((row) => (
+                                  <div
+                                    key={row.key}
+                                    data-testid="fee-detail-extra-material"
+                                    className="flex items-baseline justify-between gap-2 pl-6 text-xs"
+                                  >
+                                    <span className="min-w-0 text-neutral-500">
+                                      其中：{row.label}
+                                      <span className="ml-1.5 text-xs text-neutral-400">
+                                        已含在主布行
+                                      </span>
+                                    </span>
+                                    <span className="whitespace-nowrap text-neutral-700 tabular-nums">
+                                      {row.expr}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                             {/* 加工费**逐部位**（成品帘才有） */}
                             {!isFabric &&
                               group.lines.map((line) => {

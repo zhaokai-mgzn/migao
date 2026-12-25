@@ -1459,6 +1459,14 @@
       "anchor": "ProductionOption.builder() .id(id).tenantId(tenantId).name(name).unit(UNIT_SET) .customerUnitPrice(null).status(ProductionOperationDefinition.STATUS_ACTIVE)"
     },
     {
+      "table": "production_route_rules",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "symbol": "ensureTiebackRouteRules",
+      "form": "builder",
+      "params": "Long tenantId, OffsetDateTime now",
+      "anchor": "ProductionRouteRule.builder() .id(\"rr-tieback-\" + java.util.UUID.randomUUID()) .tenantId(tenantId)"
+    },
+    {
       "table": "production_crafts",
       "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
       "symbol": "sync",

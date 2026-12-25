@@ -4361,6 +4361,14 @@ SELECT 'rr-v93-' || t.id || '-' || r.rid, t.id, r.trigger_kind, r.trigger_value,
           AND COALESCE(e.operation, '') = COALESCE(r.operation, ''))
 ON CONFLICT (id) DO NOTHING;
 
+-- 绑带自动加工费 / 自动用料（V269 / issue #10507）：bootstrap 必须同步列，否则全新库缺列。
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS exclusive_group VARCHAR(32);
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_fee_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_fee_unit_price NUMERIC(12,2);
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_fee_count_mode VARCHAR(16) NOT NULL DEFAULT 'per_set';
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_material_per_piece NUMERIC(6,3);
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_material_min_height NUMERIC(6,3);
+
 -- ================================================
 -- 定时任务（用户「预约」）—— issue #6486 包 1（V149）
 -- ================================================

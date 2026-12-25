@@ -1,5 +1,13 @@
 # 变更日志
 
+### 新式/老式绑带自动加工费与按窗高自动加料（2026-12-25，issue #10507）
+
+- 特殊选项改为「新式绑带 / 老式绑带」二选一（同组互斥）；旧「布绑带 / 纱绑带」新单隐藏，历史订单与旧规则继续兼容。
+- 选择绑带风格后自动带一条自定义加工费行：`风格名 / 套 / 数量=开数 / 单价=企业设置自动费单价`（默认 10 元/套）；企业设置 → 特殊选项可配置自动费与加料规则；服务端按 `autoFeeOptionKeys` 跳过该选项原对客价，避免重复收费。
+- 窗高 ≥ 2.4 米时每只绑带自动加 0.2 米面料：`fabric_meters` 与订单数量并入额外用料，`processing_meters` 仍为基础 T；与接高布带并存时两者额外用料叠加。
+- 费用明细按套显示「其中：接高布带料 / 绑带料［已含在主布行］」拆分行，不重复参与合计；水洗唛用料行区分布带/绑带额外米数，特殊选项显示 `-余料 / -加料`；加工单 / 销售单 / 报价单增加对应附加行。
+- 判据：`ProductionOptionCatalogServiceTest`、`ProcessingFeeCalculatorTest`、`tieback-auto-fee.test.ts`、`fabric-extra-display.test.ts`、`wash-label-content.test.ts`、`calc.test.ts`、`OrderExtraOptions.catalog.test.tsx`、`OptionCatalogPanel.test.tsx`；用例 OR-087。
+
 ### 接高布带工艺（15cm 布带）落地（2026-12-24，issue #10490）
 
 - 新增可手选加工项「接高布带」（单位：片；迁移 V267 为存量租户补种）；勾选后系统按当前/所选 SKU 门幅在候选门幅中取满足 `净窗高 − 门幅 ≤ 6cm` 且单幅装不下的**最小**门幅，自动重算；取消勾选回到默认的合适门幅。

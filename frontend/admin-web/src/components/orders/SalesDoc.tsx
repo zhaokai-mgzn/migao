@@ -26,6 +26,7 @@ import {
   washLabelRemark,
   washLabelSize,
   washLabelSnapshotIndex,
+  washLabelTiebackLine,
 } from '@/lib/wash-label-content'
 import { PaperDocTitle } from './PaperDocTitle'
 import {
@@ -452,6 +453,7 @@ export default function SalesDoc({
                   `第${idx + 1}套/共${items.length}套`,
                   craftMode ? `加工方式：${craftMode}` : '',
                   washLabelJoinBandLine(item.processingInfo as never),
+                  washLabelTiebackLine(item.processingInfo as never),
                   itemRemark ? `备注：${itemRemark}` : '',
                   `布料批次：${batchNo || SALES_DOC_MISSING}`,
                 ]

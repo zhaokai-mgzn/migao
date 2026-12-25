@@ -1,0 +1,182 @@
+// case_ids: OR-087
+import { describe, expect, it } from 'vitest'
+import type { SpecialOptionGroup } from '@/lib/api-option-catalog'
+import type { TiebackCalcResult } from '@/lib/tieback-auto-fee'
+import {
+  applyTiebackToCalc,
+  readTiebackSnapshot,
+  selectedTiebackConfig,
+  syncTiebackAutoFeeRow,
+  tiebackAutoFeeRow,
+  tiebackDisplayName,
+  tiebackMaterialOf,
+} from '@/lib/tieback-auto-fee'
+
+const groups: SpecialOptionGroup[] = [
+  {
+    key: '新式绑带',
+    names: ['新式绑带'],
+    customer_unit_price: 10,
+    price_mixed: false,
+    order_enabled: true,
+    wash_label_print: true,
+    exclusive_group: '绑带',
+    auto_fee_enabled: true,
+    auto_fee_unit_price: 10,
+    auto_fee_count_mode: 'per_open',
+    auto_material_per_piece: 0.2,
+    auto_material_min_height: 2.4,
+  },
+  {
+    key: '老式绑带',
+    names: ['老式绑带'],
+    customer_unit_price: 10,
+    price_mixed: false,
+    order_enabled: true,
+    wash_label_print: true,
+    exclusive_group: '绑带',
+    auto_fee_enabled: true,
+    auto_fee_unit_price: 10,
+    auto_fee_count_mode: 'per_open',
+    auto_material_per_piece: 0.2,
+    auto_material_min_height: 2.4,
+  },
+]
+
+const line = (height: number | null, openCount: number, specialOptions: string[]) =>
+  ({ height, craft: { openCount, specialOptions } }) as never
+
+const calc = (fabric_meters: number, joinBase?: number): TiebackCalcResult =>
+  ({
+    fabric_meters,
+    plan: joinBase
+      ? { meters: fabric_meters, join_band_base_m: joinBase, join_band_extra_m: fabric_meters - joinBase }
+      : { meters: fabric_meters },
+  }) as unknown as TiebackCalcResult
+
+describe('绑带自动加工费 / 用料（issue #10507）', () => {
+  it('按开数计算额外用料，2.4 米为门槛（含等于）', () => {
+    const config = selectedTiebackConfig(groups, line(2.5, 2, ['新式绑带']) as never)!
+    expect(config.optionName).toBe('新式绑带')
+    expect(tiebackMaterialOf(line(2.39, 2, ['新式绑带']), config)).toEqual({
+      extraMeters: 0,
+      mode: '余料',
+      pieces: 2,
+    })
+    expect(tiebackMaterialOf(line(2.4, 2, ['新式绑带']), config)).toEqual({
+      extraMeters: 0.4,
+      mode: '加料',
+      pieces: 2,
+    })
+    expect(tiebackMaterialOf(line(2.5, 3, ['新式绑带']), config).extraMeters).toBe(0.6)
+  })
+
+  it('额外用料并入 fabric_meters，基础米数保留为加工费米数；plan.meters 同步', () => {
+    const config = selectedTiebackConfig(groups, line(2.5, 2, ['新式绑带']) as never)!
+    const result = applyTiebackToCalc(calc(5.3, 4.9), line(2.5, 2, ['新式绑带']), config)!
+    expect(result.fabric_meters).toBe(5.7)
+    expect(result.plan?.meters).toBe(5.7)
+    expect(result.tieback).toMatchObject({
+      style: '新式绑带',
+      pieces: 2,
+      extraMeters: 0.4,
+      baseMeters: 4.9,
+      materialMode: '加料',
+    })
+  })
+
+  it('自动加工费行按开数/固定 1 套生成；关闭自动费不出行', () => {
+    const config = selectedTiebackConfig(groups, line(2.5, 2, ['新式绑带']) as never)!
+    const row = tiebackAutoFeeRow({ id: 'line-1', craft: { openCount: 2, specialOptions: ['新式绑带'] } } as never, config)!
+    expect(row).toMatchObject({
+      id: 'tieback-fee-line-1',
+      name: '新式绑带',
+      unit: '套',
+      unitPrice: 10,
+      quantity: 2,
+    })
+    expect(
+      tiebackAutoFeeRow(
+        { id: 'line-2', craft: { openCount: 2, specialOptions: ['新式绑带'] } } as never,
+        { ...config, autoFeeEnabled: false },
+      ),
+    ).toBeNull()
+    expect(
+      tiebackAutoFeeRow(
+        { id: 'line-3', craft: { openCount: 2, specialOptions: ['新式绑带'] } } as never,
+        { ...config, autoFeeCountMode: 'per_set' },
+      )?.quantity,
+    ).toBe(1)
+  })
+
+  it('自动费行生命周期：补行、改开数更新数量、保留商家改名/改价、取消绑带移除', () => {
+    const base = {
+      id: 'line-1',
+      height: 2.5,
+      craft: { openCount: 2, specialOptions: ['新式绑带'] },
+      processingFeeManualRows: [],
+      autoFeeOptionKeys: undefined,
+      tiebackFeeRowDismissed: undefined,
+    }
+    const added = syncTiebackAutoFeeRow(base as never, groups)!
+    expect(added.processingFeeManualRows[0]).toMatchObject({
+      name: '新式绑带',
+      unitPrice: 10,
+      unit: '套',
+      quantity: 2,
+    })
+    expect(added.autoFeeOptionKeys).toEqual(['新式绑带'])
+
+    const renamed = {
+      ...base,
+      craft: { openCount: 3, specialOptions: ['新式绑带'] },
+      processingFeeManualRows: [{ ...added.processingFeeManualRows[0], name: '我的绑带', unitPrice: 12 }],
+      autoFeeOptionKeys: ['新式绑带'],
+    }
+    const changed = syncTiebackAutoFeeRow(renamed as never, groups)!
+    expect(changed.processingFeeManualRows[0]).toMatchObject({
+      name: '我的绑带',
+      unitPrice: 12,
+      quantity: 3,
+    })
+
+    const removed = syncTiebackAutoFeeRow(
+      { ...renamed, craft: { openCount: 3, specialOptions: [] } } as never,
+      groups,
+    )!
+    expect(removed.processingFeeManualRows).toEqual([])
+    expect(removed.autoFeeOptionKeys).toEqual([])
+  })
+
+  it('用户删过自动费行 ⇒ 标记保留期间不强补；重选风格才可恢复', () => {
+    const dismissed = {
+      id: 'line-1',
+      height: 2.5,
+      craft: { openCount: 2, specialOptions: ['新式绑带'] },
+      processingFeeManualRows: [],
+      autoFeeOptionKeys: ['新式绑带'],
+      tiebackFeeRowDismissed: true,
+    }
+    expect(syncTiebackAutoFeeRow(dismissed as never, groups)).toBeNull()
+    const next = syncTiebackAutoFeeRow(
+      { ...dismissed, tiebackFeeRowDismissed: undefined } as never,
+      groups,
+    )!
+    expect(next.processingFeeManualRows[0].id).toBe('tieback-fee-line-1')
+  })
+
+  it('快照可读，展示名带余料/加料后缀', () => {
+    const item = {
+      processingInfo: {
+        tieback: { style: '老式绑带', extraMeters: 0.2, materialMode: '余料' },
+      },
+    }
+    expect(readTiebackSnapshot(item)).toMatchObject({
+      style: '老式绑带',
+      extraMeters: 0.2,
+      materialMode: '余料',
+    })
+    expect(tiebackDisplayName('老式绑带', item)).toBe('老式绑带-余料')
+    expect(tiebackDisplayName('加logo条', item)).toBe('加logo条')
+  })
+})

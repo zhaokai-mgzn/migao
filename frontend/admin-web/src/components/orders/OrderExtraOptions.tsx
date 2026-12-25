@@ -54,9 +54,24 @@ export default function OrderExtraOptions({ value, onChange, curtainType }: Orde
     ...selected.filter((name) => !enabledOptions.includes(name)),
   ]
   const toggle = (option: string) => {
-    const next = selected.includes(option)
+    let next = selected.includes(option)
       ? selected.filter((o) => o !== option)
       : [...selected, option]
+    if (!selected.includes(option)) {
+      // issue #10507：同组（如「绑带」）互斥——新式/老式绑带只能选一个。
+      const group = optionCatalog?.find((entry) => entry.names.includes(option))?.exclusive_group ?? null
+      if (group) {
+        next = [
+          ...next.filter((o) => {
+            if (o === option) return false
+            const otherGroup =
+              optionCatalog?.find((entry) => entry.names.includes(o))?.exclusive_group ?? null
+            return otherGroup !== group
+          }),
+          option,
+        ]
+      }
+    }
     // 整份重派：帘种变了（布帘 ↔ 纱帘）时，已勾的族成员跟着换键 —— 不留下跨帘种的旧键
     onChange(derivedSpecialOptionValues(next, curtainType))
   }

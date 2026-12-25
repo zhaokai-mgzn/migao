@@ -1,4 +1,4 @@
-// case_ids: UI-076, UI-151
+// case_ids: UI-076, UI-151, OR-087
 // @vitest-environment jsdom
 /**
  * 订单详情页「费用构成」组件（issue #5843）—— 组件级判据（页面级判据见
@@ -288,5 +288,35 @@ describe('OrderFeeBreakdown（订单详情页费用构成，issue #5843）', () 
       '安装费2 套 × ¥50.00/套 = ¥100.00'
     )
     expect(screen.getByTestId('fee-breakdown-processing').textContent).toBe('¥233.00')
+  })
+
+  it('额外用料按套拆「其中」行，标已含在主布行且不参与合计（issue #10507）', () => {
+    const base = makeItem()
+    render(
+      <OrderFeeBreakdown
+        items={[
+          makeItem({
+            processingInfo: {
+              ...(base.processingInfo as Record<string, unknown>),
+              joinBand: { extraMeters: 0.75 },
+              tieback: { style: '新式绑带', extraMeters: 0.4, materialMode: '加料' },
+            },
+          }),
+        ]}
+        goodsTotal={245.14}
+        orderTotal={368.74}
+      />
+    )
+
+    const rows = screen.getAllByTestId('fee-breakdown-extra-material')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('其中：接高布带料')
+    expect(rows[0]).toHaveTextContent('已含在主布行')
+    expect(rows[1]).toHaveTextContent('其中：绑带料（新式绑带-加料）')
+    expect(rows[1]).toHaveTextContent('0.4 米 × ¥23.80/米 = ¥9.52')
+    // 订单等式仍只由商品合计 + 加工费构成，额外用料行不参与加总。
+    expect(screen.getByTestId('fee-breakdown-equation')).toHaveTextContent(
+      '¥245.14（商品合计） + ¥123.60（加工费） = ¥368.74（订单金额）'
+    )
   })
 })
