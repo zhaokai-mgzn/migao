@@ -384,3 +384,4 @@
 {"id":"1798119675.72307.7647","ts":"2026-12-24T13:41:16Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10490-join-band","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798119744.73377.17197","ts":"2026-12-24T13:42:24Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10490-join-band","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798122387.89735.15104","ts":"2026-12-24T14:26:27Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10490-join-band","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798162144.33359.18011","ts":"2026-12-25T01:29:04Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10490-join-band","why":"--allow-package-heavy（命令行显式）"}

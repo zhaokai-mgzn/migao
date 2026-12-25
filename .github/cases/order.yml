@@ -5528,13 +5528,13 @@ cases:
     user_inputs:
       - "用户 2026-12-25 口径：绑带也是如此；后续只要有涉及额外用料的工艺都这样在订单表达；不能让操作员直接修改总用料"
     expectations: []
-    precondition: "[frontend] 订单页额外用料统一模型判据（无 LLM 环节）：总用料 = 基础 T + Σ 额外，操作员只改额外。"
+    precondition: "[frontend-contract] 订单页额外用料统一模型判据（无 LLM 环节）：总用料 = 基础 T + Σ 额外，操作员只改额外。"
     data_checks:
       - "判据 1·**总用料派生只读**：有接高布带/绑带额外用料时，用料米数输入只读并显示「基础 T + 额外 X 米」；改额外用料后 fabric_meters、订单数量、加工费行数量、费用明细/纸面快照同步。执行点 = LineItemBlock.test.tsx（额外用料可改、总用料只读）、orders-new-plan.test.tsx（接高布带改额外用料）、extra-material.test.ts（T+Σ额外）。"
       - "判据 2·**各工艺可改自己的额外用料**：接高布带加工费行数量=额外米数，改行数量或额外用料字段双向同步；绑带加工费行数量=开数只读，额外用料走单独字段；0 是合法手改值，清掉覆盖恢复自动。执行点 = extra-material.test.ts、LineItemBlock.test.tsx。"
       - "判据 3·**自动值/覆盖值/改单回填**：快照保存 autoExtraMeters 与 extraOverridden；改单只有 extraOverridden=true 才恢复覆盖值，历史未手改单按自动值重算。执行点 = calc.test.ts、order-edit-prefill.test.ts、extra-material.test.ts。"
       - "判据 4·**统一注册表可扩展**：接高布带/绑带在 EXTRA_MATERIAL_KINDS 注册，声明费用行是否跟随额外米数；后续新工艺复用同一 extraMaterialOverrides 映射与额外用料区。执行点 = extra-material.test.ts（注册表与条目顺序）。"
-    skip_reason: "[frontend] 订单页额外用料模型、回填与展示均为确定性前端逻辑，无 LLM 写路径；由 admin-web 单测执行"
+    skip_reason: "[frontend-contract] 订单页额外用料模型、回填与展示均为确定性前端逻辑，无 LLM 写路径；由 admin-web 单测执行"
     merge_log: "2026-12-25 新增（issue #10510）：额外用料统一表达——总用料派生只读、操作员只改各工艺额外用料、可恢复自动；接高布带费用行数量联动，绑带费用行数量独立。"
     traces:
       tests:
