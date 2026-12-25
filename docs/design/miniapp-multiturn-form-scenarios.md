@@ -1,7 +1,11 @@
 # 米宝多轮对话场景评测 + 表单化交互设计方案
 
+> ## ⛔ 2026-12-25：C 端小程序方案已下线（历史存档）
+>
+> C 端唯一形态 = **智能客服（微信客服通道）**；顾客小程序已下线（2026-11-26，issue #9233）。本文的「米宝（微信小程序）」与卡片交互方案按历史口径阅读；如需复用，按智能客服通道重新评估。
+>
 > 版本 v1.0 ｜ 2026-09-01 ｜ 状态：方案评审中
-> 关联：[tenant-miniapp-launch-and-payment.md](tenant-miniapp-launch-and-payment.md)（上架+支付）、[cases/chat.yml](../../.github/cases/chat.yml)（行为用例单一源）、[InteractTool](../../backend/ai-agent-service/app/tools/interact.py)
+> 关联：[tenant-miniapp-launch-and-payment.md](tenant-miniapp-launch-and-payment.md)（历史方案，已废弃）、[cases/chat.yml](../../.github/cases/chat.yml)（行为用例单一源）、[InteractTool](../../backend/ai-agent-service/app/tools/interact.py)
 
 ## 1. 背景与目标
 
