@@ -74,6 +74,10 @@ SELECT 'rr-tieback-' || md5(t.id::text || '|' || v.name || '|' || v.position),
         WHERE op.tenant_id = t.id AND op.deleted = 0 AND op.status = 'active'
           AND op.name = v.op_name
    )
+   AND EXISTS (
+       SELECT 1 FROM production_special_options so
+        WHERE so.tenant_id = t.id AND so.deleted = 0 AND so.name = v.name
+   )
 ON CONFLICT DO NOTHING;
 
 COMMIT;
