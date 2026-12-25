@@ -610,7 +610,7 @@ export interface WashLabelInput {
   optionLabel?: WashLabelOptionLabel | null
   /**
    * 该张的**纸型**（issue #8107：两种纸长 = 两种标签纸）——
-   * 常规唛 {@link WASH_LABEL_REGULAR_MEDIA}（50×140）、专属唛 {@link WASH_LABEL_OPTION_MEDIA}（50×110）。
+   * 常规唛 {@link WASH_LABEL_REGULAR_MEDIA}（50×150）、专属唛 {@link WASH_LABEL_OPTION_MEDIA}（50×120）。
    * 缺省 = 常规唛那张（位图通道据此取纸高，不再一律读常量）。
    */
   media?: PrintMediaId
@@ -627,11 +627,11 @@ export const WASH_LABEL_REGULAR_MEDIA: PrintMediaId = 'label-50x140'
 
 /**
  * **专属唛**（余料带回 / 绑带）的纸型：`label-50x110-option`
- * （issue #8107 立 50×100 → #8163 收到 50×80 → **#10437 补字段后收到 50×110**）。
+ * （issue #8107 立 50×100 → #8163 收到 50×80 → **#10437 补字段后收到 50×110；#10534 底部 +1cm 后 50×120**）。
  *
  * 2026-12-22（issue #10437）：补充客户 / 套序 / 安装小区 / 安装位置 / 货号 / 颜色后
  * 共 10 行 + 二维码 ⇒ 50×80 装不下（内容 81.44mm > 可用 64mm）⇒ 纸长回到 **110mm**
- * （留白仍 8/8，可用 94mm）；常规唛仍是 140mm。两种纸长 = 两种标签纸。
+ * （#10437 留白 8/8、可用 94mm；#10534 后为 50×120、留白 8/18、可用 94mm）；常规唛 #10534 后为 50×150。两种纸长 = 两种标签纸。
  */
 export const WASH_LABEL_OPTION_MEDIA: PrintMediaId = 'label-50x110-option'
 
@@ -654,7 +654,7 @@ export interface WashLabelSheet {
   optionLabel: WashLabelOptionLabel | null
   /** 纸面变体（issue #8107）：常规唛 = `regular`、专属唛 = `option`（渲染器据此挑行，不自己判） */
   variant: WashLabelVariant
-  /** 该张的**纸型**（issue #8107）：常规唛 50×140、专属唛 50×110 —— 两条通道同读这一份 */
+  /** 该张的**纸型**（issue #8107）：常规唛 50×150、专属唛 50×120 —— 两条通道同读这一份 */
   media: PrintMediaId
   /** 抬头副标题（普通唛 = `成品定制`；专属唛 = 语义名本身 `余料带回` / `绑带`） */
   subtitle: string

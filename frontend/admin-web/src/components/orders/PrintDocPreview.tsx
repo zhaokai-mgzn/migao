@@ -57,7 +57,7 @@ export interface SheetCheckResult {
   overflowSheets: number[]
   /**
    * 这一次出纸里出现的**纸型**（按 DOM 顺序去重；issue #8107）—— 同一份打印任务可以有**两种纸长**
-   * （常规唛 50×140 / 专属唛 50×100）。空数组 = 各张都没声明自己的纸（用文档级 limit）。
+   * （常规唛 50×150 / 专属唛 50×120）。空数组 = 各张都没声明自己的纸（用文档级 limit）。
    */
   papers: { widthMm: number; heightMm: number; note?: string }[]
 }
@@ -72,7 +72,7 @@ function round1(value: number): number {
  * 一张纸**自己声明**的纸型（issue #8107）：`data-sheet-paper-mm="50x100"`（+ 可选 `data-sheet-note`）。
  *
  * 🔴 为什么要有这个：水洗唛同一份出纸里**两种纸长并存**，用文档级单一 limit 判溢出会把
- * 100mm 那张按 140mm 判成「装得下」⇒ 纸面被裁而自检报绿。纸型由**单据**声明（它知道每张印什么），
+ * 120mm 那张按 150mm 判成「装得下」⇒ 纸面被裁而自检报绿。纸型由**单据**声明（它知道每张印什么），
  * 预览层只读，不写第二份纸型真值。
  */
 function sheetPaper(sheet: HTMLElement): { widthMm: number; heightMm: number; note?: string } | null {

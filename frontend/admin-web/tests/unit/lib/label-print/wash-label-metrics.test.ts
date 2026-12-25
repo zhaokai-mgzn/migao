@@ -5,7 +5,7 @@
  * 为什么要有这一条（实测形态，不是假想）：字号 / 内边距 / 二维码尺寸在**三个地方**各存在一份 ——
  * ① `lib/label-print/wash-label-metrics.ts`（TS：画布通道 + 打印通道读它）；
  * ② `components/production/TaskCardPrint.tsx` 里那段 CSS / Tailwind 字号（系统打印）；
- * ③ 介质矩阵 `label-50x140`（固定纸型 50mm × 140mm）。
+ * ③ 介质矩阵 `label-50x140`（固定纸型 50mm × 150mm）。
  * 改一处不改另一处**不会报错**，只会让两条通道画得不一样。⇒ 本文件**解析组件源码**逐值比对。
  *
  * 2026-10-26（issue #7816）改判：纸长**不再按内容撑开**（作废 #7776 的动态纸长），
@@ -58,30 +58,30 @@ describe('水洗唛版面度量：TS 单一真值 ⇄ 组件 CSS（改一处不�
     )
     // 两个 15mm 是**同一批裁定**的两个 15：改一个不改另一个 ⇒ 必红
     expect(WASH_LABEL_TOP_BLANK_MM).toBe(15)
-    expect(WASH_LABEL_BOTTOM_CLEARANCE_MM).toBe(15)
+    expect(WASH_LABEL_BOTTOM_CLEARANCE_MM).toBe(25)
     expect(css).toContain(`line-height: ${WASH_LABEL_LINE_HEIGHT}`)
     expect(css).toContain(`font-size: ${WASH_LABEL_BODY_FONT_PT}pt`)
     // 正向锚：字体确实比上一版（9pt）大 —— 用户 2026-10-26「字体还是太小，可以再大一点」
     expect(WASH_LABEL_BODY_FONT_PT).toBeGreaterThan(9)
   })
 
-  it('固定纸型 50mm × 140mm：CSS 与介质矩阵逐值一致（issue #7960）', () => {
+  it('固定纸型 50mm × 150mm：CSS 与介质矩阵逐值一致（issue #10534）', () => {
     expect(css).toContain('width: 50mm')
     // 纸长**写死**在 CSS 里（不再有行内 style 覆盖）—— 纸型是固定的，不是按内容撑开
-    expect(css).toContain('height: 140mm')
+    expect(css).toContain('height: 150mm')
     expect(source).not.toContain('style={{ height:')
     // 唯一纸型写法：printPageRule('label-50x140')，不许自写 @page 字面量
     expect(source).toContain("printPageRule('label-50x140')")
     expect(source).not.toMatch(/@page\s*\{\s*size:/)
-    expect(printPageRule('label-50x140')).toBe('@page { size: 50mm 140mm; margin: 0; }')
-    expect(printPageBoxMm('label-50x140')).toEqual({ widthMm: 50, heightMm: 140 })
+    expect(printPageRule('label-50x140')).toBe('@page { size: 50mm 150mm; margin: 0; }')
+    expect(printPageBoxMm('label-50x140')).toEqual({ widthMm: 50, heightMm: 150 })
     // 点阵侧同一份纸：140mm × 8 dots/mm = 1120px（直连通道的画布高度）
-    expect(printDotGeometry('label-50x140').heightPx).toBe(1120)
+    expect(printDotGeometry('label-50x140').heightPx).toBe(1200)
   })
 
   it('🔴 两种纸长同源（issue #8107 → #8163 → #10437）：专属唛容器 = 矩阵 `label-50x110-option`、命名 `@page` 与矩阵逐字一致（改一处 ⇒ 两处红）', () => {
     // ① 基类仍是 140mm —— 专属唛改版只发生在 `--option` 那个修饰类上
-    expect(css).toContain('height: 140mm')
+    expect(css).toContain('height: 150mm')
     expect(css).not.toContain('height: 100mm')
     const optionBlock = /\.task-card-label--option\s*\{([^}]*)\}/.exec(source)
     if (!optionBlock?.[1]) throw new Error('找不到 `.task-card-label--option { … }` —— 判据无从取值（不得静默通过）')
@@ -92,7 +92,7 @@ describe('水洗唛版面度量：TS 单一真值 ⇄ 组件 CSS（改一处不�
       `padding: ${WASH_LABEL_OPTION_TOP_BLANK_MM}mm ${WASH_LABEL_PADDING_MM}mm ${WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM}mm`,
     )
     expect(WASH_LABEL_OPTION_TOP_BLANK_MM).toBe(8)
-    expect(WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM).toBe(8)
+    expect(WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM).toBe(18)
     // 专属唛的留白**不得**等于常规唛的 15（写回 15 ⇒ 专属唛预算失衡）
     expect(WASH_LABEL_OPTION_TOP_BLANK_MM).not.toBe(WASH_LABEL_TOP_BLANK_MM)
     expect(WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM).not.toBe(WASH_LABEL_BOTTOM_CLEARANCE_MM)
@@ -101,7 +101,7 @@ describe('水洗唛版面度量：TS 单一真值 ⇄ 组件 CSS（改一处不�
     // ④ 命名 `@page` 由 printNamedPageRule 从**矩阵**取，渲染器不自写 `@page` 字面量
     expect(source).toContain("printNamedPageRule('wash-label-option', 'label-50x110-option')")
     expect(printNamedPageRule('wash-label-option', 'label-50x110-option')).toBe(
-      '@page wash-label-option { size: 50mm 110mm; margin: 0; }',
+      '@page wash-label-option { size: 50mm 120mm; margin: 0; }',
     )
     // ⑤ 位图通道读**同一份**介质（`input.media` ⇒ 矩阵），不写第二份纸长
     const bitmap = readFileSync(resolve(process.cwd(), 'src/lib/label-print/wash-label.ts'), 'utf-8')
@@ -111,8 +111,15 @@ describe('水洗唛版面度量：TS 单一真值 ⇄ 组件 CSS（改一处不�
     // 🔴 留白也必须按同一张纸取（否则短纸仍按 15/15 排版 ⇒ 静默裁行）
     expect(bitmap).toContain('WASH_LABEL_OPTION_TOP_BLANK_MM')
     expect(bitmap).toContain('WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM')
-    expect(printPageBoxMm('label-50x110-option')).toEqual({ widthMm: 50, heightMm: 110 })
-    expect(printDotGeometry('label-50x110-option').heightPx).toBe(880)
+    expect(printPageBoxMm('label-50x110-option')).toEqual({ widthMm: 50, heightMm: 120 })
+    expect(printDotGeometry('label-50x110-option').heightPx).toBe(960)
+  })
+
+  it('🔴 所有水洗唛底部额外增加 1cm（issue #10534）：常规底 25mm，专属底 18mm', () => {
+    // 纸长 / @page / 点阵高度由 print-media / wash-label / render 的用例各自钉住；
+    // 本条只钉本次需求的「底部 +1cm」这一条，避免把同一读数抄第二份。
+    expect(WASH_LABEL_BOTTOM_CLEARANCE_MM).toBe(25)
+    expect(WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM).toBe(18)
   })
 
   it('🔴 加工项 = **加黑加粗**（两条通道同读一份常量；一方加粗一方不加 ⇒ 红；issue #7987）', () => {
@@ -149,7 +156,7 @@ describe('水洗唛版面度量：TS 单一真值 ⇄ 组件 CSS（改一处不�
     expect(WASH_LABEL_QR_CSS_PX).toBe(80)
   })
 
-  it('二维码**紧挨正文**（只隔一个块距）且**不沉底**（离底部虚线 15mm）；「扫码报工」与短码文字已退场', () => {
+  it('二维码**紧挨正文**（只隔一个块距）且**不沉底**（离底部虚线 25mm）；「扫码报工」与短码文字已退场', () => {
     // 二维码行 = `mt-[<一个块距 mm>] … justify-center` —— 2026-10-28「二维码紧挨文字排版，当前留白太多」
     // （旧口径是「隔两行 9.31mm」，那 ≈9mm 正是纸长能从 150mm 收到 140mm 的来源）
     const gapMm = Number(WASH_LABEL_BLOCK_GAP_MM.toFixed(2))
@@ -160,7 +167,7 @@ describe('水洗唛版面度量：TS 单一真值 ⇄ 组件 CSS（改一处不�
     // 🔴 反向护栏：不得再出现「两行」那个 9.31mm 的间距（改回去 ⇒ 纸长又得变长）
     expect(source).not.toContain('mt-[9.31mm]')
     // 纸底（底部虚线）之上必须留白 —— 2026-10-28 由 6mm 抬到 15mm（「底部…各15」）
-    expect(WASH_LABEL_BOTTOM_CLEARANCE_MM).toBe(15)
+    expect(WASH_LABEL_BOTTOM_CLEARANCE_MM).toBe(25)
     // 断言打在 **JSX 文本节点**上（文件头注释里会提到这个词，用裸子串会假红）
     expect(source).not.toMatch(/>\s*扫码报工\s*</)
     expect(source).not.toContain('task-card-label-short-code')
