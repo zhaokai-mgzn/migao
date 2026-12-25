@@ -278,6 +278,11 @@ export interface OrderLineItem {
   tiebackFeeRowDismissed?: boolean
   /** 已自动带出加工费行的绑带风格选项名（issue #10507；服务端据此跳过该选项的按套对客价） */
   autoFeeOptionKeys?: string[]
+  /**
+   * 操作员手改的额外用料（issue #10510）：key = 额外用料 kind（`joinBand` / `tieback`），
+   * value = 手改米数（含 0）；缺键 / null = 跟随自动。总用料仍由 `基础 T + Σ 额外` 派生。
+   */
+  extraMaterialOverrides?: Record<string, number | null>
   /** 最近一次算料试算结果（含**后端产出**的公式串）—— `null` = 还没算过 */
   calc: CraftCalcResult | null
   /** 试算失败原因（行内显式提示；**不退回任何估算值**） */

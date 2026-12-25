@@ -37,6 +37,7 @@ import {
 } from '@/lib/craft-calc-request'
 import { metersFormulaLegend } from '@/lib/meters-formula-legend'
 import { craftPlanConclusionOf } from '@/lib/craft-plan-conclusion'
+import { extraMaterialEntries } from '@/lib/extra-material'
 import { STYLE_MIXED, curtainTypeOfBody, type CraftSpecInput } from '@/lib/order-craft-fields'
 import { craftSpecRows } from '@/lib/craft-display'
 import { AUTO_FEATURE_NAMES, CUTTING_MODE_FIXED_HEIGHT, CUTTING_MODE_FIXED_WIDTH, parseDoorWidth } from '@/lib/craft-auto-features'
@@ -125,6 +126,11 @@ export interface LineItemBlockProps {
    */
   onChangeProcessingFeeManualRows: (rows: ProcessingFeeManualRow[]) => void
   /**
+   * 操作员改「额外用料」（issue #10510）：`joinBand` / `tieback`，值 = 手改后的米数；
+   * `null` = 清掉手改、恢复自动。总用料由页面按「基础 + 额外」重算，本组件只负责录入。
+   */
+  onChangeExtraMaterial?: (kind: 'joinBand' | 'tieback', value: number | null) => void
+  /**
    * **推荐组合的裁决**（2026-09-28）：`adopt` 采纳（把推荐项勾上）· `reject` 全不采纳（取消）。
    *
    * ⚠️ 必须是**一次整份写**的回调：逐项调 `onToggleProcessing` 会各写一次全量
@@ -169,6 +175,7 @@ export function LineItemBlock({
   onDerivedOptionDecision,
   onProcessingFeeOverrideChange,
   onChangeProcessingFeeManualRows,
+  onChangeExtraMaterial,
   onRecommendedDecision,
   onChangeRemark,
   onChangeInstallRoom,
@@ -505,6 +512,14 @@ export function LineItemBlock({
    * 全都读它这一份（不要各自调一次 `derivedCraftSpec`）。
    */
   const craftSpec = derivedCraftSpec(line, calcConfig)
+  /**
+   * 额外用料（issue #10510）：总用料 = 基础 T + Σ 各工艺额外用料。
+   * 只有「额外用料」可手改；总用料在存在额外项时只读，避免操作员直接改总数把拆分改坏。
+   */
+  const extraEntries = extraMaterialEntries(line.calc, line)
+  const hasExtraMaterial = extraEntries.length > 0
+  const extraMeters = extraEntries.reduce((sum, entry) => sum + entry.effectiveMeters, 0)
+  const baseMeters = extraEntries[0]?.baseMeters ?? null
   /**
    * **收起态摆出来的「当前工艺参数」读数**（issue #6399，2026-10-06 用户逐字「订单详情中，
    * 这里折叠的部分得把折叠的内容展示出来，不然用户不知道选择了什么，而且得**高亮展示**」）。
@@ -984,9 +999,68 @@ export function LineItemBlock({
                     decimals={3}
                     placeholder="米"
                     aria-label="用料米数"
-                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                    readOnly={hasExtraMaterial}
+                    title={
+                      hasExtraMaterial
+                        ? '总用料 = 基础 T + 额外用料；请改下方「额外用料」'
+                        : undefined
+                    }
+                    className={
+                      'w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15' +
+                      (hasExtraMaterial ? ' bg-neutral-50 text-neutral-500' : '')
+                    }
                   />
                   {errQty && <p className="mt-1 text-sm text-red-600">{errQty}</p>}
+                  {hasExtraMaterial && baseMeters !== null && (
+                    <p
+                      data-testid="meters-derived-hint"
+                      className="mt-1 text-xs text-neutral-500"
+                    >
+                      总用料 = 基础 {String(Number(baseMeters.toFixed(3)))} 米 + 额外{' '}
+                      {String(Number(extraMeters.toFixed(3)))} 米（总用料不可直接改）
+                    </p>
+                  )}
+                  {extraEntries.map((entry) => {
+                    const inputLabel =
+                      entry.kind === 'joinBand'
+                        ? '接高布带另加用料（米）'
+                        : `${entry.label}额外用料（米）`
+                    return (
+                      <div
+                        key={entry.kind}
+                        data-testid={`extra-material-input-${entry.kind}`}
+                        className="mt-2"
+                      >
+                        <Label>{inputLabel}</Label>
+                        <div className="flex items-center gap-2">
+                          <NumberInput
+                            value={entry.effectiveMeters}
+                            onChange={(next) =>
+                              onChangeExtraMaterial?.(entry.kind, next ?? 0)
+                            }
+                            decimals={3}
+                            min={0}
+                            aria-label={inputLabel}
+                            className="w-28 h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                          />
+                          {entry.overrideMeters !== null ? (
+                            <button
+                              type="button"
+                              onClick={() => onChangeExtraMaterial?.(entry.kind, null)}
+                              className="text-xs text-primary-600 underline underline-offset-2 hover:text-primary-700"
+                            >
+                              恢复自动（{String(Number(entry.autoMeters.toFixed(3)))} 米）
+                            </button>
+                          ) : (
+                            <span className="text-xs text-neutral-400">系统自动</span>
+                          )}
+                        </div>
+                        {entry.supportsMode && (
+                          <p className="mt-1 text-xs text-neutral-400">0 = 余料；大于 0 = 加料</p>
+                        )}
+                      </div>
+                    )
+                  })}
                   {/* 🔴 2026-09-30 第六批（用户逐字「= 加工费米数 这个直接移除」）：这行旁注**整条删除** ——
                       字段名「用料米数」本身已说明它就是加工费米数（`info.processingMeters = line.quantity`），
                       再写一行只是噪声。旧文留档（不再渲染）：把口径写在旁边 —— 商家一眼对得上加工费按哪个数算。 */}
@@ -1799,6 +1873,9 @@ export function LineItemBlock({
                       </div>
                       <div className="space-y-1.5">
                         {manualFeeRows.map((row) => {
+                          const isTiebackAuto = row.id.startsWith('tieback-fee-')
+                          const isJoinBandAuto = row.id.startsWith('join-band-')
+                          const isAutoFeeRow = isTiebackAuto || isJoinBandAuto
                           const nameErr =
                             errors[`line_${line.id}_manualFee_${row.id}_name`] ?? ''
                           const priceErr =
@@ -1848,6 +1925,8 @@ export function LineItemBlock({
                                   placeholder="单位"
                                   maxLength={8}
                                   value={row.unit}
+                                  readOnly={isAutoFeeRow}
+                                  title={isAutoFeeRow ? '单位由系统维护' : undefined}
                                   onChange={(e) =>
                                     onChangeProcessingFeeManualRows(
                                       manualFeeRows.map((r) =>
@@ -1855,13 +1934,24 @@ export function LineItemBlock({
                                       )
                                     )
                                   }
-                                  className="h-8 w-full min-w-0 rounded border border-neutral-300 px-2 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                                  className={
+                                    'h-8 w-full min-w-0 rounded border border-neutral-300 px-2 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15' +
+                                    (isAutoFeeRow ? ' bg-neutral-50 text-neutral-500' : '')
+                                  }
                                 />
                                 <NumberInput
                                   data-testid="manual-fee-quantity"
                                   aria-label="加工费数量"
                                   placeholder="数量"
                                   value={row.quantity}
+                                  readOnly={isTiebackAuto}
+                                  title={
+                                    isTiebackAuto
+                                      ? '数量随开数自动更新'
+                                      : isJoinBandAuto
+                                        ? '数量即接高布带额外用料（米），改动会同步总用料'
+                                        : undefined
+                                  }
                                   onChange={(next) =>
                                     onChangeProcessingFeeManualRows(
                                       manualFeeRows.map((r) =>
@@ -1872,7 +1962,10 @@ export function LineItemBlock({
                                     )
                                   }
                                   decimals={3}
-                                  className="h-8 w-full min-w-0 px-2 rounded border border-neutral-300 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                                  className={
+                                    'h-8 w-full min-w-0 px-2 rounded border border-neutral-300 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15' +
+                                    (isTiebackAuto ? ' bg-neutral-50 text-neutral-500' : '')
+                                  }
                                 />
                                 <span
                                   data-testid="manual-fee-amount"

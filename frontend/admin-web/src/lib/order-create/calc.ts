@@ -792,12 +792,15 @@ export function buildLineProcessingInfo(
   const plan = line.calc?.plan
   const joinBandPieces = Number(plan?.join_band_pieces)
   if (Number.isFinite(joinBandPieces) && joinBandPieces > 0) {
+    const joinBandAuto = (plan as { join_band_auto_extra_m?: number | null } | null)?.join_band_auto_extra_m
     info.joinBand = {
       strips: Number(plan?.join_band_strips) || 1,
       pieces: joinBandPieces,
       extraMeters: Number(plan?.join_band_extra_m) || 0,
       baseMeters: Number(plan?.join_band_base_m) || 0,
       doorWidth: Number(plan?.door_width) || 0,
+      autoExtraMeters: Number(joinBandAuto ?? plan?.join_band_extra_m) || 0,
+      extraOverridden: line.extraMaterialOverrides?.joinBand != null,
     }
   }
 

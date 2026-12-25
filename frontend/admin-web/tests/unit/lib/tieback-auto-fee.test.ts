@@ -1,9 +1,8 @@
-// case_ids: OR-087
+// case_ids: OR-087, OR-089
 import { describe, expect, it } from 'vitest'
 import type { SpecialOptionGroup } from '@/lib/api-option-catalog'
 import type { TiebackCalcResult } from '@/lib/tieback-auto-fee'
 import {
-  applyTiebackToCalc,
   readTiebackSnapshot,
   selectedTiebackConfig,
   syncTiebackAutoFeeRow,
@@ -11,6 +10,7 @@ import {
   tiebackDisplayName,
   tiebackMaterialOf,
 } from '@/lib/tieback-auto-fee'
+import { applyExtraMaterialsToCalc } from '@/lib/extra-material'
 
 const groups: SpecialOptionGroup[] = [
   {
@@ -73,7 +73,7 @@ describe('绑带自动加工费 / 用料（issue #10507）', () => {
 
   it('额外用料并入 fabric_meters，基础米数保留为加工费米数；plan.meters 同步', () => {
     const config = selectedTiebackConfig(groups, line(2.5, 2, ['新式绑带']) as never)!
-    const result = applyTiebackToCalc(calc(5.3, 4.9), line(2.5, 2, ['新式绑带']), config)!
+    const result = applyExtraMaterialsToCalc(calc(5.3, 4.9), line(2.5, 2, ['新式绑带']), config)!
     expect(result.fabric_meters).toBe(5.7)
     expect(result.plan?.meters).toBe(5.7)
     expect(result.tieback).toMatchObject({
@@ -83,6 +83,45 @@ describe('绑带自动加工费 / 用料（issue #10507）', () => {
       baseMeters: 4.9,
       materialMode: '加料',
     })
+  })
+
+  it('操作员只改额外用料：总用料 = 基础 + 两项额外，清空覆盖恢复自动（issue #10510）', () => {
+    const config = selectedTiebackConfig(groups, line(2.5, 2, ['新式绑带']) as never)!
+    const engine = {
+      fabric_meters: 5.65,
+      plan: {
+        meters: 5.65,
+        join_band_base_m: 4.9,
+        join_band_extra_m: 0.75,
+        join_band_pieces: 5,
+        join_band_auto_extra_m: 0.75,
+      },
+    } as unknown as TiebackCalcResult
+    const baseLine = {
+      height: 2.5,
+      craft: { openCount: 2, specialOptions: ['新式绑带'] },
+    }
+    const overridden = applyExtraMaterialsToCalc(
+      engine,
+      { ...baseLine, extraMaterialOverrides: { joinBand: 0.5, tieback: 0.3 } } as never,
+      config,
+    )!
+    expect(overridden.fabric_meters).toBe(5.7)
+    expect(overridden.plan?.join_band_extra_m).toBe(0.5)
+    expect(overridden.plan?.join_band_auto_extra_m).toBe(0.75)
+    expect(overridden.tieback).toMatchObject({
+      extraMeters: 0.3,
+      autoExtraMeters: 0.4,
+      extraOverridden: true,
+      baseMeters: 4.9,
+      materialMode: '加料',
+    })
+
+    const reset = applyExtraMaterialsToCalc(overridden, baseLine as never, config)!
+    expect(reset.fabric_meters).toBe(6.05)
+    expect(reset.plan?.join_band_extra_m).toBe(0.75)
+    expect(reset.tieback?.extraMeters).toBe(0.4)
+    expect(reset.tieback?.extraOverridden).toBe(false)
   })
 
   it('自动加工费行按开数/固定 1 套生成；关闭自动费不出行', () => {
