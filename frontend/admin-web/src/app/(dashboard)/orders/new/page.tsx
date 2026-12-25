@@ -1621,7 +1621,9 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       let changed = false
       const next = prev.map((it) => {
         const band = it.calc?.plan
-        const pieces = Number(band?.join_band_pieces)
+        // 试算未返回前无法判断接高布带是否失效，先保留手工覆盖值；否则改单回填会被清掉（#10518）
+        if (!band) return it
+        const pieces = Number(band.join_band_pieces)
         const active = Number.isFinite(pieces) && pieces > 0
         const autoId = `join-band-${it.id}`
         const rows = it.processingFeeManualRows ?? []
@@ -1797,8 +1799,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           // 规则**不产生米数** ⇒ 只写规则字段 + （规则到了才做得了的）**默认 SKU 补选**。
           if (!hit.data || hit.data.state !== 'single_panel') return withPlan
           // 只在「还没选」或「上次也是规则自动选的」时补 —— 客服手选过就**不覆盖**（同「手改留痕」纪律）。
-          // 勾选接高布带时，规则解已由服务端给出最小可接高门幅，自动态会跟随；手动选过则保持手动值。
-          if (withPlan.selectedSku !== null && !withPlan.skuAutoSelected) {
+          // 例外：勾选接高布带时，规则解已是最小可接高门幅（服务端给出），必须切到该门幅；
+          // 否则接高布带不会生效，也会回到 3.2（#10519）。
+          if (
+            withPlan.selectedSku !== null &&
+            !withPlan.skuAutoSelected &&
+            !joinBandRequestedOf(withPlan)
+          ) {
             return withPlan
           }
           const skusOfColor = (withPlan.product?.skus ?? []).filter(

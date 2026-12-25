@@ -1676,7 +1676,7 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
     await waitFor(() => expect(screen.getByTestId('manual-fee-quantity')).toHaveValue('0.75'))
   })
 
-  it('手动选 3.2 后勾选接高布带：保留手动门幅，不被规则解覆盖', async () => {
+  it('手选 3.2 后勾选接高布带：规则切到最小可接高门幅 2.8，不再停在 3.2', async () => {
     mockDoorWidthPlan.mockImplementation((params: Record<string, unknown>) =>
       Promise.resolve({
         data: {
@@ -1708,7 +1708,7 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '1.5' } })
     fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.8' } })
     await waitFor(() => expect(selectedSkuText()).toContain('3.2米'))
-    // 先选 2.8 再选 3.2 ⇒ 3.2 成为“手选”，规则 effect 不得再覆盖它
+    // 先选 2.8 再选 3.2 ⇒ 3.2 成为“手选”；接高布带请求命中时仍应按规则回到 2.8
     pickSku('2\.8米')
     await waitFor(() => expect(selectedSkuText()).toContain('2.8米'))
     pickSku('3\.2米')
@@ -1723,13 +1723,12 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
         selected_door_width: 3.2,
       })
     )
-    // 规则解即使给出 2.8，也不得覆盖客服手选的 3.2
-    // 加工项面板展开时「用料与规格」步骤会收起 ⇒ 重新展开后再读门幅下拉
+    // 接高布带请求命中 ⇒ 规则解 2.8；加工项面板展开时「用料与规格」步骤会收起 ⇒ 重新展开后再读门幅下拉
     fireEvent.click(screen.getByRole('button', { name: /^1\s*用料与规格/ }))
-    await waitFor(() => expect(selectedSkuText()).toContain('3.2米'))
+    await waitFor(() => expect(selectedSkuText()).toContain('2.8米'))
     await waitFor(() =>
       expect(craftCalcCalls().at(-1)).toMatchObject({
-        fabric_width: 3.2,
+        fabric_width: 2.8,
         join_band_requested: true,
       })
     )
