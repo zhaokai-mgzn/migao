@@ -55,6 +55,17 @@ const calc = (fabric_meters: number, joinBase?: number): TiebackCalcResult =>
   }) as unknown as TiebackCalcResult
 
 describe('绑带自动加工费 / 用料（issue #10507）', () => {
+  it('既有布/纱族选中时，费用行名称取组展示名「绑带」（issue #10532）', () => {
+    const family: SpecialOptionGroup[] = [{
+      key: '绑带', names: ['布绑带', '纱绑带'], customer_unit_price: 10, price_mixed: false,
+      order_enabled: true, wash_label_print: true, exclusive_group: '绑带', auto_fee_enabled: true,
+      auto_fee_unit_price: 10, auto_fee_count_mode: 'per_open', auto_material_per_piece: 0.2,
+      auto_material_min_height: 2.4,
+    }]
+    const config = selectedTiebackConfig(family, line(2.5, 2, ['布绑带']))!
+    expect(config.optionName).toBe('绑带')
+    expect(tiebackAutoFeeRow(line(2.5, 2, ['布绑带']), config)?.name).toBe('绑带')
+  })
   it('按开数计算额外用料，2.4 米为门槛（含等于）', () => {
     const config = selectedTiebackConfig(groups, line(2.5, 2, ['新式绑带']) as never)!
     expect(config.optionName).toBe('新式绑带')

@@ -90,7 +90,8 @@ export function tiebackConfigOf(
   const perPiece = finiteNumber(group.auto_material_per_piece)
   const minHeight = finiteNumber(group.auto_material_min_height)
   return {
-    optionName,
+    // 展示名统一取组 key（既有布/纱族 → 「绑带」）；落库键仍由行帘种派生，费用行名称跟随展示口径。
+    optionName: group.key,
     autoFeeEnabled: group.auto_fee_enabled === true,
     autoFeeUnitPrice: unitPrice,
     autoFeeCountMode: group.auto_fee_count_mode === 'per_open' ? 'per_open' : 'per_set',
