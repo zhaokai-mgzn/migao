@@ -1194,7 +1194,10 @@ describe('OrderDetailPage', () => {
       expect(openSpy).not.toHaveBeenCalled()
       // 打印目标已置位 ⇒ 页级 HTML 实例带 data-print-target（只让销售单上纸）
       await waitFor(() =>
-        expect(document.querySelector('.sales-print-area[data-print-target="sales"]')).not.toBeNull()
+        expect(document.querySelector('.sales-print-area[data-print-target="sales"]')).toHaveAttribute(
+          'data-print-media',
+          'continuous-241x140'
+        )
       )
       // 打印流水照记
       await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
