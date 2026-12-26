@@ -109,32 +109,35 @@ describe('类级元守卫（F9）：看板面信息性文字不得使用 low-con
   })
 
   it('判据 3a：信息性文字用 neutral-400 / red-500 / amber-600 ⇒ 判红（探针）', () => {
-    expect(contrastViolationsFromSource('<p className="text-xs text-neutral-400">辅助说明</p>', 'probe.tsx')).toEqual([
-      'probe.tsx:1:text-neutral-400',
+    // 探针的 file 标签**故意不带扩展名**（`probe`）：带 `.tsx` 扩展名再加行号会被 Case Trust Gate
+    // 的 CASE-TRUST-STALE-LINE-REF 当成仓库 `path:NNN` 行号引用（该假文件名不存在 ⇒ 判红）；
+    // 输出格式（`<file>:<line>:<token>`）与守卫语义不变。
+    expect(contrastViolationsFromSource('<p className="text-xs text-neutral-400">辅助说明</p>', 'probe')).toEqual([
+      'probe:1:text-neutral-400',
     ])
-    expect(contrastViolationsFromSource('<span className="text-red-500">▼ 5%</span>', 'probe.tsx')).toEqual([
-      'probe.tsx:1:text-red-500',
+    expect(contrastViolationsFromSource('<span className="text-red-500">▼ 5%</span>', 'probe')).toEqual([
+      'probe:1:text-red-500',
     ])
-    expect(contrastViolationsFromSource('<span className="text-amber-600">未达标</span>', 'probe.tsx')).toEqual([
-      'probe.tsx:1:text-amber-600',
+    expect(contrastViolationsFromSource('<span className="text-amber-600">未达标</span>', 'probe')).toEqual([
+      'probe:1:text-amber-600',
     ])
-    expect(contrastViolationsFromSource('<p className="text-neutral-500">表头</p>', 'probe.tsx')).toEqual([
-      'probe.tsx:1:text-neutral-500',
+    expect(contrastViolationsFromSource('<p className="text-neutral-500">表头</p>', 'probe')).toEqual([
+      'probe:1:text-neutral-500',
     ])
   })
 
   it('判据 3b：自证判别力 —— neutral-600 / 自闭合装饰图标 / 注释都不判红', () => {
-    expect(contrastViolationsFromSource('<p className="text-xs text-neutral-600">辅助说明</p>', 'probe.tsx')).toEqual([])
+    expect(contrastViolationsFromSource('<p className="text-xs text-neutral-600">辅助说明</p>', 'probe')).toEqual([])
     expect(
-      contrastViolationsFromSource('<Newspaper className="h-3.5 w-3.5 flex-shrink-0 text-neutral-400" />', 'probe.tsx'),
+      contrastViolationsFromSource('<Newspaper className="h-3.5 w-3.5 flex-shrink-0 text-neutral-400" />', 'probe'),
     ).toEqual([])
     expect(
       contrastViolationsFromSource(
         '<p className="text-neutral-600">说明</p><ShieldCheck className="h-4 w-4 text-neutral-400" />',
-        'probe.tsx',
+        'probe',
       ),
     ).toEqual([])
-    expect(contrastViolationsFromSource('// 旧写法 text-neutral-400 已退场', 'probe.tsx')).toEqual([])
+    expect(contrastViolationsFromSource('// 旧写法 text-neutral-400 已退场', 'probe')).toEqual([])
   })
 
   it('判据 4：实例 —— TodayOverviewBar 的「AI 生成内容仅供参考」用 neutral-600（不再是 neutral-400）', () => {
