@@ -21,6 +21,12 @@ vi.mock('@/store/auth', () => ({
   useAuthStore: () => ({ user: mockUser }),
 }))
 
+// F23（issue #10564）：「使用帮助」打开既有生意管家助手（不新建帮助页/路由）
+const mockOpenAssistant = vi.fn()
+vi.mock('@/store/chat', () => ({
+  useChatStore: { getState: () => ({ openAssistant: mockOpenAssistant }) },
+}))
+
 const mockPush = vi.fn()
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
@@ -38,7 +44,7 @@ vi.mock('@/lib/api', () => ({
 import CommandPalette from '@/components/layout/CommandPalette'
 
 /**
- * 新 IA 全量 **27 项**（**2026-10-17 issue #7087**：**最前席位** → 全部分组 → 尾席位 → 独立项，
+ * 新 IA 全量 **27 项** + 帮助入口 = **28 项**（**2026-10-17 issue #7087**：**最前席位** → 全部分组 → 尾席位 → 独立项，
  * == `flattenMenu` 顺序；#5939 +「发货单」；#6404 +「库存明细」；#6573 +第二个一级项；
  * **#6580 生产管理组收拢为 3 项、一级项由「参数总览」改为「企业基础设置」**；
  * **#7087 撤销「工作台」组、经营看板升最前席位、删「每日简报」菜单项**）。
@@ -83,6 +89,8 @@ const ALL_KEYS = [
   'employees',
   'roles',
   'notifications',
+  // F23（issue #10564）：末尾固定挂一条「使用帮助」（打开既有生意管家助手，不是菜单数据）
+  'help',
 ]
 
 /** 结果区里**实际渲染**的项 key（按 DOM 顺序） */
@@ -116,16 +124,16 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
     expect(document.querySelectorAll('[data-testid^="command-palette-item-"]')).toHaveLength(0)
   })
 
-  it('空查询 = 全量索引：列出全部 27 项（含独立项「通知中心」），顺序 = 菜单自身顺序', async () => {
+  it('空查询 = 全量索引：列出全部 28 项（含独立项「通知中心」），顺序 = 菜单自身顺序', async () => {
     render(<CommandPalette open onClose={mockOnClose} />)
-    await waitFor(() => expect(renderedKeys()).toHaveLength(27))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(28))
     expect(renderedKeys()).toEqual(ALL_KEYS)
     expect(input().value).toBe('')
   })
 
   it('🔴 索引**第 1 项** = 最前席位「经营看板」（issue #7087，判据 = `flattenMenu` 的 head 参数）', async () => {
     render(<CommandPalette open onClose={mockOnClose} />)
-    await waitFor(() => expect(renderedKeys()).toHaveLength(27))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(28))
     // ① 第 1 项就是它（旧形态是「工作台」组的第一项 —— 也是它，但那时它属一个**组**）
     // ① 第 1 项仍是经营看板（登录落点不变）
     expect(renderedKeys()[0]).toBe('dashboard')
@@ -142,7 +150,7 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
 
   it('🔴 ⌘K 里取不到「工作台」与「每日简报」（issue #7087）', async () => {
     render(<CommandPalette open onClose={mockOnClose} />)
-    await waitFor(() => expect(renderedKeys()).toHaveLength(27))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(28))
     // 已撤销的组名 / 已删除的菜单项都不在（`queryByText` 是**精确**文本匹配 ⇒ 不会误命中
     // 含「工作台」三字的其它文案，如别处的「客服工作台」）
     expect(screen.queryByText('工作台')).toBeNull()
@@ -157,11 +165,12 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
   it('空查询 + 受限权限：只列有权项（负控：搜索不是绕过权限的口子）', async () => {
     mockUser = { permissions: ['order:list'], roles: [] }
     render(<CommandPalette open onClose={mockOnClose} />)
-    await waitFor(() => expect(renderedKeys()).toHaveLength(4))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(5))
     // 面非空（不是「全被过滤光」造成的恒真空集）：销售订单 + **发货单**（#5939：与销售订单同码）
     // + 独立项
     // 🔴 issue #5699（P4）：经营看板要 `dashboard:view` ⇒ 本权限集**无**该码 ⇒ 它（最前席位）不在。
-    expect(renderedKeys()).toEqual(['orders', 'price-books', 'shipments', 'notifications'])
+    // F23：帮助入口不依赖菜单权限（打开的是既有助手，不是某条业务路由）⇒ 恒在末尾。
+    expect(renderedKeys()).toEqual(['orders', 'price-books', 'shipments', 'notifications', 'help'])
     expect(screen.queryByTestId('command-palette-item-products')).toBeNull()
     expect(screen.queryByTestId('command-palette-item-finance')).toBeNull()
     expect(screen.queryByTestId('command-palette-item-dashboard')).toBeNull()
@@ -292,7 +301,7 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
 
   it('🔴 ⌘K **不再**拉企业简报配置（issue #7087：旧接线回潮 ⇒ 当场红）', async () => {
     render(<CommandPalette open onClose={mockOnClose} />)
-    await waitFor(() => expect(renderedKeys()).toHaveLength(27))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(28))
     // 旧形态：面板打开时调一次 `briefingApi.getConfig()`，用返回值决定「每日简报」是否进索引。
     // 菜单项与菜单级开关机制一起撤掉后，这次请求必须**消失**（过滤器只剩权限一维）。
     expect(mockBriefingGetConfig).not.toHaveBeenCalled()
@@ -306,7 +315,107 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
     rerender(<CommandPalette open={false} onClose={mockOnClose} />)
     rerender(<CommandPalette open onClose={mockOnClose} />)
 
-    await waitFor(() => expect(renderedKeys()).toHaveLength(27))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(28))
     expect(input().value).toBe('')
+  })
+
+  // ── F23（issue #10564）：命令面板最小帮助入口 ──
+
+  it('F23：「使用帮助」可搜索、可点击，打开既有生意管家助手（不导航到新页面）', () => {
+    render(<CommandPalette open onClose={mockOnClose} />)
+    typeQuery('帮助')
+    expect(renderedKeys()).toEqual(['help'])
+    const help = screen.getByTestId('command-palette-item-help')
+    expect(help.textContent).toContain('使用帮助')
+    fireEvent.click(help)
+    expect(mockOpenAssistant).toHaveBeenCalledTimes(1)
+    expect(mockOnClose).toHaveBeenCalledTimes(1)
+    expect(mockPush).not.toHaveBeenCalled()
+  })
+
+  // ── F26（issue #10564）：焦点管理 / 键盘可达 / 遮罩 / 焦点可见 / 列表语义 ──
+
+  it('F26：打开后初始焦点在输入框；combobox + listbox + aria-activedescendant 暴露当前高亮项', async () => {
+    render(<CommandPalette open onClose={mockOnClose} />)
+    await waitFor(() => expect(document.activeElement).toBe(input()))
+    expect(input()).toHaveAttribute('role', 'combobox')
+    const listboxId = input().getAttribute('aria-controls')
+    expect(listboxId && listboxId.length > 0).toBe(true)
+    expect(document.querySelector('[role="listbox"]')?.getAttribute('id')).toBe(listboxId)
+    const activeId = input().getAttribute('aria-activedescendant')
+    expect(activeId && activeId.length > 0).toBe(true)
+    const active = screen.getByTestId('command-palette-item-dashboard')
+    expect(active).toHaveAttribute('id', activeId)
+    expect(active).toHaveAttribute('role', 'option')
+    expect(active).toHaveAttribute('aria-selected', 'true')
+    expect(active.className).toContain('bg-primary-50')
+  })
+
+  it('F26：焦点在结果项上时 ↑/↓/Esc 仍生效（keydown 绑在对话框层，不只在 input）', () => {
+    render(<CommandPalette open onClose={mockOnClose} />)
+    typeQuery('lb')
+    expect(renderedKeys()).toEqual(['orders', 'products', 'customers'])
+    const first = screen.getByTestId('command-palette-item-orders')
+    first.focus()
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    expect(highlightedKeys()).toEqual(['products'])
+    fireEvent.keyDown(first, { key: 'Escape' })
+    expect(mockOnClose).toHaveBeenCalledTimes(1)
+    expect(mockPush).not.toHaveBeenCalled()
+  })
+
+  it('F26：Tab 焦点陷阱在面板内循环（末项 Tab 回到输入框；输入框 Shift+Tab 到末项）', () => {
+    render(<CommandPalette open onClose={mockOnClose} />)
+    typeQuery('lb')
+    const last = screen.getByTestId('command-palette-item-customers')
+    last.focus()
+    fireEvent.keyDown(last, { key: 'Tab' })
+    expect(document.activeElement).toBe(input())
+    input().focus()
+    fireEvent.keyDown(input(), { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+  })
+
+  it('F26：关闭后焦点回到打开前的元素', async () => {
+    const { rerender } = render(
+      <>
+        <button data-testid="palette-trigger">打开搜索</button>
+        <CommandPalette open={false} onClose={mockOnClose} />
+      </>
+    )
+    const trigger = screen.getByTestId('palette-trigger')
+    trigger.focus()
+    expect(document.activeElement).toBe(trigger)
+    rerender(
+      <>
+        <button data-testid="palette-trigger">打开搜索</button>
+        <CommandPalette open onClose={mockOnClose} />
+      </>
+    )
+    await waitFor(() => expect(document.activeElement).toBe(input()))
+    rerender(
+      <>
+        <button data-testid="palette-trigger">打开搜索</button>
+        <CommandPalette open={false} onClose={mockOnClose} />
+      </>
+    )
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('F26：遮罩是带可读名称的 button（不是裸 div onClick）', () => {
+    render(<CommandPalette open onClose={mockOnClose} />)
+    const mask = screen.getByTestId('command-palette-mask')
+    expect(mask.tagName).toBe('BUTTON')
+    expect(mask).toHaveAttribute('aria-label', '关闭搜索菜单')
+    fireEvent.click(mask)
+    expect(mockOnClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('F26：无结果用 role=status 公告；输入框有 focus-visible 焦点环替代裸 outline-none', () => {
+    render(<CommandPalette open onClose={mockOnClose} />)
+    typeQuery('zzz-不存在')
+    expect(screen.getByRole('status')).toHaveTextContent('没有匹配的菜单')
+    expect(input().className).toContain('focus-visible:ring')
+    expect(input().className).not.toContain('placeholder:text-neutral-400')
   })
 })

@@ -10,8 +10,10 @@ import {
   Building2,
   Menu,
   Info,
+  LifeBuoy,
 } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
+import { useChatStore } from '@/store/chat'
 import { cn } from '@/lib/utils'
 import NotificationBell from './NotificationBell'
 import ApprovalBell from './ApprovalBell'
@@ -134,6 +136,13 @@ const ROUTE_BREADCRUMB_MAP: Array<{
   // 的 `outbound-orders`、服务端两处菜单节点逐字一致（§15.2「面包屑末项 == 侧边栏菜单名」）。
   { match: (p) => p.startsWith('/outbound-orders'), crumbs: [{ label: '仓储/物料' }, { label: '出库单' }] },
 
+  // 订单子路由（issue #10564 / F6）：**必须排在 `/orders` 前**（本表 find 取首个命中）——
+  // 末级要反映实际路由：`/orders/new` → 新增订单；`/orders/[id]/edit` → 修改订单；
+  // `/orders/[id]` → 订单详情。只改面包屑，**不恢复可见页面标题**（2026-12-20 用户裁定：
+  // PageHeader 保持 sr-only）。`/orders/import` 是导入页，不误判成详情（负控见 Header.test）。
+  { match: (p) => p.startsWith('/orders/new'), crumbs: [{ label: '订单/商品' }, { label: '销售订单' }, { label: '新增订单' }] },
+  { match: (p) => /^\/orders\/[^/]+\/edit$/.test(p), crumbs: [{ label: '订单/商品' }, { label: '销售订单' }, { label: '修改订单' }] },
+  { match: (p) => /^\/orders\/(?!new$|import$)[^/]+$/.test(p), crumbs: [{ label: '订单/商品' }, { label: '销售订单' }, { label: '订单详情' }] },
   // 交易管理组（本轮 2026-09-29 收窄为**「下单 → 收款」两项**：客户列表 / 售后工单已移入
   // 「客户服务」组 —— 用户原话「客户管理也不属于交易管理」「（售后）和客户管理……都属于服务客户的功能」）
   { match: (p) => p.startsWith('/orders'), crumbs: [{ label: '订单/商品' }, { label: '销售订单' }] },
@@ -199,6 +208,12 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
     router.push('/login')
   }
 
+  // F23（issue #10564）：最小帮助入口 —— 打开既有「生意管家」助手（不新建帮助页 / 路由 / 独立帮助系统）
+  const handleHelp = () => {
+    setUserMenuOpen(false)
+    useChatStore.getState().openAssistant()
+  }
+
   // 优先级：显式 breadcrumbs > 显式 title > 基于路由的动态面包屑
   const resolvedBreadcrumbs = breadcrumbs ?? (title ? null : resolveBreadcrumbs(pathname))
   const pageTitle = title || resolvedBreadcrumbs?.[resolvedBreadcrumbs.length - 1]?.label || '经营概览'
@@ -232,12 +247,12 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
                   className={cn('flex min-w-0 items-center', !isLast && 'hidden sm:flex')}
                 >
                   {index > 0 && (
-                    <span className="mx-2 hidden text-neutral-300 sm:inline">/</span>
+                    <span aria-hidden="true" className="mx-2 hidden text-neutral-300 sm:inline">/</span>
                   )}
                   {crumb.href && !isLast ? (
                     <a
                       href={crumb.href}
-                      className="text-neutral-500 transition-colors hover:text-primary-600"
+                      className="text-neutral-600 transition-colors hover:text-primary-600"
                     >
                       {crumb.label}
                     </a>
@@ -246,7 +261,7 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
                       className={cn(
                         isLast
                           ? 'truncate font-medium text-neutral-900'
-                          : 'text-neutral-500'
+                          : 'text-neutral-600'
                       )}
                     >
                       {crumb.label}
@@ -320,7 +335,7 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
                 )}
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-neutral-900">{displayName}</p>
-                  <p className="truncate text-xs text-neutral-500">{user?.email || ''}</p>
+                  <p className="truncate text-xs text-neutral-600">{user?.email || ''}</p>
                 </div>
               </div>
 
@@ -330,17 +345,17 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
               <div className="space-y-2 px-4 py-3 text-sm">
                 <div className="flex items-center gap-2 text-neutral-600">
                   <User className="h-3.5 w-3.5 text-neutral-400" />
-                  <span className="w-14 shrink-0 text-neutral-400">账号名</span>
+                  <span className="w-14 shrink-0 text-neutral-600">账号名</span>
                   <span className="truncate text-neutral-800">{user?.username || '-'}</span>
                 </div>
                 <div className="flex items-center gap-2 text-neutral-600">
                   <Briefcase className="h-3.5 w-3.5 text-neutral-400" />
-                  <span className="w-14 shrink-0 text-neutral-400">岗位</span>
+                  <span className="w-14 shrink-0 text-neutral-600">岗位</span>
                   <span className="truncate text-neutral-800">{user?.position || '-'}</span>
                 </div>
                 <div className="flex items-center gap-2 text-neutral-600">
                   <Building2 className="h-3.5 w-3.5 text-neutral-400" />
-                  <span className="w-14 shrink-0 text-neutral-400">所属企业</span>
+                  <span className="w-14 shrink-0 text-neutral-600">所属企业</span>
                   <span className="truncate text-neutral-800">{user?.tenantName || '-'}</span>
                 </div>
               </div>
@@ -353,9 +368,19 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
                 rel="noopener noreferrer"
                 className="flex w-full items-center gap-2 border-t border-neutral-100 px-4 py-2.5 text-sm text-neutral-600 transition-colors hover:bg-neutral-50"
               >
-                <Info className="h-4 w-4 text-neutral-400" />
+                <Info className="h-4 w-4 text-neutral-400" aria-hidden="true" />
                 关于生意管家
               </a>
+
+              {/* 使用帮助（issue #10564 / F23）：最小帮助入口 —— 打开既有生意管家助手（不新建帮助页/路由） */}
+              <button
+                type="button"
+                onClick={handleHelp}
+                className="flex w-full items-center gap-2 border-t border-neutral-100 px-4 py-2.5 text-sm text-neutral-600 transition-colors hover:bg-neutral-50"
+              >
+                <LifeBuoy className="h-4 w-4 text-neutral-400" aria-hidden="true" />
+                使用帮助
+              </button>
 
               <button
                 onClick={handleLogout}

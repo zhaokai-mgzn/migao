@@ -394,4 +394,68 @@ describe('LoginPage', () => {
     const input = screen.getByPlaceholderText('请输入6位验证码') as HTMLInputElement
     expect(input.value).toBe('123')
   })
+
+  // ── F21（issue #10564）：错误可感知 + 字段错误关联 + 失败后焦点移动 ──
+
+  it('F21：字段错误标 aria-invalid 并经 aria-describedby 关联；提交后焦点落到首个无效字段', async () => {
+    render(<LoginPage />)
+    await user.click(screen.getByRole('button', { name: /登 录/ }))
+    const identifier = screen.getByLabelText('账号')
+    const password = screen.getByLabelText('密码')
+    expect(identifier).toHaveAttribute('aria-invalid', 'true')
+    expect(password).toHaveAttribute('aria-invalid', 'true')
+    const idError = screen.getByText('请输入账号')
+    expect(idError).toHaveAttribute('id', 'identifier-error')
+    expect(identifier.getAttribute('aria-describedby')).toContain('identifier-error')
+    const passwordError = screen.getByText('请输入密码')
+    expect(passwordError).toHaveAttribute('id', 'password-error')
+    expect(password.getAttribute('aria-describedby')).toContain('password-error')
+    await waitFor(() => expect(document.activeElement).toBe(identifier))
+  })
+
+  it('F21：只有密码缺失时焦点落到密码字段（不是停在提交按钮）', async () => {
+    render(<LoginPage />)
+    await user.type(screen.getByPlaceholderText('用户名@企业编码'), 'zhangsan@migao')
+    await user.click(screen.getByRole('button', { name: /登 录/ }))
+    const password = screen.getByLabelText('密码')
+    expect(password).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => expect(document.activeElement).toBe(password))
+  })
+
+  it('F21：服务端登录失败通过 role=alert 公告，并把焦点移到错误横幅', async () => {
+    mockEmployeeLogin.mockRejectedValue({
+      response: { status: 401, data: { success: false, error: { code: 'UNAUTHORIZED', message: '账号或密码错误' } } },
+    })
+    render(<LoginPage />)
+    await user.type(screen.getByPlaceholderText('用户名@企业编码'), 'zhangsan@migao')
+    await user.type(screen.getByPlaceholderText('请输入密码'), 'wrong-password')
+    await user.click(screen.getByRole('button', { name: /登 录/ }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('账号或密码错误')
+    await waitFor(() => expect(document.activeElement).toBe(alert))
+  })
+
+  it('F21：管理员入口字段错误同样关联；发送验证码失败用 role=alert 公告并聚焦错误提示', async () => {
+    mockSendSmsCode.mockRejectedValue(new Error('短信服务不可用'))
+    render(<LoginPage />)
+    await switchToAdminTab(user)
+    await user.click(screen.getByRole('button', { name: /登 录/ }))
+    const phone = screen.getByLabelText('手机号')
+    const code = screen.getByLabelText('验证码')
+    expect(phone).toHaveAttribute('aria-invalid', 'true')
+    expect(code).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('请输入手机号')).toHaveAttribute('id', 'phone-error')
+    expect(screen.getByText('请输入验证码')).toHaveAttribute('id', 'code-error')
+    expect(phone.getAttribute('aria-describedby')).toContain('phone-error')
+    expect(code.getAttribute('aria-describedby')).toContain('code-error')
+    await waitFor(() => expect(document.activeElement).toBe(phone))
+
+    await user.type(phone, '13800138000')
+    await user.click(screen.getByRole('button', { name: '获取验证码' }))
+    const failure = await screen.findByTestId('login-sms-code-error')
+    expect(failure).toHaveAttribute('role', 'alert')
+    expect(failure).toHaveAttribute('id', 'sms-code-error')
+    expect(failure).toHaveTextContent('验证码发送失败')
+    await waitFor(() => expect(document.activeElement).toBe(failure))
+  })
 })
