@@ -50,16 +50,24 @@ export function useFocusTrap(
 ) {
   const previouslyFocusedRef = useRef<HTMLElement | null>(null)
   const initialFocusRef = options.initialFocusRef
+  // ref 对象本身是稳定值（不在 effect 依赖里列它 —— React 19 的 react-hooks/refs 会把它判成
+  // 渲染期访问 ref；列它又会触 exhaustive-deps）。改在 effect 里同步最新入参，主 effect 只依赖
+  // active；这也是 React 官方「latest ref」模式。
+  const latestRefs = useRef({ containerRef, initialFocusRef })
+  useEffect(() => {
+    latestRefs.current = { containerRef, initialFocusRef }
+  })
 
   useEffect(() => {
     if (!active) return
-    const container = containerRef.current
+    const currentRefs = latestRefs.current
+    const container = currentRefs.containerRef.current
     if (!container) return
 
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     previouslyFocusedRef.current = previous
 
-    const explicit = initialFocusRef?.current
+    const explicit = currentRefs.initialFocusRef?.current
     // 子内容自带 autoFocus（如弹窗里的搜索/新建输入框）时 React 已在提交期聚焦它 ⇒ 不抢走；
     // 显式 initialFocusRef（命令面板输入框）优先于一切。
     const activeOnOpen = document.activeElement
@@ -77,7 +85,7 @@ export function useFocusTrap(
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return
-      const currentContainer = containerRef.current
+      const currentContainer = latestRefs.current.containerRef.current
       if (!currentContainer) return
       // 多层浮层同时打开：只有最上层（栈顶）做 Tab 循环
       if (trapStack[trapStack.length - 1] !== currentContainer) return
@@ -113,5 +121,5 @@ export function useFocusTrap(
       previouslyFocusedRef.current = null
       if (previousEl && previousEl.isConnected) previousEl.focus()
     }
-  }, [active, containerRef, initialFocusRef])
+  }, [active])
 }
