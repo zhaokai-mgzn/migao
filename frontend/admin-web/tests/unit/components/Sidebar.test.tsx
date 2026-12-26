@@ -20,7 +20,7 @@
  * 新 IA 下**分组默认只展开当前路由所在组** ⇒ 想断言「其它组的项在不在」就必须
  * **先展开该组**（`data-testid="sidebar-group-toggle-<key>"`）。因此下列用例里凡断言
  * 非当前组项的，都先调 `expandGroups(...)` / `expandAll()` —— 断言本身**一条没删、没放宽**
- * （有 `expect(links).toHaveLength(27)` 这类**更强**的新钉子作反向证明）。
+ * （有 `expect(links).toHaveLength(28)` 这类**更强**的新钉子作反向证明）。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within, cleanup, act } from '@testing-library/react'
@@ -161,7 +161,7 @@ const GROUPS: { key: string; name: string; items: [string, string][] }[] = [
   {
     key: 'org-center',
     name: '组织管理',
-    items: [['employees', '员工管理'], ['roles', '岗位权限']],
+    items: [['employees', '员工管理'], ['roles', '岗位权限'], ['audit-logs', '操作日志']],
   },
 ]
 /**
@@ -429,10 +429,10 @@ describe('Sidebar', () => {
       'purchase-orders', 'suppliers',
       // 尾席位「企业基础设置」（2026-11-06：插在供应链之后、组织管理之前）
       'settings',
-      'employees', 'roles',
+      'employees', 'roles', 'audit-logs',
       'notifications',
     ])
-    expect(menuKeys()).toHaveLength(27)
+    expect(menuKeys()).toHaveLength(28)
   })
 
   // ── 🔴 issue #7087 新形态（会红的那几条）────────────────────────────────────────
@@ -610,7 +610,7 @@ describe('Sidebar', () => {
     // /chat 不属于任何菜单项 ⇒ **全部组默认收起**（这本身就是「无高亮」的一种形态）；
     // 展开全部组后再断言「27 项都在 DOM 里，仍然一个都不高亮」
     expandAll()
-    await waitFor(() => expect(document.querySelectorAll('nav a')).toHaveLength(27))
+    await waitFor(() => expect(document.querySelectorAll('nav a')).toHaveLength(28))
     expect(activeKeys()).toEqual([])
   })
 
@@ -918,7 +918,7 @@ describe('Sidebar', () => {
     }
     // ③ 二级菜单（组内项）：展开态**一个图标都不许有**（用户 2026-11-07「统一去掉」）
     const leaves = menuGroups.flatMap((g) => g.children)
-    expect(leaves).toHaveLength(24)
+    expect(leaves).toHaveLength(25)
     for (const item of leaves) {
       const link = document.querySelector(`[data-menu-key="${item.key}"]`) as HTMLElement
       expect(link, item.name).toBeInstanceOf(HTMLAnchorElement)
@@ -982,7 +982,7 @@ describe('Sidebar', () => {
       expect(screen.getByText('通知中心')).toBeInTheDocument()
       // UI-005/UI-011: admin 可见智能客服大类及其子菜单（#3094 生意管家·在线对话 入口已移除）
       expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
-      expect(menuKeys()).toHaveLength(27)
+      expect(menuKeys()).toHaveLength(28)
     })
 
     it('should filter out items user has no permission for', () => {
@@ -1274,7 +1274,7 @@ describe('Sidebar', () => {
     //    同图冲突在这里恰恰最致命（27 项全渲染，一项不少）。实现取值用 `data-menu-key` 语义锚，
     //    不按位置/文字取（折叠态没有文字）。
     render(<Sidebar collapsed onToggle={mockOnToggle} />)
-    await waitFor(() => expect(document.querySelectorAll('[data-menu-key]')).toHaveLength(27))
+    await waitFor(() => expect(document.querySelectorAll('[data-menu-key]')).toHaveLength(28))
 
     // 🔴 三个席位都要计入（**最前席位**在 #7087 新增；漏了它这条判据就少判一项）
     const items: [string, string][] = [
@@ -1298,7 +1298,7 @@ describe('Sidebar', () => {
       .filter(([, names]) => names.length > 1)
       .map(([icon, names]) => `${icon} → ${names.join('、')}`)
 
-    expect(items, '面非空自证：27 项（最前席位 1 + 尾席位 1 + 24 组内项 + 通知中心；#8852 合并经营数据面两页）').toHaveLength(27)
+    expect(items, '面非空自证：27 项（最前席位 1 + 尾席位 1 + 24 组内项 + 通知中心；#8852 合并经营数据面两页）').toHaveLength(28)
     expect(
       collisions,
       `以下菜单项在侧边栏里渲染出**同一个图标**（紧挨着出现 = 没有区分度，issue #5582）：\n${collisions.join('\n')}\n`
@@ -1577,8 +1577,8 @@ describe('F24：组标题是分类标签、直达一级项是可导航目的地�
     expect(classTokens(destination)).toContain('h-9')
     expect(within(destination).queryByTestId('icon-chevron-right')).toBeNull()
     expect(destination).toHaveAttribute('aria-current', 'page')
-    // 菜单数据未被本包改动（8 组 + 27 项仍同源）
+    // 菜单数据未被本包改动（8 组 + 28 项仍同源）
     expect(menuGroups).toHaveLength(8)
-    expect(ALL_MENU_KEYS).toHaveLength(27)
+    expect(ALL_MENU_KEYS).toHaveLength(28)
   })
 })

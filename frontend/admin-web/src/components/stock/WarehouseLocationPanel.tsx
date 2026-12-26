@@ -391,8 +391,8 @@ export default function WarehouseLocationPanel({
   ]
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="warehouse-location-panel">
-      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div className="flex flex-col gap-3" data-testid="warehouse-location-panel">
+      <PageCard padded={false} className="flex flex-col overflow-hidden">
         <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-neutral-200 px-4 py-3">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-neutral-900">成品仓仓位</h3>
@@ -472,8 +472,6 @@ export default function WarehouseLocationPanel({
             dataSource={rows}
             rowKey={(row) => String(row.id)}
             emptyText="还没有仓位"
-            fill
-            stickyHeader
             testId="warehouse-locations-table-scroll"
           />
         )}

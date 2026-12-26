@@ -1,8 +1,9 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { useState, useEffect, useCallback } from 'react'
 import { Plus } from 'lucide-react'
-import { Button, Modal, Loading, PageHeader, PageCard, EmptyState } from '@/components/ui'
+import { Button, Modal, Loading, PageHeader, PageCard, EmptyState, Pagination } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import CategoryTree from '@/components/products/CategoryTree'
 import CategoryDialog from '@/components/products/CategoryDialog'
@@ -12,6 +13,8 @@ import type { Category, CategoryFormData } from '@/types'
 
 export default function CategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([])
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: listPage, setPage: setListPage, pageItems: pagedCategories, total: categoriesTotal, pageSize } = useClientListPage(categories)
   const [loading, setLoading] = useState(true)
   /**
    * 列表读失败（issue #8200 · P1-06）：与「还没有商品分类」**互斥** —— 读不到不是业务事实。
@@ -105,7 +108,7 @@ export default function CategoriesPage() {
   }
 
   return (
-    <div data-testid="categories-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div data-testid="categories-page" className="space-y-4 p-6">
       {/* Header */}
       <PageHeader
         className="shrink-0"
@@ -120,7 +123,7 @@ export default function CategoriesPage() {
       />
 
       {/* Category list — 全宽，扁平结构 */}
-      <PageCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard className="flex flex-col overflow-hidden">
         {/* 🔴 issue #8200 · P1-06：读失败的**常驻**出口（`role="alert"` + 真重发）。
             与下方空态**互斥**：失败时「还没有商品分类」一句都不渲染。 */}
         {categoriesLoadFailed && (
@@ -148,15 +151,25 @@ export default function CategoriesPage() {
             />
           )
         ) : (
-          <div data-testid="categories-scroll" className="min-h-0 flex-1 overflow-auto">
+          <div data-testid="categories-scroll" className="overflow-x-auto">
             <CategoryTree
-              categories={categories}
+              categories={pagedCategories}
+              offset={(listPage - 1) * pageSize}
+              totalCount={categoriesTotal}
               onEdit={handleEdit}
               onDelete={setDeleteTarget}
               onMoveUp={handleMoveUp}
               onMoveDown={handleMoveDown}
             />
           </div>
+        )}
+        {categoriesTotal > pageSize && (
+          <Pagination
+            current={listPage}
+            pageSize={pageSize}
+            total={categoriesTotal}
+            onChange={setListPage}
+          />
         )}
       </PageCard>
 

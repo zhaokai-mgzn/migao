@@ -144,14 +144,14 @@ describe('行内动作链接规格只有一处定义（issue #7082 / MC-150）',
     expect(Object.keys(copiesIn(sourcesOf()))).not.toContain(afterSales)
   })
 
-  it('⑤ 接线在：四处（5 个动作）仍在用原语 + 各自登记的变体 prop（摘掉接线 ⇒ 红）', () => {
+  it('⑤ 接线在：六处（9 个动作）仍在用原语 + 各自登记的变体 prop（摘掉接线 ⇒ 红）', () => {
     const report = reportOf()
     // 注入：把员工「姓名」那一格的接线整段摘掉（文件里**还有**操作列的另一处 `<RowActionLink>`）
     // ⇒ 这条必须具名红。这正是「文件级判据会假绿」的形态：只数文件有没有 `<RowActionLink` 是不够的。
     expect(report.wiringMissing.map((m) => m.site)).toEqual([])
-    // 4 个文件 / 5 个动作（加工项面板一行里两个动作，各登记一条）
-    expect([...new Set(report.migrated.map((m) => m.file))].length).toBe(4)
-    expect(report.migrated.length).toBe(5)
+    // 6 个文件 / 9 个动作（加工项面板一行里两个动作，各登记一条；#10561 新增供应商 / 采购单两页 4 个动作）
+    expect([...new Set(report.migrated.map((m) => m.file))].length).toBe(6)
+    expect(report.migrated.length).toBe(9)
 
     const sources = sourcesOf()
     const employees = 'src/app/(dashboard)/employees/page.tsx'

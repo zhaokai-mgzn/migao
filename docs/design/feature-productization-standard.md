@@ -83,9 +83,9 @@
 - 下一步：真实商家照片验收 → 读数（#9720）。
 
 **操作日志（🟡，F1 / F2 已收口）**
-- 已有：`/api/admin/settings/audit-logs` 后端、`/settings/audit-logs` 页面、设置页入口、CHANGELOG；
+- 已有：`/api/admin/settings/audit-logs` 后端、`/settings/audit-logs` 页面、组织管理二级菜单入口（issue #10561，2026-12-26 从设置页内摘出）、CHANGELOG；
   **F1** `docs/design/operations-audit-log.md`（2026-12-07，issue #9723）；
-  **F2** 口径 = 入口在设置页「企业信息」域 + 页头快捷按钮（issue #9784 收口可发现性）、权限 `system:manage`（仅管理员）、租户隔离（同文档 §2 / §6）。
+  **F2** 口径 = 入口在「组织管理」→「操作日志」（issue #10561；原设置页入口移除）、权限 `system:manage`（仅管理员）、租户隔离（同文档 §2 / §6）。
 - 缺：F3（用例与产品验收）；F4（读数）；F5（对客说明）。
 - 下一步：入口权限可见性收口 → 用例与验收 → 读数 → 对客说明（#9723）。
 

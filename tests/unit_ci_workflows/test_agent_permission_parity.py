@@ -244,6 +244,11 @@ def _source_map() -> dict[str, str]:
         f"被判据引用的文件不存在：{API_CONFIG_READINESS_TS}（路径漂移 ⇒ 红，不得静默跳过）"
     )
     srcs["frontend:api-config-readiness.ts"] = API_CONFIG_READINESS_TS.read_text(encoding="utf8")
+    # 第三个 api 源（issue #10561）：操作日志页第一屏读端点在同名独立模块里。
+    assert API_AUDIT_TS.is_file(), (
+        f"被判据引用的文件不存在：{API_AUDIT_TS}（路径漂移 ⇒ 红，不得静默跳过）"
+    )
+    srcs["frontend:audit-api.ts"] = API_AUDIT_TS.read_text(encoding="utf8")
     assert V129_SQL.is_file(), f"被判据引用的文件不存在：{V129_SQL}（路径漂移 ⇒ 红，不得静默跳过）"
     srcs["sql:V129"] = V129_SQL.read_text(encoding="utf8")
     for path, anchor in MENU_READ_ENDPOINT_ANCHORS.items():
@@ -2242,6 +2247,7 @@ ROUTE_MENU_ANCHORS: dict[str, str] = {
     "/employees": "员工管理",
     # 🔴 2026-10-09（issue #6580）：节点改名「企业基础信息」→「**企业基础设置**」、节点码改
     # `production:view`（守卫码同批改，见 `(dashboard)/layout.tsx` 的 `ROUTE_PERMISSION_MAP`）。
+    "/settings/audit-logs": "操作日志",
     "/settings": "企业基础设置",
     "/knowledge": "知识库",
     "/roles": "岗位权限",
@@ -2394,6 +2400,10 @@ API_TS = REPO_ROOT / "frontend" / "admin-web" / "src" / "lib" / "api.ts"
 API_CONFIG_READINESS_TS = (
     REPO_ROOT / "frontend" / "admin-web" / "src" / "lib" / "api-config-readiness.ts"
 )
+#: 第三个 api 源（issue #10561）：操作日志 API 单开模块（api.ts 有行数棘轮）。
+API_AUDIT_TS = (
+    REPO_ROOT / "frontend" / "admin-web" / "src" / "lib" / "audit-api.ts"
+)
 #: 存量回填迁移（**第三个**岗位来源：读码回填谓词，与种子同谓词）。
 V129_SQL = (
     REPO_ROOT / "backend/admin-api/src/main/resources/db/migration"
@@ -2524,6 +2534,8 @@ MENU_READ_ENDPOINT_ANCHORS: dict[str, MenuReadAnchor] = {
     #   · `productionApi.getCraftCalcConfig` —— 算料域面板要**整份配置**（聚合端点只给 `source`），
     #     同一个码 `production:view`（不引入第二个第一屏码）。
     # ⚠️ 口径不变（只许缩短 + 不得凭空多算）：声明的调用必须仍在该页 effect 驱动面上。
+    "/settings/audit-logs": MenuReadAnchor("操作日志", "settings/audit-logs/page.tsx",
+                                           ("auditApi.getAuditLogs",)),
     "/settings": MenuReadAnchor("企业基础设置", "settings/page.tsx", (
         "configReadinessApi.get", "productionApi.getCraftCalcConfig")),
     # 🔴 2026-10-09（issue #6580）：`/settings/params`（「参数总览」一级项）已撤掉 ⇒ 本锚点
@@ -2733,6 +2745,7 @@ def problems_menu_read_parity(w: World) -> list[str]:
         # 第二个 api 源（issue #6579）：`.get()` 而不是 `[]` —— 注入式红证用的源码表可能只裁了一部分，
         # 缺这一项时不是「静默放行」（锚点解析不出 URL 会当场断言失败），而是给出可读的缺失原因。
         w.sources.get("frontend:api-config-readiness.ts", ""),
+        w.sources.get("frontend:audit-api.ts", ""),
     )
 
     # ⓪ 复算的**前提自证**（issue #5675）：存量租户那一路（V129）必须仍是「读码 ← 只授给

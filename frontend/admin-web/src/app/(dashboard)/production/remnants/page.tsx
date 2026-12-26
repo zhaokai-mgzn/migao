@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 /**
  * 余料台账 /production/remnants（V122，issue #5146）—— 「企业参数中心 → 余料回收」域的**下钻页**，
@@ -68,7 +69,6 @@ const STATUS_CLASS: Record<string, string> = {
 const KIND_LABEL: Record<string, string> = { width: '门幅余料', end: '端部余料' }
 
 /** 每页条数选项（与共享 `Pagination` 的默认档一致；默认 100 = 本页修前的一次拉取量，不变差） */
-const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
 
 /**
  * 读面失败的**归因话术**（issue #6702；集成侧真机注入实测的缺陷）。
@@ -154,7 +154,7 @@ export default function RemnantLedgerPage() {
   // 修后：`page` / `pageSize` 进 state，页面真请求（复用共享 `Pagination`，不新造控件）；
   // 屏上「共 N 块」= 服务端 total，且 `Pagination` 会把「第 X-Y 条 / 共 N 条」一并说清。
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[3])
+  const pageSize = LIST_PAGE_SIZE
 
   // 报废原料（issue #10469）：同一页面第二个分区（组件独立，不新增菜单）
   const [view, setView] = useState<'remnants' | 'scraps'>('remnants')
@@ -286,7 +286,7 @@ export default function RemnantLedgerPage() {
   const rows = data?.page?.items ?? []
 
   return (
-    <div data-testid="remnant-ledger-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div data-testid="remnant-ledger-page" className="space-y-4 p-6">
       <PageHeader
         className="shrink-0"
         title="余料台账"
@@ -563,19 +563,19 @@ export default function RemnantLedgerPage() {
         <span className="text-xs text-neutral-500">共 {error ? '—' : (data?.page?.total ?? 0)} 块</span>
       </div>
 
-      <div data-testid="remnant-table-scroll" className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-white">
+      <div data-testid="remnant-table-scroll" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-xs">
-          <thead className="sticky top-0 z-10 bg-neutral-50 text-neutral-500">
-            <tr>
+          <thead className="bg-neutral-50 text-neutral-600">
+            <tr className="bg-neutral-50 text-left text-neutral-600">
               {['尺寸（长×宽）', '面积', '形态', '来源订单', '来源批次', '缸号', '状态', '回收 / 报废', '操作'].map(
                 (h) => (
-                  <th key={h} className="whitespace-nowrap px-3 py-1.5 text-left font-medium">
+                  <th key={h} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
                     {h}
                   </th>
                 )
               )}
-            </tr>
-          </thead>
+            </tr></thead>
+          
           <tbody>
             {loading && (
               <tr>
@@ -663,11 +663,6 @@ export default function RemnantLedgerPage() {
             pageSize={pageSize}
             total={data?.page?.total ?? 0}
             onChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size)
-              setPage(1)
-            }}
-            pageSizeOptions={PAGE_SIZE_OPTIONS}
           />
         </div>
       )}

@@ -1,5 +1,14 @@
 # 变更日志
 
+### 操作日志归入组织管理 + 列表页统一 20 条分页/自然滚动/表头/行点击（2026-12-26，issue #10561）
+
+- 菜单：操作日志从「企业基础设置」页内入口摘出，作为「组织管理」下的二级菜单（权限码 `system:manage`，仅管理员可见）；路径仍为 `/settings/audit-logs`（旧深链不失效），侧边栏三源（前端 / MenuController / AuthService）与面包屑同批更新。
+- 操作日志：列表固定为「时间 / 操作人 / 动作 / 结果 / 操作详情 / IP」六列；操作详情改为业务化中文句子（谁对哪个菜单下的哪个功能模块做了什么动作），不展示方法签名、机器枚举或 JSON；筛选器的资源类型改为业务化的「功能模块」下拉。
+- 所有列表页去掉「固定高度 + 内部上下滚动」，恢复页面自然滚动；当前页固定展示 20 条，超出翻页查看（统一 `LIST_PAGE_SIZE = 20`，移除每页条数切换器）。原一屏定高的布局名单只保留在线接待。
+- 所有列表页表头统一左对齐、`text-sm` / 600 字重 / `neutral-600` / `neutral-50` 底 / 不换行；行操作区统一左对齐并收口到共享 `RowActionLink` 原语。
+- 列表行点击增加滑动/拖拽守卫：仅真正的单击触发行跳转（销售订单、商品、客户、出库单、售后工单），横向滑动/拖拽不再误跳详情；订单仍只通过点击行或「查看详情」进入详情。
+- 判据：`frontend/admin-web/tests/unit/lib/audit-text.test.ts`、`tests/unit/pages/audit-logs-business-view.test.tsx`、`tests/unit/list-pages-unification-guard.test.ts`、`tests/unit/components/Table.test.tsx`、`tests/unit/components/OrderTable.test.tsx`、`tests/unit/row-action-link-single-source-guard.test.ts`；Python 菜单/RBAC 守卫同批更新（`test_menu_three_sources_are_isomorphic.py` 等）。
+
 ### 订单详情与新建订单可用性修复（2026-12-26，issue #10563）
 
 - 订单详情：支付进度第 1 步未付款时显示「待付款」（仅 `paidAt` 存在 / 已过付款档才标「已付款」）；状态标签统一走列表同源（「待付款」不再写作「待买家付款」）；移除页内重复面包屑；「保存」「去生产明细」「去批量派单」降为次要按钮，一屏只保留下一步订单动作一个 primary。

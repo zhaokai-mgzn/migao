@@ -2813,6 +2813,8 @@ export interface AuditLogEntry {
   action?: string
   /** 资源类型：order / employee / product / settings / auth… */
   resourceType?: string
+  /** AI 工具名（仅 resourceType=agent_tool 有值） */
+  toolName?: string
   resourceId?: string
   resourceName?: string
   /** 结构化详情（含 success / args / reason 等，已脱敏） */
