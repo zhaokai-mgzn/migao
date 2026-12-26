@@ -1,5 +1,11 @@
 # 变更日志
 
+### 订单列表操作列纵向排列：去掉关闭订单，备注固定最后（2026-12-26，issue #10591）
+
+- 订单列表操作列移除「关闭订单」按钮（订单详情页仍保留关闭订单能力）；列表页不再需要的关闭订单弹窗/接线一并清理。
+- 剩余动作（主行动 + 查看详情 / 作废订单 / 处理退款 / 去发货页 / 备注）改为纵向排列，「备注」固定排在最后；仍保持逐条平铺、不折叠。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-list-row-actions.test.tsx`（关闭订单不出现、纵向 `flex-col`、备注最后）、`frontend/admin-web/tests/unit/orders-list-density-guard.test.ts`、`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`。
+
 ### 订单列表表头降高 + 操作列收窄（2026-12-26，issue #10587）
 
 - 「采购明细」表头说明文字（名称:单价×数量+加工费）改为悬停 `title` + `sr-only`，表头恢复单行；实测表头行高 **63px → 45px**，与商品列表表头一致。

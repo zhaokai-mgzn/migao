@@ -79,7 +79,7 @@ const orderTableProps = vi.hoisted(() => ({ current: null as Record<string, unkn
 vi.mock('@/components/orders', () => ({
   OrderTable: (props: any) => {
     orderTableProps.current = props
-    const { orders, loading, onView, onClose, onRemark, onRefund, emptyText } = props
+    const { orders, loading, onView, onRemark, onRefund, emptyText } = props
     return (
     <div data-testid="order-table">
       {loading && <div data-testid="table-loading">加载中...</div>}
@@ -95,7 +95,6 @@ vi.mock('@/components/orders', () => ({
             <span>{o.orderNo}</span>
             <span>{o.customerName}</span>
             <button onClick={() => onView(o)} data-testid={`view-${o.id}`}>查看</button>
-            <button onClick={() => onClose(o)} data-testid={`close-${o.id}`}>关闭</button>
             {refundable && (
               <button onClick={() => onRefund(o)} data-testid={`refund-${o.id}`}>处理退款</button>
             )}
@@ -345,16 +344,6 @@ describe('OrdersPage', () => {
       expect(screen.getByText('‹')).toBeInTheDocument()
       expect(screen.getByText('›')).toBeInTheDocument()
     })
-  })
-
-  it('should open close order modal', async () => {
-    render(<OrdersPage />)
-    await waitFor(() => {
-      expect(screen.getByTestId('order-1')).toBeInTheDocument()
-    })
-    await user.click(screen.getByTestId('close-1'))
-    expect(screen.getByTestId('modal')).toBeInTheDocument()
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   it('should open view order detail', async () => {
