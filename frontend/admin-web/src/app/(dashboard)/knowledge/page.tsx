@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useEffect, useState, useCallback } from 'react'
 import { Plus, Pencil, Trash2, Send, Archive, Eye, RotateCcw } from 'lucide-react'
@@ -69,7 +70,7 @@ export default function KnowledgePage() {
    */
   const [templatesError, setTemplatesError] = useState(false)
   const [current, setCurrent] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const pageSize = LIST_PAGE_SIZE
   const [keyword, setKeyword] = useState('')
   const [category, setCategory] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -503,7 +504,7 @@ export default function KnowledgePage() {
   ]
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="space-y-4 p-6">
       {/* 页面标题（与全局产品样式对齐） */}
       <PageHeader
         className="shrink-0"
@@ -522,7 +523,7 @@ export default function KnowledgePage() {
       />
 
       {/* Tab + 内容卡片（与订单/客户页同构：border 卡片内 Tab 栏 + 内容） */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-card">
+      <div className="flex flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-card">
         {/* Tab 栏 */}
         <div className="flex shrink-0 items-center gap-6 overflow-x-auto border-b border-neutral-200 px-5 pt-3">
           {([
@@ -550,7 +551,7 @@ export default function KnowledgePage() {
         </div>
 
         {activeTab === 'cards' && (
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
+          <div className="flex flex-col gap-3 overflow-hidden p-3">
             <div className="shrink-0">
               <SearchBar
                 className="p-2"
@@ -614,8 +615,6 @@ export default function KnowledgePage() {
               rowKey="id"
               emptyText={entriesError ? '知识卡片没读到 —— 见上方失败提示' : '暂无知识卡片，点击「新建知识卡片」或从行业模板一键套用'}
               highlightRowKey={highlightCardId}
-              fill
-              stickyHeader
               testId="knowledge-table-scroll"
             />
 
@@ -631,7 +630,7 @@ export default function KnowledgePage() {
 
       {/* ===== 待确认队列（LLM WIKI P5）===== */}
       {activeTab === 'candidates' && (
-        <div className="min-h-0 flex-1 overflow-auto p-5 space-y-3">
+        <div className="overflow-x-auto p-5 space-y-3">
           <p className="text-sm text-neutral-500">AI 从客服会话/文档中提炼的候选知识卡片，采纳后立即发布为知识卡片并跳转列表顶部（可直接编辑，AI 只产生候选，发布权在您）。人工客服会话结束后自动提炼（纯 AI 接待不提炼）</p>
           <div className="divide-y">
             {candidatesError && (
@@ -682,7 +681,7 @@ export default function KnowledgePage() {
 
       {/* ===== 行业模板（LLM WIKI P3）===== */}
       {activeTab === 'templates' && (
-        <div className="min-h-0 flex-1 overflow-auto p-5 space-y-3">
+        <div className="overflow-x-auto p-5 space-y-3">
           <p className="text-sm text-neutral-500">平台预置行业知识模板，一键套用自动获得该行业的预置知识卡片（可编辑）；套用后自动跳转「知识卡片」并筛选来源=模板，便于核对</p>
           <div className="divide-y">
             {templatesError && (
@@ -722,14 +721,14 @@ export default function KnowledgePage() {
 
       {/* ===== 口径（B 端「纠正即口径」，issue #9517）===== */}
       {activeTab === 'playbooks' && (
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className="overflow-x-auto">
           <PlaybookPanel canWrite={canWrite} />
         </div>
       )}
 
       {/* ===== 知识缺口（C 端「问过但没答上」，issue #9523）===== */}
       {activeTab === 'gaps' && (
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className="overflow-x-auto">
           <KnowledgeGapPanel
             key={gapsRefreshKey}
             canWrite={canWrite}

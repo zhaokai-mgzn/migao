@@ -31,6 +31,7 @@ import { processingComboNames } from './processing-combo'
 // 特殊选项的**展示名**归一（issue #8007 的全系统展示归一）：纸面不能与界面不一致 ——
 // `余料带回-布` ⇒ `余料带回`。映射只在 `order-craft-fields.ts` 一处，本模块不另写一份。
 import { specialOptionDisplayOptions } from './order-craft-fields'
+import { readTiebackSnapshot, tiebackDisplayName } from './tieback-auto-fee'
 // 纸型 id 的**类型**（取值由介质矩阵给，`lib/print-media.json`；本模块不写第二份纸型字面量）
 import type { PrintMediaId } from './print-media'
 import { groupBySet } from '@/components/production/ProductionProgressTable'
@@ -225,9 +226,45 @@ export function washLabelCraftMode(item?: ProcessingOrderItem | null): string {
   return unique.join(' · ')
 }
 
-/** 用料 = 面料米数优先，退回加工费米数 */
+/** 接高布带另加面料米数（米，数字文本）；缺键 / 非正 ⇒ 空串 */
+export function washLabelJoinBandExtra(item?: ProcessingOrderItem | null): string {
+  const raw = (item ?? {}) as Record<string, unknown>
+  const band = (raw.joinBand ?? raw.join_band) as Record<string, unknown> | undefined
+  if (!band || typeof band !== 'object') return ''
+  const extra = Number(band.extraMeters ?? band.extra_meters)
+  return Number.isFinite(extra) && extra > 0 ? String(Number(extra.toFixed(3))) : ''
+}
+
+/** 单据附加信息行：`接高布带: 0.75米`（无接高布带 ⇒ 空串） */
+export function washLabelJoinBandLine(item?: ProcessingOrderItem | null): string {
+  const extra = washLabelJoinBandExtra(item)
+  return extra === '' ? '' : `接高布带: ${extra}米`
+}
+
+/** 绑带另加面料米数（米，数字文本）；缺键 / 非正 ⇒ 空串 */
+export function washLabelTiebackExtra(item?: ProcessingOrderItem | null): string {
+  const extra = readTiebackSnapshot(item)?.extraMeters
+  return typeof extra === 'number' && Number.isFinite(extra) && extra > 0
+    ? String(Number(extra.toFixed(3)))
+    : ''
+}
+
+/** 单据附加信息行：`绑带: 0.4米`（无额外用料 ⇒ 空串） */
+export function washLabelTiebackLine(item?: ProcessingOrderItem | null): string {
+  const extra = washLabelTiebackExtra(item)
+  return extra === '' ? '' : `绑带: ${extra}米`
+}
+
+/** 用料 = 面料米数优先，退回加工费米数；接高布带/绑带额外用料分别带出（不合并成一个数） */
 export function washLabelMeters(item?: ProcessingOrderItem | null): string {
-  return specValue(craftSpecRows(item), ...METERS_LABELS)
+  const meters = specValue(craftSpecRows(item), ...METERS_LABELS)
+  const joinExtra = washLabelJoinBandExtra(item)
+  const tiebackExtra = washLabelTiebackExtra(item)
+  const parts = [
+    joinExtra === '' ? '' : `布带${joinExtra}米`,
+    tiebackExtra === '' ? '' : `绑带${tiebackExtra}米`,
+  ].filter((part) => part !== '')
+  return meters !== '' && parts.length > 0 ? `${meters}（${parts.join('+')}）` : meters
 }
 
 /**
@@ -239,7 +276,9 @@ export function washLabelSpecialOptions(item?: ProcessingOrderItem | null): stri
   // 🔴 纸面印**展示名**、不印落库键（issue #8007：展示归一「适用于全系统」）——
   // `余料带回-布` ⇒ `余料带回`；映射只在 `order-craft-fields.ts::specialOptionDisplayName` 一处，
   // 纸面与界面因此永远同一个词（各写一份归一 ⇒ 改一处另一处不会红）。
-  return specialOptionDisplayOptions(washLabelSpecialOptionNames(item)).join('、')
+  return specialOptionDisplayOptions(washLabelSpecialOptionNames(item))
+    .map((name) => tiebackDisplayName(name, item))
+    .join('、')
 }
 
 /**
@@ -571,7 +610,7 @@ export interface WashLabelInput {
   optionLabel?: WashLabelOptionLabel | null
   /**
    * 该张的**纸型**（issue #8107：两种纸长 = 两种标签纸）——
-   * 常规唛 {@link WASH_LABEL_REGULAR_MEDIA}（50×140）、专属唛 {@link WASH_LABEL_OPTION_MEDIA}（50×110）。
+   * 常规唛 {@link WASH_LABEL_REGULAR_MEDIA}（50×150）、专属唛 {@link WASH_LABEL_OPTION_MEDIA}（50×120）。
    * 缺省 = 常规唛那张（位图通道据此取纸高，不再一律读常量）。
    */
   media?: PrintMediaId
@@ -588,11 +627,11 @@ export const WASH_LABEL_REGULAR_MEDIA: PrintMediaId = 'label-50x140'
 
 /**
  * **专属唛**（余料带回 / 绑带）的纸型：`label-50x110-option`
- * （issue #8107 立 50×100 → #8163 收到 50×80 → **#10437 补字段后收到 50×110**）。
+ * （issue #8107 立 50×100 → #8163 收到 50×80 → **#10437 补字段后收到 50×110；#10534 底部 +1cm 后 50×120**）。
  *
  * 2026-12-22（issue #10437）：补充客户 / 套序 / 安装小区 / 安装位置 / 货号 / 颜色后
  * 共 10 行 + 二维码 ⇒ 50×80 装不下（内容 81.44mm > 可用 64mm）⇒ 纸长回到 **110mm**
- * （留白仍 8/8，可用 94mm）；常规唛仍是 140mm。两种纸长 = 两种标签纸。
+ * （#10437 留白 8/8、可用 94mm；#10534 后为 50×120、留白 8/18、可用 94mm）；常规唛 #10534 后为 50×150。两种纸长 = 两种标签纸。
  */
 export const WASH_LABEL_OPTION_MEDIA: PrintMediaId = 'label-50x110-option'
 
@@ -615,7 +654,7 @@ export interface WashLabelSheet {
   optionLabel: WashLabelOptionLabel | null
   /** 纸面变体（issue #8107）：常规唛 = `regular`、专属唛 = `option`（渲染器据此挑行，不自己判） */
   variant: WashLabelVariant
-  /** 该张的**纸型**（issue #8107）：常规唛 50×140、专属唛 50×110 —— 两条通道同读这一份 */
+  /** 该张的**纸型**（issue #8107）：常规唛 50×150、专属唛 50×120 —— 两条通道同读这一份 */
   media: PrintMediaId
   /** 抬头副标题（普通唛 = `成品定制`；专属唛 = 语义名本身 `余料带回` / `绑带`） */
   subtitle: string

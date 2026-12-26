@@ -235,7 +235,11 @@ export default function WorkerCutBatchPage() {
     }
     const reportedSets = Number(res.data?.reported_sets ?? payload.setIds.length)
     const reportedOps = Number(res.data?.reported_operations ?? 0)
-    setSuccess(`已批量报工：${reportedSets} 套 / ${reportedOps} 项`)
+    setSuccess(
+      data.order_kind === 'outbound'
+        ? `已报工：${reportedOps} 项裁剪`
+        : `已批量报工：${reportedSets} 套 / ${reportedOps} 项`,
+    )
     await load()
   }, [submitting, data, selectedSetIds.length, missingBatchCount, selection, batches, code, load])
 
@@ -276,11 +280,12 @@ export default function WorkerCutBatchPage() {
         <>
           <View className='cut-batch-page__panel' data-testid='cut-batch-summary'>
             <Text className='cut-batch-page__order' data-testid='cut-batch-order-no'>
-              加工单 {data.processing_order_no}
+              {data.order_kind === 'outbound' ? '面料单' : '加工单'} {data.processing_order_no}
             </Text>
             <Text className='cut-batch-page__counts'>
-              共 {summary.total_sets ?? 0} 套 · 待裁剪 {summary.pending_sets ?? 0} 套 · 已报工{' '}
-              {summary.completed_sets ?? 0} 套
+              {data.order_kind === 'outbound'
+                ? `待裁剪 ${summary.pending_sets ?? 0} 项 · 已报工 ${summary.completed_sets ?? 0} 项`
+                : `共 ${summary.total_sets ?? 0} 套 · 待裁剪 ${summary.pending_sets ?? 0} 套 · 已报工 ${summary.completed_sets ?? 0} 套`}
             </Text>
             <Text className='cut-batch-page__hint'>
               本页只报裁剪工序。待裁剪套已默认勾选，可逐套取消；确认实际裁剪批次后一次批量报工。
@@ -332,7 +337,9 @@ export default function WorkerCutBatchPage() {
                   </Button>
                   <View className='cut-batch-page__set-title-wrap'>
                     <Text className='cut-batch-page__set-title'>
-                      第 {set.set_index} 套 / 共 {summary.total_sets ?? 0} 套
+                      {data.order_kind === 'outbound'
+                        ? '本单裁剪'
+                        : `第 ${set.set_index} 套 / 共 ${summary.total_sets ?? 0} 套`}
                     </Text>
                     <Text className='cut-batch-page__set-meta'>
                       {cutBatchSetStatusText(set.status)} · 裁剪 {eligibleOps.length}/{set.pending_count ?? 0} 项
@@ -391,7 +398,9 @@ export default function WorkerCutBatchPage() {
                   )
                 })}
                 {(set.cut_operations ?? []).length === 0 ? (
-                  <Text className='cut-batch-page__hint'>本套没有裁剪工序</Text>
+                  <Text className='cut-batch-page__hint'>
+                    {data.order_kind === 'outbound' ? '本单没有裁剪工序' : '本套没有裁剪工序'}
+                  </Text>
                 ) : null}
               </View>
             )

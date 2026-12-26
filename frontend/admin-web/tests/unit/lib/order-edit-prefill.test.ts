@@ -1,4 +1,4 @@
-// case_ids: OR-080
+// case_ids: OR-080, OR-089
 /**
  * 修改订单回填（issue #10387）：订单落库真值 → 下单页行状态；
  * 以及编辑保存时处理 processing_info 的「表单键覆盖 / 未知键保留」合并口径。
@@ -121,6 +121,73 @@ describe('orderToEditLines（issue #10387）', () => {
     expect(line.metersSource).toBe('人工指定')
     expect(line.edgeMeters).toBe(1.5)
     expect(line.edgeUnitPrice).toBe(8)
+    expect(line.persistedItemId).toBe('item-main')
+    expect(line.persistedEdgeItemId).toBe('item-edge')
+  })
+
+  it('额外用料手改值只在 extraOverridden=true 时回填为覆盖值（issue #10510）', () => {
+    const overridden = {
+      ...ORDER,
+      items: [
+        {
+          ...MAIN_ITEM,
+          processingInfo: {
+            ...MAIN_ITEM.processingInfo,
+            joinBand: { extraMeters: 0.6, extraOverridden: true },
+            tieback: { style: '新式绑带', extraMeters: 0.4, extraOverridden: true },
+          },
+        },
+      ],
+    } as unknown as Order
+    expect(orderToEditLines(overridden, { p1: PRODUCT }, CATALOG)[0].extraMaterialOverrides).toEqual({
+      joinBand: 0.6,
+      tieback: 0.4,
+    })
+
+    const automatic = {
+      ...ORDER,
+      items: [
+        {
+          ...MAIN_ITEM,
+          processingInfo: {
+            ...MAIN_ITEM.processingInfo,
+            joinBand: { extraMeters: 0.75 },
+            tieback: { style: '新式绑带', extraMeters: 0.4 },
+          },
+        },
+      ],
+    } as unknown as Order
+    expect(orderToEditLines(automatic, { p1: PRODUCT }, CATALOG)[0].extraMaterialOverrides).toBeUndefined()
+  })
+
+  it('主布手改值只在 baseOverridden=true 时回填（issue #10516）', () => {
+    const overridden = {
+      ...ORDER,
+      items: [
+        {
+          ...MAIN_ITEM,
+          processingInfo: {
+            ...MAIN_ITEM.processingInfo,
+            joinBand: { baseMeters: 14, baseOverridden: true },
+          },
+        },
+      ],
+    } as unknown as Order
+    expect(orderToEditLines(overridden, { p1: PRODUCT }, CATALOG)[0].baseMaterialOverride).toBe(14)
+
+    const automatic = {
+      ...ORDER,
+      items: [
+        {
+          ...MAIN_ITEM,
+          processingInfo: {
+            ...MAIN_ITEM.processingInfo,
+            joinBand: { baseMeters: 13.35 },
+          },
+        },
+      ],
+    } as unknown as Order
+    expect(orderToEditLines(automatic, { p1: PRODUCT }, CATALOG)[0].baseMaterialOverride).toBeNull()
   })
 
   it('商品详情缺失也能回填（用订单快照兜底；不编造 productId）', () => {

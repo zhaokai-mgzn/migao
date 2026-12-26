@@ -1,4 +1,4 @@
-// case_ids: MC-199
+// case_ids: MC-199, OR-083
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -186,6 +188,100 @@ class OrderStockServiceTest {
 
         assertThat(stockService.matchSkuId(line, "确认支付")).isNull();
         verify(productSkuMapper, times(0)).selectById(any());
+    }
+
+    @Test
+    @DisplayName("issue #10463 建单占用：只扣 SKU 库存 + 落订单台账，绝不增加销量")
+    void creationReservesSkuWithoutAnySales() {
+        when(orderMapper.selectById("order-1")).thenReturn(order);
+        when(orderMapper.update(any(), any())).thenReturn(1);
+        when(orderItemMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(item("prod-1", "2.5", Map.of("skuId", 12L))));
+        when(productSkuMapper.selectById(12L)).thenReturn(sku(12L, "prod-1", "7.5"));
+        when(productSkuMapper.deductStock(12L, new BigDecimal("2.5"), 1L)).thenReturn(row("10.0", "7.5", "SKU-12"));
+
+        stockService.reserveStockAtCreation("order-1");
+
+        verify(productSkuMapper).deductStock(12L, new BigDecimal("2.5"), 1L);
+        verify(stockLedgerService).record(1L, "prod-1", 12L, "SKU-12",
+                new BigDecimal("10.0"), new BigDecimal("7.5"), StockLedger.REASON_ORDER, "ORD-1",
+                "订单创建占用库存");
+        verify(productSkuMapper, never()).increaseSalesCount(12L, new BigDecimal("2.5"));
+        verify(productMapper, never()).increaseSales(any(), any(), any());
+        assertThat(order.getStockReservedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("issue #10463 占用幂等：订单已有占用标记（CAS 命中 0 行）⇒ 不再扣库存")
+    void reservationIsIdempotentByMarker() {
+        order.setStockReservedAt(OffsetDateTime.now());
+        when(orderMapper.selectById("order-1")).thenReturn(order);
+        when(orderMapper.update(any(), any())).thenReturn(0);
+
+        stockService.reserveStockIfNeeded("order-1");
+
+        verifyNoInteractions(productSkuMapper, productMapper, stockLedgerService);
+    }
+
+    @Test
+    @DisplayName("issue #10463 发货确认销量：只加销量（商品级 + SKU 级），不再动库存")
+    void shipmentConfirmsSalesWithoutTouchingStock() {
+        order.setStockReservedAt(OffsetDateTime.now());
+        when(orderMapper.selectById("order-1")).thenReturn(order);
+        when(orderMapper.update(any(), any())).thenReturn(1);
+        when(orderItemMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(item("prod-1", "2.5", Map.of("skuId", 12L))));
+        when(productSkuMapper.selectById(12L)).thenReturn(sku(12L, "prod-1", "7.5"));
+
+        stockService.confirmSalesAtShipment("order-1");
+
+        verify(productSkuMapper).increaseSalesCount(12L, new BigDecimal("2.5"));
+        verify(productMapper).increaseSales("prod-1", new BigDecimal("2.5"), new BigDecimal("99.00"));
+        verify(productSkuMapper, never()).deductStock(anyLong(), any(), any());
+        verify(productSkuMapper, never()).restoreStock(anyLong(), any());
+        verifyNoInteractions(stockLedgerService);
+        assertThat(order.getSalesConfirmedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("issue #10463 终止释放：只回补未裁剪行；已裁剪（material_consumed_at）行绝不回补")
+    void releaseRestoresOnlyUnconsumedRows() {
+        order.setStockReservedAt(OffsetDateTime.now());
+        OrderItem consumed = item("prod-1", "2.5", Map.of("skuId", 12L));
+        consumed.setMaterialConsumedAt(OffsetDateTime.now());
+        OrderItem unconsumed = item("prod-2", "2.5", Map.of("skuId", 13L));
+        when(orderMapper.selectById("order-1")).thenReturn(order);
+        when(orderMapper.update(any(), any())).thenReturn(1);
+        when(orderItemMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(consumed, unconsumed));
+        when(productSkuMapper.selectById(13L)).thenReturn(sku(13L, "prod-2", "7.5"));
+
+        stockService.releaseStockReservation("order-1");
+
+        verify(productSkuMapper).restoreStock(13L, new BigDecimal("2.5"));
+        verify(productSkuMapper, never()).restoreStock(eq(12L), any());
+        verify(stockLedgerService).record(1L, "prod-2", 13L, "SKU-13",
+                new BigDecimal("5.0"), new BigDecimal("7.5"), StockLedger.REASON_ORDER, "ORD-1",
+                "订单终止释放库存占用（未裁剪）");
+        assertThat(order.getStockReservedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("issue #10463 终止回退销量：只减销量，不回补库存")
+    void terminationReversesSalesWithoutRestoringStock() {
+        order.setSalesConfirmedAt(OffsetDateTime.now());
+        when(orderMapper.selectById("order-1")).thenReturn(order);
+        when(orderMapper.update(any(), any())).thenReturn(1);
+        when(orderItemMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(item("prod-1", "2.5", Map.of("skuId", 12L))));
+        when(productSkuMapper.selectById(12L)).thenReturn(sku(12L, "prod-1", "7.5"));
+
+        stockService.reverseSalesAtTermination("order-1");
+
+        verify(productSkuMapper).decreaseSalesCount(12L, new BigDecimal("2.5"));
+        verify(productMapper).decreaseSales("prod-1", new BigDecimal("2.5"), new BigDecimal("99.00"));
+        verify(productSkuMapper, never()).restoreStock(anyLong(), any());
+        verify(productSkuMapper, never()).deductStock(anyLong(), any(), any());
+        assertThat(order.getSalesConfirmedAt()).isNull();
     }
 
     private static OrderItem item(String productId, String qty, Map<String, Object> info) {

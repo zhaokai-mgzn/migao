@@ -123,7 +123,7 @@ class OutboundOrderServiceTest {
         verify(outboundOrderMapper).insertIgnoreOutboundNoConflict(orderCap.capture());
         OutboundOrder saved = orderCap.getValue();
         assertThat(saved.getStatus()).isEqualTo(OutboundOrder.STATUS_POSTED);
-        assertThat(saved.getOutboundNo()).startsWith("CK-").matches("CK-\\d{8}-\\d{4}");
+        assertThat(saved.getOutboundNo()).startsWith("CK-").matches("CK-\\d{6}-\\d{3,4}");
         assertThat(saved.getBizCategory()).isEqualTo(OutboundOrder.BIZ_FABRIC);
         assertThat(saved.getSource()).isEqualTo(OutboundOrder.SOURCE_MANUAL);
         assertThat(saved.getPostedBy()).isEqualTo("仓管A");
@@ -236,7 +236,7 @@ class OutboundOrderServiceTest {
         assertThat(attempted).as("落败者必须换一个候选重来（拿同一个号重试 = 白试一次）")
                 .hasSize(2);
         assertThat(attempted.get(0)).isNotEqualTo(attempted.get(1));
-        assertThat(attempted.get(1)).matches("CK-\\d{8}-\\d{4}");
+        assertThat(attempted.get(1)).matches("CK-\\d{6}-\\d{3,4}");
     }
 
     @Test

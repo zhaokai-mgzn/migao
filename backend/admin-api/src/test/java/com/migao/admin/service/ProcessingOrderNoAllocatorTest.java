@@ -76,7 +76,7 @@ class ProcessingOrderNoAllocatorTest {
 
         assertThat(po.getProcessingOrderNo())
                 .as("撞号必须换号成功（改前：直接失败并谎报「已生成」）")
-                .matches("JG-\\d{8}-\\d{4}").isNotEqualTo(occupied);
+                .matches("JG-\\d{6}-\\d{3,4}").isNotEqualTo(occupied);
         assertThat(po.getId()).as("手写 INSERT 不走 ASSIGN_UUID ⇒ 主键必须由取号器先给")
                 .hasSize(32);
         assertThat(table).as("新号必须真的被占用（不是只换了内存里的字符串）")
@@ -133,8 +133,8 @@ class ProcessingOrderNoAllocatorTest {
     @Test
     @DisplayName("P0-5 取号器④：起点 = 库内当日最大号 + 1（不依赖进程内计数器）")
     void startsFromDbMaxNotProcessState() {
-        String prefix = "JG-" + businessClock.today().format(DateTimeFormatter.ofPattern("yyyyMMdd")) + "-";
-        when(processingOrderMapper.selectMaxProcessingOrderNo(prefix)).thenReturn(prefix + "0041");
+        String prefix = "JG-" + businessClock.today().format(DateTimeFormatter.ofPattern("yyMMdd")) + "-";
+        when(processingOrderMapper.selectMaxProcessingOrderNo(prefix)).thenReturn(prefix + "041");
         when(processingOrderMapper.insertIgnoreProcessingNoConflict(any(ProcessingOrder.class), anyString()))
                 .thenReturn(1);
         ProcessingOrder po = po();
@@ -142,7 +142,7 @@ class ProcessingOrderNoAllocatorTest {
         ProcessingOrderNoAllocator.insertWithFresh(
                 processingOrderMapper, objectMapper, businessClock, order(), po);
 
-        assertThat(po.getProcessingOrderNo()).isEqualTo(prefix + "0042");
+        assertThat(po.getProcessingOrderNo()).isEqualTo(prefix + "042");
     }
 
     private Order order() {

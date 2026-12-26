@@ -88,16 +88,17 @@ class WaybillOrderContextServiceTest {
     }
 
     @Test
-    @DisplayName("状态不可发货（pending / cancelled）⇒ 422 ORDER_NOT_SHIPPABLE")
-    void nonShippableStatusIs422() {
+    @DisplayName("待付款可发货（issue #10458）；cancelled / completed 不可发货")
+    void pendingIsShippableButTerminalStatesAreNot() {
         when(orderMapper.selectById("o-3")).thenReturn(order("o-3", TENANT, "pending"));
         when(orderMapper.selectById("o-4")).thenReturn(order("o-4", TENANT, "cancelled"));
+        when(orderMapper.selectById("o-5")).thenReturn(order("o-5", TENANT, "completed"));
 
-        assertThatThrownBy(() -> service.load(TENANT, "o-3"))
-                .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("code", WaybillOrderContextService.ORDER_NOT_SHIPPABLE)
-                .hasFieldOrPropertyWithValue("httpStatus", 422);
+        assertThat(service.load(TENANT, "o-3").status()).isEqualTo("pending");
         assertThatThrownBy(() -> service.load(TENANT, "o-4"))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", WaybillOrderContextService.ORDER_NOT_SHIPPABLE);
+        assertThatThrownBy(() -> service.load(TENANT, "o-5"))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("code", WaybillOrderContextService.ORDER_NOT_SHIPPABLE);
     }

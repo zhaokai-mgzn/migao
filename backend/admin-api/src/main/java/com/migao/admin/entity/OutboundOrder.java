@@ -48,7 +48,7 @@ public class OutboundOrder {
 
     private Long tenantId;
 
-    /** 业务单号 CK-yyyyMMdd-NNNN（租户内唯一；DB 唯一索引兜底防重号） */
+    /** 业务单号 CK-yyMMdd-NNN（租户内唯一；DB 唯一索引兜底防重号） */
     private String outboundNo;
 
     /** {@link #BIZ_FABRIC} / {@link #BIZ_FINISHED} */

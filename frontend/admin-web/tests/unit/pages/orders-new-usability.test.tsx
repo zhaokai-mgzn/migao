@@ -1,0 +1,360 @@
+// case_ids: OR-084, OR-079, OR-052, PR-079
+// @vitest-environment jsdom
+/**
+ * 新建订单页可用性修复（issue #10563）：
+ * - F7：脏态判定 / 取消·返回确认 / beforeunload / 可恢复草稿（按租户与编辑单 key 隔离）；
+ * - F12：选择客户降为 secondary，提交订单是唯一 primary；
+ * - F16：交付日期共享 DateField（固定 YYYY-MM-DD、非法输入不落值）；
+ * - F17：加急 / 外发开关标签可点、点击区 ≥44px（保留 role=switch / aria-checked）；
+ * - F18：空表单不假报「共 1 个商品」/「合计 ¥0.00」。
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+
+const mockCreateOrder = vi.fn()
+const mockGetProducts = vi.fn()
+const mockGetProduct = vi.fn()
+const mockGetProcessingItems = vi.fn()
+const mockGetCraftCalcConfig = vi.fn()
+const mockGetCustomers = vi.fn()
+const mockAutoFeaturesPreview = vi.fn()
+const mockFeePreview = vi.fn()
+const mockDoorWidthPlanPreview = vi.fn()
+
+const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }))
+const authState = vi.hoisted(() => ({ tenantId: 7 as number | null }))
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: routerPush,
+    replace: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+  usePathname: () => '/orders/new',
+  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({}),
+  redirect: vi.fn(),
+  notFound: vi.fn(),
+}))
+
+vi.mock('@/store/auth', () => ({
+  useAuthStore: (selector?: (s: unknown) => unknown) => {
+    const state = {
+      user:
+        authState.tenantId == null
+          ? null
+          : { id: 'u1', username: 'u1', name: '测试账号', tenantId: authState.tenantId },
+    }
+    return typeof selector === 'function' ? selector(state) : state
+  },
+}))
+
+const PRODUCT = {
+  id: 'p1',
+  name: '测试窗帘',
+  price: 100,
+  category: '窗帘',
+  unit: '米',
+  skus: [
+    { id: 'sku-28', productId: 'p1', colorId: 'c1', colorName: '米白', doorWidth: '2.8', price: 118, stock: 50, skuCode: 'A-28' },
+    { id: 'sku-32', productId: 'p1', colorId: 'c1', colorName: '米白', doorWidth: '3.2', price: 126, stock: 50, skuCode: 'A-32' },
+  ],
+}
+
+const CALC_CONFIG = {
+  per_fold_single: 0.25,
+  per_fold_mixed_times: {},
+  margin_single: 0.3,
+  margin_multi: 0.3,
+  min_fullness: 1.5,
+  tiers: { standard: { fullness: 2.0, label: '标准档' } },
+  default_formula: 'pleat',
+  meters_rounding_step: 0.1,
+}
+
+vi.mock('@/lib/api', () => ({
+  approvalApi: { submit: vi.fn() },
+  orderApi: {
+    createOrder: (...a: unknown[]) => mockCreateOrder(...a),
+  },
+  productApi: {
+    getProducts: (...a: unknown[]) => mockGetProducts(...a),
+    getProduct: (...a: unknown[]) => mockGetProduct(...a),
+  },
+  processingItemApi: { getProcessingItems: (...a: unknown[]) => mockGetProcessingItems(...a) },
+  customerApi: { getCustomers: (...a: unknown[]) => mockGetCustomers(...a) },
+  craftCalcApi: { preview: () => new Promise(() => {}) },
+  autoFeaturesApi: { preview: (...a: unknown[]) => mockAutoFeaturesPreview(...a) },
+  doorWidthPlanApi: { preview: (...a: unknown[]) => mockDoorWidthPlanPreview(...a) },
+  feePreviewApi: { preview: (...a: unknown[]) => mockFeePreview(...a) },
+  productionApi: { getCraftCalcConfig: (...a: unknown[]) => mockGetCraftCalcConfig(...a) },
+  uploadApi: { uploadImage: () => Promise.resolve({ data: { data: { url: 'https://cdn.test/x.png' } } }) },
+  imageRecognizeApi: {
+    recognize: () => Promise.resolve({ data: { data: { fields: [] } } }),
+    interpret: () => Promise.resolve({ data: { data: { fields: [] } } }),
+  },
+}))
+
+vi.mock('next/link', () => ({
+  default: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}))
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}))
+
+// 交付日期默认值固定，避免跨午夜测试漂移
+vi.mock('@/lib/order-urgency', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/order-urgency')>()
+  return { ...actual, defaultDeliveryDate: () => '2026-12-31' }
+})
+
+import NewOrderPage from '@/app/(dashboard)/orders/new/page'
+import type { Order } from '@/types'
+
+let keySeq = 0
+async function renderNew(initialOrder?: Order) {
+  const view = render(<NewOrderPage initialOrder={initialOrder} />)
+  await waitFor(() =>
+    expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-ready', 'true'),
+  )
+  return view
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  window.sessionStorage.clear()
+  authState.tenantId = 7
+  keySeq += 1
+  mockGetProducts.mockResolvedValue({ data: { data: { items: [PRODUCT], total: 1 } } })
+  mockGetProduct.mockResolvedValue({ data: { data: PRODUCT } })
+  mockGetProcessingItems.mockResolvedValue({ data: { data: { items: [] } } })
+  mockGetCraftCalcConfig.mockResolvedValue({ data: { data: { source: 'default', config: CALC_CONFIG } } })
+  mockGetCustomers.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
+  mockAutoFeaturesPreview.mockResolvedValue({
+    data: { data: { auto_features: [], door_width: null, fullness_used: 2.0, notice: 'missing-door-width' } },
+  })
+  mockDoorWidthPlanPreview.mockResolvedValue({ data: { data: null } })
+  mockFeePreview.mockResolvedValue({
+    data: { data: { items: [], processingFeeTotal: 0 } },
+  })
+  mockCreateOrder.mockResolvedValue({ data: { data: { id: `order-${keySeq}` } } })
+})
+
+const DRAFT_KEY_NEW = 'migao:order-draft:v1:7:new'
+
+describe('新建订单页可用性修复（issue #10563）', () => {
+  // ===== F12 =====
+  it('F12：选择客户降为 secondary，提交订单是唯一 primary', async () => {
+    await renderNew()
+
+    const submit = screen.getByRole('button', { name: '提交订单' })
+    expect(submit.className).toContain('bg-primary-600')
+
+    const pick = screen.getByRole('button', { name: /选择客户/ })
+    expect(pick.className).toContain('bg-white')
+    expect(pick.className).toContain('border-neutral-300')
+    expect(pick.className).not.toContain('bg-primary-600')
+
+    // 选图前：启用态的 primary 只剩提交订单（「生成」未选图时 disabled）
+    const enabledPrimary = () =>
+      Array.from(document.querySelectorAll('button'))
+        .filter((b) => b.className.split(/\s+/).includes('bg-primary-600') && !b.disabled)
+        .map((b) => b.textContent?.trim())
+    expect(enabledPrimary()).toEqual(['提交订单'])
+
+    // 选图后「生成」会启用；它必须仍是 secondary ⇒ 页面仍只有一个启用 primary（#10563 收尾）
+    fireEvent.change(screen.getByTestId('image-recognize-input'), {
+      target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] },
+    })
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    await waitFor(() => expect(generate.disabled).toBe(false))
+    expect(generate.className).toContain('bg-white')
+    expect(generate.className).not.toContain('bg-primary-600')
+    expect(enabledPrimary()).toEqual(['提交订单'])
+  })
+
+  // ===== F16 =====
+  it('F16：交付日期是固定 YYYY-MM-DD 的文本框；非法输入不落值、失焦回退', async () => {
+    await renderNew()
+
+    const input = screen.getByLabelText('交付日期') as HTMLInputElement
+    expect(input.type).toBe('text')
+    expect(input.value).toBe('2026-12-31')
+
+    fireEvent.change(input, { target: { value: '2027-13-01' } })
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    fireEvent.blur(input)
+    expect(input.value).toBe('2026-12-31')
+
+    fireEvent.change(input, { target: { value: '2027-02-03' } })
+    expect(input.value).toBe('2027-02-03')
+    expect(input).not.toHaveAttribute('aria-invalid')
+  })
+
+  // ===== F17 =====
+  it('F17：加急/外发开关标签可点、点击区 ≥44px，保留 role=switch / aria-checked', async () => {
+    await renderNew()
+
+    const urgent = screen.getByRole('switch', { name: '加急' })
+    expect(urgent.className).toContain('min-h-[44px]')
+    expect(urgent).toHaveAttribute('aria-checked', 'false')
+    const urgentLabel = screen.getByText('加急（插队）')
+    expect(urgentLabel.closest('button')).toBe(urgent)
+    fireEvent.click(urgentLabel)
+    expect(urgent).toHaveAttribute('aria-checked', 'true')
+    expect(urgent).toHaveAttribute('role', 'switch')
+
+    const outsourced = screen.getByRole('switch', { name: '外发加工' })
+    expect(outsourced.className).toContain('min-h-[44px]')
+    fireEvent.click(screen.getByText('外发加工（交给加工厂）'))
+    expect(outsourced).toHaveAttribute('aria-checked', 'true')
+  })
+
+  // ===== F18 =====
+  it('F18：空表单不假报「共 1 个商品」/「合计 ¥0.00」；选了商品才统计', async () => {
+    await renderNew()
+
+    expect(screen.queryByText(/共 1 个商品/)).toBeNull()
+    expect(screen.queryByText('¥0.00')).toBeNull()
+    expect(screen.getByTestId('orders-new-product-count')).toHaveTextContent('尚未选择商品')
+    expect(screen.getByTestId('fee-summary-empty')).toHaveTextContent('尚未选择商品')
+    expect(screen.queryByTestId('fee-summary-total')).toBeNull()
+
+    fireEvent.click(screen.getByText('点击搜索并选择商品'))
+    fireEvent.click(await screen.findByText('测试窗帘'))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('orders-new-product-count')).toHaveTextContent('共 1 个商品'),
+    )
+    expect(screen.queryByTestId('fee-summary-empty')).toBeNull()
+    expect(screen.getByTestId('fee-summary-total')).toBeInTheDocument()
+  })
+
+  // ===== F7 =====
+  it('F7 脏态与取消/返回确认：净表单直接离开；改动后先确认，可继续填写或离开', async () => {
+    await renderNew()
+    const root = screen.getByTestId('orders-new-root')
+    expect(root).toHaveAttribute('data-dirty', 'false')
+
+    // 净表单：取消直接走
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(routerPush).toHaveBeenCalledWith('/orders')
+    expect(screen.queryByRole('dialog', { name: '离开当前订单？' })).toBeNull()
+    routerPush.mockClear()
+
+    // 改动后：dirty
+    fireEvent.change(screen.getByLabelText('备注'), { target: { value: '加急发货' } })
+    await waitFor(() => expect(root).toHaveAttribute('data-dirty', 'true'))
+
+    // 取消 ⇒ 确认弹窗，不导航
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(screen.getByRole('dialog', { name: '离开当前订单？' })).toBeInTheDocument()
+    expect(routerPush).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '继续填写' }))
+    expect(screen.queryByRole('dialog', { name: '离开当前订单？' })).toBeNull()
+    expect(screen.getByLabelText('备注')).toHaveValue('加急发货')
+
+    // 返回按钮同样受保护
+    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    expect(screen.getByRole('dialog', { name: '离开当前订单？' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '继续填写' }))
+
+    // 确认离开 ⇒ 导航
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    fireEvent.click(screen.getByRole('button', { name: '离开' }))
+    expect(routerPush).toHaveBeenCalledWith('/orders')
+  })
+
+  it('F7 beforeunload：净表单不拦，脏表单阻止离开', async () => {
+    await renderNew()
+
+    const clean = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(clean)
+    expect(clean.defaultPrevented).toBe(false)
+
+    fireEvent.change(screen.getByLabelText('备注'), { target: { value: '改一下' } })
+    await waitFor(() =>
+      expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'true'),
+    )
+
+    const dirtyEvent = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(dirtyEvent)
+    expect(dirtyEvent.defaultPrevented).toBe(true)
+  })
+
+  it('F7 草稿按「租户 + 新建」隔离：脏即写 sessionStorage，重进可恢复，不串租户', async () => {
+    const first = await renderNew()
+    fireEvent.change(screen.getByLabelText('备注'), { target: { value: '草稿备注' } })
+    fireEvent.change(screen.getByPlaceholderText('请输入收货人姓名'), {
+      target: { value: '张三' },
+    })
+    await waitFor(() =>
+      expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toContain('草稿备注'),
+    )
+    const saved = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY_NEW)!) as {
+      customerName: string
+      v: number
+    }
+    expect(saved.v).toBe(1)
+    expect(saved.customerName).toBe('张三')
+    first.unmount()
+
+    // 换租户：不同 key ⇒ 不恢复别人的草稿
+    authState.tenantId = 8
+    const other = await renderNew()
+    expect(screen.queryByTestId('order-draft-restored')).toBeNull()
+    expect(screen.getByLabelText('备注')).toHaveValue('')
+    other.unmount()
+
+    // 回原租户：恢复草稿并可见
+    authState.tenantId = 7
+    await renderNew()
+    expect(await screen.findByTestId('order-draft-restored')).toBeInTheDocument()
+    expect(screen.getByLabelText('备注')).toHaveValue('草稿备注')
+    expect(screen.getByPlaceholderText('请输入收货人姓名')).toHaveValue('张三')
+  })
+
+  it('F7 草稿按编辑单 key 隔离：改单 A 的草稿不会被改单 B 读到', async () => {
+    const base = {
+      id: 'order-9',
+      orderNo: 'ORD-9',
+      status: 'confirmed',
+      customerName: '原客户',
+      customerPhone: '13800138000',
+      customerAddress: '原地址',
+      totalAmount: 0,
+      discountAmount: 0,
+      actualAmount: 0,
+      requiredDeliveryDate: '',
+      items: [],
+    } as unknown as Order
+
+    const edit1 = await renderNew(base)
+    fireEvent.change(screen.getByLabelText('备注'), { target: { value: '改单草稿' } })
+    await waitFor(() =>
+      expect(window.sessionStorage.getItem('migao:order-draft:v1:7:edit:order-9')).toContain(
+        '改单草稿',
+      ),
+    )
+    edit1.unmount()
+
+    // 另一张单：不恢复
+    const edit2 = await renderNew({ ...base, id: 'order-10', orderNo: 'ORD-10' } as Order)
+    expect(screen.queryByTestId('order-draft-restored')).toBeNull()
+    expect(screen.getByLabelText('备注')).toHaveValue('')
+    edit2.unmount()
+
+    // 回到原单：恢复
+    await renderNew(base)
+    expect(await screen.findByTestId('order-draft-restored')).toBeInTheDocument()
+    expect(screen.getByLabelText('备注')).toHaveValue('改单草稿')
+  })
+})

@@ -44,6 +44,24 @@ public class ProductionOption {
     /** 选中后是否每套额外打印一张专属水洗唛（V258，issue #10393）；默认 false（余料带回/绑带默认 true）。 */
     private Boolean washLabelPrint;
 
+    /** 同组单选题组键（V269，issue #10507）；如「新式绑带」「老式绑带」都填「绑带」。 */
+    private String exclusiveGroup;
+
+    /** 是否自动带出绑带加工费行（V269，issue #10507）。 */
+    private Boolean autoFeeEnabled;
+
+    /** 每只绑带加工费单价（元/套）；关闭自动加工费时仍用 customerUnitPrice 兜底。 */
+    private BigDecimal autoFeeUnitPrice;
+
+    /** 自动加工费计费数量：per_set 固定 1 / per_open 按开数。 */
+    private String autoFeeCountMode;
+
+    /** 每只绑带额外面料米数；NULL / 0 = 不加料。 */
+    private BigDecimal autoMaterialPerPiece;
+
+    /** 额外用料净窗高阈值（米）；NULL = 不加料。 */
+    private BigDecimal autoMaterialMinHeight;
+
     private String source;
 
     private OffsetDateTime createdAt;

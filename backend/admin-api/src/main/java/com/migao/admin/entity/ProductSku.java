@@ -79,7 +79,7 @@ public class ProductSku {
     private BigDecimal costAmount;
 
     /**
-     * 最近一次入库的批次号（V111，PC-yyyyMMdd-NNNN）；NULL = 从未入库过。
+     * 最近一次入库的批次号（V111，PC-yyMMdd-NNN）；NULL = 从未入库过。
      * 给「同一批次一致性」话术提供可引用真值。
      */
     private String latestBatchNo;

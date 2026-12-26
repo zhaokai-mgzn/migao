@@ -6,6 +6,9 @@
 // 并存，列与列之间没有稳定参照边（用户 2026-10-24 截图）。修一份**不算**修：下一次复制粘贴会
 // 原样把旧形态带出来。
 //
+// 🔻 issue #10511：订单详情「商品明细」已改为与作业单同版式（主从列表 + 明细卡，非表格）⇒
+// 登记面只剩发货页 `ShipOrder.tsx`；本守卫继续拦任何**新出现**的订单商品表（表头识别口径不变）。
+//
 // 两条规则（判据本体 = 下面的 `findProductTables` / `scanProductTable`，纯函数、可内存注入）：
 //   ① **未登记即红**：源码里只要出现「订单商品表」（表头同时有 `商品货号` 与 `商品合计`），
 //      该文件就必须在 `REGISTERED` 里 —— 新增复制体先在这里红，逼人确认对齐口径；
@@ -18,11 +21,10 @@
 //
 // 边界（照实登记，§19.1）：
 //   · 本判据判**源码形态**，不判渲染结果 —— 「类名对了、渲染仍不居中」（包裹层 / 内联样式 /
-//     继承）由实例层守：`tests/unit/pages/order-detail.test.tsx` 与
-//     `tests/unit/pages/ship-order.test.tsx`（逐格 `text-center`）；
-//   · 效果层（真浏览器计算样式）由 `tests/e2e/specs/orders/order-detail.spec.ts` 的同名用例守；
+//     继承）由实例层守：`tests/unit/pages/ship-order.test.tsx`（逐格 `text-center`）；
+//     （订单详情商品明细自 issue #10511 起已不是表格，不在本守卫覆盖面内）
 //   · 识别口径是**表头文本**（`商品货号` + `商品合计`）—— 表头改名会让扫描面漂移，
-//     故下面的普查自证要求两份已登记文件**必须仍被扫到**。
+//     故下面的普查自证要求已登记文件**必须仍被扫到**。
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'fs'
 import { join, relative, sep } from 'path'
@@ -31,7 +33,6 @@ const SRC_DIR = join(process.cwd(), 'src')
 
 /** 已登记的订单商品表（**双向**：登记的必须仍存在 ⇒ 死条目即红）。 */
 const REGISTERED = [
-  'src/app/(dashboard)/orders/[id]/OrderDetail.tsx',
   'src/app/(dashboard)/orders/[id]/ship/ShipOrder.tsx',
 ]
 
@@ -94,7 +95,7 @@ const CORPUS = walkTsx(SRC_DIR).map((full) => ({ path: rel(full), source: readFi
 const FOUND = CORPUS.filter((f) => findProductTables(f.source).length > 0).map((f) => f.path).sort()
 
 describe('订单商品表对齐口径守卫（issue #7590）', () => {
-  it('普查面自证：两份已登记的商品表都真的被扫到（改名/搬走 ⇒ 先红，而不是静默空跑）', () => {
+  it('普查面自证：已登记的商品表都真的被扫到（改名/搬走 ⇒ 先红，而不是静默空跑）', () => {
     expect(CORPUS.length, '扫不到页面源码 ⇒ 判据在扫空气').toBeGreaterThanOrEqual(100)
     for (const path of REGISTERED) {
       expect(FOUND, `已登记的商品表扫不到：${path}（识别口径 = 表头含 ${PRODUCT_HEADERS.join(' + ')}）`).toContain(path)
@@ -108,7 +109,7 @@ describe('订单商品表对齐口径守卫（issue #7590）', () => {
       '这些文件里有「订单商品表」但没登记 ⇒ 先在这里登记，并确认它满足整表居中：\n'
         + unexpected.join('\n')
         + '\n\n出口：表头与数据格一律 `text-center`（复用共享原语或照 '
-        + 'OrderDetail.tsx 的 `Th` / `Td` 定义写）；确属另一套版式（如打印单据）⇒ 不要用这两段表头文本。',
+        + 'ShipOrder.tsx 的 `Th` / `Td` 定义写）；确属另一套版式（如打印单据 / 订单详情商品明细的明细卡）⇒ 不要用这两段表头文本。',
     ).toEqual([])
   })
 

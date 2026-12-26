@@ -83,10 +83,11 @@ _SIZE_FIELDS_BY_TARGET: Dict[str, frozenset] = {
 #: 同时能抓住「漏了小数点」的形态（`2.8` → `28`）。
 _SIZE_RANGE_M: Tuple[float, float] = (0.2, 20.0)
 
-#: 批次侧的**系统批次号**形态（issue #8210）—— 真值是 V111 / `StockBatch.batchNo` 的生成口径
-#: `PC-yyyyMMdd-NNNN`（`PC-` + 8 位日期 + `-` + 4 位流水）。**不是**旧系统批次号
-#: （`stock_batches.legacy_batch_no` 是另一列一义，供应商 / 旧 ERP 自己的编号）。
-_BATCH_NO_RE = re.compile(r"^PC-(\d{8})-(\d{4})$")
+#: 批次侧的**系统批次号**形态（issue #8210）—— 真值是 `StockBatch.batchNo` 的生成口径。
+#: issue #10466 起新单号 = `PC-yyMMdd-NNN`（3 位当日序号，超 999 自然 4 位）；
+#: 存量历史单号仍是 `PC-yyyyMMdd-NNNN`（8 位日期 + 4 位流水），**两种都必须认**。
+#: **不是**旧系统批次号（`stock_batches.legacy_batch_no` 是另一列一义，供应商 / 旧 ERP 自己的编号）。
+_BATCH_NO_RE = re.compile(r"^PC-(?:(\d{8})-(\d{4})|(\d{6})-(\d{3,4}))$")
 
 #: 需要过批次号硬闸的字段（唯一登记表；目前只有一格 —— 识别只负责「定位是哪一批」）。
 _BATCH_FIELDS = frozenset({"batch_no"})
@@ -159,6 +160,12 @@ def build_messages(
         "潦草/模糊的低于 0.6。",
         "4. 不要输出任何解释文字，只要那一个 JSON 对象。",
     ]
+    if target_type == "statement":
+        lines += [
+            "",
+            "账单流水 `rows` 字段：value 必须是 JSON 数组**字符串**（例：\"[{\\\"transaction_time\\\":\\\"2026-12-24 10:30:00\\\", \\\"amount\\\":\\\"100.00\\\"}]\"）；"
+            "不要直接输出数组对象。每行至少要有金额或交易号/付款人之一；完全看不清的行不要输出。",
+        ]
     if target_type == "order":
         lines += [
             "",
@@ -370,7 +377,11 @@ def _resolve(
     if not isinstance(entry, dict):
         return None, _NOT_RECOGNISED, None
 
-    value = _as_text(entry.get("value"))
+    raw_value = entry.get("value")
+    if target_type == "statement" and field.key == "rows" and isinstance(raw_value, (list, dict)):
+        value = json.dumps(raw_value, ensure_ascii=False)
+    else:
+        value = _as_text(raw_value)
     reason = _as_text(entry.get("reason"))
     if value and reason and _SELF_DENY_RE.search(reason):
         # 🔴 自相矛盾：模型一边给值、一边说「图上没有这一格」（issue #6386 真跑亲见 ——
@@ -436,8 +447,9 @@ def _normalise_batch_no(value: str) -> Tuple[Optional[str], Optional[str]]:
     1. 归一**只做无损动作**（去空白 + 大写）：标签印的是大写，模型偶尔回小写 / 带抄写空格；
        **不**补零、**不**换分隔符、**不**做全角→半角 —— 那些都是「替 OCR 改字」，
        改对了没人知道，改错了就是把 A 批的账记到 B 批上；
-    2. 形态必须是 `PC-yyyyMMdd-NNNN` **且日期成立**（`PC-20261331-0001` 这种 13 月的号，
-       系统生成面上不可能出现 ⇒ 一定是认错了）。不合格 ⇒ 留空 + 说清形态与出路（手输）。
+    2. 形态必须是 `PC-yyMMdd-NNN`（新，issue #10466）或 `PC-yyyyMMdd-NNNN`（存量）**且日期成立**
+       （`PC-20261331-0001` 这种 13 月的号，系统生成面上不可能出现 ⇒ 一定是认错了）。
+       不合格 ⇒ 留空 + 说清形态与出路（手输）。
 
     旧系统批次号（`legacy_batch_no`）会在这里被拦下 —— 那是**另一列一义**（V111），
     它的形状与本系统号不同，硬要猜「图上那个是不是旧号」= 让识别替业务判断，不做。
@@ -446,11 +458,13 @@ def _normalise_batch_no(value: str) -> Tuple[Optional[str], Optional[str]]:
     matched = _BATCH_NO_RE.match(compact)
     if not matched:
         return None, (
-            f"「{value}」不是系统批次号（形如 PC-20261031-0001：PC- + 8 位日期 + - + 4 位流水）"
-            "⇒ 宁可不填，请手输批次号"
+            f"「{value}」不是系统批次号（形如 PC-261231-001 或旧格式 PC-20261031-0001："
+            "PC- + 6/8 位日期 + - + 3~4 位流水）⇒ 宁可不填，请手输批次号"
         )
+    date_part = matched.group(1) or matched.group(3)
+    date_fmt = "%Y%m%d" if matched.group(1) else "%y%m%d"
     try:
-        datetime.strptime(matched.group(1), "%Y%m%d")
+        datetime.strptime(date_part, date_fmt)
     except ValueError:
         return None, f"「{value}」里的日期不成立（不是系统批次号）⇒ 宁可不填，请手输批次号"
     return compact, None

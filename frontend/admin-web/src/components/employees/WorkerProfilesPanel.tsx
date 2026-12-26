@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle, Plus } from 'lucide-react'
@@ -267,7 +268,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   const [loadFailed, setLoadFailed] = useState(false)
   const [total, setTotal] = useState(0)
   const [current, setCurrent] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const pageSize = LIST_PAGE_SIZE
 
   const [keyword, setKeyword] = useState('')
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -762,7 +763,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   ]
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex flex-col">
       <div className="flex shrink-0 items-center justify-between mb-4">
         <p className="text-sm text-neutral-500">
           工人用工号 + PIN 登录工人端扫码报工，不进入管理后台；绑一道工序 = 扫码直接报那一道，
@@ -802,14 +803,12 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
+      <div className="flex flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
         <Table<WorkerProfile>
           columns={columns}
           dataSource={workers}
           loading={loading}
           rowKey="id"
-          fill
-          stickyHeader
           testId="worker-profiles-table-scroll"
           /* 🔴 issue #8063：失败时表体**不得**印空态文案（那是「没有工人」的事实性断言）——
              说清失败原因的是上面那个常驻失败面；读成功才印这句。 */
@@ -824,7 +823,6 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
           pageSize={pageSize}
           total={total}
           onChange={setCurrent}
-          onPageSizeChange={(size) => { setPageSize(size); setCurrent(1) }}
         />
       </div>
 

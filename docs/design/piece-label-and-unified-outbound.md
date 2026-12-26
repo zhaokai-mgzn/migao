@@ -50,6 +50,7 @@
   - `uk_finished_goods_option_in_stock (tenant_id, set_id, order_item_id, option_name) WHERE ... AND piece_kind='option'`。
 - 入库占位走 `claimPieceInStock`，按 token 的行 id 定位；同套同部位成品帘与专属件互不冲突。
 - 出库就绪 = 原有订单商品行（套）全部在库 **且** 本单所有专属件码都有匹配 `part_token_id` 的在库行。
+  成品帘只能由 `piece_kind=part` 的在库行满足（专属件与成品帘共用 `order_item_id`，不能顶替成品帘）；出库详情的套数摘要同样按本套应有专属件逐件核对，缺件时该套显示未完成并列出缺失件（issue #10480）。
   旧订单没有专属件码 ⇒ 退回原判据，不新增要求。
 
 ## 5. 出库 / 统一打包

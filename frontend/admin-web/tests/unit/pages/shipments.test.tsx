@@ -138,13 +138,17 @@ describe('发货单列表页（issue #5939 / UI-078）', () => {
     expect(shippedSummary({ itemCount: 0, shippedTotals: null } as any)).toBe('无实发明细')
   })
 
-  it('页面根 / 筛选入口 / 数据区保留一屏高度链（#10229）', async () => {
+  it('列表页自然滚动（issue #10561）：根容器不再锁一屏高度，表格只保留横向溢出', async () => {
     const { container } = render(<Shipments />)
-    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    const root = container.firstChild as HTMLElement
+    expect(root).toHaveClass('space-y-4', 'p-6')
+    expect(root.className).not.toContain('min-h-0')
     expect(screen.getByTestId('search-panel-toggle')).toHaveAttribute('aria-expanded', 'false')
     await waitFor(() => expect(mockList).toHaveBeenCalledWith({ keyword: undefined }))
-    expect(container.querySelector('[data-testid="shipments-table-scroll"]')?.className).toContain('min-h-0')
-    expect(container.querySelector('thead th')?.className).toContain('sticky')
+    const scroller = container.querySelector('[data-testid="shipments-table-scroll"]') as HTMLElement
+    expect(scroller.className).toContain('overflow-x-auto')
+    expect(scroller.className).not.toContain('min-h-0')
+    expect(container.querySelector('thead th')?.className).not.toContain('sticky')
   })
 
   it('收起摘要只读已提交关键词（#10229）', async () => {

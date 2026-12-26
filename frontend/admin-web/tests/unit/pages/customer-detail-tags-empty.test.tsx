@@ -1,4 +1,4 @@
-// case_ids: UI-133
+// case_ids: UI-133, CU-014
 /**
  * 客户详情「标签」卡片：**没有标签可加时，点「+」必须给出可见反馈 + 可点的去处**（issue #7526）。
  *
@@ -63,6 +63,9 @@ vi.mock('@/lib/api', () => ({
     addTagToCustomer: vi.fn(async () => ({ data: { success: true } })),
     removeTagFromCustomer: vi.fn(async () => ({ data: { success: true } })),
     updateCustomer: vi.fn(async () => ({ data: { success: true } })),
+  },
+  orderApi: {
+    getPaymentMethodOptions: vi.fn(async () => ({ data: { data: [] } })),
   },
 }))
 

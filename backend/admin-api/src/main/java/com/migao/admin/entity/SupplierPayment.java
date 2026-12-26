@@ -45,7 +45,7 @@ public class SupplierPayment {
 
     private String supplierId;
 
-    /** FK-yyyyMMdd-NNNN（租户内唯一；财务凭号找单） */
+    /** FK-yyMMdd-NNN（租户内唯一；财务凭号找单） */
     private String paymentNo;
 
     private LocalDate paidAt;

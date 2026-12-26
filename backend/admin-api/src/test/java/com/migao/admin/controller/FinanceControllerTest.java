@@ -1,9 +1,11 @@
 package com.migao.admin.controller;
 
-// case_ids: FN-001, FN-002, FN-003
+// case_ids: FN-001, FN-002, FN-003, FN-007
 
 import com.migao.admin.dto.*;
 import com.migao.admin.service.FinanceService;
+import com.migao.admin.service.ReconciliationConfirmService;
+import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,9 @@ class FinanceControllerTest extends BaseControllerTest {
     @Mock
     private FinanceService financeService;
 
+    @Mock
+    private ReconciliationConfirmService reconciliationConfirmService;
+
     @InjectMocks
     private FinanceController financeController;
 
@@ -41,6 +46,8 @@ class FinanceControllerTest extends BaseControllerTest {
     @BeforeEach
     void setUp() {
         super.baseSetUp();
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                financeController, "reconciliationConfirmService", reconciliationConfirmService);
         mockMvc = buildMockMvc(financeController);
     }
 
@@ -133,7 +140,8 @@ class FinanceControllerTest extends BaseControllerTest {
                 .build();
         PageResponse<ReceivableReconciliationResponse> page =
                 PageResponse.of(1L, 1L, 20L, List.of(item));
-        when(financeService.getReconciliation(anyLong(), anyLong(), any(), any(), any(), any()))
+        when(financeService.getReconciliation(
+                anyLong(), anyLong(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(page);
 
         mockMvc.perform(get(BASE + "/reconciliation").param("page", "1").param("size", "20"))
@@ -141,6 +149,38 @@ class FinanceControllerTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.items[0].orderNo").value("NO1"));
 
-        verify(financeService).getReconciliation(eq(1L), eq(20L), isNull(), isNull(), isNull(), eq(TEST_TENANT_ID));
+        verify(financeService).getReconciliation(
+                eq(1L), eq(20L), isNull(), isNull(), isNull(), isNull(), isNull(), eq(TEST_TENANT_ID));
+    }
+
+    @Test
+    @DisplayName("#10465 应收对账导出：GET /reconciliation/export 透传筛选并返回文件响应")
+    void exportReconciliation_returnsOk() throws Exception {
+        mockMvc.perform(get(BASE + "/reconciliation/export")
+                        .param("startDate", "2026-08-01")
+                        .param("endDate", "2026-08-31")
+                        .param("creator", "蒋雪云")
+                        .param("paymentMethod", "wechat"))
+                .andExpect(status().isOk());
+
+        verify(financeService).exportReconciliation(eq("2026-08-01"), eq("2026-08-31"),
+                isNull(), eq("蒋雪云"), eq("wechat"), eq(TEST_TENANT_ID), any(HttpServletResponse.class));
+    }
+
+    @Test
+    @DisplayName("#10465 应收对账后批量确认收款：POST /reconciliation/confirm-payments")
+    void confirmReconciliationPayments_returnsResult() throws Exception {
+        when(reconciliationConfirmService.confirm(List.of("o1"), TEST_TENANT_ID))
+                .thenReturn(ReconciliationConfirmResult.builder()
+                        .successCount(1).failedCount(0).failures(List.of()).build());
+
+        mockMvc.perform(post(BASE + "/reconciliation/confirm-payments")
+                        .contentType("application/json")
+                        .content("{\"orderIds\":[\"o1\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.successCount").value(1))
+                .andExpect(jsonPath("$.data.failedCount").value(0));
+
+        verify(reconciliationConfirmService).confirm(List.of("o1"), TEST_TENANT_ID);
     }
 }

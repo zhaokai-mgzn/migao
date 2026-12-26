@@ -30,7 +30,7 @@ public class WorkerInboundDraftView {
     /** 草稿 ID（入库单 UUID，过账时原样回传） */
     private String draftId;
 
-    /** 入库单号 {@code RK-yyyyMMdd-NNNN} */
+    /** 入库单号 {@code RK-yyMMdd-NNN} */
     private String inboundNo;
 
     /** {@code draft} / {@code posted} / {@code cancelled}（复用 {@code InboundOrder} 的既有取值） */
@@ -62,7 +62,7 @@ public class WorkerInboundDraftView {
         /** 卷数（工人拍照入库口径，issue #6812；卷长在入库单明细行上，本视图只回显工人填的卷数） */
         private BigDecimal quantity;
 
-        /** 系统批次号 {@code PC-yyyyMMdd-NNNN}：草稿态为 null（过账才生成，V111 裁定） */
+        /** 系统批次号 {@code PC-yyMMdd-NNN}：草稿态为 null（过账才生成，V111 裁定） */
         private String batchNo;
 
         /**

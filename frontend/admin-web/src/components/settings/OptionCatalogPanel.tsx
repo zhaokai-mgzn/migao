@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { usePermission } from '@/lib/permission'
 import { Modal } from '@/components/ui'
 import { FIELD_CONTROL } from '@/components/ui/FormPanel'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 import {
   useOptionCatalog,
   updateOptionGroup,
@@ -53,6 +54,14 @@ export default function OptionCatalogPanel() {
   const [deleteTarget, setDeleteTarget] = useState<SpecialOptionGroup | null>(null)
   const [deleting, setDeleting] = useState(false)
   const deleteLabel = deleteTarget?.key ?? ''
+  const [autoEditKey, setAutoEditKey] = useState<string | null>(null)
+  const [autoEnabled, setAutoEnabled] = useState(false)
+  const [autoUnitPrice, setAutoUnitPrice] = useState('')
+  const [autoCountMode, setAutoCountMode] = useState<'per_set' | 'per_open'>('per_set')
+  const [autoPerPiece, setAutoPerPiece] = useState('')
+  const [autoMinHeight, setAutoMinHeight] = useState('')
+  const [autoReason, setAutoReason] = useState('')
+  const [savingAuto, setSavingAuto] = useState(false)
 
   const save = async (
     group: SpecialOptionGroup,
@@ -97,6 +106,59 @@ export default function OptionCatalogPanel() {
       setEditingKey(null)
       setPriceDraft('')
       setPriceReason('')
+    }
+  }
+
+  const openAutoEdit = (group: SpecialOptionGroup) => {
+    setAutoEditKey(group.key)
+    setAutoEnabled(group.auto_fee_enabled === true)
+    setAutoUnitPrice(
+      group.auto_fee_unit_price == null ? '' : String(group.auto_fee_unit_price),
+    )
+    setAutoCountMode(group.auto_fee_count_mode === 'per_open' ? 'per_open' : 'per_set')
+    setAutoPerPiece(
+      group.auto_material_per_piece == null ? '' : String(group.auto_material_per_piece),
+    )
+    setAutoMinHeight(
+      group.auto_material_min_height == null ? '' : String(group.auto_material_min_height),
+    )
+    setAutoReason('')
+  }
+
+  const saveAuto = async (group: SpecialOptionGroup) => {
+    const reasons: string[] = []
+    const unitPrice = autoUnitPrice.trim()
+    const perPiece = autoPerPiece.trim()
+    const minHeight = autoMinHeight.trim()
+    if (unitPrice !== '' && !/^\d+(\.\d{1,2})?$/.test(unitPrice)) {
+      reasons.push('每只加工费必须是 ≥ 0 且最多两位小数的数字')
+    }
+    if (perPiece !== '' && !/^\d+(\.\d{1,3})?$/.test(perPiece)) {
+      reasons.push('每个绑带用料必须是 ≥ 0 且最多三位小数的数字')
+    }
+    if (minHeight !== '' && !/^\d+(\.\d{1,3})?$/.test(minHeight)) {
+      reasons.push('窗高门槛必须是 ≥ 0 且最多三位小数的数字')
+    }
+    if (autoEnabled && unitPrice === '') {
+      reasons.push('开启自动加工费时请填写每只加工费')
+    }
+    if (reasons.length > 0) {
+      setAutoReason(reasons.join('；'))
+      return
+    }
+    setSavingAuto(true)
+    setAutoReason('')
+    try {
+      const ok = await save(group, {
+        auto_fee_enabled: autoEnabled,
+        auto_fee_unit_price: unitPrice === '' ? null : Number(unitPrice),
+        auto_fee_count_mode: autoCountMode,
+        auto_material_per_piece: perPiece === '' ? null : Number(perPiece),
+        auto_material_min_height: minHeight === '' ? null : Number(minHeight),
+      })
+      if (ok) setAutoEditKey(null)
+    } finally {
+      setSavingAuto(false)
     }
   }
 
@@ -255,6 +317,7 @@ export default function OptionCatalogPanel() {
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">对客单价（元/套）</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">下单可选</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">专属水洗唛</th>
+                <th className="py-2 pr-4 font-medium whitespace-nowrap">自动加工费</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">操作</th>
               </tr>
             </thead>
@@ -409,8 +472,30 @@ export default function OptionCatalogPanel() {
                       >
                         {group.wash_label_print ? '打印' : '不打印'}
                       </button>
-                      <div className="mt-1 text-[11px] text-neutral-400">
+                      <div className="mt-1 text-xs text-neutral-400">
                         打开后，选中该选项的订单每套额外打印一张专属水洗唛
+                      </div>
+                    </td>
+                    <td className="py-3 pr-4">
+                      <button
+                        type="button"
+                        aria-label={`配置「${group.key}」自动加工费`}
+                        data-testid={`option-catalog-auto-${group.key}`}
+                        data-write-exit="special-options"
+                        disabled={!canManage || busy || creating || deleting}
+                        onClick={() => openAutoEdit(group)}
+                        className="whitespace-nowrap rounded border border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
+                      >
+                        {group.auto_fee_enabled ? '已开启' : '配置'}
+                      </button>
+                      <div className="mt-1 text-xs text-neutral-400">
+                        {group.auto_fee_enabled
+                          ? `每只 ¥${Number(group.auto_fee_unit_price ?? 0).toFixed(2)} / ${
+                              group.auto_material_min_height != null
+                                ? `窗高 ≥ ${group.auto_material_min_height} 米加料`
+                                : '不自动加料'
+                            }`
+                          : '按开数自动带加工费'}
                       </div>
                     </td>
                     <td className="py-3 pr-4">
@@ -482,7 +567,7 @@ export default function OptionCatalogPanel() {
               placeholder="如 免熨 / 加底边"
               className={FIELD_CONTROL}
             />
-            <p className="mt-1 text-[11px] text-neutral-400">
+            <p className="mt-1 text-xs text-neutral-400">
               下单页按这个名字显示；「余料带回 / 绑带」填语义名，按帘种自动展开布 / 纱版本。
             </p>
           </div>
@@ -504,7 +589,7 @@ export default function OptionCatalogPanel() {
               placeholder="未定价"
               className={FIELD_CONTROL}
             />
-            <p className="mt-1 text-[11px] text-neutral-400">
+            <p className="mt-1 text-xs text-neutral-400">
               空 = 未定价（不是 0 元）；填 0 表示真 0 元。下单可选 / 专属水洗唛先按默认值，新增后可继续调整。
             </p>
           </div>
@@ -561,6 +646,114 @@ export default function OptionCatalogPanel() {
             )}
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={autoEditKey !== null}
+        onClose={() => {
+          if (!savingAuto) setAutoEditKey(null)
+        }}
+        title={`自动加工费配置${autoEditKey ? ` · ${autoEditKey}` : ''}`}
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={savingAuto}
+              data-testid="option-catalog-auto-cancel"
+              onClick={() => setAutoEditKey(null)}
+              className="h-9 rounded border border-neutral-300 px-4 text-sm text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={savingAuto || !canManage}
+              data-testid="option-catalog-auto-save"
+              data-write-exit="special-options"
+              onClick={() => {
+                const group = groups?.find((entry) => entry.key === autoEditKey)
+                if (group) void saveAuto(group)
+              }}
+              className="h-9 rounded bg-primary-600 px-4 text-sm text-white hover:bg-primary-700 disabled:opacity-50"
+            >
+              保存
+            </button>
+          </div>
+        }
+      >
+        <div data-testid="option-catalog-auto-modal" className="space-y-3 text-sm">
+          <p className="text-xs text-neutral-500">
+            选择该特殊选项后，订单页自动带出自定义加工费行；额外用料按窗高并入面料米数。
+          </p>
+          <label className="flex items-center gap-2 text-neutral-700">
+            <input
+              type="checkbox"
+              checked={autoEnabled}
+              onChange={(e) => setAutoEnabled(e.target.checked)}
+            />
+            开启自动加工费
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-neutral-600" htmlFor="option-auto-unit-price">
+                每只加工费（元/套）
+              </label>
+              <input
+                id="option-auto-unit-price"
+                inputMode="decimal"
+                value={autoUnitPrice}
+                onChange={(e) => setAutoUnitPrice(e.target.value)}
+                className={FIELD_CONTROL}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-neutral-600" htmlFor="option-auto-count-mode">
+                计费数量
+              </label>
+              <select
+                id="option-auto-count-mode"
+                value={autoCountMode}
+                onChange={(e) => setAutoCountMode(e.target.value as 'per_set' | 'per_open')}
+                className={SELECT_CONTROL}
+              >
+                <option value="per_open">按开数（单开 1、双开 2…）</option>
+                <option value="per_set">固定 1 套</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-neutral-600" htmlFor="option-auto-per-piece">
+                每个绑带额外用料（米）
+              </label>
+              <input
+                id="option-auto-per-piece"
+                inputMode="decimal"
+                value={autoPerPiece}
+                onChange={(e) => setAutoPerPiece(e.target.value)}
+                className={FIELD_CONTROL}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-neutral-600" htmlFor="option-auto-min-height">
+                窗高门槛（米）
+              </label>
+              <input
+                id="option-auto-min-height"
+                inputMode="decimal"
+                value={autoMinHeight}
+                onChange={(e) => setAutoMinHeight(e.target.value)}
+                className={FIELD_CONTROL}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-neutral-400">
+            低于窗高门槛不额外加料；空 = 不自动加料。自动加工费开启时，该选项原对客单价不再单独收取。
+          </p>
+          {autoReason !== '' && (
+            <p data-testid="option-catalog-auto-reason" className="text-xs text-red-600">
+              {autoReason}
+            </p>
+          )}
+        </div>
       </Modal>
     </section>
   )

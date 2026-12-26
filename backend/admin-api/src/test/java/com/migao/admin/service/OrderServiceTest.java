@@ -1133,10 +1133,16 @@ class OrderServiceTest {
         verify(orderMapper).insert(any(Order.class));
     }
 
+    /** issue #10463：模拟已迁库的已收款订单（库存占用 + 销量已确认标记）。 */
+    private void markStockReservedAndSalesConfirmed(Order order) {
+        order.setStockReservedAt(OffsetDateTime.now());
+        order.setSalesConfirmedAt(OffsetDateTime.now());
+    }
+
     // ======================== 更新订单状态测试 ========================
 
     @Test
-    @DisplayName("更新订单状态 - pending -> confirmed 触发扣减库存（委托 confirmPayment）")
+    @DisplayName("更新订单状态 - pending -> confirmed 补记库存占用（委托 confirmPayment），不增加销量")
     void updateOrderStatus_PendingToConfirmed() {
         // given
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
@@ -1146,8 +1152,8 @@ class OrderServiceTest {
         // when
         orderLifecycleService.updateOrderStatus("order-001", "confirmed", orderService.sharedParts());
 
-        // then: 委托 confirmPayment → 扣减库存/增加销量（此前此路径会跳过副作用）
-        verify(productMapper).increaseSales(eq("prod-001"), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
+        // then: 委托 confirmPayment → 补记库存占用；销量只在发货确认
+        verify(productMapper, never()).increaseSales(eq("prod-001"), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
     }
 
     @Test
@@ -1366,7 +1372,7 @@ class OrderServiceTest {
             Order o = invocation.getArgument(0);
             o.setId("order-gen");
             // 验证订单号格式
-            assertThat(o.getOrderNo()).matches("\\d{17}");
+            assertThat(o.getOrderNo()).matches("\\d{6}-\\d{4}");
             return 1;
         });
         when(orderItemMapper.insert(any(OrderItem.class))).thenReturn(1);
@@ -1384,7 +1390,7 @@ class OrderServiceTest {
         orderCreationService.createOrder(request, 1L, orderService.sharedParts());
 
         // then
-        verify(orderMapper).insert(argThat((Order o) -> o.getOrderNo() != null && o.getOrderNo().matches("\\d{17}")));
+        verify(orderMapper).insert(argThat((Order o) -> o.getOrderNo() != null && o.getOrderNo().matches("\\d{6}-\\d{4}")));
     }
 
     @Test
@@ -1394,16 +1400,16 @@ class OrderServiceTest {
         String no1 = (String) ReflectionTestUtils.invokeMethod(orderService.sharedParts(), "generateOrderNo");
         String no2 = (String) ReflectionTestUtils.invokeMethod(orderService.sharedParts(), "generateOrderNo");
 
-        // then: 均为 17 位且互不相同
-        assertThat(no1).matches("\\d{17}");
-        assertThat(no2).matches("\\d{17}");
+        // then: 均为 yyMMdd-NNNN 且互不相同
+        assertThat(no1).matches("\\d{6}-\\d{4}");
+        assertThat(no2).matches("\\d{6}-\\d{4}");
         assertThat(no1).isNotEqualTo(no2);
     }
 
     // ======================== 确认支付（库存扣减）测试 ========================
 
     @Test
-    @DisplayName("确认支付 - pending → confirmed 并扣减库存和销量")
+    @DisplayName("确认支付 - pending → confirmed 补记库存占用，销量留到发货确认")
     void confirmPayment_deductsStockAndIncreasesSales() {
         // given
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
@@ -1413,9 +1419,9 @@ class OrderServiceTest {
         // when
         orderLifecycleService.confirmPayment("order-001");
 
-        // then: 原子流转 + 商品级 increaseSales + 自动登记收款流水
-        verify(orderMapper).update(any(), any());
-        verify(productMapper).increaseSales(eq("prod-001"), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
+        // then: 原子流转 + 不增加销量（发货才确认）+ 自动登记收款流水
+        verify(orderMapper, atLeastOnce()).update(any(), any());
+        verify(productMapper, never()).increaseSales(eq("prod-001"), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
         verify(financeTransactionMapper).insert(any(FinanceTransaction.class));
     }
 
@@ -1426,6 +1432,7 @@ class OrderServiceTest {
     void cancelOrder_restoresStock_confirmedOrder() {
         // given
         testOrder.setStatus("confirmed");
+        markStockReservedAndSalesConfirmed(testOrder);
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
         when(orderMapper.update(any(), any())).thenReturn(1);
         when(orderItemMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(testOrderItem));
@@ -1434,7 +1441,7 @@ class OrderServiceTest {
         orderLifecycleService.cancelOrder("order-001", "缺货", orderService.sharedParts());
 
         // then: 原子流转 + 恢复库存
-        verify(orderMapper).update(any(), any());
+        verify(orderMapper, atLeastOnce()).update(any(), any());
         verify(productMapper).decreaseSales(eq("prod-001"), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
     }
 
@@ -1486,6 +1493,7 @@ class OrderServiceTest {
     void refundOrder_partialRefund_keepsStatusAndRecordsAmount() {
         // given
         testOrder.setStatus("confirmed");
+        markStockReservedAndSalesConfirmed(testOrder);
         testOrder.setActualAmount(new BigDecimal("599.00"));
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
         when(orderMapper.update(any(), any(UpdateWrapper.class))).thenReturn(1);
@@ -2018,6 +2026,7 @@ class OrderServiceTest {
     void cancelOrder_confirmedOrder_recordsRefundTransaction() {
         // given
         testOrder.setStatus("confirmed");
+        markStockReservedAndSalesConfirmed(testOrder);
         testOrder.setActualAmount(new BigDecimal("599.00"));
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
         when(orderMapper.update(any(), any())).thenReturn(1);
@@ -2027,7 +2036,7 @@ class OrderServiceTest {
         orderLifecycleService.cancelOrder("order-001", "客户取消", orderService.sharedParts());
 
         // then: 状态流转 + 恢复库存 + 登记退款流水
-        verify(orderMapper).update(any(), any());
+        verify(orderMapper, atLeastOnce()).update(any(), any());
         verify(productMapper).decreaseSales(eq("prod-001"), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
         verify(financeTransactionMapper).insert(argThat((FinanceTransaction t) ->
                 "refund".equals(t.getType())
@@ -2076,14 +2085,16 @@ class OrderServiceTest {
         ProductSku sku = ProductSku.builder().id(100L).stock(BigDecimal.valueOf(1)).build();
 
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
+        when(orderMapper.update(any(), any())).thenReturn(1);
         when(orderItemMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(skuItem));
         when(productSkuMapper.selectById(100L)).thenReturn(sku);
+        when(productSkuMapper.deductStock(anyLong(), any(), any())).thenReturn(null);
 
-        // when & then
+        // when & then：占用时原子扣减失败（返回 null）⇒ 拒绝确认，且无销量更新
         assertThatThrownBy(() -> orderLifecycleService.confirmPayment("order-001"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("库存不足");
-        verify(productSkuMapper, never()).deductStock(anyLong(), any(), any());
+        verify(productSkuMapper).deductStock(anyLong(), any(), any());
         verify(productMapper, never()).increaseSales(anyString(), any(), any(BigDecimal.class));
     }
 
@@ -2103,9 +2114,9 @@ class OrderServiceTest {
         // when
         orderLifecycleService.confirmPayment("order-001");
 
-        // then: 正常扣减 SKU 库存 + 商品销量
+        // then: 正常扣减 SKU 库存（占用），不增加销量
         verify(productSkuMapper).deductStock(eq(100L), eq(BigDecimal.valueOf(2)), any());
-        verify(productMapper).increaseSales(eq("prod-001"), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
+        verify(productMapper, never()).increaseSales(eq("prod-001"), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
     }
 
     @Test
@@ -2658,7 +2669,7 @@ class OrderServiceTest {
 
         orderLifecycleService.updateOrderStatus("order-001", "shipped", orderService.sharedParts());
 
-        verify(orderMapper).update(any(), any());
+        verify(orderMapper, atLeastOnce()).update(any(), any());
     }
 
     @Test
@@ -2672,7 +2683,7 @@ class OrderServiceTest {
 
         orderLifecycleService.updateOrderStatus("order-001", "shipped", orderService.sharedParts());
 
-        verify(orderMapper).update(any(), any());
+        verify(orderMapper, atLeastOnce()).update(any(), any());
     }
 
     @Test
@@ -2806,6 +2817,7 @@ class OrderServiceTest {
     void cancelOrder_restoresStockForChineseMethodAndUnitWidth() {
         // given: 订单明细是 agent 写入形态（散剪 / 2.8米），库内是 bulk_cut / 2.8
         testOrder.setStatus("confirmed");
+        markStockReservedAndSalesConfirmed(testOrder);
         OrderItem item = buildItemWithCombination("散剪", "2.8米");
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
         when(orderMapper.update(any(), any())).thenReturn(1);
@@ -2825,6 +2837,7 @@ class OrderServiceTest {
     @DisplayName("#3621 取消订单回补：库内带单位写法（2.8米）+ 明细裸数值（2.8）同样必须命中")
     void cancelOrder_restoresStockWhenStoredWidthHasUnit() {
         testOrder.setStatus("confirmed");
+        markStockReservedAndSalesConfirmed(testOrder);
         OrderItem item = buildItemWithCombination("散剪", "2.8");
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
         when(orderMapper.update(any(), any())).thenReturn(1);
@@ -2838,7 +2851,7 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("#3621 确认支付扣减：中文售卖方式 + 带单位门幅同样必须命中（扣减侧同一口径）")
+    @DisplayName("#3621 确认支付占用：中文售卖方式 + 带单位门幅同样必须命中（扣减侧同一口径），销量发货才确认")
     void confirmPayment_deductsStockForChineseMethodAndUnitWidth() {
         testOrder.setStatus("pending");
         OrderItem item = buildItemWithCombination("散剪", "2.8米");
@@ -2848,12 +2861,11 @@ class OrderServiceTest {
         when(orderMapper.update(any(), any())).thenReturn(1);
         when(orderItemMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(item));
         when(productSkuMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(sku));
-        when(productSkuMapper.selectById(COMBO_SKU_ID)).thenReturn(sku);
 
         orderLifecycleService.confirmPayment("order-001");
 
         verify(productSkuMapper).deductStock(eq(COMBO_SKU_ID), eq(BigDecimal.valueOf(2)), any());
-        verify(productSkuMapper).increaseSalesCount(COMBO_SKU_ID, BigDecimal.valueOf(2));
+        verify(productSkuMapper, never()).increaseSalesCount(COMBO_SKU_ID, BigDecimal.valueOf(2));
     }
 
     // ======================== V108：优先整卷发货分配落订单行 ========================
@@ -3243,6 +3255,7 @@ class OrderServiceTest {
     @DisplayName("#3621 + #4090 反向断言：真正不同的门幅（2.8米 vs 库内 3.2）不得匹配 —— 且必须显式拒绝（不静默跳过）")
     void cancelOrder_doesNotRestoreStockWhenDoorWidthDiffers() {
         testOrder.setStatus("confirmed");
+        markStockReservedAndSalesConfirmed(testOrder);
         OrderItem item = buildItemWithCombination("散剪", "2.8米");
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
         when(orderMapper.update(any(), any())).thenReturn(1);
@@ -3280,6 +3293,7 @@ class OrderServiceTest {
         // 那种模型下「明细写整卷 + 库里只有散剪行」= 定位不到 ⇒ 显式拒绝（本测试的旧形态）。
         // 新口径下它必须**回补成功** —— 这就是本断言的红证方向（反向）。
         testOrder.setStatus("confirmed");
+        markStockReservedAndSalesConfirmed(testOrder);
         OrderItem item = buildItemWithCombination("整卷", "2.8米");
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
         when(orderMapper.update(any(), any())).thenReturn(1);
@@ -3311,6 +3325,7 @@ class OrderServiceTest {
     @DisplayName("#3621 skuId 主键漂移（陈旧 id）→ 不得静默命中 0 行，应回退组合匹配到现有行")
     void cancelOrder_fallsBackToCombinationWhenSkuIdIsStale() {
         testOrder.setStatus("confirmed");
+        markStockReservedAndSalesConfirmed(testOrder);
         // 明细里 skuId=999 已被 agent 重建路径「删旧行+插新行」废弃（库内查不到）
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("skuId", 999L);
@@ -3385,8 +3400,8 @@ class OrderServiceTest {
         assertThat(captor.getValue().getLogisticsCompany()).isEqualTo("顺丰");
         // 发货人 = 当前登录人（工人扫码端登录的就是工人本人）⇒ 必须非空
         assertThat(captor.getValue().getShipperName()).isNotBlank();
-        // 状态真的流转了（不是只记物流）
-        verify(orderMapper).update(any(), any());
+        // 状态真的流转了（不是只记物流）；issue #10463 还会按标记补记发货时点
+        verify(orderMapper, atLeastOnce()).update(any(), any());
     }
 
     @Test
@@ -3426,14 +3441,14 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("发货：pending / cancelled 状态不可发货（与 PUT /logistics 同一状态前置）")
+    @DisplayName("发货：cancelled 等终态不可发货（pending 自 issue #10458 起可发货）")
     void shipRejectsWrongOrderStatus() {
-        testOrder.setStatus("pending");
+        testOrder.setStatus("cancelled");
         when(orderMapper.selectById("order-001")).thenReturn(testOrder);
 
         assertThatThrownBy(() -> orderLifecycleService.shipWithLogistics("order-001", "SF1", "顺丰"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("仅已确认/生产中/已发货");
+                .hasMessageContaining("不可发货");
     }
 
     // ================================================================

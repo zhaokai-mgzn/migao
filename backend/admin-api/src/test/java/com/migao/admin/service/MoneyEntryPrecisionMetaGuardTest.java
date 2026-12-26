@@ -1,4 +1,4 @@
-// case_ids: AS-014, FN-006
+// case_ids: AS-014, FN-006, OR-087
 package com.migao.admin.service;
 
 import org.junit.jupiter.api.DisplayName;
@@ -165,6 +165,14 @@ class MoneyEntryPrecisionMetaGuardTest {
                         Admission.GATED,
                         "issue #10393：配置面板对客价经 optionalPrice 的 MoneyScale.requireTwoDecimalsOrNull"
                                 + "（≥ 0、最多两位小数，空 = 未定价）后才落库；规则镜像写回用同一个已准入值"),
+                site("com/migao/admin/service/ProductionOptionCatalogService.java", "ProductionRouteRule.builder()",
+                        Admission.NO_NEW_INPUT_SOURCE,
+                        "issue #10507：开租补绑带风格路由规则只写 operation / status，customerUnitPrice 保持 null，"
+                                + "不引入金额输入源"),
+                site("com/migao/admin/service/ProductionOptionCatalogService.java", "setAutoFeeUnitPrice",
+                        Admission.GATED,
+                        "issue #10507：自动加工费单价经 optionalMoney 的 MoneyScale.requireTwoDecimalsOrNull"
+                                + " 后才落库（≥ 0、最多两位小数）"),
                 // issue #10181：工序定义真值源 —— 单价入口在 parsePrice() 走
                 // setScale(2, RoundingMode.UNNECESSARY)（外部输入超两位直接 422）；其余 builder/setter
                 // 写入的值是定义/库列已准入值或 0 常量（版本账与旧镜像均派生化，不引入新输入源）。
@@ -235,6 +243,8 @@ class MoneyEntryPrecisionMetaGuardTest {
                         "apply() 落字段前过 MoneyScale（批次值来自外部表格输入）"),
                 site("com/migao/admin/service/FinanceService.java", "FinanceTransaction.builder()", Admission.GATED,
                         "createTransaction 与 recordRefund 两条入口各自过 MoneyScale（流水列 NUMERIC(12,2)）"),
+                site("com/migao/admin/service/FinanceStatementService.java", "FinanceStatementLine.builder()", Admission.GATED,
+                        "账单流水金额来自图片识别/人工确认，导入草稿前过 MoneyScale（流水列 NUMERIC(12,2)）"),
                 site("com/migao/admin/service/InboundOrderService.java", "setUnitCost", Admission.GATED,
                         "建单请求行的 unitCost（DTO 写面）在 validateRequest 过 MoneyScale（先于任何写）"),
                 site("com/migao/admin/service/InboundOrderService.java", "InboundOrderItem.builder()", Admission.GATED,

@@ -1,9 +1,10 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, EmptyState, Input, Modal, PageCard, PageHeader, TableSkeleton } from '@/components/ui'
+import { Button, EmptyState, Input, Modal, PageCard, PageHeader, TableSkeleton, Pagination } from '@/components/ui'
 import { SELECT_CONTROL_FIELD } from '@/components/ui/Select'
 import { displayEnum } from '@/lib/enum-display'
 import ListLoadError from '@/components/common/ListLoadError'
@@ -91,6 +92,8 @@ export default function StocktakesPage() {
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [rows, setRows] = useState<Stocktake[]>([])
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: listPage, setPage: setListPage, pageItems: pagedRows, total: rowsTotal, pageSize } = useClientListPage(rows)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
 
@@ -263,7 +266,7 @@ export default function StocktakesPage() {
   }
 
   return (
-    <div data-testid="stocktakes-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div data-testid="stocktakes-page" className="space-y-4 p-6">
       <PageHeader
         className="shrink-0"
         title="盘点单"
@@ -281,7 +284,7 @@ export default function StocktakesPage() {
         }
       />
 
-      <PageCard testId="stocktakes-list-card" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard testId="stocktakes-list-card" className="flex flex-col overflow-hidden">
         {loadError && (
           <ListLoadError
             testId="stocktakes-load-error"
@@ -309,20 +312,20 @@ export default function StocktakesPage() {
             }
           />
         ) : (
-          <div data-testid="stocktakes-table-scroll" className="min-h-0 flex-1 overflow-auto">
+          <div data-testid="stocktakes-table-scroll" className="overflow-x-auto">
             <table className="w-full text-sm" data-testid="stocktakes-table">
-              <thead>
-                <tr className="text-left text-xs text-neutral-500 border-b border-neutral-200">
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">盘点单号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">仓库</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">状态</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">备注</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">完成时间</th>
-                  <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 py-2 text-right whitespace-nowrap">操作</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">盘点单号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">仓库</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">备注</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">完成时间</th>
+                  <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+                </tr></thead>
+              
               <tbody>
-                {rows.map((row) => (
+                {pagedRows.map((row) => (
                   <tr
                     key={row.id}
                     data-testid={`stocktake-row-${row.id}`}
@@ -340,7 +343,7 @@ export default function StocktakesPage() {
                     </td>
                     <td className="py-2 text-neutral-600">{row.note || '—'}</td>
                     <td className="py-2 text-neutral-600">{row.completedAt ? row.completedAt.slice(0, 16).replace('T', ' ') : '—'}</td>
-                    <td className="py-2 text-right sticky right-0 bg-white">
+                    <td className="py-2 text-left sticky right-0 bg-white">
                       <Button
                         variant="secondary"
                         size="sm"
@@ -356,10 +359,18 @@ export default function StocktakesPage() {
             </table>
           </div>
         )}
+        {rowsTotal > 0 && (
+          <Pagination
+            current={listPage}
+            pageSize={pageSize}
+            total={rowsTotal}
+            onChange={setListPage}
+          />
+        )}
       </PageCard>
 
       {selectedId && (
-        <PageCard testId="stocktake-detail-card" className="flex min-h-0 flex-[2] flex-col overflow-hidden">
+        <PageCard testId="stocktake-detail-card" className="flex flex-col overflow-hidden">
           <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-neutral-900" data-testid="stocktake-detail-title">
@@ -429,17 +440,17 @@ export default function StocktakesPage() {
                 )}
               </p>
 
-              <div data-testid="stocktake-lines-scroll" className="min-h-0 flex-1 overflow-auto">
+              <div data-testid="stocktake-lines-scroll" className="overflow-x-auto">
                 <table className="w-full text-sm" data-testid="stocktake-lines">
-                  <thead>
-                    <tr className="text-left text-xs text-neutral-500 border-b border-neutral-200">
-                      <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">批次号</th>
-                      <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">SKU</th>
-                      <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">账面剩余</th>
-                      <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">实盘量</th>
-                      <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">差异</th>
-                    </tr>
-                  </thead>
+                  <thead className="bg-neutral-50 text-neutral-600">
+                    <tr className="bg-neutral-50 text-left text-neutral-600">
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">批次号</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">SKU</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">账面剩余</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">实盘量</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">差异</th>
+                    </tr></thead>
+                  
                   <tbody>
                     {(detail?.items ?? []).map((line) => (
                       <tr key={line.batchId} className="border-b border-neutral-100" data-testid={`stocktake-line-${line.batchId}`}>

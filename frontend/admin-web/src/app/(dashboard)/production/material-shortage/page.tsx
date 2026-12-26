@@ -1,11 +1,12 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { extractApiErrorMessage, toastRequestError } from '@/lib/api-error'
 import { materialShortageApi } from '@/lib/api-material-shortage'
-import { Button, Card, Loading, PageHeader } from '@/components/ui'
+import { Button, Card, Loading, PageHeader, Pagination } from '@/components/ui'
 import {
   DEADLINE_UNKNOWN,
   NO_SHORTAGE,
@@ -76,6 +77,8 @@ export default function MaterialShortagePage() {
 
   const rows = view?.rows ?? []
   const shown = showAll ? rows : shortageRows(rows)
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: listPage, setPage: setListPage, pageItems: pagedShown, total: shownTotal, pageSize } = useClientListPage(shown)
   /** 首屏在途：读数还没回来 ≠ 「当前没有缺料」（四态①，不印空态） */
   const pending = loading && view === null
   /** 🔴 读失败且没有旧读数 ⇒ **不印空态**（读不到 ≠ 没有缺料；同族：余料台账 #6702） */
@@ -87,7 +90,7 @@ export default function MaterialShortagePage() {
   const missing = shortageCount(view?.bandCounts)
 
   return (
-    <div className="p-6 space-y-4">
+    <div className="space-y-4 p-6">
       <PageHeader
         title={
           <span className="flex items-center gap-2">
@@ -180,19 +183,19 @@ export default function MaterialShortagePage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm" data-testid="shortage-table">
                   <thead className="bg-neutral-50 text-neutral-600">
-                    <tr>
-                      <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">成品</th>
-                      <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">需要（米）</th>
-                      <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">现有库存（米）</th>
-                      <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">缺口（米）</th>
-                      <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">影响订单</th>
-                      <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">紧迫度</th>
-                      <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">处置</th>
-                    </tr>
-                  </thead>
+                    <tr className="bg-neutral-50 text-left text-neutral-600">
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">成品</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">需要（米）</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">现有库存（米）</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">缺口（米）</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">影响订单</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">紧迫度</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">处置</th>
+                    </tr></thead>
+                  
                   <tbody>
                     {/* 行序 = 服务端行序（分层降序 → 缺口降序），页面**不重排** */}
-                    {shown.map((row) => (
+                    {pagedShown.map((row) => (
                       <ShortageRow key={row.productId} row={row} />
                     ))}
                   </tbody>
@@ -200,6 +203,15 @@ export default function MaterialShortagePage() {
               </div>
             )}
           </Card>
+
+          {shownTotal > 0 && (
+            <Pagination
+              current={listPage}
+              pageSize={pageSize}
+              total={shownTotal}
+              onChange={setListPage}
+            />
+          )}
 
           {/* 口径与边界：首屏之外一次说完，默认收起 */}
           <details

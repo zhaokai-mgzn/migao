@@ -1,4 +1,4 @@
-// case_ids: CU-002, CU-009, CU-010, CU-013
+// case_ids: CU-002, CU-009, CU-010, CU-013, CU-014
 // 追加（issue #6669 第 1 条）：客户详情「未完成页签不出入口」。
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -93,6 +93,8 @@ vi.mock('@/lib/api', () => {
       defaultReceiverAddress: '浙江省杭州市西湖区文三路1号1幢101室',
       defaultLogisticsType: 'logistics',
       defaultLogisticsCompany: '四季安物流',
+      defaultPaymentMethod: 'bank_transfer',
+      defaultPaymentMethodRemark: '郑州银行',
     },
     tags: [
       { id: 't1', name: 'VIP客户', color: '#EF4444' },
@@ -111,6 +113,10 @@ vi.mock('@/lib/api', () => {
     { id: 't3', name: '需要跟进', color: '#F59E0B' },
   ]
   return {
+    // #10465：客户详情「收款偏好」复用历史收款方式候选（hook 读 orderApi）
+    orderApi: {
+      getPaymentMethodOptions: vi.fn().mockResolvedValue({ data: { data: [] } }),
+    },
     customerApi: {
       getCustomer: vi.fn().mockResolvedValue({ data: { data: mockDetail } }),
       getCustomerTags: vi.fn().mockResolvedValue({ data: { data: mockAllTags } }),
@@ -544,5 +550,34 @@ describe('CustomerDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /会话历史/ }))
     const sessionsEmpty = await screen.findByTestId('customer-sessions-empty')
     expect(sessionsEmpty).toHaveTextContent(/还没有发起过咨询/) // 为什么空
+  })
+
+  it('#10465 显示并保存客户默认收款方式（空串可清空）', async () => {
+    render(<CustomerDetailPage />)
+    const method = (await screen.findByTestId('customer-payment-method')) as HTMLSelectElement
+    const remark = screen.getByTestId('customer-payment-method-remark') as HTMLInputElement
+    await waitFor(() => {
+      expect(method.value).toBe('bank_transfer')
+      expect(remark.value).toBe('郑州银行')
+    })
+
+    fireEvent.change(method, { target: { value: 'wechat' } })
+    fireEvent.click(screen.getByTestId('save-payment'))
+    await waitFor(() => {
+      expect(customerApi.updateCustomer).toHaveBeenCalledWith('cus-001', {
+        defaultPaymentMethod: 'wechat',
+        defaultPaymentMethodRemark: '',
+      })
+    })
+
+    // 置空 = 清空（显式发空串，后端按空串清空；不是「未传不改」）
+    fireEvent.change(method, { target: { value: '' } })
+    fireEvent.click(screen.getByTestId('save-payment'))
+    await waitFor(() => {
+      expect(customerApi.updateCustomer).toHaveBeenLastCalledWith('cus-001', {
+        defaultPaymentMethod: '',
+        defaultPaymentMethodRemark: '',
+      })
+    })
   })
 })

@@ -1,9 +1,10 @@
-// case_ids: PR-099
+// case_ids: PR-099, OR-085
 package com.migao.admin.controller;
 
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.RemnantViews;
+import com.migao.admin.service.RawMaterialScrapService;
 import com.migao.admin.service.RemnantService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -47,6 +48,9 @@ class RemnantControllerTest {
 
     @Mock
     private RemnantService remnantService;
+
+    @Mock
+    private RawMaterialScrapService rawMaterialScrapService;
 
     @InjectMocks
     private RemnantController controller;
@@ -148,5 +152,20 @@ class RemnantControllerTest {
 
         verify(remnantService).match(TENANT, "ITEM-1", null);
         verify(remnantService).specs(TENANT);
+    }
+
+    @Test
+    @DisplayName("issue #10469：报废原料读面把租户与过滤/分页参数原样下传给服务")
+    void rawScrapsPassesTenantAndFilters() {
+        TenantContext.setTenantId(TENANT);
+        var page = com.migao.admin.dto.PageResponse.<RemnantViews.RawScrapLine>of(
+                2L, 1L, 20L, List.of());
+        when(rawMaterialScrapService.page(TENANT, "PC-1", "ORD-1", 1L, 20L)).thenReturn(page);
+
+        var response = controller.rawScraps("PC-1", "ORD-1", 1L, 20L);
+
+        assertThat(response.isSuccess()).isTrue();
+        assertThat(response.getData()).isSameAs(page);
+        verify(rawMaterialScrapService).page(TENANT, "PC-1", "ORD-1", 1L, 20L);
     }
 }

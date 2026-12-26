@@ -1,4 +1,4 @@
-// case_ids: PR-079
+// case_ids: PR-079, OR-084
 /**
  * 订单级「加急 / 要求到货日」（issue #5177）前端**唯一取值口径**的**注入式红证**（issue #5195）。
  *
@@ -26,7 +26,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isUrgentFlag, urgencyRequestFields, urgentBadgeText } from '@/lib/order-urgency'
+import { defaultDeliveryDate, isUrgentFlag, urgencyRequestFields, urgentBadgeText } from '@/lib/order-urgency'
 
 describe('加急取值口径（PR-079 判据 2：缺省不变）', () => {
   it('只有服务端明确给 `true` 才算加急；缺省 / 字段缺席 / `null` 一律「不加急」', () => {
@@ -40,15 +40,21 @@ describe('加急取值口径（PR-079 判据 2：缺省不变）', () => {
     expect(isUrgentFlag({ isUrgent: false })).toBe(false)
   })
 
-  it('建单请求体：未勾 / 未填 ⇒ **键不出现**；表达了意图 ⇒ 带键', () => {
-    expect(urgencyRequestFields(false, '')).toEqual({})
-    expect(Object.keys(urgencyRequestFields(false, ''))).toEqual([])
+  it('#10465 建单请求体：未勾 ⇒ isUrgent 键不出现；交付日期总是带键（清空必须发空串）', () => {
+    expect(urgencyRequestFields(false, '')).toEqual({ requiredDeliveryDate: '' })
+    expect(Object.keys(urgencyRequestFields(false, ''))).toEqual(['requiredDeliveryDate'])
     expect(urgencyRequestFields(true, '2026-10-01')).toEqual({
       isUrgent: true,
       requiredDeliveryDate: '2026-10-01',
     })
-    expect(urgencyRequestFields(true, '')).toEqual({ isUrgent: true })
+    expect(urgencyRequestFields(true, '')).toEqual({ isUrgent: true, requiredDeliveryDate: '' })
     expect(urgencyRequestFields(false, '2026-10-01')).toEqual({ requiredDeliveryDate: '2026-10-01' })
+  })
+
+  it('#10465 新建订单交付日期默认值 = 业务日（Asia/Shanghai）+ 7 个自然日', () => {
+    expect(defaultDeliveryDate(new Date('2026-12-24T08:00:00Z'))).toBe('2026-12-31')
+    // UTC 16:30 = 上海次日 00:30 ⇒ 业务日 12-25，+7 = 01-01
+    expect(defaultDeliveryDate(new Date('2026-12-24T16:30:00Z'))).toBe('2027-01-01')
   })
 })
 
@@ -77,33 +83,31 @@ describe('🔴 红证夹具：PR-079 散文声称的两条红证（issue #5195�
     expect(badgeViolations(urgentBadgeText)).toEqual([])
   })
 
-  /** **判据本体**：未勾 / 未填 ⇒ 请求体里**不得出现**这两个键（`false` / `''` 也不行） */
+  /** **判据本体**（#10465 新契约）：未勾不得出现 isUrgent；交付日期必须带键（清空 = 空串） */
   const keyLeaks = (build: (isUrgent: boolean, date: string) => Record<string, unknown>) => {
     const body = build(false, '')
     const out: string[] = []
     if (Object.prototype.hasOwnProperty.call(body, 'isUrgent')) {
       out.push('未勾 ⇒ 请求体仍出现 isUrgent 键（把「没填」写成「显式不加急」）')
     }
-    if (Object.prototype.hasOwnProperty.call(body, 'requiredDeliveryDate')) {
-      out.push('未填 ⇒ 请求体仍出现 requiredDeliveryDate 键（把「未指定」写成显式值）')
+    if (!Object.prototype.hasOwnProperty.call(body, 'requiredDeliveryDate')) {
+      out.push('交付日期键缺失（清空会被服务端当成未传而补回 +7 天）')
     }
     return out
   }
 
-  it('③ 正控：变异体「无条件带键」（= 散文写的 `isUrgent: isUrgent`）⇒ 当场报出两条', () => {
+  it('③ 正控：变异体「无条件带键」⇒ 当场报出 isUrgent 泄漏', () => {
     const alwaysKeys = (isUrgent: boolean, requiredDeliveryDate: string) => ({
       isUrgent,
       requiredDeliveryDate,
     })
     expect(keyLeaks(alwaysKeys)).toEqual([
       '未勾 ⇒ 请求体仍出现 isUrgent 键（把「没填」写成「显式不加急」）',
-      '未填 ⇒ 请求体仍出现 requiredDeliveryDate 键（把「未指定」写成显式值）',
     ])
   })
 
   it('④ 负控（对照组）：真实实现零泄漏 —— 红是变异体造成的，不是判据本来就红', () => {
     expect(keyLeaks(urgencyRequestFields)).toEqual([])
-    // 反向：表达了意图就必须带键（否则「不落键」会被「什么都不传」冒充）
     expect(Object.keys(urgencyRequestFields(true, '2026-10-01'))).toEqual([
       'isUrgent',
       'requiredDeliveryDate',

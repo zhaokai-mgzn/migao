@@ -17,7 +17,7 @@ public class InboundOrderLine {
 
     private String id;
 
-    /** 入库单号 RK-yyyyMMdd-NNNN */
+    /** 入库单号 RK-yyMMdd-NNN */
     private String inboundNo;
 
     private String supplier;

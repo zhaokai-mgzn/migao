@@ -1,7 +1,7 @@
 'use client'
 
 import { cn } from '@/lib/utils'
-import { SelectHTMLAttributes, forwardRef } from 'react'
+import { SelectHTMLAttributes, forwardRef, useId } from 'react'
 
 /**
  * 下拉控件的**唯一控件铬**（issue #7397）。
@@ -61,19 +61,47 @@ interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, label, error, options, placeholder, ...props }, ref) => {
+  (
+    {
+      className,
+      label,
+      error,
+      options,
+      placeholder,
+      id,
+      required,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
+      ...props
+    },
+    ref
+  ) => {
+    // F8（issue #10564）：label 用 htmlFor 绑定控件、错误用 aria-describedby/aria-invalid 关联
+    //（未传 id 时 useId 生成稳定 id；调用方传入的 id / aria-describedby 原样保留并合并）
+    const generatedId = useId()
+    const selectId = id ?? `select-${generatedId}`
+    const errorId = `${selectId}-error`
+    const describedBy = [ariaDescribedBy, error ? errorId : null].filter(Boolean).join(' ') || undefined
     return (
       <div className="w-full">
         {label && (
-          <label className="block text-sm font-medium text-neutral-700 mb-1.5">
+          <label htmlFor={selectId} className="block text-sm font-medium text-neutral-700 mb-1.5">
             {label}
-            {props.required && <span className="text-red-500 ml-1">*</span>}
+            {required && (
+              <span aria-hidden="true" className="text-red-500 ml-1">
+                *
+              </span>
+            )}
           </label>
         )}
         {/* 箭尖住在 `SELECT_CONTROL_FIELD` 的背景里（单一份图形）——这里**不再**叠一个 `ChevronDown`：
             两套箭头叠加正是 issue #7397 里「看着别扭」的成因之一。 */}
         <select
           ref={ref}
+          id={selectId}
+          required={required}
+          aria-invalid={error ? true : ariaInvalid}
+          aria-describedby={describedBy}
           className={cn(
             'w-full',
             SELECT_CONTROL_FIELD,
@@ -93,7 +121,11 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(
             </option>
           ))}
         </select>
-        {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
+        {error && (
+          <p id={errorId} className="mt-1 text-sm text-red-600">
+            {error}
+          </p>
+        )}
       </div>
     )
   }

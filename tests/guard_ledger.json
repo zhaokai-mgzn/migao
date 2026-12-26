@@ -410,6 +410,12 @@
       "owner": "#7715"
     },
     {
+      "path": "tests/unit_ci_workflows/test_production_legacy_cleanup_guard.py",
+      "guards": "生产配置域 P3 旧对象清理前置守卫（issue #10212）：旧表/旧列（production_operation_positions / production_route_rules / production_routings / production_route_signals / production_route_templates.mainline·positions / processing_items.craft_hint）的消费者台账与源码访问路径双向相等；未登记消费者、台账陈旧、有消费者却出现 DROP、清表迁移非幂等或缺「旧对象清理清单」审计段均判红；重启条件未满足时禁止删旧表/旧列",
+      "red_proof": "① 往任一生产源码塞一条未登记的旧列 getter 调用（如 `piEntity.getCraftHint()`）而不同步 tests/unit_ci_workflows/production_legacy_cleanup_ledger.json ⇒ test_legacy_ledger_matches_production_sources_and_blocks_premature_drops 红并点名文件；② 在活迁移里对 retained 对象写 `DROP TABLE production_route_rules` ⇒ 同判据红「有消费者却删」；③ 将内存注入的三个坏形态（有消费者却删 / 未登记 / 非幂等 DROP）喂给 ledger_violations ⇒ test_guard_discriminates_in_memory 各自红，同一夹具不注入则绿",
+      "owner": "#10212"
+    },
+    {
       "path": "tests/unit_ci_workflows/test_prose_constant_drift_guard.py",
       "guards": "散文里的数值常量不得与引擎真值分叉：quote-rules §3 不许写字面量、符号必须被消费、checklist 值必须等于引擎真值",
       "red_proof": "把 docs/curtain-fabric-quote-rules.md checklist 里的一个数值改成与 curtain_calc.py 不同 ⇒ test_checklist_values_equal_engine_truth 红；在 §3 里写回一个常数 ⇒ test_section3_has_no_constant_literal 红",

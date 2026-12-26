@@ -91,13 +91,14 @@ public class CraftCalcConfigService {
             "per_fold_single", "per_fold_mixed_times", "margin_single", "margin_multi",
             "margin_mixed_single", "margin_mixed_multi",
             "min_fullness", "tiers", "default_formula", "hem_margin",
-            "meters_rounding_step", "oversize_width_threshold", "oversize_height_threshold");
+            "join_band_max_gap", "meters_rounding_step",
+            "oversize_width_threshold", "oversize_height_threshold");
 
     /** 全部**数值**标量键（引擎 {@code DEFAULT_CRAFT_CALC_CONFIG} 的数值键，逐字同名；顺序 = 读面键序）。 */
     private static final List<String> NUMERIC_KEYS = List.of(
             "per_fold_single", "margin_single", "margin_multi",
             "margin_mixed_single", "margin_mixed_multi",
-            "min_fullness", "hem_margin", "meters_rounding_step",
+            "min_fullness", "hem_margin", "join_band_max_gap", "meters_rounding_step",
             "oversize_width_threshold", "oversize_height_threshold");
 
     /**
@@ -118,7 +119,7 @@ public class CraftCalcConfigService {
      */
     private static final List<String> NON_NEGATIVE_KEYS = List.of(
             "margin_single", "margin_multi", "margin_mixed_single", "margin_mixed_multi",
-            "min_fullness", "hem_margin",
+            "min_fullness", "hem_margin", "join_band_max_gap",
             "meters_rounding_step", "oversize_width_threshold", "oversize_height_threshold");
 
     private final CraftCalcConfigMapper craftCalcConfigMapper;
@@ -428,6 +429,7 @@ public class CraftCalcConfigService {
         //    **一个字都没落库**（商家以为改了、引擎按旧值算钱），且没有任何东西会因此变红。
         //    判据：CraftCalcConfigServiceTest#putPersistsHemMarginAndOversizeThresholds（改前实测红）。
         row.setHemMargin((BigDecimal) config.get("hem_margin"));
+        row.setJoinBandMaxGap((BigDecimal) config.get("join_band_max_gap"));
         row.setOversizeWidthThreshold((BigDecimal) config.get("oversize_width_threshold"));
         row.setOversizeHeightThreshold((BigDecimal) config.get("oversize_height_threshold"));
     }

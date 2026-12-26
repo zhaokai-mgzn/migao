@@ -421,13 +421,22 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-053 / #4962 部位闭词表**含第 4 个部位 `布料`**（不得硬编码成三值）")
-    void positionVocabularyCarriesTheFourthPosition() {
+    @DisplayName("#10397 部位 `布料` 在全局部位词表里（路线模板仍要用），但条件规则写面拒绝它")
+    void fabricPositionIsRetiredForRuleConditionsOnly() {
         assertThat(ProductionOperationQueryService.POSITION_LIMIT_VOCABULARY)
                 .containsExactly("布帘", "纱帘", "帘头", "布料");
-        Map<String, Object> result = service.createRouteRule(
-                body("trigger_kind", "position", "trigger_value", "布料", "operation", "三边"), TENANT);
-        assertThat(result).containsEntry("position", "布料");
+        assertThat(ProductionOperationQueryService.RULE_POSITION_VOCABULARY)
+                .containsExactly("布帘", "纱帘", "帘头");
+        assertThatThrownBy(() -> service.createRouteRule(
+                body("trigger_kind", "position", "trigger_value", "布料", "operation", "三边"), TENANT))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(thrown -> {
+                    BusinessException e = (BusinessException) thrown;
+                    assertThat(e.getHttpStatus()).isEqualTo(422);
+                    assertThat(e.getDetails()).extracting("field").contains("position");
+                    assertThat(e.getDetails().get(0).getMessage()).contains("布料").contains("退场");
+                });
+        verify(productionRouteRuleMapper, never()).insert(any(ProductionRouteRule.class));
     }
 
     @Test
@@ -441,8 +450,9 @@ class ProductionRoutingCommandServiceOptionCreateTest {
                     assertThat(e.getHttpStatus()).isEqualTo(422);
                     assertThat(e.getDetails()).extracting("field").contains("trigger_value");
                     assertThat(e.getDetails().get(0).getMessage())
-                            .as("可行动理由必须点名闭词表全表（含第 4 个部位）")
-                            .contains("布帘").contains("纱帘").contains("帘头").contains("布料");
+                            .as("可行动理由必须点名条件规则可用的部位全表（不含已退场的 布料）")
+                            .contains("布帘").contains("纱帘").contains("帘头")
+                            .doesNotContain("布料");
                 });
         verify(productionRouteRuleMapper, never()).insert(any(ProductionRouteRule.class));
     }
@@ -775,15 +785,20 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-100 / #10251 sales_form 规则只吃布料单 ⇒ 只有布帘库行的工序在布料上取兼容代表并落库")
-    void salesFormRuleIsAcceptedWithCompatResolution() {
-        service.createRouteRule(
+    @DisplayName("#10397 sales_form 触发已退场 ⇒ 写面 422 且不落库")
+    void salesFormRuleIsRejectedAsRetired() {
+        assertThatThrownBy(() -> service.createRouteRule(
                 body("trigger_kind", "sales_form", "trigger_value", "full_roll", "operation", "花边"),
-                TENANT);
-
-        assertThat(inserted().getOperation()).isEqualTo("花边");
-        Map<String, Map<String, Object>> catalog = queryService.operationsByName(TENANT);
-        assertThat(queryService.compatibleVariantNameOf("花边", "布料", catalog)).isEqualTo("花边-布");
+                TENANT))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(thrown -> {
+                    BusinessException e = (BusinessException) thrown;
+                    assertThat(e.getHttpStatus()).isEqualTo(422);
+                    assertThat(e.getDetails()).extracting("field").contains("trigger_kind");
+                    assertThat(e.getDetails().get(0).getMessage())
+                            .contains("售卖方式").contains("退场");
+                });
+        verify(productionRouteRuleMapper, never()).insert(any(ProductionRouteRule.class));
     }
 
     @Test

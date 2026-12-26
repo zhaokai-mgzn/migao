@@ -297,6 +297,16 @@ public class ProductionOperationQueryService {
      */
     public static final List<String> POSITION_LIMIT_VOCABULARY = positionLimitVocabulary();
 
+    /**
+     * **条件规则写面**的部位取值域（issue #10397）：{@link #POSITION_LIMIT_VOCABULARY} 去掉
+     * {@code 布料}。面料单自 #10390 起为独立路线、不消费任何条件规则 ⇒ 规则里写
+     * {@code position=布料}（触发维或规则级限定）永不生效；路线模板 / 工序格的
+     * {@code positions} 仍可用 {@code 布料}（布料工序路线还要用），故只收窄规则写面。
+     */
+    public static final List<String> RULE_POSITION_VOCABULARY = POSITION_LIMIT_VOCABULARY.stream()
+            .filter(position -> !ProcessingOrderService.FABRIC_POSITION.equals(position))
+            .toList();
+
     private static List<String> positionLimitVocabulary() {
         List<String> out = new ArrayList<>(BASELINE_POSITIONS);
         if (!out.contains(ProcessingOrderService.FABRIC_POSITION)) {

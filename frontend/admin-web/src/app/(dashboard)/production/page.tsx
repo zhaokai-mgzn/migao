@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -74,7 +75,6 @@ const STATUS_FILTER_OPTIONS: { value: string; label: string }[] = [
 ]
 
 const EMPTY_PROGRESS: ProductionProgress = { total: 0, done: 0, percent: 0 }
-const PAGE_SIZE_OPTIONS = [20, 50, 100]
 
 function formatMoney(value?: number): string {
   return `¥${Number(value ?? 0).toFixed(2)}`
@@ -114,7 +114,7 @@ export default function ProductionBoardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0])
+  const pageSize = LIST_PAGE_SIZE
   const [reloadKey, setReloadKey] = useState(0)
   // 已加载详情的行缓存（键 = processing order id）：切页回来命中缓存 ⇒ 零请求
   const detailCache = useRef(new Map<string, BoardRow>())
@@ -291,7 +291,7 @@ export default function ProductionBoardPage() {
   ]
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="space-y-4 p-6">
       <PageHeader
         title="作业单"
         subtitle="作业单在产进度与计件合计"
@@ -331,28 +331,28 @@ export default function ProductionBoardPage() {
           `bg-neutral-50` 底 + `text-neutral-600` 表头字，字号回到表格的 `text-sm`
           （改前是 `text-xs text-neutral-500` + 无底色 ⇒ 同一仓两种表头）。
           冻结格必须跟着换成同一底色（否则横滚时表头会露出白块）。 */}
-      <div data-testid="production-table-scroll" className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-white">
+      <div data-testid="production-table-scroll" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-sm">
-          <thead>
+          <thead className="bg-neutral-50 text-neutral-600">
             <tr className="bg-neutral-50 text-left text-neutral-600">
-              <th className="sticky top-0 z-10 bg-neutral-50 pl-5 pr-4 py-3 font-medium whitespace-nowrap">作业单号</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">作业单号</th>
               {/* 类型（issue #7079）：两型用**中文业务名**可见 —— 「加工单」/「出库作业单」。
                   机器键（`processing` / `outbound`）绝不上屏。 */}
-              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">类型</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">订单号</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">客户</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium">商品与数量</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">状态</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">类型</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">订单号</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">客户</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">商品与数量</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
               {/* 承接方（issue #7723）：外发在途怎么跟踪 —— 加工厂 + 回厂日；本厂自做显示「—」。 */}
-              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">承接方</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">工序进度</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">计件合计</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">承接方</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">工序进度</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">计件合计</th>
               {/* 操作（issue #6717）：右缘冻结 —— 改前 1280×800 实测本列表头 left = 1368
                   （容器右缘 1280）⇒ 「订单详情 / 生产明细」两个按钮都够不到。
                   冻结后 `z-20` + **不透明**底色（与表头行同值 `bg-neutral-50`）。 */}
-              <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">操作</th>
-            </tr>
-          </thead>
+              <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+            </tr></thead>
+          
           <tbody>
             {loading && (
               <tr>
@@ -512,11 +512,6 @@ export default function ProductionBoardPage() {
             pageSize={pageSize}
             total={rows.length}
             onChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size)
-              setPage(1)
-            }}
-            pageSizeOptions={PAGE_SIZE_OPTIONS}
           />
         </div>
       )}

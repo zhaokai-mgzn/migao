@@ -12,6 +12,8 @@ import type { PrintBatchController, PrintTarget } from '@/lib/print-doc'
 import { PRINT_TARGET_SPECS } from '@/lib/print-doc'
 // 纸型 → 打印机引导 + 本机登记（issue #7957）：浏览器**不能**选/读打印机 ⇒ 只做提示与登记
 import { printerKindOf, readPrinterName, savePrinterName } from '@/lib/print-printer'
+import { usePermission } from '@/lib/permission'
+import PrintFieldsPanel from '@/components/settings/PrintFieldsPanel'
 
 /**
  * 打印前的**纸面自检层**（issue #5914 的功能③）—— 真尺寸纸框 + 溢出/页数自检 + 纸型提示。
@@ -55,7 +57,7 @@ export interface SheetCheckResult {
   overflowSheets: number[]
   /**
    * 这一次出纸里出现的**纸型**（按 DOM 顺序去重；issue #8107）—— 同一份打印任务可以有**两种纸长**
-   * （常规唛 50×140 / 专属唛 50×100）。空数组 = 各张都没声明自己的纸（用文档级 limit）。
+   * （常规唛 50×150 / 专属唛 50×120）。空数组 = 各张都没声明自己的纸（用文档级 limit）。
    */
   papers: { widthMm: number; heightMm: number; note?: string }[]
 }
@@ -70,7 +72,7 @@ function round1(value: number): number {
  * 一张纸**自己声明**的纸型（issue #8107）：`data-sheet-paper-mm="50x100"`（+ 可选 `data-sheet-note`）。
  *
  * 🔴 为什么要有这个：水洗唛同一份出纸里**两种纸长并存**，用文档级单一 limit 判溢出会把
- * 100mm 那张按 140mm 判成「装得下」⇒ 纸面被裁而自检报绿。纸型由**单据**声明（它知道每张印什么），
+ * 120mm 那张按 150mm 判成「装得下」⇒ 纸面被裁而自检报绿。纸型由**单据**声明（它知道每张印什么），
  * 预览层只读，不写第二份纸型真值。
  */
 function sheetPaper(sheet: HTMLElement): { widthMm: number; heightMm: number; note?: string } | null {
@@ -154,11 +156,6 @@ export interface PrintDocPreviewProps {
    * 不传 ⇒ 与改前逐字一致。
    */
   mediaOf?: (target: PrintTarget) => PrintMediaId
-  /**
-   * 主按钮旁的一句**事前说明**（2026-12-16 界面简化）：例如销售单走 PDF 通道 ——
-   * 点「打印」后会在新标签页打开 PDF，还需要在新页面再点一次打印。不传 ⇒ 不渲染（其它调用方零影响）。
-   */
-  printHint?: ReactNode
   /** 该单据（**同一个组件**，且**不传 `printTarget`** —— 预览实例永远不上纸） */
   children: ReactNode
   /** 点「打印」（由调用方经 `usePrintDoc().requestPrint` 走唯一入口） */
@@ -256,7 +253,6 @@ export default function PrintDocPreview({
   mediaOptions,
   onMediaChange,
   mediaOf,
-  printHint,
   headerOptions,
   headerValue,
   onHeaderChange,
@@ -277,6 +273,9 @@ export default function PrintDocPreview({
 }: PrintDocPreviewProps) {
   // 纸的**整幅尺寸**取自介质矩阵（issue #7816：洗水唛改回固定 50×150，不再有「按内容撑开」的长度）
   const box = printPageBoxMm(media)
+  // 打印字段设置放在「打印设置」里（issue #10491）；只有能改企业配置的人看到写面入口
+  const { has } = usePermission()
+  const canManagePrintFields = has('system:manage')
   // 纸框的**版面内缩**（不是 `@page` 边距：A4 的 `@page` 边距是 0、内缩在单据容器 padding 上，issue #7309）
   const margin = printContentInsetMm(media)
   const usable = { widthMm: box.widthMm - margin.xMm * 2, heightMm: box.heightMm - margin.yMm * 2 }
@@ -466,7 +465,7 @@ export default function PrintDocPreview({
         {!logsOpen && settingsOpen && (
           <div
             id="print-settings-panel"
-            className="space-y-2 border-b border-neutral-200 bg-neutral-50 px-4 py-3"
+            className="max-h-[60vh] shrink-0 space-y-2 overflow-y-auto border-b border-neutral-200 bg-neutral-50 px-4 py-3"
             data-testid="print-settings-panel"
           >
             <div
@@ -533,6 +532,11 @@ export default function PrintDocPreview({
               <div className="text-xs text-neutral-500" data-testid="print-preview-measure">
                 版面占用 {check.contentMm}mm / 可用 {check.limitMm}mm
                 {check.sheets > 1 ? ` · 共 ${check.sheets} 张` : ''} · 预计 {check.pages} 页
+              </div>
+            )}
+            {canManagePrintFields && (
+              <div className="border-t border-neutral-200 pt-3" data-testid="print-fields-settings-section">
+                <PrintFieldsPanel embedded />
               </div>
             )}
           </div>
@@ -699,8 +703,9 @@ export default function PrintDocPreview({
           </div>
         )}
 
-        {/* ②b 联合打印的**唯一**常驻面（issue #7949）：一行 = 标题/说明 + 已选读数 + 三个动作。
-            勾选项在上一行（与单据标签同一行），故本面板只有**一行**高度（改前是 4 行列表 + 页脚 ≈ 6 行）。 */}
+        {/* ②b 联合打印的**唯一**常驻面（issue #7949）：一行 = 标题/说明 + 已选读数 + 辅助动作。
+            勾选项在上一行（与单据标签同一行），故本面板只有**一行**高度（改前是 4 行列表 + 页脚 ≈ 6 行）。
+            主按钮「开始联合打印」不放这里，放到页脚「打印」的位置（issue #10557）。 */}
         {!logsOpen && batch && batch.stage === 'panel' && (
           <div
             className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-200 bg-neutral-50 px-4 py-2"
@@ -724,9 +729,6 @@ export default function PrintDocPreview({
             </button>
             <Button variant="ghost" size="sm" onClick={batch.closePanel} data-testid="print-batch-cancel">
               取消
-            </Button>
-            <Button size="sm" onClick={batch.start} disabled={batch.selected.length === 0} data-testid="print-batch-start">
-              开始联合打印
             </Button>
           </div>
         )}
@@ -816,11 +818,6 @@ export default function PrintDocPreview({
                   </span>
                 )}
               </div>
-              {printHint && (
-                <div className="text-xs text-neutral-500" data-testid="print-preview-hint">
-                  {printHint}
-                </div>
-              )}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2" data-testid="print-preview-actions">
               {actions}
@@ -849,6 +846,12 @@ export default function PrintDocPreview({
                     </Button>
                   )}
                 </>
+              ) : batch?.stage === 'panel' ? (
+                // issue #10557：联合打印面板打开时，主按钮只有这一个 —— 占「打印」的位置，
+                // 此时隐藏普通「打印」（两个主按钮并存 ⇒ 用户不知道该点哪个）。
+                <Button onClick={batch.start} disabled={batch.selected.length === 0} data-testid="print-batch-start">
+                  开始联合打印
+                </Button>
               ) : (
                 <Button onClick={onPrint} loading={printing} data-testid="print-preview-print">
                   {printing ? '打印中…' : '打印'}

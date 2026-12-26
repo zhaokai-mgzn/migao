@@ -111,6 +111,26 @@ class FinishedGoodsReadinessServiceTest {
     }
 
     @Test
+    @DisplayName("#10480 专属件在库行不能顶替成品帘：只有余料带回在库 ⇒ 不可出库")
+    void optionPieceStockDoesNotCountAsCurtainPiece() {
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(item("i1")));
+        ProcessingSetPartToken option = ProcessingSetPartToken.builder()
+                .id("opt-token-1").pieceKind(ProcessingSetPartToken.KIND_OPTION).optionName("余料带回")
+                .tenantId(TENANT).deleted(0).build();
+        when(tokenMapper.selectByOrderId(TENANT, "o1")).thenReturn(List.of(option));
+        FinishedGoodsReadinessService service = service();
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "tokenMapper", tokenMapper);
+
+        FinishedGoodsStock leftover = FinishedGoodsStock.builder()
+                .setId("s1").orderItemId("i1").partTokenId("opt-token-1")
+                .pieceKind(FinishedGoodsStock.PIECE_OPTION).optionName("余料带回")
+                .status("in_stock").build();
+        assertThat(service.allPiecesInStock(order(), TENANT, List.of(leftover)))
+                .as("余料带回在库 ≠ 成品帘在库：专属件与商品行共用 order_item_id，判定必须只认 part 行")
+                .isFalse();
+    }
+
+    @Test
     @DisplayName("没有订单行 / 没有在库行 / 跨租户 ⇒ 不可出库（不把空集说成已入库）")
     void emptyOrForeignOrderIsNotReady() {
         when(orderItemMapper.selectList(any())).thenReturn(List.of());

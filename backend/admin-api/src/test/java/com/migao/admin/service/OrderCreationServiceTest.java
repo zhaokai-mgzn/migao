@@ -1,4 +1,4 @@
-// case_ids: OR-061, OR-079
+// case_ids: OR-061, OR-079, OR-084
 package com.migao.admin.service;
 
 import com.migao.admin.dto.OrderCreateRequest;
@@ -10,7 +10,12 @@ import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ProductMapper;
 import com.migao.admin.mapper.ProductSkuMapper;
+import com.migao.admin.time.BusinessClock;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,12 +24,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -183,6 +190,41 @@ class OrderCreationServiceTest {
         verify(orderMapper).insert(captor.capture());
         assertThat(captor.getValue().getPaymentMethod()).isEqualTo("other");
         assertThat(captor.getValue().getPaymentMethodRemark()).isEqualTo("承兑汇票");
+        // #10465：建单选填的收款方式（已归一）随建档调用交给客户档案（补空不覆盖）
+        verify(customerService).createFromOrder(eq(7L), eq("张三"), eq("13800138000"),
+                isNull(), isNull(), isNull(), isNull(), eq("other"), eq("承兑汇票"));
+    }
+
+    @Test
+    @DisplayName("#10465 建单未传交付日期 ⇒ 服务端默认业务日 + 7 个自然日")
+    void createDefaultsDeliveryDateToSevenDaysLater() {
+        OrderCreateRequest request = requestWithOneItem();
+        request.setCustomerName("张三");
+        request.setCustomerPhone("13800138000");
+        when(facadeSharedParts.priceItems(anyList(), eq(7L))).thenReturn(List.of());
+        when(facadeSharedParts.computeItemsTotal(anyList(), anyList())).thenReturn(new BigDecimal("100.00"));
+        when(facadeSharedParts.generateOrderNo()).thenReturn("MG-TEST-10465");
+        when(orderPricingService.applyServerPrices(any(), any(), eq(7L))).thenReturn(List.of());
+        when(orderQueryService.getOrderById(any())).thenReturn(new OrderDetailResponse());
+        ReflectionTestUtils.setField(creationService, "businessClock", new BusinessClock(
+                Clock.fixed(Instant.parse("2026-12-24T02:00:00Z"), ZoneOffset.UTC)));
+
+        creationService.createOrder(request, 7L, facadeSharedParts);
+
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderMapper).insert(captor.capture());
+        assertThat(captor.getValue().getRequiredDeliveryDate()).isEqualTo(LocalDate.of(2026, 12, 31));
+    }
+
+    @Test
+    @DisplayName("#10465 建单显式传空串 ⇒ 不设交付日期（未指定）；显式日期 ⇒ 用传入值")
+    void createRespectsExplicitDeliveryDateAndClear() {
+        assertThat(OrderCreationService.parseDeliveryDateForCreate("", LocalDate.of(2026, 12, 24))).isNull();
+        assertThat(OrderCreationService.parseDeliveryDateForCreate("2027-01-05", LocalDate.of(2026, 12, 24)))
+                .isEqualTo(LocalDate.of(2027, 1, 5));
+        assertThatThrownBy(() -> OrderCreationService.parseDeliveryDateForCreate("2026/12/24", LocalDate.of(2026, 12, 24)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("交付日期格式不正确");
     }
 
     // ──────────────────────── 夹具

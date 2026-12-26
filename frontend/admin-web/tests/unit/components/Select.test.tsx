@@ -69,4 +69,46 @@ describe('Select Component', () => {
     expect(screen.getByRole('combobox').className).toContain('select-chevron')
     expect(screen.queryByTestId('icon-chevron-down')).not.toBeInTheDocument()
   })
+
+  // ── F8（issue #10564）：label ⇄ 控件 ⇄ 错误 的程序化关联 ──
+
+  it('F8：label 通过 htmlFor 绑定到 select（可访问名就是标签文字）', () => {
+    render(<Select label="类型" options={defaultOptions} />)
+    const select = screen.getByLabelText('类型')
+    expect(select.tagName).toBe('SELECT')
+    expect(select.id.length).toBeGreaterThan(0)
+    expect(screen.getByText('类型').getAttribute('for')).toBe(select.id)
+  })
+
+  it('F8：错误通过 aria-invalid / aria-describedby 关联到 select', () => {
+    render(<Select label="类型" options={defaultOptions} error="请选择类型" />)
+    const select = screen.getByLabelText('类型')
+    expect(select).toHaveAttribute('aria-invalid', 'true')
+    const describedBy = select.getAttribute('aria-describedby')
+    expect(describedBy && describedBy.length > 0).toBe(true)
+    expect(screen.getByText('请选择类型').getAttribute('id')).toBe(describedBy)
+  })
+
+  it('F8：外部 id 保留、aria-describedby 合并；无错误时不标 invalid', () => {
+    const { rerender } = render(
+      <Select id="kind-field" label="类型" options={defaultOptions} error="请选择类型" aria-describedby="kind-hint" />
+    )
+    const withError = screen.getByLabelText('类型')
+    expect(withError).toHaveAttribute('id', 'kind-field')
+    expect(screen.getByText('类型').getAttribute('for')).toBe('kind-field')
+    expect(withError.getAttribute('aria-describedby')).toBe('kind-hint kind-field-error')
+
+    rerender(<Select id="kind-field" label="类型" options={defaultOptions} aria-describedby="kind-hint" />)
+    const withoutError = screen.getByLabelText('类型')
+    expect(withoutError).not.toHaveAttribute('aria-invalid')
+    expect(withoutError.getAttribute('aria-describedby')).toBe('kind-hint')
+  })
+
+  it('F8：必填星号是装饰（aria-hidden），required 语义仍由控件自身承担', () => {
+    render(<Select label="类型" options={defaultOptions} required />)
+    // 必填星号虽 aria-hidden，testing-library 的 label 文本仍含 `*` ⇒ 用正则
+    const select = screen.getByLabelText(/类型/)
+    expect(select).toHaveAttribute('required')
+    expect(screen.getByText('*')).toHaveAttribute('aria-hidden', 'true')
+  })
 })

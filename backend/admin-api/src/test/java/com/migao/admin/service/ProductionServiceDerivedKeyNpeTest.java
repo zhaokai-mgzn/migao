@@ -347,8 +347,8 @@ class ProductionServiceDerivedKeyNpeTest {
         List<String> lines = real.get(path);
         assertThat(lines).as("扫描面里必须真有 " + path).isNotNull();
 
-        int siteA = 298;   // 外层取值行；issue #10438 专属码抽取后前置行 +8
-        int keyA = 297;    // 派生键行；issue #10438 同步 +8
+        int siteA = 298;   // 外层取值行
+        int keyA = 297;    // 派生键行
         assertThat(lines.get(siteA - 1)).as("站点 A 行号自证").contains("setByGroup.get(derivedKey)");
         assertThat(lines.get(keyA - 1)).as("站点 A 派生键行号自证").contains("itemGroupKey.get(spec.orderItemId())");
 

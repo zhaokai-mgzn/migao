@@ -1,6 +1,5 @@
 /**
- * 水洗唛**位图版式**（issue #6439 建立 → #6656 与系统打印同一份纸面 → **2026-10-28（issue #7979）固定纸型 50×140**
- * → **2026-10-29（issue #8107）专属唛改用短纸 → #10437 补字段后 50×110**）。
+ * 水洗唛**位图版式**（issue #6439 建立 → #6656 与系统打印同一份纸面 → **2026-12-25（issue #10534）纸型 50×150 / 50×120、底部各 +1cm 空白**）。
  *
  * ## 与系统打印的关系（issue #6656 的核心，别改回去）
  *
@@ -24,12 +23,13 @@
  * - 2026-10-27（issue #7960）：「客户要求小于120mm」「要不字体小一号？」⇒ 纸型固定 **50mm × 119mm**
  *   （`dotGeometry.heightPx` = 952）、正文 12pt → **11pt**；「二维码不能直接沉底，务必和底部留点距离」⇒
  *   二维码下沿与纸底（底部虚线）恒 ≥ **6mm**。
- * - **2026-10-28（issue #7979，现行）**：「水洗唛还是要调整到50*150，当前是50*120，多的30要添加到顶部和
+ * - **2026-10-28（issue #7979，前版）**：「水洗唛还是要调整到50*150，当前是50*120，多的30要添加到顶部和
  *   底部虚线下处各15，顶部需要让最顶端的字体上面留白15」+「二维码紧挨文字排版，当前留白太多，这样尺寸
  *   就能缩小到50*140」⇒ 纸型 **50mm × 140mm**（`dotGeometry.heightPx` = 1120）；**顶部留白 15mm**
  *   （抬头首行距纸边，`WASH_LABEL_TOP_BLANK_MM`）；**二维码紧挨正文**（正文末行之下只留
  *   `WASH_LABEL_BLOCK_GAP_MM` = 0.5mm，不再空两行）；**码下沿距纸边（底部虚线）15mm**
  *   （`WASH_LABEL_BOTTOM_CLEARANCE_MM`，两条通道同一数值）。
+ * - **2026-12-25（issue #10534，现行）**：所有水洗唛底部额外 +1cm ⇒ 常规唛 **50×150**（上 15 / 下 25，`heightPx` 1200）；专属唛 **50×120**（上 8 / 下 18，`heightPx` 960）；内容 / 字号 / 行数不动。历史 id `label-50x140` / `label-50x110-option` 保留兼容。
  * - **2026-10-28（issue #8002，专属唛）**：`WashLabelInput.optionLabel`（余料带回 / 绑带）⇒
  *   抬头副标题 `余料带回`（**16pt 加粗**；2026-10-29 用户逐字「副标题 成品定制.余料带回 改成
  *   余料带回，移除前面的成品定制，余料带回 /绑带字体再加大加粗」⇒ 去前缀 + 12pt → 16pt）；
@@ -38,11 +38,11 @@
  * - **2026-10-29（issue #8107，专属唛短纸）**：专属唛从 5 行起印（内容面由 `washLabelRows`
  *   的 `variant: 'option'` 决定）⇒ 纸长由 140mm 收到 **80mm**（介质 `label-50x80-option`），
  *   上下留白随之由 15/15 收到 **8/8**（`WASH_LABEL_OPTION_*_MM`）；**2026-12-22（issue #10437）**
- *   补客户 / 套序 / 安装小区 / 安装位置 / 货号 / 颜色后为 **10 行** ⇒ 纸长回到 **110mm**、
- *   介质 `label-50x110-option`（留白仍 8/8）。
+ *   补客户 / 套序 / 安装小区 / 安装位置 / 货号 / 颜色后为 **10 行** ⇒ #10437 纸长回到 110mm；#10534 现为 **120mm**、
+ *   介质 `label-50x110-option`（当前留白 8/18）。
  *   🔴 **纸型按 `input.media` 取**（不再一律读 `label-50x140` 常量）：同一批出纸里两种纸长并存
  *   —— 本文件按每张自己的纸算版式，画布高由 `render.ts` 逐张按同一份 media 开。
- *   常规唛仍是 50mm × 140mm，一字未改。
+ *   常规唛当前是 50mm × 150mm（底部 25mm），内容未改。
  * - 「字体还是太小，可以再大一点」⇒ 正文 9pt → **12pt**（抬头 14pt / 副标题 10pt）；
  * - 「二维码放到底部居中」「移除扫码报工和短码文字」「二维码可以放大一点」⇒ 底部只有**居中**二维码
  *   （80 CSS px = 21.17mm），不再画短码与说明字；
@@ -127,7 +127,7 @@ const FALLBACK_BOX = printPageBoxMm(WASH_LABEL_MEDIA)
 /** 未连上机器时的通用兜底（**不是**本文件的口径：连上后立刻按机器自报值重算） */
 export const LABEL_DPI_DEFAULT = FALLBACK_GEOMETRY.dpi
 export const LABEL_HEAD_DOTS_DEFAULT = FALLBACK_GEOMETRY.headWidthPx
-/** 纸宽 / 纸长（mm）—— 取自介质矩阵（`label-50x140` = 50mm × 140mm），本文件不写第二份 */
+/** 纸宽 / 纸长（mm）—— 取自介质矩阵（`label-50x140` = 50mm × 150mm），本文件不写第二份 */
 export const WASH_LABEL_DEFAULT_WIDTH_MM = FALLBACK_BOX.widthMm
 export const WASH_LABEL_DEFAULT_LENGTH_MM = FALLBACK_BOX.heightMm
 // 字号 / 行高 / 内边距 / 二维码 / 块间距的**取值全在** `./wash-label-metrics`（上面按原名 import），
@@ -162,7 +162,7 @@ const ptToPx = (pt: number, dpmm: number): number => Math.max(1, Math.round((pt 
  * @param media     纸型（issue #8107 / #8163 / #10437：常规唛 `label-50x140` / 专属唛 `label-50x110-option`；缺省 = 常规唛）
  *
  * 纸长**不由调用方给**（issue #7816）：固定 = 该介质的 `pageBoxMm.heightMm`
- * （常规唛 140mm ⇒ 1120px；专属唛 100mm ⇒ 800px）。
+ * （常规唛 150mm ⇒ 1200px；专属唛 120mm ⇒ 960px）。
  */
 export function resolveLabelGeometry(
   printer?: LabelPrinterInfoLike | null,
@@ -291,8 +291,8 @@ function placeholderHintLines(
  * 版式（**纯函数**）：抬头在上、正文块居中、底部 = **居中二维码**（issue #7816；
  * 不再有加工单号行 / 扫码报工 / 人可读短码）。
  *
- * 🔴 **纸高按 `input.media` 取**（issue #8107 / #8163 / #10437）：专属唛 = `label-50x110-option`（110mm ⇒ 880px）、
- * 常规唛 = `label-50x140`（140mm ⇒ 1120px）—— 不再一律读常量（否则专属唛会被按 140mm 排版，
+ * 🔴 **纸高按 `input.media` 取**（issue #8107 / #8163 / #10437 / #10534）：专属唛 = `label-50x110-option`（120mm ⇒ 960px）、
+ * 常规唛 = `label-50x140`（150mm ⇒ 1200px）—— 不再一律读常量（否则专属唛会被按 150mm 排版，
  * 内容与画布高度对不上，而两条通道都不会报错）。纸宽仍由 `geometry` 给（受打印头钳制）。
  *
  * @throws WashLabelLayoutError 纸宽连内边距都放不下（fail-closed，**不静默**）
@@ -370,7 +370,7 @@ export function layoutWashLabel(
   const textGap = gap
   // 下净空同理按张取（专属唛 8mm / 常规唛 15mm）：二维码不许贴底部虚线，纸短了净空跟着收
   const bottomClearance = Math.round(mm(optionPaper ? LABEL_OPTION_BOTTOM_CLEARANCE_MM : LABEL_BOTTOM_CLEARANCE_MM))
-  /** 二维码**最低**允许的下沿（距纸底 15mm：从纸边起算，与系统打印的 `padding-bottom: 15mm` 同口径） */
+  /** 二维码**最低**允许的下沿（距纸底 25mm：从纸边起算，与系统打印的 `padding-bottom: 25mm` 同口径） */
   const footerBottomMax = heightPx - bottomClearance
   const footerTopMax = footerBottomMax - footerSize
   const footerX = Math.round((widthPx - footerSize) / 2)

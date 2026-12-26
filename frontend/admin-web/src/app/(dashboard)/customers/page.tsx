@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -79,7 +80,7 @@ export default function CustomersPage() {
   /** 读面失败标记（issue #6703）：读失败时计数行不得照旧印 0（会被读成「没有客户」） */
   const [loadError, setLoadError] = useState(false)
   const [current, setCurrent] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const pageSize = LIST_PAGE_SIZE
   const [searchParams, setSearchParams] = useState({ keyword: '', channel: '', vipLevel: '' })
 
   // 筛选控件的**受控值**（issue #7007：`SearchBar` 自带 state ⇒ 换成无状态的 `SearchPanel` 后，
@@ -416,7 +417,7 @@ export default function CustomersPage() {
   ].filter(Boolean).join(' · ')
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="space-y-4 p-6">
       {/* 页面标题 */}
       <PageHeader
         title="客户管理"
@@ -453,7 +454,7 @@ export default function CustomersPage() {
       />
 
       {/* 数据表格 */}
-      <PageCard testId="customers-empty" className="flex min-h-0 flex-1 flex-col">
+      <PageCard testId="customers-empty" className="flex flex-col">
         {loadError && (
           // 失败态 ≠ 空态（issue #6703）：说清「不是没有客户，是没读到」+ 真重发出口
           <div className="shrink-0 p-4 pb-0">
@@ -470,7 +471,7 @@ export default function CustomersPage() {
             🔴 只在**首次加载**（列表为空）出骨架：标签增删 / 查询会触发刷新，刷新时已有读数 ⇒
             表格照旧在场（同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径）。 */}
         {loading && customers.length === 0 ? (
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div className="overflow-x-auto">
             <TableSkeleton rows={pageSize} columns={7} />
           </div>
         ) : (
@@ -479,8 +480,6 @@ export default function CustomersPage() {
           dataSource={customers}
           loading={loading}
           rowKey="id"
-          fill
-          stickyHeader
           testId="customers-table-scroll"
           onRowClick={(record) => router.push(`/customers/${record.id}`)}
           /* 🔴 issue #6728：读失败 ⇒ 表体**不得**印空态文案（那是「没有客户」的事实性断言，
@@ -503,7 +502,6 @@ export default function CustomersPage() {
           total={total}
           totalReliable={!loadError}
           onChange={setCurrent}
-          onPageSizeChange={setPageSize}
         />
       </PageCard>
 

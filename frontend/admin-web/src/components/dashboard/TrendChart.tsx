@@ -257,7 +257,7 @@ export default function TrendChart({
           className="pointer-events-none absolute z-10 min-w-[180px] rounded-lg border border-neutral-200 bg-white/95 px-3 py-2 shadow-card backdrop-blur-sm animate-fade-in-up"
           style={{ left: tooltipLeft, top: 6 }}
         >
-          <p className="mb-1 text-[11px] font-medium text-neutral-500">
+          <p className="mb-1 text-[11px] font-medium text-neutral-600">
             {typeof hovered.date === 'string' ? hovered.date : ''}
           </p>
           <div className="space-y-0.5">
@@ -265,7 +265,7 @@ export default function TrendChart({
               const v = Number(hovered[s.key] ?? 0)
               return (
                 <p key={s.key} className="flex items-center justify-between gap-3 text-xs">
-                  <span className="flex items-center gap-1.5 text-neutral-500">
+                  <span className="flex items-center gap-1.5 text-neutral-600">
                     <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
                     {s.name}
                   </span>
