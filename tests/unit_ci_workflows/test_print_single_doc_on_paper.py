@@ -43,17 +43,16 @@ PRINT_ENTRY_FILES: tuple[str, ...] = ("frontend/admin-web/src/lib/print-doc.ts",
 
 #: 受管单据：（文件, 本次打印目标位）
 #: 🔴 新增可打印单据必须在这里登记 —— 未登记的单据不会发表纸型，**打印时什么也不出**（静默不出纸）。
-#: 📌 销售单自 issue #9864 起改走 **PDF 通道**（预览纸框截图 → 单页 241×140mm PDF → 新标签页打开），
-#:    不再经 `window.print()` / `@page` 上纸（Chrome 158 起 `@page` 边距 0 压不住页眉页脚）⇒
-#:    不在此表；它的 PDF 路由与纸型来源由 `test_sales_print_pdf_channel.py` 守（不是不守了）。
+#: 📌 销售单自 issue #10567 起回到与其它单据相同的 HTML 打印通道（`window.print()` / `@page`），
+#:    重新登记在本表，受同一条「一次只有一份上纸」判据约束。
 PRINT_DOC_TARGETS: tuple[tuple[str, str], ...] = (
     ("frontend/admin-web/src/components/orders/QuotationDoc.tsx", "quotation"),
     ("frontend/admin-web/src/components/orders/ProcessingDoc.tsx", "processing"),
+    ("frontend/admin-web/src/components/orders/SalesDoc.tsx", "sales"),
     ("frontend/admin-web/src/components/production/TaskCardPrint.tsx", "labels"),
 )
 
 #: C4 的判定面：订单详情页纸面上的单据（洗水码读的是部位/快照，不读 `Order` 详情）
-#: 📌 销售单虽改 PDF 通道，预览纸面（同一个 SalesDoc）仍读订单详情 DTO ⇒ 继续在 C4 射程内。
 ORDER_SURFACE_DOCS: tuple[str, ...] = (
     "frontend/admin-web/src/components/orders/QuotationDoc.tsx",
     "frontend/admin-web/src/components/orders/ProcessingDoc.tsx",
@@ -226,9 +225,8 @@ def test_c2_c3_every_doc_page_rule_is_conditional_and_qualified():
 def test_c2_c3_registry_is_not_vacuous():
     """登记表非空 + 路径存在（判据不得在空表 / 路径漂移上静默通过）。"""
     # issue #7902：发货单退场 ⇒ 在册单据 5 → 4（报价单 / 加工单 / 销售单 / 洗水唛）；
-    # issue #9864：销售单改走 PDF 通道（不再经 window.print / @page）⇒ 4 → 3（报价单 / 加工单 / 洗水唛），
-    # 销售单的纸型来源 / 路由由 test_sales_print_pdf_channel.py 单独守。
-    assert len(PRINT_DOC_TARGETS) >= 3, (
+    # issue #9864 曾把销售单移到 PDF 通道（4 → 3）；issue #10567 回到 HTML 打印通道 ⇒ 4。
+    assert len(PRINT_DOC_TARGETS) >= 4, (
         f"受管单据清单被缩短到 {len(PRINT_DOC_TARGETS)} 条 ⇒ 本守卫会空跑通过"
     )
     for rel, target in PRINT_DOC_TARGETS:
@@ -281,8 +279,7 @@ def test_c5_injected_regressions_are_red():
     assert _fingerprint(str(sorted(injected.items()))) != _fingerprint(str(sorted({rel: entry}.items())))
 
     # ── 注入 B（C2 + C3）：把报价单的纸型条件化与显式限定都去掉 ──
-    # #7902：清单按「目标位」取（原来按下标取单据，退场后下标会错位）；
-    # #9864：销售单改走 PDF 通道（不在本表）⇒ 改用报价单做 C2/C3 的红证语料。
+    # #7902：清单按「目标位」取（原来按下标取单据，退场后下标会错位）。
     quotation_rel, quotation_target = next(t for t in PRINT_DOC_TARGETS if t[1] == 'quotation')
     quotation = _strip_comments(_read(quotation_rel))
     assert _page_problems(quotation_rel, quotation_target, quotation) == [], (

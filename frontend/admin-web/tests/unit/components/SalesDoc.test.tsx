@@ -34,6 +34,7 @@ import SalesDoc, {
   SALES_DOC_MONEY_GAPS,
   SALES_DOC_NOT_COLLECTED,
 } from '@/components/orders/SalesDoc'
+import { printPageRule } from '@/lib/print-media'
 import { PROCESSING_TEXT_MISSING, processingPaperLine } from '@/lib/processing-item-text'
 import { dataTables, collectTableIntegrity } from '@/components/orders/doc-tables'
 import {
@@ -192,9 +193,13 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(dataTables(doc()).every((table) => collectTableIntegrity([table]).length === 1)).toBe(true) // 单据：销售单 SalesDoc
   })
 
-  it('① 纸面：三联纸 241mm × 140mm（两等分）+ 只渲染一页 + 单联高度固定不跨联', () => {
-    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
-    // 介质是参数（纸型字面量只在 print-media.json，本组件只读 getter）
+  it('① 介质：@page 241mm × 140mm（两等分）+ 只渲染一页 + 单联高度固定不跨联', () => {
+    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} printTarget="sales" />)
+    // 🔴 2026-10-25 收口：`@page` 边距改 0（浏览器页眉页脚画在边距里），版面内缩 6mm 12mm
+    // 改由容器 padding 承担 ⇒ DOM 上仍是 `padding: 6mm 12mm`（见 SalesDoc 的打印样式）
+    expect(css()).toContain('@page { size: 241mm 140mm; margin: 0; }')
+    expect(css()).toContain('padding: 6mm 12mm')
+    expect(css()).toContain(printPageRule('continuous-241x140'))
     expect(doc()?.getAttribute('data-print-media')).toBe('continuous-241x140')
     // 🔴 复写三份由**纸**承担：DOM 里只有一份单据（渲染三遍 = 打三张、复写九份）
     expect(document.querySelectorAll('[data-testid="sales-sheet"]')).toHaveLength(1)
@@ -202,6 +207,8 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     // 单联可用高度 = 页长 − 上下边距 = 140 − 12 = 128mm；超出即裁（绝不跨联）
     expect(sheet()?.style.height).toBe('128mm')
     expect(sheet()?.style.overflow).toBe('hidden')
+    // 连续走纸口径**显式登记为待实测**（真机参数本机拿不到，不编造）
+    expect(css()).toContain('break-inside: avoid')
   })
 
   it('🔴 纸面标题 = 公司名称 + 单据名，同一行（issue #9972）', () => {
@@ -235,8 +242,8 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(sheets).toHaveLength(1)
   })
 
-  it('② 介质是**参数**不是副本：切 A4 后纸面参数变、而逐格取值**逐字不变**', () => {
-    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
+  it('② 介质是**参数**不是副本：切 A4 后 @page 变、而逐格取值**逐字不变**', () => {
+    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} printTarget="sales" />)
     const tri = rowCells()
     const triHeader = Array.from(document.querySelectorAll('.sales-doc-table thead th')).map(
       (th) => th.textContent?.trim()
@@ -244,8 +251,11 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     const triDue = text('sales-total-due')
     const triTotal = text('sales-total')
     cleanup()
-    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} media="a4" />)
-    // 版面参数随介质变（A4 不再固定单联高度 + overflow:hidden）
+    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} media="a4" printTarget="sales" />)
+    // 版面参数随介质变（issue #7309：切到 A4 后 `@page` 边距必须是 0 —— 否则浏览器会印出
+    // 自己的页眉页脚；版面内缩改由容器 padding 承担）
+    expect(css()).toContain('@page { size: A4; margin: 0; }')
+    expect(css()).toMatch(/\.sales-print-area\[data-print-target='sales'\]\s*\{[^}]*padding:\s*12mm/)
     expect(doc()?.getAttribute('data-print-media')).toBe('a4')
     expect(sheet()?.style.height).toBe('')
     // 而**字段映射一份都没变**（复制一份映射给 A4 ⇒ 这里会红）：
@@ -529,17 +539,36 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(probe.textContent).toMatch(/微信|支付宝/)
   })
 
-  it('⑦ 销售单改走 PDF 通道（issue #9864）：不再有 HTML 打印分支（无 portal / 无 @page / 无 @media print / 无 data-print-target）', () => {
-    const view = render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
+  it('⑦ 打印隔离（issue #10567）：portal 到 body + 共享 print-doc + 隔离选择器排除所有打印单据 + 屏幕态隐藏', () => {
+    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
     const el = doc()
-    // 只渲染在预览层里（不 portal 到 body）
-    expect(el?.parentElement).toBe(view.container)
-    expect(el?.className).not.toContain('print-doc')
+    expect(el?.parentElement).toBe(document.body)
+    expect(el?.className).toContain('print-doc')
     expect(document.querySelectorAll('.sales-print-area')).toHaveLength(1)
-    // 不再发表 @page / 打印显形规则 / 打印目标位（HTML 打印通道已整体退场）
-    expect(css()).toBe('')
+    expect(css()).toMatch(/body > \*:not\(\.print-doc\)\s*\{\s*display:\s*none\s*!important/)
+    expect(css()).not.toMatch(/body > \*:not\(\.sales-print-area\)/)
+    expect(css()).toMatch(/\.sales-print-area\[data-print-target='sales'\]/)
+  })
+
+  it('⑦ 未置位打印目标 ⇒ 不加 data-print-target（点别的单据时本单不参与显形）', () => {
+    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
+    expect(doc()?.getAttribute('data-print-target')).toBeNull()
+    // 🔴 且**不发表自己的纸型**（issue #5914 的 P1-2：`@page` 是文档级规则，同页多份并存时
+    //    最后声明的那条赢 ⇒ 非目标单据发表纸型 = 把兄弟单据的纸型顶掉，实测打废纸）。
+    // ⚠️ 判据钉的是**规则**（`@page {`），不是「@page」这个词：打印样式的注释里正常会提到
+    //    @page（解释「页眉页脚画在 @page 边距里」），按词判定会把说明文字判成违规（假红）。
+    expect(css()).not.toMatch(/@page\s*\{/)
+    cleanup()
+    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} printTarget="sales" />)
+    expect(doc()?.getAttribute('data-print-target')).toBe('sales')
+  })
+
+  it('⑦ inline 预览实例不 portal、不带 print-doc 上纸目标（issue #10567）', () => {
+    const view = render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} inline />)
+    const el = doc()
+    expect(el?.parentElement).toBe(view.container)
     expect(el?.getAttribute('data-print-target')).toBeNull()
-    expect(document.querySelectorAll('style')).toHaveLength(0)
+    expect(document.querySelectorAll('.sales-print-area')).toHaveLength(1)
   })
 
   // ══════════════════════════════════════════════════════════════════════════════

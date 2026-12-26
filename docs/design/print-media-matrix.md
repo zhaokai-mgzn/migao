@@ -28,7 +28,7 @@
 | `label-50x140` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 150mm; margin: 0`（整幅出图，纸边即版心）；🔴 **纸型固定**（issue #10534 底部 +1cm；前版 #7979，2026-10-28 用户逐字「这样尺寸就能缩小到50*140」）—— 曾在 #7979 作废 #7816 的 150mm 与 #7776 的「纸长按内容撑开」；#7960 的 119mm 仍作废；#10534 以「底部 +1cm」恢复 150mm；**上留白 15mm / 下净空 25mm**（顶部 = 抬头首行距纸边；底部 = 码下沿距底部虚线；系统打印 `padding: 15mm 1.2mm 25mm` / 位图 `WASH_LABEL_TOP_BLANK_MM` + `WASH_LABEL_BOTTOM_CLEARANCE_MM`）；**二维码紧挨正文**（只隔 0.5mm 块距） | 否 | 1 | **11pt**（2026-10-27 客户要求 <120mm + 用户「字体小一号」；抬头 14pt） | **已实测（纸宽侧）**（#5646：容器 49.998mm 宽、正文右边界 48.799mm；点阵 150mm × 8 dots/mm = 1200px。150mm 扣掉上 15mm / 下 25mm ⇒ 可用 110mm，满字段 15 行 = 102.18mm（余 7.82mm ≈ 1.6 行），17 行起裁 ⇒ 文字块被裁、码永不被裁，见 §2 下方） |
 | `label-50x110-option` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 120mm; margin: 0`（整幅出图，纸边即版心）；🔴 **水洗唛「专属唛」专用短纸**（issue #8107 立 50×100 → **#8163 改 50×80** → **#10437 补字段后回到 50×110；#10534 底部 +1cm 后 50×120**）；与 `label-50x140` **同一台机、同一条 50mm 卷**，只有纸长不同 ⇒ 同一份出纸里靠 CSS **命名页** `@page wash-label-option` 并存。⛔ **不复用 `label-50x80`**（入库标签、`measurement = pending-field-measurement`：把水洗唛挂到待实测介质上会削弱几何证据）；旧 id `label-50x100` / `label-50x80-option` 已**退场** | 否 | 1 | **11pt**（同 `label-50x140`；抬头 14pt / 专属唛副标题 **16pt 加粗**、只印语义名 `余料带回` / `绑带`） | **已实测（纸宽侧同 `label-50x140`）**（点阵 120mm × 8 dots/mm = 960px；**留白取 8/18**：原来的上下各 15mm 是 140mm 纸的口径，50×80 时若仍按 15/15 就装不下内容 ⇒ 必然静默裁行；#10437 纸长回到 110mm，留白仍为 8/8；#10534 后改为 8/18；可用 120 − 8 − 18 = 94mm，抬头块 12.7mm（14pt + 16pt），满字段 **10 行** + 二维码 = 81.44mm ≤ 94mm（余 12.56mm），整张 ≈ 107.44mm ≤ 120mm，工艺折 1 行 = 86.10mm 仍装得下。预算真值两处：`wash-label-metrics.ts` 文件头 + `TaskCardPrint.tsx` 的【专属唛预算】段） |
 | `label-50x70` | 热敏 / 热转印（**工人端发货标签**，通道归 #7761/#7786） | `size: 50mm 70mm; margin: 0`（整幅出图）；🔴 **纸长按内容撑开**：宽度固定 50mm、长度由 `frontend/bmini-app/report-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` 按纸面内容算（70mm = **最短**，上限 150mm，issue #7776 仍对发货标签有效） | 否 | 1 | 9pt | **已实测**（#5646 纸宽侧；2026-10-25 纸长 60→70mm；点阵 560px = 最短 70mm） |
-| `continuous-241x140` | **针式点阵 + 连续纸 + 压感复写**（销售单系统打印自 issue #9864 起走 **PDF 通道**；纸型自 issue #9868 起**可选**，默认本介质 / 可切 A4，见 §2.4） | `size: 241mm 140mm; margin: 0`（版面内缩 6mm 12mm 走容器 padding，2026-10-25）；PDF 通道的 `MediaBox` 由本行 `pageBoxMm` 换算（241×140mm → 683.15×396.85pt，图像铺满整页） | **是** | **3**（纸承担） | 9pt（**通用下限**，待实测） | 🚧 **待现场实测**（见 §5；含「边距 0 + 容器内缩」与 PDF 打印的真机对齐） |
+| `continuous-241x140` | **针式点阵 + 连续纸 + 压感复写**（销售单系统打印自 issue #10567 起**回到 HTML `window.print()` 通道**，与其它单据一致；纸型自 issue #9868 起**可选**，默认本介质 / 可切 A4，见 §2.4） | `size: 241mm 140mm; margin: 0`（版面内缩 6mm 12mm 走容器 padding，2026-10-25）；`@page` 由 `printPageRule(media)` 从本行生成 | **是** | **3**（纸承担） | 9pt（**通用下限**，待实测） | 🚧 **待现场实测**（见 §5；含「边距 0 + 容器内缩」的真机对齐） |
 
 
 🔴 **整张矩阵的 `@page` 上下边距都必须是 0**（issue #7309 立口径 → **2026-10-25 收口到全矩阵**；
@@ -140,7 +140,9 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
 🔴 判据（会红）：`frontend/admin-web/tests/unit/lib/print-printer.test.ts`（类型映射 / 按纸型隔离 / 空名清除 / localStorage 抛错不崩）
 + `frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx` 的「打印机引导与本机登记」五条。
 
-## 2.3 销售单改走 PDF 通道（issue #9864，2026-12-15）
+## 2.3 销售单改走 PDF 通道（issue #9864，2026-12-15）——**已于 2026-12-26 由 issue #10567 撤销**
+
+> 🔴 **现状（2026-12-26，issue #10567）**：用户逐字「为什么销售单打印会先弹出图中的页面，而其他单据不需要，我希望销售单和其他单据一样」⇒ 撤销 PDF 通道，销售单回到与其它单据相同的 HTML 打印通道（`requestPrint` → `window.print()`，直接弹浏览器打印框，没有中间 PDF 标签页）。`lib/pdf-print.ts` 与 `printSalesPdf` 已删除。下面保留 2026-12-15 的历史口径。
 
 **用户裁定（2026-12-15 10:53 +08，逐字）**：「选选择B，另外，格式不对指的是销售单不是打印A4，
 而是那种两联针式打印机」。
@@ -208,11 +210,12 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
   `print-printer.ts` 的 `migao.print.` 前缀；**不落服务端** —— 纸型是这台机器的外设事实）；
   没有记录 / 坏值 / localStorage 不可用 ⇒ 回落 241×140，不崩。
 - **三处 media 同源**（`OrderDetail` 的 `salesMedia` 一处持有）：① 预览纸框 + 单据标签行读数
-  ② 预览里的 `SalesDoc`（`media={salesMedia}`）③ `printSalesPdf()` 的 PDF `MediaBox`
-  （`buildPdfFromPngBlob(png, salesMedia)`）；打印流水 `mediaId` 也跟当前选择。
-- **A4 仍走 PDF 通道**（不退回 HTML `window.print()`）：`MediaBox [0 0 595.28 841.89]` 由介质矩阵
-  `printPageBoxMm('a4')` 换算；`SalesDoc` 在非连续纸下**不再固定高度 / `overflow:hidden`**，
-  预览不裁内容，超出由既有纸面自检如实报（`measureSheets`）。
+  ② 预览里的 `SalesDoc`（`media={salesMedia}`，inline）③ 页级打印实例的 `SalesDoc`
+  （`media={salesMedia}`，`@page` 由 `printPageRule(media)` 生成）——issue #10567 起与其它单据同通道；
+  打印流水 `mediaId` 也跟当前选择。
+- **A4 与 241×140 都走 HTML 打印通道**（issue #10567）：`@page` 由介质矩阵 `printPageRule(media)`
+  生成（A4 ⇒ `@page { size: A4; margin: 0; }`）；`SalesDoc` 在非连续纸下**不再固定高度 /
+  `overflow:hidden`**，预览不裁内容，超出由既有纸面自检如实报（`measureSheets`）。
 - 联合打印（`batch`）里的销售单也遵守当前选择的 `salesMedia`。
 - 通用预览层只提供槽（`mediaOptions` / `onMediaChange` / `mediaOf`），**不写死销售单业务**。
 
@@ -220,14 +223,13 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
 
 - 单测：`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx`（选择器可访问性 / 只渲染调用方给的选项 /
   A4 纸框 210×297mm / `mediaOf` 标签读数）、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`
-  （默认 241×140；切 A4 后预览纸框 / `SalesDoc` / 单据标签 / PDF `mediaId` / 流水五处同步；重挂载后
+  （默认 241×140；切 A4 后预览纸框 / `SalesDoc` / 单据标签 / `@page` / 流水同步；重挂载后
   A4 成为默认；坏值回落；其它 target 无选择器；联合打印遵守选择）、
-  `frontend/admin-web/tests/unit/lib/sales-print-media.test.ts`（本机偏好读写 / 坏值 / 抛错不崩）、
-  `frontend/admin-web/tests/unit/lib/pdf-print.test.ts`（A4 `MediaBox [0 0 595.28 841.89]`）。
+  `frontend/admin-web/tests/unit/lib/sales-print-media.test.ts`（本机偏好读写 / 坏值 / 抛错不崩）。
 - 真实 Chrome e2e：`tests/e2e/specs/orders/print-preview.spec.ts` 的「①-4」（切 A4 ⇒ 纸框 210×297mm +
-  PDF `MediaBox 595.28×841.89`；刷新后 A4 仍是默认；切回 241×140 ⇒ `MediaBox 683.15×396.85`）。
+  `@page { size: A4; margin: 0; }`；刷新后 A4 仍是默认；切回 241×140 ⇒ `@page { size: 241mm 140mm; margin: 0; }`）。
 - 类级守卫：`tests/unit_ci_workflows/test_sales_print_media_choice.py`（M1~M7 含注入式红证：
-  PDF 不跟选择走 / 预览 SalesDoc 不传 media / A4 MediaBox 写成 241×140 / A4 仍被连续纸定高裁剪 ⇒ 红）。
+  页级 / 预览 SalesDoc 不跟选择走 / 预览 SalesDoc 不传 media / `@page` 不来自矩阵 / A4 仍被连续纸定高裁剪 ⇒ 红）。
 
 ## 3. 分层（三层，别混）
 
@@ -457,7 +459,7 @@ UI-140（加工单工艺按水洗唛形态）。
 ### 10.2 自适应版式
 - 加工单：全部套共用一张表（唯一 `thead`，跨页 `table-header-group` 重复）；每套一个 `<tbody class="processing-set">`，套序标题行（含安装位置）+ 数据行 + 一条合并附加信息行（加工方式 / 特殊选项；套标题隐藏时安装位置留在附加信息行）。
 - 报价单：**沿用旧系统制式**（用户 2026-12-24 给出现行「亿家纺织报价单」参照件：一页 8 套）——每套一段：`第N套/共M套 · 安装位置 · 本套金额` 标题行 + 一套一表（表头每套重复）+ 面料行 + 一条合并附加信息行；每套 `<colgroup>` 保持列宽。
-- 销售单：商品行 + 一条合并详情行（安装位置 / 加工项 / 加工费 / 自定义加工费 / 水洗唛）；PDF 通道与 A4 介质共用同一结构。
+- 销售单：商品行 + 一条合并详情行（安装位置 / 加工项 / 加工费 / 自定义加工费 / 水洗唛）；241×140 与 A4 介质共用同一结构。
 - 套数 ≥8 ⇒ 根节点 `data-density="compact"`：收紧内边距 / 行高，表格字号为正文的 `0.9em`（A4 正文基准 11pt ⇒ 约 9.9pt，仍高于旧版 9pt 下限；标题保持正文基准），使「一行套标题 + 表头 + 面料行 + 一条附加信息行」的 10 套单页可排；销售单紧凑规则在 `app/globals.css`（其余两份单据在各自条件化 `<style>` 内，且同时作用于屏幕预览与打印）。
 - 目标：A4 一页装下 10 套窗帘；超出时仍由 `PrintDocPreview` 的纸面自检如实报溢出，不静默裁切。
 - 判据：`frontend/admin-web/tests/unit/components/PrintLayoutDensity.test.tsx`（UI-190）+ 三份单据单测；字段配置判据见 UI-189。

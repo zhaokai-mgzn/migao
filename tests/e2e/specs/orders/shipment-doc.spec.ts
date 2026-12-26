@@ -147,7 +147,7 @@ test.describe('发货单 — 真实浏览器打印旅程（UI-040）', () => {
     await expect(page.getByText('布艺遮光帘A').first()).toBeVisible()
   })
 
-  test('订单详情：打印层里没有发货单；销售单预览纸面内容完整（issue #9864 起销售单经 PDF 通道打印）', async ({ page }) => {
+  test('订单详情：打印层里没有发货单；销售单预览纸面内容完整', async ({ page }) => {
     await mockOrderApi(page, {
       ...baseOrder,
       status: 'shipped',
@@ -167,9 +167,8 @@ test.describe('发货单 — 真实浏览器打印旅程（UI-040）', () => {
     await expect(page.getByTestId('print-preview-doc-shipment')).toHaveCount(0)
     await expect(page.getByTestId('print-preview-doc-processing')).toHaveCount(0)
 
-    // 🔴 issue #9864（用户 2026-12-15 裁定「选选择B」）：销售单改走 PDF 通道
-    // （预览纸框截图 → 单页 241×140mm PDF → 新标签页打开），不再有页级 HTML 打印实例 /
-    // `data-print-target="sales"`。这条验的是**预览纸面本身**（PDF 截的就是这张纸框）。
+    // issue #10567：销售单回到与其它单据相同的 HTML 打印通道；页级打印实例常驻挂载（portal 到 body，
+    // 屏幕态隐藏），点打印前不带 `data-print-target`。这条验的是**预览纸面本身**。
     const paper = page.getByTestId('print-preview-paper')
     await expect(paper).toBeVisible()
     await expect(page.locator('.sales-print-area[data-print-target]')).toHaveCount(0)
