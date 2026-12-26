@@ -322,7 +322,7 @@ class InboundNoTakeRaceRealDbTest {
                 + " 仓库=" + created.getWarehouse() + " 明细行=" + created.getItems().size()
                 + " 总额=" + created.getTotalAmount());
 
-        assertThat(no).as("单号成形：RK-yyyyMMdd-NNNN").matches("RK-\\d{8}-\\d{4}");
+        assertThat(no).as("单号成形：RK-yyMMdd-NNN").matches("RK-\\d{6}-\\d{3,4}");
         assertThat(created.getStatus()).as("建单 = 草稿态（不动库存）").isEqualTo("draft");
         assertThat(created.getSource()).as("采购收货（默认来源）").isEqualTo("purchase");
         assertThat(created.getItems()).as("明细行已落库").hasSize(1);
@@ -570,10 +570,10 @@ class InboundNoTakeRaceRealDbTest {
         return out;
     }
 
-    /** 当天第 i 个候选号（与生产 `generateInboundNo()` 同口径：`RK-yyyyMMdd-%04d`）。 */
+    /** 当天第 i 个候选号（与生产 `generateInboundNo()` 同口径：`RK-yyMMdd-%03d`）。 */
     private static String inboundNo(int i) {
-        return "RK-" + BUSINESS_CLOCK.today().format(DateTimeFormatter.ofPattern("yyyyMMdd"))
-                + "-" + String.format("%04d", i);
+        return "RK-" + BUSINESS_CLOCK.today().format(DateTimeFormatter.ofPattern("yyMMdd"))
+                + "-" + String.format("%03d", i);
     }
 
     private static String schemaSql() throws IOException {

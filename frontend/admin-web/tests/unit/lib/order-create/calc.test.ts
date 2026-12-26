@@ -1,4 +1,4 @@
-// case_ids: MC-243
+// case_ids: MC-243, OR-087, OR-089
 /**
  * `lib/order-create/calc.ts` —— 下单页切片的**算料联动**（issue #8725 第一档）。
  *
@@ -8,6 +8,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
+  buildLineProcessingInfo,
   calcInputOf,
   createEmptyLineItem,
   cuttingModeOf,
@@ -18,7 +19,9 @@ import {
   heightFromDoorWidth,
   nonNegativeOrNull,
   positiveOrNull,
+  processingDetailsOf,
   rollFieldsOf,
+  joinBandRequestedOf,
 } from '@/lib/order-create/calc'
 
 describe('calc — 加工项数量（#4882 口径：恒等于面料米数，下限 1）', () => {
@@ -167,5 +170,124 @@ describe('calc — 试算入参装配（算料联动的出口）', () => {
     line.cuttingModeTouched = true
     line.craft = { ...line.craft, cuttingMode: '定宽买高' }
     expect(calcInputOf(line, null).cuttingModeOverride).toBe('定宽买高')
+  })
+})
+
+
+describe('calc — 接高布带（issue #10490）', () => {
+  const joinBandLine = () => {
+    const line = createEmptyLineItem('g1')
+    line.width = 1.5
+    line.height = 2.8
+    line.quantity = 14.1
+    line.processingItems = [
+      { id: 'pi-join', name: '接高布带', unit: '片' } as never,
+    ]
+    line.selectedProcessing = { 'pi-join': { selected: true, qty: 1 } }
+    line.calc = {
+      fabric_meters: 14.1,
+      pleat_count: 52,
+      per_fold: 0.25,
+      fullness: 2,
+      formula_text: '',
+      plan: {
+        join_band_strips: 1,
+        join_band_pieces: 5,
+        join_band_extra_m: 0.75,
+        join_band_base_m: 13.35,
+        door_width: 2.8,
+      },
+    } as never
+    return line
+  }
+
+  it('勾选加工项「接高布带」=> 请求面/试算入参带 joinBandRequested', () => {
+    const line = joinBandLine()
+    expect(joinBandRequestedOf(line)).toBe(true)
+    expect(calcInputOf(line, null).joinBandRequested).toBe(true)
+    line.selectedProcessing = { 'pi-join': { selected: false, qty: 1 } }
+    expect(joinBandRequestedOf(line)).toBe(false)
+    expect(calcInputOf(line, null).joinBandRequested).toBe(false)
+  })
+
+  it('加工项数量 = 裁片数 N（不是总米数）', () => {
+    const line = joinBandLine()
+    expect(processingDetailsOf(line)).toEqual([
+      { id: 'pi-join', name: '接高布带', quantity: 5, unit: '片' },
+    ])
+  })
+
+  it('落库：joinBand 快照 + 加工费米数用 T（基础定高用料）', () => {
+    const info = buildLineProcessingInfo(joinBandLine(), null) as Record<string, unknown>
+    expect(info.processingMeters).toBe(13.35)
+    expect(info.fabric_meters).toBe(14.1)
+    expect(info.joinBand).toEqual({
+      strips: 1,
+      pieces: 5,
+      extraMeters: 0.75,
+      baseMeters: 13.35,
+      doorWidth: 2.8,
+      autoExtraMeters: 0.75,
+      extraOverridden: false,
+      baseOverridden: false,
+    })
+  })
+
+  it('主布手改：processingMeters / joinBand.baseMeters 用主布手改值，并标记 baseOverridden', () => {
+    const line = joinBandLine()
+    line.baseMaterialOverride = 14
+    line.calc = {
+      ...(line.calc as never as Record<string, unknown>),
+      fabric_meters: 14.75,
+      plan: {
+        ...((line.calc as never as { plan: Record<string, unknown> }).plan),
+        join_band_base_m: 14,
+      },
+    } as never
+    const info = buildLineProcessingInfo(line, null) as Record<string, any>
+    expect(info.processingMeters).toBe(14)
+    expect(info.joinBand.baseMeters).toBe(14)
+    expect(info.joinBand.baseOverridden).toBe(true)
+    expect(info.fabric_meters).toBe(14.75)
+  })
+
+  it('落库：绑带快照 + 自动费标记；与接高布带并存时 processingMeters 仍是基础 T', () => {
+    const line = joinBandLine()
+    line.autoFeeOptionKeys = ['新式绑带']
+    line.extraMaterialOverrides = { joinBand: 0.6 }
+    line.calc = {
+      ...(line.calc as never as Record<string, unknown>),
+      fabric_meters: 14.35,
+      plan: {
+        ...((line.calc as never as { plan: Record<string, unknown> }).plan),
+        join_band_extra_m: 0.6,
+      },
+      tieback: {
+        style: '新式绑带',
+        pieces: 2,
+        extraMeters: 0.4,
+        baseMeters: 13.35,
+        materialMode: '加料',
+        threshold: 2.4,
+        autoExtraMeters: 0.4,
+        extraOverridden: true,
+      },
+    } as never
+    const info = buildLineProcessingInfo(line, null) as Record<string, unknown>
+    expect(info.processingMeters).toBe(13.35)
+    expect(info.fabric_meters).toBe(14.35)
+    expect(info.autoFeeOptionKeys).toEqual(['新式绑带'])
+    expect(info.joinBand).toMatchObject({
+      extraMeters: 0.6,
+      baseMeters: 13.35,
+      extraOverridden: true,
+    })
+    expect(info.tieback).toMatchObject({
+      style: '新式绑带',
+      extraMeters: 0.4,
+      baseMeters: 13.35,
+      materialMode: '加料',
+      extraOverridden: true,
+    })
   })
 })

@@ -45,6 +45,9 @@ export interface OrderExtraOptionsProps {
 
 export default function OrderExtraOptions({ value, onChange, curtainType }: OrderExtraOptionsProps) {
   const selected = selectedSpecialOptionDisplayNames(value ?? [])
+  // issue #10532：既有布/纱族的 key=「绑带」不在 names 里，组查找必须同时认 key（新式/老式仍靠 names）。
+  const groupOf = (name: string) =>
+    optionCatalog?.find((entry) => entry.key === name || entry.names.includes(name))
   // 企业基础设置 → 特殊选项：关掉「下单可选」的选项不进新单；读面未返回时回落到内置词表
   const { groups: optionCatalog } = useOptionCatalog()
   const enabledOptions = orderOptionNames(optionCatalog)
@@ -54,9 +57,23 @@ export default function OrderExtraOptions({ value, onChange, curtainType }: Orde
     ...selected.filter((name) => !enabledOptions.includes(name)),
   ]
   const toggle = (option: string) => {
-    const next = selected.includes(option)
+    let next = selected.includes(option)
       ? selected.filter((o) => o !== option)
       : [...selected, option]
+    if (!selected.includes(option)) {
+      // issue #10507：同组（如「绑带」）互斥——新式/老式绑带只能选一个。
+      const group = groupOf(option)?.exclusive_group ?? null
+      if (group) {
+        next = [
+          ...next.filter((o) => {
+            if (o === option) return false
+            const otherGroup = groupOf(o)?.exclusive_group ?? null
+            return otherGroup !== group
+          }),
+          option,
+        ]
+      }
+    }
     // 整份重派：帘种变了（布帘 ↔ 纱帘）时，已勾的族成员跟着换键 —— 不留下跨帘种的旧键
     onChange(derivedSpecialOptionValues(next, curtainType))
   }

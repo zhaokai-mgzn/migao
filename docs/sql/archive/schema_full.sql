@@ -4,13 +4,22 @@
 -- 本文件是 **2026-05-30 的一次性快照**，此后未随迁移链更新，**两个方向都已失真**
 -- （2026-09-11 实测，逐表比对 backend/admin-api/src/main/resources/db/init/schema.sql）：
 --
---   本文件缺失（schema.sql 已有，共 80 张）：
+--   本文件缺失（schema.sql 已有，共 85 张）：
+--     business_no_counters
+--      业务单号当日序号计数器（V262，issue #10466 —— 单号压缩为 yyMMdd-NNN 后跨实例 / 重启
+--      安全地取当日序号；tenant_id 区分租户，全局单号 tenant_id = 0）。
+--     customer_payment_identities, finance_statement_imports, finance_statement_lines
+--      账单流水对账（V266，issue #10479 —— 图片导入识别、自动/人工匹配与最终确认门；
+--      三张表一起：付款身份、导入批次、逐行流水/匹配建议）。
 --     kf_suites, kf_channels, kf_inbox, kf_sync_cursor, kf_session_remote,
 --     kf_send_budget, kf_outbox, kf_policies, kf_agents, kf_media,
 --     kf_customer_link, kf_handoff, kf_customer_bindings
 --     tenant_doc_headers
 --      单据抬头（V256，issue #10373 —— 企业信息里管理多条「企业名称 / 地址 / 电话」，
 --      打印单据默认用默认抬头并可切换；缺这张表，「多抬头」只能退回企业名一份）。
+--     tenant_print_fields
+--      打印字段自定义（V265，issue #10475 —— 每租户一行，config 为 JSON 文本；打印单据按企业
+--      设置勾选上纸字段，缺这张表 ⇒ 企业设置保存打印字段会报错）。
 --      企微顾客 ↔ 客户档案绑定（V227，issue #9574 —— 新客户 = 没有客户档案；
 --      绑定后回填该身份下所有会话的 customer_id，老客户可带出订单/售后）。
 --      微信客服 AI 智能客服（V217，issue #9161 —— 通道/会话镜像/预算/发件箱；
@@ -32,6 +41,8 @@
 --      item_key = 标题 sha256 前 16 位，不存原文；记录 ≠ 采纳）。缺这张表，
 --      「建议之后到底有没有人管」就永远只能靠回忆。
 --     client_request_keys, craft_calc_configs, daily_briefings, fabric_remnants,
+--     raw_material_scraps
+--       报废原料台账（V264，issue #10469 —— 裁剪后订单终止时不可回库的批次原料，零价值；展示在余料台账页）,
 --     finance_transactions,
 --     receipt_allocations
 --      客户收款核销（V176，issue #7370 段 3 —— 一笔收款冲抵多张订单；现金真值仍在 finance_transactions，

@@ -105,6 +105,13 @@ public class ProductionScanService {
     @Autowired(required = false)
     private FinishedGoodsService finishedGoodsService;
 
+    /**
+     * 业务时钟（#10465）：交付日期剩余天数 / 超期状态按业务日（Asia/Shanghai）计算，
+     * 不信设备时钟。字段注入不扩构造签名（多处单测直接 new）；缺省实例同口径。
+     */
+    @Autowired(required = false)
+    private com.migao.admin.time.BusinessClock businessClock = new com.migao.admin.time.BusinessClock();
+
 
     /** 解析粒度：新码（套 × 部位）—— 部位由码给出，工人不选。 */
     public static final String GRANULARITY_SET_POSITION = "set_position";
@@ -877,10 +884,55 @@ public class ProductionScanService {
         return result;
     }
 
-    /** 订单信息（issue #10162）：报工详情页展示用；缺值键恒在且为 null（不编造）。 */
-    private static void putOrderInfo(Map<String, Object> result, Order order) {
+    /**
+     * 订单信息（issue #10162；#10465 补交付状态）：报工详情页展示用；缺值键恒在且为 null（不编造）。
+     * {@code delivery_state}：unset / normal / near（剩 1–3 天）/ today（0 天）/ overdue（负数）/ closed
+     * （已发货 / 已完成 / 已取消 / 已作废，页面不提示交期）。
+     */
+    private void putOrderInfo(Map<String, Object> result, Order order) {
         result.put("order_no", order == null ? null : order.getOrderNo());
         result.put("customer_name", order == null ? null : order.getCustomerName());
+        result.putAll(deliveryInfo(order, businessClock.today()));
+    }
+
+    /** 交付信息三键（#10465；包内可见供判据直测）：日期 / 剩余天数（负=超期）/ 状态。 */
+    static Map<String, Object> deliveryInfo(Order order, java.time.LocalDate today) {
+        java.time.LocalDate deliveryDate = order == null ? null : order.getRequiredDeliveryDate();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("delivery_date", deliveryDate == null ? null : deliveryDate.toString());
+        out.put("delivery_days_left", deliveryDate == null
+                ? null : java.time.temporal.ChronoUnit.DAYS.between(today, deliveryDate));
+        out.put("delivery_state", deliveryState(order, today));
+        return out;
+    }
+
+    /** 交付状态（包内可见供判据直测）：只按业务日与状态计算，不读设备时区。 */
+    static String deliveryState(Order order, java.time.LocalDate today) {
+        if (order == null) {
+            return "unset";
+        }
+        String status = order.getStatus();
+        if (order.getVoidedAt() != null
+                || OrderStatusTransitions.SHIPPED.equals(status)
+                || OrderStatusTransitions.COMPLETED.equals(status)
+                || OrderStatusTransitions.CANCELLED.equals(status)) {
+            return "closed";
+        }
+        java.time.LocalDate deliveryDate = order.getRequiredDeliveryDate();
+        if (deliveryDate == null) {
+            return "unset";
+        }
+        long daysLeft = java.time.temporal.ChronoUnit.DAYS.between(today, deliveryDate);
+        if (daysLeft < 0) {
+            return "overdue";
+        }
+        if (daysLeft == 0) {
+            return "today";
+        }
+        if (daysLeft <= 3) {
+            return "near";
+        }
+        return "normal";
     }
 
     /** 套归属校验：必须同租户 + 未软删 + 与 token 的加工单一致（三任一条不成立 ⇒ 404，fail-closed）。 */

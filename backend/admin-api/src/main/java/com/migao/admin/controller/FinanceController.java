@@ -6,12 +6,15 @@ import com.migao.admin.dto.*;
 import com.migao.admin.security.SecurityUser;
 import com.migao.admin.service.FinanceService;
 import com.migao.admin.security.RequirePermission;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
 
 /**
  * 财务对账控制器
@@ -36,6 +39,14 @@ public class FinanceController {
 
     /** 订单毛利（issue #7371 段 1）：只读算得出，不落派生列。 */
     private final com.migao.admin.service.OrderMarginService orderMarginService;
+
+    /** 导出频次闸（#10465）：字段注入不扩构造签名（控制器单测 / 切片上下文可能没有它）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.security.ExportRateLimiter exportRateLimiter;
+
+    /** 应收对账后批量确认收款（#10465）。字段注入不扩构造签名（既有控制器单测不受影响）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.ReconciliationConfirmService reconciliationConfirmService;
 
     // issue #5246 追加单：写面（登记收支流水）用方法级 finance:create 覆盖类级读码 ——
     // PermissionInterceptor 的解析顺序是**方法级优先、其次类级**，故 GET 三个读面仍吃 finance:view，
@@ -146,12 +157,60 @@ public class FinanceController {
             @RequestParam(defaultValue = "20") long size,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
-            @RequestParam(required = false) String keyword) {
-        log.info("查询应收对账: page={}, size={}, startDate={}, endDate={}, keyword={}", page, size, startDate, endDate, keyword);
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String creator,
+            @RequestParam(required = false) String paymentMethod) {
+        log.info("查询应收对账: page={}, size={}, startDate={}, endDate={}, keyword={}, creator={}, paymentMethod={}",
+                page, size, startDate, endDate, keyword, creator, paymentMethod);
         Long tenantId = TenantContext.getTenantId();
         PageResponse<ReceivableReconciliationResponse> result = financeService.getReconciliation(
-                page, size, startDate, endDate, keyword, tenantId);
+                page, size, startDate, endDate, keyword, creator, paymentMethod, tenantId);
         return ApiResponse.success(result);
+    }
+
+    /**
+     * 应收对账导出（#10465）：与列表同筛选（下单时间 / 关键词 / 制单人 / 收款方式），
+     * 全量导出、不分页；排除已取消 / 已作废；商品摘要一单一行。
+     *
+     * GET /api/admin/finance/reconciliation/export?startDate=&endDate=&keyword=&creator=&paymentMethod=
+     */
+    @AuditLog(action = "export", resourceType = "finance")
+    @GetMapping("/reconciliation/export")
+    public void exportReconciliation(
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String creator,
+            @RequestParam(required = false) String paymentMethod,
+            HttpServletResponse response) throws IOException {
+        Long tenantId = TenantContext.getTenantId();
+        log.info("导出应收对账: startDate={}, endDate={}, creator={}, paymentMethod={}, tenantId={}",
+                startDate, endDate, creator, paymentMethod, tenantId);
+        if (exportRateLimiter != null) {
+            exportRateLimiter.acquire(tenantId, "finance-reconciliation");
+        }
+        financeService.exportReconciliation(
+                startDate, endDate, keyword, creator, paymentMethod, tenantId, response);
+    }
+
+    /**
+     * 应收对账后批量确认收款（#10465）：对勾选的待付款订单逐单确认收款（沿用订单收款方式、
+     * 扣库存、登记收款流水；每单独立事务，失败单带原因返回）。权限走财务写码 finance:manage。
+     *
+     * POST /api/admin/finance/reconciliation/confirm-payments  body: { "orderIds": ["..."] }
+     */
+    @RequirePermission(value = "finance:manage", legacy = {"finance:create"})
+    @AuditLog(action = "batch_confirm_payment", resourceType = "finance")
+    @PostMapping("/reconciliation/confirm-payments")
+    public ApiResponse<ReconciliationConfirmResult> confirmReconciliationPayments(
+            @Valid @RequestBody ReconciliationConfirmRequest request) {
+        Long tenantId = TenantContext.getTenantId();
+        log.info("应收对账批量确认收款: count={}, tenantId={}",
+                request.getOrderIds() == null ? 0 : request.getOrderIds().size(), tenantId);
+        if (reconciliationConfirmService == null) {
+            throw new IllegalStateException("ReconciliationConfirmService 未装配");
+        }
+        return ApiResponse.success(reconciliationConfirmService.confirm(request.getOrderIds(), tenantId));
     }
 
     /** 从 SecurityContext 提取当前操作人信息 */

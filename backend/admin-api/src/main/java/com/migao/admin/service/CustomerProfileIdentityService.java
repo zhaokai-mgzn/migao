@@ -149,6 +149,30 @@ public class CustomerProfileIdentityService {
         log.info("订单信息已补进客户档案（补空不覆盖）: id={}, tenantId={}", profile.getId(), tenantId);
     }
 
+    /**
+     * 订单路径（#10465）：客户档案「默认收款方式」为空时，用本次建单的收款方式补上（补空不覆盖）。
+     * 只在默认值为空时补，备注也只在同一次「方法为空」的写入里落，避免方法已有人工值而备注被串改。
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public void fillOrderPayment(CustomerProfile profile, Long tenantId, String paymentMethod, String paymentMethodRemark) {
+        if (profile == null || !OrderPaymentMethod.isAllowed(paymentMethod)) {
+            return;
+        }
+        if (!blank(profile.getDefaultPaymentMethod())) {
+            return;
+        }
+        String method = trim(paymentMethod);
+        String remark = trim(paymentMethodRemark);
+        jdbcTemplate.update(
+                "UPDATE customer_profiles SET "
+                        + "default_payment_method = COALESCE(NULLIF(BTRIM(default_payment_method), ''), ?::text), "
+                        + "default_payment_method_remark = CASE WHEN NULLIF(BTRIM(default_payment_method), '') IS NULL "
+                        + "THEN ?::text ELSE default_payment_method_remark END "
+                        + "WHERE id = ? AND tenant_id = ?",
+                method, remark, profile.getId(), tenantId);
+        log.info("订单收款方式已补进客户档案（补空不覆盖）: id={}, tenantId={}", profile.getId(), tenantId);
+    }
+
     // ==================== 建档 ====================
 
     private CustomerProfile create(Long tenantId, String phone, String openid, ProfileSeed seed) {

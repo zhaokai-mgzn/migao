@@ -1,10 +1,13 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Plus, Search, RotateCcw, Wallet, ArrowDownCircle, ArrowUpCircle, TrendingUp } from 'lucide-react'
+import { Plus, Search, RotateCcw, Wallet, ArrowDownCircle, ArrowUpCircle, TrendingUp, Download } from 'lucide-react'
 import { financeApi } from '@/lib/api'
+import { toastRequestError } from '@/lib/api-error'
 import { usePermission } from '@/lib/permission'
+import { paymentMethodText } from '@/lib/payment-method'
 import { Button, DecimalInput, Input, Select, Pagination, Modal, Badge, PageCard, PageHeader, TableSkeleton } from '@/components/ui'
 import { useDecimalValidity } from '@/components/ui/DecimalInput'
 import type {
@@ -22,6 +25,7 @@ import {
 } from '@/types'
 import { cn } from '@/lib/utils'
 import DateTimeCell from '@/components/common/DateTimeCell'
+import StatementReconciliationPanel from '@/components/finance/StatementReconciliationPanel'
 import { money } from '@/lib/money'
 
 // 🔴 issue #6669 第 7 条：格式规则**不再在这里维护** —— 收敛到 `@/lib/money`（与计件工资页共用一处真值）。
@@ -56,12 +60,13 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   cancelled: '已取消',
 }
 
-type TabKey = 'transactions' | 'summary' | 'reconciliation'
+type TabKey = 'transactions' | 'summary' | 'reconciliation' | 'statement'
 
 const tabs: { key: TabKey; label: string }[] = [
   { key: 'transactions', label: '资金流水' },
   { key: 'summary', label: '收支汇总' },
   { key: 'reconciliation', label: '应收对账' },
+  { key: 'statement', label: '账单流水' },
 ]
 
 export default function FinancePage() {
@@ -82,7 +87,7 @@ export default function FinancePage() {
   const [txnLoading, setTxnLoading] = useState(false)
   const [txnTotal, setTxnTotal] = useState(0)
   const [txnPage, setTxnPage] = useState(1)
-  const [txnSize, setTxnSize] = useState(20)
+  const txnSize = LIST_PAGE_SIZE
   const [txnType, setTxnType] = useState<FinanceTransactionType | ''>('')
   const [txnMethod, setTxnMethod] = useState<FinancePaymentMethod | ''>('')
   const [txnKeyword, setTxnKeyword] = useState('')
@@ -101,16 +106,29 @@ export default function FinancePage() {
   const [txnError, setTxnError] = useState(false)
   const [recError, setRecError] = useState(false)
   const [recPage, setRecPage] = useState(1)
-  const [recSize, setRecSize] = useState(20)
+  const recSize = LIST_PAGE_SIZE
   const [recKeyword, setRecKeyword] = useState('')
-  const [recSearch, setRecSearch] = useState('')
+  const [recCreator, setRecCreator] = useState('')
+  const [recPaymentMethod, setRecPaymentMethod] = useState<FinancePaymentMethod | ''>('')
+  const [recSearch, setRecSearch] = useState({ keyword: '', creator: '', paymentMethod: '' })
   const [onlyDiff, setOnlyDiff] = useState(false)
+  // 对账后批量确认收款（#10465）：只允许勾选待付款单；选择随当前页 / 重新查询清空
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([])
+  const [batchConfirmOpen, setBatchConfirmOpen] = useState(false)
+  const [batchConfirming, setBatchConfirming] = useState(false)
+  const [batchFailures, setBatchFailures] = useState<
+    Array<{ orderId: string; orderNo?: string | null; reason: string }>
+  >([])
+  const [batchResultOpen, setBatchResultOpen] = useState(false)
+  const [exportingRecs, setExportingRecs] = useState(false)
 
   // issue #5983（链内同修的第 4 页）：列表页**写按钮随权限显隐** —— 与员工页同范式
   //（`canWrite = hasPermission('employee:create')`）。页面守卫是**读**码 `finance:view`，
   // 而「登记收支」的提交要 `finance:create` ⇒ 无码时不渲染该按钮（不再"白点一下"）。
   const { has: hasPermission } = usePermission()
   const canWrite = hasPermission('finance:create')
+  // 批量确认收款是财务写动作（finance:manage；finance 岗位默认持有）
+  const canConfirmPayments = hasPermission('finance:manage')
 
   // ===== 登记收支弹窗 =====
   const [createOpen, setCreateOpen] = useState(false)
@@ -172,9 +190,12 @@ export default function FinancePage() {
         size: recSize,
         startDate: appliedRange.startDate || undefined,
         endDate: appliedRange.endDate || undefined,
-        keyword: recSearch || undefined,
+        keyword: recSearch.keyword || undefined,
+        creator: recSearch.creator || undefined,
+        paymentMethod: recSearch.paymentMethod || undefined,
       })
       setRecs(res.data?.data?.items ?? [])
+      setSelectedOrderIds([])
       setRecTotal(res.data?.data?.total ?? 0)
       setRecError(false)
     } catch {
@@ -193,6 +214,7 @@ export default function FinancePage() {
     setAppliedRange({ startDate, endDate })
     setTxnPage(1)
     setRecPage(1)
+    setSelectedOrderIds([])
   }
 
   const resetRange = () => {
@@ -202,6 +224,7 @@ export default function FinancePage() {
     setAppliedRange({ ...CURRENT_PERIOD })
     setTxnPage(1)
     setRecPage(1)
+    setSelectedOrderIds([])
   }
 
   const handleTxnSearch = () => {
@@ -211,7 +234,63 @@ export default function FinancePage() {
 
   const handleRecSearch = () => {
     setRecPage(1)
-    setRecSearch(recKeyword)
+    setRecSearch({ keyword: recKeyword.trim(), creator: recCreator.trim(), paymentMethod: recPaymentMethod })
+    setSelectedOrderIds([])
+  }
+
+  // 导出当前已生效筛选（点过查询后的条件；仅看异常不作用于导出）
+  const handleExportRecs = async () => {
+    const toastId = toast.loading('正在导出，请稍候...')
+    setExportingRecs(true)
+    try {
+      const res = await financeApi.exportReconciliation({
+        startDate: appliedRange.startDate || undefined,
+        endDate: appliedRange.endDate || undefined,
+        keyword: recSearch.keyword || undefined,
+        creator: recSearch.creator || undefined,
+        paymentMethod: recSearch.paymentMethod || undefined,
+      })
+      const blob = res.data instanceof Blob ? res.data : new Blob([res.data as BlobPart])
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `订单对账_${appliedRange.startDate || '不限'}_${appliedRange.endDate || '不限'}.xlsx`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.URL.revokeObjectURL(url)
+      toast.success('导出成功', { id: toastId })
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || '导出失败'
+      toast.error(`导出失败：${msg}`, { id: toastId })
+    } finally {
+      setExportingRecs(false)
+    }
+  }
+
+  const handleBatchConfirmPayments = async () => {
+    if (selectedOrderIds.length === 0) return
+    setBatchConfirming(true)
+    try {
+      const res = await financeApi.confirmReconciliationPayments(selectedOrderIds)
+      const result = res.data?.data
+      setBatchConfirmOpen(false)
+      setSelectedOrderIds([])
+      if (result && result.failedCount > 0) {
+        setBatchFailures(result.failures ?? [])
+        setBatchResultOpen(true)
+        if (result.successCount > 0) {
+          toast.success(`已确认收款 ${result.successCount} 张；${result.failedCount} 张失败`)
+        }
+      } else {
+        toast.success(`已确认收款 ${result?.successCount ?? selectedOrderIds.length} 张订单`)
+      }
+      await loadRecs()
+    } catch (err) {
+      toastRequestError(err, '批量确认收款失败')
+    } finally {
+      setBatchConfirming(false)
+    }
   }
 
   /** 金额格（涉钱）是否合法：`DecimalInput` 不回调非法值 ⇒ 提交必须一起禁用（否则提交的是上一个有效值） */
@@ -257,9 +336,21 @@ export default function FinancePage() {
       : r.difference > 0 ? '少收' : '多收'
 
   const visibleRecs = onlyDiff ? recs.filter((r) => r.difference !== 0) : recs
+  const pendingVisibleRecs = visibleRecs.filter((r) => r.status === 'pending')
+  const allPendingSelected =
+    pendingVisibleRecs.length > 0 && pendingVisibleRecs.every((r) => selectedOrderIds.includes(r.orderId))
+  const selectedOrders = recs.filter((r) => selectedOrderIds.includes(r.orderId))
+  const toggleAllPending = () => {
+    setSelectedOrderIds(allPendingSelected ? [] : pendingVisibleRecs.map((r) => r.orderId))
+  }
+  const toggleOrder = (orderId: string) => {
+    setSelectedOrderIds((prev) =>
+      prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId],
+    )
+  }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-6 py-3">
+    <div className="space-y-4 p-6">
       {/* 页面标题 */}
       <div className="shrink-0">
         <PageHeader
@@ -352,7 +443,7 @@ export default function FinancePage() {
       </PageCard>
 
       {/* Tab 栏 + 内容卡片（与订单/知识库页同构） */}
-      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard padded={false} className="flex flex-col overflow-hidden">
       <div className="flex shrink-0 items-center gap-0 overflow-x-auto border-b border-neutral-200">
         {tabs.map((t) => (
           <button
@@ -376,7 +467,7 @@ export default function FinancePage() {
 
       {/* ===== 资金流水 ===== */}
       {tab === 'transactions' && (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex flex-col">
           <div className="flex shrink-0 flex-wrap items-end gap-3 border-b border-neutral-100 p-4">
             <div className="min-w-[140px]">
               <Select
@@ -432,21 +523,21 @@ export default function FinancePage() {
           {txnLoading && txns.length === 0 ? (
             <TableSkeleton rows={txnSize} columns={9} />
           ) : (
-          <div data-testid="finance-transactions-scroll" className="min-h-0 flex-1 overflow-auto">
+          <div data-testid="finance-transactions-scroll" className="overflow-x-auto">
             <table className="w-full">
-              <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">流水号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">类型</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">金额</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">支付方式</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">关联订单</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">状态</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">操作人</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">交易时间</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">备注</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">流水号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">类型</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">金额</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">支付方式</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">关联订单</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作人</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">交易时间</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">备注</th>
+                </tr></thead>
+              
               <tbody className="divide-y divide-neutral-100">
                 {txns.length === 0 ? (
                   /* issue #8040：筛选下为空 / 真还没有流水分开说 —— 后者说清流水从哪来 */
@@ -495,25 +586,24 @@ export default function FinancePage() {
             total={txnTotal}
             totalReliable={!txnError}
             onChange={setTxnPage}
-            onPageSizeChange={(size) => { setTxnSize(size); setTxnPage(1) }}
           />
         </div>
       )}
 
       {/* ===== 收支汇总 ===== */}
       {tab === 'summary' && (
-        <div data-testid="finance-summary-scroll" className="min-h-0 flex-1 overflow-auto border-neutral-200 p-6">
+        <div data-testid="finance-summary-scroll" className="overflow-x-auto border-neutral-200 p-6">
           <h3 className="text-sm font-semibold text-neutral-900 mb-3">按支付方式</h3>
           <div className="overflow-x-auto mb-6">
             <table className="w-full">
-              <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">支付方式</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">收入</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">退款</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">净额</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">支付方式</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">收入</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">退款</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">净额</th>
+                </tr></thead>
+              
               <tbody className="divide-y divide-neutral-100">
                 {(summary?.byPaymentMethod ?? []).length === 0 ? (
                   /* issue #8040：说清「为什么是空的」—— 有收付才有这张汇总表；
@@ -540,14 +630,14 @@ export default function FinancePage() {
           <h3 className="text-sm font-semibold text-neutral-900 mb-3">按日趋势</h3>
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">日期</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">收入</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">退款</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">净额</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">日期</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">收入</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">退款</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">净额</th>
+                </tr></thead>
+              
               <tbody className="divide-y divide-neutral-100">
                 {(summary?.dailyTrend ?? []).length === 0 ? (
                   /* issue #8040：与「按支付方式」分开说 —— 这张表是按日汇总；
@@ -575,7 +665,7 @@ export default function FinancePage() {
 
       {/* ===== 应收对账 ===== */}
       {tab === 'reconciliation' && (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex flex-col">
           <div className="flex shrink-0 flex-wrap items-end gap-3 border-b border-neutral-100 p-4">
             <div className="min-w-[220px]">
               <Input
@@ -586,16 +676,59 @@ export default function FinancePage() {
                 onKeyDown={(e) => e.key === 'Enter' && handleRecSearch()}
               />
             </div>
-            <Button variant="secondary" onClick={handleRecSearch}>查询</Button>
-            <label className="flex items-center gap-2 ml-auto text-sm text-neutral-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={onlyDiff}
-                onChange={(e) => setOnlyDiff(e.target.checked)}
-                className="w-4 h-4 rounded border-neutral-300 text-primary-600"
+            <div className="min-w-[140px]">
+              <Input
+                label="制单人"
+                placeholder="制单人姓名"
+                value={recCreator}
+                onChange={(e) => setRecCreator(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleRecSearch()}
               />
-              仅看异常（差额 ≠ 0）
-            </label>
+            </div>
+            <div className="min-w-[140px]">
+              <Select
+                label="收款方式"
+                value={recPaymentMethod}
+                onChange={(e) => setRecPaymentMethod(e.target.value as FinancePaymentMethod | '')}
+                options={[
+                  { value: '', label: '全部' },
+                  ...Object.entries(FinancePaymentMethodLabels).map(([value, label]) => ({ value, label })),
+                ]}
+              />
+            </div>
+            <Button variant="secondary" onClick={handleRecSearch}>查询</Button>
+            <div className="ml-auto flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-sm text-neutral-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={onlyDiff}
+                  onChange={(e) => {
+                    setOnlyDiff(e.target.checked)
+                    setSelectedOrderIds([])
+                  }}
+                  className="w-4 h-4 rounded border-neutral-300 text-primary-600"
+                />
+                仅看异常（差额 ≠ 0）
+              </label>
+              <Button
+                variant="secondary"
+                onClick={handleExportRecs}
+                loading={exportingRecs}
+                data-testid="finance-reconciliation-export"
+              >
+                <Download className="w-4 h-4 mr-1" />
+                导出 Excel
+              </Button>
+              {canConfirmPayments && (
+                <Button
+                  onClick={() => setBatchConfirmOpen(true)}
+                  disabled={selectedOrderIds.length === 0}
+                  data-testid="finance-reconciliation-confirm"
+                >
+                  批量确认收款{selectedOrderIds.length > 0 ? `（${selectedOrderIds.length}）` : ''}
+                </Button>
+              )}
+            </div>
           </div>
 
           {recError && (
@@ -610,29 +743,43 @@ export default function FinancePage() {
             </div>
           )}
 
-          {/* issue #8056：与资金流水同一口径（本页两张列表同一读面节奏），与本表 9 列对齐。 */}
+          {/* issue #8056：与资金流水同一口径（本页两张列表同一读面节奏），与本表 12 列对齐。 */}
           {recLoading && recs.length === 0 ? (
-            <TableSkeleton rows={recSize} columns={9} />
+            <TableSkeleton rows={recSize} columns={12} />
           ) : (
-          <div data-testid="finance-reconciliation-scroll" className="min-h-0 flex-1 overflow-auto">
+          <div data-testid="finance-reconciliation-scroll" className="overflow-x-auto">
             <table className="w-full">
-              <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">订单号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">客户</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">状态</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">应收</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">实收</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">已退</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">差额</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">对账</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">下单时间</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-8">
+                    {canConfirmPayments && (
+                      <input
+                        type="checkbox"
+                        aria-label="全选当前页待付款订单"
+                        checked={allPendingSelected}
+                        disabled={pendingVisibleRecs.length === 0}
+                        onChange={toggleAllPending}
+                        className="w-4 h-4 rounded border-neutral-300 text-primary-600"
+                      />
+                    )}
+                  </th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">订单号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">制单人</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">客户</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">收款方式</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">应收</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">实收</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">已退</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">差额</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">对账</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">下单时间</th>
+                </tr></thead>
+              
               <tbody className="divide-y divide-neutral-100">
                 {visibleRecs.length === 0 ? (
                   /* issue #8040：勾了「仅看异常」时的空 ≠ 真没有可对账的订单，两句话分开说 */
-                  <tr><td colSpan={9} className="px-4 py-12 text-center text-neutral-400">
+                  <tr><td colSpan={12} className="px-4 py-12 text-center text-neutral-400">
                     {recError
                       ? '对账数据没读到 —— 见上方失败提示'
                       : onlyDiff
@@ -642,8 +789,21 @@ export default function FinancePage() {
                 ) : (
                   visibleRecs.map((r) => (
                     <tr key={r.orderId} className="hover:bg-neutral-50/50 transition-colors">
+                      <td className="px-3 py-1">
+                        {canConfirmPayments && r.status === 'pending' ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`选择订单 ${r.orderNo}`}
+                            checked={selectedOrderIds.includes(r.orderId)}
+                            onChange={() => toggleOrder(r.orderId)}
+                            className="w-4 h-4 rounded border-neutral-300 text-primary-600"
+                          />
+                        ) : null}
+                      </td>
                       <td className="whitespace-nowrap px-4 py-1"><span className="font-mono text-sm text-neutral-900">{r.orderNo}</span></td>
+                      <td className="whitespace-nowrap px-4 py-1 text-sm text-neutral-700">{r.createdByName || '—'}</td>
                       <td className="whitespace-nowrap px-4 py-1 text-sm text-neutral-700">{r.customerName || '-'}</td>
+                      <td className="whitespace-nowrap px-4 py-1 text-sm text-neutral-700">{paymentMethodText(r.paymentMethod, r.paymentMethodRemark) ?? '未指定'}</td>
                       <td className="px-4 py-1">
                         <Badge variant="default">{ORDER_STATUS_LABELS[r.status] || r.status}</Badge>
                       </td>
@@ -669,9 +829,13 @@ export default function FinancePage() {
             pageSize={recSize}
             total={recTotal}
             totalReliable={!recError}
-            onChange={setRecPage}
-            onPageSizeChange={(size) => { setRecSize(size); setRecPage(1) }}
+            onChange={(p) => { setRecPage(p); setSelectedOrderIds([]) }}
           />
+        </div>
+      )}
+      {tab === 'statement' && (
+        <div className="overflow-x-auto p-4">
+          <StatementReconciliationPanel />
         </div>
       )}
       </PageCard>
@@ -759,6 +923,60 @@ export default function FinancePage() {
               className="w-full px-3 py-2 rounded border border-neutral-300 bg-white text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 resize-none"
             />
           </div>
+        </div>
+      </Modal>
+
+      {/* 对账后批量确认收款（#10465）：逐单确认、失败单列出原因 */}
+      <Modal
+        open={batchConfirmOpen}
+        onClose={() => !batchConfirming && setBatchConfirmOpen(false)}
+        title="批量确认收款"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setBatchConfirmOpen(false)} disabled={batchConfirming}>
+              取消
+            </Button>
+            <Button onClick={handleBatchConfirmPayments} loading={batchConfirming}>
+              确认收款（{selectedOrderIds.length} 单）
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <p className="text-neutral-800">
+            将把选中的 <strong>{selectedOrderIds.length}</strong> 张待付款订单标记为已收款。
+          </p>
+          <ul className="max-h-40 overflow-auto rounded border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-mono text-neutral-700 space-y-0.5">
+            {selectedOrders.map((o) => (
+              <li key={o.orderId}>
+                {o.orderNo} · {paymentMethodText(o.paymentMethod, o.paymentMethodRemark) ?? '收款方式未指定'}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-neutral-500">
+            每张订单沿用订单上的收款方式（未填写的保持未指定）；成功后生成收款流水、扣减库存并锁定收款方式。
+            库存不足或状态已变化的订单会单独失败，不影响其它订单。
+          </p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={batchResultOpen}
+        onClose={() => setBatchResultOpen(false)}
+        title="批量确认收款结果"
+        footer={
+          <Button variant="secondary" onClick={() => setBatchResultOpen(false)}>知道了</Button>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <p className="text-neutral-800">以下 {batchFailures.length} 张订单未能确认收款：</p>
+          <ul className="max-h-64 overflow-auto rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 space-y-1">
+            {batchFailures.map((f) => (
+              <li key={f.orderId}>
+                {f.orderNo || f.orderId}：{f.reason}
+              </li>
+            ))}
+          </ul>
         </div>
       </Modal>
     </div>

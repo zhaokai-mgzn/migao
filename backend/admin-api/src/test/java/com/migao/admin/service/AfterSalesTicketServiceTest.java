@@ -1164,12 +1164,12 @@ class AfterSalesTicketServiceTest {
         // when
         afterSalesTicketService.createTicket(buildCreateRequest("refund", null), 20L, "test-user");
 
-        // then：生成号必须是 AS-yyyyMMdd-0001（本租户无历史从 1 起）；
+        // then：生成号必须是 AS-yyMMdd-001（本租户无历史从 1 起）；
         // DB 层 (tenant_id, ticket_no) 复合唯一保证与老租户同名号互不冲突
         assertThat(insertedTicketNo[0]).isNotNull();
-        java.util.regex.Pattern p = java.util.regex.Pattern.compile("^AS-\\d{8}-0001$");
+        java.util.regex.Pattern p = java.util.regex.Pattern.compile("^AS-\\d{6}-001$");
         assertThat(p.matcher(insertedTicketNo[0]).matches())
-                .as("新租户首单应为 AS-<date>-0001，实际=" + insertedTicketNo[0])
+                .as("新租户首单应为 AS-yyMMdd-001，实际=" + insertedTicketNo[0])
                 .isTrue();
     }
 

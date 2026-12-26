@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search } from 'lucide-react'
+import { LifeBuoy, Search } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
+import { useChatStore } from '@/store/chat'
 import { cn } from '@/lib/utils'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { menuGroups, standaloneHeadItems, standaloneTopItems, standaloneItems } from '@/config/menu'
 import { resolveMenuIcon } from '@/config/menu-icons'
 import {
@@ -18,6 +20,20 @@ import {
 interface CommandPaletteProps {
   open: boolean
   onClose: () => void
+}
+
+/**
+ * 固定帮助入口（issue #10564 / F23）：**不是菜单数据**（不进 RBAC / 菜单三源），
+ * 打开既有「生意管家」助手（不新建帮助页/路由）；不受菜单权限过滤。
+ */
+const HELP_ITEM: FlatMenuItem = {
+  key: 'help',
+  name: '使用帮助',
+  icon: 'LifeBuoy',
+  path: '',
+  keywords: ['help', 'bangzhu', 'shiyong', 'zhinan', '帮助', '使用帮助', '使用指引'],
+  groupKey: '',
+  groupName: '',
 }
 
 /**
@@ -35,6 +51,10 @@ interface CommandPaletteProps {
  *   · **只列当前用户有权访问的项**（复用侧边栏同一套过滤纯函数）—— 搜索不是绕过权限的口子；
  *   · 空查询时**列出全部可访问项**（不是空白页）：移动端抽屉收起时它就是一份完整菜单索引；
  *   · 键盘：↑/↓ 选择、Enter 跳转、Esc 关闭；点击遮罩关闭。
+ *   · F23（issue #10564）：末尾固定挂「使用帮助」—— 打开既有生意管家助手，不是新路由；
+ *   · F26（issue #10564）：打开时焦点进输入框、Tab 焦点陷阱、关闭后返回 trigger；
+ *     键盘处理挂在**对话框层**（焦点落进结果项也生效）；combobox/listbox +
+ *     `aria-activedescendant` 暴露当前高亮、无结果用 `role=status` 公告；遮罩是 button。
  *
  * ## 边界（如实登记）
  *
@@ -47,6 +67,8 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
   const [highlight, setHighlight] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const listboxId = useId()
 
   const items = useMemo<FlatMenuItem[]>(() => {
     // 🔴 2026-10-17（issue #7087）：`briefingToggle` 随「每日简报」菜单项撤掉 ⇒ 本面板不再拉简报配置
@@ -60,32 +82,38 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     )
   }, [user?.permissions, user?.roles])
 
-  // 空查询 = 全量索引（移动端就是靠这个当菜单用）
-  const results = useMemo(
-    () => (query.trim() ? searchMenu(items, query) : items),
-    [items, query],
-  )
+  // 空查询 = 全量索引 + 固定帮助入口（移动端就是靠这个当菜单用）
+  // 查询非空时帮助入口也过同一把检索尺（搜不到就不出现）
+  const results = useMemo(() => {
+    if (!query.trim()) return [...items, HELP_ITEM]
+    return [...searchMenu(items, query), ...searchMenu([HELP_ITEM], query)]
+  }, [items, query])
 
   // 查询变化 ⇒ 高亮归零（否则会停在越界/错位的下标上）
   useEffect(() => {
     setHighlight(0)
   }, [query])
 
-  // 打开时聚焦输入框、清空上次查询
+  // 打开时清空上次查询；焦点由 useFocusTrap 收到输入框（F26）
   useEffect(() => {
     if (!open) return
     setQuery('')
     setHighlight(0)
-    // 打开后立刻聚焦（jsdom 下 autoFocus 不总生效，显式调一次；失败也不影响功能）
-    const t = setTimeout(() => inputRef.current?.focus(), 0)
-    return () => clearTimeout(t)
   }, [open])
+
+  // F26：初始焦点 / Tab 焦点陷阱 / 关闭后焦点返回 trigger
+  useFocusTrap(dialogRef, open, { initialFocusRef: inputRef })
 
   if (!open) return null
 
-  const go = (path: string) => {
+  const activate = (item: FlatMenuItem) => {
     onClose()
-    router.push(path)
+    if (item.key === HELP_ITEM.key) {
+      // F23：打开既有「生意管家」助手（不新建帮助页/路由）
+      useChatStore.getState().openAssistant()
+      return
+    }
+    router.push(item.path)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -98,18 +126,33 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
     } else if (e.key === 'Enter') {
       e.preventDefault()
       const target = results[highlight]
-      if (target) go(target.path)
+      if (target) activate(target)
     } else if (e.key === 'Escape') {
       e.preventDefault()
       onClose()
     }
   }
 
+  const activeItem = results[highlight]
+  const activeOptionId = activeItem ? `${listboxId}-${activeItem.key}` : undefined
+
   return (
-    <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label="搜索菜单">
-      {/* 遮罩 */}
-      <div
+    <div
+      ref={dialogRef}
+      data-testid="command-palette-dialog"
+      className="fixed inset-0 z-[60]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="搜索菜单"
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+    >
+      {/* 遮罩（可点击的 button，不是裸 div onClick；tabIndex=-1 不占 Tab 顺序） */}
+      <button
+        type="button"
         data-testid="command-palette-mask"
+        aria-label="关闭搜索菜单"
+        tabIndex={-1}
         className="absolute inset-0 bg-black/45"
         onClick={onClose}
       />
@@ -120,48 +163,72 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
       >
         {/* 输入区 */}
         <div className="flex items-center gap-2 border-b border-neutral-200 px-4 py-3">
-          <Search className="h-4 w-4 flex-shrink-0 text-neutral-400" />
+          <Search className="h-4 w-4 flex-shrink-0 text-neutral-400" aria-hidden="true" />
           <input
             ref={inputRef}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={listboxId}
+            aria-activedescendant={activeOptionId}
+            aria-autocomplete="list"
             aria-label="搜索菜单"
             data-testid="command-palette-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={handleKeyDown}
             placeholder="搜索菜单 / 功能…"
-            className="flex-1 bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-400"
+            className="flex-1 rounded bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/15"
           />
-          <kbd className="rounded border border-neutral-200 px-1.5 py-0.5 text-[10px] text-neutral-400">ESC</kbd>
+          <kbd className="rounded border border-neutral-200 px-1.5 py-0.5 text-[10px] text-neutral-600">ESC</kbd>
         </div>
 
         {/* 结果区 */}
-        <ul className="max-h-80 overflow-y-auto py-1">
+        <ul
+          id={listboxId}
+          role="listbox"
+          aria-label="菜单结果"
+          className="max-h-80 overflow-y-auto py-1"
+        >
           {results.map((item, i) => {
-            const Icon = resolveMenuIcon(item.icon)
+            const Icon = item.key === HELP_ITEM.key ? LifeBuoy : resolveMenuIcon(item.icon)
             const active = i === highlight
             return (
-              <li key={item.key}>
+              <li key={item.key} role="presentation">
                 <button
                   type="button"
+                  id={`${listboxId}-${item.key}`}
+                  role="option"
+                  aria-selected={active}
                   data-testid={`command-palette-item-${item.key}`}
                   onMouseEnter={() => setHighlight(i)}
-                  onClick={() => go(item.path)}
+                  onClick={() => activate(item)}
                   className={cn(
                     'flex w-full items-center gap-3 px-4 py-2 text-left text-sm transition-colors',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500/40',
                     active ? 'bg-primary-50 text-primary-700' : 'text-neutral-700 hover:bg-neutral-50',
                   )}
                 >
-                  <Icon className="h-4 w-4 flex-shrink-0 text-neutral-400" />
+                  <Icon className="h-4 w-4 flex-shrink-0 text-neutral-400" aria-hidden="true" />
                   <span className="flex-1 truncate">{item.name}</span>
                   {item.groupName && (
-                    <span className="flex-shrink-0 text-xs text-neutral-400">{item.groupName}</span>
+                    <span
+                      className={cn(
+                        'flex-shrink-0 text-xs',
+                        active ? 'text-primary-700' : 'text-neutral-600',
+                      )}
+                    >
+                      {item.groupName}
+                    </span>
                   )}
                 </button>
               </li>
             )
           })}
           {results.length === 0 && (
-            <li className="px-4 py-6 text-center text-sm text-neutral-400">
+            <li
+              role="status"
+              aria-live="polite"
+              className="px-4 py-6 text-center text-sm text-neutral-600"
+            >
               没有匹配的菜单
             </li>
           )}

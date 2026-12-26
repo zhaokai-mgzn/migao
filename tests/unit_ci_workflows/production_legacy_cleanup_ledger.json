@@ -1,0 +1,115 @@
+{
+  "issue": 10212,
+  "checked_at": "2026-12-24",
+  "restart_condition": {
+    "p2b_merged_at": "2026-12-19T19:33:19Z",
+    "p2b_in_release": true,
+    "production_read_dependencies_remaining": true,
+    "verdict": "not_ready_to_drop",
+    "evidence": [
+      "ProductionOrderSnapshotBuilder 仍直接读 processing_items.craft_hint 写快照 craftHint",
+      "RemnantService 仍直接读 production_route_rules",
+      "ProductionRoutingCommandService 更新路线时仍读 production_route_templates.mainline JSONB",
+      "ProductionOperationCommandService / ProductionOperationDefinitionService 仍经旧矩阵 production_operation_positions 做校验与镜像",
+      "ProductionSeedTemplateService 仍写入旧矩阵 / 旧 JSONB / 旧规则表"
+    ]
+  },
+  "objects": {
+    "table:production_operation_positions": {
+      "kind": "table",
+      "name": "production_operation_positions",
+      "status": "retained",
+      "consumers": [
+        "backend/admin-api/src/main/java/com/migao/admin/entity/ProductionOperationPosition.java",
+        "backend/admin-api/src/main/java/com/migao/admin/mapper/ProductionOperationPositionMapper.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationCommandService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationPositionCommandService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationQueryService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRoutingReadService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionSeedTemplateService.java"
+      ],
+      "reason": "P1b 后仍作为执行兼容镜像 / 旧读 fallback 被写面、删除护栏、种子与直构造单测消费；清表前必须把这些消费迁到 production_operation_definitions。"
+    },
+    "table:production_route_rules": {
+      "kind": "table",
+      "name": "production_route_rules",
+      "status": "retained",
+      "consumers": [
+        "backend/admin-api/src/main/java/com/migao/admin/entity/ProductionRouteRule.java",
+        "backend/admin-api/src/main/java/com/migao/admin/mapper/ProductionRouteRuleMapper.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProcessingFeeCalculator.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationCommandService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationQueryService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRoutingCommandService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRoutingReadService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionSeedTemplateService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/RemnantService.java"
+      ],
+      "reason": "P2a 后仍作为写面兼容镜像与多个服务的读取/同步源；其中 RemnantService 的 requiredItems 仍是直接读，尚未切到条件投影。"
+    },
+    "column:processing_items.craft_hint": {
+      "kind": "column",
+      "table": "processing_items",
+      "name": "craft_hint",
+      "status": "retained",
+      "consumers": [
+        "backend/admin-api/src/main/java/com/migao/admin/entity/ProcessingItem.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProcessingItemService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProcessingOrderSnapshotBuilder.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteTemplateLinksService.java"
+      ],
+      "reason": "P2b 的真值源是 craft_id，但快照构建仍直接读旧 craft_hint 列，写面也仍以该列做 name→id 解析与迁移补回填；删列前必须切 craft_id 并保留 API craftHint 的派生读。"
+    },
+    "column:production_route_templates.mainline": {
+      "kind": "column",
+      "table": "production_route_templates",
+      "name": "mainline",
+      "status": "retained",
+      "consumers": [
+        "backend/admin-api/src/main/java/com/migao/admin/entity/ProductionRouteTemplate.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProcessingRouteResolver.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationQueryService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteTemplateLinksService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRoutingCommandService.java"
+      ],
+      "reason": "P2b 的子表已是真值源，但写面仍把 JSONB 当镜像写、updateRouting/findRouting 仍从旧列取上一版主线；删列前须让子表成为唯一读写路径。"
+    },
+    "column:production_route_templates.positions": {
+      "kind": "column",
+      "table": "production_route_templates",
+      "name": "positions",
+      "status": "retained",
+      "consumers": [
+        "backend/admin-api/src/main/java/com/migao/admin/entity/ProductionRouteTemplate.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProcessingRouteResolver.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationQueryService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteTemplateLinksService.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRoutingCommandService.java"
+      ],
+      "reason": "与 mainline 同：子表 production_route_template_positions 已是真值源，但旧 JSONB 列仍被写面/种子/快照回读。"
+    },
+    "table:production_routings": {
+      "kind": "table",
+      "name": "production_routings",
+      "status": "retained",
+      "consumers": [
+        "backend/admin-api/src/main/java/com/migao/admin/entity/ProductionRouting.java",
+        "backend/admin-api/src/main/java/com/migao/admin/mapper/ProductionRoutingMapper.java"
+      ],
+      "reason": "运行面已无业务调用点，但仍保留实体 / Mapper 载体与旧种子；按 issue #10212「按无消费者证据单独清理」处理，删表前需同时清理载体、bootstrap 种子与历史守卫。"
+    },
+    "table:production_route_signals": {
+      "kind": "table",
+      "name": "production_route_signals",
+      "status": "retained",
+      "consumers": [
+        "backend/admin-api/src/main/java/com/migao/admin/entity/ProductionRouteSignal.java",
+        "backend/admin-api/src/main/java/com/migao/admin/mapper/ProductionRouteSignalMapper.java",
+        "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationQueryService.java"
+      ],
+      "reason": "仍有真实消费者：ProcessingRouteResolver / ProcessingOrderService 对「部位与工艺两维都缺」的存量单读它兜底，另有 GET /route-signals 只读面；不满足无消费者证据，本轮不得删。"
+    }
+  }
+}

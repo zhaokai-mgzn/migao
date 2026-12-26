@@ -106,6 +106,11 @@
       "reason": "issue #9025：闸 = NotificationMapper#insertIfDedupeAbsent（INSERT … ON CONFLICT (tenant_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING）。本写入点**没有属于它的写端点**：① `POST /api/admin/notifications` 走的是两参 `createNotification(tenantId, request)`（**不带 dedupeKey**，根本不进本闸 —— 该端点写了也无从触发它）；② 带 dedupeKey 的两条路径 = `triggerByEvent`（由**业务端点**间接触发：入库过账 / 售后状态变更 / 订单状态变更 / 建单 / 返工建单）与 `ScheduledTaskService#deliver` 里的 `createNotification(…dedupeKey)`（deliver 是 **private**、只有定时扫描调用 ⇒ 无端点）。③ 这些业务端点对通知一律**旁路容错**（`notifyXxx` 内 `catch (Exception) { log.warn }`）⇒ 唯一冲突在 HTTP 回执上**不可观测**（catch 之后端点照样 2xx）；真正可观测的伤害是 PG 把**外层业务事务**打成 aborted （后续语句/提交失败 ⇒ 改状态/过账一起回滚）—— 这一面已由真库判据在**事务边界**上钉住，并带注入式红证：criterion = backend/admin-api/src/test/java/com/migao/admin/service/NotificationDedupeRaceRealDbTest.java::concurrentTriggerByEventInsertsExactlyOneNotification；红证 = 同文件 ::naiveInsertInjectionReproducesTheAbortedBusinessTransaction（朴素 insert 注入 ⇒ 败方业务探针消失 = 真实回滚）。端点级（真 MockMvc + 真业务服务 + 真 PG）赛道属独立包：承载体端点要先建整套夹具面（入库过账 = 库存/批次/台账/单证全套；售后状态 = 工单/订单/时间线/退款链），体量超本单，且与「通知去重」这条语义正交（本单只改写入形态）。",
       "restart_condition": "选定承载体端点后补端点级真库赛道（两条候选建议：① `POST /api/admin/inbound-orders/{id}/post` —— 同一单据并发两次过账 ⇒ 一方 2xx / 一方具名 409、站内信恰 1 行、过账业务写不回滚；② 售后状态两连改 ⇒ 两次均 2xx、工单终态 = 第二次、站内信恰 1 行），criterion 必须含 MockMvc 且能注入朴素 insert 打成 5xx/回滚，届时把本条从 deferred 移入 sites。",
       "case_ids": "ST-014"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/RawMaterialScrapService.java::scrapMapper": {
+      "table": "raw_material_scraps",
+      "reason": "issue #10469：报废原料在订单终止（取消/作废）内部按批次净消耗幂等登记，不是独立 HTTP 写端点；对外回执由订单取消/作废端点及其既有幂等判据承担，本写入点只做 ON CONFLICT DO NOTHING 防重复行（0 行=已登记）。",
+      "restart_condition": "若新增直接 HTTP 报废原料写端点（或改变订单终止的回执语义），同步补端点级判据（HTTP 状态 + 回执体 + 并发只落一条）并从 deferred 移入 sites。"
     }
   }
 }

@@ -22,7 +22,7 @@ public class InboundBatchView {
     @JsonSerialize(using = ToStringSerializer.class)
     private Long id;
 
-    /** 批次号 PC-yyyyMMdd-NNNN */
+    /** 批次号 PC-yyMMdd-NNN */
     private String batchNo;
 
     private String productId;

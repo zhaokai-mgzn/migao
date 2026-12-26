@@ -12,6 +12,7 @@
 
 import { createApi, SESSION_EXPIRED } from './api.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
+import { escapeHtml } from '../../shared/worker/shipment.mjs'
 import { outboundOrderIdFromSearch, renderFinishedCurtains, renderOutboundOrderDetail, renderReadyOrders, renderShipLabel, shipLabelLengthMm, shipLabelPageRule, syncFirstPageRule } from './shipment.mjs'
 
 /** 登录页（同源静态页；本页未登录时的出口）。 */
@@ -27,16 +28,10 @@ const PRINT_CAPTURE_CLASS = 'wh5-printing'
  *  否则抓屏抓到的是已经恢复成「列表 + 纸面」的画面。 */
 const PRINT_CAPTURE_RESTORE_MS = 1200
 
-/** HTML 转义（与 `render.mjs` / `shipment.mjs` 同口径）。 */
-function esc(value) {
-  return String((value != null ? value : '')).replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-}
-
 /** 页头「当前工人」（**服务端**来源；发货留痕记的是 session 里的人，屏上必须看得见）。 */
 function pageHeader(worker) {
-  const name = esc((_v1 => _v1 != null ? _v1 : '')((_v1 => _v1 != null ? _v1 : (worker == null ? void 0 : worker.worker_name))((worker == null ? void 0 : worker.workerName))))
-  const no = esc((_v2 => _v2 != null ? _v2 : '')((_v2 => _v2 != null ? _v2 : (worker == null ? void 0 : worker.worker_no))((worker == null ? void 0 : worker.workerNo))))
+  const name = escapeHtml((_v1 => _v1 != null ? _v1 : '')((_v1 => _v1 != null ? _v1 : (worker == null ? void 0 : worker.worker_name))((worker == null ? void 0 : worker.workerName))))
+  const no = escapeHtml((_v2 => _v2 != null ? _v2 : '')((_v2 => _v2 != null ? _v2 : (worker == null ? void 0 : worker.worker_no))((worker == null ? void 0 : worker.workerNo))))
   if (!name) return ''
   return `<header class="wh5-header">
     <span class="wh5-worker" id="wh5-current-worker">当前工人：${name}${no ? `（工号 ${no}）` : ''}</span>
@@ -56,7 +51,7 @@ function loginFallback() {
 /** 成品出库单（整套出库单）预览层（含唯一的打印入口）。 */
 function labelSheet(order, errorText = '', busy = false) {
   const error = errorText
-    ? `<p class="wh5-error" id="wh5-label-error">${esc(errorText)}</p>`
+    ? `<p class="wh5-error" id="wh5-label-error">${escapeHtml(errorText)}</p>`
     : ''
   return `<section class="wh5-label-sheet" id="wh5-ship-label-sheet" role="dialog" aria-modal="true"
       aria-label="成品出库单预览">
@@ -114,7 +109,7 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
   const drawReady = () => {
     const open = labelOrderId == null ? null : orders.find((o) => (o == null ? void 0 : o.order_id) === labelOrderId)
     const preview = open ? labelSheet(open, labelError, completeBusy) : ''
-    const notice = pageNotice ? `<p class="wh5-notice" id="wh5-ready-notice" role="status">${esc(pageNotice)}</p>` : ''
+    const notice = pageNotice ? `<p class="wh5-notice" id="wh5-ready-notice" role="status">${escapeHtml(pageNotice)}</p>` : ''
     html = renderReadyOrders({ items: orders }, labelOrderId, preview, notice)
     draw()
     if (open && typeof doc.getElementById === 'function') {
@@ -144,7 +139,7 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
       }
       html = `<section class="wh5-card">
         <h1 class="wh5-title">出库 · 订单详情</h1>
-        <p class="wh5-error" id="wh5-outbound-error">${esc((e == null ? void 0 : e.message) || '订单详情读取失败，请重试')}</p>
+        <p class="wh5-error" id="wh5-outbound-error">${escapeHtml((e == null ? void 0 : e.message) || '订单详情读取失败，请重试')}</p>
         <button type="button" class="wh5-entry" id="wh5-outbound-retry">重新读取</button>
       </section>`
       draw()
@@ -176,7 +171,7 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
       // 读面失败**不冒充空态**（「没有待出库单」与「读不到」是两个事实，工人据此决定要不要等）
       html = `<section class="wh5-card">
         <h1 class="wh5-title">待出库单</h1>
-        <p class="wh5-error" id="wh5-shipment-error">${esc((_v3 => _v3 != null ? _v3 : SHIPMENT_UNREADABLE)((e == null ? void 0 : e.message)))}</p>
+        <p class="wh5-error" id="wh5-shipment-error">${escapeHtml((_v3 => _v3 != null ? _v3 : SHIPMENT_UNREADABLE)((e == null ? void 0 : e.message)))}</p>
         <button type="button" class="wh5-entry" id="wh5-shipment-retry">重新读取</button>
       </section>`
       draw()

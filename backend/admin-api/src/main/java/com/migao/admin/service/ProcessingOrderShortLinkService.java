@@ -7,7 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 加工单级**公开短链**（{@code GET /o/{shortCode}}）的解析层（issue #6867 / 实现包 B2；设计
+ * 整单批量裁剪**公开短链**（{@code GET /s/b/{shortCode}}）的解析层（issue #6867 / 实现包 B2；设计
  * {@code docs/design/worker-h5-scan-and-report.md} §11.3 / §11.6）。
  *
  * <h2>它做什么（只有两件事）</h2>

@@ -4838,7 +4838,7 @@ cases:
       - "判据 2·🔴 **发货单整体退场**（会红）：打印层 `print-preview-doc-shipment` 取不到；发货页无任何打印按钮/纸面容器；发货记录页无「补打」按钮。执行点 = order-detail.test.tsx / ship-order.test.tsx / shipments.test.tsx（红证：把 ShipmentDoc 挂回任一页 ⇒ 对应用例红）"
       - "判据 3·🔴 **生产明细页零打印入口**（会红）：`production-print-button` 不存在、`.task-card-print-area` 与 `print-preview` 都不在页面上。执行点 = processing-orders-production.test.tsx（红证：把打印按钮加回页头 ⇒ 红）"
       - "判据 4·🔴 **联合打印**（会红；issue #10239 改判）：面板默认只勾**当前正在看的那一份**（纸是耗材），「全选」后 4 份全勾；开始后进度行显示「联合打印 1/N」，**自动按顺序把所选单据连续出完**（无「下一张」按钮、不要求逐张选打印机），整批统一用**上一次默认打印机**（全局记忆 `migao.print.destination.last`；没有时回落该单据记忆 → 本机默认 → 系统打印）；某张失败停在当张「打印这一张」可重试；「结束」可随时退出。执行点 = order-detail.test.tsx 的 `派单后（成品帘）…联合打印` 与 `联合打印整批用同一台…` 用例 + PrintDocPreview.test.tsx + tests/unit_ci_workflows/test_print_station_joint_batch.py（红证：去掉自动 next / 去掉 preferLastUsed ⇒ 红）"
-      - "判据 4b·**联合打印的展示口径**（issue #7941 → **#7949 改判**，会红）：① **横排一行** —— 面板态下勾选项就是**顶部单据标签行**（四个 chip 同属 `print-preview-docs` 这一个 `flex-wrap` 容器的直接子级，面内**没有** `<li>` 竖排列表；红证：改回竖排 `<ul>` ⇒ 红）；② 状态条只有**一行**（`已选 N 份 · M 张纸` + 全选 + 取消 + 开始联合打印 同属 `print-batch-panel`，勾选项**不在**其中）；③ 数字都在 —— chip 里保留**出纸序号**（1..4，`text-xs tabular-nums`）与**张数**（`1 张` / 水洗唛 `4 张`），左下汇总逐字 `已选 N 份 · M 张纸`（份 = 单据数、张 = 出纸数；主按钮不写「（N 张）」）；④ 「全选 / 取消全选」是**文字按钮**（原生 button + `aria-pressed`）；⑤ 当前预览那份带「当前」徽标；⑥ 勾选行**不重复纸型**（纸型只在 chip 里出现一次）。执行点 = frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx 的「联合打印面板（issue #7941…）」九条（改回旧形态实测 2 红）"
+      - "判据 4b·**联合打印的展示口径**（issue #7941 → **#7949 改判**，会红）：① **横排一行** —— 面板态下勾选项就是**顶部单据标签行**（四个 chip 同属 `print-preview-docs` 这一个 `flex-wrap` 容器的直接子级，面内**没有** `<li>` 竖排列表；红证：改回竖排 `<ul>` ⇒ 红）；② 状态条只有**一行**（`已选 N 份 · M 张纸` + 全选 + 取消 同属 `print-batch-panel`，勾选项**不在**其中）；「开始联合打印」占页脚主按钮位（`print-preview-actions` 内），面板态不出现「打印」，非联合打印（idle）才出现「打印」（issue #10557；红证：把开始放回状态条或面板态保留「打印」⇒ 红）；③ 数字都在 —— chip 里保留**出纸序号**（1..4，`text-xs tabular-nums`）与**张数**（`1 张` / 水洗唛 `4 张`），左下汇总逐字 `已选 N 份 · M 张纸`（份 = 单据数、张 = 出纸数；主按钮不写「（N 张）」）；④ 「全选 / 取消全选」是**文字按钮**（原生 button + `aria-pressed`）；⑤ 当前预览那份带「当前」徽标；⑥ 勾选行**不重复纸型**（纸型只在 chip 里出现一次）。执行点 = frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx 的「联合打印面板（issue #7941…）」九条（改回旧形态实测 2 红）"
       - "判据 4c·**打印机引导 + 本机登记**（issue #7957，会红）：预览表头与联合打印进度行显示该纸型的**通用打印机类型**（a4 ⇒ A4 激光打印机 / continuous-241x140 ⇒ 针式打印机（连续纸）/ label-* ⇒ 标签打印机；未知纸型 ⇒ 「打印机」兜底，不编类型）；点「登记本机名称」可写入本机打印机名，**按纸型隔离**存 localStorage（A4 的名字不串到连续纸），空白名不落库，localStorage 抛错（隐私模式）不崩；已登记 ⇒ 显示「打印机：<名>」+「更改」，重新渲染仍在。🔴 **只做提示，不声称自动选打印机**（浏览器读不到对话框里选的那台，见 issue #7957 的事实约束）。执行点 = frontend/admin-web/tests/unit/lib/print-printer.test.ts + PrintDocPreview.test.tsx 的「打印机引导与本机登记」五条"
       - "判据 5·🔴 **打印流水视图**（issue #7902 → **#7964 改判**，会红）：入口在**打印预览表头**（`print-preview-logs-entry`），点开在**本层内**看流水；**订单明细页不再常驻流水区块**（未打开打印层时 `order-print-logs` 取不到，用户 2026-10-28 逐字「打印流水应该放到打印预览界面上……不要放到订单明细中」）；每次出纸写一条（docType / docTitle / mediaId / sheets / channel / batchId），随后重读；视图显示时间 / 单据 / 操作人 / 纸型 / 张数 / 通道 / 结果；折叠态只渲染 5 行；读失败给失败态 + 重试（不是空态）；流水视图打开时纸面 / 纸面自检 / 打印动作退场（流水不随纸印出）；联合打印逐张引导中不出现入口。执行点 = PrintLogPanel.test.ts + PrintDocPreview.test.tsx 的「打印流水入口」四条 + order-detail.test.tsx 的流水用例（红证：把区块挂回订单明细 / 打印层不放入口 / 流水块挪进纸框 ⇒ 红）"
       - "判据 6·**列表「已打印」**（会红）：订单列表「打印」列读服务端聚合的 printedAt / printCount / printedDocTypes（`已打印 MM-DD HH:mm` + 悬浮显示次数与单据；未打印 ⇒ 灰字「未打印」），不用前端本地状态冒充。执行点 = frontend/admin-web/tests/unit/components/OrderTable.test.tsx（红证：改成恒渲染「未打印」⇒ 红）"
@@ -5162,7 +5162,7 @@ cases:
       - "判据 4·历史候选：GET /api/admin/orders/payment-method-options 返回去重的历史（方式+备注），历史选过「银行转账-郑州银行」⇒ 郑州银行直接作为候选；执行点 = OrderPaymentServiceTest.historyOptionsAreDedupedAndFiltered。"
       - "判据 5·前端：PaymentMethodField 五类财务支付方式 + 银行/其他备注框 + 历史候选 datalist；只在确认付款入口接线（订单列表收款弹窗 / 订单详情确认付款弹窗）+ 详情展示收款方式；新增订单页 / 修改订单页（issue #10387 起复用建单页）不得出现收款方式字段、建单/改单请求不带 paymentMethod / paymentMethodRemark 键。执行点 = frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx、tests/unit/pages/orders-new.test.tsx、tests/unit/pages/orders-new-edit.test.tsx、order-detail.test.tsx、orders-confirm-modal.test.tsx、tests/unit/lib/payment-method.test.ts。"
     skip_reason: "[backend-contract] 无 LLM 写路径（订单收款方式由确认收款录入，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端组件/页面单测执行"
-    merge_log: "2026-12-21 新增（issue #10357）：订单收款方式（复用财务支付方式词表 + 银行/其他备注 + 历史候选），建单/改单/确认收款/详情接线。 2026-12-21 改判（issue #10371）：移除新增订单页与修改订单弹窗的收款方式录入（用户「点击确认付款时已经有了，两地方重复了」）；确认付款入口与详情展示保留，后端建单/改单字段保留兼容。"
+    merge_log: "2026-12-21 新增（issue #10357）：订单收款方式（复用财务支付方式词表 + 银行/其他备注 + 历史候选），建单/改单/确认收款/详情接线。 2026-12-21 改判（issue #10371）：移除新增订单页与修改订单弹窗的收款方式录入（用户「点击确认付款时已经有了，两地方重复了」）；确认付款入口与详情展示保留，后端建单/改单字段保留兼容。 2026-12-26 版式补记（issue #10550）：PaymentMethodField 收款方式下拉与备注输入框改为同一行（窄屏上下排、同高 h-9）；新增订单页费用明细去掉重复的「收款信息」小标题。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentMethodTest.java"
@@ -5298,6 +5298,290 @@ cases:
         - "frontend/admin-web/tests/unit/pages/production-board.test.tsx"
         - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
         - "frontend/admin-web/tests/unit/lib/order-edit-access.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: OR-083
+    legacy_id: ""
+    title: "库存时点解耦：建单占用 SKU 库存、收款不扣库存不记销量、发货确认销量、裁剪后不回补（V261 时点标记）"
+    domains:
+      - order
+      - stock
+    tier: normal
+    tags:
+      - order
+      - stock
+      - ledger
+      - production
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-23 逐字：「只要订单生成就先把库存占住」「不是发货确认消耗，应该是裁剪后就算消耗了，一旦材料就无法回库了」「批次原料不能冲销再重扣」"
+    expectations: []
+    precondition: "[backend-contract] 纯后端库存时点判据（无 LLM 环节）：orders.stock_reserved_at / sales_confirmed_at 与 order_items.material_consumed_at（V261）。"
+    data_checks:
+      - "判据 1·**建单占用**：OrderCreationService 建单后调 reserveStockAtCreation，按 CAS 标记只扣一次 SKU 库存、落 reason=order 台账行；不增加商品/SKU 销量。执行点 = OrderStockServiceTest.creationReservesSkuWithoutAnySales / reservationIsIdempotentByMarker。"
+      - "判据 2·**收款不动库存**：confirmPayment 只补记缺失的库存占用（兼容老待付款单）并登记收款流水，不再 validateStockSufficient/deductStockAndIncreaseSales。执行点 = OrderServiceTest.confirmPayment_deductsStockAndIncreasesSales / confirmPayment_sufficientStock_deducts。"
+      - "判据 3·**发货确认销量**：两条发货路（生命周期 transitionStatusAtomic 前、OrderShipmentService）按 sales_confirmed_at 标记只增加销量一次，不扣减库存；未付款 pending 可发货。执行点 = OrderStockServiceTest.shipmentConfirmsSalesWithoutTouchingStock、OrderLifecycleServiceTest.unpaidPendingOrderCanShipAndDeductsStock、OrderShipmentServiceTest.shipPendingOrderDeductsStockOnce。"
+      - "判据 4·**裁剪后不回库**：ProductionService 裁剪/精裁报工落 order_items.material_consumed_at；取消/作废释放库存占用时跳过已裁剪行、并按标记回退已确认销量；已有材料裁剪的订单禁止改内容。执行点 = OrderStockServiceTest.releaseRestoresOnlyUnconsumedRows / terminationReversesSalesWithoutRestoringStock、ProductionServiceTest.cuttingReportMarksMaterialConsumedAt、OrderContentEditTest.materialConsumedOrderContentEditIsRejected。"
+      - "判据 5·**存量回填**：V261 按 paid_at/updated_at/created_at 回填已收款及之后订单的 stock_reserved_at / sales_confirmed_at，并按已完成裁剪工序回填 material_consumed_at，老订单终止不再按状态重复回补。"
+    skip_reason: "[backend-contract] 纯后端库存/订单时点，无 LLM 写路径；由 admin-api 单测执行"
+    merge_log: "2026-12-24 新增（issue #10463）：库存与订单/财务解耦（建单占用、收款不扣库存、发货确认销量、裁剪后无回补 + V261 时点标记与存量回填）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderStockServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionMaterialConsumptionMarkerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/OrderShipmentServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: OR-084
+    legacy_id: ""
+    title: "#10465 订单收款方式闭环（客户档案默认带出/建单可录/确认收款继承并锁定）+ 交付日期默认 7 天/可清空/界面改名"
+    domains:
+      - order
+      - customer
+      - ui
+    tier: normal
+    persona: ""
+    tags:
+      - order
+      - payment-method
+      - delivery-date
+      - admin-web
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-24：下单/改单允许选择收款方式；客户档案要有默认支付方式，选择客户后自动带出；新客户保存订单后把付款方式一并保存进客户档案"
+      - "用户 2026-12-24：要求到货日改称交付日期，默认 7 天后的日期；AI/接口建单也自动带 7 天；允许清空；临近按剩 3 天内算"
+    expectations: []
+    precondition: "新建订单（后台表单 / AI 建单 / 接口）未传 requiredDeliveryDate 时服务端默认业务日（Asia/Shanghai）+7 天；显式空串 = 未指定。修改订单未传 = 不改、空串 = 清空。"
+    data_checks:
+      - "判据 1·建单交付日期三态：未传 ⇒ 业务日 +7 天；空串 ⇒ null（未指定）；非法格式 ⇒ 422。执行点 = OrderCreationServiceTest（#10465 两个用例）+ ProductionScan 无直接关系。"
+      - "判据 2·收款方式写面：建单把归一后的收款方式交给客户档案（补空不覆盖）；确认收款本次传入则先落订单再确认、未传/空串继承订单现值，只影响本次收入流水（不再批量改历史流水）；已确认（paidAt 非空）后改单改收款方式 ⇒ 422。执行点 = OrderCreationServiceTest / OrderPaymentServiceTest / OrderFeeSupportTest / OrderContentEditTest。"
+      - "判据 3·客户档案补空写回：默认收款方式为空时按订单方式补写（方式与备注同一次写）；已有值不覆盖。执行点 = CustomerProfileIdentityServiceTest（CU-014 同文件）。"
+      - "判据 4·前端闭环：建单表单在费用明细抽屉内录入收款方式、吸底条常显摘要；选客户时带出档案默认值（改单回填不覆盖）；交付日期默认 +7 天、清空提交空串；新建/改单请求体带 paymentMethod 与 requiredDeliveryDate。执行点 = frontend/admin-web/tests/unit/pages/orders-new.test.tsx、orders-urgency.test.tsx、tests/unit/lib/order-urgency.test.ts。"
+    skip_reason: "[backend-contract] 管理端订单收款与交付日期确定性判据（Java 单测 + vitest），无 LLM 行为，不进 agent-eval 冒烟"
+    merge_log: "2026-12-24 新增（issue #10465）：交付日期服务端默认 +7 天并可显式清空；收款方式建单可录/客户档案默认值带出/建单补空写回/确认收款继承并锁定。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderCreationServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderFeeSupportTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderServiceSliceWiringTest.java"
+        - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/order-urgency.test.ts"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+        - "frontend/admin-web/tests/unit/components/OrderUrgencyPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/components/OrderTableUrgency.test.tsx"
+        - "frontend/admin-web/tests/unit/orders-key-column-geometry-guard.test.tsx"
+        - "frontend/admin-web/tests/unit/list-table-nowrap-guard.test.ts"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerProfileIdentityServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: OR-085
+    legacy_id: ""
+    title: "批次原料裁剪后不回补/不重扣，订单终止登记报废原料并在余料台账页展示"
+    domains:
+      - order
+      - stock
+      - production
+    tier: normal
+    tags:
+      - order
+      - stock
+      - batch-ledger
+      - production
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-23 逐字：「批次原料不能冲销再重扣」「只要进行裁剪后的库存就不能再回补了…可以作为其他类型资产记录下来」"
+      - "用户 2026-12-24 逐字：报废原料叫「报废原料」，展示在现有「余料台账」页面，不新增菜单"
+    expectations: []
+    precondition: "[backend-contract] 纯后端批次/订单终止判据（无 LLM 环节）：V264 raw_material_scraps + reverseForTermination + 生成链跳过已裁剪行"
+    data_checks:
+      - "判据 1·**裁剪后不回补**：加工单作废/订单终止的批次净额回补跳过 order_items.material_consumed_at 非空的明细行；未裁剪行按原口径回补。执行点 = StockBatchConsumptionServiceTest.reverseSkipsConsumedRowWithoutScrap / reverseForTerminationRestoresOnlyUnconsumedRows。"
+      - "判据 2·**不冲销再重扣**：已裁剪明细行在加工单重新生成（改单截停续产/重派）时不再进入批次扣减计划，避免同一批原料被扣两次。执行点 = ProcessingOrderServiceTest.generateSkipsBatchDeductionForAlreadyConsumedItem。"
+      - "判据 3·**报废原料台账**：订单终止（作废/取消）把已裁剪行的批次净消耗按 (租户, 加工单, 订单行, 批次) 幂等登记为报废原料，字段含来源订单/批次/缸号/米数/原因；不写库存金额、不计价（余料零价值口径）。执行点 = StockBatchConsumptionServiceTest.reverseForTerminationRecordsScrap、RawMaterialScrapServiceTest.recordWritesBatchSnapshotAndReason / recordIsIdempotentOnConflict。"
+      - "判据 4·**既有余料台账页展示**：新增 GET /api/admin/production/remnants/raw-scraps（租户 + 批次/订单过滤 + 分页），余料台账页新增「报废原料」分区，不新增菜单。执行点 = RemnantControllerTest.rawScrapsPassesTenantAndFilters、RawMaterialScrapServiceTest.pageMapsRowsAndFilters、frontend/admin-web/tests/unit/pages/production-remnants.test.tsx。"
+    skip_reason: "[backend-contract] 纯后端批次账 + 余料台账页只读列表，无 LLM 写路径；由 admin-api 单测 + 前端页面单测执行"
+    merge_log: "2026-12-24 新增（issue #10469）：裁剪后的批次原料不回补/不重扣；订单终止时登记零价值「报废原料」，在余料台账页展示。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/StockBatchConsumptionServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/StockBatchConsumptionScrapSupportTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/RawMaterialScrapServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/mapper/RawMaterialScrapMapperTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProcessingOrderServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/RemnantControllerTest.java"
+        - "frontend/admin-web/tests/unit/pages/production-remnants.test.tsx"
+        - "frontend/admin-web/tests/unit/components/RemnantScrapSection.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/remnant-scrap-api.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: OR-086
+    legacy_id: ""
+    title: "取消/作废统一订单终止服务：共用批次/库存/销量/退款收口，已发货或有成品在库前置拦截"
+    domains:
+      - order
+      - stock
+      - production
+    tier: normal
+    persona: ""
+    tags:
+      - order
+      - termination
+      - cancel
+      - void
+      - stock
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-24 口径：取消与作废保留两种业务语义（权限/后果差异），共用底层订单终止实现；作废不得在未做完整冲销时处理已发货/有成品订单"
+    expectations: []
+    precondition: "[backend-contract] 纯后端订单终止判据（无 LLM 环节）：OrderTerminationService + 取消/作废双入口。"
+    data_checks:
+      - "判据 1·**共用终止**：取消（OrderLifecycleService.cancelOrder）与作废（OrderVoidService.voidOrder）都调用 OrderTerminationService 做批次终止回补（已裁剪行登记报废）、库存占用释放、已确认销量回退与剩余退款流水。执行点 = OrderTerminationServiceTest.settleReleasesAndRefundsRemaining / reverseBatchCallsEveryProcessingOrder，OrderVoidServiceTest.adminVoidMarksEverythingWithoutDeleting，OrderLifecycleServiceTest.lifecycleEntriesExecuteAtTheImplementationPoint。"
+      - "判据 2·**已发货拦截**：订单状态 shipped/completed 或 shipped_at 非空 ⇒ 取消/作废 409，零写入；必须先完成出库/成品冲销。执行点 = OrderTerminationServiceTest.shippedOrCompletedIsRejected / shippedAtIsRejected，OrderVoidServiceTest.shippedOrderIsRejectedBeforeAnyWrite，OrderLifecycleServiceTest.cancelOrderWithShippedAtIsRejected。"
+      - "判据 3·**有成品在库拦截**：finished_goods_stock 仍有 in_stock 行 ⇒ 取消/作废 409（要求先撤销打包/成品冲销）。执行点 = OrderTerminationServiceTest.finishedGoodsInStockIsRejected，OrderVoidServiceTest.orderWithFinishedGoodsInStockIsRejected，OrderLifecycleServiceTest.cancelOrderWithFinishedGoodsInStockIsRejected。"
+      - "判据 4·**权限/语义差异保留**：作废仍仅管理员、原因必填、订单/加工单/套/工序/报工/质检/返工/结算只标记不删除；取消仍限定待付款/已确认/生产中且仅 generated 加工单联动作废。执行点 = OrderVoidServiceTest.nonAdminIsRejected / adminVoidMarksEverythingWithoutDeleting / alreadyCancelledIsRejected / reasonIsRequired，OrderLifecycleServiceTest.cancelOrderCancelsActiveProcessingOrderViaCas。"
+    skip_reason: "[backend-contract] 纯后端订单终止 + 库存/财务副作用，无 LLM 写路径；由 admin-api 单测执行"
+    merge_log: "2026-12-24 新增（issue #10484）：取消/作废共用 OrderTerminationService 终止副作用；已发货/有成品在库订单直接终止前置拦截。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderTerminationServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderVoidServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleSliceSnapshotTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderLifecycleSliceSourceIdentityTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: OR-087
+    legacy_id: ""
+    title: "绑带自动加工费与额外用料：新式/老式绑带互斥、窗高≥2.4m 每只加料0.2m、费用明细与纸面拆开展示"
+    domains:
+      - order
+      - production
+      - price
+    tier: normal
+    tags:
+      - order
+      - processing-fee
+      - special-option
+      - tieback
+      - wash-label
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-25 口径：新式绑带/老式绑带二选一；选择后自动加一条 N 套 × 10 元/套的加工费；余料不够时 H≥2.4m 每只加 0.2m 面料；不重复收绑带料"
+    expectations: []
+    precondition: "[backend-contract] 订单/加工费/纸面展示判据（无 LLM 环节）：特殊选项自动费 + 前端算料适配 + 费用明细拆分。"
+    data_checks:
+      - "判据 1·**绑带互斥与自动加工费**：新式绑带/老式绑带同属 exclusive_group=绑带，只能选一个；autofee 10元/套、按开数计数量，生成独立加工费行；autoFeeOptionKeys 标记后服务端不再按套收该选项对客价。执行点 = tieback-auto-fee.test.ts、OrderExtraOptions.catalog.test.tsx、ProcessingFeeCalculatorTest.autoFeeOptionSkipsPerSetOptionPriceAndCountsManualRow。"
+      - "判据 2·**额外用料口径**：H<2.4 为余料、额外 0m；H≥2.4 每只加 0.2m，extra=N×0.2 并入 fabric_meters 与订单数量，processing_meters 保持基础 T；接高布带额外用料叠加不互斥。执行点 = tieback-auto-fee.test.ts（applyTiebackToCalc 保 baseMeters）。"
+      - "判据 3·**不重复收费 + 费用明细拆分**：额外用料已含主布行，不生成独立绑带料收费行；费用明细按套显示「其中：接高布带料 / 绑带料 [已含在主布行]」，金额不参与加总。执行点 = fabric-extra-display.test.ts。"
+      - "判据 4·**纸面与目录配置**：水洗唛用料行区分布带/绑带额外米数、特殊选项带 -余料/-加料 后缀；加工/销售/报价单增加对应附加行；企业设置自动费字段可读写。执行点 = wash-label-content.test.ts、ProductionOptionCatalogServiceTest.ensureBuiltinCatalogSeedsDefaults。"
+      - "判据 5·**默认种子唯一绑带（#10530/#10532）**：种子只保留既有「绑带」族（布绑带/纱绑带）作为唯一选项，自动费 10 元/套、按开数、每只 0.2m、阈值 2.4m；新式/老式默认隐藏、由客户自定义；路由按绑带-布/绑带-纱补齐布帘/纱帘。执行点 = ProductionOptionCatalogServiceTest.ensureBuiltinCatalogSeedsDefaults / ensureBuiltinCatalogSeedsBothTiebackPositions、tieback-auto-fee.test.ts。"
+    skip_reason: "[backend-contract] 订单算料/加工费/纸面/配置读取均为确定性逻辑，无 LLM 写路径；由 admin-api 单测 + admin-web 单测执行"
+    merge_log: "2026-12-25 新增（issue #10507）：新式/老式绑带自动加工费与按窗高自动加料；费用明细及水洗唛/单据展示绑带额外用料与余料/加料模式。｜ 2026-12-25 补充（#10530/#10532）：默认种子只保留既有「绑带」族；新式/老式改成客户自定义，默认隐藏，并补布帘/纱帘两个部位的路由规则。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionOptionCatalogServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProcessingFeeCalculatorTest.java"
+        - "frontend/admin-web/tests/unit/lib/tieback-auto-fee.test.ts"
+        - "frontend/admin-web/tests/unit/lib/fabric-extra-display.test.ts"
+        - "frontend/admin-web/tests/unit/lib/wash-label-content.test.ts"
+        - "frontend/admin-web/tests/unit/components/OrderExtraOptions.catalog.test.tsx"
+        - "frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/components/OrderFeeBreakdown.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/order-create/calc.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: OR-089
+    legacy_id: ""
+    title: "额外用料统一表达：总用料派生只读，操作员只改各工艺额外用料（接高布带/绑带），可恢复自动"
+    domains:
+      - order
+      - production
+      - price
+    tier: normal
+    tags:
+      - order
+      - extra-material
+      - processing-fee
+      - special-option
+      - tieback
+      - frontend
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-25 口径：绑带也是如此；后续只要有涉及额外用料的工艺都这样在订单表达；不能让操作员直接修改总用料"
+    expectations: []
+    precondition: "[frontend-contract] 订单页额外用料统一模型判据（无 LLM 环节）：总用料 = 主布 T + Σ 加工，主布可改、总用料只读。"
+    data_checks:
+      - "判据 1·**主布可改、总用料只读**：有额外用料时显示「主布 / 加工 / 总」组合输入条，主布与各工艺加工额外可输入，总用料只读且 = 主布 + Σ 加工；无额外用料时仍显示可编辑的用料米数。改主布或加工后 fabric_meters、订单数量、加工费行数量、费用明细/纸面快照同步。执行点 = LineItemBlock.test.tsx（主布/加工/总）、orders-new-plan.test.tsx（改接高与主布）、extra-material.test.ts（主布 + Σ 加工）。"
+      - "判据 2·**各工艺可改自己的额外用料**：接高布带加工费行数量=额外米数，改行数量或额外用料字段双向同步；绑带加工费行数量=开数只读，额外用料走单独字段；0 是合法手改值，清掉覆盖恢复系统值。执行点 = extra-material.test.ts、LineItemBlock.test.tsx。"
+      - "判据 3·**系统值/覆盖值/改单回填**：快照保存 autoExtraMeters、extraOverridden 与 baseOverridden；改单只有对应标记为 true 才恢复覆盖值，历史未手改单按系统值重算。执行点 = calc.test.ts、order-edit-prefill.test.ts、extra-material.test.ts。"
+      - "判据 4·**不常驻**：系统额外为 0 且未手改时不渲染额外用料区，总用料恢复可编辑；手改成 0 后重新出现并保留恢复系统值图标。订单行不展示「自动 / 加料 / 余料」字样。执行点 = LineItemBlock.test.tsx（系统 0 隐藏 / 手改 0 出现）、截图验证。"
+      - "判据 5·**统一注册表可扩展**：接高布带/绑带在 EXTRA_MATERIAL_KINDS 注册，声明费用行是否跟随额外米数；后续新工艺复用同一 extraMaterialOverrides 映射与额外用料区。执行点 = extra-material.test.ts（注册表与条目顺序）。"
+      - "判据 6·**费用明细文案**：绑带额外料行显示 `绑带料（加 X 米）`（如 `绑带料（加 0.4 米）`），保留「已含在主布行」与金额说明。执行点 = fabric-extra-display.test.ts、OrderFeeBreakdown.test.tsx。"
+      - "判据 7·**改单回填/多门幅/主布归零（#10518/#10519/#10520）**：改单显式加工类型不得吞掉接高布带额外用料（含手改 0.6m 回填不被清掉）；勾选接高布带时规则切到最小可接高门幅 2.8（手选 2.8 保持、不静默回到 3.2）；主布清空/0 恢复引擎自动基础 T，显示值 = 计算值 = 落库值。执行点 = orders-new-edit.test.tsx、orders-new-plan.test.tsx、extra-material.test.ts、test_curtain_calc_derive_plan.py、test_production/test_craft_calc.py。"
+    skip_reason: "[frontend-contract] 订单页额外用料模型、回填与展示均为确定性前端逻辑，无 LLM 写路径；由 admin-web 单测执行"
+    merge_log: "2026-12-25 新增（issue #10510），同日后续 #10516：主布可输入、加工额外可调、总用料只读；订单行去掉自动/加料文案；费用明细绑带料改为「加 X 米」。2026-12-25 修复 #10518/#10519/#10520：改单显式加工类型保留接高布带、多门幅接高自动选最小门幅且手选 2.8 不被改回 3.2、主布清空/0 恢复引擎基础 T；同日二轮复核补：改单回填手改额外不被清掉、手选 3.2 命中接高布带时切到规则 2.8。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/lib/extra-material.test.ts"
+        - "frontend/admin-web/tests/unit/lib/tieback-auto-fee.test.ts"
+        - "frontend/admin-web/tests/unit/lib/order-create/calc.test.ts"
+        - "frontend/admin-web/tests/unit/lib/order-edit-prefill.test.ts"
+        - "frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/fabric-extra-display.test.ts"
+        - "frontend/admin-web/tests/unit/components/OrderFeeBreakdown.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: OR-090
+    legacy_id: ""
+    title: "成品帘与专属件同套同部位可同时入成品仓（补偿迁移清理 piece_kind 不明的旧唯一索引）"
+    domains:
+      - order
+      - production
+      - stock
+    tier: normal
+    tags:
+      - order
+      - production
+      - finished-goods
+      - migration
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "第二轮测试环境验收 P1：order 0008/0009 主件与专属件同套同部位不能同时入库（issue #10525）"
+    expectations: []
+    precondition: "[backend-contract] 纯后端补偿迁移（无 LLM 环节）：清理 finished_goods_stock 上含 order_item_id 且不含 piece_kind 的唯一索引（保留 legacy set_id IS NULL 索引），确保 V260 的 part/option 两条部分唯一索引为终态。"
+    data_checks:
+      - "判据 1·**旧索引清理**：V270 按 pg_indexes 谓词扫描 finished_goods_stock 的唯一索引，DROP 含 order_item_id 且不含 piece_kind 的索引，保留 uk_finished_goods_legacy_item_in_stock；重复执行幂等。执行点 = tests/unit_ci_workflows/test_finished_goods_piece_index_repair.py::test_migration_is_registered_and_cleans_piece_insensitive_order_item_indexes。"
+      - "判据 2·**终态索引**：迁移后 uk_finished_goods_set_part_in_stock（piece_kind='part'）与 uk_finished_goods_option_in_stock（piece_kind='option'）存在；终态 DO 块在仍有 piece_kind 不明的 order_item 唯一索引时抛错。执行点 = 同一测试文件（SQL 谓词 + 终态断言）。"
+      - "判据 3·**建库基线一致**：schema.sql 只保留 V260 的 part/option 索引，不再含 uk_finished_goods_order_item_in_stock。执行点 = test_bootstrap_schema_has_piece_aware_part_and_option_indexes。"
+    skip_reason: "[backend-contract] 纯后端迁移与索引终态判据，无 LLM 写路径；由迁移守卫测试 + 测试环境重放执行"
+    merge_log: "2026-12-25 新增（issue #10525）：修复测试库旧唯一索引导致专属件与成品帘同套同部位不能同时入库的 P1；补偿迁移按谓词清理并加终态断言。"
+    traces:
+      tests:
+        - "tests/unit_ci_workflows/test_finished_goods_piece_index_repair.py"
       ci:
         - pr-check.yml
       verifies: []

@@ -143,7 +143,7 @@ public class ProcessingOrderService {
      *
      * <p><b>与 {@code ProductionService.shortLinkBaseUrl} 取自同一条既有配置</b>
      * （{@code migao.worker.short-link-base-url}，缺省 {@code https://app.migaozn.com}）——
-     * 域名**不在代码里写第二份字面量**，加工单纸上的码（{@code /o/}）与部位码（{@code /s/}）
+     * 域名**不在代码里写第二份字面量**，加工单纸上的码（{@code /s/b/}）与部位码（{@code /s/}）
      * 因此换域名时同批生效。</p>
      *
      * <p>字段注入 + <b>内联默认值</b>：本类构造签名被多处测试显式 {@code new}（见
@@ -636,7 +636,10 @@ public class ProcessingOrderService {
             //     （订单级键塞进那一组会恒取不到 —— 那组的来源是 `orders` 行，本键的来源是明细行）。
             // 不进白名单 ⇒ 纸面少两行，且快照是固化真相、事后补不回来。
             // 缺值不落键（`copyIfPresent` 语义）⇒ 没填的单在快照里**没有**这两个键（纸面不印）。
-            "installCommunity", "installRoom");
+            "installCommunity", "installRoom",
+            // 接高布带（issue #10490）：订单详情 / 水洗唛 / 单据打印要显示 1条15cm·N片·布带+N×0.15米
+            // 绑带（issue #10507）：风格 / 余料加料模式 / 额外米数，随快照进水洗唛与加工单
+            "joinBand", "tieback");
 
     /**
      * **订单级**字段进加工单快照的键（issue #5177 范围 5「透传」）—— 与

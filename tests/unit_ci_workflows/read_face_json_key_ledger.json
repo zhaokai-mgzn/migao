@@ -140,6 +140,8 @@
         "craftLineId": "craftLineId",
         "metersSource": "metersSource",
         "processingMeters": "processingMeters",
+        "joinBand": "joinBand",
+        "tieback": "tieback",
         "fabricMeters": "fabric_meters",
         "pleatCount": "pleat_count",
         "perPanelPleats": "per_panel_pleats",

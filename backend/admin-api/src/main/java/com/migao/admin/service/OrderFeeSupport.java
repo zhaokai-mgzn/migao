@@ -88,6 +88,44 @@ public class OrderFeeSupport {
     }
 
     /**
+     * 登记收入流水（#10465）：沿用订单当前收款方式 —— 确认收款时最终值已先落到订单上，
+     * 本次生成的流水即与订单一致；只写这一笔，不回头改该单其它收入流水。
+     *
+     * <p>既有 {@link #recordFinanceTransaction(Order, BigDecimal, String, String)} 的方法体被
+     * 拆分基线冻结，不能在方法体内追加字段；本入口与原方法早退口径 / 兜底 / 日志一致，只多写
+     * {@code paymentMethod}。</p>
+     */
+    void recordIncomeFinanceTransaction(Order order, BigDecimal amount, String type, String remark) {
+        try {
+            if (order == null) {
+                return;
+            }
+            if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+                return;
+            }
+            FinanceTransaction txn = FinanceTransaction.builder()
+                    .tenantId(order.getTenantId())
+                    .transactionNo(generateFinanceTransactionNo(order.getTenantId()))
+                    .orderId(order.getId())
+                    .orderNo(order.getOrderNo())
+                    .type(type)
+                    .amount(amount)
+                    .status(STATUS_SUCCESS)
+                    .operator("系统")
+                    .occurredAt(OffsetDateTime.now())
+                    .remark(remark)
+                    .paymentMethod(order.getPaymentMethod())
+                    .build();
+            financeTransactionMapper.insert(txn);
+            log.info("登记资金流水: transactionNo={}, type={}, amount={}, orderNo={}",
+                    txn.getTransactionNo(), type, amount, order.getOrderNo());
+        } catch (Exception e) {
+            log.warn("登记资金流水失败（不影响订单主流程）: orderNo={}, type={}, error={}",
+                    order != null ? order.getOrderNo() : null, type, e.getMessage());
+        }
+    }
+
+    /**
      * 登记退款流水（issue #10367）：沿用原订单的收款方式，按支付方式汇总才不落进「其他」。
      *
      * <p>既有 {@link #recordFinanceTransaction(Order, BigDecimal, String, String)} 的方法体是拆分时的
@@ -125,19 +163,18 @@ public class OrderFeeSupport {
     }
 
     /**
-     * 生成资金流水号（防重启重复）：FIN-yyyyMMdd-XXXX，从 DB 查当天最大序号 +1
+     * 生成资金流水号（防重启重复）：FIN-yyMMdd-NNN，从 DB 查当天最大序号 +1
      */
     String generateFinanceTransactionNo(Long tenantId) {
-        String datePart = businessClock.today().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String prefix = "FIN-" + datePart + "-";
+        String prefix = DocNoFormat.prefix("FIN", businessClock.today());
         int nextSeq = 1;
         try {
             FinanceTransaction latest = financeTransactionMapper.selectOne(
                     new LambdaQueryWrapper<FinanceTransaction>()
                             .eq(FinanceTransaction::getTenantId, tenantId)
                             .likeRight(FinanceTransaction::getTransactionNo, prefix)
-                            .orderByDesc(FinanceTransaction::getTransactionNo)
-                            .last("LIMIT 1"));
+                            .last("ORDER BY CAST(SUBSTRING(transaction_no, " + (prefix.length() + 1)
+                                    + ") AS INTEGER) DESC LIMIT 1"));
             if (latest != null && latest.getTransactionNo() != null) {
                 String[] parts = latest.getTransactionNo().split("-");
                 if (parts.length == 3) {
@@ -147,6 +184,6 @@ public class OrderFeeSupport {
         } catch (Exception e) {
             log.warn("查询最新流水号失败，使用默认序号: {}", e.getMessage());
         }
-        return String.format("FIN-%s-%04d", datePart, nextSeq % 10000);
+        return DocNoFormat.withSeq(prefix, nextSeq);
     }
 }

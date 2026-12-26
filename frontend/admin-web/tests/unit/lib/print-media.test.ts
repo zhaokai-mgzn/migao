@@ -49,7 +49,7 @@ describe('打印介质矩阵（issue #5651）', () => {
     expect(matrix.media.map((m) => m.id)).toEqual([
       'a4',
       // 2026-10-27（issue #7948，用户逐字「把水洗唛的尺寸改成50*110，现在偏长了」）：
-      // 水洗唛介质 id 由 **`label-50x150` 改为 `label-50x140`**（纸型仍固定；#7816 的 150mm 作废）；
+      // 水洗唛介质 id 保持 `label-50x140`（历史 id 兼容；#10534 后实际纸型 50×150）；
       // 🔴 `label-50x70` **仍在册** —— 它只服务**工人端成品出库单**（#7761/#7786，
       // `frontend/bmini-app/report-h5/src/shipment.mjs` 逐字指它），仍是「纸长按内容撑开」的那张纸。
       'label-50x140',
@@ -67,20 +67,20 @@ describe('打印介质矩阵（issue #5651）', () => {
     expect(a4.carbonCopies).toBe(1)
     const label = printMediaSpec('label-50x140')
     expect(label.technology).toBe('thermal-transfer')
-    // 🔴 **纸型固定 50mm × 140mm**（2026-10-28 用户逐字「这样尺寸就能缩小到50*140」；#7960 的 119mm 作废）
-    expect(label.pageSize).toBe('50mm 140mm')
+    // 🔴 **纸型固定 50mm × 150mm**（2026-10-28 用户逐字「这样尺寸就能缩小到50*140」；#7960 的 119mm 作废）
+    expect(label.pageSize).toBe('50mm 150mm')
     // 正文下限 11pt（2026-10-26 由 9pt 抬到 12pt，2026-10-27 晚「小一号」再收到 11pt）
     expect(label.minFontPt).toBe(11)
     // 🔴 动态纸长的字段**已删除**：矩阵里再长出 `lengthMm` ⇒ 纸型就有了第二份真值（#7776 回潮）⇒ 判红
     expect(Object.keys(label)).not.toContain('lengthMm')
-    // 点阵口径：纸长 140mm ⇒ 1120px；纸宽 50mm ⇒ 400px，被打印头 48mm 钳到头宽
+    // 点阵口径：纸长 150mm ⇒ 1200px；纸宽 50mm ⇒ 400px，被打印头 48mm 钳到头宽
     // （逐值用**派生关系**断言，不在判据里抄第二份像素字面量 —— bmini 守卫 C2b 会判红）
     const labelDots = label.dotGeometry?.dotsPerMm as number
     expect(label.dotGeometry?.dpi).toBe(203)
     expect(labelDots).toBe(8)
     expect(label.dotGeometry?.widthPx).toBe(labelDots * 50)
-    expect(label.dotGeometry?.heightPx).toBe(labelDots * 140)
-    expect(label.dotGeometry?.heightPx).toBe(1120)
+    expect(label.dotGeometry?.heightPx).toBe(labelDots * 150)
+    expect(label.dotGeometry?.heightPx).toBe(1200)
     expect(label.dotGeometry?.headWidthPx).toBe(labelDots * 48)
     // 有效打宽 = min(纸宽, 打印头宽)：50mm 纸 > 48mm 头 ⇒ 出图必须按头宽（右侧约 2mm 打不到）
     expect(label.dotGeometry?.effectiveWidthPx).toBe(labelDots * 48)
@@ -89,10 +89,10 @@ describe('打印介质矩阵（issue #5651）', () => {
     expect(ship.pageSize).toBe('50mm 70mm')
     expect(ship.lengthMm?.minMm).toBe(70)
     expect(ship.lengthMm?.maxMm).toBe(150)
-    // 🔴 专属唛短纸（issue #8107 → #10437）：50mm × 110mm / 11pt / 已实测（不留待实测项）——
+    // 🔴 专属唛短纸（issue #8107 → #10437）：50mm × 120mm / 11pt / 已实测（不留待实测项）——
     // 与 label-50x140 **同设备口径、只有纸长不同**（同一台 DP235S、同一条 50mm 卷）
     const option = printMediaSpec('label-50x110-option')
-    expect(option.pageSize).toBe('50mm 110mm')
+    expect(option.pageSize).toBe('50mm 120mm')
     expect(option.pageMargin).toBe('0')
     expect(option.minFontPt).toBe(11)
     expect(option.measurement).toBe('measured')
@@ -100,11 +100,11 @@ describe('打印介质矩阵（issue #5651）', () => {
     expect(option.note).toContain('16pt')
     expect(option.note).toContain('12.7mm')
     expect(option.note).toContain('81.44mm')
-    // 🔴 issue #10437：纸长 110 ⇒ 留白 8/8（可用 94mm），整张 ≈ 8 + 81.44 + 8 = 97.44mm ≤ 110mm
-    expect(option.note).toContain('97.44mm')
+    // 🔴 issue #10534：纸长 120 ⇒ 留白 8/18（可用 94mm），整张 ≈ 8 + 81.44 + 18 = 107.44mm ≤ 120mm
+    expect(option.note).toContain('107.44mm')
     expect(option.note).toContain('94mm')
     expect(option.note).toContain('8mm')
-    // 留白为什么仍是 8/8：原来的上下各 15mm 是 140mm 纸的口径 —— note 写明了，否则下一个人只会看到「怎么变 8 了」
+    // 留白为什么是 8/18：原来的上下各 15mm 是 140mm 纸的口径 —— note 写明了，否则下一个人只会看到「怎么变 8 了」
     expect(option.note).toContain('140mm 纸')
     // 过期读数不得残留
     expect(option.note).not.toContain('11.01mm')
@@ -112,15 +112,15 @@ describe('打印介质矩阵（issue #5651）', () => {
     expect(option.note).not.toContain('86.5mm')
     expect(option.note).not.toContain('88.15mm')
     expect(option.pendingMeasurements).toEqual([])
-    expect(option.pageBoxMm).toEqual({ widthMm: 50, heightMm: 110 })
+    expect(option.pageBoxMm).toEqual({ widthMm: 50, heightMm: 120 })
     const optionDots = option.dotGeometry?.dotsPerMm as number
     expect(optionDots).toBe(labelDots) // 同一台机器 ⇒ 同一份 dpi / dots-per-mm
     expect(option.dotGeometry?.dpi).toBe(label.dotGeometry?.dpi)
     expect(option.dotGeometry?.headWidthPx).toBe(label.dotGeometry?.headWidthPx)
     expect(option.dotGeometry?.widthPx).toBe(optionDots * 50)
-    // 纸长 110mm ⇒ 880px（与 140mm 那张的 1120px 只差纸长）
-    expect(option.dotGeometry?.heightPx).toBe(optionDots * 110)
-    expect(option.dotGeometry?.heightPx).toBe(880)
+    // 纸长 120mm ⇒ 960px（与 150mm 那张的 1200px 只差纸长）
+    expect(option.dotGeometry?.heightPx).toBe(optionDots * 120)
+    expect(option.dotGeometry?.heightPx).toBe(960)
     expect(option.dotGeometry?.heightPx).not.toBe(label.dotGeometry?.heightPx)
     expect(option.dotGeometry?.effectiveWidthPx).toBe(optionDots * 48)
     // note 必须写清「专属唛专用短纸」+ 垂直预算（下一个读它的人要能复算）
@@ -128,7 +128,7 @@ describe('打印介质矩阵（issue #5651）', () => {
     // 🔴 退场即红：旧介质不得残留在矩阵里（否则「只登记在用介质」这条就形同虚设）
     // @ts-expect-error 故意传已退场的 id
     expect(() => printMediaSpec('label-50x100')).toThrow(/未知打印介质/)
-    // @ts-expect-error 故意传已退场的 id（#10437 由 50×80 回到 50×110）
+    // @ts-expect-error 故意传已退场的 id（#10437 由 50×80 回到 50×110；#10534 现为 50×120）
     expect(() => printMediaSpec('label-50x80-option')).toThrow(/未知打印介质/)
     // 入库标签 50×80（issue #7820，2026-10-26 用户裁定改尺寸 / 去品名 / 加入库日期 / 码到底部）：
     // 纸型 + 点阵口径同源在矩阵里，**待实测**（真机参数未核实）
@@ -159,22 +159,22 @@ describe('打印介质矩阵（issue #5651）', () => {
     // （实测阈值见 `BROWSER_CHROME_MARGIN_MM`）；0 边距 = 没有可画的边距 = 必然不出。
     // 版面内缩（12mm）改由单据容器 padding 承担，见 ⑤ 那一组。
     expect(printPageRule('a4')).toBe('@page { size: A4; margin: 0; }')
-    // 🔴 水洗唛纸型**固定 50mm × 140mm / 正文 11pt**（2026-10-27 用户裁定「客户要求小于120mm」）：逐字钉 `@page` ——
+    // 🔴 水洗唛纸型**固定 50mm × 150mm / 正文 11pt**（2026-10-27 用户裁定「客户要求小于120mm」）：逐字钉 `@page` ——
     //    改回 `50mm 150mm` / `50mm 70mm`、或再出现"按内容撑开"的纸长 ⇒ 必红
-    expect(printPageRule('label-50x140')).toBe('@page { size: 50mm 140mm; margin: 0; }')
+    expect(printPageRule('label-50x140')).toBe('@page { size: 50mm 150mm; margin: 0; }')
     // 2026-10-25 收口：三联纸也改成 0 边距（8.7mm 是未文档化分界，6mm 不该拿去赌）
     expect(printPageRule('continuous-241x140')).toBe('@page { size: 241mm 140mm; margin: 0; }')
   })
 
   it('🔴 ③b「纸长按内容撑开」的两个出口**已删除**（issue #7816 作废 #7776）：长回来 ⇒ 纸型又有第二份真值', () => {
     // 动态纸长时代：`printPageRuleForLength(mm)` 与 `printLengthRangeMm()` 从矩阵的 `lengthMm` 取范围。
-    // 现在纸型固定 50mm × 140mm，这两个出口**不存在** —— 导出面就是契约面：加回来 ⇒ 本判据必红。
+    // 现在纸型固定 50mm × 150mm，这两个出口**不存在** —— 导出面就是契约面：加回来 ⇒ 本判据必红。
     expect(Object.keys(mediaModule)).not.toContain('printPageRuleForLength')
     expect(Object.keys(mediaModule)).not.toContain('printLengthRangeMm')
     // 反空跑：同一个模块的导出面**确实**读得到（否则上面两条会因读错模块而假绿）
     expect(typeof mediaModule.printPageRule).toBe('function')
     expect(mediaModule.PRINT_MEDIA_IDS).toContain('label-50x140')
-    // 成品出库单的介质仍在册（两张纸不合并：一张固定 50×140、一张连续卷按内容撑开）
+    // 成品出库单的介质仍在册（两张纸不合并：一张固定 50×150、一张连续卷按内容撑开）
     expect(mediaModule.PRINT_MEDIA_IDS).toContain('label-50x70')
     const ship = printMediaSpec('label-50x70')
     expect(ship.pageSize).toBe('50mm 70mm')
@@ -187,19 +187,19 @@ describe('打印介质矩阵（issue #5651）', () => {
   })
 
   it('🔴 ③·命名页：printNamedPageRule 是同一份纸型的第二个出口（尺寸仍只从矩阵取，issue #8107）', () => {
-    // 同一份打印任务里两种纸高并存：常规唛吃文档级 `@page`（50mm 140mm），
-    // 专属唛吃**命名页** `@page wash-label-option`（50mm 110mm，#10437）—— 两处都不许自写纸型字面量。
+    // 同一份打印任务里两种纸高并存：常规唛吃文档级 `@page`（50mm 150mm），
+    // 专属唛吃**命名页** `@page wash-label-option`（50mm 120mm，#10534）—— 两处都不许自写纸型字面量。
     expect(printNamedPageRule('wash-label-option', 'label-50x110-option')).toBe(
-      '@page wash-label-option { size: 50mm 110mm; margin: 0; }',
+      '@page wash-label-option { size: 50mm 120mm; margin: 0; }',
     )
     // 逐字对齐矩阵（改矩阵不跟着改 ⇒ 这里红）
     const spec = printMediaSpec('label-50x110-option')
     expect(printNamedPageRule('wash-label-option', 'label-50x110-option')).toContain(`size: ${spec.pageSize}`)
     expect(printNamedPageRule('wash-label-option', 'label-50x110-option')).toContain(`margin: ${spec.pageMargin}`)
     // 命名页与文档级页**指两张不同的纸**（合并成一张 = 专属唛又回到 140mm）
-    expect(printPageRule('label-50x110-option')).toBe('@page { size: 50mm 110mm; margin: 0; }')
-    expect(printPageBoxMm('label-50x110-option')).toEqual({ widthMm: 50, heightMm: 110 })
-    expect(printUsableHeightMm('label-50x110-option')).toBe(110)
+    expect(printPageRule('label-50x110-option')).toBe('@page { size: 50mm 120mm; margin: 0; }')
+    expect(printPageBoxMm('label-50x110-option')).toEqual({ widthMm: 50, heightMm: 120 })
+    expect(printUsableHeightMm('label-50x110-option')).toBe(120)
     // 未知介质/名字不许静默通过：介质未登记 ⇒ 抛错
     // @ts-expect-error 故意传非法 id
     expect(() => printNamedPageRule('x', 'label-50x999')).toThrow(/未知打印介质/)
@@ -249,10 +249,10 @@ describe('打印介质矩阵（issue #5651）', () => {
     // 纸的整幅 mm 尺寸 = 矩阵的 `pageBoxMm`（`pageSize` 是 CSS 值，`A4` 解析不出 mm）
     expect(printPageBoxMm('a4')).toEqual({ widthMm: 210, heightMm: 297 })
     expect(printPageBoxMm('continuous-241x140')).toEqual({ widthMm: 241, heightMm: 140 })
-    // 水洗唛：纸型固定 50mm × 140mm / 正文 11pt（2026-10-27 用户裁定）—— 纸的整幅 mm 尺寸与 `@page` 指**同一张纸**
-    expect(printPageBoxMm('label-50x140')).toEqual({ widthMm: 50, heightMm: 140 })
+    // 水洗唛：纸型固定 50mm × 150mm / 正文 11pt（2026-10-27 用户裁定）—— 纸的整幅 mm 尺寸与 `@page` 指**同一张纸**
+    expect(printPageBoxMm('label-50x140')).toEqual({ widthMm: 50, heightMm: 150 })
     expect(printUsableHeightMm('a4')).toBe(273) // 297 − 12×2（命名纸型不再返回 null）
-    expect(printUsableHeightMm('label-50x140')).toBe(140) // 标签无边距（纸边即版心）
+    expect(printUsableHeightMm('label-50x140')).toBe(150) // 标签无边距（纸边即版心）
     expect(printContentInsetMm('continuous-241x140')).toEqual({ xMm: 12, yMm: 6 })
     expect(printUsableBoxMm('continuous-241x140')).toEqual({ widthMm: 217, heightMm: 128 })
     expect(isContinuousFeed('continuous-241x140')).toBe(true)
@@ -295,11 +295,11 @@ describe('打印介质矩阵（issue #5651）', () => {
     expect(printContentInsetCss('continuous-241x140')).toBe('6mm 12mm')
     expect(printContentInsetMm('continuous-241x140')).toEqual({ xMm: 12, yMm: 6 })
     expect(printUsableBoxMm('continuous-241x140')).toEqual({ widthMm: 217, heightMm: 128 })
-    // 热敏标签：整幅出图（纸边即版心）⇒ 无边距也无内缩；纸型固定 50mm × 140mm / 正文 11pt（issue #7960）
-    expect(printPageRule('label-50x140')).toBe('@page { size: 50mm 140mm; margin: 0; }')
+    // 热敏标签：整幅出图（纸边即版心）⇒ 无边距也无内缩；纸型固定 50mm × 150mm / 正文 11pt（issue #7960）
+    expect(printPageRule('label-50x140')).toBe('@page { size: 50mm 150mm; margin: 0; }')
     expect(printContentInsetCss('label-50x140')).toBe('0')
     // 可用版面 = 整幅纸（50 × 110）：标签没有 `@page` 边距，也没有容器内缩
-    expect(printUsableBoxMm('label-50x140')).toEqual({ widthMm: 50, heightMm: 140 })
+    expect(printUsableBoxMm('label-50x140')).toEqual({ widthMm: 50, heightMm: 150 })
   })
 
   it('⑤ 类级元守卫：矩阵里任何介质都不许落进「浏览器会画页眉页脚」的页边距区间', () => {

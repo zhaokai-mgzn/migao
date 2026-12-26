@@ -233,6 +233,18 @@ public class Order {
     /** 订单作废原因（必填，留痕）。 */
     private String voidReason;
 
+    /**
+     * 库存占用时刻（列 {@code orders.stock_reserved_at}，V261 / issue #10463）。
+     * 建单占用 SKU 库存时写入；老待付款单在确认收款/发货时补记，避免对老「已确认」单重复扣减。
+     */
+    private OffsetDateTime stockReservedAt;
+
+    /**
+     * 销量确认时刻（列 {@code orders.sales_confirmed_at}，V261 / issue #10463）。
+     * 发货确认销量时写入；收款只记财务，不再改销量；老「已确认」单按旧口径回填。
+     */
+    private OffsetDateTime salesConfirmedAt;
+
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;
 

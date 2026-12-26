@@ -1021,7 +1021,8 @@ def test_injection_proxy_pass_back_to_service_name_goes_red():
         "proxy_pass http://migao_admin_api;",
         "proxy_pass http://admin-api:8080;",
         where="deploy/swas/nginx.conf",
-        count=5,
+        # issue #10397 删除 location /o/ ⇒ 反代段 5 → 4（锚点数随配置现值同步）
+        count=4,
     )
     bad = judge_upstream_shape(mutated)
     assert any("服务名直连" in b for b in bad), f"proxy_pass 改回服务名却判绿。实得：{bad}"

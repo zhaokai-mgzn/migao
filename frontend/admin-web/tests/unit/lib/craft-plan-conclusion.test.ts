@@ -44,6 +44,23 @@ describe('用料方案结论（2026-09-29 用户裁定）', () => {
     expect(c.headline).toBe('需要：分 2 幅、拼2次、接高 0.05 米、接宽 0.1 米')
   })
 
+  it('接高布带（issue #10490）：结论与明细都带 1 条 15cm · N 片 · 布带 +米数，且不把接高说成需要', () => {
+    const c = craftPlanConclusionOf({
+      panels: null,
+      spliceTimes: 0,
+      joinHeightM: null,
+      joinBandStrips: 1,
+      joinBandPieces: 5,
+      joinBandExtraM: 0.75,
+      doorWidth: 2.8,
+    })
+    expect(c.headline).toBe('需要：接高布带 5 片')
+    expect(c.items.find((i) => i.label === '接高布带')?.value).toBe(
+      '1 条 15cm · 5 片 · 布带 +0.75 米'
+    )
+    expect(c.items.find((i) => i.label === '接高')?.value).toBe('不需要')
+  })
+
   it('判据 ②：逐项白话 —— 「整幅（不分幅）」/「不需要」，**不拿 `—` 冒充**一个值', () => {
     const c = craftPlanConclusionOf({
       panels: null,

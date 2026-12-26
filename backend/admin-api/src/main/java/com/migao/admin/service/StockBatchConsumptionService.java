@@ -12,6 +12,7 @@ import com.migao.admin.entity.ProductSku;
 import com.migao.admin.entity.StockBatch;
 import com.migao.admin.entity.StockBatchConsumption;
 import com.migao.admin.exception.BusinessException;
+import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.ProductMapper;
 import com.migao.admin.mapper.ProductSkuMapper;
 import com.migao.admin.mapper.StockBatchConsumptionMapper;
@@ -203,6 +204,9 @@ public class StockBatchConsumptionService {
     @Autowired(required = false)
     @Setter
     private ProductMapper productMapper;
+
+    @Autowired(required = false) @Setter private OrderItemMapper orderItemMapper;
+    @Autowired(required = false) @Setter private RawMaterialScrapService rawMaterialScrapService;
 
     // ══════════════════════════════════════════════════════════════════════════════════
     // 写面 ① plan —— 只读校验（全部业务异常在此抛完）
@@ -703,7 +707,7 @@ public class StockBatchConsumptionService {
             }
             if (!onlyTarget) {
                 for (Map.Entry<Long, BigDecimal> e : consumedByBatch.entrySet()) {
-                    StockBatch from = requireBatch(tenantId, e.getKey(), batchNoById.get(e.getKey()));
+                    StockBatch from = StockBatchConsumptionScrapSupport.requireBatch(stockBatchMapper, tenantId, e.getKey(), batchNoById.get(e.getKey()));
                     writes.add(Map.entry(from, e.getValue())); // 正 = 回补原批次
                 }
                 writes.add(Map.entry(target, consumedTotal.negate()));
@@ -712,7 +716,7 @@ public class StockBatchConsumptionService {
             writes.add(Map.entry(target, meters.negate()));
         } else {
             for (Map.Entry<Long, BigDecimal> e : consumedByBatch.entrySet()) {
-                StockBatch from = requireBatch(tenantId, e.getKey(), batchNoById.get(e.getKey()));
+                StockBatch from = StockBatchConsumptionScrapSupport.requireBatch(stockBatchMapper, tenantId, e.getKey(), batchNoById.get(e.getKey()));
                 writes.add(Map.entry(from, e.getValue()));
             }
             writes.add(Map.entry(target, consumedTotal.add(meters).negate()));
@@ -775,24 +779,6 @@ public class StockBatchConsumptionService {
         return new CuttingReportResult(target.getBatchNo(), after, shortage);
     }
 
-    /** 按 id 取批次行（回补腿用；批次行不可删 ⇒ 查不到即账坏了，fail-closed）。 */
-    private StockBatch requireBatch(Long tenantId, Long batchId, String batchNo) {
-        StockBatch batch = batchMapperById(tenantId, batchId);
-        if (batch == null) {
-            throw new BusinessException(ERR_BATCH_NOT_FOUND,
-                    String.format("回补失败：批次 id=%s（%s）不存在 —— 批次行不可删，出现即账目异常",
-                            batchId, batchNo), 409,
-                    "请人工核对 stock_batch_consumptions 与该批次；不要手工删台账行");
-        }
-        return batch;
-    }
-
-    private StockBatch batchMapperById(Long tenantId, Long batchId) {
-        return stockBatchMapper.selectOne(new LambdaQueryWrapper<StockBatch>()
-                .eq(StockBatch::getTenantId, tenantId)
-                .eq(StockBatch::getId, batchId));
-    }
-
     // ══════════════════════════════════════════════════════════════════════════════════
     // 写面 ② reverse —— 作废回补（同事务、幂等、可重跑）
     // ══════════════════════════════════════════════════════════════════════════════════
@@ -816,6 +802,17 @@ public class StockBatchConsumptionService {
      */
     @Transactional(rollbackFor = Exception.class)
     public int reverse(Long tenantId, String processingOrderNo, String orderNo, String note) {
+        return reverse(tenantId, processingOrderNo, orderNo, note, false);
+    }
+
+    /** 订单终止（取消/作废）：已裁剪行不回补并登记报废原料；停止生产/手工取消加工单仍走 reverse。 */
+    @Transactional(rollbackFor = Exception.class)
+    public int reverseForTermination(Long tenantId, String processingOrderNo, String orderNo, String note) {
+        return reverse(tenantId, processingOrderNo, orderNo, note, true);
+    }
+
+    private int reverse(Long tenantId, String processingOrderNo, String orderNo, String note,
+                        boolean recordScrap) {
         List<StockBatchConsumption> rows = consumptionMapper.selectList(
                 new LambdaQueryWrapper<StockBatchConsumption>()
                         .eq(StockBatchConsumption::getTenantId, tenantId)
@@ -826,6 +823,7 @@ public class StockBatchConsumptionService {
         if (rows.isEmpty()) {
             return 0;
         }
+        var itemsById = StockBatchConsumptionScrapSupport.consumedItems(orderItemMapper, tenantId, rows);
         // 逐 (批次, 订单行) 净额：delta 带符号（负 = 消耗）⇒ 净消耗 = −Σdelta
         Map<String, BigDecimal> net = new LinkedHashMap<>();
         Map<String, BigDecimal> formulaNet = new LinkedHashMap<>();
@@ -863,6 +861,10 @@ public class StockBatchConsumptionService {
                         String.format("回补失败：批次 id=%s（%s）不存在 —— 批次行不可删，出现即账目异常",
                                 c.getBatchId(), c.getBatchNo()), 409,
                         "请人工核对 stock_batch_consumptions 与该批次；不要手工删台账行");
+            }
+            if (StockBatchConsumptionScrapSupport.skipAndScrap(itemsById, c, batch, consumed, recordScrap,
+                    rawMaterialScrapService, tenantId, orderNo, processingOrderNo)) {
+                continue;
             }
             BigDecimal before = StockQuantity.orZero(batch.getQuantity())
                     .add(running.getOrDefault(batch.getId(), BigDecimal.ZERO));

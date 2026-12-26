@@ -18,7 +18,8 @@ export const METERS_SOURCE_FORMULA = '公式计算'
 export const METERS_SOURCE_MANUAL = '人工指定'
 
 /**
- * **人工加接高 / 接宽的缺口上限**（米）—— 契约 #5200 §三 R1（用户裁定 5：「接高和接宽都只能最多接 0.1 米」）。
+ * **人工加接宽的缺口上限**（米）—— 契约 #5200 §三 R1（接宽最多 0.1 米）。
+ * ⚠️ 2026-12-24 裁定：接高是用户自定义高度，**没有上限**（见 {@link joinHeightGapOf}）。
  *
  * ⚠️ **权威判定在服务端**（超限 ⇒ 422 fail-closed）；本常量只用于**就地报错**：
  * 超限 ⇒ **不发该键**（fail-closed，**不静默截断成 0.1** —— 截断 = 替商家改了一个他没输入的缺口）。
@@ -30,14 +31,14 @@ export const JOIN_GAP_MAX_METERS = 0.1
 export interface CraftPlanOverrides {
   /** 人工覆盖拼次（0~3；R5：不发明「拼4次」） */
   spliceTimes?: number
-  /** 人工加接高缺口（米，`0 < x ≤ JOIN_GAP_MAX_METERS`） */
+  /** 人工加接高（米，`> 0` 即可、无上限） */
   joinHeightM?: number
   /** 人工加接宽缺口（米，`0 < x ≤ JOIN_GAP_MAX_METERS`） */
   joinWidthM?: number
 }
 
 /**
- * 人工加接高/接宽的**合法性**（契约 #5200 §四：`0 < x ≤ 0.1`）—— 越界 / 非数 / 缺省 ⇒ `null`（**不发该键**）。
+ * 人工加接宽的**合法性**（`0 < x ≤ 0.1`）—— 越界 / 非数 / 缺省 ⇒ `null`（**不发该键**）。
  *
  * ⚠️ 与 {@link JOIN_GAP_MAX_METERS} 的分工：本函数管**请求面**（宁可不发也不发一个必然 422 的值），
  * 页面管**告知面**（就地报错说清是「超限」而不是静默丢掉商家输入）。
@@ -46,6 +47,17 @@ export function joinGapOf(raw: unknown): number | null {
   if (raw === null || raw === undefined || raw === '') return null
   const value = Number(raw)
   if (!Number.isFinite(value) || value <= 0 || value > JOIN_GAP_MAX_METERS) return null
+  return value
+}
+
+/**
+ * **人工接高**的合法性（2026-12-24 用户裁定：接高是用户自定义高度、没有固定标准）：
+ * 只要 `> 0` 即可、**无上限**。接宽仍走 {@link joinGapOf}（0.1 米上限）。
+ */
+export function joinHeightGapOf(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value <= 0) return null
   return value
 }
 
@@ -243,9 +255,15 @@ export function derivedSpliceOptionOf(input: {
 export const JOIN_HEIGHT_OPTION_NAME = '接高'
 
 /**
+ * 「接高布带」加工项名（issue #10490）—— 可手选；勾选后系统自动取最小可接高布带门幅并推导。
+ * 它**不是**特殊选项、也不在 `AUTO_FEATURE_NAMES`（不自动抢默认）。
+ */
+export const JOIN_BAND_ITEM_NAME = '接高布带'
+
+/**
  * 本行**系统推导出的「接高」**（issue #5211）—— 判据同拼次：**缺口合法才并入**。
  *
- * 合法性 = `0 < 缺口 ≤ {@link JOIN_GAP_MAX_METERS}`（契约 #5200 §三 R1 的上限）：
+ * 合法性 = `> 0`（接高是用户自定义高度、无上限；2026-12-24 裁定）：
  * ① 人工加接高（`planOverrides.joinHeightM`）合法 ⇒ 并入（人工优先）；
  * ② 否则服务端 `plan.join_height_m` 合法 ⇒ 并入；
  * ③ 都没有（`null` / 0 / 超限）⇒ `null`（**不得常开** —— 没接高却插一道接高工序 = 多算计件钱）。
@@ -258,9 +276,9 @@ export function derivedJoinHeightOptionOf(input: {
   plan?: { join_height_m?: number | null } | null
   joinHeightOverride?: number | null
 }): string | null {
-  const manual = joinGapOf(input.joinHeightOverride)
+  const manual = joinHeightGapOf(input.joinHeightOverride)
   if (manual !== null) return JOIN_HEIGHT_OPTION_NAME
-  return joinGapOf(input.plan?.join_height_m) === null ? null : JOIN_HEIGHT_OPTION_NAME
+  return joinHeightGapOf(input.plan?.join_height_m) === null ? null : JOIN_HEIGHT_OPTION_NAME
 }
 
 /**
@@ -274,8 +292,8 @@ export function derivedJoinHeightOptionOf(input: {
 export const JOIN_WIDTH_SOURCE_NAME = '接宽'
 
 /**
- * **接宽缺口是否发生**（issue #5230 v2）—— 判据与接高**同一条**（`0 < 缺口 ≤ {@link JOIN_GAP_MAX_METERS}`，
- * 契约 #5200 §三 R1），但**不产生任何选项名**：接宽在本版没有选项 / 工序 / 计件出口。
+ * **接宽缺口是否发生**（issue #5230 v2）—— 判据 = `0 < 缺口 ≤ {@link JOIN_GAP_MAX_METERS}`
+ * （接宽上限 0.1 米；接高无上限），但**不产生任何选项名**：接宽在本版没有选项 / 工序 / 计件出口。
  *
  * 它唯一的用途 = 参与派生 {@link SPLICE_ITEM_NAME}（接缝 ⇒ 顾客侧加工费组合键）——
  * 「接高 / 接宽 只要有一件真的发生，那幅帘就是两块布接成的」。
@@ -615,6 +633,8 @@ export interface CalcLineInput {
    * {@link defaultCraftCalcTier} 从算料配置的 `tiers` 键集里解析后显式传入）。
    */
   craftTier?: string
+  /** 是否在加工项勾选「接高布带」（勾选才推导；默认不自动选） */
+  joinBandRequested?: boolean
   /**
    * **该行所选 SKU 的门幅**（米；issue #5202 · 根因 1）—— 唯一解析点是
    * `lib/craft-auto-features.ts::parseDoorWidth`（#4877 没有缺省门幅）。
@@ -699,13 +719,15 @@ export function craftCalcParamsOf(line: CalcLineInput): CraftCalcParams | null {
   const cuttingModeOverride =
     typeof line.cuttingModeOverride === 'string' ? line.cuttingModeOverride.trim() : ''
   if (cuttingModeOverride !== '') params.cutting_mode = cuttingModeOverride
-  // ③ **人工加**（裁定 4）：拼次 0~3；接高/接宽 `0 < x ≤ 0.1` —— 越界**一律不发**（fail-closed，
+  // ③ 加工项「接高布带」是否勾选 —— 勾选才让引擎推导（默认先取合适门幅，不自动选接高布带）。
+  if (line.joinBandRequested === true) params.join_band_requested = true
+  // ④ **人工加**（裁定 4）：拼次 0~3；接宽 `0 < x ≤ 0.1` —— 越界**一律不发**（fail-closed，
   //    既不发一个必然 422 的值，也不静默截断成上限；就地报错由页面负责）。
   const spliceTimes = Number(line.planOverrides?.spliceTimes)
   if (Number.isInteger(spliceTimes) && spliceTimes >= 0 && spliceTimes <= 3) {
     params.splice_times = spliceTimes
   }
-  const joinHeight = joinGapOf(line.planOverrides?.joinHeightM)
+  const joinHeight = joinHeightGapOf(line.planOverrides?.joinHeightM)
   if (joinHeight !== null) params.join_height_m = joinHeight
   const joinWidth = joinGapOf(line.planOverrides?.joinWidthM)
   if (joinWidth !== null) params.join_width_m = joinWidth
@@ -740,6 +762,7 @@ export function craftCalcSignature(params: CraftCalcParams | null): string {
     params.fabric_width ?? '',
     params.cutting_mode ?? '',
     params.splice_times ?? '',
+    params.join_band_requested ? '1' : '0',
     params.join_height_m ?? '',
     params.join_width_m ?? '',
   ].join('|')

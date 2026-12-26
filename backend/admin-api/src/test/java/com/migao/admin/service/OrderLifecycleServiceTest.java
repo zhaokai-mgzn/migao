@@ -1,11 +1,13 @@
-// case_ids: MC-201, MC-238
+// case_ids: MC-201, MC-238, OR-084, OR-085, OR-086
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
+import com.migao.admin.entity.FinishedGoodsStock;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
 import com.migao.admin.mapper.FinanceTransactionMapper;
+import com.migao.admin.mapper.FinishedGoodsStockMapper;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderLogisticsMapper;
 import com.migao.admin.mapper.OrderMapper;
@@ -119,6 +121,10 @@ class OrderLifecycleServiceTest {
     private OrderFeeSupport orderFeeSupport;
     @Mock
     private FinishedGoodsReadinessService finishedGoodsReadinessService;
+    @Mock
+    private FinishedGoodsStockMapper finishedGoodsStockMapper;
+    @Mock
+    private StockBatchConsumptionService stockBatchConsumptionService;
 
     @InjectMocks
     private OrderService orderService;
@@ -133,13 +139,17 @@ class OrderLifecycleServiceTest {
         BusinessClock clock = new BusinessClock(Clock.fixed(FROZEN, ZoneOffset.UTC));
         ReflectionTestUtils.setField(orderService, "orderLifecycleService", orderLifecycleService);
         ReflectionTestUtils.setField(orderService, "businessClock", clock);
+        ReflectionTestUtils.setField(orderService, "stockBatchConsumptionService", stockBatchConsumptionService);
+        when(finishedGoodsStockMapper.selectInStockByOrder(any(), any())).thenReturn(List.of());
         MybatisConfiguration configuration = new MybatisConfiguration();
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(configuration, "");
         TableInfoHelper.initTableInfo(assistant, Order.class);
         TableInfoHelper.initTableInfo(assistant, OrderItem.class);
+        OrderTerminationService terminationService = new OrderTerminationService(
+                orderStockService, orderFeeSupport, stockBatchConsumptionService, finishedGoodsStockMapper);
         lifecycle = new OrderLifecycleService(orderMapper, orderItemMapper, orderLogisticsMapper,
                 processingOrderMapper, objectMapper, notificationService, userService,
-                orderStockService, orderFeeSupport, clock, approvalService);
+                orderStockService, orderFeeSupport, clock, approvalService, terminationService);
     }
 
     @AfterEach
@@ -158,19 +168,24 @@ class OrderLifecycleServiceTest {
         when(orderFeeSupport.effectiveActualAmount(any())).thenReturn(new BigDecimal("600.00"));
         when(orderItemMapper.selectList(any())).thenReturn(List.of());
 
-        // ① 取消（已确认）：回补库存 + 补记退款流水（与确认支付的 income 对冲）
-        when(orderMapper.selectById("order-a")).thenReturn(order("order-a", OrderStatusTransitions.CONFIRMED));
+        // ① 取消（已确认）：释放库存占用 + 回退销量 + 补记退款流水（与确认支付的 income 对冲）
+        Order orderA = order("order-a", OrderStatusTransitions.CONFIRMED);
+        orderA.setStockReservedAt(java.time.OffsetDateTime.now());
+        orderA.setSalesConfirmedAt(java.time.OffsetDateTime.now());
+        when(orderMapper.selectById("order-a")).thenReturn(orderA);
         lifecycle.cancelOrder("order-a", "客户不要了", orderService.sharedParts());
-        verify(orderStockService).restoreStockAndDecreaseSales("order-a");
+        verify(orderStockService).releaseStockReservation("order-a");
+        verify(orderStockService).reverseSalesAtTermination("order-a");
         verify(orderFeeSupport).recordRefundFinanceTransaction(any(), eq(new BigDecimal("600.00")),
                 eq("refund"), eq("订单取消退款"));
 
-        // ② 确认支付：库存前置校验 + 原子流转 + 扣减库存 + 收款流水
+        // ② 确认支付：补记库存占用（兼容老待付款单）+ 原子流转 + 收款流水；销量不在收款时确认
         when(orderMapper.selectById("order-b")).thenReturn(order("order-b", OrderStatusTransitions.PENDING));
         lifecycle.confirmPayment("order-b");
-        verify(orderStockService).validateStockSufficient(any());
-        verify(orderStockService).deductStockAndIncreaseSales("order-b");
-        verify(orderFeeSupport).recordFinanceTransaction(any(), eq("income"), eq("订单确认收款"));
+        verify(orderStockService).reserveStockIfNeeded("order-b");
+        verify(orderStockService, never()).deductStockAndIncreaseSales(any());
+        verify(orderFeeSupport).recordIncomeFinanceTransaction(any(), eq(new BigDecimal("600.00")),
+                eq("income"), eq("订单确认收款"));
 
         // ③ 状态流转（confirmed → producing）：原子 CAS 落库
         when(orderMapper.selectById("order-c")).thenReturn(order("order-c", OrderStatusTransitions.CONFIRMED));
@@ -187,6 +202,42 @@ class OrderLifecycleServiceTest {
         when(orderMapper.selectById("order-e")).thenReturn(order("order-e", OrderStatusTransitions.PRODUCING));
         lifecycle.revertProducingToConfirmed("order-e", "作业单作废");
         verify(orderMapper, org.mockito.Mockito.atLeastOnce()).update(isNull(), any(Wrapper.class));
+    }
+
+    @Test
+    @DisplayName("🔴 待付款可发货（issue #10458）：pending 经物流发货流转 shipped，补记库存占用并确认销量")
+    void unpaidPendingOrderCanShipAndDeductsStock() {
+        when(orderMapper.selectById("order-pending"))
+                .thenReturn(order("order-pending", OrderStatusTransitions.PENDING));
+        when(orderMapper.update(isNull(), any(Wrapper.class))).thenReturn(1);
+        when(orderItemMapper.selectList(any())).thenReturn(List.of());
+        when(orderLogisticsMapper.updateShippingDetails(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(1);
+
+        OrderService.OrderShipmentOutcome outcome = lifecycle.shipWithLogistics(
+                "order-pending", "SF-PENDING", "顺丰");
+
+        assertThat(outcome.transitioned()).isTrue();
+        assertThat(outcome.result()).containsEntry("status", OrderStatusTransitions.SHIPPED);
+        verify(orderStockService).reserveStockIfNeeded("order-pending");
+        verify(orderStockService).confirmSalesAtShipment("order-pending");
+    }
+
+    @Test
+    @DisplayName("已打包订单也能经商家/物流路流转 shipped（修掉 SHIPPABLE_FROM 含 packed 但未流转的断点）")
+    void packedOrderTransitionsToShipped() {
+        when(orderMapper.selectById("order-packed"))
+                .thenReturn(order("order-packed", OrderStatusTransitions.PACKED));
+        when(orderMapper.update(isNull(), any(Wrapper.class))).thenReturn(1);
+        when(orderItemMapper.selectList(any())).thenReturn(List.of());
+        when(orderLogisticsMapper.updateShippingDetails(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(1);
+
+        OrderService.OrderShipmentOutcome outcome = lifecycle.shipWithLogistics(
+                "order-packed", "SF-PACKED", "顺丰");
+
+        assertThat(outcome.transitioned()).isTrue();
+        verify(orderStockService, never()).deductStockAndIncreaseSales("order-packed");
     }
 
     @Test
@@ -323,13 +374,16 @@ class OrderLifecycleServiceTest {
     @DisplayName("直测：已确认取消会回补库存并补记退款流水（与 confirmPayment 的 income 对冲）")
     void cancelOrderOnConfirmedRestoresStockAndRecordsRefund() {
         Order order = order("order-1", OrderStatusTransitions.CONFIRMED);
+        order.setStockReservedAt(java.time.OffsetDateTime.now());
+        order.setSalesConfirmedAt(java.time.OffsetDateTime.now());
         when(orderMapper.selectById("order-1")).thenReturn(order);
         when(orderMapper.update(isNull(), any(Wrapper.class))).thenReturn(1);
         when(orderFeeSupport.effectiveActualAmount(order)).thenReturn(new BigDecimal("600.00"));
 
         lifecycle.cancelOrder("order-1", "客户不要了", orderService.sharedParts());
 
-        verify(orderStockService).restoreStockAndDecreaseSales("order-1");
+        verify(orderStockService).releaseStockReservation("order-1");
+        verify(orderStockService).reverseSalesAtTermination("order-1");
         verify(orderFeeSupport).recordRefundFinanceTransaction(
                 same(order), eq(new BigDecimal("600.00")), eq("refund"), eq("订单取消退款"));
     }
@@ -418,16 +472,48 @@ class OrderLifecycleServiceTest {
         when(processingOrderMapper.markStatusIfFrom(any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any())).thenReturn(1);
         when(orderFeeSupport.effectiveActualAmount(order)).thenReturn(new BigDecimal("600.00"));
-        StockBatchConsumptionService batch = org.mockito.Mockito.mock(StockBatchConsumptionService.class);
         ReflectionTestUtils.setField(lifecycle, "poolChangeNotifier", null);
-        ReflectionTestUtils.setField(orderService, "stockBatchConsumptionService", batch);
 
         assertThatCode(() -> lifecycle.cancelOrder("order-1", "客户不要了", orderService.sharedParts()))
                 .doesNotThrowAnyException();
 
         verify(processingOrderMapper).markStatusIfFrom(eq("po-1"), eq(1L), eq("generated"), eq("cancelled"),
                 any(), any(), any(), any(), any(), any(), eq("订单取消，加工单自动作废"), any());
-        verify(batch).reverse(eq(1L), eq("JG-1"), eq("ORD-order-1"), eq("订单取消，加工单自动作废，回补批次库存"));
+        verify(stockBatchConsumptionService).reverseForTermination(eq(1L), eq("JG-1"), eq("ORD-order-1"), eq("订单取消，加工单自动作废，回补批次库存"));
+    }
+
+    @Test
+    @DisplayName("直测：仍有成品在库的订单取消被拒（409），零写入")
+    void cancelOrderWithFinishedGoodsInStockIsRejected() {
+        Order order = order("order-1", OrderStatusTransitions.CONFIRMED);
+        when(orderMapper.selectById("order-1")).thenReturn(order);
+        when(finishedGoodsStockMapper.selectInStockByOrder(1L, "order-1")).thenReturn(List.of(
+                FinishedGoodsStock.builder().id(9L).tenantId(1L).orderId("order-1")
+                        .status(FinishedGoodsStock.STATUS_IN_STOCK).build()));
+
+        assertThatThrownBy(() -> lifecycle.cancelOrder("order-1", "客户不要了", orderService.sharedParts()))
+                .isInstanceOf(com.migao.admin.exception.BusinessException.class)
+                .hasMessageContaining("成品在库");
+
+        verify(orderMapper, never()).update(any(), any());
+        verify(processingOrderMapper, never()).selectActiveByOrderId(any(), any());
+        verify(orderStockService, never()).releaseStockReservation(any());
+    }
+
+    @Test
+    @DisplayName("直测：已发货（shipped_at 非空）的订单取消被拒（409），即使状态字段仍是 confirmed")
+    void cancelOrderWithShippedAtIsRejected() {
+        Order order = order("order-1", OrderStatusTransitions.CONFIRMED);
+        order.setShippedAt(java.time.OffsetDateTime.now());
+        when(orderMapper.selectById("order-1")).thenReturn(order);
+
+        assertThatThrownBy(() -> lifecycle.cancelOrder("order-1", "客户不要了", orderService.sharedParts()))
+                .isInstanceOf(com.migao.admin.exception.BusinessException.class)
+                .hasMessageContaining("已发货");
+
+        verify(orderMapper, never()).update(any(), any());
+        verify(processingOrderMapper, never()).selectActiveByOrderId(any(), any());
+        verify(orderStockService, never()).releaseStockReservation(any());
     }
 
     // ─────────────────────────────────────────── 夹具

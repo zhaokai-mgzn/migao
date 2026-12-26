@@ -2,8 +2,9 @@
 
 import { cn } from '@/lib/utils'
 import { X } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import Button from './Button'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
 
 interface ModalProps {
   open: boolean
@@ -27,6 +28,12 @@ const Modal = ({
   closable = true,
   maskClosable = true,
 }: ModalProps) => {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+
+  // F26（issue #10564）：初始焦点 / Tab 焦点陷阱 / 关闭后焦点返回 trigger
+  useFocusTrap(dialogRef, open)
+
   // 处理 ESC 键关闭
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -56,18 +63,34 @@ const Modal = ({
 
   return (
     <div className="fixed inset-0 z-50">
-      {/* 遮罩层 */}
-      <div
-        className="absolute inset-0 bg-black/45 transition-opacity"
-        onClick={maskClosable ? onClose : undefined}
-      />
+      {/* 遮罩层：可点关闭时是带可读名称的 button（不是裸 div onClick）；不可点关闭时纯装饰 */}
+      {maskClosable ? (
+        <button
+          type="button"
+          data-testid="modal-mask"
+          aria-label="关闭对话框"
+          tabIndex={-1}
+          className="absolute inset-0 bg-black/45 transition-opacity"
+          onClick={onClose}
+        />
+      ) : (
+        <div
+          data-testid="modal-mask"
+          aria-hidden="true"
+          className="absolute inset-0 bg-black/45 transition-opacity"
+        />
+      )}
 
       {/* 模态框 */}
       <div className="absolute inset-0 flex items-center justify-center p-4 overflow-y-auto">
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label={title || '对话框'}
+          // 有标题时用 aria-labelledby 指向标题（无标题保留既有兜底名）
+          aria-labelledby={title ? titleId : undefined}
+          aria-label={title ? undefined : '对话框'}
+          tabIndex={-1}
           className="relative bg-white rounded-2xl shadow-modal w-full max-h-full flex flex-col animate-in fade-in zoom-in-95 duration-200"
           style={{ maxWidth: widthStyle }}
           onClick={(e) => e.stopPropagation()}
@@ -75,13 +98,15 @@ const Modal = ({
           {/* 头部（常驻一屏内，超高时不被顶出视口） */}
           {title && (
             <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200 shrink-0">
-              <h3 className="text-lg font-semibold text-neutral-900">{title}</h3>
+              <h3 id={titleId} className="text-lg font-semibold text-neutral-900">{title}</h3>
               {closable && (
                 <button
+                  type="button"
+                  aria-label="关闭"
                   onClick={onClose}
-                  className="p-1 text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100 rounded transition-colors"
+                  className="p-1 text-neutral-500 hover:text-neutral-700 hover:bg-neutral-100 rounded transition-colors"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-5 h-5" aria-hidden="true" />
                 </button>
               )}
             </div>

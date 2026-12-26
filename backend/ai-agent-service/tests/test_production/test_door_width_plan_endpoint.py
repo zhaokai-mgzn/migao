@@ -121,14 +121,20 @@ class TestRuleSolutionMatchesEngine:
 class TestTenantConfigWins:
     """判据 3：`hem_margin` 来自**该租户配置**（不是模块常量）。"""
 
-    def test_hem_margin_from_config_flips_feasibility(self, client):
-        # 成品高 2.79 + **默认**卷边 0.03 = 2.82 > 2.8 ⇒ 单幅不可行（issue #9861 起默认 0.03）
-        base = {"width": 1.5, "height": 2.79, "door_widths": [2.8], "cutting_mode": FIXED_HEIGHT}
-        assert _data(client, base)["state"] == "needs_splice"
-        # 卷边调到 0（= 上下不留边，issue #7548）⇒ 2.79 ≤ 2.8 ⇒ 单幅可做
+    def test_hem_margin_from_config_flips_join_band(self, client):
+        # 成品高 2.79 + **默认**卷边 0.03 = 2.82 > 2.8 ⇒ 单幅装不下，但净缺口 −0.01 ≤ 6cm、
+        # 高度缺口 0.02 ≤ 一条布带 15cm ⇒ 自动走「接高布带」（不是 needs_splice 的人工接高）
+        base = {"width": 1.5, "height": 2.79, "door_widths": [2.8], "cutting_mode": FIXED_HEIGHT,
+                "join_band_requested": True}
+        with_band = _data(client, base)
+        assert with_band["state"] == "single_panel"
+        assert with_band["join_band_strips"] == 1
+        assert with_band["join_band_pieces"] == 2, "T = 1.5×2 = 3.0；ceil(3.0 / 2.8) = 2 片"
+        # 卷边调到 0（= 上下不留边，issue #7548）⇒ 2.79 ≤ 2.8 ⇒ 普通单幅，不再需要接高布带
         tuned = _data(client, {**base, "config": {"hem_margin": 0}})
-        # 注入：读模块常量/默认值 ⇒ 这里仍会报 needs_splice ⇒ 红
+        # 注入：读模块常量/默认值 ⇒ 这里仍会报接高布带 ⇒ 红
         assert tuned["state"] == "single_panel"
+        assert tuned["join_band_pieces"] is None
 
 
 class TestVerdict:
@@ -153,11 +159,22 @@ class TestVerdict:
         # 成品高 3.0 + 卷边 0.3 = 3.3 > 3.2（最宽）⇒ 没有任何门幅能单幅做 ⇒ needs_splice
         # **显式**定高买宽 + 高度超限 ⇒ 走接高（`resolve_fabric_plan` 的 `_splice()` 分支）
         data = _data(client, {"width": 1.5, "height": 3.0, "door_widths": [2.8, 3.2],
-                              "cutting_mode": FIXED_HEIGHT, "selected_door_width": 2.8,
+                              "cutting_mode": "接高", "selected_door_width": 2.8,
                               "config": {"hem_margin": 0.3}})
         assert data["state"] == "needs_splice"
         assert data["verdict"] == "infeasible"
         assert data["suggestion"]
+
+    def test_selected_narrow_width_is_valid_via_join_band(self, client):
+        """门幅 2.8/3.2/3.4、窗高 2.8，选 2.8 ⇒ 可走接高布带，不得判 infeasible。"""
+        data = _data(client, {
+            "width": 1.5, "height": 2.8, "door_widths": [2.8, 3.2, 3.4],
+            "selected_door_width": 2.8, "config": {"hem_margin": 0.03},
+        })
+        assert data["state"] == "single_panel"
+        assert data["door_width"] == 3.2, "自动规则解仍取可行集里最小门幅 3.2"
+        assert data["verdict"] == "suboptimal", "手选 2.8 是合法方案（接高布带），不是不可行"
+        assert "接高布带" in data["suggestion"]
 
     def test_unknown_when_nothing_selected(self, client):
         data = _data(client, BASE)

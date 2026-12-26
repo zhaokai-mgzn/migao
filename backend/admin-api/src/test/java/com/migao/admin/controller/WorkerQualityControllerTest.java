@@ -28,6 +28,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -99,7 +100,7 @@ class WorkerQualityControllerTest {
     void workerWithoutInspectPageIsDeniedAndWritesNothing() {
         when(workerAdminService.findOwnedWorker(WORKER_ID)).thenReturn(worker("[\"report\"]"));
 
-        assertThatThrownBy(() -> controller.create(SESSION,
+        assertThatThrownBy(() -> controller.create(SESSION, null,
                 Map.of("order_item_id", "item-1", "result", "pass")))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("权限不足");
@@ -125,10 +126,11 @@ class WorkerQualityControllerTest {
     @DisplayName("② 开了「质检」页 ⇒ 落库身份 = session 的工人（kind=worker），body 伪造身份无效")
     void grantedWorkerDelegatesWithSessionIdentity() {
         when(workerAdminService.findOwnedWorker(WORKER_ID)).thenReturn(worker("[\"report\",\"inspect\"]"));
-        when(qualityCheckService.create(any(), anyString(), anyString(), any(), any(), anyString(), anyString(),
-                anyString(), any(), any(), any())).thenReturn(Map.of("id", "qi-1"));
+        when(qualityCheckService.createForWorker(any(), anyString(), anyString(), any(), any(), anyString(),
+                anyString(), anyString(), any(), any(), any(), eq(false), eq("ck-1")))
+                .thenReturn(Map.of("id", "qi-1"));
 
-        controller.create(SESSION, Map.of(
+        controller.create(SESSION, "ck-1", Map.of(
                 "order_item_id", "item-1",
                 "result", "rework",
                 // issue #7197 ①：原因字典项（判定 ≠ 合格时必填）+ 自由补充
@@ -142,9 +144,9 @@ class WorkerQualityControllerTest {
         ArgumentCaptor<String> workerName = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> kind = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<WorkerIdentity> actor = ArgumentCaptor.forClass(WorkerIdentity.class);
-        verify(qualityCheckService).create(eq(TENANT), eq("item-1"), eq("rework"), eq("布面污渍"),
+        verify(qualityCheckService).createForWorker(eq(TENANT), eq("item-1"), eq("rework"), eq("布面污渍"),
                 eq("fabric_stain"), workerId.capture(), workerName.capture(), kind.capture(), eq(AT),
-                actor.capture(), org.mockito.ArgumentMatchers.isNull());
+                actor.capture(), org.mockito.ArgumentMatchers.isNull(), eq(false), eq("ck-1"));
         assertThat(workerId.getValue()).isEqualTo(WORKER_ID);
         assertThat(workerName.getValue()).isEqualTo(WORKER_NAME);
         assertThat(kind.getValue()).isEqualTo(QualityCheckService.INSPECTOR_WORKER);
@@ -174,8 +176,8 @@ class WorkerQualityControllerTest {
 
         assertThat(controller.latest(SESSION, "item-1", null).getData().get("latest")).isEqualTo(record);
         // 读面也不调写面
-        verify(qualityCheckService, never()).create(any(), anyString(), anyString(), any(), any(), anyString(),
-                anyString(), anyString(), any(), any(), any());
+        verify(qualityCheckService, never()).createForWorker(any(), anyString(), anyString(), any(), any(),
+                anyString(), anyString(), anyString(), any(), any(), any(), anyBoolean(), any());
         // 原因字典随读面一起下发（issue #7197 ①：录入界面的短语按钮由它驱动，前端不另造一份）
         assertThat((List<?>) controller.latest(SESSION, "item-1", null).getData().get("reasons"))
                 .as("工人端读面必须带上原因字典").hasSize(6);
@@ -200,11 +202,12 @@ class WorkerQualityControllerTest {
     }
 
     @Test
-    @DisplayName("④ 待复检门禁（issue #7973）：最新 = 返工 ⇒ 普通「记返工」409 且零写入；复检仍有问题放行")
+    @DisplayName("④ 待复检门禁（issue #7973）：显式 recheck 原样交给服务层（门禁 + 幂等都在服务层同一事务）")
     void pendingReworkBlocksBlindRepeat() {
         when(workerAdminService.findOwnedWorker(WORKER_ID)).thenReturn(worker("[\"report\",\"inspect\"]"));
-        when(qualityCheckService.latestForPiece(TENANT, "item-1", "JG-001"))
-                .thenReturn(Map.of("result", "rework"));
+        when(qualityCheckService.createForWorker(any(), anyString(), anyString(), any(), any(), anyString(),
+                anyString(), anyString(), any(), any(), any(), eq(true), eq("ck-2")))
+                .thenReturn(Map.of("id", "qi-2"));
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("order_item_id", "item-1");
@@ -212,40 +215,34 @@ class WorkerQualityControllerTest {
         body.put("reason_code", "stitching_defect");
         body.put("reason", "缝线开裂");
         body.put("set_no", "JG-001");
-
-        assertThatThrownBy(() -> controller.create(SESSION, body))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("正在等复检");
-        verify(qualityCheckService, never()).create(any(), anyString(), anyString(), any(), any(), anyString(),
-                anyString(), anyString(), any(), any(), anyString());
-
-        // 【复检仍有问题】= 显式新的一轮判定 ⇒ 同一个写面放行（`recheck` 是显式入口，不是盲重复）
-        when(qualityCheckService.create(any(), anyString(), anyString(), any(), any(), anyString(), anyString(),
-                anyString(), any(), any(), any())).thenReturn(Map.of("id", "qi-2"));
         body.put("recheck", true);
-        controller.create(SESSION, body);
-        verify(qualityCheckService).create(eq(TENANT), eq("item-1"), eq("rework"), eq("缝线开裂"),
+        controller.create(SESSION, "ck-2", body);
+
+        verify(qualityCheckService).createForWorker(eq(TENANT), eq("item-1"), eq("rework"), eq("缝线开裂"),
                 eq("stitching_defect"), eq(WORKER_ID), eq(WORKER_NAME),
                 eq(QualityCheckService.INSPECTOR_WORKER), eq(AT),
-                any(WorkerIdentity.class), eq("JG-001"));
+                any(WorkerIdentity.class), eq("JG-001"), eq(true), eq("ck-2"));
+        // 控制器不再自己判门禁：门禁与幂等回放必须在服务层同一入口里（回放要先于门禁）
+        verify(qualityCheckService, never()).latestForPiece(anyLong(), anyString(), anyString());
     }
 
     @Test
     @DisplayName("④ 复检通过（result=pass）不受待复检门禁影响（闭环出口；pass 本来就能录）")
     void passIsNotGatedByPendingRework() {
         when(workerAdminService.findOwnedWorker(WORKER_ID)).thenReturn(worker("[\"inspect\"]"));
-        when(qualityCheckService.create(any(), anyString(), anyString(), any(), any(), anyString(), anyString(),
-                anyString(), any(), any(), any())).thenReturn(Map.of("id", "qi-pass"));
+        when(qualityCheckService.createForWorker(any(), anyString(), anyString(), any(), any(), anyString(),
+                anyString(), anyString(), any(), any(), any(), eq(false), eq("ck-3")))
+                .thenReturn(Map.of("id", "qi-pass"));
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("order_item_id", "item-1");
         body.put("result", "pass");
         body.put("set_no", "JG-001");
-        controller.create(SESSION, body);
+        controller.create(SESSION, "ck-3", body);
 
-        verify(qualityCheckService).create(eq(TENANT), eq("item-1"), eq("pass"), isNull(),
+        verify(qualityCheckService).createForWorker(eq(TENANT), eq("item-1"), eq("pass"), isNull(),
                 isNull(), eq(WORKER_ID), eq(WORKER_NAME), eq(QualityCheckService.INSPECTOR_WORKER), eq(AT),
-                any(WorkerIdentity.class), eq("JG-001"));
+                any(WorkerIdentity.class), eq("JG-001"), eq(false), eq("ck-3"));
         verify(qualityCheckService, never()).latestForPiece(anyLong(), anyString(), anyString());
     }
 }

@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Plus, Search, AlertTriangle } from 'lucide-react'
@@ -32,7 +33,7 @@ export default function EmployeesPage() {
   const [loading, setLoading] = useState(false)
   const [total, setTotal] = useState(0)
   const [current, setCurrent] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const pageSize = LIST_PAGE_SIZE
   const [keyword, setKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState<EmployeeStatus | ''>('')
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -608,7 +609,7 @@ export default function EmployeesPage() {
   ].filter(Boolean).join(' · ')
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="space-y-4 p-6">
       {/* 页面标题 */}
       <PageHeader
         title="员工管理"
@@ -653,11 +654,11 @@ export default function EmployeesPage() {
       </PageCard>
 
       {activeTab === 'worker' ? (
-        <PageCard className="flex min-h-0 flex-1 flex-col">
+        <PageCard className="flex flex-col">
           <WorkerProfilesPanel canWrite={canWrite} />
         </PageCard>
       ) : (
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex flex-col gap-3">
       {/* 搜索筛选栏 */}
       <SearchPanel
         fields={searchPanelFields}
@@ -691,14 +692,14 @@ export default function EmployeesPage() {
       )}
 
       {/* 表格 */}
-      <PageCard testId="employees-empty" className="flex min-h-0 flex-1 flex-col">
+      <PageCard testId="employees-empty" className="flex flex-col">
         {/* issue #8048：加载态 = 通用表格骨架（#8036 口径：页面级三元），与 9 列对齐；
             不再让共享 `Table` 的 loading 分支印裸「加载中…」+ 空白表体。
             🔴 只在**首次加载**（列表为空）出骨架：新建 / 编辑 / 删除 / 重置密码会触发刷新，
             刷新时已有读数 ⇒ 表格照旧在场（同 `quality-inspections` 的
             `recordsLoading && pagedRecords.length === 0` 口径）。 */}
         {loading && employees.length === 0 ? (
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div className="overflow-x-auto">
             <TableSkeleton rows={pageSize} columns={9} />
           </div>
         ) : (
@@ -707,8 +708,6 @@ export default function EmployeesPage() {
           dataSource={employees}
           loading={loading}
           rowKey="id"
-          fill
-          stickyHeader
           testId="employees-table-scroll"
           /* 🔴 issue #6728：读失败 ⇒ 表体**不得**印空态文案（那是「没有员工」的事实性断言，
              而真相是**没读到**）。共享 `frontend/admin-web/src/components/ui/Table.tsx` 的默认
@@ -730,7 +729,6 @@ export default function EmployeesPage() {
           total={total}
           totalReliable={!loadFailed}
           onChange={setCurrent}
-          onPageSizeChange={(size) => { setPageSize(size); setCurrent(1) }}
         />
       </PageCard>
 

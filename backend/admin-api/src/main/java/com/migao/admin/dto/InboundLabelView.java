@@ -26,7 +26,7 @@ public class InboundLabelView {
     /** 短码原文（P3 拼 {@code https://<稳定域名>/i/<短码>}；域名由前端单一配置给，服务端不硬编码） */
     private String shortCode;
 
-    /** 入库单号 {@code RK-yyyyMMdd-NNNN} */
+    /** 入库单号 {@code RK-yyMMdd-NNN} */
     private String inboundNo;
 
     /** 明细行 id（一个 SKU 行 = 一个批次 = 一张标签；雪花号，> 2^53）⇒ 字符串出参（issue #6340）。 */
@@ -60,7 +60,7 @@ public class InboundLabelView {
     /** 供应商缸号（外部事实，可空） */
     private String dyeLot;
 
-    /** 系统批次号 {@code PC-yyyyMMdd-NNNN}（过账后才有） */
+    /** 系统批次号 {@code PC-yyMMdd-NNN}（过账后才有） */
     private String batchNo;
 
     /** 供应商（文本，MVP 不建主数据） */

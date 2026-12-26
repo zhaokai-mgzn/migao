@@ -32,6 +32,7 @@
  * 类级守卫 = `tests/unit_ci_workflows/test_print_media_matrix_guard.py` 的 C9。
  */
 import { craftRowsWithoutDoorWidth } from './order-item-sku'
+import { tiebackDisplayName } from './tieback-auto-fee'
 
 /** 纸面缺值占位（与 `ShipmentDoc.SHIPMENT_DOC_MISSING` / `SalesDoc.SALES_DOC_MISSING` 同一字符） */
 export const PROCESSING_TEXT_MISSING = '—'
@@ -120,7 +121,12 @@ export function specialOptionsTextOf(info: unknown): string {
   const record = asInfoRecord(info)
   if (!record) return ''
   const row = craftRowsWithoutDoorWidth(record).find((entry) => entry.label === '特殊选项')
-  return row ? row.value : ''
+  return row
+    ? row.value
+        .split('、')
+        .map((name) => tiebackDisplayName(name, record))
+        .join('、')
+    : ''
 }
 
 /**

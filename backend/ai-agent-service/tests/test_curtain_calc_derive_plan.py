@@ -78,7 +78,7 @@ class TestCriterion1FixedHeightWhenHeightFits:
         assert p["meters"] == pytest.approx(T)
         assert p["auto"] is True
         assert by_key(p, "fixed_height")["feasible"] is True
-        assert by_key(p, "fixed_height_join_height")["feasible"] is False
+        assert by_key(p, "fixed_height_join_band")["feasible"] is False
 
     def test_short_total_alone_does_not_make_fixed_height_feasible(self):
         """候选 1 的可行条件是 **`need_h ≤ D`**，不是 `T ≤ D`（门幅同时是「宽方向的布长」）。
@@ -221,46 +221,54 @@ class TestCriterion3JoinWidthCondition:
 
 
 # ── 判据 4：接高/接宽缺口上限 0.1 米（R1） ─────────────────────────────────────
-class TestCriterion4JoinGapLimit:
-    def test_gap_025_is_infeasible_for_join_height(self):
-        # H=3.0 ⇒ need_h=3.3；D=3.05 ⇒ 缺口 0.25 > 0.1 ⇒ 候选 2 不可行
-        p = plan(window_height=3.0, door_width=3.05)
-        c2 = by_key(p, "fixed_height_join_height")
+class TestCriterion4JoinBandLimit:
+    def test_net_gap_over_six_cm_is_infeasible_for_join_band(self):
+        # H=3.2、D=3.05 ⇒ 净缺口 0.15 > 6cm ⇒ 接高布带不可行（不再看高度缺口）
+        p = plan(window_height=3.2, door_width=3.05)
+        c2 = by_key(p, "fixed_height_join_band")
         assert c2["feasible"] is False
         assert c2["meters"] is None
-        assert "0.25" in c2["reason"] and "0.1" in c2["reason"]
-        assert p["join_height_m"] is None
+        assert "0.15" in c2["reason"] and "0.06" in c2["reason"]
+        assert p["join_height_m"] is None and p["join_band_pieces"] is None
 
     def test_gap_005_is_feasible_and_meters_unchanged(self):
-        # H=3.0 ⇒ need_h=3.3；D=3.25 ⇒ 缺口 0.05 ≤ 0.1 ⇒ 候选 2 可行，用料仍是 T（R2）
-        p = plan(window_height=3.0, door_width=3.25)
-        c2 = by_key(p, "fixed_height_join_height")
+        # H=3.0 ⇒ need_h=3.3；D=3.25 ⇒ 高度缺口 0.05 ≤ 0.15 ⇒ 接高布带可行，用料仍是 T
+        p = plan(window_height=3.0, door_width=3.25, join_band_requested=True)
+        c2 = by_key(p, "fixed_height_join_band")
         assert c2["feasible"] is True
-        assert c2["meters"] == pytest.approx(T)
+        assert c2["meters"] == pytest.approx(T + 0.3)
         assert p["cutting_mode"] == CUTTING_MODE_FIXED_HEIGHT
-        assert p["join_height_m"] == pytest.approx(0.05)
-        assert p["meters"] == pytest.approx(T), "R2：接高不参与算料 ⇒ 米数与不接高逐值相等"
+        assert p["join_height_m"] is None, "接高布带不是用户自定义接高"
+        assert p["join_band_strips"] == 1
+        assert p["join_band_pieces"] == 2, "ceil(T 6.0 / 3.25) = 2 片"
+        assert p["join_band_extra_m"] == pytest.approx(0.3), "2 片 × 0.15 米 = 0.3 米"
+        assert p["meters"] == pytest.approx(T + 0.3), "布带面料另加 ⇒ 6.0 + 0.3 = 6.3 米"
         assert p["splice_times"] == 0
         assert p["panels"] is None
 
-    def test_limit_constant_is_exactly_point_one(self):
-        assert MAX_JOIN_GAP_M == pytest.approx(0.1), "裁定 5：接高/接宽都只能最多接 0.1 米"
+    def test_limit_constants_are_distinct(self):
+        from app.tools.curtain_calc import JOIN_BAND_HEIGHT_M, JOIN_BAND_MAX_GAP_M
+        assert JOIN_BAND_MAX_GAP_M == pytest.approx(0.06), "接高布带触发阈值 = 6cm"
+        assert JOIN_BAND_HEIGHT_M == pytest.approx(0.15), "每条布带固定 15cm"
+        assert MAX_JOIN_GAP_M == pytest.approx(0.1), "接宽上限保持 0.1（接高不再共用）"
 
     def test_gap_exactly_at_limit_is_feasible(self):
-        # 边界：缺口**恰为** 0.1 ⇒ 可行（条件是 ≤，不是 <）
-        p = plan(window_height=3.0, door_width=3.2)
-        assert by_key(p, "fixed_height_join_height")["feasible"] is True
-        assert p["join_height_m"] == pytest.approx(0.1)
+        # H=3.0、D=3.2 ⇒ 高度缺口恰为 0.1 ≤ 0.15 ⇒ 接高布带可行
+        p = plan(window_height=3.0, door_width=3.2, join_band_requested=True)
+        assert by_key(p, "fixed_height_join_band")["feasible"] is True
+        assert p["join_band_pieces"] == 2
 
 
 # ── 判据 5：R2 —— 接高/接宽**不参与算料** ─────────────────────────────────────
 class TestCriterion5JoinDoesNotEnterMeters:
     def test_join_height_meters_identical_to_no_join(self):
         """红证形态：把「加高条米数」（旧口径 `_splice` 的 `T + 段数 × 片宽`）加回去 ⇒ 必红。"""
-        with_join = plan(window_height=3.0, door_width=3.25)
-        assert with_join["join_height_m"] == pytest.approx(0.05)
-        assert with_join["meters"] == pytest.approx(T), (
-            "R2：接高不进算料 —— 与同一几何下不接高的 T 逐值相等"
+        with_join = plan(window_height=3.0, door_width=3.25, join_band_requested=True)
+        assert with_join["join_height_m"] is None
+        assert with_join["join_band_pieces"] == 2, "ceil(T 6.0 / 3.25) = 2 片"
+        assert with_join["join_band_extra_m"] == pytest.approx(0.3)
+        assert with_join["meters"] == pytest.approx(T + 0.3), (
+            "接高布带的面料另加：T 6.0 + 2 片 × 0.15 = 6.3 米"
         )
 
     def test_join_width_uses_p_minus_1_panels_only(self):
@@ -351,6 +359,19 @@ class TestCriterion9ManualOverride:
         assert p["meters"] == pytest.approx(3 * NEED_H)
         assert "人工" in p["reason"]
 
+    def test_manual_fixed_height_keeps_requested_join_band(self):
+        """改单回填会显式传 cutting_mode；接高布带仍是加工项，不得被人工覆盖分支丢掉（#10518）。"""
+        p = plan(
+            window_height=3.0, door_width=3.2, fixed_height_meters=6.6,
+            cutting_mode=CUTTING_MODE_FIXED_HEIGHT, join_band_requested=True,
+        )
+        assert p["auto"] is False
+        assert p["cutting_mode"] == CUTTING_MODE_FIXED_HEIGHT
+        assert p["join_band_strips"] == 1
+        assert p["join_band_pieces"] == 3
+        assert p["join_band_extra_m"] == pytest.approx(0.45)
+        assert p["meters"] == pytest.approx(7.05)
+
     def test_manual_join_height_within_limit(self):
         # 人工加接高：恒可行（本算例自动判不可行 —— 缺口为 0），但**不进算料**
         p = plan(cutting_mode=CUTTING_MODE_FIXED_HEIGHT, join_height_m=0.05)
@@ -358,9 +379,11 @@ class TestCriterion9ManualOverride:
         assert p["join_height_m"] == pytest.approx(0.05)
         assert p["meters"] == pytest.approx(T), "R2：人工加接高同样不参与算料"
 
-    def test_manual_join_height_over_limit_is_rejected(self):
-        with pytest.raises(ValueError, match="0.1"):
-            plan(cutting_mode=CUTTING_MODE_FIXED_HEIGHT, join_height_m=0.2)
+    def test_manual_join_height_over_old_limit_is_accepted(self):
+        p = plan(cutting_mode=CUTTING_MODE_FIXED_HEIGHT, join_height_m=0.2)
+        assert p["join_height_m"] == pytest.approx(0.2)
+        assert p["join_band_pieces"] is None
+        assert p["meters"] == pytest.approx(T)
 
     def test_manual_join_width_over_limit_is_rejected(self):
         with pytest.raises(ValueError, match="0.1"):
@@ -421,7 +444,7 @@ class TestSingleSourceOfMeters:
         p = plan()
         assert [c["key"] for c in p["candidates"]] == [
             "fixed_height",
-            "fixed_height_join_height",
+            "fixed_height_join_band",
             "fixed_width",
             "fixed_width_join_width",
             "fixed_width_join_height",
@@ -484,12 +507,17 @@ class TestRegressionInvariant:
         assert config == {"hem_margin": 0.3}, "不得就地修改调用方的配置对象（第二份口径会在这里诞生）"
 
     def test_hem_margin_comes_from_config_not_module_constant(self):
-        # need_h = 2.5 + 0.5 = 3.0；D=2.9 ⇒ 缺口 0.1 ≤ 0.1 ⇒ 候选 2 可行（若读模块常量 0.3 ⇒ 缺口 0.2 不可行）
+        # need_h = 2.5 + 0.5 = 3.0；D=2.9 ⇒ 高度缺口 0.1 ≤ 0.15 ⇒ 接高布带可行
+        # 若读模块常量 0.3 ⇒ need_h 2.8 ≤ 2.9 ⇒ 普通定高买宽，不会判接高布带
         p = derive_plan(window_height=H, fixed_height_meters=T, door_width=2.9,
-                        config={"hem_margin": 0.5})
-        assert by_key(p, "fixed_height_join_height")["feasible"] is True, (
+                        config={"hem_margin": 0.5}, join_band_requested=True)
+        assert by_key(p, "fixed_height_join_band")["feasible"] is True, (
             "缺口判定必须读**租户配置**的 hem_margin（读模块常量 = 第二份口径）"
         )
+        tuned = derive_plan(window_height=H, fixed_height_meters=T, door_width=2.9,
+                            config=CONFIG_03)
+        assert tuned["cutting_mode"] == CUTTING_MODE_FIXED_HEIGHT
+        assert tuned["join_band_pieces"] is None
 
 
 # ── 契约订正 v1.2：**跨界不变量** `splice_times == panels − 1` ──────────────────
@@ -651,48 +679,49 @@ class TestLegacySplicePathIsUnified:
     `test_within_limit_both_paths_charge_only_the_fixed_height_total` 必红。
     """
 
-    def test_over_limit_gap_no_longer_joins(self):
+    def test_manual_splice_over_old_limit_still_joins(self):
         from app.tools.curtain_calc import CUTTING_MODE_SPLICE, resolve_fabric_plan
 
         plan = resolve_fabric_plan(
             window_height=3.0, fixed_height_meters=1.6, door_widths=[2.8],
             open_count=1, cutting_mode=CUTTING_MODE_SPLICE, config=CONFIG_03,
         )
-        # 缺口 0.5 > 0.1（上限）⇒ **不再照接**（旧口径「缺口多大都行」在此结论相反）
-        assert plan["splice"] is False
-        assert plan["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
-        # 倒幅：ceil_mm(1.6 / 2.8) = 1 幅 × (3.0 + 0.3) = 3.3 米（= 下方 derive_plan 的同一个数）
-        assert plan["meters"] == pytest.approx(3.3)
+        # 接高 = 用户自定义高度（无固定上限）⇒ 缺口 0.5 也照接，不回落倒幅
+        assert plan["splice"] is True
+        assert plan["cutting_mode"] == CUTTING_MODE_FIXED_HEIGHT
+        assert plan["splice_gap"] == pytest.approx(0.5)
+        assert plan["meters"] == pytest.approx(1.6)
 
     def test_same_inputs_agree_between_the_two_paths(self):
-        """同一几何下两条通路**结论一致** —— 这就是统一（不是两份口径各说各话）。"""
-        from app.tools.curtain_calc import CUTTING_MODE_SPLICE, resolve_fabric_plan
-
-        legacy = resolve_fabric_plan(
-            window_height=3.0, fixed_height_meters=1.6, door_widths=[2.8],
-            open_count=1, cutting_mode=CUTTING_MODE_SPLICE, config=CONFIG_03,
-        )
-        modern = derive_plan(window_height=3.0, fixed_height_meters=1.6, door_width=2.8,
-                             config=CONFIG_03)
-        assert modern["join_height_m"] is None, "新口径：缺口 0.5 > 0.1 ⇒ 不得判接高"
-        assert legacy["meters"] == pytest.approx(3.3), "旧通路（统一后）：缺口超限 ⇒ 倒幅 3.3 米"
-        assert modern["meters"] == pytest.approx(3.3), "新口径：倒幅（P=1）按幅长 3.3 米买 ⇒ 1 幅"
-        assert legacy["meters"] == modern["meters"], "两条通路在同一几何上给出**同一**用料"
-
-    def test_within_limit_both_paths_charge_only_the_fixed_height_total(self):
-        """缺口 ≤ 0.1：两条通路都判接高，且**都只算 `T`**（接高不参与算料 ⇒ 与不接高逐值相等）。"""
-        from app.tools.curtain_calc import CUTTING_MODE_SPLICE, resolve_fabric_plan
+        """同一几何下两条通路**结论一致**：净缺口 ≤6cm 时都判接高布带。"""
+        from app.tools.curtain_calc import resolve_fabric_plan
 
         legacy = resolve_fabric_plan(
             window_height=2.6, fixed_height_meters=1.6, door_widths=[2.8],
-            open_count=1, cutting_mode=CUTTING_MODE_SPLICE, config=CONFIG_03,
+            open_count=1, config=CONFIG_03, join_band_requested=True,
         )
         modern = derive_plan(window_height=2.6, fixed_height_meters=1.6, door_width=2.8,
-                             config=CONFIG_03)
-        assert legacy["splice"] is True, "缺口 0.1 ≤ 0.1 ⇒ 接高"
-        assert legacy["meters"] == pytest.approx(1.6), "接高不参与算料 ⇒ 仍是 T"
-        assert modern["join_height_m"] == pytest.approx(0.1)
-        assert modern["meters"] == pytest.approx(1.6)
+                             config=CONFIG_03, join_band_requested=True)
+        assert modern["join_band_pieces"] == 1, "ceil(1.6 / 3.0) = 1 片"
+        assert legacy["join_band_pieces"] == 1
+        assert legacy["meters"] == pytest.approx(1.75), "T 1.6 + 1 片 × 0.15 = 1.75 米"
+        assert modern["meters"] == pytest.approx(1.75)
+        assert legacy["meters"] == modern["meters"], "两条通路在同一几何上给出**同一**用料"
+
+    def test_within_limit_both_paths_charge_only_the_fixed_height_total(self):
+        """净缺口 ≤6cm：两条通路都判接高布带，且**都只算 `T`**（不参与算料）。"""
+        from app.tools.curtain_calc import resolve_fabric_plan
+
+        legacy = resolve_fabric_plan(
+            window_height=2.6, fixed_height_meters=1.6, door_widths=[2.8],
+            open_count=1, config=CONFIG_03, join_band_requested=True,
+        )
+        modern = derive_plan(window_height=2.6, fixed_height_meters=1.6, door_width=2.8,
+                             config=CONFIG_03, join_band_requested=True)
+        assert legacy["join_band_pieces"] == 1
+        assert legacy["meters"] == pytest.approx(1.75), "T 1.6 + 1 片 × 0.15 = 1.75 米"
+        assert modern["join_band_pieces"] == 1
+        assert modern["meters"] == pytest.approx(1.75)
         assert legacy["meters"] == modern["meters"]
 
 

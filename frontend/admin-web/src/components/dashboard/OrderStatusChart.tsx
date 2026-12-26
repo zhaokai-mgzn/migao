@@ -31,7 +31,7 @@ export default function OrderStatusChart({ data, loading, readFailed = false }: 
     <div className="bg-white rounded-xl border border-neutral-100 shadow-sm p-5">
       <div className="flex items-center justify-between mb-5">
         <h3 className="text-sm font-semibold text-neutral-900">订单状态分布</h3>
-        {!readFailed && <span data-testid="order-status-count" className="text-xs text-neutral-400">共 {total} 单</span>}
+        {!readFailed && <span data-testid="order-status-count" className="text-xs text-neutral-600">共 {total} 单</span>}
       </div>
 
       {loading ? (
@@ -39,7 +39,7 @@ export default function OrderStatusChart({ data, loading, readFailed = false }: 
           <div className="animate-spin w-6 h-6 border-2 border-primary-500 border-t-transparent rounded-full" />
         </div>
       ) : readFailed ? (
-        <div data-testid="order-status-read-failed" className="h-[260px] flex items-center justify-center text-sm text-neutral-400">
+        <div data-testid="order-status-read-failed" className="h-[260px] flex items-center justify-center text-sm text-neutral-600">
           订单状态分布没读到
         </div>
       ) : (

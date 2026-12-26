@@ -90,6 +90,7 @@ class CraftCalcConfigServiceTest {
                 "economy", new LinkedHashMap<>(Map.of("fullness", 1.8, "label", "经济工艺")))));
         body.put("default_formula", "pleat");
         body.put("hem_margin", 0.3);
+        body.put("join_band_max_gap", 0.06);
         body.put("meters_rounding_step", 0.1);
         // 🔴 issue #5130（V114）：两个**企业阈值**（超宽 / 超高判据）也是配置键 ⇒
         // 全量替换的「合法全量载荷」必须含它们（少了 = 每次 PUT 都 422 报缺键）

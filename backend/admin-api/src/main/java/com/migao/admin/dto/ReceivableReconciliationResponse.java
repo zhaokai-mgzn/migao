@@ -25,12 +25,24 @@ public class ReceivableReconciliationResponse {
 
     private String orderNo;
 
+    /** 制单人姓名快照（orders.created_by_name；未采集为 null） */
+    private String createdByName;
+
     private String customerName;
 
     private String customerPhone;
 
     /** 订单状态 */
     private String status;
+
+    /** 收款方式（wechat/alipay/bank_transfer/cash/other；未指定为 null） */
+    private String paymentMethod;
+
+    /** 收款方式备注（银行转账 / 其他） */
+    private String paymentMethodRemark;
+
+    /** 收款确认时间（orders.paid_at；未确认为 null） */
+    private OffsetDateTime paidAt;
 
     /** 应收金额 = totalAmount */
     private BigDecimal receivableAmount;

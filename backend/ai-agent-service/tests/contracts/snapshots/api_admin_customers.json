@@ -23,7 +23,9 @@
         "craftProfile": {},
         "defaultLogisticsType": "express",
         "createdAt": "2026-10-24T02:08:18.961287+08:00",
-        "updatedAt": "2026-10-24T02:08:18.961287+08:00"
+        "updatedAt": "2026-10-24T02:08:18.961287+08:00",
+        "defaultPaymentMethod": null,
+        "defaultPaymentMethodRemark": null
       },
       {
         "id": "7a082c3859de467588e18f3bd493feff",
@@ -43,7 +45,9 @@
         "craftProfile": {},
         "defaultLogisticsType": "express",
         "createdAt": "2026-10-24T02:03:32.354631+08:00",
-        "updatedAt": "2026-10-24T02:03:32.354631+08:00"
+        "updatedAt": "2026-10-24T02:03:32.354631+08:00",
+        "defaultPaymentMethod": null,
+        "defaultPaymentMethodRemark": null
       },
       {
         "id": "95d4e62158ae406eb672ec53e1428591",
@@ -63,7 +67,9 @@
         "craftProfile": {},
         "defaultLogisticsType": "express",
         "createdAt": "2026-10-24T02:02:57.09077+08:00",
-        "updatedAt": "2026-10-24T02:02:57.09077+08:00"
+        "updatedAt": "2026-10-24T02:02:57.09077+08:00",
+        "defaultPaymentMethod": null,
+        "defaultPaymentMethodRemark": null
       },
       {
         "id": "cust_eval_zhangsan",
@@ -81,7 +87,9 @@
         "craftProfile": {},
         "defaultLogisticsType": "express",
         "createdAt": "2026-10-19T20:17:11.431312+08:00",
-        "updatedAt": "2026-10-19T20:17:11.431312+08:00"
+        "updatedAt": "2026-10-19T20:17:11.431312+08:00",
+        "defaultPaymentMethod": null,
+        "defaultPaymentMethodRemark": null
       },
       {
         "id": "cust_eval_wangwu",
@@ -99,7 +107,9 @@
         "craftProfile": {},
         "defaultLogisticsType": "express",
         "createdAt": "2026-10-19T20:17:11.431312+08:00",
-        "updatedAt": "2026-10-19T20:17:11.431312+08:00"
+        "updatedAt": "2026-10-19T20:17:11.431312+08:00",
+        "defaultPaymentMethod": null,
+        "defaultPaymentMethodRemark": null
       }
     ]
   },

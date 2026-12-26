@@ -333,6 +333,7 @@ test('🔴 质检判定写面带 reason_code（issue #7197 ①：字典项才是
     reasonCode: 'stitching_defect',
     reason: '右帘下摆',
     setNo: 'JG-001',
+    clientRequestId: 'q-req-1',
   })
   assert.equal(f.calls[1].url, 'https://app.migaozn.com/api/worker/quality/inspections')
   assert.deepEqual(f.calls[1].body, {
@@ -342,8 +343,11 @@ test('🔴 质检判定写面带 reason_code（issue #7197 ①：字典项才是
     reason_code: 'stitching_defect',
     reason: '右帘下摆',
   })
+  // issue #10328：质检写请求带幂等键（重试 = 回放，不新增质检单 / 不重复计件）
+  assert.equal(f.calls[1].headers['X-Client-Request-Id'], 'q-req-1')
 
   // 合格（复检通过）：不带任何原因键 —— 服务端判定「合格不需要字典项」，前端也不塞空串
   await api.createQuality({ orderItemId: 'item-1', result: 'pass' })
   assert.deepEqual(f.calls[2].body, { order_item_id: 'item-1', result: 'pass' })
+  assert.equal('X-Client-Request-Id' in f.calls[2].headers, false, '未传幂等键时不塞空头（老调用方行为不变）')
 })

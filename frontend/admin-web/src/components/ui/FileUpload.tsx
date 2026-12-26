@@ -197,7 +197,7 @@ export default function FileUpload({
               {/* File info */}
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-neutral-900 truncate">{file.name}</p>
-                <p className="text-xs text-neutral-500">{formatSize(file.size)}</p>
+                <p className="text-xs text-neutral-600">{formatSize(file.size)}</p>
               </div>
 
               {/* Remove button */}
@@ -234,7 +234,7 @@ export default function FileUpload({
                   />
                 </div>
               </div>
-              <span className="text-xs text-neutral-500 flex-shrink-0">{file.progress}%</span>
+              <span className="text-xs text-neutral-600 flex-shrink-0">{file.progress}%</span>
             </div>
           ))}
         </div>
@@ -262,7 +262,7 @@ export default function FileUpload({
               <Upload className="w-8 h-8 text-neutral-400" />
               <div className="text-center">
                 <span className="text-sm font-medium text-primary-600">点击上传</span>
-                <span className="text-sm text-neutral-500"> 或拖拽文件到此处</span>
+                <span className="text-sm text-neutral-600"> 或拖拽文件到此处</span>
               </div>
             </>
           )}
@@ -270,7 +270,7 @@ export default function FileUpload({
       )}
 
       {hint && (
-        <p className="mt-1.5 text-xs text-neutral-500">{hint}</p>
+        <p className="mt-1.5 text-xs text-neutral-600">{hint}</p>
       )}
 
       <input

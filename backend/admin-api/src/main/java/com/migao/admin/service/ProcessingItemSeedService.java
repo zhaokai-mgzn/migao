@@ -59,6 +59,10 @@ public class ProcessingItemSeedService {
     /** 加工数量单位（issue #4882 口径：目录已无单价，`unit` = **加工数量**的单位）。 */
     private static final String DEFAULT_UNIT = "米";
 
+    /** 个别目录项的单位（如接高布带的裁剪片数 = 片；其余仍用米）。 */
+    private static final java.util.Map<String, String> CATALOG_UNITS = java.util.Map.of(
+            "接高布带", "片");
+
     /**
      * 一条默认目录项。
      *
@@ -71,7 +75,7 @@ public class ProcessingItemSeedService {
 
     /**
      * 默认加工项目录（<b>存活目录</b>）= 建库脚本 V83 终态块的 16 项 − V123 撤出的 `接高`
-     * = <b>15 项</b>。名字取 V139 改名后的终态（`韩褶`，不是 ERP 附件的 `韩折`）。
+     * + V261 新增的 `接高布带` = <b>16 项</b>。名字取 V139 改名后的终态（`韩褶`，不是 ERP 附件的 `韩折`）。
      *
      * <p>与库里的目录**逐条同值**由类级元守卫
      * `tests/unit_ci_workflows/test_onboarding_processing_catalog_seed.py` 双向对账：
@@ -92,7 +96,8 @@ public class ProcessingItemSeedService {
             new CatalogItem("换货", null, "ERP 加工费单项"),
             new CatalogItem("超高", null, "自动推导特征（成品高+卷边 > 门幅）—— 不得手选"),
             new CatalogItem("超宽", null, "自动推导特征（成品宽+卷边 > 门幅）—— 不得手选"),
-            new CatalogItem("倒幅", null, "自动推导特征（加工类型=定宽买高）—— 不得手选"));
+            new CatalogItem("倒幅", null, "自动推导特征（加工类型=定宽买高）—— 不得手选"),
+            new CatalogItem("接高布带", null, "手选加工项（勾选后自动取可接高布带门幅并推导）"));
 
     private final ProcessingCategoryMapper processingCategoryMapper;
     private final ProcessingItemMapper processingItemMapper;
@@ -118,7 +123,7 @@ public class ProcessingItemSeedService {
                     .tenantId(tenantId)
                     .name(item.name())
                     .categoryId(categoryId)
-                    .unit(DEFAULT_UNIT)
+                    .unit(CATALOG_UNITS.getOrDefault(item.name(), DEFAULT_UNIT))
                     .description(item.description())
                     .craftHint(item.craftHint())
                     .status("active")

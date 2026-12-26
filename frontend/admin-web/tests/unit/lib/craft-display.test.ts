@@ -150,6 +150,15 @@ describe('craftSpecRows — 订单/快照层（camelCase）', () => {
     expect(craftSpecRows(orderCraftSpec).map((row) => row.label)).not.toContain('褶距')
   })
 
+  it('接高布带（issue #10490）：1 条 15cm · N 片 · 布带 +N×0.15 米', () => {
+    const rows = craftSpecRows({
+      ...orderCraftSpec,
+      joinBand: { strips: 1, pieces: 5, extraMeters: 0.75, baseMeters: 13.35, doorWidth: 2.8 },
+    })
+    expect(rowValue(rows, '接高布带')).toBe('1 条 15cm · 5 片 · 布带 +0.75 米')
+    expect(isCraftSpecKey('joinBand')).toBe(true)
+  })
+
   it('#4546 判据：算料公式**两个别名都登记** ⇒ C 端（snake_case 数据）也渲染该行', () => {
     // 用户 2026-09-19 追加裁定「**C端也要能看到**」⇒ C 端报价卡吃 `curtain_calc` 原始输出
     // （snake_case `formula_text`）必须能取到值；订单侧吃 camelCase `formulaText`。

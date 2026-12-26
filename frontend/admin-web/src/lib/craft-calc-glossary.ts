@@ -89,6 +89,7 @@ export const CALC_SCALAR_KEYS = [
   'margin_mixed_multi',
   'min_fullness',
   'hem_margin',
+  'join_band_max_gap',
   'meters_rounding_step',
   'oversize_width_threshold',
   'oversize_height_threshold',
@@ -134,6 +135,11 @@ export const CALC_FIELD_GROUPS = [
     title: '用布与余量',
     keys: ['per_fold_single', 'margin_single', 'margin_multi',
            'margin_mixed_single', 'margin_mixed_multi', 'hem_margin'],
+  },
+  {
+    key: 'join_band',
+    title: '接高布带',
+    keys: ['join_band_max_gap'],
   },
   {
     key: 'thresholds',
@@ -202,6 +208,11 @@ export const CALC_PARAM_COPY: Record<string, CalcParamCopy> = {
     label: '上下卷边（米）',
     hint: '高方向的上下卷边（脚位 + 止口）',
     impact: '**高方向**的卷边量（上下卷边 = 脚位 + 止口）：定高能不能做、定宽买高每幅多长、罗马帘都用它',
+  },
+  join_band_max_gap: {
+    label: '接高布带阈值（米）',
+    hint: '净窗高 − 所选门幅 ≤ 这个值，且单幅装不下时，才用固定高度的接高布带',
+    impact: '**只影响接高布带是否成立**；勾选加工项「接高布带」后系统按它取最小可接高布带门幅，不改变接宽上限',
   },
   meters_rounding_step: {
     label: '进位步长（米）',

@@ -1,4 +1,4 @@
-// case_ids: OR-079
+// case_ids: OR-079, OR-084
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -26,17 +27,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * 确认收款同时记录收款方式（issue #10357）：
- * 非法方式不得进入已收款态；合法方式与确认收款同事务落库，并同步到本次确认收款生成的资金流水。
+ * 确认收款 + 收款方式（issue #10357 / #10465）：
+ * 非法方式不得进入已收款态；本次传了方式 ⇒ 先落订单再确认收款（本次收入流水读订单现值）；
+ * 未传 ⇒ 继承订单已有方式；不再回头批量改该单的历史流水。
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("确认收款 + 收款方式（issue #10357）")
+@DisplayName("确认收款 + 收款方式（issue #10357 / #10465）")
 class OrderPaymentServiceTest {
 
     @Mock private OrderMapper orderMapper;
@@ -56,24 +59,23 @@ class OrderPaymentServiceTest {
     }
 
     @Test
-    @DisplayName("🔴 确认收款：先校验 / 归一，再走既有确认收款，最后落订单收款方式 + 资金流水支付方式")
+    @DisplayName("🔴 本次传了方式：先归一、落订单，再确认收款；不批量改历史流水")
     void confirmPaymentPersistsMethod() {
+        when(orderMapper.selectById("order-1")).thenReturn(
+                Order.builder().id("order-1").status("pending").paymentMethod("wechat").build());
+
         orderPaymentService.confirmPayment("order-1", "bank_transfer", " 郑州银行 ");
 
-        verify(orderLifecycleService).confirmPayment("order-1");
+        InOrder order = inOrder(orderMapper, orderLifecycleService);
         ArgumentCaptor<LambdaUpdateWrapper<Order>> orderCaptor =
                 ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
-        verify(orderMapper).update(isNull(), orderCaptor.capture());
+        order.verify(orderMapper).update(isNull(), orderCaptor.capture());
+        order.verify(orderLifecycleService).confirmPayment("order-1");
         assertThat(orderCaptor.getValue().getSqlSet())
                 .contains("payment_method", "payment_method_remark");
         assertThat(orderCaptor.getValue().getParamNameValuePairs().values())
                 .contains("bank_transfer", "郑州银行");
-
-        ArgumentCaptor<LambdaUpdateWrapper<FinanceTransaction>> txnCaptor =
-                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
-        verify(financeTransactionMapper).update(isNull(), txnCaptor.capture());
-        assertThat(txnCaptor.getValue().getSqlSet()).contains("payment_method");
-        assertThat(txnCaptor.getValue().getParamNameValuePairs().values()).contains("bank_transfer");
+        verifyNoInteractions(financeTransactionMapper);
     }
 
     @Test
@@ -87,13 +89,29 @@ class OrderPaymentServiceTest {
     }
 
     @Test
-    @DisplayName("未传收款方式 ⇒ 原确认收款行为不变，不写订单与流水")
-    void omittedMethodKeepsOldBehavior() {
+    @DisplayName("#10465 未传方式 ⇒ 沿用订单已有收款方式，不重写订单、不碰历史流水")
+    void omittedMethodInheritsOrderValue() {
+        when(orderMapper.selectById("order-1")).thenReturn(
+                Order.builder().id("order-1").status("pending")
+                        .paymentMethod("bank_transfer").paymentMethodRemark("郑州银行").build());
+
         orderPaymentService.confirmPayment("order-1", null, null);
 
         verify(orderLifecycleService).confirmPayment("order-1");
         verify(orderMapper, never()).update(isNull(), any());
-        verify(financeTransactionMapper, never()).update(isNull(), any());
+        verifyNoInteractions(financeTransactionMapper);
+    }
+
+    @Test
+    @DisplayName("#10465 空串同未传（确认弹窗选「未指定」不清掉订单已有方式）")
+    void emptyMethodInheritsOrderValue() {
+        when(orderMapper.selectById("order-1")).thenReturn(
+                Order.builder().id("order-1").status("pending").paymentMethod("cash").build());
+
+        orderPaymentService.confirmPayment("order-1", "", null);
+
+        verify(orderLifecycleService).confirmPayment("order-1");
+        verify(orderMapper, never()).update(isNull(), any());
     }
 
     @Test
