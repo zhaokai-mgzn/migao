@@ -2982,8 +2982,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           <Card className="min-w-0">
             <div className="p-4">
               <SectionTitle icon={<Zap className="w-4 h-4" />} title="加急 / 交付日期" />
-              <div className="mt-2 grid grid-cols-1 items-start gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
-                <div className="flex items-start gap-3">
+              <div className="mt-2 grid grid-cols-1 items-center gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="flex items-center gap-3">
                   {/*
                     开关用 `role="switch"` 的按钮（**不是** `<input type="checkbox">`）：
                     下单页上已有「加工项」勾选框，多一个原生 checkbox 会让既有的
@@ -2996,7 +2996,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     aria-label="加急"
                     onClick={() => setIsUrgent((v) => !v)}
                     className={cn(
-                      'mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
+                      'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
                       isUrgent ? 'bg-primary-600' : 'bg-neutral-300'
                     )}
                   >
@@ -3007,15 +3007,10 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                       )}
                     />
                   </button>
-                  <span className="text-sm text-neutral-700">
-                    加急（插队）
-                    <span className="block text-xs text-neutral-400 mt-0.5">
-                      加急单不参与合并，在批量派单页立即单独派单
-                    </span>
-                  </span>
+                  <span className="text-sm text-neutral-700">加急（插队）</span>
                 </div>
                 {/* 外发加工（V194，issue #7746 后续）：与加急同款开关（role="switch"，理由同上） */}
-                <div className="flex items-start gap-3">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
                     role="switch"
@@ -3023,7 +3018,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     aria-label="外发加工"
                     onClick={() => setIsOutsourced((v) => !v)}
                     className={cn(
-                      'mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
+                      'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
                       isOutsourced ? 'bg-primary-600' : 'bg-neutral-300'
                     )}
                   >
@@ -3034,12 +3029,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                       )}
                     />
                   </button>
-                  <span className="text-sm text-neutral-700">
-                    外发加工（交给加工厂）
-                    <span className="block text-xs text-neutral-400 mt-0.5">
-                      外发单不参与合并，在批量派单页选承接方后立即单独派单
-                    </span>
-                  </span>
+                  <span className="text-sm text-neutral-700">外发加工（交给加工厂）</span>
                 </div>
                 <div className="min-w-[12rem] sm:col-span-2 xl:col-span-1">
                   {/* 交付日期（#10465）：默认业务日 + 7 天；清空 = 显式未指定。 */}
@@ -3058,9 +3048,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                       className="h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                     />
                   </div>
-                  <p className="mt-1 text-xs text-neutral-400">
-                    默认今天后第 7 天；清空 = 未指定。交付日期越早，在批量派单页排得越前
-                  </p>
                 </div>
               </div>
             </div>
@@ -3507,7 +3494,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
                 {/* 收款信息（#10465）：放费用明细抽屉内，吸底条常显摘要作为入口；确认收款后锁定只读 */}
                 <div className="pt-3 mt-2 border-t border-neutral-100" data-testid="order-payment-section">
-                  <p className="text-sm font-medium text-neutral-700 mb-1.5">收款信息</p>
                   {paymentLocked ? (
                     <p className="text-sm text-neutral-900" data-testid="order-payment-locked">
                       {paymentMethodText(paymentMethod, paymentMethodRemark) ?? '未指定'}

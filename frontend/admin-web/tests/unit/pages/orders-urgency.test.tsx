@@ -13,7 +13,7 @@
 //
 // 列表半边断言**用户可见结果**（列表行真的显示加急徽标与到货日），不是「API 被调用过」。
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 
 const mockCreateOrder = vi.fn()
 const mockGetOrders = vi.fn()
@@ -212,9 +212,53 @@ describe('新建订单页 · 加急 / 到货日（PR-079 判据 2：缺省不变
     expect(label.className).not.toMatch(/(^|\s)mb-\d/)
     // 控件不再撑满整格（并排后被 `w-full` 撑开的正是「另起一行」的成因）
     expect(input.className).not.toMatch(/(^|\s)w-full(\s|$)/)
+  })
 
-    // 提示仍在（另起一行）
-    expect(screen.getByText(/默认今天后第 7 天；清空 = 未指定/)).toBeInTheDocument()
+  it('类级守卫（issue #10550）：加急 / 外发 / 交付日期三控件同一行垂直居中，卡片内不再挂说明性小字', async () => {
+    render(<NewOrderPage />)
+    await screen.findByText('新增订单')
+
+    const heading = screen.getByText('加急 / 交付日期', { selector: 'h2' })
+    const card = heading.closest('.shadow-card') as HTMLElement
+    const grid = card.querySelector('.grid') as HTMLElement
+    const urgent = within(card).getByRole('switch', { name: '加急' })
+    const outsourced = within(card).getByRole('switch', { name: '外发加工' })
+    const dateInput = within(card).getByLabelText('交付日期') as HTMLInputElement
+
+    // ① 三个控件都在同一个三列栅格里（宽屏同一行），栅格按最高项垂直居中
+    expect(grid.className).toMatch(/(^|\s)grid(\s|$)/)
+    expect(grid.className).toMatch(/(^|\s)items-center(\s|$)/)
+    expect(grid.className).toContain('xl:grid-cols-3')
+    expect(grid.children).toHaveLength(3)
+    for (const control of [urgent, outsourced, dateInput]) {
+      expect(grid.contains(control), '控件不在同一栅格 ⇒ 宽屏下不在同一行').toBe(true)
+    }
+
+    // ② 每个控件的行容器都是 flex + items-center；开关不得再带 mt-* 垂直偏移（会错开中心线）
+    for (const row of [urgent.parentElement, outsourced.parentElement, dateInput.parentElement]) {
+      expect(row?.className).toMatch(/(^|\s)flex(\s|$)/)
+      expect(row?.className).toMatch(/(^|\s)items-center(\s|$)/)
+    }
+    expect(urgent.className).not.toMatch(/(^|\s)m[tb]-/)
+    expect(outsourced.className).not.toMatch(/(^|\s)m[tb]-/)
+
+    // ③ 通用形态判据：本卡片内不再有任何 text-xs 说明小字（不是只盯这三句旧文案）
+    expect(card.querySelectorAll('.text-xs')).toHaveLength(0)
+    expect(within(card).queryByText(/加急单不参与合并/)).toBeNull()
+    expect(within(card).queryByText(/外发单不参与合并/)).toBeNull()
+    expect(within(card).queryByText(/默认今天后第 7 天/)).toBeNull()
+  })
+
+  it('类级守卫（issue #10550）：费用明细里不重复显示「收款信息」小标题，收款方式字段仍在', async () => {
+    render(<NewOrderPage />)
+    await screen.findByText('新增订单')
+    fireEvent.click(screen.getByTestId('fee-detail-toggle'))
+    const panel = await screen.findByTestId('fee-detail-panel')
+
+    expect(within(panel).queryByText('收款信息')).toBeNull()
+    expect(within(panel).getByLabelText('收款方式')).toBe(
+      within(panel).getByTestId('order-payment-method')
+    )
   })
 })
 
