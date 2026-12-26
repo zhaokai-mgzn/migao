@@ -104,9 +104,12 @@ describe('Modal Component', () => {
 
   // ── F26（issue #10564）：对话框焦点管理与关闭按钮可访问名 ──
 
-  it('F26：关闭按钮有可读名称「关闭」，X 图标对辅助技术隐藏', () => {
+  it('F26：关闭按钮（data-testid=modal-close）有独立可读名「关闭」，X 图标对辅助技术隐藏', () => {
     render(<Modal open onClose={vi.fn()} title="弹窗标题">Content</Modal>)
-    const close = screen.getByRole('button', { name: '关闭' })
+    const close = screen.getByTestId('modal-close')
+    // 独立可读名 = aria-label「关闭」（不是靠图标/标题继承）；且就是角色按钮
+    expect(close).toBe(screen.getByRole('button', { name: '关闭' }))
+    expect(close).toHaveAttribute('aria-label', '关闭')
     expect(close.tagName).toBe('BUTTON')
     expect(close).toHaveAttribute('type', 'button')
     expect(screen.getByTestId('icon-x')).toHaveAttribute('aria-hidden', 'true')

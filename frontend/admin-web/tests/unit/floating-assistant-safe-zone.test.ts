@@ -308,3 +308,28 @@ describe('高度链：卡片 flex 链 + 两页不得回退到视口魔法数（i
     },
   )
 })
+
+// ── F23/F26 复核（issue #10564）：宽表里绝对定位的 sr-only 不得把文档撑宽 ──
+describe('主内容区横向裁切 + 可收缩（issue #10564 复核 P1-2）', () => {
+  it('layout：<main> 是 relative + overflow-x-clip + min-w-0；page-card 是 min-w-0', () => {
+    const main = readMainClassName()
+    expect(main).toContain('min-w-0')
+    expect(main).toContain('relative')
+    expect(main).toContain('overflow-x-clip')
+    // 纵向滚动不能误裁：overflow-x: clip 与 visible 配对时 computed overflow-y 仍是 visible；
+    // 一旦改成 hidden/auto/scroll ⇒ 会新建滚动容器或把 y 变 auto（高度链/滚动行为被破坏）⇒ 此处禁止
+    expect(main).not.toMatch(/\boverflow-x-(?:hidden|auto|scroll)\b/)
+    const src = readFileSync(LAYOUT, 'utf-8')
+    const card = /data-testid="page-card"[\s\S]{0,600}?className="([^"]+)"/.exec(src)
+    const cardClass = card?.[1] ?? classNameFromJsx(src, 'data-testid="page-card"')
+    expect(cardClass).toContain('min-w-0')
+    expect(cardClass).toContain('flex-col')
+  })
+
+  it('订单宽表仍在自己的 orders-table-scroll 内横滚（布局只裁主区旁溢，不替代表格滚动）', () => {
+    const table = readFileSync(join(REPO, 'src/components/orders/OrderTable.tsx'), 'utf-8')
+    const scrollClass = /data-testid="orders-table-scroll" className="([^"]+)"/.exec(table)?.[1] ?? ''
+    expect(scrollClass).toContain('min-w-0')
+    expect(scrollClass).toContain('overflow-x-auto')
+  })
+})

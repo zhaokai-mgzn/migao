@@ -419,4 +419,12 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
     expect(input().className).toContain('focus-visible:ring')
     expect(input().className).not.toContain('placeholder:text-neutral-400')
   })
+
+
+  it('F26 复核：命令面板整层 z-[70] 高于助手面板 z-[60]（助手打开时按 ⌘K 也能看到/点到面板）', () => {
+    render(<CommandPalette open onClose={mockOnClose} />)
+    const dialog = screen.getByTestId('command-palette-dialog')
+    expect(dialog.className).toContain('fixed inset-0 z-[70]')
+    expect(dialog.className).not.toContain('z-[60]')
+  })
 })
