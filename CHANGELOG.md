@@ -6,7 +6,7 @@
 - 叠加筛选不再隐藏：筛选区新增「当前筛选」组合条 —— 生命周期状态是可移除 chip（`移除状态筛选`）、含加工是独立 chip、条数复用列表响应 `total`（未新增后端接口）、提供「清除筛选」；收起态摘要同时点名当前状态与「含加工订单」。
 - 行内动作：「作废订单」改用 danger 红字并在其前加分隔线；主行动与其余动作之间加分隔线；行内动作（含主行动）命中区提升到 ≥40px 高（`RowActionLink` 新增 opt-in `hitArea="comfortable"` 变体，其它列表页默认观感不变）。
 - 收货人信息拆成「姓名 / 电话 / 地址」三个带标签的独立行：姓名、电话不折断 token，地址自然换行；全部信息保留（缺值用「—」），行高不再被任意断行撑高。
-- 浅色面上的信息性小字（空态 / 加载态、未打印、货号、占位符、分页计数、确认弹窗说明等）由 neutral-400/500 提到 neutral-600；装饰图标与禁用态保留原色（不改设计 token 基线值）。
+- 浅色面上的信息性小字（空态 / 加载态、未打印、货号、占位符、分页计数、确认弹窗说明等）由 neutral-400/500 提到 neutral-600；装饰图标与禁用态保留原色（不改设计 token 基线值）。行内动作的 danger tone 由 `text-red-500 hover:text-red-600` 提到 `text-red-600 hover:text-red-700`（白底 4.83:1 / 亚麻底 4.52:1），订单「作废订单」与加工项「删除」/ 商品「下架·删除」等既有消费点随同一变体一起加深。
 - 判据：`frontend/admin-web/tests/unit/pages/orders-status-combination.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-list-row-actions-danger.test.tsx`、`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`（F20 组）、`frontend/admin-web/tests/unit/components/RowActionLink.test.tsx`（hitArea 变体）、`frontend/admin-web/tests/unit/orders-list-defect-guards.test.ts`（类级守卫）。用例 UI-001 / UI-073 / UI-130 / UI-142 / UI-165 / UI-175 / UI-186 / OR-001 / OR-078。
 
 ### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）

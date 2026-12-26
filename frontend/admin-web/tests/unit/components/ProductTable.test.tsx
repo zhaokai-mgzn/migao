@@ -283,7 +283,8 @@ describe('ProductTable (#646 — 移除 in_warehouse)', () => {
     it('危险项（下架 / 删除）红字；行内层级不走实心主色（§32.2）', () => {
       render(<ProductTable {...defaultProps} />)
       for (const label of ['下架', '删除']) {
-        expect(within(cellOf()).getByRole('button', { name: label }).className).toMatch(/text-red-500/)
+        // issue #10565 F9 收尾：RowActionLink danger tone 提到 AA 档 red-600（改前 red-500 3.76:1）
+        expect(within(cellOf()).getByRole('button', { name: label }).className).toMatch(/text-red-600/)
       }
       // 行内主行动 = ghost：一屏至多一个 primary，那一个是页面头的「新增商品」
       for (const b of within(cellOf()).getAllByRole('button')) {

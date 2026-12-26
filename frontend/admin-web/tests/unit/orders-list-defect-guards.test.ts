@@ -12,8 +12,10 @@
  *
  * ## 判据族（逐条可单独变红）
  *
- * - **F9**：浅色面上的信息性文字不得再用 `text-neutral-300/400/500`；装饰图标 / 禁用态按语境豁免
- *   （豁免台账必须仍活着，僵尸条目即红）；判别力自证（内存注入 + 注释负控）。
+ * - **F9**：浅色面上的信息性文字不得再用 `text-neutral-300/400/500` 与低对比语义色
+ *   `text-red-500` / `text-amber-600`；装饰图标 / 禁用态按语境豁免
+ *   （豁免台账必须仍活着，僵尸条目即红）；判别力自证（内存注入 + 注释负控）；
+ *   `RowActionLink` 的 danger tone 必须是 AA 档 `text-red-600 hover:text-red-700`（比例现算 ≥4.5:1）。
  * - **F20**：收货人信息必须拆成「姓名 / 电话 / 地址」三个带标签的独立行；姓名 + 电话
  *   `whitespace-nowrap`（token 不被折断）、地址 `break-words`；旧单串拼接形态不得回流。
  * - **F14**：作废订单走 `tone="danger"`；行内动作接 ≥40px 命中区变体；主行动也有命中区；
@@ -52,7 +54,19 @@ const ALLOWED_LOW_CONTRAST: { file: string; needle: string; reason: string }[] =
   },
 ]
 
-const LOW_CONTRAST_TOKEN = /\btext-neutral-(?:300|400|500)\b/g
+const LOW_CONTRAST_TOKEN = /\btext-(?:neutral-(?:300|400|500)|red-500|amber-600)\b/g
+
+/** WCAG 2.1 相对亮度对比度（纯函数，把「red-600 达 AA」的读数钉进判据，不靠注释口头声明） */
+function relativeLuminance(hex: string): number {
+  const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+  const linear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  const [r, g, b] = channels.map(linear)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+function contrastRatio(foreground: string, background: string): number {
+  const [hi, lo] = [relativeLuminance(foreground), relativeLuminance(background)].sort((a, b) => b - a)
+  return (hi + 0.05) / (lo + 0.05)
+}
 
 /** 纯函数：返回违规 token（已剔除豁免 + 注释）；行号按原文件计（豁免替换不改行数） */
 export function lowContrastViolations(source: string, allowedNeedles: string[] = []): string[] {
@@ -60,12 +74,13 @@ export function lowContrastViolations(source: string, allowedNeedles: string[] =
   for (const needle of allowedNeedles) code = code.replace(needle, '')
   const out: string[] = []
   code.split('\n').forEach((line, i) => {
-    for (const m of line.matchAll(LOW_CONTRAST_TOKEN)) out.push(`L${i + 1}: ${m[0]}（信息性文字对比度 < 4.5:1）`)
+    for (const m of line.matchAll(LOW_CONTRAST_TOKEN))
+      out.push(`L${i + 1}: ${m[0]}（信息性文字对比度 < 4.5:1，应改 neutral-600+ / red-600+）`)
   })
   return out
 }
 
-describe('F9 类级守卫：浅色面信息性文字不得使用 neutral-300/400/500', () => {
+describe('F9 类级守卫：浅色面信息性文字不得使用 neutral-300/400/500 与低对比语义色', () => {
   it('现取零违规（本包三个源码文件）；豁免条目按语境保留且必须仍活着', () => {
     const scoped = [PAGE, TABLE, ROW_ACTION]
     const violations = scoped.flatMap((file) =>
@@ -96,6 +111,21 @@ describe('F9 类级守卫：浅色面信息性文字不得使用 neutral-300/400
     expect(lowContrastViolations('// 改前 text-neutral-400\nconst x = 1')).toEqual([])
     // 同串在字符串里（真实 class）⇒ 命中
     expect(lowContrastViolations(`const c = 'text-neutral-400'`)).toHaveLength(1)
+    // issue #10565 F9 收尾：低对比语义色文字同样受管（red-500 3.76:1 / amber-600 3.19:1）
+    expect(lowContrastViolations(`const c = 'text-red-500 hover:text-red-600'`)).toHaveLength(1)
+    expect(lowContrastViolations(`const c = 'text-amber-600'`)).toHaveLength(1)
+  })
+
+  it('danger tone 达 AA：red-600 白底 4.83:1 / 亚麻底 4.52:1（red-500 不达），组件真的用 AA 档', () => {
+    // Tailwind 默认 red-500 #ef4444 / red-600 #dc2626 / red-700 #b91c1c；中性底 = neutral-50 #faf7f2
+    expect(contrastRatio('#ef4444', '#ffffff')).toBeLessThan(4.5) // red-500 旧档：3.76:1
+    expect(contrastRatio('#dc2626', '#ffffff')).toBeGreaterThanOrEqual(4.5) // 4.83:1
+    expect(contrastRatio('#dc2626', '#faf7f2')).toBeGreaterThanOrEqual(4.5) // 4.52:1
+    expect(contrastRatio('#b91c1c', '#ffffff')).toBeGreaterThanOrEqual(4.5) // hover 更深
+    // 组件真的用 AA 档（不是只写在注释 / 文档里）
+    const rowAction = stripComments(read(ROW_ACTION))
+    expect(rowAction).toContain("danger: 'text-red-600 hover:text-red-700'")
+    expect(rowAction).not.toMatch(/text-red-500/)
   })
 })
 
@@ -154,6 +184,7 @@ const ROW_ACTION_ANCHORS: { file: string; needle: string; why: string }[] = [
   { file: TABLE, needle: 'className="px-2 min-h-10"', why: '主行动命中区不足 40px' },
   { file: ROW_ACTION, needle: "comfortable: 'inline-flex min-h-10 items-center px-1.5 -mx-1.5'", why: 'RowActionLink 缺 ≥40px 命中区 + 左右热区' },
   { file: ROW_ACTION, needle: 'hitArea?:', why: 'RowActionLink 未暴露 hitArea 变体 prop' },
+  { file: ROW_ACTION, needle: "danger: 'text-red-600 hover:text-red-700'", why: 'danger tone 未达 AA（应为 red-600/700）' },
 ]
 
 describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区', () => {
@@ -181,6 +212,22 @@ describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区',
     expect(
       ROW_ACTION_ANCHORS.filter((a) => a.file === ROW_ACTION && !mutatedPrimitive.includes(a.needle)).map((a) => a.why),
     ).toContain('RowActionLink 缺 ≥40px 命中区 + 左右热区')
+
+    // issue #10565 F9 收尾：danger 改回低对比 red-500 ⇒ F14 锚点 + F9 扫描都判红
+    const mutatedDanger = rowAction.replace(
+      "danger: 'text-red-600 hover:text-red-700'",
+      "danger: 'text-red-500 hover:text-red-600'",
+    )
+    expect(mutatedDanger).not.toBe(rowAction)
+    expect(
+      ROW_ACTION_ANCHORS.filter((a) => a.file === ROW_ACTION && !mutatedDanger.includes(a.needle)).map((a) => a.why),
+    ).toContain('danger tone 未达 AA（应为 red-600/700）')
+    expect(
+      lowContrastViolations(
+        mutatedDanger,
+        ALLOWED_LOW_CONTRAST.filter((a) => a.file === ROW_ACTION).map((a) => a.needle),
+      ),
+    ).not.toEqual([])
   })
 })
 

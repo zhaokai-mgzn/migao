@@ -115,15 +115,19 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
     expect(el.className).not.toContain('cursor-not-allowed')
   })
 
-  it('`tone="danger"` = 红字（加工项面板行内「删除」改前的 `text-red-500 hover:text-red-600`）', () => {
+  it('`tone="danger"` = AA 红字：`text-red-600 hover:text-red-700`（改前 red-500 白底仅 3.76:1）', () => {
     render(
       <RowActionLink size="sm" tone="danger" onClick={() => {}}>
         删除
       </RowActionLink>,
     )
     const el = screen.getByRole('button', { name: '删除' })
-    expect(el.className).toContain('text-red-500')
-    expect(el.className).toContain('hover:text-red-600')
+    // issue #10565 F9 收尾：danger 提到 AA 档（red-600 白底 4.83:1 / 亚麻底 4.52:1）
+    expect(el.className).toContain('text-red-600')
+    expect(el.className).toContain('hover:text-red-700')
+    // 红证：red-500/600 旧档不得回流（3.76:1 < 4.5:1）
+    expect(el.className).not.toContain('text-red-500')
+    expect(el.className).not.toContain('hover:text-red-600')
     expect(el.className).not.toContain('text-primary-600')
     // 反向自证：默认 tone 仍是主题色（不然 danger 会把所有行内动作染红）
     render(

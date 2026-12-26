@@ -113,25 +113,29 @@ describe('订单列表行内动作 · 危险语义 / 分隔 / 命中区（issue 
     await renderPage()
 
     const voidBtn = actionButton('ship', '作废订单')
-    expect(voidBtn.className).toContain('text-red-500')
-    expect(voidBtn.className).toContain('hover:text-red-600')
+    // issue #10565 F9 收尾：danger 走 AA 档 red-600/700（改前 red-500 白底 3.76:1）
+    expect(voidBtn.className).toContain('text-red-600')
+    expect(voidBtn.className).toContain('hover:text-red-700')
+    expect(voidBtn.className).not.toContain('text-red-500')
     expect(voidBtn.className).not.toContain('text-primary-600')
 
     const viewBtn = actionButton('ship', '查看详情')
     expect(viewBtn.className).toContain('text-primary-600')
+    expect(viewBtn.className).not.toContain('text-red-600')
     expect(viewBtn.className).not.toContain('text-red-500')
 
     // 每行只有一个危险色动作（不会整列都红）
     const dangerInShip = within(actionsCell('ship'))
       .getAllByRole('button')
-      .filter((b) => /text-red-500/.test(b.className))
+      .filter((b) => /text-red-600/.test(b.className))
     expect(dangerInShip).toHaveLength(1)
   })
 
   it('② 关闭订单不染红（危险 tone 只给不可逆的作废）', async () => {
     await renderPage()
-    expect(actionButton('pay', '关闭订单').className).not.toContain('text-red-500')
-    expect(actionButton('pay', '作废订单').className).toContain('text-red-500')
+    expect(actionButton('pay', '关闭订单').className).not.toContain('text-red-600')
+    expect(actionButton('pay', '作废订单').className).toContain('text-red-600')
+    expect(actionButton('pay', '作废订单').className).not.toContain('text-red-500')
   })
 
   it('③ 每个行内动作（含主行动）命中区 ≥40px：全部带 min-h-10', async () => {
