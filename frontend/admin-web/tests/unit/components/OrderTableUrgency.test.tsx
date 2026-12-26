@@ -41,7 +41,6 @@ const renderTable = (orders: Order[]) =>
       loading={false}
       onView={noop}
       onRemark={noop}
-      onClose={noop}
       onShip={noop}
     />,
   )

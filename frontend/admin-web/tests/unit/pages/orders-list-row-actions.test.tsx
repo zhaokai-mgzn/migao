@@ -170,10 +170,10 @@ const ALL_IDS = ROWS.map((r) => r.id)
  * 主行动 + 平铺动作，按现有条件派生；顺序与 `renderActions` 一致。
  */
 const EXPECTED_ACTION_LABELS: Record<string, string[]> = {
-  pay: ['收款', '查看详情', '备注', '关闭订单'],
-  ship: ['发货', '查看详情', '备注', '处理退款', '去发货页'],
-  recv: ['确认收货', '查看详情', '备注', '处理退款'],
-  done: ['查看详情', '备注', '处理退款'],
+  pay: ['收款', '查看详情', '备注'],
+  ship: ['发货', '查看详情', '处理退款', '去发货页', '备注'],
+  recv: ['确认收货', '查看详情', '处理退款', '备注'],
+  done: ['查看详情', '处理退款', '备注'],
 }
 
 function renderPage() {
@@ -424,7 +424,7 @@ describe('销售订单列表 · 整行点击 + 操作按钮平铺（2026-11-07 �
 
     // 待付款行不可退 ⇒ 整行文本里没有这一项（旧实现同样不渲染）
     expect(within(actionsCell('pay')).queryByText('处理退款')).toBeNull()
-    expect(actionButton('pay', '关闭订单')).toBeInTheDocument()
+    expect(within(actionsCell('pay')).queryByText('关闭订单')).toBeNull()
 
     // 已发货行可退 ⇒ 平铺可见，点击仍弹退款弹框
     fireEvent.click(actionButton('recv', '处理退款'))
@@ -442,19 +442,30 @@ describe('销售订单列表 · 整行点击 + 操作按钮平铺（2026-11-07 �
     expect(within(cell).queryByRole('button', { name: '作废订单' })).toBeNull()
   })
 
-  it('关闭订单只在待付款行平铺展示，点击仍走既有确认弹框', async () => {
+  it('关闭订单不再出现在列表操作列（issue #10591）', async () => {
     renderPage()
     await waitForRows()
 
-    expect(actionButton('pay', '关闭订单')).toBeInTheDocument()
-    for (const id of ['ship', 'recv', 'done']) {
+    for (const id of ALL_IDS) {
       expect(within(actionsCell(id)).queryByText('关闭订单')).toBeNull()
     }
-
-    fireEvent.click(actionButton('pay', '关闭订单'))
-    // 本仓自研 `Modal` / `CloseOrderModal` 没有 role="dialog"（与 RemarkModal 同口径）⇒ 按标题正控
-    expect(await screen.findByRole('heading', { name: '关闭订单' })).toBeInTheDocument()
     expect(api.closeOrder).not.toHaveBeenCalled()
+  })
+
+  it('操作列纵向排列，备注固定排在最后（issue #10591）', async () => {
+    renderPage()
+    await waitForRows()
+
+    for (const id of ALL_IDS) {
+      const cell = actionsCell(id)
+      expect(cell.className, `${id} 操作区域不是纵向排列`).toContain('flex-col')
+      const labels = within(cell)
+        .getAllByRole('button')
+        .map((b) => (b.textContent || '').trim())
+      if (labels.includes('备注')) {
+        expect(labels[labels.length - 1], `${id} 备注不是最后一个动作`).toBe('备注')
+      }
+    }
   })
 })
 

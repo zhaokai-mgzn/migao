@@ -9,7 +9,7 @@ import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
 import { approvalRequiredFromMessage, refundDraft, type ApprovalDraft } from '@/lib/approval-request'
 import { cn } from '@/lib/utils'
 import { orderApi } from '@/lib/api'
-import { OrderTable, CloseOrderModal, VoidOrderModal, RemarkModal, RefundOrderModal } from '@/components/orders'
+import { OrderTable, VoidOrderModal, RemarkModal, RefundOrderModal } from '@/components/orders'
 import OrderColumnSettings, { useOrderColumnPrefs } from '@/components/orders/OrderColumnSettings'
 import { visibleOrderColumnKeys } from '@/components/orders/order-columns'
 import { Button, Modal, PageHeader, SearchPanel, SELECT_CONTROL, TableSkeleton } from '@/components/ui'
@@ -204,7 +204,6 @@ export default function OrdersPage() {
   const [shippingOrderId, setShippingOrderId] = useState<string | null>(null)
 
   // 弹窗
-  const [closeModalOpen, setCloseModalOpen] = useState(false)
   // 订单作废（issue #10182）：仅管理员（服务端能力位 voidOrder）可见/可用
   const canVoidOrder = useAuthStore((s) => s.user?.capabilities?.voidOrder) === true
   const [voidModalOpen, setVoidModalOpen] = useState(false)
@@ -359,11 +358,6 @@ export default function OrdersPage() {
     setRemarkModalOpen(true)
   }
 
-  const handleOpenClose = (order: OrderBrief) => {
-    setSelectedOrder(order)
-    setCloseModalOpen(true)
-  }
-
   const handleOpenVoid = (order: OrderBrief) => {
     setSelectedOrder(order)
     setVoidModalOpen(true)
@@ -437,23 +431,6 @@ export default function OrdersPage() {
       toastRequestError(e, kind === 'payment' ? '确认付款失败' : '确认收货失败', { id: toastId })
     } finally {
       setConfirming(false)
-    }
-  }
-
-  const handleConfirmClose = async (reason: string) => {
-    if (!selectedOrder) return
-    setActionLoading(true)
-    try {
-      await orderApi.closeOrder(selectedOrder.id, { reason })
-      toast.success('订单已关闭')
-      setCloseModalOpen(false)
-      setSelectedOrder(null)
-      loadOrders()
-    } catch (e) {
-      console.error(e)
-      toastRequestError(e, '关闭订单失败')
-    } finally {
-      setActionLoading(false)
     }
   }
 
@@ -726,7 +703,6 @@ export default function OrdersPage() {
           columnPrefs={columnPrefs}
           onView={handleView}
           onRemark={handleOpenRemark}
-          onClose={handleOpenClose}
           onVoid={canVoidOrder ? handleOpenVoid : undefined}
           /* issue #8013：列表即队列 —— 主行动「发货」**就地展开**录入区（不跳页）；
              兜底路径（既有整页发货表单）是操作列平铺的「去发货页」（2026-11-07 起不再收在菜单里）。 */
@@ -804,17 +780,6 @@ export default function OrdersPage() {
           }
         }}
         onConfirm={handleConfirmVoid}
-        loading={actionLoading}
-      />
-      <CloseOrderModal
-        open={closeModalOpen}
-        onClose={() => {
-          if (!actionLoading) {
-            setCloseModalOpen(false)
-            setSelectedOrder(null)
-          }
-        }}
-        onConfirm={handleConfirmClose}
         loading={actionLoading}
       />
       <RemarkModal
