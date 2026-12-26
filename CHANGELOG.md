@@ -1,5 +1,10 @@
 # 变更日志
 
+### 订单新建/详情与入库单占位文字对比度达标（2026-12-26，issue #10602）
+
+- `DateField`（订单详情 / 新建订单页的交付日期）、新建订单页物流公司输入框与备注文本域、公共 SkuPicker 搜索框、入库单新建页备注文本域：placeholder 文字色未声明（浏览器默认 neutral-400，白底 2.54:1）或原为 `placeholder:text-neutral-400` 的，统一改为 `placeholder:text-neutral-600`（白底 ≥ 4.5:1）。
+- 判据：`frontend/admin-web/tests/unit/components/DateField.test.tsx`、`frontend/admin-web/tests/unit/order-usability-guard.test.ts`（新增「带 placeholder 的 raw input/textarea 必须显式声明 placeholder 文本色」类级判据与注入自证）、`frontend/admin-web/tests/unit/components/SkuPicker.test.tsx`、`frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx`。
+
 ### 新建订单页移除用料推导过程文案（2026-12-26，issue #10600）
 
 - 「用料与规格」标题右侧的「推导细节」整块移除：门幅推导细节（候选门幅 / 规则解 / 系统依据 / 手选说明）、用料公式 + 参数说明 + 算料口径深链、用料方案（加工类型 / 结论 / 逐项 / 依据 / 候选 / 拼接下游处置 / 冲突与降级文案）都不再渲染。

@@ -481,7 +481,7 @@ export default function NewInboundOrderPage() {
                 value={form.remark}
                 onChange={(e) => setForm({ ...form, remark: e.target.value })}
                 placeholder="可填写收货注意、质检情况、随货单据等（选填）"
-                className="w-full px-3 py-2 rounded-lg border border-neutral-300 bg-white text-sm leading-relaxed resize-none placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                className="w-full px-3 py-2 rounded-lg border border-neutral-300 bg-white text-sm leading-relaxed resize-none placeholder:text-neutral-600 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
               />
             </div>
             <p className="mt-2 text-xs text-neutral-500 bg-neutral-50 border border-neutral-200 rounded-lg p-2.5 leading-relaxed">

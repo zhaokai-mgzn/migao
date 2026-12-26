@@ -140,6 +140,13 @@ describe('DateField（#10563 F16）', () => {
     expect(onChange).toHaveBeenLastCalledWith('')
   })
 
+  it('F9（issue #10602）：placeholder 文字显式用 neutral-600（缺省会落默认 neutral-400，白底 2.54:1）', () => {
+    render(<Harness value="" onChange={vi.fn()} />)
+    const input = screen.getByLabelText('交付日期')
+    expect(input.className).toContain('placeholder:text-neutral-600')
+    expect(input.className).not.toContain('placeholder:text-neutral-400')
+  })
+
   it('isValidIsoDate：只认真实存在的日历日期（YYYY-MM-DD）', () => {
     expect(isValidIsoDate('2026-12-31')).toBe(true)
     expect(isValidIsoDate('2024-02-29')).toBe(true)
