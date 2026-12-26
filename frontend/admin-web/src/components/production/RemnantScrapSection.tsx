@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
@@ -6,8 +7,6 @@ import { Button, Pagination } from '@/components/ui'
 import { remnantScrapApi } from '@/lib/remnant-scrap-api'
 import type { PageResponse } from '@/types'
 import type { RawScrapLine } from '@/types/remnant-scrap'
-
-const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
 
 function scrapReadErrorCopy(err: unknown): string {
   const status =
@@ -33,7 +32,7 @@ function time(value?: string | null): string {
 export default function RemnantScrapSection() {
   const [data, setData] = useState<PageResponse<RawScrapLine> | null>(null)
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[3])
+  const pageSize = LIST_PAGE_SIZE
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -57,7 +56,7 @@ export default function RemnantScrapSection() {
   const rows = data?.items ?? []
 
   return (
-    <div data-testid="raw-scrap-section" className="flex min-h-0 flex-1 flex-col gap-2">
+    <div data-testid="raw-scrap-section" className="flex flex-col gap-2">
       <div className="flex shrink-0 items-center justify-between">
         <div>
           <h2 className="text-sm font-medium text-neutral-900">报废原料</h2>
@@ -82,13 +81,13 @@ export default function RemnantScrapSection() {
       )}
       <div
         data-testid="raw-scrap-table-scroll"
-        className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-white"
+        className="overflow-x-auto rounded-lg border border-neutral-200 bg-white"
       >
         <table className="w-full text-xs">
-          <thead className="sticky top-0 z-10 bg-neutral-50 text-neutral-500">
-            <tr>
+          <thead className="bg-neutral-50 text-neutral-600">
+            <tr className="bg-neutral-50 text-left text-neutral-600">
               {['来源订单', '加工单', '商品', '来源批次', '缸号', '报废米数', '原因', '登记'].map((h) => (
-                <th key={h} className="whitespace-nowrap px-3 py-1.5 text-left font-medium">
+                <th key={h} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
                   {h}
                 </th>
               ))}
@@ -137,11 +136,6 @@ export default function RemnantScrapSection() {
             pageSize={pageSize}
             total={data?.total ?? 0}
             onChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size)
-              setPage(1)
-            }}
-            pageSizeOptions={PAGE_SIZE_OPTIONS}
           />
         </div>
       )}

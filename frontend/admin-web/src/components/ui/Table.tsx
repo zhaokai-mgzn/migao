@@ -3,6 +3,7 @@
 import { cn } from '@/lib/utils'
 import { ChevronUp, ChevronDown } from 'lucide-react'
 import { ReactNode } from 'react'
+import { useRowClickGuard } from '@/lib/row-click-guard'
 
 export interface TableColumn<T> {
   key: string
@@ -44,15 +45,7 @@ interface TableProps<T> {
   minWidth?: number
   /** 高亮定位指定行（如写操作后的成果物），匹配行加 primary 底色（#3080） */
   highlightRowKey?: string | null
-  /**
-   * 让表格自己承担列表数据区的纵向滚动（issue #10225）：
-   * 外层 flex-col 的剩余高度由 wrapper 吃掉并 `overflow-auto`；表头配合 `stickyHeader` 吸顶。
-   * 不传 = 存量行为（只 `overflow-x-auto`），其它消费方零变化。
-   */
-  fill?: boolean
-  /** 数据区纵向滚动时表头保持可见（配合 fill；独立开关以便逐页灰度）。 */
-  stickyHeader?: boolean
-  /** 透传 wrapper 的 data-testid（列表一屏几何判据定位滚动容器用） */
+  /** 透传 wrapper 的 data-testid（列表定位用） */
   testId?: string
 }
 
@@ -68,11 +61,11 @@ function Table<T extends Record<string, any>>({
   emptyText = '暂无数据',
   minWidth,
   highlightRowKey,
-  fill = false,
-  stickyHeader = false,
   testId,
 }: TableProps<T>) {
   const data = dataSource || []
+  // issue #10561：行点击守卫 —— 滑动/拖拽不触发行跳转（只认真正的单击）。
+  const rowClickGuard = useRowClickGuard<Record<string, any>>((record) => onRowClick?.(record as T))
 
   const getRowKey = (record: T): string => {
     if (typeof rowKey === 'function') {
@@ -93,10 +86,7 @@ function Table<T extends Record<string, any>>({
   }
 
   return (
-    <div
-      data-testid={testId}
-      className={cn('w-full', fill ? 'min-h-0 flex-1 overflow-auto' : 'overflow-x-auto')}
-    >
+    <div data-testid={testId} className="w-full overflow-x-auto">
       <table
         className="w-full border-collapse"
         style={minWidth ? { minWidth: `${minWidth}px` } : undefined}
@@ -108,22 +98,17 @@ function Table<T extends Record<string, any>>({
                 key={column.key}
                 title={column.title}
                 className={cn(
-                  'px-4 py-2 text-left text-sm font-semibold text-neutral-600',
+                  'px-4 py-3 text-left text-sm font-semibold text-neutral-600 bg-neutral-50',
                   'whitespace-nowrap',
-                  column.align === 'center' && 'text-center',
-                  column.align === 'right' && 'text-right',
-                  // 数据区滚动时表头吸顶（issue #10225）；背景必须不透明，否则行内容会穿透。
-                  stickyHeader && !column.stickyRight && 'sticky top-0 z-10 bg-neutral-50',
+                  // issue #10561：表头字段一律左对齐（列数据的 align 只作用于数据格）
                   // 右缘冻结列：不透明背景 must（否则横滚时下层内容穿透），左分隔线给出边界
-                  column.stickyRight && !stickyHeader && 'sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50',
-                  // 同时需要「纵向吸顶 + 右缘冻结」时两个方向都 sticky，层级高于普通吸顶列。
-                  column.stickyRight && stickyHeader && 'sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50',
+                  column.stickyRight && 'sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50',
                   column.sortable && 'cursor-pointer select-none hover:bg-neutral-100'
                 )}
                 style={{ width: column.width }}
                 onClick={() => column.sortable && onSort?.(column.key)}
               >
-                <div className={cn('flex items-center gap-1 min-w-0', column.align === 'center' && 'justify-center', column.align === 'right' && 'justify-end')}>
+                <div className="flex items-center gap-1 min-w-0">
                   <span className="whitespace-nowrap truncate" title={column.title}>{column.title}</span>
                   {column.sortable && (
                     <span className="flex flex-col flex-shrink-0">
@@ -161,7 +146,9 @@ function Table<T extends Record<string, any>>({
                   onRowClick && 'cursor-pointer hover:bg-primary-50/60',
                   highlightRowKey === getRowKey(record) && 'bg-primary-50'
                 )}
-                onClick={() => onRowClick?.(record)}
+                onPointerDown={onRowClick ? rowClickGuard.onPointerDown : undefined}
+                onPointerCancel={onRowClick ? rowClickGuard.onPointerCancel : undefined}
+                onClick={onRowClick ? (event) => rowClickGuard.handleRowClick(record, event) : undefined}
               >
                 {columns.map((column) => (
                   <td

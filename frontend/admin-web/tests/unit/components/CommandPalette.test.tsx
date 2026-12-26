@@ -88,6 +88,7 @@ const ALL_KEYS = [
   // 组织管理
   'employees',
   'roles',
+  'audit-logs',
   'notifications',
   // F23（issue #10564）：末尾固定挂一条「使用帮助」（打开既有生意管家助手，不是菜单数据）
   'help',

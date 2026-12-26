@@ -172,9 +172,11 @@ describe('ProductsPage', () => {
     expect(screen.queryByText('商品列表')).not.toBeInTheDocument()
   })
 
-  it('页面根与筛选入口保留一屏高度链（#10225）', () => {
+  it('列表页自然滚动（issue #10561）：根容器不再锁一屏高度，筛选入口默认收起', () => {
     const { container } = render(<ProductsPage />)
-    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    const root = container.firstChild as HTMLElement
+    expect(root).toHaveClass('space-y-4', 'p-6')
+    expect(root.className).not.toContain('min-h-0')
     expect(screen.getByTestId('search-panel-toggle')).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -322,7 +324,7 @@ describe('ProductsPage', () => {
     render(<ProductsPage />)
     await waitFor(() => {
       expect(mockGetProducts).toHaveBeenCalledWith(
-        expect.objectContaining({ page: 1, size: 10 })
+        expect.objectContaining({ page: 1, size: 20 })
       )
     })
   })

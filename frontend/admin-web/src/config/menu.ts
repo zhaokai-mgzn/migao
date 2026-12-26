@@ -8,8 +8,9 @@
 // 判据：tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py。
 //
 // ══════════════════════════════════════════════════════════════════════════════
-// 现为 **27 个导航节点**（issue #8852 合并经营数据面两页后，现取 2026-11-09）=
-// **8 组 24 项** + 一级独立项 3（最前席位：经营报表；尾席位：企业基础设置；尾部项：通知中心）。
+// 现为 **28 个导航节点**（issue #10561 把「操作日志」挂进「组织管理」后）= 
+// **8 组 25 项** + 一级独立项 3（最前席位：经营报表；尾席位：企业基础设置；尾部项：通知中心）。
+// ⚠️ 2026-12-26（issue #10561）：操作日志从「企业基础设置」页内入口摘出，作为二级菜单挂 `org-center`。
 //
 // ## 本轮（用户 2026-11-06 逐字给出的十二个一级菜单及组内顺序）
 //
@@ -18,7 +19,7 @@
 //   六 质量管理（质检记录、返工单）
 //   七 仓储/物料（入库单、盘点单、出库单、发货单、库存明细、余料台账、省料分析）
 //   八 财务（财务对账、计件工资）│ 九 供应链（采购单、供应商）│ 十 企业基础设置
-//   十一 组织管理（员工管理、岗位权限）│ 十二 通知中心
+//   十一 组织管理（员工管理、岗位权限、操作日志）│ 十二 通知中心
 //
 //   ⚠️ 2026-11-09（issue #8852）：「一 经营概览」+「二 报表中心」已**合并为一项**「经营报表」
 //      （见本文件头「现为 27 个导航节点」与 `standaloneHeadItems`）—— 下面十二项的其余名字/顺序不变。
@@ -291,7 +292,7 @@ export const menuGroups: MenuGroup[] = [
       { key: 'suppliers', name: '供应商', icon: 'Handshake', path: '/suppliers', permissionCode: 'supplier:view', keywords: ['gys', 'gongyingshang', 'caigou', 'supplier'] },
     ],
   },
-  // 组织管理（#6580 起「企业基础设置」已由本组移出 ⇒ 本组只有「人与权限」两件事）。
+  // 组织管理（#6580 起「企业基础设置」已由本组移出；2026-12-26 issue #10561 起「操作日志」挂入）。
   {
     key: 'org-center',
     name: '组织管理',
@@ -300,6 +301,10 @@ export const menuGroups: MenuGroup[] = [
       { key: 'employees', name: '员工管理', icon: 'Users', path: '/employees', permissionCode: 'employee:view', keywords: ['yggl', 'yuangong'] },
       // issue #5291：岗位权限节点改挂**读**码 `system:view`。
       { key: 'roles', name: '岗位权限', icon: 'ShieldCheck', path: '/roles', permissionCode: 'system:view', keywords: ['gwqx', 'jiaose', 'quanxian'] },
+      // 操作日志（issue #10561，2026-12-26 用户裁定）：从「企业基础设置」页内摘出，作为
+      // 「组织管理」的二级菜单。权限码 = 读端点码 = 页面守卫码 `system:manage`（仅管理员可见）；
+      // 路径保持 `/settings/audit-logs`（旧深链/书签不失效）。
+      { key: 'audit-logs', name: '操作日志', icon: 'History', path: '/settings/audit-logs', permissionCode: 'system:manage', keywords: ['czrz', 'rizhi', 'audit', '操作日志', '审计'] },
     ],
   },
 ]

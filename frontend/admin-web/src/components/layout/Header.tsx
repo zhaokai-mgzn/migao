@@ -159,6 +159,8 @@ const ROUTE_BREADCRUMB_MAP: Array<{
   // ⚠️ 2026-10-09（issue #6580）：原 `/settings/params` 一级项已撤掉（内容回到 `/settings` 页内的
   // 配置域）⇒ 该条面包屑随之删除，`/settings` 的层级由「组织管理 > 企业基础信息」改为**单级**
   // 「企业基础设置」（它现在是尾部独立项，**没有父组**，与「通知中心」同口径）。
+  // 操作日志（issue #10561）：二级菜单挂在「组织管理」下；必须排在 `/settings` 父前缀之前（find 取首个命中）。
+  { match: (p) => p.startsWith('/settings/audit-logs'), crumbs: [{ label: '组织管理' }, { label: '操作日志' }] },
   { match: (p) => p.startsWith('/settings'), crumbs: [{ label: '企业基础设置' }] },
 
   // 通知中心（独立菜单，全员可见，与顶栏铃铛一致）

@@ -135,7 +135,7 @@ describe('余料台账 /production/remnants（issue #6669 第 2、3 条）', () 
   beforeEach(() => {
     vi.clearAllMocks()
     mockLedger.mockResolvedValue({ data: { data: LEDGER } })
-    mockRawScraps.mockResolvedValue({ data: { data: { total: 0, page: 1, size: 100, items: [] } } })
+    mockRawScraps.mockResolvedValue({ data: { data: { total: 0, page: 1, size: 20, items: [] } } })
     mockScrap.mockResolvedValue({ data: { data: {} } })
     mockMatch.mockResolvedValue({
       data: {
@@ -226,7 +226,7 @@ describe('余料台账 /production/remnants（issue #6669 第 2、3 条）', () 
         data: {
           total: 1,
           page: 1,
-          size: 100,
+          size: 20,
           items: [
             {
               id: 9,

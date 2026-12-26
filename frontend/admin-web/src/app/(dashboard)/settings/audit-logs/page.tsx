@@ -1,8 +1,8 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
-import { ArrowLeft, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import PageHeader from '@/components/ui/PageHeader'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -12,26 +12,33 @@ import EmptyState from '@/components/ui/EmptyState'
 import TableSkeleton from '@/components/ui/TableSkeleton'
 import ListLoadError from '@/components/common/ListLoadError'
 import { auditApi } from '@/lib/audit-api'
-import { displayEnum } from '@/lib/enum-display'
+import {
+  AUDIT_RESOURCE_OPTIONS,
+  auditActionLabel,
+  auditActorName,
+  auditDetailText,
+} from '@/lib/audit-text'
 import type { AuditLogEntry } from '@/types'
 
 /**
- * 操作日志（issue #9631 / 安全基线 P1-3）。
+ * 操作日志（issue #9631 / 安全基线 P1-3；业务化改版 = issue #10561）。
  *
- * 为什么要有这一页：审计从 #9591 起就在写 `audit_logs`，但从没有任何**给人看**的出口 ——
- * 「谁在什么时候改了什么」只能由 DBA 跑 SQL 回答，等于没有。本页把这份表变成可查询的一屏。
+ * 2026-12-26 用户裁定：
+ * - 从「企业基础设置」摘出，作为一级菜单「组织管理」下的二级菜单；
+ * - 列表字段固定为：时间 / 操作人 / 动作 / 结果 / 操作详情 / IP；
+ * - 操作详情必须是业务员工看得懂的完整描述（谁 对 哪个菜单 的 哪个功能模块 做了什么动作），
+ *   不出现机器枚举、Controller 方法名或 JSON 片段。
  *
  * 口径：
- * - 登录 / 登录失败 / 登出 / 各业务写操作**都在这里**（`action` 筛选可分别看）；
- * - 时间范围按**自然日**选，边界取本机时区 `+08:00`（本页只服务国内商家，见 product 口径）；
- * - 读失败**不画成空态**（`ListLoadError`），否则「读不到」会被读成「没有可疑操作」——
- *   这在安全面上是**最危险**的一种假绿。
+ * - 登录 / 登录失败 / 登出 / 各业务写操作都在这里（`action` 筛选可分别看）；
+ * - 时间范围按自然日选，边界取本机时区 `+08:00`；
+ * - 读失败不画成空态（`ListLoadError`），否则「读不到」会被读成「没有可疑操作」。
  */
 const ACTION_OPTIONS = [
   { value: '', label: '全部动作' },
   { value: 'login', label: '登录' },
   { value: 'login_failed', label: '登录失败' },
-  { value: 'logout', label: '登出' },
+  { value: 'logout', label: '退出登录' },
   { value: 'create', label: '新建' },
   { value: 'update', label: '修改' },
   { value: 'delete', label: '删除' },
@@ -39,32 +46,6 @@ const ACTION_OPTIONS = [
   { value: 'refund', label: '退款' },
   { value: 'cancel', label: '取消' },
 ]
-
-const ACTION_LABELS: Record<string, string> = {
-  login: '登录',
-  login_failed: '登录失败',
-  logout: '登出',
-  create: '新建',
-  update: '修改',
-  delete: '删除',
-  confirm_payment: '确认收款',
-  refund: '退款',
-  cancel: '取消',
-}
-
-/** 资源类型 → 中文（未收录的原样展示，不隐藏）。 */
-const RESOURCE_LABELS: Record<string, string> = {
-  auth: '登录态',
-  order: '订单',
-  employee: '员工',
-  worker: '工人',
-  customer: '客户',
-  pricing: '价格',
-  finance: '财务',
-  settings: '设置',
-  file: '文件',
-  product: '商品',
-}
 
 interface DraftFilters {
   action: string
@@ -102,9 +83,6 @@ function formatTime(value: string): string {
 /**
  * 操作结果（安全基线 P1-3 补强）：**成功与失败在安全上是两回事**。
  *
- * - 一次 `confirm_payment` 成功 = 正常业务；
- * - 一次它**失败** + `export` 被 429 拦下 + 十次 `login_failed` = 攻击或误操作的信号。
- *
  * 数据来源：切面写的 `details.success` / `details.error`（#9599）；
  * `login_failed` 由 AuthAuditLogger 写入、不带 success 字段，按动作语义判为失败；
  * 手写审计（入库标签 / 剧本 / 订单）没有该字段 ⇒ 显示「—」，**不猜**。
@@ -121,36 +99,19 @@ function outcomeOf(item: AuditLogEntry): Outcome {
   return 'unknown'
 }
 
-/** 失败原因（悬停可见）：`details.reason`（人工审计）或 `details.error`（切面）。 */
-function failureReason(item: AuditLogEntry): string {
-  const details = item.actionDetails
-  if (!details || typeof details !== 'object') return ''
-  const record = details as Record<string, unknown>
-  const reason = record.reason ?? record.error
-  return typeof reason === 'string' ? reason : ''
-}
-
 function OutcomeBadge({ item }: { item: AuditLogEntry }) {
   const outcome = outcomeOf(item)
   if (outcome === 'unknown') return <span className="text-neutral-400">—</span>
   const failed = outcome === 'failed'
   return (
     <span
-      className={`rounded px-2 py-0.5 text-xs ${
+      className={`rounded px-2 py-0.5 text-xs whitespace-nowrap ${
         failed ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'
       }`}
-      title={failed ? failureReason(item) || undefined : undefined}
     >
       {failed ? '失败' : '成功'}
     </span>
   )
-}
-
-/** 详情摘要：只给一行，不把整份 JSON 铺在表格里（点开的完整内容不在本版范围）。 */
-function summarize(details: unknown): string {
-  if (details == null) return '—'
-  const text = typeof details === 'string' ? details : JSON.stringify(details)
-  return text.length > 80 ? `${text.slice(0, 80)}…` : text
 }
 
 export default function AuditLogsPage() {
@@ -238,18 +199,10 @@ export default function AuditLogsPage() {
   }
 
   return (
-    <div className="space-y-6 p-6" data-testid="audit-logs-page">
-      <Link
-        href="/settings"
-        className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-700"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        返回企业设置
-      </Link>
-
+    <div className="space-y-4 p-6" data-testid="audit-logs-page">
       <PageHeader
         title="操作日志"
-        subtitle="谁在什么时候改了什么：登录、登出与所有写操作都会留痕，可按动作、资源、操作人与日期筛选。"
+        subtitle="谁对哪个菜单、哪个功能做了什么，一看就懂；登录、退出和各项业务改动都会留痕。"
         actions={
           <Button
             variant="secondary"
@@ -277,10 +230,10 @@ export default function AuditLogsPage() {
           data-testid="audit-readout"
         >
           <span>
-            累计审计记录 <strong className="text-neutral-900">{summary.total}</strong> 条
+            累计操作记录 <strong className="text-neutral-900">{summary.total}</strong> 条
           </span>
           <span>
-            其中失败 <strong className="text-neutral-900">{summary.failed}</strong> 条
+            其中未成功 <strong className="text-neutral-900">{summary.failed}</strong> 条
           </span>
           <span>
             失败率{' '}
@@ -301,15 +254,15 @@ export default function AuditLogsPage() {
             value={draft.action}
             onChange={(e) => setDraft({ ...draft, action: e.target.value })}
           />
-          <Input
-            label="资源类型"
-            placeholder="如 order / employee"
+          <Select
+            label="功能模块"
+            options={AUDIT_RESOURCE_OPTIONS}
             value={draft.resourceType}
             onChange={(e) => setDraft({ ...draft, resourceType: e.target.value })}
           />
           <Input
-            label="操作人 ID"
-            placeholder="用户 ID"
+            label="操作人账号"
+            placeholder="输入操作人账号"
             value={draft.userId}
             onChange={(e) => setDraft({ ...draft, userId: e.target.value })}
           />
@@ -334,7 +287,7 @@ export default function AuditLogsPage() {
               checked={draft.failedOnly}
               onChange={(e) => setDraft({ ...draft, failedOnly: e.target.checked })}
             />
-            只看失败
+            只看未成功
           </label>
           <Button onClick={applyFilters}>查询</Button>
           <Button variant="ghost" onClick={resetFilters}>
@@ -353,59 +306,52 @@ export default function AuditLogsPage() {
       ) : (
         <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
           {loading && items.length === 0 ? (
-            <TableSkeleton rows={8} columns={8} />
+            <TableSkeleton rows={8} columns={6} />
           ) : items.length === 0 ? (
             <EmptyState
               icon="inbox"
               title="暂无操作记录"
-              description="当前筛选条件下没有审计记录。登录、登出与写操作都会实时留痕。"
+              description="当前筛选条件下没有记录。登录、退出与各项业务改动都会实时留痕。"
               testId="audit-logs-empty"
             />
           ) : (
-            // 表格自己再套一层 overflow-x-auto：与本仓 `list-table-nowrap-guard` 的
-            // 「逃逸口必须紧邻 <table>」口径一致（守卫只在 table 前 300 字符内找逃逸口）
             <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
-              <thead className="bg-neutral-50 text-neutral-500">
-                <tr>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">时间</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">操作人</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">动作</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">结果</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">资源</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">资源 ID</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">IP</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">详情</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">时间</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作人</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">动作</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">结果</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作详情</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">IP</th>
+                </tr></thead>
+              
               <tbody className="divide-y divide-neutral-100">
                 {items.map((item) => (
                   <tr key={item.id} className="hover:bg-neutral-50">
-                    <td className="px-3 py-2 whitespace-nowrap text-neutral-600">
+                    <td className="px-4 py-3 whitespace-nowrap text-neutral-600">
                       {formatTime(item.createdAt)}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
-                      {item.userName || item.userId || '—'}
+                    <td className="px-4 py-3 whitespace-nowrap text-neutral-900">
+                      {auditActorName(item)}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
-                        {displayEnum(ACTION_LABELS, item.action)}
+                        {auditActionLabel(item)}
                       </span>
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <OutcomeBadge item={item} />
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
-                      {displayEnum(RESOURCE_LABELS, item.resourceType)}
+                    <td
+                      className="px-4 py-3 min-w-[320px] whitespace-normal text-neutral-700"
+                      data-testid={`audit-detail-${item.id}`}
+                    >
+                      {auditDetailText(item)}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap text-neutral-500">
-                      {item.resourceId || '—'}
-                    </td>
-                    <td className="px-3 py-2 whitespace-nowrap text-neutral-500">
+                    <td className="px-4 py-3 whitespace-nowrap text-neutral-500">
                       {item.ipAddress || '—'}
-                    </td>
-                    <td className="max-w-[280px] truncate px-3 py-2 text-neutral-500" title={summarize(item.actionDetails)}>
-                      {summarize(item.actionDetails)}
                     </td>
                   </tr>
                 ))}

@@ -14,6 +14,10 @@ interface CategoryTreeProps {
   onMoveUp?: (category: Category) => void
   /** 下移一行（末行禁用） */
   onMoveDown?: (category: Category) => void
+  /** 当前页在全部数据里的起始下标（分页后仍按全局位置判断首/末行，issue #10561） */
+  offset?: number
+  /** 全部数据条数（缺省 = 当前传入数组长度） */
+  totalCount?: number
 }
 
 /**
@@ -30,6 +34,8 @@ export default function CategoryTree({
   onDelete,
   onMoveUp,
   onMoveDown,
+  offset = 0,
+  totalCount,
 }: CategoryTreeProps) {
   if (categories.length === 0) {
     return (
@@ -43,8 +49,8 @@ export default function CategoryTree({
     <div className="py-1">
       {categories.map((category, index) => {
         const isSelected = selectedId === category.id
-        const isFirst = index === 0
-        const isLast = index === categories.length - 1
+        const isFirst = offset + index === 0
+        const isLast = offset + index === (totalCount ?? categories.length) - 1
         return (
           <div
             key={category.id}

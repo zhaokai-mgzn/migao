@@ -1,7 +1,8 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Button, DecimalInput, Input, Modal, PageCard, PageHeader, TableSkeleton } from '@/components/ui'
+import { Button, DecimalInput, Input, Modal, PageCard, PageHeader, Pagination, RowActionLink, TableSkeleton } from '@/components/ui'
 import SkuPicker, { type SkuPickerChoice, skuLineLabel } from '@/components/products/SkuPicker'
 import { useDecimalValidity } from '@/components/ui/DecimalInput'
 import ListLoadError from '@/components/common/ListLoadError'
@@ -96,6 +97,8 @@ export default function PurchaseOrdersPage() {
 
   const [orders, setOrders] = useState<PurchaseOrderView[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: listPage, setPage: setListPage, pageItems: pagedOrders, total: ordersTotal, pageSize } = useClientListPage(orders)
   /** 供应商选项读失败（issue #8066）：与列表读失败**分立** —— 建单时选不到供应商 ≠ 没有供应商。 */
   const [suppliersReadError, setSuppliersReadError] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -309,7 +312,7 @@ export default function PurchaseOrdersPage() {
   return (
     // 与全站页面对齐的外边距（其余页面同款 `p-6`）：缺了它内容会贴着侧边栏，
     // 标题、按钮、卡片三者不在同一条网格上（观感就是「页面是歪的」）。
-    <div data-testid="purchase-orders-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div data-testid="purchase-orders-page" className="space-y-4 p-6">
       <PageHeader
         className="shrink-0"
         title="采购单"
@@ -325,7 +328,7 @@ export default function PurchaseOrdersPage() {
 
       {loadError && <ListLoadError message={loadError} onRetry={load} testId="purchase-orders-load-error" />}
 
-      <PageCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard className="flex flex-col overflow-hidden">
         {/* issue #8048：加载态 = 通用表格骨架（#8036 口径），与 8 列对齐；
             不再印裸「加载中…」+ 空白表体。
             🔴 只在**首次加载**（列表为空）出骨架：建单 / 收货 / 关单会触发刷新，
@@ -342,22 +345,22 @@ export default function PurchaseOrdersPage() {
             {canWrite ? '还没有采购单 —— 点右上角「新建采购单」开始' : '还没有采购单'}
           </div>
         ) : (
-          <div data-testid="purchase-table-scroll" className="min-h-0 flex-1 overflow-auto">
+          <div data-testid="purchase-table-scroll" className="overflow-x-auto">
             <table className="w-full text-sm" data-testid="purchase-table">
-              <thead>
-                <tr className="text-left text-neutral-500 border-b border-neutral-100">
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">单号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">供应商</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">下单日</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">预计到货</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">状态</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap">收货进度</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 font-normal whitespace-nowrap text-right">金额</th>
-                  <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 py-2 font-normal whitespace-nowrap text-right">操作</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">单号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">供应商</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">下单日</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">预计到货</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">收货进度</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">金额</th>
+                  <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+                </tr></thead>
+              
               <tbody>
-                {orders.map((o) => {
+                {pagedOrders.map((o) => {
                   const total = o.items.reduce((sum, it) => sum + it.quantity, 0)
                   const received = o.items.reduce((sum, it) => sum + it.receivedQuantity, 0)
                   return (
@@ -378,19 +381,19 @@ export default function PurchaseOrdersPage() {
                         {received} / {total}
                       </td>
                       <td className="py-2 whitespace-nowrap text-right">¥{formatAmount(o.totalAmount)}</td>
-                      <td className="py-2 whitespace-nowrap text-right sticky right-0 bg-white">
+                      <td className="py-2 whitespace-nowrap text-left sticky right-0 bg-white">
                         {canWrite ? (
-                          <>
-                            <button
-                              className="text-primary-600 hover:underline mr-3"
+                          <div className="flex items-center gap-3 whitespace-nowrap">
+                            <RowActionLink
+                              size="sm"
                               data-testid={`purchase-receive-${o.poNo}`}
                               disabled={o.status === 'received' || o.status === 'closed'}
                               onClick={() => openReceive(o)}
                             >
                               收货
-                            </button>
-                            <button
-                              className="text-neutral-500 hover:underline"
+                            </RowActionLink>
+                            <RowActionLink
+                              size="sm"
                               data-testid={`purchase-close-${o.poNo}`}
                               disabled={o.status === 'received' || o.status === 'closed'}
                               onClick={() => {
@@ -399,8 +402,8 @@ export default function PurchaseOrdersPage() {
                               }}
                             >
                               关闭
-                            </button>
-                          </>
+                            </RowActionLink>
+                          </div>
                         ) : (
                           <span className="text-xs text-neutral-400">只读</span>
                         )}
@@ -411,6 +414,14 @@ export default function PurchaseOrdersPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {ordersTotal > 0 && (
+          <Pagination
+            current={listPage}
+            pageSize={pageSize}
+            total={ordersTotal}
+            onChange={setListPage}
+          />
         )}
       </PageCard>
 
@@ -497,13 +508,13 @@ export default function PurchaseOrdersPage() {
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead className="bg-neutral-50 text-neutral-600">
-                      <tr>
-                        <th className="text-left px-3 py-2 font-medium whitespace-nowrap">商品 / 颜色 / 门幅</th>
-                        <th className="text-right px-3 py-2 font-medium w-28 whitespace-nowrap">数量*</th>
-                        <th className="text-right px-3 py-2 font-medium w-32 whitespace-nowrap">单价(元)</th>
-                        <th className="w-12 whitespace-nowrap" />
-                      </tr>
-                    </thead>
+                      <tr className="bg-neutral-50 text-left text-neutral-600">
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">商品 / 颜色 / 门幅</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-28">数量*</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-32">单价(元)</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-12" />
+                      </tr></thead>
+                    
                     <tbody>
                       {form.lines.map((l, idx) => (
                         <tr

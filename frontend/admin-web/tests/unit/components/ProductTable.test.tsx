@@ -45,7 +45,6 @@ const defaultProps = {
   pageSize: 20,
   selectedIds: [] as string[],
   onPageChange: vi.fn(),
-  onPageSizeChange: vi.fn(),
   onSelectChange: vi.fn(),
   onSortChange: vi.fn(),
   onView: vi.fn(),
@@ -431,15 +430,16 @@ describe('ProductTable (#646 — 移除 in_warehouse)', () => {
   })
 })
 
-describe('ProductTable 一屏数据区（issue #10225）', () => {
-  it('Table 成为内部滚动容器，表头吸顶', () => {
+describe('ProductTable 列表统一形态（issue #10561）', () => {
+  it('不再固定高度内部滚动：只保留横向溢出，表头不吸顶', () => {
     const { container } = render(<ProductTable {...defaultProps} />)
     const scroller = container.querySelector('[data-testid="products-table-scroll"]') as HTMLElement
     expect(scroller).toBeTruthy()
-    expect(scroller.className).toMatch(/\bmin-h-0\b/)
-    expect(scroller.className).toMatch(/\boverflow-auto\b/)
+    expect(scroller.className).toMatch(/\boverflow-x-auto\b/)
+    expect(scroller.className).not.toMatch(/\bmin-h-0\b/)
+    expect(scroller.className).not.toMatch(/\boverflow-auto\b/)
     const header = container.querySelector('thead th') as HTMLElement
-    expect(header.className).toMatch(/\bsticky\b/)
-    expect(header.className).toMatch(/\btop-0\b/)
+    expect(header.className).not.toMatch(/\bsticky\b/)
+    expect(header.className).not.toMatch(/\btop-0\b/)
   })
 })
