@@ -1,5 +1,12 @@
 # 变更日志
 
+### 订单列表表头降高 + 操作列收窄（2026-12-26，issue #10587）
+
+- 「采购明细」表头说明文字（名称:单价×数量+加工费）改为悬停 `title` + `sr-only`，表头恢复单行；实测表头行高 **63px → 45px**，与商品列表表头一致。
+- 行内动作间距由 `gap-3` 收到 `gap-1`（与商品列表同款），操作格横向内边距收一档；实测操作列宽 **308.5px → 272.5px**，表格总宽 1979 → 1943。
+- 业务动作集合、列集合/列序、权限、行点击与数据口径均未改动。
+- 判据：`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`、`frontend/admin-web/tests/unit/orders-list-density-guard.test.ts`（用例 UI-020 / UI-186）。
+
 ### 去掉全站「右滑退出当前页面」（2026-12-26，issue #10577）
 
 - admin-web 全站根滚动容器（`html` / `body`）设置 `overscroll-behavior-x: none`：不再把横向 overscroll 当作浏览器历史导航；Mac 触控板两指右滑、触摸设备横滑都不会退出当前页面。
