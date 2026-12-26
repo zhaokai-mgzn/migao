@@ -588,10 +588,8 @@ export function displayOrderStatus(status: string | undefined | null): OrderStat
 // 订单状态流转顺序（正常流程）
 export const OrderStatusFlow: OrderStatus[] = ['pending_payment', 'pending_shipment', 'shipped', 'completed']
 
-// 订单分类 — #390 规范
+// 订单分类 — #390 规范（含加工订单是正交分类，由订单页独立开关承载，不进生命周期状态 tab）
 // 分类 ≠ 状态：分类是 UI 层的横向过滤维度，"含加工订单" 是 has_processing 维度
-// issue #10565 F25：含加工订单是**正交分类**，不再混进生命周期状态 tab —— 由订单页独立开关承载
-// （`ORDER_CATEGORIES` 的 label 保留为 URL 深链 `?category=含加工订单` 的解析口径，一字未动）
 export const ORDER_CATEGORIES = [
   { key: 'all', label: '全部' },
   { key: 'pending_payment', label: '待付款' },
