@@ -297,7 +297,7 @@ export default function OrderTable({
           <span
             aria-hidden="true"
             data-testid="order-actions-separator"
-            className="h-4 w-px shrink-0 bg-neutral-200"
+            className="h-px self-stretch bg-neutral-200"
           />
         )}
         {actions.map((action) => (
@@ -308,7 +308,7 @@ export default function OrderTable({
               <span
                 aria-hidden="true"
                 data-testid="order-actions-separator"
-                className="h-4 w-px shrink-0 bg-neutral-200"
+                className="h-px self-stretch bg-neutral-200"
               />
             )}
             <RowActionLink

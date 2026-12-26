@@ -599,7 +599,6 @@ describe('F20 收货人信息分带标签的行 + token 安全换行（issue #10
         loading={false}
         onView={vi.fn()}
         onRemark={vi.fn()}
-        onClose={vi.fn()}
         onShip={vi.fn()}
       />,
     )
@@ -634,7 +633,6 @@ describe('F20 收货人信息分带标签的行 + token 安全换行（issue #10
         loading={false}
         onView={vi.fn()}
         onRemark={vi.fn()}
-        onClose={vi.fn()}
         onShip={vi.fn()}
       />,
     )
