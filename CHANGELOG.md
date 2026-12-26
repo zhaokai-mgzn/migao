@@ -1,5 +1,13 @@
 # 变更日志
 
+### 订单列表长姓名不再撑破页面：姓名安全换行、宽表只在表格内横向滚动（2026-12-26，issue #10565）
+
+- 验收复核发现：F20 首修把收货人姓名锁成 `whitespace-nowrap`，长姓名把「加急 / 打印 / 采购商品」等列压叠，订单页在 1440 / 390 视口出现页面级横向溢出（整页宽 1599 / 1193 > 视口）。
+- 收货人信息：姓名改为 `whitespace-normal break-words`（按 token 安全换行，长姓名不再锁死一行）；电话保持 `whitespace-nowrap`（号码不被折断）；地址保持 `break-words`；全部信息保留（不截断 / 不省略）。
+- 页面隔离：订单页根 / 表格卡片 / 加载骨架 / 表格滚动容器补 `min-w-0` 约束（配合壳层 layout 的 min-w-0），宽表只在 `orders-table-scroll` 内横向滚动，不撑宽页面；页面不靠 `overflow-hidden` 裁剪溢出。
+- F14 守卫同步 #10593 纵向操作列（`flex-col gap-1`）：仍保留 40px 高命中区（`min-h-10`）与左右各 2px 侧区（`px-0.5 -mx-0.5`）；行密度（纵向动作可能抬高行高）**登记为观察项**，jsdom 无法量化，不宣称无回退。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-long-name-overflow.test.tsx`、`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`（真实长姓名回归）、`frontend/admin-web/tests/unit/orders-list-defect-guards.test.ts`（F20 页面 min-w-0 链 + 姓名 nowrap 反回流 + F14 纵向布局守卫）。用例 UI-186 / UI-165 / UI-175。
+
 ### 订单列表操作列纵向排列：去掉关闭订单，备注固定最后（2026-12-26，issue #10591）
 
 - 订单列表操作列移除「关闭订单」按钮（订单详情页仍保留关闭订单能力）；列表页不再需要的关闭订单弹窗/接线一并清理。

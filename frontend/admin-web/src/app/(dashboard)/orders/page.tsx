@@ -652,7 +652,9 @@ export default function OrdersPage() {
 
 
   return (
-    <div className="space-y-4 p-6">
+    // issue #10565 F20 追补：`min-w-0` 参与整页 `min-w-0` 链（配合壳层 layout），长内容不撑出页面；
+    // 宽表只在 `orders-table-scroll` 内部横向滚动（不得用 overflow-hidden 把溢出裁掉装没发生）。
+    <div className="min-w-0 space-y-4 p-6">
       {/* 标题（issue #10225：订单列表纳入整屏高度链，框架一屏、数据区内部滚动） */}
       <PageHeader
         title="销售订单"
@@ -700,7 +702,7 @@ export default function OrdersPage() {
       />
 
       {/* 表格 + Tab */}
-      <div className="flex flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
+      <div className="flex min-w-0 flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
         {loadError && (
           // 失败态 ≠ 空态（issue #6703 / #6691）：说清「不是今天没有订单，是没读到」+ 真重发出口
           <div className="shrink-0 p-4 pb-0">
@@ -829,7 +831,7 @@ export default function OrdersPage() {
             会因目标节点被卸载而丢焦点（CI 实测红：orders-inline-ship ⑥）。
             同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径。 */}
         {loading && orders.length === 0 ? (
-          <div className="overflow-x-auto">
+          <div className="min-w-0 overflow-x-auto">
             <TableSkeleton rows={pageSize} columns={visibleOrderColumnKeys(columnPrefs).length} />
           </div>
         ) : (

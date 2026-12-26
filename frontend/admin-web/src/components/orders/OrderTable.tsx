@@ -327,7 +327,8 @@ export default function OrderTable({
   }
 
   return (
-    <div data-testid="orders-table-scroll" className="overflow-x-auto">
+    // issue #10565 F20 追补：`min-w-0` 让宽表只在本容器内横向滚动，不把页面根 / 卡片撑宽
+    <div data-testid="orders-table-scroll" className="min-w-0 overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="bg-neutral-50 text-neutral-600">
           <tr className="bg-neutral-50 text-left text-neutral-600">
@@ -569,17 +570,20 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
       return (
         <td key={key} className="px-4 py-1 min-w-[200px] max-w-[320px]" data-testid={`order-customer-${order.id}`}>
           {/* issue #10335：收货人信息不再省略号截断（电话/地址被截断后看不到全貌）。
-              issue #10565 F20：改前是一个 `break-words` 长串 ⇒ 姓名在 `-B-` 后断、电话/地址在
-              token 中间断（每行约 4 行）。现在拆成「姓名 / 电话 / 地址」三个带标签的独立行：
-              姓名 + 电话 `whitespace-nowrap`（token 不被折断）、地址 `break-words`（中文自然换行）；
-              全部信息保留（不截断），按字段扫视更快。 */}
+              issue #10565 F20：拆成「姓名 / 电话 / 地址」三个带标签的独立行。
+              ⚠️ 验收复核追补（issue #10565）：姓名**不得**锁 `whitespace-nowrap` —— 长姓名会把
+              「加急 / 打印 / 采购商品」等列压叠，并把订单页撑出页面级横向溢出（1440 / 390 实测）。
+              现在：姓名 `whitespace-normal break-words`（安全换行，中文自然断行 / 超长 token 仅在放不下时断）、
+              电话保持 `whitespace-nowrap`（号码不被折断）、地址 `break-words`（中文自然换行）；
+              全部信息保留（不截断）；整条链（卡片 / 表格滚动容器 / 姓名行 / 值 span）都在 `min-w-0` 约束内，
+              宽表只在 `orders-table-scroll` 内横向滚动，不撑宽页面。 */}
           <div
-            className="flex flex-col gap-0.5 whitespace-normal leading-snug text-neutral-700"
+            className="flex min-w-0 flex-col gap-0.5 whitespace-normal leading-snug text-neutral-700"
             title={`姓名：${order.customerName || '—'} 电话：${order.customerPhone || '—'} 地址：${order.customerAddress || '—'}`}
           >
             <div className="flex min-w-0 items-start gap-1" data-testid={`order-customer-name-${order.id}`}>
               <span className="shrink-0 text-neutral-600">姓名</span>
-              <span className="min-w-0 whitespace-nowrap text-neutral-800">{order.customerName || '—'}</span>
+              <span className="min-w-0 whitespace-normal break-words text-neutral-800">{order.customerName || '—'}</span>
             </div>
             <div className="flex min-w-0 items-start gap-1" data-testid={`order-customer-phone-${order.id}`}>
               <span className="shrink-0 text-neutral-600">电话</span>
