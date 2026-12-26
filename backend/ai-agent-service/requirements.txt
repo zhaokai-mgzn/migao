@@ -2,7 +2,7 @@
 fastapi==0.165.0
 uvicorn[standard]==0.57.0
 pydantic==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 
 # HTTP 客户端
 httpx==0.29.0
