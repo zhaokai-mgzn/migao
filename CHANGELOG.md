@@ -7,6 +7,13 @@
 - 存量仅保存了 processing 配置的租户：加工单继续按该配置，面料单回落平衡默认。
 - 判据：`frontend/admin-web/tests/unit/lib/print-fields.test.ts`、`frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx`、`frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/controller/PrintFieldsControllerTest.java`。
 
+### 新增订单的三组表单控件同行对齐并去掉冗余小字（2026-12-26，issue #10550）
+
+- 「加急 / 交付日期」卡片：加急、外发加工、交付日期三控件在宽屏同一行且垂直居中；删除控件下方的三段说明小字（保留控件标签）。
+- 费用明细抽屉：移除与「收款方式」字段重复的「收款信息」小标题；收款方式下拉与备注输入框（银行转账 / 其他）改为宽屏并排、窄屏上下排。
+- 资金与落库口径不变：加急 / 外发缺省不勾、交付日期默认业务日 +7 天、清空发空串。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx`（三控件同栅格垂直居中、卡片内无 text-xs 小字、收款信息小标题不再渲染）· `frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx`（下拉与备注框同一行容器）· `orders-new-slice-characterization.golden.json` 已按预期变化重录。
+
 ### 打印字段「恢复推荐」回到未配置默认（2026-12-25，issue #10536）
 
 - 打印设置里点击「恢复推荐（平衡）」时，删除当前单据的自定义覆盖，而不是把默认字段显式保存成新的自定义配置；以后默认字段调整可继续跟随。其它单据的自定义配置不受影响。

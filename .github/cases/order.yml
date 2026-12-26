@@ -5162,7 +5162,7 @@ cases:
       - "判据 4·历史候选：GET /api/admin/orders/payment-method-options 返回去重的历史（方式+备注），历史选过「银行转账-郑州银行」⇒ 郑州银行直接作为候选；执行点 = OrderPaymentServiceTest.historyOptionsAreDedupedAndFiltered。"
       - "判据 5·前端：PaymentMethodField 五类财务支付方式 + 银行/其他备注框 + 历史候选 datalist；只在确认付款入口接线（订单列表收款弹窗 / 订单详情确认付款弹窗）+ 详情展示收款方式；新增订单页 / 修改订单页（issue #10387 起复用建单页）不得出现收款方式字段、建单/改单请求不带 paymentMethod / paymentMethodRemark 键。执行点 = frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx、tests/unit/pages/orders-new.test.tsx、tests/unit/pages/orders-new-edit.test.tsx、order-detail.test.tsx、orders-confirm-modal.test.tsx、tests/unit/lib/payment-method.test.ts。"
     skip_reason: "[backend-contract] 无 LLM 写路径（订单收款方式由确认收款录入，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端组件/页面单测执行"
-    merge_log: "2026-12-21 新增（issue #10357）：订单收款方式（复用财务支付方式词表 + 银行/其他备注 + 历史候选），建单/改单/确认收款/详情接线。 2026-12-21 改判（issue #10371）：移除新增订单页与修改订单弹窗的收款方式录入（用户「点击确认付款时已经有了，两地方重复了」）；确认付款入口与详情展示保留，后端建单/改单字段保留兼容。"
+    merge_log: "2026-12-21 新增（issue #10357）：订单收款方式（复用财务支付方式词表 + 银行/其他备注 + 历史候选），建单/改单/确认收款/详情接线。 2026-12-21 改判（issue #10371）：移除新增订单页与修改订单弹窗的收款方式录入（用户「点击确认付款时已经有了，两地方重复了」）；确认付款入口与详情展示保留，后端建单/改单字段保留兼容。 2026-12-26 版式补记（issue #10550）：PaymentMethodField 收款方式下拉与备注输入框改为同一行（窄屏上下排、同高 h-9）；新增订单页费用明细去掉重复的「收款信息」小标题。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentMethodTest.java"
