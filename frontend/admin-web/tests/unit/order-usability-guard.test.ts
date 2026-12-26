@@ -19,7 +19,7 @@ import config from '../../tailwind.config'
 
 const SRC = join(process.cwd(), 'src')
 
-/** 本包白名单内的订单核心文件（F9 的「所含文件」面） */
+/** 本包白名单内的订单核心文件 + 共用的识别组件（F9 / F12 收尾扩展，#10563） */
 const OWNED_FILES = [
   'app/(dashboard)/orders/[id]/OrderDetail.tsx',
   'app/(dashboard)/orders/new/page.tsx',
@@ -29,6 +29,7 @@ const OWNED_FILES = [
   'components/orders/OrderUrgencyPanel.tsx',
   'components/orders/CraftFieldGrid.tsx',
   'components/orders/DateField.tsx',
+  'components/image-recognize/ImageRecognizeButton.tsx',
 ] as const
 
 function readOwned(rel: string): string {
@@ -249,6 +250,17 @@ describe('订单核心可用性类级守卫（issue #10563）', () => {
     expect(code).not.toContain('待买家付款')
     expect(code).toContain('orderStatusChipFor')
     expect(code).toContain('data-testid="order-status-badge"')
+  })
+
+  it('F12（共享识别组件）：选图后的「生成」不是主色按钮（不与页面主提交争 primary）', () => {
+    const code = stripComments(readOwned('components/image-recognize/ImageRecognizeButton.tsx'))
+    const idAt = code.indexOf('data-testid="image-recognize-generate"')
+    expect(idAt, '找不到「生成」按钮锚点').toBeGreaterThan(-1)
+    const tagStart = code.lastIndexOf('<Button', idAt)
+    expect(tagStart).toBeGreaterThan(-1)
+    const tag = code.slice(tagStart, idAt)
+    expect(tag).toContain('variant="secondary"')
+    expect(tag).not.toContain('variant="primary"')
   })
 
   it('F13：OrderDetail 不再渲染页内重复面包屑（导航 trail 归 Header）', () => {

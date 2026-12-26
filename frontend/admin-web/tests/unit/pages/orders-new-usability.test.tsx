@@ -163,11 +163,22 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     expect(pick.className).toContain('border-neutral-300')
     expect(pick.className).not.toContain('bg-primary-600')
 
-    // 启用态的 primary 只剩提交订单（「生成」是共享识别组件的按钮，未选图时 disabled）
-    const enabledPrimaryButtons = Array.from(document.querySelectorAll('button')).filter(
-      (b) => b.className.split(/\s+/).includes('bg-primary-600') && !b.disabled,
-    )
-    expect(enabledPrimaryButtons.map((b) => b.textContent?.trim())).toEqual(['提交订单'])
+    // 选图前：启用态的 primary 只剩提交订单（「生成」未选图时 disabled）
+    const enabledPrimary = () =>
+      Array.from(document.querySelectorAll('button'))
+        .filter((b) => b.className.split(/\s+/).includes('bg-primary-600') && !b.disabled)
+        .map((b) => b.textContent?.trim())
+    expect(enabledPrimary()).toEqual(['提交订单'])
+
+    // 选图后「生成」会启用；它必须仍是 secondary ⇒ 页面仍只有一个启用 primary（#10563 收尾）
+    fireEvent.change(screen.getByTestId('image-recognize-input'), {
+      target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] },
+    })
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    await waitFor(() => expect(generate.disabled).toBe(false))
+    expect(generate.className).toContain('bg-white')
+    expect(generate.className).not.toContain('bg-primary-600')
+    expect(enabledPrimary()).toEqual(['提交订单'])
   })
 
   // ===== F16 =====
