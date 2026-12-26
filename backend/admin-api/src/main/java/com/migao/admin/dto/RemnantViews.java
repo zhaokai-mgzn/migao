@@ -55,6 +55,22 @@ public final class RemnantViews {
             OffsetDateTime createdAt) {
     }
 
+    /** 报废原料一行（V264 / issue #10469）：裁剪后订单终止时不可回库的批次原料。 */
+    public record RawScrapLine(
+            Long id,
+            String sourceOrderNo,
+            String sourceProcessingOrderNo,
+            String batchNo,
+            String dyeLot,
+            String productId,
+            String productName,
+            String skuCode,
+            BigDecimal scrapMeters,
+            String scrapReason,
+            String createdBy,
+            OffsetDateTime createdAt) {
+    }
+
     /**
      * 回收汇总（`余料回收率` 与 `报废率` 的分子分母 —— issue #5146「度量可算」）。
      *

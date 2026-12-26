@@ -161,8 +161,8 @@ describe('加工单 · 表格列数不变量（issue #6595）', () => {
     )
     const tables = collectTableIntegrity(dataTables(doc()))
     const n = PROCESSING_DOC_COLUMNS.length
-    // 表头 + 主体行 + 水洗唛补充行（issue #10183：加工方式，全宽 colSpan 子行）
-    expect(tables[0].rows).toEqual([n, n, n])
+    // 表头 + 套序行（issue #10475 单表排版）+ 主体行 + 合并附加信息行（加工方式 / 特殊选项）
+    expect(tables[0].rows).toEqual([n, n, n, n])
   })
 
   it('抬头信息表（`tbody`-only、行内不等列）不被误判 —— 判别依据是 `<thead>`', () => {

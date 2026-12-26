@@ -4,13 +4,15 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import dayjs from 'dayjs'
-import OrderProgressSteps from '@/components/orders/OrderProgressSteps'
+import OrderProgressSteps, { getStepStates, isPaidStep } from '@/components/orders/OrderProgressSteps'
+import { OrderStatusLabels, type OrderStatus } from '@/types'
 
 describe('OrderProgressSteps', () => {
   describe('step rendering', () => {
-    it('renders all 4 steps', () => {
+    it('renders all 4 steps（未付款第 1 步是「待付款」，不是「已付款」）', () => {
       render(<OrderProgressSteps status="pending_payment" />)
-      expect(screen.getByText('已付款')).toBeInTheDocument()
+      expect(screen.getByText('待付款')).toBeInTheDocument()
+      expect(screen.queryByText('已付款')).not.toBeInTheDocument()
       expect(screen.getByText('待发货')).toBeInTheDocument()
       expect(screen.getByText('待收货')).toBeInTheDocument()
       expect(screen.getByText('已完成')).toBeInTheDocument()
@@ -220,11 +222,61 @@ describe('OrderProgressSteps', () => {
       expect(label.className).toContain('text-neutral-900')
     })
 
-    it('upcoming step labels use text-gray-400', () => {
+    it('upcoming step labels use neutral-600（信息性文字达 AA，issue #10563 F9）', () => {
       render(<OrderProgressSteps status="pending_payment" />)
       // Step 4 "已完成" is upcoming
       const label = screen.getByText('已完成')
-      expect(label.className).toContain('text-neutral-400')
+      expect(label.className).toContain('text-neutral-600')
+      expect(label.className).not.toContain('text-neutral-400')
+    })
+  })
+
+  // ===== 支付进度状态机与标签对齐（issue #10563 F1）=====
+  describe('支付进度状态机与标签对齐（issue #10563 F1）', () => {
+    // 全集从 canonical 标签表现取：新增 OrderStatus 会被自动纳入本守卫
+    const ALL_STATUSES = Object.keys(OrderStatusLabels) as OrderStatus[]
+
+    it('全部 OrderStatus 逐项：未付款不标「已付款」，进度状态机与标签状态机同源', () => {
+      expect([...ALL_STATUSES].sort()).toEqual([
+        'closed',
+        'completed',
+        'pending_payment',
+        'pending_shipment',
+        'refund',
+        'shipped',
+      ])
+      for (const status of ALL_STATUSES) {
+        const paid = isPaidStep(status, undefined)
+        const states = getStepStates(status, paid)
+        expect(states, status).toHaveLength(4)
+        // 未付款的档不许出现「已完成」步骤（那会被读成钱已到账）
+        if (!paid) expect(states, status).not.toContain('completed')
+
+        const { unmount } = render(<OrderProgressSteps status={status} />)
+        const checks = screen.queryAllByTestId('icon-check')
+        expect(checks.length, `${status} 的已完成步骤数`).toBe(
+          states.filter((s) => s === 'completed').length
+        )
+        if (paid) {
+          expect(screen.getByText('已付款'), status).toBeInTheDocument()
+          expect(screen.queryByText('待付款'), status).not.toBeInTheDocument()
+        } else {
+          expect(screen.queryByText('已付款'), status).not.toBeInTheDocument()
+          expect(screen.getByText('待付款'), status).toBeInTheDocument()
+        }
+        unmount()
+      }
+    })
+
+    it('pending_payment 只有 paidAt 存在时才标「已付款」', () => {
+      const first = render(<OrderProgressSteps status="pending_payment" />)
+      expect(screen.queryByText('已付款')).not.toBeInTheDocument()
+      expect(screen.getByText('待付款')).toBeInTheDocument()
+      first.unmount()
+
+      render(<OrderProgressSteps status="pending_payment" paidAt="2026-06-20T10:30:00Z" />)
+      expect(screen.getByText('已付款')).toBeInTheDocument()
+      expect(screen.queryByText('待付款')).not.toBeInTheDocument()
     })
   })
 })

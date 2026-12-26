@@ -243,10 +243,12 @@ class OrderStockSkuKeyFamilyTest {
             captured[0] = item;
             return 1;
         });
-        when(orderMapper.selectById(ORDER_ID)).thenAnswer(invocation -> Order.builder()
+        // issue #10463：库存时点标记写在订单行上，测试替身必须返回**同一实例**让标记可回读
+        Order persisted = Order.builder()
                 .id(ORDER_ID).tenantId(1L).orderNo("ORD-20260918-4090")
                 .customerName("张三").customerPhone("13800138000")
-                .status(status).totalAmount(new BigDecimal("336.00")).build());
+                .status(status).totalAmount(new BigDecimal("336.00")).build();
+        when(orderMapper.selectById(ORDER_ID)).thenAnswer(invocation -> persisted);
         when(orderItemMapper.selectList(any(LambdaQueryWrapper.class)))
                 .thenAnswer(invocation -> List.of(captured[0]));
         lenient().when(orderLogisticsMapper.selectByOrderId(anyString(), anyLong())).thenReturn(List.of());
@@ -277,13 +279,15 @@ class OrderStockSkuKeyFamilyTest {
 
         // then: 效果层证据三件套 —— 库存真的减了、销量真的涨了、台账真的落了行
         // （修前这三处一起静默跳过：订单成交但库存不动/销量不涨/台账无行 ⇒ 红）
-        verify(productSkuMapper).deductStock(eq(SKU_ID), eq(BigDecimal.valueOf(2)), any());
-        verify(productSkuMapper).increaseSalesCount(SKU_ID, BigDecimal.valueOf(2));
+        // issue #10463：建单即占用库存（一次），销量留到发货确认
+        verify(productSkuMapper, org.mockito.Mockito.times(1))
+                .deductStock(eq(SKU_ID), eq(BigDecimal.valueOf(2)), any());
+        verify(productSkuMapper, never()).increaseSalesCount(anyLong(), any());
         // 台账读数改为来自原子语句的返回值（issue #6300）：before=10、after=8（storedSku() 的库存 10 扣 2）
         verify(stockLedgerService).record(eq(1L), eq(PRODUCT_ID), eq(SKU_ID), any(),
                 eq(new BigDecimal("10")), eq(new BigDecimal("8")),
                 eq(StockLedger.REASON_ORDER), eq("ORD-20260918-4090"), anyString());
-        verify(productMapper).increaseSales(eq(PRODUCT_ID), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
+        verify(productMapper, never()).increaseSales(eq(PRODUCT_ID), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
     }
 
     @Test
@@ -299,7 +303,8 @@ class OrderStockSkuKeyFamilyTest {
         lifecycle().cancelOrder(ORDER_ID, "客户不要了", orderService.sharedParts());
 
         verify(productSkuMapper).restoreStock(SKU_ID, BigDecimal.valueOf(2));
-        verify(productSkuMapper).decreaseSalesCount(SKU_ID, BigDecimal.valueOf(2));
+        // issue #10463：未发货 ⇒ 销量从未确认，取消只释放库存占用、不回退销量
+        verify(productSkuMapper, never()).decreaseSalesCount(anyLong(), any());
         // 回补腿的 before 由「回补后库存 − 回补量」推出（与扣减行 after 同源同值）
         // 回补腿的 before 由「回补后库存 − 回补量」推出（与扣减行 after 同源同值）：10 → 8 → 10
         verify(stockLedgerService).record(eq(1L), eq(PRODUCT_ID), eq(SKU_ID), any(),
@@ -325,21 +330,22 @@ class OrderStockSkuKeyFamilyTest {
     }
 
     @Test
-    @DisplayName("确认支付侧同一判据：规格定位不到时拒绝确认，不得「订单成交但库存不动」")
-    void confirmPayment_specUnresolvable_failsClosed() {
+    @DisplayName("issue #10463：库存占用已在建单完成 ⇒ 确认支付不再查 SKU、不重复扣减")
+    void confirmPayment_doesNotResolveSkuOrDeductAgain() {
         OrderItem[] captured = mockCreatedOrder("pending");
         when(productSkuMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(storedSku()));
         when(productSkuMapper.selectById(SKU_ID)).thenReturn(storedSku());
+        when(orderMapper.update(any(), any())).thenReturn(1);
+        when(productSkuMapper.deductStock(eq(SKU_ID), eq(BigDecimal.valueOf(2)), any())).thenReturn(
+                java.util.Map.of("skuCode", "SKU-MB-28",
+                        "beforeQuantity", BigDecimal.valueOf(10), "afterQuantity", BigDecimal.valueOf(8)));
         orderCreationService.createOrderForAgent(agentRequest(agentSpecInfo(), 2), 1L, orderService.sharedParts());
 
-        // 下单后该规格的 SKU 行被删/改名（规格漂移）⇒ 确认支付必须显式失败
-        when(productSkuMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
-
+        // 收款只记财务，不再触碰库存（SKU 行后来如何漂移都与收款无关）
         assertThat(captured[0]).isNotNull();
-        assertThatThrownBy(() -> lifecycle().confirmPayment(ORDER_ID))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("SKU");
-        verify(productSkuMapper, never()).deductStock(anyLong(), any(), any());
+        lifecycle().confirmPayment(ORDER_ID);
+        verify(productSkuMapper, org.mockito.Mockito.times(1))
+                .deductStock(eq(SKU_ID), eq(BigDecimal.valueOf(2)), any());
     }
 
     // ======================== 3. 负例（R2）：无 SKU 身份的合法订单不得被拒 ========================
@@ -369,8 +375,8 @@ class OrderStockSkuKeyFamilyTest {
         verify(productSkuMapper, never()).increaseSalesCount(anyLong(), any());
         verify(stockLedgerService, never()).recordChangesAgainstSnapshot(
                 anyLong(), anyMap(), anyString(), anyString(), anyString());
-        // 但商品级销量照记（订单本身是有效的）
-        verify(productMapper).increaseSales(eq(PRODUCT_ID), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
+        // issue #10463：销量只在发货时确认，确认收款不记销量
+        verify(productMapper, never()).increaseSales(eq(PRODUCT_ID), eq(BigDecimal.valueOf(2)), any(BigDecimal.class));
     }
 
     /**

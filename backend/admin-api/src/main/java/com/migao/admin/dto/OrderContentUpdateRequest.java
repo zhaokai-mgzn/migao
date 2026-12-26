@@ -127,6 +127,12 @@ public class OrderContentUpdateRequest {
     @Data
     public static class Item {
 
+        /**
+         * **原订单行 id**（issue #10460）：改单时带着它 ⇒ 服务端原地更新该行、保留订单行身份；
+         * 不带 = 新增行（分配新 id）。必须是本订单当前有效明细行的 id，未知/重复 id 一律 422。
+         */
+        private String id;
+
         /** 商品ID（可空 = 未挂货号；库存校验据此匹配 SKU） */
         private String productId;
 

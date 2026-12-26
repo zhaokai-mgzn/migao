@@ -212,12 +212,14 @@ def join_entry_violations(src: str, chips_src: str):
     return bad
 
 
-def splice_gate_in_place(src: str) -> bool:
-    """判据 4 的**删除前提**：缺口超限 ⇒ 回落倒幅（闸门在位）。"""
+def join_height_is_uncapped(src: str) -> bool:
+    """2026-12-24 用户裁定：人工接高是用户自定义高度 → `_splice()` **不再**按缺口回落倒幅。
+
+    判据 4 的现行前提：`_splice()` 里没有旧的 `if not _join_gap_ok(gap): return _fixed_width()`
+    闸门（接高无上限；接宽仍在 `_join_gap_ok` 里守 0.1 米）。
+    """
     body = _nested_function_body(src, "def _splice(")
-    if "_join_gap_ok(gap)" not in body or "return _fixed_width()" not in body:
-        return False
-    return body.index("_join_gap_ok(gap)") < body.index("return _fixed_width()")
+    return "_join_gap_ok(gap)" not in body and "return _fixed_width()" not in body
 
 
 # ── 判据 1：`[Unreleased]` 不再出现被推翻的旧断言 ─────────────────────────────
@@ -331,8 +333,8 @@ class TestCriterion4DoorWidthRegistrationDeleted:
         assert "#5040" in doc
 
     def test_deletion_precondition_holds_in_the_engine(self):
-        assert splice_gate_in_place(read(ENGINE_PATH)), (
-            "`_splice()` 的缺口闸门不在位 ⇒ 实现落后于文档，那条 dated 登记**不许删**")
+        assert join_height_is_uncapped(read(ENGINE_PATH)), (
+            "`_splice()` 又长回了按缺口回落倒幅的闸门 ⇒ 与 2026-12-24「人工接高无上限」裁定冲突")
 
     def test_red_proof_writing_the_registration_back(self):
         mutated = read(DOOR_WIDTH_DOC_PATH) + (
@@ -343,9 +345,15 @@ class TestCriterion4DoorWidthRegistrationDeleted:
 
     def test_red_proof_reverting_the_gate(self):
         src = read(ENGINE_PATH)
-        assert splice_gate_in_place(src)
+        assert join_height_is_uncapped(src)
         body = _nested_function_body(src, "def _splice(")
-        assert not splice_gate_in_place(src.replace(body, body.replace("return _fixed_width()", "pass")))
+        mutated = body.replace(
+            "gap = round(need_height - widest_eff, 3)",
+            "gap = round(need_height - widest_eff, 3)\n        if not _join_gap_ok(gap):\n            return _fixed_width()",
+            1,
+        )
+        assert mutated != body, "注入未生效（_splice 的 gap 计算行没命中）—— 红证无效"
+        assert not join_height_is_uncapped(src.replace(body, mutated))
 
 
 # ── 判据 5（负例）：扫描面确实**收窄**了 ─────────────────────────────────────

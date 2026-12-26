@@ -38,7 +38,7 @@ export async function renderWashLabelJobs(
   printerInfo?: LabelPrinterInfoLike | null,
 ): Promise<PrintJob[]> {
   // 几何 = 机器自报值 + **该张自己的介质**（issue #7816 纸型固定；issue #8107 两种纸长并存：
-  // 常规唛 50×140 / 专属唛 50×100 ⇒ 画布高必须逐张按同一份 media 开，不能用一张批级几何）
+  // 常规唛 50×150 / 专属唛 50×120（#10534）⇒ 画布高必须逐张按同一份 media 开，不能用一张批级几何）
   const jobs: PrintJob[] = []
 
   for (let index = 0; index < labels.length; index += 1) {

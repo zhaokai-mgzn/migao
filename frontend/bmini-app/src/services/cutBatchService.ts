@@ -72,6 +72,8 @@ export interface CutBatchData {
   processing_order_id: string
   processing_order_no: string
   order_id?: string | null
+  /** 作业单类型：`outbound` = 面料单（issue #10397，只有一个裁剪项、无成品套帘） */
+  order_kind?: string | null
   sets: CutBatchSet[]
   summary?: CutBatchSummary
   worker_operations?: string[]

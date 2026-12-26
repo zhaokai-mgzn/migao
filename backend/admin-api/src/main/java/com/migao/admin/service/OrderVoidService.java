@@ -28,7 +28,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -59,11 +58,9 @@ public class OrderVoidService {
     private final QualityCheckMapper qualityCheckMapper;
     private final ReworkOrderMapper reworkOrderMapper;
     private final PieceworkSettlementMapper pieceworkSettlementMapper;
-    private final OrderStockService orderStockService;
-    private final OrderFeeSupport orderFeeSupport;
-    private final StockBatchConsumptionService stockBatchConsumptionService;
     private final RoleService roleService;
     private final BusinessClock businessClock;
+    private final OrderTerminationService orderTerminationService;
 
     /**
      * 作废订单（管理员专用）。
@@ -99,6 +96,8 @@ public class OrderVoidService {
         }
 
         String previousStatus = order.getStatus();
+        // issue #10484：终止前置闸门（已发货/已完成或仍有成品在库 ⇒ 409，零写入）
+        orderTerminationService.assertReversible(order, tenantId, "作废");
         OffsetDateTime now = businessClock.nowOffset();
 
         int rows = orderMapper.update(null, new LambdaUpdateWrapper<Order>()
@@ -134,23 +133,10 @@ public class OrderVoidService {
             markChildren(poIds, order.getId(), tenantId, actorId, trimmedReason, now);
         }
 
-        // 批次库存回补：与既有取消/加工单作废同一条对称回补（幂等，已回补的行跳过）。
-        for (ProcessingOrder po : processingOrders) {
-            stockBatchConsumptionService.reverse(tenantId, po.getProcessingOrderNo(),
-                    order.getOrderNo(), "订单作废，回补批次库存：" + trimmedReason);
-        }
-
-        // 取消订单的财务/库存逆操作：只有已扣库存（confirmed 及之后）才需要。
-        if (previousStatus != null && !OrderStatusTransitions.PENDING.equals(previousStatus)) {
-            orderStockService.restoreStockAndDecreaseSales(order.getId());
-            BigDecimal actual = orderFeeSupport.effectiveActualAmount(order);
-            BigDecimal alreadyRefunded = order.getRefundAmount() != null ? order.getRefundAmount() : BigDecimal.ZERO;
-            BigDecimal remainingRefund = actual == null ? BigDecimal.ZERO : actual.subtract(alreadyRefunded);
-            if (remainingRefund.compareTo(BigDecimal.ZERO) > 0) {
-                orderFeeSupport.recordRefundFinanceTransaction(order, remainingRefund, "refund",
-                        "订单作废退款：" + trimmedReason);
-            }
-        }
+        // issue #10484：取消/作废共用的终止实现（批次回补/报废 + 库存占用释放 + 销量回退 + 退款流水）。
+        orderTerminationService.reverseBatchForTermination(order, processingOrders,
+                "订单作废，回补批次库存：" + trimmedReason);
+        orderTerminationService.settle(order, previousStatus, "订单作废退款：" + trimmedReason);
 
         log.info("订单作废成功: orderId={}, orderNo={}, previousStatus={}, actor={}, reason={}, processingOrders={}",
                 order.getId(), order.getOrderNo(), previousStatus, actorId, trimmedReason, poIds.size());

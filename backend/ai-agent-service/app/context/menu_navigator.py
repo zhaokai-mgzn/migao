@@ -120,8 +120,9 @@ class MenuNode:
     permission_code: str
 
 
-#: `menu.ts` 的**全量导航节点**（现取 2026-11-09：**27 项** = 8 组 24 项 + 一级独立项 3
-#: —— 经营报表 / 企业基础设置 / 通知中心；issue #8852 把经营概览 + 报表中心合成一个页面）。
+#: `menu.ts` 的**全量导航节点**（现取 2026-12-26：**28 项** = 8 组 25 项 + 一级独立项 3
+#: —— 经营报表 / 企业基础设置 / 通知中心；issue #8852 把经营概览 + 报表中心合成一个页面；
+#: issue #10561 把「操作日志」挂进组织管理）。
 #: 顺序 = `menu.ts` 的渲染顺序；判据按 `MENU_TREE_ORDER_LOCKED` 比对（**顺序也锁**）。
 #: 🔴 2026-11-06（用户裁定）：组与组内顺序整体重排（客户服务 / 订单/商品 / 生产管理 / 质量管理 /
 #: 仓储/物料 / 财务 / 供应链 / 组织管理）。本镜像**必须**与 `menu.ts` 同批（判据 =
@@ -161,6 +162,7 @@ MENU_TREE: Tuple[MenuNode, ...] = (
     # 组织管理
     MenuNode("org-center", "员工管理", "/employees", "employee:view"),
     MenuNode("org-center", "岗位权限", "/roles", "system:view"),
+    MenuNode("org-center", "操作日志", "/settings/audit-logs", "system:manage"),
     # 尾席位一级项（`standaloneTopItems`）：本镜像的**声明顺序**与 `menu.ts` 一致
     # （`menu.ts` 里该数组声明在 `menuGroups` 之后 ⇒ 本节点排在组之后；渲染位另由
     # `STANDALONE_TOP_AFTER_GROUP_KEY` 表达 —— 判据 1b 比的是声明顺序，不是渲染位）。
@@ -291,6 +293,7 @@ NAV_FEATURES: Tuple[NavFeature, ...] = (
                ("盘点单", "盘点", "账实核对")),
     NavFeature("employees", "员工管理（员工开账号）", (("org-center", "员工管理"),), ("员工管理", "员工开账号")),
     NavFeature("roles", "岗位权限（角色权限）", (("org-center", "岗位权限"),), ("岗位权限", "角色权限")),
+    NavFeature("audit-logs", "操作日志（审计）", (("org-center", "操作日志"),), ("操作日志", "审计")),
     # 企业基础设置（原「企业基础信息」，issue #6580 改名 + 升为独立项）。
     # ⚠️ 旧名「企业基础信息」**不得**当别名 —— 判据 6b 只收「与登记菜单名 / 功能名有包含关系」
     # 的说法（防说法表退化成自由同义词词典），旧名与新名只差一个字、**无包含关系** ⇒

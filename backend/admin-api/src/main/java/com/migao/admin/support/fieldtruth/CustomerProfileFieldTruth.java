@@ -114,6 +114,11 @@ public final class CustomerProfileFieldTruth {
         f.put("defaultReceiverPhone", has("CustomerService#updateCustomer 非空拷贝 + createFromOrder 补空条件写（issue #7711）+ 客户列表 keyword 搜索覆盖此列（issue #4436）"));
         f.put("defaultReceiverAddress", has("CustomerService#updateCustomer 非空拷贝 + createFromOrder 补空条件写（issue #7711；单字段文本地址，与 orders.customer_address 同口径）"));
 
+        // ── 默认收款方式（#10465，V261）──
+        // 人工在客户详情维护（空串 = 清空），建单后由 createFromOrder 补空不覆盖；NULL = 未指定（真值）。
+        f.put("defaultPaymentMethod", has("CustomerService#updateCustomer 显式写入（空串清空）+ CustomerService#createFromOrder → identityService.fillOrderPayment 补空不覆盖"));
+        f.put("defaultPaymentMethodRemark", has("CustomerService#updateCustomer 随方法一同归一写入 + identityService.fillOrderPayment 补空时同写"));
+
         // ── 生命周期预测 ──
         f.put("churnRiskScore", none("全仓零写入点（流失风险评分从未被计算），DB DEFAULT 0.0000 会被读成「流失风险 0」"));
         f.put("nextPurchasePredictionDays", none("全仓零写入点（预计下次购买天数从未被预测），DB DEFAULT 30 会被读成「每个客户都将于 30 天后复购」"));

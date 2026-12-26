@@ -185,7 +185,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-neutral-500">
+          <p className="mt-0.5 text-xs text-neutral-600">
             近 {FUNNEL_DAYS} 天 · 会话 → 建单 → 支付；开闸门槛：{thresholds.sessions} 会话 /{' '}
             {formatFunnelRate(thresholds.aiOrderRate)} 建单 / {formatFunnelRate(thresholds.aiPaidRate)} 支付
           </p>
@@ -194,7 +194,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
           type="button"
           onClick={() => void load()}
           aria-label="刷新 AI 下单漏斗"
-          className="rounded-md p-1.5 text-neutral-400 transition hover:bg-neutral-50 hover:text-neutral-600"
+          className="rounded-md p-1.5 text-neutral-600 transition hover:bg-neutral-50 hover:text-neutral-600"
         >
           <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
         </button>
@@ -202,7 +202,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
 
       {failed && !data ? (
         <div data-testid="order-funnel-error" className="rounded-lg bg-neutral-50 px-3 py-6 text-center">
-          <p className="text-xs text-neutral-500">漏斗数据加载失败</p>
+          <p className="text-xs text-neutral-600">漏斗数据加载失败</p>
           <button
             type="button"
             onClick={() => void load()}
@@ -233,7 +233,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
                     <span className="font-medium text-neutral-800">
                       {formatFunnelCount(row.count)}
                       {row.rate !== null && (
-                        <span className="ml-1.5 font-normal text-neutral-400">
+                        <span className="ml-1.5 font-normal text-neutral-600">
                           {formatFunnelRate(row.rate)}
                         </span>
                       )}
@@ -250,7 +250,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
             })}
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-600">
             <span>
               人工介入{' '}
               <span className="font-medium text-neutral-800">{formatFunnelCount(data.humanSessions)}</span>
@@ -273,7 +273,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
                   aria-controls="funnel-help"
                   aria-label="查看 AI 自动下单条件说明"
                   data-testid="funnel-help-toggle"
-                  className="rounded-full p-0.5 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-600"
+                  className="rounded-full p-0.5 text-neutral-600 transition hover:bg-neutral-100 hover:text-neutral-600"
                 >
                   <HelpCircle className="h-3.5 w-3.5" />
                 </button>
@@ -311,7 +311,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
                     onClick={() => void toggleEnabled(false)}
                     disabled={toggling}
                     data-testid="funnel-disable"
-                    className="text-xs font-medium text-neutral-500 hover:text-neutral-700 disabled:opacity-60"
+                    className="text-xs font-medium text-neutral-600 hover:text-neutral-700 disabled:opacity-60"
                   >
                     关闭
                   </button>
@@ -356,7 +356,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
             {editing && (
               <div data-testid="funnel-gates-form" className="mb-3 rounded-lg bg-neutral-50 p-3">
                 <div className="grid grid-cols-3 gap-2">
-                  <label className="text-xs text-neutral-500">
+                  <label className="text-xs text-neutral-600">
                     会话数
                     <input
                       value={form.sessions}
@@ -366,7 +366,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
                       className="mt-1 w-full rounded border border-neutral-200 bg-white px-2 py-1 text-sm text-neutral-800"
                     />
                   </label>
-                  <label className="text-xs text-neutral-500">
+                  <label className="text-xs text-neutral-600">
                     建单率 %
                     <input
                       value={form.aiOrderRate}
@@ -376,7 +376,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
                       className="mt-1 w-full rounded border border-neutral-200 bg-white px-2 py-1 text-sm text-neutral-800"
                     />
                   </label>
-                  <label className="text-xs text-neutral-500">
+                  <label className="text-xs text-neutral-600">
                     支付率 %
                     <input
                       value={form.aiPaidRate}
@@ -396,7 +396,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
                   <button
                     type="button"
                     onClick={() => setEditing(false)}
-                    className="rounded px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-100"
+                    className="rounded px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-100"
                   >
                     取消
                   </button>
@@ -416,8 +416,8 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
               {gates.map((gate) => (
                 <div key={gate.key} data-testid={`funnel-gate-${gate.key}`}>
                   <div className="mb-1 flex items-baseline justify-between text-xs">
-                    <span className="text-neutral-500">{gate.label}</span>
-                    <span className={gate.met ? 'text-emerald-600' : 'text-amber-600'}>
+                    <span className="text-neutral-600">{gate.label}</span>
+                    <span className={gate.met ? 'text-emerald-600' : 'text-amber-700'}>
                       {gateValueText(gate)}
                     </span>
                   </div>

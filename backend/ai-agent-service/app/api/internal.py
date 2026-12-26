@@ -237,11 +237,18 @@ class CraftCalcRequest(BaseModel):
             "取值表外（≥4 / 负数）⇒ 422（**不发明「拼4次」**，R5）。"
         ),
     )
+    join_band_requested: bool = Field(
+        False,
+        description=(
+            "商家是否在加工项勾选「接高布带」——**只有勾选才推导**（默认不自动选，先取合适门幅）；"
+            "勾选后取满足 `净窗高 − 门幅 ≤ 6cm` 的最小候选门幅。"
+        ),
+    )
     join_height_m: Optional[float] = Field(
         None,
         description=(
-            "**人工加接高**（米，`0 < x ≤ 0.1`，issue #5201 / 裁定 5）：超 0.1 米 ⇒ 422 fail-closed。"
-            "⚠️ **不参与算料**（R2）：不另买布、不改米数。只适用于「定高买宽」（倒幅高方向无缺口）。"
+            "**人工加接高**（用户自定义高度，>0 即可、无固定上限，2026-12-24 裁定）："
+            "⚠️ **不参与算料**（R2）。只适用于「定高买宽」（倒幅高方向无缺口）。"
         ),
     )
     join_width_m: Optional[float] = Field(
@@ -692,7 +699,8 @@ async def craft_calc(
       拿它当开关会把存量调用方一起改掉。
     - `cutting_mode` 单独传**不**开推导（下单页今天就在传它做自动特征提示）；人工覆盖需与
       `fabric_width` 同传。
-    - 人工 `join_height_m` / `join_width_m` 超 **0.1 米** ⇒ **422**（裁定 5，不截断）。
+    - 人工 `join_height_m` 是用户自定义接高高度（无固定上限，>0 即可）；
+      人工 `join_width_m` 超 **0.1 米** ⇒ **422**（裁定 5，不截断）。
     - `splice_times` 越界（≥4 / 负数）⇒ 400（**不发明「拼4次」**，R5）。
     - ⚠️ `style=拼色` **不走**单色自动推导（拼色的每折吃布是另一套系数，塞进单色候选表 = 改已裁定的
       拼色米数 = 改钱）⇒ `plan.auto=false` + R4 冲突告知，米数逐值不变。
@@ -721,22 +729,36 @@ async def craft_calc(
     # 契约判据 9：人工传 `join_height_m=0.2` ⇒ **422**（不是 400）—— 「入参非法」与
     # 「算料口径拒答」在既有端点上就是两个码（422 = pydantic 形态校验，400 = 引擎口径），
     # 本处按契约取 422。**fail-closed**：超限**不静默截断到 0.1**（截断 = 悄悄改商家的工艺配置）。
-    for _label, _value in (("join_height_m", request.join_height_m), ("join_width_m", request.join_width_m)):
-        if _value is not None and not (_value > 0 and _value <= curtain_calc.MAX_JOIN_GAP_M):
-            raise HTTPException(
-                status_code=422,
-                detail={
-                    "success": False,
-                    "error": {
-                        "code": "CRAFT_CALC_JOIN_OVER_LIMIT",
-                        "message": (
-                            f"{_label} = {_value} 米超出上限 {curtain_calc.MAX_JOIN_GAP_M} 米"
-                            f"（用户 2026-09-22 裁定 5：接高和接宽都只能最多接 "
-                            f"{curtain_calc.MAX_JOIN_GAP_M} 米，且不参与算料）—— 不截断、不静默兜底"
-                        ),
-                    },
+    # 人工接高 = 用户自定义拼接高度、没有固定标准（用户 2026-12-24 裁定）⇒ 只要求 > 0，不再设 0.1 米上限。
+    # 接宽仍受上限约束（裁定 5）；两者不共用一个上限。
+    if request.join_height_m is not None and not request.join_height_m > 0:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "success": False,
+                "error": {
+                    "code": "CRAFT_CALC_INVALID_JOIN_HEIGHT",
+                    "message": f"join_height_m = {request.join_height_m} 米必须大于 0（用户自定义接高高度）",
                 },
-            )
+            },
+        )
+    if request.join_width_m is not None and not (
+        request.join_width_m > 0 and request.join_width_m <= curtain_calc.MAX_JOIN_GAP_M
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "success": False,
+                "error": {
+                    "code": "CRAFT_CALC_JOIN_OVER_LIMIT",
+                    "message": (
+                        f"join_width_m = {request.join_width_m} 米超出上限 {curtain_calc.MAX_JOIN_GAP_M} 米"
+                        f"（用户 2026-09-22 裁定 5：接宽最多接 {curtain_calc.MAX_JOIN_GAP_M} 米，且不参与算料）"
+                        f"—— 不截断、不静默兜底"
+                    ),
+                },
+            },
+        )
     # 拼色缺口判定**先于**算料：纸表只有「1个折 0.65 / 2个折 1.2」两行，
     # `拼3次` 是表外项 ⇒ 不猜、不插值，显式报缺口（issue #4421 边界）。
     # ⚠️ 传 `config`（issue #4528）：已登记档位由**该租户的配置**决定，不是模块常量。
@@ -782,6 +804,7 @@ async def craft_calc(
             splice_times=request.splice_times,
             join_height_m=request.join_height_m,
             join_width_m=request.join_width_m,
+            join_band_requested=request.join_band_requested,
         )
     except ValueError as e:  # 倍数低于行业下限（MIN_FULLNESS）/ 未知公式名 / 人工接高超 0.1 米上限等入参非法
         raise HTTPException(
@@ -973,6 +996,10 @@ class DoorWidthPlanRequest(BaseModel):
     selected_door_width: Optional[float] = Field(
         None, gt=0, description="**客服所选**门幅（米）；裁决用；缺 ⇒ `verdict='unknown'`（无可比对象）"
     )
+    join_band_requested: bool = Field(
+        False,
+        description="商家是否在加工项勾选「接高布带」——勾选时取满足 H−D≤6cm 的最小候选门幅",
+    )
     allowance: float = Field(0.0, ge=0, description="门幅**有效余量**（米：缩水/边损/对花回）")
     open_count: int = Field(1, ge=1, description="开数")
     mounting: str = Field("eyelet", description="悬挂方式（`eyelet` / `s_hook`）")
@@ -1061,6 +1088,7 @@ async def door_width_plan(
             has_pattern=request.has_pattern,
             pattern_repeat=request.pattern_repeat,
             cutting_mode=request.cutting_mode,
+            join_band_requested=request.join_band_requested,
             config=config,
         )
 
@@ -1101,6 +1129,11 @@ async def door_width_plan(
         "door_width": plan.get("door_width"),
         "panels": plan.get("panels"),
         "splice": bool(plan.get("splice")),
+        "join_band_strips": plan.get("join_band_strips"),
+        "join_band_pieces": plan.get("join_band_pieces"),
+        "join_band_extra_m": plan.get("join_band_extra_m"),
+        "join_band_base_m": plan.get("join_band_base_m"),
+        "join_band_reason": plan.get("join_band_reason"),
         "verdict": choice["verdict"],
         "suggestion": choice["suggestion"],
         "reason": plan.get("door_width_reason", ""),

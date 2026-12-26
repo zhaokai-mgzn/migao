@@ -110,7 +110,7 @@ class PurchaseOrderServiceTest {
     }
 
     @Test
-    @DisplayName("建单：单号 CG-yyyyMMdd-NNNN、金额 = 数量 × 单价（2 位小数）、状态一律 ordered")
+    @DisplayName("建单：单号 CG-yyMMdd-NNN、金额 = 数量 × 单价（2 位小数）、状态一律 ordered")
     void createComputesAmountAndStatus() {
         givenInsertsAssignIds();
         lenient().when(itemMapper.selectList(any())).thenReturn(List.of(item("100")));
@@ -121,7 +121,7 @@ class PurchaseOrderServiceTest {
                 List.of(new PurchaseOrderCreateRequest.Item("SKU-1", new BigDecimal("100"), new BigDecimal("10.00"), null))),
                 TENANT, "buyer");
 
-        assertThat(view.poNo()).startsWith("CG-20261020-");
+        assertThat(view.poNo()).startsWith("CG-261020-");
         assertThat(view.status()).isEqualTo(PurchaseOrder.STATUS_ORDERED);
         assertThat(view.totalAmount()).isEqualByComparingTo("1000");
         assertThat(view.items()).hasSize(1);

@@ -166,10 +166,10 @@ class ProcessingOrderReadFace {
      * 那条既有配置。`/s/b/` 是 `/s/` 微信二维码规则下的整单批量裁剪码，与部位码 `/s/<短码>`
      * 以路径段区分（部位码仍走既有 `/s/{短码}`，不受影响）。</p>
      *
-     * <p>🔴 <b>短码为空（存量行尚未分配）⇒ 返回 {@code null}</b>，**绝不产出 {@code /o/null}
+     * <p>🔴 <b>短码为空（存量行尚未分配）⇒ 返回 {@code null}</b>，**绝不产出 {@code /s/b/null}
      * 这种假码** —— 前端按「无码」处（纸面印 {@code —}），而不是把一个扫不开也输不进的串印出去。
      * 与 {@code token} 无关：撤销（{@code qr_token} 置 NULL）**不碰短码**，故本键**不因撤销变 null**
-     * （那一跳 {@code /o/{短码}} 见 token 为空 ⇒ 410 Gone，归 B2）。</p>
+     * （那一跳 {@code /s/b/{短码}} 见 token 为空 ⇒ 410 Gone，归 B2）。</p>
      */
     private String scanUrlOf(ProcessingOrder po) {
         if (po == null || !StringUtils.hasText(po.getShortCode())) {

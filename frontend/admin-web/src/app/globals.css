@@ -31,6 +31,14 @@ html {
   text-rendering: optimizeLegibility;
 }
 
+/* issue #10577：去掉全站「右滑退出当前页面」—— 浏览器（Mac 触控板两指、触摸设备横滑）会把
+   横向 overscroll 当成历史导航；在根滚动容器上关掉横向 overscroll 即不再返回上一页。
+   只收 overscroll，不改 overflow / touch-action ⇒ 表格与容器自身的横向滚动照常。 */
+html,
+body {
+  overscroll-behavior-x: none;
+}
+
 body {
   color: rgb(var(--foreground-rgb));
   background:
@@ -194,4 +202,16 @@ body {
     margin-right: 0.625rem;
     margin-bottom: 0.625rem;
   }
+}
+
+
+/* 打印字段自定义 · 自适应密度（issue #10475）：套数多时收紧行高/内边距（字号仍由介质矩阵决定）。
+   销售单只渲染在预览纸框 / 打印站里（无组件内 <style>），故规则放在全局。 */
+.sales-print-area[data-density='compact'] .sales-doc-table th,
+.sales-print-area[data-density='compact'] .sales-doc-table td {
+  padding: 1px 3px;
+  line-height: 1.25;
+}
+.sales-print-area[data-density='compact'] table {
+  font-size: 0.9em;
 }

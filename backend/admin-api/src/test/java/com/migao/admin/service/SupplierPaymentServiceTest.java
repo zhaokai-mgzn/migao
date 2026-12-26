@@ -106,7 +106,7 @@ class SupplierPaymentServiceTest {
     }
 
     @Test
-    @DisplayName("一笔付款冲两张单：单号 FK-yyyyMMdd-NNNN、两行冲抵、未冲抵 = 差额（预付，合法）")
+    @DisplayName("一笔付款冲两张单：单号 FK-yyMMdd-NNN、两行冲抵、未冲抵 = 差额（预付，合法）")
     void createAllocatesAcrossTwoOrders() {
         givenSupplier();
         givenInsertAssignsId();
@@ -118,7 +118,7 @@ class SupplierPaymentServiceTest {
                 List.of(new SupplierPaymentRequest.Allocation("in-1", new BigDecimal("1000")),
                         new SupplierPaymentRequest.Allocation("in-2", new BigDecimal("500")))), TENANT, "acct");
 
-        assertThat(view.paymentNo()).startsWith("FK-20261020-");
+        assertThat(view.paymentNo()).startsWith("FK-261020-");
         assertThat(view.amount()).isEqualByComparingTo("1500");
         assertThat(view.allocatedAmount()).isEqualByComparingTo("1500");
         assertThat(view.unallocatedAmount()).isEqualByComparingTo("0");

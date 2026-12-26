@@ -658,6 +658,10 @@ CREATE TABLE customer_profiles (
     default_receiver_phone VARCHAR(20),  -- 默认收货人电话（新增订单选客户自动带出）
     default_receiver_address TEXT,  -- 默认收货详细地址（单字段文本，与 orders.customer_address 同口径）
 
+    -- 默认收款方式（#10465，V261；下单选客户自动带出）
+    default_payment_method VARCHAR(32),  -- wechat/alipay/bank_transfer/cash/other；NULL=未指定
+    default_payment_method_remark VARCHAR(64),  -- 银行转账哪家银行 / 其他自定义说明
+
     -- 生命周期
     lifecycle_stage VARCHAR(32) DEFAULT 'new',  -- new / growing / mature / declining / churned
     churn_risk_score DECIMAL(5, 4) DEFAULT 0.0000,  -- 流失风险评分 0-1
@@ -835,7 +839,10 @@ CREATE TABLE orders (
     void_reason TEXT,                               -- 作废原因（必填，留痕）
     -- 收款方式（V254，issue #10357）：复用财务支付方式词表
     payment_method VARCHAR(32),                     -- 收款方式：wechat 微信 / alipay 支付宝 / bank_transfer 银行转账 / cash 现金 / other 其他；NULL = 未采集
-    payment_method_remark VARCHAR(64)               -- 银行转账（哪家银行）/ 其他（自定义说明）的备注；其余方式为 NULL
+    payment_method_remark VARCHAR(64),              -- 银行转账（哪家银行）/ 其他（自定义说明）的备注；其余方式为 NULL
+    -- 库存/销量时点标记（V261，issue #10463）
+    stock_reserved_at TIMESTAMP WITH TIME ZONE,     -- 库存占用时刻（建单占用 SKU 库存或老单补记）；NULL=尚未占用
+    sales_confirmed_at TIMESTAMP WITH TIME ZONE      -- 销量确认时刻（发货确认销量；旧口径在确认收款时已加销量故老数据回填）
 );
 
 -- 订单明细表
@@ -878,7 +885,9 @@ CREATE TABLE order_items (
     roll_length_m NUMERIC(8,2),                     -- 下单时货号「1 卷 = 多少米」的快照（订单是快照不是视图）
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER DEFAULT 0
+    deleted INTEGER DEFAULT 0,
+    -- 材料裁剪时刻（V261，issue #10463）：裁剪/精裁报工后写入；非 NULL 不退库存
+    material_consumed_at TIMESTAMP WITH TIME ZONE
 );
 
 -- 物流跟踪记录表
@@ -1260,6 +1269,7 @@ CREATE TABLE IF NOT EXISTS craft_calc_configs (
         '{"standard": {"fullness": 2.0, "label": "标准工艺"}, "economy": {"fullness": 1.8, "label": "经济工艺"}}'::jsonb,
     default_formula VARCHAR(16) NOT NULL DEFAULT 'pleat',
     hem_margin NUMERIC(6,3) NOT NULL DEFAULT 0.3,
+    join_band_max_gap NUMERIC(6,3) NOT NULL DEFAULT 0.06,   -- 接高布带阈值（净窗高−门幅，V268 / #10490）
     meters_rounding_step NUMERIC(6,3) NOT NULL DEFAULT 0.1,
     oversize_width_threshold NUMERIC(6,3) NOT NULL DEFAULT 6,
     oversize_height_threshold NUMERIC(6,3) NOT NULL DEFAULT 4,
@@ -1333,6 +1343,9 @@ COMMENT ON COLUMN craft_calc_configs.tiers IS
 COMMENT ON COLUMN craft_calc_configs.default_formula IS
     '兜底用料公式：pleat（韩褶公式＝褶数法，默认）/ fullness（褶倍数公式＝倍数法）。'
     '⚠️ 只是**工艺推导表缺失时的兜底**（韩褶/打孔由 craft 推导），不是恒定生效的默认值。';
+COMMENT ON COLUMN craft_calc_configs.join_band_max_gap IS
+    '接高布带阈值（米；净窗高 − 所选门幅），默认 0.06（V268，issue #10490）；0 允许、负数拒绝。'
+    '只在加工项勾选「接高布带」时参与推导，不改变接宽上限。';
 COMMENT ON COLUMN craft_calc_configs.hem_margin IS
     '高方向**上下卷边**合计（米；脚位+止口），引擎默认 0.3（V110，issue #4976 包 1b）。'
     '护栏：必须 > 0。消费点：定高可行性 / 定宽买高每幅长 / 折数法 / 罗马帘（**几何层**）。'
@@ -2618,6 +2631,40 @@ CREATE INDEX IF NOT EXISTS idx_fabric_remnants_tenant_status
     ON fabric_remnants (tenant_id, status, id);
 CREATE INDEX IF NOT EXISTS idx_fabric_remnants_tenant_batch
     ON fabric_remnants (tenant_id, source_batch_no, id);
+
+-- 报废原料台账（V264 / issue #10469）：裁剪后订单终止时不可回库的批次原料；
+-- 零价值（只记实物数量与来源），展示在现有余料台账页，不新增菜单。
+CREATE TABLE IF NOT EXISTS raw_material_scraps (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    source_order_no VARCHAR(64) NOT NULL,
+    source_processing_order_no VARCHAR(64) NOT NULL,
+    source_order_item_id VARCHAR(64) NOT NULL,
+    batch_id BIGINT NOT NULL REFERENCES stock_batches(id),
+    batch_no VARCHAR(64) NOT NULL,
+    dye_lot VARCHAR(64),
+    product_id VARCHAR(64) NOT NULL REFERENCES products(id),
+    product_name VARCHAR(255),
+    sku_id BIGINT,
+    sku_code VARCHAR(64),
+    scrap_meters NUMERIC(12,2) NOT NULL,
+    scrap_reason VARCHAR(255) NOT NULL,
+    created_by VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    deleted INT NOT NULL DEFAULT 0,
+    CONSTRAINT ck_raw_material_scrap_meters CHECK (scrap_meters > 0)
+);
+COMMENT ON TABLE raw_material_scraps IS
+    '报废原料台账（issue #10469）：裁剪后订单终止时不可回库的批次原料；零价值，只记实物数量与来源，展示在余料台账页';
+COMMENT ON COLUMN raw_material_scraps.scrap_meters IS '本次净消耗（米）—— 已从批次扣减、不再回补的实物数量';
+COMMENT ON COLUMN raw_material_scraps.scrap_reason IS '报废原因（订单取消/作废等终止动作）';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_raw_material_scraps_source
+    ON raw_material_scraps (tenant_id, source_processing_order_no, source_order_item_id, batch_id)
+    WHERE deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_raw_material_scraps_tenant_created
+    ON raw_material_scraps (tenant_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_raw_material_scraps_tenant_order
+    ON raw_material_scraps (tenant_id, source_order_no, id DESC);
 CREATE INDEX IF NOT EXISTS idx_fabric_remnants_tenant_dye_lot
     ON fabric_remnants (tenant_id, dye_lot);
 CREATE INDEX IF NOT EXISTS idx_fabric_remnants_tenant_order
@@ -4225,7 +4272,7 @@ SELECT 'pi-v83-' || t.id || '-' || v.seq,
        t.id,
        v.name,
        'pc-v83-' || t.id || '-fee',
-       '米',
+       CASE WHEN v.name = '接高布带' THEN '片' ELSE '米' END,
        v.description,
        v.craft_hint,
        'active'
@@ -4246,7 +4293,8 @@ SELECT 'pi-v83-' || t.id || '-' || v.seq,
       ('13'::text, '换货'::text,      NULL::varchar(16),   'ERP 加工费单项'::text),
       ('14'::text, '超高'::text,      NULL::varchar(16),   '自动推导特征（成品高+卷边 > 门幅）—— 不得手选'::text),
       ('15'::text, '超宽'::text,      NULL::varchar(16),   '自动推导特征（成品宽+卷边 > 门幅）—— 不得手选'::text),
-      ('16'::text, '倒幅'::text,      NULL::varchar(16),   '自动推导特征（加工类型=定宽买高）—— 不得手选'::text)
+      ('16'::text, '倒幅'::text,      NULL::varchar(16),   '自动推导特征（加工类型=定宽买高）—— 不得手选'::text),
+      ('17'::text, '接高布带'::text,  NULL::varchar(16),   '手选加工项（勾选后自动取可接高布带门幅并推导）'::text)
   ) AS v(seq, name, craft_hint, description)
    ON TRUE
  WHERE t.deleted = 0
@@ -4312,6 +4360,14 @@ SELECT 'rr-v93-' || t.id || '-' || r.rid, t.id, r.trigger_kind, r.trigger_value,
           AND e.action = r.action
           AND COALESCE(e.operation, '') = COALESCE(r.operation, ''))
 ON CONFLICT (id) DO NOTHING;
+
+-- 绑带自动加工费 / 自动用料（V269 / issue #10507）：bootstrap 必须同步列，否则全新库缺列。
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS exclusive_group VARCHAR(32);
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_fee_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_fee_unit_price NUMERIC(12,2);
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_fee_count_mode VARCHAR(16) NOT NULL DEFAULT 'per_set';
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_material_per_piece NUMERIC(6,3);
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_material_min_height NUMERIC(6,3);
 
 -- ================================================
 -- 定时任务（用户「预约」）—— issue #6486 包 1（V149）
@@ -5460,3 +5516,137 @@ COMMENT ON TABLE print_station_jobs IS
     '生意管家打印站任务（V240，issue #9871）：一次 = 某单据 → 某打印站的某台打印机；打印页 token 只存哈希、一次性、10 分钟。';
 COMMENT ON COLUMN print_station_jobs.doc_header_id IS
     '本次打印使用的单据抬头 id（tenant_doc_headers.id）；NULL ⇒ 打印页按默认抬头回落';
+
+
+CREATE TABLE IF NOT EXISTS business_no_counters (
+    tenant_id BIGINT NOT NULL,
+    bucket VARCHAR(64) NOT NULL,
+    next_val BIGINT NOT NULL,
+    PRIMARY KEY (tenant_id, bucket)
+);
+
+COMMENT ON TABLE business_no_counters IS
+    '业务单号当日序号计数器（V262 / issue #10466）：bucket = 类型|yyMMdd（租户维度在 tenant_id 列；全局单号 tenant_id = 0）。';
+
+
+CREATE TABLE IF NOT EXISTS tenant_print_fields (
+    tenant_id BIGINT PRIMARY KEY REFERENCES tenants(id),
+    config TEXT NOT NULL DEFAULT '{}',
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE tenant_print_fields IS
+    '打印字段自定义（V265，issue #10475）：每租户一行，config 为 JSON 文本（quotation/sales/processing → 字段 id 数组）；空/缺省 ⇒ 默认全部字段。';
+-- ── V266 / issue #10479 账单流水对账（图片导入 + 自动/人工匹配 + 最终确认门）──────────
+
+CREATE TABLE IF NOT EXISTS customer_payment_identities (
+    id VARCHAR(36) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    customer_id VARCHAR(36) NOT NULL REFERENCES customer_profiles(id),
+    channel VARCHAR(16) NOT NULL DEFAULT 'all',
+    payer_name VARCHAR(128) NOT NULL,
+    normalized_name VARCHAR(128) NOT NULL,
+    account_hash VARCHAR(128),
+    account_tail VARCHAR(16),
+    note VARCHAR(255),
+    source VARCHAR(16) NOT NULL DEFAULT 'manual',
+    created_by VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_customer_payment_identities_channel CHECK (channel IN ('wechat', 'alipay', 'bank', 'all')),
+    CONSTRAINT ck_customer_payment_identities_source CHECK (source IN ('manual', 'learned'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_customer_payment_identities_customer
+    ON customer_payment_identities (tenant_id, customer_id);
+CREATE INDEX IF NOT EXISTS idx_customer_payment_identities_name
+    ON customer_payment_identities (tenant_id, channel, normalized_name);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_customer_payment_identities_account
+    ON customer_payment_identities (tenant_id, channel, account_hash)
+    WHERE account_hash IS NOT NULL;
+
+COMMENT ON TABLE customer_payment_identities IS
+    '客户付款身份（V266 / issue #10479）：微信/支付宝/银行账单里的付款名或账号与客户档案姓名不一致时，用它做匹配；一个客户可多条，维护一次后续自动命中。';
+COMMENT ON COLUMN customer_payment_identities.account_hash IS
+    '付款账号归一化后的 SHA-256 指纹；仅用于匹配，不存明文账号';
+COMMENT ON COLUMN customer_payment_identities.account_tail IS
+    '账号尾号（仅展示用；不参与匹配）';
+COMMENT ON COLUMN customer_payment_identities.source IS
+    'manual 手工维护 / learned 人工匹配后保存';
+
+CREATE TABLE IF NOT EXISTS finance_statement_imports (
+    id VARCHAR(36) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    channel VARCHAR(16) NOT NULL,
+    image_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+    imported_by VARCHAR(64),
+    imported_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    recognized_count INTEGER NOT NULL DEFAULT 0,
+    inserted_count INTEGER NOT NULL DEFAULT 0,
+    duplicate_count INTEGER NOT NULL DEFAULT 0,
+    skipped_count INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT ck_finance_statement_imports_channel CHECK (channel IN ('wechat', 'alipay', 'bank'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_finance_statement_imports_tenant
+    ON finance_statement_imports (tenant_id, imported_at DESC);
+
+COMMENT ON TABLE finance_statement_imports IS
+    '账单图片导入批次（V266 / issue #10479）：图片 URL、渠道、识别/新增/重复/跳过计数。';
+
+CREATE TABLE IF NOT EXISTS finance_statement_lines (
+    id VARCHAR(36) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    import_id VARCHAR(36) NOT NULL REFERENCES finance_statement_imports(id),
+    channel VARCHAR(16) NOT NULL,
+    transaction_no VARCHAR(128),
+    transaction_time TIMESTAMP WITH TIME ZONE,
+    amount NUMERIC(12,2) NOT NULL,
+    direction VARCHAR(8) NOT NULL DEFAULT 'income',
+    payer_name VARCHAR(128),
+    payer_account VARCHAR(128),
+    payer_account_hash VARCHAR(128),
+    summary VARCHAR(255),
+    raw_json JSONB,
+    line_hash VARCHAR(128) NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'draft',
+    match_status VARCHAR(16) NOT NULL DEFAULT 'unmatched',
+    matched_order_id VARCHAR(36),
+    match_mode VARCHAR(16),
+    match_score INTEGER,
+    match_reason TEXT,
+    confirmed_by VARCHAR(64),
+    confirmed_at TIMESTAMP WITH TIME ZONE,
+    created_by VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_finance_statement_lines_channel CHECK (channel IN ('wechat', 'alipay', 'bank')),
+    CONSTRAINT ck_finance_statement_lines_direction CHECK (direction IN ('income', 'expense')),
+    CONSTRAINT ck_finance_statement_lines_status CHECK (status IN ('draft', 'confirmed', 'ignored')),
+    CONSTRAINT ck_finance_statement_lines_match_status
+        CHECK (match_status IN ('unmatched', 'suggested', 'proposed', 'matched')),
+    CONSTRAINT ck_finance_statement_lines_match_mode CHECK (match_mode IS NULL OR match_mode IN ('auto', 'manual'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_finance_statement_lines_tenant_status
+    ON finance_statement_lines (tenant_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_finance_statement_lines_import
+    ON finance_statement_lines (tenant_id, import_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_finance_statement_lines_hash
+    ON finance_statement_lines (tenant_id, channel, line_hash);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_finance_statement_lines_order
+    ON finance_statement_lines (tenant_id, matched_order_id)
+    WHERE matched_order_id IS NOT NULL AND status <> 'ignored';
+
+COMMENT ON TABLE finance_statement_lines IS
+    '账单流水行（V266 / issue #10479）：draft=识别/匹配草稿（不改订单），confirmed=最终确认后的正式对账，ignored=忽略。';
+COMMENT ON COLUMN finance_statement_lines.transaction_no IS
+    '银行/微信/支付宝交易号；银行流水号只做幂等/审计证据，不作订单匹配键';
+COMMENT ON COLUMN finance_statement_lines.line_hash IS
+    '去重指纹：有交易号时由渠道+交易号生成，否则由渠道+时间+金额+付款人+摘要生成';
+COMMENT ON COLUMN finance_statement_lines.status IS
+    'draft=草稿（不改订单）/ confirmed=最终确认后正式对账 / ignored=忽略';
+COMMENT ON COLUMN finance_statement_lines.match_status IS
+    'unmatched 无候选 / suggested 有候选待人工 / proposed 已建议待最终确认 / matched 最终确认已匹配';
+COMMENT ON COLUMN finance_statement_lines.match_mode IS
+    'auto 自动建议 / manual 人工匹配';

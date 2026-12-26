@@ -39,6 +39,7 @@ import type { SpecialOptionGroup } from '@/lib/api-option-catalog'
 import { useAuthStore } from '@/store/auth'
 // 单据抬头（issue #10373）：打印任务记录了本次所选抬头；打印页按它渲染企业名称 / 地址 / 电话
 import { DocHeaderProvider } from '@/lib/doc-header-context'
+import { PrintFieldsProvider } from '@/lib/print-fields-context'
 import { pickDocHeader, type DocHeader } from '@/lib/doc-header'
 import { printPageBoxMm, printPageRule, type PrintMediaId } from '@/lib/print-media'
 import { PRINT_ASSET_WAIT_MS, type PrintTarget } from '@/lib/print-doc'
@@ -293,6 +294,7 @@ export default function PrintPage() {
   const media = info.mediaId as PrintMediaId
   return (
     <DocHeaderProvider header={activeDocHeader}>
+      <PrintFieldsProvider>
       <div data-testid="print-page" data-print-target-page={target} className="bg-white print-doc">
         {/* 纸型规则只从介质矩阵来（本页不写 mm 字面量） */}
         <style>{printPageRule(media)}</style>
@@ -323,6 +325,7 @@ export default function PrintPage() {
           </div>
         )}
       </div>
+      </PrintFieldsProvider>
     </DocHeaderProvider>
   )
 }

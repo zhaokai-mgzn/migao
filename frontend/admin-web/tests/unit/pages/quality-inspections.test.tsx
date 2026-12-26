@@ -137,18 +137,18 @@ describe('质检记录页（/quality-inspections）', () => {
     expect(screen.queryByTestId('quality-records-load-error')).not.toBeInTheDocument()
   })
 
-  it('⑤ 流水客户端分页：25 条 ⇒ 第 1 页 10 条，翻页看第 2 页（issue #7217）', async () => {
+  it('⑤ 流水客户端分页：25 条 ⇒ 第 1 页 20 条，翻页看第 2 页（issue #10561）', async () => {
     const user = userEvent.setup()
     mockRecords(25)
     render(<QualityInspectionsPage />)
 
     const card = await screen.findByTestId('quality-records-card')
     await waitFor(() => expect(within(card).getByTestId('quality-record-row-qi-1')).toBeInTheDocument())
-    expect(within(card).queryByTestId('quality-record-row-qi-11')).not.toBeInTheDocument()
+    expect(within(card).queryByTestId('quality-record-row-qi-21')).not.toBeInTheDocument()
     expect(within(card).getByTestId('pagination-total')).toHaveTextContent('共 25 条记录')
 
     await user.click(within(card).getByRole('button', { name: '2' }))
-    await waitFor(() => expect(within(card).getByTestId('quality-record-row-qi-11')).toBeInTheDocument())
+    await waitFor(() => expect(within(card).getByTestId('quality-record-row-qi-21')).toBeInTheDocument())
     expect(within(card).queryByTestId('quality-record-row-qi-1')).not.toBeInTheDocument()
   })
 

@@ -63,7 +63,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class PurchaseOrderService {
 
-    private static final DateTimeFormatter NO_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(4);
 
     private final PurchaseOrderMapper orderMapper;
@@ -499,11 +498,11 @@ public class PurchaseOrderService {
     }
 
     private String nextPoNo(Long tenantId, LocalDate orderDate) {
-        String prefix = "CG-" + orderDate.format(NO_DATE) + "-";
+        String prefix = DocNoFormat.prefix("CG", orderDate);
         long count = orderMapper.selectCount(new LambdaQueryWrapper<PurchaseOrder>()
                 .eq(PurchaseOrder::getTenantId, tenantId)
                 .likeRight(PurchaseOrder::getPoNo, prefix));
-        return prefix + String.format("%04d", count + 1);
+        return DocNoFormat.withSeq(prefix, (int) (count + 1));
     }
 
     private static String trimToNull(String raw) {

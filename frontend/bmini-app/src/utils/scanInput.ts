@@ -7,7 +7,7 @@
  *
  * | 到达方式 | 形态 | 谁给 |
  * |---|---|---|
- * | h5 落地（本包主路径） | `/b/?t=<token>&tenant_id=&tenant_code=` | 服务端 `/s/` `/o/` 的 **302**（`?code=` 那支走补打页） |
+ * | h5 落地（本包主路径） | `/b/?t=<token>&tenant_id=&tenant_code=` | 服务端 `/s/` 的 **302**（`?code=` 那支走补打页） |
  * | 小程序内扫一扫 | `Taro.scanCode` 的 `result`：整条 URL（含 `/s/<短码>`）或裸短码 | 工人点「扫一扫」 |
  * | 小程序码（B 档，本期不生成） | `Taro.getEnterOptionsSync().query.scene`（≤32 字符，装 8 位短码，需 `decodeURIComponent`） | 微信 |
  * | 扫普通链接二维码进小程序（A 档，等后台规则） | `query.q` = **URL-encoded 的完整链接**（里面是 `/s/<短码>`） | 微信 |
@@ -131,11 +131,11 @@ function paramInText(text: string, keys: readonly string[]): string {
   return ''
 }
 
-/** `/s/<码>` / `/o/<码>` / `/i/<码>` 的路径段（三个公开短码前缀，顺序无关）。 */
+/** `/s/<码>` / `/i/<码>` 的路径段（两个公开短码前缀，顺序无关；旧 `/o/` 已删除，issue #10397）。 */
 function segmentInText(text: string): string {
   const batch = /\/s\/b\/([A-Za-z0-9_-]+)/.exec(text)
   if (batch) return batch[1]
-  const hit = /\/(?:s|o|i)\/([A-Za-z0-9_-]+)/.exec(text)
+  const hit = /\/(?:s|i)\/([A-Za-z0-9_-]+)/.exec(text)
   return hit ? hit[1] : ''
 }
 
@@ -195,7 +195,7 @@ export function isPartShortLink(text: string | null | undefined): boolean {
  * → ③ `text`（小程序内扫一扫）→ ④ 页面参数 / 启动参数 → ⑤ h5 的 URL search。
  *
  * 🔴 `q` 那一支多给一个 `from` 取值：`/s/<短码>` ⇒ `'link-qr-short'`（要先换 token，issue #8196）；
- * 其余（`…/b/report/?t=` / `/o/` / `/i/`）⇒ `'link-qr'`（码原样可用，与改前逐字一致）。
+ * 其余（`…/b/report/?t=` / `/i/`）⇒ `'link-qr'`（码原样可用，与改前逐字一致）。
  */
 export function resolveScanLanding(entry: ScanEntry = {}): ScanLanding {
   const q = String(entry.q ?? entry.query?.q ?? entry.params?.q ?? '').trim()

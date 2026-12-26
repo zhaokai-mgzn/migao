@@ -1,6 +1,6 @@
 package com.migao.admin.controller;
 
-// case_ids=[PR-034, PR-035]
+// case_ids=[PR-030, PR-034, PR-035]
 
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
@@ -163,5 +163,19 @@ class InboundOrderControllerTest {
         assertThat(out.getUnit()).isEqualTo("set");
         // 租户上下文同样必须透传（跨租户读 = 数据泄漏）
         verify(inboundOrderService).detail(eq("o-finished-1"), eq(7L));
+    }
+
+    @Test
+    @DisplayName("#10468 next-batch-nos：count 原样传服务、租户取自上下文（默认批次号预生成）")
+    void nextBatchNosPassesCountAndTenant() {
+        TenantContext.setTenantId(7L);
+        when(inboundOrderService.previewBatchNos(2, 7L))
+                .thenReturn(List.of("PC-20261224-0001", "PC-20261224-0002"));
+
+        ApiResponse<List<String>> resp = controller.nextBatchNos(2);
+
+        assertThat(resp.getData())
+                .containsExactly("PC-20261224-0001", "PC-20261224-0002");
+        verify(inboundOrderService).previewBatchNos(2, 7L);
     }
 }

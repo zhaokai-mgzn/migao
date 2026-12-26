@@ -2,6 +2,7 @@
 
 import { ArrowDown, Check, Copy } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { useRowClickGuard } from '@/lib/row-click-guard'
 import { toast } from 'sonner'
 import type { OrderBrief } from '@/types'
 import { normalizeOrderStatus } from '@/types'
@@ -190,6 +191,8 @@ export default function OrderTable({
    * 落点 = **这一行的主行动按钮**：提交成功后行状态翻成已发货时，它已经是「确认收货」
    * （「发货」触发器随状态消失 ⇒ 焦点落在同一位置的新主行动，而不是掉回 `body`）。
    */
+  // issue #10561：行点击守卫 —— 横向滑动/拖拽不触发行跳转，只认真正的单击。
+  const rowClickGuard = useRowClickGuard(onView)
   const primaryButtonRefs = useRef(new Map<string, HTMLButtonElement>())
   const prevShippingOrderId = useRef<string | null>(shippingOrderId)
   const pendingFocusOrderId = useRef<string | null>(null)
@@ -263,7 +266,7 @@ export default function OrderTable({
     }
 
     return (
-      <div className="flex items-center gap-3 whitespace-nowrap" data-testid={`order-actions-${order.id}`}>
+      <div className="flex items-center gap-1 whitespace-nowrap" data-testid={`order-actions-${order.id}`}>
         {primary && (
           // 行内主行动走 `ghost`（§32.2 / §32.4：表格行内不用实心主色 —— 一屏至多一个 primary，
           // 那一个是页面头的「新增订单」）
@@ -306,13 +309,13 @@ export default function OrderTable({
   }
 
   return (
-    <div data-testid="orders-table-scroll" className="min-h-0 flex-1 overflow-auto">
+    <div data-testid="orders-table-scroll" className="overflow-x-auto">
       <table className="w-full text-sm">
-        <thead>
-          <tr className="bg-neutral-50 text-neutral-600 text-left">
+        <thead className="bg-neutral-50 text-neutral-600">
+          <tr className="bg-neutral-50 text-left text-neutral-600">
             {/* 选择列（表头全选框 + 每行勾选框）已移除（issue #8052）：选完没有任何批量动作
                 消费它 = 假动作（§31 P1：常驻控件必须真的能做事）。等真有批量能力时再连动作一起设计。 */}
-            <th className="sticky top-0 z-10 bg-neutral-50 pl-4 pr-4 py-2 font-medium whitespace-nowrap">订单ID</th>
+            <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">订单ID</th>
             {/* 状态 / 加急（issue #6717）：**决策列前置**。改前它们在第 10、11 位（真机实测
                 1440×980 下「状态」表头 left = 1542，而容器右缘 2181、横向可视区只有 1044px
                 ⇒ 出屏）—— 商家要横滚 791px 才看得到「这单什么状态、要不要插队」。
@@ -320,7 +323,7 @@ export default function OrderTable({
                 远小于可视区 ⇒ 1440×980 与 1280×800 两档实测都在可视区内。
                 ⚠️ 只改**顺序**，列**集合与数据口径一字未动**（判据 =
                 tests/e2e/specs/orders/key-columns-reachability.spec.ts 的列集合冻结断言）。 */}
-            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">状态</th>
+            <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
             {/* 中间列（收货人信息 / 加急 / 打印 / 采购商品 / 采购明细 / 金额 / 下单时间 / 制单人 /
                 到货日 / 备注）：顺序与显隐来自列偏好（issue #10303），表头与数据格同源。
                 固定列（订单ID / 状态 / 操作）不参与自定义。各列口径注释随渲染函数保留在文件下方。 */}
@@ -332,9 +335,9 @@ export default function OrderTable({
                 sticky 格必须挡住在它下面横向滚过的单元格，透明就是「穿透」的假修）。
                 `z-20` / 数据格 `z-10`：都在表内内容之上。左分隔线 `border-l`：滚动时与左侧
                 内容之间有一条缝（否则会看成两列粘在一起）。 */}
-            <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">操作</th>
-          </tr>
-        </thead>
+            <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+          </tr></thead>
+        
         <tbody>
           {loading ? (
             <tr>
@@ -363,7 +366,9 @@ export default function OrderTable({
                 <tr
                   data-testid={`order-row-${order.id}`}
                   className="border-b border-neutral-100 bg-white align-top transition-colors hover:bg-neutral-50 cursor-pointer"
-                  onClick={() => onView(order)}
+                  onPointerDown={rowClickGuard.onPointerDown}
+                  onPointerCancel={rowClickGuard.onPointerCancel}
+                  onClick={(event) => rowClickGuard.handleRowClick(order, event)}
                 >
                   {/* 订单ID（issue #8011：17 位纯数字手抄必错 ⇒ 单元格内给复制入口） */}
                   <td className="pl-4 pr-4 py-1 font-mono text-neutral-800 whitespace-nowrap">
@@ -402,7 +407,7 @@ export default function OrderTable({
                       行 hover 变 `neutral-50` 时本格保持不透明白底 —— 与改前未选中态观感完全相同。
                       🔴 不要再退回 `bg-inherit` / 半透明色：背景一旦透明，冻结列必然穿透（类级判据会拦住）。 */}
                   <td
-                    className="sticky right-0 z-10 border-l border-neutral-100 bg-white pl-2 pr-3 py-1"
+                    className="sticky right-0 z-10 border-l border-neutral-100 bg-white pl-2 pr-2 py-1"
                     // 「操作」列 = 用户说的**操作区域**：整格拦掉行点击（按钮各自的 stopPropagation
                     // 只管按钮本体；格子的内边距 / 未来新增的非按钮内容也不能触发跳转）
                     onClick={(e) => e.stopPropagation()}
@@ -445,7 +450,7 @@ function renderOrderColumnHeader(key: OrderColumnKey) {
   switch (key) {
     case 'customer':
       return (
-        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+        <th key={key} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
           收货人信息
         </th>
       )
@@ -453,7 +458,7 @@ function renderOrderColumnHeader(key: OrderColumnKey) {
       // 加急 / 到货日（issue #5177）：列表面就能看出哪些单要插队、承诺哪天到。
       // 🔴 显示的是**服务端值**（`isUrgent` 缺省即库列默认 FALSE）—— 不写死客户端默认。
       return (
-        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+        <th key={key} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
           加急
         </th>
       )
@@ -462,13 +467,13 @@ function renderOrderColumnHeader(key: OrderColumnKey) {
       // 只读服务端按 print_logs 汇总的读数：已打印 ⇒ 勾 + 最近时间（悬浮显示次数与打过的单据）；
       // 从未打印 ⇒ 灰字「未打印」。🔴 不用前端本地状态冒充 —— 换台电脑打过的纸也看得见。
       return (
-        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+        <th key={key} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
           打印
         </th>
       )
     case 'products':
       return (
-        <th key={key} className="sticky top-0 z-10 bg-neutral-50 pl-0 pr-4 py-2 font-medium whitespace-nowrap">
+        <th key={key} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
           采购商品
         </th>
       )
@@ -478,29 +483,33 @@ function renderOrderColumnHeader(key: OrderColumnKey) {
       // `table-layout: auto` 在有数据时靠数据格的 `min-w-[280px]` 撑住，**空数据态**
       // （tbody 只有一条 colSpan 空态行）时没有这个约束 ⇒ 列被压到 min-content
       // = 一个汉字宽 ⇒ 表头竖排、整行塌掉（用户 2026-10-17 截图）。
+      // issue #10587：说明文字（名称:单价×数量+加工费）改为 title 悬停 + sr-only，
+      // 表头保持单行（与商品列表表头同高），不再把整行表头撑到两行。
       return (
-        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium min-w-[280px] whitespace-nowrap">
-          <div className="flex flex-col">
-            <span>采购明细</span>
-            <span className="text-xs font-normal text-neutral-400">(名称:单价×数量+加工费)</span>
-          </div>
+        <th
+          key={key}
+          title="采购明细：名称:单价×数量+加工费"
+          className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap min-w-[280px]"
+        >
+          <span>采购明细</span>
+          <span className="sr-only">(名称:单价×数量+加工费)</span>
         </th>
       )
     case 'totalAmount':
       return (
-        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium text-right whitespace-nowrap">
+        <th key={key} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
           累计金额(元)
         </th>
       )
     case 'actualAmount':
       return (
-        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium text-right whitespace-nowrap">
+        <th key={key} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
           实收款(元)
         </th>
       )
     case 'createdAt':
       return (
-        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+        <th key={key} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
           <span className="inline-flex items-center gap-1">
             下单时间
             <ArrowDown className="w-3.5 h-3.5 text-neutral-400" />
@@ -512,19 +521,19 @@ function renderOrderColumnHeader(key: OrderColumnKey) {
       // 🔴 缺值渲染「—」—— 存量单 / 内部服务占位 / C 端自助下单从未采集过这个事实，
       // **不留空**（「没采集」也是一条要看得见的读数）。
       return (
-        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+        <th key={key} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
           制单人
         </th>
       )
     case 'deliveryDate':
       return (
-        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
-          到货日
+        <th key={key} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
+          交付日期
         </th>
       )
     case 'remark':
       return (
-        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+        <th key={key} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
           备注
         </th>
       )

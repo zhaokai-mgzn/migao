@@ -122,7 +122,7 @@
     "**data",
     "data=response.get('data') or {}"
    ],
-   "source_sha256": "c1ca3ec05cd64518206a51b737e7eb03964c9a52c763e36847939ef26fb7cf03"
+   "source_sha256": "8b13ee573644c8b0e3e1b1aa39de41b875361164fef9d512bfd4fece992d00fa"
   },
   "briefing_query": {
    "actions": null,
@@ -231,6 +231,11 @@
     "fullness",
     "install_cost",
     "is_shaped",
+    "join_band_base_m",
+    "join_band_extra_m",
+    "join_band_pieces",
+    "join_band_reason",
+    "join_band_strips",
     "mixed_color_surcharge",
     "panels",
     "plan",
@@ -249,7 +254,7 @@
     "**{'panels': panels} if panels is not None else {}",
     "data=(None, meters_fixed_height, f'fixed_height{suffix}', '')"
    ],
-   "source_sha256": "d3fbd031649998504db1de31544db0aab79ab642db01b6f7b4ed2bf804792196"
+   "source_sha256": "07600471f4f398f7176424d0f4dd6909af39a99220673129402b9d3812551601"
   },
   "customer_manage": {
    "actions": {

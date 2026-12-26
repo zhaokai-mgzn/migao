@@ -35,6 +35,12 @@ function stringArray(value: unknown): string[] {
     : []
 }
 
+function recordOf(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
+}
+
 /** `processingInfo` 可能是对象或 JSON 字符串（历史/自定义查询路径）⇒ 两种都认 */
 export function asProcessingInfo(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>
@@ -233,6 +239,11 @@ function buildLine(
     ]
   })
   const override = numOrNull(info.processingFeeOverride ?? info.processing_fee_override)
+  const joinBandInfo = recordOf(info.joinBand ?? info.join_band)
+  const tiebackInfo = recordOf(info.tieback)
+  const baseOverridden =
+    joinBandInfo?.baseOverridden === true || tiebackInfo?.baseOverridden === true
+  const baseMeters = numOrNull(joinBandInfo?.baseMeters ?? tiebackInfo?.baseMeters)
   const productWithSkus: ProductDetail = { ...fallback, skus }
   return {
     ...base,
@@ -256,6 +267,22 @@ function buildLine(
     edgeUnitPrice: edge ? numOrNull(edge.unitPrice) : null,
     processingFeeOverride: override !== null && override >= 0 ? override : null,
     processingFeeManualRows: manualRows,
+    // 操作员手改过的额外用料（issue #10510）：只有显式标记过才回填覆盖值；
+    // 未手改的历史单继续由引擎自动值重算，不把自动值误当成人工覆盖。
+    extraMaterialOverrides: (() => {
+      const overrides: Record<string, number | null> = {}
+      if (joinBandInfo?.extraOverridden === true) {
+        const value = numOrNull(joinBandInfo.extraMeters ?? joinBandInfo.extra_meters)
+        if (value !== null) overrides.joinBand = value
+      }
+      if (tiebackInfo?.extraOverridden === true) {
+        const value = numOrNull(tiebackInfo.extraMeters ?? tiebackInfo.extra_meters)
+        if (value !== null) overrides.tieback = value
+      }
+      return Object.keys(overrides).length > 0 ? overrides : undefined
+    })(),
+    // 操作员手改过的主布用料（issue #10516）：只有显式标记过才恢复；否则继续由算料引擎基础 T 重算。
+    baseMaterialOverride: baseOverridden && baseMeters !== null ? baseMeters : null,
     installRoom: text(info.installRoom) ?? text(info.install_room) ?? text(extra.installRoom),
     remark: text(info.remark),
     metersSource: METERS_SOURCE_MANUAL,
@@ -266,6 +293,8 @@ function buildLine(
     shapedItemTouched: true,
     sellingMethod: text(extra.sellingMethod) ?? text(info.sellingMethod),
     persistedProductName: text(item.productName),
+    persistedItemId: item.id,
+    persistedEdgeItemId: edge?.id,
     persistedProcessingInfo: info,
     // 配方/用料由页面在 edit 模式下重新试算（不覆盖已回填的数量）
     calc: null,

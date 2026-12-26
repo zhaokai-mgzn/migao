@@ -218,6 +218,10 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.PrintLogMapper printLogMapper;
 
+    /** 打印字段自定义（issue #10475）：全上下文测试关 MyBatis 自动配置 ⇒ 新 mapper 必须 @MockBean 顶替 */
+    @MockBean
+    private com.migao.admin.mapper.TenantPrintFieldsMapper tenantPrintFieldsMapper;
+
     /**
      * 生意管家打印站（V239/V240，issue #9871）：同上（本上下文排除 MyBatis 自动配置 ⇒
      * mapper 必须顶替；未顶替整棵上下文起不来）。元守卫 =
@@ -293,6 +297,10 @@ class SecurityConfigTest {
 
     @MockBean
     private com.migao.admin.mapper.PurchaseOrderReceiptMapper purchaseOrderReceiptMapper;
+
+    /** 业务单号当日序号计数器（V262，issue #10466）：本上下文关闭 MyBatis 自动配置 ⇒ 必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.BusinessNoCounterMapper businessNoCounterMapper;
     @MockBean
     private com.migao.admin.service.AfterSalesTicketService afterSalesTicketService;
 
@@ -310,6 +318,12 @@ class SecurityConfigTest {
 
     @MockBean
     private com.migao.admin.service.CustomerService customerService;
+
+    @MockBean
+    private com.migao.admin.service.FinanceStatementService financeStatementService;
+
+    @MockBean
+    private com.migao.admin.service.CustomerPaymentIdentityService customerPaymentIdentityService;
 
     // LLM WIKI 板块（issue #3051）：知识卡片服务（其依赖 Mapper 已在上方 @MockBean）
     @MockBean
@@ -400,6 +414,11 @@ class SecurityConfigTest {
      */
     @MockBean
     private com.migao.admin.service.RemnantService remnantService;
+    /** 报废原料台账（issue #10469）：RemnantController 的新构造依赖 + 其 mapper 不进无 sqlSessionFactory 的上下文。 */
+    @MockBean
+    private com.migao.admin.service.RawMaterialScrapService rawMaterialScrapService;
+    @MockBean
+    private com.migao.admin.mapper.RawMaterialScrapMapper rawMaterialScrapMapper;
 
     @MockBean
     private com.migao.admin.service.NotificationService notificationService;
@@ -502,6 +521,12 @@ class SecurityConfigTest {
     private com.migao.admin.mapper.CategoryMapper categoryMapper;
     @MockBean
     private com.migao.admin.mapper.CustomerProfileMapper customerProfileMapper;
+    @MockBean
+    private com.migao.admin.mapper.CustomerPaymentIdentityMapper customerPaymentIdentityMapper;
+    @MockBean
+    private com.migao.admin.mapper.FinanceStatementImportMapper financeStatementImportMapper;
+    @MockBean
+    private com.migao.admin.mapper.FinanceStatementLineMapper financeStatementLineMapper;
     @MockBean
     private com.migao.admin.mapper.CustomerSegmentMapper customerSegmentMapper;
     @MockBean
@@ -1521,7 +1546,8 @@ class SecurityConfigTest {
     }
 
     /**
-     * 🔴 加工单级短码 {@code GET /o/{短码}} 必须是**公开入口**（issue #6867 / B2；设计 §11.3 / §11.6）。
+     * 🔴 整单批量码 {@code GET /s/b/{短码}} 必须是**公开入口**（issue #10453；旧 {@code /o/} 已随
+     * issue #10397 移除）。
      *
      * <p><b>为什么这条必须有</b>：码印在**加工单纸**上，纸上的码对**任何**持码人等价
      * （扫码工具 / 系统相机 / 手输 URL）—— 而它落在 {@code anyRequest().authenticated()} 上
@@ -1529,16 +1555,12 @@ class SecurityConfigTest {
      *
      * <p><b>判据形态</b>：未认证请求能**到达控制器**（⇒ 未知短码得 404，而不是 401）；
      * 302 那一半由紧随其后的 {@link #processingOrderShortLinkRedirectsThroughSecurityChain()} 钉。
-     * <b>红证</b>：从 {@code SecurityConfig} 的 {@code permitAll} 名单里删掉 {@code "/o/**"}
+     * <b>红证</b>：从 {@code SecurityConfig} 的 {@code permitAll} 名单里删掉 {@code "/s/**"}
      * ⇒ 实测 <b>401</b>（不是 404）⇒ 本用例必红。</p>
      */
     @Test
-    @DisplayName("公开端点 - 加工单级短码 /o/{短码} 无需认证（删 permitAll ⇒ 401 ⇒ 必红）")
+    @DisplayName("公开端点 - 整单批量码 /s/b/{短码} 无需认证（删 permitAll ⇒ 401 ⇒ 必红）")
     void processingOrderShortLinkIsPublic() throws Exception {
-        mockMvc.perform(get("/o/ZZZZZZZZ"))
-                .andExpect(status().isNotFound());
-        // issue #10453：同一张纸的整单批量码路径 /s/b/... 也必须落在 permitAll 的 /s/** 下；
-        // 未知短码得 404（到达控制器）而不是 401（码等于没用）。
         mockMvc.perform(get("/s/b/ZZZZZZZZ"))
                 .andExpect(status().isNotFound());
     }
@@ -1562,7 +1584,7 @@ class SecurityConfigTest {
                         .processingOrderNo("JG-20261014-0001")
                         .qrToken(partCode).shortCode(shortCode).deleted(0).build());
 
-        mockMvc.perform(get("/o/" + shortCode))
+        mockMvc.perform(get("/s/b/" + shortCode))
                 .andExpect(status().isFound())
                 .andExpect(header().string("Location", "/b/report/?t=" + partCode + "&tenant_id=7"))
                 .andExpect(content().string(""));

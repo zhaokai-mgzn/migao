@@ -64,7 +64,10 @@ public class ProductionCutBatchService {
      */
     public Map<String, Object> read(String rawCode, Long tenantId, List<String> workerOperations) {
         ProcessingOrder po = requireBatchOrder(rawCode, tenantId);
-        List<ProcessingOrderSet> sets = setsOf(po, tenantId);
+        boolean fabric = ProcessingOrderService.ORDER_KIND_OUTBOUND.equals(po.getOrderKind());
+        List<ProcessingOrderSet> sets = fabric
+                ? List.of(fabricVirtualSet(po))
+                : setsOf(po, tenantId);
         List<String> workerOps = workerOperations == null ? List.of() : workerOperations;
 
         List<Map<String, Object>> setViews = new ArrayList<>();
@@ -75,9 +78,12 @@ public class ProductionCutBatchService {
         int eligibleOperations = 0;
 
         for (ProcessingOrderSet set : sets) {
-            List<ProcessingPositionOperation> setOperations =
-                    processingSetReadService.listSetOperations(po.getId(), set.getId(), tenantId);
-            Map<String, Object> overview = processingSetReadService.setOverview(set, setOperations, po, tenantId);
+            List<ProcessingPositionOperation> setOperations = fabric
+                    ? processingSetReadService.listOrderOperations(po.getId(), tenantId)
+                    : processingSetReadService.listSetOperations(po.getId(), set.getId(), tenantId);
+            Map<String, Object> overview = fabric
+                    ? Map.of()
+                    : processingSetReadService.setOverview(set, setOperations, po, tenantId);
             List<Map<String, Object>> cutOperations = new ArrayList<>();
             boolean anyCut = false;
             boolean allDone = true;
@@ -164,6 +170,7 @@ public class ProductionCutBatchService {
         result.put("processing_order_id", po.getId());
         result.put("processing_order_no", po.getProcessingOrderNo());
         result.put("order_id", po.getOrderId());
+        result.put("order_kind", po.getOrderKind());
         result.put("sets", setViews);
         result.put("summary", summary);
         result.put("worker_operations", workerOps);
@@ -197,6 +204,7 @@ public class ProductionCutBatchService {
             throw BusinessException.authFailed("尚未登录工人身份，请先用工号 + PIN 登录后再报工");
         }
         ProcessingOrder po = requireBatchOrder(rawCode, tenantId);
+        boolean fabric = ProcessingOrderService.ORDER_KIND_OUTBOUND.equals(po.getOrderKind());
         Order order = productionService.resolveOrder(po.getOrderId(), tenantId);
         List<String> workerOps = workerOperations == null ? List.of() : workerOperations;
         Map<String, String> actualBatches = batches == null ? Map.of() : batches;
@@ -212,9 +220,10 @@ public class ProductionCutBatchService {
 
         List<ApplyItem> applyItems = new ArrayList<>();
         for (String setId : uniqueSetIds) {
-            ProcessingOrderSet set = requireSet(po, setId, tenantId);
-            List<ProcessingPositionOperation> ops =
-                    processingSetReadService.listSetOperations(po.getId(), set.getId(), tenantId);
+            ProcessingOrderSet set = requireSet(po, setId, tenantId, fabric);
+            List<ProcessingPositionOperation> ops = fabric
+                    ? processingSetReadService.listOrderOperations(po.getId(), tenantId)
+                    : processingSetReadService.listSetOperations(po.getId(), set.getId(), tenantId);
             int added = 0;
             for (ProcessingPositionOperation op : ops) {
                 if (!CUT_GROUP.equals(op.getGroupName()) || productionService.isDone(op)) {
@@ -284,7 +293,8 @@ public class ProductionCutBatchService {
     // ────────────────────────────────────────────── 定位与校验
 
     /**
-     * 短码 ⇒ 本租户的成品帘加工单。码 revoked（{@code qr_token} 为空）/ 已作废 / 面料单一律拒绝。
+     * 短码 ⇒ 本租户的作业单（成品帘加工单 / 面料单）。码 revoked（{@code qr_token} 为空）/
+     * 已作废一律拒绝；面料单只有一个虚拟套（无成品套帘，issue #10397 复用本页报裁剪）。
      * 公开码本身不带身份，因此租户必须来自工人会话，并逐字相等（不跨租户解析）。
      */
     private ProcessingOrder requireBatchOrder(String rawCode, Long tenantId) {
@@ -306,12 +316,19 @@ public class ProductionCutBatchService {
                     "这张加工单已作废/取消，不能继续裁剪报工", 409,
                     "请刷新订单状态；如仍需加工，请让商家重新生成加工单并打印");
         }
-        if (ProcessingOrderService.ORDER_KIND_OUTBOUND.equals(po.getOrderKind())) {
-            throw new BusinessException("CUT_BATCH_NOT_PROCESSING_ORDER",
-                    "这是面料单，没有成品套帘的裁剪批量报工", 422,
-                    "面料单请按原工序入口处理");
-        }
         return po;
+    }
+
+    /** 面料单无成品套帘（issue #10390）：给批量裁剪页一个**虚拟套**（不落库，只用于页面与回执）。 */
+    private ProcessingOrderSet fabricVirtualSet(ProcessingOrder po) {
+        return ProcessingOrderSet.builder()
+                .id(po.getId())
+                .tenantId(po.getTenantId())
+                .processingOrderId(po.getId())
+                .setIndex(1)
+                .setNo(po.getProcessingOrderNo())
+                .deleted(0)
+                .build();
     }
 
     private List<ProcessingOrderSet> setsOf(ProcessingOrder po, Long tenantId) {
@@ -324,8 +341,10 @@ public class ProductionCutBatchService {
         return sets == null ? List.of() : sets;
     }
 
-    private ProcessingOrderSet requireSet(ProcessingOrder po, String setId, Long tenantId) {
-        ProcessingOrderSet set = orderSetMapper.selectById(setId);
+    private ProcessingOrderSet requireSet(ProcessingOrder po, String setId, Long tenantId, boolean fabric) {
+        ProcessingOrderSet set = fabric
+                ? (po.getId().equals(setId) ? fabricVirtualSet(po) : null)
+                : orderSetMapper.selectById(setId);
         if (set == null || !tenantId.equals(set.getTenantId())
                 || !po.getId().equals(set.getProcessingOrderId())
                 || Integer.valueOf(1).equals(set.getDeleted()) || set.getVoidedAt() != null) {

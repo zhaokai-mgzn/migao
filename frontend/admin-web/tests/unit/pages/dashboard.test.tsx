@@ -47,6 +47,7 @@ vi.mock('next/link', () => ({
 }))
 
 import DashboardPage from '@/app/(dashboard)/dashboard/page'
+import { OrderStatusLabels } from '@/types'
 
 function mockApiSuccess() {
   mockGetStats.mockResolvedValue({
@@ -137,16 +138,49 @@ describe('DashboardPage', () => {
     })
   })
 
-  it('「数据更新时间」保持**一处、完整格式**（issue #5792；#8852 合并后只在页头）', async () => {
+  it('F10 数据更新时间：**一处、完整格式、可见**且紧邻刷新按钮（issue #5792 / #10566）', async () => {
     render(<DashboardPage />)
-    // 🔴 原判据是「两处（页头 + 销售额卡）逐字相等」—— issue #8852 合并成一页后，新鲜度只保留页头
-    // 一处（同页两处时间戳会让商家以为两张图各有一个更新时间）⇒ 判据改为「恰好一处 + 完整格式」。
+    // 🔴 原判据是「两处（页头 + 销售额卡）逐字相等」—— issue #8852 合并成一页后，新鲜度只保留
+    // 一处（同页两处时间戳会让商家以为两张图各有一个更新时间）⇒ 判据为「恰好一处 + 完整格式」。
+    // issue #10566 F10：该处必须**可见**（PageHeader 副标题被 sr-only 隐藏，2026-12-20 裁定），
+    // 并放在刷新按钮旁（同一动作区）。
     await waitFor(() => {
       const els = screen.getAllByText(/数据更新时间：/)
       expect(els).toHaveLength(1)
       // `formatFullDateTime` 输出 `YYYY年M月D日 HH:mm`；不是 `.slice(11, 19)` 的下标碎片（#5792 红证）
       expect(els[0].textContent ?? '').toMatch(/数据更新时间：\d{4}年\d{1,2}月\d{1,2}日 \d{2}:\d{2}$/)
+      // 可见：不得落在 sr-only（PageHeader 视觉隐藏的标题/副标题）里
+      expect(els[0].closest('.sr-only')).toBeNull()
+      expect(els[0].getAttribute('data-testid')).toBe('dashboard-freshness')
+      // 紧邻刷新按钮：同一动作区（同一父容器）
+      const refresh = screen.getByRole('button', { name: /刷新/ })
+      expect(refresh.parentElement?.contains(els[0])).toBe(true)
     })
+  })
+
+  it('F10 加载中：新鲜度如实显示「加载中…」，不印本次尝试时刻', () => {
+    const hold = () => new Promise(() => {})
+    for (const fn of [mockGetStats, mockGetOrderTrend, mockGetRecentOrders, mockGetProductRanking, mockGetOrderStatus]) {
+      fn.mockReturnValue(hold())
+    }
+    render(<DashboardPage />)
+    const freshness = screen.getByTestId('dashboard-freshness')
+    expect(freshness.textContent).toBe('数据更新时间：加载中…')
+    expect(freshness.textContent).not.toMatch(/\d{4}年/)
+    // 与失败/正常态同源的可读性口径（F9）
+    expect(freshness.className).toContain('text-neutral-600')
+  })
+
+  it('F10 全挂：新鲜度如实显示「本次未能取到数据」，不把尝试时刻印成新鲜度', async () => {
+    mockAllDashboardReadsFail()
+    render(<DashboardPage />)
+    const freshness = screen.getByTestId('dashboard-freshness')
+    await waitFor(() => {
+      expect(freshness.textContent).toBe('数据更新时间：—（本次未能取到数据）')
+    })
+    expect(freshness.textContent).not.toMatch(/\d{4}年/)
+    // 不得落回 sr-only（那等于把失败信号也藏了）
+    expect(freshness.closest('.sr-only')).toBeNull()
   })
 
   // ── 生意管家「今日经营」合并卡（issue #8114：速览条 + 简报卡 → 一张卡） ──
@@ -160,8 +194,9 @@ describe('DashboardPage', () => {
       expect(screen.getByText(/今日订单 10 单、销售额 ¥3\.98万/)).toBeInTheDocument()
       // 环比句（订单+销售额）
       expect(screen.getByText(/较昨日订单 \+25\.5%、销售额 -12\.3%/)).toBeInTheDocument()
-      // 提醒句（含加工占比 + 低库存）
-      expect(screen.getByText(/含加工订单占 38%/)).toBeInTheDocument()
+      // 提醒句（含加工占比带分母 + 低库存）—— issue #10566 F4
+      expect(screen.getByText(/待发货 8 单中 3 单含加工（38%）/)).toBeInTheDocument()
+      expect(screen.queryByText(/含加工订单占/)).not.toBeInTheDocument()
       expect(screen.getByText(/2 款商品库存偏低/)).toBeInTheDocument()
     })
     // 顶部定位：合并卡先于「待处理」区块
@@ -336,18 +371,16 @@ describe('DashboardPage', () => {
     }
   })
 
-  // ── 子集语义（issue #8026）──
+  // ── 子集语义（issue #8026 / issue #10566 F19）──
   //
   // 现象：「待处理」里「待发货订单」与「含加工待发货」是**严格子集**关系
   // （后者 = 前者 ∧ 含加工项）。2026-10-24 / 2026-10-28 两轮冒烟数据里两者都是 49
   // （那批待发货单**全部**含加工）⇒ 并排两张卡被读成 `49 + 49 = 98`，多算 49 单。
   //
-  // 修法（本单只选**一处**）：数字下加副标题「其中」—— 不动标题（#5881 的 ≤6 字版式判据）、
+  // 修法：#8026 先在数字下加副标题「其中」；#10566 F19 认定「其中」悬空（读成「40 其中」）⇒
+  // 改成自解释的「待发货 8 单中 3 单含加工」；不动标题（#5881 的 ≤6 字版式判据）、
   // **不动计数口径与下钻链接**（`docs/design/dashboard-refactor-stage2.md` §1 的裁定）。
-  //
-  // 红证（已实测）：把副标题去掉（`note` 不传）⇒ ① 红；href 末尾多一个字符 ⇒ ② 红。
-  // 去掉后两处均已还原（红证不是留在代码里的开关）。
-  it('#8026 「含加工待发货」卡表达子集语义：副标题「其中」，计数与 href 逐字不变', async () => {
+  it('#8026 / #10566 F19 「含加工待发货」卡副标题自解释（待发货 8 单中 3 单含加工），计数与 href 逐字不变', async () => {
     const { container } = render(<DashboardPage />)
     await waitFor(() => expect(screen.getByText('待处理')).toBeInTheDocument())
 
@@ -361,8 +394,11 @@ describe('DashboardPage', () => {
     expect(card, '「含加工待发货」卡缺 pending-card 容器').toBeTruthy()
     expect(link, '「含加工待发货」卡不在下钻 `<a>` 里').toBeTruthy()
 
-    // ① 子集语义：卡内必须出现「其中」副标题（子集关系的唯一承载体 ⇒ 去掉它这里就红）
-    expect(within(card!).queryByText(/其中/), '卡内没有「其中」⇒ 两张卡仍被读成 49 + 49 = 98').toBeTruthy()
+    // ① 子集语义：副标题必须自解释 —— 写清分母（待发货）与分子（含加工），不能只写悬空的「其中」
+    const noteEl = within(card!).queryByTestId('pending-card-note')
+    expect(noteEl, '卡内没有副标题 ⇒ 两张卡仍被读成 49 + 49 = 98').toBeTruthy()
+    expect(noteEl!.textContent).toBe('待发货 8 单中 3 单含加工')
+    expect(noteEl!.textContent).not.toBe('其中')
 
     // ② 负控：计数与下钻链接**逐字不变**（夹具 stats.processingPendingOrders = 3）
     const countEl = titleEl!.nextElementSibling as HTMLElement | null
@@ -370,6 +406,20 @@ describe('DashboardPage', () => {
     expect(link!.getAttribute('href'), '下钻链接被动了（端点契约，一字不改）').toBe(
       '/orders?category=含加工订单&status=待发货',
     )
+  })
+
+  it('#10566 F19 负控：stats 读不到（计数为 —）⇒ 副标题退回「待发货中含加工」，不拼出「— 单」假读数', async () => {
+    mockGetStats.mockRejectedValue(new Error('Network error'))
+    const { container } = render(<DashboardPage />)
+    await screen.findByTestId('dashboard-load-failed')
+    const titleEl = Array.from(container.querySelectorAll('p.text-xs')).find(
+      (el) => el.textContent === '含加工待发货',
+    ) as HTMLElement | undefined
+    expect(titleEl).toBeTruthy()
+    const card = titleEl!.closest('[data-testid="pending-card"]') as HTMLElement
+    const noteEl = within(card).getByTestId('pending-card-note')
+    expect(noteEl.textContent).toBe('待发货中含加工')
+    expect(noteEl.textContent).not.toContain('—')
   })
 
   // ── 趋势图 ──
@@ -802,15 +852,19 @@ describe('DashboardPage', () => {
     })
   })
 
-  // ── #5792 第二阶段：待支付订单卡（钱还没到）──
+  // ── #5792 第二阶段：待付款订单卡（钱还没到）──
 
-  it('待支付订单卡：数字取 `pendingPaymentOrders`，下钻用端点枚举值（不依赖中文标签映射）', async () => {
+  it('F15 待付款订单卡：标题用统一口径（OrderStatusLabels.pending_payment），数字取 `pendingPaymentOrders`，下钻用端点枚举值', async () => {
     render(<DashboardPage />)
     await waitFor(() => {
-      expect(screen.getByText('待支付订单')).toBeInTheDocument()
+      expect(screen.getByText('待付款订单')).toBeInTheDocument()
     })
     // 用 `getByRole('link', {name})` 定位：找不到会直接抛 ⇒ 不需要 `not.toBeNull()` 那种**弱断言**
-    const card = screen.getByRole('link', { name: /待支付订单/ }) as HTMLAnchorElement
+    const card = screen.getByRole('link', { name: /待付款订单/ }) as HTMLAnchorElement
+    // 标题逐字 = 统一状态标签（types/index.ts 的 OrderStatusLabels）+「订单」，不自造第三份叫法
+    const titleEl = within(card).getByTestId('pending-card-title')
+    expect(titleEl.textContent).toBe(`${OrderStatusLabels.pending_payment}订单`)
+    expect(within(card).queryByText(/待支付/)).toBeNull()
     // 🔴 2026-09-30 修 flake：上面那条 waitFor 只等到**标题**在，数字是第二阶段才到（断言一字未改）。
     await waitFor(() => {
       // 🔴 数字来自服务端聚合（`pending_payment_orders` FILTER），不是本地推算；
@@ -819,6 +873,25 @@ describe('DashboardPage', () => {
     })
     // 下钻走 `pending_payment`（`resolveStatusParam` 直接匹配枚举值 ⇒ 不依赖标签词表）
     expect(card.getAttribute('href')).toBe('/orders?status=pending_payment')
+  })
+
+  it('F9 看板信息性文字用 neutral-600+（新鲜度 / 刷新按钮 / 分区提示 / 待处理卡标题与副标题）', async () => {
+    render(<DashboardPage />)
+    await waitFor(() => expect(screen.getByText('待处理')).toBeInTheDocument())
+    const freshness = screen.getByTestId('dashboard-freshness')
+    expect(freshness.className).toContain('text-neutral-600')
+    const refresh = screen.getByRole('button', { name: /刷新/ })
+    expect(refresh.className).toContain('text-neutral-600')
+    expect(refresh.className).not.toContain('text-neutral-500')
+    const hint = screen.getByTestId('business-reports-section-overview-hint')
+    expect(hint.className).toContain('text-neutral-600')
+    expect(hint.className).not.toContain('text-neutral-400')
+    const title = screen.getByText('待发货订单')
+    expect(title.className).toContain('text-neutral-600')
+    expect(title.className).not.toContain('text-neutral-500')
+    const note = screen.getByTestId('pending-card-note')
+    expect(note.className).toContain('text-neutral-600')
+    expect(note.className).not.toContain('text-neutral-400')
   })
 
   // ── #5792 口径整改：无上期 ⇒ 「—」中性态（不是 0%、不是红色下跌）──

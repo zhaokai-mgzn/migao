@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import FloatingAssistant from '@/components/ai-assistant/FloatingAssistant'
 import FeatureGuide from '@/components/onboarding/FeatureGuide'
 import AccessDenied from '@/components/common/AccessDenied'
+import { PrintFieldsProvider } from '@/lib/print-fields-context'
 
 // 路由 → 所需权限码映射（与后端 @RequirePermission 口径一致，前端作为第二道防线；
 // 后端仍会 403 拒绝无权限请求，此处仅优化体验避免空白/报错页）。
@@ -114,6 +115,9 @@ const ROUTE_PERMISSION_MAP: Array<{ prefix: string; code: string }> = [
   // 打印站（issue #9871）：设置子页、无侧边栏节点，入口从 `/settings` 的「企业信息」域进入；
   // 守卫码 `system:manage` 与打印站管理面端点同码。
   { prefix: '/settings/print-stations', code: 'system:manage' },
+  // 操作日志（issue #10561）：从企业基础设置页内摘出，作为「组织管理」二级菜单；
+  // 守卫码 = 菜单节点码 = 读端点码 `system:manage`。必须排在 `/settings` 父前缀之前。
+  { prefix: '/settings/audit-logs', code: 'system:manage' },
   { prefix: '/settings', code: 'production:view' },
   // issue #5246：知识库页同理 —— 页面本身的守卫用读码 knowledge:view
   //（增删改/发布/归档等写动作由后端 knowledge:manage 拦截，前端不重复表达写权限）。
@@ -197,23 +201,18 @@ export default function DashboardLayout({
   }
 
   /**
-   * **整屏应用型**页面（issue #9793 / #10218）：
+   * **整屏应用型**页面（issue #9793）：
    * - 在线接待（左列表 + 右对话 + 固定输入框）必须夹在视口内；
-   * - 列表页（issue #10218 起）：页面框架一屏、列表数据区内部滚动，屏幕越大数据区越高、可见行越多；
-   *   当前已接入售后、销售订单、商品管理（issue #10225）、客户管理、员工管理（issue #10227）、作业单、发货单（issue #10229）、审批中心、返工单（issue #10233）、质检记录、分类管理（issue #10235）、采购单、盘点单（issue #10237）、入库单（issue #10241）、出库单（issue #10243）。
    *
-   * 为什么不能只改页面自己：布局外壳是 `min-h-screen`（**最小值**，不是定高）⇒ 内容比一屏高时
-   * 外壳跟着长，页面根再怎么 `flex-1 min-h-0` 也解不出高度（实测 30 条消息时 `html` 高 2962px，
-   * 输入框被顶到视口外 —— 正是用户报的「会话框没有固定高度」）。
-   * 因此只对下面这些路由把外壳改成 `h-dvh + overflow-hidden`：其它页的窗口滚动行为一字不动。
-   * 列表页用精确匹配：避免连带把 `/after-sales/[id]`、`/orders/new`、`/products/[id]`
-   * 等详情 / 表单页也变成整屏布局。新增一页时逐页加入并补该页几何判据。
+   * 🔴 2026-12-26（issue #10561，用户裁定）：**列表页不再整屏定高 + 内部上下滚动** ——
+   * 所有列表页回到页面自然滚动（根容器 `space-y-4 p-6`），当前页固定 20 条、超出翻页。
+   * 因此这里只剩在线接待一个整屏路由；`h-dvh + overflow-hidden` 会把超出视口的列表内容裁掉。
+   * 新增整屏页时再按需加入（列表页不要加回来）。
    */
-  const isFullHeightPage =
-    pathname.startsWith('/agent-workspace/human-sessions') ||
-    ['/after-sales', '/orders', '/products', '/customers', '/employees', '/production', '/shipments', '/approvals', '/rework-orders', '/quality-inspections', '/categories', '/purchase-orders', '/stocktakes', '/inbound-orders', '/outbound-orders', '/stock-ledger', '/notifications', '/knowledge', '/price-books', '/finance', '/suppliers', '/production/remnants', '/roles', '/production/saving-board'].includes(pathname)
+  const isFullHeightPage = pathname.startsWith('/agent-workspace/human-sessions')
 
   return (
+    <PrintFieldsProvider>
     <div className="min-h-screen bg-neutral-50">
       {/* 侧边栏（issue #5271：桌面端常驻栏 / 移动端抽屉） */}
       <Sidebar
@@ -309,5 +308,6 @@ export default function DashboardLayout({
           `frontend/admin-web/src/lib/feature-guide.ts`。放在 FloatingAssistant 之后 ⇒ 弹窗盖在浮球之上。 */}
       <FeatureGuide enabled={!permissionDenied} />
     </div>
+    </PrintFieldsProvider>
   )
 }

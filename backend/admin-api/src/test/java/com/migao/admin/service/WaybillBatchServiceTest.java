@@ -70,7 +70,7 @@ class WaybillBatchServiceTest {
     void partialSuccessSkipsAndReuses() {
         when(contextService.load(TENANT, "o1")).thenReturn(context("o1"));
         when(contextService.load(TENANT, "o2")).thenThrow(new BusinessException(
-                WaybillOrderContextService.ORDER_NOT_SHIPPABLE, "订单当前状态（pending）不可取号", 422));
+                WaybillOrderContextService.ORDER_NOT_SHIPPABLE, "订单当前状态（cancelled）不可取号", 422));
         when(contextService.load(TENANT, "o3")).thenReturn(context("o3"));
         when(orderStore.findActive(TENANT, "o3")).thenReturn(WaybillOrder.builder()
                 .id("w3").tenantId(TENANT).orderId("o3").carrierCode("sf")

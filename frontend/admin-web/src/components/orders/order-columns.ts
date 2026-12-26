@@ -65,7 +65,7 @@ export const ORDER_COLUMN_LABELS: Record<OrderColumnKey, string> = {
   actualAmount: '实收款(元)',
   createdAt: '下单时间',
   creator: '制单人',
-  deliveryDate: '到货日',
+  deliveryDate: '交付日期',
   remark: '备注',
   actions: '操作',
 }

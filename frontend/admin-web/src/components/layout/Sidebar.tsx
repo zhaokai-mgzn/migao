@@ -101,9 +101,11 @@ const LEAF_ROW =
 /**
  * 「待接待」未读角标（issue #9793）：侧栏里**唯一**的告警色红 —— 只给「有会话在等你」用。
  * 展开态是行内红色数字（「客户服务」组标题 + 「在线接待」叶子项各一枚），折叠态叠在图标右上角。
+ * 颜色（issue #10564 / F9 收尾）：白字 + `red-600` 底 = 4.83:1（AA）；原来的 `red-500` 底只有
+ * 3.76:1（11px 小字不达标）。`hover` 等交互态按现有告警红风格用 `red-700`（非交互徽标无 hover）。
  */
 const WAITING_BADGE =
-  'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-semibold leading-none text-white tabular-nums'
+  'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-semibold leading-none text-white tabular-nums'
 /** 不在工作台页面时侧栏兜底轮询 waiting 列表的周期（在页内由页面 5s 轮询发布，不重复打库） */
 const WAITING_BADGE_POLL_MS = 15_000
 

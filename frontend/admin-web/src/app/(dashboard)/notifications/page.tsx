@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -69,7 +70,7 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(false)
   const [total, setTotal] = useState(0)
   const [current, setCurrent] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const pageSize = LIST_PAGE_SIZE
 
   // 筛选
   const [statusFilter, setStatusFilter] = useState<NotificationStatus | ''>('')
@@ -202,7 +203,7 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="space-y-4 p-6">
       {/* 页面标题 */}
       <div className="shrink-0">
         <PageHeader
@@ -228,7 +229,7 @@ export default function NotificationsPage() {
       </div>
 
       {/* 状态 Tab 栏 + 列表（与订单/知识库页同构：整宽 Tab 卡 + 整宽列表，故 padded={false}） */}
-      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard padded={false} className="flex flex-col overflow-hidden">
       <div className="flex shrink-0 items-center gap-0 border-b border-neutral-200 overflow-x-auto">
         {statusTabs.map((tab) => (
           <button
@@ -280,7 +281,7 @@ export default function NotificationsPage() {
       )}
 
       {/* 通知列表 */}
-      <div className="flex min-h-0 flex-1 flex-col border-neutral-200">
+      <div className="flex flex-col border-neutral-200">
         {loading ? (
           <div className="flex items-center justify-center py-20">
             <div className="w-6 h-6 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
@@ -292,7 +293,7 @@ export default function NotificationsPage() {
             <p className="text-sm">{getEmptyText()}</p>
           </div>
         ) : (
-          <div data-testid="notifications-list-scroll" className="min-h-0 flex-1 divide-y divide-neutral-100 overflow-auto">
+          <div data-testid="notifications-list-scroll" className="divide-y divide-neutral-100">
             {notifications.map((notification) => (
               <div
                 key={notification.id}
@@ -377,7 +378,6 @@ export default function NotificationsPage() {
               pageSize={pageSize}
               total={total}
               onChange={setCurrent}
-              onPageSizeChange={(size) => { setPageSize(size); setCurrent(1) }}
             />
           </div>
         )}

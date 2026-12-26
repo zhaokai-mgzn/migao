@@ -1,4 +1,4 @@
-// case_ids: MC-243
+// case_ids: MC-243, OR-089
 /**
  * `components/orders/order-create/LineItemBlock.tsx` —— 下单页切片的**部位行**
  * （issue #8725 第一档，1,804 行，是切片里最大的一块）。
@@ -38,6 +38,7 @@ function props(overrides: Partial<BlockProps> = {}): BlockProps {
     onDerivedOptionDecision: vi.fn(),
     onProcessingFeeOverrideChange: vi.fn(),
     onChangeProcessingFeeManualRows: vi.fn(),
+    onChangeExtraMaterial: vi.fn(),
     onRecommendedDecision: vi.fn(),
     onChangeRemark: vi.fn(),
     onChangeInstallRoom: vi.fn(),
@@ -80,5 +81,106 @@ describe('LineItemBlock — 部位行', () => {
       <LineItemBlock {...p} errors={{ [`line_${p.line.id}_quantity`]: '用料米数必须大于 0' }} />
     )
     expect(getByText('用料米数必须大于 0')).toBeInTheDocument()
+  })
+
+  it('额外用料可改、总用料只读；回调只交额外值（issue #10510）', () => {
+    const onChangeExtraMaterial = vi.fn()
+    const onChangeBaseMaterial = vi.fn()
+    const line = createEmptyLineItem('g1')
+    line.quantity = 14.35
+    line.height = 2.5
+    line.craft = { ...line.craft, openCount: 2, specialOptions: ['新式绑带'] }
+    line.extraMaterialOverrides = { joinBand: 0.6 }
+    line.calc = {
+      fabric_meters: 14.35,
+      plan: {
+        meters: 14.35,
+        join_band_strips: 1,
+        join_band_pieces: 5,
+        join_band_extra_m: 0.6,
+        join_band_auto_extra_m: 0.75,
+        join_band_base_m: 13.35,
+        door_width: 2.8,
+      },
+      tieback: {
+        style: '新式绑带',
+        pieces: 2,
+        extraMeters: 0.4,
+        baseMeters: 13.35,
+        materialMode: '加料',
+        threshold: 2.4,
+        autoExtraMeters: 0.4,
+        extraOverridden: false,
+      },
+    } as never
+
+    render(<LineItemBlock {...props({ line, onChangeExtraMaterial, onChangeBaseMaterial })} />)
+
+    expect(screen.getByLabelText('主布用料（米）')).toHaveProperty('readOnly', false)
+    expect(screen.getByLabelText('总用料')).toHaveProperty('readOnly', true)
+    expect(screen.getByTestId('material-total')).toHaveValue('14.35')
+    expect(screen.getByTestId('meters-derived-hint')).toHaveTextContent(
+      '总用料 = 主布 13.35 米 + 加工 1 米'
+    )
+
+    fireEvent.change(screen.getByLabelText('主布用料（米）'), {
+      target: { value: '14' },
+    })
+    expect(onChangeBaseMaterial).toHaveBeenCalledWith(14)
+
+    fireEvent.change(screen.getByLabelText('接高布带另加用料（米）'), {
+      target: { value: '0.5' },
+    })
+    expect(onChangeExtraMaterial).toHaveBeenCalledWith('joinBand', 0.5)
+
+    fireEvent.change(screen.getByLabelText('绑带额外用料（米）'), {
+      target: { value: '0.2' },
+    })
+    expect(onChangeExtraMaterial).toHaveBeenCalledWith('tieback', 0.2)
+
+    fireEvent.click(screen.getByRole('button', { name: /恢复系统值（0.75 米）/ }))
+    expect(onChangeExtraMaterial).toHaveBeenCalledWith('joinBand', null)
+  })
+
+  it('额外用料未命中（自动 0 且未手改）不常驻；手改成 0 后出现并保持可恢复（issue #10510）', () => {
+    const line = createEmptyLineItem('g1')
+    line.quantity = 13.3
+    line.height = 2.1
+    line.craft = { ...line.craft, openCount: 2, specialOptions: ['新式绑带'] }
+    line.calc = {
+      fabric_meters: 13.3,
+      tieback: {
+        style: '新式绑带',
+        pieces: 2,
+        extraMeters: 0,
+        baseMeters: 13.3,
+        materialMode: '余料',
+        threshold: 2.4,
+        autoExtraMeters: 0,
+        extraOverridden: false,
+      },
+    } as never
+
+    const { rerender } = render(<LineItemBlock {...props({ line })} />)
+    expect(screen.queryByTestId('extra-material-panel')).toBeNull()
+    expect(screen.queryByLabelText('绑带额外用料（米）')).toBeNull()
+    expect(screen.getByLabelText('用料米数')).toHaveProperty('readOnly', false)
+
+    const overridden = {
+      ...line,
+      extraMaterialOverrides: { tieback: 0 },
+      calc: {
+        fabric_meters: 13.3,
+        tieback: {
+          ...(line.calc as any).tieback,
+          extraOverridden: true,
+        },
+      },
+    } as never
+    rerender(<LineItemBlock {...props({ line: overridden })} />)
+    expect(screen.getByTestId('extra-material-panel')).toBeInTheDocument()
+    expect(screen.getByLabelText('绑带额外用料（米）')).toHaveValue('0')
+    expect(screen.getByLabelText('总用料')).toHaveProperty('readOnly', true)
+    expect(screen.getByLabelText('主布用料（米）')).toHaveProperty('readOnly', false)
   })
 })

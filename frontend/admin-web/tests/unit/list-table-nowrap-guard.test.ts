@@ -1,4 +1,4 @@
-// case_ids: UI-086
+// case_ids: UI-086, OR-084
 // 类级元守卫（issue #6398）：**页面/组件里的表格与手写药丸不得被压成竖排**。
 //
 // 病灶（与 UI-056「按钮标签竖排」**同一机制**，只是落在表格上）：`<table className="w-full">`
@@ -51,47 +51,20 @@ const UI_PRIMITIVE_DIR = join(SRC_DIR, 'components', 'ui')
  */
 const FROZEN_TABLES: string[] = [
   'src/app/(dashboard)/dashboard/page.tsx::表[#|商品|成交量|环比]',
-  'src/app/(dashboard)/finance/page.tsx::表[支付方式|收入|退款|净额]',
-  'src/app/(dashboard)/finance/page.tsx::表[日期|收入|退款|净额]',
   'src/app/(dashboard)/inbound-orders/page.tsx::表[行号|货号|剩余米数|缸号|旧系统批次号|校验结果]',
-  // 2026-10-17（issue #7079）：作业看板表头首列改名（加工单号 → **作业单号**）并**新增**「类型」列
-  // （作业单两型用中文业务名可见）⇒ 锚里的表头顺序 / 文本同步。
-  // ⚠️ 这一条**仍是缺陷**（「操作」表头缺 `whitespace-nowrap`，与本单的两型可见面正交）
-  // ⇒ 条目**不删**、`TABLE_BASELINE` **不变**（条数未动，只改了锚里的表头文本；同 #6717 的表头顺序变更形态）。
-  // 2026-10-25（issue #7723）：新增「承接方」列（外发在途跟踪）⇒ 锚里的表头同步；
-  // ⚠️ 条目**仍是缺陷**（「操作」表头缺 `whitespace-nowrap`，与本单正交）⇒ 不删条目、基线不变。
-  'src/app/(dashboard)/production/page.tsx::表[作业单号|类型|订单号|客户|商品与数量|状态|承接方|工序进度|计件合计|操作]',
-  'src/app/(dashboard)/production/piecework/page.tsx::表[~|计件数量|金额]',
-  'src/app/(dashboard)/production/piecework/page.tsx::表[工人|计件数量|金额]',
-  'src/app/(dashboard)/production/piecework/page.tsx::表[工序|计件数量|金额]',
-  'src/app/(dashboard)/production/pool/page.tsx::表[单号|单号|物料（商品 × 颜色 × 门幅）|需求米数|等待时长|加急标记|到货日]',
-  // 2026-10-10（issue #6662）：库存表头改引用单一源常量 ⇒ 锚里的表达式归一化成 `~`（**缺陷未修**，仍是缺 nowrap 的存量条目）
   'src/app/(dashboard)/products/[id]/ProductDetail.tsx::表[颜色|门幅|货号|库存（~）|价格]',
-  'src/app/(dashboard)/products/page.tsx::表[行号|货号|原因]',
-  'src/app/(dashboard)/shipments/page.tsx::表[发货单号|订单号|客户|来源|发货人|发货时间|实发|操作]',
   'src/components/dashboard/RecentOrders.tsx::表[订单号|客户|金额|状态|时间]',
-  // ⚠️ 本条的锚里带 `~`（`{...}` 表达式被归一化成 `~`）：表头里嵌了受控复选框（跨行 JSX）⇒ 锚较长但仍是**稳定文本锚**。
-  // 2026-10-11（issue #6717）：**列序变更**（状态/加急前置到「订单ID」右侧）⇒ 锚里的表头顺序同步。
-  // 2026-10-17（issue #7138）：销售订单**真修好** ⇒ 条目**删除**、基线下调（22 → 21）。
-  // 该表真正的缺陷面是「采购明细」表头缺 `whitespace-nowrap` + **缺宽度下限**（空数据态被压成
-  // 一字一行竖排，用户截图）；本包给该 th 补 `whitespace-nowrap` + `min-w-[280px]`（与数据格同一
-  // 宽度契约），并顺手给复选列表头补 nowrap ⇒ 本表每个 th 都 nowrap，条目成为死条目。
-  // 2026-10-11（issue #6754）：`CutPlanTable`（精裁输出清单）**补 nowrap ⇒ 缺陷已修** ⇒ 条目**删除**、
-  // 基线下调（23 → 22）。⚠️ 与上面 #6717 那条相反：那条只是**表头顺序**变了、缺陷仍在（不删）；
-  // 本条是**真修好**（每个 th 都补了 `whitespace-nowrap`）⇒ 留着就是死条目，本判据「台账不得腐坏」那一条会具名报红。
   'src/components/products/BatchStockPanel.tsx::表[批次号|货号|入库量|已消耗|余量|收货日期]',
   'src/components/products/BatchStockPanel.tsx::表[档位|批次数|占比]',
   'src/components/products/BatchStockPanel.tsx::表[货号|SKU 库存|批次余量|差额|已售扣减|已派工扣减|其它台账|台账外存量|恒等式]',
   'src/components/products/BatchStocktakeForm.tsx::表[批次号|货号|当前余量|实盘米数|差异]',
-  // 2026-10-24（issue #7597）：SkuMatrix 的**库存列整体退场**（商品档案不再设置库存）⇒
-  // 原条目的锚（`*库存（~）`）已不存在 = 死条目；顺手把剩下 3 个 th 补上 `whitespace-nowrap`
-  // ⇒ 该表不再是缺陷 ⇒ 条目**删除**（基线下调，与上面 #6754 同形态）。
+
 ]
 // 2026-10-24（issue #7644）：入库单**建单页**明细表头改成「卷数 / 卷长(米/卷) / 数量（米）」并补齐 nowrap
 // ⇒ 该表**真修好** ⇒ 条目删除、基线 20 → 19。
 // 2026-10-28（issue #7997）：裁高配置的增量项表**整体退场**（改成分组卡片 + 条件 chips，
 // 结构上不存在「列被压到低于内容宽度」这条路径）⇒ 条目删除、基线 19 → 18。
-const TABLE_BASELINE = 17
+const TABLE_BASELINE = 8
 
 /**
  * 存量台账·规则 ②（手写药丸）：同上，冻结于 2026-10-06（issue #6398），**改前** 6 条 → **5**。

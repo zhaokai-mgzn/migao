@@ -362,7 +362,8 @@ export default function SettingsPage() {
           title="企业基础设置"
           subtitle="配置本企业的口径与生产设置：先定怎么算钱，再定车间怎么干活，最后定料怎么省。"
           actions={
-            // issue #9723 / #9725：两个入口都只对 `system:manage` 可见（接口同权限）
+            // issue #9723 / #9725：AI 记忆入口只对 `system:manage` 可见（接口同权限）；
+            // issue #10561（2026-12-26）：「操作日志」已摘出为「组织管理」下的二级菜单，不再在此重复入口。
             has('system:manage') ? (
               <div className="flex items-center gap-2">
                 <Link
@@ -370,12 +371,6 @@ export default function SettingsPage() {
                   className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
                 >
                   AI 记忆
-                </Link>
-                <Link
-                  href="/settings/audit-logs"
-                  className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
-                >
-                  操作日志
                 </Link>
               </div>
             ) : undefined
@@ -792,6 +787,8 @@ function EnterpriseDomainPanel() {
               可维护多条；打印预览默认用默认抬头并可切换。 */}
           <DocHeadersPanel defaultCompanyName={settings.companyName} />
 
+          {/* 打印字段（issue #10475 / #10491）：已移到打印预览的「打印设置」里，不再在企业信息页设置 */}
+
           {/* 企业编码（issue #5485）：员工登录标识 `用户名@企业编码` 的后半段。
               ⚠️ 这是全员登录的凭据组成部分 —— 改了它，员工手上的登录方式就变了，
               所以既要能改（新企业要设可读编码），也要把影响说清楚。 */}
@@ -1095,30 +1092,6 @@ function EnterpriseDomainPanel() {
             )}
           </div>
 
-          {/* 操作日志（issue #9784）：治理面入口放在「企业信息」域 —— 与「谁能改企业设置」同一心智；
-              改前它只是设置页右上角按钮（用户实测找不到）。接口同码 `system:manage`，非管理员不渲染。 */}
-          {has('system:manage') ? (
-            <div className="border-t border-neutral-100 pt-6">
-              <Link
-                href="/settings/audit-logs"
-                data-testid="audit-logs-entry"
-                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
-                    <Newspaper className="w-4 h-4 text-primary-600" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-neutral-800">操作日志</span>
-                    <span className="block text-xs text-neutral-500">
-                      查「谁在什么时候改了什么、成功没有」；含登录与 AI 工具调用留痕
-                    </span>
-                  </span>
-                </span>
-                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
-              </Link>
-            </div>
-          ) : null}
           {/* 生意管家打印站（issue #9871）：入口放在「企业信息」域（与操作日志同层）。
               装打印站的电脑用它生成配对码；不装打印站的门店照旧用系统打印。 */}
           {has('system:manage') ? (

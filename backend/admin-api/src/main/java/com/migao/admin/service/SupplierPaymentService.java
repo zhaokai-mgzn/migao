@@ -57,7 +57,6 @@ public class SupplierPaymentService {
     /** 付款方式域（与迁移里的 CHECK 逐值同域）。 */
     public static final java.util.Set<String> METHODS = SupplierPayment.METHODS;
 
-    private static final DateTimeFormatter NO_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final SupplierPaymentMapper paymentMapper;
     private final SupplierPaymentAllocationMapper allocationMapper;
@@ -318,17 +317,17 @@ public class SupplierPaymentService {
     }
 
     /**
-     * 付款单号 {@code FK-yyyyMMdd-NNNN}（租户内唯一）。
+     * 付款单号 {@code FK-yyMMdd-NNN}（租户内唯一）。
      *
      * <p>与入库单同法：不看总数、只看当天序号 —— 历史单被作废后号也不回收
      * （回收号会让「上个月那张 FK-20261020-0007」指错单）。并发同号的兜底是 DB 唯一索引。</p>
      */
     private String nextPaymentNo(Long tenantId, LocalDate paidAt) {
-        String prefix = "FK-" + paidAt.format(NO_DATE) + "-";
+        String prefix = DocNoFormat.prefix("FK", paidAt);
         long count = paymentMapper.selectCount(new LambdaQueryWrapper<SupplierPayment>()
                 .eq(SupplierPayment::getTenantId, tenantId)
                 .likeRight(SupplierPayment::getPaymentNo, prefix));
-        return prefix + String.format("%04d", count + 1);
+        return DocNoFormat.withSeq(prefix, (int) (count + 1));
     }
 
     private static String trimToNull(String raw) {

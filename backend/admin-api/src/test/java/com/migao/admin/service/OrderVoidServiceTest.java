@@ -1,12 +1,14 @@
-// case_ids: OR-078
+// case_ids: OR-078, OR-086
 package com.migao.admin.service;
 
+import com.migao.admin.entity.FinishedGoodsStock;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.PieceworkSettlement;
 import com.migao.admin.entity.ProcessingOrder;
 import com.migao.admin.entity.ProductionWorkLog;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.exception.PermissionDeniedException;
+import com.migao.admin.mapper.FinishedGoodsStockMapper;
 import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.PieceworkSettlementMapper;
 import com.migao.admin.mapper.ProcessingOrderMapper;
@@ -70,6 +72,7 @@ class OrderVoidServiceTest {
     @Mock private OrderFeeSupport orderFeeSupport;
     @Mock private StockBatchConsumptionService stockBatchConsumptionService;
     @Mock private RoleService roleService;
+    @Mock private FinishedGoodsStockMapper finishedGoodsStockMapper;
 
     private OrderVoidService service;
 
@@ -84,11 +87,14 @@ class OrderVoidServiceTest {
                 com.migao.admin.entity.ReworkOrder.class, PieceworkSettlement.class)) {
             TableInfoHelper.initTableInfo(assistant, entity);
         }
+        OrderTerminationService terminationService = new OrderTerminationService(
+                orderStockService, orderFeeSupport, stockBatchConsumptionService, finishedGoodsStockMapper);
         service = new OrderVoidService(orderMapper, processingOrderMapper, processingOrderSetMapper,
                 processingPositionOperationMapper, productionWorkLogMapper, qualityCheckMapper,
-                reworkOrderMapper, pieceworkSettlementMapper, orderStockService, orderFeeSupport,
-                stockBatchConsumptionService, roleService,
-                new BusinessClock(Clock.fixed(Instant.parse("2026-12-19T02:00:00Z"), ZoneOffset.UTC)));
+                reworkOrderMapper, pieceworkSettlementMapper, roleService,
+                new BusinessClock(Clock.fixed(Instant.parse("2026-12-19T02:00:00Z"), ZoneOffset.UTC)),
+                terminationService);
+        when(finishedGoodsStockMapper.selectInStockByOrder(any(), any())).thenReturn(List.of());
     }
 
     private Order order(String status) {
@@ -107,7 +113,10 @@ class OrderVoidServiceTest {
 
     private void adminCanOperate() {
         when(roleService.getUserPermissions(ACTOR)).thenReturn(List.of("*"));
-        when(orderMapper.selectOne(any())).thenReturn(order("confirmed"));
+        Order confirmed = order("confirmed");
+        confirmed.setStockReservedAt(java.time.OffsetDateTime.now());
+        confirmed.setSalesConfirmedAt(java.time.OffsetDateTime.now());
+        when(orderMapper.selectOne(any())).thenReturn(confirmed);
         when(orderMapper.update(any(), any())).thenReturn(1);
         when(processingOrderMapper.selectList(any())).thenReturn(List.of(processingOrder()));
         when(productionWorkLogMapper.selectList(any())).thenReturn(List.of(
@@ -146,10 +155,11 @@ class OrderVoidServiceTest {
         verify(productionWorkLogMapper).update(any(), any());
         verify(qualityCheckMapper).update(any(), any());
         verify(reworkOrderMapper).update(any(), any());
-        verify(stockBatchConsumptionService).reverse(eq(TENANT), eq("JG-20261219-0001"),
+        verify(stockBatchConsumptionService).reverseForTermination(eq(TENANT), eq("JG-20261219-0001"),
                 eq("20261219000000001"), anyString());
         verify(pieceworkSettlementMapper).voidActive(eq("st-1"), eq(TENANT), eq(ACTOR), anyString(), any());
-        verify(orderStockService).restoreStockAndDecreaseSales(ORDER_ID);
+        verify(orderStockService).releaseStockReservation(ORDER_ID);
+        verify(orderStockService).reverseSalesAtTermination(ORDER_ID);
         verify(orderFeeSupport).recordRefundFinanceTransaction(any(Order.class), any(BigDecimal.class),
                 eq("refund"), anyString());
         // 只打标记：没有删除调用（覆盖订单 / 加工单 / 套 / 工序 / 报工 / 质检 / 返工 / 结算）
@@ -161,6 +171,46 @@ class OrderVoidServiceTest {
         verify(qualityCheckMapper, never()).deleteById(anyString());
         verify(reworkOrderMapper, never()).deleteById(anyString());
         verify(pieceworkSettlementMapper, never()).deleteById(anyString());
+    }
+
+    @Test
+    @DisplayName("已发货订单直接作废被拒（409），零写入")
+    void shippedOrderIsRejectedBeforeAnyWrite() {
+        when(roleService.getUserPermissions(ACTOR)).thenReturn(List.of("*"));
+        Order shipped = order(OrderStatusTransitions.SHIPPED);
+        shipped.setShippedAt(java.time.OffsetDateTime.now());
+        when(orderMapper.selectOne(any())).thenReturn(shipped);
+
+        assertThatThrownBy(() -> service.voidOrder(ORDER_ID, "录错单", TENANT, ACTOR))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已发货");
+
+        verify(orderMapper, never()).update(any(), any());
+        verify(processingOrderMapper, never()).update(any(), any());
+        verify(orderStockService, never()).releaseStockReservation(any());
+        verify(stockBatchConsumptionService, never()).reverseForTermination(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("仍有成品在库的订单直接作废被拒（409），必须先成品冲销")
+    void orderWithFinishedGoodsInStockIsRejected() {
+        when(roleService.getUserPermissions(ACTOR)).thenReturn(List.of("*"));
+        Order confirmed = order("confirmed");
+        confirmed.setStockReservedAt(java.time.OffsetDateTime.now());
+        confirmed.setSalesConfirmedAt(java.time.OffsetDateTime.now());
+        when(orderMapper.selectOne(any())).thenReturn(confirmed);
+        when(finishedGoodsStockMapper.selectInStockByOrder(TENANT, ORDER_ID)).thenReturn(List.of(
+                FinishedGoodsStock.builder().id(9L).tenantId(TENANT).orderId(ORDER_ID)
+                        .status(FinishedGoodsStock.STATUS_IN_STOCK).build()));
+
+        assertThatThrownBy(() -> service.voidOrder(ORDER_ID, "录错单", TENANT, ACTOR))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("成品在库");
+
+        verify(orderMapper, never()).update(any(), any());
+        verify(processingOrderMapper, never()).update(any(), any());
+        verify(orderStockService, never()).releaseStockReservation(any());
+        verify(stockBatchConsumptionService, never()).reverseForTermination(any(), any(), any(), any());
     }
 
     @Test

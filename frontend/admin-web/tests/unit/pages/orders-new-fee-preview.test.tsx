@@ -1129,12 +1129,13 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     expect(within(feeCard()).queryByText('窗帘头')).toBeNull()
   })
 
-  it('新增行默认数量=米数、单位=米；名称/单价/单位/数量缺失 ⇒ 可行动提示并拦住提交；补全后可提交', async () => {
+  it('新增行默认单价=本行布料单价、数量=米数、单位=米；名称/单价/单位/数量缺失 ⇒ 可行动提示并拦住提交；补全后可提交', async () => {
     await setupLine()
     const block = await screen.findByTestId('processing-fee-combinations')
     fireEvent.click(within(block).getByTestId('manual-fee-add'))
     const inputs = manualRowInputs(block)
-    // 默认值：数量 = 本行加工费米数（用料米数 13.3），单位 = 米，可改
+    // 默认值：单价 = 本行布料单价（商品价 100 元/米），数量 = 本行加工费米数（用料米数 13.3），单位 = 米，均可改
+    expect(inputs.price).toHaveValue('100')
     expect(inputs.quantity).toHaveValue('13.3')
     expect(inputs.unit).toHaveValue('米')
     fireEvent.change(inputs.name, { target: { value: '   ' } })

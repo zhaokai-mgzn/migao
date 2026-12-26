@@ -84,9 +84,9 @@ test.describe('issue #6882 订单详情商品表「货号」列（真浏览器�
     await expect(page.getByText('商品信息').first()).toBeVisible({ timeout: 120_000 })
   })
 
-  test('屏幕表格「货号」列印 skuCode（改前读 row.sku ⇒ 恒 -）', async ({ page }) => {
+  test('商品明细详情卡印「货号」真值（改前读 row.sku ⇒ 恒 -；issue #10511 起为详情卡属性行）', async ({ page }) => {
     await expect(page.getByText('SKU-001').first()).toBeVisible()
-    await expect(page.getByRole('columnheader', { name: '货号' })).toBeVisible()
+    await expect(page.getByTestId('order-item-attrs')).toContainText('货号 SKU-001')
     if (SHOT) await page.screenshot({ path: `${SHOT}/order-detail-page.png`, fullPage: true })
   })
 })

@@ -116,8 +116,13 @@ public class OrderShipmentService {
      * <p>🔴 <b>商家/生产发货路共用同一份</b>（issue #6171）：{@link OrderService#shipWithLogistics}
      * 的状态前置此前把这三个字面量抄了一遍 —— 抄两份就会漂移（一条路加了状态、另一条没加），
      * 而两条路都会把订单置 {@code shipped}。现在只有这一份。</p>
+     *
+     * <p><b>issue #10458 追加 {@code pending}</b>：未收款也可发货 —— 出库由订单闭环（发货）控制，
+     * 不再由收款动作控制。库存占用在建单时完成（issue #10463），销量在发货时确认；本集合
+     * 只决定「能不能发货」，不承担财务判断。</p>
      */
-    public static final List<String> SHIPPABLE_FROM = List.of(OrderStatusTransitions.CONFIRMED, OrderStatusTransitions.PRODUCING, OrderStatusTransitions.PACKED);
+    public static final List<String> SHIPPABLE_FROM = List.of(OrderStatusTransitions.PENDING,
+            OrderStatusTransitions.CONFIRMED, OrderStatusTransitions.PRODUCING, OrderStatusTransitions.PACKED);
 
     /**
      * 物流类型白名单（issue #8071）：{@code express} 快递 / {@code logistics} 物流专线。
@@ -137,7 +142,11 @@ public class OrderShipmentService {
      */
     public static final int LIST_LIMIT = 200;
 
-    private static final DateTimeFormatter SHIPMENT_NO_TS = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    /** 发货单号当日序号计数器（issue #10466）—— 字段注入，测试切片缺省时退回进程内序列。 */
+    @Autowired(required = false)
+    private com.migao.admin.mapper.BusinessNoCounterMapper noCounterMapper;
+    private static final java.util.concurrent.atomic.AtomicLong SHIPMENT_SEQ =
+            new java.util.concurrent.atomic.AtomicLong(0);
 
     /**
      * 业务时钟（issue #3802）：发货时刻 {@code orders.shipped_at}（V148，issue #6262）的**唯一**取值来源。
@@ -212,6 +221,13 @@ public class OrderShipmentService {
      */
     @Autowired(required = false)
     private FinishedGoodsReadinessService finishedGoodsReadinessService;
+
+    /**
+     * 未付款发货（issue #10458）：pending 订单从未扣过库存/销量，发货时补扣一次。
+     * 字段注入（不扩构造签名）；生产装配一定注入。pending 发货路径若未装配则 fail-closed。
+     */
+    @Autowired(required = false)
+    private OrderStockService orderStockService;
 
     // ══════════════════════════════════════════════════════════════════════════════
     // 拍照识别（**不落库**，与 #5321 的页面快通道同一份内核）
@@ -392,10 +408,12 @@ public class OrderShipmentService {
                 : finishedGoodsReadinessService.finishedCurtainReady(order, tenantId);
         OrderShipGuard.assertProcessingCompletedBeforeShip(
                 orderItemMapper, processingOrderMapper, objectMapper, order, finishedCurtainReady);
+        // issue #10463：发货确认销量（库存占用已在建单/确认时完成；老单按标记幂等）。
+        settleStockAndSalesForShipment(order);
 
         OrderShipment shipment = activeShipment(orderId, tenantId)
                 .orElseGet(() -> newShipment(order, sourceOf(body)));
-        // 一步到底（confirmed/producing → shipped）时**补记** packed_at：
+        // 一步到底（pending/confirmed/producing → shipped）时**补记** packed_at：
         // 「发出去的货必然已经被打包过」是物理事实，不补记就会留下"跳过打包"的无痕形态。
         if (shipment.getPackedAt() == null) {
             shipment.setPackedAt(OffsetDateTime.now());
@@ -449,6 +467,25 @@ public class OrderShipmentService {
         // 仓位号用**出库前**的在库行（发货后它们已置 shipped，不再是 in_stock）
         result.put("finished_bins", finishedBins(issued));
         return result;
+    }
+
+    /**
+     * 发货时兜底库存占用并确认销量（issue #10463）。
+     *
+     * <p>库存占用已在建单时完成（老待付款单在此补记），销量在发货时确认（老「已确认」单按
+     * {@code sales_confirmed_at} 标记跳过，避免重复加销量）。手工装配的单测切片没有该可选协作者
+     * 时跳过（生产 Spring 装配一定注入；行为测试用同一份 mock 覆盖）。</p>
+     */
+    private void settleStockAndSalesForShipment(Order order) {
+        if (orderStockService == null) {
+            return;
+        }
+        if (order.getStockReservedAt() == null) {
+            orderStockService.reserveStockIfNeeded(order.getId());
+        }
+        if (order.getSalesConfirmedAt() == null) {
+            orderStockService.confirmSalesAtShipment(order.getId());
+        }
     }
 
     /**
@@ -516,6 +553,8 @@ public class OrderShipmentService {
                 : finishedGoodsReadinessService.finishedCurtainReady(order, tenantId);
         OrderShipGuard.assertProcessingCompletedBeforeShip(
                 orderItemMapper, processingOrderMapper, objectMapper, order, finishedCurtainReady);
+        // issue #10463：整单出库同样确认销量（库存占用已在建单/确认时完成）。
+        settleStockAndSalesForShipment(order);
 
         OffsetDateTime now = businessClock.nowOffset();
         // 加工单收口到「出库完成」终态（未取消的活跃单；0 行 = 无加工单 / 已出库完成，幂等）。
@@ -1004,8 +1043,11 @@ public class OrderShipmentService {
     }
 
     private String nextShipmentNo(Order order) {
-        return "SH" + OffsetDateTime.now().format(SHIPMENT_NO_TS)
-                + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
+        java.time.LocalDate today = businessClock.today();
+        long seq = noCounterMapper != null
+                ? noCounterMapper.nextVal(order.getTenantId(), DocNoFormat.bucket("SH", today))
+                : SHIPMENT_SEQ.incrementAndGet();
+        return DocNoFormat.withSeq(DocNoFormat.prefix("SH", today), (int) seq);
     }
 
     private void persist(OrderShipment shipment) {

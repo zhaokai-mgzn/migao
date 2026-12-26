@@ -338,6 +338,18 @@ public class CustomerService extends ServiceImpl<CustomerProfileMapper, Customer
                                             String customerPhone, String customerAddress,
                                             String logisticsType, String logisticsCompany,
                                             String userId) {
+        return createFromOrder(tenantId, customerName, customerPhone, customerAddress,
+                logisticsType, logisticsCompany, userId, null, null);
+    }
+
+    /**
+     * 建单后收敛客户档案（#10465 扩展）：除收货 / 物流外，把订单收款方式在档案默认值为空时补上。
+     * 补空不覆盖（已有默认值不动），并且只在**新建订单**路径调用 —— 改单 / 确认付款不回写。
+     */
+    public CustomerProfile createFromOrder(Long tenantId, String customerName,
+                                            String customerPhone, String customerAddress,
+                                            String logisticsType, String logisticsCompany,
+                                            String userId, String paymentMethod, String paymentMethodRemark) {
         // 手机号为空无法去重，跳过建档
         if (!StringUtils.hasText(customerPhone)) {
             log.warn("createFromOrder 跳过：customerPhone 为空, tenantId={}", tenantId);
@@ -350,6 +362,9 @@ public class CustomerService extends ServiceImpl<CustomerProfileMapper, Customer
                 new CustomerProfileIdentityService.ProfileSeed(customerName, "order", 1), true);
         identityService.fillOrderContact(profile, tenantId, customerName, customerPhone,
                 customerAddress, logisticsType, logisticsCompany);
+        if (StringUtils.hasText(paymentMethod)) {
+            identityService.fillOrderPayment(profile, tenantId, paymentMethod, paymentMethodRemark);
+        }
         log.info("从订单建档/收敛: id={}, phone={}, tenantId={}",
                 profile == null ? null : profile.getId(), customerPhone, tenantId);
         return profile;
@@ -448,6 +463,14 @@ public class CustomerService extends ServiceImpl<CustomerProfileMapper, Customer
         }
         if (StringUtils.hasText(profile.getDefaultReceiverAddress())) {
             existing.setDefaultReceiverAddress(profile.getDefaultReceiverAddress());
+        }
+        // --- 默认收款方式（#10465）---
+        // 三态：未传（null）⇒ 不改；"" ⇒ 清空为未指定；其余 ⇒ 同订单收款方式词表校验后落库（含备注）。
+        if (profile.getDefaultPaymentMethod() != null) {
+            OrderPaymentMethod.Value payment = OrderPaymentMethod.normalize(
+                    profile.getDefaultPaymentMethod(), profile.getDefaultPaymentMethodRemark());
+            existing.setDefaultPaymentMethod(payment.method());
+            existing.setDefaultPaymentMethodRemark(payment.remark());
         }
 
         customerProfileMapper.updateById(existing);

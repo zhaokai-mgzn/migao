@@ -19,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,6 +59,12 @@ public class StocktakeService {
     private final ApprovalService approvalService;
     private final com.migao.admin.time.BusinessClock businessClock;
 
+    /** 盘点单号当日序号计数器（issue #10466）—— 字段注入，测试切片缺省时退回进程内序列。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.mapper.BusinessNoCounterMapper noCounterMapper;
+    private static final java.util.concurrent.atomic.AtomicLong STOCKTAKE_SEQ =
+            new java.util.concurrent.atomic.AtomicLong(0);
+
     /** 余量派生的**唯一入口**（issue #7618）：账面量取「剩余米数」，不在这里自己聚合 Σdelta。 */
     private final StockBatchConsumptionService stockBatchConsumptionService;
 
@@ -85,7 +90,7 @@ public class StocktakeService {
 
         Stocktake stocktake = Stocktake.builder()
                 .tenantId(warehouse.getTenantId())
-                .stocktakeNo(nextStocktakeNo())
+                .stocktakeNo(nextStocktakeNo(warehouse.getTenantId()))
                 .warehouseId(warehouseId)
                 .status(Stocktake.STATUS_COUNTING)
                 .note(note)
@@ -330,10 +335,12 @@ public class StocktakeService {
                 .build();
     }
 
-    /** 单号：PD + 业务日期 + 4 位随机（同租户唯一索引兜底）。 */
-    private String nextStocktakeNo() {
-        String day = businessClock.today().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        int suffix = (int) (Math.random() * 9000) + 1000;
-        return "PD" + day + suffix;
+    /** 单号：{@code PD-yyMMdd-NNN}（issue #10466；当日序号来自租户内原子计数器）。 */
+    private String nextStocktakeNo(Long tenantId) {
+        java.time.LocalDate today = businessClock.today();
+        long seq = noCounterMapper != null
+                ? noCounterMapper.nextVal(tenantId, DocNoFormat.bucket("PD", today))
+                : STOCKTAKE_SEQ.incrementAndGet();
+        return DocNoFormat.withSeq(DocNoFormat.prefix("PD", today), (int) seq);
     }
 }

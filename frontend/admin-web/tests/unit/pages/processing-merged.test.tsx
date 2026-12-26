@@ -198,8 +198,8 @@ describe('菜单结构（#5778 用户裁定：加工项管理归**生产管理**
     // #7375 段 3：交易管理 +「价格本」⇒ 19 → 20；
     // 🔴 2026-10-24（issue #7593，用户裁定）：「审批中心」撤出侧边栏（入口改顶栏 `ApprovalBell`）
     // ⇒ 组内项 23 → **22**（只减这一项，其它组一项不少）
-    expect(menuGroups.flatMap((g) => g.children.map((c) => c.key))).toHaveLength(24)
-    expect(allNames).toHaveLength(24)
+    expect(menuGroups.flatMap((g) => g.children.map((c) => c.key))).toHaveLength(25)
+    expect(allNames).toHaveLength(25)
   })
 })
 
