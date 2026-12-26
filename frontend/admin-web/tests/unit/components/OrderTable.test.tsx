@@ -582,8 +582,10 @@ describe('F-02 备注列不截断（issue #10343）', () => {
  *
  * 改前是一个 `break-words` 字符串：「姓名：验收-1225-B-425334 电话：13976462327 地址：…」
  * ⇒ 姓名在 `-B-` 后断、电话/地址在 token 中间断，每行约 4 行、61 单时 1440×900 仅约 5 行。
- * 改后：姓名 / 电话 / 地址各自带标签成行；姓名 + 电话 `whitespace-nowrap`（token 不被折断）、
+ * 改后：姓名 / 电话 / 地址各自带标签成行；电话 `whitespace-nowrap`（token 不被折断）、
  * 地址 `break-words`（中文自然换行）；**全部信息仍在**（不截断）。
+ * 验收复核追补（issue #10565）：姓名曾锁 `whitespace-nowrap` ⇒ 长姓名把「加急 / 打印 / 采购商品」等列
+ * 压叠并撑出整页。现在姓名改为 `whitespace-normal break-words`（允许安全换行），并保持在 min-w-0 链内。
  */
 describe('F20 收货人信息分带标签的行 + token 安全换行（issue #10565）', () => {
   it('三个字段各自成行并带标签，信息完整（姓名/电话/地址一个不少）', () => {
@@ -620,7 +622,7 @@ describe('F20 收货人信息分带标签的行 + token 安全换行（issue #10
     expect(cell).toContainElement(addressLine)
   })
 
-  it('token 安全：姓名/电话值 `whitespace-nowrap`，地址 `break-words`，整个格不参与任意断词', () => {
+  it('token 安全：姓名可安全换行（不再 nowrap）、电话 `whitespace-nowrap`、地址 `break-words`', () => {
     const order = {
       ...mockOrder,
       customerName: '验收-1225-B-425334',
@@ -637,7 +639,14 @@ describe('F20 收货人信息分带标签的行 + token 安全换行（issue #10
       />,
     )
     const valueOf = (line: HTMLElement) => line.querySelectorAll('span')[line.querySelectorAll('span').length - 1]
-    expect(valueOf(screen.getByTestId('order-customer-name-order-001')).className).toContain('whitespace-nowrap')
+    const nameValue = valueOf(screen.getByTestId('order-customer-name-order-001'))
+    // 姓名允许安全换行（不再锁 nowrap —— 长姓名会压叠相邻列 / 撑出页面）
+    expect(nameValue.className).toContain('whitespace-normal')
+    expect(nameValue.className).toContain('break-words')
+    expect(nameValue.className).toContain('min-w-0')
+    expect(nameValue.className).not.toContain('whitespace-nowrap')
+    expect(nameValue.className).not.toContain('break-all')
+    // 电话仍不允许折断 token；地址中文自然换行
     expect(valueOf(screen.getByTestId('order-customer-phone-order-001')).className).toContain('whitespace-nowrap')
     expect(valueOf(screen.getByTestId('order-customer-phone-order-001')).className).toContain('tabular-nums')
     expect(valueOf(screen.getByTestId('order-customer-address-order-001')).className).toContain('break-words')
@@ -646,5 +655,46 @@ describe('F20 收货人信息分带标签的行 + token 安全换行（issue #10
     const cell = screen.getByTestId('order-customer-order-001')
     expect(cell.querySelector('.break-all')).toBeNull()
     expect(cell.firstElementChild?.className).not.toContain('break-words')
+  })
+
+  it('真实长姓名：允许换行并被约束在 min-w-0 链内；其他列仍在（验收复核回归）', () => {
+    const LONG_NAME = '欧阳娜娜-窗帘定制旗舰店-超长客户名称-ACME-20261226-验收样本'
+    const order = {
+      ...mockOrder,
+      customerName: LONG_NAME,
+      customerPhone: '13976462327',
+      customerAddress: '浙江省杭州市西湖区文三路 100 号 3 幢 2 单元 1801 室（超长收货地址验收样本）',
+    }
+    const { container } = render(
+      <OrderTable
+        orders={[order as unknown as Order]}
+        loading={false}
+        onView={vi.fn()}
+        onRemark={vi.fn()}
+        onShip={vi.fn()}
+      />,
+    )
+    const cell = screen.getByTestId('order-customer-order-001')
+    const nameLine = screen.getByTestId('order-customer-name-order-001')
+    const valueOf = (line: HTMLElement) => line.querySelectorAll('span')[line.querySelectorAll('span').length - 1]
+    const nameValue = valueOf(nameLine)
+
+    // 长姓名不锁 nowrap、走 token 安全换行；全部信息仍在（不截断）
+    expect(nameValue.className).not.toContain('whitespace-nowrap')
+    expect(nameValue.className).toContain('break-words')
+    expect(nameValue.className).toContain('min-w-0')
+    expect(nameLine).toHaveTextContent(LONG_NAME)
+    // min-w-0 链：单元格内层 / 姓名行 / 值 span
+    expect(cell.firstElementChild?.className).toContain('min-w-0')
+    expect(cell.firstElementChild?.className).toContain('whitespace-normal')
+    expect(nameLine.className).toContain('min-w-0')
+    // 表格根是宽表横向滚动容器（受 min-w-0 约束，不撑页面）
+    const scroller = container.querySelector('[data-testid="orders-table-scroll"]') as HTMLElement
+    expect(scroller.className).toContain('min-w-0')
+    expect(scroller.className).toContain('overflow-x-auto')
+    // 长姓名不会把其他列挤掉 / 渲染丢：加急 / 打印 / 操作列仍在
+    expect(screen.getByTestId('order-urgent-order-001')).toBeInTheDocument()
+    expect(screen.getByTestId('order-printed-order-001')).toBeInTheDocument()
+    expect(screen.getByTestId('order-actions-order-001')).toBeInTheDocument()
   })
 })

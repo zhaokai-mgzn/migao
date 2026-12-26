@@ -16,10 +16,13 @@
  *   `text-red-500` / `text-amber-600`；装饰图标 / 禁用态按语境豁免
  *   （豁免台账必须仍活着，僵尸条目即红）；判别力自证（内存注入 + 注释负控）；
  *   `RowActionLink` 的 danger tone 必须是 AA 档 `text-red-600 hover:text-red-700`（比例现算 ≥4.5:1）。
- * - **F20**：收货人信息必须拆成「姓名 / 电话 / 地址」三个带标签的独立行；姓名 + 电话
- *   `whitespace-nowrap`（token 不被折断）、地址 `break-words`；旧单串拼接形态不得回流。
+ * - **F20**：收货人信息必须拆成「姓名 / 电话 / 地址」三个带标签的独立行；姓名允许安全换行
+ *   （`whitespace-normal break-words`，**不得**锁 `whitespace-nowrap` —— 长姓名会压叠相邻列 / 撑出页面）、
+ *   电话 `whitespace-nowrap`、地址 `break-words`；旧单串拼接 / 姓名 nowrap 形态不得回流；
+ *   页面根 / 表格卡片 / `orders-table-scroll` 必须有 `min-w-0`（宽表只在表格内部横向滚动）。
  * - **F14**：作废订单走 `tone="danger"`；行内动作接 ≥40px 命中区变体；主行动也有命中区；
- *   动作之间有装饰分隔符。
+ *   动作之间有装饰分隔符；操作列是 #10593 的纵向 `flex-col gap-1` —— 命中区按**纵向**布局校验
+ *   （不再用横向相邻模型）；行密度无法在 jsdom 量化 ⇒ 登记为观察项（不宣称无回退）。
  * - **F25 / F5**：状态 tab 只含生命周期状态；含加工是独立开关；叠加筛选必须有可见 chip +
  *   计数 + 清除，旧的隐藏态 `extraStatusFilter` 不得回流。
  */
@@ -135,8 +138,8 @@ const CUSTOMER_ANCHORS = [
   'data-testid={`order-customer-name-${order.id}`}',
   'data-testid={`order-customer-phone-${order.id}`}',
   'data-testid={`order-customer-address-${order.id}`}',
-  // token 安全：姓名 / 电话不参与任意断词；地址在自然边界换行
-  `<span className="min-w-0 whitespace-nowrap text-neutral-800">{order.customerName || '—'}</span>`,
+  // 姓名允许安全换行（不再 nowrap）；电话保持 nowrap；地址在自然边界换行
+  `<span className="min-w-0 whitespace-normal break-words text-neutral-800">{order.customerName || '—'}</span>`,
   `<span className="min-w-0 whitespace-nowrap tabular-nums text-neutral-800">{order.customerPhone || '—'}</span>`,
   `<span className="min-w-0 whitespace-normal break-words text-neutral-800">{order.customerAddress || '—'}</span>`,
 ]
@@ -150,15 +153,15 @@ export function customerCellProblems(source: string): string[] {
   }
   // 旧形态：一个字符串里塞三段（`姓名：{order.customerName} 电话：… 地址：…`）
   if (/姓名：\{order\.customerName/.test(code)) problems.push('收货人信息仍是单串拼接（姓名：… 电话：… 地址：…）')
-  // 姓名 / 电话行不得再用 break-words / break-all 参与任意断词
-  if (/order\.customerName[^<]*<\/(?:span|div)>/.test(code) && /whitespace-nowrap[^<]*\{order\.customerName/.test(code) === false) {
-    problems.push('姓名未锁定 token 安全换行')
+  // 姓名不得锁成 nowrap（验收复核：长姓名把相邻列压叠 / 撑出整页）；电话锁 nowrap 由锚点保证
+  if (/whitespace-nowrap[^<]*\{order\.customerName/.test(code)) {
+    problems.push('姓名被锁成不换行（长姓名会压叠相邻列 / 撑出页面）')
   }
   return problems
 }
 
 describe('F20 类级守卫：收货人信息分带标签的行 + token 安全换行', () => {
-  it('现取零问题：三个字段各自成行、带标签、数据完整，电话/姓名不被 token 中间折断', () => {
+  it('现取零问题：三个字段各自成行、带标签、数据完整；姓名可安全换行、电话不被折断', () => {
     expect(customerCellProblems(read(TABLE))).toEqual([])
   })
 
@@ -170,8 +173,63 @@ describe('F20 类级守卫：收货人信息分带标签的行 + token 安全换
     )
     expect(mutated).not.toBe(table)
     expect(customerCellProblems(mutated)).not.toEqual([])
+    // 姓名锁回 nowrap（验收复核的真实缺陷形态）⇒ 判红
+    const nameNowrap = table.replace(
+      "<span className=\"min-w-0 whitespace-normal break-words text-neutral-800\">{order.customerName || '—'}</span>",
+      "<span className=\"min-w-0 whitespace-nowrap text-neutral-800\">{order.customerName || '—'}</span>",
+    )
+    expect(nameNowrap).not.toBe(table)
+    expect(customerCellProblems(nameNowrap)).toContain('姓名被锁成不换行（长姓名会压叠相邻列 / 撑出页面）')
     // 负控：只在注释里写旧形态不判红（表体本身仍完整）
     expect(customerCellProblems(`// 改前：姓名：{order.customerName || '-'} 电话：{order.customerPhone || '-'}\n${table}`)).toEqual([])
+  })
+})
+
+// ============================ F20 页面级横向溢出约束 ============================
+
+/**
+ * issue #10565 F20 追补：长姓名曾把整页撑宽（1440 视口 1599 / 390 视口 1193）。
+ * 页面根 / 表格卡片 / 表格滚动容器都必须有 `min-w-0`；宽表只在 `orders-table-scroll` 内横向滚动，
+ * **不得**靠给页面加 `overflow-hidden` 把溢出裁掉。纯函数，注入自证。
+ */
+export function longNameOverflowProblems(pageSource: string, tableSource: string): string[] {
+  const page = stripComments(pageSource)
+  const table = stripComments(tableSource)
+  const problems: string[] = []
+  if (!page.includes('className="min-w-0 space-y-4 p-6"')) problems.push('订单页根缺 min-w-0（长内容会撑出页面）')
+  if (!page.includes('className="flex min-w-0 flex-col bg-white rounded-lg border border-neutral-200 shadow-card"')) {
+    problems.push('表格卡片缺 min-w-0')
+  }
+  if (!table.includes('data-testid="orders-table-scroll" className="min-w-0 overflow-x-auto"')) {
+    problems.push('表格滚动容器缺 min-w-0 overflow-x-auto（宽表必须在内部滚动、不撑页面）')
+  }
+  if (!table.includes('min-w-0 whitespace-normal break-words text-neutral-800">{order.customerName')) {
+    problems.push('姓名仍是 nowrap / 缺 token 安全换行（长姓名会压叠相邻列）')
+  }
+  if (/className="[^"]*min-w-0[^"]*"[^>]*overflow-hidden/.test(page)) problems.push('页面靠 overflow-hidden 裁剪溢出（不是不溢出）')
+  return problems
+}
+
+describe('F20 类级守卫：长姓名不撑出页面（页面根 / 卡片 / 滚动容器 min-w-0）', () => {
+  it('现取零问题', () => {
+    expect(longNameOverflowProblems(read(PAGE), read(TABLE))).toEqual([])
+  })
+
+  it('判别力自证：删页面根 min-w-0 / 删滚动容器 min-w-0 / 姓名锁回 nowrap ⇒ 各自判红', () => {
+    const page = read(PAGE)
+    const table = read(TABLE)
+    expect(
+      longNameOverflowProblems(page.replace('className="min-w-0 space-y-4 p-6"', 'className="space-y-4 p-6"'), table),
+    ).toContain('订单页根缺 min-w-0（长内容会撑出页面）')
+    expect(
+      longNameOverflowProblems(page, table.replace('className="min-w-0 overflow-x-auto"', 'className="overflow-x-auto"')),
+    ).toContain('表格滚动容器缺 min-w-0 overflow-x-auto（宽表必须在内部滚动、不撑页面）')
+    const nameNowrap = table.replace(
+      "<span className=\"min-w-0 whitespace-normal break-words text-neutral-800\">{order.customerName || '—'}</span>",
+      "<span className=\"min-w-0 whitespace-nowrap text-neutral-800\">{order.customerName || '—'}</span>",
+    )
+    expect(nameNowrap).not.toBe(table)
+    expect(longNameOverflowProblems(page, nameNowrap)).toContain('姓名仍是 nowrap / 缺 token 安全换行（长姓名会压叠相邻列）')
   })
 })
 
@@ -182,32 +240,38 @@ const ROW_ACTION_ANCHORS: { file: string; needle: string; why: string }[] = [
   { file: TABLE, needle: 'hitArea="comfortable"', why: '行内动作未接 ≥40px 命中区变体' },
   { file: TABLE, needle: 'data-testid="order-actions-separator"', why: '动作间缺装饰分隔符' },
   { file: TABLE, needle: 'className="px-2 min-h-10"', why: '主行动命中区不足 40px' },
-  { file: ROW_ACTION, needle: "comfortable: 'inline-flex min-h-10 items-center px-0.5 -mx-0.5'", why: 'RowActionLink 缺 ≥40px 命中区 + 左右热区（且热区须 ≤ #10589 gap-1 的一半）' },
+  { file: ROW_ACTION, needle: "comfortable: 'inline-flex min-h-10 items-center px-0.5 -mx-0.5'", why: 'RowActionLink 缺 ≥40px 命中区 + 左右 2px 侧区（#10593 纵向布局下保持既有取舍）' },
   { file: ROW_ACTION, needle: 'hitArea?:', why: 'RowActionLink 未暴露 hitArea 变体 prop' },
   { file: ROW_ACTION, needle: "danger: 'text-red-600 hover:text-red-700'", why: 'danger tone 未达 AA（应为 red-600/700）' },
 ]
 
 /**
- * issue #10589 × #10565：操作列 gap 由 `gap-3`（12px）收紧到 `gap-1`（4px）后，
- * RowActionLink comfortable 的左右热区（`px-*`）必须 ≤ gap/2，否则相邻动作的可点区重叠
- * （后一个按钮盖住前一个，点「备注」可能落到「作废订单」）。纯函数，便于注入自证。
+ * issue #10593 × #10565：操作列已改为纵向（`flex flex-col gap-1`）—— 旧的「左右热区 ≤ 横向 gap/2」
+ * 模型失配（纵向堆叠时相邻动作不共享水平边）。现在钉的是纵向布局真正成立的三件事：
+ *   ① 容器是纵向 `flex-col` + `gap-1`；
+ *   ② `comfortable` 保留 40px 高命中区（`min-h-10`）与左右各 2px 侧区（`px-0.5 -mx-0.5`，既有产品取舍不变）；
+ *   ③ 命中区不带纵向 margin/padding（`-my-*` / `py-*`），否则纵向相邻动作的可点区会重叠。
+ * ⚠️ 观察项（无法量化）：纵向操作列每行最多 6 个动作 ⇒ 整行行高可能上升；jsdom 没有布局引擎，
+ * 本判据**不判行密度、不宣称「行密度无回退」**（真机 / Playwright 验收复核，登记在 PR body）。
  */
-export function hitAreaFitsGap(tableSource: string, rowActionSource: string): { gapPx: number; sidePx: number; fits: boolean } | null {
+export function verticalActionsLayoutProblems(tableSource: string, rowActionSource: string): string[] {
+  const problems: string[] = []
   const containerLine = tableSource
     .split('\n')
     .find((l) => l.includes('data-testid={`order-actions-${order.id}`}'))
-  if (!containerLine) return null
-  const gap = /gap-(\d+(?:\.\d+)?)/.exec(containerLine)?.[1]
+  if (!containerLine) return ['找不到操作列容器（data-testid=order-actions-*）']
+  if (!/className="[^"]*\bflex-col\b[^"]*"/.test(containerLine)) problems.push('操作列不是纵向 flex-col（#10593）')
+  if (!/className="[^"]*\bgap-1\b[^"]*"/.test(containerLine)) problems.push('操作列间距不是 gap-1（#10587）')
   const hitLine = rowActionSource
     .split('\n')
-    .find((l) => /comfortable:\s*'inline-flex min-h-10/.test(l))
-  if (!gap || !hitLine) return null
-  const side = /['\s]px-(\d+(?:\.\d+)?)/.exec(hitLine)?.[1]
-  if (!side) return null
-  // Tailwind 间距刻度：1 = 0.25rem = 4px
-  const gapPx = Number(gap) * 4
-  const sidePx = Number(side) * 4
-  return { gapPx, sidePx, fits: sidePx * 2 <= gapPx }
+    .find((l) => /comfortable:\s*'inline-flex/.test(l))
+  if (!hitLine) return [...problems, '找不到 RowActionLink comfortable 行']
+  const classString = /comfortable:\s*'([^']+)'/.exec(hitLine)?.[1] ?? ''
+  if (!classString.includes('min-h-10')) problems.push('命中区高度不足 40px（应为 min-h-10）')
+  if (!classString.includes('px-0.5')) problems.push('左右侧区不是 2px（px-0.5，既有取舍）')
+  if (!classString.includes('-mx-0.5')) problems.push('左右侧区未用 -mx-0.5 抵回布局宽度')
+  if (/(?:^|\s)-?[mp]y-\d/.test(classString)) problems.push('命中区带纵向 margin/padding（纵向相邻动作的可点区会重叠）')
+  return problems
 }
 
 describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区', () => {
@@ -218,15 +282,26 @@ describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区',
     expect(problems).toEqual([])
   })
 
-  it('命中区不与操作列 gap-1 重叠（#10589 × #10565）：左右热区 ≤ gap/2', () => {
-    // 精确结果（强断言，不写 `.not.toBeNull()` 那类弱断言）：
-    // 操作列 gap-1 = 4px；RowActionLink comfortable 左右热区 px-0.5 = 2px/侧 ⇒ 2×2 ≤ 4
-    expect(hitAreaFitsGap(read(TABLE), read(ROW_ACTION))).toEqual({ gapPx: 4, sidePx: 2, fits: true })
-    // 判别力自证：把热区注回放大前的 6px（旧值）⇒ 同一算式给出精确的「不贴合」结果
+  it('操作列纵向布局 + 40px 命中区 + 2px 侧区（#10593 × #10565）', () => {
+    expect(verticalActionsLayoutProblems(read(TABLE), read(ROW_ACTION))).toEqual([])
+    const table = read(TABLE)
     const rowAction = read(ROW_ACTION)
-    const mutated = rowAction.replace('px-0.5 -mx-0.5', 'px-1.5 -mx-1.5')
-    expect(mutated).not.toBe(rowAction)
-    expect(hitAreaFitsGap(read(TABLE), mutated)).toEqual({ gapPx: 4, sidePx: 6, fits: false })
+    const comfortable = "comfortable: 'inline-flex min-h-10 items-center px-0.5 -mx-0.5'"
+    // 判别力自证 ①：容器改回横向 ⇒ 判红（旧横向模型失配的正是这个）
+    const horizontal = table.replace(
+      'className="flex flex-col items-start gap-1 whitespace-nowrap"',
+      'className="flex items-center gap-1 whitespace-nowrap"',
+    )
+    expect(horizontal).not.toBe(table)
+    expect(verticalActionsLayoutProblems(horizontal, rowAction)).toContain('操作列不是纵向 flex-col（#10593）')
+    // 判别力自证 ②：40px 命中区降到 min-h-8 ⇒ 判红
+    const shorter = rowAction.replace(comfortable, "comfortable: 'inline-flex min-h-8 items-center px-0.5 -mx-0.5'")
+    expect(shorter).not.toBe(rowAction)
+    expect(verticalActionsLayoutProblems(table, shorter)).toContain('命中区高度不足 40px（应为 min-h-10）')
+    // 判别力自证 ③：加纵向负 margin ⇒ 判红（纵向相邻可点区重叠）
+    const negativeY = rowAction.replace(comfortable, "comfortable: 'inline-flex min-h-10 -my-2 items-center px-0.5 -mx-0.5'")
+    expect(negativeY).not.toBe(rowAction)
+    expect(verticalActionsLayoutProblems(table, negativeY)).toContain('命中区带纵向 margin/padding（纵向相邻动作的可点区会重叠）')
   })
 
   it('判别力自证：作废 tone 改回 primary / 命中区降到 h-8 ⇒ 各自判红', () => {
@@ -245,7 +320,7 @@ describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区',
     expect(mutatedPrimitive).not.toBe(rowAction)
     expect(
       ROW_ACTION_ANCHORS.filter((a) => a.file === ROW_ACTION && !mutatedPrimitive.includes(a.needle)).map((a) => a.why),
-    ).toContain('RowActionLink 缺 ≥40px 命中区 + 左右热区（且热区须 ≤ #10589 gap-1 的一半）')
+    ).toContain('RowActionLink 缺 ≥40px 命中区 + 左右 2px 侧区（#10593 纵向布局下保持既有取舍）')
 
     // issue #10565 F9 收尾：danger 改回低对比 red-500 ⇒ F14 锚点 + F9 扫描都判红
     const mutatedDanger = rowAction.replace(
