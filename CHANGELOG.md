@@ -1,5 +1,16 @@
 # 变更日志
 
+### 壳层与共享原语补齐可访问性：订单子路由面包屑、表单关联、登录错误公告、帮助入口、弹窗/命令面板焦点（2026-12-26，issue #10564）
+
+- 订单面包屑（F6）：`/orders/new` → 新增订单、`/orders/[id]/edit` → 修改订单、`/orders/[id]` → 订单详情，前两级仍为「订单/商品 / 销售订单」；PageHeader 仍为 sr-only，不恢复可见页面标题。
+- 共享表单原语（F8）：`Input` / `Select` 用 `useId` 生成稳定 id，label 经 `htmlFor` 绑定控件，错误经 `aria-invalid` / `aria-describedby` 关联（调用方传入的 id / aria-describedby 保留并合并）；必填星号标为装饰（`aria-hidden`）；`Input` placeholder 改 `neutral-600`。
+- 登录页（F21）：服务端登录错误用 `role="alert"` 公告，验证码发送失败同样 `role="alert"` 并聚焦；字段错误关联 `aria-invalid` / `aria-describedby`；提交失败后焦点移到首个无效字段（服务端错误则移到错误横幅）。
+- 壳层帮助入口（F23）：右上角用户菜单与 ⌘K 命令面板各加「使用帮助」，打开既有「生意管家」助手（不新建帮助页/路由，不改 RBAC 菜单数据）。
+- 弹窗与命令面板（F26）：共用 `useFocusTrap`（打开初始焦点、Tab 焦点陷阱、关闭后焦点返回触发元素）；`Modal` 关闭按钮 `aria-label="关闭"`、X 图标 `aria-hidden`、遮罩改 button、有标题时 `aria-labelledby`；命令面板键位处理提到对话框层（焦点在结果项也生效）、遮罩改 button、输入框 combobox + 结果 listbox + `aria-activedescendant`、无结果 `role="status"`、输入框/结果项补 focus-visible 焦点环。
+- 对比度（F9 所属文件）：登录页、Header 面包屑 / 用户菜单、CommandPalette、Input placeholder 的浅色面信息性文字改用 ≥ `neutral-600`（实际底色上 ≥4.5:1；登录页渐变背景上的副标题/页脚与 neutral-100 上的 tab 文字用 `neutral-700`，red-50 底上的错误横幅用 `red-700`）；未改 `tailwind.config.ts` 的 token 基线值。
+- F24 核实（no-op）：侧边栏组标题（32px + 组图标 + chevron + 计数 + `aria-expanded`）与直达一级项（36px + 无 chevron + `aria-current`）本已有区分；菜单组名 / 顶级项数量是 RBAC 单源，未重命名、未减少，`Sidebar.tsx` 未改。
+- 判据：`frontend/admin-web/tests/unit/components/Header.test.tsx`、`Input.test.tsx`、`Select.test.tsx`、`Modal.test.tsx`、`CommandPalette.test.tsx`、`Sidebar.test.tsx`、`frontend/admin-web/tests/unit/pages/login.test.tsx`、`frontend/admin-web/tests/unit/light-surface-contrast-guard.test.tsx`（类级对比度守卫）、`frontend/admin-web/tests/unit/shell-a11y-contract-guard.test.ts`（类级 a11y 契约守卫）。
+
 ### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）
 
 - 打印设置 → 打印字段的标签由「加工单 / 面料单」拆为「加工单」「面料单」两个独立标签：各自勾选、各自保存、互不影响。
