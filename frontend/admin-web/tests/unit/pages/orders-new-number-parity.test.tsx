@@ -375,20 +375,19 @@ describe('#5210 区块 1：窗宽 / 窗高 / 用料米数 / 单价 (¥/米)', { 
     expect(mockCreateOrder.mock.calls[0][0].items[0].unitPrice).toBe(0.5)
   })
 
-  it('⑤ 人工加接高（区块 1 展开区）：逐键留在框里 ⇒ 读到的值 = 0.5（超上限就地报错，不静默截断）；0.05 原样进试算', async () => {
+  it('⑤ 人工加接高（区块 1 展开区）：逐键留在框里 ⇒ 0.5 照常发给试算（自定义高度无上限）；0.05 原样进试算', async () => {
     await setupCurtain()
     openCraftParams()
     const join = (await screen.findByTestId('craft-plan-join-height-input')) as HTMLInputElement
     expect(typeZeroDotFive(join)).toEqual(['0', '0.', '0.5'])
 
-    // 0.5 > 上限 0.1 ⇒ 页面**就地报错**且按 0.5 判定（不是被静默截成 0.1）
-    expect(await screen.findByTestId('craft-plan-join-error')).toHaveTextContent('0.5')
+    // 接高无 0.1 上限 ⇒ 不报错、原样发出
+    expect(screen.queryByTestId('craft-plan-join-error')).toBeNull()
     const before = craftCalcCalls().length
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '5' } })
     await waitFor(() => expect(craftCalcCalls().length).toBeGreaterThan(before))
-    expect(craftCalcCalls().at(-1)).not.toHaveProperty('join_height_m')
+    expect(craftCalcCalls().at(-1)).toMatchObject({ join_height_m: 0.5 })
 
-    // 上限内的值 ⇒ 原样发给试算
     fireEvent.change(join, { target: { value: '0.05' } })
     await waitFor(() => expect(craftCalcCalls().at(-1)).toMatchObject({ join_height_m: 0.05 }))
   })

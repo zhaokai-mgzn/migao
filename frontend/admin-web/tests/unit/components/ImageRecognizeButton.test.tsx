@@ -583,4 +583,21 @@ describe('解读模式（issue #6367 包 P3）', () => {
       slot.remove()
     }
   })
+
+  it('可用性（#10563）：生成是 secondary；草稿摘要与补充说明占位文字用 neutral-600', async () => {
+    pickForInterpret()
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    expect(generate.className).toContain('bg-white')
+    expect(generate.className).toContain('border-neutral-300')
+    expect(generate.className).not.toContain('bg-primary-600')
+
+    const hint = screen.getByTestId('image-recognize-hint') as HTMLInputElement
+    expect(hint.className).toContain('placeholder:text-neutral-600')
+    expect(hint.className).not.toContain('placeholder:text-neutral-400')
+
+    await waitFor(() => expect(generate.disabled).toBe(false))
+    const summary = screen.getByTestId('image-recognize-draft-summary')
+    expect(summary.className).toContain('text-neutral-600')
+    expect(summary.className).not.toContain('text-neutral-500')
+  })
 })

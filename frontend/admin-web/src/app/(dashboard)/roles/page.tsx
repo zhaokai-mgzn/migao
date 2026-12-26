@@ -1,4 +1,5 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { equivalentCodes } from '@/lib/permission-codes'
 import { useState, useEffect, useCallback, useMemo } from 'react'
@@ -7,7 +8,7 @@ import { toast } from 'sonner'
 import { toastRequestError } from '@/lib/api-error'
 import { roleApi, permissionApi, workerPageCatalogApi } from '@/lib/api'
 import request from '@/lib/request'
-import { Button, Input, Modal, Badge, PageHeader, PageCard } from '@/components/ui'
+import { Button, Input, Modal, Badge, PageHeader, PageCard, Pagination } from '@/components/ui'
 import type { Role, Permission, WorkerPageCatalogResponse } from '@/types'
 import DateTimeCell from '@/components/common/DateTimeCell'
 import { formatMobileTitles, mobileTitlesByCodeFromTree } from '@/lib/mobile-surface-label'
@@ -28,6 +29,8 @@ const DESCRIPTION_TOGGLE_MIN_CHARS = 60
 export default function RolesPage() {
   // 岗位列表
   const [roles, setRoles] = useState<Role[]>([])
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: listPage, setPage: setListPage, pageItems: pagedRoles, total: rolesTotal, pageSize } = useClientListPage(roles)
   const [loading, setLoading] = useState(false)
   /**
    * 岗位清单**读失败**的显式状态（issue #6663）。
@@ -451,7 +454,7 @@ export default function RolesPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="space-y-4 p-6">
       {/* 页面标题 */}
       <PageHeader
         className="shrink-0"
@@ -466,7 +469,7 @@ export default function RolesPage() {
       />
 
       {/* 岗位列表 - 卡片 */}
-      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard padded={false} className="flex flex-col overflow-hidden">
       {loadError ? (
         /* 🔴 失败态 ≠ 空态（issue #6663）：说清「不是没有岗位，是读不到」+ 给重试出口。
            范式：`src/app/(dashboard)/dashboard/page.tsx` 的 `dashboard-load-failed`。 */
@@ -496,9 +499,9 @@ export default function RolesPage() {
           暂无岗位，点击上方按钮新增
         </div>
       ) : (
-        <div data-testid="roles-grid-scroll" className="min-h-0 flex-1 overflow-auto p-3">
+        <div data-testid="roles-grid-scroll" className="overflow-x-auto p-3">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {roles.map(role => (
+          {pagedRoles.map(role => (
             <div
               key={role.id}
               data-testid={`role-card-${role.code}`}
@@ -598,6 +601,14 @@ export default function RolesPage() {
           ))}
         </div>
         </div>
+      )}
+      {rolesTotal > 0 && (
+        <Pagination
+          current={listPage}
+          pageSize={pageSize}
+          total={rolesTotal}
+          onChange={setListPage}
+        />
       )}
       </PageCard>
 

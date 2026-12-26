@@ -1,4 +1,4 @@
-// case_ids: OR-055, OR-079, OR-080, OR-082
+// case_ids: OR-055, OR-079, OR-080, OR-082, OR-083, OR-084, OR-085
 
 package com.migao.admin.service;
 
@@ -224,6 +224,32 @@ class OrderContentEditTest {
     }
 
     @Test
+    @DisplayName("⑤ 已被活跃加工单快照引用的旧行不允许删除：422 且不写任何数据")
+    void removingOrderItemReferencedByActiveProcessingOrderIsRejected() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        ProcessingOrder active = ProcessingOrder.builder()
+                .id("po-1")
+                .processingOrderNo("JG-20261001-0001")
+                .status("generated")
+                .itemsSnapshot(List.of(Map.of("itemId", "item-old")))
+                .build();
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(active);
+        // 旧客户端不带 id ⇒ 等价于把旧行整体替换掉；旧行被加工单引用，必须拦下。
+        OrderContentUpdateRequest req = request("3", "50", "150");
+
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, req, orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已被加工单")
+                .hasMessageContaining("item-old");
+        verify(orderMapper, never()).update(isNull(), any());
+        verify(orderItemMapper, never()).insert(any(OrderItem.class));
+        verify(orderItemMapper, never()).updateById(any(OrderItem.class));
+        verify(orderItemMapper, never()).delete(any());
+    }
+
+    @Test
     @DisplayName("① 待付款（pending）⇒ 放行：收货信息与三金额都改成新值")
     void pendingOrderIsEditable() {
         givenSkuStock("999");
@@ -250,6 +276,80 @@ class OrderContentEditTest {
                 .anySatisfy(v -> assertThat(v).isEqualByComparingTo("150"));
         // 且**绝不**回退到整实体回写（那会把内存里读到的旧 status 一并写回、静默回滚并发状态变更）
         verify(orderMapper, never()).updateById(any(Order.class));
+    }
+
+    @Test
+    @DisplayName("#10465 已确认收款（paidAt 非空）后改单：收款方式不同值 ⇒ 422 且零写入")
+    void paidOrderPaymentMethodIsLocked() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        order.setPaidAt(java.time.OffsetDateTime.parse("2026-12-24T10:00:00+08:00"));
+        order.setPaymentMethod("wechat");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest req = request("3", "50", "150");
+        req.setPaymentMethod("alipay");
+
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(
+                ORDER_ID, req, orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已确认收款，收款方式已锁定");
+        verify(orderMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("#10465 已确认收款后改单：收款方式原样回传（未改）不拦，其它内容照常可改")
+    void paidOrderUnchangedPaymentMethodStillEdits() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        order.setPaidAt(java.time.OffsetDateTime.parse("2026-12-24T10:00:00+08:00"));
+        order.setPaymentMethod("bank_transfer");
+        order.setPaymentMethodRemark("郑州银行");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest req = request("3", "50", "150");
+        req.setPaymentMethod("bank_transfer");
+        req.setPaymentMethodRemark(" 郑州银行 ");
+        when(orderMapper.update(isNull(), any())).thenReturn(1);
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, req, orderService.sharedParts());
+
+        verify(orderMapper).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("⑤ 提交带 id 的明细原地更新：保留原 order_items.id，不重建该行")
+    void editPreservesSubmittedOrderItemId() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest req = request("3", "50", "150");
+        req.getItems().get(0).setId("item-old");
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, req, orderService.sharedParts());
+
+        ArgumentCaptor<OrderItem> captured = ArgumentCaptor.forClass(OrderItem.class);
+        verify(orderItemMapper).updateById(captured.capture());
+        assertThat(captured.getValue().getId()).isEqualTo("item-old");
+        assertThat(captured.getValue().getQuantity()).isEqualByComparingTo("3");
+        verify(orderItemMapper, never()).insert(any(OrderItem.class));
+        verify(orderItemMapper, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("⑤ 提交不属于该订单的明细 id ⇒ 422，且不写订单/明细")
+    void unknownSubmittedOrderItemIdIsRejected() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest req = request("3", "50", "150");
+        req.getItems().get(0).setId("item-other-order");
+
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, req, orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不属于该订单");
+        verify(orderMapper, never()).update(isNull(), any());
+        verify(orderItemMapper, never()).insert(any(OrderItem.class));
+        verify(orderItemMapper, never()).updateById(any(OrderItem.class));
+        verify(orderItemMapper, never()).delete(any());
     }
 
     // ──────────────────────────── 判据 ③：金额服务端重算 ────────────────────────────
@@ -369,7 +469,7 @@ class OrderContentEditTest {
         assertThat(detail).isNotNull();
         verify(processingOrderMapper, never()).markStatusIfFrom(any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any());
-        verify(stockBatchConsumptionService, never()).reverse(
+        verify(stockBatchConsumptionService, never()).reverseForTermination(
                 eq(TENANT), eq("JG-20261001-0001"), eq("ORD-20261001-0001"), anyString());
     }
 
@@ -388,6 +488,23 @@ class OrderContentEditTest {
                 .hasMessageContaining("JG-20261001-0001");
         verify(orderMapper, never()).updateById(any(Order.class));
         verify(orderMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("issue #10463 已有材料裁剪的订单不可再改内容（裁剪后材料不可回库）")
+    void materialConsumedOrderContentEditIsRejected() {
+        order.setStatus("confirmed");
+        oldItem.setMaterialConsumedAt(java.time.OffsetDateTime.now());
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(null);
+        givenOrderItems(oldItem);
+
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(
+                ORDER_ID, request("3", "50", "150"), orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已有材料裁剪");
+        verify(orderMapper, never()).update(any(), any());
+        verify(orderItemMapper, never()).delete(any());
     }
 
     @Test
@@ -413,11 +530,11 @@ class OrderContentEditTest {
         // 保存订单内容本身不再作废加工单：操作员改单后再确认是否截停。
         verify(processingOrderMapper, never()).markStatusIfFrom(any(), any(), eq("generated"), eq("cancelled"),
                 any(), any(), any(), any(), any(), any(), any(), any());
-        verify(stockBatchConsumptionService, never()).reverse(
+        verify(stockBatchConsumptionService, never()).reverseForTermination(
                 eq(TENANT), eq("JG-20261001-0001"), eq("ORD-20261001-0001"), anyString());
-        // 已确认订单已扣过库存/销量 ⇒ 先回补旧明细、再按新明细重扣
-        verify(productMapper).decreaseSales(eq("prod-1"), any(), any());
-        verify(productMapper).increaseSales(eq("prod-1"), any(), any());
+        // issue #10463：销量只在发货确认，不在改单时增减；库存占用由标记控制
+        verify(productMapper, never()).decreaseSales(eq("prod-1"), any(), any());
+        verify(productMapper, never()).increaseSales(eq("prod-1"), any(), any());
     }
 
     @Test
@@ -749,7 +866,7 @@ class OrderContentEditTest {
         badDate.setRequiredDeliveryDate("2026/12/25");
         assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, badDate, orderService.sharedParts()))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("到货日格式不正确");
+                .hasMessageContaining("交付日期格式不正确");
 
         OrderContentUpdateRequest longRemark = request("3", "50", "150");
         longRemark.setRemark("长".repeat(2001));

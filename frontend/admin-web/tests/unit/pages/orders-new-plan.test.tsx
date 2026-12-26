@@ -1,4 +1,4 @@
-// case_ids: OR-036, OR-035, OR-040, OR-052
+// case_ids: OR-036, OR-035, OR-040, OR-052, OR-089
 // @vitest-environment jsdom
 /**
  * 新增订单页：**三项输入收敛 + 用料联动自动重算**（issue #5202 —— 母单 #5200 子单 C）。
@@ -766,7 +766,7 @@ describe('#5202 工艺推导展示（拼接 / 接高接宽 / 款式 R4）+ 人�
     expect(screen.queryByText('拼4次')).toBeNull()
   })
 
-  it('判据 5（红证）：接高超 0.1 米 ⇒ 就地报错且**不发该键**；0.1 米 ⇒ 才可加', async () => {
+  it('判据 5（红证）：接高是用户自定义高度、无 0.1 上限 ⇒ 0.15 米照常发出', async () => {
     // 契约订正 v1.1 ③：**接高只出现在「定高买宽」**（倒幅下幅长按米买、无上限）⇒ 本条用定高买宽。
     mockCraftCalcPreview.mockImplementation((params: Record<string, unknown>) =>
       Promise.resolve(
@@ -791,13 +791,11 @@ describe('#5202 工艺推导展示（拼接 / 接高接宽 / 款式 R4）+ 人�
     fireEvent.change(screen.getByTestId('craft-plan-join-height-input'), {
       target: { value: '0.15' },
     })
-    // 就地报错（fail-closed，**不静默截断成 0.1**）
-    expect(await screen.findByTestId('craft-plan-join-error')).toHaveTextContent('0.1')
+    expect(screen.queryByTestId('craft-plan-join-error')).toBeNull()
     const before = craftCalcCalls().length
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '5' } })
     await waitFor(() => expect(craftCalcCalls().length).toBeGreaterThan(before))
-    // 红证：把上限判断去掉 ⇒ 0.15 会被发出去 ⇒ 本断言红
-    expect(craftCalcCalls().at(-1)).not.toHaveProperty('join_height_m')
+    expect(craftCalcCalls().at(-1)).toMatchObject({ join_height_m: 0.15 })
 
     fireEvent.change(screen.getByTestId('craft-plan-join-height-input'), { target: { value: '0.1' } })
     await waitFor(() => expect(craftCalcCalls().at(-1)).toMatchObject({ join_height_m: 0.1 }))
@@ -1534,5 +1532,205 @@ describe('#5287 项级来源 + 引擎拒绝态（判据 2/3/4/5）', { timeout: 
     )
     // 旧值仍在（不装成 0 米），但**标明已失效**——改前形态：只显示 `用料 13.3 米`，无任何标记
     expect(screen.getByTestId('craft-plan-meters')).toHaveTextContent('13.3')
+  })
+})
+
+describe('接高布带（issue #10490）— 勾选加工项后自动改用最小可接高布带门幅', { timeout: 20000 }, () => {
+  const JOIN_PRODUCT = {
+    ...PRODUCT,
+    skus: [
+      { id: 'sku-28', colorId: 'c1', colorName: '米白', doorWidth: '2.8米', price: 100, stock: 10, skuCode: 'A-28' },
+      { id: 'sku-32', colorId: 'c1', colorName: '米白', doorWidth: '3.2米', price: 110, stock: 5, skuCode: 'A-32' },
+      { id: 'sku-34', colorId: 'c1', colorName: '米白', doorWidth: '3.4米', price: 120, stock: 5, skuCode: 'A-34' },
+    ],
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockGetProducts.mockResolvedValue({
+      data: { data: { items: [{ id: 'p1', name: '遮光窗帘', price: 100 }], total: 1 } },
+    })
+    mockGetProduct.mockResolvedValue({ data: { data: JOIN_PRODUCT } })
+    mockGetProcessingItems.mockResolvedValue({
+      data: {
+        data: {
+          items: [
+            {
+              id: 'pi-join-band',
+              name: '接高布带',
+              categoryId: 'pc1',
+              categoryName: '加工费',
+              unit: '片',
+              craftHint: null,
+              aiRecommended: false,
+              status: 'active',
+            },
+          ],
+        },
+      },
+    })
+    mockGetCraftCalcConfig.mockResolvedValue(CALC_CONFIG_OK)
+    mockAutoFeatures.mockResolvedValue({
+      data: { data: { auto_features: [], door_width: null, notices: [] } },
+    })
+  })
+
+  it('门幅 3.2 ⇒ 勾选接高布带 ⇒ 自动切到最小可接高布带门幅 2.8，并带 join_band_requested 算料', async () => {
+    mockDoorWidthPlan.mockImplementation((params: Record<string, unknown>) =>
+      Promise.resolve({
+        data: {
+          data: {
+            state: 'single_panel',
+            code: '',
+            effective_cutting_mode: '定高买宽',
+            door_width: params.join_band_requested === true ? 2.8 : 3.2,
+            panels: null,
+            splice: false,
+            join_band_strips: params.join_band_requested === true ? 1 : null,
+            join_band_pieces: params.join_band_requested === true ? 5 : null,
+            join_band_extra_m: params.join_band_requested === true ? 0.75 : null,
+            join_band_base_m: params.join_band_requested === true ? 13.35 : null,
+            verdict: 'optimal',
+            suggestion: null,
+            reason: '（替身）',
+          },
+        },
+      })
+    )
+    mockCraftCalcPreview.mockImplementation((params: Record<string, unknown>) => {
+      const res = calcResponse(params, {
+        fabric_meters: params.join_band_requested === true ? 14.1 : 13.3,
+        plan: {
+          ...planFor(params),
+          cutting_mode: '定高买宽',
+          join_height_m: null,
+          join_width_m: null,
+          door_width: params.join_band_requested === true ? 2.8 : 3.2,
+          ...(params.join_band_requested === true
+            ? {
+                join_band_strips: 1,
+                join_band_pieces: 5,
+                join_band_extra_m: 0.75,
+                join_band_base_m: 13.35,
+              }
+            : {}),
+        },
+      })
+      return Promise.resolve(res)
+    })
+
+    render(<NewOrderPage />)
+    await pickProduct()
+    fireEvent.click(await screen.findByRole('button', { name: '米白' }))
+    fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '1.5' } })
+    fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.8' } })
+
+    // 默认先取合适门幅 3.2（规则面自动补选）
+    await waitFor(() => expect(selectedSkuText()).toContain('3.2米'))
+    // 打开「② 加工项」步骤后勾选接高布带
+    fireEvent.click(
+      within(screen.getByTestId('wizard-step-2')).getByRole('button', { name: /加工项/ })
+    )
+    fireEvent.click(await screen.findByLabelText('接高布带'))
+    await waitFor(() =>
+      expect(mockDoorWidthPlan.mock.calls.at(-1)?.[0]).toMatchObject({ join_band_requested: true })
+    )
+    // 默认档不是“客服显式选过”，不得把 cutting_mode 带进门幅规则（#10519）
+    expect(mockDoorWidthPlan.mock.calls.at(-1)?.[0]).not.toHaveProperty('cutting_mode')
+    // 勾选接高布带 ⇒ 自动改用满足 H−D≤6cm 的最小候选门幅 2.8（见下方算料请求 fabric_width）
+    await waitFor(() =>
+      expect(craftCalcCalls().at(-1)).toMatchObject({
+        join_band_requested: true,
+        fabric_width: 2.8,
+      })
+    )
+    // 加工项数量 = 裁片数 5 片（不是总米数）
+    expect(await screen.findByText('5片')).toBeInTheDocument()
+    // 自定义加工费行自动带出：名称=接高布带、数量=布带另加米数 0.75、单位=米
+    await waitFor(() => expect(screen.getByTestId('manual-fee-name')).toHaveValue('接高布带'))
+    expect(screen.getByTestId('manual-fee-unit')).toHaveValue('米')
+    expect(screen.getByTestId('manual-fee-quantity')).toHaveValue('0.75')
+
+    // issue #10510：改接高布带加工费行数量 = 改额外用料；总用料按「基础 + 额外」重算且只读
+    fireEvent.change(screen.getByTestId('manual-fee-quantity'), { target: { value: '0.6' } })
+    fireEvent.click(screen.getByRole('button', { name: /^1\s*用料与规格/ }))
+    const totalInput = screen.getByLabelText('总用料') as HTMLInputElement
+    await waitFor(() => expect(totalInput.value).toBe('13.95'))
+    expect(totalInput.readOnly).toBe(true)
+    expect(
+      screen.getByTestId('extra-material-input-joinBand').querySelector('input')
+    ).toHaveValue('0.6')
+
+    // 清掉手改 ⇒ 恢复引擎自动值 0.75（总用料回到 14.1），加工费行数量同步
+    fireEvent.click(screen.getByRole('button', { name: /恢复系统值（0.75 米）/ }))
+    await waitFor(() => expect(totalInput.value).toBe('14.1'))
+
+    // issue #10516：有额外用料时主布可输入，总用料按「主布 + 加工」重算
+    fireEvent.change(screen.getByLabelText('主布用料（米）'), { target: { value: '14' } })
+    await waitFor(() => expect(totalInput.value).toBe('14.75'))
+    // issue #10520：主布清空/填 0 ⇒ 恢复自动基础 13.35，输入框不得停在 0
+    fireEvent.change(screen.getByLabelText('主布用料（米）'), { target: { value: '0' } })
+    await waitFor(() => expect(screen.getByLabelText('主布用料（米）')).toHaveValue('13.35'))
+    await waitFor(() => expect(totalInput.value).toBe('14.1'))
+    fireEvent.click(screen.getByRole('button', { name: /^2\s*加工项/ }))
+    await waitFor(() => expect(screen.getByTestId('manual-fee-quantity')).toHaveValue('0.75'))
+  })
+
+  it('手选 3.2 后勾选接高布带：规则切到最小可接高门幅 2.8，不再停在 3.2', async () => {
+    mockDoorWidthPlan.mockImplementation((params: Record<string, unknown>) =>
+      Promise.resolve({
+        data: {
+          data: {
+            state: 'single_panel',
+            code: '',
+            effective_cutting_mode: '定高买宽',
+            door_width: params.join_band_requested === true ? 2.8 : 3.2,
+            panels: null,
+            splice: false,
+            join_band_strips: params.join_band_requested === true ? 1 : null,
+            join_band_pieces: params.join_band_requested === true ? 5 : null,
+            join_band_extra_m: params.join_band_requested === true ? 0.75 : null,
+            join_band_base_m: params.join_band_requested === true ? 13.35 : null,
+            verdict: 'suboptimal',
+            suggestion: null,
+            reason: '（替身）',
+          },
+        },
+      })
+    )
+    mockCraftCalcPreview.mockImplementation((params: Record<string, unknown>) =>
+      Promise.resolve(calcResponse(params))
+    )
+
+    render(<NewOrderPage />)
+    await pickProduct()
+    fireEvent.click(await screen.findByRole('button', { name: '米白' }))
+    fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '1.5' } })
+    fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.8' } })
+    await waitFor(() => expect(selectedSkuText()).toContain('3.2米'))
+    // 先选 2.8 再选 3.2 ⇒ 3.2 成为“手选”；接高布带请求命中时仍应按规则回到 2.8
+    pickSku('2\.8米')
+    await waitFor(() => expect(selectedSkuText()).toContain('2.8米'))
+    pickSku('3\.2米')
+    await waitFor(() => expect(selectedSkuText()).toContain('3.2米'))
+    fireEvent.click(
+      within(screen.getByTestId('wizard-step-2')).getByRole('button', { name: /加工项/ })
+    )
+    fireEvent.click(await screen.findByLabelText('接高布带'))
+    await waitFor(() =>
+      expect(mockDoorWidthPlan.mock.calls.at(-1)?.[0]).toMatchObject({
+        join_band_requested: true,
+        selected_door_width: 3.2,
+      })
+    )
+    // 接高布带请求命中 ⇒ 规则解 2.8；加工项面板展开时「用料与规格」步骤会收起 ⇒ 重新展开后再读门幅下拉
+    fireEvent.click(screen.getByRole('button', { name: /^1\s*用料与规格/ }))
+    await waitFor(() => expect(selectedSkuText()).toContain('2.8米'))
+    await waitFor(() =>
+      expect(craftCalcCalls().at(-1)).toMatchObject({
+        fabric_width: 2.8,
+        join_band_requested: true,
+      })
+    )
   })
 })

@@ -60,9 +60,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiredArgsConstructor
 public class OutboundOrderService {
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
-    /** 出库单号序号（CK-yyyyMMdd-NNNN）；**号归谁由 DB 唯一索引在插入那一刻裁**（issue #8490），计数器只降重叠 */
+    /** 出库单号序号（CK-yyMMdd-NNN）；**号归谁由 DB 唯一索引在插入那一刻裁**（issue #8490），计数器只降重叠 */
     private static final AtomicInteger OUTBOUND_SEQ = new AtomicInteger(0);
 
     /** 列表一次最多返回的单据数（同族页面口径） */
@@ -447,15 +446,15 @@ public class OutboundOrderService {
     }
 
     /**
-     * 出库单号取号（CK-yyyyMMdd-NNNN）。
+     * 出库单号取号（CK-yyMMdd-NNN）。
      *
      * <p>与入库单号（{@code RK-…}）、加工单号 {@code JG-…} 同族：前缀 + 日期 + 序号。序号是进程内原子
      * 计数器（降低同秒重叠），**号归不归我由 DB 唯一的单号索引在插入那一刻裁**
      * （{@link #insertWithFreshOutboundNo}；issue #8490）。</p>
      */
     private String generateOutboundNo() {
-        return "CK-" + businessClock.today().format(DATE_FMT) + "-"
-                + String.format("%04d", OUTBOUND_SEQ.incrementAndGet() % 10_000);
+        return DocNoFormat.withSeq(DocNoFormat.prefix("CK", businessClock.today()),
+                OUTBOUND_SEQ.incrementAndGet());
     }
 
     /**

@@ -158,8 +158,14 @@ describe('Table Component', () => {
       { key: 'status', title: '状态', dataIndex: 'status', align: 'center' },
     ]
     render(<Table columns={alignColumns} dataSource={testData} rowKey="id" />)
-    // Verify center-aligned header: the th element should contain text-center
-    const statusHeader = screen.getByText('状态').closest('th')
-    expect(statusHeader?.className).toContain('text-center')
+    // issue #10561：表头字段一律左对齐（列的 align 只作用于数据格）
+    for (const th of Array.from(document.querySelectorAll('thead th'))) {
+      expect(th.className).toContain('text-left')
+      expect(th.className).not.toContain('text-center')
+      expect(th.className).not.toContain('text-right')
+    }
+    // 数据格仍按列 align 对齐
+    const statusCell = screen.getByText('on_sale').closest('td')
+    expect(statusCell?.className).toContain('text-center')
   })
 })

@@ -42,6 +42,7 @@ import {
   effectiveSpecialOptionsOf,
   isAutoCalcUnavailable,
   joinGapOf,
+  joinHeightGapOf,
   spliceOptionNameOf,
   JOIN_HEIGHT_OPTION_NAME,
   JOIN_WIDTH_SOURCE_NAME,
@@ -325,26 +326,40 @@ describe('#5202 门幅进试算入参（根因 1：签名漏项 ⇒ effect 不�
   })
 })
 
-describe('#5202 人工加接高 / 接宽：0 < x ≤ 0.1（契约 #5200 §三 R1），越界一律不发', () => {
-  it('上限内 ⇒ 发对应键；等于上限（0.1）⇒ 也算合法（「最多 0.1 米」含 0.1）', () => {
+describe('接高布带（issue #10490）— 勾选才带 join_band_requested', () => {
+  it('勾选 ⇒ 请求带 join_band_requested=true，且进触发签名（改勾选会重算）', () => {
+    const on = craftCalcParamsOf(line({ joinBandRequested: true }))!
+    const off = craftCalcParamsOf(line({ joinBandRequested: false }))!
+    expect(on.join_band_requested).toBe(true)
+    expect(off.join_band_requested).toBeUndefined()
+    expect(craftCalcSignature(on)).not.toBe(craftCalcSignature(off))
+  })
+})
+
+describe('#5202 人工加接高（自定义无上限）/ 接宽（0 < x ≤ 0.1），非法值不发', () => {
+  it('接高可超 0.1（用户自定义高度）；接宽仍 0 < x ≤ 0.1', () => {
     const params = craftCalcParamsOf(
-      line({ planOverrides: { joinHeightM: 0.1, joinWidthM: 0.05 } })
+      line({ planOverrides: { joinHeightM: 0.25, joinWidthM: 0.05 } })
     )
-    expect(params?.join_height_m).toBe(0.1)
+    expect(params?.join_height_m).toBe(0.25)
     expect(params?.join_width_m).toBe(0.05)
   })
 
-  it('超限 / 0 / 负数 / 非数 ⇒ **不发该键**（fail-closed：不发必然 422 的值，也**不静默截断成上限**）', () => {
+  it('接宽超限 / 0 / 负数 / 非数 ⇒ **不发该键**；接高仅 0 / 负数 / 非数不发', () => {
     expect(joinGapOf(0.2)).toBeNull()
     expect(joinGapOf(JOIN_GAP_MAX_METERS + 0.0001)).toBeNull()
     expect(joinGapOf(0)).toBeNull()
     expect(joinGapOf(-0.05)).toBeNull()
     expect(joinGapOf('')).toBeNull()
     expect(joinGapOf(undefined)).toBeNull()
+    expect(joinHeightGapOf(0.2)).toBe(0.2)
+    expect(joinHeightGapOf(0)).toBeNull()
+    expect(joinHeightGapOf(-0.05)).toBeNull()
+    expect(joinHeightGapOf('')).toBeNull()
     const params = craftCalcParamsOf(
       line({ planOverrides: { joinHeightM: 0.2, joinWidthM: -1 } })
     )
-    expect(params?.join_height_m).toBeUndefined()
+    expect(params?.join_height_m).toBe(0.2)
     expect(params?.join_width_m).toBeUndefined()
   })
 
@@ -470,16 +485,16 @@ describe('#5211 推导出的特殊选项（拼N次 / 接高）—— 名字在�
     expect(derivedSpliceOptionOf({})).toBeNull()
   })
 
-  it('接高：**缺口合法**（0 < x ≤ 0.1）才并入；null / 0 / 超限 ⇒ 不并入（防「恒加」）', () => {
+  it('接高：合法（>0，无上限）就并入；null / 0 ⇒ 不并入（防「恒加」）', () => {
     expect(derivedJoinHeightOptionOf({ plan: { join_height_m: 0.08 } })).toBe(
       JOIN_HEIGHT_OPTION_NAME
     )
     expect(derivedJoinHeightOptionOf({ joinHeightOverride: 0.1 })).toBe(JOIN_HEIGHT_OPTION_NAME)
+    expect(derivedJoinHeightOptionOf({ plan: { join_height_m: 0.25 } })).toBe(
+      JOIN_HEIGHT_OPTION_NAME
+    )
     expect(derivedJoinHeightOptionOf({ plan: { join_height_m: null } })).toBeNull()
     expect(derivedJoinHeightOptionOf({ plan: { join_height_m: 0 } })).toBeNull()
-    expect(derivedJoinHeightOptionOf({ plan: { join_height_m: 0.25 } })).toBeNull()
-    // 人工加超限：请求面都拒发（fail-closed），更不该并入 —— 否则"缺口 0.15 米"也插一道接高工序
-    expect(derivedJoinHeightOptionOf({ joinHeightOverride: 0.15 })).toBeNull()
   })
 
   it('生效特殊选项 = 手工勾选 ∪ 推导项 − 不采纳；**无推导 ⇒ 逐值等于手工勾选**（不是常开）', () => {
@@ -555,9 +570,9 @@ describe('#5230 派生「拼接」加工项 —— 接高/接宽发生才进组�
         rejectedOptions: [JOIN_HEIGHT_OPTION_NAME],
       })
     ).toBeNull()
-    // 缺省 / 越界（>0.1 上限）⇒ 不算发生
+    // 缺省 ⇒ 不算发生；自定义接高 0.25 米照常派生拼接
     expect(derivedJoinSpliceItemOf({ plan: { join_height_m: null } })).toBeNull()
-    expect(derivedJoinSpliceItemOf({ plan: { join_height_m: 0.25 } })).toBeNull()
+    expect(derivedJoinSpliceItemOf({ plan: { join_height_m: 0.25 } })).toBe(SPLICE_ITEM_NAME)
   })
 
   it('接宽发生 ⇒ 派生拼接（无选项通路，只有人工加 / 服务端推导两个来源）；越界 ⇒ 不派生', () => {
@@ -653,9 +668,9 @@ describe('#5287 项级来源（甲）：每一项各带自己的来源，判据 
   })
 
   it('越界的人工值不算「人工指定」（与请求面同源：`joinGapOf` 拒发 ⇒ 该项就是系统推导）', () => {
-    // 接高 0.15 > 上限 ⇒ `craftCalcParamsOf` **不发该键** ⇒ 引擎没收到 ⇒ 不得标人工指定
-    const params = craftCalcParamsOf(line({ planOverrides: { joinHeightM: 0.15 } }))!
-    expect(params.join_height_m).toBeUndefined()
-    expect(craftPlanItemSourcesOf(params).joinHeightM).toBe('derived')
+    // 接宽 0.15 > 上限 ⇒ `craftCalcParamsOf` **不发该键** ⇒ 引擎没收到 ⇒ 不得标人工指定
+    const params = craftCalcParamsOf(line({ planOverrides: { joinWidthM: 0.15 } }))!
+    expect(params.join_width_m).toBeUndefined()
+    expect(craftPlanItemSourcesOf(params).joinWidthM).toBe('derived')
   })
 })

@@ -138,6 +138,24 @@ function optionList(value: unknown): string | null {
 }
 
 /**
+ * 接高布带（issue #10490）：`1 条 15cm · 5 片 · 布带 +0.75 米`。
+ * 来源 = 订单 processing_info / 快照的 `joinBand` 对象；缺键 / 非法 ⇒ `null`（不渲染）。
+ */
+function joinBand(value: unknown): string | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  const pieces = numeric(v.pieces)
+  if (pieces === null || pieces <= 0) return null
+  const strips = numeric(v.strips)
+  const extra = numeric(v.extraMeters ?? v.extra_meters)
+  const parts: string[] = []
+  if (strips !== null && strips > 0) parts.push(`${strips} 条 15cm`)
+  parts.push(`${pieces} 片`)
+  if (extra !== null && extra > 0) parts.push(`布带 +${String(Number(extra.toFixed(3)))} 米`)
+  return parts.join(' · ')
+}
+
+/**
  * 加工类型（定高买宽 / 定宽买高）。
  *
  * §4.2 的真值来源 = `curtain_calc` 的 `formula_used`：
@@ -233,6 +251,7 @@ const CRAFT_SPEC_FIELDS: CraftSpecField[] = [
   { label: '用料公式', keys: ['formula'], format: formula },
   { label: '档位', keys: ['craftTier', 'craft_tier'], format: craftTier },
   { label: '特殊选项', keys: ['specialOptions', 'special_options'], format: optionList },
+  { label: '接高布带', keys: ['joinBand', 'join_band'], format: joinBand },
   { label: '总褶数', keys: ['pleatCount', 'pleat_count'], format: plainText },
   { label: '褶数（每片）', keys: ['perPanelPleats', 'per_panel_pleats'], format: plainText },
   { label: '幅数', keys: ['panels'], format: plainText },

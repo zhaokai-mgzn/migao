@@ -72,4 +72,15 @@ describe('PaymentMethodField（订单收款方式 · 共用控件）', () => {
     await user.type(screen.getByTestId('test-payment-method-remark'), '郑州')
     expect(props.onPaymentMethodRemarkChange).toHaveBeenCalled()
   })
+
+  it('⑥ 收款方式与备注输入框同一行（issue #10550）：行容器 flex、宽屏并排，输入框不再靠 mt-* 另起一行', () => {
+    setup()
+    const select = screen.getByTestId('test-payment-method')
+    const input = screen.getByTestId('test-payment-method-remark')
+    const row = select.parentElement as HTMLElement
+    expect(row).toBe(input.parentElement)
+    expect(row.className).toMatch(/(^|\s)flex(\s|$)/)
+    expect(row.className).toContain('sm:flex-row')
+    expect(input.className).not.toMatch(/(^|\s)mt-/)
+  })
 })

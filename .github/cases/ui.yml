@@ -2181,7 +2181,7 @@ cases:
       - "判据 2·**按套分块**：N 个商品行 ⇒ N 块，每块段头 `第N套/共M套`，块内一张 **10 列表**，列序逐字等于 PROCESSING_DOC_COLUMNS = ['帘种','货号','颜色','门幅','尺寸','加工项','褶法','用料','批号','备注']。🔴 2026-10-14 同批纠正一处**散文漂移**（非本批引入）：本条此前写的是「8 列表 = ['部位','部位信息','尺寸','组件','货号','用料','批号','备注']」，与真值（代码常量 + CI 守卫 C5 的钉住元组）**早已不符** —— 该判据执行点断言的本来就是当前版式，故不构成假绿，但散文必须与真值对齐。🔴 2026-10-27 再改判（issue #7901 面料单 → #7909 加工单）：品名 / 帘种 / 尺寸三列退场 ⇒ 9 列变 6 列，**两型同一套列**（真值同步进 CI 守卫 C5 的钉住元组）。🔴 2026-12-16（issue #9986，用户逐字「加工单的加工费组合也要和报价单一样变成列展示，并加黑加粗」）：加工费组合由补位行改为独立列（门幅之后）⇒ 6 列变 7 列；issue #9988 列头改「加工项」；issue #9989（用户逐字「加工单也加一个帘种 放到第一列」）加回帘种并置首列 ⇒ 7 列变 8 列（C5 元组同步）。🔴 2026-12-17（issue #10024，用户逐字「报价单和加工单上的数量改成用料」）：列头「数量」改「用料」（C5 元组同步）。执行点 = 同文件「② 按套分块：3 个商品行 ⇒ 3 块」+「纸面列收敛：两型同版式」。"
       - "判据 3·**A4 版面与分页不裁切**：样式里 `@page { size: A4; margin: 0; }`（由 `lib/print-media.ts` 的 printPageRule('a4') 生成，本组件不自写纸型；🔴 issue #7309：边距 0 = 浏览器页眉页脚无处可画，版面内缩 12mm 由容器 padding + `box-decoration-break: clone` 承担）；`.processing-set { break-inside: avoid }` + `.processing-doc-table thead { display: table-header-group }`（长单跨页时表头重复）。执行点 = 同文件「③ 版面：@page A4（由介质矩阵生成）+ 分页不裁切 + 表头重复」。"
       - "判据 4·**缺值不许静默留空**：客户名 / 电话 / 地址缺失 ⇒ 单元格为显式占位 `—`（不是空串）；本系统**未采集**的字段（制单人 / 批号）标「未采集」并出脚注 —— 二者必须可区分。执行点 = 同文件「🔴 ④ 缺字段可见」+「🔴 ④ 本系统未采集的字段必须显式标注」。"
-      - "判据 5·🔴 **左上角整单裁剪码**（issue #10453 恢复；#10087 的『加工单不印码』裁定已作废）：成品帘加工单 `processingOrder.scan_url` 有值 ⇒ 纸面左上角出 `processing-doc-qr` / `processing-doc-qr-svg`（码值逐字 = `scan_url`、`/s/b/` 路径）/ 竖排「扫码裁剪」；短码不上纸（C12）；面料单 / 无码 / 无加工单 ⇒ 不画假码、不出占位框。执行点 = `frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx` 的 #10453 用例组 + `tests/e2e/specs/orders/print-preview.spec.ts` ⑤。"
+      - "判据 5·🔴 **左上角整单裁剪码**（issue #10453 恢复；#10087 的『加工单不印码』裁定已作废）：加工单 / 面料单 `processingOrder.scan_url` 有值 ⇒ 纸面左上角出 `processing-doc-qr` / `processing-doc-qr-svg`（码值逐字 = `scan_url`、`/s/b/` 路径）/ 竖排「扫码裁剪」（面料单自 issue #10397 也印）；短码不上纸（C12）；无码 / 无加工单 ⇒ 不画假码、不出占位框。执行点 = `frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx` 的 #10453 用例组 + `tests/e2e/specs/orders/print-preview.spec.ts` ⑤。"
       - "判据 6·**加工单不印金额**（实证 #3 无金额列）⇒ 天然没有第二份金额真值：纸面文本不含「本单应收 / 单价 / 金额 / 小计」。执行点 = 同文件「⑥ 加工单不印金额」。"
       - "判据 7·🔴 **纸面不印工序清单**（issue #7274，用户 2026-10-18 逐字「工序细节不用在打印单上，移除掉工序相关的表格信息」）：加工单纸面**零**工序节点 —— 即使按旧调用方形态（issue #6901 的 `operations` prop）传入工序实例，也不得出现 `processing-doc-operations` / `processing-doc-operation`，纸面文本不含「工序 / 精裁 / 应做 / 待做」。工序信息改在**屏幕**加工单块（`frontend/admin-web/src/components/orders/ProcessingOrderBlock.tsx`）与工人扫码面呈现（读面 / 显示名口径不变）。执行点 = `frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx` 的「ProcessingDoc 纸面不印工序（issue #7274）」；类级判据 = `tests/unit_ci_workflows/test_print_media_matrix_guard.py::test_c8_paper_must_not_carry_the_operation_list`。红证（实跑）：把 `ProcessingDoc.tsx` **与** `ShipmentDoc.tsx` 一起换回 origin/main 版（测试留本分支版本）⇒ 组件用例 **2 failed / 49 passed**（两个文件各挂 1 条）、C8/C9 守卫 **2 failed / 7 passed"
       - "判据 8·**用料列名按本行单位**（issue #10024 列名改名）：快照行 `unit` 有 ⇒ `用料(套)`；**没采集到单位 ⇒ 只写「用料」**（不编「米」）；列名与值**同出** `frontend/admin-web/src/lib/order-item-sku.ts::orderItemQuantity()`。红证 = 把 CI 守卫 C5 的元组改回 `数量`（或把组件列头改回 `数量`）⇒ C5 / 组件单测必红"
@@ -2751,7 +2751,7 @@ cases:
 
   - id: UI-074
     legacy_id: ""
-    title: "新增入库单从弹窗改为独立整页（版式对齐新增订单/新增商品）+ 入库单批次号可见化（issue #5844）"
+    title: "新增入库单从弹窗改为独立整页（版式对齐新增订单/新增商品）+ 批次号默认生成且可修改（issue #5844 / #10468）"
     domains:
       - ui
       - frontend
@@ -2769,17 +2769,18 @@ cases:
     user_inputs:
       - "仓储与物料 → 入库单：「新增入库单的布局很怪异，应该和订单，商品设计风格对齐」（2026-10-01，附建单弹窗截图）"
       - "「并且缺乏入库批次号？批次号要根据统一规则自动生成」⇒ 用户二选一裁定：只做「看得见」，**不改生成时机**"
+      - "「新增入库单时默认生成一个批次号，但同时也要允许修改，这样就能支持新老两种批次号了」（2026-12-24，issue #10468）"
     expectations:
       - tool: direct_reply
     data_checks:
       - "判据 1·**建单是一等页面，不是弹窗**：`/inbound-orders/new` 独立路由存在；列表页「新建入库单」是 `router.push('/inbound-orders/new')` 导航，且点击后页面里**没有** `role=dialog`、**没有**「保存为草稿」按钮（改前是一个 960px `Modal`，商品结果被页脚截断、搜索框双边框、入库日期独占半行）。执行点 = frontend/admin-web/tests/unit/pages/inbound-orders.test.tsx 与 inbound-orders-new.test.tsx。"
       - "判据 2·**版式件与商品/订单同族**：整页 = 页头（返回 + h1 + 一句口径）+ 两张分区卡片（h2「单据信息」「入库明细」）+ 吸底汇总条 `data-testid=inbound-create-summary-bar`（`sticky bottom-0`，同 /orders/new 的 fee-summary-bar）；控件一律用共享 `Input/Select`（h-9 / rounded-lg / 同一 focus ring），不再有裸 `border-neutral-300` 手写输入框。**栅格不拉伸控件**（issue #5912 改判，取代 #5871「日期跨 2 列」的口径 —— 跨列正是输入框被撑到整行宽的成因）：`入库日期` 占半列 + **标准尺寸**的原生 date 控件（宽度加在 `Input` 的 className 上、由 twMerge 顶掉它默认的 `w-full`）、**默认当天**（**本地日**）；**栅格内跨列字段数为 0**；`备注` 是**多行文本域**（textarea / rows≥3 / 整行宽，label 与控件真关联）。⚠️ 2 列 + 5 个字段 ⇒ 末行右半为空是**计数事实**，本口径的选择是让空白挨着「本来就窄」的日期控件，而不是把输入框拉长去填满它。红证 = ① 把建单搬回 `Modal` ⇒ 判据 1 的 `queryByRole('dialog')` 当场红；② 给日期字段加回 `md:col-span-2` ⇒ 跨列数断言红、删掉控件的宽度 class ⇒ 宽度断言红；③ 把 `localToday()` 换回 `new Date().toISOString().slice(0, 10)` ⇒ 默认当天那条红（该用例把进程时区钉成 UTC+8 并取 UTC 缺陷窗口正中的时刻）；④ 备注改回单行 `Input` ⇒ `getByLabelText('备注')` 取不到 / `tagName` 断言红。几何以 §15.7 的真实截图读图复核。"
-      - "判据 3·🔴 **建单契约一字未改**（版式改动不得顺手改契约）：提交 payload 逐字段与改造前相同（`source` / `items[]` 的 productId,skuId,quantity,unitCost,dyeLot,legacyBatchNo,rollLengthM），数量仍是「大于 0 且最多 1 位小数」。红证 = payload 少一个键 / 多一层包装 ⇒ 逐字段断言红。"
-      - "判据 4·**批次号「看得见」而生成时机不变**：建单明细表有「批次号」列且草稿态恒为「过账后生成」（**不得**出现 `PC-yyyyMMdd-NNNN` 这类前端编造的号段）；列表页有「批次号」列 —— 已过账显示服务端真值、草稿「过账后生成」、**作废显示「-」**（作废单永远不会过账，不谎报成「过账后生成」）、多批次聚合成「首个 等 N 个」。执行点 = inbound-orders-new.test.tsx + inbound-orders.test.tsx（`data-testid=inbound-batch-nos`）。"
+      - "判据 3·🔴 **建单契约逐字段钉住**：提交 payload 逐字段与改造前相同（`source` / `items[]` 的 productId,skuId,quantity,unitCost,dyeLot,legacyBatchNo,rollLengthM；issue #10468 起多 `batchNo`，值 = 默认预生成号或商家修改后的号），数量仍是「大于 0 且最多 1 位小数」。红证 = payload 少一个键 / 多一层包装 ⇒ 逐字段断言红。"
+      - "判据 4·**批次号默认生成且可修改（issue #10468 改判，取代「草稿态恒为过账后生成」）**：建单明细表「批次号」列是输入框 —— 勾选 SKU 后向 `GET /api/admin/inbound-orders/next-batch-nos` 预取服务端默认号（`PC-yyyyMMdd-NNNN`，只预检不占号）并带入输入框，可直接提交，也可改成旧 ERP 批次号（格式不限）；留空提交 ⇒ 服务端过账时默认生成；提交时 `items[].batchNo` 随行。列表页有「批次号」列 —— 已过账显示服务端真值、草稿「过账后生成」（工人拍照草稿等过账后才有号）、**作废显示「-」**（作废单永远不会过账，不谎报成「过账后生成」）、多批次聚合成「首个 等 N 个」。执行点 = inbound-orders-new.test.tsx + inbound-orders.test.tsx（`data-testid=inbound-batch-nos`）。"
       - "判据 5·**列表批次号来自服务端聚合，不是前端拼的**：`InboundOrderQueryMapper.selectOrderLines` 用 `string_agg(batch_no, ',' ORDER BY batch_no)` 聚合明细批次号（一行 = 一个批次 ⇒ 列表只能聚合），草稿/作废为 `null`。"
       - "判据 6·**新路由不破坏导航高亮**：`/inbound-orders/new` 必须仍解析到「入库单」菜单项（侧边栏 + 面包屑共用 resolveActivePath）。执行点 = frontend/admin-web/tests/unit/lib/menu-nav.test.ts。"
     skip_reason: "[backend-contract] 纯前端版式 + 一个聚合列（Java 侧只加 `batchNos` 读字段，无 LLM 环节，不进 agent-eval 冒烟）"
-    merge_log: "2026-10-01 新增（issue #5844）：建单从弹窗改独立整页 `/inbound-orders/new`（版式对齐 /orders/new、/products/new）+ 批次号在明细与列表可见（**只做可见**，`PC-yyyyMMdd-NNNN` 的生成时机与规则一字未动，草稿不发号）。取号 UI-074。 2026-10-01 判据 2 改判（issue #5912，用户裁定「入库日期使用标准大小的日期控件、备注用多行文本」）：去掉「奇数个字段最后一个满行」那条（#5871 的口径被取代），改为「**栅格不拉伸控件**」—— 日期半列 + 标准尺寸控件 + 默认当天（本地日）、备注 = 多行文本域、跨列字段数为 0。"
+    merge_log: "2026-10-01 新增（issue #5844）：建单从弹窗改独立整页 `/inbound-orders/new`（版式对齐 /orders/new、/products/new）+ 批次号在明细与列表可见（**只做可见**，`PC-yyyyMMdd-NNNN` 的生成时机与规则一字未动，草稿不发号）。取号 UI-074。 2026-10-01 判据 2 改判（issue #5912，用户裁定「入库日期使用标准大小的日期控件、备注用多行文本」）：去掉「奇数个字段最后一个满行」那条（#5871 的口径被取代），改为「**栅格不拉伸控件**」—— 日期半列 + 标准尺寸控件 + 默认当天（本地日）、备注 = 多行文本域、跨列字段数为 0。 ｜ 2026-12-24（issue #10468，用户逐字「新增入库单时默认生成一个批次号，但同时也要允许修改，这样就能支持新老两种批次号了」）：判据 4 改判 —— 批次号列由「过账后生成」改为**可编辑输入框**，勾选 SKU 时带出服务端预生成的默认号（新端点 next-batch-nos），可改成旧 ERP 批次号；服务端 items[].batchNo 可空（留空默认生成、填了原样使用，同租户唯一、冲突 409）。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx"
@@ -5180,7 +5181,7 @@ cases:
 
   - id: UI-134
     legacy_id: ""
-    title: "加工单左上角整单裁剪码（issue #10453 恢复；#10087 移除裁定已作废）—— 成品帘加工单有 scan_url ⇒ 出码且码值逐字取服务端、竖排「扫码裁剪」；面料单 / 无码 / 无加工单不画假码；短码不上纸；销售单仍不印"
+    title: "加工单左上角整单裁剪码（issue #10453 恢复；#10087 移除裁定已作废；面单 #10397 也印）—— 加工单/面料单有 scan_url ⇒ 出码且码值逐字取服务端、竖排「扫码裁剪」；无码 / 无加工单不画假码；短码不上纸；销售单仍不印"
     domains:
       - ui
       - frontend
@@ -5206,13 +5207,13 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据 1·**有 `scan_url` 就出整单码**（会红，issue #10453）：成品帘加工单 + `processingOrder.scan_url` 有值（`{base}/s/b/{短码}`）⇒ 纸面左上角出现 `processing-doc-qr` / `processing-doc-qr-svg`（码值逐字 = `scan_url`）/ `processing-doc-qr-label` = 「扫码裁剪」；不出现 `short_code`；面料单不印。执行点 = frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx。"
+      - "判据 1·**有 `scan_url` 就出整单码**（会红，issue #10453）：加工单与面料单（`order_kind=outbound`，issue #10397）+ `processingOrder.scan_url` 有值（`{base}/s/b/{短码}`）⇒ 纸面左上角出现 `processing-doc-qr` / `processing-doc-qr-svg`（码值逐字 = `scan_url`）/ `processing-doc-qr-label` = 「扫码裁剪」；不出现 `short_code`。执行点 = frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx。"
       - "判据 2·**无码 / 无加工单同样不画假码**（会红）：`scan_url=null` / `processingOrder=null` ⇒ `processing-doc-qr*` 全零；加工单纸面照旧渲染（起算点自证）；销售单纸面不出现扫码码（`sales-work-order-qr` 为 null）。执行点 = ProcessingDoc.test.tsx + frontend/admin-web/tests/unit/components/SalesDoc.test.tsx。"
       - "判据 3·**短码不上产品面**（会红，issue #7608 仍适用）：纸面文本里不出现 `short_code` 的取值（把短码行加回去 ⇒ 红；类级判据 = C12）。"
       - "判据 4·**e2e 真浏览器正向**（会红）：`tests/e2e/specs/orders/print-preview.spec.ts` ⑤ 在带 `scan_url` 的加工单预览里断言 `processing-doc-qr` 恰 1 个、标签「扫码裁剪」、纸面可见且短码不上纸。"
       - "判据 5·**类级元守卫**（让同类进不来）：受管打印单据里不得由前端拼扫码短链路径段（域/路径由服务端 `scan_url` 给）—— 谁再在纸面自拼 `/o/` `/s/` ⇒ 红（C11）；客户可见纸面不得渲染 `short_code`（C12）。执行点 = tests/unit_ci_workflows/test_print_media_matrix_guard.py。"
     skip_reason: "[backend-contract] 纯前端打印版式与扫码入口取值（无 LLM 环节，不进 agent-eval 冒烟）：断言由 frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx 与 SalesDoc.test.tsx 执行"
-    merge_log: "2026-10-23 新增（issue #7530，用户逐字「销售单不要品名，并且把作业出库单手机端链接对应的二维码信息放置在左上角，工人可以通过扫码进入报工页面」）：销售单抬头左侧加作业单扫码报工码 —— 码值 = 服务端 `scan_url`（`{base}/o/{短码}` ⇒ 服务端 302 到工人报工页 `/b/report/`），短码印在码旁作手输兜底，无码整块不出现；数据来源 = 订单详情页既有的 `processingOrder` 读面（与 `ProcessingDoc` 同一份，不新增后端接口）。2026-10-24 改判（issue #7608，用户逐字「不要在产品上体现短码了，工人端还有输入短码的地方」）：短码从销售单纸面退场、标签改竖排（省 ≈9mm 横向、高度不变），兜底移到工人端输入框 / 任务卡 / 本单「单号」。2026-10-27 迁位（issue #7891，用户逐字「把销售单左上角的扫码报工二维码迁移到加工单打印上，这样设计才是合理的」）：整块从销售单移出、落到加工单表头左上角（销售单是随货给客户的那张，扫码报工属车间）；销售单纸面改为**反向断言**（取不到扫码码）。2026-12-18 改判（issue #10087）：加工单纸面移除该码，判据 1~4 曾改反向。2026-12-23（issue #10453）：用户要求恢复整单裁剪码（`/s/b/<加工单短码>`，微信 `/s/` 规则扫进小程序批量裁剪页）；判据 1~4 改回正向，面料单仍不印、短码仍不上纸；类级 C11/C12 不变。"
+    merge_log: "2026-10-23 新增（issue #7530，用户逐字「销售单不要品名，并且把作业出库单手机端链接对应的二维码信息放置在左上角，工人可以通过扫码进入报工页面」）：销售单抬头左侧加作业单扫码报工码 —— 码值 = 服务端 `scan_url`（`{base}/o/{短码}` ⇒ 服务端 302 到工人报工页 `/b/report/`），短码印在码旁作手输兜底，无码整块不出现；数据来源 = 订单详情页既有的 `processingOrder` 读面（与 `ProcessingDoc` 同一份，不新增后端接口）。2026-10-24 改判（issue #7608，用户逐字「不要在产品上体现短码了，工人端还有输入短码的地方」）：短码从销售单纸面退场、标签改竖排（省 ≈9mm 横向、高度不变），兜底移到工人端输入框 / 任务卡 / 本单「单号」。2026-10-27 迁位（issue #7891，用户逐字「把销售单左上角的扫码报工二维码迁移到加工单打印上，这样设计才是合理的」）：整块从销售单移出、落到加工单表头左上角（销售单是随货给客户的那张，扫码报工属车间）；销售单纸面改为**反向断言**（取不到扫码码）。2026-12-18 改判（issue #10087）：加工单纸面移除该码，判据 1~4 曾改反向。2026-12-23（issue #10453）：用户要求恢复整单裁剪码（`/s/b/<加工单短码>`，微信 `/s/` 规则扫进小程序批量裁剪页）；判据 1~4 改回正向；2026-12-24（issue #10397）面料单也印同一整单码（复用 /s/b/ 批量裁剪页报裁剪），短码仍不上纸；类级 C11/C12 不变。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx"
@@ -6242,6 +6243,7 @@ cases:
       - "用户 2026-12-19 反馈（issue #10189）：你这样改完之后，工艺规格和加工项可能会出现拥挤"
       - "用户建议：把收货信息放到顶端，还是按上下区块排列展示，不要用左右区块排列"
       - "用户确认折中口径：只要收货信息+商品信息两个模块能一屏展示也可以（加急/到货日可落到首屏下方）"
+      - "用户 2026-12-26 反馈（issue #10551，附新增入库单截图）：在小屏幕上这样排版就很拥挤，大屏幕上确实没问题，能自适应吗"
     precondition: "Playwright 真浏览器 + mock 后端（products/processing/customers/warehouses 夹具）与 vitest 源码守卫；不依赖真实服务"
     expectations:
       - tool: direct_reply
@@ -6250,13 +6252,15 @@ cases:
       - "判据 2·宽屏铺满 + 上下区块（会红；issue #10189 改判）：1920×1080 下新增订单根容器 computed max-width === none；主栅格宽 > 1280 并贴满 page-card 内宽（差值 ≤ 48px，含根内边距与边框）；四块仍同宽单列且按 收货信息 → 商品信息 → 加急 / 到货日 → 备注 上下排列（不再左右分栏）；无横向溢出。旧 #10170 的 1.5fr/1fr 两栏版式下商品卡宽不足主栅格宽 ⇒ 红。执行点 = 同文件「宽屏 @1920×1080」"
       - "判据 3·同类页面收口（会红；入库单不在 #10189 改判范围，仍两栏）：新增入库单在 1440×700 / 1280×720 默认态一屏；1920×1080 主栅格宽 > 1280 且两栏并排（单据信息 3 列字段、入库明细在右）；共享 ProductForm 去掉 max-w-6xl 居中窄栏，根宽随 page-card 铺满。执行点 = tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts + frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
       - "判据 4·类级元守卫：dashboard 所有 page.tsx 与 ProductForm.tsx 内同一行不得同时出现「固定 max-w（px 任意值 / 2xl~7xl）」与 mx-auto；扫描面非空自证 + 订单新增页必在扫描面（防扫空集恒绿）。执行点 = frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
+      - "判据 5·SkuPicker 按自身容器宽度自适应（会红；issue #10551）：组件内部两栏/堆叠由 `@container` + `@[560px]:grid-cols-2` 决定，不再使用视口断点 `lg:grid-cols-2`；窄容器（堆叠）下列表高度收紧（max-h-48 / @[560px]:max-h-72）。E2E 几何：1280×720 / 1440×700 下「搜索商品 / 勾 SKU」两块面板上下堆叠、同宽且每块 >300px（不再被挤成 150~250px 双栏）；1920×1080 下两块并排、每块 ≥250px；1440×700 默认态仍一屏、无横向溢出（1280×720 的 17px 溢出是 #10392 引入的存量回归，另单 #10552 跟踪，本判据不覆盖其修复）。红证：把栅格改回 `lg:grid-cols-2` ⇒ 单测 class 断言红 + 1280/1440 下两块并排 ⇒ 堆叠断言红；1920 下若把阈值抬到 >容器宽 ⇒ 并排断言红。执行点 = frontend/admin-web/tests/unit/components/SkuPicker.test.tsx + tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts"
     skip_reason: "[backend-contract] 纯前端响应式版式（Playwright 几何 + vitest 源码守卫），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-12-19 新增（issue #10170）：用户本机 1440×900（可视区约 1440×700）全站适配 —— 新增订单/新增入库单/ProductForm 去掉固定窄栏居中，改为流体铺满；卡片/间距按视口收紧；入库单默认态一屏；类级守卫阻止固定宽度居中页面根回流。 ｜ 2026-12-19 改判（issue #10189）：用户反馈两栏把工艺规格/加工项压挤，新增订单改为上下区块（收货信息置顶，不再左右分栏）；1440×700 首屏只需收货信息+商品信息完整可见（加急可滚动到下方）；入库单两栏不变。"
+    merge_log: "2026-12-19 新增（issue #10170）：用户本机 1440×900（可视区约 1440×700）全站适配 —— 新增订单/新增入库单/ProductForm 去掉固定窄栏居中，改为流体铺满；卡片/间距按视口收紧；入库单默认态一屏；类级守卫阻止固定宽度居中页面根回流。 ｜ 2026-12-19 改判（issue #10189）：用户反馈两栏把工艺规格/加工项压挤，新增订单改为上下区块（收货信息置顶，不再左右分栏）；1440×700 首屏只需收货信息+商品信息完整可见（加急可滚动到下方）；入库单两栏不变。 ｜ 2026-12-26 增判（issue #10551）：新增入库单右栏里的公共 SkuPicker 改为按自身容器宽度自适应（容器查询），1280~1800px 视口下不再把两栏各挤到 150~250px；1920 宽屏仍并排。1280×720 默认态 17px 溢出为 #10392 引入的存量回归，另单 #10552 跟踪。"
     traces:
       tests:
         - "tests/e2e/specs/orders/orders-new-responsive.spec.ts"
         - "tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts"
         - "frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
+        - "frontend/admin-web/tests/unit/components/SkuPicker.test.tsx"
       ci:
         - pr-check.yml
       verifies: []
@@ -7378,6 +7382,112 @@ cases:
       tests:
         - "tests/e2e/specs/quality/suppliers-onescreen.spec.ts"
         - "frontend/admin-web/tests/unit/pages/suppliers.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-189
+    legacy_id: ""
+    title: "打印设置支持按单据（报价单/销售单/加工单/面料单）自定义上纸字段，租户级保存；未配置默认「省纸 + 关键信息」平衡字段，面板位于打印预览的打印设置"
+    domains:
+      - ui
+      - frontend
+      - backend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - print
+      - settings
+    truths_ref:
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-24：打印单据比较费纸、格式乱、信息也太多，能不能在打印设置中直接让用户自定义字段"
+    precondition: "vitest + mock API（printFieldsApi）+ jsdom；打印预览 → 打印设置 · 打印字段面板（system:manage 可见）；后端 MockMvc PrintFieldsControllerTest（mock TenantMapper）。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1（会红）：打印预览「打印设置」出现「打印字段」面板（仅 system:manage 可见，且企业信息页不再有），可切换报价单/销售单/加工单/面料单（加工单与面料单为两个独立标签，配置互不串用）；默认无标准/精简二选一，逐项勾选收进默认折叠的「高级自定义」；修改保存到 GET/PUT /api/admin/print-fields。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx + PrintDocPreview.test.tsx + tests/unit/lib/print-fields.test.ts。"
+      - "判据 1b（会红）：未配置 / 读失败 / 坏值 ⇒ 平衡默认（保留表头、明细列、安装位置、加工费/自定义加工费、金额汇总、页脚、收款码、套标题；去掉水洗唛补充、未采集说明）；已保存配置回显「自定义」且不被覆盖；「恢复推荐（平衡）」删除当前单据覆盖回到未配置默认（其它单据配置保留），不把默认字段落成显式自定义。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx + tests/unit/lib/print-fields.test.ts + print-fields-context.test.tsx。"
+      - "判据 2（会红）：未知字段被丢弃；明细列全关 ⇒ 回落全部列（不允许无列）。执行点 = tests/unit/lib/print-fields.test.ts。"
+      - "判据 3（会红）：各单据组件按勾选过滤表头 / 明细列 / 附加信息 / 汇总 / 页脚 / 收款码；未勾选内容不上纸（加工单与面料单各读自己的配置）。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx。"
+      - "判据 4（会红）：租户级持久化（tenant_print_fields.config JSON 文本，迁移 V265），读面 order:view / 写面 system:manage；未知单据键与非字符串项被丢弃。执行点 = backend/admin-api/src/test/java/com/migao/admin/controller/PrintFieldsControllerTest.java。"
+    skip_reason: "[backend-contract] 设置面板 + 单据渲染 + 端点单测（vitest / JUnit），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-24 新增（issue #10475）：打印字段自定义（租户级、按单据）；2026-12-24 调整（issue #10491）：平衡默认 + 面板移到打印设置；2026-12-25（issue #10536）：恢复推荐删除当前单据覆盖；2026-12-26（issue #10554）：加工单与面料单拆成两个独立单据标签与字段配置。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/lib/print-fields.test.ts"
+        - "frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/PrintFieldsControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-190
+    legacy_id: ""
+    title: "打印单据版面重设计：去掉每套重复表头与冗余子行；10 套窗帘 A4 自适应紧凑排版"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - print
+      - layout
+    truths_ref:
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-24：把单据版面全部重新设计一下，最好是可以自适应，一张 A4 页面能排版装下一个订单有 10 套窗帘；另外现在的版面有一些信息冗余，也得精简"
+    precondition: "vitest + jsdom：ProcessingDoc / QuotationDoc / SalesDoc 渲染 10 个商品行；销售单同时覆盖 A4 与 241×140 介质。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1（会红）：10 套加工单 ⇒ data-density=compact；整单只有 1 个 thead（10 列），10 个 .processing-set + 10 条数据行；附加信息（安装位置 / 加工方式 / 特殊选项）合并为每条套一行。执行点 = frontend/admin-web/tests/unit/components/PrintLayoutDensity.test.tsx。"
+      - "判据 2（会红）：10 套报价单 ⇒ compact；第 2 套起表头 display:none（只保留首套表头，列宽由 colgroup 保持）；加工费 / 自定义加工费 / 水洗唛合并为一条附加信息行。"
+      - "判据 3（会红）：10 套销售单 ⇒ compact；每条商品只有商品行 + 一条合并详情行（加工项 / 加工费 / 自定义加工费 / 水洗唛）。"
+      - "判据 4：字号仍取介质矩阵（A4 = 11pt）不下降；紧凑仅收紧内边距 / 行高；超出页面由打印前自检如实报溢出，不静默裁切。"
+    skip_reason: "[backend-contract] 纯前端版式（vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-24 新增（issue #10475）：三份正文单据统一紧凑版式 + 套数自适应密度，目标 A4 一页装下 10 套。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/PrintLayoutDensity.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/SalesDoc.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-191
+    legacy_id: ""
+    title: "去掉全站「右滑退出当前页面」：根滚动容器禁用横向 overscroll 历史导航（issue #10577）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - interaction
+      - gesture
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-26：现在所有的页面都有一个右滑退出当前页面的交互  去掉这个右滑退出当前页面的交互"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 静态读取 globals.css 与根布局；浏览器侧由横向 overscroll 历史导航行为复核（Chrome/Edge 触控板右滑不再返回上一页，表格自身横向滚动不受影响）。"
+    data_checks:
+      - "判据 1（会红）：`frontend/admin-web/src/app/globals.css` 的 `html, body` 根规则含 `overscroll-behavior-x: none`，且不存在 `overscroll-behavior-x: auto|contain` 覆盖。执行点 = frontend/admin-web/tests/unit/no-swipe-back-guard.test.ts。"
+      - "判据 2：根布局 `frontend/admin-web/src/app/layout.tsx` 引入 `./globals.css`（全站页面都生效，不是只改某一页）。执行点同判据 1。"
+      - "判据 3：不把 `touch-action` 设为 `none`、不改 `overflow` —— 只收横向 overscroll 历史导航，表格/容器自身的横向滚动保持不变。执行点同判据 1。"
+    skip_reason: "[backend-contract] 纯前端静态样式守卫 + 浏览器横向 overscroll 行为，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-26 新增（issue #10577）：去掉 admin-web 全站右滑退出当前页面（根滚动容器 `overscroll-behavior-x: none`，覆盖 Mac 触控板两指/触摸设备横滑触发的浏览器历史导航）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/no-swipe-back-guard.test.ts"
       ci:
         - pr-check.yml
       verifies: []

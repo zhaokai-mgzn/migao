@@ -1,5 +1,5 @@
 /**
- * 订单级「加急 / 要求到货日」（issue #5177）的**前端唯一取值口径**。
+ * 订单级「加急 / 交付日期」（issue #5177；#10465 改名 + 默认 7 天）的**前端唯一取值口径**。
  *
  * ## 为什么要有这个文件（不是为一个三元表达式开新文件）
  *
@@ -45,25 +45,42 @@ export function urgentBadgeText(src: UrgencySource | null | undefined): '加急'
 }
 
 /**
- * 建单 / 改单请求体里的两个键（PR-079 判据 2 的**写面**）。
+ * 建单请求体里的加急 / 交付日期 / 外发键（PR-079 判据 2 的**写面**；#10465 改口径）。
  *
- * 🔴 **未勾 / 未填 ⇒ 键不出现**（不是 `false` / `''`）——「没填」与「显式不加急 / 未指定」
- * 在请求体上必须能区分（后端库列 `NOT NULL DEFAULT FALSE` / `NULL`）。
- *
- * 红证 = 改成**无条件带键**（`{ isUrgent, requiredDeliveryDate }`）⇒
- * `frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx` 的「键不存在」断言当场红。
+ * - 加急 / 外发：未勾 ⇒ 键不出现（`false` 不是客户端要写的值）。
+ * - 交付日期：**总是带键**（含空串）。建单时「未传」= 服务端默认业务日 + 7 天，
+ *   「显式清空」必须发 `''` 才能表达「未指定」——省略会被服务端重新补成 +7 天。
  */
 export function urgencyRequestFields(
   isUrgent: boolean,
   requiredDeliveryDate: string,
   /** 外发加工标记（V194，issue #7746 后续）：未勾 ⇒ **键不出现**（同 isUrgent 的三态纪律） */
   isOutsourced = false,
-): { isUrgent?: true; requiredDeliveryDate?: string; isOutsourced?: true } {
+): { isUrgent?: true; requiredDeliveryDate: string; isOutsourced?: true } {
   return {
     ...(isUrgent ? { isUrgent: true as const } : {}),
     ...(isOutsourced ? { isOutsourced: true as const } : {}),
-    ...(requiredDeliveryDate ? { requiredDeliveryDate } : {}),
+    requiredDeliveryDate,
   }
+}
+
+/**
+ * 新建订单的交付日期默认值：业务日（Asia/Shanghai）今天 + 7 个自然日，`YYYY-MM-DD`。
+ * 与后端默认口径同源（后端用 BusinessClock；前端只负责把输入框预填出来，清空仍可提交空串）。
+ */
+export function defaultDeliveryDate(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now)
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value)
+  const dt = new Date(Date.UTC(part('year'), part('month') - 1, part('day') + 7))
+  const y = dt.getUTCFullYear()
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0')
+  const d = String(dt.getUTCDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
 }
 
 /** 订单是否带加急标记（可读性别名；`Order` 入参的调用点用它，避免到处写 `isUrgentFlag`） */

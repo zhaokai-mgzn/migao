@@ -1,4 +1,4 @@
-// case_ids: PP-011
+// case_ids: PP-011, OR-087
 // @vitest-environment jsdom
 //
 // PP-011（issue #6656 建「纸面内容单一真值」→ #7816 字段/份数 → **issue #7833 单号/加工费组合/印全文**）：
@@ -37,9 +37,14 @@ import {
   toWashLabelInputs,
   washLabelCopies,
   washLabelDocNo,
+  washLabelJoinBandLine,
   washLabelItemsWithProductCodes,
   washLabelOptionGroupsOf,
   washLabelPleats,
+  washLabelJoinBandExtra,
+  washLabelTiebackExtra,
+  washLabelTiebackLine,
+  washLabelMeters,
   washLabelRows,
   washLabelSheets,
   washLabelSubtitle,
@@ -110,6 +115,51 @@ const textOf = (rows: ReturnType<typeof washLabelRows>, key: WashLabelRowKey) =>
   rows.find((row) => row.key === key)?.text
 
 describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7833）', () => {
+  it('接高布带：用料后追加（布带0.75米），不新增行、不改 15 行契约（issue #10490）', () => {
+    const item = {
+      ...ITEM,
+      fabric_meters: 14.1,
+      joinBand: { strips: 1, pieces: 5, extraMeters: 0.75, baseMeters: 13.35, doorWidth: 2.8 },
+    } as unknown as ProcessingOrderItem
+    expect(washLabelJoinBandExtra(item)).toBe('0.75')
+    expect(washLabelJoinBandLine(item)).toBe('接高布带: 0.75米')
+    expect(washLabelMeters(item)).toBe('14.1米（布带0.75米）')
+    const rows = washLabelRows({
+      position: POSITION,
+      item,
+      setNo: 1,
+      setCount: 2,
+      customerName: CUSTOMER,
+      processingOrderNo: PROCESSING_ORDER_NO,
+    })
+    expect(rows).toHaveLength(15)
+    expect(textOf(rows, 'meters')).toBe('用料: 14.1米（布带0.75米）')
+  })
+
+  it('绑带额外用料与接高布带并存时分别显示；特殊选项带余料/加料模式后缀（issue #10507）', () => {
+    const item = {
+      ...ITEM,
+      fabric_meters: 5.7,
+      specialOptions: ['新式绑带'],
+      joinBand: { strips: 1, pieces: 5, extraMeters: 0.75, baseMeters: 4.55, doorWidth: 2.8 },
+      tieback: { style: '新式绑带', extraMeters: 0.4, materialMode: '加料' },
+    } as unknown as ProcessingOrderItem
+    expect(washLabelTiebackExtra(item)).toBe('0.4')
+    expect(washLabelTiebackLine(item)).toBe('绑带: 0.4米')
+    expect(washLabelMeters(item)).toBe('5.7米（布带0.75米+绑带0.4米）')
+    const rows = washLabelRows({
+      position: POSITION,
+      item,
+      setNo: 1,
+      setCount: 2,
+      customerName: CUSTOMER,
+      processingOrderNo: PROCESSING_ORDER_NO,
+    })
+    expect(rows).toHaveLength(15)
+    expect(textOf(rows, 'meters')).toBe('用料: 5.7米（布带0.75米+绑带0.4米）')
+    expect(textOf(rows, 'specialOptions')).toBe('特殊选项: 新式绑带-加料')
+  })
+
   it('判据 ①：全字段齐备时，行序与行文本逐字 == 真实工单的纸面', () => {
     const rows = fullRows()
 

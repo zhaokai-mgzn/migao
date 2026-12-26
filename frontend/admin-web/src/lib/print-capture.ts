@@ -172,7 +172,7 @@ export async function copyPngToClipboard(blob: Blob): Promise<boolean> {
   }
 }
 
-/** 下载出口（PNG 截图 / PDF 共用）：产出一个带文件名的 `<a download>` 并点击 */
+/** 下载出口（PNG 截图）：产出一个带文件名的 `<a download>` 并点击 */
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')

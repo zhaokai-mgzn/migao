@@ -33,7 +33,7 @@ const STATE_TEXT: Record<ProactiveRuleState, string> = {
 }
 
 const STATE_STYLE: Record<ProactiveRuleState, string> = {
-  wired: 'bg-neutral-100 text-neutral-500',
+  wired: 'bg-neutral-100 text-neutral-600',
   not_wired: 'bg-amber-50 text-amber-700',
   not_enabled: 'bg-primary-50 text-primary-600',
   incomplete: 'bg-amber-50 text-amber-700',
@@ -62,7 +62,7 @@ export default function ProactiveStatusPanel({ status }: ProactiveStatusPanelPro
     <div className={cn('rounded-lg border px-4 py-3', tone)}>
       <div className="flex items-center gap-2">
         <h3 className="text-xs font-semibold text-neutral-600">主动检查</h3>
-        <span className="text-[11px] text-neutral-400">
+        <span className="text-[11px] text-neutral-600">
           {notChecked.length
             ? `${notChecked.length} 项本次没有结果（不代表没问题）`
             : '全部已检查，无命中'}
@@ -86,7 +86,7 @@ export default function ProactiveStatusPanel({ status }: ProactiveStatusPanelPro
               </div>
               {/* 只显示引擎给的商家话术：没有就给状态标签（不拿 reason 顶替） */}
               {rule.display && (
-                <p className="mt-0.5 pl-5 text-[11px] leading-relaxed text-neutral-500">{rule.display}</p>
+                <p className="mt-0.5 pl-5 text-[11px] leading-relaxed text-neutral-600">{rule.display}</p>
               )}
             </li>
           ))}

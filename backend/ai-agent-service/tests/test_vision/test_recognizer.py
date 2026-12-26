@@ -761,6 +761,18 @@ class TestBatchNoHardGate:
         assert cell["source"] == FIELD_MARKER
         assert cell["reason"] is None
 
+    def test_compact_new_format_is_accepted(self):
+        """issue #10466：新单号 `PC-yyMMdd-NNN`（3 位当日序号）也必须认（旧 8+4 格式继续认）。"""
+        cell = batch_cell("pc-2612 31-001")
+        assert cell["value"] == "PC-261231-001"
+        assert cell["source"] == FIELD_MARKER
+        assert cell["reason"] is None
+
+    def test_compact_new_format_over_999_uses_four_digit_seq(self):
+        cell = batch_cell("PC-261231-1000")
+        assert cell["value"] == "PC-261231-1000"
+        assert cell["reason"] is None
+
     @pytest.mark.parametrize(
         "raw",
         [

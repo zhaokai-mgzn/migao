@@ -1,6 +1,6 @@
 package com.migao.admin.service;
 
-// case_ids: PG-041, PG-042, PG-043
+// case_ids: PG-041, PG-042, PG-043, OR-087
 
 import com.migao.admin.entity.ProcessingFeeCombination;
 import com.migao.admin.entity.ProcessingItem;
@@ -1280,6 +1280,33 @@ class ProcessingFeeCalculatorTest {
 
         assertThat(fee.amount()).isEqualByComparingTo("98.40");
         assertThat(fee.detail()).doesNotContainKeys("manual_fee_rows", "manual_fee_total");
+    }
+
+    @Test
+    @DisplayName("绑带自动费：autoFeeOptionKeys 标记的选项不再按套收，另计自动加工费行（issue #10507）")
+    void autoFeeOptionSkipsPerSetOptionPriceAndCountsManualRow() {
+        givenCombinations(combination("韩褶", "8.00"));
+        givenOptionRules(optionRule("新式绑带", "10.00"));
+        Map<String, Object> withAuto = processingInfo(new BigDecimal("12.30"), "韩褶");
+        withAuto.put("specialOptions", List.of("新式绑带"));
+        withAuto.put("autoFeeOptionKeys", List.of("新式绑带"));
+        withAuto.put("processingFeeManualRows", List.of(
+                Map.of("name", "新式绑带", "unitPrice", "10.00", "unit", "套", "quantity", "2")));
+        Map<String, Object> withoutAuto = new LinkedHashMap<>(withAuto);
+        withoutAuto.remove("autoFeeOptionKeys");
+        withoutAuto.remove("processingFeeManualRows");
+
+        ProcessingFeeCalculator.Fee auto = compute(withAuto);
+        ProcessingFeeCalculator.Fee normal = compute(withoutAuto);
+
+        // 8.00 × 12.30 + 10.00 × 2（自动行） = 118.40；未标记时是 98.40 + 10.00 = 108.40。
+        assertThat(auto.amount()).isEqualByComparingTo("118.40");
+        assertThat(normal.amount()).isEqualByComparingTo("98.40");
+        assertThat(normal.lineAmount()).isEqualByComparingTo("108.40");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> options =
+                (List<Map<String, Object>>) auto.detail().get("special_options");
+        assertThat(options).noneMatch(row -> "新式绑带".equals(row.get("name")));
     }
 
 }

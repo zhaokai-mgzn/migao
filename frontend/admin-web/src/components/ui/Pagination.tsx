@@ -127,7 +127,7 @@ const Pagination = ({
                 page === current
                   ? 'bg-primary-600 text-white border-primary-600'
                   : page === '...'
-                  ? 'border-transparent text-neutral-400 cursor-default'
+                  ? 'border-transparent text-neutral-600 cursor-default'
                   : 'border-neutral-300 text-neutral-600 hover:bg-neutral-50 hover:border-neutral-400'
               )}
             >

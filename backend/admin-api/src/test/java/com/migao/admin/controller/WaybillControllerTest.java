@@ -203,7 +203,7 @@ class WaybillControllerTest extends BaseControllerTest {
     @DisplayName("MC-400：订单不可发货 ⇒ 422 ORDER_NOT_SHIPPABLE（不发任何外呼）")
     void createRejectsNonShippableOrder() throws Exception {
         when(orderContextService.load(TEST_TENANT_ID, "o-2")).thenThrow(new BusinessException(
-                WaybillOrderContextService.ORDER_NOT_SHIPPABLE, "订单当前状态（pending）不可取号", 422));
+                WaybillOrderContextService.ORDER_NOT_SHIPPABLE, "订单当前状态（cancelled）不可取号", 422));
 
         mockMvc.perform(post(BASE + "/orders/o-2/waybill").contentType(APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnprocessableEntity())

@@ -98,7 +98,7 @@ export default function OrderSessionStageTable() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-neutral-800">最近会话阶段</h3>
-          <p data-testid="order-session-stage-summary" className="mt-0.5 text-xs text-neutral-500">
+          <p data-testid="order-session-stage-summary" className="mt-0.5 text-xs text-neutral-600">
             {summary}
           </p>
         </div>
@@ -143,7 +143,7 @@ export default function OrderSessionStageTable() {
         >
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-neutral-100 text-neutral-500">
+              <tr className="border-b border-neutral-100 text-neutral-600">
                 <th className="whitespace-nowrap py-1.5 pr-3 font-normal">会话</th>
                 <th className="whitespace-nowrap py-1.5 pr-3 font-normal">阶段</th>
                 <th className="whitespace-nowrap py-1.5 pr-3 font-normal">最新事件</th>
@@ -174,13 +174,13 @@ export default function OrderSessionStageTable() {
                         {sessionEventLabel(row.latestEventStage)}
                       </span>
                     ) : (
-                      <span className="text-neutral-400">{FUNNEL_EMPTY}</span>
+                      <span className="text-neutral-600">{FUNNEL_EMPTY}</span>
                     )}
                   </td>
                   <td className="py-1.5 pr-3 text-neutral-600">
-                    {row.orderNo ?? <span className="text-neutral-400">{FUNNEL_EMPTY}</span>}
+                    {row.orderNo ?? <span className="text-neutral-600">{FUNNEL_EMPTY}</span>}
                   </td>
-                  <td className="py-1.5 text-neutral-500">
+                  <td className="py-1.5 text-neutral-600">
                     {formatFullDateTime(row.latestEventAt ?? row.lastAiAt ?? row.lastUserAt ?? row.createdAt)}
                   </td>
                 </tr>

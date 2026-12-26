@@ -39,6 +39,15 @@
         "imperative": []
       }
     ],
+    "DELETE /api/admin/customers/{}/payment-identities/{}": [
+      {
+        "controller": "com/migao/admin/controller/CustomerPaymentIdentityController.java",
+        "class": null,
+        "method": "customer:manage",
+        "effective": "customer:manage",
+        "imperative": []
+      }
+    ],
     "DELETE /api/admin/customers/{}/tags/{}": [
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
@@ -687,6 +696,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/customers/{}/payment-identities": [
+      {
+        "controller": "com/migao/admin/controller/CustomerPaymentIdentityController.java",
+        "class": null,
+        "method": "customer:view",
+        "effective": "customer:view",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/dashboard/active-sessions": [
       {
         "controller": "com/migao/admin/controller/DashboardController.java",
@@ -804,6 +822,33 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/finance/reconciliation/export": [
+      {
+        "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/finance/statement-lines": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/finance/statement-lines/order-search": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/finance/summary": [
       {
         "controller": "com/migao/admin/controller/FinanceController.java",
@@ -846,6 +891,15 @@
         "class": null,
         "method": "inbound:view",
         "effective": "inbound:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/inbound-orders/next-batch-nos": [
+      {
+        "controller": "com/migao/admin/controller/InboundOrderController.java",
+        "class": null,
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -1200,6 +1254,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/print-fields": [
+      {
+        "controller": "com/migao/admin/controller/PrintFieldsController.java",
+        "class": null,
+        "method": "order:view",
+        "effective": "order:view",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/print-stations": [
       {
         "controller": "com/migao/admin/controller/PrintStationController.java",
@@ -1444,6 +1507,15 @@
       }
     ],
     "GET /api/admin/production/remnants/match": [
+      {
+        "controller": "com/migao/admin/controller/RemnantController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/remnants/raw-scraps": [
       {
         "controller": "com/migao/admin/controller/RemnantController.java",
         "class": "processing:manage",
@@ -1809,6 +1881,15 @@
         "class": null,
         "method": "order:list",
         "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/settings/print-fields": [
+      {
+        "controller": "com/migao/admin/controller/PrintFieldsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
         "imperative": []
       }
     ],
@@ -2253,15 +2334,6 @@
         "imperative": []
       }
     ],
-    "GET /o/{}": [
-      {
-        "controller": "com/migao/admin/controller/ProcessingOrderShortLinkController.java",
-        "class": null,
-        "method": null,
-        "effective": null,
-        "imperative": []
-      }
-    ],
     "GET /s/b/{}": [
       {
         "controller": "com/migao/admin/controller/ProcessingOrderShortLinkController.java",
@@ -2633,6 +2705,15 @@
         "imperative": []
       }
     ],
+    "POST /api/admin/customers/{}/payment-identities": [
+      {
+        "controller": "com/migao/admin/controller/CustomerPaymentIdentityController.java",
+        "class": null,
+        "method": "customer:manage",
+        "effective": "customer:manage",
+        "imperative": []
+      }
+    ],
     "POST /api/admin/customers/{}/tags/{}": [
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
@@ -2663,6 +2744,78 @@
     "POST /api/admin/finance/receipts/{}/allocations": [
       {
         "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/reconciliation/confirm-payments": [
+      {
+        "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-imports": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-imports/recognize": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-lines/auto-match": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-lines/finalize": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-lines/{}/ignore": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-lines/{}/match": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
+        "class": "finance:view",
+        "method": "finance:manage",
+        "effective": "finance:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/statement-lines/{}/unmatch": [
+      {
+        "controller": "com/migao/admin/controller/FinanceStatementController.java",
         "class": "finance:view",
         "method": "finance:manage",
         "effective": "finance:manage",
@@ -4304,6 +4457,15 @@
         "class": "order:list",
         "method": "product:manage",
         "effective": "product:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/print-fields": [
+      {
+        "controller": "com/migao/admin/controller/PrintFieldsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
         "imperative": []
       }
     ],

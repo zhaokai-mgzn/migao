@@ -51,7 +51,7 @@ export default function RecentOrders({ orders, loading, readFailed = false, empt
         </div>
       ) : readFailed ? (
         /* issue #6715：读失败 ⇒ 不印「暂无近期订单」（读不到 ≠ 没有订单） */
-        <div data-testid="recent-orders-read-failed" className="flex items-center justify-center h-40 text-sm text-neutral-400">
+        <div data-testid="recent-orders-read-failed" className="flex items-center justify-center h-40 text-sm text-neutral-600">
           近期订单没读到
         </div>
       ) : orders.length === 0 ? (
@@ -59,19 +59,19 @@ export default function RecentOrders({ orders, loading, readFailed = false, empt
           <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary-50 to-accent-50 flex items-center justify-center mb-3">
             <ClipboardList className="w-5 h-5 text-primary-400" />
           </div>
-          <p className="text-sm font-medium text-neutral-500">{emptyText}</p>
-          {emptyHint && <p className="text-xs text-neutral-400 mt-1">{emptyHint}</p>}
+          <p className="text-sm font-medium text-neutral-600">{emptyText}</p>
+          {emptyHint && <p className="text-xs text-neutral-600 mt-1">{emptyHint}</p>}
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-neutral-100">
-                <th className="text-left py-2.5 px-2 text-xs font-medium text-neutral-500">订单号</th>
-                <th className="text-left py-2.5 px-2 text-xs font-medium text-neutral-500">客户</th>
-                <th className="text-right py-2.5 px-2 text-xs font-medium text-neutral-500">金额</th>
-                <th className="text-center py-2.5 px-2 text-xs font-medium text-neutral-500">状态</th>
-                <th className="text-right py-2.5 px-2 text-xs font-medium text-neutral-500">时间</th>
+                <th className="text-left py-2.5 px-2 text-xs font-medium text-neutral-600">订单号</th>
+                <th className="text-left py-2.5 px-2 text-xs font-medium text-neutral-600">客户</th>
+                <th className="text-right py-2.5 px-2 text-xs font-medium text-neutral-600">金额</th>
+                <th className="text-center py-2.5 px-2 text-xs font-medium text-neutral-600">状态</th>
+                <th className="text-right py-2.5 px-2 text-xs font-medium text-neutral-600">时间</th>
               </tr>
             </thead>
             <tbody>
@@ -91,7 +91,7 @@ export default function RecentOrders({ orders, loading, readFailed = false, empt
                     <td className="py-2.5 px-2 text-center">
                       <StatusBadge label={chip.label} color={chipToneClasses[chip.tone]} />
                     </td>
-                    <td className="py-2.5 px-2 text-right text-neutral-400 text-xs tabular-nums">
+                    <td className="py-2.5 px-2 text-right text-neutral-600 text-xs tabular-nums">
                       {formatTime(order.createdAt)}
                     </td>
                   </tr>

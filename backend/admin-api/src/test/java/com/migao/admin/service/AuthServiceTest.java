@@ -662,10 +662,10 @@ class AuthServiceTest {
         assertThat(pathsOf(finance.getChildren())).containsExactly("/finance", "/production/piecework");
 
         var org = groupByKey(menus, "org-center");
-        // 🔴 issue #6580：「企业基础设置」由本组**升为顶层一级项** ⇒ 本组只剩「员工管理 / 岗位权限」
+        // 🔴 issue #6580：「企业基础设置」由本组**升为顶层一级项**；issue #10561：新增二级菜单「操作日志」
         //（该页经营域的权限码仍在 `MenuController` 的权限树上以 `企业基础设置（经营域）` 节点保留）。
-        assertThat(keysOf(org.getChildren())).containsExactly("employees", "roles");
-        assertThat(pathsOf(org.getChildren())).containsExactly("/employees", "/roles");
+        assertThat(keysOf(org.getChildren())).containsExactly("employees", "roles", "audit-logs");
+        assertThat(pathsOf(org.getChildren())).containsExactly("/employees", "/roles", "/settings/audit-logs");
 
         // #3094/#5271：旧 `chat`「生意管家 · 在线对话」节点已删除；「会话监控」从来不在侧边栏里
         assertThat(allNames(menus)).doesNotContain("生意管家 · 在线对话", "会话监控");

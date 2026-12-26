@@ -283,7 +283,8 @@ export default function ImageRecognizeButton({
           ))}
           <span
             data-testid="image-recognize-draft-summary"
-            className="text-xs leading-5 text-neutral-500"
+            // issue #10563 F9：浅底信息性文字 ≥ AA ⇒ neutral-600（不再用 500）
+            className="text-xs leading-5 text-neutral-600"
           >
             已选 {draftUrls.length} 张，点「生成」开始识别（改补充说明无需重选图）
           </span>
@@ -316,11 +317,14 @@ export default function ImageRecognizeButton({
               placeholder="补充一句（可选）：如 客厅用、韩褶、遮光"
               aria-label="补充一句要求（可选）"
               data-testid="image-recognize-hint"
-              className="h-9 w-40 rounded-lg border border-neutral-300 px-2.5 text-xs text-neutral-700 placeholder:text-neutral-400 focus:border-primary-400 focus:outline-none xl:w-44 2xl:w-56"
+              // issue #10563 F9：placeholder 也是浅底信息性文字 ⇒ ≥ AA（neutral-600）
+              className="h-9 w-40 rounded-lg border border-neutral-300 px-2.5 text-xs text-neutral-700 placeholder:text-neutral-600 focus:border-primary-400 focus:outline-none xl:w-44 2xl:w-56"
             />
+            {/* issue #10563 F12：识别「生成」是辅助动作，不是页面主提交 ⇒ secondary
+                （建品 / 建单两页的页面级唯一 primary 分别留给「提交并上架」/「提交订单」） */}
             <Button
               type="button"
-              variant="primary"
+              variant="secondary"
               onClick={() => void handleGenerate()}
               loading={loading}
               disabled={draftUrls.length === 0 || uploading}

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastRequestError } from '@/lib/api-error'
@@ -8,6 +9,7 @@ import { orderApi } from '@/lib/api'
 import { Badge, Button } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import { isUrgentFlag, urgentBadgeText } from '@/lib/order-urgency'
+import DateField from './DateField'
 import type { Order } from '@/types'
 
 /**
@@ -62,7 +64,7 @@ export default function OrderUrgencyPanel({
       toast.success('生产标记已更新')
       onChanged()
     } catch (e) {
-      toastRequestError(e, '更新加急 / 到货日失败')
+      toastRequestError(e, '更新加急 / 交付日期失败')
     } finally {
       setSaving(false)
     }
@@ -74,66 +76,77 @@ export default function OrderUrgencyPanel({
     <div data-testid="order-urgency-panel">
       <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-1.5 text-sm font-medium text-neutral-900">
-            <Zap className="w-4 h-4 text-neutral-500" />
-            加急 / 到货日
+            <Zap className="w-4 h-4 text-neutral-500" aria-hidden="true" />
+            加急 / 交付日期
           </div>
           {/* 徽标 = 库里的事实（服务端值），不是本地草稿 */}
           <span data-testid="order-urgency-badge">
             {isUrgentFlag(order) ? (
               <Badge variant="warning">{urgentBadgeText(order)}</Badge>
             ) : (
-              <span className="text-xs text-neutral-400">{urgentBadgeText(order)}</span>
+              <span className="text-xs text-neutral-600">{urgentBadgeText(order)}</span>
             )}
           </span>
         </div>
 
         <div className="flex flex-wrap items-end gap-4">
           {/* 开关用 `role="switch"`（**不是**原生 checkbox）：订单详情页上其它区块也有勾选框，
-              原生 checkbox 会让既有的 `getByRole('checkbox')` 变成「命中多个」。 */}
-          <div className="flex items-center gap-2 h-9">
+              原生 checkbox 会让既有的 `getByRole('checkbox')` 变成「命中多个」。
+              issue #10563 F17：标签文字收进按钮内 + 点击区 ≥44px（原 36×20 太小、旁边字点不动）。 */}
+          <div className="flex items-center">
             <button
               type="button"
               role="switch"
               aria-checked={isUrgent}
               aria-label="加急"
               onClick={() => setIsUrgent((v) => !v)}
-              className={cn(
-                'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
-                isUrgent ? 'bg-primary-600' : 'bg-neutral-300'
-              )}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg pr-1 text-left transition-colors hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
             >
               <span
+                aria-hidden="true"
                 className={cn(
-                  'ml-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
-                  isUrgent && 'translate-x-4'
+                  'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
+                  isUrgent ? 'bg-primary-600' : 'bg-neutral-300'
                 )}
-              />
+              >
+                <span
+                  className={cn(
+                    'ml-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
+                    isUrgent && 'translate-x-4'
+                  )}
+                />
+              </span>
+              <span className="text-sm text-neutral-700">加急（插队）</span>
             </button>
-            <span className="text-sm text-neutral-700">加急（插队）</span>
           </div>
 
           {/* 外发加工（V194，issue #7746 后续）：与加急同款「不参与合并、逐单立即派」，
               区别是派单时**必须**选承接方（加工厂）。用 role="switch"（同「加急」的理由）。 */}
-          <div className="flex items-center gap-2 h-9">
+          <div className="flex items-center">
             <button
               type="button"
               role="switch"
               aria-checked={isOutsourced}
               aria-label="外发加工"
               onClick={() => setIsOutsourced((v) => !v)}
-              className={cn(
-                'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
-                isOutsourced ? 'bg-primary-600' : 'bg-neutral-300'
-              )}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg pr-1 text-left transition-colors hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
             >
               <span
+                aria-hidden="true"
                 className={cn(
-                  'ml-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
-                  isOutsourced && 'translate-x-4'
+                  'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
+                  isOutsourced ? 'bg-primary-600' : 'bg-neutral-300'
                 )}
-              />
+              >
+                <span
+                  className={cn(
+                    'ml-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
+                    isOutsourced && 'translate-x-4'
+                  )}
+                />
+              </span>
+              <span className="text-sm text-neutral-700">外发加工（交给加工厂）</span>
             </button>
-            <span className="text-sm text-neutral-700">外发加工（交给加工厂）</span>
           </div>
 
           <div>
@@ -141,23 +154,30 @@ export default function OrderUrgencyPanel({
               htmlFor="order-required-delivery-date"
               className="block text-sm text-neutral-600 mb-1"
             >
-              要求到货日
+              交付日期
             </label>
-            <input
-              type="date"
+            {/* issue #10563 F16：共享 DateField（固定 YYYY-MM-DD 展示、ISO 值、可清空） */}
+            <DateField
               id="order-required-delivery-date"
               value={deliveryDate}
-              onChange={(e) => setDeliveryDate(e.target.value)}
-              className="h-9 px-3 rounded border border-neutral-300 bg-white text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+              onChange={setDeliveryDate}
             />
           </div>
 
-          <Button onClick={handleSave} loading={saving}>
+          {/* issue #10563 F11：本控件不是订单的下一步动作 ⇒ 降为 secondary，把 primary 留给确认付款 / 发货 */}
+          <Button variant="secondary" onClick={handleSave} loading={saving}>
             保存
           </Button>
-          <span className="text-xs text-neutral-400 pb-2.5">
-            留空 = 未指定（清空后不再参与派单排序）；加急 / 外发单都不参与合并，在批量派单页单独派单
-            （外发必须先选承接方）
+          {/* issue #10563 F22：把「去哪儿派单」变成可点击的下一步（既有路由 /production/pool） */}
+          <span className="text-xs text-neutral-600 pb-2.5">
+            留空 = 未指定（清空后不再参与派单排序）；加急 / 外发单都不参与合并，请到
+            <Link
+              href="/production/pool"
+              className="mx-1 font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800"
+            >
+              批量派单
+            </Link>
+            单独派单（外发必须先选承接方）
           </span>
         </div>
       </div>

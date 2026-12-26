@@ -10,7 +10,6 @@ import jakarta.validation.constraints.Positive;
 import lombok.Data;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -127,14 +126,16 @@ public class OrderCreateRequest {
     private Boolean isUrgent;
 
     /**
-     * **客户要求到货日**（V120，issue #5177；{@code YYYY-MM-DD}）。
-     * {@code null} / 不传 ⇒ **未指定**（不猜、不写列）—— NULL 才是「未指定」的真值，
-     * 不用今天/承诺交期顶替。消费者 = 批量派单排序（到货日升序、NULL 排最后）。
+     * **交付日期**（V120，issue #5177；issue #10465 起默认 +7 天、支持显式清空）。
+     *
+     * <p>三态（建单）：{@code null} / 不传 ⇒ 服务端取业务日 + 7 个自然日；
+     * {@code ""} ⇒ 显式未指定（不写该列）；{@code YYYY-MM-DD} ⇒ 该日期；其它形态 ⇒ 422。
+     * 消费者 = 批量派单排序（交付日期升序、NULL 排最后）。</p>
      *
      * <p>⚠️ <b>单侧字段（wire 契约）</b>：同 {@link #isUrgent}（agent 工具 schema 不采集，
      * 单侧登记见 {@code OrderDtoContractTest}）。</p>
      */
-    private LocalDate requiredDeliveryDate;
+    private String requiredDeliveryDate;
 
     /**
      * **外发加工标记**（V194，issue #7746 的后续裁定）。

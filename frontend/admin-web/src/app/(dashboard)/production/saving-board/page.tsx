@@ -1,10 +1,11 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
 import { Layers, RefreshCw } from 'lucide-react'
 import { extractApiErrorMessage, toastRequestError } from '@/lib/api-error'
 import { savingBoardApi } from '@/lib/api'
-import { Button, Card, Loading, PageHeader, SELECT_CONTROL } from '@/components/ui'
+import { Button, Card, Loading, PageHeader, Pagination, SELECT_CONTROL } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import {
   NO_DATA,
@@ -88,6 +89,9 @@ export default function SavingBoardPage() {
   const bucketLabel = board?.cohorts?.[0]?.buckets?.[0]?.label
   const batchTrend = board?.batchTrend ?? []
   const savedGroups = board?.savedGroups ?? []
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const batchTrendPage = useClientListPage(batchTrend)
+  const savedGroupsPage = useClientListPage(savedGroups)
   /**
    * 首屏**在途**（issue #8049：四态① —— 加载中不得先印「无数据」）。
    *
@@ -106,7 +110,7 @@ export default function SavingBoardPage() {
   const amountComparison = comparisonText(comparison?.savedAmount, 'amount')
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="space-y-4 p-6">
       {/* 页头：标题 + **一句**规则（用户要求「用数据和规则说清楚」） */}
       <PageHeader
         className="shrink-0"
@@ -206,8 +210,8 @@ export default function SavingBoardPage() {
           </div>
 
           {/* ② 趋势：几乎用完的布 · 批数（服务端 `batchTrend`，只含系统采购入库的批次） */}
-          <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <div className="flex min-h-0 flex-1 flex-col p-3" data-testid="saving-batch-trend">
+          <Card className="flex flex-col overflow-hidden">
+            <div className="flex flex-col p-3" data-testid="saving-batch-trend">
               <h2 className="shrink-0 text-sm font-medium text-neutral-900 mb-1">{batchTrendTitle(bucketLabel)}</h2>
               <p className="shrink-0 text-xs text-neutral-500 mb-2">{batchTrendNote()}</p>
               {batchTrend.length === 0 ? (
@@ -215,18 +219,18 @@ export default function SavingBoardPage() {
                   {NO_DATA}
                 </div>
               ) : (
-                <div data-testid="saving-batch-trend-scroll" className="min-h-0 flex-1 overflow-auto">
+                <div data-testid="saving-batch-trend-scroll" className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="sticky top-0 z-10 bg-neutral-50 text-neutral-600">
-                      <tr>
-                        <th className="whitespace-nowrap px-4 py-2 text-left font-medium">时间</th>
-                        <th className="whitespace-nowrap px-4 py-2 text-right font-medium">几乎用完的布（批）</th>
-                        <th className="whitespace-nowrap px-4 py-2 text-right font-medium">当期收进的布（批）</th>
-                        <th className="whitespace-nowrap px-4 py-2 text-right font-medium">占比</th>
-                      </tr>
-                    </thead>
+                    <thead className="bg-neutral-50 text-neutral-600">
+                      <tr className="bg-neutral-50 text-left text-neutral-600">
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">时间</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">几乎用完的布（批）</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">当期收进的布（批）</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">占比</th>
+                      </tr></thead>
+                    
                     <tbody>
-                      {batchTrend.map((p) => (
+                      {batchTrendPage.pageItems.map((p) => (
                         <tr
                           key={p.period ?? 'nodate'}
                           data-testid={`saving-batch-trend-${p.period ?? 'nodate'}`}
@@ -246,6 +250,14 @@ export default function SavingBoardPage() {
                   </table>
                 </div>
               )}
+              {batchTrendPage.total > batchTrendPage.pageSize && (
+                <Pagination
+                  current={batchTrendPage.page}
+                  pageSize={batchTrendPage.pageSize}
+                  total={batchTrendPage.total}
+                  onChange={batchTrendPage.setPage}
+                />
+              )}
             </div>
           </Card>
 
@@ -259,20 +271,20 @@ export default function SavingBoardPage() {
                     {NO_DATA}
                   </div>
                 ) : (
-                  <div className="max-h-56 overflow-auto">
+                  <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                      <thead className="sticky top-0 z-10 bg-neutral-50 text-neutral-600">
-                        <tr>
-                          <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">时间</th>
-                          <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">物料</th>
-                          <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">该领（公式米数）</th>
-                          <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">− 实领（排料米数）</th>
-                          <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">= 省下</th>
-                          <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">省下的钱</th>
-                        </tr>
-                      </thead>
+                      <thead className="bg-neutral-50 text-neutral-600">
+                        <tr className="bg-neutral-50 text-left text-neutral-600">
+                          <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">时间</th>
+                          <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">物料</th>
+                          <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">该领（公式米数）</th>
+                          <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">− 实领（排料米数）</th>
+                          <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">= 省下</th>
+                          <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">省下的钱</th>
+                        </tr></thead>
+                      
                       <tbody>
-                        {savedGroups.map((g) => (
+                        {savedGroupsPage.pageItems.map((g) => (
                           <tr
                             key={`${g.period}-${g.cohort}-${g.materialKey}`}
                             data-testid={`saving-saved-group-${g.period}-${g.materialKey}`}
@@ -317,6 +329,14 @@ export default function SavingBoardPage() {
                       </tfoot>
                     </table>
                   </div>
+                )}
+                {savedGroupsPage.total > savedGroupsPage.pageSize && (
+                  <Pagination
+                    current={savedGroupsPage.page}
+                    pageSize={savedGroupsPage.pageSize}
+                    total={savedGroupsPage.total}
+                    onChange={savedGroupsPage.setPage}
+                  />
                 )}
               </div>
             </details>

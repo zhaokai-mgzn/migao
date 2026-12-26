@@ -31,6 +31,8 @@ export { default as RemarkModal } from './RemarkModal'
 export { default as ProcessingOrderBlock } from './ProcessingOrderBlock'
 // 订单加急 / 要求到货日（issue #5177）—— 订单详情页上的改单控件（PUT /orders/{id}/urgency）
 export { default as OrderUrgencyPanel } from './OrderUrgencyPanel'
+// 订单域共享日期输入（issue #10563 F16）：固定 YYYY-MM-DD 展示、内部值 ISO、可清空
+export { default as DateField } from './DateField'
 export { default as QuotationDoc } from './QuotationDoc'
 // 加工单（A4，issue #5651）与销售单（三联纸 241mm × 140mm，issue #5651）——
 // 介质矩阵见 `lib/print-media.json`（介质是参数，不是各写一份的副本）

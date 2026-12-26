@@ -1,6 +1,6 @@
 package com.migao.admin.service;
 
-// case_ids: PR-055, PR-065, PR-063, PR-066
+// case_ids: PR-055, PR-065, PR-063, PR-066, OR-085
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -8,10 +8,12 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.dto.PageResponse;
+import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.ProductSku;
 import com.migao.admin.entity.StockBatch;
 import com.migao.admin.entity.StockBatchConsumption;
 import com.migao.admin.exception.BusinessException;
+import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.ProductSkuMapper;
 import com.migao.admin.mapper.StockBatchConsumptionMapper;
 import com.migao.admin.mapper.StockBatchMapper;
@@ -30,12 +32,14 @@ import org.mockito.quality.Strictness;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -66,6 +70,8 @@ class StockBatchConsumptionServiceTest {
     @Mock private StockLedgerMapper stockLedgerMapper;
     /** 排料定尺要一个「上下卷边」—— 走算料配置的**单一读面**（V119 / issue #5158）。 */
     @Mock private CraftCalcConfigService craftCalcConfigService;
+    @Mock private OrderItemMapper orderItemMapper;
+    @Mock private RawMaterialScrapService rawMaterialScrapService;
 
     @InjectMocks private StockBatchConsumptionService service;
 
@@ -530,6 +536,88 @@ class StockBatchConsumptionServiceTest {
 
             assertThat(service.reverse(TENANT, "JG-1", "ORD-1", "重跑")).isZero();
             verify(consumptionMapper, never()).insert(any(StockBatchConsumption.class));
+        }
+
+        private OrderItem item(String id, boolean consumed) {
+            return OrderItem.builder().id(id).tenantId(TENANT).productName("布艺遮光帘A")
+                    .materialConsumedAt(consumed ? OffsetDateTime.now() : null).build();
+        }
+
+        @Test
+        @DisplayName("issue #10469：已裁剪行不回补（即使加工单取消）；停止生产路径不登记报废原料")
+        void reverseSkipsConsumedRowWithoutScrap() {
+            StockBatchConsumption consumed = consumption(77L, "PC-1", 1L, "item-1",
+                    "-2.7", "60", "57.3", StockBatchConsumptionService.REASON_PROCESSING_ORDER);
+            when(consumptionMapper.selectList(any())).thenReturn(List.of(consumed));
+            stubBatches(batch(77L, "PC-1", "60"));
+            stubConsumed(77L, "-2.7");
+            when(orderItemMapper.selectList(any())).thenReturn(List.of(item("item-1", true)));
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "orderItemMapper", orderItemMapper);
+            org.springframework.test.util.ReflectionTestUtils.setField(
+                    service, "rawMaterialScrapService", rawMaterialScrapService);
+
+            int rows = service.reverse(TENANT, "JG-1", "ORD-1", "停止生产");
+
+            assertThat(rows).isZero();
+            verify(consumptionMapper, never()).insert(any(StockBatchConsumption.class));
+            verifyNoInteractions(rawMaterialScrapService);
+        }
+
+        @Test
+        @DisplayName("issue #10469：订单终止时已裁剪行不回补，并登记报废原料（净消耗米数）")
+        void reverseForTerminationRecordsScrap() {
+            StockBatchConsumption consumed = consumption(77L, "PC-1", 1L, "item-1",
+                    "-2.7", "60", "57.3", StockBatchConsumptionService.REASON_PROCESSING_ORDER);
+            when(consumptionMapper.selectList(any())).thenReturn(List.of(consumed));
+            stubBatches(batch(77L, "PC-1", "60"));
+            stubConsumed(77L, "-2.7");
+            when(orderItemMapper.selectList(any())).thenReturn(List.of(item("item-1", true)));
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "orderItemMapper", orderItemMapper);
+            org.springframework.test.util.ReflectionTestUtils.setField(
+                    service, "rawMaterialScrapService", rawMaterialScrapService);
+
+            int rows = service.reverseForTermination(TENANT, "JG-1", "ORD-1", "订单作废");
+
+            assertThat(rows).isZero();
+            verify(consumptionMapper, never()).insert(any(StockBatchConsumption.class));
+            verify(rawMaterialScrapService).recordIfAbsent(eq(TENANT), eq("ORD-1"), eq("JG-1"),
+                    eq("item-1"), any(StockBatch.class), eq(new BigDecimal("2.7")),
+                    eq("布艺遮光帘A"), anyString());
+        }
+
+        @Test
+        @DisplayName("issue #10469：混合单里未裁剪行仍按原口径回补，已裁剪行只登记报废原料")
+        void reverseForTerminationRestoresOnlyUnconsumedRows() {
+            StockBatchConsumption cut = consumption(77L, "PC-1", 1L, "item-1",
+                    "-2.7", "60", "57.3", StockBatchConsumptionService.REASON_PROCESSING_ORDER);
+            StockBatchConsumption uncut = consumption(78L, "PC-2", 2L, "item-2",
+                    "-3.5", "60", "56.5", StockBatchConsumptionService.REASON_PROCESSING_ORDER);
+            when(consumptionMapper.selectList(any())).thenReturn(List.of(cut, uncut));
+            stubBatches(batch(77L, "PC-1", "60"), batch(78L, "PC-2", "60"));
+            when(consumptionMapper.sumDeltaByBatchIds(eq(TENANT), any())).thenReturn(List.of(
+                    delta(77L, "-2.7"), delta(78L, "-3.5")));
+            when(orderItemMapper.selectList(any())).thenReturn(List.of(item("item-1", true), item("item-2", false)));
+            org.springframework.test.util.ReflectionTestUtils.setField(service, "orderItemMapper", orderItemMapper);
+            org.springframework.test.util.ReflectionTestUtils.setField(
+                    service, "rawMaterialScrapService", rawMaterialScrapService);
+
+            int rows = service.reverseForTermination(TENANT, "JG-1", "ORD-1", "订单作废");
+
+            assertThat(rows).isEqualTo(1);
+            ArgumentCaptor<StockBatchConsumption> captor = ArgumentCaptor.forClass(StockBatchConsumption.class);
+            verify(consumptionMapper).insert(captor.capture());
+            assertThat(captor.getValue().getBatchId()).isEqualTo(78L);
+            assertThat(captor.getValue().getDelta()).isEqualByComparingTo("3.5");
+            verify(rawMaterialScrapService).recordIfAbsent(eq(TENANT), eq("ORD-1"), eq("JG-1"),
+                    eq("item-1"), any(StockBatch.class), eq(new BigDecimal("2.7")),
+                    eq("布艺遮光帘A"), anyString());
+        }
+
+        private StockBatchConsumptionMapper.BatchDeltaSum delta(long batchId, String deltaSum) {
+            StockBatchConsumptionMapper.BatchDeltaSum sum = new StockBatchConsumptionMapper.BatchDeltaSum();
+            sum.setBatchId(batchId);
+            sum.setDeltaSum(new BigDecimal(deltaSum));
+            return sum;
         }
 
         @Test

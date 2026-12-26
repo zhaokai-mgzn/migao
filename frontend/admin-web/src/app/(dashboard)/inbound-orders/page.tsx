@@ -1,11 +1,12 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, RotateCcw, Search, Send, Ban, PackageOpen, Upload, Download } from 'lucide-react'
 import { toast } from 'sonner'
 import { inboundOrderApi, warehouseApi } from '@/lib/api'
-import { Modal, Button, Input, Select, Badge, PageCard, PageHeader, TableSkeleton } from '@/components/ui'
+import { Modal, Button, Input, Select, Badge, PageCard, PageHeader, Pagination, TableSkeleton } from '@/components/ui'
 import type { InboundOrder, InboundOrderLine, InboundOrderStatus, OpeningImportReport } from '@/types'
 import type { Warehouse } from '@/types/stocktake'
 import { cn } from '@/lib/utils'
@@ -32,7 +33,7 @@ import { usePermission } from '@/lib/permission'
 // 建单入口（issue #5844，用户 2026-10-01 裁定）：**独立整页** `/inbound-orders/new`
 //   —— 与 `/orders/new`、`/products/new` 同构；本页**不再有建单弹窗**（版式件与全站不同族）。
 // 批次号可见化（issue #5844，**只做可见、不改生成时机**）：列表列「批次号」= 该单过账后
-//   **逐行**生成的 `PC-yyyyMMdd-NNNN` 聚合（草稿未过账 ⇒ 「过账后生成」，作废 ⇒ 「-」）。
+//   **逐行**生成的 `PC-yyMMdd-NNN` 聚合（草稿未过账 ⇒ 「过账后生成」，作废 ⇒ 「-」）。
 
 const STATUS_OPTIONS: { value: InboundOrderStatus | ''; label: string }[] = [
   { value: '', label: '全部状态' },
@@ -107,6 +108,8 @@ export default function InboundOrdersPage() {
   /** 仓列表只喂**筛选器的选项**（读失败 ⇒ 不渲染筛选器，主列表的读失败态一字不动） */
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [rows, setRows] = useState<InboundOrderLine[]>([])
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: listPage, setPage: setListPage, pageItems: pagedRows, total: rowsTotal, pageSize } = useClientListPage(rows)
   const [loading, setLoading] = useState(false)
   /**
    * 读面失败（issue #6691）：与「暂无入库单」**互斥** —— 故障不是业务事实。
@@ -277,7 +280,7 @@ export default function InboundOrdersPage() {
   )
 
   return (
-    <div data-testid="inbound-orders-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div data-testid="inbound-orders-page" className="space-y-4 p-6">
       {/* 页头 */}
       <PageHeader
         className="shrink-0"
@@ -404,7 +407,7 @@ export default function InboundOrdersPage() {
       </PageCard>
 
       {/* 列表 */}
-      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard padded={false} className="flex flex-col overflow-hidden">
         {/* issue #6398：`w-full` 会把列压到 CJK min-content（一个汉字）⇒ 必须给横向逃逸口 +
             `whitespace-nowrap`（否则表头折行、状态药丸竖排）。同省料看板 / 工艺路线的既有范式。 */}
         {/* issue #8048：加载态 = 通用表格骨架（#8036 口径：页面级三元），列数随视图（原料 9 / 成品 7）；
@@ -414,42 +417,42 @@ export default function InboundOrdersPage() {
         {loading && rows.length === 0 ? (
           <TableSkeleton rows={8} columns={view === 'fabric' ? 9 : 7} />
         ) : (
-        <div data-testid="inbound-table-scroll" className="min-h-0 flex-1 overflow-auto">
+        <div data-testid="inbound-table-scroll" className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-neutral-600">
-            <tr>
-              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">入库单号</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">入库日期</th>
+            <tr className="bg-neutral-50 text-left text-neutral-600">
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">入库单号</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">入库日期</th>
               {/* 列随视图变（issue #7794）：成品单的 供应商 / 批次号 / 金额 恒空
                   （成品不建批次、没有成本口径）⇒ 成品视图不渲染这几列（§31 P2 信息不重复）。
                   原料仓视图的列**一字不动**（零回归）。 */}
               {view === 'fabric' && (
-                <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">供应商</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">供应商</th>
               )}
-              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">仓库</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">仓库</th>
               {view === 'fabric' ? (
-                <th className="sticky top-0 z-10 bg-neutral-50 text-right px-3 py-2.5 font-medium whitespace-nowrap">行数 / 总数量</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">行数 / 总数量</th>
               ) : (
                 <>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-3 py-2.5 font-medium whitespace-nowrap">明细行数</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-3 py-2.5 font-medium whitespace-nowrap">套数合计</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">明细行数</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">套数合计</th>
                 </>
               )}
               {view === 'fabric' && (
                 <>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">批次号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-3 py-2.5 font-medium whitespace-nowrap">金额</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">批次号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">金额</th>
                 </>
               )}
-              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">状态</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
               {/* 操作（issue #6717）：右缘冻结 —— 改前 1280×800 实测本列表头 left = 1317
                   （容器右缘 1280）⇒ 出屏，「详情」按钮够不到。`bg-neutral-50` 与 `thead` 同色
                   （不透明，横向滚过的内容不会穿透）；数据格用 `bg-inherit` 随 `<tr>` 的 hover 变色。 */}
-              <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 text-right px-3 py-2.5 font-medium whitespace-nowrap">操作</th>
-            </tr>
-          </thead>
+              <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+            </tr></thead>
+          
           <tbody>
-            {rows.map((row) => (
+            {pagedRows.map((row) => (
               // issue #6717：行背景**显式**声明（`bg-white` + hover）—— `bg-inherit` 的 sticky 格
               // 只认 `<tr>` 自己声明的背景；靠祖先链上的白底会继承成**透明** ⇒ 穿透。
               <tr key={row.id} className="border-t border-neutral-100 bg-white hover:bg-neutral-50">
@@ -505,7 +508,7 @@ export default function InboundOrdersPage() {
                     而本表行底色含**半透明** hover（`hover:bg-neutral-50/60`）⇒ 横滚时下层列内容穿透。
                     修法 = 用「行底色叠在卡片白底上」的**等效不透明色**：`#faf7f2`（实测同值）
                     ⇒ alpha=1，且与行底色在同一像素上等色（观感不变）。 */}
-                <td data-testid={`inbound-action-${row.id}`} className="sticky right-0 z-10 border-l border-neutral-100 bg-[#faf7f2] px-3 py-2.5 text-right whitespace-nowrap">
+                <td data-testid={`inbound-action-${row.id}`} className="sticky right-0 z-10 border-l border-neutral-100 bg-[#faf7f2] px-3 py-2.5 text-left whitespace-nowrap">
                   <Button variant="ghost" size="sm" onClick={() => void openDetail(row.id)}>
                     详情
                   </Button>
@@ -546,6 +549,14 @@ export default function InboundOrdersPage() {
           </tbody>
         </table>
         </div>
+        )}
+        {rowsTotal > 0 && (
+          <Pagination
+            current={listPage}
+            pageSize={pageSize}
+            total={rowsTotal}
+            onChange={setListPage}
+          />
         )}
       </PageCard>
 
@@ -630,15 +641,15 @@ export default function InboundOrdersPage() {
               </div>
               <table className="w-full text-sm">
                 <thead className="bg-neutral-50 text-neutral-600">
-                  <tr>
-                    <th className="text-left px-2 py-2 font-medium w-16">行号</th>
-                    <th className="text-left px-2 py-2 font-medium">货号</th>
-                    <th className="text-right px-2 py-2 font-medium w-24">剩余米数</th>
-                    <th className="text-left px-2 py-2 font-medium w-32">缸号</th>
-                    <th className="text-left px-2 py-2 font-medium w-36">旧系统批次号</th>
-                    <th className="text-left px-2 py-2 font-medium">校验结果</th>
-                  </tr>
-                </thead>
+                  <tr className="bg-neutral-50 text-left text-neutral-600">
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-16">行号</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">货号</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-24">剩余米数</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-32">缸号</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-36">旧系统批次号</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">校验结果</th>
+                  </tr></thead>
+                
                 <tbody>
                   {importReport.rows?.map((r) => (
                     <tr key={r.rowNo} className="border-t border-neutral-100">
@@ -749,16 +760,16 @@ export default function InboundOrdersPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm border border-neutral-200 rounded overflow-hidden">
                   <thead className="bg-neutral-50 text-neutral-600">
-                    <tr>
-                      <th className="text-left px-3 py-2 font-medium whitespace-nowrap">品名</th>
-                      <th className="text-left px-3 py-2 font-medium whitespace-nowrap">套号</th>
-                      <th className="text-left px-3 py-2 font-medium whitespace-nowrap">仓位号</th>
-                      <th className="text-left px-3 py-2 font-medium whitespace-nowrap">标签编号</th>
+                    <tr className="bg-neutral-50 text-left text-neutral-600">
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">品名</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">套号</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">仓位号</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">标签编号</th>
                       {/* 来源订单号（issue #7799）：成品行不挂 SKU 货号 ⇒ 没有它就无法回查是哪张订单的 */}
-                      <th className="text-left px-3 py-2 font-medium whitespace-nowrap">来源订单号</th>
-                      <th className="text-right px-3 py-2 font-medium whitespace-nowrap">数量</th>
-                    </tr>
-                  </thead>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">来源订单号</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">数量</th>
+                    </tr></thead>
+                  
                   <tbody>
                     {detail.items?.map((it) => (
                       <tr key={it.id} className="border-t border-neutral-100">
@@ -789,18 +800,18 @@ export default function InboundOrdersPage() {
             <div className="overflow-x-auto">
             <table className="w-full text-sm border border-neutral-200 rounded overflow-hidden">
               <thead className="bg-neutral-50 text-neutral-600">
-                <tr>
-                  <th className="text-left px-3 py-2 font-medium whitespace-nowrap">货号 / 颜色 / 门幅</th>
-                  <th className="text-right px-3 py-2 font-medium whitespace-nowrap">卷数</th>
-                  <th className="text-right px-3 py-2 font-medium whitespace-nowrap">卷长(米/卷)</th>
-                  <th className="text-right px-3 py-2 font-medium whitespace-nowrap">入库米数(米)</th>
-                  <th className="text-right px-3 py-2 font-medium whitespace-nowrap">单价</th>
-                  <th className="text-right px-3 py-2 font-medium whitespace-nowrap">金额</th>
-                  <th className="text-left px-3 py-2 font-medium whitespace-nowrap">批次号</th>
-                  <th className="text-left px-3 py-2 font-medium whitespace-nowrap">缸号</th>
-                  <th className="text-left px-3 py-2 font-medium whitespace-nowrap">旧系统批次号</th>
-                </tr>
-              </thead>
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">货号 / 颜色 / 门幅</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">卷数</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">卷长(米/卷)</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">入库米数(米)</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">单价</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">金额</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">批次号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">缸号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">旧系统批次号</th>
+                </tr></thead>
+              
               <tbody>
                 {detail.items?.map((it) => (
                   <tr key={it.id} className="border-t border-neutral-100">

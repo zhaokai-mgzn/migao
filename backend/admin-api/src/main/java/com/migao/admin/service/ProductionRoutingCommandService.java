@@ -71,7 +71,7 @@ public class ProductionRoutingCommandService {
      * {@code backend/admin-api/src/main/resources/db/migration-archive/V109__allow_position_trigger_kind.sql} 放开。</p>
      */
     private static final Set<String> TRIGGER_KINDS = Set.of(
-            "craft", "option", "processing_item", "position", "sales_form");
+            "craft", "option", "processing_item", "position");
 
     /** 规则动作（路线编排档）：插入 / 移除（与读面 {@code ROUTE_ACTIONS} 同口径）。 */
     private static final Set<String> ACTIONS = Set.of("insert", "remove");
@@ -79,10 +79,8 @@ public class ProductionRoutingCommandService {
     private static final String TRIGGER_KIND_OPTION = "option";
     private static final String TRIGGER_KIND_CRAFT = "craft";
     private static final String TRIGGER_KIND_PROCESSING_ITEM = "processing_item";
-    /** 售卖方式维（issue #7523）：{@code full_roll}（整卷）/ {@code bulk_cut}（散剪）。 */
+    /** 售卖方式维（issue #7523）—— issue #10397 起**退场**：写面收到即 422，读面保留存量展示。 */
     private static final String TRIGGER_KIND_SALES_FORM = "sales_form";
-    /** 售卖方式触发值的**闭词表**（与订单行 {@code sellingMethod} 的机器值逐字一致）。 */
-    private static final Set<String> SALES_FORM_VOCABULARY = Set.of("full_roll", "bulk_cut");
     /** 部位维（issue #4962）—— 见 {@link #TRIGGER_KINDS} 的类注释。 */
     private static final String TRIGGER_KIND_POSITION = ProcessingOrderService.TRIGGER_KIND_POSITION;
 
@@ -505,25 +503,36 @@ public class ProductionRoutingCommandService {
             }
             rulePosition = triggerValue;
         }
-        if (rulePosition != null && !ProductionOperationQueryService.POSITION_LIMIT_VOCABULARY
-                .contains(rulePosition)) {
-            details.add(BusinessException.detail("position", String.format(
-                    "未知部位「%s」：部位限定只接受 %s —— 写一个不在词表里的部位 = 这条规则对**任何**"
-                            + "订单都不生效（商家以为限定住了，实际是黑洞）",
-                    rulePosition,
-                    String.join(" / ", ProductionOperationQueryService.POSITION_LIMIT_VOCABULARY))));
-        }
-        if (!TRIGGER_KINDS.contains(triggerKind)) {
+        boolean salesFormRetired = TRIGGER_KIND_SALES_FORM.equals(triggerKind);
+        if (salesFormRetired) {
+            details.add(BusinessException.detail("trigger_kind",
+                    "售卖方式触发已退场（issue #10397）：面料单只走布料工序路线（只有裁剪），"
+                            + "不消费任何条件规则 ⇒ 这条规则永不生效；请删除该规则，不要再新建"));
+        } else if (!TRIGGER_KINDS.contains(triggerKind)) {
             details.add(BusinessException.detail("trigger_kind", String.format(
                     "触发类型「%s」不在取值域内（只能是 工艺 craft / 特殊选项 option / 加工项 processing_item"
-                            + " / 部位 position / 售卖方式 sales_form）—— `shaped` 是表结构预留、"
+                            + " / 部位 position）—— `shaped` 是表结构预留、"
                             + "没有规则行可落，故不收", triggerKind)));
+        }
+        if (rulePosition != null) {
+            if (ProcessingOrderService.FABRIC_POSITION.equals(rulePosition)) {
+                details.add(BusinessException.detail("position",
+                        "部位「布料」已退场：不能用于条件规则（面料单不消费任何条件规则 ⇒ 这条规则永不生效）"
+                                + " —— 布料工序路线 / 工序格的部位仍可照常使用布料"));
+            } else if (!ProductionOperationQueryService.RULE_POSITION_VOCABULARY.contains(rulePosition)) {
+                details.add(BusinessException.detail("position", String.format(
+                        "未知部位「%s」：条件规则的部位限定只接受 %s —— 写一个不在词表里的部位 = 这条规则对**任何**"
+                                + "订单都不生效（商家以为限定住了，实际是黑洞）",
+                        rulePosition,
+                        String.join(" / ", ProductionOperationQueryService.RULE_POSITION_VOCABULARY))));
+            }
         }
         if (!ACTIONS.contains(action)) {
             details.add(BusinessException.detail("action", String.format(
                     "动作「%s」不在取值域内（只能是 insert 插入 / remove 移除）", action)));
         }
-        if (TRIGGER_KINDS.contains(triggerKind) && !triggerValueExists(triggerKind, triggerValue, tenantId)) {
+        if (!salesFormRetired && TRIGGER_KINDS.contains(triggerKind)
+                && !triggerValueExists(triggerKind, triggerValue, tenantId)) {
             details.add(BusinessException.detail("trigger_value", triggerValueMissingReason(triggerKind, triggerValue)));
         }
         // 两套账不互读：对客单价只属于特殊选项（craft / 加工项行必须为空）
@@ -621,13 +630,9 @@ public class ProductionRoutingCommandService {
             return true;   // 特殊选项名**可新建**（现状即如此）：没有第二份词表可查
         }
         if (TRIGGER_KIND_POSITION.equals(triggerKind)) {
-            // 部位维（issue #4962）：触发值就是部位 ⇒ 词表 = `POSITION_LIMIT_VOCABULARY`
-            // （与上面 `position` 键**同一份**判据，不另抄一份）。
-            return ProductionOperationQueryService.POSITION_LIMIT_VOCABULARY.contains(triggerValue);
-        }
-        if (TRIGGER_KIND_SALES_FORM.equals(triggerKind)) {
-            // 售卖方式（issue #7523）：闭词表 = 订单行 sellingMethod 的机器值
-            return SALES_FORM_VOCABULARY.contains(triggerValue);
+            // 部位维（issue #4962）：触发值就是部位 ⇒ 词表 = 规则写面词表
+            // （与上面 `position` 键**同一份**判据，不另抄一份；issue #10397 起不含 `布料`）。
+            return ProductionOperationQueryService.RULE_POSITION_VOCABULARY.contains(triggerValue);
         }
         if (TRIGGER_KIND_CRAFT.equals(triggerKind)) {
             return productionOperationQueryService.activeCraftNames(tenantId).contains(triggerValue);
@@ -645,15 +650,11 @@ public class ProductionRoutingCommandService {
 
     /** 触发值不在词表时的**可行动**理由（逐 kind 说清去哪儿建）。 */
     private static String triggerValueMissingReason(String triggerKind, String triggerValue) {
-        if (TRIGGER_KIND_SALES_FORM.equals(triggerKind)) {
-            return String.format("售卖方式「%s」不在取值域里 —— 实例化侧只可能传「整卷」或「散剪」，"
-                            + "写别的值这条规则**永不生效**，请从列表里选", triggerValue);
-        }
         if (TRIGGER_KIND_POSITION.equals(triggerKind)) {
-            return String.format("部位「%s」不在部位闭词表（%s）里 —— 实例化侧只可能传这几个部位，"
-                            + "写别的值这条规则**永不生效**，请从列表里选",
+            return String.format("部位「%s」不在条件规则的部位词表（%s）里 —— 写别的值这条规则**永不生效**，"
+                            + "请从列表里选",
                     triggerValue,
-                    String.join(" / ", ProductionOperationQueryService.POSITION_LIMIT_VOCABULARY));
+                    String.join(" / ", ProductionOperationQueryService.RULE_POSITION_VOCABULARY));
         }
         if (TRIGGER_KIND_CRAFT.equals(triggerKind)) {
             return String.format("工艺「%s」在本店**已有的活跃工艺**里没有 —— 触发键查不到 ⇒ 这条规则永远不命中"
@@ -730,9 +731,7 @@ public class ProductionRoutingCommandService {
      * 不参与目标工序的可解析性判据 —— 该形态属**另一条**既有缺口（规则永不生效），不在本判据射程内。</p>
      */
     private static List<String> effectivePositionsOf(String triggerKind, String rulePosition) {
-        List<String> scope = TRIGGER_KIND_SALES_FORM.equals(triggerKind)
-                ? List.of(ProcessingOrderService.FABRIC_POSITION)
-                : ProductionOperationQueryService.BASELINE_POSITIONS;
+        List<String> scope = ProductionOperationQueryService.BASELINE_POSITIONS;
         if (rulePosition == null) {
             return scope;
         }

@@ -24,7 +24,6 @@ interface ProductTableProps {
   sortField?: ProductSortField
   sortOrder?: ProductSortOrder
   onPageChange: (page: number) => void
-  onPageSizeChange: (size: number) => void
   onSelectChange: (ids: string[]) => void
   onSortChange: (field: ProductSortField) => void
   onView: (product: Product) => void
@@ -80,7 +79,6 @@ export default function ProductTable({
   sortField,
   sortOrder,
   onPageChange,
-  onPageSizeChange,
   onSelectChange,
   onSortChange,
   onView,
@@ -359,9 +357,9 @@ export default function ProductTable({
 
   return (
     // issue #10225：商品列表纳入整屏高度链 —— 根/表格区吃剩余高度，分页固定在底部。
-    <div className="flex min-h-0 flex-1 flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
+    <div className="flex flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
       {/* 自定义表头第一列：全选复选框（覆盖 Table 内部默认表头中的空标题） */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="relative flex flex-col">
         <Table<Product>
           columns={columns}
           dataSource={products}
@@ -383,8 +381,6 @@ export default function ProductTable({
           // 两者合起来把「操作」列的可点区域推到浮球矩形之外（几何判据见
           // frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts）。
           minWidth={1120}
-          fill
-          stickyHeader
           testId="products-table-scroll"
         />
         {/* 浮动定位的全选 checkbox（落在第一列表头里） */}
@@ -408,9 +404,7 @@ export default function ProductTable({
           pageSize={pageSize}
           total={total}
           onChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
           showTotal
-          showSizeChanger
         />
       )}
     </div>

@@ -29,6 +29,8 @@ import {
   Factory,
   Handshake,
   Headphones,
+  // 操作日志（issue #10561）：挂在组织管理下的二级菜单，时钟回溯形
+  History,
   // 质量（issue #8086）：质检与返工的告警盾牌（与「岗位权限」的 ShieldCheck 不同形）
   ShieldAlert,
   Layers,
@@ -73,6 +75,8 @@ export const menuIconMap: Record<string, LucideIcon> = {
   Factory,
   Handshake,
   Headphones,
+  // 操作日志（issue #10561）：挂在组织管理下的二级菜单，时钟回溯形
+  History,
   ShieldAlert,
   Layers,
   MessageSquare,
