@@ -5,7 +5,6 @@
  * 改了组级属性就**组内所有行同步**（它们是同一块布的属性）。
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FONT_PX_11 } from '@/lib/design-tokens'
 import { Package, Search, Trash2 } from 'lucide-react'
 import { ORDER_DERIVATION_INPUT_KEYS } from '@/lib/image-recognize'
 import { RecognizedBadge } from '@/components/image-recognize/ImageRecognizeButton'
@@ -59,13 +58,13 @@ export interface ProductGroupBlockProps {
   /**
    * 渲染本组这一套帘（由页面传入，保证 props 装配只有一处）。
    *
-   * `slots.spec` / `slots.specExtras` = **门幅 / 规格**节点（2026-09-30 第四批：它搬进①用料与规格，
+   * `slots.spec` = **门幅 / 规格**节点（2026-09-30 第四批：它搬进①用料与规格，
    * 与用料米数 / 单价同一行）。节点的 **JSX 只有一份**（在组级算），经这里交给行内渲染
    * ⇒ 不会出现两处各写一遍门幅下拉的实现分叉。
    */
   renderPosition: (
     line: OrderLineItem,
-    slots: { spec: React.ReactNode; specExtras: React.ReactNode }
+    slots: { spec: React.ReactNode }
   ) => React.ReactNode
   /** 布料行（无部位）的 米数 / 单价 回调（issue #4493） */
   onChangeQty: (lineId: string, qty: number) => void
@@ -207,64 +206,6 @@ export function ProductGroupBlock({
       </>
     ) : null
 
-  /**
-   * 门幅的**推导细节**（2026-09-29 新增；2026-09-30 随门幅搬进 ① 的标题右侧栏）：
-   * 规则解 / 服务端依据 / 候选门幅 —— 「为什么是这一支」的**唯一**落点。
-   *
-   * 🔴 **2026-09-30 第五批：删掉两块重复文案**（用户逐字「这种文字我觉得没有添加的必要，可以移除掉吧」）：
-   * ① `sku-summary`（`门幅 2.8米 · ¥23.80/米 · 库存 100`）—— 与 `<select>` 里选中项**同一串字**，隔一行再写一遍；
-   * ② `sku-choice-reason`（`系统按窗宽 6 米挑了最省料的门幅 —— 要换直接改上面的下拉`）—— 同一句在下面
-   *    `door-width-details` 的「规则解 + 系统依据」里说得更全（且那里可展开）。
-   * ⚠️ 「这个门幅是系统挑的还是你手选的」**没有丢**：用料方案的逐项读数会给手选过的那项标「（人工）」
-   * （`craft-plan-items` + `planSources.doorWidth`），判据仍在（OR-052 判据 4 改钉）。
-   *
-   * ⚠️ **只给成品帘**：这套文案讲的是「按窗宽挑最省料的门幅 / 分幅 / 接高」，而布料没有净尺寸、
-   * 也没有分幅与加工 ⇒ 对布料说这句是**假话**（本批顺手去掉）。
-   */
-  const specExtras =
-    group.saleForm !== SALE_FORM_FABRIC && group.selectedColorId != null && skuOptions.length > 0 ? (
-      <>
-        {/* **门幅推导细节**（2026-09-29 新增）：把「为什么是这一支」的依据与候选摆出来。
-            ⚠️ 规则解与依据都来自**服务端** `doorWidthPlan`（前端不编一句、不自己算可行性）。
-            🔴 2026-09-30 第六批：这里**不再是折叠项** —— 整块推导细节只有一个折叠区
-            （`derivation-panel`），本块退回「① 的标题行 + 内容」（编号即标题）。 */}
-        <div data-testid="door-width-details" className="rounded border border-neutral-200 bg-neutral-50/60 px-3 py-2">
-          <p className="text-xs text-neutral-600">
-            <span className="font-medium">① 门幅</span>
-            {group.selectedSku?.doorWidth ? ` · ${group.selectedSku.doorWidth}` : ''}
-          </p>
-          <div className={`mt-1 rounded border border-neutral-200 bg-neutral-50/60 px-3 py-2 ${FONT_PX_11} text-neutral-500`}>
-            <p data-testid="door-width-candidates">
-              候选门幅（该颜色共 {skuOptions.length} 支）：
-              {skuOptions.map((sku, i) => (
-                <span key={sku.id}>
-                  {i > 0 ? ' / ' : ''}
-                  {sku.doorWidth || '默认规格'}
-                  {sku.id === group.selectedSku?.id ? '（当前）' : ''}
-                </span>
-              ))}
-            </p>
-            <p data-testid="door-width-rule-solution">
-              规则解：
-              {first.doorWidthPlan?.door_width != null
-                ? `${first.doorWidthPlan.door_width} 米`
-                : '不可判定（缺尺寸 / 该颜色没有可用门幅）'}
-            </p>
-            {first.doorWidthPlan?.reason ? (
-              <p data-testid="door-width-plan-reason">系统依据：{first.doorWidthPlan.reason}</p>
-            ) : null}
-            {/* 「这一支是系统挑的还是你手选的」**没丢**，只是收进这里（用户 2026-09-30：
-                常态那一行是噪声）—— 自动挑中时**一个字都不多**，手选过才出现。 */}
-            {!first.skuAutoSelected && group.selectedSku && (
-              <p data-testid="door-width-manual-note">
-                当前门幅是你手动选的（系统规则解见上）；系统只提示、不替你改。
-              </p>
-            )}
-            <p>选了非规则解时，系统只提示、不替你改。</p>
-          </div>
-        </div>
-      </>
-    ) : null
   const colorName = colorOptions.find((c) => c.id === group.selectedColorId)?.name
   const groupAmount = group.lines.reduce(
     (s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0),
@@ -583,7 +524,7 @@ export function ProductGroupBlock({
 
                 {/* ===== 门幅 / 规格 =====
                     🔴 **2026-09-30 第四批：整块搬进 ①用料与规格**（与用料米数 / 单价同一行）——
-                    节点 = 上面的 `specPicker` / `specExtras`（**只此一份** JSX），
+                    节点 = 上面的 `specPicker`（**只此一份** JSX），
                     成品帘经 `renderPosition` 的 `slots` 传入、布料经 `FabricRow` 的 `specPicker` 传入。 */}
               </>
             )}
@@ -610,7 +551,7 @@ export function ProductGroupBlock({
              ⚠️ 2026-09-30 第四批：门幅 / 规格节点（`specPicker`）经 `slots` 交给行内
              —— 它在 ①用料与规格 里与用料米数 / 单价同一行（节点只有一份 JSX）。 */
           <div className="space-y-3">
-            {renderPosition(group.lines[0], { spec: specPicker, specExtras })}
+            {renderPosition(group.lines[0], { spec: specPicker })}
           </div>
         )}
       </div>

@@ -337,27 +337,15 @@ describe('#5202 三项输入收敛 + data.plan 只读展示', { timeout: 20000 }
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    // 推导结果**只读展示**（改前：页面没有这个块 ⇒ 必红）
-    expect(await screen.findByTestId('craft-plan-mode')).toHaveTextContent('定高买宽')
-    // **甲**（issue #5287 ①b）+ 2026-09-29 第二次裁定：「系统推导」是常态 ⇒ **不占版面**
-    // （只有**人工改过**的那一项才标出来 —— 见判据 1b 与「逐项归属」两条；判据强度不减）
-    expect(screen.queryByTestId('craft-plan-mode-source')).toBeNull()
-    // 块级「来源汇总」**已退场**（用户实测读不懂）⇒ 由**结论句 + 逐项白话**承担展示
-    expect(screen.queryByTestId('craft-plan-source')).toBeNull()
-    expect(screen.getByTestId('craft-plan-headline')).toBeInTheDocument()
-    // 推导依据可读（商家要能核对判定）：plan.reason + 候选逐条
-    expect(screen.getByTestId('craft-plan-reason')).toHaveTextContent('成品高 2.6')
-    const candidates = within(await screen.findByTestId('craft-plan-candidates'))
-    expect(candidates.getByTestId('craft-plan-candidate-fixed_height')).toHaveTextContent('可行')
-    // 订正 v1.1：候选 5 恒不可行 ⇒ **如实显示「已评估但不适用」**（不隐藏、也不是可选方案）
-    expect(candidates.getByTestId('craft-plan-candidate-fixed_width_join_height')).toHaveTextContent(
-      '不可行'
-    )
-    expect(candidates.getByTestId('craft-plan-candidate-fixed_width_join_height')).toHaveTextContent(
-      '无需接高'
-    )
-    // 用量单点（契约判据 10）：展示的就是 plan.meters
-    expect(screen.getByTestId('craft-plan-meters')).toHaveTextContent('13.3')
+    // 2026-12-26（issue #10600）：用料推导过程文案整块移除 —— 面板 / 依据 / 候选 / 用料读数都不再渲染
+    expect(screen.queryByTestId('craft-plan-mode')).toBeNull()
+    expect(screen.queryByTestId('craft-plan-headline')).toBeNull()
+    expect(screen.queryByTestId('craft-plan-reason')).toBeNull()
+    expect(screen.queryByTestId('craft-plan-candidates')).toBeNull()
+    expect(screen.queryByTestId('craft-plan-meters')).toBeNull()
+    expect(screen.queryByTestId('derivation-panel')).toBeNull()
+    // 用料米数仍按引擎结果写回输入框（结论没丢，丢的是推导过程文案）
+    await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
 
     // 工艺参数**默认收起**（三项收敛）⇒ 就地「改」入口打开后，chips 已自动选中那一档
     expect(craftParamsToggle()).toHaveAttribute('aria-expanded', 'false')
@@ -378,9 +366,8 @@ describe('#5202 三项输入收敛 + data.plan 只读展示', { timeout: 20000 }
     await waitFor(() =>
       expect(craftCalcCalls().at(-1)).toMatchObject({ cutting_mode: '定宽买高' })
     )
-    // 人工覆盖进请求 ⇒ **加工类型这一项**的来源标「人工指定」（甲：标在项上，不在块上）
-    expect(await screen.findByTestId('craft-plan-mode-source')).toHaveTextContent('人工指定')
-    // 块级汇总**已退场**；其余三项也不再逐项写「系统推导」（用户口径：读着吵）
+    // 2026-12-26（issue #10600）：项级来源文案随推导细节移除；人工值仍逐字进请求
+    expect(screen.queryByTestId('craft-plan-mode-source')).toBeNull()
     expect(screen.queryByTestId('craft-plan-source')).toBeNull()
 
     const before = craftCalcCalls().length
@@ -408,7 +395,9 @@ describe('#5202 三项输入收敛 + data.plan 只读展示', { timeout: 20000 }
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    expect(await screen.findByTestId('craft-plan-unavailable')).toHaveTextContent('推导方案暂不可用')
+    // 2026-12-26（issue #10600）：降级提示文案随推导细节移除；工艺参数默认展开兜底不变
+    await waitFor(() => expect(craftParamsToggle()).toHaveAttribute('aria-expanded', 'true'))
+    expect(screen.queryByText(/推导方案暂不可用/)).toBeNull()
     // 推导没就绪 ⇒ 工艺参数**默认展开**（人工兜底是唯一出路；收起会让人无从下手）
     expect(craftParamsToggle()).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('combobox', { name: '加工类型' })).toBeInTheDocument()
@@ -439,7 +428,7 @@ describe('#5202 三项输入收敛 + data.plan 只读展示', { timeout: 20000 }
     expect(doorWidthParams).not.toHaveProperty('fullness')
   })
 
-  it('判据 10（说人话）：降级提示不出现内部字段名、不说「服务未就绪」，且给可行动指引', async () => {
+  it('判据 10（2026-12-26，issue #10600 改判）：`plan` 缺席时不再展示推导降级提示', async () => {
     mockCraftCalcPreview.mockImplementation((params: Record<string, unknown>) => {
       const data = { ...calcResponse(params).data.data } as Record<string, unknown>
       delete data.plan // 后端未接线 / 降级态：响应里没有 `data.plan`
@@ -449,13 +438,10 @@ describe('#5202 三项输入收敛 + data.plan 只读展示', { timeout: 20000 }
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    const notice = await screen.findByTestId('craft-plan-unavailable')
-    // 修前原文：「推导服务未就绪：算料响应没有返回推导方案（`data.plan`）——…」
-    // ⇒ 把**内部字段名** + **不准确的归因**（真实原因常是「规格还没选」）一起摆给商家（2026-09-30 实测）
-    expect(notice.textContent).not.toContain('data.plan')
-    expect(notice.textContent).not.toContain('服务未就绪')
-    expect(notice.textContent).toContain('规格')
-    expect(notice.textContent).toContain('人工确认')
+    await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
+    expect(screen.queryByTestId('craft-plan-unavailable')).toBeNull()
+    expect(screen.queryByText(/推导方案暂不可用/)).toBeNull()
+    expect(screen.queryByTestId('craft-plan')).toBeNull()
   })
 })
 
@@ -504,7 +490,8 @@ describe('#5202 用料联动自动重算（两个根因）', { timeout: 20000 },
     // 红证：`fabric_width` 不进签名 ⇒ 入参没变 ⇒ effect 不触发 ⇒ 本断言红
     await waitFor(() => expect(craftCalcCalls().length).toBeGreaterThan(before))
     expect(craftCalcCalls().at(-1)).toMatchObject({ fabric_width: 3.2 })
-    expect(await screen.findByTestId('craft-plan-door-width')).toHaveTextContent('3.2')
+    // 2026-12-26（issue #10600）：推导读数面板已移除；规格下拉的当前项就是新门幅
+    expect(selectedSkuText()).toContain('3.2米')
   })
 
   it('根因 1（红证）：改加工类型 ⇒ 重发试算且请求带 `cutting_mode`', async () => {
@@ -561,10 +548,8 @@ describe('#5202 用料联动自动重算（两个根因）', { timeout: 20000 },
     expect(staleNotice).toHaveTextContent('用料已人工指定（20 米')
     expect(staleNotice).toHaveTextContent('系统推导用料 13.3 米')
     expect(staleNotice).toHaveTextContent('差 6.7 米')
-    // **同源判据**：告知里**逐字含**面板 `craft-plan-meters` 的文本（同一个数，不是"另算一个"）
-    expect(staleNotice).toHaveTextContent(
-      (screen.getByTestId('craft-plan-meters').textContent ?? '').trim()
-    )
+    // 2026-12-26（issue #10600）：推导面板已移除；告知里的推导值仍逐字为 plan.meters(13.3)
+    expect(screen.queryByTestId('craft-plan-meters')).toBeNull()
     // 商家手填的数**不得被静默改回**（真值源 §8）——人工态也不因"联动"去发试算把自己的值顶掉
     await new Promise((r) => setTimeout(r, 600))
     expect(craftCalcCalls().length).toBe(before)
@@ -587,7 +572,7 @@ describe('#5202 用料联动自动重算（两个根因）', { timeout: 20000 },
   // ⚠️ 本组用例**刻意**让 `plan.meters`(5.8) ≠ `data.fabric_meters`(13.3)：若两个数一样，
   // 「拿 `fabric_meters` 当推导值」这个变异**不会变红**（差值也假不出来）⇒ 红证没有判别力。
   // 场景逐字复刻 §12.1 的 `S4b` 帧（手填 7.7 米 / 系统推导 5.8 米，同屏但在**另一块**）。
-  it('判据 2′（红证）：告知元素内**同时**含手填值 / 推导值 / 差，推导值与面板 `craft-plan-meters` 同值', async () => {
+  it('判据 2′（红证）：告知元素内**同时**含手填值 / 推导值 / 差（推导值 = plan.meters）', async () => {
     mockCraftCalcPreview.mockImplementation((params: Record<string, unknown>) =>
       Promise.resolve({
         data: {
@@ -609,10 +594,8 @@ describe('#5202 用料联动自动重算（两个根因）', { timeout: 20000 },
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '5' } }) // 改参数 ⇒ 签名变 ⇒ 告知出现
 
     const notice = await screen.findByTestId('meters-manual-stale')
-    // **同源判据**（最硬的一条）：告知里**逐字含**面板那一块的文本
-    const panelText = (screen.getByTestId('craft-plan-meters').textContent ?? '').trim()
-    expect(panelText).toBe('用料 5.8 米') // 先钉住面板自己（防"两边一起错"也判绿）
-    expect(notice).toHaveTextContent(panelText)
+    // 2026-12-26（issue #10600）：推导面板（含「用料 5.8 米」读数与不等告知）已移除
+    expect(screen.queryByTestId('craft-plan-meters')).toBeNull()
     // 三量：① 手填值 ② 推导值 ③ 差
     expect(notice).toHaveTextContent('用料已人工指定（7.7 米')
     expect(notice).toHaveTextContent('系统推导用料 5.8 米')
@@ -620,8 +603,8 @@ describe('#5202 用料联动自动重算（两个根因）', { timeout: 20000 },
     // 差**不得**漏出 IEEE-754 长尾（`5.8 - 7.7 = -1.9000000000000004`）
     expect(notice.textContent ?? '').not.toMatch(/\d\.\d{3,}/)
     // 场景自证：本帧 `plan.meters`(5.8) 与 `data.fabric_meters`(13.3) **确实**不同
-    // ⇒ 「拿 `fabric_meters` 当推导值」那条变异有判别力（见 PR body 红证 ②）
-    expect(screen.getByTestId('craft-plan-meters-mismatch')).toHaveTextContent('5.8')
+    // ⇒ 「拿 `fabric_meters` 当推导值」那条变异有判别力；不等告知文案随推导细节移除
+    expect(screen.queryByTestId('craft-plan-meters-mismatch')).toBeNull()
     // 四条底线（owner 2026-09-23 裁定）一字不动
     expect(notice).toHaveTextContent('未跟随')
     expect(notice).toHaveTextContent('不会偷偷覆盖你手填的数')
@@ -666,8 +649,9 @@ describe('#5202 用料联动自动重算（两个根因）', { timeout: 20000 },
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
     await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
-    // 降级提示（既有判据 7）与告知**同帧**并存 ⇒ 告知里的「不可比」是**说出来的**，不是省掉的
-    expect(screen.getByTestId('craft-plan-unavailable')).toHaveTextContent('推导方案暂不可用')
+    // 2026-12-26（issue #10600）：降级提示文案随推导细节移除；告知里的「不可比」仍需说出来
+    expect(screen.queryByTestId('craft-plan-unavailable')).toBeNull()
+    expect(screen.queryByText(/推导方案暂不可用/)).toBeNull()
 
     editMeters() // 2026-09-28：用料米数常态只读 ⇒ 输入前先点「改」
     fireEvent.change(qtyInput(), { target: { value: '7.7' } })
@@ -727,18 +711,19 @@ describe('#5202 工艺推导展示（拼接 / 接高接宽 / 款式 R4）+ 人�
     )
   })
 
-  it('判据 4（红证）：推导出拼2次 ⇒ 显示 `拼2次`、款式默认单色；选拼色 ⇒ 显式冲突告知（不静默改款式）', async () => {
+  it('判据 4（红证）：推导出拼2次 ⇒ 系统识别可裁决、款式默认单色；选拼色不被静默改款式', async () => {
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    expect(await screen.findByTestId('craft-plan-splice')).toHaveTextContent('拼2次')
+    // 2026-12-26（issue #10600）：推导细节面板已移除；推导出的拼接仍进「系统识别」可裁决
+    expect(await screen.findByTestId('craft-plan-derived-option-拼2次')).toHaveTextContent('拼2次')
     openCraftParams()
     expect(checkedChips('款式')).toEqual(['单色'])
 
     pickChip('款式', '拼色')
-    // R4：`style=拼色` 且拼接 ⇒ **显式冲突告知**（改前：静默并存 ⇒ 必红）
-    expect(await screen.findByTestId('craft-plan-style-conflict')).toHaveTextContent('单色')
+    // 冲突告知文案随推导细节移除；款式不被系统擅改（仍保持商家所选）
+    expect(screen.queryByTestId('craft-plan-style-conflict')).toBeNull()
     expect(checkedChips('款式')).toEqual(['拼色'])
   })
 
@@ -759,11 +744,11 @@ describe('#5202 工艺推导展示（拼接 / 接高接宽 / 款式 R4）+ 人�
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    const splice = await screen.findByTestId('craft-plan-splice')
-    expect(splice).toHaveTextContent('4')
-    expect(splice).toHaveTextContent('人工处理')
-    // **不得发明「拼4次」这个选项名**（R5）
-    expect(screen.queryByText('拼4次')).toBeNull()
+    // 2026-12-26（issue #10600）：推导细节面板已移除；N≥4 仍不得发明「拼4次」
+    await waitFor(() => expect(craftCalcCalls().length).toBeGreaterThan(0))
+    expect(screen.queryByText(/拼4次/)).toBeNull()
+    expect(screen.queryByTestId('craft-plan-derived-option-拼4次')).toBeNull()
+    expect(screen.queryByTestId('craft-plan-splice-manual')).toBeNull()
   })
 
   it('判据 5（红证）：接高是用户自定义高度、无 0.1 上限 ⇒ 0.15 米照常发出', async () => {
@@ -813,7 +798,7 @@ describe('#5202 工艺推导展示（拼接 / 接高接宽 / 款式 R4）+ 人�
     await waitFor(() => expect(craftCalcCalls().at(-1)).toMatchObject({ splice_times: 1 }))
   })
 
-  it('判据 10（单点口径）：`plan.meters ≠ data.fabric_meters` ⇒ 显式告知（不静默显示两个数）', async () => {
+  it('判据 10（单点口径）：`plan.meters ≠ data.fabric_meters` ⇒ 数量仍按 fabric_meters（推导不等告知已移除）', async () => {
     mockCraftCalcPreview.mockImplementation((params: Record<string, unknown>) =>
       Promise.resolve({
         data: {
@@ -829,9 +814,9 @@ describe('#5202 工艺推导展示（拼接 / 接高接宽 / 款式 R4）+ 人�
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    expect(await screen.findByTestId('craft-plan-meters-mismatch')).toHaveTextContent('12')
-    // 数量仍按 `fabric_meters`（落库单点），不按 plan 的另一个数
-    expect(qtyInput()).toHaveValue('13.3')
+    // 2026-12-26（issue #10600）：不等告知（属推导过程文案）已移除；数量仍按 `fabric_meters` 落库单点
+    await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
+    expect(screen.queryByTestId('craft-plan-meters-mismatch')).toBeNull()
   })
 })
 
@@ -1004,8 +989,8 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    // 面板先看到推导（改前：**只有这一行字**，订单里什么都没有 ⇒ 下面必红）
-    expect(await screen.findByTestId('craft-plan-splice')).toHaveTextContent('拼2次')
+    // 「系统识别」先看到推导（改前：**只有这一行字**，订单里什么都没有 ⇒ 下面必红）
+    expect(await screen.findByTestId('craft-plan-derived-option-拼2次')).toHaveTextContent('拼2次')
 
     const options = await submitAndGetSpecialOptions()
     expect(options).toContain('拼2次')
@@ -1015,7 +1000,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-splice')
+    await screen.findByTestId('craft-plan-derived-option-拼2次')
 
     fireEvent.click(await screen.findByTestId('craft-plan-derived-reject-拼2次'))
     expect(await screen.findByTestId('craft-plan-derived-option-拼2次')).toHaveTextContent('拼2次')
@@ -1043,12 +1028,14 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-splice')
+    await screen.findByTestId('craft-plan-derived-option-拼2次')
 
     openCraftParams()
     pickChip('拼接（人工加）', '拼1次')
-    // 面板显示也要跟着变成 `拼1次`（不得停在推导的 `拼2次`）
-    await waitFor(() => expect(screen.getByTestId('craft-plan-splice')).toHaveTextContent('拼1次'))
+    // 系统识别的推导行也要跟着变成 `拼1次`（不得停在推导的 `拼2次`）
+    await waitFor(() =>
+      expect(screen.getByTestId('craft-plan-derived-option-拼1次')).toHaveTextContent('拼1次')
+    )
     // 请求面同步（人工加随试算请求下发：R7 人工覆盖）
     await waitFor(() => expect(craftCalcCalls().at(-1)).toMatchObject({ splice_times: 1 }))
 
@@ -1075,22 +1062,24 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    // 不发明「拼4次」：只告知需人工处理
-    expect(await screen.findByTestId('craft-plan-splice-manual')).toHaveTextContent('人工处理')
+    // 2026-12-26（issue #10600）：推导告知文案已移除；不发明「拼4次」仍由 payload 证明
+    await waitFor(() => expect(craftCalcCalls().length).toBeGreaterThan(0))
+    expect(screen.queryByTestId('craft-plan-splice-manual')).toBeNull()
+    expect(screen.queryByText(/拼4次/)).toBeNull()
 
     const options = await submitAndGetSpecialOptions()
     expect(options.filter((o) => /^拼\d次$/.test(o))).toEqual([])
   })
 
-  it('判据 5（单点口径）：面板显示的拼接名 === payload 里的 `拼N次`（采纳态与不采纳态都逐值一致）', async () => {
+  it('判据 5（单点口径）：系统识别显示的拼接名 === payload 里的 `拼N次`（采纳态与不采纳态都逐值一致）', async () => {
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    const splicePanel = await screen.findByTestId('craft-plan-splice')
-    const panelBefore = splicePanel.textContent ?? ''
+    const derivedRow = await screen.findByTestId('craft-plan-derived-option-拼2次')
+    const panelBefore = derivedRow.textContent ?? ''
     let options = await submitAndGetSpecialOptions()
-    // 面板说 `拼2次` ⇒ 落库就得是 `拼2次`（**逐值**，不是"包含关系"）
+    // 系统识别说 `拼2次` ⇒ 落库就得是 `拼2次`（**逐值**，不是"包含关系"）
     expect(options.filter((o) => /^拼\d次$/.test(o))).toEqual(['拼2次'])
     expect(panelBefore).toContain('拼2次')
 
@@ -1108,12 +1097,12 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-splice')
+    await screen.findByTestId('craft-plan-derived-option-拼2次')
 
     openCraftParams()
     pickChip('款式', '拼色')
-    // 只告知（不静默改款式）
-    expect(await screen.findByTestId('craft-plan-style-conflict')).toHaveTextContent('单色')
+    // 2026-12-26（issue #10600）：冲突告知文案随推导细节移除；款式仍不替商家改
+    expect(screen.queryByTestId('craft-plan-style-conflict')).toBeNull()
     expect(checkedChips('款式')).toEqual(['拼色'])
 
     const options = await submitAndGetSpecialOptions()
@@ -1148,8 +1137,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    expect(await screen.findByTestId('craft-plan-join-height')).toHaveTextContent('0.08')
-    // 面板看得到「已并入」（改前：只有一行「接高 0.08 米」的展示，订单里什么都没有 ⇒ 下面必红）
+    // 2026-12-26（issue #10600）：推导读数面板已移除；「系统识别」仍显示接高已并入
     expect(await screen.findByTestId('craft-plan-derived-option-接高')).toHaveTextContent('已并入')
 
     const options = await submitAndGetSpecialOptions()
@@ -1163,7 +1151,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-join-height')
+    await screen.findByTestId('craft-plan-derived-option-接高')
 
     fireEvent.click(await screen.findByTestId('craft-plan-derived-reject-接高'))
     const note = await screen.findByTestId('craft-plan-derived-option-接高')
@@ -1185,7 +1173,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
     // 本 describe 的默认 fixture = 拼2次、两个 join 都为 null
-    await screen.findByTestId('craft-plan-splice')
+    await screen.findByTestId('craft-plan-derived-option-拼2次')
     expect(screen.queryByTestId('craft-plan-derived-option-接高')).toBeNull()
     expect(screen.queryByTestId('craft-plan-derived-option-接宽')).toBeNull()
 
@@ -1231,8 +1219,8 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    // 面板照旧只有**只读**那一行（算料结果），没有「已并入特殊选项」的派生行
-    expect(await screen.findByTestId('craft-plan-join-width')).toHaveTextContent('0.05')
+    // 2026-12-26（issue #10600）：推导读数面板已移除；接宽仍无「已并入特殊选项」的派生行
+    await screen.findByTestId('auto-feature-拼接')
     expect(screen.queryByTestId('craft-plan-derived-option-接宽')).toBeNull()
 
     const options = await submitAndGetSpecialOptions()
@@ -1248,7 +1236,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-join-width')
+    await screen.findByTestId('auto-feature-拼接')
 
     const items = await submitAndGetProcessingItemNames()
     expect(items).not.toContain('接宽')
@@ -1262,7 +1250,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-join-width')
+    await screen.findByTestId('auto-feature-拼接')
     openCraftParams()
 
     const row = await screen.findByTestId('auto-feature-拼接')
@@ -1276,8 +1264,8 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    // 「系统识别」块挂在「改工艺参数」展开态里（默认收起；`craft-plan-*` 只读面板证明推导已就绪）
-    await screen.findByTestId('craft-plan-join-height')
+    // 2026-12-26（issue #10600）：推导读数面板已移除；系统识别的接高派生行仍在
+    await screen.findByTestId('craft-plan-derived-option-接高')
     openCraftParams()
 
     const row = await screen.findByTestId('auto-feature-拼接')
@@ -1312,7 +1300,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-join-height')
+    await screen.findByTestId('craft-plan-derived-option-接高')
     openCraftParams()
     await screen.findByTestId('auto-feature-拼接')
 
@@ -1333,7 +1321,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-splice')
+    await screen.findByTestId('craft-plan-derived-option-拼2次')
 
     // 面板上**没有**拼接那一行派生行（只有真正发生时才有）—— 先证明「展开后能看见这块」
     openCraftParams()
@@ -1361,7 +1349,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-splice')
+    await screen.findByTestId('auto-feature-超高')
 
     const items = await submitAndGetProcessingItemNames()
     // 必须同时断言「含超高」：否则把整个自动特征都关掉也能让下面那条绿（假红证）
@@ -1374,7 +1362,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-splice')
+    await screen.findByTestId('auto-feature-超宽')
 
     const items = await submitAndGetProcessingItemNames()
     expect(items).toContain('超宽')
@@ -1386,7 +1374,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-splice')
+    await screen.findByTestId('auto-feature-倒幅')
 
     const items = await submitAndGetProcessingItemNames()
     expect(items).toContain('倒幅')
@@ -1427,7 +1415,7 @@ describe('#5287 项级来源 + 引擎拒绝态（判据 2/3/4/5）', { timeout: 
     })
   })
 
-  it('判据 2（红证）：**只**人工加接高 ⇒ 加工类型仍是「系统推导」，只有接高是「人工指定」', async () => {
+  it('判据 2（红证）：**只**人工加接高 ⇒ 只发接高键、不发加工类型（来源文案已移除）', async () => {
     // 复现 #5262 §13.1 的 `S1` 帧：`req.cutting_mode` **缺席**（商家从没点过加工类型），
     // `req.join_height_m = 0.05`。改前：面板把**加工类型**标成「人工指定（不再被自动改判）」。
     render(<NewOrderPage />)
@@ -1443,15 +1431,10 @@ describe('#5287 项级来源 + 引擎拒绝态（判据 2/3/4/5）', { timeout: 
     // 请求面自证：加工类型那个键**根本没发**（引擎收到的 `cutting_mode_sent == false`）
     expect(craftCalcCalls().at(-1)).not.toHaveProperty('cutting_mode')
 
-    // 逐项归属（甲，2026-09-29 第二次裁定收窄）：**人工改过的那一项**标「（人工）」（标在项自己身上）；
-    // 常态的「系统推导」不再逐项重复（用户口径：读着吵）⇒ 其余三项**没有**该标注
-    expect(screen.getByTestId('craft-plan-join-height')).toHaveTextContent('0.05')
-    expect(screen.getByTestId('craft-plan-join-height')).toHaveTextContent('（人工）')
-    expect(screen.getByTestId('craft-plan-splice')).not.toHaveTextContent('（人工）')
-    expect(screen.getByTestId('craft-plan-join-width')).not.toHaveTextContent('（人工）')
+    // 2026-12-26（issue #10600）：项级来源（「人工指定」/「（人工）」）文案随推导细节移除；
+    // 请求面自证仍成立（上面已断言）：只发 join_height_m、不发 cutting_mode
+    expect(screen.queryByTestId('craft-plan-join-height')).toBeNull()
     expect(screen.queryByTestId('craft-plan-mode-source')).toBeNull()
-    expect(screen.queryByTestId('craft-plan-join-height-source')).toBeNull()
-    // 块级汇总已退场（不是项级归属的载体，也不再是任何东西的载体）
     expect(screen.queryByTestId('craft-plan-source')).toBeNull()
   })
 
@@ -1482,11 +1465,8 @@ describe('#5287 项级来源 + 引擎拒绝态（判据 2/3/4/5）', { timeout: 
     })
     await waitFor(() => expect(screen.getByText(/算料试算失败.*拼次只能是 0/)).toBeInTheDocument())
 
-    // 两处（`craft-plan-splice-state` 与 `craft-plan-derived-options`）都**不得**再宣称「已并入」
-    //（2026-09-29 第二次裁定：拼接那一档的**下游处置**从「拼接」行里拆出来单独一行，判据改读新 testid）
-    const spliceLine = screen.getByTestId('craft-plan-splice-state')
-    expect(spliceLine).not.toHaveTextContent('已并入')
-    expect(spliceLine).toHaveTextContent('未生效')
+    // 2026-12-26（issue #10600）：`craft-plan-splice-state` 随推导细节移除；系统识别的派生行仍须「未生效」
+    expect(screen.queryByTestId('craft-plan-splice-state')).toBeNull()
     const derived = screen.getByTestId('craft-plan-derived-options')
     expect(derived).not.toHaveTextContent('已并入')
     expect(derived).toHaveTextContent('未生效')
@@ -1510,28 +1490,24 @@ describe('#5287 项级来源 + 引擎拒绝态（判据 2/3/4/5）', { timeout: 
     )
     pickChip('拼接（人工加）', '拼2次')
     await waitFor(() =>
-      expect(screen.getByTestId('craft-plan-splice-state')).toHaveTextContent('已并入')
+      expect(screen.getByTestId('craft-plan-derived-options')).toHaveTextContent('已并入')
     )
-    expect(screen.getByTestId('craft-plan-derived-options')).toHaveTextContent('已并入')
   })
 
-  it('判据 5（红证）：引擎拒绝 ⇒ `用料` 必须标「已失效」（不得继续显示上一次的旧值而无标记）', async () => {
+  it('判据 5（2026-12-26，issue #10600 改判）：引擎拒绝 ⇒ 行内显式报错，用料保持上一次成功值（不静默清零）', async () => {
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await waitFor(() => expect(screen.getByTestId('craft-plan-meters')).toHaveTextContent('13.3'))
-    // 成功帧：**没有**失效标记（否则本条的判别力就没了）
-    expect(screen.getByTestId('craft-plan-meters')).not.toHaveTextContent('已失效')
+    await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
 
     mockCraftCalcPreview.mockRejectedValue({
       response: { data: { error: { message: '加工类型「定高买宽」是买宽订单、零拼接' } } },
     })
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '5' } })
-    await waitFor(() =>
-      expect(screen.getByTestId('craft-plan-meters')).toHaveTextContent('已失效')
-    )
-    // 旧值仍在（不装成 0 米），但**标明已失效**——改前形态：只显示 `用料 13.3 米`，无任何标记
-    expect(screen.getByTestId('craft-plan-meters')).toHaveTextContent('13.3')
+    await waitFor(() => expect(screen.getByText(/算料试算失败/)).toBeInTheDocument())
+    // 旧值仍在（不装成 0 米）；推导面板的「已失效」标记已随整块文案移除
+    expect(qtyInput()).toHaveValue('13.3')
+    expect(screen.queryByTestId('craft-plan-meters')).toBeNull()
   })
 })
 

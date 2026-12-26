@@ -742,7 +742,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
   /**
    * **「哪儿缺了」的定向入口**（issue #5840）。
    *
-   * 为什么需要它：本页有 5 类折叠区（商品组整卡 / 组内两步手风琴 / 推导细节 / 物流 / 费用明细），
+   * 为什么需要它：本页有 4 类折叠区（商品组整卡 / 组内两步手风琴 / 物流 / 费用明细），
    * 而提交失败**只弹一句 toast** ⇒ 商家在折叠态下根本找不到是哪儿缺（用户 2026-10-01 点名的那半）。
    * 它携带出错键 + 一个**每次定位都自增**的 `tick`（只看 key 的话，同一处连按两次第二次不触发）。
    */
@@ -3288,7 +3288,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                         // 门幅 / 规格（2026-09-30 第四批）：与用料米数 / 单价同一行；
                         // 节点的 JSX 由组级算（`ProductGroupBlock`）经 `slots` 传进来 ⇒ 只此一份。
                         specPicker={slots.spec}
-                        specExtras={slots.specExtras}
                       />
                     )}
                   />

@@ -56,7 +56,7 @@ const UNITS: Array<{ file: string; responsibility: string; symbols: string[] }> 
     file: `${LIB}display.ts`,
     responsibility: '展示 / 价格预览口径 —— 数字与枚举变用户可读的字，不做算料、不发请求',
     symbols: [
-      'CRAFT_PLAN_ITEM_TESTIDS', 'CRAFT_PLAN_MANUAL_SOURCE_BY_LABEL', 'OPEN_COUNT_LABEL',
+      'OPEN_COUNT_LABEL',
       'formatAmount', 'PRICING_ENTRY', 'UNPRICED_NO_COMPOSITION', 'unpricedCombinationLabel',
       'FEE_SOURCE_LABELS', 'feePreviewErrorText', 'SPLICE_OVERRIDE_OPTIONS',
       'uniqueColors',

@@ -224,16 +224,6 @@ const checkedChips = (label: string) =>
   // 2026-09-29 第三次裁定：下拉**恒有一档选中**（含「未指定」档）⇒ 读数 = 当前选中项
   [ (screen.getByRole('combobox', { name: label }) as HTMLSelectElement).selectedOptions[0]?.textContent ?? '' ]
 
-/**
- * 展开**唯一那一块**「推导细节」折叠区（🔴 2026-09-30 第六批起：① 门幅 / ② 用料公式 / ③ 用料方案
- * 三块都收在它里面，用它这一个标题行统一切换 —— 改前是三条各自折叠）。
- */
-const openDerivationPanel = () => {
-  const panel = screen.getByTestId('derivation-panel') as HTMLDetailsElement
-  if (!panel.open) fireEvent.click(within(panel).getByText(/推导细节/))
-  return panel
-}
-
 /** 展开「改工艺参数」区（推导方案就绪时它默认收起；展开才能看加工类型 / 打开方式 / 用料公式 chips） */
 const openCraftParams = () => {
   const btn = screen.getAllByTestId('craft-plan-edit')[0]
@@ -315,6 +305,25 @@ const stubApis = () => {
 describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 常态可编辑 / 推荐组合 / 特殊选项并入加工项）', () => {
   beforeEach(stubApis)
 
+  it('判据 33（2026-12-26，issue #10600）：创建订单页不再展示用料推导过程文案', async () => {
+    await setupLine()
+    // 用户逐字：「创建订单时的用料推导过程文案都移除掉」——整块「推导细节」及其三块内容都不再渲染。
+    expect(screen.queryByTestId('derivation-panel')).toBeNull()
+    expect(screen.queryByTestId('wizard-aside-1')).toBeNull()
+    expect(screen.queryByTestId('door-width-details')).toBeNull()
+    expect(screen.queryByTestId('meters-formula-block')).toBeNull()
+    expect(screen.queryByTestId('craft-plan')).toBeNull()
+    expect(screen.queryByText(/推导细节/)).toBeNull()
+    expect(screen.queryByText(/② 用料公式/)).toBeNull()
+    expect(screen.queryByText(/③ 用料方案/)).toBeNull()
+    expect(screen.queryByText(/候选门幅/)).toBeNull()
+    // 保留下来的输入与交互入口不随之消失
+    expect(screen.getByTestId('sku-select')).toBeInTheDocument()
+    expect(screen.getByTestId('craft-plan-edit')).toBeInTheDocument()
+    expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
+    expect(inputOf('用料米数')).toHaveValue('13.3')
+  })
+
   it('判据 1：净尺寸排在**门幅与用料之前**（用户口径「用户先提供净窗宽 / 净窗高」）', async () => {
     await setupLine()
     const size = screen.getByText('窗宽 (米)')
@@ -360,38 +369,29 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(line.unitPrice).toBe(88)
   })
 
-  it('判据 4（🔴 2026-09-30 第五批改判）：门幅常态可选；**两块重复文案已删**，「为什么是这一支」只在推导细节里', async () => {
+  it('判据 4（2026-12-26，issue #10600 改判）：门幅常态可选；推导细节已整块移除', async () => {
     await setupLine()
-    // ① 下拉仍在（用户实测原话：常显 chips 网格「比较浪费空间」⇒ 改一行摘要 + 下拉）
     const select = screen.getByTestId('sku-select') as HTMLSelectElement
     expect(select.selectedOptions[0]?.textContent).toContain('2.8米')
     expect(screen.queryByTestId('sku-picker-toggle')).toBeNull()
-    // ② 🔴 第五批（用户逐字「这种文字我觉得没有添加的必要，可以移除掉吧」）：两块**必须不存在** ——
-    //    `sku-summary` 与 `<select>` 里选中项是同一串字；`sku-choice-reason` 与下面的「规则解 + 系统依据」重复。
-    //    红证：把任一块加回来 ⇒ 本断言红（反向断言，防回潮）。
+    // 旧两块重复文案仍不存在；旧「推导细节」的三块内容也已随用户 2026-12-26 指令移除。
     expect(screen.queryByTestId('sku-summary')).toBeNull()
     expect(screen.queryByTestId('sku-choice-reason')).toBeNull()
-    // ③ 「为什么是这一支」的**唯一**落点 = 门幅推导细节：它在**唯一那一块**推导细节折叠区
-    //    （`derivation-panel`；🔴 2026-09-30 第六批：三条各自折叠 → **一整块**）里面，默认收起；
-    //    展开这一块后候选清单 / 规则解 / 服务端依据都读得到
-    //    （旧口径「系统按门幅规则自动选中」的**可读替代**就在这里，判据强度未降）
-    const panel = openDerivationPanel()
-    expect(panel.contains(screen.getByTestId('door-width-details'))).toBe(true)
-    expect(screen.getByTestId('door-width-candidates').textContent).toContain('2.8米')
-    expect(screen.getByTestId('door-width-rule-solution').textContent).toContain('2.8 米')
-    expect(screen.getByTestId('door-width-plan-reason').textContent).toContain('替身：单幅可做')
-    // 自动挑中时**一个字都不多**：手选才出现的那条不在
+    expect(screen.queryByTestId('derivation-panel')).toBeNull()
+    expect(screen.queryByTestId('door-width-details')).toBeNull()
+    expect(screen.queryByTestId('door-width-candidates')).toBeNull()
+    expect(screen.queryByTestId('door-width-rule-solution')).toBeNull()
+    expect(screen.queryByTestId('door-width-plan-reason')).toBeNull()
     expect(screen.queryByTestId('door-width-manual-note')).toBeNull()
+    expect(screen.queryByText(/候选门幅/)).toBeNull()
   })
 
-  it('判据 4b（🔴 第五批改判）：改下拉 ⇒ 规格换掉；「你手动选的」只收进推导细节（不再常显一行）', async () => {
+  it('判据 4b（2026-12-26，issue #10600 改判）：改下拉 ⇒ 规格照旧换掉；手选说明不再渲染', async () => {
     await setupLine()
     const select = screen.getByTestId('sku-select') as HTMLSelectElement
     fireEvent.change(select, { target: { value: select.options[0].value } })
-    await waitFor(() => expect(screen.getByTestId('door-width-manual-note')).toBeInTheDocument())
-    expect(screen.getByTestId('door-width-manual-note').textContent).toContain('手动选的')
     expect(select.selectedOptions[0]?.textContent).toContain('2.8米')
-    // 常显那一行仍然不存在（第五批口径：噪声不进常态面）
+    expect(screen.queryByTestId('door-width-manual-note')).toBeNull()
     expect(screen.queryByTestId('sku-choice-reason')).toBeNull()
   })
 
@@ -471,50 +471,31 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(checkedChips('打开方式')).toEqual(['双开'])
   })
 
-  it('判据 9（2026-09-29 新增）：用料公式下给出**参数说明**（哪个数是哪个参数 + 去哪改）', async () => {
+  it('判据 9（2026-12-26，issue #10600 改判）：用料公式 / 参数说明 / 算料口径深链不再展示', async () => {
     await setupLine()
-    // 数值取自**同一次算料响应 / 算料配置**（`CALC_OK` 的 52 折 / 0.25 / 褶倍 2 + 配置的余量 0.3）
-    const legend = await screen.findByTestId('meters-formula-legend')
-    expect(legend.textContent).toContain('6.6=净窗宽（米）')
-    expect(legend.textContent).toContain('0.3=整幅余量（米 · 算料配置）')
-    expect(legend.textContent).toContain('2=褶倍（算料配置）')
-    expect(legend.textContent).toContain('52=自动算出的褶数')
-    expect(legend.textContent).toContain('0.25=每折吃布（米 · 算料配置）')
-    // 「要改参数去哪改」——用户口径「如果用户要修改参数也知道去改什么」
-    const where = screen.getByTestId('meters-formula-legend-where')
-    expect(where.textContent).toContain('净尺寸')
-    // issue #6825：算料配置只有一个写面 ⇒ 这条深链必须落到「算料口径」域（不再指旧路由）
-    expect(where.textContent).toContain('算料口径')
-    expect(screen.getByTestId('craft-calc-entry')).toHaveAttribute('href', '/settings?domain=calc')
+    expect(screen.queryByTestId('meters-formula-block')).toBeNull()
+    expect(screen.queryByTestId('meters-formula-text')).toBeNull()
+    expect(screen.queryByTestId('meters-formula-legend')).toBeNull()
+    expect(screen.queryByTestId('meters-formula-legend-where')).toBeNull()
+    expect(screen.queryByTestId('craft-calc-entry')).toBeNull()
+    expect(screen.queryByText(/参数说明：/)).toBeNull()
+    // 用料公式这个**输入面**没有随之删除（仍在「改工艺参数」里）
+    openCraftParams()
+    const fields = document.getElementById('craft-plan-fields') as HTMLElement | null
+    expect(fields).not.toBeNull()
+    expect(within(fields as HTMLElement).getByText('用料公式')).toBeInTheDocument()
   })
 
-  it('判据 10（🔴 2026-09-30 第六批改判）：推导细节**收拢为一个折叠区**、默认收起、不折叠套折叠', async () => {
+  it('判据 10（2026-12-26，issue #10600 改判）：推导细节折叠区不再存在', async () => {
     await setupLine()
-    // 用户逐字（第六批）：「推导细节都收拢到一个折叠区域，打开后展示全部细节，直接用一行展示这块的
-    // 标题+推导细节，默认折叠，通过文案提示用户可以打开」
-    const panel = screen.getByTestId('derivation-panel') as HTMLDetailsElement
-    // 形态：**这一块自己就是那个折叠项**（`<details>`），默认收起；引导语就是它的标题行
-    // （它在 ① 的标题右侧栏里 ⇒ 与标题**同一行**）
-    expect(panel.tagName).toBe('DETAILS')
-    expect(panel.open).toBe(false)
-    expect(panel.textContent).toContain('推导细节（默认收起，点标题展开）')
-    // ① 门幅 / ② 用料公式 / ③ 用料方案 三块**全都收在它里面**（编号即标题 —— 用户说的「1 2 3」），
-    // 且**都不再是折叠项**：整块里除它自己外没有任何 `<details>`（改前 = 三条各自折叠 ⇒ 本断言必红）
-    expect(panel.querySelectorAll('details')).toHaveLength(0)
-    expect(panel.contains(screen.getByTestId('door-width-details'))).toBe(true)
-    expect(panel.contains(screen.getByTestId('meters-formula-block'))).toBe(true)
-    expect(panel.contains(screen.getByTestId('craft-plan'))).toBe(true)
-    expect(panel.textContent).toContain('① 门幅')
-    expect(panel.textContent).toContain('② 用料公式')
-    expect(panel.textContent).toContain('③ 用料方案')
-    // **一次展开 = 全部细节看得见**（用户逐字「打开后展示全部细节」）：结论、逐项、依据、候选都在这一块里
-    openDerivationPanel()
-    expect(panel.open).toBe(true)
-    expect(screen.getByTestId('craft-plan-mode')).toBeTruthy()
-    expect(screen.getByTestId('craft-plan-headline')).toBeTruthy()
-    expect(screen.getByTestId('craft-plan-meters')).toBeTruthy()
-    expect(screen.getByTestId('craft-plan-reason')).toBeTruthy()
-    expect(screen.getByTestId('craft-plan-candidates')).toBeTruthy()
+    expect(screen.queryByTestId('derivation-panel')).toBeNull()
+    expect(screen.queryByText(/推导细节/)).toBeNull()
+    expect(screen.queryByText('① 门幅')).toBeNull()
+    expect(screen.queryByText('② 用料公式')).toBeNull()
+    expect(screen.queryByText('③ 用料方案')).toBeNull()
+    expect(screen.queryByTestId('craft-plan')).toBeNull()
+    expect(screen.queryByTestId('craft-plan-reason')).toBeNull()
+    expect(screen.queryByTestId('craft-plan-candidates')).toBeNull()
   })
 
   it('判据 11（🔴 2026-09-30 改判）：系统识别常态可见；**人工加 / 改本期隐藏**（用户逐字「先隐藏，本期不需要该功能」）', async () => {
@@ -616,10 +597,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(appearsBefore(specLabel, screen.getByText('用料米数'))).toBe(true)
   })
 
-  it('判据 17（2026-09-30 第四批）：推导依据**用中文术语**（引擎文案里的候选键不裸露英文）', async () => {
-    // 引擎 `derive_plan()` 的原样文案（键名冻结于契约 #5200 §三，展示层换中文）。
-    // ⚠️ **刻意不复述「选优顺序」那一句**（单一真值源在 `docs/design/order-auto-derivation.md`）——
-    // 逐字复述会被 `tests/unit_ci_workflows/test_craft_calc_ranking_order_single_source.py` 判红。
+  it('判据 17（2026-12-26，issue #10600 改判）：引擎推导依据 / 候选不再展示', async () => {
     mockCraftCalcPreview.mockResolvedValue({
       data: {
         data: {
@@ -633,13 +611,11 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
       },
     })
     await setupLine()
-    const reason = screen.getByTestId('craft-plan-reason')
-    // 红证（单点变异，实测）：把页面那处 `craftPlanReasonText(plan.reason)` 换回 `plan.reason`
-    // ⇒ 第 1 条断言红（商家读到的正是「选定 fixed_height」）。
-    expect(reason.textContent).toContain('定高买宽')
-    expect(reason.textContent).not.toContain('fixed_height')
-    // 候选清单与依据**同一份**中文名（两处不得分叉）
-    expect(screen.getByTestId('craft-plan-candidate-fixed_height').textContent).toContain('定高买宽')
+    expect(screen.queryByTestId('craft-plan-reason')).toBeNull()
+    expect(screen.queryByTestId('craft-plan-candidates')).toBeNull()
+    expect(screen.queryByTestId('craft-plan-candidate-fixed_height')).toBeNull()
+    expect(screen.queryByText(/自动推导：/)).toBeNull()
+    expect(screen.queryByText('fixed_height')).toBeNull()
   })
 
   it('判据 18（2026-09-30 第四批）：用料米数**可自由录入小数**（原值 13.3 ⇒ 全选改 6.5，逐键都留得住）', async () => {
@@ -694,23 +670,15 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'), { timeout: 5000 })
   }, 30000)
 
-  it('判据 22（2026-09-30 第五批）：推算细节搬进 ① 标题**右侧**（不再压在表单下方）', async () => {
+  it('判据 22（2026-12-26，issue #10600 改判）：① 标题右侧不再有推导细节栏', async () => {
     await setupLine()
-    // 用户逐字：「这里的一整趴如何推算的细节，放到 用料与规格（系统推导）这个标题的**右侧空白区域**」
-    const aside = screen.getByTestId('wizard-aside-1')
-    // 三块推导细节都在右侧栏：门幅推导细节 / 公式 + 参数说明 / 用料方案（只读）
-    expect(aside.contains(screen.getByTestId('door-width-details'))).toBe(true)
-    expect(aside.contains(screen.getByTestId('meters-formula-block'))).toBe(true)
-    expect(aside.contains(screen.getByTestId('craft-plan'))).toBe(true)
-    // ⚠️ 右侧栏必须是**标题按钮的兄弟**、排在其后：栏里有 `<details>` / 深链 / 按钮，
-    // 嵌进 `<button>` 就是非法嵌套（同 `CollapsibleHeader` 的既有约束）—— 判的是 DOM 结构，不是措辞。
-    const toggle = screen.getAllByRole('button', { name: /用料与规格/ })[0]
-    expect(toggle.contains(aside)).toBe(false)
-    expect(appearsBefore(toggle, aside)).toBe(true)
-    // 主体里只剩「表单 + 裁决」：三格行**不在**右侧栏里（在它下面的主体里）
-    expect(aside.contains(screen.getByTestId('spec-input-row'))).toBe(false)
-    expect(aside.contains(screen.getByTestId('auto-detected-features'))).toBe(false)
-    // 红证方向：把三块放回三格行之后（改前形态）⇒ `wizard-step-1-aside` 不存在 ⇒ 第一条红。
+    expect(screen.queryByTestId('wizard-aside-1')).toBeNull()
+    expect(screen.queryByTestId('door-width-details')).toBeNull()
+    expect(screen.queryByTestId('meters-formula-block')).toBeNull()
+    expect(screen.queryByTestId('craft-plan')).toBeNull()
+    // 三格行与系统识别仍在主体里（没有连带消失）
+    expect(screen.getByTestId('spec-input-row')).toBeInTheDocument()
+    expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
   })
 
   it('判据 23（2026-09-30 第五批）：系统识别块新增「接高 / 拼接」推导行（裁决入口**收敛一处**）', async () => {

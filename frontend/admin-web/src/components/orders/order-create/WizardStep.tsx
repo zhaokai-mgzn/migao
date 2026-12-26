@@ -69,7 +69,6 @@ export function WizardStep({
   title,
   summary,
   badges,
-  aside,
   open,
   onToggle,
   children,
@@ -83,18 +82,6 @@ export function WizardStep({
    * 商家**填尺寸时**就看得见提示（不必翻到②工艺规格才发现）。展开/收起都渲染。
    */
   badges?: React.ReactNode
-  /**
-   * **标题右侧的推导细节栏**（2026-09-30 第五批；用户逐字「这里的一整趴如何推算的细节，放到
-   * 用料与规格（系统推导）这个标题的**右侧空白区域**，放哪里你自己决定」）——
-   * 展开时与标题**同一行**、排在它右边（把标题行那块一直空着的横向空间用起来）。
-   *
-   * ⚠️ 它必须是标题按钮的**兄弟**、不能塞进 `<button>`：栏里有 `<details>`、深链与按钮，
-   * 嵌进 button 就是**非法嵌套**（同 `CollapsibleHeader` 的既有约束 —— 那里也只为这个原因
-   * 把「删除」放成了兄弟节点）。
-   * ⚠️ 只在**展开**时渲染：收起 = 这一步的细节整体看不见（与改前一致；摘要在标题行照旧显示，
-   * 且标题按钮此时是 `w-full` ⇒ 摘要不被挤成一条缝）。
-   */
-  aside?: React.ReactNode
   open: boolean
   onToggle: () => void
   children: React.ReactNode
@@ -103,8 +90,7 @@ export function WizardStep({
     <CollapsibleHeader
       open={open}
       onToggle={onToggle}
-      // `shrink-0`：与右侧栏同处一行时按内容宽（标题不参与伸缩）；展开但无右侧栏时照旧 `w-full`
-      className={open && aside ? 'shrink-0 py-2.5' : 'w-full py-2.5'}
+      className="w-full py-2.5"
       summary={summary}
     >
       <span
@@ -119,24 +105,14 @@ export function WizardStep({
       {badges}
     </CollapsibleHeader>
   )
-  const withAside = open && aside
   return (
     <div
-      // ⚠️ 展开且**带右侧栏**时，这一步的容器**自己**就是那一行（`flex-wrap` + 主体 `w-full` 换行）——
-      // 页面既有助手 `stepSection()` 用 `btn.closest('div')` 取「这一步的容器」（断言它含**主体**），
+      // ⚠️ 页面既有助手 `stepSection()` 用 `btn.closest('div')` 取「这一步的容器」（断言它含**主体**），
       // 多套一层行容器 ⇒ 它只拿得到标题 ⇒ `orders-new-auto-features` 整片红（实测）。
-      className={
-        'border-t border-neutral-100 first:border-t-0' +
-        (withAside ? ' flex flex-wrap items-start gap-x-6' : '')
-      }
+      className="border-t border-neutral-100 first:border-t-0"
       data-testid={`wizard-step-${step}`}
     >
       {header}
-      {withAside && (
-        <div className="min-w-0 flex-1 pt-2.5" data-testid={`wizard-aside-${step}`}>
-          {aside}
-        </div>
-      )}
       {open && <div className="w-full pb-4">{children}</div>}
     </div>
   )
