@@ -481,9 +481,8 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.queryByText(/参数说明：/)).toBeNull()
     // 用料公式这个**输入面**没有随之删除（仍在「改工艺参数」里）
     openCraftParams()
-    const fields = document.getElementById('craft-plan-fields') as HTMLElement | null
-    expect(fields).not.toBeNull()
-    expect(within(fields as HTMLElement).getByText('用料公式')).toBeInTheDocument()
+    // 用文本读数（不是存在性断言）：公式控件确实渲染出来了，弱断言门禁不认 not.toBeNull
+    expect(document.getElementById('craft-plan-fields')?.textContent ?? '').toContain('用料公式')
   })
 
   it('判据 10（2026-12-26，issue #10600 改判）：推导细节折叠区不再存在', async () => {
