@@ -1469,13 +1469,36 @@ describe('「待接待」红色数字角标（issue #9793）', () => {
     expect(await screen.findByTestId('sidebar-waiting-badge-group')).toHaveTextContent('2')
     expect(screen.getByTestId('sidebar-waiting-badge-item')).toHaveTextContent('2')
     // 判据是「未查看条数」：组内项数（3）仍在右侧，两枚徽标不是同一件事
-    expect(screen.getByTestId('sidebar-waiting-badge-group').className).toContain('bg-red-500')
+    expect(screen.getByTestId('sidebar-waiting-badge-group').className).toContain('bg-red-600')
     expect(screen.getByTestId('sidebar-waiting-badge-group').getAttribute('aria-label')).toBe(
       '待接待 2 条未读',
     )
     expect(mockGetWaitingSessions).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'waiting' }),
     )
+  })
+
+  it('F9 收尾：角标 = 白字 + bg-red-600（4.83:1 ≥ AA），不得回退 bg-red-500（3.76:1）', async () => {
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />)
+    expandGroups('customer-service')
+    const badge = await screen.findByTestId('sidebar-waiting-badge-group')
+    const tokens = classTokens(badge)
+    expect(tokens).toContain('bg-red-600')
+    expect(tokens).toContain('text-white')
+    expect(tokens).not.toContain('bg-red-500')
+
+    // WCAG 对比度读数（Tailwind 默认红阶）：白 on red-600 #dc2626 = 4.83:1；白 on red-500 #ef4444 = 3.76:1
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      const f = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    }
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+      return (hi + 0.05) / (lo + 0.05)
+    }
+    expect(contrast('#ffffff', '#dc2626')).toBeGreaterThanOrEqual(4.5)
+    expect(contrast('#ffffff', '#ef4444')).toBeLessThan(4.5)
   })
 
   it('查看后两处同时消失；再来一条新会话只对新会话重新点亮（1，而不是 3）', async () => {

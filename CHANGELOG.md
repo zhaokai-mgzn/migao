@@ -8,7 +8,8 @@
 - 壳层帮助入口（F23）：右上角用户菜单与 ⌘K 命令面板各加「使用帮助」，打开既有「生意管家」助手（不新建帮助页/路由，不改 RBAC 菜单数据）。
 - 弹窗与命令面板（F26）：共用 `useFocusTrap`（打开初始焦点、Tab 焦点陷阱、关闭后焦点返回触发元素）；`Modal` 关闭按钮 `aria-label="关闭"`、X 图标 `aria-hidden`、遮罩改 button、有标题时 `aria-labelledby`；命令面板键位处理提到对话框层（焦点在结果项也生效）、遮罩改 button、输入框 combobox + 结果 listbox + `aria-activedescendant`、无结果 `role="status"`、输入框/结果项补 focus-visible 焦点环。
 - 对比度（F9 所属文件）：登录页、Header 面包屑 / 用户菜单、CommandPalette、Input placeholder 的浅色面信息性文字改用 ≥ `neutral-600`（实际底色上 ≥4.5:1；登录页渐变背景上的副标题/页脚与 neutral-100 上的 tab 文字用 `neutral-700`，red-50 底上的错误横幅用 `red-700`）；未改 `tailwind.config.ts` 的 token 基线值。
-- F24 核实（no-op）：侧边栏组标题（32px + 组图标 + chevron + 计数 + `aria-expanded`）与直达一级项（36px + 无 chevron + `aria-current`）本已有区分；菜单组名 / 顶级项数量是 RBAC 单源，未重命名、未减少，`Sidebar.tsx` 未改。
+- F24 核实（no-op）：侧边栏组标题（32px + 组图标 + chevron + 计数 + `aria-expanded`）与直达一级项（36px + 无 chevron + `aria-current`）本已有区分；菜单组名 / 顶级项数量是 RBAC 单源，未重命名、未减少；该轮未改菜单数据与 `Sidebar.tsx` 的菜单渲染。
+- 侧边栏「待接待」未读角标（F9 收尾）：白字红底由 `red-500`（3.76:1）改 `red-600`（4.83:1，AA），只改徽标底色（不涉及菜单数据 / 名称 / 区分）。
 - 判据：`frontend/admin-web/tests/unit/components/Header.test.tsx`、`Input.test.tsx`、`Select.test.tsx`、`Modal.test.tsx`、`CommandPalette.test.tsx`、`Sidebar.test.tsx`、`frontend/admin-web/tests/unit/pages/login.test.tsx`、`frontend/admin-web/tests/unit/light-surface-contrast-guard.test.tsx`（类级对比度守卫）、`frontend/admin-web/tests/unit/shell-a11y-contract-guard.test.ts`（类级 a11y 契约守卫）。
 
 ### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）

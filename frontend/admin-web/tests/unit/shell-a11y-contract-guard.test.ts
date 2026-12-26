@@ -70,6 +70,19 @@ describe('F23 类级：帮助入口只打开既有生意管家助手（不新建
   })
 })
 
+describe('F9 收尾类级：侧边栏「待接待」角标必须用白字 + red-600（AA）', () => {
+  it('WAITING_BADGE 常量含 bg-red-600 + text-white，不得回退 bg-red-500', () => {
+    const sidebar = read('components/layout/Sidebar.tsx')
+    const block = sidebar.slice(
+      sidebar.indexOf('const WAITING_BADGE'),
+      sidebar.indexOf('const WAITING_BADGE_POLL_MS'),
+    )
+    expect(block).toContain('bg-red-600')
+    expect(block).toContain('text-white')
+    expect(block).not.toContain('bg-red-500')
+  })
+})
+
 describe('F26 类级：浮层焦点管理契约（Modal / CommandPalette 共用 useFocusTrap）', () => {
   it('两个浮层都走 useFocusTrap（初始焦点 / Tab 陷阱 / 关闭返回同一实现）', () => {
     for (const rel of ['components/ui/Modal.tsx', 'components/layout/CommandPalette.tsx']) {
