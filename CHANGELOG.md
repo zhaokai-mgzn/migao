@@ -1,5 +1,11 @@
 # 变更日志
 
+### 去掉全站「右滑退出当前页面」（2026-12-26，issue #10577）
+
+- admin-web 全站根滚动容器（`html` / `body`）设置 `overscroll-behavior-x: none`：不再把横向 overscroll 当作浏览器历史导航；Mac 触控板两指右滑、触摸设备横滑都不会退出当前页面。
+- 只收横向 overscroll，不改 `overflow` / `touch-action`；列表卡片与容器自身的横向滚动照常。
+- 判据：`frontend/admin-web/tests/unit/no-swipe-back-guard.test.ts`；用例 UI-191。
+
 ### 操作日志归入组织管理 + 列表页统一 20 条分页/自然滚动/表头/行点击（2026-12-26，issue #10561）
 
 - 菜单：操作日志从「企业基础设置」页内入口摘出，作为「组织管理」下的二级菜单（权限码 `system:manage`，仅管理员可见）；路径仍为 `/settings/audit-logs`（旧深链不失效），侧边栏三源（前端 / MenuController / AuthService）与面包屑同批更新。
