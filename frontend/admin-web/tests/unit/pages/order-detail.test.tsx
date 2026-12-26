@@ -26,6 +26,7 @@ import dayjs from 'dayjs'
 import { markErrorToastShown } from '@/lib/api-error'
 import { printStationApi } from '@/lib/api-print-stations'
 import { fetchLocalPrinters, sendLocalPrint } from '@/lib/local-print-agent'
+import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
 
 // 打印设置（2026-12-16 简化）：技术参数/打印机登记默认收起 —— 读纸型明细前先展开。
 // 幂等：已展开时再点不会把它收起（设置面板跨单据切换保持展开）。
@@ -316,14 +317,12 @@ describe('OrderDetailPage', () => {
     expect(heading.length).toBeGreaterThanOrEqual(1)
   })
 
-  it('should render breadcrumb navigation', async () => {
+  it('不渲染页内重复面包屑：导航路径由 Header 承载，页内不再重复（F13 / #10563）', async () => {
     render(<OrderDetailPage />)
-    await waitFor(() => {
-      expect(screen.getByText('首页')).toBeInTheDocument()
-      expect(screen.getByText('销售订单')).toBeInTheDocument()
-    })
-    // UI-03：页内面包屑按面包屑边界换行，不把单段文字挤成一字一行
-    expect(screen.getByText('首页').parentElement?.className).toContain('flex-wrap')
+    expect(await screen.findByTestId('order-operation-region')).toBeInTheDocument()
+    expect(screen.queryByText('首页')).not.toBeInTheDocument()
+    expect(screen.queryByText('销售订单')).not.toBeInTheDocument()
+    expect(screen.queryByText('订单/商品')).not.toBeInTheDocument()
   })
 
   it('should render basic info section', async () => {
@@ -1581,7 +1580,7 @@ describe('OrderDetailPage', () => {
     })
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待买家付款')).toBeInTheDocument()
+      expect(screen.getByText('待付款')).toBeInTheDocument()
     })
     expect(screen.queryByRole('button', { name: '退款' })).not.toBeInTheDocument()
   })
@@ -1625,7 +1624,7 @@ describe('OrderDetailPage', () => {
     })
     mockConfirmPayment.mockResolvedValue({ data: { success: true } })
     render(<OrderDetailPage />)
-    await waitFor(() => expect(screen.getByText('待买家付款')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('待付款')).toBeInTheDocument())
     expect(screen.getByText('微信')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '确认付款' }))
@@ -1656,7 +1655,7 @@ describe('OrderDetailPage', () => {
     mockConfirmPayment.mockRejectedValue(stockError)
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待买家付款')).toBeInTheDocument()
+      expect(screen.getByText('待付款')).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: '确认付款' }))
     await user.click(screen.getByRole('button', { name: '确定' }))
@@ -1680,7 +1679,7 @@ describe('OrderDetailPage', () => {
     mockConfirmPayment.mockRejectedValue(new Error('client-side error'))
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待买家付款')).toBeInTheDocument()
+      expect(screen.getByText('待付款')).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: '确认付款' }))
     await user.click(screen.getByRole('button', { name: '确定' }))
@@ -1699,7 +1698,7 @@ describe('OrderDetailPage', () => {
     })
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待买家付款')).toBeInTheDocument()
+      expect(screen.getByText('待付款')).toBeInTheDocument()
     })
 
     const entry = screen.getByTestId('edit-order-content')
@@ -2237,7 +2236,7 @@ describe('OrderDetailPage', () => {
       const primary = within(operation).getByTestId('order-operation-primary')
       const secondary = within(operation).getByTestId('order-operation-secondary')
 
-      expect(within(flow).getByText('待买家付款')).toBeInTheDocument()
+      expect(within(flow).getByText('待付款')).toBeInTheDocument()
       expect(within(primary).getByRole('button', { name: '确认付款' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '修改订单' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '关闭订单' })).toBeInTheDocument()
@@ -2311,6 +2310,37 @@ describe('OrderDetailPage', () => {
 
       const operation = await screen.findByTestId('order-operation-region')
       expect(within(operation).queryByTestId('void-order-entry')).toBeNull()
+    })
+  })
+
+  // ===== issue #10563：状态文案/色调同源 + 唯一 primary =====
+  describe('状态文案/色调与列表同源 + 唯一 primary（issue #10563 F11/F15）', () => {
+    it('详情状态 chip 走 orderStatusChipFor：全部可操作后端状态逐项一致（不再硬编码「待买家付款」）', async () => {
+      for (const status of ['pending', 'confirmed', 'producing', 'shipped', 'completed'] as const) {
+        mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status } } })
+        const expected = orderStatusChipFor(status)
+        const view = render(<OrderDetailPage />)
+        const badge = await screen.findByTestId('order-status-badge')
+        const chip = within(badge).getByText(expected.label)
+        for (const cls of chipToneClasses[expected.tone].split(/\s+/)) {
+          expect(chip.className, `${status} 的 tone 类`).toContain(cls)
+        }
+        view.unmount()
+      }
+    })
+
+    it('待付款：操作区只有「确认付款」一个 primary 按钮（其余为 secondary）', async () => {
+      mockGetOrder.mockResolvedValue({
+        data: { data: { ...mockOrder, status: 'pending', refundAmount: 0 } },
+      })
+      render(<OrderDetailPage />)
+
+      const operation = await screen.findByTestId('order-operation-region')
+      const primaryButtons = within(operation)
+        .getAllByRole('button')
+        .filter((b) => b.className.includes('bg-primary-600'))
+      expect(primaryButtons).toHaveLength(1)
+      expect(primaryButtons[0]).toHaveTextContent('确认付款')
     })
   })
 

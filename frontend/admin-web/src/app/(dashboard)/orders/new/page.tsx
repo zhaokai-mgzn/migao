@@ -13,6 +13,10 @@ import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
 import { creditDraftFromRejection, type ApprovalDraft } from '@/lib/approval-request'
 import { defaultDeliveryDate, urgencyRequestFields } from '@/lib/order-urgency'
 import PaymentMethodField from '@/components/orders/PaymentMethodField'
+// 订单域共享日期输入（issue #10563 F16）：固定 YYYY-MM-DD 展示、内部值仍是 ISO
+import DateField from '@/components/orders/DateField'
+// 草稿恢复要按租户隔离（issue #10563 F7）
+import { useAuthStore } from '@/store/auth'
 import { paymentMethodNeedsRemark, paymentMethodText } from '@/lib/payment-method'
 import { useOrderPaymentMethodOptions } from '@/lib/use-payment-method-options'
 import { ORDER_DERIVATION_INPUT_KEYS, buildOrderPrefill, referenceFields, sizeTargetLineIndex } from '@/lib/image-recognize'
@@ -174,6 +178,105 @@ interface StopOperationOption {
   label: string
   progress: string
   workers: string
+}
+
+// ===== 未保存保护 + 可恢复草稿（issue #10563 F7）=====
+
+/**
+ * 草稿**脏签名**里排除的行字段：它们由异步读面 / 规则自动写入（目录快照、算料试算、
+ * 自动特征、门幅规则），**不是用户改动** —— 进签名会让「刚打开页面」就被判成脏表单。
+ */
+const DERIVED_DRAFT_LINE_KEYS = [
+  'processingItems',
+  'extraProcessingItems',
+  'productLoading',
+  'calc',
+  'calcError',
+  'autoFeatures',
+  'autoFeaturesError',
+  'doorWidthPlan',
+  'doorWidthPlanError',
+] as const
+
+function orderLineForDraftSignature(line: OrderLineItem): Record<string, unknown> {
+  // 空行（还没选商品）：其它字段都是默认值 / 目录到达自动落的默认勾选 ⇒ 只记「选了哪个商品」
+  if (!line.product) return { id: line.id, groupId: line.groupId, product: null }
+  const out: Record<string, unknown> = { ...line }
+  for (const key of DERIVED_DRAFT_LINE_KEYS) delete out[key]
+  out.product = { id: line.product.id, name: line.product.name }
+  return out
+}
+
+interface OrderDraftPayload {
+  v: 1
+  lineItems: OrderLineItem[]
+  customerName: string
+  customerPhone: string
+  customerAddress: string
+  installCommunity: string
+  remark: string
+  logisticsType: string
+  logisticsCompany: string
+  isUrgent: boolean
+  isOutsourced: boolean
+  requiredDeliveryDate: string
+  paymentMethod: string
+  paymentMethodRemark: string
+  discountAmount: string
+  actualAmount: string
+}
+
+/**
+ * 解析草稿：坏数据 **fail-closed**（返回 null，不半恢复表单）。
+ * 只认自写的 v1 形状 + 行项必备键（缺键的草稿恢复后会渲染期抛错）。
+ */
+function parseOrderDraft(raw: string): OrderDraftPayload | null {
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!data || typeof data !== 'object') return null
+  const d = data as Record<string, unknown>
+  if (d.v !== 1) return null
+  if (!Array.isArray(d.lineItems) || d.lineItems.length === 0) return null
+  const lineItems: OrderLineItem[] = []
+  for (const item of d.lineItems) {
+    if (!item || typeof item !== 'object') return null
+    const line = item as Partial<OrderLineItem>
+    if (typeof line.id !== 'string' || typeof line.groupId !== 'string') return null
+    if (typeof line.quantity !== 'number' || typeof line.unitPrice !== 'number') return null
+    if (!line.product || typeof line.product !== 'object') {
+      if (line.product !== null) return null
+    }
+    if (typeof line.selectedProcessing !== 'object' || line.selectedProcessing === null) return null
+    if (!Array.isArray(line.processingItems)) return null
+    if (typeof line.craft !== 'object' || line.craft === null) return null
+    lineItems.push(line as OrderLineItem)
+  }
+  const str = (key: string, fallback = '') => {
+    const value = d[key]
+    return typeof value === 'string' ? value : fallback
+  }
+  return {
+    v: 1,
+    lineItems,
+    customerName: str('customerName'),
+    customerPhone: str('customerPhone'),
+    customerAddress: str('customerAddress'),
+    installCommunity: str('installCommunity'),
+    remark: str('remark'),
+    logisticsType: str('logisticsType'),
+    logisticsCompany: str('logisticsCompany'),
+    isUrgent: d.isUrgent === true,
+    isOutsourced: d.isOutsourced === true,
+    requiredDeliveryDate: str('requiredDeliveryDate'),
+    paymentMethod: str('paymentMethod'),
+    paymentMethodRemark: str('paymentMethodRemark'),
+    discountAmount: str('discountAmount', '0.00'),
+    actualAmount: str('actualAmount'),
+  }
 }
 
 export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } = {}) {
@@ -1868,6 +1971,12 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     return order.map((id) => byId.get(id)!)
   }, [lineItems])
 
+  /** 已选商品的组数（issue #10563 F18）：空表单里的空行不算商品 */
+  const selectedProductGroupCount = useMemo(
+    () => productGroups.filter((g) => g.product).length,
+    [productGroups],
+  )
+
   /** 参与计价的行（与提交时的过滤条件**同一口径**：必须有商品） */
   const pricedLines = useMemo(() => lineItems.filter((l) => l.product), [lineItems])
 
@@ -2120,6 +2229,202 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     setDiscountAmount,
     setActualAmount,
   ])
+
+  // ===== 未保存保护 + 可恢复草稿（issue #10563 F7）=====
+  // 草稿键按「租户 + 新建/编辑单」隔离；PII 只落 sessionStorage（浏览器会话结束即清）；
+  // 拿不到 tenantId 时 **fail-closed**（不读不写，避免跨租户串草稿）。
+  const tenantId = useAuthStore((s) => s.user?.tenantId ?? null)
+  const draftKey =
+    tenantId != null
+      ? `migao:order-draft:v1:${tenantId}:${initialOrder ? `edit:${initialOrder.id}` : 'new'}`
+      : null
+  const [leavePromptOpen, setLeavePromptOpen] = useState(false)
+  const [draftRestored, setDraftRestored] = useState(false)
+  const [baselineReady, setBaselineReady] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const baselineRef = useRef<string | null>(null)
+  const pendingLeaveRef = useRef<string | null>(null)
+  const draftCheckedRef = useRef(false)
+  const latestSignatureRef = useRef('')
+
+  const draftSignature = useMemo(
+    () =>
+      JSON.stringify({
+        lineItems: lineItems.map(orderLineForDraftSignature),
+        customerName,
+        customerPhone,
+        customerAddress,
+        installCommunity,
+        remark,
+        logisticsType,
+        logisticsCompany,
+        isUrgent,
+        isOutsourced,
+        requiredDeliveryDate,
+        paymentMethod,
+        paymentMethodRemark,
+        discountAmount,
+        actualAmount,
+      }),
+    [
+      lineItems,
+      customerName,
+      customerPhone,
+      customerAddress,
+      installCommunity,
+      remark,
+      logisticsType,
+      logisticsCompany,
+      isUrgent,
+      isOutsourced,
+      requiredDeliveryDate,
+      paymentMethod,
+      paymentMethodRemark,
+      discountAmount,
+      actualAmount,
+    ],
+  )
+
+  useEffect(() => {
+    latestSignatureRef.current = draftSignature
+  }, [draftSignature])
+
+  // 基线 = 初始读面落定（编辑回填 / 加工项目录）之后的「原始表单」签名；落定前不判 dirty
+  useEffect(() => {
+    if (baselineReady || editHydrating || processingCatalogLoading) return
+    const timer = window.setTimeout(() => {
+      if (baselineRef.current !== null) return
+      baselineRef.current = latestSignatureRef.current
+      setBaselineReady(true)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [baselineReady, editHydrating, processingCatalogLoading, draftSignature])
+
+  useEffect(() => {
+    if (!baselineReady) return
+    setDirty(latestSignatureRef.current !== baselineRef.current)
+  }, [baselineReady, draftSignature])
+
+  // 脏即写草稿（提交成功后清除）；存储不可用（隐私模式 / 配额）不阻断填写
+  useEffect(() => {
+    if (!draftKey || !dirty) return
+    try {
+      window.sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          v: 1,
+          lineItems,
+          customerName,
+          customerPhone,
+          customerAddress,
+          installCommunity,
+          remark,
+          logisticsType,
+          logisticsCompany,
+          isUrgent,
+          isOutsourced,
+          requiredDeliveryDate,
+          paymentMethod,
+          paymentMethodRemark,
+          discountAmount,
+          actualAmount,
+        }),
+      )
+    } catch {
+      // 存不下 = 少了恢复兜底，不打断录入
+    }
+  }, [
+    draftKey,
+    dirty,
+    lineItems,
+    customerName,
+    customerPhone,
+    customerAddress,
+    installCommunity,
+    remark,
+    logisticsType,
+    logisticsCompany,
+    isUrgent,
+    isOutsourced,
+    requiredDeliveryDate,
+    paymentMethod,
+    paymentMethodRemark,
+    discountAmount,
+    actualAmount,
+  ])
+
+  // 重进恢复：只读本租户 / 本编辑单的草稿；坏草稿忽略并清掉
+  useEffect(() => {
+    if (!baselineReady || draftCheckedRef.current) return
+    draftCheckedRef.current = true
+    if (!draftKey) return
+    let raw: string | null = null
+    try {
+      raw = window.sessionStorage.getItem(draftKey)
+    } catch {
+      return
+    }
+    if (!raw) return
+    const draft = parseOrderDraft(raw)
+    try {
+      window.sessionStorage.removeItem(draftKey)
+    } catch {
+      // ignore
+    }
+    if (!draft) return
+    setLineItems(draft.lineItems)
+    setCustomerName(draft.customerName)
+    setCustomerPhone(draft.customerPhone)
+    setCustomerAddress(draft.customerAddress)
+    setInstallCommunity(draft.installCommunity)
+    setRemark(draft.remark)
+    setLogisticsType(draft.logisticsType)
+    setLogisticsCompany(draft.logisticsCompany)
+    setIsUrgent(draft.isUrgent)
+    setIsOutsourced(draft.isOutsourced)
+    setRequiredDeliveryDate(draft.requiredDeliveryDate)
+    setPaymentMethod(draft.paymentMethod)
+    setPaymentMethodRemark(draft.paymentMethodRemark)
+    setDiscountAmount(draft.discountAmount)
+    setActualAmount(draft.actualAmount)
+    setDraftRestored(true)
+  }, [baselineReady, draftKey, setDiscountAmount, setActualAmount])
+
+  const clearDraft = useCallback(() => {
+    if (!draftKey) return
+    try {
+      window.sessionStorage.removeItem(draftKey)
+    } catch {
+      // ignore
+    }
+  }, [draftKey])
+
+  // 浏览器刷新 / 关闭：脏表单先提示
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
+
+  const requestLeave = (target: string) => {
+    if (!dirty) {
+      router.push(target)
+      return
+    }
+    pendingLeaveRef.current = target
+    setLeavePromptOpen(true)
+  }
+
+  const confirmLeave = () => {
+    const target = pendingLeaveRef.current
+    pendingLeaveRef.current = null
+    setLeavePromptOpen(false)
+    if (target) router.push(target)
+  }
 
   // ===== 校验 =====
   const validate = (): Record<string, string> => {
@@ -2412,6 +2717,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
             processingInfo: row.processingInfo,
           })),
         })
+        clearDraft()
         toast.success('订单已修改')
         // 改单保存后让操作员确认是否截停生产流程（issue #10418）：
         // 有活跃加工单才需要确认；不截停 ⇒ 旧加工单/已打印二维码继续有效。
@@ -2483,6 +2789,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         items,
       }
       await orderApi.createOrder(payload)
+      clearDraft()
       toast.success('订单创建成功')
       router.push('/orders')
     } catch (err) {
@@ -2519,7 +2826,12 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     )
   }
   return (
-    <div data-testid="orders-new-root" className="flex w-full min-w-0 flex-1 flex-col gap-1.5 p-4 2xl:p-5">
+    <div
+      data-testid="orders-new-root"
+      data-dirty={dirty ? 'true' : 'false'}
+      data-ready={baselineReady ? 'true' : 'false'}
+      className="flex w-full min-w-0 flex-1 flex-col gap-1.5 p-4 2xl:p-5"
+    >
       {/* 授信审批弹窗（issue #7374 段 4）：被「超出客户授信额度」拒时就地申请，
           ref = 客户手机号、金额预填「尚缺」那个数 —— 门槛与 ref 口径见 `lib/approval-request.ts` */}
       <RequestApprovalModal
@@ -2527,10 +2839,23 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         onClose={() => setApprovalDraft(null)}
         draft={approvalDraft}
       />
+      {/* 草稿已恢复提示（issue #10563 F7）：让「恢复」这件事用户看得见 */}
+      {draftRestored && (
+        <div
+          data-testid="order-draft-restored"
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary-200 bg-primary-50 px-3 py-2 text-sm text-primary-700"
+        >
+          <span>已恢复上次未提交的草稿（提交成功后会清除）</span>
+          <Button variant="secondary" size="sm" onClick={() => setDraftRestored(false)}>
+            知道了
+          </Button>
+        </div>
+      )}
       {/* 顶部：返回 + 标题 */}
       <div className="flex items-center gap-3">
         <button
-          onClick={() => router.push(initialOrder ? `/orders/${initialOrder.id}` : '/orders')}
+          onClick={() => requestLeave(initialOrder ? `/orders/${initialOrder.id}` : '/orders')}
           className="p-2 rounded-lg border border-neutral-200 hover:bg-neutral-50 transition-colors"
           aria-label="返回"
         >
@@ -2584,10 +2909,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     选客户即带出姓名 / 电话 / 地址 / 常用物流（用户口径「未来都是选择客户带出其他信息，
                     新增客户的情况可能一开始会多，未来就能简化选择」）⇒ 手工填写退为**兜底**，不再抢视线。 */}
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-neutral-400">
+                  <span className="text-xs text-neutral-600">
                     选客户自动带出姓名 / 电话 / 地址 / 常用物流
                   </span>
-                  <Button type="button" size="sm" onClick={() => setCustomerModalOpen(true)}>
+                  {/* issue #10563 F12：选择客户是辅助动作 ⇒ secondary，把唯一 primary 留给提交订单 */}
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setCustomerModalOpen(true)}>
                     <UserPlus className="w-4 h-4 mr-1.5" />
                     选择客户
                   </Button>
@@ -2709,7 +3035,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
               >
                 <summary
                   data-testid="logistics-summary"
-                  className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-700"
+                  className="cursor-pointer text-xs text-neutral-600 hover:text-neutral-700"
                 >
                   {logisticsSummary ? (
                     <>
@@ -2806,8 +3132,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                   {!isEdit && (
                     <ImageRecognizeButton targetType="order" interpret onRecognized={handleRecognized} />
                   )}
-                  <span className="text-xs text-neutral-400">
-                    共 {lineItems.length} 个商品
+                  {/* issue #10563 F18：只统计已选商品的组；空表单不再假报「共 1 个商品」 */}
+                  <span className="text-xs text-neutral-600" data-testid="orders-new-product-count">
+                    {selectedProductGroupCount > 0
+                      ? `共 ${selectedProductGroupCount} 个商品`
+                      : '尚未选择商品'}
                   </span>
                 </div>
               </div>
@@ -2969,7 +3298,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
               <button
                 type="button"
                 onClick={addLineItem}
-                className="mt-2 w-full h-10 rounded-lg border border-dashed border-neutral-300 bg-white text-sm text-neutral-500 hover:border-primary-500 hover:text-primary-600 hover:bg-primary-50/30 transition-colors inline-flex items-center justify-center gap-2"
+                className="mt-2 w-full h-10 rounded-lg border border-dashed border-neutral-300 bg-white text-sm text-neutral-600 hover:border-primary-500 hover:text-primary-600 hover:bg-primary-50/30 transition-colors inline-flex items-center justify-center gap-2"
               >
                 <Plus className="w-4 h-4" />
                 添加商品
@@ -2988,6 +3317,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     开关用 `role="switch"` 的按钮（**不是** `<input type="checkbox">`）：
                     下单页上已有「加工项」勾选框，多一个原生 checkbox 会让既有的
                     `getByRole('checkbox')` 变成「命中多个」（页面上不再有唯一的 checkbox）。
+                    issue #10563 F17：标签文字收进按钮内（可点）+ 点击区 ≥44px（原 36×20 太小）。
                   */}
                   <button
                     type="button"
@@ -2995,19 +3325,24 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     aria-checked={isUrgent}
                     aria-label="加急"
                     onClick={() => setIsUrgent((v) => !v)}
-                    className={cn(
-                      'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
-                      isUrgent ? 'bg-primary-600' : 'bg-neutral-300'
-                    )}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg pr-1 text-left transition-colors hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
                   >
                     <span
+                      aria-hidden="true"
                       className={cn(
-                        'ml-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
-                        isUrgent && 'translate-x-4'
+                        'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
+                        isUrgent ? 'bg-primary-600' : 'bg-neutral-300'
                       )}
-                    />
+                    >
+                      <span
+                        className={cn(
+                          'ml-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
+                          isUrgent && 'translate-x-4'
+                        )}
+                      />
+                    </span>
+                    <span className="text-sm text-neutral-700">加急（插队）</span>
                   </button>
-                  <span className="text-sm text-neutral-700">加急（插队）</span>
                 </div>
                 {/* 外发加工（V194，issue #7746 后续）：与加急同款开关（role="switch"，理由同上） */}
                 <div className="flex items-center gap-3">
@@ -3017,19 +3352,24 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     aria-checked={isOutsourced}
                     aria-label="外发加工"
                     onClick={() => setIsOutsourced((v) => !v)}
-                    className={cn(
-                      'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
-                      isOutsourced ? 'bg-primary-600' : 'bg-neutral-300'
-                    )}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg pr-1 text-left transition-colors hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
                   >
                     <span
+                      aria-hidden="true"
                       className={cn(
-                        'ml-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
-                        isOutsourced && 'translate-x-4'
+                        'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
+                        isOutsourced ? 'bg-primary-600' : 'bg-neutral-300'
                       )}
-                    />
+                    >
+                      <span
+                        className={cn(
+                          'ml-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
+                          isOutsourced && 'translate-x-4'
+                        )}
+                      />
+                    </span>
+                    <span className="text-sm text-neutral-700">外发加工（交给加工厂）</span>
                   </button>
-                  <span className="text-sm text-neutral-700">外发加工（交给加工厂）</span>
                 </div>
                 <div className="min-w-[12rem] sm:col-span-2 xl:col-span-1">
                   {/* 交付日期（#10465）：默认业务日 + 7 天；清空 = 显式未指定。 */}
@@ -3040,12 +3380,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     >
                       交付日期
                     </label>
-                    <input
-                      type="date"
+                    {/* issue #10563 F16：共享 DateField（固定 YYYY-MM-DD 展示、内部值仍是 ISO） */}
+                    <DateField
                       id="requiredDeliveryDate"
                       value={requiredDeliveryDate}
-                      onChange={(e) => setRequiredDeliveryDate(e.target.value)}
-                      className="h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                      onChange={setRequiredDeliveryDate}
                     />
                   </div>
                 </div>
@@ -3081,29 +3420,38 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <span className="text-sm text-neutral-500">合计</span>
-                <span
-                  data-testid="fee-summary-total"
-                  className="text-xl font-semibold text-primary-600"
-                >
-                  {formatAmount(totals.total)}
-                </span>
+                {/* issue #10563 F18：还没选商品时不再显示「合计 ¥0.00」这个假事实 */}
+                {pricedLines.length === 0 ? (
+                  <span data-testid="fee-summary-empty" className="text-sm text-neutral-600">
+                    尚未选择商品
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-sm text-neutral-600">合计</span>
+                    <span
+                      data-testid="fee-summary-total"
+                      className="text-xl font-semibold text-primary-600"
+                    >
+                      {formatAmount(totals.total)}
+                    </span>
+                  </>
+                )}
                 {unpricedCount > 0 && (
-                  <span className="text-xs text-amber-600">
+                  <span className="text-xs text-amber-700">
                     {unpricedCount} 行加工费未定价（组合那半按 0 计）
                   </span>
                 )}
                 {feePreviewPending && pricedLines.length > 0 && (
-                  <span className="text-xs text-neutral-400">加工费计价中…</span>
+                  <span className="text-xs text-neutral-600">加工费计价中…</span>
                 )}
                 {stockPreviewPending && pricedLines.length > 0 && (
-                  <span className="text-xs text-neutral-400">库存检查中…</span>
+                  <span className="text-xs text-neutral-600">库存检查中…</span>
                 )}
                 <button
                   type="button"
                   data-testid="fee-payment-summary"
                   onClick={() => setFeeDetailOpen(true)}
-                  className="text-xs text-neutral-500 underline decoration-dotted underline-offset-2 hover:text-primary-600"
+                  className="text-xs text-neutral-600 underline decoration-dotted underline-offset-2 hover:text-primary-600"
                   title="点击展开费用明细填写 / 查看收款方式"
                 >
                   收款方式：{paymentMethodText(paymentMethod, paymentMethodRemark) ?? '未指定'}
@@ -3124,7 +3472,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 </Button>
                 <Button
                   variant="secondary"
-                  onClick={() => router.push(initialOrder ? `/orders/${initialOrder.id}` : '/orders')}
+                  onClick={() => requestLeave(initialOrder ? `/orders/${initialOrder.id}` : '/orders')}
                   size="lg"
                   disabled={submitting}
                 >
@@ -3156,7 +3504,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
               </div>
             )}
             {stockPreviewError && (
-              <p data-testid="order-stock-preview-error" className="mt-1 text-xs text-neutral-500">
+              <p data-testid="order-stock-preview-error" className="mt-1 text-xs text-neutral-600">
                 暂时查不到库存情况，提交时系统会先核对库存
               </p>
             )}
@@ -3240,7 +3588,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                         >
                           <div className="flex items-center justify-between gap-2 px-3 py-2 bg-neutral-50/70">
                             <span className="text-xs font-medium text-neutral-700 truncate">
-                              <span className="text-neutral-400 mr-1">{gi + 1}.</span>
+                              <span className="text-neutral-600 mr-1">{gi + 1}.</span>
                               {group.product?.name}
                               {groupColor && (
                                 <span className="ml-1.5 font-normal text-primary-600">
@@ -3248,7 +3596,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                                 </span>
                               )}
                               {isFabric && (
-                                <span className="ml-1.5 font-normal text-neutral-500">布料</span>
+                                <span className="ml-1.5 font-normal text-neutral-600">布料</span>
                               )}
                             </span>
                             <span className="text-sm font-semibold text-neutral-900 shrink-0">
@@ -3270,9 +3618,9 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                                     data-testid="fee-detail-extra-material"
                                     className="flex items-baseline justify-between gap-2 pl-6 text-xs"
                                   >
-                                    <span className="min-w-0 text-neutral-500">
+                                    <span className="min-w-0 text-neutral-600">
                                       其中：{row.label}
-                                      <span className="ml-1.5 text-xs text-neutral-400">
+                                      <span className="ml-1.5 text-xs text-neutral-600">
                                         已含在主布行
                                       </span>
                                     </span>
@@ -3444,7 +3792,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                   </div>
                 )}
                 {!feePreviewError && feePreviewPending && pricedLines.length > 0 && (
-                  <div className="text-xs text-neutral-400">加工费计价中…</div>
+                  <div className="text-xs text-neutral-600">加工费计价中…</div>
                 )}
                 {!feePreviewError && unpricedCount > 0 && (
                   <div
@@ -3497,7 +3845,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                   {paymentLocked ? (
                     <p className="text-sm text-neutral-900" data-testid="order-payment-locked">
                       {paymentMethodText(paymentMethod, paymentMethodRemark) ?? '未指定'}
-                      <span className="ml-2 text-xs text-neutral-500">已确认收款，收款方式已锁定</span>
+                      <span className="ml-2 text-xs text-neutral-600">已确认收款，收款方式已锁定</span>
                     </p>
                   ) : (
                     <PaymentMethodField
@@ -3509,7 +3857,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                       historyOptions={paymentMethodHistory}
                     />
                   )}
-                  <p className="mt-1 text-xs text-neutral-400">
+                  <p className="mt-1 text-xs text-neutral-600">
                     选填；确认付款时的选择会覆盖这里，确认收款后锁定
                   </p>
                 </div>
@@ -3528,7 +3876,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     onBlur={commitDiscount}
                     className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                   />
-                  <p className="mt-1 text-xs text-neutral-400">默认 0；修改后实收款自动联动（订单金额 - 优惠）</p>
+                  <p className="mt-1 text-xs text-neutral-600">默认 0；修改后实收款自动联动（订单金额 - 优惠）</p>
                 </div>
 
                 <div className="pt-3 mt-2 border-t border-neutral-100">
@@ -3544,7 +3892,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     onBlur={commitActual}
                     className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                   />
-                  <p className="mt-1 text-xs text-neutral-400">默认与订单金额（扣除优惠后）一致；手动输入后自动反算优惠金额</p>
+                  <p className="mt-1 text-xs text-neutral-600">默认与订单金额（扣除优惠后）一致；手动输入后自动反算优惠金额</p>
                 </div>
               </dl>
               </div>
@@ -3586,9 +3934,9 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
           <div className="max-h-[420px] overflow-y-auto -mx-2 px-2">
             {productSearchLoading ? (
-              <p className="text-center text-neutral-400 py-8 text-sm">加载中…</p>
+              <p className="text-center text-neutral-600 py-8 text-sm">加载中…</p>
             ) : productResults.length === 0 ? (
-              <p className="text-center text-neutral-400 py-8 text-sm">
+              <p className="text-center text-neutral-600 py-8 text-sm">
                 {productKeyword ? '未找到相关商品' : '暂无可选商品'}
               </p>
             ) : (
@@ -3614,7 +3962,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     )}
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium text-neutral-900 truncate">{p.name}</div>
-                      <div className="text-xs text-neutral-400 mt-0.5 truncate">
+                      <div className="text-xs text-neutral-600 mt-0.5 truncate">
                         {p.categoryName || '-'} · {p.skuCode || p.unit || '-'}
                       </div>
                     </div>
@@ -3656,9 +4004,9 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
           <div className="max-h-[380px] overflow-y-auto -mx-2 px-2">
             {customerSearchLoading ? (
-              <p className="text-center text-neutral-400 py-8 text-sm">加载中…</p>
+              <p className="text-center text-neutral-600 py-8 text-sm">加载中…</p>
             ) : customerResults.length === 0 ? (
-              <p className="text-center text-neutral-400 py-8 text-sm">
+              <p className="text-center text-neutral-600 py-8 text-sm">
                 {customerKeyword ? '未找到相关客户，可关闭后手动填写收货信息' : '暂无可选客户'}
               </p>
             ) : (
@@ -3678,7 +4026,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium text-neutral-900 truncate">{name}</div>
-                        <div className="text-xs text-neutral-400 mt-0.5 flex items-center gap-3">
+                        <div className="text-xs text-neutral-600 mt-0.5 flex items-center gap-3">
                           {c.phone && (
                             <span className="inline-flex items-center gap-1">
                               <Phone className="w-3 h-3" />
@@ -3694,7 +4042,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                         </div>
                       </div>
                       {c.sourceChannel && (
-                        <span className={`shrink-0 rounded bg-neutral-100 px-1.5 py-0.5 ${FONT_PX_11} text-neutral-500`}>
+                        <span className={`shrink-0 rounded bg-neutral-100 px-1.5 py-0.5 ${FONT_PX_11} text-neutral-600`}>
                           {c.sourceChannel === 'wechat_mini' ? '小程序' : c.sourceChannel === 'h5' ? 'H5' : c.sourceChannel}
                         </span>
                       )}
@@ -3769,7 +4117,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         <div className="mt-3 space-y-2" data-testid="order-edit-stop-operations">
           {stopPrompt?.operations.length ? (
             <>
-              <p className="text-xs text-neutral-500">选择需要重新报工的工序（不勾选 = 继承进度继续）：</p>
+              <p className="text-xs text-neutral-600">选择需要重新报工的工序（不勾选 = 继承进度继续）：</p>
               <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border border-neutral-200 p-2">
                 {stopPrompt.operations.map((op) => (
                   <label
@@ -3789,7 +4137,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     />
                     <span className="min-w-0">
                       <span className="block text-neutral-800">{op.label}</span>
-                      <span className="block text-xs text-neutral-500">
+                      <span className="block text-xs text-neutral-600">
                         已报 {op.progress}
                         {op.workers ? ` · ${op.workers}` : ''}
                       </span>
@@ -3799,7 +4147,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
               </div>
             </>
           ) : (
-            <p className="text-xs text-neutral-500">当前加工单没有已报工工序，将直接生成新加工单。</p>
+            <p className="text-xs text-neutral-600">当前加工单没有已报工工序，将直接生成新加工单。</p>
           )}
         </div>
       </Modal>
@@ -3839,6 +4187,28 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
             ))}
           </ul>
         </div>
+      </Modal>
+
+      {/* 离开确认（issue #10563 F7）：脏表单点取消 / 返回时先确认；草稿已自动保存、重进可恢复 */}
+      <Modal
+        open={leavePromptOpen}
+        onClose={() => setLeavePromptOpen(false)}
+        title="离开当前订单？"
+        maskClosable={false}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setLeavePromptOpen(false)}>
+              继续填写
+            </Button>
+            <Button variant="secondary" onClick={confirmLeave}>
+              离开
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-neutral-700">
+          当前订单尚未提交。已填写的内容会自动保存为草稿，下次进入可恢复继续填写。
+        </p>
       </Modal>
     </div>
   )

@@ -1,5 +1,13 @@
 # 变更日志
 
+### 订单详情与新建订单可用性修复（2026-12-26，issue #10563）
+
+- 订单详情：支付进度第 1 步未付款时显示「待付款」（仅 `paidAt` 存在 / 已过付款档才标「已付款」）；状态标签统一走列表同源（「待付款」不再写作「待买家付款」）；移除页内重复面包屑；「保存」「去生产明细」「去批量派单」降为次要按钮，一屏只保留下一步订单动作一个 primary。
+- 390 窄屏：费用明细行改为上下堆叠、金额列仅 `sm+` 单行；作业单状态时间线可换行、步骤胶囊不竖排。
+- 新建订单：未保存保护（`beforeunload` + 取消/返回确认）与按租户 / 编辑单隔离的 sessionStorage 草稿（重进可恢复、提交成功清除）；「选择客户」降为次要按钮；交付日期改用共享 `DateField`（固定 `YYYY-MM-DD` 展示、内部值 ISO、可清空）；加急 / 外发开关标签可点且点击区 ≥44px；空表单不再假报「共 1 个商品」/「合计 ¥0.00」。
+- 浅底信息性文字对比度：订单详情 / 新建订单相关文件的中性 400/500、红 500、琥珀 600 文本色改为达 AA 4.5:1 的色阶（不改 token 值）。
+- 判据：`frontend/admin-web/tests/unit/order-usability-guard.test.ts`、`pages/orders-new-usability.test.tsx`、`components/DateField.test.tsx`、`OrderProgressSteps.test.tsx`、`OrderFeeBreakdown.test.tsx`、`OrderUrgencyPanel.test.tsx`、`ProcessingOrderBlock.test.tsx`、`pages/order-detail.test.tsx`；`orders-new-slice-characterization.golden.json` 已按预期行为变化重录。
+
 ### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）
 
 - 打印设置 → 打印字段的标签由「加工单 / 面料单」拆为「加工单」「面料单」两个独立标签：各自勾选、各自保存、互不影响。
