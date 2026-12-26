@@ -1,16 +1,31 @@
 # Dependabot 配置 — 依赖自动更新
-# 每周一检查依赖更新；合并前需通过 PR 门禁（pr-check / ai-agent-tests）
+# 月度检查（安全更新仍随告警即时开 PR）；patch/minor 按生态分组，major 保持单条人工；
+# 合并前需通过 PR 门禁（pr-check / ai-agent-tests）。降噪口径见 issue #10578。
 # 更多：https://docs.github.com/code-security/dependabot
 version: 2
 updates:
   - package-ecosystem: "maven"
     directory: "/backend/admin-api"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
+      interval: "monthly"
+    open-pull-requests-limit: 2
     labels:
       - "type/chore"
       - "role/backend"
+    groups:
+      patch-minor:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      security-updates:
+        applies-to: security-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
     # mybatis-plus 3.5.9+ 破坏性：extension 拆独立模块，单包升级必现类冲突（曾关闭 #2620）。
     # 升级路径：starter+extension 整组升，作为一次工程级 PR。
     ignore:
@@ -30,11 +45,25 @@ updates:
   - package-ecosystem: "pip"
     directory: "/backend/ai-agent-service"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
+      interval: "monthly"
+    open-pull-requests-limit: 2
     labels:
       - "type/chore"
       - "role/backend"
+    groups:
+      patch-minor:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      security-updates:
+        applies-to: security-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
     # langchain 全家桶必须整组同步升级：langchain-openai 1.6.x 要求 langchain-core 1.6.x，
     # 而仓库钉住 langchain-core==1.4.8（audit-2026-09 实测冲突组合），单包升级必现
     # pip ResolutionImpossible（曾关闭 langchain-openai 1.6 冲突 PR）。
@@ -61,11 +90,25 @@ updates:
   - package-ecosystem: "npm"
     directory: "/frontend/admin-web"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
+      interval: "monthly"
+    open-pull-requests-limit: 2
     labels:
       - "type/chore"
       - "role/frontend"
+    groups:
+      patch-minor:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      security-updates:
+        applies-to: security-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
     # 半套升级/大版本破坏（曾关闭 #2631/#2639/#2718/#2839）：
     # - vitest 4 需 @vitest/coverage-v8 4 配套，单升必 peer 冲突
     # - tailwindcss 4 拆分 @tailwindcss/postcss 插件，工程级迁移
@@ -80,20 +123,68 @@ updates:
       - dependency-name: "typescript"
         versions: [">=6.0.0"]
 
+  # bmini-app 此前不在 dependabot.yml 中，安全告警逐条开 PR（#10578）。
+  # open-pull-requests-limit: 0 = 关闭版本更新；安全更新有独立的固定上限，不受该值影响 ⇒
+  # 这里只配安全更新分组（minor/patch 合一条，major 仍单条）。
+  - package-ecosystem: "npm"
+    directory: "/frontend/bmini-app"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 0
+    labels:
+      - "type/chore"
+      - "role/frontend"
+    groups:
+      security-updates:
+        applies-to: security-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
   - package-ecosystem: "npm"
     directory: "/tests"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
+      interval: "monthly"
+    open-pull-requests-limit: 2
     labels:
       - "type/chore"
       - "role/qa"
+    groups:
+      patch-minor:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      security-updates:
+        applies-to: security-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
+      interval: "monthly"
+    open-pull-requests-limit: 2
     labels:
       - "type/chore"
       - "role/qa"
+    groups:
+      patch-minor:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      security-updates:
+        applies-to: security-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

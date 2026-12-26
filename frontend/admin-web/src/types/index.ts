@@ -936,7 +936,7 @@ export interface ProcessingOrder {
    * （`{base}/s/b/{短码}` 由服务端装配；前端自己拼 = 域名/路径段的第二份真值）。
    *
    * 🔴 issue #10453 起，成品帘加工单纸面左上角印它（路径在微信已配置的 `/s/` 前缀下，
-   * 扫进小程序批量裁剪页）；面料单 / 缺它 ⇒ 纸面不画假码。旧 `/o/` 路由保留作浏览器兼容。
+   * 扫进小程序批量裁剪页）；缺它 ⇒ 纸面不画假码。旧 `/o/` 路由已随 issue #10397 移除；面料单也印同一整单码。
    */
   scan_url?: string | null
   items?: ProcessingOrderItem[]
@@ -1343,7 +1343,7 @@ export interface CutPlanRow {
   /** 组件（明细行角色：主布 / 配布边 / 纱）—— 界面**不再展示**（issue #7737）；键仍下发 */
   component?: string | null
   /**
-   * **派工指定批次**（issue #6754）：这一行「**从哪一批裁**」（`PC-yyyyMMdd-NNNN`）。
+   * **派工指定批次**（issue #6754）：这一行「**从哪一批裁**」（`PC-yyMMdd-NNN`）。
    *
    * 真值源 = 批次消耗台账（与工人端**部位规格面**的 `batch_no` **同一份取数**）；
    * `null` = **未指派 / 作废后净额归零**（≠「本系统没有这个字段」）⇒ 界面印 `—`。
@@ -1728,6 +1728,7 @@ export interface CraftCalcConfig {
   default_formula: string
   /** **高方向**上下卷边合计（米；脚位+止口）—— 引擎 `HEM_MARGIN`（issue #4976 包 1b：可配） */
   hem_margin: number
+  join_band_max_gap: number // 接高布带阈值（净窗高−门幅，米；可配，默认 0.06）
   /** 用料**向上进位**步长（米） */
   meters_rounding_step: number
   /**
@@ -1745,7 +1746,6 @@ export interface CraftCalcConfig {
    */
   oversize_height_threshold: number
 }
-
 /**
  * 算料配置读面响应：`source='default'` = 本租户**没有**配置行（值 = 算料引擎默认值）；
  * `'stored'` = 已保存的商家配置。页面据此区分「系统默认值」与「我的配置」。
@@ -2392,6 +2392,8 @@ export interface OrderContentUpdateParams {
 
 /** 内容编辑的明细行（字段集 = 建单行里**可编辑**的那些；`subtotal` 刻意缺席，见上） */
 export interface OrderContentUpdateItem {
+  /** 原订单行 id（issue #10460）：带它 ⇒ 服务端原地更新该行；缺省 ⇒ 新增行 */
+  id?: string
   productId?: string
   productName: string
   quantity: number
@@ -2811,6 +2813,8 @@ export interface AuditLogEntry {
   action?: string
   /** 资源类型：order / employee / product / settings / auth… */
   resourceType?: string
+  /** AI 工具名（仅 resourceType=agent_tool 有值） */
+  toolName?: string
   resourceId?: string
   resourceName?: string
   /** 结构化详情（含 success / args / reason 等，已脱敏） */
@@ -3735,7 +3739,7 @@ export interface ReceivableReconciliationItem {
 // 入库单 / 批次（V111，issue #5034）
 // ============================================================
 // 一次布料收货 = 一张入库单；**一个 SKU 行 = 一个批次**（用户裁定 2026-09-23）。
-// 批次号 PC-yyyyMMdd-NNNN 由服务端在**过账时**自动生成。
+// 批次号 PC-yyMMdd-NNN 由服务端在**过账时**自动生成。
 
 /** 入库单状态：draft 草稿（不动库存）/ posted 已过账（终态）/ cancelled 已作废 */
 export type InboundOrderStatus = 'draft' | 'posted' | 'cancelled'
@@ -3743,7 +3747,7 @@ export type InboundOrderStatus = 'draft' | 'posted' | 'cancelled'
 /** 入库单列表行（含明细聚合） */
 export interface InboundOrderLine {
   id: string
-  /** 入库单号 RK-yyyyMMdd-NNNN */
+  /** 入库单号 RK-yyMMdd-NNN */
   inboundNo: string
   supplier?: string
   supplierDocNo?: string
@@ -3898,7 +3902,7 @@ export interface InboundOrder {
 /** 批次视图（只读） */
 export interface InboundBatch {
   id: number
-  /** 批次号 PC-yyyyMMdd-NNNN */
+  /** 批次号 PC-yyMMdd-NNN */
   batchNo: string
   productId: string
   skuId?: number
@@ -3930,11 +3934,8 @@ export interface InboundOrderItemInput {
   quantity: number
   unitCost?: number | null
   dyeLot?: string | null
-  /**
-   * 旧系统批次号（可空；V118 / issue #5153）—— **只在期初建账（`source: 'opening'`）时可填**，
-   * 采购收货填了会被服务端拒绝（系统批次号与旧系统批次号不得互相冒充）。
-   */
-  legacyBatchNo?: string | null
+  batchNo?: string | null // #10468 批次号：留空默认生成；填了原样使用（可为旧 ERP 号，≤32 字符、租户内唯一）
+  legacyBatchNo?: string | null // 旧系统批次号：仅期初建账可填（V118/#5153），与系统批次号两列两义
   /** 每卷米数（卷长）：与 `rollCount` 成对时参与换算（入库米数 = 卷数 × 卷长） */
   rollLengthM?: number | null
   /** 卷数（正整数，可空；issue #7709）—— 填了就必须填 `rollLengthM`，入库米数由服务端算 */
@@ -4021,7 +4022,7 @@ export interface InboundOrderListParams {
 /** 批次余量（**派生** = 入库量 − 已派工消耗；三者一起回，读的人不必自己减） */
 export interface BatchRemaining {
   batchId: number
-  /** 批次号 PC-yyyyMMdd-NNNN */
+  /** 批次号 PC-yyMMdd-NNN */
   batchNo: string
   productId: string
   skuId?: number
@@ -4695,7 +4696,7 @@ export interface OutboundOrderItem {
 /** 出库单（列表/详情同形状；列表不含明细） */
 export interface OutboundOrder {
   id: string
-  /** 出库单号 CK-yyyyMMdd-NNNN */
+  /** 出库单号 CK-yyMMdd-NNN */
   outboundNo: string
   bizCategory: StockBizCategory
   source: OutboundOrderSource

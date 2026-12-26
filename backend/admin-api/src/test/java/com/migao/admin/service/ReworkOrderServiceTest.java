@@ -124,6 +124,7 @@ class ReworkOrderServiceTest {
         var view = service.create("t-1", "客户投诉色差", "po-1", null);
 
         assertThat(view.getStatus()).isEqualTo("draft");
+        assertThat(view.getReworkNo()).as("单号压缩为 RG-yyMMdd-NNN").matches("RG-\\d{6}-\\d{3,4}");
         assertThat(view.getAfterSalesTicketId()).isEqualTo("t-1");
         assertThat(view.getOrderId()).isEqualTo("o-1");
         Mockito.verify(reworkOrderMapper).insert(any(ReworkOrder.class));

@@ -282,21 +282,20 @@ describe('#5210 接受差异 ③：> 3 位小数失焦归一到 3 位', { timeou
     await waitFor(() => expect(craftCalcCalls().at(-1)).toMatchObject({ width: 2.123 }))
   })
 
-  it('接高那格：敲 "0.15"（超上限）⇒ 既**不夹紧**也不截断，由就地报错 + `joinGapOf` 拒发', async () => {
+  it('接高那格：敲 "0.15"（用户自定义高度、无上限）⇒ 不夹紧不截断、照常发出', async () => {
     await setupCurtain()
     const toggle = screen.getAllByTestId('craft-plan-edit')[0]
     if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle)
     const join = (await screen.findByTestId('craft-plan-join-height-input')) as HTMLInputElement
     fireEvent.change(join, { target: { value: '0.15' } })
     fireEvent.blur(join)
-    // 传了 max={0.1} 的实现：失焦会静默截成 0.1 ⇒ 本断言红（页面明确要求不得截断）
     expect(join).toHaveValue('0.15')
-    expect(await screen.findByTestId('craft-plan-join-error')).toHaveTextContent('0.15')
+    expect(screen.queryByTestId('craft-plan-join-error')).toBeNull()
 
     const before = craftCalcCalls().length
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '5' } })
     await waitFor(() => expect(craftCalcCalls().length).toBeGreaterThan(before))
-    expect(craftCalcCalls().at(-1)).not.toHaveProperty('join_height_m')
+    expect(craftCalcCalls().at(-1)).toMatchObject({ join_height_m: 0.15 })
   })
 })
 

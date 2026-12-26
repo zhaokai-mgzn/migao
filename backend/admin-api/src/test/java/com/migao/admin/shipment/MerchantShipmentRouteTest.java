@@ -405,16 +405,16 @@ class MerchantShipmentRouteTest {
     // ══════════════════════════════════════════════════════════════════════════
 
     @Test
-    @DisplayName("判据⑤：订单处于**真正不可发货**的状态（pending）⇒ 零写前置 4xx，物流 / 发货单全不动")
+    @DisplayName("判据⑤：订单处于**真正不可发货**的状态（cancelled）⇒ 零写前置 4xx，物流 / 发货单全不动")
     void unshippableOrderIsRejectedBeforeAnyWrite() throws Exception {
-        order.setStatus("pending");
+        order.setStatus("cancelled");
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isUnprocessableEntity());
 
         assertThat(logisticsRows).as("零写前置 ⇒ 物流一行都不许写").isEmpty();
         assertThat(shipmentRows).as("零写前置 ⇒ 发货单一行都不许写").isEmpty();
-        assertThat(order.getStatus()).as("状态保持原样（不被改成 shipped）").isEqualTo("pending");
+        assertThat(order.getStatus()).as("状态保持原样（不被改成 shipped）").isEqualTo("cancelled");
         verify(clientRequestIdService).discard(TENANT, null);
     }
 

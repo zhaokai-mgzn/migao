@@ -50,10 +50,12 @@ import type { ProcessingOrderItem, ProductionPosition } from '@/types'
  *   码下沿与底部虚线**恒 ≥ 6mm**（内容再长也压不到虚线上）。
  * - 2026-10-27 晚（issue #7960）：客户要求纸长 **< 120mm**（取 **119mm**）+ 用户「要不字体小一号？」
  *   ⇒ 纸型 **50×110 → 50×119**、正文 **12pt → 11pt**；二维码与底部虚线曾恒 ≥ 6mm。
- * - **2026-10-28（issue #7979，现行）**：「水洗唛还是要调整到50*150，当前是50*120，多的30要添加到顶部和
+ * - **2026-10-28（issue #7979，前版）**：「水洗唛还是要调整到50*150，当前是50*120，多的30要添加到顶部和
  *   底部虚线下处各15，顶部需要让最顶端的字体上面留白15」+「二维码紧挨文字排版，当前留白太多，这样尺寸
  *   就能缩小到50*140」⇒ 纸型 **50×119 → 50×140**；**顶部留白 15mm**（最顶端的字 = 抬头首行，距纸边）；
  *   **二维码紧挨正文**（正文末行之下只留 0.5mm 块间距，不再空两行）；**码下沿距底部虚线 15mm**。
+ *
+ * - **2026-12-25（issue #10534，现行）**：所有水洗唛底部额外增加 1cm；常规唛 50×150（上 15 / 下 25），专属唛 50×120（上 8 / 下 18）；内容 / 字号 / 行数不动。
  *
  * ## 本版（2026-10-26，issue #7833）用户逐字裁定 —— 一次收齐
  *
@@ -121,11 +123,11 @@ import type { ProcessingOrderItem, ProductionPosition } from '@/types'
  *      ⚠️ **加工单号**在 #7816 曾退场，issue #7833 起以「单号」行**回到纸面**（它取代了 17 位订单号）——
  *      这是用户 2026-10-26 的**后一次**裁定，不是把 #7816 读错了。
  *
- * ## 纸面几何与垂直预算（实测口径沿用 #4949 / #5646；**2026-10-28 按 140mm 纸型 / 上下各留白 15mm 重算**）
+ * ## 纸面几何与垂直预算（实测口径沿用 #4949 / #5646；**2026-12-25 按 150mm 纸型 / 上 15mm 下 25mm 重算**）
  *
- * 纸型 = **50mm × 140mm**（固定；真值源 = `lib/print-media.json` 的 `label-50x140`，本文件不写第二份）。
+ * 纸型 = **50mm × 150mm**（固定；真值源 = `lib/print-media.json` 的 `label-50x140`（历史 id 保留兼容），本文件不写第二份）。
  * 容器实测沿 #5646：正文右边界 48.799mm 减 1.2mm 内边距 ⇒ **版心宽 47.6mm**；
- * 140mm 高减**上留白 15mm**（用户 2026-10-28「顶部需要让最顶端的字体上面留白15」）、减**下净空 15mm**
+ * 150mm 高减**上留白 15mm**（用户 2026-10-28「顶部需要让最顶端的字体上面留白15」）、减**下净空 25mm**
  * （码下沿与底部虚线的空白：「多的30要添加到顶部和底部虚线下处各15」）⇒ **可用 110mm**。
  * 正文 11pt / `line-height 1.2` ⇒ **每行 4.66mm**（4.6567mm；≈ 12.3 个汉字/行；12pt 时代是 11.2 个字）。
  * 逐项预算（满字段 = 15 行：单号 / 客户 / 安装小区 / 安装位置 / 套序 / 货号 / 帘种 / 门幅 / 用料 /
@@ -134,10 +136,10 @@ import type { ProcessingOrderItem, ProductionPosition } from '@/types'
  * + 二维码前块距 **0.5**（紧挨正文，2026-10-28 由「空两行 9.31mm」收到一个块间距）+ 二维码 **21.17**（80 CSS px）
  * ⇒ **102.18mm ≤ 110mm**（余 **7.82mm** ≈ 1.6 行）—— 满字段 15 行装得下且有余量。
  * 🔴 **17 行 ⇒ 111.49mm > 110mm**（溢出 1.49mm）：再多的折行就被裁；
- * 装不下时**只裁文字块**（`min-h-0 overflow-hidden`，先裁尾部补充行），**二维码永不被裁、且离底虚线恒 ≥ 15mm**
- * （`.task-card-label` 的 `padding-bottom: 15mm` 是硬约束）。溢出由「打印预览」的**纸面自检逐张**如实报出
+ * 装不下时**只裁文字块**（`min-h-0 overflow-hidden`，先裁尾部补充行），**二维码永不被裁、且离底虚线恒 ≥ 25mm**
+ * （`.task-card-label` 的 `padding-bottom: 25mm` 是硬约束）。溢出由「打印预览」的**纸面自检逐张**如实报出
  * 「内容 Xmm > 可用 Ymm（第 N 张）」，**不靠静默裁切掩盖**（同 `SalesDoc` 的 #7715 口径）。
- * 2026-10-28 的用户裁定共同定下这一版：纸型 50×140 + **上下各 15mm 留白** + **二维码紧挨正文**
+ * 2026-10-28 的用户裁定共同定下这一版：纸型 50×140 + **上下各 15mm 留白** + **二维码紧挨正文**（#10534 后为 50×150 + 上 15 / 下 25）
  * （后者省下的 ≈9mm 正是纸长能从 150mm 收到 140mm 的来源）；再要装折行只能
  * **继续降字号 / 再抬纸长 / 减字段** —— 都是用户裁定项，**不要在本文件里偷偷调**。
  * 🔴 **折行印全文（issue #7833）**：行里**没有** `truncate` / `line-clamp-*`（省略号 = 静默吃掉半截字），
@@ -145,19 +147,19 @@ import type { ProcessingOrderItem, ProductionPosition } from '@/types'
  *
  * ##### 【专属唛预算】（issue #8107 / #10437，可复算；守卫 G8~G11 按本节读数复算）
  *
- * 专属唛（`.task-card-label--option`）纸型 = **50mm × 110mm**（真值源 = `label-50x110-option`；
+ * 专属唛（`.task-card-label--option`）纸型 = **50mm × 120mm**（真值源 = `label-50x110-option`；
  * 命名页 = `@page wash-label-option`，由 `printNamedPageRule` 从矩阵取，本文件不写第二份纸型）。
  * 2026-10-30（issue #8163）用户逐字「1，那就再缩小到80mm」曾把纸长收到 80；issue #10437（2026-12-22）
  * 补客户 / 套序 / 安装小区 / 安装位置 / 货号 / 颜色后专属唛为 **10 行**（50×80 装不下
- * 81.44mm）⇒ 纸长回到 **110mm**，**留白仍为 8/8**（沿用 #8163 的收窄口径）。
- * 版心宽 47.6mm（= 50 − 2 × 1.2 内边距，与常规唛同宽）；可用 94mm（= 110 − 8 上留白 − 8 下净空）；
+ * 81.44mm）⇒ 纸长回到 **120mm**，**留白为 8/18**（沿用 #8163 的收窄口径）。
+ * 版心宽 47.6mm（= 50 − 2 × 1.2 内边距，与常规唛同宽）；可用 94mm（= 120 − 8 上留白 − 18 下净空）；
  * 每行 4.6567mm（正文 11pt × 行高 1.2）；抬头块 12.7mm（14pt 5.93 + **16pt 6.77**，行高 1.2；
  * 副标题 2026-10-29 由 12pt 抬到 16pt = 用户「余料带回 /绑带字体再加大加粗」）；
  * 二维码 21.17mm（80 CSS px）、块距 0.5mm × 2。
  * 满字段 10 行 = 12.7 + 0.5 + 10 × 4.6567 + 0.5 + 21.17 = **81.44mm ≤ 94mm**（余 12.56mm ≈ 2.7 行）
- * ⇒ 整张 ≈ 8 + 81.44 + 8 = **97.44mm ≤ 110mm**；工艺折 1 行 = **86.10mm ≤ 94mm** 仍装得下，
- * 两条行都折 = 90.75mm ≤ 94mm（第三条折行 95.41mm > 94mm ⇒ 裁尾部文字），**二维码永不被裁**且离底虚线恒 ≥ 8mm
- * （常规唛仍是 50×140 / 15 行 / 离底 15mm —— 负控，改专属唛不许波及它）。
+ * ⇒ 整张 ≈ 8 + 81.44 + 18 = **107.44mm ≤ 120mm**；工艺折 1 行 = **86.10mm ≤ 94mm** 仍装得下，
+ * 两条行都折 = 90.75mm ≤ 94mm（第三条折行 95.41mm > 94mm ⇒ 裁尾部文字），**二维码永不被裁**且离底虚线恒 ≥ 18mm
+ * （常规唛仍是 50×150 / 15 行 / 离底 25mm —— 负控，改专属唛不许波及它）。
  *
  * 打印隔离沿用项目既有范式（见 `frontend/admin-web/src/components/orders/ShipmentDoc.tsx` 文件头的 6 条约束）：
  * 1. **屏幕隐藏、打印可见**：页面已有屏幕布局，本组件 `display:none` + `@media print` 显形；
@@ -350,37 +352,37 @@ export default function TaskCardPrint({
         <>
           <style>{printPageRule('label-50x140')}</style>
           {/* 🔴 专属唛的命名页（issue #8107 / #10437）：同一次出纸里两种纸高并存 ——
-              常规唛吃上面那条文档级 `@page`（50mm × 140mm），专属唛吃这条
-              `@page wash-label-option`（50mm × 110mm；#10437 补字段后由 80 收到 110）。尺寸由 `printNamedPageRule` 从介质矩阵取，
+              常规唛吃上面那条文档级 `@page`（50mm × 150mm），专属唛吃这条
+              `@page wash-label-option`（50mm × 120mm；#10534 底部 +1cm）。尺寸由 `printNamedPageRule` 从介质矩阵取，
               本文件不写第二份纸型（守卫 G9 把命名页与矩阵逐字比对）。 */}
           <style>{printNamedPageRule('wash-label-option', 'label-50x110-option')}</style>
         </>
       )}
       <style>{`
         .task-card-print-area { display: none; }
-        /* 水洗唛本体：固定 50mm × 140mm（issue #7979，2026-10-28 用户裁定），超出一律裁掉（纸面只有这么大）。
+        /* 水洗唛本体：固定 50mm × 150mm（issue #10534，2026-12-25 用户裁定），超出一律裁掉（纸面只有这么大）。
            上内边距 15mm = 顶部留白（最顶端的字距纸边 15mm，用户「顶部需要让最顶端的字体上面留白15」）；
-           下内边距 15mm = 二维码与底部虚线之间的净空（「多的30要添加到顶部和底部虚线下处各15」）；
-           两个 15mm 与画布通道 wash-label-metrics.ts 的 WASH_LABEL_TOP_BLANK_MM /
+           下内边距 25mm = 二维码与底部虚线之间的净空（「多的30要添加到顶部和底部虚线下处各15」）；
+           上 15mm / 下 25mm 与画布通道 wash-label-metrics.ts 的 WASH_LABEL_TOP_BLANK_MM /
            WASH_LABEL_BOTTOM_CLEARANCE_MM 同值。
            ⚠️ 这段注释在模板字面量里 ⇒ 不许写 markdown 星号（copy-no-markdown-emphasis 判据会红） */
-        .task-card-label { width: 50mm; height: 140mm; overflow: hidden; box-sizing: border-box;
-          padding: 15mm 1.2mm 15mm; font-size: 11pt; line-height: 1.2; display: flex; flex-direction: column;
+        .task-card-label { width: 50mm; height: 150mm; overflow: hidden; box-sizing: border-box;
+          padding: 15mm 1.2mm 25mm; font-size: 11pt; line-height: 1.2; display: flex; flex-direction: column;
           /* 底部虚线（issue #7833 → #7839）：只标这张纸的下沿（顶部那条按用户裁定移除） */
           border-bottom: 1px dashed #000;
           break-after: page; page-break-after: always; }
         /* 最后一张不再分页（否则末尾多吐一张空白） */
         .task-card-label:last-child { break-after: auto; page-break-after: auto; }
-        /* 专属唛（余料带回 / 绑带，issue #8107 → #8163 → #10437）：10 行 + 二维码 ⇒ 50mm × 110mm。
+        /* 专属唛（余料带回 / 绑带，issue #8107 → #8163 → #10437）：10 行 + 二维码 ⇒ 50mm × 120mm。
            宽度 / 字号 / 二维码与基类同值（上面那条），纸高与命名页不同 ——
            命名页让同一份打印任务里两种纸高并存（尺寸见 printNamedPageRule，本文件不写第二份纸型）。
-           上下内边距 8mm：那是 #8163 随短纸收窄的口径（原来的 15mm 是 140mm 纸的口径）；
-           issue #10437 补字段后内容 81.44mm > 50×80 的可用 64mm ⇒ 纸长回到 110mm，留白仍 8/8。
-           8/8 与 wash-label-metrics.ts 的 WASH_LABEL_OPTION_TOP_BLANK_MM /
+           上内边距 8mm、下内边距 18mm：那是 #8163 随短纸收窄的口径（原来的 15mm 是 140mm 纸的口径）；
+           issue #10437 补字段后内容 81.44mm > 50×80 的可用 64mm ⇒ 纸长回到 120mm，留白 8/18。
+           8/18 与 wash-label-metrics.ts 的 WASH_LABEL_OPTION_TOP_BLANK_MM /
            WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM 同值，两条通道同取这一对数；
-           常规唛（上面那条 15mm）一个字都不动。
+           常规唛（上面那条上 15mm / 下 25mm）一个字都不动。
            ⚠️ 这段注释在模板字面量里 ⇒ 不许写 markdown 星号（copy-no-markdown-emphasis 判据会红） */
-        .task-card-label--option { height: 110mm; padding: 8mm 1.2mm 8mm; page: wash-label-option; }
+        .task-card-label--option { height: 120mm; padding: 8mm 1.2mm 18mm; page: wash-label-option; }
         @media print {
           body > *:not(.print-doc) { display: none !important; }
           /* 🔴 只有「本次目标」上纸（issue #5914）：否则打印会同时吐出别的单据的版面 */
@@ -398,7 +400,7 @@ export default function TaskCardPrint({
       {sheets.map((sheet, sheetIndex) => {
         const { position } = sheet
         const rows = rowsBySheet[sheetIndex] ?? []
-        // 该张自己的纸型（issue #8107 / #10437：常规 50×140 / 专属唛 50×110）——
+        // 该张自己的纸型（issue #8107 / #10437 / #10534：常规 50×150 / 专属唛 50×120）——
         // 打印预览的纸面自检按**每张自己的纸高**判溢出，读的就是这里，不用文档级单一 limit
         const paper = printPageBoxMm(sheet.media)
 
@@ -479,7 +481,7 @@ export default function TaskCardPrint({
                 🔴 2026-10-28 用户逐字「二维码紧挨文字排版，当前留白太多，这样尺寸就能缩小到50*140」
                 ⇒ `mt` 由「2 行正文（9.31mm）」收到**一个块间距** 0.5mm（与位图通道同一个
                 `WASH_LABEL_BLOCK_GAP_MM`）；码 80 CSS px（21.17mm），不画短码/说明字。
-                🔴 下沿仍由容器 `padding-bottom: 15mm` 兜住（与位图通道
+                🔴 下沿仍由容器 `padding-bottom: 25mm` 兜住（与位图通道
                 `WASH_LABEL_BOTTOM_CLEARANCE_MM` 同值）—— 减掉那 9mm 只让纸变短，不让码贴虚线。 */}
             <div className="mt-[0.5mm] flex shrink-0 items-center justify-center">
               {sheet.qrValue ? (

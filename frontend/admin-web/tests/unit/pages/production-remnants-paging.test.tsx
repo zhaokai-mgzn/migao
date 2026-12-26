@@ -66,7 +66,7 @@ vi.mock('@/components/ui', async (importOriginal) => {
 import RemnantLedgerPage from '@/app/(dashboard)/production/remnants/page'
 
 const TOTAL = 250
-const SIZE = 100
+const SIZE = 20
 
 const SUMMARY = {
   availableCount: 1,
@@ -129,28 +129,28 @@ describe('余料台账 /production/remnants 分页可达性（issue #6697）', (
     mockGetOrder.mockResolvedValue({ data: { data: null } })
   })
 
-  it('① total=250 / 每页 100 ⇒ 屏上出现分页控件，且「共 250 块」与控件同源', async () => {
+  it('① total=250 / 每页 20 ⇒ 屏上出现分页控件，且「共 250 块」与控件同源', async () => {
     render(<RemnantLedgerPage />)
     // 修前第一条红：请求参数逐字 `page: 1, size: 100`（本包只把它从硬编码搬进 state）
     await waitFor(() => expect(mockLedger).toHaveBeenCalledTimes(1))
-    expect(mockLedger).toHaveBeenLastCalledWith({ status: undefined, page: 1, size: 100 })
+    expect(mockLedger).toHaveBeenLastCalledWith({ status: undefined, page: 1, size: 20 })
 
-    // 只渲染第 1 页 100 行（这是**事实**，不是缺陷；缺陷是「剩下 150 条没有入口」）
+    // 只渲染第 1 页 20 行（这是**事实**，不是缺陷；缺陷是「剩下 230 条没有入口」）
     expect(screen.getAllByTestId(/^remnant-row-/)).toHaveLength(SIZE)
     expect(screen.getByTestId('remnant-row-1')).toBeInTheDocument()
-    expect(screen.queryByTestId('remnant-row-101')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('remnant-row-21')).not.toBeInTheDocument()
     // 屏上仍写「共 250 块」（服务端 total，一字不改）
     expect(screen.getByText(/共\s*250\s*块/)).toBeInTheDocument()
 
     // 🔴 修前第二条红：**零分页控件**（源码里连 Pagination 都没引）
     const pager = screen.getByTestId('remnant-pagination')
     expect(pager).toBeInTheDocument()
-    // 控件里的 total 与「共 N 块」同源（250）—— 且说清当前可达区间「第 1-100 条」
+    // 控件里的 total 与「共 N 块」同源（250）—— 且说清当前可达区间「第 1-20 条」
     expect(pager).toHaveTextContent(/共\s*250\s*条记录/)
-    expect(pager).toHaveTextContent(/第 1-100 条/)
-    // 250 / 100 ⇒ 3 页：可点的页码按钮里有「3」，且「每页条数」选择器在
-    expect(pager).toHaveTextContent('3')
-    expect(screen.getByLabelText('每页条数')).toBeInTheDocument()
+    expect(pager).toHaveTextContent(/第 1-20 条/)
+    // 250 / 20 ⇒ 13 页：可点的页码按钮里有「2」；issue #10561 起固定 20 条/页，不再有每页条数选择器
+    expect(pager).toHaveTextContent('2')
+    expect(screen.queryByLabelText('每页条数')).toBeNull()
   })
 
   it('② 翻到第 2 页 ⇒ 真发 `page=2` 的请求，且渲染换成第 2 页的行', async () => {
@@ -162,25 +162,23 @@ describe('余料台账 /production/remnants 分页可达性（issue #6697）', (
 
     // 修前红证：load 的依赖只有 `[status]`、页码硬编码 1 ⇒ 这里永远等不到第二次请求
     await waitFor(() => expect(mockLedger).toHaveBeenCalledTimes(2))
-    expect(mockLedger).toHaveBeenLastCalledWith({ status: undefined, page: 2, size: 100 })
+    expect(mockLedger).toHaveBeenLastCalledWith({ status: undefined, page: 2, size: 20 })
 
     // 内容真的换了页（不是发了个请求但还渲染第 1 页）
-    await waitFor(() => expect(screen.getByTestId('remnant-row-101')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('remnant-row-21')).toBeInTheDocument())
     expect(screen.queryByTestId('remnant-row-1')).not.toBeInTheDocument()
     // 区间读数随页走
-    expect(screen.getByTestId('remnant-pagination')).toHaveTextContent(/第 101-200 条/)
+    expect(screen.getByTestId('remnant-pagination')).toHaveTextContent(/第 21-40 条/)
   })
 
-  it('③ 换每页条数 ⇒ 回到第 1 页并真发新 size（不给「停在不存在的页 = 空表」）', async () => {
+  it('③ 每页固定 20 条（issue #10561）：没有每页条数切换器，翻页始终发 size=20', async () => {
     render(<RemnantLedgerPage />)
     await waitFor(() => expect(mockLedger).toHaveBeenCalledTimes(1))
+    expect(screen.queryByLabelText('每页条数')).toBeNull()
 
     fireEvent.click(screen.getByText('2'))
     await waitFor(() => expect(mockLedger).toHaveBeenCalledTimes(2))
-
-    fireEvent.change(screen.getByLabelText('每页条数'), { target: { value: '20' } })
-    await waitFor(() => expect(mockLedger).toHaveBeenCalledTimes(3))
-    expect(mockLedger).toHaveBeenLastCalledWith({ status: undefined, page: 1, size: 20 })
+    expect(mockLedger).toHaveBeenLastCalledWith({ status: undefined, page: 2, size: 20 })
     expect(screen.getAllByTestId(/^remnant-row-/)).toHaveLength(20)
   })
 })

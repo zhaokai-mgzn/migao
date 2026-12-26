@@ -632,7 +632,7 @@ const RULES_WITH_PRICE = [
 const RULE_TRIGGER_OPTIONS = {
   crafts: ['韩褶', '打孔', '罗马帘'],
   processing_items: ['花边', '扣环', '拼接'],
-  positions: ['布帘', '纱帘', '帘头', '布料'],
+  positions: ['布帘', '纱帘', '帘头'],
 }
 
 const ROUTINGS = {
@@ -663,6 +663,7 @@ const ENGINE_DEFAULT_CALC_CONFIG = {
   default_formula: 'pleat',
   // 🔴 #5030：宽方向的 `side_margin` 已整体退场（用户 2026-09-21 裁定）⇒ 换回**仍在场**的高方向卷边键
   hem_margin: 0.3,
+  join_band_max_gap: 0.06,
   meters_rounding_step: 0.1,
   // 🔴 #5130：两个**企业阈值**（超宽 / 超高判据）；默认 6 / 4，与引擎常量逐值一致
   oversize_width_threshold: 6,
@@ -2251,6 +2252,11 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(
       within(screen.getByRole('radiogroup', { name: '什么时候' })).queryByRole('radio', { name: '工艺' }),
     ).toBeNull()
+    // issue #10397：售卖方式触发已退场（面料单不消费条件规则）⇒ 不再出现在「什么时候」里
+    expect(screen.queryByTestId('condition-kind-sales_form')).toBeNull()
+    expect(
+      within(screen.getByRole('radiogroup', { name: '什么时候' })).queryByRole('radio', { name: '售卖方式' }),
+    ).toBeNull()
     // 默认档 = **特殊选项**（删掉工艺后列表里的第一项）；取值从既有选项名里选（下拉，不是手输）
     expect(screen.getByTestId('condition-kind-option')).toHaveAttribute('aria-checked', 'true')
     await userEvent.selectOptions(screen.getByTestId('condition-value'), '拼2次')
@@ -2379,13 +2385,12 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
   //   · 读面「人话」渲染成 `部位 = 布帘 时做`。
   // 历史沿革：#4937 曾让规则级部位退场（该键恒 `NULL`、前端不得据它渲染），#4962 加回。
 
-  it('⑱′-① 「部位」档：取值**逐字来自** `route-rule-options.positions`（含第 4 个 `布料`）⇒ 提交 body 带 `position`', async () => {
-    // 刻意用**非规范顺序**的返回值（含第 4 个部位 `布料`）—— 页面若硬编码第二份三值/四值字面量，
-    // 下面「选项逐字、逐序 = 后端返回值」这条断言**必红**（注入法：把 `ruleOptions.positions` 换成
-    // 字面量 `['布帘','纱帘','帘头']` ⇒ 少一个 `布料` ⇒ 红）。
+  it('⑱′-① 「部位」档：取值**逐字来自** `route-rule-options.positions`（issue #10397 起不含已退场的 `布料`）⇒ 提交 body 带 `position`', async () => {
+    // 刻意用**非规范顺序**的返回值 —— 页面若硬编码第二份字面量，下面「选项逐字、逐序 = 后端返回值」
+    // 这条断言**必红**（注入法：把 `ruleOptions.positions` 换成字面量 ⇒ 顺序/内容对不上 ⇒ 红）。
     mockGetRouteRuleOptions
       .mockReset()
-      .mockResolvedValue(ok({ crafts: ['韩褶'], processing_items: ['拼接'], positions: ['纱帘', '布料', '布帘', '帘头'] }))
+      .mockResolvedValue(ok({ crafts: ['韩褶'], processing_items: ['拼接'], positions: ['纱帘', '帘头', '布帘'] }))
     await openConditions('三边')
     await userEvent.click(screen.getByTestId('operation-condition-add'))
     await waitFor(() => expect(screen.getByTestId('operation-condition-form')).toBeInTheDocument())
@@ -2403,14 +2408,14 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     const select = screen.getByTestId('condition-value')
     expect(select.tagName).toBe('SELECT')
     expect(within(select).getByRole('option', { name: '从部位列表里选…' })).toBeInTheDocument()
-    // 取值 = **后端给的部位闭词表**（逐字 + 逐序；含第 4 个 `布料`）—— 不是页面自带的第二份
+    // 取值 = **后端给的部位词表**（逐字 + 逐序；不含已退场的 `布料`）—— 不是页面自带的第二份
     expect(Array.from(select.querySelectorAll('option')).map((o) => (o as HTMLOptionElement).value)).toEqual([
       '',
       '纱帘',
-      '布料',
-      '布帘',
       '帘头',
+      '布帘',
     ])
+    expect(within(select).queryByRole('option', { name: '布料' })).toBeNull()
     // 切档 ⇒ 已选取值被清空
     expect(select).toHaveValue('')
 
@@ -2465,7 +2470,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
 
     const reasons = await screen.findByTestId('condition-add-reasons')
     expect(reasons).toHaveTextContent(
-      '请选择什么时候生效：部位必须从列表里选（部位 = 布帘/纱帘/帘头/布料，空 = 不限部位）',
+      '请选择什么时候生效：部位必须从列表里选（部位 = 布帘/纱帘/帘头，空 = 不限部位）',
     )
     expect(mockCreateOptionRule).not.toHaveBeenCalled()
   })

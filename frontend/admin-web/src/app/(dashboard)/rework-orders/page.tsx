@@ -1,10 +1,11 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, EmptyState, Input, Modal, PageCard, PageHeader, RowActionLink, TableSkeleton } from '@/components/ui'
+import { Button, EmptyState, Input, Modal, PageCard, PageHeader, Pagination, RowActionLink, TableSkeleton } from '@/components/ui'
 import { SELECT_CONTROL_FIELD } from '@/components/ui/Select'
 import { displayEnum } from '@/lib/enum-display'
 import ListLoadError from '@/components/common/ListLoadError'
@@ -127,6 +128,8 @@ export default function ReworkOrdersPage() {
     () => (statusFilter ? rows.filter((row) => row.status === statusFilter) : rows),
     [rows, statusFilter],
   )
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: listPage, setPage: setListPage, pageItems: pagedVisible, total: visibleTotal, pageSize } = useClientListPage(visible)
 
   async function submitCreate() {
     setFormError('')
@@ -175,7 +178,7 @@ export default function ReworkOrdersPage() {
   }
 
   return (
-    <div data-testid="rework-orders-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div data-testid="rework-orders-page" className="space-y-4 p-6">
       <PageHeader
         className="shrink-0"
         title="返工单"
@@ -189,7 +192,7 @@ export default function ReworkOrdersPage() {
         }
       />
 
-      <PageCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard className="flex flex-col overflow-hidden">
         <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-neutral-600" data-testid="rework-counts">
             未完结 {counts.draft + counts.in_progress} 张（待开工 {counts.draft} · 返工中 {counts.in_progress}）·
@@ -253,28 +256,28 @@ export default function ReworkOrdersPage() {
             }
           />
         ) : (
-          <div data-testid="rework-table-scroll" className="min-h-0 flex-1 overflow-auto">
+          <div data-testid="rework-table-scroll" className="overflow-x-auto">
             <table className="w-full text-sm" data-testid="rework-orders-table">
-              <thead>
-                <tr className="text-left text-xs text-neutral-500 border-b border-neutral-200">
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">返工单号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">来源</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">关联售后单</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">关联加工单</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">工序</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">套号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">部位</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">数量</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">原因</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">状态</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">发起人</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">开工</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">完工</th>
-                  <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 py-2 pl-2 pr-3 text-right whitespace-nowrap">操作</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">返工单号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">来源</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">关联售后单</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">关联加工单</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">工序</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">套号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">部位</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">数量</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">原因</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">发起人</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">开工</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">完工</th>
+                  <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+                </tr></thead>
+              
               <tbody>
-                {visible.map((row) => {
+                {pagedVisible.map((row) => {
                   // 行内动作（2026-11-09 用户裁定）：主行动按状态派生，「取消」逐条平铺（不再进 ⋯ 菜单）。
                   // 权限判定（`canWrite`）与状态机（`actionsFor`）一字未改。
                   const acts = canWrite ? actionsFor(row.status) : []
@@ -316,12 +319,12 @@ export default function ReworkOrdersPage() {
                     </td>
                     <td className="py-2 text-neutral-600">{fmt(row.startedAt)}</td>
                     <td className="py-2 text-neutral-600">{fmt(row.completedAt)}</td>
-                    <td className="py-2 pl-2 pr-3 text-right sticky right-0 bg-white">
+                    <td className="py-2 pl-2 pr-3 text-left sticky right-0 bg-white">
                       {acts.length === 0 ? (
                         <span className="text-xs text-neutral-400">{isOpen(row) ? '—' : '已闭环'}</span>
                       ) : (
                         <div
-                          className="flex items-center justify-end gap-1 whitespace-nowrap"
+                          className="flex items-center justify-start gap-3 whitespace-nowrap"
                           data-testid={`rework-actions-${row.id}`}
                         >
                           {acts.includes('start') ? (
@@ -364,6 +367,14 @@ export default function ReworkOrdersPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {visibleTotal > 0 && (
+          <Pagination
+            current={listPage}
+            pageSize={pageSize}
+            total={visibleTotal}
+            onChange={setListPage}
+          />
         )}
       </PageCard>
 

@@ -11,12 +11,12 @@
 
 | # | 判据 | 红证 |
 |---|---|---|
-| M1 | `OrderDetail.printSalesPdf` 把**当前选择的** `salesMedia` 传给 `buildPdfFromPngBlob`（不是介质矩阵登记值） | 改回传 `PRINT_TARGET_SPECS.sales.media` ⇒ 红 |
+| M1 | 订单详情页级打印实例把**当前选择的** `salesMedia` 传给 `SalesDoc`（不是介质矩阵登记值），预览实例也收到同一份 | 改回传 `PRINT_TARGET_SPECS.sales.media` ⇒ 红 |
 | M2 | 预览里的 `SalesDoc` **收到同一份** `media={salesMedia}`（预览与出纸同源） | 删掉 `media={salesMedia}` ⇒ 红 |
 | M3 | 预览纸框 / 单据标签读数跟当前选择走（`PrintDocPreview` 的 `media` + `mediaOf`），且销售单纸型的默认值仍从矩阵取（`readSalesPrintMedia(PRINT_TARGET_SPECS.sales.media)`） | 删掉 `mediaOf` / 默认写成字面量 ⇒ 红 |
 | M4 | 纸型选择器是**通用槽**：`PrintDocPreview` 只渲染调用方给的 `mediaOptions` + `onMediaChange`，不写死销售单业务；`OrderDetail` 只对 `previewTarget === 'sales'` 给选项 | 在 `PrintDocPreview` 里写死 `salesMedia` / 在订单页对所有 target 给选项 ⇒ 红 |
 | M5 | 本机偏好：`sales-print-media.ts` 用 `migao.print.` 前缀、坏值回落 `fallback`、读写抛错不崩 | 去掉坏值回落 / 换掉前缀 ⇒ 红 |
-| M6 | A4 的纸型尺寸仍是介质矩阵的 210×297（`pdf-print.ts` 经 `printPageBoxMm(media)` 取；A4 MediaBox = 595.28×841.89） | 把矩阵里 a4 写成 241×140 / PDF 生成器写死 241 ⇒ 红 |
+| M6 | A4 的纸型尺寸仍是介质矩阵的 210×297；销售单 `@page` 经 `printPageRule(media)` 取（不写纸型字面量） | 把矩阵里 a4 写成 241×140 / SalesDoc 写死 241 ⇒ 红 |
 | M7 | A4 下 `SalesDoc` 不再套连续纸的固定高度 + `overflow:hidden`（只有 `continuous` 才定高裁剪） | 把 `continuous ? … : null` 改成恒真 ⇒ 红 |
 
 ⚠️ 判据按**去注释后的代码**判定（文件头会写反例说明）。
@@ -36,7 +36,6 @@ ORDER_PAGE = "frontend/admin-web/src/app/(dashboard)/orders/[id]/OrderDetail.tsx
 PREVIEW = "frontend/admin-web/src/components/orders/PrintDocPreview.tsx"
 SALES_DOC = "frontend/admin-web/src/components/orders/SalesDoc.tsx"
 SALES_MEDIA_LIB = "frontend/admin-web/src/lib/sales-print-media.ts"
-PDF_BUILDER = "frontend/admin-web/src/lib/pdf-print.ts"
 MATRIX = "frontend/admin-web/src/lib/print-media.json"
 
 
@@ -74,15 +73,17 @@ def _order_page_problems(page_code: str) -> list[str]:
         )
     if "saveSalesPrintMedia(" not in page_code:
         problems.append("切换纸型后没有写本机偏好（`saveSalesPrintMedia(` 不见了）—— 「切换后就变成了默认格式」落空")
-    if not re.search(r"buildPdfFromPngBlob\(\s*png\s*,\s*salesMedia\s*\)", page_code):
+    if "printTarget={printTarget}" not in page_code:
         problems.append(
-            "PDF 纸型没有跟当前选择的 `salesMedia` 走（应为 `buildPdfFromPngBlob(png, salesMedia)`）—— "
-            "M1 红证：切了 A4 仍出 241×140 的 PDF"
+            "页级 `SalesDoc` 没收到 `printTarget` —— HTML 打印隔离 / 条件化 @page 会失效（M1，issue #10567）"
         )
-    if not re.search(r"<SalesDoc[^>]*\bmedia=\{salesMedia\}", page_code):
+    # 页级打印实例 + 预览实例都要收到 `media={salesMedia}`
+    if len(re.findall(r"<SalesDoc[^>]*\bmedia=\{salesMedia\}", page_code)) < 2:
         problems.append(
-            "预览里的 `SalesDoc` 没收到 `media={salesMedia}` —— 预览与出纸不同源（M2）"
+            "页级打印实例 / 预览里的 `SalesDoc` 没有都收到 `media={salesMedia}` —— 预览与出纸不同源（M1/M2）"
         )
+    if not re.search(r"<SalesDoc[^>]*\binline\b", page_code):
+        problems.append("预览里的 `SalesDoc` 没有标 `inline` —— 会 portal 到 body（M2）")
     if "media={previewTarget ? printMediaOf(previewTarget) : 'a4'}" not in page_code:
         problems.append("预览纸框的 `media` 没有走 `printMediaOf(previewTarget)`")
     if "mediaOptions={previewTarget === 'sales' ? SALES_PRINT_MEDIA_CHOICES : undefined}" not in page_code:
@@ -154,22 +155,26 @@ def _lib_problems(lib_code: str) -> list[str]:
 # ── M6：A4 MediaBox 来自介质矩阵的 210×297 ─────────────────────────────────
 
 
-def _matrix_problems(matrix: dict, builder_code: str) -> list[str]:
+def _matrix_problems(matrix: dict, sales_code: str) -> list[str]:
     problems: list[str] = []
     a4 = _media_entry(matrix, "a4")
     if a4.get("pageBoxMm") != {"widthMm": 210, "heightMm": 297}:
         problems.append(
             f"A4 的介质矩阵尺寸不是 210×297：{a4.get('pageBoxMm')} —— "
-            "MediaBox 会变成别的纸（写成 241×140 ⇒ 打废纸）"
+            "打印纸型会变成别的纸（写成 241×140 ⇒ 打废纸）"
         )
     continuous = _media_entry(matrix, "continuous-241x140")
     if continuous.get("pageBoxMm") != {"widthMm": 241, "heightMm": 140}:
         problems.append(f"连续纸 241×140 的矩阵尺寸不对：{continuous.get('pageBoxMm')}")
-    if "printPageBoxMm(" not in builder_code:
-        problems.append("pdf-print.ts 没有调用 printPageBoxMm —— MediaBox 不是从介质矩阵取的")
-    hits = sorted({m.group(0) for m in re.finditer(r"(?<![0-9.])(241|140)(?![0-9.])", builder_code)})
+    if "printPageRule(media)" not in sales_code:
+        problems.append("SalesDoc 没有调用 printPageRule(media) —— @page 不是从介质矩阵取的")
+    # 介质 id 字面量 `continuous-241x140` / `a4` 是允许的（缺省介质声明）；查的是独立 mm 数字
+    without_media_id = re.sub(r"['\"]continuous-241x140['\"]", "", sales_code)
+    hits = sorted(
+        {m.group(0) for m in re.finditer(r"(?<![0-9.])(241|140|210|297)(?![0-9.])", without_media_id)}
+    )
     if hits:
-        problems.append(f"pdf-print.ts 出现纸型 mm 字面量 {hits} —— 纸型只许从矩阵取")
+        problems.append(f"SalesDoc 出现纸型 mm 字面量 {hits} —— 纸型只许从矩阵取")
     return problems
 
 
@@ -191,11 +196,11 @@ def test_m5_local_preference_guards():
     assert problems == [], "销售单纸型本机偏好不合格（issue #9868）：\n  " + "\n  ".join(problems)
 
 
-def test_m6_a4_media_box_comes_from_matrix():
+def test_m6_page_rule_media_comes_from_matrix():
     matrix = _matrix()
-    builder_code = java_code(_read(PDF_BUILDER))
-    problems = _matrix_problems(matrix, builder_code)
-    assert problems == [], "A4 MediaBox 的纸型来源不合格（issue #9868）：\n  " + "\n  ".join(problems)
+    sales_code = java_code(_read(SALES_DOC))
+    problems = _matrix_problems(matrix, sales_code)
+    assert problems == [], "销售单纸型来源不合格（issue #9868）：\n  " + "\n  ".join(problems)
 
 
 def test_m7_a4_sales_doc_has_no_continuous_fixed_height_or_clip():
@@ -210,26 +215,25 @@ def test_discriminating_power():
     preview = java_code(_read(PREVIEW))
     sales = java_code(_read(SALES_DOC))
     lib = java_code(_read(SALES_MEDIA_LIB))
-    builder = java_code(_read(PDF_BUILDER))
     matrix = _matrix()
 
     assert _order_page_problems(page) == []
     assert _preview_problems(preview) == []
     assert _sales_doc_problems(sales) == []
     assert _lib_problems(lib) == []
-    assert _matrix_problems(matrix, builder) == []
+    assert _matrix_problems(matrix, sales) == []
 
-    # M1 红证：PDF 仍用介质矩阵登记值（不跟用户选择走）⇒ 红
-    wrong_pdf = page.replace(
-        "buildPdfFromPngBlob(png, salesMedia)",
-        "buildPdfFromPngBlob(png, PRINT_TARGET_SPECS.sales.media)",
+    # M1 红证：页级 SalesDoc 的 media 仍用介质矩阵登记值（不跟用户选择走）⇒ 红
+    wrong_media = page.replace(
+        "media={salesMedia}",
+        "media={PRINT_TARGET_SPECS.sales.media}",
         1,
     )
-    assert wrong_pdf != page, "M1 注入未生效（锚点漂移）"
-    assert _order_page_problems(wrong_pdf), "切纸型后 PDF 仍用登记值却没判红 ⇒ M1 是空判据"
+    assert wrong_media != page, "M1 注入未生效（锚点漂移）"
+    assert _order_page_problems(wrong_media), "切纸型后 SalesDoc 仍用登记值却没判红 ⇒ M1 是空判据"
 
-    # M2 红证：预览 SalesDoc 不传 media（预览与 PDF 不一致）⇒ 红
-    no_media = page.replace(" shipments={shipments} media={salesMedia}", " shipments={shipments}", 1)
+    # M2 红证：预览 SalesDoc 不传 media（预览与出纸不一致）⇒ 红
+    no_media = page.replace("media={salesMedia}", "", 1)
     assert no_media != page, "M2 注入未生效（锚点漂移）"
     assert _order_page_problems(no_media), "预览 SalesDoc 不传 media 却没判红 ⇒ M2 是空判据"
 
@@ -250,12 +254,12 @@ def test_discriminating_power():
     assert _lib_problems(no_fallback), "去掉坏值回落却没判红 ⇒ M5 是空判据"
     assert _lib_problems(lib) == []
 
-    # M6 红证：A4 的矩阵尺寸写成 241×140 / 生成器写死 241 ⇒ 红
+    # M6 红证：A4 的矩阵尺寸写成 241×140 / SalesDoc 写死 241 ⇒ 红
     bad_matrix = copy.deepcopy(matrix)
     _media_entry(bad_matrix, "a4")["pageBoxMm"] = {"widthMm": 241, "heightMm": 140}
-    assert _matrix_problems(bad_matrix, builder), "A4 写成 241×140 却没判红 ⇒ M6 是空判据"
-    literal_builder = builder + "\nexport const W = 241\n"
-    assert _matrix_problems(matrix, literal_builder), "PDF 生成器写死 241 却没判红 ⇒ M6 是空判据"
+    assert _matrix_problems(bad_matrix, sales), "A4 写成 241×140 却没判红 ⇒ M6 是空判据"
+    literal_sales = sales + "\nexport const W = 241\n"
+    assert _matrix_problems(matrix, literal_sales), "SalesDoc 写死 241 却没判红 ⇒ M6 是空判据"
 
     # M7 红证：A4 也套连续纸定高裁剪 ⇒ 红
     always_clip = sales.replace(

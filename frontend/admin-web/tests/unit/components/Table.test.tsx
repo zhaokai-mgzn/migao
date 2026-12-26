@@ -129,15 +129,36 @@ describe('Table Component', () => {
   })
 })
 
-describe('Table fill + stickyHeader（issue #10225）', () => {
-  it('fill 模式承担纵向滚动，stickyHeader 让表头吸顶，testId 透传', () => {
-    render(<Table columns={columns} dataSource={dataSource} rowKey="id" fill stickyHeader testId="table-scroll" />)
+describe('列表页统一形态（issue #10561）', () => {
+  it('表头统一：左对齐 / text-sm / 600 字重 / neutral-600 / neutral-50 底 / nowrap；不再吸顶内部滚动', () => {
+    render(<Table columns={columns} dataSource={dataSource} rowKey="id" testId="table-scroll" />)
     const wrap = screen.getByTestId('table-scroll')
-    expect(wrap.className).toMatch(/\bmin-h-0\b/)
-    expect(wrap.className).toMatch(/\boverflow-auto\b/)
+    // 列表页回到页面自然滚动：外层只负责横向溢出，不承担固定高度纵向滚动
+    expect(wrap.className).toMatch(/\boverflow-x-auto\b/)
+    expect(wrap.className).not.toMatch(/\bmin-h-0\b/)
+    expect(wrap.className).not.toMatch(/\boverflow-auto\b/)
     for (const th of Array.from(document.querySelectorAll('th'))) {
-      expect(th.className).toMatch(/\bsticky\b/)
-      expect(th.className).toMatch(/\btop-0\b/)
+      expect(th.className).toMatch(/\btext-left\b/)
+      expect(th.className).toMatch(/\btext-sm\b/)
+      expect(th.className).toMatch(/\bfont-semibold\b/)
+      expect(th.className).toMatch(/\btext-neutral-600\b/)
+      expect(th.className).toMatch(/\bbg-neutral-50\b/)
+      expect(th.className).toMatch(/\bwhitespace-nowrap\b/)
+      expect(th.className).not.toMatch(/\bsticky\b/)
     }
+  })
+
+  it('行点击守卫：横向滑动/拖拽不触发行跳转，真正的单击才触发（issue #10561）', () => {
+    const onRowClick = vi.fn()
+    render(<Table columns={columns} dataSource={dataSource} rowKey="id" onRowClick={onRowClick} />)
+    const row = document.querySelectorAll('tbody tr')[0]
+    // 拖拽（位移超过阈值）后的 click ⇒ 不跳转
+    fireEvent.pointerDown(row, { clientX: 100, clientY: 100 })
+    fireEvent.click(row, { clientX: 180, clientY: 100 })
+    expect(onRowClick).not.toHaveBeenCalled()
+    // 同一位置的单击 ⇒ 跳转一次
+    fireEvent.pointerDown(row, { clientX: 100, clientY: 100 })
+    fireEvent.click(row, { clientX: 102, clientY: 101 })
+    expect(onRowClick).toHaveBeenCalledTimes(1)
   })
 })

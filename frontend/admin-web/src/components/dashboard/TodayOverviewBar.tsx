@@ -16,10 +16,10 @@ export interface TodayOverviewBarProps {
   orderChange: number | null
   /** 销售额环比（百分比，正=较昨日上涨）；`null` = 无上期可比 / 读不到 */
   salesChange: number | null
-  /** 含加工待发货数 */
-  processingCount: number
-  /** 待发货订单数 */
-  pendingCount: number
+  /** 含加工待发货数；`null` = **读不到**（不是 0 —— issue #10566 F4） */
+  processingCount: number | null
+  /** 待发货订单数；`null` = **读不到**（不是 0 —— issue #10566 F4） */
+  pendingCount: number | null
   /** 低库存预警 SKU 数（库存 ≤ 100） */
   lowStockCount: number
 }
@@ -76,9 +76,30 @@ export interface InsightParams {
   todaySales: number | null
   orderChange: number | null
   salesChange: number | null
-  /** 含加工占比百分比（0-100） */
-  processingRatioPct: number
+  /** 含加工待发货数（分子）；`null` = 读不到 */
+  processingCount: number | null
+  /** 待发货订单数（**分母**）；`null` = 读不到 */
+  pendingCount: number | null
   lowStockCount: number
+}
+
+/**
+ * 含加工提醒片段（issue #10566 F4）：**占比必须显式带分母** ——
+ * 「待发货 42 单中 40 单含加工（95%）」，不再把 40/42 的运营积压指标写成
+ * 无分母的「含加工订单占 95%」拼进「今日订单 4 单」那句话里。
+ *
+ * 分子/分母任一为 `null`（读不到）或非有限值（NaN/Infinity）、或分母 ≤ 0、分子 ≤ 0
+ * ⇒ **不输出该片段**（绝不印 0% / NaN / Infinity）。
+ */
+export function processingClause(
+  processingCount: number | null | undefined,
+  pendingCount: number | null | undefined,
+): string | null {
+  if (processingCount == null || pendingCount == null) return null
+  if (!Number.isFinite(processingCount) || !Number.isFinite(pendingCount)) return null
+  if (pendingCount <= 0 || processingCount <= 0) return null
+  const pct = Math.round(processingRatio(processingCount, pendingCount) * 100)
+  return `待发货 ${pendingCount} 单中 ${processingCount} 单含加工（${pct}%）`
 }
 
 /**
@@ -91,7 +112,7 @@ export interface InsightParams {
  * 现在读不到 ⇒ `—`（与金额卡同一占位），**真 0 仍走原分支**（那是事实）。
  */
 export function buildInsightSentence(p: InsightParams): string {
-  const { todayOrders, todaySales, orderChange, salesChange, processingRatioPct, lowStockCount } = p
+  const { todayOrders, todaySales, orderChange, salesChange, processingCount, pendingCount, lowStockCount } = p
 
   // 读不到（任一侧为 `null`）⇒ 说「没取到」，**不说**「¥0 / 0 单」—— 那是编造的经营事实
   if (todayOrders === null || todaySales === null) {
@@ -107,7 +128,8 @@ export function buildInsightSentence(p: InsightParams): string {
   const parts: string[] = []
   parts.push(`今日订单 ${Math.max(todayOrders, 0)} 单、销售额 ${fmtCurrency(todaySales)}`)
   parts.push(`较昨日订单 ${formatOrderChange(orderChange)}、销售额 ${formatOrderChange(salesChange)}`)
-  if (processingRatioPct > 0) parts.push(`含加工订单占 ${Math.round(processingRatioPct)}%`)
+  const processing = processingClause(processingCount, pendingCount)
+  if (processing) parts.push(processing)
   if (lowStockCount > 0) parts.push(`${Math.max(lowStockCount, 0)} 款商品库存偏低`)
 
   return parts.join('，')
@@ -129,13 +151,13 @@ export function TodayOverviewSentence({
   pendingCount,
   lowStockCount,
 }: TodayOverviewBarProps) {
-  const ratioPct = Math.round(processingRatio(processingCount, pendingCount) * 100)
   const sentence = buildInsightSentence({
     todayOrders,
     todaySales,
     orderChange,
     salesChange,
-    processingRatioPct: ratioPct,
+    processingCount,
+    pendingCount,
     lowStockCount,
   })
   // issue #8012：这句里的环比若走了「倍数」形态，悬停说明为什么不是百分比
@@ -175,7 +197,7 @@ export default function TodayOverviewBar(props: TodayOverviewBarProps) {
             <Sparkles className="h-3 w-3" />
             生意管家 · 今日经营速览
           </span>
-          <span className="text-[11px] text-neutral-400">AI 生成内容仅供参考</span>
+          <span className="text-[11px] text-neutral-600">AI 生成内容仅供参考</span>
         </div>
         <TodayOverviewSentence {...props} />
       </div>

@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079
+// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084
 // OR-014（issue #3005 回滚 #2986）：下单加工项数量规则——per_meter→面料米数；per_set/fixed/per_area→1，
 // 商品数量变化联动重算；加工项行显示「名称+数量+金额」供对账，无数量输入框（数量由计价方式派生）
 // ⚠️ issue #5202（下单页数字输入框修「打不出 `0.`」）：改用保留原始文本的实现
@@ -747,6 +747,34 @@ describe('NewOrderPage', () => {
       expect(screen.getByTestId('order-logistics-type')).toHaveValue('')
       expect(screen.getByTestId('order-logistics-company')).toHaveValue('')
       expect(screen.queryByTestId('picked-logistics-hint')).not.toBeInTheDocument()
+    })
+
+    it('#10465 选择客户自动带出默认收款方式（可修改，吸底摘要同步）', async () => {
+      mockGetCustomers.mockResolvedValue({
+        data: {
+          data: {
+            items: [
+              {
+                id: 'c5', wechatNickname: '李老板', phone: '13500135000', sourceChannel: 'wechat_mini',
+                defaultPaymentMethod: 'bank_transfer', defaultPaymentMethodRemark: '郑州银行',
+              },
+            ],
+            total: 1,
+          },
+        },
+      })
+      render(<NewOrderPage />)
+      expandFee()
+      fireEvent.click(await screen.findByRole('button', { name: /选择客户/ }))
+      fireEvent.click(await screen.findByText('李老板'))
+      await waitFor(() => {
+        expect(screen.getByTestId('order-payment-method')).toHaveValue('bank_transfer')
+        expect(screen.getByTestId('order-payment-method-remark')).toHaveValue('郑州银行')
+        expect(screen.getByTestId('fee-payment-summary')).toHaveTextContent('银行转账（郑州银行）')
+      })
+      // 带出后仍可改，吸底摘要同步
+      fireEvent.change(screen.getByTestId('order-payment-method'), { target: { value: 'wechat' } })
+      expect(screen.getByTestId('fee-payment-summary')).toHaveTextContent('微信')
     })
 
     it('搜索关键词触发 getCustomers 携带 keyword', async () => {
@@ -2251,17 +2279,22 @@ describe('NewOrderPage', () => {
       expect(options()).toContain('顺丰速运')
     })
 
-    it('判据 ④d（#10357；#10371 改判）：下单页不录入收款方式，建单请求不带 paymentMethod 键', async () => {
+    it('判据 ④d（#10465 改判）：下单页在费用明细抽屉录入收款方式，建单请求带 paymentMethod / 备注', async () => {
       await setupCurtain()
       fillSize(0, '6.6', '2.6')
-      // 收款方式只在「确认付款」时选择（新增/修改订单不再重复录入）
-      expect(screen.queryByTestId('order-payment-method')).toBeNull()
-      expect(screen.queryByTestId('order-payment-method-remark')).toBeNull()
+      // 吸底条有常显摘要入口（不随抽屉折叠消失）；控件在费用明细抽屉内
+      expect(screen.getByTestId('fee-payment-summary')).toHaveTextContent('收款方式：未指定')
+      if (!screen.queryByTestId('order-payment-method')) {
+        fireEvent.click(screen.getByTestId('fee-detail-toggle'))
+      }
+      fireEvent.change(screen.getByTestId('order-payment-method'), { target: { value: 'bank_transfer' } })
+      fireEvent.change(screen.getByTestId('order-payment-method-remark'), { target: { value: '郑州银行' } })
+      expect(screen.getByTestId('fee-payment-summary')).toHaveTextContent('银行转账（郑州银行）')
       await fillCustomerAndSubmit()
       await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
       const payload = mockCreateOrder.mock.calls[0][0]
-      expect(payload).not.toHaveProperty('paymentMethod')
-      expect(payload).not.toHaveProperty('paymentMethodRemark')
+      expect(payload.paymentMethod).toBe('bank_transfer')
+      expect(payload.paymentMethodRemark).toBe('郑州银行')
     })
   })
 

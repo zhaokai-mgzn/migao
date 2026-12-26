@@ -1,8 +1,9 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle, Check, RefreshCw, Search, X } from 'lucide-react'
-import { Button, PageHeader, SELECT_CONTROL } from '@/components/ui'
+import { Button, PageHeader, Pagination, SELECT_CONTROL } from '@/components/ui'
 import { productionApi } from '@/lib/api'
 import { isAxiosError } from 'axios'
 // 工序显示名的**唯一**口径（issue #4621）：逻辑名 · 部位 —— 本页**不得**直接渲染变体名
@@ -95,7 +96,7 @@ export default function PieceworkReportPage() {
     perOperation.length === 0 && !hasUnpriced
 
   return (
-    <div className="p-6 space-y-4">
+    <div className="space-y-4 p-6">
       <PageHeader
         title="计件工资"
         subtitle={<>按期间汇总报工并算计件工资 —— <strong>返工、报废不计件</strong></>}
@@ -251,13 +252,13 @@ export default function PieceworkReportPage() {
                 data-testid={tab === 'position' ? 'piecework-by-position' : 'piecework-by-set'}
               >
                 <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
-                      <th className="pl-5 pr-4 py-3 font-medium">{tab === 'position' ? '部位' : '套'}</th>
-                      <th className="px-4 py-3 font-medium">计件数量</th>
-                      <th className="px-4 py-3 font-medium">金额</th>
-                    </tr>
-                  </thead>
+                  <thead className="bg-neutral-50 text-neutral-600">
+                    <tr className="bg-neutral-50 text-left text-neutral-600">
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{tab === 'position' ? '部位' : '套'}</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">计件数量</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">金额</th>
+                    </tr></thead>
+                  
                   <tbody>
                     {(tab === 'position' ? perPosition : perSet).map((row) => {
                       // 键名两维不同：部位用 position_name，套用 set_no
@@ -286,13 +287,13 @@ export default function PieceworkReportPage() {
             ) : tab === 'worker' ? (
               <div className="overflow-x-auto" data-testid="piecework-by-worker">
                 <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
-                      <th className="pl-5 pr-4 py-3 font-medium">工人</th>
-                      <th className="px-4 py-3 font-medium">计件数量</th>
-                      <th className="px-4 py-3 font-medium">金额</th>
-                    </tr>
-                  </thead>
+                  <thead className="bg-neutral-50 text-neutral-600">
+                    <tr className="bg-neutral-50 text-left text-neutral-600">
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">工人</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">计件数量</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">金额</th>
+                    </tr></thead>
+                  
                   <tbody>
                     {perWorker.map((w) => (
                       <tr
@@ -312,13 +313,13 @@ export default function PieceworkReportPage() {
             ) : (
               <div className="overflow-x-auto" data-testid="piecework-by-operation">
                 <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
-                      <th className="pl-5 pr-4 py-3 font-medium">工序</th>
-                      <th className="px-4 py-3 font-medium">计件数量</th>
-                      <th className="px-4 py-3 font-medium">金额</th>
-                    </tr>
-                  </thead>
+                  <thead className="bg-neutral-50 text-neutral-600">
+                    <tr className="bg-neutral-50 text-left text-neutral-600">
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">工序</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">计件数量</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">金额</th>
+                    </tr></thead>
+                  
                   <tbody>
                     {perOperation.map((o, index) => (
                       <tr
@@ -399,6 +400,8 @@ function SettlementSection({ period, workers }: { period: string; workers: Piece
   const active = (data?.items ?? []).filter((row) => !row.voided)
   const voidedRows = (data?.items ?? []).filter((row) => row.voided)
   const visible = showVoided ? [...active, ...voidedRows] : active
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: listPage, setPage: setListPage, pageItems: pagedVisible, total: visibleTotal, pageSize } = useClientListPage(visible)
   const activeAmount = active.reduce((sum, row) => sum + Number(row.total_amount || 0), 0)
 
   async function generate() {
@@ -535,18 +538,18 @@ function SettlementSection({ period, workers }: { period: string; workers: Piece
       {visible.length > 0 && (
         <div className="overflow-x-auto" data-testid="settlement-list">
           <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
-                <th className="pl-5 pr-4 py-3 font-medium whitespace-nowrap">工人</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">金额</th>
-                <th className="px-4 py-3 font-medium whitespace-nowrap">状态</th>
+            <thead className="bg-neutral-50 text-neutral-600">
+              <tr className="bg-neutral-50 text-left text-neutral-600">
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">工人</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">金额</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
                 {/* issue #6717：含「操作」列的表格，该列必须右缘冻结（sticky right-0 + 不透明背景）
                     或落在前 3 列内 —— 否则窄视口下它落在容器右缘之外，商家要横向滚动才够得到行操作 */}
-                <th className="sticky right-0 z-20 border-l border-neutral-200 bg-white px-4 py-3 font-medium whitespace-nowrap">操作</th>
-              </tr>
-            </thead>
+                <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+              </tr></thead>
+            
             <tbody>
-              {visible.map((row) => (
+              {pagedVisible.map((row) => (
                 <tr key={row.id} className="border-b border-neutral-100 last:border-0" data-testid={`settlement-row-${row.id}`}>
                   <td className="pl-5 pr-4 py-3.5 text-neutral-900 whitespace-nowrap">{row.worker_name}</td>
                   <td className="px-4 py-3.5 font-medium text-neutral-900 whitespace-nowrap" data-testid={`settlement-amount-${row.id}`}>
@@ -596,6 +599,16 @@ function SettlementSection({ period, workers }: { period: string; workers: Piece
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {visibleTotal > pageSize && (
+        <div className="mt-2" data-testid="settlement-pagination">
+          <Pagination
+            current={listPage}
+            pageSize={pageSize}
+            total={visibleTotal}
+            onChange={setListPage}
+          />
         </div>
       )}
     </div>

@@ -39,7 +39,7 @@ const EmptyState = ({
         <Icon className="w-8 h-8 text-neutral-400" />
       </div>
       <h3 className="text-base font-medium text-neutral-900 mb-1">{title}</h3>
-      <p className="text-sm text-neutral-500 text-center max-w-xs mb-4">{description}</p>
+      <p className="text-sm text-neutral-600 text-center max-w-xs mb-4">{description}</p>
       {action && <div className="mt-2">{action}</div>}
     </div>
   )

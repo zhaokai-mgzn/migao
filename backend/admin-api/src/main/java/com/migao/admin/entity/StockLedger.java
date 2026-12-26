@@ -37,13 +37,13 @@ public class StockLedger {
     public static final String REASON_MANUAL = "manual";
     /**
      * 变更来源：入库单过账（{@code InboundOrderService.post}，V111 / issue #5034）。
-     * {@code refNo} = 入库单号 RK-yyyyMMdd-NNNN。
+     * {@code refNo} = 入库单号 RK-yyMMdd-NNN。
      */
     public static final String REASON_INBOUND = "inbound";
 
     /**
      * 变更来源：出库单过账（{@code OutboundOrderService}，V196 / issue #7750）。
-     * {@code refNo} = 出库单号 CK-yyyyMMdd-NNNN。
+     * {@code refNo} = 出库单号 CK-yyMMdd-NNN。
      */
     public static final String REASON_OUTBOUND = "outbound";
 

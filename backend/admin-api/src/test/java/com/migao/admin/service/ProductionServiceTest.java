@@ -1,4 +1,4 @@
-// case_ids: PG-018, PG-057, PG-060, PG-096, CH-039, CH-040, UI-188
+// case_ids: PG-018, PG-057, PG-060, PG-096, CH-039, CH-040, UI-188, OR-083
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -236,6 +236,24 @@ class ProductionServiceTest {
             return 1;
         });
         return state;
+    }
+
+    @Test
+    @DisplayName("issue #10463 裁剪报工：订单行落 material_consumed_at（后续终止不回补）")
+    void cuttingReportMarksMaterialConsumedAt() {
+        ProcessingPositionOperation cutting = op("op-1", "裁剪", "10.00", true, "pending", "0.00", "1.00", "1.00");
+        cutting.setOrderItemId("item-A");
+        when(positionOperationMapper.selectById("op-1")).thenReturn(cutting);
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
+                op("op-1", "裁剪", "10.00", true, "done", "4.00", "1.00", "1.00")));
+
+        service.report(ORDER_ID, "op-1", reportBody("4", "4", "normal"), TENANT, null);
+
+        org.mockito.ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper> captor =
+                org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+        verify(orderItemMapper).update(isNull(), captor.capture());
+        assertThat(((com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<?>) captor.getValue())
+                .getSqlSet()).contains("material_consumed_at");
     }
 
     @Test

@@ -221,9 +221,11 @@ describe('OrdersPage', () => {
     expect(screen.getByText('销售订单')).toBeInTheDocument()
   })
 
-  it('页面根保留一屏高度链（#10225）', () => {
+  it('列表页自然滚动（issue #10561）：根容器不再锁一屏高度', () => {
     const { container } = render(<OrdersPage />)
-    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    const root = container.firstChild as HTMLElement
+    expect(root).toHaveClass('space-y-4', 'p-6')
+    expect(root.className).not.toContain('min-h-0')
   })
 
   it('should render create order button', () => {

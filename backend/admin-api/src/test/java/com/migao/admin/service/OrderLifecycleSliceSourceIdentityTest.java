@@ -1,4 +1,4 @@
-// case_ids: MC-201
+// case_ids: MC-201, OR-086
 package com.migao.admin.service;
 
 import org.junit.jupiter.api.DisplayName;
@@ -79,12 +79,75 @@ class OrderLifecycleSliceSourceIdentityTest {
 
     static {
         QUALIFICATIONS.put("void cancelOrder(", Map.of(
-                "batchStock().reverse(", "orderSharedParts.batchStock().reverse("));
+                // issue #10469：批次回补改经终止服务的共用实现（已裁剪行登记报废，不再回补）。
+                "                batchStock().reverse(order.getTenantId(), activePo.getProcessingOrderNo(),\n"
+                        + "                        order.getOrderNo(), \"订单取消，加工单自动作废，回补批次库存\");\n",
+                "                orderTerminationService.reverseBatchForTermination(order, List.of(activePo),\n"
+                        + "                        \"订单取消，加工单自动作废，回补批次库存\");\n",
+                // issue #10484：库存占用释放/销量回退/退款统一收口到终止服务。
+                "        // 已确认/生产中的订单被取消时，恢复库存和销量，并补记退款流水（与 confirmPayment 的 income 对冲）\n"
+                        + "        if (OrderStatusTransitions.CONFIRMED.equals(previousStatus) || OrderStatusTransitions.PRODUCING.equals(previousStatus)) {\n"
+                        + "            restoreStockAndDecreaseSales(id);\n"
+                        + "            BigDecimal remainingRefund = effectiveActualAmount(order).subtract(\n"
+                        + "                    order.getRefundAmount() != null ? order.getRefundAmount() : BigDecimal.ZERO);\n"
+                        + "            if (remainingRefund.compareTo(BigDecimal.ZERO) > 0) {\n"
+                        + "                recordFinanceTransaction(order, remainingRefund, \"refund\", \"订单取消退款\");\n"
+                        + "            }\n"
+                        + "        }\n",
+                "        // issue #10484：库存/销量/退款与作废共用同一终止实现。\n"
+                        + "        orderTerminationService.settle(order, previousStatus, \"订单取消退款\");\n",
+                // issue #10484：终止前置闸门（已发货/有成品在库 ⇒ 409）。
+                "\n        // 加工单联动（issue #3340）：未发加工 → 自动作废加工单；已发加工及以上 → 拦截，须先处理加工单\n",
+                "        // issue #10484：终止前置闸门（已发货/已完成或仍有成品在库 ⇒ 409，零写入）\n"
+                        + "        orderTerminationService.assertReversible(order, order.getTenantId(), \"取消\");\n\n"
+                        + "        // 加工单联动（issue #3340）：未发加工 → 自动作废加工单；已发加工及以上 → 拦截，须先处理加工单\n"));
         QUALIFICATIONS.put("void updateOrderStatus(", Map.of(
-                "cancelOrder(id, null);", "cancelOrder(id, null, orderSharedParts);"));
+                "cancelOrder(id, null);", "cancelOrder(id, null, orderSharedParts);",
+                // issue #10463：发货时确认销量（库存占用已在建单/确认时完成）。
+                "            assertProcessingCompletedBeforeShip(order);\n        }",
+                "            assertProcessingCompletedBeforeShip(order);\n"
+                        + "            // issue #10463：发货确认销量（库存占用已在建单/确认时完成；老数据按标记幂等）\n"
+                        + "            settleShipmentStockAndSales(order);\n        }"));
+        // issue #10463：确认收款只补记库存占用（兼容老待付款单），销量在发货时确认。
+        QUALIFICATIONS.put("void confirmPayment(", Map.of(
+                "        // 前置库存校验：库存不足直接拒绝确认支付\n"
+                        + "        validateStockSufficient(order);\n\n"
+                        + "        // 原子状态流转：仅 pending → confirmed，防止并发重复扣减库存\n"
+                        + "        int rows = transitionStatusAtomic(id, OrderStatusTransitions.PENDING, OrderStatusTransitions.CONFIRMED, null);\n"
+                        + "        if (rows == 0) {\n"
+                        + "            throw BusinessException.validationError(\"只有待确认状态的订单可以确认支付，订单状态可能已变更\");\n"
+                        + "        }\n\n"
+                        + "        // 扣减库存 + 增加销量\n"
+                        + "        deductStockAndIncreaseSales(id);\n",
+                "        // issue #10463：库存已在建单时占用；老待付款单在确认收款时补记占用（新单 no-op）。\n"
+                        + "        // 收款只记财务：不再扣库存、不再增加销量（销量在发货确认）。\n"
+                        + "        orderStockService.reserveStockIfNeeded(id);\n\n"
+                        + "        // 原子状态流转：仅 pending → confirmed（待付款 → 已确认收款）\n"
+                        + "        int rows = transitionStatusAtomic(id, OrderStatusTransitions.PENDING, OrderStatusTransitions.CONFIRMED, null);\n"
+                        + "        if (rows == 0) {\n"
+                        + "            throw BusinessException.validationError(\"只有待确认状态的订单可以确认支付，订单状态可能已变更\");\n"
+                        + "        }\n"));
         QUALIFICATIONS.put("shipWithLogistics(String orderId, String trackingNo, String logisticsCompany,",
                 Map.of("new OrderShipmentOutcome(result, transitioned);",
-                        "new OrderService.OrderShipmentOutcome(result, transitioned);"));
+                        "new OrderService.OrderShipmentOutcome(result, transitioned);",
+                        // issue #10458：状态话术改为从 SHIPPABLE_FROM 现取（pending 也可发货）。
+                        "            throw BusinessException.validationError(\"仅已确认/生产中/已发货状态可发货，当前状态: \" + status);",
+                        "            throw BusinessException.validationError(String.format(\n"
+                                + "                    \"当前状态（%s）不可发货：仅 %s 可发货\",\n"
+                                + "                    OrderStatusTransitions.label(status),\n"
+                                + "                    OrderShipmentService.SHIPPABLE_FROM.stream()\n"
+                                + "                            .map(OrderStatusTransitions::label).toList()));"));
+        // issue #10458：pending 未付款也可发货；packed 也应能经物流路流转。两处行为变更具名登记。
+        QUALIFICATIONS.put("boolean shipOrderIfApplicable(",
+                Map.of("        if (OrderStatusTransitions.CONFIRMED.equals(currentStatus) || OrderStatusTransitions.PRODUCING.equals(currentStatus)) {",
+                        "        if (OrderShipmentService.SHIPPABLE_FROM.contains(currentStatus)) {",
+                        "            assertProcessingCompletedBeforeShip(order);\n"
+                                + "            int rows = transitionStatusAtomic(orderId, currentStatus, OrderStatusTransitions.SHIPPED, null);",
+                        "            assertProcessingCompletedBeforeShip(order);\n"
+                                + "            // issue #10463：发货确认销量（老单按标记幂等）；库存占用已在建单/确认时完成。\n"
+                                + "            // issue #10458：pending/packed 同样是可发货状态，不能因为旧白名单而永远发不出去。\n"
+                                + "            settleShipmentStockAndSales(order);\n"
+                                + "            int rows = transitionStatusAtomic(orderId, currentStatus, OrderStatusTransitions.SHIPPED, null);"));
         // issue #10027：退款前必须先消费一条管理员审批（破坏性动作的第二道闸）。
         // 这是**行为变更**，不是搬运改写 ⇒ 具名登记旧行 ← 新块；方法体其余部分仍逐字节相同。
         QUALIFICATIONS.put("void refundOrder(", Map.of(
@@ -227,8 +290,9 @@ class OrderLifecycleSliceSourceIdentityTest {
         //   🔴 锚点 = **类声明**，不是某个具体方法的签名：issue #8681 第六批把门面的 cancelOrder 转发删掉之后，
         //   按方法签名定位的注入会**静默失配**（replace 不命中）⇒ 把「注入没生效」误读成「判据没牙」。
         //   类声明不会随某个入口退休而消失，且注入后门面里确实多出一份实现 ⇒ 断言仍具判别力。
-        String bodyInCarrier = methodBody(carrier, decl);
-        String baselineForm = bodyInCarrier.replace("orderSharedParts.batchStock().reverse(", "batchStock().reverse(");
+        // issue #10463：载体方法体已按行为变更（具名限定）改写 ⇒ 注入「基线形态」才是门面残留判据
+        // 真正要抓的东西（把旧实现搬回门面 = 两份口径）。
+        String baselineForm = methodBody(baseline, decl);
         String launderedFacade = facade.replace("public class OrderService extends ServiceImpl<OrderMapper, Order> {",
                 "public class OrderService extends ServiceImpl<OrderMapper, Order> {\n" + baselineForm);
         assertThat(launderedFacade).as("注入必须真的生效").isNotEqualTo(facade);
@@ -238,7 +302,7 @@ class OrderLifecycleSliceSourceIdentityTest {
                 .isFalse();
 
         // ③ 撤掉具名限定（把新载体改回基线的原形态）
-        String unqualified = carrier.replace("orderSharedParts.batchStock().reverse(", "batchStock().reverse(");
+        String unqualified = carrier.replace("orderTerminationService.reverseBatchForTermination(", "batchStock().reverse(");
         assertThat(unqualified).as("注入必须真的生效").isNotEqualTo(carrier);
         assertThat(bodyMatches(baseline, facade, unqualified, decl))
                 .as("具名限定被撤掉 ⇒ 方法体与基线不再「只差白名单里的那一处」⇒ 必须判假")

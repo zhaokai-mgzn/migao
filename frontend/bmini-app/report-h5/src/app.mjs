@@ -48,6 +48,9 @@ export const PENDING_REQUEST_KEY = 'migao:worker-h5:pending-report'
 /** 报返工的未确认提交（独立键：不能与报工的 pending 互相回放，issue #10315）。 */
 export const PENDING_REWORK_REQUEST_KEY = 'migao:worker-h5:pending-rework'
 
+/** 质检写请求的未确认提交（独立键：不能与报工/返工的 pending 互相回放，issue #10328）。 */
+export const PENDING_QUALITY_REQUEST_KEY = 'migao:worker-h5:pending-quality'
+
 /**
  * **本机默认页**（设备级预设，issue #6635；用户 2026-10-10 裁定 = 设备级、零后端改动）。
  *
@@ -271,6 +274,54 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     }
   }
 
+  const readQualityPending = () => {
+    try {
+      return JSON.parse((_v6 => _v6 != null ? _v6 : 'null')((storage == null ? void 0 : storage.getItem(PENDING_QUALITY_REQUEST_KEY))))
+    } catch {
+      return null
+    }
+  }
+  const writeQualityPending = (p) => {
+    try {
+      (storage == null ? void 0 : storage.setItem(PENDING_QUALITY_REQUEST_KEY, JSON.stringify(p)))
+    } catch {
+      /* 存不下 ⇒ 退化为改前行为（跨刷新不做去重） */
+    }
+  }
+  const clearQualityPending = () => {
+    try {
+      (storage == null ? void 0 : storage.removeItem(PENDING_QUALITY_REQUEST_KEY))
+    } catch {
+      /* 同上 */
+    }
+  }
+
+  /**
+   * 质检写请求可复用的键（issue #10328）：同一工人 + 同一份输入（件 / 套号 / 判定 / 原因 / 复检标记）
+   * 才回放；任一输入变了 = 新的一笔。
+   */
+  const resumedQualityRequestId = (fingerprint) => {
+    const me = (_v7 => _v7 != null ? _v7 : null)((_v2 => _v2 == null ? void 0 : _v2.workerId)(api.worker()))
+    const p = readQualityPending()
+    return me && p && p.workerId === me && p.fingerprint === fingerprint ? p.requestId : null
+  }
+
+  /** 发出之前先落盘未确认提交（同报工 / 报返工口径，issue #4814 / #10315）。 */
+  const beginQualityRequest = (fingerprint) => {
+    const requestId = ((_r) => (_r != null ? _r : newRequestId()))(resumedQualityRequestId(fingerprint))
+    writeQualityPending({
+      workerId: (_v3 => _v3 != null ? _v3 : null)((_v1 => _v1 == null ? void 0 : _v1.workerId)(api.worker())),
+      requestId,
+      fingerprint,
+    })
+    return requestId
+  }
+
+  /** 服务端答复过（成功或业务错误）⇒ 这一笔有结论，清掉未确认记录；纯网络失败保留键重试回放。 */
+  const settleQualityRequest = (e) => {
+    if (e == null || (e == null ? void 0 : e.status) !== undefined) clearQualityPending()
+  }
+
   /**
    * 报返工可复用的键：同一工人 + 同一张码 + 同一道工序 + 同一原因才回放；
    * 任一输入变了 = 新的一笔（issue #10315）。
@@ -391,6 +442,10 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       dispatch({ type: 'qualityFormError', error: '记返工要先点一项问题类型（例如：布面污渍 / 走线不良）。' })
       return
     }
+    const setNo = (_v13 => _v13 != null ? _v13 : null)((state.view == null ? void 0 : state.view.set_no))
+    // issue #10328：同输入重试复用幂等键（服务端回放，不新增质检单/不重复计件）；输入变化换新键
+    const fingerprint = JSON.stringify([itemId, setNo, 'rework', form.reasonCode, reason, form.recheck === true])
+    const clientRequestId = beginQualityRequest(fingerprint)
     dispatch({ type: 'qualitySubmitting' })
     try {
       const latest = await api.createQuality({
@@ -399,14 +454,18 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
         reasonCode: form.reasonCode,
         reason,
         // 件键（issue #7945）：套号 × 部位；本屏扫码已定位到这一件，套号随判定一起提交
-        setNo: (_v13 => _v13 != null ? _v13 : null)((state.view == null ? void 0 : state.view.set_no)),
+        setNo,
         // 复检回路（issue #7973）：从「待复检」点的【复检仍有问题】= 新的一轮判定（服务端放行）
         recheck: form.recheck === true,
+        clientRequestId,
       })
+      settleQualityRequest()
       dispatch({ type: 'qualitySubmitted', latest, notice: '质检已登记' })
       // 追加成功 ⇒ 重新读一次记录（列表是服务端口径，不在前端拼接第二条真值）
       void loadQuality()
     } catch (e) {
+      // 服务端答复过（有 HTTP 状态）才算这一笔有结论；纯网络失败保留键，重试回放同一次质检
+      settleQualityRequest(e)
       // 服务端下发的业务文案原样显示（不把 HTTP 状态码当工人文案）
       dispatch({ type: 'qualityFormError', error: (_v14 => _v14 != null ? _v14 : String(e))((e == null ? void 0 : e.message)) })
     }
@@ -421,16 +480,23 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   async function recheckQualityPass() {
     const itemId = qualityItemId()
     if (!itemId || (state.quality == null ? void 0 : state.quality.rechecking)) return
+    const setNo = (_v15 => _v15 != null ? _v15 : null)((state.view == null ? void 0 : state.view.set_no))
+    // issue #10328：复检通过也是一次质检写请求，同样带幂等键并落盘未确认提交
+    const fingerprint = JSON.stringify([itemId, setNo, 'pass'])
+    const clientRequestId = beginQualityRequest(fingerprint)
     dispatch({ type: 'qualityRecheckStart' })
     try {
       const latest = await api.createQuality({
         orderItemId: itemId,
         result: 'pass',
-        setNo: (_v15 => _v15 != null ? _v15 : null)((state.view == null ? void 0 : state.view.set_no)),
+        setNo,
+        clientRequestId,
       })
+      settleQualityRequest()
       dispatch({ type: 'qualitySubmitted', latest, notice: '复检通过：本件回到「正常」' })
       void loadQuality()
     } catch (e) {
+      settleQualityRequest(e)
       dispatch({ type: 'qualityRecheckFailed', error: (_v16 => _v16 != null ? _v16 : String(e))((e == null ? void 0 : e.message)) })
     }
   }

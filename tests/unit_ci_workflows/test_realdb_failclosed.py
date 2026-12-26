@@ -90,6 +90,9 @@ REALDB_FILES: dict[str, str] = {
     # issue #7373 段 2：**盘点单**的真库判据 —— 读写的列最多（账面快照/实盘/差异/成本快照），
     # 上一轮「采购单加载失败」的教训就是「实体列 ↔ 建库列」只有真 PG 能现形。
     _SVC + "StocktakeRealDbTest.java": "direct",
+    # issue #10466：**业务单号当日序号计数器**的真库判据 —— `INSERT … ON CONFLICT DO UPDATE … RETURNING`
+    # 的原子递增、同 session 无一级缓存假值、跨 session 接续都只有真 PG 能证（mock 面看不到约束语义）。
+    _SVC + "BusinessNoCounterMapperTest.java": "direct",
     # issue #7255：**收款码 / 角色两处「先查后插」写面**的真库判据。冲突消解发生在 SQL 里
     # （`ON CONFLICT … DO UPDATE` / `… DO NOTHING`），而 **mock 面上没有唯一键** ⇒
     # 「并发只落一行 / 幂等 / 摘掉唯一键必红」这三条**只有真 PG 能给**。

@@ -148,10 +148,10 @@ class OrderUrgencyFieldsTest {
     void malformedOrBlankDateIsRejectedWithoutAnyWrite() {
         assertThatThrownBy(() -> orderEntityWriteService.updateUrgency(ORDER_ID, null, null, "2026/10/01"))
                 .as("斜杠格式不得静默回落（回落成清空 = 静默丢数据）")
-                .isInstanceOf(BusinessException.class).hasMessageContaining("到货日格式不正确");
+                .isInstanceOf(BusinessException.class).hasMessageContaining("交付日期格式不正确");
         assertThatThrownBy(() -> orderEntityWriteService.updateUrgency(ORDER_ID, null, null, "  "))
                 .as("⚠️ 全空白串不是「清空」：它更像误输入 ⇒ 拒绝（只有空串才是明确的清空）")
-                .isInstanceOf(BusinessException.class).hasMessageContaining("到货日格式不正确");
+                .isInstanceOf(BusinessException.class).hasMessageContaining("交付日期格式不正确");
         assertThatThrownBy(() -> orderEntityWriteService.updateUrgency(ORDER_ID, null, null, "2026-13-45"))
                 .as("不存在的日期同样拒绝").isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> orderEntityWriteService.updateUrgency(ORDER_ID, null, null, null))
@@ -201,13 +201,13 @@ class OrderUrgencyFieldsTest {
                 .as("🔴 必须是 Boolean：原生 boolean 的 Jackson 键会变成 `urgent`，且无法表达「未传」")
                 .isEqualTo(Boolean.class);
         assertThat(OrderCreateRequest.class.getDeclaredField("requiredDeliveryDate").getType())
-                .as("必须是 LocalDate（可空）—— 未传 ⇒ 不写列 ⇒ NULL = 未指定，不猜")
-                .isEqualTo(LocalDate.class);
+                .as("#10465：必须是 String —— 未传 ⇒ 服务端默认 +7 天；显式空串 ⇒ 未指定（两种都必须可表达）")
+                .isEqualTo(String.class);
 
         // 未设置时两字段为 null ⇒ MyBatis-Plus 默认 NOT_NULL 策略下**不进 INSERT** ⇒ 落列默认
         OrderCreateRequest request = new OrderCreateRequest();
         assertThat(request.getIsUrgent()).as("缺省不加急").isNull();
-        assertThat(request.getRequiredDeliveryDate()).as("缺省未指定到货日").isNull();
+        assertThat(request.getRequiredDeliveryDate()).as("#10465 缺省为 null（服务端再补 +7 天）").isNull();
     }
 
     // ─────────────────────────────────────────── 夹具

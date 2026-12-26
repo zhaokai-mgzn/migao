@@ -50,7 +50,7 @@ interface SearchPanelProps {
 const CONTROL_CLASS =
   'w-full h-9 px-3 rounded border border-neutral-300 bg-white text-sm text-neutral-900 ' +
   'focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 ' +
-  'placeholder:text-neutral-400'
+  'placeholder:text-neutral-600'
 
 /**
  * 列表页**通用筛选卡片**。
@@ -208,7 +208,7 @@ export default function SearchPanel({
         )}
         <span className="text-sm font-medium text-neutral-900 shrink-0">筛选</span>
         {!expanded && summary && (
-          <span data-testid="search-panel-summary" className="text-sm text-neutral-500 truncate min-w-0">
+          <span data-testid="search-panel-summary" className="text-sm text-neutral-600 truncate min-w-0">
             {summary}
           </span>
         )}

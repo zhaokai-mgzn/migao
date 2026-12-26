@@ -287,7 +287,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     // 🔴 2026-10-20（issue #7369）：新增「供应链」组（组内项总数不变 ⇒ 项数不变）。
     // 🔴 2026-10-22（#7375 段 3）：交易管理 +「价格本」⇒ 组内 20 项 ⇒ 全站 25 项
     // 🔴 2026-10-24（issue #7593）：「审批中心」撤出侧边栏（入口改顶栏）⇒ 28 → **27**
-    expect(hrefs).toHaveLength(27) // 27 项 = 最前席位 1（#8852 合并经营数据面两页）+ 组内 24（#7369：+供应商 / +采购单；#7375：+价格本；#7593：-审批中心）+ 尾席位 1 + 尾部独立项 1（见 menu-nav.test.ts）
+    expect(hrefs).toHaveLength(28) // 27 项 = 最前席位 1（#8852 合并经营数据面两页）+ 组内 24（#7369：+供应商 / +采购单；#7375：+价格本；#7593：-审批中心）+ 尾席位 1 + 尾部独立项 1（见 menu-nav.test.ts）
     expect(hrefs).not.toContain('/processing-orders')
   })
 
@@ -492,13 +492,17 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
     expect(findEmptyDataAssertions(document.body.textContent ?? '')).toEqual([])
   })
 
-  it('页面根 / 筛选入口 / 数据区保留一屏高度链（#10229）', async () => {
+  it('列表页自然滚动（issue #10561）：根容器不再锁一屏高度，表格只保留横向溢出', async () => {
     const { container } = render(<ProductionBoardPage />)
-    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    const root = container.firstChild as HTMLElement
+    expect(root).toHaveClass('space-y-4', 'p-6')
+    expect(root.className).not.toContain('min-h-0')
     expect(screen.getByTestId('search-panel-toggle')).toHaveAttribute('aria-expanded', 'false')
     await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
-    expect(container.querySelector('[data-testid="production-table-scroll"]')?.className).toContain('min-h-0')
-    expect(container.querySelector('thead th')?.className).toContain('sticky')
+    const scroller = container.querySelector('[data-testid="production-table-scroll"]') as HTMLElement
+    expect(scroller.className).toContain('overflow-x-auto')
+    expect(scroller.className).not.toContain('min-h-0')
+    expect(container.querySelector('thead th')?.className).not.toContain('sticky')
   })
 
   it('收起摘要只读已提交筛选（#10229）', async () => {
@@ -748,9 +752,6 @@ describe('作业看板页 /production 分页 + 懒加载（issue #4360）', () =
   // 等「当前页详情都发完」：最后一次调用的 orderId 是页内第 N 条（默认 20）
   const waitPageLoaded = (last: number) =>
     waitFor(() => expect(mockGetOrderOperations).toHaveBeenCalledWith(`order-uuid-${last}`))
-  /** 页脚分页的「每页条数」下拉：用 aria-label 定位（查询区也有一个 combobox，裸 getByRole 会命中两个） */
-  const pageSizeSelect = () => screen.getByRole('combobox', { name: '每页条数' })
-
   beforeEach(() => {
     mockList.mockReset().mockResolvedValue(ok(MANY_ORDERS))
     mockGetOrderOperations.mockReset().mockImplementation((orderId: string) =>
@@ -814,17 +815,13 @@ describe('作业看板页 /production 分页 + 懒加载（issue #4360）', () =
     expect(mockGetPiecework.mock.calls.length).toBe(before + PAGE_SIZE)
   })
 
-  it('页大小可见可切：20 → 50 只为新页补发详情', async () => {
-    const user = userEvent.setup()
+  it('每页固定 20 条，不再提供每页条数切换（issue #10561）', async () => {
     render(<ProductionBoardPage />)
     await waitPageLoaded(PAGE_SIZE)
-
-    await user.selectOptions(pageSizeSelect(), '50')
-
-    await waitPageLoaded(50)
-    expect(detailCalls()).toBe(50)
-    expect(rowCount()).toBe(50)
-    expect(pageSizeSelect()).toHaveValue('50')
+    expect(screen.queryByRole('combobox', { name: '每页条数' })).toBeNull()
+    expect(rowCount()).toBe(PAGE_SIZE)
+    // 超出 20 条仍可翻页查看
+    expect(screen.getByRole('button', { name: '2' })).toBeInTheDocument()
   })
 
   // ── issue #4372：失败行的缓存语义（把"真实"行为钉住，防被"照注释修正"成死循环）──

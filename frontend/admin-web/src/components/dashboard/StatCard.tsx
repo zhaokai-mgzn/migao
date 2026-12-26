@@ -21,7 +21,7 @@ export default function StatCard({ title, value, change, description, icon, icon
     <div className="bg-white rounded-xl p-5 border border-neutral-100 shadow-sm hover:shadow-md transition-shadow">
       <div className="flex items-start justify-between">
         <div className="flex-1 min-w-0">
-          <p className="text-sm text-neutral-500 mb-1">{title}</p>
+          <p className="text-sm text-neutral-600 mb-1">{title}</p>
           <h3 className="text-2xl font-bold text-neutral-900 tabular-nums tracking-tight">{value}</h3>
 
           {change && (
@@ -43,7 +43,7 @@ export default function StatCard({ title, value, change, description, icon, icon
           )}
 
           {description && (
-            <p className="text-xs text-neutral-400 mt-1">{description}</p>
+            <p className="text-xs text-neutral-600 mt-1">{description}</p>
           )}
         </div>
 

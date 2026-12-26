@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
  *       每行的 {@code tenantId} = 入参租户、{@code categoryId} = 本次种下的那个分类、
  *       {@code craftHint} / {@code description} 逐条照目录、{@code status=active}；
  *       红证：把播循环摘掉（或改成只种一条）⇒ 本判据红（捕获不到那些行）。</li>
- *   <li><b>判据 2（目录口径）</b>：目录 = 15 项存活项 —— 含用户点名的 <code>韩褶 / 打孔 / 定型</code>、
+ *   <li><b>判据 2（目录口径）</b>：目录 = 16 项存活项 —— 含用户点名的 <code>韩褶 / 打孔 / 定型</code>、
  *       含 5 条带工艺声明的项；<b>不含</b> <code>接高</code>（V123 已把它撤出目录 —— 种下 = 复活一个
  *       商家不该勾到的项）。红证：往目录里加回 <code>接高</code> ⇒ 本判据红。</li>
  *   <li><b>判据 3（幂等）</b>：该租户已有加工项 ⇒ 返回 0、<b>零写操作</b>（分类也不种）；
@@ -116,12 +116,14 @@ class ProcessingItemSeedServiceTest {
                     .as("每行的 categoryId 必须指向本次种下的那个分类（外键 REFERENCES processing_categories(id)）")
                     .isEqualTo("pc-seeded-fee");
             assertThat(row.getStatus()).isEqualTo("active");
-            assertThat(row.getUnit()).as("加工数量单位默认米（issue #4882 口径）").isEqualTo("米");
+            assertThat(row.getUnit())
+                    .as("加工数量单位：接高布带=片，其余默认米（issue #4882 口径）")
+                    .isEqualTo("接高布带".equals(row.getName()) ? "片" : "米");
         });
     }
 
     @Test
-    @DisplayName("判据 2：目录 = 15 项存活项（含韩褶/打孔/定型，不含已撤出的接高）")
+    @DisplayName("判据 2：目录 = 16 项存活项（含韩褶/打孔/定型、不含已撤出的接高）")
     void catalogIsTheLiveIndustryCatalog() {
         List<String> names = namesOfCatalog();
 
@@ -132,8 +134,8 @@ class ProcessingItemSeedServiceTest {
                 .as("「接高」已在 V123 撤出加工项目录（软删 + 停用）⇒ 种下它就等于复活一个商家不该勾到的项")
                 .doesNotContain("接高");
         assertThat(names)
-                .as("存活目录 = 建库脚本那 16 项 − V123 撤出的 1 项")
-                .hasSize(15);
+                .as("存活目录 = 建库脚本那 16 项 − V123 撤出的 1 项 + V261 新增的接高布带")
+                .hasSize(16);
         assertThat(ProcessingItemSeedService.CATALOG)
                 .filteredOn(item -> item.craftHint() != null)
                 .extracting(ProcessingItemSeedService.CatalogItem::name)

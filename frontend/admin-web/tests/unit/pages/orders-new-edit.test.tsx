@@ -1,4 +1,4 @@
-// case_ids: OR-080, OR-082
+// case_ids: OR-080, OR-082, OR-089
 /**
  * 修改订单复用创建订单界面（issue #10387）—— 页面级判据：
  * 同样是 `orders/new/page.tsx`，传 `initialOrder` 即进入编辑模式：
@@ -34,6 +34,7 @@ const mockGetCraftCalcConfig = vi.fn()
 const mockPoDetail = vi.fn()
 const mockStopProduction = vi.fn()
 const mockGetOrderOperations = vi.fn()
+const mockCraftCalcPreview = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   orderApi: {
@@ -49,7 +50,7 @@ vi.mock('@/lib/api', () => ({
   },
   processingItemApi: { getProcessingItems: (...a: unknown[]) => mockGetProcessingItems(...a) },
   customerApi: { getCustomers: () => Promise.resolve({ data: { data: { items: [], total: 0 } } }) },
-  craftCalcApi: { preview: () => Promise.resolve({ data: { data: null } }) },
+  craftCalcApi: { preview: (...a: unknown[]) => mockCraftCalcPreview(...a) },
   autoFeaturesApi: { preview: (...a: unknown[]) => mockAutoFeaturesPreview(...a) },
   doorWidthPlanApi: { preview: () => Promise.resolve({ data: { data: null } }) },
   feePreviewApi: { preview: (...a: unknown[]) => mockFeePreview(...a) },
@@ -142,6 +143,7 @@ describe('修改订单复用创建订单界面（issue #10387）', () => {
     })
     mockUpdateOrderContent.mockResolvedValue({ data: { data: { id: 'order-1' } } })
     mockPoDetail.mockResolvedValue({ data: { data: null } })
+    mockCraftCalcPreview.mockResolvedValue({ data: { data: null } })
   })
 
   it('进入编辑模式：标题为「修改订单」、字段回填、保存走 updateOrderContent 且明细不带 subtotal', async () => {
@@ -187,6 +189,7 @@ describe('修改订单复用创建订单界面（issue #10387）', () => {
     })
     // 金额由服务端重算：改单请求里的明细不带 subtotal
     expect(payload.items[0]).not.toHaveProperty('subtotal')
+    expect(payload.items[0].id).toBe('item-1')
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/orders/order-1'))
   })
 
@@ -276,5 +279,115 @@ describe('修改订单复用创建订单界面（issue #10387）', () => {
     fireEvent.click(screen.getByTestId('order-edit-stop-op-op-cut'))
     fireEvent.click(screen.getByTestId('order-edit-stop-production'))
     await waitFor(() => expect(mockStopProduction).toHaveBeenCalledWith('order-1', ['op-cut']))
+  })
+
+  it('改单回填接高布带手改 0.6：calc 未到达时不得清掉覆盖值（issue #10518）', async () => {
+    const JOIN_ORDER = {
+      ...INITIAL_ORDER,
+      items: [
+        {
+          id: 'item-join',
+          productId: 'p1',
+          productName: '遮光布',
+          quantity: 4.6,
+          unitPrice: 50,
+          width: 1.5,
+          height: 2.8,
+          sellingMethod: 'bulk_cut',
+          processingInfo: {
+            saleForm: '成品帘',
+            colorId: 'c1',
+            colorName: '米白',
+            skuId: 'sku-28',
+            doorWidth: '2.8',
+            curtainType: '布帘',
+            componentRole: '主布',
+            processingItems: [
+              { id: 'pi-han', name: '韩褶', quantity: 4, unit: '米' },
+              { id: 'pi-join', name: '接高布带', quantity: 2, unit: '片' },
+            ],
+            specialOptions: [],
+            craft: '韩褶',
+            cuttingMode: '定高买宽',
+            openCount: 2,
+            style: '单色',
+            formula: 'pleat',
+            craftTier: 'standard',
+            processingMeters: 4,
+            fabric_meters: 4.6,
+            joinBand: {
+              pieces: 2,
+              strips: 1,
+              doorWidth: 2.8,
+              baseMeters: 4,
+              extraMeters: 0.6,
+              baseOverridden: true,
+              autoExtraMeters: 0.3,
+              extraOverridden: true,
+            },
+          },
+        },
+      ],
+    }
+    mockGetProduct.mockResolvedValue({
+      data: {
+        data: {
+          id: 'p1',
+          name: '遮光布',
+          price: 50,
+          skus: [
+            {
+              id: 'sku-28',
+              productId: 'p1',
+              colorId: 'c1',
+              colorName: '米白',
+              doorWidth: '2.8',
+              price: 50,
+              stock: 10,
+              skuCode: 'A-28',
+            },
+          ],
+        },
+      },
+    })
+    mockGetProcessingItems.mockResolvedValue({
+      data: {
+        data: {
+          items: [
+            { id: 'pi-han', name: '韩褶', categoryId: 'pc1', categoryName: '工艺', unit: '米', status: 'active', craftHint: '韩褶' },
+            { id: 'pi-join', name: '接高布带', categoryId: 'pc1', categoryName: '加工费', unit: '片', status: 'active', craftHint: null },
+          ],
+        },
+      },
+    })
+    mockCraftCalcPreview.mockResolvedValue({
+      data: {
+        data: {
+          fabric_meters: 3.6,
+          plan: {
+            cutting_mode: '定高买宽',
+            door_width: 2.8,
+            panels: null,
+            splice_times: 0,
+            splice_option: null,
+            join_height_m: null,
+            join_width_m: null,
+            join_band_strips: 1,
+            join_band_pieces: 2,
+            join_band_extra_m: 0.3,
+            join_band_base_m: 3.3,
+            meters: 3.6,
+            auto: true,
+            reason: '',
+          },
+        },
+      },
+    })
+
+    render(<NewOrderPage initialOrder={JOIN_ORDER as any} />)
+    await screen.findByText('修改订单')
+    await waitFor(() => expect(mockCraftCalcPreview).toHaveBeenCalled())
+    const joinInput = await screen.findByTestId('extra-material-input-joinBand')
+    await waitFor(() => expect(joinInput.querySelector('input')).toHaveValue('0.6'))
   })
 })

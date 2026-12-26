@@ -4,7 +4,7 @@
  *
  * ## 治的形态：302 换了落地面，而落地面上**没有任何人读那个 `t`**
  *
- * 纸上的码 = `https://app.migaozn.com/s/<短码>`（加工单级是 `/o/<短码>`），服务端
+ * 纸上的码 = `https://app.migaozn.com/s/<短码>`（整单码是 `/s/b/<短码>`；旧 `/o/` 已移除），服务端
  * `WorkerShortLinkController` / `ProcessingOrderShortLinkController` 302 到
  * `/b/?t=<token>&tenant_id=…&tenant_code=…`。改前 `/b/` 上**没有任何人读 `t`**
  * ⇒ 工人扫开自家纸上的码只会停在商家首页，**而且没有任何东西会变红**

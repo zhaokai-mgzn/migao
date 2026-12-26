@@ -45,7 +45,7 @@ public class ProcessingOrderGenerateRequest {
         /** 订单明细行 id（= 加工单快照行的 `itemId`） */
         private String itemId;
 
-        /** 指定批次号 PC-yyyyMMdd-NNNN（服务端校验：同租户 / 同商品同 SKU / 余量足够） */
+        /** 指定批次号 PC-yyMMdd-NNN（服务端校验：同租户 / 同商品同 SKU / 余量足够） */
         private String batchNo;
     }
 }

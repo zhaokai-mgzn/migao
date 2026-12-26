@@ -155,6 +155,13 @@ public class CustomerProfile {
     /** 默认收货详细地址（单字段文本，与 orders.customer_address 同口径） */
     private String defaultReceiverAddress;
 
+    // --- 默认收款方式（#10465，V261；下单选客户自动带出）---
+    /** 默认收款方式：复用财务支付方式词表（wechat/alipay/bank_transfer/cash/other）；NULL = 未指定 */
+    private String defaultPaymentMethod;
+
+    /** 默认收款方式备注（银行转账时哪家银行 / 其他时自定义说明；≤64 字） */
+    private String defaultPaymentMethodRemark;
+
     // --- 生命周期 ---
     /** new / growing / mature / declining / churned */
     private String lifecycleStage;

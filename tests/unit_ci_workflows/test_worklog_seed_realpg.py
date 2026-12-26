@@ -1,4 +1,4 @@
-# case_ids: PG-057
+# case_ids: PG-057, PG-018, PG-066
 """加工单过程明细三段夹具（`production_work_logs`）的**真库**判据（issue #4945 处 2 / 承 #4927）。
 
 ## 病灶（issue #4945 表格第 2 行）
@@ -38,6 +38,7 @@
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import socket
@@ -327,3 +328,237 @@ def test_readings_go_red_when_a_seeded_value_is_wrong(seeded_pg):
     assert mutated != declared, "改坏一笔合格数量后读数仍与用例声明相等 ⇒ 对账判据不会红（空断言）"
     # 回滚后逐值复原（否则后续判据/复跑会拿到被污染的库）
     assert seeded_pg.readings() == before, "回滚没把库复原 —— 注入式红证必须零残留"
+
+
+# ── 判据 5（issue #10019）：tenant=1 的生产主数据在真库落地（fixture 自带终态）──
+# 迁移的开租生产种子只覆盖早于它的租户；测试栈 tenant=1 在迁移之后才建出 ⇒
+# Phase 8 必须自带工序 / 工艺 / 路线 / 规则，否则 resolveRoute T3 fail-closed（加工单一律 422）。
+# 计数口径 = 当前运行面真值源（definitions / conditions / template relations），不是 legacy 行数。
+
+_PRODUCTION_COUNTS_SQL = """
+SELECT
+  (SELECT count(*) FROM production_operation_definitions
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_operation_positions
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_route_templates
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_operation_conditions
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_crafts
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_special_options
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_route_template_operations WHERE tenant_id = 1);
+"""
+
+#: 设施表的逐行指纹（幂等：同一份 seed 再跑一遍，这些表必须逐值不变）
+_PRODUCTION_SNAPSHOT_SQL = """
+WITH snap AS (
+  SELECT 'ops' AS t, count(*) AS c,
+         md5(string_agg(row_to_json(x)::text, ',' ORDER BY x.id)) AS h
+    FROM production_operations x WHERE x.tenant_id = 1
+  UNION ALL
+  SELECT 'positions', count(*), md5(string_agg(row_to_json(x)::text, ',' ORDER BY x.id))
+    FROM production_operation_positions x WHERE x.tenant_id = 1
+  UNION ALL
+  SELECT 'templates', count(*), md5(string_agg(row_to_json(x)::text, ',' ORDER BY x.id))
+    FROM production_route_templates x WHERE x.tenant_id = 1
+  UNION ALL
+  SELECT 'rules', count(*), md5(string_agg(row_to_json(x)::text, ',' ORDER BY x.id))
+    FROM production_route_rules x WHERE x.tenant_id = 1
+  UNION ALL
+  SELECT 'definitions', count(*), md5(string_agg(row_to_json(x)::text, ',' ORDER BY x.id))
+    FROM production_operation_definitions x WHERE x.tenant_id = 1
+  UNION ALL
+  SELECT 'definition_versions', count(*), md5(string_agg(row_to_json(x)::text, ',' ORDER BY x.id))
+    FROM production_operation_definition_versions x WHERE x.tenant_id = 1
+  UNION ALL
+  SELECT 'conditions', count(*), md5(string_agg(row_to_json(x)::text, ',' ORDER BY x.id))
+    FROM production_operation_conditions x WHERE x.tenant_id = 1
+  UNION ALL
+  SELECT 'special_options', count(*), md5(string_agg(row_to_json(x)::text, ',' ORDER BY x.id))
+    FROM production_special_options x WHERE x.tenant_id = 1
+  UNION ALL
+  SELECT 'crafts', count(*), md5(string_agg(row_to_json(x)::text, ',' ORDER BY x.id))
+    FROM production_crafts x WHERE x.tenant_id = 1
+  UNION ALL
+  SELECT 'template_operations', count(*),
+         md5(string_agg(row_to_json(x)::text, ',' ORDER BY x.route_id, x.operation_id))
+    FROM production_route_template_operations x WHERE x.tenant_id = 1
+  UNION ALL
+  SELECT 'template_positions', count(*),
+         md5(string_agg(row_to_json(x)::text, ',' ORDER BY x.route_id, x.position))
+    FROM production_route_template_positions x WHERE x.tenant_id = 1
+)
+SELECT string_agg(t || ':' || c || ':' || h, '|' ORDER BY t) FROM snap;
+"""
+
+#: 「活跃路线条件规则缺运行面条件」计数（应为 0）
+_MISSING_CONDITIONS_SQL = """
+SELECT count(*)
+  FROM production_route_rules r
+ WHERE r.tenant_id = 1 AND r.deleted = 0 AND r.action IN ('insert', 'remove')
+   AND NOT EXISTS (
+       SELECT 1 FROM production_operation_conditions c
+        WHERE c.id = r.id AND c.deleted = 0 AND c.status = 'active'
+   );
+"""
+
+
+def test_eval_seed_production_master_lands_on_real_postgres(seeded_pg):
+    """路线 / 条件 / 工艺 / 工序定义在真库全部非空且口径一致（issue #10019 验收判据）。"""
+    counts = seeded_pg.scalar(_PRODUCTION_COUNTS_SQL)
+    assert counts == "30|31|2|27|4|19|10", (
+        "生产主数据计数与声明不符（定义|价目存活行|路线模板|运行面条件|工艺|特殊选项|路线节点）："
+        f"{counts} —— 期望 30|31|2|27|4|19|10")
+
+    default_mainline = json.loads(seeded_pg.scalar(
+        "SELECT mainline::text FROM production_route_templates "
+        "WHERE tenant_id = 1 AND deleted = 0 AND is_default"))
+    assert default_mainline == [
+        "精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"], (
+        f"窗帘默认路线主线漂移：{default_mainline}")
+    assert json.loads(seeded_pg.scalar(
+        "SELECT mainline::text FROM production_route_templates "
+        "WHERE tenant_id = 1 AND deleted = 0 AND name = '布料工序路线'")) == ["裁剪"], (
+        "面料路线必须只有「裁剪」一道（issue #10390 终态）")
+
+    crafts = seeded_pg.run(
+        "SELECT name || '=' || is_default FROM production_crafts "
+        "WHERE tenant_id = 1 AND deleted = 0 ORDER BY name").split()
+    assert sorted(crafts) == sorted(["穿杆=false", "打孔=false", "韩褶=true", "平幔=false"]), (
+        f"工艺词表 / 默认工艺不符：{crafts}")
+
+    condition_kinds = dict(
+        item.split("=") for item in seeded_pg.run(
+            "SELECT COALESCE(trigger_kind, 'position') || '=' || count(*) "
+            "FROM production_operation_conditions "
+            "WHERE tenant_id = 1 AND deleted = 0 AND status = 'active' "
+            "GROUP BY COALESCE(trigger_kind, 'position')").split())
+    assert condition_kinds == {"craft": "7", "processing_item": "4", "special_option": "16"}, (
+        f"运行面条件按触发类型分布不符：{condition_kinds}")
+
+    assert seeded_pg.scalar(_MISSING_CONDITIONS_SQL) == "0", "有活跃规则缺运行面条件"
+    assert seeded_pg.scalar("""
+        SELECT count(*) FROM production_operation_conditions c
+         WHERE c.tenant_id = 1 AND c.deleted = 0 AND c.status = 'active'
+           AND (
+                (c.trigger_kind = 'craft' AND c.craft_id IS NULL)
+             OR (c.trigger_kind = 'processing_item' AND c.processing_item_id IS NULL)
+             OR (c.trigger_kind = 'special_option' AND c.special_option_id IS NULL)
+             OR (c.trigger_kind = 'sales_form' AND c.sales_form IS NULL)
+             OR (c.trigger_kind IS NULL AND c.position IS NULL)
+           )""") == "0", "条件行的触发维外键缺失（引用已断 = 规则静默不命中）"
+
+    assert seeded_pg.scalar(
+        "SELECT count(*) FILTER (WHERE customer_unit_price IS NOT NULL) || '/' || count(*) "
+        "FROM production_special_options WHERE tenant_id = 1 AND deleted = 0") == "16/19", (
+        "特殊选项对客价：应为 16 项有价 + 3 项内置无价（未定价 ≠ 0 元）")
+    assert seeded_pg.scalar(
+        "SELECT unit FROM production_operation_definitions "
+        "WHERE tenant_id = 1 AND name = '出库' AND deleted = 0") == "卷", (
+        "出库定义的单位必须是「卷」（V259 / issue #10402）")
+    assert seeded_pg.scalar(
+        "SELECT count(*) FROM processing_items "
+        "WHERE tenant_id = 1 AND deleted = 0 AND status = 'active'") == "16", (
+        "加工项目录应为 16 项存活（ERP 目录 16 项 − V123 撤出的「接高」+ V261 新增的「接高布带」）")
+
+
+def test_eval_seed_production_master_is_idempotent(seeded_pg):
+    """同一份 seed 再跑一遍：生产主数据**逐行指纹不变**（幂等，不是「不报错就算」）。"""
+    before = seeded_pg.scalar(_PRODUCTION_SNAPSHOT_SQL)
+    proc = seeded_pg.run_file(MIBAO_SEED)
+    assert proc.returncode == 0, (
+        f"重跑评测种子非零退出（ON_ERROR_STOP=1）：\n{proc.stdout}\n{proc.stderr}")
+    assert seeded_pg.scalar(_PRODUCTION_SNAPSHOT_SQL) == before, (
+        "重跑评测种子后生产主数据指纹变化 —— seed 不幂等（重复注入会产生第二份配置）")
+
+
+def test_production_master_invariant_goes_red_when_a_condition_is_missing(seeded_pg):
+    """红证：删掉一条运行面条件 ⇒ 同一个「缺条件」读数立刻从 0 变 1（回滚零残留）。"""
+    assert seeded_pg.scalar(_MISSING_CONDITIONS_SQL) == "0"
+    mutated = seeded_pg.run(f"""
+        BEGIN;
+        DELETE FROM production_operation_conditions WHERE id = 'rr-v70-03';
+        {_MISSING_CONDITIONS_SQL}
+        ROLLBACK;
+    """).strip()
+    assert mutated == "1", f"删掉条件后读数仍为 {mutated!r} ⇒ 该判据不会红（空断言）"
+    assert seeded_pg.scalar(_MISSING_CONDITIONS_SQL) == "0", "回滚没把条件恢复（注入有残留）"
+
+
+# ── 判据 6（issue #10019 的**病灶形状**）：tenant 在迁移之后才出现 ⇒ Phase 8 必须能补出生产主数据 ──
+# 真实测试环境：tenant=1 经 onboarding 建出，没有 V54/V71/V186 的生产种子、加工项目录 15 项里
+# **没有「接高」留痕行**（onboarding 只种存活目录）。本判据在回滚事务里复刻这个形状：
+# 清空 tenant=1 生产主数据 + 删「接高」行 → 只跑 Phase 8 → 路线/条件/定义必须补齐（回滚零残留）。
+
+_PHASE8_START = "-- Phase 8（issue #10019）"
+_PHASE8_END = "-- 遗留 TODO（#3496 / #3519 剩余失败）"
+
+_WIPE_TENANT1_PRODUCTION_SQL = """
+DELETE FROM production_operation_conditions WHERE tenant_id = 1;
+DELETE FROM production_route_template_operations WHERE tenant_id = 1;
+DELETE FROM production_route_template_positions WHERE tenant_id = 1;
+UPDATE processing_items SET craft_id = NULL WHERE tenant_id = 1;
+DELETE FROM production_operation_definition_versions WHERE tenant_id = 1;
+DELETE FROM production_routing_versions WHERE tenant_id = 1;
+DELETE FROM production_operation_definitions WHERE tenant_id = 1;
+DELETE FROM production_route_rules WHERE tenant_id = 1;
+DELETE FROM production_route_templates WHERE tenant_id = 1;
+DELETE FROM production_crafts WHERE tenant_id = 1;
+DELETE FROM production_special_options WHERE tenant_id = 1;
+DELETE FROM production_operation_position_price_versions WHERE tenant_id = 1;
+DELETE FROM production_operation_price_versions WHERE tenant_id = 1;
+DELETE FROM production_operation_positions WHERE tenant_id = 1;
+DELETE FROM production_operations WHERE tenant_id = 1;
+DELETE FROM processing_items WHERE tenant_id = 1 AND name = '接高';
+"""
+
+_LATE_TENANT_COUNTS_SQL = """
+SELECT
+  (SELECT count(*) FROM production_operation_definitions
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_operation_positions
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_route_templates
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_operation_conditions
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_crafts
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_special_options
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_route_template_operations WHERE tenant_id = 1) || '|' ||
+  (SELECT count(*) FROM processing_items
+    WHERE tenant_id = 1 AND deleted = 0 AND status = 'active') || '|' ||
+  (SELECT count(*) FROM production_route_rules
+    WHERE tenant_id = 1 AND deleted = 0 AND action IN ('insert', 'remove'));
+"""
+
+
+def _phase8_sql() -> str:
+    text = MIBAO_SEED.read_text(encoding="utf-8")
+    assert text.count(_PHASE8_START) == 1, f"夹具里 '{_PHASE8_START}' 声明数 ≠ 1"
+    assert text.count(_PHASE8_END) == 1, f"夹具里 '{_PHASE8_END}' 声明数 ≠ 1"
+    start = text.index(_PHASE8_START)
+    end = text.index(_PHASE8_END)
+    assert start < end, "Phase 8 段在「遗留 TODO」之后（顺序错 ⇒ 抽出来的片段为空）"
+    return text[start:end]
+
+
+def test_phase8_fills_a_late_created_tenant_shape(seeded_pg):
+    """迁移之后才建出的 tenant：清空生产主数据 + 无「接高」行 → Phase 8 补齐（26 条条件 = 接高规则停用）。"""
+    mutated = seeded_pg.run(f"""
+        BEGIN;
+        {_WIPE_TENANT1_PRODUCTION_SQL}
+        {_phase8_sql()}
+        {_LATE_TENANT_COUNTS_SQL}
+        ROLLBACK;
+    """).strip()
+    assert mutated == "30|31|2|26|4|19|10|16|26", (
+        "「晚建租户」形状下 Phase 8 的落地读数不符（定义|价目|模板|条件|工艺|选项|路线节点|存活加工项|活跃规则）："
+        f"{mutated} —— 期望 30|31|2|26|4|19|10|16|26")
+    # 回滚后原有夹具状态逐值复原
+    assert seeded_pg.scalar(_PRODUCTION_COUNTS_SQL) == "30|31|2|27|4|19|10", (
+        "回滚没把生产主数据复原（注入有残留）")

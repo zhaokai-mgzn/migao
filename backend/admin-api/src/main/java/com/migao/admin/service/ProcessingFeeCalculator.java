@@ -114,6 +114,9 @@ public class ProcessingFeeCalculator {
      */
     static final String MANUAL_ROWS_KEY = "processingFeeManualRows";
 
+    /** 前端已自动带出绑带加工费行的选项名清单（issue #10507）；服务端跳过这些选项的按套对客价。 */
+    static final String AUTO_FEE_OPTION_KEYS_KEY = "autoFeeOptionKeys";
+
     /** 加工费米数的键族（唯一生产者 = 算料侧 {@code curtain_calc}；键名与加工单白名单逐字一致）。 */
     private static final List<String> METER_KEYS = List.of("processingMeters", "fabric_meters");
 
@@ -827,7 +830,13 @@ public class ProcessingFeeCalculator {
                                               Set<String> charged, String windowKey) {
         List<String> names = specialOptionNames(processingInfo);
         List<SpecialOption> options = new ArrayList<>();
+        Set<String> autoFeeNames = autoFeeOptionKeys(processingInfo);
         for (String name : names) {
+            // issue #10507：绑带风格选项已由前端自动带出「自定义加工费行」，这里不再按套收对客价，
+            // 否则「自定义行 + 特殊选项对客价」双算。旧前端无标记 ⇒ 保留原对客价口径。
+            if (autoFeeNames.contains(name)) {
+                continue;
+            }
             // ⚠️ **改按元/米计**的拼次选项（#4855，用户 2026-09-21 裁定「订单侧撤掉元/套」）：
             // 仍**照列**（金额 0、`billing=per_meter`、`priced=true`）—— 商家勾的选择**不静默吞掉**；
             // 但它**不走按套那半**（走了就是同一件事收两笔 = 双算），改由 `mixedColor`（元/米 × 面料米数）计。
@@ -870,6 +879,25 @@ public class ProcessingFeeCalculator {
         return String.format("特殊选项 %s **未定价**（对客元/套为空）⇒ 这几项按 0 计、"
                         + "**不套任何默认价**。请去「企业基础设置 → 加工费组合」为它们定价",
                 unpriced);
+    }
+
+    /** 自动加工费已覆盖的选项名（{@code processingInfo.autoFeeOptionKeys: string[]}；缺失 = 旧口径）。 */
+    static Set<String> autoFeeOptionKeys(Object processingInfo) {
+        Map<String, Object> info = asMap(processingInfo);
+        if (info == null) {
+            return Set.of();
+        }
+        Object raw = info.get(AUTO_FEE_OPTION_KEYS_KEY);
+        if (!(raw instanceof List<?> list)) {
+            return Set.of();
+        }
+        Set<String> names = new HashSet<>();
+        for (Object element : list) {
+            if (element != null && !String.valueOf(element).isBlank()) {
+                names.add(String.valueOf(element));
+            }
+        }
+        return names;
     }
 
     /** 选中的特殊选项名（{@code processing_info.specialOptions: string[]}；缺失 / 非数组 = 没选）。 */

@@ -1,5 +1,297 @@
 # 变更日志
 
+### 去掉全站「右滑退出当前页面」（2026-12-26，issue #10577）
+
+- admin-web 全站根滚动容器（`html` / `body`）设置 `overscroll-behavior-x: none`：不再把横向 overscroll 当作浏览器历史导航；Mac 触控板两指右滑、触摸设备横滑都不会退出当前页面。
+- 只收横向 overscroll，不改 `overflow` / `touch-action`；列表卡片与容器自身的横向滚动照常。
+- 判据：`frontend/admin-web/tests/unit/no-swipe-back-guard.test.ts`；用例 UI-191。
+
+### 操作日志归入组织管理 + 列表页统一 20 条分页/自然滚动/表头/行点击（2026-12-26，issue #10561）
+
+- 菜单：操作日志从「企业基础设置」页内入口摘出，作为「组织管理」下的二级菜单（权限码 `system:manage`，仅管理员可见）；路径仍为 `/settings/audit-logs`（旧深链不失效），侧边栏三源（前端 / MenuController / AuthService）与面包屑同批更新。
+- 操作日志：列表固定为「时间 / 操作人 / 动作 / 结果 / 操作详情 / IP」六列；操作详情改为业务化中文句子（谁对哪个菜单下的哪个功能模块做了什么动作），不展示方法签名、机器枚举或 JSON；筛选器的资源类型改为业务化的「功能模块」下拉。
+- 所有列表页去掉「固定高度 + 内部上下滚动」，恢复页面自然滚动；当前页固定展示 20 条，超出翻页查看（统一 `LIST_PAGE_SIZE = 20`，移除每页条数切换器）。原一屏定高的布局名单只保留在线接待。
+- 所有列表页表头统一左对齐、`text-sm` / 600 字重 / `neutral-600` / `neutral-50` 底 / 不换行；行操作区统一左对齐并收口到共享 `RowActionLink` 原语。
+- 列表行点击增加滑动/拖拽守卫：仅真正的单击触发行跳转（销售订单、商品、客户、出库单、售后工单），横向滑动/拖拽不再误跳详情；订单仍只通过点击行或「查看详情」进入详情。
+- 判据：`frontend/admin-web/tests/unit/lib/audit-text.test.ts`、`tests/unit/pages/audit-logs-business-view.test.tsx`、`tests/unit/list-pages-unification-guard.test.ts`、`tests/unit/components/Table.test.tsx`、`tests/unit/components/OrderTable.test.tsx`、`tests/unit/row-action-link-single-source-guard.test.ts`；Python 菜单/RBAC 守卫同批更新（`test_menu_three_sources_are_isomorphic.py` 等）。
+
+### 订单详情与新建订单可用性修复（2026-12-26，issue #10563）
+
+- 订单详情：支付进度第 1 步未付款时显示「待付款」（仅 `paidAt` 存在 / 已过付款档才标「已付款」）；状态标签统一走列表同源（「待付款」不再写作「待买家付款」）；移除页内重复面包屑；「保存」「去生产明细」「去批量派单」降为次要按钮，一屏只保留下一步订单动作一个 primary。
+- 390 窄屏：费用明细行改为上下堆叠、金额列仅 `sm+` 单行；作业单状态时间线可换行、步骤胶囊不竖排。
+- 新建订单：未保存保护（`beforeunload` + 取消/返回确认）与按租户 / 编辑单隔离的 sessionStorage 草稿（重进可恢复、提交成功清除）；「选择客户」降为次要按钮；交付日期改用共享 `DateField`（固定 `YYYY-MM-DD` 展示、内部值 ISO、可清空）；加急 / 外发开关标签可点且点击区 ≥44px；空表单不再假报「共 1 个商品」/「合计 ¥0.00」。
+- 共享识别组件（建品 / 建单两页共用）：选图后的「生成」按钮由 primary 降为 secondary（页面级唯一 primary 留给「提交并上架」/「提交订单」）；已选草稿摘要与补充说明输入框占位文字改用达 AA 的 `neutral-600`（不改 token）。
+- 浅底信息性文字对比度：订单详情 / 新建订单相关文件的中性 400/500、红 500、琥珀 600 文本色改为达 AA 4.5:1 的色阶（不改 token 值）。
+- 判据：`frontend/admin-web/tests/unit/order-usability-guard.test.ts`、`pages/orders-new-usability.test.tsx`、`components/DateField.test.tsx`、`OrderProgressSteps.test.tsx`、`OrderFeeBreakdown.test.tsx`、`OrderUrgencyPanel.test.tsx`、`ProcessingOrderBlock.test.tsx`、`pages/order-detail.test.tsx`；`orders-new-slice-characterization.golden.json` 已按预期行为变化重录。
+
+### 销售订单列表：含加工分类独立开关、叠加筛选显式可见、行内动作与收货人信息更易读（2026-12-26，issue #10565）
+
+- 状态 tab 只保留生命周期状态（全部 / 待付款 / 待发货 / 已发货 / 已完成 / 已关闭 / 退款/售后）；「含加工订单」改为独立胶囊开关（`aria-pressed`，可按下 / 移除）。看板深链 `?category=含加工订单&status=待发货` 仍兼容：状态落到 tab、含加工落到开关，请求参数仍是 `hasProcessing=true` + `status=confirmed,producing`。
+- 叠加筛选不再隐藏：筛选区新增「当前筛选」组合条 —— 生命周期状态是可移除 chip（`移除状态筛选`）、含加工是独立 chip、条数复用列表响应 `total`（未新增后端接口）、提供「清除筛选」；收起态摘要同时点名当前状态与「含加工订单」。
+- 行内动作：「作废订单」改用 danger 红字并在其前加分隔线；主行动与其余动作之间加分隔线；行内动作（含主行动）命中区提升到 ≥40px 高（`RowActionLink` 新增 opt-in `hitArea="comfortable"` 变体，其它列表页默认观感不变）。
+- 收货人信息拆成「姓名 / 电话 / 地址」三个带标签的独立行：姓名、电话不折断 token，地址自然换行；全部信息保留（缺值用「—」），行高不再被任意断行撑高。
+- 浅色面上的信息性小字（空态 / 加载态、未打印、货号、占位符、分页计数、确认弹窗说明等）由 neutral-400/500 提到 neutral-600；装饰图标与禁用态保留原色（不改设计 token 基线值）。行内动作的 danger tone 由 `text-red-500 hover:text-red-600` 提到 `text-red-600 hover:text-red-700`（白底 4.83:1 / 亚麻底 4.52:1），订单「作废订单」与加工项「删除」/ 商品「下架·删除」等既有消费点随同一变体一起加深。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-status-combination.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-list-row-actions-danger.test.tsx`、`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`（F20 组）、`frontend/admin-web/tests/unit/components/RowActionLink.test.tsx`（hitArea 变体）、`frontend/admin-web/tests/unit/orders-list-defect-guards.test.ts`（类级守卫）。用例 UI-001 / UI-073 / UI-130 / UI-142 / UI-165 / UI-175 / UI-186 / OR-001 / OR-078。
+
+### 经营看板：含加工占比带分母、数据新鲜度可见、状态叫法统一、信息文字对比度达标（2026-12-26，issue #10566）
+
+- 「今日经营」速览句的含加工占比改为显式带分母（如「待发货 42 单中 40 单含加工（95%）」），不再把待发货积压比例拼成无分母的「含加工订单占 95%」；含加工数 / 待发货数读到 null 或非有限值时不输出该片段。
+- 数据更新时间从 PageHeader 视觉隐藏的副标题挪到「刷新」按钮旁**可见**展示（同页仍只一处、完整格式）；未加载显示「加载中…」，本次全挂显示「—（本次未能取到数据）」，不把尝试时刻印成新鲜度。
+- 待处理卡标题「待支付订单」统一为「待付款订单」（与 `OrderStatusLabels` / 状态标签 / 列表 tab 同词）；计数与下钻 URL 不变。
+- 「含加工待发货」卡副标题由悬空的「其中」改为自解释的「待发货 8 单中 3 单含加工」（计数读不到时退回「待发货中含加工」）；计数与下钻 URL 不变。
+- 看板页面与 dashboard 组件的浅色底信息性文字由 `neutral-400/500`、`red-500`、`amber-600` 改为 `neutral-600`、`red-600`、`amber-700`；装饰性图标保留低对比度色阶，不改 token 基线值。
+- 判据：`frontend/admin-web/tests/unit/components/TodayOverviewBar.test.tsx`、`frontend/admin-web/tests/unit/components/DailyBusinessCard.test.tsx`、`frontend/admin-web/tests/unit/pages/dashboard.test.tsx`；类级元守卫 `frontend/admin-web/tests/unit/dashboard-contrast-guard.test.tsx`、`frontend/admin-web/tests/unit/dashboard-copy-guards.test.ts`。
+
+### 共享 UI 原语浅色面信息文字对比度达标（2026-12-26，issue #10570）
+
+- SearchPanel / FormPanel / EmptyState / Table / Loading / Pagination / FileUpload / DecimalInput / TreeCheckbox 的说明、hint、label、空态与加载态、收起态摘要及 placeholder 等浅色面信息性文字由 `neutral-400/500` 提到 `neutral-600`（白底 4.89:1 / 亚麻底 4.57:1）；DecimalInput 必填星号 `red-500` → `red-600`。
+- 装饰性图标、禁用态与深色底保留；未改设计 token 基线值。
+- 判据：`frontend/admin-web/tests/unit/shared-ui-contrast-guard.test.tsx`、`tests/unit/components/EmptyState.test.ts`、`tests/unit/components/Loading.test.ts`。
+
+### 壳层与共享原语补齐可访问性：订单子路由面包屑、表单关联、登录错误公告、帮助入口、弹窗/命令面板焦点（2026-12-26，issue #10564）
+
+- 订单面包屑（F6）：`/orders/new` → 新增订单、`/orders/[id]/edit` → 修改订单、`/orders/[id]` → 订单详情，前两级仍为「订单/商品 / 销售订单」；PageHeader 仍为 sr-only，不恢复可见页面标题。
+- 共享表单原语（F8）：`Input` / `Select` 用 `useId` 生成稳定 id，label 经 `htmlFor` 绑定控件，错误经 `aria-invalid` / `aria-describedby` 关联（调用方传入的 id / aria-describedby 保留并合并）；必填星号标为装饰（`aria-hidden`）；`Input` placeholder 改 `neutral-600`。
+- 登录页（F21）：服务端登录错误用 `role="alert"` 公告，验证码发送失败同样 `role="alert"` 并聚焦；字段错误关联 `aria-invalid` / `aria-describedby`；提交失败后焦点移到首个无效字段（服务端错误则移到错误横幅）。
+- 壳层帮助入口（F23）：右上角用户菜单与 ⌘K 命令面板各加「使用帮助」，打开既有「生意管家」助手（不新建帮助页/路由，不改 RBAC 菜单数据）。
+- 弹窗与命令面板（F26）：共用 `useFocusTrap`（打开初始焦点、Tab 焦点陷阱、关闭后焦点返回触发元素）；`Modal` 关闭按钮 `aria-label="关闭"`、X 图标 `aria-hidden`、遮罩改 button、有标题时 `aria-labelledby`；命令面板键位处理提到对话框层（焦点在结果项也生效）、遮罩改 button、输入框 combobox + 结果 listbox + `aria-activedescendant`、无结果 `role="status"`、输入框/结果项补 focus-visible 焦点环。
+- 对比度（F9 所属文件）：登录页、Header 面包屑 / 用户菜单、CommandPalette、Input placeholder 的浅色面信息性文字改用 ≥ `neutral-600`（实际底色上 ≥4.5:1；登录页渐变背景上的副标题/页脚与 neutral-100 上的 tab 文字用 `neutral-700`，red-50 底上的错误横幅用 `red-700`）；未改 `tailwind.config.ts` 的 token 基线值。
+- F24 核实（no-op）：侧边栏组标题（32px + 组图标 + chevron + 计数 + `aria-expanded`）与直达一级项（36px + 无 chevron + `aria-current`）本已有区分；菜单组名 / 顶级项数量是 RBAC 单源，未重命名、未减少；该轮未改菜单数据与 `Sidebar.tsx` 的菜单渲染。
+- 侧边栏「待接待」未读角标（F9 收尾）：白字红底由 `red-500`（3.76:1）改 `red-600`（4.83:1，AA），只改徽标底色（不涉及菜单数据 / 名称 / 区分）。
+- 判据：`frontend/admin-web/tests/unit/components/Header.test.tsx`、`Input.test.tsx`、`Select.test.tsx`、`Modal.test.tsx`、`CommandPalette.test.tsx`、`Sidebar.test.tsx`、`frontend/admin-web/tests/unit/pages/login.test.tsx`、`frontend/admin-web/tests/unit/light-surface-contrast-guard.test.tsx`（类级对比度守卫）、`frontend/admin-web/tests/unit/shell-a11y-contract-guard.test.ts`（类级 a11y 契约守卫）。
+
+### 销售单打印改回与其它单据相同的浏览器打印框（2026-12-26，issue #10567）
+
+- 点销售单「打印」直接触发浏览器打印对话框（与报价单 / 加工单 / 水洗唛一致），不再先在新标签页打开 PDF 预览；移除 PDF 通道（`printSalesPdf` / `lib/pdf-print.ts`）与两段式提示。
+- 销售单纸型选择保留：针式连续纸 241×140（默认）/ A4 随当前选择生成 `@page`；页级 `SalesDoc` 打印实例恢复挂载，按 `print-doc` / `data-print-target` 隔离，一次只出所选那一份。
+- 判据：`frontend/admin-web/tests/unit/components/SalesDoc.test.tsx`、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`、`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx`、`tests/unit_ci_workflows/test_sales_print_browser_channel.py`、`tests/unit_ci_workflows/test_sales_print_media_choice.py`、`tests/e2e/specs/orders/print-preview.spec.ts`。
+
+### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）
+
+- 打印设置 → 打印字段的标签由「加工单 / 面料单」拆为「加工单」「面料单」两个独立标签：各自勾选、各自保存、互不影响。
+- 纸面按作业单两型读取各自配置：成品帘加工单读 processing 配置，面料单（outbound）读 fabric 配置；默认字段集沿用现有两型共同的一套，未配置时仍走平衡默认。
+- 存量仅保存了 processing 配置的租户：加工单继续按该配置，面料单回落平衡默认。
+- 判据：`frontend/admin-web/tests/unit/lib/print-fields.test.ts`、`frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx`、`frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/controller/PrintFieldsControllerTest.java`。
+
+### 新增订单的三组表单控件同行对齐并去掉冗余小字（2026-12-26，issue #10550）
+
+- 「加急 / 交付日期」卡片：加急、外发加工、交付日期三控件在宽屏同一行且垂直居中；删除控件下方的三段说明小字（保留控件标签）。
+- 费用明细抽屉：移除与「收款方式」字段重复的「收款信息」小标题；收款方式下拉与备注输入框（银行转账 / 其他）改为宽屏并排、窄屏上下排。
+- 资金与落库口径不变：加急 / 外发缺省不勾、交付日期默认业务日 +7 天、清空发空串。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx`（三控件同栅格垂直居中、卡片内无 text-xs 小字、收款信息小标题不再渲染）· `frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx`（下拉与备注框同一行容器）· `orders-new-slice-characterization.golden.json` 已按预期变化重录。
+
+### 打印预览的联合打印只留一个主按钮（2026-12-26，issue #10557）
+
+- 联合打印面板打开时，「开始联合打印」挪到页脚「打印」的位置，同一个页脚里不再出现普通「打印」；非联合打印（未打开面板）才显示「打印」，进行中仍是「结束 / 打印这一张」。
+- 顶部联合打印面板只留标题/说明、已选读数、「全选」与「取消」，不再放主按钮。
+- 判据：`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx` 的 ⓪b / ③b / ③c / ③d；用例 OR-072。
+
+### 新增入库单等页面的 SKU 选择器按容器宽度自适应（2026-12-26，issue #10551）
+
+- 公共 `SkuPicker` 的「搜商品 / 勾 SKU」由视口断点改为容器查询：所在栏位够宽（≥560px）才并排两栏；窄栏（新增入库单右栏在 1280~1800px 视口下）改为上下堆叠，不再把商品名与库存文字挤成一字一行；1920 宽屏维持并排。
+- 堆叠时列表高度同步收紧，1440×700 默认态仍保持一屏（1280×720 存量 17px 溢出见 #10552）。
+- 判据：`frontend/admin-web/tests/unit/components/SkuPicker.test.tsx`（容器查询 class 守卫）、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（1280×720 / 1440×700 两块堆叠且每块 >300px、1920 并排每块 ≥250px）；用例 UI-161。
+
+### 打印字段「恢复推荐」回到未配置默认（2026-12-25，issue #10536）
+
+- 打印设置里点击「恢复推荐（平衡）」时，删除当前单据的自定义覆盖，而不是把默认字段显式保存成新的自定义配置；以后默认字段调整可继续跟随。其它单据的自定义配置不受影响。
+- 判据：`frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx`（恢复推荐不保存当前单据 key、保留其它单据配置）；测试环境实测待合并部署后补。
+
+### 所有水洗唛底部额外增加 1cm 空白（2026-12-25，issue #10534）
+
+- 按用户裁定（纸长同时 +10mm）：常规水洗唛 50×140mm → **50×150mm**（顶部 15mm 不变，底部净空 15→25mm）；专属唛（余料带回/绑带）50×110mm → **50×120mm**（顶部 8mm 不变，底部净空 8→18mm）。内容、字号、行数不变。
+- 系统打印 @page / 容器高度、直连画布 `dotGeometry`、打印预览纸框统一取新纸长；介质历史 id `label-50x140` / `label-50x110-option` 保留兼容既有打印任务。
+- 判据：`wash-label-metrics.test.ts`（新增底部 1cm 断言）、`wash-label.test.ts`、`render.test.ts`、`print-media.test.ts`、`TaskCardPrint.test.tsx`、`PrintDocPreview.test.tsx`；几何守卫与介质矩阵守卫复算通过。
+
+### 绑带默认种子收敛回布/纱族（2026-12-25，issue #10532）
+
+- 修正 #10531：默认的唯一「绑带」由既有 `布绑带` / `纱绑带` 族承载（UI 仍是一个「绑带」选项，落库键按帘种派生）；不再种悬空的 `绑带` 行。
+- 存量租户由 V272 启用布/纱族并配置自动费（10 元/套、按开数、0.2m/只、阈值 2.4m），默认隐藏 V269 的内置新式/老式；客户可自行启用或新增。
+- 新租户只种既有布/纱族；新式/老式不默认种入。路由按 `绑带-布` / `绑带-纱` 工序补齐布帘/纱帘，不再从 legacy 规则反推（修复新租户纱帘缺规则）。
+- 自动费行名称取目录组展示名（「绑带」），避免使用旧布/纱落库键；V271 产生的悬空行/规则由 V272 清理（只认确定性 id）。
+- 判据：`ProductionOptionCatalogServiceTest#ensureBuiltinCatalogSeedsDefaults` / `#ensureBuiltinCatalogSeedsBothTiebackPositions`；`tieback-auto-fee.test.ts`；`MigrationRunnerLiveChainRealDbTest`；用例 OR-087。
+
+### 默认种子只保留一个通用「绑带」（2026-12-25，issue #10530）
+
+- 按用户裁定：默认种子只种一个 `绑带` 选项（自动加工费 10 元/套、按开数、0.2m/只、阈值 2.4m）；`新式绑带` / `老式绑带` 不再默认种入，客户需要时在特殊选项面板自行启用/新增/修改。
+- 新租户 `ensureBuiltinCatalog` 只补 `绑带`；存量租户由 V271 补通用项、默认隐藏 V269 的内置新式/老式（行与历史规则保留）。
+- `TIEBACK_OPTION_NAMES` 仍识别通用/新式/老式，客户自定义风格仍能走自动费；V271 为通用项补布帘/纱帘 `绑带-布/绑带-纱` 路由规则。
+- 判据：`ProductionOptionCatalogServiceTest#ensureBuiltinCatalogSeedsDefaults` / `#ensureBuiltinCatalogKeepsExistingConfig`；`MigrationRunnerLiveChainRealDbTest`（V271 真 PG 迁移链）。
+
+### 自建卖布单的作业单落库保留 order_kind=outbound（2026-12-25，issue #10528）
+
+- 修复自定义 INSERT `ProcessingOrderMapper#insertIgnoreProcessingNoConflict` 的显式列清单漏掉 `order_kind`：卖布单生成时实体已判定 `outbound`，但落库走了 DB 默认值 `processing`，导致 `/s/b/` 批量裁剪读面按成品帘返回 0 条裁剪工序。
+- 判据：`ProcessingOrderMapperTest#insertIgnoreProcessingNoConflict_includesOrderKind`、`#allCustomProcessingOrderInsertsIncludeOrderKind`；关联 #10498。
+
+### 成品帘与专属件同套同部位可同时入成品仓（2026-12-25，issue #10525）
+
+- 修复测试库残留“不含 `piece_kind`”的旧唯一索引导致主件先入后专属件 409、专属件先入后主件 `finished_inbound_error` 的 P1：新增补偿迁移 V270，按谓词清理 `finished_goods_stock` 上含 `order_item_id` 且不含 `piece_kind` 的唯一索引（保留 legacy `set_id IS NULL` 索引），并确保 V260 的 part/option 两条部分唯一索引为终态。
+- 判据：`V270__repair_finished_goods_piece_unique_indexes.sql`、`tests/unit_ci_workflows/test_finished_goods_piece_index_repair.py`；用例 OR-090。
+
+### 接高布带改单回填 / 多门幅自动选择 / 主布归零恢复（2026-12-25，issue #10518 / #10519 / #10520）
+
+- 改单回填显式「定高买宽」时，接高布带加工项仍然生效：人工覆盖分支不再丢掉 `join_band_requested`，2.8/3.2 等门幅可回填出正确额外用料。
+- 勾选接高布带时，门幅规则不再把默认档当成人工覆盖，规则切到满足 `净窗高 − 门幅 ≤ 6cm` 的最小门幅；手选 2.8 保持 2.8、不会静默回到 3.2；未勾选接高布带时的默认几何裁决不变。
+- 改单回填时接高布带手改额外用料（如 0.6m）在算料返回前不会被清掉；回填值、恢复图标与加工费行保持一致。
+- 主布清空/填 0 时恢复引擎自动基础 T：输入显示值、总用料计算值与后续落库值重新一致，不再回落读上次手改后的快照。
+- 判据：`test_curtain_calc_derive_plan.py`、`test_production/test_craft_calc.py`、`extra-material.test.ts`、`orders-new-edit.test.tsx`、`orders-new-plan.test.tsx`。
+
+### 主布可编辑的组合用料条（2026-12-25，issue #10516）
+
+- 有额外用料时，`用料米数` 改为组合输入条：`主布 [可改] 米 + 加工 [接高布带 / 绑带 可改] 米 = 总 [只读] 米`；总用料仍由主布 + 加工派生，不能直接改。
+- 主布手改值随快照落库（`baseOverridden`），改单可按手改恢复；无额外用料时仍是原来可编辑的 `用料米数`。
+- 订单行去掉「自动 / 加料 / 余料」字样与徽标；手改额外用料后只显示恢复图标，提示「恢复系统值」；文案改为「主布 / 加工 / 总」。
+- 费用明细的绑带额外料行改为更直观的 `绑带料（加 0.4 米）`。
+- 判据：`extra-material.test.ts`、`LineItemBlock.test.tsx`、`orders-new-plan.test.tsx`、`order-edit-prefill.test.ts`、`calc.test.ts`、`fabric-extra-display.test.ts`、`OrderFeeBreakdown.test.tsx`；用例 OR-089。
+
+### 订单详情「商品明细」与「作业单」同版式：宽屏主从 + 工艺规格多列 + 单商品明细卡（2026-12-25，issue #10511）
+
+- 「商品明细」不再用 8 列表格：宽屏左侧商品摘要列表 + 右侧当前选中商品完整明细（吸顶、内部滚动），窄屏摘要行 + 选中行后展开明细；明细 DOM 只有当前选中项一份。
+- 单商品直接显示完整明细卡（与作业单区块单商品形态一致）；明细内展示品名/颜色、属性行（货号/方式/门幅/宽/高/数量）、工艺规格多列网格（算料公式/特殊选项跨满行）、部位备注、安装位置、单价/数量/金额，多行同商品另显示商品合计。
+- 工艺规格网格抽成 `CraftFieldGrid`，商品明细与作业单共用同一份渲染；费用明细、纸面单据、金额口径不变。
+- 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`、`OrderDetailCraftSpec.test.tsx`、`ProcessingOrderBlock.test.tsx`、`tests/e2e/specs/orders/order-detail-regions.spec.ts`。
+
+### 额外用料统一表达：总用料只读、操作员只改各工艺额外用料（2026-12-25，issue #10510）
+
+- 订单行存在接高布带 / 绑带等额外用料时，「用料米数」改为只读派生值：`总用料 = 基础 T + Σ 各工艺额外用料`；操作员只能改各自的额外用料字段，不能直接改总用料。
+- 接高布带：加工费行数量即额外用料米数，改行数量或「接高布带另加用料（米）」字段双向同步；绑带：加工费行数量=开数保持只读，额外用料走「绑带额外用料（米）」字段；填 0 是合法手改值（绑带即余料），「恢复自动」清掉手改。
+- 额外用料区只在命中时出现（自动额外 > 0 或手改过；自动 0 且未手改不常驻），改为紧凑内联行：工艺名 + 右对齐数字输入 + 米 + 模式徽标 + 自动/恢复自动，沿用页面既有详情条样式。
+- 自动值 / 覆盖值随快照落库（`autoExtraMeters` / `extraOverridden`），改单只有手改过的行才恢复覆盖值；取消勾选工艺会清掉对应覆盖值。
+- 接高布带 / 绑带统一注册在 `EXTRA_MATERIAL_KINDS`，后续涉及额外用料的工艺复用同一套「额外用料」区、总用料派生、费用明细与纸面展示。
+- 判据：`extra-material.test.ts`、`tieback-auto-fee.test.ts`、`calc.test.ts`、`order-edit-prefill.test.ts`、`LineItemBlock.test.tsx`、`orders-new-plan.test.tsx`；用例 OR-088。
+
+### 新式/老式绑带自动加工费与按窗高自动加料（2026-12-25，issue #10507）
+
+- 特殊选项改为「新式绑带 / 老式绑带」二选一（同组互斥）；旧「布绑带 / 纱绑带」新单隐藏，历史订单与旧规则继续兼容。
+- 选择绑带风格后自动带一条自定义加工费行：`风格名 / 套 / 数量=开数 / 单价=企业设置自动费单价`（默认 10 元/套）；企业设置 → 特殊选项可配置自动费与加料规则；服务端按 `autoFeeOptionKeys` 跳过该选项原对客价，避免重复收费。
+- 窗高 ≥ 2.4 米时每只绑带自动加 0.2 米面料：`fabric_meters` 与订单数量并入额外用料，`processing_meters` 仍为基础 T；与接高布带并存时两者额外用料叠加。
+- 费用明细按套显示「其中：接高布带料 / 绑带料［已含在主布行］」拆分行，不重复参与合计；水洗唛用料行区分布带/绑带额外米数，特殊选项显示 `-余料 / -加料`；加工单 / 销售单 / 报价单增加对应附加行。
+- 判据：`ProductionOptionCatalogServiceTest`、`ProcessingFeeCalculatorTest`、`tieback-auto-fee.test.ts`、`fabric-extra-display.test.ts`、`wash-label-content.test.ts`、`calc.test.ts`、`OrderExtraOptions.catalog.test.tsx`、`OptionCatalogPanel.test.tsx`；用例 OR-087。
+
+### 接高布带工艺（15cm 布带）落地（2026-12-24，issue #10490）
+
+- 新增可手选加工项「接高布带」（单位：片；迁移 V267 为存量租户补种）；勾选后系统按当前/所选 SKU 门幅在候选门幅中取满足 `净窗高 − 门幅 ≤ 6cm` 且单幅装不下的**最小**门幅，自动重算；取消勾选回到默认的合适门幅。
+- 高度条数固定 1 条 15cm；裁剪片数 `N = ceil(T / D)`；布带另加面料 `N × 0.15` 米，面料米数 = `T + N × 0.15`（进位）；主加工费米数仍为 `T`（用于加工费组合价 × T），不因布带另加米数而多收主加工费。
+- 「接高布带」进入加工费组合键；额外费用走现有「自定义加工费」行：勾选后自动带出名称=接高布带、单位=米、数量=布带另加米数、单价留空可改（也可由商家自定义组合定义）。接高布带不插工序、不派生拼接。
+- 订单详情显示 `接高布带 1 条 15cm · N 片 · 布带 +N×0.15 米`，并分别展示面料米数与加工费米数；水洗唛用料追加 `（布带0.75米）`；报价单 / 销售单 / 加工单 A4 追加 `接高布带: 0.75米` 明细行。
+- 接高布带的触发阈值（净窗高 − 门幅）做成租户级算料口径配置 `join_band_max_gap`（默认 0.06 米，0 允许、负数拒绝），「企业基础设置 → 算料口径」可改；改它只影响接高布带成立与否，不改变接宽上限。
+- 接高（人工自定义高度）不再受 0.1 米上限约束；接宽仍保持 0.1 米上限；接高布带不使用手工接高，也不改写接高字段。
+- 判据：`test_curtain_calc_join_height_unified.py`、`test_curtain_calc_derive_plan.py`、`test_curtain_calc_fabric_plan.py`、`test_craft_calc.py`、`test_door_width_plan_endpoint.py`、`frontend/admin-web/tests/unit/lib/order-create/calc.test.ts`、`craft-calc-request.test.ts`、`craft-display.test.ts`、`wash-label-content.test.ts`、`orders-new-plan.test.tsx`、`ProcessingItemSeedServiceTest`、`NewTenantOnboardingCategoryRealDbTest`；用例 CH-042 / OR-032 / OR-034 / OR-036 / OR-040 / OR-052 / MC-243 / PP-011 / OB-007。
+
+### 工人端质检写请求增加幂等保护（2026-12-24，issue #10328）
+
+- `POST /api/worker/quality/inspections` 接收 `X-Client-Request-Id`，按租户 + 工人 + 端点做 claim/replay；弱网下同一次提交重试回放首次结果，不新增质检单、不重复联动计件。
+- 工人端 H5 质检表单（记返工 / 复检通过）发送幂等键并把未确认提交落盘：同输入重试复用同一个键，服务端答复或成功后清键，输入变化换新键；共用设备不跨工人复用。
+- 判据：`QualityCheckIdempotencyTest`、`WorkerQualityControllerTest`、`WorkerQualityControllerTest#pendingReworkBlocksBlindRepeat`、`frontend/bmini-app/report-h5/tests/worker-h5-quality-idempotency.test.mjs`、`worker-h5-api.test.mjs`；用例 PG-082 / PG-083 / PG-099。
+
+
+### 面料单可扫码报工计件，条件规则下线售卖方式与布料入口（2026-12-24，issue #10397）
+
+- 面料单（散剪）A4 纸面印整单裁剪码 `/s/b/<加工单短码>`，扫码进入本单裁剪页；面料单只有一道「裁剪」，报满即完工并计件，无成品套帘时以虚拟 1 套展示。
+- 条件规则「什么时候」去掉「售卖方式」，部位下拉不再提供「布料」；后端拒收这两类新规则（422），存量规则读面保留并标「已退场，不再生效」；路线模板 / 工序格里的「布料」仍可照常使用。
+- 删除旧 `/o/` 加工单短链及其微信/nginx 配置与探针，统一走 `/s/` 短链。
+- 判据：`ProductionCutBatchServiceTest`、`ProductionRoutingCommandServiceOptionCreateTest`、`ProcessingOrderShortLinkControllerTest`、`ProcessingDoc.test.tsx`、`production-routings.test.tsx`、`worker-scanbar.test.tsx`；用例 PG-053 / PG-101 / UI-134。
+
+### 新增自定义加工费时单价默认取当前商品行的布料单价（2026-12-24，issue #10493）
+
+- 新增订单页「加工费组合」块里点「添加自定义加工费」，新行的单价默认填当前商品行的布料单价（本行「单价 (¥/米)」的值），可继续手工修改；布料单价缺失时仍留空。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx`。
+
+### 打印字段改为「省纸 + 关键信息」平衡默认，并移到打印预览的打印设置（2026-12-24，issue #10491）
+
+- 去掉「标准版 / 精简版」二选一：未配置 / 读失败 / 坏值统一走平衡默认——保留表头、明细列、安装位置、加工费 / 自定义加工费、金额汇总、页脚、收款码、套标题；去掉水洗唛补充与未采集字段说明，省纵向空间但不丢关键信息。已保存的自定义配置原样回显，不被覆盖。
+- 打印字段面板从「企业信息」移到打印预览的「打印设置」（仅持 `system:manage` 的用户可见写面入口）；逐项勾选仍收在「高级自定义」里，可一键「恢复推荐（平衡）」。
+- 不改变字段 id、存储结构、接口和三份单据组件。
+- 判据：`frontend/admin-web/tests/unit/lib/print-fields.test.ts`、`print-fields-context.test.tsx`、`PrintFieldsPanel.test.tsx`、`PrintDocPreview.test.tsx`（面板位置 / 权限）；用例 UI-189。
+
+### 打印字段设置改为「标准版 / 精简版」预设，逐项勾选收进高级自定义（2026-12-24，issue #10488）
+
+- 用户反馈打印字段面板 20+ 个勾选框太复杂。默认界面只保留两个预设：标准版（字段齐全，等同原默认全选）与精简版（保留表头、明细列、金额汇总/页脚/收款码/套标题，去掉水洗唛补充、安装位置、自定义加工费、加工方式/未采集说明等附加信息，更省纸）。
+- 逐项勾选收进默认折叠的「高级自定义」；已保存的自定义配置仍完整回显并标为「自定义」，不会被预设覆盖。不改变字段 id、存储结构、接口与单据组件。
+- 判据：`frontend/admin-web/tests/unit/lib/print-fields.test.ts`、`frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx`；用例 UI-189。
+
+### 取消/作废统一订单终止服务，拦截已发货/有成品订单直接终止（2026-12-24，issue #10484）
+
+- 新增 `OrderTerminationService`：取消与作废共用同一终止实现（批次原料终止回补/已裁剪报废登记、库存占用释放、已确认销量回退、剩余应收退款流水），保留两者权限、状态闸门、加工单/计件结算标记与留痕差异。
+- 终止前置拦截：订单已发货/已完成（或 `shipped_at` 非空），或仍有成品在库行（`finished_goods_stock.status=in_stock`）时，取消/作废显式 409，要求先完成出库/成品冲销；拒绝发生在任何写操作之前。
+- 判据：`OrderTerminationServiceTest`、`OrderVoidServiceTest`（新增已发货/成品在库拒绝用例）、`OrderLifecycleServiceTest`（新增取消侧拒绝用例）、`OrderLifecycleSliceSnapshotTest`/`SourceIdentityTest`；用例 OR-086。
+
+### 账单图片导入对账：自动/人工匹配 + 最终确认门（2026-12-24，issue #10479）
+
+- 财务对账页新增「账单流水」页签：只支持上传微信/支付宝/银行账单图片（支持多张/截图），**不提供 Excel/CSV 导入**；识别走 ai-agent `statement` target，识别结果先进入确认表（逐行修正/删除/手工补行、低置信度高亮、degraded 明确提示），确认后才生成草稿流水。
+- 自动匹配默认只取流水交易时间前后 7 天、同租户未确认收款且未取消/作废的订单；按订单号、金额、日期、客户付款身份、姓名/手机号打分，最高分 ≥80 且与第二名分差 ≥20、金额精确且未被占用才产生「建议匹配」，其余进入候选队列/无候选；银行流水号只做幂等与审计证据，无付款人/订单号的银行流水进入待认领人工选单。
+- 客户详情新增「付款身份」卡：按渠道维护多条付款名称/账号（账号只存指纹、前端只显示尾号）；同一账号绑定其他客户显式拒绝；客户资料匹配时账号命中 60 分、归一化名称 35 分；最终确认时可把本次付款账号/名称保存回客户（已绑定其他客户不覆盖）。
+- 最终核对是唯一写入口：先全量预检（待付款、未收款、未作废、金额一致、未被其他流水占用），任一冲突整批拒绝；用户确认后才落正式对账，并按逐条勾选调用现有确认收款逻辑更新订单状态；不勾选则只建立对账关系、订单保持待付款。
+- 迁移：V266 新增 `customer_payment_identities` / `finance_statement_imports` / `finance_statement_lines`（草稿/已确认/忽略、匹配建议/已确认等状态与唯一约束）。
+- 判据：`FinanceStatementServiceTest` / `CustomerPaymentIdentityServiceTest` / `FinanceStatementControllerTest` / `CustomerPaymentIdentityControllerTest` / `test_targets_statement.py`，前端 `StatementReconciliationPanel.test.tsx` / `CustomerPaymentIdentitiesCard.test.tsx` / `finance-statement-api.test.ts`；用例 FN-008。
+
+### 成品出库就绪不再把余料带回/绑带在库行误算作成品帘在库（2026-12-24，issue #10480）
+
+- 成品出库就绪判定只把 `piece_kind=part` 的在库行算作成品帘；余料带回 / 绑带的在库行只满足自身，不能顶替成品帘 ⇒ 只有专属件在库时整单不再被误判为可出库。
+- 工人端出库详情的套数摘要按本套应有的专属件码逐件核对；成品帘已入库但余料带回 / 绑带未入库时，该套显示未完成并列出缺失专属件。
+- 判据：`FinishedGoodsReadinessServiceTest#optionPieceStockDoesNotCountAsCurtainPiece`、`WorkerShipmentReadyServiceTest#outboundViewSetSummaryRequiresOptionPiecesInStock`。
+
+### 打印单据支持自定义字段，版面改为自适应紧凑排版（2026-12-24，issue #10475）
+
+- 企业设置新增「打印字段」：报价单 / 销售单 / 加工单（含面料单）可逐项勾选上纸的表头信息、明细列与附加信息；租户级保存（跨设备生效），未配置时默认全部字段、存量纸面不变。明细列至少保留一列。
+- 三份正文单据版式重设计（参照旧系统「一页 8 套」报价单制式）：加工单去掉「每套重复一份表头 + 独立套标题」改为单表（表头只出现一次、跨页自动重复）；报价单仍按套分段（标题行 `第N套/共M套 · 安装位置 · 本套金额` + 一表），把安装位置并进标题行、加工费 / 自定义加工费 / 水洗唛补充合并为每条一套一条紧凑附加信息行；销售单同样合并为每条商品一条附加信息行。
+- 套数 ≥8 自动进入紧凑密度：收紧行高与内边距，表格字号取正文的 0.9em（A4 正文基准 11pt ⇒ 约 9.9pt），目标 A4 一页装下 10 套窗帘；装不下仍由打印前纸面自检如实提示，不静默裁切。
+- 判据：`frontend/admin-web/tests/unit/lib/print-fields.test.ts`、`PrintFieldsPanel.test.tsx`、`PrintFieldsGating.test.tsx`、`PrintLayoutDensity.test.tsx`、三份单据单测、`PrintFieldsControllerTest`；用例 UI-189 / UI-190。
+
+### 所有业务单号缩短为「日期 + 当日序号」（2026-12-24，issue #10466）
+
+- 用户反馈单号太长、界面和纸面上看不便。日期保留、只压缩长度：订单号由 17 位纯数字改为 `yyMMdd-NNNN`（如 `261224-0042`，11 位）；加工单 / 批次 / 入库 / 出库 / 采购 / 付款 / 售后 / 财务流水 / 返工 / 调拨 / 盘点 / 发货单统一为 `前缀-yyMMdd-NNN`（3 位当日序号，超 999 自然变 4 位，如 `JG-261224-001`、`PC-261224-001`）。
+- 历史单号保持原样、仍可搜索；单据日期仍以单号中的 6 位日期表示。订单 / 加工单的全局唯一与其余单号的租户内唯一范围不变。
+- 订单与低量单号（返工 / 调拨 / 盘点 / 发货）的当日序号改为数据库原子计数器取号，跨实例 / 重启不重号；照片识别批次号的硬闸同时接受新旧两种形态。
+- 判据：`OrderServiceTest`、`ProcessingOrderNoAllocatorTest`、`InboundOrderServiceTest`、`OutboundOrderServiceTest`、`AfterSalesTicketServiceTest`、`PurchaseOrderServiceTest`、`SupplierPaymentServiceTest`、`ReworkOrderServiceTest`、`StockTransferServiceTest`、`StocktakeServiceTest`、`OrderShipmentServiceTest`、`backend/ai-agent-service/tests/test_vision/test_recognizer.py`。
+
+### 批次原料裁剪后不回补/不重扣，订单终止登记报废原料并展示在余料台账页（2026-12-24，issue #10469）
+
+- 加工单作废 / 订单终止的批次净额回补跳过已裁剪明细行（`order_items.material_consumed_at` 非空）；未裁剪行仍按原口径回补。
+- 已裁剪明细行在改单截停续产 / 重新派单时不再进入批次扣减计划，避免同一批原料被「冲销再重扣」。
+- 新增「报废原料」台账（V264 `raw_material_scraps`）：订单终止时把已裁剪行的批次净消耗按 (加工单, 订单行, 批次) 幂等登记，记录来源订单/批次/缸号/米数/原因；沿用余料零价值口径，不计价、不进库存金额。
+- 余料台账页新增「报废原料」分区（不新增菜单），读面 `GET /api/admin/production/remnants/raw-scraps`，支持批次/订单过滤与分页。
+- 判据：`StockBatchConsumptionServiceTest`、`RawMaterialScrapServiceTest`、`ProcessingOrderServiceTest`、`RemnantControllerTest`、`frontend/admin-web/tests/unit/pages/production-remnants.test.tsx`；用例 OR-085。
+
+### 新增入库单批次号默认生成且可修改（支持旧 ERP 批次号）（2026-12-24，issue #10468）
+
+- 新增入库单页「批次号」列由「过账后生成」改为输入框：勾选 SKU 时服务端预生成默认批次号（`PC-yyyyMMdd-NNNN`，新端点 `GET /api/admin/inbound-orders/next-batch-nos`）并带入输入框，可直接提交，也可改成旧 ERP 的批次号（格式不限）；留空提交则仍由服务端按原规则默认生成。
+- 服务端 `items[].batchNo` 可空：填了即为该行批次号（最多 32 字符、同租户唯一、同一张单的多行不得重复）；过账时原子占号，已被占用则显式 409（不静默换号、不加库存）；未填仍按原规则自动生成。
+- 原有「旧系统批次号」（`legacyBatchNo` / `legacy_batch_no`）字段与「仅期初建账可填」校验保留，向后兼容。
+- 判据：`InboundOrderServiceTest`（自定义批次号落库/过账原样使用/占用冲突不加库存/单内重复与超长拒绝/预生成批次号）、`InboundOrderControllerTest`；`frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx`（默认批次号带出与修改为旧 ERP 批次号）。
+
+### 库存与订单/财务时点解耦：建单占用库存、收款不动库存、发货确认销量、裁剪后不回补（2026-12-24，issue #10463）
+
+- 下单成功即占用该订单明细的 SKU 库存（`orders.stock_reserved_at` 标记，幂等；库存不足仍显式拒绝建单）；确认收款只补记缺失的库存占用并登记收款流水，不再校验/扣减库存、不再增加销量。
+- 销量改为发货时确认（`orders.sales_confirmed_at` 标记，两条发货路与商家/工人/Agent 共用同一实现）：只增加商品级与 SKU 级销量，不再动库存。未付款订单照常可发货。
+- 裁剪 / 精裁报工即写入 `order_items.material_consumed_at`；取消、作废、改单释放库存占用时**跳过已裁剪的明细行**（材料已消耗不可回库），并只回退已确认过的销量。已有材料裁剪的订单禁止再修改内容（422）。
+- V261 迁移新增上述三列并按 `paid_at`/`updated_at`/`created_at` 回填存量已收款订单时点、按已完成裁剪工序回填已消耗标记，老订单终止不再按状态重复回补。
+- 未包含：批次原料不回补/重扣与「报废原料」台账（余料台账展示）留待后续 issue。
+- 判据：`OrderStockServiceTest`（建单占用/发货销量/终止释放跳过已裁剪/只回退销量）、`OrderServiceTest` / `OrderLifecycleServiceTest` / `OrderShipmentServiceTest` / `OrderVoidServiceTest` / `OrderContentEditTest` / `ProductionServiceTest`（新时点）、`OrderLifecycleSliceSnapshotTest` / `OrderServiceSliceSnapshotTest` 重录、迁移守卫测试；用例 OR-083。
+
+### 收款方式闭环 + 交付日期默认 7 天/扫码提示 + 财务对账应收导出与批量确认收款（2026-12-24，issue #10465）
+
+- 客户档案新增默认收款方式（复用微信/支付宝/银行转账/现金/其他词表 + 银行/其他备注）：客户详情「收款偏好」卡可维护；新增订单选择客户时自动带出（可改）；建单保存后若档案默认值为空则补写本次收款方式（补空不覆盖，改单/确认不回写）。
+- 新增/修改订单页在「费用明细」抽屉内可录收款方式，吸底条常显摘要；确认付款时预填订单值、可做最后一次修改，最终值同时落到订单与本次确认生成的收入流水（未传/空则继承订单现值，不再批量改历史流水）；确认收款后收款方式锁定，改单不得修改。
+- 「要求到货日」统一改名「交付日期」；新建订单（后台表单/AI/接口）未传时服务端默认业务日（Asia/Shanghai）+7 个自然日，显式空串 = 未指定，修改订单空串 = 清空；历史/迁移数据不回填。
+- 工人扫码报工页随扫码响应展示交付状态：剩 1–3 天临近、0 天今天、负数超期，超期在页头红色提示「已超期 N 天」+ 交付日期（不弹窗、不阻断报工、不可关闭）；正常/未设置为普通行，已发货/已完成/已取消/已作废不提示。
+- 财务对账页「应收对账」新增制单人 / 收款方式筛选并排除已取消 / 已作废；新增「导出 Excel」按当前生效筛选全量导出（日期按下单时间；商品摘要一单一行合并一格；14 列）；对账完成后可勾选待付款订单「批量确认收款」（finance:manage，逐单独立事务、沿用订单收款方式、失败单列原因）。
+- 迁移：V263 为客户档案增加 `default_payment_method` / `default_payment_method_remark`。
+- 判据：`OrderCreationServiceTest` / `OrderPaymentServiceTest` / `OrderFeeSupportTest` / `OrderContentEditTest` / `CustomerServiceTest` / `CustomerProfileIdentityServiceTest` / `ProductionScanDeliveryTest` / `FinanceReconciliationExportTest` / `ReconciliationConfirmServiceTest` / `FinanceControllerTest`，前端 `orders-new.test.tsx` / `orders-urgency.test.tsx` / `order-urgency.test.ts` / `customer-detail.test.tsx` / `finance.test.tsx`，工人端 `worker-report-page.test.tsx`。
+
+### 未付款的成品在库订单也可出库；加工单取消不再隐藏待出库单（2026-12-24，issue #10458）
+
+- 待出库单/发货不再以订单已收款或存在活跃加工单为前提：工人端列表与订单出库页只按「当前订单全部成品件已在库」判断；`pending` 订单、加工单已取消/无活跃加工单但成品在库的订单都可见、可出库。
+- 可发货状态集合加入 `pending`（与 `confirmed/producing/packed` 共用一份）；工人 `ship` / `completeOutbound` 与商家/生产/Agent 物流发货均支持。未付款订单发货时按现有口径补扣库存与销量一次（订单生成即占用库存的时点改造在后续库存阶段接入）。
+- 商家/生产物流发货路补齐 `packed → shipped`；`cancelled/completed` 等终态仍拒绝，且拒绝前零写入。
+- 判据：`WorkerShipmentReadyServiceTest`（无活跃单/取消单但成品在库进列表、pending 在可发货集合）、`OrderShipmentServiceTest`（pending 发货与整单出库）、`OrderLifecycleServiceTest`（pending/packed 物流发货）、`WaybillOrderContextServiceTest`、`OrderLifecycleSliceSnapshotTest` / `OrderLifecycleSliceSourceIdentityTest`（具名行为变更）、`MerchantShipmentRouteTest`。
+
+### 修改订单保留订单明细行身份，以及已进加工单的行不可删除（2026-12-24，issue #10460）
+
+- 改单页把回填到的原 `order_items.id` 随保存载荷带回；服务端带 id 的明细行原地更新（保留订单行身份），不带 id 的行新增，未提交的旧行才软删。既有无 id 客户端仍按原来的「整体替换」兼容处理。
+- 已被当前活跃加工单快照引用的旧行不允许删除/替换（422 并列出单号与行 id），避免进度、计件与后续成品关联挂到已消失的行上；库存回补/重扣、加工费与金额重算沿用原实现。
+- 判据：`OrderContentEditTest`（保留 id / 未知 id / 活跃加工单引用拒删 / 旧整体替换回归）、`OrderSharedPartsTest`、`frontend/admin-web/tests/unit/lib/order-edit-prefill.test.ts`（回填行 id）、`frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx`（保存载荷带 id）。
+
 ### 加工单整单裁剪码：微信 `/s/` 规则进小程序，批量裁剪报工（2026-12-23，issue #10453）
 
 - 加工单（成品帘）打印纸左上角恢复「整单裁剪」二维码，码值取服务端 `scan_url`，路径为 `/s/b/<加工单短码>`（仍在微信后台已配置的 `/s/` URL 前缀下，不新增 `/o/` 规则）；只成品帘加工单印，面料单不印，短码不上纸。

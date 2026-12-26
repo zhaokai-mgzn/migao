@@ -149,6 +149,10 @@ export interface ReportView {
   order_no?: string | null
   customer_name?: string | null
   processing_order_no?: string | null
+  /** 交付日期与剩余状态（#10465；服务端按业务日算，页面只渲染） */
+  delivery_date?: string | null
+  delivery_days_left?: number | null
+  delivery_state?: string | null
   set_no?: number | string | null
   position?: ReportPosition | null
   operation?: ReportOperation | null

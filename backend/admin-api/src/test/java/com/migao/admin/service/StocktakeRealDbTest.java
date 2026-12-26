@@ -187,7 +187,6 @@ class StocktakeRealDbTest {
         }
     }
 
-    /** 终态建库脚本（不手抄列清单）。 */
     private static String schemaSql() throws Exception {
         Path root = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
         Path candidate = root.resolve("src/main/resources/db/init/schema.sql");

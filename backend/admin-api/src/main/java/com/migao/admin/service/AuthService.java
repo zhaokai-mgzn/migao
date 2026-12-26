@@ -1609,7 +1609,7 @@ public class AuthService {
             menus.add(menuItem("settings", "企业基础设置", "/settings"));
         }
 
-        // 组织管理分组（员工管理 / 岗位权限）
+        // 组织管理分组（员工管理 / 岗位权限 / 操作日志）
         List<UserInfoResponse.MenuItem> orgChildren = new java.util.ArrayList<>();
         if (isAll || permissions.contains("employee:view") || permissions.contains("employee:list") || permissions.contains("employee:manage")) {
             orgChildren.add(menuItem("employees", "员工管理", "/employees"));
@@ -1617,6 +1617,10 @@ public class AuthService {
         // issue #5291：岗位权限节点改挂**读**码 `system:view`。
         if (isAll || permissions.contains("system:view")) {
             orgChildren.add(menuItem("roles", "岗位权限", "/roles"));
+        }
+        // 操作日志（issue #10561）：与读端点同码 `system:manage`（仅管理员可见）；路径不变。
+        if (isAll || permissions.contains("system:manage")) {
+            orgChildren.add(menuItem("audit-logs", "操作日志", "/settings/audit-logs"));
         }
         if (!orgChildren.isEmpty()) {
             menus.add(menuGroup("org-center", "组织管理", orgChildren));

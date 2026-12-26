@@ -1,4 +1,4 @@
-// case_ids: PG-100
+// case_ids: PG-100, OR-087
 package com.migao.admin.service;
 
 import org.junit.jupiter.api.DisplayName;
@@ -86,6 +86,9 @@ class ProductionRouteRuleWriteSurfaceMetaGuardTest {
         map.put("com/migao/admin/service/ProductionRouteConditionService.java",
                 "READ_PROJECTION · P2a（#10206）legacyRules 把新条件投影为旧 ProductionRouteRule 供既有解析器消费，"
                         + "不写 production_route_rules；旧写面仍是镜像源到 P3");
+        map.put("com/migao/admin/service/ProductionOptionCatalogService.java",
+                "POSITION_PINNED · issue #10507：开租补绑带风格路由规则只写既有「绑带」逻辑工序，"
+                        + "部位沿用旧绑带路由的显式位置（布帘 / 纱帘），不写不限部位的 NULL 规则");
         return Collections.unmodifiableMap(map);
     }
 

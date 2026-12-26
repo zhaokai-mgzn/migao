@@ -17,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 /**
@@ -48,6 +47,12 @@ public class ReworkOrderService {
     private final AfterSalesTicketMapper afterSalesTicketMapper;
     private final OrderMapper orderMapper;
     private final com.migao.admin.time.BusinessClock businessClock;
+
+    /** 返工单号当日序号计数器（issue #10466）—— 字段注入，测试切片缺省时退回进程内序列。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.mapper.BusinessNoCounterMapper noCounterMapper;
+    private static final java.util.concurrent.atomic.AtomicLong REWORK_SEQ =
+            new java.util.concurrent.atomic.AtomicLong(0);
 
     /**
      * 读面补「加工单号 / 订单号」（issue #7860）—— 用字段注入而**不加**构造参数：
@@ -94,7 +99,7 @@ public class ReworkOrderService {
 
         ReworkOrder order = ReworkOrder.builder()
                 .tenantId(ticket.getTenantId())
-                .reworkNo(nextReworkNo())
+                .reworkNo(nextReworkNo(ticket.getTenantId()))
                 .afterSalesTicketId(afterSalesTicketId)
                 .source(SOURCE_AFTER_SALES)
                 .orderId(ticket.getOrderId())
@@ -211,7 +216,7 @@ public class ReworkOrderService {
         assertOrderNotVoided(orderId);
         ReworkOrder order = ReworkOrder.builder()
                 .tenantId(tenantId)
-                .reworkNo(nextReworkNo())
+                .reworkNo(nextReworkNo(tenantId))
                 .source(SOURCE_WORKER)
                 .orderId(orderId)
                 .processingOrderId(processingOrderId)
@@ -378,10 +383,12 @@ public class ReworkOrderService {
         }
     }
 
-    /** 单号：RG + 业务日期 + 4 位随机（同租户唯一索引兜底）。 */
-    private String nextReworkNo() {
-        String day = businessClock.today().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        int suffix = (int) (Math.random() * 9000) + 1000;
-        return "RG" + day + suffix;
+    /** 单号：{@code RG-yyMMdd-NNN}（issue #10466；当日序号来自租户内原子计数器）。 */
+    private String nextReworkNo(Long tenantId) {
+        java.time.LocalDate today = businessClock.today();
+        long seq = noCounterMapper != null
+                ? noCounterMapper.nextVal(tenantId, DocNoFormat.bucket("RG", today))
+                : REWORK_SEQ.incrementAndGet();
+        return DocNoFormat.withSeq(DocNoFormat.prefix("RG", today), (int) seq);
     }
 }
