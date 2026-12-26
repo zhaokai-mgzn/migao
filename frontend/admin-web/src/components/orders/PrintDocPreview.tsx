@@ -156,11 +156,6 @@ export interface PrintDocPreviewProps {
    * 不传 ⇒ 与改前逐字一致。
    */
   mediaOf?: (target: PrintTarget) => PrintMediaId
-  /**
-   * 主按钮旁的一句**事前说明**（2026-12-16 界面简化）：例如销售单走 PDF 通道 ——
-   * 点「打印」后会在新标签页打开 PDF，还需要在新页面再点一次打印。不传 ⇒ 不渲染（其它调用方零影响）。
-   */
-  printHint?: ReactNode
   /** 该单据（**同一个组件**，且**不传 `printTarget`** —— 预览实例永远不上纸） */
   children: ReactNode
   /** 点「打印」（由调用方经 `usePrintDoc().requestPrint` 走唯一入口） */
@@ -258,7 +253,6 @@ export default function PrintDocPreview({
   mediaOptions,
   onMediaChange,
   mediaOf,
-  printHint,
   headerOptions,
   headerValue,
   onHeaderChange,
@@ -824,11 +818,6 @@ export default function PrintDocPreview({
                   </span>
                 )}
               </div>
-              {printHint && (
-                <div className="text-xs text-neutral-500" data-testid="print-preview-hint">
-                  {printHint}
-                </div>
-              )}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2" data-testid="print-preview-actions">
               {actions}

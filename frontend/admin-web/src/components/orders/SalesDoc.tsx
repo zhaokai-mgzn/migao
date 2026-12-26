@@ -1,9 +1,13 @@
 'use client'
 
-import { Fragment } from 'react'
+import { Fragment, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import dayjs from 'dayjs'
 import {
   isContinuousFeed,
+  printBodyFontPt,
+  printContentInsetCss,
+  printPageRule,
   printUsableHeightMm,
   type PrintMediaId,
 } from '@/lib/print-media'
@@ -37,6 +41,7 @@ import {
 import { cn } from '@/lib/utils'
 // 页脚「温馨提示」与报价单**同一句**（#4965）—— 从既有那份 import，不复制一份会漂移的副本
 import { QUOTATION_FOOTER_NOTICE } from './QuotationDoc'
+import type { PrintTarget } from './index'
 import type { Order, OrderItem, ProcessingOrder } from '@/types'
 
 /**
@@ -100,14 +105,14 @@ import type { Order, OrderItem, ProcessingOrder } from '@/types'
  *    `processingFee − manualFeeTotal`（与报价单同一口径，不双算），数量 / 单价取落库快照
  *    `processingFeeDetail`；自定义行逐行展示算式。加工单 / 面料单按用户同日确认**完全不印金额**。
  *
- * ## 2026-12-15（issue #9864）：销售单改走 **PDF 通道**
+ * ## 2026-12-26（issue #10567）：回到与其它单据相同的 **HTML 打印通道**
  *
- * 用户逐字裁定「选选择B，另外，格式不对指的是销售单不是打印A4，而是那种两联针式打印机」：
- * Chrome 158 起 `@page { margin: 0 }` 已压不住页眉页脚，且网页打印会按 A4 排版 ⇒ 销售单
- * **不再经 `window.print()` / `@page` 上纸**（本组件不再 portal、不再发表打印样式）。
- * 现在本组件只负责**预览纸框里的纸面**：由 `PrintDocPreview` 的 `[data-print-paper]` 包住，
- * 点「打印」时 `lib/pdf-print.ts` 把这张纸框截成图、装进 241×140mm 单页 PDF → 新标签页打开 PDF 打印。
- * 纸型尺寸仍从介质矩阵取（`printPageBoxMm` / `printUsableHeightMm`），本组件不写纸型字面量。
+ * 用户逐字「为什么销售单打印会先弹出图中的页面，而其他单据不需要，我希望销售单和其他单据一样」：
+ * issue #9864（2026-12-15）的 **PDF 通道**（截图 → 单页 PDF → 新标签页打开）取消 —— 销售单
+ * 与报价单 / 加工单 / 水洗唛一样经 `usePrintDoc().requestPrint` → `window.print()`，
+ * 点「打印」直接弹浏览器打印对话框（没有中间 PDF 标签页）。
+ * 本组件恢复 portal + `print-doc` + 条件化 `@page`（仅 `printTarget === 'sales'` 时发表，
+ * 纸型跟 `media` 走）；预览层里的 inline 实例照旧不上纸。纸型尺寸只从介质矩阵取。
  *
  * ## 与发货链的关系（issue #5651 收口：**已接线**）
  *
@@ -180,6 +185,14 @@ interface SalesDocProps {
    * （见文件头「介质是参数，不是副本」）。
    */
   media?: PrintMediaId
+  /** 本次打印的目标（`'sales'` = 打印本销售单）—— 不加限定会把同页兄弟单据藏掉 */
+  printTarget?: PrintTarget | null
+  /**
+   * **原地渲染**（`true`）而不是 portal 到 `document.body`（issue #5914）—— 只有**打印预览层**
+   * 用它：预览要把**同一份单据**摆进真尺寸纸框里，portal 会让它跑到框外（且屏幕态仍是 `display:none`）。
+   * 缺省 `false` = 既有行为（portal 到 body，屏幕上隐藏、仅打印呈现）。
+   */
+  inline?: boolean
   className?: string
   /**
    * 加工单（issue #10183）：用于展示水洗唛上的**加工单号**与**布料批次**（快照 `batchNo`）。
@@ -302,11 +315,18 @@ export default function SalesDoc({
   order,
   shipments,
   media = 'continuous-241x140',
+  printTarget,
+  inline,
   className,
   processingOrder,
 }: SalesDocProps) {
+  // 打印只发生在客户端；SSR/首帧无 document，portal 前先等 mounted
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+
   // 🔴 hooks 先于任何条件 return；未配置 ⇒ 全部字段（既有纸面不变）
   const fields = usePrintFields('sales')
+  if (!mounted) return null
   const items = order.items || []
   // 自适应密度（issue #10475）：套数多 ⇒ 收紧行高与内边距（字号仍取介质矩阵）
   const density = items.length >= 8 ? 'compact' : 'normal'
@@ -334,7 +354,39 @@ export default function SalesDoc({
   const colCount = columns.length
 
   const doc = (
-    <div className={cn('sales-print-area text-neutral-900', className)} data-print-media={media} data-density={density}>
+    <div
+      className={cn('sales-print-area print-doc text-neutral-900', className)}
+      {...(printTarget === 'sales' ? { 'data-print-target': 'sales' } : {})}
+      data-print-media={media}
+      data-density={density}
+    >
+      {/* 🔴 纸型规则**只在本次打印目标为本单据时**进文档（issue #5914）：
+          `@page` 是**文档级**规则 —— 同页多份单据并存时**最后声明的那条赢**。 */}
+      {printTarget === 'sales' && <style>{printPageRule(media)}</style>}
+      <style>{`
+        .sales-print-area { display: none; }
+        @media print {
+          body > *:not(.print-doc) { display: none !important; }
+          /* 🔴 只有「本次目标」上纸；纸型边距 / 内缩 / 字号一律取介质矩阵。 */
+          .sales-print-area[data-print-target='sales'] {
+            display: block;
+            position: static;
+            width: 100%;
+            padding: ${printContentInsetCss(media)};
+            -webkit-box-decoration-break: clone;
+            box-decoration-break: clone;
+            font-size: ${printBodyFontPt(media)}pt;
+          }
+          /* 防御：页面其他组件残留的 "body * { visibility: hidden }" 打印隔离会连同本单据
+             一起藏掉 —— 必须显式恢复；限定本次打印目标，否则会把同页的报价单 / 加工单藏掉。 */
+          .sales-print-area[data-print-target='sales'],
+          .sales-print-area[data-print-target='sales'] * { visibility: visible; }
+          /* 连续走纸：单据本体固定为单联高度 + overflow:hidden ⇒ 浏览器不会再分页（跨联 = 错位）。 */
+          .sales-sheet { break-inside: avoid; page-break-inside: avoid; }
+          .sales-doc-table thead { display: table-header-group; }
+        }
+      `}</style>
+
       {/* 🔴 **一份** .sales-sheet —— 三联纸的复写由纸承担，软件不渲染三遍（issue #5651） */}
       <div
         className="sales-sheet"
@@ -640,8 +692,8 @@ export default function SalesDoc({
     </div>
   )
 
-  // 销售单自 issue #9864 起只渲染在预览纸框里（不 portal、不上 HTML 纸）
-  return doc
+  // 🔴 预览层里**不 portal**（inline，issue #5914）；页级打印实例 portal 到 body（屏幕隐藏、仅打印呈现）
+  return inline ? doc : createPortal(doc, document.body)
 }
 
 // ========== 打印友好的表格原子（纯边框、无底色，避免打印丢背景） ==========

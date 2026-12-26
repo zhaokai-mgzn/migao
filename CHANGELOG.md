@@ -1,5 +1,11 @@
 # 变更日志
 
+### 销售单打印改回与其它单据相同的浏览器打印框（2026-12-26，issue #10567）
+
+- 点销售单「打印」直接触发浏览器打印对话框（与报价单 / 加工单 / 水洗唛一致），不再先在新标签页打开 PDF 预览；移除 PDF 通道（`printSalesPdf` / `lib/pdf-print.ts`）与两段式提示。
+- 销售单纸型选择保留：针式连续纸 241×140（默认）/ A4 随当前选择生成 `@page`；页级 `SalesDoc` 打印实例恢复挂载，按 `print-doc` / `data-print-target` 隔离，一次只出所选那一份。
+- 判据：`frontend/admin-web/tests/unit/components/SalesDoc.test.tsx`、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`、`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx`、`tests/unit_ci_workflows/test_sales_print_browser_channel.py`、`tests/unit_ci_workflows/test_sales_print_media_choice.py`、`tests/e2e/specs/orders/print-preview.spec.ts`。
+
 ### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）
 
 - 打印设置 → 打印字段的标签由「加工单 / 面料单」拆为「加工单」「面料单」两个独立标签：各自勾选、各自保存、互不影响。

@@ -78,9 +78,6 @@ import { cn } from '@/lib/utils'
 // 发货方式回填（issue #6254）：判定在 lib 里（本页只接线），口径 = 只透传**真采集到**的取值、
 // 未采集（NULL）返回 undefined = 未记录
 import { shippingMethodForEdit } from '@/lib/data-adapter'
-// 销售单 PDF 通道（issue #9864）：抓预览纸框 → 单页 241×140mm PDF → 新标签页打印
-import { captureNodeToPngBlob, downloadBlob } from '@/lib/print-capture'
-import { buildPdfFromPngBlob } from '@/lib/pdf-print'
 // 物流类型词表（issue #7850）：详情页「收货信息」块的**只读**读数 —— 复用 `lib/logistics.ts`
 // 的单一真值定义，**不新造第二份 express/logistics 中文词表**。
 // 🔴 用 `logisticsTypeText()`（枚举转中文、未登记原样回显、缺值 ⇒ null）而**不**用同文件的
@@ -250,8 +247,8 @@ export default function OrderDetailPage() {
    * 预览层里可切到 A4；**切换后即成为新的默认**（本机记住，下次打开沿用；读不到/坏值回落默认）。
    *
    * 🔴 本状态是销售单纸型的**唯一来源**：同时喂给 ① 预览纸框 + 单据标签读数 ② 预览里的 `SalesDoc`
-   * ③ `printSalesPdf()` 的 PDF MediaBox ④ 打印流水 `mediaId` —— 少喂一处就会「预览是 A4、出纸是
-   * 241×140」（或反过来）而没有任何东西报错。
+   * ③ 页级打印实例的 `SalesDoc`（`@page` 纸型）④ 打印流水 `mediaId` —— 少喂一处就会「预览是 A4、
+   * 出纸是 241×140」（或反过来）而没有任何东西报错。
    */
   const [salesMedia, setSalesMedia] = useState<PrintMediaId>(() =>
     readSalesPrintMedia(PRINT_TARGET_SPECS.sales.media)
@@ -383,42 +380,6 @@ export default function OrderDetailPage() {
     [order?.id, processingOrder, batch.batchId, washLabels.length, salesMedia],
   )
 
-  /**
-   * 销售单 **PDF 通道**（issue #9864，用户 2026-12-15 逐字「选选择B，另外，格式不对指的是销售单
-   * 不是打印A4，而是那种两联针式打印机」）—— 不再走 `window.print()`：
-   * 抓预览纸框 `[data-print-paper]` → `captureNodeToPngBlob` → 单页 PDF（MediaBox 由介质矩阵给）
-   * → 新标签页打开 PDF，让用户用 Chrome PDF 预览的打印按钮打（那样不会带网址/日期页眉页脚，
-   * 也不会退回 A4）。
-   */
-  const printSalesPdf = async () => {
-    // 🔴 弹窗拦截：`window.open` 必须在点击事件的**同步阶段**先调用；异步生成完再导航到 blob URL。
-    const pdfWindow = typeof window !== 'undefined' ? window.open('', '_blank') : null
-    const paper = document.querySelector<HTMLElement>('[data-print-paper]')
-    const fileName = `销售单-${order?.orderNo ?? Date.now()}.pdf`
-    const hint = '不会带网址/日期页眉页脚'
-    try {
-      if (!paper) throw new Error('打印预览的纸面还没渲染出来，无法生成销售单 PDF')
-      const { blob: png, skippedImages } = await captureNodeToPngBlob(paper, { scale: 3 })
-      // 纸型跟着预览层当前选择走（默认 241×140 / 可切 A4）—— 与预览纸框、SalesDoc 同源
-      const pdf = await buildPdfFromPngBlob(png, salesMedia)
-      const note = skippedImages > 0 ? `（${skippedImages} 张图片未取到，PDF 里可能缺失）` : ''
-      if (pdfWindow && !pdfWindow.closed) {
-        const url = URL.createObjectURL(pdf)
-        pdfWindow.location.href = url
-        toast.info(`已在新标签页打开销售单 PDF，点右上角打印即可（${hint}）${note}`)
-        // 🔴 别在用户的新标签页加载前 revoke：留足时间后释放 objectURL
-        window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-      } else {
-        // 弹窗被拦截 / 空白页已被关掉 ⇒ 降级下载 PDF（不许静默失败）
-        downloadBlob(pdf, fileName)
-        toast.warning(`浏览器拦截了新标签页，已改为下载 PDF；打开后点打印即可（${hint}）${note}`)
-      }
-    } catch (error) {
-      if (pdfWindow && !pdfWindow.closed) pdfWindow.close()
-      toast.error(extractApiErrorMessage(error, '生成销售单 PDF 失败'))
-    }
-  }
-
   // 打印在途单飞（issue #10419）：ref 同步置位，state 只用于按钮反馈
   const printInFlight = useRef(false)
   const [printing, setPrinting] = useState(false)
@@ -427,8 +388,8 @@ export default function OrderDetailPage() {
    * 纸面自检 / 打印目标：**页面上同时挂着四份纸**（报价单 / 销售单 / 加工单 / 水洗唛），
    * 由 `printTarget` 决定这次只让哪一份上纸（issue #4965 的同页多单据纪律）。
    *
-   * 🔴 销售单自 issue #9864 起不走 `requestPrint`（`window.print()` 通道），改走 PDF 通道；
-   * 其它 target 仍逐字走 `requestPrint` + `window.print()`。
+   * 🔴 销售单自 issue #10567 起和其它单据走**同一条** `requestPrint`（`window.print()`）通道
+   * —— 不再有 PDF 新标签页那一层。
    */
 
   /**
@@ -528,11 +489,6 @@ export default function OrderDetailPage() {
       }
       if (fallback) toast.info('上次选的打印机不可用，已改用系统打印')
       recordPrintLogs([target])
-      if (target === 'sales') {
-        // 等 PDF 抓取完成再返回：联合打印自动进下一张会切换预览纸面（issue #10239）
-        await printSalesPdf()
-        return true
-      }
       // 等 window.print() 真正调用后才算这一张出完（联合打印自动连打靠它按顺序排下一张）
       await requestPrint(target)
       return true
@@ -1022,9 +978,19 @@ export default function OrderDetailPage() {
         </DocHeaderProvider>
       )}
 
-      {/* 🔴 销售单自 issue #9864 起**不再页级挂载 HTML 打印实例**（改走 PDF 通道）——
-          预览层里的 `SalesDoc`（`[data-print-paper]` 包住的那份）就是唯一一份纸面，
-          由「打印」按钮截图 → 单页 PDF。 */}
+      {/* 纸质销售单（**三联纸 241mm × 140mm**，issue #5651）：随货给客户的那张 ——
+          issue #10567 起与报价单 / 加工单一样**页级挂载一份** HTML 打印实例（portal 到 body，
+          屏幕上隐藏、仅打印呈现）；预览层里的 inline 实例不参与上纸。
+          纸型跟用户在预览层选择的 `salesMedia` 走（241×140 默认 / 可切 A4，issue #9868）。 */}
+      <DocHeaderProvider header={activeDocHeader}>
+        <SalesDoc
+          order={order}
+          shipments={shipments}
+          media={salesMedia}
+          processingOrder={processingOrder}
+          printTarget={printTarget}
+        />
+      </DocHeaderProvider>
 
       {/* 打印前的**纸面自检层**（issue #5914）：真尺寸纸框 + 溢出/页数自检 + 「打印 / 复制截图」。
           🔴 预览实例**不传 printTarget** ⇒ 打印媒体下仍是 display:none（否则一次会出两份）。 */}
@@ -1048,12 +1014,6 @@ export default function OrderDetailPage() {
         headerValue={docHeaders.selectedId}
         onHeaderChange={docHeaders.select}
         headerError={docHeaders.error}
-        // 销售单走 PDF 通道（issue #9864）：按钮旁事前说清两段式，避免「点了没反应」的错觉
-        printHint={
-          previewTarget === 'sales' && printDest.kind === 'system'
-            ? '销售单会生成 PDF 并在新标签页打开，再点新页面右上角打印即可'
-            : undefined
-        }
         onPrint={() => {
           if (previewTarget) void printDoc(previewTarget)
         }}
@@ -1132,7 +1092,13 @@ export default function OrderDetailPage() {
             <QuotationDoc order={order} processingOrder={processingOrder} inline />
           )}
           {previewTarget === 'sales' && (
-            <SalesDoc order={order} shipments={shipments} media={salesMedia} processingOrder={processingOrder} />
+            <SalesDoc
+              order={order}
+              shipments={shipments}
+              media={salesMedia}
+              processingOrder={processingOrder}
+              inline
+            />
           )}
           {previewTarget === 'processing' && processingOrder && (
             <ProcessingDoc order={order} processingOrder={processingOrder} inline />

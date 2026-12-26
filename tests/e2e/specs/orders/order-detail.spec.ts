@@ -134,8 +134,8 @@ test.describe('订单详情 - 待付款状态', () => {
     await expect(page.getByTestId('fee-breakdown-actual')).toBeVisible()
   })
 
-  // issue #4882：加工项表已从屏幕面整表退场；issue #9864 起订单详情不再常驻挂载打印联
-  // （预览按需打开）⇒ 加工项名称在订单详情 DOM 里不再出现（纸面单据判据在各自测试里）。
+  // issue #4882：加工项表已从屏幕面整表退场；issue #10567 起销售单页级打印实例恢复挂载
+  // （屏幕态 display:none，预览按需打开）⇒ 该夹具里的加工项名称仍不该出现在订单详情 DOM。
   test('加工项表已从订单详情退场（屏幕与常驻打印联都不再出现加工项名称）', async ({ page }) => {
     await expect(page.getByText('韩式打褶定型')).toHaveCount(0)
   })

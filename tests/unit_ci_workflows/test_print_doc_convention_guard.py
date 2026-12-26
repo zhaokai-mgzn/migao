@@ -46,15 +46,15 @@ PORTALED_PRINT_DOCS: tuple[str, ...] = (
     "frontend/admin-web/src/components/production/TaskCardPrint.tsx",
     # issue #5651 新增的 A4 加工单 —— 与既有单据同一隔离约定
     "frontend/admin-web/src/components/orders/ProcessingDoc.tsx",
-    # 📌 销售单自 issue #9864 起改走 PDF 通道（预览纸框截图 → 单页 241×140mm PDF），
-    # 不再 portal / 不再上 HTML 纸 ⇒ 不在门户式清单；但它的纸面仍受 C6 收款码判据约束（见下）。
+    # issue #10567：销售单回到与其它单据相同的 HTML 打印通道（portal + print-doc）
+    "frontend/admin-web/src/components/orders/SalesDoc.tsx",
 )
 
-#: 销售单（PDF 通道）—— 仍是一张纸面（预览纸框里的同一个 SalesDoc），不得在纸面出现收款码
+#: 销售单 —— 纸面不得出现收款码（issue #7589）
 SALES_DOC = "frontend/admin-web/src/components/orders/SalesDoc.tsx"
 
-#: C6 的扫描面：门户式单据 + 销售单（PDF 通道）
-PAYMENT_QR_SCOPE: tuple[str, ...] = PORTALED_PRINT_DOCS + (SALES_DOC,)
+#: C6 的扫描面：门户式单据（已含销售单）
+PAYMENT_QR_SCOPE: tuple[str, ...] = PORTALED_PRINT_DOCS
 
 #: **已登记的非符合形态**（文件, 理由 + **死亡条件**）—— 逐条判断后登记，不是一律加白
 KNOWN_NON_CONFORMING: tuple[tuple[str, str], ...] = (
@@ -182,10 +182,9 @@ def test_c3_registry_is_not_vacuous():
     # 下界与成员数**必须同步**（#5007②，判据 = test_gate_coverage_and_same_source.py 的
     # `test_frozen_declarations_are_pinned_exactly` + declaration_gate_registry.json 的逐项成员）
     # issue #7902：发货单退场 ⇒ 门户式单据 5 → 4（报价单 / 加工单 / 销售单 / 洗水唛）；
-    # issue #9864：销售单改走 PDF 通道（不再 portal）⇒ 门户式 4 → 3（报价单 / 加工单 / 洗水唛），
-    # 销售单的纸面仍由 C6/C7 覆盖（PAYMENT_QR_SCOPE）。
-    assert len(PORTALED_PRINT_DOCS) >= 3, (
-        "受管门户式单据清单被清空/缩短到 <3 ⇒ 本守卫会空跑通过（判据必须能判红）"
+    # issue #9864 曾把销售单移到 PDF 通道（4 → 3）；issue #10567 销售单回到 HTML 打印通道 ⇒ 4。
+    assert len(PORTALED_PRINT_DOCS) >= 4, (
+        "受管门户式单据清单被清空/缩短到 <4 ⇒ 本守卫会空跑通过（判据必须能判红）"
     )
     for rel in PORTALED_PRINT_DOCS:
         _read(rel)  # 不存在 ⇒ 抛错（不静默跳过）
@@ -293,5 +292,5 @@ def test_c7_payment_qr_guard_is_not_vacuous():
     )
     # 负控 ②：允许清单内的单据不会被 C6 判红（否则白名单失效 = 等于把报价单也砍了）
     assert _payment_qr_problems(allowed, allowed_code) == [], "允许清单内的单据被误判红 ⇒ 白名单失效"
-    # 反空跑：受管清单本身不得被清空（清空后 C6 恒绿）—— 含 PDF 通道的销售单共 4 份
+    # 反空跑：受管清单本身不得被清空（清空后 C6 恒绿）—— 门户式四份单据（含销售单）共 4 份
     assert len(PAYMENT_QR_SCOPE) >= 4, "受管纸面清单被清空到 <4 ⇒ C6 会空跑通过"
