@@ -3,7 +3,7 @@
  * 覆盖：基本渲染、采购商品列、采购明细列、加工项计费、空状态、加载状态
  */
 // case_ids: UI-002, UI-020, UI-019, UI-030, OR-072, UI-165
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import OrderTable from '@/components/orders/OrderTable'
 import type { Order, OrderStatus } from '@/types'
@@ -49,6 +49,27 @@ describe('OrderTable', () => {
     expect(screen.getByText('采购商品')).toBeTruthy()
     expect(screen.getByText('采购明细')).toBeTruthy()
     expect(screen.getByText('状态')).toBeTruthy()
+  })
+
+  it('采购明细表头保持单行：说明文字只进 sr-only + title，不再撑高表头（issue #10587）', () => {
+    const { container } = render(<OrderTable {...defaultProps} />)
+    const th = screen.getByText('采购明细').closest('th') as HTMLElement
+    expect(th).toBeTruthy()
+    expect(th.className).not.toContain('flex-col')
+    expect(th.querySelector('.flex-col')).toBeNull()
+    expect(th.getAttribute('title')).toContain('名称:单价×数量+加工费')
+    expect(th.querySelector('.sr-only')?.textContent).toContain('名称:单价×数量+加工费')
+    // 表头行高由单行文本决定：每个 th 内不再渲染第二行可见说明
+    expect(container.querySelector('th .flex-col')).toBeNull()
+  })
+
+  it('行内动作间距与商品列表一致（gap-1，不再用 gap-3），操作格更紧凑（issue #10587）', () => {
+    render(<OrderTable {...defaultProps} />)
+    const actions = screen.getByTestId('order-actions-order-001')
+    expect(actions.className).toContain('gap-1')
+    expect(actions.className).not.toContain('gap-3')
+    const cell = actions.closest('td') as HTMLElement
+    expect(cell.className).toContain('pl-2 pr-2')
   })
 
   it('应显示订单ID', () => {
@@ -314,7 +335,7 @@ describe('OrderTable', () => {
     render(<OrderTable {...defaultProps} />)
     const headerCell = screen.getByText('订单ID').closest('th')
     expect(headerCell).toBeTruthy()
-    expect(headerCell!.className).toMatch(/\bpl-4\b/)
+    expect(headerCell!.className).toMatch(/\b(pl-4|px-4)\b/)
   })
 
   it('有备注时显示备注预览文本（去除时间戳前缀）', () => {
@@ -479,18 +500,35 @@ describe('打印列（issue #7902）', () => {
   })
 })
 
-describe('OrderTable 一屏数据区（issue #10225）', () => {
-  it('根节点是内部滚动容器，表头吸顶', () => {
+describe('OrderTable 列表统一形态（issue #10561）', () => {
+  it('根节点不再固定高度内部滚动：只保留横向溢出，表头不吸顶', () => {
     const { container } = render(
       <OrderTable orders={[mockOrder]} loading={false} onView={vi.fn()} onRemark={vi.fn()} onClose={vi.fn()} />
     )
     const scroller = container.firstChild as HTMLElement
     expect(scroller).toHaveAttribute('data-testid', 'orders-table-scroll')
-    expect(scroller.className).toMatch(/\bmin-h-0\b/)
-    expect(scroller.className).toMatch(/\boverflow-auto\b/)
+    expect(scroller.className).toMatch(/\boverflow-x-auto\b/)
+    expect(scroller.className).not.toMatch(/\bmin-h-0\b/)
+    expect(scroller.className).not.toMatch(/\boverflow-auto\b/)
     const header = container.querySelector('thead th') as HTMLElement
-    expect(header.className).toMatch(/\bsticky\b/)
-    expect(header.className).toMatch(/\btop-0\b/)
+    expect(header.className).not.toMatch(/\bsticky\b/)
+    expect(header.className).not.toMatch(/\btop-0\b/)
+  })
+
+  it('行点击守卫：横向滑动不跳转；点击行或「查看详情」才进入订单详情（issue #10561）', () => {
+    const onView = vi.fn()
+    render(<OrderTable orders={[mockOrder]} loading={false} onView={onView} onRemark={vi.fn()} onClose={vi.fn()} />)
+    const row = screen.getByTestId(`order-row-${mockOrder.id}`)
+    fireEvent.pointerDown(row, { clientX: 100, clientY: 100 })
+    fireEvent.click(row, { clientX: 200, clientY: 100 })
+    expect(onView).not.toHaveBeenCalled()
+    fireEvent.pointerDown(row, { clientX: 100, clientY: 100 })
+    fireEvent.click(row, { clientX: 101, clientY: 100 })
+    expect(onView).toHaveBeenCalledTimes(1)
+    // 操作里的「查看详情」仍可跳转
+    const viewBtn = screen.getByTestId(`order-action-view-${mockOrder.id}`)
+    fireEvent.click(viewBtn)
+    expect(onView).toHaveBeenCalledTimes(2)
   })
 })
 

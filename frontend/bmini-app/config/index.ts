@@ -77,6 +77,8 @@ export default defineConfig(async (merge) => {
     },
     alias: {
       '@': path.resolve(__dirname, '..', 'src'),
+      // 工人端共享业务层（issue #10298 试点）：小程序端与 report-h5 消费同一份 `.mjs`
+      '@shared': path.resolve(__dirname, '..', 'shared'),
     },
   }
   return baseConfig

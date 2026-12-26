@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss'
+import containerQueries from '@tailwindcss/container-queries'
 import { gold } from './src/lib/brand-palette'
 // 字号阶梯的**真值**在 src/lib/design-tokens.ts（issue #6668：规范指过来，不再各写一份）
 import { fontSize } from './src/lib/design-tokens'
@@ -101,7 +102,9 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  // 容器查询（issue #10551）：公共 SkuPicker 在窄栏里要按**自身容器宽度**（@container / @[560px]）
+  // 决定两栏还是堆叠 —— 视口断点会让 1280~1800px 下右栏的两栏各只剩 150~250px。
+  plugins: [containerQueries],
 }
 
 export default config

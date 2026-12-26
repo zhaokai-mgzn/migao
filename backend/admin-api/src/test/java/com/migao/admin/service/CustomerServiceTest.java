@@ -1,4 +1,4 @@
-// case_ids: CU-001, CU-002, CU-003, CU-004, CU-005
+// case_ids: CU-001, CU-002, CU-003, CU-004, CU-005, CU-014, OR-084
 
 package com.migao.admin.service;
 
@@ -429,6 +429,28 @@ class CustomerServiceTest {
         assertThat(result.getRegionProvince()).isEqualTo("广东");
         // 原有字段保持不变
         assertThat(result.getPhone()).isEqualTo("13800138000");
+    }
+
+    @Test
+    @DisplayName("#10465 客户默认收款方式：合法值归一落库、空串清空、非法值 422")
+    void updateCustomer_defaultPaymentMethodSetClearInvalid() {
+        when(customerProfileMapper.selectById("cust-001")).thenReturn(testProfile);
+        when(customerProfileMapper.updateById(any(CustomerProfile.class))).thenReturn(1);
+
+        CustomerProfile saved = customerService.updateCustomer("cust-001", CustomerProfile.builder()
+                .defaultPaymentMethod("bank_transfer").defaultPaymentMethodRemark(" 郑州银行 ").build());
+        assertThat(saved.getDefaultPaymentMethod()).isEqualTo("bank_transfer");
+        assertThat(saved.getDefaultPaymentMethodRemark()).isEqualTo("郑州银行");
+
+        CustomerProfile cleared = customerService.updateCustomer("cust-001", CustomerProfile.builder()
+                .defaultPaymentMethod("").build());
+        assertThat(cleared.getDefaultPaymentMethod()).isNull();
+        assertThat(cleared.getDefaultPaymentMethodRemark()).isNull();
+
+        assertThatThrownBy(() -> customerService.updateCustomer("cust-001", CustomerProfile.builder()
+                .defaultPaymentMethod("unknown").build()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("收款方式");
     }
 
     // ======================== 标签管理测试 ========================

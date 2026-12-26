@@ -47,7 +47,7 @@ public class PurchaseOrder {
 
     private Long tenantId;
 
-    /** CG-yyyyMMdd-NNNN（租户内唯一） */
+    /** CG-yyMMdd-NNN（租户内唯一） */
     private String poNo;
 
     private String supplierId;

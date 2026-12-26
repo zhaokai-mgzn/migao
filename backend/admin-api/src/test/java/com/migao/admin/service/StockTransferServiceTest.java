@@ -99,6 +99,7 @@ class StockTransferServiceTest {
         assertThat(b.getDyeLot()).as("缸号随行不丢").isEqualTo("LOT-777");
         assertThat(b.getUnitCost()).as("成本随行不重算").isEqualByComparingTo("12.3456");
         assertThat(view.getStatus()).isEqualTo("completed");
+        assertThat(view.getTransferNo()).as("单号压缩为 TT-yyMMdd-NNN").matches("TT-\\d{6}-\\d{3,4}");
         assertThat(view.getItems()).hasSize(1);
         assertThat(view.getItems().get(0).getBatchNo()).isEqualTo(b.getBatchNo());
     }

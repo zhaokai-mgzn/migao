@@ -2736,3 +2736,151 @@ def test_unit_wiring_is_consumed_from_db_to_engine():
     command = UNIT_COMMAND_SERVICE_JAVA.read_text(encoding="utf-8")
     assert "if (!SUPPORTED_UNITS.contains(text))" in command, (
         "工序保存未校验单位白名单 ⇒ 未知单位会落库并造成显示口径与数量口径脱节")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 评测栈夹具（issue #10019）：tenant=1 的生产主数据 —— fixture ↔ schema ↔ 迁移种子
+# ══════════════════════════════════════════════════════════════════════════════
+# 病灶：迁移里的开租生产种子只对「迁移执行时已存在」的租户生效；评测栈 tenant=1 在迁移
+# 之后才建出 ⇒ 工序库 / 工艺 / 路线 / 规则全空 ⇒ resolveRoute T3 fail-closed。
+# 处置（issue #10019 选项 A）：只在 `mibao_eval_seed.sql` 补种，不动迁移。
+# 本段把 fixture 拉进三源射程：
+#   · legacy 四表（工序库 / 价目 / 路线模板 / 规则字面量）必须逐行等于 `schema.sql` 的
+#     bootstrap 终态（schema ↔ 迁移种子由本文件既有判据守）；
+#   · 运行面新真值源（定义 / 条件 / 特殊选项 / 路线关系表）必须由这些 legacy 行**派生**出来
+#     （与 V249/V252/V253/V255 同口径），否则只读端点或实例化仍会空转。
+
+EVAL_SEED = REPO / "tests" / "agent_eval" / "fixtures" / "mibao_eval_seed.sql"
+
+#: legacy 字面量之外、运行面终态必须多出的 4 条规则（V84 的 3 条加工项触发 + V255 定型）。
+_EVAL_EXTRA_RULES = {
+    ("processing_item", "花边", None, "insert", "花边", "三边"): 270,
+    ("processing_item", "扣环", None, "insert", "扣环", "三边"): 280,
+    ("processing_item", "接高", None, "insert", "接高", "精裁"): 290,
+    ("processing_item", "定型", None, "insert", "定型", None): 300,
+}
+
+#: 运行面真值源必须由 fixture 的 legacy 行派生（缺一 ⇒ 读面/实例化仍空转）。
+_EVAL_DERIVATIONS = (
+    ("工序定义", "production_operation_definitions", "FROM production_operations o"),
+    ("定义版本", "production_operation_definition_versions", "FROM production_operation_definitions d"),
+    ("工艺词表", "production_crafts", "trigger_kind = 'craft'"),
+    ("特殊选项", "production_special_options", "FROM production_route_rules r"),
+    ("运行面条件", "production_operation_conditions", "FROM production_route_rules r"),
+    ("路线节点", "production_route_template_operations", "jsonb_array_elements_text(t.mainline)"),
+    ("路线部位", "production_route_template_positions", "jsonb_array_elements_text(t.positions)"),
+)
+
+
+def _insert_statements(sql: str, table: str) -> list:
+    return re.findall(r"INSERT\s+INTO\s+" + table + r"\b[\s\S]*?;", sql, re.I)
+
+
+def _eval_seed_ops(sql: str) -> dict:
+    out = {}
+    for row in parse_seed(sql, "production_operations", ()):
+        out[normalize_value(row["id"])] = tuple(normalize_value(row[c]) for c in (
+            "tenant_id", "name", "group_name", "position", "unit", "unit_price",
+            "is_must_finish", "is_start_marker", "sort_order", "status", "deleted"))
+    return out
+
+
+def _eval_seed_alive_positions(sql: str) -> dict:
+    out = {}
+    for row in parse_seed(sql, "production_operation_positions", POSITION_PRICE_COLUMNS):
+        if normalize_value(row.get("deleted", "0")) == "1":
+            continue
+        out[normalize_value(row["id"])] = tuple(normalize_value(row[c]) for c in (
+            "tenant_id", "logical_name", "position", "unit_price", "applicable", "status"))
+    return out
+
+
+def _rule_price_map(sql: str) -> dict:
+    """V82 的 16 条特殊选项对客单价（UPDATE … FROM (VALUES …)）。"""
+    match = re.search(
+        r"UPDATE\s+production_route_rules[\s\S]*?customer_unit_price\s*=\s*v\.unit_price[\s\S]*?;",
+        sql, re.I)
+    if not match:
+        return {}
+    return {name: price for name, price in re.findall(
+        r"\('([^']+)',\s*([0-9]+\.[0-9]+)\)", match.group(0))}
+
+
+def _eval_seed_drift(fixture_sql: str, schema_sql: str) -> list:
+    """fixture 与 bootstrap 终态 / 运行面派生口径的差异清单（空 = 三源一致）。"""
+    problems = []
+
+    fixture_ops, schema_ops = _eval_seed_ops(fixture_sql), _eval_seed_ops(schema_sql)
+    if len(fixture_ops) != 42 or fixture_ops != schema_ops:
+        problems.append(f"production_operations：fixture {len(fixture_ops)} 行 ≠ schema "
+                        f"{len(schema_ops)} 行 / 值漂移")
+
+    fixture_pos, schema_pos = _eval_seed_alive_positions(fixture_sql), _eval_seed_alive_positions(schema_sql)
+    if not fixture_pos or fixture_pos != schema_pos:
+        problems.append(f"production_operation_positions（存活行）：fixture {len(fixture_pos)} 行 ≠ schema "
+                        f"{len(schema_pos)} 行 / 值漂移")
+
+    fixture_templates, schema_templates = route_template_rows(fixture_sql), route_template_rows(schema_sql)
+    if len(fixture_templates) != 2 or fixture_templates != schema_templates:
+        problems.append(f"production_route_templates：fixture {len(fixture_templates)} 行 ≠ schema "
+                        f"{len(schema_templates)} 行 / 值漂移（终态必须恰好 2 条）")
+
+    fixture_rules = route_rule_rows(fixture_sql)
+    expected_rules = dict(route_rule_rows(schema_sql))
+    for key, priority in _EVAL_EXTRA_RULES.items():
+        if key in expected_rules:
+            problems.append(f"运行面规则 {key} 与 schema 字面量重复")
+        expected_rules[key] = priority
+    if fixture_rules != expected_rules:
+        problems.append(f"production_route_rules：fixture {len(fixture_rules)} 行 ≠ "
+                        f"schema 字面量 + 运行面 4 条（期望 {len(expected_rules)} 行）")
+
+    fixture_prices, schema_prices = _rule_price_map(fixture_sql), _rule_price_map(schema_sql)
+    if len(fixture_prices) != 16 or fixture_prices != schema_prices:
+        problems.append(f"特殊选项对客价：fixture {len(fixture_prices)} 项 ≠ schema "
+                        f"{len(schema_prices)} 项 / 值漂移")
+
+    for label, table, needle in _EVAL_DERIVATIONS:
+        if not any(needle in statement for statement in _insert_statements(fixture_sql, table)):
+            problems.append(f"缺运行面派生块：{label}（{table} 的 INSERT 里找不到 `{needle}`）")
+    if "RAISE EXCEPTION 'B 端 Phase 8 注入失败" not in fixture_sql:
+        problems.append("缺 Phase 8 注入核对块（DO $$ … RAISE EXCEPTION …）")
+
+    return problems
+
+
+def test_eval_seed_production_master_matches_bootstrap_terminal():
+    """评测栈 fixture 的生产主数据 == bootstrap 终态 + 运行面派生（issue #10019）。"""
+    fixture = EVAL_SEED.read_text(encoding="utf-8")
+    schema = SCHEMA.read_text(encoding="utf-8")
+    problems = _eval_seed_drift(fixture, schema)
+    assert problems == [], (
+        "评测种子与 bootstrap 终态 / 运行面派生不一致（迁移只对早于它的租户播种 ⇒ "
+        "fixture 必须自带同一份终态才能让测试栈跑通）：\n  " + "\n  ".join(problems))
+
+
+def test_eval_seed_production_master_drift_is_detected():
+    """红证：任一源漂移 / 派生块被摘掉，同一个比对函数必须报出差异。"""
+    fixture = EVAL_SEED.read_text(encoding="utf-8")
+    schema = SCHEMA.read_text(encoding="utf-8")
+    assert _eval_seed_drift(fixture, schema) == []
+
+    mutations = {
+        "改工序单价": fixture.replace(
+            "('op-v54-01', 1, '精裁-布', '裁剪', '布帘', '米', 0.4",
+            "('op-v54-01', 1, '精裁-布', '裁剪', '布帘', '米', 9.9", 1),
+        "改价目行": fixture.replace(
+            "('opp-v70-01', 1, '精裁', '通用', 0.4",
+            "('opp-v70-01', 1, '精裁', '通用', 9.9", 1),
+        "改路线模板": fixture.replace(
+            "'[\"裁剪\"]'::jsonb", "'[\"配料\"]'::jsonb", 1),
+        "删一条运行面规则": fixture.replace(
+            "  ('rr-v255-1', 1, 'processing_item', '定型', NULL, 'insert', '定型', NULL, 300, 'active')\n",
+            "", 1),
+        "改特殊选项价": fixture.replace("('拼1次', 3.00)", "('拼1次', 9.99)", 1),
+        "摘掉路线关系派生": fixture.replace(
+            "jsonb_array_elements_text(t.mainline)", "jsonb_array_elements_text(t.positions)", 1),
+    }
+    for label, mutated in mutations.items():
+        assert mutated != fixture, f"注入 `{label}` 未生效（模式没命中）⇒ 红证是空的"
+        assert _eval_seed_drift(mutated, schema), f"注入 `{label}` 后守卫仍不红 ⇒ 空断言"

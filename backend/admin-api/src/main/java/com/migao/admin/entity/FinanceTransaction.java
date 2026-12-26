@@ -28,7 +28,7 @@ public class FinanceTransaction {
 
     private Long tenantId;
 
-    /** 流水号，格式 FIN-yyyyMMdd-XXXX */
+    /** 流水号，格式 FIN-yyMMdd-NNN */
     private String transactionNo;
 
     /** 关联订单 UUID（线下收款可为空） */

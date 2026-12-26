@@ -129,7 +129,7 @@ describe('OrderDetail 商品明细展示工艺规格', () => {
     // 同 `ShipmentDoc` 渲染同一商品名那类碰撞）⇒ 用 `getAllByText` 断言「至少一处」，
     // 不假定唯一（断言强度不变：本用例守的是销售信息**仍在**，不是它只出现一次）。
     expect(screen.getAllByText('米白').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText(/门幅2\.8米/)).toBeInTheDocument()
+    expect(screen.getByText(/门幅 2\.8米/)).toBeInTheDocument()
   })
 
   /**
@@ -149,14 +149,18 @@ describe('OrderDetail 商品明细展示工艺规格', () => {
 
     render(<OrderDetailPage />)
 
-    const cell = (await screen.findByText(/门幅2\.8米/)).closest('td')
-    // 判据 = 这一格的 textContent 里「门幅」**恰好一次**，且不含「工艺规格」组标题。
+    // issue #10511：商品明细改为「商品明细详情」卡（不再是表格单元格）⇒ 判据锚改到详情卡。
+    const cell = (await screen.findByText(/门幅 2\.8米/)).closest(
+      '[data-testid="order-product-detail"]',
+    )
+    // 判据 = 详情卡 textContent 里「门幅」**恰好一次**（只在属性行），工艺规格网格里不再有门幅行。
     // ⚠️ 这里**不写** `expect(cell).not.toBeNull()` —— 存在性断言是弱断言，
     // `.github/weak-assert-baseline.json` 的门禁（存量只许非增 / 新增一律 fail-closed）会当场判红
-    // （CI 首轮就是这么红的）。`toHaveLength` / `not.toContain` 都是触内容的强断言：
-    // 格子找不到 ⇒ 匹配数 0 ⇒ 必红。
+    // （CI 首轮就是这么红的）。`toHaveLength` 是触内容的强断言：
+    // 详情卡找不到 ⇒ 匹配数 0 ⇒ 必红。
     expect(cell?.textContent?.match(/门幅/g) ?? []).toHaveLength(1)
-    expect(cell?.textContent ?? '').not.toContain('工艺规格')
+    // 只有门幅、没有其它工艺键 ⇒ 不出现空的「工艺规格」组
+    expect(screen.queryByTestId('order-craft-spec')).toBeNull()
   })
 
   it('渲染算料口径：总褶数/褶数（每片）/幅数/褶倍/米数/是否对花/花距（§4.9 ②）—— ⚠️ #4876 起**不再渲染「褶距」**', async () => {

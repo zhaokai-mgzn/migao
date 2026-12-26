@@ -19,14 +19,21 @@ name: Auto Merge
 # 「⏸ 保留 | 保持 open，留给有权限者」—— 这一行正是要移除的人工环节。
 #
 # 现为 **bot PR** 增加一条**受限的**自动 arm 路径（job `enable-auto-merge-bot-safe`）：
-# **只有**落在下面两个安全类里才 arm，其余一律 fail-closed 留人工（理由写进 step summary）。
+# **只有**落在下面三个安全类里才 arm，其余一律 fail-closed 留人工（理由写进 step summary）。
 #   安全类 1（#4470 / #4475 的真实形态）：改动文件**全部**在 `.github/workflows/**`，且 diff 的
 #     每一处改动**都是** `uses:` 行上的版本 tag（action 名不变、只 tag 变）；不得新增/删除/改名
 #     文件、不得新增任何 secrets 引用、不得改触发条件/权限。
 #   安全类 2：改动文件**全部**不在 `.github/workflows/**`，且标题声明的版本变更是 **patch 或
 #     minor（同 major）**，且该版本字面量确实出现在 diff 的增删行里（不信标题）。**major 升级
 #     仍然留人工** —— 这是仓库原本跳过 bot PR 的真实理由（半套升级 / 大版本破坏要人工关）。
-# 两类都要求 required 检查未判红、且无 `block/merge` 标签。
+#   安全类 3（issue #10582）：dependabot 分组 PR（标题 `bump the <group> group in <dir> with <N> updates`）。
+#     从 base 的 `.github/dependabot.yml` 校验该目录下同名 group：`update-types` 非空且 ⊆
+#     {minor, patch}（不含 major）、`applies-to` ∈ {version-updates, security-updates}；改动文件
+#     必须全在该目录且是依赖清单/lock 白名单（不含 workflow）。读不到 / 不合规 ⇒ fail-closed。
+# 三个安全类都要求 required 检查未判红、且无 `block/merge` 标签。
+# **非 bot（人类 PR）路径的 `if:` 改为 PR 作者白名单（#8393：两名使用账号 + CI bot）** —— 既有 job 的 steps 一个字未改（本文件
+# 从 `on:` 起的所有原文原样保留，新增内容只在文件头注释与文件末尾的新 job）。
+# 守卫：tests/unit_ci_workflows/test_automerge_bot_safe_path.py（12 条判据各带注入式红证）。
 # **非 bot（人类 PR）路径的 `if:` 改为 PR 作者白名单（#8393：两名使用账号 + CI bot）** —— 既有 job 的 steps 一个字未改（本文件
 # 从 `on:` 起的所有原文原样保留，新增内容只在文件头注释与文件末尾的新 job）。
 # 守卫：tests/unit_ci_workflows/test_automerge_bot_safe_path.py（11 条判据各带注入式红证）。
@@ -378,6 +385,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      # 安全类 3 的分类器要读 base 的 `.github/dependabot.yml`（PyYAML）；装依赖失败只在脚本里 fail-closed。
+      - name: Install PyYAML for dependabot config validation
+        run: python3 -m pip install -q pyyaml
+
       - name: Classify bot PR (fail-closed) and arm only if safe
         env:
           # 🔴 与 job `enable-auto-merge` 同一口径（issue #6418）：合并凭据决定 push 触发面存亡 ——
@@ -453,7 +464,26 @@ jobs:
               "CHECKS_FAILED": "存在判红检查（required 判红时 GitHub 报 BLOCKED）⇒ 先修红；修好后 push 会重跑本 job",
               "MERGE_CMD_FAILED": "gh pr merge --auto 返回非 0 ⇒ 见日志（已 arm 过 / 暂不可合并非错误）",
               "ARMED": "已开启 native auto-merge：required 检查全绿后由 GitHub squash 合并 + 删分支",
+              "GROUP_NOT_CONFIGURED": "标题里的 group/directory 未在 base dependabot.yml 定义 ⇒ 人工",
+              "GROUP_UPDATE_TYPES_UNSAFE": "group 的 update-types 缺失/含 major 或 applies-to 异常 ⇒ 人工",
+              "GROUP_FILES_OUTSIDE_DIRECTORY": "改动文件不在分组目录内 ⇒ 人工",
+              "GROUP_UNSAFE_FILE": "改动文件不是依赖清单/lock 白名单 ⇒ 人工",
+              "DEPENDABOT_CONFIG_UNREADABLE": "读不到/解析不了 base dependabot.yml ⇒ 无法证实仅 minor/patch ⇒ 人工",
           }
+
+
+          def load_group_classifier():
+              """安全类 3（#10582）：从 base 检出加载分组分类器；失败 ⇒ None ⇒ 旧路径/fail-closed。"""
+              root = os.environ.get("GITHUB_WORKSPACE") or os.getcwd()
+              try:
+                  spec = importlib.util.spec_from_file_location(
+                      "migao_dependabot_group_safe",
+                      os.path.join(root, ".github", "scripts", "dependabot_group_safe.py"))
+                  module = importlib.util.module_from_spec(spec)
+                  spec.loader.exec_module(module)
+                  return module.classify_group_pr
+              except Exception:
+                  return None
 
 
           def gh(*args):
@@ -599,6 +629,11 @@ jobs:
                   return False, "MIXED_SURFACE", "同时改了 workflow 与非 workflow 文件"
               if wf_files:
                   return check_uses_only(wf_files)
+              group_classify = load_group_classifier()
+              if group_classify is not None:
+                  verdict = group_classify(TITLE, dep_files, os.environ.get("GITHUB_WORKSPACE") or os.getcwd())
+                  if verdict is not None:
+                      return verdict
               return check_version_bump(dep_files)
 
 

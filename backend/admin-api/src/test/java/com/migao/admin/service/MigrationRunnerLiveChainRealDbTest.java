@@ -149,6 +149,28 @@ class MigrationRunnerLiveChainRealDbTest {
                 .as("每条活迁移都必须记入台账（= 真的被执行过；缺一条即静默漏跑）")
                 .containsAll(liveNames);
 
+        // V272 数据终态（issue #10532）：默认唯一绑带由布/纱族承载；新式/老式隐藏；V271 悬空行清理。
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM production_special_options
+                 WHERE tenant_id = 1 AND deleted = 0 AND name IN ('布绑带', '纱绑带')
+                   AND order_enabled = TRUE AND auto_fee_enabled = TRUE
+                """, Integer.class)).as("布/纱族必须可选并带自动费").isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM production_special_options
+                 WHERE tenant_id = 1 AND deleted = 0 AND name IN ('新式绑带', '老式绑带')
+                   AND order_enabled = FALSE
+                """, Integer.class)).as("内置新式/老式必须默认隐藏").isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM production_special_options
+                 WHERE tenant_id = 1 AND deleted = 0 AND name = '绑带'
+                """, Integer.class)).as("V271 悬空「绑带」行必须清理").isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(DISTINCT trigger_value || '|' || position) FROM production_route_rules
+                 WHERE tenant_id = 1 AND deleted = 0 AND trigger_kind = 'option'
+                   AND trigger_value IN ('布绑带','纱绑带','新式绑带','老式绑带')
+                   AND position IN ('布帘','纱帘')
+                """, Integer.class)).as("4 个触发名 × 布帘/纱帘规则必须齐").isEqualTo(8);
+
         String terminalBefore = schemaSignature(jdbc);
         int ledgerBefore = ledgerKeys(jdbc).size();
 

@@ -85,6 +85,9 @@ public class OrderLifecycleService {
     /** 破坏性动作审批闸门（issue #10027）：退款必须先有企业管理员审批过的 `refund` 记录。 */
     private final ApprovalService approvalService;
 
+    /** 取消/作废共用的订单终止实现（issue #10484）。 */
+    private final OrderTerminationService orderTerminationService;
+
     /**
      * 池化事件通知点（issue #5182）：**既有业务完成之后**追加的一句 fail-soft 通知。
      *
@@ -139,14 +142,21 @@ public class OrderLifecycleService {
     }
 
     private void recordFinanceTransaction(Order order, String type, String remark) {
-        orderFeeSupport.recordFinanceTransaction(order, type, remark);
+        if ("income".equals(type)) {
+            // #10465：收入流水沿用订单当前收款方式（确认收款时最终值已落订单）。
+            orderFeeSupport.recordIncomeFinanceTransaction(order, effectiveActualAmount(order), type, remark);
+        } else {
+            orderFeeSupport.recordFinanceTransaction(order, type, remark);
+        }
     }
 
     private void recordFinanceTransaction(Order order, BigDecimal amount, String type, String remark) {
-        // issue #10367：退款走专用入口写 paymentMethod；冻结的 cancelOrder/refundOrder 方法体不能改，
-        // 由这层委托按类型分流（income 仍走原入口，保持既有口径）。
+        // issue #10367 / #10465：收入 / 退款各走专用入口写 paymentMethod；冻结的 cancelOrder /
+        // refundOrder 方法体不能改，由这层委托按类型分流。
         if ("refund".equals(type)) {
             orderFeeSupport.recordRefundFinanceTransaction(order, amount, type, remark);
+        } else if ("income".equals(type)) {
+            orderFeeSupport.recordIncomeFinanceTransaction(order, amount, type, remark);
         } else {
             orderFeeSupport.recordFinanceTransaction(order, amount, type, remark);
         }
@@ -225,6 +235,8 @@ public class OrderLifecycleService {
                 documentOperationLinkage.completeShippingOperations(order, null, order.getTenantId());
             }
             assertProcessingCompletedBeforeShip(order);
+            // issue #10463：发货确认销量（库存占用已在建单/确认时完成；老数据按标记幂等）
+            settleShipmentStockAndSales(order);
         }
 
         // 统一走带库存/销量副作用的路径，避免与 confirmPayment/cancelOrder 逻辑不一致
@@ -326,17 +338,15 @@ public class OrderLifecycleService {
             throw BusinessException.notFound("订单");
         }
 
-        // 前置库存校验：库存不足直接拒绝确认支付
-        validateStockSufficient(order);
+        // issue #10463：库存已在建单时占用；老待付款单在确认收款时补记占用（新单 no-op）。
+        // 收款只记财务：不再扣库存、不再增加销量（销量在发货确认）。
+        orderStockService.reserveStockIfNeeded(id);
 
-        // 原子状态流转：仅 pending → confirmed，防止并发重复扣减库存
+        // 原子状态流转：仅 pending → confirmed（待付款 → 已确认收款）
         int rows = transitionStatusAtomic(id, OrderStatusTransitions.PENDING, OrderStatusTransitions.CONFIRMED, null);
         if (rows == 0) {
             throw BusinessException.validationError("只有待确认状态的订单可以确认支付，订单状态可能已变更");
         }
-
-        // 扣减库存 + 增加销量
-        deductStockAndIncreaseSales(id);
 
         // 登记资金流水（收款）——失败不影响订单主流程
         Order freshOrder = orderMapper.selectById(id);
@@ -418,6 +428,8 @@ public class OrderLifecycleService {
         if (closeReason != null && !closeReason.isBlank() && closeReason.length() > 500) {
             throw BusinessException.validationError("关闭原因不能超过 500 个字符");
         }
+        // issue #10484：终止前置闸门（已发货/已完成或仍有成品在库 ⇒ 409，零写入）
+        orderTerminationService.assertReversible(order, order.getTenantId(), "取消");
 
         // 加工单联动（issue #3340）：未发加工 → 自动作废加工单；已发加工及以上 → 拦截，须先处理加工单
         ProcessingOrder activePo = processingOrderMapper.selectActiveByOrderId(order.getId(), order.getTenantId());
@@ -449,8 +461,8 @@ public class OrderLifecycleService {
                 // 派工扣减的**对称回补**（V116 / issue #5145 判据 3）：本分支绕过
                 // ProcessingOrderService.updateStatus（直接置 cancelled）⇒ 必须在此接同一句话，
                 // 否则这条路上批次账只扣不回补。幂等由服务层保证（已回补的行跳过 ⇒ 可重跑）。
-                orderSharedParts.batchStock().reverse(order.getTenantId(), activePo.getProcessingOrderNo(),
-                        order.getOrderNo(), "订单取消，加工单自动作废，回补批次库存");
+                orderTerminationService.reverseBatchForTermination(order, List.of(activePo),
+                        "订单取消，加工单自动作废，回补批次库存");
             } else {
                 throw BusinessException.validationError(String.format(
                         "订单已发加工（加工单 %s 状态：%s），请先在订单详情或让生意管家处理加工单后再取消订单",
@@ -464,15 +476,8 @@ public class OrderLifecycleService {
             throw BusinessException.validationError("订单状态已并发变更，请刷新后重试");
         }
 
-        // 已确认/生产中的订单被取消时，恢复库存和销量，并补记退款流水（与 confirmPayment 的 income 对冲）
-        if (OrderStatusTransitions.CONFIRMED.equals(previousStatus) || OrderStatusTransitions.PRODUCING.equals(previousStatus)) {
-            restoreStockAndDecreaseSales(id);
-            BigDecimal remainingRefund = effectiveActualAmount(order).subtract(
-                    order.getRefundAmount() != null ? order.getRefundAmount() : BigDecimal.ZERO);
-            if (remainingRefund.compareTo(BigDecimal.ZERO) > 0) {
-                recordFinanceTransaction(order, remainingRefund, "refund", "订单取消退款");
-            }
-        }
+        // issue #10484：库存/销量/退款与作废共用同一终止实现。
+        orderTerminationService.settle(order, previousStatus, "订单取消退款");
         log.info("取消订单成功: id={}, reason={}", id, closeReason);
         // 🔴 事件驱动自动成批（issue #5182 挂载点 ③-b）：取消会改变池的候选集
         // （作废加工单已在上面对称回补批次 ⇒ 腾出来的余量可能让别的单凑得满）。
@@ -673,7 +678,11 @@ public class OrderLifecycleService {
         // 本路多认 shipped：已发货后仅补记/纠正物流（不流转状态），故它是合法的记物流态。
         String status = order.getStatus();
         if (!OrderShipmentService.SHIPPABLE_FROM.contains(status) && !OrderStatusTransitions.SHIPPED.equals(status)) {
-            throw BusinessException.validationError("仅已确认/生产中/已发货状态可发货，当前状态: " + status);
+            throw BusinessException.validationError(String.format(
+                    "当前状态（%s）不可发货：仅 %s 可发货",
+                    OrderStatusTransitions.label(status),
+                    OrderShipmentService.SHIPPABLE_FROM.stream()
+                            .map(OrderStatusTransitions::label).toList()));
         }
         String trimmedTrackingNo = StringUtils.hasText(trackingNo) ? trackingNo.trim() : "";
         String company = StringUtils.hasText(logisticsCompany)
@@ -711,9 +720,20 @@ public class OrderLifecycleService {
     }
 
 
+    /** 发货时兜底库存占用并确认销量（issue #10463；幂等，老数据按标记跳过）。 */
+    private void settleShipmentStockAndSales(Order order) {
+        if (order.getStockReservedAt() == null) {
+            orderStockService.reserveStockIfNeeded(order.getId());
+        }
+        if (order.getSalesConfirmedAt() == null) {
+            orderStockService.confirmSalesAtShipment(order.getId());
+        }
+    }
+
     /**
-     * 发货联动：confirmed/producing 状态的订单在记录物流后原子流转为 shipped。
-     * 已 shipped/completed 保持原状态（仅更新物流）；pending/cancelled 不强制流转。
+     * 发货联动：可发货状态（pending/confirmed/producing/packed）的订单在记录物流后原子流转为 shipped。
+     * 已 shipped/completed 保持原状态（仅更新物流）；cancelled 等不可发货状态不流转。
+     * pending 发货时补扣库存/销量一次（issue #10458）。
      *
      * @return 本次是否**真的**发生了 {@code →shipped} 的流转（issue #6181：调用方据此决定要不要建
      *         发货单 —— 见 {@link OrderService.OrderShipmentOutcome#transitioned()}）。{@code rows == 0}
@@ -726,7 +746,7 @@ public class OrderLifecycleService {
             return false;
         }
         String currentStatus = order.getStatus();
-        if (OrderStatusTransitions.CONFIRMED.equals(currentStatus) || OrderStatusTransitions.PRODUCING.equals(currentStatus)) {
+        if (OrderShipmentService.SHIPPABLE_FROM.contains(currentStatus)) {
             // issue #7165：商家/生产端/agent 发货（无工人身份）⇒ 完成「发货」工序但不计件；再走守卫
             if (documentOperationLinkage != null) {
                 documentOperationLinkage.completeShippingOperations(order, null, order.getTenantId());
@@ -734,6 +754,9 @@ public class OrderLifecycleService {
             // P1 修复（验收复核 #3345）：与 updateOrderStatus 路径同一守卫——含加工项订单
             // 须有 completed 加工单才能发货，防止 agent 发货路径绕过加工环节
             assertProcessingCompletedBeforeShip(order);
+            // issue #10463：发货确认销量（老单按标记幂等）；库存占用已在建单/确认时完成。
+            // issue #10458：pending/packed 同样是可发货状态，不能因为旧白名单而永远发不出去。
+            settleShipmentStockAndSales(order);
             int rows = transitionStatusAtomic(orderId, currentStatus, OrderStatusTransitions.SHIPPED, null);
             if (rows == 0) {
                 throw BusinessException.validationError("订单状态已并发变更，请刷新后重试");

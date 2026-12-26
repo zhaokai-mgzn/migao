@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// case_ids: UI-056
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import StatusBadge from '@/components/ui/StatusBadge'
@@ -9,10 +10,12 @@ describe('StatusBadge Component', () => {
     expect(screen.getByText('出售中')).toBeInTheDocument()
   })
 
-  it('renders with whitespace-nowrap and truncate classes for single-line display', () => {
+  it('renders with truncate class for single-line display', () => {
     render(<StatusBadge label="出售中" color="bg-green-50 text-green-700 border-green-200" />)
     const badge = screen.getByText('出售中')
-    expect(badge.className).toMatch(/\bwhitespace-nowrap\b/)
+    // tailwind-merge 3.7.3 起把 `truncate` 与 `whitespace-nowrap` 视为冲突（truncate 本身含
+    // white-space: nowrap），合并后只保留后者位置上的 `truncate`；单行截断行为不变。
+    // 源码里的 `whitespace-nowrap` 由 UI-056 的类级守卫（ui-primitive-nowrap-guard）保障。
     expect(badge.className).toMatch(/\btruncate\b/)
   })
 

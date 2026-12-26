@@ -1,12 +1,19 @@
 'use client'
 
-import { Fragment } from 'react'
+import { Fragment, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import dayjs from 'dayjs'
 import {
   isContinuousFeed,
+  printBodyFontPt,
+  printContentInsetCss,
+  printPageRule,
   printUsableHeightMm,
   type PrintMediaId,
 } from '@/lib/print-media'
+// 打印字段自定义（issue #10475）
+import { hasPrintField } from '@/lib/print-fields'
+import { usePrintFields } from '@/lib/print-fields-context'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 // 加工项文案的**单一来源**（与发货单 / 加工单 / 报价单同一份构建器，issue #7891）——
 // 本组件只渲染它的输出，不另拼一份会漂移的文案。
@@ -18,10 +25,12 @@ import { installCommunityText, installRoomText } from '@/lib/install-info'
 import {
   washLabelBatchNo,
   washLabelCraftMode,
+  washLabelJoinBandLine,
   washLabelPleats,
   washLabelRemark,
   washLabelSize,
   washLabelSnapshotIndex,
+  washLabelTiebackLine,
 } from '@/lib/wash-label-content'
 import { PaperDocTitle } from './PaperDocTitle'
 import {
@@ -32,6 +41,7 @@ import {
 import { cn } from '@/lib/utils'
 // 页脚「温馨提示」与报价单**同一句**（#4965）—— 从既有那份 import，不复制一份会漂移的副本
 import { QUOTATION_FOOTER_NOTICE } from './QuotationDoc'
+import type { PrintTarget } from './index'
 import type { Order, OrderItem, ProcessingOrder } from '@/types'
 
 /**
@@ -95,14 +105,14 @@ import type { Order, OrderItem, ProcessingOrder } from '@/types'
  *    `processingFee − manualFeeTotal`（与报价单同一口径，不双算），数量 / 单价取落库快照
  *    `processingFeeDetail`；自定义行逐行展示算式。加工单 / 面料单按用户同日确认**完全不印金额**。
  *
- * ## 2026-12-15（issue #9864）：销售单改走 **PDF 通道**
+ * ## 2026-12-26（issue #10567）：回到与其它单据相同的 **HTML 打印通道**
  *
- * 用户逐字裁定「选选择B，另外，格式不对指的是销售单不是打印A4，而是那种两联针式打印机」：
- * Chrome 158 起 `@page { margin: 0 }` 已压不住页眉页脚，且网页打印会按 A4 排版 ⇒ 销售单
- * **不再经 `window.print()` / `@page` 上纸**（本组件不再 portal、不再发表打印样式）。
- * 现在本组件只负责**预览纸框里的纸面**：由 `PrintDocPreview` 的 `[data-print-paper]` 包住，
- * 点「打印」时 `lib/pdf-print.ts` 把这张纸框截成图、装进 241×140mm 单页 PDF → 新标签页打开 PDF 打印。
- * 纸型尺寸仍从介质矩阵取（`printPageBoxMm` / `printUsableHeightMm`），本组件不写纸型字面量。
+ * 用户逐字「为什么销售单打印会先弹出图中的页面，而其他单据不需要，我希望销售单和其他单据一样」：
+ * issue #9864（2026-12-15）的 **PDF 通道**（截图 → 单页 PDF → 新标签页打开）取消 —— 销售单
+ * 与报价单 / 加工单 / 水洗唛一样经 `usePrintDoc().requestPrint` → `window.print()`，
+ * 点「打印」直接弹浏览器打印对话框（没有中间 PDF 标签页）。
+ * 本组件恢复 portal + `print-doc` + 条件化 `@page`（仅 `printTarget === 'sales'` 时发表，
+ * 纸型跟 `media` 走）；预览层里的 inline 实例照旧不上纸。纸型尺寸只从介质矩阵取。
  *
  * ## 与发货链的关系（issue #5651 收口：**已接线**）
  *
@@ -175,6 +185,14 @@ interface SalesDocProps {
    * （见文件头「介质是参数，不是副本」）。
    */
   media?: PrintMediaId
+  /** 本次打印的目标（`'sales'` = 打印本销售单）—— 不加限定会把同页兄弟单据藏掉 */
+  printTarget?: PrintTarget | null
+  /**
+   * **原地渲染**（`true`）而不是 portal 到 `document.body`（issue #5914）—— 只有**打印预览层**
+   * 用它：预览要把**同一份单据**摆进真尺寸纸框里，portal 会让它跑到框外（且屏幕态仍是 `display:none`）。
+   * 缺省 `false` = 既有行为（portal 到 body，屏幕上隐藏、仅打印呈现）。
+   */
+  inline?: boolean
   className?: string
   /**
    * 加工单（issue #10183）：用于展示水洗唛上的**加工单号**与**布料批次**（快照 `batchNo`）。
@@ -222,6 +240,26 @@ export const SALES_DOC_COLUMNS = [
   '单价',
   '金额',
 ] as const
+
+/** 明细列元数据（key = 打印字段 id 后缀；label 与 SALES_DOC_COLUMNS 同序） */
+const SALES_COLUMN_META: {
+  key: string
+  label: string
+  width: number
+  align?: 'right'
+  nowrap?: boolean
+}[] = [
+  { key: 'curtainType', label: SALES_DOC_COLUMNS[0], width: 7 },
+  { key: 'code', label: SALES_DOC_COLUMNS[1], width: 12 },
+  { key: 'color', label: SALES_DOC_COLUMNS[2], width: 12 },
+  { key: 'doorWidth', label: SALES_DOC_COLUMNS[3], width: 8 },
+  { key: 'size', label: SALES_DOC_COLUMNS[4], width: 11, nowrap: true },
+  { key: 'pleats', label: SALES_DOC_COLUMNS[5], width: 11 },
+  { key: 'quantity', label: SALES_DOC_COLUMNS[6], width: 8, align: 'right' },
+  { key: 'unit', label: SALES_DOC_COLUMNS[7], width: 6 },
+  { key: 'unitPrice', label: SALES_DOC_COLUMNS[8], width: 12, align: 'right' },
+  { key: 'amount', label: SALES_DOC_COLUMNS[9], width: 13, align: 'right' },
+]
 
 /**
  * 🔴 **服务端未采集**的销售单金额栏（缺口，**不编数**）。
@@ -277,10 +315,21 @@ export default function SalesDoc({
   order,
   shipments,
   media = 'continuous-241x140',
+  printTarget,
+  inline,
   className,
   processingOrder,
 }: SalesDocProps) {
+  // 打印只发生在客户端；SSR/首帧无 document，portal 前先等 mounted
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+
+  // 🔴 hooks 先于任何条件 return；未配置 ⇒ 全部字段（既有纸面不变）
+  const fields = usePrintFields('sales')
+  if (!mounted) return null
   const items = order.items || []
+  // 自适应密度（issue #10475）：套数多 ⇒ 收紧行高与内边距（字号仍取介质矩阵）
+  const density = items.length >= 8 ? 'compact' : 'normal'
   const snapshots = washLabelSnapshotIndex(processingOrder?.items)
   const processingNo = (processingOrder?.processingOrderNo ?? '').trim()
   // 🔴 数量列的口径判定（四态 + 逐行取值）全在 lib 里 —— 本组件只渲染结果、不自己判
@@ -295,9 +344,49 @@ export default function SalesDoc({
   const freight = freightText(order.logisticsType, order.logisticsCompany)
   // 安装小区（订单级，issue #10005）：缺值不印空行（与收货地址是两个事实，不合并）
   const installCommunity = installCommunityText(order.installCommunity)
+  // 可见明细列（企业打印字段配置过滤；列宽按剩余列归一化，隐藏列后不留右侧空白）
+  const visibleColumns = SALES_COLUMN_META.filter((column) => fields.has(`col.${column.key}`))
+  const totalWeight = visibleColumns.reduce((sum, column) => sum + column.width, 0) || 1
+  const columns = visibleColumns.map((column) => ({
+    ...column,
+    pct: (column.width / totalWeight) * 100,
+  }))
+  const colCount = columns.length
 
   const doc = (
-    <div className={cn('sales-print-area text-neutral-900', className)} data-print-media={media}>
+    <div
+      className={cn('sales-print-area print-doc text-neutral-900', className)}
+      {...(printTarget === 'sales' ? { 'data-print-target': 'sales' } : {})}
+      data-print-media={media}
+      data-density={density}
+    >
+      {/* 🔴 纸型规则**只在本次打印目标为本单据时**进文档（issue #5914）：
+          `@page` 是**文档级**规则 —— 同页多份单据并存时**最后声明的那条赢**。 */}
+      {printTarget === 'sales' && <style>{printPageRule(media)}</style>}
+      <style>{`
+        .sales-print-area { display: none; }
+        @media print {
+          body > *:not(.print-doc) { display: none !important; }
+          /* 🔴 只有「本次目标」上纸；纸型边距 / 内缩 / 字号一律取介质矩阵。 */
+          .sales-print-area[data-print-target='sales'] {
+            display: block;
+            position: static;
+            width: 100%;
+            padding: ${printContentInsetCss(media)};
+            -webkit-box-decoration-break: clone;
+            box-decoration-break: clone;
+            font-size: ${printBodyFontPt(media)}pt;
+          }
+          /* 防御：页面其他组件残留的 "body * { visibility: hidden }" 打印隔离会连同本单据
+             一起藏掉 —— 必须显式恢复；限定本次打印目标，否则会把同页的报价单 / 加工单藏掉。 */
+          .sales-print-area[data-print-target='sales'],
+          .sales-print-area[data-print-target='sales'] * { visibility: visible; }
+          /* 连续走纸：单据本体固定为单联高度 + overflow:hidden ⇒ 浏览器不会再分页（跨联 = 错位）。 */
+          .sales-sheet { break-inside: avoid; page-break-inside: avoid; }
+          .sales-doc-table thead { display: table-header-group; }
+        }
+      `}</style>
+
       {/* 🔴 **一份** .sales-sheet —— 三联纸的复写由纸承担，软件不渲染三遍（issue #5651） */}
       <div
         className="sales-sheet"
@@ -311,40 +400,51 @@ export default function SalesDoc({
             留左侧位置（单联 128mm 的版面预算见文件头）。 */}
         <div className="mb-1">
           <PaperDocTitle title="销售单" className="mb-0.5 text-lg" />
-          <div className="border-b border-neutral-400 pb-1 text-center text-[0.9em] text-neutral-600">
-            单号 {docNo}
-            {processingNo ? ` · 加工单号 ${processingNo}` : ''}
-            {date ? ` · ${date}` : ''}
-          </div>
+          {(hasPrintField(fields, 'docNo') || hasPrintField(fields, 'date')) && (
+            <div className="border-b border-neutral-400 pb-0.5 text-center text-[0.9em] text-neutral-600">
+              {hasPrintField(fields, 'docNo') && <>单号 {docNo}</>}
+              {hasPrintField(fields, 'processingNo') && processingNo ? ` · 加工单号 ${processingNo}` : ''}
+              {hasPrintField(fields, 'date') && date ? ` · ${date}` : ''}
+            </div>
+          )}
         </div>
 
         <table className="w-full border-collapse mb-1">
           <tbody>
-            <tr>
-              <DocCell label="客户" value={order.customerName} testId="sales-customer" />
-              <DocCell label="电话" value={order.customerPhone} testId="sales-phone" />
-            </tr>
-            <tr>
-              <DocCell label="地址" value={order.customerAddress} colSpan={3} testId="sales-address" />
-            </tr>
-            <tr>
-              {/* 安装小区 + 货运同一行（issue #10006）：两个短字段并排，少起一行；
-                  安装小区缺值 ⇒ 货运独占整行（不印空标签 / 不印空值）。 */}
-              {installCommunity !== '' && (
-                <DocCell
-                  label="安装小区"
-                  value={installCommunity}
-                  testId="sales-install-community"
-                />
-              )}
-              {/* 货运（issue #9977）：与加工单同一实现（`lib/logistics.ts::freightText`）；缺值显式占位 */}
-              <DocCell
-                label="货运"
-                value={freight}
-                colSpan={installCommunity === '' ? 3 : 1}
-                testId="sales-freight"
-              />
-            </tr>
+            {(hasPrintField(fields, 'customer') || hasPrintField(fields, 'phone')) && (
+              <tr>
+                {hasPrintField(fields, 'customer') && (
+                  <DocCell label="客户" value={order.customerName} testId="sales-customer" />
+                )}
+                {hasPrintField(fields, 'phone') && (
+                  <DocCell label="电话" value={order.customerPhone} testId="sales-phone" />
+                )}
+              </tr>
+            )}
+            {hasPrintField(fields, 'address') && (
+              <tr>
+                <DocCell label="地址" value={order.customerAddress} colSpan={3} testId="sales-address" />
+              </tr>
+            )}
+            {(hasPrintField(fields, 'installCommunity') || hasPrintField(fields, 'freight')) && (
+              <tr>
+                {hasPrintField(fields, 'installCommunity') && installCommunity !== '' && (
+                  <DocCell
+                    label="安装小区"
+                    value={installCommunity}
+                    testId="sales-install-community"
+                  />
+                )}
+                {hasPrintField(fields, 'freight') && (
+                  <DocCell
+                    label="货运"
+                    value={freight}
+                    colSpan={installCommunity === '' || !hasPrintField(fields, 'installCommunity') ? 3 : 1}
+                    testId="sales-freight"
+                  />
+                )}
+              </tr>
+            )}
           </tbody>
         </table>
 
@@ -359,24 +459,15 @@ export default function SalesDoc({
         <table className="sales-doc-table w-full border-collapse mb-1" style={{ tableLayout: 'fixed' }}>
           <thead>
             <tr>
-              {/* issue #10166：10 列（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单位 | 单价 | 金额）；
-                  尺寸列 ≥11%（11pt 下放得下 `3.2×2.6米`，且该格 whitespace-nowrap 不换行） */}
-              <DocTh className="w-[7%]">{SALES_DOC_COLUMNS[0]}</DocTh>
-              <DocTh className="w-[12%]">{SALES_DOC_COLUMNS[1]}</DocTh>
-              <DocTh className="w-[12%]">{SALES_DOC_COLUMNS[2]}</DocTh>
-              <DocTh className="w-[8%]">{SALES_DOC_COLUMNS[3]}</DocTh>
-              <DocTh className="w-[11%]">{SALES_DOC_COLUMNS[4]}</DocTh>
-              <DocTh className="w-[11%]">{SALES_DOC_COLUMNS[5]}</DocTh>
-              <DocTh align="right" className="w-[8%]">
-                {SALES_DOC_COLUMNS[6]}
-              </DocTh>
-              <DocTh className="w-[6%]">{SALES_DOC_COLUMNS[7]}</DocTh>
-              <DocTh align="right" className="w-[12%]">
-                {SALES_DOC_COLUMNS[8]}
-              </DocTh>
-              <DocTh align="right" className="w-[13%]">
-                {SALES_DOC_COLUMNS[9]}
-              </DocTh>
+              {columns.map((column) => (
+                <DocTh
+                  key={column.key}
+                  align={column.align}
+                  className={`w-[${Math.round(column.pct)}%]`}
+                >
+                  {column.label}
+                </DocTh>
+              ))}
             </tr>
           </thead>
           <tbody data-testid="sales-doc-body">
@@ -413,6 +504,8 @@ export default function SalesDoc({
                 const washLines = [
                   `第${idx + 1}套/共${items.length}套`,
                   craftMode ? `加工方式：${craftMode}` : '',
+                  washLabelJoinBandLine(item.processingInfo as never),
+                  washLabelTiebackLine(item.processingInfo as never),
                   itemRemark ? `备注：${itemRemark}` : '',
                   `布料批次：${batchNo || SALES_DOC_MISSING}`,
                 ]
@@ -431,122 +524,122 @@ export default function SalesDoc({
                 const combinationMeters =
                   numberOrNull(feeDetail?.meters) ?? numberOrNull(item.quantity)
                 const combinationUnitPrice = numberOrNull(feeDetail?.unit_price)
+                const showInstallRoom = installRoom !== '' && hasPrintField(fields, 'installRoom')
+                const showProcessing = processingLine !== '' && hasPrintField(fields, 'processing')
+                const showComboFee = combinationFee > 0 && hasPrintField(fields, 'processingFee')
+                const showManualFee = manualFeeRows.length > 0 && hasPrintField(fields, 'manualFee')
+                const showWash = hasPrintField(fields, 'wash')
+                const detailRow = showInstallRoom || showProcessing || showComboFee || showManualFee || showWash
+                const valueOf = (key: string): React.ReactNode => {
+                  switch (key) {
+                    case 'curtainType':
+                      return curtainType || SALES_DOC_MISSING
+                    case 'code':
+                      return sku.code || SALES_DOC_MISSING
+                    case 'color':
+                      return sku.color || SALES_DOC_MISSING
+                    case 'doorWidth':
+                      return sku.doorWidth || SALES_DOC_MISSING
+                    case 'size':
+                      return size || SALES_DOC_MISSING
+                    case 'pleats':
+                      return pleats || SALES_DOC_MISSING
+                    case 'quantity':
+                      return qty.cells[idx]?.basis === 'shipped' && qty.cells[idx]?.value === null
+                        ? SALES_QTY_NOT_SHIPPED
+                        : paperText(qty.cells[idx]?.value)
+                    case 'unit':
+                      return '米'
+                    case 'unitPrice':
+                      return formatAmount(item.unitPrice)
+                    case 'amount':
+                      return formatAmount(item.amount)
+                    default:
+                      return null
+                  }
+                }
                 return (
                   <Fragment key={item.id || idx}>
                     <tr data-testid={`sales-item-${idx}`}>
-                      {/* 帘种居首列（issue #9979）：原「序号」列已退场，商品行不再输出序号 */}
-                      <DocTd testId={`sales-curtain-type-${idx}`}>
-                        {curtainType || SALES_DOC_MISSING}
-                      </DocTd>
-                      <DocTd testId={`sales-code-${idx}`}>
-                        {sku.code || SALES_DOC_MISSING}
-                      </DocTd>
-                      <DocTd testId={`sales-color-${idx}`}>
-                        {sku.color || SALES_DOC_MISSING}
-                      </DocTd>
-                      <DocTd testId={`sales-door-width-${idx}`}>
-                        {sku.doorWidth || SALES_DOC_MISSING}
-                      </DocTd>
-                      {/* 尺寸（issue #10166）：宽高，与水洗唛同值（`3.2×2.6米`）；
-                          `nowrap` = 尺寸不许折成两行（用户逐字「尺寸不能换行，确保给予足够的宽度展示」） */}
-                      <DocTd nowrap testId={`sales-size-${idx}`}>
-                        {size || SALES_DOC_MISSING}
-                      </DocTd>
-                      {/* 褶法（issue #10166）：`韩褶公式 52折` / `倍数法`，与水洗唛同一取值口 */}
-                      <DocTd testId={`sales-pleats-${idx}`}>
-                        {pleats || SALES_DOC_MISSING}
-                      </DocTd>
-                      {/* 数量：**实发**（后端 admin 读面；真值 owner = `order_shipment_items`）。
-                          未发行 ⇒ 显式「未发」；未发货 / 读面没取到 ⇒ 订单数量（四态判定见 lib）。
-                          ⛔ 任何情况下都不写 0 —— `0` 会被读成「实发为零」（issue #5651 硬约束）。 */}
-                      <DocTd align="right" testId={`sales-qty-${idx}`}>
-                        {qty.cells[idx]?.basis === 'shipped' && qty.cells[idx]?.value === null
-                          ? SALES_QTY_NOT_SHIPPED
-                          : paperText(qty.cells[idx]?.value)}
-                      </DocTd>
-                      {/* 单位：`OrderItem.quantity` 在本系统**恒为米** —— 发货单表头写的就是
-                          「数量(米)」、报价单单价写的是「元/米」⇒ 单位取**同一口径**，
-                          不新增字段、也不编一个别单位 */}
-                      <DocTd>米</DocTd>
-                      <DocTd align="right">{formatAmount(item.unitPrice)}</DocTd>
-                      <DocTd align="right" testId={`sales-row-amount-${idx}`}>
-                        {formatAmount(item.amount)}
-                      </DocTd>
+                      {columns.map((column) => (
+                        <DocTd
+                          key={column.key}
+                          align={column.align}
+                          nowrap={column.nowrap}
+                          testId={
+                            column.key === 'curtainType'
+                              ? `sales-curtain-type-${idx}`
+                              : column.key === 'code'
+                                ? `sales-code-${idx}`
+                                : column.key === 'color'
+                                  ? `sales-color-${idx}`
+                                  : column.key === 'doorWidth'
+                                    ? `sales-door-width-${idx}`
+                                    : column.key === 'size'
+                                      ? `sales-size-${idx}`
+                                      : column.key === 'pleats'
+                                        ? `sales-pleats-${idx}`
+                                        : column.key === 'quantity'
+                                          ? `sales-qty-${idx}`
+                                          : column.key === 'amount'
+                                            ? `sales-row-amount-${idx}`
+                                            : undefined
+                          }
+                        >
+                          {valueOf(column.key)}
+                        </DocTd>
+                      ))}
                     </tr>
-                    {/* 安装位置（件级，issue #10005）：商品行之后紧跟一行；缺值不印空行。
-                        紧贴加工项子行之前 ⇒ 每行商品先交代「装在哪」，再交代「做哪些活 + 多少钱」。 */}
-                    {installRoom !== '' && (
-                      <tr data-testid={`sales-item-install-room-${idx}`}>
+                    {/* 附加信息合并为一条紧凑子行（issue #10475）：安装位置 / 加工项 / 加工费 /
+                        自定义加工费 / 水洗唛补充；缺值或未勾选不出现。所有子项在同一格内以「·」分隔，
+                        colSpan = 当前可见列数（隐藏列后仍自洽）。 */}
+                    {detailRow && (
+                      <tr data-testid={`sales-detail-${idx}`}>
                         <td
-                          colSpan={SALES_DOC_COLUMNS.length}
-                          className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words"
+                          colSpan={colCount}
+                          className="border border-neutral-400 px-1.5 py-0.5 text-[0.85em] text-neutral-700 break-words whitespace-pre-line"
                         >
-                          安装位置：{installRoom}
+                          {showInstallRoom && (
+                            <span data-testid={`sales-item-install-room-${idx}`}>
+                              安装位置：{installRoom}
+                            </span>
+                          )}
+                          {showProcessing && (
+                            <span data-testid={`sales-item-processing-${idx}`}>
+                              {processingLine}
+                            </span>
+                          )}
+                          {showComboFee && (
+                            <span data-testid={`sales-item-combo-fee-${idx}`}>
+                              加工费{' '}
+                              <span data-testid={`sales-combo-fee-qty-${idx}`}>{paperText(combinationMeters)}</span>{' '}
+                              <span data-testid={`sales-combo-fee-unit-${idx}`}>米</span> ×{' '}
+                              <span data-testid={`sales-combo-fee-price-${idx}`}>{formatAmount(combinationUnitPrice)}</span>{' '}
+                              ={' '}
+                              <span data-testid={`sales-combo-fee-amount-${idx}`}>{formatAmount(combinationFee)}</span>
+                            </span>
+                          )}
+                          {showManualFee &&
+                            manualFeeRows.map((row, feeIdx) => (
+                              <span key={row.key} data-testid={`sales-item-manual-fee-${idx}-${feeIdx}`}>
+                                自定义加工费：{row.name} · {row.expr}
+                              </span>
+                            ))}
+                          {showWash && (
+                            <span data-testid={`sales-wash-${idx}`}>
+                              {[
+                                `第${idx + 1}套/共${items.length}套`,
+                                craftMode ? `加工方式：${craftMode}` : '',
+                                itemRemark ? `备注：${itemRemark}` : '',
+                                `布料批次：${batchNo || SALES_DOC_MISSING}`,
+                              ]
+                                .filter((line) => line !== '')
+                                .join(' · ')}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     )}
-                    {/* 加工项**绑这个商品**（issue #7891）：紧跟商品行、同一张表内的一条子行
-                        （单格 `colSpan` = 全表列数 ⇒ 不新增列、不破坏 C5 的列清单真值）。
-                        单行紧凑（0.85em / 无背景色 / 折行不裁）；特殊选项另起一行（issue #10004）
-                        ⇒ `whitespace-pre-line` 必须保留，否则换行会被折叠回一行。
-                        三联纸单联可用高只有 128mm，多起一段会挤掉「本单应收 / 页脚提示」。 */}
-                    {processingLine !== '' && (
-                      <tr data-testid={`sales-item-processing-${idx}`}>
-                        <td
-                          colSpan={SALES_DOC_COLUMNS.length}
-                          className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words whitespace-pre-line"
-                        >
-                          {processingLine}
-                        </td>
-                      </tr>
-                    )}
-                    {/* 主加工费（issue #10000）：与报价单主「加工费」行同一组字段（数量 / 单位 /
-                        单价 / 金额），放在加工项之后、自定义加工费之前；数量 / 单价取落库快照，
-                        金额 = 该商品 `processingFee` − 自定义合计 ⇒ 与自定义子行相加 = 行加工费，
-                        不双算。无主加工费（纯自定义 / 布料行）⇒ 整行不出现。 */}
-                    {combinationFee > 0 && (
-                      <tr data-testid={`sales-item-combo-fee-${idx}`}>
-                        <td
-                          colSpan={4}
-                          className="border border-neutral-400 px-1.5 py-1 align-top break-words"
-                        >
-                          加工费
-                        </td>
-                        <DocTd align="right" testId={`sales-combo-fee-qty-${idx}`}>
-                          {paperText(combinationMeters)}
-                        </DocTd>
-                        <DocTd testId={`sales-combo-fee-unit-${idx}`}>米</DocTd>
-                        <DocTd align="right" testId={`sales-combo-fee-price-${idx}`}>
-                          {formatAmount(combinationUnitPrice)}
-                        </DocTd>
-                        <DocTd align="right" testId={`sales-combo-fee-amount-${idx}`}>
-                          {formatAmount(combinationFee)}
-                        </DocTd>
-                      </tr>
-                    )}
-                    {manualFeeRows.map((row, feeIdx) => (
-                      <tr
-                        key={row.key}
-                        data-testid={`sales-item-manual-fee-${idx}-${feeIdx}`}
-                      >
-                        <td
-                          colSpan={SALES_DOC_COLUMNS.length}
-                          className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words"
-                        >
-                          自定义加工费：{row.name} · {row.expr}
-                        </td>
-                      </tr>
-                    ))}
-                    {/* 水洗唛补充信息（issue #10183）：套序 / 加工方式 / 行级备注 / 布料批次。
-                        用户逐字「至少要包含水洗唛上的信息」⇒ 不另起列（C5 列清单不动），走全宽子行。 */}
-                    <tr data-testid={`sales-wash-${idx}`}>
-                      <td
-                        colSpan={SALES_DOC_COLUMNS.length}
-                        className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words whitespace-pre-line"
-                      >
-                        {washLines}
-                      </td>
-                    </tr>
                   </Fragment>
                 )
               })
@@ -557,6 +650,7 @@ export default function SalesDoc({
         {/* ===== ③ 汇总：金额一律读服务端字段；缺口栏显式标注、不编数。
             两行收口（issue #10006）：第 1 行 = 金额三栏（总金额 / 优惠 / 应收）；
             第 2 行 = 三格未采集缺口（上期余额 / 预存抵扣 / 账户余额）。 ===== */}
+        {hasPrintField(fields, 'summary') && (
         <table className="w-full border-collapse mb-1" data-testid="sales-summary">
           <tbody>
             <tr>
@@ -584,19 +678,22 @@ export default function SalesDoc({
             </tr>
           </tbody>
         </table>
+        )}
         {/* issue #9977（用户 2026-12-16 截图）：汇总表下的「注：…本系统未采集…」注释行已移除；
             三格「未采集」占位本身保留（不编数，见 SALES_DOC_MONEY_GAPS）。 */}
 
         {/* ===== ④ 页脚：只留温馨提示（issue #7589：销售单纸面不印收款码） ===== */}
-        <div className="min-w-0 border-t border-neutral-300 pt-1 text-[0.85em] text-neutral-600">
-          {QUOTATION_FOOTER_NOTICE}
-        </div>
+        {hasPrintField(fields, 'footer') && (
+          <div className="min-w-0 border-t border-neutral-300 pt-1 text-[0.85em] text-neutral-600">
+            {QUOTATION_FOOTER_NOTICE}
+          </div>
+        )}
       </div>
     </div>
   )
 
-  // 销售单自 issue #9864 起只渲染在预览纸框里（不 portal、不上 HTML 纸）
-  return doc
+  // 🔴 预览层里**不 portal**（inline，issue #5914）；页级打印实例 portal 到 body（屏幕隐藏、仅打印呈现）
+  return inline ? doc : createPortal(doc, document.body)
 }
 
 // ========== 打印友好的表格原子（纯边框、无底色，避免打印丢背景） ==========

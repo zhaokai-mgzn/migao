@@ -325,13 +325,11 @@ describe('RolesPage', () => {
     // RBAC v2：旧码 agent:session 不再是菜单节点码 ⇒ 落进「操作权限」节（新码 agent:session:view 是节点）
     expect(within(screen.getByTestId('perm-extra-section')).getByText('会话监控')).toBeInTheDocument()
     expect(tree.queryAllByText('订单退款')).toHaveLength(1)
-    // 🔴 #6580（2026-10-09）：`system:manage`（权限目录里的显示名「系统管理」）**不再是任何
-    // 菜单节点的码** —— 合并后 `/settings` 的节点码 = `production:view`，该码改为在那个节点下的
-    // org-center 权限码节点（`企业基础设置（经营域）`）上保留可授予性。
-    // ⇒ 它按既有规则落进「操作权限」节（该节在本容器内），口径与上面的 `order:refund` **完全一样**：
-    // 出现一次、且不在菜单组里重复渲染（这条计数断言防的正是「同一权限两处渲染」）。
-    expect(within(screen.getByTestId('perm-extra-section')).getByText('系统管理')).toBeInTheDocument()
-    expect(tree.queryAllByText('系统管理')).toHaveLength(1)
+    // 🔴 issue #10561（2026-12-26）：「操作日志」作为二级菜单挂进组织管理，其节点码 = `system:manage`
+    // ⇒ `system:manage` 现在有菜单节点承载（操作日志），不再是「操作权限」节里的孤立写码；
+    // 权限树按菜单节点渲染为「操作日志」，不再重复渲染权限目录里的显示名「系统管理」。
+    expect(tree.getByText('操作日志')).toBeInTheDocument()
+    expect(tree.queryAllByText('系统管理')).toHaveLength(0)
     expect(tree.queryByText('dashboard')).not.toBeInTheDocument()
     expect(tree.queryByText('order')).not.toBeInTheDocument()
   })

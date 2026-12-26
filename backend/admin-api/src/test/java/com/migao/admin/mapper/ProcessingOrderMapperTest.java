@@ -1,7 +1,9 @@
-// case_ids: PG-001, PG-005, PG-008, PG-018, PG-019
+// case_ids: PG-001, PG-005, PG-008, PG-018, PG-019, PG-063
 
 package com.migao.admin.mapper;
 
+import com.migao.admin.entity.ProcessingOrder;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +21,32 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @DisplayName("ProcessingOrderMapper SQL 验证")
 class ProcessingOrderMapperTest {
+
+    @Test
+    @DisplayName("insertIgnoreProcessingNoConflict — 建单即写的 order_kind 不能漏（issue #10528）")
+    void insertIgnoreProcessingNoConflict_includesOrderKind() throws Exception {
+        Method method = ProcessingOrderMapper.class.getMethod(
+                "insertIgnoreProcessingNoConflict", ProcessingOrder.class, String.class);
+        Insert insert = method.getAnnotation(Insert.class);
+        assertThat(insert).isNotNull();
+        String sql = String.join(" ", insert.value());
+        assertThat(sql).contains("order_kind");
+        assertThat(sql).contains("#{o.orderKind,jdbcType=VARCHAR}");
+    }
+
+    @Test
+    @DisplayName("所有 processing_orders 自定义 INSERT 都覆盖 order_kind（类级守卫，issue #10528）")
+    void allCustomProcessingOrderInsertsIncludeOrderKind() {
+        for (Method method : ProcessingOrderMapper.class.getDeclaredMethods()) {
+            Insert insert = method.getAnnotation(Insert.class);
+            if (insert == null) continue;
+            String sql = String.join(" ", insert.value()).replaceAll("\\s+", " ").trim();
+            if (!sql.startsWith("INSERT INTO processing_orders")) continue;
+            assertThat(sql)
+                    .as("自定义 INSERT %s 漏了建单即写的 order_kind ⇒ 卖布单落库会被 DB 默认值吞成 processing", method.getName())
+                    .contains("order_kind");
+        }
+    }
 
     @Test
     @DisplayName("selectActiveByOrderId — 活跃态过滤 + 显式租户参数")

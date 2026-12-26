@@ -151,7 +151,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     expect(await screen.findByText('W-1001')).toBeInTheDocument()
     expect(screen.getByText('张三')).toBeInTheDocument()
     expect(mockListWorkers).toHaveBeenCalledWith(
-      expect.objectContaining({ page: 1, size: 10 })
+      expect.objectContaining({ page: 1, size: 20 })
     )
   })
 
@@ -1114,7 +1114,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
 
 })
 
-describe('WorkerProfilesPanel 一屏数据区（issue #10227）', () => {
+describe('WorkerProfilesPanel 列表统一形态（issue #10561）', () => {
   beforeEach(() => {
     mockListWorkers.mockReset()
     mockGetWorkerPageCatalog.mockReset()
@@ -1124,16 +1124,18 @@ describe('WorkerProfilesPanel 一屏数据区（issue #10227）', () => {
     mockListWorkerOperations.mockResolvedValue({ data: { data: { total: 0, operations: [] } } })
   })
 
-  it('面板占满父容器剩余高度，表格成为纵向滚动容器且表头吸顶', async () => {
+  it('不再锁一屏定高：表格只保留横向溢出，表头不吸顶', async () => {
     const { container } = render(<WorkerProfilesPanel canWrite />)
     expect(await screen.findByText('W-1001')).toBeInTheDocument()
-    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col')
+    const root = container.firstChild as HTMLElement
+    expect(root).toHaveClass('flex', 'flex-col')
+    expect(root.className).not.toContain('min-h-0')
     const scroller = container.querySelector('[data-testid="worker-profiles-table-scroll"]') as HTMLElement
     expect(scroller).toBeTruthy()
-    expect(scroller.className).toMatch(/\bmin-h-0\b/)
-    expect(scroller.className).toContain('overflow-auto')
+    expect(scroller.className).toContain('overflow-x-auto')
+    expect(scroller.className).not.toContain('min-h-0')
     const header = container.querySelector('thead th') as HTMLElement
-    expect(header.className).toContain('sticky')
-    expect(header.className).toContain('top-0')
+    expect(header.className).not.toContain('sticky')
+    expect(header.className).not.toContain('top-0')
   })
 })

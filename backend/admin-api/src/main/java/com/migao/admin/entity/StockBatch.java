@@ -34,7 +34,7 @@ public class StockBatch {
 
     private Long tenantId;
 
-    /** 批次号 PC-yyyyMMdd-NNNN（租户内唯一） */
+    /** 批次号（租户内唯一）：默认 `PC-yyMMdd-NNN`（issue #10466）；issue #10468 起也可为商家填写的旧 ERP 批次号 */
     private String batchNo;
 
     private String productId;
@@ -63,7 +63,7 @@ public class StockBatch {
      * 旧系统批次号（外部事实，可空；V118 / issue #5153）。
      *
      * <p><b>与 {@link #batchNo} 两列两义</b>：{@code batchNo} 是**服务端生成**的系统号
-     * （{@code PC-yyyyMMdd-NNNN}），本列是**旧系统**的批次号 —— V111 明令不得互相冒充
+     * （{@code PC-yyMMdd-NNN}），本列是**旧系统**的批次号 —— V111 明令不得互相冒充
      * （与 {@link #dyeLot} 的缸号亦不同义）。期初建账时由明细行透传而来，采购入库恒为 NULL。</p>
      */
     private String legacyBatchNo;

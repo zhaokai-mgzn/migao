@@ -37,6 +37,32 @@ public final class OrderPaymentMethod {
     }
 
     /**
+     * 导出/列表展示用的中文文案（银行转账带备注：{@code 银行转账（郑州银行）}；其他有空备注原样；
+     * 未指定/未知 ⇒ {@code null}，由调用方决定怎么展示未采集）。
+     */
+    public static String displayText(String method, String remark) {
+        if (!isAllowed(method)) {
+            return null;
+        }
+        Value v = normalize(method, remark);
+        String label = switch (v.method()) {
+            case WECHAT -> "微信";
+            case ALIPAY -> "支付宝";
+            case BANK_TRANSFER -> "银行转账";
+            case CASH -> "现金";
+            case OTHER -> "其他";
+            default -> v.method();
+        };
+        if (v.remark() == null) {
+            return label;
+        }
+        if (OTHER.equals(v.method())) {
+            return v.remark();
+        }
+        return label + "（" + v.remark() + "）";
+    }
+
+    /**
      * 归一一条收款方式输入：空 ⇒ (null, null)；未登记值 ⇒ 422；银行 / 其他 ⇒ 保留去空白后的备注（可空）；
      * 其余方式 ⇒ 丢弃备注。
      */

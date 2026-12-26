@@ -264,7 +264,7 @@ export default function StockLedgerPage() {
   const batchTotalPages = Math.max(1, Math.ceil(batchTotal / PAGE_SIZE))
 
   return (
-    <div data-testid="stock-ledger-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div data-testid="stock-ledger-page" className="space-y-4 p-6">
       <PageHeader
         className="shrink-0"
         title={
@@ -465,24 +465,24 @@ export default function StockLedgerPage() {
               不再在表体下方印裸「库存明细加载中…」+ 空白表。
               🔴 闸门 = `loading && 列表为空`：查询 / 翻页 / 切视图都会触发刷新，刷新时已有读数 ⇒
               表格照旧在场（不换骨架、行内按钮与焦点不被摘掉 —— #8048 直出 `loading` 踩过的回归）。 */}
-          <div data-testid="stock-ledger-flow-scroll" className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-white">
+          <div data-testid="stock-ledger-flow-scroll" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
             {loading && rows.length === 0 ? (
               <TableSkeleton rows={PAGE_SIZE} columns={9} />
             ) : (
             <table className="min-w-full text-sm">
-              <thead className="bg-neutral-50 text-neutral-500">
-                <tr>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">时间</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">货号 / SKU</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">变动(米)</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">变动前(米)</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">变动后(米)</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">原因</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">单据号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">操作人</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">成本金额</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">时间</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">货号 / SKU</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">变动(米)</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">变动前(米)</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">变动后(米)</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">原因</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">单据号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作人</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">成本金额</th>
+                </tr></thead>
+              
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} data-testid="stock-ledger-row" className="border-t border-neutral-100">
@@ -562,23 +562,23 @@ export default function StockLedgerPage() {
       {view === 'batch' && (
         <>
           {/* issue #8056：与流水视图同一口径，与本表 8 列对齐（同一个 `PAGE_SIZE` 分页）。 */}
-          <div data-testid="stock-ledger-batch-scroll" className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-white">
+          <div data-testid="stock-ledger-batch-scroll" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
             {batchLoading && batches.length === 0 ? (
               <TableSkeleton rows={PAGE_SIZE} columns={8} />
             ) : (
             <table className="min-w-full text-sm">
-              <thead className="bg-neutral-50 text-neutral-500">
-                <tr>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">批次号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">货号 / SKU</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">缸号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">入库单</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">入库米数</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">已消耗</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">剩余米数</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">收货日期</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">批次号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">货号 / SKU</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">缸号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">入库单</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">入库米数</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">已消耗</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">剩余米数</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">收货日期</th>
+                </tr></thead>
+              
               <tbody>
                 {batches.map((b) => (
                   <tr key={b.batchId} data-testid="batch-row" className="border-t border-neutral-100">

@@ -21,7 +21,7 @@ public class ShipmentListRow {
 
     private String id;
 
-    /** 发货单号（人可读，纸面/对账用；{@code FH-yyyyMMddHHmmss-XXXX} 形态由写面生成）。 */
+    /** 发货单号（人可读，纸面/对账用；{@code SH-yyMMdd-NNN} 形态由写面生成）。 */
     private String shipmentNo;
 
     private String orderId;

@@ -44,12 +44,20 @@ import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 
 const useDidShowSafe = typeof useDidShow === 'function' ? useDidShow : (_cb: () => void) => {}
 import type {
-  ReadyShipmentFinishedCurtain,
   ReadyShipmentOrder,
   ReadyShipmentOrdersPage,
 } from '../../../services/workerShipmentOrdersService'
 // 成品出库单（50×70）预览 / 打印：行清单与 `/w/` 同源；送打印只走共享入口（不在页面里碰 transport）。
 import { buildShipLabelRows, shipLabelSpec } from '../../../utils/labels/shipLabel'
+import {
+  EMPTY_HINT,
+  MISSING,
+  READ_FAILED_HINT,
+  curtainTitle,
+  logisticsText,
+  setsText,
+  textOrMissing,
+} from '@shared/worker/shipment.mjs'
 import { renderRowsLabel } from '../../../utils/labels/rowsLabel'
 import { createH5CanvasFactory, SDK_UNAVAILABLE_HINT } from '../../../utils/inbound/labelPageKit'
 import { printRowsLabel } from '../../../utils/inbound/labelPrint'
@@ -62,64 +70,11 @@ import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 
-/** 缺值占位符（与 H5 发货页 / 发货单纸面同口径：**不是** 0、不是空串、不是「未知」）。 */
-export const MISSING = '—'
-
-/** 空态文案（含「怎么才会有单」——只说「没有」等于没说）。 */
-export const EMPTY_HINT = '暂无待出库订单：全部成品打包入库后，这一单会自动出现在这里'
-
-/** 读不到时的兜底文案（技术原文留在请求层，屏上只出现人话）。 */
-export const READ_FAILED_HINT = '读取失败，请重试'
+// 公共常量 / 纯选择器来自共享层（issue #10298 试点）；保留原有导出名，消费者无感。
+export { EMPTY_HINT, MISSING, READ_FAILED_HINT, curtainTitle, logisticsText, setsText, textOrMissing }
 
 /** 页面上的四种状态（互斥）。 */
 export type ShipmentOrdersPhase = 'loading' | 'error' | 'unauthorized' | 'ready'
-
-/** 文本化：`null` / 空串 / 纯空白 ⇒ `—`（缺值不编造）。 */
-export function textOrMissing(value: unknown): string {
-  const text = value == null ? '' : String(value).trim()
-  return text === '' ? MISSING : text
-}
-
-/**
- * 套数文案（**只读服务端读数**，订单粒度，不展示各套完工进度）。
- *
- * - `total` 有效 ⇒ `N 套`
- * - `total` 缺 / ≤0 ⇒ `—`
- */
-export function setsText(order: ReadyShipmentOrder | null | undefined): string {
-  const total = Number(order?.total_sets)
-  if (!Number.isFinite(total) || total <= 0) return MISSING
-  return `${total} 套`
-}
-
-/**
- * 成品帘详情标题（issue #10122）：套号 + 品名；缺值不编造。
- */
-export function curtainTitle(item: ReadyShipmentFinishedCurtain | null | undefined): string {
-  const setNo = item?.set_no == null ? '' : String(item.set_no).trim()
-  const setIndex = Number(item?.set_index)
-  const setText = setNo !== ''
-    ? `第 ${setNo} 套`
-    : (item?.set_index != null && Number.isFinite(setIndex) ? `第 ${setIndex} 套` : '')
-  const productName = item?.product_name == null ? '' : String(item.product_name).trim()
-  const optionName = item?.option_name == null ? '' : String(item.option_name).trim()
-  const product = productName !== '' ? productName : optionName
-  const parts = [setText, product].filter((part) => part !== '')
-  return parts.length > 0 ? parts.join(' · ') : '成品帘'
-}
-
-/**
- * 物流类型一行：`物流类型标签 · 公司`；两侧都缺 ⇒ `—`（**不**回退成「快递」）。
- *
- * ⚠️ 用词是「物流类型」（= `logistics_type`，快递 / 物流专线），**不是**「物流方式」
- * （那是 `shippingMethod`：物流发货 / 无需物流）—— 两个列撞词会让工人读错行（issue #8071）。
- */
-export function logisticsText(order: ReadyShipmentOrder | null | undefined): string {
-  const parts = [order?.logistics_type_label, order?.logistics_company]
-    .map((part) => (part == null ? '' : String(part).trim()))
-    .filter((part) => part !== '')
-  return parts.length > 0 ? parts.join(' · ') : MISSING
-}
 
 /** 一行订单卡（`data-testid` 逐字段带序号：判据按它定位，不按文案）。 */
 function OrderRow({

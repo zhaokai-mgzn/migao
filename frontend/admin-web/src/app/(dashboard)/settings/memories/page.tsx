@@ -1,4 +1,6 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
+import Pagination from '@/components/ui/Pagination'
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -80,6 +82,8 @@ export default function MemoriesPage() {
   const [userId, setUserId] = useState('')
   const [agentType, setAgentType] = useState('')
   const [rows, setRows] = useState<MemoryRow[]>([])
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: listPage, setPage: setListPage, pageItems: pagedRows, total: rowsTotal, pageSize } = useClientListPage(rows)
   const [searched, setSearched] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -157,7 +161,7 @@ export default function MemoriesPage() {
 
   if (!canManage) {
     return (
-      <div className="space-y-6 p-6" data-testid="memories-page">
+      <div className="space-y-4 p-6" data-testid="memories-page">
         <EmptyState
           title="仅管理员可用"
           description="AI 记忆是顾客或员工的个人画像，只有管理员可以查看与删除。"
@@ -169,7 +173,7 @@ export default function MemoriesPage() {
   }
 
   return (
-    <div className="space-y-6 p-6" data-testid="memories-page">
+    <div className="space-y-4 p-6" data-testid="memories-page">
       <Link
         href="/settings"
         className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-700"
@@ -292,18 +296,18 @@ export default function MemoriesPage() {
       {!loading && rows.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
           <table className="w-full text-sm">
-            <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
-              <tr>
-                <th className="whitespace-nowrap px-4 py-3">维度</th>
-                <th className="whitespace-nowrap px-4 py-3">类型</th>
-                <th className="whitespace-nowrap px-4 py-3">记忆</th>
-                <th className="whitespace-nowrap px-4 py-3">重要度</th>
-                <th className="whitespace-nowrap px-4 py-3">更新时间</th>
-                <th className="sticky right-0 whitespace-nowrap bg-neutral-50 px-4 py-3 text-right">操作</th>
-              </tr>
-            </thead>
+            <thead className="bg-neutral-50 text-neutral-600">
+              <tr className="bg-neutral-50 text-left text-neutral-600">
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">维度</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">类型</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">记忆</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">重要度</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">更新时间</th>
+                <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+              </tr></thead>
+            
             <tbody>
-              {rows.map((row) => (
+              {pagedRows.map((row) => (
                 <tr key={row.id} className="border-t border-neutral-100" data-testid={`memory-row-${row.id}`}>
                   <td className="px-4 py-3 text-neutral-600">
                     {row.agentType === 'mibao' ? '生意管家' : '智能客服'}
@@ -315,7 +319,7 @@ export default function MemoriesPage() {
                   </td>
                   <td className="px-4 py-3 text-neutral-600">{row.importance ?? '—'}</td>
                   <td className="px-4 py-3 text-neutral-500">{formatTime(row.updatedAt)}</td>
-                  <td className="sticky right-0 bg-white px-4 py-3 text-right">
+                  <td className="sticky right-0 border-l border-neutral-100 bg-white px-4 py-3 text-left">
                     <Button
                       variant="secondary"
                       size="sm"
@@ -333,6 +337,14 @@ export default function MemoriesPage() {
             </tbody>
           </table>
         </div>
+      )}
+      {!loading && rowsTotal > 0 && (
+        <Pagination
+          current={listPage}
+          pageSize={pageSize}
+          total={rowsTotal}
+          onChange={setListPage}
+        />
       )}
     </div>
   )

@@ -131,7 +131,7 @@ def mutation_silent_clear_fallback(src: str) -> str:
         src,
         "        } catch (DateTimeParseException e) {\n"
         "            throw BusinessException.validationError(\n"
-        '                    "到货日格式不正确：" + raw + "（期望 YYYY-MM-DD，或传空串清空到货日）");\n'
+        '                    "交付日期格式不正确：" + raw + "（期望 YYYY-MM-DD，或传空串清空交付日期）");\n'
         "        }",
         "        } catch (DateTimeParseException e) {\n"
         "            return null; // [RED-PROOF] 静默回落成「清空」（不拒绝、不报错）\n"

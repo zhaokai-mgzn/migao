@@ -1,5 +1,5 @@
 import React from 'react';
-// case_ids: FN-001, FN-002, FN-003, FN-004, UI-055, UI-057, UI-058
+// case_ids: FN-001, FN-002, FN-003, FN-004, FN-007, UI-055, UI-057, UI-058
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -22,12 +22,16 @@ const mockGetSummary = vi.fn()
 const mockGetTransactions = vi.fn()
 const mockGetReconciliation = vi.fn()
 const mockCreateTransaction = vi.fn()
+const mockExportReconciliation = vi.fn()
+const mockConfirmReconciliationPayments = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   financeApi: {
     getSummary: (...args: any[]) => mockGetSummary(...args),
     getTransactions: (...args: any[]) => mockGetTransactions(...args),
     getReconciliation: (...args: any[]) => mockGetReconciliation(...args),
+    exportReconciliation: (...args: any[]) => mockExportReconciliation(...args),
+    confirmReconciliationPayments: (...args: any[]) => mockConfirmReconciliationPayments(...args),
     createTransaction: (...args: any[]) => mockCreateTransaction(...args),
   },
 }))
@@ -419,6 +423,84 @@ describe('FinancePage', () => {
     fireEvent.click(screen.getByLabelText(/仅看异常/))
     expect(await screen.findByText(/当前没有差额异常的订单/)).toBeInTheDocument()
     expect(screen.queryByText(/这个时间范围里没有可对账的订单/)).toBeNull()
+  })
+
+  it('#10465 应收对账筛选（制单人/收款方式）+ 导出按当前生效条件，仅看异常不影响导出', async () => {
+    mockGetReconciliation.mockResolvedValue({
+      data: {
+        data: {
+          items: [{
+            orderId: 'o1', orderNo: 'MG-001', createdByName: '蒋雪云', customerName: '张先生',
+            status: 'pending', paymentMethod: 'bank_transfer', paymentMethodRemark: '郑州银行',
+            receivableAmount: 100, receivedAmount: 100, refundAmount: 0, difference: 0,
+            createdAt: '2026-08-15T10:00:00',
+          }],
+          total: 1,
+        },
+      },
+    })
+    mockExportReconciliation.mockResolvedValue({ data: new Blob(['x']) })
+    const createUrl = vi.fn(() => 'blob:x')
+    const revokeUrl = vi.fn()
+    Object.defineProperty(window.URL, 'createObjectURL', { configurable: true, value: createUrl })
+    Object.defineProperty(window.URL, 'revokeObjectURL', { configurable: true, value: revokeUrl })
+
+    render(<FinancePage />)
+    await user.click(screen.getByRole('button', { name: '应收对账' }))
+    expect(await screen.findByText('MG-001')).toBeInTheDocument()
+    expect(screen.getByText('蒋雪云')).toBeInTheDocument()
+    expect(screen.getByText('银行转账（郑州银行）')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('制单人'), { target: { value: ' 蒋雪云 ' } })
+    const methodSelect = screen.getByText('收款方式', { selector: 'label' }).parentElement!.querySelector('select')!
+    fireEvent.change(methodSelect, { target: { value: 'bank_transfer' } })
+    fireEvent.click(screen.getAllByRole('button', { name: '查询' }).at(-1)!)
+    await waitFor(() => expect(mockGetReconciliation).toHaveBeenLastCalledWith(expect.objectContaining({
+      creator: '蒋雪云', paymentMethod: 'bank_transfer',
+    })))
+
+    fireEvent.click(screen.getByTestId('finance-reconciliation-export'))
+    await waitFor(() => expect(mockExportReconciliation).toHaveBeenCalledWith({
+      startDate: currentPeriod.start,
+      endDate: currentPeriod.end,
+      keyword: undefined,
+      creator: '蒋雪云',
+      paymentMethod: 'bank_transfer',
+    }))
+    expect(createUrl).toHaveBeenCalled()
+  })
+
+  it('#10465 对账后批量确认收款：只勾待付款单，确认调用批量接口并刷新', async () => {
+    const items = [
+      {
+        orderId: 'o1', orderNo: 'MG-PENDING', status: 'pending', customerName: '张',
+        receivableAmount: 100, receivedAmount: 100, refundAmount: 0, difference: 0,
+        paymentMethod: 'wechat', createdAt: '2026-08-15T10:00:00',
+      },
+      {
+        orderId: 'o2', orderNo: 'MG-CONFIRMED', status: 'confirmed', customerName: '李',
+        receivableAmount: 200, receivedAmount: 200, refundAmount: 0, difference: 0,
+        paymentMethod: 'cash', createdAt: '2026-08-15T11:00:00',
+      },
+    ]
+    mockGetReconciliation.mockResolvedValue({ data: { data: { items, total: 2 } } })
+    mockConfirmReconciliationPayments.mockResolvedValue({
+      data: { data: { successCount: 1, failedCount: 0, failures: [] } },
+    })
+
+    render(<FinancePage />)
+    await user.click(screen.getByRole('button', { name: '应收对账' }))
+    expect(await screen.findByText('MG-PENDING')).toBeInTheDocument()
+    // 非待付款单没有勾选框
+    expect(screen.queryByLabelText('选择订单 MG-CONFIRMED')).toBeNull()
+    fireEvent.click(screen.getByLabelText('选择订单 MG-PENDING'))
+    const confirmBtn = screen.getByTestId('finance-reconciliation-confirm')
+    expect(confirmBtn).toHaveTextContent('批量确认收款（1）')
+    fireEvent.click(confirmBtn)
+    expect(await screen.findByTestId('modal')).toHaveTextContent('将把选中的')
+    fireEvent.click(screen.getByRole('button', { name: '确认收款（1 单）' }))
+    await waitFor(() => expect(mockConfirmReconciliationPayments).toHaveBeenCalledWith(['o1']))
+    await waitFor(() => expect(mockGetReconciliation).toHaveBeenCalledTimes(2))
   })
 
   it('金额 `0` ⇒ 显式拒绝（不是静默按 0 提交、也不是被当空吞掉）', async () => {

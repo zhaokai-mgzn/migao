@@ -672,7 +672,8 @@ class AgentOrderServiceTest {
             verify(orderLogisticsMapper).insert(org.mockito.ArgumentMatchers.<OrderLogistics>argThat(l ->
                     "顺丰".equals(l.getLogisticsCompany()) && "SF1234567890".equals(l.getTrackingNo())
                             && "李四".equals(l.getShipperName())));
-            verify(orderMapper).update(any(), any());
+            // issue #10463：发货还会按标记补记库存占用/销量时点，状态流转仍是其中一次
+            verify(orderMapper, org.mockito.Mockito.atLeastOnce()).update(any(), any());
             assertThat(result).isNotNull();
         }
 
@@ -775,8 +776,8 @@ class AgentOrderServiceTest {
             // when
             orderAgentFacade.updateOrderForAgent("order-uuid-001", req, 1L);
 
-            // then: 发生状态流转（producing → shipped）
-            verify(orderMapper).update(any(), any());
+            // then: 发生状态流转（producing → shipped）；issue #10463 另含时点标记写面
+            verify(orderMapper, org.mockito.Mockito.atLeastOnce()).update(any(), any());
         }
 
         @Test

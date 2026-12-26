@@ -444,7 +444,7 @@ public class ProductionController {
      * 已发货后本路是**补记 / 纠正物流**的合法路径（不流转状态）。若这里把 {@code shipped} 拦掉，
      * issue #6181 要求 ② 的「换新幂等键重复调用**不得**出现『状态变了却 422』」就会以另一种形式复发
      * —— 重复调用拿到 422，而订单确实已经发货。⇒ 拦的是**真正不可发货**的状态
-     * （pending / cancelled / completed 等），不是「已经发过货」。</p>
+     * （cancelled / completed 等），不是「已经发过货」；pending 自 issue #10458 起允许发货。</p>
      */
     private void assertShippableOrder(String orderId, Long tenantId) {
         com.migao.admin.entity.Order order = orderMapper.selectById(orderId);

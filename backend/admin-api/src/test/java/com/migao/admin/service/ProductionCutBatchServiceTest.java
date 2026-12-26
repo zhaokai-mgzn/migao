@@ -219,4 +219,71 @@ class ProductionCutBatchServiceTest {
         verify(productionService, never()).applyScanComplete(any(), any(), any(), any(), any(), any(),
                 any(), any(), any());
     }
+
+    private ProcessingOrder fabricPo() {
+        return ProcessingOrder.builder()
+                .id("po-fabric")
+                .tenantId(TENANT)
+                .orderId("order-fabric")
+                .processingOrderNo("JG-20261224-0009")
+                .orderKind(ProcessingOrderService.ORDER_KIND_OUTBOUND)
+                .status("issued")
+                .qrToken("b".repeat(32))
+                .shortCode(SHORT_CODE)
+                .deleted(0)
+                .build();
+    }
+
+    @Test
+    @DisplayName("#10397 面料单读面：无成品套帘 ⇒ 虚拟 1 套，列出唯一裁剪工序")
+    void readFabricOrderReturnsVirtualSingleSet() {
+        ProcessingOrder po = fabricPo();
+        ProcessingPositionOperation cut = op("op-fabric-cut", "裁剪", "裁剪-布", null, "item-fabric");
+        when(processingOrderShortLinkService.resolve(SHORT_CODE)).thenReturn(po);
+        when(processingSetReadService.listOrderOperations("po-fabric", TENANT)).thenReturn(List.of(cut));
+        when(productionService.isDone(cut)).thenReturn(false);
+        when(productionService.cuttingBatchView(eq(po), eq("item-fabric"), eq(cut), eq(TENANT)))
+                .thenReturn(Map.of("batch_required", false));
+
+        Map<String, Object> result = service.read(SHORT_CODE, TENANT, List.of());
+
+        assertThat(result.get("order_kind")).isEqualTo(ProcessingOrderService.ORDER_KIND_OUTBOUND);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> sets = (List<Map<String, Object>>) result.get("sets");
+        assertThat(sets).hasSize(1);
+        assertThat(sets.get(0).get("set_id")).isEqualTo("po-fabric");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> ops = (List<Map<String, Object>>) sets.get(0).get("cut_operations");
+        assertThat(ops).extracting(row -> row.get("operation_id")).containsExactly("op-fabric-cut");
+        verify(orderSetMapper, never()).selectList(any(Wrapper.class));
+    }
+
+    @Test
+    @DisplayName("#10397 面料单批量报工：虚拟套 id = 加工单 id，裁剪一道走既有记账")
+    void reportFabricOrderAppliesSingleCuttingOperation() {
+        ProcessingOrder po = fabricPo();
+        Order order = new Order();
+        order.setId("order-fabric");
+        order.setOrderNo("SO-FABRIC");
+        ProcessingPositionOperation cut = op("op-fabric-cut", "裁剪", "裁剪-布", null, "item-fabric");
+        when(processingOrderShortLinkService.resolve(SHORT_CODE)).thenReturn(po);
+        when(clientRequestIdService.claim(eq(TENANT), eq("req-fabric"), anyString())).thenReturn(true);
+        when(productionService.resolveOrder(anyString(), eq(TENANT))).thenReturn(order);
+        when(processingSetReadService.listOrderOperations("po-fabric", TENANT)).thenReturn(List.of(cut));
+        when(productionService.isDone(cut)).thenReturn(false);
+        when(productionService.cuttingBatchView(eq(po), eq("item-fabric"), eq(cut), eq(TENANT)))
+                .thenReturn(Map.of("batch_required", false));
+        when(productionService.applyScanComplete(eq(order), eq(po), eq(cut), eq(new BigDecimal("10.00")),
+                eq(new BigDecimal("10.00")), eq("normal"), eq(WORKER), eq(TENANT), eq(null)))
+                .thenReturn(new LinkedHashMap<>());
+
+        Map<String, Object> result = service.report(SHORT_CODE, List.of("po-fabric"),
+                Map.of(), TENANT, WORKER, List.of(), "req-fabric");
+
+        assertThat(result.get("reported_sets")).isEqualTo(1);
+        assertThat(result.get("reported_operations")).isEqualTo(1);
+        verify(productionService).applyScanComplete(eq(order), eq(po), eq(cut), eq(new BigDecimal("10.00")),
+                eq(new BigDecimal("10.00")), eq("normal"), eq(WORKER), eq(TENANT), eq(null));
+        verify(orderSetMapper, never()).selectById(anyString());
+    }
 }

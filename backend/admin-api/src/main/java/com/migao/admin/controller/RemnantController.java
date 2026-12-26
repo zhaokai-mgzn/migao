@@ -2,8 +2,10 @@ package com.migao.admin.controller;
 
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
+import com.migao.admin.dto.PageResponse;
 import com.migao.admin.dto.RemnantViews;
 import com.migao.admin.security.RequirePermission;
+import com.migao.admin.service.RawMaterialScrapService;
 import com.migao.admin.service.RemnantService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +53,7 @@ import java.util.Map;
 public class RemnantController {
 
     private final RemnantService remnantService;
+    private final RawMaterialScrapService rawMaterialScrapService;
 
     /** 余料台账 + 汇总（度量与明细同一次回，前端不必发第二个请求）。 */
     @GetMapping
@@ -62,6 +65,17 @@ public class RemnantController {
             @RequestParam(defaultValue = "20") long size) {
         return ApiResponse.success(remnantService.ledger(
                 TenantContext.getTenantId(), status, batchNo, orderNo, page, size));
+    }
+
+    /** 报废原料列表（issue #10469）：余料台账页的「报废原料」分区，零价值、只读。 */
+    @GetMapping("/raw-scraps")
+    public ApiResponse<PageResponse<RemnantViews.RawScrapLine>> rawScraps(
+            @RequestParam(required = false) String batchNo,
+            @RequestParam(required = false) String orderNo,
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "20") long size) {
+        return ApiResponse.success(rawMaterialScrapService.page(
+                TenantContext.getTenantId(), batchNo, orderNo, page, size));
     }
 
     /**

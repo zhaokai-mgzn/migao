@@ -48,6 +48,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -149,11 +150,12 @@ class AutoBatchMountPointTest {
 
         lifecycle().confirmPayment("order-001");
 
-        InOrder inOrder = inOrder(orderMapper, productMapper, poolChangeNotifier);
-        inOrder.verify(orderMapper).update(any(), any());
-        inOrder.verify(productMapper).increaseSales(anyString(), any(BigDecimal.class),
-                any(BigDecimal.class));
+        // issue #10463：确认支付只补记库存占用并记财务流水，销量留到发货确认
+        InOrder inOrder = inOrder(orderMapper, poolChangeNotifier);
+        inOrder.verify(orderMapper, org.mockito.Mockito.atLeastOnce()).update(any(), any());
         inOrder.verify(poolChangeNotifier).notify(TENANT, PoolChangeNotifier.TRIGGER_ORDER_CONFIRMED);
+        verify(productMapper, never()).increaseSales(anyString(), any(BigDecimal.class),
+                any(BigDecimal.class));
     }
 
     @Test
@@ -171,10 +173,10 @@ class AutoBatchMountPointTest {
                 .as("🔴 通知点是**优化触发**，它炸了绝不能让确认支付失败（#5158 的 fail-soft 同口径）")
                 .doesNotThrowAnyException();
 
-        verify(productMapper).increaseSales(eq("prod-001"), eq(BigDecimal.valueOf(2)),
+        // issue #10463：确认支付不再记销量；状态流转（既有行为）照旧发生
+        verify(productMapper, never()).increaseSales(eq("prod-001"), eq(BigDecimal.valueOf(2)),
                 any(BigDecimal.class));
-        // 状态流转（既有行为）照旧发生 —— 库存/销量的副作用一字不动
-        verify(orderMapper).update(any(), any());
+        verify(orderMapper, org.mockito.Mockito.atLeastOnce()).update(any(), any());
     }
 
     @Test
@@ -188,7 +190,7 @@ class AutoBatchMountPointTest {
                 .thenReturn(List.of(deductibleItem()));
 
         assertThatCode(() -> lifecycle().confirmPayment("order-001")).doesNotThrowAnyException();
-        verify(orderMapper).update(any(), any());
+        verify(orderMapper, org.mockito.Mockito.atLeastOnce()).update(any(), any());
     }
 
     // ─────────────────────────────────────────── ② 入库过账

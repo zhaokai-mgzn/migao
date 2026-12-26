@@ -1,4 +1,4 @@
-// case_ids: PG-001, PG-002
+// case_ids: PG-001, PG-002, PG-063
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -172,6 +172,26 @@ class ProcessingOrderNoConflictRealDbTest {
     }
 
     @Test
+    @DisplayName("P0-5 真库④：order_kind=outbound 经自定义 INSERT 落库且读回仍是 outbound（#10528）")
+    void outboundOrderKindRoundTripsThroughCustomInsert() throws Exception {
+        try (SqlSession session = factory.openSession(true)) {
+            ProcessingOrderMapper mapper = session.getMapper(ProcessingOrderMapper.class);
+            ProcessingOrder outbound = po("p05-po-outbound", "p05-order-outbound",
+                    "JG-20990104-0001", List.of());
+            outbound.setOrderKind(ProcessingOrderService.ORDER_KIND_OUTBOUND);
+            assertThat(mapper.insertIgnoreProcessingNoConflict(outbound, "[]")).isEqualTo(1);
+        }
+        try (Connection conn = cluster.dataSource().getConnection(); Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT order_kind FROM processing_orders "
+                     + "WHERE id = 'p05-po-outbound'")) {
+            rs.next();
+            assertThat(rs.getString(1))
+                    .as("自定义 INSERT 显式带 order_kind；漏列会被 DB 默认值吞成 processing")
+                    .isEqualTo(ProcessingOrderService.ORDER_KIND_OUTBOUND);
+        }
+    }
+
+    @Test
     @DisplayName("P0-5 真库③：取号起点跨租户、且**算上软删行**（唯一索引没有 deleted 谓词）")
     void maxNoSpansTenantsAndIncludesSoftDeletedRows() throws Exception {
         try (SqlSession session = factory.openSession(true)) {
@@ -204,6 +224,7 @@ class ProcessingOrderNoConflictRealDbTest {
                 .templateVersion(1)
                 .generatedBy("p0-5")
                 .printCount(0)
+                .orderKind(ProcessingOrderService.ORDER_KIND_PROCESSING)
                 .build();
     }
 }
