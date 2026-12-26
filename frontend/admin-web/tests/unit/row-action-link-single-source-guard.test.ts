@@ -27,7 +27,7 @@
  *
  * 「迁移后长相逐字不变」由**原语自己的变体断言**承担：
  * `tests/unit/components/RowActionLink.test.tsx` 逐条钉「`size="sm"` ⇒ `text-sm`」「`emphasis` ⇒
- * `font-medium`」「`disabledStyle="keep"` ⇒ 保持字色 + `cursor-default`」「`tone="danger"` ⇒ 红字」，
+ * `font-medium`」「`disabledStyle="keep"` ⇒ 保持字色 + `cursor-default`」「`tone="danger"` ⇒ 红字（issue #10565 F9 起为 AA 档 `text-red-600 hover:text-red-700`）」，
  * 各带反向自证（默认档**不得**出现该 class）。四个消费点的页面测（售后 / 员工 / 加工项 / 工人档案）
  * 继续按 `role` / `text` / `testid` 定位，迁移不动它们的选择器。
  *

@@ -2,7 +2,7 @@
  * OrderTable 组件测试
  * 覆盖：基本渲染、采购商品列、采购明细列、加工项计费、空状态、加载状态
  */
-// case_ids: UI-002, UI-020, UI-019, UI-030, OR-072, UI-165
+// case_ids: UI-002, UI-020, UI-019, UI-030, OR-072, UI-165, UI-175, UI-186
 import { render, screen, within, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import OrderTable from '@/components/orders/OrderTable'
@@ -574,5 +574,77 @@ describe('F-02 备注列不截断（issue #10343）', () => {
     expect(cell).toHaveTextContent('#10219 小程序裁剪预填批次验收')
     expect(cell.querySelector('.truncate')).toBeNull()
     expect(cell.innerHTML).toContain('whitespace-normal')
+  })
+})
+
+/**
+ * 收货人信息按字段分行 + token 安全换行（issue #10565 F20）。
+ *
+ * 改前是一个 `break-words` 字符串：「姓名：验收-1225-B-425334 电话：13976462327 地址：…」
+ * ⇒ 姓名在 `-B-` 后断、电话/地址在 token 中间断，每行约 4 行、61 单时 1440×900 仅约 5 行。
+ * 改后：姓名 / 电话 / 地址各自带标签成行；姓名 + 电话 `whitespace-nowrap`（token 不被折断）、
+ * 地址 `break-words`（中文自然换行）；**全部信息仍在**（不截断）。
+ */
+describe('F20 收货人信息分带标签的行 + token 安全换行（issue #10565）', () => {
+  it('三个字段各自成行并带标签，信息完整（姓名/电话/地址一个不少）', () => {
+    const order = {
+      ...mockOrder,
+      customerName: '验收-1225-B-425334',
+      customerPhone: '13976462327',
+      customerAddress: '杭州市验收路 1225 号',
+    }
+    render(
+      <OrderTable
+        orders={[order as unknown as Order]}
+        loading={false}
+        onView={vi.fn()}
+        onRemark={vi.fn()}
+        onShip={vi.fn()}
+      />,
+    )
+    const cell = screen.getByTestId('order-customer-order-001')
+    const nameLine = screen.getByTestId('order-customer-name-order-001')
+    const phoneLine = screen.getByTestId('order-customer-phone-order-001')
+    const addressLine = screen.getByTestId('order-customer-address-order-001')
+
+    expect(nameLine).toHaveTextContent('姓名')
+    expect(nameLine).toHaveTextContent('验收-1225-B-425334')
+    expect(phoneLine).toHaveTextContent('电话')
+    expect(phoneLine).toHaveTextContent('13976462327')
+    expect(addressLine).toHaveTextContent('地址')
+    expect(addressLine).toHaveTextContent('杭州市验收路 1225 号')
+    // 三行是**独立块**（不是一条字符串在任意位置折断）
+    expect(nameLine.contains(phoneLine)).toBe(false)
+    expect(phoneLine.contains(addressLine)).toBe(false)
+    expect(cell).toContainElement(nameLine)
+    expect(cell).toContainElement(addressLine)
+  })
+
+  it('token 安全：姓名/电话值 `whitespace-nowrap`，地址 `break-words`，整个格不参与任意断词', () => {
+    const order = {
+      ...mockOrder,
+      customerName: '验收-1225-B-425334',
+      customerPhone: '13976462327',
+      customerAddress: '杭州市验收路 1225 号',
+    }
+    render(
+      <OrderTable
+        orders={[order as unknown as Order]}
+        loading={false}
+        onView={vi.fn()}
+        onRemark={vi.fn()}
+        onShip={vi.fn()}
+      />,
+    )
+    const valueOf = (line: HTMLElement) => line.querySelectorAll('span')[line.querySelectorAll('span').length - 1]
+    expect(valueOf(screen.getByTestId('order-customer-name-order-001')).className).toContain('whitespace-nowrap')
+    expect(valueOf(screen.getByTestId('order-customer-phone-order-001')).className).toContain('whitespace-nowrap')
+    expect(valueOf(screen.getByTestId('order-customer-phone-order-001')).className).toContain('tabular-nums')
+    expect(valueOf(screen.getByTestId('order-customer-address-order-001')).className).toContain('break-words')
+
+    // 旧形态（**整格**一个 break-words 容器把三段连起来）不得回流
+    const cell = screen.getByTestId('order-customer-order-001')
+    expect(cell.querySelector('.break-all')).toBeNull()
+    expect(cell.firstElementChild?.className).not.toContain('break-words')
   })
 })

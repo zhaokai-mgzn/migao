@@ -271,7 +271,8 @@ export default function OrderTable({
             <Button
               variant="ghost"
               size="sm"
-              className="px-2"
+              // issue #10565 F14：主行动也一起到 ≥40px 命中区（Button 的 sm 只有 h-8 = 32px）
+              className="px-2 min-h-10"
               type="button"
               onClick={(e) => {
                 // 整行点击进详情：操作按钮自己的点击不得冒泡成一次跳转
@@ -291,15 +292,35 @@ export default function OrderTable({
             </Button>
           </span>
         )}
+        {primary && (
+          // issue #10565 F14：主行动与其余动作之间加装饰分隔线（不进无障碍树、不算按钮）
+          <span
+            aria-hidden="true"
+            data-testid="order-actions-separator"
+            className="h-px self-stretch bg-neutral-200"
+          />
+        )}
         {actions.map((action) => (
-          <RowActionLink
-            key={action.key}
-            size="sm"
-            data-testid={`order-action-${action.key}-${order.id}`}
-            onClick={action.onClick}
-          >
-            {action.label}
-          </RowActionLink>
+          <Fragment key={action.key}>
+            {/* issue #10565 F14：不可逆的「作废订单」走 danger tone，并在它之前加分隔线——
+                危险动作与普通动作在权重与分组上都能区分（改前与「查看详情」同色）。 */}
+            {action.key === 'void' && (
+              <span
+                aria-hidden="true"
+                data-testid="order-actions-separator"
+                className="h-px self-stretch bg-neutral-200"
+              />
+            )}
+            <RowActionLink
+              size="sm"
+              hitArea="comfortable"
+              tone={action.key === 'void' ? 'danger' : 'primary'}
+              data-testid={`order-action-${action.key}-${order.id}`}
+              onClick={action.onClick}
+            >
+              {action.label}
+            </RowActionLink>
+          </Fragment>
         ))}
       </div>
     )
@@ -338,13 +359,13 @@ export default function OrderTable({
         <tbody>
           {loading ? (
             <tr>
-              <td colSpan={visibleColumnCount} className="px-4 py-16 text-center text-neutral-400">
+              <td colSpan={visibleColumnCount} className="px-4 py-16 text-center text-neutral-600">
                 加载中…
               </td>
             </tr>
           ) : orders.length === 0 ? (
             <tr>
-              <td data-testid="orders-empty" colSpan={visibleColumnCount} className="px-4 py-16 text-center text-neutral-400">
+              <td data-testid="orders-empty" colSpan={visibleColumnCount} className="px-4 py-16 text-center text-neutral-600">
                 {/* 🔴 issue #6733：`emptyText` 由页面传入 —— 读失败时传空串（别把「读不到」说成「没有订单」）。 */}
                 {emptyText}
               </td>
@@ -547,12 +568,27 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
     case 'customer':
       return (
         <td key={key} className="px-4 py-1 min-w-[200px] max-w-[320px]" data-testid={`order-customer-${order.id}`}>
-          {/* issue #10335：收货人信息不再省略号截断（电话/地址被截断后看不到全貌）—— 允许在列宽内换行 */}
+          {/* issue #10335：收货人信息不再省略号截断（电话/地址被截断后看不到全貌）。
+              issue #10565 F20：改前是一个 `break-words` 长串 ⇒ 姓名在 `-B-` 后断、电话/地址在
+              token 中间断（每行约 4 行）。现在拆成「姓名 / 电话 / 地址」三个带标签的独立行：
+              姓名 + 电话 `whitespace-nowrap`（token 不被折断）、地址 `break-words`（中文自然换行）；
+              全部信息保留（不截断），按字段扫视更快。 */}
           <div
-            className="whitespace-normal break-words leading-snug text-neutral-700"
-            title={`姓名：${order.customerName || '-'} 电话：${order.customerPhone || '-'} 地址：${order.customerAddress || '-'}`}
+            className="flex flex-col gap-0.5 whitespace-normal leading-snug text-neutral-700"
+            title={`姓名：${order.customerName || '—'} 电话：${order.customerPhone || '—'} 地址：${order.customerAddress || '—'}`}
           >
-            姓名：{order.customerName || '-'}{' '}电话：{order.customerPhone || '-'}{' '}地址：{order.customerAddress || '-'}
+            <div className="flex min-w-0 items-start gap-1" data-testid={`order-customer-name-${order.id}`}>
+              <span className="shrink-0 text-neutral-600">姓名</span>
+              <span className="min-w-0 whitespace-nowrap text-neutral-800">{order.customerName || '—'}</span>
+            </div>
+            <div className="flex min-w-0 items-start gap-1" data-testid={`order-customer-phone-${order.id}`}>
+              <span className="shrink-0 text-neutral-600">电话</span>
+              <span className="min-w-0 whitespace-nowrap tabular-nums text-neutral-800">{order.customerPhone || '—'}</span>
+            </div>
+            <div className="flex min-w-0 items-start gap-1" data-testid={`order-customer-address-${order.id}`}>
+              <span className="shrink-0 text-neutral-600">地址</span>
+              <span className="min-w-0 whitespace-normal break-words text-neutral-800">{order.customerAddress || '—'}</span>
+            </div>
           </div>
         </td>
       )
@@ -578,12 +614,12 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
             >
               <Check className="h-3.5 w-3.5 text-emerald-600" />
               已打印
-              <span className="text-xs text-neutral-500">
+              <span className="text-xs text-neutral-600">
                 {formatPrintedAt(order.printedAt)}
               </span>
             </span>
           ) : (
-            <span className="text-xs text-neutral-400">未打印</span>
+            <span className="text-xs text-neutral-600">未打印</span>
           )}
         </td>
       )
@@ -606,12 +642,12 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
                   className="inline-flex shrink-0 items-center gap-1"
                 >
                   <span className="text-neutral-900 font-medium">{item.productName}</span>
-                  <span className="text-xs text-neutral-500">货号 {item.productCode || '-'}</span>
+                  <span className="text-xs text-neutral-600">货号 {item.productCode || '-'}</span>
                 </span>
               ))}
             </div>
           ) : (
-            <span className="text-neutral-400">暂无数据</span>
+            <span className="text-neutral-600">暂无数据</span>
           )}
         </td>
       )
@@ -637,7 +673,7 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
                 .join('；')}
             </div>
           ) : (
-            <span className="text-neutral-400">暂无数据</span>
+            <span className="text-neutral-600">暂无数据</span>
           )}
         </td>
       )
@@ -666,14 +702,14 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
       // 制单人（issue #5835）：`null` = 未采集 ⇒ 渲染「—」（不静默留空）
       return (
         <td key={key} className="px-4 py-1 whitespace-nowrap text-neutral-700" data-testid={`order-creator-${order.id}`}>
-          {order.createdByName || <span className="text-xs text-neutral-400">—</span>}
+          {order.createdByName || <span className="text-xs text-neutral-600">—</span>}
         </td>
       )
     case 'deliveryDate':
       // 到货日（issue #5177）：`null` = 未指定（不猜、不写死默认）
       return (
         <td key={key} className="px-4 py-1 whitespace-nowrap text-neutral-700" data-testid={`order-delivery-${order.id}`}>
-          {order.requiredDeliveryDate || <span className="text-xs text-neutral-400">未指定</span>}
+          {order.requiredDeliveryDate || <span className="text-xs text-neutral-600">未指定</span>}
         </td>
       )
     case 'remark':
@@ -683,11 +719,11 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
           <RemarkPopover remark={order.remark} remarks={order.remarks}>
             {/* issue #10343：备注不再省略号截断——在列宽内换行显示全文（RemarkPopover 仍可看完整备注） */}
             {order.remark || (order.remarks && order.remarks.length > 0) ? (
-              <span className="text-xs text-neutral-500 block whitespace-normal break-words">
+              <span className="text-xs text-neutral-600 block whitespace-normal break-words">
                 💬 {getRemarkPreview(order)}
               </span>
             ) : (
-              <span className="text-xs text-neutral-300">-</span>
+              <span className="text-xs text-neutral-600">-</span>
             )}
           </RemarkPopover>
         </td>

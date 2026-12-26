@@ -1,4 +1,4 @@
-// case_ids: UI-112
+// case_ids: UI-112, UI-142, UI-056
 /**
  * `RowActionLink` —— 「单据列表**行内动作**的唯一形态」的单元判据（2026-10-17 用户裁定）。
  *
@@ -115,15 +115,19 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
     expect(el.className).not.toContain('cursor-not-allowed')
   })
 
-  it('`tone="danger"` = 红字（加工项面板行内「删除」改前的 `text-red-500 hover:text-red-600`）', () => {
+  it('`tone="danger"` = AA 红字：`text-red-600 hover:text-red-700`（改前 red-500 白底仅 3.76:1）', () => {
     render(
       <RowActionLink size="sm" tone="danger" onClick={() => {}}>
         删除
       </RowActionLink>,
     )
     const el = screen.getByRole('button', { name: '删除' })
-    expect(el.className).toContain('text-red-500')
-    expect(el.className).toContain('hover:text-red-600')
+    // issue #10565 F9 收尾：danger 提到 AA 档（red-600 白底 4.83:1 / 亚麻底 4.52:1）
+    expect(el.className).toContain('text-red-600')
+    expect(el.className).toContain('hover:text-red-700')
+    // 红证：red-500/600 旧档不得回流（3.76:1 < 4.5:1）
+    expect(el.className).not.toContain('text-red-500')
+    expect(el.className).not.toContain('hover:text-red-600')
     expect(el.className).not.toContain('text-primary-600')
     // 反向自证：默认 tone 仍是主题色（不然 danger 会把所有行内动作染红）
     render(
@@ -132,5 +136,74 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
       </RowActionLink>,
     )
     expect(screen.getByRole('button', { name: '编辑' }).className).toContain('text-primary-600')
+  })
+
+  // ==================== issue #10565 F14：命中区变体 ====================
+  //
+  // 行内文字链改前没有 padding：点击目标只有文字大小（约 20px 高）。`hitArea="comfortable"`
+  // 是**opt-in** 的（默认 `compact` 保持其它列表页观感不变）：
+  //   `min-h-10`（40px 高）+ 左右各 2px 热区 + `-mx-0.5` 把布局宽度抵回（视觉间距不变）。
+  //   issue #10589 把订单列表操作列 gap 收紧到 `gap-1`（4px）⇒ 左右各 2px 恰好贴合、不与相邻动作重叠。
+  it('`hitArea="comfortable"` ⇒ ≥40px 高命中区 + 左右热区（负 margin 抵回，视觉间距不变）', () => {
+    render(
+      <RowActionLink size="sm" hitArea="comfortable" onClick={() => {}}>
+        作废订单
+      </RowActionLink>,
+    )
+    const el = screen.getByRole('button', { name: '作废订单' })
+    expect(el.className).toContain('min-h-10')
+    expect(el.className).toContain('px-0.5')
+    expect(el.className).toContain('-mx-0.5')
+    // 反向自证：默认档**不得**带命中区扩展（否则其它列表页行高被顺带改了）
+    render(
+      <RowActionLink size="sm" onClick={() => {}}>
+        查看详情
+      </RowActionLink>,
+    )
+    const defaultEl = screen.getByRole('button', { name: '查看详情' })
+    expect(defaultEl.className).not.toContain('min-h-10')
+    expect(defaultEl.className).not.toContain('-mx-0.5')
+  })
+
+  it('`hitArea="comfortable"` 禁用态也保留命中区（禁用不是缩小可点面的理由）', () => {
+    render(
+      <RowActionLink size="sm" hitArea="comfortable" disabled onClick={() => {}}>
+        作废订单
+      </RowActionLink>,
+    )
+    const el = screen.getByRole('button', { name: '作废订单' })
+    expect(el).toBeDisabled()
+    expect(el.className).toContain('min-h-10')
+    // 禁用态仍是淡色（既有语义不动）
+    expect(el.className).toContain('text-neutral-400')
+  })
+
+  // issue #10565 F14 CI 失败回归：新增 `inline-flex` 命中区变体时漏了基类 `whitespace-nowrap`
+  // ⇒ `ui-primitive-nowrap-guard.test.ts`（UI-056）判红（flex 行里被压到 min-content、标签竖排）。
+  it('基类强制 `whitespace-nowrap`：默认 / comfortable / 禁用态都不被压成竖排（UI-056）', () => {
+    render(
+      <RowActionLink size="sm" onClick={() => {}}>
+        查看详情
+      </RowActionLink>,
+    )
+    expect(screen.getByRole('button', { name: '查看详情' }).className).toContain('whitespace-nowrap')
+
+    render(
+      <RowActionLink size="sm" hitArea="comfortable" tone="danger" onClick={() => {}}>
+        作废订单
+      </RowActionLink>,
+    )
+    const comfortable = screen.getByRole('button', { name: '作废订单' })
+    expect(comfortable.className).toContain('whitespace-nowrap')
+    // F14 语义不变：命中区 + danger 仍同时在场
+    expect(comfortable.className).toContain('min-h-10')
+    expect(comfortable.className).toContain('text-red-600')
+
+    render(
+      <RowActionLink size="sm" disabled onClick={() => {}}>
+        删除
+      </RowActionLink>,
+    )
+    expect(screen.getByRole('button', { name: '删除' }).className).toContain('whitespace-nowrap')
   })
 })

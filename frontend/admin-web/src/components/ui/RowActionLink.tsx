@@ -31,8 +31,9 @@
  * |---|---|---|
  * | `size` | `xs` / `sm` / `md`(默认) | 行内常见 `text-sm`（售后列表）、`text-xs`（员工资料面板）—— 硬并会改字号 |
  * | `emphasis` | `true` | 行**标识列**（员工「姓名」那一格）改前是 `font-medium` |
- * | `tone` | `primary`(默认) / `danger` | 加工项面板的行内「删除」是红字（改前 `text-red-500 hover:text-red-600`） |
+ * | `tone` | `primary`(默认) / `danger` | 加工项面板的行内「删除」是红字（迁移时改前 `text-red-500 hover:text-red-600`）；销售订单行内「作废订单」（issue #10565 F14）。🔴 issue #10565 F9 收尾：danger 现为 `text-red-600 hover:text-red-700` —— red-500 白底 3.76:1 不达 AA，red-600 白底 4.83:1 / 亚麻底 4.52:1 |
  * | `disabledStyle` | `faint`(默认) / `keep` | 员工「姓名」在无写权限时改前**保持字色**、只是不响应（`disabled:cursor-default`）；`faint` = 淡色 + 禁止光标 |
+ * | `hitArea` | `compact`(默认) / `comfortable` | 销售订单行内动作（issue #10565 F14）：文字链没有 padding，点击区只有字高 ⇒ `comfortable` = `min-h-10`（40px 高）+ 左右各 2px 热区（`-mx-0.5` 抵回布局宽度，视觉间距不变；与订单列表 #10589 收窄后的 `gap-1` 恰好贴合不重叠）；默认档保持其它列表页观感不变 |
  *
  * 🔴 **不许在调用点写 `className` 覆盖**（本组件故意**不暴露** `className`）：绕过变体就等于没收口，
  * 第二份会漂的口径又回来了。
@@ -49,6 +50,9 @@
 /** 字号变体：`md` = 跟随容器（表格自带 `text-sm`），`sm` / `xs` = 显式覆盖 */
 export type RowActionLinkSize = 'xs' | 'sm' | 'md'
 
+/** 命中区变体：`compact` = 随文字大小，`comfortable` = ≥40px 高 + 左右热区 */
+export type RowActionLinkHitArea = 'compact' | 'comfortable'
+
 export default function RowActionLink({
   children,
   onClick,
@@ -57,6 +61,7 @@ export default function RowActionLink({
   emphasis = false,
   tone = 'primary',
   disabledStyle = 'faint',
+  hitArea = 'compact',
   title,
   'data-testid': testId,
 }: {
@@ -77,15 +82,31 @@ export default function RowActionLink({
    *   无写权限时姓名照旧是姓名，不能变成灰色占位。
    */
   disabledStyle?: 'faint' | 'keep'
+  /**
+   * 命中区（issue #10565 F14）：
+   * - `compact`（默认）= 只是文字大小（与改前一致）；
+   * - `comfortable` = `min-h-10`（40px 高）+ 左右各 2px 热区（`-mx-0.5` 抵回布局宽度；
+   *   与订单列表操作列 `gap-1`（4px）恰好贴合、相邻动作可点区不重叠）。
+   */
+  hitArea?: RowActionLinkHitArea
   /** 禁用时的原因（原生 `title`，悬停可见）—— 平铺后与旧的 ⋯ 菜单项同一口径 */
   title?: string
   'data-testid'?: string
 }) {
   const sizes: Record<RowActionLinkSize, string> = { xs: 'text-xs', sm: 'text-sm', md: '' }
+  // issue #10565 F9 收尾：danger 由 red-500/600 提到 red-600/700 —— red-500 在白底仅 3.76:1、
+  // 亚麻底更低（12–14px 文字不达 WCAG AA 4.5:1）；red-600 白底 4.83:1 / 亚麻底 4.52:1。
+  // 既有消费点（加工项「删除」、商品「下架 / 删除」等）随同一变体一起加深（不另抄一份）。
   const tones = {
     primary: 'text-primary-600 hover:text-primary-700',
-    danger: 'text-red-500 hover:text-red-600',
+    danger: 'text-red-600 hover:text-red-700',
   } as const
+  // issue #10565 F14 × main #10589：订单列表操作列 gap 收紧到 `gap-1`（4px）⇒ 左右热区必须 ≤2px，
+  // 否则相邻动作的可点区重叠（`orders-list-defect-guards` 有 overlap 判据钉住这对常量）。
+  const hitAreas: Record<RowActionLinkHitArea, string> = {
+    compact: '',
+    comfortable: 'inline-flex min-h-10 items-center px-0.5 -mx-0.5',
+  }
   // ⚠️ 下面这一串是本组件的**视觉规格**，也是类级扫描判据比对的那一串（见头注释）
   const enabled = `${tones[tone]} hover:underline transition-colors ${sizes[size]}`.trim()
   const disabledClass =
@@ -104,7 +125,14 @@ export default function RowActionLink({
         e.stopPropagation()
         onClick()
       }}
-      className={[disabled ? disabledClass : enabled, emphasis ? 'font-medium' : '']
+      className={[
+        disabled ? disabledClass : enabled,
+        emphasis ? 'font-medium' : '',
+        hitAreas[hitArea],
+        // issue #10565 F14 CI 修复：`inline-flex` 的行内动作在 flex 行里会被压到 min-content（标签竖排）⇒
+        // 与 Badge / StatusBadge 同一先例，**基类**强制不换行（`ui-primitive-nowrap-guard.test.ts` 判红过本文件）。
+        'whitespace-nowrap',
+      ]
         .filter(Boolean)
         .join(' ')}
     >

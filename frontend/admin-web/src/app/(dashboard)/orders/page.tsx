@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatYmd, resolveOrderDateWindow } from '@/lib/order-search-window'
 import { extractApiErrorMessage, toastRequestError } from '@/lib/api-error'
@@ -58,29 +59,43 @@ const EMPTY_SEARCH: SearchState = {
   hasProcessing: '',
 }
 
-/** 收起态摘要里点名的筛选字段（顺序 = 筛选区里的顺序；label 与筛选区同源，不另写一套口径） */
-const SUMMARY_FIELDS: { key: 'orderId' | 'receiver' | 'creator' | 'productCode' | 'productTitle' | 'hasProcessing'; label: string }[] = [
+/**
+ * 收起态摘要里点名的筛选字段（顺序 = 筛选区里的顺序；label 与筛选区同源，不另写一套口径）。
+ * 「是否加工」与状态/分类组合在摘要里**单独显式命名**（见 `summarizeSearch`），不按字段名
+ * 笼统写「是否加工」—— 否则收起的摘要说不清到底含不含加工（issue #10565 F25）。
+ */
+const SUMMARY_FIELDS: { key: 'orderId' | 'receiver' | 'creator' | 'productCode' | 'productTitle'; label: string }[] = [
   { key: 'orderId', label: '订单ID' },
   { key: 'receiver', label: '收货人' },
   { key: 'creator', label: '制单人' },
   { key: 'productCode', label: '商品货号' },
   { key: 'productTitle', label: '商品标题' },
-  { key: 'hasProcessing', label: '是否加工' },
 ]
+
+/** 状态 tab 的中文名（与 tab 同一份定义，不另写一套口径） */
+function tabLabel(tab: OrderStatusTab): string {
+  return OrderStatusTabs.find((t) => t.key === tab)?.label ?? tab
+}
 
 /**
  * 筛选区收起时的一行摘要（issue #7388）：只读**已提交**的 `search`，不读表单草稿
  * （草稿还没点「查询」，写进摘要会骗人 —— 商家会以为列表已经按它筛过）。
  *
  * 时间范围必须显式说出来：收起态本就像「全部订单」，而列表其实一直只覆盖最近一个月。
+ *
+ * issue #10565 F5 / F25：**当前生命周期状态**与**正交分类「含加工订单」**都必须进摘要 ——
+ * 改前收起态只有「近一个月」，看板深链进来的叠加条件完全不可见。
  */
-function summarizeSearch(search: SearchState): string {
+function summarizeSearch(search: SearchState, activeTab: OrderStatusTab): string {
   const parts: string[] = []
   if (search.startDate === DEFAULT_DATE_RANGE.startDate && search.endDate === DEFAULT_DATE_RANGE.endDate) {
     parts.push('近一个月')
   } else if (search.startDate || search.endDate) {
     parts.push(`${search.startDate || '不限'} 至 ${search.endDate || '不限'}`)
   }
+  if (activeTab !== 'all') parts.push(tabLabel(activeTab))
+  if (search.hasProcessing === 'true') parts.push('含加工订单')
+  else if (search.hasProcessing === 'false') parts.push('不含加工订单')
   const active = SUMMARY_FIELDS.filter(({ key }) => search[key]).map(({ label }) => label)
   if (active.length > 0) {
     // 一行摘要 ≠ 枚举全部：超过 3 项就点名前 3 个 + 计数（条数再多也不撑行）。
@@ -89,18 +104,22 @@ function summarizeSearch(search: SearchState): string {
   return parts.join(' · ')
 }
 
-/** 将 URL 参数中的中文标签映射为内部 tab key */
-function resolveCategoryParam(raw: string | null): OrderStatusTab | null {
-  if (!raw) return null
-  // 直接匹配 tab key
-  if (raw === 'processing' || raw === 'all') return raw as OrderStatusTab
-  if (raw === 'has_processing') return 'processing'
+/**
+ * 解析 URL 分类深链：生命周期分类 ⇒ 状态 tab；「含加工订单」⇒ 独立分类开关（issue #10565 F25）。
+ * 兼容旧形态：`?category=processing` / `?category=has_processing` / `?category=含加工订单`。
+ */
+function resolveCategoryParam(raw: string | null): { tab: OrderStatusTab | null; processing: boolean } {
+  if (!raw) return { tab: null, processing: false }
+  if (raw === 'processing' || raw === 'has_processing') return { tab: null, processing: true }
+  if (raw === 'all') return { tab: 'all', processing: false }
   // 按 ORDER_CATEGORIES label 匹配
   const cat = ORDER_CATEGORIES.find(c => c.label === raw)
   if (cat) {
-    return cat.key === 'has_processing' ? 'processing' : (cat.key as OrderStatusTab)
+    return cat.key === 'has_processing'
+      ? { tab: null, processing: true }
+      : { tab: cat.key as OrderStatusTab, processing: false }
   }
-  return null
+  return { tab: null, processing: false }
 }
 
 /** 将 URL 中的状态标签（中文或英文）映射为内部 OrderStatus */
@@ -119,7 +138,7 @@ function resolveStatusParam(raw: string | null): OrderStatus | null {
 const SEARCH_CONTROL =
   'flex-1 min-w-0 w-full h-9 px-3 rounded border border-neutral-300 bg-white text-sm text-neutral-900 ' +
   'focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 ' +
-  'placeholder:text-neutral-400'
+  'placeholder:text-neutral-600'
 
 export default function OrdersPage() {
   const router = useRouter()
@@ -137,13 +156,16 @@ export default function OrdersPage() {
   const urlStatus = searchParams.get('status')
   const urlHasProcessing = searchParams.get('has_processing')
 
-  // 当 category 和 status 同时出现：tab = category, 叠加 status 过滤
-  const initialCategory = resolveCategoryParam(urlCategory)
+  // issue #10565 F25：分类（生命周期 or 含加工）与状态分离 ——
+  // 含加工订单是正交分类（落到独立开关），`?category=含加工订单&status=待发货` 的 status 落到
+  // 生命周期 tab（既有下钻口径不变：hasProcessing=true + status=多值）；生命周期分类则仍占 tab。
+  const resolvedCategory = resolveCategoryParam(urlCategory)
   const initialStatus = resolveStatusParam(urlStatus)
-  const initialTab: OrderStatusTab = initialCategory || initialStatus || 'all'
-  // extraStatusFilter: 当同时有 category + status 时，status 作为叠加过滤
-  const initialExtraStatus: OrderStatus | null =
-    (initialCategory && initialStatus) ? initialStatus : null
+  const initialTab: OrderStatusTab = resolvedCategory.tab ?? initialStatus ?? 'all'
+  const rawUrlHasProcessing: '' | 'true' | 'false' =
+    urlHasProcessing === 'true' ? 'true' : urlHasProcessing === 'false' ? 'false' : ''
+  // 分类「含加工订单」优先于表单同维度参数（沿用「分类 tab 优先」的历史口径）
+  const initialHasProcessing: '' | 'true' | 'false' = resolvedCategory.processing ? 'true' : rawUrlHasProcessing
 
   // 表单输入状态（未提交）
   const [orderId, setOrderId] = useState('')
@@ -158,29 +180,30 @@ export default function OrdersPage() {
   const [endDate, setEndDate] = useState(DEFAULT_DATE_RANGE.endDate)
   const [productCode, setProductCode] = useState('')
   const [productTitle, setProductTitle] = useState('')
-  const [hasProcessing, setHasProcessing] = useState<'' | 'true' | 'false'>(
-    urlHasProcessing === 'true' ? 'true' : urlHasProcessing === 'false' ? 'false' : ''
-  )
+  const [hasProcessing, setHasProcessing] = useState<'' | 'true' | 'false'>(initialHasProcessing)
 
   // 实际提交的搜索参数
   const initialSearch: SearchState = {
     ...EMPTY_SEARCH,
-    hasProcessing: urlHasProcessing === 'true' ? 'true' : urlHasProcessing === 'false' ? 'false' : '',
+    hasProcessing: initialHasProcessing,
   }
   const [search, setSearch] = useState<SearchState>(initialSearch)
 
-  // Tab
+  // Tab（只放生命周期状态）
   const [activeTab, setActiveTab] = useState<OrderStatusTab>(initialTab)
 
   /**
    * 空态分流（issue #8040）：只读**已提交**的 `search`（草稿不参与，与 `summarizeSearch` 同口径），
    * 把「筛选下为空」与「近一个月真的没有单」分成两句话 ——
    * 后者必须说清「默认只覆盖近一个月」，否则商家会把「没筛到」读成「单子丢了」。
+   *
+   * issue #10565 F25：判「有没有筛」必须把含加工维度也算进来（改前看 tab，含加工不在 tab 里）。
    */
-  const hasActiveFilter = activeTab !== 'all' || SUMMARY_FIELDS.some(({ key }) => Boolean(search[key]))
-
-  // 当 category + status 同时指定时，叠加 status 过滤（#387）
-  const [extraStatusFilter, setExtraStatusFilter] = useState<OrderStatus | null>(initialExtraStatus)
+  const processing = search.hasProcessing === 'true'
+  const hasActiveFilter =
+    activeTab !== 'all' ||
+    search.hasProcessing !== '' ||
+    SUMMARY_FIELDS.some(({ key }) => Boolean(search[key]))
 
   // 分页
   const [current, setCurrent] = useState(1)
@@ -260,26 +283,18 @@ export default function OrdersPage() {
       // 制单人（issue #5835）：独立参数，后端按 `created_by_name` 快照列模糊匹配
       if (search.creator) apiParams.creator = search.creator
 
-      // 状态映射：前端枚举 → 后端枚举。
-      // 'all' / 'processing' 不传 status，'processing' tab 传 hasProcessing=true 给后端过滤
-      if (activeTab !== 'all' && activeTab !== 'processing') {
+      // 状态映射：前端枚举 → 后端枚举（`all` 不传 status）。
+      // issue #10565 F25：状态 tab 只放生命周期状态；「含加工订单」不再靠 tab 传 hasProcessing。
+      if (activeTab !== 'all') {
         apiParams.status = toBackendStatusParam(activeTab as OrderStatus)
-      } else if (activeTab === 'processing') {
-        apiParams.hasProcessing = true
-        // #387: 当 category + status 同时指定时，叠加 status 过滤
-        if (extraStatusFilter) {
-          apiParams.status = toBackendStatusParam(extraStatusFilter)
-        }
       }
 
-      // 搜索表单的「是否加工」筛选项（修复 P0-1：之前该字段未传给 API）
-      // 仅当非「加工项订单」tab 时，表单的 hasProcessing 才生效（tab 优先）
-      if (activeTab !== 'processing') {
-        if (search.hasProcessing === 'true') {
-          apiParams.hasProcessing = true
-        } else if (search.hasProcessing === 'false') {
-          apiParams.hasProcessing = false
-        }
+      // 「含加工订单」分类与表单「是否加工」共用同一维度（issue #10565 F25）：
+      // true / false 才下发，'' = 全部。深链 `?category=含加工订单` 已折进 initialSearch。
+      if (search.hasProcessing === 'true') {
+        apiParams.hasProcessing = true
+      } else if (search.hasProcessing === 'false') {
+        apiParams.hasProcessing = false
       }
 
       const res = await orderApi.getOrders(apiParams as Parameters<typeof orderApi.getOrders>[0])
@@ -297,11 +312,24 @@ export default function OrdersPage() {
     } finally {
       setLoading(false)
     }
-  }, [current, pageSize, search, activeTab, extraStatusFilter])
+  }, [current, pageSize, search, activeTab])
 
   useEffect(() => {
     loadOrders()
   }, [loadOrders])
+
+  /**
+   * 把当前筛选组合写回 URL（issue #10565 F5 / F25）。
+   * 深链兼容：`?category=含加工订单`（正交分类）与 `?status=<生命周期>` 可并存；
+   * 顺序固定 = 先分类后状态（同一组合同一 URL，便于判据与分享）。
+   */
+  const syncUrl = (tab: OrderStatusTab, hasProcessingValue: '' | 'true' | 'false') => {
+    const url = new URLSearchParams()
+    if (hasProcessingValue === 'true') url.set('category', '含加工订单')
+    if (tab !== 'all') url.set('status', tab)
+    const query = url.toString()
+    router.replace(query ? `/orders?${query}` : '/orders', { scroll: false })
+  }
 
   const handleSearch = () => {
     // issue #7404：下单时间两端都清空时不允许「查全部」——兜底最近 3 年，并把输入框回填成
@@ -323,9 +351,12 @@ export default function OrdersPage() {
       productTitle: productTitle.trim(),
       hasProcessing,
     })
+    // 表单里的「是否加工」与独立开关同源 ⇒ URL 的 category 随之一致（不留假深链）
+    syncUrl(activeTab, hasProcessing)
   }
 
-  const handleReset = () => {
+  /** 把查询表单的输入与已提交条件恢复默认（不动状态 tab / 含加工分类，供两个入口复用） */
+  const resetSearchFields = () => {
     setOrderId('')
     setReceiver('')
     setCreator('')
@@ -338,15 +369,39 @@ export default function OrdersPage() {
     setSearch(EMPTY_SEARCH)
   }
 
+  const handleReset = () => {
+    resetSearchFields()
+    syncUrl(activeTab, '')
+  }
+
   const handleTabChange = (tab: OrderStatusTab) => {
     setActiveTab(tab)
-    setExtraStatusFilter(null) // 手动切 tab 时清除叠加状态过滤
     setCurrent(1)
-    // #387: 同步 URL 参数
-    const url = new URLSearchParams()
-    if (tab === 'processing') url.set('category', '含加工订单')
-    else if (tab !== 'all') url.set('status', tab)
-    router.replace(`/orders?${url.toString()}`, { scroll: false })
+    // issue #10565 F25：切换生命周期 tab 不再清空叠加条件 —— 含加工是正交分类，组合显式保留
+    syncUrl(tab, hasProcessing)
+  }
+
+  /** 含加工订单独立开关（issue #10565 F25）：与表单「是否加工」同源，立即生效并写回 URL */
+  const handleToggleProcessing = () => {
+    const next: '' | 'true' | 'false' = hasProcessing === 'true' ? '' : 'true'
+    setHasProcessing(next)
+    setSearch((prev) => ({ ...prev, hasProcessing: next }))
+    setCurrent(1)
+    syncUrl(activeTab, next)
+  }
+
+  /** 移除叠加的生命周期状态（保留含加工等其它条件）—— issue #10565 F5 */
+  const handleClearStatus = () => {
+    setActiveTab('all')
+    setCurrent(1)
+    syncUrl('all', hasProcessing)
+  }
+
+  /** 清除全部筛选（状态 + 含加工 + 搜索字段）—— issue #10565 F5 */
+  const handleClearFilters = () => {
+    resetSearchFields()
+    setActiveTab('all')
+    syncUrl('all', '')
   }
 
   const handleView = (order: OrderBrief) => {
@@ -523,7 +578,7 @@ export default function OrdersPage() {
             placeholder="开始日期"
             className={SEARCH_CONTROL}
           />
-          <span className="shrink-0 text-neutral-400 text-sm">至</span>
+          <span className="shrink-0 text-neutral-600 text-sm">至</span>
           <input
             type="date"
             value={endDate}
@@ -640,7 +695,7 @@ export default function OrdersPage() {
         onRefresh={() => loadOrders()}
         loading={loading}
         collapsible
-        summary={summarizeSearch(search)}
+        summary={summarizeSearch(search, activeTab)}
         className="shrink-0"
       />
 
@@ -657,32 +712,113 @@ export default function OrdersPage() {
             />
           </div>
         )}
-        {/* Tab 栏 */}
+        {/* Tab 栏（issue #10565 F25）：状态 tab 只放生命周期状态；「含加工订单」是独立分类开关 */}
         <div className="flex shrink-0 items-center gap-6 px-5 pt-3 border-b border-neutral-200 overflow-x-auto">
-          {OrderStatusTabs.map((tab) => {
-            const active = activeTab === tab.key
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => handleTabChange(tab.key)}
-                className={cn(
-                  'relative pb-3 text-sm whitespace-nowrap transition-colors',
-                  active ? 'text-primary-600 font-medium' : 'text-neutral-600 hover:text-neutral-900'
-                )}
-              >
-                {tab.label}
-                {active && (
-                  <span className="absolute left-0 right-0 -bottom-px h-0.5 bg-primary-600 rounded-full" />
-                )}
-              </button>
-            )
-          })}
+          <div data-testid="order-status-tabs" className="flex shrink-0 items-center gap-6">
+            {OrderStatusTabs.map((tab) => {
+              const active = activeTab === tab.key
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  data-testid={`order-status-tab-${tab.key}`}
+                  onClick={() => handleTabChange(tab.key)}
+                  className={cn(
+                    'relative pb-3 text-sm whitespace-nowrap transition-colors',
+                    active ? 'text-primary-600 font-medium' : 'text-neutral-600 hover:text-neutral-900'
+                  )}
+                >
+                  {tab.label}
+                  {active && (
+                    <span className="absolute left-0 right-0 -bottom-px h-0.5 bg-primary-600 rounded-full" />
+                  )}
+                </button>
+              )
+            })}
+          </div>
+          {/* 正交分类「含加工订单」：与生命周期状态平级、但不是 tab —— 胶囊开关（按下态 + × 可移除） */}
+          <button
+            type="button"
+            data-testid="order-processing-toggle"
+            aria-pressed={processing}
+            onClick={handleToggleProcessing}
+            title={processing ? '含加工订单：点击移除该分类' : '只看含加工订单'}
+            className={cn(
+              'shrink-0 inline-flex h-7 items-center gap-1 rounded-full border px-3 text-sm whitespace-nowrap transition-colors',
+              processing
+                ? 'border-primary-300 bg-primary-50 font-medium text-primary-700 hover:bg-primary-100'
+                : 'border-neutral-300 bg-white text-neutral-600 hover:border-neutral-400 hover:text-neutral-900'
+            )}
+          >
+            {processing && <X className="h-3.5 w-3.5" aria-hidden="true" />}
+            含加工订单
+          </button>
           {/* 显示列（issue #10303）：放在 Tab 栏右缘，不额外占一行高度；窄屏时随 Tab 栏横向滚动。 */}
           <div className="sticky right-0 ml-auto shrink-0 bg-white pl-2">
             <OrderColumnSettings prefs={columnPrefs} onChange={setColumnPrefs} />
           </div>
         </div>
+
+        {/* 当前筛选组合（issue #10565 F5 / F25）：
+            改前 `?category=含加工订单&status=待发货` 只高亮分类 tab、摘要只有「近一个月」，
+            叠加的状态没有任何 chip / 计数 / 清除入口 ⇒ 商家会以为「订单少了」。
+            现在：叠加状态是**可见可移除**的 chip，含加工是独立 chip，计数复用列表响应 total（不新增接口），
+            并提供「清除筛选」把状态 + 含加工 + 搜索字段一起恢复默认。 */}
+        {(activeTab !== 'all' || processing) && (
+          <div
+            data-testid="orders-active-filters"
+            className="flex shrink-0 flex-wrap items-center gap-2 border-b border-neutral-100 px-5 py-2 text-sm"
+          >
+            <span className="text-neutral-600">当前筛选</span>
+            {activeTab !== 'all' && (
+              <span
+                data-testid="orders-filter-chip-status"
+                className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full border border-primary-200 bg-primary-50 pl-2.5 pr-1 text-neutral-800"
+              >
+                {tabLabel(activeTab)}
+                <button
+                  type="button"
+                  data-testid="orders-filter-status-remove"
+                  aria-label="移除状态筛选"
+                  title="移除状态筛选"
+                  onClick={handleClearStatus}
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-full text-neutral-600 hover:bg-primary-100 hover:text-neutral-900"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            )}
+            {processing && (
+              <span
+                data-testid="orders-filter-chip-processing"
+                className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full border border-primary-200 bg-primary-50 pl-2.5 pr-1 text-neutral-800"
+              >
+                含加工订单
+                <button
+                  type="button"
+                  data-testid="orders-filter-processing-remove"
+                  aria-label="移除加工筛选"
+                  title="移除含加工订单筛选"
+                  onClick={handleToggleProcessing}
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-full text-neutral-600 hover:bg-primary-100 hover:text-neutral-900"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            )}
+            <span data-testid="orders-filter-count" className="text-neutral-600">
+              共 {loadError ? '—' : total} 条
+            </span>
+            <button
+              type="button"
+              data-testid="orders-clear-filters"
+              onClick={handleClearFilters}
+              className="ml-auto inline-flex h-7 shrink-0 items-center rounded px-2 text-sm text-neutral-600 underline underline-offset-2 hover:bg-neutral-50 hover:text-neutral-900"
+            >
+              清除筛选
+            </button>
+          </div>
+        )}
 
         {/* 表格 */}
         {/* issue #8048：加载态 = **通用表格骨架**（#8036 已验收口径：页面级三元），与 `OrderTable`
@@ -729,18 +865,18 @@ export default function OrdersPage() {
 
         {/* 分页 */}
         <div data-testid="orders-pagination" className="flex shrink-0 items-center justify-end gap-2 px-5 py-4 border-t border-neutral-100">
-          <span className="text-sm text-neutral-500 mr-2">共 {loadError ? '—' : total} 条</span>
+          <span className="text-sm text-neutral-600 mr-2">共 {loadError ? '—' : total} 条</span>
           <button
             type="button"
             onClick={() => setCurrent(Math.max(1, current - 1))}
             disabled={current <= 1}
-            className="h-8 w-8 inline-flex items-center justify-center rounded border border-neutral-300 text-neutral-500 text-sm hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="h-8 w-8 inline-flex items-center justify-center rounded border border-neutral-300 text-neutral-600 text-sm hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             ‹
           </button>
           {pageList.map((p, idx) =>
             p === '...' ? (
-              <span key={`dots-${idx}`} className="px-1 text-neutral-400 text-sm">
+              <span key={`dots-${idx}`} className="px-1 text-neutral-600 text-sm">
                 …
               </span>
             ) : (
@@ -763,7 +899,7 @@ export default function OrdersPage() {
             type="button"
             onClick={() => setCurrent(Math.min(totalPages, current + 1))}
             disabled={current >= totalPages}
-            className="h-8 w-8 inline-flex items-center justify-center rounded border border-neutral-300 text-neutral-500 text-sm hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="h-8 w-8 inline-flex items-center justify-center rounded border border-neutral-300 text-neutral-600 text-sm hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             ›
           </button>
@@ -839,7 +975,7 @@ export default function OrdersPage() {
             ? `将订单 ${confirmAction?.order.orderNo ?? ''} 标记为「已付款」，并进入待发货。`
             : `将订单 ${confirmAction?.order.orderNo ?? ''} 标记为「已完成」。`}
         </p>
-        <p className="mt-2 text-sm text-neutral-500">
+        <p className="mt-2 text-sm text-neutral-600">
           该动作会写入订单状态、不可撤销，请确认后再提交。
         </p>
         {confirmAction?.kind === 'payment' && (

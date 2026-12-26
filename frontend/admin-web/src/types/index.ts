@@ -588,7 +588,7 @@ export function displayOrderStatus(status: string | undefined | null): OrderStat
 // 订单状态流转顺序（正常流程）
 export const OrderStatusFlow: OrderStatus[] = ['pending_payment', 'pending_shipment', 'shipped', 'completed']
 
-// 订单分类（8 个横向切分 tab）— #390 规范
+// 订单分类 — #390 规范（含加工订单是正交分类，由订单页独立开关承载，不进生命周期状态 tab）
 // 分类 ≠ 状态：分类是 UI 层的横向过滤维度，"含加工订单" 是 has_processing 维度
 export const ORDER_CATEGORIES = [
   { key: 'all', label: '全部' },
@@ -615,8 +615,10 @@ export const NextStatusActionLabels: Partial<Record<OrderStatus, string>> = {
   shipped: '确认收货',
 }
 
-// 订单状态Tab定义（含特殊筛选项）
-export type OrderStatusTab = OrderStatus | 'all' | 'processing'
+// 订单状态Tab定义：**只放生命周期状态**（issue #10565 F25）
+// 正交分类「含加工订单」（has_processing）不在状态 tab 里 —— 订单页用独立开关承载，
+// 旧的 `'processing'` tab key 已退场（深链 `?category=含加工订单` 由页面解析成该开关）。
+export type OrderStatusTab = OrderStatus | 'all'
 
 export const OrderStatusTabs: { key: OrderStatusTab; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -624,7 +626,6 @@ export const OrderStatusTabs: { key: OrderStatusTab; label: string }[] = [
   { key: 'pending_shipment', label: '待发货' },
   { key: 'shipped', label: '已发货' },
   { key: 'completed', label: '已完成' },
-  { key: 'processing', label: '含加工订单' },
   { key: 'closed', label: '已关闭' },
   { key: 'refund', label: '退款/售后' },
 ]
