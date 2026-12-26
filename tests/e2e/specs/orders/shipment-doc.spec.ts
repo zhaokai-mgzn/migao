@@ -168,10 +168,11 @@ test.describe('发货单 — 真实浏览器打印旅程（UI-040）', () => {
     await expect(page.getByTestId('print-preview-doc-processing')).toHaveCount(0)
 
     // issue #10567：销售单回到与其它单据相同的 HTML 打印通道；页级打印实例常驻挂载（portal 到 body，
-    // 屏幕态隐藏），点打印前不带 `data-print-target`。这条验的是**预览纸面本身**。
+    // 屏幕态隐藏）。打开预览即置位本次打印目标 `sales`（usePrintDoc.openPreview）⇒ 页级实例带
+    // data-print-target="sales"；这条同时验**预览纸面本身**。
     const paper = page.getByTestId('print-preview-paper')
     await expect(paper).toBeVisible()
-    await expect(page.locator('.sales-print-area[data-print-target]')).toHaveCount(0)
+    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toHaveCount(1)
     // 纸面内容完整（随货给客户的那张）：单号 / 收货人 / 明细
     await expect(paper).toContainText('ORD20260915001')
     await expect(paper).toContainText('张三')

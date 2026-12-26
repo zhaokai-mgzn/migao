@@ -359,8 +359,8 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
   })
 
   test('③ 纸面自检：明细行装得下 / 装不下都要说清楚（销售单单联 128mm）', async ({ page }) => {
-    // 8 行明细：实测内容 ≈136.5mm > 单联可用 128mm ⇒ 必须报溢出（旧实现是**静默裁掉**金额与收款码）
-    await mockOrderApi(page, baseOrder(8))
+    // issue #10475 起 ≥8 行走紧凑版式（8 行实测 109.5mm 装得下）；用 12 行超出单联可用 128mm ⇒ 必须报溢出
+    await mockOrderApi(page, baseOrder(12))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
     await openPrintSettings(page)
