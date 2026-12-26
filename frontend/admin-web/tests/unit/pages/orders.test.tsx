@@ -185,13 +185,13 @@ vi.mock('@/types', () => ({
   // issue #8040 的空态分流用例要点一次状态 tab ⇒ 页面的 `loadOrders` 会调它
   // （真实实现把前端 tab 映射成后端状态；本文件只需它存在且原样下传）。
   toBackendStatusParam: (s: string) => s,
+  // issue #10565 F25：状态 tab 只放生命周期状态；「含加工订单」是独立开关（不进 tabs）
   OrderStatusTabs: [
     { key: 'all', label: '全部' },
     { key: 'pending_payment', label: '待付款' },
     { key: 'pending_shipment', label: '待发货' },
     { key: 'shipped', label: '已发货' },
     { key: 'completed', label: '已完成' },
-    { key: 'processing', label: '含加工订单' },
     { key: 'closed', label: '已关闭' },
     { key: 'refund', label: '退款/售后' },
   ],
