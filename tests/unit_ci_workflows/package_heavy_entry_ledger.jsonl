@@ -402,3 +402,4 @@
 {"id":"1798261240.91161.27369","ts":"2026-12-26T05:00:40Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/list-pages-audit-org-10561","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798262502.7971.31406","ts":"2026-12-26T05:21:42Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/list-pages-audit-org-10561","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798266971.35946.25322","ts":"2026-12-26T06:36:12Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/no-swipe-back-10577","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798269863.62964.14904","ts":"2026-12-26T07:24:23Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/orders-list-compact-10587","why":"--allow-package-heavy（命令行显式）"}

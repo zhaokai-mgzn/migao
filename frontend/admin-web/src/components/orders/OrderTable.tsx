@@ -266,7 +266,7 @@ export default function OrderTable({
     }
 
     return (
-      <div className="flex items-center gap-3 whitespace-nowrap" data-testid={`order-actions-${order.id}`}>
+      <div className="flex items-center gap-1 whitespace-nowrap" data-testid={`order-actions-${order.id}`}>
         {primary && (
           // 行内主行动走 `ghost`（§32.2 / §32.4：表格行内不用实心主色 —— 一屏至多一个 primary，
           // 那一个是页面头的「新增订单」）
@@ -407,7 +407,7 @@ export default function OrderTable({
                       行 hover 变 `neutral-50` 时本格保持不透明白底 —— 与改前未选中态观感完全相同。
                       🔴 不要再退回 `bg-inherit` / 半透明色：背景一旦透明，冻结列必然穿透（类级判据会拦住）。 */}
                   <td
-                    className="sticky right-0 z-10 border-l border-neutral-100 bg-white pl-2 pr-3 py-1"
+                    className="sticky right-0 z-10 border-l border-neutral-100 bg-white pl-2 pr-2 py-1"
                     // 「操作」列 = 用户说的**操作区域**：整格拦掉行点击（按钮各自的 stopPropagation
                     // 只管按钮本体；格子的内边距 / 未来新增的非按钮内容也不能触发跳转）
                     onClick={(e) => e.stopPropagation()}
@@ -483,12 +483,16 @@ function renderOrderColumnHeader(key: OrderColumnKey) {
       // `table-layout: auto` 在有数据时靠数据格的 `min-w-[280px]` 撑住，**空数据态**
       // （tbody 只有一条 colSpan 空态行）时没有这个约束 ⇒ 列被压到 min-content
       // = 一个汉字宽 ⇒ 表头竖排、整行塌掉（用户 2026-10-17 截图）。
+      // issue #10587：说明文字（名称:单价×数量+加工费）改为 title 悬停 + sr-only，
+      // 表头保持单行（与商品列表表头同高），不再把整行表头撑到两行。
       return (
-        <th key={key} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap min-w-[280px]">
-          <div className="flex flex-col">
-            <span>采购明细</span>
-            <span className="text-xs font-normal text-neutral-400">(名称:单价×数量+加工费)</span>
-          </div>
+        <th
+          key={key}
+          title="采购明细：名称:单价×数量+加工费"
+          className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap min-w-[280px]"
+        >
+          <span>采购明细</span>
+          <span className="sr-only">(名称:单价×数量+加工费)</span>
         </th>
       )
     case 'totalAmount':
