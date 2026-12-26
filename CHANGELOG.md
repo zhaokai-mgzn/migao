@@ -45,6 +45,12 @@
 - 侧边栏「待接待」未读角标（F9 收尾）：白字红底由 `red-500`（3.76:1）改 `red-600`（4.83:1，AA），只改徽标底色（不涉及菜单数据 / 名称 / 区分）。
 - 判据：`frontend/admin-web/tests/unit/components/Header.test.tsx`、`Input.test.tsx`、`Select.test.tsx`、`Modal.test.tsx`、`CommandPalette.test.tsx`、`Sidebar.test.tsx`、`frontend/admin-web/tests/unit/pages/login.test.tsx`、`frontend/admin-web/tests/unit/light-surface-contrast-guard.test.tsx`（类级对比度守卫）、`frontend/admin-web/tests/unit/shell-a11y-contract-guard.test.ts`（类级 a11y 契约守卫）。
 
+### 销售单打印改回与其它单据相同的浏览器打印框（2026-12-26，issue #10567）
+
+- 点销售单「打印」直接触发浏览器打印对话框（与报价单 / 加工单 / 水洗唛一致），不再先在新标签页打开 PDF 预览；移除 PDF 通道（`printSalesPdf` / `lib/pdf-print.ts`）与两段式提示。
+- 销售单纸型选择保留：针式连续纸 241×140（默认）/ A4 随当前选择生成 `@page`；页级 `SalesDoc` 打印实例恢复挂载，按 `print-doc` / `data-print-target` 隔离，一次只出所选那一份。
+- 判据：`frontend/admin-web/tests/unit/components/SalesDoc.test.tsx`、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`、`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx`、`tests/unit_ci_workflows/test_sales_print_browser_channel.py`、`tests/unit_ci_workflows/test_sales_print_media_choice.py`、`tests/e2e/specs/orders/print-preview.spec.ts`。
+
 ### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）
 
 - 打印设置 → 打印字段的标签由「加工单 / 面料单」拆为「加工单」「面料单」两个独立标签：各自勾选、各自保存、互不影响。
@@ -64,6 +70,12 @@
 - 联合打印面板打开时，「开始联合打印」挪到页脚「打印」的位置，同一个页脚里不再出现普通「打印」；非联合打印（未打开面板）才显示「打印」，进行中仍是「结束 / 打印这一张」。
 - 顶部联合打印面板只留标题/说明、已选读数、「全选」与「取消」，不再放主按钮。
 - 判据：`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx` 的 ⓪b / ③b / ③c / ③d；用例 OR-072。
+
+### 新增入库单等页面的 SKU 选择器按容器宽度自适应（2026-12-26，issue #10551）
+
+- 公共 `SkuPicker` 的「搜商品 / 勾 SKU」由视口断点改为容器查询：所在栏位够宽（≥560px）才并排两栏；窄栏（新增入库单右栏在 1280~1800px 视口下）改为上下堆叠，不再把商品名与库存文字挤成一字一行；1920 宽屏维持并排。
+- 堆叠时列表高度同步收紧，1440×700 默认态仍保持一屏（1280×720 存量 17px 溢出见 #10552）。
+- 判据：`frontend/admin-web/tests/unit/components/SkuPicker.test.tsx`（容器查询 class 守卫）、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（1280×720 / 1440×700 两块堆叠且每块 >300px、1920 并排每块 ≥250px）；用例 UI-161。
 
 ### 打印字段「恢复推荐」回到未配置默认（2026-12-25，issue #10536）
 

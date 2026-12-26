@@ -111,13 +111,14 @@ export default function OrderFeeBreakdown({
               <div
                 key={row.key}
                 data-testid="fee-breakdown-extra-material"
-                className="flex items-baseline justify-between gap-3 py-1 pl-6 text-xs"
+                // issue #10563 F2：<sm 上下堆叠（标签不再被右侧 nowrap 算式挤成一字一行）
+                className="flex flex-col gap-0.5 py-1 pl-6 text-xs sm:flex-row sm:items-baseline sm:justify-between sm:gap-3"
               >
-                <span className="min-w-0 text-neutral-500">
-                  <span className="text-neutral-600">其中：{row.label}</span>
-                  <span className="ml-1.5 text-xs text-neutral-400">已含在主布行</span>
+                <span className="min-w-0 text-neutral-600">
+                  <span className="text-neutral-700">其中：{row.label}</span>
+                  <span className="ml-1.5 text-xs text-neutral-600">已含在主布行</span>
                 </span>
-                <span className="whitespace-nowrap text-neutral-700 tabular-nums">{row.expr}</span>
+                <span className="break-words text-neutral-700 tabular-nums sm:whitespace-nowrap">{row.expr}</span>
               </div>
             ))}
           </div>
@@ -141,10 +142,10 @@ export default function OrderFeeBreakdown({
               <div
                 key={row.key}
                 data-testid="fee-breakdown-manual-row"
-                className="flex items-baseline justify-between gap-3 py-1 pl-6 text-xs"
+                className="flex flex-col gap-0.5 py-1 pl-6 text-xs sm:flex-row sm:items-baseline sm:justify-between sm:gap-3"
               >
-                <span className="min-w-0 text-neutral-500">{row.name}</span>
-                <span className="whitespace-nowrap text-neutral-700 tabular-nums">
+                <span className="min-w-0 text-neutral-600">{row.name}</span>
+                <span className="break-words text-neutral-700 tabular-nums sm:whitespace-nowrap">
                   {row.expr}
                 </span>
               </div>
@@ -185,7 +186,7 @@ export default function OrderFeeBreakdown({
               <>
                 {formatMoney(refundAmount ?? 0)}
                 {refundAt && (
-                  <span className="ml-1.5 text-xs font-normal text-neutral-400">
+                  <span className="ml-1.5 text-xs font-normal text-neutral-600">
                     (<DateTimeCell value={refundAt} inline />)
                   </span>
                 )}
@@ -212,7 +213,7 @@ export default function OrderFeeBreakdown({
       {showCompositionEquation && (
         <div
           data-testid="fee-breakdown-equation"
-          className="mt-2 text-xs text-neutral-500 tabular-nums"
+          className="mt-2 text-xs text-neutral-600 tabular-nums"
         >
           {equation}
         </div>
@@ -231,7 +232,13 @@ export default function OrderFeeBreakdown({
   )
 }
 
-/** 一行费用读数：左标签 / 右金额（金额列 nowrap，避免折行）。 */
+/**
+ * 一行费用读数：标签 / 金额。
+ * - `<sm`：**上下堆叠**（issue #10563 F2 —— 原先标签 `min-w-0` 被右侧 nowrap 金额挤成
+ *   一字一行，390 下完全不可读）；金额可换行、左对齐；
+ * - `sm+`：左标签 / 右金额，金额列 `nowrap` 避免折行。
+ * - 标签用 `neutral-600` 起步（F9：中性 400/500 在浅底不达 AA 4.5:1）。
+ */
 function FeeRow({
   label,
   value,
@@ -248,12 +255,12 @@ function FeeRow({
   strong?: boolean
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <span className={cn('text-neutral-500', labelClass)}>{label}</span>
+    <div className="flex flex-col gap-0.5 py-1.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+      <span className={cn('text-neutral-600', labelClass)}>{label}</span>
       <span
         data-testid={testId}
         className={cn(
-          'whitespace-nowrap text-right tabular-nums text-neutral-900',
+          'break-words tabular-nums text-neutral-900 sm:whitespace-nowrap sm:text-right',
           strong && 'font-semibold',
           valueClass
         )}
@@ -274,18 +281,18 @@ function FeeLine({ line }: { line: OrderFeeLine }) {
   return (
     <div
       data-testid="fee-breakdown-line"
-      className="flex items-baseline justify-between gap-3 py-1 pl-3 text-xs"
+      className="flex flex-col gap-0.5 py-1 pl-3 text-xs sm:flex-row sm:items-baseline sm:justify-between sm:gap-3"
     >
-      <span className="min-w-0 text-neutral-500">
-        <span className="text-neutral-600">{line.label}</span>
+      <span className="min-w-0 text-neutral-600">
+        <span className="text-neutral-700">{line.label}</span>
         {line.unpriced && (
-          <span className="ml-1.5 font-medium text-amber-600">
+          <span className="ml-1.5 font-medium text-amber-700">
             未定价{line.unpricedLabel ? ` · ${line.unpricedLabel}` : ''}
           </span>
         )}
-        {line.manual && <span className="ml-1.5 text-amber-600">人工改价</span>}
+        {line.manual && <span className="ml-1.5 text-amber-700">人工改价</span>}
       </span>
-      <span className="whitespace-nowrap text-neutral-700 tabular-nums">
+      <span className="break-words text-neutral-700 tabular-nums sm:whitespace-nowrap">
         {/* 算式（缺单价 / 米数 ⇒ 不编）；未定价那半按 0 计 ⇒ **不写钱** */}
         {line.expr ?? (line.unpriced ? '' : formatMoney(line.amount))}
       </span>

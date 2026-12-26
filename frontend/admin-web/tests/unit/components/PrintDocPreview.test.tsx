@@ -626,23 +626,6 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
     expect(onPrint).toHaveBeenCalledTimes(1)
   })
 
-  it('⑤b 打印提示（销售单 PDF 两段式）显示在状态行、不占主按钮', () => {
-    render(
-      <PrintDocPreview
-        target="sales"
-        title="销售单"
-        media="continuous-241x140"
-        onPrint={() => {}}
-        onClose={() => {}}
-        printHint="点「打印」后会生成 PDF 并在新标签页打开，再点新页面右上角打印即可"
-      >
-        <div>单据</div>
-      </PrintDocPreview>
-    )
-    expect(screen.getByTestId('print-preview-hint')).toHaveTextContent('生成 PDF 并在新标签页打开')
-    expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
-  })
-
   it('⑤b 复制截图只截到正文高度（issue #10169：不把 A4 纸型 minHeight 的底部留白截进去）', async () => {
     captureMocks.captureNodeToPngBlob.mockReset()
     captureMocks.copyPngToClipboard.mockReset()

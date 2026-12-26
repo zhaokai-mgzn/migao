@@ -210,7 +210,7 @@ function ChartSkeleton({ bars = 7, heights }: { bars?: number; heights?: number[
 const METRIC_STYLES: Record<string, { tile: string; icon: string; spark: string }> = {
   orders:  { tile: 'bg-primary-50',  icon: 'text-primary-600',  spark: '#48618f' },
   sales:   { tile: 'bg-accent-50',   icon: 'text-accent-600',   spark: '#c06a3e' },
-  month:   { tile: 'bg-amber-50',    icon: 'text-amber-600',    spark: '#b8933d' },
+  month:   { tile: 'bg-amber-50',    icon: 'text-amber-700',    spark: '#b8933d' },
 }
 
 function BizStatCard({ title, value, change, hint, icon, sparkline, chartType, metric = 'orders', valueTestId }: {
@@ -222,7 +222,7 @@ function BizStatCard({ title, value, change, hint, icon, sparkline, chartType, m
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-2.5">
           <span className={cn('p-2 rounded-lg', style.tile)}>{icon}</span>
-          <span className="text-sm text-neutral-500">{title}</span>
+          <span className="text-sm text-neutral-600">{title}</span>
         </div>
         {change && (
           <span
@@ -230,7 +230,7 @@ function BizStatCard({ title, value, change, hint, icon, sparkline, chartType, m
             className={cn(
               'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium',
               change.neutral
-                ? 'bg-neutral-100 text-neutral-500'
+                ? 'bg-neutral-100 text-neutral-600'
                 : change.up
                   ? 'bg-emerald-50 text-emerald-600'
                   : 'bg-red-50 text-red-600'
@@ -248,7 +248,7 @@ function BizStatCard({ title, value, change, hint, icon, sparkline, chartType, m
           {value !== null && (
             <p data-testid={valueTestId} className="tnum text-[26px] font-bold leading-none text-neutral-900">{value}</p>
           )}
-          {hint && <p className="mt-1.5 text-xs text-neutral-400">{hint}</p>}
+          {hint && <p className="mt-1.5 text-xs text-neutral-600">{hint}</p>}
         </div>
         {sparkline && (chartType === 'bar'
           ? <MiniBarChart data={sparkline} color={style.spark} />
@@ -263,7 +263,7 @@ const PENDING_COLORS: Record<string, { tile: string; icon: string }> = {
   blue:   { tile: 'bg-primary-50',  icon: 'text-primary-600' },
   purple: { tile: 'bg-accent-50',   icon: 'text-accent-600' },
   red:    { tile: 'bg-red-50',      icon: 'text-red-600' },
-  amber:  { tile: 'bg-amber-50',    icon: 'text-amber-600' },
+  amber:  { tile: 'bg-amber-50',    icon: 'text-amber-700' },
   green:  { tile: 'bg-emerald-50',  icon: 'text-emerald-600' },
 }
 
@@ -284,12 +284,13 @@ const PENDING_COLORS: Record<string, { tile: string; icon: string }> = {
  * 判据：`frontend/admin-web/tests/unit/pages/dashboard.test.tsx` 的 #5881 用例
  * （形态判据 + 标题 ≤ 6 字的类级上限；像素读数由真浏览器截图复核，见 `migao-dev-flow` §15.7）。
  *
- * ## issue #8026：两卡是**子集**，并排会被相加
+ * ## issue #8026 / issue #10566 F19：两卡是**子集**，并排会被相加
  *
  * 「含加工待发货」是「待发货订单」的**子集**（前者 = 前者 ∧ 含加工项），而两轮冒烟数据里两者
  * 都是 49（那批待发货单全部含加工）⇒ 并排读成 `49 + 49 = 98`，多算 49 单。
- * 修法**只加一处** `note`（数字下的副标题，本单用「其中」）：标题不动（#5881 的 ≤6 字口径）、
+ * 修法**只加一处** `note`（数字下的副标题）：标题不动（#5881 的 ≤6 字口径）、
  * 计数口径与下钻链接**一字不动**（`docs/design/dashboard-refactor-stage2.md` §1 的裁定）。
+ * #10566 F19：副标题必须**自解释**（「待发货 8 单中 3 单含加工」），不再只写悬空的「其中」。
  */
 function PendingCard({ title, count, icon, color, note }: { title: string; count: MetricState; icon: React.ReactNode; color: string; note?: string }) {
   const c = PENDING_COLORS[color] || PENDING_COLORS.blue
@@ -297,7 +298,7 @@ function PendingCard({ title, count, icon, color, note }: { title: string; count
     <div data-testid="pending-card" className="group flex h-full items-center gap-3.5 rounded-xl border border-neutral-200 bg-white p-4 shadow-card transition-all hover:-translate-y-0.5 hover:shadow-card-hover">
       <span className={cn('p-2.5 rounded-lg transition-transform group-hover:scale-105', c.tile)}>{icon}</span>
       <div className="flex-1 min-w-0">
-        <p data-testid="pending-card-title" className="truncate text-xs text-neutral-500" title={title}>{title}</p>
+        <p data-testid="pending-card-title" className="truncate text-xs text-neutral-600" title={title}>{title}</p>
         {/* issue #6701：读不到（`'—'`）⇒ 不出数字（**不是 0** —— 「0 条待发货」会被当成真实待办） */}
         {/* issue #8012：加载中是**骨架**而不是 `…` —— 「…」既占位又像出错，首屏五张卡排成一排省略号 */}
         {count === 'loading' ? (
@@ -306,11 +307,29 @@ function PendingCard({ title, count, icon, color, note }: { title: string; count
           <p className="tnum text-2xl font-bold leading-tight text-neutral-900">{metricText(count, fmtNum)}</p>
         )}
         {/* issue #8026：子集关系只说一处（数字下的副标题），不重复标题、不加第五张卡 */}
-        {note && <p data-testid="pending-card-note" className="text-[11px] leading-tight text-neutral-400">{note}</p>}
+        {note && <p data-testid="pending-card-note" className="text-[11px] leading-tight text-neutral-600">{note}</p>}
       </div>
       <ArrowRight className="w-4 h-4 text-neutral-300 transition-all group-hover:translate-x-0.5 group-hover:text-primary-500" />
     </div>
   )
+}
+
+/**
+ * 子集卡副标题（issue #10566 F19）：必须自解释 ——「待发货 8 单中 3 单含加工」。
+ * 计数还没加载 / 读不到（`—`）或分母 ≤ 0（或非有限值）⇒ 退回「待发货中含加工」，
+ * 不拼出「— 单」这种假读数。
+ */
+function pendingSubsetNote(processing: MetricState, pending: MetricState): string {
+  if (
+    typeof processing === 'number' &&
+    typeof pending === 'number' &&
+    Number.isFinite(processing) &&
+    Number.isFinite(pending) &&
+    pending > 0
+  ) {
+    return `待发货 ${fmtNum(pending)} 单中 ${fmtNum(processing)} 单含加工`
+  }
+  return '待发货中含加工'
 }
 
 /** 区块标题：左侧色点 + 标题（与洞察条/卡片同源的主色体系） */
@@ -339,7 +358,7 @@ function PageSection({ testId, title, hint, children }: {
     <section data-testid={testId} className="mb-8">
       <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-neutral-100 pb-2">
         <h2 className="text-base font-semibold text-neutral-800">{title}</h2>
-        <span data-testid={`${testId}-hint`} className="text-xs text-neutral-400">{hint}</span>
+        <span data-testid={`${testId}-hint`} className="text-xs text-neutral-600">{hint}</span>
       </div>
       {children}
     </section>
@@ -357,7 +376,7 @@ export default function DashboardPage() {
   const [recentOrders, setRecentOrders] = useState<Order[]>([])
   const [ranking, setRanking] = useState<ProductRanking[]>([])
   const [pendingShipment, setPendingShipment] = useState(0)
-  // issue #5792 第二阶段：待支付订单（钱还没到）
+  // issue #5792 第二阶段：待付款订单（钱还没到）
   const [pendingPayment, setPendingPayment] = useState(0)
   // issue #5792：超时工单（口径与简报快照、工单列表筛选同源）
   const [overdueTickets, setOverdueTickets] = useState(0)
@@ -366,7 +385,8 @@ export default function DashboardPage() {
   const [trendDays, setTrendDays] = useState(7)
   // issue #8852：页面级「刷新」要同时重取看板块与报表段（合并成一页后只有一个刷新按钮）
   const [refreshSeq, setRefreshSeq] = useState(0)
-  const [updateTime, setUpdateTime] = useState('--')
+  // issue #10566 F10：`null` = 本次还没取到过数据（未加载 / 全挂）；新鲜度在刷新按钮旁**可见**展示
+  const [updateTime, setUpdateTime] = useState<string | null>(null)
   // 🔴 issue #5792（客观缺陷 ④）：**失败态与空数据必须可区分**。
   // 改前：4 个接口任一失败只 `console.error` ⇒ UI 退化成「空态」或「0」，
   // 商家无法区分「今天没单」与「接口挂了」—— 加了指标之后这会直接影响决策。
@@ -596,6 +616,13 @@ export default function DashboardPage() {
   /** 这一块**有过**历史成功值（横幅那句「仍是上次成功取到的值」只在它为真时才成立） */
   const hasHistoricalValue = Object.keys(historicalStats).length > 0
 
+  /**
+   * 数据新鲜度（issue #10566 F10）：放在刷新按钮旁**可见**展示；PageHeader 副标题按
+   * 2026-12-20 裁定视觉隐藏（sr-only）⇒ 不能把时间藏在那里。
+   * 未加载 ⇒「加载中…」；本次一块都没取到 ⇒ 明说「本次未能取到数据」（不印本次尝试时刻）。
+   */
+  const freshnessText = updateTime ?? (loading ? '加载中…' : '—（本次未能取到数据）')
+
   return (
     <div className="p-5 sm:p-6">
       {/* 顶部 */}
@@ -603,15 +630,17 @@ export default function DashboardPage() {
         <PageHeader
           className="w-full"
           title="经营报表"
-          subtitle={`数据更新时间：${updateTime}`}
           actions={
-            <button
-              onClick={() => { fetchData(); setRefreshSeq((n) => n + 1) }}
-              className="flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-500 shadow-card transition-colors hover:border-primary-200 hover:text-primary-600"
-            >
-              <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
-              刷新
-            </button>
+            <>
+              <span data-testid="dashboard-freshness" className="whitespace-nowrap text-xs text-neutral-600">数据更新时间：{freshnessText}</span>
+              <button
+                onClick={() => { fetchData(); setRefreshSeq((n) => n + 1) }}
+                className="flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 shadow-card transition-colors hover:border-primary-200 hover:text-primary-600"
+              >
+                <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+                刷新
+              </button>
+            </>
           }
         />
       </div>
@@ -662,26 +691,28 @@ export default function DashboardPage() {
         todaySales={stats?.todaySales ?? null}
         orderChange={stats?.todayOrdersChange ?? null}
         salesChange={stats?.todaySalesChange ?? null}
-        processingCount={processingShipment}
-        pendingCount={pendingShipment}
+        processingCount={statsMissing ? null : processingShipment}
+        pendingCount={statsMissing ? null : pendingShipment}
         lowStockCount={lowStockCount}
         briefingEnabled={briefingConfigLoaded ? briefingEnabled : null}
       />
 
       {/* ① 待处理任务（issue #8105：提到简报**之前** —— 看板第一职责是「今天该处理什么」） */}
       <div className="mb-6" data-testid="dashboard-pending-section">
-        <SectionHeading icon={<Package className="h-3.5 w-3.5 text-amber-600" />} colorClass="bg-amber-50">待处理</SectionHeading>
+        <SectionHeading icon={<Package className="h-3.5 w-3.5 text-amber-700" />} colorClass="bg-amber-50">待处理</SectionHeading>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {/* issue #5792 第二阶段：待支付订单（钱还没到）。下钻用**端点枚举值**
-              （`resolveStatusParam` 直接匹配 `pending_payment`），不依赖中文标签映射。 */}
-          <Link href="/orders?status=pending_payment"><PendingCard title="待支付订单" count={pendingPaymentState} icon={<DollarSign className="w-4 h-4 text-amber-600" />} color="amber" /></Link>
+          {/* issue #5792 第二阶段：待付款订单（钱还没到）。下钻用**端点枚举值**
+              （`resolveStatusParam` 直接匹配 `pending_payment`），不依赖中文标签映射。
+              issue #10566 F15：标题用统一状态口径（`OrderStatusLabels.pending_payment` = 待付款）。 */}
+          <Link href="/orders?status=pending_payment"><PendingCard title="待付款订单" count={pendingPaymentState} icon={<DollarSign className="w-4 h-4 text-amber-700" />} color="amber" /></Link>
           <Link href="/orders?status=待发货"><PendingCard title="待发货订单" count={pendingShipmentState} icon={<Package className="w-4 h-4 text-primary-600" />} color="blue" /></Link>
           {/* issue #5881：文案「含加工待发货订单」（8 字）是同行最长的一项，恰好卡在换行临界点上
               ⇒ 把该卡撑高、与其余四张不一致。缩为「含加工待发货」（6 字，语义不变），
               同排不再换行；`<Link>` 的查询参数 `category=含加工订单` 是**端点契约**，一字不动。
               issue #8026：本卡是左邻「待发货订单」的**子集**（两者都 49 时会被相加成 98）
-              ⇒ 数字下加副标题「其中」说出这层关系；**计数与 href 仍逐字不变**。 */}
-          <Link href="/orders?category=含加工订单&status=待发货"><PendingCard title="含加工待发货" count={processingShipmentState} note="其中" icon={<Settings className="w-4 h-4 text-accent-600" />} color="purple" /></Link>
+              ⇒ 数字下加副标题说出这层关系；**计数与 href 仍逐字不变**。
+              issue #10566 F19：副标题自解释为「待发货 N 单中 M 单含加工」，不再只写悬空的「其中」。 */}
+          <Link href="/orders?category=含加工订单&status=待发货"><PendingCard title="含加工待发货" count={processingShipmentState} note={pendingSubsetNote(processingShipmentState, pendingShipmentState)} icon={<Settings className="w-4 h-4 text-accent-600" />} color="purple" /></Link>
           {/* issue #5792：超时工单卡 —— 下钻 `?overdue=1` 与计数**同源**
               （`AfterSalesTicketMapper.applyOverdue`）：列表页会真的筛（已实装可见指示 + 可清除），
               不会出现「卡说 3 条、点进去一屏」。 */}
@@ -783,7 +814,7 @@ export default function DashboardPage() {
                 <button key={d} onClick={() => setTrendDays(d)}
                   className={cn(
                     'rounded-md px-3 py-1 text-xs font-medium transition-all',
-                    trendDays === d ? 'bg-white text-primary-700 shadow-sm' : 'text-neutral-500 hover:text-neutral-700'
+                    trendDays === d ? 'bg-white text-primary-700 shadow-sm' : 'text-neutral-600 hover:text-neutral-700'
                   )}>
                   近{d}天
                 </button>
@@ -796,7 +827,7 @@ export default function DashboardPage() {
             ) : !hasBlockValue('trend') ? (
               /* issue #6715：**读不到**不等于「没有订单」—— 读失败时不许印「暂无订单数据」
                  （否则与失败横幅那句承诺打架）；只有**读成功且真为空**才走空态。 */
-              <div data-testid="trend-read-failed" className="flex h-full items-center justify-center text-sm text-neutral-400">
+              <div data-testid="trend-read-failed" className="flex h-full items-center justify-center text-sm text-neutral-600">
                 订单趋势没读到
               </div>
             ) : trendData.length > 0 ? (
@@ -811,8 +842,8 @@ export default function DashboardPage() {
                   <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-50 to-accent-50">
                     <TrendingUp className="w-6 h-6 text-primary-400" />
                   </div>
-                  <p className="text-sm font-medium text-neutral-500">暂无订单数据</p>
-                  <p className="mt-1 mb-4 text-xs text-neutral-400">创建订单后，趋势图将在此展示</p>
+                  <p className="text-sm font-medium text-neutral-600">暂无订单数据</p>
+                  <p className="mt-1 mb-4 text-xs text-neutral-600">创建订单后，趋势图将在此展示</p>
                   <Link href="/orders/new" className="inline-flex items-center gap-1.5 rounded-lg bg-primary-500 px-3.5 py-2 text-xs font-medium text-white shadow-sm transition-colors hover:bg-primary-600">
                     创建订单 <ArrowRight className="w-3 h-3" />
                   </Link>
@@ -834,7 +865,7 @@ export default function DashboardPage() {
               <ChartSkeleton bars={7} heights={[45, 32, 58, 25, 52, 38, 48]} />
             ) : !hasBlockValue('trend') ? (
               /* issue #6715：同订单趋势 —— 读不到 ⇒ 不印「暂无销售额数据」 */
-              <div data-testid="sales-trend-read-failed" className="flex h-full items-center justify-center text-sm text-neutral-400">
+              <div data-testid="sales-trend-read-failed" className="flex h-full items-center justify-center text-sm text-neutral-600">
                 销售额趋势没读到
               </div>
             ) : trendData.length > 0 ? (
@@ -849,8 +880,8 @@ export default function DashboardPage() {
                   <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-accent-50 to-orange-50">
                     <DollarSign className="w-6 h-6 text-accent-400" />
                   </div>
-                  <p className="text-sm font-medium text-neutral-500">暂无销售额数据</p>
-                  <p className="mt-1 mb-4 text-xs text-neutral-400">产生订单后，销售趋势将在此展示</p>
+                  <p className="text-sm font-medium text-neutral-600">暂无销售额数据</p>
+                  <p className="mt-1 mb-4 text-xs text-neutral-600">产生订单后，销售趋势将在此展示</p>
                   <Link href="/orders/new" className="inline-flex items-center gap-1.5 rounded-lg bg-accent-500 px-3.5 py-2 text-xs font-medium text-white shadow-sm transition-colors hover:bg-accent-600">
                     创建订单 <ArrowRight className="w-3 h-3" />
                   </Link>
@@ -899,7 +930,7 @@ export default function DashboardPage() {
             <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-9 animate-pulse rounded bg-neutral-100" />)}</div>
           ) : !hasBlockValue('ranking') ? (
             /* issue #6715：读失败 ⇒ 不印「暂无排行数据」（那是把「读不到」说成「没有销量」） */
-            <div data-testid="ranking-read-failed" className="flex flex-col items-center justify-center py-10 text-sm text-neutral-400">
+            <div data-testid="ranking-read-failed" className="flex flex-col items-center justify-center py-10 text-sm text-neutral-600">
               商品销量排行没读到
             </div>
           ) : ranking.length === 0 ? (
@@ -907,13 +938,13 @@ export default function DashboardPage() {
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-amber-50 to-orange-50">
                 <Package className="w-5 h-5 text-amber-400" />
               </div>
-              <p className="text-sm font-medium text-neutral-500">暂无排行数据</p>
-              <p className="mt-1 text-xs text-neutral-400">产生订单后，销量排行将在此展示</p>
+              <p className="text-sm font-medium text-neutral-600">暂无排行数据</p>
+              <p className="mt-1 text-xs text-neutral-600">产生订单后，销量排行将在此展示</p>
             </div>
           ) : (
             <>
               <table className="w-full text-xs">
-                <thead><tr className="border-b border-neutral-100 text-neutral-400"><th className="w-10 py-2 text-left font-medium whitespace-nowrap">#</th><th className="py-2 text-left font-medium whitespace-nowrap">商品</th><th className="py-2 text-right font-medium whitespace-nowrap" title="近7天累计成交量（不含未付款/已取消订单）">成交量</th><th className="py-2 text-right font-medium whitespace-nowrap" title="环比：本期(近7天)销量较上一统计周期(前7天)的涨跌幅">环比</th></tr></thead>
+                <thead><tr className="border-b border-neutral-100 text-neutral-600"><th className="w-10 py-2 text-left font-medium whitespace-nowrap">#</th><th className="py-2 text-left font-medium whitespace-nowrap">商品</th><th className="py-2 text-right font-medium whitespace-nowrap" title="近7天累计成交量（不含未付款/已取消订单）">成交量</th><th className="py-2 text-right font-medium whitespace-nowrap" title="环比：本期(近7天)销量较上一统计周期(前7天)的涨跌幅">环比</th></tr></thead>
                 <tbody>
                   {ranking.slice(0, 10).map(r => (
                     <tr key={r.productId} className="border-b border-neutral-50 transition-colors hover:bg-neutral-50/70">
@@ -923,7 +954,7 @@ export default function DashboardPage() {
                           r.rank === 1 ? 'bg-amber-100 text-amber-700' :
                           r.rank === 2 ? 'bg-neutral-200 text-neutral-600' :
                           r.rank === 3 ? 'bg-accent-100 text-accent-700' :
-                          'text-neutral-400'
+                          'text-neutral-600'
                         )}>
                           {r.rank}
                         </span>
@@ -938,7 +969,7 @@ export default function DashboardPage() {
                         </div>
                       </td>
                       <td className="tnum py-2.5 text-right font-mono text-neutral-900 whitespace-nowrap">{r.qtyDisplay}</td>
-                      <td className={cn('py-2.5 text-right whitespace-nowrap', r.dailyChange > 0 ? 'text-emerald-600' : 'text-red-500')}>
+                      <td className={cn('py-2.5 text-right whitespace-nowrap', r.dailyChange > 0 ? 'text-emerald-600' : 'text-red-600')}>
                         {r.dailyChange > 0 ? '▲' : '▼'} {Math.abs(r.dailyChange)}%
                       </td>
                     </tr>
@@ -946,7 +977,7 @@ export default function DashboardPage() {
                 </tbody>
               </table>
               {/* #3000: 环比概念可见化 —— 讲明比较周期，避免用户不理解「环比」与哪个时间比 */}
-              <p className="mt-2 text-[11px] leading-relaxed text-neutral-400">
+              <p className="mt-2 text-[11px] leading-relaxed text-neutral-600">
                 环比 = 本期销量（近7天）对比上一期（前7天）的涨跌幅
               </p>
             </>

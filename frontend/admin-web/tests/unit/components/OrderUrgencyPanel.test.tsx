@@ -34,6 +34,15 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
+// F22（issue #10563）：「批量派单」是 `next/link` 跳转到既有页面 ⇒ 测试里按 <a href> 断言
+vi.mock('next/link', () => ({
+  default: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}))
+
 import OrderUrgencyPanel from '@/components/orders/OrderUrgencyPanel'
 import type { Order } from '@/types'
 
@@ -196,5 +205,70 @@ describe('OrderUrgencyPanel（PR-079）', () => {
     await waitFor(() => expect(onChanged).not.toHaveBeenCalled())
     // 拦截器已 toast 的用真实实现兜底；这里 mock 了 sonner ⇒ 至少要有一次 error 提示
     expect(toast.error).toHaveBeenCalled()
+  })
+})
+
+// ===== issue #10563：可用性修复（F11 / F16 / F17 / F22 / F9）=====
+describe('OrderUrgencyPanel 可用性修复（issue #10563）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockUpdateUrgency.mockResolvedValue({ data: { success: true, data: null } })
+  })
+
+  it('F11：保存是次要按钮（一屏只保留下一步订单动作 primary，不抢「确认付款」）', () => {
+    render(<OrderUrgencyPanel order={order({ isUrgent: false })} onChanged={vi.fn()} />)
+    const save = screen.getByRole('button', { name: '保存' })
+    expect(save.className).toContain('bg-white')
+    expect(save.className).toContain('border-neutral-300')
+    expect(save.className).not.toContain('bg-primary-600')
+  })
+
+  it('F16：日期控件显示固定 YYYY-MM-DD（文本框，不随 locale）；非法输入不落值', async () => {
+    render(<OrderUrgencyPanel order={order({ isUrgent: false, requiredDeliveryDate: '2026-09-30' })} onChanged={vi.fn()} />)
+    const input = dateInput()
+    expect(input.type).toBe('text')
+    expect(input.value).toBe('2026-09-30')
+
+    // 非法输入：本地显示错误态，但保存仍用最近一次合法值（不会把非法串提交给服务端）
+    fireEvent.change(input, { target: { value: '2026-13-40' } })
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(mockUpdateUrgency).toHaveBeenCalledTimes(1))
+    expect(mockUpdateUrgency.mock.calls[0][1]).toMatchObject({ requiredDeliveryDate: '2026-09-30' })
+  })
+
+  it('F17：标签文字可点（点击区落在 switch 上）+ 点击区 ≥44px，保留 role=switch / aria-checked', () => {
+    render(<OrderUrgencyPanel order={order({ isUrgent: false, isOutsourced: false })} onChanged={vi.fn()} />)
+
+    const urgent = urgentSwitch()
+    expect(urgent.className).toContain('min-h-[44px]')
+    const urgentLabel = screen.getByText('加急（插队）')
+    expect(urgentLabel.closest('button')).toBe(urgent)
+    fireEvent.click(urgentLabel)
+    expect(urgent).toHaveAttribute('aria-checked', 'true')
+    expect(urgent).toHaveAttribute('role', 'switch')
+
+    const outsourced = screen.getByLabelText('外发加工')
+    expect(outsourced.className).toContain('min-h-[44px]')
+    const outsourcedLabel = screen.getByText('外发加工（交给加工厂）')
+    expect(outsourcedLabel.closest('button')).toBe(outsourced)
+    fireEvent.click(outsourcedLabel)
+    expect(outsourced).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('F22：派单说明里的「批量派单」是可点击链接（既有路由 /production/pool）', () => {
+    render(<OrderUrgencyPanel order={order({ isUrgent: false })} onChanged={vi.fn()} />)
+    const link = screen.getByRole('link', { name: /批量派单/ })
+    expect(link).toHaveAttribute('href', '/production/pool')
+  })
+
+  it('F9：说明/徽标等浅底信息性文字不用 neutral-400/500 当正文色', () => {
+    render(<OrderUrgencyPanel order={order({ isUrgent: false })} onChanged={vi.fn()} />)
+    const badge = screen.getByTestId('order-urgency-badge')
+    const badgeText = badge.querySelector('span') as HTMLElement
+    expect(badgeText.className).toContain('text-neutral-600')
+    expect(badgeText.className).not.toContain('text-neutral-400')
+    const helper = screen.getByText(/留空 = 未指定/).closest('span') as HTMLElement
+    expect(helper.className).not.toMatch(/(^|\s)text-neutral-(400|500)(\s|$)/)
   })
 })

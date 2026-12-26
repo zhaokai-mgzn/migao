@@ -37,8 +37,8 @@ export interface BriefingCardProps {
 
 const PRIORITY_STYLES: Record<string, string> = {
   high: 'bg-red-50 text-red-600',
-  medium: 'bg-amber-50 text-amber-600',
-  low: 'bg-neutral-100 text-neutral-500',
+  medium: 'bg-amber-50 text-amber-700',
+  low: 'bg-neutral-100 text-neutral-600',
 }
 
 const PRIORITY_LABELS: Record<string, string> = {
@@ -92,7 +92,7 @@ function ItemRow({ item, tone, bizDate }: { item: BriefingItem; tone: 'todo' | '
           <SeverityBadge item={item} />
         </div>
         {(item.reason || item.detail) && (
-          <p className="mt-0.5 text-xs text-neutral-500">{item.reason || item.detail}</p>
+          <p className="mt-0.5 text-xs text-neutral-600">{item.reason || item.detail}</p>
         )}
       </div>
     </div>
@@ -116,7 +116,7 @@ function ItemRow({ item, tone, bizDate }: { item: BriefingItem; tone: 'todo' | '
                 reportAsked()
                 openAssistant(askPrompt(item))
               }}
-        className="mt-0.5 flex flex-shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-neutral-400 transition-colors hover:bg-primary-50 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
+        className="mt-0.5 flex flex-shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-neutral-600 transition-colors hover:bg-primary-50 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
         aria-label={`问生意管家：${item.title}`}
       >
         <Sparkles className="h-3.5 w-3.5" />
@@ -144,12 +144,12 @@ function ReviewStrip({ items }: { items: BriefingReviewItem[] }) {
         const tone = dir === 'up' ? 'text-green-600' : dir === 'down' ? 'text-red-600' : 'text-neutral-900'
         return (
           <div key={i} className="rounded-lg border border-neutral-100 bg-neutral-50/60 px-3 py-2">
-            <p className="text-[11px] text-neutral-400">{r.label}</p>
+            <p className="text-[11px] text-neutral-600">{r.label}</p>
             {r.change ? (
               <p className={cn('tnum mt-0.5 text-base font-bold', tone)}>{r.change}</p>
             ) : (
               <p className="tnum mt-0.5 text-base font-bold text-neutral-900">
-                {r.value?.toLocaleString('zh-CN')}{r.unit ? <span className="ml-0.5 text-[11px] font-normal text-neutral-400">{r.unit}</span> : null}
+                {r.value?.toLocaleString('zh-CN')}{r.unit ? <span className="ml-0.5 text-[11px] font-normal text-neutral-600">{r.unit}</span> : null}
               </p>
             )}
           </div>
@@ -210,7 +210,7 @@ export default function BriefingCard({ enabled = true, variant = 'dashboard', em
     <div
       data-testid="briefing-collapsed-hint"
       className={cn(
-        'flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg text-xs text-neutral-500',
+        'flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg text-xs text-neutral-600',
         embedded ? 'bg-neutral-50 px-3 py-2' : 'border border-neutral-200 bg-white px-4 py-2.5 shadow-card',
       )}
     >
@@ -218,7 +218,7 @@ export default function BriefingCard({ enabled = true, variant = 'dashboard', em
       <span className="font-medium text-neutral-700">
         {enabled === false ? '每日经营简报未开启' : '今日简报尚未生成'}
       </span>
-      <span className="text-neutral-400">
+      <span className="text-neutral-600">
         {enabled === false
           ? '开启后每日自动整理经营要点'
           : '每日生成时刻自动整理经营要点；生成失败时不会展示不实数据'}
@@ -266,7 +266,7 @@ export default function BriefingCard({ enabled = true, variant = 'dashboard', em
 
   const content = !briefing ? (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 py-2 text-sm text-neutral-500">
+      <div className="flex items-center gap-2 py-2 text-sm text-neutral-600">
         <ShieldCheck className="h-4 w-4 text-neutral-400" />
         {VERIFY_FAILED}（不会展示编造数据）。
       </div>
@@ -285,7 +285,7 @@ export default function BriefingCard({ enabled = true, variant = 'dashboard', em
       {/* 昨日回顾 */}
       {briefing.review?.length > 0 && (
         <div>
-          <h3 className="mb-2 text-xs font-semibold text-neutral-500">昨日回顾</h3>
+          <h3 className="mb-2 text-xs font-semibold text-neutral-600">昨日回顾</h3>
           <ReviewStrip items={briefing.review} />
         </div>
       )}
@@ -293,7 +293,7 @@ export default function BriefingCard({ enabled = true, variant = 'dashboard', em
       {/* 今日必办 */}
       {briefing.todo?.length > 0 && (
         <div>
-          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-neutral-500">
+          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-neutral-600">
             <ListTodo className="h-3.5 w-3.5 text-primary-500" /> 今日必办
           </h3>
           <div className="space-y-1">
@@ -305,7 +305,7 @@ export default function BriefingCard({ enabled = true, variant = 'dashboard', em
       {/* 风险预警 */}
       {briefing.risks?.length > 0 && (
         <div>
-          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-neutral-500">
+          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-neutral-600">
             <AlertTriangle className="h-3.5 w-3.5 text-red-500" /> 风险预警
           </h3>
           <div className="space-y-1">
@@ -317,7 +317,7 @@ export default function BriefingCard({ enabled = true, variant = 'dashboard', em
       {/* 优化建议 */}
       {briefing.suggestions?.length > 0 && (
         <div>
-          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-neutral-500">
+          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-neutral-600">
             <Lightbulb className="h-3.5 w-3.5 text-amber-500" /> 优化建议
           </h3>
           <div className="space-y-1">
@@ -330,7 +330,7 @@ export default function BriefingCard({ enabled = true, variant = 'dashboard', em
           🔴 措辞只说「简报没有可执行条目」，**不**说「经营平稳 / 一切正常」：
           「没命中」到底等于「没问题」还是「本次没检查」，只有上面的主动检查面板说得清。 */}
       {(briefing.todo?.length ?? 0) === 0 && (briefing.risks?.length ?? 0) === 0 && (briefing.suggestions?.length ?? 0) === 0 && (
-        <p className="text-xs text-neutral-400">
+        <p className="text-xs text-neutral-600">
           今日简报没有待办与预警条目（是否代表「没问题」请看上方「主动检查」的逐规则结论）。
         </p>
       )}
@@ -362,14 +362,14 @@ export default function BriefingCard({ enabled = true, variant = 'dashboard', em
                 <Sparkles className="h-2.5 w-2.5" /> AI 生成
               </span>
             </h2>
-            <p className="mt-0.5 text-[11px] text-neutral-400">昨日回顾 · 今日必办 · 风险预警 · 优化建议</p>
+            <p className="mt-0.5 text-[11px] text-neutral-600">昨日回顾 · 今日必办 · 风险预警 · 优化建议</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={fetchBriefing}
             disabled={loading}
-            className="flex items-center gap-1.5 rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-500 shadow-sm transition-colors hover:border-primary-200 hover:text-primary-600 disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-600 shadow-sm transition-colors hover:border-primary-200 hover:text-primary-600 disabled:opacity-50"
           >
             <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
             刷新
