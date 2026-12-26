@@ -1577,8 +1577,8 @@ describe('F24：组标题是分类标签、直达一级项是可导航目的地�
     expect(classTokens(destination)).toContain('h-9')
     expect(within(destination).queryByTestId('icon-chevron-right')).toBeNull()
     expect(destination).toHaveAttribute('aria-current', 'page')
-    // 菜单数据未被本包改动（8 组 + 27 项仍同源）
+    // 菜单数据未被本包改动（8 组 + 28 项仍同源）
     expect(menuGroups).toHaveLength(8)
-    expect(ALL_MENU_KEYS).toHaveLength(27)
+    expect(ALL_MENU_KEYS).toHaveLength(28)
   })
 })
