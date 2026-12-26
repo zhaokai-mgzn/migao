@@ -219,17 +219,14 @@ describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区',
   })
 
   it('命中区不与操作列 gap-1 重叠（#10589 × #10565）：左右热区 ≤ gap/2', () => {
-    const current = hitAreaFitsGap(read(TABLE), read(ROW_ACTION))
-    expect(current, '找不到操作列 gap / RowActionLink comfortable 热区').not.toBeNull()
-    expect(
-      current!.fits,
-      `左右热区 ${current!.sidePx}px×2 超过操作列 gap ${current!.gapPx}px ⇒ 相邻动作可点区重叠`,
-    ).toBe(true)
-    // 判别力自证：把热区注回放大前的 6px（旧值）⇒ 同一算式判红
+    // 精确结果（强断言，不写 `.not.toBeNull()` 那类弱断言）：
+    // 操作列 gap-1 = 4px；RowActionLink comfortable 左右热区 px-0.5 = 2px/侧 ⇒ 2×2 ≤ 4
+    expect(hitAreaFitsGap(read(TABLE), read(ROW_ACTION))).toEqual({ gapPx: 4, sidePx: 2, fits: true })
+    // 判别力自证：把热区注回放大前的 6px（旧值）⇒ 同一算式给出精确的「不贴合」结果
     const rowAction = read(ROW_ACTION)
     const mutated = rowAction.replace('px-0.5 -mx-0.5', 'px-1.5 -mx-1.5')
     expect(mutated).not.toBe(rowAction)
-    expect(hitAreaFitsGap(read(TABLE), mutated)!.fits).toBe(false)
+    expect(hitAreaFitsGap(read(TABLE), mutated)).toEqual({ gapPx: 4, sidePx: 6, fits: false })
   })
 
   it('判别力自证：作废 tone 改回 primary / 命中区降到 h-8 ⇒ 各自判红', () => {
