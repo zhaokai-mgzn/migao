@@ -91,6 +91,62 @@
         "hover:underline"
       ],
       "note": "改前 = 手抄 `<button className=\"text-sm text-red-500 transition-colors hover:text-red-600 hover:underline\">`；`tone=\"danger\"` 就是为它扩的（红字族），`size=\"sm\"`=原 text-sm。⚠️ issue #10565 F9 收尾（2026-12-26）：danger tone 由 `text-red-500 hover:text-red-600` 提到 `text-red-600 hover:text-red-700`（白底 4.83:1 / 亚麻底 4.52:1，达 AA）—— `pre_migration_tokens` 保留迁移时冻结的历史记录，不回写（它不是当前观感声明）。"
+    },
+    {
+      "file": "src/app/(dashboard)/suppliers/page.tsx",
+      "site": "供应商列表「操作」列的行内「编辑」",
+      "marker": "openEdit(s)",
+      "requires": [
+        "size=\"sm\""
+      ],
+      "note": "issue #10561：把漂移副本（缺 hover:text-primary-700 的手写链接）收口到共享 RowActionLink，与全站列表操作区同形。",
+      "pre_migration_tokens": [
+        "text-primary-600",
+        "text-neutral-500",
+        "hover:underline"
+      ]
+    },
+    {
+      "file": "src/app/(dashboard)/suppliers/page.tsx",
+      "site": "供应商列表「操作」列的行内「停用 / 启用」",
+      "marker": "supplier-toggle-",
+      "requires": [
+        "size=\"sm\""
+      ],
+      "note": "issue #10561：同上（同一文件第二处行内动作，按 marker 区分）。",
+      "pre_migration_tokens": [
+        "text-primary-600",
+        "text-neutral-500",
+        "hover:underline"
+      ]
+    },
+    {
+      "file": "src/app/(dashboard)/purchase-orders/page.tsx",
+      "site": "采购单列表「操作」列的行内「收货」",
+      "marker": "purchase-receive-",
+      "requires": [
+        "size=\"sm\""
+      ],
+      "note": "issue #10561：漂移副本收口到共享 RowActionLink。",
+      "pre_migration_tokens": [
+        "text-primary-600",
+        "text-neutral-500",
+        "hover:underline"
+      ]
+    },
+    {
+      "file": "src/app/(dashboard)/purchase-orders/page.tsx",
+      "site": "采购单列表「操作」列的行内「关闭」",
+      "marker": "purchase-close-",
+      "requires": [
+        "size=\"sm\""
+      ],
+      "note": "issue #10561：同上（同一文件第二处行内动作）。",
+      "pre_migration_tokens": [
+        "text-primary-600",
+        "text-neutral-500",
+        "hover:underline"
+      ]
     }
   ],
   "exempt": [

@@ -301,7 +301,7 @@ export default function ProductionPoolPage() {
   }, [board])
 
   return (
-    <div className="p-6 space-y-4">
+    <div className="space-y-4 p-6">
       {/* 页头 */}
       <PageHeader
         title={
@@ -381,13 +381,13 @@ export default function ProductionPoolPage() {
           {showOverdueDetail && (
             <div className="border-t border-amber-200/60 bg-white/50 max-h-56 overflow-y-auto overflow-x-auto">
               <table className="w-full text-xs">
-                <thead className="text-neutral-500">
-                  <tr>
-                    <th className="w-44 px-3 py-1.5 text-left font-medium whitespace-nowrap">单号</th>
-                    <th className="w-32 px-3 py-1.5 text-right font-medium whitespace-nowrap">已等待</th>
-                    <th className="px-3 py-1.5 text-left font-medium whitespace-nowrap">建议</th>
-                  </tr>
-                </thead>
+                <thead className="bg-neutral-50 text-neutral-600">
+                  <tr className="bg-neutral-50 text-left text-neutral-600">
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-44">单号</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-32">已等待</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">建议</th>
+                  </tr></thead>
+                
                 <tbody>
                   {warnings.map((w) => (
                     <tr
@@ -491,17 +491,17 @@ export default function ProductionPoolPage() {
                         {/* 390 下 7 列不能靠 w-full 硬挤：表格保持最小宽度，在卡片内横向滚动
                             （issue #10399）；页面级 scrollWidth 仍不变。 */}
                         <table className="w-full min-w-[900px] text-sm">
-                          <thead className="text-neutral-500">
-                            <tr>
-                              <th className="w-10 px-3 py-2" />
-                              <th className="text-left px-3 py-2 font-medium whitespace-nowrap">单号</th>
-                              <th className="text-left px-3 py-2 font-medium whitespace-nowrap">物料（商品 × 颜色 × 门幅）</th>
-                              <th className="text-right px-3 py-2 font-medium whitespace-nowrap">需求米数</th>
-                              <th className="text-right px-3 py-2 font-medium whitespace-nowrap">等待时长</th>
-                              <th className="text-left px-3 py-2 font-medium whitespace-nowrap">加急标记</th>
-                              <th className="text-left px-3 py-2 font-medium whitespace-nowrap">交付日期</th>
-                            </tr>
-                          </thead>
+                          <thead className="bg-neutral-50 text-neutral-600">
+                            <tr className="bg-neutral-50 text-left text-neutral-600">
+                              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-10" />
+                              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">单号</th>
+                              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">物料（商品 × 颜色 × 门幅）</th>
+                              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">需求米数</th>
+                              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">等待时长</th>
+                              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">加急标记</th>
+                              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">交付日期</th>
+                            </tr></thead>
+                          
                           <tbody>
                             {/* ⚠️ 顺序 = 接口给的数组顺序，不重排 */}
                             {group.lines.map((line) => (
@@ -686,18 +686,18 @@ export default function ProductionPoolPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm" data-testid="pool-urgent-table">
                     <thead className="bg-neutral-50 text-neutral-600">
-                      <tr>
-                        <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">单号</th>
-                        <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">
+                      <tr className="bg-neutral-50 text-left text-neutral-600">
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">单号</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
                           成品帘（套数 / 物料 / 米数）
                         </th>
-                        <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">等待时长</th>
-                        <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">标记</th>
-                        <th className="text-left px-4 py-2.5 font-medium whitespace-nowrap">交付日期</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">等待时长</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">标记</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">交付日期</th>
                         {/* 右缘冻结（issue #6717）：宽表里「操作」列不得落到默认视口外 */}
-                        <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-2.5 text-right font-medium whitespace-nowrap">操作</th>
-                      </tr>
-                    </thead>
+                        <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+                      </tr></thead>
+                    
                     <tbody>
                       {/* ⚠️ 行 = **订单**（不是订单套）；顺序 = `singleDispatchOrders` 的订单序（服务端首次出现序），不重排 */}
                       {singleOrders.map((order) => (
@@ -762,7 +762,7 @@ export default function ProductionPoolPage() {
                               </span>
                             )}
                           </td>
-                          <td className="sticky right-0 z-10 border-l border-neutral-100 bg-white px-4 py-2.5 text-right align-top">
+                          <td className="sticky right-0 z-10 border-l border-neutral-100 bg-white px-4 py-2.5 text-left align-top">
                             <Button
                               size="sm"
                               disabled={order.isOutsourced && !processorId}

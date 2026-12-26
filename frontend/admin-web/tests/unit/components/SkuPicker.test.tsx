@@ -1,4 +1,4 @@
-// case_ids: PR-037, SP-006, PRC-005
+// case_ids: PR-037, SP-006, PRC-005, UI-161
 //
 // 公共 SKU 选择器（issue #7567）—— 用户 2026-10-23 逐字：
 //   「这种选择SKU的组件应该作为sku的公共组件，你新增的采购单和作业单中的sku输入框是不能作为生产系统使用的，需要优化」
@@ -9,7 +9,10 @@
 //   ② 勾选态是**受控**的：`selectedSkuIds` 决定 checked，组件不存影子状态；
 //   ③ 搜索失败 ≠ 空态、规格读失败 ≠「该商品还没有 SKU」（issue #6691 口径）：失败要能重试，
 //      且不许拿「空列表」冒充「你没搜 / 没维护」；
-//   ④ 单选态（价格本）= `radio` 语义，不是「checkbox 假装单选」。
+//   ④ 单选态（价格本）= `radio` 语义，不是「checkbox 假装单选」；
+//   ⑤ 两栏 / 堆叠按**自身容器宽度**（容器查询）自适应，不是视口断点（issue #10551）——
+//      本组件会被放进窄栏（入库单右栏 1280~1800px 视口时仅 320~520px），
+//      用 `lg:grid-cols-2` 会让两栏各只剩 150~250px。
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
@@ -174,5 +177,22 @@ describe('公共 SKU 选择器：testid 前缀（各页保留自己的既有 tes
       timeout: 3000,
     })
     expect(screen.getByTestId('inbound-product-search-retry')).toBeInTheDocument()
+  })
+})
+
+describe('公共 SKU 选择器：按自身容器宽度自适应（issue #10551）', () => {
+  it('两栏/堆叠由 `@container` + 容器断点决定，不再用视口 `lg:` 断点', () => {
+    render(<SkuPicker testIdPrefix="inbound" selectedSkuIds={[]} onToggle={vi.fn()} />)
+    const productPane = screen.getByTestId('inbound-product-pane')
+    const skuPane = screen.getByTestId('inbound-sku-pane')
+    const grid = productPane.parentElement
+    if (!grid) throw new Error('两块面板应同属一个栅格容器（找不到 product-pane 的父元素）')
+    expect(grid.className).toContain('grid-cols-1')
+    expect(grid.className, '容器够宽（≥560px）才并排两栏').toContain('@[560px]:grid-cols-2')
+    expect(grid.className, '不得再按视口宽度决定两栏').not.toContain('lg:grid-cols-2')
+    expect(grid.parentElement?.className, '栅格外面必须有容器查询锚点').toContain('@container')
+    // 窄容器（堆叠）时收紧列表高度，保证默认态仍能一屏（UI-161 判据 3）
+    expect(productPane.querySelector('.overflow-auto')?.className).toContain('max-h-48')
+    expect(skuPane.querySelector('.overflow-auto')?.className).toContain('@[560px]:max-h-72')
   })
 })

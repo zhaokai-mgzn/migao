@@ -443,6 +443,7 @@
       "组织管理": null,
       "员工管理": "employee:view",
       "岗位权限": "system:view",
+      "操作日志": "system:manage",
       "企业基础设置": "production:view",
       "通知中心": null
     },
@@ -473,6 +474,7 @@
       "供应商": "supplier:view",
       "员工管理": "employee:view",
       "岗位权限": "system:view",
+      "操作日志": "system:manage",
       "企业基础设置（经营域）": "system:manage",
       "新增员工": "employee:manage",
       "加工单操作": "processing:manage",
@@ -504,7 +506,8 @@
       "供应商": "supplier:view",
       "企业基础设置": "production:view",
       "员工管理": "employee:view",
-      "岗位权限": "system:view"
+      "岗位权限": "system:view",
+      "操作日志": "system:manage"
     },
     "user": {}
   },
@@ -708,6 +711,12 @@
       "code": "system:view"
     },
     {
+      "key": "audit-logs",
+      "name": "操作日志",
+      "path": "/settings/audit-logs",
+      "code": "system:manage"
+    },
+    {
       "key": "settings",
       "name": "企业基础设置",
       "path": "/settings",
@@ -851,6 +860,10 @@
     ],
     [
       "/settings/print-stations",
+      "system:manage"
+    ],
+    [
+      "/settings/audit-logs",
       "system:manage"
     ],
     [
@@ -1160,6 +1173,18 @@
         "production:view": [
           "GET /api/admin/config-readiness",
           "GET /api/admin/production/craft-calc-config"
+        ]
+      },
+      "visibility_rule": "all"
+    },
+    {
+      "key": "audit-logs",
+      "name": "操作日志",
+      "path": "/settings/audit-logs",
+      "gate": "system:manage",
+      "units": {
+        "system:manage": [
+          "GET /api/admin/settings/audit-logs"
         ]
       },
       "visibility_rule": "all"

@@ -1,9 +1,10 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, Search, Truck } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, PageCard, PageHeader, TableSkeleton } from '@/components/ui'
+import { Button, PageCard, PageHeader, RowActionLink, TableSkeleton, Pagination } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import { loadErrorMessage } from '@/lib/api-error'
 import { supplierApi } from '@/lib/api'
@@ -98,6 +99,8 @@ export default function SuppliersPage() {
   const canPay = hasPermission('finance:create')
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [keyword, setKeyword] = useState('')
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: listPage, setPage: setListPage, pageItems: pagedSuppliers, total: suppliersTotal, pageSize } = useClientListPage(suppliers)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [unassigned, setUnassigned] = useState<UnassignedInboundSupplier[]>([])
@@ -269,7 +272,7 @@ export default function SuppliersPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-6">
+    <div className="space-y-4 p-6">
       <PageHeader
         className="shrink-0"
         title="供应商"
@@ -371,16 +374,16 @@ export default function SuppliersPage() {
             </div>
             <div className="max-h-40 overflow-auto">
               <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-neutral-500 border-b border-neutral-100">
-                    <th className="py-2 font-normal whitespace-nowrap">供应商</th>
-                    <th className="py-2 font-normal whitespace-nowrap text-right">累计收货额</th>
-                    <th className="py-2 font-normal whitespace-nowrap text-right">入库单</th>
-                    <th className="py-2 font-normal whitespace-nowrap">最近入库</th>
-                    <th className="py-2 font-normal whitespace-nowrap text-right">已付</th>
-                    <th className="py-2 font-normal whitespace-nowrap text-right">尚欠</th>
-                  </tr>
-                </thead>
+                <thead className="bg-neutral-50 text-neutral-600">
+                  <tr className="bg-neutral-50 text-left text-neutral-600">
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">供应商</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">累计收货额</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">入库单</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">最近入库</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">已付</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">尚欠</th>
+                  </tr></thead>
+                
                 <tbody>
                   {payables.suppliers.map((p2) => (
                     <tr key={p2.supplierId} className="border-b border-neutral-50" data-testid={`payable-${p2.supplierId}`}>
@@ -418,7 +421,7 @@ export default function SuppliersPage() {
         </PageCard>
       )}
 
-      <PageCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard className="flex flex-col overflow-hidden">
         <div className="flex shrink-0 items-center gap-2 mb-2">
           <input
             data-testid="supplier-keyword"
@@ -458,21 +461,21 @@ export default function SuppliersPage() {
             {keyword ? '没有匹配的供应商' : canWrite ? '还没有供应商档案 —— 点右上角「新建供应商」开始' : '还没有供应商档案'}
           </div>
         ) : (
-          <div data-testid="suppliers-table-scroll" className="min-h-0 flex-1 overflow-auto">
+          <div data-testid="suppliers-table-scroll" className="overflow-x-auto">
           <table className="w-full text-sm" data-testid="supplier-table">
-            <thead>
-              <tr className="text-left text-xs text-neutral-500 border-b border-neutral-200">
-                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">名称</th>
-                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">类型</th>
-                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">联系人</th>
-                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">电话</th>
-                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">账期</th>
-                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">状态</th>
-                <th className="sticky top-0 right-0 z-30 bg-white py-2 text-right whitespace-nowrap">操作</th>
-              </tr>
-            </thead>
+            <thead className="bg-neutral-50 text-neutral-600">
+              <tr className="bg-neutral-50 text-left text-neutral-600">
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">名称</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">类型</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">联系人</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">电话</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">账期</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
+                <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+              </tr></thead>
+            
             <tbody>
-              {suppliers.map((s) => (
+              {pagedSuppliers.map((s) => (
                 <tr key={s.id} className="border-b border-neutral-100" data-testid={`supplier-row-${s.id}`}>
                   <td className="py-2 font-medium text-neutral-900">{s.name}</td>
                   <td className="py-2 text-neutral-600" data-testid={`supplier-type-${s.id}`}>
@@ -492,18 +495,18 @@ export default function SuppliersPage() {
                       {s.status === 'active' ? '在用' : '停用'}
                     </span>
                   </td>
-                  <td className="py-2 text-right whitespace-nowrap sticky right-0 bg-white">
+                  <td className="py-2 text-left whitespace-nowrap sticky right-0 bg-white">
                     {canWrite ? (
-                      <>
-                        <button className="text-primary-600 hover:underline mr-3" onClick={() => openEdit(s)}>编辑</button>
-                        <button
-                          className="text-neutral-500 hover:underline"
+                      <div className="flex items-center gap-3 whitespace-nowrap">
+                        <RowActionLink size="sm" onClick={() => openEdit(s)}>编辑</RowActionLink>
+                        <RowActionLink
+                          size="sm"
                           data-testid={`supplier-toggle-${s.id}`}
                           onClick={() => toggleStatus(s)}
                         >
                           {s.status === 'active' ? '停用' : '启用'}
-                        </button>
-                      </>
+                        </RowActionLink>
+                      </div>
                     ) : (
                       <span className="text-xs text-neutral-400">只读</span>
                     )}
@@ -513,6 +516,14 @@ export default function SuppliersPage() {
             </tbody>
           </table>
           </div>
+        )}
+        {suppliersTotal > 0 && (
+          <Pagination
+            current={listPage}
+            pageSize={pageSize}
+            total={suppliersTotal}
+            onChange={setListPage}
+          />
         )}
       </PageCard>
 

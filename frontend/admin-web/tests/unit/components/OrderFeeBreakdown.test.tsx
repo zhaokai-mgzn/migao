@@ -320,3 +320,89 @@ describe('OrderFeeBreakdown（订单详情页费用构成，issue #5843）', () 
     )
   })
 })
+
+// ===== 390 窄屏可读（issue #10563 F2）=====
+describe('费用明细 390 窄屏：标签与金额上下堆叠，金额只在 sm+ 单行（issue #10563 F2）', () => {
+  /** 一行 = 标签 + 金额；`<sm` 上下堆叠（标签不再被右侧 nowrap 金额挤成一字一行） */
+  function expectStacked(row: HTMLElement, label: string) {
+    expect(row.className, `${label} 行在窄屏应上下堆叠`).toContain('flex-col')
+    expect(row.className, `${label} 行在 sm+ 恢复左右`).toContain('sm:flex-row')
+  }
+  function tokensOf(el: HTMLElement): string[] {
+    return el.className.split(/\s+/).filter(Boolean)
+  }
+
+  it('FeeRow / FeeLine / 手工加工费行 / 额外用料行：全部 flex-col + sm:flex-row；金额列只在 sm+ nowrap', () => {
+    const base = makeItem()
+    render(
+      <OrderFeeBreakdown
+        items={[
+          makeItem({
+            processingFee: 199.5,
+            processingInfo: {
+              ...(base.processingInfo as Record<string, unknown>),
+              processingFeeDetail: {
+                composition: '韩褶 + 定型',
+                unit_price: 10,
+                meters: 13.3,
+                fee_source: 'matched',
+                amount: 199.5,
+                manual_fee_rows: [
+                  { name: '窗帘头', unit_price: 5, meters: 13.3, amount: 66.5 },
+                ],
+                manual_fee_total: 66.5,
+              },
+              joinBand: { extraMeters: 0.75 },
+              tieback: { style: '新式绑带', extraMeters: 0.4, materialMode: '加料' },
+            },
+          }),
+        ]}
+        goodsTotal={245.14}
+        orderTotal={444.64}
+        discountAmount={20}
+        refundAmount={50}
+        refundAt="2026-06-21T10:00:00Z"
+        actualAmount={374.64}
+      />
+    )
+
+    // ① 普通费用行（FeeRow）：标签 ↔ 金额
+    for (const testId of [
+      'fee-breakdown-goods',
+      'fee-breakdown-processing',
+      'fee-breakdown-order-total',
+      'fee-breakdown-discount',
+      'fee-breakdown-refund',
+      'fee-breakdown-actual',
+    ]) {
+      const value = screen.getByTestId(testId)
+      const row = value.parentElement as HTMLElement
+      expectStacked(row, testId)
+      expect(row.children.length, `${testId} 只应有标签 + 金额两列`).toBe(2)
+      const tokens = tokensOf(value)
+      expect(tokens, `${testId} 金额在窄屏不应 nowrap 撑挤标签`).toContain('sm:whitespace-nowrap')
+      expect(tokens, `${testId} 不得保留无条件 nowrap`).not.toContain('whitespace-nowrap')
+      expect(tokens, `${testId} 金额窄屏左对齐、sm+ 右对齐`).toContain('sm:text-right')
+    }
+
+    // ② 逐行加工费（FeeLine）：行本身即标签 + 算式
+    const line = screen.getByTestId('fee-breakdown-line')
+    expectStacked(line, 'fee-breakdown-line')
+    const lineValue = line.children[line.children.length - 1] as HTMLElement
+    expect(tokensOf(lineValue)).toContain('sm:whitespace-nowrap')
+    expect(tokensOf(lineValue)).not.toContain('whitespace-nowrap')
+
+    // ③ 手工加工费行
+    const manual = screen.getByTestId('fee-breakdown-manual-row')
+    expectStacked(manual, 'fee-breakdown-manual-row')
+    const manualValue = manual.children[manual.children.length - 1] as HTMLElement
+    expect(tokensOf(manualValue)).toContain('sm:whitespace-nowrap')
+
+    // ④ 「其中」额外用料行
+    for (const extra of screen.getAllByTestId('fee-breakdown-extra-material')) {
+      expectStacked(extra, 'fee-breakdown-extra-material')
+      const extraValue = extra.children[extra.children.length - 1] as HTMLElement
+      expect(tokensOf(extraValue)).toContain('sm:whitespace-nowrap')
+    }
+  })
+})

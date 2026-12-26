@@ -78,9 +78,6 @@ import { cn } from '@/lib/utils'
 // 发货方式回填（issue #6254）：判定在 lib 里（本页只接线），口径 = 只透传**真采集到**的取值、
 // 未采集（NULL）返回 undefined = 未记录
 import { shippingMethodForEdit } from '@/lib/data-adapter'
-// 销售单 PDF 通道（issue #9864）：抓预览纸框 → 单页 241×140mm PDF → 新标签页打印
-import { captureNodeToPngBlob, downloadBlob } from '@/lib/print-capture'
-import { buildPdfFromPngBlob } from '@/lib/pdf-print'
 // 物流类型词表（issue #7850）：详情页「收货信息」块的**只读**读数 —— 复用 `lib/logistics.ts`
 // 的单一真值定义，**不新造第二份 express/logistics 中文词表**。
 // 🔴 用 `logisticsTypeText()`（枚举转中文、未登记原样回显、缺值 ⇒ null）而**不**用同文件的
@@ -250,8 +247,8 @@ export default function OrderDetailPage() {
    * 预览层里可切到 A4；**切换后即成为新的默认**（本机记住，下次打开沿用；读不到/坏值回落默认）。
    *
    * 🔴 本状态是销售单纸型的**唯一来源**：同时喂给 ① 预览纸框 + 单据标签读数 ② 预览里的 `SalesDoc`
-   * ③ `printSalesPdf()` 的 PDF MediaBox ④ 打印流水 `mediaId` —— 少喂一处就会「预览是 A4、出纸是
-   * 241×140」（或反过来）而没有任何东西报错。
+   * ③ 页级打印实例的 `SalesDoc`（`@page` 纸型）④ 打印流水 `mediaId` —— 少喂一处就会「预览是 A4、
+   * 出纸是 241×140」（或反过来）而没有任何东西报错。
    */
   const [salesMedia, setSalesMedia] = useState<PrintMediaId>(() =>
     readSalesPrintMedia(PRINT_TARGET_SPECS.sales.media)
@@ -383,42 +380,6 @@ export default function OrderDetailPage() {
     [order?.id, processingOrder, batch.batchId, washLabels.length, salesMedia],
   )
 
-  /**
-   * 销售单 **PDF 通道**（issue #9864，用户 2026-12-15 逐字「选选择B，另外，格式不对指的是销售单
-   * 不是打印A4，而是那种两联针式打印机」）—— 不再走 `window.print()`：
-   * 抓预览纸框 `[data-print-paper]` → `captureNodeToPngBlob` → 单页 PDF（MediaBox 由介质矩阵给）
-   * → 新标签页打开 PDF，让用户用 Chrome PDF 预览的打印按钮打（那样不会带网址/日期页眉页脚，
-   * 也不会退回 A4）。
-   */
-  const printSalesPdf = async () => {
-    // 🔴 弹窗拦截：`window.open` 必须在点击事件的**同步阶段**先调用；异步生成完再导航到 blob URL。
-    const pdfWindow = typeof window !== 'undefined' ? window.open('', '_blank') : null
-    const paper = document.querySelector<HTMLElement>('[data-print-paper]')
-    const fileName = `销售单-${order?.orderNo ?? Date.now()}.pdf`
-    const hint = '不会带网址/日期页眉页脚'
-    try {
-      if (!paper) throw new Error('打印预览的纸面还没渲染出来，无法生成销售单 PDF')
-      const { blob: png, skippedImages } = await captureNodeToPngBlob(paper, { scale: 3 })
-      // 纸型跟着预览层当前选择走（默认 241×140 / 可切 A4）—— 与预览纸框、SalesDoc 同源
-      const pdf = await buildPdfFromPngBlob(png, salesMedia)
-      const note = skippedImages > 0 ? `（${skippedImages} 张图片未取到，PDF 里可能缺失）` : ''
-      if (pdfWindow && !pdfWindow.closed) {
-        const url = URL.createObjectURL(pdf)
-        pdfWindow.location.href = url
-        toast.info(`已在新标签页打开销售单 PDF，点右上角打印即可（${hint}）${note}`)
-        // 🔴 别在用户的新标签页加载前 revoke：留足时间后释放 objectURL
-        window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-      } else {
-        // 弹窗被拦截 / 空白页已被关掉 ⇒ 降级下载 PDF（不许静默失败）
-        downloadBlob(pdf, fileName)
-        toast.warning(`浏览器拦截了新标签页，已改为下载 PDF；打开后点打印即可（${hint}）${note}`)
-      }
-    } catch (error) {
-      if (pdfWindow && !pdfWindow.closed) pdfWindow.close()
-      toast.error(extractApiErrorMessage(error, '生成销售单 PDF 失败'))
-    }
-  }
-
   // 打印在途单飞（issue #10419）：ref 同步置位，state 只用于按钮反馈
   const printInFlight = useRef(false)
   const [printing, setPrinting] = useState(false)
@@ -427,8 +388,8 @@ export default function OrderDetailPage() {
    * 纸面自检 / 打印目标：**页面上同时挂着四份纸**（报价单 / 销售单 / 加工单 / 水洗唛），
    * 由 `printTarget` 决定这次只让哪一份上纸（issue #4965 的同页多单据纪律）。
    *
-   * 🔴 销售单自 issue #9864 起不走 `requestPrint`（`window.print()` 通道），改走 PDF 通道；
-   * 其它 target 仍逐字走 `requestPrint` + `window.print()`。
+   * 🔴 销售单自 issue #10567 起和其它单据走**同一条** `requestPrint`（`window.print()`）通道
+   * —— 不再有 PDF 新标签页那一层。
    */
 
   /**
@@ -528,11 +489,6 @@ export default function OrderDetailPage() {
       }
       if (fallback) toast.info('上次选的打印机不可用，已改用系统打印')
       recordPrintLogs([target])
-      if (target === 'sales') {
-        // 等 PDF 抓取完成再返回：联合打印自动进下一张会切换预览纸面（issue #10239）
-        await printSalesPdf()
-        return true
-      }
       // 等 window.print() 真正调用后才算这一张出完（联合打印自动连打靠它按顺序排下一张）
       await requestPrint(target)
       return true
@@ -790,7 +746,7 @@ export default function OrderDetailPage() {
     }
     return (
       <div className="p-6 text-center py-12">
-        <p className="text-neutral-500 mb-4">订单不存在或已被删除</p>
+        <p className="text-neutral-600 mb-4">订单不存在或已被删除</p>
         <Button onClick={() => router.push('/orders')}>返回销售订单</Button>
       </div>
     )
@@ -798,22 +754,8 @@ export default function OrderDetailPage() {
 
   return (
     <div className="p-6">
-      {/* 面包屑（窄屏允许按面包屑边界换行，但不把单段文字拆成一字一行） */}
-      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-sm text-neutral-500">
-        <button onClick={() => router.push('/')} className="shrink-0 whitespace-nowrap hover:text-primary-600 transition-colors">
-          首页
-        </button>
-        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-        {/* 组名随侧边栏 IA 改判（「交易管理」→「订单/商品」，2026-11-06）—— 页内面包屑必须
-            与 Header 的 `ROUTE_BREADCRUMB_MAP`、与真实侧边栏组名一致，否则同屏出现两个组名 */}
-        <span className="whitespace-nowrap">订单/商品</span>
-        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-        <button onClick={() => router.push('/orders')} className="shrink-0 whitespace-nowrap hover:text-primary-600 transition-colors">
-          销售订单
-        </button>
-        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-        <span className="whitespace-nowrap text-neutral-900">订单详情</span>
-      </div>
+      {/* 导航路径由壳层 Header 面包屑承载（issue #10563 F13：页内不再重复第二套面包屑，
+          原先「首页 > 订单/商品 > 销售订单 > 订单详情」与 Header 同屏出现两条 trail）。 */}
 
       {/* 页面标题统一走 PageHeader 原语（issue #7065 迁移；本页不再手写 h1）。
           🔴 打印入口**不在**标题行：它属于整体操作，落在下方「订单操作」区卡头 ——
@@ -1022,9 +964,19 @@ export default function OrderDetailPage() {
         </DocHeaderProvider>
       )}
 
-      {/* 🔴 销售单自 issue #9864 起**不再页级挂载 HTML 打印实例**（改走 PDF 通道）——
-          预览层里的 `SalesDoc`（`[data-print-paper]` 包住的那份）就是唯一一份纸面，
-          由「打印」按钮截图 → 单页 PDF。 */}
+      {/* 纸质销售单（**三联纸 241mm × 140mm**，issue #5651）：随货给客户的那张 ——
+          issue #10567 起与报价单 / 加工单一样**页级挂载一份** HTML 打印实例（portal 到 body，
+          屏幕上隐藏、仅打印呈现）；预览层里的 inline 实例不参与上纸。
+          纸型跟用户在预览层选择的 `salesMedia` 走（241×140 默认 / 可切 A4，issue #9868）。 */}
+      <DocHeaderProvider header={activeDocHeader}>
+        <SalesDoc
+          order={order}
+          shipments={shipments}
+          media={salesMedia}
+          processingOrder={processingOrder}
+          printTarget={printTarget}
+        />
+      </DocHeaderProvider>
 
       {/* 打印前的**纸面自检层**（issue #5914）：真尺寸纸框 + 溢出/页数自检 + 「打印 / 复制截图」。
           🔴 预览实例**不传 printTarget** ⇒ 打印媒体下仍是 display:none（否则一次会出两份）。 */}
@@ -1048,12 +1000,6 @@ export default function OrderDetailPage() {
         headerValue={docHeaders.selectedId}
         onHeaderChange={docHeaders.select}
         headerError={docHeaders.error}
-        // 销售单走 PDF 通道（issue #9864）：按钮旁事前说清两段式，避免「点了没反应」的错觉
-        printHint={
-          previewTarget === 'sales' && printDest.kind === 'system'
-            ? '销售单会生成 PDF 并在新标签页打开，再点新页面右上角打印即可'
-            : undefined
-        }
         onPrint={() => {
           if (previewTarget) void printDoc(previewTarget)
         }}
@@ -1110,7 +1056,7 @@ export default function OrderDetailPage() {
               {localPrint.printers.length === 0 && (
                 <span
                   data-testid="local-print-hint"
-                  className="text-xs leading-snug text-neutral-400"
+                  className="text-xs leading-snug text-neutral-600"
                 >
                   本机打印机没出现？请确认生意管家终端在运行；首次使用请在浏览器地址栏允许「访问本机网络」
                 </span>
@@ -1132,7 +1078,13 @@ export default function OrderDetailPage() {
             <QuotationDoc order={order} processingOrder={processingOrder} inline />
           )}
           {previewTarget === 'sales' && (
-            <SalesDoc order={order} shipments={shipments} media={salesMedia} processingOrder={processingOrder} />
+            <SalesDoc
+              order={order}
+              shipments={shipments}
+              media={salesMedia}
+              processingOrder={processingOrder}
+              inline
+            />
           )}
           {previewTarget === 'processing' && processingOrder && (
             <ProcessingDoc order={order} processingOrder={processingOrder} inline />
@@ -1397,7 +1349,7 @@ function OperationSection({
         // 引导句**按型分岔**（issue #7079 第 5 包）：卖布单要的不是「加工单」而是「出库作业单」，
         // 套用加工单文案会让商家在错的单子里找那张纸。
         return (
-          <span className="block text-sm text-amber-600">
+          <span className="block text-sm text-amber-700">
             {WORK_ORDER_NEEDED_COPY[workOrderKindOf(order) ?? 'processing'].shipBlocked}
           </span>
         )
@@ -1417,7 +1369,7 @@ function OperationSection({
         </Button>
       )
     }
-    return <span className="block text-sm text-neutral-500">订单已完成，无需继续操作</span>
+    return <span className="block text-sm text-neutral-600">订单已完成，无需继续操作</span>
   })()
 
   const secondaryActions = (
@@ -1478,7 +1430,7 @@ function OperationSection({
             已退款 {formatAmount(order.refundAmount)}
           </span>
           {order.refundAt && (
-            <span className="text-xs text-neutral-500">
+            <span className="text-xs text-neutral-600">
               退款时间：<DateTimeCell value={order.refundAt} />
             </span>
           )}
@@ -1490,11 +1442,11 @@ function OperationSection({
           {/* 左：当前状态 + 进度步骤（订单动线） */}
           <div data-testid="order-operation-flow" className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              {status === 'pending_payment' ? (
-                <span className="text-2xl font-semibold text-red-500">待买家付款</span>
-              ) : (
+              {/* issue #10563 F15：状态文案/色调统一走 `lib/status-chip.ts`（与列表同一份真值源；
+                  不再为 pending_payment 硬编码第二套「待买家付款」+ 红色）。 */}
+              <span data-testid="order-status-badge">
                 <StatusBadge label={statusChip.label} color={chipToneClasses[statusChip.tone]} dot />
-              )}
+              </span>
             </div>
             <div className="mt-4">
               <OrderProgressSteps
@@ -1510,7 +1462,7 @@ function OperationSection({
 
           {/* 右：下一步主操作 + 次操作（不与主操作抢同一排） */}
           <div className="shrink-0 lg:w-60 lg:border-l lg:border-neutral-100 lg:pl-5">
-            <div className="mb-2 text-xs font-medium text-neutral-400">
+            <div className="mb-2 text-xs font-medium text-neutral-600">
               {status === 'completed' ? '订单状态' : '下一步操作'}
             </div>
             <div data-testid="order-operation-primary">{primaryAction}</div>
@@ -1530,7 +1482,7 @@ function OperationSection({
             {order.voidedAt ? '已作废' : '已关闭'}
           </div>
           {order.voidedAt ? (
-            <div className="space-y-1 text-sm text-neutral-500">
+            <div className="space-y-1 text-sm text-neutral-600">
               {order.voidReason && <div>作废原因：{order.voidReason}</div>}
               <div>
                 作废时间：<DateTimeCell value={order.voidedAt} />
@@ -1538,21 +1490,21 @@ function OperationSection({
             </div>
           ) : (
             order.closeReason && (
-              <div className="text-sm text-neutral-500">关闭原因：{order.closeReason}</div>
+              <div className="text-sm text-neutral-600">关闭原因：{order.closeReason}</div>
             )
           )}
         </div>
       )}
 
       {status === 'refund' && (
-        <div className="text-2xl font-semibold text-amber-600">退款/售后中</div>
+        <div className="text-2xl font-semibold text-amber-700">退款/售后中</div>
       )}
 
       {/* 加急 / 要求到货日（issue #5177）：2026-11-09 用户口径 —— 从「基础信息」上收页面顶部，
           与「订单操作」合并为同一个模块。读写口径不变（PUT /api/admin/orders/{id}/urgency）；
           保存成功后父级 loadOrder 重新拉单，徽标刷新为服务端真值。 */}
       {order.voidedAt ? (
-        <div className="mt-5 border-t border-neutral-100 pt-4 text-sm text-neutral-500">
+        <div className="mt-5 border-t border-neutral-100 pt-4 text-sm text-neutral-600">
           加急：{order.isUrgent ? '是' : '否'} · 交付日期：{order.requiredDeliveryDate || '未指定'}（已作废，仅供查看）
         </div>
       ) : (
@@ -1590,7 +1542,7 @@ function SectionCard({ title, rightAction, children, testId }: SectionCardProps)
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-baseline gap-2">
-      <span className="text-neutral-500 shrink-0">{label}：</span>
+      <span className="text-neutral-600 shrink-0">{label}：</span>
       <span className="text-neutral-900 break-all">{value}</span>
     </div>
   )
@@ -1623,7 +1575,7 @@ function ProductTable({ groups }: { groups: ProductGroup[] }) {
     [groups],
   )
   if (entries.length === 0) {
-    return <div className="text-center text-neutral-400 py-8 text-sm">暂无商品</div>
+    return <div className="text-center text-neutral-600 py-8 text-sm">暂无商品</div>
   }
   const activeIndex =
     selectedIndex !== null && selectedIndex < entries.length ? selectedIndex : 0
@@ -1644,7 +1596,7 @@ function ProductTable({ groups }: { groups: ProductGroup[] }) {
   return (
     <>
       <div
-        className="flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-500"
+        className="flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-600"
         data-testid="order-product-toolbar"
       >
         <span>共 {entries.length} 项</span>
@@ -1685,9 +1637,9 @@ function ProductTable({ groups }: { groups: ProductGroup[] }) {
                         {entry.row.productName}
                       </span>
                       {color && <span className="text-xs text-primary-600">{color}</span>}
-                      <span className="text-xs text-neutral-400">× {entry.row.quantity}</span>
+                      <span className="text-xs text-neutral-600">× {entry.row.quantity}</span>
                     </div>
-                    <div className="mt-1 text-xs text-neutral-500 tabular-nums">
+                    <div className="mt-1 text-xs text-neutral-600 tabular-nums">
                       {formatAmount(getItemAmount(entry.row))}
                     </div>
                   </div>
@@ -1762,7 +1714,7 @@ function ProductItemDetail({ group, item }: { group: ProductGroup; item: OrderIt
         {sku.color && <span className="ml-2 text-primary-600">{sku.color}</span>}
       </div>
       {attrParts.length > 0 && (
-        <div className="mt-1 text-xs text-neutral-500" data-testid="order-item-attrs">
+        <div className="mt-1 text-xs text-neutral-600" data-testid="order-item-attrs">
           {attrParts.join(' · ')}
         </div>
       )}
@@ -1774,7 +1726,7 @@ function ProductItemDetail({ group, item }: { group: ProductGroup; item: OrderIt
       {/* **部位备注**（issue #5685）：真值 = `processing_info.remark`，缺值不渲染 */}
       {remark && (
         <div data-testid="order-item-remark" className="mt-1 flex flex-wrap gap-x-1.5 text-xs">
-          <span className="text-neutral-400">部位备注</span>
+          <span className="text-neutral-600">部位备注</span>
           <span className="text-neutral-700">{remark}</span>
         </div>
       )}
@@ -1784,7 +1736,7 @@ function ProductItemDetail({ group, item }: { group: ProductGroup; item: OrderIt
           data-testid="order-item-install-room"
           className="mt-1 flex flex-wrap gap-x-1.5 text-xs"
         >
-          <span className="text-neutral-400">安装位置</span>
+          <span className="text-neutral-600">安装位置</span>
           <span className="text-neutral-700">{installRoom}</span>
         </div>
       )}
@@ -1793,15 +1745,15 @@ function ProductItemDetail({ group, item }: { group: ProductGroup; item: OrderIt
         data-testid="order-item-pricing"
       >
         <div>
-          <dt className="text-neutral-400">单价</dt>
-          <dd className="font-medium text-red-500 tabular-nums">{formatAmount(item.unitPrice)}</dd>
+          <dt className="text-neutral-600">单价</dt>
+          <dd className="font-medium text-red-600 tabular-nums">{formatAmount(item.unitPrice)}</dd>
         </div>
         <div>
-          <dt className="text-neutral-400">数量</dt>
+          <dt className="text-neutral-600">数量</dt>
           <dd className="font-medium text-primary-600 tabular-nums">{item.quantity}</dd>
         </div>
         <div>
-          <dt className="text-neutral-400">金额</dt>
+          <dt className="text-neutral-600">金额</dt>
           <dd className="font-medium text-primary-600 tabular-nums">
             {formatAmount(getItemAmount(item))}
           </dd>
@@ -1809,7 +1761,7 @@ function ProductItemDetail({ group, item }: { group: ProductGroup; item: OrderIt
         {/* 同一商品多行时，商品合计 ≠ 行金额 ⇒ 单独列出；单行时与金额相同，不重复印（§31 P2） */}
         {group.rows.length > 1 && (
           <div>
-            <dt className="text-neutral-400">商品合计</dt>
+            <dt className="text-neutral-600">商品合计</dt>
             <dd className="font-semibold text-primary-600 tabular-nums">
               {formatAmount(group.groupTotal)}
             </dd>

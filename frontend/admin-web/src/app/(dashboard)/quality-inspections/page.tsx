@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
 import { BadgeCheck, RefreshCw } from 'lucide-react'
@@ -31,7 +32,6 @@ import type { QualityInspectionRecord, QualityStats, QualityStatsWindow } from '
  * - 判定录入后的**责任凭证不可改**：没有撤销入口（服务端也没有删除端点）；
  * - 判定的**套号（件）**由手机端随扫码带上；PC 流水当前只显示成品帘名，套号列随后续演进再补。
  */
-const RECORDS_PAGE_SIZE = 10
 
 /**
  * 指标时间窗 ⇒ 服务端入参（左闭右开 {@code [from, to)}）。
@@ -67,7 +67,7 @@ export default function QualityInspectionsPage() {
   const [recordsLoading, setRecordsLoading] = useState(false)
   const [recordsError, setRecordsError] = useState('')
   const [recordsPage, setRecordsPage] = useState(1)
-  const [recordsPageSize, setRecordsPageSize] = useState(RECORDS_PAGE_SIZE)
+  const recordsPageSize = LIST_PAGE_SIZE
 
   // 指标（P0+P1，issue #7192）：默认「本月」
   const [statsWindow, setStatsWindow] = useState<QualityStatsWindow>('month')
@@ -125,7 +125,7 @@ export default function QualityInspectionsPage() {
   )
 
   return (
-    <div data-testid="quality-inspections-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div data-testid="quality-inspections-page" className="space-y-4 p-6">
       <PageHeader
         className="shrink-0"
         title={
@@ -154,7 +154,7 @@ export default function QualityInspectionsPage() {
         />
       </div>
 
-      <PageCard testId="quality-records-card" padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard testId="quality-records-card" padded={false} className="flex flex-col overflow-hidden">
         <div className="flex shrink-0 items-baseline justify-between border-b border-neutral-100 px-5 py-3">
           <h2 className="text-base font-medium text-neutral-900">质检流水</h2>
           <span className="text-xs text-neutral-400">按时间倒序</span>
@@ -192,17 +192,17 @@ export default function QualityInspectionsPage() {
         )}
 
         {pagedRecords.length > 0 && (
-          <div data-testid="quality-table-scroll" className="min-h-0 flex-1 overflow-auto">
+          <div data-testid="quality-table-scroll" className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-neutral-50 text-xs text-neutral-500">
-                <tr>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 text-left font-medium whitespace-nowrap">检验时刻</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 text-left font-medium whitespace-nowrap">成品帘</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 text-left font-medium whitespace-nowrap">判定</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 text-left font-medium whitespace-nowrap">不合格原因</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 text-left font-medium whitespace-nowrap">检验人</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">检验时刻</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">成品帘</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">判定</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">不合格原因</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">检验人</th>
+                </tr></thead>
+              
               <tbody className="divide-y divide-neutral-100">
                 {pagedRecords.map((record) => (
                   <tr key={record.id} data-testid={`quality-record-row-${record.id}`}>
@@ -236,10 +236,6 @@ export default function QualityInspectionsPage() {
               pageSize={recordsPageSize}
               total={records.length}
               onChange={setRecordsPage}
-              onPageSizeChange={(size) => {
-                setRecordsPageSize(size)
-                setRecordsPage(1)
-              }}
               /* 读失败 / 读中 ⇒ 计数位印「—」，不把「读不到」印成「共 0 条」（issue #6703 同族） */
               totalReliable={!recordsLoading && !recordsError}
             />

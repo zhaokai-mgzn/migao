@@ -1246,14 +1246,14 @@ describe('判据 9：同一次读面失败只留一处失败信号（issue #6663
 // issue #9725 / #9723：设置页管理员入口（AI 记忆 / 操作日志）按 system:manage 显隐
 // ══════════════════════════════════════════════════════════════════════════════
 describe('issue #9725：设置页管理员入口显隐', () => {
-  it('持 system:manage ⇒ AI 记忆与操作日志都在', async () => {
+  it('持 system:manage ⇒ AI 记忆入口在；操作日志已摘出到「组织管理」二级菜单（issue #10561）', async () => {
     render(<SettingsPage />)
     await screen.findByTestId('config-domain-enterprise')
     expect(screen.getByRole('link', { name: 'AI 记忆' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '操作日志' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '操作日志' })).toBeNull()
   })
 
-  it('不持 system:manage ⇒ 两个入口都不渲染', async () => {
+  it('不持 system:manage ⇒ AI 记忆入口不渲染；操作日志不在设置页', async () => {
     mockCanSee.mockImplementation((code?: string) => code !== 'system:manage')
     render(<SettingsPage />)
     await screen.findByTestId('config-domain-panel-calc')

@@ -36,7 +36,7 @@ import { cn } from '@/lib/utils'
  * 宽度由 `FormGrid` 的列宽决定。
  */
 export const FIELD_CONTROL =
-  'w-full h-9 rounded-lg border border-neutral-300 bg-white px-3 text-sm placeholder:text-neutral-400 ' +
+  'w-full h-9 rounded-lg border border-neutral-300 bg-white px-3 text-sm placeholder:text-neutral-600 ' +
   'focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15'
 
 /**
@@ -76,7 +76,7 @@ export default function FormPanel({
     >
       {title === undefined ? null : <h4 className="text-sm font-semibold text-neutral-900">{title}</h4>}
       {hint === undefined || hint === null ? null : (
-        <p className="mt-1 text-xs leading-5 text-neutral-500">{hint}</p>
+        <p className="mt-1 text-xs leading-5 text-neutral-600">{hint}</p>
       )}
       {children}
     </section>
@@ -141,19 +141,19 @@ export function Field({
 }) {
   return (
     <div data-testid={testid} className={cn('min-w-0', className)}>
-      <label htmlFor={htmlFor} className="mb-1 block text-xs text-neutral-500">
+      <label htmlFor={htmlFor} className="mb-1 block text-xs text-neutral-600">
         {label}
       </label>
       <div className="relative">
         {children}
         {unit ? (
-          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-500">
+          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-600">
             {unit}
           </span>
         ) : null}
       </div>
       {hint === undefined || hint === null ? null : (
-        <p className="mt-1 text-xs leading-5 text-neutral-500">{hint}</p>
+        <p className="mt-1 text-xs leading-5 text-neutral-600">{hint}</p>
       )}
     </div>
   )

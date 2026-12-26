@@ -237,9 +237,9 @@ export default function StatementReconciliationPanel() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="border-b border-neutral-200 text-left text-neutral-500">
-                {['交易时间', '交易号', '金额', '付款人', '付款账号', '摘要', '提示'].map((h) => <th key={h} className="whitespace-nowrap p-2">{h}</th>)}
-                <th className="whitespace-nowrap p-2" />
+              <thead className="bg-neutral-50 text-neutral-600"><tr className="bg-neutral-50 text-left text-neutral-600 border-b border-neutral-200">
+                {['交易时间', '交易号', '金额', '付款人', '付款账号', '摘要', '提示'].map((h) => <th key={h} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{h}</th>)}
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap" />
               </tr></thead>
               <tbody>
                 {rows.map((row) => (
@@ -288,8 +288,8 @@ export default function StatementReconciliationPanel() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="border-b border-neutral-200 text-left text-neutral-500">
-              {['选', '交易时间', '渠道', '交易号', '金额', '付款人', '摘要', '状态', '匹配', '操作'].map((h) => <th key={h} className="whitespace-nowrap p-2">{h}</th>)}
+            <thead className="bg-neutral-50 text-neutral-600"><tr className="bg-neutral-50 text-left text-neutral-600 border-b border-neutral-200">
+              {['选', '交易时间', '渠道', '交易号', '金额', '付款人', '摘要', '状态', '匹配', '操作'].map((h) => <th key={h} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{h}</th>)}
             </tr></thead>
             <tbody>
               {!lines.length && <tr><td colSpan={10} className="p-6 text-center text-neutral-500">{loadingLines ? '加载中…' : '还没有流水：请先上传账单图片识别并导入草稿'}</td></tr>}
@@ -299,10 +299,10 @@ export default function StatementReconciliationPanel() {
                   <tr key={line.id} className="border-b border-neutral-100 align-top">
                     <td className="p-2"><input type="checkbox" aria-label={`选择流水 ${line.id}`} disabled={!selectable}
                       checked={selectedIds.includes(line.id)} onChange={() => toggleSelected(line.id)} className="h-4 w-4" /></td>
-                    <td className="whitespace-nowrap p-2">{timeText(line.transactionTime)}</td>
-                    <td className="whitespace-nowrap p-2">{CHANNEL_LABEL[line.channel] ?? '未知渠道'}</td>
+                    <td className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{timeText(line.transactionTime)}</td>
+                    <td className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{CHANNEL_LABEL[line.channel] ?? '未知渠道'}</td>
                     <td className="max-w-[150px] break-all p-2">{line.transactionNo || '—'}</td>
-                    <td className="whitespace-nowrap p-2">{money(line.amount)}</td>
+                    <td className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{money(line.amount)}</td>
                     <td className="p-2">{line.payerName || '—'}</td>
                     <td className="max-w-[180px] break-all p-2">{line.summary || '—'}</td>
                     <td className="p-2 text-xs"><div>{line.status === 'confirmed' ? '已确认' : line.status === 'ignored' ? '已忽略' : '草稿'}</div><div className="text-neutral-500">{MATCH_LABEL[line.matchStatus] ?? '未知状态'}</div></td>
@@ -320,7 +320,7 @@ export default function StatementReconciliationPanel() {
                         </div>
                       )}
                     </td>
-                    <td className="whitespace-nowrap p-2">
+                    <td className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">
                       <div className="flex flex-col gap-1">
                         {line.status === 'draft' && line.matchStatus !== 'proposed' && line.matchStatus !== 'matched' && (
                           <button type="button" className="text-left text-xs text-primary-600 hover:underline" onClick={() => openManualSearch(line)}>选择订单</button>
@@ -376,8 +376,8 @@ export default function StatementReconciliationPanel() {
           <p>本次将确认 <b>{selectedLines.length}</b> 条流水，关联 <b>{selectedLines.length}</b> 张订单，其中勾选确认收款 <b>{selectedLines.filter((l) => confirmPayment[l.id] ?? true).length}</b> 张。</p>
           <div className="max-h-[360px] overflow-auto rounded border border-neutral-200">
             <table className="w-full text-sm">
-              <thead><tr className="border-b border-neutral-200 bg-neutral-50 text-left">
-                {['流水', '金额', '匹配订单', '确认收款并改状态'].map((h) => <th key={h} className="whitespace-nowrap p-2">{h}</th>)}
+              <thead className="bg-neutral-50 text-neutral-600"><tr className="bg-neutral-50 text-left text-neutral-600 border-b border-neutral-200">
+                {['流水', '金额', '匹配订单', '确认收款并改状态'].map((h) => <th key={h} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{h}</th>)}
               </tr></thead>
               <tbody>{selectedLines.map((line) => (
                 <tr key={line.id} className="border-b border-neutral-100">

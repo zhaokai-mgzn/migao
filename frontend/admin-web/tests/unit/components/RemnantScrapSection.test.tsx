@@ -26,7 +26,7 @@ describe('RemnantScrapSection（issue #10469 报废原料分区）', () => {
         data: {
           total: 1,
           page: 1,
-          size: 100,
+          size: 20,
           items: [
             {
               id: 9,
@@ -56,11 +56,11 @@ describe('RemnantScrapSection（issue #10469 报废原料分区）', () => {
     expect(row.textContent).toContain('PC-1')
     expect(row.textContent).toContain('2.70 米')
     expect(row.textContent).toContain('订单终止，已裁剪原料不可回库')
-    await waitFor(() => expect(mockList).toHaveBeenCalledWith({ page: 1, size: 100 }))
+    await waitFor(() => expect(mockList).toHaveBeenCalledWith({ page: 1, size: 20 }))
   })
 
   it('空结果只显示空态，不把失败/加载态当空态', async () => {
-    mockList.mockResolvedValue({ data: { data: { total: 0, page: 1, size: 100, items: [] } } })
+    mockList.mockResolvedValue({ data: { data: { total: 0, page: 1, size: 20, items: [] } } })
     render(<RemnantScrapSection />)
 
     expect(await screen.findByTestId('raw-scrap-empty')).toBeTruthy()

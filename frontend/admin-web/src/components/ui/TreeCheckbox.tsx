@@ -28,7 +28,7 @@ function NodeLabel({ node }: { node: TreeNode }) {
     <span className="text-sm">
       {node.label}
       {mobile && (
-        <span className="text-xs text-neutral-400" data-testid={`tree-mobile-${node.code}`}>
+        <span className="text-xs text-neutral-600" data-testid={`tree-mobile-${node.code}`}>
           {mobile}
         </span>
       )}

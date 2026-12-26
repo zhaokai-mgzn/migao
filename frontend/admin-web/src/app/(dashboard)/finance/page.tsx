@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -86,7 +87,7 @@ export default function FinancePage() {
   const [txnLoading, setTxnLoading] = useState(false)
   const [txnTotal, setTxnTotal] = useState(0)
   const [txnPage, setTxnPage] = useState(1)
-  const [txnSize, setTxnSize] = useState(20)
+  const txnSize = LIST_PAGE_SIZE
   const [txnType, setTxnType] = useState<FinanceTransactionType | ''>('')
   const [txnMethod, setTxnMethod] = useState<FinancePaymentMethod | ''>('')
   const [txnKeyword, setTxnKeyword] = useState('')
@@ -105,7 +106,7 @@ export default function FinancePage() {
   const [txnError, setTxnError] = useState(false)
   const [recError, setRecError] = useState(false)
   const [recPage, setRecPage] = useState(1)
-  const [recSize, setRecSize] = useState(20)
+  const recSize = LIST_PAGE_SIZE
   const [recKeyword, setRecKeyword] = useState('')
   const [recCreator, setRecCreator] = useState('')
   const [recPaymentMethod, setRecPaymentMethod] = useState<FinancePaymentMethod | ''>('')
@@ -349,7 +350,7 @@ export default function FinancePage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-6 py-3">
+    <div className="space-y-4 p-6">
       {/* 页面标题 */}
       <div className="shrink-0">
         <PageHeader
@@ -442,7 +443,7 @@ export default function FinancePage() {
       </PageCard>
 
       {/* Tab 栏 + 内容卡片（与订单/知识库页同构） */}
-      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard padded={false} className="flex flex-col overflow-hidden">
       <div className="flex shrink-0 items-center gap-0 overflow-x-auto border-b border-neutral-200">
         {tabs.map((t) => (
           <button
@@ -466,7 +467,7 @@ export default function FinancePage() {
 
       {/* ===== 资金流水 ===== */}
       {tab === 'transactions' && (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex flex-col">
           <div className="flex shrink-0 flex-wrap items-end gap-3 border-b border-neutral-100 p-4">
             <div className="min-w-[140px]">
               <Select
@@ -522,21 +523,21 @@ export default function FinancePage() {
           {txnLoading && txns.length === 0 ? (
             <TableSkeleton rows={txnSize} columns={9} />
           ) : (
-          <div data-testid="finance-transactions-scroll" className="min-h-0 flex-1 overflow-auto">
+          <div data-testid="finance-transactions-scroll" className="overflow-x-auto">
             <table className="w-full">
-              <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">流水号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">类型</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">金额</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">支付方式</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">关联订单</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">状态</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">操作人</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">交易时间</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">备注</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">流水号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">类型</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">金额</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">支付方式</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">关联订单</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作人</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">交易时间</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">备注</th>
+                </tr></thead>
+              
               <tbody className="divide-y divide-neutral-100">
                 {txns.length === 0 ? (
                   /* issue #8040：筛选下为空 / 真还没有流水分开说 —— 后者说清流水从哪来 */
@@ -585,25 +586,24 @@ export default function FinancePage() {
             total={txnTotal}
             totalReliable={!txnError}
             onChange={setTxnPage}
-            onPageSizeChange={(size) => { setTxnSize(size); setTxnPage(1) }}
           />
         </div>
       )}
 
       {/* ===== 收支汇总 ===== */}
       {tab === 'summary' && (
-        <div data-testid="finance-summary-scroll" className="min-h-0 flex-1 overflow-auto border-neutral-200 p-6">
+        <div data-testid="finance-summary-scroll" className="overflow-x-auto border-neutral-200 p-6">
           <h3 className="text-sm font-semibold text-neutral-900 mb-3">按支付方式</h3>
           <div className="overflow-x-auto mb-6">
             <table className="w-full">
-              <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">支付方式</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">收入</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">退款</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">净额</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">支付方式</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">收入</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">退款</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">净额</th>
+                </tr></thead>
+              
               <tbody className="divide-y divide-neutral-100">
                 {(summary?.byPaymentMethod ?? []).length === 0 ? (
                   /* issue #8040：说清「为什么是空的」—— 有收付才有这张汇总表；
@@ -630,14 +630,14 @@ export default function FinancePage() {
           <h3 className="text-sm font-semibold text-neutral-900 mb-3">按日趋势</h3>
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">日期</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">收入</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">退款</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">净额</th>
-                </tr>
-              </thead>
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">日期</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">收入</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">退款</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">净额</th>
+                </tr></thead>
+              
               <tbody className="divide-y divide-neutral-100">
                 {(summary?.dailyTrend ?? []).length === 0 ? (
                   /* issue #8040：与「按支付方式」分开说 —— 这张表是按日汇总；
@@ -665,7 +665,7 @@ export default function FinancePage() {
 
       {/* ===== 应收对账 ===== */}
       {tab === 'reconciliation' && (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex flex-col">
           <div className="flex shrink-0 flex-wrap items-end gap-3 border-b border-neutral-100 p-4">
             <div className="min-w-[220px]">
               <Input
@@ -747,11 +747,11 @@ export default function FinancePage() {
           {recLoading && recs.length === 0 ? (
             <TableSkeleton rows={recSize} columns={12} />
           ) : (
-          <div data-testid="finance-reconciliation-scroll" className="min-h-0 flex-1 overflow-x-auto">
+          <div data-testid="finance-reconciliation-scroll" className="overflow-x-auto">
             <table className="w-full">
-              <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="sticky top-0 z-10 w-8 bg-neutral-50 px-3 py-2 text-left whitespace-nowrap">
+              <thead className="bg-neutral-50 text-neutral-600">
+                <tr className="bg-neutral-50 text-left text-neutral-600">
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-8">
                     {canConfirmPayments && (
                       <input
                         type="checkbox"
@@ -763,19 +763,19 @@ export default function FinancePage() {
                       />
                     )}
                   </th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">订单号</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">制单人</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">客户</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">收款方式</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">状态</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">应收</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">实收</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">已退</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">差额</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">对账</th>
-                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">下单时间</th>
-                </tr>
-              </thead>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">订单号</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">制单人</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">客户</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">收款方式</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">应收</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">实收</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">已退</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">差额</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">对账</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">下单时间</th>
+                </tr></thead>
+              
               <tbody className="divide-y divide-neutral-100">
                 {visibleRecs.length === 0 ? (
                   /* issue #8040：勾了「仅看异常」时的空 ≠ 真没有可对账的订单，两句话分开说 */
@@ -830,12 +830,11 @@ export default function FinancePage() {
             total={recTotal}
             totalReliable={!recError}
             onChange={(p) => { setRecPage(p); setSelectedOrderIds([]) }}
-            onPageSizeChange={(size) => { setRecSize(size); setRecPage(1); setSelectedOrderIds([]) }}
           />
         </div>
       )}
       {tab === 'statement' && (
-        <div className="min-h-0 flex-1 overflow-auto p-4">
+        <div className="overflow-x-auto p-4">
           <StatementReconciliationPanel />
         </div>
       )}

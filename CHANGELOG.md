@@ -1,5 +1,65 @@
 # 变更日志
 
+### 操作日志归入组织管理 + 列表页统一 20 条分页/自然滚动/表头/行点击（2026-12-26，issue #10561）
+
+- 菜单：操作日志从「企业基础设置」页内入口摘出，作为「组织管理」下的二级菜单（权限码 `system:manage`，仅管理员可见）；路径仍为 `/settings/audit-logs`（旧深链不失效），侧边栏三源（前端 / MenuController / AuthService）与面包屑同批更新。
+- 操作日志：列表固定为「时间 / 操作人 / 动作 / 结果 / 操作详情 / IP」六列；操作详情改为业务化中文句子（谁对哪个菜单下的哪个功能模块做了什么动作），不展示方法签名、机器枚举或 JSON；筛选器的资源类型改为业务化的「功能模块」下拉。
+- 所有列表页去掉「固定高度 + 内部上下滚动」，恢复页面自然滚动；当前页固定展示 20 条，超出翻页查看（统一 `LIST_PAGE_SIZE = 20`，移除每页条数切换器）。原一屏定高的布局名单只保留在线接待。
+- 所有列表页表头统一左对齐、`text-sm` / 600 字重 / `neutral-600` / `neutral-50` 底 / 不换行；行操作区统一左对齐并收口到共享 `RowActionLink` 原语。
+- 列表行点击增加滑动/拖拽守卫：仅真正的单击触发行跳转（销售订单、商品、客户、出库单、售后工单），横向滑动/拖拽不再误跳详情；订单仍只通过点击行或「查看详情」进入详情。
+- 判据：`frontend/admin-web/tests/unit/lib/audit-text.test.ts`、`tests/unit/pages/audit-logs-business-view.test.tsx`、`tests/unit/list-pages-unification-guard.test.ts`、`tests/unit/components/Table.test.tsx`、`tests/unit/components/OrderTable.test.tsx`、`tests/unit/row-action-link-single-source-guard.test.ts`；Python 菜单/RBAC 守卫同批更新（`test_menu_three_sources_are_isomorphic.py` 等）。
+
+### 订单详情与新建订单可用性修复（2026-12-26，issue #10563）
+
+- 订单详情：支付进度第 1 步未付款时显示「待付款」（仅 `paidAt` 存在 / 已过付款档才标「已付款」）；状态标签统一走列表同源（「待付款」不再写作「待买家付款」）；移除页内重复面包屑；「保存」「去生产明细」「去批量派单」降为次要按钮，一屏只保留下一步订单动作一个 primary。
+- 390 窄屏：费用明细行改为上下堆叠、金额列仅 `sm+` 单行；作业单状态时间线可换行、步骤胶囊不竖排。
+- 新建订单：未保存保护（`beforeunload` + 取消/返回确认）与按租户 / 编辑单隔离的 sessionStorage 草稿（重进可恢复、提交成功清除）；「选择客户」降为次要按钮；交付日期改用共享 `DateField`（固定 `YYYY-MM-DD` 展示、内部值 ISO、可清空）；加急 / 外发开关标签可点且点击区 ≥44px；空表单不再假报「共 1 个商品」/「合计 ¥0.00」。
+- 共享识别组件（建品 / 建单两页共用）：选图后的「生成」按钮由 primary 降为 secondary（页面级唯一 primary 留给「提交并上架」/「提交订单」）；已选草稿摘要与补充说明输入框占位文字改用达 AA 的 `neutral-600`（不改 token）。
+- 浅底信息性文字对比度：订单详情 / 新建订单相关文件的中性 400/500、红 500、琥珀 600 文本色改为达 AA 4.5:1 的色阶（不改 token 值）。
+- 判据：`frontend/admin-web/tests/unit/order-usability-guard.test.ts`、`pages/orders-new-usability.test.tsx`、`components/DateField.test.tsx`、`OrderProgressSteps.test.tsx`、`OrderFeeBreakdown.test.tsx`、`OrderUrgencyPanel.test.tsx`、`ProcessingOrderBlock.test.tsx`、`pages/order-detail.test.tsx`；`orders-new-slice-characterization.golden.json` 已按预期行为变化重录。
+
+### 销售订单列表：含加工分类独立开关、叠加筛选显式可见、行内动作与收货人信息更易读（2026-12-26，issue #10565）
+
+- 状态 tab 只保留生命周期状态（全部 / 待付款 / 待发货 / 已发货 / 已完成 / 已关闭 / 退款/售后）；「含加工订单」改为独立胶囊开关（`aria-pressed`，可按下 / 移除）。看板深链 `?category=含加工订单&status=待发货` 仍兼容：状态落到 tab、含加工落到开关，请求参数仍是 `hasProcessing=true` + `status=confirmed,producing`。
+- 叠加筛选不再隐藏：筛选区新增「当前筛选」组合条 —— 生命周期状态是可移除 chip（`移除状态筛选`）、含加工是独立 chip、条数复用列表响应 `total`（未新增后端接口）、提供「清除筛选」；收起态摘要同时点名当前状态与「含加工订单」。
+- 行内动作：「作废订单」改用 danger 红字并在其前加分隔线；主行动与其余动作之间加分隔线；行内动作（含主行动）命中区提升到 ≥40px 高（`RowActionLink` 新增 opt-in `hitArea="comfortable"` 变体，其它列表页默认观感不变）。
+- 收货人信息拆成「姓名 / 电话 / 地址」三个带标签的独立行：姓名、电话不折断 token，地址自然换行；全部信息保留（缺值用「—」），行高不再被任意断行撑高。
+- 浅色面上的信息性小字（空态 / 加载态、未打印、货号、占位符、分页计数、确认弹窗说明等）由 neutral-400/500 提到 neutral-600；装饰图标与禁用态保留原色（不改设计 token 基线值）。行内动作的 danger tone 由 `text-red-500 hover:text-red-600` 提到 `text-red-600 hover:text-red-700`（白底 4.83:1 / 亚麻底 4.52:1），订单「作废订单」与加工项「删除」/ 商品「下架·删除」等既有消费点随同一变体一起加深。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-status-combination.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-list-row-actions-danger.test.tsx`、`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`（F20 组）、`frontend/admin-web/tests/unit/components/RowActionLink.test.tsx`（hitArea 变体）、`frontend/admin-web/tests/unit/orders-list-defect-guards.test.ts`（类级守卫）。用例 UI-001 / UI-073 / UI-130 / UI-142 / UI-165 / UI-175 / UI-186 / OR-001 / OR-078。
+
+### 经营看板：含加工占比带分母、数据新鲜度可见、状态叫法统一、信息文字对比度达标（2026-12-26，issue #10566）
+
+- 「今日经营」速览句的含加工占比改为显式带分母（如「待发货 42 单中 40 单含加工（95%）」），不再把待发货积压比例拼成无分母的「含加工订单占 95%」；含加工数 / 待发货数读到 null 或非有限值时不输出该片段。
+- 数据更新时间从 PageHeader 视觉隐藏的副标题挪到「刷新」按钮旁**可见**展示（同页仍只一处、完整格式）；未加载显示「加载中…」，本次全挂显示「—（本次未能取到数据）」，不把尝试时刻印成新鲜度。
+- 待处理卡标题「待支付订单」统一为「待付款订单」（与 `OrderStatusLabels` / 状态标签 / 列表 tab 同词）；计数与下钻 URL 不变。
+- 「含加工待发货」卡副标题由悬空的「其中」改为自解释的「待发货 8 单中 3 单含加工」（计数读不到时退回「待发货中含加工」）；计数与下钻 URL 不变。
+- 看板页面与 dashboard 组件的浅色底信息性文字由 `neutral-400/500`、`red-500`、`amber-600` 改为 `neutral-600`、`red-600`、`amber-700`；装饰性图标保留低对比度色阶，不改 token 基线值。
+- 判据：`frontend/admin-web/tests/unit/components/TodayOverviewBar.test.tsx`、`frontend/admin-web/tests/unit/components/DailyBusinessCard.test.tsx`、`frontend/admin-web/tests/unit/pages/dashboard.test.tsx`；类级元守卫 `frontend/admin-web/tests/unit/dashboard-contrast-guard.test.tsx`、`frontend/admin-web/tests/unit/dashboard-copy-guards.test.ts`。
+
+### 共享 UI 原语浅色面信息文字对比度达标（2026-12-26，issue #10570）
+
+- SearchPanel / FormPanel / EmptyState / Table / Loading / Pagination / FileUpload / DecimalInput / TreeCheckbox 的说明、hint、label、空态与加载态、收起态摘要及 placeholder 等浅色面信息性文字由 `neutral-400/500` 提到 `neutral-600`（白底 4.89:1 / 亚麻底 4.57:1）；DecimalInput 必填星号 `red-500` → `red-600`。
+- 装饰性图标、禁用态与深色底保留；未改设计 token 基线值。
+- 判据：`frontend/admin-web/tests/unit/shared-ui-contrast-guard.test.tsx`、`tests/unit/components/EmptyState.test.ts`、`tests/unit/components/Loading.test.ts`。
+
+### 壳层与共享原语补齐可访问性：订单子路由面包屑、表单关联、登录错误公告、帮助入口、弹窗/命令面板焦点（2026-12-26，issue #10564）
+
+- 订单面包屑（F6）：`/orders/new` → 新增订单、`/orders/[id]/edit` → 修改订单、`/orders/[id]` → 订单详情，前两级仍为「订单/商品 / 销售订单」；PageHeader 仍为 sr-only，不恢复可见页面标题。
+- 共享表单原语（F8）：`Input` / `Select` 用 `useId` 生成稳定 id，label 经 `htmlFor` 绑定控件，错误经 `aria-invalid` / `aria-describedby` 关联（调用方传入的 id / aria-describedby 保留并合并）；必填星号标为装饰（`aria-hidden`）；`Input` placeholder 改 `neutral-600`。
+- 登录页（F21）：服务端登录错误用 `role="alert"` 公告，验证码发送失败同样 `role="alert"` 并聚焦；字段错误关联 `aria-invalid` / `aria-describedby`；提交失败后焦点移到首个无效字段（服务端错误则移到错误横幅）。
+- 壳层帮助入口（F23）：右上角用户菜单与 ⌘K 命令面板各加「使用帮助」，打开既有「生意管家」助手（不新建帮助页/路由，不改 RBAC 菜单数据）。
+- 弹窗与命令面板（F26）：共用 `useFocusTrap`（打开初始焦点、Tab 焦点陷阱、关闭后焦点返回触发元素）；`Modal` 关闭按钮 `aria-label="关闭"`、X 图标 `aria-hidden`、遮罩改 button、有标题时 `aria-labelledby`；命令面板键位处理提到对话框层（焦点在结果项也生效）、遮罩改 button、输入框 combobox + 结果 listbox + `aria-activedescendant`、无结果 `role="status"`、输入框/结果项补 focus-visible 焦点环。
+- 对比度（F9 所属文件）：登录页、Header 面包屑 / 用户菜单、CommandPalette、Input placeholder 的浅色面信息性文字改用 ≥ `neutral-600`（实际底色上 ≥4.5:1；登录页渐变背景上的副标题/页脚与 neutral-100 上的 tab 文字用 `neutral-700`，red-50 底上的错误横幅用 `red-700`）；未改 `tailwind.config.ts` 的 token 基线值。
+- F24 核实（no-op）：侧边栏组标题（32px + 组图标 + chevron + 计数 + `aria-expanded`）与直达一级项（36px + 无 chevron + `aria-current`）本已有区分；菜单组名 / 顶级项数量是 RBAC 单源，未重命名、未减少；该轮未改菜单数据与 `Sidebar.tsx` 的菜单渲染。
+- 侧边栏「待接待」未读角标（F9 收尾）：白字红底由 `red-500`（3.76:1）改 `red-600`（4.83:1，AA），只改徽标底色（不涉及菜单数据 / 名称 / 区分）。
+- 判据：`frontend/admin-web/tests/unit/components/Header.test.tsx`、`Input.test.tsx`、`Select.test.tsx`、`Modal.test.tsx`、`CommandPalette.test.tsx`、`Sidebar.test.tsx`、`frontend/admin-web/tests/unit/pages/login.test.tsx`、`frontend/admin-web/tests/unit/light-surface-contrast-guard.test.tsx`（类级对比度守卫）、`frontend/admin-web/tests/unit/shell-a11y-contract-guard.test.ts`（类级 a11y 契约守卫）。
+
+### 销售单打印改回与其它单据相同的浏览器打印框（2026-12-26，issue #10567）
+
+- 点销售单「打印」直接触发浏览器打印对话框（与报价单 / 加工单 / 水洗唛一致），不再先在新标签页打开 PDF 预览；移除 PDF 通道（`printSalesPdf` / `lib/pdf-print.ts`）与两段式提示。
+- 销售单纸型选择保留：针式连续纸 241×140（默认）/ A4 随当前选择生成 `@page`；页级 `SalesDoc` 打印实例恢复挂载，按 `print-doc` / `data-print-target` 隔离，一次只出所选那一份。
+- 判据：`frontend/admin-web/tests/unit/components/SalesDoc.test.tsx`、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`、`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx`、`tests/unit_ci_workflows/test_sales_print_browser_channel.py`、`tests/unit_ci_workflows/test_sales_print_media_choice.py`、`tests/e2e/specs/orders/print-preview.spec.ts`。
+
 ### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）
 
 - 打印设置 → 打印字段的标签由「加工单 / 面料单」拆为「加工单」「面料单」两个独立标签：各自勾选、各自保存、互不影响。
