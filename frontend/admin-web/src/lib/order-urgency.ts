@@ -87,3 +87,28 @@ export function defaultDeliveryDate(now: Date = new Date()): string {
 export function orderIsUrgent(order: Order | null | undefined): boolean {
   return isUrgentFlag(order)
 }
+
+
+/**
+ * 交付日期可选下限（issue #10594）：订单创建日期（业务日，Asia/Shanghai）的 `YYYY-MM-DD`。
+ *
+ * 订单详情改交付日期时只能选**创建当日及以后**；入参缺失 / 解析失败 ⇒ 返回空串（不设下限，
+ * 不编造一个日期）。
+ */
+export function deliveryDateMinOf(createdAt: string | null | undefined): string {
+  if (!createdAt) return ''
+  const date = new Date(createdAt)
+  if (Number.isNaN(date.getTime())) return ''
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date)
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+  const year = part('year')
+  const month = part('month')
+  const day = part('day')
+  if (!year || !month || !day) return ''
+  return `${year}-${month}-${day}`
+}

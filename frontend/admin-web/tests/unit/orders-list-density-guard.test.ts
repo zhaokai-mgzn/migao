@@ -1,10 +1,10 @@
 // case_ids: UI-020, UI-186
 /**
- * 订单列表表头/操作列密度守卫（issue #10587）。
+ * 订单列表表头/操作列密度守卫（issue #10587 / #10591 / #10594）。
  *
- * 用户 2026-12-26：订单列表表头高度过高、操作区域占得版面过多，参考商品列表页改一版。
- * 根因：①「采购明细」表头两行（标题 + 小字说明）把整行表头撑高；② 行内动作间距 gap-3
- * 比商品列表的 gap-1 大一档。本守卫钉住源码形态，防止回退。
+ * 2026-12-26 用户连续裁定：操作列去掉关闭订单并纵向排列、备注最后；列表字段收敛为 10 列
+ * （去掉加急 / 打印 / 采购明细 / 实收款），操作只保留收款 / 去发货页 / 备注 / 查看详情 / 作废订单 / 处理退款。
+ * 本守卫钉住源码形态，防止回退。
  */
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
@@ -16,16 +16,14 @@ const ORDER_TABLE = fs.readFileSync(
   'utf8',
 )
 
-describe('订单列表表头/操作列密度（issue #10587）', () => {
-  it('采购明细表头不得再出现两行 flex-col（说明文字只进 title + sr-only）', () => {
-    const start = ORDER_TABLE.indexOf("case 'items':")
-    const end = ORDER_TABLE.indexOf("case 'totalAmount':")
-    expect(start).toBeGreaterThanOrEqual(0)
-    expect(end).toBeGreaterThan(start)
-    const block = ORDER_TABLE.slice(start, end)
-    expect(block).not.toMatch(/flex-col/)
-    expect(block).toMatch(/className="sr-only"/)
-    expect(block).toMatch(/title="采购明细：名称:单价×数量\+加工费"/)
+describe('订单列表表头/操作列密度（issue #10587 / #10594）', () => {
+  it('旧列（加急 / 打印 / 采购明细 / 实收款）已从源码下线', () => {
+    for (const removed of ['urgent', 'print', 'items', 'actualAmount']) {
+      expect(ORDER_TABLE).not.toContain(`case '${removed}':`)
+    }
+    expect(ORDER_TABLE).not.toContain('采购明细')
+    expect(ORDER_TABLE).not.toContain('累计金额(元)')
+    expect(ORDER_TABLE).not.toContain('实收款(元)')
   })
 
   it('行内动作容器纵向排列（flex-col + gap-1），不再用横向 gap-3', () => {
@@ -36,14 +34,27 @@ describe('订单列表表头/操作列密度（issue #10587）', () => {
     expect(container).not.toContain('gap-3')
   })
 
-  it('关闭订单动作已移除；备注动作排在所有动作最后（issue #10591）', () => {
+  it('关闭订单 / 发货 / 确认收货动作已移除；备注动作排在所有动作最后（issue #10591 / #10594）', () => {
     expect(ORDER_TABLE).not.toContain("key: 'close'")
+    expect(ORDER_TABLE).not.toContain("key: 'ship'")
+    expect(ORDER_TABLE).not.toContain("key: 'receive'")
     expect(ORDER_TABLE).not.toContain("label: '关闭订单'")
+    expect(ORDER_TABLE).not.toContain("label: '发货'")
+    expect(ORDER_TABLE).not.toContain("label: '确认收货'")
     const viewAt = ORDER_TABLE.indexOf("key: 'view'")
     const shipPageAt = ORDER_TABLE.indexOf("key: 'ship-page'")
     const remarkAt = ORDER_TABLE.indexOf("key: 'remark'")
     expect(viewAt).toBeGreaterThanOrEqual(0)
     expect(shipPageAt).toBeGreaterThan(0)
     expect(remarkAt).toBeGreaterThan(shipPageAt)
+  })
+
+  it('采购商品列包含商品名称 / 货号 / 加工项 / 单价 / 购买米数（issue #10594）', () => {
+    for (const text of ['商品名称', '货号', '加工项：', '单价：', '购买米数：']) {
+      expect(ORDER_TABLE).toContain(text)
+    }
+    expect(ORDER_TABLE).toContain('姓名：')
+    expect(ORDER_TABLE).toContain('电话：')
+    expect(ORDER_TABLE).toContain('地址：')
   })
 })

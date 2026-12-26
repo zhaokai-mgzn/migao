@@ -219,13 +219,6 @@ export default function OrdersPage() {
   // 列表（🔴 issue #6882：**列表形态**，不是详情形态 —— `orderApi.getOrders` 回的是 brief）
   const [orders, setOrders] = useState<OrderBrief[]>([])
   const [loading, setLoading] = useState(false)
-  /**
-   * 行内快捷发货（issue #8013）：当前展开了录入区的订单 id（`null` = 全部收起）。
-   *
-   * 列表即队列 —— 点「发货」就地展开，不跳页；同一时刻只展开一行（连录运单号时不丢位置）。
-   */
-  const [shippingOrderId, setShippingOrderId] = useState<string | null>(null)
-
   // 弹窗
   // 订单作废（issue #10182）：仅管理员（服务端能力位 voidOrder）可见/可用
   const canVoidOrder = useAuthStore((s) => s.user?.capabilities?.voidOrder) === true
@@ -242,7 +235,7 @@ export default function OrdersPage() {
    * 与仓内自研 `Modal`（UI-048 家族）**同一个动作两个世界观**，且**没有在飞行态**。
    * 现在统一走 Modal，弹框就是**闸门**（取消 ⇒ 一个请求都不发）。
    */
-  const [confirmAction, setConfirmAction] = useState<{ kind: 'payment' | 'receive'; order: OrderBrief } | null>(null)
+  const [confirmAction, setConfirmAction] = useState<{ order: OrderBrief } | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [confirmPaymentMethod, setConfirmPaymentMethod] = useState('')
   const [confirmPaymentMethodRemark, setConfirmPaymentMethodRemark] = useState('')
@@ -423,67 +416,37 @@ export default function OrdersPage() {
     setRefundModalOpen(true)
   }
 
-  /**
-   * 行内快捷发货（issue #8013）：主行动「发货」⇒ **就地展开 / 收起**录入区，**不跳页**。
-   *
-   * 改前这里是 `router.push('/orders/{id}/ship')` ⇒ 49 单待发货 = 49 次整页往返；
-   * 商家实际是「连着录运单号」，不是「一单一趟出远门」。
-   */
-  const handleToggleShip = (order: OrderBrief) => {
-    setShippingOrderId((prev) => (prev === order.id ? null : order.id))
-  }
-
-  /** 兜底路径：既有整页发货表单（想看商品 / 收货人再发货时，操作列的平铺「去发货页」有入口） */
+  /** 去发货页：既有整页发货表单（操作列「去发货页」入口，issue #10594） */
   const handleGoShipPage = (order: OrderBrief) => {
     router.push(`/orders/${order.id}/ship`)
-  }
-
-  /**
-   * 录入区提交成功 ⇒ 收起 + **按既有方式刷新列表**（`loadOrders`）。
-   *
-   * 🔴 「已发货」这个行状态**只**来自服务端刷新结果，不做前端乐观改写 —— 否则服务端没写成功时
-   * 界面会替它撒谎（issue #8013 的缺口形态：商家以为发完了，实际仍是待发货）。
-   */
-  const handleInlineShipped = () => {
-    setShippingOrderId(null)
-    loadOrders()
   }
 
   const handleConfirmPayment = (order: OrderBrief) => {
     const payment = order as OrderBrief & OrderPaymentMethodFields
     setConfirmPaymentMethod(payment.paymentMethod ?? '')
     setConfirmPaymentMethodRemark(payment.paymentMethodRemark ?? '')
-    setConfirmAction({ kind: 'payment', order })
-  }
-
-  const handleConfirmReceive = (order: OrderBrief) => {
-    setConfirmAction({ kind: 'receive', order })
+    setConfirmAction({ order })
   }
 
   /** 弹框里点「确认」才真发请求（在飞时按钮 disabled，防连点重复请求） */
   const runConfirmAction = async () => {
     if (!confirmAction || confirming) return
-    const { kind, order } = confirmAction
+    const { order } = confirmAction
     setConfirming(true)
     const toastId = toast.loading('操作中…')
     try {
-      if (kind === 'payment') {
-        await orderApi.confirmPayment(order.id, {
-          paymentMethod: confirmPaymentMethod,
-          paymentMethodRemark: paymentMethodNeedsRemark(confirmPaymentMethod)
-            ? confirmPaymentMethodRemark.trim()
-            : '',
-        })
-        toast.success('付款已确认', { id: toastId })
-      } else {
-        await orderApi.updateOrderStatus(order.id, { status: 'completed' })
-        toast.success('订单已完成', { id: toastId })
-      }
+      await orderApi.confirmPayment(order.id, {
+        paymentMethod: confirmPaymentMethod,
+        paymentMethodRemark: paymentMethodNeedsRemark(confirmPaymentMethod)
+          ? confirmPaymentMethodRemark.trim()
+          : '',
+      })
+      toast.success('付款已确认', { id: toastId })
       setConfirmAction(null)
       loadOrders()
     } catch (e) {
       console.error(e)
-      toastRequestError(e, kind === 'payment' ? '确认付款失败' : '确认收货失败', { id: toastId })
+      toastRequestError(e, '确认付款失败', { id: toastId })
     } finally {
       setConfirming(false)
     }
@@ -842,15 +805,10 @@ export default function OrdersPage() {
           onView={handleView}
           onRemark={handleOpenRemark}
           onVoid={canVoidOrder ? handleOpenVoid : undefined}
-          /* issue #8013：列表即队列 —— 主行动「发货」**就地展开**录入区（不跳页）；
-             兜底路径（既有整页发货表单）是操作列平铺的「去发货页」（2026-11-07 起不再收在菜单里）。 */
-          shippingOrderId={shippingOrderId}
-          onToggleShip={handleToggleShip}
+          /* issue #10594：列表只保留「去发货页」；不再在列表内行内发货 / 确认收货。 */
           onGoShipPage={handleGoShipPage}
-          onShipped={handleInlineShipped}
           onRefund={handleOpenRefund}
           onConfirmPayment={handleConfirmPayment}
-          onConfirmReceive={handleConfirmReceive}
           /* 🔴 issue #6733：读失败 ⇒ 表体**不得**印空态文案（那是「今天没有订单」的事实性断言，
              而真相是**没读到** —— 上面那行「共 — 条」已经在诚实地说"不可知"，横幅也说了读失败；
              三处说法不能打架）。读成功才印下面的空态文案。
@@ -960,7 +918,7 @@ export default function OrdersPage() {
         onClose={() => {
           if (!confirming) setConfirmAction(null)
         }}
-        title={confirmAction?.kind === 'payment' ? '确认已收到客户付款' : '确认客户已收到货物'}
+        title="确认已收到客户付款"
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmAction(null)} disabled={confirming}>
@@ -973,25 +931,21 @@ export default function OrdersPage() {
         }
       >
         <p className="text-sm text-neutral-600">
-          {confirmAction?.kind === 'payment'
-            ? `将订单 ${confirmAction?.order.orderNo ?? ''} 标记为「已付款」，并进入待发货。`
-            : `将订单 ${confirmAction?.order.orderNo ?? ''} 标记为「已完成」。`}
+          {`将订单 ${confirmAction?.order.orderNo ?? ''} 标记为「已付款」，并进入待发货。`}
         </p>
         <p className="mt-2 text-sm text-neutral-600">
           该动作会写入订单状态、不可撤销，请确认后再提交。
         </p>
-        {confirmAction?.kind === 'payment' && (
-          <div className="mt-3">
-            <PaymentMethodField
-              idPrefix="confirm-payment"
-              paymentMethod={confirmPaymentMethod}
-              onPaymentMethodChange={setConfirmPaymentMethod}
-              paymentMethodRemark={confirmPaymentMethodRemark}
-              onPaymentMethodRemarkChange={setConfirmPaymentMethodRemark}
-              historyOptions={paymentMethodHistory}
-            />
-          </div>
-        )}
+        <div className="mt-3">
+          <PaymentMethodField
+            idPrefix="confirm-payment"
+            paymentMethod={confirmPaymentMethod}
+            onPaymentMethodChange={setConfirmPaymentMethod}
+            paymentMethodRemark={confirmPaymentMethodRemark}
+            onPaymentMethodRemarkChange={setConfirmPaymentMethodRemark}
+            historyOptions={paymentMethodHistory}
+          />
+        </div>
       </Modal>
     </div>
   )

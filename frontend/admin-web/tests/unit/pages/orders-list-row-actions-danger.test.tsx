@@ -13,7 +13,7 @@
  * ② 关闭订单已从列表移除（issue #10591）；普通动作（如「备注」）不染红（危险 tone 只留给不可逆的作废）；
  * ③ 每个行内动作（含主行动）命中区 ≥ 40px（`min-h-10`）；
  * ④ 主行动与其余动作之间、危险动作之前有分隔符（`aria-hidden` 装饰，不算动作）；
- * ⑤ 动作集合/顺序符合 #10591（纵向排列、备注固定最后、关闭订单不出现），仍是平铺、不退回收起。
+ * ⑤ 动作集合/顺序符合 #10591 / #10594（纵向排列、备注固定最后、关闭订单/发货/确认收货不出现）。
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -131,10 +131,12 @@ describe('订单列表行内动作 · 危险语义 / 分隔 / 命中区（issue 
     expect(dangerInShip).toHaveLength(1)
   })
 
-  it('② 关闭订单已从列表移除（#10593）；普通动作不染红、作废才是 danger', async () => {
+  it('② 关闭订单 / 发货 / 确认收货已从列表移除（#10593 / #10594）；普通动作不染红、作废才是 danger', async () => {
     await renderPage()
     for (const id of ['pay', 'ship']) {
-      expect(within(actionsCell(id)).queryByText('关闭订单'), `订单 ${id} 仍有列表关闭订单`).toBeNull()
+      for (const removed of ['关闭订单', '发货', '确认收货']) {
+        expect(within(actionsCell(id)).queryByText(removed), `订单 ${id} 仍有列表 ${removed}`).toBeNull()
+      }
     }
     // 普通动作（备注）保持主题色；危险 tone 只给不可逆的作废
     expect(actionButton('pay', '备注').className).not.toContain('text-red-600')
@@ -151,16 +153,17 @@ describe('订单列表行内动作 · 危险语义 / 分隔 / 命中区（issue 
         expect(b.className, `订单 ${id} 的「${b.textContent}」命中区不足 40px`).toContain('min-h-10')
       }
     }
-    // 主行动也一起达标（不是只改 RowActionLink）
-    expect(within(screen.getByTestId('order-primary-ship')).getByRole('button').className).toContain('min-h-10')
+    // 主行动也一起达标（不是只改 RowActionLink；#10594 后仅待付款行有主行动）
+    expect(within(screen.getByTestId('order-primary-pay')).getByRole('button').className).toContain('min-h-10')
   })
 
   it('④ 主行动后 / 危险动作前有装饰分隔符（不是动作、不占按钮角色）', async () => {
     await renderPage()
-    const cell = actionsCell('ship')
+    const payCell = actionsCell('pay')
+    const shipCell = actionsCell('ship')
 
-    // 主行动 → 分隔符 → 查看详情
-    const primary = screen.getByTestId('order-primary-ship')
+    // 主行动 → 分隔符 → 其余动作（仅待付款行有主行动，issue #10594）
+    const primary = screen.getByTestId('order-primary-pay')
     expect(primary.nextElementSibling).toHaveAttribute('data-testid', 'order-actions-separator')
     expect(primary.nextElementSibling).toHaveAttribute('aria-hidden', 'true')
 
@@ -168,9 +171,10 @@ describe('订单列表行内动作 · 危险语义 / 分隔 / 命中区（issue 
     const voidBtn = actionButton('ship', '作废订单')
     expect(voidBtn.previousElementSibling).toHaveAttribute('data-testid', 'order-actions-separator')
     // 分隔符不计入按钮集合
-    expect(within(cell).getAllByTestId('order-actions-separator').length).toBeGreaterThanOrEqual(2)
-    expect(within(cell).queryAllByRole('button')).toHaveLength(
-      within(cell).getAllByRole('button').length,
+    expect(within(payCell).getAllByTestId('order-actions-separator').length).toBeGreaterThanOrEqual(2)
+    expect(within(shipCell).getAllByTestId('order-actions-separator').length).toBeGreaterThanOrEqual(1)
+    expect(within(payCell).queryAllByRole('button')).toHaveLength(
+      within(payCell).getAllByRole('button').length,
     )
   })
 
@@ -183,8 +187,8 @@ describe('订单列表行内动作 · 危险语义 / 分隔 / 命中区（issue 
     // 纵向排列（#10591）
     expect(actionsCell('ship').className).toContain('flex-col')
     expect(actionsCell('pay').className).toContain('flex-col')
-    // 备注固定最后；关闭订单不出现
-    expect(flatten('ship')).toEqual(['发货', '查看详情', '作废订单', '处理退款', '去发货页', '备注'])
+    // 备注固定最后；关闭订单 / 发货 / 确认收货不出现（issue #10594）
+    expect(flatten('ship')).toEqual(['去发货页', '查看详情', '作废订单', '处理退款', '备注'])
     expect(flatten('pay')).toEqual(['收款', '查看详情', '作废订单', '备注'])
     expect(flatten('ship')[flatten('ship').length - 1]).toBe('备注')
     expect(flatten('pay')[flatten('pay').length - 1]).toBe('备注')

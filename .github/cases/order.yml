@@ -5365,8 +5365,9 @@ cases:
       - "判据 2·收款方式写面：建单把归一后的收款方式交给客户档案（补空不覆盖）；确认收款本次传入则先落订单再确认、未传/空串继承订单现值，只影响本次收入流水（不再批量改历史流水）；已确认（paidAt 非空）后改单改收款方式 ⇒ 422。执行点 = OrderCreationServiceTest / OrderPaymentServiceTest / OrderFeeSupportTest / OrderContentEditTest。"
       - "判据 3·客户档案补空写回：默认收款方式为空时按订单方式补写（方式与备注同一次写）；已有值不覆盖。执行点 = CustomerProfileIdentityServiceTest（CU-014 同文件）。"
       - "判据 4·前端闭环：建单表单在费用明细抽屉内录入收款方式、吸底条常显摘要；选客户时带出档案默认值（改单回填不覆盖）；交付日期默认 +7 天、清空提交空串；新建/改单请求体带 paymentMethod 与 requiredDeliveryDate。执行点 = frontend/admin-web/tests/unit/pages/orders-new.test.tsx、orders-urgency.test.tsx、tests/unit/lib/order-urgency.test.ts。"
+      - "判据 5·详情页交付日期（2026-12-26，issue #10594）：交付日期排在加急前面、标签在日期输入框前同一行；可选日期下限 = 订单创建日期（Asia/Shanghai 业务日），早于下限不落值。执行点 = OrderUrgencyPanel.test.tsx、DateField.test.tsx、order-urgency.test.ts。"
     skip_reason: "[backend-contract] 管理端订单收款与交付日期确定性判据（Java 单测 + vitest），无 LLM 行为，不进 agent-eval 冒烟"
-    merge_log: "2026-12-24 新增（issue #10465）：交付日期服务端默认 +7 天并可显式清空；收款方式建单可录/客户档案默认值带出/建单补空写回/确认收款继承并锁定。"
+    merge_log: "2026-12-24 新增（issue #10465）：交付日期服务端默认 +7 天并可显式清空；收款方式建单可录/客户档案默认值带出/建单补空写回/确认收款继承并锁定。 2026-12-26（issue #10594）：订单详情加急模块中交付日期前置于加急、标签同行在前、下限为订单创建日期。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderCreationServiceTest.java"

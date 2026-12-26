@@ -18,15 +18,17 @@ function Harness({
   value,
   onChange,
   id = 'delivery',
+  min,
 }: {
   value: string
   onChange: (v: string) => void
   id?: string
+  min?: string
 }) {
   return (
     <>
       <label htmlFor={id}>交付日期</label>
-      <DateField id={id} value={value} onChange={onChange} />
+      <DateField id={id} value={value} onChange={onChange} min={min} />
     </>
   )
 }
@@ -115,6 +117,27 @@ describe('DateField（#10563 F16）', () => {
     )
     expect(screen.getByLabelText('交付日期')).toBeInTheDocument()
     expect(screen.getByLabelText('到货日期')).toBeInTheDocument()
+  })
+
+  it('min：早于下限的日期不落值并标错，等于/晚于下限可落值；清空仍允许（issue #10594）', () => {
+    const onChange = vi.fn()
+    render(<Harness value="" onChange={onChange} min="2026-06-15" />)
+    const input = screen.getByLabelText('交付日期') as HTMLInputElement
+
+    fireEvent.change(input, { target: { value: '2026-06-14' } })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input.getAttribute('title')).toBe('日期不能早于 2026-06-15')
+
+    fireEvent.change(input, { target: { value: '2026-06-15' } })
+    expect(onChange).toHaveBeenLastCalledWith('2026-06-15')
+    expect(input).not.toHaveAttribute('aria-invalid')
+
+    fireEvent.change(input, { target: { value: '2027-01-01' } })
+    expect(onChange).toHaveBeenLastCalledWith('2027-01-01')
+
+    fireEvent.change(input, { target: { value: '' } })
+    expect(onChange).toHaveBeenLastCalledWith('')
   })
 
   it('isValidIsoDate：只认真实存在的日历日期（YYYY-MM-DD）', () => {

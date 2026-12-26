@@ -51,7 +51,7 @@ export interface OrderColumnSettingsProps {
 /**
  * 销售订单列表「显示列」入口（issue #10303）—— 勾选显隐 + 拖动（或上移 / 下移）排序 + 恢复默认。
  *
- * 固定列（订单ID / 状态 / 操作）不参与配置：入口文案里明说，避免「为什么勾不掉」的疑问。
+ * 固定列（订单号 / 操作）不参与配置：入口文案里明说，避免「为什么勾不掉」的疑问。
  * 变更立即生效并写回本机偏好（关掉弹窗不用再点保存）。
  */
 export default function OrderColumnSettings({ prefs, onChange }: OrderColumnSettingsProps) {
@@ -127,7 +127,7 @@ export default function OrderColumnSettings({ prefs, onChange }: OrderColumnSett
             >
               <div className="space-y-3">
                 <p className="text-xs leading-5 text-neutral-500">
-                  拖动调整顺序，勾选控制显示。订单ID、状态、操作列固定显示；偏好仅在本机保存。
+                  拖动调整顺序，勾选控制显示。订单号、操作列固定显示；偏好仅在本机保存。
                 </p>
                 <ul
                   data-testid="order-column-list"
