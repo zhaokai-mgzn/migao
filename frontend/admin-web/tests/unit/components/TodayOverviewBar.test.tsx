@@ -38,7 +38,9 @@ describe('TodayOverviewBar 组件（一句话经营解读）', () => {
     // 主句 + 环比 + 提醒全部串联在一句话里（子串断言，无硬编码写死值）
     expect(screen.getByText(/今日订单 10 单、销售额 ¥3\.98万/)).toBeInTheDocument()
     expect(screen.getByText(/较昨日订单 \+25\.5%、销售额 -12\.3%/)).toBeInTheDocument()
-    expect(screen.getByText(/含加工订单占 38%/)).toBeInTheDocument()
+    // issue #10566 F4：占比必须显式带分母（待发货 8 单中 3 单含加工（38%）），不再输出无分母的「含加工订单占 38%」
+    expect(screen.getByText(/待发货 8 单中 3 单含加工（38%）/)).toBeInTheDocument()
+    expect(screen.queryByText(/含加工订单占/)).not.toBeInTheDocument()
     expect(screen.getByText(/2 款商品库存偏低/)).toBeInTheDocument()
   })
 
@@ -55,7 +57,7 @@ describe('TodayOverviewBar 组件（一句话经营解读）', () => {
       />,
     )
     expect(screen.getByText(/今日订单 5 单/)).toBeInTheDocument()
-    expect(screen.queryByText(/含加工订单占/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/含加工/)).not.toBeInTheDocument()
     expect(screen.queryByText(/库存偏低/)).not.toBeInTheDocument()
   })
 
@@ -120,7 +122,7 @@ describe('TodayOverviewBar 组件（一句话经营解读）', () => {
     )
     expect(screen.getByText(/今日订单 9 单、销售额 ¥3,000/)).toBeInTheDocument()
     expect(screen.getByText(/较昨日订单 \+9%、销售额 -4%/)).toBeInTheDocument()
-    expect(screen.getByText(/含加工订单占 75%/)).toBeInTheDocument()
+    expect(screen.getByText(/待发货 4 单中 3 单含加工（75%）/)).toBeInTheDocument()
     expect(screen.getByText(/7 款商品库存偏低/)).toBeInTheDocument()
   })
 })
@@ -160,18 +162,20 @@ describe('formatOrderChange（订单环比格式化）', () => {
 })
 
 describe('buildInsightSentence（一句话经营解读生成）', () => {
-  it('主句 + 环比 + 提醒完整串联', () => {
+  it('主句 + 环比 + 提醒完整串联；占比带分母（issue #10566 F4）', () => {
     const s = buildInsightSentence({
       todayOrders: 10,
       todaySales: 39800,
       orderChange: 25.5,
       salesChange: -12.3,
-      processingRatioPct: 38,
+      processingCount: 3,
+      pendingCount: 8,
       lowStockCount: 2,
     })
     expect(s).toContain('今日订单 10 单、销售额 ¥3.98万')
     expect(s).toContain('较昨日订单 +25.5%、销售额 -12.3%')
-    expect(s).toContain('含加工订单占 38%')
+    expect(s).toContain('待发货 8 单中 3 单含加工（38%）')
+    expect(s).not.toContain('含加工订单占')
     expect(s).toContain('2 款商品库存偏低')
   })
 
@@ -181,7 +185,8 @@ describe('buildInsightSentence（一句话经营解读生成）', () => {
       todaySales: 0,
       orderChange: 0,
       salesChange: 0,
-      processingRatioPct: 0,
+      processingCount: 0,
+      pendingCount: 0,
       lowStockCount: 0,
     })
     expect(s).toContain('今日暂无新订单')
@@ -195,12 +200,127 @@ describe('buildInsightSentence（一句话经营解读生成）', () => {
       todaySales: 1000,
       orderChange: 0,
       salesChange: 0,
-      processingRatioPct: 0,
+      processingCount: 0,
+      pendingCount: 0,
       lowStockCount: 0,
     })
     expect(s).toContain('今日订单 5 单、销售额 ¥1,000')
-    expect(s).not.toContain('含加工订单占')
+    expect(s).not.toContain('含加工')
     expect(s).not.toContain('库存偏低')
+  })
+
+  // ── issue #10566 F4 边界矩阵：0/1、null（读不到）、NaN、ratio>0 ──
+
+  it('F4 边界 0/1：分子为 0 ⇒ 不提含加工（不得出自相矛盾的 0%）', () => {
+    const s = buildInsightSentence({
+      todayOrders: 10,
+      todaySales: 1000,
+      orderChange: 0,
+      salesChange: 0,
+      processingCount: 0,
+      pendingCount: 1,
+      lowStockCount: 0,
+    })
+    expect(s).not.toContain('含加工')
+    expect(s).not.toContain('NaN')
+    expect(s).not.toContain('Infinity')
+  })
+
+  it('F4 边界 1/1：满额 ⇒ 待发货 1 单中 1 单含加工（100%）', () => {
+    const s = buildInsightSentence({
+      todayOrders: 10,
+      todaySales: 1000,
+      orderChange: 0,
+      salesChange: 0,
+      processingCount: 1,
+      pendingCount: 1,
+      lowStockCount: 0,
+    })
+    expect(s).toContain('待发货 1 单中 1 单含加工（100%）')
+    expect(s).not.toContain('含加工订单占')
+  })
+
+  it('F4 边界 40/42：说明里引用的样例口径可复算 ⇒ 待发货 42 单中 40 单含加工（95%）', () => {
+    const s = buildInsightSentence({
+      todayOrders: 4,
+      todaySales: 1000,
+      orderChange: 0,
+      salesChange: 0,
+      processingCount: 40,
+      pendingCount: 42,
+      lowStockCount: 0,
+    })
+    expect(s).toContain('待发货 42 单中 40 单含加工（95%）')
+    // 这句属于「待发货」口径，不再与「今日订单 4 单」混成无分母的 95%
+    expect(s).toContain('今日订单 4 单')
+  })
+
+  it('F4 边界 null（读不到）：分子或分母任一为 null ⇒ 不输出占比、不印 NaN', () => {
+    for (const [processingCount, pendingCount] of [
+      [null, 8],
+      [3, null],
+      [null, null],
+    ] as const) {
+      const s = buildInsightSentence({
+        todayOrders: 10,
+        todaySales: 1000,
+        orderChange: 0,
+        salesChange: 0,
+        processingCount,
+        pendingCount,
+        lowStockCount: 0,
+      })
+      expect(s).not.toContain('含加工')
+      expect(s).not.toContain('NaN')
+      expect(s).not.toContain('Infinity')
+    }
+  })
+
+  it('F4 边界 NaN / Infinity：非有限值 ⇒ 不输出占比、不印坏数字', () => {
+    for (const [processingCount, pendingCount] of [
+      [NaN, 8],
+      [3, NaN],
+      [NaN, NaN],
+      [Infinity, 8],
+      [3, Infinity],
+      [3, 0],
+      [3, -1],
+    ] as const) {
+      const s = buildInsightSentence({
+        todayOrders: 10,
+        todaySales: 1000,
+        orderChange: 0,
+        salesChange: 0,
+        processingCount,
+        pendingCount,
+        lowStockCount: 0,
+      })
+      expect(s).not.toContain('含加工')
+      expect(s).not.toContain('NaN')
+      expect(s).not.toContain('Infinity')
+      expect(s).not.toContain('含加工订单占')
+    }
+  })
+
+  it('F4 类别不变量：任何合法占比都必须带「待发货 N 单中 M 单含加工（X%）」分母', () => {
+    for (const [processingCount, pendingCount] of [
+      [1, 1],
+      [3, 8],
+      [40, 42],
+      [5, 7],
+    ] as const) {
+      const s = buildInsightSentence({
+        todayOrders: 10,
+        todaySales: 1000,
+        orderChange: 0,
+        salesChange: 0,
+        processingCount,
+        pendingCount,
+        lowStockCount: 0,
+      })
+      expect(s).toMatch(/待发货 \d+ 单中 \d+ 单含加工（\d+%）/)
+      expect(s).not.toMatch(/含加工订单占\s*\d+%/)
+    }
   })
 
   it('🔴 issue #5792：环比为 null（无上期可比）⇒ 概览句显示「—」而不是「0%」', () => {
