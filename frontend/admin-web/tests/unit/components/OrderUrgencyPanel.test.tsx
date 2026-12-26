@@ -223,6 +223,38 @@ describe('OrderUrgencyPanel 可用性修复（issue #10563）', () => {
     expect(save.className).not.toContain('bg-primary-600')
   })
 
+  it('issue #10594：交付日期排在加急前面，标签与日期输入同一行', () => {
+    render(<OrderUrgencyPanel order={order({ isUrgent: false })} onChanged={vi.fn()} />)
+    const date = dateInput()
+    const urgent = urgentSwitch()
+    // 日期输入在加急开关之前（文档序）
+    expect(date.compareDocumentPosition(urgent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const label = screen.getByText('交付日期')
+    expect(label.className).not.toContain('block')
+    expect(label.parentElement).toBe(date.parentElement)
+    expect(label.parentElement?.className).toContain('flex')
+    expect(label.parentElement?.className).toContain('items-center')
+  })
+
+  it('issue #10594：交付日期不能早于订单创建日期；创建当日及之后可选', async () => {
+    render(
+      <OrderUrgencyPanel
+        order={order({ isUrgent: false, requiredDeliveryDate: null, createdAt: '2026-06-15T12:00:00Z' })}
+        onChanged={vi.fn()}
+      />,
+    )
+    const input = dateInput()
+    fireEvent.change(input, { target: { value: '2026-06-14' } })
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input.getAttribute('title')).toBe('日期不能早于 2026-06-15')
+
+    fireEvent.change(input, { target: { value: '2026-06-15' } })
+    expect(input).not.toHaveAttribute('aria-invalid')
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(mockUpdateUrgency).toHaveBeenCalledTimes(1))
+    expect(mockUpdateUrgency.mock.calls[0][1]).toMatchObject({ requiredDeliveryDate: '2026-06-15' })
+  })
+
   it('F16：日期控件显示固定 YYYY-MM-DD（文本框，不随 locale）；非法输入不落值', async () => {
     render(<OrderUrgencyPanel order={order({ isUrgent: false, requiredDeliveryDate: '2026-09-30' })} onChanged={vi.fn()} />)
     const input = dateInput()

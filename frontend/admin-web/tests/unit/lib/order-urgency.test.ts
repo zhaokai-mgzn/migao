@@ -26,7 +26,20 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { defaultDeliveryDate, isUrgentFlag, urgencyRequestFields, urgentBadgeText } from '@/lib/order-urgency'
+import { defaultDeliveryDate, deliveryDateMinOf, isUrgentFlag, urgencyRequestFields, urgentBadgeText } from '@/lib/order-urgency'
+
+describe('交付日期下限（issue #10594）', () => {
+  it('取订单创建日期的业务日（Asia/Shanghai）；缺省 / 非法入参 ⇒ 空串（不设下限）', () => {
+    expect(deliveryDateMinOf('2026-06-15T12:00:00Z')).toBe('2026-06-15')
+    // 东八区当天 23:30（UTC 15:30）仍是业务日当天
+    expect(deliveryDateMinOf('2026-06-15T15:30:00Z')).toBe('2026-06-15')
+    // 东八区次日 00:30（UTC 前一日 16:30）⇒ 次日
+    expect(deliveryDateMinOf('2026-06-15T16:30:00Z')).toBe('2026-06-16')
+    expect(deliveryDateMinOf('')).toBe('')
+    expect(deliveryDateMinOf(null)).toBe('')
+    expect(deliveryDateMinOf('not-a-date')).toBe('')
+  })
+})
 
 describe('加急取值口径（PR-079 判据 2：缺省不变）', () => {
   it('只有服务端明确给 `true` 才算加急；缺省 / 字段缺席 / `null` 一律「不加急」', () => {
@@ -116,7 +129,6 @@ describe('🔴 红证夹具：PR-079 散文声称的两条红证（issue #5195�
 
   it('⑤ 接线：三处角标 + 一处请求体必须走同一份口径（否则上面的红证与 DOM 面脱钩）', () => {
     const consumers: { file: string; call: string }[] = [
-      { file: 'src/components/orders/OrderTable.tsx', call: 'urgentBadgeText(order)' },
       { file: 'src/components/orders/OrderUrgencyPanel.tsx', call: 'urgentBadgeText(order)' },
       { file: 'src/app/(dashboard)/production/pool/page.tsx', call: 'urgentBadgeText(line)' },
       {

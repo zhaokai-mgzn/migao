@@ -7117,7 +7117,7 @@ cases:
 
   - id: UI-186
     legacy_id: ""
-    title: "销售订单列表：收货人信息默认前置 + 列显示/顺序可自定义（本机偏好，固定列保护）"
+    title: "销售订单列表：按用户指定 10 列展示 + 操作集合收敛 + 列显示/顺序可自定义（固定列保护）"
     domains:
       - ui
       - frontend
@@ -7136,23 +7136,27 @@ cases:
       - frontend-fix.e2e
     user_inputs:
       - "用户 2026-12-20（附订单列表截图）：订单列表的列能否让用户拖拽顺序，用户反馈希望能一眼看到客户信息，所以我建议是允许客户自定义展示列是不是就一劳永逸了？"
-    precondition: "vitest 页面集成（真 OrdersPage + 真 OrderTable；mock orderApi / 登录态 / 路由）+ jsdom 列偏好纯函数；Playwright 几何判据 = mock 后端订单 2 行、/orders、1440×980 与 1280×800 两档。"
+      - "用户 2026-12-26：订单列表页列表按顺序展示字段：订单号、收货人信息、采购商品、订单金额、下单时间、交付日期、制单人、备注、订单状态，操作；其余字段信息去掉。收货人信息按照姓名、电话、地址，展示三行；采购商品展示商品名称货号加工项 单价和购买米数；操作按照订单对应可执行操作分别展示：收款、去发货页、备注、查看详情、作废订单、处理退款，去掉发货和关闭订单，操作按钮竖排展示（备注保持最后）。"
+    precondition: "vitest 页面集成（真 OrdersPage + 真 OrderTable；mock orderApi / 登录态 / 路由）+ jsdom 列偏好纯函数；Playwright 页面/几何判据 = mock 后端订单、/orders。"
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据 1·默认列序（会红）：14 列、订单ID / 状态 / 收货人信息为前三列、操作末列；列宽模型下 1440 与 1280 两档「状态」「收货人信息」都在默认可视区内。执行点 = frontend/admin-web/tests/unit/orders-key-column-geometry-guard.test.tsx + tests/e2e/specs/orders/key-columns-reachability.spec.ts"
-      - "判据 2·列自定义入口：未打开时面板不进 DOM（整页零 checkbox）且清单 11 个可自定义列；勾选隐藏「制单人」后表头 / 数据格同步少一列；拖动（dragstart→dragover→drop）与上移 / 下移按钮均可换序；「恢复默认」回到 14 列默认序。执行点 = frontend/admin-web/tests/unit/pages/orders-column-settings.test.tsx"
-      - "判据 3·固定列与容错：订单ID / 状态 / 操作不可隐藏、不可移动；未知列名 / 重复列 / 缺列 / 坏 JSON / 读写抛错都归一化为默认（不丢列、不白屏）且不抛异常；偏好 localStorage round-trip 后重新挂载仍生效。执行点 = frontend/admin-web/tests/unit/components/order-columns.test.ts"
-      - "判据 4·不改口径：14 列默认集合不变（不删列）；接口 / 权限 / 表单筛选 / 分页语义不变；空态与展开行 colSpan 随可见列数（默认 14、隐藏 1 列 = 13）。"
-      - "红证（可复算）：改前 main 上收货人信息在第 9 列、无「显示列」入口（按 1440/1280 列宽模型算，前 8 列累积宽度 > 可视区）；新判据在旧列序 / 无入口形态下会直接红（清单断言 + 交互入口找不到）。"
-    skip_reason: "[backend-contract] 纯前端列表布局与交互（vitest 页面集成 + Playwright 几何），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-12-20 新增（issue #10303）：默认列序把「收货人信息」前置到第 3 列（一眼看到客户信息）；新增「显示列」面板（勾选显隐 + 拖动 / 上下移排序 + 恢复默认，本机 localStorage），订单ID / 状态 / 操作固定；空态 / 骨架 / 展开行 colSpan 随可见列数；不改接口 / 权限 / 数据口径。取号 UI-186（scripts/case_id_lease.py reserve UI）。"
+      - "判据 1·默认列序（会红）：10 列 = 订单号 / 收货人信息 / 采购商品 / 订单金额 / 下单时间 / 交付日期 / 制单人 / 备注 / 订单状态 / 操作；旧列（加急 / 打印 / 采购明细 / 实收款）不再渲染；默认视口下前 3 列可达。执行点 = frontend/admin-web/tests/unit/components/OrderTable.test.tsx + frontend/admin-web/tests/unit/pages/orders-list-row-actions.test.tsx + frontend/admin-web/tests/unit/orders-key-column-geometry-guard.test.tsx"
+      - "判据 2·字段形态（会红）：收货人信息按姓名 / 电话 / 地址三行；采购商品逐商品展示名称、货号、加工项、单价、购买米数（缺值显示「无」/「—」不编 0）；采购商品列多商品逐条渲染。执行点 = OrderTable.test.tsx"
+      - "判据 3·操作集合（会红）：仅按状态展示 收款（待付款）/ 去发货页（待发货）/ 查看详情 / 作废订单 / 处理退款 / 备注；不再展示 发货 / 关闭订单 / 确认收货（详情页保留）；操作按钮纵向排列且备注最后。执行点 = orders-list-row-actions.test.tsx + OrderTable.test.tsx + frontend/admin-web/tests/unit/orders-list-density-guard.test.ts"
+      - "判据 4·列自定义与容错：8 个可自定义列（订单号 / 操作固定）；隐藏「制单人」后表头 / 数据格 / colSpan 同步为 9；拖动与上移 / 下移可换序；「恢复默认」回到 10 列默认序；未知列 / 坏 JSON / 读写抛错归一化；本地存储键 v2 清掉旧版偏好。执行点 = frontend/admin-web/tests/unit/components/order-columns.test.ts + OrderColumnSettings.test.tsx + frontend/admin-web/tests/unit/pages/orders-column-settings.test.tsx"
+      - "判据 5·不改口径：不改接口 / 权限 / 筛选 / 分页语义；列表页移除的行内发货与确认收货接线不影响详情页能力。"
+    skip_reason: "[backend-contract] 纯前端列表布局与交互（vitest 页面集成 + 真浏览器），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10303）：默认列序把「收货人信息」前置到第 3 列；新增「显示列」面板（勾选显隐 + 拖动 / 上下移排序 + 恢复默认，本机 localStorage），订单ID / 状态 / 操作固定；空态 / 骨架 / 展开行 colSpan 随可见列数；不改接口 / 权限 / 数据口径。取号 UI-186（scripts/case_id_lease.py reserve UI）。 2026-12-26 改判（issue #10594）：字段收敛为用户指定 10 列（订单号 / 收货人信息 / 采购商品 / 订单金额 / 下单时间 / 交付日期 / 制单人 / 备注 / 订单状态 / 操作），旧列下线；收货人三行；采购商品合并展示名称/货号/加工项/单价/购买米数；操作去掉发货 / 关闭订单 / 确认收货，仅保留收款 / 去发货页 / 备注 / 查看详情 / 作废订单 / 处理退款，仍纵向排列且备注最后；列偏好默认序与 localStorage 键升至 v2，固定列改为 订单号 / 操作。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/components/order-columns.test.ts"
         - "frontend/admin-web/tests/unit/components/OrderColumnSettings.test.tsx"
         - "frontend/admin-web/tests/unit/pages/orders-column-settings.test.tsx"
         - "frontend/admin-web/tests/unit/orders-key-column-geometry-guard.test.tsx"
+        - "frontend/admin-web/tests/unit/components/OrderTable.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-list-row-actions.test.tsx"
+        - "frontend/admin-web/tests/unit/orders-list-density-guard.test.ts"
         - "tests/e2e/specs/orders/key-columns-reachability.spec.ts"
         - "tests/e2e/specs/orders/order-column-settings.spec.ts"
       ci:

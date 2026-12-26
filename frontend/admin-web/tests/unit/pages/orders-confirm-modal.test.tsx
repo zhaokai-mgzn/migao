@@ -1,6 +1,6 @@
 // case_ids: OR-001, UI-048, OR-079
 /**
- * 订单列表的两个确认动作（**收款** / 「确认收货」）—— issue #6664 第 4 条。
+ * 订单列表的确认动作（**收款**）—— issue #6664 第 4 条；确认收货已不在列表展示（issue #10594，详情页保留）。
  *
  * issue #8011：待付款行的这个动作**升级为该行的主行动按钮，文案「收款」**（改前是行内文字链「确认付款」）
  * —— 触发路径变了，落地的确认弹框（`Modal`）与本文件要守的「零 window.confirm」一字未变。
@@ -10,7 +10,7 @@
  * 且这两个动作**没有在飞行态**，连点会重复发请求。
  *
  * 本文件的独立价值：`tests/unit/pages/orders.test.tsx` 把 `OrderTable` 整体 mock 掉了
- * ⇒ 它**碰不到**这两个动作。这里渲染**真** `OrderTable`，把按钮路径真跑一遍。
+ * ⇒ 它**碰不到**这个动作。这里渲染**真** `OrderTable`，把按钮路径真跑一遍。
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -160,21 +160,5 @@ describe('订单列表确认动作走自研 Modal（issue #6664 第 4 条）', (
     )
   })
 
-  it('④ 「确认收货」同样走自研 Modal；**零** window.confirm / window.alert', async () => {
-    api.getOrders.mockResolvedValue(listResolve([order({ status: 'shipped' })]))
-    api.updateOrderStatus.mockResolvedValue({ data: { success: true } })
-    render(<OrdersPage />)
 
-    fireEvent.click(await screen.findByText('确认收货'))
-
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText(/确认收货|客户已收到货物/)).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: /确认/ }))
-
-    await waitFor(() =>
-      expect(api.updateOrderStatus).toHaveBeenCalledWith('o-1', { status: 'completed' }),
-    )
-    expect(confirmSpy).not.toHaveBeenCalled()
-    expect(alertSpy).not.toHaveBeenCalled()
-  })
 })

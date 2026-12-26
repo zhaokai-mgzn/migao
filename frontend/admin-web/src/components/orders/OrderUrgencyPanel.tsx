@@ -8,7 +8,7 @@ import { toastRequestError } from '@/lib/api-error'
 import { orderApi } from '@/lib/api'
 import { Badge, Button } from '@/components/ui'
 import { cn } from '@/lib/utils'
-import { isUrgentFlag, urgentBadgeText } from '@/lib/order-urgency'
+import { deliveryDateMinOf, isUrgentFlag, urgentBadgeText } from '@/lib/order-urgency'
 import DateField from './DateField'
 import type { Order } from '@/types'
 
@@ -90,6 +90,23 @@ export default function OrderUrgencyPanel({
         </div>
 
         <div className="flex flex-wrap items-end gap-4">
+          {/* issue #10594：交付日期排在加急前面，标签在日期选择器前面同一行；可选范围 = 订单创建日期及以后。 */}
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="order-required-delivery-date"
+              className="text-sm text-neutral-600 whitespace-nowrap"
+            >
+              交付日期
+            </label>
+            {/* issue #10563 F16：共享 DateField（固定 YYYY-MM-DD 展示、ISO 值、可清空） */}
+            <DateField
+              id="order-required-delivery-date"
+              value={deliveryDate}
+              onChange={setDeliveryDate}
+              min={deliveryDateMinOf(order.createdAt)}
+            />
+          </div>
+
           {/* 开关用 `role="switch"`（**不是**原生 checkbox）：订单详情页上其它区块也有勾选框，
               原生 checkbox 会让既有的 `getByRole('checkbox')` 变成「命中多个」。
               issue #10563 F17：标签文字收进按钮内 + 点击区 ≥44px（原 36×20 太小、旁边字点不动）。 */}
@@ -147,21 +164,6 @@ export default function OrderUrgencyPanel({
               </span>
               <span className="text-sm text-neutral-700">外发加工（交给加工厂）</span>
             </button>
-          </div>
-
-          <div>
-            <label
-              htmlFor="order-required-delivery-date"
-              className="block text-sm text-neutral-600 mb-1"
-            >
-              交付日期
-            </label>
-            {/* issue #10563 F16：共享 DateField（固定 YYYY-MM-DD 展示、ISO 值、可清空） */}
-            <DateField
-              id="order-required-delivery-date"
-              value={deliveryDate}
-              onChange={setDeliveryDate}
-            />
           </div>
 
           {/* issue #10563 F11：本控件不是订单的下一步动作 ⇒ 降为 secondary，把 primary 留给确认付款 / 发货 */}

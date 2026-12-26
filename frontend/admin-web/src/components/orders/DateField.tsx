@@ -46,6 +46,8 @@ interface DateFieldProps {
   placeholder?: string
   name?: string
   required?: boolean
+  /** 可选日期下限（ISO `YYYY-MM-DD`，含当日）；早于该日期的输入不落值（issue #10594） */
+  min?: string
   'aria-label'?: string
   'aria-describedby'?: string
   'data-testid'?: string
@@ -61,38 +63,52 @@ export default function DateField({
   placeholder = 'YYYY-MM-DD',
   name,
   required,
+  min,
   'aria-label': ariaLabel,
   'aria-describedby': ariaDescribedBy,
   'data-testid': dataTestId,
 }: DateFieldProps) {
   const [text, setText] = useState(value)
   const [invalid, setInvalid] = useState(false)
+  const [tooEarly, setTooEarly] = useState(false)
+  const minDate = min && isValidIsoDate(min) ? min : undefined
 
   // 外部值变化（服务端回填 / 保存后重置）⇒ 显示同步回 ISO 值
   useEffect(() => {
     setText(value)
     setInvalid(false)
+    setTooEarly(false)
   }, [value])
 
   const handleChange = (next: string) => {
     setText(next)
     if (next === '') {
       setInvalid(false)
+      setTooEarly(false)
       onChange('')
       return
     }
     if (isValidIsoDate(next)) {
+      if (minDate && next < minDate) {
+        // issue #10594：交付日期不得早于订单创建日期；只标错，不把越界值传给上层
+        setInvalid(true)
+        setTooEarly(true)
+        return
+      }
       setInvalid(false)
+      setTooEarly(false)
       onChange(next)
       return
     }
     // 中间态 / 非法输入：只留本地、标错误，不把非法串传给上层
     setInvalid(true)
+    setTooEarly(false)
   }
 
   const revert = () => {
     setText(value)
     setInvalid(false)
+    setTooEarly(false)
   }
 
   return (
@@ -118,7 +134,13 @@ export default function DateField({
       aria-describedby={ariaDescribedBy}
       aria-invalid={invalid || undefined}
       data-testid={dataTestId}
-      title={invalid ? '日期格式应为 YYYY-MM-DD（真实日期）' : undefined}
+      title={
+        invalid
+          ? tooEarly && minDate
+            ? `日期不能早于 ${minDate}`
+            : '日期格式应为 YYYY-MM-DD（真实日期）'
+          : undefined
+      }
       className={cn(
         'h-9 px-3 rounded border bg-white text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15',
         invalid ? 'border-red-500' : 'border-neutral-300',

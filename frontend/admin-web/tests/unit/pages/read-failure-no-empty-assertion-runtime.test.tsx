@@ -134,7 +134,7 @@ describe('读失败后屏上不得有「没有数据」断言（运行期，issu
       // 页面把失败读数接进去（`emptyText={loadError ? '' : …}`）⇒ 不命中
       const ok = render(
         <OrderTable orders={[]} loading={false} onView={noop}
-          onRemark={noop} onShip={noop} emptyText="" />,
+          onRemark={noop} emptyText="" />,
       )
       expect(findEmptyDataAssertions(screenText())).toEqual([])
       ok.unmount()
@@ -142,7 +142,7 @@ describe('读失败后屏上不得有「没有数据」断言（运行期，issu
       // 把「接失败读数」这一步摘掉（= 页面回退成改前形态：默认文案）⇒ **必红**
       render(
         <OrderTable orders={[]} loading={false} onView={noop}
-          onRemark={noop} onShip={noop} />,
+          onRemark={noop} />,
       )
       const hits = findEmptyDataAssertions(screenText())
       expect(hits.length).toBeGreaterThan(0)

@@ -1,49 +1,42 @@
 /**
  * 销售订单列表 · 列的默认顺序 / 可自定义集合 / 本机偏好（issue #10303）。
  *
- * 口径：
- * - 默认顺序把「收货人信息」放到第 3 列（订单ID / 状态之后）—— 用户反馈要**一眼看到客户信息**。
- * - 订单ID（首列）、状态（第 2 列）、操作（末列，右缘冻结）固定显示、不可隐藏 / 移动。
+ * 口径（issue #10594，2026-12-26 用户裁定）：
+ * - 默认列序固定为：订单号 / 收货人信息 / 采购商品 / 订单金额 / 下单时间 / 交付日期 /
+ *   制单人 / 备注 / 订单状态 / 操作；其余列（加急 / 打印 / 采购明细 / 实收款）已下线。
+ * - 订单号（首列）、操作（末列，右缘冻结）固定显示、不可隐藏 / 移动。
  * - 偏好存 localStorage（与侧栏宽度 / 面板开合同一套 UI 偏好口径）：本机、本浏览器生效，
  *   换设备不同步。存储损坏 / 含已下线列名 ⇒ 归一化回默认，不白屏、不丢列。
  * - 这是**纯展示布局偏好**：不改接口、不改数据口径、不改任何业务字段。
  */
 export type OrderColumnKey =
   | 'orderNo'
-  | 'status'
   | 'customer'
-  | 'urgent'
-  | 'print'
   | 'products'
-  | 'items'
   | 'totalAmount'
-  | 'actualAmount'
   | 'createdAt'
-  | 'creator'
   | 'deliveryDate'
+  | 'creator'
   | 'remark'
+  | 'status'
   | 'actions'
 
-/** 默认列序（收货人信息第 3 列；其余保持既有相对顺序）。 */
+/** 默认列序（issue #10594 用户指定，逐字一致）。 */
 export const ORDER_COLUMN_ORDER: OrderColumnKey[] = [
   'orderNo',
-  'status',
   'customer',
-  'urgent',
-  'print',
   'products',
-  'items',
   'totalAmount',
-  'actualAmount',
   'createdAt',
-  'creator',
   'deliveryDate',
+  'creator',
   'remark',
+  'status',
   'actions',
 ]
 
 /** 固定在首部的列（不可隐藏、不可移动）。 */
-export const FIXED_LEADING_COLUMN_KEYS: OrderColumnKey[] = ['orderNo', 'status']
+export const FIXED_LEADING_COLUMN_KEYS: OrderColumnKey[] = ['orderNo']
 /** 固定在末部的列（不可隐藏、不可移动）。 */
 export const FIXED_TRAILING_COLUMN_KEYS: OrderColumnKey[] = ['actions']
 /** 全部固定列。 */
@@ -54,19 +47,15 @@ export const FIXED_COLUMN_KEYS: OrderColumnKey[] = [
 
 /** 设置面板里展示的列名（与表头 / 业务叫法一致，不出现内部字段名）。 */
 export const ORDER_COLUMN_LABELS: Record<OrderColumnKey, string> = {
-  orderNo: '订单ID',
-  status: '状态',
+  orderNo: '订单号',
   customer: '收货人信息',
-  urgent: '加急',
-  print: '打印',
   products: '采购商品',
-  items: '采购明细',
-  totalAmount: '累计金额(元)',
-  actualAmount: '实收款(元)',
+  totalAmount: '订单金额',
   createdAt: '下单时间',
-  creator: '制单人',
   deliveryDate: '交付日期',
+  creator: '制单人',
   remark: '备注',
+  status: '订单状态',
   actions: '操作',
 }
 
@@ -77,7 +66,7 @@ export interface OrderColumnPrefs {
   hidden: OrderColumnKey[]
 }
 
-export const ORDER_COLUMN_STORAGE_KEY = 'migao.orders.columns.v1' // gitleaks:allow — localStorage 键名，非凭据
+export const ORDER_COLUMN_STORAGE_KEY = 'migao.orders.columns.v2' // gitleaks:allow — localStorage 键名，非凭据
 
 export const DEFAULT_ORDER_COLUMN_PREFS: OrderColumnPrefs = {
   order: [...ORDER_COLUMN_ORDER],
