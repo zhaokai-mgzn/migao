@@ -117,14 +117,14 @@ describe('EmptyState（共享空态件，issue #7007）', () => {
     expect(screen.getByRole('button', { name: '新建客户' })).toBeInTheDocument()
   })
 
-  it('渲染面配色收口：图标底 = bg-neutral-100，图标 = text-neutral-400，标题/说明 = text-neutral-900/500', () => {
+  it('渲染面配色收口：图标底 = bg-neutral-100，图标 = text-neutral-400，标题/说明 = text-neutral-900/600', () => {
     const { container } = render(React.createElement(EmptyState, {}))
     const iconWrap = screen.getByTestId('icon-inbox').parentElement as HTMLElement
     expect(iconWrap).toHaveClass('bg-neutral-100')
     expect(iconWrap).toHaveClass('rounded-full')
     expect(screen.getByTestId('icon-inbox')).toHaveClass('text-neutral-400')
     expect(screen.getByRole('heading', { level: 3 })).toHaveClass('text-neutral-900')
-    expect(screen.getByText('当前列表为空')).toHaveClass('text-neutral-500')
+    expect(screen.getByText('当前列表为空')).toHaveClass('text-neutral-600')
     // 红证：任一处置回 `bg-gray-100` / `text-gray-400` / `text-gray-900` / `text-gray-500`
     // ⇒ 上面四条当场红（改前实测 = 该文件 4 处冷灰）
     expect(renderedClasses(container)).not.toMatch(NEUTRAL_GRAY)
@@ -142,6 +142,6 @@ describe('EmptyState（共享空态件，issue #7007）', () => {
     expect(classes).toContain('bg-neutral-100')
     expect(classes).toContain('text-neutral-400')
     expect(classes).toContain('text-neutral-900')
-    expect(classes).toContain('text-neutral-500')
+    expect(classes).toContain('text-neutral-600')
   })
 })

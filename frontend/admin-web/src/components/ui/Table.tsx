@@ -139,7 +139,7 @@ function Table<T extends Record<string, any>>({
         <tbody>
           {loading ? (
             <tr>
-              <td colSpan={columns.length} className="px-4 py-12 text-center text-neutral-500">
+              <td colSpan={columns.length} className="px-4 py-12 text-center text-neutral-600">
                 <div className="flex items-center justify-center gap-2">
                   <div className="w-5 h-5 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
                   加载中...
@@ -148,7 +148,7 @@ function Table<T extends Record<string, any>>({
             </tr>
           ) : data.length === 0 ? (
             <tr>
-              <td colSpan={columns.length} className="px-4 py-12 text-center text-neutral-500">
+              <td colSpan={columns.length} className="px-4 py-12 text-center text-neutral-600">
                 {emptyText}
               </td>
             </tr>
