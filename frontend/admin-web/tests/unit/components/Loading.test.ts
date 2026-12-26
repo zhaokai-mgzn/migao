@@ -8,7 +8,7 @@
  *    —— 三档都要**同时断言「应到的那一档在 + 另两档都不在」**，否则「写死一个尺寸」也能过；
  * ② `Loader2` 自带 `animate-spin` + **`text-primary-600`**（改前这里是 `text-blue-600`
  *    一类冷色 ⇒ 本条就是「冷色 → 暖色 token」收口的实例判据）；
- * ③ `text` 给了才渲染文案（缺省不凭空多一行字），且给了用 `text-neutral-500`；
+ * ③ `text` 给了才渲染文案（缺省不凭空多一行字），且给了用 `text-neutral-600`；
  * ④ `className` 透传合并到容器上。
  *
  * 取材：`Loader2` 未被 `lucide-mock` 的 stub 列表覆盖 ⇒ 渲染的是**真 lucide svg**
@@ -111,7 +111,7 @@ describe('Loading（共享加载件，issue #7007）', () => {
     render(React.createElement(Loading, { text: '正在加载' }))
     const label = screen.getByText('正在加载')
     expect(label.tagName).toBe('SPAN')
-    expect(label).toHaveClass('text-neutral-500')
+    expect(label).toHaveClass('text-neutral-600')
     expect(label).toHaveClass('text-sm')
   })
 
@@ -142,6 +142,6 @@ describe('Loading（共享加载件，issue #7007）', () => {
     expect(offenders).toEqual([])
     // 暖色 token 必须在位（不是「删光 class」也能过的空集绿）
     expect(classes).toContain('text-primary-600')
-    expect(classes).toContain('text-neutral-500')
+    expect(classes).toContain('text-neutral-600')
   })
 })
