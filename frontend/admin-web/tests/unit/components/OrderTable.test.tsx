@@ -51,6 +51,27 @@ describe('OrderTable', () => {
     expect(screen.getByText('状态')).toBeTruthy()
   })
 
+  it('采购明细表头保持单行：说明文字只进 sr-only + title，不再撑高表头（issue #10587）', () => {
+    const { container } = render(<OrderTable {...defaultProps} />)
+    const th = screen.getByText('采购明细').closest('th') as HTMLElement
+    expect(th).toBeTruthy()
+    expect(th.className).not.toContain('flex-col')
+    expect(th.querySelector('.flex-col')).toBeNull()
+    expect(th.getAttribute('title')).toContain('名称:单价×数量+加工费')
+    expect(th.querySelector('.sr-only')?.textContent).toContain('名称:单价×数量+加工费')
+    // 表头行高由单行文本决定：每个 th 内不再渲染第二行可见说明
+    expect(container.querySelector('th .flex-col')).toBeNull()
+  })
+
+  it('行内动作间距与商品列表一致（gap-1，不再用 gap-3），操作格更紧凑（issue #10587）', () => {
+    render(<OrderTable {...defaultProps} />)
+    const actions = screen.getByTestId('order-actions-order-001')
+    expect(actions.className).toContain('gap-1')
+    expect(actions.className).not.toContain('gap-3')
+    const cell = actions.closest('td') as HTMLElement
+    expect(cell.className).toContain('pl-2 pr-2')
+  })
+
   it('应显示订单ID', () => {
     render(<OrderTable {...defaultProps} />)
     expect(screen.getByText('ORD-001')).toBeTruthy()

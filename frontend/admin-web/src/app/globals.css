@@ -31,6 +31,14 @@ html {
   text-rendering: optimizeLegibility;
 }
 
+/* issue #10577：去掉全站「右滑退出当前页面」—— 浏览器（Mac 触控板两指、触摸设备横滑）会把
+   横向 overscroll 当成历史导航；在根滚动容器上关掉横向 overscroll 即不再返回上一页。
+   只收 overscroll，不改 overflow / touch-action ⇒ 表格与容器自身的横向滚动照常。 */
+html,
+body {
+  overscroll-behavior-x: none;
+}
+
 body {
   color: rgb(var(--foreground-rgb));
   background:
