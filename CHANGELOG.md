@@ -1,5 +1,38 @@
 # 变更日志
 
+### 订单详情与新建订单可用性修复（2026-12-26，issue #10563）
+
+- 订单详情：支付进度第 1 步未付款时显示「待付款」（仅 `paidAt` 存在 / 已过付款档才标「已付款」）；状态标签统一走列表同源（「待付款」不再写作「待买家付款」）；移除页内重复面包屑；「保存」「去生产明细」「去批量派单」降为次要按钮，一屏只保留下一步订单动作一个 primary。
+- 390 窄屏：费用明细行改为上下堆叠、金额列仅 `sm+` 单行；作业单状态时间线可换行、步骤胶囊不竖排。
+- 新建订单：未保存保护（`beforeunload` + 取消/返回确认）与按租户 / 编辑单隔离的 sessionStorage 草稿（重进可恢复、提交成功清除）；「选择客户」降为次要按钮；交付日期改用共享 `DateField`（固定 `YYYY-MM-DD` 展示、内部值 ISO、可清空）；加急 / 外发开关标签可点且点击区 ≥44px；空表单不再假报「共 1 个商品」/「合计 ¥0.00」。
+- 共享识别组件（建品 / 建单两页共用）：选图后的「生成」按钮由 primary 降为 secondary（页面级唯一 primary 留给「提交并上架」/「提交订单」）；已选草稿摘要与补充说明输入框占位文字改用达 AA 的 `neutral-600`（不改 token）。
+- 浅底信息性文字对比度：订单详情 / 新建订单相关文件的中性 400/500、红 500、琥珀 600 文本色改为达 AA 4.5:1 的色阶（不改 token 值）。
+- 判据：`frontend/admin-web/tests/unit/order-usability-guard.test.ts`、`pages/orders-new-usability.test.tsx`、`components/DateField.test.tsx`、`OrderProgressSteps.test.tsx`、`OrderFeeBreakdown.test.tsx`、`OrderUrgencyPanel.test.tsx`、`ProcessingOrderBlock.test.tsx`、`pages/order-detail.test.tsx`；`orders-new-slice-characterization.golden.json` 已按预期行为变化重录。
+
+### 销售订单列表：含加工分类独立开关、叠加筛选显式可见、行内动作与收货人信息更易读（2026-12-26，issue #10565）
+
+- 状态 tab 只保留生命周期状态（全部 / 待付款 / 待发货 / 已发货 / 已完成 / 已关闭 / 退款/售后）；「含加工订单」改为独立胶囊开关（`aria-pressed`，可按下 / 移除）。看板深链 `?category=含加工订单&status=待发货` 仍兼容：状态落到 tab、含加工落到开关，请求参数仍是 `hasProcessing=true` + `status=confirmed,producing`。
+- 叠加筛选不再隐藏：筛选区新增「当前筛选」组合条 —— 生命周期状态是可移除 chip（`移除状态筛选`）、含加工是独立 chip、条数复用列表响应 `total`（未新增后端接口）、提供「清除筛选」；收起态摘要同时点名当前状态与「含加工订单」。
+- 行内动作：「作废订单」改用 danger 红字并在其前加分隔线；主行动与其余动作之间加分隔线；行内动作（含主行动）命中区提升到 ≥40px 高（`RowActionLink` 新增 opt-in `hitArea="comfortable"` 变体，其它列表页默认观感不变）。
+- 收货人信息拆成「姓名 / 电话 / 地址」三个带标签的独立行：姓名、电话不折断 token，地址自然换行；全部信息保留（缺值用「—」），行高不再被任意断行撑高。
+- 浅色面上的信息性小字（空态 / 加载态、未打印、货号、占位符、分页计数、确认弹窗说明等）由 neutral-400/500 提到 neutral-600；装饰图标与禁用态保留原色（不改设计 token 基线值）。行内动作的 danger tone 由 `text-red-500 hover:text-red-600` 提到 `text-red-600 hover:text-red-700`（白底 4.83:1 / 亚麻底 4.52:1），订单「作废订单」与加工项「删除」/ 商品「下架·删除」等既有消费点随同一变体一起加深。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-status-combination.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-list-row-actions-danger.test.tsx`、`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`（F20 组）、`frontend/admin-web/tests/unit/components/RowActionLink.test.tsx`（hitArea 变体）、`frontend/admin-web/tests/unit/orders-list-defect-guards.test.ts`（类级守卫）。用例 UI-001 / UI-073 / UI-130 / UI-142 / UI-165 / UI-175 / UI-186 / OR-001 / OR-078。
+
+### 经营看板：含加工占比带分母、数据新鲜度可见、状态叫法统一、信息文字对比度达标（2026-12-26，issue #10566）
+
+- 「今日经营」速览句的含加工占比改为显式带分母（如「待发货 42 单中 40 单含加工（95%）」），不再把待发货积压比例拼成无分母的「含加工订单占 95%」；含加工数 / 待发货数读到 null 或非有限值时不输出该片段。
+- 数据更新时间从 PageHeader 视觉隐藏的副标题挪到「刷新」按钮旁**可见**展示（同页仍只一处、完整格式）；未加载显示「加载中…」，本次全挂显示「—（本次未能取到数据）」，不把尝试时刻印成新鲜度。
+- 待处理卡标题「待支付订单」统一为「待付款订单」（与 `OrderStatusLabels` / 状态标签 / 列表 tab 同词）；计数与下钻 URL 不变。
+- 「含加工待发货」卡副标题由悬空的「其中」改为自解释的「待发货 8 单中 3 单含加工」（计数读不到时退回「待发货中含加工」）；计数与下钻 URL 不变。
+- 看板页面与 dashboard 组件的浅色底信息性文字由 `neutral-400/500`、`red-500`、`amber-600` 改为 `neutral-600`、`red-600`、`amber-700`；装饰性图标保留低对比度色阶，不改 token 基线值。
+- 判据：`frontend/admin-web/tests/unit/components/TodayOverviewBar.test.tsx`、`frontend/admin-web/tests/unit/components/DailyBusinessCard.test.tsx`、`frontend/admin-web/tests/unit/pages/dashboard.test.tsx`；类级元守卫 `frontend/admin-web/tests/unit/dashboard-contrast-guard.test.tsx`、`frontend/admin-web/tests/unit/dashboard-copy-guards.test.ts`。
+
+### 共享 UI 原语浅色面信息文字对比度达标（2026-12-26，issue #10570）
+
+- SearchPanel / FormPanel / EmptyState / Table / Loading / Pagination / FileUpload / DecimalInput / TreeCheckbox 的说明、hint、label、空态与加载态、收起态摘要及 placeholder 等浅色面信息性文字由 `neutral-400/500` 提到 `neutral-600`（白底 4.89:1 / 亚麻底 4.57:1）；DecimalInput 必填星号 `red-500` → `red-600`。
+- 装饰性图标、禁用态与深色底保留；未改设计 token 基线值。
+- 判据：`frontend/admin-web/tests/unit/shared-ui-contrast-guard.test.tsx`、`tests/unit/components/EmptyState.test.ts`、`tests/unit/components/Loading.test.ts`。
+
 ### 壳层与共享原语补齐可访问性：订单子路由面包屑、表单关联、登录错误公告、帮助入口、弹窗/命令面板焦点（2026-12-26，issue #10564）
 
 - 订单面包屑（F6）：`/orders/new` → 新增订单、`/orders/[id]/edit` → 修改订单、`/orders/[id]` → 订单详情，前两级仍为「订单/商品 / 销售订单」；PageHeader 仍为 sr-only，不恢复可见页面标题。
