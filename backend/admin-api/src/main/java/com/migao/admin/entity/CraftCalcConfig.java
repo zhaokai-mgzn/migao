@@ -76,6 +76,9 @@ public class CraftCalcConfig {
     /** **高方向**上下卷边合计（米；脚位+止口）；引擎默认 0.03（= 常量 {@code HEM_MARGIN}；issue #9861 由 0.3 改为 0.03） */
     private BigDecimal hemMargin;
 
+    /** 接高布带阈值（净窗高 − 门幅，米）；引擎默认 0.06；issue #10490 */
+    private BigDecimal joinBandMaxGap;
+
     /** 用料向上进位步长（米）；引擎默认 0.1 */
     private BigDecimal metersRoundingStep;
 
@@ -123,6 +126,7 @@ public class CraftCalcConfig {
         config.put("tiers", tiers);
         config.put("default_formula", defaultFormula);
         config.put("hem_margin", hemMargin);
+        config.put("join_band_max_gap", joinBandMaxGap);
         config.put("meters_rounding_step", metersRoundingStep);
         // issue #5130（V114）：两个**企业阈值参数** —— 判定「超宽 / 超高」的判据（净窗宽 / 净窗高）。
         config.put("oversize_width_threshold", oversizeWidthThreshold);

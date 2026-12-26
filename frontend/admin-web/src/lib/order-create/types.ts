@@ -272,6 +272,22 @@ export interface OrderLineItem {
    * 此后**不再被推导覆盖**。
    */
   cuttingModeTouched: boolean
+  /** 接高布带自定义加工费行被用户删除过（页面态；防止自动补回；接高布带失效时重置） */
+  joinBandFeeRowDismissed?: boolean
+  /** 绑带自动加工费行被用户删除过（页面态；防止自动补回；取消绑带/关闭自动费时重置） */
+  tiebackFeeRowDismissed?: boolean
+  /** 已自动带出加工费行的绑带风格选项名（issue #10507；服务端据此跳过该选项的按套对客价） */
+  autoFeeOptionKeys?: string[]
+  /**
+   * 操作员手改的额外用料（issue #10510）：key = 额外用料 kind（`joinBand` / `tieback`），
+   * value = 手改米数（含 0）；缺键 / null = 跟随自动。总用料仍由 `基础 T + Σ 额外` 派生。
+   */
+  extraMaterialOverrides?: Record<string, number | null>
+  /**
+   * 操作员手改的**主布（基础）用料**（issue #10516）：有额外用料时「主布」可输入，
+   * 总用料 = 主布 + Σ 加工额外。缺失 / null = 跟随算料引擎的基础 T。
+   */
+  baseMaterialOverride?: number | null
   /** 最近一次算料试算结果（含**后端产出**的公式串）—— `null` = 还没算过 */
   calc: CraftCalcResult | null
   /** 试算失败原因（行内显式提示；**不退回任何估算值**） */
@@ -307,6 +323,13 @@ export interface OrderLineItem {
   extraProcessingItems?: ProcessingItem[]
   /** 修改订单回填：原订单行的商品名快照（保存时优先于当前商品名，避免改地址顺手改名） */
   persistedProductName?: string
+  /**
+   * 修改订单回填：本表单行对应的原 `order_items.id`（新建行为空）。
+   * 保存时原样回传，服务端据此原地更新、保留订单行身份（issue #10460）。
+   */
+  persistedItemId?: string
+  /** 修改订单回填：被合并进主布行的配布边行的原 `order_items.id`（无则空） */
+  persistedEdgeItemId?: string
 }
 
 /**

@@ -118,9 +118,11 @@ public class MenuController {
         // 供应链（issue #7369；2026-11-06 组内顺序 = 采购单 → 供应商，入库单已移出本组）
         MenuNode iPurchases = new MenuNode("purchase:view", "采购单");
         MenuNode iSupplier = new MenuNode("supplier:view", "供应商");
-        // 组织管理（#6580 起「企业基础设置」已移出本组 ⇒ 只剩人与权限）
+        // 组织管理（#6580 起「企业基础设置」已移出本组；2026-12-26 issue #10561 挂入「操作日志」）
         MenuNode e1 = new MenuNode("employee:view", "员工管理");
         MenuNode r1 = new MenuNode("system:view", "岗位权限");
+        // 操作日志（issue #10561）：从「企业基础设置」页内摘出、挂到组织管理组；码 = 读端点码 system:manage。
+        MenuNode a1 = new MenuNode("system:manage", "操作日志");
         // 🔴 本节点**不是菜单项** —— 它只为让经营域那个码**仍可授予**：企业信息 / AI 客服 /
         // 工人端页面 / 通知设置都挂 `system:manage`，而菜单项 `/settings` 已改挂
         // `production:view` ⇒ 若此处不留一个 `system:manage` 节点，该码会从**权限勾选树**里
@@ -172,7 +174,7 @@ public class MenuController {
             // ⚠️ 本树**有意不含**尾部「通知中心」（无权限码、不进权限勾选树；三源同构守卫比对时
             // 从前端侧按**条目数**去掉尾部项）。
             new MenuNode("production:view", "企业基础设置"),
-            new MenuNode("org-center", "组织管理", List.of(e1, r1, s1, e2))
+            new MenuNode("org-center", "组织管理", List.of(e1, r1, a1, s1, e2))
         );
     }
 

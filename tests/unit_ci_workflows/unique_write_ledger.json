@@ -311,6 +311,11 @@
       "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
       "note": "issue #10393：开租补齐内置特殊选项时，先按名字查缺再插（稳定 id），并发插入撞唯一索引时 catch DuplicateKeyException 跳过"
     },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java::routeRuleMapper": {
+      "table": "production_route_rules",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "note": "issue #10507：开租补绑带风格路由规则时先查旧绑带路由与已有新规则，撞唯一键 catch DuplicateKeyException 跳过"
+    },
     "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java::craftMapper": {
       "table": "production_crafts",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
@@ -320,6 +325,21 @@
       "table": "tenant_doc_headers",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/TenantDocHeaderMapper.java",
       "note": "issue #10373：单据抬头唯一性 = 部分唯一索引 uk_tenant_doc_headers_default（每租户至多一条默认）。惰性补齐走原子 insertDefaultIfAbsent（ON CONFLICT DO NOTHING，按影响行数判首次）；服务侧 create/update/删除提升另对 DuplicateKeyException 做 422 冲突映射（并发设默认 ⇒ 让商家刷新重试，不冒泡 500）"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/RawMaterialScrapService.java::scrapMapper": {
+      "table": "raw_material_scraps",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/RawMaterialScrapMapper.java",
+      "note": "issue #10469：报废原料登记走 RawMaterialScrapMapper#insertIgnoreConflict（ON CONFLICT (tenant_id, source_processing_order_no, source_order_item_id, batch_id) WHERE deleted = 0 DO NOTHING）；0 行 = 已有记录（幂等重放），不抛异常、不污染事务。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/CustomerPaymentIdentityService.java::identityMapper": {
+      "table": "customer_payment_identities",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/CustomerPaymentIdentityService.java",
+      "note": "issue #10479：新增与匹配沉淀两处 insert 都 catch DuplicateKeyException（并发撞付款账号唯一索引时转为校验错误/保存提示，不冒泡 500）。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/FinanceStatementService.java::lineMapper": {
+      "table": "finance_statement_lines",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/FinanceStatementService.java",
+      "note": "issue #10479：导入草稿时按行哈希去重并 catch DuplicateKeyException 计入 duplicate，不冒泡 500；最终匹配的唯一订单索引由最终确认门预检 + 同事务写入保证，冲突按业务校验拒绝。"
     }
   }
 }

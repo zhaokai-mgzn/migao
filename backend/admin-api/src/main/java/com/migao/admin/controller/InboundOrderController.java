@@ -139,6 +139,21 @@ public class InboundOrderController {
     }
 
     /**
+     * 预生成批次号（issue #10468）：新增入库单页面的**默认批次号**（默认生成、可修改）。
+     * GET /api/admin/inbound-orders/next-batch-nos?count=1
+     *
+     * <p>只预检不占号：真正占号仍在过账时由 {@code uk_stock_batches_no} 原子裁决；
+     * 商家改成旧 ERP 批次号后提交的值同样走这条裁决（冲突显式 409）。</p>
+     */
+    @GetMapping("/next-batch-nos")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
+    public ApiResponse<List<String>> nextBatchNos(
+            @RequestParam(value = "count", defaultValue = "1") int count) {
+        return ApiResponse.success(
+                inboundOrderService.previewBatchNos(count, TenantContext.getTenantId()));
+    }
+
+    /**
      * 入库单详情（权限 inbound:view）
      * GET /api/admin/inbound-orders/{id}   id 可为 UUID / 入库单号 / 单号前缀
      */

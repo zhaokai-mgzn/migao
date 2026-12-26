@@ -12,6 +12,8 @@ import { craftSpecLine } from '@/lib/craft-display'
 // 数量 + 单位的**唯一**取值口（issue #6901：屏幕块与「复制全部」文本共用，不各拼一份 ——
 // 订单行自己的 `unit` 键 DTO 未下发 ⇒ 由调用方补加工单**快照行**的单位）
 import { craftRowsWithoutDoorWidth, quantityWithUnit } from '@/lib/order-item-sku'
+// 工艺规格多列网格（issue #10511）：与订单详情「商品明细」共用同一份渲染
+import CraftFieldGrid from './CraftFieldGrid'
 // 工序清单的索引 / 状态文案（issue #6901）：唯一实现 = `lib/operation-list.ts`
 // （🔴 纸面自 issue #7274 起**不印工序** ⇒ 屏幕块直接走这一份，不再经 `./ProcessingDoc` 转出）；
 // 显示名一律走仓内**唯一**口径 `lib/operation-display.ts`（issue #4621）
@@ -194,9 +196,6 @@ function toPlainText(po: ProcessingOrder, operations?: ProductionPosition[] | nu
   return lines.join('\n')
 }
 
-/** 长字段在工艺规格网格里跨满行（算料公式 / 特殊选项会写满整行，挤在半列里会断成多行） */
-const FULL_WIDTH_SPEC_LABELS = new Set(['算料公式', '特殊选项'])
-
 /**
  * 一个商品的完整明细（工艺规格 / 加工项 / 工序 / 备注）—— issue #10302。
  *
@@ -224,7 +223,7 @@ function ProcessingItemDetail({
             （P2 信息不重复：同一真值印两处只是噪音，用户实测同款问题见 #6893 的门幅） */}
         {item.colorName && <span className="ml-2 text-primary-600">{item.colorName}</span>}
       </div>
-      <div className="mt-1 text-xs text-neutral-500">
+      <div className="mt-1 text-xs text-neutral-600">
         {snapshotAttrParts(item, { quantity: item.quantity, unit: item.unit }).join(' · ')}
       </div>
       {/* 排料结果（V119 / issue #5158）：**应领米数**（排料口径）与公式口径并列。
@@ -237,26 +236,9 @@ function ProcessingItemDetail({
           ）
         </div>
       )}
-      {/* 工艺规格：无任何工艺键（存量单）时整块不出现；一行多项（issue #10302） */}
-      {specRows.length > 0 && (
-        <div className="mt-2" data-testid="po-item-craft-spec">
-          <div className="text-xs font-medium text-neutral-600">工艺规格</div>
-          <dl className="mt-1 grid gap-x-4 gap-y-1 [grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr))]">
-            {specRows.map((row) => (
-              <div
-                key={row.label}
-                className={cn(
-                  'flex flex-wrap gap-x-2 text-xs',
-                  FULL_WIDTH_SPEC_LABELS.has(row.label) && 'col-span-full',
-                )}
-              >
-                <dt className="shrink-0 text-neutral-400">{row.label}</dt>
-                <dd className="min-w-0 break-words text-neutral-700">{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
+      {/* 工艺规格：无任何工艺键（存量单）时整块不出现；一行多项（issue #10302）；
+          网格实现与订单详情「商品明细」共用（issue #10511） */}
+      <CraftFieldGrid rows={specRows} testId="po-item-craft-spec" />
       {(item.processingItems ?? []).length > 0 && (
         <ul className="mt-1.5 flex flex-wrap gap-1.5 text-xs text-amber-700">
           {(item.processingItems ?? []).map((p, pi) => (
@@ -292,7 +274,7 @@ function ProcessingItemDetail({
           `order_items.processing_info.remark` 逐字固化（下单页写侧单点构造）。
           缺值不渲染：缺键 / 空串 / **纯空白**（= 未填，与写侧 trim 口径一致）⇒ 该行不出现。 */}
       {item.remark?.trim() && (
-        <div className="mt-1 text-xs text-neutral-500">备注：{item.remark}</div>
+        <div className="mt-1 text-xs text-neutral-600">备注：{item.remark}</div>
       )}
     </>
   )
@@ -393,7 +375,7 @@ export default function ProcessingOrderBlock({
   }
 
   /** 失败提示：本块唯一的失败面 = 「复制全部」拿不到剪贴板 */
-  const errorBlock = <p className="text-xs text-red-500">{error}</p>
+  const errorBlock = <p className="text-xs text-red-600">{error}</p>
 
   // issue #8838：「作业单」标题由订单详情页的**区域卡头**承载（同屏只出现一次），
   // 本块不再自带同名 h3；「复制全部」是作业单的局部操作，仍留在这里（贴着作业单信息）。
@@ -408,44 +390,45 @@ export default function ProcessingOrderBlock({
       )}
       {error && <div className="mt-2">{errorBlock}</div>}
 
-      {loading && <div className="py-4 text-sm text-neutral-400">加载中…</div>}
+      {loading && <div className="py-4 text-sm text-neutral-600">加载中…</div>}
 
       {/* 🔴 无作业单 ⇒ **只给入口**（issue #7634）：五个写动作（生成作业单 / 发加工 / 开始加工 /
           加工完成 / 取消）全部退出本块 —— 派单在「批量派单」页做（同料合并更省料），
-          状态流转在生产明细页做。本块不再有任何让销售订单直接推进生产的口子。 */}
+          状态流转在生产明细页做。本块不再有任何让销售订单直接推进生产的口子。
+          issue #10563 F11：「去批量派单」不是订单下一步动作 ⇒ secondary（primary 只留订单操作区）。 */}
       {!loading && needsWorkOrder && neededKind && canDispatch && (
         <div className="mt-3 rounded-lg border border-primary-100 bg-primary-50/50 p-4">
           <p className="text-sm text-neutral-600">
             该订单需要{ORDER_KIND_LABELS[neededKind]}。到「批量派单」勾选本单派单 —— 同料订单合并领料，更省料。
           </p>
-          <p className="mt-1 text-xs text-neutral-500">
+          <p className="mt-1 text-xs text-neutral-600">
             待付款与加急订单同样在「批量派单」派（加急走插队区立即派单）。
           </p>
-          <Button className="mt-3" size="sm" data-testid="po-go-pool" onClick={() => router.push('/production/pool')}>
+          <Button variant="secondary" className="mt-3" size="sm" data-testid="po-go-pool" onClick={() => router.push('/production/pool')}>
             去批量派单
           </Button>
         </div>
       )}
 
       {!loading && needsWorkOrder && neededKind && !canDispatch && (
-        <div data-testid="processing-order-generate-not-yet" className="mt-2 text-sm text-neutral-500">
+        <div data-testid="processing-order-generate-not-yet" className="mt-2 text-sm text-neutral-600">
           <p>该订单需要作业单（{ORDER_KIND_LABELS[neededKind]}），当前状态还不能派单。</p>
           <p className="mt-1">仅「待付款 / 已确认 / 生产中」的订单可派单。</p>
         </div>
       )}
 
       {!loading && notFound && neededKind === null && isImportedHistory && (
-        <p className="mt-2 text-sm text-neutral-400" data-testid="processing-order-imported-history">
+        <p className="mt-2 text-sm text-neutral-600" data-testid="processing-order-imported-history">
           该订单无需作业单 —— 它是从旧系统导入的历史订单（已完成归档），不需要在生意管家里再派单/裁剪。
         </p>
       )}
 
       {!loading && notFound && neededKind === null && !isImportedHistory && (
         <>
-          <p className="mt-2 text-sm text-neutral-400">该订单无需作业单（没有加工项，也不是卖布单）。</p>
+          <p className="mt-2 text-sm text-neutral-600">该订单无需作业单（没有加工项，也不是卖布单）。</p>
           {/* 可行动出口（issue #7222）：只宣判不给出路 ⇒ 商家不知道去哪儿安排裁剪。
               没标售卖形态时系统**不会**生成裁剪 / 打包作业，也不会拦发货（三段静默放行）。 */}
-          <p className="mt-1 text-sm text-neutral-400">
+          <p className="mt-1 text-sm text-neutral-600">
             如果是卖布单（按米卖布），这张单还没有标记售卖形态 —— 系统不会生成裁剪 / 打包作业，
             也不会拦发货。请作废后重新下单，并在下单页把「售卖形态」选成「布料」。
           </p>
@@ -471,24 +454,30 @@ export default function ProcessingOrderBlock({
             </div>
           </div>
 
-          {/* 状态时间线 */}
+          {/* 状态时间线（issue #10563 F3：窄屏可换行，步骤胶囊 `whitespace-nowrap` 不再竖排） */}
           {po.status !== 'cancelled' && (
-            <div className="mt-3 flex items-center gap-1 text-xs">
+            <div
+              data-testid="processing-order-timeline"
+              className="mt-3 flex flex-wrap items-center gap-1 text-xs"
+            >
               {STEP_ORDER.map((s, i) => {
                 const done = STEP_ORDER.indexOf(po.status) >= i
                 return (
-                  <span key={s} className="flex items-center gap-1">
-                    <span className={`rounded-full px-2 py-0.5 ${done ? 'bg-primary-600 text-white' : 'bg-neutral-100 text-neutral-400'}`}>
+                  <span key={s} className="inline-flex items-center gap-1">
+                    <span
+                      data-testid={`processing-order-timeline-step-${s}`}
+                      className={`whitespace-nowrap rounded-full px-2 py-0.5 ${done ? 'bg-primary-600 text-white' : 'bg-neutral-100 text-neutral-600'}`}
+                    >
                       {STATUS_TEXT[s]}
                     </span>
-                    {i < STEP_ORDER.length - 1 && <span className="text-neutral-300">→</span>}
+                    {i < STEP_ORDER.length - 1 && <span className="shrink-0 text-neutral-300">→</span>}
                   </span>
                 )
               })}
             </div>
           )}
           {po.status === 'cancelled' && po.cancelledReason && (
-            <p className="mt-3 text-xs text-red-500">取消原因：{po.cancelledReason}</p>
+            <p className="mt-3 text-xs text-red-600">取消原因：{po.cancelledReason}</p>
           )}
 
           {/* 快照明细（不含销售价——决策 2）：issue #10302 多商品不再逐项竖排 ——
@@ -513,7 +502,7 @@ export default function ProcessingOrderBlock({
                 className="mt-3 flex flex-wrap items-center justify-between gap-2"
                 data-testid="po-item-toolbar"
               >
-                <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-500">
+                <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-600">
                   <span>共 {items.length} 项</span>
                   {hasOperationData && (
                     <>
@@ -535,7 +524,7 @@ export default function ProcessingOrderBlock({
                         'rounded px-2 py-0.5 text-xs transition-colors',
                         effectiveFilter === 'all'
                           ? 'bg-primary-50 text-primary-700'
-                          : 'bg-neutral-100 text-neutral-500 hover:bg-neutral-200',
+                          : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200',
                       )}
                     >
                       全部 {items.length}
@@ -597,7 +586,7 @@ export default function ProcessingOrderBlock({
                               {row.item.colorName && (
                                 <span className="text-xs text-primary-600">{row.item.colorName}</span>
                               )}
-                              {quantity && <span className="text-xs text-neutral-400">× {quantity}</span>}
+                              {quantity && <span className="text-xs text-neutral-600">× {quantity}</span>}
                             </div>
                             {row.total > 0 && (
                               <div
@@ -644,20 +633,21 @@ export default function ProcessingOrderBlock({
               </div>
             </>
           )}
-          {po.remark && <p className="mt-2 text-xs text-neutral-500">整体备注：{po.remark}</p>}
+          {po.remark && <p className="mt-2 text-xs text-neutral-600">整体备注：{po.remark}</p>}
 
           {/* 出库作业单（issue #7079）：卖布单**不生成加工单**，只按裁剪 / 打包两道出库作业推进 ——
               页面级一次说明，不逐行重复。 */}
           {outbound && (
-            <p className="mt-2 text-xs text-neutral-500" data-testid="processing-order-outbound-note">
+            <p className="mt-2 text-xs text-neutral-600" data-testid="processing-order-outbound-note">
               卖布单只做出库作业（裁剪 / 打包），没有加工方与交期，报工后按件计件。
             </p>
           )}
 
           {/* 操作区（issue #7634）：本块**不写生产状态** —— 四个动作只在生产明细页。
-              这里只给一个去处，避免商家在销售订单里"直接加工"。 */}
+              这里只给一个去处，避免商家在销售订单里"直接加工"。
+              issue #10563 F11：本块动作是**局部入口**，不是订单下一步动作 ⇒ secondary。 */}
           <div className="po-no-print mt-4 flex flex-wrap items-center gap-2 border-t border-neutral-100 pt-3">
-            <Button size="sm" data-testid="po-go-production" onClick={() => router.push(PRODUCTION_PATH(po.processingOrderNo))}>
+            <Button variant="secondary" size="sm" data-testid="po-go-production" onClick={() => router.push(PRODUCTION_PATH(po.processingOrderNo))}>
               去生产明细
             </Button>
             {po.status === 'completed' && (

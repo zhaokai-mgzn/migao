@@ -238,9 +238,10 @@ describe('CustomersPage', () => {
     expect(screen.getByText('VIP 等级')).toBeInTheDocument()
   })
 
-  it('页面根与筛选入口保留一屏高度链，摘要只读已提交条件（#10227）', async () => {
+  it('列表页自然滚动 + 筛选入口摘要只读已提交条件（issue #10561）', async () => {
     const { container } = render(<CustomersPage />)
-    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    expect(container.firstChild).toHaveClass('space-y-4', 'p-6')
+    expect((container.firstChild as HTMLElement).className).not.toContain('min-h-0')
     const toggle = screen.getByTestId('search-panel-toggle')
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
 

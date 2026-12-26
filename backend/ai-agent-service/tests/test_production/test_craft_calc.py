@@ -706,42 +706,58 @@ class TestPlanAutoDerivation:
         assert data["plan"]["door_width"] == 3.2, "门幅取自请求（SKU 门幅），不是引擎常量兜底"
         assert len(data["plan"]["candidates"]) == 5, "候选表必须真的被算出来（不是空壳）"
 
-    def test_auto_plan_derives_rotated_when_height_exceeds_door_width(self, client):
-        # 门幅 3.1 ⇒ need_h = 3.25 > 3.1 ⇒ 定高买宽不可行；缺口 0.15 > 0.1 ⇒ 接高也不可行
-        # ⇒ 只剩倒幅：ceil(13.3 / 3.1) = 5 幅 × 3.25 = 16.25 → **进位 16.3**
-        data = _data(client, {**PLAN, "fabric_width": 3.1, "height": 2.95})
+    def test_auto_plan_derives_rotated_when_net_gap_exceeds_six_cm(self, client):
+        # 门幅 3.1、窗高 3.2 ⇒ 净缺口 0.1 > 0.06 ⇒ 接高布带不成立
+        # ⇒ 倒幅：ceil(13.3 / 3.1) = 5 幅 × need_h 3.5 = 17.5
+        data = _data(client, {**PLAN, "fabric_width": 3.1, "height": 3.2})
         plan = data["plan"]
         assert plan["cutting_mode"] == "定宽买高"
         assert plan["panels"] == 5
         assert plan["splice_times"] == 4, "5 幅 ⇒ 拼 4 次（splice_times == panels − 1 不变量）"
         assert plan["splice_option"] is None, "R5：N ≥ 4 ⇒ null（不发明「拼4次」）"
         assert plan["notices"], "R5：N ≥ 4 必须显式告知需人工处理"
-        assert data["fabric_meters"] == 16.3
+        assert plan["join_band_pieces"] is None
+        assert data["fabric_meters"] == 17.5
         assert plan["meters"] == data["fabric_meters"]
 
-    def test_auto_plan_prefers_join_height_over_rotated(self, client):
-        """缺口恰 0.05 ≤ 0.1 ⇒ 接高可行，且定高买宽（13.3）比倒幅（5 × 3.25 = 16.25）省 ⇒ 选它。
+    def test_auto_plan_prefers_join_band_over_rotated(self, client):
+        """净窗高 2.95 ≤ 最大门幅 3.2 + 6cm ⇒ 自动推导「接高布带」，不判原「接高」。
 
-        ⚠️ 这条同时钉住「接高只出现在**定高买宽**」（契约订正 v1.1 ③）：倒幅下高方向无缺口。
+        ⚠️ 这条同时钉住「接高布带只出现在**定高买宽**」：倒幅下高方向无缺口；
+        并且 `join_height_m` 保持 null（接高布带 ≠ 用户自定义接高）。
         """
-        data = _data(client, {**PLAN, "height": 2.95})   # 门幅 3.2 ⇒ need_h 3.25 ⇒ 缺口 0.05
+        data = _data(client, {**PLAN, "height": 2.95, "join_band_requested": True})   # 门幅 3.2 ⇒ 需 3.25（卷边 0.3），净缺口 −0.25 ≤ 6cm
         plan = data["plan"]
         assert plan["cutting_mode"] == "定高买宽"
-        assert plan["join_height_m"] == pytest.approx(0.05)
+        assert plan["join_height_m"] is None, "自动推导的是接高布带，不是用户自定义接高"
+        assert plan["join_band_strips"] == 1, "高度只接 1 条 15cm"
+        assert plan["join_band_pieces"] == 5, "ceil(13.3 / 3.2) = 5 片"
+        assert plan["join_band_reason"]
         assert plan["panels"] is None and plan["splice_times"] == 0
-        assert data["fabric_meters"] == 13.3, "R2：接高不参与算料 ⇒ 用料仍是 T"
+        assert plan["join_band_extra_m"] == pytest.approx(0.75), "5 片 × 0.15 米 = 0.75 米"
+        assert data["fabric_meters"] == 14.1, "T 13.3 + 0.75 = 14.05 → 进位到 14.1 米"
+
+    def test_join_band_uses_selected_door_width_not_max(self, client):
+        """门幅 2.8/3.2/3.4、窗高 2.8：选 2.8 也允许走接高布带（不取最大门幅）。"""
+        data = _data(client, {**PLAN, "height": 2.8, "fabric_width": 2.8, "join_band_requested": True})
+        plan = data["plan"]
+        assert plan["door_width"] == 2.8
+        assert plan["cutting_mode"] == "定高买宽"
+        assert plan["join_band_strips"] == 1
+        assert plan["join_band_pieces"] == 5
+        assert plan["join_band_extra_m"] == pytest.approx(0.75)
+        assert data["fabric_meters"] == 14.1
 
     def test_gap_over_limit_falls_back_to_rotated(self, client):
-        """门幅 3.25 ⇒ 零缺口（不接高）；门幅 3.1 ⇒ 缺口 0.15 > 0.1 ⇒ 接高不可行、只剩倒幅。
-
-        红证形态：把上限从 0.1 改成 0.25 ⇒ 门幅 3.1 的算例会判接高可行 ⇒ 本条红（判据 4）。
-        """
+        """门幅 3.25 ⇒ 零缺口（不接高布带）；门幅 3.1 & 窗高 3.2 ⇒ 净缺口 0.1 > 6cm ⇒ 倒幅。"""
         wide = _data(client, {**PLAN, "fabric_width": 3.25, "height": 2.95})
-        assert wide["plan"]["join_height_m"] is None, "need_h == 门幅 3.25 ⇒ 零缺口，无需接高"
+        assert wide["plan"]["join_height_m"] is None
+        assert wide["plan"]["join_band_pieces"] is None, "need_h == 门幅 3.25 ⇒ 零缺口，无需接高布带"
         assert wide["plan"]["cutting_mode"] == "定高买宽"
 
-        narrow = _data(client, {**PLAN, "fabric_width": 3.1, "height": 2.95})
-        assert narrow["plan"]["join_height_m"] is None, "缺口 0.15 > 0.1 ⇒ 不得判接高（R1）"
+        narrow = _data(client, {**PLAN, "fabric_width": 3.1, "height": 3.2})
+        assert narrow["plan"]["join_height_m"] is None
+        assert narrow["plan"]["join_band_pieces"] is None, "净缺口 0.1 > 0.06 ⇒ 不得判接高布带"
         assert narrow["plan"]["cutting_mode"] == "定宽买高"
 
     def test_join_height_candidate_is_chosen_when_it_is_the_only_one(self, client):
@@ -775,17 +791,18 @@ class TestPlanAutoDerivation:
         assert c3["meters"] == pytest.approx(11.2)
 
     def test_auto_over_limit_gap_falls_back_to_pure_rotated(self, client):
-        """订正 v1.3 的连带效果：**纯倒幅只在没有零拼接候选可行时才自动胜出**。
+        """净缺口 > 6cm 时只剩倒幅（接宽也不可行）。
 
-        门幅 3.1 / 窗高 2.95 ⇒ need_h 3.25 > 3.1（定高买宽不可行）、缺口 0.15 > 0.1（接高不可行）、
-        remainder = 13.3 − 2×3.1 = 7.1 > 0.1（接宽不可行）⇒ 只剩倒幅 ⇒ 5 幅 × 3.25 = 16.25 → 16.3。
+        门幅 3.1 / 窗高 3.2 ⇒ need_h 3.5 > 3.1（定高买宽不可行）、净缺口 0.1 > 0.06（接高布带不可行）、
+        remainder = 13.3 − 4×3.1 = 0.9 > 0.1（接宽不可行）⇒ 只剩倒幅 ⇒ 5 幅 × 3.5 = 17.5。
         """
-        data = _data(client, {**PLAN, "fabric_width": 3.1, "height": 2.95})
+        data = _data(client, {**PLAN, "fabric_width": 3.1, "height": 3.2})
         plan = data["plan"]
         assert plan["cutting_mode"] == "定宽买高"
         assert plan["panels"] == 5 and plan["splice_times"] == 4
         assert plan["join_height_m"] is None and plan["join_width_m"] is None
-        assert data["fabric_meters"] == 16.3
+        assert plan["join_band_pieces"] is None
+        assert data["fabric_meters"] == 17.5
 
     def test_manual_join_width_alone_does_not_save_a_panel(self, client):
         """人工接宽（未给拼次）⇒ **不自动省幅**（R7）：用料 = P × need_h = 4 × 2.8 = 11.2。
@@ -803,7 +820,7 @@ class TestPlanAutoDerivation:
     def test_candidates_are_all_reported_with_reasons(self, client):
         plan = _data(client, {**PLAN, "splice_times": 0})["plan"]
         assert [c["key"] for c in plan["candidates"]] == [
-            "fixed_height", "fixed_height_join_height", "fixed_width",
+            "fixed_height", "fixed_height_join_band", "fixed_width",
             "fixed_width_join_width", "fixed_width_join_height",
         ], "契约 §三 的表序（也是选优第 ④ 顺位）"
         assert all(c["reason"] for c in plan["candidates"]), "每条候选都要说清依据（裁定 3）"
@@ -825,6 +842,18 @@ class TestPlanManualOverride:
         assert data["fabric_meters"] == 14.0, "倒幅 5 幅 × 幅长 2.8 米（R7 逐字采用人工加工类型）"
         assert data["fabric_meters"] == plan["meters"]
 
+    def test_manual_cutting_mode_keeps_requested_join_band(self, client):
+        """改单页回填显式 cutting_mode 时，接高布带仍必须生效（#10518 的端点红证）。"""
+        data = _data(client, {
+            **PLAN, "height": 2.8, "fabric_width": 2.8,
+            "cutting_mode": "定高买宽", "join_band_requested": True,
+        })
+        plan = data["plan"]
+        assert plan["auto"] is False
+        assert plan["join_band_pieces"] == 5
+        assert plan["join_band_extra_m"] == pytest.approx(0.75)
+        assert data["fabric_meters"] == 14.1
+
     def test_manual_splice_times_drives_panels_and_meters(self, client):
         data = _data(client, {**PLAN, "cutting_mode": "定宽买高", "splice_times": 2})
         plan = data["plan"]
@@ -840,11 +869,16 @@ class TestPlanManualOverride:
         assert resp.status_code == 400, resp.text
         assert "拼4次" in resp.text or "0~3" in resp.text
 
-    def test_manual_join_height_over_limit_is_422(self, client):
-        """判据 9：人工传 `join_height_m=0.2`（> 0.1）⇒ **422** fail-closed。"""
-        resp = _post(client, {**PLAN, "join_height_m": 0.2})
+    def test_manual_join_height_over_old_limit_is_accepted(self, client):
+        """接高 = 用户自定义高度、没有固定标准（2026-12-24）⇒ 人工传 0.2 米不再 422。"""
+        data = _data(client, {**PLAN, "join_height_m": 0.2})
+        assert data["plan"]["join_height_m"] == pytest.approx(0.2)
+        assert data["plan"]["join_band_pieces"] is None, "人工接高不派生接高布带"
+        assert data["fabric_meters"] == 13.3, "接高仍不参与算料"
+
+    def test_manual_join_height_zero_is_422(self, client):
+        resp = _post(client, {**PLAN, "join_height_m": 0})
         assert resp.status_code == 422, resp.text
-        assert "0.1" in resp.text
 
     def test_manual_join_width_over_limit_is_422(self, client):
         resp = _post(client, {**PLAN, "join_width_m": 0.2})

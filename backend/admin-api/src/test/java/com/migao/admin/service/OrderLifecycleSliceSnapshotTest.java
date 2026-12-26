@@ -1,4 +1,4 @@
-// case_ids: MC-201
+// case_ids: MC-201, OR-086
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -315,7 +315,7 @@ class OrderLifecycleSliceSnapshotTest {
                 return "CASE " + index + " shipWithLogistics(bad method)";
             }
             case 14 -> {
-                // 发货：待付款不可发货
+                // 发货：待付款可发货（issue #10458；未付款不再由收款动作卡住出库）
                 currentOrder = order(orderId, OrderStatusTransitions.PENDING, "900.00", "900.00");
                 lifecycle().shipWithLogistics(orderId, "SF1", "顺丰");
                 return "CASE " + index + " shipWithLogistics(pending)";
@@ -459,6 +459,12 @@ class OrderLifecycleSliceSnapshotTest {
                     inv.getArgument(2), inv.getArgument(3), "->1");
             return 1;
         }).when(stockBatchConsumptionService).reverse(any(), any(), any(), any());
+
+        doAnswer(inv -> {
+            rec("stockBatchConsumptionService.reverseForTermination", inv.getArgument(0), inv.getArgument(1),
+                    inv.getArgument(2), inv.getArgument(3), "->1");
+            return 1;
+        }).when(stockBatchConsumptionService).reverseForTermination(any(), any(), any(), any());
     }
 
     private void rec(String method, Object... args) {

@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -86,7 +87,7 @@ export default function ProductsPage() {
 
   // ===== 排序与分页 =====
   const [page, setPage] = useState(Number(searchParams.get('page')) || 1)
-  const [pageSize, setPageSize] = useState(Number(searchParams.get('size')) || 10)
+  const pageSize = LIST_PAGE_SIZE
   // #387: low_stock=true → 按库存升序展示（低库存优先）
   const lowStockOnly = searchParams.get('low_stock') === 'true'
   const [sortField, setSortField] = useState<ProductSortField>(
@@ -232,11 +233,6 @@ export default function ProductsPage() {
   const handlePageChange = (newPage: number) => {
     setPage(newPage)
     syncUrl({ page: newPage })
-  }
-  const handlePageSizeChange = (newSize: number) => {
-    setPageSize(newSize)
-    setPage(1)
-    syncUrl({ page: 1, size: newSize })
   }
 
   // ===== 排序 =====
@@ -580,7 +576,7 @@ export default function ProductsPage() {
   })()
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="space-y-4 p-6">
       {/* 页面标题（#5877：与侧边栏菜单名 / 顶栏面包屑同名 —— 此前一页三名：侧边栏+顶栏「商品管理」、
           正文「商品列表」；用户 2026-10-01 裁定「商品管理页面本体也要改」） */}
       <PageHeader title="商品管理" className="shrink-0" />
@@ -667,12 +663,12 @@ export default function ProductsPage() {
       )}
 
       {/* 表格 */}
-      <PageCard padded={false} testId="products-empty" className="flex min-h-0 flex-1 flex-col">
+      <PageCard padded={false} testId="products-empty" className="flex flex-col">
         {/* issue #8036：加载态渲染**通用表格骨架**（灰底 + 脉冲），不再让共享 `Table` 印出裸「加载中...」
             + 空白表体 —— 2026-10-24 真栈截图里那形态会被商家读成「这个店没有商品」。
             `columns` 与 `ProductTable` 的 10 列对齐（骨架是纯布局，不参与取数 / 分页 / 筛选）。 */}
         {loading ? (
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div className="overflow-x-auto">
             <TableSkeleton rows={pageSize} columns={10} />
           </div>
         ) : (
@@ -686,7 +682,6 @@ export default function ProductsPage() {
         sortField={sortField}
         sortOrder={sortOrder}
         onPageChange={handlePageChange}
-        onPageSizeChange={handlePageSizeChange}
         onSelectChange={setSelectedIds}
         onSortChange={handleSortChange}
         onView={handleView}
@@ -765,13 +760,13 @@ export default function ProductsPage() {
                 </div>
                 <div className="max-h-72 overflow-auto rounded border border-neutral-200">
                   <table className="w-full text-sm">
-                    <thead className="bg-neutral-50 text-neutral-500">
-                      <tr>
-                        <th className="w-24 px-3 py-2 text-left font-medium">行号</th>
-                        <th className="w-40 px-3 py-2 text-left font-medium">货号</th>
-                        <th className="px-3 py-2 text-left font-medium">原因</th>
-                      </tr>
-                    </thead>
+                    <thead className="bg-neutral-50 text-neutral-600">
+                      <tr className="bg-neutral-50 text-left text-neutral-600">
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-24">行号</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-40">货号</th>
+                        <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">原因</th>
+                      </tr></thead>
+                    
                     <tbody>
                       {importResult.errors.map((error, index) => (
                         <tr key={`${error.row}-${index}`} className="border-t border-neutral-100">

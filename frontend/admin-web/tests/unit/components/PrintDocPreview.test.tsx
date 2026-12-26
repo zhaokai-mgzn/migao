@@ -1,8 +1,21 @@
-// case_ids: UI-027, OR-072
+// case_ids: UI-027, OR-072, UI-189
 // @vitest-environment jsdom
 
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+
+const permissionMock = vi.hoisted(() => ({ canManage: false }))
+vi.mock('@/lib/permission', () => ({
+  usePermission: () => ({
+    has: (code: string) => code === 'system:manage' && permissionMock.canManage,
+    permissions: [],
+    isAdmin: permissionMock.canManage,
+  }),
+}))
+const printFieldsApiMock = vi.hoisted(() => ({ getManage: vi.fn() }))
+vi.mock('@/lib/api-print-fields', () => ({
+  printFieldsApi: { getManage: printFieldsApiMock.getManage, get: vi.fn(), save: vi.fn() },
+}))
 
 const captureMocks = vi.hoisted(() => ({
   captureNodeToPngBlob: vi.fn(),
@@ -104,6 +117,38 @@ const MM_TO_PX = 96 / 25.4
 function openPrintSettings() {
   fireEvent.click(screen.getByTestId('print-settings-toggle'))
 }
+
+describe('打印字段设置位置（issue #10491）', () => {
+  afterEach(() => {
+    cleanup()
+    permissionMock.canManage = false
+    printFieldsApiMock.getManage.mockReset()
+  })
+
+  function renderPreview() {
+    return render(
+      <PrintDocPreview target="processing" title="加工单" media="a4" onPrint={() => {}} onClose={() => {}}>
+        <div>单据</div>
+      </PrintDocPreview>
+    )
+  }
+
+  it('管理员展开「打印设置」才看到打印字段面板；非管理员不显示写面入口', async () => {
+    printFieldsApiMock.getManage.mockResolvedValue({ data: { data: {} } })
+    permissionMock.canManage = true
+    renderPreview()
+    expect(screen.queryByTestId('print-fields-panel')).toBeNull()
+    openPrintSettings()
+    expect(await screen.findByTestId('print-fields-panel')).toBeTruthy()
+    await screen.findByTestId('print-field-quotation-customer')
+    cleanup()
+
+    permissionMock.canManage = false
+    renderPreview()
+    openPrintSettings()
+    expect(screen.queryByTestId('print-fields-panel')).toBeNull()
+  })
+})
 
 describe('打印机引导与本机登记（issue #7957）', () => {
   afterEach(() => {
@@ -271,12 +316,14 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
     expect(screen.getByTestId('print-batch-panel').querySelector('li')).toBeNull()
   })
 
-  it('⓪b 联合打印面板只占**一行**：读数与三个动作全在同一行容器里', () => {
+  it('⓪b 联合打印面板只占**一行**：读数与辅助动作在同一行容器里（开始联合打印不在面板里）', () => {
     renderPanel(fakeBatch())
     const panel = screen.getByTestId('print-batch-panel')
-    for (const id of ['print-batch-summary', 'print-batch-toggle-all', 'print-batch-cancel', 'print-batch-start']) {
+    for (const id of ['print-batch-summary', 'print-batch-toggle-all', 'print-batch-cancel']) {
       expect(panel.contains(screen.getByTestId(id))).toBe(true)
     }
+    // issue #10557：主按钮「开始联合打印」占页脚「打印」的位置（见 ③b），面板里只留辅助动作
+    expect(panel.contains(screen.getByTestId('print-batch-start'))).toBe(false)
     // 勾选项**不在**面板里（它们在上一行，与标签同一行）
     expect(panel.contains(screen.getByTestId('print-batch-chip-sales'))).toBe(false)
   })
@@ -313,6 +360,34 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
     const start = screen.getByTestId('print-batch-start')
     expect(start).toHaveTextContent('开始联合打印')
     expect(start.textContent).not.toMatch(/（\d+ 张）/)
+  })
+
+  it('③b 面板打开 ⇒ 「开始联合打印」占页脚主按钮位，同一个页脚里不再有「打印」（issue #10557）', () => {
+    const batch = fakeBatch()
+    renderPanel(batch)
+    const actions = screen.getByTestId('print-preview-actions')
+    const start = screen.getByTestId('print-batch-start')
+    expect(actions.contains(start)).toBe(true)
+    expect(start).toHaveTextContent('开始联合打印')
+    // 主按钮位只有这一个：普通「打印」必须隐藏（否则两个主按钮并存，用户不知道该点哪个）
+    expect(screen.queryByTestId('print-preview-print')).toBeNull()
+    fireEvent.click(start)
+    expect(batch.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('③c 非联合打印（idle）⇒ 页脚是「打印」，没有「开始联合打印」（issue #10557）', () => {
+    renderPanel(fakeBatch({ stage: 'idle' }))
+    expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
+    expect(screen.queryByTestId('print-batch-start')).toBeNull()
+    // 联合打印入口仍在页脚，点开面板后主按钮才换成「开始联合打印」
+    expect(screen.getByTestId('print-batch-entry')).toBeInTheDocument()
+  })
+
+  it('③d 联合打印进行中 ⇒ 没有「开始联合打印」；失败重试仍是「打印这一张」（issue #10557）', () => {
+    renderPanel(fakeBatch({ stage: 'running', fired: false }))
+    expect(screen.queryByTestId('print-batch-start')).toBeNull()
+    expect(screen.getByTestId('print-batch-stop')).toHaveTextContent('结束')
+    expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印这一张')
   })
 
   it('④ 「全选」降为**文字按钮**（原生 button + aria-pressed，不是描边次级按钮）', () => {
@@ -371,7 +446,7 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
     expect(screen.getByTestId('print-preview-media').textContent).toContain('241mm × 140mm')
   })
 
-  it('①b 水洗唛纸型**固定 50mm × 140mm**（issue #7979）：纸框 / 边距 / 正文字号全从介质矩阵读（旧 50×119 已作废）', () => {
+  it('①b 水洗唛纸型**固定 50mm × 150mm**（issue #7979）：纸框 / 边距 / 正文字号全从介质矩阵读（旧 50×119 已作废）', () => {
     render(
       <PrintDocPreview target="labels" title="水洗唛" media="label-50x140" onPrint={() => {}} onClose={() => {}}>
         <div>单据</div>
@@ -379,10 +454,10 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
     )
     openPrintSettings()
     const paper = screen.getByTestId('print-preview-paper')
-    // 纸型 = 矩阵里的 `label-50x140`（固定 50mm × 140mm，不再是"按内容撑开"的动态长度）
-    expect(printPageBoxMm('label-50x140')).toEqual({ widthMm: 50, heightMm: 140 })
+    // 纸型 = 矩阵里的 `label-50x140`（固定 50mm × 150mm，不再是"按内容撑开"的动态长度）
+    expect(printPageBoxMm('label-50x140')).toEqual({ widthMm: 50, heightMm: 150 })
     expect(paper.style.width).toBe('50mm')
-    expect(paper.style.minHeight).toBe('140mm')
+    expect(paper.style.minHeight).toBe('150mm')
     // 热敏标签：`@page` 边距 0 且无版面内缩 ⇒ 纸框 padding 为 0（纸边即版心）
     expect(printContentInsetMm('label-50x140')).toEqual({ xMm: 0, yMm: 0 })
     // ⚠️ 读长写法而不是 shorthand：jsdom 会把 `0mm 0mm` 归一成 `0mm`（序列化细节，不是版面差异）
@@ -392,7 +467,7 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
     expect(paper.style.fontSize).toBe('11pt')
     expect(printBodyFontPt('label-50x140')).toBe(11)
     const mediaText = screen.getByTestId('print-preview-media').textContent ?? ''
-    expect(mediaText).toContain('50mm × 140mm')
+    expect(mediaText).toContain('50mm × 150mm')
     expect(mediaText).toContain('无边距')
     expect(mediaText).toContain('正文 11pt')
   })
@@ -461,57 +536,57 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
     expect(check!.overflowSheets).toEqual([2])
   })
 
-  it('🔴 每张按**自己的纸长**判溢出（issue #8107 → #10437）：同一份出纸里 50×140 与 50×110 并存，不再用文档级单一 limit', () => {
+  it('🔴 每张按**自己的纸长**判溢出（issue #8107 → #10437）：同一份出纸里 50×150 与 50×120 并存，不再用文档级单一 limit', () => {
     const stage = document.createElement('div')
     // 第 1 张 = 常规唛（140mm，自己声明），内容 60mm ⇒ 装得下
-    const regular = stubSheet(60 * MM_TO_PX, 140 * MM_TO_PX)
-    regular.setAttribute('data-sheet-paper-mm', '50x140')
-    // 第 2 张 = 专属唛（110mm），内容 90mm ⇒ 装得下
-    const optionFits = stubSheet(90 * MM_TO_PX, 110 * MM_TO_PX)
-    optionFits.setAttribute('data-sheet-paper-mm', '50x110')
-    // 第 3 张 = 专属唛，内容 115mm ⇒ 超过**自己的** 110mm（按文档级 140 判会**假绿**）
-    const optionOver = stubSheet(115 * MM_TO_PX, 110 * MM_TO_PX)
-    optionOver.setAttribute('data-sheet-paper-mm', '50x110')
+    const regular = stubSheet(60 * MM_TO_PX, 150 * MM_TO_PX)
+    regular.setAttribute('data-sheet-paper-mm', '50x150')
+    // 第 2 张 = 专属唛（120mm），内容 90mm ⇒ 装得下
+    const optionFits = stubSheet(90 * MM_TO_PX, 120 * MM_TO_PX)
+    optionFits.setAttribute('data-sheet-paper-mm', '50x120')
+    // 第 3 张 = 专属唛，内容 115mm ⇒ 超过**自己的** 110mm（按文档级 150 判会**假绿**）
+    const optionOver = stubSheet(125 * MM_TO_PX, 120 * MM_TO_PX)
+    optionOver.setAttribute('data-sheet-paper-mm', '50x120')
     optionOver.setAttribute('data-sheet-note', '专属唛')
     stage.append(regular, optionFits, optionOver)
 
-    // 文档级 limit = 140mm（水洗唛主纸型）—— 改前这一路会把 115mm 那批判成「装得下」
-    const check = measureSheets(stage, 140)
+    // 文档级 limit = 150mm（水洗唛主纸型）—— 改前这一路会把 115mm 那批判成「装得下」
+    const check = measureSheets(stage, 150)
     if (!check) throw new Error('量不到纸 ⇒ 判据无从取值')
     expect(check.sheets).toBe(3)
-    expect(check.contentMm).toBeCloseTo(115, 1)
+    expect(check.contentMm).toBeCloseTo(125, 1)
     expect(check.overflowSheets).toEqual([3])
     expect(check.overflowMm).toBeCloseTo(5, 1)
     // 纸型清单（按 DOM 顺序去重）—— 预览表头据此显示两种纸
     expect(check.papers).toEqual([
-      { widthMm: 50, heightMm: 140 },
-      { widthMm: 50, heightMm: 110, note: '专属唛' },
+      { widthMm: 50, heightMm: 150 },
+      { widthMm: 50, heightMm: 120, note: '专属唛' },
     ])
-    // 反向对照：同一张 115mm 纸若不声明纸型（= 按文档级 140mm 判）⇒ 空 ——
+    // 反向对照：同一张 115mm 纸若不声明纸型（= 按文档级 150mm 判）⇒ 空 ——
     // 说明上一条真的靠「每张自己的纸」才红（否则它只是重复了旧的单一 limit 口径）
     const loose = document.createElement('div')
-    loose.appendChild(stubSheet(115 * MM_TO_PX, 110 * MM_TO_PX))
-    expect(measureSheets(loose, 140)?.overflowSheets).toEqual([])
+    loose.appendChild(stubSheet(125 * MM_TO_PX, 120 * MM_TO_PX))
+    expect(measureSheets(loose, 150)?.overflowSheets).toEqual([])
   })
 
-  it('🔴 表头纸型能反映**两种纸**（issue #8107 → #10437）：常规唛 50mm × 140mm · 专属唛 50mm × 110mm', async () => {
+  it('🔴 表头纸型能反映**两种纸**（issue #8107 → #10437）：常规唛 50mm × 150mm · 专属唛 50mm × 120mm', async () => {
     render(
       <PrintDocPreview target="labels" title="水洗唛" media="label-50x140" onPrint={() => {}} onClose={() => {}}>
         <div>
-          <div data-print-sheet data-sheet-paper-mm="50x140" />
-          <div data-print-sheet data-sheet-paper-mm="50x110" data-sheet-note="专属唛" />
+          <div data-print-sheet data-sheet-paper-mm="50x150" />
+          <div data-print-sheet data-sheet-paper-mm="50x120" data-sheet-note="专属唛" />
         </div>
       </PrintDocPreview>
     )
     openPrintSettings()
     // 纸面自检异步量一次（重试窗口 1s）⇒ 等它落定，别断言首帧
     await waitFor(() => {
-      expect(screen.getByTestId('print-preview-media').textContent).toContain('专属唛 50mm × 110mm')
+      expect(screen.getByTestId('print-preview-media').textContent).toContain('专属唛 50mm × 120mm')
     })
     const mediaText = screen.getByTestId('print-preview-media').textContent ?? ''
     // 主纸型仍是本单据的介质；额外那张由每张纸自己声明（不改写、不加第二种真值）
-    expect(mediaText).toContain('50mm × 140mm')
-    expect(mediaText).toContain('专属唛 50mm × 110mm')
+    expect(mediaText).toContain('50mm × 150mm')
+    expect(mediaText).toContain('专属唛 50mm × 120mm')
   })
 
   it('④ 🔴 预览副本**不上纸**：显形规则必须包在 `@media screen` 里（否则会出两张）', () => {
@@ -549,23 +624,6 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
     expect(screen.getByTestId('print-preview-capture')).toBeTruthy()
     fireEvent.click(screen.getByTestId('print-preview-print'))
     expect(onPrint).toHaveBeenCalledTimes(1)
-  })
-
-  it('⑤b 打印提示（销售单 PDF 两段式）显示在状态行、不占主按钮', () => {
-    render(
-      <PrintDocPreview
-        target="sales"
-        title="销售单"
-        media="continuous-241x140"
-        onPrint={() => {}}
-        onClose={() => {}}
-        printHint="点「打印」后会生成 PDF 并在新标签页打开，再点新页面右上角打印即可"
-      >
-        <div>单据</div>
-      </PrintDocPreview>
-    )
-    expect(screen.getByTestId('print-preview-hint')).toHaveTextContent('生成 PDF 并在新标签页打开')
-    expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
   })
 
   it('⑤b 复制截图只截到正文高度（issue #10169：不把 A4 纸型 minHeight 的底部留白截进去）', async () => {

@@ -1,4 +1,4 @@
-// case_ids: UI-086, UI-186
+// case_ids: UI-086, UI-186, OR-084
 // 类级元守卫·第二层（issue #6717）：**「关键决策列被挤到默认视口之外」的几何判据**。
 //
 // 为什么单开一个文件（与 `wide-table-action-column-guard.test.ts` 的分工）：
@@ -64,7 +64,7 @@ const COLUMN_WIDTH_PX: Record<string, number> = {
   收货人信息: 200,
   下单时间: 130,
   制单人: 110,
-  到货日: 130,
+  交付日期: 130,
   备注: 160,
   操作: 250,
 }
@@ -104,7 +104,7 @@ const ORDER_COLUMNS_AFTER = [
   '实收款(元)',
   '下单时间',
   '制单人',
-  '到货日',
+  '交付日期',
   '备注',
   '操作',
 ]

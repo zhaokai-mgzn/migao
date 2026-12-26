@@ -89,7 +89,7 @@ const EXPECTED_GROUPS: { key: string; name: string; keys: string[] }[] = [
   },
   { key: 'finance-center', name: '财务', keys: ['finance', 'production-piecework'] },
   { key: 'supply-chain', name: '供应链', keys: ['purchase-orders', 'suppliers'] },
-  { key: 'org-center', name: '组织管理', keys: ['employees', 'roles'] },
+  { key: 'org-center', name: '组织管理', keys: ['employees', 'roles', 'audit-logs'] },
 ]
 /**
  * 一级项（**不占组**）—— 2026-10-17（issue #7087）起共**三个席位**，位置语义各不相同：
@@ -171,7 +171,7 @@ describe('新 IA 事实（issue #5778 + #6404 + #6457 + #6573 + #6580 + #7087 + 
     expect(
       menuGroups.map((g) => ({ key: g.key, keys: g.children.map((c) => c.key) })),
     ).toEqual(EXPECTED_GROUPS.map((g) => ({ key: g.key, keys: g.keys })))
-    expect(ALL_KEYS).toHaveLength(27)
+    expect(ALL_KEYS).toHaveLength(28)
     expect(visibleKeys(ADMIN)).toEqual(ALL_KEYS)
   })
 
@@ -274,7 +274,7 @@ describe('isItemVisible：两条件（adminOnly ∧ permissionCode）', () => {
     const withAdminOnly = menuGroups.flatMap((g) => g.children).filter((c) => c.adminOnly)
     expect(withAdminOnly).toEqual([])
     // 面非空自检：上面的空数组不是因为解析失灵（issue #7140 后 = 19 个组内项）
-    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(24)
+    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(25)
   })
 
   it('🔴 过滤**只有两条件**（adminOnly ∧ permissionCode）：`briefingToggle` 随「每日简报」菜单项撤掉（issue #7087）', () => {
@@ -553,8 +553,8 @@ describe('resolveActiveGroupKey / initialExpandedGroups：默认只展开当前�
         return [item.path, g.key] as const
       }),
     )
-    expect(cases).toHaveLength(24)
-    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(24)
+    expect(cases).toHaveLength(25)
+    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(25)
     for (const [path, groupKey] of cases) {
       expect(`${path} ⇒ ${resolveActiveGroupKey(menuGroups, path)}`).toBe(`${path} ⇒ ${groupKey}`)
     }
@@ -625,7 +625,7 @@ describe('flattenMenu：最前席位 → 全部分组 → 尾席位 → 尾部�
 
   it('顺序 = 27 项全部，且与组结构逐项对齐', () => {
     expect(flat.map((i) => i.key)).toEqual(ALL_KEYS)
-    expect(flat).toHaveLength(27)
+    expect(flat).toHaveLength(28)
     const expected = EXPECTED_GROUPS.flatMap((g) => g.keys.map((k) => ({ key: k, groupKey: g.key, groupName: g.name })))
     // 🔴 issue #7087：最前席位（「经营看板」）由 `head` 参数承载、**排在最前**；
     // 尾席位一级项仍排在**所有分组之后**（席位组可见与否**同序** —— 见 `ALL_KEYS` 的注释）
@@ -709,7 +709,7 @@ describe('searchMenu：命中面 = 菜单名 ∪ 组名 ∪ keywords（+ 排序�
   const items = allItems()
 
   it('面非空自检：可搜索面 = 27 项', () => {
-    expect(items).toHaveLength(27)
+    expect(items).toHaveLength(28)
   })
 
   it('空查询 / 纯空白 ⇒ 空数组（面板的「空查询列全量」由调用方实现，不是本函数）', () => {

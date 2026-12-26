@@ -20,6 +20,7 @@ import {
   effectiveCraftCalcFormula,
   effectiveJoinSourceNamesOf,
   effectiveSpecialOptionsOf,
+  JOIN_BAND_ITEM_NAME,
   type CraftPlanOverrides,
 } from '@/lib/craft-calc-request'
 import {
@@ -52,6 +53,7 @@ import {
   type SystemAutoFeatureRow,
 } from '@/lib/order-create/types'
 import { uniqueColors } from '@/lib/order-create/display'
+import { readTiebackSnapshot, type TiebackCalcResult } from '@/lib/tieback-auto-fee'
 
 export function genId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -112,6 +114,15 @@ export const SHAPED_ITEM_NAME = '定型'
  * 定型等信息即可」⇒ 这套推荐组合由系统**预选**、商家一键「全不采纳」可撤（撤过即留痕，不再勾回）。
  */
 export const DEFAULT_CRAFT_ITEM_NAME = '韩褶'
+
+/** 该行是否在加工项里手选了「接高布带」（勾选才触发推导；默认不自动选） */
+export function joinBandRequestedOf(line: OrderLineItem): boolean {
+  return line.processingItems.some(
+    (pi) =>
+      pi.name === JOIN_BAND_ITEM_NAME &&
+      line.selectedProcessing[pi.id]?.selected === true
+  )
+}
 
 /**
  * 该行的**手选加工项**清单 —— 滤掉**自动推导特征**（`超高`/`超宽`/`倒幅`）。
@@ -468,7 +479,12 @@ export function doorWidthParamsOf(
   if (calc?.craft) params.craft = calc.craft
   if (calc?.has_pattern !== undefined) params.has_pattern = calc.has_pattern
   if (calc?.pattern_repeat !== undefined) params.pattern_repeat = calc.pattern_repeat
-  if (line.craft.cuttingMode) params.cutting_mode = line.craft.cuttingMode
+  // 勾选接高布带时，默认档不是「客服显式选的」⇒ 不把默认加工类型带进门幅规则
+  // （否则规则面不会落到最小可接高门幅）；未勾选时保持既有的默认档几何裁决。
+  if (line.craft.cuttingMode && (!joinBandRequestedOf(line) || line.cuttingModeTouched)) {
+    params.cutting_mode = line.craft.cuttingMode
+  }
+  if (joinBandRequestedOf(line)) params.join_band_requested = true
   const selected = parseDoorWidth(line.selectedSku?.doorWidth)
   if (selected !== null) params.selected_door_width = selected
   return params
@@ -483,6 +499,7 @@ export function doorWidthParamsSignature(params: DoorWidthPlanParams | null): st
     params.door_widths.join(','),
     params.cutting_mode ?? '',
     params.selected_door_width ?? '',
+    params.join_band_requested ? '1' : '0',
     params.open_count ?? '',
     // 用料口径（与算料同源的那些键）**必须进签名** —— 漏项 ⇒ 改了公式/工艺不重发
     // ⇒ 门幅依据静默停在旧口径（与判据 2 的「签名漏项」同族）
@@ -633,6 +650,7 @@ export function effectiveAutoFeaturesOf(line: OrderLineItem): SystemAutoFeatureR
 
 /** 该行已勾选的加工项明细（提交 payload 与加工费预览**共用**这一份构造） */
 export function processingDetailsOf(line: OrderLineItem): Array<Record<string, unknown>> {
+  const joinBandPieces = Number(line.calc?.plan?.join_band_pieces)
   const handPicked = Object.entries(line.selectedProcessing)
     .filter(([, v]) => v.selected)
     .map(([piId, v]) => {
@@ -640,10 +658,17 @@ export function processingDetailsOf(line: OrderLineItem): Array<Record<string, u
       if (!pi) return null
       // issue #4882：快照收缩为 `{id, name, quantity, unit}` —— 单价 / 小计 / 计价方式整体不落
       // （后端 `processing_items` 已无这些列；钱由「加工费组合」按 `[].name` 派生组合键取价）。
+      // 接高布带：数量 = 裁几片（N = ceil(T / D)），由引擎推导，不读手填的 qty。
+      const quantity =
+        pi.name === JOIN_BAND_ITEM_NAME &&
+        Number.isFinite(joinBandPieces) &&
+        joinBandPieces > 0
+          ? joinBandPieces
+          : Math.max(1, Number(v.qty) || 1)
       return {
         id: pi.id,
         name: pi.name,
-        quantity: Math.max(1, Number(v.qty) || 1),
+        quantity,
         unit: pi.unit,
       }
     })
@@ -767,6 +792,32 @@ export function buildLineProcessingInfo(
     ...mainSpec,
   }
 
+  // 接高布带快照（issue #10490）：只落推导结果，供订单详情 / 水洗唛 / 单据打印展示。
+  const plan = line.calc?.plan
+  const joinBandPieces = Number(plan?.join_band_pieces)
+  if (Number.isFinite(joinBandPieces) && joinBandPieces > 0) {
+    const joinBandAuto = (plan as { join_band_auto_extra_m?: number | null } | null)?.join_band_auto_extra_m
+    info.joinBand = {
+      strips: Number(plan?.join_band_strips) || 1,
+      pieces: joinBandPieces,
+      extraMeters: Number(plan?.join_band_extra_m) || 0,
+      baseMeters: Number(plan?.join_band_base_m) || 0,
+      doorWidth: Number(plan?.door_width) || 0,
+      autoExtraMeters: Number(joinBandAuto ?? plan?.join_band_extra_m) || 0,
+      extraOverridden: line.extraMaterialOverrides?.joinBand != null,
+      baseOverridden: line.baseMaterialOverride != null,
+    }
+  }
+
+  // 绑带快照（issue #10507）：风格 / 片数 / 额外米数 / 余料或加料模式，供详情、费用明细与纸面读取。
+  const tiebackSnapshot = readTiebackSnapshot(line.calc as TiebackCalcResult | null)
+  if (tiebackSnapshot) {
+    info.tieback = tiebackSnapshot
+  }
+  if (line.autoFeeOptionKeys && line.autoFeeOptionKeys.length > 0) {
+    info.autoFeeOptionKeys = line.autoFeeOptionKeys
+  }
+
   // 部位备注（issue #5685）：**有值才落键**（缺值不写 `""`）—— 逐字透传商家的输入（只去首尾空白）。
   if (remark) info.remark = remark
   // 安装位置（issue #7856）：同上 —— 缺值不落键（写 `""` 会被下游读成「填过」，纸面多印一行空值）。
@@ -775,7 +826,15 @@ export function buildLineProcessingInfo(
   // 加工费米数（裁定 R-b：= 该套窗**主布行**米数）+ 算料输出（#4273：输入与输出都要落）。
   // ⚠️ `ProcessingFeeCalculator.METER_KEYS = (processingMeters, fabric_meters)` ——
   //    一个都不写 ⇒ 服务端判「缺加工费米数」⇒ 加工费按 0 计（#4450 实证的第二处缺口）。
-  const meters = Number(line.quantity)
+  // 接高布带：加工费米数 = 基础定高用料 T（不含布带另加 N×0.15）；订单数量/面料米数是 T+额外。
+  const joinBandBase = Number(plan?.join_band_base_m)
+  const tiebackBase = Number(tiebackSnapshot?.baseMeters)
+  const meters =
+    Number.isFinite(joinBandBase) && joinBandBase > 0
+      ? joinBandBase
+      : Number.isFinite(tiebackBase) && tiebackBase > 0
+        ? tiebackBase
+        : Number(line.quantity)
   if (Number.isFinite(meters) && meters > 0) info.processingMeters = meters
   const calcMeters = Number(line.calc?.fabric_meters)
   if (Number.isFinite(calcMeters) && calcMeters > 0) info.fabric_meters = calcMeters
@@ -856,14 +915,22 @@ export function buildLineProcessingInfo(
  */
 export function requantifyProcessing(
   line: OrderLineItem,
-  meters: number
+  meters: number,
+  joinBandPieces?: number
 ): Record<string, { selected: boolean; qty: number }> {
   const next: Record<string, { selected: boolean; qty: number }> = { ...line.selectedProcessing }
   Object.entries(next).forEach(([piId, cfg]) => {
     if (!cfg.selected) return
     // 目录里找不到该项（勾选后被停用/移除）⇒ 保持原数量，不凭空改（同 #4882 前的处置）
-    if (!line.processingItems.some((p) => p.id === piId)) return
-    next[piId] = { ...cfg, qty: deriveProcessingQty(meters) }
+    const item = line.processingItems.find((p) => p.id === piId)
+    if (!item) return
+    const qty =
+      item.name === JOIN_BAND_ITEM_NAME &&
+      Number.isFinite(joinBandPieces) &&
+      (joinBandPieces as number) > 0
+        ? (joinBandPieces as number)
+        : deriveProcessingQty(meters)
+    next[piId] = { ...cfg, qty }
   })
   return next
 }
@@ -1088,6 +1155,7 @@ export function calcInputOf(line: OrderLineItem, calcConfig: CraftCalcConfig | n
     cuttingModeOverride: line.cuttingModeTouched ? line.craft.cuttingMode : undefined,
     // 人工加（裁定 4）：拼次 / 接高 / 接宽 —— 越界值由 `craftCalcParamsOf` 拒发（fail-closed）
     planOverrides: line.planOverrides ?? null,
+    joinBandRequested: joinBandRequestedOf(line),
   }
 }
 

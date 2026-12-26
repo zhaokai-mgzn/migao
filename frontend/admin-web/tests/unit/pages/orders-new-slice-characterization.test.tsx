@@ -1,4 +1,4 @@
-// case_ids: MC-243
+// case_ids: MC-243, OR-084
 /**
  * **下单页切片 · 行为冻结判据（characterization test）** —— issue #8725 第一档。
  *
@@ -118,6 +118,13 @@ vi.mock('@/lib/api', () => ({
     interpret: () => Promise.resolve({ data: { data: { fields: [] } } }),
   },
 }))
+
+// 行为冻结只判「切片前后是否一致」；交付日期默认值取业务日 +7，跨日会让整页 HTML 漂移。
+// 固定一个业务日，避免这条 characterization 在午夜后无意义地变红（不改变被测代码）。
+vi.mock('@/lib/order-urgency', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/order-urgency')>()
+  return { ...actual, defaultDeliveryDate: () => '2026-12-31' }
+})
 
 vi.mock('next/link', () => ({
   default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => (
@@ -510,8 +517,10 @@ describe('下单页切片 · 行为冻结（characterization，issue #8725 第�
         // 这里再补一条**具名**判据，让「golden 丢了」不是静默跳过。
         expect(Object.keys(goldens).sort()).toEqual(['01-empty', '02-craft-spec', '03-processing-fee', '04-fabric'])
         // 扫描面非空自证：每个场景都必须采到**具名**读数（0 处观测 = 空判据 ⇒ 红）
+        // 2026-12-26（issue #10563 F18）：空表单不再假报「合计 ¥0.00」⇒ 空态锚改为
+        // `fee-summary-empty[0]`（`fee-summary-total[0]` 只在选了商品后出现）。
         const REQUIRED_ANCHORS: Record<string, string[]> = {
-          '01-empty': ['fee-summary-total[0]', 'fee-detail-toggle[0]', 'order-logistics-type[0]'],
+          '01-empty': ['fee-summary-empty[0]', 'fee-detail-toggle[0]', 'order-logistics-type[0]'],
           '02-craft-spec': ['craft-plan[0]', 'craft-plan-meters[0]', 'meters-formula-text[0]'],
           '03-processing-fee': ['fee-detail-panel[0]', 'fee-combination-name[0]', 'fee-unit-price[0]'],
           '04-fabric': ['fee-summary-total[0]', 'group-input-row[0]', 'fee-detail-toggle[0]'],

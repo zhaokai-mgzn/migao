@@ -2997,3 +2997,34 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: BM-090
+    legacy_id: ""
+    title: "#10465 工人扫码后展示交付日期与剩余/超期状态：超期页头红条「已超期 N 天」、今天/临近提示条、正常普通行、已交付不提示"
+    domains:
+      - bmini
+      - worker
+      - production
+    tier: normal
+    persona: ""
+    tags:
+      - bmini
+      - worker
+      - delivery-date
+      - report
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-24：工人在扫码后要把剩余交付日期/超期等状态有个强提示，特别是超期后页面如何表达"
+    expectations: []
+    data_checks:
+      - "判据 1·服务端状态计算：按业务日（Asia/Shanghai）计算 delivery_days_left；剩 1-3 天 near、0 天 today、负数 overdue、无日期 unset、已发货/已完成/已取消/已作废 closed；扫码响应（新码与旧码降级）都带 delivery_date/delivery_days_left/delivery_state。执行点 = backend ProductionScanDeliveryTest。"
+      - "判据 2·页面表达：超期在页头红色提示条「已超期 N 天」+ 交付日期，不弹窗、不阻断报工；今天/临近为琥珀提示条；正常/未设置为普通行；closed 不显示。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx（#10465 四用例）。"
+    skip_reason: "[backend-contract] 工人扫码页确定性判据（Java 服务端状态单测 + bmini jest 渲染），无 LLM 行为，不进 agent-eval 冒烟"
+    merge_log: "2026-12-24 新增（issue #10465）：扫码响应下发交付状态；报工页按状态强提示（超期最强、不阻断报工）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanDeliveryTest.java"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

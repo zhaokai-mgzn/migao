@@ -1,4 +1,5 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { InlineMarkdown } from '@/lib/inline-markdown'
 import { displayEnum } from '@/lib/enum-display'
@@ -6,7 +7,7 @@ import { SALE_FORM_FABRIC } from '@/lib/sale-form'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PackageMinus, Plus, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, EmptyState, Input, Modal, PageCard, PageHeader, Select, Table, TableSkeleton } from '@/components/ui'
+import { Button, EmptyState, Input, Modal, PageCard, PageHeader, Pagination, Select, Table, TableSkeleton } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import WarehouseLocationPanel from '@/components/stock/WarehouseLocationPanel'
 import SkuPicker, { type SkuPickerChoice, skuLineLabel } from '@/components/products/SkuPicker'
@@ -85,10 +86,13 @@ export default function OutboundOrdersPage() {
   const [orders, setOrders] = useState<OutboundOrder[]>([])
   const [ordersLoading, setOrdersLoading] = useState(true)
   const [ordersError, setOrdersError] = useState(false)
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: ordersPage, setPage: setOrdersPage, pageItems: pagedOrders, total: ordersTotal, pageSize: ordersPageSize } = useClientListPage(orders)
 
   const [finished, setFinished] = useState<FinishedGoods[]>([])
   const [finishedLoading, setFinishedLoading] = useState(false)
   const [finishedError, setFinishedError] = useState(false)
+  const { page: finishedPage, setPage: setFinishedPage, pageItems: pagedFinished, total: finishedTotal, pageSize: finishedPageSize } = useClientListPage(finished)
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [createOpen, setCreateOpen] = useState(false)
@@ -326,7 +330,7 @@ export default function OutboundOrdersPage() {
   )
 
   return (
-    <div data-testid="outbound-orders-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div data-testid="outbound-orders-page" className="space-y-4 p-6">
       <PageHeader
         className="shrink-0"
         title={
@@ -418,7 +422,7 @@ export default function OutboundOrdersPage() {
               重置
             </Button>
           </PageCard>
-          <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <PageCard padded={false} className="flex flex-col overflow-hidden">
 
           {ordersError ? (
             <ListLoadError
@@ -435,14 +439,20 @@ export default function OutboundOrdersPage() {
           ) : (
             <Table
               columns={orderColumns}
-              dataSource={orders}
+              dataSource={pagedOrders}
               loading={ordersLoading}
               rowKey={(row) => row.id}
               onRowClick={(row) => void openDetail(row)}
               emptyText="还没有出库单：布料出库点右上角「新建出库单」；成品出库在发货时自动生成"
-              fill
-              stickyHeader
               testId="outbound-table-scroll"
+            />
+          )}
+          {ordersTotal > 0 && (
+            <Pagination
+              current={ordersPage}
+              pageSize={ordersPageSize}
+              total={ordersTotal}
+              onChange={setOrdersPage}
             />
           )}
           </PageCard>
@@ -450,7 +460,7 @@ export default function OutboundOrdersPage() {
       )}
 
       {tab === 'finished' && (
-        <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <PageCard padded={false} className="flex flex-col overflow-hidden">
           {finishedError ? (
             <ListLoadError
               testId="finished-goods-load-error"
@@ -479,14 +489,20 @@ export default function OutboundOrdersPage() {
           ) : (
             <Table
               columns={finishedColumns}
-              dataSource={finished}
+              dataSource={pagedFinished}
               rowKey={(row) => String(row.id)}
               /* issue #8040：与同页「还没有出库单」同一口径 —— 说清为什么空、去哪看/建，
                  不再用一句裸描述（同页两套口径统一成详说）。 */
               emptyText="成品仓暂时是空的 —— 工人在手机端完成打包后，会自动分配成品仓仓位号"
-              fill
-              stickyHeader
               testId="outbound-finished-table-scroll"
+            />
+          )}
+          {finishedTotal > 0 && (
+            <Pagination
+              current={finishedPage}
+              pageSize={finishedPageSize}
+              total={finishedTotal}
+              onChange={setFinishedPage}
             />
           )}
         </PageCard>
@@ -535,13 +551,13 @@ export default function OutboundOrdersPage() {
           {draftLines.length > 0 && (
             <div className="overflow-x-auto rounded-lg border border-neutral-200">
               <table className="w-full text-sm" data-testid="outbound-draft-table">
-                <thead className="bg-neutral-50 text-left text-neutral-500">
-                  <tr>
-                    <th className="px-3 py-2 whitespace-nowrap">货号 / 规格</th>
-                    <th className="px-3 py-2 w-40 whitespace-nowrap">出库数量（米）</th>
-                    <th className="px-3 py-2 w-20 whitespace-nowrap" />
-                  </tr>
-                </thead>
+                <thead className="bg-neutral-50 text-neutral-600">
+                  <tr className="bg-neutral-50 text-left text-neutral-600">
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">货号 / 规格</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-40">出库数量（米）</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-20" />
+                  </tr></thead>
+                
                 <tbody>
                   {draftLines.map((line) => (
                     <tr key={line.skuId} className="border-t border-neutral-100">
@@ -609,15 +625,15 @@ export default function OutboundOrdersPage() {
             </div>
             <div className="overflow-x-auto rounded-lg border border-neutral-200">
               <table className="w-full text-sm">
-                <thead className="bg-neutral-50 text-left text-neutral-500">
-                  <tr>
-                    <th className="px-3 py-2 whitespace-nowrap">货号 / 品名</th>
-                    <th className="px-3 py-2 whitespace-nowrap">仓位号</th>
-                    <th className="px-3 py-2 text-right whitespace-nowrap">数量</th>
-                    <th className="px-3 py-2 text-right whitespace-nowrap">单价</th>
-                    <th className="px-3 py-2 text-right whitespace-nowrap">金额</th>
-                  </tr>
-                </thead>
+                <thead className="bg-neutral-50 text-neutral-600">
+                  <tr className="bg-neutral-50 text-left text-neutral-600">
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">货号 / 品名</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">仓位号</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">数量</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">单价</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">金额</th>
+                  </tr></thead>
+                
                 <tbody>
                   {(detail.items ?? []).map((item, index) => (
                     <tr key={item.id ?? index} className="border-t border-neutral-100">

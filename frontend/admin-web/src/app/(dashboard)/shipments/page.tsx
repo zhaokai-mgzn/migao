@@ -1,4 +1,5 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 // 发货单列表页（issue #5939）—— 大菜单「仓储与物料 ▸ 发货单」的页面（page.tsx 本体 = 客户端组件，
 // 与 `/inbound-orders` 同构）。
@@ -12,7 +13,7 @@ import { useRouter } from 'next/navigation'
 import { Truck } from 'lucide-react'
 import { orderApi, shipmentApi } from '@/lib/api'
 import { usePermission } from '@/lib/permission'
-import { Button, PageCard, PageHeader, SearchPanel, TableSkeleton } from '@/components/ui'
+import { Button, PageCard, PageHeader, Pagination, SearchPanel, TableSkeleton } from '@/components/ui'
 import type { SearchFieldSpec } from '@/components/ui'
 import { SEARCH_CONTROL_CLASS } from '@/components/ui/SearchPanel'
 // 来源展示口径（内部键不上屏，issue #6664 第 5 条）：与判据同一份模块
@@ -68,6 +69,8 @@ export default function ShipmentsPage() {
   const [loading, setLoading] = useState(false)
   /** 读面失败（与「暂无发货单」互斥）：故障不是业务事实，issue #6664 第 3 条 */
   const [loadError, setLoadError] = useState(false)
+  // issue #10561：列表统一每页 20 条（客户端分页；超出一页翻页查看）。
+  const { page: listPage, setPage: setListPage, pageItems: pagedRows, total: rowsTotal, pageSize } = useClientListPage(rows)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -108,7 +111,7 @@ export default function ShipmentsPage() {
   ]
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="space-y-4 p-6">
       {/* 页头 */}
       <PageHeader
         className="shrink-0"
@@ -133,32 +136,32 @@ export default function ShipmentsPage() {
       />
 
       {/* 列表 */}
-      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageCard padded={false} className="flex flex-col overflow-hidden">
         {/* issue #8048：加载态 = 通用表格骨架（#8036 口径：页面级三元），与 8 列对齐；
             不再在 tbody 里印裸「加载中…」+ 空白表体。
             🔴 只在**首次加载**（列表为空）出骨架：点「查询」会触发刷新，刷新时已有读数 ⇒
             表格照旧在场（同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径）。 */}
         {loading && rows.length === 0 ? (
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div className="overflow-x-auto">
             <TableSkeleton rows={8} columns={8} />
           </div>
         ) : (
-        <div data-testid="shipments-table-scroll" className="min-h-0 flex-1 overflow-auto">
+        <div data-testid="shipments-table-scroll" className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-neutral-600">
-            <tr>
-              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">发货单号</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">订单号</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">客户</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">来源</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">发货人</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">发货时间</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">实发</th>
-              <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2.5 font-medium">操作</th>
-            </tr>
-          </thead>
+            <tr className="bg-neutral-50 text-left text-neutral-600">
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">发货单号</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">订单号</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">客户</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">来源</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">发货人</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">发货时间</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">实发</th>
+              <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+            </tr></thead>
+          
           <tbody>
-            {rows.map((row) => (
+            {pagedRows.map((row) => (
               <tr
                 key={row.id}
                 data-testid="shipment-row"
@@ -180,7 +183,7 @@ export default function ShipmentsPage() {
                 <td className="px-4 py-2.5 text-neutral-700" data-testid="shipment-shipped">
                   {shippedSummary(row)}
                 </td>
-                <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                <td className="px-4 py-2.5 text-left whitespace-nowrap">
                   {has('order:view') && (
                     <Button
                       variant="ghost"
@@ -224,6 +227,14 @@ export default function ShipmentsPage() {
           </tbody>
         </table>
         </div>
+        )}
+        {rowsTotal > 0 && (
+          <Pagination
+            current={listPage}
+            pageSize={pageSize}
+            total={rowsTotal}
+            onChange={setListPage}
+          />
         )}
       </PageCard>
 

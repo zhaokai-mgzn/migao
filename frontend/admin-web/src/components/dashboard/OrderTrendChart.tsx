@@ -46,7 +46,7 @@ export default function OrderTrendChart({ data, loading, readFailed = false, onR
                 'px-3 py-1 rounded-md text-xs font-medium transition-colors',
                 range === d
                   ? 'bg-white text-neutral-900 shadow-sm'
-                  : 'text-neutral-500 hover:text-neutral-700'
+                  : 'text-neutral-600 hover:text-neutral-700'
               )}
             >
               {d === 7 ? '近7天' : '近30天'}
@@ -60,11 +60,11 @@ export default function OrderTrendChart({ data, loading, readFailed = false, onR
           <div className="animate-spin w-6 h-6 border-2 border-primary-500 border-t-transparent rounded-full" />
         </div>
       ) : readFailed ? (
-        <div data-testid="order-trend-read-failed" className="h-[260px] flex items-center justify-center text-neutral-400 text-sm">
+        <div data-testid="order-trend-read-failed" className="h-[260px] flex items-center justify-center text-neutral-600 text-sm">
           订单趋势没读到
         </div>
       ) : data.length === 0 ? (
-        <div className="h-[260px] flex items-center justify-center text-neutral-400 text-sm">
+        <div className="h-[260px] flex items-center justify-center text-neutral-600 text-sm">
           暂无数据
         </div>
       ) : (

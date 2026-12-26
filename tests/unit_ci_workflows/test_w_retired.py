@@ -145,7 +145,7 @@ def w_serving_problems(conf: str) -> list[str]:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 二、module 闭包：两个入口沿 import 递归，全部落在 report-h5 内
+# 二、module 闭包：两个入口沿 import 递归，全部落在 report-h5 内或显式共享目录 shared/ 内
 # ══════════════════════════════════════════════════════════════════════════════
 
 _IMPORT_RE = re.compile(
@@ -157,10 +157,25 @@ def _html_entry(text: str) -> list[str]:
     return re.findall(r"""<script[^>]*\bsrc=['"]([^'"]+)['"]""", text)
 
 
-def closure_problems(root: Path) -> list[str]:
-    """从每个 `*.html` 的入口脚本出发，递归所有相对 import；缺文件 / 越界 ⇒ 具名问题。"""
+def closure_problems(root: Path, shared_root: Path | None = None) -> list[str]:
+    """从每个 `*.html` 的入口脚本出发，递归所有相对 import；缺文件 / 越界 ⇒ 具名问题。
+
+    issue #10298：公共业务层落在 `frontend/bmini-app/shared/`，页面源码用
+    `../../shared/worker/...` 引用（发布时由 copy-report-h5 拷进 `dist/report/shared/`）。
+    这里显式允许**同级的 `shared/` 目录**，其余越界仍判红（不放宽到任意目录）。
+    """
     problems: list[str] = []
     root = root.resolve()
+    if shared_root is None:
+        candidate = root.parent / "shared"
+        shared_root = candidate if candidate.is_dir() else None
+    else:
+        shared_root = shared_root.resolve()
+    allowed = [root] + ([shared_root] if shared_root is not None else [])
+
+    def _within(path: Path) -> bool:
+        return any(path == base or base in path.parents for base in allowed)
+
     entries: list[Path] = []
     for page in sorted(root.glob("*.html")):
         for src in _html_entry(page.read_text(encoding="utf-8")):
@@ -177,8 +192,8 @@ def closure_problems(root: Path) -> list[str]:
         if path in seen:
             continue
         seen.add(path)
-        if root not in path.parents and path != root:
-            problems.append(f"module 闭包越出 {REPORT_REL}/：{path}")
+        if not _within(path):
+            problems.append(f"module 闭包越出 {REPORT_REL}/ 且不在共享目录 shared/ 内：{path}")
             continue
         if not path.is_file():
             problems.append(f"module 闭包缺文件：{path.relative_to(REPO) if path.is_relative_to(REPO) else path}")
@@ -252,6 +267,10 @@ def publish_problems(
         problems.append(f"{COPY_REL} 不再把 report-h5 拷进 dist/report/")
     if "tests" not in copy_text:
         problems.append(f"{COPY_REL} 没排除 tests/ ⇒ 测试夹具会进线上静态面")
+    if "shared" not in _code_lines(copy_text):
+        problems.append(
+            f"{COPY_REL} 不再拷贝共享业务层 shared/ ⇒ 线上 `../../shared/` 相对 import 404（issue #10298 白屏形态）"
+        )
     missing = sorted(set(PAGES) - pages_present)
     if missing:
         problems.append(f"{REPORT_REL} 缺页：{missing}（发布腿会少发一整张动线）")
@@ -281,7 +300,7 @@ def test_w_is_retired_and_b_report_is_served() -> None:
 
 
 def test_report_h5_module_closure_is_complete() -> None:
-    """不变式 2：两个入口的 import 闭包全部落在 report-h5 内、且文件都在。"""
+    """不变式 2：两个入口的 import 闭包全部落在 report-h5 内或显式共享目录 shared/ 内、且文件都在。"""
     assert REPORT_DIR.is_dir(), f"{REPORT_REL} 不存在 ⇒ 页面没迁进来"
     problems = closure_problems(REPORT_DIR)
     assert problems == [], "module 闭包不完整（线上会白屏）：\n" + "\n".join(f"  {p}" for p in problems)

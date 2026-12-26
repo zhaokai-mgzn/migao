@@ -47,8 +47,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -77,11 +79,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiredArgsConstructor(onConstructor_ = @Autowired)
 public class InboundOrderService {
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
-    /** 入库单号序号（RK-yyyyMMdd-NNNN）；DB 唯一索引兜底防重号，同 ProcessingOrderService 口径 */
+    /** 入库单号序号（RK-yyMMdd-NNN）；DB 唯一索引兜底防重号，同 ProcessingOrderService 口径 */
     private static final AtomicInteger INBOUND_SEQ = new AtomicInteger(0);
-    /** 批次号序号（PC-yyyyMMdd-NNNN） */
+    /** 批次号序号（PC-yyMMdd-NNN） */
     private static final AtomicInteger BATCH_SEQ = new AtomicInteger(0);
 
     /** 列表一次最多返回的单据数（同族页面口径；入库单是流水型单据，不做深分页） */
@@ -163,7 +164,8 @@ public class InboundOrderService {
     /**
      * 建单（草稿态，**不动库存**）。
      *
-     * <p>批次号**此时不生成** —— 它代表「真的收货了」，只在过账时写（见 {@link #post}）。</p>
+     * <p>批次号：请求里填了自定义批次号（如旧 ERP 批次号）就随明细行落库、过账时原样使用；
+     * 留空则此时不生成，过账时按 {@code PC-yyMMdd-NNN} 默认生成（见 {@link #post}）。</p>
      *
      * <p><b>幂等（issue #5148 GAP-02）</b>：带 {@code importRunId} 时，同一
      * {@code (tenantId, importRunId)} 只建一张单 —— 已存在则直接返回那一张（不建第二张；
@@ -255,6 +257,8 @@ public class InboundOrderService {
                     // （按卷录入 = 卷数 × 卷长），这里只做乘法 —— 不在这里第二次换算
                     .amount(amountOf(item.getQuantity(), item.getUnitCost()))
                     .dyeLot(trimToNull(item.getDyeLot()))
+                    // 批次号（issue #10468）：建单时填了就落行上，过账时优先使用；留空 ⇒ 过账自动生成
+                    .batchNo(item.getBatchNo())
                     // 旧系统批次号（V118 / issue #5153）：**外部事实**，原样透传 —— 与 batch_no
                     // （服务端生成的系统号）两列两义，永不互相赋值（V111 明令不得互相冒充）
                     .legacyBatchNo(item.getLegacyBatchNo())
@@ -485,7 +489,7 @@ public class InboundOrderService {
     // ============================================================ 过账（核心）
 
     /**
-     * 过账：**抢过账权（原子闸）** → **自动生成批次号** → **自动加库存** → 落库存台账 → 按移动加权平均重算成本。
+     * 过账：**抢过账权（原子闸）** → **取批次号**（明细行带自定义号则原样使用，否则自动生成） → **自动加库存** → 落库存台账 → 按移动加权平均重算成本。
      *
      * <p>状态迁移 {@code draft → posted} 是**幂等闸**：已过账的单再调一次会被拒（不会二次加库存）。
      * 整个方法在一个事务里，任一行失败 ⇒ 全部回滚（不留下「加了半个单」的库存）。</p>
@@ -598,31 +602,47 @@ public class InboundOrderService {
             //    （受影响行数 1 = 号归我、0 = 刚被抢 ⇒ 换候选重来），与 `uk_stock_batches_no`
             //    在同一事务内完成；台账 `after-sales-sideeffect-concurrency-ledger.json` 把它连同
             //    过账 CAS 一起登记为 `InboundOrderService#post` 的并发保护。
+            // 🔴 可修改批次号（issue #10468）：建单时按行带下来的 `batchNo` **优先于自动取号**
+            //    （旧 ERP 批次号直接填在这里）；留空才按原规则默认生成。
+            String presetBatchNo = trimToNull(line.getBatchNo());
             String batchNo = null;
-            for (int attempt = 0; attempt < BATCH_NO_ATTEMPTS && batchNo == null; attempt++) {
-                String candidate = generateBatchNo();
-                batch.setBatchNo(candidate);
-                // 测试探针（issue #6248）：把「候选已定 → 交给 DB 裁」之间的窗口拉长（生产恒为 0，
-                // 无分支成本），用于证明「读-判-写」窗口可被利用；见 BatchNoTakeRaceRealDbTest。
-                if (BATCH_NO_PROBE_PAUSE_MILLIS > 0) {
-                    try {
-                        Thread.sleep(BATCH_NO_PROBE_PAUSE_MILLIS);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        throw BusinessException.conflict("批次号取号被中断，请重试",
-                                "过账未完成，单据仍是草稿；请重新发起过账");
+            if (presetBatchNo != null) {
+                batch.setBatchNo(presetBatchNo);
+                if (stockBatchMapper.update(batch) == 1) {
+                    batchNo = presetBatchNo;
+                } else {
+                    // 商家明确填的号被占用 ⇒ 显式 409，**不静默换成另一个号**（否则单据上的号
+                    // 与商家填的对不上，回执还与实物标签不一致）；事务回滚 ⇒ 库存零变化。
+                    throw BusinessException.conflict(
+                            "批次号「" + presetBatchNo + "」已被占用",
+                            "同一租户内批次号必须唯一；请修改该行的批次号后重新提交（本次入库未生效，库存未变）");
+                }
+            } else {
+                for (int attempt = 0; attempt < BATCH_NO_ATTEMPTS && batchNo == null; attempt++) {
+                    String candidate = generateBatchNo();
+                    batch.setBatchNo(candidate);
+                    // 测试探针（issue #6248）：把「候选已定 → 交给 DB 裁」之间的窗口拉长（生产恒为 0，
+                    // 无分支成本），用于证明「读-判-写」窗口可被利用；见 BatchNoTakeRaceRealDbTest。
+                    if (BATCH_NO_PROBE_PAUSE_MILLIS > 0) {
+                        try {
+                            Thread.sleep(BATCH_NO_PROBE_PAUSE_MILLIS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw BusinessException.conflict("批次号取号被中断，请重试",
+                                    "过账未完成，单据仍是草稿；请重新发起过账");
+                        }
+                    }
+                    if (stockBatchMapper.update(batch) == 1) {
+                        batchNo = candidate;
+                    } else {
+                        log.warn("批次号刚被占用，重新生成: tenant={}, candidate={}", tenantId, candidate);
                     }
                 }
-                if (stockBatchMapper.update(batch) == 1) {
-                    batchNo = candidate;
-                } else {
-                    log.warn("批次号刚被占用，重新生成: tenant={}, candidate={}", tenantId, candidate);
+                if (batchNo == null) {
+                    throw new BusinessException("BATCH_NO_EXHAUSTED",
+                            "批次号连续 " + BATCH_NO_ATTEMPTS + " 次生成失败（当天号段疑似被占满或与库内已用号重叠），"
+                                    + "请稍后重试或联系管理员", 409);
                 }
-            }
-            if (batchNo == null) {
-                throw new BusinessException("BATCH_NO_EXHAUSTED",
-                        "批次号连续 " + BATCH_NO_ATTEMPTS + " 次生成失败（当天号段疑似被占满或与库内已用号重叠），"
-                                + "请稍后重试或联系管理员", 409);
             }
             batchNos.add(batchNo);
 
@@ -651,7 +671,7 @@ public class InboundOrderService {
                     "入库单过账" + (line.getDyeLot() != null ? "（缸号 " + line.getDyeLot() + "）" : ""),
                     unitCost, beforeAvg, afterAvg);
 
-            // ④ 行上回写批次号（草稿态为 NULL；过账后才有 —— 批次号 = 「真的收货了」）
+            // ④ 行上回写批次号（自定义号在过账前已随行落库，这里保证与批次行一致；留空的在过账时生成）
             InboundOrderItem patch = new InboundOrderItem();
             patch.setId(line.getId());
             patch.setBatchNo(batchNo);
@@ -853,6 +873,7 @@ public class InboundOrderService {
         Map<String, Map<Long, ProductSku>> skuCache = new HashMap<>();
         List<InboundOrderCreateRequest.Item> items = new ArrayList<>();
         Map<Long, ProductSku> skuByIdAll = new LinkedHashMap<>();
+        Set<String> seenBatchNos = new LinkedHashSet<>();
         int idx = 0;
         for (InboundOrderCreateRequest.Item item : req.getItems()) {
             idx++;
@@ -897,6 +918,15 @@ public class InboundOrderService {
             MoneyScale.requireTwoDecimalsOrNull(amountOf(item.getQuantity(), item.getUnitCost()),
                     "商品明细第 " + idx + " 项的入库金额（" + (byRolls ? "卷数 × 卷长 × 单价" : "数量 × 单价") + "）");
             item.setLegacyBatchNo(legacyBatchNoOf(item.getLegacyBatchNo(), source, idx));
+            // 批次号（issue #10468）：可空（留空 ⇒ 过账默认生成）；填了就原样使用。
+            // 同一张单的多行不得重复（stock_batches 的唯一索引是 (tenant_id, batch_no)，
+            // 一张单里重复必然在过账时撞号 ⇒ 提前说清楚，不让用户看到含糊的 409）。
+            item.setBatchNo(customBatchNoOf(item.getBatchNo(), idx));
+            if (item.getBatchNo() != null && !seenBatchNos.add(item.getBatchNo())) {
+                throw BusinessException.validationError(
+                        "商品明细第 " + idx + " 项的批次号「" + item.getBatchNo()
+                                + "」在本单中重复（一个批次号只能用于一个明细行）");
+            }
             Map<Long, ProductSku> skuById = skuCache.computeIfAbsent(item.getProductId(), this::skusOfProduct);
             if (!skuById.containsKey(item.getSkuId())) {
                 // SKU 与商品不匹配 = 串行/越权写入：必须挡住（否则库存会加到别的货号上）
@@ -1021,7 +1051,7 @@ public class InboundOrderService {
      * 旧系统批次号准入（V118 / issue #5153）：**只在期初建账（{@code source=opening}）时可填**。
      *
      * <p>为什么必须在语义层挡住：{@code legacy_batch_no} 与 {@code batch_no}（服务端生成的
-     * {@code PC-yyyyMMdd-NNNN}）是**两列两义**，V111 明令不得互相冒充（{@code dye_lot} 亦然）。
+     * {@code PC-yyMMdd-NNN}）是**两列两义**，V111 明令不得互相冒充（{@code dye_lot} 亦然）。
      * 采购收货的批次号由服务端生成，没有「旧系统批次号」这个事实 —— 放行它只会让两列的含义
      * 在数据里混起来（事后无法区分哪个号是系统发的）。</p>
      */
@@ -1037,6 +1067,50 @@ public class InboundOrderService {
                             + "（系统批次号与旧系统批次号不得互相冒充）");
         }
         return value;
+    }
+
+    /**
+     * 可自定义批次号准入（issue #10468）：留空 ⇒ {@code null}（过账时按 {@code PC-yyMMdd-NNN}
+     * 默认生成）；填了 ⇒ 原样作为该行批次号（可用于旧 ERP 批次号，格式不限），最多 32 个字符
+     * （{@code stock_batches.batch_no} / {@code inbound_order_items.batch_no} 列宽 VARCHAR(32)）。
+     */
+    private static String customBatchNoOf(String raw, int idx) {
+        String value = trimToNull(raw);
+        if (value == null) {
+            return null;
+        }
+        if (value.length() > 32) {
+            throw BusinessException.validationError(
+                    "商品明细第 " + idx + " 项的批次号最多 32 个字符（当前 " + value.length() + " 个）");
+        }
+        return value;
+    }
+
+    /**
+     * 预生成批次号（issue #10468）：新增入库单页面的**默认批次号**（默认生成、可修改）。
+     *
+     * <p>只预检不占号：真正占号仍在过账时由 {@code uk_stock_batches_no} 原子裁决。
+     * 候选号与过账自动取号同源（{@link #generateBatchNo()}），并跳过库内已用的号。</p>
+     */
+    public List<String> previewBatchNos(int count, Long tenantId) {
+        if (count < 1 || count > 100) {
+            throw BusinessException.validationError("批次号预生成数量必须在 1~100 之间");
+        }
+        List<String> result = new ArrayList<>(count);
+        for (int attempt = 0; attempt < count * BATCH_NO_ATTEMPTS && result.size() < count; attempt++) {
+            String candidate = generateBatchNo();
+            Long used = stockBatchMapper.selectCount(new LambdaQueryWrapper<StockBatch>()
+                    .eq(StockBatch::getTenantId, tenantId)
+                    .eq(StockBatch::getBatchNo, candidate));
+            if (used == null || used == 0) {
+                result.add(candidate);
+            }
+        }
+        if (result.size() < count) {
+            throw new BusinessException("BATCH_NO_EXHAUSTED",
+                    "批次号预生成失败（当天号段疑似被占满或与库内已用号重叠），请稍后重试或联系管理员", 409);
+        }
+        return result;
     }
 
     /**
@@ -1138,15 +1212,15 @@ public class InboundOrderService {
     }
 
     /**
-     * 入库单号：{@code RK-yyyyMMdd-NNNN}。
+     * 入库单号：{@code RK-yyMMdd-NNN}。
      *
-     * <p>与订单号（17 位数字）、加工单号 {@code JG-yyyyMMdd-NNNN}、售后单号 {@code AS-*} 同族：
+     * <p>与订单号（17 位数字）、加工单号 {@code JG-yyMMdd-NNN}、售后单号 {@code AS-*} 同族：
      * 前缀 + 日期 + 序号。序号是进程内原子计数器（降低同秒重叠），**号归不归我由 DB 唯一的单号索引
      * 在插入那一刻裁**（{@link #insertWithFreshInboundNo}；issue #6266）。</p>
      */
     private String generateInboundNo() {
-        return "RK-" + businessClock.today().format(DATE_FMT) + "-"
-                + String.format("%04d", INBOUND_SEQ.incrementAndGet() % 10_000);
+        return DocNoFormat.withSeq(DocNoFormat.prefix("RK", businessClock.today()),
+                INBOUND_SEQ.incrementAndGet());
     }
 
     /**
@@ -1246,14 +1320,14 @@ public class InboundOrderService {
     }
 
     /**
-     * 批次号：{@code PC-yyyyMMdd-NNNN}（{@code PC} = 批次拼音首字母，与 JG/AS/FIN/RK 不撞前缀）。
+     * 批次号：{@code PC-yyMMdd-NNN}（{@code PC} = 批次拼音首字母，与 JG/AS/FIN/RK 不撞前缀）。
      *
      * <p><b>一个 SKU 行 = 一个批次</b>（V111 文件头的用户裁定）：每次调用生成一个号，
      * 由 {@link #post} 在明细行循环内**逐行**取 —— 同一 SKU 的两行若缸号不同，本就是两批。</p>
      */
     private String generateBatchNo() {
-        return "PC-" + businessClock.today().format(DATE_FMT) + "-"
-                + String.format("%04d", BATCH_SEQ.incrementAndGet() % 10_000);
+        return DocNoFormat.withSeq(DocNoFormat.prefix("PC", businessClock.today()),
+                BATCH_SEQ.incrementAndGet());
     }
 
     /**

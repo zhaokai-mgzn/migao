@@ -138,6 +138,7 @@ const ALL_MENU_KEYS = [
   // 组织管理
   'employees',
   'roles',
+  'audit-logs',
   'notifications',
 ]
 
@@ -310,7 +311,7 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
   it('③ 折叠态：**6 个** `sidebar-group-anchor-<key>` 都在，`title` == 组名', async () => {
     render(<Sidebar collapsed onToggle={() => {}} />)
     await waitFor(() =>
-      expect(menuKeys()).toHaveLength(27),
+      expect(menuKeys()).toHaveLength(28),
     )
     for (const key of GROUP_KEYS) {
       const anchor = screen.getByTestId(`sidebar-group-anchor-${key}`)
@@ -326,7 +327,7 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
 
   it('③ 折叠态：**组名文本**与**菜单名文本**都不渲染（原判据仍须成立）', async () => {
     render(<Sidebar collapsed onToggle={() => {}} />)
-    await waitFor(() => expect(menuKeys()).toHaveLength(27))
+    await waitFor(() => expect(menuKeys()).toHaveLength(28))
     for (const name of Object.values(GROUP_NAMES)) {
       expect(screen.queryByText(name)).toBeNull()
     }
@@ -343,7 +344,7 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
 
   it('③ 折叠态：**所有组**的项都渲染（图标栏），项 key 序列 == 27 项全量（#6404 +库存明细；#6580 生产组收拢；#7087 撤工作台组 + 最前席位）', async () => {
     render(<Sidebar collapsed onToggle={() => {}} />)
-    await waitFor(() => expect(menuKeys()).toHaveLength(27))
+    await waitFor(() => expect(menuKeys()).toHaveLength(28))
     expect(menuKeys()).toEqual(ALL_MENU_KEYS)
     // 每组项数与其组内项数一致（分组信息没丢）；「工作台」组已撤销 ⇒ 探针换成首组
     expect(within(groupEl('customer-service')).getAllByRole('link')).toHaveLength(3)
@@ -359,7 +360,7 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
     expect(within(groupEl('finance-center')).getAllByRole('link')).toHaveLength(2)
     // 供应链 = 采购单 → 供应商（2 项）
     expect(within(groupEl('supply-chain')).getAllByRole('link')).toHaveLength(2)
-    expect(within(groupEl('org-center')).getAllByRole('link')).toHaveLength(2)
+    expect(within(groupEl('org-center')).getAllByRole('link')).toHaveLength(3)
     // 🔴 #7087：最前席位**不在**任何组里（它挂在 `sidebar-standalone-head` 块上）
     // 最前席位是**一项**（经营报表，#8852）
     expect(within(screen.getByTestId(HEAD_TESTID)).getAllByRole('link')).toHaveLength(1)
@@ -368,7 +369,7 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
   it('③ 折叠态高亮仍生效：/production/pool ⇒ 该项带 `bg-primary-600`，且只有它一个', async () => {
     mockPathname = '/production/pool'
     render(<Sidebar collapsed onToggle={() => {}} />)
-    await waitFor(() => expect(menuKeys()).toHaveLength(27))
+    await waitFor(() => expect(menuKeys()).toHaveLength(28))
     const active = document.querySelector('[data-menu-key="production-pool"]') as HTMLElement
     expect(active.className).toContain('bg-primary-600')
     expect(

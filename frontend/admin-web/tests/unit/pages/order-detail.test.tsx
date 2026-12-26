@@ -26,6 +26,7 @@ import dayjs from 'dayjs'
 import { markErrorToastShown } from '@/lib/api-error'
 import { printStationApi } from '@/lib/api-print-stations'
 import { fetchLocalPrinters, sendLocalPrint } from '@/lib/local-print-agent'
+import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
 
 // 打印设置（2026-12-16 简化）：技术参数/打印机登记默认收起 —— 读纸型明细前先展开。
 // 幂等：已展开时再点不会把它收起（设置面板跨单据切换保持展开）。
@@ -51,10 +52,6 @@ const mockVoidOrder = vi.fn()
 // 少一个就是渲染期 TypeError（本文件既有注释里登记过同款假绿形态）
 const mockRecordPrintLogs = vi.fn()
 const mockListPrintLogs = vi.fn()
-// 销售单 PDF 通道（issue #9864）：抓预览纸框 + 生成 PDF 是两个外部副作用，替身成可观测桩
-const mockCaptureNodeToPngBlob = vi.fn()
-const mockDownloadBlob = vi.fn()
-const mockBuildPdfFromPngBlob = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   orderApi: {
@@ -124,20 +121,6 @@ vi.mock('next/navigation', () => ({
   notFound: vi.fn(),
 }))
 
-// 销售单 PDF 通道（issue #9864）：真实现依赖 canvas/foreignObject（jsdom 没有），
-// 这里只验证**路由**（抓哪个节点、纸型传什么、开窗/降级下载/流水）
-vi.mock('@/lib/print-capture', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/print-capture')>()
-  return {
-    ...actual,
-    captureNodeToPngBlob: (...args: any[]) => mockCaptureNodeToPngBlob(...args),
-    downloadBlob: (...args: any[]) => mockDownloadBlob(...args),
-  }
-})
-vi.mock('@/lib/pdf-print', () => ({
-  buildPdfFromPngBlob: (...args: any[]) => mockBuildPdfFromPngBlob(...args),
-}))
-
 // Mock next/link
 vi.mock('next/link', () => ({
   default: ({ children, href, ...props }: any) => <a href={href} {...props}>{children}</a>,
@@ -193,8 +176,18 @@ vi.mock('@/components/orders', async (importOriginal) => {
   // 纸质销售单（三联纸 241mm×140mm，issue #5651）：同上 —— 入口按钮在本文件，
   // 纸面内容由 SalesDoc.test.tsx 覆盖。
   // ⚠️ `@/components/orders` 的 mock 少一个导出 ⇒ 渲染期直接抛（同 OrderUrgencyPanel 那条注释）
-  SalesDoc: ({ media }: any) => (
-    <div data-testid="sales-doc" data-media={media ?? 'unset'}>
+  // issue #10567：销售单恢复页级打印实例 + 预览 inline 实例两份，替身同步暴露
+  // printTarget / 条件化 @page，测试才能验「打印目标置位 / @page 跟纸型走」
+  SalesDoc: ({ media, printTarget, inline }: any) => (
+    <div
+      data-testid="sales-doc"
+      data-media={media ?? 'unset'}
+      data-print-media={media ?? 'unset'}
+      data-inline={inline ? 'true' : undefined}
+      data-print-target={printTarget === 'sales' ? 'sales' : undefined}
+      className={printTarget === 'sales' ? 'sales-print-area print-doc' : 'sales-print-area'}
+    >
+      {printTarget === 'sales' && <style>{printPageRule(media ?? 'continuous-241x140')}</style>}
       SalesDoc
     </div>
   ),
@@ -222,6 +215,7 @@ vi.mock('@/components/orders', async (importOriginal) => {
 
 import OrderDetailPage from '@/app/(dashboard)/orders/[id]/OrderDetail'
 import { SALES_PRINT_MEDIA_STORAGE_KEY } from '@/lib/sales-print-media'
+import { printPageRule } from '@/lib/print-media'
 
 const mockOrder = {
   id: 'test-order-123',
@@ -281,15 +275,6 @@ describe('OrderDetailPage', () => {
     // 本机打印服务默认「终端没开」（issue #10157：需要它的用例自己覆盖成有打印机）
     vi.mocked(fetchLocalPrinters).mockResolvedValue([])
     vi.mocked(sendLocalPrint).mockResolvedValue({ ok: true })
-    // 销售单 PDF 通道（issue #9864）：默认成功；需要失败/拦截的用例各自 mockRejectedValueOnce / mockImplementation
-    mockCaptureNodeToPngBlob.mockReset().mockResolvedValue({
-      blob: new Blob(['png'], { type: 'image/png' }),
-      skippedImages: 0,
-    })
-    mockBuildPdfFromPngBlob.mockReset().mockResolvedValue(
-      new Blob(['%PDF-1.4'], { type: 'application/pdf' })
-    )
-    mockDownloadBlob.mockReset()
     mockGetOrder.mockResolvedValue({
       data: { data: mockOrder },
     })
@@ -316,14 +301,12 @@ describe('OrderDetailPage', () => {
     expect(heading.length).toBeGreaterThanOrEqual(1)
   })
 
-  it('should render breadcrumb navigation', async () => {
+  it('不渲染页内重复面包屑：导航路径由 Header 承载，页内不再重复（F13 / #10563）', async () => {
     render(<OrderDetailPage />)
-    await waitFor(() => {
-      expect(screen.getByText('首页')).toBeInTheDocument()
-      expect(screen.getByText('销售订单')).toBeInTheDocument()
-    })
-    // UI-03：页内面包屑按面包屑边界换行，不把单段文字挤成一字一行
-    expect(screen.getByText('首页').parentElement?.className).toContain('flex-wrap')
+    expect(await screen.findByTestId('order-operation-region')).toBeInTheDocument()
+    expect(screen.queryByText('首页')).not.toBeInTheDocument()
+    expect(screen.queryByText('销售订单')).not.toBeInTheDocument()
+    expect(screen.queryByText('订单/商品')).not.toBeInTheDocument()
   })
 
   it('should render basic info section', async () => {
@@ -357,29 +340,92 @@ describe('OrderDetailPage', () => {
     })
   })
 
-  // ===== 商品信息表：整表统一居中（issue #7590）=====
-  // 改前实测（2026-10-24 用户截图）：商品/商品货号/颜色/规格尺寸 左对齐、数量 居中、
-  // 单价/金额/商品合计 右对齐 ⇒ **同一张表三种对齐并存**，列与列之间没有稳定参照边。
-  // 用户裁定「要不都设计成居中」⇒ 判据 = 表内**每一个** th / td 都带 `text-center`，
-  // 且**不带** `text-left` / `text-right`（后者会按 CSS 顺序覆盖居中 ⇒「看着居中、其实逐格漂移」）。
-  it('商品信息表：每个表头与数据格都居中（issue #7590）', async () => {
+  // ===== 商品明细与作业单区块一致：宽屏主从 + 单份明细（issue #10511）=====
+  // 用户 2026-12-25 口径：「订单详情里面的商品明细能不能和作业单区块的设计保持一致」。
+  // 作业单区块（#10302）已是「左摘要列表 / 右选中明细 + 工艺规格多列网格」⇒ 商品明细同版式。
+  it('商品明细多商品：宽屏主从（左摘要列表 / 右选中明细）+ 单份明细 DOM + 点击切换', async () => {
+    mockGetOrder.mockResolvedValue({
+      data: {
+        data: {
+          ...mockOrder,
+          items: [
+            {
+              ...mockOrder.items[0],
+              id: 'i1',
+              productName: '甲布',
+              quantity: 2,
+              unitPrice: 100,
+              amount: 200,
+              subtotal: 200,
+            },
+            {
+              ...mockOrder.items[0],
+              id: 'i2',
+              productName: '乙布',
+              quantity: 3,
+              unitPrice: 50,
+              amount: 150,
+              subtotal: 150,
+              processingInfo: { colorName: '米白', craft: '韩褶' },
+            },
+          ],
+        },
+      },
+    })
     render(<OrderDetailPage />)
-    const header = await screen.findByRole('columnheader', { name: '商品合计' })
-    const table = header.closest('table')!
-    // 存在性断言要**触业务对象**（弱断言 `not.toBeNull` 会被 QA Growth Gate 判红）：
-    // 找不到表时 `tagName` 为 undefined ⇒ 这里同样红，且给出的是「扫的是不是 table」这个事实
-    expect(table.tagName, '找不到「商品信息」表 ⇒ 判据在扫空气').toBe('TABLE')
-    const cells = Array.from(table.querySelectorAll('th, td'))
-    expect(cells.length, '表内单元格不足 8 个 ⇒ 判据在扫空气').toBeGreaterThanOrEqual(8)
-    const label = (c: Element) => `${c.tagName}「${(c.textContent || '').trim().slice(0, 10)}」`
-    expect(
-      cells.filter((c) => !c.className.split(/\s+/).includes('text-center')).map(label),
-      '这些单元格没有居中（整表统一居中，见 issue #7590）'
-    ).toEqual([])
-    expect(
-      cells.filter((c) => /\btext-(left|right)\b/.test(c.className)).map(label),
-      '这些单元格同时带了 text-left / text-right ⇒ 会覆盖居中'
-    ).toEqual([])
+    const list = await screen.findByTestId('order-product-list')
+    const detail = screen.getByTestId('order-product-detail')
+    // 明细 DOM 始终只有当前选中项一份
+    expect(screen.getAllByTestId('order-product-detail')).toHaveLength(1)
+    expect(detail).toHaveAttribute('data-item-index', '0')
+    expect(within(detail).getByText('甲布')).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: /甲布/ })).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: /乙布/ })).toBeInTheDocument()
+    // 宽屏主从网格；窄屏列表 display:contents（明细按 order 插到选中行之后）
+    expect(screen.getByTestId('order-product-master-detail').className).toContain('lg:grid-cols-')
+    expect(list.className).toContain('contents')
+    expect(list.className).toContain('lg:block')
+    expect(detail.className).toContain('lg:sticky')
+    expect(detail.className).toContain('lg:col-start-2')
+    expect(screen.getByTestId('order-product-row-0').style.order).toBe('0')
+    expect(screen.getByTestId('order-product-row-1').style.order).toBe('2')
+    expect(detail.style.order).toBe('1')
+
+    await userEvent.click(within(list).getByRole('button', { name: /乙布/ }))
+    const switched = screen.getByTestId('order-product-detail')
+    expect(switched).toHaveAttribute('data-item-index', '1')
+    expect(within(switched).getByText('乙布')).toBeInTheDocument()
+    expect(switched.style.order).toBe('3')
+    // 工艺规格走与作业单同一份多列网格（长字段跨满行由共享组件保证）
+    const spec = within(switched).getByTestId('order-craft-spec')
+    expect(spec.querySelector('dl')?.className).toContain('auto-fill')
+  })
+
+  it('商品明细单商品：直接一张完整明细卡（无主从列表），价格信息可见', async () => {
+    render(<OrderDetailPage />)
+    const detail = await screen.findByTestId('order-product-detail')
+    expect(screen.queryByTestId('order-product-list')).toBeNull()
+    expect(within(detail).getByText('测试窗帘布')).toBeInTheDocument()
+    const pricing = within(detail).getByTestId('order-item-pricing')
+    expect(pricing).toHaveTextContent('单价')
+    expect(pricing).toHaveTextContent('¥99.50')
+    expect(pricing).toHaveTextContent('¥1,990.00')
+  })
+
+  it('商品明细显示宽×高尺寸（旧表格缺失，issue #10511 用户追加）', async () => {
+    mockGetOrder.mockResolvedValue({
+      data: {
+        data: {
+          ...mockOrder,
+          items: [{ ...mockOrder.items[0], width: 2.8, height: 2.6 }],
+        },
+      },
+    })
+    render(<OrderDetailPage />)
+    const detail = await screen.findByTestId('order-product-detail')
+    const attrs = within(detail).getByTestId('order-item-attrs')
+    expect(attrs).toHaveTextContent('宽 2.8m')
+    expect(attrs).toHaveTextContent('高 2.6m')
   })
 
   it('should show empty state when order not found', async () => {
@@ -704,21 +750,19 @@ describe('OrderDetailPage', () => {
       await user.click(screen.getByTestId('print-batch-switch-sales'))
       expect(screen.getByTestId('print-batch-doc-sales')).toHaveAttribute('aria-checked', 'true')
       expect(screen.getByTestId('print-batch-switch-sales')).toHaveAttribute('aria-pressed', 'true')
-      // 销售单走 PDF 通道（判据在别处）⇒ 这里只留 HTML 打印通道的三份，避免下一张自动开印时进 PDF 通道
-      await user.click(screen.getByTestId('print-batch-doc-sales'))
-      expect(screen.getByTestId('print-batch-doc-sales')).toHaveAttribute('aria-checked', 'false')
+      // issue #10567：销售单与其它单据同一条 HTML 打印通道 ⇒ 四份纸一起勾选、一起逐张出纸
       expect(screen.getByTestId('print-batch-switch-processing')).toHaveAttribute('aria-pressed', 'false')
 
       await user.click(screen.getByTestId('print-batch-start'))
 
-      // issue #10239：开始后自动按顺序把 3 张全出完 —— 不用逐张点「下一张」，也没有「下一张」按钮
-      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(3))
+      // issue #10239：开始后自动按顺序把 4 张全出完 —— 不用逐张点「下一张」，也没有「下一张」按钮
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(4))
       expect(screen.queryByTestId('print-batch-next')).toBeNull()
       // 全部出完 ⇒ 回到普通打印
       await waitFor(() => expect(screen.queryByTestId('print-batch-progress')).toBeNull())
       expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
       // 每张出纸各写一条流水
-      expect(mockRecordPrintLogs).toHaveBeenCalledTimes(3)
+      expect(mockRecordPrintLogs).toHaveBeenCalledTimes(4)
     } finally {
       printSpy.mockRestore()
     }
@@ -1131,67 +1175,7 @@ describe('OrderDetailPage', () => {
     expect(screen.getByTestId('print-preview')).toBeInTheDocument()
   })
 
-  it('🔴 销售单改走 PDF 通道（issue #9864）：不调 window.print，开新标签页打开 PDF + 记打印流水', async () => {
-    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
-    const fakeWindow = { closed: false, close: vi.fn(), location: { href: '' } }
-    const openSpy = vi
-      .spyOn(window, 'open')
-      .mockImplementation(() => fakeWindow as unknown as Window)
-    const createObjectURL = vi.fn(() => 'blob:mock-pdf-url')
-    const revokeObjectURL = vi.fn()
-    const savedCreate = URL.createObjectURL
-    const savedRevoke = URL.revokeObjectURL
-    ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = createObjectURL
-    ;(URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = revokeObjectURL
-    try {
-      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
-      render(<OrderDetailPage />)
-      const user = userEvent.setup()
-      await screen.findAllByText(mockOrder.orderNo)
-      await user.click(screen.getByTestId('order-print-entry'))
-      // 主面不摆技术参数；销售单的 PDF 两段式在按钮旁明说（2026-12-16 简化）
-      expect(screen.queryByTestId('print-preview-media')).toBeNull()
-      expect(screen.getByTestId('print-preview-hint')).toHaveTextContent('生成 PDF 并在新标签页打开')
-      await user.click(screen.getByTestId('print-preview-print'))
-
-      // 抓的是**预览纸框**（同一个 SalesDoc 实例），3 倍放大（≈288dpi）
-      await waitFor(() => expect(mockCaptureNodeToPngBlob).toHaveBeenCalledTimes(1))
-      const paper = mockCaptureNodeToPngBlob.mock.calls[0][0] as HTMLElement
-      expect(paper).toBe(screen.getByTestId('print-preview-paper'))
-      expect(paper.hasAttribute('data-print-paper')).toBe(true)
-      expect(mockCaptureNodeToPngBlob.mock.calls[0][1]).toEqual({ scale: 3 })
-
-      // 纸型只从介质矩阵来（页面传给 PDF 生成器的是 target 的介质 id）
-      await waitFor(() => expect(mockBuildPdfFromPngBlob).toHaveBeenCalledTimes(1))
-      expect(mockBuildPdfFromPngBlob.mock.calls[0][1]).toBe('continuous-241x140')
-
-      // 新标签页先同步开、异步生成完再导航到 blob URL；**不调** window.print
-      expect(openSpy).toHaveBeenCalledWith('', '_blank')
-      await waitFor(() => expect(fakeWindow.location.href).toBe('blob:mock-pdf-url'))
-      expect(printSpy).not.toHaveBeenCalled()
-      // objectURL 不能立刻释放（用户的新标签页还要加载这份 PDF）
-      expect(revokeObjectURL).not.toHaveBeenCalled()
-
-      // 指引文案不是「打印成功」（还没打出来，用户要自己点打印）
-      await waitFor(() => expect(toast.info).toHaveBeenCalled())
-      const infoText = String(vi.mocked(toast.info).mock.calls[0][0])
-      expect(infoText).toContain('已在新标签页打开')
-      expect(infoText).toContain('点右上角打印')
-      expect(infoText).not.toContain('打印成功')
-
-      // 打印流水照记（PDF 路径也留痕）
-      await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
-      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0].docType).toBe('sales')
-      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0].mediaId).toBe('continuous-241x140')
-    } finally {
-      printSpy.mockRestore()
-      openSpy.mockRestore()
-      ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = savedCreate
-      ;(URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = savedRevoke
-    }
-  })
-
-  it('销售单 PDF 弹窗被拦截（window.open 返回 null）⇒ 降级下载 PDF + 明示提示，不静默失败', async () => {
+  it('🔴 销售单与其它单据同通道（issue #10567）：点打印直接 window.print，不开新标签页 / 不生成 PDF + 记打印流水', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     try {
@@ -1200,52 +1184,31 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      // 不再有「会生成 PDF 并在新标签页打开」的事前提示
+      expect(screen.queryByTestId('print-preview-hint')).toBeNull()
       await user.click(screen.getByTestId('print-preview-print'))
 
-      await waitFor(() => expect(mockDownloadBlob).toHaveBeenCalledTimes(1))
-      const [downloaded, filename] = mockDownloadBlob.mock.calls[0]
-      expect(downloaded).toBeInstanceOf(Blob)
-      expect((downloaded as Blob).type).toBe('application/pdf')
-      expect(String(filename)).toMatch(/^销售单-.+\.pdf$/)
-      expect(printSpy).not.toHaveBeenCalled()
-      await waitFor(() => expect(toast.warning).toHaveBeenCalled())
-      expect(String(vi.mocked(toast.warning).mock.calls[0][0])).toContain('已改为下载 PDF')
-      expect(String(vi.mocked(toast.warning).mock.calls[0][0])).toContain('点打印')
-      // 降级也记流水（纸最终还是要用户自己打出来，但已发起）
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
+      // 不弹新标签页（不再有 PDF 中间页）
+      expect(openSpy).not.toHaveBeenCalled()
+      // 打印目标已置位 ⇒ 页级 HTML 实例带 data-print-target（只让销售单上纸）
+      await waitFor(() =>
+        expect(document.querySelector('.sales-print-area[data-print-target="sales"]')).toHaveAttribute(
+          'data-print-media',
+          'continuous-241x140'
+        )
+      )
+      // 打印流水照记
       await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
+      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0].docType).toBe('sales')
+      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0].mediaId).toBe('continuous-241x140')
     } finally {
       printSpy.mockRestore()
       openSpy.mockRestore()
     }
   })
 
-  it('销售单 PDF 生成失败（抓不到纸面 / 尺寸为 0）⇒ 关闭空白标签页 + 明确报错，不静默失败', async () => {
-    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
-    const fakeWindow = { closed: false, close: vi.fn(), location: { href: '' } }
-    const openSpy = vi
-      .spyOn(window, 'open')
-      .mockImplementation(() => fakeWindow as unknown as Window)
-    mockCaptureNodeToPngBlob.mockRejectedValueOnce(new Error('单据尺寸为 0 —— 截图前必须先把单据渲染出来'))
-    try {
-      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
-      render(<OrderDetailPage />)
-      const user = userEvent.setup()
-      await screen.findAllByText(mockOrder.orderNo)
-      await user.click(screen.getByTestId('order-print-entry'))
-      await user.click(screen.getByTestId('print-preview-print'))
-
-      await waitFor(() => expect(toast.error).toHaveBeenCalled())
-      expect(String(vi.mocked(toast.error).mock.calls[0][0])).toContain('单据尺寸为 0')
-      expect(fakeWindow.close).toHaveBeenCalledTimes(1)
-      expect(mockBuildPdfFromPngBlob).not.toHaveBeenCalled()
-      expect(printSpy).not.toHaveBeenCalled()
-    } finally {
-      printSpy.mockRestore()
-      openSpy.mockRestore()
-    }
-  })
-
-  it('其它单据（报价单）仍走 window.print()（改动的只有销售单的打印通道）', async () => {
+  it('其它单据（报价单）仍走 window.print()（销售单与它同一通道）', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     try {
       mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
@@ -1256,8 +1219,6 @@ describe('OrderDetailPage', () => {
       await user.click(screen.getByTestId('print-preview-doc-quotation'))
       await user.click(screen.getByTestId('print-preview-print'))
       expect(printSpy).toHaveBeenCalledTimes(1)
-      expect(mockBuildPdfFromPngBlob).not.toHaveBeenCalled()
-      expect(mockCaptureNodeToPngBlob).not.toHaveBeenCalled()
     } finally {
       printSpy.mockRestore()
     }
@@ -1269,18 +1230,12 @@ describe('OrderDetailPage', () => {
   })
 
   // ===== 销售单纸型可选（issue #9868，用户 2026-12-15 逐字「应该让用户可以选择打印格式比较好，
-  // 万一其他客户想打印A4纸张呢」「切换后就变成了默认格式」）=====
-  // 判据：默认 241×140；切 A4 后 **预览纸框 / 预览里的 SalesDoc / 单据标签 / PDF MediaBox /
-  // 打印流水 mediaId** 五处一起变；切换记在本机（下次打开就是新的默认）；坏值回落默认；
+  // 万一其他客户想打印A4纸张呢」「切换后就变成了默认格式」；打印通道 issue #10567 起与其它单据一致）=====
+  // 判据：默认 241×140；切 A4 后 **预览纸框 / 预览里的 SalesDoc / 单据标签 / 页级打印实例的 @page /
+  // 打印流水 mediaId** 一起变；切换记在本机（下次打开就是新的默认）；坏值回落默认；
   // 其它单据不出现选择器；联合打印里的销售单也遵守当前选择。
-  it('销售单纸型选择（issue #9868）：默认 241×140，切 A4 后预览 / SalesDoc / PDF / 流水五处同步，并记住为下次默认', async () => {
+  it('销售单纸型选择（issue #9868）：默认 241×140，切 A4 后预览 / SalesDoc / @page / 流水同步，并记住为下次默认', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
-    const fakeWindow = { closed: false, close: vi.fn(), location: { href: '' } }
-    const openSpy = vi
-      .spyOn(window, 'open')
-      .mockImplementation(() => fakeWindow as unknown as Window)
-    const savedCreate = URL.createObjectURL
-    ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn(() => 'blob:mock-pdf-url')
     try {
       mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
       render(<OrderDetailPage />)
@@ -1298,23 +1253,33 @@ describe('OrderDetailPage', () => {
       expect(screen.getByTestId('print-media-option-a4')).toHaveTextContent('A4')
       expect(choice).not.toHaveTextContent('continuous-241x140')
       expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
-      expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'continuous-241x140')
+      expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
+        'data-media',
+        'continuous-241x140'
+      )
 
       // ② 切 A4：预览纸框 / 预览里的 SalesDoc / 单据标签行 三处一起变，并写本机偏好
       await user.click(screen.getByTestId('print-media-option-a4'))
       expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
       expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
-      expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'a4')
+      expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
+        'data-media',
+        'a4'
+      )
       expect(screen.getByTestId('print-preview-doc-sales')).toHaveTextContent('210×297mm')
       expect(localStorage.getItem(SALES_PRINT_MEDIA_STORAGE_KEY)).toBe('a4')
 
-      // ③ PDF 纸型跟当前选择走 + 流水 mediaId 同步（不调 window.print，仍走 PDF 通道）
+      // ③ 打印走 window.print（issue #10567），页级 HTML 实例的 @page 纸型跟当前选择走 + 流水 mediaId 同步
       await user.click(screen.getByTestId('print-preview-print'))
-      await waitFor(() => expect(mockBuildPdfFromPngBlob).toHaveBeenCalledTimes(1))
-      expect(mockBuildPdfFromPngBlob.mock.calls[0][1]).toBe('a4')
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
+      const pageSales = document.querySelector<HTMLElement>('.sales-print-area[data-print-target="sales"]')
+      expect(pageSales?.getAttribute('data-print-media')).toBe('a4')
+      const pageStyles = Array.from(pageSales?.querySelectorAll('style') ?? [])
+        .map((el) => el.textContent ?? '')
+        .join('\n')
+      expect(pageStyles).toContain('@page { size: A4; margin: 0; }')
       await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
       expect(mockRecordPrintLogs.mock.calls[0][1].docs[0].mediaId).toBe('a4')
-      expect(printSpy).not.toHaveBeenCalled()
 
       // ④ 重新挂载（= 下次打开）⇒ 默认就是上次切到的 A4（「切换后就变成了默认格式」）
       cleanup()
@@ -1324,11 +1289,12 @@ describe('OrderDetailPage', () => {
       await user2.click(screen.getByTestId('order-print-entry'))
       expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
       expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
-      expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'a4')
+      expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
+        'data-media',
+        'a4'
+      )
     } finally {
       printSpy.mockRestore()
-      openSpy.mockRestore()
-      ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = savedCreate
     }
   })
 
@@ -1341,7 +1307,10 @@ describe('OrderDetailPage', () => {
     await user.click(screen.getByTestId('order-print-entry'))
     expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
     expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
-    expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'continuous-241x140')
+    expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
+      'data-media',
+      'continuous-241x140'
+    )
   })
 
   it('纸型选择器只给销售单：其它单据（报价单）不出现，行为逐字不变（issue #9868）', async () => {
@@ -1356,14 +1325,8 @@ describe('OrderDetailPage', () => {
     expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
   })
 
-  it('联合打印里的销售单也遵守当前选择的纸型（issue #9868）', async () => {
+  it('联合打印里的销售单也遵守当前选择的纸型（issue #9868 / #10567）', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
-    const fakeWindow = { closed: false, close: vi.fn(), location: { href: '' } }
-    const openSpy = vi
-      .spyOn(window, 'open')
-      .mockImplementation(() => fakeWindow as unknown as Window)
-    const savedCreate = URL.createObjectURL
-    ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn(() => 'blob:mock-pdf-url')
     try {
       mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
       render(<OrderDetailPage />)
@@ -1376,15 +1339,17 @@ describe('OrderDetailPage', () => {
       await user.click(screen.getByTestId('print-batch-entry'))
       await user.click(screen.getByTestId('print-batch-toggle-all'))
       await user.click(screen.getByTestId('print-batch-start'))
-      // 第 1 张 = 报价单（HTML 打印）：开始即自动开印
-      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
-      // 第 2 张 = 销售单（PDF）：自动接着打（不用点「下一张」），PDF 纸型仍取当前选择的 A4
-      await waitFor(() => expect(mockBuildPdfFromPngBlob).toHaveBeenCalledTimes(1))
-      expect(mockBuildPdfFromPngBlob.mock.calls[0][1]).toBe('a4')
+      // 第 1 张 = 报价单，第 2 张 = 销售单：都走 window.print，自动连续出完（issue #10239）
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(2))
+      // 最后一张销售单的页级 HTML 实例：@page 仍是当前选择的 A4
+      const pageSales = document.querySelector<HTMLElement>('.sales-print-area[data-print-target="sales"]')
+      expect(pageSales?.getAttribute('data-print-media')).toBe('a4')
+      const pageStyles = Array.from(pageSales?.querySelectorAll('style') ?? [])
+        .map((el) => el.textContent ?? '')
+        .join('\n')
+      expect(pageStyles).toContain('@page { size: A4; margin: 0; }')
     } finally {
       printSpy.mockRestore()
-      openSpy.mockRestore()
-      ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = savedCreate
     }
   })
 
@@ -1518,7 +1483,7 @@ describe('OrderDetailPage', () => {
     })
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待买家付款')).toBeInTheDocument()
+      expect(screen.getByText('待付款')).toBeInTheDocument()
     })
     expect(screen.queryByRole('button', { name: '退款' })).not.toBeInTheDocument()
   })
@@ -1562,7 +1527,7 @@ describe('OrderDetailPage', () => {
     })
     mockConfirmPayment.mockResolvedValue({ data: { success: true } })
     render(<OrderDetailPage />)
-    await waitFor(() => expect(screen.getByText('待买家付款')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('待付款')).toBeInTheDocument())
     expect(screen.getByText('微信')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '确认付款' }))
@@ -1593,7 +1558,7 @@ describe('OrderDetailPage', () => {
     mockConfirmPayment.mockRejectedValue(stockError)
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待买家付款')).toBeInTheDocument()
+      expect(screen.getByText('待付款')).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: '确认付款' }))
     await user.click(screen.getByRole('button', { name: '确定' }))
@@ -1617,7 +1582,7 @@ describe('OrderDetailPage', () => {
     mockConfirmPayment.mockRejectedValue(new Error('client-side error'))
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待买家付款')).toBeInTheDocument()
+      expect(screen.getByText('待付款')).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: '确认付款' }))
     await user.click(screen.getByRole('button', { name: '确定' }))
@@ -1636,7 +1601,7 @@ describe('OrderDetailPage', () => {
     })
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待买家付款')).toBeInTheDocument()
+      expect(screen.getByText('待付款')).toBeInTheDocument()
     })
 
     const entry = screen.getByTestId('edit-order-content')
@@ -2174,7 +2139,7 @@ describe('OrderDetailPage', () => {
       const primary = within(operation).getByTestId('order-operation-primary')
       const secondary = within(operation).getByTestId('order-operation-secondary')
 
-      expect(within(flow).getByText('待买家付款')).toBeInTheDocument()
+      expect(within(flow).getByText('待付款')).toBeInTheDocument()
       expect(within(primary).getByRole('button', { name: '确认付款' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '修改订单' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '关闭订单' })).toBeInTheDocument()
@@ -2248,6 +2213,37 @@ describe('OrderDetailPage', () => {
 
       const operation = await screen.findByTestId('order-operation-region')
       expect(within(operation).queryByTestId('void-order-entry')).toBeNull()
+    })
+  })
+
+  // ===== issue #10563：状态文案/色调同源 + 唯一 primary =====
+  describe('状态文案/色调与列表同源 + 唯一 primary（issue #10563 F11/F15）', () => {
+    it('详情状态 chip 走 orderStatusChipFor：全部可操作后端状态逐项一致（不再硬编码「待买家付款」）', async () => {
+      for (const status of ['pending', 'confirmed', 'producing', 'shipped', 'completed'] as const) {
+        mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status } } })
+        const expected = orderStatusChipFor(status)
+        const view = render(<OrderDetailPage />)
+        const badge = await screen.findByTestId('order-status-badge')
+        const chip = within(badge).getByText(expected.label)
+        for (const cls of chipToneClasses[expected.tone].split(/\s+/)) {
+          expect(chip.className, `${status} 的 tone 类`).toContain(cls)
+        }
+        view.unmount()
+      }
+    })
+
+    it('待付款：操作区只有「确认付款」一个 primary 按钮（其余为 secondary）', async () => {
+      mockGetOrder.mockResolvedValue({
+        data: { data: { ...mockOrder, status: 'pending', refundAmount: 0 } },
+      })
+      render(<OrderDetailPage />)
+
+      const operation = await screen.findByTestId('order-operation-region')
+      const primaryButtons = within(operation)
+        .getAllByRole('button')
+        .filter((b) => b.className.includes('bg-primary-600'))
+      expect(primaryButtons).toHaveLength(1)
+      expect(primaryButtons[0]).toHaveTextContent('确认付款')
     })
   })
 

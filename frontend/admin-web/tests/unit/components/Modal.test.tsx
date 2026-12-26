@@ -101,4 +101,77 @@ describe('Modal Component', () => {
     expect(within(dialog).getByRole('heading', { name: '弹窗标题' })).toBeInTheDocument()
     expect(within(dialog).getByText('保存')).toBeInTheDocument()
   })
+
+  // ── F26（issue #10564）：对话框焦点管理与关闭按钮可访问名 ──
+
+  it('F26：关闭按钮有可读名称「关闭」，X 图标对辅助技术隐藏', () => {
+    render(<Modal open onClose={vi.fn()} title="弹窗标题">Content</Modal>)
+    const close = screen.getByRole('button', { name: '关闭' })
+    expect(close.tagName).toBe('BUTTON')
+    expect(close).toHaveAttribute('type', 'button')
+    expect(screen.getByTestId('icon-x')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('F26：有标题时对话框用 aria-labelledby 指向标题（标题有 id）', () => {
+    render(<Modal open onClose={vi.fn()} title="弹窗标题">Content</Modal>)
+    const dialog = screen.getByRole('dialog')
+    const heading = within(dialog).getByRole('heading', { name: '弹窗标题' })
+    expect(heading.id.length).toBeGreaterThan(0)
+    expect(dialog.getAttribute('aria-labelledby')).toBe(heading.id)
+  })
+
+  it('F26：遮罩是带可读名称的 button（不是裸 div onClick）', () => {
+    const onClose = vi.fn()
+    render(<Modal open onClose={onClose} title="弹窗标题">Content</Modal>)
+    const mask = screen.getByTestId('modal-mask')
+    expect(mask.tagName).toBe('BUTTON')
+    expect(mask).toHaveAttribute('aria-label', '关闭对话框')
+    fireEvent.click(mask)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('F26：打开后初始焦点在对话框内；Tab 在对话框内循环不逃逸；关闭后焦点回到触发元素', () => {
+    const { rerender } = render(
+      <>
+        <button data-testid="trigger">打开弹窗</button>
+        <Modal open={false} onClose={vi.fn()}>Content</Modal>
+      </>
+    )
+    const trigger = screen.getByTestId('trigger')
+    trigger.focus()
+    expect(document.activeElement).toBe(trigger)
+
+    rerender(
+      <>
+        <button data-testid="trigger">打开弹窗</button>
+        <Modal open onClose={vi.fn()} title="弹窗标题">Content</Modal>
+      </>
+    )
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    // 初始焦点 = 对话框内首个可聚焦控件（关闭按钮）
+    const close = screen.getByRole('button', { name: '关闭' })
+    expect(document.activeElement).toBe(close)
+
+    const focusables = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled])'))
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    expect(last).toBe(screen.getByText('确定'))
+    // 末个控件 Tab ⇒ 回到首个（不逃到背景）
+    last.focus()
+    fireEvent.keyDown(last, { key: 'Tab' })
+    expect(document.activeElement).toBe(first)
+    // 首个控件 Shift+Tab ⇒ 回到末个
+    first.focus()
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+
+    rerender(
+      <>
+        <button data-testid="trigger">打开弹窗</button>
+        <Modal open={false} onClose={vi.fn()}>Content</Modal>
+      </>
+    )
+    expect(document.activeElement).toBe(trigger)
+  })
 })

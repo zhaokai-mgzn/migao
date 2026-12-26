@@ -187,6 +187,12 @@ TRUTH_SOURCES: Dict[str, TruthSource] = {
     # issue #7140（= #5652 的商家面）：质检记录的展示口径 —— 一条 = **一件成品帘**、
     # 判定三态（合格 / 返工 / 报废）、**未检 ≠ 合格**、缺值印「—」不折 0。
     # 真值源 = 该口径的**唯一实现模块**（质检记录页与作业单质检区都从它取值）。
+    # 操作日志（issue #10561）：字段与业务化表述、权限与保留口径在专门的设计文档里。
+    "operations-audit-log": TruthSource(
+        label="操作日志（时间 / 操作人 / 动作 / 结果 / 操作详情 / IP）",
+        citation="依据：操作日志页口径说明（业务化表述 · 权限 system:manage · 租户隔离）",
+        path="docs/design/operations-audit-log.md",
+    ),
     # 出库单（V196 / issue #7750）：问「出库单为什么没有草稿 / 库存怎么扣的 / 成品仓位怎么释放」
     # ⇒ 引服务层口径（建单即过账 = 一次请求内扣库存 + 落台账；成品出库只随发货并释放仓位）。
     "outbound-order-lifecycle": TruthSource(
@@ -358,6 +364,14 @@ PAGE_REGISTRY: Tuple[PageEntry, ...] = (
         route="/quality-inspections",
         truth_source="quality-inspection-display",
         page_permissions=("production:inspect",),
+        entity_permissions=(),
+    ),
+    PageEntry(
+        # 操作日志（issue #10561）：从设置页内摘出为组织管理二级菜单；
+        # 页面读码 / 菜单节点码 / 路由守卫码同码 = system:manage（仅管理员）。
+        route="/settings/audit-logs",
+        truth_source="operations-audit-log",
+        page_permissions=("system:manage",),
         entity_permissions=(),
     ),
 )

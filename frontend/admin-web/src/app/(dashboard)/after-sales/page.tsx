@@ -1,4 +1,5 @@
 'use client'
+import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -22,6 +23,7 @@ import {
 } from '@/types'
 import { cn } from '@/lib/utils'
 import DateTimeCell from '@/components/common/DateTimeCell'
+import { useRowClickGuard } from '@/lib/row-click-guard'
 import ListLoadError from '@/components/common/ListLoadError'
 import { afterSalesStatusChipFor, chipToneClasses } from '@/lib/status-chip'
 
@@ -67,13 +69,15 @@ function summarizeSearch(search: { keyword: string; status: AfterSalesStatus | '
 
 export default function AfterSalesPage() {
   const router = useRouter()
+  // issue #10561：行点击守卫 —— 横向滑动/拖拽不触发行跳转，只认真正的单击。
+  const rowClickGuard = useRowClickGuard<{ id: string }>((ticket) => router.push(`/after-sales/${ticket.id}`))
   const [tickets, setTickets] = useState<AfterSalesTicket[]>([])
   const [loading, setLoading] = useState(false)
   const [total, setTotal] = useState(0)
   /** 读面失败标记（issue #6703）：读失败时计数行不得照旧印 0（会被读成「没有工单」） */
   const [loadError, setLoadError] = useState(false)
   const [current, setCurrent] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const pageSize = LIST_PAGE_SIZE
 
   // 筛选
   const [keyword, setKeyword] = useState('')
@@ -288,7 +292,7 @@ export default function AfterSalesPage() {
 
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="space-y-4 p-6">
       {/* 页面标题 */}
       <PageHeader
         title="售后管理"
@@ -304,7 +308,7 @@ export default function AfterSalesPage() {
 
       {/* 工单列表：Tab 栏 / 筛选栏 / 表格 / 分页脚原为**连成一体的整宽卡片**（Tab 圆上角、
           表格圆下角）⇒ 用 `padded={false}` 保持内部版式与边到边结构不变（issue #7007）。 */}
-      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col">
+      <PageCard padded={false} className="flex flex-col">
       {/* 状态 Tab 栏 */}
       <div className="flex shrink-0 items-center gap-0 overflow-x-auto rounded-t-lg border border-neutral-200 bg-white">
         {statusTabs.map((tab) => (
@@ -335,7 +339,7 @@ export default function AfterSalesPage() {
         className="shrink-0"
       />
       {/* 数据表格 */}
-      <div className="flex min-h-0 flex-1 flex-col rounded-b-lg border border-t-0 border-neutral-200 bg-white">
+      <div className="flex flex-col rounded-b-lg border border-t-0 border-neutral-200 bg-white">
         {/* 失败态 ≠ 空态（issue #6703）：说清「不是没有工单，是没读到」+ 真重发出口 */}
         {loadError && (
           <div className="p-4 pb-0">
@@ -352,28 +356,28 @@ export default function AfterSalesPage() {
             🔴 只在**首次加载**（列表为空）出骨架：建单 / 查询会触发刷新，刷新时已有读数 ⇒
             表格照旧在场（同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径）。 */}
         {loading && tickets.length === 0 ? (
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div className="overflow-x-auto">
             <TableSkeleton rows={pageSize} columns={9} />
           </div>
         ) : (
         <div
           data-testid="after-sales-table-scroll"
-          className="min-h-0 flex-1 overflow-auto"
+          className="overflow-x-auto"
         >
           <table className="w-full">
-            <thead>
-              <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">工单号</th>
-                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">关联订单</th>
-                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">客户</th>
-                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">售后类型</th>
-                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">状态</th>
-                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">优先级</th>
-                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">创建时间</th>
-                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">更新时间</th>
-                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">操作</th>
-              </tr>
-            </thead>
+            <thead className="bg-neutral-50 text-neutral-600">
+              <tr className="bg-neutral-50 text-left text-neutral-600">
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">工单号</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">关联订单</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">客户</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">售后类型</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">优先级</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">创建时间</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">更新时间</th>
+                <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
+              </tr></thead>
+            
             <tbody className="divide-y divide-neutral-100">
               {tickets.length === 0 ? (
                 <tr>
@@ -397,7 +401,9 @@ export default function AfterSalesPage() {
                   <tr
                     key={ticket.id}
                     className="hover:bg-neutral-50/50 cursor-pointer transition-colors"
-                    onClick={() => router.push(`/after-sales/${ticket.id}`)}
+                    onPointerDown={rowClickGuard.onPointerDown}
+                    onPointerCancel={rowClickGuard.onPointerCancel}
+                    onClick={(event) => rowClickGuard.handleRowClick(ticket, event)}
                   >
                     <td className="px-3 py-2">
                       <span className="whitespace-nowrap font-mono text-sm text-neutral-900">{ticket.ticketNo}</span>
@@ -461,7 +467,6 @@ export default function AfterSalesPage() {
           total={total}
           totalReliable={!loadError}
           onChange={setCurrent}
-          onPageSizeChange={(size) => { setPageSize(size); setCurrent(1) }}
         />
       </div>
       </PageCard>

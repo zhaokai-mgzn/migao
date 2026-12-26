@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Smartphone, ShieldCheck, User, Lock, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -79,6 +79,14 @@ export default function LoginPage() {
 
   const mustChangePassword = !!user?.mustChangePassword
 
+  // F21（issue #10564）：字段 / 错误横幅的焦点目标（提交失败后把焦点交给「首个错误」）
+  const identifierRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
+  const phoneRef = useRef<HTMLInputElement>(null)
+  const codeRef = useRef<HTMLInputElement>(null)
+  const loginErrorRef = useRef<HTMLDivElement>(null)
+  const codeErrorRef = useRef<HTMLParagraphElement>(null)
+
   // 已登录访问登录页：按「是否需先改密」分流（#5485）
   useEffect(() => {
     if (!isAuthenticated) return
@@ -96,13 +104,23 @@ export default function LoginPage() {
     return () => clearInterval(timer)
   }, [countdown])
 
+  // F21：服务端登录失败 / 验证码发送失败后，焦点移到对应的 role=alert 错误提示
+  //（live region 负责公告；焦点移动负责键盘 / 读屏用户立刻落到错误上，而不是留在提交按钮）
+  useEffect(() => {
+    if (loginError) loginErrorRef.current?.focus()
+  }, [loginError])
+  useEffect(() => {
+    if (codeError) codeErrorRef.current?.focus()
+  }, [codeError])
+
   const switchMode = (next: LoginMode) => {
     setMode(next)
     setLoginError('')
     setErrors({})
   }
 
-  const validateEmployee = (): boolean => {
+  // 返回**首个**无效字段（无错误 ⇒ null）—— 提交失败后据此把焦点移到该字段（F21）
+  const validateEmployee = (): 'identifier' | 'password' | null => {
     const errs: typeof errors = {}
     const id = identifier.trim()
     if (!id) errs.identifier = '请输入账号'
@@ -112,17 +130,21 @@ export default function LoginPage() {
     else if (!/^[^@\s]+@[^@\s]+$/.test(id)) errs.identifier = '账号格式为 用户名@企业编码'
     if (!password) errs.password = '请输入密码'
     setErrors(errs)
-    return Object.keys(errs).length === 0
+    if (errs.identifier) return 'identifier'
+    if (errs.password) return 'password'
+    return null
   }
 
-  const validateAdmin = (): boolean => {
+  const validateAdmin = (): 'phone' | 'code' | null => {
     const errs: typeof errors = {}
     if (!phone.trim()) errs.phone = '请输入手机号'
     else if (!/^\d{11}$/.test(phone.trim())) errs.phone = '请输入正确的11位手机号'
     if (!code.trim()) errs.code = '请输入验证码'
     else if (code.trim().length !== SMS_CODE_LENGTH) errs.code = `验证码为${SMS_CODE_LENGTH}位数字`
     setErrors(errs)
-    return Object.keys(errs).length === 0
+    if (errs.phone) return 'phone'
+    if (errs.code) return 'code'
+    return null
   }
 
   /**
@@ -143,7 +165,11 @@ export default function LoginPage() {
 
   const handleEmployeeLogin = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!validateEmployee()) return
+    const invalidField = validateEmployee()
+    if (invalidField) {
+      ;(invalidField === 'identifier' ? identifierRef : passwordRef).current?.focus()
+      return
+    }
     setIsLoading(true)
     setLoginError('')
     try {
@@ -159,7 +185,11 @@ export default function LoginPage() {
 
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!validateAdmin()) return
+    const invalidField = validateAdmin()
+    if (invalidField) {
+      ;(invalidField === 'phone' ? phoneRef : codeRef).current?.focus()
+      return
+    }
     setIsLoading(true)
     setLoginError('')
     try {
@@ -175,6 +205,7 @@ export default function LoginPage() {
   const handleSendCode = async () => {
     if (!phone.trim() || !/^\d{11}$/.test(phone.trim())) {
       setErrors({ phone: '请输入正确的11位手机号' })
+      phoneRef.current?.focus()
       return
     }
     setCodeError('')
@@ -192,6 +223,8 @@ export default function LoginPage() {
   const inputClass = (hasError?: string) =>
     cn(
       'w-full h-11 rounded-lg border text-sm transition-all focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15',
+      // F9（issue #10564）：placeholder 是信息性文字 ⇒ ≥4.5:1（neutral-600，白底 4.89:1）
+      'placeholder:text-neutral-600',
       hasError ? 'border-red-300' : 'border-neutral-300'
     )
 
@@ -201,7 +234,7 @@ export default function LoginPage() {
         <div className="flex flex-col items-center mb-8">
           <Logo size="large" className="mb-4" />
           <h1 className="text-2xl font-bold text-neutral-900">生意管家</h1>
-          <p className="mt-1.5 text-sm text-neutral-500">企业级AI经营管理平台</p>
+          <p className="mt-1.5 text-sm text-neutral-700">企业级AI经营管理平台</p>
         </div>
 
         <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border border-neutral-100 p-8">
@@ -221,28 +254,35 @@ export default function LoginPage() {
                   'flex flex-col items-center justify-center gap-0.5 h-14 rounded-lg text-sm font-medium transition-colors',
                   mode === tab.key
                     ? 'bg-white text-primary-700 shadow-sm'
-                    : 'text-neutral-500 hover:text-neutral-700'
+                    : 'text-neutral-700 hover:text-neutral-900'
                 )}
               >
                 <span className="flex items-center gap-1.5">
                   <tab.icon className="w-4 h-4" />
                   {tab.label}
                 </span>
-                <span className="text-[11px] font-normal text-neutral-400">{tab.hint}</span>
+                <span className="text-[11px] font-normal text-neutral-700">{tab.hint}</span>
               </button>
             ))}
           </div>
 
           {loginError && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-100">
-              <p className="text-sm text-red-600">{loginError}</p>
+            <div
+              ref={loginErrorRef}
+              id="login-error"
+              role="alert"
+              tabIndex={-1}
+              className="mb-4 p-3 rounded-lg bg-red-50 border border-red-100 focus:outline-none"
+            >
+              {/* F9：red-50 底上 red-600 仅 4.41:1 ⇒ 用 red-700（5.91:1） */}
+              <p className="text-sm text-red-700">{loginError}</p>
             </div>
           )}
 
           {/* ============ 员工登录：用户名@企业编码 + 密码 ============ */}
           {mode === 'employee' && (
             <>
-              <p className="mb-5 text-xs leading-relaxed text-neutral-500">
+              <p className="mb-5 text-xs leading-relaxed text-neutral-600">
                 员工请用管理员分配的账号登录。账号形态为「<span className="font-medium text-neutral-700">用户名@企业编码</span>」，
                 企业编码见企业管理员设置页（例如 <span className="text-neutral-600">zhangsan@migao</span>）。
               </p>
@@ -251,24 +291,28 @@ export default function LoginPage() {
                   <label htmlFor="identifier" className="block text-sm font-medium text-neutral-700 mb-1.5">账号</label>
                   <div className="relative">
                     <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
-                    <input id="identifier" type="text" autoComplete="username" value={identifier}
+                    <input ref={identifierRef} id="identifier" type="text" autoComplete="username" value={identifier}
+                      aria-invalid={errors.identifier ? true : undefined}
+                      aria-describedby={errors.identifier ? 'identifier-error' : undefined}
                       onChange={e => { setIdentifier(e.target.value); if (errors.identifier) setErrors(p => ({ ...p, identifier: '' })) }}
                       placeholder="用户名@企业编码"
                       className={cn(inputClass(errors.identifier), 'pl-10 pr-3.5')} />
                   </div>
-                  {errors.identifier && <p className="mt-1.5 text-xs text-red-500">{errors.identifier}</p>}
+                  {errors.identifier && <p id="identifier-error" className="mt-1.5 text-xs text-red-600">{errors.identifier}</p>}
                 </div>
 
                 <div>
                   <label htmlFor="password" className="block text-sm font-medium text-neutral-700 mb-1.5">密码</label>
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
-                    <input id="password" type="password" autoComplete="current-password" value={password}
+                    <input ref={passwordRef} id="password" type="password" autoComplete="current-password" value={password}
+                      aria-invalid={errors.password ? true : undefined}
+                      aria-describedby={errors.password ? 'password-error' : undefined}
                       onChange={e => { setPassword(e.target.value); if (errors.password) setErrors(p => ({ ...p, password: '' })) }}
                       placeholder="请输入密码"
                       className={cn(inputClass(errors.password), 'pl-10 pr-3.5')} />
                   </div>
-                  {errors.password && <p className="mt-1.5 text-xs text-red-500">{errors.password}</p>}
+                  {errors.password && <p id="password-error" className="mt-1.5 text-xs text-red-600">{errors.password}</p>}
                 </div>
 
                 <button type="submit" disabled={isLoading}
@@ -276,7 +320,7 @@ export default function LoginPage() {
                   {isLoading ? <span className="flex items-center justify-center gap-2"><Loader2 className="w-4 h-4 animate-spin" />登录中...</span> : '登 录'}
                 </button>
 
-                <p className="text-center text-xs text-neutral-400">
+                <p className="text-center text-xs text-neutral-600">
                   还没有账号？请联系企业管理员在「员工管理」中分配用户名与初始密码
                 </p>
               </form>
@@ -286,7 +330,7 @@ export default function LoginPage() {
           {/* ============ 管理员登录：手机号 + 短信验证码 ============ */}
           {mode === 'admin' && (
             <>
-              <p className="mb-5 text-xs leading-relaxed text-neutral-500">
+              <p className="mb-5 text-xs leading-relaxed text-neutral-600">
                 仅企业管理员与平台超管可使用短信验证码登录。员工请切到「<span className="font-medium text-neutral-700">员工登录</span>」用账号密码进入。
               </p>
               <form onSubmit={handleAdminLogin} className="space-y-5">
@@ -294,18 +338,22 @@ export default function LoginPage() {
                   <label htmlFor="phone" className="block text-sm font-medium text-neutral-700 mb-1.5">手机号</label>
                   <div className="relative">
                     <Smartphone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
-                    <input id="phone" type="tel" value={phone}
+                    <input ref={phoneRef} id="phone" type="tel" value={phone}
+                      aria-invalid={errors.phone ? true : undefined}
+                      aria-describedby={errors.phone ? 'phone-error' : undefined}
                       onChange={e => { setPhone(e.target.value); if (errors.phone) setErrors(p => ({ ...p, phone: '' })) }}
                       placeholder="请输入手机号"
                       className={cn(inputClass(errors.phone), 'pl-10 pr-3.5')} />
                   </div>
-                  {errors.phone && <p className="mt-1.5 text-xs text-red-500">{errors.phone}</p>}
+                  {errors.phone && <p id="phone-error" className="mt-1.5 text-xs text-red-600">{errors.phone}</p>}
                 </div>
 
                 <div>
                   <label htmlFor="code" className="block text-sm font-medium text-neutral-700 mb-1.5">验证码</label>
                   <div className="flex gap-2">
-                    <input id="code" type="text" maxLength={SMS_CODE_LENGTH} value={code}
+                    <input ref={codeRef} id="code" type="text" maxLength={SMS_CODE_LENGTH} value={code}
+                      aria-invalid={errors.code ? true : undefined}
+                      aria-describedby={[errors.code ? 'code-error' : null, codeError ? 'sms-code-error' : null].filter(Boolean).join(' ') || undefined}
                       onChange={e => { setCode(e.target.value.replace(/\D/g, '')); if (errors.code) setErrors(p => ({ ...p, code: '' })) }}
                       placeholder={`请输入${SMS_CODE_LENGTH}位验证码`}
                       className={cn(inputClass(errors.code), 'flex-1 px-3.5')} />
@@ -314,10 +362,18 @@ export default function LoginPage() {
                       {countdown > 0 ? `重新发送(${countdown}s)` : '获取验证码'}
                     </button>
                   </div>
-                  {errors.code && <p className="mt-1.5 text-xs text-red-500">{errors.code}</p>}
-                  {/* 发送失败的行内提示：与倒计时**互斥**（失败不启动倒计时 ⇒ 可立刻重试） */}
+                  {errors.code && <p id="code-error" className="mt-1.5 text-xs text-red-600">{errors.code}</p>}
+                  {/* 发送失败的行内提示：与倒计时**互斥**（失败不启动倒计时 ⇒ 可立刻重试）；
+                      F21：role=alert 公告 + 可聚焦（发送失败后焦点落到这里，不留在按钮上） */}
                   {codeError && (
-                    <p data-testid="login-sms-code-error" className="mt-1.5 text-xs text-red-500">
+                    <p
+                      ref={codeErrorRef}
+                      id="sms-code-error"
+                      role="alert"
+                      tabIndex={-1}
+                      data-testid="login-sms-code-error"
+                      className="mt-1.5 text-xs text-red-600 focus:outline-none"
+                    >
                       {codeError}
                     </p>
                   )}
@@ -332,7 +388,7 @@ export default function LoginPage() {
           )}
         </div>
 
-        <p className="mt-6 text-center text-xs text-neutral-400">© 2026 杭州词元通达科技有限公司 · 生意管家</p>
+        <p className="mt-6 text-center text-xs text-neutral-700">© 2026 杭州词元通达科技有限公司 · 生意管家</p>
       </div>
     </div>
   )

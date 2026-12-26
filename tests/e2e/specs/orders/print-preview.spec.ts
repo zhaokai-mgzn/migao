@@ -1,4 +1,4 @@
-// case_ids: UI-027, UI-134, UI-062, UI-135
+// case_ids: UI-027, UI-134, UI-062, UI-135, UI-190
 /**
  * 打印链路（issue #5914）—— 真实浏览器判据。
  *
@@ -99,7 +99,7 @@ async function mockOrderApi(
 }
 
 test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
-  test('① 点「打印」时目标已置位：beforeprint 抓到的不是空白纸（旧实现 = NONE）—— 销售单已改 PDF 通道，用报价单验 HTML 打印', async ({ page }) => {
+  test('① 点「打印」时目标已置位：beforeprint 抓到的不是空白纸（旧实现 = NONE）', async ({ page }) => {
     await mockOrderApi(page, baseOrder())
     await page.goto(`/orders/${ORDER_ID}`)
 
@@ -119,124 +119,92 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await page.getByTestId('order-print-entry').click()
     // 打印前的**纸面自检层**（先看见再上纸）
     await expect(page.getByTestId('print-preview')).toBeVisible()
-    // issue #9864：销售单改走 PDF 通道（不再 window.print）⇒ 用仍在 HTML 打印通道的报价单验本条
     await page.getByTestId('print-preview-doc-quotation').click()
     await page.getByTestId('print-preview-print').click()
 
-    const marks = await page.evaluate(
-      () => (window as unknown as { __printMarks: string[] }).__printMarks
-    )
-    expect(marks, 'beforeprint 时目标没置位 ⇒ 目标单据拿不到 visibility 防御 ⇒ 空白纸').toEqual([
-      'quotation',
-    ])
+    // 打印可能经异步素材等待（收款码）后才调用 window.print ⇒ 等 marks 到位，别在 effect 之前读空数组
+    await expect
+      .poll(
+        () => page.evaluate(() => (window as unknown as { __printMarks: string[] }).__printMarks),
+        { message: 'beforeprint 时目标没置位 ⇒ 目标单据拿不到 visibility 防御 ⇒ 空白纸' }
+      )
+      .toEqual(['quotation'])
   })
 
-  test('①-3 🔴 销售单改走 PDF 通道（issue #9864）：不触发 window.print；新标签页打开 241×140mm 单页 PDF', async ({ page }) => {
+  test('①-3 🔴 销售单与其它单据同通道（issue #10567）：点打印直接触发 window.print，不再打开 PDF 新标签页', async ({ page }) => {
     await mockOrderApi(page, baseOrder())
     await page.goto(`/orders/${ORDER_ID}`)
     await expect(page.getByTestId('order-print-entry')).toBeVisible()
 
-    // 观测点：window.print 是否被调 / createObjectURL 产出了什么（不依赖无头浏览器的 PDF 查看器 UI）
+    // 观测点：window.print 是否被调 / window.open 是否被调 / beforeprint 时的目标位
     await page.evaluate(() => {
-      ;(window as unknown as { __printCalls: number }).__printCalls = 0
+      const w = window as unknown as { __printCalls: number; __openCalls: number; __marks: string[] }
+      w.__printCalls = 0
+      w.__openCalls = 0
+      w.__marks = []
+      const origPrint = window.print.bind(window)
       window.print = () => {
-        ;(window as unknown as { __printCalls: number }).__printCalls += 1
+        w.__printCalls += 1
+        origPrint()
       }
-      const original = URL.createObjectURL.bind(URL)
-      ;(window as unknown as { __pdfUrls: { url: string; type: string; size: number }[] }).__pdfUrls = []
-      URL.createObjectURL = (blob: Blob) => {
-        const url = original(blob)
-        ;(window as unknown as { __pdfUrls: { url: string; type: string; size: number }[] }).__pdfUrls.push({
-          url,
-          type: blob.type,
-          size: blob.size,
-        })
-        return url
+      window.open = () => {
+        w.__openCalls += 1
+        return null
       }
+      window.addEventListener('beforeprint', () => {
+        const targets = Array.from(document.querySelectorAll('[data-print-target]'))
+          .map((el) => el.getAttribute('data-print-target'))
+          .join(',')
+        w.__marks.push(targets || 'NONE')
+      })
     })
 
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-preview')).toBeVisible()
     // 默认选中的就是销售单（241×140）
     await expect(page.getByTestId('print-preview-doc-sales')).toHaveAttribute('aria-pressed', 'true')
+    // 不再有「会生成 PDF 并在新标签页打开」的事前提示
+    await expect(page.getByTestId('print-preview-hint')).toHaveCount(0)
 
-    // 点击同步阶段 window.open('', '_blank') ⇒ 会有一个新页面（popup）
-    const popupPromise = page.waitForEvent('popup')
     await page.getByTestId('print-preview-print').click()
-    const popup = await popupPromise
-    expect(popup).toBeTruthy()
 
-    // 等异步截图 + PDF 生成完成，取到 blob URL（application/pdf）
+    // 直接触发 window.print（浏览器打印框），不打开新标签页
     await expect
-      .poll(
-        () =>
-          page.evaluate(
-            () => (window as unknown as { __pdfUrls: unknown[] }).__pdfUrls.length
-          ),
-        { message: 'PDF 通道应产出一个 application/pdf Blob' }
-      )
+      .poll(() => page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls))
       .toBe(1)
-
-    const info = await page.evaluate(
-      () => (window as unknown as { __pdfUrls: { url: string; type: string; size: number }[] }).__pdfUrls[0]
-    )
-    expect(info.type).toBe('application/pdf')
-    // 241mm × 140mm @ 3x（96dpi 基准）≈ 2733×1587 的 JPEG ⇒ 体积远大于 10KB
-    expect(info.size).toBeGreaterThan(10_000)
-
-    // 真实浏览器里把 PDF 字节读出来验收：单页 + 241×140mm MediaBox + 内嵌 JPEG
-    const pdf = await page.evaluate(async (url: string) => {
-      const response = await fetch(url)
-      const bytes = new Uint8Array(await response.arrayBuffer())
-      let text = ''
-      for (let i = 0; i < bytes.length; i += 1) text += String.fromCharCode(bytes[i])
-      return { head: text.slice(0, 8), text }
-    }, info.url)
-    expect(pdf.head).toContain('%PDF-1.4')
-    expect(pdf.text).toContain('/MediaBox [0 0 683.15 396.85]')
-    expect(pdf.text).toContain('/Count 1')
-    expect(pdf.text).toContain('/Filter /DCTDecode')
-    expect((pdf.text.match(/\/Type \/Page\b/g) || []).length).toBe(1)
-    // 不退回 A4
-    expect(pdf.text).not.toContain('595.28')
-    expect(pdf.text).not.toContain('841.89')
-
-    // 不调 window.print（销售单不再走 HTML 打印通道），并给出「点打印」指引（不是「打印成功」）
+    expect(await page.evaluate(() => (window as unknown as { __openCalls: number }).__openCalls)).toBe(0)
     expect(
-      await page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls)
-    ).toBe(0)
-    await expect(page.getByText(/已在新标签页打开.*点右上角打印/).first()).toBeVisible()
+      await page.evaluate(() => (window as unknown as { __marks: string[] }).__marks),
+    ).toEqual(['sales'])
+    await expect(page.getByText(/已在新标签页打开/)).toHaveCount(0)
+
+    // @page 来自介质矩阵：默认 241×140；打印态只有销售单这一份上纸
+    const pageCss = await readStyleText(page)
+    expect(pageCss).toContain('@page { size: 241mm 140mm; margin: 0; }')
+    const after = await readPageRules(page)
+    expect(after.count, `实测 @page 规则：${JSON.stringify(after.rules)}`).toBe(1)
+    await page.emulateMedia({ media: 'print' })
+    await page.waitForTimeout(600)
+    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toBeVisible()
+    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toHaveAttribute(
+      'data-print-media',
+      'continuous-241x140'
+    )
+    await expect(page.locator('.print-preview-doc .sales-print-area')).toBeHidden()
+    await expect(page.locator('.quotation-print-area[data-print-target="quotation"]')).toHaveCount(0)
   })
 
-  test('①-4 销售单纸型可选（issue #9868）：切 A4 ⇒ 纸框 210×297mm + MediaBox 595.28×841.89；切回 241×140 ⇒ 683.15×396.85（真 Chrome）', async ({ page }) => {
+  test('①-4 销售单纸型可选（issue #9868 / #10567）：切 A4 ⇒ 纸框 210×297mm + @page A4；切回 241×140 ⇒ @page 241×140（真 Chrome）', async ({ page }) => {
     await mockOrderApi(page, baseOrder(2))
     await page.goto(`/orders/${ORDER_ID}`)
     await expect(page.getByTestId('order-print-entry')).toBeVisible()
 
-    const installPdfProbe = async () => {
-      await page.evaluate(() => {
-        ;(window as unknown as { __printCalls: number }).__printCalls = 0
-        window.print = () => {
-          ;(window as unknown as { __printCalls: number }).__printCalls += 1
-        }
-        const original = URL.createObjectURL.bind(URL)
-        ;(window as unknown as { __pdfUrls: string[] }).__pdfUrls = []
-        URL.createObjectURL = (blob: Blob) => {
-          const url = original(blob)
-          ;(window as unknown as { __pdfUrls: string[] }).__pdfUrls.push(url)
-          return url
-        }
-      })
-    }
-
-    const readPdfText = async (url: string) =>
-      page.evaluate(async (blobUrl: string) => {
-        const response = await fetch(blobUrl)
-        const bytes = new Uint8Array(await response.arrayBuffer())
-        let text = ''
-        for (let i = 0; i < bytes.length; i += 1) text += String.fromCharCode(bytes[i])
-        return text
-      }, url)
+    await page.evaluate(() => {
+      ;(window as unknown as { __printCalls: number }).__printCalls = 0
+      window.print = () => {
+        ;(window as unknown as { __printCalls: number }).__printCalls += 1
+      }
+    })
 
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-preview')).toBeVisible()
@@ -261,51 +229,47 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     // 单据标签行的纸型读数也跟着变（不是仍显示 241×140）
     await expect(page.getByTestId('print-preview-doc-sales')).toContainText('210×297mm')
 
+    // 点打印 ⇒ 走 window.print，页级销售单实例的 @page 是 A4（不退回 241×140）
+    await page.getByTestId('print-preview-print').click()
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls))
+      .toBe(1)
+    let pageCss = await readStyleText(page)
+    expect(pageCss).toContain('@page { size: A4; margin: 0; }')
+    expect(pageCss).not.toContain('@page { size: 241mm 140mm')
+    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toHaveAttribute(
+      'data-print-media',
+      'a4'
+    )
+
     // 刷新页面 ⇒ 切换后的 A4 已成为新的默认（localStorage 记住，真浏览器实测）
     await page.reload()
     await expect(page.getByTestId('order-print-entry')).toBeVisible()
     await page.getByTestId('order-print-entry').click()
-    await expect(page.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
     await openPrintSettings(page)
+    await expect(page.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('print-preview-media')).toContainText('210mm × 297mm')
 
-    // 点打印 ⇒ 新标签页 PDF 的 MediaBox 是 A4（595.28 × 841.89pt，/Count 1），不退回 241×140
-    await installPdfProbe()
-    let popupPromise = page.waitForEvent('popup')
-    await page.getByTestId('print-preview-print').click()
-    const a4Popup = await popupPromise
-    expect(a4Popup).toBeTruthy()
-    await expect
-      .poll(() => page.evaluate(() => (window as unknown as { __pdfUrls?: string[] }).__pdfUrls?.length ?? 0))
-      .toBe(1)
-    const a4Url = await page.evaluate(() => (window as unknown as { __pdfUrls: string[] }).__pdfUrls[0])
-    const a4Text = await readPdfText(a4Url)
-    expect(a4Text).toContain('/MediaBox [0 0 595.28 841.89]')
-    expect(a4Text).toContain('/Count 1')
-    expect((a4Text.match(/\/Type \/Page\b/g) || []).length).toBe(1)
-    expect(a4Text).not.toContain('683.15')
-    expect(a4Text).not.toContain('396.85')
-    expect(await page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls)).toBe(0)
+    // 刷新会还原 window.print ⇒ 重新装探针（只记次数）
+    await page.evaluate(() => {
+      ;(window as unknown as { __printCalls: number }).__printCalls = 0
+      window.print = () => {
+        ;(window as unknown as { __printCalls: number }).__printCalls += 1
+      }
+    })
 
-    // 切回 241×140 ⇒ 纸框 241×140，再打 ⇒ MediaBox 683.15 × 396.85
+    // 切回 241×140 ⇒ 纸框 241×140，再打 ⇒ @page 来自矩阵的 241mm 140mm
     await page.getByTestId('print-media-option-continuous-241x140').click()
     await expect(page.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /width:\s*241mm/)
     await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /min-height:\s*140mm/)
-    popupPromise = page.waitForEvent('popup')
     await page.getByTestId('print-preview-print').click()
-    const backPopup = await popupPromise
-    expect(backPopup).toBeTruthy()
     await expect
-      .poll(() => page.evaluate(() => (window as unknown as { __pdfUrls?: string[] }).__pdfUrls?.length ?? 0))
-      .toBe(2)
-    const backUrl = await page.evaluate(() => (window as unknown as { __pdfUrls: string[] }).__pdfUrls[1])
-    const backText = await readPdfText(backUrl)
-    expect(backText).toContain('/MediaBox [0 0 683.15 396.85]')
-    expect(backText).toContain('/Count 1')
-    expect(backText).not.toContain('595.28')
-    expect(backText).not.toContain('841.89')
-    expect(await page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls)).toBe(0)
+      .poll(() => page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls))
+      .toBe(1)
+    pageCss = await readStyleText(page)
+    expect(pageCss).toContain('@page { size: 241mm 140mm; margin: 0; }')
+    expect(pageCss).not.toContain('@page { size: A4;')
   })
 
   test('①-2 打印不跟状态挂钩（issue #7544）：已关闭的单子照样能打开打印层、能选单据、能出纸', async ({ page }) => {
@@ -346,13 +310,12 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
 
     // 出纸的仍是**所选**那一份
     await page.getByTestId('print-preview-print').click()
-    const marks = await page.evaluate(
-      () => (window as unknown as { __printMarks: string[] }).__printMarks
-    )
-    expect(marks).toEqual(['quotation'])
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __printMarks: string[] }).__printMarks))
+      .toEqual(['quotation'])
   })
 
-  test('② 同页单据只放一份上纸：文档里恰好一条 @page，且是本次那张纸（销售单改 PDF 通道，用报价单验）', async ({ page }) => {
+  test('② 同页单据只放一份上纸：文档里恰好一条 @page，且是本次那张纸', async ({ page }) => {
     await mockOrderApi(page, baseOrder())
     await page.goto(`/orders/${ORDER_ID}`)
     await expect(page.getByTestId('order-print-entry')).toBeVisible()
@@ -364,7 +327,6 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-preview')).toBeVisible()
 
-    // issue #9864：销售单改走 PDF 通道、不再发表 @page ⇒ 用仍在 HTML 打印通道的报价单验「一次只有一份上纸」
     await page.getByTestId('print-preview-doc-quotation').click()
     await page.getByTestId('print-preview-print').click()
     const after = await readPageRules(page)
@@ -384,8 +346,11 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.locator('.quotation-print-area[data-print-target="quotation"]')).toBeVisible()
     // 而预览副本在打印媒体下**不上纸**（这条防的是「一次出两份」）
     await expect(page.locator('.print-preview-doc .quotation-print-area')).toBeHidden()
-    // 销售单已改 PDF 通道：不再有页级 HTML 实例；它在预览层里的那份也被打印隔离隐藏
-    await expect(page.locator('.sales-print-area[data-print-target="sales"]')).toHaveCount(0)
+    // issue #10567：销售单页级 HTML 实例已挂载（portal 到 body，屏幕态隐藏）；
+    // 本次目标是报价单 ⇒ 它不带 data-print-target，打印媒体下不上纸（不占版面）
+    await expect(page.locator('body > .sales-print-area')).toHaveCount(1)
+    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toHaveCount(0)
+    await expect(page.locator('body > .sales-print-area')).toBeHidden()
     await expect(page.locator('.print-preview-doc .sales-print-area')).toBeHidden()
     // 发货单已退场 ⇒ 整份文档里没有这个容器
     await expect(page.locator('.shipment-print-area')).toHaveCount(0)
@@ -394,8 +359,8 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
   })
 
   test('③ 纸面自检：明细行装得下 / 装不下都要说清楚（销售单单联 128mm）', async ({ page }) => {
-    // 8 行明细：实测内容 ≈136.5mm > 单联可用 128mm ⇒ 必须报溢出（旧实现是**静默裁掉**金额与收款码）
-    await mockOrderApi(page, baseOrder(8))
+    // issue #10475 起 ≥8 行走紧凑版式（8 行实测 109.5mm 装得下）；用 12 行超出单联可用 128mm ⇒ 必须报溢出
+    await mockOrderApi(page, baseOrder(12))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
     await openPrintSettings(page)
@@ -406,11 +371,34 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview-check')).toContainText('超出')
   })
 
-  test('③ 5 行明细装得下 ⇒ 不许报溢出（判据不是「恒报警」）', async ({ page }) => {
-    await mockOrderApi(page, baseOrder(5))
+  test('③ 3 行明细装得下 ⇒ 不许报溢出（判据不是「恒报警」）', async ({ page }) => {
+    await mockOrderApi(page, baseOrder(3))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
+  })
+
+  test('⑥ 10 套报价单 A4 一页装下（issue #10475：自适应紧凑版式）', async ({ page }) => {
+    await mockOrderApi(page, baseOrder(10))
+    await page.goto(`/orders/${ORDER_ID}`)
+    await page.getByTestId('order-print-entry').click()
+    await page.getByTestId('print-preview-doc-quotation').click()
+    await openPrintSettings(page)
+    await expect(page.locator('.print-preview-doc .quotation-print-area')).toHaveAttribute('data-density', 'compact')
+    await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
+    await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
+  })
+
+  test('⑥-2 10 套销售单切 A4 ⇒ 紧凑版式一页装下（issue #10475）', async ({ page }) => {
+    await mockOrderApi(page, baseOrder(10))
+    await page.goto(`/orders/${ORDER_ID}`)
+    await page.getByTestId('order-print-entry').click()
+    await page.getByTestId('print-preview-doc-sales').click()
+    await openPrintSettings(page)
+    await page.getByTestId('print-media-option-a4').click()
+    await expect(page.locator('.print-preview-doc .sales-print-area')).toHaveAttribute('data-density', 'compact')
+    await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
+    await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
   })
 
   test('④ 复制截图：剪贴板拿到**真尺寸**的 PNG（241×140 的三联纸单据）', async ({ page, context }) => {
@@ -588,6 +576,21 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
 
   // 🔴 2026-12-23（issue #10453）：加工单纸面左上角恢复**整单裁剪码**（`/s/b/<加工单短码>`）。
   //    码值是服务端下发的 scan_url；竖排「扫码裁剪」；扫描与网址的负责面不在此（真机验收另列）。
+  test('⑥-3 10 套加工单 A4 一页装下（issue #10475：单表头 + 合并附加信息行）', async ({ page }) => {
+    await mockProductionPrintApi(page, { scanUrl: null, shortCode: null }, 10)
+    await page.goto(`/orders/${ORDER_ID}`)
+    await page.getByTestId('order-print-entry').click()
+    await page.getByTestId('print-preview-doc-processing').click()
+    await expect(
+      page.locator('.print-preview-doc .processing-print-area')
+    ).toHaveAttribute('data-density', 'compact')
+    await expect(page.locator('.print-preview-doc .processing-doc-table thead')).toHaveCount(1)
+    await expect(page.locator('.print-preview-doc .processing-set')).toHaveCount(10)
+    await openPrintSettings(page)
+    await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
+    await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
+  })
+
   test('⑤ 加工单左上角整单裁剪码（issue #10453：有 scan_url 就出码、竖排「扫码裁剪」）', async ({ page }) => {
     const scan: { scanUrl: string | null; shortCode: string | null } = {
       scanUrl: 'https://app.migaozn.com/s/b/7K3M9QP2',
@@ -654,13 +657,13 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview')).toBeVisible()
     await page.getByTestId('print-batch-entry').click()
     await page.getByTestId('print-batch-toggle-all').click()
-    // 只要 HTML 打印通道的两张：报价单 + 加工单（销售单走 PDF、水洗唛另有通道）
-    await page.getByTestId('print-batch-doc-sales').click()
+    // issue #10567：销售单与其它单据同通道 ⇒ 只去掉水洗唛（另有通道），
+    // 留下报价单 → 销售单 → 加工单三张一起联合打印
     await page.getByTestId('print-batch-doc-labels').click()
     await page.getByTestId('print-batch-start').click()
-    await expect(page.getByTestId('print-batch-progress')).toContainText('联合打印 1/2')
-    // 开始即自动连续出完两张（报价单 → 加工单）——不点「打印这一张」/「下一张」
-    await page.waitForFunction(() => (window as unknown as { __printCalls: number }).__printCalls === 2)
+    await expect(page.getByTestId('print-batch-progress')).toContainText('联合打印 1/3')
+    // 开始即自动连续出完三张（报价单 → 销售单 → 加工单）——不点「打印这一张」/「下一张」
+    await page.waitForFunction(() => (window as unknown as { __printCalls: number }).__printCalls === 3)
     await expect(page.getByTestId('print-batch-next')).toHaveCount(0)
     await expect(page.getByTestId('print-batch-progress')).toHaveCount(0)
     const targets = await page.evaluate(() =>
@@ -681,7 +684,8 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
  */
 async function mockProductionPrintApi(
   page: any,
-  scan: { scanUrl: string | null; shortCode: string | null }
+  scan: { scanUrl: string | null; shortCode: string | null },
+  itemCount = 1
 ) {
   const body = (data: unknown) => JSON.stringify({ success: true, data })
   // 发货明细读面（订单详情页会一起取）：给 empty 成功读，避免读失败横幅抢版面
@@ -708,9 +712,13 @@ async function mockProductionPrintApi(
         generatedAt: '2026-10-27T09:00:00+08:00',
         short_code: scan.shortCode,
         scan_url: scan.scanUrl,
-        items: [
-          { itemId: 'item-1', productName: '布艺遮光帘1', colorName: '米白', quantity: 12.5, unit: '米' },
-        ],
+        items: Array.from({ length: itemCount }, (_, i) => ({
+          itemId: `item-${i + 1}`,
+          productName: `布艺遮光帘${i + 1}`,
+          colorName: '米白',
+          quantity: 12.5,
+          unit: '米',
+        })),
       }),
     })
   )
@@ -719,7 +727,7 @@ async function mockProductionPrintApi(
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: body({ ...baseOrder(1), id: ORDER_ID, orderNo: 'ORD20261027001' }),
+      body: body({ ...baseOrder(itemCount), id: ORDER_ID, orderNo: 'ORD20261027001' }),
     })
   )
   // 工序树 / 计件 / 卡点 / 精裁清单 / 质检：本用例只关心那张 A4，但页面会一起取

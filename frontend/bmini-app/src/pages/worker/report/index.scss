@@ -43,6 +43,51 @@
     color: $text-secondary;
   }
 
+  /* 交付提示（#10465）：超期红 / 今天·临期琥珀；文字明说状态，不只靠颜色 */
+  &__delivery {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 18px 20px;
+    border-radius: 16px;
+    border: 1px solid $border-color;
+
+    &.is-overdue {
+      background: #fef2f2;
+      border-color: #fecaca;
+      border-left: 8px solid #dc2626;
+      color: #b91c1c;
+    }
+
+    &.is-today,
+    &.is-near {
+      background: #fffbeb;
+      border-color: #fde68a;
+      border-left: 8px solid #d97706;
+      color: #b45309;
+    }
+  }
+
+  &__delivery-title {
+    display: block;
+    @include font-size-scaled(32);
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  &__delivery-detail {
+    display: block;
+    @include font-size-scaled(24);
+    line-height: 1.4;
+  }
+
+  &__delivery-line {
+    display: block;
+    margin-top: -8px;
+    @include font-size-scaled(24);
+    color: $text-secondary;
+  }
+
   /* 未登录的**就地**登录（issue #8194）：卡片形态由共享组件 `WorkerLoginForm.scss` 承担，
      这里只是版面容器 —— 不再需要第二层白底/阴影（那会变成「卡中卡」）。 */
   &__login {

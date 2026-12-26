@@ -150,6 +150,27 @@ describe('DailyBusinessCard（生意管家 · 今日经营，issue #8114）', ()
     expect(getToday).not.toHaveBeenCalled()
   })
 
+  it('速览句占比带分母（issue #10566 F4）：processingCount / pendingCount 经合并卡透传', () => {
+    render(<DailyBusinessCard {...overview} briefingEnabled={false} />)
+    const sentence = screen.getByTestId('today-overview-sentence').textContent ?? ''
+    expect(sentence).toContain('待发货 8 单中 3 单含加工（38%）')
+    expect(sentence).not.toContain('含加工订单占')
+  })
+
+  it('负控（F4）：processingCount / pendingCount 为 null（读不到）⇒ 不输出占比、不印 NaN', () => {
+    render(
+      <DailyBusinessCard
+        {...overview}
+        processingCount={null}
+        pendingCount={null}
+        briefingEnabled={false}
+      />,
+    )
+    const sentence = screen.getByTestId('today-overview-sentence').textContent ?? ''
+    expect(sentence).not.toContain('含加工')
+    expect(sentence).not.toContain('NaN')
+  })
+
   it('负控：`stats` 读不到（null）⇒ 说「没读到」，**不说**「今日 0 单」（#6701 不回退）', () => {
     render(
       <DailyBusinessCard

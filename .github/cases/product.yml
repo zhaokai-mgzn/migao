@@ -1617,6 +1617,7 @@ cases:
     data_checks:
       - "建单只写单据+明细（含货号/颜色/门幅快照），状态 draft；receiveStock / stock_ledger 写入 / 批次台账**均不得**被调用"
       - "🔴 2026-11-06（用户裁定「生意管家菜单调整」）：组名由「仓储与物料」正名为「仓储/物料」（key 仍 `inventory-center`）、「交易管理」+「基础资料」合并为「订单/商品」、新增「财务」、「质量」→「质量管理」；入库单由「供应链」**移回本组并排第一**、供应商移入供应链。本用例判据随之更新（三源同构判据不变）。"
+      - "🔴 2026-12-24 追加（issue #10468）：建单明细 `items[].batchNo` 可空 —— 填了（旧 ERP 批次号，格式不限）⇒ 原样落 `inbound_order_items.batch_no`（建单即过账时由 post 优先使用，不生成 PC 号）；留空 ⇒ 过账时按 `PC-yyyyMMdd-NNNN` 默认生成。校验：最多 32 字符；同一张单的多行不得重复（校验阶段显式拒绝、零写入）。"
     skip_reason: "[backend-contract] 入库单是后台/仓储单据流（无生意管家工具面，AI 侧未接）⇒ 由 admin-api 单测与 admin-web 组件测覆盖，不进入 agent-eval 冒烟"
     merge_log: "2026-09-23 新增（issue #5034，V111）：商品布料入库单 —— 批次号自动生成 + 自动加库存 + 移动加权平均成本 + 左侧菜单入口 ｜ 2026-09-24（issue #5148 用例库同步）：**整格改判** —— 本条仍写「数量 ≥1 整数 / 按米入库暂不支持小数米」，而 #5063（V115，已合入 94aacbc46）已把入库数量放宽到 **1 位小数**（超 1 位小数由服务端显式拒绝）⇒ 陈旧真值源订正为现状口径。**判据一格不放宽**：被拒的仍是 0 / 负数 / 超 1 位小数 / 非正单价 / 串 SKU。"
     traces:
@@ -1645,8 +1646,9 @@ cases:
       - tool: direct_reply
     data_checks:
       - "过账一次性完成四件事：批次号 PC-yyyyMMdd-NNNN 回写明细行、receiveStock 加库存、stock_ledger_entries 记 reason=inbound 且 before/after 与成本快照齐备、stock_batches 记批次（带 dye_lot）；状态转 posted 并留痕操作人"
+      - "🔴 2026-12-24 追加（issue #10468，可修改批次号）：明细行带 `batchNo`（旧 ERP 批次号，格式不限）⇒ 过账**原样**落 `stock_batches.batch_no`、回写明细行并作为 receiveStock 的 latest_batch_no（不生成 PC 号）；留空 ⇒ 仍按 PC-yyyyMMdd-NNNN 默认生成。该号同租户唯一：已被占用时显式 409（不静默换号、不加库存、不回写行）。旧 `legacy_batch_no` 字段与「仅期初建账可填」校验保留。"
     skip_reason: "[backend-contract] 入库单是后台/仓储单据流（无生意管家工具面，AI 侧未接）⇒ 由 admin-api 单测与 admin-web 组件测覆盖，不进入 agent-eval 冒烟"
-    merge_log: "2026-09-23 新增（issue #5034，V111）：商品布料入库单 —— 批次号自动生成 + 自动加库存 + 移动加权平均成本 + 左侧菜单入口"
+    merge_log: "2026-09-23 新增（issue #5034，V111）：商品布料入库单 —— 批次号自动生成 + 自动加库存 + 移动加权平均成本 + 左侧菜单入口 ｜ 2026-12-24（issue #10468，用户逐字「新增入库单时默认生成一个批次号，但同时也要允许修改，这样就能支持新老两种批次号了」）：批次号改为可空自定义 —— 留空默认生成、填了原样使用；新增预生成端点 GET /api/admin/inbound-orders/next-batch-nos（只预检不占号）；占用冲突 409 不静默换号；同单多行不得重复。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/InboundOrderServiceTest.java"
@@ -3065,9 +3067,9 @@ cases:
       - "判据 7·**改单三态**：`isUrgent=null` = 不改（只改加急时到货日**不进 SET**，不被顺手抹掉）；`requiredDeliveryDate=\"\"` = **清空**（必须真的写这一列 —— MyBatis-Plus 默认 NOT_NULL 策略会跳过 null 字段，走 `updateById` 永远清不掉）；`YYYY-MM-DD` = 设值。**fail-closed**：`2026/10/01` / `\"  \"`（全空白）/ `2026-13-45` / 两字段都不传 ⇒ 显式拒绝，且**一次 update 都不发**（红证 = 静默回落成「清空」⇒ 拒绝断言红且「零写入」断言红）。"
       - "🔴 **wire 契约**：JSON 键名必须是 `isUrgent`（不是 `urgent`）—— 红证 = 把 DTO 字段从 `Boolean` 改成原生 `boolean` ⇒ Lombok getter 变 `isUrgent()` ⇒ Jackson 属性名变 `urgent` ⇒ 前端读不到加急标记。到货日出线格式 `YYYY-MM-DD`，其前提（`application.yml` 的 `write-dates-as-timestamps: false`）**读真值源**断言，不是在测试里自选格式。"
       - "判据 6·**不损失客户（真库双向）**：标加急/填到货日、以及取消加急/清空到货日 ⇒ `total_amount` / `actual_amount` / `discount_amount` **逐值不变**。"
-      - "**订单页 UI（§15.1 断言结果可见）**：订单新建页与详情页的加急开关 + 到货日选择器写进请求体；**不勾/不填 ⇒ 请求体里不出现这两个键**（不得默认勾上加急）；列表页加急角标随值出现/消失（红证 = 把缺省改成「总是加急」⇒ 角标断言红）。**版式（issue #5915，用户 2026-10-01 逐字「要求到货日能否和日期选择控件放一行？」）**：新建页那一格的 label 与原生日期控件在**同一个 flex 行容器**里（label 不再是 `block + mb-1.5` 独占一行、控件不再 `w-full`），label 的 `htmlFor` ↔ 控件 `id` 关联保持；下方提示仍另起一行、**文案一字未改**。红证 = 把 label 改回 `block`、或给控件加回 `w-full` ⇒ frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx 的行容器/宽度断言红。"
+      - "**订单页 UI（§15.1 断言结果可见）**：订单新建页与详情页的加急开关 + 到货日选择器写进请求体；**不勾/不填 ⇒ 请求体里不出现这两个键**（不得默认勾上加急）；列表页加急角标随值出现/消失（红证 = 把缺省改成「总是加急」⇒ 角标断言红）。**版式（issue #5915，用户 2026-10-01 逐字「要求到货日能否和日期选择控件放一行？」）**：新建页那一格的 label 与原生日期控件在**同一个 flex 行容器**里（label 不再是 `block + mb-1.5` 独占一行、控件不再 `w-full`），label 的 `htmlFor` ↔ 控件 `id` 关联保持；下方提示仍另起一行、**文案一字未改**。**（2026-12-26，issue #10550 改判）**：加急 / 外发加工 / 交付日期三控件在宽屏同一行垂直居中，删除三段说明性小字（此前「提示另起一行、文案未改」作废），由 frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx 的类级守卫钉住（同栅格 items-center + 卡片内无 text-xs）。红证 = 把 label 改回 `block`、或给控件加回 `w-full` ⇒ frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx 的行容器/宽度断言红。"
     skip_reason: "[backend-contract] 订单字段与迁移的真库读数（无生意管家工具面）⇒ 由真 PG（initdb+pg_ctl）Java 判据 + 前端 vitest 覆盖，不进入 agent-eval 冒烟"
-    merge_log: "2026-09-23 新增（issue #5177）：订单级加急/到货日字段（V120）零联动 + 缺省不变 + 改单三态 fail-closed + wire 键名 + 不损失客户 + 订单页录入位。取号 PR-079。 2026-10-01 版式补记（issue #5915）：新建订单页「要求到货日」的 label 与日期控件改为**同一行**（`flex items-center`，label 不再独占一行、控件不再 `w-full`），提示仍另起一行；缺省口径与请求体一字未改。"
+    merge_log: "2026-09-23 新增（issue #5177）：订单级加急/到货日字段（V120）零联动 + 缺省不变 + 改单三态 fail-closed + wire 键名 + 不损失客户 + 订单页录入位。取号 PR-079。 2026-10-01 版式补记（issue #5915）：新建订单页「要求到货日」的 label 与日期控件改为**同一行**（`flex items-center`，label 不再独占一行、控件不再 `w-full`），提示仍另起一行；缺省口径与请求体一字未改。 2026-12-26 版式/文案改判（issue #10550）：新建订单页加急 / 外发 / 交付日期三控件宽屏同一行且垂直居中，删除三段说明性小字；orders-urgency.test.tsx 增类级守卫，golden 随预期重录。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderUrgencyFieldsTest.java"

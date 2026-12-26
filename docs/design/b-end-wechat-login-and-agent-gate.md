@@ -57,8 +57,8 @@
 > **另外**：本文原稿曾把「`agent:chat` 读作 `agent:session`」列为推荐（选项 A）—— **已被实测证伪**（§3.2.1：`agent:session` 承载人工接待工位，复用会把两个授权意图焊死；且「谁能唤出生意管家」今天无码在管 ⇒ 复用不是降本而是语义错误）。
 >
 > **配套真值源 / 既有设计**：
-> [multi-tenant-wechat.md](multi-tenant-wechat.md)（多租户微信接入）·
-> [tenant-miniapp-launch-and-payment.md](tenant-miniapp-launch-and-payment.md)（多租户小程序发布）·
+> [multi-tenant-wechat.md](multi-tenant-wechat.md)（历史方案，已废弃）·
+> [tenant-miniapp-launch-and-payment.md](tenant-miniapp-launch-and-payment.md)（历史方案，已废弃）·
 > [employee-permission-chain.md](employee-permission-chain.md)（员工权限链）·
 > `https://github.com/zhaokai-mgzn/migao/wiki/RBAC`（权限体系真值源）·
 > [worker-h5-scan-and-report.md](worker-h5-scan-and-report.md)（写作体例参照）

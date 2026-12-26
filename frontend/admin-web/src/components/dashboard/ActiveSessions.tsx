@@ -29,7 +29,7 @@ export default function ActiveSessions({ sessions, loading, readFailed = false }
         <h3 className="text-sm font-semibold text-neutral-900">
           活跃会话
           {sessions.length > 0 && (
-            <span className="ml-2 text-xs font-normal text-neutral-400">({sessions.length})</span>
+            <span className="ml-2 text-xs font-normal text-neutral-600">({sessions.length})</span>
           )}
         </h3>
         <Link
@@ -46,11 +46,11 @@ export default function ActiveSessions({ sessions, loading, readFailed = false }
           <div className="animate-spin w-6 h-6 border-2 border-primary-500 border-t-transparent rounded-full" />
         </div>
       ) : readFailed ? (
-        <div data-testid="active-sessions-read-failed" className="h-40 flex items-center justify-center text-sm text-neutral-400">
+        <div data-testid="active-sessions-read-failed" className="h-40 flex items-center justify-center text-sm text-neutral-600">
           活跃会话没读到
         </div>
       ) : sessions.length === 0 ? (
-        <div className="h-40 flex items-center justify-center text-sm text-neutral-400">
+        <div className="h-40 flex items-center justify-center text-sm text-neutral-600">
           暂无活跃会话
         </div>
       ) : (
@@ -81,14 +81,14 @@ export default function ActiveSessions({ sessions, loading, readFailed = false }
                     {session.isAI ? 'AI' : '人工'}
                   </Badge>
                 </div>
-                <p className="text-xs text-neutral-500 mt-0.5 truncate">{session.lastMessage}</p>
+                <p className="text-xs text-neutral-600 mt-0.5 truncate">{session.lastMessage}</p>
               </div>
 
               <div className="flex-shrink-0 text-right">
-                <div className="text-xs text-neutral-400">
+                <div className="text-xs text-neutral-600">
                   {channelLabels[session.channel] || session.channel}
                 </div>
-                <div className="text-xs text-neutral-400 mt-0.5">{session.duration}</div>
+                <div className="text-xs text-neutral-600 mt-0.5">{session.duration}</div>
               </div>
             </div>
           ))}

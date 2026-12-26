@@ -54,6 +54,10 @@ on:
     branches: [main]
     paths:
       - 'frontend/bmini-app/report-h5/**'
+      # 工人端共享业务层（issue #10298 试点）：report-h5 与小程序端消费同一份，改动必须重跑本腿。
+      - 'frontend/bmini-app/shared/**'
+      # 发布拷贝脚本（shared → dist/report/shared + 相对说明符改写，issue #10298）。
+      - 'frontend/bmini-app/scripts/copy-report-h5.mjs'
       # 工人端调色板的**真值源**（issue #7237）：tests/worker-h5-theme-parity.test.mjs 逐值对账
       # 商家端 tailwind 的 primary/neutral/accent ⇒ 商家端改一阶，本腿必须重跑（否则漏面）。
       - 'frontend/admin-web/tailwind.config.ts'

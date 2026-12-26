@@ -11,7 +11,7 @@
  * 3. 域自己就是编辑面 ⇒ **不许**再挂「去算料配置」那种跳出本页的外链。
  *
  * **② issue #6825：域内就地可改（唯一写面）**
- * - 10 个标量（`CALC_SCALAR_KEYS`）+ 档位表 + 拼色配布长度表 + 备用公式，**逐键在位**；
+ * - 11 个标量（`CALC_SCALAR_KEYS`）+ 档位表 + 拼色配布长度表 + 备用公式，**逐键在位**；
  * - 改值 ⇒ `PUT` 正文是**全量键**（后端是全量替换，缺键会静默回默认值 —— 缺键即红）；
  * - 422 ⇒ **逐条**理由上屏（`error.details[].message`）+ **草稿不回滚** + `source` 徽标不变；
  * - 读失败 ⇒ **没有输入框**、不出现「未配置」。
@@ -70,7 +70,7 @@ import type { CraftCalcConfig } from '@/types'
  *
  * 🔴 **13 个键**的清单也**写死在这里**（不从 `CALC_SCALAR_KEYS` 推导全量键 —— 那样
  * 「漏发某个键」会在两边同时漏掉，判据恒真）。`CALC_SCALAR_KEYS` 只用来逐个断言
- * 「10 个标量输入框都在」。
+ * 「11 个标量输入框都在」。
  */
 const ENGINE_DEFAULT_CALC_CONFIG = {
   per_fold_single: 0.25,
@@ -86,12 +86,13 @@ const ENGINE_DEFAULT_CALC_CONFIG = {
   },
   default_formula: 'pleat',
   hem_margin: 0.3,
+  join_band_max_gap: 0.06,
   meters_rounding_step: 0.1,
   oversize_width_threshold: 6,
   oversize_height_threshold: 4,
 }
 
-/** 全量替换的 13 个键（后端 `PUT` 契约；**写死**，不从实现推导） */
+/** 全量替换的 14 个键（后端 `PUT` 契约；**写死**，不从实现推导） */
 const FULL_KEYS = [
   'per_fold_single',
   'per_fold_mixed_times',
@@ -103,6 +104,7 @@ const FULL_KEYS = [
   'tiers',
   'default_formula',
   'hem_margin',
+  'join_band_max_gap',
   'meters_rounding_step',
   'oversize_width_threshold',
   'oversize_height_threshold',
@@ -366,7 +368,7 @@ describe('算料口径域面板（issue #6580 抽取后的行为面）', () => {
 // 判据 1（冻结）：域内 8 标量 + tiers + 拼色 + 公式**逐键在位**
 // ══════════════════════════════════════════════════════════════════════════════
 describe('判据 1（#6825）：域内就地可改 —— 逐键在位', () => {
-  it('10 个标量键各有一个输入框（键集取自 `CALC_SCALAR_KEYS`，逐键钉住）', async () => {
+  it('11 个标量键各有一个输入框（键集取自 `CALC_SCALAR_KEYS`，逐键钉住）', async () => {
     await renderPanel()
     // 高级组默认收起（§22 P2 渐进披露）⇒ 先按**用户路径**展开，再逐键断言
     fireEvent.click(screen.getByTestId('param-advanced-toggle-calc'))
@@ -376,7 +378,7 @@ describe('判据 1（#6825）：域内就地可改 —— 逐键在位', () => {
       expect(input).toHaveAttribute('type', 'text')
     }
     // 自证键集不是空集（空集上的循环是空断言）
-    expect(CALC_SCALAR_KEYS.length).toBe(10)
+    expect(CALC_SCALAR_KEYS.length).toBe(11)
   })
 
   it('高级组默认收起 ⇒ 展开后才渲染（渐进披露不变）', async () => {

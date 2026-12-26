@@ -655,3 +655,36 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: CU-014
+    legacy_id: ""
+    title: "#10465 客户档案默认收款方式：客户详情维护（可清空）、下单选客户自动带出、建单后补空写回"
+    domains:
+      - customer
+      - admin-web
+      - backend-contract
+    tier: normal
+    persona: ""
+    tags:
+      - customer
+      - payment-method
+      - admin-web
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-24：客户档案一定要有默认支付方式，选择客户后自动带出；如果是新客户，保存订单后客户的付款方式也一并保存进客户档案"
+    expectations: []
+    data_checks:
+      - "判据 1·客户档案两列（default_payment_method / default_payment_method_remark）随客户详情读写；updateCustomer 三态：未传不改、空串清空、非法值 422；银行/其他备注归一。执行点 = CustomerServiceTest（#10465 用例）。"
+      - "判据 2·建单补空写回：createFromOrder 传入订单收款方式；fillOrderPayment 仅在档案默认值为空时写（方式与备注同一次写，已有值不覆盖）。执行点 = CustomerProfileIdentityServiceTest（#10465 两用例）。"
+      - "判据 3·客户详情页「收款偏好」卡：显示服务端默认值、可改并保存、置空发空串清空；不与其他收货字段混用清空语义。执行点 = frontend/admin-web/tests/unit/pages/customer-detail.test.tsx。"
+    skip_reason: "[backend-contract] 客户档案字段与页面读写契约（Java 单测 + vitest），无 LLM 行为，不进 agent-eval 冒烟"
+    merge_log: "2026-12-24 新增（issue #10465）：V263 customer_profiles 两列；客户详情收款偏好卡；建单补空写回；下单选客户自动带出。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerProfileIdentityServiceTest.java"
+        - "frontend/admin-web/tests/unit/pages/customer-detail.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

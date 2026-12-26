@@ -16,18 +16,17 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URI;
 
 /**
- * **加工单级**稳定短链：{@code GET /o/{shortCode}} ⇒ **服务端 302** 到报工页
- * （issue #6867 / 实现包 B2；设计 {@code docs/design/worker-h5-scan-and-report.md}
- * §11.3 / §11.6 / §11.9(B2 行) / §11.10）。
+ * **整单批量裁剪码**稳定短链：{@code GET /s/b/{shortCode}} ⇒ **服务端 302** 到报工页
+ * （issue #10453；{@code /o/} 旧加工单级短链已随 issue #10397 移除 —— 微信只配置了 {@code /s/}
+ * 规则）。
  *
- * <p>issue #10453 起，同一加工单短码也通过 {@code GET /s/b/{shortCode}} 提供 302：这是微信
- * 已配置的 {@code /s/} URL 规则下「整单批量裁剪码」的浏览器 / 老 H5 兜底。它是 {@code /s/}
- * 下的一条**子路径**，不与部位码 {@code /s/<短码>} 共用单段解释；方法体与 {@code /o/} 共用
- * 同一份解析和 Location 拼装。</p>
+ * <p>它是 {@code /s/} 下的一条**子路径**，不与部位码 {@code /s/<短码>} 共用单段解释；
+ * 面料单（issue #10397）也走本路径：同一短码解析到面料单后，由
+ * {@code ProductionCutBatchService} 以虚拟套返回其唯一「裁剪」工序。</p>
  *
  * <pre>
  * 纸上的码（永不变）                     服务端（可变）                        实际页面（随便换）
- * https://app.migaozn.com/o/7K3M9QP2  ──302──▶  /b/?t=&lt;token&gt;&amp;tenant_id=&lt;id&gt;&amp;tenant_code=&lt;code&gt;
+ * https://app.migaozn.com/s/b/7K3M9QP2  ──302──▶  /b/?t=&lt;token&gt;&amp;tenant_id=&lt;id&gt;&amp;tenant_code=&lt;code&gt;
  * </pre>
  *
  * <h2>为什么是**第三个**前缀（不与 {@code /s/} 共表、不共用解析入口）</h2>
@@ -82,19 +81,19 @@ public class ProcessingOrderShortLinkController {
     private final PrintedCodeFallback printedCodeFallback;
 
     /**
-     * 加工单短码 ⇒ 302 报工页。
+     * 整单码短码 ⇒ 302 报工页；浏览器 / 老 H5 的兜底（微信 A 档由小程序直接处理）。
      *
-     * <p>GET /o/{shortCode}（例：{@code https://app.migaozn.com/o/7K3M9QP2}）</p>
+     * <p>GET /s/b/{shortCode}（例：{@code https://app.migaozn.com/s/b/7K3M9QP2}）</p>
      *
      * @param shortCode 短码（8 位 Crockford Base32；手输形态 {@code O/I/L} 会被归一化）
-     * @return 302 + {@code Location: /b/?t=&lt;token&gt;&amp;tenant_id=&lt;id&gt;&amp;tenant_code=&lt;code&gt;}；
+     * @return 302 + {@code Location: /b/?t=<token>&tenant_id=<id>&tenant_code=<code>}；
      *         未知 / 形态不合法 ⇒ 404；已撤销 ⇒ 410
      */
-    @GetMapping("/o/{shortCode}")
-    public ResponseEntity<Void> resolve(@PathVariable("shortCode") String shortCode) {
+    @GetMapping("/s/b/{shortCode}")
+    public ResponseEntity<Void> resolveBatch(@PathVariable("shortCode") String shortCode) {
         ProcessingOrder order = processingOrderShortLinkService.resolve(shortCode);
         if (order == null) {
-            String fallback = printedCodeFallback.fallbackLocation("o", shortCode);
+            String fallback = printedCodeFallback.fallbackLocation("s/b", shortCode);
             if (fallback != null) {
                 return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(fallback)).build();
             }
@@ -110,17 +109,5 @@ public class ProcessingOrderShortLinkController {
                         order.getQrToken(), order.getTenantId(),
                         workerShortLinkService.tenantCodeOf(order.getTenantId()))))
                 .build();
-    }
-
-    /**
-     * 整单批量裁剪码的浏览器兜底：{@code GET /s/b/{shortCode}}。
-     *
-     * <p>issue #10453：纸上的整单码在微信 A 档下由小程序入口页识别 `/s/b/` 后直接分流，
-     * 不需要访问服务端；这里只是同一张纸在普通浏览器 / 老 H5 下的 302 兼容面。
-     * 解析、撤销与 302 仍**逐字复用** `/o/` 这一份（不复制表查询与 Location 拼装）。</p>
-     */
-    @GetMapping("/s/b/{shortCode}")
-    public ResponseEntity<Void> resolveBatch(@PathVariable("shortCode") String shortCode) {
-        return resolve(shortCode);
     }
 }

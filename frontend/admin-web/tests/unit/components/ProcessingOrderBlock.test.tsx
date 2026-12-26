@@ -1184,3 +1184,47 @@ describe('作业单多商品：宽屏主从 + 摘要折叠（issue #10302）', (
     expect(within(spec).getByText('算料公式').parentElement?.className).toContain('col-span-full')
   })
 })
+
+// ===== issue #10563：作业单块可用性修复（F3 / F11）=====
+describe('作业单块可用性修复（issue #10563 F3 / F11）', () => {
+  beforeEach(() => {
+    vi.setSystemTime(FROZEN_NOW)
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('F3：状态时间线可换行、步骤胶囊 not 竖排（flex-wrap + whitespace-nowrap）', async () => {
+    mockedDetail.mockResolvedValueOnce({ data: { data: poIssued } })
+    render(<ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />)
+    await screen.findByText('JG-20260912-0001')
+
+    const timeline = screen.getByTestId('processing-order-timeline')
+    expect(timeline.className).toContain('flex-wrap')
+    for (const status of ['generated', 'issued', 'in_processing', 'completed', 'outbound_completed']) {
+      const pill = screen.getByTestId(`processing-order-timeline-step-${status}`)
+      expect(pill.className, status).toContain('whitespace-nowrap')
+    }
+  })
+
+  it('F11：「去生产明细」「去批量派单」都是 secondary（不抢订单下一步 primary）', async () => {
+    mockedDetail.mockResolvedValueOnce({ data: { data: poIssued } })
+    const view = render(
+      <ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />,
+    )
+    const production = await screen.findByTestId('po-go-production')
+    expect(production.className).toContain('bg-white')
+    expect(production.className).toContain('border-neutral-300')
+    expect(production.className).not.toContain('bg-primary-600')
+    view.unmount()
+
+    mockedDetail.mockRejectedValueOnce(new Error('404'))
+    render(<ProcessingOrderBlock orderId="order-001" orderStatus="confirmed" workOrderKind="processing" />)
+    const pool = await screen.findByTestId('po-go-pool')
+    expect(pool.className).toContain('bg-white')
+    expect(pool.className).toContain('border-neutral-300')
+    expect(pool.className).not.toContain('bg-primary-600')
+  })
+})

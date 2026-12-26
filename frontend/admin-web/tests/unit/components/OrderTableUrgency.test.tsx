@@ -1,4 +1,4 @@
-// case_ids: PR-079
+// case_ids: PR-079, OR-084
 //
 // PR-079（issue #5177）：订单列表表格上的**加急徽标 + 到货日**。
 //
@@ -47,10 +47,10 @@ const renderTable = (orders: Order[]) =>
   )
 
 describe('OrderTable · 加急 / 到货日（PR-079）', () => {
-  it('表头有「加急」「到货日」两列（列表上看得见，不是只藏在详情页）', () => {
+  it('表头有「加急」「交付日期」两列（列表上看得见，不是只藏在详情页）', () => {
     renderTable([order({})])
     expect(screen.getByRole('columnheader', { name: '加急' })).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: '到货日' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: '交付日期' })).toBeInTheDocument()
   })
 
   it('加急单：徽标显示「加急」+ 到货日按服务端值显示', () => {

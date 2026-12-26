@@ -104,22 +104,22 @@ class TestFixedHeightTakesSmallestFeasible:
 # ── 判据 2：可行集为空 ⇒ **倒幅**（分幅最少） ────────────────────────────────
 class TestFallsBackToRotated:
     def test_no_feasible_width_rotates(self):
-        # 3.0 + 0.3 = 3.3 > 3.2 ⇒ 无可行门幅 ⇒ 倒幅；panels = ceil(6.6 / 3.2) = 3
-        p = plan(window_height=3.0)
+        # 3.3 − 3.2 = 0.1 > 6cm ⇒ 接高布带不成立 ⇒ 倒幅；need_h = 3.3 + 0.3 = 3.6
+        p = plan(window_height=3.3)
         assert p["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
         assert p["panels"] == 3
         assert p["splice"] is False
-        assert p["meters"] == pytest.approx(3 * 3.3)
+        assert p["meters"] == pytest.approx(3 * 3.6)
 
     def test_rotated_takes_fewest_panels_then_smaller_width(self):
         # ceil(6.6/2.8) = 3 == ceil(6.6/3.2) = 3 ⇒ 并列 ⇒ 取较小门幅 2.8
-        p = plan(window_height=3.0)
+        p = plan(window_height=3.3)
         assert p["door_width"] == 2.8
 
     def test_pattern_adds_one_repeat_per_panel(self):
         # 对花：每幅 +1 个花距（与既有定宽买高口径逐字同源）
-        p = plan(window_height=3.0, has_pattern=True, pattern_repeat=0.4)
-        assert p["meters"] == pytest.approx(3 * (3.3 + 0.4))
+        p = plan(window_height=3.3, has_pattern=True, pattern_repeat=0.4)
+        assert p["meters"] == pytest.approx(3 * (3.6 + 0.4))
 
     def test_explicit_rotated_mode_is_respected(self):
         p = plan(window_height=2.4, cutting_mode=CUTTING_MODE_FIXED_WIDTH)
@@ -127,21 +127,29 @@ class TestFallsBackToRotated:
         assert p["auto"] is False
 
 
-# ── 判据 3：**不自动选接高**（接高米数更省也不选） ───────────────────────────
-class TestSpliceIsNeverChosenAutomatically:
-    def test_four_open_splice_is_cheaper_but_rotated_still_wins(self):
-        # 四开：接高（#5213 统一后口径）= T = 6.6 米
-        #       倒幅                        = ceil(6.6/3.2) × 3.3 = 9.9 米
-        # 接高**更省**，但行业口径（竖缝藏进褶皱 vs 可见横缝）⇒ **仍选倒幅**
-        p = plan(window_height=3.0, open_count=4)
-        assert p["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH, "接高不参与自动比较（裁定 4）"
-        assert p["meters"] == pytest.approx(9.9)
+# ── 判据 3：**净窗高−最大门幅 ≤ 6cm 自动推导「接高布带」**（2026-12-24） ───────────
+class TestJoinBandIsChosenAutomaticallyWithinSixCm:
+    def test_four_open_join_band_is_chosen_within_six_cm(self):
+        # H=3.0 ≤ 最大门幅 3.2 + 6cm ⇒ 接高布带（高度只接 1 条）；T=6.6，片数 = ceil(6.6/3.2) = 3
+        p = plan(window_height=3.0, open_count=4, join_band_requested=True)
+        assert p["cutting_mode"] == CUTTING_MODE_FIXED_HEIGHT
+        assert p["join_band_strips"] == 1
+        assert p["join_band_pieces"] == 3
+        assert p["meters"] == pytest.approx(T + 0.45), "T 6.6 + 3 片 × 0.15 = 7.05 米"
+        assert p["splice"] is False, "接高布带不是人工接高（splice 仍为 False）"
 
-    def test_narrow_window_splice_is_cheaper_but_rotated_still_wins(self):
-        # 窄窗：T = (0.5 + 0.3) × 2 = 1.6 ⇒ 接高 1.6 米 < 倒幅 3.3 米，仍选倒幅
-        p = plan(window_height=3.0, fixed_height_meters=1.6)
+    def test_narrow_window_join_band_is_chosen_within_six_cm(self):
+        # 窄窗：T = 1.6 ⇒ 片数 = ceil(1.6/3.2) = 1
+        p = plan(window_height=3.0, fixed_height_meters=1.6, join_band_requested=True)
+        assert p["cutting_mode"] == CUTTING_MODE_FIXED_HEIGHT
+        assert p["join_band_pieces"] == 1
+        assert p["meters"] == pytest.approx(1.75), "T 1.6 + 1 片 × 0.15 = 1.75 米"
+
+    def test_when_net_gap_over_six_cm_rotated_wins(self):
+        # H=3.2、门幅 3.2 ⇒ 净缺口 0.1？这里再取更大的 H 让净缺口 > 6cm：H=3.3
+        p = plan(window_height=3.3)
         assert p["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
-        assert p["meters"] == pytest.approx(3.3)
+        assert p["meters"] == pytest.approx(3 * 3.6)
 
 
 # ── 判据 4：人工覆盖选接高 ⇒ **接高不参与算料**（#5213 统一后口径）──────────────
@@ -165,11 +173,14 @@ class TestManualSpliceDoesNotBuyFabric:
         p = plan(window_height=3.0, open_count=2, cutting_mode=CUTTING_MODE_SPLICE)
         assert p["meters"] != pytest.approx(9.9), "接高不得再另买加高条（乙 + 裁定 5）"
 
-    def test_explicit_fixed_height_over_limit_joins_within_limit(self):
-        # 显式「定高买宽」而高度超限、缺口 ≤ 上限 ⇒ 接高（人工覆盖路径保留）
-        p = plan(window_height=3.0, open_count=2, cutting_mode=CUTTING_MODE_FIXED_HEIGHT)
-        assert p["splice"] is True
-        assert p["meters"] == pytest.approx(T)
+    def test_explicit_fixed_height_over_limit_within_six_cm_uses_join_band(self):
+        # 显式「定高买宽」而高度超限、净缺口 ≤ 6cm ⇒ 接高布带（不是人工接高）
+        p = plan(window_height=3.0, open_count=2, cutting_mode=CUTTING_MODE_FIXED_HEIGHT,
+                 join_band_requested=True)
+        assert p["splice"] is False
+        assert p["cutting_mode"] == CUTTING_MODE_FIXED_HEIGHT
+        assert p["join_band_pieces"] is not None
+        assert p["meters"] == pytest.approx(T + 0.45), "T 6.6 + 3 片 × 0.15 = 7.05 米"
 
     def test_splice_uses_widest_width_to_minimize_gap(self):
         p = plan(window_height=3.0, cutting_mode=CUTTING_MODE_SPLICE)
@@ -189,34 +200,27 @@ class TestSpliceOverLimitFallsBackToRotated:
     红证：去掉 `_splice()` 里的 `_join_gap_ok` 闸门（= 恢复「缺口多大都行」）⇒ 本类前两条红。
     """
 
-    def test_gap_over_limit_rotates_instead_of_joining(self):
-        # H=3.9 ⇒ need 4.2、最宽 3.2 ⇒ 缺口 1.0 > 0.1 ⇒ 倒幅（ceil(6.6/3.2) = 3 幅 × 4.2 = 12.6）
+    def test_manual_splice_over_old_limit_still_joins(self):
+        # 接高 = 用户自定义高度（无固定上限）⇒ 显式接高即使缺口 1.0 米也照接，不回落倒幅
         p = plan(window_height=3.9, open_count=4, cutting_mode=CUTTING_MODE_SPLICE)
-        assert p["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
-        assert p["splice"] is False
-        assert p["splice_gap"] == 0.0
-        assert p["splice_strips"] == 0
-        assert p["panels"] == 3
-        assert p["meters"] == pytest.approx(12.6)
+        assert p["cutting_mode"] == CUTTING_MODE_FIXED_HEIGHT
+        assert p["splice"] is True
+        assert p["splice_gap"] == pytest.approx(1.0)
+        assert p["panels"] is None
+        assert p["meters"] == pytest.approx(T), "接高不参与算料 ⇒ 用料仍是 T"
 
-    def test_explicit_fixed_height_over_limit_also_rotates(self):
+    def test_explicit_fixed_height_over_one_strip_also_rotates(self):
+        # 显式定高买宽、高度缺口超过一条 15cm 布带（且净缺口 0.7 > 6cm）⇒ 倒幅
         p = plan(window_height=3.9, cutting_mode=CUTTING_MODE_FIXED_HEIGHT)
         assert p["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
         assert p["splice"] is False
 
-    def test_boundary_exactly_at_the_limit_still_joins(self):
-        # 缺口恰为 0.1（上限本身）⇒ 接高 —— 与 `derive_plan._join_gap_ok` 同源（含 `_JOIN_EPS` 容差）
-        p = plan(window_height=3.0, cutting_mode=CUTTING_MODE_SPLICE)
-        assert p["splice"] is True
-        assert p["splice_gap"] == pytest.approx(MAX_JOIN_GAP_M)
-
-    def test_rotated_result_equals_the_auto_path_result(self):
-        # B 的定义：缺口超限时旧通路与**自动路径**同一输入给同一结果（同一真值一份口径）
-        explicit = plan(window_height=3.9, open_count=4, cutting_mode=CUTTING_MODE_SPLICE)
+    def test_auto_path_matches_explicit_fixed_height_for_over_limit(self):
+        explicit = plan(window_height=3.9, open_count=4, cutting_mode=CUTTING_MODE_FIXED_HEIGHT)
         auto = plan(window_height=3.9, open_count=4)
         assert ({k: v for k, v in explicit.items() if k != "auto"}
                 == {k: v for k, v in auto.items() if k != "auto"}), (
-            "显式接高在缺口超限时回落倒幅 ⇒ 除 `auto` 标志外与自动解**逐键相等**"
+            "显式定高买宽超限时与自动路径同样回落倒幅 ⇒ 除 `auto` 标志外逐键相等"
         )
 
 
@@ -238,7 +242,7 @@ class TestPatternNoLongerWidensTheJoinGap:
     def test_pattern_still_adds_one_repeat_per_panel_when_rotated(self):
         # 倒幅侧的对花口径**一字未动**（每幅 +1 花距）：3 幅 × (4.2 + 0.4) = 13.8
         p = plan(window_height=3.9, has_pattern=True, pattern_repeat=0.4,
-                 cutting_mode=CUTTING_MODE_SPLICE)
+                 cutting_mode=CUTTING_MODE_FIXED_HEIGHT)
         assert p["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
         assert p["meters"] == pytest.approx(3 * (4.2 + 0.4))
 
@@ -264,8 +268,9 @@ class TestFailClosed:
         assert p["effective_door_width"] == pytest.approx(3.05)
         assert p["splice"] is False
 
-    def test_allowance_can_make_all_infeasible(self):
-        p = plan(window_height=2.75, allowance=0.16)
+    def test_allowance_can_make_all_infeasible_and_rotates(self):
+        # 余量 0.5 ⇒ 有效门幅 2.3/2.7；H=3.3 − 最大门幅 3.2 = 0.1 > 6cm ⇒ 倒幅
+        p = plan(window_height=3.3, allowance=0.5)
         assert p["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
 
 
@@ -298,16 +303,16 @@ class TestBuildQuoteWiring:
         # 显式 `fabric_width=3.2` 那条口径会取 3.2 ⇒ 两者可分辨（红证：把 `_resolve_plan` 的
         # `if fabric_widths:` 变异成 `if False:` ⇒ 本断言红，`door_width` → 3.2）。
         q = build_quote(
-            window_width=4.2, window_height=3.0, fullness=2, fabric_price=98,
+            window_width=4.2, window_height=3.3, fullness=2, fabric_price=98,
             fabric_width=3.2, fabric_widths=[2.8, 3.2], config=CONFIG_03,
         )
         assert q["door_width"] == 2.8, "候选集压过显式 fabric_width（schema 已声明后者被忽略）"
         assert q["cutting_mode"] == CUTTING_MODE_FIXED_WIDTH
-        # 幅数 = ceil_mm(窗宽 × 褶倍 ÷ 门幅) = ceil(8.4 / 2.8) = 3（与 3.2 档并列 ⇒ 取较小门幅 2.8；
-        # 旧式含余量时该组是 ceil(9.0/2.8) = 4 幅 —— 口径变了，几何随之改，判别性不变）
+        # 净缺口 3.3 − 3.2 = 0.1 > 6cm ⇒ 接高布带不成立，走倒幅；
+        # 幅数 = ceil_mm(8.4 / 2.8) = 3（与 3.2 档并列 ⇒ 取较小门幅 2.8）
         assert q["panels"] == 3
-        # 倒幅米数由门幅规则给：幅数 3 × 每幅长 (3.0 + 0.3) = 9.9
-        assert q["fabric_meters"] == pytest.approx(9.9)
+        # 倒幅米数由门幅规则给：幅数 3 × 每幅长 (3.3 + 0.3) = 10.8
+        assert q["fabric_meters"] == pytest.approx(10.8)
         assert q["formula_used"] == "fixed_width"
 
     def test_explicit_splice_override_is_honored(self):

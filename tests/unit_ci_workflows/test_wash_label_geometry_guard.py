@@ -8,7 +8,8 @@
 ③ 组件文件头那段**靠真机渲染量出来的垂直预算注释**（逐行行高 / 折行数 / 二维码行 / 内边距）。
 
 #4946（30×60）→ #5646（**50×60**）→ 2026-10-25（50×70）→ 2026-10-26（#7816：固定 50×150）
-→ 2026-10-27（#7960：50×119 / 11pt）→ **2026-10-28（issue #7979：50×140 + 上下各留白 15mm）**
+→ 2026-10-27（#7960：50×119 / 11pt）→ 2026-10-28（#7979：50×140 + 上下各留白 15mm）
+→ **2026-12-25（issue #10534：50×150 + 上 15 / 下 25；专属 50×120 + 上 8 / 下 18）**
 这次改版里，①② 一改就看得见，**③ 不会** ——
 旧读数（30mm 宽 / 27.6mm 版心 / 17 行上限）留在注释里**没有任何东西会变红**，
 下一个人照着过期预算加一行，就会把纸面底部的二维码与人可读短码挤出纸外。
@@ -23,7 +24,7 @@
 | G2 | 文件头预算注释**声明当前几何**（`Wmm × Hmm`） | 注释写回 `30mm × 60mm` ⇒ 必红 |
 | G3 | 预算注释**结构完整**：版心 / 每行 / 二维码 / 内边距 / `≤` 五要素齐备 | 删掉任一要素 / 清空预算段 ⇒ 必红 |
 | G4 | **版心宽可复算**：注释「版心宽 Xmm」== `width − 横向内边距`（±0.01mm） | **只把容器宽改回 30mm** ⇒ 必红（G2 挡不住这一路，见下） |
-| G5 | **可用高度可复算**：注释「可用 Hmm」== `height − 纵向内边距`（2026-10-28 起 = 上留白 15mm + 下净空 15mm） | 只改 height 不改注释 ⇒ 必红 |
+| G5 | **可用高度可复算**：注释「可用 Hmm」== `height − 纵向内边距`（2026-12-25 起 = 上留白 15mm + 下净空 25mm） | 只改 height 不改注释 ⇒ 必红 |
 | G6 | **每行行高可复算**：注释「每行 Xmm」== `font-size × line-height`（±0.01mm） | 只改字号/行高不改注释 ⇒ 必红 |
 | G7 | 注入式红证 + **内容指纹**自证（禁 mtime/size，issue #4260） | 注入未生效 ⇒ 必红 |
 | G8 | **专属唛的短纸高 == 矩阵**（issue #8107）：`.task-card-label--option { height: Hmm }` 的 H == 命名页介质 `pageBoxMm.heightMm` | 把专属唛高改回 140mm（常规唛那张）⇒ 必红 |
@@ -98,7 +99,7 @@ def _page_mm_from_matrix(media_id: str) -> tuple[float, float]:
     raise AssertionError(f"介质 `{media_id}` 不在 {MEDIA_MATRIX.name} 里 ⇒ 判据无从判定（不静默）")
 #: `.task-card-label { width: Wmm; height: Hmm; … }`
 _LABEL_RE = re.compile(r"\.task-card-label\s*\{\s*width:\s*([0-9.]+)mm;\s*height:\s*([0-9.]+)mm")
-#: 专属唛的修饰类（issue #8107 / **#8163**）：`.task-card-label--option { height: Hmm; padding: 8mm 1.2mm 8mm; page: <命名页>; }`
+#: 专属唛的修饰类（issue #8107 / **#8163**）：`.task-card-label--option { height: Hmm; padding: 8mm 1.2mm 18mm; page: <命名页>; }`
 #: 组：1 = 容器高（mm）、2 = padding（可能缺 ⇒ None）、3 = 命名页名。
 #: 🔴 padding 是**可选组**而不是随手放过：#8163 起专属唛的上下留白从 15/15 收到 8/8，
 #: 少了它就会沿用基类 15/15 ⇒ 80mm 纸必然静默裁行（G12 专判这一路）。
@@ -111,7 +112,7 @@ _OPTION_RE = re.compile(
 _NAMED_PAGE_CALL_RE = re.compile(r"printNamedPageRule\(\s*'([A-Za-z0-9_-]+)'\s*,\s*'([a-z0-9-]+)'\s*\)")
 #: 文件头里把两段预算分开的**唯一标记**（缺它 ⇒ G10 判红；两段各自可复算，互不干扰）
 OPTION_BUDGET_MARK = "【专属唛预算】"
-#: 标签本体的 padding（单个值或 CSS 简写：`padding: 15mm 1.2mm 15mm;`）
+#: 标签本体的 padding（单个值或 CSS 简写：`padding: 15mm 1.2mm 25mm;`）
 _PADDING_RE = re.compile(r"\.task-card-label\s*\{[^}]*?padding:\s*([^;}]+)")
 #: 标签本体的 font-size / line-height（`font-size: 6pt; line-height: 1.2;`）
 _FONT_RE = re.compile(r"\.task-card-label\s*\{[^}]*?font-size:\s*([0-9.]+)pt;\s*line-height:\s*([0-9.]+)")
@@ -251,7 +252,7 @@ def _padding_mm(raw: str) -> tuple[float, float]:
     """`padding` 简写 → `(横向合计, 纵向合计)`（mm）。
 
     支持 1~4 个值（CSS 简写口径：上 / 右 / 下 / 左；1 值 = 四边；2 值 = 上下 / 左右；
-    3 值 = 上 / 左右 / 下）。🔴 2026-10-28 起 `.task-card-label` 用 `padding: 15mm 1.2mm 15mm`
+    3 值 = 上 / 左右 / 下）。🔴 2026-12-25 起 `.task-card-label` 用 `padding: 15mm 1.2mm 25mm`
     （上 = 顶部留白、下 = 二维码与底部虚线的净空）—— 旧的「2 × 单值」会把可用高度算成 110mm 以外的值，
     而真实可用是 **110mm**（少算 ⇒ 预算注释与代码会对不上却看不出来）。
     """
@@ -408,7 +409,7 @@ def _problems(src: str) -> list[str]:
         blank_top, blank_bottom = _option_blank_mm()
         if option.group(2) is None:
             problems.append(
-                "G12 `.task-card-label--option` 没有自己的 `padding` —— 它会沿用基类 `15mm 1.2mm 15mm`"
+                "G12 `.task-card-label--option` 没有自己的 `padding` —— 它会沿用基类 `15mm 1.2mm 25mm`"
                 f"（那是 140mm 纸的口径）⇒ {option_h:g}mm 纸上可用只剩 "
                 f"{option_h - pad_y:g}mm 装不下 5 行内容；专属唛必须写 `padding: {blank_top:g}mm … {blank_bottom:g}mm`"
             )
@@ -423,7 +424,7 @@ def _problems(src: str) -> list[str]:
                 )
             if pad_y is not None and abs((pad_y_option or 0) - pad_y) <= LINES_TOLERANCE_MM:
                 problems.append(
-                    "G12 专属唛的纵向留白与常规唛相同 —— 但那 15/15 是 140mm 纸的口径；"
+                    "G12 专属唛的纵向留白与常规唛相同 —— 但那 15/25 是 150mm 纸的口径；"
                     "纸长收到 80mm 后必须同步收窄（issue #8163）"
                 )
         # G8：容器高 == 介质矩阵里那张短纸的高（只改 CSS 不改矩阵、或反过来 ⇒ 必红）
@@ -538,7 +539,7 @@ def test_g0_anti_noop_geometry_is_parsed_and_nonempty():
 
 def test_g8_g10_option_label_short_paper_and_budget_are_consistent():
     """真值侧（issue #8107 → **#8163** → #10437）：专属唛的短纸型 = 矩阵 `label-50x110-option`、命名 @page 与它同源、
-    留白 8/8 与 metrics 同源、预算（可用 94 / 满字段 81.44 / 整张 ≤ 110 / 折 1 行 86.10）可复算。"""
+    留白 8/18 与 metrics 同源、预算（可用 94 / 满字段 81.44 / 整张 ≤ 120 / 折 1 行 86.10）可复算。"""
     problems = _problems(_read(LABEL_SRC))
     assert problems == [], (
         f"`{LABEL_SRC}` 专属唛几何/预算违规：\n  " + "\n  ".join(problems)

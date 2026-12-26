@@ -1,9 +1,10 @@
 'use client'
+import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, Modal, PageCard, PageHeader } from '@/components/ui'
+import { Button, Modal, PageCard, PageHeader, Pagination } from '@/components/ui'
 import FormPanel, { Field, FormGrid, fieldControl } from '@/components/ui/FormPanel'
 import CustomerPicker, { type CustomerChoice } from '@/components/customers/CustomerPicker'
 import SkuPicker, { type SkuPickerChoice, skuLineLabel } from '@/components/products/SkuPicker'
@@ -75,6 +76,10 @@ export default function PriceBooksPage() {
   /** 「只看这个客户」筛选（可选）：走客户选择器，不再是手填 id */
   const [filterCustomer, setFilterCustomer] = useState<CustomerChoice | null>(null)
   const [book, setBook] = useState<PriceBookView | null>(null)
+  // issue #10561：三层价格列表各按 20 条分页（客户端分页；超出一页翻页查看）。
+  const protocolPage = useClientListPage(book?.protocol ?? [])
+  const vipPage = useClientListPage(book?.vipLevels ?? [])
+  const tierPage = useClientListPage(book?.tiers ?? [])
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -244,7 +249,7 @@ export default function PriceBooksPage() {
     : []
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="space-y-4 p-6">
       <PageHeader
         className="shrink-0"
         title="价格本"
@@ -304,12 +309,15 @@ export default function PriceBooksPage() {
           在上面选一个 SKU —— 它的三层价格（协议价 / 等级价 / 阶梯价）都在这一页维护
         </p>
       ) : book ? (
-        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-3">
-          {rows.map(({ kind, label, items }) => (
-            <PageCard key={kind} padded={false} className="flex min-h-0 flex-col overflow-hidden p-3">
+        <div className="grid  gap-3 lg:grid-cols-3">
+          {rows.map(({ kind, label, items }) => {
+            const paginator = kind === 'protocol' ? protocolPage : kind === 'vip-level' ? vipPage : tierPage
+            const pagedItems = paginator.pageItems
+            return (
+            <PageCard key={kind} padded={false} className="flex flex-col overflow-hidden p-3">
               <div className="flex shrink-0 items-baseline justify-between">
                 <h2 className="text-base font-medium text-neutral-800">{label}</h2>
-                <span className="text-xs text-neutral-500">{items.length} 条</span>
+                <span className="text-xs text-neutral-500">{paginator.total} 条</span>
               </div>
               {items.length === 0 ? (
                 <p className="mt-3 text-sm text-neutral-500" data-testid={`price-books-empty-${kind}`}>
@@ -317,10 +325,10 @@ export default function PriceBooksPage() {
                 </p>
               ) : (
                 <ul
-                  className="mt-2 min-h-0 flex-1 space-y-0 overflow-auto text-sm"
+                  className="mt-2 space-y-0 text-sm"
                   data-testid={`price-books-list-${kind}`}
                 >
-                  {items.map((row) => (
+                  {pagedItems.map((row) => (
                     <li
                       key={row.id}
                       className="flex items-center justify-between gap-2 border-b border-neutral-50 py-1 last:border-0"
@@ -348,8 +356,16 @@ export default function PriceBooksPage() {
                   ))}
                 </ul>
               )}
+              {paginator.total > paginator.pageSize && (
+                <Pagination
+                  current={paginator.page}
+                  pageSize={paginator.pageSize}
+                  total={paginator.total}
+                  onChange={paginator.setPage}
+                />
+              )}
             </PageCard>
-          ))}
+          )})}
         </div>
       ) : null}
 

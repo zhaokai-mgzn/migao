@@ -449,7 +449,8 @@
       "员工管理": "employee:view",
       "岗位权限": "system:view",
       "企业基础设置": "production:view",
-      "通知中心": null
+      "通知中心": null,
+      "操作日志": "system:manage"
     },
     "controller": {
       "经营报表": "dashboard:view",
@@ -481,7 +482,8 @@
       "企业基础设置（经营域）": "system:manage",
       "新增员工": "employee:manage",
       "加工单操作": "processing:manage",
-      "入库单操作": "inbound:manage"
+      "入库单操作": "inbound:manage",
+      "操作日志": "system:manage"
     },
     "auth": {
       "经营报表": "dashboard:view",
@@ -509,7 +511,8 @@
       "供应商": "supplier:view",
       "企业基础设置": "production:view",
       "员工管理": "employee:view",
-      "岗位权限": "system:view"
+      "岗位权限": "system:view",
+      "操作日志": "system:manage"
     },
     "user": {}
   },
@@ -713,6 +716,12 @@
       "code": "system:view"
     },
     {
+      "key": "audit-logs",
+      "name": "操作日志",
+      "path": "/settings/audit-logs",
+      "code": "system:manage"
+    },
+    {
       "key": "settings",
       "name": "企业基础设置",
       "path": "/settings",
@@ -856,6 +865,10 @@
     ],
     [
       "/settings/print-stations",
+      "system:manage"
+    ],
+    [
+      "/settings/audit-logs",
       "system:manage"
     ],
     [
@@ -1170,6 +1183,18 @@
       "visibility_rule": "all"
     },
     {
+      "key": "audit-logs",
+      "name": "操作日志",
+      "path": "/settings/audit-logs",
+      "gate": "system:manage",
+      "units": {
+        "system:manage": [
+          "GET /api/admin/settings/audit-logs"
+        ]
+      },
+      "visibility_rule": "all"
+    },
+    {
       "key": "shipments",
       "name": "发货单",
       "path": "/shipments",
@@ -1224,7 +1249,7 @@
     "READ_WRITE_EXCEPTIONS": 0,
     "ROLE_FALLBACK_DIVERGENCES": 0,
     "AUTHORIZATION_CENSUS": 34,
-    "UNANNOTATED_ENDPOINTS": 36,
+    "UNANNOTATED_ENDPOINTS": 35,
     "REGISTERED_RESIDUALS": 9,
     "A7_CODES_BEYOND_CATALOG": 0,
     "A7_VS_MIRROR_DIVERGENCES": 0,

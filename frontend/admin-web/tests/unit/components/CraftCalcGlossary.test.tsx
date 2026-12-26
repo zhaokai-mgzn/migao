@@ -69,6 +69,7 @@ const CONFIG: CraftCalcConfig = {
   tiers: { standard: { fullness: 2.0, label: '标准工艺' }, economy: { fullness: 1.8, label: '经济工艺' } },
   default_formula: 'pleat',
   hem_margin: 0.3,
+  join_band_max_gap: 0.06,
   meters_rounding_step: 0.1,
   oversize_width_threshold: 6,
   oversize_height_threshold: 4,

@@ -12,14 +12,19 @@ import { processingComboText } from '@/lib/processing-combo'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
 import {
   washLabelCraftMode,
+  washLabelJoinBandLine,
   washLabelPleats,
   washLabelSize,
   washLabelSnapshotIndex,
   washLabelSpecialOptions,
+  washLabelTiebackLine,
 } from '@/lib/wash-label-content'
 // 纸面标题按**作业单两型**（issue #7891）：真值只有一份（`lib/processing-order.ts`），本组件不另写映射
 import { orderKindOf, workOrderDocTitleOf } from '@/lib/processing-order'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
+// 打印字段自定义（issue #10475 / #10491）：在打印设置里勾选上纸字段；未配置 ⇒ 平衡默认
+import { hasPrintField } from '@/lib/print-fields'
+import { usePrintFields } from '@/lib/print-fields-context'
 import { cn } from '@/lib/utils'
 import { PaperDocTitle } from './PaperDocTitle'
 import type { PrintTarget } from './index'
@@ -32,7 +37,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * ## 制式（四段，逐条对实证 #3）
  *
  * ① **表头**：订单日期 / 客户 / 电话 / 地址 / 备注 / **制单人** / **单号** / **交付日期** /
- *    **货运**（表头左上角另印**整单裁剪码**：issue #10453，路径 `/s/b/`，只成品帘加工单印）；
+ *    **货运**（表头左上角另印**整单裁剪码**：issue #10453，路径 `/s/b/`，成品帘加工单与面料单都印）；
  * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **8 列表**
  *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 褶法 | 用料 | 批号 | 备注；
  *    「加工项」自 issue #9986 由补位行改为独立列、issue #9988 列名由「加工费组合」改「加工项」；
@@ -97,7 +102,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * 用户要求恢复：码只负责进小程序的本单批量裁剪页，全部套在页面里列出、可逐套调整后再报——
  * 不再拿一个码暗示某一套。口径：
  * 1. 码值逐字取服务端 `processingOrder.scan_url`（`{base}/s/b/{加工单短码}`），前端不拼 URL；
- * 2. 只成品帘加工单印；面料单没有成品套帘，不印；
+ * 2. 成品帘加工单与面料单都印；面料单没有成品套帘，不印；
  * 3. 缺码不画假码、不印短码；标签竖排「扫码裁剪」；
  * 4. 回归判据 = `ProcessingDoc.test.tsx` + e2e print-preview ⑤。
  *
@@ -208,10 +213,17 @@ export default function ProcessingDoc({
   // 打印只发生在客户端；SSR/首帧无 document，portal 前先等 mounted
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
+  // 作业单两型（issue #7891）：成品帘 ⇒ 加工单、面料单 ⇒ 面料单；纸面名与字段配置都按这一型取。
+  const orderKind = processingOrder ? orderKindOf(processingOrder) : null
+  // 🔴 hooks 必须在条件 return 之前（字段配置来自 Provider；未配置 ⇒ 平衡默认）。
+  // 两型各自独立的字段配置（issue #10554）：面料单（outbound）读 fabric，其余读 processing。
+  const fields = usePrintFields(orderKind === 'outbound' ? 'fabric' : 'processing')
 
   if (!mounted) return null
 
   const items = order.items || []
+  // 自适应密度（issue #10475）：套数多 ⇒ 收紧行高/内边距（字号不降，仍取介质矩阵的 11pt）
+  const density = items.length >= 8 ? 'compact' : 'normal'
   // 制单人 = 服务端真值（`orders.created_by_name`）；缺值 = 存量单 / 匿名下单（**不是**「没这个字段」）
   const creator = paperText(order.createdByName)
   // 批号 = 加工单**快照**行的 `batchNo`（按 `itemId` 与商品行对齐；对不上 ⇒ 该行不猜）
@@ -220,11 +232,10 @@ export default function ProcessingDoc({
   const docNo = paperText(processingOrder?.processingOrderNo ?? order.orderNo)
   // 纸面标题按作业单两型（issue #7891）：成品帘 ⇒「加工单」、面料单 ⇒「面料单」；
   // 缺键 / null ⇒ 加工单（存量单口径 = `orderKindOf` 同一把尺，不在本组件另写映射）
-  const orderKind = processingOrder ? orderKindOf(processingOrder) : null
   const docTitle = workOrderDocTitleOf(orderKind)
-  // 整单裁剪码（issue #10453）：只成品帘加工单印；值**逐字**取服务端 `scan_url`
-  // （`{base}/s/b/{加工单短码}`，前端不拼）。面料单没有成品套帘 ⇒ 不印。
-  const scanUrl = orderKind === 'processing' ? (processingOrder?.scan_url ?? '').trim() : ''
+  // 整单裁剪码（issue #10453）：成品帘加工单与面料单（issue #10397）都印；值**逐字**取服务端
+  // `scan_url`（`{base}/s/b/{加工单短码}`，前端不拼）。面料单扫码复用批量裁剪页报裁剪。
+  const scanUrl = (processingOrder?.scan_url ?? '').trim()
   // 交付日期：加工单的交期优先，缺则回落到订单的「要求到货日」（#5177）—— 都是服务端字段
   const delivery = formatDate(processingOrder?.expectedDeliveryDate ?? order.requiredDeliveryDate)
   const orderDate = formatDate(order.createdAt)
@@ -234,12 +245,25 @@ export default function ProcessingDoc({
   const freight = freightText(order.logisticsType, order.logisticsCompany)
   // 安装小区（订单级，issue #10005）：缺值不印空行；与收货地址是两个事实，不合并。
   const installCommunity = installCommunityText(order.installCommunity)
+  // 「用料」列名跟着该单的单位走（issue #6901 / #10024）：单位从首套快照的 unit 取（与逐行一致）
+  const firstQuantity = orderItemQuantity({ quantity: items[0]?.quantity, unit: items[0]?.id ? snapshots.get(items[0].id)?.unit : undefined })
+  const quantityLabel = firstQuantity.unit ? `用料(${firstQuantity.unit})` : '用料'
+  // 可见明细列（按企业打印字段配置过滤；列宽按剩余列归一化，避免隐藏列后右侧留白）
+  const visibleColumns = PROCESSING_COLUMN_META.filter((column) =>
+    fields.has(`col.${column.key}`)
+  )
+  const totalWeight = visibleColumns.reduce((sum, column) => sum + column.width, 0) || 1
+  const columns = visibleColumns.map((column) => ({
+    ...column,
+    pct: (column.width / totalWeight) * 100,
+  }))
 
   const doc = (
     <div
       className={cn('processing-print-area print-doc text-neutral-900', className)}
       data-print-sheet
       data-print-media="a4"
+      data-density={density}
       {...(printTarget === 'processing' ? { 'data-print-target': 'processing' } : {})}
     >
       {/* 🔴 纸型规则**只在本次打印目标为本单据时**进文档（issue #5914 的 P1-2）：
@@ -248,6 +272,11 @@ export default function ProcessingDoc({
       {printTarget === 'processing' && <style>{printPageRule('a4')}</style>}
       <style>{`
         .processing-print-area { display: none; }
+        /* 紧凑密度同时作用于屏幕预览与打印（issue #10475）——预览层量的是同一份 DOM */
+        .processing-print-area[data-density='compact'] table { font-size: 0.9em; }
+        .processing-print-area[data-density='compact'] table th,
+        .processing-print-area[data-density='compact'] table td { padding: 1px 3px; line-height: 1.25; }
+        .processing-print-area[data-density='compact'] .processing-set-label td { padding: 0 3px; font-size: 0.9em; }
         @media print {
           body > *:not(.print-doc) { display: none !important; }
           /* 🔴 只有「本次目标」上纸（issue #5914）—— 非目标单据不占版面、不抢纸型。 */
@@ -271,6 +300,11 @@ export default function ProcessingDoc({
           .processing-print-area[data-print-target='processing'] * { visibility: visible; }
           /* ③ 分页：每套一块、不跨页裁切；表头在每一页重复（长单第二页起仍认得出列） */
           .processing-set { break-inside: avoid; page-break-inside: avoid; }
+          /* 套数多 ⇒ 收紧内边距与行高（字号仍取介质矩阵，不降到 11pt 以下） */
+          .processing-print-area[data-density='compact'] table { font-size: 0.9em; }
+          .processing-print-area[data-density='compact'] table th,
+          .processing-print-area[data-density='compact'] table td { padding: 1px 3px; line-height: 1.25; }
+          .processing-print-area[data-density='compact'] .processing-set-label td { padding: 0 3px; font-size: 0.9em; }
           .processing-doc-table thead { display: table-header-group; }
           .processing-doc-table tr { break-inside: avoid; page-break-inside: avoid; }
         }
@@ -298,40 +332,58 @@ export default function ProcessingDoc({
         ) : null}
         <div className="min-w-0 flex-1">
           <PaperDocTitle title={docTitle} className="mb-1" />
-          <table className="w-full border-collapse mb-2">
+          <table className="w-full border-collapse mb-1">
             <tbody>
-              <tr>
-                <DocCell label="订单日期" value={orderDate} />
-                <DocCell label="单号" value={docNo} />
-              </tr>
-              <tr>
-                <DocCell label="客户" value={order.customerName} />
-                <DocCell label="电话" value={order.customerPhone} />
-              </tr>
-              <tr>
-                <DocCell label="地址" value={order.customerAddress} colSpan={3} />
-              </tr>
-              <tr>
-                {/* 安装小区 + 货运同一行（issue #10006）：两个短字段并排，少起一行；
-                    安装小区缺值 ⇒ 货运独占整行（不印空标签）。 */}
-                {installCommunity !== '' && (
-                  <DocCell
-                    label="安装小区"
-                    value={installCommunity}
-                    testId="processing-doc-install-community"
-                  />
-                )}
-                <DocCell
-                  label="货运"
-                  value={freight}
-                  colSpan={installCommunity === '' ? 3 : 1}
-                />
-              </tr>
-              <tr>
-                <DocCell label="交付日期" value={delivery} />
-                <DocCell label="制单人" value={creator} testId="processing-doc-creator" />
-              </tr>
-              {paperText(order.remark, '') !== '' && (
+              {(hasPrintField(fields, 'date') || hasPrintField(fields, 'docNo')) && (
+                <tr>
+                  {hasPrintField(fields, 'date') && <DocCell label="订单日期" value={orderDate} />}
+                  {hasPrintField(fields, 'docNo') && <DocCell label="单号" value={docNo} />}
+                </tr>
+              )}
+              {(hasPrintField(fields, 'customer') || hasPrintField(fields, 'phone')) && (
+                <tr>
+                  {hasPrintField(fields, 'customer') && (
+                    <DocCell label="客户" value={order.customerName} />
+                  )}
+                  {hasPrintField(fields, 'phone') && (
+                    <DocCell label="电话" value={order.customerPhone} />
+                  )}
+                </tr>
+              )}
+              {hasPrintField(fields, 'address') && (
+                <tr>
+                  <DocCell label="地址" value={order.customerAddress} colSpan={3} />
+                </tr>
+              )}
+              {(hasPrintField(fields, 'installCommunity') || hasPrintField(fields, 'freight')) && (
+                <tr>
+                  {hasPrintField(fields, 'installCommunity') && installCommunity !== '' && (
+                    <DocCell
+                      label="安装小区"
+                      value={installCommunity}
+                      testId="processing-doc-install-community"
+                    />
+                  )}
+                  {hasPrintField(fields, 'freight') && (
+                    <DocCell
+                      label="货运"
+                      value={freight}
+                      colSpan={installCommunity === '' || !hasPrintField(fields, 'installCommunity') ? 3 : 1}
+                    />
+                  )}
+                </tr>
+              )}
+              {(hasPrintField(fields, 'delivery') || hasPrintField(fields, 'creator')) && (
+                <tr>
+                  {hasPrintField(fields, 'delivery') && (
+                    <DocCell label="交付日期" value={delivery} />
+                  )}
+                  {hasPrintField(fields, 'creator') && (
+                    <DocCell label="制单人" value={creator} testId="processing-doc-creator" />
+                  )}
+                </tr>
+              )}
+              {hasPrintField(fields, 'remark') && paperText(order.remark, '') !== '' && (
                 <tr>
                   <DocCell label="备注" value={order.remark} colSpan={3} />
                 </tr>
@@ -342,26 +394,47 @@ export default function ProcessingDoc({
 
       </div>
 
-      {/* ===== ② 正文：按套分块（每块一张 8 列表） ===== */}
+      {/* ===== ② 正文：一张表容纳全部套（表头只出现一次；跨页由 thead 重复） ===== */}
       {items.length === 0 ? (
         <div className="border border-neutral-400 px-2 py-3 text-center text-neutral-500">
           该订单暂无商品明细，无加工内容可打印
         </div>
       ) : (
-        items.map((item: OrderItem, idx: number) => (
-          <SetBlock
-            key={item.id || idx}
-            item={item}
-            snapshot={item.id ? snapshots.get(item.id) : undefined}
-            index={idx}
-            total={items.length}
-          />
-        ))
+        <table
+          className="processing-doc-table w-full border-collapse"
+          style={{ tableLayout: 'fixed' }}
+        >
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <DocTh
+                  key={column.key}
+                  align={column.align}
+                  className={`w-[${Math.round(column.pct)}%]`}
+                >
+                  {column.key === 'quantity' ? quantityLabel : column.label}
+                </DocTh>
+              ))}
+            </tr>
+          </thead>
+          {items.map((item: OrderItem, idx: number) => (
+            <SetBlock
+              key={item.id || idx}
+              item={item}
+              snapshot={item.id ? snapshots.get(item.id) : undefined}
+              index={idx}
+              total={items.length}
+              fields={fields}
+              columns={columns}
+              quantityLabel={quantityLabel}
+            />
+          ))}
+        </table>
       )}
 
       {/* 缺口脚注：把「我们没有这个字段」写在纸面上，免得被读成「客户没填」。
           🔴 清单为空（= 已无缺口）时**整块不出现** —— 一句「没有缺口」的脚注只是在占纸面。 */}
-      {PROCESSING_DOC_NOT_COLLECTED_FIELDS.length > 0 && (
+      {hasPrintField(fields, 'gapNote') && PROCESSING_DOC_NOT_COLLECTED_FIELDS.length > 0 && (
         <div className="mt-2 text-[0.8em] text-neutral-600" data-testid="processing-doc-gap-note">
           说明：{PROCESSING_DOC_NOT_COLLECTED_FIELDS.join(' / ')} 本系统未采集（纸面标「
           {NOT_COLLECTED}」占位，不编数）。
@@ -376,126 +449,159 @@ export default function ProcessingDoc({
 
 // ========== 每套（= 每个商品行）一段 ==========
 
-/** 列位（按 {@link PROCESSING_DOC_COLUMNS} 的顺序取，**不写魔数** —— 列序调整时这里会一起错） */
 const COL_QUANTITY = PROCESSING_DOC_COLUMNS.indexOf('用料')
 const COL_BATCH = PROCESSING_DOC_COLUMNS.indexOf('批号')
+
+/** 明细列元数据（key = 字段 id 后缀；label 与 PROCESSING_DOC_COLUMNS 同序） */
+const PROCESSING_COLUMN_META: {
+  key: string
+  label: string
+  width: number
+  align?: 'right'
+  nowrap?: boolean
+  bold?: boolean
+  testId?: (index?: number) => string
+}[] = [
+  { key: 'curtainType', label: PROCESSING_DOC_COLUMNS[0], width: 7 },
+  { key: 'code', label: PROCESSING_DOC_COLUMNS[1], width: 10 },
+  { key: 'color', label: PROCESSING_DOC_COLUMNS[2], width: 11 },
+  { key: 'doorWidth', label: PROCESSING_DOC_COLUMNS[3], width: 7 },
+  { key: 'size', label: PROCESSING_DOC_COLUMNS[4], width: 12, nowrap: true },
+  { key: 'processing', label: PROCESSING_DOC_COLUMNS[5], width: 12, bold: true },
+  { key: 'pleats', label: PROCESSING_DOC_COLUMNS[6], width: 11 },
+  { key: 'quantity', label: PROCESSING_DOC_COLUMNS[7], width: 8, align: 'right' },
+  { key: 'batch', label: PROCESSING_DOC_COLUMNS[8], width: 16 },
+  { key: 'remark', label: PROCESSING_DOC_COLUMNS[9], width: 6 },
+]
+
+type ProcessingColumn = (typeof PROCESSING_COLUMN_META)[number] & { pct: number }
 
 function SetBlock({
   item,
   snapshot,
   index,
   total,
+  fields,
+  columns,
+  quantityLabel,
 }: {
   item: OrderItem
   /** 该商品行对应的加工单**快照行**（批号从这里读；对不上 ⇒ `undefined`，不猜） */
   snapshot?: ProcessingOrderItem
   index: number
   total: number
+  fields: ReadonlySet<string>
+  columns: ProcessingColumn[]
+  quantityLabel: string
 }) {
   const info = (item.processingInfo ?? {}) as Record<string, unknown>
-  // 商品身份（品名 / 货号 / 颜色 / 门幅）—— **唯一**取值口，见文件头第 1 条
   const sku = orderItemSku(item)
-  // 帘种（issue #9989）：布帘 / 纱帘 —— 唯一取值口（`orderItemCurtainType`）；布料单无帘 ⇒ 显式占位 `—`
   const curtainType = orderItemCurtainType(item) || MISSING
-  // 加工费组合（issue #7833 → #9986）：用户 2026-10-26 逐字「JG-…-8172 这个加工单有超高倒幅，但是在
-  // 加工单的各个环节都没有体现出来」；2026-12-16 补充「加工单的加工费组合也要和报价单一样变成列展示，
-  // 并加黑加粗」⇒ 由每套块内补位行改为独立列（门幅之后）。取值 = **加工单快照行**的 `processingItems`
-  // （组合键的真值源；存量单缺该键 ⇒ 空串 ⇒ 该格为空，不编造、不回落到订单侧现值）。
   const comboText = processingComboText(snapshot)
-  // 安装位置（件级，issue #10005）：加工单快照优先（派单时固化），缺快照回落订单行现值；
-  // 缺值不印空行。安装小区在表头只印一次，不在每套重复。
   const installRoom =
     installRoomText(snapshot?.installRoom) || installRoomText(item.installRoom)
   const quantity = orderItemQuantity({ quantity: item.quantity, unit: snapshot?.unit })
-  // 尺寸 / 褶法（issue #10166）：与水洗唛**同一取值口**（`washLabelSize` / `washLabelPleats`）——
-  // 快照有褶法优先用快照，缺快照才回落到订单行 `processingInfo`（不编造）。
   const size = washLabelSize(item.width, item.height)
   const pleats = washLabelPleats(snapshot) || washLabelPleats(item.processingInfo)
-  // 水洗唛其余信息（issue #10183）：加工方式 / 特殊选项 —— 与水洗唛同读**加工单快照**
-  // （快照行不存在 ⇒ 不猜、不印；加工单是快照单据，不回落到订单侧现值）
   const craftMode = washLabelCraftMode(snapshot)
   const specialOptions = washLabelSpecialOptions(snapshot)
   const washLines = [
     craftMode ? `加工方式：${craftMode}` : '',
+    washLabelJoinBandLine(snapshot) || washLabelJoinBandLine(item.processingInfo as never),
+    washLabelTiebackLine(snapshot) || washLabelTiebackLine(item.processingInfo as never),
     specialOptions ? `特殊选项：${specialOptions}` : '',
   ]
     .filter((line) => line !== '')
     .join('\n')
-  // 列名按本行的单位：有单位 ⇒ `用料(米)`，没采集到 ⇒ 只写 `用料`（**不编「米」**；issue #10024 改名）
-  const quantityLabel = quantity.unit
-    ? `${PROCESSING_DOC_COLUMNS[COL_QUANTITY]}(${quantity.unit})`
-    : PROCESSING_DOC_COLUMNS[COL_QUANTITY]
+
+  const valueOf = (key: string): React.ReactNode => {
+    switch (key) {
+      case 'curtainType':
+        return curtainType
+      case 'code':
+        return sku.code || MISSING
+      case 'color':
+        return sku.color || MISSING
+      case 'doorWidth':
+        return sku.doorWidth || MISSING
+      case 'size':
+        return size || MISSING
+      case 'processing':
+        return comboText
+      case 'pleats':
+        return pleats || MISSING
+      case 'quantity':
+        return quantity.quantity ?? MISSING
+      case 'batch':
+        return paperText(snapshot?.batchNo)
+      case 'remark':
+        return paperText(info.remark, '')
+      default:
+        return null
+    }
+  }
+
+  const showInstallRoom = installRoom !== '' && hasPrintField(fields, 'installRoom')
+  const showCraft = washLines !== '' && hasPrintField(fields, 'craft')
+  const installInTitle = showInstallRoom && hasPrintField(fields, 'setLabel')
+  const installInDetail = showInstallRoom && !installInTitle
+  const colSpan = columns.length
+
   return (
-    <div className="processing-set mb-2" data-testid={`processing-doc-set-${index}`}>
-      <div className="font-semibold mb-1">
-        第{index + 1}套/共{total}套
-      </div>
-      {/* table-layout: fixed —— 列宽由表头声明的百分比决定（auto 布局按内容分配，
-          长工艺文案会把列撑歪，纸面每单都可能不一样） */}
-      <table className="processing-doc-table w-full border-collapse" style={{ tableLayout: 'fixed' }}>
-        <thead>
-          <tr>
-            <DocTh className="w-[7%]">{PROCESSING_DOC_COLUMNS[0]}</DocTh>
-            <DocTh className="w-[10%]">{PROCESSING_DOC_COLUMNS[1]}</DocTh>
-            <DocTh className="w-[11%]">{PROCESSING_DOC_COLUMNS[2]}</DocTh>
-            <DocTh className="w-[7%]">{PROCESSING_DOC_COLUMNS[3]}</DocTh>
-            <DocTh className="w-[12%]">{PROCESSING_DOC_COLUMNS[4]}</DocTh>
-            <DocTh className="w-[12%]">{PROCESSING_DOC_COLUMNS[5]}</DocTh>
-            <DocTh className="w-[11%]">{PROCESSING_DOC_COLUMNS[6]}</DocTh>
-            <DocTh align="right" className="w-[8%]">
-              {quantityLabel}
-            </DocTh>
-            <DocTh className="w-[16%]">{PROCESSING_DOC_COLUMNS[8]}</DocTh>
-            <DocTh className="w-[6%]">{PROCESSING_DOC_COLUMNS[9]}</DocTh>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            {/* 帘种列（issue #9989）：第一列，布帘 / 纱帘；布料单无帘 ⇒ `—`（缺值显式占位） */}
-            <DocTd testId="processing-doc-curtain-type">{curtainType}</DocTd>
-            <DocTd>{sku.code || MISSING}</DocTd>
-            <DocTd>{sku.color || MISSING}</DocTd>
-            <DocTd>{sku.doorWidth || MISSING}</DocTd>
-            {/* 尺寸（issue #10166）：宽高，与水洗唛同值；nowrap = 尺寸不许折行（用户要求） */}
-            <DocTd nowrap testId="processing-doc-size">
-              {size || MISSING}
-            </DocTd>
-            {/* 加工项列（issue #7833 → #9986 → #9988）：值 = 快照 `processingItems[].name` 的顿号连接
-                （只留名称）；整格加粗（用户 2026-12-16「和报价单一样变成列展示，并加黑加粗」）；
-                列名由「加工费组合」改「加工项」（issue #9988）；缺值（存量单无可配组合）⇒ 该格为空，
-                不印占位、也不另起补位行。 */}
-            <DocTd className="font-bold" testId="processing-doc-combo">
-              {comboText}
-            </DocTd>
-            {/* 褶法（issue #10166）：`韩褶公式 52折` / `倍数法`，与水洗唛同一取值口 */}
-            <DocTd testId="processing-doc-pleats">{pleats || MISSING}</DocTd>
-            <DocTd align="right">{quantity.quantity ?? MISSING}</DocTd>
-            {/* 批号 = 快照行的 `batchNo`（指派批次时写入）。缺值印 `—`（= 未指派），
-                与「我们没有这个字段」是两件事（issue #5914；登记见 PROCESSING_DOC_NOT_COLLECTED_FIELDS） */}
-            <DocTd testId="processing-doc-batch">{paperText(snapshot?.batchNo)}</DocTd>
-            {/* 备注 = 商家手写的**行级备注**（`processingInfo.remark`，issue #5685「这个数字怎么来的」
-                —— 车间要按它核算法）。缺值**留空**（纸面留白供手写）。 */}
-            <DocTd>{paperText(info.remark, '')}</DocTd>
-          </tr>
-          {/* 安装位置（件级，issue #10005）：每套一行；缺值不印空行。 */}
-          {installRoom !== '' && (
-            <tr data-testid={`processing-doc-install-room-${index}`}>
-              <DocTd colSpan={PROCESSING_DOC_COLUMNS.length} className="text-[0.85em] text-neutral-700">
+    <tbody className="processing-set" data-testid={`processing-doc-set-${index}`}>
+      {hasPrintField(fields, 'setLabel') && (
+        <tr className="processing-set-label">
+          <td colSpan={colSpan} className="border border-neutral-400 px-1.5 py-0.5 font-semibold">
+            <span>第{index + 1}套/共{total}套</span>
+            {installInTitle && (
+              <span className="ml-3 font-normal text-neutral-600" data-testid={`processing-doc-install-room-${index}`}>
                 安装位置：{installRoom}
-              </DocTd>
-            </tr>
-          )}
-          {/* 水洗唛补充信息（issue #10183）：加工方式 / 特殊选项；缺值不印 & 全空不出行 */}
-          {washLines !== '' && (
-            <tr data-testid={`processing-doc-wash-${index}`}>
-              <DocTd colSpan={PROCESSING_DOC_COLUMNS.length} className="text-[0.85em] text-neutral-700">
+              </span>
+            )}
+          </td>
+        </tr>
+      )}
+      <tr className="processing-data-row">
+        {columns.map((column) => (
+          <DocTd
+            key={column.key}
+            align={column.align}
+            nowrap={column.nowrap}
+            className={column.bold ? 'font-bold' : undefined}
+            testId={
+              column.key === 'curtainType'
+                ? 'processing-doc-curtain-type'
+                : column.key === 'size'
+                  ? 'processing-doc-size'
+                  : column.key === 'processing'
+                    ? 'processing-doc-combo'
+                    : column.key === 'pleats'
+                      ? 'processing-doc-pleats'
+                      : column.key === 'batch'
+                        ? 'processing-doc-batch'
+                        : undefined
+            }
+          >
+            {valueOf(column.key)}
+          </DocTd>
+        ))}
+      </tr>
+      {(installInDetail || showCraft) && (
+        <tr data-testid={`processing-doc-sub-${index}`}>
+          <DocTd colSpan={colSpan} className="text-[0.85em] text-neutral-700">
+            {installInDetail && (
+              <span data-testid={`processing-doc-install-room-${index}`}>安装位置：{installRoom}</span>
+            )}
+            {installInDetail && showCraft && <span className="mx-2 text-neutral-400">·</span>}
+            {showCraft && (
+              <span data-testid={`processing-doc-wash-${index}`} className="whitespace-pre-line">
                 {washLines}
-              </DocTd>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+              </span>
+            )}
+          </DocTd>
+        </tr>
+      )}
+    </tbody>
   )
 }
 
@@ -514,11 +620,11 @@ function DocCell({
 }) {
   return (
     <>
-      <td className="border border-neutral-400 px-2 py-1.5 w-20 text-neutral-500 whitespace-nowrap">
+      <td className="border border-neutral-400 px-2 py-1 w-20 text-neutral-500 whitespace-nowrap">
         {label}
       </td>
       {/* 缺值一律显式占位（`—` / 「未采集」）—— 不静默留空（issue #5651 硬约束） */}
-      <td className="border border-neutral-400 px-2 py-1.5 break-words" colSpan={colSpan} data-testid={testId}>
+      <td className="border border-neutral-400 px-2 py-1 break-words" colSpan={colSpan} data-testid={testId}>
         {paperText(value)}
       </td>
     </>

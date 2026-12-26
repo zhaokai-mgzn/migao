@@ -94,8 +94,8 @@ class MenuControllerTest {
             "财务对账", "计件工资",
             // 供应链（2026-11-06：入库单移出）
             "采购单", "供应商",
-            // 组织管理
-            "员工管理", "岗位权限",
+            // 组织管理（issue #10561：操作日志从企业基础设置页内摘出，作为该组二级菜单）
+            "员工管理", "岗位权限", "操作日志",
             // 组内的**权限码节点**（无 path、不是菜单项）：只为让经营域的码仍可授予
             "企业基础设置（经营域）",
             // 尾席位一级项（#8086：只剩它一项）
@@ -392,7 +392,7 @@ class MenuControllerTest {
     }
 
     @Test
-    @DisplayName("组织管理组：员工管理/岗位权限/企业基础设置（经营域，权限码节点） + 组尾动作码（新增员工）")
+    @DisplayName("组织管理组：员工管理/岗位权限/操作日志/企业基础设置（经营域，权限码节点） + 组尾动作码（新增员工）")
     void orgCenterGroupMirrorsMenuTs() throws Exception {
         JsonNode org = group(fetchTree(), "org-center");
         assertEquals("组织管理", org.path("label").asText());
@@ -400,10 +400,11 @@ class MenuControllerTest {
         // 「企业基础设置（经营域）」——菜单项本体已升为**顶层一级项**（见
         // `topLevelStandaloneItemMirrorsFrontend`），这里保留的是**经营域权限码**的挂载点
         //（否则 `system:manage` 会从权限勾选树上消失，页内经营域永远无法授予）。
-        assertEquals(List.of("员工管理", "岗位权限", "企业基础设置（经营域）", "新增员工"),
+        assertEquals(List.of("员工管理", "岗位权限", "操作日志", "企业基础设置（经营域）", "新增员工"),
                 labels(org.path("children")));
-        // issue #5291：岗位权限节点改挂**读**码 system:view（经营域码节点仍是 system:manage）。
-        assertEquals(List.of("employee:view", "system:view", "system:manage", "employee:manage"),
+        // issue #5291：岗位权限节点改挂**读**码 system:view；
+        // issue #10561：「操作日志」节点码 = system:manage（与经营域码节点同码）。
+        assertEquals(List.of("employee:view", "system:view", "system:manage", "system:manage", "employee:manage"),
                 codes(org.path("children")));
     }
 
@@ -458,8 +459,8 @@ class MenuControllerTest {
             assertEquals(1, all.stream().filter(action::equals).count(),
                     "动作码节点「" + action + "」缺失或重复（实得全表 = " + all + "）");
         }
-        // 组内节点总数 = **17 个组内菜单项**（`MENU_ITEM_LABELS` 20 项 − 3 个顶层一级项
-        // 「经营看板」「商品管理」「企业基础设置」）+ **4 个动作码节点** = 21。
+        // 组内节点总数 = **25 个组内菜单项** + 1 个组内权限码节点（企业基础设置（经营域））
+        // + **4 个动作码节点** = 30（按名单现取，见下方公式）。
         // （#5939：菜单项 21 → 22；#6404：+「库存明细」；#6573：新增的是顶层一级项 ⇒ 组内项不变；
         //   🔴 #6759：动作码节点 2 → 4 —— 运行时追加「加工单操作」/「入库单操作」⇒ 这里按**现取表长**
         //   算，两处都不会漏算或重复计数。

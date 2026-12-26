@@ -53,26 +53,27 @@ export default function PaymentMethodField({
       <label htmlFor={selectId} className="block text-sm font-medium text-neutral-700 mb-1.5">
         收款方式
       </label>
-      <select
-        id={selectId}
-        data-testid={selectId}
-        value={paymentMethod}
-        onChange={(e) => {
-          onPaymentMethodChange(e.target.value)
-          if (!paymentMethodNeedsRemark(e.target.value)) onPaymentMethodRemarkChange('')
-        }}
-        className={cn(SELECT_CONTROL, 'w-full')}
-      >
-        {/* 「未指定」是真值：不替商家编造默认收款方式 */}
-        <option value="">未指定</option>
-        {ORDER_PAYMENT_METHODS.map((m) => (
-          <option key={m.value} value={m.value}>
-            {m.label}
-          </option>
-        ))}
-      </select>
-      {needsRemark && (
-        <>
+      {/* 下拉与备注框同一行（issue #10550）：窄屏仍上下排，避免两列挤到读不全 */}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <select
+          id={selectId}
+          data-testid={selectId}
+          value={paymentMethod}
+          onChange={(e) => {
+            onPaymentMethodChange(e.target.value)
+            if (!paymentMethodNeedsRemark(e.target.value)) onPaymentMethodRemarkChange('')
+          }}
+          className={cn(SELECT_CONTROL, 'w-full', needsRemark && 'sm:flex-1')}
+        >
+          {/* 「未指定」是真值：不替商家编造默认收款方式 */}
+          <option value="">未指定</option>
+          {ORDER_PAYMENT_METHODS.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+        {needsRemark && (
           <input
             id={remarkId}
             data-testid={remarkId}
@@ -85,14 +86,16 @@ export default function PaymentMethodField({
                 ? '请填写银行名称（选填），如：郑州银行'
                 : '请填写收款方式（选填），如：承兑汇票'
             }
-            className="mt-1.5 w-full px-3 py-2 text-sm rounded border border-neutral-300 bg-white focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+            className="h-9 w-full rounded border border-neutral-300 bg-white px-3 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 sm:flex-1"
           />
-          <datalist id={datalistId}>
-            {historicalRemarks.map((r) => (
-              <option key={r} value={r} />
-            ))}
-          </datalist>
-        </>
+        )}
+      </div>
+      {needsRemark && (
+        <datalist id={datalistId}>
+          {historicalRemarks.map((r) => (
+            <option key={r} value={r} />
+          ))}
+        </datalist>
       )}
       {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
     </div>

@@ -1,5 +1,5 @@
 package com.migao.admin.service;
-// case_ids: PG-001, PG-002, PG-003, PG-004, PG-005, PG-006, PG-007, PG-008, PG-011, PG-018, PG-019, PG-022, PG-023, PG-025, PG-060, PG-069, PG-090, PG-094, PG-095, PG-100, UI-030, PR-068, PR-069, PR-070, PR-077, PR-081, OR-080
+// case_ids: PG-001, PG-002, PG-003, PG-004, PG-005, PG-006, PG-007, PG-008, PG-011, PG-018, PG-019, PG-022, PG-023, PG-025, PG-060, PG-069, PG-090, PG-094, PG-095, PG-100, UI-030, PR-068, PR-069, PR-070, PR-077, PR-081, OR-080, OR-085
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -546,6 +546,23 @@ class ProcessingOrderServiceTest {
                 .apply(eq(TENANT), anyString(), eq("ORD-20260912-0001"), anyList());
     }
 
+    @Test
+    @DisplayName("issue #10469：已裁剪明细行重新派单时不再扣批次（不冲销再重扣）")
+    void generateSkipsBatchDeductionForAlreadyConsumedItem() {
+        stubLibrary();
+        OrderItem consumed = orderItemForRule("米白");
+        consumed.setMaterialConsumedAt(java.time.OffsetDateTime.now());
+        stubGenerate(List.of(consumed));
+
+        var results = realChainService().generate(List.of("order-001"),
+                List.of(batchAssignment("item-1", "PC-20260923-0001")), TENANT, "文员");
+
+        assertThat(results).hasSize(1);
+        assertThat(results.get(0).isSuccess()).isTrue();
+        verify(stockBatchConsumptionService, never()).plan(any(), anyList());
+        verify(stockBatchConsumptionService, never()).apply(any(), any(), any(), anyList());
+    }
+
     // ── 直派全关（issue #7507 → #7634）：作业单统一在批量派单页生成 ──────────────
     //
     // 用户 2026-10-23「为什么从订单可以直接生成加工单，而不是默认走批量派单流程？这里得限制下」
@@ -650,6 +667,28 @@ class ProcessingOrderServiceTest {
         assertThat(capturedSnapshot(poCaptor).get(0))
                 .as("没填备注 ⇒ 快照不含 `remark`（copyIfPresent 语义：缺键就缺，不落 null / 空串）")
                 .doesNotContainKey("remark");
+    }
+
+    // ── 接高布带（issue #10490）：processing_info.joinBand ⇒ 加工单快照（水洗唛 / 单据打印用）──
+
+    @Test
+    @DisplayName("🔴 #10490 接高布带随加工单固化：processing_info.joinBand 逐字带进快照")
+    @SuppressWarnings("unchecked")
+    void joinBandIsFrozenIntoSnapshot() {
+        stubLibrary();
+        OrderItem item = orderItemWithProcessing("米白");
+        ((Map<String, Object>) item.getProcessingInfo()).put("joinBand",
+                Map.of("strips", 1, "pieces", 5, "extraMeters", 0.75, "baseMeters", 13.35, "doorWidth", 2.8));
+        stubGenerate(List.of(item));
+
+        var results = realChainService().generate(List.of("order-001"), TENANT, "文员");
+
+        assertThat(results.get(0).isSuccess()).isTrue();
+        ArgumentCaptor<ProcessingOrder> poCaptor = ArgumentCaptor.forClass(ProcessingOrder.class);
+        verify(processingOrderMapper).insertIgnoreProcessingNoConflict(poCaptor.capture(), anyString());
+        assertThat(capturedSnapshot(poCaptor).get(0))
+                .as("joinBand 进了 CRAFT_SPEC_SNAPSHOT_KEYS ⇒ 快照逐行带上（删掉 ⇒ 本断言红）")
+                .containsKey("joinBand");
     }
 
     // ── 安装信息（issue #7856）：processing_info 顶层两键 ⇒ 加工单快照（固化真相）────────────
@@ -1486,7 +1525,7 @@ class ProcessingOrderServiceTest {
                             results.get(0).getCode(), results.get(0).getMessage())
                     .isTrue();
             String freshNo = results.get(0).getProcessingOrderNo();
-            assertThat(freshNo).isNotEqualTo(occupied).matches("JG-\\d{8}-\\d{4}");
+            assertThat(freshNo).isNotEqualTo(occupied).matches("JG-\\d{6}-\\d{3,4}");
             assertThat(table).as("新单必须真的落库（不是只换了响应里的字符串）").containsKey(freshNo);
             assertThat(table.get(freshNo).getOrderId()).isEqualTo("order-001");
         } finally {
@@ -1589,9 +1628,9 @@ class ProcessingOrderServiceTest {
         when(orderMapper.selectById("order-001")).thenReturn(confirmedOrder);
         when(orderItemMapper.selectList(any())).thenReturn(List.of(orderItemWithProcessing("米白")));
         when(processingOrderMapper.selectActiveByOrderId("order-001", TENANT)).thenReturn(null);
-        String today = businessClock.today().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"));
+        String today = businessClock.today().format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd"));
         when(processingOrderMapper.selectMaxProcessingOrderNo("JG-" + today + "-"))
-                .thenReturn("JG-" + today + "-0041");
+                .thenReturn("JG-" + today + "-041");
         when(processingOrderMapper.insertIgnoreProcessingNoConflict(any(ProcessingOrder.class), anyString()))
                 .thenReturn(1);
 
@@ -1600,7 +1639,7 @@ class ProcessingOrderServiceTest {
         assertThat(results.get(0).isSuccess()).isTrue();
         assertThat(results.get(0).getProcessingOrderNo())
                 .as("下一个号 = 库内当日最大号 + 1（换进程 / 换副本都不会重号）")
-                .isEqualTo("JG-" + today + "-0042");
+                .isEqualTo("JG-" + today + "-042");
     }
 
     /** 并发用例的明细：行归属由 orderId 决定（与生产 loadOrderItems 的租户/订单过滤同构）。 */

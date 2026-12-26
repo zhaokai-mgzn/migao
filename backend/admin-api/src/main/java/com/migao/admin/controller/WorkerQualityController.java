@@ -4,6 +4,7 @@ import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.entity.User;
 import com.migao.admin.exception.BusinessException;
+import com.migao.admin.service.ClientRequestIdService;
 import com.migao.admin.service.QualityCheckService;
 import com.migao.admin.service.QualityReasonDictionary;
 import com.migao.admin.service.WorkerAdminService;
@@ -106,19 +107,21 @@ public class WorkerQualityController {
      * <p>🔴 件级闭环（issue #7973）：这一件最新判定 = {@code rework} 且 {@code recheck != true}
      * ⇒ 409（「正在等复检」），不给盲重复提交；【复检通过】用 {@code result=pass}，
      * 【复检仍有问题】用 {@code result=rework&recheck=true}（显式的新一轮判定）。</p>
+     *
+     * <p>🔴 幂等（issue #10328）：请求头 {@code X-Client-Request-Id} 非空时，服务层按
+     * 「租户 + 工人 + 端点」claim/replay；同键重复请求回放首次结果，不新增质检单、不重复联动计件。</p>
      */
     @PostMapping("/inspections")
     public ApiResponse<Map<String, Object>> create(
             @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId,
+            @RequestHeader(value = ClientRequestIdService.HEADER, required = false) String clientRequestId,
             @RequestBody(required = false) Map<String, Object> body) {
         WorkerIdentity me = requireInspector(sessionId);
         Long tenantId = TenantContext.getTenantId();
         String orderItemId = str(body, "order_item_id");
         String result = str(body, "result");
         String setNo = str(body, "set_no");
-        // 件级闭环（issue #7973）：同一件已记「做工返工」且未复检 ⇒ 拒普通的重记
-        requireNoPendingRework(tenantId, orderItemId, setNo, result, flag(body, "recheck"));
-        return ApiResponse.success(qualityCheckService.create(
+        return ApiResponse.success(qualityCheckService.createForWorker(
                 tenantId,
                 orderItemId,
                 result,
@@ -133,30 +136,11 @@ public class WorkerQualityController {
                 // issue #7165：工人端录判定 ⇒ 合格时联动完成「质检」工序，计件记给这位工人
                 me,
                 // issue #7945：件 = 套号 × 部位；多套未给 ⇒ 服务端 422（不猜第 1 套）
-                setNo));
-    }
-
-    /**
-     * 件级闭环（issue #7973）：最新判定 = {@code rework} ⇒ 这一件处于「待复检」，普通「记返工」被拒（409）。
-     *
-     * <p>🔴 为什么要有 {@code recheck} 这个显式入口：修好了要【复检通过】（{@code pass}），
-     * 没修好要【复检仍有问题】——后者是**新的一轮**判定（允许追加），不是盲重复提交。
-     * 两条路都必须由复检动作触发；只有它能把「报了还能一直报」变成「一次问题一条记录」。
-     * 服务端不验证「实物真的复检过」（与录入判定同一信任级：师傅点这一下就是复检动作）。</p>
-     */
-    private void requireNoPendingRework(Long tenantId, String orderItemId, String setNo,
-                                        String result, boolean recheck) {
-        if (!"rework".equals(result) || recheck) {
-            return;
-        }
-        Map<String, Object> latest = qualityCheckService.latestForPiece(tenantId, orderItemId, setNo);
-        if (latest == null || !"rework".equals(latest.get("result"))) {
-            return;
-        }
-        throw new BusinessException("QUALITY_REWORK_PENDING",
-                "这一件已记「做工返工」，正在等复检",
-                409,
-                "请在质检记录里点「复检通过」（修好了）或「复检仍有问题」（还没修好）；后者会追加一条新判定");
+                setNo,
+                // issue #7973：从「待复检」点的【复检仍有问题】= 新的一轮判定（服务端放行）
+                flag(body, "recheck"),
+                // issue #10328：写请求幂等键（服务端按 租户 + 工人 + 端点 claim/replay）
+                clientRequestId));
     }
 
     /** body 布尔开关（缺键 / 非 true ⇒ false；不把字符串 "false" 当真）。 */
