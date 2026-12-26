@@ -1,4 +1,4 @@
-// case_ids: UI-112
+// case_ids: UI-112, UI-142
 /**
  * `RowActionLink` —— 「单据列表**行内动作**的唯一形态」的单元判据（2026-10-17 用户裁定）。
  *
@@ -132,5 +132,44 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
       </RowActionLink>,
     )
     expect(screen.getByRole('button', { name: '编辑' }).className).toContain('text-primary-600')
+  })
+
+  // ==================== issue #10565 F14：命中区变体 ====================
+  //
+  // 行内文字链改前没有 padding：点击目标只有文字大小（约 20px 高）。`hitArea="comfortable"`
+  // 是**opt-in** 的（默认 `compact` 保持其它列表页观感不变）：
+  //   `min-h-10`（40px 高）+ 左右各 6px 热区 + `-mx-1.5` 把布局宽度抵回（视觉间距不变）。
+  it('`hitArea="comfortable"` ⇒ ≥40px 高命中区 + 左右热区（负 margin 抵回，视觉间距不变）', () => {
+    render(
+      <RowActionLink size="sm" hitArea="comfortable" onClick={() => {}}>
+        作废订单
+      </RowActionLink>,
+    )
+    const el = screen.getByRole('button', { name: '作废订单' })
+    expect(el.className).toContain('min-h-10')
+    expect(el.className).toContain('px-1.5')
+    expect(el.className).toContain('-mx-1.5')
+    // 反向自证：默认档**不得**带命中区扩展（否则其它列表页行高被顺带改了）
+    render(
+      <RowActionLink size="sm" onClick={() => {}}>
+        查看详情
+      </RowActionLink>,
+    )
+    const defaultEl = screen.getByRole('button', { name: '查看详情' })
+    expect(defaultEl.className).not.toContain('min-h-10')
+    expect(defaultEl.className).not.toContain('-mx-1.5')
+  })
+
+  it('`hitArea="comfortable"` 禁用态也保留命中区（禁用不是缩小可点面的理由）', () => {
+    render(
+      <RowActionLink size="sm" hitArea="comfortable" disabled onClick={() => {}}>
+        作废订单
+      </RowActionLink>,
+    )
+    const el = screen.getByRole('button', { name: '作废订单' })
+    expect(el).toBeDisabled()
+    expect(el.className).toContain('min-h-10')
+    // 禁用态仍是淡色（既有语义不动）
+    expect(el.className).toContain('text-neutral-400')
   })
 })

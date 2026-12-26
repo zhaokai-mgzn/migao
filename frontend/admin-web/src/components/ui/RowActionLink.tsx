@@ -31,8 +31,9 @@
  * |---|---|---|
  * | `size` | `xs` / `sm` / `md`(默认) | 行内常见 `text-sm`（售后列表）、`text-xs`（员工资料面板）—— 硬并会改字号 |
  * | `emphasis` | `true` | 行**标识列**（员工「姓名」那一格）改前是 `font-medium` |
- * | `tone` | `primary`(默认) / `danger` | 加工项面板的行内「删除」是红字（改前 `text-red-500 hover:text-red-600`） |
+ * | `tone` | `primary`(默认) / `danger` | 加工项面板的行内「删除」是红字（改前 `text-red-500 hover:text-red-600`）；销售订单行内「作废订单」（issue #10565 F14） |
  * | `disabledStyle` | `faint`(默认) / `keep` | 员工「姓名」在无写权限时改前**保持字色**、只是不响应（`disabled:cursor-default`）；`faint` = 淡色 + 禁止光标 |
+ * | `hitArea` | `compact`(默认) / `comfortable` | 销售订单行内动作（issue #10565 F14）：文字链没有 padding，点击区只有字高 ⇒ `comfortable` = `min-h-10`（40px 高）+ 左右各 6px 热区（`-mx-1.5` 抵回布局宽度，视觉间距不变）；默认档保持其它列表页观感不变 |
  *
  * 🔴 **不许在调用点写 `className` 覆盖**（本组件故意**不暴露** `className`）：绕过变体就等于没收口，
  * 第二份会漂的口径又回来了。
@@ -49,6 +50,9 @@
 /** 字号变体：`md` = 跟随容器（表格自带 `text-sm`），`sm` / `xs` = 显式覆盖 */
 export type RowActionLinkSize = 'xs' | 'sm' | 'md'
 
+/** 命中区变体：`compact` = 随文字大小，`comfortable` = ≥40px 高 + 左右热区 */
+export type RowActionLinkHitArea = 'compact' | 'comfortable'
+
 export default function RowActionLink({
   children,
   onClick,
@@ -57,6 +61,7 @@ export default function RowActionLink({
   emphasis = false,
   tone = 'primary',
   disabledStyle = 'faint',
+  hitArea = 'compact',
   title,
   'data-testid': testId,
 }: {
@@ -77,6 +82,12 @@ export default function RowActionLink({
    *   无写权限时姓名照旧是姓名，不能变成灰色占位。
    */
   disabledStyle?: 'faint' | 'keep'
+  /**
+   * 命中区（issue #10565 F14）：
+   * - `compact`（默认）= 只是文字大小（与改前一致）；
+   * - `comfortable` = `min-h-10`（40px 高）+ 左右各 6px 热区（`-mx-1.5` 抵回布局宽度）。
+   */
+  hitArea?: RowActionLinkHitArea
   /** 禁用时的原因（原生 `title`，悬停可见）—— 平铺后与旧的 ⋯ 菜单项同一口径 */
   title?: string
   'data-testid'?: string
@@ -86,6 +97,10 @@ export default function RowActionLink({
     primary: 'text-primary-600 hover:text-primary-700',
     danger: 'text-red-500 hover:text-red-600',
   } as const
+  const hitAreas: Record<RowActionLinkHitArea, string> = {
+    compact: '',
+    comfortable: 'inline-flex min-h-10 items-center px-1.5 -mx-1.5',
+  }
   // ⚠️ 下面这一串是本组件的**视觉规格**，也是类级扫描判据比对的那一串（见头注释）
   const enabled = `${tones[tone]} hover:underline transition-colors ${sizes[size]}`.trim()
   const disabledClass =
@@ -104,7 +119,7 @@ export default function RowActionLink({
         e.stopPropagation()
         onClick()
       }}
-      className={[disabled ? disabledClass : enabled, emphasis ? 'font-medium' : '']
+      className={[disabled ? disabledClass : enabled, emphasis ? 'font-medium' : '', hitAreas[hitArea]]
         .filter(Boolean)
         .join(' ')}
     >
