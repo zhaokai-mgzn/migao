@@ -14,6 +14,12 @@
 - 资金与落库口径不变：加急 / 外发缺省不勾、交付日期默认业务日 +7 天、清空发空串。
 - 判据：`frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx`（三控件同栅格垂直居中、卡片内无 text-xs 小字、收款信息小标题不再渲染）· `frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx`（下拉与备注框同一行容器）· `orders-new-slice-characterization.golden.json` 已按预期变化重录。
 
+### 打印预览的联合打印只留一个主按钮（2026-12-26，issue #10557）
+
+- 联合打印面板打开时，「开始联合打印」挪到页脚「打印」的位置，同一个页脚里不再出现普通「打印」；非联合打印（未打开面板）才显示「打印」，进行中仍是「结束 / 打印这一张」。
+- 顶部联合打印面板只留标题/说明、已选读数、「全选」与「取消」，不再放主按钮。
+- 判据：`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx` 的 ⓪b / ③b / ③c / ③d；用例 OR-072。
+
 ### 打印字段「恢复推荐」回到未配置默认（2026-12-25，issue #10536）
 
 - 打印设置里点击「恢复推荐（平衡）」时，删除当前单据的自定义覆盖，而不是把默认字段显式保存成新的自定义配置；以后默认字段调整可继续跟随。其它单据的自定义配置不受影响。

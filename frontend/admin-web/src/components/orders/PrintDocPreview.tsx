@@ -709,8 +709,9 @@ export default function PrintDocPreview({
           </div>
         )}
 
-        {/* ②b 联合打印的**唯一**常驻面（issue #7949）：一行 = 标题/说明 + 已选读数 + 三个动作。
-            勾选项在上一行（与单据标签同一行），故本面板只有**一行**高度（改前是 4 行列表 + 页脚 ≈ 6 行）。 */}
+        {/* ②b 联合打印的**唯一**常驻面（issue #7949）：一行 = 标题/说明 + 已选读数 + 辅助动作。
+            勾选项在上一行（与单据标签同一行），故本面板只有**一行**高度（改前是 4 行列表 + 页脚 ≈ 6 行）。
+            主按钮「开始联合打印」不放这里，放到页脚「打印」的位置（issue #10557）。 */}
         {!logsOpen && batch && batch.stage === 'panel' && (
           <div
             className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-200 bg-neutral-50 px-4 py-2"
@@ -734,9 +735,6 @@ export default function PrintDocPreview({
             </button>
             <Button variant="ghost" size="sm" onClick={batch.closePanel} data-testid="print-batch-cancel">
               取消
-            </Button>
-            <Button size="sm" onClick={batch.start} disabled={batch.selected.length === 0} data-testid="print-batch-start">
-              开始联合打印
             </Button>
           </div>
         )}
@@ -859,6 +857,12 @@ export default function PrintDocPreview({
                     </Button>
                   )}
                 </>
+              ) : batch?.stage === 'panel' ? (
+                // issue #10557：联合打印面板打开时，主按钮只有这一个 —— 占「打印」的位置，
+                // 此时隐藏普通「打印」（两个主按钮并存 ⇒ 用户不知道该点哪个）。
+                <Button onClick={batch.start} disabled={batch.selected.length === 0} data-testid="print-batch-start">
+                  开始联合打印
+                </Button>
               ) : (
                 <Button onClick={onPrint} loading={printing} data-testid="print-preview-print">
                   {printing ? '打印中…' : '打印'}

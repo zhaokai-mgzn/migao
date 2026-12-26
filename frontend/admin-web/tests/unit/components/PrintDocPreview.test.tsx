@@ -316,12 +316,14 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
     expect(screen.getByTestId('print-batch-panel').querySelector('li')).toBeNull()
   })
 
-  it('⓪b 联合打印面板只占**一行**：读数与三个动作全在同一行容器里', () => {
+  it('⓪b 联合打印面板只占**一行**：读数与辅助动作在同一行容器里（开始联合打印不在面板里）', () => {
     renderPanel(fakeBatch())
     const panel = screen.getByTestId('print-batch-panel')
-    for (const id of ['print-batch-summary', 'print-batch-toggle-all', 'print-batch-cancel', 'print-batch-start']) {
+    for (const id of ['print-batch-summary', 'print-batch-toggle-all', 'print-batch-cancel']) {
       expect(panel.contains(screen.getByTestId(id))).toBe(true)
     }
+    // issue #10557：主按钮「开始联合打印」占页脚「打印」的位置（见 ③b），面板里只留辅助动作
+    expect(panel.contains(screen.getByTestId('print-batch-start'))).toBe(false)
     // 勾选项**不在**面板里（它们在上一行，与标签同一行）
     expect(panel.contains(screen.getByTestId('print-batch-chip-sales'))).toBe(false)
   })
@@ -358,6 +360,34 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
     const start = screen.getByTestId('print-batch-start')
     expect(start).toHaveTextContent('开始联合打印')
     expect(start.textContent).not.toMatch(/（\d+ 张）/)
+  })
+
+  it('③b 面板打开 ⇒ 「开始联合打印」占页脚主按钮位，同一个页脚里不再有「打印」（issue #10557）', () => {
+    const batch = fakeBatch()
+    renderPanel(batch)
+    const actions = screen.getByTestId('print-preview-actions')
+    const start = screen.getByTestId('print-batch-start')
+    expect(actions.contains(start)).toBe(true)
+    expect(start).toHaveTextContent('开始联合打印')
+    // 主按钮位只有这一个：普通「打印」必须隐藏（否则两个主按钮并存，用户不知道该点哪个）
+    expect(screen.queryByTestId('print-preview-print')).toBeNull()
+    fireEvent.click(start)
+    expect(batch.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('③c 非联合打印（idle）⇒ 页脚是「打印」，没有「开始联合打印」（issue #10557）', () => {
+    renderPanel(fakeBatch({ stage: 'idle' }))
+    expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
+    expect(screen.queryByTestId('print-batch-start')).toBeNull()
+    // 联合打印入口仍在页脚，点开面板后主按钮才换成「开始联合打印」
+    expect(screen.getByTestId('print-batch-entry')).toBeInTheDocument()
+  })
+
+  it('③d 联合打印进行中 ⇒ 没有「开始联合打印」；失败重试仍是「打印这一张」（issue #10557）', () => {
+    renderPanel(fakeBatch({ stage: 'running', fired: false }))
+    expect(screen.queryByTestId('print-batch-start')).toBeNull()
+    expect(screen.getByTestId('print-batch-stop')).toHaveTextContent('结束')
+    expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印这一张')
   })
 
   it('④ 「全选」降为**文字按钮**（原生 button + aria-pressed，不是描边次级按钮）', () => {
