@@ -390,3 +390,4 @@
 {"id":"1798162205.38244.4018","ts":"2026-12-25T01:30:05Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10511-order-product-master-detail","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798162355.49503.26240","ts":"2026-12-25T01:32:35Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10511-order-product-master-detail","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798199538.84818.30701","ts":"2026-12-25T11:52:18Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10534-wash-label-bottom-1cm","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1798253892.6026.3947","ts":"2026-12-26T02:58:12Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/split-processing-fabric-print-fields","why":"子包 worktree 直跑全量（无批次标记）"}

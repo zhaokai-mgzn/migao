@@ -23,7 +23,7 @@ import java.util.Set;
 /**
  * 打印字段自定义（issue #10475）—— 企业设置里勾选「这张单据印哪些字段」。
  *
- * <p>存储：{@code tenant_print_fields}（租户主键一行，config = JSON 文本；键 = quotation / sales / processing，
+ * <p>存储：{@code tenant_print_fields}（租户主键一行，config = JSON 文本；键 = quotation / sales / processing / fabric，
  * 值 = 字段 id 数组）。空 / 缺省 / 坏值 ⇒ 前端按「全部字段」处理（既有单据纸面不变）。</p>
  *
  * <p>权限与单据抬头同口径：读面 {@code order:view}（能看订单就能打单，不要求 system:manage），
@@ -35,7 +35,7 @@ import java.util.Set;
 public class PrintFieldsController {
 
     /** 允许的单据键（与前端 lib/print-fields.ts 的 PRINT_FIELD_DOCS 同集合） */
-    private static final Set<String> DOCS = Set.of("quotation", "sales", "processing");
+    private static final Set<String> DOCS = Set.of("quotation", "sales", "processing", "fabric");
     private static final int MAX_FIELDS_PER_DOC = 200;
 
     private final TenantPrintFieldsMapper printFieldsMapper;

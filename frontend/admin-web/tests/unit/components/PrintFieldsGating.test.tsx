@@ -7,9 +7,10 @@ const fieldsByDoc = vi.hoisted(() => ({
   quotation: new Set<string>(),
   sales: new Set<string>(),
   processing: new Set<string>(),
+  fabric: new Set<string>(),
 }))
 vi.mock('@/lib/print-fields-context', () => ({
-  usePrintFields: (doc: 'quotation' | 'sales' | 'processing') => fieldsByDoc[doc],
+  usePrintFields: (doc: 'quotation' | 'sales' | 'processing' | 'fabric') => fieldsByDoc[doc],
 }))
 vi.mock('@/lib/use-company-name', () => ({ useCompanyName: () => '米高布艺' }))
 vi.mock('@/lib/use-payment-qrcodes', () => ({
@@ -90,6 +91,40 @@ describe('打印字段勾选生效（issue #10475）', () => {
     expect(text).not.toContain('地址')
     expect(text).not.toContain('安装位置')
     expect(text).not.toContain('电话')
+  })
+
+  it('面料单（outbound）只消费面料单字段配置，不套用加工单配置（issue #10554）', () => {
+    fieldsByDoc.processing = new Set(resolveFieldIds('processing', ['docNo', 'customer', 'col.code']))
+    fieldsByDoc.fabric = new Set(resolveFieldIds('fabric', ['docNo', 'col.code']))
+    const outboundOrder = {
+      ...order,
+      id: 'o-2',
+    } as unknown as Order
+    render(
+      <ProcessingDoc
+        order={outboundOrder}
+        processingOrder={{ id: 'po-2', processingOrderNo: 'FL-1', order_kind: 'outbound' } as never}
+      />
+    )
+    const area = document.querySelector('.processing-print-area')
+    expect(area?.textContent ?? '').not.toContain('客户')
+    const head = Array.from(document.querySelectorAll('.processing-doc-table thead th')).map(
+      (th) => th.textContent?.trim()
+    )
+    expect(head).toContain('货号')
+    expect(head).not.toContain('帘种')
+  })
+
+  it('加工单只消费加工单字段配置：面料单里关掉的字段不影响加工单（issue #10554）', () => {
+    fieldsByDoc.processing = new Set(resolveFieldIds('processing', ['docNo', 'customer', 'col.code']))
+    fieldsByDoc.fabric = new Set(resolveFieldIds('fabric', ['docNo', 'col.code']))
+    render(
+      <ProcessingDoc
+        order={order}
+        processingOrder={{ id: 'po-1', processingOrderNo: 'JG-1', order_kind: 'processing' } as never}
+      />
+    )
+    expect(document.querySelector('.processing-print-area')?.textContent ?? '').toContain('客户')
   })
 
   it('销售单：未勾选的列 / 汇总 / 页脚不上纸', () => {

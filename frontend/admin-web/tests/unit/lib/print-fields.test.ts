@@ -8,11 +8,13 @@ import {
   pickedColumnIds,
   resolveFieldIds,
   PRINT_FIELD_SCHEMA,
+  PRINT_FIELD_DOCS,
+  PRINT_FIELD_DOC_LABELS,
 } from '@/lib/print-fields'
 
 describe('打印字段配置（issue #10475）', () => {
   it('未配置 / 坏值 ⇒ 默认「省纸 + 关键信息」平衡字段（不是全字段，也不是极简）', () => {
-    for (const doc of ['quotation', 'sales', 'processing'] as const) {
+    for (const doc of ['quotation', 'sales', 'processing', 'fabric'] as const) {
       expect(resolveFieldIds(doc, undefined)).toEqual(new Set(balancedFieldIds(doc)))
       expect(resolveFieldIds(doc, null as unknown as string[])).toEqual(new Set(balancedFieldIds(doc)))
       const fields = resolveFieldIds(doc, undefined)
@@ -21,7 +23,7 @@ describe('打印字段配置（issue #10475）', () => {
       expect(fields.has('wash')).toBe(false)
       expect(fields.has('gapNote')).toBe(false)
       // 关键信息不能因为省纸被拿掉
-      if (doc !== 'processing') {
+      if (doc !== 'processing' && doc !== 'fabric') {
         expect(fields.has('installRoom')).toBe(true)
         expect(fields.has('processingFee')).toBe(true)
         expect(fields.has('manualFee')).toBe(true)
@@ -44,21 +46,49 @@ describe('打印字段配置（issue #10475）', () => {
     expect(columnIds.length).toBe(PRINT_FIELD_SCHEMA.processing.filter((f) => f.group === 'column').length)
   })
 
-  it('store 归一：只为三份单据保留字符串数组，且明细列兜底', () => {
+  it('store 归一：只为四份单据保留字符串数组，且明细列兜底', () => {
     const normalized = normalizePrintFieldsConfig({
       quotation: ['customer', 'col.code', 123],
       sales: 'not-an-array',
+      fabric: ['phone', 'col.code'],
       unknownDoc: ['x'],
     })
     expect(normalized.quotation).toEqual(['customer', 'col.code'])
     expect(normalized.sales).toBeUndefined()
+    expect(normalized.fabric).toEqual(['phone', 'col.code'])
     expect((normalized as Record<string, unknown>).unknownDoc).toBeUndefined()
+  })
+
+  it('加工单与面料单是两份独立单据：标签分开、配置互不串用（issue #10554）', () => {
+    expect(PRINT_FIELD_DOCS).toEqual(['quotation', 'sales', 'processing', 'fabric'])
+    expect(PRINT_FIELD_DOC_LABELS.processing).toBe('加工单')
+    expect(PRINT_FIELD_DOC_LABELS.fabric).toBe('面料单')
+
+    const normalized = normalizePrintFieldsConfig({
+      processing: ['customer', 'col.code'],
+      fabric: ['phone', 'col.code'],
+    })
+    expect(normalized.processing).toEqual(['customer', 'col.code'])
+    expect(normalized.fabric).toEqual(['phone', 'col.code'])
+    expect(PRINT_FIELD_SCHEMA.fabric.map((f) => f.id)).toContain('col.code')
+  })
+})
+
+describe('打印字段单据标签类级守卫（issue #10554）', () => {
+  it('每份单据各自一个标签：标签不得把多份单据合并展示，且互不重名', () => {
+    const labels = PRINT_FIELD_DOCS.map((doc) => PRINT_FIELD_DOC_LABELS[doc])
+    for (const label of labels) {
+      expect(label.trim()).not.toBe('')
+      expect(label).not.toMatch(/[\/、,，+()（）]/)
+    }
+    expect(new Set(labels).size).toBe(labels.length)
+    expect(new Set(PRINT_FIELD_DOCS).size).toBe(PRINT_FIELD_DOCS.length)
   })
 })
 
 describe('打印字段平衡默认（issue #10491）', () => {
   it('平衡默认 = 全字段去掉水洗唛补充/未采集说明；保留安装位置、加工费、自定义加工费、汇总', () => {
-    for (const doc of ['quotation', 'sales', 'processing'] as const) {
+    for (const doc of ['quotation', 'sales', 'processing', 'fabric'] as const) {
       const balanced = new Set(balancedFieldIds(doc))
       expect(balanced.has('customer')).toBe(true)
       expect(balanced.has('col.code')).toBe(true)
@@ -71,7 +101,7 @@ describe('打印字段平衡默认（issue #10491）', () => {
   })
 
   it('识别是否平衡默认：未配置 / 平衡集合为 true，部分自定义为 false', () => {
-    for (const doc of ['quotation', 'sales', 'processing'] as const) {
+    for (const doc of ['quotation', 'sales', 'processing', 'fabric'] as const) {
       expect(isBalancedSelection(doc, undefined)).toBe(true)
       expect(isBalancedSelection(doc, balancedFieldIds(doc))).toBe(true)
       expect(isBalancedSelection(doc, allFieldIds(doc))).toBe(false)

@@ -213,8 +213,11 @@ export default function ProcessingDoc({
   // 打印只发生在客户端；SSR/首帧无 document，portal 前先等 mounted
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
-  // 🔴 hooks 必须在条件 return 之前（字段配置来自 Provider；未配置 ⇒ 全字段）
-  const fields = usePrintFields('processing')
+  // 作业单两型（issue #7891）：成品帘 ⇒ 加工单、面料单 ⇒ 面料单；纸面名与字段配置都按这一型取。
+  const orderKind = processingOrder ? orderKindOf(processingOrder) : null
+  // 🔴 hooks 必须在条件 return 之前（字段配置来自 Provider；未配置 ⇒ 平衡默认）。
+  // 两型各自独立的字段配置（issue #10554）：面料单（outbound）读 fabric，其余读 processing。
+  const fields = usePrintFields(orderKind === 'outbound' ? 'fabric' : 'processing')
 
   if (!mounted) return null
 
@@ -229,7 +232,6 @@ export default function ProcessingDoc({
   const docNo = paperText(processingOrder?.processingOrderNo ?? order.orderNo)
   // 纸面标题按作业单两型（issue #7891）：成品帘 ⇒「加工单」、面料单 ⇒「面料单」；
   // 缺键 / null ⇒ 加工单（存量单口径 = `orderKindOf` 同一把尺，不在本组件另写映射）
-  const orderKind = processingOrder ? orderKindOf(processingOrder) : null
   const docTitle = workOrderDocTitleOf(orderKind)
   // 整单裁剪码（issue #10453）：成品帘加工单与面料单（issue #10397）都印；值**逐字**取服务端
   // `scan_url`（`{base}/s/b/{加工单短码}`，前端不拼）。面料单扫码复用批量裁剪页报裁剪。
