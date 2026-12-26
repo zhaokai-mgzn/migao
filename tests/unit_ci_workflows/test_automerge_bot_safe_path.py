@@ -30,6 +30,7 @@
 | 9 | diff **仅在注释里**含 `secrets.*` ⇒ arm（#5286） | `TestSecretsYardstickInjectionsProveDiscriminatingPower`（2 个变异：退回子串 / 退掉共享尺子） |
 | 10 | **真新增** secrets 引用 ⇒ 不 arm（语义不放宽） | 同上（放宽 secrets 闸即失配） |
 | 11 | 剥注释**只有一份实现**且分类器真去读它 | 尺子取不到 ⇒ `SECRETS_YARDSTICK_UNAVAILABLE`；`def strip_comment` 全仓只一处 |
+| 12 | dependabot 分组 PR：base 配置 group 的 `update-types` ⊆ {minor, patch} + 改动文件在目录内且属清单/lock 白名单 ⇒ arm（#10582） | 把 group 的 `update-types` 加 major / 文件移出目录 / 删 group / 配置不可读 ⇒ `GROUP_*` / `DEPENDABOT_CONFIG_UNREADABLE`（含一条单点源码变异） |
 
 ## 判据 9~11（#5286）：secrets 判据与 `danger_scan` **同源**
 
@@ -1530,3 +1531,104 @@ def test_staging_area_is_outside_the_repo():
                 fake.rmdir()
             except OSError:
                 pass
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 判据 12：dependabot 分组 PR 的安全分类（issue #10582）
+# ══════════════════════════════════════════════════════════════════════════════
+GROUP_TITLE = "chore(deps): bump the patch-minor group in /frontend/admin-web with 12 updates"
+
+
+def _group_ws(tmp_path, *, group="patch-minor", directory="/frontend/admin-web",
+              update_types=("minor", "patch"), applies_to=None):
+    """造一个只有 base dependabot.yml + 分类器 helper 的工作区（按需改 group 口径）。"""
+    ws = tmp_path / "ws"
+    (ws / ".github" / "scripts").mkdir(parents=True)
+    (ws / ".github" / "scripts" / "dependabot_group_safe.py").write_text(
+        (REPO_ROOT / ".github" / "scripts" / "dependabot_group_safe.py").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    applies = f'        applies-to: "{applies_to}"\n' if applies_to else ""
+    types = "\n".join(f'          - "{t}"' for t in update_types)
+    config = (
+        "version: 2\n"
+        "updates:\n"
+        '  - package-ecosystem: "npm"\n'
+        f'    directory: "{directory}"\n'
+        "    schedule:\n"
+        '      interval: "monthly"\n'
+        "    open-pull-requests-limit: 2\n"
+        "    groups:\n"
+        f"      {group}:\n"
+        f"{applies}"
+        "        patterns:\n"
+        '          - "*"\n'
+        "        update-types:\n"
+        f"{types}\n"
+    )
+    (ws / ".github" / "dependabot.yml").write_text(config, encoding="utf-8")
+    return ws
+
+
+class TestCriterion12GroupedDependabotPRs:
+    def test_grouped_patch_minor_arms(self, tmp_path):
+        run = run_guard(tmp_path, [dep_file(name="frontend/admin-web/package.json")], title=GROUP_TITLE)
+        assert run.armed, run.summary
+        assert run.field("CLASS") == "GROUP_PATCH_OR_MINOR"
+
+    def test_grouped_security_updates_arm(self, tmp_path):
+        title = "chore(deps): bump the security-updates group in /frontend/bmini-app with 2 updates"
+        run = run_guard(tmp_path, [dep_file(name="frontend/bmini-app/package-lock.json")], title=title)
+        assert run.armed, run.summary
+
+    def test_group_title_without_directory_infers_from_files(self, tmp_path):
+        title = "chore(deps): bump the patch-minor group with 2 updates"
+        run = run_guard(tmp_path, [dep_file(name="frontend/admin-web/package.json")], title=title)
+        assert run.armed, run.summary
+
+    def test_group_with_major_update_type_does_not_arm(self, tmp_path):
+        ws = _group_ws(tmp_path, update_types=("minor", "major"))
+        run = run_guard(tmp_path / "run", [dep_file(name="frontend/admin-web/package.json")],
+                        title=GROUP_TITLE, env_extra={"GITHUB_WORKSPACE": str(ws)})
+        assert not run.armed
+        assert run.code() == "GROUP_UPDATE_TYPES_UNSAFE"
+
+    def test_unknown_group_does_not_arm(self, tmp_path):
+        ws = _group_ws(tmp_path)
+        title = "chore(deps): bump the other-group group in /frontend/admin-web with 2 updates"
+        run = run_guard(tmp_path / "run", [dep_file(name="frontend/admin-web/package.json")],
+                        title=title, env_extra={"GITHUB_WORKSPACE": str(ws)})
+        assert not run.armed
+        assert run.code() == "GROUP_NOT_CONFIGURED"
+
+    def test_group_file_outside_directory_does_not_arm(self, tmp_path):
+        run = run_guard(tmp_path, [dep_file(name="backend/admin-api/pom.xml")], title=GROUP_TITLE)
+        assert not run.armed
+        assert run.code() == "GROUP_FILES_OUTSIDE_DIRECTORY"
+
+    def test_group_non_manifest_file_does_not_arm(self, tmp_path):
+        run = run_guard(tmp_path, [dep_file(name="frontend/admin-web/src/app.ts")], title=GROUP_TITLE)
+        assert not run.armed
+        assert run.code() == "GROUP_UNSAFE_FILE"
+
+    def test_unreadable_config_does_not_arm(self, tmp_path):
+        ws = _group_ws(tmp_path)
+        (ws / ".github" / "dependabot.yml").write_text("updates: [not: valid", encoding="utf-8")
+        run = run_guard(tmp_path / "run", [dep_file(name="frontend/admin-web/package.json")],
+                        title=GROUP_TITLE, env_extra={"GITHUB_WORKSPACE": str(ws)})
+        assert not run.armed
+        assert run.code() == "DEPENDABOT_CONFIG_UNREADABLE"
+
+    def test_mutation_relaxing_update_types_check_turns_it_red(self, tmp_path):
+        ws = _group_ws(tmp_path, update_types=("minor", "major"))
+        helper = ws / ".github" / "scripts" / "dependabot_group_safe.py"
+        src = helper.read_text(encoding="utf-8")
+        mutated = src.replace(
+            'if not isinstance(types, list) or not types or not set(types) <= {"minor", "patch"}:',
+            "if False:",
+        )
+        assert mutated != src, "变异锚点漂移：helper 里找不到 update-types 校验行"
+        helper.write_text(mutated, encoding="utf-8")
+        run = run_guard(tmp_path / "run", [dep_file(name="frontend/admin-web/package.json")],
+                        title=GROUP_TITLE, env_extra={"GITHUB_WORKSPACE": str(ws)})
+        assert run.armed, "拆掉 update-types 校验后仍不 arm ⇒ 拒绝判据没有判别力"
