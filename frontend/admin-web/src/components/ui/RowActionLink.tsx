@@ -33,7 +33,7 @@
  * | `emphasis` | `true` | 行**标识列**（员工「姓名」那一格）改前是 `font-medium` |
  * | `tone` | `primary`(默认) / `danger` | 加工项面板的行内「删除」是红字（迁移时改前 `text-red-500 hover:text-red-600`）；销售订单行内「作废订单」（issue #10565 F14）。🔴 issue #10565 F9 收尾：danger 现为 `text-red-600 hover:text-red-700` —— red-500 白底 3.76:1 不达 AA，red-600 白底 4.83:1 / 亚麻底 4.52:1 |
  * | `disabledStyle` | `faint`(默认) / `keep` | 员工「姓名」在无写权限时改前**保持字色**、只是不响应（`disabled:cursor-default`）；`faint` = 淡色 + 禁止光标 |
- * | `hitArea` | `compact`(默认) / `comfortable` | 销售订单行内动作（issue #10565 F14）：文字链没有 padding，点击区只有字高 ⇒ `comfortable` = `min-h-10`（40px 高）+ 左右各 6px 热区（`-mx-1.5` 抵回布局宽度，视觉间距不变）；默认档保持其它列表页观感不变 |
+ * | `hitArea` | `compact`(默认) / `comfortable` | 销售订单行内动作（issue #10565 F14）：文字链没有 padding，点击区只有字高 ⇒ `comfortable` = `min-h-10`（40px 高）+ 左右各 2px 热区（`-mx-0.5` 抵回布局宽度，视觉间距不变；与订单列表 #10589 收窄后的 `gap-1` 恰好贴合不重叠）；默认档保持其它列表页观感不变 |
  *
  * 🔴 **不许在调用点写 `className` 覆盖**（本组件故意**不暴露** `className`）：绕过变体就等于没收口，
  * 第二份会漂的口径又回来了。
@@ -85,7 +85,8 @@ export default function RowActionLink({
   /**
    * 命中区（issue #10565 F14）：
    * - `compact`（默认）= 只是文字大小（与改前一致）；
-   * - `comfortable` = `min-h-10`（40px 高）+ 左右各 6px 热区（`-mx-1.5` 抵回布局宽度）。
+   * - `comfortable` = `min-h-10`（40px 高）+ 左右各 2px 热区（`-mx-0.5` 抵回布局宽度；
+   *   与订单列表操作列 `gap-1`（4px）恰好贴合、相邻动作可点区不重叠）。
    */
   hitArea?: RowActionLinkHitArea
   /** 禁用时的原因（原生 `title`，悬停可见）—— 平铺后与旧的 ⋯ 菜单项同一口径 */
@@ -100,9 +101,11 @@ export default function RowActionLink({
     primary: 'text-primary-600 hover:text-primary-700',
     danger: 'text-red-600 hover:text-red-700',
   } as const
+  // issue #10565 F14 × main #10589：订单列表操作列 gap 收紧到 `gap-1`（4px）⇒ 左右热区必须 ≤2px，
+  // 否则相邻动作的可点区重叠（`orders-list-defect-guards` 有 overlap 判据钉住这对常量）。
   const hitAreas: Record<RowActionLinkHitArea, string> = {
     compact: '',
-    comfortable: 'inline-flex min-h-10 items-center px-1.5 -mx-1.5',
+    comfortable: 'inline-flex min-h-10 items-center px-0.5 -mx-0.5',
   }
   // ⚠️ 下面这一串是本组件的**视觉规格**，也是类级扫描判据比对的那一串（见头注释）
   const enabled = `${tones[tone]} hover:underline transition-colors ${sizes[size]}`.trim()

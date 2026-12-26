@@ -142,7 +142,8 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
   //
   // 行内文字链改前没有 padding：点击目标只有文字大小（约 20px 高）。`hitArea="comfortable"`
   // 是**opt-in** 的（默认 `compact` 保持其它列表页观感不变）：
-  //   `min-h-10`（40px 高）+ 左右各 6px 热区 + `-mx-1.5` 把布局宽度抵回（视觉间距不变）。
+  //   `min-h-10`（40px 高）+ 左右各 2px 热区 + `-mx-0.5` 把布局宽度抵回（视觉间距不变）。
+  //   issue #10589 把订单列表操作列 gap 收紧到 `gap-1`（4px）⇒ 左右各 2px 恰好贴合、不与相邻动作重叠。
   it('`hitArea="comfortable"` ⇒ ≥40px 高命中区 + 左右热区（负 margin 抵回，视觉间距不变）', () => {
     render(
       <RowActionLink size="sm" hitArea="comfortable" onClick={() => {}}>
@@ -151,8 +152,8 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
     )
     const el = screen.getByRole('button', { name: '作废订单' })
     expect(el.className).toContain('min-h-10')
-    expect(el.className).toContain('px-1.5')
-    expect(el.className).toContain('-mx-1.5')
+    expect(el.className).toContain('px-0.5')
+    expect(el.className).toContain('-mx-0.5')
     // 反向自证：默认档**不得**带命中区扩展（否则其它列表页行高被顺带改了）
     render(
       <RowActionLink size="sm" onClick={() => {}}>
@@ -161,7 +162,7 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
     )
     const defaultEl = screen.getByRole('button', { name: '查看详情' })
     expect(defaultEl.className).not.toContain('min-h-10')
-    expect(defaultEl.className).not.toContain('-mx-1.5')
+    expect(defaultEl.className).not.toContain('-mx-0.5')
   })
 
   it('`hitArea="comfortable"` 禁用态也保留命中区（禁用不是缩小可点面的理由）', () => {

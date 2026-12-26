@@ -182,10 +182,33 @@ const ROW_ACTION_ANCHORS: { file: string; needle: string; why: string }[] = [
   { file: TABLE, needle: 'hitArea="comfortable"', why: '行内动作未接 ≥40px 命中区变体' },
   { file: TABLE, needle: 'data-testid="order-actions-separator"', why: '动作间缺装饰分隔符' },
   { file: TABLE, needle: 'className="px-2 min-h-10"', why: '主行动命中区不足 40px' },
-  { file: ROW_ACTION, needle: "comfortable: 'inline-flex min-h-10 items-center px-1.5 -mx-1.5'", why: 'RowActionLink 缺 ≥40px 命中区 + 左右热区' },
+  { file: ROW_ACTION, needle: "comfortable: 'inline-flex min-h-10 items-center px-0.5 -mx-0.5'", why: 'RowActionLink 缺 ≥40px 命中区 + 左右热区（且热区须 ≤ #10589 gap-1 的一半）' },
   { file: ROW_ACTION, needle: 'hitArea?:', why: 'RowActionLink 未暴露 hitArea 变体 prop' },
   { file: ROW_ACTION, needle: "danger: 'text-red-600 hover:text-red-700'", why: 'danger tone 未达 AA（应为 red-600/700）' },
 ]
+
+/**
+ * issue #10589 × #10565：操作列 gap 由 `gap-3`（12px）收紧到 `gap-1`（4px）后，
+ * RowActionLink comfortable 的左右热区（`px-*`）必须 ≤ gap/2，否则相邻动作的可点区重叠
+ * （后一个按钮盖住前一个，点「备注」可能落到「作废订单」）。纯函数，便于注入自证。
+ */
+export function hitAreaFitsGap(tableSource: string, rowActionSource: string): { gapPx: number; sidePx: number; fits: boolean } | null {
+  const containerLine = tableSource
+    .split('\n')
+    .find((l) => l.includes('data-testid={`order-actions-${order.id}`}'))
+  if (!containerLine) return null
+  const gap = /gap-(\d+(?:\.\d+)?)/.exec(containerLine)?.[1]
+  const hitLine = rowActionSource
+    .split('\n')
+    .find((l) => /comfortable:\s*'inline-flex min-h-10/.test(l))
+  if (!gap || !hitLine) return null
+  const side = /['\s]px-(\d+(?:\.\d+)?)/.exec(hitLine)?.[1]
+  if (!side) return null
+  // Tailwind 间距刻度：1 = 0.25rem = 4px
+  const gapPx = Number(gap) * 4
+  const sidePx = Number(side) * 4
+  return { gapPx, sidePx, fits: sidePx * 2 <= gapPx }
+}
 
 describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区', () => {
   it('现取零问题', () => {
@@ -193,6 +216,20 @@ describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区',
       (a) => `${a.file}：${a.why}（找不到 ${a.needle}）`,
     )
     expect(problems).toEqual([])
+  })
+
+  it('命中区不与操作列 gap-1 重叠（#10589 × #10565）：左右热区 ≤ gap/2', () => {
+    const current = hitAreaFitsGap(read(TABLE), read(ROW_ACTION))
+    expect(current, '找不到操作列 gap / RowActionLink comfortable 热区').not.toBeNull()
+    expect(
+      current!.fits,
+      `左右热区 ${current!.sidePx}px×2 超过操作列 gap ${current!.gapPx}px ⇒ 相邻动作可点区重叠`,
+    ).toBe(true)
+    // 判别力自证：把热区注回放大前的 6px（旧值）⇒ 同一算式判红
+    const rowAction = read(ROW_ACTION)
+    const mutated = rowAction.replace('px-0.5 -mx-0.5', 'px-1.5 -mx-1.5')
+    expect(mutated).not.toBe(rowAction)
+    expect(hitAreaFitsGap(read(TABLE), mutated)!.fits).toBe(false)
   })
 
   it('判别力自证：作废 tone 改回 primary / 命中区降到 h-8 ⇒ 各自判红', () => {
@@ -211,7 +248,7 @@ describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区',
     expect(mutatedPrimitive).not.toBe(rowAction)
     expect(
       ROW_ACTION_ANCHORS.filter((a) => a.file === ROW_ACTION && !mutatedPrimitive.includes(a.needle)).map((a) => a.why),
-    ).toContain('RowActionLink 缺 ≥40px 命中区 + 左右热区')
+    ).toContain('RowActionLink 缺 ≥40px 命中区 + 左右热区（且热区须 ≤ #10589 gap-1 的一半）')
 
     // issue #10565 F9 收尾：danger 改回低对比 red-500 ⇒ F14 锚点 + F9 扫描都判红
     const mutatedDanger = rowAction.replace(
