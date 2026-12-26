@@ -122,7 +122,14 @@ export default function RowActionLink({
         e.stopPropagation()
         onClick()
       }}
-      className={[disabled ? disabledClass : enabled, emphasis ? 'font-medium' : '', hitAreas[hitArea]]
+      className={[
+        disabled ? disabledClass : enabled,
+        emphasis ? 'font-medium' : '',
+        hitAreas[hitArea],
+        // issue #10565 F14 CI 修复：`inline-flex` 的行内动作在 flex 行里会被压到 min-content（标签竖排）⇒
+        // 与 Badge / StatusBadge 同一先例，**基类**强制不换行（`ui-primitive-nowrap-guard.test.ts` 判红过本文件）。
+        'whitespace-nowrap',
+      ]
         .filter(Boolean)
         .join(' ')}
     >

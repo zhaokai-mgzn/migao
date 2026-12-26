@@ -1,4 +1,4 @@
-// case_ids: UI-112, UI-142
+// case_ids: UI-112, UI-142, UI-056
 /**
  * `RowActionLink` —— 「单据列表**行内动作**的唯一形态」的单元判据（2026-10-17 用户裁定）。
  *
@@ -175,5 +175,34 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
     expect(el.className).toContain('min-h-10')
     // 禁用态仍是淡色（既有语义不动）
     expect(el.className).toContain('text-neutral-400')
+  })
+
+  // issue #10565 F14 CI 失败回归：新增 `inline-flex` 命中区变体时漏了基类 `whitespace-nowrap`
+  // ⇒ `ui-primitive-nowrap-guard.test.ts`（UI-056）判红（flex 行里被压到 min-content、标签竖排）。
+  it('基类强制 `whitespace-nowrap`：默认 / comfortable / 禁用态都不被压成竖排（UI-056）', () => {
+    render(
+      <RowActionLink size="sm" onClick={() => {}}>
+        查看详情
+      </RowActionLink>,
+    )
+    expect(screen.getByRole('button', { name: '查看详情' }).className).toContain('whitespace-nowrap')
+
+    render(
+      <RowActionLink size="sm" hitArea="comfortable" tone="danger" onClick={() => {}}>
+        作废订单
+      </RowActionLink>,
+    )
+    const comfortable = screen.getByRole('button', { name: '作废订单' })
+    expect(comfortable.className).toContain('whitespace-nowrap')
+    // F14 语义不变：命中区 + danger 仍同时在场
+    expect(comfortable.className).toContain('min-h-10')
+    expect(comfortable.className).toContain('text-red-600')
+
+    render(
+      <RowActionLink size="sm" disabled onClick={() => {}}>
+        删除
+      </RowActionLink>,
+    )
+    expect(screen.getByRole('button', { name: '删除' }).className).toContain('whitespace-nowrap')
   })
 })
