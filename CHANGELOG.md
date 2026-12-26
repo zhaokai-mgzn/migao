@@ -1,15 +1,5 @@
 # 变更日志
 
-### 经营看板：含加工占比带分母、数据新鲜度可见、状态叫法统一、信息文字对比度达标（2026-12-26，issue #10566）
-
-- 「今日经营」速览句的含加工占比改为显式带分母（如「待发货 42 单中 40 单含加工（95%）」），不再把待发货积压比例拼成无分母的「含加工订单占 95%」；含加工数 / 待发货数读到 null 或非有限值时不输出该片段。
-- 数据更新时间从 PageHeader 视觉隐藏的副标题挪到「刷新」按钮旁**可见**展示（同页仍只一处、完整格式）；未加载显示「加载中…」，本次全挂显示「—（本次未能取到数据）」，不把尝试时刻印成新鲜度。
-- 待处理卡标题「待支付订单」统一为「待付款订单」（与 `OrderStatusLabels` / 状态标签 / 列表 tab 同词）；计数与下钻 URL 不变。
-- 「含加工待发货」卡副标题由悬空的「其中」改为自解释的「待发货 8 单中 3 单含加工」（计数读不到时退回「待发货中含加工」）；计数与下钻 URL 不变。
-- 看板页面与 dashboard 组件的浅色底信息性文字由 `neutral-400/500`、`red-500`、`amber-600` 改为 `neutral-600`、`red-600`、`amber-700`；装饰性图标保留低对比度色阶，不改 token 基线值。
-- 判据：`frontend/admin-web/tests/unit/components/TodayOverviewBar.test.tsx`、`frontend/admin-web/tests/unit/components/DailyBusinessCard.test.tsx`、`frontend/admin-web/tests/unit/pages/dashboard.test.tsx`；类级元守卫 `frontend/admin-web/tests/unit/dashboard-contrast-guard.test.tsx`、`frontend/admin-web/tests/unit/dashboard-copy-guards.test.ts`。
-- 未覆盖：真实浏览器多模态验收（测试环境部署后补，见 PR body）。
-
 ### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）
 
 - 打印设置 → 打印字段的标签由「加工单 / 面料单」拆为「加工单」「面料单」两个独立标签：各自勾选、各自保存、互不影响。
