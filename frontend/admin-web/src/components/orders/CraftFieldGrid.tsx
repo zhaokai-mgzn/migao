@@ -36,7 +36,7 @@ export default function CraftFieldGrid({ rows, testId }: CraftFieldGridProps) {
               FULL_WIDTH_SPEC_LABELS.has(row.label) && 'col-span-full',
             )}
           >
-            <dt className="shrink-0 text-neutral-400">{row.label}</dt>
+            <dt className="shrink-0 text-neutral-600">{row.label}</dt>
             <dd className="min-w-0 break-words text-neutral-700">{row.value}</dd>
           </div>
         ))}
