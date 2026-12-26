@@ -194,7 +194,7 @@ describe('下单页算料试算接线（#4434）', () => {
     mockGetCraftCalcConfig.mockResolvedValue(CALC_CONFIG_OK)
   })
 
-  it('判据 1（红证）：宽高齐全 ⇒ 试算并预填数量 + 展示后端公式串（修复前数量恒为手填 1）', async () => {
+  it('判据 1（红证）：宽高齐全 ⇒ 试算并预填数量（推导公式文案已随 #10600 移除；修复前数量恒为手填 1）', async () => {
     render(<NewOrderPage />)
     await pickProduct()
 
@@ -213,8 +213,9 @@ describe('下单页算料试算接线（#4434）', () => {
     })
 
     await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
-    // 公式串**原样渲染后端产出**（前端不得自拼）
-    expect(screen.getByText(/0\.25×52\+0\.3 = 13\.3米/)).toBeInTheDocument()
+    // 2026-12-26（issue #10600）：用料推导文案整块移除 ⇒ 公式串不再上屏（数量回写链路不变）
+    expect(screen.queryByText(/0\.25×52\+0\.3 = 13\.3米/)).toBeNull()
+    expect(screen.queryByTestId('meters-formula-text')).toBeNull()
   })
 
   it('判据 2：改宽 ⇒ 重新试算并更新数量（防抖后）', async () => {
@@ -237,7 +238,8 @@ describe('下单页算料试算接线（#4434）', () => {
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '5' } })
 
     await waitFor(() => expect(qtyInput()).toHaveValue('9.8'))
-    expect(screen.getByText(/= 9\.8米/)).toBeInTheDocument()
+    // 2026-12-26（issue #10600）：推导公式文案已移除
+    expect(screen.queryByText(/= 9\.8米/)).toBeNull()
   })
 
   it('判据 3（红证）：手改数量 ⇒ 标记「人工指定」，且**不被试算静默改回**', async () => {

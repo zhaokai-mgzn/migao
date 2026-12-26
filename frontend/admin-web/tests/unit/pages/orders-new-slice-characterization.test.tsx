@@ -451,12 +451,12 @@ describe('下单页切片 · 行为冻结（characterization，issue #8725 第�
       await mounted()
       await pickProductAndSize('6.6', '2.6')
 
-      // ① 用料与规格 = 算料联动的主读数面（用料方案 / 公式 / 档位 / 推导明细）
+      // ① 用料与规格 = 算料联动的主读数面（用料米数 / 单价 / 工艺参数 / 系统识别）
       // ⚠️ 手风琴：展开一步会收起同级其它 ⇒ 这一处的读数必须**当场**冻结，
       //    否则下一步一展开它就退出 DOM，那些读数等于没被覆盖（空判据）。
       openStep('用料与规格')
-      await screen.findByTestId('craft-plan')          // 自证：展开真的生效了（不是空场景）
-      await screen.findByTestId('derivation-panel')
+      await screen.findByTestId('spec-input-row')      // 自证：展开真的生效了（不是空场景）
+      // 2026-12-26（issue #10600）：用料推导细节（derivation-panel / craft-plan / 公式 / 候选）已整块移除
       await waitFeeSettled()
       await waitQuiescent(container)
       freeze('02-craft-spec', container)
@@ -521,7 +521,7 @@ describe('下单页切片 · 行为冻结（characterization，issue #8725 第�
         // `fee-summary-empty[0]`（`fee-summary-total[0]` 只在选了商品后出现）。
         const REQUIRED_ANCHORS: Record<string, string[]> = {
           '01-empty': ['fee-summary-empty[0]', 'fee-detail-toggle[0]', 'order-logistics-type[0]'],
-          '02-craft-spec': ['craft-plan[0]', 'craft-plan-meters[0]', 'meters-formula-text[0]'],
+          '02-craft-spec': ['spec-input-row[0]', 'craft-plan-edit[0]', 'auto-detected-features[0]'],
           '03-processing-fee': ['fee-detail-panel[0]', 'fee-combination-name[0]', 'fee-unit-price[0]'],
           '04-fabric': ['fee-summary-total[0]', 'group-input-row[0]', 'fee-detail-toggle[0]'],
         }

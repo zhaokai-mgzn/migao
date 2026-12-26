@@ -15,29 +15,6 @@ import { OPEN_COUNT_OPTIONS } from '@/lib/order-craft-fields'
 import { type OrderProductSku } from '@/lib/order-create/types'
 
 /** 开数 → 中文标签（复用 lib 的单一映射，不另写一份） */
-/**
- * 用料方案「逐项白话」的 label → **既有 testid**（2026-09-29 第二次裁定把六个 span 收成一张列表
- * ⇒ testid 由这张表给，判据仍按 testid 定位、不按文案 —— 文案会变，判据不该跟着碎）。
- */
-export const CRAFT_PLAN_ITEM_TESTIDS: Record<string, string> = {
-  工艺: 'craft-plan-craft',
-  门幅: 'craft-plan-door-width',
-  分幅: 'craft-plan-panels',
-  拼接: 'craft-plan-splice',
-  接高: 'craft-plan-join-height',
-  接宽: 'craft-plan-join-width',
-}
-
-/** 逐项明细里**哪一项可能被人工改过**（label → `planSources` 的键）—— 用来标「（人工）」 */
-export const CRAFT_PLAN_MANUAL_SOURCE_BY_LABEL: Record<
-  string,
-  'cuttingMode' | 'spliceTimes' | 'joinHeightM' | 'joinWidthM'
-> = {
-  拼接: 'spliceTimes',
-  接高: 'joinHeightM',
-  接宽: 'joinWidthM',
-}
-
 export const OPEN_COUNT_LABEL: Record<number, string> = Object.fromEntries(
   OPEN_COUNT_OPTIONS.map((o) => [o.value, o.label])
 )

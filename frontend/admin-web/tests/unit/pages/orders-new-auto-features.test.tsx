@@ -477,8 +477,8 @@ describe('#4877 门幅规则接线（裁定 C：规则驱动默认选中 + 非�
     // 钉住「**手选的是哪一支**」：下拉的选中项（正面 + 反面 + 来源=你手动选的规格）
     expect(selectedSkuText()).toContain('3.2米')
     expect(selectedSkuText()).not.toContain('2.8米')
-    // 手选过的证据面：推导细节里那条**只在手选时出现**的提示（常态一个字都不多）
-    expect(screen.getByTestId('door-width-manual-note')).toHaveTextContent('手动选的')
+    // 2026-12-26（issue #10600）：推导细节整块移除 ⇒ 手选说明不再渲染；下拉仍保持手选值
+    expect(screen.queryByTestId('door-width-manual-note')).toBeNull()
   })
 
   it('所选门幅**单幅做不出**（成品高 2.75 对 2.8 门幅）⇒ 显式「需接高」强告警（缺口 0.25 米）', async () => {
@@ -622,8 +622,8 @@ describe('#4899 反选门幅：**自动选中会被规则重算**、手选不被
     // 钉住「**手选的是哪一支**」：下拉的选中项（正面 + 反面 + 来源=你手动选的规格）
     expect(selectedSkuText()).toContain('3.2米')
     expect(selectedSkuText()).not.toContain('2.8米')
-    // 手选过的证据面：推导细节里那条**只在手选时出现**的提示（常态一个字都不多）
-    expect(screen.getByTestId('door-width-manual-note')).toHaveTextContent('手动选的')
+    // 2026-12-26（issue #10600）：推导细节整块移除 ⇒ 手选说明不再渲染；下拉仍保持手选值
+    expect(screen.queryByTestId('door-width-manual-note')).toBeNull()
 
     fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.5' } }) // 规则解仍是 2.8
     await waitFor(() => expect(screen.getByTestId('door-width-suboptimal')).toBeInTheDocument())

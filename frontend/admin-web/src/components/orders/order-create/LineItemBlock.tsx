@@ -23,22 +23,14 @@ import {
   METERS_SOURCE_MANUAL as LINE_METERS_SOURCE_MANUAL,
   craftCalcParamsOf,
   craftCalcSignature,
-  craftPlanCandidateLabel,
-  craftPlanHasSplice,
-  craftPlanItemSourcesOf,
-  craftPlanReasonText,
-  craftPlanSpliceText,
   derivedJoinHeightOptionOf,
   derivedSpecialOptionsOf,
   derivedSpliceOptionOf,
-  effectiveCraftCalcFormula,
   effectiveSpecialOptionsOf,
   isAutoCalcUnavailable,
 } from '@/lib/craft-calc-request'
-import { metersFormulaLegend } from '@/lib/meters-formula-legend'
-import { craftPlanConclusionOf } from '@/lib/craft-plan-conclusion'
 import { extraMaterialEntries } from '@/lib/extra-material'
-import { STYLE_MIXED, curtainTypeOfBody, type CraftSpecInput } from '@/lib/order-craft-fields'
+import { curtainTypeOfBody, type CraftSpecInput } from '@/lib/order-craft-fields'
 import { craftSpecRows } from '@/lib/craft-display'
 import { AUTO_FEATURE_NAMES, CUTTING_MODE_FIXED_HEIGHT, CUTTING_MODE_FIXED_WIDTH, parseDoorWidth } from '@/lib/craft-auto-features'
 import { type CraftCalcConfig, type ProcessingItem } from '@/types'
@@ -49,8 +41,6 @@ import {
   type ProcessingFeeManualRow,
 } from '@/lib/order-create/types'
 import {
-  CRAFT_PLAN_ITEM_TESTIDS,
-  CRAFT_PLAN_MANUAL_SOURCE_BY_LABEL,
   FEE_SOURCE_LABELS,
   OPEN_COUNT_LABEL,
   PRICING_ENTRY,
@@ -154,8 +144,6 @@ export interface LineItemBlockProps {
   onChangeInstallRoom: (room: string) => void
   /** **门幅 / 规格**节点（2026-09-30 第四批）：与用料米数 / 单价同一行（组级算、行内渲染） */
   specPicker?: React.ReactNode
-  /** 门幅的**来源说明 + 推导细节**（同上）：整行平铺在规格行下方 */
-  specExtras?: React.ReactNode
 }
 
 /** 部位备注的输入上限（issue #5685）—— 服务端不截断 ⇒ 由录入控件 `maxLength` 挡住 */
@@ -186,7 +174,6 @@ export function LineItemBlock({
   onChangeRemark,
   onChangeInstallRoom,
   specPicker,
-  specExtras,
 }: LineItemBlockProps) {
   /**
    * 当前展开的**向导步骤**（issue #4511 手风琴）：1 用料与规格 / 2 加工项（2026-09-29 两步化
@@ -371,24 +358,6 @@ export function LineItemBlock({
     pi.categoryName || processingCategoryGroups.find((g) => g.items.includes(pi))?.name || ''
   /** 该行**工艺**（#4566 派生值）—— ③ 已选摘要与 ② 工艺规格摘要**共用**同一个取值点 */
   const lineCraft = craftFromItems(line)
-  /**
-   * **用料公式的参数说明**（2026-09-29 用户裁定）—— 只解释公式串里的数是**哪个参数**、
-   * 要改去哪改；数值全部取自同一次算料响应 / 算料配置（见 lib 头注释：**不解析公式串**、
-   * 取不到就整条不出现）。
-   */
-  const metersLegend = metersFormulaLegend({
-    formula: effectiveCraftCalcFormula(
-      { formula: line.craft.formula, craft: lineCraft },
-      calcConfig
-    ),
-    width: line.width,
-    openCount: line.craft.openCount,
-    pleatCount: line.calc?.pleat_count ?? null,
-    perFold: line.calc?.per_fold ?? null,
-    fullness: line.calc?.fullness ?? null,
-    config: calcConfig,
-  })
-
   /** 布料组整组无加工（issue #4493）⇒ 自动识别块也不渲染 */
   const isFabricLine = line.saleForm === SALE_FORM_FABRIC
 
@@ -399,17 +368,15 @@ export function LineItemBlock({
    * ⚠️ `plan` **不含工艺**（工艺没有几何依据，见 `lib/craft-calc-request.ts::DEFAULT_CRAFT_NAME`）。
    */
   const plan = line.calc?.plan ?? null
-  /** 算料回来了但响应里**没有** `plan` ⇒ 后端未接线（显式降级，不崩、不猜） */
-  const planUnavailable = line.calc !== null && plan === null
   /**
-   * 「推导出的特殊选项」（拼N次 / 接高；issue #5211）的**单点取值** —— 面板显示与落库
+   * 「推导出的特殊选项」（拼N次 / 接高；issue #5211）的**单点取值** —— 系统识别与落库
    * `specialOptions` 用**同一对函数**（`derivedSpecialOptionsOf` / `effectiveSpecialOptionsOf`）：
    * `derivedOptions` = 系统推导出的项；`effectiveOptions` = 实际生效的（= 落库值）。
    *
-   * ⚠️ 面板那一行必须读 `effectiveOptions`（**不是** `plan.splice_option`）—— 读 plan 就会在
+   * ⚠️ 系统识别那一行必须读 `effectiveOptions`（**不是** `plan.splice_option`）—— 读 plan 就会在
    * 「人工加 / 不采纳 / 手工勾过」三种情形下与订单内容不一致（#5211 要收口的正是这个）。
    * ⚠️ **②特殊选项那一排 chips 的勾选态也读它**（issue #7849；用户逐字「推导出拼一次，但是在特殊选项
-   * 中没有选中」）—— 选择器读人工勾选态 = 同屏两个真值：面板说「已并入特殊选项」，选择器却显示没选。
+   * 中没有选中」）—— 选择器读人工勾选态 = 同屏两个真值：系统识别说「已并入特殊选项」，选择器却显示没选。
    */
   const derivedOptions = derivedSpecialOptionsOf(derivedOptionInputOf(line))
   const effectiveOptions = effectiveSpecialOptionsOf(derivedOptionInputOf(line))
@@ -444,7 +411,7 @@ export function LineItemBlock({
    * 前端**不得**自写一份「拼次是否合法 / 加工类型配不配」的判断（那是第二份引擎判定 —— 判据 4）。
    */
   const engineRejected = line.calcError !== null
-  /** 一个推导项在本行的**状态**（面板与落库共用同一判定 ⇒ 不可能各说各话） */
+  /** 一个推导项在本行的**状态**（系统识别与落库共用同一判定 ⇒ 不可能各说各话） */
   const derivedOptionState = (
     name: string
   ): 'manual' | 'merged' | 'rejected' | 'engine-rejected' => {
@@ -458,13 +425,7 @@ export function LineItemBlock({
     // 与错误态**同源**（同一份 `line.calcError`），不是前端自己判出来的「拼次不合法」（判据 3/4）。
     return state === 'merged' && engineRejected ? 'engine-rejected' : state
   }
-  /**
-   * **项级来源**（issue #5287 ①b · 用户裁定**甲**）—— 加工类型 / 拼次 / 接高 / 接宽**各带自己的来源**。
-   * 判据与**请求面同源**（键有没有真发给引擎，见 `lib/craft-calc-request.ts::craftPlanItemSourcesOf`）；
-   * 块级 `craft-plan-source` 退为**汇总**，不承担项级归属。
-   */
-  const planSources = craftPlanItemSourcesOf(craftCalcParamsOf(calcInputOf(line, calcConfig)))
-  /** 面板「拼接」那一行显示的拼次名（生效值；没有 ⇒ 回落 `craftPlanSpliceText` 的不拼接 / N≥4 文案） */
+  /** 推导出的拼次名（生效值；没有 ⇒ 回落 `craftPlanSpliceText` 的不拼接 / N≥4 文案） */
   const spliceOption = derivedSpliceOptionOf({
     plan,
     spliceTimesOverride: line.planOverrides?.spliceTimes,
@@ -476,36 +437,6 @@ export function LineItemBlock({
   })
   const canRejectJoinHeight = joinHeightOption !== null && derivedOptionState(joinHeightOption) === 'merged'
   const canRejectSplice = spliceOption !== null && derivedOptionState(spliceOption) === 'merged'
-  /**
-   * **用料方案的结论表达**（2026-09-29 用户第二次裁定）—— 只做措辞：数全部取自引擎推导方案
-   * （`plan`），拼接那一档复用既有 `craftPlanSpliceText`（同一档不许两份文案）。
-   * ⚠️ 拼接取**生效值**（人工加优先，同旧形态）：`spliceOption` 已经把 `planOverrides` 算进去。
-   * ⚠️ 位置**必须在 `planSources` / `spliceOption` 之后**（它们都是 `const`，提前引用会 TDZ 崩渲染）。
-   */
-  const craftPlanConclusion = craftPlanConclusionOf({
-    panels: plan?.panels ?? null,
-    spliceTimes: line.planOverrides?.spliceTimes ?? plan?.splice_times ?? null,
-    spliceText: spliceOption ?? (plan ? craftPlanSpliceText(plan) : null),
-    joinHeightM: plan?.join_height_m ?? null,
-    joinWidthM: plan?.join_width_m ?? null,
-    joinBandStrips: plan?.join_band_strips ?? null,
-    joinBandPieces: plan?.join_band_pieces ?? null,
-    joinBandExtraM: plan?.join_band_extra_m ?? null,
-    doorWidth: plan?.door_width ?? null,
-    craft: lineCraft ?? null,
-    craftIsDefault: !lineCraft,
-  })
-  /**
-   * 逐项明细 + **项级「人工」标注**（issue #5287 ①b 的甲口径，2026-09-29 第二次裁定收窄）：
-   * 「系统推导」是常态 ⇒ **不再逐项写**（用户实测读着吵）；**人工改过的那一项**必须还看得见
-   * （否则「谁定的」这条信息就没了 —— 判据要的是可归属，不是常显）。
-   */
-  const craftPlanItems = craftPlanConclusion.items.map((item) => {
-    const key = CRAFT_PLAN_MANUAL_SOURCE_BY_LABEL[item.label]
-    return key && planSources[key] === 'manual'
-      ? { ...item, value: `${item.value}（人工）` }
-      : item
-  })
   /**
    * 「改」入口的展开态（issue #5202）：`null` = **跟随默认** —— 推导没就绪（`plan === null`）时
    * **默认展开**（人工兜底是唯一出路，收起会让商家无从下手），推导就绪后默认收起（三项输入收敛）。
@@ -585,11 +516,10 @@ export function LineItemBlock({
    * 告知元素内必须**同时**含三个量：① 当前生效值（手填，见句首）② 系统的推导值 ③ 两者的差
    * （相等 ⇒ 显式写「相同」）；推导值未返回 ⇒ 显式写**不可比**，**不得静默缺项**。
    *
-   * **真值源纪律**：推导值一律取 `plan.meters` —— 与面板 `craft-plan-meters`（`用料 {plan.meters} 米`）
-   * **同源**，商家在告知里看到的数与他上方面板看到的是**同一个**。
-   * ⛔ 不得改取 `line.calc.fabric_meters`：它是**算料结果**（数量预填用的那个），与面板展示的推导用料
-   * **可以不是同一个数**（页面自己的 `craft-plan-meters-mismatch` 就是为这种不等而存在的）
-   * ⇒ 拿它当推导值，差会与商家眼前的推导值打架（同一屏两个「系统说的数」）。
+   * **真值源纪律**：推导值一律取 `plan.meters`（2026-12-26 issue #10600 起推导面板已移除，
+   * 但告知里的推导值口径不变 —— 仍是引擎 `plan` 的那个数，不是算料结果 `fabric_meters`）。
+   * ⛔ 不得改取 `line.calc.fabric_meters`：它是**算料结果**（数量预填用的那个），与 `plan.meters`
+   * **可以不是同一个数** ⇒ 拿它当推导值，差会与引擎推导值打架。
    *
    * **差的格式化**：`plan.meters - line.quantity` 直接相减会漏出 IEEE-754 长尾
    * （实测 `5.8 - 7.7 = -1.9000000000000004`）⇒ 一律按 **0.01 米**收口（`toFixed(2)`）后展示；
@@ -707,246 +637,6 @@ export function LineItemBlock({
   const summarySize =
     line.width && line.height ? `${line.width} × ${line.height} m` : '未填宽高'
 
-  /**
-   * **「怎么推出来的」一整趴**（2026-09-30 第五批）—— 门幅来源与推导细节 / 用料公式与参数说明 /
-   * 用料方案（结论 · 逐项 · 依据）三块，原样搬进 ① 标题右侧（`aside`），不再压在表单下方。
-   * ⚠️ 只搬**读数**：裁决入口（接高 / 拼接的采纳 / 不采纳）在 系统识别 块里、**只此一处**。
-   */
-  const derivationAside = (
-    /* **一整块推导细节**（🔴 2026-09-30 第六批；用户逐字「推导细节都收拢到一个折叠区域，打开后展示
-       全部细节，直接用一行展示这块的标题+推导细节，默认折叠，通过文案提示用户可以打开」）——
-       改前是 ① 门幅 / ② 用料公式 / ③ 用料方案 **三条各自折叠**；现在**只有这一块**是可折叠的，
-       三块原样收进它里面（编号即标题），标题行 = 引导语，**不折叠套折叠**。 */
-    <details data-testid="derivation-panel" className="w-full">
-      <summary className={`cursor-pointer ${FONT_PX_11} text-neutral-400 hover:text-neutral-600`}>
-        推导细节（默认收起，点标题展开）
-      </summary>
-      <div className="mt-1.5 space-y-1.5">
-              {/* 门幅的**来源说明 + 推导细节**（`sku-choice-reason` / `door-width-details`）——
-                  整行平铺在规格行下方：塞进第一格会把长句挤成三行、反而更高。 */}
-              {specExtras}
-              {/* **公式 + 参数说明（整行平铺）**（2026-09-29 第二次裁定）：原来挤在左列里 ⇒
-                  右半边全空（用户原话「推导说明的右侧空白也能利用起来，把文案完全平铺开」）。
-                  公式串仍是**后端产出、原样渲染**（前端不自拼）；参数说明给「哪个数是哪个参数」
-                  + 「要改去哪改」，末段是**算料配置页的深链**（`CRAFT_CALC_ENTRY`）。 */}
-              {line.metersSource !== LINE_METERS_SOURCE_MANUAL && line.calc?.formula_text && (
-                /* 🔴 2026-09-30 第六批：同上 —— 这里退回「② 的标题行 + 内容」，折叠由整块那一个管。 */
-                <div
-                  data-testid="meters-formula-block"
-                  className="rounded border border-neutral-200 bg-neutral-50/60 px-3 py-2"
-                >
-                  <p className="text-xs text-neutral-600">
-                    <span className="font-medium">② 用料公式</span>
-                  </p>
-                  <p
-                    data-testid="meters-formula-text"
-                    className="mt-1 text-xs text-neutral-500 break-words"
-                  >
-                    {line.calc.formula_text}
-                  </p>
-                  {metersLegend && (
-                    <>
-                      <p
-                        data-testid="meters-formula-legend"
-                        className="mt-1 text-xs text-neutral-500"
-                      >
-                        参数说明：
-                        {metersLegend.params.map((p) => `${p.value}=${p.name}`).join(' · ')}
-                      </p>
-                      <p
-                        data-testid="meters-formula-legend-where"
-                        className="mt-0.5 text-xs text-neutral-400"
-                      >
-                        {metersLegend.where.prefix}
-                        <Link
-                          href={metersLegend.where.linkHref}
-                          data-testid="craft-calc-entry"
-                          className="text-primary-600 underline underline-offset-2 hover:text-primary-700"
-                        >
-                          {metersLegend.where.linkLabel}
-                        </Link>
-                      </p>
-                    </>
-                  )}
-                </div>
-              )}
-              {/* ===== 推导结果（issue #5202；契约 #5200 §四）=====
-                  商家**主动填的只有三项**（颜色 + 净窗宽 + 净窗高）⇒ 加工类型 / 分幅 / 拼接 /
-                  接高 / 接宽 / 用料一律**只读展示**服务端推导（`data.plan`）；要改走下面「改工艺参数」
-                  入口（裁定 6：自动推导的工艺配置仍然能人工修改，改过留痕、不再被覆盖）。
-                  `reason` 与**候选逐条**（含不可行的）都摆出来：裁定 3 要系统逐个「再算一遍」，
-                  商家要能核对判定。 */}
-              {!isFabricLine && line.calc && (
-                <div
-                  data-testid="craft-plan"
-                  className="rounded border border-neutral-200 bg-neutral-50/60 px-3 py-2"
-                >
-                  {/* **③ 用料方案的标题行**（2026-09-30 第五批；🔴 第六批改判）：结论与逐项**都在这一块里** ——
-                      第六批起它不再自己折叠（整块推导细节一起展开，用户逐字「推导细节都收拢到一个折叠区域，
-                      打开后展示全部细节」）；2026-09-29 那条「结论常显」随之作废，那个数仍**常显在
-                      用料米数输入框**上（同一份算料结果）。旧文留档：结论常显在 summary 上
-                      点标题才展开逐项与依据 —— **不再折叠套折叠**（用户 2026-09-30 逐字
-                      「就不要折叠套折叠了，可以排版对每块推导工艺做一些说明文字，比如 1 2 3 或者
-                      直接门幅 工艺之类的标题？注意排版，不要占用太大空间，默认全部折叠，
-                      需要引导用户查看推导细节」）。 */}
-                  <p className="text-xs text-neutral-600">
-                    <span className="font-medium">③ 用料方案</span>
-                    {plan && (
-                      <>
-                        <span data-testid="craft-plan-mode" className="text-neutral-900">
-                        加工类型：{plan.cutting_mode}
-                        {/* **项级**来源（甲，issue #5287 ①b）：只在**人工改过**时标出来 ——
-                        「（系统推导）」是常态，逐项重复只是噪声（用户实测读着吵）。 */}
-                        {planSources.cuttingMode === 'manual' && (
-                        <span
-                        data-testid="craft-plan-mode-source"
-                        className="ml-1 text-amber-600"
-                        >
-                        （人工指定）
-                        </span>
-                        )}
-                        </span>
-                        <span
-                        data-testid="craft-plan-headline"
-                        className="rounded bg-primary-50 px-1.5 font-medium text-primary-700"
-                        >
-                        {craftPlanConclusion.headline}
-                        </span>
-                        <span
-                        data-testid="craft-plan-meters"
-                        className={
-                        engineRejected
-                        ? 'font-medium text-red-600'
-                        : 'font-medium text-neutral-900'
-                        }
-                        >
-                        {/* 判据 5（issue #5287 ③）：引擎拒绝时这块显示的是**上一次成功试算的旧值**
-                        （失败分支只写 `calcError`、**不更新** `calc`）⇒ 必须标「已失效」，
-                        否则商家会把一个已不成立的数当成本次用料（而金额仍按它计）。 */}
-                        {engineRejected
-                        ? `用料 ${plan.meters} 米（已失效：本次算料被引擎拒绝，该值是上一次成功试算的旧值）`
-                        : `用料 ${plan.meters} 米`}
-                        </span>
-                        
-                      </>
-                    )}
-                  </p>
-                  {plan ? (
-                    <>
-                      {/* **结论 + 逐项白话**（2026-09-29 用户第二次裁定）：旧形态把引擎的**内部读数**
-                          原样摊开（`来源汇总：人工指定 0 项 · 系统推导 4 项（逐项见括号）` / `分幅 —` /
-                          `接高 — 米`）⇒ 用户读不出「到底要不要拼接 / 接高 / 接宽 / 分幅」。
-                          数一律取自引擎 `plan`（`craftPlanConclusionOf` 只做措辞，不重算任何几何/用料）。 */}
-                      <ul
-                        data-testid="craft-plan-items"
-                        className={`mt-1 flex flex-wrap gap-x-4 gap-y-0.5 ${FONT_PX_11} text-neutral-500`}
-                      >
-                        {craftPlanItems.map((item) => (
-                          <li key={item.label}>
-                            {item.label}{' '}
-                            <span
-                              className="text-neutral-700"
-                              data-testid={CRAFT_PLAN_ITEM_TESTIDS[item.label]}
-                            >
-                              {item.value}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                      {/* 拼接那一档的**下游处置**（并入特殊选项 / 引擎拒绝 / 人工勾过）要说清 ——
-                          推导错 = 多插一道工序、多算工钱（issue #5211）。 */}
-                      {spliceOption !== null && (
-                        <p
-                          data-testid="craft-plan-splice-state"
-                          className={`mt-0.5 ${FONT_PX_11} text-neutral-500`}
-                        >
-                          {derivedOptionState(spliceOption) === 'merged'
-                            ? '拼接已并入特殊选项 ⇒ 插工序 + 计件'
-                            : derivedOptionState(spliceOption) === 'engine-rejected'
-                              ? '拼接未生效：引擎拒绝本次参数组合 ⇒ 不插工序、不计件（原因见上方红字）'
-                              : derivedOptionState(spliceOption) === 'manual'
-                                ? '拼接是你在特殊选项里手工勾的 ⇒ 人工优先'
-                                : '拼接已忽略：不插工序、不计件'}
-                        </p>
-                      )}
-                      {/* **推导依据默认收起**（2026-09-29 用户裁定：「这里的推算过程太多太细了」）——
-                          结论留在上面那行（加工类型 / 用料 / 拼接 / 接高接宽），逐条依据与每个候选
-                          **要核对时**再展开。⚠️ 收起的只是**默认展开态**：`craft-plan-reason` /
-                          `craft-plan-candidates` 照旧渲染（既有判据仍读得到），红证方向 = 整块删掉。 */}
-                        <p data-testid="craft-plan-reason" className={`mt-1 ${FONT_PX_11} text-neutral-500`}>
-                          {/* 引擎文案里的**候选键是英文枚举**（契约 #5200 §三：键名冻结）——
-                              展示层换成与下方候选清单**同一份**中文名（2026-09-30 用户逐字
-                              「这里的 `fixed_height`，用中文术语，不要用英文」）。 */}
-                          依据：{craftPlanReasonText(plan.reason)}
-                        </p>
-                        <ul data-testid="craft-plan-candidates" className="mt-1.5 space-y-0.5">
-                          {(plan.candidates ?? []).map((candidate) => (
-                            <li
-                              key={candidate.key}
-                              data-testid={`craft-plan-candidate-${candidate.key}`}
-                              className={`${FONT_PX_11} text-neutral-500`}
-                            >
-                              <span className="text-neutral-600">
-                                {craftPlanCandidateLabel(candidate.key)}
-                              </span>
-                              {candidate.feasible ? (
-                                <span className="text-neutral-700">
-                                  ：可行 · 用料 {candidate.meters ?? '—'} 米 · 拼接{' '}
-                                  {candidate.splice_times ?? 0} 次
-                                </span>
-                              ) : (
-                                <span className="text-neutral-400">
-                                  ：不可行 —— {candidate.reason}
-                                </span>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      {/* R4（裁定 1：出现拼几次就只能是单色）—— **显式冲突告知**，绝不替商家改款式 */}
-                      {craftPlanHasSplice(plan) && line.craft.style === STYLE_MIXED && (
-                        <p
-                          data-testid="craft-plan-style-conflict"
-                          className="mt-1 text-xs text-amber-700"
-                        >
-                          系统推导出「{craftPlanSpliceText(plan)}」⇒ 款式只能是单色（拼N次 ≠ 拼色）；
-                          当前款式是「{STYLE_MIXED}」—— 请自行改回「单色」（系统不会替你改款式）。
-                        </p>
-                      )}
-                      {/* R5：`splice_option=null` 且 N ≥ 4 ⇒ 明说「需人工处理」（**不发明「拼4次」**） */}
-                      {plan.splice_option === null && Number(plan.splice_times) >= 4 && (
-                        <p
-                          data-testid="craft-plan-splice-manual"
-                          className="mt-1 text-xs text-amber-700"
-                        >
-                          拼 {plan.splice_times} 次没有对应的特殊选项（只有 拼1次 / 拼2次 / 拼3次）
-                          ⇒ 需人工处理。
-                        </p>
-                      )}
-                      {/* 单点口径（契约 #5200 判据 10）：`plan.meters` 必须等于 `fabric_meters`
-                          —— 不等就摆到台面上（数量一律按算料结果，不显示成一个"看起来对"的两个数） */}
-                      {Number(plan.meters) !== Number(line.calc?.fabric_meters) && (
-                        <p
-                          data-testid="craft-plan-meters-mismatch"
-                          className="mt-1 text-xs text-amber-700"
-                        >
-                          推导用料 {plan.meters} 米 ≠ 算料结果 {line.calc?.fabric_meters} 米 ——
-                          数量按算料结果（单一来源），请核对。
-                        </p>
-                      )}
-                      {/* 候选逐条已移入上面的「推导依据」折叠项（`craft-plan-candidates` 只有一处） */}
-                    </>
-                  ) : (
-                    <p data-testid="craft-plan-unavailable" className="text-xs text-amber-700">
-                      推导方案暂不可用（系统不会自行猜一个方案）：请确认已选规格（颜色 / 门幅）
-                      并填好净尺寸；若都已就绪仍无方案，加工类型 / 拼接 / 接高接宽请人工确认。
-                    </p>
-                  )}
-                </div>
-              )}
-      </div>
-    </details>
-  )
-
   return (
     <div className="rounded-xl border border-neutral-200 bg-white">
       {/* ⚠️ **行头已移除**（issue #4521）：组头已经写了商品名 / 颜色 / 帘体 / 金额 ——
@@ -973,7 +663,6 @@ export function LineItemBlock({
                 ) : undefined
               }
               summary={`${summarySize} · ${line.quantity} 米 · ${formatAmount(Number(line.unitPrice) || 0)}/米 · ${summarySpec || '按行业默认'}`}
-              aside={derivationAside}
               {...stepProps(1)}
             >
             {/* **用料与规格（系统推导）**（2026-09-28 布局）——这里只剩**推导读数**：
@@ -1121,7 +810,7 @@ export function LineItemBlock({
                       {/* **显式告知**（issue #5202 · 根因 2）：人工指定的数**没跟随**这次改动 ——
                           不静默覆盖商家手填的数，也不让商家自己猜为什么数没变（一键恢复就在上面）。
                           ⚠️ 判据 2′（issue #5281）：句内**补上**推导值与差（`metersCompareText`）——
-                          改前商家要知道"差多少"得自己去上方面板按「用料方案（系统推导）」那行自己减。 */}
+                          2026-12-26（issue #10600）起「用料方案」面板已移除 ⇒ 告知句自身就是这三个量的唯一出处。 */}
                       {metersStale && (
                         <p data-testid="meters-manual-stale" className="mt-1 text-xs text-amber-700">
                           用料已人工指定（{line.quantity} 米；{metersCompareText}）—— 宽 / 高 / 门幅或工艺改动后系统
@@ -2101,7 +1790,7 @@ export function LineItemBlock({
                   ② 「部位备注」同批并入本步（它原本也住在 ③）；
                   ③ 原 ③ 的折叠壳与 `stepProps(3)` 一并删除 ⇒ 下单页只剩**两步**。
                   ⚠️ 勾选态传的是**生效集**（issue #7849）：系统推导并入的那几项也在这里显示为选中 ——
-                  改前传人工勾选态 ⇒ 面板说「已并入特殊选项」而这里没选，同一件事两个真值。 */}
+                  改前传人工勾选态 ⇒ 系统识别说「已并入特殊选项」而这里没选，同一件事两个真值。 */}
               <div className="mt-4 pt-4 border-t border-neutral-100">
                 <div className="text-sm font-medium text-neutral-700 mb-2">特殊选项</div>
                 {/* 🔴 issue #8007：布/纱派生键按**本行帘种**落库 ⇒ 选择器必须拿到 `curtainType` */}
