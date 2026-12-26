@@ -1,14 +1,5 @@
 # 变更日志
 
-### 销售订单列表：含加工分类独立开关、叠加筛选显式可见、行内动作与收货人信息更易读（2026-12-26，issue #10565）
-
-- 状态 tab 只保留生命周期状态（全部 / 待付款 / 待发货 / 已发货 / 已完成 / 已关闭 / 退款/售后）；「含加工订单」改为独立胶囊开关（`aria-pressed`，可按下 / 移除）。看板深链 `?category=含加工订单&status=待发货` 仍兼容：状态落到 tab、含加工落到开关，请求参数仍是 `hasProcessing=true` + `status=confirmed,producing`。
-- 叠加筛选不再隐藏：筛选区新增「当前筛选」组合条 —— 生命周期状态是可移除 chip（`移除状态筛选`）、含加工是独立 chip、条数复用列表响应 `total`（未新增后端接口）、提供「清除筛选」；收起态摘要同时点名当前状态与「含加工订单」。
-- 行内动作：「作废订单」改用 danger 红字并在其前加分隔线；主行动与其余动作之间加分隔线；行内动作（含主行动）命中区提升到 ≥40px 高（`RowActionLink` 新增 opt-in `hitArea="comfortable"` 变体，其它列表页默认观感不变）。
-- 收货人信息拆成「姓名 / 电话 / 地址」三个带标签的独立行：姓名、电话不折断 token，地址自然换行；全部信息保留（缺值用「—」），行高不再被任意断行撑高。
-- 浅色面上的信息性小字（空态 / 加载态、未打印、货号、占位符、分页计数、确认弹窗说明等）由 neutral-400/500 提到 neutral-600；装饰图标与禁用态保留原色（不改设计 token 基线值）。行内动作的 danger tone 由 `text-red-500 hover:text-red-600` 提到 `text-red-600 hover:text-red-700`（白底 4.83:1 / 亚麻底 4.52:1），订单「作废订单」与加工项「删除」/ 商品「下架·删除」等既有消费点随同一变体一起加深。
-- 判据：`frontend/admin-web/tests/unit/pages/orders-status-combination.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-list-row-actions-danger.test.tsx`、`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`（F20 组）、`frontend/admin-web/tests/unit/components/RowActionLink.test.tsx`（hitArea 变体）、`frontend/admin-web/tests/unit/orders-list-defect-guards.test.ts`（类级守卫）。用例 UI-001 / UI-073 / UI-130 / UI-142 / UI-165 / UI-175 / UI-186 / OR-001 / OR-078。
-
 ### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）
 
 - 打印设置 → 打印字段的标签由「加工单 / 面料单」拆为「加工单」「面料单」两个独立标签：各自勾选、各自保存、互不影响。
@@ -28,6 +19,12 @@
 - 联合打印面板打开时，「开始联合打印」挪到页脚「打印」的位置，同一个页脚里不再出现普通「打印」；非联合打印（未打开面板）才显示「打印」，进行中仍是「结束 / 打印这一张」。
 - 顶部联合打印面板只留标题/说明、已选读数、「全选」与「取消」，不再放主按钮。
 - 判据：`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx` 的 ⓪b / ③b / ③c / ③d；用例 OR-072。
+
+### 新增入库单等页面的 SKU 选择器按容器宽度自适应（2026-12-26，issue #10551）
+
+- 公共 `SkuPicker` 的「搜商品 / 勾 SKU」由视口断点改为容器查询：所在栏位够宽（≥560px）才并排两栏；窄栏（新增入库单右栏在 1280~1800px 视口下）改为上下堆叠，不再把商品名与库存文字挤成一字一行；1920 宽屏维持并排。
+- 堆叠时列表高度同步收紧，1440×700 默认态仍保持一屏（1280×720 存量 17px 溢出见 #10552）。
+- 判据：`frontend/admin-web/tests/unit/components/SkuPicker.test.tsx`（容器查询 class 守卫）、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（1280×720 / 1440×700 两块堆叠且每块 >300px、1920 并排每块 ≥250px）；用例 UI-161。
 
 ### 打印字段「恢复推荐」回到未配置默认（2026-12-25，issue #10536）
 
