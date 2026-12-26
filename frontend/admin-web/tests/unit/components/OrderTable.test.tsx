@@ -39,7 +39,6 @@ describe('OrderTable', () => {
     loading: false,
     onView: vi.fn(),
     onRemark: vi.fn(),
-    onClose: vi.fn(),
     onShip: vi.fn(),
   }
 
@@ -63,11 +62,18 @@ describe('OrderTable', () => {
     expect(container.querySelector('th .flex-col')).toBeNull()
   })
 
-  it('行内动作间距与商品列表一致（gap-1，不再用 gap-3），操作格更紧凑（issue #10587）', () => {
+  it('操作按钮纵向排列、备注固定在最后，关闭订单不再出现（issue #10591）', () => {
     render(<OrderTable {...defaultProps} />)
     const actions = screen.getByTestId('order-actions-order-001')
+    expect(actions.className).toContain('flex-col')
     expect(actions.className).toContain('gap-1')
     expect(actions.className).not.toContain('gap-3')
+    const labels = within(actions)
+      .getAllByRole('button')
+      .map((b) => (b.textContent || '').trim())
+    expect(labels).toEqual(['发货', '查看详情', '备注'])
+    expect(labels[labels.length - 1]).toBe('备注')
+    expect(within(actions).queryByText('关闭订单')).toBeNull()
     const cell = actions.closest('td') as HTMLElement
     expect(cell.className).toContain('pl-2 pr-2')
   })
@@ -457,7 +463,6 @@ describe('打印列（issue #7902）', () => {
     loading: false,
     onView: () => {},
     onRemark: () => {},
-    onClose: () => {},
     onShip: () => {},
   }
 
@@ -503,7 +508,7 @@ describe('打印列（issue #7902）', () => {
 describe('OrderTable 列表统一形态（issue #10561）', () => {
   it('根节点不再固定高度内部滚动：只保留横向溢出，表头不吸顶', () => {
     const { container } = render(
-      <OrderTable orders={[mockOrder]} loading={false} onView={vi.fn()} onRemark={vi.fn()} onClose={vi.fn()} />
+      <OrderTable orders={[mockOrder]} loading={false} onView={vi.fn()} onRemark={vi.fn()} />
     )
     const scroller = container.firstChild as HTMLElement
     expect(scroller).toHaveAttribute('data-testid', 'orders-table-scroll')
@@ -517,7 +522,7 @@ describe('OrderTable 列表统一形态（issue #10561）', () => {
 
   it('行点击守卫：横向滑动不跳转；点击行或「查看详情」才进入订单详情（issue #10561）', () => {
     const onView = vi.fn()
-    render(<OrderTable orders={[mockOrder]} loading={false} onView={onView} onRemark={vi.fn()} onClose={vi.fn()} />)
+    render(<OrderTable orders={[mockOrder]} loading={false} onView={onView} onRemark={vi.fn()} />)
     const row = screen.getByTestId(`order-row-${mockOrder.id}`)
     fireEvent.pointerDown(row, { clientX: 100, clientY: 100 })
     fireEvent.click(row, { clientX: 200, clientY: 100 })
@@ -546,7 +551,7 @@ describe('F-02 收货人信息列不截断（issue #10335）', () => {
         loading={false}
         onView={vi.fn()}
         onRemark={vi.fn()}
-        onClose={vi.fn()}
+       
         onShip={vi.fn()}
       />
     )
@@ -563,7 +568,7 @@ describe('F-02 备注列不截断（issue #10343）', () => {
   it('长备注完整留在格内并允许换行（无 truncate）', () => {
     const order = { ...mockOrder, remark: '#10219 小程序裁剪预填批次验收，备注很长也要完整显示不被省略号截断' }
     render(
-      <OrderTable orders={[order as unknown as Order]} loading={false} onView={vi.fn()} onRemark={vi.fn()} onClose={vi.fn()} onShip={vi.fn()} />
+      <OrderTable orders={[order as unknown as Order]} loading={false} onView={vi.fn()} onRemark={vi.fn()} onShip={vi.fn()} />
     )
     const cell = screen.getByTestId('order-remark-order-001')
     expect(cell).toHaveTextContent('#10219 小程序裁剪预填批次验收')

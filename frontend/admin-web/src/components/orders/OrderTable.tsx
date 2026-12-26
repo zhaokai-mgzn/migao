@@ -68,7 +68,6 @@ export interface OrderTableProps {
   loading: boolean
   onView: (order: OrderBrief) => void
   onRemark: (order: OrderBrief) => void
-  onClose: (order: OrderBrief) => void
   /** 订单作废（issue #10182）：管理员专用；缺省/无权限 ⇒ 不渲染入口 */
   onVoid?: (order: OrderBrief) => void
   /**
@@ -157,7 +156,6 @@ export default function OrderTable({
   loading,
   onView,
   onRemark,
-  onClose,
   onVoid,
   onShip,
   onToggleShip,
@@ -214,7 +212,8 @@ export default function OrderTable({
    * 行内操作（2026-11-07 用户裁定：**平铺**，替换 issue #8011 的「主行动 + ⋯ 菜单」）。
    *
    * 主行动按**订单状态**派生（待付款→收款 / 待发货→发货 / 已发货→确认收货 / 其它→无主行动），
-   * 其余动作（查看详情 / 备注 / 关闭订单 / 处理退款 / 去发货页）**同屏逐条展示**，不再折叠。
+   * 其余动作（查看详情 / 作废订单 / 处理退款 / 去发货页 / 备注）**同屏逐条纵向展示**，不再折叠；
+   * 备注固定最后；关闭订单按钮已移除（issue #10591，详情页仍保留）。
    *
    * 🔴 **逐条保持改前的条件与回调** —— 本次只动**形态**，不动权限判断、
    * 不动「哪些状态哪些动作可做」（红灯面：`refundable` / `alreadyRefunded` / 可选回调缺省）。
@@ -248,12 +247,6 @@ export default function OrderTable({
       { key: 'view', label: '查看详情', onClick: () => onView(order) },
     ]
     // 已作废订单仅展示：备注是写操作（后端 422），这里也不再给出可点入口。
-    if (!order.voidedAt) {
-      actions.push({ key: 'remark', label: '备注', onClick: () => onRemark(order) })
-    }
-    if (displayStatus === 'pending_payment') {
-      actions.push({ key: 'close', label: '关闭订单', onClick: () => onClose(order) })
-    }
     if (onVoid && displayStatus !== 'closed' && displayStatus !== 'refund') {
       actions.push({ key: 'void', label: '作废订单', onClick: () => onVoid(order) })
     }
@@ -264,9 +257,13 @@ export default function OrderTable({
       // 兜底路径（issue #8013 第 ⑤ 条）：既有整页发货表单仍在 —— 想看商品 / 收货人再发货时走它
       actions.push({ key: 'ship-page', label: '去发货页', onClick: () => onGoShipPage(order) })
     }
+    // issue #10591：备注固定排在操作列表最后；关闭订单按钮不再出现在列表（详情页仍可关闭）。
+    if (!order.voidedAt) {
+      actions.push({ key: 'remark', label: '备注', onClick: () => onRemark(order) })
+    }
 
     return (
-      <div className="flex items-center gap-1 whitespace-nowrap" data-testid={`order-actions-${order.id}`}>
+      <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`order-actions-${order.id}`}>
         {primary && (
           // 行内主行动走 `ghost`（§32.2 / §32.4：表格行内不用实心主色 —— 一屏至多一个 primary，
           // 那一个是页面头的「新增订单」）

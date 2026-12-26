@@ -28,11 +28,22 @@ describe('订单列表表头/操作列密度（issue #10587）', () => {
     expect(block).toMatch(/title="采购明细：名称:单价×数量\+加工费"/)
   })
 
-  it('行内动作容器使用与商品列表一致的 gap-1，不再用 gap-3', () => {
+  it('行内动作容器纵向排列（flex-col + gap-1），不再用横向 gap-3', () => {
     const start = ORDER_TABLE.indexOf('data-testid={`order-actions-${order.id}`}')
     expect(start).toBeGreaterThanOrEqual(0)
     const container = ORDER_TABLE.slice(Math.max(0, start - 200), start + 80)
-    expect(container).toContain('items-center gap-1 whitespace-nowrap')
+    expect(container).toContain('flex flex-col items-start gap-1 whitespace-nowrap')
     expect(container).not.toContain('gap-3')
+  })
+
+  it('关闭订单动作已移除；备注动作排在所有动作最后（issue #10591）', () => {
+    expect(ORDER_TABLE).not.toContain("key: 'close'")
+    expect(ORDER_TABLE).not.toContain("label: '关闭订单'")
+    const viewAt = ORDER_TABLE.indexOf("key: 'view'")
+    const shipPageAt = ORDER_TABLE.indexOf("key: 'ship-page'")
+    const remarkAt = ORDER_TABLE.indexOf("key: 'remark'")
+    expect(viewAt).toBeGreaterThanOrEqual(0)
+    expect(shipPageAt).toBeGreaterThan(0)
+    expect(remarkAt).toBeGreaterThan(shipPageAt)
   })
 })

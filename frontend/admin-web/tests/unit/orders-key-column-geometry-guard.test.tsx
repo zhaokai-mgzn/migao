@@ -143,7 +143,6 @@ function renderOrderTable() {
       loading={false}
       onView={noop}
       onRemark={noop}
-      onClose={noop}
       onShip={noop}
     />,
   )
