@@ -43,6 +43,29 @@ class PrintFieldsControllerTest extends BaseControllerTest {
     }
 
     @Test
+    void get_returnsFabricConfigSeparatelyFromProcessing() throws Exception {
+        when(printFieldsMapper.selectConfig(TEST_TENANT_ID)).thenReturn(
+                "{\"processing\":[\"customer\",\"col.code\"],\"fabric\":[\"phone\",\"col.code\"]}");
+
+        mockMvc.perform(get("/api/admin/print-fields"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.processing[0]").value("customer"))
+                .andExpect(jsonPath("$.data.fabric[0]").value("phone"));
+    }
+
+    @Test
+    void put_acceptsFabricDocKey() throws Exception {
+        mockMvc.perform(put("/api/admin/print-fields")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fabric\":[\"customer\",\"col.code\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fabric[0]").value("customer"))
+                .andExpect(jsonPath("$.data.fabric[1]").value("col.code"));
+
+        verify(printFieldsMapper).upsert(eq(TEST_TENANT_ID), eq("{\"fabric\":[\"customer\",\"col.code\"]}"));
+    }
+
+    @Test
     void get_blankConfigReturnsEmptyObject() throws Exception {
         when(printFieldsMapper.selectConfig(TEST_TENANT_ID)).thenReturn(null);
 

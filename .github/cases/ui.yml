@@ -7384,7 +7384,7 @@ cases:
       verifies: []
   - id: UI-189
     legacy_id: ""
-    title: "打印设置支持按单据（报价单/销售单/加工单）自定义上纸字段，租户级保存；未配置默认「省纸 + 关键信息」平衡字段，面板位于打印预览的打印设置"
+    title: "打印设置支持按单据（报价单/销售单/加工单/面料单）自定义上纸字段，租户级保存；未配置默认「省纸 + 关键信息」平衡字段，面板位于打印预览的打印设置"
     domains:
       - ui
       - frontend
@@ -7403,13 +7403,13 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据 1（会红）：打印预览「打印设置」出现「打印字段」面板（仅 system:manage 可见，且企业信息页不再有），可切换报价单/销售单/加工单；默认无标准/精简二选一，逐项勾选收进默认折叠的「高级自定义」；修改保存到 GET/PUT /api/admin/print-fields。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx + PrintDocPreview.test.tsx + tests/unit/lib/print-fields.test.ts。"
+      - "判据 1（会红）：打印预览「打印设置」出现「打印字段」面板（仅 system:manage 可见，且企业信息页不再有），可切换报价单/销售单/加工单/面料单（加工单与面料单为两个独立标签，配置互不串用）；默认无标准/精简二选一，逐项勾选收进默认折叠的「高级自定义」；修改保存到 GET/PUT /api/admin/print-fields。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx + PrintDocPreview.test.tsx + tests/unit/lib/print-fields.test.ts。"
       - "判据 1b（会红）：未配置 / 读失败 / 坏值 ⇒ 平衡默认（保留表头、明细列、安装位置、加工费/自定义加工费、金额汇总、页脚、收款码、套标题；去掉水洗唛补充、未采集说明）；已保存配置回显「自定义」且不被覆盖；「恢复推荐（平衡）」删除当前单据覆盖回到未配置默认（其它单据配置保留），不把默认字段落成显式自定义。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx + tests/unit/lib/print-fields.test.ts + print-fields-context.test.tsx。"
       - "判据 2（会红）：未知字段被丢弃；明细列全关 ⇒ 回落全部列（不允许无列）。执行点 = tests/unit/lib/print-fields.test.ts。"
-      - "判据 3（会红）：三份单据组件按勾选过滤表头 / 明细列 / 附加信息 / 汇总 / 页脚 / 收款码；未勾选内容不上纸。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx。"
+      - "判据 3（会红）：各单据组件按勾选过滤表头 / 明细列 / 附加信息 / 汇总 / 页脚 / 收款码；未勾选内容不上纸（加工单与面料单各读自己的配置）。执行点 = frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx。"
       - "判据 4（会红）：租户级持久化（tenant_print_fields.config JSON 文本，迁移 V265），读面 order:view / 写面 system:manage；未知单据键与非字符串项被丢弃。执行点 = backend/admin-api/src/test/java/com/migao/admin/controller/PrintFieldsControllerTest.java。"
     skip_reason: "[backend-contract] 设置面板 + 单据渲染 + 端点单测（vitest / JUnit），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-12-24 新增（issue #10475）：打印字段自定义（租户级、按单据）；2026-12-24 调整（issue #10491）：平衡默认 + 面板移到打印设置；2026-12-25（issue #10536）：恢复推荐删除当前单据覆盖。"
+    merge_log: "2026-12-24 新增（issue #10475）：打印字段自定义（租户级、按单据）；2026-12-24 调整（issue #10491）：平衡默认 + 面板移到打印设置；2026-12-25（issue #10536）：恢复推荐删除当前单据覆盖；2026-12-26（issue #10554）：加工单与面料单拆成两个独立单据标签与字段配置。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/lib/print-fields.test.ts"

@@ -103,10 +103,18 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
 
   it.each([
     ['销售单', 'sales'],
-    ['加工单 / 面料单', 'processing'],
+    ['加工单', 'processing'],
+    ['面料单', 'fabric'],
   ])('「恢复推荐（平衡）」在%s标签也只清除当前单据覆盖', async (tab, doc) => {
     mockGet.mockResolvedValue({
-      data: { data: { quotation: ['customer', 'col.code'], sales: ['customer', 'col.code'], processing: ['customer', 'col.code'] } },
+      data: {
+        data: {
+          quotation: ['customer', 'col.code'],
+          sales: ['customer', 'col.code'],
+          processing: ['customer', 'col.code'],
+          fabric: ['customer', 'col.code'],
+        },
+      },
     })
     mockSave.mockResolvedValue({ data: { data: {} } })
 
@@ -118,11 +126,41 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
 
     screen.getByTestId('print-fields-restore-balanced').click()
     await waitFor(() => expect(mockSave).toHaveBeenCalled())
-    const saved = mockSave.mock.calls[0][0] as { quotation?: string[]; sales?: string[]; processing?: string[] }
-    expect(saved[doc as 'sales' | 'processing']).toBeUndefined()
-    for (const other of ['quotation', 'sales', 'processing'] as const) {
+    const saved = mockSave.mock.calls[0][0] as {
+      quotation?: string[]
+      sales?: string[]
+      processing?: string[]
+      fabric?: string[]
+    }
+    expect(saved[doc as 'sales' | 'processing' | 'fabric']).toBeUndefined()
+    for (const other of ['quotation', 'sales', 'processing', 'fabric'] as const) {
       if (other !== doc) expect(saved[other]).toEqual(['customer', 'col.code'])
     }
+  })
+
+  it('加工单与面料单是各自独立的标签：改面料单字段不覆盖加工单配置（issue #10554）', async () => {
+    mockGet.mockResolvedValue({
+      data: { data: { processing: ['customer', 'col.code'], fabric: ['customer', 'col.code'] } },
+    })
+    mockSave.mockResolvedValue({ data: { data: {} } })
+
+    render(<PrintFieldsPanel />)
+    await waitFor(() => expect(screen.getByTestId('print-field-quotation-customer')).toBeTruthy())
+    expect(screen.getByRole('tab', { name: '加工单' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: '面料单' })).toBeTruthy()
+    expect(screen.queryByRole('tab', { name: '加工单 / 面料单' })).toBeNull()
+
+    screen.getByRole('tab', { name: '面料单' }).click()
+    await waitFor(() => expect(screen.getByTestId('print-field-fabric-phone')).toBeTruthy())
+    ;(screen.getByTestId('print-field-fabric-phone') as HTMLInputElement).click()
+    await waitFor(() => expect(mockSave).toHaveBeenCalled())
+    const saved = mockSave.mock.calls[0][0] as { processing?: string[]; fabric?: string[] }
+    expect(saved.fabric).toContain('phone')
+    expect(saved.processing).toEqual(['customer', 'col.code'])
+
+    screen.getByRole('tab', { name: '加工单' }).click()
+    await waitFor(() => expect(screen.getByTestId('print-field-processing-phone')).toBeTruthy())
+    expect((screen.getByTestId('print-field-processing-phone') as HTMLInputElement).checked).toBe(false)
   })
 
   it('设置面板放在「打印预览 → 打印设置」里，不再放到企业信息页（issue #10491）', () => {

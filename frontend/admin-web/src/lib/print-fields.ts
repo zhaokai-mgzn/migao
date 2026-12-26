@@ -4,7 +4,7 @@
  *
  * 三段口径：
  * - **字段清单**（本文件）：每份单据可勾选的字段 = 表头信息 / 明细列 / 附加信息；
- * - **持久化**：租户级 JSON（`tenant_print_fields.config`，键 = quotation/sales/processing，值 = 字段 id 数组），
+ * - **持久化**：租户级 JSON（`tenant_print_fields.config`，键 = quotation/sales/processing/fabric，值 = 字段 id 数组），
  *   读面 `GET /api/admin/print-fields`（order:view）、写面 `PUT`（system:manage）；
  * - **消费**：单据组件用 `usePrintFields(doc)` 取「本次要印的字段 id 集合」——未配置 / 坏值 / 读失败
  *   一律回落「省纸 + 关键信息」的平衡默认（保留安装位置 / 加工费 / 汇总等关键项，去掉水洗唛补充 /
@@ -13,13 +13,14 @@
  * 🔴 字段 id 是**稳定契约**（存进数据库）：只许新增，不许改名 / 复用；显示的 label 可随文案调整。
  */
 
-export const PRINT_FIELD_DOCS = ['quotation', 'sales', 'processing'] as const
+export const PRINT_FIELD_DOCS = ['quotation', 'sales', 'processing', 'fabric'] as const
 export type PrintFieldDoc = (typeof PRINT_FIELD_DOCS)[number]
 
 export const PRINT_FIELD_DOC_LABELS: Record<PrintFieldDoc, string> = {
   quotation: '报价单',
   sales: '销售单',
-  processing: '加工单 / 面料单',
+  processing: '加工单',
+  fabric: '面料单',
 }
 
 export type PrintFieldGroup = 'header' | 'column' | 'extra'
@@ -36,7 +37,7 @@ export interface PrintFieldDef {
   group: PrintFieldGroup
 }
 
-/** 三份单据共有的表头开关（id 同义；每份单据只列它实际出现的字段） */
+/** 各份单据共有的表头开关（id 同义；每份单据只列它实际出现的字段） */
 const HEADER = {
   docNo: { id: 'docNo', label: '单号', group: 'header' },
   processingNo: { id: 'processingNo', label: '加工单号', group: 'header' },
@@ -66,6 +67,34 @@ const EXTRA = {
 } as const satisfies Record<string, PrintFieldDef>
 
 const col = (id: string, label: string): PrintFieldDef => ({ id: `col.${id}`, label, group: 'column' })
+
+/** 作业单两型（加工单 / 面料单）当前相同的默认字段集；两份各自拷贝，配置与后续调整互不串用 */
+const WORK_ORDER_FIELDS: PrintFieldDef[] = [
+  HEADER.docNo,
+  HEADER.date,
+  HEADER.customer,
+  HEADER.phone,
+  HEADER.address,
+  HEADER.installCommunity,
+  HEADER.freight,
+  HEADER.delivery,
+  HEADER.creator,
+  HEADER.remark,
+  col('curtainType', '帘种'),
+  col('code', '货号'),
+  col('color', '颜色'),
+  col('doorWidth', '门幅'),
+  col('size', '尺寸'),
+  col('processing', '加工项'),
+  col('pleats', '褶法'),
+  col('quantity', '用料'),
+  col('batch', '批号'),
+  col('remark', '备注'),
+  EXTRA.setLabel,
+  EXTRA.installRoom,
+  EXTRA.craft,
+  EXTRA.gapNote,
+]
 
 /** 每份单据的可勾选字段（顺序 = 设置页显示顺序；**默认走平衡预选**，见 balancedFieldIds） */
 export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
@@ -124,32 +153,8 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
     EXTRA.summary,
     EXTRA.footer,
   ],
-  processing: [
-    HEADER.docNo,
-    HEADER.date,
-    HEADER.customer,
-    HEADER.phone,
-    HEADER.address,
-    HEADER.installCommunity,
-    HEADER.freight,
-    HEADER.delivery,
-    HEADER.creator,
-    HEADER.remark,
-    col('curtainType', '帘种'),
-    col('code', '货号'),
-    col('color', '颜色'),
-    col('doorWidth', '门幅'),
-    col('size', '尺寸'),
-    col('processing', '加工项'),
-    col('pleats', '褶法'),
-    col('quantity', '用料'),
-    col('batch', '批号'),
-    col('remark', '备注'),
-    EXTRA.setLabel,
-    EXTRA.installRoom,
-    EXTRA.craft,
-    EXTRA.gapNote,
-  ],
+  processing: [...WORK_ORDER_FIELDS],
+  fabric: [...WORK_ORDER_FIELDS],
 }
 
 /**
@@ -197,7 +202,7 @@ export function resolveFieldIds(doc: PrintFieldDoc, saved?: string[] | null): Se
   return picked
 }
 
-/** 归一一份完整配置（写面用；只保留三份单据的已知字段，明细列至少一列） */
+/** 归一一份完整配置（写面用；只保留已知单据的已知字段，明细列至少一列） */
 export function normalizePrintFieldsConfig(input: unknown): PrintFieldsConfig {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const out: PrintFieldsConfig = {}

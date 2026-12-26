@@ -21,7 +21,7 @@ vi.mock('@/lib/use-company-name', () => ({ useCompanyName: () => companyNameStub
 vi.mock('@/lib/print-fields-context', async () => {
   const { allFieldIds } = await import('@/lib/print-fields')
   return {
-    usePrintFields: (doc: 'quotation' | 'sales' | 'processing') => new Set(allFieldIds(doc)),
+    usePrintFields: (doc: 'quotation' | 'sales' | 'processing' | 'fabric') => new Set(allFieldIds(doc)),
   }
 })
 afterEach(() => {

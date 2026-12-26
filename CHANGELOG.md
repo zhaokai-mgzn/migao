@@ -1,5 +1,12 @@
 # 变更日志
 
+### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）
+
+- 打印设置 → 打印字段的标签由「加工单 / 面料单」拆为「加工单」「面料单」两个独立标签：各自勾选、各自保存、互不影响。
+- 纸面按作业单两型读取各自配置：成品帘加工单读 processing 配置，面料单（outbound）读 fabric 配置；默认字段集沿用现有两型共同的一套，未配置时仍走平衡默认。
+- 存量仅保存了 processing 配置的租户：加工单继续按该配置，面料单回落平衡默认。
+- 判据：`frontend/admin-web/tests/unit/lib/print-fields.test.ts`、`frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx`、`frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/controller/PrintFieldsControllerTest.java`。
+
 ### 打印字段「恢复推荐」回到未配置默认（2026-12-25，issue #10536）
 
 - 打印设置里点击「恢复推荐（平衡）」时，删除当前单据的自定义覆盖，而不是把默认字段显式保存成新的自定义配置；以后默认字段调整可继续跟随。其它单据的自定义配置不受影响。
