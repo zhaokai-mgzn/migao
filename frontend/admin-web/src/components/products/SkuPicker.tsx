@@ -143,7 +143,7 @@ export default function SkuPicker({
               placeholder="商品名称 / 货号"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              className="flex-1 min-w-0 bg-transparent text-sm focus:outline-none placeholder:text-neutral-400"
+              className="flex-1 min-w-0 bg-transparent text-sm focus:outline-none placeholder:text-neutral-600"
             />
           </div>
           {/* 堆叠时（容器 < 560px）收紧列表高度：默认态仍要塞进 1440×700 一屏（UI-161） */}

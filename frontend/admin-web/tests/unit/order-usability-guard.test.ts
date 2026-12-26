@@ -138,6 +138,26 @@ export function lowContrastTextOffenders(source: string): string[] {
   return offenders
 }
 
+/**
+ * 占位文字对比度（issue #10602）：带 `placeholder` 的 raw input/textarea 必须显式声明
+ * `placeholder:*` 文本色 —— 缺省时浏览器沿用默认 neutral-400（白底 2.54:1），
+ * 而只扫显式 `text-neutral-400` 的判据抓不到「没有写类名」这种形态。
+ * 显式写低对比度色（如 `placeholder:text-neutral-400`）仍由 lowContrastTextOffenders 拦。
+ */
+export function placeholderColorOffenders(source: string): string[] {
+  const code = stripComments(source)
+  const offenders: string[] = []
+  for (const tag of openingTags(code)) {
+    if (tag.name !== 'input' && tag.name !== 'textarea') continue
+    if (!/\bplaceholder\s*=/.test(tag.attrs)) continue
+    if (/\bplaceholder:/.test(tag.attrs)) continue
+    const line = code.slice(0, tag.start).split('\n').length
+    const snippet = tag.attrs.replace(/\s+/g, ' ').slice(0, 120)
+    offenders.push(`line ${line}: ${snippet}`)
+  }
+  return offenders
+}
+
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '')
   return [
@@ -189,6 +209,26 @@ describe('订单核心可用性类级守卫（issue #10563）', () => {
     expect(
       offenders,
       `浅底信息性文字用了低对比度色阶（应改 neutral-600+ / red-600 / amber-700+）：\n${offenders.join('\n')}`,
+    ).toEqual([])
+  })
+
+  it('F9 判别力自证（占位文字）：缺 placeholder 色类会被抓，显式 neutral-600 放行', () => {
+    expect(placeholderColorOffenders('<input placeholder="如 四季安物流" className="h-9" />')).toHaveLength(1)
+    expect(placeholderColorOffenders('<textarea placeholder="可填写发货要求" className="w-full" />')).toHaveLength(1)
+    expect(
+      placeholderColorOffenders('<input placeholder="如 四季安物流" className="placeholder:text-neutral-600" />'),
+    ).toEqual([])
+    expect(placeholderColorOffenders('<input className="h-9" />')).toEqual([])
+  })
+
+  it('F9（issue #10602）：owned 文件里带 placeholder 的 raw input/textarea 必须声明 placeholder 文本色', () => {
+    const offenders: string[] = []
+    for (const rel of OWNED_FILES) {
+      for (const item of placeholderColorOffenders(readOwned(rel))) offenders.push(`${rel} :: ${item}`)
+    }
+    expect(
+      offenders,
+      `占位文字缺省色（浏览器默认 neutral-400，白底 2.54:1）应显式 placeholder:text-neutral-600：\n${offenders.join('\n')}`,
     ).toEqual([])
   })
 

@@ -3089,7 +3089,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     placeholder="如 四季安物流"
                     value={logisticsCompany}
                     onChange={(e) => setLogisticsCompany(e.target.value)}
-                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm placeholder:text-neutral-600 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                   />
                   <datalist id="order-logistics-company-options">
                     {logisticsCompaniesFor(logisticsType).map((c) => (
@@ -3404,7 +3404,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 placeholder="可填写发货要求、特殊说明等（选填）"
                 rows={2}
                 aria-label="备注"
-                className="w-full px-3 py-2 rounded border border-neutral-300 text-sm resize-none focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                className="w-full px-3 py-2 rounded border border-neutral-300 text-sm resize-none placeholder:text-neutral-600 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
               />
             </div>
           </Card>

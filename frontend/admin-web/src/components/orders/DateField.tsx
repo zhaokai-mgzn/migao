@@ -142,7 +142,7 @@ export default function DateField({
           : undefined
       }
       className={cn(
-        'h-9 px-3 rounded border bg-white text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15',
+        'h-9 px-3 rounded border bg-white text-sm placeholder:text-neutral-600 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15',
         invalid ? 'border-red-500' : 'border-neutral-300',
         disabled && 'opacity-50',
         className

@@ -241,6 +241,9 @@ describe('建单页版式：整页（不是弹窗），与 /orders/new、/produc
     expect(remark.tagName).toBe('TEXTAREA')
     expect(Number((remark as HTMLTextAreaElement).rows)).toBeGreaterThanOrEqual(3)
     expect(remark.className).toMatch(/(^|\s)w-full(\s|$)/)
+    // F9（issue #10602）：placeholder 显式 neutral-600（缺省会落默认 neutral-400，对比度不足）
+    expect(remark.className).toContain('placeholder:text-neutral-600')
+    expect(remark.className).not.toContain('placeholder:text-neutral-400')
   })
 })
 

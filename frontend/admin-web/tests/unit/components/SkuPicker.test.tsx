@@ -180,6 +180,15 @@ describe('公共 SKU 选择器：testid 前缀（各页保留自己的既有 tes
   })
 })
 
+describe('公共 SKU 选择器：搜索框占位文字对比度（issue #10602）', () => {
+  it('搜索框 placeholder 显式 neutral-600（缺省会落默认 neutral-400）', () => {
+    render(<SkuPicker selectedSkuIds={[]} onToggle={vi.fn()} />)
+    const input = screen.getByLabelText('搜索商品')
+    expect(input.className).toContain('placeholder:text-neutral-600')
+    expect(input.className).not.toContain('placeholder:text-neutral-400')
+  })
+})
+
 describe('公共 SKU 选择器：按自身容器宽度自适应（issue #10551）', () => {
   it('两栏/堆叠由 `@container` + 容器断点决定，不再用视口 `lg:` 断点', () => {
     render(<SkuPicker testIdPrefix="inbound" selectedSkuIds={[]} onToggle={vi.fn()} />)
