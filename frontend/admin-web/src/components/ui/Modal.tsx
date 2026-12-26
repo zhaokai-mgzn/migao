@@ -102,6 +102,8 @@ const Modal = ({
               {closable && (
                 <button
                   type="button"
+                  // 图标按钮的独立可读名（F26）；testid 让验收脚本能把 X 与 footer 的「关闭」按钮区分开
+                  data-testid="modal-close"
                   aria-label="关闭"
                   onClick={onClose}
                   className="p-1 text-neutral-500 hover:text-neutral-700 hover:bg-neutral-100 rounded transition-colors"

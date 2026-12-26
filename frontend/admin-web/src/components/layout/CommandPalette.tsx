@@ -137,10 +137,13 @@ export default function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const activeOptionId = activeItem ? `${listboxId}-${activeItem.key}` : undefined
 
   return (
+    // 层级（issue #10564 / F23+F26 复核）：`FloatingAssistant` 面板同为 z-[60] 且 layout 后渲染它
+    // ⇒ 助手打开时按 ⌘K 会被助手压住（看不到/点不到）。命令面板整层提到 z-[70] 才真正在上层
+    //（z-50 遮罩 / z-40 Header / z-50 侧栏都在下面）；关闭面板后助手维持原状。
     <div
       ref={dialogRef}
       data-testid="command-palette-dialog"
-      className="fixed inset-0 z-[60]"
+      className="fixed inset-0 z-[70]"
       role="dialog"
       aria-modal="true"
       aria-label="搜索菜单"

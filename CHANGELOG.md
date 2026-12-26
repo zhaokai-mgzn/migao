@@ -1,5 +1,12 @@
 # 变更日志
 
+### 命令面板不再被助手遮挡 + 主内容区不再被宽表撑出横向滚动（2026-12-26，issue #10564）
+
+- 助手（生意管家）面板打开时按 ⌘K，命令面板现在显示在助手之上（命令面板整层 `z-[60]` → `z-[70]`）；助手打开 / 关闭两种状态下都能看到并操作命令面板，面板内「使用帮助」也可正常点击；关闭命令面板后助手保持原状。
+- admin-web 主内容区 `<main>` 补 `min-w-0`、`relative`、`overflow-x-clip`，白色卡片补 `min-w-0`：订单页宽表里绝对定位的 `sr-only` 旁支不再把整页撑出横向滚动（此前 1440/390 实测 `documentElement.scrollWidth` 大于视口），表格仍在自身容器内横向滚动，纵向滚动不受影响。
+- Modal 关闭图标按钮（X）保留独立可读名 `aria-label="关闭"` 并加稳定 `data-testid="modal-close"`；初始焦点、Tab 焦点陷阱、关闭后焦点返回触发元素沿用既有行为。
+- 判据：`frontend/admin-web/tests/unit/components/CommandPalette.test.tsx`、`frontend/admin-web/tests/unit/components/Modal.test.tsx`、`frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts`、`frontend/admin-web/tests/unit/shell-a11y-contract-guard.test.ts`。
+
 ### 订单列表长姓名不再撑破页面：姓名安全换行、宽表只在表格内横向滚动（2026-12-26，issue #10565）
 
 - 验收复核发现：F20 首修把收货人姓名锁成 `whitespace-nowrap`，长姓名把「加急 / 打印 / 采购商品」等列压叠，订单页在 1440 / 390 视口出现页面级横向溢出（整页宽 1599 / 1193 > 视口）。

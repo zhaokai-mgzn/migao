@@ -266,19 +266,27 @@ export default function DashboardLayout({
             ⚠️ **`sm:pr-20` 不能省**：`sm:px-6` 在媒体查询里、**排在 `pr-*` 之后** ⇒ 宽屏下会把
             `pr-20` 覆盖回 24px（实测：只写 `pr-20` 时滚动容器 clientWidth 仍是 1100 = 未生效）。
             判据钉的是「**所有断点下**右侧安全区 ≥ FAB 宽度 + 16px」（见同页测试），别随手改小。 */}
+        {/* 🔴 issue #10564（F23/F26 复核 P1-2）：主列必须**可收缩 + 是定位/裁切容器**。
+            宽表（如订单列表）里绝对定位的 `.sr-only` 旁支会逃出 `orders-table-scroll` 的
+            `overflow-x-auto`（它没有 position，不能做绝对定位后代的包含块）⇒ 把整页撑宽
+            （实测 1440/390 的 documentElement.scrollWidth 超出视口）。`relative` 让主列成为
+            这些后代的包含块、`overflow-x-clip` 横向裁掉旁溢（`overflow-y` 仍是 visible，
+            纵向滚动不变；只裁不滚，不新建滚动容器）；表格仍在自己的容器内横向滚动。
+            `min-w-0` 防止 flex 子项被宽内容的 min-content 撑大。 */}
         <main
           className={cn(
             // issue #10170：外壳内边距按「14 寸笔记本 + 浏览器 chrome ≈ 1440×700 可视区」收紧
             // （垂直 24→12、左侧 24→16；右侧 80px 是 FAB 安全区，不动）
             // ⇒ 第一步给所有页面多释出约 24px 高度，表单页再把默认态收进一屏。
-            'flex-1 flex flex-col px-3 sm:px-4 pr-20 sm:pr-20 pt-3 pb-3',
+            'relative min-w-0 overflow-x-clip flex-1 flex flex-col px-3 sm:px-4 pr-20 sm:pr-20 pt-3 pb-3',
             isFullHeightPage && 'min-h-0',
           )}
         >
           <div
             data-testid="page-card"
             className={cn(
-              'flex-1 flex flex-col rounded-2xl border border-neutral-200/80 bg-white shadow-card',
+              // 主列 flex 子项同样要 `min-w-0`（issue #10564）：宽表/长内容的 min-content 不得把卡片撑宽
+              'min-w-0 flex-1 flex flex-col rounded-2xl border border-neutral-200/80 bg-white shadow-card',
               isFullHeightPage && 'min-h-0',
             )}
           >

@@ -116,3 +116,23 @@ describe('F26 类级：浮层焦点管理契约（Modal / CommandPalette 共用 
     }
   })
 })
+
+describe('F23/F26 复核：命令面板必须位于助手面板之上（同 z 值时后渲染的助手会压住面板）', () => {
+  const zOf = (src: string, re: RegExp, label: string): number => {
+    const m = re.exec(src)
+    if (!m) throw new Error(`找不到 ${label} 的 z-index（判据需同步更新）`)
+    return Number(m[1])
+  }
+
+  it('CommandPalette 整层 z-index > FloatingAssistant 面板 z-index（两者都是 fixed 整层）', () => {
+    const palette = read('components/layout/CommandPalette.tsx')
+    const assistant = read('components/ai-assistant/FloatingAssistant.tsx')
+    const paletteZ = zOf(
+      palette,
+      /data-testid="command-palette-dialog"[\s\S]{0,300}?className="fixed inset-0 z-\[(\d+)\]"/,
+      'command-palette-dialog',
+    )
+    const assistantZ = zOf(assistant, /'fixed z-\[(\d+)\]'/, 'FloatingAssistant 面板')
+    expect(paletteZ).toBeGreaterThan(assistantZ)
+  })
+})
