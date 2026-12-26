@@ -1,14 +1,5 @@
 # 变更日志
 
-### 订单详情与新建订单可用性修复（2026-12-26，issue #10563）
-
-- 订单详情：支付进度第 1 步未付款时显示「待付款」（仅 `paidAt` 存在 / 已过付款档才标「已付款」）；状态标签统一走列表同源（「待付款」不再写作「待买家付款」）；移除页内重复面包屑；「保存」「去生产明细」「去批量派单」降为次要按钮，一屏只保留下一步订单动作一个 primary。
-- 390 窄屏：费用明细行改为上下堆叠、金额列仅 `sm+` 单行；作业单状态时间线可换行、步骤胶囊不竖排。
-- 新建订单：未保存保护（`beforeunload` + 取消/返回确认）与按租户 / 编辑单隔离的 sessionStorage 草稿（重进可恢复、提交成功清除）；「选择客户」降为次要按钮；交付日期改用共享 `DateField`（固定 `YYYY-MM-DD` 展示、内部值 ISO、可清空）；加急 / 外发开关标签可点且点击区 ≥44px；空表单不再假报「共 1 个商品」/「合计 ¥0.00」。
-- 共享识别组件（建品 / 建单两页共用）：选图后的「生成」按钮由 primary 降为 secondary（页面级唯一 primary 留给「提交并上架」/「提交订单」）；已选草稿摘要与补充说明输入框占位文字改用达 AA 的 `neutral-600`（不改 token）。
-- 浅底信息性文字对比度：订单详情 / 新建订单相关文件的中性 400/500、红 500、琥珀 600 文本色改为达 AA 4.5:1 的色阶（不改 token 值）。
-- 判据：`frontend/admin-web/tests/unit/order-usability-guard.test.ts`、`pages/orders-new-usability.test.tsx`、`components/DateField.test.tsx`、`OrderProgressSteps.test.tsx`、`OrderFeeBreakdown.test.tsx`、`OrderUrgencyPanel.test.tsx`、`ProcessingOrderBlock.test.tsx`、`pages/order-detail.test.tsx`；`orders-new-slice-characterization.golden.json` 已按预期行为变化重录。
-
 ### 打印字段把加工单与面料单拆成两个独立单据（2026-12-26，issue #10554）
 
 - 打印设置 → 打印字段的标签由「加工单 / 面料单」拆为「加工单」「面料单」两个独立标签：各自勾选、各自保存、互不影响。
@@ -28,6 +19,12 @@
 - 联合打印面板打开时，「开始联合打印」挪到页脚「打印」的位置，同一个页脚里不再出现普通「打印」；非联合打印（未打开面板）才显示「打印」，进行中仍是「结束 / 打印这一张」。
 - 顶部联合打印面板只留标题/说明、已选读数、「全选」与「取消」，不再放主按钮。
 - 判据：`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx` 的 ⓪b / ③b / ③c / ③d；用例 OR-072。
+
+### 新增入库单等页面的 SKU 选择器按容器宽度自适应（2026-12-26，issue #10551）
+
+- 公共 `SkuPicker` 的「搜商品 / 勾 SKU」由视口断点改为容器查询：所在栏位够宽（≥560px）才并排两栏；窄栏（新增入库单右栏在 1280~1800px 视口下）改为上下堆叠，不再把商品名与库存文字挤成一字一行；1920 宽屏维持并排。
+- 堆叠时列表高度同步收紧，1440×700 默认态仍保持一屏（1280×720 存量 17px 溢出见 #10552）。
+- 判据：`frontend/admin-web/tests/unit/components/SkuPicker.test.tsx`（容器查询 class 守卫）、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（1280×720 / 1440×700 两块堆叠且每块 >300px、1920 并排每块 ≥250px）；用例 UI-161。
 
 ### 打印字段「恢复推荐」回到未配置默认（2026-12-25，issue #10536）
 
