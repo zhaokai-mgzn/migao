@@ -392,5 +392,7 @@
 {"id":"1798199538.84818.30701","ts":"2026-12-25T11:52:18Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10534-wash-label-bottom-1cm","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1798252031.44706.2988","ts":"2026-12-26T02:27:12Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10550-urgency-row-copy","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1798252044.44865.15593","ts":"2026-12-26T02:27:24Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10550-urgency-row-copy","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798253344.61794.23223","ts":"2026-12-26T02:49:04Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/inbound-sku-picker-adaptive","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1798253352.61974.10329","ts":"2026-12-26T02:49:12Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/inbound-sku-picker-adaptive","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798253892.6026.3947","ts":"2026-12-26T02:58:12Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/split-processing-fabric-print-fields","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1798254275.37022.21930","ts":"2026-12-26T03:04:36Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/print-batch-primary-button","why":"子包 worktree 直跑全量（无批次标记）"}
