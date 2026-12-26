@@ -1529,3 +1529,33 @@ describe('「待接待」红色数字角标（issue #9793）', () => {
     expect(badge.className).toContain('absolute')
   })
 })
+
+// ── F24（issue #10564）：组标题 vs 目的地链接的既有区分（核实 = no-op，不改菜单数据）──
+describe('F24：组标题是分类标签、直达一级项是可导航目的地（既有区分固化）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockUsePathname.mockReturnValue('/dashboard')
+    mockUseAuthStore.mockReturnValue({
+      user: { id: '1', username: 'admin', name: '管理员', permissions: ['*'], roles: ['admin'] },
+    })
+    mockGetWaitingSessions.mockResolvedValue({ data: { success: true, data: { items: [], total: 0 } } })
+  })
+
+  it('组标题 32px(h-8) + 组图标 + chevron + 计数 + aria-expanded；一级项 36px(h-9) + 无 chevron + aria-current', () => {
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />)
+    const groupToggle = screen.getByTestId('sidebar-group-toggle-customer-service')
+    expect(classTokens(groupToggle)).toContain('h-8')
+    expect(groupToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(groupToggle).getByTestId('icon-message-square')).toBeInTheDocument()
+    expect(within(groupToggle).getByTestId('icon-chevron-right')).toBeInTheDocument()
+    expect(within(groupToggle).getByText('3')).toBeInTheDocument()
+
+    const destination = document.querySelector('nav a[data-menu-key="dashboard"]') as HTMLElement
+    expect(classTokens(destination)).toContain('h-9')
+    expect(within(destination).queryByTestId('icon-chevron-right')).toBeNull()
+    expect(destination).toHaveAttribute('aria-current', 'page')
+    // 菜单数据未被本包改动（8 组 + 27 项仍同源）
+    expect(menuGroups).toHaveLength(8)
+    expect(ALL_MENU_KEYS).toHaveLength(27)
+  })
+})

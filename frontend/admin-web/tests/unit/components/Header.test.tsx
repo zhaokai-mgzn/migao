@@ -21,9 +21,15 @@ import { join } from 'node:path'
 // ─── Mock useAuthStore ───
 const mockLogout = vi.fn()
 const mockUseAuthStore = vi.fn()
+// F23（issue #10564）：用户菜单「使用帮助」打开既有生意管家助手（不新建帮助页）
+const mockOpenAssistant = vi.fn()
 
 vi.mock('@/store/auth', () => ({
   useAuthStore: (...args: any[]) => mockUseAuthStore(...args),
+}))
+
+vi.mock('@/store/chat', () => ({
+  useChatStore: { getState: () => ({ openAssistant: mockOpenAssistant }) },
 }))
 
 // ─── Mock NotificationBell ───
@@ -825,5 +831,61 @@ describe('Header', () => {
     })
     expect(screen.getByRole('button', { name: '手机端入口' })).toBeInTheDocument()
     expect(screen.queryByTestId('bmini-h5-qr')).toBeNull()
+  })
+
+  // ── F6（issue #10564）：订单子路由的专用末级面包屑（必须排在 /orders 规则前）──
+
+  it.each([
+    ['/orders/new', '新增订单'],
+    ['/orders/ORD-20261226-0001', '订单详情'],
+    ['/orders/ORD-20261226-0001/edit', '修改订单'],
+  ])('F6：%s 的面包屑末项 =「%s」（不再一律是「销售订单」）', async (path, leaf) => {
+    mockPathname = path
+    await act(async () => {
+      render(<Header />)
+    })
+    const nav = document.querySelector('nav')!
+    expect(nav.textContent).toBe(`订单/商品/销售订单/${leaf}`)
+    // 末项是当前页节点（span），不是链接
+    expect(screen.getByText(leaf).closest('a')).toBeNull()
+    // 不恢复可见页面标题（PageHeader 仍 sr-only；由订单包守，这里只钉 Header 没加 h1）
+    expect(document.querySelector('header h1')).toBeNull()
+  })
+
+  it('F6 负控：/orders/import 不被误判成「订单详情」，仍回退到「销售订单」', async () => {
+    mockPathname = '/orders/import'
+    await act(async () => {
+      render(<Header />)
+    })
+    expect(document.querySelector('nav')!.textContent).toBe('订单/商品/销售订单')
+    expect(screen.queryByText('订单详情')).toBeNull()
+  })
+
+  it('F6 类级：三条订单子路由规则都必须排在 `/orders` 兜底规则之前（顺序回归 ⇒ 当场红）', () => {
+    const src = readFileSync(join(__dirname, '../../../src/components/layout/Header.tsx'), 'utf8')
+    const table = src.slice(src.indexOf('const ROUTE_BREADCRUMB_MAP'), src.indexOf('function resolveBreadcrumbs'))
+    const generic = table.indexOf("p.startsWith('/orders')")
+    expect(generic).toBeGreaterThan(-1)
+    for (const leaf of ["label: '新增订单'", "label: '订单详情'", "label: '修改订单'"]) {
+      const idx = table.indexOf(leaf)
+      expect(idx, `ROUTE_BREADCRUMB_MAP 缺 ${leaf}`).toBeGreaterThan(-1)
+      expect(idx, `${leaf} 必须排在 /orders 兜底规则之前`).toBeLessThan(generic)
+    }
+  })
+
+  // ── F23（issue #10564）：用户菜单最小帮助入口 ──
+
+  it('F23：用户菜单提供「使用帮助」，点击后打开既有生意管家助手（不新建帮助页/路由）', async () => {
+    await act(async () => {
+      render(<Header />)
+    })
+    await user.click(screen.getByRole('button', { name: '用户菜单' }))
+    const help = screen.getByRole('button', { name: '使用帮助' })
+    await user.click(help)
+    expect(mockOpenAssistant).toHaveBeenCalledTimes(1)
+    // 菜单收起（与退出登录/关于链接同一套收起行为）
+    expect(screen.queryByText('退出登录')).not.toBeInTheDocument()
+    // 没有新增帮助路由链接
+    expect(screen.queryByRole('link', { name: '使用帮助' })).toBeNull()
   })
 })
