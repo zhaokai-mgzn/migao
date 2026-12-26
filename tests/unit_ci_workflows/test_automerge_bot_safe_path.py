@@ -1623,11 +1623,11 @@ class TestCriterion12GroupedDependabotPRs:
         ws = _group_ws(tmp_path, update_types=("minor", "major"))
         helper = ws / ".github" / "scripts" / "dependabot_group_safe.py"
         src = helper.read_text(encoding="utf-8")
-        mutated = src.replace(
+        mutated = inject(
+            src,
             'if not isinstance(types, list) or not types or not set(types) <= {"minor", "patch"}:',
             "if False:",
         )
-        assert mutated != src, "变异锚点漂移：helper 里找不到 update-types 校验行"
         helper.write_text(mutated, encoding="utf-8")
         run = run_guard(tmp_path / "run", [dep_file(name="frontend/admin-web/package.json")],
                         title=GROUP_TITLE, env_extra={"GITHUB_WORKSPACE": str(ws)})
