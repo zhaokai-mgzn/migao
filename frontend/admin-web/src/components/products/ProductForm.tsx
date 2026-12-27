@@ -4,9 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, RotateCcw, Settings2, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, Input, Loading, Modal, NumberInput, Select } from '@/components/ui'
+import { Button, Input, Loading, Modal, Select } from '@/components/ui'
 import ImageUploader from './ImageUploader'
-import ProductImageAI from './ProductImageAI'
 import SkuMatrix from './SkuMatrix'
 import ProductAttributes from './ProductAttributes'
 import RichTextEditor from './RichTextEditor'
@@ -15,7 +14,6 @@ import CategoryDialog from './CategoryDialog'
 import { RecognizedBadge } from '@/components/image-recognize/ImageRecognizeButton'
 import { InterpretedBadge } from '@/components/image-recognize/InterpretedBadge'
 import { categoryApi } from '@/lib/api'
-import { ROLL_LENGTH_FORM_NOTE, ROLL_LENGTH_HINT, ROLL_LENGTH_LABEL } from '@/lib/product-roll-length'
 import { validateProductForm, derivePrice } from '@/lib/product-utils'
 import { toChineseSpecKeys, SPEC_EN_TO_CN } from '@/lib/attribute-keys'
 import type {
@@ -68,10 +66,9 @@ const ANCHORS = {
   skuCode: 'pf-sku-code',
   unit: 'pf-unit',
   categoryId: 'pf-category',
-  images: 'pf-images',
-  // 售卖方式 / 卷长已上移为**商品基础属性**（不再是 SKU 矩阵里的维度）
+  // 售卖方式已上移为**商品基础属性**（不再是 SKU 矩阵里的维度）；
+  // 商品主图 / 卷长模块已按用户 2026-12-27 要求从表单移除（数据字段仍保留以兼容编辑回填）。
   sellingMethods: 'pf-selling-methods',
-  rollLengthM: 'pf-roll-length',
   colors: 'pf-colors',
   doorWidths: 'pf-door-widths',
   // #2908: skus 错误锚点指向 SkuMatrix 内警示横幅本身（否则滚到矩阵顶部，
@@ -107,8 +104,7 @@ function flattenCategories(
 }
 
 const TITLE_MAX = 60
-/** 主图 / 详情图张数上限 —— 上传控件与 AI 落位共用这一份（避免「控件 5 张、落位按 9 张算」这类漂移）。 */
-const MAIN_IMAGE_MAX = 5
+/** 详情图张数上限（主图模块已从表单移除）。 */
 const DETAIL_IMAGE_MAX = 9
 const DEFAULT_FORM: ProductFormData = {
   name: '',
@@ -247,49 +243,6 @@ export default function ProductForm({
         return next
       })
     }
-  }
-
-  /**
-   * AI 生成图落位（issue #7533 / #7773）：**只追加，不覆盖**。
-   *
-   * 用户 2026-10-25 18:00 逐字：「生图不能保存到详情图，主图可以，生成的图片不要直接覆盖，
-   * 默认添加到主图或者详情图」。改前两条都是「覆盖」语义，都会吃掉商家已有的图：
-   *   ① 主图写进 `images[0]`（抢封面，把商家自己的封面挤到第 2 位，满 5 张时还会静默丢掉末位）；
-   *   ② 「再生成一张」按 `replaceUrl` 把上一张从**两个列表里都摘掉** ⇒ 先出详情图、再出主图，
-   *      详情图那张会被悄悄删掉（用户看到的「详情图存不下来」）。
-   * 现在：主图追加到主图末尾、细节/工艺/场景追加到详情图末尾，**任何一张都不会被摘掉**。
-   *
-   * 容量沿用既有口径（主图 5 / 详情图 9）：满了 ⇒ 返回 false，由调用方面向商家提示「先删一张」，
-   * **不**静默 slice 丢图。
-   *
-   * 🔴 仍走**函数式**更新：生图要 1~2 分钟，落位发生在那之后 —— 若按点击时的 `form` 快照计算，
-   * 这期间商家新加 / 删除的图会被覆盖（删掉的图复活、新图丢失）。判据见
-   * `ProductFormAIImage.test.tsx` 的「生成中改过图片列表」。
-   */
-  const applyAiImage = (slot: 'main' | 'detail', url: string): boolean => {
-    const target = slot === 'main' ? form.images || [] : form.detailImages || []
-    const max = slot === 'main' ? MAIN_IMAGE_MAX : DETAIL_IMAGE_MAX
-    if (target.length >= max) return false
-    setForm((prev) => {
-      const images = prev.images || []
-      const detailImages = prev.detailImages || []
-      if (slot === 'main') {
-        if (images.length >= MAIN_IMAGE_MAX) return prev
-        return { ...prev, images: [...images, url] }
-      }
-      if (detailImages.length >= DETAIL_IMAGE_MAX) return prev
-      return { ...prev, detailImages: [...detailImages, url] }
-    })
-    dirtyRef.current = true
-    setDirty(true)
-    // 落位后「请上传商品主图」这类错误立即失效（与 updateField 同一口径）
-    setErrors((prev) => {
-      if (!prev.images) return prev
-      const next = { ...prev }
-      delete next.images
-      return next
-    })
-    return true
   }
 
   const titleCount = form.name.length
@@ -682,32 +635,6 @@ export default function ProductForm({
             </div>
           </FieldRow>
 
-          {/* 商品主图 */}
-          <FieldRow label="商品主图" required alignTop>
-            <div id={ANCHORS.images}>
-              <p className="text-xs text-neutral-500 mb-2">
-                照片要求：比例为 1:1，像素尺寸 1440×1440 及以上；至多可上传 5 张，拖拽可调整顺序
-              </p>
-              <ImageUploader
-                value={form.images}
-                onChange={(urls) => updateField('images', urls)}
-                max={MAIN_IMAGE_MAX}
-                multiple
-                showOrderBadge
-                confirmRemove
-              />
-              <ProductImageAI
-                sampleImages={Array.from(new Set([...(form.images || []), ...(form.detailImages || [])]))}
-                productName={form.name}
-                onApplyMain={(url) => applyAiImage('main', url)}
-                onApplyDetail={(url) => applyAiImage('detail', url)}
-              />
-              {errors.images && (
-                <p className="text-sm text-red-600 mt-2">{errors.images}</p>
-              )}
-            </div>
-          </FieldRow>
-
           {/* 商品属性（材质 / 工艺 可由图片识别预填；生意管家解读来源用另一枚徽标） */}
           <FieldRow
             label="商品属性"
@@ -770,46 +697,21 @@ export default function ProductForm({
             </div>
           </FieldRow>
 
-          {/* 卷长（商品货号级基础参数）：文案与商品详情页**同源**，见 lib/product-roll-length.ts */}
-          <FieldRow label={ROLL_LENGTH_LABEL} alignTop>
-            <div id={ANCHORS.rollLengthM} data-testid="pf-roll-length">
-              <div className="relative w-44">
-                {/* issue #5218 #4：旧形态 `type="number"` + `Number(e.target.value)` 往返 ⇒
-                    "0." 这类中间态在浏览器层就丢（受控回写把小数点吞掉）。改用共享 NumberInput。 */}
-                <NumberInput
-                  min={0}
-                  placeholder="未配置"
-                  value={form.rollLengthM ?? null}
-                  onChange={(v) => updateField('rollLengthM', v)}
-                  className="w-full h-9 px-3 pr-8 text-sm rounded border border-neutral-300 bg-white focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-neutral-400">
-                  米
-                </span>
-              </div>
-              <p className="mt-1.5 text-xs text-neutral-500" data-testid="roll-length-hint">
-                {ROLL_LENGTH_HINT}。{ROLL_LENGTH_FORM_NOTE}
-              </p>
-              {errors.rollLengthM && (
-                <p className="text-sm text-red-600 mt-2">{errors.rollLengthM}</p>
-              )}
-            </div>
-          </FieldRow>
-        </div>
-        {/* 销售属性（商品色号 / 规格尺寸 / 销售规格）—— 与基础属性同属「商品信息」 */}
-        <div id={ANCHORS.colors}>
-          <div id={ANCHORS.doorWidths} />
-          <div id={ANCHORS.skus} />
-          <SkuMatrix
-            value={skuValue}
-            onChange={handleSkuChange}
-            errors={{
-              colors: errors.colors,
-              doorWidths: errors.doorWidths,
-              skus: errors.skus,
-            }}
-            recognizedFields={recognized}
-          />
+          {/* 商品色号 / 规格尺寸 / 商品价格 —— 与基础属性同属「商品信息」 */}
+          <div id={ANCHORS.colors}>
+            <div id={ANCHORS.doorWidths} />
+            <div id={ANCHORS.skus} />
+            <SkuMatrix
+              value={skuValue}
+              onChange={handleSkuChange}
+              errors={{
+                colors: errors.colors,
+                doorWidths: errors.doorWidths,
+                skus: errors.skus,
+              }}
+              recognizedFields={recognized}
+            />
+          </div>
         </div>
       </Section>
 

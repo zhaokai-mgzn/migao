@@ -32,14 +32,22 @@ const createDefaultValue = () => ({
 })
 
 describe('SkuMatrix (#563)', () => {
-  it('渲染销售属性标题', () => {
+  it('不渲染「销售属性」总标题；商品色号 / 规格尺寸 / 商品价格三个字段行同层级展示', () => {
     render(
       <SkuMatrix
         value={createDefaultValue()}
         onChange={vi.fn()}
       />
     )
-    expect(screen.getByText('销售属性')).toBeTruthy()
+    expect(screen.queryByText('销售属性')).toBeNull()
+    for (const label of ['商品色号', '规格尺寸', '商品价格']) {
+      const labelEl = screen.getByText(label)
+      expect(labelEl.tagName).toBe('LABEL')
+      expect(labelEl.className).toContain('w-28')
+      expect(labelEl.className).toContain('text-right')
+      // 与 ProductForm.FieldRow 同为「左标签 + 右内容」字段行
+      expect(labelEl.parentElement?.className).toContain('flex gap-4')
+    }
   })
 
   it('空值状态下显示占位提示', () => {
@@ -50,19 +58,19 @@ describe('SkuMatrix (#563)', () => {
       />
     )
     expect(
-      screen.getByText('请先完善颜色分类、规格尺寸')
+      screen.getByText('请先完善商品色号、规格尺寸')
     ).toBeTruthy()
   })
 
-  it('渲染颜色分类区块并显示"添加颜色分类"按钮', () => {
+  it('渲染商品色号区块并显示"添加商品色号"按钮', () => {
     render(
       <SkuMatrix
         value={createDefaultValue()}
         onChange={vi.fn()}
       />
     )
-    expect(screen.getByText('颜色分类')).toBeTruthy()
-    expect(screen.getByText('添加颜色分类')).toBeTruthy()
+    expect(screen.getByText('商品色号')).toBeTruthy()
+    expect(screen.getByText('添加商品色号')).toBeTruthy()
   })
 
   // 反向断言（PR-042）：售卖方式**不再是矩阵里的维度** —— 它已上移为商品级基础属性
@@ -91,14 +99,14 @@ describe('SkuMatrix (#563)', () => {
     expect(screen.getByText('规格尺寸')).toBeTruthy()
   })
 
-  it('渲染销售规格表头', () => {
+  it('渲染商品价格表头', () => {
     render(
       <SkuMatrix
         value={createDefaultValue()}
         onChange={vi.fn()}
       />
     )
-    expect(screen.getByText('销售规格')).toBeTruthy()
+    expect(screen.getByText('商品价格')).toBeTruthy()
   })
 
   it('渲染批量填写工具栏', () => {
@@ -131,7 +139,7 @@ describe('SkuMatrix (#563)', () => {
     expect(screen.getByText('▸ 批量输入颜色')).toBeTruthy()
   })
 
-  it('点击添加颜色分类触发 onChange 并增加颜色', () => {
+  it('点击添加商品色号触发 onChange 并增加颜色', () => {
     const onChange = vi.fn()
     render(
       <SkuMatrix
@@ -139,7 +147,7 @@ describe('SkuMatrix (#563)', () => {
         onChange={onChange}
       />
     )
-    fireEvent.click(screen.getByText('添加颜色分类'))
+    fireEvent.click(screen.getByText('添加商品色号'))
     expect(onChange).toHaveBeenCalledTimes(1)
     const nextValue = onChange.mock.calls[0][0]
     expect(nextValue.colors).toHaveLength(1)
@@ -163,7 +171,7 @@ describe('SkuMatrix (#563)', () => {
         onChange={vi.fn()}
       />
     )
-    // 颜色分类标题旁显示 (1)
+    // 商品色号标题旁显示 (1)
     expect(screen.getByText('(1)')).toBeTruthy()
   })
 
@@ -320,7 +328,7 @@ describe('SkuMatrix (#563)', () => {
         onChange={onChange}
       />
     )
-    fireEvent.click(screen.getByText('添加颜色分类'))
+    fireEvent.click(screen.getByText('添加商品色号'))
     expect(onChange).toHaveBeenCalledTimes(1)
     const afterAdd = onChange.mock.calls[0][0]
     expect(afterAdd.colors).toHaveLength(1)
@@ -434,7 +442,7 @@ describe('SkuMatrix (#563)', () => {
     )
     // SKU 表格应渲染（不再显示占位提示）
     expect(
-      screen.queryByText('请先完善颜色分类、规格尺寸')
+      screen.queryByText('请先完善商品色号、规格尺寸')
     ).toBeNull()
     // 表格中显示颜色名称
     expect(screen.getByText('红色')).toBeTruthy()
@@ -467,7 +475,7 @@ describe('SkuMatrix (#563)', () => {
       container.querySelectorAll('thead th')
     ).map((th) => th.textContent || '')
     expect(headers.some((h) => h.includes('售卖方式'))).toBe(false)
-    expect(headers.some((h) => h.includes('颜色分类'))).toBe(true)
+    expect(headers.some((h) => h.includes('商品色号'))).toBe(true)
     expect(headers.some((h) => h.includes('规格尺寸'))).toBe(true)
 
     // ③ 单元格里也不出现任何售卖方式文案
