@@ -66,18 +66,20 @@ interface FieldCellProps {
   children: React.ReactNode
 }
 
-/** 标签左、控件右的横向字段单元（PRD 风格） */
+/**
+ * 标签在上、控件在下的字段单元（issue #10674）：
+ * 属性区内的「货号 / 品牌 / 计价单位 / …」控件必须与其它字段的内容区左边缘对齐，
+ * 不再因为左侧 72px 标签列而整体右缩。
+ */
 function FieldCell({ label, required, error, children }: FieldCellProps) {
   return (
     <div>
-      <div className="flex items-center gap-3">
-        <label className="shrink-0 w-[72px] text-sm text-neutral-600 text-right leading-9">
-          {required && <span className="text-red-500 mr-0.5">*</span>}
-          {label}
-        </label>
-        <div className="flex-1 min-w-0">{children}</div>
-      </div>
-      {error && <p className="ml-[84px] mt-1 text-xs text-red-600">{error}</p>}
+      <label className="block text-sm text-neutral-600 text-left mb-1.5">
+        {required && <span className="text-red-500 mr-0.5">*</span>}
+        {label}
+      </label>
+      <div className="min-w-0">{children}</div>
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
     </div>
   )
 }

@@ -7751,3 +7751,39 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-199
+    legacy_id: ""
+    title: "新增商品页字段对齐：标签列左对齐、商品属性控件左对齐、去掉售卖方式说明与规格尺寸排序（issue #10674）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - products
+      - form
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-27：新增商品页面：商品色号和规格尺寸要和上面的商品分类等字段名称左对齐。商品属性下的货号等信息要和其他字段下的信息左对齐。去掉售卖方式下的“商品的基础属性（不是 SKU 组合项）：SKU 由「颜色 × 门幅」组成；客户下单时可要求优先按整卷发货，订单里再体现分配”这句话。去掉规格尺寸后面的“排序”。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 ProductForm / SkuMatrix / ProductAttributes：字段标签列左对齐、属性区字段标签在上控件在下、售卖方式说明缺失、规格尺寸排序占位缺失；浏览器侧由测试环境新增商品页复核。"
+    data_checks:
+      - "判据 1（会红）：ProductForm.FieldRow 与 SkuMatrix.SkuFieldRow 标签均为 text-left（不含 text-right），商品色号 / 规格尺寸与商品分类等标签左边缘对齐。执行点 = ProductForm.test.tsx + SkuMatrix.test.tsx。"
+      - "判据 2（会红）：ProductAttributes 的货号 / 品牌 / 计价单位等字段标签在上、控件在下，标签无 72px 标签列且左对齐，控件与其它字段内容区左边缘对齐。执行点 = ProductAttributes.test.tsx。"
+      - "判据 3（会红）：售卖方式说明句「商品的基础属性（不是 SKU 组合项）…客户下单时可要求优先按整卷发货」不再渲染。执行点 = ProductForm.test.tsx。"
+      - "判据 4（会红）：规格尺寸区块不再显示「排序」占位（全页仅商品色号保留排序按钮）；不改字段 / 接口 / 校验 / 载荷。执行点 = SkuMatrix.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端表单布局与文案断言，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-27 新增（issue #10674）：新增商品页标签列改左对齐；商品属性区字段标签在上、控件在下与其他字段内容左对齐；去掉售卖方式说明句与规格尺寸排序占位。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ProductForm.test.tsx"
+        - "frontend/admin-web/tests/unit/components/SkuMatrix.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProductAttributes.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

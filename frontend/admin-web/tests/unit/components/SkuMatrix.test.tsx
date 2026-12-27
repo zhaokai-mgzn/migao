@@ -44,7 +44,8 @@ describe('SkuMatrix (#563)', () => {
       const labelEl = screen.getByText(label)
       expect(labelEl.tagName).toBe('LABEL')
       expect(labelEl.className).toContain('w-28')
-      expect(labelEl.className).toContain('text-right')
+      expect(labelEl.className).toContain('text-left')
+      expect(labelEl.className).not.toContain('text-right')
       // 与 ProductForm.FieldRow 同为「左标签 + 右内容」字段行
       expect(labelEl.parentElement?.className).toContain('flex gap-4')
     }
@@ -226,8 +227,9 @@ describe('SkuMatrix (#563)', () => {
         onChange={vi.fn()}
       />
     )
-    // "排序"文本出现在多处（颜色排序按钮 + RowSelectorSection 占位），取第一个
+    // 仅「商品色号」保留排序按钮；规格尺寸的「排序」占位已移除（issue #10674）
     const sortBtns = screen.getAllByText('排序')
+    expect(sortBtns).toHaveLength(1)
     fireEvent.click(sortBtns[0])
     expect(screen.getByText('完成排序')).toBeTruthy()
   })

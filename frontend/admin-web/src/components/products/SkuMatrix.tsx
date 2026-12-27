@@ -469,7 +469,6 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
       <RowSelectorSection
         title="规格尺寸"
         count={validDoorWidths.length}
-        sortableHidden
         onAdd={handleAddDoorWidth}
         canAdd={doorWidths.length < DOOR_WIDTH_OPTIONS.length}
         error={errors?.doorWidths}
@@ -712,7 +711,7 @@ function SkuFieldRow({
 }) {
   return (
     <div className="flex gap-4 items-start">
-      <label className="shrink-0 w-28 text-sm text-neutral-700 text-right text-balance pt-2">
+      <label className="shrink-0 w-28 text-sm text-neutral-700 text-left text-balance pt-2">
         {required && <span className="text-red-500 mr-0.5">*</span>}
         {label}
         {count !== undefined && <span className="ml-1 text-neutral-400">({count})</span>}
@@ -730,8 +729,6 @@ interface RowSelectorSectionProps {
   canAdd: boolean
   error?: string
   children: React.ReactNode
-  /** 排序按钮虽出现在 PRD 但 MVP 可暂时占位（保持视觉一致） */
-  sortableHidden?: boolean
   /** 标题旁的来源徽标（如 `[图片识别]`，issue #5321） */
   badge?: React.ReactNode
 }
@@ -748,9 +745,6 @@ function RowSelectorSection({
   return (
     <SkuFieldRow label={title} count={count} badge={badge}>
       <div>
-        <div className="flex items-center justify-end mb-2">
-          <span className="text-sm text-primary-500 cursor-default select-none">排序</span>
-        </div>
         <div className="flex flex-wrap items-center gap-2">
           {children}
           <button
