@@ -658,15 +658,31 @@ public class ProductionScanService {
         if (finishedGoodsService != null) {
             Map<String, Object> inbound = finishedGoodsService.completedInboundView(
                     tenantId, optionToken.getToken());
+            boolean shipped = false;
+            if (inbound == null) {
+                // issue #10690：已发货件 ⇒ 只读「已出库」块（shipped=true），不得再下发虚拟件工序。
+                inbound = finishedGoodsService.shippedInboundView(tenantId, optionToken.getToken());
+                shipped = inbound != null;
+            }
             view.put("finished_inbound", inbound);
             if (inbound != null) {
-                // 已在库：虚拟「件级工序」不再展示，避免刷新/重扫时再自动报一次；入库卡照旧回显。
                 Object op = view.get("operation");
-                if (op instanceof Map<?, ?> map
+                boolean virtualOp = op instanceof Map<?, ?> map
+                        && isVirtualPieceOperation(String.valueOf(map.get("operation_id")));
+                if (shipped && virtualOp) {
+                    // 已发货：虚拟「件级工序」不再展示（避免自动重报/再次入库）；
+                    // 无真实待做工序 ⇒ completed，避免屏上出现「工序还没确定」的误导。
+                    view.put("operation", null);
+                    view.put("alternatives", List.of());
+                    view.put("completed", Boolean.TRUE);
+                } else if (!shipped && op instanceof Map<?, ?> map
                         && ProductionScanService.DETERMINED_BY_PIECE.equals(map.get("determined_by"))) {
+                    // 已在库（in_stock）：既有语义不变 —— 虚拟/件级工序不再展示，入库卡照旧回显。
                     view.put("operation", null);
                     view.put("alternatives", List.of());
                 }
+                // 已发货但仍有真实待做路线工序（issue #10071）⇒ 保留该工序报工能力，
+                // 仅这些报工不得再次入库（后端 receiveByScanReport 兜底 + complete 侧跳过）。
             }
         }
         return view;

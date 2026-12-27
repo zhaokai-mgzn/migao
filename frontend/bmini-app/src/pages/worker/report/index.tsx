@@ -109,6 +109,7 @@ import {
   finishedInboundBinText,
   finishedInboundQualityText,
   finishedInboundRows,
+  finishedInboundShipped,
   finishedInboundSpec,
 } from '../../../utils/labels/finishedInbound'
 // 本套工序（全量只读展示，issue #10022）：形状归一在自己的纯函数里，页面只摆
@@ -560,6 +561,7 @@ export default function WorkerReportPage() {
   const printFinishedLabel = useCallback(async () => {
     const finished = state.finishedInbound
     if (!finished) return
+    if (finishedInboundShipped(finished)) return
     setLabelNotice('')
     if (!printCapability.ok) {
       setLabelNotice(printCapability.hint)
@@ -1184,6 +1186,16 @@ export default function WorkerReportPage() {
       ) : null}
 
       {state.finishedInbound ? (
+        finishedInboundShipped(state.finishedInbound) ? (
+          <View className='worker-report__finished' data-testid='worker-report-finished-inbound'>
+            <Text className='worker-report__set-title' data-testid='worker-report-finished-shipped'>
+              已出库
+            </Text>
+            <Text className='worker-report__line' data-testid='worker-report-finished-shipped-note'>
+              这件成品已随订单发货出库，不可再次入库。
+            </Text>
+          </View>
+        ) : (
         <View className='worker-report__finished' data-testid='worker-report-finished-inbound'>
           <Text className='worker-report__set-title' data-testid='worker-report-finished-bin'>
             成品入库 · 仓位 {finishedInboundBinText(state.finishedInbound)}
@@ -1225,6 +1237,7 @@ export default function WorkerReportPage() {
             </Text>
           ) : null}
         </View>
+        )
       ) : null}
 
       {phaseError && state.mode === 'scan' ? (

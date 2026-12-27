@@ -244,6 +244,16 @@ public class FinishedGoodsService {
                     tenantId, existing.getBinCode(), existing.getInboundNo());
             return inboundView(tenantId, token, existing, true);
         }
+        // issue #10690：已发货件 / 已发货订单不得再次入库（出库不可撤销；unpacked 不在此列）。
+        if (stockMapper.selectShippedByWashLabel(tenantId, token.getToken()) != null
+                || isShippedOrder(order)) {
+            log.info("[成品入库] 扫码报工：这件/本单已发货，拒绝再次入库: tenant={}, orderNo={}, orderItemId={}",
+                    tenantId, order == null ? null : order.getOrderNo(), token.getOrderItemId());
+            throw new BusinessException("FINISHED_PIECE_SHIPPED",
+                    "这件成品已发货（随订单出库），不能再入库",
+                    409,
+                    "已发货的成品不可再次入库；如需返库请走退货/返库流程（不支持裸扫水洗唛自动入库）");
+        }
         OrderItem item = token.getOrderItemId() == null ? null : orderItemMapper.selectById(token.getOrderItemId());
         if (item == null) {
             log.warn("[成品入库] 扫码报工：码挂不到订单行，跳过入库: tenant={}, orderItemId={}",
@@ -277,6 +287,31 @@ public class FinishedGoodsService {
         }
         FinishedGoodsStock stock = stockMapper.selectInStockByWashLabel(tenantId, token.getToken());
         return stock == null ? null : inboundView(tenantId, token, stock, true);
+    }
+
+    /**
+     * 扫到一张**已发货**的唛 ⇒ 只读的「已出库」块（issue #10690）：复用入库块形状并加
+     * {@code shipped=true}，前端据此显示只读已出库态、不再给打印/入库动作。
+     *
+     * @return 同上入库块（{@code shipped=true}）；未发货 / 不是件码 ⇒ {@code null}
+     */
+    public Map<String, Object> shippedInboundView(Long tenantId, String key) {
+        com.migao.admin.entity.ProcessingSetPartToken token = StringUtils_resolveToken(tenantId, key);
+        if (token == null) {
+            return null;
+        }
+        FinishedGoodsStock stock = stockMapper.selectShippedByWashLabel(tenantId, token.getToken());
+        if (stock == null) {
+            return null;
+        }
+        Map<String, Object> out = inboundView(tenantId, token, stock, true);
+        out.put(FinishedGoodsStock.STATUS_SHIPPED, true);
+        return out;
+    }
+
+    /** 订单是否已发货（issue #10690）：已发货订单的任何件都不得再次入库。 */
+    private static boolean isShippedOrder(Order order) {
+        return order != null && FinishedGoodsStock.STATUS_SHIPPED.equals(order.getStatus());
     }
 
     /**

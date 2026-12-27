@@ -1248,6 +1248,44 @@ class ProductionScanCompleteServiceTest {
     }
 
     @Test
+    @DisplayName("🔴 #10690 已发货订单仍有真实待做路线工序报工 ⇒ 跳过入库（finished_inbound_skipped），不调 receiveByScanReport")
+    void shippedOrderReportSkipsFinishedInbound() {
+        ProcessingPositionOperation packOp = op("op-pack", ITEM_CLOTH, 3, "打包", "1", "0", new BigDecimal("1.00"));
+        stubPending(packOp);
+        when(positionOperationMapper.selectById("op-pack")).thenReturn(packOp);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(
+                Order.builder().id(ORDER_ID).tenantId(TENANT).orderNo("SO-1").deleted(0).status("shipped").build());
+
+        Map<String, Object> result = service.complete(body(TOKEN), TENANT, "key-shipped", WORKER);
+
+        assertThat(result.get("status")).as("工序报工照常成功（#10071 允许先出库后补工序）").isEqualTo("done");
+        assertThat(result.get("finished_inbound")).isNull();
+        assertThat((String) result.get("finished_inbound_skipped")).contains("已发货");
+        verify(finishedGoodsService, never()).receiveByScanReport(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("🔴 #10690 已发货订单的专属件虚拟路径仍由后端成品入库兜底拦住（409 且不落报工流水）")
+    void shippedOrderVirtualPieceReportIsRejectedByBackend() {
+        ProcessingSetPartToken optionToken = ProcessingSetPartToken.builder()
+                .id("token-option").tenantId(TENANT).processingOrderId(PO_ID).setId(SET_ID)
+                .orderItemId(ITEM_CLOTH).positionKind("布帘")
+                .pieceKind(ProcessingSetPartToken.KIND_OPTION).optionName("余料带回")
+                .token(TOKEN).deleted(0).build();
+        when(setPartTokenMapper.selectOne(any())).thenReturn(optionToken);
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of());
+        when(finishedGoodsService.receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三")))
+                .thenThrow(new BusinessException("FINISHED_PIECE_SHIPPED",
+                        "这件成品已发货（随订单出库），不能再入库", 409, "已发货的成品不可再次入库"));
+
+        assertThatThrownBy(() -> service.complete(body(TOKEN), TENANT, "key-ship-virt", WORKER))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已发货");
+        verify(workLogMapper, never()).insert(any(ProductionWorkLog.class));
+        verify(clientRequestIdService).discard(TENANT, "key-ship-virt");
+    }
+
+    @Test
     @DisplayName("非打包工序 ⇒ 不触达成品入库（finished_inbound 为 null、零调用）")
     void nonPackReportDoesNotTouchFinishedGoods() {
         stubPending(Set_OP_CLOTH_DONE_0);

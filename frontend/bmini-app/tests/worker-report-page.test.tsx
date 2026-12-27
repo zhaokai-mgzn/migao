@@ -653,6 +653,29 @@ describe('扫码报工页（issue #7812）', () => {
     )
   })
 
+  it('⑦b 🔴 #10690 已发货件只渲染只读「已出库」卡：无成品入库标题/质检/标签行/打印按钮', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...MAIN_VIEW,
+        completed: true,
+        operation: null,
+        finished_inbound: { ...FINISHED_INBOUND, shipped: true },
+      },
+    })
+    await scanByManual('ab12cd34')
+
+    const card = await screen.findByTestId('worker-report-finished-inbound')
+    expect(card.textContent).toContain('已出库')
+    expect(card.textContent).not.toContain('成品入库')
+    expect(card.textContent).not.toContain('质检：')
+    expect(card.textContent).not.toContain('入库单')
+    expect(screen.queryByTestId('worker-report-finished-rows')).toBeNull()
+    expect(screen.queryByTestId('worker-report-finished-print')).toBeNull()
+    expect(mockPrintRows).not.toHaveBeenCalled()
+  })
+
   it('⑧ 服务端没给 finished_inbound ⇒ 整卡不渲染（不印空卡）', async () => {
     await bootLoggedIn()
     mockResolve.mockResolvedValue({ success: true, data: MAIN_VIEW })
