@@ -27,7 +27,8 @@ import java.util.Set;
  *
  * <p>纸上的码属于**加工单**；页面列出全部成品套帘及其裁剪工序。扫码只带出清单与默认勾选，
  * 真正的记账是工人点“批量报工”之后这一次服务端事务。一次请求只处理当前工人可报、仍待报的
- * 裁剪组工序；每道工序仍走既有的 {@link ProductionService#applyScanComplete}，计件/批次核对/
+ * 裁剪工序（分组=裁剪，或逻辑工序名=裁剪，见 {@link #isCutOperation}，issue #10694）；
+ * 每道工序仍走既有的 {@link ProductionService#applyScanComplete}，计件/批次核对/
  * CAS/完工判定一字不放宽。</p>
  *
  * <h2>为什么不复用扫码解析的旧“选套”路径</h2>
@@ -46,8 +47,16 @@ public class ProductionCutBatchService {
     /** 幂等端点标识（与控制器路径逐字一致）。 */
     public static final String ENDPOINT_CUT_BATCH_REPORT = "POST /api/worker/production/cut-batch/report";
 
-    /** 车间工位分组（schema：裁剪/车位/后道/其他）——本页只处理这一组。 */
+    /** 车间工位分组（schema：裁剪/车位/后道/其他）。 */
     private static final String CUT_GROUP = "裁剪";
+
+    /**
+     * 逻辑裁剪工序名（issue #10694；用户 2026-12-27 裁定「裁剪就是裁剪，精裁是精裁」）。
+     *
+     * <p>工序库允许商家自建分组：group 不是「裁剪」但逻辑名为「裁剪」的工序同样是整单裁剪页可处理的
+     * 裁剪工序；而「精裁」是另一道独立逻辑工序，不得用本常量把它并入。</p>
+     */
+    private static final String CUT_LOGICAL_NAME = "裁剪";
 
     private final ProcessingOrderShortLinkService processingOrderShortLinkService;
     private final ProcessingOrderSetMapper orderSetMapper;
@@ -91,7 +100,7 @@ public class ProductionCutBatchService {
             boolean hasEligiblePending = false;
 
             for (ProcessingPositionOperation op : setOperations) {
-                if (!CUT_GROUP.equals(op.getGroupName())) {
+                if (!isCutOperation(op)) {
                     continue;
                 }
                 anyCut = true;
@@ -226,7 +235,7 @@ public class ProductionCutBatchService {
                     : processingSetReadService.listSetOperations(po.getId(), set.getId(), tenantId);
             int added = 0;
             for (ProcessingPositionOperation op : ops) {
-                if (!CUT_GROUP.equals(op.getGroupName()) || productionService.isDone(op)) {
+                if (!isCutOperation(op) || productionService.isDone(op)) {
                     continue;
                 }
                 String logicalName = ProductionOperationQueryService.logicalOperationName(op.getOperationName());
@@ -353,6 +362,20 @@ public class ProductionCutBatchService {
                     "请刷新页面，从本单列出的套里重新选择");
         }
         return set;
+    }
+
+    /**
+     * 整单裁剪页读面与批量报工写面共用的裁剪工序判定（issue #10694）。
+     *
+     * <p>命中任一条件即视为裁剪工序：① 车间工位分组为「裁剪」（含「精裁」等既有裁剪组工序）；
+     * ② 逻辑工序名为「裁剪」（测试租户原路线 `验收默认路线-1024` 的 `裁剪` 是 group=其他）。
+     * 读面筛选与报工写面筛选必须共用本方法，不得各写一份（只改一面就会出现「列得出、报不了」）。
+     * 非裁剪工序（韩褶 / 上车布 / 定型 / 打包 / 质检 / 出库等）两个条件都不命中，仍被排除。</p>
+     */
+    private static boolean isCutOperation(ProcessingPositionOperation op) {
+        return CUT_GROUP.equals(op.getGroupName())
+                || CUT_LOGICAL_NAME.equals(
+                        ProductionOperationQueryService.logicalOperationName(op.getOperationName()));
     }
 
     private static BigDecimal remainingOf(ProcessingPositionOperation op) {

@@ -18,7 +18,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -285,5 +290,213 @@ class ProductionCutBatchServiceTest {
         verify(productionService).applyScanComplete(eq(order), eq(po), eq(cut), eq(new BigDecimal("10.00")),
                 eq(new BigDecimal("10.00")), eq("normal"), eq(WORKER), eq(TENANT), eq(null));
         verify(orderSetMapper, never()).selectById(anyString());
+    }
+
+    @Test
+    @DisplayName("#10694 读面矩阵：group=其他 但逻辑名为「裁剪」也列出可报；裁剪组的「精裁」保持；非裁剪不混入")
+    void readRecognizesLogicalCutOperationOutsideCutGroup() {
+        ProcessingOrder po = po();
+        ProcessingOrderSet s1 = set("set-1", 1);
+        ProcessingPositionOperation cutOther = op("op-cut-other", "其他", "裁剪", "set-1", "item-1");
+        ProcessingPositionOperation fineCut = op("op-fine-cut", "裁剪", "精裁-布", "set-1", "item-2");
+        ProcessingPositionOperation cutVariant = op("op-cut-variant", "裁剪", "裁剪-布", "set-1", "item-3");
+        ProcessingPositionOperation sewing = op("op-sewing", "车位", "韩褶-布", "set-1", "item-4");
+        ProcessingPositionOperation packing = op("op-packing", "后道", "打包", "set-1", "item-5");
+        when(processingOrderShortLinkService.resolve(SHORT_CODE)).thenReturn(po);
+        when(orderSetMapper.selectList(any(Wrapper.class))).thenReturn(List.of(s1));
+        when(processingSetReadService.listSetOperations("po-1", "set-1", TENANT))
+                .thenReturn(List.of(cutOther, fineCut, cutVariant, sewing, packing));
+        Map<String, Object> overview = new LinkedHashMap<>();
+        overview.put("cut_plan", List.of());
+        when(processingSetReadService.setOverview(eq(s1), anyList(), eq(po), eq(TENANT))).thenReturn(overview);
+        for (ProcessingPositionOperation op : List.of(cutOther, fineCut, cutVariant)) {
+            when(productionService.isDone(op)).thenReturn(false);
+            when(productionService.cuttingBatchView(eq(po), eq(op.getOrderItemId()), eq(op), eq(TENANT)))
+                    .thenReturn(Map.of("batch_required", false));
+        }
+
+        Map<String, Object> result = service.read(SHORT_CODE, TENANT, List.of());
+
+        List<Map<String, Object>> ops = cutOperationsOf(result);
+        assertThat(ops).extracting(row -> row.get("operation_id"))
+                .containsExactly("op-cut-other", "op-fine-cut", "op-cut-variant");
+        assertThat(ops).extracting(row -> row.get("logical_name"))
+                .containsExactly("裁剪", "精裁", "裁剪");
+        assertThat(ops).allSatisfy(row -> assertThat(row.get("eligible")).isEqualTo(true));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> summary = (Map<String, Object>) result.get("summary");
+        assertThat(summary.get("cut_sets")).isEqualTo(1);
+        assertThat(summary.get("eligible_operations")).isEqualTo(3);
+        assertThat(summary.get("selectable_sets")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("#10694 裁剪与精裁是独立逻辑工序：工人绑定「精裁」不授权 group=其他 的「裁剪」，反之亦然")
+    void logicalCutAndFineCutStayIndependentForWorkers() {
+        ProcessingOrder po = po();
+        ProcessingOrderSet s1 = set("set-1", 1);
+        ProcessingPositionOperation cutOther = op("op-cut-other", "其他", "裁剪", "set-1", "item-1");
+        ProcessingPositionOperation fineCut = op("op-fine-cut", "裁剪", "精裁-布", "set-1", "item-2");
+        when(processingOrderShortLinkService.resolve(SHORT_CODE)).thenReturn(po);
+        when(orderSetMapper.selectList(any(Wrapper.class))).thenReturn(List.of(s1));
+        when(processingSetReadService.listSetOperations("po-1", "set-1", TENANT))
+                .thenReturn(List.of(cutOther, fineCut));
+        Map<String, Object> overview = new LinkedHashMap<>();
+        overview.put("cut_plan", List.of());
+        when(processingSetReadService.setOverview(eq(s1), anyList(), eq(po), eq(TENANT))).thenReturn(overview);
+        for (ProcessingPositionOperation op : List.of(cutOther, fineCut)) {
+            when(productionService.isDone(op)).thenReturn(false);
+            when(productionService.cuttingBatchView(eq(po), eq(op.getOrderItemId()), eq(op), eq(TENANT)))
+                    .thenReturn(Map.of("batch_required", false));
+        }
+
+        Map<String, Object> fineCutWorker = service.read(SHORT_CODE, TENANT, List.of("精裁"));
+        assertThat(cutOperationsOf(fineCutWorker))
+                .extracting(row -> row.get("operation_id") + ":" + row.get("worker_allowed") + ":" + row.get("eligible"))
+                .containsExactly("op-cut-other:false:false", "op-fine-cut:true:true");
+
+        Map<String, Object> cutWorker = service.read(SHORT_CODE, TENANT, List.of("裁剪"));
+        assertThat(cutOperationsOf(cutWorker))
+                .extracting(row -> row.get("operation_id") + ":" + row.get("worker_allowed") + ":" + row.get("eligible"))
+                .containsExactly("op-cut-other:true:true", "op-fine-cut:false:false");
+    }
+
+    @Test
+    @DisplayName("#10694 批量报工：group=其他 的「裁剪」照常落账；同套非裁剪工序不被带上")
+    void reportAppliesLogicalCutOperationOutsideCutGroupAndSkipsNonCut() {
+        ProcessingOrder po = po();
+        Order order = new Order();
+        order.setId("order-1");
+        order.setOrderNo("SO-1");
+        ProcessingOrderSet s1 = set("set-1", 1);
+        ProcessingPositionOperation cutOther = op("op-cut-other", "其他", "裁剪", "set-1", "item-1");
+        ProcessingPositionOperation sewing = op("op-sewing", "车位", "韩褶-布", "set-1", "item-4");
+        ProcessingPositionOperation packing = op("op-packing", "后道", "打包", "set-1", "item-5");
+        when(processingOrderShortLinkService.resolve(SHORT_CODE)).thenReturn(po);
+        when(clientRequestIdService.claim(eq(TENANT), eq("req-10694"),
+                eq(ProductionCutBatchService.ENDPOINT_CUT_BATCH_REPORT))).thenReturn(true);
+        when(productionService.resolveOrder(anyString(), eq(TENANT))).thenReturn(order);
+        when(orderSetMapper.selectById("set-1")).thenReturn(s1);
+        when(processingSetReadService.listSetOperations("po-1", "set-1", TENANT))
+                .thenReturn(List.of(cutOther, sewing, packing));
+        when(productionService.isDone(cutOther)).thenReturn(false);
+        when(productionService.cuttingBatchView(eq(po), eq("item-1"), eq(cutOther), eq(TENANT)))
+                .thenReturn(Map.of("batch_required", false));
+        Map<String, Object> applied = new LinkedHashMap<>();
+        applied.put("actual_batch_no", null);
+        when(productionService.applyScanComplete(eq(order), eq(po), eq(cutOther), eq(new BigDecimal("10.00")),
+                eq(new BigDecimal("10.00")), eq("normal"), eq(WORKER), eq(TENANT), eq(null)))
+                .thenReturn(applied);
+
+        Map<String, Object> result = service.report(SHORT_CODE, List.of("set-1"),
+                Map.of(), TENANT, WORKER, List.of("裁剪"), "req-10694");
+
+        assertThat(result.get("reported_operations")).isEqualTo(1);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) result.get("items");
+        assertThat(items).extracting(row -> row.get("operation_id")).containsExactly("op-cut-other");
+        assertThat(items).extracting(row -> row.get("logical_name")).containsExactly("裁剪");
+        verify(productionService).applyScanComplete(eq(order), eq(po), eq(cutOther), eq(new BigDecimal("10.00")),
+                eq(new BigDecimal("10.00")), eq("normal"), eq(WORKER), eq(TENANT), eq(null));
+        verify(productionService, never()).applyScanComplete(any(), any(), eq(sewing), any(), any(), any(),
+                any(), any(), any());
+        verify(productionService, never()).applyScanComplete(any(), any(), eq(packing), any(), any(), any(),
+                any(), any(), any());
+        verify(clientRequestIdService).complete(eq(TENANT), eq("req-10694"), any(Map.class));
+    }
+
+    @Test
+    @DisplayName("#10694 批量报工：整批只有非裁剪工序 ⇒ 拒绝，绝不落账")
+    void reportRejectsSetWithOnlyNonCutOperations() {
+        ProcessingOrder po = po();
+        ProcessingOrderSet s1 = set("set-1", 1);
+        ProcessingPositionOperation sewing = op("op-sewing", "车位", "韩褶-布", "set-1", "item-4");
+        when(processingOrderShortLinkService.resolve(SHORT_CODE)).thenReturn(po);
+        when(clientRequestIdService.claim(eq(TENANT), eq("req-10694-none"), anyString())).thenReturn(true);
+        when(productionService.resolveOrder(anyString(), eq(TENANT))).thenReturn(new Order());
+        when(orderSetMapper.selectById("set-1")).thenReturn(s1);
+        when(processingSetReadService.listSetOperations("po-1", "set-1", TENANT)).thenReturn(List.of(sewing));
+        when(productionService.isDone(sewing)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.report(SHORT_CODE, List.of("set-1"), Map.of(),
+                TENANT, WORKER, List.of(), "req-10694-none"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("没有你当前可报的待裁剪项");
+
+        verify(productionService, never()).applyScanComplete(any(), any(), any(), any(), any(), any(),
+                any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("🧱 类级元守卫（#10694）：read/report 共用唯一 isCutOperation 判定；任一面绕开或内联第二份判定即红")
+    void readAndReportShareSingleCutPredicate() throws IOException {
+        String source = serviceSource();
+        String helper = methodBody(source, "private static boolean isCutOperation(");
+        String read = methodBody(source, "public Map<String, Object> read(");
+        String report = methodBody(source, "public Map<String, Object> report(");
+
+        assertThat(helper)
+                .contains("CUT_GROUP.equals(op.getGroupName())")
+                .contains("CUT_LOGICAL_NAME.equals(")
+                .contains("ProductionOperationQueryService.logicalOperationName(op.getOperationName())");
+        assertThat(countOccurrences(source, "CUT_GROUP.equals("))
+                .as("分组判定只允许在 isCutOperation 里出现一次").isEqualTo(1);
+        assertThat(countOccurrences(source, "CUT_LOGICAL_NAME.equals("))
+                .as("逻辑名裁剪判定只允许在 isCutOperation 里出现一次").isEqualTo(1);
+        assertThat(countOccurrences(source, "getGroupName()"))
+                .as("任何筛选点都不许绕过 helper 直接读分组").isEqualTo(1);
+
+        assertThat(read).contains("if (!isCutOperation(op))")
+                .doesNotContain("CUT_GROUP").doesNotContain("CUT_LOGICAL_NAME");
+        assertThat(report).contains("if (!isCutOperation(op) || productionService.isDone(op))")
+                .doesNotContain("CUT_GROUP").doesNotContain("CUT_LOGICAL_NAME");
+        assertThat(countOccurrences(read + report, "isCutOperation(op)"))
+                .as("读面 + 报工写面恰好各接一次同一判定").isEqualTo(2);
+    }
+
+    private static List<Map<String, Object>> cutOperationsOf(Map<String, Object> readResult) {
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> sets = (List<Map<String, Object>>) readResult.get("sets");
+        assertThat(sets).isNotEmpty();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> operations = (List<Map<String, Object>>) sets.get(0).get("cut_operations");
+        return operations;
+    }
+
+    private static String serviceSource() throws IOException {
+        String relative = "backend/admin-api/src/main/java/com/migao/admin/service/ProductionCutBatchService.java";
+        Path root = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
+        while (root != null && !Files.exists(root.resolve(relative))) {
+            root = root.getParent();
+        }
+        assertThat(root).as("找不到含 backend/admin-api 的仓库根").isNotNull();
+        return Files.readString(root.resolve(relative), StandardCharsets.UTF_8);
+    }
+
+    private static String methodBody(String source, String signature) {
+        int start = source.indexOf(signature);
+        assertThat(start).as("源码中找不到 " + signature).isGreaterThanOrEqualTo(0);
+        int open = source.indexOf('{', start);
+        int depth = 0;
+        for (int i = open; i < source.length(); i++) {
+            char c = source.charAt(i);
+            if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    return source.substring(open + 1, i);
+                }
+            }
+        }
+        throw new AssertionError("方法体括号未闭合：" + signature);
+    }
+
+    private static int countOccurrences(String text, String needle) {
+        int count = 0;
+        for (int i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length())) {
+            count++;
+        }
+        return count;
     }
 }
