@@ -301,3 +301,12 @@ describe('源码：只读面（出现写入口即红）', () => {
     }
   })
 })
+
+describe('页头与同族列表页同一套横排（issue #10629）', () => {
+  test('返回与标题/当前工人同排：标题与工人在 heading 内', async () => {
+    await mountLoggedIn()
+    const heading = document.querySelector('.worker-quality__header > .worker-quality__heading')
+    expect(heading).not.toBeNull()
+    expect(heading?.textContent).toContain('质检记录')
+  })
+})

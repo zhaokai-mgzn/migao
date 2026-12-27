@@ -154,12 +154,14 @@ export default function WorkerCutPlanPage() {
     <View className={`worker-cut-plan ${fontScaleClass(fontScale)}`}>
       <View className='worker-cut-plan__header'>
         <WorkerBackLink />
-        <Text className='worker-cut-plan__title'>{CUT_PLAN_TITLE}</Text>
-        {state.worker ? (
-          <Text className='worker-cut-plan__worker' data-testid='worker-cut-plan-worker'>
-            当前工人：{textOr(state.worker.worker_name)}
-          </Text>
-        ) : null}
+        <View className='worker-cut-plan__heading'>
+          <Text className='worker-cut-plan__title'>{CUT_PLAN_TITLE}</Text>
+          {state.worker ? (
+            <Text className='worker-cut-plan__worker' data-testid='worker-cut-plan-worker'>
+              当前工人：{textOr(state.worker.worker_name)}
+            </Text>
+          ) : null}
+        </View>
       </View>
 
       {unauthorized ? (

@@ -11,6 +11,12 @@
 - 本单裁剪失败态改为平台中性的「没读到整单码：请重新扫加工单上的二维码」，不再要求工人用微信。
 - 判据：`frontend/bmini-app/tests/worker-reprint-page.test.tsx`、`cut-batch-page.test.tsx` 的 F11/F12 用例（BM-023/BM-024/BM-026/BM-051/BM-078；BM-089）。
 
+### 质检记录 / 精裁清单页头与同族工人列表页统一（2026-12-27，issue #10629）
+
+- 两页的「返回」不再独占一行：返回 + 标题/当前工人与同族列表页一样横排，标题起点与页头高度对齐。
+- 两页没有刷新动作，未强行补「刷新」；读数据/扫码逻辑、字段和颜色/字号 token 均未改。
+- 判据：`frontend/bmini-app/tests/worker-quality-page.test.tsx`、`worker-cut-plan-page.test.tsx` 的结构判据（MC-226）；合并后 testenv SUNMI 720 宽截图复核。
+
 ### 待出库单长收货人不再把「电话：」和号码拆成两行（2026-12-27，issue #10625）
 
 - 待出库单卡片的收货人、电话拆成独立行；长收货人姓名不再让「电话：」留在行尾、号码掉到下一行。`shipment-orders-consignee-<i>` 仍包住两行以兼容既有断言。
