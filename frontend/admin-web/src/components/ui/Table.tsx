@@ -10,7 +10,6 @@ export interface TableColumn<T> {
   title: string
   dataIndex?: keyof T
   width?: string
-  align?: 'left' | 'center' | 'right'
   sortable?: boolean
   /**
    * 允许数据格折行（issue #7217）。
@@ -88,7 +87,7 @@ function Table<T extends Record<string, any>>({
   return (
     <div data-testid={testId} className="w-full overflow-x-auto">
       <table
-        className="w-full border-collapse"
+        className="list-table w-full border-collapse"
         style={minWidth ? { minWidth: `${minWidth}px` } : undefined}
       >
         <thead>
@@ -156,8 +155,6 @@ function Table<T extends Record<string, any>>({
                     className={cn(
                       'px-4 py-0.5 text-sm text-neutral-700',
                       !column.wrap && 'whitespace-nowrap',
-                      column.align === 'center' && 'text-center',
-                      column.align === 'right' && 'text-right',
                       // 右缘冻结：不透明底色（挡住横滚经过的格）+ 与表头同一条左分隔线
                       column.stickyRight && 'sticky right-0 z-10 border-l border-neutral-200 bg-white'
                     )}

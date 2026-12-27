@@ -469,7 +469,7 @@ export default function StockLedgerPage() {
             {loading && rows.length === 0 ? (
               <TableSkeleton rows={PAGE_SIZE} columns={9} />
             ) : (
-            <table className="min-w-full text-sm">
+            <table className="list-table min-w-full text-sm">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr className="bg-neutral-50 text-left text-neutral-600">
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">时间</th>
@@ -566,7 +566,7 @@ export default function StockLedgerPage() {
             {batchLoading && batches.length === 0 ? (
               <TableSkeleton rows={PAGE_SIZE} columns={8} />
             ) : (
-            <table className="min-w-full text-sm">
+            <table className="list-table min-w-full text-sm">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr className="bg-neutral-50 text-left text-neutral-600">
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">批次号</th>

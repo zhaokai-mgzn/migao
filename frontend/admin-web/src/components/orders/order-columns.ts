@@ -3,7 +3,7 @@
  *
  * 口径（issue #10594，2026-12-26 用户裁定）：
  * - 默认列序固定为：订单号 / 收货人信息 / 采购商品 / 订单金额 / 下单时间 / 交付日期 /
- *   制单人 / 备注 / 订单状态 / 操作；其余列（加急 / 打印 / 采购明细 / 实收款）已下线。
+ *   订单状态 / 备注 / 制单人 / 操作；其余列（加急 / 打印 / 采购明细 / 实收款）已下线。
  * - 订单号（首列）、操作（末列，右缘冻结）固定显示、不可隐藏 / 移动。
  * - 偏好存 localStorage（与侧栏宽度 / 面板开合同一套 UI 偏好口径）：本机、本浏览器生效，
  *   换设备不同步。存储损坏 / 含已下线列名 ⇒ 归一化回默认，不白屏、不丢列。
@@ -21,7 +21,7 @@ export type OrderColumnKey =
   | 'status'
   | 'actions'
 
-/** 默认列序（issue #10594 用户指定，逐字一致）。 */
+/** 默认列序（issue #10594 用户指定；issue #10620 调整：订单状态移到备注前，制单人移到备注后）。 */
 export const ORDER_COLUMN_ORDER: OrderColumnKey[] = [
   'orderNo',
   'customer',
@@ -29,9 +29,9 @@ export const ORDER_COLUMN_ORDER: OrderColumnKey[] = [
   'totalAmount',
   'createdAt',
   'deliveryDate',
-  'creator',
-  'remark',
   'status',
+  'remark',
+  'creator',
   'actions',
 ]
 
@@ -66,7 +66,7 @@ export interface OrderColumnPrefs {
   hidden: OrderColumnKey[]
 }
 
-export const ORDER_COLUMN_STORAGE_KEY = 'migao.orders.columns.v2' // gitleaks:allow — localStorage 键名，非凭据
+export const ORDER_COLUMN_STORAGE_KEY = 'migao.orders.columns.v3' // gitleaks:allow — localStorage 键名，非凭据
 
 export const DEFAULT_ORDER_COLUMN_PREFS: OrderColumnPrefs = {
   order: [...ORDER_COLUMN_ORDER],

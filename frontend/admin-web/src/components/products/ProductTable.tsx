@@ -197,7 +197,6 @@ export default function ProductTable({
       key: '__select',
       title: '',
       width: '48px',
-      align: 'center',
       render: (record) => (
         <input
           type="checkbox"
@@ -276,7 +275,6 @@ export default function ProductTable({
       key: 'colorCount',
       title: '在售颜色',
       width: '80px',
-      align: 'center',
       render: (record) => (
         <span className="text-neutral-700 text-sm">共{record.colorCount ?? 0}色</span>
       ),
@@ -285,7 +283,6 @@ export default function ProductTable({
       key: 'stock',
       title: '库存',
       width: '80px',
-      align: 'left',
       sortable: true,
       render: (record) => {
         const stock = record.stock ?? 0
@@ -308,7 +305,6 @@ export default function ProductTable({
       key: 'salesCount',
       title: '销量',
       width: '80px',
-      align: 'left',
       sortable: true,
       render: (record) => (
         <span className="text-neutral-700 text-sm">{formatNumber(record.salesCount)}</span>
@@ -318,7 +314,6 @@ export default function ProductTable({
       key: 'salesAmount',
       title: '销售额',
       width: '100px',
-      align: 'left',
       sortable: true,
       render: (record) => (
         <span className="text-neutral-700 text-sm">{formatCurrency(record.salesAmount)}</span>
@@ -328,7 +323,6 @@ export default function ProductTable({
       key: 'createdAt',
       title: '创建时间',
       width: '150px',
-      align: 'left',
       sortable: true,
       render: (record) => <DateTimeCell value={record.createdAt} />,
     },
@@ -336,7 +330,6 @@ export default function ProductTable({
       key: 'status',
       title: '状态',
       width: '80px',
-      align: 'left',
       render: (record) => (
         <StatusBadge
           label={ProductStatusLabels[record.status] || record.status}
@@ -347,7 +340,6 @@ export default function ProductTable({
     {
       key: 'actions',
       title: '操作',
-      align: 'left',
       // 平铺后动作变宽（在架 5 个）：1440 视口下会被卡片右缘裁掉 ⇒ 右缘冻结，始终可见
       // （销售订单 / 审批 / 返工的「操作」列早已 sticky right-0，本页现在同口径）。
       stickyRight: true,

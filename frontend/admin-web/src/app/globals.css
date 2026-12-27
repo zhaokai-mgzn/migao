@@ -55,6 +55,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* issue #10620：列表表格统一口径 —— 表头与数据格一律左对齐，列左右内边距收紧到 0.5rem。
+   列表页 / 列表面板统一在 <table> 上加 `list-table`；打印单据 / 表单行 / 详情页 SKU 表不套用。
+   选择器带元素名，优先级高于单元格上的 px-4 / text-right 等工具类，保证全站同一条口径。 */
+.list-table th,
+.list-table td:not([colspan]) {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+  text-align: left;
+}
+
 /* 细滚动条（暖中性） */
 *::-webkit-scrollbar {
   width: 8px;

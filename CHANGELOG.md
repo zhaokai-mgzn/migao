@@ -6,6 +6,13 @@
 - 退出确认、`workerLogout()`、清本机、回工人登录页与 ≥44 CSS px 触控尺寸均不变。
 - 判据：`frontend/bmini-app/tests/ui-audit-visual-fixes.test.ts` 的 M20b（BM-034）。
 
+### 全列表表格统一左对齐并收紧列间距 + 订单列表列序调整（2026-12-27，issue #10620）
+
+- admin-web 全部列表页 / 列表面板的表格统一加 `list-table` class，由 `globals.css` 单一来源控制：表头与数据格全部左对齐（消除右对齐 / 居中导致的字段错位），列左右内边距统一收紧到 `0.5rem`。覆盖共享 `Table`（商品 / 客户 / 员工 / 知识库 / 审批 / 售后 / 采购 / 返工 / 发文 / 审计等）与原生列表表格（订单、财务、入库 / 出库、生产看板 / 计件 / 派单 / 余料 / 省料、库存台账 / 盘点、供应商、发运、质量检验、加工费 / 工序 / 加工项、选配目录、批量库存等）。打印单据、表单行、详情页 SKU 表、算料键值说明表保持原版式。
+- 共享 `Table` 移除逐列 `align`（右 / 居中）旋钮，表头与数据格统一左对齐；`TableColumn` 不再暴露 `align`。
+- 订单列表默认列序改为：订单号 / 收货人信息 / 采购商品 / 订单金额 / 下单时间 / 交付日期 / 订单状态 / 备注 / 制单人 / 操作；列偏好存储键升至 `migao.orders.columns.v3`，旧 v2 本机偏好重置为新默认。
+- 判据：`list-table-style-guard.test.ts`、`Table.test.tsx`、`data-table.test.tsx`、`order-columns.test.ts`、`OrderTable.test.tsx`、`orders-column-settings.test.tsx`、`orders-key-column-geometry-guard.test.tsx`；用例 UI-193。
+
 ### Windows 终端登录页「登录」按钮不再被矮视口截断（2026-12-27，issue #10617）
 
 - 1024×768 一体机的 WebView 可用高度约 649px；原 PAD 规格（输入框 64px / 主按钮 88px / 卡片大间距）把登录卡撑到 ~700px，按钮底部被截约 47px。新增 `wh5-login-card` 类与三档矮视口规则，只收紧登录卡间距/输入框/主按钮，保留全部登录字段与「企业员工登录」入口；125% / 150% 缩放后更矮的视口与登录失败文案出现时也完整显示。

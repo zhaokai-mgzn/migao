@@ -267,7 +267,7 @@ export default function FeeCombinationsPanel({
           </div>
         ) : (
           <div className="overflow-x-auto">
-          <table className="mt-3 w-full text-sm">
+          <table className="list-table mt-3 w-full text-sm">
             <thead className="bg-neutral-50 text-left text-neutral-500">
               <tr>
                 <th className="px-4 py-2 font-medium whitespace-nowrap">选配组合</th>

@@ -222,7 +222,7 @@ export default function QualityMetricsPanel({
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="mt-2 w-full text-xs">
+                <table className="list-table mt-2 w-full text-xs">
                   <thead className="text-neutral-500">
                     <tr>
                       <th className="whitespace-nowrap py-1 text-left font-medium">名称</th>

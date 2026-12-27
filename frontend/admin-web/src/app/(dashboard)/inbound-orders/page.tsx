@@ -418,7 +418,7 @@ export default function InboundOrdersPage() {
           <TableSkeleton rows={8} columns={view === 'fabric' ? 9 : 7} />
         ) : (
         <div data-testid="inbound-table-scroll" className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="list-table w-full text-sm">
           <thead className="bg-neutral-50 text-neutral-600">
             <tr className="bg-neutral-50 text-left text-neutral-600">
               <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">入库单号</th>
@@ -639,7 +639,7 @@ export default function InboundOrdersPage() {
               >
                 {importReport.message}
               </div>
-              <table className="w-full text-sm">
+              <table className="list-table w-full text-sm">
                 <thead className="bg-neutral-50 text-neutral-600">
                   <tr className="bg-neutral-50 text-left text-neutral-600">
                     <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-16">行号</th>
@@ -758,7 +758,7 @@ export default function InboundOrdersPage() {
                 原料仓单走下面的原表，**一字不动**（零回归）。 */}
             {detail.bizCategory === 'finished' ? (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm border border-neutral-200 rounded overflow-hidden">
+                <table className="list-table w-full text-sm border border-neutral-200 rounded overflow-hidden">
                   <thead className="bg-neutral-50 text-neutral-600">
                     <tr className="bg-neutral-50 text-left text-neutral-600">
                       <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">品名</th>
@@ -798,7 +798,7 @@ export default function InboundOrdersPage() {
             /* 窄屏横向滚动逃逸口 + 表头禁折行（issue #6398 的守卫规则 ①）：本包新增「卷数 / 卷长 / 入库米数」
                 三列后列更宽，不这么做表头会被压成一行一个字 */
             <div className="overflow-x-auto">
-            <table className="w-full text-sm border border-neutral-200 rounded overflow-hidden">
+            <table className="list-table w-full text-sm border border-neutral-200 rounded overflow-hidden">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr className="bg-neutral-50 text-left text-neutral-600">
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">货号 / 颜色 / 门幅</th>

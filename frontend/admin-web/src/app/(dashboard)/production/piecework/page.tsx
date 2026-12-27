@@ -251,7 +251,7 @@ export default function PieceworkReportPage() {
                 className="overflow-x-auto"
                 data-testid={tab === 'position' ? 'piecework-by-position' : 'piecework-by-set'}
               >
-                <table className="w-full text-sm">
+                <table className="list-table w-full text-sm">
                   <thead className="bg-neutral-50 text-neutral-600">
                     <tr className="bg-neutral-50 text-left text-neutral-600">
                       <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{tab === 'position' ? '部位' : '套'}</th>
@@ -286,7 +286,7 @@ export default function PieceworkReportPage() {
               </div>
             ) : tab === 'worker' ? (
               <div className="overflow-x-auto" data-testid="piecework-by-worker">
-                <table className="w-full text-sm">
+                <table className="list-table w-full text-sm">
                   <thead className="bg-neutral-50 text-neutral-600">
                     <tr className="bg-neutral-50 text-left text-neutral-600">
                       <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">工人</th>
@@ -312,7 +312,7 @@ export default function PieceworkReportPage() {
               </div>
             ) : (
               <div className="overflow-x-auto" data-testid="piecework-by-operation">
-                <table className="w-full text-sm">
+                <table className="list-table w-full text-sm">
                   <thead className="bg-neutral-50 text-neutral-600">
                     <tr className="bg-neutral-50 text-left text-neutral-600">
                       <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">工序</th>
@@ -537,7 +537,7 @@ function SettlementSection({ period, workers }: { period: string; workers: Piece
 
       {visible.length > 0 && (
         <div className="overflow-x-auto" data-testid="settlement-list">
-          <table className="w-full text-sm">
+          <table className="list-table w-full text-sm">
             <thead className="bg-neutral-50 text-neutral-600">
               <tr className="bg-neutral-50 text-left text-neutral-600">
                 <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">工人</th>

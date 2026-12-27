@@ -142,7 +142,7 @@ function ImportRowsTable({
       data-testid={`import-${mode}-rows`}
       className="max-h-96 overflow-auto rounded border border-neutral-200"
     >
-      <table className="w-full min-w-[760px] text-sm">
+      <table className="list-table w-full min-w-[760px] text-sm">
         <thead className="sticky top-0 z-10 bg-neutral-50 text-neutral-600">
           <tr>
             <th className="px-3 py-2 text-left font-medium whitespace-nowrap">行号</th>
@@ -496,7 +496,7 @@ export function MigrationWizard({ config }: { config: MigrationWizardConfig }) {
           )}
 
           <div className="mt-4 overflow-x-auto rounded border border-neutral-200">
-            <table className="w-full text-sm">
+            <table className="list-table w-full text-sm">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">旧系统表头</th>

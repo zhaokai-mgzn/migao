@@ -3,8 +3,8 @@
  * 销售订单列偏好纯函数（issue #10303）：默认列序 / 归一化 / 显隐 / 本机读写。
  *
  * 判据（每条都能红）：
- * ① 默认列序 = issue #10594 指定的 10 列（订单号 / 收货人信息 / 采购商品 / 订单金额 /
- *    下单时间 / 交付日期 / 制单人 / 备注 / 订单状态 / 操作）；
+ * ① 默认列序 = issue #10620 调整后的 10 列（订单号 / 收货人信息 / 采购商品 / 订单金额 /
+ *    下单时间 / 交付日期 / 订单状态 / 备注 / 制单人 / 操作）；
  * ② 固定列（订单号 / 操作）不可隐藏、不可移动；
  * ③ 存储里的未知列 / 缺列 / 坏 JSON 都被归一化（不丢列、不白屏）；
  * ④ 读写 round-trip，读失败回退默认。
@@ -32,9 +32,9 @@ describe('订单列表列偏好（issue #10303）', () => {
       'totalAmount',
       'createdAt',
       'deliveryDate',
-      'creator',
-      'remark',
       'status',
+      'remark',
+      'creator',
       'actions',
     ])
     expect(ORDER_COLUMN_ORDER).toHaveLength(10)
@@ -71,6 +71,27 @@ describe('订单列表列偏好（issue #10303）', () => {
     expect(normalizeOrderColumnPrefs(null)).toEqual(normalizeOrderColumnPrefs(DEFAULT_ORDER_COLUMN_PREFS))
     expect(normalizeOrderColumnPrefs('broken')).toEqual(normalizeOrderColumnPrefs(DEFAULT_ORDER_COLUMN_PREFS))
     expect(normalizeOrderColumnPrefs({ order: 'not-array' }).order).toHaveLength(10)
+  })
+
+  it('⑤ 列偏好键升至 v3：旧 v2 偏好不再覆盖新默认列序', () => {
+    expect(ORDER_COLUMN_STORAGE_KEY).toBe('migao.orders.columns.v3')
+    const store = new Map<string, string>([
+      [
+        'migao.orders.columns.v2',
+        JSON.stringify({
+          order: ['customer', 'creator', 'remark', 'status'],
+          hidden: ['deliveryDate'],
+        }),
+      ],
+    ])
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    }
+    expect(readOrderColumnPrefs(storage)).toEqual(
+      normalizeOrderColumnPrefs(DEFAULT_ORDER_COLUMN_PREFS),
+    )
   })
 
   it('④ 本机读写 round-trip；损坏 / 无记录 / 读写抛错都不抛异常', () => {

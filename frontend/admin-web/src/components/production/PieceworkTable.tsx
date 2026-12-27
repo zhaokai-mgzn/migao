@@ -54,7 +54,7 @@ export default function PieceworkTable({ summary, className }: PieceworkTablePro
 
       {perOperation.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-neutral-200">
-          <table className="w-full text-sm">
+          <table className="list-table w-full text-sm">
             <thead>
               <tr className="border-b border-neutral-200 bg-neutral-50/60">
                 <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">工序</th>
@@ -86,7 +86,7 @@ export default function PieceworkTable({ summary, className }: PieceworkTablePro
         <div className="mt-4">
           <div className="mb-2 text-sm font-medium text-neutral-900">分人计件</div>
           <div className="overflow-x-auto rounded-lg border border-neutral-200">
-            <table className="w-full text-sm">
+            <table className="list-table w-full text-sm">
               <thead>
                 <tr className="border-b border-neutral-200 bg-neutral-50/60">
                   <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">工人</th>

@@ -364,7 +364,7 @@ export default function AfterSalesPage() {
           data-testid="after-sales-table-scroll"
           className="overflow-x-auto"
         >
-          <table className="w-full">
+          <table className="list-table w-full">
             <thead className="bg-neutral-50 text-neutral-600">
               <tr className="bg-neutral-50 text-left text-neutral-600">
                 <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">工单号</th>

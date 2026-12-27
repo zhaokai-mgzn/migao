@@ -346,7 +346,7 @@ export default function PurchaseOrdersPage() {
           </div>
         ) : (
           <div data-testid="purchase-table-scroll" className="overflow-x-auto">
-            <table className="w-full text-sm" data-testid="purchase-table">
+            <table className="list-table w-full text-sm" data-testid="purchase-table">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr className="bg-neutral-50 text-left text-neutral-600">
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">单号</th>
@@ -506,7 +506,7 @@ export default function PurchaseOrdersPage() {
 
               {form.lines.length > 0 ? (
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="list-table w-full text-sm">
                     <thead className="bg-neutral-50 text-neutral-600">
                       <tr className="bg-neutral-50 text-left text-neutral-600">
                         <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">商品 / 颜色 / 门幅</th>

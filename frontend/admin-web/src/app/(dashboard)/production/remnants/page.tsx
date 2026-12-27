@@ -564,7 +564,7 @@ export default function RemnantLedgerPage() {
       </div>
 
       <div data-testid="remnant-table-scroll" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
-        <table className="w-full text-xs">
+        <table className="list-table w-full text-xs">
           <thead className="bg-neutral-50 text-neutral-600">
             <tr className="bg-neutral-50 text-left text-neutral-600">
               {['尺寸（长×宽）', '面积', '形态', '来源订单', '来源批次', '缸号', '状态', '回收 / 报废', '操作'].map(

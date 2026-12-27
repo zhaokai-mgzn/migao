@@ -373,7 +373,7 @@ export default function SuppliersPage() {
                 : '付款登记还没做：这里给出的是累计收货额（应付发生额），不是「尚欠」'}
             </div>
             <div className="max-h-40 overflow-auto">
-              <table className="w-full text-sm">
+              <table className="list-table w-full text-sm">
                 <thead className="bg-neutral-50 text-neutral-600">
                   <tr className="bg-neutral-50 text-left text-neutral-600">
                     <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">供应商</th>
@@ -462,7 +462,7 @@ export default function SuppliersPage() {
           </div>
         ) : (
           <div data-testid="suppliers-table-scroll" className="overflow-x-auto">
-          <table className="w-full text-sm" data-testid="supplier-table">
+          <table className="list-table w-full text-sm" data-testid="supplier-table">
             <thead className="bg-neutral-50 text-neutral-600">
               <tr className="bg-neutral-50 text-left text-neutral-600">
                 <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">名称</th>
