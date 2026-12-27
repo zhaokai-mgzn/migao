@@ -27,9 +27,6 @@
   padding: 48px 32px 40px;
   display: flex;
   align-items: center;
-  & > * + * {
-    margin-left: 24px;
-  }
 }
 
 .profile-avatar {
@@ -56,9 +53,6 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  & > * + * {
-    margin-top: 8px;
-  }
 }
 
 .profile-name {
@@ -153,9 +147,6 @@
   justify-content: center;
   min-height: 100vh;
   background-color: $bg-secondary;
-  & > * + * {
-    margin-top: 24px;
-  }
 }
 
 .not-logged-icon {
@@ -190,3 +181,10 @@
   color: #ffffff;
   font-weight: 500;
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.profile-header > .profile-info { margin-left: 24px; }
+.profile-info > .profile-role,
+.profile-info > .profile-tenant { margin-top: 8px; }
+.not-logged-in > .not-logged-text { margin-top: 24px; }
+.not-logged-in > .login-btn { margin-top: 32px; }

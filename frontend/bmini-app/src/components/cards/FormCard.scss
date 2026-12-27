@@ -64,9 +64,6 @@
 .form-card__actions {
   display: flex;
   margin-top: 8px;
-  & > * + * {
-    margin-left: 16px;
-  }
 }
 
 .form-card__submit {
@@ -112,3 +109,6 @@
   color: #484036;
   font-size: 28px;
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.form-card__actions > .form-card__cancel { margin-left: 16px; }

@@ -11,9 +11,6 @@
   &__main {
     display: flex;
     padding: 14px;
-    & > * + * {
-      margin-left: 14px;
-    }
   }
 
   &__image {
@@ -59,9 +56,6 @@
     display: flex;
     align-items: baseline;
     margin-top: 6px;
-    & > * + * {
-      margin-left: 8px;
-    }
   }
 
   &__price {
@@ -111,9 +105,6 @@
   &__actions {
     display: flex;
     padding: 0 14px 14px;
-    & > * + * {
-      margin-left: 10px;
-    }
   }
 
   &__btn {
@@ -163,3 +154,9 @@
   font-weight: 600;
   color: $text-secondary;
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.product-card__main > .product-card__info { margin-left: 14px; }
+.product-card__price-row > .product-card__price-unit + .product-card__price { margin-left: 8px; }
+.product-card__price-row > .product-card__price + .product-card__price-original { margin-left: 8px; }
+.product-card__actions > .product-card__btn + .product-card__btn { margin-left: 10px; }

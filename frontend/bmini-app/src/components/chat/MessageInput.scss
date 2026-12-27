@@ -22,9 +22,6 @@
     background: $bg-secondary;
     border-radius: 48px; // 24pt 大圆角（对齐参考图容器质感）
     padding: $space-md;
-    & > * + * {
-      margin-top: $space-sm;
-    }
   }
 
   // ── 录音状态条（录音中内嵌容器顶部，替代旧 placeholder 文案 hack）──
@@ -32,9 +29,6 @@
     display: flex;
     align-items: center;
     padding: 4px 8px;
-    & > * + * {
-      margin-left: $space-sm;
-    }
   }
 
   &__recording-dot {
@@ -55,9 +49,6 @@
   &__images {
     display: flex;
     flex-wrap: wrap;
-    & > * {
-      margin: 0 $space-sm $space-sm 0;
-    }
   }
 
   &__image-item {
@@ -110,9 +101,6 @@
     align-items: center;
     height: 88px;
     flex-wrap: nowrap;
-    & > * + * {
-      margin-left: $space-xs;
-    }
   }
 
   // 左：键盘 ⇄ 语音切换（触摸热区 88px = 44pt，与其它触摸键同尺度）
@@ -262,3 +250,13 @@
     opacity: 0.7;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.message-input__container > .message-input__recording + .message-input__images,
+.message-input__container > .message-input__recording + .message-input__row,
+.message-input__container > .message-input__images + .message-input__row { margin-top: $space-sm; }
+.message-input__recording > .message-input__recording-text { margin-left: $space-sm; }
+.message-input__images > .message-input__image-item { margin: 0 $space-sm $space-sm 0; }
+.message-input__row > .message-input__center,
+.message-input__row > .message-input__attach,
+.message-input__row > .message-input__actions { margin-left: $space-xs; }

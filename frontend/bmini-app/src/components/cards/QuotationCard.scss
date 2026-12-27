@@ -134,9 +134,6 @@
 .quotation-card__actions {
   display: flex;
   padding-top: 8rpx;
-  & > * + * {
-    margin-left: 16rpx;
-  }
 }
 
 .quotation-card__btn {
@@ -163,3 +160,6 @@
   opacity: 0.5;
   pointer-events: none;
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.quotation-card__actions > .quotation-card__btn + .quotation-card__btn { margin-left: 16rpx; }

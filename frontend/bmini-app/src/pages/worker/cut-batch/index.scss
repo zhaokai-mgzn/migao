@@ -43,23 +43,14 @@
     display: flex;
     flex-direction: column;
     box-shadow: $shadow-card;
-    & > * + * {
-      margin-top: 14px;
-    }
   }
 
   &__set {
-    & > * + * {
-      margin-top: 16px;
-    }
   }
 
   &__set-head {
     display: flex;
     align-items: flex-start;
-    & > * + * {
-      margin-left: 14px;
-    }
   }
 
   &__set-title-wrap {
@@ -67,9 +58,6 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    & > * + * {
-      margin-top: 4px;
-    }
   }
 
   &__set-title {
@@ -113,9 +101,6 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    & > * {
-      margin: 0 12px 12px 0;
-    }
   }
 
   &__check {
@@ -147,9 +132,6 @@
     flex-direction: column;
     padding-top: 12px;
     border-top: 1px solid $border-color;
-    & > * + * {
-      margin-top: 6px;
-    }
   }
 
   &__op-name {
@@ -182,9 +164,6 @@
     padding: 12px;
     border-radius: 12px;
     background: $bg-secondary;
-    & > * + * {
-      margin-top: 8px;
-    }
   }
 
   &__input {
@@ -202,9 +181,6 @@
   &__candidates {
     display: flex;
     flex-wrap: wrap;
-    & > * {
-      margin: 0 8px 8px 0;
-    }
   }
 
   &__candidate {
@@ -252,7 +228,27 @@
       opacity: 0.55;
     }
   }
-  & > * + * {
-    margin-top: 18px;
-  }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距（等价原 flex gap） */
+.cut-batch-page > .cut-batch-page__panel,
+.cut-batch-page > .cut-batch-page__set { margin-top: 18px; }
+.cut-batch-page__panel > .cut-batch-page__counts,
+.cut-batch-page__panel > .cut-batch-page__success,
+.cut-batch-page__panel > .cut-batch-page__error,
+.cut-batch-page__panel > .cut-batch-page__bulk,
+.cut-batch-page__panel > .cut-batch-page__secondary,
+.cut-batch-page__panel > .cut-batch-page__primary,
+.cut-batch-page__panel > .cut-batch-page__hint { margin-top: 14px; }
+.cut-batch-page__set > .cut-batch-page__op,
+.cut-batch-page__set > .cut-batch-page__hint { margin-top: 16px; }
+.cut-batch-page__set-head > .cut-batch-page__set-title-wrap { margin-left: 14px; }
+.cut-batch-page__set-title-wrap > .cut-batch-page__set-meta { margin-top: 4px; }
+.cut-batch-page__bulk > .cut-batch-page__secondary,
+.cut-batch-page__bulk > .cut-batch-page__selected { margin: 0 12px 12px 0; }
+.cut-batch-page__op > .cut-batch-page__op-meta,
+.cut-batch-page__op > .cut-batch-page__op-plan,
+.cut-batch-page__op > .cut-batch-page__op-missing,
+.cut-batch-page__op > .cut-batch-page__batch { margin-top: 6px; }
+.cut-batch-page__batch > .cut-batch-page__input,
+.cut-batch-page__batch > .cut-batch-page__candidates { margin-top: 8px; }

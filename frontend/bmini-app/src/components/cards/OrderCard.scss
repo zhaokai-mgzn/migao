@@ -18,9 +18,6 @@
   &__list {
     display: flex;
     flex-direction: column;
-    & > * + * {
-      margin-top: $space-md;
-    }
   }
 
   &__header {
@@ -28,9 +25,6 @@
     align-items: center;
     justify-content: space-between;
     margin-bottom: $space-md;
-    & > * + * {
-      margin-left: $space-sm;
-    }
   }
 
   &__order-no {
@@ -98,9 +92,6 @@
     align-items: center;
     justify-content: space-between;
     padding: $space-xs 0;
-    & > * + * {
-      margin-left: $space-sm;
-    }
   }
 
   &__item-info {
@@ -108,9 +99,6 @@
     align-items: center;
     flex: 1;
     min-width: 0;
-    & > * + * {
-      margin-left: $space-sm;
-    }
   }
 
   &__item-name {
@@ -167,9 +155,6 @@
     justify-content: space-between;
     border-top: 1px solid $border-color;
     padding-top: $space-sm;
-    & > * + * {
-      margin-left: $space-sm;
-    }
   }
 
   &__date {
@@ -180,9 +165,6 @@
   &__total {
     display: flex;
     align-items: baseline;
-    & > * + * {
-      margin-left: $space-xs;
-    }
   }
 
   &__total-label {
@@ -196,3 +178,11 @@
     color: $brand-gold;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.order-card__list > .order-card + .order-card { margin-top: $space-md; }
+.order-card__header > .order-card__status { margin-left: $space-sm; }
+.order-card__item-row > .order-card__item-amount { margin-left: $space-sm; }
+.order-card__item-info > .order-card__item-qty { margin-left: $space-sm; }
+.order-card__footer > .order-card__total { margin-left: $space-sm; }
+.order-card__total > .order-card__amount { margin-left: $space-xs; }

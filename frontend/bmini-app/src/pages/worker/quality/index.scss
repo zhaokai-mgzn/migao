@@ -150,9 +150,6 @@
     display: flex;
     flex-direction: column;
     margin: 16px 0 0;
-    & > * + * {
-      margin-top: 12px;
-    }
   }
 
   &__record {
@@ -232,3 +229,6 @@
   background: $bg-primary;
   border: 1px solid $primary-color;
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.worker-quality__records > .worker-quality__record + .worker-quality__record { margin-top: 12px; }

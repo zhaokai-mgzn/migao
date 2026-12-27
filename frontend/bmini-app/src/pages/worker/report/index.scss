@@ -64,9 +64,6 @@
       border-left: 8px solid #d97706;
       color: #b45309;
     }
-    & > * + * {
-      margin-top: 6px;
-    }
   }
 
   &__delivery-title {
@@ -98,9 +95,6 @@
     max-width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    & > * + * {
-      margin-top: 16px;
-    }
   }
 
   &__scan,
@@ -113,9 +107,6 @@
     display: flex;
     flex-direction: column;
     box-shadow: $shadow-card;
-    & > * + * {
-      margin-top: 16px;
-    }
   }
 
   /* 成品入库卡（issue #8287）：与报工卡同底，但补一道细描边 —— 它是**另一件事**（入库/贴标），
@@ -130,18 +121,12 @@
     padding: 12px 16px;
     border-radius: 12px;
     background: $bg-secondary;
-    & > * + * {
-      margin-top: 8px;
-    }
   }
 
   &__label-row {
     display: flex;
     @include font-size-scaled(26);
     line-height: 1.4;
-    & > * + * {
-      margin-left: 16px;
-    }
   }
 
   &__label-key {
@@ -206,9 +191,6 @@
     border-radius: 20px;
     padding: 18px 24px;
     box-shadow: $shadow-card;
-    & > * + * {
-      margin-top: 6px;
-    }
   }
 
   &__order-line {
@@ -225,9 +207,6 @@
     margin: 0;
     padding-top: 16px;
     border-top: 1px solid $border-color;
-    & > * + * {
-      margin-top: 6px;
-    }
   }
 
   &__spec-title {
@@ -239,9 +218,6 @@
   &__spec-row {
     display: flex;
     align-items: flex-start;
-    & > * + * {
-      margin-left: 16px;
-    }
   }
 
   &__spec-label {
@@ -337,9 +313,6 @@
     border-radius: 20px;
     background: #ecfdf5;
     border: 2px solid #059669;
-    & > * + * {
-      margin-top: 8px;
-    }
   }
 
   &__success-title {
@@ -366,9 +339,6 @@
     border-radius: 20px;
     background: #fef2f2;
     border: 2px solid #dc2626;
-    & > * + * {
-      margin-top: 8px;
-    }
   }
 
   &__failure-title {
@@ -392,9 +362,6 @@
     margin-top: 8px;
     padding-top: 24px;
     border-top: 1px solid $border-color;
-    & > * + * {
-      margin-top: 16px;
-    }
   }
 
   &__overview-title {
@@ -577,9 +544,6 @@
     border: 1px solid $border-color;
     border-radius: 20px;
     box-shadow: $shadow-card;
-    & > * + * {
-      margin-top: 16px;
-    }
   }
 
   &__rework-head {
@@ -610,9 +574,6 @@
   &__rework-list {
     display: flex;
     flex-direction: column;
-    & > * + * {
-      margin-top: 12px;
-    }
   }
 
   &__rework-record {
@@ -662,9 +623,6 @@
     flex-direction: column;
     padding-top: 16px;
     border-top: 1px solid $border-color;
-    & > * + * {
-      margin-top: 12px;
-    }
   }
 
   &__rework-actions {
@@ -689,11 +647,59 @@
       padding: 0 28px;
       box-sizing: border-box;
     }
-    & > * + * {
-      margin-left: 12px;
-    }
-  }
-  & > * + * {
-    margin-top: 20px;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距（等价原 flex gap） */
+.worker-report > .worker-report__delivery,
+.worker-report > .worker-report__delivery-line,
+.worker-report > .worker-report__entries,
+.worker-report > .worker-report__notice,
+.worker-report > .worker-report__login,
+.worker-report > .worker-report__scan,
+.worker-report > .worker-report__order,
+.worker-report > .worker-report__legacy,
+.worker-report > .worker-report__card.worker-report__block,
+.worker-report > .worker-report__rework,
+.worker-report > .worker-report__finished,
+.worker-report > .worker-report__line { margin-top: 20px; }
+.worker-report__delivery > .worker-report__delivery-detail { margin-top: 6px; }
+.worker-report__scan > .worker-report__input,
+.worker-report__scan > .worker-report__ghost,
+.worker-report__card > .worker-report__line,
+.worker-report__card > .worker-report__op,
+.worker-report__card > .worker-report__notice,
+.worker-report__card > .worker-report__batch,
+.worker-report__card > .worker-report__spec,
+.worker-report__card > .worker-report__receipt,
+.worker-report__card > .worker-report__picker,
+.worker-report__card > .worker-report__success,
+.worker-report__card > .worker-report__failure,
+.worker-report__card > .worker-report__error,
+.worker-report__card > .worker-report__primary,
+.worker-report__card > .worker-report__overview,
+.worker-report__legacy > .worker-report__sets,
+.worker-report__legacy > .worker-report__positions,
+.worker-report__finished > .worker-report__line,
+.worker-report__finished > .worker-report__label-rows,
+.worker-report__finished > .worker-report__hint,
+.worker-report__finished > .worker-report__primary,
+.worker-report__finished > .worker-report__notice { margin-top: 16px; }
+.worker-report__label-rows > .worker-report__label-row + .worker-report__label-row { margin-top: 8px; }
+.worker-report__label-row > .worker-report__label-value { margin-left: 16px; }
+.worker-report__order > .worker-report__order-line + .worker-report__order-line { margin-top: 6px; }
+.worker-report__spec > .worker-report__spec-title + .worker-report__spec-row,
+.worker-report__spec > .worker-report__spec-row + .worker-report__spec-row { margin-top: 6px; }
+.worker-report__spec-row > .worker-report__spec-value { margin-left: 16px; }
+.worker-report__success > .worker-report__success-main,
+.worker-report__success > .worker-report__success-meta { margin-top: 8px; }
+.worker-report__failure > .worker-report__error,
+.worker-report__failure > .worker-report__failure-hint { margin-top: 8px; }
+.worker-report__overview > .worker-report__overview-group { margin-top: 16px; }
+.worker-report__rework > .worker-report__rework-list,
+.worker-report__rework > .worker-report__hint,
+.worker-report__rework > .worker-report__rework-form { margin-top: 16px; }
+.worker-report__rework-list > .worker-report__rework-record + .worker-report__rework-record { margin-top: 12px; }
+.worker-report__rework-form > .worker-report__input,
+.worker-report__rework-form > .worker-report__error,
+.worker-report__rework-form > .worker-report__rework-actions { margin-top: 12px; }

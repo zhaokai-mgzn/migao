@@ -11,9 +11,10 @@
  * | ⑤ | 机台页动作行按钮不得折行（issue #10153）：已报工 / 报返工 3 字同排 | 去掉 nowrap / flex ⇒ 红 |
  * | ⑥ | 每个页面 `pages/**\/index.tsx` 必须有同目录 `index.config.ts`（原生导航标题）；三个补标题的页面逐字：待出库单 / 库存修正 / 本单裁剪 | 删掉任一 `index.config.ts` 或改空标题 ⇒ 具名红 |
  * | ⑦ | 涉钱卡片（商品卡 / 商品表单列表 / 订单卡）不得把缺失价格印成 `0.00`：禁 `price || '0.00'` 与 `(unit_price ?? 0) * (quantity ?? 0)`；缺失走 `priceText(...) === null` 的「未定价」分支 | 改回 `\|\| '0.00'` / `?? 0` 乘法 ⇒ 具名红 |
+ * | ⑧ | **WXSS 兼容**：全部 SCSS 规则选择器不得含通配符 `*`（WeChat 编译报 `编译 .wxss 文件错误`），也不得用 `:is()` / `:where()` / `:has()`；flex 间距改用显式子类选择器 | 任一处写回 `& > * + *` / `*` / `:is(...)` ⇒ 具名红；显式 `.a > .b + .b` 不误报 |
  *
- * ⑥ / ⑦ 是 issue #10605（M9 / M26）的实例判据 + 类级元守卫：前者防「新增页面漏配标题」，
- * 后者防「下一个涉钱沿用 `|| '0.00'`」。
+ * ⑥ / ⑦ / ⑧ 是 issue #10605（M9 / M26 / M1 WXSS）的实例判据 + 类级元守卫：防「新增页面漏配标题」、
+ * 防「下一个涉钱沿用 `|| '0.00'`」、防「下一次图省事用通配符做间距导致真机编译失败」。
  */
 import fs from 'fs'
 import path from 'path'
@@ -127,6 +128,22 @@ function flexGapOffenders(source: string, label: string): string[] {
   return offenders
 }
 
+/** ⑧ WXSS 不支持的选择器：通配符 `*` / `:is()` / `:where()` / `:has()`（真机编译报错）。 */
+function wxssUnsupportedSelectors(source: string, label: string): string[] {
+  const offenders: string[] = []
+  for (const rule of scssRules(source)) {
+    if (rule.selector.includes('*')) {
+      offenders.push(`${label}: 选择器含通配符 * → ${rule.selector}`)
+    }
+    for (const pseudo of [':is(', ':where(', ':has(']) {
+      if (rule.selector.includes(pseudo)) {
+        offenders.push(`${label}: 选择器用了 ${pseudo} → ${rule.selector}`)
+      }
+    }
+  }
+  return offenders
+}
+
 /** ⑦ 缺失价格回落 `0.00` 的扫描（涉钱面：缺失 ≠ 0）。 */
 function missingPriceFallbacks(source: string, label: string): string[] {
   const offenders: string[] = []
@@ -194,6 +211,30 @@ describe('bmini UI 审计守卫（issue #10115 / #10605）', () => {
     expect(flexGapOffenders('.a { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }', 'a')).toEqual([])
     expect(flexGapOffenders('// gap: 8px;\n.a { display: flex; /* gap: 8px; */ margin: 0; }', 'a')).toEqual([])
     expect(flexGapOffenders('.a { display: flex; gap: 0; }', 'a')).toEqual([])
+  })
+
+  it('⑧ WXSS 兼容：SCSS 选择器不得含通配符 * 或 :is/:where/:has（issue #10605 真机 blocker）', () => {
+    const offenders = scopedScssFiles().flatMap((file) =>
+      wxssUnsupportedSelectors(fs.readFileSync(file, 'utf8'), path.relative(ROOT, file)),
+    )
+    expect(offenders).toEqual([])
+  })
+
+  it('⑧ 判别力自证：* / :is / :has 会被抓；显式子类选择器不误报', () => {
+    expect(wxssUnsupportedSelectors('.a { & > * + * { margin-top: 8px; } }', 'x')).toEqual([
+      expect.stringContaining('通配符'),
+    ])
+    expect(wxssUnsupportedSelectors('* { margin: 0; }', 'x').join('\n')).toContain('通配符')
+    expect(wxssUnsupportedSelectors('.a:has(.b) { margin: 0; }', 'x').join('\n')).toContain(':has(')
+    expect(wxssUnsupportedSelectors('.a:is(.b) { margin: 0; }', 'x').join('\n')).toContain(':is(')
+    expect(wxssUnsupportedSelectors('.a:where(.b) { margin: 0; }', 'x').join('\n')).toContain(':where(')
+    // 注释里的 * 不算（scssRules 已剥注释）；显式子类 + 相邻兄弟选择器合法
+    expect(
+      wxssUnsupportedSelectors(
+        '/* 旧写法 & > * + * 不要再用 */\n.a > .b + .b { margin-top: 8px; }',
+        'x',
+      ),
+    ).toEqual([])
   })
 
   it('⑤ 机台页动作行按钮不得折行（issue #10153）：已报工 / 报返工 3 字同排', () => {

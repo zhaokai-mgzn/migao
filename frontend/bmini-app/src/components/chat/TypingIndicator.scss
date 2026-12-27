@@ -12,17 +12,11 @@
     border-radius: 16px 16px 16px 4px;
     padding: 16px 20px;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
-    & > * + * {
-      margin-left: 8px;
-    }
   }
 
   &__dots {
     display: flex;
     align-items: center;
-    & > * + * {
-      margin-left: 6px;
-    }
   }
 
   &__dot {
@@ -64,3 +58,7 @@
     opacity: 1;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.typing-indicator__bubble > .typing-indicator__text { margin-left: 8px; }
+.typing-indicator__dots > .typing-indicator__dot + .typing-indicator__dot { margin-left: 6px; }

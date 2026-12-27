@@ -21,9 +21,6 @@
   &__options {
     display: flex;
     flex-direction: column;
-    & > * + * {
-      margin-top: 8px;
-    }
   }
 
   &__option {
@@ -50,9 +47,6 @@
   &__option-main {
     display: flex;
     flex-direction: column;
-    & > * + * {
-      margin-top: 2px;
-    }
   }
 
   &__option-label {
@@ -117,9 +111,6 @@
     display: flex;
     align-items: center;
     margin-top: 12px;
-    & > * + * {
-      margin-left: 8px;
-    }
   }
 
   &__submit {
@@ -158,3 +149,8 @@
     color: #625545;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距，等价原 flex gap */
+.choice-card__options > .choice-card__option + .choice-card__option { margin-top: 8px; }
+.choice-card__option-desc { margin-top: 2px; }
+.choice-card__actions > .choice-card__submit + .choice-card__skip { margin-left: 8px; }

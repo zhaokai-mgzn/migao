@@ -17,9 +17,6 @@
     & + & {
       border-top: 1px solid $border-color;
     }
-    & > * + * {
-      margin-left: 12px;
-    }
   }
 
   &__image {
@@ -35,9 +32,6 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    & > * + * {
-      margin-top: 6px;
-    }
   }
 
   &__name {
@@ -55,9 +49,6 @@
   &__specs {
     display: flex;
     flex-wrap: wrap;
-    & > * {
-      margin: 0 8px 8px 0;
-    }
   }
 
   &__chip {
@@ -85,9 +76,6 @@
   &__price-row {
     display: flex;
     align-items: baseline;
-    & > * + * {
-      margin-left: 8px;
-    }
   }
 
   &__price {
@@ -155,3 +143,14 @@
   font-weight: 600;
   color: $text-secondary;
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.product-form-list__row > .product-form-list__info,
+.product-form-list__row > .product-form-list__order { margin-left: 12px; }
+.product-form-list__info > .product-form-list__specs,
+.product-form-list__info > .product-form-list__price-row,
+.product-form-list__info > .product-form-list__price-hint,
+.product-form-list__info > .product-form-list__sales { margin-top: 6px; }
+.product-form-list__specs > .product-form-list__chip { margin: 0 8px 8px 0; }
+.product-form-list__price-row > .product-form-list__price-unit + .product-form-list__price { margin-left: 8px; }
+.product-form-list__price-row > .product-form-list__price + .product-form-list__price-original { margin-left: 8px; }

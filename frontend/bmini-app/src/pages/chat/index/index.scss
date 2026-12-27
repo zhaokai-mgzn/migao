@@ -59,9 +59,6 @@
   &__navbar-title {
     display: flex;
     align-items: center;
-    & > * + * {
-      margin-left: 8px;
-    }
   }
 
   &__navbar-logo {
@@ -107,9 +104,6 @@
     opacity: 1;
     overflow: hidden;
     transition: max-height 0.18s ease, opacity 0.12s ease;
-    & > * + * {
-      margin-left: 8px;
-    }
   }
 
   // 收起态：副标题 + 新对话整块收掉（保留品牌身份，入口可展开后再用）
@@ -191,3 +185,8 @@
     color: $brand-gold;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.chat-page__navbar-title > .chat-page__navbar-name,
+.chat-page__navbar-title > .chat-page__navbar-badge { margin-left: 8px; }
+.chat-page__navbar-right > .chat-page__new-chat { margin-left: 8px; }

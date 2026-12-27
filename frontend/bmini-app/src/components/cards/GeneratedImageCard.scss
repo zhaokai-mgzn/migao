@@ -9,9 +9,6 @@
   &--empty {
     display: flex;
     flex-direction: column;
-    & > * + * {
-      margin-top: 8px;
-    }
   }
 
   &__empty-text {
@@ -80,3 +77,6 @@
     color: $text-secondary;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.gen-image-card--empty > .gen-image-card__empty-hint { margin-top: 8px; }
