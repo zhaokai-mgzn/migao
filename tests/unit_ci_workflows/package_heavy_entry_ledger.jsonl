@@ -408,3 +408,4 @@
 {"id":"1798280126.72476.3997","ts":"2026-12-26T10:15:26Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/orders-columns-urgency-10594","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798282230.2694.26603","ts":"2026-12-26T10:50:30Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/orders-columns-urgency-10594","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798342466.88943.7477","ts":"2026-12-27T03:34:26Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/orders-labels-10610","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798345126.11787.12815","ts":"2026-12-27T04:18:46Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/list-actions-vertical-10612","why":"--allow-package-heavy（命令行显式）"}

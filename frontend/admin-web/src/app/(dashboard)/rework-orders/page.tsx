@@ -324,7 +324,7 @@ export default function ReworkOrdersPage() {
                         <span className="text-xs text-neutral-400">{isOpen(row) ? '—' : '已闭环'}</span>
                       ) : (
                         <div
-                          className="flex items-center justify-start gap-3 whitespace-nowrap"
+                          className="flex flex-col items-start justify-start gap-1 whitespace-nowrap"
                           data-testid={`rework-actions-${row.id}`}
                         >
                           {acts.includes('start') ? (

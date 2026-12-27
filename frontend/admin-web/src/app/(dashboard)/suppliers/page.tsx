@@ -497,7 +497,7 @@ export default function SuppliersPage() {
                   </td>
                   <td className="py-2 text-left whitespace-nowrap sticky right-0 bg-white">
                     {canWrite ? (
-                      <div className="flex items-center gap-3 whitespace-nowrap">
+                      <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`supplier-actions-${s.id}`}>
                         <RowActionLink size="sm" onClick={() => openEdit(s)}>编辑</RowActionLink>
                         <RowActionLink
                           size="sm"

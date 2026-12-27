@@ -361,13 +361,14 @@ describe('ProductTable (#646 — 移除 in_warehouse)', () => {
     })
   })
 
-  describe('#1400 — 行内动作横排 + whitespace-nowrap（2026-11-09 起容器 = 平铺动作面）', () => {
-    it('动作面容器有 flex items-center gap-1 whitespace-nowrap', () => {
+  describe('#1400 — 行内动作竖排 + whitespace-nowrap（issue #10612 起对齐订单列表）', () => {
+    it('动作面容器有 flex flex-col items-start gap-1 whitespace-nowrap', () => {
       render(<ProductTable {...defaultProps} />)
       const cell = screen.getByTestId('product-actions-p001')
-      // 同一行内不折行（平铺后动作更多，nowrap 口径不变）
+      // 动作逐条竖排（对齐订单列表，issue #10612）；按钮本身不折行
       expect(cell.className).toMatch(/\bflex\b/)
-      expect(cell.className).toMatch(/\bitems-center\b/)
+      expect(cell.className).toMatch(/\bflex-col\b/)
+      expect(cell.className).toMatch(/\bitems-start\b/)
       expect(cell.className).toMatch(/\bgap-1\b/)
       expect(cell.className).toMatch(/\bwhitespace-nowrap\b/)
     })

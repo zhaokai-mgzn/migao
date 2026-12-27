@@ -162,7 +162,7 @@ export default function ProductTable({
 
     return (
       <div
-        className="flex items-center gap-1 whitespace-nowrap"
+        className="flex flex-col items-start gap-1 whitespace-nowrap"
         data-testid={`product-actions-${record.id}`}
       >
         {/* 行内主行动走 ghost（§32.2：一屏至多一个 primary，那一个是页面头的「新增商品」） */}
