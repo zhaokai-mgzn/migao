@@ -62,6 +62,9 @@
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     }
     #app-boot[hidden] { display: none; }
+    /* Taro H5 会把 #app 换成 #container（当前是 .taro-tabbar__container）；两种根都按内容出现隐藏。 */
+    #app:not(:empty) ~ #app-boot,
+    #container:not(:empty) ~ #app-boot { display: none; }
     .app-boot__spinner {
       width: 28px;
       height: 28px;
