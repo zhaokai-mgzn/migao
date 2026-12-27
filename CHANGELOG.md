@@ -25,6 +25,15 @@
 - 保留 `#wh5-current-worker` 的 textContent 契约（`当前工人：<姓名>（工号 <工号>）`），旧终端 APK 的登录检测与自动切 Taro 首页不受影响。
 - 判据：`frontend/bmini-app/report-h5/tests/worker-h5-audit-2026-12-27.test.mjs` 的 F7 用例；SUNMI 旧页验证。
 
+### 件身份改为「商品行 + 件类型」，套号/帘种只作展示（2026-12-27，issue #10642 / #10643 / #10644 / #10645）
+
+- 全链路去掉「套号 × 部位」作为件身份/判定规则：件 = 商品行（`order_item_id`）+ 件类型（成品帘 `piece_kind=part`；专属件 `piece_kind=option` + `option_name`）。`set_no` / `set_id` / `position_kind` / `position_name` 只保留为展示 / 历史快照。
+- 数据库 V273：件码唯一键、成品仓在库唯一键、车间返工未完结唯一键、质检件级查询索引全部按件重建；迁移幂等 + 终态断言，`schema.sql` 同步终态。
+- 后端：质检 / 返工 / 成品入库 / 旧码扫码选件均按件；质检缺套号 / 多套不再 422；扫码旧码新增 `piece_selections`（一件一行，`needs_selection=["piece"]`），只带 `order_item_id` 也可解析；旧 `selections` / `set_no` 请求继续兼容。
+- 前端：工人端旧码改一步「选一件」；质检 / 返工不再以 `set_no` 作件键/入参（可继续带只作展示）；商家端返工单 / 入库 / 计件 / 精裁清单按件展示（套号/帘种注明展示），订单侧「部位」「部位备注」改「帘种」「备注」。
+- 边界：套分组、套级工序与计费口径不变；存量 `finished_goods_stock` legacy 行（`set_id IS NULL`）继续由旧索引兜底。
+- 判据：`tests/unit_ci_workflows/test_piece_key_order_item_v273.py`、`QualityCheckServiceTest`、`ProductionScanServiceTest`、`ProductionReworkServiceTest`、`ProductionScanCompleteServiceTest`、`MigrationRunnerLiveChainRealDbTest`、`frontend/bmini-app/report-h5/tests/worker-h5-legacy-code.test.mjs`、`frontend/bmini-app/tests/report-state.test.ts`、`worker-report-page.test.tsx`、`worker-quality-page.test.tsx`、`frontend/admin-web/tests/unit/pages/rework-orders.test.tsx`。
+
 ### 工人首页冷启动不再白屏：启动占位、加载态与待处理角标占位（2026-12-27，issue #10638）
 
 - H5 根模板在 Taro 挂载前显示「正在加载…」占位，挂载后隐藏（含 Taro H5 把 `#app` 换成 `#container` 的形态；容器挂出后延迟 1s 再撤，覆盖首屏渲染间隙）；冷启动不再只看到顶栏。
