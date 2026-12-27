@@ -85,6 +85,21 @@ export interface ReportSelectionSet {
 }
 
 /**
+ * 旧码候选「一件」（V273 / issue #10643）：件 = 商品行（`order_item_id`）+ 件类型；
+ * 套号 / 帘种只随行展示（不再是件定位键）。
+ */
+export interface ReportPieceSelection {
+  order_item_id: string
+  set_id?: string | null
+  set_no?: number | string | null
+  set_index?: number | null
+  position_kind?: string | null
+  position_name?: string | null
+  piece_kind?: string | null
+  option_name?: string | null
+}
+
+/**
  * 精裁清单一行（`set_overview.cut_plan[]`，issue #5693；字段名与后端
  * `ProcessingSetReadService#cutPlan` 逐字同名）。
  *
@@ -158,13 +173,18 @@ export interface ReportView {
   operation?: ReportOperation | null
   alternatives?: ReportOperation[] | null
   /**
-   * 旧码降级标记（服务端给的是 `["set","position"]` 这类**标记串**，不是套号对象）。
-   * 非空 ⇒ 必须由工人补齐（绝不默认取第 1 套）。
+   * 旧码降级标记（V273 / #10643 起是 `["piece"]`；老后端是 `["set","position"]`——都只作标记，
+   * 不是候选对象）。非空 ⇒ 必须由工人选一件（绝不默认取第 1 件）。
    */
   needs_selection?: string[] | null
   /**
-   * 旧码降级的**候选清单**（套 + 部位）—— 服务端把候选放在 `selections`（见
-   * `ProductionScanService#degradedView`）；`needs_selection` 只是标记，两件事不是同一个键。
+   * 旧码降级的**一件一行**候选清单（V273 / #10643；套号/帘种只随行展示）。老后端没有这个键时
+   * 由 {@link legacyPieces} 从 `selections` 扁平化并去重（不造第二份口径）。
+   */
+  piece_selections?: ReportPieceSelection[] | null
+  /**
+   * 旧码降级的**候选清单**（老后端形状：套 + 部位）。V273 起只为旧后端兼容保留。
+   * `needs_selection` 只是标记，两件事不是同一个键。
    */
   selections?: ReportSelectionSet[] | null
   /**
@@ -367,7 +387,7 @@ export function signedIn(state: ReportState, worker: ReportState['worker']): Rep
 export function isLegacyScan(view: ReportView | null | undefined): boolean {
   if (!view) return false
   if (Array.isArray(view.needs_selection) && view.needs_selection.length > 0) return true
-  if (legacySets(view).length > 0) return true
+  if (legacyPieces(view).length > 0) return true
   return view.granularity === 'order'
 }
 
@@ -388,7 +408,7 @@ export function applyScan(state: ReportState, view: ReportView | null): ReportSt
     view,
     selection: { setId: null, orderItemId: null },
     mode: !view ? 'scan' : legacy ? 'select' : 'main',
-    notice: legacy ? '这是一张旧码：请先选择套号与部位' : null,
+    notice: legacy ? '这是一张旧码：请选择要报工的一件' : null,
     error: null,
     submitting: false,
     receipt: null,
@@ -400,9 +420,8 @@ export function applyScan(state: ReportState, view: ReportView | null): ReportSt
   }
 }
 
-/** 旧码：选中一套（部位随之清空 —— 半截选择不算选完）。 */
 /**
- * 旧码的**候选套清单**（真值只有一处）：服务端把候选放在 `selections`。
+ * 旧码的**候选套清单**（老后端形状；V273 / #10643 起界面改读 {@link legacyPieces}）。
  *
  * 🔴 2026-11-05（issue #7813 P2b 链内修）：改前这里读的是 `needs_selection`，而服务端给的是
  * `["set","position"]` 标记串 ⇒ 真实响应下套号清单**一个按钮都渲染不出来**（旧码工人卡死），
@@ -413,33 +432,56 @@ export function legacySets(view: ReportView | null | undefined): ReportSelection
   return Array.isArray(view?.selections) ? view?.selections ?? [] : []
 }
 
-export function pickSet(state: ReportState, setId: string, setNo?: number | string | null): ReportState {
+/**
+ * 旧码候选「一件」清单（V273 / issue #10643）—— 页面唯一的候选来源。
+ * 优先服务端 `piece_selections`（一件一行）；老后端只有 `selections` ⇒ 扁平化并按
+ * `order_item_id` 去重（同一件不重复列出）。套号/帘种只随行展示，不再是件身份。
+ */
+export function legacyPieces(view: ReportView | null | undefined): ReportPieceSelection[] {
+  const direct = view?.piece_selections
+  if (Array.isArray(direct) && direct.length > 0) {
+    return direct.filter((p): p is ReportPieceSelection => Boolean(p?.order_item_id))
+  }
+  const out: ReportPieceSelection[] = []
+  const seen = new Set<string>()
+  for (const set of legacySets(view)) {
+    for (const position of set.positions ?? []) {
+      const id = position?.order_item_id
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      out.push({
+        ...position,
+        order_item_id: id,
+        set_id: set.set_id ?? null,
+        set_no: set.set_no ?? null,
+      })
+    }
+  }
+  return out
+}
+
+/** 旧码：选中一件（V273 / #10643；套号/帘种从候选行带入只作展示/旧后端兼容）。 */
+export function pickPiece(state: ReportState, orderItemId: string): ReportState {
+  const piece = legacyPieces(state.view).find((p) => p.order_item_id === orderItemId)
+  const name = piece?.position_name ?? piece?.position_kind ?? ''
+  const setLabel = piece?.set_no != null && piece.set_no !== '' ? ` · 第 ${piece.set_no} 套` : ''
   return {
     ...state,
-    selection: { setId, orderItemId: null },
-    notice: `已选第 ${setNo ?? '?'} 套，请再选部位`,
+    selection: { setId: piece?.set_id ?? null, orderItemId },
+    notice: `已选：${name}${setLabel}`.trim(),
   }
 }
 
-/** 旧码：选中一个部位（此时两截齐全 ⇒ 调用方带 selection 重新解析）。 */
-export function pickPosition(state: ReportState, orderItemId: string, positionName?: string | null): ReportState {
-  const set = legacySets(state.view).find((s) => s.set_id === state.selection.setId)
-  const position = (set?.positions ?? []).find((p) => p.order_item_id === orderItemId)
-  const name = positionName ?? position?.position_name ?? ''
-  return {
-    ...state,
-    selection: { ...state.selection, orderItemId },
-    notice: `已选：第 ${set?.set_no ?? '?'} 套 · ${name}`.trim(),
-  }
-}
-
-/** 旧码的完整选择（**两个都选**才算；否则 `null` —— 半截选择不发给服务端）。 */
+/**
+ * 旧码的完整选择（件 = 商品行；order_item_id 必须有，否则 `null`）。
+ * set_id 有则带上（展示/旧后端兼容；新后端允许只带 order_item_id）。
+ */
 export function legacySelection(
   state: ReportState,
-): { setId: string; orderItemId: string } | null {
+): { setId?: string; orderItemId: string } | null {
   const { setId, orderItemId } = state.selection
-  if (!setId || !orderItemId) return null
-  return { setId, orderItemId }
+  if (!orderItemId) return null
+  return setId ? { setId, orderItemId } : { orderItemId }
 }
 
 /** 「质检」工序（issue #7186：判定即报工 ⇒ 本页不出报工按钮，服务端同款判据）。 */
@@ -458,7 +500,7 @@ export function isQualityOperation(operation: ReportOperation | null | undefined
 export function canReport(state: ReportState, view: ReportView | null = state.view): boolean {
   if (!state.worker) return false // ③ 未登录不能报工
   if (!view || view.completed === true) return false
-  if (isLegacyScan(view) && legacySets(view).length > 0) return false // ① 旧码未选定
+  if (isLegacyScan(view)) return false // ① 旧码未选定一件（V273 / #10643）
   if (!view.operation?.operation_id) return false // ② 工序未确定不得记账
   if (isQualityOperation(view.operation)) return false
   return true

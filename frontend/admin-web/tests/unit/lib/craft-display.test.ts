@@ -77,7 +77,7 @@ describe('craftSpecRows — 订单/快照层（camelCase）', () => {
   it('按 §4.9 表渲染全部 19 个字段（#4876 起「用料公式」「档位」两行随表单字段同步新增；#4880 已删「褶距」行）', () => {
     const rows = craftSpecRows(orderCraftSpec)
     expect(rows.map((row) => row.label)).toEqual([
-      '部位',
+      '帘种',
       '工艺',
       '加工类型',
       '打开方式',
@@ -106,7 +106,7 @@ describe('craftSpecRows — 订单/快照层（camelCase）', () => {
     // ② 快照/报价单口径的 snake_case 别名同样吃（`craft_tier`）—— 一份定义吃两种键名口径
     expect(rowValue(craftSpecRows({ craft_tier: 'standard' }), '档位')).toBe('标准工艺')
     // ③ 缺值不渲染（本文件硬约束）：键缺席 ⇒ 这两行不出现
-    expect(craftSpecRows({ curtainType: '布帘' }).map((r) => r.label)).toEqual(['部位'])
+    expect(craftSpecRows({ curtainType: '布帘' }).map((r) => r.label)).toEqual(['帘种'])
   })
 
   it('#4876 判据：未登记的键**如实回显**（不编中文名、也不静默吞掉 —— 与 cuttingMode 的 fail-closed 刻意不同）', () => {
@@ -196,7 +196,7 @@ describe('craftSpecRows — 订单/快照层（camelCase）', () => {
 describe('craftSpecRows — 报价单（curtain_calc 输出，snake_case）', () => {
   it('同一份定义吃 snake_case 键（不是第二套定义）', () => {
     const rows = craftSpecRows(quoteCraftSpec)
-    expect(rowValue(rows, '部位')).toBe('纱帘')
+    expect(rowValue(rows, '帘种')).toBe('纱帘')
     expect(rowValue(rows, '工艺')).toBe('打孔')
     expect(rowValue(rows, '打开方式')).toBe('四开')
     expect(rowValue(rows, '是否定型')).toBe('否')
@@ -246,7 +246,7 @@ describe('craftSpecRows — 缺值不渲染（§4.9 硬约束 2）', () => {
 
   it('部分缺值 ⇒ 只渲染有值的行（存量单形态：完全没有工艺键）', () => {
     const rows = craftSpecRows({ curtainType: '布帘', colorName: '米白', sellingMethod: 'bulk_cut' })
-    expect(rows).toEqual([{ label: '部位', value: '布帘' }])
+    expect(rows).toEqual([{ label: '帘种', value: '布帘' }])
   })
 
   it('空载荷 / 非对象 ⇒ 空数组（渲染方据此整块不出现）', () => {
@@ -341,7 +341,7 @@ describe('craftSpecRows — 门幅（issue #5022：C 端报价卡展示系统自
       expect(craftSpecRows({ doorWidth: bad }).map((row) => row.label)).not.toContain('门幅')
     }
     // 键缺席（存量单形态）⇒ 同样不出现
-    expect(craftSpecRows({ curtainType: '布帘' }).map((row) => row.label)).toEqual(['部位'])
+    expect(craftSpecRows({ curtainType: '布帘' }).map((row) => row.label)).toEqual(['帘种'])
   })
 
   it('#5022 判据 5：既有「加工类型」行不受影响（`formula_used` 映射逐字不变）', () => {

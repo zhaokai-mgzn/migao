@@ -19,8 +19,8 @@
  *
  * ## 与 `reportState.ts` 的关系（真值只有一份）
  *
- * ① 的判据**不在这里另写一份**：旧码判据 = `reportState.isLegacyScan`，套号清单 = `reportState.legacySets`
- * （服务端的降级形态把候选放在 `selections`，`needs_selection` 只是 `["set","position"]` 标记
+ * ① 的判据**不在这里另写一份**：旧码判据 = `reportState.isLegacyScan`，候选清单 = `reportState.legacyPieces`
+ * （V273 / #10643 起一件一行；老后端从 `selections` 扁平化，`needs_selection` 只是标记
  * —— 见 `ProductionScanService#degradedView`）。本文件只把它们接到「读面」的状态机上。
  *
  * ## 边界（照实登记，§19.1）
@@ -33,9 +33,9 @@
 import {
   MISSING,
   isLegacyScan,
-  legacySets,
+  legacyPieces,
   type ReportOperation,
-  type ReportSelectionSet,
+  type ReportPieceSelection,
   type ReportView,
 } from './reportState'
 
@@ -98,50 +98,38 @@ export function applyReadScan(state: ReadFaceState, view: ReportView | null): Re
     view,
     selection: { setId: null, orderItemId: null },
     mode: !view ? 'scan' : legacy ? 'select' : 'ready',
-    notice: legacy ? '这是一张旧码：请先选择套号与部位' : null,
+    notice: legacy ? '这是一张旧码：请选择要查看的一件' : null,
     error: null,
   }
 }
 
-/** 旧码：选中一套（部位随之清空 —— 半截选择不算选完）。 */
-export function readPickSet(
-  state: ReadFaceState,
-  setId: string,
-  setNo?: number | string | null,
-): ReadFaceState {
+/** 旧码：选中一件（V273 / #10643；套号/帘种从候选行带入只作展示/旧后端兼容）。 */
+export function readPickPiece(state: ReadFaceState, orderItemId: string): ReadFaceState {
+  const piece = legacyPieces(state.view).find((p) => p.order_item_id === orderItemId)
+  const name = piece?.position_name ?? piece?.position_kind ?? ''
+  const setLabel = piece?.set_no != null && piece.set_no !== '' ? ` · 第 ${piece.set_no} 套` : ''
   return {
     ...state,
-    selection: { setId, orderItemId: null },
-    notice: `已选第 ${setNo ?? '?'} 套，请再选部位`,
+    selection: { setId: piece?.set_id ?? null, orderItemId },
+    notice: `已选：${name}${setLabel}`.trim(),
   }
 }
 
-/** 旧码：选中一个部位（两截齐全 ⇒ 调用方带着 selection 重新解析）。 */
-export function readPickPosition(
+/**
+ * 旧码的完整选择（件 = 商品行；order_item_id 必须有，否则 `null`）。
+ * set_id 有则带上（展示/旧后端兼容；新后端允许只带 order_item_id）。
+ */
+export function readSelection(
   state: ReadFaceState,
-  orderItemId: string,
-  positionName?: string | null,
-): ReadFaceState {
-  const set = legacySets(state.view).find((s) => s.set_id === state.selection.setId)
-  const position = (set?.positions ?? []).find((p) => p.order_item_id === orderItemId)
-  const name = positionName ?? position?.position_name ?? ''
-  return {
-    ...state,
-    selection: { ...state.selection, orderItemId },
-    notice: `已选：第 ${set?.set_no ?? '?'} 套 · ${name}`.trim(),
-  }
-}
-
-/** 旧码的完整选择（**两个都选**才算；半截选择不发给服务端）。 */
-export function readSelection(state: ReadFaceState): { setId: string; orderItemId: string } | null {
+): { setId?: string | null; orderItemId: string } | null {
   const { setId, orderItemId } = state.selection
-  if (!setId || !orderItemId) return null
-  return { setId, orderItemId }
+  if (!orderItemId) return null
+  return setId ? { setId, orderItemId } : { orderItemId }
 }
 
-/** 本屏的候选套（旧码才非空；新码 / 未解析 ⇒ 空数组 —— 不拿第 1 套冒充）。 */
-export function readSetChoices(state: ReadFaceState): ReportSelectionSet[] {
-  return legacySets(state.view)
+/** 本屏的候选「一件」（旧码才非空；新码 / 未解析 ⇒ 空数组 —— 不拿第 1 件冒充）。 */
+export function readPieceChoices(state: ReadFaceState): ReportPieceSelection[] {
+  return legacyPieces(state.view)
 }
 
 /**
@@ -341,7 +329,7 @@ export function cutBatchBlockedText(data: CutHeightData | null | undefined): str
 /** 质检记录一行（服务端字段；`reason_label` = 字典中文名，`reason` = 自由补充）。 */
 export interface QualityRecord {
   result?: string | null
-  /** 件键（最近记录列表用）：套号 × 部位；缺值不猜 */
+  /** 套号展示快照（V273 / #10643：件 = 商品行；缺值不猜） */
   set_no?: number | string | null
   position_name?: string | null
   position_kind?: string | null
@@ -428,7 +416,7 @@ export const QUALITY_RECENT_EMPTY_HINT = '还没有质检记录；质检员录�
 export const QUALITY_NOT_ENABLED_HINT =
   '这台设备没有开通「质检」：请让管理员在工人档案里勾上「质检」后再看'
 
-/** 本件（套号 × 部位）—— 水洗唛是部位级码，扫码已指到这一件。 */
+/** 本件（商品行，V273 / #10643）—— 水洗唛/件码扫码已指到这一件；套号/帘种仅作展示。 */
 export function pieceText(view: ReportView | null | undefined): string {
   const setNo = view?.set_no === null || view?.set_no === undefined ? MISSING : String(view.set_no)
   const name = String(view?.position?.position_name ?? view?.position?.position_kind ?? '').trim()

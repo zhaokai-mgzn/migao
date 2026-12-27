@@ -368,7 +368,7 @@ describe('OrderItemList', () => {
       expect(screen.getByText('工艺规格')).toBeInTheDocument()
       expect(screen.getByText('算料口径')).toBeInTheDocument()
       // 输入归工艺组、输出归算料组（两组各自的标签都在）
-      expect(screen.getByText('部位')).toBeInTheDocument()
+      expect(screen.getByText('帘种')).toBeInTheDocument()
       expect(screen.getByText('总褶数')).toBeInTheDocument()
     })
 

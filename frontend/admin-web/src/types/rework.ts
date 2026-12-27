@@ -26,7 +26,7 @@ export interface ReworkOrder {
   operationName: string | null
   qty: number | null
   workerName: string | null
-  // 件定位键（issue #7945，V202）：套号 × 部位 = 一张水洗唛码；null = 未定位（存量/售后开单，不猜）
+  // 件身份（V273 / #10643）：商品行（order_item_id）；套号/帘种只作展示；null = 未定位（存量/售后开单，不猜）
   orderItemId: string | null
   setId: string | null
   setNo: string | null

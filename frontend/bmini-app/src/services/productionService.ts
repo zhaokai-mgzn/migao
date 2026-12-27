@@ -298,7 +298,7 @@ export interface ScanSetOverviewView {
 }
 
 export interface ScanResolveResult {
-  /** set_position = 新码（套 × 部位，部位由码给出）；order = 旧码降级（**必须**选套 + 选部位） */
+  /** set_position = 新码（件由码给出）；order = 旧码降级（**必须**选一件，V273 / #10643） */
   granularity: 'set_position' | 'order'
   order_id: string
   processing_order_no?: string | null
@@ -315,12 +315,15 @@ export interface ScanResolveResult {
   completed?: boolean | null
   completed_at?: string | null
   /**
-   * 旧码降级标记（服务端给 `["set","position"]` 这类**标记串**，不是套号对象）；
-   * 非空 ⇒ 必须由工人补齐（绝不默认取第 1 套）。
+   * 旧码降级标记（V273 / #10643 起是 `["piece"]`；老后端是 `["set","position"]` —— 都只是标记）；
+   * 非空 ⇒ 必须由工人选一件（绝不默认取第 1 件）。
    */
   needs_selection: string[]
+  /** 旧码降级的**一件一行**候选清单（V273 / #10643；套号/帘种只随行展示） */
+  piece_selections?: import('../utils/reportState').ReportPieceSelection[] | null
   /**
-   * 旧码降级的**候选清单**（套 + 部位）；`needs_selection` 只是标记 —— 两份不是同一个键
+   * 旧码降级的**候选清单**（老后端形状：套 + 部位）；V273 起仅为旧后端兼容保留。
+   * `needs_selection` 只是标记 —— 两份不是同一个键
    * （改前 bmini 把标记当候选，真实响应下套号清单渲染不出来，issue #7813 P2b 链内修）。
    */
   selections?: import('../utils/reportState').ReportSelectionSet[] | null
@@ -362,7 +365,8 @@ export interface ScanCompleteResult extends ReportResult {
  * 新码路径恒不传 ⇒ 请求体与改前逐字节一致。
  */
 export interface ScanSelection {
-  setId: string
+  /** 展示 / 旧后端兼容；V273 / #10643 起件身份 = orderItemId（新后端允许不带 setId） */
+  setId?: string | null
   orderItemId: string
 }
 
@@ -460,9 +464,9 @@ export async function scanResolve(
   try {
     const query = [
       operationId ? `&operation_id=${encodeURIComponent(operationId)}` : '',
-      // 🔴 旧码收口（issue #7812）：只有「套 + 部位」**都**选完才带（半截选择不带）
-      selection?.setId && selection?.orderItemId
-        ? `&set_id=${encodeURIComponent(selection.setId)}&order_item_id=${encodeURIComponent(selection.orderItemId)}`
+      // V273 / #10643：件 = 商品行 —— 有 orderItemId 就带；setId 仅展示/旧后端兼容（可缺）
+      selection?.orderItemId
+        ? `${selection.setId ? `&set_id=${encodeURIComponent(selection.setId)}` : ''}&order_item_id=${encodeURIComponent(selection.orderItemId)}`
         : '',
     ].join('')
     const res = await get<ProductionResponse<ScanResolveResult>>(
@@ -535,9 +539,10 @@ export async function completeByScan(
       body.batch_no = payload.batch_no.trim()
     }
   }
-  // 🔴 旧码收口（issue #7812，与 H5 `api.mjs::completeByScan` 同口径）：只在「套 + 部位」都齐时带
-  if (selection?.setId && selection?.orderItemId) {
-    body.set_id = selection.setId
+  // 旧码收口（#7812，与 H5 `api.mjs::completeByScan` 同口径）；V273 / #10643：件 = 商品行
+  // （order_item_id 必须有；set_id 仅展示/旧后端兼容）
+  if (selection?.orderItemId) {
+    if (selection.setId) body.set_id = selection.setId
     body.order_item_id = selection.orderItemId
   }
   try {

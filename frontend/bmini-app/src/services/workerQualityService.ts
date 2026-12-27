@@ -9,8 +9,8 @@
  *   报工页的「质检记录（做工）」块**同一个端点**）。
  *
  * 两者都定义在 `backend/admin-api/src/main/java/com/migao/admin/controller/WorkerQualityController.java`。
- * 件 = 套号 × 部位（issue #7945 / #7973）：带上 `set_no` 时 `latest` 与 `records[0]` **同源**，
- * 多套同部位不串件。
+ * 件 = 商品行（V273 / #10643；issue #7945 / #7973 起 `latest` 与 `records[0]` **同源**）。
+ * `set_no` 仅作展示快照 / 旧后端兼容，不再参与件身份。
  *
  * ## 三条纪律
  *
@@ -82,10 +82,10 @@ export async function fetchQualityRecent(): Promise<QualityResponse> {
 }
 
 /**
- * 读这一件（套号 × 部位）的最新质检判定 + 记录列表（**只读**）。
+ * 读这一件（商品行，V273 / #10643）的最新质检判定 + 记录列表（**只读**）。
  *
- * @param orderItemId 成品帘（水洗唛扫码结果里的 `position.order_item_id`）
- * @param setNo       套号（件键的一半；缺 ⇒ 服务端只能按部位行取，多套同部位会串）
+ * @param orderItemId 成品帘（水洗唛扫码结果里的 `position.order_item_id`；件身份）
+ * @param setNo       套号展示快照 / 旧后端兼容（新后端忽略；可缺）
  */
 export async function fetchQualityLatest(
   orderItemId: string,

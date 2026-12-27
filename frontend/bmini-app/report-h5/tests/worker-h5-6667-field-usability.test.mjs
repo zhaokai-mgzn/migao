@@ -253,11 +253,11 @@ function legacyView() {
   }
 }
 
-test('🔴 ③ 旧码降级态（套清单里没有手上那张码）⇒ 选套清单照旧可点，且**不再**有底部「重扫」（2026-10-26 用户裁定）', () => {
+test('🔴 ③ 旧码降级态（件清单里没有手上那张码）⇒ 选件清单照旧可点，且**不再**有底部「重扫」（2026-10-26 用户裁定）', () => {
   const state = { ...initialState(), worker: { workerName: '张师傅', workerNo: 'W-001' }, view: legacyView(), mode: 'select' }
   const html = renderPage(state, state.view)
-  // 不是死屏：清单本身还能选（旧码的唯一出口）
-  assert.match(html, /data-set-id="s1"/, '旧码降级态必须仍能选套（清单是唯一出口）')
+  // 不是死屏：清单本身还能选（旧码的唯一出口；V273 / #10643 选择单位 = 一件）
+  assert.match(html, /data-piece-id="i1"/, '旧码降级态必须仍能选一件（清单是唯一出口）')
   // 用户 2026-10-26 逐字「底部的重扫按钮先移除…这个功能不需要，没什么用」⇒ 全站不再有重扫按钮
   assert.doesNotMatch(html, /wh5-rescan/, '底部「重扫」按钮已按用户口径撤下')
 })

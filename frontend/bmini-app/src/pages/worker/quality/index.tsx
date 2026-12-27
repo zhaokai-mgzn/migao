@@ -6,8 +6,9 @@
  *
  * 进入先看**最近质检记录**（`GET /api/worker/quality/records`：租户内最新在前、最多 20 条）——
  * 菜单名是「质检记录」，落到内容不能是一张「先扫一扫」的空门。
- * 需要按某一件（套号 × 部位）看状态时，再点次要入口「按件查看」：扫码 / 输码定位到这一件后，
- * 走 `GET /api/worker/quality/latest?order_item_id=…&set_no=…`（与 `/w/` 报工屏的质检块同一口径）。
+ * 需要按某一件看状态时，再点次要入口「按件查看」：扫码 / 输码定位到这一件后，
+ * 走 `GET /api/worker/quality/latest?order_item_id=…`（件 = 商品行；`set_no` 仅旧后端兼容/展示，
+ * 与 `/w/` 报工屏的质检块同一口径）。
  *
  * ## 搬迁口径（`/w/` 的质检区块 → 小程序的一条入口）
  *
@@ -20,8 +21,8 @@
  *
  * ## `/w/` 四条硬约束在本页的落点
  *
- * - ① **旧码 ⇒ 进 select 态，绝不默认取第 1 套**：多套同部位时猜错套 = 把**别的套**的质检结论
- *   摆给质检员看。⇒ 旧码只出选套 / 选部位，选完才取。
+ * - ① **旧码 ⇒ 进 select 态，绝不默认取第 1 件**：猜错件 = 把**别的件**的质检结论摆给质检员看。
+ *   ⇒ 旧码只出「选一件」（V273 / #10643：件 = 商品行，套号/帘种只展示），选完才取。
  * - ② 工序未确定 ⇒ **不得出现报工按钮**：本页没有报工按钮，只明说「这道工序还没定」。
  * - ③ 未登录 ⇒ 不得出现报工按钮：未登录只给去登录。
  * - ④ **屏上只认服务端**：状态词只由 `qualityStateText` 给 —— 读失败说「未读到」，
@@ -62,8 +63,7 @@ import {
   qualityRecordRows,
   qualityStateText,
   readFaceInitial,
-  readPickPosition,
-  readPickSet,
+  readPickPiece,
   reportHandoffUrl,
   textOr,
   type QualityRead,
@@ -204,6 +204,7 @@ export default function WorkerQualityPage() {
         setState((prev) => applyReadScan(prev, res.data!))
         const itemId = res.data.position?.order_item_id
         if (itemId) {
+          // set_no 只作展示快照/旧后端兼容（V273 / #10643：件 = 商品行）
           void loadQuality(itemId, res.data.set_no === null ? null : String(res.data.set_no ?? ''))
         } else if (res.data.granularity !== 'order') {
           // 新码却没有部位 ⇒ 说明这一张码指不到具体一件（不猜，也不去读一个空的件）
@@ -401,13 +402,14 @@ export default function WorkerQualityPage() {
         <WorkerReadLegacyPicker
           prefix='worker-quality'
           state={state}
-          onPickSet={(setId, setNo) => setState((prev) => readPickSet(prev, setId, setNo))}
-          onResetSet={() => setState((prev) => ({ ...prev, selection: { setId: null, orderItemId: null } }))}
-          onPickPosition={(orderItemId, positionName) => {
-            const next = readPickPosition(state, orderItemId, positionName)
+          onPickPiece={(orderItemId) => {
+            const next = readPickPiece(state, orderItemId)
             setState(next)
-            if (next.selection.setId && next.selection.orderItemId) {
-              void resolve(token, { setId: next.selection.setId, orderItemId: next.selection.orderItemId })
+            if (next.selection.orderItemId) {
+              void resolve(token, {
+                setId: next.selection.setId,
+                orderItemId: next.selection.orderItemId,
+              })
             }
           }}
         />

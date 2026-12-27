@@ -61,6 +61,9 @@ describe('CutPlanTable（issue #5693 精裁输出清单）', () => {
     render(<CutPlanTable sets={SETS} />)
 
     const row = screen.getByTestId('cut-plan-row-CSO260915-02615-014-oi-cloth')
+    // V273 / #10643：套号只作展示（件 = 商品行 + 件类型）；本表不摆「部位」列
+    expect(screen.getByRole('columnheader', { name: '套号（展示）' })).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: '部位' })).toBeNull()
     expect(within(row).getByText('CSO260915-02615-014')).toBeInTheDocument()
     // 货号列（issue #7737）：只印货号 / 商品名 —— 帘种与组件不再上屏
     expect(within(row).getByText('布艺遮光帘A')).toBeInTheDocument()

@@ -10,7 +10,7 @@
  *
  * ## 四条硬约束（判据在 `src/utils/reportState.ts`，本页只按它渲染）
  *
- * ① 旧码（`granularity:'order'`）⇒ 进选套/选部位态，**绝不默认取第 1 套**；
+ * ① 旧码（`granularity:'order'`）⇒ 进「选一件」态，**绝不默认取第 1 件**；
  * ② 工序未确定（`operation == null`）⇒ **不出报工按钮**；
  * ③ 未登录 ⇒ **不出报工按钮**，**就地**给与终端 `/w/` 逐字一致的登录表单（issue #8194：
  *    不再跳三角色登录页 —— 手里那个码不绕路、扫码这一步不被别的页面打断）；
@@ -63,12 +63,11 @@ import {
   hasReworkRecords,
   initialState,
   kindText,
+  legacyPieces,
   legacySelection,
-  legacySets,
   openReworkRecord,
   operationName,
-  pickPosition,
-  pickSet,
+  pickPiece,
   progressText,
   qtyText,
   REWORK_STATUS_LABELS,
@@ -602,7 +601,7 @@ export default function WorkerReportPage() {
   const boundNames = boundOperationNames(state.view)
   const showPicker = boundNames.length !== 1 && !state.view?.completed && candidates.length > 1
   const legacy = state.mode === 'select'
-  const currentSet = legacySets(state.view).find((s) => s.set_id === state.selection.setId)
+  const pieces = legacyPieces(state.view)
   // 本套工序（**全量**只读，issue #10022）：2026-10-28 #7965 的“只显示自己那道”已被
   // 2026-12-17 用户裁定反转 —— 工人要看得到整套还有哪几道；能不能报仍由服务端决定。
   const overview = overviewGroups(state.view, boundNames)
@@ -783,47 +782,27 @@ export default function WorkerReportPage() {
       {legacy ? (
         <View className='worker-report__legacy' data-testid='worker-report-legacy'>
           <Text className='worker-report__notice' data-testid='worker-report-legacy-notice'>
-            {state.notice || '这是一张旧码：请先选择套号与部位'}
+            {state.notice || '这是一张旧码：请选择要报工的一件'}
           </Text>
-          {!state.selection.setId ? (
-            <View className='worker-report__sets' data-testid='worker-report-sets'>
-              {legacySets(state.view).map((set, index) => (
-                <Button
-                  key={set.set_id}
-                  className='worker-report__set'
-                  data-testid={`worker-report-set-${index}`}
-                  onClick={() => setState((prev) => pickSet(prev, set.set_id, set.set_no))}
-                >
-                  第 {set.set_no ?? index + 1} 套
-                </Button>
-              ))}
-            </View>
-          ) : (
-            <View className='worker-report__positions' data-testid='worker-report-positions'>
-              {(currentSet?.positions ?? []).map((position, index) => (
-                <Button
-                  key={position.order_item_id}
-                  className='worker-report__position'
-                  data-testid={`worker-report-position-${index}`}
-                  onClick={() => {
-                    const next = pickPosition(state, position.order_item_id, position.position_name)
-                    setState(next)
-                    const selection = legacySelection(next)
-                    if (selection) void resolve(token, { selection })
-                  }}
-                >
-                  {position.position_name || position.position_kind || MISSING}
-                </Button>
-              ))}
+          {/* V273 / issue #10643：选择单位 = 一件（商品行 + 件类型）；套号/帘种只随行展示 */}
+          <View className='worker-report__sets' data-testid='worker-report-pieces'>
+            {pieces.map((piece, index) => (
               <Button
+                key={piece.order_item_id}
                 className='worker-report__set'
-                data-testid='worker-report-reset-set'
-                onClick={() => setState((prev) => ({ ...prev, selection: { setId: null, orderItemId: null } }))}
+                data-testid={`worker-report-piece-${index}`}
+                onClick={() => {
+                  const next = pickPiece(state, piece.order_item_id)
+                  setState(next)
+                  const selection = legacySelection(next)
+                  if (selection) void resolve(token, { selection })
+                }}
               >
-                换一套
+                {piece.position_name || piece.position_kind || MISSING}
+                {piece.set_no == null || piece.set_no === '' ? '' : ` · 第 ${piece.set_no} 套`}
               </Button>
-            </View>
-          )}
+            ))}
+          </View>
         </View>
       ) : null}
 

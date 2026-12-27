@@ -31,6 +31,7 @@ import {
   MACHINE_ENTRY_HREF,
   normalizeWorkType,
   PAGE_INSPECT,
+  pieceSelections,
   reduce,
   renderPage,
 } from './render.mjs'
@@ -409,8 +410,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   //    （工人档案里没开这一页 ⇒ 403）。这里少渲染一块，不等于挡住了接口。
   // ══════════════════════════════════════════════════════════════════════════════
   const qualityItemId = () => (_v8 => _v8 != null ? _v8 : null)((state.view == null ? void 0 : (state.view.position == null ? void 0 : state.view.position.order_item_id)))
-  /** 件键（issue #7973）：套号 × 部位 —— 读面返回时必须仍是**这一件**，否则丢弃（多套同部位会串）。 */
-  const qualityPieceKey = () => `${(_v4 => _v4 != null ? _v4 : '')(qualityItemId())}|${(_v9 => _v9 != null ? _v9 : '')((state.view == null ? void 0 : state.view.set_no))}`
+  /** 件键（V273 / issue #10643）：商品行（套号只作展示，不参与件键/串件判定）。 */
+  const qualityPieceKey = () => qualityItemId() || ''
 
   async function loadQuality() {
     const itemId = qualityItemId()
@@ -419,9 +420,9 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     const pieceKey = qualityPieceKey()
     dispatch({ type: 'qualityLoading' })
     try {
-      // 件键随读面带上（issue #7945 / #7973）：只按部位行取最新会把 A 樘的判定画到 B 樘上
+      // 件键 = order_item_id；set_no 只作展示快照/旧后端兼容（服务端已按商品行读）
       const d = await api.qualityLatest(itemId, (_v10 => _v10 != null ? _v10 : null)((state.view == null ? void 0 : state.view.set_no)))
-      // 读回来时屏已经换了一件 / 一套 ⇒ 丢弃（避免把上一件的判定画到这一件上）
+      // 读回来时屏已经换了一件 ⇒ 丢弃（避免把上一件的判定画到这一件上）
       if (qualityItemId() !== itemId || qualityPieceKey() !== pieceKey) return
       dispatch({ type: 'qualityLoaded', latest: d.latest, records: d.records, reasons: d.reasons })
     } catch (e) {
@@ -446,7 +447,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     }
     const setNo = (_v13 => _v13 != null ? _v13 : null)((state.view == null ? void 0 : state.view.set_no))
     // issue #10328：同输入重试复用幂等键（服务端回放，不新增质检单/不重复计件）；输入变化换新键
-    const fingerprint = JSON.stringify([itemId, setNo, 'rework', form.reasonCode, reason, form.recheck === true])
+    const fingerprint = JSON.stringify([itemId, 'rework', form.reasonCode, reason, form.recheck === true])
     const clientRequestId = beginQualityRequest(fingerprint)
     dispatch({ type: 'qualitySubmitting' })
     try {
@@ -455,7 +456,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
         result: 'rework',
         reasonCode: form.reasonCode,
         reason,
-        // 件键（issue #7945）：套号 × 部位；本屏扫码已定位到这一件，套号随判定一起提交
+        // 套号展示快照 / 旧后端兼容（V273 / #10643：件 = 商品行 order_item_id）
         setNo,
         // 复检回路（issue #7973）：从「待复检」点的【复检仍有问题】= 新的一轮判定（服务端放行）
         recheck: form.recheck === true,
@@ -484,7 +485,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     if (!itemId || (state.quality == null ? void 0 : state.quality.rechecking)) return
     const setNo = (_v15 => _v15 != null ? _v15 : null)((state.view == null ? void 0 : state.view.set_no))
     // issue #10328：复检通过也是一次质检写请求，同样带幂等键并落盘未确认提交
-    const fingerprint = JSON.stringify([itemId, setNo, 'pass'])
+    const fingerprint = JSON.stringify([itemId, 'pass'])
     const clientRequestId = beginQualityRequest(fingerprint)
     dispatch({ type: 'qualityRecheckStart' })
     try {
@@ -751,11 +752,9 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     // 浏览器里事件的返回值没有副作用（既有行为不变）。
     on('wh5-report', () => submitReport(false))
 
-    for (const el of doc.querySelectorAll('[data-set-id]')) {
-      el.addEventListener('click', () => dispatch({ type: 'pickSet', setId: el.dataset.setId, setNo: el.dataset.setNo }))
-    }
-    for (const el of doc.querySelectorAll('[data-order-item-id]')) {
-      el.addEventListener('click', () => { void pickPosition(el.dataset.orderItemId) })
+    // V273 / issue #10643：旧码选择单位 = 一件（一步点选 ⇒ 直接重新解析），不再先选套再选部位
+    for (const el of doc.querySelectorAll('[data-piece-id]')) {
+      el.addEventListener('click', () => { void pickPiece(el.dataset.pieceId) })
     }
     // 工序选择器（issue #6635）：点**别的**候选 = 反复解析一次（服务端校验归属）；
     // 点**当前已选中**那道 ⇒ no-op（它不是"再查一次"的开关，也绝不因此多发一次请求）。
@@ -812,16 +811,18 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   }
 
   /**
-   * 旧码收口（issue #4794）：选完套 + 部位 ⇒ **服务端**按 (码, 套, 部位) 重新解析出部位级视图。
+   * 旧码收口（issue #4794 → V273 / issue #10643）：选中**一件** ⇒ **服务端**按 (码, 这一件) 重新解析出件级视图。
    *
    * 🔴 为什么必须再请求一次（而不是前端自己挑工序）：工序由**服务端**推断（防呆⑤）——
    * 前端自己挑 = 把「哪道工序」交给客户端，正是 #4792 要治的病。选择经 `legacySelection()`
-   * 判定（新码恒 null）；选中项随视图带下去（`__selection`），报工时原样回传 ⇒ 服务端重解析同一部位。
+   * 判定（新码恒 null）；选中项随视图带下去（`__selection`），报工时原样回传 ⇒ 服务端重解析同一件。
+   * 套号只从服务端下发的 `piece_selections` 行里带上（展示 / 旧后端兼容），不再由工人先选套。
    */
-  async function pickPosition(orderItemId) {
-    const setId = state.selection.setId
+  async function pickPiece(orderItemId) {
+    const piece = pieceSelections(state.view).find((p) => p.order_item_id === orderItemId)
+    const setId = (piece == null ? void 0 : piece.set_id) ?? null
     const token = (state.view == null ? void 0 : state.view.__token)
-    dispatch({ type: 'pickPosition', orderItemId })
+    dispatch({ type: 'pickPiece', orderItemId })
     const selection = legacySelection(state.view, { setId, orderItemId })
     if (!token || !selection) return
     try {

@@ -59,7 +59,7 @@ export default function CutPlanTable({ sets }: { sets?: ProcessingOrderSetRow[] 
                 不加 ⇒ 列被压到 CJK min-content = 一个汉字 ⇒「裁多长（米） × 几片」表头折行。
                 类级守卫 = `frontend/admin-web/tests/unit/list-table-nowrap-guard.test.ts`（本表因此从它的
                 存量台账里**除名**、基线 23 → 22）。 */}
-            <th className="py-2 pr-3 font-normal whitespace-nowrap">套号</th>
+            <th className="py-2 pr-3 font-normal whitespace-nowrap">套号（展示）</th>
             <th className="py-2 pr-3 font-normal whitespace-nowrap">货号</th>
             <th className="py-2 pr-3 font-normal whitespace-nowrap">用料（米）</th>
             <th className="py-2 pr-3 font-normal whitespace-nowrap">裁多长（米） × 几片</th>

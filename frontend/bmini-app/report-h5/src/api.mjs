@@ -333,9 +333,9 @@ export function createApi(opts = {}) {
     async resolveScan({ token, operationId, selection }) {
       const qs = new URLSearchParams({ token })
       if (operationId) qs.set('operation_id', operationId)
-      // 🔴 只有「套 + 部位」**两个都选**才带（半截选择不带：服务端仍要求完整选择）
-      if ((selection == null ? void 0 : selection.setId) && (selection == null ? void 0 : selection.orderItemId)) {
-        qs.set('set_id', selection.setId)
+      // V273 / issue #10643：件 = 商品行 —— 有 order_item_id 就带；set_id 仅展示/旧后端兼容（可缺）
+      if (selection == null ? void 0 : selection.orderItemId) {
+        if (selection.setId) qs.set('set_id', selection.setId)
         qs.set('order_item_id', selection.orderItemId)
       }
       return request(`/api/worker/production/scan?${qs.toString()}`)
@@ -448,9 +448,10 @@ export function createApi(opts = {}) {
       }
       const body = { token }
       if (operationId) body.operation_id = operationId
-      // 🔴 旧码收口（#4794）：只从**具名的** `selection` 通道取（顶层 setId/orderItemId 仍被忽略）
-      if ((selection == null ? void 0 : selection.setId) && (selection == null ? void 0 : selection.orderItemId)) {
-        body.set_id = selection.setId
+      // 旧码收口（#4794）：只从**具名的** `selection` 通道取（顶层 setId/orderItemId 仍被忽略）；
+      // V273 / issue #10643：件 = 商品行（order_item_id 必须有；set_id 仅展示/旧后端兼容）
+      if (selection == null ? void 0 : selection.orderItemId) {
+        if (selection.setId) body.set_id = selection.setId
         body.order_item_id = selection.orderItemId
       }
       if (qty !== undefined && qty !== null) body.qty = qty
@@ -515,7 +516,7 @@ export function createApi(opts = {}) {
      */
     async qualityLatest(orderItemId, setNo) {
       const q = new URLSearchParams({ order_item_id: orderItemId })
-      // 件键（issue #7973）：套号 × 部位；不带 ⇒ 多套同部位会串（服务端只能按部位行取最新）
+      // set_no 仅展示快照 / 旧后端兼容（V273 / #10643：件 = 商品行；新后端忽略 set_no）
       if (setNo !== null && setNo !== undefined && String(setNo).trim() !== '') q.set('set_no', String(setNo).trim())
       const data = await request(`/api/worker/quality/latest?${q.toString()}`)
       return {
@@ -544,7 +545,7 @@ export function createApi(opts = {}) {
         throw err
       }
       const body = { order_item_id: orderItemId, result }
-      // 件键（issue #7945）：套号 × 部位 = 一张水洗唛码；扫码面已知套号，直接带上（多套单不猜第 1 套）
+      // 展示快照 / 旧后端兼容（V273 / #10643：件 = 商品行 order_item_id；新后端忽略 set_no）
       if (setNo) body.set_no = setNo
       // 原因字典项（issue #7197 ①）：判定 ≠ 合格时的**必填**键；自由补充另走 `reason`
       if (reasonCode) body.reason_code = reasonCode

@@ -31,10 +31,9 @@ import {
   qualityRecordRows,
   qualityStateText,
   readFaceInitial,
-  readPickPosition,
-  readPickSet,
+  readPickPiece,
+  readPieceChoices,
   readSelection,
-  readSetChoices,
   reportHandoffUrl,
   scannedPositionIndex,
   unresolvedRows,
@@ -86,29 +85,37 @@ describe('① 旧码 ⇒ select 态，绝不默认取第 1 套', () => {
     expect(next.notice).toContain('旧码')
   })
 
-  test('半截选择不成立（选完套还没选部位 ⇒ 不发请求）', () => {
+  test('选一件即可（V273 / #10643）；没选之前不发请求', () => {
     let state = applyReadScan(loggedIn(), LEGACY_VIEW)
     expect(readSelection(state)).toBeNull()
-    state = readPickSet(state, 'set-2', 2)
-    expect(readSelection(state)).toBeNull()
-    state = readPickPosition(state, 'item-3', '纱帘')
+    state = readPickPiece(state, 'item-3')
     expect(readSelection(state)).toEqual({ setId: 'set-2', orderItemId: 'item-3' })
+    expect(state.selection).toEqual({ setId: 'set-2', orderItemId: 'item-3' })
   })
 
-  test('候选套清单来自服务端的 selections（标记串取不出套号）', () => {
+  test('只给 order_item_id 也合法（新后端件 = 商品行）', () => {
+    const state = { ...readFaceInitial(WORKER), selection: { setId: null, orderItemId: 'item-3' } }
+    expect(readSelection(state)).toEqual({ orderItemId: 'item-3' })
+  })
+
+  test('候选一件一行（旧后端 selections 扁平化；标记串取不出候选）', () => {
     const state = applyReadScan(loggedIn(), LEGACY_VIEW)
-    expect(readSetChoices(state).map((set) => set.set_id)).toEqual(['set-1', 'set-2'])
-    expect(readSetChoices({ ...state, view: { needs_selection: ['set', 'position'] } })).toEqual([])
+    expect(readPieceChoices(state).map((p) => p.order_item_id)).toEqual(['item-1', 'item-3'])
+    expect(readPieceChoices({ ...state, view: { needs_selection: ['piece'] } })).toEqual([])
   })
 
-  test('红证：变异体「默认取第 1 套」被这条不变式抓住', () => {
-    // 变异体 = 改前最容易被写成的形态：解析完顺手把第 1 套塞进 selection
+  test('红证：变异体「默认取第 1 件」被这条不变式抓住', () => {
+    // 变异体 = 改前最容易被写成的形态：解析完顺手把第 1 件塞进 selection
     const mutant = (state: ReadFaceState, view: ReportView): ReadFaceState => {
       const next = applyReadScan(state, view)
-      return { ...next, selection: { setId: readSetChoices(next)[0]?.set_id ?? null, orderItemId: null } }
+      const first = readPieceChoices(next)[0]
+      return {
+        ...next,
+        selection: { setId: first?.set_id ?? null, orderItemId: first?.order_item_id ?? null },
+      }
     }
-    expect(mutant(loggedIn(), LEGACY_VIEW).selection.setId).toBe('set-1')
-    // 不变式：任何「解析完成」的状态都必须是两截全空
+    expect(mutant(loggedIn(), LEGACY_VIEW).selection.orderItemId).toBe('item-1')
+    // 不变式：任何「解析完成」的状态都必须是全空
     expect(applyReadScan(loggedIn(), LEGACY_VIEW).selection).not.toEqual(
       mutant(loggedIn(), LEGACY_VIEW).selection,
     )
