@@ -929,3 +929,21 @@ class TestRequiredReferenceFilesFailLoud:
         prompt = _build_system_prompt("order")   # 域文件缺席 ⇒ 可选层跳过，不报错
         for layer in ("身份层内容", "准则层内容", "共享规则层内容"):
             assert layer in prompt, f"基础层 {layer} 未被拼进 prompt"
+
+
+# ============ M27 同类服务话术（用户 2026-12-27 裁定） ============
+# 不提供「上门测量 / 上门量窗 / 预约量窗 / 到店测量」服务。C 端提示词与 few-shot
+# 都是模型会复述的口径，必须与报价卡/快捷回复一致：只能写「最终以实际测量为准」。
+def test_customer_quote_prompts_do_not_promise_unavailable_measurement_service():
+    root = _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(
+        _os.path.abspath(__file__)))))
+    files = (
+        "backend/ai-agent-service/app/graph/skills/customer_quote_skill.py",
+        "backend/ai-agent-service/app/graph/skills/references/EXAMPLES-customer_quote.md",
+        "backend/ai-agent-service/app/graph/skills/references/EXAMPLES-knowledge.md",
+    )
+    banned = ("上门测量", "上门量窗", "预约量窗", "到店测量")
+    for rel in files:
+        text = open(_os.path.join(root, rel), encoding="utf-8").read()
+        for phrase in banned:
+            assert phrase not in text, f"{rel} 仍出现不存在的服务话术：{phrase}"

@@ -34,6 +34,12 @@ describe('手机坐席快捷回复（#9760）', () => {
     expect(KF_QUICK_REPLIES).toEqual(pc)
   })
 
+  it('不出现上门测量/量窗/到店测量等本店不提供的服务话术', () => {
+    for (const r of KF_QUICK_REPLIES) {
+      expect(`${r.group} ${r.title} ${r.content}`).not.toMatch(/上门测量|上门量窗|预约量窗|到店测量/)
+    }
+  })
+
   it('每条文案都能直接发出去（非空、无占位符）', () => {
     for (const r of KF_QUICK_REPLIES) {
       expect(r.title.trim()).toBeTruthy()
