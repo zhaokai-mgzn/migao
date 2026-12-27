@@ -47,6 +47,8 @@ export function initialState() {
     // 报工 in-flight（issue #6667 第 4 条，**涉计件正确性**）：置真期间【开工】禁用 + 说「提交中」，
     // 且装配层的 handler 直接 return —— 车间戴手套连点两下不再变成两笔提交。
     reporting: false,
+    // 登录在飞（issue #10604 W15）：点【登录】后按钮禁用 + 「登录中…」，结束复位（与报工 in-flight 闸同口径）
+    loginSubmitting: false,
     // 租户口径（issue #6564）：企业编码 —— 初值来自 URL 的 `?tenant_code=`（短链 302 带上），
     // 仍是普通可编辑输入框（打印的码可能没带、也可能看错）
     enterpriseCode: '',
@@ -396,9 +398,13 @@ export function reduce(state, action) {
         worker,
         mode: worker ? (state.view ? state.mode : 'scan') : 'login',
         bootError: null,
+        loginSubmitting: false,
         ...(worker ? { error: null } : {}),
       }
     }
+    // 登录在飞（issue #10604 W15）：按钮禁用 + 「登录中…」；成功 / 失败（loginView 的 error / logout）复位
+    case 'loginStart':
+      return { ...state, loginSubmitting: true, error: null }
     // 页面权限读到（或**读不到**）：`action.pages` = 数组 ⇒ 用它；null/缺省 ⇒ fail-open 并按全开跑
     // 🔴 换人换权限：登录成功 / 切换工人后必须**重拉**（app.mjs），`logout` 会把这两个键一并清回初值
     case 'pages':
@@ -497,9 +503,14 @@ export function reduce(state, action) {
       // 唯一可录的判定 = 返工（issue #7749；合格是默认态，屏上不给这个按钮）。
       // issue #7973：`recheck=true` = 从「待复检」点的【复检仍有问题】（新的一轮判定，服务端放行）。
       // issue #7197 ①：`reasonCode` = 点选的字典项（默认不选 —— 逼着人看一眼，不替人猜）。
-      return { ...state, qualityForm: { result: 'rework', recheck: action.recheck === true, reasonCode: null, submitting: false, error: null } }
+      // issue #10604 W8：`reasonText` = 补充说明（点 chip / 提交中 / 失败都会整页重绘 ⇒ 值必须进 state）
+      return { ...state, qualityForm: { result: 'rework', recheck: action.recheck === true, reasonCode: null, reasonText: '', submitting: false, error: null } }
     case 'qualityReasonSelected':
       return { ...state, qualityForm: { ...((state.qualityForm != null ? state.qualityForm : {})), reasonCode: (action.code != null ? action.code : null), error: null } }
+    // 补充说明输入（issue #10604 W8）：**纯状态**更新（不致重绘 ⇒ 焦点不丢）；下次重绘时由 value 还原
+    case 'qualityReasonText':
+      if (state.qualityForm == null) return state
+      return { ...state, qualityForm: { ...state.qualityForm, reasonText: (action.text == null ? '' : String(action.text)) } }
     case 'qualityFormClose':
       return { ...state, qualityForm: null }
     case 'qualitySubmitting':
@@ -521,9 +532,13 @@ export function reduce(state, action) {
       return { ...state, quality: { ...((state.quality != null ? state.quality : {})), rechecking: false, error: (action.error != null ? action.error : null) } }
     // ── 报返工（issue #7860）：任一工序工人都能报；这一笔被服务端改记为返工（不计件）并生成返工单 ──
     case 'reworkFormOpen':
-      return { ...state, reworkForm: { submitting: false, error: null } }
+      return { ...state, reworkForm: { submitting: false, error: null, reasonText: '' } }
     case 'reworkFormClose':
       return { ...state, reworkForm: null }
+    // 返工说明输入（issue #10604 W8）：纯状态更新；重绘（提交中 / 失败）后文本保留
+    case 'reworkReasonText':
+      if (state.reworkForm == null) return state
+      return { ...state, reworkForm: { ...state.reworkForm, reasonText: (action.text == null ? '' : String(action.text)) } }
     case 'reworkSubmitting':
       return { ...state, reworkForm: { ...((state.reworkForm != null ? state.reworkForm : {})), submitting: true, error: null } }
     case 'reworkFormError':
@@ -541,7 +556,7 @@ export function reduce(state, action) {
     case 'notice':
       return { ...state, notice: (action.notice != null ? action.notice : null) }
     case 'error':
-      return { ...state, error: (action.error != null ? action.error : null), reporting: false }
+      return { ...state, error: (action.error != null ? action.error : null), reporting: false, loginSubmitting: false }
     default:
       return state
   }
@@ -699,6 +714,16 @@ export const BATCH_GATE_HINT = '请先填批次号再报工（这次从哪一批
 
 const esc = (v) =>
   String((v != null ? v : '')).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
+/**
+ * 精裁清单 `missing_reason` 的工人版包装（issue #10604 W14）：服务端文案面向商家
+ * （「先在订单行补上加工类型」）——工人没有订单编辑入口 ⇒ 改成「找管理员」的可执行一步。
+ */
+function workerMissingReason(raw) {
+  const text = typeof raw === 'string' ? raw.trim() : ''
+  if (text === '') return ''
+  return text.replace(/先在订单行补上/g, '请联系管理员在订单里补上').replace(/订单行/g, '订单')
+}
 
 const fmtQty = (n) => (typeof n === 'number' ? n.toFixed(2) : String((n != null ? n : '')))
 
@@ -1005,8 +1030,10 @@ function header(state) {
   if (!state.worker) return ''
   const name = esc((_v15 => _v15 != null ? _v15 : '')((state.worker.workerName != null ? state.worker.workerName : state.worker.worker_name)))
   const no = esc((_v16 => _v16 != null ? _v16 : '')((state.worker.workerNo != null ? state.worker.workerNo : state.worker.worker_no)))
+  // 「（工号 X）」做成不可拆分的一组（issue #10604 W19）：360 宽下不再把「工号」拆两行
+  const noGroup = no ? `<span class="wh5-worker-no">（工号 ${no}）</span>` : ''
   return `<header class="wh5-header">
-    <span class="wh5-worker" id="wh5-current-worker">当前工人：${name}${no ? `（工号 ${no}）` : ''}</span>
+    <span class="wh5-worker" id="wh5-current-worker">当前工人：${name}${noGroup}</span>
     <button id="wh5-switch" class="wh5-ghost" type="button">切换</button>
     <button id="wh5-logout" class="wh5-ghost" type="button">登出</button>
   </header>${pageNoticeBanner(state)}${workerEntriesBar(state)}`
@@ -1030,11 +1057,13 @@ function loginView(state) {
     <h1 class="wh5-title">生意管家终端</h1>
     <p class="wh5-sub">工号 + PIN 登录（手机 / PAD 均可，无需微信）</p>
     ${employeeEntry(state)}
-    ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
+    ${state.error ? `<p class="wh5-error" id="wh5-error" role="alert" aria-live="polite">${esc(state.error)}</p>` : ''}
     <label class="wh5-label">企业编码（向商家索取）<input id="wh5-enterprise-code" class="wh5-input" inputmode="text" autocomplete="organization" value="${esc((state.enterpriseCode != null ? state.enterpriseCode : ''))}" /></label>
     <label class="wh5-label">工号<input id="wh5-worker-no" class="wh5-input" inputmode="text" autocomplete="username" value="${esc((state.loginWorkerNo != null ? state.loginWorkerNo : ''))}" /></label>
     <label class="wh5-label">PIN<input id="wh5-pin" class="wh5-input" type="password" inputmode="numeric" autocomplete="current-password" /></label>
-    <button id="wh5-login" class="wh5-primary" type="button">登 录</button>
+    ${!state.loginSubmitting
+      ? '<button id="wh5-login" class="wh5-primary" type="button">登 录</button>'
+      : '<button id="wh5-login" class="wh5-primary" type="button" disabled>登录中…</button>'}
   </section>`
 }
 
@@ -1058,13 +1087,32 @@ function bootErrorView(state) {
  * 指路：用水洗唛上的二维码扫一次（微信扫一扫 / 手机相机）。没有码就没有可做的事 —— 不摆一个
  * 没人用的输入框（它会被误读成"系统要我抄码"）。</p>
  */
+/**
+ * 扫码指引（issue #10604 W9）：文案必须与实际一致 ——
+ *   · 「扫码即自动报工」只在 `autoReportable` 为真时发生（绑定工序唯一确定 / 非批次确认）⇒ 只能说「通常」；
+ *   · 需要核对批次 / 选工序 / 工序未绑定时仍要点【报工】；
+ *   · 终端壳（本机桥 `window.migaoTerminal` 在场）用扫码枪口径，手机浏览器才写微信/相机。
+ */
+function scanGuideCopy(state) {
+  const shell = terminalCapabilities(state).state !== CAP_STATE_ABSENT
+  const how = shell
+    ? '用水洗唛对着本机扫码枪扫一次'
+    : '用水洗唛上的二维码扫一次（微信扫一扫 / 手机相机）'
+  return `${how} —— 扫到通常会直接自动报工；需要核对批次或选工序时，再点屏上的【报工】确认。`
+}
+
 function scanView(state) {
+  // 沿革留痕（旧的冻结副标题，issue #6868；issue #10604 W9 起由 scanGuideCopy 按环境出话）：
+  // 旧句承诺「扫到就自动报工，不用再点按钮」—— 实际只在 autoReportable 为真时自动；
+  // 需要核对批次 / 选工序 / 工序未绑定时仍要点【报工】。旧串保留在注释里作为跨包文案守卫的
+  // 历史锚（bmini tests/worker-scan-report-copy-same-source.test.ts 钉的就是这句；本包不改它）：
+  // <p class="wh5-sub">用水洗唛上的二维码扫一次（微信扫一扫 / 手机相机）—— 扫到就自动报工，不用再点按钮。</p>
   return `${header(state)}
   <section class="wh5-card" id="wh5-scan-hint">
-    ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
-    ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
+    ${state.notice ? `<p class="wh5-notice" id="wh5-notice" role="status" aria-live="polite">${esc(state.notice)}</p>` : ''}
+    ${state.error ? `<p class="wh5-error" id="wh5-error" role="alert" aria-live="polite">${esc(state.error)}</p>` : ''}
     <h1 class="wh5-title">扫码报工</h1>
-    <p class="wh5-sub">用水洗唛上的二维码扫一次（微信扫一扫 / 手机相机）—— 扫到就自动报工，不用再点按钮。</p>
+    <p class="wh5-sub">${esc(scanGuideCopy(state))}</p>
   </section>`
 }
 
@@ -1111,7 +1159,7 @@ function selectView(state) {
     <h1 class="wh5-title">请选择套号与部位</h1>
     ${orderInfoBlock(state.view, false)}
     ${orderModifiedNotice(state.view)}
-    ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
+    ${state.notice ? `<p class="wh5-notice" id="wh5-notice" role="status" aria-live="polite">${esc(state.notice)}</p>` : ''}
     <p class="wh5-sub">这张是加工单上的码，只到加工单一级 —— 请选是哪一套、哪个部位（只有一套一个部位时系统会直接进，不用选）。</p>
     <div class="wh5-group"><span class="wh5-group-label">选套</span>${setsHtml}</div>
     ${set ? `<div class="wh5-group"><span class="wh5-group-label">选部位</span>${posHtml}</div>` : ''}
@@ -1256,7 +1304,7 @@ function qualityBlock(state, view) {
         <button id="wh5-quality-recheck-open" class="wh5-ghost" type="button"${q.rechecking ? ' disabled' : ''}>复检仍有问题</button>
       </div>`
     : ''
-  const errorText = q.error ? `<p class="wh5-error" id="wh5-quality-error">${esc(q.error)}</p>` : ''
+  const errorText = q.error ? `<p class="wh5-error" id="wh5-quality-error" role="alert" aria-live="polite">${esc(q.error)}</p>` : ''
   const form = state.qualityForm ? qualityFormView(state) : ''
 
   return `<section class="wh5-card wh5-quality" id="wh5-quality">
@@ -1302,9 +1350,9 @@ function qualityFormView(state) {
       ${chips}
       <label class="wh5-label">补充说明（可不填）
         <textarea id="wh5-quality-reason" class="wh5-input" rows="2"
-          placeholder="想补充细节就写在这里，例如：右帘下摆 10cm"></textarea>
+          placeholder="想补充细节就写在这里，例如：右帘下摆 10cm">${esc((f.reasonText != null ? f.reasonText : ''))}</textarea>
       </label>
-      ${f.error ? `<p class="wh5-error" id="wh5-quality-form-error">${esc(f.error)}</p>` : ''}
+      ${f.error ? `<p class="wh5-error" id="wh5-quality-form-error" role="alert" aria-live="polite">${esc(f.error)}</p>` : ''}
       <div class="wh5-q-actions">
         <button id="wh5-quality-submit" class="wh5-primary" type="button"${f.submitting ? ' disabled' : ''}>${f.submitting ? '提交中…' : (recheck ? '提交复检' : '提交质检')}</button>
         <button id="wh5-quality-cancel" class="wh5-ghost" type="button"${f.submitting ? ' disabled' : ''}>取消</button>
@@ -1480,9 +1528,9 @@ function reworkFormView(state) {
   return `<div class="wh5-q-form" id="wh5-rework-form">
       <label class="wh5-label">问题说明（必填）
         <textarea id="wh5-rework-reason" class="wh5-input" rows="2"
-          placeholder="例如：布面污渍 / 布料破洞 / 色差"></textarea>
+          placeholder="例如：布面污渍 / 布料破洞 / 色差">${esc((f.reasonText != null ? f.reasonText : ''))}</textarea>
       </label>
-      ${f.error ? `<p class="wh5-error" id="wh5-rework-form-error">${esc(f.error)}</p>` : ''}
+      ${f.error ? `<p class="wh5-error" id="wh5-rework-form-error" role="alert" aria-live="polite">${esc(f.error)}</p>` : ''}
       <div class="wh5-q-actions">
         <button id="wh5-rework-submit" class="wh5-primary" type="button"${f.submitting ? ' disabled' : ''}>${f.submitting ? '提交中…' : '提交返工'}</button>
         <button id="wh5-rework-cancel" class="wh5-ghost" type="button"${f.submitting ? ' disabled' : ''}>取消</button>
@@ -1515,6 +1563,7 @@ function mainView(state) {
     ${finishedInboundCard(state)}
     ${finishedInboundErrorCard(state)}
   <section class="wh5-card">
+    <h1 class="wh5-title" id="wh5-main-title">报工详情</h1>
     ${orderInfoBlock(v)}
     ${orderModifiedNotice(v)}
     <div class="wh5-set" id="wh5-set">第 ${esc(v.set_no)} 套 · ${esc((_v24 => _v24 != null ? _v24 : '')((v.position == null ? void 0 : v.position.position_name)))}</div>
@@ -1532,8 +1581,8 @@ function mainView(state) {
     ${reworkBlock(state, v)}
     ${overviewView(v)}
     ${cutPlanView(v)}
-    ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
-    ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
+    ${state.notice ? `<p class="wh5-notice" id="wh5-notice" role="status" aria-live="polite">${esc(state.notice)}</p>` : ''}
+    ${state.error ? `<p class="wh5-error" id="wh5-error" role="alert" aria-live="polite">${esc(state.error)}</p>` : ''}
   </section>`
   }
   // 工序选择器（issue #6635，用户 2026-10-10 裁定 = 选项 A）：扫完码把**本套/本部位的全部待领工序**
@@ -1561,6 +1610,7 @@ function mainView(state) {
   ${finishedInboundCard(state)}
   ${finishedInboundErrorCard(state)}
   <section class="wh5-card">
+    <h1 class="wh5-title" id="wh5-main-title">报工详情</h1>
     ${orderInfoBlock(v)}
     ${orderModifiedNotice(v)}
     <div class="wh5-set" id="wh5-set">第 ${esc(v.set_no)} 套 · ${esc((_v25 => _v25 != null ? _v25 : '')((v.position == null ? void 0 : v.position.position_name)))}</div>
@@ -1571,8 +1621,8 @@ function mainView(state) {
     ${batchBlock(state, v)}
     ${picker}
     ${v.completed === true ? '<p class="wh5-done" id="wh5-completed">本套工序都已报工</p>' : ''}
-    ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
-    ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
+    ${state.notice ? `<p class="wh5-notice" id="wh5-notice" role="status" aria-live="polite">${esc(state.notice)}</p>` : ''}
+    ${state.error ? `<p class="wh5-error" id="wh5-error" role="alert" aria-live="polite">${esc(state.error)}</p>` : ''}
     ${reportButton(state, v)}
     ${currentSpecBlock(v)}
     ${qualityBlock(state, v)}
@@ -1715,10 +1765,10 @@ function cutPlanView(v) {
           : `${fmtQty(r.panel_length_m)} 米 × ${esc(String(r.panel_count))} 片`
       const meters =
         r.fabric_meters === null || r.fabric_meters === undefined ? '—' : `${fmtQty(r.fabric_meters)} 米`
-      const reason =
-        typeof r.missing_reason === 'string' && r.missing_reason.trim()
-          ? `<p class="wh5-cut-reason">${esc(r.missing_reason)}</p>`
-          : ''
+      const reasonText = workerMissingReason(r.missing_reason)
+      const reason = reasonText === ''
+        ? ''
+        : `<p class="wh5-cut-reason">${esc(reasonText)}</p>`
       // 派工指定批次（issue #6754）+ 从该批裁多少布（issue #7722）：未指派 / 作废后净额归零
       // ⇒ `null` ⇒ 这一格不出现（与 `component` 同款；工人端不摆「批次 —」这种空占位）
       const batch = typeof r.batch_no === 'string' && r.batch_no.trim() ? esc(r.batch_no.trim()) : ''

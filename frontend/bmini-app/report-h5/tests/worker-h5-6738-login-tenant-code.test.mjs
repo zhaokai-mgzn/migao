@@ -165,7 +165,7 @@ function makeFetch(respond = () => ({ status: 200, body: { success: true, data: 
 }
 
 /** 屏上红字（`#wh5-error` 的文本）—— 判据对象是**工人看到的那句话**，不是 `err.message`。 */
-const errorText = (html) => html.match(/<p class="wh5-error" id="wh5-error">([\s\S]*?)<\/p>/)?.[1]?.trim() ?? null
+const errorText = (html) => html.match(/<p class="wh5-error" id="wh5-error"[^>]*>([\s\S]*?)<\/p>/)?.[1]?.trim() ?? null
 
 /** 装上登录页并点一次「登 录」。 */
 async function submitLogin({ enterpriseCode, respond }) {

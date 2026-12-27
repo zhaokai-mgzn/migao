@@ -407,6 +407,7 @@ export function renderReadyOrders(payload, openOrderId = null, previewHtml = '',
     : ''
   if (count === 0) {
     return `<section class="wh5-ready" id="wh5-ready-orders">
+      <h1 class="wh5-title" id="wh5-ready-title">待出库单</h1>
       ${countLine}
       ${noticeHtml}
       <p class="wh5-ready-empty" id="wh5-ready-empty">${EMPTY_HINT}</p>
@@ -432,6 +433,7 @@ export function renderReadyOrders(payload, openOrderId = null, previewHtml = '',
     return row + preview
   }).join('')
   return `<section class="wh5-ready" id="wh5-ready-orders">
+    <h1 class="wh5-title" id="wh5-ready-title">待出库单</h1>
     ${countLine}
     ${noticeHtml}
     <ul class="wh5-ready-list">${rows}</ul>

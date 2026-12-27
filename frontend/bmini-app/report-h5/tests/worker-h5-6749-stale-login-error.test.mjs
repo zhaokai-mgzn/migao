@@ -37,7 +37,7 @@ const PREVIOUS_FAILURE = '工号或 PIN 不正确，请核对工号与 PIN 后�
 const FAILED_LOGIN_BODY = { success: false, error: { code: 'AUTH_FAILED', message: '工号或 PIN 不正确' } }
 
 /** 屏上红字（`#wh5-error` 的文本）—— 判据对象是**工人看到的那句话**，不是 state 字段。 */
-const errorText = (html) => html.match(/<p class="wh5-error" id="wh5-error">([\s\S]*?)<\/p>/)?.[1]?.trim() ?? null
+const errorText = (html) => html.match(/<p class="wh5-error" id="wh5-error"[^>]*>([\s\S]*?)<\/p>/)?.[1]?.trim() ?? null
 
 // ══════════════════════════════════════════════════════════════════════════════
 // 夹具：假 DOM（够解析 `renderPage` 的产物即可） / 假 fetch / 内存 storage

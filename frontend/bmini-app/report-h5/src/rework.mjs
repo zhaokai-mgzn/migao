@@ -47,7 +47,7 @@ export const REWORK_LOGIN_REQUIRED = '登录已失效：请先用工号 + PIN �
  *
  * 🔴 必须**可行动**（找谁、做什么、之后怎么办）：这句文案对应的现场是「这个人本来该有这页」。
  */
-export const REWORK_FORBIDDEN = '你的账号未开通「返工记录」页：请让管理员在工人档案的页面里勾选「返工记录」，回来刷新即可'
+export const REWORK_FORBIDDEN = '你的账号未开通「返工记录」页：请让管理员在工人档案的页面里勾选「返工记录」，勾好后点下面的【重新读取】即可'
 
 /** 极简 HTML 转义（与 `render.mjs` / `shipment.mjs` 同口径）。 */
 function esc(value) {
@@ -200,9 +200,11 @@ export function renderReworkLoginRequired() {
  * 两种现场该做的事完全不同，合成一句就是让工人反复点重试。
  */
 export function renderReworkForbidden() {
+  // 同页重试（issue #10604 W11）：权限刚开通时不用离开页面（与「读不到」同一出口，`rework-app.mjs` 已绑定）
   return `<section class="wh5-card">
     <h1 class="wh5-title">报返工的加工单</h1>
-    <p class="wh5-error" id="wh5-rework-forbidden">${esc(REWORK_FORBIDDEN)}</p>
+    <p class="wh5-error" id="wh5-rework-forbidden" role="alert" aria-live="polite">${esc(REWORK_FORBIDDEN)}</p>
+    <button type="button" class="wh5-entry" id="wh5-rework-retry">重新读取</button>
     <a class="wh5-ghost" id="wh5-rework-forbidden-back" href="${REWORK_LOGIN_HREF}">返回报工</a>
   </section>`
 }
@@ -222,7 +224,7 @@ export function unreadableReason(err) {
 export function renderReworkUnreadable(err) {
   return `<section class="wh5-card">
     <h1 class="wh5-title">报返工的加工单</h1>
-    <p class="wh5-error" id="wh5-rework-error">${esc(unreadableReason(err))}</p>
+    <p class="wh5-error" id="wh5-rework-error" role="alert" aria-live="polite">${esc(unreadableReason(err))}</p>
     <button type="button" class="wh5-entry" id="wh5-rework-retry">重新读取</button>
   </section>`
 }
