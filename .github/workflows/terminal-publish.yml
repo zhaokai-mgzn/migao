@@ -50,6 +50,11 @@ on:
         required: false
         default: false
         type: boolean
+      android_only:
+        description: '只发布 Android（保留 Windows 清单 / exe 不动）；Android 单独版本用'
+        required: false
+        default: false
+        type: boolean
       target:
         description: '发布目标：test（app.migaozn.com）或 prod（app.cytda.com）'
         required: false
@@ -139,6 +144,7 @@ jobs:
           INPUT_ANDROID_VERSION_CODE: ${{ inputs.android_version_code }}
           INPUT_NOTES: ${{ inputs.notes }}
           INPUT_WINDOWS_ONLY: ${{ inputs.windows_only }}
+          INPUT_ANDROID_ONLY: ${{ inputs.android_only }}
         run: |
           set -euo pipefail
           # Windows 版本：显式给 > 从 tag 推导（`terminal-v1.0.1` / `v1.0.1` ⇒ `1.0.1`）
@@ -150,10 +156,26 @@ jobs:
             echo "::error::无法从 tag '$INPUT_TAG' 推导版本号 —— 请用 version 输入显式给出（例如 1.0.1.0）"
             exit 1
           fi
+          if [ "$INPUT_WINDOWS_ONLY" = "true" ] && [ "$INPUT_ANDROID_ONLY" = "true" ]; then
+            echo "::error::windows_only 与 android_only 不能同时为 true"
+            exit 1
+          fi
           if [ "$INPUT_WINDOWS_ONLY" = "true" ]; then
             # Windows-only：只更新 Windows 清单与 exe；Android 清单 / APK 保持线上不动。
             args=(--release-dir "$RUNNER_TEMP/terminal-release" --out "$RUNNER_TEMP/terminal-dist"
                   --tag "$INPUT_TAG" --version "$VERSION" --windows-only)
+          elif [ "$INPUT_ANDROID_ONLY" = "true" ]; then
+            # Android-only：只更新 Android 清单与 APK；Windows 清单 / exe 保持线上不动。
+            VERSION_CODE="$INPUT_ANDROID_VERSION_CODE"
+            if [ -z "$VERSION_CODE" ] && [ -f "$RUNNER_TEMP/terminal-release/latest-android.json" ]; then
+              VERSION_CODE=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1], encoding='utf-8'))['versionCode'])" "$RUNNER_TEMP/terminal-release/latest-android.json")
+            fi
+            if [ -z "$VERSION_CODE" ]; then
+              echo "::error::缺少 android_version_code —— Android 单独发布必须给出本次 versionCode。"
+              exit 1
+            fi
+            args=(--release-dir "$RUNNER_TEMP/terminal-release" --out "$RUNNER_TEMP/terminal-dist"
+                  --tag "$INPUT_TAG" --version "$VERSION" --android-version-code "$VERSION_CODE" --android-only)
           else
             # Android versionCode 是**更新比较的唯一依据**（必须单调递增）⇒ 不许猜：
             # 优先用人的输入；否则从 Release 里带的 latest-android.json 读；都没有就判红。
@@ -229,6 +251,7 @@ jobs:
         run: |
           EXTRA_ARGS=()
           if [ "${{ inputs.windows_only }}" = "true" ]; then EXTRA_ARGS+=(--windows-only); fi
+          if [ "${{ inputs.android_only }}" = "true" ]; then EXTRA_ARGS+=(--android-only); fi
           bash deploy/scripts/terminal-publish-ci.sh publish \
             "${{ env.SWAS_INSTANCE_ID }}" "${{ env.SWAS_REGION }}" "sha-${GITHUB_SHA::7}" \
             --dist-dir "$RUNNER_TEMP/terminal-dist" \
@@ -261,18 +284,22 @@ jobs:
             echo "$label: sha256=$served_sha content-type=$ctype"
           }
 
-          check_manifest "$WIN_MANIFEST" "$RUNNER_TEMP/terminal-dist/latest.json" "windows"
+          if [ "${{ inputs.android_only }}" != "true" ]; then
+            check_manifest "$WIN_MANIFEST" "$RUNNER_TEMP/terminal-dist/latest.json" "windows"
+          fi
           if [ "${{ inputs.windows_only }}" != "true" ]; then
             check_manifest "$ANDROID_MANIFEST" "$RUNNER_TEMP/terminal-dist/latest-android.json" "android"
           fi
 
           # 安装包必须是二进制（application/octet-stream），否则下载器/浏览器会当文本处理
-          exe_url=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1], encoding='utf-8'))['download_url'])" "$RUNNER_TEMP/terminal-dist/latest.json")
-          exe_type=$(curl -fsSI --max-time 30 "$exe_url" | tr -d '\r' | awk 'tolower($1)=="content-type:"{print tolower($2)}' | head -1)
-          case "$exe_type" in
-            application/octet-stream*) : ;;
-            *) echo "::error::安装包的 Content-Type 是 '$exe_type'，必须是 application/octet-stream"; fail=1 ;;
-          esac
+          if [ "${{ inputs.android_only }}" != "true" ]; then
+            exe_url=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1], encoding='utf-8'))['download_url'])" "$RUNNER_TEMP/terminal-dist/latest.json")
+            exe_type=$(curl -fsSI --max-time 30 "$exe_url" | tr -d '\r' | awk 'tolower($1)=="content-type:"{print tolower($2)}' | head -1)
+            case "$exe_type" in
+              application/octet-stream*) : ;;
+              *) echo "::error::安装包的 Content-Type 是 '$exe_type'，必须是 application/octet-stream"; fail=1 ;;
+            esac
+          fi
 
           # 缺失文件必须 404 —— 修复前这里是 200 + C 端 HTML（假 200，监控不红）
           missing_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$BASE/__absent__.exe")
