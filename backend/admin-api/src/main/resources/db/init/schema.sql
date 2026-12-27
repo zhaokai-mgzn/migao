@@ -1508,12 +1508,13 @@ CREATE TABLE IF NOT EXISTS processing_set_part_tokens (
 CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_token
     ON processing_set_part_tokens (token)
     WHERE deleted = 0;
+-- 件身份 = 商品行 + 件类型（V273 / issue #10643）：set_id 只作展示快照，不再进唯一键
 CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_part
-    ON processing_set_part_tokens (tenant_id, set_id, order_item_id)
+    ON processing_set_part_tokens (tenant_id, order_item_id)
     WHERE deleted = 0 AND piece_kind = 'part';
--- 专属件码（V260 / #10438）：同套同部位、同一专属选项只有一张
+-- 专属件码（V260 / #10438）：同一商品行、同一专属选项只有一张
 CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_option
-    ON processing_set_part_tokens (tenant_id, set_id, order_item_id, option_name)
+    ON processing_set_part_tokens (tenant_id, order_item_id, option_name)
     WHERE deleted = 0 AND piece_kind = 'option';
 -- 短码全局唯一（V99，issue #4802）：`/s/<短码>` 那一跳**没有**租户上下文 ⇒ 跨租户也必须唯一
 CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_short_code
@@ -4512,9 +4513,8 @@ CREATE INDEX IF NOT EXISTS idx_quality_inspections_item
 CREATE INDEX IF NOT EXISTS idx_quality_inspections_po
     ON quality_inspections (tenant_id, processing_order_id)
     WHERE deleted = 0;
--- 件级读面（issue #7945）：套号 × 部位 = 一张水洗唛码
-CREATE INDEX IF NOT EXISTS idx_quality_inspections_piece
-    ON quality_inspections (tenant_id, set_no, order_item_id, inspected_at) WHERE deleted = 0;
+-- 件级读面（V273 / issue #10643）：件 = 商品行（order_item_id）—— 复用上面的 idx_quality_inspections_item
+-- （V202 的 idx_quality_inspections_piece 按套号 × 部位，已随 V273 退场）
 COMMENT ON TABLE quality_inspections IS '质检记录（成品帘级，issue #5652）：一行 = 一件成品帘（order_item_id）× 检验人 × 检验时刻 × 判定（pass/rework/scrap）× 不合格原因（判定≠pass 时必填）。颗粒度 = **成品帘**（用户 2026-10-16 裁定「是按成品帘来检查的」）⇒ 本表**没有** operation_id 列。**两套口径并存**：报工表是数量事实、本表是质检判定 —— 互不覆盖、互不重算，质检不参与计件。';
 COMMENT ON COLUMN quality_inspections.order_item_id IS '一件成品帘（order_items.id）：质检的**唯一颗粒度**（用户裁定「是按成品帘来检查的」）';
 COMMENT ON COLUMN quality_inspections.inspection_result IS '质检三态：pass 合格 / rework 返工 / scrap 报废；取值域由服务层 QualityCheckService.RESULTS 裁（与 production_work_logs.work_type 同名不同物）';
@@ -4875,12 +4875,12 @@ CREATE INDEX IF NOT EXISTS idx_rework_orders_ticket
     ON rework_orders (tenant_id, after_sales_ticket_id) WHERE deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_rework_orders_processing
     ON rework_orders (tenant_id, processing_order_id) WHERE deleted = 0;
--- 同一件最多一张未完结的**车间**返工单（issue #7945，V202）：件 = 套号 × 部位
+-- 同一件最多一张未完结的**车间**返工单（V273 / issue #10643）：件 = 商品行（order_item_id）
 CREATE UNIQUE INDEX IF NOT EXISTS uk_rework_orders_open_per_piece
-    ON rework_orders (tenant_id, set_no, order_item_id)
+    ON rework_orders (tenant_id, order_item_id)
     WHERE source = 'worker' AND status IN ('draft', 'in_progress') AND deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_rework_orders_piece
-    ON rework_orders (tenant_id, order_item_id, set_no) WHERE deleted = 0;
+    ON rework_orders (tenant_id, order_item_id) WHERE deleted = 0;
 
 -- ══════════════════════════════════════════════════════════════════════════════
 -- 原料仓/成品仓 + 仓位 + 成品在库 + 出库单（V205，issue #7750）
@@ -5003,17 +5003,19 @@ CREATE TABLE IF NOT EXISTS finished_goods_stock (
     CONSTRAINT ck_finished_goods_stock_status CHECK (status IN ('in_stock', 'shipped', 'unpacked'))
 );
 -- 一个仓位可放多件（V198 / issue #7791）；容量由 warehouse_locations.capacity 在服务层闸住，
--- 同套装/部位的幂等仍由下面的 set_part / legacy 唯一索引兜住。
+-- 同件幂等仍由下面的 piece / legacy 唯一索引兜住。
 CREATE INDEX IF NOT EXISTS idx_finished_goods_bin_in_stock
     ON finished_goods_stock (tenant_id, bin_code)
     WHERE status = 'in_stock' AND deleted = 0;
-CREATE UNIQUE INDEX IF NOT EXISTS uk_finished_goods_set_part_in_stock
-    ON finished_goods_stock (tenant_id, set_id, order_item_id)
+-- 件身份 = 商品行 + 件类型（V273 / issue #10643）：set_id 不再进唯一键；
+-- set_id IS NOT NULL 只是「新代在库行」的分区谓词（V196 遗留行由 legacy 索引兜底）。
+CREATE UNIQUE INDEX IF NOT EXISTS uk_finished_goods_part_in_stock
+    ON finished_goods_stock (tenant_id, order_item_id)
     WHERE status = 'in_stock' AND deleted = 0 AND set_id IS NOT NULL
       AND piece_kind = 'part';
 CREATE UNIQUE INDEX IF NOT EXISTS uk_finished_goods_option_in_stock
-    ON finished_goods_stock (tenant_id, set_id, order_item_id, option_name)
-    WHERE status = 'in_stock' AND deleted = 0 AND set_id IS NOT NULL
+    ON finished_goods_stock (tenant_id, order_item_id, option_name)
+    WHERE status = 'in_stock' AND deleted = 0
       AND piece_kind = 'option';
 CREATE UNIQUE INDEX IF NOT EXISTS uk_finished_goods_legacy_item_in_stock
     ON finished_goods_stock (tenant_id, order_id, order_item_id)

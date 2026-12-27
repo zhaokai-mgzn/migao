@@ -9,10 +9,11 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 一部位一码的 token 载体（V92，切片 ⓪ / issue #4698；设计 §2.3）。
+ * 件码的 token 载体（V92，切片 ⓪ / issue #4698；设计 §2.3；V273 / issue #10643 起件 = 商品行 + 件类型）。
  *
  * <p>码内容 = <b>单号 + 套号 + 部位</b>（token 化）；<b>工序不进码</b>（工艺一改全车间重打，设计 §2.3 码量论证）。
- * 唯一键 {@code uk_set_part_tokens_part (tenant_id, set_id, order_item_id)} ⇒ 同一部位重复打印**复用同一 token**；
+ * 唯一键 {@code uk_set_part_tokens_part (tenant_id, order_item_id)} ⇒ 同一件重复打印**复用同一 token**
+ * （{@code set_id} / {@code set_no} / {@code position_kind} 只是展示快照，不参与件身份）；
  * 撤销语义与既有 {@code processing_orders.qr_token} **逐字同款**：{@code UPDATE … SET token = NULL}。</p>
  *
  * <p>与既有 {@code qr_token} 的关系（设计 §2.6）：**双读、新码优先**；旧码继续有效（不碰、不设强制失效日）。

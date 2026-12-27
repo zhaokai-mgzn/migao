@@ -223,7 +223,7 @@ public class ProductionReworkService {
         var rework = reworkOrderService.createWorkerRework(tenantId, order.getId(), po.getId(),
                 op.getId(), op.getOperationName(), qty, reason.trim(),
                 identity.workerId(), identity.workerName(), normalLog.getId(),
-                // 件键（issue #7945）：套号 × 部位 = 一张水洗唛码；为 null 说明这行是存量实例（不猜）
+                // 件身份（V273 / issue #10643）：商品行 id；套号/部位只作展示快照（为 null = 存量实例，不猜）
                 op.getOrderItemId(), op.getSetId(), op.getSetNo(), op.getPositionName());
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -338,10 +338,11 @@ public class ProductionReworkService {
     }
 
     /**
-     * 这一件（套号 × 部位）的返工记录（issue #7973）—— 工人扫码屏「返工记录（布料）」块的**唯一**数据源。
+     * 这一件（商品行，V273 #10643）的返工记录（issue #7973）—— 工人扫码屏「返工记录（布料）」块的**唯一**数据源。
      *
      * <p>口径：只取车间来源（{@code source='worker'}）；最新在前；上限 {@link #PIECE_RECORD_LIMIT} 条。
-     * 套号给了就按件过滤（多套同部位不串件）；存量行没有件键（#7945 之前）⇒ 不在本读面出现，
+     * V273 / issue #10643：件身份 = 商品行（{@code order_item_id}）；{@code setNo} 仅供旧调用方兼容，
+     * 读面忽略（套号只作展示快照）。存量行没有件键（#7945 之前）⇒ 不在本读面出现，
      * 但仍可在 PC「返工单」列表看到（**不猜、不回填**）。</p>
      *
      * @return 每行 {@code rework_no / operation_name / logical_name / qty / reason / status /
@@ -358,9 +359,6 @@ public class ProductionReworkService {
                 .isNull(ReworkOrder::getVoidedAt)
                 .eq(ReworkOrder::getOrderItemId, orderItemId.trim())
                 .orderByDesc(ReworkOrder::getCreatedAt);
-        if (StringUtils.hasText(setNo)) {
-            wrapper.eq(ReworkOrder::getSetNo, setNo.trim());
-        }
         List<ReworkOrder> rows = reworkOrderMapper.selectList(wrapper);
         List<Map<String, Object>> out = new ArrayList<>();
         for (ReworkOrder row : rows) {
@@ -386,11 +384,12 @@ public class ProductionReworkService {
     /**
      * 件级门禁（issue #7973）：这一件已有未完结返工单 ⇒ 409，点名那张单 + 状态。
      *
-     * <p>只对**有件键**的工序实例生效：存量实例没有 {@code set_no} / {@code order_item_id}
-     * ⇒ 无法判件（DB 部分唯一索引对 NULL 也不生效）⇒ 保持既有行为，不在这里误挡。</p>
+     * <p>V273 / issue #10643：件身份 = 商品行（{@code order_item_id}）—— 套号只作展示快照、不再作为
+     * 门禁条件；存量实例没有 {@code order_item_id} ⇒ 无法判件（DB 部分唯一索引对 NULL 也不生效）
+     * ⇒ 保持既有行为，不在这里误挡。</p>
      */
     private void requireNoOpenRework(Long tenantId, ProcessingPositionOperation op) {
-        if (op == null || !StringUtils.hasText(op.getSetNo()) || !StringUtils.hasText(op.getOrderItemId())) {
+        if (op == null || !StringUtils.hasText(op.getOrderItemId())) {
             return;
         }
         List<ReworkOrder> open = reworkOrderMapper.selectList(new LambdaQueryWrapper<ReworkOrder>()
@@ -398,7 +397,6 @@ public class ProductionReworkService {
                 .eq(ReworkOrder::getSource, ReworkOrderService.SOURCE_WORKER)
                 .eq(ReworkOrder::getDeleted, 0)
                 .isNull(ReworkOrder::getVoidedAt)
-                .eq(ReworkOrder::getSetNo, op.getSetNo())
                 .eq(ReworkOrder::getOrderItemId, op.getOrderItemId())
                 .in(ReworkOrder::getStatus, OPEN_STATUSES)
                 .orderByDesc(ReworkOrder::getCreatedAt));

@@ -158,8 +158,6 @@ class ProductionScanCompleteServiceTest {
         // 成品入库是**字段注入**（构造签名被既有测试直接装配）⇒ 测试里同样按字段装（issue #7845）
         ReflectionTestUtils.setField(service, "finishedGoodsService", finishedGoodsService);
         ReflectionTestUtils.setField(service, "setPartTokenMapper", setPartTokenMapper);
-        // issue #10365：免选路径从 scan 套号反查 setId 的 Mapper 也按字段装
-        ReflectionTestUtils.setField(service, "orderSetMapper", orderSetMapper);
 
         // 幂等占位：默认「首次」（claim=true）。重复提交的用例单独把它改成 false。
         when(clientRequestIdService.claim(any(), any(), any())).thenReturn(true);
@@ -572,8 +570,8 @@ class ProductionScanCompleteServiceTest {
     }
 
     @Test
-    @DisplayName("🔴 旧码收口（越权面）：所选套不属于本次扫码的加工单 ⇒ 422，且零写入")
-    void legacySelectionOutsideScannedOrderIsRejected() {
+    @DisplayName("旧码收口：传别的套号不参与定位（V273 件 = 商品行，套号只展示）")
+    void legacySelectionIgnoresForeignSetId() {
         stubLegacyScan();
         when(orderSetMapper.selectById("set-other")).thenReturn(ProcessingOrderSet.builder()
                 .id("set-other").tenantId(TENANT).processingOrderId("po-other").setIndex(1)
@@ -582,11 +580,11 @@ class ProductionScanCompleteServiceTest {
         payload.put("set_id", "set-other");
         payload.put("order_item_id", ITEM_CLOTH);
 
-        assertThatThrownBy(() -> service.complete(payload, TENANT, "key-1", WORKER))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("不属于本次扫码的加工单");
+        Map<String, Object> result = service.complete(payload, TENANT, "key-1", WORKER);
 
-        assertNothingWritten();
+        // 件按本单商品行定位；回执的套号来自本单实际所属套（不是请求里塞的别的套号）
+        assertThat(result.get("set_no")).isEqualTo(SET_NO);
+        verify(workLogMapper).insert(any(ProductionWorkLog.class));
     }
 
     @Test
@@ -1314,7 +1312,7 @@ class ProductionScanCompleteServiceTest {
         stubPending(packOp);
         when(positionOperationMapper.selectById("op-pack")).thenReturn(packOp);
         // 选中的这一件有自己的部位码（入库要用的就是它，而不是加工单级 OLD_CODE）
-        when(setPartTokenMapper.selectBySetPart(TENANT, SET_ID, ITEM_CLOTH)).thenReturn(partToken(TOKEN));
+        when(setPartTokenMapper.selectByOrderItemPart(TENANT, ITEM_CLOTH)).thenReturn(partToken(TOKEN));
         Map<String, Object> inbound = new java.util.LinkedHashMap<>();
         inbound.put("inbound_no", "RK-20261221-0001");
         when(finishedGoodsService.receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三")))
@@ -1375,7 +1373,7 @@ class ProductionScanCompleteServiceTest {
         when(orderSetMapper.selectOne(any())).thenReturn(orderSet());
         stubPending(packOp);
         when(positionOperationMapper.selectById("op-pack")).thenReturn(packOp);
-        when(setPartTokenMapper.selectBySetPart(TENANT, SET_ID, ITEM_CLOTH)).thenReturn(partToken(TOKEN));
+        when(setPartTokenMapper.selectByOrderItemPart(TENANT, ITEM_CLOTH)).thenReturn(partToken(TOKEN));
         Map<String, Object> inbound = new java.util.LinkedHashMap<>();
         inbound.put("inbound_no", "RK-20261221-0002");
         when(finishedGoodsService.receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三")))

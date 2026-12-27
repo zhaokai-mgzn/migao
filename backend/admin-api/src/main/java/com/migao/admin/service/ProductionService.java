@@ -392,8 +392,8 @@ public class ProductionService {
      * <p>码内容 = 单号 + 套号 + 部位（token 化）；**工序不进码**（工艺一改全车间重打）。
      * token = 32 位 UUID 去横线（与既有 {@code qr_token} 同格式）。</p>
      *
-     * <p><b>一部位一码 + 复用不换码</b>：{@code uk_set_part_tokens_part (tenant_id, set_id, order_item_id)}
-     * 是唯一键 ⇒ 同一部位重复打印/重复实例化**复用同一 token**（已打印的纸不作废）。
+     * <p><b>一件一码 + 复用不换码</b>：V273 / issue #10643 起件身份 = 商品行（{@code order_item_id}）+ 件类型；
+     * 唯一键 {@code uk_set_part_tokens_part (tenant_id, order_item_id)} ⇒ 同一件重复打印/重复实例化**复用同一 token**（已打印的纸不作废）。
      * 插入走 {@code ON CONFLICT … DO NOTHING}（幂等），冲突目标带索引谓词 {@code WHERE deleted = 0}。</p>
      *
      * <p><b>人可读短码（V99 / issue #4802，设计 §1.4）与 token 同一次插入</b>：印刷品写
@@ -442,9 +442,9 @@ public class ProductionService {
                 // ② token 为 NULL 的**已撤销**行（issue #4946 增补）—— 语义与 ensureQrToken 逐字同款：
                 //    复用已有 token、只在缺失时生成新的。⚠️ 撤销后**没有 UI 入口**再触发本路径
                 //    （issue #4287 单独跟踪）：本单只保证**数据层可恢复**，不建入口。
-                setPartTokenMapper.fillMissingShortCode(tenantId, set.getId(), itemId,
+                setPartTokenMapper.fillMissingShortCode(tenantId, itemId,
                         WorkerShortLinkService.allocateUnique(setPartTokenMapper), OffsetDateTime.now());
-                setPartTokenMapper.fillMissingToken(tenantId, set.getId(), itemId,
+                setPartTokenMapper.fillMissingToken(tenantId, itemId,
                         UUID.randomUUID().toString().replace("-", ""), OffsetDateTime.now());
             }
         }

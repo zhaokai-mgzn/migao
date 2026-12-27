@@ -86,8 +86,8 @@ class ProductionOptionTokensTest {
         ProductionOptionTokens.fillRevoked(mapper, option, TENANT, now);
         ProductionOptionTokens.fillRevoked(mapper, part, TENANT, now);
 
-        verify(mapper).fillMissingOptionToken(eq(TENANT), eq("set-1"), eq("item-1"), eq("余料带回"),
+        verify(mapper).fillMissingOptionToken(eq(TENANT), eq("item-1"), eq("余料带回"),
                 anyString(), eq(now));
-        verify(mapper).fillMissingToken(eq(TENANT), eq("set-2"), eq("item-2"), anyString(), eq(now));
+        verify(mapper).fillMissingToken(eq(TENANT), eq("item-2"), anyString(), eq(now));
     }
 }

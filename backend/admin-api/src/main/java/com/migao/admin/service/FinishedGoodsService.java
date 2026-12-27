@@ -178,7 +178,7 @@ public class FinishedGoodsService {
         return assignments;
     }
 
-    /** 一条「套 × 部位」入库明细（**唯一**构造点：打包工序报工入库用这一份字段口径）。 */
+    /** 一件成品（件 = 商品行 + 件类型）入库明细（**唯一**构造点：打包/专属件报工入库用这一份字段口径）。 */
     private com.migao.admin.entity.InboundOrderItem inboundLineOf(Order order,
                                                                   com.migao.admin.entity.ProcessingSetPartToken token,
                                                                   OrderItem item) {
@@ -199,8 +199,8 @@ public class FinishedGoodsService {
                 .quantity(java.math.BigDecimal.ONE)
                 .unit(FinishedGoodsStock.UNIT_SET)
                 .remark(optionPiece
-                        ? "专属件（套×" + (token.getOptionName() == null ? "" : token.getOptionName()) + "）"
-                        : "打包（套×部位）")
+                        ? "专属件（" + (token.getOptionName() == null ? "" : token.getOptionName()) + "）"
+                        : "打包（成品帘）")
                 .build();
     }
 

@@ -159,7 +159,7 @@ class WorkerQualityControllerTest {
     @DisplayName("③ 最新判定：没有记录 ⇒ `latest=null`（未检 ≠ 合格），不编值")
     void latestReturnsNullWhenNoRecord() {
         when(workerAdminService.findOwnedWorker(WORKER_ID)).thenReturn(worker("[\"inspect\"]"));
-        when(qualityCheckService.latest(TENANT, "item-1")).thenReturn(null);
+        when(qualityCheckService.records(TENANT, "item-1", null, 20)).thenReturn(List.of());
 
         Map<String, Object> data = controller.latest(SESSION, "item-1", null).getData();
 
@@ -172,7 +172,8 @@ class WorkerQualityControllerTest {
     void latestReturnsTheRecord() {
         when(workerAdminService.findOwnedWorker(WORKER_ID)).thenReturn(worker("[\"inspect\"]"));
         Map<String, Object> record = Map.of("result", "pass", "inspector_kind", "worker");
-        when(qualityCheckService.latest(TENANT, "item-1")).thenReturn(record);
+        // V273 / issue #10643：latest 与 records 同源（件 = 商品行）
+        when(qualityCheckService.records(TENANT, "item-1", null, 20)).thenReturn(List.of(record));
 
         assertThat(controller.latest(SESSION, "item-1", null).getData().get("latest")).isEqualTo(record);
         // 读面也不调写面

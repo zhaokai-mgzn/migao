@@ -597,8 +597,8 @@ class ProductionControllerTest {
                 .andExpect(jsonPath("$.data.set_index").value(nullValue()))
                 .andExpect(jsonPath("$.data.position").value(nullValue()))
                 .andExpect(jsonPath("$.data.operation").value(nullValue()))
-                .andExpect(jsonPath("$.data.needs_selection[0]").value("set"))
-                .andExpect(jsonPath("$.data.needs_selection[1]").value("position"))
+                // V273 / issue #10643：选择单位 = 一件（不再「先选套号再选部位」）
+                .andExpect(jsonPath("$.data.needs_selection[0]").value("piece"))
                 .andExpect(jsonPath("$.data.selections[0].set_no").value("CSO260915-02615-001"));
     }
 
@@ -1305,7 +1305,7 @@ class ProductionControllerTest {
                         .id("pt-1").tenantId(TENANT).processingOrderId(PO_ID)
                         .setId("set-1").orderItemId("item-1").positionKind("布帘")
                         .token(null).shortCode("7K3M9QP2").deleted(0).build()));
-        when(setPartTokenMapper.fillMissingToken(eq(TENANT), eq("set-1"), eq("item-1"), any(), any()))
+        when(setPartTokenMapper.fillMissingToken(eq(TENANT), eq("item-1"), any(), any()))
                 .thenReturn(1);
         // 部位码 mapper 在既有装配里是**可选字段注入**（10 处手工 new 不过 Spring）⇒ 本用例显式接线：
         // 不接线的话 refillRevokedPartTokens 会直接早返回 ⇒ 「只补了加工单码、没补部位码」的半修会蒙混过关。
@@ -1332,7 +1332,7 @@ class ProductionControllerTest {
         verify(positionOperationMapper, never()).update(any(), any());
         // ④ 印刷品载体（一部位一码）也拿回**新**码：走既有 fillMissingToken（只补 token IS NULL 的行）
         ArgumentCaptor<String> partToken = ArgumentCaptor.forClass(String.class);
-        verify(setPartTokenMapper).fillMissingToken(eq(TENANT), eq("set-1"), eq("item-1"),
+        verify(setPartTokenMapper).fillMissingToken(eq(TENANT), eq("item-1"),
                 partToken.capture(), any());
         assertThat(partToken.getValue())
                 .as("部位码也必须换成新码（纸面上印的就是它，否则「旧码已失效 + 新码可用」不成立）")

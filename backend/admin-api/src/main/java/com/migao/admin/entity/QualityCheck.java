@@ -47,11 +47,10 @@ public class QualityCheck {
     private String orderItemId;
 
     /**
-     * 件定位键的另一半（issue #7945，V202）：套号 × 部位 = 一张水洗唛码。
+     * 套号展示快照（V273 / issue #10643）：件身份 = 商品行（{@link #orderItemId}）+ 件类型；
+     * 套号/部位只作展示，不再参与唯一键、筛选或折叠。
      *
-     * <p>没有套号时，同一订单两樘窗的同一部位会共用一条「当前判定」⇒ 质检结果串件
-     * （用户 2026-10-27：「对订单中的某个成品帘进行质检，而不是对订单整体」）。
-     * {@code null} = 存量行 / 该单没有套（不猜，界面显示「未定位」）。</p>
+     * <p>{@code null} = 存量行 / 该单没有套（不猜，界面显示「未定位」）。</p>
      */
     private String setId;
     private String setNo;

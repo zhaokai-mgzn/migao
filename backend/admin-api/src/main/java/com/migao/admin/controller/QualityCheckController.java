@@ -60,8 +60,8 @@ public class QualityCheckController {
      * 判定 ≠ 合格时 {@code reason_code} 必填（取值域 = {@link QualityReasonDictionary}；缺 / 字典外 ⇒ 422 具名报错，
      * 不静默存）；{@code reason} 是**自由补充**（可空，issue #7197 ①）。</p>
      *
-     * <p>{@code set_no}（issue #7945）：件 = 套号 × 部位。多套加工单必须给；只一套可省略（服务端取唯一套）；
-     * 多套未给 ⇒ 422 列候选（<b>不猜第 1 套</b>）。</p>
+     * <p>{@code set_no}（V273 / issue #10643）：件 = 商品行（{@code order_item_id}）；套号只作展示快照，
+     * 缺省/多套都不再 422（旧调用方仍可带）。</p>
      */
     @PostMapping
     @RequirePermission("production:inspect")

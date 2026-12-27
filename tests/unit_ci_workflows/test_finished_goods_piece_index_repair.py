@@ -42,8 +42,10 @@ def test_migration_is_registered_and_cleans_piece_insensitive_order_item_indexes
 
 def test_bootstrap_schema_has_piece_aware_part_and_option_indexes():
     schema = (REPO / "backend/admin-api/src/main/resources/db/init/schema.sql").read_text()
-    assert "uk_finished_goods_set_part_in_stock" in schema
+    # V273 / issue #10643：件身份 = 商品行 + 件类型，唯一键不再含 set_id
+    assert "uk_finished_goods_part_in_stock" in schema
     assert "uk_finished_goods_option_in_stock" in schema
+    assert "uk_finished_goods_set_part_in_stock" not in schema
     assert "piece_kind = 'part'" in schema
     assert "piece_kind = 'option'" in schema
     assert "uk_finished_goods_order_item_in_stock" not in schema

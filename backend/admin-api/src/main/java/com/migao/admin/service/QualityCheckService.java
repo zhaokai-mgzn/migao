@@ -133,10 +133,11 @@ public class QualityCheckService {
     private final ObjectMapper objectMapper;
 
     /**
-     * 套（樘）读面（issue #7945）：件 = **套号 × 部位**（= 一张水洗唛码）。
+     * 套（樘）读面（issue #7945 → V273 / issue #10643）：件 = 商品行（{@code order_item_id}）+ 件类型；
+     * 套号/部位只作**展示快照**（{@link #displaySetForPiece}），不再参与件身份。
      *
      * <p>字段注入（同 {@code documentOperationLinkage} 的理由：构造签名被单测显式装配，加参数会把它们全改一遍）。
-     * {@code null} = 未装配（单测切片）⇒ 退化为「该单没有套」的存量行为（件键只剩 order_item_id）。</p>
+     * {@code null} = 未装配（单测切片）⇒ 退化为「该单没有套」的展示缺口（不影响件身份）。</p>
      */
     @Autowired(required = false)
     private com.migao.admin.mapper.ProcessingOrderSetMapper processingOrderSetMapper;
@@ -298,10 +299,8 @@ public class QualityCheckService {
     }
 
     /**
-     * 同上 + **件定位键的套号**（issue #7945）：件 = 套号 × 部位 = 一张水洗唛码。
-     *
-     * <p>套的解析规则见 {@link #resolvePieceSet}：显式给 ⇒ 校验属于该件；只一套 ⇒ 自动取；
-     * 多套未给 ⇒ 422（列候选）；该单没有套（存量）⇒ {@code null}（未定位，不猜）。</p>
+     * 同上 + **展示用套号**（V273 / issue #10643）：件身份 = 商品行（{@code order_item_id}）；
+     * 套号只作展示快照（{@link #displaySetForPiece}）—— 缺套号 / 多套都不再 422。
      */
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public Map<String, Object> create(Long tenantId, String orderItemId, String result, String reason,
@@ -367,8 +366,8 @@ public class QualityCheckService {
             throw BusinessException.validationError(
                     "该成品帘所属订单尚无活跃加工单，无法质检（质检对象必须是加工中的成品帘）");
         }
-        // 件键的「套」半边（issue #7945）：多套未指定 ⇒ 422，绝不猜第 1 套
-        ProcessingOrderSet pieceSet = resolvePieceSet(po, orderItemId, setNoArg);
+        // 件身份 = 商品行（V273 / issue #10643）：套号只作展示快照（缺/多套都不再 422）
+        ProcessingOrderSet pieceSet = displaySetForPiece(po, orderItemId, setNoArg);
 
         QualityCheck row = QualityCheck.builder()
                 .tenantId(tenantId)
@@ -479,7 +478,7 @@ public class QualityCheckService {
                 if (!StringUtils.hasText(orderItemId)) {
                     continue;
                 }
-                Map<String, Object> latest = latestByPiece.get(pieceKey(orderItemId, str(piece.get("set_no"))));
+                Map<String, Object> latest = latestByPiece.get(pieceKey(orderItemId));
                 String state = latest == null ? "pending" : String.valueOf(latest.get("result"));
                 if (counts.containsKey(state)) {
                     counts.put(state, counts.get(state) + 1);
@@ -585,7 +584,7 @@ public class QualityCheckService {
             if (!StringUtils.hasText(itemId)) {
                 continue;
             }
-            String piece = pieceKey(itemId, row.getSetNo());
+            String piece = pieceKey(itemId);
             firstByItem.putIfAbsent(piece, row);
             lastByItem.put(piece, row);
         }
@@ -708,7 +707,7 @@ public class QualityCheckService {
                 String itemId = str(piece.get("order_item_id"));
                 // 与清单同一份判据：指不出「哪一件」的行不进来（不猜、不编）
                 if (!StringUtils.hasText(itemId)
-                        || latestByPiece.containsKey(pieceKey(itemId, str(piece.get("set_no"))))) {
+                        || latestByPiece.containsKey(pieceKey(itemId))) {
                     continue;
                 }
                 pending++;
@@ -962,8 +961,8 @@ public class QualityCheckService {
                 .orderByDesc(QualityCheck::getInspectedAt)
                 .orderByDesc(QualityCheck::getCreatedAt);
         for (QualityCheck row : qualityInspectionMapper.selectList(q)) {
-            // 件键 = 套号 × 部位（issue #7945）：只用 order_item_id 会把两樘窗的同一部位混成一件
-            latestByItem.putIfAbsent(pieceKey(row.getOrderItemId(), row.getSetNo()), view(row));
+            // 件键 = 商品行（V273 / issue #10643）：套号/部位只作展示，不再参与折叠
+            latestByItem.putIfAbsent(pieceKey(row.getOrderItemId()), view(row));
         }
         return latestByItem;
     }
@@ -996,29 +995,22 @@ public class QualityCheckService {
         return value == null ? null : String.valueOf(value);
     }
 
-    // ==================================================== 件键（issue #7945：套号 × 部位）
+    // ==================================================== 件键（V273 / issue #10643：商品行）
 
     /**
-     * 件键 = 套号 × 部位（= 一张水洗唛码）；为了能用 {@code Map} 直接查，拼成字符串。
-     *
-     * <p><b>null 安全</b>：无套（存量单）⇒ {@code "|item"}；有套 ⇒ {@code "PO-...-001|item"}。
-     * 两类互不相等 —— 存量/未定位的记录**不会**被折算到某一樘（不猜）。</p>
+     * 件键 = 商品行（{@code order_item_id}）+ 件类型（质检只针对成品帘，故键就是商品行 id）。
+     * 套号 / 部位只作展示快照，不再参与折叠或唯一性。
      */
-    static String pieceKey(String orderItemId, String setNo) {
-        return (setNo == null ? "" : setNo.trim()) + "|" + (orderItemId == null ? "" : orderItemId);
+    static String pieceKey(String orderItemId) {
+        return orderItemId == null ? "" : orderItemId;
     }
 
     /**
-     * 解析「这一件属于哪一套」（issue #7945）。
-     *
-     * <ul>
-     *   <li>显式套号 ⇒ 必须是该单的 live 套，且该套部位清单**包含**这件（不跨件）；否则 422 列候选；</li>
-     *   <li>未给 + 恰好一套 ⇒ 取该套（无歧义）；该套不含这件（脏数据）⇒ {@code null}（不猜）；</li>
-     *   <li>未给 + 多套 ⇒ 422 列候选（**不猜第 1 套**）；</li>
-     *   <li>该单没有套（存量/未装配）⇒ {@code null}。</li>
-     * </ul>
+     * 这一件所属的套（**仅作展示快照**，V273 / issue #10643）：按商品行找「包含它的套」；
+     * 传入套号且匹配 ⇒ 优先用那一套展示；找不到 ⇒ {@code null}。**不抛 422、不做跨件校验**
+     * （件身份是商品行，缺套号/多套都不影响质检/返工/在库）。
      */
-    private ProcessingOrderSet resolvePieceSet(ProcessingOrder po, String orderItemId, String setNoArg) {
+    private ProcessingOrderSet displaySetForPiece(ProcessingOrder po, String orderItemId, String setNoArg) {
         if (processingOrderSetMapper == null) {
             return null;
         }
@@ -1033,38 +1025,19 @@ public class QualityCheckService {
             return null;
         }
         String wanted = setNoArg == null ? null : setNoArg.trim();
-        if (StringUtils.hasText(wanted)) {
-            for (ProcessingOrderSet set : sets) {
-                if (!wanted.equals(set.getSetNo())) {
-                    continue;
-                }
-                if (set.getPositionItemIds() == null || !set.getPositionItemIds().contains(orderItemId)) {
-                    throw BusinessException.validationError(String.format(
-                            "套号「%s」不包含这件成品帘：套号与部位必须一致（不跨件质检）", wanted));
-                }
+        ProcessingOrderSet first = null;
+        for (ProcessingOrderSet set : sets) {
+            if (set.getPositionItemIds() == null || !set.getPositionItemIds().contains(orderItemId)) {
+                continue;
+            }
+            if (StringUtils.hasText(wanted) && wanted.equals(set.getSetNo())) {
                 return set;
             }
-            throw BusinessException.validationError(String.format(
-                    "这张加工单没有套号「%s」；可选：%s", wanted, setNos(sets)));
-        }
-        if (sets.size() == 1) {
-            ProcessingOrderSet only = sets.get(0);
-            return only.getPositionItemIds() != null && only.getPositionItemIds().contains(orderItemId)
-                    ? only : null;
-        }
-        throw BusinessException.validationError(String.format(
-                "这张加工单有 %d 套，请指定套号（set_no）再提交：%s", sets.size(), setNos(sets)));
-    }
-
-    /** 套号候选清单（报错文案用；**不**给空串占位）。 */
-    private static String setNos(List<ProcessingOrderSet> sets) {
-        List<String> nos = new ArrayList<>();
-        for (ProcessingOrderSet set : sets) {
-            if (StringUtils.hasText(set.getSetNo())) {
-                nos.add(set.getSetNo());
+            if (first == null) {
+                first = set;
             }
         }
-        return nos.isEmpty() ? "（该单套号缺失）" : String.join("、", nos);
+        return first;
     }
 
     /** 一次取回这批加工单的 live 套（按加工单分组；未装配/空单 ⇒ 空表）。 */
@@ -1135,7 +1108,7 @@ public class QualityCheckService {
         row.put("order_item_id", orderItemId);
         row.put("set_id", setId);
         row.put("set_no", setNo);
-        row.put("piece_key", pieceKey(orderItemId, setNo));
+        row.put("piece_key", pieceKey(orderItemId));
         row.put("processing_order_id", po.getId());
         row.put("processing_order_no", po.getProcessingOrderNo());
         row.put("product_name", str(item.get("productName")));
@@ -1177,11 +1150,10 @@ public class QualityCheckService {
     }
 
     /**
-     * 这一件（套号 × 部位）的质检记录（issue #7973）—— 工人扫码屏「质检记录（做工）」块的唯一数据源。
+     * 这一件（商品行）的质检记录（issue #7973）—— 工人扫码屏「质检记录（做工）」块的唯一数据源。
      *
-     * <p>🔴 件键必须带上 {@code set_no}（#7945）：同一 {@code order_item_id} 在多套里重复出现，
-     * 只按部位行取最新会把 A 樘的判定画到 B 樘上（件级闭环会因此按**别的一件**的记录挡人）。
-     * 套号缺失 = 存量单 / 旧调用方 ⇒ 退回既有「按部位行」口径（不猜套）。</p>
+     * <p>V273 / issue #10643：件身份 = 商品行（{@code order_item_id}）；{@code setNo} 参数仅供旧调用方
+     * 兼容保留，读面忽略（套号/部位只作展示快照，不再参与折叠或查询过滤）。</p>
      *
      * @param limit 返回条数上限（最新在前）；{@code <= 0} 按 1 处理
      */
@@ -1196,9 +1168,6 @@ public class QualityCheckService {
                 .eq(QualityCheck::getOrderItemId, orderItemId.trim())
                 .orderByDesc(QualityCheck::getInspectedAt)
                 .orderByDesc(QualityCheck::getCreatedAt);
-        if (StringUtils.hasText(setNo)) {
-            wrapper.eq(QualityCheck::getSetNo, setNo.trim());
-        }
         List<QualityCheck> rows = qualityInspectionMapper.selectList(wrapper);
         List<Map<String, Object>> out = new ArrayList<>();
         for (QualityCheck row : rows) {
@@ -1233,26 +1202,23 @@ public class QualityCheckService {
     }
 
     /**
-     * 这一件（套号 × 部位）的**最新**判定；套号缺失 ⇒ 沿用 {@link #latest}（按部位行的存量口径）。
+     * 这一件（商品行）的**最新**判定；V273 / issue #10643 起套号只作展示、不再参与件身份
+     * （{@code setNo} 参数仅为旧调用方兼容保留，读面忽略）。
      *
      * <p>工人端「待复检」门禁用它（issue #7973）：只有**同一件**的未闭环判定才挡新报。</p>
      */
     public Map<String, Object> latestForPiece(Long tenantId, String orderItemId, String setNo) {
-        if (!StringUtils.hasText(setNo)) {
-            return latest(tenantId, orderItemId);
-        }
-        List<Map<String, Object>> rows = records(tenantId, orderItemId, setNo, 1);
-        return rows.isEmpty() ? null : rows.get(0);
+        return latest(tenantId, orderItemId);
     }
 
     private Map<String, Object> view(QualityCheck row) {
         Map<String, Object> v = new LinkedHashMap<>();
         v.put("id", row.getId());
         v.put("order_item_id", row.getOrderItemId());
-        // 件键的另一半（issue #7945）：套号 × 部位 = 一张水洗唛码；null = 未定位（不编）
+        // 套号/部位是**展示快照**（V273 / issue #10643）；null = 未定位（不编）
         v.put("set_id", row.getSetId());
         v.put("set_no", row.getSetNo());
-        v.put("piece_key", pieceKey(row.getOrderItemId(), row.getSetNo()));
+        v.put("piece_key", pieceKey(row.getOrderItemId()));
         v.put("processing_order_id", row.getProcessingOrderId());
         v.put("position_name", row.getPositionName());
         v.put("result", row.getInspectionResult());

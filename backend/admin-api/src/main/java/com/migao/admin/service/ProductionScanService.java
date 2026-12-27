@@ -34,22 +34,22 @@ import java.util.regex.Pattern;
 /**
  * 扫码解析 + 工序推断（切片 ①，issue #4698；设计 {@code docs/design/set-code-and-scan-loop.md} §2.3 / §2.6 / §3）。
  *
- * <p><b>本切片是只读面</b>：只到「解析出 (套, 部位) + 推断出该报哪一道工序 + 返回一屏所需数据」，
+ * <p><b>本切片是只读面</b>：只到「解析出**一件**（商品行 + 件类型）+ 推断出该报哪一道工序 + 返回一屏所需数据」，
  * <b>不写库</b>（报工主闭环 = 切片 ②）。因此本类的全部方法都**不**带 {@code @Transactional}、
  * **不**落任何痕。</p>
  *
  * <h2>① 解析顺序（设计 §2.6，五形态）</h2>
  * <ol>
- *   <li><b>新 token</b>（{@code processing_set_part_tokens.token}，带套带部位）⇒ 返回
- *       {@code (set_id, order_item_id, position)}，<b>部位由码给出、工人不选</b>；</li>
+ *   <li><b>新 token</b>（{@code processing_set_part_tokens.token}，件 = 商品行 + 件类型；V273 / issue #10643）
+ *       ⇒ 返回 {@code order_item_id}（套号/部位仅展示），<b>件由码给出、工人不选</b>；</li>
  *   <li>旧 {@code processing_orders.qr_token} → ③ {@code processing_order_no} → ④ {@code order_no}
  *       → ⑤ 内部 {@code order_id} —— 后四形态是 {@link ProductionService#resolveOrder} 的
  *       <b>既有冻结契约，一字不动</b>（issue #4005 / #4222），本类**只调用、不复制**；</li>
  * </ol>
- * 旧码命中 ⇒ <b>降级形态</b>：{@code granularity="order"} + {@code needs_selection:["set","position"]}
- * + 可选清单（该单的套 × 部位）。🔴 <b>绝不默认取第 1 套</b> —— 默认 = 静默把进度记到错的套上，
- * 正是要治的病（设计 §2.6）。降级形态的 {@code set_no} / {@code set_index} / {@code position} /
- * {@code operation} 一律 {@code null}（**不猜**）。
+ * 旧码命中 ⇒ <b>降级形态</b>：{@code granularity="order"} + {@code needs_selection:["piece"]}
+ * + 可选清单（{@code piece_selections} 一件一行；旧 {@code selections} 兼容保留）。🔴 <b>绝不默认取第 1 件</b> ——
+ * 默认 = 静默把进度记到错的件上，正是要治的病（设计 §2.6）。降级形态的 {@code set_no} / {@code set_index} /
+ * {@code position} / {@code operation} 一律 {@code null}（**不猜**）。
  *
  * <h2>② 推断算法（设计 §3.2）</h2>
  * <pre>
@@ -149,8 +149,8 @@ public class ProductionScanService {
     /** 套级工序的作用域取值（{@code production_operations.scope}，V67 / issue #4384 A1）。 */
     private static final String SCOPE_SET = "set";
 
-    /** 旧码降级形态必须由工人补齐的两个选择（设计 §2.6 逐字）。 */
-    private static final List<String> DEGRADED_NEEDS_SELECTION = List.of("set", "position");
+    /** 旧码降级形态必须由工人选择的对象：一件（商品行 + 件类型）—— V273 / issue #10643 起不再选「套号 × 部位」。 */
+    private static final List<String> DEGRADED_NEEDS_SELECTION = List.of("piece");
 
     /** 订单被修改过（改单自动作废旧加工单）时，扫码一屏的提示文案（issue #10418）。 */
     public static final String ORDER_MODIFIED_NOTICE =
@@ -324,17 +324,18 @@ public class ProductionScanService {
                     ? optionPositionView(shortCodeToken, operationId, tenantId, workerOperations, workerId)
                     : setPositionView(shortCodeToken, operationId, tenantId, workerOperations, workerId);
         }
-        // ② 旧码收口（issue #4794）：选完套 + 部位 ⇒ 部位级视图（工序仍由系统推断）
-        if (StringUtils.hasText(setId) && StringUtils.hasText(orderItemId)) {
-            return legacySelectionView(key, setId.trim(), orderItemId.trim(), operationId, tenantId,
-                    workerOperations);
+        // ② 旧码收口（issue #4794）：选完「一件」⇒ 件级视图（工序仍由系统推断）。
+        //    V273 / issue #10643：件身份 = 商品行 —— 只带 order_item_id 即可；set_id 仅旧客户端兼容保留。
+        if (StringUtils.hasText(orderItemId)) {
+            return legacySelectionView(key, setId == null ? null : setId.trim(), orderItemId.trim(),
+                    operationId, tenantId, workerOperations);
         }
         // ②~⑤ 既有四形态（一字不动）；全不命中 ⇒ 404「订单不存在」（既有行为）
-        // 🔴 免选（2026-11-01 用户裁定「能定位就免选」）：整单只有**一套 × 一个部位**时，
-        // 选与不选没有第二个可能 ⇒ 直接给部位级视图（走工人手选的那同一条 legacySelectionView，
-        // 推断口径不分叉）；真的多套 / 多部位才回降级形态让工人选。
+        // 🔴 免选（2026-11-01 用户裁定「能定位就免选」、V273 收敛为「只有一件」）：整单只有一件时，
+        // 选与不选没有第二个可能 ⇒ 直接给件级视图（走工人手选的那同一条 legacySelectionView，
+        // 推断口径不分叉）；真的多件才回降级形态让工人选。
         Map<String, Object> degraded = degradedView(key, tenantId);
-        String[] only = solePositionOf(degraded);
+        String[] only = solePieceOf(degraded);
         if (only != null) {
             return legacySelectionView(key, only[0], only[1], operationId, tenantId, workerOperations);
         }
@@ -540,7 +541,7 @@ public class ProductionScanService {
             // issue #10418：旧码映射到新加工单后，成品卡按新加工单那一件的部位码读（旧 token 查不到新单）。
             String effectiveToken = partToken.getToken();
             if (orderModified && setPartTokenMapper != null) {
-                ProcessingSetPartToken mapped = setPartTokenMapper.selectBySetPart(tenantId, set.getId(), orderItemId);
+                ProcessingSetPartToken mapped = setPartTokenMapper.selectByOrderItemPart(tenantId, orderItemId);
                 if (mapped != null && StringUtils.hasText(mapped.getToken())) {
                     effectiveToken = mapped.getToken();
                 }
@@ -948,46 +949,38 @@ public class ProductionScanService {
     }
 
     /**
-     * 降级清单里**唯一**那一套 × 部位（没有第二个可能）⇒ `[setId, orderItemId]`；
-     * 多套 / 多部位 / 形状不对 ⇒ `null`（保持降级形态，交给工人选）。
+     * 降级清单里**唯一**那一件（没有第二个可能）⇒ `[setId, orderItemId]`；
+     * 多件 / 形状不对 ⇒ `null`（保持降级形态，交给工人选）。
      *
-     * <p>判据只读 {@code selections}（与工人肉眼看到的是**同一份**清单）—— 不在服务端另算一遍
-     * 「应该有几套」，否则两处迟早不同。</p>
+     * <p>判据只读 {@code piece_selections}（与工人肉眼看到的是**同一份**清单）—— 不在服务端另算一遍
+     * 「应该有几件」，否则两处迟早不同。</p>
      */
-    private static String[] solePositionOf(Map<String, Object> degraded) {
-        Object raw = degraded.get("selections");
-        if (!(raw instanceof List<?> sets) || sets.size() != 1) {
+    private static String[] solePieceOf(Map<String, Object> degraded) {
+        Object raw = degraded.get("piece_selections");
+        if (!(raw instanceof List<?> pieces) || pieces.size() != 1) {
             return null;
         }
-        Object first = sets.get(0);
-        if (!(first instanceof Map<?, ?> set)) {
+        Object first = pieces.get(0);
+        if (!(first instanceof Map<?, ?> piece)) {
             return null;
         }
-        Object positions = set.get("positions");
-        if (!(positions instanceof List<?> list) || list.size() != 1) {
+        Object setId = piece.get("set_id");
+        Object orderItemId = piece.get("order_item_id");
+        if (orderItemId == null) {
             return null;
         }
-        Object onlyPosition = list.get(0);
-        if (!(onlyPosition instanceof Map<?, ?> pos)) {
-            return null;
-        }
-        Object setId = set.get("set_id");
-        Object orderItemId = pos.get("order_item_id");
-        if (setId == null || orderItemId == null) {
-            return null;
-        }
-        return new String[]{String.valueOf(setId), String.valueOf(orderItemId)};
+        return new String[]{setId == null ? null : String.valueOf(setId), String.valueOf(orderItemId)};
     }
 
     // ============================================================ 旧码：降级形态（强制选部位）
 
     /**
-     * 旧码降级形态（设计 §2.6）：{@code granularity="order"} + {@code needs_selection:["set","position"]}
-     * + 可选清单。
+     * 旧码降级形态（设计 §2.6；V273 / issue #10643 起改为「选一件」）：
+     * {@code granularity="order"} + {@code needs_selection:["piece"]} + 可选清单。
      *
-     * <p>🔴 <b>绝不默认取第 1 套</b>：{@code set_no} / {@code set_index} / {@code position} /
+     * <p>🔴 <b>绝不默认取第 1 件</b>：{@code set_no} / {@code set_index} / {@code position} /
      * {@code operation} / {@code set_progress} 一律 {@code null}（**不知道就是不知道**），
-     * 第 1 套只作为 {@code selections} 里的一个候选出现 —— 由工人选一次。</p>
+     * 候选只出现在 {@code piece_selections}（与兼容的旧 {@code selections}）里 —— 由工人选一次。</p>
      */
     private Map<String, Object> degradedView(String key, Long tenantId) {
         // 既有四形态（qr_token → processing_order_no → order_no → order_id），一字不动
@@ -1017,6 +1010,8 @@ public class ProductionScanService {
         result.put("completed", null);
         result.put("completed_at", null);
         result.put("needs_selection", DEGRADED_NEEDS_SELECTION);
+        // V273 / issue #10643：工人选「一件」的清单（新客户端只读它）；旧 selections 保留兼容老页面
+        result.put("piece_selections", po == null ? List.of() : pieceSelectionView(po, tenantId));
         result.put("selections", po == null ? List.of() : selectionView(po, tenantId));
         // 裁剪批次三键（issue #7647）：旧码降级形态判不出是哪一套 / 哪一道 ⇒ 一律「不需要批次」
         // （键恒在，页面按缺键就缺渲染；工人选完套+部位再解析时才会带上真实判定）
@@ -1027,15 +1022,15 @@ public class ProductionScanService {
     }
 
     /**
-     * 旧码收口（issue #4794）：工人从降级清单里选的（套 + 部位）⇒ **部位级视图**。
+     * 旧码收口（issue #4794）：工人从降级清单里选的**一件** ⇒ **件级视图**。
      *
-     * <p>分工：<b>码</b>决定「哪张单」（仍走既有四形态，一字不动）；<b>选择</b>只决定「这张单里的
-     * 哪一套、哪个部位」。选完之后的推断/整形与**新码逐字同源**（{@link #setPositionView}）——
-     * 在旧码侧再写一份推断就是第二份口径（两处迟早不同）。</p>
+     * <p>V273 / issue #10643：件身份 = 商品行（{@code order_item_id}）—— {@code setId} 仅为旧客户端
+     * 兼容保留、不再作为定位/校验条件（套号只作展示快照）。选完之后的推断/整形与**新码逐字同源**
+     * （{@link #setPositionView}）—— 在旧码侧再写一份推断就是第二份口径（两处迟早不同）。</p>
      *
-     * <p>🔴 <b>fail-closed</b>：所选（套, 部位）必须属于**本次扫码那张单**，且部位必须是该套
-     * <b>活跃工序实例</b>里的部位（与 {@code selections} 清单**同一份**判据）—— 否则 422，
-     * 绝不「按别处的单/不存在的部位」静默记账。</p>
+     * <p>🔴 <b>fail-closed</b>：所选的一件必须属于**本次扫码那张单**，且必须是该单
+     * <b>活跃工序实例</b>里的商品行（与 {@code piece_selections} 清单**同一份**判据）—— 否则 422，
+     * 绝不「按别处的单/不存在的件」静默记账。</p>
      */
     private Map<String, Object> legacySelectionView(String key, String setId, String orderItemId,
                                                     String operationId, Long tenantId,
@@ -1048,24 +1043,21 @@ public class ProductionScanService {
         ProcessingOrder po = processingOrderMapper.selectActiveByOrderId(order.getId(), tenantId);
         if (po == null) {
             throw new BusinessException("SCAN_SELECTION_NOT_IN_ORDER",
-                    "该单没有活跃加工单，选不出套/部位 ⇒ 拒绝记账", 422,
-                    "请重新打印带套号 + 部位的新任务卡（新码由码给出套 × 部位，无需选择）");
+                    "该单没有活跃加工单，选不出一件 ⇒ 拒绝记账", 422,
+                    "请重新打印新的任务卡（新码直接指向一件，无需选择）");
         }
-        // 套：同租户 + 未软删 + 与本次扫码的加工单一致（三任一条不成立 ⇒ 422）
-        ProcessingOrderSet set = orderSetMapper.selectById(setId);
-        if (set == null || !tenantId.equals(set.getTenantId())
-                || !Integer.valueOf(0).equals(set.getDeleted())
-                || set.getVoidedAt() != null
-                || !po.getId().equals(set.getProcessingOrderId())) {
+        // 件所属的套只作展示承载（定位 = 商品行；找不到承载套 ⇒ 422 不猜）
+        ProcessingOrderSet set = activeSetOfItem(po, orderItemId, tenantId);
+        if (set == null) {
             throw new BusinessException("SCAN_SELECTION_NOT_IN_ORDER",
-                    "所选的套（" + setId + "）不属于本次扫码的加工单 ⇒ 拒绝记账", 422,
-                    "请重新扫码，并从本单返回的 selections 清单里选择套号");
+                    "所选的这一件（" + orderItemId + "）不属于本次扫码的加工单 ⇒ 拒绝记账", 422,
+                    "请重新扫码，并从本单返回的 piece_selections 清单里选择一件");
         }
         List<ProcessingPositionOperation> setOperations = processingSetReadService.listSetOperations(po.getId(), set.getId(), tenantId);
         if (setOperations.stream().noneMatch(op -> orderItemId.equals(op.getOrderItemId()))) {
             throw new BusinessException("SCAN_SELECTION_NOT_IN_ORDER",
-                    "所选的部位（" + orderItemId + "）不属于该套 ⇒ 拒绝记账", 422,
-                    "请重新选择部位（清单只列该套**真能报工**的部位）");
+                    "所选的这一件（" + orderItemId + "）没有可报工的工序 ⇒ 拒绝记账", 422,
+                    "请重新选择这一件（清单只列本单**真能报工**的件）");
         }
         String positionKind = setOperations.stream()
                 .filter(op -> orderItemId.equals(op.getOrderItemId()))
@@ -1118,9 +1110,10 @@ public class ProductionScanService {
     }
 
     /**
-     * 可选清单 = 该单的**套 × 部位**（设计 §2.6）。
+     * 旧客户端兼容清单 = 该单的**套 → 候选**（设计 §2.6）。V273 / issue #10643 起新客户端读
+     * {@link #pieceSelectionView}（扁平的一件一行）；本结构原样保留只为老页面不白屏。
      *
-     * <p>部位取自该单**活跃工序实例**的 {@code order_item_id}（= 真能报工的部位；未实例化的套给空清单，
+     * <p>候选取自该单**活跃工序实例**的 {@code order_item_id}（= 真能报工的件；未实例化的套给空清单，
      * 因为对它无可报之事），按 {@code set_index} 升序、套内按既有读面同序（部位名 → seq）。</p>
      *
      * <p>🔴 <b>母单 #5161 / P0-C</b>：每个部位行**追加**明细键（见 {@link #POSITION_DETAIL_KEYS}）——
@@ -1159,6 +1152,42 @@ public class ProductionScanService {
             views.add(view);
         }
         return views;
+    }
+
+    /**
+     * 旧码降级清单（V273 / issue #10643）：**一件一行**（{@code order_item_id} + 件类型），
+     * 套号/套序/部位只随行带出作展示。新客户端只读本清单；不再要求「先选套再选部位」。
+     */
+    private List<Map<String, Object>> pieceSelectionView(ProcessingOrder po, Long tenantId) {
+        List<Map<String, Object>> pieces = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (Map<String, Object> setView : selectionView(po, tenantId)) {
+            Object raw = setView.get("positions");
+            if (!(raw instanceof List<?> positions)) {
+                continue;
+            }
+            for (Object entry : positions) {
+                if (!(entry instanceof Map<?, ?> position)) {
+                    continue;
+                }
+                String itemId = strOf(position.get("order_item_id"));
+                if (itemId == null || !seen.add(itemId)) {
+                    continue;
+                }
+                Map<String, Object> piece = new LinkedHashMap<>();
+                piece.put("order_item_id", itemId);
+                // 套号/套序/部位 = 展示快照（不参与定位）
+                piece.put("set_id", setView.get("set_id"));
+                piece.put("set_no", setView.get("set_no"));
+                piece.put("set_index", setView.get("set_index"));
+                piece.put("piece_kind", ProcessingSetPartToken.KIND_PART);
+                for (Map.Entry<?, ?> field : position.entrySet()) {
+                    piece.putIfAbsent(String.valueOf(field.getKey()), field.getValue());
+                }
+                pieces.add(piece);
+            }
+        }
+        return pieces;
     }
 
     // ============================================================ 部位明细键（母单 #5161 / P0-C）

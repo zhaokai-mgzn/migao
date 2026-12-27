@@ -137,7 +137,7 @@ public class WorkerProductionController {
      * 需要同一条读面。实现**逐字复用** {@link ProductionScanService#resolve}（不新造第二套响应形状
      * —— 商家端与工人端看到的推断结果逐字同源）。</p>
      *
-     * <p>🔴 <b>响应含 {@code rework_records}</b>（issue #7973）：本件（套号 × 部位）的返工单记录，
+     * <p>🔴 <b>响应含 {@code rework_records}</b>（issue #7973）：本件（商品行，V273 #10643）的返工单记录，
      * 工人屏「返工记录（布料）」块与件级闭环（有未完结单 ⇒ 不再给报返工入口）的唯一数据源；
      * 未定位到件 / 服务未接线 ⇒ 不加这个键（不谎报「没有返工」）。</p>
      *

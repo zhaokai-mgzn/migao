@@ -329,23 +329,23 @@ class QualityCheckServiceTest {
                 .containsEntry("inspector_kind", QualityCheckService.INSPECTOR_WORKER);
     }
 
-    // ── 件键：套号 × 部位（issue #7945）──────────────────────────────────────
+    // ── 件键：商品行（V273 / issue #10643：套号 / 部位只作展示）──────────────
 
     @Test
-    @DisplayName("⑨ 多套加工单未给套号 ⇒ 422 列候选（不猜第 1 套）")
-    void multipleSetsWithoutSetNoIsRejected() {
+    @DisplayName("⑨ 多套未给套号 ⇒ 仍按商品行落库（套号只展示，不 422）")
+    void multipleSetsWithoutSetNoStoresByOrderItem() {
         stubSets(set("set-1", "JG-001", List.of(ITEM_ID)), set("set-2", "JG-002", List.of(ITEM_ID)));
 
-        assertThatThrownBy(() -> service.create(TENANT, ITEM_ID, "pass", null, INSPECTOR_ID, INSPECTOR_NAME, AT))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("套号")
-                .hasMessageContaining("JG-001")
-                .hasMessageContaining("JG-002");
-        verify(qualityInspectionMapper, never()).insert(any(QualityCheck.class));
+        service.create(TENANT, ITEM_ID, "pass", null, INSPECTOR_ID, INSPECTOR_NAME, AT);
+
+        QualityCheck row = capturedRow();
+        assertThat(row.getOrderItemId()).isEqualTo(ITEM_ID);
+        // 展示快照取第一个包含该件的套（套号不参与唯一性 / 校验 / 折叠）
+        assertThat(row.getSetNo()).isEqualTo("JG-001");
     }
 
     @Test
-    @DisplayName("⑩ 显式套号 ⇒ 落 set_id/set_no（件 = 套号 × 部位）")
+    @DisplayName("⑩ 传套号 ⇒ 只作展示快照（set_id/set_no 可回显，不改变件身份）")
     void explicitSetNoIsPersisted() {
         stubSets(set("set-1", "JG-001", List.of(ITEM_ID)), set("set-2", "JG-002", List.of(ITEM_ID)));
 
@@ -359,15 +359,17 @@ class QualityCheckServiceTest {
     }
 
     @Test
-    @DisplayName("⑪ 套号与部位不匹配 ⇒ 422（不跨件质检）")
-    void setNotContainingPieceIsRejected() {
+    @DisplayName("⑪ 套号与商品行不匹配 ⇒ 忽略套号、仍按件落库（套号只展示，不跨件校验）")
+    void setNotContainingPieceDoesNotBlock() {
         stubSets(set("set-1", "JG-001", List.of("other-item")), set("set-2", "JG-002", List.of("other-item")));
 
-        assertThatThrownBy(() -> service.create(TENANT, ITEM_ID, "pass", null, INSPECTOR_ID, INSPECTOR_NAME,
-                QualityCheckService.INSPECTOR_EMPLOYEE, AT, null, "JG-001"))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("不包含");
-        verify(qualityInspectionMapper, never()).insert(any(QualityCheck.class));
+        Map<String, Object> view = service.create(TENANT, ITEM_ID, "pass", null, INSPECTOR_ID, INSPECTOR_NAME,
+                QualityCheckService.INSPECTOR_EMPLOYEE, AT, null, "JG-001");
+
+        QualityCheck row = capturedRow();
+        assertThat(row.getOrderItemId()).isEqualTo(ITEM_ID);
+        assertThat(row.getSetNo()).isNull();
+        assertThat(view).containsEntry("order_item_id", ITEM_ID);
     }
 
     @Test
@@ -465,14 +467,14 @@ class QualityCheckServiceTest {
     }
 
     @Test
-    @DisplayName("⑬ 件级最新判定：给了套号 ⇒ 走件级记录（多套同部位不串）")
-    void latestForPieceWithSetNoUsesRecords() {
+    @DisplayName("⑬ 件级最新判定：传套号也只按 order_item_id 读（套号不再参与件键）")
+    void latestForPieceIgnoresSetNo() {
         QualityCheck row = QualityCheck.builder()
                 .id("qi-2").tenantId(TENANT).processingOrderId(PO_ID).orderItemId(ITEM_ID)
                 .setNo("JG-002").inspectionResult("rework").inspectedAt(AT).deleted(0).build();
-        when(qualityInspectionMapper.selectList(any())).thenReturn(List.of(row));
+        when(qualityInspectionMapper.selectLatestByOrderItemIds(List.of(ITEM_ID))).thenReturn(List.of(row));
 
         assertThat(service.latestForPiece(TENANT, ITEM_ID, "JG-002")).containsEntry("result", "rework");
-        verify(qualityInspectionMapper, never()).selectLatestByOrderItemIds(any());
+        verify(qualityInspectionMapper, never()).selectList(any());
     }
 }

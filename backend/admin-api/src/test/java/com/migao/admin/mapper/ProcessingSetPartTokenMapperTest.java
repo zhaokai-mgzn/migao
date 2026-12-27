@@ -152,7 +152,7 @@ class ProcessingSetPartTokenMapperTest {
     @DisplayName("🔴 fillMissingToken — 只补 token IS NULL 的行（已有 token 一字不动）+ 不碰 short_code")
     void fillMissingToken_sqlShape() throws Exception {
         Method method = ProcessingSetPartTokenMapper.class.getMethod("fillMissingToken",
-                Long.class, String.class, String.class, String.class, OffsetDateTime.class);
+                Long.class, String.class, String.class, OffsetDateTime.class);
         Update update = method.getAnnotation(Update.class);
         assertThat(update).isNotNull();
         String sql = String.join(" ", update.value());
@@ -161,6 +161,8 @@ class ProcessingSetPartTokenMapperTest {
         assertThat(sql).as("🔴 撤销后的重新发码不许碰已有 token（已打印的纸不作废）")
                 .contains("AND token IS NULL");
         assertThat(sql).as("短码不换（还是那张纸）").doesNotContain("short_code");
+        // V273 / issue #10643：件码按商品行（不再按 set_id）
+        assertThat(sql).doesNotContain("set_id");
         assertThat(sql).contains("deleted = 0");
     }
 }

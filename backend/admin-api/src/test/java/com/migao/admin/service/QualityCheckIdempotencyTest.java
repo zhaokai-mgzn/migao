@@ -151,7 +151,9 @@ class QualityCheckIdempotencyTest {
     @Test
     @DisplayName("⑤ 待复检门禁仍生效：普通记返工 409 且零写入；recheck=true 放行")
     void pendingReworkGateStillBlocksAndRecheckPasses() {
-        when(qualityInspectionMapper.selectList(any())).thenReturn(List.of(QualityCheck.builder()
+        // V273 / issue #10643：件 = 商品行 —— latest 按 order_item_id 读（套号不再参与件键）
+        when(qualityInspectionMapper.selectLatestByOrderItemIds(List.of(ITEM_ID)))
+                .thenReturn(List.of(QualityCheck.builder()
                 .id("old").tenantId(TENANT).orderItemId(ITEM_ID).setNo("JG-001")
                 .inspectionResult("rework").inspectedAt(AT).deleted(0).build()));
 

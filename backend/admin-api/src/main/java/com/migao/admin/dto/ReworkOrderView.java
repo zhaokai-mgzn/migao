@@ -33,8 +33,9 @@ public class ReworkOrderView {
     /** 返工的工序名（车间来源有值）。 */
     private String operationName;
 
-    /** 件定位键（issue #7945）：套号 × 部位；null = 未定位（不猜）。 */
+    /** 件身份（V273 / issue #10643）：商品行（order_item_id）；null = 未定位（不猜）。 */
     private String orderItemId;
+    /** 套号/部位只作**展示快照**（不参与件身份）。 */
     private String setId;
     private String setNo;
     /** 部位展示名快照（读面不 join 猜）。 */

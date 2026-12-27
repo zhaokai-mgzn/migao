@@ -77,9 +77,11 @@ class FinishedGoodsStockMapperTest {
         assertThat(sql).contains("capacity INTEGER NOT NULL DEFAULT 10")
                 .contains("ck_warehouse_locations_capacity")
                 .contains("capacity BETWEEN 1 AND 999");
-        // V197（issue #7762）：同套装/部位只一行在库；V196 遗留行由 set_id IS NULL 那条兜底
-        assertThat(sql).contains("uk_finished_goods_set_part_in_stock")
-                .contains("uk_finished_goods_legacy_item_in_stock");
+        // V273 / issue #10643：件身份 = 商品行 + 件类型（唯一键不再含 set_id）；
+        // V196 遗留行（set_id IS NULL）由 legacy 索引兜底
+        assertThat(sql).contains("uk_finished_goods_part_in_stock")
+                .contains("uk_finished_goods_legacy_item_in_stock")
+                .doesNotContain("uk_finished_goods_set_part_in_stock");
     }
 
     @Test
