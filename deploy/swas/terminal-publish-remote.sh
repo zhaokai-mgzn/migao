@@ -39,6 +39,7 @@ set -euo pipefail
 STATIC_ROOT=${TERMINAL_STATIC_ROOT-/opt/migao-deploy/h5}
 SUBDIR=${TERMINAL_SUBDIR-terminal}
 ANDROID_ONLY=${TERMINAL_ANDROID_ONLY:-0}
+WINDOWS_ONLY=${TERMINAL_WINDOWS_ONLY:-0}
 IMAGE=${TERMINAL_PUBLISH_IMAGE:-}
 FROM_DIR=${TERMINAL_PUBLISH_FROM_DIR:-}
 RELEASE_TAG=${TERMINAL_RELEASE_TAG:-}
@@ -68,6 +69,7 @@ parse_args() {
       --static-root) STATIC_ROOT=${2:-}; shift 2 ;;
       --subdir)      SUBDIR=${2:-}; shift 2 ;;
       --android-only) ANDROID_ONLY=1; shift ;;
+      --windows-only) WINDOWS_ONLY=1; shift ;;
       --release-tag) RELEASE_TAG=${2:-}; shift 2 ;;
       -h|--help)     sed -n 's/^# \{0,1\}//p' "$0" | sed -n '1,40p'; exit 0 ;;
       *)             die "未知参数：$1（-h 看用法）" ;;
@@ -173,9 +175,15 @@ check_manifest() {
 # 载荷完整性（**在写入目标之前**，fail-closed）。
 assert_payload_complete() {
   local unexpected=""
+  if [ "$ANDROID_ONLY" = "1" ] && [ "$WINDOWS_ONLY" = "1" ]; then
+    die "--android-only 与 --windows-only 不能同时使用"
+  fi
   if [ "$ANDROID_ONLY" = "1" ]; then
     [ -f "$STAGE/latest-android.json" ] || die "载荷里没有 latest-android.json（发布源不是 prepare --android-only 生成的目录？）"
     [ ! -f "$STAGE/latest.json" ] || die "兼容版载荷不应包含 latest.json（Windows 清单）"
+  elif [ "$WINDOWS_ONLY" = "1" ]; then
+    [ -f "$STAGE/latest.json" ] || die "载荷里没有 latest.json（发布源不是 prepare --windows-only 生成的目录？）"
+    [ ! -f "$STAGE/latest-android.json" ] || die "--windows-only 载荷不应包含 latest-android.json（Android 清单保持线上不动）"
   else
     [ -f "$STAGE/latest.json" ] || die "载荷里没有 latest.json（发布源不是 prepare 生成的目录？）"
     [ -f "$STAGE/latest-android.json" ] || die "载荷里没有 latest-android.json（发布源不是 prepare 生成的目录？）"
@@ -186,6 +194,11 @@ assert_payload_complete() {
     if [ "$ANDROID_ONLY" = "1" ]; then
       case "$rel" in
         latest-android.json|*.apk) : ;;
+        *) unexpected="${unexpected} ${rel}" ;;
+      esac
+    elif [ "$WINDOWS_ONLY" = "1" ]; then
+      case "$rel" in
+        latest.json|*.exe) : ;;
         *) unexpected="${unexpected} ${rel}" ;;
       esac
     else
@@ -202,7 +215,9 @@ assert_payload_complete() {
   if [ "$ANDROID_ONLY" != "1" ]; then
     check_manifest "$STAGE/latest.json" "Windows"
   fi
-  check_manifest "$STAGE/latest-android.json" "Android"
+  if [ "$WINDOWS_ONLY" != "1" ]; then
+    check_manifest "$STAGE/latest-android.json" "Android"
+  fi
   echo "PAYLOAD_MANIFEST_OK=1"
 }
 
@@ -223,17 +238,26 @@ main() {
   PARENT_BEFORE="$(file_sha256_or_absent "$STATIC_ROOT/index.html")"
 
   mkdir -p "$TARGET"
-  purge_target
+  if [ "$WINDOWS_ONLY" = "1" ]; then
+    # Windows-only：只替换 Windows 清单与 exe；Android 清单 / APK / android/ 子树保持不动。
+    find "$TARGET" -maxdepth 1 -type f \( -name '*.exe' -o -name 'latest.json' \) -delete
+  else
+    purge_target
+  fi
   cp -R "$STAGE/." "$TARGET/"
-  # 载荷里的生成期文件名 `latest-android.json` 落到线上必须叫 `android/latest.json`
-  # （终端 Updater.java 的硬编码地址）。改名不改变内容 ⇒ 哈希不变。
-  mkdir -p "$TARGET/android"
-  mv "$TARGET/latest-android.json" "$TARGET/android/latest.json"
+  if [ "$WINDOWS_ONLY" != "1" ]; then
+    # 载荷里的生成期文件名 `latest-android.json` 落到线上必须叫 `android/latest.json`
+    # （终端 Updater.java 的硬编码地址）。改名不改变内容 ⇒ 哈希不变。
+    mkdir -p "$TARGET/android"
+    mv "$TARGET/latest-android.json" "$TARGET/android/latest.json"
+  fi
 
   PARENT_AFTER="$(file_sha256_or_absent "$STATIC_ROOT/index.html")"
-  local staged_latest="" staged_android published_latest="" published_android file_count
-  staged_android="$(file_sha256 "$STAGE/latest-android.json")"
-  published_android="$(file_sha256 "$TARGET/android/latest.json")"
+  local staged_latest="" staged_android="" published_latest="" published_android="" file_count
+  if [ "$WINDOWS_ONLY" != "1" ]; then
+    staged_android="$(file_sha256 "$STAGE/latest-android.json")"
+    published_android="$(file_sha256 "$TARGET/android/latest.json")"
+  fi
   if [ "$ANDROID_ONLY" != "1" ]; then
     staged_latest="$(file_sha256 "$STAGE/latest.json")"
     published_latest="$(file_sha256 "$TARGET/latest.json")"
@@ -248,8 +272,10 @@ main() {
     echo "STAGED_LATEST_SHA256=$staged_latest"
     echo "PUBLISHED_LATEST_SHA256=$published_latest"
   fi
-  echo "STAGED_ANDROID_SHA256=$staged_android"
-  echo "PUBLISHED_ANDROID_SHA256=$published_android"
+  if [ "$WINDOWS_ONLY" != "1" ]; then
+    echo "STAGED_ANDROID_SHA256=$staged_android"
+    echo "PUBLISHED_ANDROID_SHA256=$published_android"
+  fi
   echo "PUBLISHED_FILE_COUNT=$file_count"
   echo "PUBLISHED_FILES_BEGIN"
   ( cd "$TARGET" && find . -type f | sort | sed 's/^/  /' )
@@ -259,7 +285,9 @@ main() {
   if [ "$ANDROID_ONLY" != "1" ]; then
     [ "$published_latest" = "$staged_latest" ] || die "发布后的 latest.json 与载荷不一致（拷贝过程出问题？）"
   fi
-  [ "$published_android" = "$staged_android" ] || die "发布后的 android/latest.json 与载荷不一致（拷贝过程出问题？）"
+  if [ "$WINDOWS_ONLY" != "1" ]; then
+    [ "$published_android" = "$staged_android" ] || die "发布后的 android/latest.json 与载荷不一致（拷贝过程出问题？）"
+  fi
   echo "✅ 已发布 ${TARGET}（${file_count} 个文件；父目录 index.html 未被触碰：${PARENT_AFTER}）"
 }
 

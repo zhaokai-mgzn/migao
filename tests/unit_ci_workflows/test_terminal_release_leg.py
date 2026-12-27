@@ -1065,6 +1065,77 @@ def test_prepare_and_remote_publish_android_only_compat(tmp_path):
     assert sentinel.exists(), "拒绝后仍然修改了兼容版目标子树"
 
 
+def test_prepare_and_remote_publish_windows_only_preserves_android(tmp_path):
+    """Windows 单独版本发布：只更新 Windows，Android 清单/APK 必须逐字节保持不动。"""
+    release = tmp_path / "release-win"
+    release.mkdir()
+    exe = release / "CytdaTerminalSetup.exe"
+    exe.write_bytes(b"MZ" + bytes(range(256)) * 10)
+    out = tmp_path / "dist-win"
+    prep = subprocess.run([
+        "bash", str(CI_SCRIPT), "prepare",
+        "--release-dir", str(release), "--out", str(out),
+        "--tag", "win-v1.0.64", "--version", "1.0.64.0",
+        "--base-url", "https://app.migaozn.com/terminal", "--windows-only",
+    ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert prep.returncode == 0, f"windows-only prepare 失败：\n{prep.stdout}\n{prep.stderr}"
+    assert (out / "CytdaTerminalSetup.exe").is_file()
+    assert (out / "latest.json").is_file()
+    assert not (out / "latest-android.json").exists(), "windows-only 不应生成 Android 清单"
+    manifest = json.loads((out / "latest.json").read_text(encoding="utf-8"))
+    assert manifest["version"] == "1.0.64.0"
+    assert manifest["download_url"] == "https://app.migaozn.com/terminal/CytdaTerminalSetup.exe"
+
+    root = _make_static_root(tmp_path)
+    terminal_root = root / "terminal"
+    android_manifest = terminal_root / "android" / "latest.json"
+    android_manifest.parent.mkdir(parents=True, exist_ok=True)
+    android_manifest.write_text('{"versionCode": 5, "versionName": "1.3.8"}\n', encoding="utf-8")
+    apk = terminal_root / "CytdaTerminal.apk"
+    apk.write_bytes(b"old-apk-bytes")
+    old_android_sha = _file_sha(android_manifest)
+    old_apk_sha = _file_sha(apk)
+    (terminal_root / "latest.json").write_text('{"version":"old"}\n', encoding="utf-8")
+    (terminal_root / "OldWindowsSetup.exe").write_bytes(b"old-exe")
+
+    remote = subprocess.run([
+        "bash", str(REMOTE_SCRIPT), "--from-dir", str(out),
+        "--static-root", str(root), "--subdir", "terminal",
+        "--release-tag", "win-v1.0.64", "--windows-only",
+    ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+    assert remote.returncode == 0, f"windows-only 远端发布失败：\n{remote.stdout}\n{remote.stderr}"
+    assert "PAYLOAD_MANIFEST_OK=1" in remote.stdout
+    assert _file_sha(terminal_root / "latest.json") == _file_sha(out / "latest.json")
+    assert _file_sha(terminal_root / "CytdaTerminalSetup.exe") == _sha(exe.read_bytes())
+    assert not (terminal_root / "OldWindowsSetup.exe").exists(), "旧 Windows 安装包应被清掉"
+    assert _file_sha(android_manifest) == old_android_sha, "windows-only 不得改动 Android 清单"
+    assert _file_sha(apk) == old_apk_sha, "windows-only 不得改动 Android APK"
+
+    # 载荷里夹带 Android 清单 ⇒ 必须拒绝，且一个字节都不动
+    bad = tmp_path / "dist-win-bad"
+    shutil.copytree(out, bad)
+    (bad / "latest-android.json").write_text('{"versionCode": 999}\n', encoding="utf-8")
+    sentinel = terminal_root / "KEEP-ME.txt"
+    sentinel.write_text("失败时不改目标", encoding="utf-8")
+    rejected = subprocess.run([
+        "bash", str(REMOTE_SCRIPT), "--from-dir", str(bad),
+        "--static-root", str(root), "--subdir", "terminal",
+        "--release-tag", "win-v1.0.64", "--windows-only",
+    ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+    assert rejected.returncode != 0, "windows-only 载荷含 Android 清单时**没有被拒绝**"
+    assert sentinel.exists(), "拒绝后仍然修改了目标"
+
+
+def test_windows_only_publish_workflow_input_is_wired():
+    wf = yaml.safe_load(_read(REPO_ROOT / ".github" / "workflows" / "terminal-publish.yml"))
+    inputs = _triggers(wf)["workflow_dispatch"]["inputs"]
+    assert "windows_only" in inputs, "terminal-publish 缺 windows_only 输入"
+    job = (wf.get("jobs") or {}).get("publish") or {}
+    runs = "\n".join(_run_text(step) for step in job.get("steps") or [])
+    assert "--windows-only" in runs, "workflow 未把 windows_only 传给发布脚本"
+    assert "INPUT_WINDOWS_ONLY" in runs, "workflow 未把 windows_only 传给 prepare"
+
+
 def test_publish_command_content_stays_small_and_never_inlines_the_remote_body(tmp_path):
     """命令内容契约（`swas_command_content_legs_ledger.json` 的读数层）：只做「按 sha 取回执行体」。"""
     _, payload = _prepare(tmp_path)
