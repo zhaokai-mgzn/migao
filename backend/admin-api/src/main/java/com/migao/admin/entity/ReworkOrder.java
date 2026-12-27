@@ -59,7 +59,7 @@ public class ReworkOrder {
     private String workLogId;
 
     /**
-     * 件定位键（issue #7945，V202）：套号 × 部位 = 一张水洗唛码。
+     * 件身份（V273 / issue #10643）：商品行（{@code order_item_id}）；套号/部位只作展示快照。
      *
      * <p>改前只有 {@link #operationId}（件隐含在工序实例里）⇒ PC 列表答不出「返的是哪一件」。
      * {@code null} = 存量行 / 售后来源（不猜，界面显示「未定位」）。</p>

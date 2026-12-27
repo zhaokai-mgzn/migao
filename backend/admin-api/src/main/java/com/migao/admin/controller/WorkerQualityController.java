@@ -68,14 +68,14 @@ public class WorkerQualityController {
      * 某件成品帘的**最新质检判定 + 记录列表**（无记录 ⇒ {@code latest=null}、{@code records=[]}）。
      *
      * <p>工人扫水洗唛后，报工页用这个读面渲染「质检记录（做工）」块并判断是否处于「待复检」。
-     * 件 = 套号 × 部位（issue #7945 / #7973）：给了 {@code set_no} ⇒ 只读这一件，
-     * {@code latest} 与 {@code records[0]} **同源**（多套同部位不串）；没给 ⇒ 沿用按部位行的存量口径。</p>
+     * V273 / issue #10643：件 = 商品行（{@code order_item_id}）；{@code set_no} 参数仅为旧调用方兼容、
+     * 只作展示（读面忽略，不再要求套号）。{@code latest} 与 {@code records[0]} **同源**。</p>
      */
     @GetMapping("/latest")
     public ApiResponse<Map<String, Object>> latest(
             @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId,
             @RequestParam(name = "order_item_id", required = false) String orderItemId,
-            // issue #7973：件 = 套号 × 部位；只按部位行取最新会把多套同部位串件
+            // V273 / issue #10643：set_no 仅旧客户端兼容保留（件 = 商品行）
             @RequestParam(name = "set_no", required = false) String setNo) {
         requireInspector(sessionId);
         Long tenantId = TenantContext.getTenantId();
@@ -84,11 +84,8 @@ public class WorkerQualityController {
         data.put("order_item_id", orderItemId);
         data.put("set_no", setNo);
         // 未检 ≠ 合格：没有记录就如实给 null（读面不编值）。
-        // 件级（set_no 给了）⇒ latest 与 records 第一行**同源**（不再另走按部位行的 DISTINCT ON）；
-        // 没给套号（存量 / 旧调用方）⇒ 沿用既有 latest（按部位行，不猜套）。
-        data.put("latest", StringUtils.hasText(setNo)
-                ? (records.isEmpty() ? null : records.get(0))
-                : qualityCheckService.latest(tenantId, orderItemId));
+        // latest 与 records 第一行**同源**（件 = 商品行；套号不再参与件身份）。
+        data.put("latest", records.isEmpty() ? null : records.get(0));
         // 记录列表（最新在前）：页面「质检记录（做工）」块 + 待复检门禁的**唯一**数据源
         data.put("records", records);
         // 不合格**原因字典**（issue #7197 ①）：随读面一起下发，录入界面据它摆短语按钮 ——
@@ -152,7 +149,7 @@ public class WorkerQualityController {
                 businessClock.nowOffset(),
                 // issue #7165：工人端录判定 ⇒ 合格时联动完成「质检」工序，计件记给这位工人
                 me,
-                // issue #7945：件 = 套号 × 部位；多套未给 ⇒ 服务端 422（不猜第 1 套）
+                // issue #7945 → V273 / issue #10643：件 = 商品行；set_no 只作展示快照（缺/多套都不 422）
                 setNo,
                 // issue #7973：从「待复检」点的【复检仍有问题】= 新的一轮判定（服务端放行）
                 flag(body, "recheck"),

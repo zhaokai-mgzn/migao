@@ -60,9 +60,9 @@ final class ProductionOptionTokens {
                                 WorkerShortLinkService.allocateUnique(mapper),
                                 OffsetDateTime.now(), OffsetDateTime.now(), 0));
                 if (inserted == 0) {
-                    mapper.fillMissingOptionShortCode(tenantId, set.getId(), itemId, label,
+                    mapper.fillMissingOptionShortCode(tenantId, itemId, label,
                             WorkerShortLinkService.allocateUnique(mapper), OffsetDateTime.now());
-                    mapper.fillMissingOptionToken(tenantId, set.getId(), itemId, label,
+                    mapper.fillMissingOptionToken(tenantId, itemId, label,
                             UUID.randomUUID().toString().replace("-", ""), OffsetDateTime.now());
                 }
             }
@@ -125,10 +125,10 @@ final class ProductionOptionTokens {
     static int fillRevoked(ProcessingSetPartTokenMapper mapper, ProcessingSetPartToken row,
                            Long tenantId, OffsetDateTime now) {
         if (row.isOptionPiece()) {
-            return mapper.fillMissingOptionToken(tenantId, row.getSetId(), row.getOrderItemId(),
+            return mapper.fillMissingOptionToken(tenantId, row.getOrderItemId(),
                     row.getOptionName(), UUID.randomUUID().toString().replace("-", ""), now);
         }
-        return mapper.fillMissingToken(tenantId, row.getSetId(), row.getOrderItemId(),
+        return mapper.fillMissingToken(tenantId, row.getOrderItemId(),
                 UUID.randomUUID().toString().replace("-", ""), now);
     }
 

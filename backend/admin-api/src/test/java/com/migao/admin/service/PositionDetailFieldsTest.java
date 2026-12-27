@@ -471,6 +471,13 @@ class PositionDetailFieldsTest {
                 ProcessingOrderSet.builder()
                         .id(SET_ID + "-b").tenantId(TENANT).processingOrderId(PO_ID)
                         .setIndex(2).setNo(PO_NO + "-002").deleted(0).build()));
+        // V273 / issue #10643：件身份 = 商品行 ⇒ 要「多件候选」必须有**两个不同商品行**
+        // （同一 order_item 即使挂两个套也只是同一件，不会再制造候选歧义）。
+        ProcessingPositionOperation second = operation();
+        second.setId(OPERATION_ID + "-b");
+        second.setSetId(SET_ID + "-b");
+        second.setOrderItemId(ITEM_ID + "-b");
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(operation(), second));
         when(setPartTokenMapper.selectOne(any())).thenReturn(null);
         Map<String, Object> result = scanService.resolve("legacy-scan-6901", null, TENANT);
         assertThat(result.get("granularity")).isEqualTo("order");

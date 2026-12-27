@@ -649,16 +649,23 @@ class ProductionScanServiceTest {
 
         assertThat(result.get("granularity")).isEqualTo("order");
         assertThat(result.get("processing_order_no")).isEqualTo(PO_NO);
-        // 🔴 系统明确知道它不知道是哪一套 ⇒ 一律 null（默认 = 静默把进度记到错的套上）
+        // 🔴 系统明确知道它不知道是哪一件 ⇒ 一律 null（默认 = 静默把进度记到错的件上）
         assertThat(result.get("set_no")).isNull();
         assertThat(result.get("set_index")).isNull();
         assertThat(result.get("position")).isNull();
         assertThat(result.get("operation")).isNull();
         assertThat(result.get("set_progress")).isNull();
-        // null = 未知（降级形态判不出哪一套 ⇒ 判不出完没完），不是 false
+        // null = 未知（降级形态判不出是哪一件 ⇒ 判不出完没完），不是 false
         assertThat(result.get("completed")).isNull();
-        assertThat(result.get("needs_selection")).isEqualTo(List.of("set", "position"));
-        // 可选清单里**有**第 1 套（工人可一键选它）—— 但它是候选，不是默认值
+        // V273 / issue #10643：选择单位 = 一件（不再「先选套号再选部位」）
+        assertThat(result.get("needs_selection")).isEqualTo(List.of("piece"));
+        // 新客户端读扁平的一件一行清单（套号/部位只随行展示）
+        List<Map<String, Object>> pieces = pieceSelections(result);
+        assertThat(pieces).extracting(p -> String.valueOf(p.get("order_item_id")))
+                .containsExactly(ITEM_CLOTH, ITEM_GAUZE);
+        assertThat(pieces).extracting(p -> String.valueOf(p.get("set_no")))
+                .containsExactly(FIRST_SET_NO, SET_NO);
+        // 兼容老页面：selections 原样保留（套 → 候选）
         List<Map<String, Object>> selections = selections(result);
         assertThat(selections).extracting(s -> String.valueOf(s.get("set_no")))
                 .containsExactly(FIRST_SET_NO, SET_NO);
@@ -784,23 +791,34 @@ class ProductionScanServiceTest {
     }
 
     @Test
-    @DisplayName("🔴 旧码收口（越权面）：所选套不属于本次扫码的加工单 ⇒ 422，不按别人的单记账")
-    void selectionOutsideScannedOrderIsRefused() {
+    @DisplayName("旧码收口：只给 order_item_id（不给 set_id）也能定位一件（V273 件 = 商品行）")
+    void legacySelectionOnlyNeedsOrderItemId() {
         stubLegacySelectionScan();
-        when(orderSetMapper.selectById("set-other")).thenReturn(ProcessingOrderSet.builder()
-                .id("set-other").tenantId(TENANT).processingOrderId("po-other")
-                .setIndex(1).setNo("CSO-OTHER-001").deleted(0).build());
 
-        assertThatThrownBy(() -> service.resolve(OLD_CODE, null, "set-other", ITEM_CLOTH, TENANT))
-                .isInstanceOfSatisfying(BusinessException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo("SCAN_SELECTION_NOT_IN_ORDER");
-                    assertThat(e.getHttpStatus()).isEqualTo(422);
-                });
+        Map<String, Object> result = service.resolve(OLD_CODE, null, null, ITEM_GAUZE, TENANT);
+
+        assertThat(result.get("granularity")).isEqualTo("set_position");
+        assertThat(position(result).get("order_item_id")).isEqualTo(ITEM_GAUZE);
+        assertThat(result.get("needs_selection")).isEqualTo(List.of());
+        // 套号只随视图展示（不是定位键）
+        assertThat(result.get("set_no")).isEqualTo(SET_NO);
     }
 
     @Test
-    @DisplayName("🔴 旧码收口（越权面）：所选部位不在该套 ⇒ 422（不静默说「本套已完成」）")
-    void selectionPositionOutsideSetIsRefused() {
+    @DisplayName("旧码收口：传别的套号不影响件定位（套号只展示、不参与校验）")
+    void foreignSetIdIsIgnoredForPieceIdentity() {
+        stubLegacySelectionScan();
+
+        Map<String, Object> result = service.resolve(OLD_CODE, null, "set-other", ITEM_GAUZE, TENANT);
+
+        assertThat(result.get("granularity")).isEqualTo("set_position");
+        assertThat(position(result).get("order_item_id")).isEqualTo(ITEM_GAUZE);
+        assertThat(result.get("set_no")).isEqualTo(SET_NO);
+    }
+
+    @Test
+    @DisplayName("🔴 旧码收口（越权面）：所选商品行不在本次扫码的加工单 ⇒ 422（不按别人的单记账）")
+    void selectionPositionOutsideOrderIsRefused() {
         stubLegacySelectionScan();
 
         assertThatThrownBy(() -> service.resolve(OLD_CODE, null, SET_ID, "oi-nope", TENANT))
@@ -809,14 +827,14 @@ class ProductionScanServiceTest {
     }
 
     @Test
-    @DisplayName("🔴 旧码收口：只给一半（缺部位）⇒ 仍是降级形态 needs_selection（不静默解析）")
+    @DisplayName("🔴 旧码收口：只给套号（没给商品行）⇒ 仍是降级形态 needs_selection（不静默解析）")
     void halfSelectionStillDegrades() {
         stubLegacySelectionScan();
 
         Map<String, Object> result = service.resolve(OLD_CODE, null, SET_ID, null, TENANT);
 
         assertThat(result.get("granularity")).isEqualTo("order");
-        assertThat(result.get("needs_selection")).isEqualTo(List.of("set", "position"));
+        assertThat(result.get("needs_selection")).isEqualTo(List.of("piece"));
         assertThat(result.get("set_no")).isNull();
     }
 
@@ -1400,5 +1418,10 @@ class ProductionScanServiceTest {
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> selections(Map<String, Object> result) {
         return (List<Map<String, Object>>) result.get("selections");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> pieceSelections(Map<String, Object> result) {
+        return (List<Map<String, Object>>) result.get("piece_selections");
     }
 }

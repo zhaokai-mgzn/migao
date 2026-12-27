@@ -238,10 +238,10 @@ public class ReworkOrderService {
         try {
             reworkOrderMapper.insert(order);
         } catch (org.springframework.dao.DuplicateKeyException duplicate) {
-            // 件级部分唯一索引（uk_rework_orders_open_per_piece）兜住：同一件只能有一张未完结车间返工单
-            throw BusinessException.validationError(StringUtils.hasText(setNo) && StringUtils.hasText(orderItemId)
-                    ? String.format("这一件（%s · 部位 %s）已有未完结的返工单，请先处理那一张",
-                            setNo, StringUtils.hasText(positionName) ? positionName : orderItemId)
+            // 件级部分唯一索引（uk_rework_orders_open_per_piece）兜住：同一件（order_item_id）只能有一张未完结车间返工单
+            throw BusinessException.validationError(StringUtils.hasText(orderItemId)
+                    ? String.format("这一件（%s）已有未完结的返工单，请先处理那一张",
+                            StringUtils.hasText(positionName) ? positionName : orderItemId)
                     : "这一件刚有另一个返工单被开出来，请刷新后处理那一张");
         }
         log.info("[rework] 车间报返工 | no={} po={} op={} set={} item={} qty={}",

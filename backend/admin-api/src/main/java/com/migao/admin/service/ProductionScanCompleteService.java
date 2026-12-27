@@ -114,15 +114,11 @@ public class ProductionScanCompleteService {
     private FinishedGoodsService finishedGoodsService;
 
     /**
-     * 部位码表（issue #10352）：旧码（加工单级 {@code /o/}）选完套 + 部位后，请求里只有加工单级
-     * token，成品入库需要按「套 × 部位」解析出这一件真正的部位码；字段注入（构造签名不动）。
+     * 件码表（issue #10352 / V273 #10643）：旧码（加工单级 {@code /o/}）选完一件后，请求里只有加工单级
+     * token，成品入库需要按**商品行**解析出这一件真正的件码；字段注入（构造签名不动）。
      */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.migao.admin.mapper.ProcessingSetPartTokenMapper setPartTokenMapper;
-
-    /** 套件 Mapper（issue #10365）：旧码免选时用 scan 的套号反查 setId，再用 setId+部位换部位码入库。 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private ProcessingOrderSetMapper orderSetMapper;
 
     /**
      * 扫码<b>开工（领活）</b>—— A 模式闭环的唯一写入口（issue #4967 起语义 = 开工 / 领活，
@@ -316,18 +312,11 @@ public class ProductionScanCompleteService {
         enrichRemainingOperations(result, token, setId, orderItemId, tenantId, workerOperations);
         // ④ 打包工序 ⇒ 成品入库（issue #7845）：用户 2026-10-26 逐字「只有打包工序绑定了成品帘入库…
         //    扫码后除了自动报工，还需要生成成品入库单」「打包扫码报工时就需要确认质检结果和成品入库&打入库标签」。
-        // issue #10365：旧码「整单只有一套×一个部位」时，resolve() 会免选直接给部位级视图（H5 不带
-        // set_id）⇒ 成品入库要从 scan 的套号反查这一件的部位码，不能只认请求体里的 setId。
-        String finishedSetId = StringUtils.hasText(setId) ? setId
-                : resolveSetIdFromScan(po, scan, tenantId);
-        attachFinishedInbound(result, order, op, scan, token, finishedSetId, identity, tenantId, workType);
+        // V273 / issue #10643：成品入库按**商品行**解析件码（旧码不再需要 setId 反查）。
+        attachFinishedInbound(result, order, op, scan, token, identity, tenantId, workType);
         return result;
     }
 
-    /**
-     * 从已解析的 scan 反查这一件的 setId（issue #10365）：只认「当前活跃加工单 + 套号 + 未删」。
-     * 查不到/映射未接线 ⇒ null（保持旧行为，不猜）。
-     */
     /**
      * 件级虚拟工序报工（V260 / issue #10438）：专属件（余料带回 / 已报完工序后的绑带）
      * **没有可重复计的路线工序**，这一步只做一件事实 —— 把这一件送进成品仓并回下入库标签。
@@ -373,23 +362,6 @@ public class ProductionScanCompleteService {
         return result;
     }
 
-    private String resolveSetIdFromScan(ProcessingOrder po, Map<String, Object> scan, Long tenantId) {
-        if (orderSetMapper == null || po == null || scan == null) {
-            return null;
-        }
-        String setNo = ProductionService.str(scan.get("set_no"));
-        if (!StringUtils.hasText(setNo)) {
-            return null;
-        }
-        ProcessingOrderSet set = orderSetMapper.selectOne(new LambdaQueryWrapper<ProcessingOrderSet>()
-                .eq(ProcessingOrderSet::getTenantId, tenantId)
-                .eq(ProcessingOrderSet::getProcessingOrderId, po.getId())
-                .eq(ProcessingOrderSet::getSetNo, setNo)
-                .eq(ProcessingOrderSet::getDeleted, 0)
-                .last("LIMIT 1"));
-        return set == null ? null : set.getId();
-    }
-
     /**
      * 回执里的「成品入库」块（issue #7845）—— **只对打包工序、只对正常报工**生成。
      *
@@ -404,7 +376,7 @@ public class ProductionScanCompleteService {
      */
     private void attachFinishedInbound(Map<String, Object> result, Order order,
                                        ProcessingPositionOperation op, Map<String, Object> scan,
-                                       String token, String setId, WorkerIdentity identity, Long tenantId,
+                                       String token, WorkerIdentity identity, Long tenantId,
                                        String workType) {
         result.put("finished_inbound", null);
         boolean optionPiece = com.migao.admin.entity.ProcessingSetPartToken.KIND_OPTION
@@ -427,12 +399,12 @@ public class ProductionScanCompleteService {
         }
         String operator = identity == null ? null
                 : (StringUtils.hasText(identity.workerName()) ? identity.workerName() : identity.workerId());
-        // 旧码（加工单级 token）+ 选套选部位（issue #10352）：加工单级 token 不是部位码，
-        // 直接拿它入库会解析不到 → 成品入库卡不出现；按「套 × 部位」换成这一件的部位码再入库。
+        // 旧码（加工单级 token）+ 选一件（issue #10352 / V273 #10643）：加工单级 token 不是件码，
+        // 直接拿它入库会解析不到 → 成品入库卡不出现；按**商品行**换成这一件的件码再入库。
         String inboundKey = token;
-        if (!optionPiece && StringUtils.hasText(setId) && setPartTokenMapper != null) {
+        if (!optionPiece && setPartTokenMapper != null) {
             com.migao.admin.entity.ProcessingSetPartToken part =
-                    setPartTokenMapper.selectBySetPart(tenantId, setId, itemId);
+                    setPartTokenMapper.selectByOrderItemPart(tenantId, itemId);
             if (part != null && StringUtils.hasText(part.getToken())) {
                 inboundKey = part.getToken();
             }

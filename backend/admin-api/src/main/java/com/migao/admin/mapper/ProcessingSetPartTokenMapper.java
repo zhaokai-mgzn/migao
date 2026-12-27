@@ -26,10 +26,12 @@ import java.time.OffsetDateTime;
 public interface ProcessingSetPartTokenMapper extends BaseMapper<ProcessingSetPartToken> {
 
     /**
-     * 插入部位码，撞 `uk_set_part_tokens_part (tenant_id, set_id, order_item_id) WHERE deleted = 0`
-     * 则**不插** ⇒ 同一部位重复打印**复用同一 token**（已打印的纸不作废，设计 §2.3）。
+     * 插入成品帘件码，撞 `uk_set_part_tokens_part (tenant_id, order_item_id) WHERE deleted = 0`
+     * 则**不插** ⇒ 同一件（商品行）重复打印**复用同一 token**（已打印的纸不作废，设计 §2.3）。
      *
-     * <p>⚠️ `ON CONFLICT` 目标带**索引谓词**（部分唯一索引；PG 冲突推断要求谓词匹配 —— 本地 PG 16 实测）。</p>
+     * <p>V273 / issue #10643：件身份 = 商品行（{@code order_item_id}）+ 件类型；{@code set_id}
+     * 只作展示快照，不再进唯一键。⚠️ `ON CONFLICT` 目标带**索引谓词**（部分唯一索引；PG 冲突推断
+     * 要求谓词匹配）。</p>
      *
      * <p>{@code short_code}（V99 / issue #4802）与 {@code token} **同一次插入**写入 ⇒
      * 「同一行的两种表示」；冲突时不插 ⇒ 重复实例化**复用同一短码**（幂等，不换码）。</p>
@@ -41,13 +43,13 @@ public interface ProcessingSetPartTokenMapper extends BaseMapper<ProcessingSetPa
             VALUES (#{t.id}, #{t.tenantId}, #{t.processingOrderId}, #{t.setId}, #{t.orderItemId},
                     #{t.positionKind}, #{t.token}, #{t.shortCode}, 0,
                     #{t.createdAt}, #{t.updatedAt}, #{t.deleted})
-            ON CONFLICT (tenant_id, set_id, order_item_id) WHERE deleted = 0 AND piece_kind = 'part' DO NOTHING
+            ON CONFLICT (tenant_id, order_item_id) WHERE deleted = 0 AND piece_kind = 'part' DO NOTHING
             """)
     int insertIgnoreConflict(@Param("t") PartTokenRow t);
 
     /**
      * 插入**专属件码**（V260 / issue #10438）：撞
-     * `uk_set_part_tokens_option (tenant_id, set_id, order_item_id, option_name) WHERE deleted = 0 AND piece_kind = 'option'`
+     * `uk_set_part_tokens_option (tenant_id, order_item_id, option_name) WHERE deleted = 0 AND piece_kind = 'option'`
      * 则不插（同一专属选项复用同一张码，已印出的纸不作废）。
      */
     @Insert("""
@@ -57,7 +59,7 @@ public interface ProcessingSetPartTokenMapper extends BaseMapper<ProcessingSetPa
             VALUES (#{t.id}, #{t.tenantId}, #{t.processingOrderId}, #{t.setId}, #{t.orderItemId},
                     #{t.positionKind}, 'option', #{t.optionName}, #{t.token}, #{t.shortCode}, 0,
                     #{t.createdAt}, #{t.updatedAt}, #{t.deleted})
-            ON CONFLICT (tenant_id, set_id, order_item_id, option_name)
+            ON CONFLICT (tenant_id, order_item_id, option_name)
                 WHERE deleted = 0 AND piece_kind = 'option' DO NOTHING
             """)
     int insertOptionIgnoreConflict(@Param("t") OptionTokenRow t);
@@ -79,10 +81,10 @@ public interface ProcessingSetPartTokenMapper extends BaseMapper<ProcessingSetPa
     @Update("""
             UPDATE processing_set_part_tokens
                SET short_code = #{shortCode}, updated_at = #{updatedAt}
-             WHERE tenant_id = #{tenantId} AND set_id = #{setId} AND order_item_id = #{orderItemId}
+             WHERE tenant_id = #{tenantId} AND order_item_id = #{orderItemId}
                AND deleted = 0 AND piece_kind = 'part' AND short_code IS NULL
             """)
-    int fillMissingShortCode(@Param("tenantId") Long tenantId, @Param("setId") String setId,
+    int fillMissingShortCode(@Param("tenantId") Long tenantId,
                              @Param("orderItemId") String orderItemId,
                              @Param("shortCode") String shortCode,
                              @Param("updatedAt") OffsetDateTime updatedAt);
@@ -91,11 +93,11 @@ public interface ProcessingSetPartTokenMapper extends BaseMapper<ProcessingSetPa
     @Update("""
             UPDATE processing_set_part_tokens
                SET short_code = #{shortCode}, updated_at = #{updatedAt}
-             WHERE tenant_id = #{tenantId} AND set_id = #{setId} AND order_item_id = #{orderItemId}
+             WHERE tenant_id = #{tenantId} AND order_item_id = #{orderItemId}
                AND option_name = #{optionName} AND piece_kind = 'option'
                AND deleted = 0 AND short_code IS NULL
             """)
-    int fillMissingOptionShortCode(@Param("tenantId") Long tenantId, @Param("setId") String setId,
+    int fillMissingOptionShortCode(@Param("tenantId") Long tenantId,
                                    @Param("orderItemId") String orderItemId,
                                    @Param("optionName") String optionName,
                                    @Param("shortCode") String shortCode,
@@ -179,10 +181,10 @@ public interface ProcessingSetPartTokenMapper extends BaseMapper<ProcessingSetPa
     @Update("""
             UPDATE processing_set_part_tokens
                SET token = #{token}, updated_at = #{updatedAt}
-             WHERE tenant_id = #{tenantId} AND set_id = #{setId} AND order_item_id = #{orderItemId}
+             WHERE tenant_id = #{tenantId} AND order_item_id = #{orderItemId}
                AND deleted = 0 AND piece_kind = 'part' AND token IS NULL
             """)
-    int fillMissingToken(@Param("tenantId") Long tenantId, @Param("setId") String setId,
+    int fillMissingToken(@Param("tenantId") Long tenantId,
                          @Param("orderItemId") String orderItemId, @Param("token") String token,
                          @Param("updatedAt") OffsetDateTime updatedAt);
 
@@ -190,11 +192,11 @@ public interface ProcessingSetPartTokenMapper extends BaseMapper<ProcessingSetPa
     @Update("""
             UPDATE processing_set_part_tokens
                SET token = #{token}, updated_at = #{updatedAt}
-             WHERE tenant_id = #{tenantId} AND set_id = #{setId} AND order_item_id = #{orderItemId}
+             WHERE tenant_id = #{tenantId} AND order_item_id = #{orderItemId}
                AND option_name = #{optionName} AND piece_kind = 'option'
                AND deleted = 0 AND token IS NULL
             """)
-    int fillMissingOptionToken(@Param("tenantId") Long tenantId, @Param("setId") String setId,
+    int fillMissingOptionToken(@Param("tenantId") Long tenantId,
                                @Param("orderItemId") String orderItemId,
                                @Param("optionName") String optionName,
                                @Param("token") String token,
@@ -216,21 +218,21 @@ public interface ProcessingSetPartTokenMapper extends BaseMapper<ProcessingSetPa
     ProcessingSetPartToken selectByTokenOrShortCode(@Param("tenantId") Long tenantId, @Param("key") String key);
 
     /**
-     * 按「套 × 部位」取部位码行（issue #10352）：旧码（加工单级 {@code /o/}）选完套 + 部位后，
-     * 报工请求里只有加工单级 token，需要用它解析出真正要入库的那一件的部位码。
+     * 按**商品行**取成品帘件码行（V273 / issue #10643）：旧码（加工单级 {@code /o/}）选完一件后，
+     * 报工请求里只有加工单级 token，需要用它解析出真正要入库的那一件的件码。
      *
-     * <p>唯一键 {@code uk_set_part_tokens_part (tenant_id, set_id, order_item_id)} ⇒ 一行；只取
+     * <p>唯一键 {@code uk_set_part_tokens_part (tenant_id, order_item_id)} ⇒ 一行；只取
      * {@code token IS NOT NULL}（已撤销的码不入库）。</p>
      */
     @InterceptorIgnore(tenantLine = "true")
     @Select("""
             SELECT * FROM processing_set_part_tokens
-             WHERE tenant_id = #{tenantId} AND set_id = #{setId} AND order_item_id = #{orderItemId}
+             WHERE tenant_id = #{tenantId} AND order_item_id = #{orderItemId}
                AND piece_kind = 'part' AND deleted = 0 AND token IS NOT NULL
              ORDER BY id DESC LIMIT 1
             """)
-    ProcessingSetPartToken selectBySetPart(@Param("tenantId") Long tenantId, @Param("setId") String setId,
-                                           @Param("orderItemId") String orderItemId);
+    ProcessingSetPartToken selectByOrderItemPart(@Param("tenantId") Long tenantId,
+                                                 @Param("orderItemId") String orderItemId);
 
     /**
      * 某订单**当前活跃加工单**的全部部位码（打包时按「套 × 部位」逐行入库；按套序、部位序稳定排列）。

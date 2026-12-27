@@ -302,18 +302,17 @@ public class InboundOrderService {
             }
             WarehouseLocation bin = binByOrder.computeIfAbsent(line.getOrderId(),
                     orderId -> warehouseLocationService.binForOrder(tenantId, warehouseId, orderId));
-            // 套 × 部位（V197）：标签要「第 N 套 / 共 M 套」与短码 ⇒ 从部位码行回读，
+            // 件码（V273 / issue #10643）：标签要「第 N 套 / 共 M 套」与短码 ⇒ 从件码行回读，
             // 不信任调用方传进来的重复字段（单一来源 = processing_set_part_tokens）。
             ProcessingSetPartToken tokenRow = null;
             if (line.getSetId() != null) {
                 // 短码全局唯一 ⇒ 优先以「这张纸」定位件码（成品帘 / 专属件都是同一张表的行）；
-                // 只为兼容没有 short_code 的旧行才回落到「套 × 部位」——且只取成品帘行，
-                // 否则同套同部位多出专属件码后回落会随机拿到另一件。
+                // 只为兼容没有 short_code 的旧行才回落「按商品行取成品帘件码」——只取成品帘行，
+                // 否则同商品行多出专属件码后回落会随机拿到另一件。
                 tokenRow = StringUtils.hasText(line.getShortCode())
                         ? setPartTokenMapper.selectByTokenOrShortCode(tenantId, line.getShortCode())
                         : setPartTokenMapper.selectOne(new LambdaQueryWrapper<ProcessingSetPartToken>()
                         .eq(ProcessingSetPartToken::getTenantId, tenantId)
-                        .eq(ProcessingSetPartToken::getSetId, line.getSetId())
                         .eq(ProcessingSetPartToken::getOrderItemId, line.getOrderItemId())
                         .eq(ProcessingSetPartToken::getPieceKind, ProcessingSetPartToken.KIND_PART)
                         .eq(ProcessingSetPartToken::getDeleted, 0)
