@@ -19,7 +19,7 @@ r"""B 端小程序「发一版 = 一条命令」的判据（issue #9069）。
 | ① | **机器闸门**：本机身份必须等于 `ssh -G <别名>` 解析出的 `HostName`（别名缺省 `migao-deploy`，**禁写死 IP**）；非部署机 ⇒ 具名拒绝 + 三个出口 + **一步都不往下走**；读数拿不到（ssh 配置不可读）⇒ 退 **3**，不冒充拒绝 | `::test_machine_gate_refuses_before_doing_anything` / `::test_machine_gate_passes_when_the_identity_matches` / `::test_machine_gate_is_undecidable_when_the_reading_is_unavailable` |
 | ② | **顺序闸门**：`origin/release` ⊆ `origin/main`（复算 = `cut-release.sh --check`，退 2 即旁路）⇒ 具名拒绝，**且绝不自动 cut**（远端 release ref 逐字不变）；`origin/release` 不存在 ⇒ 拒绝；**本检出 HEAD ≠ `origin/release`** ⇒ 拒绝（2026-11-21「停在旧特性分支构建」的形态）；工作区有未提交改动 ⇒ 拒绝；取不到远端 ⇒ 退 **3** | `::test_bypassed_release_line_is_a_named_refusal_and_never_cuts` / `::test_checkout_not_on_the_release_line_is_refused` / `::test_dirty_worktree_is_refused` / `::test_missing_release_branch_is_refused` / `::test_unreachable_origin_is_undecidable` |
 | ③④ | **构建 + 上传前断言（复用，不自造）**：构建归 `bmini-experience.sh build --env prod`，断言归 `deploy/scripts/bmini-assert-dist.sh`；断言不过（含**不可判定**）⇒ **一次上传都不发生**（`npx` 桩没被调用）；顺序实测 = `npm → assert → assert → assert → npx`（构建内断言 / 本脚本的上传前断言 / upload 自己的断言） | `::test_assert_failure_blocks_the_upload` / `::test_a_drifted_dist_detected_by_the_pre_upload_assert_blocks_the_upload` / `::test_ordering_is_build_then_asserts_then_upload` |
-| ⑤ | **上传**：版本号必须**显式给**（`--upload` 缺 `--version` ⇒ 退 2，且不构建、不上传；形态非 `X.Y.Z` ⇒ 退 2） | `::test_upload_requires_an_explicit_version` |
+| ⑤ | **上传**：版本号读 `frontend/bmini-app/package.json`（`--version` 可选交叉校验，不一致/形态非法 ⇒ 退 2，且不构建、不上传） | `::test_upload_reads_version_from_package_json_without_version_flag` / `::test_upload_rejects_explicit_version_mismatch` / `::test_upload_rejects_malformed_package_json_version` |
 | ⑥ | **回读 + 可粘贴行**：从上传日志抓 `TOTAL` 字节，打印一行**可直接粘贴**进 docs 发布记录表的 Markdown 行（版本 / 时间 / 部署机 alias / `origin/release` sha / TOTAL / dist / 比值）；比值必须落在「预算文件 `calibration` 台账比值 ±3%」⇒ **越界 = 警告并退 3**（不静默通过）；抓不到 TOTAL ⇒ 退 3 | `::test_upload_prints_a_pasteable_record_row` / `::test_ratio_out_of_band_exits_3` / `::test_missing_total_in_the_log_is_undecidable` |
 | ⑦ | **默认安全**：不带 `--upload` 时只做 ①~④ 并打印「未上传」；**不产出**记录行（没有 TOTAL 就不猜读数） | `::test_default_run_builds_and_asserts_but_never_uploads` |
 | ⑧ | **单一来源（类级元守卫的实例面）**：脚本里**不出现**域名常量 / 上限常量（常量只许在 `bmini-experience.sh` 与 `deploy/scripts/bmini-dist-budget.json`）；`cut-release.sh` 的**唯一**调用形态是 `--check`（永不自动 cut）；比值尺度**现读**预算文件 ⇒ 篡改台账即判红（证明不是另存了一份尺子） | `::test_script_reuses_instead_of_reimplementing` / `::test_ratio_band_is_read_from_the_budget_not_hardcoded` |
@@ -167,6 +167,7 @@ class Sandbox:
         release_mode: str = "lags",
         dist_origin: str = PROD_ORIGIN,
         budget_tamper=None,
+        package_version: str = "1.2.3",
     ):
         self.tmp = Path(tmp_path)
         self.root = self.tmp / "repo"
@@ -182,6 +183,7 @@ class Sandbox:
         (self.root / "scripts").mkdir(parents=True)
         (self.root / "deploy" / "scripts").mkdir(parents=True)
         self.app_dir = self.root / "frontend" / "bmini-app"
+        self.package_version = package_version
         (self.app_dir / "node_modules").mkdir(parents=True)
         (self.app_dir / "node_modules" / ".keep").write_text("", encoding="utf-8")
         (self.app_dir / "project.config.json").write_text(
@@ -194,6 +196,10 @@ class Sandbox:
                     "setting": {"urlCheck": False},
                 }
             ),
+            encoding="utf-8",
+        )
+        (self.app_dir / "package.json").write_text(
+            json.dumps({"name": "bmini-app", "version": self.package_version}),
             encoding="utf-8",
         )
         shutil.copy2(RELEASE_SCRIPT, self.root / "scripts" / "bmini-release.sh")
@@ -489,19 +495,46 @@ def test_ordering_is_build_then_asserts_then_upload(tmp_path: Path):
 @pytest.mark.parametrize(
     ("args", "note"),
     [
-        (("--upload",), "缺 --version"),
         (("--upload", "--version", "1.2"), "形态不是 X.Y.Z"),
         (("--version", "1.2.3"), "给了版本号却没 --upload（漏了上传开关）"),
     ],
-    ids=["missing-version", "malformed-version", "version-without-upload"],
+    ids=["malformed-version", "version-without-upload"],
 )
 def test_upload_requires_an_explicit_version(tmp_path: Path, args: tuple[str, ...], note: str):
-    """版本号必须显式给、形态可判（不自动递增、不从 package.json 猜）⇒ 缺/错 = 用法错误退 2。"""
+    """传了 --version 就必须合法；不带 --upload 时版本参数仍属用法错误 ⇒ 退 2。"""
     box = Sandbox(tmp_path)
     proc = box.run(*args)
     assert proc.returncode == 2, f"{note}：期望退 2，实得 {proc.returncode}\n{proc.stdout}{proc.stderr}"
     assert "用法错误" in proc.stderr
     assert box.calls() == [], f"{note}：用法错误却已经开始干活 {box.calls()}"
+
+
+def test_upload_reads_version_from_package_json_without_version_flag(tmp_path: Path):
+    """上传版本以 frontend/bmini-app/package.json 为唯一来源；不再要求显式 --version。"""
+    box = Sandbox(tmp_path)
+    proc = box.run("--upload", "--key", box.upload_key())
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    rows = [line for line in proc.stdout.splitlines() if line.startswith("| ")]
+    assert len(rows) == 1, rows
+    assert "| 1.2.3 |" in rows[0], rows[0]
+
+
+def test_upload_rejects_explicit_version_mismatch(tmp_path: Path):
+    """--version 只做交叉校验；与 package.json 不一致时必须退 2、不构建、不上传。"""
+    box = Sandbox(tmp_path)
+    proc = box.run("--upload", "--version", "9.9.9", "--key", box.upload_key())
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "package.json" in proc.stderr and "9.9.9" in proc.stderr, proc.stderr
+    assert box.calls() == [], f"版本不一致却已经开始干活 {box.calls()}"
+
+
+def test_upload_rejects_malformed_package_json_version(tmp_path: Path):
+    """package.json 版本形态非法 ⇒ 用法错误退 2，不构建不上传。"""
+    box = Sandbox(tmp_path, package_version="1.2")
+    proc = box.run("--upload", "--key", box.upload_key())
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "package.json" in proc.stderr and "X.Y.Z" in proc.stderr, proc.stderr
+    assert box.calls() == [], f"版本非法却已经开始干活 {box.calls()}"
 
 
 # ── ⑥ 回读 + 可粘贴行 / 比值三态 ───────────────────────────────────────────────
@@ -630,7 +663,7 @@ def test_docs_point_at_the_one_command_and_keep_the_three_steps():
         "scripts/bmini-experience.sh upload --version",
     ):
         assert step in text, f"底层三步之一被删了/改了形态：{step}"
-    for kept in ("提审前检查清单", "发布记录", "生产包**只在部署机上构建 + 上传**"):
+    for kept in ("提审前检查清单", "发布记录", "生产包**只在部署机上构建 + 上传**", "package.json"):
         assert kept in text, f"文档里既有的既有段落被删掉了：{kept}"
 
 

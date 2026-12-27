@@ -12,7 +12,8 @@
 在**部署机**上（`ssh migao-deploy`；生产包只在部署机构建 + 上传 —— 2026-11-23 用户裁定，见 §一）：
 
 ```bash
-scripts/bmini-release.sh --upload --version 1.0.3 --desc "这次发了什么"
+# 先把要发的版本写进 frontend/bmini-app/package.json（关于我们/上传/记录同源），并随发布线一起 commit
+scripts/bmini-release.sh --upload --desc "这次发了什么"
 ```
 
 > 🔴 2026-12-22 起（issue #10433）：`cut-release.sh` 快进与 `bmini-experience.sh upload/all --env prod` **各自**带部署机闸门，
@@ -26,7 +27,7 @@ scripts/bmini-release.sh --upload --version 1.0.3 --desc "这次发了什么"
 | ② | **顺序闸门** | `origin/release` ⊆ `origin/main`（复算 = `scripts/cut-release.sh --check`，退 2 即旁路）**且** 本检出 `HEAD == origin/release` **且** 无未提交改动 | 退 **1**，出口 = 在部署机上跑 `./scripts/cut-release.sh`（**cut 是显式动作，本脚本永不自己 cut**）；取不到远端 ⇒ 退 **3** |
 | ③ | **构建** | 复用 `scripts/bmini-experience.sh build --env prod`（三个 `TARO_APP_*` 注入 + `build:weapp` + 产物断言，全是它的实现） | 退 1 |
 | ④ | **上传前断言** | 再跑一次 `deploy/scripts/bmini-assert-dist.sh <dist> --env prod`（dist 可能是上一次留下的） | 不过 ⇒ **拒绝上传**（1 / 不可判定 3） |
-| ⑤ | **上传** | 复用 `scripts/bmini-experience.sh upload --env prod --version <显式给的版本号>` | 退 1 |
+| ⑤ | **上传** | `version` 从 `frontend/bmini-app/package.json` 读取（唯一来源，「关于我们」同源），再复用 `scripts/bmini-experience.sh upload --env prod --version <package.json version>`；`--version` 仅可作交叉校验，不一致即拒绝 | 退 1 / 不一致退 2 |
 | ⑥ | **回读 + 记录行** | 从上传日志抓 `TOTAL` 字节；`dist ÷ TOTAL` 必须落在「`deploy/scripts/bmini-dist-budget.json` 的 `calibration` 台账比值 ±3%」内 | 打印**可直接粘贴**进 §六 发布记录表的 Markdown 行；比值越界 ⇒ 警告并退 **3**（不静默通过）；抓不到 `TOTAL` ⇒ 退 **3** |
 
 - **不带 `--upload`** ⇒ 只做 ①~④（构建 + 断言），明确打「未上传」，**不产出**记录行（没有 `TOTAL` 就不猜读数）。
@@ -45,7 +46,7 @@ scripts/bmini-experience.sh upload --version 1.0.0 --desc "首个体验版"    #
 
 - `build` + `upload` 想一条命令跑完（**仍会跳过机器闸门与顺序闸门**，只在排障时用）：
   `scripts/bmini-experience.sh all --version 1.0.0 --desc "…"`。
-- 版本号**必须显式给**（脚本不自动递增、不从 `package.json` 猜）。
+- 上传版本以 `frontend/bmini-app/package.json` 的 `version` 为唯一来源；本脚本不自动递增。`--version` 可留作交叉校验，但传了就必须一致（不一致退 2）；底层 `bmini-experience.sh` 的手工排障调用仍须自己传版本。
 - 上传完成后到**微信后台 → 版本管理 → 选为体验版** —— 这一步命令行做不了
   （`miniprogram-ci` 只提供上传/预览，提审/发布是后台动作）。
 - 上传成功后，⑥ 打印的那一行**直接粘进 §六 发布记录表**（版本 / 时间 / 部署机与 `origin/release` sha /
@@ -216,7 +217,7 @@ bash -n scripts/cut-release.sh
 
 ```bash
 # 以下命令在部署机上执行（本机用 ssh migao-deploy 进去；别记 IP）
-scripts/bmini-release.sh --upload --version X.Y.Z --desc "…"   # 一条命令：机器闸门 → 顺序闸门 → 构建 → 断言 → 上传 → 回读
+scripts/bmini-release.sh --upload --desc "…"   # 版本号 = frontend/bmini-app/package.json；一条命令：闸门 → 构建 → 断言 → 上传 → 回读
 
 # 底层三步（排障时分开跑；见上文「底层三步」）
 ./scripts/cut-release.sh                        # 发布线 ⊆ main
