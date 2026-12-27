@@ -204,12 +204,14 @@ export default function WorkerQualityPage() {
     <View className={`worker-quality ${fontScaleClass(fontScale)}`}>
       <View className='worker-quality__header'>
         <WorkerBackLink />
-        <Text className='worker-quality__title'>{QUALITY_TITLE}</Text>
-        {state.worker ? (
-          <Text className='worker-quality__worker' data-testid='worker-quality-worker'>
-            当前工人：{textOr(state.worker.worker_name)}
-          </Text>
-        ) : null}
+        <View className='worker-quality__heading'>
+          <Text className='worker-quality__title'>{QUALITY_TITLE}</Text>
+          {state.worker ? (
+            <Text className='worker-quality__worker' data-testid='worker-quality-worker'>
+              当前工人：{textOr(state.worker.worker_name)}
+            </Text>
+          ) : null}
+        </View>
       </View>
 
       {unauthorized ? (

@@ -266,3 +266,12 @@ describe('⑥ 本页没有写动作（只读面）', () => {
     expect(source).toContain('reportHandoffUrl(')
   })
 })
+
+describe('页头与同族列表页同一套横排（issue #10629）', () => {
+  test('返回与标题/当前工人同排：标题与工人在 heading 内', async () => {
+    await mountLoggedIn()
+    const heading = document.querySelector('.worker-cut-plan__header > .worker-cut-plan__heading')
+    expect(heading).not.toBeNull()
+    expect(heading?.textContent).toContain('精裁清单')
+  })
+})
