@@ -230,7 +230,7 @@ test('共用 PAD 点「登出」先确认：取消不结束登录（issue #10317
   const app = createApp({ doc, api, location: { href: 'https://app.migaozn.com/w/', replace() {} }, storage: makeStorage() })
   app.dispatch({ type: 'worker', worker: { workerName: '张三', workerNo: 'A017' } })
   await doc.click('#wh5-logout')
-  assert.match(doc.html, /当前工人：张三/, '取消确认后必须仍是当前工人')
+  assert.match(doc.html, /class="wh5-worker-name">张三<\/span>/, '取消确认后必须仍是当前工人')
   app.destroy()
 })
 

@@ -1023,7 +1023,7 @@ function header(state) {
   // 「（工号 X）」做成不可拆分的一组（issue #10604 W19）：360 宽下不再把「工号」拆两行
   const noGroup = no ? `<span class="wh5-worker-no">（工号 ${no}）</span>` : ''
   return `<header class="wh5-header">
-    <span class="wh5-worker" id="wh5-current-worker">当前工人：${name}${noGroup}</span>
+    <span class="wh5-worker wh5-worker--wrap" id="wh5-current-worker"><span class="wh5-worker-label">当前工人：</span><span class="wh5-worker-name">${name}</span>${noGroup}</span>
     <button id="wh5-switch" class="wh5-ghost" type="button">切换</button>
     <button id="wh5-logout" class="wh5-ghost" type="button">登出</button>
   </header>${pageNoticeBanner(state)}${workerEntriesBar(state)}`

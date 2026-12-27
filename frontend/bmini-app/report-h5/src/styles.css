@@ -76,6 +76,12 @@ html, body {
 .wh5-worker { flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }
 /* 工号组不可拆（issue #10604 W19）：360 宽下整组「（工号 X）」换到第二行，不把「工号」拆开 */
 .wh5-worker-no { white-space: nowrap; }
+/* F7（issue #10656）：旧 report-h5 扫码落地页姓名不能再从中间拆行。
+   前缀 / 姓名 / 工号各自 nowrap，窄屏允许整组换行（按钮仍不可收缩）；保留旧终端
+   MainActivity LOGIN_HOOK 读取的 #wh5-current-worker textContent：当前工人：姓名（工号 X）。 */
+.wh5-worker--wrap { display: flex; flex-wrap: wrap; align-items: baseline; }
+.wh5-worker-label,
+.wh5-worker-name { flex: 0 0 auto; white-space: nowrap; }
 /* ---- 页头入口栏（issue #5052 → 2026-10-10 收敛成一条：裁高计算）----
    工人一天扫几十次码，入口必须在他眼前那一页；触控目标与页头按钮同口径（≥44px）。
    两条跨应用入口（拍照入库 / 补打入库标签）已移出本页（issue #6635）⇒ 那里样式也一并撤。 */
