@@ -1238,7 +1238,20 @@ html.wh5-printing body {
 html.wh5-printing body > *:not(#shipment-root) {
   display: none !important;
 }
-html.wh5-printing #shipment-root > *:not(#wh5-ship-label-sheet) {
+/* issue #10685（2026-12-27 手持标签机真机打出来是白纸）：纸面挂在选中行下的
+   li.wh5-ready-preview 里（#10274 起预览紧贴选中行），不是 #shipment-root 的直接子元素。
+   若仍用 `#shipment-root > *:not(#wh5-ship-label-sheet)`，祖先 #wh5-ready-orders 会被整块
+   display:none ⇒ 纸面一起不可见 ⇒ 抓屏白页。⇒ 沿祖先链逐层只留通往纸面的那一层。 */
+html.wh5-printing #shipment-root > *:not(#wh5-ready-orders) {
+  display: none !important;
+}
+html.wh5-printing #wh5-ready-orders > *:not(.wh5-ready-list) {
+  display: none !important;
+}
+html.wh5-printing #wh5-ready-orders .wh5-ready-list > *:not(.wh5-ready-preview) {
+  display: none !important;
+}
+html.wh5-printing .wh5-ready-preview > *:not(#wh5-ship-label-sheet) {
   display: none !important;
 }
 html.wh5-printing #wh5-ship-label-sheet {
