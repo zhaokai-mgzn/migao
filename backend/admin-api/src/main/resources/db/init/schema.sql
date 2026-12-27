@@ -5446,13 +5446,13 @@ CREATE TABLE IF NOT EXISTS print_stations (
     platform VARCHAR(32),
     agent_version VARCHAR(32),
     printers JSONB NOT NULL DEFAULT '[]'::jsonb,
-    print_defaults JSONB NOT NULL DEFAULT '[]'::jsonb,
     last_seen_at TIMESTAMP WITH TIME ZONE,
     created_by VARCHAR(64),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     revoked_at TIMESTAMP WITH TIME ZONE,
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    print_defaults JSONB NOT NULL DEFAULT '[]'::jsonb
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uk_print_stations_token_hash
@@ -5479,6 +5479,8 @@ CREATE INDEX IF NOT EXISTS idx_print_station_pair_codes_tenant
 
 COMMENT ON TABLE print_stations IS
     '生意管家打印站（V239，issue #9871）：带打印机的电脑上的常驻代理 = 一台设备，不绑 ERP 账号。';
+COMMENT ON COLUMN print_stations.print_defaults IS
+    '站点级默认出纸映射（V274，issue #10665）：[{docTarget, mediaId, printerName}]；终端编辑，admin-web 打印预览在无浏览器记忆时读取。';
 COMMENT ON TABLE print_station_pair_codes IS
     '打印站配对码（V239，issue #9871）：一次性、短时效；打印站用码换设备 token（库里只存 token 哈希）。';
 
