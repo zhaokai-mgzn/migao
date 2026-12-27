@@ -415,3 +415,4 @@
 {"id":"1798355287.34436.9167","ts":"2026-12-27T07:08:07Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/worker-terminal-menus-20261227","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798356501.24493.24838","ts":"2026-12-27T07:28:21Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/order-delivery-picker-10635","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798358195.52541.3634","ts":"2026-12-27T07:56:35Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/order-delivery-picker-10635","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798362793.20424.2569","ts":"2026-12-27T09:13:13Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/orders-products-ui-10658","why":"--allow-package-heavy（命令行显式）"}
