@@ -158,6 +158,10 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
         if (matched) {
           labelOrderId = requestedOrderId
           drawReady()
+        } else if (notice) {
+          // 出库完成成功提示优先于深链详情（issue #10691）：本单已离开待出库列表，
+          // 不能再落回「暂不能出库 / 未完成」的出库详情；展示重读后的列表 + 成功 notice。
+          drawReady()
         } else {
           await openOutboundDetail(requestedOrderId)
         }

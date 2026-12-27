@@ -1,5 +1,11 @@
 # 变更日志
 
+### 出库完成后深链页显示成功结果、已发货订单只读显示已出库完成（2026-12-28，issue #10691）
+
+- 工人端 H5 整单出库成功后（扫成品入库标签码带 `?order=<id>` 进入，成功后该单已离开待出库列表）：此前会落回「出库 · 订单详情」并用在库字段判成「该订单尚未全部成品入库，暂不能出库 / 各套未完成」、成功提示丢失；现成功后始终显示重读后的待出库列表 + 「订单 … 已出库完成」成功提示（`wh5-ready-notice`）。
+- 深链 / 刷新打开已 `shipped`（或 `completed`）订单：订单详情只读显示「该订单已出库完成（已发货），无需再次出库」，各套显示「已出库」，不再出现「暂不能出库」或「未完成」；未出库订单的原有详情（进度、入库标签号、仓位、缺件）保持不变。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs`（带 `?order=` 成功深链、shipped 只读详情、终态/非终态矩阵类级守卫）。
+
 ### 手持标签机打印成品出库单不再白纸（抓屏隔离按纸面祖先链逐层保留）（2026-12-27，issue #10685）
 
 - 修复待出库单页打印「成品出库单」白纸：纸面预览挂在选中行的 `li.wh5-ready-preview` 下（#10274），而 `html.wh5-printing` 的抓屏隔离仍按旧结构 `#shipment-root > *:not(#wh5-ship-label-sheet)` 隐藏，把纸面的祖先 `#wh5-ready-orders` 整块 `display:none` ⇒ 终端抓屏抓到白页。现改为沿祖先链逐层只留纸面（`#shipment-root` → `#wh5-ready-orders` → `.wh5-ready-list` → `.wh5-ready-preview` → `#wh5-ship-label-sheet`）。

@@ -334,12 +334,26 @@ export function renderFinishedCurtains(order) {
 }
 
 /**
+ * 订单是否已出库完成（终态 shipped / completed，issue #10691）。
+ *
+ * 出库后成品行状态变为 shipped，`outbound-view` 的在库判定字段（`all_pieces_in_stock` /
+ * `all_in_stock` / `in_stock`）天然为 false —— 完成/就绪**不得只看在库**，订单终态先行。
+ */
+function shippedTerminal(view) {
+  const status = view == null ? null : view.status
+  const label = view == null ? null : view.status_label
+  return status === 'shipped' || status === 'completed' || label === '已发货' || label === '已完成'
+}
+
+/**
  * 订单内套数的商品摘要（issue #10270）：每套列出帘种 + 品名，并标出是否已入库；
  * 未入库的套也列出来（后端按订单套/商品行补齐），便于一眼看出哪套还没完成。
+ * 已出库完成的订单只读显示「已出库」（不再用出库后必为 false 的在库字段判「未完成」）。
  */
 export function renderOrderSets(order) {
   const sets = Array.isArray((order == null ? void 0 : order.order_sets)) ? order.order_sets : []
   if (sets.length === 0) return ''
+  const shipped = shippedTerminal(order)
   const rows = sets.map((set, index) => {
     const setNo = (set == null ? void 0 : set.set_no) == null ? '' : String(set.set_no).trim()
     const setIndex = Number(set == null ? void 0 : set.set_index)
@@ -352,13 +366,15 @@ export function renderOrderSets(order) {
       const type = product == null || product.curtain_type == null ? '' : String(product.curtain_type).trim()
       const name = product == null || product.product_name == null ? '' : String(product.product_name).trim()
       const summary = [type, name].filter((part) => part !== '').join(' · ') || SHIP_LABEL_MISSING
-      const detail = (product == null ? void 0 : product.in_stock) === true
-        ? `入库标签号：${textOrMissing(product.inbound_no)} · 仓位号：${textOrMissing(product.bin_code)}`
-        : '未完成'
+      const detail = shipped
+        ? '已出库'
+        : ((product == null ? void 0 : product.in_stock) === true
+          ? `入库标签号：${textOrMissing(product.inbound_no)} · 仓位号：${textOrMissing(product.bin_code)}`
+          : '未完成')
       return `<p class="wh5-curtain-line" id="wh5-order-set-product-${index}-${productIndex}">${escapeHtml(summary)} · ${escapeHtml(detail)}</p>`
     }).join('')
     return `<div class="wh5-curtain-row" id="wh5-order-set-${index}">
-      <p class="wh5-curtain-title" id="wh5-order-set-title-${index}">${escapeHtml(setText)} · ${done ? '已入库' : '未完成'}</p>
+      <p class="wh5-curtain-title" id="wh5-order-set-title-${index}">${escapeHtml(setText)} · ${shipped ? '已出库' : (done ? '已入库' : '未完成')}</p>
       ${productRows || `<p class="wh5-curtain-line">商品摘要：${SHIP_LABEL_MISSING}</p>`}
     </div>`
   }).join('')
@@ -377,8 +393,11 @@ export function renderOutboundOrderDetail(view) {
   if (!view || typeof view !== 'object') return ''
   const total = view.total_sets == null ? SHIP_LABEL_MISSING : String(view.total_sets)
   const completed = view.completed_sets == null ? SHIP_LABEL_MISSING : String(view.completed_sets)
+  const shipped = shippedTerminal(view)
   const ready = view.all_pieces_in_stock === true
-  const notice = ready ? '' : `<p class="wh5-error" id="wh5-outbound-not-ready">该订单尚未全部成品入库，暂不能出库</p>`
+  const notice = shipped
+    ? '<p class="wh5-notice" id="wh5-outbound-shipped" role="status">该订单已出库完成（已发货），无需再次出库</p>'
+    : (ready ? '' : `<p class="wh5-error" id="wh5-outbound-not-ready">该订单尚未全部成品入库，暂不能出库</p>`)
   return `<section class="wh5-card wh5-outbound-detail" id="wh5-outbound-detail">
     <h1 class="wh5-title">出库 · 订单详情</h1>
     <p class="wh5-sub" id="wh5-outbound-order-no">订单号：${escapeHtml(textOrMissing(view.order_no))}</p>
