@@ -416,6 +416,53 @@ class ProductionScanServiceTest {
         assertThat(result.get("alternatives")).isEqualTo(List.of());
     }
 
+    @Test
+    @DisplayName("🔴 #10690 已发货专属件 ⇒ 不下发虚拟件工序、不自动报工；只读回显 shipped 入库块，completed=true")
+    void scannedShippedOptionTokenReturnsReadOnlyShippedBlockAndNoVirtualOperation() {
+        stubOptionTokenScan(ITEM_CLOTH, standardOps(), optionToken("余料带回"));
+        Map<String, Object> shipped = new LinkedHashMap<>();
+        shipped.put("already", true);
+        shipped.put("shipped", true);
+        shipped.put("bin_code", "A-02");
+        shipped.put("inbound_no", "RK-261227-033");
+        when(finishedGoodsService.completedInboundView(TENANT, NEW_CODE)).thenReturn(null);
+        when(finishedGoodsService.shippedInboundView(TENANT, NEW_CODE)).thenReturn(shipped);
+        ReflectionTestUtils.setField(service, "finishedGoodsService", finishedGoodsService);
+        try {
+            Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of());
+
+            assertThat(result.get("finished_inbound")).isSameAs(shipped);
+            assertThat(result.get("operation")).isNull();
+            assertThat(result.get("alternatives")).isEqualTo(List.of());
+            assertThat(result.get("completed")).as("无真实待做工序 ⇒ completed（不出现「工序还没确定」的误导）")
+                    .isEqualTo(Boolean.TRUE);
+        } finally {
+            ReflectionTestUtils.setField(service, "finishedGoodsService", null);
+        }
+    }
+
+    @Test
+    @DisplayName("🔴 #10690 已发货订单仍有真实待做路线工序（#10071）⇒ 保留该工序报工能力，非虚拟工序不抑制")
+    void scannedShippedOptionTokenStillOffersPendingRoutedOperation() {
+        List<ProcessingPositionOperation> ops = new ArrayList<>(standardOps());
+        ops.add(op("op-20", ITEM_CLOTH, "布帘", "布艺遮光帘A", 20, "绑带-布", "1", "0"));
+        stubOptionTokenScan(ITEM_CLOTH, ops, optionToken("绑带"));
+        Map<String, Object> shipped = new LinkedHashMap<>();
+        shipped.put("shipped", true);
+        when(finishedGoodsService.completedInboundView(TENANT, NEW_CODE)).thenReturn(null);
+        when(finishedGoodsService.shippedInboundView(TENANT, NEW_CODE)).thenReturn(shipped);
+        ReflectionTestUtils.setField(service, "finishedGoodsService", finishedGoodsService);
+        try {
+            Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of());
+
+            assertThat(operation(result).get("operation_id")).isEqualTo("op-20");
+            assertThat(result.get("finished_inbound")).isSameAs(shipped);
+            assertThat(result.get("completed")).isEqualTo(Boolean.FALSE);
+        } finally {
+            ReflectionTestUtils.setField(service, "finishedGoodsService", null);
+        }
+    }
+
     // ============================================================ ①″ 本套工序**全量**展示（issue #10022，反转 #7965）
 
     @Test

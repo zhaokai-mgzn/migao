@@ -402,4 +402,98 @@ class FinishedGoodsServiceTest {
         verify(warehouseService, never()).ensureFinishedWarehouse(anyLong());
     }
 
+    // ============================================================ 三态幂等（issue #10690）
+
+    @Test
+    @DisplayName("🔴 #10690 已发货件（存在 shipped 库存行）再次扫码入库 ⇒ 409 FINISHED_PIECE_SHIPPED，不建单/不占库")
+    void scanReportRejectsShippedPiece() {
+        when(tokenMapper.selectByTokenOrShortCode(TENANT, "tok-1")).thenReturn(partToken("tok-1"));
+        when(stockMapper.selectInStockByWashLabel(TENANT, "tok-1")).thenReturn(null);
+        FinishedGoodsStock shipped = inStock("item-1", "A-01", "rk-shipped");
+        shipped.setStatus(FinishedGoodsStock.STATUS_SHIPPED);
+        when(stockMapper.selectShippedByWashLabel(TENANT, "tok-1")).thenReturn(shipped);
+
+        assertThatThrownBy(() -> service.receiveByScanReport(TENANT, order(), "tok-1", "张三"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已发货")
+                .satisfies(e -> assertThat(((BusinessException) e).getCode()).isEqualTo("FINISHED_PIECE_SHIPPED"));
+
+        verify(inboundOrderService, never()).receiveFinishedGoodsLines(anyLong(), any(), any(), any(), anyString(), anyString());
+        verify(warehouseService, never()).ensureFinishedWarehouse(anyLong());
+    }
+
+    @Test
+    @DisplayName("🔴 #10690 订单已 shipped（即使查不到 shipped 行）⇒ 同样拒绝再次入库，不建单/不占库")
+    void scanReportRejectsShippedOrder() {
+        when(tokenMapper.selectByTokenOrShortCode(TENANT, "tok-1")).thenReturn(partToken("tok-1"));
+        when(stockMapper.selectInStockByWashLabel(TENANT, "tok-1")).thenReturn(null);
+        when(stockMapper.selectShippedByWashLabel(TENANT, "tok-1")).thenReturn(null);
+        Order shippedOrder = Order.builder().id("order-1").orderNo("DD-20261025-0001")
+                .tenantId(TENANT).status("shipped").build();
+
+        assertThatThrownBy(() -> service.receiveByScanReport(TENANT, shippedOrder, "tok-1", "张三"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已发货")
+                .satisfies(e -> assertThat(((BusinessException) e).getCode()).isEqualTo("FINISHED_PIECE_SHIPPED"));
+
+        verify(inboundOrderService, never()).receiveFinishedGoodsLines(anyLong(), any(), any(), any(), anyString(), anyString());
+        verify(warehouseService, never()).ensureFinishedWarehouse(anyLong());
+    }
+
+    @Test
+    @DisplayName("🔴 #10690 unpacked（撤销打包）后重新入库仍可用：不误伤合法路径")
+    void scanReportAllowsUnpackedPieceToReenter() {
+        when(tokenMapper.selectByTokenOrShortCode(TENANT, "tok-1")).thenReturn(partToken("tok-1"));
+        FinishedGoodsStock row = inStock("item-1", "A-01", "rk-new");
+        row.setInboundNo("RK-20261228-0001");
+        // 撤销打包后的行是 unpacked ⇒ in_stock / shipped 两条查询都查不到 ⇒ 必须重新入库
+        when(stockMapper.selectInStockByWashLabel(TENANT, "tok-1")).thenReturn(null, row);
+        when(stockMapper.selectShippedByWashLabel(TENANT, "tok-1")).thenReturn(null);
+        when(orderItemMapper.selectById("item-1")).thenReturn(
+                OrderItem.builder().id("item-1").productId("prod-1").productName("遮光布帘").build());
+        when(warehouseService.ensureFinishedWarehouse(TENANT)).thenReturn(finishedWarehouse());
+        when(inboundOrderService.receiveFinishedGoodsLines(eq(TENANT), any(Order.class), any(),
+                eq(9L), eq("成品仓"), eq("张三"))).thenReturn(new InboundOrderResponse());
+
+        Map<String, Object> out = service.receiveByScanReport(TENANT, order(), "tok-1", "张三");
+
+        assertThat(out).containsEntry("already", false).containsEntry("bin_code", "A-01");
+        verify(inboundOrderService).receiveFinishedGoodsLines(eq(TENANT), any(Order.class), any(),
+                eq(9L), eq("成品仓"), eq("张三"));
+    }
+
+    @Test
+    @DisplayName("#10690 已发货只读块：shippedInboundView 复用入库块并带 shipped=true；无 shipped 行 ⇒ null")
+    void shippedInboundViewReturnsReadOnlyShippedBlock() {
+        when(tokenMapper.selectByTokenOrShortCode(TENANT, "tok-1")).thenReturn(partToken("tok-1"));
+        FinishedGoodsStock shipped = inStock("item-1", "A-01", "rk-shipped");
+        shipped.setStatus(FinishedGoodsStock.STATUS_SHIPPED);
+        shipped.setInboundNo("RK-20261227-0033");
+        when(stockMapper.selectShippedByWashLabel(TENANT, "tok-1")).thenReturn(shipped, (FinishedGoodsStock) null);
+
+        Map<String, Object> view = service.shippedInboundView(TENANT, "tok-1");
+
+        assertThat(view).containsEntry("shipped", true).containsEntry("already", true)
+                .containsEntry("bin_code", "A-01").containsEntry("inbound_no", "RK-20261227-0033");
+        assertThat(service.shippedInboundView(TENANT, "tok-1")).isNull();
+    }
+
+    @Test
+    @DisplayName("类级守卫（#10690）：receiveByScanReport 在创建入库前必须查 shipped 行并读订单状态，三态语义不可绕")
+    void classGuardReceiveByScanReportChecksShippedBeforeCreating() throws Exception {
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/com/migao/admin/service/FinishedGoodsService.java"));
+        int start = src.indexOf("public Map<String, Object> receiveByScanReport");
+        int end = src.indexOf("public Map<String, Object> completedInboundView", start);
+        assertThat(start).isPositive();
+        assertThat(end).isGreaterThan(start);
+        String method = src.substring(start, end);
+        assertThat(method).as("in_stock 幂等返回不可丢").contains("selectInStockByWashLabel");
+        assertThat(method).as("shipped 行必须拦截").contains("selectShippedByWashLabel");
+        assertThat(method).as("必须给出明确错误码").contains("FINISHED_PIECE_SHIPPED");
+        assertThat(method.indexOf("selectShippedByWashLabel"))
+                .as("shipped 拦截必须在建单之前")
+                .isLessThan(method.indexOf("receiveFinishedGoodsLines"));
+    }
+
 }

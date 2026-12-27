@@ -389,6 +389,11 @@ public class ProductionScanCompleteService {
             result.put("finished_inbound_skipped", "这一笔不是「正常」报工（返工 / 报废）⇒ 不入成品库");
             return;
         }
+        // issue #10690：订单已发货 ⇒ 报工可继续（#10071 允许先出库后补工序），但不再入库。
+        if (order != null && com.migao.admin.entity.FinishedGoodsStock.STATUS_SHIPPED.equals(order.getStatus())) {
+            result.put("finished_inbound_skipped", "订单已发货 ⇒ 本次报工不再入库（已发货件不可再次入库）");
+            return;
+        }
         @SuppressWarnings("unchecked")
         Map<String, Object> position = (Map<String, Object>) scan.get("position");
         String itemId = position == null ? null : ProductionService.str(position.get("order_item_id"));

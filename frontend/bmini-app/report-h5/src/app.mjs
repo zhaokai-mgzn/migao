@@ -974,6 +974,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   function printWashLabel() {
     const w = state.finishedInbound
     if (!w) return
+    // issue #10690：已发货件只读已出库，不提供打印入库标签。
+    if (w.shipped === true) return
     const sheet = doc.getElementById('wh5-wash-label-sheet')
     if (!sheet) {
       dispatch({ type: 'error', error: '入库标签还没准备好，请稍后再点一次「打印入库标签」' })

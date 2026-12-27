@@ -6,6 +6,13 @@
 - 深链 / 刷新打开已 `shipped`（或 `completed`）订单：订单详情只读显示「该订单已出库完成（已发货），无需再次出库」，各套显示「已出库」，不再出现「暂不能出库」或「未完成」；未出库订单的原有详情（进度、入库标签号、仓位、缺件）保持不变。
 - 判据：`frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs`（带 `?order=` 成功深链、shipped 只读详情、终态/非终态矩阵类级守卫）。
 
+### 已发货成品重扫水洗唛不再重复入库，工人端显示只读「已出库」（2026-12-28，issue #10690）
+
+- 后端兜底：成品入库唯一入口 `FinishedGoodsService#receiveByScanReport` 在建单前查已发货库存行（新增 `FinishedGoodsStockMapper#selectShippedByWashLabel`）与订单状态 `shipped`，命中即 409 `FINISHED_PIECE_SHIPPED`（「这件成品已发货（随订单出库），不能再入库」），不创建入库单 / 不占仓位；`in_stock` 幂等返回既有入库单与 `unpacked`（撤销打包）后重新入库的合法语义不变。
+- 扫码视图 / 报工回执：专属件已发货时只读回显 `finished_inbound{shipped:true}`，不再下发件级虚拟工序（无真实待做工序时视图 `completed=true`，不再显示「工序还没确定」）；已发货订单仍有真实待做路线工序的报工保留，但跳过成品入库（`finished_inbound_skipped` 留说明）。
+- 工人端（H5 / 小程序）：入库卡识别 `shipped=true` 显示只读「已出库」，不显示成品入库标题 / 质检 / 标签行 / 打印入库标签按钮，也不生成入库标签纸面。
+- 判据：`FinishedGoodsServiceTest`（shipped 行 / shipped 订单拦截、unpacked 可重入、in_stock 幂等、类级源码守卫）、`ProductionScanServiceTest`（已发货专属件只读且无虚拟工序、仍保留真实待做路线工序）、`ProductionScanCompleteServiceTest`（已发货跳过入库、虚拟路径兜底）；H5 `worker-h5-finished-label.test.mjs` 与小程序 `worker-report-page.test.tsx` 只读卡判据。
+
 ### 手持标签机打印成品出库单不再白纸（抓屏隔离按纸面祖先链逐层保留）（2026-12-27，issue #10685）
 
 - 修复待出库单页打印「成品出库单」白纸：纸面预览挂在选中行的 `li.wh5-ready-preview` 下（#10274），而 `html.wh5-printing` 的抓屏隔离仍按旧结构 `#shipment-root > *:not(#wh5-ship-label-sheet)` 隐藏，把纸面的祖先 `#wh5-ready-orders` 整块 `display:none` ⇒ 终端抓屏抓到白页。现改为沿祖先链逐层只留纸面（`#shipment-root` → `#wh5-ready-orders` → `.wh5-ready-list` → `.wh5-ready-preview` → `#wh5-ship-label-sheet`）。

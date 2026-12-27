@@ -1396,6 +1396,13 @@ function finishedInboundErrorCard(state) {
 function finishedInboundCard(state) {
   const w = state.finishedInbound
   if (!w) return ''
+  // issue #10690：已发货件只读「已出库」卡 —— 不出现成品入库标题 / 质检 / 标签行 / 打印按钮。
+  if (w.shipped === true) {
+    return `<section class="wh5-card wh5-finished-label" id="wh5-finished-inbound" aria-label="已出库">
+    <div class="wh5-set" id="wh5-fi-shipped">已出库</div>
+    <p class="wh5-sub" id="wh5-fi-shipped-note">这件成品已随订单发货出库，不可再次入库。</p>
+  </section>`
+  }
   // 第三轴（issue #8609）：**本机"有标签机"** 才渲染「打印入库标签」（判定走三态唯一出口
   // `capabilityShown`：`present` 缺键 ⇒ 隐藏；`unknown`（旧壳）⇒ 不隐藏；`absent`（无壳）⇒ 隐藏）。
   // 安卓一体机没有标签机（标签机是手持机那条链路）⇒ 整条动作行不渲染（不留空壳、不留死按钮）；
@@ -1763,6 +1770,8 @@ export const DEFAULT_WORKER_IDLE_MINUTES = 43200
  */
 export function washLabelSheet(w) {
   if (!w) return ''
+  // issue #10690：已发货件不再生成入库标签纸面（只读已出库，无打印动作）。
+  if (w.shipped === true) return ''
   const label = (w.label != null ? w.label : {})
   const rows = (Array.isArray(label.rows) ? label.rows : []).map((row) => (
     `<div class="wh5-fl-row"><span class="wh5-fl-k">${esc(row.label)}</span><span class="wh5-fl-v">${esc(row.value)}</span></div>`

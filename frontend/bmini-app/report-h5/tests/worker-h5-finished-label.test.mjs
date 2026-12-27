@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import { qrSvg } from '../src/qr.mjs'
-import { washLabelSheet } from '../src/render.mjs'
+import { initialState, renderPage, washLabelSheet } from '../src/render.mjs'
 
 const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
 const render = read('render.mjs')
@@ -35,6 +35,42 @@ test('成品入库卡片的每一行都来自服务端（label.rows / inbound_no
   assert.doesNotMatch(card, /short_code|wh5-fl-code/, '卡片不再显示短码（issue #8673；卡片与标签纸面都不显示）')
   // 前端不得自己读这些业务字段拼标签（唯一来源是服务端 rows）
   assert.doesNotMatch(card, /order_no|customer_name|sku_code/)
+})
+
+test('🔴 #10690 已发货件（finished_inbound.shipped=true）⇒ 只读「已出库」卡，不出现成品入库标题/质检/标签行/打印', () => {
+  const shipped = {
+    already: true,
+    shipped: true,
+    bin_code: 'A-02',
+    inbound_no: 'RK-261227-033',
+    label: { rows: [{ label: '品名', value: '余料带回' }] },
+    quality: { result: 'pass' },
+  }
+  const state = {
+    ...initialState(),
+    worker: { workerName: '张师傅', workerNo: 'W-001', idleMinutes: 43200 },
+    pages: ['report'],
+    mode: 'main',
+    view: {
+      granularity: 'set_position',
+      set_no: 2,
+      position: { order_item_id: 'oi-1', position_name: '布帘' },
+      operation: null,
+      alternatives: [],
+      needs_selection: [],
+      completed: true,
+    },
+    finishedInbound: shipped,
+    terminal: { capabilities: { 'print.label': 'ble' } },
+  }
+  const html = renderPage(state)
+  assert.match(html, /已出库/, '必须明确显示只读已出库态')
+  assert.doesNotMatch(html, /成品入库/, '已出库卡不得再出现「成品入库」标题')
+  assert.doesNotMatch(html, /wh5-fi-print/, '不得渲染打印入库标签按钮')
+  assert.doesNotMatch(html, /wh5-fi-quality/, '不得显示质检行')
+  assert.doesNotMatch(html, /wh5-fl-rows/, '不得显示标签行')
+  assert.doesNotMatch(html, /wh5-wash-label-sheet/, '不得生成入库标签纸面')
+  assert.equal(washLabelSheet(shipped), '', '已发货件不再生成可打印纸面')
 })
 
 test('成品入库失败回执在工人屏上显示（issue #10365）', () => {

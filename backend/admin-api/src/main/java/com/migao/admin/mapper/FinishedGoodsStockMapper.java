@@ -186,6 +186,22 @@ public interface FinishedGoodsStockMapper extends BaseMapper<FinishedGoodsStock>
             + "ORDER BY f.id DESC LIMIT 1")
     FinishedGoodsStock selectInStockByWashLabel(@Param("tenantId") Long tenantId, @Param("key") String key);
 
+    /**
+     * 按水洗唛（token 或短码）取**已发货**行（issue #10690：整单出库后重扫不得再次入库）。
+     *
+     * <p>与 {@link #selectInStockByWashLabel} 同一套连接 / 租户口径，只把状态换成
+     * {@code shipped}；{@code unpacked}（撤销打包）不是 shipped ⇒ 合法重入不被误伤。</p>
+     */
+    @InterceptorIgnore(tenantLine = "true")
+    @Select("SELECT f.*, io.inbound_no AS inbound_no FROM finished_goods_stock f "
+            + "JOIN processing_set_part_tokens t ON t.id = f.part_token_id "
+            + "LEFT JOIN inbound_orders io ON io.id = f.inbound_order_id AND io.deleted = 0 "
+            + "WHERE f.tenant_id = #{tenantId} AND f.status = 'shipped' AND f.deleted = 0 "
+            + "  AND t.tenant_id = #{tenantId} AND t.deleted = 0 "
+            + "  AND (t.token = #{key} OR t.short_code = #{key}) "
+            + "ORDER BY f.id DESC LIMIT 1")
+    FinishedGoodsStock selectShippedByWashLabel(@Param("tenantId") Long tenantId, @Param("key") String key);
+
     /** 扫水洗唛出库：在库 → 已发货（按行 id，条件更新 ⇒ 并发只放行一次）；返回受影响行数。 */
     @InterceptorIgnore(tenantLine = "true")
     @Update("UPDATE finished_goods_stock SET status = 'shipped', outbound_order_id = #{outboundOrderId}, "

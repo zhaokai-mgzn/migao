@@ -33,10 +33,17 @@ export interface FinishedInboundQuality {
 /** 回执 / 扫码视图里的 `finished_inbound` 块。 */
 export interface FinishedInboundView {
   already?: boolean
+  /** 已发货只读块（issue #10690）：`true` ⇒ 只显示「已出库」，不显示入库/质检/标签/打印。 */
+  shipped?: boolean
   bin_code?: string | null
   inbound_no?: string | null
   label?: FinishedInboundLabel | null
   quality?: FinishedInboundQuality | null
+}
+
+/** 是否已发货只读块（issue #10690）：整卡换成「已出库」，不提供打印入库标签。 */
+export function finishedInboundShipped(view: FinishedInboundView | null | undefined): boolean {
+  return view?.shipped === true
 }
 
 /**
