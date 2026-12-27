@@ -135,25 +135,34 @@ public class WorkerShipmentReadyService {
         if (truncated) {
             candidates = new ArrayList<>(candidates.subList(0, CANDIDATE_SCAN_LIMIT));
         }
-        Map<String, Map<String, Object>> completion = processingSetReadService.setCompletionByOrderIds(
-                candidates.stream().map(Order::getId).toList(), tenantId);
+        List<String> candidateIds = candidates.stream().map(Order::getId).toList();
+        // 列表只要「加工单号 + 套数」（completed_sets 只在单订单详情用）⇒ 轻量套摘要读面
+        // （不逐单查工序，issue #10639）。
+        Map<String, Map<String, Object>> completion = processingSetReadService.setSummaryByOrderIds(
+                candidateIds, tenantId);
         // 成品在库行服务出库判定（issue #10071：本单全部成品件已在库 ⇒ 可出库）⇒ 一次批量取全候选。
-        Map<String, List<FinishedGoodsStock>> stockByOrder = loadStockByOrder(
-                candidates.stream().map(Order::getId).toList(), tenantId);
+        Map<String, List<FinishedGoodsStock>> stockByOrder = loadStockByOrder(candidateIds, tenantId);
+        // 出库判定要订单行 / 专属件码；发货标签也要订单行 ⇒ 都**一次批量取全候选**
+        // （不逐单查 = 不 N+1，issue #10639）。
+        Map<String, List<OrderItem>> itemsByOrder = loadOrderItemsByOrder(candidateIds, tenantId);
+        Map<String, List<ProcessingSetPartToken>> optionTokensByPo =
+                loadOptionTokensByProcessingOrder(candidateIds, tenantId);
 
         List<Map<String, Object>> items = new ArrayList<>();
         List<Order> listed = new ArrayList<>();
         for (Order order : candidates) {
+            Map<String, Object> sets = completion.getOrDefault(order.getId(), Map.of());
+            Object poId = sets.get("processing_order_id");
+            List<ProcessingSetPartToken> optionTokens = poId == null
+                    ? List.of() : optionTokensByPo.getOrDefault(String.valueOf(poId), List.of());
             if (!allPiecesInStockForOutbound(order,
-                    stockByOrder.getOrDefault(order.getId(), List.of()), tenantId)) {
+                    stockByOrder.getOrDefault(order.getId(), List.of()),
+                    itemsByOrder.getOrDefault(order.getId(), List.of()),
+                    optionTokens, tenantId)) {
                 continue;
             }
             listed.add(order);
         }
-        // 安装信息（issue #7856）：帘种 / 安装位置 / 安装小区都要按单看明细 ⇒ **一次批量取**
-        // （不逐单查 = 不 N+1），且只为**已进列表**的单取。
-        Map<String, List<OrderItem>> itemsByOrder = loadOrderItemsByOrder(
-                listed.stream().map(Order::getId).toList(), tenantId);
         for (Order order : listed) {
             items.add(rowView(order, completion.getOrDefault(order.getId(), Map.of()),
                     itemsByOrder.getOrDefault(order.getId(), List.of()),
@@ -408,6 +417,18 @@ public class WorkerShipmentReadyService {
         return finishedGoodsReadinessService.allPiecesInStock(order, tenantId, stockRows);
     }
 
+    /** 批量版 readiness 判定（issue #10639）：订单行 / 专属件码由列表一次取好传入，零额外查询。 */
+    private boolean allPiecesInStockForOutbound(Order order, List<FinishedGoodsStock> stockRows,
+                                                List<OrderItem> orderItems,
+                                                List<ProcessingSetPartToken> optionTokens,
+                                                Long tenantId) {
+        if (finishedGoodsReadinessService == null) {
+            return false;
+        }
+        return finishedGoodsReadinessService.allPiecesInStock(
+                order, tenantId, stockRows, orderItems, optionTokens);
+    }
+
     /** 候选 = 本租户、未软删、处于可发货状态的订单（最新在前；多取一条用于判定截断）。 */
     private List<Order> candidates(Long tenantId) {
         if (tenantId == null) {
@@ -519,6 +540,26 @@ public class WorkerShipmentReadyService {
             rows.add(one);
         }
         return rows;
+    }
+
+    /**
+     * 批量取候选订单的专属件码并按活跃加工单分组（issue #10639）：未装配码表 / 空集 ⇒ 空表。
+     */
+    private Map<String, List<ProcessingSetPartToken>> loadOptionTokensByProcessingOrder(
+            List<String> orderIds, Long tenantId) {
+        Map<String, List<ProcessingSetPartToken>> grouped = new LinkedHashMap<>();
+        if (tokenMapper == null || orderIds == null || orderIds.isEmpty()) {
+            return grouped;
+        }
+        List<ProcessingSetPartToken> rows = tokenMapper.selectByOrderIds(tenantId, orderIds);
+        if (rows != null) {
+            for (ProcessingSetPartToken row : rows) {
+                if (row != null && row.isOptionPiece() && row.getProcessingOrderId() != null) {
+                    grouped.computeIfAbsent(row.getProcessingOrderId(), key -> new ArrayList<>()).add(row);
+                }
+            }
+        }
+        return grouped;
     }
 
     /** 批量取在库行并按订单分组（保持取数序；空集给**可变**表，理由同 {@link #loadOrderItemsByOrder}）。 */

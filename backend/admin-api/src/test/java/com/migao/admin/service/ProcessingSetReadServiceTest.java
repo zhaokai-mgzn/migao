@@ -43,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -369,6 +370,22 @@ class ProcessingSetReadServiceTest {
                 op("op-2", ITEM_CLOTH, "布帘", 2, "打包", "后道", "套", "1.00", "0", null, "pending")));
         assertThat(service.setCompletionByOrderIds(List.of(ORDER_ID), TENANT).get(ORDER_ID))
                 .containsEntry("completed_sets", 0);
+    }
+
+    @Test
+    @DisplayName("待出库列表轻量套摘要（issue #10639）：只取加工单号 + 套数，不逐单查工序")
+    void summarySkipsOperationQueries() {
+        when(processingOrderMapper.selectActiveByOrderIds(any(), any())).thenReturn(List.of(po()));
+        when(orderSetMapper.selectList(any())).thenReturn(List.of(set()));
+
+        Map<String, Map<String, Object>> summary = service.setSummaryByOrderIds(List.of(ORDER_ID), TENANT);
+
+        assertThat(summary.get(ORDER_ID))
+                .containsEntry("processing_order_id", PO_ID)
+                .containsEntry("processing_order_no", PO_NO)
+                .containsEntry("total_sets", 1)
+                .doesNotContainKey("completed_sets");
+        verify(positionOperationMapper, never()).selectList(any());
     }
 
     // ══════════════════ 交付物 1：套件列表（分页 + 租户/软删过滤）

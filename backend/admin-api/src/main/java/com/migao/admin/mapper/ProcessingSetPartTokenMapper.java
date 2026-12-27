@@ -253,4 +253,23 @@ public interface ProcessingSetPartTokenMapper extends BaseMapper<ProcessingSetPa
             """)
     java.util.List<ProcessingSetPartToken> selectByOrderId(@Param("tenantId") Long tenantId,
                                                            @Param("orderId") String orderId);
+
+    /**
+     * 批量版 {@link #selectByOrderId}（issue #10639）：待出库列表一次取候选订单的全部活跃码行
+     * （§N+1 纪律；过滤口径与单条版逐字同源）。
+     */
+    @InterceptorIgnore(tenantLine = "true")
+    @Select("<script>"
+            + "SELECT t.* FROM processing_set_part_tokens t "
+            + "JOIN processing_orders po ON po.id = t.processing_order_id "
+            + "WHERE t.tenant_id = #{tenantId} "
+            + "AND po.order_id IN "
+            + "<foreach collection='orderIds' item='id' open='(' separator=',' close=')'>#{id}</foreach> "
+            + "AND po.deleted = 0 "
+            + "AND po.status IN ('generated','issued','in_processing','completed','outbound_completed') "
+            + "AND t.deleted = 0 AND t.token IS NOT NULL "
+            + "ORDER BY po.order_id, t.set_id, t.order_item_id, t.piece_kind, t.option_name"
+            + "</script>")
+    java.util.List<ProcessingSetPartToken> selectByOrderIds(@Param("tenantId") Long tenantId,
+                                                            @Param("orderIds") java.util.List<String> orderIds);
 }

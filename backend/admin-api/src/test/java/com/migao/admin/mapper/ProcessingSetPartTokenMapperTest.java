@@ -100,6 +100,28 @@ class ProcessingSetPartTokenMapperTest {
     }
 
     @Test
+    @DisplayName("🔴 selectByOrderIds — 批量版与单条版同一活跃加工单过滤口径（待出库列表不逐单查，issue #10639）")
+    void selectByOrderIds_batchSqlShape() throws Exception {
+        Method method = ProcessingSetPartTokenMapper.class.getMethod(
+                "selectByOrderIds", Long.class, List.class);
+        Select select = method.getAnnotation(Select.class);
+        assertThat(select).as("必须是 @Select 注解式 SQL").isNotNull();
+        String sql = String.join(" ", select.value());
+        assertThat(sql)
+                .as("批量按订单取候选码行：必须有 orderIds foreach 与同一活跃加工单过滤")
+                .contains("po.order_id IN")
+                .contains("<foreach collection='orderIds'")
+                .contains("po.status IN ('generated','issued','in_processing','completed','outbound_completed')")
+                .contains("po.deleted = 0")
+                .contains("t.deleted = 0")
+                .contains("t.token IS NOT NULL")
+                .contains("t.tenant_id = #{tenantId}");
+        InterceptorIgnore ignore = method.getAnnotation(InterceptorIgnore.class);
+        assertThat(ignore).as("批量读也必须绕过多租户拦截器（显式 tenant_id 已在 SQL 内）").isNotNull();
+        assertThat(ignore.tenantLine()).isEqualTo("true");
+    }
+
+    @Test
     @DisplayName("Mapper 继承 BaseMapper（CRUD 能力）")
     void mapperExtendsBaseMapper() {
         assertThat(BaseMapper.class.isAssignableFrom(ProcessingSetPartTokenMapper.class)).isTrue();

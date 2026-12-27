@@ -7,6 +7,11 @@
 - 待出库单 / 返工记录首次计数读取期间显示中性占位，读到后替换为数字；失败仍不显示数字（不冒充 0）。
 - 判据：`frontend/bmini-app/tests/worker-home-page.test.tsx` 的 F6 用例与 `h5-boot-loader.test.ts`；SUNMI testenv 冷启动帧验证。
 
+### 待出库单进入更快：服务端批量取数，不再逐单查询（2026-12-27，issue #10639）
+
+- 待出库单列表（`GET /api/worker/shipment/orders`）此前对候选订单逐单查订单明细 / 专属件码 / 加工单工序（候选上限 200 ⇒ 最多数百次查询），进入页面等待明显。现改为一次批量取候选订单的订单行 / 在库行 / 专属件码，列表套数走轻量套摘要（不逐单算完成套数）；查询数降为常数，与候选订单数无关。列表字段、筛选口径与「全部成品在库」判定均不变。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java`（listReadyOrdersIsConstantQueryBatchRead）、`ProcessingSetReadServiceTest`（summarySkipsOperationQueries）、`ProcessingSetPartTokenMapperTest`（selectByOrderIds_batchSqlShape）。
+
 ### 工人端移除「精裁清单」；「质检记录」进入直接看最近记录（2026-12-27，issue #10633）
 
 - 工人端（标签机 / 小程序）不再有「精裁清单」入口与页面，`/w/` 报工页同步移除「精裁输出（裁多长 × 几片）」区块；商家端加工单详情的「精裁输出清单」与后端 `cut_plan` 读面保留。

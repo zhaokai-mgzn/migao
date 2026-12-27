@@ -336,6 +336,39 @@ public class ProcessingSetReadService {
         return byOrder;
     }
 
+    /**
+     * 订单 → 套摘要（issue #10639；**待出库列表**用的轻量读面）：只取活跃加工单 / 单号 / 状态 / 套数，
+     * **不逐单查工序算 completed_sets**（那是单订单明细 {@link #setCompletionByOrderIds} 才需要的数）。
+     *
+     * <p>与 {@link #setCompletionByOrderIds} 同一份活跃加工单与套取数（同一批查询、同一白名单）；
+     * 查询数 = 2（活跃加工单 + 套），与订单数无关。</p>
+     */
+    public Map<String, Map<String, Object>> setSummaryByOrderIds(java.util.Collection<String> orderIds,
+                                                               Long tenantId) {
+        Map<String, Map<String, Object>> byOrder = new LinkedHashMap<>();
+        if (orderIds == null || orderIds.isEmpty() || tenantId == null) {
+            return byOrder;
+        }
+        List<ProcessingOrder> activeOrders = processingOrderMapper.selectActiveByOrderIds(orderIds, tenantId);
+        if (activeOrders == null || activeOrders.isEmpty()) {
+            return byOrder;
+        }
+        List<String> processingOrderIds = activeOrders.stream().map(ProcessingOrder::getId).toList();
+        Map<String, List<ProcessingOrderSet>> setsByProcessingOrder = new LinkedHashMap<>();
+        for (ProcessingOrderSet set : listSetsOfOrders(processingOrderIds, tenantId)) {
+            setsByProcessingOrder.computeIfAbsent(set.getProcessingOrderId(), key -> new ArrayList<>()).add(set);
+        }
+        for (ProcessingOrder po : activeOrders) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("processing_order_id", po.getId());
+            row.put("processing_order_no", po.getProcessingOrderNo());
+            row.put("processing_order_status", po.getStatus());
+            row.put("total_sets", setsByProcessingOrder.getOrDefault(po.getId(), List.of()).size());
+            byOrder.put(po.getOrderId(), row);
+        }
+        return byOrder;
+    }
+
     // ============================================================ 单一口径聚合（原 ProductionScanService）
     // ⚠️ 以下 setOverview / overviewOperationView / positionView / positionEntry / productNameOf /
     //    listSetOperations / listOrderOperations / completedAt / requireProcessingOrder 全部是

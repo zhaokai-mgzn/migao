@@ -42,7 +42,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -108,6 +112,8 @@ class WorkerShipmentReadyServiceTest {
         // 默认：本单全部成品件已在库（各用例按需覆盖为 false 验证「未全部入库不进列表」）。
         lenient().when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
                 .thenReturn(true);
+        lenient().when(finishedGoodsReadinessService.allPiecesInStock(
+                any(Order.class), any(), anyList(), anyList(), anyList())).thenReturn(true);
         org.springframework.test.util.ReflectionTestUtils.setField(service, "tokenMapper", tokenMapper);
     }
 
@@ -145,6 +151,7 @@ class WorkerShipmentReadyServiceTest {
 
     private void givenCompletion(Map<String, Map<String, Object>> completion) {
         when(processingSetReadService.setCompletionByOrderIds(anyCollection(), any())).thenReturn(completion);
+        when(processingSetReadService.setSummaryByOrderIds(anyCollection(), any())).thenReturn(completion);
     }
 
     @SuppressWarnings("unchecked")
@@ -169,7 +176,7 @@ class WorkerShipmentReadyServiceTest {
         givenCompletion(completion);
         when(finishedGoodsReadinessService.allPiecesInStock(
                 org.mockito.ArgumentMatchers.argThat(o -> o != null && "o-2".equals(o.getId())),
-                any(), anyList())).thenReturn(false);
+                any(), anyList(), anyList(), anyList())).thenReturn(false);
 
         Map<String, Object> payload = service.listReadyOrders(TENANT);
         List<Map<String, Object>> rows = items(payload);
@@ -237,7 +244,7 @@ class WorkerShipmentReadyServiceTest {
         Map<String, Map<String, Object>> completion = new LinkedHashMap<>();
         completion.put("o-1", sets("JG-1", 3, 3, "completed"));
         givenCompletion(completion);
-        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList(), anyList(), anyList()))
                 .thenReturn(false);
 
         assertThat(items(service.listReadyOrders(TENANT)))
@@ -253,7 +260,7 @@ class WorkerShipmentReadyServiceTest {
         Map<String, Map<String, Object>> completion = new LinkedHashMap<>();
         completion.put("o-1", sets("JG-1", 3, 1, "in_processing"));
         givenCompletion(completion);
-        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList(), anyList(), anyList()))
                 .thenReturn(true);
 
         List<Map<String, Object>> rows = items(service.listReadyOrders(TENANT));
@@ -272,10 +279,32 @@ class WorkerShipmentReadyServiceTest {
         Map<String, Map<String, Object>> completion = new LinkedHashMap<>();
         completion.put("o-1", sets("JG-1", 3, 1, "in_processing"));
         givenCompletion(completion);
-        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList(), anyList(), anyList()))
                 .thenReturn(false);
 
         assertThat(items(service.listReadyOrders(TENANT))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("🔴 待出库列表批量取数（issue #10639）：候选 N 单只做常数次查询，不逐单查订单行/专属件/工序")
+    void listReadyOrdersIsConstantQueryBatchRead() {
+        givenCandidates(order("o-1", "SO-1"), order("o-2", "SO-2"), order("o-3", "SO-3"));
+        Map<String, Map<String, Object>> completion = new LinkedHashMap<>();
+        completion.put("o-1", sets("JG-1", 1, 1, "completed"));
+        completion.put("o-2", sets("JG-2", 1, 1, "completed"));
+        completion.put("o-3", sets("JG-3", 1, 1, "completed"));
+        givenCompletion(completion);
+
+        assertThat(items(service.listReadyOrders(TENANT))).hasSize(3);
+
+        verify(finishedGoodsStockMapper).selectInStockByOrderIds(eq(TENANT), anyList());
+        verify(orderItemMapper).selectList(any());
+        verify(tokenMapper).selectByOrderIds(eq(TENANT), anyList());
+        verify(processingSetReadService).setSummaryByOrderIds(anyCollection(), any());
+        verify(finishedGoodsReadinessService, times(3))
+                .allPiecesInStock(any(Order.class), any(), anyList(), anyList(), anyList());
+        verify(finishedGoodsReadinessService, never())
+                .allPiecesInStock(any(Order.class), any(), anyList());
     }
 
     @Test
@@ -291,7 +320,7 @@ class WorkerShipmentReadyServiceTest {
                 .as("列表按订单粒度展示：不展示各套完成明细/仓位明细")
                 .doesNotContainKeys("completed_sets", "stock_bins");
         org.mockito.Mockito.verify(processingSetReadService)
-                .setCompletionByOrderIds(anyCollection(), any());
+                .setSummaryByOrderIds(anyCollection(), any());
     }
 
     // ── ③ 安装信息（issue #7856）：帘种 / 安装位置 / 安装小区 ─────────────────────
