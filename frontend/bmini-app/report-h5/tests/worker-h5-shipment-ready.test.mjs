@@ -781,6 +781,156 @@ test('扫码 ?order=... 命中待出库列表 ⇒ 自动打开该单成品出库
   assert.match(doc._root.innerHTML, /id="wh5-curtains"/)
 })
 
+test('装配层：带 ?order= 出库完成后该单已不在待出库列表 ⇒ 显示成功 notice（不落出库详情/不显示暂不能出库）', async () => {
+  for (const remaining of [[], [{ ...READY_ROW, order_id: 'o-9', order_no: '0901-000099' }]]) {
+    let listCalls = 0
+    let detailCalls = 0
+    const doc = fakeDoc()
+    const api = {
+      sessionId: () => 'sess-1',
+      currentWorker: async () => ({ workerName: '张三', workerNo: 'W-001' }),
+      listReadyShipments: async () => {
+        listCalls += 1
+        return {
+          items: listCalls === 1 ? [READY_ROW] : remaining,
+          scan: { limit: 200, truncated: false },
+        }
+      },
+      completeOutboundOrder: async () => ({ status: 'shipped' }),
+      readOutboundView: async () => { detailCalls += 1; throw new Error('出库完成后不得再打开未就绪详情') },
+    }
+    const app = createShipmentApp({
+      doc,
+      api,
+      win: { print: () => {}, confirm: () => true },
+      search: '?order=o-1',
+    })
+    await app.boot()
+    assert.equal(app.labelOrderId, 'o-1', '深链命中待出库列表 ⇒ 自动打开该单预览')
+    doc._fire('#wh5-label-complete')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(detailCalls, 0, '出库成功后不得再走 outbound-view 未就绪详情')
+    assert.equal(listCalls, 2, '成功后要重读待出库列表')
+    assert.equal(app.labelOrderId, null)
+    assert.match(doc._root.innerHTML, /id="wh5-ready-notice"[^>]*>订单 0901-000084 已出库完成/, '成功提示必须可见')
+    assert.ok(!doc._root.innerHTML.includes('id="wh5-outbound-detail"'), '不得落入出库详情')
+    assert.ok(!doc._root.innerHTML.includes('暂不能出库'), '不得出现「暂不能出库」红字')
+    assert.ok(!doc._root.innerHTML.includes('未完成'), '不得出现各套「未完成」')
+    assert.match(doc._root.innerHTML, /id="wh5-ready-orders"/, '重读后的待出库列表照常显示')
+    assert.equal(remaining.length > 0, doc._root.innerHTML.includes('id="wh5-ready-0"'), '列表行数取服务端返回')
+  }
+})
+
+test('出库详情：已 shipped / completed 订单显示只读已出库完成/已发货（不出现暂不能出库/未完成）', () => {
+  const view = {
+    order_no: '0901-000084',
+    customer_name: '张三',
+    status: 'shipped',
+    status_label: '已发货',
+    total_sets: 2,
+    completed_sets: 2,
+    all_pieces_in_stock: false,
+    order_sets: [
+      {
+        set_no: 'PO-1-001', set_index: 1, all_in_stock: false,
+        products: [{ product_name: '蜂巢帘', curtain_type: '布帘', in_stock: false }],
+      },
+      {
+        set_no: 'PO-1-002', set_index: 2, all_in_stock: false,
+        products: [{ product_name: '蜂巢帘', curtain_type: '纱帘', in_stock: false }],
+      },
+    ],
+  }
+  const html = renderOutboundOrderDetail(view)
+  assert.match(html, /id="wh5-outbound-detail"/)
+  assert.match(html, /状态：已发货/)
+  assert.match(html, /id="wh5-outbound-shipped"[^>]*>[^<]*已出库完成/, '终态要有只读「已出库完成」提示')
+  assert.doesNotMatch(html, /暂不能出库/)
+  assert.ok(!html.includes('未完成'))
+  assert.match(html, /第 1 套 · 已出库/)
+  assert.match(html, /第 2 套 · 已出库/)
+})
+
+test('装配层：深链/刷新打开不在待出库列表的 shipped 订单 ⇒ 显示已出库完成只读详情', async () => {
+  const doc = fakeDoc()
+  let detailCalls = 0
+  const api = {
+    sessionId: () => 'sess-1',
+    currentWorker: async () => ({ workerName: '张三' }),
+    listReadyShipments: async () => ({ items: [] }),
+    readOutboundView: async () => {
+      detailCalls += 1
+      return {
+        order_no: '0901-000084', customer_name: '张三',
+        status: 'shipped', status_label: '已发货',
+        total_sets: 2, completed_sets: 2, all_pieces_in_stock: false,
+        order_sets: [{
+          set_no: 'PO-1-001', set_index: 1, all_in_stock: false,
+          products: [{ product_name: '蜂巢帘', curtain_type: '布帘', in_stock: false }],
+        }],
+      }
+    },
+  }
+  const app = createShipmentApp({ doc, api, win: { print: () => {} }, search: '?order=o-1' })
+  await app.boot()
+  assert.equal(detailCalls, 1)
+  assert.match(doc._root.innerHTML, /id="wh5-outbound-detail"/)
+  assert.match(doc._root.innerHTML, /状态：已发货/)
+  assert.match(doc._root.innerHTML, /id="wh5-outbound-shipped"[^>]*>[^<]*已出库完成/)
+  assert.doesNotMatch(doc._root.innerHTML, /暂不能出库/)
+  assert.ok(!doc._root.innerHTML.includes('未完成'))
+})
+
+test('类级守卫：出库详情/套数摘要的就绪判定不得只看在库——订单终态一律只读完成，未出库详情保持原样', () => {
+  const terminalStates = [
+    { status: 'shipped', status_label: '已发货' },
+    { status: 'shipped' },
+    { status_label: '已发货' },
+    { status: 'completed', status_label: '已完成' },
+    { status_label: '已完成' },
+  ]
+  const stockFlags = [
+    { all_pieces_in_stock: false, all_in_stock: false, in_stock: false },
+    { all_pieces_in_stock: true, all_in_stock: true, in_stock: true },
+  ]
+  for (const flags of stockFlags) {
+    for (const state of terminalStates) {
+      const view = {
+        order_no: '0901-000084', customer_name: '张三',
+        total_sets: 1, completed_sets: 1,
+        all_pieces_in_stock: flags.all_pieces_in_stock,
+        order_sets: [{
+          set_no: 'PO-1-001', set_index: 1, all_in_stock: flags.all_in_stock,
+          products: [{ product_name: '蜂巢帘', curtain_type: '布帘', in_stock: flags.in_stock }],
+        }],
+        ...state,
+      }
+      const label = JSON.stringify(state)
+      const html = renderOutboundOrderDetail(view)
+      assert.match(html, /已出库完成/, `终态 ${label} 必须显示只读已出库完成`)
+      assert.doesNotMatch(html, /暂不能出库/, `终态 ${label} 不得出现暂不能出库`)
+      assert.ok(!html.includes('未完成'), `终态 ${label} 不得出现未完成`)
+    }
+  }
+  // 负控：未出库订单不得被误判成终态（未就绪红字与缺件/未完成必须保留）
+  for (const state of [{ status: 'producing', status_label: '生产中' }, { status: 'packed', status_label: '已打包' }]) {
+    const view = {
+      order_no: '0901-000084', customer_name: '张三',
+      total_sets: 1, completed_sets: 0,
+      all_pieces_in_stock: false,
+      order_sets: [{
+        set_no: 'PO-1-001', set_index: 1, all_in_stock: false,
+        products: [{ product_name: '蜂巢帘', curtain_type: '布帘', in_stock: false }],
+      }],
+      ...state,
+    }
+    const html = renderOutboundOrderDetail(view)
+    assert.match(html, /该订单尚未全部成品入库，暂不能出库/, `${state.status_label} 未就绪红字必须保留`)
+    assert.ok(html.includes('未完成'), `${state.status_label} 未就绪套必须仍显示未完成`)
+    assert.doesNotMatch(html, /已出库完成/)
+  }
+})
+
 test('出库详情：all_pieces_in_stock=true 时显示可出库（不出现暂不能出库）', async () => {
   const { renderOutboundOrderDetail } = await import('../src/shipment.mjs')
   const html = renderOutboundOrderDetail({
