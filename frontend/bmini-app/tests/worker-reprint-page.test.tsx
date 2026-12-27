@@ -206,6 +206,12 @@ describe('工人拍照补打页', () => {
     expect(screen.queryByTestId('reprint-print-capability')).toBeNull()
   })
 
+  it('F11 拍照为主操作，手输编号是次要入口（issue #10631）', () => {
+    render(<WorkerReprintPage />)
+    expect(screen.getByTestId('reprint-pick').className).not.toContain('admin-action--ghost')
+    expect(screen.getByTestId('reprint-to-manual').className).toContain('admin-action--ghost')
+  })
+
   it('P10 拍照步文案是给工人看的纯文本（无 markdown 标记、无研发术语，issue #7316）', () => {
     render(<WorkerReprintPage />)
     const photo = screen.getByTestId('reprint-step-photo').textContent || ''

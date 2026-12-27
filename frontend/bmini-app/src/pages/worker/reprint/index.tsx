@@ -411,7 +411,11 @@ export default function WorkerReprintPage() {
                 </View>
               </>
             )}
-            <View className='admin-action' data-testid='reprint-to-manual' onClick={() => setStep('manual')}>
+            <View
+              className='admin-action admin-action--ghost'
+              data-testid='reprint-to-manual'
+              onClick={() => setStep('manual')}
+            >
               <Text>标签磨花了？手输编号</Text>
             </View>
           </View>
