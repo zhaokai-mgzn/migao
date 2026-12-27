@@ -457,7 +457,7 @@ export function reduce(state, action) {
       const setLabel = piece == null || piece.set_no == null ? '' : ` · 第 ${piece.set_no} 套`
       return {
         ...state,
-        selection: { setId: (piece == null ? void 0 : piece.set_id) ?? null, orderItemId: action.orderItemId },
+        selection: { setId: piece && piece.set_id != null ? piece.set_id : null, orderItemId: action.orderItemId },
         notice: `已选：${(_v2 => _v2 != null ? _v2 : '')((piece == null ? void 0 : piece.position_name))}${setLabel}`.trim(),
       }
     }
@@ -580,9 +580,9 @@ export function pieceSelections(view) {
       seen.add(id)
       out.push({
         ...p,
-        set_id: (s == null ? void 0 : s.set_id) ?? p.set_id ?? null,
-        set_no: (s == null ? void 0 : s.set_no) ?? p.set_no ?? null,
-        set_index: (s == null ? void 0 : s.set_index) ?? p.set_index ?? null,
+        set_id: s != null && s.set_id != null ? s.set_id : (p.set_id != null ? p.set_id : null),
+        set_no: s != null && s.set_no != null ? s.set_no : (p.set_no != null ? p.set_no : null),
+        set_index: s != null && s.set_index != null ? s.set_index : (p.set_index != null ? p.set_index : null),
       })
     }
   }

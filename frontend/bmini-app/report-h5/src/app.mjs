@@ -820,7 +820,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
    */
   async function pickPiece(orderItemId) {
     const piece = pieceSelections(state.view).find((p) => p.order_item_id === orderItemId)
-    const setId = (piece == null ? void 0 : piece.set_id) ?? null
+    const setId = piece && piece.set_id != null ? piece.set_id : null
     const token = (state.view == null ? void 0 : state.view.__token)
     dispatch({ type: 'pickPiece', orderItemId })
     const selection = legacySelection(state.view, { setId, orderItemId })
