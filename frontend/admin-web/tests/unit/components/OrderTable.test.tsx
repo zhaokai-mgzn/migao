@@ -3,7 +3,7 @@
  * 覆盖：10 列顺序、收货人信息三行、采购商品（名称/货号/加工项/单价/购买米数）、
  * 操作集合（无发货/关闭订单/确认收货）、空状态、加载状态、行点击。
  */
-// case_ids: UI-002, UI-020, UI-019, UI-030, OR-072, UI-165, UI-175, UI-186, UI-195
+// case_ids: UI-002, UI-020, UI-019, UI-030, OR-072, UI-165, UI-175, UI-186, UI-195, UI-196
 import { render, screen, within, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import OrderTable from '@/components/orders/OrderTable'
@@ -195,6 +195,28 @@ describe('OrderTable', () => {
         .getAllByRole('button')
         .map((b) => (b.textContent || '').trim()),
     ).toEqual(['收款', '查看详情', '备注'])
+  })
+
+  it('issue #10658：待付款「收款」为文字链样式；采购商品 / 订单金额列左右内边距与其它列统一', () => {
+    render(
+      <OrderTable
+        {...defaultProps}
+        orders={[{ ...mockOrder, status: 'pending_payment' as OrderStatus }]}
+      />,
+    )
+    const pay = within(screen.getByTestId('order-actions-order-001')).getByRole('button', { name: '收款' })
+    expect(pay.className).toMatch(/\btext-primary-600\b/)
+    expect(pay.className).toMatch(/\bhover:underline\b/)
+    expect(pay.className).not.toMatch(/\btext-neutral-600\b/)
+    expect(pay.className).toContain('min-h-10')
+
+    const products = screen.getByTestId('order-products-order-001')
+    const amount = screen.getByTestId('order-total-order-001')
+    for (const cell of [products, amount]) {
+      expect(cell.className).toContain('px-4')
+      expect(cell.className).not.toMatch(/(^|\s)pl-0(\s|$)/)
+      expect(cell.className).not.toMatch(/\btext-right\b/)
+    }
   })
 
   it('已发货 / 已完成行不再展示确认收货与发货入口', () => {

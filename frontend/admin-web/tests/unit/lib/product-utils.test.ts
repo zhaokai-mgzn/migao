@@ -39,7 +39,7 @@ describe('validateProductForm', () => {
 
   it('requires name', () => {
     const errs = validateProductForm(baseForm({ name: '' }), 'draft')
-    expect(errs.name).toBe('请输入商品标题')
+    expect(errs.name).toBe('请输入商品名称')
   })
 
   it('rejects name > 60 chars', () => {

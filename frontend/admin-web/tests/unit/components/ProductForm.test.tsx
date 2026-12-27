@@ -2,7 +2,7 @@
  * ProductForm 组件测试
  * 覆盖：#646 移除 in_warehouse — 按钮数量、labelMap 无仓库中
  * #4371：加工项与商品解耦 —— 表单不再有「是否支持加工」与加工项配置编辑区
- * case_ids: PR-008, PR-017, PR-042, PR-043, PR-044, OR-046, UI-055
+ * case_ids: PR-008, PR-017, PR-042, PR-043, PR-044, OR-046, UI-055, UI-197
  * #6662：存草稿并离开不得谎报已存（校验失败 ⇒ 弹窗保持打开 + 错误逐条可见）
  */
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
@@ -66,51 +66,37 @@ describe('ProductForm (#1284 — 表单行对齐)', () => {
     expect(screen.getAllByRole('button', { name: /使用第\d张作为样图/ })).toHaveLength(2)
   })
 
-  it('「总库存」只读展示且不再必填（issue #7597）', () => {
+  it('issue #10659：商品表单改为 商品信息 / 图文介绍 两个板块，商品标题改名商品名称，去掉库存与发货方式', () => {
     render(<ProductForm onSubmit={mockOnSubmit} />)
 
-    expect(screen.getAllByText(/总库存/).length).toBeGreaterThanOrEqual(1)
-    // 库存不再由商品表单录入 ⇒ 说明文字指向真实单据；SKU 矩阵里没有库存输入框
-    expect(
-      screen.getByText(/商品资料不再录入库存/)
-    ).toBeTruthy()
-    expect(screen.queryByText(/若需修改请在销售规格表格内修改对应库存/)).toBeNull()
-  })
+    // 两个板块
+    const info = screen.getByText('商品信息').closest('section') as HTMLElement
+    const intro = screen.getByText('图文介绍').closest('section') as HTMLElement
+    expect(info).toBeTruthy()
+    expect(intro).toBeTruthy()
+    expect(screen.queryByText('基础信息')).toBeNull()
+    expect(screen.queryByText('销售信息')).toBeNull()
+    expect(screen.queryByText('图文描述')).toBeNull()
 
-  it('「拍下减库存」渲染 RadioGroup（是/付款减库存）', () => {
-    render(<ProductForm onSubmit={mockOnSubmit} />)
+    // 商品信息：分类 / 名称 / 属性 / 售卖方式 / 卷长 / 销售属性（mock 的 SkuMatrix）
+    for (const label of ['商品分类', '商品名称', '商品属性', '售卖方式', '商品主图']) {
+      expect(within(info).getByText(label)).toBeTruthy()
+    }
+    expect(within(info).getByTestId('sku-matrix')).toBeTruthy()
+    expect(within(info).getByTestId('pf-selling-methods')).toBeTruthy()
+    expect(within(info).getByTestId('pf-roll-length')).toBeTruthy()
+    expect(screen.queryByText('商品标题')).toBeNull()
 
-    // "否（付款减库存）" 选项存在
-    expect(screen.getByText(/付款减库存/)).toBeTruthy()
-  })
+    // 图文介绍：商品描述 + 详情图
+    expect(within(intro).getByText('商品描述')).toBeTruthy()
+    expect(within(intro).getByText('详情图')).toBeTruthy()
+    expect(within(intro).getByTestId('rich-text-editor')).toBeTruthy()
+    expect(within(intro).getAllByTestId('image-uploader').length).toBeGreaterThanOrEqual(1)
 
-  it('RadioGroup 有 pt-2 补偿，使文字 baseline 与 h-9 input 对齐', () => {
-    render(<ProductForm onSubmit={mockOnSubmit} />)
-
-    const deductionRadio = screen.getByText(/付款减库存/)
-    const deductionRadioGroup = deductionRadio.parentElement!.parentElement!
-    expect(deductionRadioGroup.className).toContain('pt-2')
-  })
-
-  it('「退货回补库存」开关渲染（允许/不允许，issue #2991）', () => {
-    render(<ProductForm onSubmit={mockOnSubmit} />)
-
-    expect(screen.getByText(/退货回补库存/)).toBeTruthy()
-    expect(screen.getAllByText('允许').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('不允许').length).toBeGreaterThanOrEqual(1)
-    // 行业提示文案：定制退货不可再售
-    expect(screen.getByText(/退货后无法再次出售/)).toBeTruthy()
-  })
-
-  it('编辑场景回填 allowReturnRestock 开关（开启状态）', () => {
-    render(
-      <ProductForm
-        onSubmit={mockOnSubmit}
-        initialData={{ name: '标准杆', allowReturnRestock: true } as any}
-      />
-    )
-    // 回填后「允许」仍可渲染（默认值随 initialData 合并）
-    expect(screen.getAllByText('允许').length).toBeGreaterThanOrEqual(1)
+    // 去掉库存与发货方式
+    for (const removed of ['总库存', '拍下减库存', '退货回补库存', '发货方式']) {
+      expect(screen.queryByText(removed)).toBeNull()
+    }
   })
 
   it('提交时规格属性英文 key 转中文 key 落库（issue #3044）', async () => {
@@ -268,7 +254,7 @@ describe('ProductForm (#2908 — 校验失败提示可见性)', () => {
     await ue.click(screen.getByText('提交并上架'))
     expect(screen.getByRole('alert').textContent).toContain('8 处必填')
 
-    // 填写商品标题后重提交 → 7 处
+    // 填写商品名称后重提交 → 7 处
     await ue.type(screen.getByPlaceholderText('最多可输入50汉字（100字符）'), '测试商品')
     await ue.click(screen.getByText('提交并上架'))
     expect(screen.getByRole('alert').textContent).toContain('7 处必填')
@@ -307,10 +293,10 @@ describe('售卖方式与卷长：商品基础属性（PR-042 / PR-043）', () =
     status: 'draft' as const,
   }
 
-  it('PR-042: 售卖方式 / 卷长控件在「基础信息」区（不在 SKU 矩阵里）', () => {
+  it('PR-042: 售卖方式 / 卷长控件在「商品信息」区（不在 SKU 矩阵里）', () => {
     render(<ProductForm onSubmit={mockOnSubmit} />)
 
-    const baseSection = screen.getByText('基础信息').closest('section') as HTMLElement
+    const baseSection = screen.getByText('商品信息').closest('section') as HTMLElement
     expect(baseSection).toBeTruthy()
     // 两个控件都在基础属性区
     expect(within(baseSection).getByTestId('pf-selling-methods')).toBeTruthy()
@@ -470,7 +456,7 @@ describe('ProductForm — 存草稿并离开：校验失败不得谎报已存（
     // ① 弹窗不关（缺陷形态：finally 无条件关 ⇒ 这里红）
     expect(screen.getByRole('dialog')).toBeTruthy()
     // ② 错误逐条可见（指向行动）
-    expect(screen.getByTestId('leave-save-errors').textContent).toContain('请输入商品标题')
+    expect(screen.getByTestId('leave-save-errors').textContent).toContain('请输入商品名称')
     // ③ 不谎报已存、不调提交
     const { toast } = await import('sonner')
     expect(onSubmit).not.toHaveBeenCalled()
