@@ -2289,6 +2289,15 @@
         "imperative": []
       }
     ],
+    "GET /api/worker/quality/records": [
+      {
+        "controller": "com/migao/admin/controller/WorkerQualityController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "GET /api/worker/shipment/orders": [
       {
         "controller": "com/migao/admin/controller/WorkerShipmentController.java",

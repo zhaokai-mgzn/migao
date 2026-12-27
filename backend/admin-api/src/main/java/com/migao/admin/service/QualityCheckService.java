@@ -1211,6 +1211,28 @@ public class QualityCheckService {
     }
 
     /**
+     * 租户内**最近质检记录**（issue #10633；工人端「质检记录」页进入即看流水）。
+     *
+     * <p>与 {@link #records} 同一份排序（{@code inspected_at} 倒序、同刻再按 {@code created_at}
+     * 倒序）与同一份逐条视图（{@link #view}），最新在前、最多 {@code limit} 条（{@code <= 0} 按 1）。
+     * 只取未删除、未作废的行。</p>
+     */
+    public List<Map<String, Object>> recent(Long tenantId, int limit) {
+        LambdaQueryWrapper<QualityCheck> wrapper = new LambdaQueryWrapper<QualityCheck>()
+                .eq(QualityCheck::getTenantId, tenantId)
+                .eq(QualityCheck::getDeleted, 0)
+                .isNull(QualityCheck::getVoidedAt)
+                .orderByDesc(QualityCheck::getInspectedAt)
+                .orderByDesc(QualityCheck::getCreatedAt)
+                .last("LIMIT " + Math.max(1, limit));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (QualityCheck row : qualityInspectionMapper.selectList(wrapper)) {
+            out.add(view(row));
+        }
+        return out;
+    }
+
+    /**
      * 这一件（套号 × 部位）的**最新**判定；套号缺失 ⇒ 沿用 {@link #latest}（按部位行的存量口径）。
      *
      * <p>工人端「待复检」门禁用它（issue #7973）：只有**同一件**的未闭环判定才挡新报。</p>

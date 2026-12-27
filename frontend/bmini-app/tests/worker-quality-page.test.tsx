@@ -13,6 +13,7 @@
  * | ④ | 记录行：结果词 + 原因 + 检验人（服务端字段原样，端侧不聚合） | 端侧自己按 result 分组合并 ⇒ 红 |
  * | ⑤ | 工序未确定 ⇒ 明说；屏上**没有写动作**（不记返工、不复检） | 加一个「记返工」按钮 ⇒ 红 |
  * | ⑥ | 未登录 ⇒ 没有任何动作，只有去登录 | 去掉身份分流 ⇒ 红 |
+ * | ⑦ | 进入即看最近质检记录（issue #10633）；按件查看是次要入口；最近记录读失败不冒充空态 | 默认显示扫一扫 / 失败渲染成空态 ⇒ 红 |
  */
 import fs from 'fs'
 import path from 'path'
@@ -52,6 +53,7 @@ jest.mock('../src/services/productionService', () => ({
 
 jest.mock('../src/services/workerQualityService', () => ({
   fetchQualityLatest: jest.fn(),
+  fetchQualityRecent: jest.fn(),
 }))
 
 jest.mock('../src/utils/platform', () => ({
@@ -66,9 +68,13 @@ import Taro from '@tarojs/taro'
 import WorkerQualityPage from '../src/pages/worker/quality/index'
 import { fetchCurrentWorker } from '../src/services/workerService'
 import { scanResolve } from '../src/services/productionService'
-import { fetchQualityLatest } from '../src/services/workerQualityService'
+import { fetchQualityLatest, fetchQualityRecent } from '../src/services/workerQualityService'
 import { setWorkerSessionId } from '../src/utils/workerSession'
-import { QUALITY_NOT_ENABLED_HINT, QUALITY_EMPTY_HINT } from '../src/utils/workerReadFaces'
+import {
+  QUALITY_NOT_ENABLED_HINT,
+  QUALITY_EMPTY_HINT,
+  QUALITY_RECENT_EMPTY_HINT,
+} from '../src/utils/workerReadFaces'
 import { WORKER_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
 
 const WORKER = { session_id: 's', worker_id: 'w-1', worker_no: 'G001', worker_name: '张三' }
@@ -101,16 +107,24 @@ const LEGACY = {
 const mockWorker = fetchCurrentWorker as jest.Mock
 const mockResolve = scanResolve as jest.Mock
 const mockQuality = fetchQualityLatest as jest.Mock
+const mockRecent = fetchQualityRecent as jest.Mock
 
 beforeEach(() => {
   jest.clearAllMocks()
   ;(Taro as any).__clearStorage?.()
   mockWorker.mockResolvedValue({ success: true, data: WORKER })
+  mockRecent.mockResolvedValue({ success: true, data: { records: [] } })
 })
 
 const mountLoggedIn = async () => {
   setWorkerSessionId('s-1')
   render(<WorkerQualityPage />)
+  await screen.findByTestId('worker-quality-recent')
+}
+
+const mountAndOpenScan = async () => {
+  await mountLoggedIn()
+  fireEvent.click(await screen.findByTestId('worker-quality-piece-toggle'))
   await screen.findByTestId('worker-quality-scan')
 }
 
@@ -119,11 +133,85 @@ const scanByManual = async (code: string) => {
   fireEvent.click(screen.getByTestId('worker-quality-manual-submit'))
 }
 
+describe('默认进入即看最近质检记录（issue #10633）', () => {
+  test('进入页面直接展示最近流水，不再一进来就是扫一扫', async () => {
+    mockRecent.mockResolvedValue({
+      success: true,
+      data: {
+        records: [
+          {
+            result: 'rework', reason_label: '布面污渍', reason: '左下角',
+            inspector_name: '李四', inspected_at: '2026-12-19 09:30',
+            set_no: '2', position_name: '布帘',
+          },
+          { result: 'pass', set_no: '1', position_name: '纱帘', inspected_at: '2026-12-18 08:00' },
+        ],
+      },
+    })
+    await mountLoggedIn()
+
+    expect(screen.queryByTestId('worker-quality-scan')).toBeNull()
+    const list = await screen.findByTestId('worker-quality-recent-records')
+    expect(list.textContent).toContain('第 2 套 · 布帘')
+    expect(list.textContent).toContain('待复检')
+    expect(list.textContent).toContain('布面污渍（左下角）')
+    expect(list.textContent).toContain('检验人 李四')
+    expect(list.textContent).toContain('2026-12-19 09:30')
+    expect(list.textContent).toContain('第 1 套 · 纱帘')
+    expect(list.textContent).toContain('正常')
+  })
+
+  test('最近记录为空 ⇒ 具名空态（不是空白）', async () => {
+    await mountLoggedIn()
+    expect((await screen.findByTestId('worker-quality-recent-empty')).textContent).toContain(
+      QUALITY_RECENT_EMPTY_HINT,
+    )
+  })
+
+  test('🔴 最近记录读失败 ⇒ 「未读到」，不冒充「还没有质检记录」', async () => {
+    mockRecent.mockResolvedValue({ success: false, message: '读取质检记录失败，请重试' })
+    await mountLoggedIn()
+
+    expect((await screen.findByTestId('worker-quality-recent-failed')).textContent).toContain(
+      '读取质检记录失败',
+    )
+    expect(screen.queryByTestId('worker-quality-recent-empty')).toBeNull()
+    fireEvent.click(screen.getByTestId('worker-quality-recent-retry'))
+    expect(mockRecent.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+
+  test('按件查看是次要入口：点开才出现扫码；扫完可返回最近记录', async () => {
+    mockRecent.mockResolvedValue({
+      success: true,
+      data: { records: [{ result: 'pass', set_no: '2', position_name: '布帘', inspected_at: '2026-12-19 09:30' }] },
+    })
+    mockResolve.mockResolvedValue({ success: true, data: READY })
+    mockQuality.mockResolvedValue({ success: true, data: { order_item_id: 'item-3', latest: null, records: [] } })
+    await mountLoggedIn()
+
+    fireEvent.click(screen.getByTestId('worker-quality-piece-toggle'))
+    expect(await screen.findByTestId('worker-quality-scan')).toBeTruthy()
+    await scanByManual('JG-001')
+    await screen.findByTestId('worker-quality-state')
+    fireEvent.click(screen.getByTestId('worker-quality-back-to-recent'))
+    expect(await screen.findByTestId('worker-quality-recent-records')).toBeTruthy()
+    expect(screen.queryByTestId('worker-quality-scan')).toBeNull()
+  })
+
+  test('最近记录 403 ⇒ 可行动提示，不说成空态', async () => {
+    mockRecent.mockResolvedValue({ success: false, statusCode: 403, message: '无权限' })
+    await mountLoggedIn()
+
+    expect((await screen.findByTestId('worker-quality-notEnabled')).textContent).toContain('请让管理员')
+    expect(screen.queryByTestId('worker-quality-recent-empty')).toBeNull()
+  })
+})
+
 describe('ready 后可继续查下一件（issue #10317）', () => {
   test('点「再查一个」回到扫码入口', async () => {
     mockResolve.mockResolvedValue({ success: true, data: READY })
     mockQuality.mockResolvedValue({ success: true, data: { order_item_id: 'item-3', latest: null, records: [] } })
-    await mountLoggedIn()
+    await mountAndOpenScan()
     await scanByManual('JG-001')
     await screen.findByTestId('worker-quality-state')
     fireEvent.click(screen.getByTestId('worker-quality-rescan'))
@@ -135,7 +223,7 @@ describe('旧码选错套可换一套（issue #10315）', () => {
   test('选套后点「换一套」回到套号清单，不重新扫码', async () => {
     mockResolve.mockResolvedValue({ success: true, data: LEGACY })
     mockQuality.mockResolvedValue({ success: true, data: { order_item_id: 'item-3', latest: null, records: [] } })
-    await mountLoggedIn()
+    await mountAndOpenScan()
     await scanByManual('LEGACY-1')
     fireEvent.click(await screen.findByTestId('worker-quality-set-1'))
     expect(screen.getByTestId('worker-quality-positions')).toBeTruthy()
@@ -149,7 +237,7 @@ describe('② 状态词只认服务端：读失败绝不说「正常」', () => 
   test('读到「没有记录」⇒ 正常 + 空态说明', async () => {
     mockResolve.mockResolvedValue({ success: true, data: READY })
     mockQuality.mockResolvedValue({ success: true, data: { order_item_id: 'item-3', latest: null, records: [] } })
-    await mountLoggedIn()
+    await mountAndOpenScan()
     await scanByManual('JG-001')
 
     expect((await screen.findByTestId('worker-quality-state')).textContent).toBe('正常')
@@ -160,7 +248,7 @@ describe('② 状态词只认服务端：读失败绝不说「正常」', () => 
   test('🔴 读失败 ⇒ 「未读到」，不显示「正常」，也不显示「没有记录」', async () => {
     mockResolve.mockResolvedValue({ success: true, data: READY })
     mockQuality.mockResolvedValue({ success: false, message: '读取质检记录失败，请重试' })
-    await mountLoggedIn()
+    await mountAndOpenScan()
     await scanByManual('JG-001')
 
     expect((await screen.findByTestId('worker-quality-state')).textContent).toBe('未读到')
@@ -178,7 +266,7 @@ describe('② 状态词只认服务端：读失败绝不说「正常」', () => 
         records: [{ result: 'rework', reason_label: '布面污渍', reason: '左下角', inspector_name: '李四', inspected_at: '2026-10-30 09:12' }],
       },
     })
-    await mountLoggedIn()
+    await mountAndOpenScan()
     await scanByManual('JG-001')
 
     expect((await screen.findByTestId('worker-quality-state')).textContent).toBe('待复检')
@@ -193,7 +281,7 @@ describe('③ 403（未开通「质检」）⇒ 可行动提示，不冒充空�
   test('说清找管理员开通，且不显示「没有记录」', async () => {
     mockResolve.mockResolvedValue({ success: true, data: READY })
     mockQuality.mockResolvedValue({ success: false, statusCode: 403, message: '无权限' })
-    await mountLoggedIn()
+    await mountAndOpenScan()
     await scanByManual('JG-001')
 
     expect((await screen.findByTestId('worker-quality-notEnabled')).textContent).toContain(
@@ -209,7 +297,7 @@ describe('③ 403（未开通「质检」）⇒ 可行动提示，不冒充空�
 describe('① 旧码 ⇒ 选套 + 部位后才读记录（多套同部位不串）', () => {
   test('旧码屏上没有状态词；选第 2 套 + 部位 ⇒ 按这一件读', async () => {
     mockResolve.mockResolvedValueOnce({ success: true, data: LEGACY })
-    await mountLoggedIn()
+    await mountAndOpenScan()
     await scanByManual('LEGACY-1')
 
     expect(await screen.findByTestId('worker-quality-sets')).toBeTruthy()
@@ -236,7 +324,7 @@ describe('⑤ 工序未确定 ⇒ 明说；屏上没有任何写动作', () => {
   test('operation 为 null ⇒ 提示「这道工序还没定」；不出现记返工 / 复检按钮', async () => {
     mockResolve.mockResolvedValue({ success: true, data: { ...READY, operation: null } })
     mockQuality.mockResolvedValue({ success: true, data: { order_item_id: 'item-3', latest: null, records: [] } })
-    await mountLoggedIn()
+    await mountAndOpenScan()
     await scanByManual('JG-001')
 
     expect((await screen.findByTestId('worker-quality-operation-hint')).textContent).toContain(
@@ -269,7 +357,7 @@ describe('⑦ 质检页视觉重做（issue #10139）', () => {
         records: [{ result: 'rework', reason_label: '布面污渍', inspected_at: '2026-12-19 09:30' }],
       },
     })
-    await mountLoggedIn()
+    await mountAndOpenScan()
     await scanByManual('JG-001')
 
     const state = await screen.findByTestId('worker-quality-state')

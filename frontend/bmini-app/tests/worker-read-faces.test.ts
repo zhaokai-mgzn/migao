@@ -13,11 +13,10 @@
  * | ④ | 屏上只认服务端给的结论（回执形态） | `qualityStateText`：读失败说「未读到」、**绝不说「正常」**；`reportHandoffUrl` 只交码 | 把 `error` 分支并进「正常」/ 把套号塞进交接参数 ⇒ 红 |
  *
  * 另钉两件事（越界即红）：
- * - **缺值不编造**：裁高的缺值 / 精裁清单的 `panel_*` 缺失 ⇒ `—`（不显示 0 / 1）；
+ * - **缺值不编造**：裁高的缺值 ⇒ `—`（不显示 0 / 1）；
  * - **只读**：本模块不导出任何写函数（写入口只在报工页），由页面判据再扫一次源码。
  */
 import {
-  CUT_PLAN_EMPTY_HINT,
   QUALITY_EMPTY_HINT,
   QUALITY_NOT_ENABLED_HINT,
   READ_ONLY_NOTICE,
@@ -27,7 +26,6 @@ import {
   cutHeightPosition,
   cutHeightText,
   cutHitRows,
-  cutPlanRows,
   operationNotReadyHint,
   pieceText,
   qualityRecordRows,
@@ -273,56 +271,8 @@ describe('裁高计算：只格式化，不重算、不编造缺值', () => {
   })
 })
 
-describe('精裁清单：缺值不渲染假数据；缺整块 ⇒ 具名空态', () => {
-  const VIEW: ReportView = {
-    ...MAIN_VIEW,
-    set_overview: {
-      set_no: '2',
-      cut_plan: [
-        {
-          order_item_id: 'item-1',
-          position_name: '布帘',
-          component: '左片',
-          panel_length_m: 6.15,
-          panel_count: 2,
-          fabric_meters: 12.3,
-          batch_no: 'PC-01',
-          batch_meters: 12.3,
-        },
-        { order_item_id: 'item-2', position_name: '纱帘', panel_length_m: null, panel_count: null, fabric_meters: null },
-        { order_item_id: 'item-3', position_name: '帘头', panel_length_m: 1.2, panel_count: 1, missing_reason: '缺用料米数' },
-        { position_name: '没有行键的脏数据' },
-      ],
-    },
-  }
-
-  test('逐条格式化（裁多长 × 几片 / 部位·组件 / 用料 / 批次）；脏行不渲染', () => {
-    const rows = cutPlanRows(VIEW)
-    expect(rows).toHaveLength(3)
-    expect(rows[0].size).toBe('裁 6.150 米 × 2 片')
-    expect(rows[0].name).toBe('布帘 · 左片')
-    expect(rows[0].meters).toBe('用料 12.300 米')
-    expect(rows[0].batch).toBe('批次 PC-01 · 裁 12.300 米')
-  })
-
-  test('缺值 ⇒ —（不显示 0 / 1）；未指派批次 ⇒ 该格不渲染', () => {
-    const rows = cutPlanRows(VIEW)
-    expect(rows[1].size).toBe('裁 — × —')
-    expect(rows[1].meters).toBe('用料 —')
-    expect(rows[1].batch).toBeNull()
-  })
-
-  test('缺什么要看得见（missing_reason 原样上屏）', () => {
-    expect(cutPlanRows(VIEW)[2].reason).toBe('缺用料米数')
-  })
-
-  test('cut_plan 缺失 / 空 ⇒ 空数组（页面据此出具名空态，不是空白）', () => {
-    expect(cutPlanRows(MAIN_VIEW)).toEqual([])
-    expect(cutPlanRows({ ...MAIN_VIEW, set_overview: { cut_plan: [] } })).toEqual([])
-    expect(CUT_PLAN_EMPTY_HINT).toContain('没有精裁输出')
-  })
-
-  test('本件说法：第 N 套 · 部位（三个读面同一句）', () => {
+describe('本件说法：第 N 套 · 部位（两个读面同一句）', () => {
+  test('部位名取 position_name，缺套号给 —', () => {
     expect(pieceText(MAIN_VIEW)).toBe('第 2 套 · 布帘')
     expect(pieceText({ set_no: null })).toBe('第 — 套')
   })

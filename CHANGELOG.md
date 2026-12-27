@@ -1,5 +1,11 @@
 # 变更日志
 
+### 工人端移除「精裁清单」；「质检记录」进入直接看最近记录（2026-12-27，issue #10633）
+
+- 工人端（标签机 / 小程序）不再有「精裁清单」入口与页面，`/w/` 报工页同步移除「精裁输出（裁多长 × 几片）」区块；商家端加工单详情的「精裁输出清单」与后端 `cut_plan` 读面保留。
+- 「质检记录」页进入即显示最近质检记录列表（时间 / 成品帘 / 判定 / 原因 / 检验人，最新在前最多 20 条，新增工人只读端点 `GET /api/worker/quality/records`）；「按件查看」降为次要入口（点开才扫码/输码，继续按套号 × 部位查看状态与历史记录）。
+- 判据：`frontend/bmini-app/tests/worker-home-menu.test.tsx`、`worker-quality-page.test.tsx`、`page-entry-reachability.test.ts`、`report-h5/tests/worker-h5-scan-complete.test.mjs`；`backend/admin-api/src/test/java/com/migao/admin/controller/WorkerQualityControllerTest.java`、`QualityCheckServiceTest.java`。
+
 ### 拍照发货首页入口改为与实际要求一致的单据（2026-12-27，issue #10627）
 
 - 工人首页「拍照发货」副标题由「拍运单 / 商品标签 ⇒ 生成发货单」改为「拍成品出库单 / 物流面单 ⇒ 生成发货单」，与页内要求（成品出库单 + 物流面单）一致；不改页内流程和服务端字段。

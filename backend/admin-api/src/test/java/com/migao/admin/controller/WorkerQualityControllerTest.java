@@ -245,4 +245,30 @@ class WorkerQualityControllerTest {
                 any(WorkerIdentity.class), eq("JG-001"), eq(false), eq("ck-3"));
         verify(qualityCheckService, never()).latestForPiece(anyLong(), anyString(), anyString());
     }
+
+    @Test
+    @DisplayName("⑤ 最近质检记录（issue #10633）：进入即看流水，服务端只给最近 20 条")
+    void recentRecordsForInspector() {
+        when(workerAdminService.findOwnedWorker(WORKER_ID)).thenReturn(worker("[\"inspect\"]"));
+        Map<String, Object> newest = Map.of("result", "rework", "position_name", "布帘", "set_no", "2");
+        when(qualityCheckService.recent(TENANT, 20)).thenReturn(List.of(newest));
+
+        Map<String, Object> data = controller.records(SESSION).getData();
+
+        assertThat(data.get("records")).isEqualTo(List.of(newest));
+        // 读面也不调写面
+        verify(qualityCheckService, never()).createForWorker(any(), anyString(), anyString(), any(), any(),
+                anyString(), anyString(), anyString(), any(), any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    @DisplayName("⑤ 最近质检记录：没开「质检」页 ⇒ 403，且不读任何记录")
+    void recentRecordsRequireInspector() {
+        when(workerAdminService.findOwnedWorker(WORKER_ID)).thenReturn(worker("[\"report\"]"));
+
+        assertThatThrownBy(() -> controller.records(SESSION))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("权限不足");
+        verifyNoInteractions(qualityCheckService);
+    }
 }

@@ -306,22 +306,6 @@ export const CUT_CALC_WORKER_LOGIN_REQUIRED =
   '请先用工号 + PIN 登录工人身份，再看这一樘的裁高（商家账号不能走这条路径）。'
 
 /**
- * **精裁清单**页路由（issue #7813 P2b）：`/w/` 报工屏里的「精裁输出（裁多长 × 几片）」区块
- * （issue #5693）搬进小程序后成了一条**独立读面**。
- *
- * 数据 = 扫码解析响应的 `set_overview.cut_plan`（后端唯一实现 `ProcessingSetReadService`，
- * 与商家端加工单详情**同一份**）⇒ **零后端改动**、端侧不算法。
- */
-export const CUT_PLAN_PAGE_ROUTE = '/pages/worker/cut-plan/index'
-
-/** 精裁清单页文件（入口台账 `from` 要核的落点） */
-export const CUT_PLAN_PAGE_FILE = 'src/pages/worker/cut-plan/index.tsx'
-
-/** 精裁清单页未登录时的引导 */
-export const CUT_PLAN_WORKER_LOGIN_REQUIRED =
-  '请先用工号 + PIN 登录工人身份，再看这一套的裁片（商家账号不能走这条路径）。'
-
-/**
  * **质检记录**页路由（issue #7813 P2b）：`/w/` 报工屏里的「质检记录（做工）」块搬进小程序后
  * 成了一条**独立读面**（与 `/w/` 同一个读面 `GET /api/worker/quality/latest`）。
  *

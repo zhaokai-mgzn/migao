@@ -1,13 +1,14 @@
 // case_ids: MC-226
 /**
- * 工人端**质检**只读服务（issue #7813 P2b）—— 端点与字段面照后端逐字同名，**零后端改动**。
+ * 工人端**质检**只读服务（issue #7813 P2b；issue #10633 追加最近记录读面）。
  *
  * ## 端点真值（不按语义推测）
  *
- * `GET /api/worker/quality/latest?order_item_id=…[&set_no=…]`
- * —— `backend/admin-api/src/main/java/com/migao/admin/controller/WorkerQualityController.java`
- * 的 `@GetMapping("/latest")`（与 H5 `/w/` 报工页的「质检记录（做工）」块**同一个端点**）。
+ * - `GET /api/worker/quality/records` —— 进入「质检记录」页即看的最近流水（最新在前，最多 20 条）；
+ * - `GET /api/worker/quality/latest?order_item_id=…[&set_no=…]` —— 按件查看（与 H5 `/w/`
+ *   报工页的「质检记录（做工）」块**同一个端点**）。
  *
+ * 两者都定义在 `backend/admin-api/src/main/java/com/migao/admin/controller/WorkerQualityController.java`。
  * 件 = 套号 × 部位（issue #7945 / #7973）：带上 `set_no` 时 `latest` 与 `records[0]` **同源**，
  * 多套同部位不串件。
  *
@@ -26,6 +27,9 @@ import type { QualityRecord } from '../utils/workerReadFaces'
 
 /** 端点（与后端 `@RequestMapping("/api/worker/quality")` + `@GetMapping("/latest")` 逐字同名）。 */
 export const QUALITY_LATEST_ENDPOINT = '/api/worker/quality/latest'
+
+/** 最近质检记录端点（`@GetMapping("/records")` 逐字同名）。 */
+export const QUALITY_RECORDS_ENDPOINT = '/api/worker/quality/records'
 
 /** 读面返回（`latest` = null ⇒ 这一件**没有**判定记录，不是「合格」）。 */
 export interface QualityLatestData {
@@ -49,6 +53,31 @@ function toResponse(res: any, fallback: string): QualityResponse {
     success: !!res?.success && res?.data !== undefined,
     data: res?.data,
     message: res?.message || res?.error?.message || fallback,
+  }
+}
+
+function toFailure(error: any, fallback: string): QualityResponse {
+  return {
+    success: false,
+    message: error?.data?.error?.message || error?.data?.message || error?.message || fallback,
+    offline: !error?.statusCode,
+    statusCode: error?.statusCode,
+    code: error?.data?.error?.code,
+  }
+}
+
+/**
+ * 读**最近质检记录**（进入页即看的那一屏；**只读**）。
+ */
+export async function fetchQualityRecent(): Promise<QualityResponse> {
+  try {
+    const res = await get<any>(QUALITY_RECORDS_ENDPOINT, {
+      baseURL: API_BASE_URL,
+      headers: workerSessionHeaders(),
+    })
+    return toResponse(res, '读取质检记录失败，请重试')
+  } catch (error: any) {
+    return toFailure(error, '读取质检记录失败，请重试')
   }
 }
 
@@ -76,15 +105,13 @@ export async function fetchQualityLatest(
     )
     return toResponse(res, '读取质检记录失败，请重试')
   } catch (error: any) {
-    return {
-      success: false,
-      message:
-        error?.data?.error?.message || error?.data?.message || error?.message || '读取质检记录失败，请重试',
-      offline: !error?.statusCode,
-      statusCode: error?.statusCode,
-      code: error?.data?.error?.code,
-    }
+    return toFailure(error, '读取质检记录失败，请重试')
   }
 }
 
-export default { QUALITY_LATEST_ENDPOINT, fetchQualityLatest }
+export default {
+  QUALITY_LATEST_ENDPOINT,
+  QUALITY_RECORDS_ENDPOINT,
+  fetchQualityLatest,
+  fetchQualityRecent,
+}

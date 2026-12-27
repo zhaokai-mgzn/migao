@@ -1,18 +1,19 @@
 // case_ids: MC-226
 /**
- * 工人端**质检**页（issue #7813 P2b）—— 工人菜单页的一条行卡：`pages/worker/quality/index`。
+ * 工人端**质检记录**页（issue #7813 P2b；issue #10633 改为进入即看最近记录）。
  *
  * ## 这一页回答什么
  *
- * 「这一件（套号 × 部位）现在是什么状态、之前记过什么」—— 数据源 =
- * `GET /api/worker/quality/latest?order_item_id=…&set_no=…`（与 H5 `/w/` 报工页的
- * 「质检记录（做工）」块**同一个端点、同一份服务端口径**）。
+ * 进入先看**最近质检记录**（`GET /api/worker/quality/records`：租户内最新在前、最多 20 条）——
+ * 菜单名是「质检记录」，落到内容不能是一张「先扫一扫」的空门。
+ * 需要按某一件（套号 × 部位）看状态时，再点次要入口「按件查看」：扫码 / 输码定位到这一件后，
+ * 走 `GET /api/worker/quality/latest?order_item_id=…&set_no=…`（与 `/w/` 报工屏的质检块同一口径）。
  *
  * ## 搬迁口径（`/w/` 的质检区块 → 小程序的一条入口）
  *
  * | `/w/` 的形态 | 本页 |
  * |---|---|
- * | 报工屏里的一个区块（只在 `inspect` ∈ 页面集 + 已扫到一件时出现） | 工人菜单页的**一条入口**（`inspect` 键门控） |
+ * | 报工屏里的一个区块（只在 `inspect` ∈ 页面集 + 已扫到一件时出现） | 工人菜单页的**一条入口**（`inspect` 键门控）；进入先看最近记录，按件查看是**次要入口** |
  * | 状态词（读取中 / 未读到 / 正常 / 待复检 / 已判报废）+ 记录列表 | **逐条搬**（同一份词表、同一句空态） |
  * | 【记返工 / 复检通过 / 复检仍有问题】三个写动作 | **不搬**：本页只读（P2b =「一条入口 + 读面复用」）；录判定仍在 `/w/`，是否搬进小程序 = P2c 之后另裁 |
  * | 「未开通质检页」 | 403 ⇒ 可行动提示（找管理员开「质检」），**不**说成「没有记录」 |
@@ -35,7 +36,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { Button, Text, View } from '@tarojs/components'
 import { scanResolve, type ScanSelection } from '../../../services/productionService'
-import { fetchQualityLatest } from '../../../services/workerQualityService'
+import { fetchQualityLatest, fetchQualityRecent } from '../../../services/workerQualityService'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
 import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
@@ -52,6 +53,7 @@ import { scanCode } from '../../../utils/nativeScan'
 import {
   QUALITY_EMPTY_HINT,
   QUALITY_NOT_ENABLED_HINT,
+  QUALITY_RECENT_EMPTY_HINT,
   READ_ONLY_NOTICE,
   applyReadScan,
   operationNotReadyHint,
@@ -65,6 +67,7 @@ import {
   reportHandoffUrl,
   textOr,
   type QualityRead,
+  type QualityRecord,
   type ReadFaceState,
   type ReadFaceWorker,
 } from '../../../utils/workerReadFaces'
@@ -85,6 +88,16 @@ export const QUALITY_READ_FAILED_HINT = '读取质检记录失败，请重试'
 /** 页面级提示（未开通 / 读失败：两者互斥，都**不**冒充「没有记录」）。 */
 export type QualityNotice = { kind: 'notEnabled' | 'failed'; text: string } | null
 
+/** 最近质检记录读面的状态（进入页直接请求的那一份）。 */
+type QualityRecentState = {
+  loading: boolean
+  records: QualityRecord[]
+  error: string | null
+  notEnabled: boolean
+}
+
+const RECENT_INITIAL: QualityRecentState = { loading: true, records: [], error: null, notEnabled: false }
+
 export default function WorkerQualityPage() {
   const fontScale = useFontScale()
   useWorkerReadyOnShow()
@@ -95,6 +108,39 @@ export default function WorkerQualityPage() {
   const [notice, setNotice] = useState<QualityNotice>(null)
   const [quality, setQuality] = useState<QualityRead | null>(null)
   const [token, setToken] = useState('')
+  const [recent, setRecent] = useState<QualityRecentState>(() => ({ ...RECENT_INITIAL }))
+  const [scanOpen, setScanOpen] = useState(false)
+
+  /** 进入页就读最近质检记录（403 ⇒ 可行动提示；失败 ⇒ 「未读到」，绝不冒充空态）。 */
+  const loadRecent = useCallback(async () => {
+    setRecent({ loading: true, records: [], error: null, notEnabled: false })
+    const res = await fetchQualityRecent()
+    if (res.statusCode === 401) {
+      clearWorkerSession()
+      setState({ ...readFaceInitial(null), mode: 'unauthorized' })
+      setRecent({ loading: false, records: [], error: null, notEnabled: false })
+      return
+    }
+    if (res.statusCode === 403) {
+      setRecent({ loading: false, records: [], error: QUALITY_NOT_ENABLED_HINT, notEnabled: true })
+      return
+    }
+    if (!res.success || !res.data) {
+      setRecent({
+        loading: false,
+        records: [],
+        error: res.message || QUALITY_READ_FAILED_HINT,
+        notEnabled: false,
+      })
+      return
+    }
+    setRecent({
+      loading: false,
+      records: Array.isArray(res.data.records) ? res.data.records : [],
+      error: null,
+      notEnabled: false,
+    })
+  }, [])
 
   useEffect(() => {
     if (!workerReady) {
@@ -105,13 +151,14 @@ export default function WorkerQualityPage() {
       const res = await fetchCurrentWorker()
       if (res.success && res.data) {
         setState(readFaceInitial(res.data as ReadFaceWorker))
+        void loadRecent()
         return
       }
       // 身份读不到（401 / 闲置超时）⇒ 清本机并回未登录（绝不按上一个人看待这一屏）
       clearWorkerSession()
       setState({ ...readFaceInitial(null), mode: 'unauthorized' })
     })()
-  }, [workerReady])
+  }, [workerReady, loadRecent])
 
   /** 读到一件之后取它的质检状态（顺序：先解析定位，再读记录 —— 两件事不合并）。 */
   const loadQuality = useCallback(async (orderItemId: string, setNo?: string | null) => {
@@ -189,10 +236,26 @@ export default function WorkerQualityPage() {
     }
   }, [resolve])
 
+  /** 退出按件查看（回到最近记录）；`openScan` = 是否同时展开扫码入口。 */
+  const resetPiece = useCallback(
+    (openScan: boolean) => {
+      setState(readFaceInitial(state.worker))
+      setManual('')
+      setToken('')
+      setNotice(null)
+      setQuality(null)
+      setScanOpen(openScan)
+    },
+    [state.worker],
+  )
+
   const unauthorized = state.mode === 'unauthorized'
+  const recentRows = qualityRecordRows(recent.records)
   const records = qualityRecordRows(quality?.records)
   const stateText = qualityStateText(quality)
   const operationHint = operationNotReadyHint(state.view)
+  // 按件查看展开中（旧码选择 / 已定位到一件）⇒ 收起最近记录列表，聚焦这一件。
+  const showingPiece = state.mode === 'select' || (state.mode === 'ready' && !!state.view)
   // 状态词的颜色档（issue #10139 视觉重做）：颜色 + 字两重表达，车间弱光也分得清。
   const stateTone =
     stateText === '正常' ? 'ok'
@@ -229,7 +292,79 @@ export default function WorkerQualityPage() {
         </View>
       ) : null}
 
-      {!unauthorized && !state.view ? (
+      {!unauthorized && !showingPiece ? (
+        <View className='worker-quality__card worker-quality__recent' data-testid='worker-quality-recent'>
+          <View className='worker-quality__section'>
+            <Text className='worker-quality__section-title'>最近质检记录</Text>
+            <Text className='worker-quality__section-sub'>最近在前，最多 20 条</Text>
+          </View>
+
+          {recent.notEnabled ? (
+            <View className='worker-quality__gate' data-testid='worker-quality-notEnabled'>
+              <Text className='worker-quality__notice'>{QUALITY_NOT_ENABLED_HINT}</Text>
+            </View>
+          ) : recent.loading ? (
+            <View className='worker-quality__placeholder'>
+              <Text className='worker-quality__hint' data-testid='worker-quality-recent-loading'>
+                质检记录读取中…
+              </Text>
+            </View>
+          ) : recent.error ? (
+            <View className='worker-quality__gate' data-testid='worker-quality-recent-failed'>
+              <Text className='worker-quality__notice'>{recent.error}</Text>
+              <Button
+                className='worker-quality__action'
+                data-testid='worker-quality-recent-retry'
+                onClick={() => {
+                  void loadRecent()
+                }}
+              >
+                重新加载
+              </Button>
+            </View>
+          ) : recentRows.length > 0 ? (
+            <View className='worker-quality__records' data-testid='worker-quality-recent-records'>
+              {recentRows.map((record, index) => (
+                <View
+                  className='worker-quality__record'
+                  key={record.key}
+                  data-testid={`worker-quality-recent-row-${index}`}
+                >
+                  <View className='worker-quality__record-top'>
+                    <Text className='worker-quality__label'>{record.piece === '' ? '—' : record.piece}</Text>
+                    {record.time !== '' ? <Text className='worker-quality__time'>{record.time}</Text> : null}
+                  </View>
+                  <Text className='worker-quality__line'>{record.label}</Text>
+                  {record.reason ? <Text className='worker-quality__meta'>{record.reason}</Text> : null}
+                  {record.inspector ? (
+                    <Text className='worker-quality__meta'>检验人 {record.inspector}</Text>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View className='worker-quality__placeholder'>
+              <Text className='worker-quality__hint' data-testid='worker-quality-recent-empty'>
+                {QUALITY_RECENT_EMPTY_HINT}
+              </Text>
+            </View>
+          )}
+
+          {!recent.notEnabled ? (
+            <View className='worker-quality__footer'>
+              <Button
+                className='worker-quality__action worker-quality__action--ghost'
+                data-testid='worker-quality-piece-toggle'
+                onClick={() => setScanOpen((open) => !open)}
+              >
+                {scanOpen ? '收起按件查看' : '按件查看'}
+              </Button>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {!unauthorized && !showingPiece && scanOpen && !recent.notEnabled ? (
         <WorkerReadScanEntry
           prefix='worker-quality'
           manual={manual}
@@ -356,15 +491,16 @@ export default function WorkerQualityPage() {
             <Button
               className='worker-quality__action worker-quality__action--ghost'
               data-testid='worker-quality-rescan'
-              onClick={() => {
-                setState(readFaceInitial(state.worker))
-                setManual('')
-                setToken('')
-                setNotice(null)
-                setQuality(null)
-              }}
+              onClick={() => resetPiece(true)}
             >
               再查一个
+            </Button>
+            <Button
+              className='worker-quality__action worker-quality__action--ghost'
+              data-testid='worker-quality-back-to-recent'
+              onClick={() => resetPiece(false)}
+            >
+              返回最近记录
             </Button>
           </View>
         </View>

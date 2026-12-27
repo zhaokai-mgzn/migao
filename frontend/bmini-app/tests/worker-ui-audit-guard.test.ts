@@ -248,7 +248,7 @@ describe('bmini UI 审计守卫（issue #10115 / #10605）', () => {
     const pageFiles = walk(path.join(SRC, 'pages'), '.tsx')
       .filter((file) => path.basename(file) === 'index.tsx')
       .sort()
-    expect(pageFiles.length).toBeGreaterThanOrEqual(28)
+    expect(pageFiles.length).toBeGreaterThanOrEqual(27)
     const problems: string[] = []
     for (const file of pageFiles) {
       const dir = path.dirname(file)
