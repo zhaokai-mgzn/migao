@@ -45,6 +45,11 @@ on:
         description: '版本说明（展示在下载页；留空则以 tag 作为说明）'
         required: false
         type: string
+      windows_only:
+        description: '只发布 Windows（保留 Android 清单 / APK 不动）；Windows 单独版本用'
+        required: false
+        default: false
+        type: boolean
       target:
         description: '发布目标：test（app.migaozn.com）或 prod（app.cytda.com）'
         required: false
@@ -133,6 +138,7 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_ANDROID_VERSION_CODE: ${{ inputs.android_version_code }}
           INPUT_NOTES: ${{ inputs.notes }}
+          INPUT_WINDOWS_ONLY: ${{ inputs.windows_only }}
         run: |
           set -euo pipefail
           # Windows 版本：显式给 > 从 tag 推导（`terminal-v1.0.1` / `v1.0.1` ⇒ `1.0.1`）
@@ -144,19 +150,25 @@ jobs:
             echo "::error::无法从 tag '$INPUT_TAG' 推导版本号 —— 请用 version 输入显式给出（例如 1.0.1.0）"
             exit 1
           fi
-          # Android versionCode 是**更新比较的唯一依据**（必须单调递增）⇒ 不许猜：
-          # 优先用人的输入；否则从 Release 里带的 latest-android.json 读；都没有就判红。
-          VERSION_CODE="$INPUT_ANDROID_VERSION_CODE"
-          if [ -z "$VERSION_CODE" ] && [ -f "$RUNNER_TEMP/terminal-release/latest-android.json" ]; then
-            VERSION_CODE=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1], encoding='utf-8'))['versionCode'])" "$RUNNER_TEMP/terminal-release/latest-android.json")
+          if [ "$INPUT_WINDOWS_ONLY" = "true" ]; then
+            # Windows-only：只更新 Windows 清单与 exe；Android 清单 / APK 保持线上不动。
+            args=(--release-dir "$RUNNER_TEMP/terminal-release" --out "$RUNNER_TEMP/terminal-dist"
+                  --tag "$INPUT_TAG" --version "$VERSION" --windows-only)
+          else
+            # Android versionCode 是**更新比较的唯一依据**（必须单调递增）⇒ 不许猜：
+            # 优先用人的输入；否则从 Release 里带的 latest-android.json 读；都没有就判红。
+            VERSION_CODE="$INPUT_ANDROID_VERSION_CODE"
+            if [ -z "$VERSION_CODE" ] && [ -f "$RUNNER_TEMP/terminal-release/latest-android.json" ]; then
+              VERSION_CODE=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1], encoding='utf-8'))['versionCode'])" "$RUNNER_TEMP/terminal-release/latest-android.json")
+            fi
+            if [ -z "$VERSION_CODE" ]; then
+              echo "::error::缺少 android_version_code —— Android 更新只按 versionCode 单调比较，"
+              echo "::error::猜一个会让已装机器永远收不到更新（或收到降级）。请显式给出本次发布的 versionCode。"
+              exit 1
+            fi
+            args=(--release-dir "$RUNNER_TEMP/terminal-release" --out "$RUNNER_TEMP/terminal-dist"
+                  --tag "$INPUT_TAG" --version "$VERSION" --android-version-code "$VERSION_CODE")
           fi
-          if [ -z "$VERSION_CODE" ]; then
-            echo "::error::缺少 android_version_code —— Android 更新只按 versionCode 单调比较，"
-            echo "::error::猜一个会让已装机器永远收不到更新（或收到降级）。请显式给出本次发布的 versionCode。"
-            exit 1
-          fi
-          args=(--release-dir "$RUNNER_TEMP/terminal-release" --out "$RUNNER_TEMP/terminal-dist"
-                --tag "$INPUT_TAG" --version "$VERSION" --android-version-code "$VERSION_CODE")
           if [ -n "$INPUT_NOTES" ]; then args+=(--notes "$INPUT_NOTES"); fi
           bash deploy/scripts/terminal-publish-ci.sh prepare "${args[@]}"
 
@@ -215,10 +227,12 @@ jobs:
           TERMINAL_PUBLISHED_COMMIT: ${{ github.sha }}
           INPUT_TAG: ${{ inputs.release_tag }}
         run: |
+          EXTRA_ARGS=()
+          if [ "${{ inputs.windows_only }}" = "true" ]; then EXTRA_ARGS+=(--windows-only); fi
           bash deploy/scripts/terminal-publish-ci.sh publish \
             "${{ env.SWAS_INSTANCE_ID }}" "${{ env.SWAS_REGION }}" "sha-${GITHUB_SHA::7}" \
             --dist-dir "$RUNNER_TEMP/terminal-dist" \
-            --release-tag "$INPUT_TAG"
+            --release-tag "$INPUT_TAG" "${EXTRA_ARGS[@]}"
 
       # 发布后身份断言（**不是**「200 就算过」—— 修复前 `/terminal/` 就是 200 的 C 端页面）
       - name: Assert served manifests, sha256, MIME and 404 (/terminal/)
@@ -248,7 +262,9 @@ jobs:
           }
 
           check_manifest "$WIN_MANIFEST" "$RUNNER_TEMP/terminal-dist/latest.json" "windows"
-          check_manifest "$ANDROID_MANIFEST" "$RUNNER_TEMP/terminal-dist/latest-android.json" "android"
+          if [ "${{ inputs.windows_only }}" != "true" ]; then
+            check_manifest "$ANDROID_MANIFEST" "$RUNNER_TEMP/terminal-dist/latest-android.json" "android"
+          fi
 
           # 安装包必须是二进制（application/octet-stream），否则下载器/浏览器会当文本处理
           exe_url=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1], encoding='utf-8'))['download_url'])" "$RUNNER_TEMP/terminal-dist/latest.json")

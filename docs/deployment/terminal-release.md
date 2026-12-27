@@ -33,6 +33,14 @@ nginx 口径（`deploy/swas/nginx.conf`）：`/terminal/` 有**自己的 locatio
 ⇒ 缺失文件是 404，**不回落**根 `index.html`（回落 = HTTP 200 的一页 C 端米宝 HTML，监控不红）；
 清单 `application/json`、安装包 `application/octet-stream`；**不限流**（批量更新会误伤）。
 
+### 1.1 Windows 单独发布（2026-12-28，不与 Android 联动）
+
+- 终端仓用 `win-v<major>.<minor>.<patch>` 发布 Windows-only Release（`windows-release.yml`，资产仅 exe / latest.json / SHA256SUMS.txt）。
+- 主仓 `terminal-publish.yml` 必须设置 **`windows_only=true`**：只更新 `terminal/latest.json` 与 exe，**保留现有 Android 清单、APK 与 android/ 子树逐字节不动**；
+  这样 Windows 更新不会让标签机（Android）弹出升级提示。
+- `windows_only=true` 不要求 `android_version_code`，测试与生产目标都走同一套脚本；生产仍受部署机机器闸门约束。
+- Android 正式发布仍走 `v*` 的 `release.yml`（或兼容版 `terminal-compat-publish.yml`），不要用 win-v tag 更新 Android。
+
 ## 2. 发布源：终端仓的 GitHub Release
 
 发布腿**不构建**产物，只搬运终端仓某个 Release 里的资产：
