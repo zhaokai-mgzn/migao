@@ -60,6 +60,8 @@
       gap: 16px;
       background: #f7f5f0;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      /* issue #10662：占位只做视觉（Taro 首屏已渲染时仍可能盖在上面 1s），不能吞掉首屏交互。 */
+      pointer-events: none;
     }
     #app-boot[hidden] { display: none; }
     /* Taro H5 会把 #app 换成 #container（当前是 .taro-tabbar__container）；两种根都按内容出现隐藏。

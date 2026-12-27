@@ -20,4 +20,8 @@ describe('H5 冷启动占位（issue #10638 F6）', () => {
     expect(html).toContain('app-boot-hide')
     expect(html).toContain('1s forwards')
   })
+
+  it('启动占位只做视觉，不拦截 Taro 首屏交互（issue #10662）', () => {
+    expect(html).toMatch(/#app-boot\s*\{[\s\S]*?pointer-events\s*:\s*none\s*;/)
+  })
 })
