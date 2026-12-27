@@ -52,7 +52,7 @@ import './index.scss'
 
 const useDidShowSafe = typeof useDidShow === 'function' ? useDidShow : (_cb: () => void) => {}
 const MISSING = '—'
-const NO_CODE_HINT = '没读到整单码：请用微信重新扫加工单上的二维码'
+const NO_CODE_HINT = '没读到整单码：请重新扫加工单上的二维码'
 const READ_FAILED_HINT = '读取裁剪清单失败，请重试'
 const SUBMIT_FAILED_HINT = '批量报工失败，请重试'
 const NO_SELECTION_HINT = '请至少勾选一套要报工的裁剪'

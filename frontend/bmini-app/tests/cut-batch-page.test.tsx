@@ -209,6 +209,17 @@ describe('整单批量裁剪页（issue #10453）', () => {
     expect((screen.getByTestId('cut-batch-submit') as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('F12 没读到整单码不假设微信（issue #10631）', async () => {
+    ;(Taro.getCurrentInstance as jest.Mock).mockReturnValueOnce({
+      router: { path: '/pages/worker/cut-batch/index', params: {} },
+    })
+    setWorkerSessionId('sess-1')
+    render(<WorkerCutBatchPage />)
+    const error = await screen.findByTestId('cut-batch-error')
+    expect(error.textContent).toContain('请重新扫加工单上的二维码')
+    expect(error.textContent).not.toContain('微信')
+  })
+
   it('失效 / 不匹配的整单码（404）⇒ 中文可行动文案 + 重试，不是 raw Request failed with status 404', async () => {
     const { CUT_BATCH_NOT_FOUND_HINT } = jest.requireActual('../src/services/cutBatchService')
     setWorkerSessionId('sess-1')
