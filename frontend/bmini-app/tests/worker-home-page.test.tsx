@@ -197,7 +197,8 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
   })
 
   it('拍照发货首页说明与实际页内要求一致（issue #10627）', async () => {
-    await renderLoggedIn()
+    // issue #10638：M17 起菜单要等页面集落地；原来用 renderLoggedIn 会在这个 race 上偶发读不到文案。
+    await renderWithMenu(ALL_PAGES)
     // 页内要求「成品出库单 + 物流面单」；首页不再说「运单 / 商品标签」这种不同的材料
     expect(screen.getByText('拍成品出库单 / 物流面单 ⇒ 生成发货单')).toBeTruthy()
     expect(screen.queryByText('拍运单 / 商品标签 ⇒ 生成发货单')).toBeNull()
@@ -367,9 +368,10 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
     )
     await renderLoggedIn()
 
-    // ① 页面集还没回来（loading）⇒ 受键控制的入口一个都不先渲染（M17）
+    // ① 页面集还没回来（loading）⇒ 不渲染入口（M17），但要给出加载态（F6）
     expect(screen.queryByText('待出库单')).toBeNull()
     expect(screen.queryByText('返工记录')).toBeNull()
+    expect(screen.getByTestId('worker-home-loading')).toBeTruthy()
 
     // ② 读回 `['report','rework']` ⇒ 只渲染 rework 那一条（`to_ship` / `shipment` 不出现）
     await act(async () => {
@@ -378,6 +380,77 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
     expect(screen.getByText('返工记录')).toBeTruthy()
     expect(screen.queryByText('待出库单')).toBeNull()
     expect(screen.queryByText('拍照发货')).toBeNull()
+    expect(screen.queryByTestId('worker-home-loading')).toBeNull()
+  })
+
+  it('F6 读取工人身份期间显示加载态，不先显示「未登录」', async () => {
+    setWorkerSessionId(WORKER.session_id)
+    let releaseWorker: ((value: any) => void) | null = null
+    mockFetch.mockReturnValue(
+      new Promise((resolve) => {
+        releaseWorker = resolve
+      }),
+    )
+    render(<WorkerHomePage />)
+    expect(screen.getByTestId('worker-home-loading')).toBeTruthy()
+    expect(screen.queryByText('未登录工人身份')).toBeNull()
+
+    await act(async () => {
+      releaseWorker!({ success: true, data: WORKER })
+    })
+    expect(await screen.findByText('张三')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByTestId('worker-home-loading')).toBeNull())
+  })
+
+  it('F6 页面集与工人身份并行请求（不让菜单等工人请求回来）', async () => {
+    setWorkerSessionId(WORKER.session_id)
+    let releaseWorker: ((value: any) => void) | null = null
+    mockFetch.mockReturnValue(
+      new Promise((resolve) => {
+        releaseWorker = resolve
+      }),
+    )
+    mockPages.mockResolvedValue({ pages: ALL_PAGES, unread: false, unauthorized: false })
+    render(<WorkerHomePage />)
+    await waitFor(() => expect(mockPages).toHaveBeenCalledTimes(1))
+
+    await act(async () => {
+      releaseWorker!({ success: true, data: WORKER })
+    })
+    expect(await screen.findByText('张三')).toBeTruthy()
+  })
+
+  it('F6 首次计数读取期间显示加载占位，读到后替换为数字', async () => {
+    let releaseShip: ((value: any) => void) | null = null
+    let releaseRework: ((value: any) => void) | null = null
+    mockShipmentOrders.mockReturnValue(
+      new Promise((resolve) => {
+        releaseShip = resolve
+      }),
+    )
+    mockReworkOrders.mockReturnValue(
+      new Promise((resolve) => {
+        releaseRework = resolve
+      }),
+    )
+    await renderWithMenu(['report', 'to_ship', 'rework'])
+
+    expect(screen.getByTestId('worker-home-badge-to-ship-loading')).toBeTruthy()
+    expect(screen.getByTestId('worker-home-badge-rework-loading')).toBeTruthy()
+
+    await act(async () => {
+      releaseShip!({ success: true, data: { items: [{}, {}] }, message: '' })
+    })
+    expect(await screen.findByTestId('worker-home-badge-to-ship')).toBeTruthy()
+    expect(screen.getByTestId('worker-home-badge-to-ship').textContent).toBe('2')
+    expect(screen.getByTestId('worker-home-badge-rework-loading')).toBeTruthy()
+
+    await act(async () => {
+      releaseRework!({ success: true, data: { orders: [{}, {}, {}] }, message: '' })
+    })
+    expect((await screen.findByTestId('worker-home-badge-rework')).textContent).toBe('3')
+    expect(screen.queryByTestId('worker-home-badge-to-ship-loading')).toBeNull()
+    expect(screen.queryByTestId('worker-home-badge-rework-loading')).toBeNull()
   })
 
   // ── issue #7921：两条只读名单入口上的「待处理数」（红色数字） ──

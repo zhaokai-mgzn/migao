@@ -1,0 +1,18 @@
+// case_ids: BM-034, MC-158
+/**
+ * H5 冷启动占位（issue #10638 F6）：Taro 尚未挂载到 `#app` 时，WebView 区不能是一整块空白。
+ * 真正的视觉验收在 SUNMI testenv；这里只锁占位存在 + 挂载后隐藏的机制，防被顺手删掉。
+ */
+import { readFileSync } from 'fs'
+import { join } from 'path'
+
+const html = readFileSync(join(__dirname, '..', 'src', 'index.html'), 'utf8')
+
+describe('H5 冷启动占位（issue #10638 F6）', () => {
+  it('模板带启动占位和隐藏机制', () => {
+    expect(html).toContain('id="app-boot"')
+    expect(html).toContain('正在加载…')
+    expect(html).toContain('app.childElementCount')
+    expect(html).toContain('MutationObserver')
+  })
+})

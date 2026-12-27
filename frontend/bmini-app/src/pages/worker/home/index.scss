@@ -190,6 +190,13 @@
     color: $bg-primary;
     background: $error-color;
     border-radius: $radius-full;
+
+    // F6：首次计数还没读回来时占位，不显示红色数字、也不冒充 0
+    &--loading {
+      color: $text-secondary;
+      background: $border-color;
+      font-weight: 600;
+    }
   }
 
   &__entry-sub {
@@ -205,6 +212,23 @@
     margin-left: 16px;
     @include font-size-scaled(36);
     color: $text-tertiary;
+  }
+
+  // ── 加载态（F6）：页面集 / 身份未回来时的占位，不回到白屏 ──
+  &__loading {
+    padding: 40px 32px;
+    margin: 0 24px;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
+    box-shadow: $shadow-card;
+    text-align: center;
+  }
+
+  &__loading-text {
+    display: block;
+    @include font-size-scaled(28);
+    color: $text-secondary;
   }
 
   // ── 未登录引导（白块同样是卡 ⇒ 同一颗可见边界，issue #6760）──

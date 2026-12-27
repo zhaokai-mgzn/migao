@@ -44,9 +44,58 @@
       window.addEventListener('orientationchange', applyRootFontSize)
     })()
   </script>
+  <style>
+    /* issue #10638 F6：Taro 挂载前不要给工人看一整块白屏。 */
+    #app-boot {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: #f7f5f0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    #app-boot[hidden] { display: none; }
+    .app-boot__spinner {
+      width: 28px;
+      height: 28px;
+      box-sizing: border-box;
+      border: 3px solid rgba(58, 78, 117, 0.18);
+      border-top-color: #3a4e75;
+      border-radius: 50%;
+      animation: app-boot-spin 0.8s linear infinite;
+    }
+    .app-boot__text {
+      font-size: 14px;
+      color: #6b6b6b;
+    }
+    @keyframes app-boot-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .app-boot__spinner { animation: none; } }
+  </style>
 </head>
 <body>
   <div id="app"></div>
+  <div id="app-boot" class="app-boot" role="status" aria-live="polite">
+    <span class="app-boot__spinner" aria-hidden="true"></span>
+    <span class="app-boot__text">正在加载…</span>
+  </div>
+  <script>
+    /* Taro 把根节点挂进 #app 后撤掉启动占位（issue #10638 F6）。 */
+    (function () {
+      var app = document.getElementById('app')
+      var boot = document.getElementById('app-boot')
+      if (!app || !boot) return
+      function hide() { if (app.childElementCount > 0) boot.hidden = true }
+      if (window.MutationObserver) new MutationObserver(hide).observe(app, { childList: true })
+      hide()
+    })()
+  </script>
   <script>
     /* ── H5 版本检查（F-01，2026-12-21 验收发现）──────────────────────────────
        终端 App 的 WebView 常驻时，发布新 H5 后页面不会自动刷新（旧 chunk 仍在内存 ⇒
