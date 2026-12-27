@@ -846,3 +846,22 @@ test('W19 页头把「（工号 X）」做成不可拆分的一组；.wh5-worker
   assert.match(worker['overflow-wrap'] ?? '', /anywhere/, '超长姓名可安全换行')
   assert.match(declsOf('.wh5-worker-no')['white-space'] ?? '', /nowrap/, '工号组不拆行')
 })
+
+// ══════════════════════════════════════════════════════════════════════════════
+// W20：矮视口登录卡（issue #10617）—— Windows 1024×768 的 WebView 约 649px 高，
+// 旧 PAD 规格把登录卡撑到 700px，登录按钮底部被截。源码/类级守卫；几何读数见 PR。
+// ══════════════════════════════════════════════════════════════════════════════
+
+test('W20 登录卡标记 + 矮视口回归规则（1024×649 / 缩放后更矮）', () => {
+  const html = renderPage(baseState(), null)
+  assert.match(html, /class="wh5-card wh5-login-card"/, '登录卡必须带 wh5-login-card 类，矮视口规则才能只收紧登录卡')
+  assert.match(CSS, /@media \(min-width: 768px\) and \(max-height: 730px\)/, '缺短高 PAD 断点的登录卡规则')
+  assert.match(CSS, /\.wh5-login-card \.wh5-primary \{ height: 64px;/, '短高 PAD 断点没有收紧登录按钮')
+  assert.match(CSS, /@media \(max-height: 560px\)/, '缺 125%/150% 缩放后更矮视口的登录卡规则')
+  assert.match(CSS, /@media \(max-height: 430px\)/, '缺 150% 缩放 + 登录失败文案时的极矮规则')
+  // 登录字段（企业编码 / 工号 / PIN）与登录动作必须仍在（不靠隐藏控件解决遮挡）
+  for (const id of ['wh5-enterprise-code', 'wh5-worker-no', 'wh5-pin', 'wh5-login']) {
+    assert.match(html, new RegExp(`id="${id}"`), `登录页缺该控件：${id}`)
+  }
+})
+

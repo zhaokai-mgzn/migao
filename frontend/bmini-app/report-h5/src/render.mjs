@@ -1053,7 +1053,7 @@ function employeeEntry(state) {
 }
 
 function loginView(state) {
-  return `<section class="wh5-card">
+  return `<section class="wh5-card wh5-login-card">
     <h1 class="wh5-title">生意管家终端</h1>
     <p class="wh5-sub">工号 + PIN 登录（手机 / PAD 均可，无需微信）</p>
     ${employeeEntry(state)}
