@@ -283,7 +283,7 @@ export default function WorkerStockPage() {
           className='worker-stock__input'
           data-testid='worker-stock-keyword'
           value={keyword}
-          placeholder='批次号 / 货号 / 缸号 / 入库单号（模糊查询）'
+          placeholder='批次号 / 货号 / 缸号 / 入库单号'
           confirmType='search'
           onInput={(e: any) => setKeyword(e?.detail?.value ?? '')}
           onConfirm={() => void runSearch(keyword)}
@@ -341,6 +341,14 @@ export default function WorkerStockPage() {
                   data-testid={`worker-stock-row-${index}`}
                   onClick={() => selectRow(row)}
                 >
+                  {active ? (
+                    <Text
+                      className='worker-stock__row-selected'
+                      data-testid={`worker-stock-row-selected-${index}`}
+                    >
+                      ✓ 已选
+                    </Text>
+                  ) : null}
                   <Text className='worker-stock__row-no' data-testid={`worker-stock-batch-no-${index}`}>
                     {row.batch_no}
                   </Text>
@@ -389,7 +397,10 @@ export default function WorkerStockPage() {
                             touched()
                           }}
                         >
-                          <Text className='worker-stock__reason-text'>{reason.label}</Text>
+                          <Text className='worker-stock__reason-text'>
+                            {reasonCode === reason.code ? '✓ ' : ''}
+                            {reason.label}
+                          </Text>
                         </View>
                       ))}
                     </View>

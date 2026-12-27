@@ -48,8 +48,10 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 24px;
     padding: 12px 0;
+    & > * + * {
+      margin-left: 24px;
+    }
   }
 
   &__label {
@@ -134,8 +136,10 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 16px;
     margin-top: 12px;
+    & > * + * {
+      margin-left: 16px;
+    }
   }
 
   &__stuck-op {

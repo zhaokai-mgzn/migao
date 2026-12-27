@@ -63,15 +63,22 @@
 
 .form-card__actions {
   display: flex;
-  gap: 16px;
   margin-top: 8px;
+  & > * + * {
+    margin-left: 16px;
+  }
 }
 
 .form-card__submit {
   flex: 1;
+  /* issue #10605 M7：提交 / 取消可点区 ≥ 88 设计 px（原约 38 CSS px 高） */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
   background: #3a4e75;
   border-radius: 12px;
-  padding: 16px 0;
+  padding: 0 12px;
   text-align: center;
 }
 
@@ -87,9 +94,13 @@
 
 .form-card__cancel {
   flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
   background: #f2ede5;
   border-radius: 12px;
-  padding: 16px 0;
+  padding: 0 12px;
   text-align: center;
 }
 

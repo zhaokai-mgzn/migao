@@ -439,21 +439,21 @@ export default function LoginPage() {
         {/* 协议同意（审核要求 2026-12-18）：默认不勾选，必须由用户主动选择；
             不得再用「登录即表示同意」这种默认同意的表达。协议链接打开独立全文页。 */}
         <View className='login-agreement'>
+          {/* issue #10605 M8：勾选框 + 「我已阅读并同意」合进同一 88 设计 px 高的可点行 */}
           <View
-            className={`login-agreement__check ${agreed ? 'login-agreement__check--checked' : ''}`}
+            className='login-agreement__toggle'
             role='checkbox'
             aria-checked={agreed}
             data-testid='login-agreement-checkbox'
             onClick={() => setAgreed((value) => !value)}
           >
-            <Text className='login-agreement__check-mark'>{agreed ? '✓' : ''}</Text>
+            <View
+              className={`login-agreement__check ${agreed ? 'login-agreement__check--checked' : ''}`}
+            >
+              <Text className='login-agreement__check-mark'>{agreed ? '✓' : ''}</Text>
+            </View>
+            <Text className='login-agreement__text'>我已阅读并同意</Text>
           </View>
-          <Text
-            className='login-agreement__text'
-            onClick={() => setAgreed((value) => !value)}
-          >
-            我已阅读并同意
-          </Text>
           <Text
             className='login-agreement__link'
             onClick={() => Taro.navigateTo({ url: USER_AGREEMENT_ROUTE })}

@@ -22,7 +22,7 @@
  * 与 H5 `/b/report/piecework.html` 同一个端点）⇒ 本页只格式化，不聚合。
  */
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 jest.mock('@tarojs/taro', () => {
   const store: Record<string, any> = {}
@@ -42,6 +42,7 @@ jest.mock('@tarojs/taro', () => {
         Object.keys(store).forEach((key) => delete store[key])
       },
     },
+    useDidShow: jest.fn(),
   }
 })
 
@@ -49,7 +50,7 @@ jest.mock('../src/services/workerPieceworkService', () => ({
   readWorkerPiecework: jest.fn(),
 }))
 
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import WorkerPieceworkPage, {
   EMPTY_HINT,
   LOGIN_REQUIRED,
@@ -322,6 +323,28 @@ describe('工人「我的计件明细」页（issue #10162）', () => {
 
   it('EMPTY_HINT 仍可用（默认本月文案）', () => {
     expect(EMPTY_HINT).toBe('本月还没有计件：报工之后这里会出现每一笔明细')
+  })
+
+  it('M24 首屏只发一次请求（useDidShow 与 mount 并发去重）；返回本页静默重读、不闪 loading', async () => {
+    let onShow: (() => void) | null = null
+    ;(useDidShow as jest.Mock).mockImplementation((cb: () => void) => { onShow = cb })
+    loggedIn()
+    let releaseFirst: (value: any) => void = () => {}
+    mockRead.mockReturnValue(new Promise((resolve) => { releaseFirst = resolve }))
+    render(<WorkerPieceworkPage />)
+    await act(async () => {})
+    await act(async () => { onShow?.() })
+    expect(mockRead).toHaveBeenCalledTimes(1)
+    await act(async () => { releaseFirst({ success: true, data: LEDGER, message: '' }) })
+    await screen.findByTestId('worker-piecework-summary')
+
+    let releaseSecond: (value: any) => void = () => {}
+    mockRead.mockReturnValue(new Promise((resolve) => { releaseSecond = resolve }))
+    await act(async () => { onShow?.() })
+    expect(screen.queryByTestId('worker-piecework-loading')).toBeNull()
+    expect(screen.getByTestId('worker-piecework-summary')).toBeTruthy()
+    await act(async () => { releaseSecond({ success: true, data: LEDGER, message: '' }) })
+    expect(mockRead).toHaveBeenCalledTimes(2)
   })
 
   afterAll(() => {

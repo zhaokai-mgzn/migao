@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, Text, ScrollView, Input, Button, Image } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import {
-  getAgentSessionDetail,
+  getAgentSessionDetailResult,
   getKfAiMessages,
   type KfAiMessageItem,
   assignAgentSession,
   sendAgentReply,
   endAgentSession,
   returnKfSessionToAi,
-  getSessionCustomer,
+  getSessionCustomerResult,
   listSessionCustomerCandidates,
   bindSessionCustomer,
   createSessionCustomer,
@@ -95,7 +95,8 @@ export default function SessionDetailPage() {
   const kfBand = router.params.band || 'ai'
 
   const [detail, setDetail] = useState<AgentSessionDetail | null>(null)
-  const [loading, setLoading] = useState(true)
+  /** 会话详情三态（issue #10605 M11）：失败 / 不存在不得渲染成「匿名客户 / 暂无消息」 */
+  const [detailState, setDetailState] = useState<'loading' | 'ok' | 'not_found' | 'error'>('loading')
   const [replyText, setReplyText] = useState('')
   const [sending, setSending] = useState(false)
   const [operating, setOperating] = useState(false)
@@ -103,6 +104,8 @@ export default function SessionDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   /** 顾客档案（issue #9760）：stage=old 显示「老客户 · 姓名」；new 可关联 / 新建。 */
   const [customerView, setCustomerView] = useState<AgentSessionCustomerView | null>(null)
+  /** 顾客档案状态（M11）：读取失败不得显示「新客户（未建档案）」 */
+  const [customerState, setCustomerState] = useState<'loading' | 'ok' | 'error'>('loading')
   const [customerMode, setCustomerMode] = useState<'none' | 'bind' | 'create'>('none')
   const [customerKeyword, setCustomerKeyword] = useState('')
   const [customerCandidates, setCustomerCandidates] = useState<KfCustomerCandidate[]>([])
@@ -111,14 +114,36 @@ export default function SessionDetailPage() {
   const [customerBusy, setCustomerBusy] = useState(false)
   const scrollRef = useRef<any>(null)
 
+  const loadDetail = useCallback(async (silent = false) => {
+    if (!sessionId) return
+    if (!silent) setDetailState('loading')
+    const result = await getAgentSessionDetailResult(sessionId)
+    if (result.status === 'ok') {
+      setDetail(result.data)
+      setDetailState('ok')
+      return
+    }
+    setDetail(null)
+    setDetailState(result.status === 'not_found' ? 'not_found' : 'error')
+  }, [sessionId])
+
+  const loadCustomer = useCallback(async (silent = false) => {
+    if (!sessionId) return
+    if (!silent) setCustomerState('loading')
+    const result = await getSessionCustomerResult(sessionId)
+    if (result.status === 'ok') {
+      setCustomerView(result.data)
+      setCustomerState('ok')
+      return
+    }
+    setCustomerView(null)
+    setCustomerState('error')
+  }, [sessionId])
+
   const load = useCallback(async () => {
     if (!sessionId) return
-    const d = await getAgentSessionDetail(sessionId)
-    if (d) setDetail(d)
-    const cv = await getSessionCustomer(sessionId)
-    if (cv) setCustomerView(cv)
-    setLoading(false)
-  }, [sessionId])
+    await Promise.all([loadDetail(true), loadCustomer(true)])
+  }, [sessionId, loadDetail, loadCustomer])
 
   useEffect(() => {
     load()
@@ -306,15 +331,21 @@ export default function SessionDetailPage() {
       {/* 会话头 */}
       <View className='detail-header'>
         <View className='detail-header__info'>
-          <Text className='detail-header__name'>
-            {customerView?.stage === 'old' && customerView.name
-              ? customerView.name
-              : detail ? customerDisplayName(detail) : '匿名客户'}
+          <Text className='detail-header__name' data-testid='session-detail-name'>
+            {detailState === 'loading'
+              ? '加载会话中…'
+              : detailState === 'not_found'
+                ? '会话不存在'
+                : detailState === 'error'
+                  ? '会话详情读取失败'
+                  : customerView?.stage === 'old' && customerView.name
+                    ? customerView.name
+                    : detail ? customerDisplayName(detail) : '会话详情'}
           </Text>
           {/* 🔴 模板串必须用**反引号**（issue #6666 判据 2）：写在单引号里 ⇒ 类名是字面量，
               `index.scss` 的 waiting/active/ended 三套配色**一次都不会生效**（且页面上看不出来）。 */}
           <Text className={`detail-header__status detail-header__status--${detail?.status}`}>
-            {statusLabel}
+            {detailState === 'ok' ? statusLabel : ''}
           </Text>
           {detail?.reason && <Text className='detail-header__reason'>{detail.reason}</Text>}
         </View>
@@ -362,17 +393,33 @@ export default function SessionDetailPage() {
         </View>
       )}
 
-      {/* 顾客档案（issue #9760）：新客户 = 无档案；绑定后标题变「老客户 · 姓名」 */}
-      {detail && (
+      {/* 顾客档案（issue #9760）：新客户 = 无档案；绑定后标题变「老客户 · 姓名」；
+          读取失败不得说成「新客户」（issue #10605 M11）。 */}
+      {detail && detailState === 'ok' && (
         <View className='detail-customer' data-testid='customer-bar'>
           <View className='detail-customer__row'>
             <Text className='detail-customer__label'>顾客档案</Text>
             <Text className='detail-customer__value' data-testid='customer-stage'>
-              {customerView?.stage === 'old'
-                ? `老客户 · ${customerView.name || '（未命名）'}`
-                : '新客户（未建档案）'}
+              {customerState === 'loading'
+                ? '读取中…'
+                : customerState === 'error'
+                  ? '读取失败'
+                  : customerView?.stage === 'old'
+                    ? `老客户 · ${customerView.name || '（未命名）'}`
+                    : '新客户（未建档案）'}
             </Text>
-            {customerView?.stage !== 'old' && (
+            {customerState === 'error' ? (
+              <View className='detail-customer__actions'>
+                <Button
+                  size='mini'
+                  className='detail-customer__retry'
+                  data-testid='customer-retry'
+                  onClick={() => void loadCustomer(false)}
+                >
+                  重试
+                </Button>
+              </View>
+            ) : customerState === 'ok' && customerView?.stage !== 'old' ? (
               <View className='detail-customer__actions'>
                 <Button
                   size='mini'
@@ -389,7 +436,7 @@ export default function SessionDetailPage() {
                   新建顾客
                 </Button>
               </View>
-            )}
+            ) : null}
           </View>
 
           {customerMode === 'bind' && (
@@ -446,8 +493,26 @@ export default function SessionDetailPage() {
 
       {/* 消息列表 */}
       <ScrollView scrollY className='detail-messages'>
-        {loading ? (
-          <View className='detail-loading'><Text className='detail-loading__text'>加载会话中...</Text></View>
+        {detailState === 'loading' ? (
+          <View className='detail-loading' data-testid='session-detail-loading'>
+            <Text className='detail-loading__text'>加载会话中...</Text>
+          </View>
+        ) : detailState === 'not_found' ? (
+          <View className='detail-loading' data-testid='session-detail-not-found'>
+            <Text className='detail-loading__text'>没有找到这个会话（可能已结束或被删除）</Text>
+          </View>
+        ) : detailState === 'error' ? (
+          <View className='detail-loading' data-testid='session-detail-error'>
+            <Text className='detail-loading__text'>会话详情加载失败</Text>
+            <Button
+              className='detail-loading__retry'
+              size='mini'
+              data-testid='session-detail-retry'
+              onClick={() => void loadDetail(false)}
+            >
+              重试
+            </Button>
+          </View>
         ) : !detail || detail.messages.length === 0 ? (
           <View className='detail-loading'><Text className='detail-loading__text'>暂无消息</Text></View>
         ) : (

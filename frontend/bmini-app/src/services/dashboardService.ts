@@ -240,9 +240,22 @@ export const OPERATION_STATE_LABELS: Record<string, string> = {
   completed: '已完成',
 }
 
-/** 阈值来源展示（与 web 面同口径：history = 历史中位数，否则系统兜底默认值） */
+/**
+ * 阈值来源展示（issue #10605 M6：用户向，不摆内部「兜底」概念）
+ * history ⇒ 按历史用时判断；default ⇒ 按系统默认 4 小时判断（默认阈值 = 4 小时）。
+ */
 export function thresholdSourceLabel(source?: string): string {
-  return source === 'history' ? '历史中位数' : '系统兜底默认值'
+  return source === 'history' ? '按历史用时判断' : '按系统默认 4 小时判断'
+}
+
+/**
+ * 服务端待办 reason 里可能内嵌「来源：系统兜底默认值 / 历史中位数」——展示层统一换成
+ * 用户向表述（M6），不把内部兜底概念摆给商家（后端文案尚未改，前端只做展示转换）。
+ */
+export function userFacingTodoReason(reason?: string | null): string {
+  return String(reason ?? '')
+    .replace(/来源：系统兜底默认值/g, '按系统默认 4 小时判断')
+    .replace(/来源：历史中位数/g, '按历史用时判断')
 }
 
 export default {

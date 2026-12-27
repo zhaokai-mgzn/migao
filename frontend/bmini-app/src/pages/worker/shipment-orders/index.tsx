@@ -234,30 +234,43 @@ export default function WorkerShipmentOrdersPage() {
   /** 弹确认框期间也要防重复进入（setState 尚未生效时）。 */
   const completeBusyRef = useRef(false)
   const [labelNotice, setLabelNotice] = useState('')
+  /** 请求去重 + 乱序丢弃（issue #10605 M24） */
+  const loadingRef = useRef(false)
+  const seqRef = useRef(0)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!workerReady) {
       setPhase('unauthorized')
       return
     }
-    setPhase('loading')
+    // 静默重读撞上在飞请求 ⇒ 不重复发（首屏 effect + useDidShow 只发一次）
+    if (silent && loadingRef.current) return
+    const seq = ++seqRef.current
+    loadingRef.current = true
+    // 重入保留旧列表、不闪「正在读取待出库单…」；loading 只用于首次无数据 / 显式刷新
+    if (!silent) setPhase('loading')
     setMessage('')
-    const res = await listReadyShipmentOrders()
-    if (res.success && res.data) {
-      setPage(res.data)
-      setPhase('ready')
-      return
+    try {
+      const res = await listReadyShipmentOrders()
+      if (seq !== seqRef.current) return
+      if (res.success && res.data) {
+        setPage(res.data)
+        setPhase('ready')
+        return
+      }
+      // 🔴 401 = 未登录 / 会话失效 ⇒ 只清本机工人身份并引导登录；
+      //    **不**渲染成「读不到」或「没有单」（三种事实各有各的出口）。
+      if (res.statusCode === 401) {
+        clearWorkerSession()
+        setWorker(null)
+        setPhase('unauthorized')
+        return
+      }
+      setMessage(res.message || READ_FAILED_HINT)
+      setPhase('error')
+    } finally {
+      if (seq === seqRef.current) loadingRef.current = false
     }
-    // 🔴 401 = 未登录 / 会话失效 ⇒ 只清本机工人身份并引导登录；
-    //    **不**渲染成「读不到」或「没有单」（三种事实各有各的出口）。
-    if (res.statusCode === 401) {
-      clearWorkerSession()
-      setWorker(null)
-      setPhase('unauthorized')
-      return
-    }
-    setMessage(res.message || READ_FAILED_HINT)
-    setPhase('error')
   }, [workerReady])
 
   useEffect(() => {
@@ -266,7 +279,7 @@ export default function WorkerShipmentOrdersPage() {
 
   // 从其它页面发货 / 报工 / 报返工后返回本页时重读（weapp 页面栈不重挂）。
   useDidShowSafe(useCallback(() => {
-    if (workerReady) void load()
+    if (workerReady) void load(true)
   }, [workerReady, load]))
 
   useEffect(() => {

@@ -190,6 +190,31 @@ describe('ProfilePage', () => {
     )
   })
 
+  it('issue #10605 M21：版本号来自单一源（TARO_APP_VERSION），不是写死 v1.0.0', () => {
+    const prev = process.env.TARO_APP_VERSION
+    process.env.TARO_APP_VERSION = '9.9.9'
+    try {
+      ;(Taro.showModal as jest.Mock).mockClear()
+      render(<ProfilePage />)
+      fireEvent.click(screen.getByText('关于我们'))
+      const content = String((Taro.showModal as jest.Mock).mock.calls[0][0].content)
+      expect(content).toContain('v9.9.9')
+      expect(content).not.toContain('v1.0.0')
+    } finally {
+      if (prev === undefined) delete process.env.TARO_APP_VERSION
+      else process.env.TARO_APP_VERSION = prev
+    }
+  })
+
+  it('issue #10605 M21：构建配置把 package.json 的 version 注入 TARO_APP_VERSION（单一源接线）', () => {
+    const config = fs.readFileSync(path.join(__dirname, '../config/index.ts'), 'utf8')
+    expect(config).toContain("'process.env.TARO_APP_VERSION'")
+    expect(config).toContain('package.json')
+    const page = fs.readFileSync(path.join(__dirname, '../src/pages/profile/index/index.tsx'), 'utf8')
+    expect(page).not.toContain('v1.0.0')
+    expect(page).toContain('appVersion()')
+  })
+
   it('点击"用户服务协议"应打开完整协议页（不是一句话弹窗）', () => {
     render(<ProfilePage />)
     fireEvent.click(screen.getByText('用户服务协议'))

@@ -1,8 +1,8 @@
 // case_ids: OR-010, CH-010, CH-030, CH-038, OR-034
 /**
- * QuotationCard 交互测试 — 报价单确认下单（interact 报价 → 防连点锁）
+ * QuotationCard 交互测试 — 报价单整理报价（interact 报价 → 防连点锁）
  *
- * 覆盖：报价单明细/合计渲染、确认下单按钮点击触发 onConfirm 一次后锁卡
+ * 覆盖：报价单明细/合计渲染、整理报价按钮点击触发 onConfirm 一次后锁卡
  * （防重复下单，issue #3040 收尾 #3038）。
  *
  * issue #4355（设计文档 §4.9 ① 报价单）：工艺规格展示 —— 与 mini-app 同款卡片同源实现
@@ -17,7 +17,7 @@ import '@testing-library/jest-dom'
 import { render, screen, fireEvent } from '@testing-library/react'
 import QuotationCard from '../src/components/cards/QuotationCard'
 
-describe('QuotationCard — 报价单确认下单', () => {
+describe('QuotationCard — 报价单整理报价（商家视角，issue #10605 M27）', () => {
   const baseQuote = {
     fullness: 2,
     fabric_meters: 6.5,
@@ -43,12 +43,20 @@ describe('QuotationCard — 报价单确认下单', () => {
     expect(screen.getByText(/韩式褶/)).toBeTruthy()
   })
 
-  it('点「确认下单」触发 onConfirm 一次后锁卡（防重复下单）', () => {
+  it('点「整理报价」触发 onConfirm 一次后锁卡（防重复发送）', () => {
     const onConfirm = jest.fn()
     render(<QuotationCard data={baseQuote} onConfirm={onConfirm} />)
-    fireEvent.click(screen.getByText('确认下单'))
-    fireEvent.click(screen.getByText('确认下单'))
+    fireEvent.click(screen.getByText('整理报价'))
+    fireEvent.click(screen.getByText('整理报价'))
     expect(onConfirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('issue #10605 M27：不出现「到店测量」服务话术；按钮是商家视角（不是「确认下单」）', () => {
+    const { container } = render(<QuotationCard data={baseQuote} onConfirm={() => {}} />)
+    expect(container.textContent).toContain('最终以实际测量为准')
+    expect(container.textContent).not.toContain('到店测量')
+    expect(container.textContent).not.toContain('确认下单')
+    expect(container.textContent).not.toContain('我要下单')
   })
 
   // ── issue #4292 / #4118 ④：理论褶倍 vs 实际褶倍（与 C 端 mini-app 逐字同款）──────
@@ -67,13 +75,13 @@ describe('QuotationCard — 报价单确认下单', () => {
 
   it('实际褶倍 = 理论褶倍时不重复标注「实际」', () => {
     render(<QuotationCard data={{ ...baseQuote, fullness: 2, fullness_actual: 2 }} />)
-    expect(screen.queryByText(/实际/)).toBeNull()
+    expect(screen.queryByText(/实际 [0-9.]+ 倍/)).toBeNull()
   })
 
   it('无 fullness_actual 字段（旧载荷）时保持原渲染（向后兼容）', () => {
     render(<QuotationCard data={{ ...baseQuote, fullness: 2 }} />)
     expect(screen.getByText(/2 倍褶皱/)).toBeTruthy()
-    expect(screen.queryByText(/实际/)).toBeNull()
+    expect(screen.queryByText(/实际 [0-9.]+ 倍/)).toBeNull()
   })
 
   // ── issue #4355：工艺规格展示（设计文档 §4.9 ①）─────────────────────

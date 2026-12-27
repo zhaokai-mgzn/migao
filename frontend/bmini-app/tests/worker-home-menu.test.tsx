@@ -270,11 +270,10 @@ describe('工人工作台入口按「工人端菜单」显隐（issue #7812）',
   })
 
   /**
-   * ⏱ **菜单开关晚到**（回归钉，2026-10-27 CI 实测踩到）：`fetchWorkerPages()` 是异步的，
-   * 它 resolve 之前页面处于 fail-open 默认态。改前本文件的断言在「默认态」上跑，本地恰好赢、
-   * CI 上输 ⇒ 红了两次。本判据把**顺序**钉死：先全开（读不到），读到后**收敛**到实际页面集。
+   * ⏱ **菜单开关晚到**（回归钉）：issue #10605 M17 起，loading（还没读到）**不再**先全开 ——
+   * 先不渲染入口，读到 pages 后才按实际集合渲染（真读不到 unread 才 fail-open）。
    */
-  it('⏱ 菜单开关晚到：先 fail-open 全开，读到 pages 后收敛到实际集合', async () => {
+  it('⏱ 菜单开关晚到：loading 期不渲染入口（不先全开），读到 pages 后按实际集合渲染', async () => {
     setWorkerSessionId(WORKER.session_id)
     mockFetch.mockResolvedValue({ success: true, data: WORKER })
     let release: (value: any) => void = () => {}
@@ -286,15 +285,16 @@ describe('工人工作台入口按「工人端菜单」显隐（issue #7812）',
     render(<WorkerHomePage />)
     await screen.findByText('工号 G001')
 
-    // ① 还没读到 ⇒ fail-open：受键控制的入口都在
-    expect(screen.getByText('返工记录')).toBeTruthy()
-    expect(screen.getByText('拍照发货')).toBeTruthy()
+    // ① 还没读到（loading）⇒ 一个受键控制的入口都不先渲染（M17：不再「先全开、再收窄」）
+    expect(screen.queryByText('返工记录')).toBeNull()
+    expect(screen.queryByText('拍照发货')).toBeNull()
+    expect(screen.queryByTestId('worker-home-pages-unread')).toBeNull()
 
-    // ② 读到「只开 report」⇒ 收敛：受键控制的三条都收起
+    // ② 读到「只开 rework」⇒ 按实际集合渲染
     await act(async () => {
-      release({ pages: ['report'], unread: false, unauthorized: false })
+      release({ pages: ['rework'], unread: false, unauthorized: false })
     })
-    await waitFor(() => expect(screen.queryByText('返工记录')).toBeNull())
+    await waitFor(() => expect(screen.getByText('返工记录')).toBeTruthy())
     expect(screen.queryByText('拍照发货')).toBeNull()
     expect(screen.queryByText('待出库单')).toBeNull()
   })

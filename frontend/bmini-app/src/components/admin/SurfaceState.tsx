@@ -21,12 +21,24 @@ export interface SurfaceStateProps {
   kind: SurfaceStateKind
   /** 要显示的那句话（`forbidden` 必须是 `missingPermissionText()` 的产出） */
   message: string
+  /** 失败态的可选重试出口（issue #10605 M14）；`forbidden` 保持不可重试 */
+  onRetry?: () => void
 }
 
-export function SurfaceState({ kind, message }: SurfaceStateProps) {
+export function SurfaceState({ kind, message, onRetry }: SurfaceStateProps) {
   return (
     <View className={`surface-state surface-state--${kind}`} data-testid={`admin-surface-${kind}`}>
       <Text className='surface-state__text'>{message}</Text>
+      {kind === 'error' && onRetry ? (
+        <View
+          className='admin-action admin-action--ghost surface-state__retry'
+          data-testid='admin-surface-retry'
+          role='button'
+          onClick={onRetry}
+        >
+          <Text>重试</Text>
+        </View>
+      ) : null}
     </View>
   )
 }

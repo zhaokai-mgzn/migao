@@ -24,7 +24,7 @@
 
 .quotation-card__header-sub {
   font-size: 24rpx;
-  color: #b8aa94;
+  color: $text-secondary;
 }
 
 .quotation-card__rows {
@@ -47,7 +47,7 @@
 .quotation-card__row-detail {
   flex: 1;
   font-size: 24rpx;
-  color: #b8aa94;
+  color: $text-secondary;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -83,7 +83,7 @@
   width: 160rpx;
   flex-shrink: 0;
   font-size: 24rpx;
-  color: #b8aa94;
+  color: $text-secondary;
 }
 
 .quotation-card__spec-value {
@@ -127,14 +127,16 @@
 .quotation-card__note {
   display: block;
   font-size: 24rpx;
-  color: #b8aa94;
+  color: $text-secondary;
   padding-bottom: 8rpx;
 }
 
 .quotation-card__actions {
   display: flex;
-  gap: 16rpx;
   padding-top: 8rpx;
+  & > * + * {
+    margin-left: 16rpx;
+  }
 }
 
 .quotation-card__btn {
@@ -156,7 +158,7 @@
   font-weight: 600;
 }
 
-/* 订单已发出/防连点锁：确认下单按钮置灰（issue #3040） */
+/* 点击后的防连点锁：整理报价按钮置灰（issue #3040；issue #10605 M27 改为商家视角文案） */
 .quotation-card__btn--locked {
   opacity: 0.5;
   pointer-events: none;

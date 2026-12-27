@@ -128,4 +128,16 @@ describe('管理面④计件工资报表（issue #5654）', () => {
     const block = await screen.findByTestId('admin-surface-forbidden')
     expect(block.textContent).toBe('无「计件工资报表」查看权限（需要权限码 production:view）')
   })
+
+  it('issue #10605 M14：读取失败 ⇒ 错误态有「重试」，点它重发请求', async () => {
+    mockReport.mockResolvedValueOnce({ status: 'error', message: '读取计件报表失败，请重试' })
+    render(<AdminPieceworkPage />)
+
+    const error = await screen.findByTestId('admin-surface-error')
+    expect(error.textContent).toContain('读取计件报表失败')
+    const before = mockReport.mock.calls.length
+    fireEvent.click(screen.getByTestId('admin-surface-retry'))
+    await waitFor(() => expect(mockReport.mock.calls.length).toBeGreaterThan(before))
+    await screen.findByTestId('piecework-total')
+  })
 })

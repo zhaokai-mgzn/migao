@@ -291,4 +291,33 @@ describe('「数据」页待办标签不折行（issue #6597 缺陷 A）', () =>
     expect(padLeft * 2 + fontSize * 3).toBeGreaterThan(64)
     expect(scssCode(DASHBOARD_SCSS)).toMatch(/white-space:\s*nowrap/)
   })
+
+  it('M23 工序进度分块失败 ⇒ 分块内「重试」只重调 operations，成功后恢复（不再让人重进本页）', async () => {
+    // 前面的「没带参数」用例把路由桩改成了空参数 ⇒ 这里显式还原（否则本页走 missing-id）
+    ;(Taro.getCurrentInstance as jest.Mock).mockReturnValue({ router: { params: { orderId: 'order-1' } } })
+    let failOps = true
+    mockGet.mockImplementation((url: string) => {
+      if (url.includes('/stuck-points')) {
+        return Promise.resolve({ success: true, data: { stuck_total: 0, stuck: [] } })
+      }
+      if (url.includes('/operations')) {
+        return failOps ? Promise.reject(new Error('boom')) : Promise.resolve(OPERATIONS)
+      }
+      return Promise.resolve(BRIEF)
+    })
+    render(<OrderDetailPage />)
+
+    const block = await screen.findByTestId('order-detail-ops-error')
+    expect(block.textContent).toContain('工序进度加载失败')
+    expect(screen.queryByText(/再进本页试一次/)).toBeNull()
+
+    failOps = false
+    const before = mockGet.mock.calls.filter(([url]) => String(url).includes('/operations')).length
+    fireEvent.click(screen.getByTestId('order-detail-ops-retry'))
+    await waitFor(() =>
+      expect(mockGet.mock.calls.filter(([url]) => String(url).includes('/operations')).length).toBeGreaterThan(before),
+    )
+    expect(await screen.findByText('精裁 · 布帘')).toBeTruthy()
+    expect(screen.queryByTestId('order-detail-ops-error')).toBeNull()
+  })
 })

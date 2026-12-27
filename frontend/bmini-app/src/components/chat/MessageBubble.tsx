@@ -88,7 +88,9 @@ function renderCard(card: CardData, idx: number, onInteract?: (value: string) =>
         <QuotationCard
           key={`card-${idx}`}
           data={data}
-          onConfirm={onInteract ? () => onInteract('我要下单') : undefined}
+          // issue #10605 M27：商家视角（商家不是下单方，与商品卡「查看」同一口径）；
+          // 保留「点击把一句话发给黄金策」的交互意图
+          onConfirm={onInteract ? () => onInteract('整理这份报价') : undefined}
         />
       )
     }

@@ -9,7 +9,6 @@
   background: $bg-secondary;
   display: flex;
   flex-direction: column;
-  gap: 18px;
 
   &__header {
     display: flex;
@@ -43,18 +42,24 @@
     padding: 22px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
     box-shadow: $shadow-card;
+    & > * + * {
+      margin-top: 14px;
+    }
   }
 
   &__set {
-    gap: 16px;
+    & > * + * {
+      margin-top: 16px;
+    }
   }
 
   &__set-head {
     display: flex;
     align-items: flex-start;
-    gap: 14px;
+    & > * + * {
+      margin-left: 14px;
+    }
   }
 
   &__set-title-wrap {
@@ -62,7 +67,9 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    & > * + * {
+      margin-top: 4px;
+    }
   }
 
   &__set-title {
@@ -90,7 +97,7 @@
   &__success {
     @include font-size-scaled(26);
     line-height: 1.45;
-    color: $success-color;
+    color: #047857;
     font-weight: 600;
   }
 
@@ -105,14 +112,17 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
     flex-wrap: wrap;
+    & > * {
+      margin: 0 12px 12px 0;
+    }
   }
 
   &__check {
-    width: 64px;
-    height: 64px;
-    line-height: 64px;
+    /* issue #10605 M16：勾选框可点区 ≥ 88 设计 px（原 32 CSS px） */
+    width: 88px;
+    height: 88px;
+    line-height: 88px;
     padding: 0;
     margin: 0;
     border-radius: 14px;
@@ -135,9 +145,11 @@
   &__op {
     display: flex;
     flex-direction: column;
-    gap: 6px;
     padding-top: 12px;
     border-top: 1px solid $border-color;
+    & > * + * {
+      margin-top: 6px;
+    }
   }
 
   &__op-name {
@@ -166,15 +178,18 @@
   &__batch {
     display: flex;
     flex-direction: column;
-    gap: 8px;
     margin-top: 4px;
     padding: 12px;
     border-radius: 12px;
     background: $bg-secondary;
+    & > * + * {
+      margin-top: 8px;
+    }
   }
 
   &__input {
-    min-height: 72px;
+    /* issue #10605 M16：输入框统一 88 设计 px */
+    min-height: 88px;
     padding: 0 16px;
     border: 1px solid $border-color;
     border-radius: $radius-lg;
@@ -187,13 +202,18 @@
   &__candidates {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    & > * {
+      margin: 0 8px 8px 0;
+    }
   }
 
   &__candidate {
-    margin: 0;
-    padding: 8px 14px;
-    min-height: 0;
+    margin: 0 8px 8px 0;
+    /* issue #10605 M16：候选批次 chip 可点区 ≥ 88 设计 px（原约 25 CSS px 高） */
+    display: inline-flex;
+    align-items: center;
+    padding: 0 24px;
+    min-height: 88px;
     line-height: 1.4;
     border-radius: 999px;
     border: 1px solid $border-color;
@@ -231,5 +251,8 @@
     &[disabled] {
       opacity: 0.55;
     }
+  }
+  & > * + * {
+    margin-top: 18px;
   }
 }

@@ -79,7 +79,7 @@
     color: $text-secondary;
 
     &--up {
-      color: $success-color;
+      color: #047857;
     }
 
     &--down {
@@ -217,4 +217,39 @@
     font-size: 26px;
     color: $text-secondary;
   }
+}
+
+/* 待办「还有 N 件」折叠开关 + 失败态重试（issue #10605 M5 / M22）：可点区 ≥ 88 设计 px */
+.dashboard-todo-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
+  margin-top: 8px;
+  padding: 0 24px;
+  border-top: 1px solid $border-color;
+}
+
+.dashboard-todo-toggle__text {
+  font-size: 26px;
+  font-weight: 600;
+  color: $primary-color;
+}
+
+.dashboard-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
+  margin-top: 16px;
+  padding: 0 40px;
+  border: 1px solid $border-color;
+  border-radius: $radius-full;
+  background: $bg-primary;
+}
+
+.dashboard-retry__text {
+  font-size: 28px;
+  font-weight: 600;
+  color: $primary-color;
 }

@@ -11,7 +11,6 @@
   background: $bg-secondary;
   display: flex;
   flex-direction: column;
-  gap: 20px;
 
   &__header {
     display: flex;
@@ -47,7 +46,6 @@
   &__delivery {
     display: flex;
     flex-direction: column;
-    gap: 6px;
     padding: 18px 20px;
     border-radius: 16px;
     border: 1px solid $border-color;
@@ -65,6 +63,9 @@
       border-color: #fde68a;
       border-left: 8px solid #d97706;
       color: #b45309;
+    }
+    & > * + * {
+      margin-top: 6px;
     }
   }
 
@@ -93,11 +94,13 @@
   &__login {
     display: flex;
     flex-direction: column;
-    gap: 16px;
     width: 100%;
     max-width: 100%;
     min-width: 0;
     box-sizing: border-box;
+    & > * + * {
+      margin-top: 16px;
+    }
   }
 
   &__scan,
@@ -109,8 +112,10 @@
     padding: 24px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
     box-shadow: $shadow-card;
+    & > * + * {
+      margin-top: 16px;
+    }
   }
 
   /* 成品入库卡（issue #8287）：与报工卡同底，但补一道细描边 —— 它是**另一件事**（入库/贴标），
@@ -122,17 +127,21 @@
   &__label-rows {
     display: flex;
     flex-direction: column;
-    gap: 8px;
     padding: 12px 16px;
     border-radius: 12px;
     background: $bg-secondary;
+    & > * + * {
+      margin-top: 8px;
+    }
   }
 
   &__label-row {
     display: flex;
-    gap: 16px;
     @include font-size-scaled(26);
     line-height: 1.4;
+    & > * + * {
+      margin-left: 16px;
+    }
   }
 
   &__label-key {
@@ -192,12 +201,14 @@
   &__order {
     display: flex;
     flex-direction: column;
-    gap: 6px;
     background: $bg-primary;
     border: 1px solid $border-color;
     border-radius: 20px;
     padding: 18px 24px;
     box-shadow: $shadow-card;
+    & > * + * {
+      margin-top: 6px;
+    }
   }
 
   &__order-line {
@@ -211,10 +222,12 @@
   &__spec {
     display: flex;
     flex-direction: column;
-    gap: 6px;
     margin: 0;
     padding-top: 16px;
     border-top: 1px solid $border-color;
+    & > * + * {
+      margin-top: 6px;
+    }
   }
 
   &__spec-title {
@@ -226,7 +239,9 @@
   &__spec-row {
     display: flex;
     align-items: flex-start;
-    gap: 16px;
+    & > * + * {
+      margin-left: 16px;
+    }
   }
 
   &__spec-label {
@@ -318,11 +333,13 @@
   &__success {
     display: flex;
     flex-direction: column;
-    gap: 8px;
     padding: 24px;
     border-radius: 20px;
     background: #ecfdf5;
     border: 2px solid #059669;
+    & > * + * {
+      margin-top: 8px;
+    }
   }
 
   &__success-title {
@@ -339,17 +356,19 @@
 
   &__success-meta {
     @include font-size-scaled(24);
-    color: #059669;
+    color: #047857;
   }
 
   &__failure {
     display: flex;
     flex-direction: column;
-    gap: 8px;
     padding: 24px;
     border-radius: 20px;
     background: #fef2f2;
     border: 2px solid #dc2626;
+    & > * + * {
+      margin-top: 8px;
+    }
   }
 
   &__failure-title {
@@ -370,10 +389,12 @@
   &__overview {
     display: flex;
     flex-direction: column;
-    gap: 16px;
     margin-top: 8px;
     padding-top: 24px;
     border-top: 1px solid $border-color;
+    & > * + * {
+      margin-top: 16px;
+    }
   }
 
   &__overview-title {
@@ -385,7 +406,6 @@
   &__overview-group {
     display: flex;
     flex-direction: column;
-    gap: 0;
     padding: 20px 24px 8px;
     border: 1px solid $border-color;
     border-radius: $radius-lg;
@@ -552,12 +572,14 @@
   &__rework {
     display: flex;
     flex-direction: column;
-    gap: 16px;
     padding: 24px;
     background: $bg-primary;
     border: 1px solid $border-color;
     border-radius: 20px;
     box-shadow: $shadow-card;
+    & > * + * {
+      margin-top: 16px;
+    }
   }
 
   &__rework-head {
@@ -579,7 +601,7 @@
     padding: 2px 14px;
     border-radius: $radius-full;
     background: #fef3c7;
-    color: $warning-color;
+    color: #b45309;
     @include font-size-scaled(24);
     font-weight: 600;
     line-height: 36px;
@@ -588,7 +610,9 @@
   &__rework-list {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    & > * + * {
+      margin-top: 12px;
+    }
   }
 
   &__rework-record {
@@ -636,16 +660,17 @@
   &__rework-form {
     display: flex;
     flex-direction: column;
-    gap: 12px;
     padding-top: 16px;
     border-top: 1px solid $border-color;
+    & > * + * {
+      margin-top: 12px;
+    }
   }
 
   &__rework-actions {
     display: flex;
     flex-direction: row;
     align-items: stretch;
-    gap: 12px;
 
     /* Taro <Button> 默认是块级 + 左右 margin:auto（会竖排居中）；与手持 H5 `.wh5-q-actions` 同口径：
        主按钮吃剩余宽度、取消按内容宽度，两个按钮同高（issue #10139 截图返工）。 */
@@ -660,9 +685,15 @@
     .worker-report__ghost {
       flex: 0 0 auto;
       width: auto;
-      margin: 0;
+      margin: 0 0 0 12px;
       padding: 0 28px;
       box-sizing: border-box;
     }
+    & > * + * {
+      margin-left: 12px;
+    }
+  }
+  & > * + * {
+    margin-top: 20px;
   }
 }

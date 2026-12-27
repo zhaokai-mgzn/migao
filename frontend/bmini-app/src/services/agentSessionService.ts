@@ -131,18 +131,31 @@ export async function getAgentSessions(
 /**
  * 获取会话详情（含消息）
  */
-export async function getAgentSessionDetail(id: string): Promise<AgentSessionDetail | null> {
+/** 会话详情读取结果（issue #10605 M11）：**失败 ≠ 空**——404/410 ⇒ not_found；其余失败 ⇒ error。 */
+export type AgentSessionDetailResult =
+  | { status: 'ok'; data: AgentSessionDetail }
+  | { status: 'not_found' }
+  | { status: 'error' }
+
+export async function getAgentSessionDetailResult(id: string): Promise<AgentSessionDetailResult> {
   try {
     const res = await get<ApiResponse<AgentSessionDetail>>(
       `/api/admin/agent-sessions/${id}`,
       { baseURL: API_BASE_URL },
     )
-    if (!res.success || !res.data) return null
-    return res.data
-  } catch (e) {
+    if (!res.success || !res.data) return { status: 'error' }
+    return { status: 'ok', data: res.data }
+  } catch (e: any) {
+    if (e?.statusCode === 404 || e?.statusCode === 410) return { status: 'not_found' }
     console.error('获取会话详情失败:', e)
-    return null
+    return { status: 'error' }
   }
+}
+
+/** 兼容旧调用（data | null）；页面必须用 `getAgentSessionDetailResult` 区分失败与空。 */
+export async function getAgentSessionDetail(id: string): Promise<AgentSessionDetail | null> {
+  const result = await getAgentSessionDetailResult(id)
+  return result.status === 'ok' ? result.data : null
 }
 
 /**
@@ -278,18 +291,30 @@ export interface KfCustomerCandidate {
   phone?: string | null
 }
 
+/** 顾客档案读取结果（issue #10605 M11）：失败不得被画成「新客户（未建档案）」。 */
+export type SessionCustomerResult =
+  | { status: 'ok'; data: AgentSessionCustomerView | null }
+  | { status: 'error' }
+
 /** 读这条会话的顾客档案（端点与 PC 同一个：`GET /api/admin/agent-sessions/{id}/customer`）。 */
-export async function getSessionCustomer(sessionId: string): Promise<AgentSessionCustomerView | null> {
+export async function getSessionCustomerResult(sessionId: string): Promise<SessionCustomerResult> {
   try {
     const res = await get<ApiResponse<AgentSessionCustomerView>>(
       `/api/admin/agent-sessions/${encodeURIComponent(sessionId)}/customer`,
       { baseURL: API_BASE_URL },
     )
-    return res?.success ? (res.data ?? null) : null
+    if (!res?.success) return { status: 'error' }
+    return { status: 'ok', data: res.data ?? null }
   } catch (e) {
     console.error('读取顾客档案失败:', e)
-    return null
+    return { status: 'error' }
   }
+}
+
+/** 兼容旧调用（data | null）；页面必须用 `getSessionCustomerResult` 区分失败与「未建档案」。 */
+export async function getSessionCustomer(sessionId: string): Promise<AgentSessionCustomerView | null> {
+  const result = await getSessionCustomerResult(sessionId)
+  return result.status === 'ok' ? result.data : null
 }
 
 /** 关联已有顾客的候选（手机号精确 / 姓名或手机号模糊；必须人工确认）。 */

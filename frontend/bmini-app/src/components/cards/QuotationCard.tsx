@@ -69,7 +69,8 @@ const HEADER_LABELS = new Set(['理论褶倍', '实际褶倍', '面料米数'])
 
 export default function QuotationCard({ data, onConfirm }: QuotationCardProps) {
   const breakdown = data.breakdown || []
-  // 确认下单防连点锁：点击后锁卡（issue #3040 收尾 #3038，防重复下单）
+  // 点击防连点锁：点击后锁卡（issue #3040 收尾 #3038 的防重复提交；issue #10605 M27：
+  // 商家端不是下单方，按钮改成商家视角的「整理报价」，点击仍把一句话发给黄金策）
   const [confirmed, setConfirmed] = useState(false)
   // 实际褶倍与理论值不同（客户自报褶数 / 经济档）⇒ 一并标注实际值：
   // 只显示理论值会让顾客以为「2 倍褶皱」就是实际用料比，而实际可能只有 1.86 倍（issue #4118 ④）
@@ -126,7 +127,9 @@ export default function QuotationCard({ data, onConfirm }: QuotationCardProps) {
         <Text className='quotation-card__total-amount'>¥{data.total.toFixed(2)}</Text>
       </View>
 
-      <Text className='quotation-card__note'>* 报价为估算值，最终以到店测量为准</Text>
+      {/* issue #10605 M27（用户裁定）：我们不提供「到店测量」这种服务能力 ⇒ 去掉该话术；
+          估算值的口径用「实际测量」这一事实表述，不承诺任何服务。 */}
+      <Text className='quotation-card__note'>* 报价为估算值，最终以实际测量为准</Text>
 
       {onConfirm && (
         <View className='quotation-card__actions'>
@@ -138,7 +141,7 @@ export default function QuotationCard({ data, onConfirm }: QuotationCardProps) {
               onConfirm()
             }}
           >
-            <Text className='quotation-card__btn-text'>确认下单</Text>
+            <Text className='quotation-card__btn-text'>整理报价</Text>
           </View>
         </View>
       )}

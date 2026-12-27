@@ -145,11 +145,11 @@
     font-size: 24px;
 
     &--waiting {
-      color: $warning-color;
+      color: #b45309;
     }
 
     &--active {
-      color: $success-color;
+      color: #047857;
     }
   }
 }
@@ -192,4 +192,22 @@
 }
 .sessions-seat__btn--active[disabled] {
   color: $bg-primary;
+}
+
+/* 失败态重试按钮（issue #10605 M22）：可点区 ≥ 88 设计 px */
+.sessions-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 88px;
+  line-height: 88px;
+  margin: 24px 0 0;
+  padding: 0 40px;
+  border: 1px solid $border-color;
+  border-radius: $radius-full;
+  background: $bg-primary;
+  color: $primary-color;
+  font-size: 28px;
+  font-weight: 600;
 }

@@ -63,7 +63,7 @@ jest.mock('../src/services/workerService', () => ({
   fetchCurrentWorker: jest.fn(),
   workerLogout: jest.fn(),
   // issue #7812：工作台入口按「工人端菜单」显隐 ⇒ 本页会读一次页面集。
-  // 默认 = 读到了但没给（null）⇒ fail-open 全开（与线上未收窄的工人一致）。
+  // 默认 = 读到了全集（issue #10605 M17 起 loading 期不再先全开）
   fetchWorkerPages: jest.fn(),
 }))
 
@@ -104,13 +104,27 @@ const WORKER = {
   worker_name: '张三',
 }
 
+/** 后端默认页面集（不含 inspect）；默认桩 = 读到了这份全集（不是 loading，也不是 fail-open） */
+const ALL_PAGES = [
+  'report',
+  'piecework',
+  'order',
+  'cut_calc',
+  'shipment',
+  'to_ship',
+  'rework',
+  'stock',
+  'inbound',
+  'reprint',
+]
+
 const mockFetch = fetchCurrentWorker as jest.Mock
 const mockLogout = workerLogout as jest.Mock
 const mockPages = fetchWorkerPages as jest.Mock
 const mockShipmentOrders = listReadyShipmentOrders as jest.Mock
 const mockReworkOrders = listWorkerReworkOrders as jest.Mock
 
-/** 有工人身份 + 服务端认出当前工人 ⇒ 落在工人首页的**正跑**形态（入口按 fail-open 全开） */
+/** 有工人身份 + 服务端认出当前工人 ⇒ 落在工人首页的**正跑**形态（默认读到全集） */
 async function renderLoggedIn() {
   setWorkerSessionId(WORKER.session_id)
   mockFetch.mockResolvedValue({ success: true, data: WORKER })
@@ -126,8 +140,9 @@ async function renderLoggedIn() {
  * 带**收窄后**工人端菜单渲染（issue #7923）—— 菜单应用是**确定性事件**，不是「猜它已经好了」。
  *
  * ## 为什么必须有它
- * 本页是**两阶段渲染**：`pages === null` ⇒ fail-open 全开；`fetchWorkerPages()` resolve 之后
- * `.then(setPages)` 才收敛到工人档案的收窄集（判据本体见 `frontend/bmini-app/src/utils/workerMenu.ts`）。
+ * 本页是**两阶段渲染**：`pages === null`（loading）⇒ 先不渲染受键控制的入口（issue #10605 M17）；
+ * `fetchWorkerPages()` resolve 之后 `.then(setPages)` 才按工人档案的页面集渲染（判据本体见
+ * `frontend/bmini-app/src/utils/workerMenu.ts`）。
  * 身份卡（工号）在**第一阶段**就出现了 ⇒ 它不是菜单已应用的信号。旧形态的断言就跑在这个窗口里：
  * CI（run 40490058403 / PR #7922）实测 `queryByText('待出库单')` 拿到
  * `<span class="worker-home__entry-text">待出库单</span>` ⇒ 判红（同一 SHA 重跑又绿 ⇒ 被记成 flaky）。
@@ -160,7 +175,7 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
     mockFetch.mockResolvedValue({ success: true, data: WORKER })
     mockLogout.mockResolvedValue(undefined)
     ;(Taro.showModal as jest.Mock).mockResolvedValue({ confirm: true, cancel: false })
-    mockPages.mockResolvedValue({ pages: null, unread: false, unauthorized: false })
+    mockPages.mockResolvedValue({ pages: ALL_PAGES, unread: false, unauthorized: false })
     mockShipmentOrders.mockResolvedValue({ success: true, data: { items: [] }, message: '' })
     mockReworkOrders.mockResolvedValue({ success: true, data: { orders: [] }, message: '' })
   })
@@ -335,8 +350,8 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
     expect(screen.queryByText('拍照发货')).toBeNull()
   })
 
-  // ── issue #7923：菜单晚到的**顺序**回归钉（防「断言跑在 fail-open 窗口里」再次混进来） ──
-  it('⏱ 菜单开关晚到：先 fail-open 全开，读到 pages 后收敛到收窄集', async () => {
+  // ── issue #7923 / #10605 M17：菜单晚到的**顺序**回归钉（loading 期不先全开） ──
+  it('⏱ 菜单开关晚到：loading 期不渲染入口，读到 pages 后按收窄集渲染', async () => {
     let release: (value: any) => void = () => {}
     mockPages.mockReturnValue(
       new Promise((resolve) => {
@@ -345,11 +360,11 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
     )
     await renderLoggedIn()
 
-    // ① 页面集还没回来 ⇒ fail-open：受键控制的入口都在（读不到不能把活挡掉）
-    expect(screen.getByText('待出库单')).toBeTruthy()
-    expect(screen.getByText('返工记录')).toBeTruthy()
+    // ① 页面集还没回来（loading）⇒ 受键控制的入口一个都不先渲染（M17）
+    expect(screen.queryByText('待出库单')).toBeNull()
+    expect(screen.queryByText('返工记录')).toBeNull()
 
-    // ② 读回 `['report','rework']` ⇒ 收敛：只剩 rework 那一条（`to_ship` / `shipment` 收起）
+    // ② 读回 `['report','rework']` ⇒ 只渲染 rework 那一条（`to_ship` / `shipment` 不出现）
     await act(async () => {
       release({ pages: ['report', 'rework'], unread: false, unauthorized: false })
     })

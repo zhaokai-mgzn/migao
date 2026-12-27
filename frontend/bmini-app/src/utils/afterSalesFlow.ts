@@ -65,3 +65,24 @@ export function afterSalesActionConfirmText(
   const terminal = allowedAfterSalesTargets(status).length === 0
   return `工单 ${ticketNo} 将变更为「${label}」${terminal ? '（终态，之后不能再流转）' : ''}`
 }
+
+/**
+ * 工单类型 → 中文（issue #10605 M10）：镜像后端 `AfterSalesTicketService.TICKET_TYPE_LABELS`
+ * （逐值比对判据 = tests/admin-surfaces-guard.test.ts 判据 6b）。
+ * 缺省 / 未登记 ⇒「未填类型」（不把内部枚举 `repair` 直接印上屏）。
+ */
+export const AFTER_SALES_TYPE_LABELS: Record<string, string> = {
+  refund: '退款',
+  return: '退货',
+  exchange: '换货',
+  repair: '维修',
+  complaint: '投诉',
+  other: '其他',
+}
+
+/** 工单类型中文（缺失 / 未知 ⇒「未填类型」，不泄漏内部枚举） */
+export function afterSalesTypeLabel(type: string | null | undefined): string {
+  const key = String(type ?? '').trim()
+  if (key === '') return '未填类型'
+  return AFTER_SALES_TYPE_LABELS[key] ?? '未填类型'
+}

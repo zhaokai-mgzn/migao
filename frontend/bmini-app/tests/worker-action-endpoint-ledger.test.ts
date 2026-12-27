@@ -381,7 +381,8 @@ describe('工人面动作端点台账元守卫（issue #6472 S3）', () => {
     // 🔴 2026-10-14（issue #6868 实现包 D1）：原红证用报工页的 `shipWorkerOrder(` 接线，该页已删 ⇒
     // 改钉到现役调用页 order-detail 的 `getOrderOperations(` 接线（判据本体一字未改）。
     const page = 'src/pages/production/order-detail/index.tsx'
-    const mutated = input.pages[page].replace('getOrderOperations(', 'getOrderOperationsRenamed(')
+    // 页面有多个调用点（首屏 load + 分块重试 reloadOps，issue #10605 M23）⇒ 全部改名才等于「不再引用」
+    const mutated = input.pages[page].split('getOrderOperations(').join('getOrderOperationsRenamed(')
     expectMutationApplied(mutated, ['getOrderOperationsRenamed('], '接线必须活着')
     const problems = ledgerProblems({ ...input, pages: { ...input.pages, [page]: mutated } })
     expect(problems.some((p) => p.includes('getOrderOperations(') && p.includes('条目已死'))).toBe(true)

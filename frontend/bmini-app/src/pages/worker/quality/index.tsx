@@ -352,7 +352,7 @@ export default function WorkerQualityPage() {
               去报工
             </Button>
             <Button
-              className='worker-quality__action'
+              className='worker-quality__action worker-quality__action--ghost'
               data-testid='worker-quality-rescan'
               onClick={() => {
                 setState(readFaceInitial(state.worker))

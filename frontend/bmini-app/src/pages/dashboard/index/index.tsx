@@ -14,6 +14,7 @@ import {
   productionTodoTargetUrl,
   OPERATION_STATE_LABELS,
   thresholdSourceLabel,
+  userFacingTodoReason,
   type ProductionTodo,
   type ProductionTodoResult,
   type DashboardStatsResult,
@@ -43,6 +44,9 @@ import './index.scss'
  * ③ **三种空态互不混淆**：`ok + 0 条` ⇒「今天没有待处理」；`forbidden` ⇒「无权限」；
  *    `error` ⇒「加载失败」。把 403 渲染成「没有待处理」= 把「看不到」说成「没有」。
  */
+/** 待办默认渲染上限（issue #10605 M5）：其余折叠为「还有 N 件」，防 672 条待办把第一屏占满 */
+export const TODO_PREVIEW_LIMIT = 8
+
 export default function DashboardPage() {
   useMerchantSurfaceGuard()
   const { user } = useAuthStore()
@@ -50,6 +54,7 @@ export default function DashboardPage() {
   const [tasksResult, setTasksResult] = useState<PendingTasksResult | null>(null)
   const [todoResult, setTodoResult] = useState<ProductionTodoResult | null>(null)
   const [loading, setLoading] = useState(true)
+  const [todosExpanded, setTodosExpanded] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -146,6 +151,8 @@ export default function DashboardPage() {
     Taro.navigateTo({ url })
   }
 
+  const visibleTodos = todosExpanded ? prodTodos : prodTodos.slice(0, TODO_PREVIEW_LIMIT)
+
   const emptyText =
     todoResult?.status === 'forbidden'
       ? '无权限查看生产待办（需作业看板权限）'
@@ -178,7 +185,7 @@ export default function DashboardPage() {
           <Text className='dashboard-header__greet'>
             {user?.nickname ? `${user.nickname}，` : ''}
             {todoResult?.status === 'ok' && prodTodos.length > 0
-              ? `今天要处理的 ${prodTodos.length} 件事`
+              ? `今天要处理的 ${numeric(todoStats?.todo_total) ?? prodTodos.length} 件事`
               : '今日生产概览'}
           </Text>
           <Text className='dashboard-header__sub'>数据来自黄金策 · 每 30 分钟自动刷新</Text>
@@ -193,7 +200,7 @@ export default function DashboardPage() {
               <Text className='dashboard-empty__text' data-testid='production-todos-empty'>{emptyText}</Text>
             </View>
           ) : (
-            prodTodos.map(todo => {
+            visibleTodos.map(todo => {
               const url = productionTodoTargetUrl(todo)
               return (
                 <View
@@ -209,7 +216,7 @@ export default function DashboardPage() {
                   </View>
                   <View className='task-item__body'>
                     <Text className='task-item__title'>{todo.title}</Text>
-                    <Text className='task-item__time'>{todo.reason}</Text>
+                    <Text className='task-item__time'>{userFacingTodoReason(todo.reason)}</Text>
                   </View>
                   {todo.priority === 'high' && (
                     <View className='task-item__urgent'>
@@ -221,6 +228,18 @@ export default function DashboardPage() {
               )
             })
           )}
+          {prodTodos.length > TODO_PREVIEW_LIMIT ? (
+            <View
+              className='dashboard-todo-toggle'
+              data-testid='production-todo-toggle'
+              role='button'
+              onClick={() => setTodosExpanded((value) => !value)}
+            >
+              <Text className='dashboard-todo-toggle__text'>
+                {todosExpanded ? '收起' : `还有 ${prodTodos.length - TODO_PREVIEW_LIMIT} 件，查看全部`}
+              </Text>
+            </View>
+          ) : null}
         </View>
         )}
 
@@ -243,13 +262,11 @@ export default function DashboardPage() {
                   </Text>
                 ))}
             </View>
-            <Text className='dashboard-section__note'>
-              「做了一半」只作进度提示，不作催办（无可靠完工信号，拿它当卡点会误报正在干的活）
-            </Text>
+            <Text className='dashboard-section__note'>做了一半只表示进度，不算卡住</Text>
             {numeric(todoStats.stuck_threshold_hours) !== null && (
               <Text className='dashboard-section__note'>
                 多久算卡住：上道做完后等待超过 {todoStats.stuck_threshold_hours} 小时
-                （阈值来源：{thresholdSourceLabel(todoStats.threshold_source)}）
+                （{thresholdSourceLabel(todoStats.threshold_source)}）
               </Text>
             )}
           </View>
@@ -307,15 +324,26 @@ export default function DashboardPage() {
           <View className='dashboard-section'>
             <Text className='dashboard-section__title'>经营数据</Text>
             <View className='dashboard-empty'>
-              <Text
-                className='dashboard-empty__text'
-                data-testid={statsResult?.status === 'forbidden' ? 'dashboard-stats-forbidden' : 'dashboard-stats-error'}
-                onClick={statsResult?.status === 'error' ? load : undefined}
-              >
-                {statsResult?.status === 'forbidden'
-                  ? '无权限查看经营数据（需数据看板权限）'
-                  : '经营数据加载失败，点此重试'}
-              </Text>
+              {statsResult?.status === 'forbidden' ? (
+                <Text className='dashboard-empty__text' data-testid='dashboard-stats-forbidden'>
+                  无权限查看经营数据（需数据看板权限）
+                </Text>
+              ) : (
+                <>
+                  <Text className='dashboard-empty__text' data-testid='dashboard-stats-error'>
+                    经营数据加载失败
+                  </Text>
+                  {/* issue #10605 M22：重试用 88 设计 px 的次级按钮形态，不再是 13px 的文字可点 */}
+                  <View
+                    className='dashboard-retry'
+                    data-testid='dashboard-stats-retry'
+                    role='button'
+                    onClick={load}
+                  >
+                    <Text className='dashboard-retry__text'>重试</Text>
+                  </View>
+                </>
+              )}
             </View>
           </View>
         )}
@@ -325,15 +353,25 @@ export default function DashboardPage() {
           <Text className='dashboard-section__title'>待办事项</Text>
           {tasksResult?.status !== 'ok' ? (
             <View className='dashboard-empty'>
-              <Text
-                className='dashboard-empty__text'
-                data-testid={tasksResult?.status === 'forbidden' ? 'dashboard-tasks-forbidden' : 'dashboard-tasks-error'}
-                onClick={tasksResult?.status === 'error' ? load : undefined}
-              >
-                {tasksResult?.status === 'forbidden'
-                  ? '无权限查看待办（需订单 / 售后权限）'
-                  : '待办加载失败，点此重试'}
-              </Text>
+              {tasksResult?.status === 'forbidden' ? (
+                <Text className='dashboard-empty__text' data-testid='dashboard-tasks-forbidden'>
+                  无权限查看待办（需订单 / 售后权限）
+                </Text>
+              ) : (
+                <>
+                  <Text className='dashboard-empty__text' data-testid='dashboard-tasks-error'>
+                    待办加载失败
+                  </Text>
+                  <View
+                    className='dashboard-retry'
+                    data-testid='dashboard-tasks-retry'
+                    role='button'
+                    onClick={load}
+                  >
+                    <Text className='dashboard-retry__text'>重试</Text>
+                  </View>
+                </>
+              )}
             </View>
           ) : tasks.length === 0 ? (
             <View className='dashboard-empty'>

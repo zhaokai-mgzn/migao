@@ -28,6 +28,7 @@ import { SurfaceLoginRequired, SurfaceState } from '../../../components/admin/Su
 import {
   afterSalesActionConfirmText,
   afterSalesStatusLabel,
+  afterSalesTypeLabel,
   allowedAfterSalesTargets,
 } from '../../../utils/afterSalesFlow'
 import {
@@ -77,6 +78,12 @@ export default function AdminAfterSalesPage() {
 
   const tickets = list?.status === 'ok' ? list.data.items ?? [] : []
 
+  /** 拉一次工单详情（展开 / 失败重试共用，issue #10605 M14） */
+  const loadDetail = useCallback(async (id: string) => {
+    setDetail(null)
+    setDetail(await getAfterSalesTicket(id))
+  }, [])
+
   const openDetail = async (id: string) => {
     setNotice('')
     if (expandedId === id) {
@@ -85,8 +92,7 @@ export default function AdminAfterSalesPage() {
       return
     }
     setExpandedId(id)
-    setDetail(null)
-    setDetail(await getAfterSalesTicket(id))
+    await loadDetail(id)
   }
 
   const onUpdateStatus = async (ticket: AfterSalesTicket, nextStatus: string) => {
@@ -146,7 +152,9 @@ export default function AdminAfterSalesPage() {
 
         {list === null && <SurfaceState kind='loading' message='正在加载售后工单…' />}
         {list?.status === 'forbidden' && <SurfaceState kind='forbidden' message={list.message} />}
-        {list?.status === 'error' && <SurfaceState kind='error' message={list.message} />}
+        {list?.status === 'error' && (
+          <SurfaceState kind='error' message={list.message} onRetry={() => void load(status)} />
+        )}
         {list?.status === 'ok' && tickets.length === 0 && (
           <SurfaceState kind='empty' message='这个筛选下没有售后工单' />
         )}
@@ -163,7 +171,7 @@ export default function AdminAfterSalesPage() {
               </Text>
             </View>
             <Text className='admin-card__meta' onClick={() => openDetail(ticket.id)}>
-              {ticket.customerName || '未填客户'} · {ticket.ticketType || '未填类型'}
+              {ticket.customerName || '未填客户'} · {afterSalesTypeLabel(ticket.ticketType)}
               {ticket.orderNo ? ` · 订单 ${ticket.orderNo}` : ''}
             </Text>
             <Text className='admin-card__amount'>{formatYuanAmount(ticket.refundAmount)}</Text>
@@ -175,7 +183,7 @@ export default function AdminAfterSalesPage() {
                   <SurfaceState kind='forbidden' message={detail.message} />
                 )}
                 {detail?.status === 'error' && (
-                  <SurfaceState kind='error' message={detail.message} />
+                  <SurfaceState kind='error' message={detail.message} onRetry={() => void loadDetail(ticket.id)} />
                 )}
                 {detail?.status === 'ok' && (
                   <View>

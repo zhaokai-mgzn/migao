@@ -127,7 +127,7 @@
   &--posted,
   &--resolved {
     background: #ecfdf5;
-    color: #059669;
+    color: #047857;
   }
 
   &--cancelled,
@@ -163,13 +163,18 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 64px;
+  // issue #10605 M13：触控高 88 设计 px（= 44 CSS px，戴手套也能点）
+  min-height: 88px;
   padding: 0 24px;
   border-radius: $radius-full;
   background: $bg-primary;
   border: 1px solid $border-color;
   @include font-size-scaled(26);
   color: $text-secondary;
+
+  &:active {
+    opacity: 0.82;
+  }
 
   &--active {
     background: $primary-color;
@@ -193,6 +198,10 @@
   background: $primary-color;
   color: $bg-primary;
 
+  &:active {
+    opacity: 0.85;
+  }
+
   &--gold {
     background: $brand-gold;
   }
@@ -210,8 +219,9 @@
     width: auto;
     margin: 0 12px 12px 0;
     padding: 0 28px;
-    min-height: 72px;
-    line-height: 72px;
+    // issue #10605 M13：行内流转按钮同样提到 88 设计 px
+    min-height: 88px;
+    line-height: 88px;
     @include font-size-scaled(26);
     border-radius: $radius-md;
   }
@@ -220,6 +230,31 @@
     background: $border-color;
     // 浅底上用深字（原白字落浅底几乎不可读，issue #10115 审计）
     color: $text-primary;
+  }
+}
+
+// ── 授权缺失态（AdminGrantGate，issue #10605 M18）：内联 px 迁到 750 设计尺度 ──
+// 原实现是 JSX inline style（`fontSize: '32px'` 等）—— pxtransform 不处理 JSX 内联样式，
+// 在 750 设计尺度下约是设计意图的 2 倍。这里用设计 px + font-size-scaled（标准档 16 / 13 CSS px）。
+.admin-grant-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 80px 32px;
+  text-align: center;
+
+  &__title {
+    @include font-size-scaled(32);
+    font-weight: 600;
+    color: $text-primary;
+  }
+
+  &__guide {
+    margin-top: 16px;
+    @include font-size-scaled(26);
+    line-height: 1.6;
+    color: $text-secondary;
   }
 }
 
@@ -247,6 +282,14 @@
     @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 40px;
+  }
+
+  // 失败态重试（issue #10605 M14）：可点区 ≥ 88 设计 px
+  &__retry {
+    display: inline-flex;
+    width: auto;
+    margin: 24px 0 0;
+    padding: 0 40px;
   }
 }
 

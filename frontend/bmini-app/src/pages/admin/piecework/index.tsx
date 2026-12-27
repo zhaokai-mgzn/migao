@@ -91,7 +91,9 @@ export default function AdminPieceworkPage({ now = new Date() }: { now?: Date } 
 
         {report === null && <SurfaceState kind='loading' message='正在加载计件报表…' />}
         {report?.status === 'forbidden' && <SurfaceState kind='forbidden' message={report.message} />}
-        {report?.status === 'error' && <SurfaceState kind='error' message={report.message} />}
+        {report?.status === 'error' && (
+          <SurfaceState kind='error' message={report.message} onRetry={() => void load(period)} />
+        )}
 
         {data && (
           <View>

@@ -132,10 +132,10 @@ describe('「数据」页三态（issue #6666 判据 6）', () => {
     await waitFor(() => expect(screen.getByTestId('dashboard-stats-error')).toBeInTheDocument())
     // 不渲染数字卡（「拿不到就别说」，不摆 `--` 这种占位）
     expect(screen.queryByText('今日销售额')).toBeNull()
-    expect(screen.getByTestId('dashboard-stats-error').textContent).toMatch(/重试/)
-
+    expect(screen.getByTestId('dashboard-stats-error').textContent).toMatch(/加载失败/)
+    // issue #10605 M22：重试是独立的 88 设计 px 按钮，不是 13px 的文字可点
     const before = statsCalls()
-    fireEvent.click(screen.getByTestId('dashboard-stats-error'))
+    fireEvent.click(screen.getByTestId('dashboard-stats-retry'))
     await waitFor(() => expect(statsCalls()).toBeGreaterThan(before))
   })
 
@@ -154,6 +154,26 @@ describe('「数据」页三态（issue #6666 判据 6）', () => {
 
     await waitFor(() => expect(screen.getByTestId('dashboard-tasks-error')).toBeInTheDocument())
     expect(screen.queryByText('暂无待办，AI 正在处理中')).toBeNull()
+  })
+
+  it('issue #10605 M22：待办失败 ⇒ 有独立「重试」按钮（点它重发请求）；403 不给重试', async () => {
+    stub({ tasks: 'error' })
+    render(<DashboardPage />)
+
+    const before = mockGet.mock.calls.filter((c) => String(c[0]).includes('/pending-tasks')).length
+    fireEvent.click(await screen.findByTestId('dashboard-tasks-retry'))
+    await waitFor(() =>
+      expect(mockGet.mock.calls.filter((c) => String(c[0]).includes('/pending-tasks')).length).toBeGreaterThan(before),
+    )
+  })
+
+  it('issue #10605 M22：无权限（403）不渲染重试按钮（权限不是点重试能解决的）', async () => {
+    stub({ stats: 'forbidden', tasks: 'forbidden' })
+    render(<DashboardPage />)
+
+    await waitFor(() => expect(screen.getByTestId('dashboard-stats-forbidden')).toBeInTheDocument())
+    expect(screen.queryByTestId('dashboard-stats-retry')).toBeNull()
+    expect(screen.queryByTestId('dashboard-tasks-retry')).toBeNull()
   })
 
   it('🔴 待办 403 ⇒ 「无权限查看待办」', async () => {

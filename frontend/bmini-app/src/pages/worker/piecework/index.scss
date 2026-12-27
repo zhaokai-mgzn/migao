@@ -192,7 +192,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    & > * + * {
+      margin-left: 16px;
+    }
   }
 
   &__record-order {

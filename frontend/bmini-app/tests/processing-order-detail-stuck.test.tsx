@@ -22,7 +22,7 @@
  * | 6 | 🔴 前端**不重算**：源码（去注释）里没有阈值比较 / 等待时长算式 | 注入 `stalled_hours > threshold_hours` ⇒ 红 |
  */
 import React from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import * as fs from 'fs'
 import * as path from 'path'
 
@@ -155,7 +155,8 @@ describe('加工单详情页 · 「卡在哪」块（issue #6597）', () => {
     // 等待时长按 1 位小数展示；阈值与来源用服务端值（前端不做阈值判定）
     expect(screen.getByTestId('order-detail-stuck-row').textContent).toContain('6.5 小时')
     expect(screen.getByTestId('order-detail-stuck').textContent).toContain('超过 4 小时')
-    expect(screen.getByTestId('order-detail-stuck').textContent).toContain('系统兜底默认值')
+    expect(screen.getByTestId('order-detail-stuck').textContent).toContain('按系统默认 4 小时判断')
+    expect(screen.getByTestId('order-detail-stuck').textContent).not.toContain('兜底')
   })
 
   it('🔴 等待时长按服务端读数展示为 1 位小数；阈值与来源仍直接消费服务端值', async () => {
@@ -183,7 +184,7 @@ describe('加工单详情页 · 「卡在哪」块（issue #6597）', () => {
     expect(block).toContain('5.3 小时')
     expect(block).not.toContain('5.286183888888889')
     expect(block).toContain('超过 7 小时')
-    expect(block).toContain('历史中位数')
+    expect(block).toContain('按历史用时判断')
   })
 
   it('🔴 常驻面克制：抬头只渲一条（不随卡点数增长），逐条读数各一行', async () => {
@@ -276,5 +277,26 @@ describe('加工单详情页 · 「卡在哪」块（issue #6597）', () => {
       throw new Error('network down')
     })
     await expect(getStuckPoints('order-1')).resolves.toEqual({ status: 'error' })
+  })
+
+  it('M23 待开工分块失败 ⇒ 分块内「重试」只重调卡点面，成功后显示卡点（不再让人重进本页）', async () => {
+    let failStuck = true
+    mockGet.mockImplementation((url: string) => {
+      if (url.includes('/stuck-points')) {
+        return failStuck ? Promise.reject(new Error('boom')) : Promise.resolve(STUCK)
+      }
+      if (url.includes('/operations')) return Promise.resolve(OPERATIONS)
+      return Promise.resolve(BRIEF)
+    })
+    render(<OrderDetailPage />)
+
+    const hint = await screen.findByTestId('order-detail-stuck-hint')
+    expect(hint.textContent).toContain('待开工列表加载失败')
+    expect(screen.queryByText(/再进本页试一次/)).toBeNull()
+
+    failStuck = false
+    fireEvent.click(screen.getByTestId('order-detail-stuck-retry'))
+    expect(await screen.findByTestId('order-detail-stuck')).toBeTruthy()
+    expect(screen.queryByTestId('order-detail-stuck-hint')).toBeNull()
   })
 })

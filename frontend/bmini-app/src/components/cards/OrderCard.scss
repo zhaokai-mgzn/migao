@@ -18,15 +18,19 @@
   &__list {
     display: flex;
     flex-direction: column;
-    gap: $space-md;
+    & > * + * {
+      margin-top: $space-md;
+    }
   }
 
   &__header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: $space-sm;
     margin-bottom: $space-md;
+    & > * + * {
+      margin-left: $space-sm;
+    }
   }
 
   &__order-no {
@@ -68,12 +72,12 @@
 
     &--completed {
       background: #ecfdf5;
-      color: $success-color;
+      color: #047857;
     }
 
     &--cancelled {
       background: $bg-secondary;
-      color: $text-tertiary;
+      color: $text-secondary;
     }
 
     &--default {
@@ -93,16 +97,20 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: $space-sm;
     padding: $space-xs 0;
+    & > * + * {
+      margin-left: $space-sm;
+    }
   }
 
   &__item-info {
     display: flex;
     align-items: center;
-    gap: $space-sm;
     flex: 1;
     min-width: 0;
+    & > * + * {
+      margin-left: $space-sm;
+    }
   }
 
   &__item-name {
@@ -130,7 +138,7 @@
   &__item-more {
     display: block;
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
     padding: $space-xs 0;
   }
 
@@ -157,20 +165,24 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: $space-sm;
     border-top: 1px solid $border-color;
     padding-top: $space-sm;
+    & > * + * {
+      margin-left: $space-sm;
+    }
   }
 
   &__date {
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
   }
 
   &__total {
     display: flex;
     align-items: baseline;
-    gap: $space-xs;
+    & > * + * {
+      margin-left: $space-xs;
+    }
   }
 
   &__total-label {

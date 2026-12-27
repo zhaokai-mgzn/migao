@@ -76,7 +76,9 @@
 
 .confirm-card__seg-row {
   display: flex;
-  gap: 16rpx;
+  & > * + * {
+    margin-left: 16rpx;
+  }
 }
 
 .confirm-card__seg-item {
@@ -109,7 +111,9 @@
 .confirm-card__payment-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 16rpx;
+  & > * {
+    margin: 0 16rpx 16rpx 0;
+  }
 }
 
 .confirm-card__payment-item {
@@ -140,8 +144,10 @@
   display: flex;
   align-items: baseline;
   justify-content: flex-end;
-  gap: 12rpx;
   margin-top: 20rpx;
+  & > * + * {
+    margin-left: 12rpx;
+  }
 }
 
 .confirm-card__amount-label {

@@ -72,6 +72,12 @@ export default function AdminInboundPage() {
 
   const rows = list?.status === 'ok' ? list.data : []
 
+  /** 拉一次单据详情（展开 / 失败重试共用，issue #10605 M14） */
+  const loadDetail = useCallback(async (id: string) => {
+    setDetail(null)
+    setDetail(await getInboundOrder(id))
+  }, [])
+
   const openDetail = async (id: string) => {
     setNotice('')
     if (expandedId === id) {
@@ -80,8 +86,7 @@ export default function AdminInboundPage() {
       return
     }
     setExpandedId(id)
-    setDetail(null)
-    setDetail(await getInboundOrder(id))
+    await loadDetail(id)
   }
 
   const onPost = async (order: InboundOrderLine) => {
@@ -141,7 +146,9 @@ export default function AdminInboundPage() {
 
         {list === null && <SurfaceState kind='loading' message='正在加载入库单…' />}
         {list?.status === 'forbidden' && <SurfaceState kind='forbidden' message={list.message} />}
-        {list?.status === 'error' && <SurfaceState kind='error' message={list.message} />}
+        {list?.status === 'error' && (
+          <SurfaceState kind='error' message={list.message} onRetry={() => void load(status)} />
+        )}
         {list?.status === 'ok' && rows.length === 0 && (
           <SurfaceState kind='empty' message='这个筛选下没有入库单' />
         )}
@@ -171,7 +178,7 @@ export default function AdminInboundPage() {
                   <SurfaceState kind='forbidden' message={detail.message} />
                 )}
                 {detail?.status === 'error' && (
-                  <SurfaceState kind='error' message={detail.message} />
+                  <SurfaceState kind='error' message={detail.message} onRetry={() => void loadDetail(row.id)} />
                 )}
                 {detail?.status === 'ok' && (
                   <View>

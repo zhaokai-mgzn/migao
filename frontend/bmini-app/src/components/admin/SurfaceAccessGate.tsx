@@ -40,23 +40,9 @@ interface AdminGrantGateProps {
  */
 export default function AdminGrantGate({ testid, guide }: AdminGrantGateProps) {
   return (
-    <View
-      data-testid={testid}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '80px 32px',
-        textAlign: 'center',
-      }}
-    >
-      <Text style={{ fontSize: '32px', fontWeight: '600', color: '#312c26' }}>
-        {SURFACE_NEEDS_ADMIN_GRANT_TEXT}
-      </Text>
-      <Text style={{ marginTop: '16px', fontSize: '26px', color: '#7e6f57', lineHeight: '1.6' }}>
-        {guide}
-      </Text>
+    <View data-testid={testid} className='admin-grant-gate'>
+      <Text className='admin-grant-gate__title'>{SURFACE_NEEDS_ADMIN_GRANT_TEXT}</Text>
+      <Text className='admin-grant-gate__guide'>{guide}</Text>
     </View>
   )
 }

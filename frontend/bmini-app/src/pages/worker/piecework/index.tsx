@@ -26,7 +26,7 @@
  * 读取中 / 读不到（可重试）/ 未登录（去登录）/ 读到了（空态或读数）—— 「读不到」与「没干活」
  * 是两个事实；读失败**不冒充**空态、不冒充 ¥0.00。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { Button, Text, View } from '@tarojs/components'
 import {
@@ -281,35 +281,48 @@ export default function WorkerPieceworkPage() {
   const [phase, setPhase] = useState<PieceworkPhase>(workerReady ? 'loading' : 'unauthorized')
   const [model, setModel] = useState<PieceworkModel | null>(null)
   const [message, setMessage] = useState('')
+  /** 请求去重 + 乱序丢弃（issue #10605 M24） */
+  const loadingRef = useRef(false)
+  const seqRef = useRef(0)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!workerReady) {
       setPhase('unauthorized')
       return
     }
-    setPhase('loading')
+    // 静默重读撞上在飞请求 ⇒ 不重复发（首屏 effect + useDidShow 只发一次）
+    if (silent && loadingRef.current) return
+    const seq = ++seqRef.current
+    loadingRef.current = true
+    // 重入保留旧列表、不闪「正在读取计件…」；切换期间 / 显式刷新才走 loading
+    if (!silent) setPhase('loading')
     setMessage('')
-    const res = await readWorkerPiecework(range || undefined)
-    if (res.success) {
-      const next = pieceworkModel(res.data)
-      if (next) {
-        setModel(next)
-        setPhase('ready')
+    try {
+      const res = await readWorkerPiecework(range || undefined)
+      if (seq !== seqRef.current) return
+      if (res.success) {
+        const next = pieceworkModel(res.data)
+        if (next) {
+          setModel(next)
+          setPhase('ready')
+          return
+        }
+        // 读数形状不对 = 读不到（**不**把它当成 0 元 / 空月）
+        setMessage(READ_FAILED_HINT)
+        setPhase('error')
         return
       }
-      // 读数形状不对 = 读不到（**不**把它当成 0 元 / 空月）
-      setMessage(READ_FAILED_HINT)
+      // 🔴 401 = 未登录 / 会话失效 ⇒ 只清本机工人身份并引导登录
+      if (res.statusCode === 401) {
+        clearWorkerSession()
+        setPhase('unauthorized')
+        return
+      }
+      setMessage(res.message || READ_FAILED_HINT)
       setPhase('error')
-      return
+    } finally {
+      if (seq === seqRef.current) loadingRef.current = false
     }
-    // 🔴 401 = 未登录 / 会话失效 ⇒ 只清本机工人身份并引导登录
-    if (res.statusCode === 401) {
-      clearWorkerSession()
-      setPhase('unauthorized')
-      return
-    }
-    setMessage(res.message || READ_FAILED_HINT)
-    setPhase('error')
   }, [range, workerReady])
 
   useEffect(() => {
@@ -318,7 +331,7 @@ export default function WorkerPieceworkPage() {
 
   // 从其它页面发货 / 报工 / 报返工后返回本页时重读（weapp 页面栈不重挂）。
   useDidShowSafe(useCallback(() => {
-    if (workerReady) void load()
+    if (workerReady) void load(true)
   }, [workerReady, load]))
 
   const goWorkerLogin = useCallback(() => {

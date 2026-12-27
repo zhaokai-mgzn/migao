@@ -35,7 +35,7 @@ jest.mock('../src/store/authStore', () => ({
 
 import Taro from '@tarojs/taro'
 import { get } from '../src/utils/request'
-import DashboardPage from '../src/pages/dashboard/index/index'
+import DashboardPage, { TODO_PREVIEW_LIMIT } from '../src/pages/dashboard/index/index'
 import {
   getProductionTodoOverview,
   productionTodoTargetUrl,
@@ -146,7 +146,9 @@ describe('生产概览（待办优先）页', () => {
     expect(screen.getByTestId('production-todo-to_schedule')).toBeTruthy()
     // 文案逐字来自服务端（等待时长由服务端规则引擎算，前端不生成）
     expect(screen.getByText(/已等待 6\.0 小时还没开工/)).toBeTruthy()
-    expect(screen.getByText(/超过阈值 4\.0 小时，来源：系统兜底默认值/)).toBeTruthy()
+    expect(screen.getByText(/超过阈值 4\.0 小时，按系统默认 4 小时判断/)).toBeTruthy()
+    // issue #10605 M6：内部「兜底」说法不得上屏
+    expect(screen.queryByText(/兜底/)).toBeNull()
   })
 
   test('每件可点即办：点一下跳**服务端给的**页面路由，且该路由在 app.config 里已声明（不是死链）', async () => {
@@ -229,7 +231,47 @@ describe('生产概览（待办优先）页', () => {
     expect(progress.textContent).toContain('已完成 8')
     expect(progress.textContent).not.toContain('紧急')
     // 阈值来源透传（端点不另设阈值 ⇒ 页面上「阈值从哪来」可见）
-    expect(progress.textContent).toContain('系统兜底默认值')
+    expect(progress.textContent).toContain('按系统默认 4 小时判断')
+    expect(progress.textContent).toContain('做了一半只表示进度，不算卡住')
+    expect(progress.textContent).not.toContain('兜底')
+  })
+
+  test('issue #10605 M5：待办默认只渲染前 8 条，其余折叠为「还有 N 件」并可展开（头部数字同源 todo_total）', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      ...TODOS[0],
+      id: `stuck:op-${i}`,
+      title: `订单 SO20261227${i} · 卡点`,
+    }))
+    stubNetwork(overview(many))
+    render(<DashboardPage />)
+
+    await waitFor(() => expect(screen.getByText(/今天要处理的 12 件事/)).toBeTruthy())
+    // 默认只渲染 N 条（常量导出，不写死数字）
+    expect(screen.getAllByTestId('production-todo-stuck')).toHaveLength(TODO_PREVIEW_LIMIT)
+    expect(screen.getByText('还有 4 件，查看全部')).toBeTruthy()
+
+    fireEvent.click(screen.getByTestId('production-todo-toggle'))
+    expect(screen.getAllByTestId('production-todo-stuck')).toHaveLength(12)
+    expect(screen.getByText('收起')).toBeTruthy()
+  })
+
+  test('issue #10605 M5：待办不超过上限时没有折叠开关', async () => {
+    stubNetwork(overview())
+    render(<DashboardPage />)
+
+    await waitFor(() => expect(screen.getAllByTestId('production-todo-stuck')).toHaveLength(1))
+    expect(screen.queryByTestId('production-todo-toggle')).toBeNull()
+  })
+
+  test('issue #10605 M6：阈值来源用用户向表述（默认 / 历史），不出现「兜底」', async () => {
+    stubNetwork(overview())
+    render(<DashboardPage />)
+
+    await waitFor(() => expect(screen.getByTestId('production-progress')).toBeTruthy())
+    const progress = screen.getByTestId('production-progress')
+    expect(progress.textContent).toContain('按系统默认 4 小时判断')
+    expect(progress.textContent).not.toContain('兜底')
+    expect(screen.getByTestId('production-todo-stuck').textContent).not.toContain('兜底')
   })
 
   test('服务层：拉取结果是三态（ok / forbidden / error），403 与「空」可区分', async () => {

@@ -1,3 +1,5 @@
+@use '../../styles/variables.scss' as *;
+
 .gen-image-card {
   background: #ffffff;
   border-radius: 16px;
@@ -7,7 +9,9 @@
   &--empty {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    & > * + * {
+      margin-top: 8px;
+    }
   }
 
   &__empty-text {
@@ -17,7 +21,7 @@
 
   &__empty-hint {
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 
   &__header {
@@ -35,7 +39,7 @@
 
   &__subtitle {
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
     max-width: 60%;
     overflow: hidden;
     white-space: nowrap;
@@ -59,7 +63,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    height: 68px;
+    /* issue #10605 M7：保存可点区 ≥ 88 设计 px（原 34 CSS px 高） */
+    min-height: 88px;
+    height: 88px;
     padding: 0 32px;
     border-radius: 12px;
     background: #48618f;
@@ -71,6 +77,6 @@
     display: block;
     margin-top: 12px;
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 }

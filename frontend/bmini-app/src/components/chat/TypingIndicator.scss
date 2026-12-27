@@ -1,3 +1,5 @@
+@use '../../styles/variables.scss' as *;
+
 .typing-indicator {
   display: flex;
   align-items: center;
@@ -10,13 +12,17 @@
     border-radius: 16px 16px 16px 4px;
     padding: 16px 20px;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
-    gap: 8px;
+    & > * + * {
+      margin-left: 8px;
+    }
   }
 
   &__dots {
     display: flex;
     align-items: center;
-    gap: 6px;
+    & > * + * {
+      margin-left: 6px;
+    }
   }
 
   &__dot {
@@ -41,7 +47,7 @@
 
   &__text {
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
     margin-left: 8px;
   }
 }

@@ -178,8 +178,12 @@ it('③ 选中批次 ⇒ 面板出现；原因来自服务端（四选一，默�
   expect(panel.textContent).toContain('PC-20261020-0007')
   expect(screen.getByTestId('worker-stock-before').textContent).toContain('45.5')
   for (const reason of REASONS) {
-    expect(screen.getByTestId(`worker-stock-reason-${reason.code}`).textContent).toBe(reason.label)
+    // issue #10605 M25：选中的原因有 ✓ 文字反馈（不只靠底色）
+    const expected = reason.code === 'miscount' ? `✓ ${reason.label}` : reason.label
+    expect(screen.getByTestId(`worker-stock-reason-${reason.code}`).textContent).toBe(expected)
   }
+  // 选中的批次行也有文字反馈（不只靠边框色）
+  expect(screen.getByTestId('worker-stock-row-selected-0').textContent).toContain('已选')
   // 默认预选第一个原因（工人少点一次；仍可改）
   expect(screen.getByTestId('worker-stock-reason-miscount').className).toContain('--active')
 })
@@ -426,4 +430,18 @@ it('⑮ 确认框 Promise reject ⇒ 面板内有可见错误、不发写请求�
   const error = await screen.findByTestId('worker-stock-form-message')
   expect(error.textContent).toContain('确认框')
   expect(mockSubmit).not.toHaveBeenCalled()
+})
+
+it('issue #10605 M6 / M25：搜索 placeholder 不含研发词「模糊查询」；选中原因 / 批次都有文字反馈', async () => {
+  await renderLoggedIn()
+  const input = screen.getByTestId('worker-stock-keyword')
+  expect(input.getAttribute('placeholder')).not.toContain('模糊查询')
+  expect(input.getAttribute('placeholder')).toContain('批次号')
+
+  fireEvent.click(screen.getByTestId('worker-stock-row-0'))
+  await screen.findByTestId('worker-stock-panel')
+  expect(screen.getByTestId('worker-stock-row-selected-0').textContent).toContain('已选')
+  fireEvent.click(screen.getByTestId('worker-stock-reason-damaged'))
+  expect(screen.getByTestId('worker-stock-reason-damaged').textContent).toContain('✓')
+  expect(screen.getByTestId('worker-stock-reason-miscount').textContent).not.toContain('✓')
 })

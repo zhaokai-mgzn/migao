@@ -293,7 +293,7 @@ export default function WorkerCutCalcPage() {
             去报工
           </Button>
           <Button
-            className='worker-cut-calc__action'
+            className='worker-cut-calc__action worker-cut-calc__action--ghost'
             data-testid='worker-cut-calc-rescan'
             onClick={() => {
               setPhase('scan')

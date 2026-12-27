@@ -1,3 +1,5 @@
+@use '../../styles/variables.scss' as *;
+
 .knowledge-card {
   background: #ffffff;
   border-radius: 12px;
@@ -7,9 +9,11 @@
   &__header {
     display: flex;
     align-items: center;
-    gap: 8px;
     padding: 16px 20px;
     border-bottom: 1px solid #f2ede5;
+    & > * + * {
+      margin-left: 8px;
+    }
   }
 
   &__header-icon {
@@ -57,11 +61,11 @@
 
   &__source {
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 
   &__score {
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 }

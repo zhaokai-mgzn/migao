@@ -192,6 +192,22 @@ export default function ProcessingOrderDetailPage() {
     void load()
   }, [load])
 
+  /** 分块重试（issue #10605 M23）：只重调失败的那一块，不动整页三态。 */
+  const reloadOps = useCallback(async () => {
+    if (!orderId) return
+    const ops = await getOrderOperations(orderId)
+    const opsData = ops.success ? (ops.data ?? null) : null
+    setDetail(opsData)
+    setOpsFailed(opsData === null)
+  }, [orderId])
+
+  const reloadStuck = useCallback(async () => {
+    if (!orderId) return
+    const stuckRes = await getStuckPoints(orderId)
+    setStuck(stuckRes.status === 'ok' ? (stuckRes.data.stuck ?? []) : null)
+    setStuckFailed(stuckRes.status !== 'ok')
+  }, [orderId])
+
   const progress = detail?.progress
   const positions = detail?.positions || []
   // 缺键的行**不渲染**（不补默认值、不摆 '—' 占位）—— 页头只放商家真的能读到的字段
@@ -320,7 +336,18 @@ export default function ProcessingOrderDetailPage() {
                 {`已完成 ${progress.done}/${progress.total}`}
               </Text>
             )}
-            {opsFailed && <Text className='order-detail__hint'>工序进度没加载出来 —— 再进本页试一次</Text>}
+            {opsFailed && (
+              <View className='order-detail__error' data-testid='order-detail-ops-error'>
+                <Text className='order-detail__hint'>工序进度加载失败</Text>
+                <Button
+                  className='order-detail__retry'
+                  data-testid='order-detail-ops-retry'
+                  onClick={() => void reloadOps()}
+                >
+                  重试
+                </Button>
+              </View>
+            )}
             {!opsFailed && positions.length === 0 && (
               <Text className='order-detail__hint'>本单还没有工序（还没排产）</Text>
             )}
@@ -365,9 +392,16 @@ export default function ProcessingOrderDetailPage() {
             </View>
           )}
           {stuckFailed && (
-            <Text className='order-detail__hint' data-testid='order-detail-stuck-hint'>
-              待开工列表没加载出来 —— 再进本页试一次
-            </Text>
+            <View className='order-detail__error' data-testid='order-detail-stuck-hint'>
+              <Text className='order-detail__hint'>待开工列表加载失败</Text>
+              <Button
+                className='order-detail__retry'
+                data-testid='order-detail-stuck-retry'
+                onClick={() => void reloadStuck()}
+              >
+                重试
+              </Button>
+            </View>
           )}
         </>
       )}

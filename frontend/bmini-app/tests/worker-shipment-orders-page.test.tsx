@@ -574,4 +574,29 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     expect(JSON.stringify(rows)).not.toContain('A-01-03')
   })
 
+
+  it('M24 首屏只发一次请求（useDidShow 与 mount 并发去重）；返回本页保留旧列表静默重读', async () => {
+    let onShow: (() => void) | null = null
+    ;(useDidShow as jest.Mock).mockImplementation((cb: () => void) => { onShow = cb })
+    let releaseFirst: (value: any) => void = () => {}
+    mockList.mockReturnValue(new Promise((resolve) => { releaseFirst = resolve }))
+    renderPage()
+    await act(async () => {})
+    await act(async () => { onShow?.() })
+    expect(mockList).toHaveBeenCalledTimes(1)
+    await act(async () => { releaseFirst(okPage([READY_ROW])) })
+    await screen.findByTestId('shipment-orders-list')
+
+    let releaseSecond: (value: any) => void = () => {}
+    mockList.mockReturnValue(new Promise((resolve) => { releaseSecond = resolve }))
+    await act(async () => { onShow?.() })
+    // 返回本页：loading 不出现、旧列表还在
+    expect(screen.queryByTestId('shipment-orders-loading')).toBeNull()
+    expect(screen.getByTestId('shipment-orders-list')).toBeTruthy()
+    await act(async () => { releaseSecond(okPage([HALF_ROW])) })
+    await waitFor(() =>
+      expect(screen.getByTestId('shipment-orders-no-0').textContent).toContain('0901-000085'),
+    )
+    expect(mockList).toHaveBeenCalledTimes(2)
+  })
 })

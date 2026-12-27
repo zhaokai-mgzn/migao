@@ -71,12 +71,14 @@
     &--bullet {
       display: flex;
       align-items: flex-start;
-      gap: 8px;
 
       &::before {
         content: '•';
         flex-shrink: 0;
         line-height: 1.5em;
+      }
+      & > * + * {
+        margin-left: 8px;
       }
     }
   }
@@ -149,7 +151,7 @@
 
   &__time {
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
     margin-top: 6px;
     padding: 0 4px;
   }
@@ -158,9 +160,11 @@
   &__images {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
     margin-top: 12px;
     padding: 0 4px;
+    & > * {
+      margin: 0 8px 8px 0;
+    }
   }
 
   &__image {
@@ -175,18 +179,22 @@
     margin-top: 12px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    & > * + * {
+      margin-top: 8px;
+    }
   }
 
   &__tool-item {
     display: flex;
     align-items: center;
-    gap: 8px;
     padding: 10px 16px;
     background: #f2ede5;
     border-radius: $radius-md;
     font-size: 24px;
     color: $text-secondary;
+    & > * + * {
+      margin-left: 8px;
+    }
   }
 
   &__tool-icon {
@@ -203,13 +211,17 @@
     margin-top: 12px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    & > * + * {
+      margin-top: 12px;
+    }
   }
 
   &__card-group {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    & > * + * {
+      margin-top: 12px;
+    }
   }
 
   &__card-placeholder {
@@ -224,7 +236,7 @@
 
   &__card-text {
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
   }
 
   // 错误消息
@@ -253,8 +265,10 @@
 .message-bubble__source {
   display: flex;
   align-items: center;
-  gap: 6px;
   margin-bottom: 4px;
+  & > * + * {
+    margin-left: 6px;
+  }
 }
 
 .message-bubble__source-logo {
@@ -269,10 +283,10 @@
   align-items: center;
   font-size: 24px;
   line-height: 1;
-  color: #b8aa94;
+  color: $text-secondary;
   letter-spacing: 0.5px;
 }
 
 .message-bubble__source-text--human {
-  color: #059669;
+  color: #047857;
 }
