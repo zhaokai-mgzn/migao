@@ -28,6 +28,9 @@ export const PUBLIC_ROUTES = [
   // 打印站打印页（issue #9871）：打印站的隐藏浏览器没有商家 cookie，凭一次性打印页 token
   // 自己换数据；在公开名单里 ⇒ AuthProvider 不跑会话恢复、401 也不会被跳登录页。
   '/print',
+  // Windows 终端企业员工免登录跳转落地页（issue #10663）：打开时还没有浏览器会话，
+  // 凭 URL 里的一次性票据兑换；必须公开，否则 AuthProvider 先判未登录把票据丢掉。
+  '/auth/desktop',
 ]
 
 /** 是否公开路由（无需认证即可访问；精确匹配 + 子路径前缀；容忍 query string） */
