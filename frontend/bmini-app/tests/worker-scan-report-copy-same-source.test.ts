@@ -81,8 +81,66 @@ function fold(text: string): string {
 
 /** 扫码页标题（H5 `scanView` 的 `<h1>`，裸字面量） */
 const TITLE = '扫码报工'
-/** 副标题（`扫一次码 = …` 那句话；issue #7845 起手输框已撤 ⇒ 只留「扫水洗唛」指路 + 自动报工的承诺） */
-const H5_SUBTITLE = '用水洗唛上的二维码扫一次（微信扫一扫 / 手机相机）—— 扫到就自动报工，不用再点按钮。'
+
+/**
+ * 扫码指引（issue #10604 W9 / PR #10606：按环境出话，**不再**承诺「扫到就自动报工，不用再点按钮」）：
+ * - 终端壳（本机桥在场，`terminalCapabilities(state).state !== CAP_STATE_ABSENT`）⇒ 扫码枪口径；
+ * - 手机浏览器 ⇒ 微信扫一扫 / 手机相机口径；
+ * - 共同尾句：通常自动报工，需要核对批次 / 选工序时仍要点【报工】。
+ *
+ * 本守卫只钉新 copy 的**结构 + 两套环境文案 + 共同尾句**；旧冻结副标题（`扫到就自动报工，不用再点按钮`）
+ * 已随 PR #10606 退场（新 H5 只在历史注释里留痕）⇒ **不再作为判据锚**。
+ */
+const SCAN_GUIDE_PHONE = '用水洗唛上的二维码扫一次（微信扫一扫 / 手机相机）'
+const SCAN_GUIDE_SHELL = '用水洗唛对着本机扫码枪扫一次'
+const SCAN_GUIDE_SUFFIX = '—— 扫到通常会直接自动报工；需要核对批次或选工序时，再点屏上的【报工】确认。'
+/** 旧承诺（W9 起不得再出现在**代码面**；注释留痕允许） */
+const OLD_SCAN_OVERCLAIM = '扫到就自动报工，不用再点按钮'
+
+/**
+ * 扫码指引的判定（与 `copyViolations` 共用同一出口）：
+ * - 新 H5（有 `scanGuideCopy`）⇒ 必须 `scanView` 用 `<p class="wh5-sub">${esc(scanGuideCopy(state))}</p>`，
+ *   且函数按环境分两套文案（含 `terminalCapabilities(` + 手机/终端两套 + 共同尾句），
+ *   旧承诺不得留在代码面；
+ * - 旧 H5（PR #10606 尚未合并的过渡期）⇒ 只要求 `scanView` 的副标题锚点在且非空
+ *   （**不再冻结旧副标题**，否则本守卫会在 PR #10606 合并后反而变红）。
+ */
+function scanGuideViolations(h5: string): string[] {
+  const out: string[] = []
+  const scanAt = h5.indexOf('function scanView(')
+  const scan = scanAt < 0 ? '' : h5.slice(scanAt)
+  if (h5.includes('function scanGuideCopy(')) {
+    const fnStart = h5.indexOf('function scanGuideCopy(')
+    // 取 scanGuideCopy 函数体（到下一个顶层 function 为止）
+    const fn = h5.slice(fnStart).split('\nfunction ')[0]
+    if (!scan.includes('<p class="wh5-sub">${esc(scanGuideCopy(state))}</p>')) {
+      out.push(`${WorkerH5Render}：scanView 副标题没有使用 scanGuideCopy(state)（新 copy 未接线）`)
+    }
+    if (!fn.includes('terminalCapabilities(')) {
+      out.push(`${WorkerH5Render}：scanGuideCopy 未按环境分流（缺 terminalCapabilities(）`)
+    }
+    if (!fn.includes(SCAN_GUIDE_PHONE)) {
+      out.push(`${WorkerH5Render}：scanGuideCopy 缺手机浏览器文案「${SCAN_GUIDE_PHONE}」`)
+    }
+    if (!fn.includes(SCAN_GUIDE_SHELL)) {
+      out.push(`${WorkerH5Render}：scanGuideCopy 缺终端壳文案「${SCAN_GUIDE_SHELL}」`)
+    }
+    if (!fn.includes(SCAN_GUIDE_SUFFIX)) {
+      out.push(`${WorkerH5Render}：scanGuideCopy 缺共同尾句「${SCAN_GUIDE_SUFFIX}」`)
+    }
+    if (nonCommentLines(h5).some(({ line }) => line.includes(OLD_SCAN_OVERCLAIM))) {
+      out.push(`${WorkerH5Render}：旧承诺「${OLD_SCAN_OVERCLAIM}」回到代码面（只能留注释）`)
+    }
+  } else {
+    const sub = scan.match(/<p class="wh5-sub">([^<]*)<\/p>/)
+    if (!sub) {
+      out.push(`${WorkerH5Render}：scanView 副标题锚点消失（或函数改名）⇒ 判据面断了`)
+    } else if (fold(sub[1]).length < 10) {
+      out.push(`${WorkerH5Render}：scanView 副标题为空（过渡期至少要有非空指引）`)
+    }
+  }
+  return out
+}
 /** 自动报工的回执（issue #7845：扫到码就记账 ⇒ 同一四段各有一个「已自动报工」变体，同样冻结） */
 const AUTO_DONE_NOTICE = '已自动报工'
 /** 登录页标题（issue #9948：与 `/w/` 同源的产品名「生意管家终端」，不是工序动作名） */
@@ -119,20 +177,14 @@ function copyViolations(h5: string, machine: string, mutations: readonly [string
         `用户逐字裁定②「工人屏全部统一到『报』」）`,
     )
   }
-  // ⚠️ 必须**限定在 `scanView` 之后**：`loginView` 里也有一个 `<p class="wh5-sub">`
-  //（「工号 + PIN 登录…」）—— 不加这个锚会抓到错的那一个（实测踩到，判据具名报错）。
-  const scanAt = h5.indexOf('function scanView(')
-  const h5Sub = scanAt < 0 ? null : h5.slice(scanAt).match(/<p class="wh5-sub">([^<]*)<\/p>/)
-  if (!h5Sub) out.push(`${WorkerH5Render}：scanView 副标题锚点消失（或函数改名）⇒ 判据面断了`)
+  // 扫码指引：新 H5 校验环境分流 + 新文案（issue #10604 W9）；旧 H5 仅校验锚点存在（不再冻结旧副标题）
+  out.push(...scanGuideViolations(h5))
 
   if (!h5.includes(`<h1 class="wh5-title">${TITLE}</h1>`)) {
     out.push(`${WorkerH5Render}：扫码页标题不是「${TITLE}」`)
   }
   if (!h5.includes(`<h1 class="wh5-title">${LOGIN_TITLE}</h1>`)) {
     out.push(`${WorkerH5Render}：登录页标题不是「${LOGIN_TITLE}」`)
-  }
-  if (h5Sub && fold(h5Sub[1]) !== H5_SUBTITLE) {
-    out.push(`${WorkerH5Render}：副标题实际「${fold(h5Sub[1])}」≠「${H5_SUBTITLE}」`)
   }
   for (const notice of [
     DONE_NOTICE,
@@ -194,16 +246,59 @@ describe('工人端「扫码报工」文案（H5 单面，issue #6868；2026-10-
     expect(violations.join('\n')).toContain('领活') // 具名到旧口径
   })
 
-  it('③ 之二 副标题改回旧串（口径回退）⇒ 判红', () => {
+  it('③ 之二 扫码副标题回退 / 锚点丢失 ⇒ 判红（新 H5 走 scanGuideCopy 分流；旧 H5 过渡期走非空锚点）', () => {
     const h5 = read(WorkerH5Render)
-    const scanAt = h5.indexOf('function scanView(')
-    const hit = h5.slice(scanAt).match(/<p class="wh5-sub">([^<]*)<\/p>/)
-    if (!hit) throw new Error('副标题锚点不存在（本红证会空跑 ⇒ 判据要点名）')
-    const mutated = h5.replace(hit[1], '扫一次码 = 把这道活领走（先领活再生产，做完不用再扫）')
-    expect(mutated).not.toBe(h5)
-    const violations = copyViolations(mutated, read(WorkerH5Machine))
-    expect(violations.length).toBeGreaterThanOrEqual(1)
-    expect(violations.join('\n')).toContain('副标题')
+    const machine = read(WorkerH5Machine)
+    if (h5.includes('function scanGuideCopy(')) {
+      // 新 copy（PR #10606）：把共同尾句换回旧承诺 ⇒ 既缺尾句、旧承诺又回到代码面
+      const mutated = h5.split(SCAN_GUIDE_SUFFIX).join(`扫到就自动报工，不用再点按钮。`)
+      expect(mutated).not.toBe(h5)
+      const violations = copyViolations(mutated, machine)
+      expect(violations.length).toBeGreaterThanOrEqual(1)
+      expect(violations.join('\n')).toContain('扫码指引')
+      expect(violations.join('\n')).toContain('旧承诺')
+      // 去掉终端壳分支 ⇒ 环境分流缺失判红
+      const noShell = h5.split(SCAN_GUIDE_SHELL).join('用水洗唛扫一次')
+      expect(copyViolations(noShell, machine).join('\n')).toContain('终端壳文案')
+      // 对照：真语料不报扫码指引问题
+      expect(scanGuideViolations(h5)).toEqual([])
+    } else {
+      // ⚠️ 必须限定在 scanView 之后（loginView 里也有一个 wh5-sub，先匹配会打偏）
+      const scanAt = h5.indexOf('function scanView(')
+      const at = h5.indexOf('<p class="wh5-sub">', scanAt)
+      const end = h5.indexOf('</p>', at)
+      if (at < 0 || end < 0) throw new Error('scanView 副标题锚点不存在（本红证会空跑）')
+      const mutated = h5.slice(0, at) + '<p class="wh5-sub"></p>' + h5.slice(end + '</p>'.length)
+      expect(mutated).not.toBe(h5)
+      const violations = copyViolations(mutated, machine)
+      expect(violations.join('\n')).toContain('副标题为空')
+      expect(scanGuideViolations(h5)).toEqual([])
+    }
+  })
+
+  it('③ 之二·判别力自证（新 copy 分支）：手机 / 终端 / 尾句 / 旧承诺回代码面 ⇒ 各自判红', () => {
+    const valid = [
+      'function scanGuideCopy(state) {',
+      '  const shell = terminalCapabilities(state).state !== CAP_STATE_ABSENT',
+      `  const how = shell ? '${SCAN_GUIDE_SHELL}' : '${SCAN_GUIDE_PHONE}'`,
+      `  return \`\${how} ${SCAN_GUIDE_SUFFIX}\``,
+      '}',
+      'function scanView(state) {',
+      '  return `<p class="wh5-sub">${esc(scanGuideCopy(state))}</p>`',
+      '}',
+    ].join('\n')
+    expect(scanGuideViolations(valid)).toEqual([])
+    expect(scanGuideViolations(valid + "\nconst old = '" + OLD_SCAN_OVERCLAIM + "'").join('\n')).toContain('旧承诺')
+    expect(scanGuideViolations(valid.split(SCAN_GUIDE_PHONE).join('扫码')).join('\n')).toContain('手机浏览器文案')
+    expect(scanGuideViolations(valid.split(SCAN_GUIDE_SHELL).join('扫码').split('terminalCapabilities(').join('x(')).join('\n')).toContain('终端壳文案')
+    expect(scanGuideViolations(valid.split('terminalCapabilities(').join('x(')).join('\n')).toContain('环境分流')
+    // 注释里的旧承诺不算代码面（允许留痕）
+    expect(scanGuideViolations(valid + '\n// ' + OLD_SCAN_OVERCLAIM)).toEqual([])
+    // 旧 H5 分支：空副标题 / 锚点消失 ⇒ 判红
+    const legacy = 'function scanView(state) {\n  return `<p class="wh5-sub">用水洗唛上的二维码扫一次</p>`\n}'
+    expect(scanGuideViolations(legacy)).toEqual([])
+    expect(scanGuideViolations(legacy.replace('用水洗唛上的二维码扫一次', '')).join('\n')).toContain('副标题为空')
+    expect(scanGuideViolations('function scanView(state) {}').join('\n')).toContain('锚点消失')
   })
 
   it('③ 之三 改回登录页标题 `工人领活` ⇒ 判红', () => {
