@@ -16,5 +16,8 @@ describe('H5 冷启动占位（issue #10638 F6）', () => {
     expect(html).toContain('MutationObserver')
     // issue #10646：Taro H5 会把 #app 换成 #container ⇒ 不能只观察旧 #app。
     expect(html).toContain('#container:not(:empty) ~ #app-boot')
+    // issue #10649：容器先出、首屏后到，占位延迟 1s 再撤，避免中间闪白。
+    expect(html).toContain('app-boot-hide')
+    expect(html).toContain('1s forwards')
   })
 })
