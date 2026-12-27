@@ -177,7 +177,9 @@ LEDGER_CEILINGS = {
     # **显式放宽**：这是新的公开码入口；它不读业务数据，不能加员工权限码。
     # issue #10397（2026-12-24）：移除旧 `GET /o/{shortCode}`（微信只有 `/s/` 规则，面料单也走 `/s/b/`）
     # ⇒ 36 → 35（**收窄**，上限随之下调）。
-    "UNANNOTATED_ENDPOINTS": 35,
+    # issue #10665（2026-12-27 打印站工作台）：设备 token 读写默认出纸 2 条 + 员工只读 team 面 2 条
+    # ⇒ 35 → 39（**显式放宽**：设备面认证在端点内；team 面有意不加 system:manage，只读 + 租户隔离）。
+    "UNANNOTATED_ENDPOINTS": 39,
 
     # issue #4923（2026-10-02）：`craft_config_query` 是**跨码工具**（6 个读端点分属三档生效码，
     # 工具声明生产域读码 `production:view`）⇒ 判据 2 的具名出口 `CODE_DIVERGENCE_EXCEPTIONS`
