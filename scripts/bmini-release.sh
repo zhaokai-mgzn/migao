@@ -30,14 +30,14 @@
 #   | ② | **顺序闸门** | `origin/release` ⊆ `origin/main`（复算 = `cut-release.sh --check`，退 2 即旁路）+ **本检出 HEAD == `origin/release`** + 无未提交改动 | 退 1（具名 + 出口「在部署机跑 cut-release.sh」）· 取不到远端 ⇒ 退 3 |
 #   | ③ | **构建** | `bmini-experience.sh build --env prod`（常量注入 + build:weapp + 产物断言，全是它的实现） | 退 1 |
 #   | ④ | **上传前断言** | 再跑一次 `deploy/scripts/bmini-assert-dist.sh <dist> --env prod`（dist 可能是上一次留下的） | 不过 ⇒ **拒绝上传**（退 1 / 不可判定退 3） |
-#   | ⑤ | **上传** | `bmini-experience.sh upload --env prod --version <显式给的版本号>`（版本号不自动递增、不猜） | 退 1 |
+#   | ⑤ | **上传** | 从 `frontend/bmini-app/package.json` 读取 `version`，再调 `bmini-experience.sh upload --env prod --version <该版本>`（不自动递增；`--version` 仅可选交叉校验） | 退 1 |
 #   | ⑥ | **回读 + 记录行** | 从上传日志抓 `TOTAL` 字节；`dist ÷ TOTAL` 必须落在「预算文件 calibration 台账的比值 ±3%」内 | 打印可粘贴行；比值越界 ⇒ **警告并退 3**（不可判定，不静默通过）；抓不到 TOTAL ⇒ 退 3 |
 #
 # ## 用法
 #
 #   scripts/bmini-release.sh --host-assert                 # 只判「本机是不是部署机」（零副作用）
 #   scripts/bmini-release.sh                               # ① ② ③ ④：构建 + 断言，**不上传**
-#   scripts/bmini-release.sh --upload --version 1.0.3 --desc "…"
+#   scripts/bmini-release.sh --upload --desc "…"       # 版本号读 frontend/bmini-app/package.json
 #                                                          # ①~⑥：再上传并打印可粘贴的发布记录行
 #
 #   没有 `--env`：本脚本是**发布**路径，恒为 `--env prod`（test 包那条腿是
@@ -67,6 +67,7 @@ ASSERT_DIST="${ROOT}/deploy/scripts/bmini-assert-dist.sh"
 BUDGET_JSON="${ROOT}/deploy/scripts/bmini-dist-budget.json"
 APP_DIR="${ROOT}/frontend/bmini-app"
 DIST="${APP_DIR}/dist"
+PKG_JSON="${APP_DIR}/package.json"
 
 # 部署机的**唯一标识** = SSH 别名（`~/.ssh/config` 的 `Host migao-deploy`）。禁写死 IP：
 # 那台机器走 DHCP，地址会变；别名是人与脚本都用同一个名字。
@@ -88,7 +89,7 @@ KEY=""
 
 usage() {
   cat <<'USAGE'
-用法: scripts/bmini-release.sh [--upload --version X.Y.Z [--desc '…'] [--key <私钥路径>]]
+用法: scripts/bmini-release.sh [--upload [--desc '…'] [--key <私钥路径>]]
       scripts/bmini-release.sh --host-assert
 
   （无参数）  ① 机器闸门 → ② 顺序闸门 → ③ 构建（--env prod）→ ④ 上传前断言
@@ -98,8 +99,8 @@ usage() {
   --host-assert  只判「本机是不是部署机」（零副作用；CI / 排障用）
 
 选项:
-  --version X.Y.Z   **必填**（仅 --upload）：体验版版本号，显式给、不自动递增、不从 package.json 猜
-  --desc '…'        版本备注（缺省交给 bmini-experience.sh：'bmini 体验版 <version>'）
+  --version X.Y.Z   **可选**（仅 --upload）：只做交叉校验；必须与 frontend/bmini-app/package.json 的 version 一致。版本号不自动递增，上传始终用 package.json 的版本
+  --desc '…'        版本备注（缺省交给 bmini-experience.sh：'bmini 体验版 <version>'；版本来自 package.json）
   --key <路径>      代码上传私钥（转交 bmini-experience.sh；等价于 MINIPROGRAM_UPLOAD_KEY）
 
 环境变量:
@@ -134,6 +135,22 @@ undecidable() {
 
 ok() { echo "   ✅ $*"; }
 warn() { echo "   ⚠️  $*"; }
+
+# 版本号唯一来源：frontend/bmini-app/package.json（「关于我们」也读它）。不自动递增、不猜。
+read_package_version() {
+  [ -f "$PKG_JSON" ] || die_usage "找不到 ${PKG_JSON}，无法确定上传版本（请先补齐/提交 package.json）"
+  python3 - "$PKG_JSON" <<'PYVER'
+import json
+import sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        data = json.load(f)
+    version = data.get("version", "")
+    print(version if isinstance(version, str) else "")
+except Exception:
+    print("")
+PYVER
+}
 
 # ── 参数 ───────────────────────────────────────────────────────────────────────
 while [ $# -gt 0 ]; do
@@ -468,10 +485,14 @@ if [ "$HOST_ASSERT" -eq 1 ]; then
 fi
 
 if [ "$UPLOAD" -eq 1 ]; then
-  [ -n "$VERSION" ] || die_usage "--upload 必须显式给 --version X.Y.Z（不自动递增、不从 package.json 猜）"
-  if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-    die_usage "--version 必须是 X.Y.Z（收到：${VERSION}）"
+  PKG_VERSION=$(read_package_version) || exit $?
+  if ! printf '%s' "$PKG_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+    die_usage "frontend/bmini-app/package.json 的 version 必须是 X.Y.Z（收到：${PKG_VERSION:-<空>}）"
   fi
+  if [ -n "$VERSION" ] && [ "$VERSION" != "$PKG_VERSION" ]; then
+    die_usage "--version (${VERSION}) 与 frontend/bmini-app/package.json 的 version (${PKG_VERSION}) 不一致；请只 bump package.json（不要靠 --version 覆盖）"
+  fi
+  VERSION=$PKG_VERSION
 elif [ -n "$VERSION" ] || [ -n "$DESC" ] || [ -n "$KEY" ]; then
   die_usage "--version / --desc / --key 只在 --upload 时有效（本档只构建 + 断言；要上传请显式加 --upload）"
 fi
