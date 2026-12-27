@@ -21,6 +21,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 
@@ -246,7 +247,7 @@ export default function DateField({
               data-testid="date-picker-year"
               value={viewYear}
               onChange={(e) => setViewYear(Number(e.target.value))}
-              className="h-8 flex-1 rounded border border-neutral-300 bg-white px-2 text-sm text-neutral-800 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+              className={cn(SELECT_CONTROL, 'h-8 flex-1')}
             >
               {yearOptions.map((year) => (
                 <option key={year} value={year}>
@@ -259,7 +260,7 @@ export default function DateField({
               data-testid="date-picker-month"
               value={viewMonth}
               onChange={(e) => setViewMonth(Number(e.target.value))}
-              className="h-8 flex-1 rounded border border-neutral-300 bg-white px-2 text-sm text-neutral-800 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+              className={cn(SELECT_CONTROL, 'h-8 flex-1')}
             >
               {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
                 <option key={month} value={month}>
