@@ -196,6 +196,13 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
     expect(screen.getByText('拍照入库')).toBeTruthy()
   })
 
+  it('拍照发货首页说明与实际页内要求一致（issue #10627）', async () => {
+    await renderLoggedIn()
+    // 页内要求「成品出库单 + 物流面单」；首页不再说「运单 / 商品标签」这种不同的材料
+    expect(screen.getByText('拍成品出库单 / 物流面单 ⇒ 生成发货单')).toBeTruthy()
+    expect(screen.queryByText('拍运单 / 商品标签 ⇒ 生成发货单')).toBeNull()
+  })
+
   it('工人功能入口各自跳对路由（都走 gaps.ts 的路由常量，不写字面量）', async () => {
     await renderLoggedIn()
 
