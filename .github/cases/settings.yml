@@ -983,7 +983,7 @@ cases:
       - "站点级默认出纸映射：单据类型 × 纸型 → 本打印站已上报打印机，终端编辑并保存到 print_stations.print_defaults（设备 token 读写 /api/print-stations/agent/defaults）；admin-web 打印预览在没有浏览器记忆时读取本地打印站的只读默认值，有浏览器记忆时仍以浏览器记忆优先"
       - "Windows 主窗在 1024×600 / 1024×768 / 1366×768 / 1920×1080 与 125% / 150% DPI 下可完整看到顶栏与配对区，内容超出可纵向滚动；窗口初始尺寸夹到工作区，卡片按可用宽度自适应，登录/默认设置对话框不超出工作区"
     precondition: "本用例是 [frontend-contract/backend-contract] 打印站工作台用例：后端/Linux 侧由 JUnit + 终端静态测试自建夹具，Windows 真机由测试机截图验收；不进入 agent-eval 冒烟"
-    skip_reason: "[frontend-contract/backend-contract] 打印站工作台（本机/远端打印机管理 + 站点默认出纸 + Windows 屏幕适配）；由 JUnit / vitest / 终端 unittest 与 Windows 真机截图验证，不进入 agent-eval 冒烟"
+    skip_reason: "[frontend-contract] 打印站工作台（本机/远端打印机管理 + 站点默认出纸 + Windows 屏幕适配）；由 JUnit / vitest / 终端 unittest 与 Windows 真机截图验证，不进入 agent-eval 冒烟"
     merge_log: "2026-12-27 新增（issue #10665 / migao-terminal#178）：Windows 打印站工作台，含本机打印机管理、租户内其他打印站只读、站点级默认出纸映射与多屏幕/DPI 适配"
     traces:
       tests:
