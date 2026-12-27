@@ -1,5 +1,13 @@
 # 套号落库 + 二维码粒度（套 × 部位）+ 扫码报工闭环（一次扫码 ⇒ 进度 / 计件 / 卡点）
 
+> 🔴 **2026-12-27 改判（V273 / issue #10643）**：件身份 = **商品行（`order_item_id`）+ 件类型**
+> （成品帘 `part` / 专属件 `option` + `option_name`）；`set_no` / 部位只作展示快照，不再参与件唯一键、
+> 筛选、写面校验或统计折叠。码面仍可印「单号 + 套号 + 部位」（展示），但同一商品行即同一件；
+> 旧码（加工单码）选择单位改为「一件」（`piece_selections` 一件一行，`needs_selection=["piece"]`），
+> 不再「先选套再选部位」；`processing_order_sets` 仍作生产分组 / 套级工序。本文 2026-09 的
+> 「套 × 部位」粒度与旧码两跳选择是当时设计沿革，现行口径以本块与
+> `docs/design/quality-rework-inspection-model.md` §10 为准。
+
 > **状态**：**设计单**（docs-only，**不改生产代码、不碰 ai-agent**）。issue **#4687**。
 >
 > ## 用户裁定（**硬约束，本文不得自行改判**）
@@ -234,14 +242,14 @@ CSO260915-02615-014      ← 加工单号 CSO260915-02615 的第 14 套
 
 ### 2.3 二维码：内容、粒度、与既有 `qr_token` 的关系
 
-**内容 = 单号 + 套号 + 部位**（真值源 `:11` 逐字）；**粒度 = 一部位一码**（**裁定②-1**）。
+**内容 = 单号 + 套号 + 部位**（真值源 `:11` 逐字）；**粒度 = 一件一码**（V273 / #10643 起：商品行 `order_item_id` + 件类型；原「一部位一码」为历史口径）。
 **载体 = token（不是明文拼接）**：
 
 | 项 | 设计 |
 |---|---|
 | 载体 | **新表 `processing_set_part_tokens`**：`id` / `tenant_id` / `processing_order_id` / `set_id` / `order_item_id`（部位）/ `position_kind` / `token`（`VARCHAR(64)`，32 位 UUID 去横线，**与既有 `qr_token` 同格式**）/ `print_count` / `created_at` / `updated_at` / `deleted` |
 | 唯一键 | `uk_set_part_tokens_token (token) WHERE deleted = 0`（**与既有 `uk_processing_orders_qr_token` 逐字同款**） |
-| 唯一键 | `uk_set_part_tokens_part (tenant_id, set_id, order_item_id) WHERE deleted = 0` ⇒ **一部位一码**；同一部位重复打印 = **复用同一 token**（不换码） |
+| 唯一键 | `uk_set_part_tokens_part (tenant_id, order_item_id) WHERE deleted = 0 AND piece_kind='part'` ⇒ **一件一码**（V273 / #10643 起；旧 `(tenant_id, set_id, order_item_id)` 由 V273 替换）；同一件重复打印 = **复用同一 token**（不换码） |
 | 撤销 | **同 F3 语义**：`UPDATE … SET token = NULL WHERE …` ⇒ 已打印的码立即失效；**不换新 token**（理由与 F3 注释逐字同款：「撤销的语义是「这张纸作废」，不是「静默换一张纸」」） |
 | 打印次数 | `print_count`，原子自增（与 `ProcessingOrderMapper.incrementPrintCount` 同款 `COALESCE(print_count,0)+1`；理由：多人同时打印不丢计数） |
 | **工序** | **不进码**（裁定②-1 + 真值源 `:11` 逐字只写「单号+套号+部位」）—— 码量论证见下 |
