@@ -36,8 +36,9 @@ import BatchChangeNotice from '@/components/production/BatchChangeNotice'
 // 不再常驻订单明细页（用户 2026-10-28 逐字「打印流水应该放到打印预览界面上……不要放到订单明细中」）
 import PrintLogPanel from '@/components/orders/PrintLogPanel'
 import PrintStationPicker from '@/components/orders/PrintStationPicker'
-import { printStationApi } from '@/lib/api-print-stations'
+import { printStationApi, type StationPrintDefault } from '@/lib/api-print-stations'
 import {
+  findStationDefaultPrinter,
   readStoredDestination,
   resolvePrintDestination,
   saveLastPrintDestination,
@@ -46,6 +47,7 @@ import {
 } from '@/lib/print-destination'
 import { usePrintStations } from '@/lib/use-print-stations'
 import { useLocalPrinters } from '@/lib/use-local-printers'
+import { useLocalPrintStation } from '@/lib/use-local-print-station'
 import { sendLocalPrint } from '@/lib/local-print-agent'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useOptionCatalog, washLabelOptionGroupsFromCatalog } from '@/lib/option-catalog'
@@ -292,6 +294,27 @@ export default function OrderDetailPage() {
   const printStations = usePrintStations(hasPermission('system:manage'))
   /** 本机打印机（终端本机服务自动发现；issue #10157）—— 不需要配对，终端没开 ⇒ 空 */
   const localPrint = useLocalPrinters(Boolean(previewTarget))
+  /** 本机终端所属打印站 + 它的站点级默认出纸（issue #10665）；没有配对/没开终端 ⇒ 空，不打扰 */
+  const localStation = useLocalPrintStation(Boolean(previewTarget))
+  const [stationDefaults, setStationDefaults] = useState<StationPrintDefault[]>([])
+  useEffect(() => {
+    if (!previewTarget || !localStation) {
+      setStationDefaults([])
+      return
+    }
+    let alive = true
+    printStationApi
+      .teamDefaults(localStation.stationId)
+      .then((res) => {
+        if (alive) setStationDefaults(res.data?.data ?? [])
+      })
+      .catch(() => {
+        if (alive) setStationDefaults([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [previewTarget, localStation])
   /**
    * 当前要打印的那一张（联合打印中 = 当前这一张，否则 = 预览中的单据）。
    * 出纸位置：单张与联合打印都按「单据 + 纸型」各自记（issue #10157 / #10291），
@@ -307,13 +330,16 @@ export default function OrderDetailPage() {
       setPrintDest({ kind: 'system' })
       return
     }
+    const stored = readStoredDestination(stationTarget, stationMedia)
+    const stationDefault = stored ? null : findStationDefaultPrinter(stationDefaults, stationTarget, stationMedia)
     const { dest } = resolvePrintDestination(
-      readStoredDestination(stationTarget, stationMedia),
+      stored,
       printStations.stations,
       localPrint.printers,
+      stationDefault,
     )
     setPrintDest(dest)
-  }, [stationTarget, stationMedia, printStations.stations, localPrint.printers])
+  }, [stationTarget, stationMedia, printStations.stations, localPrint.printers, stationDefaults])
 
   const changePrintDest = useCallback(
     (dest: PrintDestination) => {
@@ -415,7 +441,8 @@ export default function OrderDetailPage() {
       // 本机打印服务可能刚被打开（预览打开时探测为空）⇒ 为空时再探一次
       const localPrinters =
         localPrint.printers.length > 0 ? localPrint.printers : await localPrint.ensurePrinters()
-      const { dest, fallback } = resolvePrintDestination(stored, stations, localPrinters)
+      const stationDefault = stored ? null : findStationDefaultPrinter(stationDefaults, target, media)
+      const { dest, fallback } = resolvePrintDestination(stored, stations, localPrinters, stationDefault)
       // 「上次打印的配置」= 这次真正用的出纸位置（首次默认 / 回退后也记下，下次直接沿用）
       savePrintDestination(target, media, dest)
       // 全局上一次默认：只有真能静默出纸的目标才记（回退到系统对话框不覆盖掉可用的默认打印机）

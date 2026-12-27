@@ -58,6 +58,7 @@
     "order_shipments.photo_refs",
     "order_shipments.recognition",
     "piecework_settlements.line_items",
+    "print_stations.print_defaults",
     "print_stations.printers",
     "processing_fee_combinations.items",
     "processing_items.options",

@@ -437,11 +437,12 @@ def test_red_proof_ceiling_is_pinned_to_the_lowered_reading():
     # ⇒ 台账 30 → 35，上限同批放宽（diff 里看得见）。
     # issue #10453（2026-12-23）：新增整单批量裁剪码浏览器入口 GET /s/b/{}（permitAll）⇒ 35 → 36。
     # issue #10397（2026-12-24）：移除旧 GET /o/{} ⇒ 36 → 35。
-    assert counts["UNANNOTATED_ENDPOINTS"] == ledger_len == 35, (
-        f"台账现值不是 35（读数 {counts['UNANNOTATED_ENDPOINTS']} / 条数 {ledger_len}）"
+    # issue #10665（2026-12-27 打印站工作台）：设备默认出纸 2 条 + 员工只读 team 面 2 条 ⇒ 35 → 39。
+    assert counts["UNANNOTATED_ENDPOINTS"] == ledger_len == 39, (
+        f"台账现值不是 39（读数 {counts['UNANNOTATED_ENDPOINTS']} / 条数 {ledger_len}）"
         "—— 若这是有意的，请同批把本判据与上限一起更新"
     )
-    assert MANIFEST.LEDGER_CEILINGS["UNANNOTATED_ENDPOINTS"] == 35, "上限没跟着更新到现值"
+    assert MANIFEST.LEDGER_CEILINGS["UNANNOTATED_ENDPOINTS"] == 39, "上限没跟着更新到现值"
     for pattern in ("POST /api/admin/image-recognition", "POST /api/admin/image-recognition/interpret"):
         assert pattern not in PARITY.UNANNOTATED_ENDPOINTS, f"`{pattern}` 还在台账里（识别没落地）"
 

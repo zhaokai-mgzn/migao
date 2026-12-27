@@ -1,4 +1,4 @@
-// case_ids: ST-015, ST-016
+// case_ids: ST-015, ST-016, ST-027
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -7,8 +7,10 @@ import com.migao.admin.dto.print.PrintStationDtos.PairCodeResponse;
 import com.migao.admin.dto.print.PrintStationDtos.PairRequest;
 import com.migao.admin.dto.print.PrintStationDtos.PairResponse;
 import com.migao.admin.dto.print.PrintStationDtos.PrinterInfo;
+import com.migao.admin.dto.print.PrintStationDtos.PrintDefault;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationView;
 import com.migao.admin.dto.print.PrintStationDtos.ReportPrintersRequest;
+import com.migao.admin.dto.print.PrintStationDtos.SavePrintDefaultsRequest;
 import com.migao.admin.entity.PrintStation;
 import com.migao.admin.entity.PrintStationPairCode;
 import com.migao.admin.exception.BusinessException;
@@ -314,6 +316,65 @@ class PrintStationServiceTest {
                 "PRINT_STATION_TOO_MANY_PRINTERS");
 
         verify(stationMapper, never()).updateById(any(PrintStation.class));
+    }
+
+    // ── 站点默认出纸映射（issue #10665）─────────────────────────────────────
+
+    @Test
+    void saveDefaults_normalizesTrimsAndDedupesByDocAndMedia() {
+        PrintStation auth = PrintStation.builder().id(5L).tenantId(7L).build();
+        PrintStation current = PrintStation.builder().id(5L).tenantId(7L).deleted(0).build();
+        when(stationMapper.selectById(5L)).thenReturn(current);
+
+        List<PrintDefault> saved = service.saveDefaults(auth, new SavePrintDefaultsRequest(List.of(
+                new PrintDefault(" Sales ", " A4 ", " HP "),
+                new PrintDefault("sales", "a4", "HP 2"),
+                new PrintDefault("labels", "label-50x140", "TSC"))));
+
+        assertThat(saved).containsExactly(
+                new PrintDefault("sales", "a4", "HP 2"),
+                new PrintDefault("labels", "label-50x140", "TSC"));
+        assertThat(current.getPrintDefaults()).isEqualTo(saved);
+        verify(stationMapper).updateById(current);
+        assertThat(TenantContext.getTenantId()).isEqualTo(1L);
+    }
+
+    @Test
+    void saveDefaults_rejectsUnknownDocTarget() {
+        PrintStation auth = PrintStation.builder().id(5L).tenantId(7L).build();
+
+        BusinessException error = assertBusinessError(() -> service.saveDefaults(auth,
+                new SavePrintDefaultsRequest(List.of(new PrintDefault("unknown", "a4", "HP")))), "PRINT_STATION_DEFAULT_INVALID");
+
+        assertThat(error.getHttpStatus()).isEqualTo(422);
+        verify(stationMapper, never()).updateById(any(PrintStation.class));
+    }
+
+    @Test
+    void saveDefaults_rejectsBlankPrinterName() {
+        PrintStation auth = PrintStation.builder().id(5L).tenantId(7L).build();
+
+        BusinessException error = assertBusinessError(() -> service.saveDefaults(auth,
+                new SavePrintDefaultsRequest(List.of(new PrintDefault("sales", "a4", "   ")))), "PRINT_STATION_DEFAULT_INVALID");
+
+        assertThat(error.getHttpStatus()).isEqualTo(422);
+        verify(stationMapper, never()).updateById(any(PrintStation.class));
+    }
+
+    @Test
+    void defaultsForTenant_returnsStoredDefaultsAndHidesOtherTenantStation() {
+        PrintStation station = PrintStation.builder()
+                .id(5L).tenantId(7L).deleted(0)
+                .printDefaults(List.of(new PrintDefault("sales", "a4", "HP")))
+                .build();
+        when(stationMapper.selectById(5L)).thenReturn(station);
+
+        assertThat(service.defaultsForTenant(7L, 5L))
+                .containsExactly(new PrintDefault("sales", "a4", "HP"));
+
+        BusinessException error = assertBusinessError(
+                () -> service.defaultsForTenant(1L, 5L), "PRINT_STATION_NOT_FOUND");
+        assertThat(error.getHttpStatus()).isEqualTo(404);
     }
 
     // ── 撤销 ───────────────────────────────────────────────────────────────

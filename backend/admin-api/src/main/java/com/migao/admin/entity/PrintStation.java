@@ -51,6 +51,13 @@ public class PrintStation {
     @TableField(typeHandler = JacksonTypeHandler.class, jdbcType = JdbcType.OTHER)
     private Object printers;
 
+    /**
+     * 站点级默认出纸映射（V274，issue #10665）：{@code [{docTarget, mediaId, printerName}]}。
+     * 终端在打印站工作台编辑、同步到这里；admin-web 打印预览在没有浏览器记忆时读取它。
+     */
+    @TableField(typeHandler = JacksonTypeHandler.class, jdbcType = JdbcType.OTHER)
+    private Object printDefaults;
+
     private OffsetDateTime lastSeenAt;
 
     private String createdBy;

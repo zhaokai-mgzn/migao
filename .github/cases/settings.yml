@@ -960,3 +960,40 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: ST-027
+    legacy_id: ""
+    title: "Windows 打印站工作台 - 本机打印机管理 / 租户内其他打印站只读 / 站点级默认出纸映射 + 多屏幕适配"
+    domains:
+      - settings
+      - ui
+    tier: normal
+    tags:
+      - print_station
+      - workbench
+      - windows
+    truths_ref: []
+    user_inputs:
+      - "window终端需要考虑一下不同屏幕的展示和操作问题"
+      - "我仍然没看到如何管理打印机？"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "Windows 终端主页面列出本机 Windows 打印机（默认标记）、可刷新、测试打印、打开 Windows 打印机设置/队列；本打印站显示状态与最近上报，企业内其他打印站用员工登录态只读查看（租户内，无 system:manage 也能看）"
+      - "站点级默认出纸映射：单据类型 × 纸型 → 本打印站已上报打印机，终端编辑并保存到 print_stations.print_defaults（设备 token 读写 /api/print-stations/agent/defaults）；admin-web 打印预览在没有浏览器记忆时读取本地打印站的只读默认值，有浏览器记忆时仍以浏览器记忆优先"
+      - "Windows 主窗在 1024×600 / 1024×768 / 1366×768 / 1920×1080 与 125% / 150% DPI 下可完整看到顶栏与配对区，内容超出可纵向滚动；窗口初始尺寸夹到工作区，卡片按可用宽度自适应，登录/默认设置对话框不超出工作区"
+    precondition: "本用例是 [frontend-contract/backend-contract] 打印站工作台用例：后端/Linux 侧由 JUnit + 终端静态测试自建夹具，Windows 真机由测试机截图验收；不进入 agent-eval 冒烟"
+    skip_reason: "[frontend-contract] 打印站工作台（本机/远端打印机管理 + 站点默认出纸 + Windows 屏幕适配）；由 JUnit / vitest / 终端 unittest 与 Windows 真机截图验证，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-27 新增（issue #10665 / migao-terminal#178）：Windows 打印站工作台，含本机打印机管理、租户内其他打印站只读、站点级默认出纸映射与多屏幕/DPI 适配"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/PrintStationServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/PrintStationAgentControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/PrintStationTeamControllerTest.java"
+        - "frontend/admin-web/tests/unit/lib/api-print-stations.test.ts"
+        - "frontend/admin-web/tests/unit/lib/local-print-agent.test.ts"
+        - "frontend/admin-web/tests/unit/lib/print-destination.test.ts"
+        - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

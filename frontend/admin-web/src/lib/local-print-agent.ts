@@ -6,6 +6,7 @@
  *
  * 协议：
  * - `GET  /printers` → `{ printers: [{ name, isDefault? }] }`
+ * - `GET  /station`  → `{ stationId, stationName, paired }`（issue #10665：打印预览读站点默认出纸）
  * - `POST /print`    → `{ url, printerName }`（url = 后端签发的一次性打印页）→ `{ ok, error? }`
  *
  * 终端没开 / 没装 / 探测超时 ⇒ 返回空数组 / 失败（调用方回退系统打印），**不抛**。
@@ -13,6 +14,12 @@
 export interface LocalPrinter {
   name: string
   isDefault?: boolean
+}
+
+/** 本机终端所属的打印站（issue #10665）—— 只用于读取「本站点默认出纸」；未配对 ⇒ null */
+export interface LocalPrintStation {
+  stationId: number
+  stationName: string
 }
 
 export const LOCAL_PRINT_AGENT_ORIGIN = 'http://127.0.0.1:17890'
@@ -42,6 +49,35 @@ export async function fetchLocalPrinters(timeoutMs = PROBE_TIMEOUT_MS): Promise<
     return Array.isArray(data?.printers) ? data.printers.filter(isLocalPrinter) : []
   } catch {
     return []
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+/** 读本机终端所属的打印站；终端没开 / 未配对 / 读失败 ⇒ `null`（不抛） */
+export async function fetchLocalPrintStation(
+  timeoutMs = PROBE_TIMEOUT_MS,
+): Promise<LocalPrintStation | null> {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return null
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${LOCAL_PRINT_AGENT_ORIGIN}/station`, {
+      method: 'GET',
+      signal: controller.signal,
+    })
+    if (!res.ok) return null
+    const data = (await res.json()) as { stationId?: unknown; stationName?: unknown; paired?: unknown }
+    if (data?.paired === false) return null
+    if (typeof data?.stationId !== 'number' || !Number.isFinite(data.stationId) || data.stationId <= 0) {
+      return null
+    }
+    return {
+      stationId: data.stationId,
+      stationName: typeof data.stationName === 'string' ? data.stationName : '',
+    }
+  } catch {
+    return null
   } finally {
     window.clearTimeout(timer)
   }

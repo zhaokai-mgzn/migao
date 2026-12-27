@@ -268,6 +268,10 @@ export default function PrintStationsPage() {
               本机打印不需要配对：这台电脑的「生意管家终端」在运行，打印面板就会自动列出本机打印机；
               这里的配对只用于把纸打到另一台电脑上的打印站。
             </p>
+            <p className="mt-4 text-xs leading-5 text-neutral-500">
+              本机打印机的测试打印 / 打印队列在终端主页面「本机打印机」里；站点默认出纸在终端「单据默认出纸」
+              按单据类型 × 纸型设置，打印预览在没有浏览器记忆时读取。
+            </p>
             <p className="mt-4 text-xs leading-5 text-neutral-400">
               找不到入口？在商家后台「企业基础设置 → 企业信息 → 打印站」生成。
             </p>

@@ -119,6 +119,7 @@
     "PrintStationAgentController#pair",
     "PrintStationAgentController#reportJobResult",
     "PrintStationAgentController#reportPrinters",
+    "PrintStationAgentController#saveDefaults",
     "PrintStationController#createJob",
     "PrintStationController#createPairCode",
     "PrintStationController#revoke",

@@ -5,9 +5,11 @@ import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.print.PrintStationDtos.AgentJobResultRequest;
 import com.migao.admin.dto.print.PrintStationDtos.PairRequest;
 import com.migao.admin.dto.print.PrintStationDtos.PairResponse;
+import com.migao.admin.dto.print.PrintStationDtos.PrintDefault;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationJobView;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationView;
 import com.migao.admin.dto.print.PrintStationDtos.ReportPrintersRequest;
+import com.migao.admin.dto.print.PrintStationDtos.SavePrintDefaultsRequest;
 import com.migao.admin.entity.PrintStation;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.service.PrintStationChannel;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -37,6 +40,7 @@ import java.util.Map;
  *   <li>{@code PUT  /api/print-stations/agent/printers} —— 上报本机打印机清单（凭设备 token）</li>
  *   <li>{@code GET  /api/print-stations/agent/stream} —— SSE 长连接（凭设备 token）；服务器沿它推任务</li>
  *   <li>{@code POST /api/print-stations/agent/jobs/{jobId}/result} —— 回报任务进度（printing / succeeded / failed）</li>
+ *   <li>{@code GET/PUT /api/print-stations/agent/defaults} —— 读写本站点默认出纸映射（issue #10665）</li>
  * </ul>
  *
  * <p>设备 token 走 {@code X-Print-Station-Token} 头（不放在 URL 里：URL 会进访问日志）。</p>
@@ -65,6 +69,21 @@ public class PrintStationAgentController {
             @RequestBody(required = false) ReportPrintersRequest request) {
         PrintStation station = requireStation(token);
         return ApiResponse.success(printStationService.reportPrinters(station, request));
+    }
+
+    @GetMapping("/agent/defaults")
+    public ApiResponse<List<PrintDefault>> defaults(
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        PrintStation station = requireStation(token);
+        return ApiResponse.success(printStationService.defaultsForStation(station));
+    }
+
+    @PutMapping("/agent/defaults")
+    public ApiResponse<List<PrintDefault>> saveDefaults(
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token,
+            @RequestBody(required = false) SavePrintDefaultsRequest request) {
+        PrintStation station = requireStation(token);
+        return ApiResponse.success(printStationService.saveDefaults(station, request));
     }
 
     @GetMapping("/agent/stream")

@@ -25,7 +25,7 @@ import userEvent from '@testing-library/user-event'
 import dayjs from 'dayjs'
 import { markErrorToastShown } from '@/lib/api-error'
 import { printStationApi } from '@/lib/api-print-stations'
-import { fetchLocalPrinters, sendLocalPrint } from '@/lib/local-print-agent'
+import { fetchLocalPrinters, fetchLocalPrintStation, sendLocalPrint } from '@/lib/local-print-agent'
 import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
 
 // 打印设置（2026-12-16 简化）：技术参数/打印机登记默认收起 —— 读纸型明细前先展开。
@@ -75,6 +75,7 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@/lib/api-print-stations', () => ({
   printStationApi: {
     list: vi.fn(async () => ({ data: { data: [] } })),
+    teamDefaults: vi.fn(async () => ({ data: { data: [] } })),
     createJob: vi.fn(),
     createLocalPage: vi.fn(),
   },
@@ -96,6 +97,7 @@ vi.mock('@/lib/api-doc-headers', () => ({
 // 本机打印服务（issue #10157）：默认「终端没开」⇒ 本机打印机为空，用例自己覆盖成有打印机
 vi.mock('@/lib/local-print-agent', () => ({
   fetchLocalPrinters: vi.fn(async () => []),
+  fetchLocalPrintStation: vi.fn(async () => null),
   sendLocalPrint: vi.fn(async () => ({ ok: true })),
 }))
 
@@ -274,6 +276,8 @@ describe('OrderDetailPage', () => {
     vi.mocked(printStationApi.list).mockResolvedValue({ data: { data: [] } } as never)
     // 本机打印服务默认「终端没开」（issue #10157：需要它的用例自己覆盖成有打印机）
     vi.mocked(fetchLocalPrinters).mockResolvedValue([])
+    vi.mocked(fetchLocalPrintStation).mockResolvedValue(null)
+    vi.mocked(printStationApi.teamDefaults).mockResolvedValue({ data: { data: [] } } as never)
     vi.mocked(sendLocalPrint).mockResolvedValue({ ok: true })
     mockGetOrder.mockResolvedValue({
       data: { data: mockOrder },
@@ -803,6 +807,78 @@ describe('OrderDetailPage', () => {
     } finally {
       printSpy.mockRestore()
     }
+  })
+
+  it('站点默认出纸（issue #10665）：没有浏览器记忆时用本机打印站默认；有显式记忆时仍以记忆优先', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
+      vi.mocked(fetchLocalPrinters).mockResolvedValue([
+        { name: 'TSC TTP-244 Pro', isDefault: true },
+        { name: 'HP LaserJet Pro MFP M126a' },
+      ])
+      vi.mocked(fetchLocalPrintStation).mockResolvedValue({ stationId: 30, stationName: '客服5电脑' })
+      vi.mocked(printStationApi.teamDefaults).mockResolvedValue({
+        data: {
+          data: [
+            {
+              docTarget: 'sales',
+              mediaId: 'continuous-241x140',
+              printerName: 'HP LaserJet Pro MFP M126a',
+            },
+          ],
+        },
+      } as never)
+      vi.mocked(printStationApi.createLocalPage).mockResolvedValue({
+        data: { data: { url: 'https://merchant.migaozn.com/print/tok-1' } },
+      } as never)
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+
+      // 站点默认（sales · 241×140 → HP）优先于本机默认（TSC），且不依赖远程打印站权限
+      await waitFor(() =>
+        expect(screen.getByTestId('print-station-select')).toHaveValue('local::HP LaserJet Pro MFP M126a'),
+      )
+      await user.click(screen.getByTestId('print-preview-print'))
+      await waitFor(() =>
+        expect(vi.mocked(printStationApi.createLocalPage)).toHaveBeenCalledWith(
+          expect.objectContaining({ printerName: 'HP LaserJet Pro MFP M126a' }),
+        ),
+      )
+    } finally {
+      printSpy.mockRestore()
+    }
+  })
+
+  it('站点默认出纸（issue #10665）：浏览器已有显式记忆时不被站点默认覆盖', async () => {
+    vi.mocked(fetchLocalPrinters).mockResolvedValue([
+      { name: 'TSC TTP-244 Pro', isDefault: true },
+      { name: 'HP LaserJet Pro MFP M126a' },
+    ])
+    vi.mocked(fetchLocalPrintStation).mockResolvedValue({ stationId: 30, stationName: '客服5电脑' })
+    vi.mocked(printStationApi.teamDefaults).mockResolvedValue({
+      data: {
+        data: [
+          {
+            docTarget: 'sales',
+            mediaId: 'continuous-241x140',
+            printerName: 'HP LaserJet Pro MFP M126a',
+          },
+        ],
+      },
+    } as never)
+    localStorage.setItem(
+      'migao.print.destination.sales.continuous-241x140',
+      JSON.stringify({ kind: 'local', printerName: 'TSC TTP-244 Pro' }),
+    )
+    render(<OrderDetailPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText(mockOrder.orderNo)
+    await user.click(screen.getByTestId('order-print-entry'))
+
+    await waitFor(() => expect(vi.mocked(printStationApi.teamDefaults)).toHaveBeenCalledWith(30))
+    expect(screen.getByTestId('print-station-select')).toHaveValue('local::TSC TTP-244 Pro')
   })
 
   it('本机打印机自动列出（不需要配对），主「打印」走本机服务静默出纸并记住配置（issue #10157）', async () => {

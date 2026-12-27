@@ -1,11 +1,12 @@
-// case_ids: ST-025
+// case_ids: ST-025, ST-027
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { PrintStationView } from '@/lib/api-print-stations'
+import type { PrintStationView, StationPrintDefault } from '@/lib/api-print-stations'
 import type { LocalPrinter } from '@/lib/local-print-agent'
 import {
   LAST_DESTINATION_STORAGE_KEY,
   destinationStorageKey,
   destinationValue,
+  findStationDefaultPrinter,
   parseDestinationValue,
   readLastPrintDestination,
   readPrintDestination,
@@ -115,6 +116,42 @@ describe('打印出纸位置记忆（issue #10157）', () => {
     expect(resolvePrintDestination(remoteDest, [offline], [])).toEqual({
       dest: { kind: 'system' },
       fallback: true,
+    })
+  })
+
+  it('站点默认出纸（issue #10665）：只在浏览器没有记忆时生效；有记忆时仍优先记忆', () => {
+    const stationDefaults: StationPrintDefault[] = [
+      { docTarget: 'sales', mediaId: 'continuous-241x140', printerName: 'HP LaserJet Pro MFP M126a' },
+      { docTarget: 'sales', mediaId: 'a4', printerName: 'TSC TTP-244 Pro' },
+    ]
+    expect(findStationDefaultPrinter(stationDefaults, 'sales', 'a4')).toBe('TSC TTP-244 Pro')
+    expect(findStationDefaultPrinter(stationDefaults, 'sales', 'label-50x140')).toBeNull()
+    expect(findStationDefaultPrinter([], 'sales', 'a4')).toBeNull()
+    expect(findStationDefaultPrinter(null, 'sales', 'a4')).toBeNull()
+
+    // 无浏览器记忆 ⇒ 取站点默认打印机
+    expect(
+      resolvePrintDestination(null, [remoteStation], localPrinters, 'HP LaserJet Pro MFP M126a'),
+    ).toEqual({
+      dest: { kind: 'local', printerName: 'HP LaserJet Pro MFP M126a' },
+      fallback: false,
+    })
+    // 有显式记忆 ⇒ 不被站点默认覆盖
+    expect(
+      resolvePrintDestination(
+        { kind: 'local', printerName: 'TSC TTP-244 Pro' },
+        [remoteStation],
+        localPrinters,
+        'HP LaserJet Pro MFP M126a',
+      ),
+    ).toEqual({
+      dest: { kind: 'local', printerName: 'TSC TTP-244 Pro' },
+      fallback: false,
+    })
+    // 站点默认的打印机此刻不在本机清单 ⇒ 回退原有本机默认
+    expect(resolvePrintDestination(null, [], localPrinters, '已经拔掉的打印机')).toEqual({
+      dest: { kind: 'local', printerName: 'TSC TTP-244 Pro' },
+      fallback: false,
     })
   })
 
