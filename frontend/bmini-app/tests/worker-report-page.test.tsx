@@ -110,7 +110,11 @@ const NO_OPERATION_VIEW: ReportView = { ...MAIN_VIEW, operation: null, completed
 const LEGACY_VIEW: ReportView = {
   granularity: 'order',
   operation: null,
-  needs_selection: ['set', 'position'],
+  needs_selection: ['piece'],
+  piece_selections: [
+    { order_item_id: 'item-1', set_id: 'set-1', set_no: 1, position_name: '布帘', position_kind: '布帘' },
+    { order_item_id: 'item-3', set_id: 'set-2', set_no: 2, position_name: '纱帘', position_kind: '纱帘' },
+  ],
   selections: [
     {
       set_id: 'set-1',
@@ -465,20 +469,19 @@ describe('扫码报工页（issue #7812）', () => {
     expect(screen.queryByTestId('worker-report-worker-operation')).toBeNull()
   })
 
-  it('③ 旧码 ⇒ 先出套号清单；点第 2 套才出部位，全程没有报工按钮', async () => {
+  it('③ 旧码 ⇒ 一件一行；点一件就直接重新解析（不再先选套再选部位）', async () => {
     await bootLoggedIn()
     mockResolve.mockResolvedValue({ success: true, data: LEGACY_VIEW })
     await scanByManual('LEGACY-1')
 
-    expect(await screen.findByTestId('worker-report-sets')).toBeTruthy()
-    expect(screen.queryByTestId('worker-report-positions')).toBeNull()
+    expect(await screen.findByTestId('worker-report-pieces')).toBeTruthy()
     expect(screen.queryByTestId('worker-report-submit')).toBeNull()
-
-    fireEvent.click(screen.getByTestId('worker-report-set-1')) // 第 2 套（index 1）
-    expect(screen.getByTestId('worker-report-positions')).toBeTruthy()
+    expect(screen.getByTestId('worker-report-piece-0').textContent).toContain('布帘')
+    expect(screen.getByTestId('worker-report-piece-1').textContent).toContain('纱帘')
+    expect(screen.queryByTestId('worker-report-sets')).toBeNull()
 
     mockResolve.mockResolvedValue({ success: true, data: MAIN_VIEW })
-    fireEvent.click(screen.getByTestId('worker-report-position-0'))
+    fireEvent.click(screen.getByTestId('worker-report-piece-1'))
     await waitFor(() =>
       expect(mockResolve).toHaveBeenLastCalledWith('LEGACY-1', undefined, {
         setId: 'set-2',
@@ -487,14 +490,14 @@ describe('扫码报工页（issue #7812）', () => {
     )
   })
 
-  it('③-b 选错套点「换一套」回到套号清单（issue #10315）', async () => {
+  it('③-b 旧码候选里套号/帘种只随按钮展示；同一件不重复列出', async () => {
     await bootLoggedIn()
     mockResolve.mockResolvedValue({ success: true, data: LEGACY_VIEW })
     await scanByManual('LEGACY-1')
-    fireEvent.click(await screen.findByTestId('worker-report-set-1'))
-    expect(screen.getByTestId('worker-report-positions')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('worker-report-reset-set'))
-    expect(await screen.findByTestId('worker-report-sets')).toBeTruthy()
+
+    expect(await screen.findByTestId('worker-report-pieces')).toBeTruthy()
+    expect(screen.getByTestId('worker-report-piece-1').textContent).toContain('纱帘')
+    expect(screen.getByTestId('worker-report-piece-1').textContent).toContain('第 2 套')
     expect(screen.queryByTestId('worker-report-positions')).toBeNull()
   })
 

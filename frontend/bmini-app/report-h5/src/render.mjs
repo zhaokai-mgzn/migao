@@ -418,13 +418,13 @@ export function reduce(state, action) {
       return { ...initialState(), enterpriseCode: state.enterpriseCode || '', loginWorkerNo: state.loginWorkerNo || '' }
     case 'resolved': {
       const view = action.view
-      // 🔴 旧码降级 ⇒ 强制选套/选部位（needs_selection 非空）
+      // 🔴 旧码降级 ⇒ 强制选一件（needs_selection 非空；V273 / #10643 起选择单位 = 一件，不再「套号 × 部位」）
       const needsSelection = Array.isArray((view == null ? void 0 : view.needs_selection)) && view.needs_selection.length > 0
       return {
         ...state,
         view,
         selection: { setId: null, orderItemId: null },
-        notice: needsSelection ? '这张是加工单码：请先选择套号与部位' : ((action.notice != null ? action.notice : null)),
+        notice: needsSelection ? '这张是加工单码：请选择要报工的一件' : ((action.notice != null ? action.notice : null)),
         error: null,
         // 🔴 `view: null` ⇒ 回等扫码态（issue #7845 起 UI 不再有「重扫」按钮；这条分支留给
         //    「还没解析出任何一屏」与装配层/测试的显式复位）。
@@ -451,15 +451,14 @@ export function reduce(state, action) {
       return { ...state, reporting: true, error: null, notice: null }
     case 'reportFailed':
       return { ...state, reporting: false }
-    case 'pickSet':
-      return { ...state, selection: { setId: action.setId, orderItemId: null }, notice: `已选第 ${action.setNo} 套，请再选部位` }
-    case 'pickPosition': {
-      const set = findSet(state.view, state.selection.setId)
-      const pos = findPosition(set, action.orderItemId)
+    case 'pickPiece': {
+      // V273 / issue #10643：件 = 商品行 + 件类型；套号 / 帘种只随这一行展示（不再先选套再选部位）
+      const piece = pieceSelections(state.view).find((p) => p.order_item_id === action.orderItemId)
+      const setLabel = piece == null || piece.set_no == null ? '' : ` · 第 ${piece.set_no} 套`
       return {
         ...state,
-        selection: { ...state.selection, orderItemId: action.orderItemId },
-        notice: `已选：第 ${(_v1 => _v1 != null ? _v1 : '?')((set == null ? void 0 : set.set_no))} 套 · ${(_v2 => _v2 != null ? _v2 : '')((pos == null ? void 0 : pos.position_name))}`,
+        selection: { setId: piece && piece.set_id != null ? piece.set_id : null, orderItemId: action.orderItemId },
+        notice: `已选：${(_v2 => _v2 != null ? _v2 : '')((piece == null ? void 0 : piece.position_name))}${setLabel}`.trim(),
       }
     }
     case 'completed':
@@ -562,12 +561,32 @@ export function reduce(state, action) {
   }
 }
 
-function findSet(view, setId) {
-  return (_v2 => _v2 != null ? _v2 : null)(((_v10 => _v10 != null ? _v10 : [])((view == null ? void 0 : view.selections))).find((s) => s.set_id === setId))
-}
-
-function findPosition(set, orderItemId) {
-  return (_v3 => _v3 != null ? _v3 : null)(((_v11 => _v11 != null ? _v11 : [])((set == null ? void 0 : set.positions))).find((p) => p.order_item_id === orderItemId))
+/**
+ * 旧码候选「一件」清单（V273 / issue #10643）：优先新后端的 `piece_selections`（一件一行）；
+ * 老后端只有 `selections`（套 → 部位）⇒ 扁平化、按 `order_item_id` 去重（**同一件**不重复列出）。
+ * 套号 / 帘种只随行展示，不再是件定位键。
+ */
+export function pieceSelections(view) {
+  const direct = view == null ? void 0 : view.piece_selections
+  if (Array.isArray(direct) && direct.length > 0) {
+    return direct.filter((p) => p != null && p.order_item_id)
+  }
+  const out = []
+  const seen = new Set()
+  for (const s of Array.isArray((view == null ? void 0 : view.selections)) ? view.selections : []) {
+    for (const p of Array.isArray((s == null ? void 0 : s.positions)) ? s.positions : []) {
+      const id = p == null ? void 0 : p.order_item_id
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      out.push({
+        ...p,
+        set_id: s != null && s.set_id != null ? s.set_id : (p.set_id != null ? p.set_id : null),
+        set_no: s != null && s.set_no != null ? s.set_no : (p.set_no != null ? p.set_no : null),
+        set_index: s != null && s.set_index != null ? s.set_index : (p.set_index != null ? p.set_index : null),
+      })
+    }
+  }
+  return out
 }
 
 // ════════════════════════════════════════════════════════════════════════════════
@@ -888,17 +907,20 @@ function workerOperationStateAfterComplete(view, receipt) {
 /**
  * 旧码收口（issue #4794）：报工要回传的「套 + 部位」。
  *
- * 🔴 两条判据都在这里（纯函数 ⇒ 可被 `node --test` 钉住）：
- *   ① **只有旧码**（`granularity === "order"`）才有这两个键 —— 新码主路径恒 `null`
+ * 🔴 判据（纯函数 ⇒ 可被 `node --test` 钉住）：
+ *   ① **只有旧码**（`granularity === "order"`）才回传选择 —— 新码主路径恒 `null`
  *      ⇒ 报工 body **只带 token**（#4792 的防呆⑤ 断言一条不放宽）；
- *   ② **两个都选了**才回传（半截选择不带：服务端仍要求完整选择 ⇒ 否则它会回落到降级形态）。
+ *   ② V273 / issue #10643：件 = 商品行 —— **order_item_id 必须有**；set_id 只作展示/旧后端兼容
+ *      （老后端需要两者齐才走选择分支；新后端允许只带 order_item_id）。
  *
- * 它**不**决定工序：工序仍由服务端推断（防呆⑤）；跨部位的 `operation_id` 仍由服务端 422（防呆④）。
+ * 它**不**决定工序：工序仍由服务端推断（防呆⑤）；跨件的 `operation_id` 仍由服务端 422（防呆④）。
  */
 export function legacySelection(view, selection) {
   if ((view == null ? void 0 : view.granularity) !== 'order') return null
-  if (!(selection == null ? void 0 : selection.setId) || !(selection == null ? void 0 : selection.orderItemId)) return null
-  return { setId: selection.setId, orderItemId: selection.orderItemId }
+  if (!(selection == null ? void 0 : selection.orderItemId)) return null
+  return selection.setId
+    ? { setId: selection.setId, orderItemId: selection.orderItemId }
+    : { orderItemId: selection.orderItemId }
 }
 
 /** 报工回执 ⇒ 给工人的一句话（`replayed` 必须显式说清「没有新增计件」，不谎报一笔新报工）。 */
@@ -1132,29 +1154,25 @@ function orderModifiedNotice(v) {
 }
 
 function selectView(state) {
-  const sets = (_v17 => _v17 != null ? _v17 : [])((state.view == null ? void 0 : state.view.selections))
-  const set = findSet(state.view, state.selection.setId)
-  const setsHtml = sets
-    .map((s) => `<button class="wh5-choice${state.selection.setId === s.set_id ? ' is-on' : ''}"
-        data-set-id="${esc(s.set_id)}" data-set-no="${esc(s.set_no)}" type="button">第 ${esc(s.set_no)} 套</button>`)
+  // V273 / issue #10643：选择单位 = 一件（商品行 + 件类型）；套号 / 帘种只随按钮展示
+  const pieces = pieceSelections(state.view)
+  const piecesHtml = pieces
+    .map((p) => {
+      const setLabel = p.set_no == null || p.set_no === '' ? '' : ` · 第 ${p.set_no} 套`
+      return `<button class="wh5-choice${state.selection.orderItemId === p.order_item_id ? ' is-on' : ''}"
+        data-piece-id="${esc(p.order_item_id)}" type="button">${esc(p.position_name || p.position_kind || '这一件')}${esc(setLabel)}</button>`
+    })
     .join('')
-  const posHtml = set
-    ? ((set.positions != null ? set.positions : []))
-        .map((p) => `<button class="wh5-choice${state.selection.orderItemId === p.order_item_id ? ' is-on' : ''}"
-            data-order-item-id="${esc(p.order_item_id)}" type="button">${esc(p.position_name)}</button>`)
-        .join('')
-    : ''
   return `${header(state)}
   <section class="wh5-card">
-    <h1 class="wh5-title">请选择套号与部位</h1>
+    <h1 class="wh5-title">请选择要报工的一件</h1>
     ${orderInfoBlock(state.view, false)}
     ${orderModifiedNotice(state.view)}
     ${state.notice ? `<p class="wh5-notice" id="wh5-notice" role="status" aria-live="polite">${esc(state.notice)}</p>` : ''}
-    <p class="wh5-sub">这张是加工单上的码，只到加工单一级 —— 请选是哪一套、哪个部位（只有一套一个部位时系统会直接进，不用选）。</p>
-    <div class="wh5-group"><span class="wh5-group-label">选套</span>${setsHtml}</div>
-    ${set ? `<div class="wh5-group"><span class="wh5-group-label">选部位</span>${posHtml}</div>` : ''}
+    <p class="wh5-sub">这张是加工单上的码，只到加工单一级 —— 请选是哪一件（只有一件时系统会直接进，不用选）。</p>
+    <div class="wh5-group"><span class="wh5-group-label">选一件</span>${piecesHtml}</div>
     <p class="wh5-sub" id="wh5-legacy-pending">本单：${esc((_v18 => _v18 != null ? _v18 : '')((state.view == null ? void 0 : state.view.processing_order_no)))}</p>
-    <p class="wh5-sub" id="wh5-legacy-hint">选完套 + 部位即可报工 —— 多道待做时在屏上选一道。</p>
+    <p class="wh5-sub" id="wh5-legacy-hint">选完这一件即可报工 —— 多道待做时在屏上选一道。</p>
   </section>`
 }
 

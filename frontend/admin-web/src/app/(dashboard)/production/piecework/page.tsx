@@ -229,7 +229,7 @@ export default function PieceworkReportPage() {
                     : 'text-neutral-500 hover:text-neutral-800',
                 )}
               >
-                按部位
+                按帘种
               </button>
               <button
                 type="button"
@@ -242,7 +242,7 @@ export default function PieceworkReportPage() {
                     : 'text-neutral-500 hover:text-neutral-800',
                 )}
               >
-                按套
+                按套（展示）
               </button>
             </div>
 
@@ -254,7 +254,7 @@ export default function PieceworkReportPage() {
                 <table className="list-table w-full text-sm">
                   <thead className="bg-neutral-50 text-neutral-600">
                     <tr className="bg-neutral-50 text-left text-neutral-600">
-                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{tab === 'position' ? '部位' : '套'}</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{tab === 'position' ? '帘种' : '套（展示）'}</th>
                       <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">计件数量</th>
                       <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">金额</th>
                     </tr></thead>

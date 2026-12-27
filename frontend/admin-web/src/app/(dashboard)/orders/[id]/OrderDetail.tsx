@@ -1723,10 +1723,10 @@ function ProductItemDetail({ group, item }: { group: ProductGroup; item: OrderIt
       {/* 工艺规格（issue #4355 / 设计文档 §4.9 ②）：直读 processing_info，缺值行已丢弃；
           门幅只在属性行出现一次（#6893） */}
       <CraftFieldGrid rows={sku.specRows} testId="order-craft-spec" />
-      {/* **部位备注**（issue #5685）：真值 = `processing_info.remark`，缺值不渲染 */}
+      {/* **备注**（issue #5685；#10300「订单只有帘种」对齐）：真值 = `processing_info.remark`，缺值不渲染 */}
       {remark && (
         <div data-testid="order-item-remark" className="mt-1 flex flex-wrap gap-x-1.5 text-xs">
-          <span className="text-neutral-600">部位备注</span>
+          <span className="text-neutral-600">备注</span>
           <span className="text-neutral-700">{remark}</span>
         </div>
       )}

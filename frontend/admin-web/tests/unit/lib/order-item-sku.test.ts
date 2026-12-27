@@ -61,9 +61,9 @@ describe('orderItemSku — 纸面商品身份唯一取值口（issue #6869）', 
     expect(orderItemSku(buildItem({ processingInfo: { doorWidth: '2.8米' } })).doorWidth).toBe('2.8米')
   })
 
-  it('`specRows` 排除「门幅」（它有自己的列）、**保留**「部位」（#4521 后只此一处可见）', () => {
+  it('`specRows` 排除「门幅」（它有自己的列）、**保留**「帘种」（#4521 / #10300 后只此一处可见）', () => {
     const labels = orderItemSku(buildItem()).specRows.map((row) => row.label)
-    expect(labels).toContain('部位')
+    expect(labels).toContain('帘种')
     expect(labels).toContain('工艺')
     expect(labels).not.toContain('门幅')
   })

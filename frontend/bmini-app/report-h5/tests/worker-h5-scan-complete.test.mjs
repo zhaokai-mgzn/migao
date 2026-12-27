@@ -255,7 +255,11 @@ const DEGRADED_VIEW = {
   set_progress: null,
   completed: null,
   completed_at: null,
-  needs_selection: ['set', 'position'],
+  needs_selection: ['piece'],
+  piece_selections: [
+    { order_item_id: 'oi-1', set_id: 'set-1', set_no: 1, set_index: 0, position_name: '布帘' },
+    { order_item_id: 'oi-2', set_id: 'set-2', set_no: 2, set_index: 1, position_name: '纱帘' },
+  ],
   selections: [
     { set_id: 'set-1', set_no: 1, set_index: 0, positions: [{ order_item_id: 'oi-1', position_name: '布帘' }] },
     { set_id: 'set-2', set_no: 2, set_index: 1, positions: [{ order_item_id: 'oi-2', position_name: '纱帘' }] },
@@ -604,7 +608,7 @@ test('🔴 ④ 回执 `set_completed:true` ⇒ 显示本套工序都已报工，
   app.destroy()
 })
 
-// ============================================================ ⑤ 旧码：选完套 + 部位 ⇒ 能报工（issue #4794）
+// ============================================================ ⑤ 旧码：选一件 ⇒ 能报工（issue #4794 → #10643）
 
 test('🔴 ⑤ 旧码：未选定前**一个写请求都不发**（不硬塞 set_id/order_item_id、不退回客户端定工序的 /report）', async () => {
   const doc = fakeDom()
@@ -612,18 +616,19 @@ test('🔴 ⑤ 旧码：未选定前**一个写请求都不发**（不硬塞 set
   const app = bootPage({ doc, f })
   await scan(doc, 'JG20260920001')
 
-  assert.match(doc.html, /选套/, '旧码仍必须让工人显式选套')
+  assert.match(doc.html, /请选择要报工的一件/, '旧码仍必须让工人显式选一件')
+  assert.ok(!/选套/.test(doc.html), '不得再要求先选套（套号只展示）')
   assert.ok(!/id="wh5-report"/.test(doc.html), '旧码未选定 ⇒ 不得出现报工按钮')
   assert.equal(f.calls.filter((c) => c.method === 'POST').length, 0, '未选定 ⇒ 一个写请求都不许发')
   app.destroy()
 })
 
-test('🔴 ⑤ 旧码端到端：扫码 ⇒ 选套 ⇒ 选部位 ⇒ **报工成功**（一次事务；改前停在这一屏，无路可走）', async () => {
+test('🔴 ⑤ 旧码端到端：扫码 ⇒ 选一件 ⇒ **报工成功**（一次事务；改前停在这一屏，无路可走）', async () => {
   const doc = fakeDom()
   const f = routeFetch({
-    // 旧码：无选择的解析 ⇒ 降级形态；带（套 + 部位）的解析 ⇒ 部位级视图（服务端推断工序）
+    // 旧码：无选择的解析 ⇒ 降级形态；带（这一件）的解析 ⇒ 件级视图（服务端推断工序）
     '/api/worker/production/scan?': (call) =>
-      call.url.includes('set_id=set-2') && call.url.includes('order_item_id=oi-2')
+      call.url.includes('order_item_id=oi-2')
         ? resolveOk(LEGACY_RESOLVED_VIEW)
         : resolveOk(DEGRADED_VIEW),
     '/api/worker/production/scan/complete': receipt({
@@ -633,15 +638,14 @@ test('🔴 ⑤ 旧码端到端：扫码 ⇒ 选套 ⇒ 选部位 ⇒ **报工成
   const app = bootPage({ doc, f })
   await scan(doc, 'JG20260920001')
 
-  // 两跳都是工人显式动作：选套 ⇒ 出现该套的部位；选部位 ⇒ 重新解析 ⇒ 可报工
-  await fireEl(doc.querySelectorAll('[data-set-id]')[1])
-  await fireEl(doc.querySelectorAll('[data-order-item-id]')[0])
-  await waitFor(() => doc.html.includes('id="wh5-report"'), '旧码选完套 + 部位后的报工按钮')
+  // 一次工人显式动作：点这一件 ⇒ 重新解析（服务端推断工序）
+  await fireEl(doc.querySelectorAll('[data-piece-id]')[1])
+  await waitFor(() => doc.html.includes('id="wh5-report"'), '旧码选完一件后的报工按钮')
 
   const gets = f.calls.filter((c) => c.method === 'GET')
-  assert.equal(gets.length, 2, '选完部位必须**再解析一次**（服务端按 (码, 套, 部位) 推断工序）')
-  assert.match(gets[1].url, /[?&]set_id=set-2(&|$)/, '重新解析必须把 set_id 交给服务端（前端不猜套）')
+  assert.equal(gets.length, 2, '选完一件必须**再解析一次**（服务端按（码, 这一件）推断工序）')
   assert.match(gets[1].url, /[?&]order_item_id=oi-2(&|$)/, '重新解析必须把 order_item_id 交给服务端')
+  assert.match(gets[1].url, /[?&]set_id=set-2(&|$)/, '展示用 set_id 仍随选择带上（旧后端兼容）')
 
   await doc.fire('wh5-report')
 
@@ -649,7 +653,7 @@ test('🔴 ⑤ 旧码端到端：扫码 ⇒ 选套 ⇒ 选部位 ⇒ **报工成
   assert.equal(posts.length, 1, '点一次【开工】= 一个写请求（一次事务由服务端保证）')
   assert.match(posts[0].url, /\/api\/worker\/production\/scan\/complete$/)
   assert.ok(!posts[0].url.includes('/report'), '不得退回客户端定工序的 /report')
-  // 🔴 旧码收口：body 带（套 + 部位）⇒ 服务端重解析**同一部位**；
+  // 🔴 旧码收口：body 带这一件（order_item_id；set_id 只作展示/旧后端兼容）；
   // **不带** operation_id ⇒ 工序仍由**服务端**确定（防呆⑤ 在旧码路径同样成立）
   assert.deepEqual(posts[0].body, { token: 'JG20260920001', set_id: 'set-2', order_item_id: 'oi-2' })
   assert.ok(!('operation_id' in posts[0].body), '旧码默认路径不得由客户端定工序（防呆⑤）')

@@ -1269,7 +1269,7 @@ export function LineItemBlock({
                   effectiveOptions.length > 0
                     ? `特殊选项 ${effectiveOptions.length} 项`
                     : null,
-                  (line.remark ?? '').trim() !== '' ? '有部位备注' : null,
+                  (line.remark ?? '').trim() !== '' ? '有备注' : null,
                 ]
                   .filter(Boolean)
                   .join(' · ')
@@ -1808,11 +1808,11 @@ export function LineItemBlock({
                   ② 缺值（空 / 纯空白）⇒ `processingInfo` 里**不落键**（见 `buildLineProcessingInfo`），
                      下游读侧按「缺值不渲染」处理。 */}
               <div className="mt-4">
-                <Label>部位备注</Label>
+                <Label>备注</Label>
                 <input
                   type="text"
                   data-testid="line-item-remark"
-                  aria-label="部位备注"
+                  aria-label="备注"
                   maxLength={REMARK_MAX_LENGTH}
                   value={line.remark ?? ''}
                   onChange={(e) => onChangeRemark(e.target.value)}

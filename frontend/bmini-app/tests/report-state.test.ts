@@ -38,12 +38,12 @@ import {
   isLegacyScan,
   isQualityOperation,
   kindText,
+  legacyPieces,
   legacySelection,
   legacySets,
   openReworkRecord,
   operationName,
-  pickPosition,
-  pickSet,
+  pickPiece,
   progressText,
   qtyText,
   receiptLine,
@@ -80,7 +80,12 @@ const LEGACY_VIEW: ReportView = {
   granularity: 'order',
   set_no: null,
   operation: null,
-  needs_selection: ['set', 'position'],
+  needs_selection: ['piece'],
+  piece_selections: [
+    { order_item_id: 'item-1', set_id: 'set-1', set_no: 1, position_name: '布帘', position_kind: '布帘' },
+    { order_item_id: 'item-2', set_id: 'set-1', set_no: 1, position_name: '纱帘', position_kind: '纱帘' },
+    { order_item_id: 'item-3', set_id: 'set-2', set_no: 2, position_name: '布帘', position_kind: '布帘' },
+  ],
   selections: [
     {
       set_id: 'set-1',
@@ -100,7 +105,7 @@ const LEGACY_VIEW: ReportView = {
 
 const loggedIn = (): ReportState => signedIn(initialState(WORKER), WORKER)
 
-describe('① 旧码：进选套态，绝不默认取第 1 套', () => {
+describe('① 旧码：进选一件态，绝不默认取第 1 件', () => {
   test('applyScan 把旧码判成 select 态，且 selection 清空', () => {
     const next = applyScan(loggedIn(), LEGACY_VIEW)
     expect(next.mode).toBe('select')
@@ -111,39 +116,58 @@ describe('① 旧码：进选套态，绝不默认取第 1 套', () => {
   test('isLegacyScan 两条判据都认（granularity 与 needs_selection）', () => {
     expect(isLegacyScan(LEGACY_VIEW)).toBe(true)
     expect(isLegacyScan({ granularity: 'order' })).toBe(true)
+    expect(isLegacyScan({ needs_selection: ['piece'] })).toBe(true)
     expect(isLegacyScan({ needs_selection: ['set'] })).toBe(true)
     expect(isLegacyScan(MAIN_VIEW)).toBe(false)
     expect(isLegacyScan(null)).toBe(false)
   })
 
-  test('旧码未选完 ⇒ 不可报工；选完套 + 部位 ⇒ legacySelection 才齐', () => {
+  test('旧码未选完 ⇒ 不可报工；选完一件 ⇒ legacySelection 才齐', () => {
     let state = applyScan(loggedIn(), LEGACY_VIEW)
     expect(canReport(state)).toBe(false)
-    state = pickSet(state, 'set-2', 2)
-    expect(state.selection.setId).toBe('set-2')
-    expect(legacySelection(state)).toBeNull() // 半截选择不发
-    state = pickPosition(state, 'item-3', '布帘')
+    expect(legacySelection(state)).toBeNull()
+    state = pickPiece(state, 'item-3')
+    expect(state.selection).toEqual({ setId: 'set-2', orderItemId: 'item-3' })
     expect(legacySelection(state)).toEqual({ setId: 'set-2', orderItemId: 'item-3' })
   })
 
-  test('红证对照：把 selection 预置成第一套就是本判据要拦的形态', () => {
-    const bad = { ...applyScan(loggedIn(), LEGACY_VIEW), selection: { setId: 'set-1', orderItemId: null } }
-    expect(bad.selection.setId).toBe('set-1')
-    expect(applyScan(loggedIn(), LEGACY_VIEW).selection.setId).toBeNull()
+  test('V273 / #10643：只给 order_item_id 也合法（新后端件 = 商品行）', () => {
+    const state = { ...applyScan(loggedIn(), LEGACY_VIEW), selection: { setId: null, orderItemId: 'item-3' } }
+    expect(legacySelection(state)).toEqual({ orderItemId: 'item-3' })
+  })
+
+  test('红证对照：把 selection 预置成第一件就是本判据要拦的形态', () => {
+    const bad = { ...applyScan(loggedIn(), LEGACY_VIEW), selection: { setId: 'set-1', orderItemId: 'item-1' } }
+    expect(bad.selection.orderItemId).toBe('item-1')
+    expect(applyScan(loggedIn(), LEGACY_VIEW).selection.orderItemId).toBeNull()
   })
 })
 
-describe('①′ 旧码候选清单读服务端的 `selections`（#7813 P2b 链内修）', () => {
-  test('套号清单来自 selections；把标记当候选 ⇒ 一个套都没有（就是改前线上的形态）', () => {
-    expect(legacySets(LEGACY_VIEW).map((s) => s.set_id)).toEqual(['set-1', 'set-2'])
-    // 改前读的是 `needs_selection`（`['set','position']`）⇒ 取不出任何套号 ⇒ 屏幕上一个按钮都没有
-    expect(legacySets({ needs_selection: ['set', 'position'] } as unknown as ReportView)).toEqual([])
+describe('①′ 旧码候选清单（V273 / #10643：一件一行；老后端 selections 扁平化）', () => {
+  test('新后端读 piece_selections；把标记当候选 ⇒ 一个都没有（就是改前线上的形态）', () => {
+    expect(legacyPieces(LEGACY_VIEW).map((p) => p.order_item_id)).toEqual(['item-1', 'item-2', 'item-3'])
+    expect(legacyPieces({ needs_selection: ['piece'] } as unknown as ReportView)).toEqual([])
   })
 
-  test('选套后的部位清单也来自 selections（不是标记串）', () => {
-    const state = pickSet(applyScan(loggedIn(), LEGACY_VIEW), 'set-2', 2)
-    expect(legacySets(LEGACY_VIEW).find((s) => s.set_id === 'set-2')?.positions?.length).toBe(1)
-    expect(pickSet(state, 'set-2', 2).selection).toEqual({ setId: 'set-2', orderItemId: null })
+  test('老后端只有 selections ⇒ 扁平化并按 order_item_id 去重（套号只随行展示）', () => {
+    const oldBackend: ReportView = {
+      granularity: 'order',
+      needs_selection: ['set', 'position'],
+      selections: [
+        { set_id: 'set-1', set_no: 1, positions: [{ order_item_id: 'item-1', position_name: '布帘' }] },
+        { set_id: 'set-2', set_no: 2, positions: [{ order_item_id: 'item-1', position_name: '布帘' }] },
+        { set_id: 'set-2', set_no: 2, positions: [{ order_item_id: 'item-2', position_name: '纱帘' }] },
+      ],
+    }
+    const pieces = legacyPieces(oldBackend)
+    expect(pieces.map((p) => p.order_item_id)).toEqual(['item-1', 'item-2'])
+    expect(pieces[0].set_id).toBe('set-1')
+    expect(legacySets(oldBackend).length).toBe(3)
+  })
+
+  test('选一件后 selection 带上展示用 set_id（旧后端兼容）', () => {
+    const state = pickPiece(applyScan(loggedIn(), LEGACY_VIEW), 'item-3')
+    expect(state.selection).toEqual({ setId: 'set-2', orderItemId: 'item-3' })
   })
 })
 

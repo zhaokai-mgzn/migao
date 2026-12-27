@@ -97,7 +97,11 @@ const LEGACY = {
   set_no: null,
   operation: null,
   alternatives: [],
-  needs_selection: ['set', 'position'],
+  needs_selection: ['piece'],
+  piece_selections: [
+    { order_item_id: 'item-1', set_id: 'set-1', set_no: 1, position_name: '布帘' },
+    { order_item_id: 'item-3', set_id: 'set-2', set_no: 2, position_name: '纱帘' },
+  ],
   selections: [
     { set_id: 'set-1', set_no: 1, positions: [{ order_item_id: 'item-1', position_name: '布帘' }] },
     { set_id: 'set-2', set_no: 2, positions: [{ order_item_id: 'item-3', position_name: '纱帘' }] },
@@ -219,17 +223,21 @@ describe('ready 后可继续查下一件（issue #10317）', () => {
   })
 })
 
-describe('旧码选错套可换一套（issue #10315）', () => {
-  test('选套后点「换一套」回到套号清单，不重新扫码', async () => {
+describe('旧码候选一件一行（V273 / #10643）', () => {
+  test('一次点选一件即可按这一件读记录（不再先选套再选部位）', async () => {
     mockResolve.mockResolvedValue({ success: true, data: LEGACY })
     mockQuality.mockResolvedValue({ success: true, data: { order_item_id: 'item-3', latest: null, records: [] } })
     await mountAndOpenScan()
     await scanByManual('LEGACY-1')
-    fireEvent.click(await screen.findByTestId('worker-quality-set-1'))
-    expect(screen.getByTestId('worker-quality-positions')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('worker-quality-reset-set'))
-    expect(await screen.findByTestId('worker-quality-sets')).toBeTruthy()
-    expect(screen.queryByTestId('worker-quality-positions')).toBeNull()
+    expect(await screen.findByTestId('worker-quality-pieces')).toBeTruthy()
+    expect(screen.queryByTestId('worker-quality-sets')).toBeNull()
+    mockResolve.mockResolvedValueOnce({ success: true, data: READY })
+    fireEvent.click(screen.getByTestId('worker-quality-piece-1'))
+    expect(await screen.findByTestId('worker-quality-state')).toBeTruthy()
+    expect(mockResolve).toHaveBeenLastCalledWith('LEGACY-1', undefined, {
+      setId: 'set-2',
+      orderItemId: 'item-3',
+    })
   })
 })
 
@@ -294,22 +302,19 @@ describe('③ 403（未开通「质检」）⇒ 可行动提示，不冒充空�
   })
 })
 
-describe('① 旧码 ⇒ 选套 + 部位后才读记录（多套同部位不串）', () => {
-  test('旧码屏上没有状态词；选第 2 套 + 部位 ⇒ 按这一件读', async () => {
+describe('① 旧码 ⇒ 选一件后才读记录（件 = 商品行）', () => {
+  test('旧码屏上没有状态词；点选第 2 件 ⇒ 按这一件读', async () => {
     mockResolve.mockResolvedValueOnce({ success: true, data: LEGACY })
     await mountAndOpenScan()
     await scanByManual('LEGACY-1')
 
-    expect(await screen.findByTestId('worker-quality-sets')).toBeTruthy()
+    expect(await screen.findByTestId('worker-quality-pieces')).toBeTruthy()
     expect(screen.queryByTestId('worker-quality-state')).toBeNull()
     expect(mockQuality).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByTestId('worker-quality-set-1'))
-    expect(screen.getByTestId('worker-quality-positions')).toBeTruthy()
-
     mockResolve.mockResolvedValueOnce({ success: true, data: READY })
     mockQuality.mockResolvedValue({ success: true, data: { order_item_id: 'item-3', latest: null, records: [] } })
-    fireEvent.click(screen.getByTestId('worker-quality-position-0'))
+    fireEvent.click(screen.getByTestId('worker-quality-piece-1'))
 
     expect(await screen.findByTestId('worker-quality-state')).toBeTruthy()
     expect(mockQuality).toHaveBeenCalledWith('item-3', '2')
@@ -317,6 +322,16 @@ describe('① 旧码 ⇒ 选套 + 部位后才读记录（多套同部位不串�
       setId: 'set-2',
       orderItemId: 'item-3',
     })
+  })
+
+  test('无套号也能按件读质检（V273 / #10643：件 = 商品行；set_no 仅展示）', async () => {
+    mockResolve.mockResolvedValue({ success: true, data: { ...READY, set_no: null } })
+    mockQuality.mockResolvedValue({ success: true, data: { order_item_id: 'item-3', latest: null, records: [] } })
+    await mountAndOpenScan()
+    await scanByManual('JG-001')
+
+    expect(await screen.findByTestId('worker-quality-state')).toBeTruthy()
+    expect(mockQuality).toHaveBeenCalledWith('item-3', null)
   })
 })
 

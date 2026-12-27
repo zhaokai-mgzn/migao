@@ -85,12 +85,12 @@ const IDENTITY_FIELDS: Array<{ label: string; resolve: (source: Record<string, u
 /**
  * 加工信息块里**不重复印**的标签。
  *
- * 只剔「部位」（`curtainType`）—— 它**已经**是本部位那一块的标题（`position_name` 就是部位名），
- * 同一屏再印一行「部位：布帘」是同一真值印两遍（`migao-dev-flow` §31 P2）。
+ * 只剔「帘种」（`curtainType`）—— 它**已经**是本部位那一块的标题（`position_name` 就是帘种名），
+ * 同一屏再印一行「帘种：布帘」是同一真值印两遍（`migao-dev-flow` §31 P2）。
  * ⚠️ 「门幅」**不剔**：商品身份组没有自己的门幅栏 ⇒ 剔了它门幅就**一次都不显示**
  * （而门幅是工人下料要核的尺寸，issue #6901 组 3 明确要它）。
  */
-const OWN_LABELS = new Set(['部位'])
+const OWN_LABELS = new Set(['帘种'])
 
 /** 键别名取第一个「存在且非 null/undefined」的值（与 craft-display 的 `pick` 同语义；本页只读标量） */
 function pick(source: Record<string, unknown>, keys: string[]): unknown {

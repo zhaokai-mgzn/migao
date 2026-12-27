@@ -351,3 +351,25 @@ test('🔴 质检判定写面带 reason_code（issue #7197 ①：字典项才是
   assert.deepEqual(f.calls[2].body, { order_item_id: 'item-1', result: 'pass' })
   assert.equal('X-Client-Request-Id' in f.calls[2].headers, false, '未传幂等键时不塞空头（老调用方行为不变）')
 })
+
+test('🔴 V273 / #10643：无套号仍可读 / 写质检（件 = 商品行；set_no 只作展示/旧后端兼容）', async () => {
+  const f = stubFetch([
+    LOGIN_OK,
+    { status: 200, body: { success: true, data: { order_item_id: 'item-1', latest: null, records: [], reasons: [] } } },
+    { status: 200, body: { success: true, data: { id: 'qi-no-set' } } },
+  ])
+  const api = createApi({ fetchImpl: f, storage: memStorage(), baseUrl: 'https://app.migaozn.com' })
+  await api.login({ workerNo: 'A017', pin: '1234' })
+
+  const latest = await api.qualityLatest('item-1')
+  assert.equal(f.calls[1].url, 'https://app.migaozn.com/api/worker/quality/latest?order_item_id=item-1',
+    '不带 set_no 也只按 order_item_id 读')
+  assert.equal(latest.latest, null)
+
+  await api.createQuality({ orderItemId: 'item-1', result: 'rework', reasonCode: 'stitching_defect' })
+  assert.deepEqual(f.calls[2].body, {
+    order_item_id: 'item-1',
+    result: 'rework',
+    reason_code: 'stitching_defect',
+  }, '无套号 ⇒ body 不塞 set_no；件键仍是 order_item_id')
+})

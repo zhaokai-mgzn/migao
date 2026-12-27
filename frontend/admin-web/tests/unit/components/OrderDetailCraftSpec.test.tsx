@@ -290,7 +290,7 @@ describe('OrderDetail 商品明细展示工艺规格', () => {
     // ⚠️ 显式压到 2s：`tests/setup.ts` 把 `asyncUtilTimeout` 提到了 5s，与 vitest 默认单测超时
     // **相等** ⇒ 未命中时会报「Test timed out」而不是「找不到元素」，红证里读不出判据。
     const row = await screen.findByTestId('order-item-remark', {}, { timeout: 2000 })
-    expect(within(row).getByText('部位备注')).toBeInTheDocument()
+    expect(within(row).getByText('备注')).toBeInTheDocument()
     expect(within(row).getByText(remark)).toBeInTheDocument()
     // 只加不改：既有的「工艺规格」块照常在同一格里
     expect(await screen.findByTestId('order-craft-spec')).toBeInTheDocument()

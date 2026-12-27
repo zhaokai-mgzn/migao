@@ -425,7 +425,7 @@ describe('入库单两个视图：原料仓 / 成品仓（#7794）', () => {
       within(screen.getByText('RK-20261026-0001').closest('tr')!).getByRole('button', { name: '详情' }),
     )
 
-    const detailTable = (await screen.findByText('套号')).closest('table') as HTMLTableElement
+    const detailTable = (await screen.findByText('套号（展示）')).closest('table') as HTMLTableElement
     expect(within(detailTable).getByText('仓位号')).toBeInTheDocument()
     expect(within(detailTable).getByText('标签编号')).toBeInTheDocument()
     // 真值逐行渲染（不重算、不截断）；同一套的两个部位（布帘 / 纱帘）共享同一个套号 ⇒ 两行都有
@@ -511,7 +511,7 @@ describe('成品视图两处收口（#7799）', () => {
       within(screen.getByText('RK-20261026-0001').closest('tr')!).getByRole('button', { name: '详情' }),
     )
 
-    const detailTable = (await screen.findByText('套号')).closest('table') as HTMLTableElement
+    const detailTable = (await screen.findByText('套号（展示）')).closest('table') as HTMLTableElement
     expect(within(detailTable).getByText('来源订单号')).toBeInTheDocument()
     // 同一套的两个部位同属一张订单 ⇒ 两行都显示同一个单号
     expect(within(detailTable).getAllByText('SO-20261026-0001').length).toBe(2)
@@ -536,7 +536,7 @@ describe('成品视图两处收口（#7799）', () => {
       within(screen.getByText('RK-20261026-0001').closest('tr')!).getByRole('button', { name: '详情' }),
     )
 
-    const detailTable = (await screen.findByText('套号')).closest('table') as HTMLTableElement
+    const detailTable = (await screen.findByText('套号（展示）')).closest('table') as HTMLTableElement
     expect(within(detailTable).getByText('—')).toBeInTheDocument()
   })
 })

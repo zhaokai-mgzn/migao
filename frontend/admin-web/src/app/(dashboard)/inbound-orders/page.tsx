@@ -762,7 +762,7 @@ export default function InboundOrdersPage() {
                   <thead className="bg-neutral-50 text-neutral-600">
                     <tr className="bg-neutral-50 text-left text-neutral-600">
                       <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">品名</th>
-                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">套号</th>
+                      <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">套号（展示）</th>
                       <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">仓位号</th>
                       <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">标签编号</th>
                       {/* 来源订单号（issue #7799）：成品行不挂 SKU 货号 ⇒ 没有它就无法回查是哪张订单的 */}

@@ -1,6 +1,6 @@
 // case_ids: MC-226
 /**
- * 工人端**读面**的两块共享件（issue #7813 P2b）——「等一张码」与「旧码选套 + 部位」。
+ * 工人端**读面**的两块共享件（issue #7813 P2b）——「等一张码」与「旧码选一件」。
  *
  * ## 为什么要抽出来
  *
@@ -11,9 +11,9 @@
  *
  * ## 三条纪律
  *
- * 1. 🔴 **旧码绝不默认取第 1 套**：套号清单只**列出候选**，点哪套由工人决定；
- *    没选中套 ⇒ 部位一个都不渲染（{@link WorkerReadLegacyPicker} 的 `state.selection.setId` 判据）。
- * 2. 🔴 **不发起任何请求**：本组件只回调（`onPickSet` / `onPickPosition` / `onResolve`），
+ * 1. 🔴 **旧码绝不默认取第 1 件**：候选清单只**列出**，点哪一件由工人决定
+ *    （V273 / #10643：件 = 商品行；套号/帘种只随行展示，不再先选套再选部位）。
+ * 2. 🔴 **不发起任何请求**：本组件只回调（`onPickPiece` / `onResolve`），
  *    解析与取数都在页面里 —— 组件不可测出第二套口径。
  * 3. 🔴 **没有扫码能力时不留死路**：h5 里 `Taro.scanCode` 只在微信内可用（`canUseNativeScan()`），
  *    用不了就**不摆**扫一扫按钮，只留手输码（不是把页面弄死，也不是点了没反应）。
@@ -21,8 +21,8 @@
 import { Button, Input, Text, View } from '@tarojs/components'
 import {
   MISSING,
+  readPieceChoices,
   readSelection,
-  readSetChoices,
   type ReadFaceState,
 } from '../utils/workerReadFaces'
 import { useNativeScanState } from '../utils/useNativeScanState'
@@ -97,67 +97,40 @@ export function WorkerReadScanEntry({
 export interface WorkerReadLegacyPickerProps {
   prefix: string
   state: ReadFaceState
-  onPickSet: (setId: string, setNo?: number | string | null) => void
-  onPickPosition: (orderItemId: string, positionName?: string | null) => void
-  /** 选错套时回到套号清单（issue #10315）；不清码、不重新请求。 */
-  onResetSet: () => void
+  onPickPiece: (orderItemId: string) => void
 }
 
 /**
- * 旧码降级选择块（`/w/` 的 `selectView` 同语义）：先选套，再选部位。
+ * 旧码降级选择块（`/w/` 的 `selectView` 同语义，V273 / #10643）：一步选一件。
  *
- * 🔴 没选套 ⇒ **部位一个都不渲染**（"先点第 1 套看看"是前端替工人做的决定，正是要治的那条）。
+ * 🔴 候选「一件」一行（商品行 + 件类型）；套号 / 帘种只随按钮展示，不再先选套再选部位。
  */
 export function WorkerReadLegacyPicker({
   prefix,
   state,
-  onPickSet,
-  onPickPosition,
-  onResetSet,
+  onPickPiece,
 }: WorkerReadLegacyPickerProps) {
-  const sets = readSetChoices(state)
-  const currentSet = sets.find((set) => set.set_id === state.selection.setId)
+  const pieces = readPieceChoices(state)
   return (
     <View className='worker-read__legacy' data-testid={`${prefix}-legacy`}>
       <Text className='worker-read__notice' data-testid={`${prefix}-legacy-notice`}>
-        {state.notice || '这是一张旧码：请先选择套号与部位'}
+        {state.notice || '这是一张旧码：请选择要查看的一件'}
       </Text>
-      {!state.selection.setId ? (
-        <View className='worker-read__choices' data-testid={`${prefix}-sets`}>
-          {sets.map((set, index) => (
-            <Button
-              key={set.set_id}
-              className='worker-read__choice'
-              data-testid={`${prefix}-set-${index}`}
-              onClick={() => onPickSet(set.set_id, set.set_no)}
-            >
-              第 {set.set_no ?? index + 1} 套
-            </Button>
-          ))}
-        </View>
-      ) : (
-        <View className='worker-read__choices' data-testid={`${prefix}-positions`}>
-          {(currentSet?.positions ?? []).map((position, index) => (
-            <Button
-              key={position.order_item_id}
-              className='worker-read__choice'
-              data-testid={`${prefix}-position-${index}`}
-              onClick={() => onPickPosition(position.order_item_id, position.position_name)}
-            >
-              {position.position_name || position.position_kind || MISSING}
-            </Button>
-          ))}
+      <View className='worker-read__choices' data-testid={`${prefix}-pieces`}>
+        {pieces.map((piece, index) => (
           <Button
-            className='worker-read__ghost'
-            data-testid={`${prefix}-reset-set`}
-            onClick={onResetSet}
+            key={piece.order_item_id}
+            className='worker-read__choice'
+            data-testid={`${prefix}-piece-${index}`}
+            onClick={() => onPickPiece(piece.order_item_id)}
           >
-            换一套
+            {piece.position_name || piece.position_kind || MISSING}
+            {piece.set_no == null || piece.set_no === '' ? '' : ` · 第 ${piece.set_no} 套`}
           </Button>
-        </View>
-      )}
+        ))}
+      </View>
       {readSelection(state) ? null : (
-        <Text className='worker-read__hint'>选完套号和部位才会显示内容</Text>
+        <Text className='worker-read__hint'>选完这一件才会显示内容</Text>
       )}
     </View>
   )

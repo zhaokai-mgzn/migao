@@ -231,7 +231,7 @@ function craftTier(value: unknown): string | null {
 
 /** §4.9「各面应展示的字段」表 —— 顺序即渲染顺序 */
 const CRAFT_SPEC_FIELDS: CraftSpecField[] = [
-  { label: '部位', keys: ['curtainType', 'curtain_type'], format: plainText },
+  { label: '帘种', keys: ['curtainType', 'curtain_type'], format: plainText },
   { label: '工艺', keys: ['craft'], format: plainText },
   // 加工类型：订单/快照层直存 `cuttingMode`；报价单只有 `formula_used`（§4.2 的真值来源）
   { label: '加工类型', keys: ['cuttingMode', 'cutting_mode', 'formula_used'], format: cuttingMode },

@@ -287,7 +287,10 @@ describe('返工单页面', () => {
     // 来源：worker ⇒ 人话「车间返工」，不是内部标识
     expect(screen.getByTestId('rework-source-rw5').textContent).toBe('车间返工')
     expect(screen.getByTestId('rework-operation-rw5').textContent).toBe('帘头拼缝')
-    // 件键上屏（issue #7945）：套号 × 部位 —— 答得出「返的是哪一件」
+    // 件键上屏（V273 / #10643）：商品行 + 件类型；套号/帘种只作展示（不再「套号 × 部位」定位）
+    expect(screen.getByRole('columnheader', { name: '套号（展示）' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: '件（帘种）' })).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: '部位' })).toBeNull()
     expect(screen.getByTestId('rework-set-rw5').textContent).toBe('JG-20261023-0009-001')
     expect(screen.getByTestId('rework-position-rw5').textContent).toBe('布帘')
     expect(screen.getByTestId('rework-qty-rw5').textContent).toBe('12')

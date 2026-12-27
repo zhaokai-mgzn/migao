@@ -250,22 +250,22 @@ describe('加工单详情页 · 商品身份 / 规格尺寸 / 加工信息（iss
     expect(text).not.toContain('null')
   })
 
-  it('判据 4+5：加工信息标签与 admin-web 单一真值同源；部位/门幅当且仅当印一遍', async () => {
+  it('判据 4+5：加工信息标签与 admin-web 单一真值同源；帘种/门幅当且仅当印一遍', async () => {
     await renderPage(operationsResponse([FULL_FIRST]))
     const rows = positionRows('布帘')
 
     // 同源的机器读数：渲染出的加工信息标签 == `craftSpecRows`（三端逐字同源的那份）的标签
     const { craftSpecRows } = require('../src/utils/craft-display')
     const expected = craftSpecRows(FULL_FIRST)
-      .filter((row: { label: string }) => row.label !== '部位')
+      .filter((row: { label: string }) => row.label !== '帘种')
       .map((row: { label: string }) => row.label)
     const rendered = Object.keys(rows).filter((label) => expected.includes(label))
     expect(rendered).toEqual(expected)
 
     // 判据 5：`门幅` 恰好一次（它是工人要核的尺寸，不许被「去重」去掉）
     expect(rows['门幅']).toHaveLength(1)
-    // `部位` = 本块的**标题**（`position_name`）⇒ 不再重复印一行（同屏同一真值至多一处）
-    expect({ present: '部位' in rows }).toEqual({ present: false })
+    // `帘种` = 本块的**标题**（`position_name`）⇒ 不再重复印一行（同屏同一真值至多一处）
+    expect({ present: '帘种' in rows }).toEqual({ present: false })
     expect({ header: document.querySelectorAll('.order-detail__position-name')[0]?.textContent }).toEqual({
       header: '布帘',
     })

@@ -253,6 +253,9 @@ describe('计件工资报表页 /production/piecework', () => {
     await userEvent.click(screen.getByTestId('piecework-tab-position'))
 
     const panel = screen.getByTestId('piecework-by-position')
+    // 下钻维度 = 帘种（#10300 订单只有帘种；V273 / #10643 起套号/帘种只作展示维度）
+    expect(within(panel).getByText('帘种')).toBeInTheDocument()
+    expect(within(panel).queryByText('部位')).toBeNull()
     expect(within(panel).getByText('布艺遮光帘A 米白')).toBeInTheDocument()
     expect(within(panel).getByText('¥83.45')).toBeInTheDocument()
     expect(within(panel).getByText('纱帘B 本白')).toBeInTheDocument()
@@ -268,7 +271,7 @@ describe('计件工资报表页 /production/piecework', () => {
 
     const panel = screen.getByTestId('piecework-by-set')
     // 表头不得再把一樘窗称作「订单行」（旧口径文字钉）
-    expect(within(panel).getByText('套')).toBeInTheDocument()
+    expect(within(panel).getByText('套（展示）')).toBeInTheDocument()
     expect(within(panel).queryByText('套（订单行）')).not.toBeInTheDocument()
     expect(within(panel).getByText('JG-20260918-6914-001')).toBeInTheDocument()
     expect(within(panel).getByText('JG-20260918-6914-002')).toBeInTheDocument()
