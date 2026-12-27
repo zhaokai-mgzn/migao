@@ -1,5 +1,11 @@
 # 变更日志
 
+### 修复 V273 件唯一索引在存量重复数据上迁移失败（批量派单 500）（2026-12-27，issue #10683）
+
+- 新增迁移 V275：在重建 V273 终态唯一索引前先按租户去重（只软删/收口，不硬删）——件码 part/option 按「活跃加工单 > token 非空 > 最新创建」保留，其余置 `deleted = 1`（token / short_code 保留可追溯）；成品仓在库 part/option 保留最新 id，其余软删并把在库行的 `part_token_id` / `short_code` 对齐到保留件码行；车间未完结返工同件重复保留 `in_progress` 优先、其次最新，其余置 `cancelled` 并在 `reason` 写明保留单 id（不静默丢掉未完结返工）。
+- V275 逐句重建 V273 的全部终态索引与终态断言（件码 / 成品仓 / 返工 / 质检），即使本轮 V273 仍失败，V275 落地后新唯一索引也可用、`ON CONFLICT` 冲突推断恢复、批量派单不再 500；下一轮部署 V273 自然通过。V273 字节未改，V275 已登记进迁移指纹账本。
+- 判据：`tests/unit_ci_workflows/test_v275_piece_key_dedupe_migration.py`（真 PG：V273 失败 / V275 去重与索引恢复 / `ON CONFLICT` 探针 / 幂等 / 注入红证）；用例 PG-099 / MC-012。
+
 ### Windows 打印站工作台：本机打印机 / 租户打印站只读 / 站点默认出纸（2026-12-27，issue #10665）
 
 - 后端：新增 `print_stations.print_defaults`（V274，JSONB 站点级默认出纸映射，最多 64 条，按单据类型 × 纸型去重）；新增设备面 `GET/PUT /api/print-stations/agent/defaults`（设备 token 读写自己的站点默认值）；新增租户内只读面 `GET /api/admin/print-stations/team` 与 `/team/{id}/defaults`（普通商户员工可读、严格租户隔离，不要求 `system:manage`，管理面权限不变）。
