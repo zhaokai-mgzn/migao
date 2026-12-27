@@ -236,7 +236,7 @@ export default function StatementReconciliationPanel() {
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="list-table w-full text-sm">
               <thead className="bg-neutral-50 text-neutral-600"><tr className="bg-neutral-50 text-left text-neutral-600 border-b border-neutral-200">
                 {['交易时间', '交易号', '金额', '付款人', '付款账号', '摘要', '提示'].map((h) => <th key={h} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{h}</th>)}
                 <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap" />
@@ -287,7 +287,7 @@ export default function StatementReconciliationPanel() {
           <Button onClick={handleOpenFinal} disabled={!selectedLines.length} data-testid="statement-open-final">最终核对（{selectedLines.length}）</Button>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="list-table w-full text-sm">
             <thead className="bg-neutral-50 text-neutral-600"><tr className="bg-neutral-50 text-left text-neutral-600 border-b border-neutral-200">
               {['选', '交易时间', '渠道', '交易号', '金额', '付款人', '摘要', '状态', '匹配', '操作'].map((h) => <th key={h} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{h}</th>)}
             </tr></thead>
@@ -375,7 +375,7 @@ export default function StatementReconciliationPanel() {
           <p className="rounded bg-amber-50 p-3 text-amber-800">自动匹配/人工匹配目前只是建议，订单状态尚未改变。请检查下面的流水与订单；点击「确认对账并保存」后才会写入正式对账，并对勾选的订单确认收款、更新为已收款。</p>
           <p>本次将确认 <b>{selectedLines.length}</b> 条流水，关联 <b>{selectedLines.length}</b> 张订单，其中勾选确认收款 <b>{selectedLines.filter((l) => confirmPayment[l.id] ?? true).length}</b> 张。</p>
           <div className="max-h-[360px] overflow-auto rounded border border-neutral-200">
-            <table className="w-full text-sm">
+            <table className="list-table w-full text-sm">
               <thead className="bg-neutral-50 text-neutral-600"><tr className="bg-neutral-50 text-left text-neutral-600 border-b border-neutral-200">
                 {['流水', '金额', '匹配订单', '确认收款并改状态'].map((h) => <th key={h} className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">{h}</th>)}
               </tr></thead>

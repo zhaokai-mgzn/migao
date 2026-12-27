@@ -83,7 +83,7 @@ export default function RemnantScrapSection() {
         data-testid="raw-scrap-table-scroll"
         className="overflow-x-auto rounded-lg border border-neutral-200 bg-white"
       >
-        <table className="w-full text-xs">
+        <table className="list-table w-full text-xs">
           <thead className="bg-neutral-50 text-neutral-600">
             <tr className="bg-neutral-50 text-left text-neutral-600">
               {['来源订单', '加工单', '商品', '来源批次', '缸号', '报废米数', '原因', '登记'].map((h) => (

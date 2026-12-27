@@ -33,7 +33,7 @@ interface TestRecord {
 
 const testColumns: TableColumn<TestRecord>[] = [
   { key: 'name', title: '名称', dataIndex: 'name' },
-  { key: 'price', title: '价格', dataIndex: 'price', align: 'right' },
+  { key: 'price', title: '价格', dataIndex: 'price' },
   { key: 'status', title: '状态', render: (record) => <span data-testid={`status-${record.id}`}>{record.status}</span> },
 ]
 
@@ -151,21 +151,14 @@ describe('Table Component', () => {
     expect(cells[0].className).not.toMatch(/\bsticky\b/)
   })
 
-  it('should apply correct alignment classes', () => {
-    const alignColumns: TableColumn<TestRecord>[] = [
-      { key: 'name', title: '名称', dataIndex: 'name', align: 'left' },
-      { key: 'price', title: '价格', dataIndex: 'price', align: 'right' },
-      { key: 'status', title: '状态', dataIndex: 'status', align: 'center' },
-    ]
-    render(<Table columns={alignColumns} dataSource={testData} rowKey="id" />)
-    // issue #10561：表头字段一律左对齐（列的 align 只作用于数据格）
-    for (const th of Array.from(document.querySelectorAll('thead th'))) {
-      expect(th.className).toContain('text-left')
-      expect(th.className).not.toContain('text-center')
-      expect(th.className).not.toContain('text-right')
+  it('should render all list cells left-aligned with no right/center alignment utilities (issue #10620)', () => {
+    render(<Table columns={testColumns} dataSource={testData} rowKey="id" />)
+    const table = document.querySelector('table')
+    expect(table?.className).toContain('list-table')
+    // issue #10620：列表表格表头 / 数据格统一左对齐，不再有逐列居中 / 右对齐
+    for (const cell of Array.from(document.querySelectorAll('thead th, tbody td'))) {
+      expect(cell.className).not.toContain('text-center')
+      expect(cell.className).not.toContain('text-right')
     }
-    // 数据格仍按列 align 对齐
-    const statusCell = screen.getByText('on_sale').closest('td')
-    expect(statusCell?.className).toContain('text-center')
   })
 })

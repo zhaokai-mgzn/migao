@@ -119,7 +119,7 @@ export default function ProductionProgressTable({ positions, className }: Produc
                 <span className="text-xs text-neutral-400">{operations.length} 道工序</span>
               </div>
               <div className="overflow-x-auto rounded-lg border border-neutral-200">
-                <table className="w-full text-sm">
+                <table className="list-table w-full text-sm">
                   <thead>
                     <tr className="border-b border-neutral-200 bg-neutral-50/60">
                       <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">工序</th>

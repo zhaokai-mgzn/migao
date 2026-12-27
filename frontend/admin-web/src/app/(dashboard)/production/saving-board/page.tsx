@@ -220,7 +220,7 @@ export default function SavingBoardPage() {
                 </div>
               ) : (
                 <div data-testid="saving-batch-trend-scroll" className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="list-table w-full text-sm">
                     <thead className="bg-neutral-50 text-neutral-600">
                       <tr className="bg-neutral-50 text-left text-neutral-600">
                         <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">时间</th>
@@ -272,7 +272,7 @@ export default function SavingBoardPage() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="list-table w-full text-sm">
                       <thead className="bg-neutral-50 text-neutral-600">
                         <tr className="bg-neutral-50 text-left text-neutral-600">
                           <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">时间</th>

@@ -257,14 +257,12 @@ export default function OutboundOrdersPage() {
         key: 'itemCount',
         title: '行数',
         dataIndex: 'itemCount' as const,
-        align: 'right' as const,
         render: (row: OutboundOrder) => row.itemCount ?? 0,
       },
       {
         key: 'totalQuantity',
         title: '数量合计',
         dataIndex: 'totalQuantity' as const,
-        align: 'right' as const,
         render: (row: OutboundOrder) => formatStockQuantity(row.totalQuantity ?? 0),
       },
       {
@@ -307,7 +305,6 @@ export default function OutboundOrdersPage() {
         key: 'quantity',
         title: '数量',
         dataIndex: 'quantity' as const,
-        align: 'right' as const,
         render: (row: FinishedGoods) =>
           `${formatStockQuantity(row.quantity)}${row.unit === 'set' ? ' 套' : ` ${row.unit}`}`,
       },
@@ -550,7 +547,7 @@ export default function OutboundOrdersPage() {
 
           {draftLines.length > 0 && (
             <div className="overflow-x-auto rounded-lg border border-neutral-200">
-              <table className="w-full text-sm" data-testid="outbound-draft-table">
+              <table className="list-table w-full text-sm" data-testid="outbound-draft-table">
                 <thead className="bg-neutral-50 text-neutral-600">
                   <tr className="bg-neutral-50 text-left text-neutral-600">
                     <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">货号 / 规格</th>
@@ -624,7 +621,7 @@ export default function OutboundOrdersPage() {
               <div>关联订单：{detail.orderNo || '—'}</div>
             </div>
             <div className="overflow-x-auto rounded-lg border border-neutral-200">
-              <table className="w-full text-sm">
+              <table className="list-table w-full text-sm">
                 <thead className="bg-neutral-50 text-neutral-600">
                   <tr className="bg-neutral-50 text-left text-neutral-600">
                     <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">货号 / 品名</th>

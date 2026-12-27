@@ -52,7 +52,7 @@ export default function CutPlanTable({ sets }: { sets?: ProcessingOrderSetRow[] 
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm" data-testid="cut-plan-table">
+      <table className="list-table w-full text-sm" data-testid="cut-plan-table">
         <thead>
           <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
             {/* ⚠️ 表头单元格必须带 `whitespace-nowrap`（issue #6754 顺手修掉存量缺陷）：

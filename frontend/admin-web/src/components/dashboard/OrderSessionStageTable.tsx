@@ -141,7 +141,7 @@ export default function OrderSessionStageTable() {
           data-testid="order-session-stage-list"
           className="mt-3 max-h-64 overflow-y-auto overflow-x-auto"
         >
-          <table className="w-full text-left text-xs">
+          <table className="list-table w-full text-left text-xs">
             <thead>
               <tr className="border-b border-neutral-100 text-neutral-600">
                 <th className="whitespace-nowrap py-1.5 pr-3 font-normal">会话</th>

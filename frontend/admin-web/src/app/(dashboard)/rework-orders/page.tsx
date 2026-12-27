@@ -257,7 +257,7 @@ export default function ReworkOrdersPage() {
           />
         ) : (
           <div data-testid="rework-table-scroll" className="overflow-x-auto">
-            <table className="w-full text-sm" data-testid="rework-orders-table">
+            <table className="list-table w-full text-sm" data-testid="rework-orders-table">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr className="bg-neutral-50 text-left text-neutral-600">
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">返工单号</th>

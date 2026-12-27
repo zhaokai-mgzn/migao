@@ -277,7 +277,7 @@ export default function ProcessingItemsPanel({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="mt-3 w-full border-collapse">
+            <table className="list-table mt-3 w-full border-collapse">
               <thead>
                 <tr className="border-b border-neutral-200 bg-neutral-50/60">
                   <th className="w-[45%] whitespace-nowrap px-4 py-3 text-left text-sm font-semibold text-neutral-900">

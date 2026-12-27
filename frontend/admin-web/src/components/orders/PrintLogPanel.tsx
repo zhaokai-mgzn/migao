@@ -96,7 +96,7 @@ export default function PrintLogPanel({ orderId, refreshKey }: PrintLogPanelProp
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="list-table w-full text-sm">
               <thead>
                 <tr className="bg-neutral-50 text-left text-neutral-600">
                   <th className="px-3 py-2 font-medium whitespace-nowrap">打印时间</th>

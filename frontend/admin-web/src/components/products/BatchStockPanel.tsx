@@ -76,7 +76,7 @@ export default function BatchStockPanel({ productId, skuId }: Props) {
           <p className="mt-2 text-xs text-neutral-400">暂无批次（批次由入库单过账产生）</p>
         ) : (
           <div className="mt-2 overflow-x-auto rounded-md border border-neutral-200 bg-white">
-            <table className="min-w-full text-sm" data-testid="batch-remaining-table">
+            <table className="list-table min-w-full text-sm" data-testid="batch-remaining-table">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">批次号</th>
@@ -119,7 +119,7 @@ export default function BatchStockPanel({ productId, skuId }: Props) {
             个批次。余量小的批次越多，说明越需要用得更干净。
           </p>
           <div className="mt-2 overflow-x-auto rounded-md border border-neutral-200 bg-white">
-            <table className="min-w-full text-sm" data-testid="batch-distribution">
+            <table className="list-table min-w-full text-sm" data-testid="batch-distribution">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">档位</th>
@@ -158,7 +158,7 @@ export default function BatchStockPanel({ productId, skuId }: Props) {
             <p className="mt-2 text-xs text-neutral-400">暂无与批次账相关的 SKU（从未入库过的 SKU 无批次来源）</p>
           ) : (
             <div className="mt-2 overflow-x-auto rounded-md border border-neutral-200 bg-white">
-              <table className="min-w-full text-sm" data-testid="reconcile-table">
+              <table className="list-table min-w-full text-sm" data-testid="reconcile-table">
                 <thead className="bg-neutral-50 text-neutral-600">
                   <tr>
                     <th className="px-3 py-2 text-left font-medium">货号</th>

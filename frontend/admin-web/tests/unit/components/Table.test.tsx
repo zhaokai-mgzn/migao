@@ -13,7 +13,7 @@ interface TestRecord {
 const columns: TableColumn<TestRecord>[] = [
   { key: 'id', title: '编号', dataIndex: 'id', width: '80px' },
   { key: 'name', title: '商品名称', dataIndex: 'name' },
-  { key: 'status', title: '状态', dataIndex: 'status', align: 'center' },
+  { key: 'status', title: '状态', dataIndex: 'status' },
   {
     key: 'long',
     title: '这是一个非常长的列标题需要验证不换行和截断行为',

@@ -399,7 +399,7 @@ export function OperationPricePanel({
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm" data-testid="operation-workshop-table">
+                <table className="list-table w-full text-sm" data-testid="operation-workshop-table">
                   <thead>
                     <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
                       <th className="py-2 pr-4 font-medium whitespace-nowrap">工序</th>

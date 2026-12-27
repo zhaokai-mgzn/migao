@@ -380,7 +380,7 @@ export default function ProductionPoolPage() {
 
           {showOverdueDetail && (
             <div className="border-t border-amber-200/60 bg-white/50 max-h-56 overflow-y-auto overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="list-table w-full text-xs">
                 <thead className="bg-neutral-50 text-neutral-600">
                   <tr className="bg-neutral-50 text-left text-neutral-600">
                     <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-44">单号</th>
@@ -490,7 +490,7 @@ export default function ProductionPoolPage() {
                       <div className="overflow-x-auto">
                         {/* 390 下 7 列不能靠 w-full 硬挤：表格保持最小宽度，在卡片内横向滚动
                             （issue #10399）；页面级 scrollWidth 仍不变。 */}
-                        <table className="w-full min-w-[900px] text-sm">
+                        <table className="list-table w-full min-w-[900px] text-sm">
                           <thead className="bg-neutral-50 text-neutral-600">
                             <tr className="bg-neutral-50 text-left text-neutral-600">
                               <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-10" />
@@ -684,7 +684,7 @@ export default function ProductionPoolPage() {
                 <div className="px-4 py-8 text-center text-neutral-400 text-sm">当前没有加急或外发待派订单</div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm" data-testid="pool-urgent-table">
+                  <table className="list-table w-full text-sm" data-testid="pool-urgent-table">
                     <thead className="bg-neutral-50 text-neutral-600">
                       <tr className="bg-neutral-50 text-left text-neutral-600">
                         <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">单号</th>

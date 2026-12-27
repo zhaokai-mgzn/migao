@@ -64,7 +64,7 @@ export default function RecentOrders({ orders, loading, readFailed = false, empt
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="list-table w-full text-sm">
             <thead>
               <tr className="border-b border-neutral-100">
                 <th className="text-left py-2.5 px-2 text-xs font-medium text-neutral-600">订单号</th>

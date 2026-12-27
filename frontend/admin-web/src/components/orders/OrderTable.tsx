@@ -55,7 +55,7 @@ export interface OrderTableProps {
    */
   emptyText?: string
   /**
-   * 列顺序 / 显隐（issue #10303）。缺省 = issue #10594 用户指定的 10 列默认列序。
+   * 列顺序 / 显隐（issue #10303）。缺省 = issue #10594 起、issue #10620 调整后的 10 列默认列序。
    * 订单号 / 操作两列固定，由 `visibleOrderColumnKeys` 归一化保证。
    */
   columnPrefs?: OrderColumnPrefs
@@ -228,13 +228,13 @@ export default function OrderTable({
   return (
     // issue #10565 F20 追补：`min-w-0` 让宽表只在本容器内横向滚动，不把页面根 / 卡片撑宽
     <div data-testid="orders-table-scroll" className="min-w-0 overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="list-table w-full text-sm">
         <thead className="bg-neutral-50 text-neutral-600">
           <tr className="bg-neutral-50 text-left text-neutral-600">
             {/* 选择列已移除（issue #8052）。订单号固定首列（issue #10594）。 */}
             <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">订单号</th>
-            {/* 中间列（收货人信息 / 采购商品 / 订单金额 / 下单时间 / 交付日期 / 制单人 / 备注 /
-                订单状态）：顺序与显隐来自列偏好（issue #10303），表头与数据格同源。 */}
+            {/* 中间列（收货人信息 / 采购商品 / 订单金额 / 下单时间 / 交付日期 / 订单状态 / 备注 /
+                制单人）：顺序与显隐来自列偏好（issue #10303），表头与数据格同源。 */}
             {middleColumnKeys.map((key) => renderOrderColumnHeader(key))}
             {/* 操作（issue #6717）：**右缘冻结**，保证行操作在任意横向滚动位置可达。 */}
             <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">操作</th>
@@ -435,7 +435,7 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
       )
     case 'totalAmount':
       return (
-        <td key={key} className="px-4 py-1 text-right font-mono text-neutral-900 whitespace-nowrap" data-testid={`order-total-${order.id}`}>
+        <td key={key} className="px-4 py-1 font-mono text-neutral-900 whitespace-nowrap" data-testid={`order-total-${order.id}`}>
           {formatYuan(order.totalAmount)}
         </td>
       )

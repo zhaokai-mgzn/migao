@@ -310,7 +310,7 @@ export default function OptionCatalogPanel() {
 
       {!loading && !error && groups && groups.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm" data-testid="option-catalog-table">
+          <table className="list-table w-full text-sm" data-testid="option-catalog-table">
             <thead>
               <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">特殊选项</th>

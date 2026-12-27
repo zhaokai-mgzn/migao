@@ -524,7 +524,7 @@ export default function FinancePage() {
             <TableSkeleton rows={txnSize} columns={9} />
           ) : (
           <div data-testid="finance-transactions-scroll" className="overflow-x-auto">
-            <table className="w-full">
+            <table className="list-table w-full">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr className="bg-neutral-50 text-left text-neutral-600">
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">流水号</th>
@@ -595,7 +595,7 @@ export default function FinancePage() {
         <div data-testid="finance-summary-scroll" className="overflow-x-auto border-neutral-200 p-6">
           <h3 className="text-sm font-semibold text-neutral-900 mb-3">按支付方式</h3>
           <div className="overflow-x-auto mb-6">
-            <table className="w-full">
+            <table className="list-table w-full">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr className="bg-neutral-50 text-left text-neutral-600">
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">支付方式</th>
@@ -629,7 +629,7 @@ export default function FinancePage() {
 
           <h3 className="text-sm font-semibold text-neutral-900 mb-3">按日趋势</h3>
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="list-table w-full">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr className="bg-neutral-50 text-left text-neutral-600">
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">日期</th>
@@ -748,7 +748,7 @@ export default function FinancePage() {
             <TableSkeleton rows={recSize} columns={12} />
           ) : (
           <div data-testid="finance-reconciliation-scroll" className="overflow-x-auto">
-            <table className="w-full">
+            <table className="list-table w-full">
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr className="bg-neutral-50 text-left text-neutral-600">
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap w-8">

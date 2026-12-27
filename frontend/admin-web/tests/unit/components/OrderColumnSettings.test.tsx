@@ -81,7 +81,7 @@ describe('OrderColumnSettings（issue #10303）', () => {
     render(<Harness />)
     fireEvent.click(screen.getByTestId('order-column-settings-trigger'))
     expect(screen.getByTestId('order-column-up-customer')).toBeDisabled()
-    expect(screen.getByTestId('order-column-down-status')).toBeDisabled()
+    expect(screen.getByTestId('order-column-down-creator')).toBeDisabled()
 
     fireEvent.click(screen.getByTestId('order-column-down-customer'))
     const visible = (screen.getByTestId('visible-order').textContent ?? '').split(',')

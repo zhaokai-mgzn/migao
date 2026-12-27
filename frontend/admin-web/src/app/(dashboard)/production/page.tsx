@@ -332,7 +332,7 @@ export default function ProductionBoardPage() {
           （改前是 `text-xs text-neutral-500` + 无底色 ⇒ 同一仓两种表头）。
           冻结格必须跟着换成同一底色（否则横滚时表头会露出白块）。 */}
       <div data-testid="production-table-scroll" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
-        <table className="w-full text-sm">
+        <table className="list-table w-full text-sm">
           <thead className="bg-neutral-50 text-neutral-600">
             <tr className="bg-neutral-50 text-left text-neutral-600">
               <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">作业单号</th>
