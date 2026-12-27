@@ -98,7 +98,12 @@ ROLE_READ_ENDPOINTS: dict[str, str] = {
 #: 读数应随之退回；在此之前**不得再涨**。
 #: 14 → 12（issue #6378，2026-11-03）：口径换到 `ep.checked`（命令式也算校验）⇒ 图片识别两条摘出
 #: 「无校验」面。**这不是放宽**：读数口径收紧，上限跟着降到**现值 12**（回涨即红）。
-ADMIN_SCOPE_UNANNOTATED_CEILING = 12
+#: 12 → 14（issue #10665，2026-12-27）：新增打印站工作台的两个**租户内只读**端点
+#: `GET /api/admin/print-stations/team` 与 `GET /api/admin/print-stations/team/{id}/defaults` ——
+#: 终端（企业员工登录态）与 admin-web 打印预览需要在没有 `system:manage` 时看到本租户打印站
+#: 与站点默认出纸。两者**有意不加权限码**（加码 = 打印站工作台对普通员工恒 403），只读 + 严格
+#: `TenantContext` 隔离，已登记进 `UNANNOTATED_ENDPOINTS`。读数按现值显式上行。
+ADMIN_SCOPE_UNANNOTATED_CEILING = 14
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 一、共用的静态归属机具（**不造第二套解析器**：issue #3570 的教训）

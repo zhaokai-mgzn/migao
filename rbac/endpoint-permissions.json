@@ -1281,6 +1281,24 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/print-stations/team": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationTeamController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/print-stations/team/{}/defaults": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationTeamController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "GET /api/admin/processing-categories": [
       {
         "controller": "com/migao/admin/controller/ProcessingCategoryController.java",
@@ -2103,6 +2121,15 @@
     "GET /api/kf/callback": [
       {
         "controller": "com/migao/admin/controller/KfCallbackController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/print-stations/agent/defaults": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationAgentController.java",
         "class": null,
         "method": null,
         "effective": null,
@@ -4736,6 +4763,15 @@
         "class": null,
         "method": "employee:manage",
         "effective": "employee:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/print-stations/agent/defaults": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationAgentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
         "imperative": []
       }
     ],

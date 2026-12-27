@@ -1261,11 +1261,19 @@ UNANNOTATED_ENDPOINTS: dict[str, str] = {
     # issue #9871（生意管家打印站）：打印站面与打印页入口**刻意不走商家权限码** ——
     # 打印站没有商家登录态，凭据是「一次性配对码 / 设备 token / 一次性打印页 token」，
     # 认证都在端点内（PrintStationAgentController.requireStation / PrintStationJobService.resolvePrintPage）。
-    # 管理面（/api/admin/print-stations/**）有 `@RequirePermission("system:manage")`，不在此表。
+    # 管理面（/api/admin/print-stations 的配对码/撤销/任务）有 `@RequirePermission("system:manage")`；
+    # 例外是下方 #10665 的租户内只读 team 面（普通员工可看），逐条登记。
     "POST /api/print-stations/pair": "打印站配对：凭一次性配对码（10 分钟）换设备 token；无商家登录态，认证在端点内（#9871）",
     "PUT /api/print-stations/agent/printers": "打印站上报本机打印机：凭设备 token（X-Print-Station-Token），认证在端点内（#9871）",
     "GET /api/print-stations/agent/stream": "打印站 SSE 长连接：凭设备 token，认证在端点内（#9871）",
     "POST /api/print-stations/agent/jobs/{}/result": "打印站回报任务进度：凭设备 token，认证在端点内（#9871）",
+    # issue #10665：打印站工作台的默认出纸映射 —— 设备 token 读写自己的站点配置（认证在端点内）。
+    "GET /api/print-stations/agent/defaults": "打印站读取本机默认出纸映射：凭设备 token，认证在端点内（#10665）",
+    "PUT /api/print-stations/agent/defaults": "打印站保存本机默认出纸映射：凭设备 token，认证在端点内（#10665）",
+    # issue #10665：租户内只读面**有意不加 system:manage** —— 普通商户员工也要能在终端查看
+    # 本租户其他打印站与打印预览读取站点默认；只读 + 严格 TenantContext，不返回 token / 配对码 / 任务。
+    "GET /api/admin/print-stations/team": "打印站工作台租户内只读列表：普通商户员工可看（#10665；管理面仍 system:manage）",
+    "GET /api/admin/print-stations/team/{}/defaults": "打印站站点默认出纸只读：普通商户员工/打印预览可读（#10665）",
     "GET /api/print/pages/{}": "打印页入口：凭一次性打印页 token（10 分钟 / 用一次即焚）换单据描述（#9871）",
 }
 

@@ -104,6 +104,8 @@
 
 **`print_stations`（V239，已落地）**：id、tenant_id、name、token_hash（唯一）、platform、agent_version、
 printers（JSONB：`[{name, isDefault}]`）、last_seen_at、created_by、created_at、updated_at、revoked_at、deleted。
+**`print_defaults`（V274，issue #10665）**：JSONB `[{docTarget, mediaId, printerName}]`，站点级默认出纸映射
+（单据类型 × 纸型 → 本打印站打印机；最多 64 条，按 `docTarget + mediaId` 去重，后写覆盖）。
 
 **`print_station_pair_codes`（V239，已落地）**：id、tenant_id、code（唯一）、expires_at、used_at、created_by、created_at。
 
@@ -126,9 +128,13 @@ status（pending/dispatched/printing/succeeded/failed）、error_message、creat
 | GET | `/api/admin/print-stations/jobs` | 商家 JWT + `system:manage` | 本租户打印任务列表（新→旧，≤100） |
 | POST | `/api/print-stations/agent/jobs/{jobId}/result` | 设备 token | 回报任务进度（printing / succeeded / failed；终态重复幂等、互改 409） |
 | GET | `/api/print/pages/{token}` | 一次性打印页 token | 换这张单据的描述（单据位 / 订单 / 纸型 / 目标打印机）；404/410 |
+| GET/PUT | `/api/print-stations/agent/defaults` | 设备 token | 读/整份保存本站点默认出纸映射（issue #10665；PUT 超 64 条 / 非法单据类型 / 空打印机名 ⇒ 422） |
+| GET | `/api/admin/print-stations/team` | 商户员工（不要求 `system:manage`） | 租户内打印站只读列表（管理面权限不变；只读、租户隔离） |
+| GET | `/api/admin/print-stations/team/{id}/defaults` | 商户员工（不要求 `system:manage`） | 某打印站默认出纸映射只读（admin-web 打印预览 / 终端另一端查看） |
 
 错误码：`PRINT_STATION_PAIR_CODE_REQUIRED / _INVALID / _USED / _EXPIRED`、`PRINT_STATION_UNAUTHORIZED`（401）、
-`PRINT_STATION_NOT_FOUND`（404）、`PRINT_STATION_PRINTER_INVALID / PRINT_STATION_TOO_MANY_PRINTERS`（422）。
+`PRINT_STATION_NOT_FOUND`（404）、`PRINT_STATION_PRINTER_INVALID / PRINT_STATION_TOO_MANY_PRINTERS`（422）、
+`PRINT_STATION_DEFAULT_INVALID / PRINT_STATION_DEFAULT_TOO_MANY`（422，默认出纸映射）。
 
 ## 7. 版面单源
 
@@ -147,6 +153,10 @@ status（pending/dispatched/printing/succeeded/failed）、error_message、creat
 - 打印页 token（已落地）：一次性、10 分钟、只存哈希；**换到的数据靠一张 300 秒短时效会话**（给发起打印的那个人签发，含其角色/权限）——
   打印页用它读订单详情 / 发货 / 工序 / 加工单四张既有读面，不新造数据口径；会话过期即不能再用。
 - 租户隔离：管理面只用 `TenantContext`；打印站面没有租户上下文，租户从码行/设备行读出后再 `withTenant` 读写并恢复。
+- 工作台只读面（issue #10665）：`GET /api/admin/print-stations/team` 与 `/team/{id}/defaults` 有意不加 `system:manage`
+  （普通商户员工需在终端查看本租户打印站、打印预览需读站点默认），但仍在 `/api/admin/**` 身份闸内、只读且严格按
+  `TenantContext` 隔离，不返回 token / 配对码 / 任务；写面（配对码、撤销、任务下发、默认出纸保存）仍分别走
+  `system:manage` 或设备 token。默认出纸只做「单据类型 × 纸型 → 本站打印机名」，不搬打印字段 / 模板。
 
 ## 9. 分期
 
@@ -156,11 +166,11 @@ status（pending/dispatched/printing/succeeded/failed）、error_message、creat
 | 2 | admin-api：`print_station_jobs` 表 + 建任务 / SSE 下发 / 结果回报 + 打印页一次性 token 端点（V240 / 单测 / 用例 ST-019~020） | 本 PR（同一分支） |
 | 3 | admin-web：打印页 `/print/<token>`（已落地：复用 *Doc 组件 + print-media.json）；设置 → 打印站页；打印预览打印机选择 | 部分（打印页已落地） |
 | 4 | 客户端：打印站能力并入生意管家终端 exe（`migao-terminal#66`）—— 顶栏配对 / 上报打印机 / SSE / 隐藏 WebView2 / `PrintAsync` / 结果回报；历史独立仓 `migao-print-station` 已归档 | 已并入终端（真机 `PrintAsync` 待现场验证）；独立仓归档只读 |
-| 5 | 纸型 → 打印机默认映射（每店），按单据自动选打印机 | 待做 |
+| 5 | 站点级默认出纸映射（每站，按单据类型 × 纸型 → 打印机；终端编辑 + admin-web 无浏览器记忆时读取；issue #10665 / terminal#178） | 已实现（PR 待合入） |
 
 ## 10. 验收
 
 - 单测：`PrintStationServiceTest` / `PrintStationChannelTest` / `PrintStationControllerTest` / `PrintStationAgentControllerTest`（切片 1）。
-- 行为用例：`.github/cases/settings.yml` 的 ST-015（配对）/ ST-016（上报/列表/撤销）/ ST-017（SSE 通道）/ ST-018（权限）。
+- 行为用例：`.github/cases/settings.yml` 的 ST-015（配对）/ ST-016（上报/列表/撤销）/ ST-017（SSE 通道）/ ST-018（权限）/ ST-027（打印站工作台：本机管理 / 租户只读 / 站点默认出纸 / 多屏幕适配）。
 - 真机（切片 4 之后）：Windows 10/11 装好「生意管家终端」→ 终端顶栏「打印站」配对 → 另一台电脑的 MIGAO 向其 USB 打印机（HP M126a）静默出纸；A4 / 241×140 / 标签纸按 `print-media.json` 生效。
 - 客户端判据（终端仓）：`scripts/check-print-station.py`（端点 / 静默打印 / SSE 看门狗 / DPAPI / 构建锚点）+ `tests/test_print_station_client.py`；本仓页面说明判据 `settings-print-stations.test.tsx`。

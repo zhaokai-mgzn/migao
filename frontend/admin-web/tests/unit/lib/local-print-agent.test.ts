@@ -1,6 +1,6 @@
-// case_ids: ST-025
+// case_ids: ST-025, ST-027
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchLocalPrinters, sendLocalPrint } from '@/lib/local-print-agent'
+import { fetchLocalPrinters, fetchLocalPrintStation, sendLocalPrint } from '@/lib/local-print-agent'
 
 describe('本机打印服务客户端（issue #10157）', () => {
   afterEach(() => {
@@ -24,6 +24,29 @@ describe('本机打印服务客户端（issue #10157）', () => {
 
     fetchMock.mockRejectedValueOnce(new Error('connection refused'))
     expect(await fetchLocalPrinters()).toEqual([])
+  })
+
+  it('读取本机终端所属打印站：未配对 / 不可用 ⇒ null，不抛', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ stationId: 30, stationName: '客服5电脑', paired: true }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await fetchLocalPrintStation()).toEqual({ stationId: 30, stationName: '客服5电脑' })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:17890/station',
+      expect.objectContaining({ method: 'GET' }),
+    )
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ stationId: 0, stationName: '', paired: false }),
+    })
+    expect(await fetchLocalPrintStation()).toBeNull()
+
+    fetchMock.mockRejectedValueOnce(new Error('connection refused'))
+    expect(await fetchLocalPrintStation()).toBeNull()
   })
 
   it('发送打印：POST url + printerName；服务返回失败 ⇒ 带原因', async () => {

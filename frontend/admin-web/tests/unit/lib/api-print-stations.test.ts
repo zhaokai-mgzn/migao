@@ -1,4 +1,4 @@
-// case_ids: ST-022, ST-023
+// case_ids: ST-022, ST-023, ST-027
 /**
  * 打印站接口面 —— `frontend/admin-web/src/lib/api-print-stations.ts`（issue #9871）。
  *
@@ -59,6 +59,11 @@ describe('printStationApi（issue #9871）', () => {
   it('配对码是 POST /pair-codes（无 body）', () => {
     printStationApi.createPairCode()
     expect(post).toHaveBeenCalledWith(`${PREFIX}/pair-codes`)
+  })
+
+  it('站点默认出纸：GET /api/admin/print-stations/team/{id}/defaults（员工只读面）', () => {
+    printStationApi.teamDefaults(30)
+    expect(get).toHaveBeenCalledWith('/api/admin/print-stations/team/30/defaults')
   })
 
   it('下发打印：body 原样交给 /jobs，且只发这一次请求（不排队不重试）', () => {

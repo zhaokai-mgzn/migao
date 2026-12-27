@@ -5446,6 +5446,7 @@ CREATE TABLE IF NOT EXISTS print_stations (
     platform VARCHAR(32),
     agent_version VARCHAR(32),
     printers JSONB NOT NULL DEFAULT '[]'::jsonb,
+    print_defaults JSONB NOT NULL DEFAULT '[]'::jsonb,
     last_seen_at TIMESTAMP WITH TIME ZONE,
     created_by VARCHAR(64),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),

@@ -1,4 +1,4 @@
-// case_ids: ST-023
+// case_ids: ST-023, ST-027
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -42,6 +42,15 @@ describe('设置 → 打印站（issue #9871）', () => {
     expect(screen.getByText('HP LaserJet Pro MFP M126a')).toBeInTheDocument()
     expect(screen.getByText('在线')).toBeInTheDocument()
     expect(screen.getByTestId('print-station-revoke-5')).toBeInTheDocument()
+  })
+
+  it('page points to terminal local-printer management and station default output (issue #10665)', async () => {
+    mockedList.mockResolvedValue({ data: { data: [] } } as never)
+
+    render(<PrintStationsPage />)
+
+    expect(await screen.findByText(/本机打印机的测试打印/)).toBeInTheDocument()
+    expect(screen.getByText(/站点默认出纸在终端「单据默认出纸」/)).toBeInTheDocument()
   })
 
   it('empty list shows a next-step explanation instead of a blank box', async () => {

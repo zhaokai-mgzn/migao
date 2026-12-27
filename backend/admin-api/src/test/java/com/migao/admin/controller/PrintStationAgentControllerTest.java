@@ -1,11 +1,13 @@
-// case_ids: ST-015, ST-017
+// case_ids: ST-015, ST-017, ST-027
 package com.migao.admin.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.dto.print.PrintStationDtos.PairRequest;
 import com.migao.admin.dto.print.PrintStationDtos.PairResponse;
 import com.migao.admin.dto.print.PrintStationDtos.PrinterInfo;
+import com.migao.admin.dto.print.PrintStationDtos.PrintDefault;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationView;
+import com.migao.admin.dto.print.PrintStationDtos.SavePrintDefaultsRequest;
 import com.migao.admin.entity.PrintStation;
 import com.migao.admin.service.PrintStationChannel;
 import com.migao.admin.service.PrintStationJobService;
@@ -26,6 +28,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -95,6 +98,53 @@ class PrintStationAgentControllerTest extends BaseControllerTest {
                         .header("X-Print-Station-Token", "bad")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"printers\":[]}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("PRINT_STATION_UNAUTHORIZED"));
+    }
+
+    @Test
+    void defaults_authenticatesByDeviceTokenAndReturnsOwnMapping() throws Exception {
+        PrintStation station = PrintStation.builder().id(5L).tenantId(7L).build();
+        when(service.authenticate("tok")).thenReturn(station);
+        when(service.defaultsForStation(station))
+                .thenReturn(List.of(new PrintDefault("sales", "a4", "HP LaserJet")));
+
+        mockMvc.perform(get("/api/print-stations/agent/defaults")
+                        .header("X-Print-Station-Token", "tok"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].docTarget").value("sales"))
+                .andExpect(jsonPath("$.data[0].mediaId").value("a4"))
+                .andExpect(jsonPath("$.data[0].printerName").value("HP LaserJet"));
+
+        verify(service).authenticate("tok");
+        verify(service).defaultsForStation(station);
+    }
+
+    @Test
+    void saveDefaults_authenticatesAndPersistsWholeMapping() throws Exception {
+        PrintStation station = PrintStation.builder().id(5L).tenantId(7L).build();
+        when(service.authenticate("tok")).thenReturn(station);
+        List<PrintDefault> saved = List.of(new PrintDefault("labels", "label-50x140", "TSC"));
+        when(service.saveDefaults(eq(station), any(SavePrintDefaultsRequest.class))).thenReturn(saved);
+
+        mockMvc.perform(put("/api/print-stations/agent/defaults")
+                        .header("X-Print-Station-Token", "tok")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"defaults\":[{\"docTarget\":\"labels\",\"mediaId\":\"label-50x140\",\"printerName\":\"TSC\"}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].docTarget").value("labels"))
+                .andExpect(jsonPath("$.data[0].printerName").value("TSC"));
+
+        verify(service).saveDefaults(eq(station), eq(new SavePrintDefaultsRequest(
+                List.of(new PrintDefault("labels", "label-50x140", "TSC")))));
+    }
+
+    @Test
+    void defaults_invalidToken_returns401() throws Exception {
+        when(service.authenticate("bad")).thenReturn(null);
+
+        mockMvc.perform(get("/api/print-stations/agent/defaults")
+                        .header("X-Print-Station-Token", "bad"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value("PRINT_STATION_UNAUTHORIZED"));
     }

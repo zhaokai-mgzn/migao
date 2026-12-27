@@ -9,8 +9,10 @@ import com.migao.admin.dto.print.PrintStationDtos.PairCodeResponse;
 import com.migao.admin.dto.print.PrintStationDtos.PairRequest;
 import com.migao.admin.dto.print.PrintStationDtos.PairResponse;
 import com.migao.admin.dto.print.PrintStationDtos.PrinterInfo;
+import com.migao.admin.dto.print.PrintStationDtos.PrintDefault;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationView;
 import com.migao.admin.dto.print.PrintStationDtos.ReportPrintersRequest;
+import com.migao.admin.dto.print.PrintStationDtos.SavePrintDefaultsRequest;
 import com.migao.admin.entity.PrintStation;
 import com.migao.admin.entity.PrintStationPairCode;
 import com.migao.admin.exception.BusinessException;
@@ -34,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 生意管家打印站（issue #9871）：配对码 / 设备 token / 打印机上报 / 管理读面。
@@ -59,6 +62,12 @@ public class PrintStationService {
     private static final int MAX_TOKEN_AGENT_VERSION_CHARS = 32;
     private static final int MAX_PRINTERS = 50;
     private static final int MAX_PRINTER_NAME_CHARS = 200;
+    private static final int MAX_PRINT_DEFAULTS = 64;
+    private static final int MAX_MEDIA_ID_CHARS = 64;
+
+    /** 与 PrintStationJobService 的 docTarget 同一套取值（issue #10665）。 */
+    private static final Set<String> PRINT_DEFAULT_DOC_TARGETS =
+            Set.of("quotation", "sales", "processing", "labels");
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -100,6 +109,54 @@ public class PrintStationService {
                 .eq(PrintStation::getDeleted, 0)
                 .orderByDesc(PrintStation::getCreatedAt));
         return rows.stream().map(this::toView).toList();
+    }
+
+    /**
+     * 员工只读面：本租户某个打印站的默认出纸映射（issue #10665）。
+     * 只校验「本租户 + 未撤销」，不要求 {@code system:manage}；调用方是已认证商户员工。
+     */
+    public List<PrintDefault> defaultsForTenant(Long tenantId, Long stationId) {
+        if (tenantId == null) {
+            throw new BusinessException("PRINT_STATION_TENANT_REQUIRED", "缺少租户上下文");
+        }
+        if (stationId == null) {
+            throw new BusinessException("PRINT_STATION_NOT_FOUND", "打印站不存在", 404);
+        }
+        PrintStation station = printStationMapper.selectById(stationId);
+        if (station == null
+                || !tenantId.equals(station.getTenantId())
+                || station.getRevokedAt() != null
+                || Integer.valueOf(1).equals(station.getDeleted())) {
+            throw new BusinessException("PRINT_STATION_NOT_FOUND", "打印站不存在", 404);
+        }
+        return readDefaults(station);
+    }
+
+    /** 打印站设备面：读取自己的默认出纸映射（设备 token 已在控制器认证）。 */
+    public List<PrintDefault> defaultsForStation(PrintStation station) {
+        return readDefaults(station);
+    }
+
+    /** 打印站设备面：整份保存自己的默认出纸映射。 */
+    public List<PrintDefault> saveDefaults(PrintStation station, SavePrintDefaultsRequest request) {
+        if (station == null) {
+            throw new BusinessException("PRINT_STATION_UNAUTHORIZED", "打印站凭证无效，请重新配对", 401);
+        }
+        List<PrintDefault> normalized = normalizeDefaults(request);
+        List<PrintDefault>[] saved = new List[1];
+        withTenant(station.getTenantId(), () -> {
+            PrintStation current = printStationMapper.selectById(station.getId());
+            if (current == null || current.getRevokedAt() != null) {
+                throw new BusinessException("PRINT_STATION_NOT_FOUND", "打印站不存在或已撤销", 404);
+            }
+            current.setPrintDefaults(normalized);
+            current.setUpdatedAt(OffsetDateTime.now());
+            printStationMapper.updateById(current);
+            saved[0] = normalized;
+        });
+        log.info("打印站默认出纸已保存: tenantId={} stationId={} count={}",
+                station.getTenantId(), station.getId(), normalized.size());
+        return saved[0];
     }
 
     /** 撤销一台打印站（软删 + 断开它的 SSE 长连接）。 */
@@ -188,6 +245,7 @@ public class PrintStationService {
                 .platform(platform)
                 .agentVersion(agentVersion)
                 .printers(List.of())
+                .printDefaults(List.of())
                 .lastSeenAt(now)
                 .createdBy(row.getCreatedBy())
                 .build();
@@ -256,6 +314,52 @@ public class PrintStationService {
                 printStationChannel.isOnline(station.getId()),
                 station.getLastSeenAt(),
                 station.getCreatedAt());
+    }
+
+    private List<PrintDefault> readDefaults(PrintStation station) {
+        if (station == null || station.getPrintDefaults() == null) {
+            return List.of();
+        }
+        try {
+            List<PrintDefault> list = objectMapper.convertValue(
+                    station.getPrintDefaults(), new TypeReference<List<PrintDefault>>() {
+                    });
+            return list == null ? List.of() : list;
+        } catch (IllegalArgumentException e) {
+            log.warn("打印站默认出纸配置无法解析，按空清单处理: stationId={} err={}", station.getId(), e.getMessage());
+            return List.of();
+        }
+    }
+
+    private List<PrintDefault> normalizeDefaults(SavePrintDefaultsRequest request) {
+        if (request == null || request.defaults() == null) {
+            return List.of();
+        }
+        if (request.defaults().size() > MAX_PRINT_DEFAULTS) {
+            throw new BusinessException("PRINT_STATION_DEFAULT_TOO_MANY",
+                    "默认出纸配置超过上限 " + MAX_PRINT_DEFAULTS + " 条", 422);
+        }
+        Map<String, PrintDefault> byKey = new LinkedHashMap<>();
+        for (PrintDefault raw : request.defaults()) {
+            if (raw == null) {
+                throw new BusinessException("PRINT_STATION_DEFAULT_INVALID", "默认出纸配置不正确", 422);
+            }
+            String docTarget = raw.docTarget() == null ? "" : raw.docTarget().trim().toLowerCase(Locale.ROOT);
+            if (!PRINT_DEFAULT_DOC_TARGETS.contains(docTarget)) {
+                throw new BusinessException("PRINT_STATION_DEFAULT_INVALID", "不支持的单据类型：" + docTarget, 422);
+            }
+            String mediaId = raw.mediaId() == null ? "" : raw.mediaId().trim().toLowerCase(Locale.ROOT);
+            if (mediaId.isEmpty() || mediaId.length() > MAX_MEDIA_ID_CHARS) {
+                throw new BusinessException("PRINT_STATION_DEFAULT_INVALID", "纸型不能为空且不超过 " + MAX_MEDIA_ID_CHARS + " 个字符", 422);
+            }
+            String printerName = raw.printerName() == null ? "" : raw.printerName().trim();
+            if (printerName.isEmpty() || printerName.length() > MAX_PRINTER_NAME_CHARS) {
+                throw new BusinessException("PRINT_STATION_DEFAULT_INVALID",
+                        "打印机名称不能为空且不超过 " + MAX_PRINTER_NAME_CHARS + " 个字符", 422);
+            }
+            byKey.put(docTarget + "\u0000" + mediaId, new PrintDefault(docTarget, mediaId, printerName));
+        }
+        return new ArrayList<>(byKey.values());
     }
 
     private List<PrinterInfo> normalizePrinters(List<PrinterInfo> raw) {

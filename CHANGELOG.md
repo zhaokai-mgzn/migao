@@ -1,5 +1,12 @@
 # 变更日志
 
+### Windows 打印站工作台：本机打印机 / 租户打印站只读 / 站点默认出纸（2026-12-27，issue #10665）
+
+- 后端：新增 `print_stations.print_defaults`（V274，JSONB 站点级默认出纸映射，最多 64 条，按单据类型 × 纸型去重）；新增设备面 `GET/PUT /api/print-stations/agent/defaults`（设备 token 读写自己的站点默认值）；新增租户内只读面 `GET /api/admin/print-stations/team` 与 `/team/{id}/defaults`（普通商户员工可读、严格租户隔离，不要求 `system:manage`，管理面权限不变）。
+- admin-web：打印预览新增站点级默认出纸读取——本机终端已配对时，在浏览器没有显式出纸记忆时按「单据类型 × 纸型 → 打印机」选本机默认打印机；浏览器已有记忆时仍优先记忆，默认打印机不可用时回退原有本机默认/系统打印。
+- Windows 终端（migao-terminal#178）：主页面新增本机打印机列表（默认标记、刷新、测试打印、打开 Windows 打印机设置/队列）、单据默认出纸编辑、企业内其他打印站只读列表（员工登录态）；主窗/登录/默认出纸窗按当前屏幕工作区与 DPI 自适应，窗口夹到工作区，内容超出可滚动，窄屏/高 DPI 下顶栏与配对区保持可达。
+- 判据：`PrintStationServiceTest`、`PrintStationAgentControllerTest`、`PrintStationTeamControllerTest`、admin-web `api-print-stations.test.ts` / `local-print-agent.test.ts` / `print-destination.test.ts` / `use-local-print-station.test.ts` / `order-detail.test.tsx`；用例 ST-027。
+
 ### 新增商品页字段对齐与文案清理（2026-12-27，issue #10674）
 
 - 商品表单左标签列改为左对齐：商品色号 / 规格尺寸 / 商品价格与商品分类 / 商品名称 / 商品属性 / 售卖方式同左边缘（保留计数）。

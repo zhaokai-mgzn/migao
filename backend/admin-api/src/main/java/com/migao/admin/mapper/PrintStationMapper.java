@@ -24,7 +24,7 @@ public interface PrintStationMapper extends BaseMapper<PrintStation> {
      */
     @ResultMap("mybatis-plus_PrintStation")
     @InterceptorIgnore(tenantLine = "true")
-    @Select("SELECT id, tenant_id, name, token_hash, platform, agent_version, printers, last_seen_at, "
+    @Select("SELECT id, tenant_id, name, token_hash, platform, agent_version, printers, print_defaults, last_seen_at, "
             + "created_by, created_at, updated_at, revoked_at, deleted "
             + "FROM print_stations WHERE token_hash = #{tokenHash} AND deleted = 0 AND revoked_at IS NULL")
     PrintStation selectActiveByTokenHash(@Param("tokenHash") String tokenHash);

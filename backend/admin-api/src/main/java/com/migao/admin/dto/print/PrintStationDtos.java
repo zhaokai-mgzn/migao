@@ -23,6 +23,20 @@ public final class PrintStationDtos {
     public record ReportPrintersRequest(List<PrinterInfo> printers, String version) {
     }
 
+    /**
+     * 站点级默认出纸映射（issue #10665）：单据类型 × 纸型 → 本打印站的一台打印机。
+     *
+     * <p>{@code docTarget} 取值与打印任务一致（quotation / sales / processing / labels）；
+     * {@code mediaId} 取 admin-web 的 {@code print-media.json}（后端只校验非空长度，不复制介质矩阵）；
+     * {@code printerName} 是本打印站上报的 Windows 打印机名。</p>
+     */
+    public record PrintDefault(String docTarget, String mediaId, String printerName) {
+    }
+
+    /** 终端提交的整份默认出纸映射（按 station + docTarget + mediaId 去重，后者覆盖前者）。 */
+    public record SavePrintDefaultsRequest(List<PrintDefault> defaults) {
+    }
+
     /** 管理端生成的一次性配对码。 */
     public record PairCodeResponse(String code, OffsetDateTime expiresAt) {
     }

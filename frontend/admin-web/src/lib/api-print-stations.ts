@@ -27,6 +27,13 @@ export interface PrintStationView {
 
 export type PrintStationDocTarget = 'quotation' | 'sales' | 'processing' | 'labels'
 
+/** 站点级默认出纸（issue #10665）：单据类型 × 纸型 → 本打印站上的打印机名 */
+export interface StationPrintDefault {
+  docTarget: PrintStationDocTarget
+  mediaId: string
+  printerName: string
+}
+
 export interface PrintStationJobRequest {
   stationId: number
   printerName: string
@@ -69,4 +76,10 @@ export const printStationApi = {
   /** 近期打印任务（新→旧，最多 100 条） */
   listJobs: (params?: { stationId?: number; limit?: number }) =>
     request.get<ApiResponse<PrintStationJobView[]>>('/api/admin/print-stations/jobs', { params }),
+  /**
+   * 站点级默认出纸（issue #10665）——员工只读面，不要求 system:manage。
+   * 打印预览在浏览器没有显式记忆时用它决定这一张默认打哪台。
+   */
+  teamDefaults: (stationId: number) =>
+    request.get<ApiResponse<StationPrintDefault[]>>(`/api/admin/print-stations/team/${stationId}/defaults`),
 }

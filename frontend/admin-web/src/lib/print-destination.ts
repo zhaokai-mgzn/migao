@@ -14,7 +14,7 @@
  *
  * 读不到 / 坏值 / localStorage 不可用 ⇒ 返回 `null`（回落默认），**不抛**。
  */
-import type { PrintStationView } from './api-print-stations'
+import type { PrintStationView, StationPrintDefault } from './api-print-stations'
 import type { LocalPrinter } from './local-print-agent'
 
 export type PrintDestination =
@@ -139,17 +139,33 @@ export function parseDestinationValue(
   return { kind: 'station', stationId, printerName, stationName: station.name }
 }
 
+/** 站点默认出纸里找这一张（单据 × 纸型）的目标打印机；没有配置 ⇒ `null` */
+export function findStationDefaultPrinter(
+  defaults: readonly StationPrintDefault[] | null | undefined,
+  doc: string,
+  media: string,
+): string | null {
+  if (!defaults || defaults.length === 0) return null
+  const hit = defaults.find((item) => item.docTarget === doc && item.mediaId === media)
+  return hit && hit.printerName.trim() ? hit.printerName : null
+}
+
 /**
  * 解析「这次该打到哪里」：
  * ① 记忆的出纸位置仍可用 ⇒ 用它（`fallback=false`）；
- * ② 没有记忆 ⇒ 本机打印服务的默认打印机（首次默认）；没有本机服务 ⇒ 系统打印；
- * ③ 有记忆但不可用（本机服务没开 / 打印站离线 / 打印机不存在）⇒ 回退本机默认（或系统打印），
+ * ② 没有记忆且传入了站点默认打印机 ⇒ 本机该打印机（`fallback=false`，issue #10665）；
+ * ③ 没有记忆且没有站点默认 ⇒ 本机打印服务的默认打印机（首次默认）；没有本机服务 ⇒ 系统打印；
+ * ④ 有记忆但不可用（本机服务没开 / 打印站离线 / 打印机不存在）⇒ 回退本机默认（或系统打印），
  *    `fallback=true` —— 调用方据此明确提示，**不静默换道**。
+ *
+ * <p>「浏览器已有显式记忆优先」是硬口径：`stationDefaultPrinter` 只在 `stored == null` 时生效，
+ * 存在记忆（包括不可用的记忆）时仍走原有回退链。</p>
  */
 export function resolvePrintDestination(
   stored: PrintDestination | null,
   stations: readonly PrintStationView[] | null,
   localPrinters: readonly LocalPrinter[],
+  stationDefaultPrinter: string | null = null,
 ): { dest: PrintDestination; fallback: boolean } {
   if (stored?.kind === 'system') return { dest: stored, fallback: false }
   if (stored?.kind === 'local') {
@@ -161,6 +177,12 @@ export function resolvePrintDestination(
     const station = stations.find((item) => item.id === stored.stationId)
     if (station && station.online && (station.printers ?? []).some((p) => p.name === stored.printerName)) {
       return { dest: { ...stored, stationName: station.name }, fallback: false }
+    }
+  }
+  if (!stored && stationDefaultPrinter) {
+    const stationDefault = localPrinters.find((printer) => printer.name === stationDefaultPrinter)
+    if (stationDefault) {
+      return { dest: { kind: 'local', printerName: stationDefault.name }, fallback: false }
     }
   }
   const localDefault = localPrinters.find((printer) => printer.isDefault) ?? localPrinters[0]
