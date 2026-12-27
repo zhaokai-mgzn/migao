@@ -600,9 +600,30 @@ test('打印那一刻**只留纸面**（终端打印 = 抓屏，抓到列表/卡
     '抓屏结束后必须撤掉 class，否则页面停在「只有纸面」的状态')
 })
 
-test('CSS 守卫：`html.wh5-printing` 的隔离规则不得被删（删了真机就印出屏幕边框）', () => {
+test('CSS 守卫：`html.wh5-printing` 必须沿纸面祖先链逐层只留纸面（不得把祖先一起藏掉 → 白纸）', () => {
   const css = fs.readFileSync(path.join(H5_SRC, 'styles.css'), 'utf8')
-  assert.match(css, /html\.wh5-printing #shipment-root > \*:not\(#wh5-ship-label-sheet\)/, '缺「只留纸面」规则')
+  // 结构前提（issue #10274 起）：纸面挂在选中行下的 li.wh5-ready-preview 里，不再是 #shipment-root 的直接子元素
+  const html = renderReadyOrders(
+    { items: [READY_ROW] },
+    'o-1',
+    '<section class="wh5-label-sheet" id="wh5-ship-label-sheet"><div id="wh5-ship-label">纸面</div></section>',
+  )
+  assert.match(
+    html,
+    /<li class="wh5-ready-preview" id="wh5-ready-preview-item"><section[^>]*id="wh5-ship-label-sheet"/,
+    '纸面须仍挂在 li.wh5-ready-preview 内（选中的那行下面）',
+  )
+  // 旧结构假设（#shipment-root 只留 #wh5-ship-label-sheet）会把 #wh5-ready-orders 整块 display:none
+  // ⇒ 纸面这个后代一起不可见 ⇒ 终端抓屏抓到白页 ⇒ 打印白纸（2026-12-27 手持标签机真机）
+  assert.doesNotMatch(
+    css,
+    /html\.wh5-printing #shipment-root > \*:not\(#wh5-ship-label-sheet\)/,
+    '旧选择器会把纸面祖先 #wh5-ready-orders 整块藏掉（白纸根因）',
+  )
+  assert.match(css, /html\.wh5-printing #shipment-root > \*:not\(#wh5-ready-orders\)/, '缺 #shipment-root 层隔离')
+  assert.match(css, /html\.wh5-printing #wh5-ready-orders > \*:not\(\.wh5-ready-list\)/, '缺 #wh5-ready-orders 层隔离')
+  assert.match(css, /html\.wh5-printing #wh5-ready-orders \.wh5-ready-list > \*:not\(\.wh5-ready-preview\)/, '缺列表层隔离')
+  assert.match(css, /html\.wh5-printing \.wh5-ready-preview > \*:not\(#wh5-ship-label-sheet\)/, '缺预览行层隔离')
   assert.match(css, /html\.wh5-printing #wh5-ship-label-sheet \{/, '缺纸面钉在视口左上角的规则')
   assert.match(css, /display: none !important/, '必须用 display:none（visibility 会留下空白版面）')
 })

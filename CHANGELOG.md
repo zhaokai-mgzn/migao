@@ -1,5 +1,10 @@
 # 变更日志
 
+### 手持标签机打印成品出库单不再白纸（抓屏隔离按纸面祖先链逐层保留）（2026-12-27，issue #10685）
+
+- 修复待出库单页打印「成品出库单」白纸：纸面预览挂在选中行的 `li.wh5-ready-preview` 下（#10274），而 `html.wh5-printing` 的抓屏隔离仍按旧结构 `#shipment-root > *:not(#wh5-ship-label-sheet)` 隐藏，把纸面的祖先 `#wh5-ready-orders` 整块 `display:none` ⇒ 终端抓屏抓到白页。现改为沿祖先链逐层只留纸面（`#shipment-root` → `#wh5-ready-orders` → `.wh5-ready-list` → `.wh5-ready-preview` → `#wh5-ship-label-sheet`）。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs` 的打印隔离守卫改为「结构前提 + 祖先链逐层」判据（旧 CSS 下会红）。
+
 ### 修复 V273 件唯一索引在存量重复数据上迁移失败（批量派单 500）（2026-12-27，issue #10683）
 
 - 新增迁移 V275：在重建 V273 终态唯一索引前先按租户去重（只软删/收口，不硬删）——件码 part/option 按「活跃加工单 > token 非空 > 最新创建」保留，其余置 `deleted = 1`（token / short_code 保留可追溯）；成品仓在库 part/option 保留最新 id，其余软删并把在库行的 `part_token_id` / `short_code` 对齐到保留件码行；车间未完结返工同件重复保留 `in_progress` 优先、其次最新，其余置 `cancelled` 并在 `reason` 写明保留单 id（不静默丢掉未完结返工）。
