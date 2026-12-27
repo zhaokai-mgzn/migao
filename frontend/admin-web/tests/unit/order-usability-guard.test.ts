@@ -1,4 +1,4 @@
-// case_ids: UI-149, UI-152, OR-084, UI-162, PG-092
+// case_ids: UI-149, UI-152, OR-084, UI-162, PG-092, UI-194
 /**
  * 类级守卫（issue #10563）：订单核心（订单详情 + 新建订单）可用性缺陷类，防止同类进不来。
  *
@@ -6,7 +6,7 @@
  * |---|---|
  * | F9 浅底信息性文字对比度不足（neutral-400/500 / red-500 / amber-600） | 静态扫 owned 文件：非装饰图标 / 非禁用态不得出现这四类低对比度文字色；并用对比度计算核验替代色（neutral-600 / red-600 / amber-700）≥ 4.5:1 |
  * | F2 费用明细 390 窄屏被 nowrap 金额挤成一字一行 | OrderFeeBreakdown 内不得出现无条件 `whitespace-nowrap`（只允许 `sm:whitespace-nowrap`），且行必须是 `flex-col sm:flex-row` |
- * | F16 原生日期控件展示随 locale | 订单域 owned 文件不得再写 `input[type="date"]`，两处调用点必须用共享 `<DateField>` |
+ * | F16 日期控件统一 | 订单域 owned 文件不得再写 `input[type="date"]`，两处调用点必须用共享 `<DateField>`；`DateField` 是带日历面板的日期选择器（issue #10635） |
  * | F15 详情状态文案硬编码 | OrderDetail 不得再出现「待买家付款」，必须走 `orderStatusChipFor` + `order-status-badge` |
  * | F13 页内双面包屑 | OrderDetail 不得再渲染「首页 / 订单/商品 / 销售订单」页内 trail |
  *
@@ -272,7 +272,7 @@ describe('订单核心可用性类级守卫（issue #10563）', () => {
     expect(code).toContain('sm:flex-row')
   })
 
-  it('F16：订单域共享 DateField 是唯一日期控件；owned 文件不再直写 input[type=date]', () => {
+  it('F16：订单域共享 DateField 是唯一日期选择器；owned 文件不再直写 input[type=date]', () => {
     for (const rel of OWNED_FILES) {
       const code = stripComments(readOwned(rel))
       expect(code, `${rel} 仍直写 input[type=date]`).not.toMatch(/type=["']date["']/)
@@ -283,6 +283,10 @@ describe('订单核心可用性类级守卫（issue #10563）', () => {
     ]) {
       expect(readOwned(rel), `${rel} 未使用共享 DateField`).toMatch(/<DateField\b/)
     }
+    const dateField = stripComments(readOwned('components/orders/DateField.tsx'))
+    expect(dateField, 'DateField 缺少日期选择器面板（role=dialog）').toMatch(/role="dialog"/)
+    expect(dateField, 'DateField 缺少年/月选择器').toMatch(/aria-label="年份"/)
+    expect(dateField, 'DateField 缺少年/月选择器').toMatch(/aria-label="月份"/)
   })
 
   it('F15：OrderDetail 状态文案不再硬编码「待买家付款」，走 status-chip 单一真源', () => {

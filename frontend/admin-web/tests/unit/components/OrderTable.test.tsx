@@ -3,7 +3,7 @@
  * 覆盖：10 列顺序、收货人信息三行、采购商品（名称/货号/加工项/单价/购买米数）、
  * 操作集合（无发货/关闭订单/确认收货）、空状态、加载状态、行点击。
  */
-// case_ids: UI-002, UI-020, UI-019, UI-030, OR-072, UI-165, UI-175, UI-186
+// case_ids: UI-002, UI-020, UI-019, UI-030, OR-072, UI-165, UI-175, UI-186, UI-195
 import { render, screen, within, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import OrderTable from '@/components/orders/OrderTable'
@@ -92,6 +92,23 @@ describe('OrderTable', () => {
     expect(within(cell).getByText('窗帘').tagName).toBe('DIV')
     expect(cell).toHaveTextContent('单价：99元')
     expect(cell).toHaveTextContent('购买米数：3米')
+  })
+
+  it('issue #10637：采购商品名称字号与收货人姓名 / 地址一致（text-sm，商品其余明细仍 text-xs）', () => {
+    render(<OrderTable {...defaultProps} />)
+    const products = screen.getByTestId('order-products-order-001')
+    const name = within(products).getByText('窗帘')
+    expect(name.className).toContain('text-sm')
+    expect(name.className).not.toContain('text-xs')
+
+    // 同一行的商品货号 / 加工项仍继承父级 text-xs，不随名称一起放大
+    const code = within(products).getByText('货号 CL-001')
+    expect(code.className).not.toContain('text-sm')
+
+    // 收货人信息区（姓名 / 电话 / 地址）由表格 text-sm 继承；商品名称显式 text-sm 与之同号
+    const customer = screen.getByTestId('order-customer-order-001')
+    expect(customer.textContent).toContain('测试客户')
+    expect(customer.textContent).toContain('杭州市测试路 102 号')
   })
 
   it('多商品订单逐条展示全部商品，不丢行', () => {

@@ -1,4 +1,4 @@
-// case_ids: OR-084, OR-079, OR-052, PR-079
+// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194
 // @vitest-environment jsdom
 /**
  * 新建订单页可用性修复（issue #10563）：
@@ -9,7 +9,7 @@
  * - F18：空表单不假报「共 1 个商品」/「合计 ¥0.00」。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 const mockCreateOrder = vi.fn()
 const mockGetProducts = vi.fn()
@@ -197,6 +197,21 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     fireEvent.change(input, { target: { value: '2027-02-03' } })
     expect(input.value).toBe('2027-02-03')
     expect(input).not.toHaveAttribute('aria-invalid')
+  })
+
+  // ===== issue #10635：交付日期前置 + 日期选择器 =====
+  it('issue #10635：交付日期在加急之前；点开交付日期是日期选择器', async () => {
+    await renderNew()
+
+    const date = screen.getByLabelText('交付日期')
+    const urgent = screen.getByRole('switch', { name: '加急' })
+    expect(date.compareDocumentPosition(urgent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    fireEvent.click(date)
+    const picker = screen.getByRole('dialog', { name: '选择日期' })
+    expect(picker).toBeInTheDocument()
+    expect(within(picker).getByLabelText('年份')).toBeInTheDocument()
+    expect(within(picker).getByLabelText('月份')).toBeInTheDocument()
   })
 
   // ===== F17 =====
