@@ -9,7 +9,7 @@
  * axios 拦截器强制 window.location.href='/login'（生产实测：页面先渲染再被跳走）。
  * 官网首页必须常开：未登录者不跳转，登录只由用户主动发起；**受保护业务页的跳转一条不放宽**。
  */
-// case_ids: DF-014, OB-001, UI-060
+// case_ids: DF-014, OB-001, UI-060, AU-014
 import { describe, it, expect } from 'vitest'
 import { isPublicRoute, shouldRedirectToLogin, PUBLIC_ROUTES } from '../../../src/lib/auth-redirect'
 
@@ -41,6 +41,11 @@ describe('isPublicRoute', () => {
   it('公开路由的子路径也算公开（兼容 query 前缀）', () => {
     expect(isPublicRoute('/login?callbackUrl=%2Fdashboard')).toBe(true)
   })
+
+  it('Windows 终端企业员工免登录跳转落地页是公开路由（issue #10663）', () => {
+    expect(isPublicRoute('/auth/desktop')).toBe(true)
+    expect(isPublicRoute('/auth/desktop?ticket=abc')).toBe(true)
+  })
 })
 
 describe('shouldRedirectToLogin（401 跳转守卫 — 防死循环核心）', () => {
@@ -66,10 +71,13 @@ describe('shouldRedirectToLogin（401 跳转守卫 — 防死循环核心）', (
 })
 
 describe('PUBLIC_ROUTES（公开面单一源，防漏配 / 防顺手放宽）', () => {
-  it('恰好是「首页 + 认证页 + 官网公开页 + 打印页」八项', () => {
+  it('恰好是「首页 + 认证页 + 官网公开页 + 打印页 + 桌面跳转页」九项', () => {
     expect([...PUBLIC_ROUTES].sort()).toEqual([
       '/',
       '/about',
+      // Windows 终端企业员工免登录跳转落地页（2026-12-27，issue #10663）：打开时没有浏览器会话，
+      // 凭 URL 里的一次性票据兑换；不公开会被 AuthProvider 先判未登录、票据直接丢掉。
+      '/auth/desktop',
       '/contact',
       // 官网终端下载页（2026-11-24，issue #9136）：漏了它 ⇒ 匿名访客打开下载页会被弹去登录页（浏览器实测）。
       '/download',

@@ -31,6 +31,8 @@ interface AuthState {
   // 方法
   /** 员工登录：`identifier` = `用户名@企业编码`（**原样发服务端**，前端不解析租户） */
   employeeLogin: (identifier: string, password: string) => Promise<LoginOutcome>
+  /** 一次性票据换会话（Windows 终端免登录跳转，issue #10663） */
+  loginByHandoffTicket: (ticket: string) => Promise<LoginOutcome>
   /** 短信登录：仅平台超管 + 企业管理员（#5485 I2，服务端按角色门禁） */
   smsLogin: (phone: string, code: string) => Promise<LoginOutcome>
   /** 自助改密：首登强制改密的唯一出口 */
@@ -98,6 +100,21 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         // 刷新 / 站内跳转不会重新写，保证「关闭后下次登录继续弹出」而不打扰本次会话。
         markFeatureGuidePending()
         toast.success('登录成功')
+        return outcome
+      } catch (error) {
+        set({ isLoading: false })
+        throw error
+      }
+    },
+
+    // Windows 终端免登录跳转（issue #10663）：终端已登录员工，凭一次性票据在这台浏览器落地会话。
+    // 失败不清既有会话（与扫码兑换同一纪律）；成功与否都由调用方决定跳转。
+    loginByHandoffTicket: async (ticket: string) => {
+      set({ isLoading: true })
+      try {
+        const response = await authApi.qrExchange(ticket)
+        const outcome = await applySession(response.data?.data)
+        markFeatureGuidePending()
         return outcome
       } catch (error) {
         set({ isLoading: false })

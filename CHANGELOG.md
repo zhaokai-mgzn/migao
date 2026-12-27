@@ -1,5 +1,10 @@
 # 变更日志
 
+### Windows 终端企业员工免登录跳转生意管家后台（2026-12-27，issue #10663）
+
+- 新增公开落地页 `/auth/desktop`：读取终端带来的一次性票据（复用 `/api/auth/qr/exchange`）换出与普通登录同形的会话，立即把票据从地址栏抹掉；首登需改密去 `/change-password`，否则按员工权限落到第一个可见菜单；票据过期/已用或网络失败只提示回终端重试，不清已有浏览器会话。仅新增 admin-web 落地页与测试，不改现有 `/api/auth/qr/*`、`/api/auth/employee/login` 与 bmini 扫码登录路径。
+- 判据：`frontend/admin-web/tests/unit/lib/desktop-handoff.test.ts`、`auth-redirect.test.ts`（登录跳转页在公开路由单一源里）。
+
 ### 启动占位只做视觉，不再拦截首屏交互（2026-12-27，issue #10662）
 
 - F6 的 `#app-boot` 在 Taro 首屏已渲染后仍会显示 1s；这 1s 内占位覆盖全屏并拦截 pointer 事件，导致悬浮「扫一扫」拖拽/点击不生效（bmini H5 e2e 实测）。占位现显式 `pointer-events: none`，只负责盖住冷启动空白，不再吞交互。

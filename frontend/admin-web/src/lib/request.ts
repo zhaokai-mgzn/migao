@@ -31,7 +31,14 @@ function redirectToLogin() {
  * **绝不能**走「刷新 token → 重试」那条路 —— 那会把「账号或密码错误」吞成
  * 「登录已过期，请重新登录」，并丢掉服务端的反枚举文案（AU-003 要求三种病因同码同文案）。
  */
-const AUTH_ENTRY_PATHS = ['/api/auth/refresh', '/api/auth/sms/login', '/api/auth/employee/login']
+const AUTH_ENTRY_PATHS = [
+  '/api/auth/refresh',
+  '/api/auth/sms/login',
+  '/api/auth/employee/login',
+  // Windows 终端免登录跳转兑换（issue #10663）：票据过期/已用是凭据问题，
+  // 不能吞成「登录已过期」再走刷新/跳登录循环。
+  '/api/auth/qr/exchange',
+]
 
 /** 首登强制改密的错误码（后端 `PasswordChangeRequiredFilter`，issue #5485 I4） */
 const PASSWORD_CHANGE_REQUIRED = 'PASSWORD_CHANGE_REQUIRED'
