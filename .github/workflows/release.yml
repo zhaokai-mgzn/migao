@@ -45,9 +45,16 @@ jobs:
           print(f"version=v{parts[0]}.{parts[1]}.{parts[2]}")
           PY
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: Create tag and GitHub Release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           VERSION="${{ steps.ver.outputs.version }}"
           if git rev-parse "$VERSION" >/dev/null 2>&1; then

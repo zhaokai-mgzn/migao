@@ -104,6 +104,13 @@ jobs:
       # 后未生成任何 deploy run——镜像从未构建）。定时兜底：main HEAD 对应的
       # sha-<head7> 镜像已存在 → 该 commit 构建过，跳过本轮构建部署；
       # 缺失 → push 触发被吞，执行完整构建部署。
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: Skip if already built (schedule reconcile)
         id: sync
         # ⚠️ **改前只有 `github.event_name == 'schedule'`** ⇒ `workflow_dispatch` 这条路径
@@ -127,7 +134,7 @@ jobs:
           # `gh run list` 恒失败（本机复现：exit=4 + `To get started with GitHub CLI,
           # please run: gh auth login`）⇒ 跳过判据恒不可用，而 `2>/dev/null` 把失败吞成
           # 空结果 ⇒ 每次 cron 都全量重建重部署。配套 workflow 级 `permissions: actions: read`。
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           set -euo pipefail
           EXPECTED_TAG="sha-${GITHUB_SHA::7}"

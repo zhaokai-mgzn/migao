@@ -136,10 +136,17 @@ jobs:
       - name: Install deps
         run: pip install pyyaml
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: 机制存活看门人（判据 2）
         id: watchdog
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set +e
@@ -170,7 +177,7 @@ jobs:
       - name: 看门人判红 ⇒ 开/更 P1 值班 issue（**值班口径**：本通道不拦合并）
         if: failure()
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           set +e
           TITLE="[liveness] 有维护类机制**不再出声**（机制存活看门人）"

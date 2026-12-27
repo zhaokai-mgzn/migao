@@ -139,9 +139,16 @@ jobs:
       - name: 台账自检（fail-closed：台账不合规就不参与分流）
         run: python3 .github/scripts/flaky_ledger.py selftest
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: 取本次 run + job 事实（只读）
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           python3 .github/scripts/flaky_ledger.py fetch \
@@ -162,7 +169,7 @@ jobs:
       #    但**目的不同**：那个填台账的 `failing_tests`，这个填 `decide` 的前提判定。
       - name: ②′0 #8709 失败 job 日志分类（只有限流特征 ⇒ 环境态，不是测试红）
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           # `set -o pipefail` 必需（同 `decide` 那步）：接了 `tee` 时管道退出码取 `tee` 的 0
           # ⇒ 判据失败会被吞掉 ⇒ bundle 里没有分类结果 ⇒ `decide` 按原路径重跑（静默退化）。
@@ -199,7 +206,7 @@ jobs:
         id: failing_tests
         if: steps.decide.outputs.entry_count != '0'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
           python3 .github/scripts/flaky_ledger.py collect-failing-tests \
@@ -210,7 +217,7 @@ jobs:
       - name: ① 首次失败 ⇒ 自动重跑失败 job（最多 1 次）
         if: steps.decide.outputs.action == 'rerun'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           # fail-closed：重跑没发出去就**红**（不静默）—— 否则「分流没生效」会装成「没有 flaky」
@@ -224,7 +231,7 @@ jobs:
       - name: ② 第二次绿 ⇒ 标 flaky + 卸 auto-merge（第二次绿 ≠ 通过）
         if: steps.decide.outputs.action == 'mark_flaky'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.decide.outputs.pr }}
         run: |
           set -uo pipefail
@@ -279,7 +286,7 @@ jobs:
         # `test_rerun_to_clear_paths.py` 的**结构锚**（「`mark_suspect` 必须独占一步」）——
         # 改它 = 让那条守卫的锚失配 ⇒ 守卫的判别力退化（本仓最忌的「锚失配 ⇒ 空断言」）。
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
           # 幂等：同 job 已有 open 的跟踪单则**复用**（marker 精确匹配），否则新建一张。
@@ -294,7 +301,7 @@ jobs:
       - name: ②′b #5687 拦住自动放行 + 复核（不是 flaky，也不许消红）
         if: steps.decide.outputs.action == 'mark_suspect'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.decide.outputs.pr }}
           ISSUE: ${{ steps.triage_follow_up.outputs.issue }}
         run: |
@@ -339,7 +346,7 @@ jobs:
       - name: ②″ #8709 限流致 exit 3 ⇒ 标 infra/rate-limited（不重跑 / 不记账 / 不放行）
         if: steps.decide.outputs.action == 'infra_rate_limited'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.decide.outputs.pr }}
         run: |
           set -uo pipefail
@@ -370,7 +377,7 @@ jobs:
         # ⇒ 必须在这里**显式**放进来，否则「等配额窗口后重跑」这句话在 PR 面上根本不存在。
         if: (steps.decide.outputs.entry_count != '0' || steps.decide.outputs.action == 'infra_rate_limited') && steps.decide.outputs.pr != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.decide.outputs.pr }}
         run: |
           set -uo pipefail
@@ -401,7 +408,7 @@ jobs:
         id: ledger
         if: steps.decide.outputs.entry_count != '0'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -uo pipefail
@@ -496,7 +503,7 @@ jobs:
       - name: ⑤ 批准台账 PR 被抑制的 run（#4804：不批准则永远没有 check）
         if: steps.decide.outputs.entry_count != '0' && steps.ledger.outputs.pr != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           PR: ${{ steps.ledger.outputs.pr }}
         run: |
           set -uo pipefail
@@ -528,7 +535,7 @@ jobs:
       - name: ⑥ 台账 PR arm auto-merge（检查齐了才可能落地；CI 红则**不**合并）
         if: steps.decide.outputs.entry_count != '0' && steps.ledger.outputs.pr != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           PR: ${{ steps.ledger.outputs.pr }}
         run: |
           set -uo pipefail

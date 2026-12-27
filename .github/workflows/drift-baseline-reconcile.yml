@@ -106,11 +106,18 @@ jobs:
           ref: main
           fetch-depth: 0
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: 审计 + 粗筛（是否「只剩归零条目」；无法判定 ⇒ 非零退出）
         id: decide
         # `drift_audit.py` 内部会调 `gh run list`（heartbeat 判据）⇒ 必须带 token。
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
           RC=0
@@ -170,7 +177,7 @@ jobs:
         id: prune
         if: steps.decide.outputs.verdict == 'zeroed'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
           # `--prune-zeroed` 的 fail-closed 语义：有其它阻塞 / 被点名条目所属判据没跑出结论
@@ -198,7 +205,7 @@ jobs:
         id: pr
         if: steps.prune.outputs.changed == '1'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
           # ⚠️ approve 要用 **main 的副本**：本步后面会把工作区切到草稿分支（同
@@ -271,7 +278,7 @@ jobs:
       - name: 批准被抑制的 PR run（复用 flaky_ledger.py approve，同一实现）
         if: steps.pr.outputs.pr != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
           [ -s /tmp/flaky_ledger.py ] || {
@@ -284,7 +291,7 @@ jobs:
       - name: arm auto-merge（不放行：required 检查仍是唯一闸）
         if: steps.pr.outputs.pr != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           PR: ${{ steps.pr.outputs.pr }}
         run: |
           set -uo pipefail

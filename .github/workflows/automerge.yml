@@ -711,9 +711,7 @@ jobs:
       pull-requests: read
       actions: read
     env:
-      # 与既有 job 同一内置凭据（本文件全文的凭据引用仍只有既有那一处；
-      # 这句注释本身曾因含 `secrets` + 通配点被 Danger Scan 的前置子串筛选误判为「新增 1 处非内置凭据引用」⇒ 已立 issue #5268，本单按最小改法改写措辞解绑，**未**改任何门禁逻辑、**未**碰豁免通道）
-      GH_TOKEN: ${{ github.token }}
+      # 凭据在脚本步内、GitHub App 令牌优先；本处只留仓库名（issue #10670）。
       GH_REPO: ${{ github.repository }}
       # 「悬空」的年龄阈值：60 分钟 —— 远大于本仓 CI 的常规时长（常见十几~几十分钟），
       # 且另有「有 pending check / 有在跑的 run ⇒ 不报」这条异步窗口护栏（双保险，防假红）。
@@ -723,12 +721,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: "Scan open PRs (悬空 ⇒ ::error:: + 非零退出)"
         # `if: always()`：本步是 job 的**最后一步**，它同时承担**存活读数**（issue #5326 判据 1 / 4）
         # —— 于是「悬空 ⇒ 判红」与「每轮必出声」由同一步保证，且**不新加一步**（既有红证
         # `tests/unit_ci_workflows/test_dangling_pr_scan.py` 的 `test_host_workflow_wiring_guard_is_not_vacuous`
         # 以「最后一步 = 跑判据脚本的那一步」为前提，加一步会把它变成空断言）。
         if: always()
+        env:
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           # 判据与动作都在 scripts/dangling_pr_scan.py（单一实现，本机可复跑）。
           # 退出码三态：0 = 无悬空；1 = **有**悬空（本行让 job 判红）；3 = 无法判定（不得当 0 读）。
@@ -792,14 +799,22 @@ jobs:
       contents: write
       pull-requests: write
     env:
-      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: "Unstick（无 lock ⇒ update-branch；有 lock ⇒ 点名出口；同一 head 只做一次）"
         if: always()
+        env:
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           set +e
           if [ "${GITHUB_EVENT_NAME}" = "pull_request_target" ]; then
@@ -860,7 +875,6 @@ jobs:
       contents: write
       pull-requests: write
     env:
-      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
 
     steps:
@@ -868,8 +882,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: "Update behind PRs（脚本默认只读 ⇒ 本步显式 --apply；冲突/422 停手出声）"
         if: always()
+        env:
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           set +e
           python3 scripts/update_behind_prs.py --repo "$GITHUB_REPOSITORY" --apply

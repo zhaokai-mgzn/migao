@@ -309,7 +309,7 @@ def _red_proof(old: str, new: str, expect: str):
 
 @pytest.mark.parametrize("old,new,expect", [
     # ① 拿掉 step 级凭据注入 ⇒ 凭据判据必须红
-    ("          GH_TOKEN: ${{ github.token }}\n", "",
+    ("          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}\n", "",
      "却**没有**凭据 env"),
     # ① 拿掉 workflow 级 actions 权限（改成 actions: none）⇒ 凭据判据必须红
     ("  actions: read\n", "  actions: none\n",

@@ -29,10 +29,17 @@ jobs:
       # ── 现取标签（消除 `opened` 竞态；issue #5481 ③）─────────────────────────────
       # 一律用 API 读**当前**标签，不读 `github.event.issue.labels`：后者是同刻快照，
       # 另一个 workflow 在别的 run 里加的标签**永远看不到**。
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: 现取标签（不读事件载荷 —— 消除 opened 竞态）
         id: labels
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
           L=$(gh issue view "$ISSUE_NUMBER" --json labels --jq '[.labels[].name]|join(",")')
@@ -42,7 +49,7 @@ jobs:
       - name: 处理 needs-truths → needs-verification 转换
         if: contains(steps.labels.outputs.names, 'needs-truths')
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
           BODY=$(gh issue view "$ISSUE_NUMBER" --json body --jq '.body')
@@ -63,7 +70,7 @@ jobs:
       - name: 打 needs-draft 标签（仅当 needs-verification 且无有效 DRAFT）
         if: contains(steps.labels.outputs.names, 'needs-verification')
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
           VALID=$(gh issue view "$ISSUE_NUMBER" --comments --json comments \
@@ -78,7 +85,7 @@ jobs:
       - name: 校验 DRAFT 是否引用 issue 声明的用例（case-contract）
         if: contains(steps.labels.outputs.names, 'needs-verification')
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
           BODY=$(gh issue view "$ISSUE_NUMBER" --json body --jq '.body')
@@ -109,7 +116,7 @@ jobs:
           contains(steps.labels.outputs.names, 'process-improvement') &&
           !contains(steps.labels.outputs.names, 'ai-draft')
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
           gh issue edit "$ISSUE_NUMBER" --add-label "ai-draft" 2>/dev/null || true

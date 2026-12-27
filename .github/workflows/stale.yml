@@ -26,9 +26,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - uses: actions/stale@v11
         with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          repo-token: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
 
           # ── Issue 规则 ──
           # 30 天无活动 → stale 标签 + 提醒；再 30 天（共 60 天）无活动 → 关闭

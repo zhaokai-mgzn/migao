@@ -39,6 +39,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -442,8 +443,14 @@ def job_wiring_problems(doc):
     if not any("*)" in line and "READING_RC=1" in line for line in mapping):
         problems.append("退出码映射缺「*) ⇒ READING_RC=1」这一支（未知退出码必须判红）：%r"
                         % (mapping,))
-    if "secrets." in json.dumps(job, ensure_ascii=False):
-        problems.append("job 里不许出现 secrets.* 引用（Danger Scan 对新增凭据引用判红）")
+    secret_refs = set(re.findall(r"secrets\.([A-Za-z0-9_]+)",
+                                 json.dumps(job, ensure_ascii=False)))
+    if not secret_refs <= {"CI_APP_PRIVATE_KEY"}:
+        problems.append(
+            "job 里出现未确认的 secrets.* 引用（只允许 GitHub App 令牌步的 "
+            "CI_APP_PRIVATE_KEY；其它新增凭据引用会被 Danger Scan 判红）：%r"
+            % sorted(secret_refs)
+        )
     if not any(str(step.get("uses") or "").startswith("actions/checkout") for step in steps):
         problems.append("缺 actions/checkout（gh 没有 git 上下文会 `failed to run git`，issue #2929）")
     if job.get("needs"):

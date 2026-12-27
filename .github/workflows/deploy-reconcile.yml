@@ -189,9 +189,16 @@ jobs:
       # ⇒ `if` 恒取假分支（这就是 #4827 的真根因；`tests/unit_ci_workflows/` 有持久守卫）。
       # ⚠️ 也**不要**用 bash4 关联数组（`declare -A`）：macOS 自带 bash 3.2 跑不起来 ⇒
       # 执行式守护测试会退化成 CI-only。故逐服务参数走**函数参数**。
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: Reconcile deploys
         env:
-          GH_TOKEN: ${{ github.token }}   # gh CLI 在 Actions 环境强制要求显式 GH_TOKEN
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}   # gh CLI 在 Actions 环境强制要求显式 GH_TOKEN
         shell: bash
         run: |
           set -euo pipefail
@@ -419,7 +426,7 @@ jobs:
       - name: 值守面（超时未部署 ⇒ 判红 + 开/清值守 issue）
         if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
           EVENT_NAME: ${{ github.event_name }}
           # N = 2700s（45min）= 冷构建上界 2400s + 余量 300s（读数现取自
           # `deploy/scripts/swas-deploy-ci.sh` 那句「默认抬到 4500s（= 远端锁等待上限 1800s +
@@ -666,7 +673,7 @@ jobs:
           # `push` / `schedule` 下「目标 tag = head sha」成立；`workflow_dispatch`（人工回滚）
           # 不成立 ⇒ 那条 success **不是**「main HEAD 已上线」的证据 ⇒ 不当清零依据。
           LEG_RUN_EVENT: ${{ github.event.workflow_run.event }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           # ⚠️ `bash <file>`（不是 `./`）：新增文件没有可执行位时 `./x.sh` 会 rc=126 而**不是**
           #    「文件不存在」；`bash` 形态下「找不到文件」是干净的 127，本行的 `-f` 门已先兜住。
@@ -703,7 +710,7 @@ jobs:
           LEG_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           LEG_RUN_URL: ${{ github.event.workflow_run.html_url }}
           LEG_RUN_EVENT: ${{ github.event.workflow_run.event }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           # ⚠️ 与本 job 的其它步同一口径：**弃权不判红**（脚本不在检出里 = 本腿还没上 main）。
           if [ ! -f scripts/deploy_leg_failure_reaction.sh ]; then

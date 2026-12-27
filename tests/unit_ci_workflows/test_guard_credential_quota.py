@@ -140,6 +140,10 @@ def test_credential_source_readout_is_present():
     text = PR_CHECK.read_text(encoding="utf-8")
     assert "secrets.AUTOMERGE_PAT != ''" in text, (
         "pr-check.yml 缺「凭据来源」布尔读数 ⇒ 无法判定 PAT 是否生效（回落形态下同形）")
+    assert "steps.ci-app-token.outputs.token != ''" in text, (
+        "pr-check.yml 缺 App 令牌可用性读数 ⇒ 无法判定 App 令牌是否生效（issue #10670）")
+    assert "GitHub App 安装令牌" in text, (
+        "读数没有区分 App 令牌 / PAT / 内置 ⇒ 回落链下三者同形（issue #10670）")
     assert "凭据来源读数" in text, "读数步被删了 ⇒ 本判据会红（不要静默删掉可观测面）"
     assert "凭据来源读数" not in CONTRIBUTION.read_text(encoding="utf-8"), (
         "contribution-gate.yml 不许出现读数步：它的每个 run 步都必须经 contribution_gate.py retry")
@@ -176,7 +180,7 @@ def test_red_proof_echoing_the_token_is_caught():
     anchor = (
         "      - name: 拦截陌生账号 / fork 来源的 PR\n"
         "        env:\n"
-        "          GH_TOKEN: $" + "{{ " + FALLBACK + " }}"
+        "          GH_TOKEN: $" + "{{ steps.ci-app-token.outputs.token || " + FALLBACK + " }}"
     )
     broken = inject(
         text,
