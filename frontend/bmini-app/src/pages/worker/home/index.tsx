@@ -331,7 +331,7 @@ export default function WorkerHomePage() {
             <View className='worker-home__entry-bar worker-home__entry-bar--d' />
             <View className='worker-home__entry-body'>
               <Text className='worker-home__entry-text'>拍照发货</Text>
-              <Text className='worker-home__entry-sub'>拍运单 / 商品标签 ⇒ 生成发货单</Text>
+              <Text className='worker-home__entry-sub'>拍成品出库单 / 物流面单 ⇒ 生成发货单</Text>
             </View>
             <Text className='worker-home__entry-go'>›</Text>
           </View>
