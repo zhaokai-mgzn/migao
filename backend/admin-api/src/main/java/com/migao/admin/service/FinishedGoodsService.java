@@ -305,7 +305,7 @@ public class FinishedGoodsService {
             return null;
         }
         Map<String, Object> out = inboundView(tenantId, token, stock, true);
-        out.put("shipped", true);
+        out.put(FinishedGoodsStock.STATUS_SHIPPED, true);
         return out;
     }
 
