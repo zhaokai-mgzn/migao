@@ -223,11 +223,18 @@ jobs:
             echo "::warning::main 的 flaky_ledger.py 还没有 \`ledger-drift\` 子命令（引导期：本兜底随 PR 落地，main 尚未包含它）⇒ 本轮**跳过**（跳过 ≠ 通过）"
           fi
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: 审批队列读数（#5417 判据 1/2：停在 `action_required` 的 run 不许静默）
         # `always()`：**读数不许被上游的红吃掉** —— 上游红时「队列里有没有卡住的 run」正是要看的。
         if: always()
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           # 为什么必须有这一步（#5417，**实测**，读数逐字）：台账 PR 的 `pull_request` run 会被
           # GitHub 放进审批队列（`conclusion=action_required`、**零 job ⇒ 零 check-run**）。
@@ -267,7 +274,7 @@ jobs:
         id: drift
         if: steps.preflight.outputs.ready == '1'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           # ⚠️ `set -o pipefail` **必需**：本行接了 `tee`（写 job summary）。没有它时管道退出码
           #    取 `tee` 的 0 ⇒ 判据失败（含 `exit 3` 无法判定）被吞掉 ⇒ `drift` 输出为空
@@ -294,7 +301,7 @@ jobs:
       - name: 有漂移 ⇒ 补 approve（复用 #4804 的实现）+ 补 arm auto-merge
         if: steps.preflight.outputs.ready == '1' && steps.drift.outputs.drift == '1'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
           AHEAD="${{ steps.drift.outputs.ahead }}"
@@ -440,7 +447,7 @@ jobs:
       - name: 台账失败 job 兜底重跑（#5301：台账分支不许留白）
         if: steps.preflight.outputs.ready == '1' && steps.drift.outputs.drift == '1'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           # 为什么需要这一步（#5301 判据②，**实测**）：台账分支的失败 job 此前**没有任何自动重跑路径**
           #   —— `flaky-triage.yml` 按**自指守卫**跳过该分支（`decide()` 逐字
@@ -505,7 +512,7 @@ jobs:
       - name: 自身健康 + 存活读数（#5960 ③：连续失败自己开单 / 清零）
         if: always()
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
           # 存活读数的 rc **必须**绑定到本轮 **job 结论**（`mechanism_liveness.py` 的元守卫逐字要求
           # `env.OUTCOME == "${{ job.status }}"`）：这样 run 结论与读数 `rc` **自洽**，
           # 不会伪造 `watchdog-contradiction`（#5264 的形态）。机制自己的红 = `rc=1`（事实如此）。

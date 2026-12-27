@@ -570,6 +570,12 @@
       "guards": "P2b 路线模板结构化 / craft_id 接线（V253，#10207）：运行面先读子表投影；路线 create/update/delete 与种子必须同事务同步子表；processing_items 写面 craft_hint→craft_id；旧 JSONB/craft_hint 只作镜像",
       "red_proof": "删掉 ProductionOperationQueryService.routeTemplates 的 structureService 分支、或删掉 ProductionRoutingCommandService 任一路线写面的 sync、或去掉 ProcessingItemService.resolveCraftId ⇒ test_route_template_structure_source_guard.py 具名红",
       "owner": "#10207"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_ci_app_token_wiring_guard.py",
+      "guards": "CI 限流治理（issue #10670，关联 #9909）：所有 workflow 的 API 凭据 step env/with 必须写成 `steps.ci-app-token.outputs.token || <既有回落>`（仓库专用 GitHub App 安装令牌优先，5,000 请求/小时/安装、独立二级限流池）；用到凭据的 job 必须有且只有 1 个 id=ci-app-token 的 actions/create-github-app-token@v3 步（vars.CI_APP_ID + secrets.CI_APP_PRIVATE_KEY），if 门控 fork / dependabot 不投递 secrets 的场景；令牌步必须排在使用它的步骤之前；私钥只许出现在该步 with.private-key；合并凭据（automerge 两个 arm job 的 AUTOMERGE_PAT / FALLBACK_TOKEN）显式豁免",
+      "red_proof": "把 .github/workflows/pr-check.yml 的 GH_TOKEN 改回裸 `secrets.GITHUB_TOKEN` / 删掉 id=ci-app-token 步 / 弱化 if 去掉 fork 或 dependabot 门控 / 把令牌步挪到使用步之后 / 把 secrets.CI_APP_PRIVATE_KEY 塞进别的 step env ⇒ tests/unit_ci_workflows/test_ci_app_token_wiring_guard.py::test_red_proofs_each_mutation_is_caught 与 test_all_workflows_wire_the_app_token 具名红",
+      "owner": "#10670"
     }
   ]
 }

@@ -247,13 +247,20 @@ jobs:
       # 本腿是**全历史检出**（`fetch-depth: 0`）⇒ 这里能**真判**。
       # 口径：`drift_audit.py` 的三态 = 0 通过 / 1 判红（确实有漂移）/ 3 **不可判**（先修判据）
       # ⇒ 非 0 一律把退出码带出去（本腿是报告型：不拦合并，但走本腿既有的「判红 ⇒ 开/更值班 issue」出口）。
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: main 侧漂移兜底（漂移审计；全历史检出下真判）
         id: drift
         # ⚠️ **带 GH_TOKEN**：`drift_audit.py` 内部会调 `gh run list`（脚本内 `["gh", "run", "list", …]`）
         # ⇒ 不带 token 时那条路径未认证（这条是类级判据 `test_every_gh_using_step_declares_a_token`
         #   抓出来的**第二处**，不是本 PR 的主诉）。
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           set +e
           # 🔴 **必须有 `--check`**（issue #6144 §1-C1）：不带它时 `tri_state()` 第一行
@@ -290,7 +297,7 @@ jobs:
         # 这是个**类**问题（凡在本 workflow 里跑 `gh` 的步都必须带 token）⇒ 已有类级判据钉住：
         # `tests/unit_ci_workflows/test_post_merge_verify_leg.py::test_every_gh_using_step_declares_a_token`
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           set +e
           OUT="$(python3 scripts/issue_lifecycle.py check-new-issues --since "$(date -u +%F)" 2>&1)"
@@ -304,7 +311,7 @@ jobs:
       - name: 判定（定向跑判据面）
         id: verify
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
           # issue #6042：模板侧读数 —— 「`github.token` 解出空值」与「解出了但没传到子进程」是两种病，
           # 这一行把前者单独钉出来（=`false` ⇒ env 声明本身没值，与本步 shell 的读数一起看）。
           TOKEN_DECLARED: ${{ github.token != '' }}
@@ -562,7 +569,7 @@ jobs:
           # 🔴 `scripts/prod_alert.sh` 走 issue 通道要 `GH_TOKEN`（Actions **不会**自动把
           #    `github.token` 注入环境变量；缺它 = `gh` 报「set the GH_TOKEN environment variable」
           #    ⇒ 投递 rc=3、只留一条 warning ⇒ 又回到「没人被惊动」）。与下面「判红出口」步同一口径。
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
           MIGAO_ALERT_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -uo pipefail
@@ -644,7 +651,7 @@ jobs:
           PROD_5XX_ROUNDS: '4'
           PROD_5XX_INTERVAL: '5'
           # 与 TLS 步同口径：投递走 issue 通道必需 `GH_TOKEN`（Actions 不自动注入）。
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
           MIGAO_ALERT_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -uo pipefail
@@ -743,7 +750,7 @@ jobs:
       - name: 判红 ⇒ 开/更 P1 值班 issue（**值班口径**：本通道不拦合并）
         if: failure()
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
           # 🔴 判红**归因**（issue #9324）：本 job 的判红面**不止判定步** —— 漂移兜底 / TLS / 5xx /
           #    合成探针任一判红，`if: failure()` 都会走到本步；而本步原来**只读判定步的摘录文件** ⇒
           #    实测 run 46098235161 只会打出占位 `(报告缺失)`：真凶是**漂移兜底**，而判定步被 skip、

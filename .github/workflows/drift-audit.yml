@@ -143,10 +143,17 @@ jobs:
           echo "origin/main   = $(git rev-parse origin/main)"
           echo "落后 origin/main 的提交数 = $(git rev-list --count HEAD..origin/main)"
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: 漂移审计
         id: audit
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           MODE_ARGS="--check"
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -212,7 +219,7 @@ jobs:
       - name: 定时腿失败 ⇒ 开/更 P1 issue（**值班口径**：本通道不拦合并，见文件头登记）
         if: failure() && github.event_name != 'pull_request'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           set +e
           TITLE="[drift] 真相源契约审计未通过（定时腿）"

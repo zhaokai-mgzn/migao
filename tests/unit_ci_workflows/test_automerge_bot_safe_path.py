@@ -1373,9 +1373,14 @@ class TestWorkflowStructureAndHardConstraints:
         **非内置**的 `AUTOMERGE_PAT`（内置写法一旦回来 ⇒ 合并者又变回 `app/github-actions`）。
         """
         text = workflow_text()
-        # 只数**真正的 secrets 引用形态**（`${{ secrets.NAME }}`），不数注释/正则里的字面量
+        # 只数**真正的 secrets 引用形态**（`${{ secrets.NAME }}`），不数注释/正则里的字面量。
+        # issue #10670：扫描/对账 job 的 App 令牌步引用 `CI_APP_PRIVATE_KEY`（已走 owner ack
+        # 通道 + 新类级守卫），arm job 仍只绑 `AUTOMERGE_PAT` —— 两枚都是具名确认过的。
         refs = re.findall(r"\$\{\{\s*secrets\.([A-Za-z0-9_]+)\s*\}\}", text)
-        assert refs == ["AUTOMERGE_PAT", "AUTOMERGE_PAT"], f"secrets.* 引用形态变了：{refs}"
+        assert refs.count("AUTOMERGE_PAT") == 2, f"arm job 的 PAT 引用数变了：{refs}"
+        assert set(refs) == {"AUTOMERGE_PAT", "CI_APP_PRIVATE_KEY"}, (
+            f"出现未确认的 secrets 引用：{sorted(set(refs))}"
+        )
         assert PAT_SECRETS_LINE in text
         assert "secrets.GITHUB_TOKEN" not in text, (
             "内置 token 引用回来了 ⇒ 合并者会变回 app/github-actions ⇒ push 面被吞（#6418）"

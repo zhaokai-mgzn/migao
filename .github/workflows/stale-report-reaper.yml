@@ -47,9 +47,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: 腿转绿 ⇒ 关陈旧报告（判据 + 计数声明）
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           # 默认是 `bash -e`：本步要拿到机制体的真实退出码（0/2/3 三态）⇒ 先关掉 -e
           set +e

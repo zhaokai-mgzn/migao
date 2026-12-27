@@ -578,6 +578,13 @@ jobs:
           pip install -q httpx pytest pytest-timeout pytest-rerunfailures
           pip install -q -r backend/ai-agent-service/requirements.txt
 
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: "跨 run 波动指纹索引（#3806：只消费既有 artifact，不额外跑评测）"
         # 为什么需要（issue #3806）：放行政策（`llm-noise` = 首跑失败 + 重试通过）此前只看
         # **本次 run 的两次尝试**，而台账每次 run 独立生成 ⇒「同一首跑指纹」可以永远"首次
@@ -591,7 +598,7 @@ jobs:
         if: steps.supersede.outputs.superseded != 'true'
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           python3 .github/scripts/flake_history.py fetch --out flake-history.json --limit 12
 

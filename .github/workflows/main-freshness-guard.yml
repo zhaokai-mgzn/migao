@@ -172,10 +172,17 @@ jobs:
       # ── 判红出口：沿用既有通道（`post-merge-verify` / `mechanism-liveness` 的同一形态）──
       # 定时腿 / push 腿**没有 PR 对象** ⇒ `block/merge` 无处施加（给"相关 PR"打标会把修它的人
       # 自己拦死）⇒ 出口 = **P1 值班 issue**（开/更，不新造第二套约定）。
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: 判红 ⇒ 开/更 P1 值班 issue（**值班口径**：本通道不拦合并）
         if: failure()
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           set +e
           TITLE="[main-freshness] main 上的生成物与用例单一源漂移（main 侧生成物新鲜度守护腿未通过）"

@@ -64,9 +64,16 @@ jobs:
       # tests/unit_ci_workflows/test_contribution_gate.py 的静态不变式「未包 ⇒ 红」）。
       # 它把「可证明是 API 限流」与「判红」分开：限流 ⇒ 有界重试；重试后仍限流 ⇒ **不判红**
       # （`::warning::` 具名「本次未判定」）；**真实命中仍 exit 1**（issue #8395 裁定）。
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: 外部作者 / fork 来源（base 里的唯一实现）
         env:
-          GH_TOKEN: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
         run: |
           python3 .github/scripts/contribution_gate.py retry \
             --label "外部作者 / fork 来源" \
@@ -77,7 +84,7 @@ jobs:
                  --no-remediate
       - name: 敏感路径（CI / 部署 / 密钥扫描面）
         env:
-          GH_TOKEN: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
         run: |
           python3 .github/scripts/contribution_gate.py retry \
             --label "敏感路径" \

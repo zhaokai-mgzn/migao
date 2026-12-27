@@ -246,6 +246,16 @@ def test_each_mutation_is_detected() -> None:
         return _problems(doc)
 
     prt = lambda doc: _on(doc)["pull_request_target"]  # noqa: E731
+
+    def authorship_step(doc: dict) -> dict:
+        """按内容定位 authorship 步（issue #10670 加了 App 令牌步 ⇒ 不再用固定下标）。"""
+        hits = [
+            s for s in _job(doc).get("steps") or []
+            if "external_authorship_guard.py" in str(s.get("run") or "")
+        ]
+        assert len(hits) == 1, f"authorship 步应唯一，实际 {len(hits)}"
+        return hits[0]
+
     mutations = {
         "加 paths 过滤": lambda doc: prt(doc).__setitem__("paths", ["backend/**"]),
         "加 job if": lambda doc: _job(doc).__setitem__("if", "false"),
@@ -255,14 +265,14 @@ def test_each_mutation_is_detected() -> None:
         ),
         "多挂 pull_request 面": lambda doc: _on(doc).__setitem__("pull_request", {}),
         "改成写权限": lambda doc: doc.__setitem__("permissions", {"contents": "write"}),
-        "去掉 --no-remediate": lambda doc: _job(doc)["steps"][1].__setitem__(
-            "run", _job(doc)["steps"][1]["run"].replace("--no-remediate", "")
+        "去掉 --no-remediate": lambda doc: authorship_step(doc).__setitem__(
+            "run", authorship_step(doc)["run"].replace("--no-remediate", "")
         ),
-        "去掉限流策略层": lambda doc: _job(doc)["steps"][1].__setitem__(
+        "去掉限流策略层": lambda doc: authorship_step(doc).__setitem__(
             "run",
             "\n".join(
                 line
-                for line in _job(doc)["steps"][1]["run"].splitlines()
+                for line in authorship_step(doc)["run"].splitlines()
                 if "contribution_gate.py" not in line
             ),
         ),

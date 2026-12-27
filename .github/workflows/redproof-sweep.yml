@@ -157,10 +157,17 @@ jobs:
           if-no-files-found: warn
 
       # ── 人工定向腿：dispatch 带了 pr 才拦那个 PR（定时腿无 PR 对象，见文件头登记）──────
+      - name: Mint CI GitHub App token
+        id: ci-app-token
+        if: vars.CI_APP_ID != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
       - name: 判红 + dispatch 指定了 PR ⇒ 打 block/merge + 贴修复指引
         if: failure() && inputs.pr != ''
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
           PR: ${{ inputs.pr }}
         run: |
           set +e
@@ -186,7 +193,7 @@ jobs:
       - name: 判红 ⇒ 开/更 P1 值班 issue（**值班口径**：本通道不拦合并，见文件头登记）
         if: failure()
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ci-app-token.outputs.token || github.token }}
         run: |
           set +e
           TITLE="[red-proof] 红证实跑巡检未通过（注入 ⇒ 判据不红 ⇔ 红证已退化）"
