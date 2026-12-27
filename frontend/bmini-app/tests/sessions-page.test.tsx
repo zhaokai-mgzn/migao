@@ -21,7 +21,7 @@
  * | 6 | `loading` / `error`（拿不到菜单）⇒ **不拦**（拿不到 ≠ 没权限） | 把「未知」当「无权」⇒ 红 |
  */
 import React from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 jest.mock('../src/utils/request', () => ({
   get: jest.fn(),
@@ -77,12 +77,16 @@ describe('坐席页三态（底栏一律可见之后，无权限也必须说人�
     expect(screen.queryByTestId('sessions-gate-denied')).toBeNull()
   })
 
-  it('非 403 失败 ⇒ 「加载失败，点此重试」（既不是授权缺失态，也不是空态）', async () => {
+  it('非 403 失败 ⇒ 「加载失败」+ 独立重试按钮（既不是授权缺失态，也不是空态）', async () => {
     mockGet.mockRejectedValue(new Error('Request failed with status 500'))
     render(<SessionsPage />)
 
     await waitFor(() => expect(screen.getByTestId('sessions-error')).toBeTruthy())
-    expect(screen.getByText('坐席队列加载失败，点此重试')).toBeTruthy()
+    expect(screen.getByText('坐席队列加载失败')).toBeTruthy()
+    // issue #10605 M22：重试是看得出来的按钮形态，点它真的重发请求
+    const before = mockGet.mock.calls.length
+    fireEvent.click(screen.getByTestId('sessions-retry'))
+    await waitFor(() => expect(mockGet.mock.calls.length).toBeGreaterThan(before))
     expect(screen.queryByTestId('sessions-gate-denied')).toBeNull()
     expect(screen.queryByText('队列空闲，AI 正在处理中')).toBeNull()
   })

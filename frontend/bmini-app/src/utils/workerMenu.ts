@@ -92,14 +92,23 @@ export const REPRINT_PAGE_KEY = 'reprint'
 /**
  * 本机可显示的菜单键集合。
  *
- * @param pages   `/api/worker/me` 的 `pages`（`null` = 还没读到 / 读到坏值）
+ * @param pages   `/api/worker/me` 的 `pages`（`null` = **还在读**（loading）或读到坏值）
  * @param unread  是否**读不到**（网络 / 5xx / 形状不对）
- * @returns 可显示键的集合；`unread` 或空集 ⇒ **全开**
+ * @returns 可显示键的集合；**loading（pages 非数组且未 unread）⇒ 空集**（先不渲染入口，
+ *   避免「先全开、再收窄」的布局跳动 / 点进随后消失的入口，issue #10605 M17）；
+ *   `unread`（真读失败）或**读到空数组** ⇒ fail-open 全开（inspect 仍须显式授予）。
  */
 export function visibleMenuKeys(pages: string[] | null | undefined, unread = false): Set<string> {
   const all = new Set<string>(Object.values(WORKER_MENU_KEYS))
-  if (unread || !Array.isArray(pages) || pages.length === 0) {
+  // loading 期：还没读到（不等于读不到）⇒ 不先全开（issue #10605 M17）。
+  // 空数组 = 读到了明确答复（空配置）⇒ 仍沿用既有 fail-open 口径。
+  if (!unread && !Array.isArray(pages)) return new Set<string>()
+  if (unread) {
     // issue #10139：失败/空配置只放默认菜单类入口；质检（inspect）必须显式授予。
+    all.delete(WORKER_MENU_KEYS.inspect)
+    return all
+  }
+  if (!Array.isArray(pages) || pages.length === 0) {
     all.delete(WORKER_MENU_KEYS.inspect)
     return all
   }

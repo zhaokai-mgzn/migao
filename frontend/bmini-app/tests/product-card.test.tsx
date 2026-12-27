@@ -137,4 +137,18 @@ describe('商品描述是富文本（HTML 落值）⇒ 展示层转可读纯文�
     render(<ProductCard data={{ id: 'p-plain', name: '遮光窗帘', price: 199, description: '常青藤系列 18 款' }} />)
     expect(screen.getByText('常青藤系列 18 款')).toBeInTheDocument()
   })
+
+  // ── issue #10605 M26：缺失价格 ≠ ¥0.00 ──
+  it('缺失价格 ⇒ 显示「未定价」，不印 ¥0.00', () => {
+    const { container } = render(<ProductCard data={{ id: 'p-x', name: '遮光窗帘' } as any} />)
+    expect(screen.getByTestId('product-card-price-missing').textContent).toBe('未定价')
+    expect(container.textContent).not.toContain('0.00')
+    expect(container.textContent).not.toContain('¥')
+  })
+
+  it('价格为 0 ⇒ 真实读数 0.00（0 与缺失有别）', () => {
+    render(<ProductCard data={{ id: 'p-0', name: '免费样品', price: 0 }} />)
+    expect(screen.getByText('0.00')).toBeInTheDocument()
+    expect(screen.queryByTestId('product-card-price-missing')).toBeNull()
+  })
 })

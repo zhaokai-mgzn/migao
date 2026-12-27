@@ -36,6 +36,7 @@ import {
 import {
   AFTER_SALES_STATUS_LABELS,
   AFTER_SALES_STATUS_TRANSITIONS,
+  AFTER_SALES_TYPE_LABELS,
 } from '../src/utils/afterSalesFlow'
 import { parseAppConfigPages } from './helpers/appConfigPages'
 import {
@@ -261,6 +262,11 @@ describe('管理面手机端类级守卫（issue #5654）', () => {
     const java = fs.readFileSync(path.join(REPO_ROOT, AFTER_SALES_SERVICE), 'utf8')
     expect(AFTER_SALES_STATUS_TRANSITIONS).toEqual(javaSetMap(java, 'STATUS_TRANSITIONS'))
     expect(AFTER_SALES_STATUS_LABELS).toEqual(javaStringMap(java, 'TICKET_STATUS_LABELS'))
+  })
+
+  it('判据 6b·售后工单类型文案 == 后端 TICKET_TYPE_LABELS（逐值，issue #10605 M10）', () => {
+    const java = fs.readFileSync(path.join(REPO_ROOT, AFTER_SALES_SERVICE), 'utf8')
+    expect(AFTER_SALES_TYPE_LABELS).toEqual(javaStringMap(java, 'TICKET_TYPE_LABELS'))
   })
 })
 

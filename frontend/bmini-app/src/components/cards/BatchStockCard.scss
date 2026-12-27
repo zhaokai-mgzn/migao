@@ -1,3 +1,5 @@
+@use '../../styles/variables.scss' as *;
+
 .batch-stock-card {
   background: #ffffff;
   border-radius: 12px;
@@ -20,7 +22,7 @@
     display: block;
     margin-top: 8px;
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 
   &__group {
@@ -65,6 +67,6 @@
     display: block;
     margin-top: 16px;
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { View, Text, Image } from '@tarojs/components'
+import { priceText } from '../../utils/priceText'
 import './ProductFormList.scss'
 
 /** 商品表单列表项（与 ProductCard 数据契约兼容） */
@@ -7,7 +8,7 @@ export interface ProductFormItem {
   product_id?: string
   id?: string
   name: string
-  price: number | string
+  price?: number | string | null
   /** 划线原价（展示「预计到手」时用） */
   original_price?: number | string
   /** 规格对象（瑞幸式：颜色/门幅/售卖方式等） */
@@ -50,14 +51,10 @@ export default function ProductFormList({ products, onInteract }: ProductFormLis
     <View className='product-form-list'>
       {products.map((p, idx) => {
         const imageUrl = p.image || p.main_image || (p.images && p.images[0]) || PLACEHOLDER_IMAGE
-        const price = typeof p.price === 'number' ? p.price.toFixed(2) : p.price || '0.00'
-        const originalPrice =
-          p.original_price !== undefined && p.original_price !== null && p.original_price !== ''
-            ? typeof p.original_price === 'number'
-              ? p.original_price.toFixed(2)
-              : String(p.original_price)
-            : ''
-        const showOriginal = originalPrice !== '' && originalPrice !== price
+        // 缺失 / 非法价格 ⇒ null（渲染「未定价」），真 0 仍显示 0.00（issue #10605 M26）
+        const price = priceText(p.price)
+        const originalPrice = priceText(p.original_price)
+        const showOriginal = price !== null && originalPrice !== null && originalPrice !== price
         const specChips = buildSpecChips(p)
 
         return (
@@ -83,8 +80,16 @@ export default function ProductFormList({ products, onInteract }: ProductFormLis
               )}
 
               <View className='product-form-list__price-row'>
-                <Text className='product-form-list__price-unit'>¥</Text>
-                <Text className='product-form-list__price'>{price}</Text>
+                {price !== null ? (
+                  <>
+                    <Text className='product-form-list__price-unit'>¥</Text>
+                    <Text className='product-form-list__price'>{price}</Text>
+                  </>
+                ) : (
+                  <Text className='product-form-list__price-missing' data-testid='product-form-list-price-missing'>
+                    未定价
+                  </Text>
+                )}
                 {showOriginal && (
                   <Text className='product-form-list__price-original'>¥{originalPrice}</Text>
                 )}

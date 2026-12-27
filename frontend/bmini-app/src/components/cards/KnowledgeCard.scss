@@ -1,3 +1,5 @@
+@use '../../styles/variables.scss' as *;
+
 .knowledge-card {
   background: #ffffff;
   border-radius: 12px;
@@ -7,7 +9,6 @@
   &__header {
     display: flex;
     align-items: center;
-    gap: 8px;
     padding: 16px 20px;
     border-bottom: 1px solid #f2ede5;
   }
@@ -57,11 +58,14 @@
 
   &__source {
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 
   &__score {
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.knowledge-card__header > .knowledge-card__header-title { margin-left: 8px; }

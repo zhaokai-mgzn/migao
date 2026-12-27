@@ -211,4 +211,55 @@ describe('管理面①批量派单（issue #5654）', () => {
     )
     expect(mockPreview).not.toHaveBeenCalled()
   })
+
+  it('issue #10605 M12：同文案告警去重 + 默认只显示首条 + 共 N 条告警（不铺告警墙）', async () => {
+    const duplicated = Array.from({ length: 8 }, (_, index) => ({
+      orderId: `u${index}`,
+      orderNo: `SO-${index}`,
+      waitHours: 30,
+      message: '订单已等 30.0 小时，请立刻单派',
+    }))
+    mockGetPool.mockResolvedValue({
+      status: 'ok',
+      data: { ...BOARD, warnings: duplicated, overdueCount: 8 },
+    })
+    await renderPage()
+
+    const overdue = screen.getByTestId('pool-overdue')
+    expect(overdue.textContent).toContain('共 8 条告警')
+    expect(overdue.textContent).toContain('（8 条相同告警）')
+    // 8 条同文案 ⇒ 去重成 1 条，且只有 1 个「消息」节点（默认只显示首条）
+    expect(screen.getAllByTestId('pool-warning-message')).toHaveLength(1)
+    // 只有一组同文案 ⇒ 没有可展开的第二组
+    expect(screen.queryByTestId('pool-warning-toggle')).toBeNull()
+  })
+
+  it('issue #10605 M12：多条不同告警默认只显示首条 + 可展开查看全部', async () => {
+    const two = [
+      { orderId: 'u1', orderNo: 'SO-U1', waitHours: 30, message: '订单 SO-U1 已等 30.0 小时，请立刻单派' },
+      { orderId: 'u2', orderNo: 'SO-U2', waitHours: 40, message: '订单 SO-U2 已等 40.0 小时，请立刻单派' },
+    ]
+    mockGetPool.mockResolvedValue({
+      status: 'ok',
+      data: { ...BOARD, warnings: two, overdueCount: 2 },
+    })
+    await renderPage()
+
+    expect(screen.getAllByTestId('pool-warning-message')).toHaveLength(1)
+    fireEvent.click(screen.getByTestId('pool-warning-toggle'))
+    expect(screen.getAllByTestId('pool-warning-message')).toHaveLength(2)
+    expect(screen.getByTestId('pool-warning-toggle').textContent).toContain('收起')
+  })
+
+  it('issue #10605 M14：读取失败 ⇒ 错误态有「重试」，点它重发请求', async () => {
+    mockGetPool.mockResolvedValueOnce({ status: 'error', message: '读取待派池失败，请重试' })
+    render(<AdminPoolPage />)
+
+    const error = await screen.findByTestId('admin-surface-error')
+    expect(error.textContent).toContain('读取待派池失败')
+    const before = mockGetPool.mock.calls.length
+    fireEvent.click(screen.getByTestId('admin-surface-retry'))
+    await waitFor(() => expect(mockGetPool.mock.calls.length).toBeGreaterThan(before))
+    await screen.findByText('SO-001')
+  })
 })

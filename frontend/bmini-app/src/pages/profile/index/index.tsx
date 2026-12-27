@@ -10,6 +10,7 @@ import { useMerchantSurfaceGuard } from '../../../utils/roleGuard'
 // 底栏（issue #6574）：按岗位权限裁剪，端侧自绘 + 收起原生条
 import MerchantTabBar from '../../../components/MerchantTabBar'
 import { PRIVACY_POLICY_ROUTE, USER_AGREEMENT_ROUTE } from '../../../utils/legal'
+import { appVersion } from '../../../utils/constants'
 import './index.scss'
 
 /**
@@ -34,9 +35,11 @@ export default function ProfilePage() {
   const navSurfaces = menu.surfaces.filter((surface) => !!surface.route)
 
   const handleAbout = () => {
+    // 版本号只取单一源（package.json → defineConstants，issue #10605 M21）；拿不到就不显示
+    const version = appVersion()
     Taro.showModal({
       title: '关于我们',
-      content: '生意管家 v1.0.0\n面向商家员工的 AI 经营助手',
+      content: `生意管家${version ? ` v${version}` : ''}\n面向商家员工的 AI 经营助手`,
       showCancel: false,
     })
   }

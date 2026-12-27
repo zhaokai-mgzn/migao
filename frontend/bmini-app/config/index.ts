@@ -1,5 +1,17 @@
 import { defineConfig, type UserConfigExport } from '@tarojs/cli'
+import fs from 'fs'
 import path from 'path'
+
+// 应用版本单一源（issue #10605 M21）：package.json 的 version，构建期注入
+// `process.env.TARO_APP_VERSION`；入口「关于我们」只读这一份，不再写死 v1.0.0。
+const appVersion = (() => {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8'))
+    return String(pkg.version || '')
+  } catch {
+    return ''
+  }
+})()
 
 export default defineConfig(async (merge) => {
   const baseConfig: UserConfigExport = {
@@ -19,6 +31,8 @@ export default defineConfig(async (merge) => {
     // Taro 的 dotenv 机制只注入 .env/.env.local 中的变量，CI 无 .env 文件时产物会残留
     // process.env 引用导致浏览器端 `process is not defined` 白屏（issue #2693）。
     defineConstants: {
+      // 应用版本（issue #10605 M21）：唯一源 = 本包 package.json 的 version
+      'process.env.TARO_APP_VERSION': JSON.stringify(appVersion),
       'process.env.TARO_APP_API_URL': JSON.stringify(process.env.TARO_APP_API_URL || ''),
       'process.env.TARO_APP_AI_API_URL': JSON.stringify(process.env.TARO_APP_AI_API_URL || ''),
       // 入库标签二维码的 origin（issue #8942）：码要指**当前部署的落地面**，不能再写死。

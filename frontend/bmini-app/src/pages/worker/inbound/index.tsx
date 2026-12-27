@@ -640,10 +640,11 @@ export default function WorkerInboundPage() {
             {skuSearchOpen && (
               <View data-testid='inbound-sku-search'>
                 <Text className='admin-card__meta'>按货号或色名搜已有货号（只查不改，选中后才入库）</Text>
+                <View className='admin-card__label'>搜索货号</View>
                 <Input
                   className='admin-input'
                   data-testid='inbound-sku-search-input'
-                  placeholder='输入货号或色名（至少 2 个字，边输边出候选）'
+                  placeholder='例如 货号或颜色名（至少 2 个字）'
                   value={searchQuery}
                   onInput={(e: any) => setSearchQuery(e?.detail?.value ?? '')}
                 />
@@ -669,26 +670,29 @@ export default function WorkerInboundPage() {
                 )}
               </View>
             )}
+            <View className='admin-card__label'>卷数</View>
             <Input
               className='admin-input'
               data-testid='inbound-quantity'
               type='digit'
-              placeholder='卷数（默认 1；正整数）'
+              placeholder='例如 1（默认 1，正整数）'
               value={quantity}
               onInput={(e: any) => setQuantity(e?.detail?.value ?? '')}
             />
+            <View className='admin-card__label'>卷长（米/卷）</View>
             <Input
               className='admin-input'
               data-testid='inbound-roll-length'
               type='digit'
-              placeholder='卷长（米/卷，如 67.2）'
+              placeholder='例如 67.2'
               value={rollLengthM}
               onInput={(e: any) => setRollLengthM(e?.detail?.value ?? '')}
             />
+            <View className='admin-card__label'>缸号</View>
             <Input
               className='admin-input'
               data-testid='inbound-dyelot'
-              placeholder='缸号（可空）'
+              placeholder='例如 A23（可空）'
               value={dyeLot}
               onInput={(e: any) => setDyeLot(e?.detail?.value ?? '')}
             />
@@ -741,17 +745,19 @@ export default function WorkerInboundPage() {
                 还没有供应商档案，请商家在后台新增（本次可先留空）
               </Text>
             )}
+            <View className='admin-card__label'>送货单号</View>
             <Input
               className='admin-input'
               data-testid='inbound-docno'
-              placeholder='送货单号（可空）'
+              placeholder='例如 SH-20261201（可空）'
               value={supplierDocNo}
               onInput={(e: any) => setSupplierDocNo(e?.detail?.value ?? '')}
             />
+            <View className='admin-card__label'>备注</View>
             <Input
               className='admin-input'
               data-testid='inbound-remark'
-              placeholder='备注（可空）'
+              placeholder='例如：到货外箱有破损（可空）'
               value={remark}
               onInput={(e: any) => setRemark(e?.detail?.value ?? '')}
             />

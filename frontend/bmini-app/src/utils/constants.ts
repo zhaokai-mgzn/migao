@@ -8,6 +8,15 @@ export const API_BASE_URL = process.env.TARO_APP_API_URL || 'http://localhost:80
 // AI Agent 服务地址（Python 服务）
 export const AI_API_BASE_URL = process.env.TARO_APP_AI_API_URL || 'http://localhost:8001'
 
+/**
+ * 应用版本（issue #10605 M21）：唯一源 = `frontend/bmini-app/package.json` 的 version，
+ * 构建期由 `config/index.ts` 的 defineConstants 注入 `process.env.TARO_APP_VERSION`。
+ * 拿不到（测试环境 / 未注入）⇒ 空串，入口只显示产品名、不编一个版本号。
+ */
+export function appVersion(): string {
+  return process.env.TARO_APP_VERSION || ''
+}
+
 // 本地存储键名
 export const STORAGE_KEYS = {
   TOKEN: 'auth_token',

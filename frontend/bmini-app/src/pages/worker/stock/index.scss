@@ -207,7 +207,11 @@
 
   &__reason {
     margin: 6px;
-    padding: 14px 24px;
+    /* issue #10605 M25：原因 chip 可点区 ≥ 88 设计 px */
+    display: inline-flex;
+    align-items: center;
+    min-height: 88px;
+    padding: 0 24px;
     background: $bg-secondary;
     border: 1px solid $border-color;
     border-radius: $radius-full;
@@ -234,8 +238,9 @@
   &__submit {
     width: 100%;
     margin: 32px 0 0;
-    height: 84px;
-    line-height: 84px;
+    /* issue #10605 M25：提交按钮 88 设计 px */
+    height: 88px;
+    line-height: 88px;
     @include font-size-scaled(30);
     font-weight: 600;
     color: $bg-primary;
@@ -274,7 +279,7 @@
     display: block;
     margin-top: 12px;
     @include font-size-scaled(24);
-    color: $text-tertiary;
+    color: $text-secondary;
   }
 
   // ── 未登录引导（卡片形态守卫的登记面：必须有可见边界） ──
@@ -306,4 +311,13 @@
     border: none;
     border-radius: $radius-md;
   }
+}
+
+/* 选中批次行的文字反馈（issue #10605 M25：不只靠边框色，弱光 / 色弱也能分辨） */
+.worker-stock__row-selected {
+  display: block;
+  margin-bottom: 6px;
+  @include font-size-scaled(24);
+  font-weight: 600;
+  color: $primary-color;
 }

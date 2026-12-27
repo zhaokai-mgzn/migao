@@ -48,7 +48,7 @@
   }
 
   &__notion {
-    color: $warning-color;
+    color: #b45309;
   }
 
   &__piece {
@@ -102,7 +102,7 @@
     margin-top: 4px;
     @include font-size-scaled(24);
     line-height: 1.5;
-    color: $warning-color;
+    color: #b45309;
   }
 
   &__action {
@@ -118,4 +118,11 @@
     background: $primary-color;
     border-radius: $radius-md;
   }
+}
+
+/* 同屏只留一个主按钮（issue #10605 M19）：去报工 = primary，再扫一个 = 次级描边 */
+.worker-cut-plan__action--ghost {
+  color: $primary-color;
+  background: $bg-primary;
+  border: 1px solid $primary-color;
 }

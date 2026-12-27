@@ -86,4 +86,20 @@ describe('ProductFormList — 查看防连点锁（issue #3040 收尾）', () =>
     fireEvent.click(screen.getByText('查看'))
     expect(onInteract).toHaveBeenCalledTimes(1)
   })
+
+  // ── issue #10605 M26：缺失价格 ≠ ¥0.00 ──
+  it('缺失价格 ⇒ 显示「未定价」，不印 ¥0.00', () => {
+    const { container } = render(
+      <ProductFormList products={[{ id: 'p-x', name: '遮光窗帘' } as any]} onInteract={onInteract} />,
+    )
+    expect(screen.getByTestId('product-form-list-price-missing').textContent).toBe('未定价')
+    expect(container.textContent).not.toContain('0.00')
+    expect(container.textContent).not.toContain('¥')
+  })
+
+  it('价格为 0 ⇒ 真实读数 0.00（0 与缺失有别）', () => {
+    render(<ProductFormList products={[{ id: 'p-0', name: '免费样品', price: 0 }]} onInteract={onInteract} />)
+    expect(screen.getByText('0.00')).toBeInTheDocument()
+    expect(screen.queryByTestId('product-form-list-price-missing')).toBeNull()
+  })
 })

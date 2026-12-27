@@ -114,4 +114,42 @@ describe('OrderCard', () => {
     expect(screen.getByText(/李四/)).toBeTruthy()
     expect(screen.queryByText('****')).toBeNull()
   })
+
+  // ── issue #10605 M26：缺失金额 ≠ ¥0.00 ──
+  it('明细缺金额且缺单价 / 数量 ⇒ 不渲染小计（绝不印 ¥0.00）', () => {
+    const { container } = render(
+      <OrderCard
+        data={{
+          order: {
+            order_no: 'ORD-2001',
+            status: 'shipped',
+            status_text: '已发货',
+            items: [{ product_name: '缺乏定价的窗帘', quantity: 2 }],
+          },
+        }}
+      />,
+    )
+    expect(screen.getByText('缺乏定价的窗帘')).toBeTruthy()
+    expect(container.textContent).not.toContain('¥0.00')
+    expect(screen.queryByTestId('order-card-item-amount')).toBeNull()
+  })
+
+  it('明细只有单价 × 数量（无 amount 键）⇒ 照常算出小计；金额真 0 ⇒ 显示 ¥0.00', () => {
+    render(
+      <OrderCard
+        data={{
+          order: {
+            order_no: 'ORD-2002',
+            status: 'shipped',
+            items: [
+              { product_name: '按单价算的窗帘', quantity: 2, unit_price: 50 },
+              { product_name: '零元样品', quantity: 1, amount: 0 },
+            ],
+          },
+        }}
+      />,
+    )
+    expect(screen.getByText('¥100.00')).toBeTruthy()
+    expect(screen.getByText('¥0.00')).toBeTruthy()
+  })
 })

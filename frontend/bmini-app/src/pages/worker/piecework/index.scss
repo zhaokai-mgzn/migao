@@ -192,7 +192,6 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
   }
 
   &__record-order {
@@ -375,3 +374,6 @@
     border-radius: $radius-full;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.worker-piecework__record-head > .worker-piecework__record-customer { margin-left: 16px; }

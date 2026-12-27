@@ -12,7 +12,6 @@
   &__row {
     display: flex;
     align-items: center;
-    gap: 12px;
     padding: 14px;
 
     & + & {
@@ -33,7 +32,6 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
   }
 
   &__name {
@@ -51,11 +49,15 @@
   &__specs {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
   }
 
   &__chip {
-    padding: 4px 12px;
+    /* issue #10605 M7：规格 chip 可点区 ≥ 88 设计 px（原约 23 CSS px 高） */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 88px;
+    padding: 0 20px;
     border-radius: $radius-full;
     background: $bg-secondary;
     border: 1px solid $border-color;
@@ -74,7 +76,6 @@
   &__price-row {
     display: flex;
     align-items: baseline;
-    gap: 8px;
   }
 
   &__price {
@@ -92,24 +93,29 @@
   // 划线原价（「预计到手」时展示）
   &__price-original {
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
     text-decoration: line-through;
   }
 
   &__price-hint {
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
   }
 
   &__sales {
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
   }
 
   // 去下单 CTA
   &__order {
     flex-shrink: 0;
-    padding: 12px 20px;
+    /* issue #10605 M7：查看按钮可点区 ≥ 88 设计 px */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 88px;
+    padding: 0 24px;
     border-radius: $radius-full;
     background: $gradient-brand;
 
@@ -130,3 +136,21 @@
   opacity: 0.5;
   pointer-events: none;
 }
+
+/* 缺失价格：显示「未定价」，不印 ¥0.00（issue #10605 M26） */
+.product-form-list__price-missing {
+  font-size: 28px;
+  font-weight: 600;
+  color: $text-secondary;
+}
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.product-form-list__row > .product-form-list__info,
+.product-form-list__row > .product-form-list__order { margin-left: 12px; }
+.product-form-list__info > .product-form-list__specs,
+.product-form-list__info > .product-form-list__price-row,
+.product-form-list__info > .product-form-list__price-hint,
+.product-form-list__info > .product-form-list__sales { margin-top: 6px; }
+.product-form-list__specs > .product-form-list__chip { margin: 0 8px 8px 0; }
+.product-form-list__price-row > .product-form-list__price-unit + .product-form-list__price { margin-left: 8px; }
+.product-form-list__price-row > .product-form-list__price + .product-form-list__price-original { margin-left: 8px; }

@@ -828,7 +828,7 @@ export default function WorkerReportPage() {
       ) : null}
 
       {state.mode === 'main' && state.view ? (
-        <View className='worker-report__card' data-testid='worker-report-card'>
+        <View className='worker-report__card worker-report__block' data-testid='worker-report-card'>
           <Text className='worker-report__set-title' data-testid='worker-report-title'>
             {titleText(state.view)}
           </Text>

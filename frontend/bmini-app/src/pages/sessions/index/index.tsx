@@ -186,8 +186,12 @@ export default function SessionsPage() {
     return (
       <>
         <ScrollView scrollY className='sessions-page'>
-          <View className='sessions-empty' data-testid='sessions-error' onClick={load}>
-            <Text className='sessions-empty__text'>坐席队列加载失败，点此重试</Text>
+          <View className='sessions-empty' data-testid='sessions-error'>
+            <Text className='sessions-empty__text'>坐席队列加载失败</Text>
+            {/* issue #10605 M22：做成看得出来的「重试」按钮（可点区 ≥ 88 设计 px） */}
+            <Button className='sessions-retry' data-testid='sessions-retry' onClick={load}>
+              重试
+            </Button>
           </View>
         </ScrollView>
         <MerchantTabBar current='sessions' />

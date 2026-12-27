@@ -16,7 +16,7 @@
  * 与 H5 `/w/rework.html` 同一个端点）⇒ 本页只渲染，不聚合。
  */
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 jest.mock('@tarojs/taro', () => {
   const store: Record<string, any> = {}
@@ -35,6 +35,7 @@ jest.mock('@tarojs/taro', () => {
         Object.keys(store).forEach((key) => delete store[key])
       },
     },
+    useDidShow: jest.fn(),
   }
 })
 
@@ -46,7 +47,7 @@ jest.mock('../src/services/workerReworkService', () => ({
   listWorkerReworkOrders: jest.fn(),
 }))
 
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import WorkerReworkPage, {
   EMPTY_HINT,
   FORBIDDEN_HINT,
@@ -179,5 +180,30 @@ describe('工人返工记录页（issue #7921）', () => {
 
   it('⑤-b 最近返工时间：UTC …Z 换算为 Asia/Shanghai（issue #10439）', () => {
     expect(reworkAtText('2026-10-26T09:00:00Z')).toBe('2026-10-26 17:00')
+  })
+
+  it('M24 首屏只发一次请求（useDidShow 与 mount 并发去重）；返回本页静默重读、不闪 loading', async () => {
+    let onShow: (() => void) | null = null
+    ;(useDidShow as jest.Mock).mockImplementation((cb: () => void) => { onShow = cb })
+    let releaseFirst: (value: any) => void = () => {}
+    mockList.mockReturnValue(new Promise((resolve) => { releaseFirst = resolve }))
+    setWorkerSessionId('sess-worker-1')
+    mockFetch.mockResolvedValue({ success: true, data: WORKER })
+    render(<WorkerReworkPage />)
+    await act(async () => {})
+    // 首请求还在飞时页面显示（useDidShow）触发 ⇒ 不重复发
+    await act(async () => { onShow?.() })
+    expect(mockList).toHaveBeenCalledTimes(1)
+    await act(async () => { releaseFirst({ success: true, data: { orders: [ROW] }, message: '' }) })
+    await screen.findByTestId('worker-rework-row-0')
+
+    // 从别的页返回：保留旧列表、不出现「正在读取返工记录…」，后台重读
+    let releaseSecond: (value: any) => void = () => {}
+    mockList.mockReturnValue(new Promise((resolve) => { releaseSecond = resolve }))
+    await act(async () => { onShow?.() })
+    expect(screen.queryByTestId('worker-rework-loading')).toBeNull()
+    expect(screen.getByTestId('worker-rework-row-0')).toBeTruthy()
+    await act(async () => { releaseSecond({ success: true, data: { orders: [ROW] }, message: '' }) })
+    expect(mockList).toHaveBeenCalledTimes(2)
   })
 })

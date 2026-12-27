@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { View, Text, Image } from '@tarojs/components'
 import { htmlToPlainText } from '../../utils/htmlPlainText'
+import { priceText } from '../../utils/priceText'
 import './ProductCard.scss'
 
 interface ProductCardProps {
@@ -8,7 +9,7 @@ interface ProductCardProps {
     product_id?: string
     id?: string
     name: string
-    price: number | string
+    price?: number | string | null
     /** 划线原价（展示「预计到手」时用） */
     original_price?: number | string
     /** 规格对象（瑞幸式规格行：颜色/门幅/售卖方式等） */
@@ -56,14 +57,10 @@ export default function ProductCard({ data, onView }: ProductCardProps) {
   // 查看防连点锁：点击后锁卡（issue #3040 收尾 #3038；issue #7264 改为「查看」语义）
   const [sent, setSent] = useState(false)
   const imageUrl = data.image || data.main_image || (data.images && data.images[0]) || PLACEHOLDER_IMAGE
-  const price = typeof data.price === 'number' ? data.price.toFixed(2) : data.price || '0.00'
-  const originalPrice =
-    data.original_price !== undefined && data.original_price !== null && data.original_price !== ''
-      ? typeof data.original_price === 'number'
-        ? data.original_price.toFixed(2)
-        : String(data.original_price)
-      : ''
-  const showOriginal = originalPrice !== '' && originalPrice !== price
+  // 缺失 / 非法价格 ⇒ null（渲染「未定价」），真 0 仍显示 0.00（issue #10605 M26）
+  const price = priceText(data.price)
+  const originalPrice = priceText(data.original_price)
+  const showOriginal = price !== null && originalPrice !== null && originalPrice !== price
   const specLine = buildSpecLine(data)
 
   const handleView = () => {
@@ -92,8 +89,16 @@ export default function ProductCard({ data, onView }: ProductCardProps) {
           {specLine && <Text className='product-card__spec'>{specLine}</Text>}
 
           <View className='product-card__price-row'>
-            <Text className='product-card__price-unit'>¥</Text>
-            <Text className='product-card__price'>{price}</Text>
+            {price !== null ? (
+              <>
+                <Text className='product-card__price-unit'>¥</Text>
+                <Text className='product-card__price'>{price}</Text>
+              </>
+            ) : (
+              <Text className='product-card__price-missing' data-testid='product-card-price-missing'>
+                未定价
+              </Text>
+            )}
             {showOriginal ? (
               <Text className='product-card__price-original'>¥{originalPrice}</Text>
             ) : null}

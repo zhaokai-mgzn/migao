@@ -9,6 +9,21 @@ import { workerSessionHeaders } from '../utils/workerSession'
 
 export const CLIENT_REQUEST_ID_HEADER = 'X-Client-Request-Id'
 
+/**
+ * 整单码对不上任何加工单（404 / 410）时给工人的中文可行动文案（issue #10605）。
+ * 旧行为把请求层的 `Request failed with status 404` 原样印在页面上（不是人话）。
+ */
+export const CUT_BATCH_NOT_FOUND_HINT =
+  '没找到这张加工单：请确认扫的是加工单上的整单二维码，或请商家核对后再扫'
+
+/** 失败文案：先取服务端中文 error.message，再回落中文兜底；**绝不**把英文技术串摆给工人。 */
+function failureMessage(error: any, fallback: string): string {
+  const statusCode = error?.statusCode
+  if (statusCode === 404 || statusCode === 410) return CUT_BATCH_NOT_FOUND_HINT
+  const serverMessage = error?.data?.error?.message || error?.data?.message || ''
+  return serverMessage || fallback
+}
+
 export interface CutBatchCandidate {
   batch_no: string
   remaining_meters?: number | null
@@ -128,7 +143,7 @@ export async function fetchCutBatch(code: string): Promise<CutBatchResponse<CutB
   } catch (error: any) {
     return {
       success: false,
-      message: error?.data?.message || error?.message || '读取裁剪清单失败，请重试',
+      message: failureMessage(error, '读取裁剪清单失败，请重试'),
       statusCode: error?.statusCode,
       offline: !error?.statusCode,
     }
@@ -165,7 +180,7 @@ export async function reportCutBatch(
   } catch (error: any) {
     return {
       success: false,
-      message: error?.data?.message || error?.message || '批量报工失败，请重试',
+      message: failureMessage(error, '批量报工失败，请重试'),
       statusCode: error?.statusCode,
       offline: !error?.statusCode,
     }

@@ -64,6 +64,8 @@ export default function AdminPoolPage() {
   const [results, setResults] = useState<PoolDispatchResult[] | null>(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  /** 超时告警是否展开（issue #10605 M12：默认只显示去重后的首条，防「告警墙」） */
+  const [warningsExpanded, setWarningsExpanded] = useState(false)
 
   const load = useCallback(async () => {
     setBoard(await getProductionPool())
@@ -80,6 +82,16 @@ export default function AdminPoolPage() {
   const urgentLines = data?.urgentLines ?? []
   const groups = data?.groups ?? []
   const warnings = data?.warnings ?? []
+  // 同文案告警先去重（服务端可能逐单下发同一条）；默认只显示首条，其余折叠
+  const warningGroups: { message: string; count: number }[] = []
+  for (const warning of warnings) {
+    const message = String(warning?.message ?? '').trim()
+    if (message === '') continue
+    const hit = warningGroups.find((group) => group.message === message)
+    if (hit) hit.count += 1
+    else warningGroups.push({ message, count: 1 })
+  }
+  const visibleWarnings = warningsExpanded ? warningGroups : warningGroups.slice(0, 1)
 
   // 单号映射（**纯展示映射**：派单结果回显的是入参 `orderRef`，服务端没有单号键）
   const orderNoById: Record<string, string> = {}
@@ -180,7 +192,9 @@ export default function AdminPoolPage() {
       {board?.status === 'forbidden' && (
         <SurfaceState kind='forbidden' message={board.message} />
       )}
-      {board?.status === 'error' && <SurfaceState kind='error' message={board.message} />}
+      {board?.status === 'error' && (
+        <SurfaceState kind='error' message={board.message} onRetry={() => void load()} />
+      )}
 
       {data && (
         <View className='admin-surface__body'>
@@ -196,11 +210,33 @@ export default function AdminPoolPage() {
               <Text className='admin-notice__text'>
                 {data.overdueCount} 张单已超过滞留上限
               </Text>
-              {warnings.map((warning) => (
-                <Text key={warning.orderId} className='admin-notice__text'>
-                  {warning.message}
+              {visibleWarnings.map((group) => (
+                <Text
+                  key={group.message}
+                  className='admin-notice__text'
+                  data-testid='pool-warning-message'
+                >
+                  {group.message}
+                  {group.count > 1 ? `（${group.count} 条相同告警）` : ''}
                 </Text>
               ))}
+              {warnings.length > 1 || warningGroups.length > 1 ? (
+                <Text className='admin-notice__text' data-testid='pool-warning-total'>
+                  共 {warnings.length} 条告警
+                </Text>
+              ) : null}
+              {warningGroups.length > 1 ? (
+                <View
+                  className='admin-action admin-action--inline'
+                  data-testid='pool-warning-toggle'
+                  role='button'
+                  onClick={() => setWarningsExpanded((value) => !value)}
+                >
+                  <Text>
+                    {warningsExpanded ? '收起' : `查看全部 ${warningGroups.length} 条告警`}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           )}
 

@@ -46,11 +46,21 @@
     border-radius: 0 0 48px 48px;
     // 可见边界（判据 4）：渐变页头同样要与下方内容分层
     box-shadow: $shadow-card;
+
+    // 特大字号（issue #10605 M20）：身份信息独占一行，字体键 / 退出落到第二行两端对齐
+    .font-scale--xlarge & {
+      justify-content: space-between;
+    }
   }
 
   &__who {
     flex: 1 1 auto;
     min-width: 0;
+
+    // 特大字号（issue #10605 M20）：不再与按钮挤同一行（原三行折行：名字 / 字体键 / 退出）
+    .font-scale--xlarge & {
+      flex: 1 1 100%;
+    }
   }
 
   &__worker-name {
@@ -100,6 +110,10 @@
     @include font-size-scaled(28);
     line-height: 88px;
     white-space: nowrap;
+
+    .font-scale--xlarge & {
+      margin-left: auto;
+    }
   }
 
   // ── 行卡：一条一件事（彩色左条 + 标题 + 一句「拿它干什么」+ ›）──

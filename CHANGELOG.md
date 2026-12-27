@@ -12,6 +12,27 @@
 - **视觉**：出库单预览主打印按钮独占一行（390/320 文案不再折两行）；跨页入口/期间档位/问题类型 chip/机台 tab·chip·hit 补 `:active` 按下反馈；PAD（≥768）入口/记录/规格/计件/批次标签/员工入口等补齐远距离尺度（入口 ≥88px、正文 ≥20px）；正文级次要文字统一改用 `--wh5-ink-soft`（token 值不动）。
 - 判据：`frontend/bmini-app/report-h5/tests/worker-h5-audit-2026-12-27.test.mjs`（W1–W19 实例判据）、`worker-h5-flex-gap-guard.test.mjs`（flex+gap 类级守卫 + 判别力自证）、`worker-shared-shipment.test.mjs` / 机台与质检/返工/计件/出库既有判据同步；本机 Chromium 探针（390/360/320/1024）53 项几何/交互读数全绿。
 
+### 手机端小程序（bmini）视觉与交互修复：对比度达标、触控区 ≥ 44 CSS px、缺失价格不印 ¥0.00、报价卡改为商家视角（2026-12-27，issue #10605）
+
+- 渐变压白字：登录页主按钮 / 品牌头、改密主按钮、我的页头改用既有的深色品牌渐变 `$gradient-brand`（不再用 `primary → primary-light` 浅底）；`$text-tertiary` 只留给装饰性图标 / 箭头 / disabled，正常小字改 `$text-secondary`；浅底语义小字改用深一档 `#047857` / `#b45309`（token 值未改，PC 调色板同源不变）。
+- 触控区统一到 ≥ 88 设计 px（≈ 44 CSS px）：聊天折叠键 / 新对话 / 删图角标 / 商品卡查看 / 规格 chip / 翻页 / 表单提交 / 保存图片 / 快捷回复、登录协议勾选行与协议链接、隐私弹窗「暂不同意」、管理面筛选 chip 与行内流转动作、整单裁剪勾选框 / 候选批次 / 输入框、库存修正原因 chip 与提交、数据页 / 坐席页 / 管理面 / 加工单详情的重试按钮；管理面补充按压态。
+- 涉钱面：商品卡 / 商品表单列表 / 订单卡缺失价格不再回落 `0.00`，缺失显示「未定价」或不渲染；真 `0` 仍显示 `0.00`（0 与缺失分开）。
+- 报价卡（issue #10605 M27 用户裁定）：去掉「最终以到店测量为准」这一不存在的服务话术（改「最终以实际测量为准」）；主按钮「确认下单」改商家视角「整理报价」，点击回传「整理这份报价」（保留把一句话发给黄金策的交互意图）。
+- 关于我们版本号不再写死 `v1.0.0`：改由 `package.json` 的 version 经构建期 `TARO_APP_VERSION` 单一源注入（当前 `1.0.8`）。
+- 授权缺失页内联样式迁入 `admin-surfaces.scss` 的 `.admin-grant-gate`（750 设计尺度）；待出库单 / 库存修正 / 本单裁剪补齐原生导航标题；工人首页特大字号页头不再折成三行；读面页「去报工」保留唯一主按钮（再扫 / 再查改描边），待出库单「出库完成」改警示描边、「收起」提高可发现性；入库核对步 6 个输入框补常驻标签（卷数 / 卷长 / 缸号 / 送货单号 / 备注 / 搜索货号）；库存修正选中原因 / 批次加 ✓ / 已选文字反馈；搜索占位去掉「模糊查询」。
+- 判据：`frontend/bmini-app/tests/bmini-color-usage-guard.test.ts`、`ui-audit-visual-fixes.test.ts`、`worker-ui-audit-guard.test.ts`（M9 / M26 类级守卫）、`product-card.test.tsx`、`product-form-list.test.tsx`、`order-card.test.tsx`、`quotation-card.test.tsx`、`message-bubble.test.tsx`、`profile-page.test.tsx`、`mibao-access-gate.test.tsx`、`worker-inbound-page.test.tsx`、`worker-stock-page.test.tsx`、`worker-home-page.test.tsx`、`admin-*.test.tsx` 等。
+
+### 手机端小程序（bmini）兼容性与状态修复：移除 flex gap、菜单加载期不先全开、返回不闪 loading、失败态可重试、整单裁剪 404 中文文案（2026-12-27，issue #10605）
+
+- 旧终端兼容（Chrome 83 / WebView 78 不支持 flex gap）：`src/pages/**`、`src/components/**`、`src/styles/**` 的 flex `gap` 全部改为**显式子类选择器 margin**（grid gap 保留），覆盖工人报工 / 质检 / 计件 / 整单裁剪与管理面、聊天气泡 / 卡片 / 输入条；**不使用通配符 `*`**（真机 WeChat 编译 `.wxss` 不支持，会报 `编译 .wxss 文件错误`）；`worker-ui-audit-guard` 判据③从两个文件扩到全部页面 + 组件 + 全局样式，并新增判据⑧禁 `*` / `:is` / `:where` / `:has`。
+- 失败态不再画成空 / 假事实：会话详情读取失败 / 404 显示明确提示 + 重试（不再「匿名客户 / 暂无消息」）；顾客档案失败不显示「新客户（未建档案）」；数据页待办与经营数据、坐席队列、四个管理面（售后 / 入库 / 计件 / 批量派单）的失败块都有独立「重试」按钮；加工单详情的工序进度 / 待开工分块各自可重试。
+- 整单裁剪页 `/pages/worker/cut-batch/index?t=<失效/不匹配>`：404 / 410 改中文可行动文案（没找到这张加工单…），不再原样显示 `Request failed with status 404`；其它带状态码失败也不再透传英文。
+- 数据页「今天要处理的事」默认只渲染前 8 条，其余折叠为「还有 N 件，查看全部」（头部数字仍取 `todo_total`）；阈值来源改为用户向表述（「按系统默认 4 小时判断」/「按历史用时判断」），去掉内部「兜底」说法。
+- 批量派单超时告警按文案去重、默认只显示首条并给「共 N 条告警」，可展开全部（不再铺告警墙）。
+- 售后工单类型中文化（退款 / 退货 / 换货 / 维修 / 投诉 / 其他，缺失 / 未知 ⇒「未填类型」），不再把 `refund` / `repair` 内部枚举印上屏。
+- 工人端菜单：读取中（loading）不再先全开再收窄（真读失败才 fail-open，`inspect` 仍不 fail-open）；返工记录 / 我的计件 / 待出库单从别的页返回时保留旧列表后台刷新、首屏只发一次请求（不再闪「读取中…」）。
+- 判据：`frontend/bmini-app/tests/worker-ui-audit-guard.test.ts`、`session-detail-states.test.tsx`、`cut-batch-error-copy.test.ts`、`cut-batch-page.test.tsx`、`dashboard-three-state.test.tsx`、`production-todo-overview.test.tsx`、`sessions-page.test.tsx`、`processing-order-detail-page.test.tsx`、`processing-order-detail-stuck.test.tsx`、`admin-after-sales.test.tsx`、`admin-inbound-post.test.tsx`、`admin-piecework.test.tsx`、`admin-pool-dispatch.test.tsx`、`worker-home-menu.test.tsx`、`worker-home-page.test.tsx`、`worker-menu-single-source.test.ts`、`worker-rework-page.test.tsx`、`worker-piecework-page.test.tsx`、`worker-shipment-orders-page.test.tsx` 等。
+
 ### 订单新建/详情与入库单占位文字对比度达标（2026-12-26，issue #10602）
 
 - `DateField`（订单详情 / 新建订单页的交付日期）、新建订单页物流公司输入框与备注文本域、公共 SkuPicker 搜索框、入库单新建页备注文本域：placeholder 文字色未声明（浏览器默认 neutral-400，白底 2.54:1）或原为 `placeholder:text-neutral-400` 的，统一改为 `placeholder:text-neutral-600`（白底 ≥ 4.5:1）。

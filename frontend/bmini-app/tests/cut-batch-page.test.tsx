@@ -208,4 +208,21 @@ describe('整单批量裁剪页（issue #10453）', () => {
     })
     expect((screen.getByTestId('cut-batch-submit') as HTMLButtonElement).disabled).toBe(false)
   })
+
+  it('失效 / 不匹配的整单码（404）⇒ 中文可行动文案 + 重试，不是 raw Request failed with status 404', async () => {
+    const { CUT_BATCH_NOT_FOUND_HINT } = jest.requireActual('../src/services/cutBatchService')
+    setWorkerSessionId('sess-1')
+    mockFetchCutBatch.mockResolvedValue({
+      success: false,
+      statusCode: 404,
+      message: CUT_BATCH_NOT_FOUND_HINT,
+    })
+    render(<WorkerCutBatchPage />)
+
+    const error = await screen.findByTestId('cut-batch-error')
+    expect(error.textContent).toContain('没找到这张加工单')
+    expect(error.textContent).not.toContain('Request failed')
+    expect(error.textContent).not.toMatch(/status 404/)
+    expect(screen.getByText('重试')).toBeTruthy()
+  })
 })

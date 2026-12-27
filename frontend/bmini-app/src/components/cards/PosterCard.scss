@@ -1,3 +1,5 @@
+@use '../../styles/variables.scss' as *;
+
 .poster-card {
   background: #ffffff;
   border-radius: 16px;
@@ -19,7 +21,7 @@
 
   &__subtitle {
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 
   &__loading {
@@ -28,7 +30,7 @@
     align-items: center;
     justify-content: center;
     font-size: 26px;
-    color: #b8aa94;
+    color: $text-secondary;
     background: #f2ede5;
     border-radius: 12px;
   }
@@ -72,7 +74,7 @@
     margin-top: 14px;
     text-align: center;
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 
   &__empty {

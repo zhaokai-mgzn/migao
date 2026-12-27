@@ -95,4 +95,28 @@ describe('黄金策唤出授权门（bmini）', () => {
     // 对话页必须挂上这道门（去掉 ⇒ 红）
     expect(pageSrc).toContain('MibaoAccessGate')
   })
+
+  it('⑥ issue #10605 M18：授权缺失态走 .admin-grant-gate（750 设计尺度 SCSS），不再 JSX inline px', () => {
+    const { container } = render(
+      <MibaoAccessGate allowed={false}>
+        <div>黄金策对话</div>
+      </MibaoAccessGate>,
+    )
+    expect(container.querySelector('.admin-grant-gate')).toBeTruthy()
+    expect(container.querySelector('.admin-grant-gate__title')).toBeTruthy()
+    expect(container.querySelector('.admin-grant-gate [style]')).toBeNull()
+    const fs = require('node:fs')
+    const path = require('node:path')
+    const src = fs.readFileSync(
+      path.resolve(__dirname, '../src/components/admin/SurfaceAccessGate.tsx'),
+      'utf8',
+    )
+    expect(src).not.toContain('style={{')
+    const css = fs.readFileSync(
+      path.resolve(__dirname, '../src/styles/admin-surfaces.scss'),
+      'utf8',
+    )
+    expect(css).toContain('.admin-grant-gate')
+    expect(css).toContain('@include font-size-scaled(32)')
+  })
 })

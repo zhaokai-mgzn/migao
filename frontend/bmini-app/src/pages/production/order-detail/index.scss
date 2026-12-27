@@ -48,7 +48,6 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 24px;
     padding: 12px 0;
   }
 
@@ -134,7 +133,6 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 16px;
     margin-top: 12px;
   }
 
@@ -153,3 +151,7 @@
     white-space: nowrap;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.order-detail__row > .order-detail__value { margin-left: 24px; }
+.order-detail__stuck-row > .order-detail__stuck-wait { margin-left: 16px; }

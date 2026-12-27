@@ -19,7 +19,6 @@
   &__container {
     display: flex;
     flex-direction: column;
-    gap: $space-sm;
     background: $bg-secondary;
     border-radius: 48px; // 24pt 大圆角（对齐参考图容器质感）
     padding: $space-md;
@@ -29,7 +28,6 @@
   &__recording {
     display: flex;
     align-items: center;
-    gap: $space-sm;
     padding: 4px 8px;
   }
 
@@ -51,7 +49,6 @@
   &__images {
     display: flex;
     flex-wrap: wrap;
-    gap: $space-sm;
   }
 
   &__image-item {
@@ -79,6 +76,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
+
+    /* issue #10605 M7：视觉 40 设计 px 不变，用透明外扩把命中区补到 88×88 */
+    &::after {
+      content: '';
+      position: absolute;
+      top: -24px;
+      right: -24px;
+      bottom: -24px;
+      left: -24px;
+    }
   }
 
   &__image-remove-icon {
@@ -93,7 +100,6 @@
     flex-direction: row;
     align-items: center;
     height: 88px;
-    gap: $space-xs; // 4px（行内四格紧一点，触摸热区仍是 88px）
     flex-wrap: nowrap;
   }
 
@@ -244,3 +250,13 @@
     opacity: 0.7;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.message-input__container > .message-input__recording + .message-input__images,
+.message-input__container > .message-input__recording + .message-input__row,
+.message-input__container > .message-input__images + .message-input__row { margin-top: $space-sm; }
+.message-input__recording > .message-input__recording-text { margin-left: $space-sm; }
+.message-input__images > .message-input__image-item { margin: 0 $space-sm $space-sm 0; }
+.message-input__row > .message-input__center,
+.message-input__row > .message-input__attach,
+.message-input__row > .message-input__actions { margin-left: $space-xs; }

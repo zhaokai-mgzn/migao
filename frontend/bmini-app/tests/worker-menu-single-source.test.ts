@@ -32,7 +32,7 @@
  */
 import fs from 'fs'
 import path from 'path'
-import { WORKER_MENU_KEYS } from '../src/utils/workerMenu'
+import { WORKER_MENU_KEYS, visibleMenuKeys } from '../src/utils/workerMenu'
 
 const BMINI_ROOT = path.join(__dirname, '..')
 const REPO_ROOT = path.join(BMINI_ROOT, '..', '..')
@@ -113,6 +113,22 @@ describe('工人菜单页面键：bmini ⊆ 后端 WorkerPages（目标 ⑤ / is
 
   it('② 真语料：键值唯一（没有两个菜单名指向同一个键）', () => {
     expect(new Set(menuValues).size).toBe(menuValues.length)
+  })
+
+  it('M17 菜单加载期不先全开：loading（null 且非 unread）⇒ 空集；读失败 / 空数组 ⇒ 全开（inspect 除外）', () => {
+    // loading 期（还没读到）⇒ 空集：不先全开再收窄（issue #10605 M17）
+    expect(Array.from(visibleMenuKeys(null, false))).toEqual([])
+    expect(Array.from(visibleMenuKeys(undefined, false))).toEqual([])
+    // 真读不到（unread）⇒ fail-open 全开，但 inspect 仍须显式授予
+    const unread = visibleMenuKeys(null, true)
+    expect(unread.has('inbound')).toBe(true)
+    expect(unread.has('inspect')).toBe(false)
+    // 读到了空数组（明确答复）⇒ 既有 fail-open 口径不变
+    const empty = visibleMenuKeys([], false)
+    expect(empty.has('shipment')).toBe(true)
+    expect(empty.has('inspect')).toBe(false)
+    // 读到了明确集合 ⇒ 只给集合内的键
+    expect(Array.from(visibleMenuKeys(['report', 'inspect'], false))).toEqual(['report', 'inspect'])
   })
 
   it('④ 判别力自证：发明键 / 重复键 / 后端撤键 ⇒ 各自判红（内存变异走真判据）', () => {

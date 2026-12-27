@@ -26,7 +26,7 @@
  * 商家面名字「返工记录」，见 `WorkerPages.optionalPages()`）。入口显隐 ≠ 访问拦截：
  * 直接打开本页照旧可用，服务端仍按同一套页面集准入（403 由本页呈现）。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { Button, Text, View } from '@tarojs/components'
 import { fetchCurrentWorker } from '../../../services/workerService'
@@ -162,34 +162,47 @@ export default function WorkerReworkPage() {
   const [phase, setPhase] = useState<ReworkPhase>(workerReady ? 'loading' : 'unauthorized')
   const [page, setPage] = useState<WorkerReworkOrdersPage | null>(null)
   const [message, setMessage] = useState('')
+  /** 请求去重 + 乱序丢弃（issue #10605 M24：首屏 effect 与 useDidShow 可能同时触发） */
+  const loadingRef = useRef(false)
+  const seqRef = useRef(0)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!workerReady) {
       setPhase('unauthorized')
       return
     }
-    setPhase('loading')
+    // 静默重读（从别的页返回）撞上在飞请求 ⇒ 不重复发；首屏只发一次
+    if (silent && loadingRef.current) return
+    const seq = ++seqRef.current
+    loadingRef.current = true
+    // 重入保留旧列表、不闪「正在读取返工记录…」（loading 只用于首次无数据 / 显式刷新）
+    if (!silent) setPhase('loading')
     setMessage('')
-    const res = await listWorkerReworkOrders()
-    if (res.success && res.data) {
-      setPage(res.data)
-      setPhase('ready')
-      return
+    try {
+      const res = await listWorkerReworkOrders()
+      if (seq !== seqRef.current) return
+      if (res.success && res.data) {
+        setPage(res.data)
+        setPhase('ready')
+        return
+      }
+      // 🔴 401 = 未登录 / 会话失效 ⇒ 只清本机工人身份并引导登录
+      if (res.statusCode === 401) {
+        clearWorkerSession()
+        setWorker(null)
+        setPhase('unauthorized')
+        return
+      }
+      // 🔴 403 = 工人档案没开「返工记录」页 ⇒ 可行动提示（**不是**「没有返工」、**不是**网络故障）
+      if (res.statusCode === 403) {
+        setPhase('forbidden')
+        return
+      }
+      setMessage(res.message || READ_FAILED_HINT)
+      setPhase('error')
+    } finally {
+      if (seq === seqRef.current) loadingRef.current = false
     }
-    // 🔴 401 = 未登录 / 会话失效 ⇒ 只清本机工人身份并引导登录
-    if (res.statusCode === 401) {
-      clearWorkerSession()
-      setWorker(null)
-      setPhase('unauthorized')
-      return
-    }
-    // 🔴 403 = 工人档案没开「返工记录」页 ⇒ 可行动提示（**不是**「没有返工」、**不是**网络故障）
-    if (res.statusCode === 403) {
-      setPhase('forbidden')
-      return
-    }
-    setMessage(res.message || READ_FAILED_HINT)
-    setPhase('error')
   }, [workerReady])
 
   useEffect(() => {
@@ -198,7 +211,7 @@ export default function WorkerReworkPage() {
 
   // 从其它页面发货 / 报工 / 报返工后返回本页时重读（weapp 页面栈不重挂）。
   useDidShowSafe(useCallback(() => {
-    if (workerReady) void load()
+    if (workerReady) void load(true)
   }, [workerReady, load]))
 
   useEffect(() => {

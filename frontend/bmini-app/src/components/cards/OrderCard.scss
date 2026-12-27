@@ -18,14 +18,12 @@
   &__list {
     display: flex;
     flex-direction: column;
-    gap: $space-md;
   }
 
   &__header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: $space-sm;
     margin-bottom: $space-md;
   }
 
@@ -68,12 +66,12 @@
 
     &--completed {
       background: #ecfdf5;
-      color: $success-color;
+      color: #047857;
     }
 
     &--cancelled {
       background: $bg-secondary;
-      color: $text-tertiary;
+      color: $text-secondary;
     }
 
     &--default {
@@ -93,14 +91,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: $space-sm;
     padding: $space-xs 0;
   }
 
   &__item-info {
     display: flex;
     align-items: center;
-    gap: $space-sm;
     flex: 1;
     min-width: 0;
   }
@@ -130,7 +126,7 @@
   &__item-more {
     display: block;
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
     padding: $space-xs 0;
   }
 
@@ -157,20 +153,18 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: $space-sm;
     border-top: 1px solid $border-color;
     padding-top: $space-sm;
   }
 
   &__date {
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
   }
 
   &__total {
     display: flex;
     align-items: baseline;
-    gap: $space-xs;
   }
 
   &__total-label {
@@ -184,3 +178,11 @@
     color: $brand-gold;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.order-card__list > .order-card + .order-card { margin-top: $space-md; }
+.order-card__header > .order-card__status { margin-left: $space-sm; }
+.order-card__item-row > .order-card__item-amount { margin-left: $space-sm; }
+.order-card__item-info > .order-card__item-qty { margin-left: $space-sm; }
+.order-card__footer > .order-card__total { margin-left: $space-sm; }
+.order-card__total > .order-card__amount { margin-left: $space-xs; }

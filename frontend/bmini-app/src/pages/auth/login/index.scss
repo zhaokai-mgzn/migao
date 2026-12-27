@@ -34,7 +34,7 @@
   // 把表单挤到折叠线以下；内容高时自然撑开。
   min-height: 40vh;
   flex-shrink: 0;
-  background: linear-gradient(135deg, $primary-color 0%, $primary-light 100%);
+  background: $gradient-brand;
   border-radius: 0 0 48px 48px;
   padding: 72px 48px 56px;
   box-sizing: border-box;
@@ -73,7 +73,7 @@
   &__hint {
     font-size: 24px;
     line-height: 1.7;
-    color: $text-tertiary;
+    color: $text-secondary;
     margin-top: 32px;
     text-align: center;
   }
@@ -243,7 +243,7 @@
   font-weight: 600;
   color: #ffffff;
   letter-spacing: 1px;
-  background: linear-gradient(135deg, $primary-color 0%, $primary-light 100%);
+  background: $gradient-brand;
   border-radius: $radius-lg;
   box-shadow: 0 4px 16px rgba(72, 97, 143, 0.3);
   transition: all 0.2s ease;
@@ -267,6 +267,14 @@
   justify-content: center;
   align-items: center;
   margin-top: 24px;
+
+  // issue #10605 M8：勾选框 + 文案合成一行可点区（≥ 88 设计 px），视觉方框仍是 44
+  &__toggle {
+    display: inline-flex;
+    align-items: center;
+    min-height: 88px;
+    padding-right: 8px;
+  }
 
   // 审核要求（2026-12-18）：默认不勾选，由用户主动点选；视觉与命中区都给足
   &__check {
@@ -295,16 +303,19 @@
 
   &__text {
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
     line-height: 1.8;
   }
 
   &__link {
+    /* issue #10605 M8：协议链接可点区 ≥ 88 设计 px */
+    display: inline-flex;
+    align-items: center;
+    min-height: 88px;
     font-size: 24px;
     color: $primary-color;
     line-height: 1.8;
-    // 协议链接是**可点**的：给足行内命中高度（外层已有 padding，此处补足到 ~44 CSS px 的可点带）
-    padding: 8px 4px;
+    padding: 0 4px;
   }
 }
 

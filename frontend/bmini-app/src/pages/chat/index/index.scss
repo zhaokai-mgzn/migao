@@ -43,8 +43,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 48px;
-    height: 48px;
+    /* issue #10605 M7：折叠键可点区 ≥ 88 设计 px（原 48 = 24 CSS px） */
+    width: 88px;
+    height: 88px;
     border-radius: $radius-full;
     background: rgba(255, 255, 255, 0.14);
   }
@@ -58,7 +59,6 @@
   &__navbar-title {
     display: flex;
     align-items: center;
-    gap: 8px;
   }
 
   &__navbar-logo {
@@ -99,8 +99,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    max-height: 80px;
+    /* 容纳 88 设计 px 的「新对话」命中区（issue #10605 M7） */
+    max-height: 96px;
     opacity: 1;
     overflow: hidden;
     transition: max-height 0.18s ease, opacity 0.12s ease;
@@ -114,7 +114,12 @@
 
   &__new-chat {
     margin-top: 6px;
-    padding: 6px 16px;
+    /* issue #10605 M7：可点区 ≥ 88 设计 px（原约 20–25 CSS px 高） */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 88px;
+    padding: 0 24px;
     border-radius: $radius-full;
     background: rgba(255, 255, 255, 0.16);
     border: 1px solid rgba(255, 255, 255, 0.3);
@@ -150,7 +155,7 @@
 
   &__loading-text {
     font-size: 28px;
-    color: $text-tertiary;
+    color: $text-secondary;
   }
 
   // 错误提示
@@ -180,3 +185,8 @@
     color: $brand-gold;
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.chat-page__navbar-title > .chat-page__navbar-name,
+.chat-page__navbar-title > .chat-page__navbar-badge { margin-left: 8px; }
+.chat-page__navbar-right > .chat-page__new-chat { margin-left: 8px; }

@@ -1,3 +1,5 @@
+@use '../../styles/variables.scss' as *;
+
 .production-progress-card {
   background: #ffffff;
   border-radius: 12px;
@@ -47,7 +49,7 @@
     display: block;
     margin-top: 16px;
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 
   &__delivery {

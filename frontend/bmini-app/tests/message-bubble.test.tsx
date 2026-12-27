@@ -5,7 +5,7 @@
  * 覆盖: 用户/AI消息渲染、流式光标、时间戳、卡片、工具调用指示器
  */
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import MessageBubble from '../src/components/chat/MessageBubble'
 import type { Message } from '../src/types'
 
@@ -287,5 +287,32 @@ describe('MessageBubble', () => {
     render(<MessageBubble message={baseMsg} />)
     expect(screen.queryByText(/AI 助手/)).toBeNull()
     expect(screen.queryByText(/人工客服/)).toBeNull()
+  })
+
+  it('issue #10605 M27：报价卡点击「整理报价」⇒ 回传商家视角的一句话（不是「我要下单」）', () => {
+    const onInteract = jest.fn()
+    const msg: Message = {
+      ...baseMsg,
+      role: 'assistant',
+      content: '报价单',
+      cardData: {
+        type: 'quotation',
+        data: {
+          fullness: 2,
+          fabric_meters: 6.5,
+          fabric_cost: 780,
+          processing_cost: 193.6,
+          accessory_cost: 0,
+          install_cost: 0,
+          total: 973.6,
+          breakdown: [{ name: '主帘面料', detail: '雪尼尔', cost: 780 }],
+        },
+      },
+    }
+    render(<MessageBubble message={msg} onInteract={onInteract} />)
+    fireEvent.click(screen.getByText('整理报价'))
+    expect(onInteract).toHaveBeenCalledTimes(1)
+    expect(onInteract.mock.calls[0][0]).toBe('整理这份报价')
+    expect(onInteract.mock.calls[0][0]).not.toContain('下单')
   })
 })

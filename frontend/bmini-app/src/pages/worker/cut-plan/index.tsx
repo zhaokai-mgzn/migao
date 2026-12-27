@@ -275,7 +275,7 @@ export default function WorkerCutPlanPage() {
             去报工
           </Button>
           <Button
-            className='worker-cut-plan__action'
+            className='worker-cut-plan__action worker-cut-plan__action--ghost'
             data-testid='worker-cut-plan-rescan'
             onClick={() => {
               setState(readFaceInitial(state.worker))

@@ -55,9 +55,28 @@ function statusInfo(order: OrderInfo) {
   return { text, className: 'order-card__status--default' }
 }
 
-function formatAmount(amount: number | undefined | null): string {
-  if (amount === undefined || amount === null || Number.isNaN(Number(amount))) return ''
-  return Number(amount).toFixed(2)
+function finiteNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+function formatAmount(amount: unknown): string {
+  const n = finiteNumber(amount)
+  return n === null ? '' : n.toFixed(2)
+}
+
+/**
+ * 明细金额（issue #10605 M26）：显式 `amount` 优先；否则必须**单价与数量都在场**才相乘。
+ * 两者任一缺失 ⇒ `''`（不渲染），**绝不**按 0 算成 ¥0.00（0 元是真实读数，缺失不是）。
+ */
+function itemAmount(item: OrderItem): string {
+  const amount = finiteNumber(item.amount)
+  if (amount !== null) return amount.toFixed(2)
+  const unitPrice = finiteNumber(item.unit_price ?? item.unitPrice)
+  const quantity = finiteNumber(item.quantity)
+  if (unitPrice === null || quantity === null) return ''
+  return (unitPrice * quantity).toFixed(2)
 }
 
 function formatDate(dateStr: string | undefined): string {
@@ -96,25 +115,28 @@ function OrderRow({ order }: { order: OrderInfo }) {
       {/* 商品明细（有 items 时渲染明细，否则显示件数） */}
       {shownItems.length > 0 ? (
         <View className='order-card__items'>
-          {shownItems.map((item, idx) => (
-            <View key={`item-${idx}`} className='order-card__item-row'>
-              <View className='order-card__item-info'>
-                <Text className='order-card__item-name'>
-                  {item.product_name || item.productName || ''}
-                </Text>
-                <Text className='order-card__item-qty'>
-                  {typeof item.quantity === 'number' && item.quantity > 0
-                    ? `×${item.quantity}`
-                    : ''}
-                </Text>
+          {shownItems.map((item, idx) => {
+            const amount = itemAmount(item)
+            return (
+              <View key={`item-${idx}`} className='order-card__item-row'>
+                <View className='order-card__item-info'>
+                  <Text className='order-card__item-name'>
+                    {item.product_name || item.productName || ''}
+                  </Text>
+                  <Text className='order-card__item-qty'>
+                    {typeof item.quantity === 'number' && item.quantity > 0
+                      ? `×${item.quantity}`
+                      : ''}
+                  </Text>
+                </View>
+                {amount !== '' && (
+                  <Text className='order-card__item-amount' data-testid='order-card-item-amount'>
+                    ¥{amount}
+                  </Text>
+                )}
               </View>
-              {formatAmount(item.amount ?? (item.unit_price ?? 0) * (item.quantity ?? 0)) && (
-                <Text className='order-card__item-amount'>
-                  ¥{formatAmount(item.amount ?? (item.unit_price ?? 0) * (item.quantity ?? 0))}
-                </Text>
-              )}
-            </View>
-          ))}
+            )
+          })}
           {itemCount > shownItems.length && (
             <Text className='order-card__item-more'>等{itemCount}件商品</Text>
           )}

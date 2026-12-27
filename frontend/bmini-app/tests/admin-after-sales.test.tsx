@@ -97,7 +97,11 @@ describe('管理面③售后处理（issue #5654）', () => {
     const row = screen.getByTestId('as-row-t1')
     expect(row.textContent).toContain('AS-20260926-001')
     expect(row.textContent).toContain('李女士')
-    expect(row.textContent).toContain('refund')
+    // issue #10605 M10：类型走中文映射，不把内部枚举 repair/refund 印上屏
+    expect(row.textContent).toContain('退款')
+    expect(row.textContent).not.toContain('refund')
+    expect(screen.getByTestId('as-row-t2').textContent).toContain('换货')
+    expect(screen.getByTestId('as-row-t2').textContent).not.toContain('exchange')
     expect(row.textContent).toContain('¥880.50')
     expect(screen.getByTestId('as-status-t1').textContent).toBe('待处理')
     expect(screen.getByTestId('as-status-t2').textContent).toBe('已解决')
@@ -172,6 +176,37 @@ describe('管理面③售后处理（issue #5654）', () => {
       ),
     )
     expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  it('issue #10605 M14：列表读取失败 ⇒ 错误态有「重试」，点它重发列表请求', async () => {
+    mockList.mockResolvedValueOnce({ status: 'error', message: '读取售后工单失败，请重试' })
+    render(<AdminAfterSalesPage />)
+
+    const error = await screen.findByTestId('admin-surface-error')
+    expect(error.textContent).toContain('读取售后工单失败')
+    const before = mockList.mock.calls.length
+    fireEvent.click(screen.getByTestId('admin-surface-retry'))
+    await waitFor(() => expect(mockList.mock.calls.length).toBeGreaterThan(before))
+    await screen.findByText('AS-20260926-001')
+  })
+
+  it('issue #10605 M14：详情读取失败 ⇒ 明细块有「重试」，点它重拉详情', async () => {
+    mockDetail.mockResolvedValueOnce({ status: 'error', message: '详情读取失败，请重试' })
+    await renderPage()
+    fireEvent.click(screen.getByText('AS-20260926-001'))
+
+    await waitFor(() => expect(mockDetail).toHaveBeenCalledTimes(1))
+    await screen.findByTestId('as-detail-t1')
+    fireEvent.click(screen.getByTestId('admin-surface-retry'))
+    await waitFor(() => expect(mockDetail).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId('as-description-t1')).toBeTruthy()
+  })
+
+  it('issue #10605 M10：类型缺失 / 未知 ⇒ 「未填类型」（不透出内部值）', async () => {
+    const { afterSalesTypeLabel } = jest.requireActual('../src/utils/afterSalesFlow')
+    expect(afterSalesTypeLabel('repair')).toBe('维修')
+    expect(afterSalesTypeLabel('')).toBe('未填类型')
+    expect(afterSalesTypeLabel('some_internal_code')).toBe('未填类型')
   })
 
   it('服务端状态机拒绝 ⇒ 原样透出中文文案（不吞、不泛化）', async () => {

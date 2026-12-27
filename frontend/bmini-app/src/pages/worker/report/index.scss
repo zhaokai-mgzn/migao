@@ -11,7 +11,6 @@
   background: $bg-secondary;
   display: flex;
   flex-direction: column;
-  gap: 20px;
 
   &__header {
     display: flex;
@@ -47,7 +46,6 @@
   &__delivery {
     display: flex;
     flex-direction: column;
-    gap: 6px;
     padding: 18px 20px;
     border-radius: 16px;
     border: 1px solid $border-color;
@@ -93,7 +91,6 @@
   &__login {
     display: flex;
     flex-direction: column;
-    gap: 16px;
     width: 100%;
     max-width: 100%;
     min-width: 0;
@@ -109,7 +106,6 @@
     padding: 24px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
     box-shadow: $shadow-card;
   }
 
@@ -122,7 +118,6 @@
   &__label-rows {
     display: flex;
     flex-direction: column;
-    gap: 8px;
     padding: 12px 16px;
     border-radius: 12px;
     background: $bg-secondary;
@@ -130,7 +125,6 @@
 
   &__label-row {
     display: flex;
-    gap: 16px;
     @include font-size-scaled(26);
     line-height: 1.4;
   }
@@ -192,7 +186,6 @@
   &__order {
     display: flex;
     flex-direction: column;
-    gap: 6px;
     background: $bg-primary;
     border: 1px solid $border-color;
     border-radius: 20px;
@@ -211,7 +204,6 @@
   &__spec {
     display: flex;
     flex-direction: column;
-    gap: 6px;
     margin: 0;
     padding-top: 16px;
     border-top: 1px solid $border-color;
@@ -226,7 +218,6 @@
   &__spec-row {
     display: flex;
     align-items: flex-start;
-    gap: 16px;
   }
 
   &__spec-label {
@@ -318,7 +309,6 @@
   &__success {
     display: flex;
     flex-direction: column;
-    gap: 8px;
     padding: 24px;
     border-radius: 20px;
     background: #ecfdf5;
@@ -339,13 +329,12 @@
 
   &__success-meta {
     @include font-size-scaled(24);
-    color: #059669;
+    color: #047857;
   }
 
   &__failure {
     display: flex;
     flex-direction: column;
-    gap: 8px;
     padding: 24px;
     border-radius: 20px;
     background: #fef2f2;
@@ -370,7 +359,6 @@
   &__overview {
     display: flex;
     flex-direction: column;
-    gap: 16px;
     margin-top: 8px;
     padding-top: 24px;
     border-top: 1px solid $border-color;
@@ -385,7 +373,6 @@
   &__overview-group {
     display: flex;
     flex-direction: column;
-    gap: 0;
     padding: 20px 24px 8px;
     border: 1px solid $border-color;
     border-radius: $radius-lg;
@@ -552,7 +539,6 @@
   &__rework {
     display: flex;
     flex-direction: column;
-    gap: 16px;
     padding: 24px;
     background: $bg-primary;
     border: 1px solid $border-color;
@@ -579,7 +565,7 @@
     padding: 2px 14px;
     border-radius: $radius-full;
     background: #fef3c7;
-    color: $warning-color;
+    color: #b45309;
     @include font-size-scaled(24);
     font-weight: 600;
     line-height: 36px;
@@ -588,7 +574,6 @@
   &__rework-list {
     display: flex;
     flex-direction: column;
-    gap: 12px;
   }
 
   &__rework-record {
@@ -636,7 +621,6 @@
   &__rework-form {
     display: flex;
     flex-direction: column;
-    gap: 12px;
     padding-top: 16px;
     border-top: 1px solid $border-color;
   }
@@ -645,7 +629,6 @@
     display: flex;
     flex-direction: row;
     align-items: stretch;
-    gap: 12px;
 
     /* Taro <Button> 默认是块级 + 左右 margin:auto（会竖排居中）；与手持 H5 `.wh5-q-actions` 同口径：
        主按钮吃剩余宽度、取消按内容宽度，两个按钮同高（issue #10139 截图返工）。 */
@@ -660,9 +643,63 @@
     .worker-report__ghost {
       flex: 0 0 auto;
       width: auto;
-      margin: 0;
+      margin: 0 0 0 12px;
       padding: 0 28px;
       box-sizing: border-box;
     }
   }
 }
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距（等价原 flex gap） */
+.worker-report > .worker-report__delivery,
+.worker-report > .worker-report__delivery-line,
+.worker-report > .worker-report__entries,
+.worker-report > .worker-report__notice,
+.worker-report > .worker-report__login,
+.worker-report > .worker-report__scan,
+.worker-report > .worker-report__order,
+.worker-report > .worker-report__legacy,
+.worker-report > .worker-report__card.worker-report__block,
+.worker-report > .worker-report__rework,
+.worker-report > .worker-report__finished,
+.worker-report > .worker-report__line { margin-top: 20px; }
+.worker-report__delivery > .worker-report__delivery-detail { margin-top: 6px; }
+.worker-report__scan > .worker-report__input,
+.worker-report__scan > .worker-report__ghost,
+.worker-report__card > .worker-report__line,
+.worker-report__card > .worker-report__op,
+.worker-report__card > .worker-report__notice,
+.worker-report__card > .worker-report__batch,
+.worker-report__card > .worker-report__spec,
+.worker-report__card > .worker-report__receipt,
+.worker-report__card > .worker-report__picker,
+.worker-report__card > .worker-report__success,
+.worker-report__card > .worker-report__failure,
+.worker-report__card > .worker-report__error,
+.worker-report__card > .worker-report__primary,
+.worker-report__card > .worker-report__overview,
+.worker-report__legacy > .worker-report__sets,
+.worker-report__legacy > .worker-report__positions,
+.worker-report__finished > .worker-report__line,
+.worker-report__finished > .worker-report__label-rows,
+.worker-report__finished > .worker-report__hint,
+.worker-report__finished > .worker-report__primary,
+.worker-report__finished > .worker-report__notice { margin-top: 16px; }
+.worker-report__label-rows > .worker-report__label-row + .worker-report__label-row { margin-top: 8px; }
+.worker-report__label-row > .worker-report__label-value { margin-left: 16px; }
+.worker-report__order > .worker-report__order-line + .worker-report__order-line { margin-top: 6px; }
+.worker-report__spec > .worker-report__spec-title + .worker-report__spec-row,
+.worker-report__spec > .worker-report__spec-row + .worker-report__spec-row { margin-top: 6px; }
+.worker-report__spec-row > .worker-report__spec-value { margin-left: 16px; }
+.worker-report__success > .worker-report__success-main,
+.worker-report__success > .worker-report__success-meta { margin-top: 8px; }
+.worker-report__failure > .worker-report__error,
+.worker-report__failure > .worker-report__failure-hint { margin-top: 8px; }
+.worker-report__overview > .worker-report__overview-group { margin-top: 16px; }
+.worker-report__rework > .worker-report__rework-list,
+.worker-report__rework > .worker-report__hint,
+.worker-report__rework > .worker-report__rework-form { margin-top: 16px; }
+.worker-report__rework-list > .worker-report__rework-record + .worker-report__rework-record { margin-top: 12px; }
+.worker-report__rework-form > .worker-report__input,
+.worker-report__rework-form > .worker-report__error,
+.worker-report__rework-form > .worker-report__rework-actions { margin-top: 12px; }

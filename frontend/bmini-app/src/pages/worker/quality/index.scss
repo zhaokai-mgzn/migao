@@ -86,13 +86,13 @@
     color: $text-secondary;
 
     &--ok {
-      border-color: $success-color;
-      color: $success-color;
+      border-color: #047857;
+      color: #047857;
     }
 
     &--warn {
-      border-color: $warning-color;
-      color: $warning-color;
+      border-color: #b45309;
+      color: #b45309;
     }
 
     &--danger {
@@ -123,7 +123,7 @@
     background: $bg-secondary;
     @include font-size-scaled(24);
     line-height: 1.5;
-    color: $warning-color;
+    color: #b45309;
   }
 
   &__section {
@@ -149,7 +149,6 @@
   &__records {
     display: flex;
     flex-direction: column;
-    gap: 12px;
     margin: 16px 0 0;
   }
 
@@ -223,3 +222,13 @@
     border-radius: $radius-md;
   }
 }
+
+/* 同屏只留一个主按钮（issue #10605 M19）：去报工 = primary，再扫一个 = 次级描边 */
+.worker-quality__action--ghost {
+  color: $primary-color;
+  background: $bg-primary;
+  border: 1px solid $primary-color;
+}
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.worker-quality__records > .worker-quality__record + .worker-quality__record { margin-top: 12px; }

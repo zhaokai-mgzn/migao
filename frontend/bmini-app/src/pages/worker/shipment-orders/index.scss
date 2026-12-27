@@ -145,7 +145,7 @@
     display: block;
     margin: 0 24px 20px;
     @include font-size-scaled(24);
-    color: $warning-color;
+    color: #b45309;
   }
 
   // ── 未登录引导（与工作台的 `__gate` 同一形态：白卡 + 可见边界） ──
@@ -311,8 +311,9 @@
     line-height: 88px;
     @include font-size-scaled(26);
     color: $primary-color;
-    background: $bg-secondary;
-    border: 1px solid $border-color;
+    background: $bg-primary;
+    /* issue #10605 M19：收起提高可发现性（不再是三者里最弱的一档） */
+    border: 2px solid $primary-color;
     border-radius: $radius-full;
   }
 
@@ -323,8 +324,10 @@
     height: 88px;
     line-height: 88px;
     @include font-size-scaled(26);
-    color: $bg-primary;
-    background: $success-color;
+    /* issue #10605 M19：不可逆动作不再是绿色实心主按钮 —— 警示描边（已有二次确认） */
+    color: #b45309;
+    background: $bg-primary;
+    border: 2px solid #b45309;
     border-radius: $radius-full;
   }
 

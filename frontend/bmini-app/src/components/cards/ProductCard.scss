@@ -10,7 +10,6 @@
 
   &__main {
     display: flex;
-    gap: 14px;
     padding: 14px;
   }
 
@@ -45,7 +44,7 @@
   &__spec {
     margin-top: 4px;
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
     line-height: 1.4;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -56,7 +55,6 @@
   &__price-row {
     display: flex;
     align-items: baseline;
-    gap: 8px;
     margin-top: 6px;
   }
 
@@ -75,19 +73,19 @@
   // 划线原价（「预计到手」时展示）
   &__price-original {
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
     text-decoration: line-through;
   }
 
   // 「预计到手」提示（划线原价下方）
   &__price-hint {
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
   }
 
   &__sales {
     font-size: 24px;
-    color: $text-tertiary;
+    color: $text-secondary;
   }
 
   &__desc {
@@ -106,13 +104,14 @@
 
   &__actions {
     display: flex;
-    gap: 10px;
     padding: 0 14px 14px;
   }
 
   &__btn {
     flex: 1;
-    padding: 10px 0;
+    /* issue #10605 M7：按钮可点区 ≥ 88 设计 px（原约 29 CSS px 高） */
+    min-height: 88px;
+    padding: 0 12px;
     border-radius: $radius-full;
     display: flex;
     align-items: center;
@@ -148,3 +147,16 @@
   opacity: 0.5;
   pointer-events: none;
 }
+
+/* 缺失价格：显示「未定价」，不印 ¥0.00（issue #10605 M26） */
+.product-card__price-missing {
+  font-size: 28px;
+  font-weight: 600;
+  color: $text-secondary;
+}
+
+/* issue #10605 M1（WXSS 无通配符 *）：显式子类间距 */
+.product-card__main > .product-card__info { margin-left: 14px; }
+.product-card__price-row > .product-card__price-unit + .product-card__price { margin-left: 8px; }
+.product-card__price-row > .product-card__price + .product-card__price-original { margin-left: 8px; }
+.product-card__actions > .product-card__btn + .product-card__btn { margin-left: 10px; }

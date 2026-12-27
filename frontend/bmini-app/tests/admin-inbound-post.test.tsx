@@ -207,4 +207,16 @@ describe('管理面②入库过账（issue #5654）', () => {
     fireEvent.click(screen.getByTestId('inbound-filter-draft'))
     await waitFor(() => expect(mockList).toHaveBeenCalledWith({ status: 'draft' }))
   })
+
+  it('issue #10605 M14：列表读取失败 ⇒ 错误态有「重试」，点它重发列表请求', async () => {
+    mockList.mockResolvedValueOnce({ status: 'error', message: '读取入库单失败，请重试' })
+    render(<AdminInboundPage />)
+
+    const error = await screen.findByTestId('admin-surface-error')
+    expect(error.textContent).toContain('读取入库单失败')
+    const before = mockList.mock.calls.length
+    fireEvent.click(screen.getByTestId('admin-surface-retry'))
+    await waitFor(() => expect(mockList.mock.calls.length).toBeGreaterThan(before))
+    await screen.findByText('RK-20260926-0001')
+  })
 })

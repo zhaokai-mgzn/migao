@@ -79,9 +79,9 @@ export type StuckPointsResult =
   | { status: 'forbidden' }
   | { status: 'error' }
 
-/** 阈值来源展示（与「数据」页 `thresholdSourceLabel` 同口径：history = 历史中位数，否则系统兜底默认值） */
+/** 阈值来源展示（与「数据」页 `thresholdSourceLabel` 同口径，issue #10605 M6：不出现「兜底」） */
 export function stuckThresholdSourceLabel(source?: string | null): string {
-  return source === 'history' ? '历史中位数' : '系统兜底默认值'
+  return source === 'history' ? '按历史用时判断' : '按系统默认 4 小时判断'
 }
 
 /** 本单的卡点报表（只读；`processing_order_id` 由调用方给，本模块不猜对象） */

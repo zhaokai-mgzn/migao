@@ -88,7 +88,9 @@ function renderCard(card: CardData, idx: number, onInteract?: (value: string) =>
         <QuotationCard
           key={`card-${idx}`}
           data={data}
-          onConfirm={onInteract ? () => onInteract('我要下单') : undefined}
+          // issue #10605 M27：商家视角（商家不是下单方，与商品卡「查看」同一口径）；
+          // 保留「点击把一句话发给黄金策」的交互意图
+          onConfirm={onInteract ? () => onInteract('整理这份报价') : undefined}
         />
       )
     }
@@ -132,7 +134,13 @@ function renderCard(card: CardData, idx: number, onInteract?: (value: string) =>
 function renderCards(cards: CardData[], onInteract?: (value: string) => void) {
   return (
     <View className='message-bubble__cards'>
-      {cards.map((card, idx) => renderCard(card, idx, onInteract))}
+      {cards.map((card, idx) => (
+        // 外层包一件显式类：WXSS 不支持 `> * + *`（issue #10605 M1），
+        // 卡片间距由 `.message-bubble__card-item + .message-bubble__card-item` 给。
+        <View key={`card-item-${idx}`} className='message-bubble__card-item'>
+          {renderCard(card, idx, onInteract)}
+        </View>
+      ))}
     </View>
   )
 }
