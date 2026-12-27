@@ -38,9 +38,10 @@ describe('Windows 终端企业员工免登录跳转（issue #10663，复用一�
 
     const store = src('store/auth.ts')
     expect(store).toContain('loginByHandoffTicket')
-    expect(store).toContain('authApi.qrExchange(ticket)')
+    expect(store).toContain('desktopHandoffApi.qrExchange(ticket)')
 
-    const api = src('lib/api.ts')
+    // api.ts 在 loc 冻结面里；兑换调用单独下沉到 api-desktop-handoff.ts，保持原冻结文件不增长。
+    const api = src('lib/api-desktop-handoff.ts')
     expect(api).toContain("'/api/auth/qr/exchange'")
 
     // 票据过期/已用不能被 401 拦截器吞成「登录已过期」再刷新/跳登录。

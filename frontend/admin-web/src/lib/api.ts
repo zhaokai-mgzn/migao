@@ -224,10 +224,6 @@ export const authApi = {
   employeeLogin: (identifier: string, password: string) =>
     request.post<ApiResponse<LoginResponse>>('/api/auth/employee/login', { identifier, password }),
 
-  /** 一次性登录票据换会话：扫码手机端与 Windows 终端免登录跳转共用（issue #7825 / #10663）。 */
-  qrExchange: (ticket: string) =>
-    request.post<ApiResponse<LoginResponse>>('/api/auth/qr/exchange', { ticket }),
-
   /**
    * 自助改密（issue #5485）：首登强制改密的**唯一出口**。
    *

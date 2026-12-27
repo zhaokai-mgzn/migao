@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { authApi } from '@/lib/api'
+import { desktopHandoffApi } from '@/lib/api-desktop-handoff'
 import type { LoginResponse, User } from '@/types'
 import { toast } from 'sonner'
 import { markFeatureGuidePending, resetFeatureGuideSession } from '@/lib/feature-guide'
@@ -112,7 +113,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     loginByHandoffTicket: async (ticket: string) => {
       set({ isLoading: true })
       try {
-        const response = await authApi.qrExchange(ticket)
+        const response = await desktopHandoffApi.qrExchange(ticket)
         const outcome = await applySession(response.data?.data)
         markFeatureGuidePending()
         return outcome
