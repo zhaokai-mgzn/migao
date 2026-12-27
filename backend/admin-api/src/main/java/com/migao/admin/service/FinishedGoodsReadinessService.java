@@ -52,7 +52,9 @@ public class FinishedGoodsReadinessService {
             return null;
         }
         List<FinishedGoodsStock> rows = stockMapper.selectInStockByOrder(tenantId, order.getId());
-        return allItemsInStock(items, rows) && allOptionPiecesInStock(order, tenantId, rows);
+        List<ProcessingSetPartToken> optionTokens = tokenMapper == null
+                ? List.of() : tokenMapper.selectByOrderId(tenantId, order.getId());
+        return allItemsInStock(items, rows) && allOptionPiecesInStock(optionTokens, rows);
     }
 
     /** 查本单在库行后判断是否全部成品已在库。 */
@@ -68,8 +70,23 @@ public class FinishedGoodsReadinessService {
         if (order == null || tenantId == null || !Objects.equals(order.getTenantId(), tenantId)) {
             return false;
         }
-        return allItemsInStock(itemsOf(order, tenantId), inStockRows)
-                && allOptionPiecesInStock(order, tenantId, inStockRows);
+        List<ProcessingSetPartToken> optionTokens = tokenMapper == null
+                ? List.of() : tokenMapper.selectByOrderId(tenantId, order.getId());
+        return allPiecesInStock(order, tenantId, inStockRows, itemsOf(order, tenantId), optionTokens);
+    }
+
+    /**
+     * 调用方已**批量**取到本单订单行与专属件码时复用（issue #10639 待出库列表）：零额外查询。
+     *
+     * <p>判据与 {@link #allPiecesInStock(Order, Long, List)} 逐字同一份 —— 只换取数方式，不换口径。</p>
+     */
+    public boolean allPiecesInStock(Order order, Long tenantId, List<FinishedGoodsStock> inStockRows,
+                                    List<OrderItem> orderItems, List<ProcessingSetPartToken> optionTokens) {
+        if (order == null || tenantId == null || !Objects.equals(order.getTenantId(), tenantId)) {
+            return false;
+        }
+        return allItemsInStock(orderItems == null ? List.of() : orderItems, inStockRows)
+                && allOptionPiecesInStock(optionTokens, inStockRows);
     }
 
     /**
@@ -79,12 +96,8 @@ public class FinishedGoodsReadinessService {
      * 故不能只看订单商品行，必须按件码逐件核对在库行（{@code part_token_id}）。
      * 老订单没有专属件码 / 未装配映射器 ⇒ 不新增要求（保持原行为）。</p>
      */
-    private boolean allOptionPiecesInStock(Order order, Long tenantId,
+    private boolean allOptionPiecesInStock(List<ProcessingSetPartToken> tokens,
                                            List<FinishedGoodsStock> rows) {
-        if (tokenMapper == null) {
-            return true;
-        }
-        List<ProcessingSetPartToken> tokens = tokenMapper.selectByOrderId(tenantId, order.getId());
         if (tokens == null || tokens.isEmpty()) {
             return true;
         }
