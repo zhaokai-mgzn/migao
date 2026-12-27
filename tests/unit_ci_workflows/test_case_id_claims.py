@@ -59,6 +59,10 @@ MC-067 已进用例库）落 main 之后，**下一个 PR 一律被判红** ⇒ 
   显形条件 = 早占号 + 对方已合并 + 本 PR 还没写用例。
 - ❌ **变更集不可得**（不读 git / 不联网）⇒ 判据 5 一律用现取上限兜底；「占一堆号」的主要防线是
   「每条 claim 必须对应一条真用例」这一条，不是那个上限。
+- ✅ **PR 改动面短路（issue #10670）**：判据 7 只在**本 PR 改了 `.github/cases/**`** 时发起跨在飞取数
+  —— 没改 cases 的 PR 没有可撞的新号。判定 = PR 事件载荷的 base/head + 本地 `git diff`（`ci-workflow-tests`
+  为 `fetch-depth: 0`，tree 级差异不取 blob）；**任何不确定（无事件、缺 sha、git 失败）⇒ 不短路、照旧全查**
+  （fail-closed）。判据 = `pr_touches_case_surface` 及文末 `test_*case_surface*`。
 - ❌ **没有常驻守护跑在 main 上**（`pr-check` 只在 `pull_request` 触发）：**本 PR 自己**的 claim 与 main 侧
   相撞（判据 3）只能在**它自己那个 PR** 的 CI 上现形；⚠️ **别人的** claim **不是**判红对象（见上面「作用域」一节），
   落地 claim 留在 main 上**不再**有任何后续 PR 会因此变红。
@@ -99,6 +103,7 @@ import http.server
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -333,6 +338,49 @@ def current_pr(claims: list[Claim], env: dict[str, str] | None = None) -> int | 
     if (env.get("GITHUB_EVENT_NAME") or "").strip() in NON_PR_EVENTS:
         return None
     return max((c.pr for c in claims), default=None)
+
+
+def pr_touches_case_surface(env: dict[str, str] | None = None,
+                            repo_root: Path = REPO_ROOT) -> bool | None:
+    """本 PR 是否改了 `.github/cases/**`：True / False / None（无法判定）。
+
+    只有 False 可短路判据 7（跨在飞 PR 重号）：本 PR 没有新增号 ⇒ 没有可撞的对象。
+    判定只读 PR 事件载荷的 `base.sha` / `head.sha` + 本地 `git diff --name-only base...head`
+    （`ci-workflow-tests` 的 checkout 是 `fetch-depth: 0`；`filter: blob:none` 只取 tree，够用）。
+    **fail-closed**：非 PR 事件、载荷缺失、git 不可用 / 失败 / 超时 ⇒ None（调用方照旧全查）。
+    """
+    env = os.environ if env is None else env
+    if (env.get("GITHUB_EVENT_NAME") or "").strip() not in ("pull_request", "pull_request_target"):
+        return None
+    path = env.get("GITHUB_EVENT_PATH")
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    pr = payload.get("pull_request") if isinstance(payload, dict) else None
+    if not isinstance(pr, dict):
+        return None
+    base = pr.get("base")
+    head = pr.get("head")
+    base_sha = base.get("sha") if isinstance(base, dict) else None
+    head_sha = head.get("sha") if isinstance(head, dict) else None
+    if not (isinstance(base_sha, str) and base_sha and isinstance(head_sha, str) and head_sha):
+        return None
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_root), "diff", "--no-color", "--name-only",
+             f"{base_sha}...{head_sha}", "--", CASES_REL],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return bool(proc.stdout.strip())
 
 
 def pr_context_note(claims: list[Claim] | None = None,
@@ -1044,15 +1092,20 @@ def repo_problems(cross_fetch: object | None = None) -> list[str]:
 
     `cross_fetch` 默认 = `fetch_open_pr_claims`（**唯一联网入口**，判据 7）；
     判据 7 内部再按「当前 PR 号可判定」收口 ⇒ 本机 / 非 PR 上下文**不发起**联网。
+    `pr_touches_case_surface() is False`（可判定本 PR 未改 `.github/cases/**`）⇒ 判据 7 不适用、不联网；
+    `cross_fetch` 显式注入时**永不短路**（红证 / 接线判据照旧）。
     """
     entries, _ = repo_claims()
     claims = parse_claims(entries)
+    fetch = fetch_open_pr_claims if cross_fetch is None else cross_fetch
+    if cross_fetch is None and pr_touches_case_surface() is False:
+        fetch = None
     return all_problems(
         REPO_ROOT / CLAIMS_REL,
         repo_used_ids(),
         current_pr(claims),
         base_used_ids(),
-        fetch_open_pr_claims if cross_fetch is None else cross_fetch,
+        fetch,
     )
 
 
@@ -1081,9 +1134,11 @@ def corpus_face_problems(claims: list[Claim], current: int | None, fetch: object
     ⛔ **不放宽任何真撞号面**：「本 PR 新增号却没写 claim」照旧红（真撞号仍由
     `cross_pr_claims_problems` 用 `added_ids - main_ids` 判），去掉的只是**与语料无关的前置**。
     """
-    fetch = fetch_open_pr_claims if fetch is None else fetch
     if current is None:
         return []
+    if fetch is None and pr_touches_case_surface() is False:
+        return []
+    fetch = fetch_open_pr_claims if fetch is None else fetch
     used = repo_used_ids()
     return cross_pr_claims_problems(claims, current, fetch, set(used))
 
@@ -1141,11 +1196,15 @@ def test_live_probe_open_pr_claims_endpoint_is_readable(monkeypatch) -> None:
     1. **Actions 环境 + 凭据**（= CI 口径）⇒ 必须读出一张 open PR 列表 + 逐 PR 的 claim 数（打进输出，
        这就是「这一轮真的读在飞面」的证据）；
     2. **Actions 环境、无凭据** ⇒ 恰好一条「**判定不了**」（fail-closed 的**可读**行为）；
-    3. **非 Actions 环境**（本机没注入）⇒ `None` = **不发起判定**（判据 7 不适用），**零外呼**。
+    3. **非 Actions 环境**（本机没注入）⇒ `None` = **不发起判定**（判据 7 不适用），**零外呼**；
+    4. **PR 可判定未改 `.github/cases/**`** ⇒ 判据 7 不适用，**零外呼**（`pr_touches_case_surface() is False`）。
     """
     if not (os.environ.get(REPO_ENV) or "").strip():
         assert fetch_open_pr_claims() is None, "非 Actions 环境（无仓库名）⇒ 必须**不发起**判定"
         print("[cross-pr-claims-live-probe] 非 Actions 环境 ⇒ 判据 7 不发起（本机口径）")
+        return
+    if pr_touches_case_surface() is False:
+        print("[cross-pr-claims-live-probe] 本 PR 未改 .github/cases/** ⇒ 判据 7 不适用（不发起外呼）")
         return
     monkeypatch.setenv(REPO_ENV, os.environ[REPO_ENV])
     result = fetch_open_pr_claims()
@@ -2205,3 +2264,127 @@ def test_http_changed_file_list_stays_fail_closed_past_the_platform_cap(monkeypa
         assert "截断" in joined and "3000" in joined, joined
     finally:
         _release(stub)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 判据 7 的 PR 改动面短路（issue #10670）：只有改了 `.github/cases/**` 的 PR 才需要跨在飞取数
+# ─────────────────────────────────────────────────────────────────────────────
+def _git_case(repo: Path, *args: str) -> str:
+    proc = subprocess.run(
+        ["git", "-C", str(repo),
+         "-c", "user.name=case-claims-test", "-c", "user.email=case-claims-test@example.com",
+         "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main",
+         *args],
+        check=True, capture_output=True, text=True,
+    )
+    return proc.stdout.strip()
+
+
+def _commit_case_repo(repo: Path, message: str) -> str:
+    _git_case(repo, "add", "-A")
+    _git_case(repo, "commit", "-q", "-m", message)
+    return _git_case(repo, "rev-parse", "HEAD")
+
+
+def test_pr_touches_case_surface_comes_from_the_pr_event_and_git_diff(tmp_path: Path) -> None:
+    """判据 7 短路的**输入面**：只有可判定「没改 `.github/cases/**`」才返回 False（可短路）。
+
+    `ci-workflow-tests` 的 checkout 有完整历史（`fetch-depth: 0`）⇒ 事件载荷的 base/head 能在本地 diff；
+    载荷缺 sha / git 取不到对象 ⇒ `None`（调用方照旧全查，**不得**把「判不了」读成「没改」）。
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git_case(repo, "init", "-q")
+    (repo / "README.md").write_text("base\n", encoding="utf-8")
+    (repo / ".github" / "cases").mkdir(parents=True)
+    (repo / ".github" / "cases" / "order.yml").write_text(
+        "cases:\n  - id: OR-001\n", encoding="utf-8")
+    base = _commit_case_repo(repo, "base")
+    (repo / "README.md").write_text("only docs\n", encoding="utf-8")
+    head_no_cases = _commit_case_repo(repo, "no cases")
+    (repo / ".github" / "cases" / "order.yml").write_text(
+        "cases:\n  - id: OR-001\n  - id: OR-002\n", encoding="utf-8")
+    head_cases = _commit_case_repo(repo, "cases")
+
+    event = tmp_path / "event.json"
+
+    def surface(head_sha: str) -> bool | None:
+        event.write_text(json.dumps({"pull_request": {
+            "base": {"sha": base}, "head": {"sha": head_sha}}}), encoding="utf-8")
+        return pr_touches_case_surface(
+            {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(event)}, repo)
+
+    assert surface(head_no_cases) is False, "只改 cases 之外的 PR ⇒ 判据 7 没有可撞的号（False）"
+    assert surface(head_cases) is True, "改了 `.github/cases/**` 的 PR ⇒ 必须照旧全查（True）"
+
+    assert pr_touches_case_surface({"GITHUB_EVENT_NAME": "push"}, repo) is None
+    assert pr_touches_case_surface(
+        {"GITHUB_EVENT_NAME": "pull_request",
+         "GITHUB_EVENT_PATH": str(tmp_path / "missing.json")}, repo) is None
+
+    event.write_text(json.dumps({"pull_request": {"base": {}, "head": {}}}), encoding="utf-8")
+    assert pr_touches_case_surface(
+        {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(event)}, repo) is None, (
+        "事件载荷缺 base/head sha ⇒ 不可判定 ⇒ 必须返回 None（调用方不得短路）")
+
+    event.write_text(json.dumps({"pull_request": {
+        "base": {"sha": "0" * 40}, "head": {"sha": "1" * 40}}}), encoding="utf-8")
+    assert pr_touches_case_surface(
+        {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(event)}, repo) is None, (
+        "git 取不到 base/head ⇒ 不可判定 ⇒ 必须返回 None（fail-closed，不得谎报 False）")
+
+
+def test_pr_case_surface_is_determinable_in_pr_ci() -> None:
+    """**接线判据（CI 面）**：在真实 PR CI 里 `pr_touches_case_surface()` 必须能判出 True/False。
+
+    若 checkout 拿不到事件里的 base/head（例如将来改成浅克隆 / 窄 fetch），短路会**静默退回全查**
+    —— 这条在本机直接 return，在 PR CI 里则**响亮失败**（不是 pass）⇒ 优化失效会被看见。
+    """
+    if (os.environ.get("GITHUB_EVENT_NAME") or "").strip() != "pull_request":
+        return
+    surface = pr_touches_case_surface()
+    assert surface is True or surface is False, (
+        "PR CI 里判不出改动面（事件载荷缺 base/head 或本地 git diff 失败）⇒ "
+        "判据 7 的短路从未生效，跨在飞取数仍会全量外呼（issue #10670）")
+
+
+def test_repo_exit_short_circuits_only_when_case_surface_is_provably_unchanged(monkeypatch) -> None:
+    """**接线 + 未放宽**：常驻出口只在 `pr_touches_case_surface() is False` 时不联网；
+    不可判定（None）与改了 cases（True）都**照旧全查**。"""
+    mod = sys.modules[__name__]
+    called: list[int] = []
+    monkeypatch.setattr(mod, "current_pr", lambda claims, env=None: 7123)
+    monkeypatch.setattr(mod, "fetch_open_pr_claims", lambda: called.append(1) or ([], []))
+    monkeypatch.setattr(mod, "pr_touches_case_surface", lambda *a, **k: False)
+    assert repo_problems() == []
+    assert called == [], "可判定未改 cases ⇒ 常驻出口不得发起跨在飞取数"
+
+    monkeypatch.setattr(mod, "pr_touches_case_surface", lambda *a, **k: None)
+    assert repo_problems() == []
+    assert called == [1], "不可判定 ⇒ 必须退回照旧全查（fail-closed）"
+
+    monkeypatch.setattr(mod, "pr_touches_case_surface", lambda *a, **k: True)
+    assert repo_problems() == []
+    assert called == [1, 1], "改了 cases ⇒ 必须照旧全查"
+
+
+def test_corpus_face_short_circuits_only_when_case_surface_is_provably_unchanged(monkeypatch) -> None:
+    """语料面同理；且**显式注入的取数面**（红证 / 判别力自证）永不被短路。"""
+    mod = sys.modules[__name__]
+    called: list[int] = []
+    monkeypatch.setattr(mod, "fetch_open_pr_claims", lambda: called.append(1) or ([], []))
+    monkeypatch.setattr(mod, "pr_touches_case_surface", lambda *a, **k: False)
+    assert corpus_face_problems([], 7123) == []
+    assert called == [], "可判定未改 cases ⇒ 语料面不得发起跨在飞取数"
+
+    monkeypatch.setattr(mod, "pr_touches_case_surface", lambda *a, **k: None)
+    assert corpus_face_problems([], 7123) == []
+    assert called == [1], "不可判定 ⇒ 必须退回照旧全查（fail-closed）"
+
+    probe: list[int] = []
+    def injected() -> tuple[list[OpenPrClaims], list[str]]:
+        probe.append(1)
+        return [], []
+    monkeypatch.setattr(mod, "pr_touches_case_surface", lambda *a, **k: False)
+    assert corpus_face_problems([], 7123, injected) == []
+    assert probe == [1], "显式注入的取数面（红证 / 判别力自证）不得被短路"
