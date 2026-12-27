@@ -4978,13 +4978,13 @@ cases:
       - "**判据 1（水位优先）**：水位 = 在库件数 / 区域容量；分配时选**水位最低且未满**的 active 仓位，同水位按仓位号（A-01 优先）。判据 = `WarehouseLocationMapper#selectBestBinForAllocation`（count / capacity + ORDER BY）+ `WarehouseLocationServiceTest#reusesLowestWaterBin`。"
       - "**判据 2（全满才顺延）**：本区所有 active 仓位都满 ⇒ 新号 = 本区域现有行数 + 1（如 A-02），容量沿用本区容量；判据 = `#createsNextBinWhenAllCapacityFull` / `#newBinUsesZoneCapacity`。"
       - "**判据 3（🔴 占号原子、冲突不抛异常）**：新增走 `INSERT … ON CONFLICT DO NOTHING`（唯一冲突不会把 PG 事务打成 aborted），抢不到就重算下一轮；连续 8 次抢不到 ⇒ 显式冲突（可重试），**不**静默返回一个可能被占的号。新建的号不直接返回，下一轮带行锁与容量复核。判据 = `#claimConflictRetriesThenSucceeds` + `#exhaustedAttemptsThrows`。"
-      - "**判据 4（水位没有第二份真相）**：在库件数只从 `finished_goods_stock` 的 `in_stock` 行按 bin_code 派生（GROUP BY，不按 500 行截断）；仓位表**没有** occupied / in_stock_count 之类字段。V198 去掉 `uk_finished_goods_bin_in_stock`（允许一仓多件），同套装/部位仍由 `uk_finished_goods_set_part_in_stock` 唯一。判据 = `WarehouseLocationMapperTest#allocationUsesWaterLevelCapacityAndNoOccupancyColumn` + `FinishedGoodsStockMapperTest#oneBinHoldsMultiplePackagesUpToCapacity`。"
+      - "**判据 4（水位没有第二份真相）**：在库件数只从 `finished_goods_stock` 的 `in_stock` 行按 bin_code 派生（GROUP BY，不按 500 行截断）；仓位表**没有** occupied / in_stock_count 之类字段。V198 去掉 `uk_finished_goods_bin_in_stock`（允许一仓多件）；V273 / #10643 起同商品行成品帘（`uk_finished_goods_part_in_stock`）与同商品行+选项专属件（`uk_finished_goods_option_in_stock`）各自唯一（legacy `set_id IS NULL` 仍由旧索引兜底）。判据 = `WarehouseLocationMapperTest#allocationUsesWaterLevelCapacityAndNoOccupancyColumn` + `FinishedGoodsStockMapperTest#oneBinHoldsMultiplePackagesUpToCapacity`。"
       - "**判据 5（并发容量闸门）**：候选仓位行 `SELECT … FOR UPDATE OF l`；调用方 `InboundOrderService.post` 是 `@Transactional`，同一事务内锁住候选行、复核在库件数再 insert，并发过账不会把同一仓塞过容量。判据 = `WarehouseLocationAllocationRealDbTest`（真库两事务：第二事务在行锁上等待；第一事务填满后第二事务复核并顺延新建）+ Mapper SQL 的 `FOR UPDATE` 断言。"
       - "**判据 6（同单同仓改判，issue #8103）**：同一订单的成品固定入同一仓位（该仓满了也不换仓），水位只在「新订单首件选仓」时生效 —— 判据与真库并发见 WH-011；本条其余口径不变。"
       - "**边界（照实登记）**：容量按区域统一（1~999 件，默认 10）；一仓可放多件到容量；不做货架层级 / 体积 / 重量维度；容量下调到低于当前在库件数时不驱逐已有件，只停止继续分配。"
     precondition: "本用例是 [backend-contract]：前置 = `warehouse_locations` / `finished_goods_stock`（V196）+ `warehouses.warehouse_type` 含 `finished`。零网络、零 LLM。"
     skip_reason: "[backend-contract] 仓位分配口径由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
-    merge_log: "2026-10-25 新增（issue #7750）。2026-10-26 改判（issue #7791，用户「根据仓位水位智能分配」）：V198 增 capacity（区域统一，默认 10）、去掉 `uk_finished_goods_bin_in_stock`（一仓多件）、分配从 `selectFirstFreeBin` 改为 `selectBestBinForAllocation`（count/capacity + `FOR UPDATE`）；`claimBin` 带容量。2026-10-29 改判（issue #8103）：同单固定同一仓位、容量只约束新订单首件选仓（细节见 WH-011）。"
+    merge_log: "2026-10-25 新增（issue #7750）。2026-10-26 改判（issue #7791，用户「根据仓位水位智能分配」）：V198 增 capacity（区域统一，默认 10）、去掉 `uk_finished_goods_bin_in_stock`（一仓多件）、分配从 `selectFirstFreeBin` 改为 `selectBestBinForAllocation`（count/capacity + `FOR UPDATE`）；`claimBin` 带容量。2026-10-29 改判（issue #8103）：同单固定同一仓位、容量只约束新订单首件选仓（细节见 WH-011）。2026-12-27（#10643 / V273）：件键改为商品行 + 件类型，在库唯一索引改为 uk_finished_goods_part_in_stock / uk_finished_goods_option_in_stock，判据 4 文案同步（水位口径不变）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/WarehouseLocationServiceTest.java"

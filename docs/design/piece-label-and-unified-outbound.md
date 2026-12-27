@@ -18,15 +18,16 @@
 |---|---|---|
 | `piece_kind` | `part` | `option` |
 | `option_name` | 空串 | `余料带回` / `绑带` 等语义名 |
-| 码 | 一部位一码 | 一套 × 一个选项一码 |
+| 码 | 一件一码（商品行） | 同一商品行 × 一个选项一码 |
 | 入库行 | 一份 | 一份（同成品仓，独立仓位行） |
 
 ## 2. 专属码（`processing_set_part_tokens`）
 
 - 实例化时（含对存量单重新实例化）按租户 `production_special_options.wash_label_print` 与加工单快照 `specialOptions[]` 生成：
-  一个 `(set_id, order_item_id, option_name)` 一行，独立 32 位 token + 8 位短码。
-- 唯一性：旧 `uk_set_part_tokens_part` 收窄到 `piece_kind='part'`；新增
-  `uk_set_part_tokens_option (tenant_id, set_id, order_item_id, option_name) WHERE deleted=0 AND piece_kind='option'`。
+  一个 `(order_item_id, option_name)` 一行（`set_id` 只作展示快照），独立 32 位 token + 8 位短码。
+- 唯一性（V273 / #10643）：`uk_set_part_tokens_part (tenant_id, order_item_id) WHERE deleted=0 AND piece_kind='part'`；
+  `uk_set_part_tokens_option (tenant_id, order_item_id, option_name) WHERE deleted=0 AND piece_kind='option'`
+  （旧 `(tenant_id, set_id, order_item_id[, option_name])` 索引已由 V273 替换）。
 - 已存在行不换码（`ON CONFLICT DO NOTHING`）；撤销 / 重新发码沿用既有语义，覆盖专属行；
   现有已打印的旧纸不失效。
 - 读面 `positions[].option_codes[] = [{label, part_token, part_short_code, scan_url}]`。
@@ -51,9 +52,9 @@
 ## 4. 成品仓按件在库（`finished_goods_stock`）
 
 - 新增 `piece_kind / option_name`。
-- 在库唯一索引拆成两条：
-  - `uk_finished_goods_set_part_in_stock (tenant_id, set_id, order_item_id) WHERE status='in_stock' AND deleted=0 AND set_id IS NOT NULL AND piece_kind='part'`；
-  - `uk_finished_goods_option_in_stock (tenant_id, set_id, order_item_id, option_name) WHERE ... AND piece_kind='option'`。
+- 在库唯一索引拆成两条（V273 / #10643；`set_id` 只作展示，legacy `set_id IS NULL` 行仍由旧索引兜底）：
+  - `uk_finished_goods_part_in_stock (tenant_id, order_item_id) WHERE status='in_stock' AND deleted=0 AND set_id IS NOT NULL AND piece_kind='part'`；
+  - `uk_finished_goods_option_in_stock (tenant_id, order_item_id, option_name) WHERE status='in_stock' AND deleted=0 AND piece_kind='option'`。
 - 入库占位走 `claimPieceInStock`，按 token 的行 id 定位；同套同部位成品帘与专属件互不冲突。
 - 出库就绪 = 原有订单商品行（套）全部在库 **且** 本单所有专属件码都有匹配 `part_token_id` 的在库行。
   成品帘只能由 `piece_kind=part` 的在库行满足（专属件与成品帘共用 `order_item_id`，不能顶替成品帘）；出库详情的套数摘要同样按本套应有专属件逐件核对，缺件时该套显示未完成并列出缺失件（issue #10480）。
