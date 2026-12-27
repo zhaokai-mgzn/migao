@@ -693,7 +693,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
       width: '200px',
       render: (record) => (
         <div
-          className="flex items-center gap-2 whitespace-nowrap"
+          className="flex flex-col items-start gap-1 whitespace-nowrap"
           data-testid={`worker-actions-${record.id}`}
         >
           <Button

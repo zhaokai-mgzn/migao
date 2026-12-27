@@ -355,7 +355,7 @@ export default function WarehouseLocationPanel({
       render: (row) =>
         canWrite ? (
           <div
-            className="flex items-center gap-1 whitespace-nowrap"
+            className="flex flex-col items-start gap-1 whitespace-nowrap"
             data-testid={`warehouse-location-actions-${row.id}`}
           >
             <Button

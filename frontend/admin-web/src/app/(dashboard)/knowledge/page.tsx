@@ -463,7 +463,7 @@ export default function KnowledgePage() {
       title: '操作',
       render: (entry) => (
         <div
-          className="flex items-center gap-1 whitespace-nowrap"
+          className="flex flex-col items-start gap-1 whitespace-nowrap"
           data-testid={`knowledge-actions-${entry.id}`}
         >
           {/* issue #6392：行内写操作同码（`knowledge:manage`）—— 无码岗位只剩「查看」 */}

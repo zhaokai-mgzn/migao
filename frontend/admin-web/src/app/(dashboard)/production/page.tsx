@@ -471,15 +471,15 @@ export default function ProductionBoardPage() {
                     {/* 操作（issue #6717）：右缘冻结。issue #6729（回归修复）：`bg-inherit` 继承行底色，
                         而本表行底色含**半透明** hover（`hover:bg-neutral-50/60`）⇒ 横滚时穿透；
                         修法 = 用「行底色叠在卡片白底上」的等效不透明色 `bg-white`（alpha=1，观感不变）。
-                        ⚠️ 本单元格内容是 `flex-wrap`（窄列宽时按钮会换到第二行）⇒ 冻结后**列宽会收窄到
-                        按钮的 max-content**，不再把整表撑出容器；这正是「操作列不再需要横向滚动」的形态。 */}
+                        ⚠️ 本单元格动作自 issue #10612 起对齐订单列表、竖排（`flex-col`）⇒ 冻结后**列宽会收窄到
+                        动作正文的 max-content**，不再把整表撑出容器；这正是「操作列不再需要横向滚动」的形态。 */}
                     <td className="sticky right-0 z-10 border-l border-neutral-100 bg-white px-4 py-4 whitespace-nowrap">
                       {/* 行内动作（2026-10-17 用户裁定「不要有多种风格设计」）：与销售订单
                           （`frontend/admin-web/src/components/orders/OrderTable.tsx`）**同一个**
                           共享原语 `RowActionLink`（链接式），不再是两个描边按钮。
                           角色仍是 `button`（既有判据按 `getByRole('button', { name })` 定位，未变），
-                          也不再换行 ⇒ 本列宽 = 两个动作的正文宽，不再把整表撑出容器。 */}
-                      <div className="flex items-center gap-3">
+                          也不再换行 ⇒ 本列宽 = 两个动作的正文宽，不再把整表撑出容器；动作逐条竖排。 */}
+                      <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`production-actions-${po.id}`}>
                         {/* 订单详情（订单详情已含加工单块：快照 + 状态流转 + 打印）。
                             issue #5913：文案由「查看」正名为「订单详情」—— 本行主键是**加工单**，
                             「查看」没有确定宾语（与「生产明细」互换也不违和）；并按 `/orders` 的

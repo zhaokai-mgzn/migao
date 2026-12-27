@@ -10,6 +10,13 @@
 - C 端报价/知识提示词与 few-shot 示例去掉「到店测量」「专业师傅上门测量」，统一改为「最终以实际测量为准 / 按实际测量尺寸」。
 - 报价卡继续保留「最终以实际测量为准」；判据：`seat-quick-replies.test.ts`、`quotation-card.test.tsx`、`test_prompt_snapshots.py`。
 
+### 全列表页「操作」列按钮统一竖排（2026-12-27，issue #10612）
+
+- admin-web 全部列表页 / 面板的「操作」列：多动作容器统一改为与订单列表一致的竖排（`flex flex-col items-start gap-1 whitespace-nowrap`，按钮逐条上下排列、不再横向并排）；覆盖审批、员工 / 工人档案、知识库（列表 / 缺口）、生产看板、计件工资、采购单、返工单、供应商、加工费组合、加工项面板、商品、仓位等，订单列表维持既有竖排。
+- 单动作操作列（售后、入库单、发货单、盘点、记忆、质检、工序单价、选配目录、派单池、Playbook）仅一个按钮/链接，天然满足竖排，未额外套壳；动作集合、权限条件、点击行为与后端接口均未改动。
+- 新增类级守卫 `list-action-vertical-guard.test.ts`：所有扫描到的「操作」列动作面必须在册；多动作容器必须含 `flex-col / items-start / gap-1 / whitespace-nowrap` 且不得横排；新增列表页漏改会红。
+- 判据：`list-action-vertical-guard.test.ts`、`ProductTable.test.tsx`、`WorkerProfilesPanel.test.tsx`；用例 UI-192。
+
 ### 订单列表排版收紧 + 订单「作废」统一改为「关闭」（2026-12-27，issue #10610）
 
 - 销售订单列表「订单号」字号改为与「货号」一致（`text-xs`），并收紧订单号列右留白（`pr-2`），减少该列占位。

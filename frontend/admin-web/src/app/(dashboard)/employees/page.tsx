@@ -540,7 +540,7 @@ export default function EmployeesPage() {
           // 行内动作（2026-11-09 用户裁定：**逐条平铺**，不再收进「⋯」）。
           // 危险动作仍走页内既有确认弹窗（`deleteTarget` / `resetTarget`），本组件不弹确认。
           <div
-            className="flex items-center gap-1 whitespace-nowrap"
+            className="flex flex-col items-start gap-1 whitespace-nowrap"
             data-testid={`employee-actions-${record.id}`}
           >
             <RowActionLink data-testid={`employee-edit-${record.id}`} onClick={() => handleEdit(record)}>

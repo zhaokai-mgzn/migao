@@ -300,33 +300,34 @@ export default function FeeCombinationsPanel({
                     </td>
                     <td className="px-4 py-2 text-neutral-500">{row.source ?? '—'}</td>
                     <td className="px-4 py-2">
-                      {editId === id ? (
-                        <Button size="sm" onClick={() => void submitEdit(id)} data-testid={`fee-combination-edit-submit-${id}`}>
-                          保存
-                        </Button>
-                      ) : (
+                      <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`fee-combination-actions-${id}`}>
+                        {editId === id ? (
+                          <Button size="sm" onClick={() => void submitEdit(id)} data-testid={`fee-combination-edit-submit-${id}`}>
+                            保存
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setFeeReasons([])
+                              setEditId(id)
+                              setEditPrice(String(row.unit_price ?? ''))
+                            }}
+                            data-testid={`fee-combination-edit-${id}`}
+                          >
+                            改单价
+                          </Button>
+                        )}
                         <Button
                           variant="secondary"
                           size="sm"
-                          onClick={() => {
-                            setFeeReasons([])
-                            setEditId(id)
-                            setEditPrice(String(row.unit_price ?? ''))
-                          }}
-                          data-testid={`fee-combination-edit-${id}`}
+                          onClick={() => void disableCombination(id)}
+                          data-testid={`fee-combination-disable-${id}`}
                         >
-                          改单价
+                          <Trash2 className="h-4 w-4" />
                         </Button>
-                      )}
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="ml-2"
-                        onClick={() => void disableCombination(id)}
-                        data-testid={`fee-combination-disable-${id}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      </div>
                     </td>
                   </tr>
                 )
