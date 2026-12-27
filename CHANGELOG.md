@@ -12,6 +12,10 @@
 - 待出库单列表（`GET /api/worker/shipment/orders`）此前对候选订单逐单查订单明细 / 专属件码 / 加工单工序（候选上限 200 ⇒ 最多数百次查询），进入页面等待明显。现改为一次批量取候选订单的订单行 / 在库行 / 专属件码，列表套数走轻量套摘要（不逐单算完成套数）；查询数降为常数，与候选订单数无关。列表字段、筛选口径与「全部成品在库」判定均不变。
 - 判据：`backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java`（listReadyOrdersIsConstantQueryBatchRead）、`ProcessingSetReadServiceTest`（summarySkipsOperationQueries）、`ProcessingSetPartTokenMapperTest`（selectByOrderIds_batchSqlShape）。
 
+### 订单列表采购商品名称字号对齐收货人信息（2026-12-27，issue #10637）
+
+- 销售订单列表「采购商品」列：商品名称字号改为 `text-sm`，与「收货人信息」的姓名 / 电话 / 地址一致；货号 / 加工项 / 单价 / 购买米数仍保持 `text-xs`，行内结构、列序、字段内容与接口不变。
+- 判据：`OrderTable.test.tsx`（商品名称 `text-sm` 且非 `text-xs`，商品其余明细仍 `text-xs`）；用例 UI-195。
 ### 工人端移除「精裁清单」；「质检记录」进入直接看最近记录（2026-12-27，issue #10633）
 
 - 工人端（标签机 / 小程序）不再有「精裁清单」入口与页面，`/w/` 报工页同步移除「精裁输出（裁多长 × 几片）」区块；商家端加工单详情的「精裁输出清单」与后端 `cut_plan` 读面保留。

@@ -7608,3 +7608,35 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-195
+    legacy_id: ""
+    title: "订单列表采购商品名称字号对齐收货人信息（text-sm，issue #10637）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - orders
+      - typography
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-27：把订单列表页的“采购商品”下的商品名称的字号调到跟收货人信息的姓名地址一样大。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 OrderTable；商品名称显式 text-sm（同表格收货人信息字号），商品货号/加工项/单价仍 text-xs。"
+    data_checks:
+      - "判据 1（会红）：采购商品名称节点 class 含 text-sm 且不含 text-xs。执行点 = frontend/admin-web/tests/unit/components/OrderTable.test.tsx。"
+      - "判据 2：商品货号 / 加工项 / 单价 / 购买米数仍为 text-xs，不被名称字号放大。执行点同判据 1。"
+      - "判据 3：不改列序、字段内容、接口、权限与提交行为。"
+    skip_reason: "[backend-contract] 纯前端字号样式 + 组件渲染断言，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-27 新增（issue #10637）：订单列表「采购商品」商品名称字号改为 text-sm，与「收货人信息」姓名 / 电话 / 地址一致；商品其余明细保持 text-xs。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/OrderTable.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

@@ -418,7 +418,7 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
                     key={item.id ?? `${order.id}-product-${itemIdx}`}
                     className="text-xs leading-snug whitespace-normal break-words"
                   >
-                    <div className="text-neutral-900 font-medium">{item.productName}</div>
+                    <div className="text-sm text-neutral-900 font-medium">{item.productName}</div>
                     <div className="text-neutral-600">货号 {item.productCode || '-'}</div>
                     <div className="text-neutral-600">加工项：{names.length > 0 ? names.join('、') : '无'}</div>
                     <div className="text-neutral-600">
