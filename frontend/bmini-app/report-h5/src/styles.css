@@ -73,7 +73,9 @@ html, body {
   border-bottom: 1px solid var(--wh5-line);
   margin-bottom: 12px;
 }
-.wh5-worker { flex: 1 1 auto; font-weight: 600; font-size: 16px; }
+.wh5-worker { flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }
+/* 工号组不可拆（issue #10604 W19）：360 宽下整组「（工号 X）」换到第二行，不把「工号」拆开 */
+.wh5-worker-no { white-space: nowrap; }
 /* ---- 页头入口栏（issue #5052 → 2026-10-10 收敛成一条：裁高计算）----
    工人一天扫几十次码，入口必须在他眼前那一页；触控目标与页头按钮同口径（≥44px）。
    两条跨应用入口（拍照入库 / 补打入库标签）已移出本页（issue #6635）⇒ 那里样式也一并撤。 */
@@ -142,6 +144,16 @@ html, body {
 .wh5-ghost:active { background: var(--wh5-surface); transform: translateY(1px); }
 .wh5-choice:active { background: var(--wh5-surface); transform: translateY(1px); }
 .wh5-op-choice:active { background: var(--wh5-surface); transform: translateY(1px); }
+/* 按下去必须看得见（issue #10604 W10）：跨页入口 / 期间档位 / 问题类型 chip / 机台 tab·chip·hit
+   逐个显式给（不合并选择器：合并后改一处会静默覆盖另一处的口径）。 */
+.wh5-entry:active { background: var(--wh5-surface); transform: translateY(1px); }
+.wh5-piecework-range:active { background: var(--wh5-surface); transform: translateY(1px); }
+.wh5-q-choice:active { background: var(--wh5-surface); transform: translateY(1px); }
+.wh5-q-reason-chip:active { background: var(--wh5-surface); transform: translateY(1px); }
+.wh5-piecework-detail:active { background: var(--wh5-surface); color: var(--wh5-brand-strong); }
+.wh5-machine__tab:active { background: var(--wh5-brand-deep); transform: translateY(1px); }
+.wh5-machine__chip:active { border-color: var(--wh5-machine-accent); transform: translateY(1px); }
+.wh5-machine__hit:active { background: var(--wh5-surface); }
 
 /* 提交中（in-flight）：**视觉可分**，不只靠 `disabled` 属性 —— 弱网下这是唯一的反馈 */
 .wh5-primary[disabled] {
@@ -162,7 +174,7 @@ html, body {
   font-size: 16px;
 }
 .wh5-title { margin: 0; font-size: 20px; }
-.wh5-sub { margin: 0; color: var(--wh5-muted); font-size: 14px; line-height: 1.5; }
+.wh5-sub { margin: 0; color: var(--wh5-ink-soft); font-size: 14px; line-height: 1.5; }
 /* ---- 桌面端（Windows / Mac）企业员工登录入口（issue #10010）----
    只在登录卡渲染（移动端没有 URL 就不渲染）；目标 = 同环境商家后台登录页，新标签打开。 */
 .wh5-employee-entry {
@@ -182,9 +194,9 @@ html, body {
 .wh5-employee-entry:active { background: var(--wh5-brand); color: #fff; }
 .wh5-employee-entry-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .wh5-employee-entry-title { font-size: 16px; font-weight: 700; }
-.wh5-employee-entry-sub { font-size: 13px; line-height: 1.4; color: var(--wh5-muted); }
+.wh5-employee-entry-sub { font-size: 13px; line-height: 1.4; color: var(--wh5-ink-soft); }
 .wh5-employee-entry-arrow { flex: 0 0 auto; font-size: 20px; font-weight: 700; }
-.wh5-label { display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--wh5-muted); }
+.wh5-label { display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--wh5-ink-soft); }
 .wh5-input {
   min-height: 48px;
   padding: 10px 12px;
@@ -213,13 +225,13 @@ html, body {
 .wh5-set { font-size: 22px; font-weight: 700; }
 .wh5-op { font-size: 20px; font-weight: 600; }
 .wh5-qty { font-size: 20px; }
-.wh5-price-row { color: var(--wh5-muted); font-size: 15px; }
+.wh5-price-row { color: var(--wh5-ink-soft); font-size: 15px; }
 .wh5-unpriced { color: var(--wh5-warn); font-weight: 700; }
 .wh5-notice { margin: 0; color: var(--wh5-brand); font-size: 15px; }
 .wh5-error { margin: 0; color: var(--wh5-danger); font-size: 15px; }
 .wh5-done { margin: 0; color: var(--wh5-brand); font-weight: 700; }
 .wh5-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.wh5-group-label { color: var(--wh5-muted); font-size: 15px; }
+.wh5-group-label { color: var(--wh5-ink-soft); font-size: 15px; }
 .wh5-choice {
   min-height: 48px;
   min-width: 88px;
@@ -231,7 +243,7 @@ html, body {
 }
 .wh5-choice.is-on { border-color: var(--wh5-brand); background: var(--wh5-brand-soft); font-weight: 700; }
 .wh5-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px; }
-.wh5-pick-label { color: var(--wh5-muted); }
+.wh5-pick-label { color: var(--wh5-ink-soft); }
 
 /* ---- 裁剪报工：确认批次（issue #7647）----
    只在「裁剪」工序出现（服务端 `batch_required` 为真）。输入框沿用 `.wh5-input`，候选沿用
@@ -247,9 +259,9 @@ html, body {
    标签在左、值在右的紧凑网格；`overflow-wrap: anywhere` 让长公式串在窄屏折行（不撑破卡片）。
    长自由文本（用料公式 / 算料公式）**全文**上屏 —— 截断成省略号 = 工人看不到完整依据。 */
 .wh5-spec { display: flex; flex-direction: column; gap: 4px; margin: 0; border-top: 1px solid var(--wh5-line); padding-top: 8px; }
-.wh5-spec-title { font-size: 16px; font-weight: 700; color: var(--wh5-muted); }
+.wh5-spec-title { font-size: 16px; font-weight: 700; color: var(--wh5-ink-soft); }
 .wh5-spec-row { display: flex; gap: 8px; align-items: baseline; font-size: 16px; }
-.wh5-spec-row dt { flex: 0 0 auto; min-width: 84px; color: var(--wh5-muted); }
+.wh5-spec-row dt { flex: 0 0 auto; min-width: 84px; color: var(--wh5-ink-soft); }
 .wh5-spec-row dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
 /* ---- 本套工序明细（issue #4967 交付物 2）----
@@ -276,7 +288,7 @@ html, body {
    给裁床的「裁多长（米）× 几片」：数字要大（车间灯光/粉尘下要一眼看清），
    长串（部位名 / 缺值原因）必须折行（含无空格的长串），绝不 nowrap / 省略号。 */
 .wh5-cutplan { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--wh5-line); padding-top: 10px; }
-.wh5-cut-title { font-size: 16px; font-weight: 700; color: var(--wh5-muted); }
+.wh5-cut-title { font-size: 16px; font-weight: 700; color: var(--wh5-ink-soft); }
 .wh5-cut-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .wh5-cut-row {
   display: flex;
@@ -289,7 +301,7 @@ html, body {
 }
 .wh5-cut-size { font-size: 20px; font-weight: 700; }
 .wh5-cut-name { font-size: 16px; }
-.wh5-cut-meters { font-size: 16px; color: var(--wh5-muted); }
+.wh5-cut-meters { font-size: 16px; color: var(--wh5-ink-soft); }
 .wh5-cut-batch { font-size: 16px; font-weight: 600; }
 .wh5-cut-reason {
   margin: 0;
@@ -315,11 +327,11 @@ html, body {
   font-size: 15px;
 }
 .wh5-ov-op:last-child { border-bottom: none; }
-.wh5-ov-op.is-done { color: var(--wh5-muted); }
+.wh5-ov-op.is-done { color: var(--wh5-ink-soft); }
 .wh5-ov-name { min-width: 0; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .wh5-ov-qty,
 .wh5-ov-done {
-  color: var(--wh5-muted);
+  color: var(--wh5-ink-soft);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -329,7 +341,7 @@ html, body {
    「外帘发货」这类四字工序被折成两行 —— 与报工成功页的紧凑四列不一致）。 */
 .wh5-ov-status {
   justify-self: end;
-  color: var(--wh5-muted);
+  color: var(--wh5-ink-soft);
   font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
@@ -339,7 +351,7 @@ html, body {
    保证四列网格不被第五格挤乱（#10070 落地后该 span 不再渲染，本规则自然失效）。 */
 .wh5-ov-price { display: none; }
 /* 报工人 / 报工时间（issue #10070 / #10247）：折到第二行、占满整行、完整显示不折叠；缺值由口径侧不渲染。 */
-.wh5-ov-workers { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; color: var(--wh5-muted); font-size: 14px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+.wh5-ov-workers { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; color: var(--wh5-ink-soft); font-size: 14px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 .wh5-ov-worker-names { min-width: 0; overflow-wrap: anywhere; }
 .wh5-ov-reported-at { white-space: nowrap; }
 .wh5-ov-worker-names + .wh5-ov-reported-at { margin-left: 8px; }
@@ -445,7 +457,7 @@ html, body {
 
 .wh5-machine__kv-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 0; }
 .wh5-machine__kv { background: var(--wh5-card); color: var(--wh5-ink); border-radius: 12px; padding: 12px 16px; }
-.wh5-machine__kv dt { font-size: 15px; color: var(--wh5-muted); }
+.wh5-machine__kv dt { font-size: 15px; color: var(--wh5-ink-soft); }
 .wh5-machine__kv dd { margin: 4px 0 0; font-size: 24px; font-weight: 600; }
 
 .wh5-machine__hits { display: flex; flex-direction: column; gap: 10px; }
@@ -466,7 +478,7 @@ html, body {
 .wh5-machine__sum { margin: 0; background: var(--wh5-card); color: var(--wh5-ink); border-radius: 12px; padding: 12px 16px; }
 .wh5-machine__sum > div { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--wh5-line); }
 .wh5-machine__sum > div:last-child { border-bottom: 0; }
-.wh5-machine__sum dt { color: var(--wh5-muted); }
+.wh5-machine__sum dt { color: var(--wh5-ink-soft); }
 .wh5-machine__sum dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .wh5-machine__big { margin: 0; font-size: 34px; line-height: 1.3; }
@@ -477,6 +489,9 @@ html, body {
 .wh5-machine__notice { margin: 0; color: #93c5fd; }
 .wh5-machine__hint { margin: 0; font-size: 20px; color: var(--wh5-machine-muted); }
 .wh5-machine__empty { color: var(--wh5-machine-muted); }
+/* 机台页首屏加载占位（issue #10604 W13）：深底上必须走机台色阶
+   （浅色页的 `.wh5-sub` 在 #191f31 上 3.4:1；`--wh5-machine-muted` 为 6.4:1）。 */
+.wh5-machine__loading { margin: 0; color: var(--wh5-machine-muted); font-size: 18px; }
 
 .wh5-machine__actions { display: flex; gap: 16px; }
 /* issue #10153：机台页动作行（已报工 / 报返工 / 取消）在 360 CSS px 屏宽下不得把 3 字文案折成两行。
@@ -487,6 +502,10 @@ html, body {
   padding: 0 12px;
   white-space: nowrap;
 }
+/* 报返工原因行（issue #10604 W5）：展开是 4 个按钮（布面污渍 / 布料破洞 / 色差 / 取消），
+   1024 右列 346px、390 均放不下 ⇒ 这一行**允许换行**（独立类，不动上面 #10153 的
+   3 字按钮 nowrap 规则）。 */
+.wh5-machine__rework-actions { flex-wrap: wrap; }
 .wh5-machine__cta, .wh5-machine__back {
   min-height: 72px; padding: 0 28px; border-radius: 14px; border: 0;
   background: var(--wh5-brand); color: #fff; font-size: 24px; font-weight: 700;
@@ -545,7 +564,7 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 .wh5-q-state.is-pass { color: #065f46; background: #ecfdf5; border-color: #a7f3d0; }
 .wh5-q-state.is-rework { color: #9a3412; background: #faf0ea; border-color: #e7b99d; }
 .wh5-q-state.is-scrap { color: #991b1b; background: #fef2f2; border-color: #fecaca; }
-.wh5-q-meta, .wh5-q-reason { margin: 0; font-size: 13px; color: var(--wh5-muted); }
+.wh5-q-meta, .wh5-q-reason { margin: 0; font-size: 13px; color: var(--wh5-ink-soft); }
 .wh5-q-reason { color: var(--wh5-ink-soft); }
 .wh5-q-form { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; border-top: 1px dashed var(--wh5-line); }
 .wh5-q-choices { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -576,7 +595,7 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   border-radius: var(--wh5-radius-lg);
   background: var(--wh5-surface-soft);
 }
-.wh5-piecework-summary dt { font-size: 15px; color: var(--wh5-muted); }
+.wh5-piecework-summary dt { font-size: 15px; color: var(--wh5-ink-soft); }
 .wh5-piecework-summary dd {
   margin: 0;
   font-size: 20px;
@@ -608,7 +627,7 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   word-break: break-word;
 }
 .wh5-piecework-line-name { font-weight: 600; }
-.wh5-piecework-line-qty { color: var(--wh5-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wh5-piecework-line-qty { color: var(--wh5-ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wh5-piecework-line-amount {
   min-width: 5.5em;
   text-align: right;
@@ -643,7 +662,7 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   margin: 0;
   padding: 28px 0;
   text-align: center;
-  color: var(--wh5-muted);
+  color: var(--wh5-ink-soft);
   font-size: 16px;
 }
 /* 期间切换（上/下月只按服务端 `can_prev` / `can_next` 出现） */
@@ -671,7 +690,7 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 /* 计件明细（issue #10162）：按天分组 + 每笔订单 / 工序 / 数量 + 单位 / 金额 + 报工详情入口 */
 .wh5-piecework-days { display: flex; flex-direction: column; gap: 10px; }
 .wh5-piecework-day { display: flex; flex-direction: column; gap: 6px; }
-.wh5-piecework-day-title { margin: 4px 0 6px; font-size: 15px; color: var(--wh5-muted); }
+.wh5-piecework-day-title { margin: 4px 0 6px; font-size: 15px; color: var(--wh5-ink-soft); }
 .wh5-piecework-records { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .wh5-piecework-record {
   display: flex;
@@ -685,12 +704,12 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   overflow-wrap: anywhere;
   word-break: break-word;
 }
-.wh5-piecework-record-head { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--wh5-muted); font-size: 14px; }
+.wh5-piecework-record-head { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--wh5-ink-soft); font-size: 14px; }
 .wh5-piecework-order { font-weight: 600; }
-.wh5-piecework-customer { color: var(--wh5-muted); }
+.wh5-piecework-customer { color: var(--wh5-ink-soft); }
 .wh5-piecework-record-main { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 12px; align-items: baseline; }
 .wh5-piecework-op { font-weight: 600; }
-.wh5-piecework-record-qty { color: var(--wh5-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wh5-piecework-record-qty { color: var(--wh5-ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wh5-piecework-record-amount {
   min-width: 5.5em;
   text-align: right;
@@ -736,7 +755,7 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 }
 .wh5-shipment h3 { margin: 0; font-size: 17px; }
 .wh5-shipment p { margin: 0; line-height: 1.5; }
-.wh5-shipment p:not(.wh5-unpack) { color: var(--wh5-muted); }
+.wh5-shipment p:not(.wh5-unpack) { color: var(--wh5-ink-soft); }
 .wh5-shipment ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .wh5-unpack { color: var(--wh5-warn); font-size: 14px; }
 
@@ -802,7 +821,7 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   overflow-wrap: anywhere;
 }
 
-.wh5-ready-sub { margin: 0; color: var(--wh5-muted); font-size: 14px; line-height: 1.5; }
+.wh5-ready-sub { margin: 0; color: var(--wh5-ink-soft); font-size: 14px; line-height: 1.5; }
 
 /* 地址是本页最长的自由文本：折行而不是省略（省略 = 工人不知道发去哪） */
 .wh5-ready-addr { overflow-wrap: anywhere; word-break: break-word; }
@@ -813,7 +832,7 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   padding: 12px;
   border-radius: var(--wh5-radius-lg);
   background: var(--wh5-surface-soft);
-  color: var(--wh5-muted);
+  color: var(--wh5-ink-soft);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -878,11 +897,14 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   margin: 0;
   font-size: 15px;
   line-height: 1.5;
-  color: var(--wh5-muted);
+  color: var(--wh5-ink-soft);
 }
 
-.wh5-label-actions { display: flex; gap: 10px; }
+/* 出库单预览动作行（issue #10604 W16）：390 下三个等宽按钮各 ~106px 会把「打印成品出库单」
+   折成两行 ⇒ 动作行允许换行、主打印按钮独占一行（其余两个一行）。 */
+.wh5-label-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .wh5-label-actions > * { flex: 1 1 0; }
+.wh5-label-actions > #wh5-label-print { flex: 1 1 100%; }
 
 .wh5-ship-label {
   /* 真尺寸：50mm × 70mm（屏幕上也照这个比例给，工人看到的就是纸上那一块） */
@@ -983,9 +1005,9 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 }
 .wh5-record-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .wh5-record-title { font-size: 15px; font-weight: 600; color: var(--wh5-ink); }
-.wh5-record-time { font-size: 12px; color: var(--wh5-muted); white-space: nowrap; }
+.wh5-record-time { font-size: 12px; color: var(--wh5-ink-soft); white-space: nowrap; }
 /* 页头「返工处理中」= 不可点状态（不是死按钮：`.wh5-entry` 的按钮形态 + 虚线弱化） */
-.wh5-entry.is-blocked { color: var(--wh5-muted); border-style: dashed; background: var(--wh5-surface-soft); }
+.wh5-entry.is-blocked { color: var(--wh5-ink-soft); border-style: dashed; background: var(--wh5-surface-soft); }
 
 /* ── 成品出库卡片（V197 / issue #7762）：扫水洗唛后的标签预览 ── */
 .wh5-finished-label .wh5-fl-rows { margin: 2mm 0; }
@@ -1031,41 +1053,70 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 .wh5-machine__chip.is-off { opacity: .5; }
 .wh5-machine__chip:not(.is-off) { border-color: var(--wh5-machine-accent); background: var(--wh5-brand); color: #fff; }
 
-/* ==== WebView 83 兜底：flex `gap` 在 Chrome 83 上被静默忽略（issue #8336 / UI-148）====
+/* ==== WebView 83 兜底：flex `gap` 在 Chrome 83 上被静默忽略（issue #8336 / UI-148；issue #10604 W3 补全）====
    页面启动时 `flex-gap.mjs` 量一次真布局：量到「gap 没生效」才给 <html> 加 `.no-flex-gap`，
    下面这些规则才生效；支持的浏览器（Chrome ≥84 / 现代手机 / PC）**不加类**，仍走上面的 `gap`，
    视觉逐像素不变。真机读数：`裁剪 应做 1.00 米0.25 元/米待报工` 三列挤成一串就是这里缺的间距。
-   🔴 grid 容器不在兜底范围（grid 的 gap 自 Chrome 57 起就支持）。 */
+   🔴 grid 容器不在兜底范围（grid 的 gap 自 Chrome 57 起就支持）。
+   🔴 全量枚举 + 类级守卫：`tests/worker-h5-flex-gap-guard.test.mjs` 自动枚举所有
+      `display:flex` + `gap` 容器 ⇒ 漏兜底即红（未登记即红）。 */
+
+/* 约定（issue #10604 W3）：column 容器的 gap 用 `margin-top` 兜底；row 容器用 `margin-left`；
+   `flex-wrap: wrap` 的行容器另给子项 `margin-bottom` = 行距（旧内核不认 gap 的行距）。
+   新增 display:flex + gap 的容器**必须**在这里有兜底，否则
+   `tests/worker-h5-flex-gap-guard.test.mjs` 判红（豁免表当前为空）。 */
+
+/* ---- column 容器（margin-top = gap） ---- */
+.no-flex-gap .wh5-piecework-unpriced-list > * + *,
+.no-flex-gap .wh5-order > * + *,
+.no-flex-gap .wh5-record > * + * {
+  margin-top: 2px;
+}
 
 .no-flex-gap .wh5-spec > * + *,
-.no-flex-gap .wh5-ov-pos > * + *,
 .no-flex-gap .wh5-ov-ops > li + li,
-.no-flex-gap .wh5-cut-rows > li + li {
+.no-flex-gap .wh5-cut-rows > li + li,
+.no-flex-gap .wh5-employee-entry-copy > * + *,
+.no-flex-gap .wh5-piecework-unpriced > * + *,
+.no-flex-gap .wh5-ready-row > * + *,
+.no-flex-gap .wh5-curtain-row > * + * {
   margin-top: 4px;
 }
 
 .no-flex-gap .wh5-label > * + *,
 .no-flex-gap .wh5-overview > * + *,
 .no-flex-gap .wh5-cutplan > * + *,
-.no-flex-gap .wh5-shipment > * + * {
+.no-flex-gap .wh5-shipment > * + *,
+.no-flex-gap .wh5-piecework-lines > * + *,
+.no-flex-gap .wh5-piecework-day > * + *,
+.no-flex-gap .wh5-piecework-records > * + *,
+.no-flex-gap .wh5-piecework-record > * + *,
+.no-flex-gap .wh5-outbound-detail > * + * {
   margin-top: 6px;
 }
 
 .no-flex-gap .wh5-batch > * + *,
-.no-flex-gap .wh5-quality > * + * {
+.no-flex-gap .wh5-quality > * + *,
+.no-flex-gap .wh5-ov-pos > * + *,
+.no-flex-gap .wh5-machine__warns > * + *,
+.no-flex-gap .wh5-curtains > * + *,
+.no-flex-gap .wh5-record-list > * + * {
   margin-top: 8px;
 }
 
 .no-flex-gap .wh5-q-form > * + *,
 .no-flex-gap .wh5-shipments > * + *,
 .no-flex-gap .wh5-ready > * + *,
-.no-flex-gap .wh5-machine__hits > * + * {
+.no-flex-gap .wh5-machine__hits > * + *,
+.no-flex-gap .wh5-piecework-days > * + *,
+.no-flex-gap .wh5-ready-list > * + * {
   margin-top: 10px;
 }
 
 .no-flex-gap .wh5-card > * + *,
 .no-flex-gap .wh5-machine__col > * + *,
-.no-flex-gap .wh5-machine__report > * + * {
+.no-flex-gap .wh5-machine__report > * + *,
+.no-flex-gap .wh5-label-sheet > * + * {
   margin-top: 12px;
 }
 
@@ -1077,6 +1128,37 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   margin-top: 2px;
 }
 
+/* ---- flex-wrap 行容器的行距 ---- */
+.no-flex-gap .wh5-group > *,
+.no-flex-gap .wh5-pick > *,
+.no-flex-gap .wh5-batch-cands > *,
+.no-flex-gap .wh5-q-choices > *,
+.no-flex-gap .wh5-q-reasons > * {
+  margin-bottom: 8px;
+}
+
+.no-flex-gap .wh5-cut-row > *,
+.no-flex-gap .wh5-piecework-record-head > * {
+  margin-bottom: 4px;
+}
+
+.no-flex-gap .wh5-machine__tabs > * {
+  margin-bottom: 12px;
+}
+
+.no-flex-gap .wh5-machine__head > * {
+  margin-bottom: 16px;
+}
+
+.no-flex-gap .wh5-label-actions > * {
+  margin-bottom: 10px;
+}
+
+.no-flex-gap .wh5-machine__rework-actions > * {
+  margin-bottom: 16px;
+}
+
+/* ---- row 容器（margin-left = gap） ---- */
 .no-flex-gap .wh5-header > * + *,
 .no-flex-gap .wh5-entries > * + *,
 .no-flex-gap .wh5-group > * + *,
@@ -1088,18 +1170,9 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 .no-flex-gap .wh5-q-head > * + *,
 .no-flex-gap .wh5-record-top > * + *,
 .no-flex-gap .wh5-piecework-nav > * + *,
-.no-flex-gap .wh5-piecework-ranges > * + * {
+.no-flex-gap .wh5-piecework-ranges > * + *,
+.no-flex-gap .wh5-machine__chip > * + * {
   margin-left: 8px;
-}
-
-.no-flex-gap .wh5-piecework-days > * + * {
-  margin-top: 10px;
-}
-
-.no-flex-gap .wh5-piecework-records > * + *,
-.no-flex-gap .wh5-piecework-record > * + *,
-.no-flex-gap .wh5-order > * + * {
-  margin-top: 6px;
 }
 
 .no-flex-gap .wh5-q-actions > * + *,
@@ -1107,23 +1180,41 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   margin-left: 10px;
 }
 
-.no-flex-gap .wh5-cut-row > * + * {
+.no-flex-gap .wh5-cut-row > * + *,
+.no-flex-gap .wh5-piecework-record-head > * + *,
+.no-flex-gap .wh5-employee-entry > * + *,
+.no-flex-gap .wh5-machine__tabs > * + * {
+  margin-left: 12px;
+}
+
+/* 机台 hit 行的值靠 `margin-left:auto` 顶到右边 ⇒ 只给前面的名字补 12px（不覆盖 auto） */
+.no-flex-gap .wh5-machine__hit > * + *:not(.wh5-machine__hit-value) {
   margin-left: 12px;
 }
 
 .no-flex-gap .wh5-machine__head > * + *,
-.no-flex-gap .wh5-machine__actions > * + * {
+.no-flex-gap .wh5-machine__actions > * + *,
+.no-flex-gap .wh5-machine__rework-actions > * + * {
   margin-left: 16px;
 }
 
-.no-flex-gap .wh5-machine__body > * + * {
-  margin-left: 24px;
+/* 成品出库单纸面（50mm 连续卷）：列 / 行 gap 1mm / 0.4mm 的兜底 */
+.no-flex-gap .wh5-ship-label > * + * {
+  margin-top: 1mm;
 }
 
-/* 成品入库标签（50×70 联单）：label/value 两栏 gap 1mm ⇒ 兜底同样 1mm */
+.no-flex-gap .wh5-label-rows > * + * {
+  margin-top: .4mm;
+}
+
+.no-flex-gap .wh5-label-row > * + * {
+  margin-left: 1mm;
+}
+
+/* 成品入库标签（50×70 联单）：label/value 两栏 gap 2mm ⇒ 兜底同样 2mm */
 .no-flex-gap .wh5-finished-label .wh5-fl-row > * + *,
 .no-flex-gap .wh5-finished-label .wh5-fl-actions > * + * {
-  margin-left: 1mm;
+  margin-left: 2mm;
 }
 
 /* ── 打印一瞬：只留纸面（终端是**抓屏**打印，见 shipment-app.mjs 的 printLabel）───────────────
@@ -1171,6 +1262,9 @@ html.wh5-printing #wh5-ship-label {
 @media (max-width: 767px) {
   .wh5-machine__body { flex-direction: column; }
   .wh5-machine__col { order: -1; width: 100%; min-width: 0; }
+  /* WebView 83 无 flex gap 的窄屏兜底（issue #10604 W3）：body 在这里是 column ⇒
+     列间距必须用 margin-top（改前错给 margin-left:24px ⇒ 第二列左移且无纵向间距）。 */
+  .no-flex-gap .wh5-machine__body > * + * { margin-left: 0; margin-top: 24px; }
 }
 
 
@@ -1180,4 +1274,39 @@ html.wh5-printing #wh5-ship-label {
   align-items: center;
   justify-content: center;
   text-decoration: none;
+}
+
+/* ---- PAD（≥768）尺度补齐（issue #10604 W6）----
+   远距离 + 手套按本模块口径：正文 ≥20px、入口主按钮 ≥88px；纸面 50mm 真尺寸不在此列。
+   🔴 这一段必须留在**文件末尾**：这些类的基础规则在本文件后半段定义，同权重下「后声明者赢」
+   ⇒ 放进前面的 @media 会被后面的基础规则盖掉（真浏览器量到 .wh5-q-reason-chip 仍是 44/16）。 */
+@media (min-width: 768px) {
+  .wh5-entry { min-height: 88px; font-size: 20px; }
+  .wh5-label { font-size: 20px; }
+  .wh5-q-reason-chip { min-height: 64px; padding: 0 20px; font-size: 20px; }
+  .wh5-record-title { font-size: 20px; }
+  .wh5-record-time { font-size: 16px; }
+  .wh5-q-meta, .wh5-q-reason { font-size: 18px; }
+  .wh5-spec-title { font-size: 20px; }
+  .wh5-spec-row { font-size: 20px; }
+  .wh5-ov-title { font-size: 20px; }
+  .wh5-ov-pos-name { font-size: 20px; }
+  .wh5-ov-remark { font-size: 18px; }
+  .wh5-cut-title { font-size: 20px; }
+  .wh5-cut-size { font-size: 26px; }
+  .wh5-cut-name, .wh5-cut-meters, .wh5-cut-batch { font-size: 20px; }
+  .wh5-cut-reason { font-size: 18px; }
+  .wh5-piecework-detail { min-height: 64px; padding: 0 18px; font-size: 20px; }
+  .wh5-piecework-day-title { font-size: 18px; }
+  .wh5-employee-entry { min-height: 72px; }
+  .wh5-employee-entry-title { font-size: 20px; }
+  .wh5-employee-entry-sub { font-size: 16px; }
+  .wh5-curtains-title { font-size: 22px; }
+  .wh5-curtain-title { font-size: 20px; }
+  .wh5-curtain-line { font-size: 20px; }
+  .wh5-q-title { font-size: 22px; }
+  .wh5-q-state { font-size: 18px; }
+  .wh5-q-choice { min-height: 64px; font-size: 20px; }
+  .wh5-perm-notice { font-size: 18px; }
+  .wh5-notice, .wh5-error, .wh5-done, .wh5-price-row, .wh5-group-label, .wh5-pick { font-size: 20px; }
 }

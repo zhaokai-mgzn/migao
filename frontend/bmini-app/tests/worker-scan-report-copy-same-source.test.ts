@@ -255,7 +255,7 @@ describe('工人端「扫码报工」文案（H5 单面，issue #6868；2026-10-
       expect(mutated).not.toBe(h5)
       const violations = copyViolations(mutated, machine)
       expect(violations.length).toBeGreaterThanOrEqual(1)
-      expect(violations.join('\n')).toContain('扫码指引')
+      expect(violations.join('\n')).toContain('缺共同尾句')
       expect(violations.join('\n')).toContain('旧承诺')
       // 去掉终端壳分支 ⇒ 环境分流缺失判红
       const noShell = h5.split(SCAN_GUIDE_SHELL).join('用水洗唛扫一次')

@@ -523,6 +523,10 @@ export function createApi(opts = {}) {
         latest: (_v8 => _v8 != null ? _v8 : null)((data == null ? void 0 : data.latest)),
         // 记录列表（最新在前）：页面「质检记录（做工）」块 + 待复检门禁都读它（服务端口径，前端不聚合）
         records: Array.isArray((data == null ? void 0 : data.records)) ? data.records : [],
+        // 问题类型字典（issue #10604 W1）：服务端随读面下发 `reasons`，此前只映射了三键
+        // ⇒ `state.quality.reasons` 恒空、表单永显「问题类型读取中…」且无法提交（要求 reasonCode）。
+        // 缺键 / 非数组 ⇒ 空数组（由渲染层说「读取中」）。
+        reasons: Array.isArray((data == null ? void 0 : data.reasons)) ? data.reasons : [],
       }
     },
 

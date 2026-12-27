@@ -433,8 +433,10 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     const form = state.qualityForm
     const itemId = qualityItemId()
     if (!form || !itemId) return
-    // 补充说明由**提交那一刻**从 DOM 读（不在 input 事件里重绘，否则每敲一个字就丢焦点）
-    const reason = ((_v12 => _v12 != null ? _v12 : '')((_v5 => _v5 == null ? void 0 : _v5.value)(doc.getElementById('wh5-quality-reason')))).trim()
+    // 补充说明（issue #10604 W8）：input 事件只写 state（不重绘 ⇒ 不丢焦点），这里优先读 state 里
+    // 已保留的值；DOM 兜底只为老调用/测试直接塞 value 的路径（重绘后 textarea 的值由 state 还原）。
+    const domQualityReason = ((_v12 => _v12 != null ? _v12 : '')((_v5 => _v5 == null ? void 0 : _v5.value)(doc.getElementById('wh5-quality-reason'))))
+    const reason = ((form.reasonText || domQualityReason || '')).trim()
     // 🔴 工人端只有一个判定 = 返工（issue #7749：合格是默认态，屏上不给这个动作）
     //    ⇒ 问题类型**必选**（issue #7197 ①：字典项才是可统计的原因键，自由文本顶替不了）；
     //    这里先拦一次只为不白跑网络，服务端 422 具名报错才是真判据。
@@ -511,8 +513,10 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     const form = state.reworkForm
     const token = (state.view == null ? void 0 : state.view.__token)
     if (!form || !token) return
-    // 说明在**提交那一刻**从 DOM 读（不在 input 事件里重绘，否则每敲一个字就丢焦点）
-    const reason = ((_v17 => _v17 != null ? _v17 : '')((_v6 => _v6 == null ? void 0 : _v6.value)(doc.getElementById('wh5-rework-reason')))).trim()
+    // 说明（issue #10604 W8）：input 事件只写 state（不重绘 ⇒ 不丢焦点），这里优先读 state 里
+    // 已保留的值；DOM 兜底只为老调用/测试直接塞 value 的路径（重绘后 textarea 的值由 state 还原）。
+    const domReworkReason = ((_v17 => _v17 != null ? _v17 : '')((_v6 => _v6 == null ? void 0 : _v6.value)(doc.getElementById('wh5-rework-reason'))))
+    const reason = ((form.reasonText || domReworkReason || '')).trim()
     if (!reason) {
       dispatch({ type: 'reworkFormError', error: '报返工要写明问题（例如：布面污渍 / 尺寸偏差 / 缝线开裂）。' })
       return
@@ -649,6 +653,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     on('wh5-fi-print', printWashLabel)
 
     on('wh5-login', async () => {
+      // 登录 in-flight 闸（issue #10604 W15）：与报工同一把闸 —— 弱网下连点不产生多次登录请求
+      if (state.loginSubmitting) return
       const workerNo = (_v8 => _v8 == null ? void 0 : (_v8.value == null ? void 0 : _v8.value.trim()))(doc.getElementById('wh5-worker-no'))
       const pin = (_v19 => _v19 != null ? _v19 : '')((_v9 => _v9 == null ? void 0 : _v9.value)(doc.getElementById('wh5-pin')))
       // 企业编码：以输入框为准（URL 值已在首屏预填进去，可编辑）—— 租户只由服务端解析
@@ -657,6 +663,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       const enterpriseCode = normalizeEnterpriseCode((_v10 => _v10 == null ? void 0 : _v10.value)(doc.getElementById('wh5-enterprise-code')))
       // 登录请求发出前把两格记进状态：401 会 dispatch logout，需靠它把企业编码 / 工号带回登录表单。
       state = { ...state, enterpriseCode, loginWorkerNo: workerNo }
+      // 按钮禁用 + 「登录中…」（issue #10604 W15）；成功 / 失败（error / logout）自动复位
+      dispatch({ type: 'loginStart' })
       try {
         const s = await api.login({ workerNo, pin, enterpriseCode })
         // idleMinutes 一并进 state：前端定时器与服务端 `idle_expires_at` 用**同一个**数值
@@ -785,6 +793,20 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
         const input = doc.getElementById('wh5-batch-input')
         if (input) input.value = no
         syncBatchGate()
+      })
+    }
+    // 表单说明输入（issue #10604 W8）：与批次输入同一口径 —— 只写 state，**不重绘**（不丢焦点）；
+    // 之后任何整页重绘（点问题类型 chip / 提交中 / 失败重试）由 textarea 的内容还原文本。
+    const qualityReasonInput = doc.getElementById('wh5-quality-reason')
+    if (qualityReasonInput) {
+      qualityReasonInput.addEventListener('input', () => {
+        state = reduce(state, { type: 'qualityReasonText', text: String((qualityReasonInput.value != null ? qualityReasonInput.value : '')) })
+      })
+    }
+    const reworkReasonInput = doc.getElementById('wh5-rework-reason')
+    if (reworkReasonInput) {
+      reworkReasonInput.addEventListener('input', () => {
+        state = reduce(state, { type: 'reworkReasonText', text: String((reworkReasonInput.value != null ? reworkReasonInput.value : '')) })
       })
     }
   }

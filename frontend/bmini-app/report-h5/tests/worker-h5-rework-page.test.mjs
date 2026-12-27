@@ -170,10 +170,11 @@ test('④ 401：显式「登录已失效」+ `/w/` 真链接（不静默重试�
 test('⑤ 403：说清「返工记录」页没开 + 找管理员勾上（不冒充读不到/空）', () => {
   const html = renderReworkForbidden()
   assert.equal(textOf(html).includes(REWORK_FORBIDDEN), true)
-  assert.match(html, /id="wh5-rework-forbidden">/, '403 有自己的稳定 id（判据按 id 取）')
+  assert.match(html, /id="wh5-rework-forbidden"/, '403 有自己的稳定 id（判据按 id 取）')
   assert.match(textOf(html), /返工记录/, '文案必须用商家面的名字「返工记录」（工人拿这句话去找管理员）')
   assert.match(textOf(html), /管理员/, '必须说清该找谁')
-  assert.doesNotMatch(html, /wh5-rework-retry/, '403 给「重新读取」= 让工人反复点一个不会成功的东西')
+  // issue #10604 W11：权限刚开通时给同页重试（不用离开页面/不知道去哪刷新）
+  assert.match(html, /id="wh5-rework-retry"[^>]*>重新读取</, '403 要给「重新读取」：管理员勾上后点一下就能进')
   assert.equal(textOf(html).includes('登录已失效'), false, '403 不是会话问题，不能说登录已失效')
   assert.doesNotMatch(html, /wh5-rework-empty/, '403 不是「没有返工」')
   assert.match(html, new RegExp(`href="${REWORK_LOGIN_HREF}"`), '403 也要有出路（返回报工）')

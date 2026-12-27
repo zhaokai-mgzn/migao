@@ -218,6 +218,13 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const CREDENTIAL_RE = new RegExp(`\\b(?:${[CUT_WINDOWS, CUT_ANDROID, 'ble'].map(escapeRe).join('|')})\\b`, 'g')
 const normalizeCredentials = (html) => html.replace(CREDENTIAL_RE, '«credential»')
 
+// 扫码指引按「有没有本机桥」分两套（issue #10604 W9：终端壳 = 扫码枪 / 手机浏览器 = 微信·相机）——
+// 这是**唯一**允许的环境差异（由本机桥在场与否派生，见 render.mjs::scanGuideCopy），
+// 逐字对照前把它归一成一个占位符（下面另有显式断言：两套各自长什么样）。
+const normalizeScanGuide = (face, html) => (face.id === 'scan'
+  ? html.replace(/<p class="wh5-sub">[^<]*<\/p>/, '<p class="wh5-sub">«scan-guide»</p>')
+  : html)
+
 // ════════════════════════════════════════════════════════════════════════════════
 // 判据 ⑤：设备档案矩阵（五档 × 五个页面面）
 // ════════════════════════════════════════════════════════════════════════════════
@@ -250,14 +257,26 @@ test('🔴 判据 ⑤ 设备档案矩阵：五档 × 五个页面面，入口逐
   // 🔴 差异**只允许**来自 capabilities：五档 × 五面，剥掉两个硬件入口块、归一一能力凭据后必须逐字相同。
   //    任何「按端/按档分叉」的渲染（设备名、端专属文案、端专属分支）都会在这里当场红。
   for (const face of FACES) {
-    const forms = PROFILES.map((p) => [p.id, normalizeCredentials(stripHardware(renderFace(face, p.bridge)))])
+    const forms = PROFILES.map((p) => [p.id, normalizeScanGuide(face, normalizeCredentials(stripHardware(renderFace(face, p.bridge))))])
     const [baseId, base] = forms[0]
+    if (face.id === 'scan') assert.ok(base.includes('«scan-guide»'), '扫码指引归一没生效（逐字对照会空跑）')
     for (const [id, html] of forms.slice(1)) {
       assert.equal(
         html,
         base,
         `${face.id}：${id} 与 ${baseId} 的渲染不一致 —— 差异只能来自 capabilities，其余面必须逐字相同`,
       )
+    }
+  }
+  // W9 显式口径：无壳（手机浏览器）用手机扫码指引；有本机桥（终端壳，含旧壳 unknown）用扫码枪指引。
+  for (const profile of PROFILES) {
+    const html = renderFace(FACES[1], profile.bridge)
+    if (profile.bridge === undefined) {
+      assert.match(html, /微信扫一扫 \/ 手机相机/, '无壳（手机浏览器）保留手机扫码指引')
+      assert.equal(html.includes('扫码枪'), false, '手机浏览器不得出现「扫码枪」')
+    } else {
+      assert.match(html, /扫码枪/, '有本机桥（终端壳）的扫码指引必须是扫码枪')
+      assert.equal(/微信扫一扫 \/ 手机相机/.test(html), false, '终端壳不得让工人去找微信/相机')
     }
   }
 })
@@ -305,7 +324,7 @@ test('🔴 判据 ②′ 两端同一批用例：capabilities 等价 ⇒ Windows
     if (renderedEntries(a).join() !== renderedEntries(b).join()) {
       bad.push(`${face.id}：入口 ${renderedEntries(a).join('+') || '（无）'} ≠ ${renderedEntries(b).join('+') || '（无）'}`)
     }
-    if (normalizeCredentials(a) !== normalizeCredentials(b)) {
+    if (normalizeScanGuide(face, normalizeCredentials(a)) !== normalizeScanGuide(face, normalizeCredentials(b))) {
       bad.push(`${face.id}：归一能力凭据后两端 HTML 仍不同（设备类型被当成菜单判据了）`)
     }
   }

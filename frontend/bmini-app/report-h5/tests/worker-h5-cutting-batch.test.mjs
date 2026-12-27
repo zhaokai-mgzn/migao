@@ -287,7 +287,7 @@ const inputHtml = (html) => html.match(/<input id="wh5-batch-input"[^>]*>/)?.[0]
 /** 屏上**文字**（去标签）—— 「不印 undefined」这类判据必须对着文字判，不能对着属性名判。 */
 const textOf = (html) => html.replace(/<[^>]*>/g, ' ')
 /** 回执那一句（`#wh5-notice`）的文字。 */
-const noticeText = (html) => (html.match(/<p class="wh5-notice" id="wh5-notice">([\s\S]*?)<\/p>/)?.[1] ?? '')
+const noticeText = (html) => (html.match(/<p class="wh5-notice" id="wh5-notice"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? '')
 
 // ============================================================ ① 有派工批次 ⇒ 预填、可改
 
