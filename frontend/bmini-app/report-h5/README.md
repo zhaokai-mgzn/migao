@@ -3,6 +3,12 @@
 > 2026-12-17 用户裁定「仅仅更改路径，都统一合并到 bmini 方便维护」（issue #10043）：
 > 本目录原为 `frontend/worker-h5`（线上 `/w/`），**页面与行为一字未改**，只把落地面换成
 > `/b/report/`，并随 bmini 的 h5 发布腿一起发布（`scripts/copy-report-h5.mjs` → `dist/report/`）。
+>
+> 2026-12-27 用户裁定「兼容式一步到位」（issue #10657）：本目录**冻结为旧终端兼容层**；
+> 工人端新的 H5 功能 / 页头 / 文案只做在 Taro（`frontend/bmini-app/src/pages/worker/**`），
+> 本目录不再双写。只允许旧 APK 兼容性最小修复（例如 F7 姓名折行，必须保留
+> `#wh5-current-worker` 的 textContent 契约）。`/s/` 短链仍落本目录；服务端切到 Taro
+> `/b/?t=` 必须等最低终端版本基线确认，旧页保留回退；不要直接删除本目录或改原生启动 URL。
 
 ## 它是什么
 
@@ -15,7 +21,7 @@
 
 | # | 口径 | 落点 |
 |---|---|---|
-| 1 | **只改路径，不改行为**：页面 / 文案 / 流程保持原样；新的工人面仍做在 `frontend/bmini-app/src/pages/worker/**` | 本目录只做搬家，不做功能重写 |
+| 1 | **旧终端兼容层，停止双写**：新工人端 H5 功能只做在 `frontend/bmini-app/src/pages/worker/**`；本目录只做旧 APK 兼容性最小修复，不再做功能重写或跨端页头统一 | 兼容修复需保留旧终端依赖的 DOM 契约（如 `#wh5-current-worker`）；见 #10657 |
 | 2 | **不做第二套入口**：bmini（商家端 / 小程序 / 工人工作台）里没有指向本目录的跳转；唯一的到达方式是纸码 302 与终端地址 | 判据 `tests/unit_ci_workflows/test_w_retired.py` |
 
 > **桌面导航入口（2026-12-17，issue #10010，用户明确要求）**：登录卡在 Windows / Mac 桌面端显示一个

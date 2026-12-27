@@ -816,10 +816,31 @@ test('W18 .wh5-sub 走 --wh5-ink-soft（AA ≥4.5:1）；浅色面规则不再�
 test('W19 页头把「（工号 X）」做成不可拆分的一组；.wh5-worker 可压缩', () => {
   const s = reduce(reduce(baseState(), { type: 'worker', worker: { workerName: '验收-1223-工人', workerNo: 'YS1223-86940' } }), { type: 'pages', pages: ['report'] })
   const html = renderPage(s, null)
-  assert.match(html, /当前工人：验收-1223-工人<span class="wh5-worker-no">（工号 YS1223-86940）<\/span>/, '工号组必须不可拆分（span 包住）')
+  assert.match(html, /class="wh5-worker wh5-worker--wrap" id="wh5-current-worker"><span class="wh5-worker-label">当前工人：<\/span><span class="wh5-worker-name">验收-1223-工人<\/span><span class="wh5-worker-no">（工号 YS1223-86940）<\/span><\/span>/, '工号组必须不可拆分（span 包住）')
   const worker = declsOf('.wh5-worker')
   assert.match(worker['min-width'] ?? '', /^0$/, '.wh5-worker 必须 min-width:0（可压缩）')
   assert.match(worker['overflow-wrap'] ?? '', /anywhere/, '超长姓名可安全换行')
+  assert.match(declsOf('.wh5-worker-no')['white-space'] ?? '', /nowrap/, '工号组不拆行')
+})
+
+// ══════════════════════════════════════════════════════════════════════════════
+// F7（issue #10656）：旧 report-h5 页头姓名不能从中间拆行；
+// 同时保留旧终端 MainActivity LOGIN_HOOK 依赖的 #wh5-current-worker textContent 契约。
+// ══════════════════════════════════════════════════════════════════════════════
+
+test('F7 旧页姓名不拆行，保留旧终端 #wh5-current-worker 文本契约', () => {
+  const s = reduce(reduce(baseState(), { type: 'worker', worker: { workerName: '验收-1227-真机验证', workerNo: 'YJ1227V-91127' } }), { type: 'pages', pages: ['report'] })
+  const html = renderPage(s, null)
+  assert.match(
+    html,
+    /class="wh5-worker wh5-worker--wrap" id="wh5-current-worker"><span class="wh5-worker-label">当前工人：<\/span><span class="wh5-worker-name">验收-1227-真机验证<\/span><span class="wh5-worker-no">（工号 YJ1227V-91127）<\/span><\/span>/,
+    '前缀/姓名/工号必须按原顺序嵌成 nowrap 组；textContent 仍是「当前工人：姓名（工号 X）」',
+  )
+  const wrap = declsOf('.wh5-worker--wrap')
+  assert.match(wrap['display'] ?? '', /flex/, '名字区是可折行的 flex 容器')
+  assert.match(wrap['flex-wrap'] ?? '', /wrap/, '窄屏允许整段姓名/工号换行，但不拆姓名字符')
+  assert.match(declsOf('.wh5-worker-label')['white-space'] ?? '', /nowrap/, '「当前工人：」不拆行')
+  assert.match(declsOf('.wh5-worker-name')['white-space'] ?? '', /nowrap/, '姓名不拆行')
   assert.match(declsOf('.wh5-worker-no')['white-space'] ?? '', /nowrap/, '工号组不拆行')
 })
 

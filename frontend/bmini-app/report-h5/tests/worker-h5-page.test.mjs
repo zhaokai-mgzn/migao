@@ -81,7 +81,7 @@ test('一屏渲染：页头显示服务端带来的「当前工人」+ 第 N 套
     needs_selection: [],
     completed: false,
   })
-  assert.match(html, /当前工人：张三/)
+  assert.match(html, /class="wh5-worker-label">当前工人：<\/span><span class="wh5-worker-name">张三<\/span>/)
   assert.match(html, /A017/)
   assert.match(html, /第\s*14\s*套/)
   assert.match(html, /布帘/)
