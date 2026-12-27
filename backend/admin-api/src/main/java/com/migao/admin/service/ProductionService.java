@@ -392,9 +392,8 @@ public class ProductionService {
      * <p>码内容 = 单号 + 套号 + 部位（token 化）；**工序不进码**（工艺一改全车间重打）。
      * token = 32 位 UUID 去横线（与既有 {@code qr_token} 同格式）。</p>
      *
-     * <p><b>一件一码 + 复用不换码</b>：V273 / issue #10643 起件身份 = 商品行
-     * （{@code order_item_id}）+ 件类型；唯一键 {@code uk_set_part_tokens_part (tenant_id, order_item_id)}
-     * ⇒ 同一件重复打印/重复实例化**复用同一 token**（已打印的纸不作废）。
+     * <p><b>一件一码 + 复用不换码</b>：V273 / issue #10643 起件身份 = 商品行（{@code order_item_id}）+ 件类型；
+     * 唯一键 {@code uk_set_part_tokens_part (tenant_id, order_item_id)} ⇒ 同一件重复打印/重复实例化**复用同一 token**（已打印的纸不作废）。
      * 插入走 {@code ON CONFLICT … DO NOTHING}（幂等），冲突目标带索引谓词 {@code WHERE deleted = 0}。</p>
      *
      * <p><b>人可读短码（V99 / issue #4802，设计 §1.4）与 token 同一次插入</b>：印刷品写
