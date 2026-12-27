@@ -85,7 +85,7 @@ class ReworkOrderServiceTest {
 
         assertThatThrownBy(() -> service.create("t-1", "补做", null, null))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("订单已作废");
+                .hasMessageContaining("订单已关闭");
         Mockito.verify(reworkOrderMapper, Mockito.never()).insert(any(ReworkOrder.class));
     }
 
@@ -100,7 +100,7 @@ class ReworkOrderServiceTest {
         assertThatThrownBy(() -> service.createWorkerRework(1L, "o-1", "po-1", "op-1", "车缝",
                 new java.math.BigDecimal("2"), "布面污渍", "worker-zhang", "张三", "log-1"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("订单已作废");
+                .hasMessageContaining("订单已关闭");
         Mockito.verify(reworkOrderMapper, Mockito.never()).insert(any(ReworkOrder.class));
     }
 

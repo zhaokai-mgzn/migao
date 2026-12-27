@@ -391,7 +391,7 @@ public class AfterSalesTicketService extends ServiceImpl<AfterSalesTicketMapper,
                 throw BusinessException.validationError("关联订单不存在");
             }
             if (order.getVoidedAt() != null) {
-                throw BusinessException.validationError("订单已作废，仅供查看，不能创建售后工单");
+                throw BusinessException.validationError("订单已关闭，仅供查看，不能创建售后工单");
             }
 
             // 状态门禁：退款/退货工单仅允许在已确认及以上的订单创建（与 refundOrder 一致）

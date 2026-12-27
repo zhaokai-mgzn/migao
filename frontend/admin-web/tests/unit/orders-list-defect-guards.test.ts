@@ -20,7 +20,7 @@
  *   （`whitespace-normal break-words`，**不得**锁 `whitespace-nowrap` —— 长姓名会压叠相邻列 / 撑出页面）、
  *   电话 `whitespace-nowrap`、地址 `break-words`；旧单串拼接 / 姓名 nowrap 形态不得回流；
  *   页面根 / 表格卡片 / `orders-table-scroll` 必须有 `min-w-0`（宽表只在表格内部横向滚动）。
- * - **F14**：作废订单走 `tone="danger"`；行内动作接 ≥40px 命中区变体；主行动也有命中区；
+ * - **F14**：关闭订单走 `tone="danger"`；行内动作接 ≥40px 命中区变体；主行动也有命中区；
  *   动作之间有装饰分隔符；操作列是 #10593 的纵向 `flex-col gap-1` —— 命中区按**纵向**布局校验
  *   （不再用横向相邻模型）；行密度无法在 jsdom 量化 ⇒ 登记为观察项（不宣称无回退）。
  * - **F25 / F5**：状态 tab 只含生命周期状态；含加工是独立开关；叠加筛选必须有可见 chip +
@@ -236,7 +236,7 @@ describe('F20 类级守卫：长姓名不撑出页面（页面根 / 卡片 / 滚
 // ============================ F14 行内动作 ============================
 
 const ROW_ACTION_ANCHORS: { file: string; needle: string; why: string }[] = [
-  { file: TABLE, needle: "tone={action.key === 'void' ? 'danger' : 'primary'}", why: '作废订单未走 danger tone' },
+  { file: TABLE, needle: "tone={action.key === 'void' ? 'danger' : 'primary'}", why: '关闭订单未走 danger tone' },
   { file: TABLE, needle: 'hitArea="comfortable"', why: '行内动作未接 ≥40px 命中区变体' },
   { file: TABLE, needle: 'data-testid="order-actions-separator"', why: '动作间缺装饰分隔符' },
   { file: TABLE, needle: 'className="px-2 min-h-10"', why: '主行动命中区不足 40px' },
@@ -304,7 +304,7 @@ describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区',
     expect(verticalActionsLayoutProblems(table, negativeY)).toContain('命中区带纵向 margin/padding（纵向相邻动作的可点区会重叠）')
   })
 
-  it('判别力自证：作废 tone 改回 primary / 命中区降到 h-8 ⇒ 各自判红', () => {
+  it('判别力自证：关闭 tone 改回 primary / 命中区降到 h-8 ⇒ 各自判红', () => {
     const table = read(TABLE)
     const rowAction = read(ROW_ACTION)
     const mutatedTable = table.replace(
@@ -314,7 +314,7 @@ describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区',
     expect(mutatedTable).not.toBe(table)
     expect(
       ROW_ACTION_ANCHORS.filter((a) => a.file === TABLE && !mutatedTable.includes(a.needle)).map((a) => a.why),
-    ).toContain('作废订单未走 danger tone')
+    ).toContain('关闭订单未走 danger tone')
 
     const mutatedPrimitive = rowAction.replaceAll('min-h-10', 'min-h-8')
     expect(mutatedPrimitive).not.toBe(rowAction)

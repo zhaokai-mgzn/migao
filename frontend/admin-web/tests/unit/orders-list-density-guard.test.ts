@@ -3,7 +3,7 @@
  * 订单列表表头/操作列密度守卫（issue #10587 / #10591 / #10594）。
  *
  * 2026-12-26 用户连续裁定：操作列去掉关闭订单并纵向排列、备注最后；列表字段收敛为 10 列
- * （去掉加急 / 打印 / 采购明细 / 实收款），操作只保留收款 / 去发货页 / 备注 / 查看详情 / 作废订单 / 处理退款。
+ * （去掉加急 / 打印 / 采购明细 / 实收款），操作只保留收款 / 去发货 / 备注 / 查看详情 / 关闭订单 / 处理退款。
  * 本守卫钉住源码形态，防止回退。
  */
 import { describe, it, expect } from 'vitest'
@@ -34,11 +34,12 @@ describe('订单列表表头/操作列密度（issue #10587 / #10594）', () => 
     expect(container).not.toContain('gap-3')
   })
 
-  it('关闭订单 / 发货 / 确认收货动作已移除；备注动作排在所有动作最后（issue #10591 / #10594）', () => {
+  it('发货 / 确认收货动作已移除；关闭订单（原作废订单）保留；备注动作排在所有动作最后（issue #10594 / #10610）', () => {
     expect(ORDER_TABLE).not.toContain("key: 'close'")
     expect(ORDER_TABLE).not.toContain("key: 'ship'")
     expect(ORDER_TABLE).not.toContain("key: 'receive'")
-    expect(ORDER_TABLE).not.toContain("label: '关闭订单'")
+    expect(ORDER_TABLE).toContain("label: '关闭订单'")
+    expect(ORDER_TABLE).not.toContain("label: '作废订单'")
     expect(ORDER_TABLE).not.toContain("label: '发货'")
     expect(ORDER_TABLE).not.toContain("label: '确认收货'")
     const viewAt = ORDER_TABLE.indexOf("key: 'view'")
@@ -56,5 +57,15 @@ describe('订单列表表头/操作列密度（issue #10587 / #10594）', () => 
     expect(ORDER_TABLE).toContain('姓名：')
     expect(ORDER_TABLE).toContain('电话：')
     expect(ORDER_TABLE).toContain('地址：')
+  })
+
+  it('订单号字号与货号一致且列留白收紧（issue #10610）', () => {
+    expect(ORDER_TABLE).toContain('pl-4 pr-2 py-1 font-mono text-xs text-neutral-800 whitespace-nowrap')
+    expect(ORDER_TABLE).toContain('货号 {item.productCode')
+    // 去发货页 → 去发货；作废订单 → 关闭订单
+    expect(ORDER_TABLE).toContain("label: '去发货'")
+    expect(ORDER_TABLE).not.toContain("label: '去发货页'")
+    expect(ORDER_TABLE).toContain("label: '关闭订单'")
+    expect(ORDER_TABLE).not.toContain("label: '作废订单'")
   })
 })

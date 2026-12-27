@@ -86,6 +86,10 @@ describe('OrderTable', () => {
     expect(cell).toHaveTextContent('窗帘')
     expect(cell).toHaveTextContent('货号 CL-001')
     expect(cell).toHaveTextContent('加工项：锁边、定型')
+    // issue #10610：商品名称一行，「货号」换行后紧跟货号值（独立一行）
+    const codeLine = within(cell).getByText('货号 CL-001')
+    expect(codeLine.tagName).toBe('DIV')
+    expect(within(cell).getByText('窗帘').tagName).toBe('DIV')
     expect(cell).toHaveTextContent('单价：99元')
     expect(cell).toHaveTextContent('购买米数：3米')
   })
@@ -151,13 +155,13 @@ describe('OrderTable', () => {
     const labels = within(actions)
       .getAllByRole('button')
       .map((b) => (b.textContent || '').trim())
-    expect(labels).toEqual(['去发货页', '查看详情', '备注'])
+    expect(labels).toEqual(['去发货', '查看详情', '备注'])
     expect(labels[labels.length - 1]).toBe('备注')
     for (const removed of ['发货', '关闭订单', '确认收货']) {
       expect(within(actions).queryByText(removed)).toBeNull()
     }
-    // 点击「去发货页」走既有路由回调
-    fireEvent.click(screen.getByRole('button', { name: '去发货页' }))
+    // 点击「去发货」走既有路由回调（issue #10610：按钮文案由「去发货页」改为「去发货」）
+    fireEvent.click(screen.getByRole('button', { name: '去发货' }))
     expect(defaultProps.onGoShipPage).toHaveBeenCalledWith(mockOrder)
   })
 
@@ -279,6 +283,23 @@ describe('OrderTable', () => {
     expect(cell).toHaveTextContent('杭州市测试路 102 号')
     expect(cell.querySelector('.truncate')).toBeNull()
     expect(cell.innerHTML).toContain('whitespace-normal')
+  })
+
+  it('订单号字号与货号一致（text-xs），并收紧订单号列留白（issue #10610）', () => {
+    render(<OrderTable {...defaultProps} />)
+    const firstCell = screen.getByTestId('order-row-order-001').querySelector('td') as HTMLElement
+    expect(firstCell.className).toContain('text-xs')
+    expect(firstCell.className).toContain('pr-2')
+    expect(firstCell.className).not.toContain('pr-4')
+    // 货号仍是 text-xs（两者同字号）
+    expect(screen.getByTestId('order-products-order-001').querySelector('.text-xs')).toBeTruthy()
+  })
+
+  it('授权作废（关闭）回调时，操作列显示「关闭订单」（issue #10610）', () => {
+    render(<OrderTable {...defaultProps} onVoid={vi.fn()} />)
+    const actions = screen.getByTestId('order-actions-order-001')
+    expect(within(actions).getByRole('button', { name: '关闭订单' })).toBeInTheDocument()
+    expect(within(actions).queryByRole('button', { name: '作废订单' })).toBeNull()
   })
 
   it('F-02 备注列不截断（issue #10343）', () => {

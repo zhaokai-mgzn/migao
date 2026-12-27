@@ -105,4 +105,10 @@ describe('OrderStatusBadge Component', () => {
     render(<OrderStatusBadge status="completed" className="extra-class" />)
     expect(screen.getByText('已完成').className).toContain('extra-class')
   })
+
+  it('关闭（原作废）订单显示「已关闭」（issue #10610）', () => {
+    render(<OrderStatusBadge status="closed" voided />)
+    expect(screen.getByText('已关闭')).toBeInTheDocument()
+    expect(screen.queryByText('已作废')).toBeNull()
+  })
 })

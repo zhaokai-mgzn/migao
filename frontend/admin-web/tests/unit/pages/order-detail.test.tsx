@@ -2176,7 +2176,7 @@ describe('OrderDetailPage', () => {
       expect(within(secondary).getByRole('button', { name: '退款' })).toBeInTheDocument()
     })
 
-    it('管理员可见「作废订单」：原因必填，提交调用 voidOrder 并带原因（issue #10182）', async () => {
+    it('管理员可见「关闭订单」：原因必填，提交调用 voidOrder 并带原因（issue #10182 / #10610）', async () => {
       mockGetOrder.mockResolvedValue({
         data: { data: { ...mockOrder, status: 'confirmed', refundAmount: 0 } },
       })
@@ -2184,7 +2184,7 @@ describe('OrderDetailPage', () => {
 
       const operation = await screen.findByTestId('order-operation-region')
       fireEvent.click(within(operation).getByTestId('void-order-entry'))
-      const modal = await screen.findByRole('dialog', { name: '作废订单' })
+      const modal = await screen.findByRole('dialog', { name: '关闭订单' })
       const confirm = within(modal).getByTestId('void-order-confirm')
       expect(confirm).toBeDisabled()
       fireEvent.change(within(modal).getByTestId('void-order-reason'), { target: { value: '录错单' } })
@@ -2192,19 +2192,31 @@ describe('OrderDetailPage', () => {
       await waitFor(() => expect(mockVoidOrder).toHaveBeenCalledWith('test-order-123', { reason: '录错单' }))
     })
 
-    it('已作废订单详情只读：不再渲染加急/到货日写控件（issue #10200）', async () => {
+    it('管理员待付款：详情页只出现一枚「关闭订单」（管理员关闭入口替代普通关闭，issue #10610）', async () => {
+      authMock.state.user.capabilities = { voidOrder: true }
+      mockGetOrder.mockResolvedValue({
+        data: { data: { ...mockOrder, status: 'pending', refundAmount: 0 } },
+      })
+      render(<OrderDetailPage />)
+
+      const operation = await screen.findByTestId('order-operation-region')
+      expect(within(operation).getAllByRole('button', { name: '关闭订单' })).toHaveLength(1)
+      expect(within(operation).getByTestId('void-order-entry')).toBeInTheDocument()
+    })
+
+    it('已关闭订单详情只读：不再渲染加急/到货日写控件（issue #10200 / #10610）', async () => {
       authMock.state.user.capabilities = { voidOrder: true }
       mockGetOrder.mockResolvedValue({
         data: { data: { ...mockOrder, status: 'cancelled', voidedAt: '2026-12-20T00:51:09+08:00', voidReason: '录错单', closeReason: '录错单' } },
       })
       render(<OrderDetailPage />)
 
-      expect(await screen.findByText('已作废')).toBeInTheDocument()
+      expect(await screen.findByText('已关闭')).toBeInTheDocument()
       expect(screen.queryByTestId('order-urgency-panel')).toBeNull()
-      expect(screen.getByText(/已作废，仅供查看/)).toBeInTheDocument()
+      expect(screen.getByText(/已关闭，仅供查看/)).toBeInTheDocument()
     })
 
-    it('非管理员看不到「作废订单」入口（capabilities.voidOrder=false）', async () => {
+    it('非管理员看不到管理员「关闭订单」入口（capabilities.voidOrder=false）', async () => {
       authMock.state.user.capabilities = { voidOrder: false }
       mockGetOrder.mockResolvedValue({
         data: { data: { ...mockOrder, status: 'confirmed', refundAmount: 0 } },

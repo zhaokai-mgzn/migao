@@ -171,7 +171,7 @@ export default function OrderDetailPage() {
   const [shipmentsReadError, setShipmentsReadError] = useState(false)
   const [closeModalOpen, setCloseModalOpen] = useState(false)
   const [closeSubmitting, setCloseSubmitting] = useState(false)
-  // 订单作废（issue #10182）：仅管理员（服务端能力位 voidOrder）可见/可用
+  // 订单关闭（issue #10182，原作废）：仅管理员（服务端能力位 voidOrder）可见/可用
   const [voidModalOpen, setVoidModalOpen] = useState(false)
   const [voidSubmitting, setVoidSubmitting] = useState(false)
   const canVoidOrder = useAuthStore((s) => s.user?.capabilities?.voidOrder) === true
@@ -619,17 +619,17 @@ export default function OrderDetailPage() {
     }
   }
 
-  // 订单作废（issue #10182）：取消订单并作废加工单/计件工资等衍生数据（只标记不删除）
+  // 订单关闭（issue #10182，原作废）：取消订单并标记加工单/计件工资等衍生数据（只标记不删除）
   const handleConfirmVoid = async (reason: string) => {
     if (!order) return
     setVoidSubmitting(true)
     try {
       await orderApi.voidOrder(order.id, { reason })
-      toast.success('订单已作废')
+      toast.success('订单已关闭')
       setVoidModalOpen(false)
       loadOrder()
     } catch (e) {
-      toastRequestError(e, '作废订单失败')
+      toastRequestError(e, '关闭订单失败')
     } finally {
       setVoidSubmitting(false)
     }
@@ -921,7 +921,7 @@ export default function OrderDetailPage() {
             // issue #7079 第 5 包：要不要作业 / 要哪一型，一律取服务端读面（`work_order_kind`）——
             // 旧写法 `processingItems.length > 0` 只覆盖「含加工项」那一半，卖布单被漏掉 ⇒ 没有生成出口。
             workOrderKind={workOrderKindOf(order)}
-            // issue #9772：历史迁移单（有旧系统单号）不渲染「作废后重新下单」那条指引
+            // issue #9772：历史迁移单（有旧系统单号）不渲染「关闭后重新下单」那条指引
             isImportedHistory={Boolean((order as { externalOrderNo?: string | null }).externalOrderNo)}
             operations={orderOperations}
             onStatusChange={setProcessingOrder}
@@ -1112,7 +1112,7 @@ export default function OrderDetailPage() {
         </SectionCard>
       )}
 
-      {/* 订单作废弹窗（issue #10182，管理员专用） */}
+      {/* 订单关闭弹窗（issue #10182，管理员专用；原作废） */}
       <VoidOrderModal
         open={voidModalOpen}
         onClose={() => setVoidModalOpen(false)}
@@ -1271,7 +1271,7 @@ interface OperationSectionProps {
   order: Order
   /** 加工单（ProcessingOrderBlock 上报；null = 无加工单/未生成/查询失败） */
   processingOrder: ProcessingOrder | null
-  /** 是否展示「作废订单」（服务端能力位 voidOrder，仅管理员） */
+  /** 是否展示「关闭订单」（服务端能力位 voidOrder，仅管理员） */
   canVoidOrder: boolean
   onVoid: () => void
   onClose: () => void
@@ -1386,7 +1386,9 @@ function OperationSection({
           修改订单
         </Button>
       )}
-      {status === 'pending_payment' && (
+      {/* issue #10610：管理员有「关闭订单」（原「作废订单」）入口时不再叠加普通关闭按钮，
+          避免同一屏出现两个同名「关闭订单」；非管理员仍保留待付款关闭入口。 */}
+      {status === 'pending_payment' && !canVoidOrder && (
         <Button variant="secondary" onClick={onClose} className="w-full gap-1.5">
           关闭订单
         </Button>
@@ -1403,7 +1405,7 @@ function OperationSection({
           onClick={onVoid}
           className="w-full text-red-600"
         >
-          作废订单
+          关闭订单
         </Button>
       )}
     </>
@@ -1478,20 +1480,18 @@ function OperationSection({
 
       {status === 'closed' && (
         <div>
-          <div className="mb-2 text-2xl font-semibold text-neutral-700">
-            {order.voidedAt ? '已作废' : '已关闭'}
-          </div>
-          {order.voidedAt ? (
+          <div className="mb-2 text-2xl font-semibold text-neutral-700">已关闭</div>
+          {(order.voidReason || order.closeReason || order.voidedAt) && (
             <div className="space-y-1 text-sm text-neutral-600">
-              {order.voidReason && <div>作废原因：{order.voidReason}</div>}
-              <div>
-                作废时间：<DateTimeCell value={order.voidedAt} />
-              </div>
+              {(order.voidReason || order.closeReason) && (
+                <div>关闭原因：{order.voidReason || order.closeReason}</div>
+              )}
+              {order.voidedAt && (
+                <div>
+                  关闭时间：<DateTimeCell value={order.voidedAt} />
+                </div>
+              )}
             </div>
-          ) : (
-            order.closeReason && (
-              <div className="text-sm text-neutral-600">关闭原因：{order.closeReason}</div>
-            )
           )}
         </div>
       )}
@@ -1505,7 +1505,7 @@ function OperationSection({
           保存成功后父级 loadOrder 重新拉单，徽标刷新为服务端真值。 */}
       {order.voidedAt ? (
         <div className="mt-5 border-t border-neutral-100 pt-4 text-sm text-neutral-600">
-          加急：{order.isUrgent ? '是' : '否'} · 交付日期：{order.requiredDeliveryDate || '未指定'}（已作废，仅供查看）
+          加急：{order.isUrgent ? '是' : '否'} · 交付日期：{order.requiredDeliveryDate || '未指定'}（已关闭，仅供查看）
         </div>
       ) : (
         <div className="mt-5 border-t border-neutral-100 pt-4">

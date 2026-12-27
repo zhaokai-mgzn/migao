@@ -131,7 +131,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   upsert_tier: '保存阶梯价',
   upsert_vip_level: '保存等级价',
   verify_account: '验证收货账号',
-  void: '作废',
+  void: '关闭',
 }
 
 /** 操作人显示名：姓名 → 账号 → 「未知操作人」。不显示内部 ID 样式以外的机器标识。 */

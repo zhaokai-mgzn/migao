@@ -40,9 +40,9 @@ export interface OrderTableProps {
   loading: boolean
   onView: (order: OrderBrief) => void
   onRemark: (order: OrderBrief) => void
-  /** 订单作废（issue #10182）：管理员专用；缺省/无权限 ⇒ 不渲染入口 */
+  /** 订单关闭（issue #10182，原作废）：管理员专用；缺省/无权限 ⇒ 不渲染入口 */
   onVoid?: (order: OrderBrief) => void
-  /** 去发货页（既有整页发货表单）：待发货行展示 */
+  /** 去发货（既有整页发货表单）：待发货行展示 */
   onGoShipPage?: (order: OrderBrief) => void
   onRefund?: (order: OrderBrief) => void
   onConfirmPayment?: (order: OrderBrief) => void
@@ -136,7 +136,7 @@ export default function OrderTable({
   /**
    * 行内操作（issue #10594）：只保留用户指定的可执行动作，按钮纵向排列、备注固定最后。
    *
-   * 主行动只有待付款的「收款」；发货不再从列表直接发起（保留「去发货页」），
+   * 主行动只有待付款的「收款」；发货不再从列表直接发起（保留「去发货」），
    * 确认收货 / 关闭订单不在列表展示（订单详情页仍保留）。权限与业务条件不变。
    */
   const renderActions = (order: OrderBrief) => {
@@ -154,16 +154,16 @@ export default function OrderTable({
 
     const actions: { key: string; label: string; onClick: () => void }[] = []
     if (displayStatus === 'pending_shipment' && onGoShipPage) {
-      actions.push({ key: 'ship-page', label: '去发货页', onClick: () => onGoShipPage(order) })
+      actions.push({ key: 'ship-page', label: '去发货', onClick: () => onGoShipPage(order) })
     }
     actions.push({ key: 'view', label: '查看详情', onClick: () => onView(order) })
     if (onVoid && displayStatus !== 'closed' && displayStatus !== 'refund') {
-      actions.push({ key: 'void', label: '作废订单', onClick: () => onVoid(order) })
+      actions.push({ key: 'void', label: '关闭订单', onClick: () => onVoid(order) })
     }
     if (refundable && !alreadyRefunded && onRefund) {
       actions.push({ key: 'refund', label: '处理退款', onClick: () => onRefund(order) })
     }
-    // 已作废订单仅展示：备注是写操作（后端 422），这里也不再给出可点入口。
+    // 已关闭订单仅展示：备注是写操作（后端 422），这里也不再给出可点入口。
     // issue #10591：备注固定排在操作列表最后；关闭订单按钮不再出现在列表（详情页仍可关闭）。
     if (!order.voidedAt) {
       actions.push({ key: 'remark', label: '备注', onClick: () => onRemark(order) })
@@ -201,7 +201,7 @@ export default function OrderTable({
         )}
         {actions.map((action) => (
           <Fragment key={action.key}>
-            {/* issue #10565 F14：不可逆的「作废订单」走 danger tone，并在它之前加分隔线——
+            {/* issue #10565 F14：不可逆的「关闭订单」走 danger tone，并在它之前加分隔线——
                 危险动作与普通动作在权重与分组上都能区分（改前与「查看详情」同色）。 */}
             {action.key === 'void' && (
               <span
@@ -268,7 +268,7 @@ export default function OrderTable({
                 onClick={(event) => rowClickGuard.handleRowClick(order, event)}
               >
                 {/* 订单号（issue #8011：手抄必错 ⇒ 单元格内给复制入口） */}
-                <td className="pl-4 pr-4 py-1 font-mono text-neutral-800 whitespace-nowrap">
+                <td className="pl-4 pr-2 py-1 font-mono text-xs text-neutral-800 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1">
                     {order.orderNo || order.id}
                     <Button
@@ -418,10 +418,8 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
                     key={item.id ?? `${order.id}-product-${itemIdx}`}
                     className="text-xs leading-snug whitespace-normal break-words"
                   >
-                    <div>
-                      <span className="text-neutral-900 font-medium">{item.productName}</span>{' '}
-                      <span className="text-neutral-600">货号 {item.productCode || '-'}</span>
-                    </div>
+                    <div className="text-neutral-900 font-medium">{item.productName}</div>
+                    <div className="text-neutral-600">货号 {item.productCode || '-'}</div>
                     <div className="text-neutral-600">加工项：{names.length > 0 ? names.join('、') : '无'}</div>
                     <div className="text-neutral-600">
                       单价：{formatOptionalYuan(item.unitPrice)}；购买米数：{formatOptionalMeters(item.quantity)}

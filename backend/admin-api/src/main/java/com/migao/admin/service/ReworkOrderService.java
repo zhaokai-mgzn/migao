@@ -296,7 +296,7 @@ public class ReworkOrderService {
         }
         Order order = orderMapper.selectById(orderId);
         if (order != null && order.getVoidedAt() != null) {
-            throw BusinessException.validationError("订单已作废，仅供查看，不能开返工单");
+            throw BusinessException.validationError("订单已关闭，仅供查看，不能开返工单");
         }
     }
 

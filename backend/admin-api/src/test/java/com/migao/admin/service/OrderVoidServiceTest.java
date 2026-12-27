@@ -221,7 +221,7 @@ class OrderVoidServiceTest {
 
         assertThatThrownBy(() -> service.voidOrder(ORDER_ID, "重复", TENANT, ACTOR))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("不能重复作废");
+                .hasMessageContaining("不能重复关闭");
         verify(orderMapper, never()).update(any(), any());
     }
 
@@ -232,7 +232,7 @@ class OrderVoidServiceTest {
 
         assertThatThrownBy(() -> service.voidOrder(ORDER_ID, "  ", TENANT, ACTOR))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("作废订单必须填写原因");
+                .hasMessageContaining("关闭订单必须填写原因");
         verify(orderMapper, never()).selectOne(any());
     }
 }
