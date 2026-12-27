@@ -3311,6 +3311,23 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
             <div className="p-4">
               <SectionTitle icon={<Zap className="w-4 h-4" />} title="加急 / 交付日期" />
               <div className="mt-2 grid grid-cols-1 items-center gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="min-w-[12rem] sm:col-span-2 xl:col-span-1">
+                  {/* 交付日期（#10465）：默认业务日 + 7 天；清空 = 显式未指定。 */}
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor="requiredDeliveryDate"
+                      className="shrink-0 whitespace-nowrap text-sm font-medium text-neutral-700"
+                    >
+                      交付日期
+                    </label>
+                    {/* issue #10563 F16：共享 DateField（固定 YYYY-MM-DD 展示、内部值仍是 ISO） */}
+                    <DateField
+                      id="requiredDeliveryDate"
+                      value={requiredDeliveryDate}
+                      onChange={setRequiredDeliveryDate}
+                    />
+                  </div>
+                </div>
                 <div className="flex items-center gap-3">
                   {/*
                     开关用 `role="switch"` 的按钮（**不是** `<input type="checkbox">`）：
@@ -3369,23 +3386,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     </span>
                     <span className="text-sm text-neutral-700">外发加工（交给加工厂）</span>
                   </button>
-                </div>
-                <div className="min-w-[12rem] sm:col-span-2 xl:col-span-1">
-                  {/* 交付日期（#10465）：默认业务日 + 7 天；清空 = 显式未指定。 */}
-                  <div className="flex items-center gap-2">
-                    <label
-                      htmlFor="requiredDeliveryDate"
-                      className="shrink-0 whitespace-nowrap text-sm font-medium text-neutral-700"
-                    >
-                      交付日期
-                    </label>
-                    {/* issue #10563 F16：共享 DateField（固定 YYYY-MM-DD 展示、内部值仍是 ISO） */}
-                    <DateField
-                      id="requiredDeliveryDate"
-                      value={requiredDeliveryDate}
-                      onChange={setRequiredDeliveryDate}
-                    />
-                  </div>
                 </div>
               </div>
             </div>

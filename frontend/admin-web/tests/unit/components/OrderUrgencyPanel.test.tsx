@@ -1,4 +1,4 @@
-// case_ids: PR-079, OR-084
+// case_ids: PR-079, OR-084, UI-194
 //
 // PR-079（issue #5177）：订单详情页上的**加急 / 到货日改单控件**（`OrderUrgencyPanel`）。
 //
@@ -231,9 +231,24 @@ describe('OrderUrgencyPanel 可用性修复（issue #10563）', () => {
     expect(date.compareDocumentPosition(urgent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const label = screen.getByText('交付日期')
     expect(label.className).not.toContain('block')
-    expect(label.parentElement).toBe(date.parentElement)
+    expect(label.parentElement?.contains(date)).toBe(true)
     expect(label.parentElement?.className).toContain('flex')
     expect(label.parentElement?.className).toContain('items-center')
+  })
+
+  it('issue #10635：订单详情交付日期可点开日期选择器并重新选择年月日', async () => {
+    render(<OrderUrgencyPanel order={order({ isUrgent: false, requiredDeliveryDate: null })} onChanged={vi.fn()} />)
+    fireEvent.click(dateInput())
+    expect(screen.getByRole('dialog', { name: '选择日期' })).toBeInTheDocument()
+
+    const now = new Date()
+    const month = String(now.getMonth() + 1).padStart(2, '0')
+    const iso = `${now.getFullYear()}-${month}-15`
+    fireEvent.click(screen.getByTestId(`date-picker-day-${iso}`))
+    expect(dateInput().value).toBe(iso)
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(mockUpdateUrgency).toHaveBeenCalledTimes(1))
+    expect(mockUpdateUrgency.mock.calls[0][1]).toMatchObject({ requiredDeliveryDate: iso })
   })
 
   it('issue #10594：交付日期不能早于订单创建日期；创建当日及之后可选', async () => {

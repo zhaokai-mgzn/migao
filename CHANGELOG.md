@@ -18,6 +18,13 @@
 - 「质检记录」页进入即显示最近质检记录列表（时间 / 成品帘 / 判定 / 原因 / 检验人，最新在前最多 20 条，新增工人只读端点 `GET /api/worker/quality/records`）；「按件查看」降为次要入口（点开才扫码/输码，继续按套号 × 部位查看状态与历史记录）。
 - 判据：`frontend/bmini-app/tests/worker-home-menu.test.tsx`、`worker-quality-page.test.tsx`、`page-entry-reachability.test.ts`、`report-h5/tests/worker-h5-scan-complete.test.mjs`；`backend/admin-api/src/test/java/com/migao/admin/controller/WorkerQualityControllerTest.java`、`QualityCheckServiceTest.java`。
 
+### 新增订单交付日期前置 + 新增/订单详情交付日期改为日期选择器（2026-12-27，issue #10635）
+
+- 新增订单页「加急 / 交付日期」卡片：交付日期移到「加急（插队）」之前，卡片内顺序为 交付日期 → 加急 → 外发加工（与订单详情页一致）；默认交付日期（业务日 +7 天）、清空语义与提交请求不变。
+- 共享 `DateField` 升级为日期选择器（新增订单页与订单详情 `OrderUrgencyPanel` 共用）：点击输入框或日历按钮打开日历面板，**每次打开默认定位到当天年月**、今天有标记；支持切换年份 / 月份并点击日期重选年月日，提供「今天」「清空」；`min`（订单详情不得早于订单创建日期）之前的日期不可选。
+- 保留固定 `YYYY-MM-DD` 展示、内部 ISO 值、键盘输入、非法日期不落值与清空能力；不改 `requiredDeliveryDate` 契约、保存请求与权限。
+- 判据：`DateField.test.tsx`、`orders-new-usability.test.tsx`、`OrderUrgencyPanel.test.tsx`、`order-usability-guard.test.ts`；用例 UI-194。
+
 ### 拍照发货首页入口改为与实际要求一致的单据（2026-12-27，issue #10627）
 
 - 工人首页「拍照发货」副标题由「拍运单 / 商品标签 ⇒ 生成发货单」改为「拍成品出库单 / 物流面单 ⇒ 生成发货单」，与页内要求（成品出库单 + 物流面单）一致；不改页内流程和服务端字段。

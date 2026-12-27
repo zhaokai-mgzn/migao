@@ -204,7 +204,7 @@ describe('新建订单页 · 加急 / 到货日（PR-079 判据 2：缺省不变
     //    改前两者的父元素是那个**竖排**的 `min-w-[12rem]` 格（label 是 `block` + `mb-1.5`、控件 `w-full`）
     //    ⇒ 下面第 1 条（row 不是 flex）当场红。
     const row = label.parentElement as HTMLElement
-    expect(row).toBe(input.parentElement)
+    expect(row.contains(input)).toBe(true)
     expect(row.className).toMatch(/(^|\s)flex(\s|$)/)
     expect(row.className).toMatch(/(^|\s)items-center(\s|$)/)
     // label 不再是「独占一行的块」：不得带 block / mb-*
@@ -235,7 +235,8 @@ describe('新建订单页 · 加急 / 到货日（PR-079 判据 2：缺省不变
     }
 
     // ② 每个控件的行容器都是 flex + items-center；开关不得再带 mt-* 垂直偏移（会错开中心线）
-    for (const row of [urgent.parentElement, outsourced.parentElement, dateInput.parentElement]) {
+    const dateLabel = within(card).getByText('交付日期', { selector: 'label' })
+    for (const row of [urgent.parentElement, outsourced.parentElement, dateLabel.parentElement]) {
       expect(row?.className).toMatch(/(^|\s)flex(\s|$)/)
       expect(row?.className).toMatch(/(^|\s)items-center(\s|$)/)
     }

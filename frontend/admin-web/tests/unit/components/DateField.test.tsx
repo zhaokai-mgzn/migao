@@ -1,4 +1,4 @@
-// case_ids: OR-084, PR-079
+// case_ids: OR-084, PR-079, UI-194
 // @vitest-environment jsdom
 /**
  * 订单域共享日期输入 `DateField`（issue #10563 F16）。
@@ -10,7 +10,7 @@
  * - 可键盘操作、可清空（清空 ⇒ `onChange('')`）；非法输入**不向下游传值**，失焦后回到最近一次合法值；
  * - 可访问名来自外部 `<label htmlFor>`（或 `aria-label`）。
  */
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import DateField, { isValidIsoDate } from '@/components/orders/DateField'
 
@@ -154,5 +154,82 @@ describe('DateField（#10563 F16）', () => {
     expect(isValidIsoDate('2026-2-3')).toBe(false)
     expect(isValidIsoDate('2026-13-01')).toBe(false)
     expect(isValidIsoDate('')).toBe(false)
+  })
+})
+
+describe('DateField 日期选择器（issue #10635）', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function openPicker(value = '', min?: string) {
+    const onChange = vi.fn()
+    render(<Harness value={value} onChange={onChange} min={min} />)
+    const input = screen.getByLabelText('交付日期') as HTMLInputElement
+    fireEvent.click(input)
+    return { input, onChange }
+  }
+
+  function freezeToday(year = 2026, month = 12, day = 27) {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(year, month - 1, day, 10, 0, 0))
+  }
+
+  it('点开日期选择器默认定位到当天年月，今天有标记', () => {
+    freezeToday(2026, 12, 27)
+    openPicker('2027-03-05')
+
+    expect(screen.getByRole('dialog', { name: '选择日期' })).toBeInTheDocument()
+    expect((screen.getByLabelText('年份') as HTMLSelectElement).value).toBe('2026')
+    expect((screen.getByLabelText('月份') as HTMLSelectElement).value).toBe('12')
+    const today = screen.getByTestId('date-picker-day-2026-12-27')
+    expect(today).toHaveAttribute('data-today', 'true')
+    expect(screen.getByText('今天')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '清空' })).toBeInTheDocument()
+  })
+
+  it('可修改年份 / 月份并重新选择日期（年月日都可改）', () => {
+    freezeToday(2026, 12, 27)
+    const { onChange } = openPicker('2026-12-31')
+
+    fireEvent.change(screen.getByLabelText('年份'), { target: { value: '2027' } })
+    fireEvent.change(screen.getByLabelText('月份'), { target: { value: '2' } })
+    fireEvent.click(screen.getByTestId('date-picker-day-2027-02-03'))
+
+    expect(onChange).toHaveBeenLastCalledWith('2027-02-03')
+    expect(screen.queryByRole('dialog', { name: '选择日期' })).not.toBeInTheDocument()
+  })
+
+  it('「今天」选择当天、「清空」清为未指定', () => {
+    freezeToday(2026, 12, 27)
+    const { input, onChange } = openPicker('2027-03-05')
+    fireEvent.click(screen.getByTestId('date-picker-today'))
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-27')
+
+    fireEvent.click(input)
+    fireEvent.click(screen.getByRole('button', { name: '清空' }))
+    expect(onChange).toHaveBeenLastCalledWith('')
+  })
+
+  it('min 下限：早于下限的日期不可选，当下限当天可选', () => {
+    freezeToday(2026, 12, 27)
+    const { onChange } = openPicker('', '2026-12-15')
+
+    const tooEarly = screen.getByTestId('date-picker-day-2026-12-14') as HTMLButtonElement
+    expect(tooEarly).toBeDisabled()
+    fireEvent.click(tooEarly)
+    expect(onChange).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByTestId('date-picker-day-2026-12-15'))
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-15')
+  })
+
+  it('日历图标按钮可打开日期选择器；Escape 关闭', () => {
+    freezeToday(2026, 12, 27)
+    render(<Harness value="2026-12-31" onChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '打开日期选择器' }))
+    expect(screen.getByRole('dialog', { name: '选择日期' })).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('dialog', { name: '选择日期' }), { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: '选择日期' })).not.toBeInTheDocument()
   })
 })
