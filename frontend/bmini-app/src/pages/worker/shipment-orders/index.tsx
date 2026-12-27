@@ -91,9 +91,15 @@ function OrderRow({
       <Text className='shipment-orders__no' data-testid={`shipment-orders-no-${index}`}>
         {textOrMissing(order.order_no)}
       </Text>
-      <Text className='shipment-orders__line' data-testid={`shipment-orders-consignee-${index}`}>
-        收货人：{textOrMissing(order.customer_name)}　电话：{textOrMissing(order.customer_phone)}
-      </Text>
+      {/* 收货人 / 电话拆两行：长收货人姓名会把「电话：」留在行尾、号码挤到下一行（issue #10625） */}
+      <View className='shipment-orders__contact' data-testid={`shipment-orders-consignee-${index}`}>
+        <Text className='shipment-orders__line' data-testid={`shipment-orders-contact-name-${index}`}>
+          收货人：{textOrMissing(order.customer_name)}
+        </Text>
+        <Text className='shipment-orders__line' data-testid={`shipment-orders-contact-phone-${index}`}>
+          电话：{textOrMissing(order.customer_phone)}
+        </Text>
+      </View>
       <Text
         className='shipment-orders__line shipment-orders__addr'
         data-testid={`shipment-orders-address-${index}`}

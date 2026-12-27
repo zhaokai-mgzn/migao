@@ -189,6 +189,34 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     expect(screen.getByTestId('shipment-orders-logistics-1').textContent).toContain('快递 · 顺丰')
   })
 
+  it('F2 长收货人姓名：电话标签与号码成组，不被拆到两行（issue #10625）', async () => {
+    mockList.mockResolvedValue(
+      okPage([
+        {
+          ...READY_ROW,
+          order_id: 'o-long-name',
+          order_no: '0901-000099',
+          customer_name: '验收-1225-V270选项优先-82989',
+          customer_phone: '13900002636',
+        },
+      ]),
+    )
+    renderPage()
+
+    await screen.findByTestId('shipment-orders-list')
+    expect(screen.getByTestId('shipment-orders-consignee-0').textContent).toContain(
+      '验收-1225-V270选项优先-82989',
+    )
+    expect(screen.getByTestId('shipment-orders-consignee-0').textContent).toContain('13900002636')
+
+    // 电话标签和号码必须在同一个不可拆分的独立节点里；否则长姓名会把「电话：」留在上一行
+    const phone = screen.getByTestId('shipment-orders-contact-phone-0')
+    expect(phone.textContent).toContain('电话：13900002636')
+    expect(phone.textContent).not.toContain('收货人')
+    const name = screen.getByTestId('shipment-orders-contact-name-0')
+    expect(name.textContent).toContain('收货人：验收-1225-V270选项优先-82989')
+  })
+
   it('⓪ 计数行只说「待出库 N 单」——不再声称「全部套已完工」（#10071）', async () => {
     mockList.mockResolvedValue(okPage([]))
     renderPage()
