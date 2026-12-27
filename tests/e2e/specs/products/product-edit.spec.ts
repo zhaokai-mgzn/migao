@@ -91,7 +91,7 @@ test.describe('商品编辑', () => {
 
   test('应回填已有颜色', async ({ page }) => {
     // 颜色行应包含"红色"
-    await expect(page.locator('input[placeholder="主色(必选)"]').first()).toHaveValue('红色')
+    await expect(page.locator('input[placeholder="请输入商品色号"]').first()).toHaveValue('红色')
   })
 
   test('应回填 SKU 矩阵数据', async ({ page }) => {

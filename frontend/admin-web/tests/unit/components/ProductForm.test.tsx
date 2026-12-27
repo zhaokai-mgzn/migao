@@ -2,7 +2,7 @@
  * ProductForm 组件测试
  * 覆盖：#646 移除 in_warehouse — 按钮数量、labelMap 无仓库中
  * #4371：加工项与商品解耦 —— 表单不再有「是否支持加工」与加工项配置编辑区
- * case_ids: PR-008, PR-017, PR-042, PR-043, PR-044, OR-046, UI-055, UI-197, UI-198, UI-199
+ * case_ids: PR-008, PR-017, PR-042, PR-043, PR-044, OR-046, UI-055, UI-197, UI-198, UI-199, UI-200
  * #6662：存草稿并离开不得谎报已存（校验失败 ⇒ 弹窗保持打开 + 错误逐条可见）
  */
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
@@ -19,7 +19,15 @@ vi.mock('@/components/products/ImageUploader', () => ({
 vi.mock('@/components/products/SkuMatrix', () => ({
   default: (props: any) => {
     const React = require('react')
-    return React.createElement('div', { 'data-testid': 'sku-matrix' }, 'SkuMatrix')
+    return React.createElement(
+      'div',
+      {
+        'data-testid': 'sku-matrix',
+        'data-door-widths': JSON.stringify(props.value?.doorWidths ?? []),
+        'data-sku-count': String((props.value?.skus ?? []).length),
+      },
+      'SkuMatrix'
+    )
   },
 }))
 vi.mock('@/components/products/ProductAttributes', () => ({
@@ -98,6 +106,62 @@ describe('ProductForm (#1284 — 表单行对齐)', () => {
     }
     expect(screen.queryByText(/商品的基础属性（不是 SKU 组合项）/)).toBeNull()
     expect(screen.queryByText(/客户下单时可要求优先按整卷发货/)).toBeNull()
+  })
+
+  it('issue #10677：无必填星的标签预留星号位，文字与必填标签左对齐（不与 * 对齐）', () => {
+    render(<ProductForm onSubmit={mockOnSubmit} />)
+    const labelOf = (text: string) =>
+      screen.getByText(text).closest('label') as HTMLElement
+    const slotOf = (text: string) =>
+      labelOf(text).querySelector('span') as HTMLElement
+
+    for (const text of ['商品分类', '商品名称', '商品属性', '售卖方式', '商品描述', '详情图']) {
+      const label = labelOf(text)
+      expect(label.className).toContain('w-28')
+      expect(label.className).toContain('text-left')
+      // 必填 / 非必填共用同一固定宽度星号占位
+      expect(slotOf(text).className).toContain('w-3')
+    }
+    expect(slotOf('商品分类').textContent).toBe('*')
+    expect(slotOf('商品名称').textContent).toBe('*')
+    expect(slotOf('商品属性').textContent).toBe('')
+    expect(slotOf('商品描述').textContent).toBe('')
+    expect(slotOf('详情图').textContent).toBe('')
+  })
+
+  it('issue #10677：新增商品默认选好三个规格尺寸 2.8米 / 3.2米 / 3.4米', () => {
+    render(<ProductForm onSubmit={mockOnSubmit} />)
+    expect(screen.getByTestId('sku-matrix').getAttribute('data-door-widths')).toBe(
+      '["2.8","3.2","3.4"]',
+    )
+  })
+
+  it('issue #10677：编辑回填的规格尺寸覆盖默认三项', () => {
+    render(
+      <ProductForm
+        onSubmit={mockOnSubmit}
+        initialData={{ name: '存量商品', doorWidths: ['3.2'] } as never}
+      />
+    )
+    expect(screen.getByTestId('sku-matrix').getAttribute('data-door-widths')).toBe('["3.2"]')
+  })
+
+  it('issue #10677：图片识别只带回颜色时，按默认规格尺寸补齐 SKU 行', async () => {
+    render(
+      <ProductForm
+        onSubmit={mockOnSubmit}
+        initialData={
+          {
+            name: '识别商品',
+            colors: [{ id: '-1', colorName: '米白', remark: '', sortOrder: 0 }],
+            skus: [],
+          } as never
+        }
+      />
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('sku-matrix').getAttribute('data-sku-count')).toBe('3'),
+    )
   })
 
   it('提交时规格属性英文 key 转中文 key 落库（issue #3044）', async () => {
@@ -237,8 +301,9 @@ describe('ProductForm (#2908 — 校验失败提示可见性)', () => {
     const alert = screen.getByRole('alert')
     expect(alert.textContent).toContain('表单校验未通过')
     expect(alert.textContent).toMatch(/\d+ 处必填/)
-    // 空表单必填项：名称/货号/计价单位/分类/颜色/售卖方式/规格尺寸 = 7 处（商品主图已移除）
-    expect(alert.textContent).toContain('7 处必填')
+    // 空表单必填项：名称/货号/计价单位/分类/颜色/售卖方式 = 6 处（商品主图已移除；
+    // 规格尺寸已按 issue #10677 默认选中 2.8 / 3.2 / 3.4 ⇒ 不再计入缺失）
+    expect(alert.textContent).toContain('6 处必填')
     // 提供「查看第一处问题」按钮
     expect(screen.getByText('查看第一处问题')).toBeTruthy()
     // 校验失败不调提交
@@ -253,12 +318,12 @@ describe('ProductForm (#2908 — 校验失败提示可见性)', () => {
     render(<ProductForm onSubmit={mockOnSubmit} />)
 
     await ue.click(screen.getByText('提交并上架'))
-    expect(screen.getByRole('alert').textContent).toContain('7 处必填')
+    expect(screen.getByRole('alert').textContent).toContain('6 处必填')
 
-    // 填写商品名称后重提交 → 6 处
+    // 填写商品名称后重提交 → 5 处
     await ue.type(screen.getByPlaceholderText('最多可输入50汉字（100字符）'), '测试商品')
     await ue.click(screen.getByText('提交并上架'))
-    expect(screen.getByRole('alert').textContent).toContain('6 处必填')
+    expect(screen.getByRole('alert').textContent).toContain('5 处必填')
   })
 })
 

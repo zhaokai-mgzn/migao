@@ -1,7 +1,7 @@
 /**
  * SkuMatrix 组件测试
  * 覆盖：#563 — 销售属性矩阵渲染、颜色管理、SKU 表格
- * case_ids: PR-010, PR-042, PR-043, PR-044, OR-046
+ * case_ids: PR-010, PR-042, PR-043, PR-044, OR-046, UI-200
  */
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
@@ -48,7 +48,19 @@ describe('SkuMatrix (#563)', () => {
       expect(labelEl.className).not.toContain('text-right')
       // 与 ProductForm.FieldRow 同为「左标签 + 右内容」字段行
       expect(labelEl.parentElement?.className).toContain('flex gap-4')
+      // issue #10677：必填星号与无星字段共用固定宽度的星号占位 ⇒ 标签文字左边缘对齐
+      const slot = labelEl.querySelector('span') as HTMLElement
+      expect(slot.className).toContain('w-3')
     }
+    expect(
+      (screen.getByText('商品色号').querySelector('span') as HTMLElement).textContent
+    ).toBe('*')
+    expect(
+      (screen.getByText('规格尺寸').querySelector('span') as HTMLElement).textContent
+    ).toBe('')
+    expect(
+      (screen.getByText('商品价格').querySelector('span') as HTMLElement).textContent
+    ).toBe('*')
   })
 
   it('空值状态下显示占位提示', () => {
@@ -100,6 +112,70 @@ describe('SkuMatrix (#563)', () => {
     expect(screen.getByText('规格尺寸')).toBeTruthy()
   })
 
+  it('issue #10677：默认三个规格尺寸 2.8米 / 3.2米 / 3.4米可删除、新增、重新选择', () => {
+    const color: ProductColor = { id: '-1', colorName: '红色', remark: '', sortOrder: 0 }
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <SkuMatrix
+        value={{
+          ...createDefaultValue(),
+          colors: [color],
+          doorWidths: ['2.8', '3.2', '3.4'],
+        }}
+        onChange={onChange}
+      />
+    )
+    const selects = screen.getAllByRole('combobox', {
+      name: '规格尺寸',
+    }) as HTMLSelectElement[]
+    expect(selects.map((s) => s.value)).toEqual(['2.8', '3.2', '3.4'])
+    expect(selects.map((s) => s.selectedOptions[0].textContent)).toEqual([
+      '2.8米',
+      '3.2米',
+      '3.4米',
+    ])
+    // 三项都已选 ⇒ 新增按钮禁用
+    expect((screen.getByTitle('添加') as HTMLButtonElement).disabled).toBe(true)
+
+    // 删除 2.8米
+    fireEvent.click(screen.getAllByTitle('删除')[1])
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const afterDelete = onChange.mock.calls[0][0]
+    expect(afterDelete.doorWidths).toEqual(['3.2', '3.4'])
+    expect(
+      afterDelete.skus.every((s: ProductSku) => s.doorWidth !== '2.8')
+    ).toBe(true)
+
+    // 删除后可新增空行，并从下拉重新选择 2.8米
+    onChange.mockClear()
+    rerender(
+      <SkuMatrix
+        value={{ ...afterDelete, colors: [color], skus: afterDelete.skus }}
+        onChange={onChange}
+      />
+    )
+    const addAfter = screen.getByTitle('添加') as HTMLButtonElement
+    expect(addAfter.disabled).toBe(false)
+    fireEvent.click(addAfter)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const afterAdd = onChange.mock.calls[0][0]
+    expect(afterAdd.doorWidths).toEqual(['3.2', '3.4', ''])
+
+    onChange.mockClear()
+    rerender(
+      <SkuMatrix
+        value={{ ...afterAdd, colors: [color], skus: afterAdd.skus }}
+        onChange={onChange}
+      />
+    )
+    const selectsAfter = screen.getAllByRole('combobox', {
+      name: '规格尺寸',
+    }) as HTMLSelectElement[]
+    fireEvent.change(selectsAfter[2], { target: { value: '2.8' } })
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.calls[0][0].doorWidths).toEqual(['3.2', '3.4', '2.8'])
+  })
+
   it('渲染商品价格表头', () => {
     render(
       <SkuMatrix
@@ -120,24 +196,61 @@ describe('SkuMatrix (#563)', () => {
     expect(screen.getByText('批量填写')).toBeTruthy()
   })
 
-  it('渲染预设颜色展开按钮', () => {
+  it('issue #10677：不再提供商品色号预设颜色 / 主色色板 / 排序入口', () => {
     render(
       <SkuMatrix
-        value={createDefaultValue()}
+        value={{
+          ...createDefaultValue(),
+          colors: [{ id: '-1', colorName: '红色', remark: '', sortOrder: 0 }],
+        }}
         onChange={vi.fn()}
       />
     )
-    expect(screen.getByText('▸ 展开预设颜色')).toBeTruthy()
+    expect(screen.queryByText(/预设颜色/)).toBeNull()
+    expect(screen.queryByText('排序')).toBeNull()
+    expect(screen.queryByText('完成排序')).toBeNull()
+    expect(screen.queryByTitle('选择主色')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // 预设色名不再作为可点的色板项出现在页面上
+    expect(screen.queryByText('白色')).toBeNull()
+    expect(screen.queryByText('米白')).toBeNull()
+    // 色号行不再可拖拽排序
+    expect(document.querySelector('[draggable="true"]')).toBeNull()
   })
 
-  it('渲染批量输入颜色按钮', () => {
+  it('issue #10677：进入页面批量输入颜色的输入框默认展开（可收起/再展开）', () => {
     render(
       <SkuMatrix
         value={createDefaultValue()}
         onChange={vi.fn()}
       />
     )
+    expect(screen.getByPlaceholderText(/每行一个颜色名称/)).toBeTruthy()
+    expect(screen.getByText('添加颜色')).toBeTruthy()
+    expect(screen.getByText('▾ 收起批量输入')).toBeTruthy()
+    fireEvent.click(screen.getByText('▾ 收起批量输入'))
+    expect(screen.queryByPlaceholderText(/每行一个颜色名称/)).toBeNull()
     expect(screen.getByText('▸ 批量输入颜色')).toBeTruthy()
+    fireEvent.click(screen.getByText('▸ 批量输入颜色'))
+    expect(screen.getByPlaceholderText(/每行一个颜色名称/)).toBeTruthy()
+  })
+
+  it('issue #10677：批量输入仍可按换行/逗号/顿号添加颜色', () => {
+    const onChange = vi.fn()
+    render(
+      <SkuMatrix
+        value={createDefaultValue()}
+        onChange={onChange}
+      />
+    )
+    fireEvent.change(screen.getByPlaceholderText(/每行一个颜色名称/), {
+      target: { value: '红色, 蓝色、米白\n灰色' },
+    })
+    fireEvent.click(screen.getByText('添加颜色'))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(
+      onChange.mock.calls[0][0].colors.map((c: ProductColor) => c.colorName)
+    ).toEqual(['红色', '蓝色', '米白', '灰色'])
   })
 
   it('点击添加商品色号触发 onChange 并增加颜色', () => {
@@ -176,32 +289,6 @@ describe('SkuMatrix (#563)', () => {
     expect(screen.getByText('(1)')).toBeTruthy()
   })
 
-  it('展开预设颜色面板', () => {
-    render(
-      <SkuMatrix
-        value={createDefaultValue()}
-        onChange={vi.fn()}
-      />
-    )
-    fireEvent.click(screen.getByText('▸ 展开预设颜色'))
-    // 点击后按钮文本变为收起
-    expect(screen.getByText('▾ 收起预设颜色')).toBeTruthy()
-  })
-
-  it('展开批量输入颜色面板', () => {
-    render(
-      <SkuMatrix
-        value={createDefaultValue()}
-        onChange={vi.fn()}
-      />
-    )
-    fireEvent.click(screen.getByText('▸ 批量输入颜色'))
-    expect(screen.getByText('▾ 收起批量输入')).toBeTruthy()
-    // textarea 和添加按钮出现
-    expect(screen.getByPlaceholderText(/每行一个颜色名称/)).toBeTruthy()
-    expect(screen.getByText('添加颜色')).toBeTruthy()
-  })
-
   it('颜色名称不为空时不显示错误', () => {
     const color: ProductColor = {
       id: '-1',
@@ -220,23 +307,28 @@ describe('SkuMatrix (#563)', () => {
     expect(input).toBeTruthy()
   })
 
-  it('排序按钮可切换排序模式', () => {
+  it('issue #10677：商品色号行保留名称 / 备注 / 删除，不再渲染主色色块按钮', () => {
+    const color: ProductColor = {
+      id: '-1',
+      colorName: '红色',
+      remark: '备注',
+      sortOrder: 0,
+    }
     render(
       <SkuMatrix
-        value={createDefaultValue()}
+        value={{ ...createDefaultValue(), colors: [color] }}
         onChange={vi.fn()}
       />
     )
-    // 仅「商品色号」保留排序按钮；规格尺寸的「排序」占位已移除（issue #10674）
-    const sortBtns = screen.getAllByText('排序')
-    expect(sortBtns).toHaveLength(1)
-    fireEvent.click(sortBtns[0])
-    expect(screen.getByText('完成排序')).toBeTruthy()
+    expect(screen.getByDisplayValue('红色')).toBeTruthy()
+    expect(screen.getByDisplayValue('备注')).toBeTruthy()
+    expect(screen.queryByTitle('选择主色')).toBeNull()
+    expect(screen.getByTitle('删除')).toBeTruthy()
   })
 
   // ========== #1286: z-index / 层级修复 ==========
 
-  it('#1286 L2-01: 颜色删除按钮 z-index (z-40) 高于色板 popover (z-30)', () => {
+  it('#1286 L2-01: 颜色删除按钮保持 z-40 层级（相对定位）', () => {
     const color: ProductColor = {
       id: '-1',
       colorName: '黑色',
@@ -288,40 +380,6 @@ describe('SkuMatrix (#563)', () => {
     })
   })
 
-  it('#1286 L2-03: 删除按钮 DOM 不在色板 popover overlay 容器内', () => {
-    const color: ProductColor = {
-      id: '-1',
-      colorName: '黑色',
-      remark: '',
-      sortOrder: 0,
-    }
-    render(
-      <SkuMatrix
-        value={{ ...createDefaultValue(), colors: [color] }}
-        onChange={vi.fn()}
-      />
-    )
-    const deleteBtn = screen.getByTitle('删除')
-    const dialog = deleteBtn.closest('[role="dialog"]')
-    expect(dialog).toBeNull()
-  })
-
-  it('#1286 L2-02: 色板 popover 默认不渲染（关闭状态）', () => {
-    const color: ProductColor = {
-      id: '-1',
-      colorName: '黑色',
-      remark: '',
-      sortOrder: 0,
-    }
-    render(
-      <SkuMatrix
-        value={{ ...createDefaultValue(), colors: [color] }}
-        onChange={vi.fn()}
-      />
-    )
-    expect(screen.queryByRole('dialog')).toBeNull()
-  })
-
   it('#1286 L3-01: 添加颜色 → 立即删除 → 该行被移除', () => {
     const onChange = vi.fn()
     render(
@@ -370,30 +428,6 @@ describe('SkuMatrix (#563)', () => {
     expect(afterDelete.colors).toHaveLength(2)
     expect(afterDelete.colors[0].colorName).toBe('黑色')
     expect(afterDelete.colors[1].colorName).toBe('蓝色')
-  })
-
-  it('#1286 L3-03: 色板展开状态下删除其他行不受影响', () => {
-    const colors: ProductColor[] = [
-      { id: '-1', colorName: '黑色', remark: '', sortOrder: 0 },
-      { id: '-2', colorName: '白色', remark: '', sortOrder: 1 },
-    ]
-    const onChange = vi.fn()
-    render(
-      <SkuMatrix
-        value={{ ...createDefaultValue(), colors }}
-        onChange={onChange}
-      />
-    )
-    const swatchBtns = screen.getAllByTitle('选择主色')
-    fireEvent.click(swatchBtns[0])
-    expect(screen.getByRole('dialog')).toBeTruthy()
-
-    const deleteBtns = screen.getAllByTitle('删除')
-    fireEvent.click(deleteBtns[1])
-    expect(onChange).toHaveBeenCalledTimes(1)
-    const afterDelete = onChange.mock.calls[0][0]
-    expect(afterDelete.colors).toHaveLength(1)
-    expect(afterDelete.colors[0].colorName).toBe('黑色')
   })
 
   it('#1286 L3-04: 仅剩 1 行时删除按钮可见且可点击', () => {

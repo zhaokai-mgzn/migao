@@ -1,8 +1,8 @@
 /* eslint-disable react/no-unescaped-entities */
 'use client'
 
-import { useMemo, useRef, useState, useEffect } from 'react'
-import { Plus, Trash2, GripVertical, Check, AlertCircle } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Plus, Trash2, AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, DecimalInput, NumberInput, Select } from '@/components/ui'
 import { useDecimalValidity } from '@/components/ui/DecimalInput'
@@ -45,30 +45,6 @@ interface SkuMatrixProps {
 // 门幅选项（值 canonical 裸数值 / 显示带单位）见 @/lib/sku-utils 的 DOOR_WIDTH_OPTIONS
 // （issue #3621：值/显示分离，避免选项值 '2.8米' 与库内 '2.8' 口径不一致）
 
-// 预设颜色（常用窗帘/布艺颜色）
-const PRESET_COLORS: { name: string; hex: string }[] = [
-  { name: '白色', hex: '#FFFFFF' },
-  { name: '米白', hex: '#FFFDD0' },
-  { name: '灰色', hex: '#808080' },
-  { name: '黑色', hex: '#000000' },
-  { name: '红色', hex: '#FF0000' },
-  { name: '酒红', hex: '#722F37' },
-  { name: '粉色', hex: '#FFC0CB' },
-  { name: '橙色', hex: '#FFA500' },
-  { name: '黄色', hex: '#FFFF00' },
-  { name: '金色', hex: '#FFD700' },
-  { name: '绿色', hex: '#008000' },
-  { name: '青色', hex: '#00FFFF' },
-  { name: '蓝色', hex: '#0000FF' },
-  { name: '藏蓝', hex: '#003153' },
-  { name: '紫色', hex: '#800080' },
-  { name: '棕色', hex: '#8B4513' },
-  { name: '咖啡', hex: '#6F4E37' },
-  { name: '卡其', hex: '#C3B091' },
-  { name: '驼色', hex: '#C19A6B' },
-  { name: '银色', hex: '#C0C0C0' },
-]
-
 type BatchScope = 'all' | 'color' | 'width'
 
 /**
@@ -91,26 +67,6 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
     const newColor: ProductColor = {
       id: nextTempId(),
       colorName: '',
-      remark: '',
-      sortOrder: colors.length,
-    }
-    const nextColors = [...colors, newColor]
-    onChange({
-      ...value,
-      colors: nextColors,
-      skus: rebuildSkus(nextColors, doorWidths, skus),
-    })
-  }
-
-  const handleAddColorWithPreset = (name: string, hex: string) => {
-    if (colors.length >= MAX_COLORS) {
-      toast.warning(`最多只能添加 ${MAX_COLORS} 种商品色号`)
-      return
-    }
-    const newColor: ProductColor = {
-      id: nextTempId(),
-      colorName: name,
-      mainColorHex: hex || undefined,
       remark: '',
       sortOrder: colors.length,
     }
@@ -170,23 +126,6 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
     const nextColors = colors.filter((_, i) => i !== idx)
     const nextSkus = skus.filter((s) => s.colorId !== removed.id)
     onChange({ ...value, colors: nextColors, skus: nextSkus })
-  }
-
-  // 拖拽排序：颜色
-  const [colorDragIdx, setColorDragIdx] = useState<number | null>(null)
-  const [colorSortMode, setColorSortMode] = useState(false)
-  const handleColorDrop = (target: number) => {
-    if (colorDragIdx === null || colorDragIdx === target) return
-    const list = [...colors]
-    const [m] = list.splice(colorDragIdx, 1)
-    list.splice(target, 0, m)
-    const reordered = list.map((c, i) => ({ ...c, sortOrder: i }))
-    onChange({
-      ...value,
-      colors: reordered,
-      skus: rebuildSkus(reordered, doorWidths, skus),
-    })
-    setColorDragIdx(null)
   }
 
   // ========== 规格尺寸（多行下拉，去重） ==========
@@ -367,56 +306,33 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
         badge={recognized.includes('color') ? <RecognizedBadge fieldKey="color" /> : undefined}
       >
         <div>
-          <div className="flex items-center justify-between mb-2">
+          <div className="mb-2">
             <span className="text-xs text-neutral-400">
               最多新增 {MAX_COLORS} 个商品色号，每种商品色号最多可输入 {COLOR_NAME_MAX} 字符。
             </span>
-            <button
-              type="button"
-              onClick={() => setColorSortMode((v) => !v)}
-              className={`text-sm px-2 py-0.5 rounded transition-colors ${
-                colorSortMode ? 'text-primary-600 bg-primary-50' : 'text-primary-500 hover:bg-neutral-50'
-              }`}
-            >
-              {colorSortMode ? '完成排序' : '排序'}
-            </button>
           </div>
 
-          {/* 预设颜色面板 */}
-        <PresetColorPalette onPick={(name, hex) => handleAddColorWithPreset(name, hex)} />
-
-        {/* 批量输入颜色 */}
+        {/* 批量输入颜色（issue #10677：进入页面默认直接展开） */}
         <BatchColorInput onAdd={handleBatchAddColors} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
           {colors.map((color, idx) => {
             const err = colorRowError(color)
             return (
-              <div
-                key={color.id}
-                draggable={colorSortMode}
-                onDragStart={() => setColorDragIdx(idx)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => handleColorDrop(idx)}
-                className={`flex items-center gap-2 ${
-                  colorSortMode ? 'cursor-grab active:cursor-grabbing' : ''
-                }`}
-              >
-                {colorSortMode && (
-                  <GripVertical className="w-4 h-4 text-neutral-400 shrink-0" />
-                )}
-                {/* 名称 + 主色选择器 */}
+              <div key={color.id} className="flex items-center gap-2">
+                {/* 商品色号名称 */}
                 <div className="flex-1 min-w-0">
-                  <ColorPicker
-                    colorName={color.colorName}
-                    mainColorHex={color.mainColorHex}
-                    hasError={!!err}
-                    onChange={(name, hex) =>
-                      handleUpdateColor(idx, { colorName: name, mainColorHex: hex })
+                  <input
+                    type="text"
+                    value={color.colorName}
+                    maxLength={COLOR_NAME_MAX}
+                    placeholder="请输入商品色号"
+                    onChange={(e) =>
+                      handleUpdateColor(idx, { colorName: e.target.value })
                     }
-                    onNameChange={(name) =>
-                      handleUpdateColor(idx, { colorName: name })
-                    }
+                    className={`w-full h-9 px-2.5 text-sm rounded border bg-white focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 ${
+                      err ? 'border-red-400' : 'border-neutral-300'
+                    }`}
                   />
                 </div>
                 {/* 备注 */}
@@ -441,7 +357,7 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
                 </button>
                 {/* 行内错误 */}
                 {err && (
-                  <p className="basis-full pl-11 text-xs text-red-500 -mt-0.5">{err}</p>
+                  <p className="basis-full text-xs text-red-500 -mt-0.5">{err}</p>
                 )}
               </div>
             )
@@ -712,7 +628,10 @@ function SkuFieldRow({
   return (
     <div className="flex gap-4 items-start">
       <label className="shrink-0 w-28 text-sm text-neutral-700 text-left text-balance pt-2">
-        {required && <span className="text-red-500 mr-0.5">*</span>}
+        {/* 必填星号与无星字段共用固定宽度占位 ⇒ 所有标签文字左边缘对齐（issue #10677） */}
+        <span className={`inline-block w-3 ${required ? 'text-red-500' : ''}`}>
+          {required ? '*' : null}
+        </span>
         {label}
         {count !== undefined && <span className="ml-1 text-neutral-400">({count})</span>}
         {badge}
@@ -767,51 +686,11 @@ function RowSelectorSection({
   )
 }
 
-// ========== 预设颜色面板（使用上方 PRESET_COLORS 常量） ==========
-
-function PresetColorPalette({
-  onPick,
-}: {
-  onPick: (name: string, hex: string) => void
-}) {
-  const [collapsed, setCollapsed] = useState(true)
-
-  return (
-    <div className="mb-3">
-      <button
-        type="button"
-        onClick={() => setCollapsed(!collapsed)}
-        className="text-xs text-primary-500 hover:text-primary-700 flex items-center gap-1"
-      >
-        {collapsed ? '▸ 展开预设颜色' : '▾ 收起预设颜色'}
-      </button>
-      {!collapsed && (
-        <div className="flex flex-wrap gap-1.5 mt-2">
-          {PRESET_COLORS.map((c) => (
-            <button
-              key={c.name}
-              type="button"
-              onClick={() => onPick(c.name, c.hex)}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-neutral-200 hover:border-primary-400 hover:bg-primary-50 text-xs transition-colors"
-              title={c.name}
-            >
-              <span
-                className="w-3.5 h-3.5 rounded-full border border-neutral-300 flex-shrink-0"
-                style={{ backgroundColor: c.hex }}
-              />
-              {c.name}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
 // ========== 批量输入颜色 ==========
 
 function BatchColorInput({ onAdd }: { onAdd: (names: string[]) => void }) {
-  const [collapsed, setCollapsed] = useState(true)
+  // issue #10677：进入新增商品页时批量输入框直接展开（仍可收起）
+  const [collapsed, setCollapsed] = useState(false)
   const [text, setText] = useState('')
 
   const handleApply = () => {
@@ -850,140 +729,6 @@ function BatchColorInput({ onAdd }: { onAdd: (names: string[]) => void }) {
             <span className="text-xs text-neutral-400">
               支持换行、逗号、顿号分隔
             </span>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ========== 子组件：主色选择器（名称输入框 + 预设颜色 popover） ==========
-
-function ColorPicker({
-  colorName,
-  mainColorHex,
-  hasError,
-  onChange,
-  onNameChange,
-}: {
-  colorName: string
-  mainColorHex?: string
-  hasError?: boolean
-  onChange: (name: string, hex: string) => void
-  onNameChange: (name: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const wrapperRef = useRef<HTMLDivElement>(null)
-
-  // 点击外部 / ESC 关闭
-  useEffect(() => {
-    if (!open) return
-    const onClickOutside = (e: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onClickOutside)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onClickOutside)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const handlePick = (hex: string, name: string) => {
-    onChange(name, hex)
-    setOpen(false)
-  }
-
-  return (
-    <div ref={wrapperRef} className="relative">
-      <div
-        className={`flex items-stretch h-9 rounded border bg-white focus-within:ring-2 focus-within:ring-primary-500/15 ${
-          hasError
-            ? 'border-red-400 focus-within:border-red-500'
-            : 'border-neutral-300 focus-within:border-primary-500'
-        }`}
-      >
-        {/* 色块触发 popover */}
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="shrink-0 w-9 h-full inline-flex items-center justify-center border-r border-neutral-200 hover:bg-neutral-50 transition-colors"
-          title="选择主色"
-        >
-          {mainColorHex ? (
-            <span
-              className="w-5 h-5 rounded-sm border border-neutral-200 shadow-inner"
-              style={{ backgroundColor: mainColorHex }}
-            />
-          ) : (
-            <span
-              className="w-5 h-5 rounded-sm border border-dashed border-neutral-300 bg-[conic-gradient(from_45deg,#f87171,#fbbf24,#34d399,#60a5fa,#a78bfa,#f87171)]"
-              aria-hidden
-            />
-          )}
-        </button>
-        {/* 名称输入（可编辑） */}
-        <input
-          type="text"
-          value={colorName}
-          maxLength={COLOR_NAME_MAX}
-          placeholder="主色(必选)"
-          onChange={(e) => onNameChange(e.target.value)}
-          className="flex-1 min-w-0 px-2.5 text-sm bg-transparent focus:outline-none"
-        />
-      </div>
-
-      {/* 预设颜色面板 */}
-      {open && (
-        <div
-          className="absolute z-30 mt-1 left-0 w-[280px] rounded-lg border border-neutral-200 bg-white shadow-lg p-3"
-          role="dialog"
-          aria-label="选择主色"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs text-neutral-500">选择主色（选择后可编辑名称）</span>
-          </div>
-          <div className="grid grid-cols-5 gap-2">
-            {PRESET_COLORS.map((c) => {
-              const selected =
-                mainColorHex && mainColorHex.toUpperCase() === c.hex.toUpperCase()
-              return (
-                <button
-                  key={c.hex}
-                  type="button"
-                  onClick={() => handlePick(c.hex, c.name)}
-                  className="flex flex-col items-center gap-1 p-1 rounded hover:bg-neutral-50 transition-colors"
-                  title={`${c.name} ${c.hex}`}
-                >
-                  <span
-                    className={`relative w-8 h-8 rounded border ${
-                      c.hex.toUpperCase() === '#FFFFFF'
-                        ? 'border-neutral-300'
-                        : 'border-neutral-200'
-                    } shadow-inner`}
-                    style={{ backgroundColor: c.hex }}
-                  >
-                    {selected && (
-                      <Check
-                        className={`absolute inset-0 m-auto w-4 h-4 ${
-                          ['#FFFFFF', '#FFFDD0', '#FFFF00', '#FFC0CB', '#00FFFF', '#C0C0C0', '#C3B091'].includes(
-                            c.hex.toUpperCase()
-                          )
-                            ? 'text-neutral-700'
-                            : 'text-white'
-                        }`}
-                      />
-                    )}
-                  </span>
-                  <span className="text-[11px] text-neutral-600 leading-none">{c.name}</span>
-                </button>
-              )
-            })}
           </div>
         </div>
       )}

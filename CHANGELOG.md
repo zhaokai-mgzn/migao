@@ -7,6 +7,14 @@
 - Windows 终端（migao-terminal#178）：主页面新增本机打印机列表（默认标记、刷新、测试打印、打开 Windows 打印机设置/队列）、单据默认出纸编辑、企业内其他打印站只读列表（员工登录态）；主窗/登录/默认出纸窗按当前屏幕工作区与 DPI 自适应，窗口夹到工作区，内容超出可滚动，窄屏/高 DPI 下顶栏与配对区保持可达。
 - 判据：`PrintStationServiceTest`、`PrintStationAgentControllerTest`、`PrintStationTeamControllerTest`、admin-web `api-print-stations.test.ts` / `local-print-agent.test.ts` / `print-destination.test.ts` / `use-local-print-station.test.ts` / `order-detail.test.tsx`；用例 ST-027。
 
+### 新增商品页标签占位对齐、商品色号去预设颜色与排序、批量输入默认展开、规格尺寸默认三项（2026-12-27，issue #10677）
+
+- 表单左标签列统一预留星号占位：无必填星的商品属性 / 规格尺寸 / 商品描述 / 详情图 与必填字段（商品分类 / 商品名称等）的标签文字左边缘对齐，不再与 `*` 对齐。
+- 商品色号去掉预设颜色面板、主色色板与排序（按钮 / 拖拽）；保留色号名称、备注、添加 / 批量输入 / 删除；接口字段与既有数据不变。
+- 进入新增商品页时，批量输入颜色的输入框默认直接展开（仍可收起）。
+- 新增商品默认选好 2.8米 / 3.2米 / 3.4米 三个规格尺寸，支持删除、新增、下拉重新选择；编辑按原商品回填，图片识别只带回颜色时按默认规格尺寸补齐 SKU 行。
+- 判据：`ProductForm.test.tsx`、`SkuMatrix.test.tsx`、`products-new-recognize-entry.test.tsx`；用例 UI-200。
+
 ### 新增商品页字段对齐与文案清理（2026-12-27，issue #10674）
 
 - 商品表单左标签列改为左对齐：商品色号 / 规格尺寸 / 商品价格与商品分类 / 商品名称 / 商品属性 / 售卖方式同左边缘（保留计数）。
