@@ -31,7 +31,7 @@ interface SkuMatrixProps {
   }
   /**
    * 已被**图片识别**预填的字段键（issue #5321 包 1）—— **可选**，只影响渲染：
-   * 在「颜色分类」/「规格尺寸」两处标题旁显示 `[图片识别]` 徽标提醒商家复核。
+   * 在「商品色号」/「规格尺寸」两处标题旁显示 `[图片识别]` 徽标提醒商家复核。
    * 颜色与门幅都是**列表字段**（没有单一输入框可挂），故徽标挂在区块标题上 ——
    * 商家据此知道这两列是识别来的、要逐行核对（价格不预填，仍由商家填；
    * 库存不在本表录入，见下一条）。
@@ -85,7 +85,7 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
   // ========== 颜色管理 ==========
   const handleAddColor = () => {
     if (colors.length >= MAX_COLORS) {
-      toast.warning(`最多只能添加 ${MAX_COLORS} 种颜色分类`)
+      toast.warning(`最多只能添加 ${MAX_COLORS} 种商品色号`)
       return
     }
     const newColor: ProductColor = {
@@ -104,7 +104,7 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
 
   const handleAddColorWithPreset = (name: string, hex: string) => {
     if (colors.length >= MAX_COLORS) {
-      toast.warning(`最多只能添加 ${MAX_COLORS} 种颜色分类`)
+      toast.warning(`最多只能添加 ${MAX_COLORS} 种商品色号`)
       return
     }
     const newColor: ProductColor = {
@@ -125,7 +125,7 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
   // 批量添加颜色：一次 state update 中添加所有颜色，避免 forEach 中的闭包陷阱
   const handleBatchAddColors = (names: string[]) => {
     if (colors.length >= MAX_COLORS) {
-      toast.warning(`最多只能添加 ${MAX_COLORS} 种颜色分类`)
+      toast.warning(`最多只能添加 ${MAX_COLORS} 种商品色号`)
       return
     }
     const available = MAX_COLORS - colors.length
@@ -358,37 +358,31 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
 
   // ========== 渲染 ==========
   return (
-    <div className="space-y-7">
-      {/* ===== 销售属性标题 ===== */}
-      <div className="text-sm font-medium text-neutral-800">
-        销售属性<span className="text-red-500 ml-1">*</span>
-      </div>
-
-      {/* ===== 颜色分类 ===== */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-neutral-700">
-              颜色分类
-              <span className="ml-1 text-neutral-400">({colors.length})</span>
-              {recognized.includes('color') && <RecognizedBadge fieldKey="color" />}
-            </span>
+    <div className="space-y-5">
+      {/* ===== 商品色号（与基础信息同层级的字段行） ===== */}
+      <SkuFieldRow
+        label="商品色号"
+        required
+        count={colors.length}
+        badge={recognized.includes('color') ? <RecognizedBadge fieldKey="color" /> : undefined}
+      >
+        <div>
+          <div className="flex items-center justify-between mb-2">
             <span className="text-xs text-neutral-400">
-              最多新增 {MAX_COLORS} 个颜色分类，每种颜色分类最多可输入 {COLOR_NAME_MAX} 字符。
+              最多新增 {MAX_COLORS} 个商品色号，每种商品色号最多可输入 {COLOR_NAME_MAX} 字符。
             </span>
+            <button
+              type="button"
+              onClick={() => setColorSortMode((v) => !v)}
+              className={`text-sm px-2 py-0.5 rounded transition-colors ${
+                colorSortMode ? 'text-primary-600 bg-primary-50' : 'text-primary-500 hover:bg-neutral-50'
+              }`}
+            >
+              {colorSortMode ? '完成排序' : '排序'}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setColorSortMode((v) => !v)}
-            className={`text-sm px-2 py-0.5 rounded transition-colors ${
-              colorSortMode ? 'text-primary-600 bg-primary-50' : 'text-primary-500 hover:bg-neutral-50'
-            }`}
-          >
-            {colorSortMode ? '完成排序' : '排序'}
-          </button>
-        </div>
 
-        {/* 预设颜色面板 */}
+          {/* 预设颜色面板 */}
         <PresetColorPalette onPick={(name, hex) => handleAddColorWithPreset(name, hex)} />
 
         {/* 批量输入颜色 */}
@@ -461,14 +455,15 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
               className="h-9 inline-flex items-center justify-center gap-1 rounded border border-dashed border-neutral-300 text-sm text-neutral-500 hover:border-primary-400 hover:text-primary-600 hover:bg-primary-50/30 transition-colors"
             >
               <Plus className="w-4 h-4" />
-              添加颜色分类
+              添加商品色号
             </button>
           )}
         </div>
-        {errors?.colors && (
-          <p className="text-sm text-red-600 mt-2">{errors.colors}</p>
-        )}
-      </div>
+          {errors?.colors && (
+            <p className="text-sm text-red-600 mt-2">{errors.colors}</p>
+          )}
+        </div>
+      </SkuFieldRow>
 
       {/* ===== 规格尺寸 ===== */}
       <RowSelectorSection
@@ -507,24 +502,22 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
         ))}
       </RowSelectorSection>
 
-      {/* ===== 销售规格表 ===== */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-neutral-800">
-            销售规格<span className="text-red-500 ml-1">*</span>
-          </span>
-          <span className="text-xs text-neutral-400 tabular-nums">
-            总数: {totalSkus}/{MAX_SKUS}
-          </span>
-        </div>
+      {/* ===== 商品价格（与基础信息同层级的字段行） ===== */}
+      <SkuFieldRow label="商品价格" required>
+        <div>
+          <div className="flex items-center justify-end mb-2">
+            <span className="text-xs text-neutral-400 tabular-nums">
+              总数: {totalSkus}/{MAX_SKUS}
+            </span>
+          </div>
 
-        {/* 批量填写工具栏 */}
+          {/* 批量填写工具栏 */}
         <div className="flex flex-wrap items-center gap-2 mb-2 p-2 rounded bg-neutral-50/60 border border-neutral-200/70">
           <div className="w-28">
             <Select
               options={[
                 { value: 'all', label: '全部' },
-                { value: 'color', label: '按颜色分类' },
+                { value: 'color', label: '按商品色号' },
                 { value: 'width', label: '按规格尺寸' },
               ]}
               value={batchScope}
@@ -599,7 +592,7 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
 
         {totalSkus === 0 ? (
           <div className="text-sm text-neutral-400 text-center py-6 border border-dashed border-neutral-200 rounded">
-            请先完善颜色分类、规格尺寸
+            请先完善商品色号、规格尺寸
           </div>
         ) : (
           <div className="overflow-x-auto border border-neutral-200 rounded-md">
@@ -607,7 +600,7 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
               <thead className="bg-neutral-50/80">
                 <tr className="text-neutral-600">
                   <th className="px-3 py-2.5 text-left font-medium border-b border-neutral-200 whitespace-nowrap w-[35%]">
-                    颜色分类
+                    商品色号
                   </th>
                   <th className="px-3 py-2.5 text-left font-medium border-b border-neutral-200 whitespace-nowrap w-[25%]">
                     规格尺寸
@@ -694,13 +687,41 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
             </table>
           </div>
         )}
-        {errors?.skus && <p className="text-sm text-red-600 mt-2">{errors.skus}</p>}
-      </div>
+          {errors?.skus && <p className="text-sm text-red-600 mt-2">{errors.skus}</p>}
+        </div>
+      </SkuFieldRow>
     </div>
   )
 }
 
-// ========== 子组件：售卖方式 / 规格尺寸 区块 ==========
+// ========== 子组件：字段行（与 ProductForm FieldRow 同构）/ 规格尺寸区块 ==========
+
+/** 与 ProductForm 的 FieldRow 同构：左列标签 + 右列内容，让三个模块与基础字段同层级。 */
+function SkuFieldRow({
+  label,
+  required,
+  count,
+  badge,
+  children,
+}: {
+  label: string
+  required?: boolean
+  count?: number
+  badge?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex gap-4 items-start">
+      <label className="shrink-0 w-28 text-sm text-neutral-700 text-right text-balance pt-2">
+        {required && <span className="text-red-500 mr-0.5">*</span>}
+        {label}
+        {count !== undefined && <span className="ml-1 text-neutral-400">({count})</span>}
+        {badge}
+      </label>
+      <div className="flex-1 min-w-0">{children}</div>
+    </div>
+  )
+}
 
 interface RowSelectorSectionProps {
   title: string
@@ -725,33 +746,30 @@ function RowSelectorSection({
   badge,
 }: RowSelectorSectionProps) {
   return (
-    <div>
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-sm text-neutral-700">
-          {title}
-          <span className="ml-1 text-neutral-400">({count})</span>
-          {badge}
-        </span>
-        <span className="text-sm text-primary-500 cursor-default select-none">排序</span>
+    <SkuFieldRow label={title} count={count} badge={badge}>
+      <div>
+        <div className="flex items-center justify-end mb-2">
+          <span className="text-sm text-primary-500 cursor-default select-none">排序</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {children}
+          <button
+            type="button"
+            onClick={onAdd}
+            disabled={!canAdd}
+            className={`w-9 h-9 inline-flex items-center justify-center rounded border border-dashed transition-colors ${
+              canAdd
+                ? 'border-neutral-300 text-neutral-500 hover:border-primary-400 hover:text-primary-600'
+                : 'border-neutral-200 text-neutral-300 cursor-not-allowed'
+            }`}
+            title="添加"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </div>
+        {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {children}
-        <button
-          type="button"
-          onClick={onAdd}
-          disabled={!canAdd}
-          className={`w-9 h-9 inline-flex items-center justify-center rounded border border-dashed transition-colors ${
-            canAdd
-              ? 'border-neutral-300 text-neutral-500 hover:border-primary-400 hover:text-primary-600'
-              : 'border-neutral-200 text-neutral-300 cursor-not-allowed'
-          }`}
-          title="添加"
-        >
-          <Plus className="w-4 h-4" />
-        </button>
-      </div>
-      {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
-    </div>
+    </SkuFieldRow>
   )
 }
 

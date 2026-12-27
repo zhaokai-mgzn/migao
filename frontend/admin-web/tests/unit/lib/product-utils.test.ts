@@ -104,12 +104,12 @@ describe('validateProductForm', () => {
     expect(errs.categoryId).toBe('请选择商品分类')
   })
 
-  it('requires at least 1 image when not draft', () => {
+  it('商品主图模块已从表单移除 ⇒ images 不再参与校验（issue #10666）', () => {
     const errs = validateProductForm(
       baseForm({ images: [] }),
       'on_sale',
     )
-    expect(errs.images).toBe('请至少上传 1 张商品主图')
+    expect(errs.images).toBeUndefined()
   })
 
   // ─── 颜色校验 ───
@@ -233,45 +233,14 @@ describe('validateProductForm', () => {
     expect(Object.keys(errs)).toEqual([])
   })
 
-  // ─── 1 卷 = 多少米（商品货号级基础参数；PR-043）───
+  // ─── 1 卷 = 多少米（模块已从表单移除；历史字段不再作为校验项，issue #10666）───
 
-  it('PR-043: 卷长留空（null / undefined）**不报错** —— 未配置是合法状态', () => {
-    expect(
-      Object.keys(validateProductForm(baseForm({ rollLengthM: null }), 'on_sale')),
-    ).toEqual([])
-    expect(
-      Object.keys(
-        validateProductForm(baseForm({ rollLengthM: undefined }), 'on_sale'),
-      ),
-    ).toEqual([])
-  })
-
-  it('PR-043: 卷长填了必须 > 0（0 / 负数 / NaN 都拒绝）', () => {
-    expect(
-      validateProductForm(baseForm({ rollLengthM: 0 }), 'on_sale').rollLengthM,
-    ).toBe('卷长必须大于 0 米')
-    expect(
-      validateProductForm(baseForm({ rollLengthM: -60 }), 'on_sale').rollLengthM,
-    ).toBe('卷长必须大于 0 米')
-    expect(
-      validateProductForm(
-        baseForm({ rollLengthM: Number.NaN }),
-        'on_sale',
-      ).rollLengthM,
-    ).toBe('卷长必须大于 0 米')
-  })
-
-  it('PR-043: 卷长 > 0 通过校验', () => {
-    expect(
-      Object.keys(
-        validateProductForm(baseForm({ rollLengthM: 60 }), 'on_sale'),
-      ),
-    ).toEqual([])
-  })
-
-  it('PR-043: 草稿态不校验卷长（只校验标题）', () => {
-    const errs = validateProductForm(baseForm({ rollLengthM: 0 }), 'draft')
-    expect(errs.rollLengthM).toBeUndefined()
+  it('PR-043: 卷长模块已从表单移除 ⇒ 历史 rollLengthM 不再阻塞校验', () => {
+    for (const rollLengthM of [null, undefined, 0, -60, Number.NaN, 60]) {
+      expect(
+        validateProductForm(baseForm({ rollLengthM }), 'on_sale').rollLengthM,
+      ).toBeUndefined()
+    }
   })
 
   // ─── 综合：全部合法 → 无错误 ───

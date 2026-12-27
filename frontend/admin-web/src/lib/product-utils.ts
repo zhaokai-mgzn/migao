@@ -40,9 +40,6 @@ export function validateProductForm(
     // ─── 必填项 ───
     if (!form.unit) errs.unit = '请选择计价单位'
     if (!form.categoryId) errs.categoryId = '请选择商品分类'
-    if (!form.images || form.images.length === 0) {
-      errs.images = '请至少上传 1 张商品主图'
-    }
 
     // ─── 颜色 ───
     if (!form.colors || form.colors.length === 0) {
@@ -60,12 +57,6 @@ export function validateProductForm(
       form.sellingMethods.filter(Boolean).length === 0
     ) {
       errs.sellingMethods = '请至少添加 1 种售卖方式'
-    }
-
-    // ─── 1 卷 = 多少米（商品货号级基础参数；**留空允许**，填了必须 > 0）───
-    const rollLength = form.rollLengthM
-    if (rollLength !== undefined && rollLength !== null && !(Number(rollLength) > 0)) {
-      errs.rollLengthM = '卷长必须大于 0 米'
     }
 
     // ─── 门幅 ───

@@ -26,9 +26,8 @@ const SKIP_DIRS = new Set(['node_modules', '.next', 'dist', 'coverage'])
 
 /** 唯一允许存在这份文案的地方（单点定义） */
 const MODULE = 'src/lib/product-roll-length.ts'
-/** 必须引用它的两个展示面（少一个 ⇒ 红） */
+/** 必须引用它的展示面（表单端已按用户 2026-12-27 要求移除卷长模块，仅保留详情页） */
 const CONSUMERS = [
-  'src/components/products/ProductForm.tsx',
   'src/app/(dashboard)/products/[id]/ProductDetail.tsx',
 ]
 /** 关键串：任何**第二处**字面量出现 ⇒ 红（「两处各写一份」正是本单要防的复发形态） */
@@ -80,7 +79,7 @@ describe('卷长文案单点定义（issue #5919）', () => {
     ).toEqual([])
   })
 
-  it('两个展示面都必须引用同一份常量（少一处 ⇒ 红，防「只改一边」）', () => {
+  it('展示面必须引用同一份常量（少一处 ⇒ 红）', () => {
     for (const consumer of CONSUMERS) {
       const p = join(ROOT, consumer)
       expect(existsSync(p), `消费方不存在：${consumer}（被删/搬走 ⇒ 请同步 CONSUMERS）`).toBe(true)

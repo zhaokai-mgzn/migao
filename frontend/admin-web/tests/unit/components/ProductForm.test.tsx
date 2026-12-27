@@ -2,7 +2,7 @@
  * ProductForm 组件测试
  * 覆盖：#646 移除 in_warehouse — 按钮数量、labelMap 无仓库中
  * #4371：加工项与商品解耦 —— 表单不再有「是否支持加工」与加工项配置编辑区
- * case_ids: PR-008, PR-017, PR-042, PR-043, PR-044, OR-046, UI-055, UI-197
+ * case_ids: PR-008, PR-017, PR-042, PR-043, PR-044, OR-046, UI-055, UI-197, UI-198
  * #6662：存草稿并离开不得谎报已存（校验失败 ⇒ 弹窗保持打开 + 错误逐条可见）
  */
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
@@ -50,22 +50,6 @@ vi.mock('@/lib/api', () => ({
 describe('ProductForm (#1284 — 表单行对齐)', () => {
   const mockOnSubmit = vi.fn().mockResolvedValue(undefined)
 
-  it('编辑态：样图候选 = 主图 + 详情图且去重（issue #7344）', () => {
-    render(
-      <ProductForm
-        onSubmit={mockOnSubmit}
-        initialData={{
-          name: '存量商品',
-          images: ['https://oss.example.com/main.png'],
-          detailImages: ['https://oss.example.com/detail.png', 'https://oss.example.com/main.png'],
-        } as never}
-      />
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'AI 生成商品图' }))
-    // 主图 1 张 + 详情图 1 张（重复的主图被去重）⇒ 2 个样图候选
-    expect(screen.getAllByRole('button', { name: /使用第\d张作为样图/ })).toHaveLength(2)
-  })
-
   it('issue #10659：商品表单改为 商品信息 / 图文介绍 两个板块，商品标题改名商品名称，去掉库存与发货方式', () => {
     render(<ProductForm onSubmit={mockOnSubmit} />)
 
@@ -78,14 +62,20 @@ describe('ProductForm (#1284 — 表单行对齐)', () => {
     expect(screen.queryByText('销售信息')).toBeNull()
     expect(screen.queryByText('图文描述')).toBeNull()
 
-    // 商品信息：分类 / 名称 / 属性 / 售卖方式 / 卷长 / 销售属性（mock 的 SkuMatrix）
-    for (const label of ['商品分类', '商品名称', '商品属性', '售卖方式', '商品主图']) {
+    // 商品信息：分类 / 名称 / 属性 / 售卖方式 / SkuMatrix（mock）；
+    // issue #10666：商品主图、卷长模块已从表单移除。
+    for (const label of ['商品分类', '商品名称', '商品属性', '售卖方式']) {
       expect(within(info).getByText(label)).toBeTruthy()
     }
     expect(within(info).getByTestId('sku-matrix')).toBeTruthy()
     expect(within(info).getByTestId('pf-selling-methods')).toBeTruthy()
-    expect(within(info).getByTestId('pf-roll-length')).toBeTruthy()
+    expect(within(info).queryByTestId('pf-roll-length')).toBeNull()
     expect(screen.queryByText('商品标题')).toBeNull()
+    for (const removed of ['商品主图', '1 卷 = 多少米（标称）', 'AI 生成商品图']) {
+      expect(screen.queryByText(removed)).toBeNull()
+    }
+    expect(screen.queryByTestId('pf-roll-length')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'AI 生成商品图' })).toBeNull()
 
     // 图文介绍：商品描述 + 详情图
     expect(within(intro).getByText('商品描述')).toBeTruthy()
@@ -236,8 +226,8 @@ describe('ProductForm (#2908 — 校验失败提示可见性)', () => {
     const alert = screen.getByRole('alert')
     expect(alert.textContent).toContain('表单校验未通过')
     expect(alert.textContent).toMatch(/\d+ 处必填/)
-    // 空表单必填项：标题/货号/计价单位/分类/主图/颜色/售卖方式/规格尺寸 = 8 处
-    expect(alert.textContent).toContain('8 处必填')
+    // 空表单必填项：名称/货号/计价单位/分类/颜色/售卖方式/规格尺寸 = 7 处（商品主图已移除）
+    expect(alert.textContent).toContain('7 处必填')
     // 提供「查看第一处问题」按钮
     expect(screen.getByText('查看第一处问题')).toBeTruthy()
     // 校验失败不调提交
@@ -252,12 +242,12 @@ describe('ProductForm (#2908 — 校验失败提示可见性)', () => {
     render(<ProductForm onSubmit={mockOnSubmit} />)
 
     await ue.click(screen.getByText('提交并上架'))
-    expect(screen.getByRole('alert').textContent).toContain('8 处必填')
+    expect(screen.getByRole('alert').textContent).toContain('7 处必填')
 
-    // 填写商品名称后重提交 → 7 处
+    // 填写商品名称后重提交 → 6 处
     await ue.type(screen.getByPlaceholderText('最多可输入50汉字（100字符）'), '测试商品')
     await ue.click(screen.getByText('提交并上架'))
-    expect(screen.getByRole('alert').textContent).toContain('7 处必填')
+    expect(screen.getByRole('alert').textContent).toContain('6 处必填')
   })
 })
 
@@ -293,22 +283,17 @@ describe('售卖方式与卷长：商品基础属性（PR-042 / PR-043）', () =
     status: 'draft' as const,
   }
 
-  it('PR-042: 售卖方式 / 卷长控件在「商品信息」区（不在 SKU 矩阵里）', () => {
+  it('PR-042: 售卖方式在「商品信息」区（不在 SKU 矩阵里）；卷长模块已移除（issue #10666）', () => {
     render(<ProductForm onSubmit={mockOnSubmit} />)
 
     const baseSection = screen.getByText('商品信息').closest('section') as HTMLElement
     expect(baseSection).toBeTruthy()
-    // 两个控件都在基础属性区
     expect(within(baseSection).getByTestId('pf-selling-methods')).toBeTruthy()
-    expect(within(baseSection).getByTestId('pf-roll-length')).toBeTruthy()
     expect(within(baseSection).getByText('售卖方式')).toBeTruthy()
-    // issue #5919：字段正名为**标称**口径（商品表单与商品详情页**同源**文案）。
-    // 改前此处是 '1 卷 = 多少米'（无「标称」、无副说明）⇒ 这两条断言即本单的红证方向。
-    expect(within(baseSection).getByText('1 卷 = 多少米（标称）')).toBeTruthy()
-    expect(
-      within(baseSection).getByTestId('roll-length-hint').textContent,
-      '副说明必须说清「实际卷长以入库单/订单行为准」',
-    ).toContain('实际卷长以入库单')
+    // 商品主图 / 卷长模块已按用户要求移除（表单不再展示上传与卷长控件）
+    expect(within(baseSection).queryByTestId('pf-roll-length')).toBeNull()
+    expect(within(baseSection).queryByText('1 卷 = 多少米（标称）')).toBeNull()
+    expect(within(baseSection).queryByTestId('images')).toBeNull()
     // 售卖方式是多选（散剪 / 整卷），沿用既有标签
     expect(within(baseSection).getByText('散剪')).toBeTruthy()
     expect(within(baseSection).getByText('整卷')).toBeTruthy()
@@ -316,81 +301,44 @@ describe('售卖方式与卷长：商品基础属性（PR-042 / PR-043）', () =
     expect(within(screen.getByTestId('sku-matrix')).queryByText('售卖方式')).toBeNull()
   })
 
-  it('PR-043: 提交 ⇒ 顶层带 sellingMethods / rollLengthM，且 skus[] 不带 sellingMethod', async () => {
+  it('PR-043: 提交 ⇒ 顶层带 sellingMethods，且 skus[] 不带 sellingMethod，rollLengthM 为 null', async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     Element.prototype.scrollIntoView = vi.fn()
     render(<ProductForm initialData={validInitialData} onSubmit={onSubmit} />)
 
     // 勾「整卷」（商品级基础属性，多选）
     fireEvent.click(screen.getByLabelText('整卷'))
-    // 填「1 卷 = 多少米」
-    // issue #5218 #4：卷长改用 NumberInput（`type="text"` + 字符串草稿）⇒ role 由 spinbutton 变 textbox
-    const rollInput = within(screen.getByTestId('pf-roll-length')).getByRole(
-      'textbox'
-    ) as HTMLInputElement
-    fireEvent.change(rollInput, { target: { value: '60' } })
-    expect(rollInput.value).toBe('60')
-
     fireEvent.click(screen.getByText('提交并上架'))
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
     const [payload] = onSubmit.mock.calls[0]
-    // ① 顶层字段（不是塞进 skus[]）
+    // ① 顶层字段（不是塞进 skus[]）；卷长控件已移除，未配置即 null
     expect(payload.sellingMethods).toEqual(['full_roll'])
-    expect(payload.rollLengthM).toBe(60)
+    expect(payload.rollLengthM).toBeNull()
     // ② skus[] 里**没有** sellingMethod（SKU 组合只有 颜色 × 门幅）
     expect(payload.skus).toHaveLength(1)
     expect('sellingMethod' in payload.skus[0]).toBe(false)
   })
 
-  it('PR-043: 卷长留空 ⇒ 顶层 rollLengthM 为 null（未配置是合法状态）', async () => {
+  it('issue #10666：隐藏的商品主图 / 卷长字段在编辑提交时原样保留，不因移除模块而丢数据', async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     Element.prototype.scrollIntoView = vi.fn()
-    render(<ProductForm initialData={validInitialData} onSubmit={onSubmit} />)
-
-    fireEvent.click(screen.getByLabelText('散剪'))
+    render(
+      <ProductForm
+        initialData={{
+          ...validInitialData,
+          images: ['https://example.com/existing-main.jpg'],
+          rollLengthM: 60,
+        } as never}
+        onSubmit={onSubmit}
+      />,
+    )
+    fireEvent.click(screen.getByLabelText('整卷'))
     fireEvent.click(screen.getByText('提交并上架'))
-
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
     const [payload] = onSubmit.mock.calls[0]
-    expect(payload.sellingMethods).toEqual(['bulk_cut'])
-    expect(payload.rollLengthM).toBeNull()
-  })
-
-  it('PR-043: 卷长填 0 ⇒ 校验拦下（卷长必须大于 0 米），不提交', async () => {
-    const onSubmit = vi.fn().mockResolvedValue(undefined)
-    Element.prototype.scrollIntoView = vi.fn()
-    render(<ProductForm initialData={validInitialData} onSubmit={onSubmit} />)
-
-    fireEvent.click(screen.getByLabelText('整卷'))
-    // issue #5218 #4：卷长改用 NumberInput（`type="text"` + 字符串草稿）⇒ role 由 spinbutton 变 textbox
-    const rollInput = within(screen.getByTestId('pf-roll-length')).getByRole(
-      'textbox'
-    ) as HTMLInputElement
-    fireEvent.change(rollInput, { target: { value: '0' } })
-    fireEvent.click(screen.getByText('提交并上架'))
-
-    expect(await screen.findByText('卷长必须大于 0 米')).toBeTruthy()
-    expect(onSubmit).not.toHaveBeenCalled()
-  })
-
-  // issue #5218 #4：旧形态 `type="number"` + `Number(e.target.value)` 往返 ⇒ "0." 中间态被吃掉。
-  it('卷长逐键 0 → . → 5 打出 "0.5"（issue #5218 #4 红证）', async () => {
-    render(<ProductForm initialData={validInitialData} onSubmit={vi.fn()} />)
-    fireEvent.click(screen.getByLabelText('整卷'))
-    const rollInput = within(screen.getByTestId('pf-roll-length')).getByRole(
-      'textbox'
-    ) as HTMLInputElement
-
-    fireEvent.change(rollInput, { target: { value: '0' } })
-    expect(rollInput.value).toBe('0')
-    fireEvent.change(rollInput, { target: { value: '0.' } })
-    // 红证（单点变异）：把本格改回 `type="number"` + `Number(...)` ⇒ 本断言收到 ''（中间态被吞）
-    expect(rollInput.value).toBe('0.')
-    fireEvent.change(rollInput, { target: { value: '0.5' } })
-    expect(rollInput.value).toBe('0.5')
-    fireEvent.blur(rollInput)
-    expect(rollInput.value).toBe('0.5')
+    expect(payload.images).toEqual(['https://example.com/existing-main.jpg'])
+    expect(payload.rollLengthM).toBe(60)
   })
 
   it('PR-043: 售卖方式一项都没勾 ⇒ 校验拦下（沿用原规则，只是位置变了）', async () => {
@@ -446,9 +394,8 @@ describe('ProductForm — 存草稿并离开：校验失败不得谎报已存（
 
     // ⚠️ 只需「脏」**不需**填标题：draft 的校验规则**只要求标题** —— 真填了标题反而校验通过、
     // 弹窗就该正常关闭（那是负控那条）。缺陷现场是**本来就不完整**的表单：
-    // 填一个与校验无关的字段（这里是卷长）把表单改脏即可。
-    const rollInput = within(screen.getByTestId('pf-roll-length')).getByRole('textbox')
-    fireEvent.change(rollInput, { target: { value: '60' } })
+    // 填一个与校验无关的字段（售卖方式勾选）把表单改脏即可。
+    fireEvent.click(screen.getByLabelText('散剪'))
     await triggerLeaveModal()
 
     fireEvent.click(within(screen.getByRole('dialog')).getByText('存草稿'))

@@ -4,6 +4,13 @@
 
 - 新增公开落地页 `/auth/desktop`：读取终端带来的一次性票据（复用 `/api/auth/qr/exchange`）换出与普通登录同形的会话，立即把票据从地址栏抹掉；首登需改密去 `/change-password`，否则按员工权限落到第一个可见菜单；票据过期/已用或网络失败只提示回终端重试，不清已有浏览器会话。仅新增 admin-web 落地页与测试，不改现有 `/api/auth/qr/*`、`/api/auth/employee/login` 与 bmini 扫码登录路径。
 - 判据：`frontend/admin-web/tests/unit/lib/desktop-handoff.test.ts`、`auth-redirect.test.ts`（登录跳转页在公开路由单一源里）。
+### 新增商品页去掉主图/卷长与销售属性标题，颜色分类→商品色号、销售规格→商品价格（2026-12-27，issue #10666）
+
+- 商品表单（新增 / 编辑共用）去掉「商品主图」模块（含主图上传与 AI 生图入口）与「1 卷 = 多少米（标称）」卷长模块；已有 `images` / `rollLengthM` 仍在编辑提交时原样保留，新增不再强制主图，卷长与主图数据字段 / 接口不变。
+- 去掉 SKU 区「销售属性」总标题；「颜色分类」文案改为「商品色号」，「销售规格」文案改为「商品价格」；添加按钮、表头、批量范围、空态提示同步改名。
+- 商品色号 / 规格尺寸 / 商品价格三个模块改为与「商品分类 / 商品名称 / 商品属性 / 售卖方式」同层级的字段行（同 `FieldRow` 左标签 + 右内容布局）。
+- 判据：`ProductForm.test.tsx`（必填 8→7；隐藏字段编辑提交保留；移除商品主图 / 卷长 / AI 生图）、`SkuMatrix.test.tsx`（无销售属性标题；三字段行同构；文案改名）、`product-utils.test.ts`、`roll-length-copy-single-source.test.ts`；用例 UI-198。
+- `ProductFormAIImage*.test.tsx` 随商品主图模块退场；`ProductImageAI.test.tsx` 继续覆盖组件本身，UI-129 已同步说明。
 
 ### 启动占位只做视觉，不再拦截首屏交互（2026-12-27，issue #10662）
 

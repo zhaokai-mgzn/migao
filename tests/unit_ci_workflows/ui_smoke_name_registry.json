@@ -52,7 +52,7 @@
       "driver": [
         "frontend/admin-web/src/components/products/SkuMatrix.tsx::<button>添加颜色</button>"
       ],
-      "reason": "建品页批量颜色区（SkuMatrix 的 BatchColorInput）的「添加颜色」按钮：该元素唯一的文本节点就是这四个字 ⇒ exact 合法。同页还有「添加颜色分类」（逐色添加）——exact 用来保证点到的是批量入口，而不是另一个同前缀按钮。",
+      "reason": "建品页批量颜色区（SkuMatrix 的 BatchColorInput）的「添加颜色」按钮：该元素唯一的文本节点就是这四个字 ⇒ exact 合法。同页还有「添加商品色号」（逐色添加）——exact 用来保证点到的是批量入口，而不是另一个同前缀按钮。",
       "driver_files": [
         "frontend/admin-web/src/components/products/SkuMatrix.tsx"
       ]
