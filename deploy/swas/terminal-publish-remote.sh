@@ -241,6 +241,10 @@ main() {
   if [ "$WINDOWS_ONLY" = "1" ]; then
     # Windows-only：只替换 Windows 清单与 exe；Android 清单 / APK / android/ 子树保持不动。
     find "$TARGET" -maxdepth 1 -type f \( -name '*.exe' -o -name 'latest.json' \) -delete
+  elif [ "$ANDROID_ONLY" = "1" ]; then
+    # Android-only：只替换 Android 清单与 APK；Windows 清单 / exe 保持不动。
+    find "$TARGET" -maxdepth 1 -type f -name '*.apk' -delete
+    rm -f "$TARGET/android/latest.json"
   else
     purge_target
   fi

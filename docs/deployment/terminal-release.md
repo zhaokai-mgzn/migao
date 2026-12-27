@@ -33,6 +33,12 @@ nginx 口径（`deploy/swas/nginx.conf`）：`/terminal/` 有**自己的 locatio
 ⇒ 缺失文件是 404，**不回落**根 `index.html`（回落 = HTTP 200 的一页 C 端米宝 HTML，监控不红）；
 清单 `application/json`、安装包 `application/octet-stream`；**不限流**（批量更新会误伤）。
 
+### 1.0 Android 单独发布（2026-12-28，不与 Windows 联动）
+
+- 终端仓用 `android-v<major>.<minor>.<patch>` 发布 Android-only Release（`android-release.yml`，资产仅 APK / latest-android.json / SHA256SUMS.txt）。
+- 主仓 `terminal-publish.yml` 必须设置 **`android_only=true`**：只更新 Android 清单与 APK，**保留现有 Windows 清单、exe 逐字节不动**。
+- 生产 / 测试同一套脚本；Android versionCode 仍必须单调递增。
+
 ### 1.1 Windows 单独发布（2026-12-28，不与 Android 联动）
 
 - 终端仓用 `win-v<major>.<minor>.<patch>` 发布 Windows-only Release（`windows-release.yml`，资产仅 exe / latest.json / SHA256SUMS.txt）。
