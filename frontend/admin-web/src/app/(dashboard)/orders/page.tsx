@@ -220,7 +220,7 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<OrderBrief[]>([])
   const [loading, setLoading] = useState(false)
   // 弹窗
-  // 订单作废（issue #10182）：仅管理员（服务端能力位 voidOrder）可见/可用
+  // 订单关闭（issue #10182，原作废）：仅管理员（服务端能力位 voidOrder）可见/可用
   const canVoidOrder = useAuthStore((s) => s.user?.capabilities?.voidOrder) === true
   const [voidModalOpen, setVoidModalOpen] = useState(false)
   const [remarkModalOpen, setRemarkModalOpen] = useState(false)
@@ -416,7 +416,7 @@ export default function OrdersPage() {
     setRefundModalOpen(true)
   }
 
-  /** 去发货页：既有整页发货表单（操作列「去发货页」入口，issue #10594） */
+  /** 去发货：既有整页发货表单（操作列「去发货」入口，issue #10594） */
   const handleGoShipPage = (order: OrderBrief) => {
     router.push(`/orders/${order.id}/ship`)
   }
@@ -457,13 +457,13 @@ export default function OrdersPage() {
     setActionLoading(true)
     try {
       await orderApi.voidOrder(selectedOrder.id, { reason })
-      toast.success('订单已作废')
+      toast.success('订单已关闭')
       setVoidModalOpen(false)
       setSelectedOrder(null)
       loadOrders()
     } catch (e) {
       console.error(e)
-      toastRequestError(e, '作废订单失败')
+      toastRequestError(e, '关闭订单失败')
     } finally {
       setActionLoading(false)
     }
@@ -805,7 +805,7 @@ export default function OrdersPage() {
           onView={handleView}
           onRemark={handleOpenRemark}
           onVoid={canVoidOrder ? handleOpenVoid : undefined}
-          /* issue #10594：列表只保留「去发货页」；不再在列表内行内发货 / 确认收货。 */
+          /* issue #10594：列表只保留「去发货」；不再在列表内行内发货 / 确认收货。 */
           onGoShipPage={handleGoShipPage}
           onRefund={handleOpenRefund}
           onConfirmPayment={handleConfirmPayment}

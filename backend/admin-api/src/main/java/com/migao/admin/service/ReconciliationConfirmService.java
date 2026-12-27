@@ -45,7 +45,7 @@ public class ReconciliationConfirmService {
                 continue;
             }
             if (order.getVoidedAt() != null) {
-                failures.add(failure(id, order.getOrderNo(), "订单已作废，不能确认收款"));
+                failures.add(failure(id, order.getOrderNo(), "订单已关闭，不能确认收款"));
                 continue;
             }
             if (!OrderStatusTransitions.PENDING.equals(order.getStatus())) {

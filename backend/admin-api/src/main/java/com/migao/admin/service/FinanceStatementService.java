@@ -690,7 +690,7 @@ public class FinanceStatementService {
             throw BusinessException.validationError("订单已确认收款，不能重复匹配");
         }
         if (order.getVoidedAt() != null) {
-            throw BusinessException.validationError("订单已作废，不能匹配");
+            throw BusinessException.validationError("订单已关闭，不能匹配");
         }
         BigDecimal orderAmount = order.getActualAmount() != null ? order.getActualAmount() : order.getTotalAmount();
         if (!StatementSupport.exactAmount(line.getAmount(), orderAmount)) {

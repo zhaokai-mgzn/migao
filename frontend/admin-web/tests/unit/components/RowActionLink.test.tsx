@@ -147,10 +147,10 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
   it('`hitArea="comfortable"` ⇒ ≥40px 高命中区 + 左右热区（负 margin 抵回，视觉间距不变）', () => {
     render(
       <RowActionLink size="sm" hitArea="comfortable" onClick={() => {}}>
-        作废订单
+        关闭订单
       </RowActionLink>,
     )
-    const el = screen.getByRole('button', { name: '作废订单' })
+    const el = screen.getByRole('button', { name: '关闭订单' })
     expect(el.className).toContain('min-h-10')
     expect(el.className).toContain('px-0.5')
     expect(el.className).toContain('-mx-0.5')
@@ -168,10 +168,10 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
   it('`hitArea="comfortable"` 禁用态也保留命中区（禁用不是缩小可点面的理由）', () => {
     render(
       <RowActionLink size="sm" hitArea="comfortable" disabled onClick={() => {}}>
-        作废订单
+        关闭订单
       </RowActionLink>,
     )
-    const el = screen.getByRole('button', { name: '作废订单' })
+    const el = screen.getByRole('button', { name: '关闭订单' })
     expect(el).toBeDisabled()
     expect(el.className).toContain('min-h-10')
     // 禁用态仍是淡色（既有语义不动）
@@ -190,10 +190,10 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
 
     render(
       <RowActionLink size="sm" hitArea="comfortable" tone="danger" onClick={() => {}}>
-        作废订单
+        关闭订单
       </RowActionLink>,
     )
-    const comfortable = screen.getByRole('button', { name: '作废订单' })
+    const comfortable = screen.getByRole('button', { name: '关闭订单' })
     expect(comfortable.className).toContain('whitespace-nowrap')
     // F14 语义不变：命中区 + danger 仍同时在场
     expect(comfortable.className).toContain('min-h-10')

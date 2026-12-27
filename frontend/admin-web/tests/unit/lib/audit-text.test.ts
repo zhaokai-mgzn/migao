@@ -54,6 +54,13 @@ describe('操作日志文案（issue #10561）', () => {
     expect(auditModuleOf('mystery_resource')).toEqual({ menu: '业务模块', module: '业务操作' })
   })
 
+  it('订单关闭动作在操作日志中显示「关闭」（issue #10610，原作废）', () => {
+    expect(auditActionLabel({ action: 'void' } as never)).toBe('关闭')
+    const detail = auditDetailText({ ...base, action: 'void', resourceType: 'order' } as never)
+    expect(detail).toContain('关闭')
+    expect(detail).not.toContain('作废')
+  })
+
   it('操作人显示名：姓名 → 账号 → 未知操作人', () => {
     expect(auditActorName({ userName: '李四', userId: 'u-2' })).toBe('李四')
     expect(auditActorName({ userId: '13800001111' })).toBe('13800001111')

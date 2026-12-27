@@ -31,7 +31,7 @@
  * |---|---|---|
  * | `size` | `xs` / `sm` / `md`(默认) | 行内常见 `text-sm`（售后列表）、`text-xs`（员工资料面板）—— 硬并会改字号 |
  * | `emphasis` | `true` | 行**标识列**（员工「姓名」那一格）改前是 `font-medium` |
- * | `tone` | `primary`(默认) / `danger` | 加工项面板的行内「删除」是红字（迁移时改前 `text-red-500 hover:text-red-600`）；销售订单行内「作废订单」（issue #10565 F14）。🔴 issue #10565 F9 收尾：danger 现为 `text-red-600 hover:text-red-700` —— red-500 白底 3.76:1 不达 AA，red-600 白底 4.83:1 / 亚麻底 4.52:1 |
+ * | `tone` | `primary`(默认) / `danger` | 加工项面板的行内「删除」是红字（迁移时改前 `text-red-500 hover:text-red-600`）；销售订单行内「关闭订单」（issue #10565 F14）。🔴 issue #10565 F9 收尾：danger 现为 `text-red-600 hover:text-red-700` —— red-500 白底 3.76:1 不达 AA，red-600 白底 4.83:1 / 亚麻底 4.52:1 |
  * | `disabledStyle` | `faint`(默认) / `keep` | 员工「姓名」在无写权限时改前**保持字色**、只是不响应（`disabled:cursor-default`）；`faint` = 淡色 + 禁止光标 |
  * | `hitArea` | `compact`(默认) / `comfortable` | 销售订单行内动作（issue #10565 F14）：文字链没有 padding，点击区只有字高 ⇒ `comfortable` = `min-h-10`（40px 高）+ 左右各 2px 热区（`-mx-0.5` 抵回布局宽度，视觉间距不变；与订单列表 #10589 收窄后的 `gap-1` 恰好贴合不重叠）；默认档保持其它列表页观感不变 |
  *

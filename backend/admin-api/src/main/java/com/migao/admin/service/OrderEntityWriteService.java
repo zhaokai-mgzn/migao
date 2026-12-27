@@ -720,7 +720,7 @@ public class OrderEntityWriteService {
      */
     private static void assertNotVoided(Order order) {
         if (order.getVoidedAt() != null) {
-            throw BusinessException.validationError("订单已作废，仅供查看，不能执行该操作");
+            throw BusinessException.validationError("订单已关闭，仅供查看，不能执行该操作");
         }
     }
 }

@@ -13,10 +13,10 @@ export interface VoidOrderModalProps {
 }
 
 /**
- * 订单作废确认弹层（issue #10182，管理员专用）。
+ * 订单关闭确认弹层（issue #10182，管理员专用；原作废）。
  *
- * <p>作废会取消订单，并把加工单、报工（计件工资）、质检、返工、计件结算等衍生数据一起打上
- * 作废标记（只标记、不删除）。作废原因必填，留痕要答得出「为什么作废」。</p>
+ * <p>关闭会取消订单，并把加工单、报工（计件工资）、质检、返工、计件结算等衍生数据一起打上
+ * 关闭标记（只标记、不删除）。关闭原因必填，留痕要答得出「为什么关闭」。</p>
  */
 export default function VoidOrderModal({ open, onClose, onConfirm, loading }: VoidOrderModalProps) {
   const [reason, setReason] = useState('')
@@ -49,7 +49,7 @@ export default function VoidOrderModal({ open, onClose, onConfirm, loading }: Vo
   const trimmed = reason.trim()
 
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="作废订单">
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="关闭订单">
       <div
         className="absolute inset-0 bg-black/45 transition-opacity"
         onClick={loading ? undefined : onClose}
@@ -60,7 +60,7 @@ export default function VoidOrderModal({ open, onClose, onConfirm, loading }: Vo
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200">
-            <h3 className="text-lg font-semibold text-neutral-900">作废订单</h3>
+            <h3 className="text-lg font-semibold text-neutral-900">关闭订单</h3>
             <button
               type="button"
               onClick={onClose}
@@ -75,13 +75,13 @@ export default function VoidOrderModal({ open, onClose, onConfirm, loading }: Vo
             <div className="flex items-start gap-2 mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5">
               <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
               <p className="text-sm text-amber-800 leading-relaxed">
-                作废后订单将取消，且关联的加工单、计件工资等衍生数据会一并打上作废标记（不删除）。
-                作废数据仅可查看，不参与任何统计与业务计算，且不可恢复。
+                关闭后订单将取消，且关联的加工单、计件工资等衍生数据会一并打上关闭标记（不删除）。
+                关闭数据仅可查看，不参与任何统计与业务计算，且不可恢复。
               </p>
             </div>
 
             <label className="block text-sm text-neutral-700 mb-2" htmlFor="void-order-reason">
-              作废原因（必填）
+              关闭原因（必填）
             </label>
             <textarea
               id="void-order-reason"
@@ -90,7 +90,7 @@ export default function VoidOrderModal({ open, onClose, onConfirm, loading }: Vo
               onChange={(e) => setReason(e.target.value)}
               rows={3}
               maxLength={500}
-              placeholder="请填写作废原因"
+              placeholder="请填写关闭原因"
               disabled={loading}
               className={cn(
                 'w-full px-3 py-2 text-sm rounded border border-neutral-300 bg-white',
@@ -111,7 +111,7 @@ export default function VoidOrderModal({ open, onClose, onConfirm, loading }: Vo
               loading={loading}
               disabled={!trimmed}
             >
-              确认作废
+              确认关闭
             </Button>
           </div>
         </div>

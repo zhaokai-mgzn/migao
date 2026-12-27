@@ -170,7 +170,7 @@ const ALL_IDS = ROWS.map((r) => r.id)
  */
 const EXPECTED_ACTION_LABELS: Record<string, string[]> = {
   pay: ['收款', '查看详情', '备注'],
-  ship: ['去发货页', '查看详情', '处理退款', '备注'],
+  ship: ['去发货', '查看详情', '处理退款', '备注'],
   recv: ['查看详情', '处理退款', '备注'],
   done: ['查看详情', '处理退款', '备注'],
 }
@@ -257,11 +257,11 @@ describe('销售订单列表 · 整行点击 + 操作按钮平铺（2026-11-07 �
     renderPage()
     await waitForRows()
 
-    // 待发货行 = 去发货页 + 查看详情 + 处理退款 + 备注（不含已下线的发货 / 关闭订单）
+    // 待发货行 = 去发货 + 查看详情 + 处理退款 + 备注（不含已下线的发货 / 关闭订单）
     expect(within(actionsCell('ship')).getAllByRole('button')).toHaveLength(4)
-    // 旧形态的「⋯」触发器不在了；而「去发货页」现在直接可见（不再是菜单项）
+    // 旧形态的「⋯」触发器不在了；而「去发货」现在直接可见（不再是菜单项）
     expect(within(actionsCell('ship')).queryByLabelText('更多操作')).toBeNull()
-    expect(actionButton('ship', '去发货页')).toBeInTheDocument()
+    expect(actionButton('ship', '去发货')).toBeInTheDocument()
   })
 
   // ================= ③ 主行动按状态派生 =================
@@ -279,7 +279,7 @@ describe('销售订单列表 · 整行点击 + 操作按钮平铺（2026-11-07 �
     expect(screen.queryAllByText('确认收货')).toHaveLength(0)
     // 平铺动作仍在（每行都能操作，只是没有主行动）
     expect(actionButton('done', '查看详情')).toBeInTheDocument()
-    expect(actionButton('ship', '去发货页')).toBeInTheDocument()
+    expect(actionButton('ship', '去发货')).toBeInTheDocument()
   })
 
   it('③ 一屏至多一个 primary（§32.2）：行内动作一律不走主色实心 variant', async () => {
@@ -368,11 +368,11 @@ describe('销售订单列表 · 整行点击 + 操作按钮平铺（2026-11-07 �
     expect(await screen.findByRole('tooltip')).toBeInTheDocument()
   })
 
-  it('⑥ 待发货行点「去发货页」⇒ 跳发货页（不再行内展开发货）', async () => {
+  it('⑥ 待发货行点「去发货」⇒ 跳发货页（不再行内展开发货）', async () => {
     renderPage()
     await waitForRows()
 
-    fireEvent.click(actionButton('ship', '去发货页'))
+    fireEvent.click(actionButton('ship', '去发货'))
     expect(routerMock.push).toHaveBeenCalledWith('/orders/ship/ship')
     expect(screen.queryByTestId('ship-inline-form')).toBeNull()
   })
@@ -415,7 +415,7 @@ describe('销售订单列表 · 整行点击 + 操作按钮平铺（2026-11-07 �
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
-  it('已作废行仅展示：不再给出「备注」「作废订单」写操作（issue #10200）', async () => {
+  it('已关闭行仅展示：不再给出「备注」「关闭订单」写操作（issue #10200 / #10610）', async () => {
     api.getOrders.mockResolvedValue({
       data: { data: { items: [{ ...ROWS[0], id: 'voided', orderNo: 'MG-VOIDED-0001', status: 'cancelled', voidedAt: '2026-12-20T00:51:09+08:00', voidReason: '录错单' }], total: 1 } },
     })
@@ -423,7 +423,7 @@ describe('销售订单列表 · 整行点击 + 操作按钮平铺（2026-11-07 �
     const cell = await screen.findByTestId('order-actions-voided')
     expect(within(cell).getByRole('button', { name: '查看详情' })).toBeInTheDocument()
     expect(within(cell).queryByRole('button', { name: '备注' })).toBeNull()
-    expect(within(cell).queryByRole('button', { name: '作废订单' })).toBeNull()
+    expect(within(cell).queryByRole('button', { name: '关闭订单' })).toBeNull()
   })
 
   it('关闭订单不再出现在列表操作列（issue #10591）', async () => {

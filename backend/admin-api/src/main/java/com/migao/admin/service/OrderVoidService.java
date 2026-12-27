@@ -74,14 +74,14 @@ public class OrderVoidService {
     public void voidOrder(String orderId, String reason, Long tenantId, String actorId) {
         if (!StringUtils.hasText(actorId)
                 || !AdminGate.hasAllAdminPermissionCodes(roleService.getUserPermissions(actorId))) {
-            throw new PermissionDeniedException("仅企业管理员可以作废订单", "admin");
+            throw new PermissionDeniedException("仅企业管理员可以关闭订单", "admin");
         }
         if (!StringUtils.hasText(reason)) {
-            throw BusinessException.validationError("作废订单必须填写原因（留痕要答得出「为什么作废」）");
+            throw BusinessException.validationError("关闭订单必须填写原因（留痕要答得出「为什么关闭」）");
         }
         String trimmedReason = reason.trim();
         if (trimmedReason.length() > 500) {
-            throw BusinessException.validationError("作废原因不能超过 500 个字符");
+            throw BusinessException.validationError("关闭原因不能超过 500 个字符");
         }
 
         Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
@@ -91,13 +91,13 @@ public class OrderVoidService {
             throw BusinessException.notFound("订单");
         }
         if (order.getVoidedAt() != null || OrderStatusTransitions.CANCELLED.equals(order.getStatus())) {
-            throw BusinessException.conflict("订单已取消或已作废，不能重复作废",
+            throw BusinessException.conflict("订单已取消或已关闭，不能重复关闭",
                     "请刷新订单列表查看最新状态");
         }
 
         String previousStatus = order.getStatus();
         // issue #10484：终止前置闸门（已发货/已完成或仍有成品在库 ⇒ 409，零写入）
-        orderTerminationService.assertReversible(order, tenantId, "作废");
+        orderTerminationService.assertReversible(order, tenantId, "关闭");
         OffsetDateTime now = businessClock.nowOffset();
 
         int rows = orderMapper.update(null, new LambdaUpdateWrapper<Order>()
@@ -135,8 +135,8 @@ public class OrderVoidService {
 
         // issue #10484：取消/作废共用的终止实现（批次回补/报废 + 库存占用释放 + 销量回退 + 退款流水）。
         orderTerminationService.reverseBatchForTermination(order, processingOrders,
-                "订单作废，回补批次库存：" + trimmedReason);
-        orderTerminationService.settle(order, previousStatus, "订单作废退款：" + trimmedReason);
+                "订单关闭，回补批次库存：" + trimmedReason);
+        orderTerminationService.settle(order, previousStatus, "订单关闭退款：" + trimmedReason);
 
         log.info("订单作废成功: orderId={}, orderNo={}, previousStatus={}, actor={}, reason={}, processingOrders={}",
                 order.getId(), order.getOrderNo(), previousStatus, actorId, trimmedReason, poIds.size());
@@ -144,7 +144,7 @@ public class OrderVoidService {
 
     private void markProcessingOrders(List<String> poIds, String orderId, Long tenantId,
                                       String actorId, String reason, OffsetDateTime now) {
-        String cancelReason = "订单作废：" + reason;
+        String cancelReason = "订单关闭：" + reason;
         processingOrderMapper.update(null, new LambdaUpdateWrapper<ProcessingOrder>()
                 .eq(ProcessingOrder::getOrderId, orderId)
                 .eq(ProcessingOrder::getTenantId, tenantId)

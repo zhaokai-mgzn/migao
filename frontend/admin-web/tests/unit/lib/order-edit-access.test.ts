@@ -32,7 +32,7 @@ describe('canEditOrderContent（issue #10387）', () => {
     expect(canEditOrderContent(packed, { status: 'in_processing' } as any)).toBe(false)
   })
 
-  it('已发货 / 已完成 / 已取消 / 已作废：一律不可改', () => {
+  it('已发货 / 已完成 / 已取消 / 已关闭：一律不可改', () => {
     for (const status of ['shipped', 'completed', 'cancelled']) {
       expect(canEditOrderContent({ status } as any, { status: 'generated' } as any)).toBe(false)
     }
