@@ -512,6 +512,13 @@ def test_mechanism_liveness_red_proofs() -> None:
 
 # ── ⑦ automerge：周期面从 `*/20` 降到小时级（**不许删**） ─────────────────────
 
+#: 非 `block/merge` 的 `labeled`/`unlabeled` 事件必须被这三个 job 跳过；与 workflow 逐字同形。
+LABEL_EVENT_GATE = (
+    "(github.event.action != 'labeled' && github.event.action != 'unlabeled' "
+    "|| github.event.label.name == 'block/merge')"
+)
+
+
 def automerge_problems(wf: object) -> list[str]:
     bad: list[str] = []
     on = on_block(wf)
@@ -540,6 +547,17 @@ def automerge_problems(wf: object) -> list[str]:
     cond = str(_nested(wf, "jobs", "detect-dangling-prs", "if") or "")
     if "schedule" not in cond or "workflow_dispatch" not in cond:
         bad.append(f"`detect-dangling-prs` 的 `if:` 必须限定在 schedule / workflow_dispatch：{cond!r}")
+    for job_name in ("enable-auto-merge", "enable-auto-merge-bot-safe", "rebase-stale-dependabot"):
+        job_if = str(_nested(wf, "jobs", job_name, "if") or "")
+        if LABEL_EVENT_GATE not in job_if:
+            bad.append(
+                f"`{job_name}` 的 `if:` 缺 label 事件门控（非 block/merge 的 labeled/unlabeled 必须跳过）："
+                f"{job_if!r}")
+    group = str(_nested(wf, "concurrency", "group") or "")
+    if "github.event.label.name != 'block/merge'" not in group:
+        bad.append(
+            "非 block/merge 的 label 事件没有从主并发组隔离 ⇒ 会取消正在进行的 arm run，"
+            "而自身又跳过")
     return bad
 
 
@@ -554,6 +572,10 @@ def test_automerge_red_proofs() -> None:
         "退回 */20": lambda d: _with_on(d, lambda o: o.__setitem__("schedule", [{"cron": "*/20 * * * *"}])),
         "删掉 schedule（把兜底当空转）": lambda d: _with_on(d, lambda o: o.pop("schedule")),
         "删掉 dispatch（手动入口）": lambda d: _with_on(d, lambda o: o.pop("workflow_dispatch")),
+        "删掉 label 事件门控（非 block/merge 也会 arm）": lambda d: d["jobs"]["enable-auto-merge"].__setitem__(
+            "if", str(d["jobs"]["enable-auto-merge"]["if"]).replace(LABEL_EVENT_GATE, "")),
+        "取消 label 并发隔离": lambda d: d["concurrency"].__setitem__(
+            "group", "automerge-${{ github.event.pull_request.number || github.ref }}"),
     }
     for label, mutate in mutations.items():
         doc = _fresh("automerge.yml")

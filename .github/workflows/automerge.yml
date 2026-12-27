@@ -134,8 +134,13 @@ permissions:
 # 修法：group 按 PR 号（schedule/workflow_dispatch 按 ref），新事件取消旧轮 ——
 #     本文件的 arm 是**幂等**且 `if:` 只读「当前」PR 状态，重跑不会丢动作
 #     （bot-safe 同理）；schedule 面按 ref 分组，不与 PR 事件抢同一组。
+# ── label 事件降载（issue #10670，2026-12-27）─────────────────────────────────
+# 只有 `block/merge` 的增删会改变 arm 条件；其余 label 事件在 job 级直接跳过。
+# 这些被跳过的 label 事件单独分组（`-<label>`），**不取消**主事件的在飞 run ⇒
+# 「label 事件取消掉正在 arm 的 run、而自己又跳过」的窗口被关掉。
+# block/merge 仍与主事件同组（保持原取消语义）。
 concurrency:
-  group: automerge-${{ github.event.pull_request.number || github.ref }}
+  group: automerge-${{ github.event.pull_request.number || github.ref }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'block/merge' && github.event.label.name || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -148,7 +153,8 @@ jobs:
       github.event.pull_request.draft == false &&
       contains(fromJSON('["zhaokai-mgzn","ciyuantongda","github-actions[bot]"]'), github.event.pull_request.user.login) &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      !contains(github.event.pull_request.labels.*.name, 'block/merge')
+      !contains(github.event.pull_request.labels.*.name, 'block/merge') &&
+      (github.event.action != 'labeled' && github.event.action != 'unlabeled' || github.event.label.name == 'block/merge')
 
     steps:
       # 2026-09-05 修复（issue #2929）：runner 无 git 上下文时新版 gh CLI 无法解析仓库
@@ -374,7 +380,8 @@ jobs:
       github.event.pull_request.draft == false &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      !contains(github.event.pull_request.labels.*.name, 'block/merge')
+      !contains(github.event.pull_request.labels.*.name, 'block/merge') &&
+      (github.event.action != 'labeled' && github.event.action != 'unlabeled' || github.event.label.name == 'block/merge')
 
     steps:
       # 同既有 job：gh CLI 需要 git 上下文才能解析仓库。`pull_request_target` 下
@@ -791,7 +798,8 @@ jobs:
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') ||
       (github.event_name == 'pull_request_target' &&
        github.event.pull_request.user.login == 'app/dependabot' &&
-       github.event.pull_request.draft == false)
+       github.event.pull_request.draft == false &&
+       (github.event.action != 'labeled' && github.event.action != 'unlabeled' || github.event.label.name == 'block/merge'))
     # 🔴 两个都必需（见上方 🔴 权限段）：`pull-requests: write` 发评论 / 动 PR；
     #   `contents: write` 是 `update-branch` 的硬要求（它把 base 合进 head 分支 = 写 head 仓库）。
     #   ⛔ 本 job 仍然**不写代码内容**：动作面只有 `gh pr update-branch` 与 `gh pr comment`。
