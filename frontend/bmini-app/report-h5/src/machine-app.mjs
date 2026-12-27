@@ -102,7 +102,7 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
     if (!token) {
       // 🔴 不提「手工输入短码」（issue #6667 第 2 条）：本页**没有任何文本输入元素**（刻意的护栏，
       //    见 machine.html 头注释）⇒ 让工人去按一个不存在的出口 = 把他卡在屏前。
-      dispatch({ type: 'failed', error: '没有识别到码：请扫一次水洗唛' })
+      dispatch({ type: 'failed', error: '没有识别到码：请扫一次水洗唛', errorKind: 'input' })
       return
     }
     try {
@@ -116,11 +116,19 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
       }
     } catch (e) {
       if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
-        dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码' })
+        dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码', errorKind: 'auth' })
         dispatch({ type: 'worker', worker: null })
         return
       }
-      dispatch({ type: 'failed', error: (_v2 => _v2 != null ? _v2 : String(e))((e == null ? void 0 : e.message)) })
+      // 失败分流（issue #10604 W12）：无 HTTP 响应 = 网络失败（给重试、保留这次码）；
+      // 服务端答复过 = 码本身无效（才提示重扫）
+      const network = (e == null ? void 0 : e.status) === undefined
+      dispatch({
+        type: 'failed',
+        error: (_v2 => _v2 != null ? _v2 : String(e))((e == null ? void 0 : e.message)),
+        errorKind: network ? 'network' : 'code',
+        retryToken: network ? token : null,
+      })
     }
   }
 
@@ -158,6 +166,14 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
     if (login) login.addEventListener('click', () => { replaceToLogin() }) // 真链接：这行只是兜底（鼠标中键 / 键盘）
     const switchWorker = doc.querySelector('#wh5-machine-switch-worker')
     if (switchWorker) switchWorker.addEventListener('click', () => { void switchWorkerAndLeave() })
+    // 网络失败的重试（issue #10604 W12）：拿这次扫到的码（retryToken）重放一次读取
+    const retry = doc.querySelector('[data-machine-retry]')
+    if (retry) {
+      retry.addEventListener('click', () => {
+        const token = state.retryToken
+        if (token) void readScanned(token)
+      })
+    }
   }
 
   /**
@@ -227,7 +243,7 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
       // 只有「服务端答复过」才算有结论（`err.status` 缺失 = 无 HTTP 响应：断网/超时）
       if ((e == null ? void 0 : e.status) !== undefined) clearPending()
       if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
-        dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码报工' })
+        dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码报工', errorKind: 'auth' })
         dispatch({ type: 'worker', worker: null })
         return
       }
@@ -267,7 +283,7 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
       // 服务端答复过才算有结论；断网/超时保留键，同原因重试回放同一次返工（issue #10315）。
       if ((e == null ? void 0 : e.status) !== undefined) clearReworkPending()
       if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
-        dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码报返工' })
+        dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码报返工', errorKind: 'auth' })
         dispatch({ type: 'worker', worker: null })
         return
       }
@@ -301,11 +317,16 @@ export async function boot() {
     try {
       const w = await api.currentWorker()
       app.dispatch({ type: 'worker', worker: { workerName: w.workerName, workerNo: w.workerNo } })
-    } catch {
-      app.dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码' })
+    } catch (e) {
+      // 失败分流（issue #10604 W12）：会话过期才说登录失效；网络/服务端瞬时失败不冒充登录问题
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
+        app.dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码', errorKind: 'auth' })
+      } else {
+        app.dispatch({ type: 'failed', error: (_v1 => _v1 != null ? _v1 : '网络连不上，请检查网络后重新打开本页')((e == null ? void 0 : e.message)), errorKind: 'network' })
+      }
     }
   } else {
-    app.dispatch({ type: 'failed', error: '本台设备还没登录：请先用工号 + PIN 登录，再扫码' })
+    app.dispatch({ type: 'failed', error: '本台设备还没登录：请先用工号 + PIN 登录，再扫码', errorKind: 'auth' })
   }
   return app
 }

@@ -119,7 +119,9 @@ export function buildShipLabelRows(order) {
     // 订单号必须可折行（17 位单号被 nowrap+ellipsis 截断等于没印）
     { key: 'order_no', label: '订单号', value: textOrMissing(field(order, 'order_no')), multiline: true },
     { key: 'consignee', label: '收货人', value: textOrMissing(field(order, 'customer_name')), multiline: true },
-    { key: 'customer_phone', label: '电话', value: textOrMissing(field(order, 'customer_phone')) },
+    // 电话必须可折行（issue #10604 W4）：11 位号码在 50mm 纸面（12pt、key 4.5em）里单行
+    // nowrap + ellipsis 会被截成 `139000026…` ⇒ 收货电话丢失（与 #10270「标签不截断」冲突）
+    { key: 'customer_phone', label: '电话', value: textOrMissing(field(order, 'customer_phone')), multiline: true },
     { key: 'customer_address', label: '地址', value: textOrMissing(field(order, 'customer_address')), multiline: true },
   ]
   const optional = [

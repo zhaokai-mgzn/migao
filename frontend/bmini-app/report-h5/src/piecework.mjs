@@ -167,7 +167,9 @@ function rangeText(view) {
 function rangeTabs(view) {
   const active = view.range || 'this_month'
   const items = [['today', '今天'], ['this_month', '本月'], ['last_month', '上月']]
-  return `<div class="wh5-piecework-ranges" id="wh5-piecework-ranges" role="tablist" aria-label="选择期间">${items
+  // 期间档位是**普通按钮组**（不是 tablist）：按钮只有 aria-pressed，没有 role=tab / aria-selected
+  // ⇒ 声明 tablist 会让读屏读错结构（issue #10604 W17）。
+  return `<div class="wh5-piecework-ranges" id="wh5-piecework-ranges" role="group" aria-label="选择期间">${items
     .map(([key, label]) => `<button type="button" class="wh5-piecework-range${active === key ? ' is-on' : ''}" id="wh5-piecework-range-${key}" data-range="${key}" aria-pressed="${active === key}">${label}</button>`)
     .join('')}</div>`
 }

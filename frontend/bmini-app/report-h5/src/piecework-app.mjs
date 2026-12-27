@@ -116,10 +116,11 @@ export function createPieceworkApp({ doc, api, location = globalThis.location, r
         goLogin()
         return
       }
-      // 读数形状 / 网络失败：**显式**上屏（涉钱面不静默当 0）
+      // 读数形状 / 网络失败：**显式**上屏（涉钱面不静默当 0）+ 同页重试（issue #10604 W11）
       html = `<section class="wh5-card">
         <h1 class="wh5-title">我的计件</h1>
-        <p class="wh5-error" id="wh5-piecework-error">${esc(e && e.message ? e.message : PIECEWORK_UNREADABLE)}</p>
+        <p class="wh5-error" id="wh5-piecework-error" role="alert" aria-live="polite">${esc(e && e.message ? e.message : PIECEWORK_UNREADABLE)}</p>
+        <button type="button" class="wh5-entry" id="wh5-piecework-retry">重新读取</button>
       </section>`
       draw()
     }
@@ -130,6 +131,8 @@ export function createPieceworkApp({ doc, api, location = globalThis.location, r
       const button = doc.querySelector('#wh5-piecework-range-' + key)
       if (button) button.addEventListener('click', () => { void load({ range: key, month: '' }) })
     })
+    const retry = doc.querySelector('#wh5-piecework-retry')
+    if (retry) retry.addEventListener('click', () => { void load() })
     const login = doc.querySelector('#wh5-piecework-login')
     if (login && typeof replace === 'function') {
       login.addEventListener('click', (event) => {

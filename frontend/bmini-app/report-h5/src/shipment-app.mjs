@@ -51,9 +51,10 @@ function loginFallback() {
 /** 成品出库单（整套出库单）预览层（含唯一的打印入口）。 */
 function labelSheet(order, errorText = '', busy = false) {
   const error = errorText
-    ? `<p class="wh5-error" id="wh5-label-error">${escapeHtml(errorText)}</p>`
+    ? `<p class="wh5-error" id="wh5-label-error" role="alert" aria-live="polite">${escapeHtml(errorText)}</p>`
     : ''
-  return `<section class="wh5-label-sheet" id="wh5-ship-label-sheet" role="dialog" aria-modal="true"
+  // 内联预览（不是模态框：没有遮罩 / 焦点圈定 / Esc ⇒ 不声明 aria-modal，issue #10604 W17）
+  return `<section class="wh5-label-sheet" id="wh5-ship-label-sheet" role="region"
       aria-label="成品出库单预览">
     <p class="wh5-sub" id="wh5-label-hint">核对无误后打印：50mm × 70mm 标签纸，整单一张（该订单全部套），贴在箱上</p>
     ${renderShipLabel(order)}
@@ -171,7 +172,7 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
       // 读面失败**不冒充空态**（「没有待出库单」与「读不到」是两个事实，工人据此决定要不要等）
       html = `<section class="wh5-card">
         <h1 class="wh5-title">待出库单</h1>
-        <p class="wh5-error" id="wh5-shipment-error">${escapeHtml((_v3 => _v3 != null ? _v3 : SHIPMENT_UNREADABLE)((e == null ? void 0 : e.message)))}</p>
+        <p class="wh5-error" id="wh5-shipment-error" role="alert" aria-live="polite">${escapeHtml((_v3 => _v3 != null ? _v3 : SHIPMENT_UNREADABLE)((e == null ? void 0 : e.message)))}</p>
         <button type="button" class="wh5-entry" id="wh5-shipment-retry">重新读取</button>
       </section>`
       draw()

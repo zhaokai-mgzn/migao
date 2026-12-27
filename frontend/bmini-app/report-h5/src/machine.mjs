@@ -228,6 +228,10 @@ export function initialMachineState() {
     unchecked: [],
     notice: null,
     error: null,
+    // 失败类型分流（issue #10604 W12）：'auth'（未登录/登录失效）/ 'network' / 'code'（码本身无效）/
+    // 'input'（没扫到码）；retryToken = 网络失败时保留的那张码（供「重试这次扫码」重放）。
+    errorKind: null,
+    retryToken: null,
     // 报工（2026-09-29 追加裁定：一体机本期**要做报工**）—— 与裁高值同屏，但**两件事**：
     // 报工 = 推进工序/记计件（服务端推断工序、服务端解身份）；「请在机器屏输入 X 米」= 给人一个数。
     reporting: false,
@@ -261,6 +265,8 @@ export function reduceMachine(state, action) {
         unchecked: [],
         notice: (action.notice != null ? action.notice : null),
         error: null,
+        errorKind: null,
+        retryToken: null,
         // 新的一张码 = 新的一次报工：回执/报错不能跨码携带（返工同理 —— 返的是**这一件**）
         reporting: false,
         receipt: null,
@@ -321,7 +327,16 @@ export function reduceMachine(state, action) {
       // 🔴 与报工同口径：失败**大字显式**，原因条保持展开（人可以换一个原因重试）
       return { ...state, reworkSubmitting: false, reworkError: (action.error != null ? action.error : '报返工失败') }
     case 'failed':
-      return { ...state, mode: 'error', error: (action.error != null ? action.error : '未知错误'), data: null, unchecked: [] }
+      return {
+        ...state,
+        mode: 'error',
+        error: (action.error != null ? action.error : '未知错误'),
+        data: null,
+        unchecked: [],
+        // 失败分流（issue #10604 W12）：认证态 / 网络 / 码无效各有各的出口
+        errorKind: (action.errorKind != null ? action.errorKind : null),
+        retryToken: (action.retryToken != null ? action.retryToken : null),
+      }
     case 'notice':
       return { ...state, notice: (action.notice != null ? action.notice : null) }
     default:
@@ -482,13 +497,21 @@ function positionTabs(state) {
       // 不再给扫到的那一叶加「（扫到的）」后缀（2026-11-04 用户：「把（扫到的）文字移除，不要这样口语化的文案」）。
       // 哪一叶是扫到的，靠 tab 的选中态（is-active）表达，不靠括号里的口语标注。
       const label = dataOr((_v4 => _v4 != null ? _v4 : (position == null ? void 0 : position.position_kind))((position == null ? void 0 : position.position_name)))
-      return `<button type="button" class="wh5-machine__tab${index === selected ? ' is-active' : ''}" data-machine-pick="${index}">${esc(label)}</button>`
+      // 选中语义（issue #10604 W17）：选中项 aria-pressed=true（读屏能听出「当前部位」）
+      return `<button type="button" class="wh5-machine__tab${index === selected ? ' is-active' : ''}" data-machine-pick="${index}" aria-pressed="${index === selected ? 'true' : 'false'}">${esc(label)}</button>`
     })
     .join('')
 }
 
 function noticeBlock(notice) {
-  return notice ? `<p class="wh5-machine__notice">${esc(notice)}</p>` : ''
+  return notice ? `<p class="wh5-machine__notice" role="status" aria-live="polite">${esc(notice)}</p>` : ''
+}
+
+/** 机台页头的工人身份 + 切换出口（issue #10604 W7）：**所有机台屏**都常驻（共用机台换班不必刷新）。 */
+function workerHead(state) {
+  const hasWorker = Boolean(state.worker)
+  return `${hasWorker ? `<span class="wh5-machine__worker">${esc(dataOr((state.worker == null ? void 0 : state.worker.workerName)))}</span>` : ''}
+        ${hasWorker ? '<button type="button" class="wh5-machine__back" id="wh5-machine-switch-worker">切换工人</button>' : ''}`
 }
 
 /** 机台读面缺项的内部字段名 → 工人看得懂的名字（issue #10315；未知字段原样保留）。 */
@@ -503,13 +526,14 @@ function missingFieldLabel(field) {
   return MISSING_FIELD_LABELS[key] || key
 }
 
-/** 服务端 missing_reason 里可能带内部字段名，一并换成人话。 */
+/** 服务端 missing_reason 里可能带内部字段名，一并换成人话；面向商家的指令换成工人可执行的一步（W14）。 */
 function missingReasonText(reason) {
   let text = dataOr(reason)
   for (const [key, label] of Object.entries(MISSING_FIELD_LABELS)) {
     text = text.split(key).join(label)
   }
-  return text
+  // 「先在订单行补上…」是商家视角（工人没有订单编辑入口）⇒ 改成「请联系管理员在订单里补上…」
+  return text.replace(/先在订单行补上/g, '请联系管理员在订单里补上').replace(/订单行/g, '订单')
 }
 
 /** 缺项 → 一句人话（不印 finished_height 这类内部字段名）。 */
@@ -572,7 +596,7 @@ function reworkBlock(state) {
   const done = state.reworkReceipt
   if (done) {
     const no = dataOr(done.reworkNo)
-    return `<p class="wh5-machine__done" data-machine-rework-done>✅ 返工已登记${no === EMPTY ? '' : ` · 返工单 ${esc(no)}`}</p>`
+    return `<p class="wh5-machine__done" role="status" aria-live="polite" data-machine-rework-done>✅ 返工已登记${no === EMPTY ? '' : ` · 返工单 ${esc(no)}`}</p>`
   }
   if (!state.reworkOpen) return ''
   const target = reworkTargetLine(state)
@@ -580,10 +604,19 @@ function reworkBlock(state) {
   const reasons = MACHINE_REWORK_REASONS.map((reason) => `<button type="button" class="wh5-machine__back" data-machine-rework-reason="${esc(reason)}"${disabled}>${esc(reason)}</button>`).join('')
   return `<div data-machine-rework-open>
       ${target ? `<p class="wh5-machine__hint" id="wh5-machine-rework-target">${esc(target)}</p>` : ''}
-      <div class="wh5-machine__actions">${reasons}<button type="button" class="wh5-machine__back" data-machine-rework-cancel${disabled}>取消</button></div>
-      ${state.reworkError ? `<p class="wh5-machine__big wh5-machine__big--error">报返工失败：${esc(dataOr(state.reworkError))}</p>` : ''}
+      <div class="wh5-machine__actions wh5-machine__rework-actions">${reasons}<button type="button" class="wh5-machine__back" data-machine-rework-cancel${disabled}>取消</button></div>
+      ${state.reworkError ? `<p class="wh5-machine__big wh5-machine__big--error" role="alert">报返工失败：${esc(dataOr(state.reworkError))}</p>` : ''}
       <p class="wh5-machine__hint">点原因即提交（本页只有扫码枪，不弹输入框）</p>
     </div>`
+}
+
+/** 取整方式的人话（issue #10604 W14）：half_up / up / down 是配置面内部枚举，不上工人屏。 */
+const ROUNDING_MODE_LABELS = { half_up: '四舍五入', up: '进位（向上取整）', down: '去尾（向下取整）' }
+
+function roundingModeLabel(mode) {
+  const raw = mode == null ? '' : String(mode).trim()
+  if (raw === '') return EMPTY
+  return ROUNDING_MODE_LABELS[raw] || '按规则取整'
 }
 
 /**
@@ -617,8 +650,8 @@ function reportBlock(state, { value, digits, missingNote }) {
   return `
     <div class="wh5-machine__report">
       ${big}
-      ${state.reportError ? `<p class="wh5-machine__big wh5-machine__big--error">报工失败：${esc(dataOr(state.reportError))}</p>` : ''}
-      ${state.receipt ? `<p class="wh5-machine__done">✅ ${esc(dataOr(reportNotice(state.receipt)))}</p>` : ''}
+      ${state.reportError ? `<p class="wh5-machine__big wh5-machine__big--error" role="alert">报工失败：${esc(dataOr(state.reportError))}</p>` : ''}
+      ${state.receipt ? `<p class="wh5-machine__done" role="status" aria-live="polite">✅ ${esc(dataOr(reportNotice(state.receipt)))}</p>` : ''}
       ${batchNote}
       <div class="wh5-machine__actions">${button}${reworkEntry}</div>
       ${reworkBlock(state)}
@@ -654,7 +687,7 @@ export function renderCalc(state) {
       <header class="wh5-machine__head">
         <button type="button" class="wh5-machine__back" data-machine-back>◀ 订单详情</button>
         <h1>裁高计算器</h1>
-        <span class="wh5-machine__worker">${esc(dataOr((state.worker == null ? void 0 : state.worker.workerName)))}</span>
+        ${workerHead(state)}
       </header>
       <nav class="wh5-machine__tabs">${positionTabs(state)}</nav>
       <div class="wh5-machine__body">
@@ -668,7 +701,7 @@ export function renderCalc(state) {
             <div><dt>成品高</dt><dd>${esc(fmtNumber((position == null ? void 0 : position.base), digits))}</dd></div>
             <div><dt>本次合计${edited ? '（手改）' : ''}</dt><dd>${esc(fmtNumber(total, digits))}</dd></div>
             <div><dt>规则值（系统）</dt><dd>${esc(fmtNumber(serverValue, digits))}</dd></div>
-            <div><dt>取整</dt><dd>${esc(dataOr((position == null ? void 0 : (position.rounding == null ? void 0 : position.rounding.mode))))} · ${esc(dataOr(digits))} 位</dd></div>
+            <div><dt>取整</dt><dd>${esc(roundingModeLabel((position == null ? void 0 : (position.rounding == null ? void 0 : position.rounding.mode))))} · ${esc(dataOr(digits))} 位</dd></div>
           </dl>
           ${edited ? '<p class="wh5-machine__edited">本次手改只影响本屏显示：不会写进订单，刷新即回到规则值</p>' : ''}
           ${reportBlock(state, { value: total, digits, missingNote: missingText(missing) })}
@@ -709,7 +742,7 @@ export function renderDetail(state) {
     <section class="wh5-machine__panel" data-machine-screen="detail">
       <header class="wh5-machine__head">
         <h1>订单详情</h1>
-        <span class="wh5-machine__worker">${esc(dataOr((state.worker == null ? void 0 : state.worker.workerName)))}</span>
+        ${workerHead(state)}
       </header>
       <nav class="wh5-machine__tabs">${positionTabs(state)}</nav>
       <div class="wh5-machine__body">
@@ -747,15 +780,32 @@ export function renderDetail(state) {
 export function renderScan(state) {
   const failed = state.mode === 'error'
   const hasWorker = Boolean(state.worker)
+  const errorKind = state.errorKind
+  const retryToken = state.retryToken
+  // 失败文案按错误类型分流（issue #10604 W12）：
+  //   · 未登录 / 登录失效 / 没扫到码 ⇒ 不给「重扫」那条（认证态先把登录入口摆到眼前，别让人反复扫）；
+  //   · 网络失败 ⇒ 明说网络 + 保留这次扫到的码给重试按钮；
+  //   · 只有码本身无效 ⇒ 才提示重扫（同一张码再扫 = 继续报工）。
+  let failedHint = ''
+  if (failed) {
+    // 认证态 / 没扫到码：不提示重扫；码本身无效（或旧调用没带类型但屏上有工人）才提示重扫
+    if (errorKind !== 'auth' && errorKind !== 'input' && (errorKind === 'network' || errorKind === 'code' || hasWorker)) {
+      failedHint = errorKind === 'network'
+        ? '<p class="wh5-machine__hint">网络连不上：请检查网络后再扫一次水洗唛（同一张码再扫 = 继续报工）</p>'
+        : '<p class="wh5-machine__hint">请重新扫一次水洗唛（同一张码再扫 = 继续报工）</p>'
+    }
+  }
+  const retry = failed && errorKind === 'network' && retryToken
+    ? `<p class="wh5-machine__hint"><button type="button" class="wh5-machine__back" id="wh5-machine-retry" data-machine-retry>重试这次扫码</button></p>`
+    : ''
   return `
     <section class="wh5-machine__panel wh5-machine__panel--idle" data-machine-screen="${failed ? 'error' : 'scan'}">
       <header class="wh5-machine__head">
         <h1>裁高计算</h1>
-        ${hasWorker ? `<span class="wh5-machine__worker">${esc(dataOr((state.worker == null ? void 0 : state.worker.workerName)))}</span>` : ''}
-        ${hasWorker ? '<button type="button" class="wh5-machine__back" id="wh5-machine-switch-worker">切换工人</button>' : ''}
+        ${workerHead(state)}
       </header>
       ${failed
-        ? `<p class="wh5-machine__big wh5-machine__big--error">${esc(dataOr(state.error))}</p><p class="wh5-machine__hint">请重新扫一次水洗唛（同一张码再扫 = 继续报工）</p>`
+        ? `<p class="wh5-machine__big wh5-machine__big--error" role="alert">${esc(dataOr(state.error))}</p>${failedHint}${retry}`
         : '<p class="wh5-machine__big">请扫水洗唛</p><p class="wh5-machine__hint">扫一次即可看到订单详情与裁剪高度（无需点输入框）</p>'}
       ${hasWorker ? '' : `<p class="wh5-machine__hint">这台屏上扫的活记在<strong>当前工人</strong>名下 ⇒ 请先<a class="wh5-machine__back" id="wh5-machine-login" href="${MACHINE_LOGIN_HREF}">登录</a>（工号 + PIN）</p>`}
       <p class="wh5-machine__hint"><a class="wh5-machine__back" id="wh5-machine-to-report" href="${MACHINE_REPORT_HREF}">去报工页（本机不记住）</a></p>

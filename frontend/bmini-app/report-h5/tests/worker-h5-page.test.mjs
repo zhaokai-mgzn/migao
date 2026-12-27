@@ -34,7 +34,9 @@ test('红证①：页面存在且可加载（改前整目录不存在）', () =>
 test('已登录首屏先有「正在读取…」占位，不白屏（issue #10317）', () => {
   for (const f of ['index.html', 'machine.html', 'shipment.html', 'piecework.html', 'rework.html']) {
     const html = read(f)
-    assert.match(html, /<main[^>]*>[^<]*<p class="wh5-sub">正在读取…<\/p>/, `${f} 首屏必须有加载占位`)
+    // 机台是深底屏：加载占位走机台专用类（issue #10604 W13 — 浅色 .wh5-sub 在 #191f31 上只有 3.4:1）
+    const cls = f === 'machine.html' ? 'wh5-machine__loading' : 'wh5-sub'
+    assert.match(html, new RegExp(`<main[^>]*>[^<]*<p class="${cls}">正在读取…</p>`), `${f} 首屏必须有加载占位`)
   }
 })
 

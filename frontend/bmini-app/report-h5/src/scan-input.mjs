@@ -53,10 +53,18 @@ export function parseScanInput(raw) {
       if (v && v.trim()) return v.trim()
     }
   }
-  // 路径段形态（/s/<短码> 或 /w/<token>）：最后一段非空即码值
+  // 路径段形态：只认**明确短链** `/s/<短码>` 与 `/w/<token>`（issue #10604 W2）。
+  // 改前把 pathname 末段一律当码 ⇒ `/b/report/` 的末段 `report` 被当成码去扫
+  // （登录后 / 无码打开首页必现「订单不存在」假错误）；`.html` 页面名、`?page=` 设备预设同理。
+  // 页面路径（`/b/report/`、`/b/report/machine.html`…）不是码 ⇒ 返回空串（调用方不发请求）。
   const segs = url.pathname.split('/').filter(Boolean)
-  const last = segs.length ? segs[segs.length - 1] : ''
-  return last === 'w' || last === 's' ? '' : last
+  const first = segs.length ? segs[0] : ''
+  if (segs.length === 2 && (first === 's' || first === 'w')) {
+    const last = segs[1]
+    // 页面文件（`/w/piecework.html` 一类）不是码
+    if (last && !/\.html?$/i.test(last)) return last
+  }
+  return ''
 }
 
 /**
