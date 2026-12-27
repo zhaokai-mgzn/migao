@@ -1,4 +1,4 @@
-// case_ids: PR-120, PR-022, PR-131
+// case_ids: PR-120, PR-022, PR-131, UI-200
 /**
  * 新增商品页：「拍照 / 上传识别」入口的**落点**与**功能**（issue #5918，用户 2026-10-01 走查裁定）。
  *
@@ -111,6 +111,13 @@ describe('#5918 新增商品页：识别入口的落点与功能', () => {
     vi.clearAllMocks()
     Element.prototype.scrollIntoView = vi.fn()
     mockGetCategories.mockResolvedValue({ data: { data: [] } })
+  })
+
+  it('issue #10677：进入新增商品页默认选好三个规格尺寸 2.8米 / 3.2米 / 3.4米', () => {
+    render(<NewProductPage />)
+    expect(screen.getByTestId('sku-matrix').getAttribute('data-door-widths')).toBe(
+      '["2.8","3.2","3.4"]',
+    )
   })
 
   it('判据 1：识别入口在「新增商品」标题卡片内、与「重置」同排且在它之前', () => {

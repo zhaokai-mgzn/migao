@@ -15,6 +15,7 @@ import { RecognizedBadge } from '@/components/image-recognize/ImageRecognizeButt
 import { InterpretedBadge } from '@/components/image-recognize/InterpretedBadge'
 import { categoryApi } from '@/lib/api'
 import { validateProductForm, derivePrice } from '@/lib/product-utils'
+import { rebuildSkus, DOOR_WIDTH_OPTIONS } from '@/lib/sku-utils'
 import { toChineseSpecKeys, SPEC_EN_TO_CN } from '@/lib/attribute-keys'
 import type {
   ProductFormData,
@@ -106,6 +107,24 @@ function flattenCategories(
 const TITLE_MAX = 60
 /** 详情图张数上限（主图模块已从表单移除）。 */
 const DETAIL_IMAGE_MAX = 9
+/** 新增商品默认选好的规格尺寸（issue #10677）：2.8米 / 3.2米 / 3.4米。 */
+const DEFAULT_DOOR_WIDTHS = DOOR_WIDTH_OPTIONS.map((o) => o.value)
+
+/**
+ * 合并初始值 / 回填：颜色或规格尺寸有变化时按「颜色 × 规格尺寸」重建 SKU 行
+ * （issue #10677：新增页默认带三种规格尺寸，图片识别只带回颜色时也要补齐 SKU 行）。
+ */
+function mergeInitialData(
+  prev: ProductFormData,
+  patch: Partial<ProductFormData>
+): ProductFormData {
+  const next = { ...prev, ...patch }
+  if ('colors' in patch || 'doorWidths' in patch) {
+    next.skus = rebuildSkus(next.colors || [], next.doorWidths || [], next.skus || [])
+  }
+  return next
+}
+
 const DEFAULT_FORM: ProductFormData = {
   name: '',
   sku: '',
@@ -126,7 +145,7 @@ const DEFAULT_FORM: ProductFormData = {
   colors: [],
   sellingMethods: [],
   rollLengthM: null,
-  doorWidths: [],
+  doorWidths: DEFAULT_DOOR_WIDTHS,
   skus: [],
 }
 
@@ -178,10 +197,9 @@ export default function ProductForm({
     setDirty(false)
   }, [])
 
-  const [form, setForm] = useState<ProductFormData>({
-    ...DEFAULT_FORM,
-    ...initialData,
-  })
+  const [form, setForm] = useState<ProductFormData>(() =>
+    mergeInitialData({ ...DEFAULT_FORM }, initialData || {})
+  )
 
   // 加载分类
   useEffect(() => {
@@ -213,7 +231,7 @@ export default function ProductForm({
     const signature = JSON.stringify(initialData)
     if (initialSignatureRef.current === signature) return
     initialSignatureRef.current = signature
-    setForm((prev) => ({ ...prev, ...initialData }))
+    setForm((prev) => mergeInitialData(prev, initialData))
   }, [initialData])
 
   const updateField = <K extends keyof ProductFormData>(
@@ -333,7 +351,7 @@ export default function ProductForm({
 
   const handleReset = () => {
     if (!confirm('确定要重置当前表单吗？已填写的内容将被清空。')) return
-    setForm({ ...DEFAULT_FORM, ...(initialData || {}) })
+    setForm(mergeInitialData({ ...DEFAULT_FORM }, initialData || {}))
     setErrors({})
     markClean()
     toast.info('表单已重置')
@@ -938,7 +956,10 @@ function FieldRow({
           alignTop ? 'pt-2' : ''
         }`}
       >
-        {required && <span className="text-red-500 mr-0.5">*</span>}
+        {/* 必填星号与无星字段共用固定宽度占位 ⇒ 所有标签文字左边缘对齐（issue #10677） */}
+        <span className={`inline-block w-3 ${required ? 'text-red-500' : ''}`}>
+          {required ? '*' : null}
+        </span>
         {label}
         {badge}
       </label>
