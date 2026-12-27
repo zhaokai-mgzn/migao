@@ -687,10 +687,6 @@ export default function ProductForm({
                   )
                 })}
               </div>
-              <p className="mt-1.5 text-xs text-neutral-500">
-                商品的基础属性（不是 SKU 组合项）：SKU 由「颜色 × 门幅」组成；
-                客户下单时可要求优先按整卷发货，订单里再体现分配
-              </p>
               {errors.sellingMethods && (
                 <p className="text-sm text-red-600 mt-2">{errors.sellingMethods}</p>
               )}
@@ -938,7 +934,7 @@ function FieldRow({
   return (
     <div className={`flex gap-4 ${alignTop ? 'items-start' : 'items-center'}`}>
       <label
-        className={`shrink-0 w-28 text-sm text-neutral-700 text-right text-balance ${
+        className={`shrink-0 w-28 text-sm text-neutral-700 text-left text-balance ${
           alignTop ? 'pt-2' : ''
         }`}
       >

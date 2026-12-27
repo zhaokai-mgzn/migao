@@ -1,4 +1,4 @@
-// case_ids: PR-008
+// case_ids: PR-008, UI-199
 /**
  * ProductAttributes 组件测试
  * 覆盖：#563 — 货号/品牌/计价单位 + 规格属性字段渲染
@@ -28,6 +28,19 @@ describe('ProductAttributes (#563)', () => {
     render(<ProductAttributes {...defaultProps} />)
     expect(screen.getByText('货号')).toBeTruthy()
     expect(screen.getByPlaceholderText('请输入商品货号')).toBeTruthy()
+  })
+
+  it('issue #10674：字段标签在上、控件在下，控件左边缘与其它字段内容区对齐（不再有 72px 标签列）', () => {
+    render(<ProductAttributes {...defaultProps} />)
+    const label = screen.getByText('货号')
+    const input = screen.getByPlaceholderText('请输入商品货号')
+    expect(label.tagName).toBe('LABEL')
+    expect(label.className).toContain('block')
+    expect(label.className).toContain('text-left')
+    expect(label.className).not.toContain('w-[72px]')
+    expect(label.className).not.toContain('text-right')
+    expect(label.parentElement?.contains(input)).toBeTruthy()
+    expect(label.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('渲染品牌选择器', () => {
