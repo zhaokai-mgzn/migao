@@ -62,9 +62,11 @@
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     }
     #app-boot[hidden] { display: none; }
-    /* Taro H5 会把 #app 换成 #container（当前是 .taro-tabbar__container）；两种根都按内容出现隐藏。 */
+    /* Taro H5 会把 #app 换成 #container（当前是 .taro-tabbar__container）；两种根都按内容出现隐藏。
+       Taro 容器先挂出、页面首屏后到（实测 0.6s）：延迟 1s 再撤，避免占位先消失又闪白。 */
     #app:not(:empty) ~ #app-boot,
-    #container:not(:empty) ~ #app-boot { display: none; }
+    #container:not(:empty) ~ #app-boot { animation: app-boot-hide 0s linear 1s forwards; }
+    @keyframes app-boot-hide { to { visibility: hidden; opacity: 0; } }
     .app-boot__spinner {
       width: 28px;
       height: 28px;
