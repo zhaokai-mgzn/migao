@@ -48,7 +48,7 @@ import {
 import { usePrintStations } from '@/lib/use-print-stations'
 import { useLocalPrinters } from '@/lib/use-local-printers'
 import { useLocalPrintStation } from '@/lib/use-local-print-station'
-import { sendLocalPrint } from '@/lib/local-print-agent'
+import { fetchLocalPrintStation, sendLocalPrint } from '@/lib/local-print-agent'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useOptionCatalog, washLabelOptionGroupsFromCatalog } from '@/lib/option-catalog'
 import { useCompanyName } from '@/lib/use-company-name'
@@ -441,12 +441,40 @@ export default function OrderDetailPage() {
       // 本机打印服务可能刚被打开（预览打开时探测为空）⇒ 为空时再探一次
       const localPrinters =
         localPrint.printers.length > 0 ? localPrint.printers : await localPrint.ensurePrinters()
-      const stationDefault = stored ? null : findStationDefaultPrinter(stationDefaults, target, media)
+      // 站点默认必须在这次真正开印前现取：预览刚打开时异步读取还没回来，不能拿空数组先落记忆
+      // （否则 fallback 会被写进浏览器记忆，之后永远盖过站点默认）。终端没开 / 未配对 ⇒ 站点默认不适用，
+      // 继续走原有本机默认 / 系统打印与既有记忆口径。
+      let stationDefault = null
+      let destinationKnown = stored !== null
+      if (!stored) {
+        let station = localStation
+        try {
+          const fresh = await fetchLocalPrintStation()
+          if (fresh) station = fresh
+        } catch {
+          // 探测失败：保留 hook 已拿到的站，下面再尝试读默认
+        }
+        if (station) {
+          try {
+            const defaults = await printStationApi.teamDefaults(station.stationId)
+            stationDefault = findStationDefaultPrinter(defaults.data?.data ?? [], target, media)
+            destinationKnown = true
+          } catch {
+            // 站点默认读不到时不要把这个临时 fallback 写死进浏览器记忆
+            destinationKnown = false
+          }
+        } else {
+          destinationKnown = true
+        }
+      }
       const { dest, fallback } = resolvePrintDestination(stored, stations, localPrinters, stationDefault)
-      // 「上次打印的配置」= 这次真正用的出纸位置（首次默认 / 回退后也记下，下次直接沿用）
-      savePrintDestination(target, media, dest)
-      // 全局上一次默认：只有真能静默出纸的目标才记（回退到系统对话框不覆盖掉可用的默认打印机）
-      if (dest.kind !== 'system') saveLastPrintDestination(dest)
+      // 「上次打印的配置」= 这次真正用的出纸位置（首次默认 / 回退后也记下，下次直接沿用）；
+      // 仅当本次解析是完整的时候才写，避免加载中/读取失败把错误回落固化。
+      if (destinationKnown) {
+        savePrintDestination(target, media, dest)
+        // 全局上一次默认：只有真能静默出纸的目标才记（回退到系统对话框不覆盖掉可用的默认打印机）
+        if (dest.kind !== 'system') saveLastPrintDestination(dest)
+      }
       if (dest.kind === 'local') {
         if (!order) return false
         if (fallback) toast.info(`上次选的打印机不可用，已改用本机 ${dest.printerName}`)

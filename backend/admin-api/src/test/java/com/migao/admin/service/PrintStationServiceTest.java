@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -162,7 +163,7 @@ class PrintStationServiceTest {
                 .id(42L).tenantId(7L).name("客服6电脑").platform("windows")
                 .tokenHash("old-hash").agentVersion("1.0.0").deleted(0).build();
         when(stationMapper.selectOne(any())).thenReturn(existing);
-        when(stationMapper.updateById(existing)).thenReturn(1);
+        when(stationMapper.update(isNull(), any())).thenReturn(1);
 
         PairResponse response = service.pair(new PairRequest("ABC234", "客服6电脑", "windows", "1.0.1"));
 
@@ -172,7 +173,7 @@ class PrintStationServiceTest {
         assertThat(existing.getTokenHash()).isNotEqualTo("old-hash");
         assertThat(existing.getAgentVersion()).isEqualTo("1.0.1");
         verify(stationMapper, never()).insert(any(PrintStation.class));
-        verify(stationMapper).updateById(existing);
+        verify(stationMapper).update(isNull(), any());
         assertThat(TenantContext.getTenantId()).isEqualTo(1L);
     }
 
@@ -290,7 +291,7 @@ class PrintStationServiceTest {
         assertThat(view.agentVersion()).isEqualTo("2.0.0");
         assertThat(current.getAgentVersion()).isEqualTo("2.0.0");
         assertThat(current.getLastSeenAt()).isNotNull();
-        verify(stationMapper).updateById(current);
+        verify(stationMapper).update(isNull(), any());
         assertThat(TenantContext.getTenantId()).isEqualTo(1L);
     }
 
@@ -335,7 +336,7 @@ class PrintStationServiceTest {
                 new PrintDefault("sales", "a4", "HP 2"),
                 new PrintDefault("labels", "label-50x140", "TSC"));
         assertThat(current.getPrintDefaults()).isEqualTo(saved);
-        verify(stationMapper).updateById(current);
+        verify(stationMapper).update(isNull(), any());
         assertThat(TenantContext.getTenantId()).isEqualTo(1L);
     }
 

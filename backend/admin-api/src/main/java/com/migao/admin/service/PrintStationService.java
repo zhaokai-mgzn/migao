@@ -150,8 +150,15 @@ public class PrintStationService {
                 throw new BusinessException("PRINT_STATION_NOT_FOUND", "打印站不存在或已撤销", 404);
             }
             current.setPrintDefaults(normalized);
-            current.setUpdatedAt(OffsetDateTime.now());
-            printStationMapper.updateById(current);
+            OffsetDateTime now = OffsetDateTime.now();
+            current.setUpdatedAt(now);
+            // 只写 print_defaults：上报打印机 / SSE touch 也会写同一行，整行 updateById 会互相覆盖
+            // （终端刚保存的默认出纸可能被一条在途上报写回旧值）。
+            printStationMapper.update(null, new LambdaUpdateWrapper<PrintStation>()
+                    .eq(PrintStation::getId, current.getId())
+                    .eq(PrintStation::getTenantId, current.getTenantId())
+                    .set(PrintStation::getUpdatedAt, now)
+                    .setSql("print_defaults = CAST({0} AS jsonb)", toJson(normalized)));
             saved[0] = normalized;
         });
         log.info("打印站默认出纸已保存: tenantId={} stationId={} count={}",
@@ -233,7 +240,14 @@ public class PrintStationService {
             }
             existing.setLastSeenAt(now);
             existing.setUpdatedAt(now);
-            withTenant(row.getTenantId(), () -> printStationMapper.updateById(existing));
+            withTenant(row.getTenantId(), () -> printStationMapper.update(null,
+                    new LambdaUpdateWrapper<PrintStation>()
+                            .eq(PrintStation::getId, existing.getId())
+                            .eq(PrintStation::getTenantId, existing.getTenantId())
+                            .set(PrintStation::getTokenHash, existing.getTokenHash())
+                            .set(agentVersion != null, PrintStation::getAgentVersion, agentVersion)
+                            .set(PrintStation::getLastSeenAt, now)
+                            .set(PrintStation::getUpdatedAt, now)));
             log.info("打印站重复配对，复用原设备: tenantId={} stationId={} name={}", row.getTenantId(), existing.getId(), existing.getName());
             return new PairResponse(existing.getId(), token);
         }
@@ -279,7 +293,14 @@ public class PrintStationService {
             }
             current.setLastSeenAt(now);
             current.setUpdatedAt(now);
-            printStationMapper.updateById(current);
+            // 只写本次上报涉及的列，避免覆盖同日另一路刚保存的 print_defaults
+            printStationMapper.update(null, new LambdaUpdateWrapper<PrintStation>()
+                    .eq(PrintStation::getId, current.getId())
+                    .eq(PrintStation::getTenantId, current.getTenantId())
+                    .set(version != null, PrintStation::getAgentVersion, version)
+                    .set(PrintStation::getLastSeenAt, now)
+                    .set(PrintStation::getUpdatedAt, now)
+                    .setSql("printers = CAST({0} AS jsonb)", toJson(printers)));
             updated[0] = current;
         });
         return toView(updated[0]);
@@ -292,12 +313,25 @@ public class PrintStationService {
             if (current == null) {
                 return;
             }
-            current.setLastSeenAt(OffsetDateTime.now());
-            printStationMapper.updateById(current);
+            OffsetDateTime now = OffsetDateTime.now();
+            current.setLastSeenAt(now);
+            printStationMapper.update(null, new LambdaUpdateWrapper<PrintStation>()
+                    .eq(PrintStation::getId, current.getId())
+                    .eq(PrintStation::getTenantId, current.getTenantId())
+                    .set(PrintStation::getLastSeenAt, now)
+                    .set(PrintStation::getUpdatedAt, now));
         });
     }
 
     // ── 内部 ────────────────────────────────────────────────────────────────
+
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            throw new IllegalStateException("打印站 JSON 序列化失败", e);
+        }
+    }
 
     private PrintStationView toView(PrintStation station) {
         List<PrinterInfo> printers = List.of();
