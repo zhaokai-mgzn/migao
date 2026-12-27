@@ -10,7 +10,7 @@
 //      且本组件从不碰 `afterSalesApi`（本文件把售后 API 也替身进来并断言其零调用）；
 //   ③ **结果可见**：保存后徽标刷新成**服务端真值**（父级重新拉单）——
 //      「加了急但库里没变」在屏幕上看得见（徽标不动），而不是被本地 state 假装成成功。
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -63,6 +63,10 @@ const dateInput = () => screen.getByLabelText('交付日期') as HTMLInputElemen
 /** 加急开关 = `role="switch"` 的按钮 ⇒ 状态读 `aria-checked`（不是 `checked`） */
 const urgentSwitch = () => screen.getByLabelText('加急')
 const isUrgentOn = () => urgentSwitch().getAttribute('aria-checked') === 'true'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('OrderUrgencyPanel（PR-079）', () => {
   beforeEach(() => {
@@ -237,18 +241,17 @@ describe('OrderUrgencyPanel 可用性修复（issue #10563）', () => {
   })
 
   it('issue #10635：订单详情交付日期可点开日期选择器并重新选择年月日', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 27, 10, 0, 0))
     render(<OrderUrgencyPanel order={order({ isUrgent: false, requiredDeliveryDate: null })} onChanged={vi.fn()} />)
     fireEvent.click(dateInput())
     expect(screen.getByRole('dialog', { name: '选择日期' })).toBeInTheDocument()
 
-    const now = new Date()
-    const month = String(now.getMonth() + 1).padStart(2, '0')
-    const iso = `${now.getFullYear()}-${month}-15`
-    fireEvent.click(screen.getByTestId(`date-picker-day-${iso}`))
-    expect(dateInput().value).toBe(iso)
+    fireEvent.click(screen.getByTestId('date-picker-day-2026-12-15'))
+    expect(dateInput().value).toBe('2026-12-15')
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(mockUpdateUrgency).toHaveBeenCalledTimes(1))
-    expect(mockUpdateUrgency.mock.calls[0][1]).toMatchObject({ requiredDeliveryDate: iso })
+    expect(mockUpdateUrgency.mock.calls[0][1]).toMatchObject({ requiredDeliveryDate: '2026-12-15' })
   })
 
   it('issue #10594：交付日期不能早于订单创建日期；创建当日及之后可选', async () => {

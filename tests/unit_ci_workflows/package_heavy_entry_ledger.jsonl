@@ -413,3 +413,4 @@
 {"id":"1798351748.86673.14577","ts":"2026-12-27T06:09:09Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/list-table-align-10620","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798355280.34317.17460","ts":"2026-12-27T07:08:01Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/worker-terminal-menus-20261227","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1798355287.34436.9167","ts":"2026-12-27T07:08:07Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/worker-terminal-menus-20261227","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798356501.24493.24838","ts":"2026-12-27T07:28:21Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/order-delivery-picker-10635","why":"--allow-package-heavy（命令行显式）"}
