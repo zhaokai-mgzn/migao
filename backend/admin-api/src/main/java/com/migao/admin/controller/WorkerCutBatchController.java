@@ -48,7 +48,7 @@ public class WorkerCutBatchController {
                 boundOperationsOf(identity)));
     }
 
-    /** 批量报工：只报所选套中当前工人可报、仍待做、属于裁剪组的工序。 */
+    /** 批量报工：只报所选套中当前工人可报、仍待做、属于裁剪工序（分组=裁剪或逻辑工序名=裁剪）的工序。 */
     @PostMapping("/report")
     public ApiResponse<Map<String, Object>> report(
             @RequestBody(required = false) Map<String, Object> body,
