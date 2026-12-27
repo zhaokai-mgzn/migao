@@ -252,10 +252,20 @@ describe('工人工作台入口按「工人端菜单」显隐（issue #7812）',
   it('④ 401 ⇒ 回未登录态，不渲染任何功能卡', async () => {
     setWorkerSessionId(WORKER.session_id)
     mockFetch.mockResolvedValue({ success: true, data: WORKER })
-    mockPages.mockResolvedValue({ pages: null, unread: false, unauthorized: true })
+    // F6 起页面集与工人并行取：让页面集晚一点落地，先确认身份显示，再由 401 清回未登录，
+    // 避免「401 先清会话」与「身份先上屏」两个微任务谁先谁后导致测试不稳定。
+    let releasePages: ((value: any) => void) | null = null
+    mockPages.mockReturnValue(
+      new Promise((resolve) => {
+        releasePages = resolve
+      }),
+    )
     render(<WorkerHomePage />)
     await screen.findByText('工号 G001')
 
+    await act(async () => {
+      releasePages!({ pages: null, unread: false, unauthorized: true })
+    })
     await waitFor(() => {
       expect(screen.queryByText('返工记录')).toBeNull()
     })

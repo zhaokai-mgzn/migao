@@ -37,7 +37,7 @@
  * 行卡在 1~4 条都成立（`docs/design/worker-home-menu.md` §3.1/§3.2）；扫码入口 = 全局悬浮「扫一扫」。
  * 🔴 行为一字未改：身份仍读服务端、路由仍来自 `gaps.ts`、退出仍是 `workerLogout()` + 清本机 + 回工人入口。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, Text, Button } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { fetchCurrentWorker, workerLogout } from '../../../services/workerService'
@@ -94,17 +94,27 @@ export default function WorkerHomePage() {
   useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
+  // 首次会话确认是否已回来（用于区分「读取中」与「查无此人」：后者才显示登录引导）
+  const [workerChecked, setWorkerChecked] = useState(false)
   const [message, setMessage] = useState('')
   // 商家后台「设置工人端菜单」的**唯一**消费点（issue #7812）：null = 还没读到；
   // `pagesUnread` = 读不到（网络 / 5xx）⇒ fail-open 全开 + 一句显式提示。
   const [pages, setPages] = useState<string[] | null>(null)
   const [pagesUnread, setPagesUnread] = useState(false)
+  // 并行请求后，页面集先回 401 时不能让迟到的 worker 成功响应把会话又「救活」。
+  const sessionInvalidRef = useRef(false)
 
   const refresh = useCallback(async () => {
     const res = await fetchCurrentWorker()
+    if (sessionInvalidRef.current) {
+      setWorker(null)
+      setWorkerChecked(true)
+      return
+    }
     if (res.success && res.data) {
       setWorker(res.data)
       setMessage('')
+      setWorkerChecked(true)
       return
     }
     // 服务端读不到当前工人（401 / 闲置超时 / 未登录）⇒ 回落成「未登录」，
@@ -112,25 +122,27 @@ export default function WorkerHomePage() {
     clearWorkerSession()
     setWorker(null)
     setMessage(res.message || '')
+    setWorkerChecked(true)
   }, [])
 
+  // 身份 / 页面集并行取：页面集从前等 worker 回来才请求 ⇒ 冷启动串行多等一轮。
+  // 页面集加载期仍不渲染菜单（M17）；读不到 ⇒ fail-open 全开 + 提示。
   useEffect(() => {
-    if (workerReady) void refresh()
-  }, [refresh, workerReady])
-
-  // 页面开关：只决定**入口显不显示**（不是访问拦截）；读不到 ⇒ 全开 + 提示，绝不把活挡掉
-  useEffect(() => {
-    if (!worker) return
+    if (!workerReady) return
+    sessionInvalidRef.current = false
+    void refresh()
     void fetchWorkerPages().then((res) => {
       if (res.unauthorized) {
+        sessionInvalidRef.current = true
         clearWorkerSession()
         setWorker(null)
+        setWorkerChecked(true)
         return
       }
       setPages(res.pages)
       setPagesUnread(res.unread)
     })
-  }, [worker])
+  }, [refresh, workerReady])
 
   const showToShip = menuVisible(pages, pagesUnread, TO_SHIP_PAGE_KEY)
   const showShipment = menuVisible(pages, pagesUnread, WORKER_MENU_KEYS.shipment)
@@ -150,6 +162,11 @@ export default function WorkerHomePage() {
   // 质检记录（issue #7813 P2b）：显隐键 = `inspect`（工人档案逐人开；它同时是服务端读/写准入）。
   const showQuality = menuVisible(pages, pagesUnread, WORKER_MENU_KEYS.inspect)
 
+  const workerLoading = workerReady && !worker && !workerChecked
+  // 菜单页面集回来前，入口按 M17 先不渲染；用明确的加载态填空（F6），不回到白屏。
+  const menuLoading = !!worker && pages === null && !pagesUnread
+  const showLoading = workerLoading || menuLoading
+
   /**
    * 🔴 待处理数（issue #7921）。服务端**没有**计数端点 ⇒ 复用两个既有只读列表端点现算行数
    * （`GET /api/worker/shipment/orders` 的 `items` / `GET /api/worker/production/rework-orders`
@@ -160,6 +177,8 @@ export default function WorkerHomePage() {
    */
   const [pendingToShip, setPendingToShip] = useState<number | null>(null)
   const [pendingRework, setPendingRework] = useState<number | null>(null)
+  // 首次计数请求是否已全部落地（落地前用中性占位，避免冷启动时「角标像丢了」）
+  const [countsAttempted, setCountsAttempted] = useState(false)
 
   // 🔴 菜单还没读到 = `menuVisible` 的 fail-open 期（全开）⇒ 这时候按「全开」去请求，
   // 会给没有该页权限的工人打出 403，手机照 `request.ts` 弹一句「无权限访问」
@@ -173,23 +192,42 @@ export default function WorkerHomePage() {
       return
     }
     let alive = true
+    const tasks: Array<Promise<unknown>> = []
     if (showToShip) {
-      void listReadyShipmentOrders().then((res) => {
-        if (!alive) return
-        // 服务端截断（scan.truncated）时不要显示偏小的精确数字；宁可不显示。
-        setPendingToShip(res.success && res.data?.scan?.truncated !== true ? (res.data?.items ?? []).length : null)
-      })
+      tasks.push(
+        listReadyShipmentOrders().then((res) => {
+          if (!alive) return
+          // 服务端截断（scan.truncated）时不要显示偏小的精确数字；宁可不显示。
+          setPendingToShip(res.success && res.data?.scan?.truncated !== true ? (res.data?.items ?? []).length : null)
+        }),
+      )
     } else {
       setPendingToShip(null)
     }
     if (showRework) {
-      void listWorkerReworkOrders().then((res) => {
-        if (!alive) return
-        setPendingRework(res.success ? (res.data?.orders ?? []).length : null)
-      })
+      tasks.push(
+        listWorkerReworkOrders().then((res) => {
+          if (!alive) return
+          setPendingRework(res.success ? (res.data?.orders ?? []).length : null)
+        }),
+      )
     } else {
       setPendingRework(null)
     }
+    if (tasks.length === 0) {
+      setCountsAttempted(true)
+      return () => {
+        alive = false
+      }
+    }
+    void Promise.all(tasks).then(
+      () => {
+        if (alive) setCountsAttempted(true)
+      },
+      () => {
+        if (alive) setCountsAttempted(true)
+      },
+    )
     return () => {
       alive = false
     }
@@ -236,13 +274,13 @@ export default function WorkerHomePage() {
       <View className='worker-home__card'>
         <View className='worker-home__who'>
           <Text className='worker-home__worker-name'>
-            {worker ? worker.worker_name || '未署名' : '未登录工人身份'}
+            {worker ? worker.worker_name || '未署名' : workerLoading ? '正在读取工人身份…' : '未登录工人身份'}
           </Text>
           {worker ? (
             <Text className='worker-home__worker-no'>{`工号 ${worker.worker_no || '—'}`}</Text>
           ) : null}
           <Text className='worker-home__worker-status'>
-            {worker ? '本机登录中' : '本机没有工人身份'}
+            {worker ? '本机登录中' : workerLoading ? '请稍候' : '本机没有工人身份'}
           </Text>
         </View>
         {/* 字体大小（issue #10256）：报工页字号偏小 ⇒ 工人可在本机自选标准 / 大 / 特大 */}
@@ -255,7 +293,11 @@ export default function WorkerHomePage() {
         {message ? <Text className='worker-home__message'>{message}</Text> : null}
       </View>
 
-      {worker ? (
+      {showLoading ? (
+        <View className='worker-home__loading' data-testid='worker-home-loading'>
+          <Text className='worker-home__loading-text'>正在读取工人工作台…</Text>
+        </View>
+      ) : worker ? (
         <>
           {pagesUnread ? (
             <Text className='worker-home__message' data-testid='worker-home-pages-unread'>
@@ -348,7 +390,15 @@ export default function WorkerHomePage() {
             <View className='worker-home__entry-body'>
               <View className='worker-home__entry-head'>
                 <Text className='worker-home__entry-text'>待出库单</Text>
-                {pendingToShip !== null && pendingToShip > 0 ? (
+                {pendingToShip === null && !countsAttempted ? (
+                  <Text
+                    className='worker-home__badge worker-home__badge--loading'
+                    data-testid='worker-home-badge-to-ship-loading'
+                    aria-label='待出库单数量读取中'
+                  >
+                    …
+                  </Text>
+                ) : pendingToShip !== null && pendingToShip > 0 ? (
                   <Text className='worker-home__badge' data-testid='worker-home-badge-to-ship'>
                     {pendingToShip}
                   </Text>
@@ -371,7 +421,15 @@ export default function WorkerHomePage() {
             <View className='worker-home__entry-body'>
               <View className='worker-home__entry-head'>
                 <Text className='worker-home__entry-text'>返工记录</Text>
-                {pendingRework !== null && pendingRework > 0 ? (
+                {pendingRework === null && !countsAttempted ? (
+                  <Text
+                    className='worker-home__badge worker-home__badge--loading'
+                    data-testid='worker-home-badge-rework-loading'
+                    aria-label='返工记录数量读取中'
+                  >
+                    …
+                  </Text>
+                ) : pendingRework !== null && pendingRework > 0 ? (
                   <Text className='worker-home__badge' data-testid='worker-home-badge-rework'>
                     {pendingRework}
                   </Text>
