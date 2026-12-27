@@ -261,6 +261,8 @@ test('② 报工成功 ⇒ 大号成功卡（本笔 / 工人；不再自造「�
 
 test('③ 悬浮「扫一扫」更小、可拖拽且拖拽不误触发扫码（issue #10081）', async ({ page }) => {
   await page.goto(HOME)
+  // 启动占位（#10650 起延迟 1s 才撤）是 fixed 全屏层；raw mouse 拖动不走 actionability，先等它隐藏。
+  await expect(page.locator('#app-boot')).toBeHidden()
   const fab = page.getByTestId('worker-scanbar')
   const button = page.getByTestId('worker-scanbar-button')
   await expect(button).toBeVisible()
