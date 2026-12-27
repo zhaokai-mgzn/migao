@@ -105,7 +105,7 @@ describe('QuotationCard — 报价单整理报价（商家视角，issue #10605 
     processing_meters: 13.3,
   }
 
-  it('渲染工艺规格：部位/工艺/加工类型/打开方式/是否定型/款式/特殊选项', () => {
+  it('渲染工艺规格：帘种/工艺/加工类型/打开方式/是否定型/款式/特殊选项', () => {
     render(<QuotationCard data={{ ...baseQuote, ...craftSpec }} />)
     expect(screen.getByText('工艺规格')).toBeTruthy()
     expect(screen.getByText('布帘')).toBeTruthy()
@@ -143,7 +143,7 @@ describe('QuotationCard — 报价单整理报价（商家视角，issue #10605 
       />
     )
     expect(screen.queryByText('工艺规格')).toBeNull()
-    for (const label of ['部位', '工艺', '加工类型', '打开方式', '是否定型', '款式', '特殊选项']) {
+    for (const label of ['帘种', '工艺', '加工类型', '打开方式', '是否定型', '款式', '特殊选项']) {
       expect(screen.queryByText(label)).toBeNull()
     }
     expect(container.textContent).not.toMatch(/undefined|null|NaN/)
