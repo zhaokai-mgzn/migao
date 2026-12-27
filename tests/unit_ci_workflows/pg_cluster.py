@@ -153,6 +153,10 @@ REALDB_TEST_MODULES: frozenset[str] = frozenset({
     # 数值与真库读数逐值相等。缺 PG ⇒ CI 判红（不是静默跳过）——「本机无 docker」不构成理由：
     # 真库判据要的是二进制（initdb/pg_ctl/psql），不是容器。
     "test_worklog_seed_realpg.py",
+    # issue #10683：V273 在存量重复数据上建唯一索引失败（测试环境批量派单 500）—— V275 去重 + 重建
+    # V273 终态索引；真库造同键多行 ⇒ V273 必失败 / V275 后每键 1 条 deleted=0 + 索引在位 + 幂等 + 注入红证。
+    # 缺 PG ⇒ CI 判红（不是静默跳过）。
+    "test_v275_piece_key_dedupe_migration.py",
 })
 
 #: 标记的**假值**（与 Java 侧同款口径：非空且非 0/false 才算「要求真库」）

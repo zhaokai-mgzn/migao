@@ -267,8 +267,9 @@
     "V270__repair_finished_goods_piece_unique_indexes.sql": "sha256:caf9d85d80a44850ac4e0802905dd6c11464162ad4608d0bac8e0ae7435c4b8c",
     "V271__single_tieback_seed.sql": "sha256:f500ce2e7fe3da428c106ccef4ff74057392c5e675234c7999bf9d9c41fb6ce9",
     "V272__tieback_family_seed.sql": "sha256:60028b3381f3c11d41bbb3ad5508302b4f4f2075c974b0c028885ec489d8ae5b",
-    "schema.sql": "sha256:5968479686338b871dc6975aee772d886369c8adf4b83bc03f257b864dc43370",
     "V273__piece_key_order_item.sql": "sha256:72b59f47acd48082c4a758616f53d6a3c32b98ccfe26dee93c7318f7320832ef",
-    "V274__add_print_station_defaults.sql": "sha256:7181e5542f2e3c15f9c8ac736df82308fd8dcdbf236a016657fa229e28e76305"
+    "V274__add_print_station_defaults.sql": "sha256:7181e5542f2e3c15f9c8ac736df82308fd8dcdbf236a016657fa229e28e76305",
+    "V275__dedupe_piece_keys_and_restore_v273_indexes.sql": "sha256:8f90c1116cc90999654e32ef02c0f327e81eadaf543963a5732ecb4c32998900",
+    "schema.sql": "sha256:5968479686338b871dc6975aee772d886369c8adf4b83bc03f257b864dc43370"
   }
 }
