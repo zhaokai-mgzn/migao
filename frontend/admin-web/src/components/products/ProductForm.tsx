@@ -15,7 +15,7 @@ import CategoryDialog from './CategoryDialog'
 import { RecognizedBadge } from '@/components/image-recognize/ImageRecognizeButton'
 import { InterpretedBadge } from '@/components/image-recognize/InterpretedBadge'
 import { categoryApi } from '@/lib/api'
-import { ROLL_LENGTH_FORM_NOTE, ROLL_LENGTH_HINT, ROLL_LENGTH_LABEL, STOCK_UNIT } from '@/lib/product-roll-length'
+import { ROLL_LENGTH_FORM_NOTE, ROLL_LENGTH_HINT, ROLL_LENGTH_LABEL } from '@/lib/product-roll-length'
 import { validateProductForm, derivePrice } from '@/lib/product-utils'
 import { toChineseSpecKeys, SPEC_EN_TO_CN } from '@/lib/attribute-keys'
 import type {
@@ -25,7 +25,6 @@ import type {
   ProductColor,
   ProductSku,
   SellingMethod,
-  StockDeductionMode,
   CategoryFormData,
 } from '@/types'
 import { SellingMethodLabels } from '@/types'
@@ -545,13 +544,6 @@ export default function ProductForm({
     }
   }
 
-  // ========== 总库存 ==========
-
-  const totalStock = useMemo(() => {
-    const list = form.skus || []
-    return list.reduce((sum, s) => sum + (Number(s.stock) || 0), 0)
-  }, [form.skus])
-
   // ========== SKU 子组件 ==========
 
   const skuValue = useMemo(
@@ -632,8 +624,8 @@ export default function ProductForm({
         </div>
       )}
 
-      {/* ============ 基础信息 ============ */}
-      <Section title="基础信息">
+      {/* ============ 商品信息 ============ */}
+      <Section title="商品信息">
         <div className="space-y-5">
           {/* 商品分类 */}
           <FieldRow label="商品分类" required>
@@ -659,9 +651,9 @@ export default function ProductForm({
             </div>
           </FieldRow>
 
-          {/* 商品标题 */}
+          {/* 商品名称 */}
           <FieldRow
-            label="商品标题"
+            label="商品名称"
             required
             badge={
               recognized.includes('name') ? (
@@ -804,87 +796,25 @@ export default function ProductForm({
             </div>
           </FieldRow>
         </div>
-      </Section>
-
-      {/* ============ 销售信息 ============ */}
-      <Section title="销售信息">
-        <div className="space-y-7">
-          <div id={ANCHORS.colors}>
-            <div id={ANCHORS.doorWidths} />
-            <div id={ANCHORS.skus} />
-            <SkuMatrix
-              value={skuValue}
-              onChange={handleSkuChange}
-              errors={{
-                colors: errors.colors,
-                doorWidths: errors.doorWidths,
-                skus: errors.skus,
-              }}
-              recognizedFields={recognized}
-            />
-          </div>
-
-          {/* 总库存（只读） */}
-          <FieldRow label="总库存" alignTop>
-            <div className="flex items-center gap-2">
-              <div className="relative w-44">
-                <input
-                  readOnly
-                  value={totalStock}
-                  className="w-full h-9 px-3 pr-8 text-sm rounded border border-neutral-200 bg-neutral-50 text-neutral-700 cursor-not-allowed"
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-neutral-400">
-                  {STOCK_UNIT}
-                </span>
-              </div>
-            </div>
-            <p className="mt-1.5 text-xs text-neutral-500">
-              各销售规格的账面合计（只读）。商品资料不再录入库存：新商品从 0 起算，
-              库存以入库单 / 库存明细为准
-            </p>
-          </FieldRow>
-
-          {/* 拍下减库存 */}
-          <FieldRow label="拍下减库存" required alignTop>
-            <RadioGroup<StockDeductionMode>
-              value={form.stockDeductionMode || 'on_place'}
-              onChange={(v) => updateField('stockDeductionMode', v)}
-              options={[
-                { value: 'on_place', label: '是' },
-                { value: 'on_pay', label: '否（付款减库存）' },
-              ]}
-            />
-          </FieldRow>
-
-          {/* 退货回补库存（issue #2991） */}
-          <FieldRow label="退货回补库存" alignTop>
-            <div className="space-y-2">
-              <RadioGroup<boolean>
-                value={!!form.allowReturnRestock}
-                onChange={(v) => updateField('allowReturnRestock', v)}
-                options={[
-                  { value: true, label: '允许' },
-                  { value: false, label: '不允许' },
-                ]}
-              />
-              <p className="text-xs text-neutral-500">
-                窗帘行业定制商品退货后无法再次出售，默认不允许回补库存；
-                标准件/配件等可再售商品可开启，售后工单退款/退货完成时自动恢复库存
-              </p>
-            </div>
-          </FieldRow>
-
-          {/* 发货方式 */}
-          <FieldRow label="发货方式">
-            <span className="text-sm text-neutral-600">
-              物流发货 <span className="text-neutral-400 mx-1">·</span> 邮费到付
-            </span>
-          </FieldRow>
+        {/* 销售属性（商品色号 / 规格尺寸 / 销售规格）—— 与基础属性同属「商品信息」 */}
+        <div id={ANCHORS.colors}>
+          <div id={ANCHORS.doorWidths} />
+          <div id={ANCHORS.skus} />
+          <SkuMatrix
+            value={skuValue}
+            onChange={handleSkuChange}
+            errors={{
+              colors: errors.colors,
+              doorWidths: errors.doorWidths,
+              skus: errors.skus,
+            }}
+            recognizedFields={recognized}
+          />
         </div>
       </Section>
 
-      {/* ============ 图文描述 ============ */}
-      <Section title="图文描述">
+      {/* ============ 图文介绍 ============ */}
+      <Section title="图文介绍">
         {/* 商品描述（issue #6362）：生意管家解读产生的**文案**（不是图上抄下来的事实）⇒ 挂 `[生意管家解读]`
             徽标提醒复核；空值时不预填、键不出现 ⇒ 商家自己写的描述一个字都不会动。 */}
         <FieldRow
@@ -1119,53 +1049,3 @@ function FieldRow({
   )
 }
 
-interface RadioOption<T> {
-  value: T
-  label: string
-}
-
-function RadioGroup<T extends string | number | boolean>({
-  value,
-  onChange,
-  options,
-}: {
-  value: T
-  onChange: (v: T) => void
-  options: RadioOption<T>[]
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-5 pt-2">
-      {options.map((opt) => {
-        const active = opt.value === value
-        return (
-          <label
-            key={String(opt.value)}
-            className="inline-flex items-center gap-1.5 text-sm cursor-pointer"
-          >
-            <span
-              className={`w-4 h-4 rounded-full border flex items-center justify-center transition-colors ${
-                active
-                  ? 'border-primary-500'
-                  : 'border-neutral-300'
-              }`}
-            >
-              {active && (
-                <span className="w-2 h-2 rounded-full bg-primary-500" />
-              )}
-            </span>
-            <input
-              type="radio"
-              className="sr-only"
-              checked={active}
-              onChange={() => onChange(opt.value)}
-            />
-            <span className={active ? 'text-neutral-800' : 'text-neutral-600'}>
-              {opt.label}
-            </span>
-          </label>
-        )
-      })}
-
-    </div>
-  )
-}

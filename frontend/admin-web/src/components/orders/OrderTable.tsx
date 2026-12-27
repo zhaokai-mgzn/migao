@@ -172,23 +172,16 @@ export default function OrderTable({
     return (
       <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`order-actions-${order.id}`}>
         {primary && (
-          // 行内主行动走 `ghost`（§32.2 / §32.4：表格行内不用实心主色 —— 一屏至多一个 primary，
-          // 那一个是页面头的「新增订单」）
+          // issue #10658：主行动（收款）与其余行内动作统一为文字链样式（不再用 ghost Button）；
+          // 仍保留 ≥40px 命中区，避免行内点击区缩水。
           <span data-testid={`order-primary-${order.id}`}>
-            <Button
-              variant="ghost"
+            <RowActionLink
               size="sm"
-              // issue #10565 F14：主行动也一起到 ≥40px 命中区（Button 的 sm 只有 h-8 = 32px）
-              className="px-2 min-h-10"
-              type="button"
-              onClick={(e) => {
-                // 整行点击进详情：操作按钮自己的点击不得冒泡成一次跳转
-                e.stopPropagation()
-                primary.onClick()
-              }}
+              hitArea="comfortable"
+              onClick={primary.onClick}
             >
               {primary.label}
-            </Button>
+            </RowActionLink>
           </span>
         )}
         {primary && (
@@ -408,7 +401,7 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
     case 'products':
       // issue #10594：商品名称 + 货号 + 加工项 + 单价 + 购买米数。
       return (
-        <td key={key} className="pl-0 pr-4 py-1 min-w-[240px]" data-testid={`order-products-${order.id}`}>
+        <td key={key} className="px-4 py-1 min-w-[240px]" data-testid={`order-products-${order.id}`}>
           {order.items?.length ? (
             <div className="space-y-1 max-w-[360px]">
               {order.items.map((item: OrderBriefItem, itemIdx) => {

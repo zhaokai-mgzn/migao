@@ -7640,3 +7640,78 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-196
+    legacy_id: ""
+    title: "订单/商品列表主行动统一为文字链 + 订单列表采购商品/订单金额列间距统一（issue #10658）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - orders
+      - products
+      - actions
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-27：一、销售订单列表页的“收款”和商品管理列表页的“编辑”是按钮样式与其他操作功能的UI规范不统一，改成跟其他一样的文字样式。二、把订单详情页的“采购商品”和“订单金额”的列间距调成跟其他的列间距一样大。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 OrderTable / ProductTable：主行动 class 为 RowActionLink 文字链；订单列表采购商品 / 订单金额单元格左右内边距与其它列同口径；浏览器侧由测试环境订单/商品列表复核。"
+    data_checks:
+      - "判据 1（会红）：销售订单列表待付款「收款」为 text-primary-600 + hover:underline 文字链，保留 min-h-10 命中区。执行点 = frontend/admin-web/tests/unit/components/OrderTable.test.tsx。"
+      - "判据 2（会红）：商品管理列表主行动（编辑 / 上架 / 查看）为 RowActionLink 文字链，不再是 ghost Button。执行点 = frontend/admin-web/tests/unit/components/ProductTable.test.tsx。"
+      - "判据 3（会红）：订单列表「采购商品」「订单金额」单元格与其它列同用 px-4（无 pl-0 / text-right），运行时由 list-table 统一 0.5rem。执行点 = OrderTable.test.tsx。"
+      - "判据 4：不改动作集合、权限、点击回调、列序与接口。"
+    skip_reason: "[backend-contract] 纯前端操作列样式与列间距守卫，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-27 新增（issue #10658）：订单列表「收款」与商品列表主行动统一改为 RowActionLink 文字样式；订单列表采购商品 / 订单金额列左右内边距与其他列统一。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/OrderTable.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProductTable.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-list-row-actions.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-list-row-actions-danger.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-197
+    legacy_id: ""
+    title: "新增商品页改版：商品标题→商品名称，三板块合并为商品信息/图文介绍，去掉库存与发货方式（issue #10659）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - products
+      - form
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-27：把新增商品页面做个改版：一、把“商品标题”四个四改为“商品名称”二、把现有的基础信息、销售信息图文描述整合为两个板块：商品信息、图文介绍。商品信息包括商品分类、商品名称、商品属性、售卖方式、商品色号、规格尺寸、销售规格。图文介绍保留现有的商品描述和详情图上传。去掉库存和发货方式。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 ProductForm：仅「商品信息」「图文介绍」两个 section；原「商品标题」改名「商品名称」；库存与发货方式控件不渲染；浏览器侧由测试环境新增商品页复核。"
+    data_checks:
+      - "判据 1（会红）：ProductForm 只渲染「商品信息」「图文介绍」两个板块，不再出现「基础信息」「销售信息」「图文描述」。执行点 = frontend/admin-web/tests/unit/components/ProductForm.test.tsx。"
+      - "判据 2（会红）：商品信息包含 商品分类 / 商品名称 / 商品属性 / 售卖方式 / 商品主图 / 卷长 / SKU 矩阵；原「商品标题」不出现。图文介绍包含 商品描述 / 详情图。"
+      - "判据 3（会红）：总库存 / 拍下减库存 / 退货回补库存 / 发货方式控件不再渲染；提交结构与后端接口不变。执行点同判据 1 + product-stock-unit.test.tsx。"
+      - "判据 4：标题校验错误文案改为「请输入商品名称」。执行点 = frontend/admin-web/tests/unit/lib/product-utils.test.ts。"
+    skip_reason: "[backend-contract] 纯前端表单改版渲染断言，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-27 新增（issue #10659）：新增/编辑商品共用表单改版为「商品信息」「图文介绍」两个板块；商品标题改名商品名称；保留分类 / 名称 / 属性 / 售卖方式 / 主图 / 卷长 / SKU 矩阵与描述 / 详情图，去掉总库存 / 拍下减库存 / 退货回补库存 / 发货方式控件。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ProductForm.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/product-utils.test.ts"
+        - "frontend/admin-web/tests/unit/components/product-stock-unit.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/products.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

@@ -24,7 +24,7 @@ export function validateProductForm(
 
   // ─── 所有状态都校验 title ───
   if (!form.name.trim()) {
-    errs.name = '请输入商品标题'
+    errs.name = '请输入商品名称'
   } else if (form.name.length > TITLE_MAX) {
     errs.name = `标题不超过 ${TITLE_MAX} 字`
   }

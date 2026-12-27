@@ -239,7 +239,7 @@ const ROW_ACTION_ANCHORS: { file: string; needle: string; why: string }[] = [
   { file: TABLE, needle: "tone={action.key === 'void' ? 'danger' : 'primary'}", why: '关闭订单未走 danger tone' },
   { file: TABLE, needle: 'hitArea="comfortable"', why: '行内动作未接 ≥40px 命中区变体' },
   { file: TABLE, needle: 'data-testid="order-actions-separator"', why: '动作间缺装饰分隔符' },
-  { file: TABLE, needle: 'className="px-2 min-h-10"', why: '主行动命中区不足 40px' },
+  { file: TABLE, needle: '<RowActionLink\n              size="sm"\n              hitArea="comfortable"', why: '主行动未走文字链 / 命中区不足 40px' },
   { file: ROW_ACTION, needle: "comfortable: 'inline-flex min-h-10 items-center px-0.5 -mx-0.5'", why: 'RowActionLink 缺 ≥40px 命中区 + 左右 2px 侧区（#10593 纵向布局下保持既有取舍）' },
   { file: ROW_ACTION, needle: 'hitArea?:', why: 'RowActionLink 未暴露 hitArea 变体 prop' },
   { file: ROW_ACTION, needle: "danger: 'text-red-600 hover:text-red-700'", why: 'danger tone 未达 AA（应为 red-600/700）' },

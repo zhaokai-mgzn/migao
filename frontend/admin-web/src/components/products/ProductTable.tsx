@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Table, Badge, StatusBadge, Pagination, Button, RowActionLink } from '@/components/ui'
+import { Table, Badge, StatusBadge, Pagination, RowActionLink } from '@/components/ui'
 import type { TableColumn } from '@/components/ui'
 import Image from 'next/image'
 import { cn, resolveImageUrl } from '@/lib/utils'
@@ -165,18 +165,13 @@ export default function ProductTable({
         className="flex flex-col items-start gap-1 whitespace-nowrap"
         data-testid={`product-actions-${record.id}`}
       >
-        {/* 行内主行动走 ghost（§32.2：一屏至多一个 primary，那一个是页面头的「新增商品」） */}
-        <Button
-          variant="ghost"
+        {/* issue #10658：主行动与其余行内动作统一为文字链样式（RowActionLink 自带 stopPropagation） */}
+        <RowActionLink
           size="sm"
-          onClick={(e) => {
-            // 整行可点击进详情：操作按钮自己的点击不得冒泡成一次跳转
-            e.stopPropagation()
-            primary.onClick()
-          }}
+          onClick={primary.onClick}
         >
           {primary.label}
-        </Button>
+        </RowActionLink>
         {items.map((item) => (
           <RowActionLink
             key={item.key}

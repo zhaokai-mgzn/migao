@@ -1,4 +1,4 @@
-// case_ids: PR-001, PR-002, PR-010, UI-055, UI-165
+// case_ids: PR-001, PR-002, PR-010, UI-055, UI-165, UI-196
 // 追加（issue #6669 追加任务 3）：「销售额」列小数位唯一口径。
 /**
  * ProductTable 组件测试
@@ -373,13 +373,14 @@ describe('ProductTable (#646 — 移除 in_warehouse)', () => {
       expect(cell.className).toMatch(/\bwhitespace-nowrap\b/)
     })
 
-    it('主行动走 `Button` ghost，其余平铺动作走共享 `RowActionLink` 文字链', () => {
+    it('主行动与其余平铺动作统一走共享 `RowActionLink` 文字链（issue #10658）', () => {
       render(<ProductTable {...defaultProps} />)
       const primary = within(screen.getByTestId('product-actions-p001')).getAllByRole('button')[0]
       expect(primary.textContent).toBe('编辑')
-      // ghost = text-neutral-600；size="sm" = h-8（§32.2）
-      expect(primary.className).toMatch(/\btext-neutral-600\b/)
-      expect(primary.className).toMatch(/\bh-8\b/)
+      // 行内主行动 = 文字链（不再用 ghost Button）
+      expect(primary.className).toMatch(/\btext-primary-600\b/)
+      expect(primary.className).toMatch(/\bhover:underline\b/)
+      expect(primary.className).not.toMatch(/\btext-neutral-600\b/)
 
       // 其余动作 = RowActionLink 的唯一视觉规格（text-primary-600 + hover 下划线）
       const view = within(screen.getByTestId('product-actions-p001')).getByRole('button', { name: '查看' })

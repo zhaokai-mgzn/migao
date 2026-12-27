@@ -50,14 +50,10 @@ describe('库存单位单一源（issue #6662 判据 ⑤）', () => {
     mockGetProduct.mockResolvedValue({ data: { data: mockProduct } })
   })
 
-  it('#6662 ProductForm 的「总库存」尾缀 = STOCK_UNIT（不是「件」）', () => {
+  it('issue #10659：商品表单不再渲染「总库存」读数（库存以入库单 / 库存明细为准）', () => {
     const { container } = render(<ProductForm onSubmit={vi.fn()} />)
-    // 只读总库存框：`input[readonly]` 后面那个绝对定位的单位尾缀 span
-    const input = container.querySelector('input[readonly]') as HTMLInputElement
-    expect(input).toBeTruthy()
-    const suffix = input.parentElement?.querySelector('span') as HTMLElement
-    expect(suffix.textContent?.trim()).toBe(STOCK_UNIT)
-    expect(suffix.textContent).not.toContain('件')
+    expect(screen.queryByText('总库存')).toBeNull()
+    expect(container.querySelector('input[readonly]')).toBeNull()
   })
 
   it('#6662 商品详情有库存读数处一律带单位（STOCK_UNIT），不出现「件」', async () => {
