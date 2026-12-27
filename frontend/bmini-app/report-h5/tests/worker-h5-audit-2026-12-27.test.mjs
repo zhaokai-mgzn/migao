@@ -425,11 +425,6 @@ test('W6 PAD ≥768：入口 / 质检原因 / 记录 / 规格 / 计件 / 批次�
     '.wh5-q-meta': ['font-size'],
     '.wh5-q-reason': ['font-size'],
     '.wh5-spec-row': ['font-size'],
-    '.wh5-cut-title': ['font-size'],
-    '.wh5-cut-name': ['font-size'],
-    '.wh5-cut-meters': ['font-size'],
-    '.wh5-cut-batch': ['font-size'],
-    '.wh5-cut-reason': ['font-size'],
     '.wh5-label': ['font-size'],
     '.wh5-piecework-detail': ['min-height', 'font-size'],
     '.wh5-piecework-day-title': ['font-size'],
@@ -654,25 +649,6 @@ test('W14 机台取整行说人话（四舍五入 / 进位 / 去尾），未知�
   const unknown = calcWith('some_internal_mode')
   assert.equal(unknown.includes('some_internal_mode'), false, '未知枚举也不得上屏')
   assert.match(unknown, /取整/)
-})
-
-test('W14 精裁清单 missing_reason：工人可执行（找管理员在订单补），不出现「先在订单行」', () => {
-  const view = {
-    ...VIEW,
-    set_overview: {
-      positions: [],
-      cut_plan: [{
-        order_item_id: 'item-1', position_name: '布帘', panel_count: null, panel_length_m: null,
-        fabric_meters: null, missing_reason: '未选加工类型（定高买宽 / 定宽买高）：先在订单行补上加工类型，裁多长、几片才算得出来',
-      }],
-    },
-  }
-  let s = reduce(baseState(), { type: 'worker', worker: WORKER })
-  s = reduce(s, { type: 'resolved', view })
-  const html = renderPage(s)
-  assert.match(html, /请联系管理员在订单里补上加工类型/, '服务端面向商家的指令要包装成工人可执行的一步')
-  assert.equal(html.includes('先在订单行'), false, '「先在订单行补上」是商家视角，不得直上工人屏')
-  assert.match(html, /未选加工类型/, '缺什么仍要说清')
 })
 
 // ══════════════════════════════════════════════════════════════════════════════

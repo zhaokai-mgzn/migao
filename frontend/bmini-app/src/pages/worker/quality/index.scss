@@ -136,6 +136,13 @@
     border-top: 1px solid $border-color;
   }
 
+  // 最近记录卡的标题就在卡首（不用块间分隔线的高度感）
+  &__recent &__section {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+  }
+
   &__section-title {
     display: block;
     @include font-size-scaled(28);

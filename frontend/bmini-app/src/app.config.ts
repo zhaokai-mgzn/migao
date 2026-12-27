@@ -93,10 +93,6 @@ export default defineAppConfig({
     // 也不报工（报工只在报工页；本页的「去报工」只把码交过去）。
     // 数据源 = `GET /api/worker/production/cutting-height`（与 `/w/` 同一个端点，零后端改动）。
     'pages/worker/cut-calc/index',
-    // 工人**精裁清单**（issue #7813 P2b）：`/w/` 报工屏里的「精裁输出（裁多长 × 几片）」区块
-    // （issue #5693）搬成一条独立读面 —— 数据 = 扫码解析响应的 `set_overview.cut_plan`（零后端改动）。
-    // 🔴 旧码（多套单）必须先选套 + 部位：猜错套 = 把别的套的裁片给工人照做。
-    'pages/worker/cut-plan/index',
     // 工人**质检记录**（issue #7813 P2b）：`/w/` 报工屏里的「质检记录（做工）」块搬成独立读面 ——
     // 数据源 = `GET /api/worker/quality/latest`（与 `/w/` 同一个端点，零后端改动）。
     // 准入在服务端：工人档案页面集没有 `inspect` ⇒ 403（本页给可行动提示，不冒充「没有记录」）。

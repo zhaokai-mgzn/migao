@@ -284,34 +284,6 @@ html, body {
   word-break: break-word;
 }
 .wh5-ov-ops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-/* ---- 精裁输出清单（issue #5693）----
-   给裁床的「裁多长（米）× 几片」：数字要大（车间灯光/粉尘下要一眼看清），
-   长串（部位名 / 缺值原因）必须折行（含无空格的长串），绝不 nowrap / 省略号。 */
-.wh5-cutplan { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--wh5-line); padding-top: 10px; }
-.wh5-cut-title { font-size: 16px; font-weight: 700; color: var(--wh5-ink-soft); }
-.wh5-cut-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.wh5-cut-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: baseline;
-  min-height: 44px;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-.wh5-cut-size { font-size: 20px; font-weight: 700; }
-.wh5-cut-name { font-size: 16px; }
-.wh5-cut-meters { font-size: 16px; color: var(--wh5-ink-soft); }
-.wh5-cut-batch { font-size: 16px; font-weight: 600; }
-.wh5-cut-reason {
-  margin: 0;
-  width: 100%;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--wh5-warn);
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
 /* grid 的 gap 自 Chrome 57 就支持（WebView 83 也支持）⇒ 不需要 `.no-flex-gap` 兜底，
    且四列**不允许换行**：数字列 nowrap，只有工序名可折行（长名折行但不挤压数字列）。 */
 .wh5-ov-op {
@@ -1108,7 +1080,6 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 
 .no-flex-gap .wh5-spec > * + *,
 .no-flex-gap .wh5-ov-ops > li + li,
-.no-flex-gap .wh5-cut-rows > li + li,
 .no-flex-gap .wh5-employee-entry-copy > * + *,
 .no-flex-gap .wh5-piecework-unpriced > * + *,
 .no-flex-gap .wh5-ready-row > * + *,
@@ -1118,7 +1089,6 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 
 .no-flex-gap .wh5-label > * + *,
 .no-flex-gap .wh5-overview > * + *,
-.no-flex-gap .wh5-cutplan > * + *,
 .no-flex-gap .wh5-shipment > * + *,
 .no-flex-gap .wh5-piecework-lines > * + *,
 .no-flex-gap .wh5-piecework-day > * + *,
@@ -1170,7 +1140,6 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   margin-bottom: 8px;
 }
 
-.no-flex-gap .wh5-cut-row > *,
 .no-flex-gap .wh5-piecework-record-head > * {
   margin-bottom: 4px;
 }
@@ -1213,7 +1182,6 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   margin-left: 10px;
 }
 
-.no-flex-gap .wh5-cut-row > * + *,
 .no-flex-gap .wh5-piecework-record-head > * + *,
 .no-flex-gap .wh5-employee-entry > * + *,
 .no-flex-gap .wh5-machine__tabs > * + * {
@@ -1325,10 +1293,6 @@ html.wh5-printing #wh5-ship-label {
   .wh5-ov-title { font-size: 20px; }
   .wh5-ov-pos-name { font-size: 20px; }
   .wh5-ov-remark { font-size: 18px; }
-  .wh5-cut-title { font-size: 20px; }
-  .wh5-cut-size { font-size: 26px; }
-  .wh5-cut-name, .wh5-cut-meters, .wh5-cut-batch { font-size: 20px; }
-  .wh5-cut-reason { font-size: 18px; }
   .wh5-piecework-detail { min-height: 64px; padding: 0 18px; font-size: 20px; }
   .wh5-piecework-day-title { font-size: 18px; }
   .wh5-employee-entry { min-height: 72px; }

@@ -4,7 +4,7 @@
  *
  * ## 为什么要抽出来
  *
- * 三个读面（裁高计算 / 精裁清单 / 质检）都以同一件事开场：**先扫到一张码**。三页各写一份
+ * 两个读面（裁高计算 / 质检）都以同一件事开场：**先扫到一张码**。两页各写一份
  * ⇒ 一份改了「扫一扫」只在小程序可用、另一份忘了 ⇒ 同一个工人在三页上遇到三种行为
  * （本仓反复复发的形态：同一真值两处推导）。旧码选择块同理 —— `/w/` 的 `selectView`
  * 只有一份，读面也不许各写一份。
@@ -28,14 +28,14 @@ import {
 import { useNativeScanState } from '../utils/useNativeScanState'
 import './WorkerReadEntry.scss'
 
-/** 手输提示（三个读面同一句）。 */
+/** 手输提示（读面同一句）。 */
 export const READ_MANUAL_HINT = '输码（加工单号 / 订单号 / 短码）'
 
 /** 扫码提示（原生扫码不可用时的那一句）。 */
 export const READ_SCAN_ENTRY_HINT = '请用微信「扫一扫」或手机相机扫码，或在下面输入单号'
 
 export interface WorkerReadScanEntryProps {
-  /** testID 前缀（如 `worker-cut-plan` ⇒ `worker-cut-plan-scan`） */
+  /** testID 前缀（如 `worker-quality` ⇒ `worker-quality-scan`） */
   prefix: string
   manual: string
   onManualChange: (value: string) => void

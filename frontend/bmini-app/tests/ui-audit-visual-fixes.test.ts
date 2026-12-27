@@ -131,10 +131,9 @@ describe('issue #10605 M8 / M13 / M16 / M25：其它触控区', () => {
 })
 
 describe('issue #10605 M19：同屏只留一个主按钮', () => {
-  it('三个读面页：去报工 = 主色，再扫/再查 = ghost', () => {
+  it('两个读面页：去报工 = 主色，再扫/再查 = ghost', () => {
     const pages: Array<[string, string]> = [
       ['cut-calc', 'worker-cut-calc'],
-      ['cut-plan', 'worker-cut-plan'],
       ['quality', 'worker-quality'],
     ]
     for (const [dir, base] of pages) {

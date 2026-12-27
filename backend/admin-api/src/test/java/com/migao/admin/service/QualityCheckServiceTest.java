@@ -430,6 +430,29 @@ class QualityCheckServiceTest {
     }
 
     @Test
+    @DisplayName("⑭ 最近质检记录（issue #10633）：租户内最新在前，逐条视图带件键与检验人")
+    void recentRecordsRead() {
+        QualityCheck newest = QualityCheck.builder()
+                .id("qi-new").tenantId(TENANT).processingOrderId(PO_ID).orderItemId(ITEM_ID)
+                .setNo("2").positionName("布帘").inspectorName("李四")
+                .inspectionResult("rework").reason("缝线开裂").inspectedAt(AT).deleted(0).build();
+        QualityCheck older = QualityCheck.builder()
+                .id("qi-old").tenantId(TENANT).processingOrderId(PO_ID).orderItemId(ITEM_ID)
+                .inspectionResult("pass").inspectedAt(AT.minusDays(1)).deleted(0).build();
+        when(qualityInspectionMapper.selectList(any())).thenReturn(List.of(newest, older));
+
+        List<Map<String, Object>> rows = service.recent(TENANT, 20);
+
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0)).containsEntry("result", "rework")
+                .containsEntry("set_no", "2")
+                .containsEntry("position_name", "布帘")
+                .containsEntry("inspector_name", "李四")
+                .containsKey("inspected_at");
+        assertThat(rows.get(1)).containsEntry("result", "pass");
+    }
+
+    @Test
     @DisplayName("⑬ 件级最新判定：套号缺失 ⇒ 沿用按部位行的 latest（存量口径，不猜套）")
     void latestForPieceWithoutSetNoUsesLegacyLatest() {
         QualityCheck row = QualityCheck.builder()

@@ -98,6 +98,23 @@ public class WorkerQualityController {
     }
 
     /**
+     * 工人端**最近质检记录**（issue #10633）：进入「质检记录」页即可看到最近流水
+     * （最新在前、最多 {@value #RECORD_LIMIT} 条）—— 不再一进来就卡在「先扫一件」。
+     *
+     * <p>与 {@link #latest} 同一份准入（{@code inspect} 页面键，否则 403）与同一份记录视图
+     * （{@code QualityCheckService#recent} 复用同一张记录表与 {@code view}）—— 不造第二份聚合。</p>
+     */
+    @GetMapping("/records")
+    public ApiResponse<Map<String, Object>> records(
+            @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId) {
+        requireInspector(sessionId);
+        Long tenantId = TenantContext.getTenantId();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("records", qualityCheckService.recent(tenantId, RECORD_LIMIT));
+        return ApiResponse.success(data);
+    }
+
+    /**
      * 录入一条质检判定 ⇒ 生成一张**质检单**（= {@code quality_inspections} 的一行）。
      *
      * <p>body = {@code {order_item_id, set_no?, result ∈ pass|rework|scrap, reason_code?, reason?, recheck?}}；

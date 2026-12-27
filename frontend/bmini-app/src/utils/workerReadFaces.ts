@@ -1,10 +1,10 @@
 // case_ids: MC-226
 /**
- * 三个「读面」的判据与格式化（issue #7813 P2b）—— 纯函数，零 DOM、零 Taro。
+ * 两个「读面」的判据与格式化（issue #7813 P2b；精裁清单已随 #10633 移除）—— 纯函数，零 DOM、零 Taro。
  *
  * ## 这一层是什么
  *
- * P2b 把 `/w/` 抄成小程序的三块**只读**面搬进 bmini（裁高计算 / 精裁清单 / 质检）。
+ * P2b 把 `/w/` 抄成小程序的两块**只读**面搬进 bmini（裁高计算 / 质检）。
  * `frontend/bmini-app/report-h5/src/render.mjs` 文件头那**四条硬约束**是在事故里长出来的，而它们
  * 治的**不是**「报工页长什么样」，是「谁可以记账 / 哪一套是哪一套 / 哪个数是服务端给的」
  * —— 换个页面就重犯一次。所以搬迁的第一步是把判据搬成**可被单测直接钉住的纯函数**
@@ -12,7 +12,7 @@
  *
  * | # | 硬约束（`/w/` 原文） | 本文件的落点 | 落在哪几面 |
  * |---|---|---|---|
- * | ① | 旧码（`granularity:"order"`）⇒ 进 select 态，**绝不默认取第 1 套** | {@link applyReadScan}（`selection` 恒清空）/ {@link readSelection}（半截不成立） | 精裁清单 · 质检（两面都先经扫码解析） |
+ * | ① | 旧码（`granularity:"order"`）⇒ 进 select 态，**绝不默认取第 1 套** | {@link applyReadScan}（`selection` 恒清空）/ {@link readSelection}（半截不成立） | 质检（先经扫码解析） |
  * | ② | 工序未确定（`operation == null`）⇒ **不得出现报工按钮** | {@link operationNotReadyHint}（读面一个动作都不给，只说明为什么） | 三个面全部 |
  * | ③ | 未登录（`worker == null`）⇒ **不得出现报工按钮** | {@link readFaceInitial}（`mode='unauthorized'` ⇒ 页面上没有任何动作） | 三个面全部 |
  * | ④ | 报工回执 ⇒ 屏上只认「下一道 / 本套已完成」，**前端不猜** | {@link qualityStateText}（判定只认服务端；读到「没记录」才敢说正常）/ {@link reportHandoffUrl}（去报工**只交码**，不交猜出来的套 / 工序） | 三个面全部 |
@@ -25,7 +25,7 @@
  *
  * ## 边界（照实登记，§19.1）
  *
- * ① 本文件**不发起任何写请求**，也**不导出**任何写函数：三个读面是只读面（P2b 的口径 =
+ * ① 本文件**不发起任何写请求**，也**不导出**任何写函数：这些读面是只读面（P2b 的口径 =
  *    「一条入口 + 读面复用」）。写入口仍只有报工页那两条具名路（`production-single-write-entry`）。
  * ② 它判的是**状态与文案的形态**，不是「工人在真机上点得到」——后者由页面装配判据承担。
  * ③ 缺值一律 `—`（与纸面 / 同族工人页同口径）：**不印 0、不摆空占位**。
@@ -34,16 +34,13 @@ import {
   MISSING,
   isLegacyScan,
   legacySets,
-  type CutPlanRow,
   type ReportOperation,
   type ReportSelectionSet,
   type ReportView,
 } from './reportState'
 
-/** 精裁清单行（形状定义在 `reportState`：它属于扫码响应，不属于本层）。 */
-export type { CutPlanRow }
 
-/** 缺值占位符**原样转出**（三个读面与共享件都从这一处取，避免各自写一份 `'—'`）。 */
+/** 缺值占位符**原样转出**（读面与共享件都从这一处取，避免各自写一份 `'—'`）。 */
 export { MISSING }
 
 /** 机器屏精度兜底（服务端 `rounding.digits` 是唯一真值，这里只是渲染兜底，与 `/w/` 同值）。 */
@@ -338,76 +335,17 @@ export function cutBatchBlockedText(data: CutHeightData | null | undefined): str
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-// 精裁清单（`set_overview.cut_plan`；与商家端加工单详情**同一份**取数）
-// ══════════════════════════════════════════════════════════════════════════════
-
-/** 精裁清单的格式化行（只格式化，不算第二份 —— 米数 / 片数都是服务端给的）。 */
-export interface CutPlanRowText {
-  key: string
-  /** 「裁 6.15 米 × 2 片」；缺值 ⇒ 「裁 — × —」 */
-  size: string
-  /** 「布帘 · 左片」；缺 ⇒ `—` */
-  name: string
-  /** 「用料 6.15 米」；缺 ⇒ `—` */
-  meters: string
-  /** 「批次 PC-01 · 裁 12.30 米」；未指派 ⇒ `null`（不摆空占位） */
-  batch: string | null
-  /** 缺什么（只在真缺时出现） */
-  reason: string | null
-}
-
-/** 精裁清单行（**只取有 `order_item_id` 的行**；其余视为脏数据，不渲染）。 */
-export function cutPlanRows(view: ReportView | null | undefined): CutPlanRowText[] {
-  const rows = Array.isArray(view?.set_overview?.cut_plan)
-    ? (view?.set_overview?.cut_plan ?? []).filter((row) => row && row.order_item_id)
-    : []
-  return rows.map((row, index) => {
-    const positionName = String(row.position_name ?? row.position_kind ?? '').trim()
-    const component = typeof row.component === 'string' ? row.component.trim() : ''
-    const name = [positionName, component].filter((part) => part !== '').join(' · ')
-    const size =
-      row.panel_length_m === null || row.panel_length_m === undefined ||
-      row.panel_count === null || row.panel_count === undefined
-        ? `裁 ${MISSING} × ${MISSING}`
-        : `裁 ${fmtNumber(row.panel_length_m)} 米 × ${textOr(row.panel_count)} 片`
-    const meters =
-      row.fabric_meters === null || row.fabric_meters === undefined
-        ? `用料 ${MISSING}`
-        : `用料 ${fmtNumber(row.fabric_meters)} 米`
-    const batchNo = typeof row.batch_no === 'string' ? row.batch_no.trim() : ''
-    const batchMeters =
-      row.batch_meters === null || row.batch_meters === undefined
-        ? ''
-        : ` · 裁 ${fmtNumber(row.batch_meters)} 米`
-    const reason = typeof row.missing_reason === 'string' && row.missing_reason.trim() !== ''
-      ? row.missing_reason.trim()
-      : null
-    return {
-      key: String(row.order_item_id ?? index),
-      size,
-      name: name === '' ? MISSING : name,
-      meters,
-      batch: batchNo === '' ? null : `批次 ${batchNo}${batchMeters}`,
-      reason,
-    }
-  })
-}
-
-/**
- * 精裁清单的空态 —— **具名**（说清「为什么没有」与「下一步做什么」）。
- *
- * 判据面：读失败 ≠ 空态（前者由页面单独一态）；这里只管「读到了、但这一套没有裁片」。
- */
-export const CUT_PLAN_EMPTY_HINT =
-  '这一套没有精裁输出（系统还没算出裁片长度与片数）：请让商家核对算料后再看'
-
-// ══════════════════════════════════════════════════════════════════════════════
 // 质检（`GET /api/worker/quality/latest`）
 // ══════════════════════════════════════════════════════════════════════════════
 
 /** 质检记录一行（服务端字段；`reason_label` = 字典中文名，`reason` = 自由补充）。 */
 export interface QualityRecord {
   result?: string | null
+  /** 件键（最近记录列表用）：套号 × 部位；缺值不猜 */
+  set_no?: number | string | null
+  position_name?: string | null
+  position_kind?: string | null
+  result_label?: string | null
   reason_label?: string | null
   reason?: string | null
   inspector_name?: string | null
@@ -456,6 +394,7 @@ export function qualityRecordRows(records: QualityRecord[] | null | undefined): 
   time: string
   reason: string | null
   inspector: string | null
+  piece: string
 }[] {
   return (Array.isArray(records) ? records : []).map((row, index) => {
     const label = QUALITY_STATE_LABELS[String(row?.result ?? '')] ?? '已记录'
@@ -463,12 +402,18 @@ export function qualityRecordRows(records: QualityRecord[] | null | undefined): 
     const note = typeof row?.reason === 'string' ? row.reason.trim() : ''
     const reason = reasonLabel !== '' && note !== '' ? `${reasonLabel}（${note}）` : reasonLabel || note
     const inspector = typeof row?.inspector_name === 'string' ? row.inspector_name.trim() : ''
+    const setNo = row?.set_no === null || row?.set_no === undefined ? '' : String(row.set_no).trim()
+    const position =
+      (typeof row?.position_name === 'string' ? row.position_name.trim() : '') ||
+      (typeof row?.position_kind === 'string' ? row.position_kind.trim() : '')
+    const piece = [setNo === '' ? '' : `第 ${setNo} 套`, position].filter((part) => part !== '').join(' · ')
     return {
       key: `${String(row?.inspected_at ?? '')}-${index}`,
       label,
       time: typeof row?.inspected_at === 'string' ? row.inspected_at.trim() : '',
       reason: reason === '' ? null : reason,
       inspector: inspector === '' ? null : inspector,
+      piece,
     }
   })
 }
@@ -476,11 +421,14 @@ export function qualityRecordRows(records: QualityRecord[] | null | undefined): 
 /** 质检空态（读到「没有记录」时的那一句；读失败不显示它）。 */
 export const QUALITY_EMPTY_HINT = '这一件还没有质检记录（默认没问题；做工有问题才记）'
 
+/** 最近质检记录的空态（进入页就能看到的那一屏；读失败不显示它）。 */
+export const QUALITY_RECENT_EMPTY_HINT = '还没有质检记录；质检员录完判定后会出现在这里'
+
 /** 未开通质检面（服务端 403 / `inspect` 不在工人档案的页面集里）—— 可行动，不责备。 */
 export const QUALITY_NOT_ENABLED_HINT =
   '这台设备没有开通「质检」：请让管理员在工人档案里勾上「质检」后再看'
 
-/** 本件（套号 × 部位）—— 水洗唛是部位级码，扫码已指到这一件；精裁清单也用它说「哪一套」。 */
+/** 本件（套号 × 部位）—— 水洗唛是部位级码，扫码已指到这一件。 */
 export function pieceText(view: ReportView | null | undefined): string {
   const setNo = view?.set_no === null || view?.set_no === undefined ? MISSING : String(view.set_no)
   const name = String(view?.position?.position_name ?? view?.position?.position_kind ?? '').trim()

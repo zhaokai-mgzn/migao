@@ -715,16 +715,6 @@ export const BATCH_GATE_HINT = '请先填批次号再报工（这次从哪一批
 const esc = (v) =>
   String((v != null ? v : '')).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
-/**
- * 精裁清单 `missing_reason` 的工人版包装（issue #10604 W14）：服务端文案面向商家
- * （「先在订单行补上加工类型」）——工人没有订单编辑入口 ⇒ 改成「找管理员」的可执行一步。
- */
-function workerMissingReason(raw) {
-  const text = typeof raw === 'string' ? raw.trim() : ''
-  if (text === '') return ''
-  return text.replace(/先在订单行补上/g, '请联系管理员在订单里补上').replace(/订单行/g, '订单')
-}
-
 const fmtQty = (n) => (typeof n === 'number' ? n.toFixed(2) : String((n != null ? n : '')))
 
 /**
@@ -1580,7 +1570,6 @@ function mainView(state) {
     ${qualityBlock(state, v)}
     ${reworkBlock(state, v)}
     ${overviewView(v)}
-    ${cutPlanView(v)}
     ${state.notice ? `<p class="wh5-notice" id="wh5-notice" role="status" aria-live="polite">${esc(state.notice)}</p>` : ''}
     ${state.error ? `<p class="wh5-error" id="wh5-error" role="alert" aria-live="polite">${esc(state.error)}</p>` : ''}
   </section>`
@@ -1629,7 +1618,6 @@ function mainView(state) {
     ${reworkBlock(state, v)}
     ${qualityOnlyNote(state, v)}
     ${overviewView(v, (_v26 => _v26 != null ? _v26 : null)((v.position == null ? void 0 : v.position.order_item_id)))}
-    ${cutPlanView(v)}
   </section>`
 }
 
@@ -1640,8 +1628,7 @@ function mainView(state) {
  * #orderSpecByItemId` 的单一取数）—— 页面不另取一份、不算第二份。标签 / 单位 / 数值格式化走
  * **共享** `position-spec.mjs`（与机台屏同一份；本文件零标签表）。</p>
  *
- * <p>🔴 <b>缺值不渲染该行</b>（工人端不摆「批号 —」这种空占位，与精裁清单的 `component` /
- * `batch_no` 同款）；行数恒等于「该部位真有值的规格数」⇒ 一张老单（空快照）不会多出一片空网格。
+ * <p>🔴 <b>缺值不渲染该行</b>（工人端不摆「批号 —」这种空占位）；行数恒等于「该部位真有值的规格数」⇒ 一张老单（空快照）不会多出一片空网格。
  * 绝不出现 `undefined` / `null` / `NaN`（三者都由 `formatSpecValue` 归到 `EMPTY` ⇒ 整行跳过）。</p>
  *
  * <p>两态都挂（`mainView` 与 `overviewView`）⇒ 扫后一屏与「本套工序」里每个部位都能看到自己的规格。
@@ -1726,66 +1713,6 @@ function overviewView(v, excludeOrderItemId = null) {
   return `<section class="wh5-overview" id="wh5-set-overview">
     <div class="wh5-ov-title">第 ${esc(v.set_no)} 套 · 本套工序</div>
     ${groups}
-  </section>`
-}
-
-/**
- * 精裁输出清单（issue #5693）—— 给裁床的「**裁多长（米）× 几片**」。
- *
- * <p>数据**只**来自服务端解析响应的 `set_overview.cut_plan`（后端唯一实现
- * `ProcessingSetReadService`），与商家端加工单详情**同一份** —— 页面不算法、不算第二份、
- * 不做单位换算（`meters / panels` 由服务端按 `CuttingPlanCalculator` 的同一份分解给出）。</p>
- *
- * <p>🔴 <b>缺值不渲染假数据</b>：`panel_count` / `panel_length_m` 任一为 `null`
- * （算料没给用料米数或幅数）⇒ 该项显示 `—`，**不**显示 0 / 1；`fabric_meters` 为 `null`
- * 同理。`missing_reason` 只在真缺时渲染一行小字（「缺什么」要看得见）。
- * `cut_plan` 缺失 / 非数组 / 为空 ⇒ 整块**一个字节都不出现**。</p>
- *
- * <p><b>派工指定批次（issue #6754）</b>：`batch_no` = 这一行「**从哪一批裁**」（真值源 = 批次消耗台账，
- * 与商家端精裁清单、工人端部位规格面**同一份**取数）—— 裁床据此去拿料。**未指派（`null`）
- * ⇒ 这一格不渲染**（与上面的 `component` 同款：工人端只摆「照着干活要用」的信息，不摆空占位；
- * 服务端也只在真指派过时才给值）。</p>
- *
- * <p><b>从该批裁多少布（issue #7722）</b>：`batch_meters` 与 `batch_no` **同一份取数**（台账净额）
- * ⇒ 这一格显示「批次 PC-… · 裁 12.30 米」，工人一眼知道**裁哪一批、这一批裁多少**。
- * 两者任一缺失 ⇒ 该子项不渲染（不造 0 米、不摆空占位）。</p>
- */
-function cutPlanView(v) {
-  const rows = Array.isArray((v == null ? void 0 : (v.set_overview == null ? void 0 : v.set_overview.cut_plan)))
-    ? v.set_overview.cut_plan.filter((r) => r && r.order_item_id)
-    : []
-  if (rows.length === 0) return ''
-  const items = rows
-    .map((r) => {
-      const name = (_v29 => _v29 != null ? _v29 : '')((r.position_name != null ? r.position_name : r.position_kind))
-      const component = typeof r.component === 'string' && r.component.trim() ? ` · ${esc(r.component)}` : ''
-      const size =
-        r.panel_length_m === null || r.panel_length_m === undefined || r.panel_count === null || r.panel_count === undefined
-          ? '—'
-          : `${fmtQty(r.panel_length_m)} 米 × ${esc(String(r.panel_count))} 片`
-      const meters =
-        r.fabric_meters === null || r.fabric_meters === undefined ? '—' : `${fmtQty(r.fabric_meters)} 米`
-      const reasonText = workerMissingReason(r.missing_reason)
-      const reason = reasonText === ''
-        ? ''
-        : `<p class="wh5-cut-reason">${esc(reasonText)}</p>`
-      // 派工指定批次（issue #6754）+ 从该批裁多少布（issue #7722）：未指派 / 作废后净额归零
-      // ⇒ `null` ⇒ 这一格不出现（与 `component` 同款；工人端不摆「批次 —」这种空占位）
-      const batch = typeof r.batch_no === 'string' && r.batch_no.trim() ? esc(r.batch_no.trim()) : ''
-      const batchMeters =
-        r.batch_meters === null || r.batch_meters === undefined ? '' : ` · 裁 ${fmtQty(r.batch_meters)} 米`
-      return `<li class="wh5-cut-row">
-        <span class="wh5-cut-size">裁 ${size}</span>
-        <span class="wh5-cut-name">${esc(name)}${component}</span>
-        <span class="wh5-cut-meters">用料 ${meters}</span>
-        ${batch ? `<span class="wh5-cut-batch">批次 ${batch}${batchMeters}</span>` : ''}
-        ${reason}
-      </li>`
-    })
-    .join('')
-  return `<section class="wh5-cutplan" id="wh5-cut-plan">
-    <div class="wh5-cut-title">精裁输出（裁多长 × 几片）</div>
-    <ul class="wh5-cut-rows">${items}</ul>
   </section>`
 }
 
