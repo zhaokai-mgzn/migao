@@ -14,6 +14,7 @@
  * | M16 | cut-batch 勾选框 88、候选 chip 88、输入框 88 | 改回 64 / 25 / 72 ⇒ 红 |
  * | M19 | 读面「再扫/再查」是 ghost；待出库单「出库完成」警示描边、「收起」主色描边 | 改回同一主色实心 ⇒ 红 |
  * | M20 | 特大字号工人首页页头：身份独占一行 + 退出靠右 | 删掉 `.font-scale--xlarge` 覆写 ⇒ 红 |
+ * | M20b | 标准字号工人首页页头：换行后退出也靠右（issue #10621） | 去掉 base margin 覆写 ⇒ 红 |
  * | M22 | 数据页 / 坐席页重试按钮 88 | 改回文字可点 ⇒ 红 |
  * | M25 | 库存修正原因 chip 88 + 提交 88 | 改回 32 / 84 ⇒ 红 |
  */
@@ -161,6 +162,13 @@ describe('issue #10605 M20 / M22：特大页头与重试按钮', () => {
       'justify-content: space-between',
     )
     expect(decls(sheet, '.font-scale--xlarge .worker-home__ghost')).toContain('margin-left: auto')
+  })
+
+  it('M20b 标准字号：退出按钮也靠右（issue #10621）', () => {
+    const sheet = css('pages/worker/home/index.scss')
+    const ghost = decls(sheet, '.worker-home__ghost')
+    expect(ghost).toContain('margin-left: auto')
+    expect(ghost).toContain('margin-right: 0')
   })
 
   it('M22 数据页 / 坐席页重试按钮 ≥ 88；数据页失败态不再靠文字可点', () => {

@@ -101,6 +101,10 @@
     // 🔴 Taro 的 `Button` 默认 `width: 100%`（`.taro-button-core`）⇒ 只写 `flex: 0 0 auto` 不够：
     //    `flex-basis: auto` 会去用那条 100% 宽 ⇒ 按钮独占一行、把身份条挤成竖排（本单实测踩到）。
     width: auto;
+    // issue #10621（2026-12-27 用户反馈「顶端居中很怪」）：720 宽下身份条换行后，Taro Button
+    // 默认的左右 auto margin 会把退出按钮居中到页头中间 ⇒ 覆盖为靠右，与字号入口同侧。
+    margin-left: auto;
+    margin-right: 0;
     min-height: 88px;
     padding: 0 40px;
     border: 1px solid rgba($bg-primary, 0.4);
