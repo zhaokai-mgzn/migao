@@ -1,0 +1,83 @@
+@use "../styles/variables.scss" as *;
+
+// 交付日期提示（#10465 / #10710）—— 报工页与裁高计算页共用。
+//
+// 视觉口径：整框描边 + 浅色底 + 左侧实心警示圆牌（不靠单边色条，也不只靠颜色区分状态：
+// 圆牌里的「!」与标题文案同时给出第二通道）。颜色沿用既有变量 / 深一档语义色，
+// 满足 tests/bmini-color-usage-guard.test.ts（浅底小字不得用 $warning-color）。
+.delivery-hint {
+  display: flex;
+  align-items: flex-start;
+  padding: 18px 20px;
+  border: 1px solid $border-color;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-card;
+
+  &__badge {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    margin: 2px 16px 0 0;
+    border-radius: $radius-full;
+    background: $error-color;
+  }
+
+  &__mark {
+    @include font-size-scaled(30);
+    font-weight: 800;
+    line-height: 1;
+    color: $bg-primary;
+  }
+
+  &__body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__title {
+    display: block;
+    @include font-size-scaled(32);
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  &__detail {
+    display: block;
+    margin-top: 6px;
+    @include font-size-scaled(24);
+    line-height: 1.4;
+  }
+
+  &.is-overdue {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+
+    .delivery-hint__detail {
+      color: #b91c1c;
+    }
+  }
+
+  &.is-today,
+  &.is-near {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+
+    .delivery-hint__badge {
+      background: #b45309;
+    }
+  }
+}
+
+.delivery-hint-line {
+  display: block;
+  @include font-size-scaled(24);
+  line-height: 1.4;
+  color: $text-secondary;
+}

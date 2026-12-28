@@ -65,6 +65,7 @@ import {
 } from '../../../utils/workerReadFaces'
 import { WorkerReadScanEntry } from '../../../components/WorkerReadEntry'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import DeliveryHint from '../../../components/DeliveryHint'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 import { useFontScale } from '../../../hooks/useFontScale'
 import { fontScaleClass } from '../../../utils/fontScale'
@@ -214,6 +215,15 @@ export default function WorkerCutCalcPage() {
             重新扫码
           </Button>
         </View>
+      ) : null}
+
+      {phase === 'ready' ? (
+        <DeliveryHint
+          source={data?.order}
+          testId='worker-cut-calc-delivery'
+          lineTestId='worker-cut-calc-delivery-line'
+          className='worker-cut-calc__delivery'
+        />
       ) : null}
 
       {phase === 'ready' ? (

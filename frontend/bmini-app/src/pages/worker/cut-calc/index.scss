@@ -32,6 +32,11 @@
     color: $text-secondary;
   }
 
+  // 交付提示（#10710）：与报工页同一组件；结果卡前整条铺开
+  &__delivery {
+    margin: 0 24px 16px;
+  }
+
   &__card,
   &__gate {
     margin: 0 24px 16px;

@@ -48,7 +48,7 @@ import {
   type CurrentWorker,
 } from '../../../utils/workerSession'
 import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
-import { reportDeliveryView } from '../../../utils/reportDelivery'
+import DeliveryHint from '../../../components/DeliveryHint'
 import {
   BATCH_GATE_HINT,
   MISSING,
@@ -625,10 +625,6 @@ export default function WorkerReportPage() {
   const showReworkBlock = hasReworkRecords(state.view) && reworkHere
   const orderNo = String(state.view?.order_no ?? '').trim()
   const customerName = String(state.view?.customer_name ?? '').trim()
-  // 交付提示（#10465）：超期 / 今天 / 临近走页头强提示条；正常 / 未设置只给一行普通字
-  const delivery = reportDeliveryView(state.view)
-  const deliveryStrong =
-    delivery.tone === 'overdue' || delivery.tone === 'today' || delivery.tone === 'near'
   const processingOrderNo = String(state.view?.processing_order_no ?? '').trim()
   const reworkFormOpen = reworkForm !== null
 
@@ -664,24 +660,13 @@ export default function WorkerReportPage() {
         </View>
       )}
 
-      {/* 交付提示（#10465）：紧贴页头、在工序之前；不可关闭、不阻断报工 */}
-      {state.mode !== 'unauthorized' && state.view && deliveryStrong ? (
-        <View
-          className={`worker-report__delivery is-${delivery.tone}`}
-          data-testid='worker-report-delivery'
-          data-tone={delivery.tone}
-        >
-          <Text className='worker-report__delivery-title'>{delivery.title}</Text>
-          {delivery.detail ? (
-            <Text className='worker-report__delivery-detail'>{delivery.detail}</Text>
-          ) : null}
-        </View>
-      ) : null}
-      {state.mode !== 'unauthorized' && state.view &&
-      (delivery.tone === 'normal' || delivery.tone === 'unset') ? (
-        <Text className='worker-report__delivery-line' data-testid='worker-report-delivery-line'>
-          {delivery.title}
-        </Text>
+      {/* 交付提示（#10465 / #10710）：紧贴页头、在工序之前；不可关闭、不阻断报工 */}
+      {state.mode !== 'unauthorized' && state.view ? (
+        <DeliveryHint
+          source={state.view}
+          testId='worker-report-delivery'
+          lineTestId='worker-report-delivery-line'
+        />
       ) : null}
 
       {/* 报工页入口栏（issue #10139，对齐手持标签机 /w/）：返工记录按 `rework` 键显隐；

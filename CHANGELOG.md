@@ -18,6 +18,12 @@
 - 工人端 H5 出库页深链同时识别 `order_id` 与 `order_no`：命中待出库列表后用真实 `order_id` 展开标签预览；未就绪 / 已发货时后端 `outbound-view` 也能按订单号解析后返回只读出库详情。
 - 判据：`FinishedWashLabelTest`（二维码用订单号 + 缺订单号回退 id）、`WorkerShipmentReadyServiceTest#outboundViewResolvesOrderNo`、`worker-h5-shipment-ready.test.mjs`（订单号命中预览 / 订单号走详情）。
 
+### 工人端交付日期提示升级为共享警示条：报工页 + 裁高计算页统一按剩余天数强化提醒（2026-12-28，issue #10710）
+
+- 交付提示抽成报工页与裁高计算页共用的 `DeliveryHint` 组件：超期显示红色提示条（左侧实心警示圆牌 + 「已超期 N 天」+ 交付日期），今天/临近（1–3 天）显示琥珀提示条（「今天交付」/「还剩 N 天交付」），正常/未设置只保留一行次要文字，已发货/已完成/已取消/已作废不提示；不可关闭、不阻断报工与读数。
+- 裁高计算读面 `GET /api/worker/production/cutting-height` 的 `order` 补下发 `delivery_state` / `delivery_date` / `delivery_days_left`（复用报工扫码的同一份 `ProductionScanService.deliveryInfo`，按业务日 Asia/Shanghai 计算）；裁高计算页在结果卡之前展示同款提示条。
+- 判据：`WorkerCuttingHeightServiceTest` 的交付三键用例、`worker-cut-calc-page.test.tsx` 四用例、`worker-report-page.test.tsx` 原四用例；用例 BM-090。
+
 ### 新增商品页：色号上限说明与总数位置调整 + 添加色号行内错误不再挤压输入框（2026-12-28，issue #10704）
 
 - 商品色号的「最多新增 200 个商品色号，每种商品色号最多可输入 30 字符。」移到「收起批量输入」按钮之后（同一行；收起态跟随「批量输入颜色」）。
