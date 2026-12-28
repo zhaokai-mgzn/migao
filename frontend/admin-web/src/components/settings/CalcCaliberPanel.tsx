@@ -84,6 +84,7 @@
  * 就是组件默认的 2 位 ⇒ 失焦把 `0.125` 归一成 `0.13`（输入被静默改值）。
  * 判据：`frontend/admin-web/tests/unit/components/CalcCaliberPanel.test.tsx` 判据 10（含类级）。
  */
+import { formatBusinessClock } from '@/lib/timezone'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, ChevronDown, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
@@ -244,10 +245,9 @@ type CalcSaveState =
   | { kind: 'saved'; at: Date }
   | { kind: 'failed'; count: number }
 
-/** 本地时间 `HH:mm`（保存态用；不做时区换算，也不为一行时间引格式化库） */
+/** 业务时区时间 `HH:mm`（保存态用） */
 function formatClock(at: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(at.getHours())}:${pad(at.getMinutes())}`
+  return formatBusinessClock(at)
 }
 
 /**

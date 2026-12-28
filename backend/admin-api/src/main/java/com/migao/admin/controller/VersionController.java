@@ -132,6 +132,15 @@ public class VersionController {
     }
 
     /**
+     * {@code GET /api/version/timezone} —— 当前系统业务时区（只读、无鉴权、nginx 已放行）。
+     * 前端（admin-web / bmini-app）在渲染前读取，所有页面时间按它换算，不依赖浏览器时区。
+     */
+    @GetMapping(value = "/api/version/timezone", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, String>> timezone() {
+        return ResponseEntity.ok(Map.of("timezone", com.migao.admin.time.BusinessClock.businessZone().getId()));
+    }
+
+    /**
      * 迁移事实（只读、只计数）：
      * <ul>
      *   <li>{@code migrationsFailedReal} —— 真正需要修的失败条数（排除已知存量非幂等）；</li>

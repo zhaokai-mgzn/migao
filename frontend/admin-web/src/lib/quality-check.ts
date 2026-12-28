@@ -1,4 +1,5 @@
 import { chipToneClasses, type ChipTone } from '@/lib/status-chip'
+import { formatBusinessDateTime } from '@/lib/timezone'
 import type { QualityInspectionRecord, QualityTargetState } from '@/types'
 
 /**
@@ -104,18 +105,11 @@ export function latestByItem(
 /**
  * 时刻展示（`YYYY-MM-DD HH:mm`）。
  *
- * 服务端给的是**带时区偏移**的 ISO 串（业务时钟 = Asia/Shanghai）⇒ 用 `Date` 解析后按**浏览器时区**
- * 展示（商家看的是自己所在时区的时刻）。解析不出来 / 缺值 ⇒ `—`（不印 `Invalid Date`）。
+ * 统一按系统配置的业务时区展示（不随浏览器时区漂移）；解析不出来 / 缺值 ⇒ `—`（不印 `Invalid Date`）。
  */
 export function formatMoment(value?: string | null): string {
   if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '—'
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return (
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
-    `${pad(date.getHours())}:${pad(date.getMinutes())}`
-  )
+  return formatBusinessDateTime(value) || '—'
 }
 
 /** 成品帘展示名：商品名（+ 色号）；两者都缺 ⇒ `—`（不编名）。 */

@@ -17,6 +17,7 @@
  * 「总是加急」这类缺省错法（写死 `true`、或把 `!== false` 当加急）会**立刻**在这两个
  * 纯函数上显形，而它们正是界面上三处角标的唯一来源。
  */
+import { formatBusinessDate } from '@/lib/timezone'
 import type { Order } from '@/types'
 
 /** 加急取值的最小入参（`Order` 与批量派单的 `PoolLine` 都带 `isUrgent`） */
@@ -69,18 +70,14 @@ export function urgencyRequestFields(
  * 与后端默认口径同源（后端用 BusinessClock；前端只负责把输入框预填出来，清空仍可提交空串）。
  */
 export function defaultDeliveryDate(now: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(now)
-  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value)
-  const dt = new Date(Date.UTC(part('year'), part('month') - 1, part('day') + 7))
-  const y = dt.getUTCFullYear()
-  const m = String(dt.getUTCMonth() + 1).padStart(2, '0')
-  const d = String(dt.getUTCDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
+  const today = formatBusinessDate(now)
+  if (!today) return ''
+  const [y, m, d] = today.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d + 7))
+  const yy = dt.getUTCFullYear()
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0')
+  const dd = String(dt.getUTCDate()).padStart(2, '0')
+  return `${yy}-${mm}-${dd}`
 }
 
 /** 订单是否带加急标记（可读性别名；`Order` 入参的调用点用它，避免到处写 `isUrgentFlag`） */
@@ -96,19 +93,5 @@ export function orderIsUrgent(order: Order | null | undefined): boolean {
  * 不编造一个日期）。
  */
 export function deliveryDateMinOf(createdAt: string | null | undefined): string {
-  if (!createdAt) return ''
-  const date = new Date(createdAt)
-  if (Number.isNaN(date.getTime())) return ''
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date)
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
-  const year = part('year')
-  const month = part('month')
-  const day = part('day')
-  if (!year || !month || !day) return ''
-  return `${year}-${month}-${day}`
+  return formatBusinessDate(createdAt)
 }

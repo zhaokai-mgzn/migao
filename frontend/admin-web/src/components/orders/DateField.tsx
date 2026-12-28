@@ -18,6 +18,7 @@
  * - 其它中间态/非法串 ⇒ 只留在本地输入框（标 `aria-invalid`），**不向下游传值**；
  *   `blur` / `Escape` 回到最近一次合法值 ⇒ 展示始终是 `YYYY-MM-DD`。
  */
+import { businessNowParts } from '@/lib/timezone'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -99,10 +100,17 @@ export default function DateField({
 
   // 打开时把「今天」固定下来（不在渲染期 new Date，遵守 React 纯度守卫）
   const openPicker = () => {
-    const now = new Date()
-    setTodayIso(isoOf(now.getFullYear(), now.getMonth() + 1, now.getDate()))
-    setViewYear(now.getFullYear())
-    setViewMonth(now.getMonth() + 1)
+    const parts = businessNowParts()
+    if (parts) {
+      setTodayIso(`${parts.year}-${parts.month}-${parts.day}`)
+      setViewYear(Number(parts.year))
+      setViewMonth(Number(parts.month))
+    } else {
+      const now = new Date()
+      setTodayIso(isoOf(now.getFullYear(), now.getMonth() + 1, now.getDate()))
+      setViewYear(now.getFullYear())
+      setViewMonth(now.getMonth() + 1)
+    }
     setOpen(true)
   }
 

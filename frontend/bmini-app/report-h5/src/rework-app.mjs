@@ -10,6 +10,7 @@
 //   ④ 403 ⇒ 工人档案页面集里没有 `rework` 键 ⇒ **可行动**提示（不冒充「读不到」也不冒充「空」）；
 //   ⑤ 身份读不到（非 401）仍**继续拉列表** —— 把「页头读不到」变成「活干不了」是更坏的失败。
 
+import { ensureBusinessTimeZone } from './timezone-boot.mjs'
 import { createApi, SESSION_EXPIRED } from './api.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
 import {
@@ -20,6 +21,7 @@ import {
   renderReworkLoginRequired,
   renderReworkUnreadable,
 } from './rework.mjs'
+
 
 /** 「页面集里没有 `rework` 键」的 HTTP 面（`api.mjs` 把服务端 status 原样挂在 `err.status` 上）。 */
 const HTTP_FORBIDDEN = 403
@@ -111,6 +113,8 @@ export function createReworkApp({ doc, api, replace = null }) {
 
 /** 浏览器入口（`rework.html` 用 `<script type="module">` 直接加载，无构建步骤）。 */
 export async function boot() {
+  // 系统业务时区（issue #10777）：渲染前读取，时间展示按配置时区换算
+  await ensureBusinessTimeZone()
   // WebView 83 没有 flex `gap`（issue #8336 / UI-148）⇒ 先量一次再上兜底类
   installFlexGapFallback(globalThis.document)
   const api = createApi({ storage: globalThis.localStorage, deviceLabel: 'H5' })

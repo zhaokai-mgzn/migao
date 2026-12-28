@@ -1,5 +1,6 @@
 // 新增入库单页的纯函数与表单类型（issue #10468 从 page.tsx 抽出：page 行数门禁 <800）。
 // 口径与注释随函数一起迁移，不在这里改写。
+import { businessTodayDateString } from '@/lib/timezone'
 import type { Warehouse } from '@/types/stocktake'
 
 /** 入库明细行（含 SKU 的展示快照，提交时只取 productId/skuId/quantity/unitCost/dyeLot/batchNo/legacyBatchNo/rollLengthM） */
@@ -91,8 +92,5 @@ export function metersFromRolls(rollCount: string, rollLengthM: string): string 
  * 且这几个页面的用途各不相同 —— 为一处使用抽公共模块属过度建设，故就地最小实现。
  */
 export function localToday(): string {
-  const d = new Date()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${m}-${day}`
+  return businessTodayDateString()
 }

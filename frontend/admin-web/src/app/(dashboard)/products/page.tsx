@@ -1,4 +1,5 @@
 'use client'
+import { formatBusinessDate } from '@/lib/timezone'
 import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
@@ -37,10 +38,7 @@ const STATUS_OPTIONS: { value: '' | ProductStatus; label: string }[] = [
  * 故就地最小实现。
  */
 function formatLocalDate(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  return formatBusinessDate(d)
 }
 
 /**

@@ -1,5 +1,6 @@
 'use client'
 
+import { formatBusinessLocale } from '@/lib/timezone'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { CheckCircle2, Copy, ExternalLink, MessageSquare } from 'lucide-react'
@@ -25,11 +26,9 @@ function errorMessage(error: unknown): string {
   return e.response?.data?.error?.message || e.message || '请求失败，请稍后重试'
 }
 
-/** 接入时间的展示口径：本机约定时区 Asia/Shanghai；解析不了就显示「—」（不编时间）。 */
+/** 接入时间按系统业务时区展示；解析不了就显示「—」（不编时间）。 */
 function formatTime(value?: string | null): string {
-  if (!value) return '—'
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
+  return formatBusinessLocale(value)
 }
 
 /**

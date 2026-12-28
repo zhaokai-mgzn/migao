@@ -3,8 +3,8 @@
 
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import dayjs from 'dayjs'
 import OrderProgressSteps, { getStepStates, isPaidStep } from '@/components/orders/OrderProgressSteps'
+import { formatBusinessDateTime } from '@/lib/timezone'
 import { OrderStatusLabels, type OrderStatus } from '@/types'
 
 describe('OrderProgressSteps', () => {
@@ -110,10 +110,9 @@ describe('OrderProgressSteps', () => {
   })
 
   describe('time display', () => {
-    // Use dayjs to compute expected values dynamically, matching the component's fmt()
-    // This avoids timezone-dependent failures between local (UTC+8) and CI (UTC).
+    // 期望值按系统业务时区（缺省 Asia/Shanghai）换算，与组件同一口径、不随 CI 机器时区漂移
     function fmt(time: string): string {
-      return dayjs(time).format('YYYY-MM-DD HH:mm')
+      return formatBusinessDateTime(time)
     }
 
     it('shows paidAt time on step 1 and step 2 when status is pending_shipment', () => {

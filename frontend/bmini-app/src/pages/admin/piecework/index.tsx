@@ -14,6 +14,7 @@
  *
  * 缺值不渲染假数据：`total` 非数 ⇒ `-`；`unpriced` 块缺失 ⇒ 整块不出现（不写「未定价 0 件」）。
  */
+import { businessTodayDate } from '../../../utils/timezone'
 import { useCallback, useEffect, useState } from 'react'
 import { View, Text, ScrollView } from '@tarojs/components'
 import { useAuthStore } from '../../../store/authStore'
@@ -37,7 +38,7 @@ import '../../../styles/admin-surfaces.scss'
  *   `tests/unit_ci_workflows/time_flaky_guard.py` 明令禁止「用墙钟造期望值」；
  *   本页首版正是被它判红 ⇒ 把时刻做成入参，用例传**固定时刻**、断言用**字面量**）。
  */
-export default function AdminPieceworkPage({ now = new Date() }: { now?: Date } = {}) {
+export default function AdminPieceworkPage({ now = businessTodayDate() }: { now?: Date } = {}) {
   useMerchantSurfaceGuard()
   const { isLoggedIn } = useAuthStore()
   const currentPeriod = periodOf(now)

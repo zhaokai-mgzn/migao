@@ -493,7 +493,7 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
     }
 
     private static String formatExportTime(OffsetDateTime time) {
-        return time == null ? "" : time.atZoneSameInstant(BusinessClock.BUSINESS_ZONE)
+        return time == null ? "" : time.atZoneSameInstant(BusinessClock.businessZone())
                 .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
     }
 

@@ -1297,7 +1297,7 @@ public class StockBatchConsumptionService {
         List<String[]> savedAmountRows = new ArrayList<>();
         SavedAcc totalAcc = new SavedAcc();        for (StockBatchConsumptionMapper.SavingSum row
                 : consumptionMapper.sumSavingByPeriodCohortMaterial(
-                        tenantId, SavingMetricViews.TIMEZONE, fmt)) {
+                        tenantId, SavingMetricViews.timezone(), fmt)) {
             if (StringUtils.hasText(productId) && !productId.equals(row.getProductId())) {
                 continue; // 商品筛选（批次腿已在 listBatches 里筛过；两腿必须同一个筛选面）
             }
@@ -1356,7 +1356,7 @@ public class StockBatchConsumptionService {
                 delta(savedAmountSeries, DIR_UP_BETTER, open),
                 // le0_2Share **有意不给好坏**（DIR_NO_VERDICT ⇒ verdict 恒 null，issue #5144）
                 delta(le0_2ShareByPeriod(batchGroups), DIR_NO_VERDICT, open));
-        return new SavingMetricViews.Board(g, SavingMetricViews.TIMEZONE, cohorts, batchGroups,
+        return new SavingMetricViews.Board(g, SavingMetricViews.timezone(), cohorts, batchGroups,
                 savedGroups, total, comparison, batchTrendOf(batchGroups));
     }
 
@@ -1394,12 +1394,12 @@ public class StockBatchConsumptionService {
         Map<String, BigDecimal> consumed = new LinkedHashMap<>();
         for (StockBatchConsumptionMapper.SavingSum row
                 : consumptionMapper.sumSavingByPeriodCohortMaterial(
-                        tenantId, SavingMetricViews.TIMEZONE, fmt)) {
+                        tenantId, SavingMetricViews.timezone(), fmt)) {
             consumed.merge(row.getPeriod(), StockQuantity.orZero(row.getPlannedSum()), BigDecimal::add);
         }
         Map<String, StockBatchConsumptionMapper.AreaSum> area = new LinkedHashMap<>();
         for (StockBatchConsumptionMapper.AreaSum row : consumptionMapper.sumOutputAreaByPeriod(
-                tenantId, SavingMetricViews.TIMEZONE, fmt)) {
+                tenantId, SavingMetricViews.timezone(), fmt)) {
             area.put(row.getPeriod(), row);
         }
 
@@ -1439,7 +1439,7 @@ public class StockBatchConsumptionService {
         SavingMetricViews.TrendComparison comparison = new SavingMetricViews.TrendComparison(
                 delta(purchasedSeries, DIR_DOWN_BETTER, open),      // 买得更少 = 更好
                 delta(metersPerM2Series, DIR_DOWN_BETTER, open));   // 单位产出用料更省 = 更好
-        return new SavingMetricViews.Trend(g, SavingMetricViews.TIMEZONE, points,
+        return new SavingMetricViews.Trend(g, SavingMetricViews.timezone(), points,
                 purchased.isEmpty() ? null : plain(StockQuantity.sum(purchased.values())),
                 consumed.isEmpty() ? null : plain(StockQuantity.sum(consumed.values())),
                 opening.isEmpty() ? null : plain(StockQuantity.sum(opening.values())),

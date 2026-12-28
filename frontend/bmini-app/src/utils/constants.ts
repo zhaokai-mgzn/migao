@@ -42,6 +42,8 @@ export const STORAGE_KEYS = {
   // 工人端页面字体大小（issue #10256）：standard / large / xlarge，设备级显示偏好。
   // 不是凭据、不参与任何请求；值非法时由 utils/fontScale.ts 回落 standard。
   FONT_SCALE: 'ui_font_scale',
+  // 系统业务时区缓存（部署级配置；启动先读缓存再向服务端刷新）
+  TIMEZONE: 'system_timezone',
 } as const
 
 // 默认租户 ID（开发用）

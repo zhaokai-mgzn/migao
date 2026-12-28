@@ -27,7 +27,6 @@ RUN apk add --no-cache tzdata && \
     cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     echo "Asia/Shanghai" > /etc/timezone
 ENV TZ=Asia/Shanghai
-ENV JAVA_TOOL_OPTIONS="-Duser.timezone=Asia/Shanghai"
 
 # ── 版本探针的注入面（issue #6951）────────────────────────────────────────────
 # 三个值由部署腿经 `docker build --build-arg` 注入（deploy/swas/deploy.sh 的 C′ 构建段），

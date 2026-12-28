@@ -1,5 +1,6 @@
 'use client'
 
+import { formatBusinessDateTime } from '@/lib/timezone'
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import type { OrderRemark } from '@/types'
@@ -44,7 +45,7 @@ function parseRemarksFromArray(remarks: OrderRemark[]): ParsedEntry[] {
   return [...remarks]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .map(r => ({
-      timestamp: r.createdAt ? dayjs(r.createdAt).format('YYYY-MM-DD HH:mm') : '',
+      timestamp: r.createdAt ? formatBusinessDateTime(r.createdAt) : '',
       content: r.content,
       operator: r.operator,
     }))

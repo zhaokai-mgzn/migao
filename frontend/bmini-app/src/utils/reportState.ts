@@ -28,6 +28,7 @@
 /** 缺值占位符（与纸面 / 其它工人面同口径：**不是** 0、不是空串）。 */
 import { codeFromScanText } from './scanInput'
 import { businessDateTimeText } from './businessTime'
+import { formatBusinessClock } from './timezone'
 import type { FinishedInboundView } from './labels/finishedInbound'
 
 export const MISSING = '—'
@@ -649,12 +650,9 @@ export function receiptLine(
   return base
 }
 
-/** 本机时刻 `HH:mm`（强提示上的「刚报的」可见性；**不参与记账**） */
+/** 业务时区时刻 `HH:mm`（强提示上的「刚报的」可见性；**不参与记账**） */
 export function formatClock(ts: number | Date = Date.now()): string {
-  const date = ts instanceof Date ? ts : new Date(ts)
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  return `${hours}:${minutes}`
+  return formatBusinessClock(ts instanceof Date ? ts : new Date(ts))
 }
 
 /** 本笔要落进状态机的「刚提交了什么」（页面在调用 `completeByScan` 前就知道的东西） */

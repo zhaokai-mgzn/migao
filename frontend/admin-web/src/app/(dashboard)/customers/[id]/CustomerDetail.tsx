@@ -1,5 +1,6 @@
 'use client'
 
+import { formatBusinessDate, formatBusinessDateTime } from '@/lib/timezone'
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { Phone, MapPin, Star, Plus, X, MessageSquare, ShoppingCart, Save } from 'lucide-react'
@@ -472,8 +473,8 @@ export default function CustomerDetailPage() {
                 <Badge variant="info">{getChannelLabel(customer.channel)}</Badge>
               </div>
               <div className="text-xs text-neutral-400 pt-2 border-t border-neutral-100">
-                <div>注册时间：{dayjs(customer.createdAt).format('YYYY-MM-DD')}</div>
-                <div>最后互动：{dayjs(customer.lastActiveAt).format('YYYY-MM-DD HH:mm')}</div>
+                <div>注册时间：{formatBusinessDate(customer.createdAt)}</div>
+                <div>最后互动：{formatBusinessDateTime(customer.lastActiveAt)}</div>
               </div>
             </div>
           </div>
@@ -738,7 +739,7 @@ export default function CustomerDetailPage() {
                           <div>
                             <div className="font-medium text-neutral-900">{order.orderNo || '-'}</div>
                             <div className="text-xs text-neutral-500 mt-1">
-                              {order.createdAt ? dayjs(order.createdAt).format('YYYY-MM-DD HH:mm') : '-'}
+                              {order.createdAt ? formatBusinessDateTime(order.createdAt) || '-' : '-'}
                             </div>
                           </div>
                           <div className="flex items-center gap-4">
@@ -777,7 +778,7 @@ export default function CustomerDetailPage() {
                               {session.isAI ? 'AI 对话' : '人工客服'}
                             </Badge>
                             <span className="text-xs text-neutral-400">
-                              {dayjs(session.createdAt).format('MM-DD HH:mm')}
+                              {formatBusinessDateTime(session.createdAt).slice(5)}
                             </span>
                           </div>
                           <p className="text-sm text-neutral-600 truncate">{session.lastMessage}</p>

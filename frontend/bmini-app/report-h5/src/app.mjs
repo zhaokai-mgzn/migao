@@ -10,6 +10,7 @@
 //   ② 一步切换 —— 切完**不丢扫码上下文**（本文件只换 session，不清 `state.view`）；
 //   ③ 闲置登出 —— 定时器 + `visibilitychange` 双保险（PAD 常被切到别的 App，只靠定时器会漏）。
 
+import { ensureBusinessTimeZone } from './timezone-boot.mjs'
 import { createApi, PAGES_UNREAD, SESSION_EXPIRED } from './api.mjs'
 import { isDesktopComputer, merchantLoginUrlFrom } from './desktop-entry.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
@@ -35,6 +36,7 @@ import {
   reduce,
   renderPage,
 } from './render.mjs'
+
 
 /**
  * 「未确认提交」的本地持久化键（issue #4814）。
@@ -1057,6 +1059,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
 
 /** 浏览器入口（`index.html` 用 `<script type="module">` 直接加载，无构建步骤）。 */
 export async function boot() {
+  // 系统业务时区（issue #10777）：渲染前读取，时间展示按配置时区换算
+  await ensureBusinessTimeZone()
   // WebView 83 没有 flex `gap`（issue #8336 / UI-148）⇒ 先量一次再上兜底类
   installFlexGapFallback(globalThis.document)
   const { createApi: mk } = await import('./api.mjs')

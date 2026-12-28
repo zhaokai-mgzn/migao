@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
@@ -25,7 +26,7 @@ _CACHE_TTL_SECONDS = 60.0
 
 # Asia/Shanghai 无夏令时，固定 UTC+8；容器无 tzdata 时 zoneinfo 兜底用
 _TZ_FALLBACK = timezone(timedelta(hours=8))
-_DEFAULT_TZ_NAME = "Asia/Shanghai"
+_DEFAULT_TZ_NAME = (os.environ.get("MIGAO_TIMEZONE") or "Asia/Shanghai").strip()
 
 # zoneinfo 缓存的 tz 对象（避免每次新建）
 _tz_cache: Dict[str, Any] = {}

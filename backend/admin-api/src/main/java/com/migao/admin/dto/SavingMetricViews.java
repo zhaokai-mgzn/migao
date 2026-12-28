@@ -64,8 +64,10 @@ public final class SavingMetricViews {
     /** 时间粒度：按周（ISO 周，{@code IYYY-"W"IW}，如 {@code 2026-W39}）。 */
     public static final String GRANULARITY_WEEK = "week";
 
-    /** 时区口径（与 {@code application.yml} 的 {@code spring.jackson.time-zone} 同源）。 */
-    public static final String TIMEZONE = BusinessClock.BUSINESS_ZONE.getId();
+    /** 时区口径（与系统配置 {@code migao.timezone} / {@code spring.jackson.time-zone} 同源）。 */
+    public static String timezone() {
+        return BusinessClock.businessZone().getId();
+    }
 
     /** 剩余量一档（{@code key} 机器可判、{@code label} 给人看）。 */
     public record Bucket(String key, String label, int batchCount, BigDecimal share,

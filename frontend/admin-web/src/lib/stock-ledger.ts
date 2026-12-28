@@ -17,6 +17,7 @@
  *   判别器 = 测试里的**见证行**（服务端值与现算值故意不等的那一行）。
  */
 
+import { formatBusinessLocale } from '@/lib/timezone'
 import { formatStockQuantity } from '@/lib/stock-quantity'
 
 /**
@@ -62,9 +63,7 @@ export function formatCost(value?: number | string | null): string {
   return `¥${n.toFixed(2)}`
 }
 
-/** 时间：本机时区可读形态；缺值 / 不可解析 ⇒ `—` */
+/** 时间：系统业务时区可读形态；缺值 / 不可解析 ⇒ `—` */
 export function formatTime(value?: string | null): string {
-  if (!value) return '—'
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-CN')
+  return formatBusinessLocale(value)
 }
