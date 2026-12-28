@@ -28,9 +28,12 @@ vi.mock('@/lib/api', () => ({
     batches: (...a: unknown[]) => mockBatches(...a),
     distribution: (...a: unknown[]) => mockDistribution(...a),
     reconcile: (...a: unknown[]) => mockReconcile(...a),
-    lossStats: (...a: unknown[]) => mockLossStats(...a),
     stocktake: (...a: unknown[]) => mockStocktake(...a),
   },
+}))
+
+vi.mock('@/lib/batch-loss-api', () => ({
+  batchLossApi: { stats: (...a: unknown[]) => mockLossStats(...a) },
 }))
 
 import BatchStockPanel from '@/components/products/BatchStockPanel'

@@ -6,6 +6,7 @@ import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.entity.StockBatchClosure;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.StockBatchClosureMapper;
+import com.migao.admin.mapper.StockBatchConsumptionMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -46,7 +47,7 @@ public class StockBatchClosureService {
     public static final String ERR_BATCH_CLOSED = "BATCH_CLOSED";
 
     private final StockBatchClosureMapper closureMapper;
-    private final StockBatchConsumptionService consumptionService;
+    private final StockBatchConsumptionMapper consumptionMapper;
 
     /** 单批次结清记录（不存在 ⇒ null）。 */
     public StockBatchClosure findByBatch(Long tenantId, Long batchId) {
@@ -74,6 +75,21 @@ public class StockBatchClosureService {
         return findByBatch(tenantId, batchId) != null;
     }
 
+    /** 已结清批次不可再裁剪/报工：按批次号拒绝（fail-closed，409 BATCH_CLOSED）。 */
+    public void rejectIfClosed(Long tenantId, String batchNo) {
+        if (!StringUtils.hasText(batchNo)) {
+            return;
+        }
+        Long count = closureMapper.selectCount(new LambdaQueryWrapper<StockBatchClosure>()
+                .eq(StockBatchClosure::getTenantId, tenantId)
+                .eq(StockBatchClosure::getBatchNo, batchNo.trim()));
+        if (count != null && count > 0) {
+            throw new BusinessException(ERR_BATCH_CLOSED,
+                    String.format("批次 %s 已结清（用尽 / 报废），不能再裁剪记账（本次未记账）", batchNo.trim()),
+                    409, "请改选还有余量的批次；若这批其实还有布，请联系管理员核对结清记录");
+        }
+    }
+
     /**
      * 结清一个批次（幂等：已结清 ⇒ 直接返回既有记录，不覆盖）。
      *
@@ -95,7 +111,7 @@ public class StockBatchClosureService {
         String reason = StockBatchClosure.REASON_SCRAPPED.equals(closeReason)
                 ? StockBatchClosure.REASON_SCRAPPED : StockBatchClosure.REASON_EXHAUSTED;
         BigDecimal inbound = StockQuantity.orZero(batch.inboundMeters());
-        BigDecimal cut = consumptionService.netCutMeters(tenantId, batch.batchId());
+        BigDecimal cut = StockQuantity.orZero(consumptionMapper.sumMaterialCutByBatch(tenantId, batch.batchId()));
         BigDecimal loss = inbound.subtract(cut);
         StockBatchClosure row = StockBatchClosure.builder()
                 .tenantId(tenantId)

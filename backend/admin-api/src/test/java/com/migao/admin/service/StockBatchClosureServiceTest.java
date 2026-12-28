@@ -5,6 +5,7 @@ import com.migao.admin.dto.BatchLossViews;
 import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.entity.StockBatchClosure;
 import com.migao.admin.mapper.StockBatchClosureMapper;
+import com.migao.admin.mapper.StockBatchConsumptionMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,14 +32,14 @@ class StockBatchClosureServiceTest {
     private static final Long BATCH_ID = 7L;
 
     private StockBatchClosureMapper closureMapper;
-    private StockBatchConsumptionService consumptionService;
+    private StockBatchConsumptionMapper consumptionMapper;
     private StockBatchClosureService service;
 
     @BeforeEach
     void setUp() {
         closureMapper = mock(StockBatchClosureMapper.class);
-        consumptionService = mock(StockBatchConsumptionService.class);
-        service = new StockBatchClosureService(closureMapper, consumptionService);
+        consumptionMapper = mock(StockBatchConsumptionMapper.class);
+        service = new StockBatchClosureService(closureMapper, consumptionMapper);
     }
 
     private static BatchStockViews.BatchRemaining batch(String inbound, String unitCost) {
@@ -52,7 +53,7 @@ class StockBatchClosureServiceTest {
     @DisplayName("结清：损耗 = 入库 − 累计裁出；率 = 损耗/入库；金额 = 损耗 × 均价；原因原样落库")
     void closesWithLossEqualsInboundMinusCut() {
         when(closureMapper.selectOne(any())).thenReturn(null);
-        when(consumptionService.netCutMeters(TENANT, BATCH_ID)).thenReturn(new BigDecimal("55.5"));
+        when(consumptionMapper.sumMaterialCutByBatch(TENANT, BATCH_ID)).thenReturn(new BigDecimal("55.5"));
         when(closureMapper.insertIgnoreConflict(any(StockBatchClosure.class))).thenReturn(1);
 
         StockBatchClosure c = service.closeIfAbsent(TENANT, batch("60", "12.5"),
@@ -76,7 +77,7 @@ class StockBatchClosureServiceTest {
     @DisplayName("负数损耗（裁出 > 入库，即溢余）如实保留，不 clamp 为 0；未知均价 ⇒ 金额 null、率 null")
     void negativeLossAndUnknownCostAreKeptHonest() {
         when(closureMapper.selectOne(any())).thenReturn(null);
-        when(consumptionService.netCutMeters(TENANT, BATCH_ID)).thenReturn(new BigDecimal("62"));
+        when(consumptionMapper.sumMaterialCutByBatch(TENANT, BATCH_ID)).thenReturn(new BigDecimal("62"));
         when(closureMapper.insertIgnoreConflict(any(StockBatchClosure.class))).thenReturn(1);
 
         StockBatchClosure c = service.closeIfAbsent(TENANT, batch("60", null),
@@ -95,7 +96,7 @@ class StockBatchClosureServiceTest {
                 .cutMeters(new BigDecimal("56")).lossMeters(new BigDecimal("4"))
                 .closeReason("exhausted").stocktakeRunId("wc-first").build();
         when(closureMapper.selectOne(any())).thenReturn(null, persisted);
-        when(consumptionService.netCutMeters(TENANT, BATCH_ID)).thenReturn(new BigDecimal("55"));
+        when(consumptionMapper.sumMaterialCutByBatch(TENANT, BATCH_ID)).thenReturn(new BigDecimal("55"));
         when(closureMapper.insertIgnoreConflict(any(StockBatchClosure.class))).thenReturn(0);
 
         StockBatchClosure c = service.closeIfAbsent(TENANT, batch("60", "10"),

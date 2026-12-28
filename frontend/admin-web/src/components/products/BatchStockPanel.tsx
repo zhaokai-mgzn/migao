@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { batchStockApi } from '@/lib/api'
+import { batchLossApi } from '@/lib/batch-loss-api'
 import { formatStockQuantity } from '@/lib/stock-quantity'
-import type { BatchDistribution, BatchLossStats, BatchReconcile, BatchRemaining } from '@/types'
+import type { BatchDistribution, BatchReconcile, BatchRemaining } from '@/types'
+import type { BatchLossStats } from '@/types/batch-loss'
 import BatchStocktakeForm from '@/components/products/BatchStocktakeForm'
 
 /**
@@ -54,7 +56,7 @@ export default function BatchStockPanel({ productId, skuId }: Props) {
         batchStockApi.batches({ ...params, onlyAvailable: false }),
         batchStockApi.distribution({ productId }),
         batchStockApi.reconcile(params),
-        batchStockApi.lossStats(params),
+        batchLossApi.stats(params),
       ])
       setBatches(b.data?.data ?? [])
       setDistribution(d.data?.data ?? null)

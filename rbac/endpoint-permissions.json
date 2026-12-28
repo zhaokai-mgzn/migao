@@ -543,6 +543,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/batch-stock/loss-stats": [
+      {
+        "controller": "com/migao/admin/controller/StockBatchController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/batch-stock/reconcile": [
       {
         "controller": "com/migao/admin/controller/StockBatchController.java",

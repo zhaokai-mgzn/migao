@@ -16,7 +16,6 @@ import type {
   PurchaseOrderView,
   SupplierPaymentView,
   UnassignedInboundSupplier,
-  BatchLossStats,
 } from '@/types'
 import type { RefundOrderParams } from './data-adapter'
 // 发货读面（issue #5651）：真值 owner = `OrderShipmentService.readShipment`，这里只声明形状
@@ -1130,10 +1129,6 @@ export const batchStockApi = {
   // 排序 = 收货日期倒序；keyword 命中批号 / 缸号 / 入库单号 / 货号（服务端 LIKE）。
   batchesPage: (params: { productId?: string; skuId?: number; keyword?: string; page?: number; size?: number }) =>
     request.get<ApiResponse<PageResponse<BatchRemaining>>>('/api/admin/batch-stock/batches/page', { params }),
-
-  // 批次损耗统计（V277 / issue #10745）：已结清批次的损耗汇总 + 逐批次行
-  lossStats: (params: { productId?: string; skuId?: number }) =>
-    request.get<ApiResponse<BatchLossStats>>('/api/admin/batch-stock/loss-stats', { params }),
 
   // 剩余量分布（恒四档：≤0.2 / 0.2~0.5 / 0.5~1 / >1 米；空档回 0）
   distribution: (params: { productId?: string }) =>

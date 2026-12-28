@@ -113,6 +113,10 @@ public class ProductionScanCompleteService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private FinishedGoodsService finishedGoodsService;
 
+    /** 批次结清终态守卫（V277 / issue #10745）：已结清批次不能再裁剪报工；未接线 ⇒ 跳过。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private StockBatchClosureService stockBatchClosureService;
+
     /**
      * 件码表（issue #10352 / V273 #10643）：旧码（加工单级 {@code /o/}）选完一件后，请求里只有加工单级
      * token，成品入库需要按**商品行**解析出这一件真正的件码；字段注入（构造签名不动）。
@@ -298,6 +302,11 @@ public class ProductionScanCompleteService {
         //    `batch_no` 只在「工序名恰好=裁剪且该 SKU 按批次入库」时被消费（判定在
         //    `ProductionService#cuttingBatchItem`，本类不复制第二份）；其余工序一个字节都不读。
         String cuttingBatchNo = ProductionService.str(body == null ? null : body.get("batch_no"));
+        if (stockBatchClosureService != null
+                && ProductionService.OPERATION_CUTTING.equals(
+                        ProductionOperationQueryService.logicalOperationName(op.getOperationName()))) {
+            stockBatchClosureService.rejectIfClosed(tenantId, cuttingBatchNo);
+        }
         Map<String, Object> result = productionService.applyScanComplete(
                 order, po, op, qty, qualifiedQty, workType, identity, tenantId, cuttingBatchNo);
 
