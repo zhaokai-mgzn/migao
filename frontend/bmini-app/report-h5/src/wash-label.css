@@ -51,6 +51,16 @@ html.wh5-fi-printing #wh5-wash-label-sheet {
   z-index: 2147483647;
 }
 
+html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-title {
+  /* 分类标题（用户 2026-12-28）：成品入库单 / 余料带回入库单 / 绑带入库单 */
+  margin: 0 0 1mm;
+  font-size: 14pt;
+  line-height: 1.25;
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #000;
+  font-weight: 800;
+}
+
 html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-rows {
   margin: 0;
 }
@@ -82,6 +92,14 @@ html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-v {
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+/* 套数行（用户 2026-12-28）：标签列与值列整行加黑加粗，其余行样式不变。 */
+html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-row-strong,
+html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-row-strong .wh5-fl-k,
+html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-row-strong .wh5-fl-v {
+  font-weight: 800;
+  color: #000;
 }
 
 /* 底部居中二维码（#10270）：只印码、不印短码/说明文字（与水洗唛同口径）。 */

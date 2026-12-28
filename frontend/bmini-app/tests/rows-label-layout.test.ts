@@ -349,3 +349,54 @@ describe('L6 多行字段：显式换行 + 宽度折行', () => {
     expect(all.some((text) => text.includes('客厅主卧'))).toBe(false)
   })
 })
+
+describe('L7 成品入库标签：分类标题 + 套数行加粗（issue #10714）', () => {
+  const VIEW: FinishedInboundView = {
+    ...FINISHED,
+    label: {
+      title: '余料带回入库单',
+      rows: [
+        { label: '订单编号', value: 'SO-10714' },
+        { label: '套数', value: '第1套/共3套' },
+        { label: '尺寸', value: '3*2.7' },
+      ],
+    },
+  }
+
+  function opsOf(spec: RowsLabelSpec) {
+    return layoutRowsLabel(spec).ops.filter((op) => op.kind === 'text') as Array<{
+      text: string
+      bold: boolean
+      fontPx: number
+      y: number
+    }>
+  }
+
+  it('标题原样取服务端 label.title，画在标签行之前（14pt 粗体）', () => {
+    const spec = finishedInboundSpec(VIEW)
+    expect(spec.title).toBe('余料带回入库单')
+    const ops = opsOf(spec)
+    const title = ops.find((op) => op.text === '余料带回入库单')
+    expect(title?.bold).toBe(true)
+    expect(title?.fontPx).toBe(Math.round((14 * GEOMETRY.dpi) / 72))
+    expect(title!.y).toBeLessThan(ops.find((op) => op.text === '订单编号')!.y)
+  })
+
+  it('套数 行的标签列与值列都加粗；其余行不加粗', () => {
+    const ops = opsOf(finishedInboundSpec(VIEW))
+    expect(ops.find((op) => op.text === '套数')?.bold).toBe(true)
+    expect(ops.find((op) => op.text === '第1套/共3套')?.bold).toBe(true)
+    expect(ops.find((op) => op.text === '订单编号')?.bold).toBe(false)
+    expect(ops.find((op) => op.text === 'SO-10714')?.bold).toBe(false)
+    expect(ops.find((op) => op.text === '尺寸')?.bold).toBe(false)
+  })
+
+  it('服务端没给 title ⇒ 不画假标题（旧后端兼容）；成品 = 成品入库单亦原样透传', () => {
+    const legacy = finishedInboundSpec({ ...FINISHED, label: { rows: FINISHED.label!.rows } })
+    expect(legacy.title).toBeNull()
+    expect(opsOf(legacy).some((op) => op.text.includes('入库单'))).toBe(false)
+    expect(finishedInboundSpec({ ...VIEW, label: { ...VIEW.label, title: '成品入库单' } }).title).toBe(
+      '成品入库单',
+    )
+  })
+})
