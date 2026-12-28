@@ -9,10 +9,11 @@
  *   最好是只需要输入员工账号，除非是首次登录才需要输入」
  *   ⇒ **企业编码**同样按面分开存（员工面 / 工人面）。它不是凭据 —— 没有用户名 + 密码 /
  *   工号 + PIN 就登不进去 —— 记它只为「换人登录时企业编码还在，只需改用户名」。
- * · 🔴 **绝不记 PIN / 密码 / 短信验证码** —— 没有例外、也没有「记住密码」开关
- *   （工人共用 PAD 上更不能留凭据）。本模块只有这两组 API（账号名、企业编码），写不出凭据，
- *   除非有人把凭据当参数传进来 —— 那由
- *   `frontend/bmini-app/tests/login-remember-account.test.tsx` 的反向判据拦住。
+ * · 记住密码（issue #10785，用户 2026-12-28 显式要求）：登录页的「记住密码」勾选 + 登录成功 ⇒
+ *   员工密码 / 工人 PIN 也由本模块落盘（`getRememberedPassword` / `rememberPassword`，仅这两枚键）；
+ *   未勾选成功 ⇒ 清掉已记住的；登录失败不写不清；**短信验证码永不落盘**。
+ *   （旧口径「绝不记 PIN / 密码」已被本条覆盖；单点读写与键面由
+ *   `frontend/bmini-app/tests/login-remember-account.test.tsx` 守住。）
  * · 记的是「**上次成功登录**用过的值」，不是「上次输入过」⇒ 只在登录成功之后写。
  * · 从未登录过 ⇒ 读到空串（**不编默认值**）；退出登录 / 切换身份**不清**（它只是输入便利）。
  *
@@ -44,6 +45,38 @@ const KEY_BY_FACE: Record<LoginFace, string> = {
 const TENANT_KEY_BY_FACE: Record<TenantFace, string> = {
   employee: STORAGE_KEYS.LOGIN_TENANT_EMPLOYEE,
   worker: STORAGE_KEYS.LOGIN_TENANT_WORKER,
+}
+
+/** 有密码的登录面（issue #10785「记住密码」）：员工密码 / 工人 PIN；管理员短信验证码永不落盘 */
+export type PasswordFace = 'employee' | 'worker'
+
+const PASSWORD_KEY_BY_FACE: Record<PasswordFace, string> = {
+  employee: STORAGE_KEYS.LOGIN_PASSWORD_EMPLOYEE,
+  worker: STORAGE_KEYS.LOGIN_PIN_WORKER,
+}
+
+/**
+ * 该面「记住密码」保存的密码 / PIN（issue #10785，用户 2026-12-28 显式要求覆盖旧「绝不记密码」口径）。
+ * 没有保存（或读失败）⇒ 空串。只在「记住密码」勾选且登录成功时写入。
+ */
+export function getRememberedPassword(face: PasswordFace): string {
+  try {
+    const raw = Taro.getStorageSync(PASSWORD_KEY_BY_FACE[face])
+    return typeof raw === 'string' ? raw : ''
+  } catch {
+    return ''
+  }
+}
+
+/** 登录成功且勾选「记住密码」⇒ 保存；未勾选传 null ⇒ 清掉已保存的（不再免输）。 */
+export function rememberPassword(face: PasswordFace, password: string | null): void {
+  try {
+    if (password === null || password === '') {
+      Taro.removeStorageSync(PASSWORD_KEY_BY_FACE[face])
+      return
+    }
+    Taro.setStorageSync(PASSWORD_KEY_BY_FACE[face], password)
+  } catch {}
 }
 
 /** 该面上次成功登录的账号名；从未登录过（或读失败）⇒ 空串，**不编默认值**。 */

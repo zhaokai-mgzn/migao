@@ -102,3 +102,41 @@
     letter-spacing: 0.2em;
   }
 }
+
+.worker-login-form {
+  /* 「记住密码」（issue #10785）：与登录页同形 */
+  &__remember {
+    display: flex;
+    align-items: center;
+    margin-top: 20px;
+  }
+
+  &__remember-box {
+    width: 34px;
+    height: 34px;
+    margin-right: 12px;
+    border: 2px solid $border-color;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ffffff;
+    box-sizing: border-box;
+  }
+
+  &__remember-box--on {
+    background: $primary-color;
+    border-color: $primary-color;
+  }
+
+  &__remember-tick {
+    color: #ffffff;
+    @include font-size-scaled(24);
+    line-height: 1;
+  }
+
+  &__remember-label {
+    @include font-size-scaled(26);
+    color: $text-secondary;
+  }
+}

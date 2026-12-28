@@ -1,4 +1,10 @@
 # 变更日志
+### 所有登录入口增加「记住密码」勾选：浏览器 / 客户端记住企业编码、账号、密码（2026-12-28，issue #10785）
+
+- 覆盖旧口径「绝不记 PIN / 密码」：admin-web 员工登录、bmini 员工 / 工人登录、共用工人登录表单（`WorkerLoginForm`）、`/b/report/` 工人 H5 登录页均新增「记住密码」勾选框。
+- 勾选 + 登录成功 ⇒ 本机（localStorage / Taro storage）记住企业编码、账号与密码（工人面为工号 + PIN）；下次进登录页自动预填并默认勾选；取消勾选 + 登录成功 ⇒ 清掉已记住的密码；登录失败不写不清；短信验证码永不落盘。
+- 判据：`frontend/admin-web/tests/unit/pages/login.test.tsx`、`frontend/bmini-app/tests/login-remember-account.test.tsx`（键面 / 单点读写守卫改钉新口径）、`frontend/bmini-app/report-h5/tests/worker-h5-remember-password.test.mjs`。
+
 ### 系统业务时区可配置：页面时间统一按配置时区展示（2026-12-28，issue #10777）
 
 - 新增部署级系统配置 `MIGAO_TIMEZONE`（缺省 `Asia/Shanghai`；`application.yml` 的 `migao.timezone` 与 `spring.jackson.time-zone` 同源）：在部署机 `.env.site` 写一行、部署后重启生效，为后续国际化时区切换提供单一来源。

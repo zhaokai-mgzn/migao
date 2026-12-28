@@ -1328,3 +1328,18 @@ html.wh5-printing #wh5-ship-label {
   .wh5-perm-notice { font-size: 18px; }
   .wh5-notice, .wh5-error, .wh5-done, .wh5-price-row, .wh5-group-label, .wh5-pick { font-size: 20px; }
 }
+
+/* 「记住密码」（issue #10785） */
+.wh5-remember {
+  display: flex;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 13px;
+  color: #6b7280;
+}
+.wh5-remember input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0 8px 0 0;
+  accent-color: #2f6fed;
+}
