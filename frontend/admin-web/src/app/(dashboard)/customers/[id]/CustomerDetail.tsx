@@ -50,6 +50,7 @@ function mapCustomerDetail(detail: CustomerDetailResponse): CustomerDetail {
     defaultLogisticsCompany: profile.defaultLogisticsCompany,
     defaultPaymentMethod: profile.defaultPaymentMethod,
     defaultPaymentMethodRemark: profile.defaultPaymentMethodRemark,
+    washLabelTitle: profile.washLabelTitle,
   }
 }
 
@@ -110,6 +111,11 @@ export default function CustomerDetailPage() {
   const [savingPayment, setSavingPayment] = useState(false)
   const paymentHistory = useOrderPaymentMethodOptions()
 
+  // 水洗唛抬头（#10797）：客户专属公司 title；留空 = 未配置（走单据抬头 → 企业名称）
+  const [washLabelTitle, setWashLabelTitle] = useState('')
+  const [washLabelTitleBaseline, setWashLabelTitleBaseline] = useState('')
+  const [savingWashLabelTitle, setSavingWashLabelTitle] = useState(false)
+
   // 授信与往来（issue #7370）
   const [credit, setCredit] = useState<CustomerCreditStatus | null>(null)
   const [creditLimitInput, setCreditLimitInput] = useState('')
@@ -160,6 +166,9 @@ export default function CustomerDetailPage() {
       setPaymentMethod(loadedPayment.method)
       setPaymentMethodRemark(loadedPayment.remark)
       setPaymentBaseline(loadedPayment)
+      const loadedWashLabelTitle = mapped.washLabelTitle || ''
+      setWashLabelTitle(loadedWashLabelTitle)
+      setWashLabelTitleBaseline(loadedWashLabelTitle)
     } catch (error) {
       setLoadError(true)
       toast.error('加载客户信息失败')
@@ -270,6 +279,29 @@ export default function CustomerDetailPage() {
       console.error('保存默认收款方式失败:', error)
     } finally {
       setSavingPayment(false)
+    }
+  }
+
+  // 水洗唛抬头（#10797）：空串 = 清空（后端三态：未传不改、空串清空）
+  const handleSaveWashLabelTitle = async () => {
+    if (!customer) return
+    const next = washLabelTitle.trim()
+    if (next === washLabelTitleBaseline) {
+      toast.info('水洗唛抬头没有改动')
+      return
+    }
+    setSavingWashLabelTitle(true)
+    try {
+      await customerApi.updateCustomer(id, { washLabelTitle: next })
+      setCustomer({ ...customer, washLabelTitle: next })
+      setWashLabelTitle(next)
+      setWashLabelTitleBaseline(next)
+      toast.success(next ? '水洗唛抬头已保存' : '水洗唛抬头已清空')
+    } catch (error) {
+      toast.error('保存水洗唛抬头失败')
+      console.error('保存水洗唛抬头失败:', error)
+    } finally {
+      setSavingWashLabelTitle(false)
     }
   }
 
@@ -582,6 +614,37 @@ export default function CustomerDetailPage() {
                 paymentMethodRemark={paymentMethodRemark}
                 onPaymentMethodRemarkChange={setPaymentMethodRemark}
                 historyOptions={paymentHistory}
+              />
+            </div>
+          </div>
+          {/* 水洗唛抬头（#10797）：客户专属公司 title —— 打印水洗唛时直接替代企业名称；
+              留空 = 未配置（走单据抬头 → 企业名称）。只影响水洗唛抬头行。 */}
+          <div className="bg-white border border-neutral-200 rounded-lg p-6" data-testid="customer-wash-label-title-card">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-neutral-900">水洗唛抬头</h3>
+                <p className="mt-0.5 text-xs text-neutral-500">打印水洗唛时印在顶部的公司名称；留空则使用单据抬头</p>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                data-testid="save-wash-label-title"
+                onClick={handleSaveWashLabelTitle}
+                loading={savingWashLabelTitle}
+              >
+                <Save className="w-3.5 h-3.5 mr-1" />
+                保存
+              </Button>
+            </div>
+            <div className="max-w-sm">
+              <input
+                data-testid="customer-wash-label-title"
+                aria-label="水洗唛抬头"
+                maxLength={64}
+                className="w-full px-3 py-2 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                placeholder="留空则使用单据抬头"
+                value={washLabelTitle}
+                onChange={(e) => setWashLabelTitle(e.target.value)}
               />
             </div>
           </div>

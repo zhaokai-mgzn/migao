@@ -66,6 +66,12 @@ public class OrderDetailResponse {
     private String customerAddress;
 
     /**
+     * 客户专属水洗唛抬头（issue #10797）：客户档案按手机号关联读出的「水洗唛抬头」；
+     * null / 空 = 未配置 ⇒ 水洗唛回落当前单据抬头 → 企业名称。只影响水洗唛抬头行。
+     */
+    private String washLabelTitle;
+
+    /**
      * 收货——物流类型（issue #4872；{@code orders.logistics_type}，V100）：
      * {@code express} 快递 / {@code logistics} 物流专线。
      *

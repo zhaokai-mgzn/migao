@@ -33,7 +33,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { QuotationDoc, SalesDoc, ProcessingDoc } from '@/components/orders'
 import TaskCardPrint from '@/components/production/TaskCardPrint'
 import { useRouteId } from '@/lib/use-route-id'
-import { toWashLabelInputs } from '@/lib/wash-label-content'
+import { toWashLabelInputs, washLabelCompanyTitle } from '@/lib/wash-label-content'
 import { washLabelOptionGroupsFromCatalog } from '@/lib/option-catalog'
 import type { SpecialOptionGroup } from '@/lib/api-option-catalog'
 import { useAuthStore } from '@/store/auth'
@@ -200,7 +200,8 @@ export default function PrintPage() {
 
   const activeDocHeader = pickDocHeader(docHeaders, info?.docHeaderId ?? null)
   const loginCompanyName = useAuthStore((state) => state.user?.tenantName?.trim() ?? '')
-  const companyName = activeDocHeader?.companyName?.trim() || loginCompanyName
+  // 水洗唛抬头（#10797）：客户专属 title → 当前单据抬头 → 企业名称
+  const companyName = washLabelCompanyTitle(order?.washLabelTitle, activeDocHeader?.companyName, loginCompanyName)
   const washLabelOptionGroups = useMemo(
     () => washLabelOptionGroupsFromCatalog(optionCatalog),
     [optionCatalog],
@@ -315,6 +316,7 @@ export default function PrintPage() {
             printTarget="labels"
             inline
             washLabelOptionGroups={washLabelOptionGroups}
+            washLabelTitle={order?.washLabelTitle}
           />
         )}
         {/* washLabels 与订单详情页同一份映射（toWashLabelInputs）—— 水洗唛张数/内容口径一致；
