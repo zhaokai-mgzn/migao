@@ -111,6 +111,8 @@ export default function WorkerCutBatchPage() {
   const [success, setSuccess] = useState('')
   const [selection, setSelection] = useState<CutBatchSelection>({})
   const [batches, setBatches] = useState<CutBatchBatchValues>({})
+  /** 每项「实际批次」输入框的搜索词（issue #10798）：空 / 缺键 = 没在搜索 ⇒ 不展示候选 */
+  const [batchSearch, setBatchSearch] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
 
   const load = useCallback(async () => {
@@ -146,6 +148,7 @@ export default function WorkerCutBatchPage() {
     setData(res.data)
     setSelection(defaultCutBatchSelection(res.data))
     setBatches(defaultCutBatchValues(res.data))
+    setBatchSearch({})
     setState('ready')
   }, [code])
 
@@ -408,25 +411,50 @@ export default function WorkerCutBatchPage() {
                             className='cut-batch-page__input'
                             data-testid={`cut-batch-batch-input-${op.operation_id}`}
                             value={batches[op.operation_id] ?? ''}
-                            placeholder='照卷上批次号填写'
-                            onInput={(event: any) =>
-                              setBatchValue(op.operation_id, String(event?.detail?.value ?? ''))
-                            }
+                            placeholder='输入批次号搜索'
+                            onInput={(event: any) => {
+                              const value = String(event?.detail?.value ?? '')
+                              setBatchSearch((prev) => ({ ...prev, [op.operation_id]: value }))
+                              setBatchValue(op.operation_id, value)
+                            }}
                           />
-                          {(op.batch_candidates ?? []).length > 0 ? (
-                            <View className='cut-batch-page__candidates'>
-                              {(op.batch_candidates ?? []).map((candidate) => (
-                                <Button
-                                  key={candidate.batch_no}
-                                  className='cut-batch-page__candidate'
-                                  onClick={() => setBatchValue(op.operation_id, candidate.batch_no)}
+                          {(() => {
+                            const query = (batchSearch[op.operation_id] ?? '').trim().toLowerCase()
+                            if (query === '') return null
+                            const matches = (op.batch_candidates ?? []).filter((candidate) =>
+                              String(candidate.batch_no ?? '').trim().toLowerCase().includes(query))
+                            if (matches.length === 0) {
+                              return (
+                                <Text
+                                  className='cut-batch-page__hint'
+                                  data-testid={`cut-batch-batch-no-match-${op.operation_id}`}
                                 >
-                                  {candidate.batch_no}
-                                  {candidate.remaining_meters != null ? ` · 余${fmt(candidate.remaining_meters)}m` : ''}
-                                </Button>
-                              ))}
-                            </View>
-                          ) : null}
+                                  没有匹配的候选批次（照卷上批次号填写即可）
+                                </Text>
+                              )
+                            }
+                            return (
+                              <View
+                                className='cut-batch-page__candidates'
+                                data-testid={`cut-batch-batch-candidates-${op.operation_id}`}
+                              >
+                                {matches.map((candidate, index) => (
+                                  <Button
+                                    key={candidate.batch_no}
+                                    className='cut-batch-page__candidate'
+                                    data-testid={`cut-batch-batch-candidate-${op.operation_id}-${index}`}
+                                    onClick={() => {
+                                      setBatchValue(op.operation_id, candidate.batch_no)
+                                      setBatchSearch((prev) => ({ ...prev, [op.operation_id]: '' }))
+                                    }}
+                                  >
+                                    {candidate.batch_no}
+                                    {candidate.remaining_meters != null ? ` · 余${fmt(candidate.remaining_meters)}m` : ''}
+                                  </Button>
+                                ))}
+                              </View>
+                            )
+                          })()}
                         </View>
                       ) : null}
                     </View>

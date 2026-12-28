@@ -1188,22 +1188,63 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     mockComplete.mockResolvedValue(RECEIPT)
     await scanByManual('ab12cd34')
 
-    expect(await screen.findByTestId('worker-report-batch-candidates')).toBeTruthy()
-    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-ASSIGNED')
-    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余 12.00 米')
+    // issue #10798：候选列表不再常驻 —— 未输入搜索时不出现
+    await screen.findByTestId('worker-report-batch')
+    expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
+    // 输入搜索后才展示匹配的候选（按批次号包含关键词，忽略大小写）
+    fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'pc-o' } })
+    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-OTHER')
+    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余 1.50 米')
     expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余量不足')
+    expect(screen.getByTestId('worker-report-batch-candidates').textContent).not.toContain('PC-ASSIGNED')
     expect(mockComplete).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByTestId('worker-report-batch-candidate-1'))
+    fireEvent.click(screen.getByTestId('worker-report-batch-candidate-0'))
     await waitFor(() =>
       expect((screen.getByTestId('worker-report-batch-input') as any).value).toBe('PC-OTHER'))
     expect(screen.getByTestId('worker-report-batch-mismatch').textContent).toContain('PC-OTHER')
+    // 点选后候选列表收起
+    expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
     expect(mockComplete).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('worker-report-submit'))
     await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
     expect(mockComplete.mock.calls[0][3]).toEqual(
       expect.objectContaining({ batch_no: 'PC-OTHER' }),
     )
+  })
+
+  it('⑭-i 批次候选只在输入搜索后出现；无匹配给提示，清空即收起（issue #10798）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...BOUND_VIEW,
+        operation: { ...BOUND_VIEW.operation!, logical_name: '裁剪' },
+        batch_required: true,
+        batch_no: 'PC-ASSIGNED',
+        batch_candidates: [
+          { batch_no: 'PC-ASSIGNED', remaining_meters: 12, enough: true },
+          { batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false },
+        ],
+      },
+    })
+    await scanByManual('ab12cd34')
+    await screen.findByTestId('worker-report-batch')
+    // 预填了分配批次也不自动展开候选
+    expect((screen.getByTestId('worker-report-batch-input') as any).value).toBe('PC-ASSIGNED')
+    expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
+
+    fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'ZZZ' } })
+    expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
+    expect(screen.getByTestId('worker-report-batch-no-match').textContent).toContain('没有匹配')
+
+    fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'other' } })
+    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-OTHER')
+    expect(screen.queryByTestId('worker-report-batch-no-match')).toBeNull()
+
+    fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: '' } })
+    expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
+    expect(screen.queryByTestId('worker-report-batch-no-match')).toBeNull()
   })
 
   it('⑭-h 裁剪批次确认区块在「本部位生产信息」之前，工人第一屏可见（issue #10223）', async () => {

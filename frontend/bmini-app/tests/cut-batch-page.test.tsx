@@ -247,6 +247,34 @@ describe('整单批量裁剪页（issue #10453）', () => {
     expect((screen.getByTestId('cut-batch-submit') as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('批次候选只在输入搜索后出现，点选填入后收起（issue #10798）', async () => {
+    setWorkerSessionId('sess-1')
+    const withCandidates = JSON.parse(JSON.stringify(DATA))
+    withCandidates.sets[0].cut_operations[0].batch_candidates = [
+      { batch_no: 'PC-1', remaining_meters: 12, enough: true },
+      { batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false },
+    ]
+    mockFetchCutBatch.mockResolvedValue(response(withCandidates))
+    render(<WorkerCutBatchPage />)
+
+    await waitFor(() => expect(screen.getByTestId('cut-batch-batch-input-op-1')).toBeTruthy())
+    // 未输入搜索 ⇒ 不展示候选
+    expect(screen.queryByTestId('cut-batch-batch-candidates-op-1')).toBeNull()
+
+    fireEvent.change(screen.getByTestId('cut-batch-batch-input-op-1'), { target: { value: 'ZZZ' } })
+    expect(screen.queryByTestId('cut-batch-batch-candidates-op-1')).toBeNull()
+    expect(screen.getByTestId('cut-batch-batch-no-match-op-1').textContent).toContain('没有匹配')
+
+    fireEvent.change(screen.getByTestId('cut-batch-batch-input-op-1'), { target: { value: 'other' } })
+    const list = screen.getByTestId('cut-batch-batch-candidates-op-1')
+    expect(list.textContent).toContain('PC-OTHER')
+    expect(list.textContent).not.toContain('PC-1 ')
+
+    fireEvent.click(screen.getByTestId('cut-batch-batch-candidate-op-1-0'))
+    expect((screen.getByTestId('cut-batch-batch-input-op-1') as any).value).toBe('PC-OTHER')
+    expect(screen.queryByTestId('cut-batch-batch-candidates-op-1')).toBeNull()
+  })
+
   it('F12 没读到整单码不假设微信（issue #10631）', async () => {
     ;(Taro.getCurrentInstance as jest.Mock).mockReturnValueOnce({
       router: { path: '/pages/worker/cut-batch/index', params: {} },
