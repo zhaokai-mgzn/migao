@@ -14,7 +14,7 @@ interface BackButtonProps {
 }
 
 const BACK_BUTTON_STYLE =
-  'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-neutral-300 bg-white text-neutral-600 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2'
+  'inline-flex h-8 w-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-neutral-300 bg-white text-neutral-600 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2'
 
 /**
  * 返回按钮（issue #10756）。
