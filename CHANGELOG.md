@@ -6,6 +6,12 @@
 - 标签的「套数」行（第 N 套 / 共 M 套）标签列与值列加黑加粗，其余行样式不变；成品出库单不变。
 - 判据：`FinishedGoodsServiceTest`（`title`）、`rows-label-layout.test.ts`、`worker-h5-finished-label.test.mjs`；用例 BM-060 / WH-008。
 
+### 成品入库标签二维码改用订单号（内容更短、弱光/标签机更易识别），旧订单 id 深链继续可用（2026-12-28，issue #10712）
+
+- 成品入库标签二维码由 `?order=<32 位订单 id>`（约 85 字节）改为 `?order=<订单号>`（约 63 字节）；订单号缺失时回退订单 id。
+- 工人端 H5 出库页深链同时识别 `order_id` 与 `order_no`：命中待出库列表后用真实 `order_id` 展开标签预览；未就绪 / 已发货时后端 `outbound-view` 也能按订单号解析后返回只读出库详情。
+- 判据：`FinishedWashLabelTest`（二维码用订单号 + 缺订单号回退 id）、`WorkerShipmentReadyServiceTest#outboundViewResolvesOrderNo`、`worker-h5-shipment-ready.test.mjs`（订单号命中预览 / 订单号走详情）。
+
 ### 新增商品页：色号上限说明与总数位置调整 + 添加色号行内错误不再挤压输入框（2026-12-28，issue #10704）
 
 - 商品色号的「最多新增 200 个商品色号，每种商品色号最多可输入 30 字符。」移到「收起批量输入」按钮之后（同一行；收起态跟随「批量输入颜色」）。

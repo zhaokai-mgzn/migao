@@ -781,6 +781,42 @@ test('扫码 ?order=... 命中待出库列表 ⇒ 自动打开该单成品出库
   assert.match(doc._root.innerHTML, /id="wh5-curtains"/)
 })
 
+test('#10712 扫码 ?order=<订单号>（短内容二维码）命中待出库列表 ⇒ 按真实 order_id 自动打开预览', async () => {
+  const doc = fakeDoc()
+  const api = {
+    sessionId: () => 'sess-1',
+    currentWorker: async () => ({ workerName: '张三' }),
+    listReadyShipments: async () => ({ items: [READY_ROW] }),
+  }
+  const app = createShipmentApp({ doc, api, win: { print: () => {} }, search: '?order=0901-000084' })
+  await app.boot()
+  assert.equal(app.labelOrderId, 'o-1', '订单号命中时必须落到真实 order_id，标签预览才能找到这一行')
+  assert.match(doc._root.innerHTML, /id="wh5-ship-label"/)
+  assert.match(doc._root.innerHTML, /id="wh5-curtains"/)
+})
+
+test('#10712 扫码 ?order=<订单号> 不在待出库列表 ⇒ 出库详情仍把订单号传给 outbound-view', async () => {
+  const doc = fakeDoc()
+  let requested = null
+  const api = {
+    sessionId: () => 'sess-1',
+    currentWorker: async () => ({ workerName: '张三' }),
+    listReadyShipments: async () => ({ items: [] }),
+    readOutboundView: async (key) => {
+      requested = key
+      return {
+        order_no: '0901-000084', customer_name: '张三', status_label: '生产中',
+        total_sets: 2, completed_sets: 1, all_pieces_in_stock: false,
+        finished_curtains: [],
+      }
+    },
+  }
+  const app = createShipmentApp({ doc, api, win: { print: () => {} }, search: '?order=0901-000084' })
+  await app.boot()
+  assert.equal(requested, '0901-000084')
+  assert.match(doc._root.innerHTML, /id="wh5-outbound-detail"/)
+})
+
 test('装配层：带 ?order= 出库完成后该单已不在待出库列表 ⇒ 显示成功 notice（不落出库详情/不显示暂不能出库）', async () => {
   for (const remaining of [[], [{ ...READY_ROW, order_id: 'o-9', order_no: '0901-000099' }]]) {
     let listCalls = 0

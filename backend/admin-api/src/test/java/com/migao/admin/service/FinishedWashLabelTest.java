@@ -251,7 +251,7 @@ class FinishedWashLabelTest {
         assertThat(((Map<?, ?>) byShort.get("label")).get("rows"))
                 .isEqualTo(((Map<?, ?>) byToken.get("label")).get("rows"));
         assertThat(((Map<?, ?>) byShort.get("label")).get("qr_value"))
-                .isEqualTo("https://app.migaozn.com/b/report/shipment.html?order=order-1");
+                .isEqualTo("https://app.migaozn.com/b/report/shipment.html?order=0901-00084");
     }
 
     @Test
@@ -261,13 +261,25 @@ class FinishedWashLabelTest {
                 service, "shortLinkBaseUrl", "https://app.example.test/");
         Map<String, Object> label = service.labelOf(TENANT, token, stock);
         assertThat(label).containsEntry("qr_value",
-                "https://app.example.test/b/report/shipment.html?order=order-1");
+                "https://app.example.test/b/report/shipment.html?order=0901-00084");
 
         // 与水洗唛短码无关：短码缺失 / token 撤销不影响出库码
         token.setShortCode(null);
         token.setToken(null);
         Map<String, Object> noCode = service.labelOf(TENANT, token, stock);
         assertThat(noCode.get("qr_value"))
-                .isEqualTo("https://app.example.test/b/report/shipment.html?order=order-1");
+                .isEqualTo("https://app.example.test/b/report/shipment.html?order=0901-00084");
+    }
+
+    @Test
+    @DisplayName("#10712 订单号缺失时回退订单 id，旧订单仍可生成可扫的出库码")
+    void labelQrValueFallsBackToOrderIdWhenOrderNoMissing() {
+        order.setOrderNo(null);
+        stock.setOrderNo(null);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "shortLinkBaseUrl", "https://app.example.test/");
+        Map<String, Object> label = service.labelOf(TENANT, token, stock);
+        assertThat(label).containsEntry("qr_value",
+                "https://app.example.test/b/report/shipment.html?order=order-1");
     }
 }
