@@ -16,6 +16,8 @@
 //      备注 = **多行文本域** —— 这条**取代** #5871「日期跨 2 列」的口径（跨列正是控件被拉伸的成因）。
 //   ⑦ 主区上下区块（issue #10739）：单据信息 → 入库明细单列同宽，不再使用 xl 两栏
 //      （小屏 / 中等宽度下右栏被挤压、明细展示不全）。
+//   ⑧ 「单据信息」字段区重新排版（issue #10748）：每字段一个栅格单元（宽屏 4 列 / 中屏 2 列 / 小屏 1 列），
+//      供应商下拉铺满单元、新增供应商紧贴标签、备注并入栅格跨 3 列 ⇒ 两行排满、无空列。
 //
 // ⚠️ 建单契约逐字段钉住；issue #10388 起供应商选择额外带 `supplierId`（名称快照 `supplier` 仍在），其余字段不变。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -190,6 +192,29 @@ describe('建单页版式：整页（不是弹窗），与 /orders/new、/produc
     expect(titles).toEqual(['单据信息', '入库明细'])
   })
 
+  it('字段区重新排版：供应商下拉铺满、新增供应商紧贴标签、备注并入栅格且宽屏跨 3 列（issue #10748）', async () => {
+    render(<NewInboundOrderPage />)
+
+    const supplier = (await screen.findByLabelText('供应商')) as HTMLSelectElement
+    expect(supplier, '供应商原生 select 缺 w-full（列宽被撑开、控件只有自然宽度）').toHaveClass('w-full')
+
+    const createBtn = screen.getByTestId('inbound-supplier-create')
+    const labelRow = createBtn.parentElement as HTMLElement
+    expect(labelRow).toHaveClass('gap-2')
+    expect(labelRow.className, '新增供应商仍被 justify-between 推到列的右端').not.toContain('justify-between')
+
+    const grid = screen.getByTestId('inbound-fields')
+    expect(grid).toHaveClass('md:grid-cols-2')
+    expect(grid, '宽屏应为 4 列栅格（单据来源 / 供应商 / 送货单号 / 入库日期）').toHaveClass(
+      'min-[1400px]:grid-cols-4',
+    )
+    expect(grid.children.length, '字段栅格应有 6 个单元（5 个字段 + 备注）').toBe(6)
+
+    const remark = screen.getByLabelText('备注')
+    expect(grid.contains(remark), '备注应并入字段栅格（不再单独一块）').toBe(true)
+    expect(remark.parentElement).toHaveClass('min-[1400px]:col-span-3')
+  })
+
   it('「返回」与「取消」都回列表页（同一落点，不留在半截表单上）', async () => {
     render(<NewInboundOrderPage />)
 
@@ -213,13 +238,15 @@ describe('建单页版式：整页（不是弹窗），与 /orders/new、/produc
 
     const grid = dateField.parentElement as HTMLElement
     expect(grid).toHaveClass('md:grid-cols-2')
+    expect(grid).toHaveClass('min-[1400px]:grid-cols-4')
 
     // 🔴 靶心①：**没有任何字段跨列** —— 跨列正是「控件被拉伸到整行宽」的成因。
     //    改前（#5871 的口径）：日期字段恰好跨 2 列 ⇒ 数量 1；
     //    若有人顺手把别的字段也拉宽 ⇒ 数量 > 0 ⇒ 红（防静默扩大改动）。
     const spanning = Array.from(grid.children).filter((el) => el.className.includes('md:col-span-2'))
     expect(spanning.length).toBe(0)
-    expect(grid.children.length).toBe(5)
+    // #10748 起备注并入栅格（宽屏跨 3 列），不再是 5 个单元
+    expect(grid.children.length).toBe(6)
   })
 
   it('入库日期**默认当天** = **本地日**（写 `toISOString().slice(0, 10)` 的实现在这里必红）', async () => {

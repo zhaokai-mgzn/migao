@@ -365,16 +365,24 @@ export default function NewInboundOrderPage() {
         <PageCard padded={false} className="min-w-0">
           <div className="p-4">
             <SectionTitle icon={<FileText className="w-4 h-4" />} title="单据信息" />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3 min-[1400px]:grid-cols-3">
-              <Select
-                label="单据来源"
-                aria-label="单据来源"
-                value={form.source}
-                onChange={(e) => setForm({ ...form, source: e.target.value as 'purchase' | 'opening' })}
-                options={SOURCE_OPTIONS}
-              />
-              <div data-testid="inbound-supplier-field">
-                <div className="flex items-center justify-between mb-1.5">
+            {/* issue #10748：字段区统一栅格（宽屏 4 列 / 中屏 2 列 / 小屏 1 列），
+                每个字段一个 min-w-0 单元、控件铺满单元；备注并入栅格（宽屏跨 3 列）
+                ⇒ 两行都排满、没有空列，「＋ 新增供应商」紧贴标签不再漂到列间。 */}
+            <div
+              data-testid="inbound-fields"
+              className="grid grid-cols-1 gap-x-4 gap-y-3 mt-4 md:grid-cols-2 min-[1400px]:grid-cols-4"
+            >
+              <div className="min-w-0">
+                <Select
+                  label="单据来源"
+                  aria-label="单据来源"
+                  value={form.source}
+                  onChange={(e) => setForm({ ...form, source: e.target.value as 'purchase' | 'opening' })}
+                  options={SOURCE_OPTIONS}
+                />
+              </div>
+              <div data-testid="inbound-supplier-field" className="min-w-0">
+                <div className="flex items-center gap-2 mb-1.5">
                   <label
                     htmlFor="inbound-supplier"
                     className="block text-sm font-medium text-neutral-700"
@@ -384,7 +392,7 @@ export default function NewInboundOrderPage() {
                   <button
                     type="button"
                     data-testid="inbound-supplier-create"
-                    className="text-xs text-primary-600 hover:underline"
+                    className="inline-flex items-center whitespace-nowrap text-xs font-medium text-primary-600 hover:underline"
                     onClick={openNewSupplier}
                   >
                     ＋ 新增供应商
@@ -393,7 +401,7 @@ export default function NewInboundOrderPage() {
                 <select
                   id="inbound-supplier"
                   aria-label="供应商"
-                  className={SELECT_CONTROL_FIELD}
+                  className={cn(SELECT_CONTROL_FIELD, 'w-full')}
                   value={form.supplierId}
                   disabled={supplierLoading && suppliers.length === 0}
                   onChange={(e) => {
@@ -425,39 +433,17 @@ export default function NewInboundOrderPage() {
                   </p>
                 )}
               </div>
-              <Input
-                label="供应商送货单号"
-                value={form.supplierDocNo}
-                onChange={(e) => setForm({ ...form, supplierDocNo: e.target.value })}
-              />
-              {warehouseLoadFailed ? (
-                <div data-testid="inbound-warehouse-error">
-                  <span className="block text-sm font-medium text-neutral-700 mb-1.5">仓库 / 仓位</span>
-                  <p className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-600">
-                    仓库读取失败，请刷新重试
-                  </p>
-                </div>
-              ) : (
-                <Select
-                  label="仓库 / 仓位"
-                  aria-label="仓库 / 仓位"
-                  value={form.warehouseId}
-                  onChange={(e) => {
-                    const picked = warehouses.find((w) => String(w.id) === e.target.value)
-                    // id 与文本快照同一次选择一起写 —— 两处永远指向同一个仓
-                    setForm({ ...form, warehouseId: e.target.value, warehouse: picked?.name ?? '' })
-                  }}
-                  options={warehouseOptions}
+              <div className="min-w-0">
+                <Input
+                  label="供应商送货单号"
+                  value={form.supplierDocNo}
+                  onChange={(e) => setForm({ ...form, supplierDocNo: e.target.value })}
                 />
-              )}
-              {/* 入库日期：**标准尺寸**的原生 date 控件（issue #5912）—— 改前它跨 2 列（#5871 为了消掉
-                  末行右半的空白），于是输入框被栅格**拉伸到整行宽**，日历图标孤零零挂在最右侧。
-                  用户 2026-10-01 裁定以「控件标准尺寸」为准 ⇒ 解除跨列，宽度由控件自己给死。
-                  ⚠️ 宽度必须加在 `Input` 的 `className` 上（它把 className 透传到 `<input>`，同一次
-                  `cn()` 里 `w-full` 会被 twMerge 顶掉）；加在包裹层上**不生效**，那是栅格子项、不是输入框。
-                  ℹ️ 2 列 + 5 个字段 ⇒ 末行右半必然为空（计数事实）；空白现在挨着**本来就窄**的日期控件，
-                  读起来是正常收尾，而不是「缺一个字段」。 */}
-              <div data-testid="inbound-date-field">
+              </div>
+              {/* 入库日期：**标准尺寸**的原生 date 控件（issue #5912）—— 宽度由控件自己给死（w-44），
+                  不再跨列拉伸。⚠️ 宽度必须加在 `Input` 的 `className` 上（它把 className 透传到
+                  `<input>`，同一次 `cn()` 里 `w-full` 会被 twMerge 顶掉）；加在包裹层上**不生效**。 */}
+              <div data-testid="inbound-date-field" className="min-w-0">
                 <Input
                   label="入库日期"
                   type="date"
@@ -466,25 +452,46 @@ export default function NewInboundOrderPage() {
                   className="w-44"
                 />
               </div>
-            </div>
-            {/* 备注：**多行文本域**（issue #5912）—— 改前是单行 `Input`（备注天然是多行文本）。
-                类名与共享 `Input` 同族（同圆角 / 同 focus ring），并补 `htmlFor` + `id` 让 label
-                真关联到控件（`Input` 的 label 没有 htmlFor，是新写的这一处不必继承的缺口）。 */}
-            <div className="mt-2">
-              <label
-                htmlFor="inbound-remark"
-                className="block text-sm font-medium text-neutral-700 mb-1.5"
-              >
-                备注
-              </label>
-              <textarea
-                id="inbound-remark"
-                rows={3}
-                value={form.remark}
-                onChange={(e) => setForm({ ...form, remark: e.target.value })}
-                placeholder="可填写收货注意、质检情况、随货单据等（选填）"
-                className="w-full px-3 py-2 rounded-lg border border-neutral-300 bg-white text-sm leading-relaxed resize-none placeholder:text-neutral-600 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-              />
+              <div className="min-w-0">
+                {warehouseLoadFailed ? (
+                  <div data-testid="inbound-warehouse-error">
+                    <span className="block text-sm font-medium text-neutral-700 mb-1.5">仓库 / 仓位</span>
+                    <p className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-600">
+                      仓库读取失败，请刷新重试
+                    </p>
+                  </div>
+                ) : (
+                  <Select
+                    label="仓库 / 仓位"
+                    aria-label="仓库 / 仓位"
+                    value={form.warehouseId}
+                    onChange={(e) => {
+                      const picked = warehouses.find((w) => String(w.id) === e.target.value)
+                      // id 与文本快照同一次选择一起写 —— 两处永远指向同一个仓
+                      setForm({ ...form, warehouseId: e.target.value, warehouse: picked?.name ?? '' })
+                    }}
+                    options={warehouseOptions}
+                  />
+                )}
+              </div>
+              {/* 备注：**多行文本域**（issue #5912）。issue #10748 起并入字段栅格：
+                  宽屏（4 列）跨 3 列与「仓库 / 仓位」同行，中屏为第二列，小屏独占一行。 */}
+              <div className="min-w-0 md:col-span-1 min-[1400px]:col-span-3">
+                <label
+                  htmlFor="inbound-remark"
+                  className="block text-sm font-medium text-neutral-700 mb-1.5"
+                >
+                  备注
+                </label>
+                <textarea
+                  id="inbound-remark"
+                  rows={3}
+                  value={form.remark}
+                  onChange={(e) => setForm({ ...form, remark: e.target.value })}
+                  placeholder="可填写收货注意、质检情况、随货单据等（选填）"
+                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 bg-white text-sm leading-relaxed resize-none placeholder:text-neutral-600 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                />
+              </div>
             </div>
             <p className="mt-2 text-xs text-neutral-500 bg-neutral-50 border border-neutral-200 rounded-lg p-2.5 leading-relaxed">
               <strong>提交即入账</strong>：库存与成本当场写入；批次号由系统逐行自动生成
