@@ -9,7 +9,7 @@
  * | ③ | **全部** `src/pages/**`、`src/components/**`、`src/styles/**` 的 SCSS 不得用 flex `gap` / `row-gap` / `column-gap`（WebView 83 / Chrome 83 不支持；grid gap 可用，按 `display:grid` 放行） | 在任一页面 / 组件 / 样式里加回 flex `gap` ⇒ 具名红；把 grid gap 一起删掉 ⇒ 不影响本判据（另有对照自证） |
  * | ④ | 报工页返工表单操作区必须横排（与手持 H5 `.wh5-q-actions` 同形）：主按钮弹性、取消不被拉宽；Taro Button 默认块级 + 居中 margin 不得让它竖排堆叠 | 改回 `flex-direction: column` / 去掉 primary flex ⇒ 红 |
  * | ⑤ | 机台页动作行按钮不得折行（issue #10153）：已报工 / 报返工 3 字同排 | 去掉 nowrap / flex ⇒ 红 |
- * | ⑥ | 每个页面 `pages/**\/index.tsx` 必须有同目录 `index.config.ts`（原生导航标题）；三个补标题的页面逐字：待出库单 / 库存修正 / 本单裁剪 | 删掉任一 `index.config.ts` 或改空标题 ⇒ 具名红 |
+ * | ⑥ | 每个页面 `pages/**\/index.tsx` 必须有同目录 `index.config.ts`（原生导航标题）；三个补标题的页面逐字：待出库单 / 库存修正 / 整单报工 | 删掉任一 `index.config.ts` 或改空标题 ⇒ 具名红 |
  * | ⑦ | 涉钱卡片（商品卡 / 商品表单列表 / 订单卡）不得把缺失价格印成 `0.00`：禁 `price || '0.00'` 与 `(unit_price ?? 0) * (quantity ?? 0)`；缺失走 `priceText(...) === null` 的「未定价」分支 | 改回 `\|\| '0.00'` / `?? 0` 乘法 ⇒ 具名红 |
  * | ⑧ | **WXSS 兼容**：全部 SCSS 规则选择器不得含通配符 `*`（WeChat 编译报 `编译 .wxss 文件错误`），也不得用 `:is()` / `:where()` / `:has()`；flex 间距改用显式子类选择器 | 任一处写回 `& > * + *` / `*` / `:is(...)` ⇒ 具名红；显式 `.a > .b + .b` 不误报 |
  *
@@ -269,7 +269,7 @@ describe('bmini UI 审计守卫（issue #10115 / #10605）', () => {
     const titles: Record<string, string> = {
       'worker/shipment-orders': '待出库单',
       'worker/stock': '库存修正',
-      'worker/cut-batch': '本单裁剪',
+      'worker/cut-batch': '整单报工',
     }
     for (const [rel, expected] of Object.entries(titles)) {
       const source = fs.readFileSync(path.join(SRC, 'pages', rel, 'index.config.ts'), 'utf8')

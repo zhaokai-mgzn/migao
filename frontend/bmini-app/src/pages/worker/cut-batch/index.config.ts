@@ -1,3 +1,3 @@
 export default definePageConfig({
-  navigationBarTitleText: '本单裁剪',
+  navigationBarTitleText: '整单报工',
 })

@@ -1,5 +1,12 @@
 # 变更日志
 
+### 整单报工页：通用页面标题 + 客户/订单号/制单人 + 套行商品尺寸/加工项/特殊选项/布料批次号（2026-12-28，issue #10700）
+
+- 加工单整单码 `/s/b/<短码>` 落地页由「本单裁剪」改为「整单报工」：导航标题、页标题与提示文案通用化；整单批量报工仍只处理裁剪工序（读/写同一判定不变），扫码不自动写账。
+- 页头新增订单号 / 客户 / 制单人（缺值显示「—」）；每个套行新增部位明细：商品（品名+颜色）、尺寸（宽×高，米）、加工项（加工费组合成员）、特殊选项、布料批次号（派工指定批次）。
+- 后端读面 `GET /api/worker/production/cut-batch` 新增 `order_no` / `customer_name` / `created_by_name` 与 `sets[].items[]`（复用 `PositionDetailFields` 与 `ProductionService#orderSpecByItemId` / `stampBatchAssignments` 单一取数）。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/ProductionCutBatchServiceTest.java` 的 #10700 读面字段矩阵；`frontend/bmini-app/tests/cut-batch-page.test.tsx`、`frontend/bmini-app/tests/worker-ui-audit-guard.test.ts`（导航标题逐字「整单报工」）。
+
 ### 整单裁剪页 / 批量报工认逻辑工序名为「裁剪」的工序（2026-12-28，issue #10694）
 
 - 整单批量裁剪码 `/s/b/<加工单短码>` 的读面与批量报工写面改用同一判定：工序分组为「裁剪」**或**逻辑工序名为「裁剪」即视为裁剪工序。原路线里 group=其他 的 `裁剪` 现在能在整单裁剪页列出并批量报工，不再需要把路线改成「精裁」。

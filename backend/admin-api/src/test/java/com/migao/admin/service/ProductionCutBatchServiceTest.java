@@ -151,6 +151,64 @@ class ProductionCutBatchServiceTest {
     }
 
     @Test
+    @DisplayName("#10700 读面：整单报工头部带客户/订单号/制单人，套行带商品/尺寸/加工项/特殊选项/布料批次号")
+    void readExposesOrderHeaderAndSetItemDetails() {
+        ProcessingOrder po = po();
+        Order order = new Order();
+        order.setId("order-1");
+        order.setOrderNo("261228-0002");
+        order.setCustomerName("验收-1228-成品帘10套-重建");
+        order.setCreatedByName("评测管理员");
+        ProcessingOrderSet s1 = set("set-1", 1);
+        ProcessingPositionOperation cut = op("op-cut", "裁剪", "裁剪", "set-1", "item-1");
+        when(processingOrderShortLinkService.resolve(SHORT_CODE)).thenReturn(po);
+        when(orderSetMapper.selectList(any(Wrapper.class))).thenReturn(List.of(s1));
+        when(processingSetReadService.listSetOperations("po-1", "set-1", TENANT))
+                .thenReturn(List.of(cut));
+        Map<String, Object> overview = new LinkedHashMap<>();
+        overview.put("cut_plan", List.of(Map.of("order_item_id", "item-1", "position_name", "遮光窗帘 米白")));
+        when(processingSetReadService.setOverview(eq(s1), anyList(), eq(po), eq(TENANT)))
+                .thenReturn(overview);
+        when(productionService.isDone(cut)).thenReturn(false);
+        when(productionService.cuttingBatchView(eq(po), eq("item-1"), eq(cut), eq(TENANT)))
+                .thenReturn(Map.of("batch_required", true, "batch_no", "PC-1",
+                        "batch_candidates", List.of()));
+        when(productionService.resolveOrder("order-1", TENANT)).thenReturn(order);
+        Map<String, Object> spec = new LinkedHashMap<>();
+        spec.put("product_name", "遮光窗帘");
+        spec.put("productCode", "EVAL-BLK-28");
+        spec.put("colorName", "米白");
+        spec.put("width", new BigDecimal("1.5"));
+        spec.put("height", new BigDecimal("2.8"));
+        spec.put("feeCombinationItems", List.of("定型", "韩褶", "接高布带"));
+        spec.put("specialOptions", List.of("余料带回-布", "布绑带"));
+        spec.put("batch_no", "PC-261227-002");
+        when(productionService.orderSpecByItemId(order, TENANT)).thenReturn(Map.of("item-1", spec));
+
+        Map<String, Object> result = service.read(SHORT_CODE, TENANT, List.of());
+
+        assertThat(result.get("order_no")).isEqualTo("261228-0002");
+        assertThat(result.get("customer_name")).isEqualTo("验收-1228-成品帘10套-重建");
+        assertThat(result.get("created_by_name")).isEqualTo("评测管理员");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> sets = (List<Map<String, Object>>) result.get("sets");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) sets.get(0).get("items");
+        assertThat(items).hasSize(1);
+        Map<String, Object> item = items.get(0);
+        assertThat(item.get("order_item_id")).isEqualTo("item-1");
+        assertThat(item.get("position_name")).isEqualTo("遮光窗帘 米白");
+        assertThat(item.get("product_name")).isEqualTo("遮光窗帘");
+        assertThat(item.get("color_name")).isEqualTo("米白");
+        assertThat(item.get("width")).isEqualTo(new BigDecimal("1.5"));
+        assertThat(item.get("height")).isEqualTo(new BigDecimal("2.8"));
+        assertThat(item.get("fee_combination_items")).isEqualTo(List.of("定型", "韩褶", "接高布带"));
+        assertThat(item.get("special_options")).isEqualTo(List.of("余料带回-布", "布绑带"));
+        assertThat(item.get("batch_no")).isEqualTo("PC-261227-002");
+        verify(productionService).stampBatchAssignments(any(Map.class), eq(po), eq(TENANT));
+    }
+
+    @Test
     @DisplayName("批量报工：一道裁剪项落账、裁剪批次写入、结果快照只写一次")
     void reportAppliesSelectedSetCuttingAndConfirmsBatch() {
         ProcessingOrder po = po();
