@@ -14,6 +14,8 @@
 //   ⑤ 批次号默认生成且可修改（issue #10468）：勾选 SKU 后带出服务端预生成的默认批次号，可改成旧 ERP 批次号；
 //   ⑥ 「单据信息」版式收口（issue #5912）：入库日期 = **标准尺寸**的原生 date 控件且**默认当天**（本地日）、
 //      备注 = **多行文本域** —— 这条**取代** #5871「日期跨 2 列」的口径（跨列正是控件被拉伸的成因）。
+//   ⑦ 主区上下区块（issue #10739）：单据信息 → 入库明细单列同宽，不再使用 xl 两栏
+//      （小屏 / 中等宽度下右栏被挤压、明细展示不全）。
 //
 // ⚠️ 建单契约逐字段钉住；issue #10388 起供应商选择额外带 `supplierId`（名称快照 `supplier` 仍在），其余字段不变。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -176,6 +178,16 @@ describe('建单页版式：整页（不是弹窗），与 /orders/new、/produc
     expect(screen.getByTestId('inbound-create-total')).toHaveTextContent('¥0.00')
     // 🔴 本页**不是弹窗**：改造前建单是 `Modal`（role=dialog），「版式怪异」就出在那个弹窗里
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('主区是上下区块：单据信息 → 入库明细单列同宽，不再有 xl 两栏（issue #10739）', async () => {
+    render(<NewInboundOrderPage />)
+
+    const layout = screen.getByTestId('inbound-new-layout')
+    expect(layout).toHaveClass('grid-cols-1')
+    expect(layout.className, '主区仍按视口断点分左右两栏').not.toMatch(/xl:grid-cols-/)
+    const titles = Array.from(layout.querySelectorAll('h2')).map((el) => el.textContent?.trim())
+    expect(titles).toEqual(['单据信息', '入库明细'])
   })
 
   it('「返回」与「取消」都回列表页（同一落点，不留在半截表单上）', async () => {

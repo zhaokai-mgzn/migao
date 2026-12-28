@@ -6222,7 +6222,7 @@ cases:
 
   - id: UI-161
     legacy_id: ""
-    title: "全站页面按 1440×700 可视区响应式适配：宽屏铺满 + 新增订单收货信息置顶上下区块 + 页面根禁固定窄栏（issue #10170 / #10189）"
+    title: "全站页面按 1440×700 可视区响应式适配：宽屏铺满 + 新增订单 / 新增入库单上下区块 + 页面根禁固定窄栏（issue #10170 / #10189 / #10739）"
     domains:
       - ui
       - frontend
@@ -6246,17 +6246,18 @@ cases:
       - "用户建议：把收货信息放到顶端，还是按上下区块排列展示，不要用左右区块排列"
       - "用户确认折中口径：只要收货信息+商品信息两个模块能一屏展示也可以（加急/到货日可落到首屏下方）"
       - "用户 2026-12-26 反馈（issue #10551，附新增入库单截图）：在小屏幕上这样排版就很拥挤，大屏幕上确实没问题，能自适应吗"
+      - "用户 2026-12-28 反馈（issue #10739，附新增入库单小屏截图）：单据信息和入库明细直接上下排列是不是就解决了小屏幕的展示不全的问题？之前让你做成自适应，感觉你也没搞定"
     precondition: "Playwright 真浏览器 + mock 后端（products/processing/customers/warehouses 夹具）与 vitest 源码守卫；不依赖真实服务"
     expectations:
       - tool: direct_reply
     data_checks:
       - "判据 1·新增订单 1440×700 首屏（会红；2026-12-19 issue #10189 改判）：主区为上下区块（收货信息 → 商品信息 → 加急 / 到货日 → 备注），四块同宽单列；收货信息 + 商品信息完整位于首屏且商品信息底边不高于吸底条顶边；无横向溢出。加急 / 到货日与备注可落到首屏下方（用户确认「只要收货信息+商品信息两个模块能一屏展示也可以」；整页可纵向滚动）。红证：恢复 #10170 的 1.5fr/1fr 两栏 ⇒ 区块宽度 < 主栅格宽度、上下不重叠断言红。执行点 = tests/e2e/specs/orders/orders-new-responsive.spec.ts"
       - "判据 2·宽屏铺满 + 上下区块（会红；issue #10189 改判）：1920×1080 下新增订单根容器 computed max-width === none；主栅格宽 > 1280 并贴满 page-card 内宽（差值 ≤ 48px，含根内边距与边框）；四块仍同宽单列且按 收货信息 → 商品信息 → 加急 / 到货日 → 备注 上下排列（不再左右分栏）；无横向溢出。旧 #10170 的 1.5fr/1fr 两栏版式下商品卡宽不足主栅格宽 ⇒ 红。执行点 = 同文件「宽屏 @1920×1080」"
-      - "判据 3·同类页面收口（会红；入库单不在 #10189 改判范围，仍两栏）：新增入库单在 1440×700 / 1280×720 默认态一屏；1920×1080 主栅格宽 > 1280 且两栏并排（单据信息 3 列字段、入库明细在右）；共享 ProductForm 去掉 max-w-6xl 居中窄栏，根宽随 page-card 铺满。执行点 = tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts + frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
+      - "判据 3·同类页面收口（会红；2026-12-28 issue #10739 改判 —— 入库单也改上下区块，取消 xl 两栏）：新增入库单在 1440×700 / 1280×720 主区上下排列（单据信息 → 入库明细）且同宽铺满主栅格；单据信息完整在首屏且不被吸底条盖住；入库明细落到下方可滚动；无横向溢出；1920×1080 主栅格宽 > 1280 且仍上下区块同宽；共享 ProductForm 去掉 max-w-6xl 居中窄栏，根宽随 page-card 铺满。执行点 = tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts + frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts + frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx"
       - "判据 4·类级元守卫：dashboard 所有 page.tsx 与 ProductForm.tsx 内同一行不得同时出现「固定 max-w（px 任意值 / 2xl~7xl）」与 mx-auto；扫描面非空自证 + 订单新增页必在扫描面（防扫空集恒绿）。执行点 = frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
-      - "判据 5·SkuPicker 按自身容器宽度自适应（会红；issue #10551）：组件内部两栏/堆叠由 `@container` + `@[560px]:grid-cols-2` 决定，不再使用视口断点 `lg:grid-cols-2`；窄容器（堆叠）下列表高度收紧（max-h-48 / @[560px]:max-h-72）。E2E 几何：1280×720 / 1440×700 下「搜索商品 / 勾 SKU」两块面板上下堆叠、同宽且每块 >300px（不再被挤成 150~250px 双栏）；1920×1080 下两块并排、每块 ≥250px；1440×700 默认态仍一屏、无横向溢出（1280×720 的 17px 溢出是 #10392 引入的存量回归，另单 #10552 跟踪，本判据不覆盖其修复）。红证：把栅格改回 `lg:grid-cols-2` ⇒ 单测 class 断言红 + 1280/1440 下两块并排 ⇒ 堆叠断言红；1920 下若把阈值抬到 >容器宽 ⇒ 并排断言红。执行点 = frontend/admin-web/tests/unit/components/SkuPicker.test.tsx + tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts"
+      - "判据 5·SkuPicker 按自身容器宽度自适应（会红；issue #10551；入库单全宽后见 #10739）：组件内部两栏/堆叠由 `@container` + `@[560px]:grid-cols-2` 决定，不再使用视口断点 `lg:grid-cols-2`；窄容器（堆叠）下列表高度收紧（max-h-48 / @[560px]:max-h-72）。E2E 几何（#10739 起入库单主区全宽）：1280×720 / 1440×700 / 1920×1080 下「搜索商品 / 勾 SKU」两块面板并排、每栏 ≥250px；无横向溢出。红证：把栅格改回 `lg:grid-cols-2` ⇒ 单测 class 断言红；全宽下若把容器阈值抬到 >容器宽 ⇒ 并排断言红。执行点 = frontend/admin-web/tests/unit/components/SkuPicker.test.tsx + tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts"
     skip_reason: "[backend-contract] 纯前端响应式版式（Playwright 几何 + vitest 源码守卫），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-12-19 新增（issue #10170）：用户本机 1440×900（可视区约 1440×700）全站适配 —— 新增订单/新增入库单/ProductForm 去掉固定窄栏居中，改为流体铺满；卡片/间距按视口收紧；入库单默认态一屏；类级守卫阻止固定宽度居中页面根回流。 ｜ 2026-12-19 改判（issue #10189）：用户反馈两栏把工艺规格/加工项压挤，新增订单改为上下区块（收货信息置顶，不再左右分栏）；1440×700 首屏只需收货信息+商品信息完整可见（加急可滚动到下方）；入库单两栏不变。 ｜ 2026-12-26 增判（issue #10551）：新增入库单右栏里的公共 SkuPicker 改为按自身容器宽度自适应（容器查询），1280~1800px 视口下不再把两栏各挤到 150~250px；1920 宽屏仍并排。1280×720 默认态 17px 溢出为 #10392 引入的存量回归，另单 #10552 跟踪。"
+    merge_log: "2026-12-19 新增（issue #10170）：用户本机 1440×900（可视区约 1440×700）全站适配 —— 新增订单/新增入库单/ProductForm 去掉固定窄栏居中，改为流体铺满；卡片/间距按视口收紧；入库单默认态一屏；类级守卫阻止固定宽度居中页面根回流。 ｜ 2026-12-19 改判（issue #10189）：用户反馈两栏把工艺规格/加工项压挤，新增订单改为上下区块（收货信息置顶，不再左右分栏）；1440×700 首屏只需收货信息+商品信息完整可见（加急可滚动到下方）；入库单两栏不变。 ｜ 2026-12-26 增判（issue #10551）：新增入库单右栏里的公共 SkuPicker 改为按自身容器宽度自适应（容器查询），1280~1800px 视口下不再把两栏各挤到 150~250px；1920 宽屏仍并排。1280×720 默认态 17px 溢出为 #10392 引入的存量回归，另单 #10552 跟踪。 ｜ 2026-12-28 改判（issue #10739）：纳入上下区块收口 —— 新增入库单取消 xl 左右两栏，单据信息 → 入库明细上下排列同宽铺满（对齐 #10189 新增订单）；1440×700 单据信息完整在首屏、入库明细可滚动；判据 3/5 随版式更新。"
     traces:
       tests:
         - "tests/e2e/specs/orders/orders-new-responsive.spec.ts"

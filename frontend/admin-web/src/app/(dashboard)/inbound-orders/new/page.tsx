@@ -354,10 +354,12 @@ export default function NewInboundOrderPage() {
         />
       </div>
 
-      {/* issue #10170：去掉 `max-w-[1280px]` 居中窄栏，宽屏把两栏铺开（≥xl）；短屏单列。 */}
+      {/* issue #10170：去掉 `max-w-[1280px]` 居中窄栏，宽屏铺满；
+          issue #10739：主区改为上下区块（单据信息 → 入库明细），不再按视口断点分左右两栏 ——
+          小屏 / 中等宽度下右栏不再被挤到视口外（同 #10189 新增订单口径）。 */}
       <div
         data-testid="inbound-new-layout"
-        className="grid flex-1 grid-cols-1 content-start items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]"
+        className="grid flex-1 grid-cols-1 content-start items-start gap-4"
       >
         {/* ============= 单据信息 ============= */}
         <PageCard padded={false} className="min-w-0">
