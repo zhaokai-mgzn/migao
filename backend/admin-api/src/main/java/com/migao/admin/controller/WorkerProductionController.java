@@ -170,6 +170,25 @@ public class WorkerProductionController {
     }
 
     /**
+     * 裁剪批次**模糊搜索**（issue #10798）：工人往「实际裁剪批次」输入框打字时按批次号找候选。
+     *
+     * <p>GET /api/worker/production/batch-candidates?operation_id=…&amp;keyword=…</p>
+     *
+     * <p>🔴 范围 = **同一 SKU** 的批次（与扫码候选 `batch_candidates` 同一份取数与
+     * {@code StockSatisfiability#sameSku} 判据），不是全租户模糊查；实现见
+     * {@link ProductionService#cuttingBatchSearch}。无有效工人 session ⇒ 401。</p>
+     */
+    @GetMapping("/batch-candidates")
+    public ApiResponse<Map<String, Object>> batchCandidates(
+            @RequestParam(name = "operation_id") String operationId,
+            @RequestParam(name = "keyword", required = false) String keyword,
+            @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId) {
+        requireWorker(sessionId);
+        return ApiResponse.success(Map.of("batch_candidates",
+                productionService.cuttingBatchSearch(TenantContext.getTenantId(), operationId, keyword)));
+    }
+
+    /**
      * 扫码视图追加**本件**的返工记录（issue #7973）—— 工人屏「返工记录（布料）」块的唯一数据源。
      *
      * <p>只加一个键 {@code rework_records}（与既有键同形，页面不重算）。三条判断：</p>

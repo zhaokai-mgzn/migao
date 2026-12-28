@@ -40,7 +40,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Input, Text, View } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { fetchCurrentWorker, fetchWorkerPages, workerLogin } from '../../../services/workerService'
-import { completeByScan, scanResolve } from '../../../services/productionService'
+import { completeByScan, scanResolve, searchBatchCandidates } from '../../../services/productionService'
 import { reportRework } from '../../../services/workerReworkService'
 import {
   clearWorkerSession,
@@ -76,6 +76,7 @@ import {
   reworkRecords,
   titleText,
   tokensFromScanResult,
+  type ReportBatchCandidate,
   type ReportState,
   type ReportView,
 } from '../../../utils/reportState'
@@ -208,11 +209,41 @@ export default function WorkerReportPage() {
    * 工人往「实际裁剪批次」输入框里打字才进入搜索态；点选候选 / 换屏即收起。
    */
   const [batchSearch, setBatchSearch] = useState<string | null>(null)
+  /** 搜索回执（服务端只在同一 SKU 的批次里按批次号包含关键词找；null = 还在搜 / 未搜） */
+  const [batchResults, setBatchResults] = useState<ReportBatchCandidate[] | null>(null)
+  const [batchSearchFailed, setBatchSearchFailed] = useState(false)
+  const batchSearchSeqRef = useRef(0)
 
-  // 换屏（新的解析结果 / 报工回执推进到下一道）⇒ 收起上一屏的批次搜索
+  // 换屏（新的解析结果 / 报工回执推进到下一道）⇒ 收起上一屏的批次搜索与结果
   useEffect(() => {
+    batchSearchSeqRef.current += 1
     setBatchSearch(null)
+    setBatchResults(null)
+    setBatchSearchFailed(false)
   }, [state.view])
+
+  // 输入搜索 ⇒ 服务端按同一 SKU 模糊找（issue #10798）；旧响应按序号丢弃
+  useEffect(() => {
+    const query = (batchSearch ?? '').trim()
+    const operationId = state.view?.operation?.operation_id
+    batchSearchSeqRef.current += 1
+    const seq = batchSearchSeqRef.current
+    setBatchSearchFailed(false)
+    if (query === '' || !operationId) {
+      setBatchResults(null)
+      return
+    }
+    setBatchResults(null)
+    void searchBatchCandidates(operationId, query).then((res) => {
+      if (seq !== batchSearchSeqRef.current) return
+      if (!res.success) {
+        setBatchResults(null)
+        setBatchSearchFailed(true)
+        return
+      }
+      setBatchResults((res.data?.batch_candidates ?? []) as ReportBatchCandidate[])
+    })
+  }, [batchSearch, state.view?.operation?.operation_id])
 
   // ① 身份：本机没有工人身份 ⇒ 直接给登录引导（不出任何报工按钮）
   useEffect(() => {
@@ -624,13 +655,8 @@ export default function WorkerReportPage() {
   // issue #10216：自动/手动报工成功后 operation 变为 null，但本部位规格仍在；
   // 是否渲染只由规格行是否存在决定（终端 H5 也没有 operation 门禁）。
   const currentSpecRows = currentPositionSpecRows(state.view)
-  const batchCandidates = state.view?.batch_candidates ?? []
-  // 候选批次只在输入搜索后展示（issue #10798）：按批次号包含关键词（忽略大小写）过滤
-  const batchQuery = (batchSearch ?? '').trim().toLowerCase()
-  const batchMatches = batchQuery === ''
-    ? []
-    : batchCandidates.filter((candidate) =>
-      String(candidate?.batch_no ?? '').trim().toLowerCase().includes(batchQuery))
+  // 候选批次只在输入搜索后展示（issue #10798）：结果由服务端按同一 SKU 模糊找
+  const batchQuery = (batchSearch ?? '').trim()
   // 返工（issue #10139）：入口按 `rework` 页面键显隐；报返工任一工序工人可点（已定位到件 +
   // 没有未完结返工单时）；件级记录区块只在服务端给了 `rework_records` 时渲染。
   const showReworkEntry = menuVisible(pages, pagesUnread, REWORK_PAGE_KEY)
@@ -871,13 +897,21 @@ export default function WorkerReportPage() {
                 }}
               />
               {batchQuery !== '' ? (
-                batchMatches.length > 0 ? (
+                batchSearchFailed ? (
+                  <Text className='worker-report__hint' data-testid='worker-report-batch-search-failed'>
+                    搜索失败，可直接照卷上批次号填写
+                  </Text>
+                ) : batchResults === null ? (
+                  <Text className='worker-report__hint' data-testid='worker-report-batch-searching'>
+                    搜索中…
+                  </Text>
+                ) : batchResults.length > 0 ? (
                   <View
                     className='worker-report__picker'
                     data-testid='worker-report-batch-candidates'
                   >
                     <Text className='worker-report__hint'>候选批次（点选填入实际批次）：</Text>
-                    {batchMatches.map((candidate, index) => {
+                    {batchResults.map((candidate, index) => {
                       const batchNo = String(candidate?.batch_no ?? '').trim()
                       if (batchNo === '') return null
                       const selected = (state.batchNo ?? state.view?.batch_no ?? '').trim() === batchNo

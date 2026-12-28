@@ -4,6 +4,7 @@ package com.migao.admin.service;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.migao.admin.config.TenantContext;
+import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.ProcessingOrder;
@@ -2117,5 +2118,51 @@ class ProductionServiceTest {
 
         assertThat(row.status.get()).as("4/10 米不是「报满」").isEqualTo("issued");
         verify(processingOrderMapper, never()).markInProcessingIfFrom(any(), any(), any(), any());
+    }
+
+    // ============================================================ 裁剪批次模糊搜索（issue #10798）
+
+    @Test
+    @DisplayName("#10798 裁剪批次模糊搜索：只搜同一 SKU 的批次，按批次号包含关键词（忽略大小写）")
+    void cuttingBatchSearchStaysWithinSameSku() {
+        when(positionOperationMapper.selectById("op-cut")).thenReturn(ProcessingPositionOperation.builder()
+                .id("op-cut").tenantId(TENANT).orderItemId("item-cut").operationName("裁剪")
+                .groupName("裁剪").qty(new BigDecimal("11")).doneQty(BigDecimal.ZERO).deleted(0).build());
+        when(orderItemMapper.selectById("item-cut")).thenReturn(OrderItem.builder()
+                .id("item-cut").tenantId(TENANT).productId("prod-1").skuId(12L).skuCode("SKU-A")
+                .deleted(0).build());
+        when(stockBatchConsumptionService.tracksBatches(TENANT, "prod-1", 12L)).thenReturn(true);
+        when(stockBatchConsumptionService.remaining(TENANT, "prod-1", 12L, true)).thenReturn(List.of(
+                batchRow(1L, "PC-20261229-001", "SKU-A", "30"),
+                batchRow(2L, "PC-20261229-002", "SKU-B", "30"),
+                batchRow(3L, "pc-20261229-003", "SKU-A", "5")));
+
+        List<Map<String, Object>> hits = service.cuttingBatchSearch(TENANT, "op-cut", "20261229");
+
+        assertThat(hits).extracting(m -> m.get("batch_no"))
+                .containsExactly("PC-20261229-001", "pc-20261229-003");
+        assertThat(hits.get(0).get("enough")).isEqualTo(true);
+        assertThat(hits.get(1).get("enough")).isEqualTo(false);
+        assertThat(hits.get(1).get("remaining_meters")).isEqualTo(new BigDecimal("5"));
+    }
+
+    @Test
+    @DisplayName("#10798 裁剪批次模糊搜索：空关键词不查；非裁剪工序 / 别的租户工序不给候选")
+    void cuttingBatchSearchRejectsBlankKeywordAndNonCutting() {
+        assertThat(service.cuttingBatchSearch(TENANT, "op-cut", " ")).isEmpty();
+        when(positionOperationMapper.selectById("op-sew")).thenReturn(ProcessingPositionOperation.builder()
+                .id("op-sew").tenantId(TENANT).orderItemId("item-cut").operationName("车位")
+                .groupName("车位").qty(new BigDecimal("11")).doneQty(BigDecimal.ZERO).deleted(0).build());
+        assertThat(service.cuttingBatchSearch(TENANT, "op-sew", "PC")).isEmpty();
+        when(positionOperationMapper.selectById("op-other")).thenReturn(ProcessingPositionOperation.builder()
+                .id("op-other").tenantId(999L).orderItemId("item-cut").operationName("裁剪")
+                .groupName("裁剪").qty(new BigDecimal("11")).doneQty(BigDecimal.ZERO).deleted(0).build());
+        assertThat(service.cuttingBatchSearch(TENANT, "op-other", "PC")).isEmpty();
+    }
+
+    private static BatchStockViews.BatchRemaining batchRow(long id, String batchNo, String skuCode, String remaining) {
+        return new BatchStockViews.BatchRemaining(id, batchNo, "prod-1", 12L, skuCode, "RK-1", "L1",
+                LocalDate.of(2026, 12, 1), new BigDecimal("12.5"), new BigDecimal(remaining),
+                BigDecimal.ZERO, new BigDecimal(remaining));
     }
 }

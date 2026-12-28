@@ -1541,23 +1541,62 @@ public class ProductionService {
                 view.put("batch_no", assignment.batchNo());
             }
         }
+        view.put("batch_candidates", cuttingBatchCandidates(item, op, tenantId, null, 8));
+        return view;
+    }
+
+    /**
+     * 裁剪批次**模糊搜索**（issue #10798）：工人输入关键词后按批次号包含找候选。
+     *
+     * <p>🔴 范围 = **同一 SKU** 的批次（与 {@link #cuttingBatchView} 同一份取数与
+     * {@link StockSatisfiability#sameSku} 判据，不扩大到同商品其他 SKU、也不扫全租户）；
+     * 只回余量 &gt; 0 的批次，按入库先后（FIFO）取前 20 条。</p>
+     *
+     * @param operationId 工序实例 id（裁剪工序才给候选；非裁剪 / 不属于本租户 ⇒ 空列表）
+     * @param keyword     批次号关键词（空 ⇒ 空列表：搜索只在输入后发生）
+     */
+    public List<Map<String, Object>> cuttingBatchSearch(Long tenantId, String operationId, String keyword) {
+        if (!StringUtils.hasText(operationId) || !StringUtils.hasText(keyword)) {
+            return List.of();
+        }
+        ProcessingPositionOperation op = positionOperationMapper.selectById(operationId);
+        if (op == null || (op.getTenantId() != null && !tenantId.equals(op.getTenantId()))) {
+            return List.of();
+        }
+        OrderItem item = cuttingBatchItem(op, tenantId);
+        if (item == null) {
+            return List.of();
+        }
+        return cuttingBatchCandidates(item, op, tenantId, keyword, 20);
+    }
+
+    /** 裁剪批次候选（同 SKU + 余量 &gt; 0；keyword 非空 ⇒ 批次号包含关键词，忽略大小写）。 */
+    private List<Map<String, Object>> cuttingBatchCandidates(OrderItem item, ProcessingPositionOperation op,
+                                                             Long tenantId, String keyword, int limit) {
+        if (stockBatchConsumptionService == null) {
+            return List.of();
+        }
         BigDecimal needed = op.getQty() == null
                 ? null : op.getQty().subtract(op.getDoneQty() == null ? BigDecimal.ZERO : op.getDoneQty());
+        String query = keyword == null ? "" : keyword.trim().toLowerCase(java.util.Locale.ROOT);
         List<Map<String, Object>> candidates = new ArrayList<>();
         for (BatchStockViews.BatchRemaining row
                 : stockBatchConsumptionService.remaining(tenantId, item.getProductId(), item.getSkuId(), true)) {
-            if (candidates.size() >= 8) {
+            if (candidates.size() >= limit) {
                 break;
             }
             if (!StockSatisfiability.sameSku(item.getSkuCode(), row.skuCode())) { continue; }
+            if (!query.isEmpty()
+                    && (row.batchNo() == null || !row.batchNo().toLowerCase(java.util.Locale.ROOT).contains(query))) {
+                continue;
+            }
             Map<String, Object> c = new LinkedHashMap<>();
             c.put("batch_no", row.batchNo());
             c.put("remaining_meters", row.remainingMeters());
             c.put("enough", needed == null || row.remainingMeters().compareTo(needed) >= 0);
             candidates.add(c);
         }
-        view.put("batch_candidates", candidates);
-        return view;
+        return candidates;
     }
 
     /**

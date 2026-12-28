@@ -52,6 +52,7 @@ jest.mock('../src/services/workerService', () => ({
 jest.mock('../src/services/productionService', () => ({
   scanResolve: jest.fn(),
   completeByScan: jest.fn(),
+  searchBatchCandidates: jest.fn(),
 }))
 jest.mock('../src/services/workerReworkService', () => ({
   reportRework: jest.fn(),
@@ -77,7 +78,7 @@ jest.mock('../src/utils/inbound/printCapability', () => ({
 import Taro from '@tarojs/taro'
 import WorkerReportPage from '../src/pages/worker/report/index'
 import { fetchCurrentWorker, fetchWorkerPages } from '../src/services/workerService'
-import { completeByScan, scanResolve } from '../src/services/productionService'
+import { completeByScan, scanResolve, searchBatchCandidates } from '../src/services/productionService'
 import { reportRework } from '../src/services/workerReworkService'
 import { printRowsLabel } from '../src/utils/inbound/labelPrint'
 import { createPrintTransport } from '../src/utils/inbound/terminalTransport'
@@ -133,6 +134,7 @@ const mockFetchWorker = fetchCurrentWorker as jest.Mock
 const mockFetchPages = fetchWorkerPages as jest.Mock
 const mockResolve = scanResolve as jest.Mock
 const mockComplete = completeByScan as jest.Mock
+const mockSearchBatch = searchBatchCandidates as jest.Mock
 const mockReportRework = reportRework as jest.Mock
 const mockPrintRows = printRowsLabel as jest.Mock
 const mockCreateTransport = createPrintTransport as jest.Mock
@@ -253,6 +255,7 @@ describe('扫码报工页（issue #7812）', () => {
     delete (window as any).migaoTerminal
     ;(Taro as any).__clearStorage()
     mockFetchPages.mockResolvedValue({ pages: ['report'], unread: false, unauthorized: false })
+    mockSearchBatch.mockResolvedValue({ success: true, data: { batch_candidates: [] } })
     mockReportRework.mockResolvedValue({
       success: true,
       data: { rework_no: 'FG-0001', status: 'draft' },
@@ -968,6 +971,7 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     jest.clearAllMocks()
     ;(Taro as any).__clearStorage()
     mockFetchPages.mockResolvedValue({ pages: ['report'], unread: false, unauthorized: false })
+    mockSearchBatch.mockResolvedValue({ success: true, data: { batch_candidates: [] } })
     mockReportRework.mockResolvedValue({
       success: true,
       data: { rework_no: 'FG-0001', status: 'draft' },
@@ -1191,9 +1195,14 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     // issue #10798：候选列表不再常驻 —— 未输入搜索时不出现
     await screen.findByTestId('worker-report-batch')
     expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
-    // 输入搜索后才展示匹配的候选（按批次号包含关键词，忽略大小写）
+    // 输入搜索后才展示匹配的候选：结果来自服务端（同一 SKU 模糊找）
+    mockSearchBatch.mockResolvedValue({
+      success: true,
+      data: { batch_candidates: [{ batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false }] },
+    })
     fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'pc-o' } })
-    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-OTHER')
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', 'pc-o'))
+    expect((await screen.findByTestId('worker-report-batch-candidates')).textContent).toContain('PC-OTHER')
     expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余 1.50 米')
     expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余量不足')
     expect(screen.getByTestId('worker-report-batch-candidates').textContent).not.toContain('PC-ASSIGNED')
@@ -1228,18 +1237,32 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
         ],
       },
     })
+    mockSearchBatch.mockImplementation(async (_operationId: string, keyword: string) => ({
+      success: true,
+      data: {
+        batch_candidates: [
+          { batch_no: 'PC-ASSIGNED', remaining_meters: 12, enough: true },
+          { batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false },
+        ].filter((candidate) => candidate.batch_no.toLowerCase().includes(keyword.toLowerCase())),
+      },
+    }))
     await scanByManual('ab12cd34')
     await screen.findByTestId('worker-report-batch')
-    // 预填了分配批次也不自动展开候选
+    // 预填了分配批次也不自动展开候选，且不触发搜索
     expect((screen.getByTestId('worker-report-batch-input') as any).value).toBe('PC-ASSIGNED')
     expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
+    expect(mockSearchBatch).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'ZZZ' } })
-    expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', 'ZZZ'))
+    await screen.findByTestId('worker-report-batch-no-match')
     expect(screen.getByTestId('worker-report-batch-no-match').textContent).toContain('没有匹配')
+    expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
 
     fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'other' } })
-    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-OTHER')
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', 'other'))
+    await waitFor(() =>
+      expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-OTHER'))
     expect(screen.queryByTestId('worker-report-batch-no-match')).toBeNull()
 
     fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: '' } })
