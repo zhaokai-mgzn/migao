@@ -44,13 +44,13 @@ public class ReceivableReconciliationResponse {
     /** 收款确认时间（orders.paid_at；未确认为 null） */
     private OffsetDateTime paidAt;
 
-    /** 应收金额 = totalAmount */
+    /** 应收金额 = totalAmount - discountAmount（优惠后金额） */
     private BigDecimal receivableAmount;
 
-    /** 实收金额 = actualAmount */
+    /** 实收金额 = 该订单成功收入流水合计（finance_transactions type=income ∧ status=success）；未收款为 0 */
     private BigDecimal receivedAmount;
 
-    /** 已退金额 = 该订单退款流水合计 */
+    /** 已退金额 = 该订单成功退款流水合计 */
     private BigDecimal refundAmount;
 
     /** 差额 = 应收 - 实收 + 已退（净应收口径） */

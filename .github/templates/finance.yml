@@ -5,8 +5,8 @@ business_truths:
   - [finance.txn-types] 资金流水类型：income(收款)/refund(退款)，金额必须为正数（<=0 拒绝）
   - [finance.auto-record] 订单确认支付(pending→confirmed)自动登记 income 流水；退款自动登记 refund 流水；登记失败不影响订单主流程（try-catch 降级）
   - [finance.txn-no] 流水号格式 FIN-yyyyMMdd-XXXX（DB 查当天最大序号+1，防重启重复）
-  - [finance.summary] 收支汇总：净收入=收入-退款；按支付方式/按日聚合；待收款=订单应收(totalAmount)>实收(actualAmount)的差额累计（仅 confirmed/producing/shipped/completed 订单）
-  - [finance.reconcile] 应收对账口径：差额=实收(actualAmount)-应收(totalAmount)；>0 多收 / <0 少收 / =0 已对平
+  - [finance.summary] 收支汇总：净收入=收入-退款；按支付方式/按日聚合；待收款=优惠后应收(订单金额-优惠)与成功收入流水合计的差额累计（仅 confirmed/producing/shipped/completed 订单）
+  - [finance.reconcile] 应收对账口径：应收=订单金额-优惠（优惠后金额）；实收=该订单成功收入流水合计（未收款=0）；已退=成功退款流水合计；差额=应收-实收+已退；>0 少收/应退 / <0 多收 / =0 已对平
 
 reviewer_asserts:
   - API: POST /api/admin/finance/transactions {type:income, amount:88}
@@ -14,11 +14,12 @@ reviewer_asserts:
   - API: GET /api/admin/finance/summary
     expect: netIncome = totalIncome - totalRefund
   - API: GET /api/admin/finance/reconciliation
-    expect: 每条 difference = receivedAmount - receivableAmount
+    expect: 每条 difference = receivableAmount - receivedAmount + refundAmount
 
 common_pitfalls:
   - 金额 <= 0 仍入库
   - 登记流水失败阻塞订单主流程
   - 差额口径错误（实收-应收 与 应收-实收 混用）
+  - 应收/实收直接取订单字段：优惠被当成少收、订单 actual_amount 被当成已收款（实收应取成功收入流水）
 
 confidence_required: 100%
