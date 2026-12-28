@@ -12,6 +12,8 @@ export interface ReworkOrder {
   id: string
   reworkNo: string
   afterSalesTicketId: string
+  /** 售后单业务单号（展示用，后端回填 ticketNo；取不到 ⇒ null，界面回落 id / —）。 */
+  afterSalesTicketNo: string | null
   orderId: string | null
   processingOrderId: string | null
   status: ReworkStatus

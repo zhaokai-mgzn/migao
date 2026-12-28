@@ -372,6 +372,10 @@ public class ReworkOrderService {
 
     /** 展示用编号（issue #7860）：取不到 ⇒ 保持 null（界面渲染 —）。逐行单查：本读面是**单页列表**。 */
     private void enrichNos(ReworkOrderView view, ReworkOrder order) {
+        if (order.getAfterSalesTicketId() != null) {
+            AfterSalesTicket ticket = afterSalesTicketMapper.selectById(order.getAfterSalesTicketId());
+            view.setAfterSalesTicketNo(ticket == null ? null : ticket.getTicketNo());
+        }
         if (processingOrderMapper != null && order.getProcessingOrderId() != null) {
             com.migao.admin.entity.ProcessingOrder po =
                     processingOrderMapper.selectById(order.getProcessingOrderId());

@@ -8148,3 +8148,43 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-210
+    legacy_id: ""
+    title: "返工单列表展示优化：数据格不竖排折行、长文本截断、关联售后单显示业务单号（issue #10788）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - table
+      - layout
+      - quality
+    truths_ref:
+      - frontend-fix.vitest
+      - frontend-fix.tsc
+      - frontend-fix.layout
+      - frontend-fix.e2e
+    user_inputs:
+      - "用户 2026-12-28（附截图）：「返工单的展示比较乱，优化一下」"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 /rework-orders：数据格全部单行（nowrap 或 truncate），原因列截断并带 title 完整文本，状态药丸 nowrap，关联售后单优先显示 afterSalesTicketNo、无单号回落 id；浏览器几何由 e2e 单行断言复核。"
+    data_checks:
+      - "判据 1（会红）：/rework-orders 每个数据格要么带 whitespace-nowrap，要么内含 truncate 块；长原因有 title 完整文本；状态药丸带 whitespace-nowrap。执行点 = frontend/admin-web/tests/unit/pages/rework-orders.test.tsx。"
+      - "判据 2（会红）：关联售后单显示业务单号 afterSalesTicketNo，内部 id 不出现在单元格文本中；只有内部 id 的老数据回落显示 id。后端 ReworkOrderView 回填 afterSalesTicketNo（ticketNo），判据 = backend/admin-api/src/test/java/com/migao/admin/service/ReworkOrderServiceTest.java。"
+      - "判据 3（会红）：浏览器 1440×700 下返工单表格数据格文本行盒数 = 1（含长原因、状态、发起人、单号），且业务单号上屏。执行点 = tests/e2e/specs/quality/approvals-rework-onescreen.spec.ts。"
+      - "判据 4（会红）：列顺序前 4 列为 返工单号 / 来源 / 状态 / 原因（宽表横滚时主信息仍在首屏）。执行点 = rework-orders.test.tsx。"
+      - "判据 5：不改状态机 / 权限 / 列语义与既有 testid。"
+    skip_reason: "[backend-contract] 纯列表展示与只读字段补充，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-28 新增（issue #10788）：返工单数据格补 nowrap / 长文本 truncate + title；关联售后单显示业务单号；操作列补左分隔线。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/rework-orders.test.tsx"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ReworkOrderServiceTest.java"
+        - "tests/e2e/specs/quality/approvals-rework-onescreen.spec.ts"
+      ci:
+        - pr-check.yml
+      verifies: []

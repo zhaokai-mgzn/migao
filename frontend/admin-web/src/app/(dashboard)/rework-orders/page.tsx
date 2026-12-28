@@ -260,15 +260,17 @@ export default function ReworkOrdersPage() {
               <thead className="bg-neutral-50 text-neutral-600">
                 <tr className="bg-neutral-50 text-left text-neutral-600">
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">返工单号</th>
+                  {/* 主信息（来源 / 状态 / 原因）前置：14 列宽表在常见 1440 视口下需横滚，
+                      把关键列放在首屏，关联单号与件信息留在横滚区。 */}
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">来源</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">原因</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">关联售后单</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">关联加工单</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">工序</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">套号（展示）</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">件（帘种）</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">数量</th>
-                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">原因</th>
-                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">状态</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">发起人</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">开工</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">完工</th>
@@ -282,43 +284,68 @@ export default function ReworkOrdersPage() {
                   const acts = canWrite ? actionsFor(row.status) : []
                   return (
                   <tr key={row.id} data-testid={`rework-row-${row.id}`} className="border-b border-neutral-100">
-                    <td className="py-2 font-medium text-neutral-900">{row.reworkNo}</td>
-                    <td className="py-2 text-neutral-600" data-testid={`rework-source-${row.id}`}>
+                    {/* 数据格一律单行（issue #10788）：缺 nowrap 时中文会被压成逐字竖排；
+                        长文本列用 max-w + truncate + title，完整内容靠悬浮看。 */}
+                    <td className="py-2 whitespace-nowrap font-mono font-medium text-neutral-900">{row.reworkNo}</td>
+                    <td className="py-2 whitespace-nowrap text-neutral-600" data-testid={`rework-source-${row.id}`}>
                       {displayEnum(SOURCE_LABEL, row.source)}
                     </td>
-                    <td className="py-2 text-neutral-600" data-testid={`rework-ticket-${row.id}`}>
-                      {row.afterSalesTicketId || '—'}
-                    </td>
-                    <td className="py-2 text-neutral-600" data-testid={`rework-processing-${row.id}`}>
-                      {row.processingOrderNo ?? row.processingOrderId ?? '—'}
-                    </td>
-                    <td className="py-2 text-neutral-600" data-testid={`rework-operation-${row.id}`}>
-                      {row.operationName || '—'}
-                    </td>
-                    <td className="py-2 text-neutral-600" data-testid={`rework-set-${row.id}`}>
-                      {row.setNo || '—'}
-                    </td>
-                    <td className="py-2 text-neutral-600" data-testid={`rework-position-${row.id}`}>
-                      {row.positionName || '—'}
-                    </td>
-                    <td className="py-2 text-neutral-600" data-testid={`rework-qty-${row.id}`}>
-                      {row.qty == null ? '—' : row.qty}
-                    </td>
-                    <td className="py-2 text-neutral-600">{row.reason || '—'}</td>
-                    <td className="py-2">
+                    <td className="py-2 whitespace-nowrap">
                       <span
                         data-testid={`rework-status-${row.id}`}
-                        className={`text-xs px-2 py-0.5 rounded-full ${STATUS_BADGE[row.status] ?? 'bg-neutral-100 text-neutral-500'}`}
+                        className={`whitespace-nowrap text-xs px-2 py-0.5 rounded-full ${STATUS_BADGE[row.status] ?? 'bg-neutral-100 text-neutral-500'}`}
                       >
                         {displayEnum(STATUS_LABEL, row.status)}
                       </span>
                     </td>
-                    <td className="py-2 text-neutral-600" data-testid={`rework-initiator-${row.id}`}>
+                    <td className="max-w-[220px] py-2 text-neutral-600">
+                      <div
+                        className="truncate"
+                        data-testid={`rework-reason-${row.id}`}
+                        title={row.reason || undefined}
+                      >
+                        {row.reason || '—'}
+                      </div>
+                    </td>
+                    <td className="max-w-[180px] py-2 text-neutral-600" data-testid={`rework-ticket-${row.id}`}>
+                      <div
+                        className="truncate font-mono"
+                        title={row.afterSalesTicketNo || row.afterSalesTicketId || undefined}
+                      >
+                        {row.afterSalesTicketNo || row.afterSalesTicketId || '—'}
+                      </div>
+                    </td>
+                    <td className="max-w-[180px] py-2 text-neutral-600" data-testid={`rework-processing-${row.id}`}>
+                      <div
+                        className="truncate font-mono"
+                        title={row.processingOrderNo ?? row.processingOrderId ?? undefined}
+                      >
+                        {row.processingOrderNo ?? row.processingOrderId ?? '—'}
+                      </div>
+                    </td>
+                    <td className="py-2 whitespace-nowrap text-neutral-600" data-testid={`rework-operation-${row.id}`}>
+                      {row.operationName || '—'}
+                    </td>
+                    <td className="max-w-[200px] py-2 text-neutral-600" data-testid={`rework-set-${row.id}`}>
+                      <div className="truncate font-mono" title={row.setNo || undefined}>
+                        {row.setNo || '—'}
+                      </div>
+                    </td>
+                    <td className="py-2 whitespace-nowrap text-neutral-600" data-testid={`rework-position-${row.id}`}>
+                      {row.positionName || '—'}
+                    </td>
+                    <td
+                      className="py-2 whitespace-nowrap text-neutral-600 tabular-nums"
+                      data-testid={`rework-qty-${row.id}`}
+                    >
+                      {row.qty == null ? '—' : row.qty}
+                    </td>
+                    <td className="py-2 whitespace-nowrap text-neutral-600" data-testid={`rework-initiator-${row.id}`}>
                       {row.workerName || row.createdByName || '—'}
                     </td>
-                    <td className="py-2 text-neutral-600">{fmt(row.startedAt)}</td>
-                    <td className="py-2 text-neutral-600">{fmt(row.completedAt)}</td>
-                    <td className="py-2 pl-2 pr-3 text-left sticky right-0 bg-white">
+                    <td className="py-2 whitespace-nowrap text-neutral-600">{fmt(row.startedAt)}</td>
+                    <td className="py-2 whitespace-nowrap text-neutral-600">{fmt(row.completedAt)}</td>
+                    <td className="sticky right-0 z-10 border-l border-neutral-200 bg-white py-2 pl-2 pr-3 text-left whitespace-nowrap">
                       {acts.length === 0 ? (
                         <span className="text-xs text-neutral-400">{isOpen(row) ? '—' : '已闭环'}</span>
                       ) : (

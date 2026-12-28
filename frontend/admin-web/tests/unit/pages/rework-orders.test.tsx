@@ -1,4 +1,4 @@
-// case_ids: RWK-001, PG-099
+// case_ids: RWK-001, PG-099, UI-210
 import { describe, expect, it, beforeEach, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import ReworkOrdersPage, { actionsFor, isOpen } from '@/app/(dashboard)/rework-orders/page'
@@ -34,6 +34,7 @@ const DRAFT = {
   reworkNo: 'FG202610230001',
   source: 'after_sales' as const,
   afterSalesTicketId: 'SH-20261023-0001',
+  afterSalesTicketNo: 'SH-20261023-0001',
   orderId: 'o1',
   orderNo: 'SO-20261023-0001',
   processingOrderId: null,
@@ -78,6 +79,7 @@ const WORKER = {
   reworkNo: 'FG202610230005',
   source: 'worker' as const,
   afterSalesTicketId: '',
+  afterSalesTicketNo: null,
   orderNo: null,
   processingOrderId: 'po-9',
   processingOrderNo: 'JG-20261023-0009',
@@ -328,5 +330,53 @@ describe('返工单页面', () => {
     expect(screen.getByTestId('rework-processing-rw6').textContent).toBe('JG-20261023-0009')
     expect(screen.getByTestId('rework-processing-rw7').textContent).toBe('po-legacy')
     expect(screen.getByTestId('rework-processing-rw1').textContent).toBe('—')
+  })
+
+  it('关联售后单显示业务单号，不把内部 id 摆上屏（issue #10788）', async () => {
+    const withNo = {
+      ...DRAFT,
+      id: 'rw8',
+      afterSalesTicketId: '013142cd18193723ce1e6b31ab28847e',
+      afterSalesTicketNo: 'SH-20261228-0001',
+    }
+    const legacy = { ...DRAFT, id: 'rw9', afterSalesTicketId: 'legacy-ticket-id', afterSalesTicketNo: null }
+    reworkOrderApi.list.mockImplementation(() => wrap([withNo, legacy]))
+    render(<ReworkOrdersPage />)
+
+    await waitFor(() => expect(screen.getByTestId('rework-orders-table')).toBeInTheDocument())
+    // 有业务单号 ⇒ 显示单号，内部 id 不出现在单元格文本里
+    const withNoCell = screen.getByTestId('rework-ticket-rw8')
+    expect(withNoCell.textContent).toBe('SH-20261228-0001')
+    expect(withNoCell.textContent).not.toContain('013142cd')
+    expect(withNoCell.querySelector('[title]')?.getAttribute('title')).toBe('SH-20261228-0001')
+    // 老数据没有单号 ⇒ 回落 id，不空白
+    expect(screen.getByTestId('rework-ticket-rw9').textContent).toBe('legacy-ticket-id')
+  })
+
+  it('数据格不竖排：单行 nowrap / 长文本 truncate + title（issue #10788）', async () => {
+    const longReason = '作废订单不应开返工，需要重新核对客户确认单与加工单'
+    reworkOrderApi.list.mockImplementation(() => wrap([{ ...DRAFT, reason: longReason }]))
+    render(<ReworkOrdersPage />)
+
+    await waitFor(() => expect(screen.getByTestId('rework-orders-table')).toBeInTheDocument())
+    const table = screen.getByTestId('rework-orders-table')
+    const cells = Array.from(table.querySelectorAll('tbody td'))
+    expect(cells.length).toBeGreaterThan(0)
+    for (const td of cells) {
+      if (td.querySelector('[data-testid^="rework-actions-"]')) continue
+      // 要么整格 nowrap，要么内含 truncate 块（长文本列）
+      expect(
+        td.className.includes('whitespace-nowrap') || !!td.querySelector('.truncate'),
+        `数据格缺少单行保护：${td.textContent}`,
+      ).toBe(true)
+    }
+    const reason = screen.getByTestId('rework-reason-rw1')
+    expect(reason.className).toContain('truncate')
+    expect(reason.getAttribute('title')).toBe(longReason)
+    const status = screen.getByTestId('rework-status-rw1')
+    expect(status.className).toContain('whitespace-nowrap')
+    // 主信息（来源 / 状态 / 原因）前置，宽表横滚时首屏仍能看到状态与原因
+    const headers = Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent)
+    expect(headers.slice(0, 4)).toEqual(['返工单号', '来源', '状态', '原因'])
   })
 })
