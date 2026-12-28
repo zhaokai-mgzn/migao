@@ -639,8 +639,8 @@ public class MaterialShortageService {
     // ── 取数辅助 ────────────────────────────────────────────────────────────────
 
     private HistoryDepth readHistoryDepth(Long tenantId) {
-        List<HistoryRow> rows = jdbc().query(HISTORY_DEPTH_SQL, historyMapper, tenantId,
-                BusinessClock.businessZone().getId());
+        List<HistoryRow> rows = jdbc().query(HISTORY_DEPTH_SQL, historyMapper,
+                BusinessClock.businessZone().getId(), tenantId);
         if (rows.isEmpty()) {
             return historyDepth(null, null, 0);
         }
