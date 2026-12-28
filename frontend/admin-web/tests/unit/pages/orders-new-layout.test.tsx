@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -330,6 +330,33 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.getByTestId('craft-plan-edit')).toBeInTheDocument()
     expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
     expect(inputOf('用料米数')).toHaveValue('13.3')
+  })
+
+  it('issue #10763：去掉成品帘提示语；工艺参数默认展开；用料与规格 / 加工项两步独立展开收起', async () => {
+    await setupLine()
+    // ① 成品帘提示语不再渲染
+    expect(screen.queryByText(/成品帘：做成帘，需要宽高/)).toBeNull()
+    // ② 工艺参数（加工类型 / 打开方式 / 款式 / 用料公式）默认展开，不需要点「改工艺参数」
+    const craftEdit = screen.getAllByTestId('craft-plan-edit')[0]
+    expect(craftEdit).toHaveAttribute('aria-expanded', 'true')
+    expect(craftEdit).toHaveTextContent('收起工艺参数')
+    expect(document.getElementById('craft-plan-fields')).toBeTruthy()
+    // ③ 两步独立：打开「加工项」不收起「用料与规格」
+    const step1Btn = within(screen.getByTestId('wizard-step-1')).getByRole('button', { name: /用料与规格/ })
+    const step2Btn = within(screen.getByTestId('wizard-step-2')).getByRole('button', { name: /加工项/ })
+    expect(step1Btn).toHaveAttribute('aria-expanded', 'true')
+    expect(step2Btn).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(step2Btn)
+    expect(step2Btn).toHaveAttribute('aria-expanded', 'true')
+    expect(step1Btn).toHaveAttribute('aria-expanded', 'true')
+    // ④ 各自收起互不影响：收起「用料与规格」不动「加工项」
+    fireEvent.click(step1Btn)
+    expect(step1Btn).toHaveAttribute('aria-expanded', 'false')
+    expect(step2Btn).toHaveAttribute('aria-expanded', 'true')
+    // 再展开两步都可以同时打开
+    fireEvent.click(step1Btn)
+    expect(step1Btn).toHaveAttribute('aria-expanded', 'true')
+    expect(step2Btn).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('判据 1：净尺寸排在**门幅与用料之前**（用户口径「用户先提供净窗宽 / 净窗高」）', async () => {

@@ -1,38 +1,37 @@
 'use client'
 
 /**
- * 企业基础设置 `/settings` = **配置指挥台**（issue #6580；设计真值源
- * `docs/design/enterprise-settings-redesign.md`）。
+ * 企业基础设置 `/settings` = **配置目录（首页）+ 域子页**（issue #6580 → #10749 改版；
+ * 设计真值源 `docs/design/enterprise-settings-redesign.md` §10）。
  *
- * ## 形态（v1，逐条照设计 §0 / §4）
+ * ## 形态
  *
  * ```
- * 企业基础设置
- * 配置本企业的口径与生产设置：先定怎么算钱，再定车间怎么干活，最后定料怎么省。
- * [ 配置主线 ]                      ← 常驻一行摘要（折叠态逐项 DOM 不渲染，§31 P1）
- * ┌ 一~四区 + 十个域 ┬ 当前域面板 ┐
+ * 首页 /settings（不传 ?domain=）
+ *   配置主线（只算必配） +「想改什么？」搜索
+ *   先把生意跑通：报价规则 / 生产规则 / 省料规则（卡片，组内域入口）
+ *   门店与经营：企业资料 / 收款与经营 / AI 客服 / 通知（选配卡片）
+ *  相关入口：AI 记忆 / 口径学习读数 / 微信客服接入 / 打印站（仅链接）
+ *
+ * 域子页 /settings?domain=<key>
+ *   返回首页 + 页头（这是什么 / 改它会怎样 / 状态徽标）+ 原域面板（只挂当前域）
  * ```
  *
  * 🔴 **本页不重造主线**：第一屏读数与三态判据全部来自 `@/lib/config-readiness` 的 `judge*`
  * （**唯一真值源**，有类级守卫 `tests/unit_ci_workflows/test_config_readiness_single_source.py`）——
- * 页面里**不写第二份判断**。右栏的状态徽标也取自**同一次读数**（设计 G4：与主线同源）。
+ * 页面里**不写第二份判断**。域/组的状态徽标也取自**同一次读数**（与主线同源）。
  *
  * ## URL 兼容（旧深链不 404，仓内口径）
  *
  * | 旧 | 新 |
  * |---|---|
- * | `?tab=basic` | `?domain=enterprise` |
+ * | `?tab=basic` | `?domain=enterprise`（企业资料） |
  * | `?tab=ai` | `?domain=ai` |
- * | `?tab=workerPages` | **域已移除**（issue #6828）⇒ `LEGACY_TAB_REDIRECTS` 送到「员工管理」（工人菜单在那里逐人配） |
+ * | `?tab=workerPages` | **域已移除**（issue #6828）⇒ `LEGACY_TAB_REDIRECTS` 送到「员工管理」 |
  * | `?tab=notification` | `?domain=notifications` |
- * | `?tab=params` | `?domain=calc`（原「参数总览」面已并入本页的「算料口径」域） |
+ * | `?tab=params` | `?domain=calc`（原「参数总览」面已并入「算料口径」域） |
  *
- * 新形态一律用 `?domain=<key>`，并写 `#domain-<key>` 锚点（设计 G3：去配置 = 页内跳转 + 高亮）。
- *
- * ## 首屏纪律（设计 §4）
- *
- * 首屏 = 标题 + **主线一行** + 域导航 + **当前域**；**非当前域不挂载**（8 个域的表单不能全上屏）。
- * 同一屏**只有一个就绪度**（主线那条）；域内**不再套一层 tab**（两个 board 自带的内部 tab 见下）。
+ * 域子页一律用 `?domain=<key>`（可分享 / 可回退）；没有 / 不可见的域 ⇒ 首页目录。
  *
  * ## 已知 v1 债务（**v2 拆解**，具名登记不粉饰）
  *
@@ -62,12 +61,12 @@
  * - 算料域面板要**整份配置**（聚合端点只给 `source`）⇒ 那一个读面仍在本文（同一个码）。
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { AlertCircle, ArrowRight, Bell, BookOpen, Bot, Brain, Building2, Layers, MessageSquare, Newspaper, Printer, QrCode } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, Bot, Building2, Layers, Newspaper, QrCode } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import Link from 'next/link'
-import { Button, PageHeader } from '@/components/ui'
+import { Button, Input, PageHeader } from '@/components/ui'
 import { settingsApi, uploadApi, briefingApi, productionApi } from '@/lib/api'
 import { CalcCaliberPanel } from '@/components/settings/CalcCaliberPanel'
 import DocHeadersPanel from '@/components/settings/DocHeadersPanel'
@@ -89,13 +88,16 @@ import { usePermission } from '@/lib/permission'
 import { useAuthStore } from '@/store/auth'
 import { REMNANT_PARAM_COPY } from '@/lib/tenant-params'
 import {
-  CONFIG_DOMAINS,
-  CONFIG_ZONES,
-  domainsOfZone,
+  CONFIG_GROUPS,
+  domainsOfGroup,
+  optionalDomains,
+  searchDomains,
   findDomain,
+  findGroup,
   type ConfigDomain,
   type ConfigDomainKey,
   domainOfMainlineStep,
+  domainHref,
   resolveDomainKey,
   WAYBILL_DOMAIN_ENABLED,
 } from '@/lib/config-center-domains'
@@ -197,21 +199,6 @@ export default function SettingsPage() {
    *  物流取号域另受临时隐藏开关控制（issue #9573：功能已开发、暂不开放）。 */
   const domainVisible = (d: ConfigDomain) =>
     has(d.requiredCode) && (d.key !== 'logistics' || WAYBILL_DOMAIN_ENABLED)
-  const visibleDomains = CONFIG_DOMAINS.filter(domainVisible)
-
-  /** 初始域：`?domain=` 优先，其次旧 `?tab=` 映射，都没有 ⇒ 第一个可见域 */
-  const [activeKey, setActiveKey] = useState<string>(() => {
-    // `?domain=` 走**兼容别名**（#6585 拆域后旧链接仍要能打开，见 LEGACY_DOMAIN_ALIASES）
-    const fromUrl = findDomain(resolveDomainKey(urlDomain))
-    if (fromUrl && domainVisible(fromUrl)) return fromUrl.key
-    const legacy = urlTab ? LEGACY_TAB_TO_DOMAIN[urlTab] : null
-    if (legacy && has(findDomain(legacy)?.requiredCode)) return legacy
-    return CONFIG_DOMAINS.find(domainVisible)?.key ?? CONFIG_DOMAINS[0].key
-  })
-  const activeDomain =
-    visibleDomains.find((d) => d.key === activeKey) ??
-    visibleDomains[0] ??
-    CONFIG_DOMAINS[0]
 
   /** 旧深链（`?tab=workerPages` / `?domain=worker-pages`，都已移除的域）⇒ 送到工人档案页 */
   useEffect(() => {
@@ -221,13 +208,18 @@ export default function SettingsPage() {
     if (target) router.replace(target)
   }, [urlTab, urlDomain, router])
 
-  /** 切域 = 页内跳转 + 高亮（设计 G3）：URL 带 `?domain=<key>` 与 `#domain-<key>` 锚点 */
-  const selectDomain = (key: string) => {
-    setActiveKey(key)
-    if (typeof window !== 'undefined') {
-      window.history.replaceState(null, '', `/settings?domain=${key}#domain-${key}`)
-    }
-  }
+  /**
+   * 当前域（issue #10749）：
+   * `?domain=` 优先（走兼容别名），其次旧 `?tab=` 映射；都没有 / 指向不可见的域 ⇒ **首页**（目录 + 体检）。
+   * 域是独立子页（可分享 / 可回退），不再在首页内联渲染某个域的表单。
+   */
+  const resolvedKey = resolveDomainKey(urlDomain) ?? (urlTab ? LEGACY_TAB_TO_DOMAIN[urlTab] : undefined)
+  const resolvedDomain = resolvedKey ? findDomain(resolvedKey) : undefined
+  const activeDomain = resolvedDomain && domainVisible(resolvedDomain) ? resolvedDomain : null
+
+  /** 首页「想改什么？」搜索（空串 = 显示分组目录） */
+  const [query, setQuery] = useState('')
+  const searchHits = query.trim() ? searchDomains(query).filter(domainVisible) : []
 
   // ============ 配置主线（第一屏读数；判据全部来自 @/lib/config-readiness）============
   const [readinessLoading, setReadinessLoading] = useState(true)
@@ -269,6 +261,15 @@ export default function SettingsPage() {
    */
   const stateOfDomain = (domain: ConfigDomain): ReadinessState | null =>
     worstState(domain.mainlineSteps.map((k) => states[k]))
+
+  /** 必配组的汇总态（与主线同源；跨码步骤按服务端键集过滤；无已判步骤 ⇒ null 不编读数） */
+  const stateOfGroup = (groupKey: string): ReadinessState | null => {
+    const steps = domainsOfGroup(groupKey)
+      .filter(domainVisible)
+      .flatMap((d) => d.mainlineSteps)
+      .filter((k) => serverStepKeys === undefined || serverStepKeys.includes(k))
+    return worstState(steps.map((k) => states[k]))
+  }
 
   const load = useCallback(async () => {
     setReadinessLoading(true)
@@ -356,155 +357,298 @@ export default function SettingsPage() {
     setCalcDraft(data?.config ?? calcDraft)
   }, [calcDraft])
 
+  const subtitle = '把这家店的报价、生产与门店规则告诉系统：先看还缺什么，再按类进入配置。'
+
+  // ── 域子页（`?domain=<key>`）：一页一个域，页头给「这是什么 / 改它会怎样 / 状态」──────────
+  if (activeDomain) {
+    const st = stateOfDomain(activeDomain)
+    const badge =
+      st !== null
+        ? STATE_BADGE[st]
+        : activeDomain.group === null
+          ? { text: '选配', className: 'bg-neutral-50 text-neutral-600 border-neutral-200' }
+          : null
+    const groupLabel = activeDomain.group ? findGroup(activeDomain.group)?.label : null
+    return (
+      <div className="p-6">
+        <PageHeader title="企业基础设置" subtitle={subtitle} />
+        <div className="mb-4 mt-2">
+          <Link
+            href="/settings"
+            data-testid="settings-back"
+            className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-700"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            返回企业基础设置
+          </Link>
+        </div>
+        <div
+          id={`domain-${activeDomain.key}`}
+          data-testid={`config-domain-panel-${activeDomain.key}`}
+          className="bg-white border border-neutral-200 rounded-lg p-6"
+        >
+          <div className="flex items-start justify-between gap-4 mb-4">
+            <div className="min-w-0">
+              <div className="text-xs text-neutral-500">{groupLabel ?? '门店与经营'}</div>
+              <h2 className="text-lg font-semibold text-neutral-900 mt-0.5">{activeDomain.label}</h2>
+              <p className="text-sm text-neutral-500 mt-1">{activeDomain.summary}</p>
+              <p
+                className="text-xs text-neutral-500 mt-1"
+                data-testid={`config-domain-impact-${activeDomain.key}`}
+              >
+                改它会影响：{activeDomain.impact}
+              </p>
+            </div>
+            {badge && (
+              <span
+                data-testid={`config-domain-state-${activeDomain.key}`}
+                className={`text-xs px-2 py-0.5 rounded border flex-shrink-0 ${badge.className}`}
+              >
+                {badge.text}
+              </span>
+            )}
+          </div>
+
+          {activeDomain.key === 'calc' && (
+            <div className="space-y-6">
+              {/* 算料口径 = 算料配置的**唯一写面**（issue #6825）：8 标量 + 档位 + 拼色 + 公式就地可改。
+                  issue #7183 起**变更即保存**（面板内防抖 0.6 秒自动 `PUT`，没有保存按钮）——
+                  取数仍在本页（`load` 已读 `craft-calc-config`），草稿与写面分别由本页持有 / 提供
+                  —— 设计判死线第 1 条：同一份配置不许两个入口。 */}
+              <CalcCaliberPanel
+                calc={calc}
+                calcError={calcError}
+                loading={readinessLoading}
+                calcDraft={calcDraft}
+                onCalcDraftChange={setCalcDraft}
+                onCalcSave={saveCalcConfig}
+                // 失败行的重试出口 = 重跑本页那次读面（取数在页面，见 `load`）
+                onRetry={() => void load()}
+              />
+            </div>
+          )}
+          {activeDomain.key === 'processing-items' && <ProcessingItemsPanel embedded />}
+          {activeDomain.key === 'fee-combinations' && <FeeCombinationsPanel embedded />}
+          {activeDomain.key === 'special-options' && <OptionCatalogPanel />}
+          {activeDomain.key === 'operation-prices' && <OperationPricePanel embedded />}
+          {activeDomain.key === 'craft-route' && <RoutingsPanel embedded />}
+          {activeDomain.key === 'cutting-height' && <CuttingHeightPanel embedded />}
+          {activeDomain.key === 'remnant-sizes' && (
+            <RemnantItemSizesPanel copy={REMNANT_PARAM_COPY} />
+          )}
+          {activeDomain.key === 'logistics' && <LogisticsDomainPanel />}
+          {activeDomain.key === 'enterprise' && <EnterpriseDomainPanel />}
+          {activeDomain.key === 'business' && <EnterpriseDomainPanel variant="business" />}
+          {activeDomain.key === 'ai' && <AiDomainPanel />}
+          {activeDomain.key === 'notifications' && <NotificationsDomainPanel />}
+        </div>
+      </div>
+    )
+  }
+
+  // ── 首页：体检 + 目录 + 搜索（issue #10749；不渲染任何域表单）──────────────────────────
+  const relatedEntries = [
+    {
+      href: '/settings/memories',
+      testId: 'ai-memory-entry',
+      label: 'AI 记忆',
+      desc: '看 AI 记住了顾客什么、逐条删除；也可整体关闭',
+    },
+    {
+      href: '/knowledge?tab=playbooks',
+      testId: 'ai-learning-entry',
+      label: '口径学习读数',
+      desc: 'AI 从商家纠正里学到了多少条、采纳率、生效与命中次数（近 30 天）',
+    },
+    {
+      href: '/settings/wechat-kf',
+      testId: 'kf-onboarding-entry',
+      label: '微信客服接入',
+      desc: '把企业微信客服账号接过来：顾客在微信里发消息，由 AI 直接接待',
+    },
+    {
+      href: '/settings/print-stations',
+      testId: 'print-stations-entry',
+      label: '打印站',
+      desc: '带打印机的电脑装好「生意管家终端」即可配对，配对后打印预览可选它的打印机出纸',
+    },
+  ]
+
   return (
     <div className="p-6">
-      <PageHeader
-        title="企业基础设置"
-        subtitle="配置本企业的口径与生产设置：先定怎么算钱，再定车间怎么干活，最后定料怎么省。"
-      />
+      <PageHeader title="企业基础设置" subtitle={subtitle} />
 
-      {/* 配置主线（设计 G1）：进页第一眼就是「还缺什么、下一步」—— 常驻一行摘要（§31 P1） */}
-      <div className="mb-6">
+      <div data-testid="settings-hub" className="space-y-6">
+        {/* 配置主线（设计 G1）：进页第一眼就是「还缺什么、下一步」—— 常驻一行摘要（§31 P1） */}
         <ConfigReadinessBar
-            states={states}
-            loading={readinessLoading}
-            // 跨码步骤（余料尺寸）不持码时服务端整个不发 ⇒ 那一步**整行不画**（不是画成「读不到」）
-            stepKeys={serverStepKeys}
-            // 设计 G3：「去配置」= **页内跳转**到承载这一步的那个域（不把人送出页面）
-            onGoto={(stepKey) => {
-              const target = domainOfMainlineStep(stepKey)
-              if (target && has(target.requiredCode)) selectDomain(target.key)
-              else if (target) window.location.href = MAINLINE_STEPS.find((s) => s.key === stepKey)?.href ?? '/settings'
-            }}
-          />
-      </div>
-
-      {/* 主线读面失败（issue #8049）：**常驻**失败锚 + 真重发出口（读不到 ≠ 没配置，也不是不用管） */}
-      {readinessFailed && (
-        <ListLoadError
-          testId="config-readiness-load-error"
-          message="配置状态读取失败 —— 有几步没读到（展开「配置主线」看是哪几步），「读不到」不等于没配置。"
-          onRetry={() => void load()}
-          retrying={readinessLoading}
+          states={states}
+          loading={readinessLoading}
+          // 跨码步骤（余料尺寸）不持码时服务端整个不发 ⇒ 那一步**整行不画**（不是画成「读不到」）
+          stepKeys={serverStepKeys}
+          // 「去配置」= 直达承载这一步的域子页（域是可分享 / 可回退的独立地址）
+          onGoto={(stepKey) => {
+            const target = domainOfMainlineStep(stepKey)
+            if (target && domainVisible(target)) router.push(domainHref(target.key))
+            else router.push(MAINLINE_STEPS.find((s) => s.key === stepKey)?.href ?? '/settings')
+          }}
         />
-      )}
 
-      <div className="flex flex-col gap-4 xl:flex-row xl:gap-6">
-        {/* ── 左栏：四区 + 八个域（issue #10364：窄屏上下排，别让 224px 导航吃掉内容宽度）（**唯一真值源** = @/lib/config-center-domains） ── */}
-        <nav className="w-full space-y-5 xl:w-56 xl:flex-shrink-0" aria-label="配置域">
-          {CONFIG_ZONES.map((zone, zoneIndex) => {
-            const zoneDomains = domainsOfZone(zone.key).filter(domainVisible)
-            // 本区一个域都看不见（不持码）⇒ 整区不渲染（不摆一个空壳区）
-            if (zoneDomains.length === 0) return null
-            return (
-              <div key={zone.key} data-testid={`config-zone-${zone.key}`}>
-                <div className="px-3 mb-1.5">
-                  <div className="text-xs font-medium text-neutral-500">
-                    {['一', '二', '三', '四'][zoneIndex]} · {zone.label}
-                  </div>
-                  <div className="text-[11px] text-neutral-400">{zone.question}</div>
-                </div>
-                <div className="space-y-0.5">
-                  {zoneDomains.map((d) => {
-                    const active = activeDomain.key === d.key
-                    return (
-                      <button
-                        key={d.key}
-                        type="button"
-                        data-testid={`config-domain-${d.key}`}
-                        aria-selected={active}
-                        onClick={() => selectDomain(d.key)}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                          active
-                            ? 'bg-primary-50 text-primary-700'
-                            : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
-                        }`}
-                      >
-                        {d.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })}
-        </nav>
+        {/* 主线读面失败（issue #8049）：**常驻**失败锚 + 真重发出口（读不到 ≠ 没配置，也不是不用管） */}
+        {readinessFailed && (
+          <ListLoadError
+            testId="config-readiness-load-error"
+            message="配置状态读取失败 —— 有几步没读到（展开「配置主线」看是哪几步），「读不到」不等于没配置。"
+            onRetry={() => void load()}
+            retrying={readinessLoading}
+          />
+        )}
 
-        {/* ── 右栏：当前域面板（**非当前域不挂载**，设计 §4 P1） ── */}
-        <div className="flex-1 min-w-0 space-y-4">
-          <div
-            id={`domain-${activeDomain.key}`}
-            data-testid={`config-domain-panel-${activeDomain.key}`}
-            className="bg-white border border-neutral-200 rounded-lg p-6"
-          >
-            <div className="flex items-start justify-between gap-4 mb-4">
-              <div className="min-w-0">
-                <h2 className="text-lg font-semibold text-neutral-900">{activeDomain.label}</h2>
-                <p className="text-sm text-neutral-500 mt-1">{activeDomain.summary}</p>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                {/* 状态徽标（设计 G4）：**与主线同源** —— 取的就是喂给主线的那一份三态；
-                    没被主线覆盖的域不显示徽标（不编读数） */}
-                {(() => {
-                  const st = stateOfDomain(activeDomain)
-                  if (!st) return null
-                  const badge = STATE_BADGE[st]
-                  return (
-                    <span
-                      data-testid={`config-domain-state-${activeDomain.key}`}
-                      className={`text-xs px-2 py-0.5 rounded border flex-shrink-0 ${badge.className}`}
-                    >
-                      {badge.text}
-                    </span>
-                  )
-                })()}
-                {/* issue #9723 / #9725：AI 记忆入口只对 `system:manage` 可见（接口同权限）；
-                    issue #10726：并入域头一行，不再独占一行。
-                    issue #10561（2026-12-26）：「操作日志」已摘出为「组织管理」下的二级菜单，不再在此重复入口。 */}
-                {has('system:manage') && (
-                  <Link
-                    href="/settings/memories"
-                    className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
-                  >
-                    AI 记忆
-                  </Link>
-                )}
-              </div>
-            </div>
-
-            {activeDomain.key === 'calc' && (
-              <div className="space-y-6">
-                {/* 算料口径 = 算料配置的**唯一写面**（issue #6825）：8 标量 + 档位 + 拼色 + 公式就地可改。
-                    issue #7183 起**变更即保存**（面板内防抖 0.6 秒自动 `PUT`，没有保存按钮）——
-                    取数仍在本页（`load` 已读 `craft-calc-config`），草稿与写面分别由本页持有 / 提供
-                    —— 设计判死线第 1 条：同一份配置不许两个入口。 */}
-                <CalcCaliberPanel
-                  calc={calc}
-                  calcError={calcError}
-                  loading={readinessLoading}
-                  calcDraft={calcDraft}
-                  onCalcDraftChange={setCalcDraft}
-                  onCalcSave={saveCalcConfig}
-                  // 失败行的重试出口 = 重跑本页那次读面（取数在页面，见 `load`）
-                  onRetry={() => void load()}
-                />
-              </div>
-            )}
-            {activeDomain.key === 'processing-items' && <ProcessingItemsPanel embedded />}
-            {activeDomain.key === 'fee-combinations' && <FeeCombinationsPanel embedded />}
-            {activeDomain.key === 'special-options' && <OptionCatalogPanel />}
-            {activeDomain.key === 'operation-prices' && <OperationPricePanel embedded />}
-            {activeDomain.key === 'craft-route' && <RoutingsPanel embedded />}
-            {activeDomain.key === 'cutting-height' && <CuttingHeightPanel embedded />}
-            {activeDomain.key === 'remnant-sizes' && (
-              <RemnantItemSizesPanel copy={REMNANT_PARAM_COPY} />
-            )}
-            {activeDomain.key === 'logistics' && <LogisticsDomainPanel />}
-            {activeDomain.key === 'enterprise' && <EnterpriseDomainPanel />}
-            {activeDomain.key === 'ai' && <AiDomainPanel />}
-            {activeDomain.key === 'notifications' && <NotificationsDomainPanel />}
-          </div>
+        {/* 想改什么？—— 首页搜索：按域名 / 说明 / 关键词命中，直达域子页 */}
+        <div className="max-w-xl">
+          <label htmlFor="config-search" className="block text-xs font-medium text-neutral-500 mb-1.5">
+            想改什么？
+          </label>
+          <Input
+            id="config-search"
+            data-testid="config-search"
+            type="search"
+            placeholder="例如：收款码、算料、加工费、欢迎语"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </div>
+
+        {query.trim() ? (
+          <section aria-label="搜索结果" data-testid="config-search-results" className="space-y-2">
+            {searchHits.length === 0 ? (
+              <p className="text-sm text-neutral-500">
+                没有找到「{query}」相关的配置 —— 换个叫法试试，例如「收款码」「算料」「加工费」。
+              </p>
+            ) : (
+              searchHits.map((d) => (
+                <Link
+                  key={d.key}
+                  href={domainHref(d.key)}
+                  data-testid={`config-search-result-${d.key}`}
+                  className="flex items-start justify-between gap-3 rounded-lg border border-neutral-200 bg-white px-4 py-3 hover:border-primary-300 hover:bg-primary-50/40"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-neutral-900">{d.label}</span>
+                    <span className="block text-xs text-neutral-500 mt-0.5">{d.summary}</span>
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0 mt-0.5" />
+                </Link>
+              ))
+            )}
+          </section>
+        ) : (
+          <>
+            {/* 必配三组：顺序 = 主线顺序；完成度只算必配步骤 */}
+            <section aria-label="先把生意跑通">
+              <div className="mb-3">
+                <h2 className="text-sm font-semibold text-neutral-900">先把生意跑通</h2>
+                <p className="text-xs text-neutral-500 mt-0.5">不配齐，报价或生产会走不通</p>
+              </div>
+              <div className="grid gap-4 lg:grid-cols-3">
+                {CONFIG_GROUPS.map((g) => {
+                  const ds = domainsOfGroup(g.key).filter(domainVisible)
+                  if (ds.length === 0) return null
+                  const gst = stateOfGroup(g.key)
+                  const gbadge = gst ? STATE_BADGE[gst] : null
+                  return (
+                    <div
+                      key={g.key}
+                      data-testid={`config-group-${g.key}`}
+                      className="rounded-lg border border-neutral-200 bg-white p-4"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-semibold text-neutral-900">{g.label}</h3>
+                          <p className="text-xs text-neutral-500 mt-0.5">{g.question}</p>
+                        </div>
+                        {gbadge && (
+                          <span
+                            data-testid={`config-group-state-${g.key}`}
+                            className={`text-xs px-1.5 py-0.5 rounded border flex-shrink-0 ${gbadge.className}`}
+                          >
+                            {gbadge.text}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-3 divide-y divide-neutral-100 border-t border-neutral-100">
+                        {ds.map((d) => (
+                          <Link
+                            key={d.key}
+                            href={domainHref(d.key)}
+                            data-testid={`config-domain-entry-${d.key}`}
+                            className="flex items-center justify-between gap-2 py-2 text-sm text-neutral-700 hover:text-primary-700"
+                          >
+                            <span>{d.label}</span>
+                            <ArrowRight className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+
+            {/* 选配：各自一张卡片，不计入完成度 */}
+            <section aria-label="门店与经营">
+              <div className="mb-3">
+                <h2 className="text-sm font-semibold text-neutral-900">门店与经营</h2>
+                <p className="text-xs text-neutral-500 mt-0.5">按需配置，不影响报价与生产</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {optionalDomains().filter(domainVisible).map((d) => (
+                  <Link
+                    key={d.key}
+                    href={domainHref(d.key)}
+                    data-testid={`config-domain-card-${d.key}`}
+                    className="flex items-start justify-between gap-3 rounded-lg border border-neutral-200 bg-white p-4 hover:border-primary-300 hover:bg-primary-50/40"
+                  >
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-2">
+                        <span className="text-sm font-medium text-neutral-900">{d.label}</span>
+                        <span className="text-xs px-1.5 py-0.5 rounded border border-neutral-200 bg-neutral-50 text-neutral-500">
+                          选配
+                        </span>
+                      </span>
+                      <span className="block text-xs text-neutral-500 mt-1">{d.summary}</span>
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0 mt-0.5" />
+                  </Link>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
+
+        {/* 相关入口：只链接、不在本页编辑（AI 记忆 / 口径学习 / 微信客服接入 / 打印站） */}
+        {has('system:manage') && (
+          <section aria-label="相关入口" data-testid="settings-related">
+            <div className="mb-3">
+              <h2 className="text-sm font-semibold text-neutral-900">相关入口</h2>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {relatedEntries.map((r) => (
+                <Link
+                  key={r.testId}
+                  href={r.href}
+                  data-testid={r.testId}
+                  className="flex items-start justify-between gap-3 rounded-lg border border-neutral-200 bg-white px-4 py-3 hover:border-primary-300 hover:bg-primary-50/40"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-neutral-800">{r.label}</span>
+                    <span className="block text-xs text-neutral-500 mt-0.5">{r.desc}</span>
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0 mt-0.5" />
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   )
@@ -523,8 +667,13 @@ export default function SettingsPage() {
 /** 简报配置的初值（**默认开启**，2026-10-18 裁定）；真值由读面回填 */
 const EMPTY_BRIEFING: BriefingConfig = { enabled: true, generateTime: '06:00' }
 
-function EnterpriseDomainPanel() {
-  const { has } = usePermission()
+/**
+ * 企业侧的编辑面（issue #10749 拆域）：
+ * - `profile`（默认）= 「企业资料」域：名称 / 编码 / Logo / 单据抬头；
+ * - `business` = 「收款与经营」域：收款码 / 批量派单 / 每日经营简报。
+ * 两者共享设置读面；保存语义与原来逐条相同（失焦即存 / 开关即时保存）。
+ */
+function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 'business' }) {
   // ============ 基本设置（企业信息）============
   // #3103: notificationEmail 为僵尸字段（站内信无需邮箱，后端无邮件消费逻辑），已从 UI/类型移除
   const [settings, setSettings] = useState<SystemSettings>({
@@ -746,25 +895,22 @@ function EnterpriseDomainPanel() {
 
   useEffect(() => {
     void loadSettings()
-    void loadBriefingConfig()
-    void loadPaymentQrcodes()
-  }, [loadSettings, loadBriefingConfig, loadPaymentQrcodes])
+    if (variant === 'business') {
+      void loadBriefingConfig()
+      void loadPaymentQrcodes()
+    }
+  }, [variant, loadSettings, loadBriefingConfig, loadPaymentQrcodes])
 
   return (
     <div className="space-y-6">
       {/* #5899：把「没有保存按钮」这件事**说出来** —— 否则商家会去找按钮 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 -mt-2">
-        <p className="text-xs text-neutral-400">修改后自动保存，无需手动提交</p>
-        {has('system:manage') ? (
-          <Link href="/settings/wechat-kf" className="text-xs font-medium text-primary-700 hover:underline">
-            微信客服接入 →
-          </Link>
-        ) : null}
-      </div>
+      <p className="text-xs text-neutral-400 -mt-2">修改后自动保存，无需手动提交</p>
       {loadingSettings ? (
         <div className="text-sm text-neutral-500 py-8 text-center">加载中…</div>
       ) : (
         <div className="space-y-6">
+          {variant === 'profile' && (
+            <>
           <div>
             <label className="block text-sm font-medium text-neutral-700 mb-1.5">
               公司名称 <span className="text-red-500">*</span>
@@ -857,7 +1003,11 @@ function EnterpriseDomainPanel() {
               </div>
             </div>
           </div>
+            </>
+          )}
 
+          {variant === 'business' && (
+            <>
           {/* 收款码（issue #7219）：企业信息域内上传；端点 system:manage ⇒ 仅管理员可改。
               报价单右上角直接印这张码（缺码整块不出现，不画假码）。 */}
           <div className="border-t border-neutral-100 pt-6" data-testid="settings-payment-qrcodes">
@@ -937,6 +1087,7 @@ function EnterpriseDomainPanel() {
                   aria-checked={!!settings.batchDispatchEnabled}
                   aria-label="启用批量派单开关"
                   data-testid="settings-batch-dispatch-toggle"
+                  data-write-exit="business"
                   checked={!!settings.batchDispatchEnabled}
                   onChange={async (e) => {
                     const next = e.target.checked
@@ -1083,31 +1234,8 @@ function EnterpriseDomainPanel() {
               </div>
             )}
           </div>
-
-          {/* 生意管家打印站（issue #9871）：入口放在「企业信息」域（与操作日志同层）。
-              装打印站的电脑用它生成配对码；不装打印站的门店照旧用系统打印。 */}
-          {has('system:manage') ? (
-            <div className="border-t border-neutral-100 pt-6">
-              <Link
-                href="/settings/print-stations"
-                data-testid="print-stations-entry"
-                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
-                    <Printer className="w-4 h-4 text-primary-600" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-neutral-800">打印站</span>
-                    <span className="block text-xs text-neutral-500">
-                      带打印机的电脑装好「生意管家终端」即可配对；配对后打印预览可选它的打印机出纸
-                    </span>
-                  </span>
-                </span>
-                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
-              </Link>
-            </div>
-          ) : null}
+            </>
+          )}
         </div>
       )}
     </div>
@@ -1116,7 +1244,6 @@ function EnterpriseDomainPanel() {
 
 /** 四·企业与账号的 `ai` 域：从「AI 客服设置」tab 原样搬入的编辑面 */
 function AiDomainPanel() {
-  const { has } = usePermission()
   // issue #9784：C 端下单开关 / 金额上限与 `TenantAiConfig` 的默认值同源（后端默认关 / 5000）
   const defaultAiConfig: AiConfig = {
     botName: '智能客服',
@@ -1205,28 +1332,6 @@ function AiDomainPanel() {
           <p className="text-xs text-neutral-400 mt-1">修改后自动保存，无需手动提交</p>
         </div>
       </div>
-      {/* 微信客服接入入口：**就放在「AI 客服」这一域里** —— 顾客在微信里发消息由 AI 接待，
-          这就是「AI 客服」的一部分。旧版只把入口做成页面右上角一行 12px 小链接，商家实测找不到（2026-11-30）。 */}
-      {has('system:manage') ? (
-        <Link
-          href="/settings/wechat-kf"
-          data-testid="kf-onboarding-entry"
-          className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
-        >
-          <span className="flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
-              <MessageSquare className="w-4 h-4 text-primary-600" />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-medium text-neutral-800">微信客服接入</span>
-              <span className="block text-xs text-neutral-500">
-                把企业微信客服账号接过來：顾客在微信里发消息，由 AI 直接接待
-              </span>
-            </span>
-          </span>
-          <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
-        </Link>
-      ) : null}
       {loadingAiConfig ? (
         <div className="text-sm text-neutral-500 py-8 text-center">加载中…</div>
       ) : (
@@ -1298,49 +1403,6 @@ function AiDomainPanel() {
             </div>
           </div>
 
-          {/* AI 能力入口（issue #9784）：把「记忆」与「口径学习读数」放在 AI 客服域里 ——
-              与「AI 客服」同一心智，不再散落在设置页角落的按钮上（用户实测找不到）。
-              只对 `system:manage` 可见：两页接口同码，不摆一个点进去 403 的壳。 */}
-          {has('system:manage') ? (
-            <div className="space-y-3">
-              <Link
-                href="/settings/memories"
-                data-testid="ai-memory-entry"
-                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
-                    <Brain className="w-4 h-4 text-primary-600" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-neutral-800">AI 记忆</span>
-                    <span className="block text-xs text-neutral-500">
-                      看 AI 记住了顾客什么、逐条删除；也可整体关闭（默认开启，删除会写操作日志）
-                    </span>
-                  </span>
-                </span>
-                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
-              </Link>
-              <Link
-                href="/knowledge?tab=playbooks"
-                data-testid="ai-learning-entry"
-                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
-                    <BookOpen className="w-4 h-4 text-primary-600" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-neutral-800">口径学习读数</span>
-                    <span className="block text-xs text-neutral-500">
-                      AI 从商家纠正里学到了多少条、采纳率、生效与命中次数（近 30 天）
-                    </span>
-                  </span>
-                </span>
-                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
-              </Link>
-            </div>
-          ) : null}
         </div>
       )}
     </div>

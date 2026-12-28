@@ -7941,3 +7941,40 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-206
+    legacy_id: ""
+    title: "新增订单页：一键清除草稿重置；去掉成品帘提示语；用料与规格 / 加工项独立展开收起、工艺参数默认展开（issue #10763）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - order
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-28：订单草稿状态必须提交成功后才能清除这个逻辑不合理，加个一键清除草稿内容重置的功能。去掉“成品帘：做成帘，需要宽高 / 工艺规格与加工项”；“用料与价格”与“加工项”两个模块独立展开收起。"
+      - "用户 2026-12-28：新增订单页面的“用料与规格”里的工艺参数默认全部展开不要收起。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 NewOrderPage（mock 接口）；浏览器侧由新增订单页 Playwright 截图复核。"
+    data_checks:
+      - "判据 1（会红）：新增订单页有「清除草稿并重置」按钮，一键清 sessionStorage 草稿 + 表单回初始空态 + data-dirty=false，且不会立刻把空态写回草稿；重置后可继续录入并写草稿。执行点 = tests/unit/pages/orders-new-usability.test.tsx。"
+      - "判据 2（会红）：成品帘提示语不再渲染；用料与规格 / 加工项两步独立展开收起（打开加工项不收起用料与规格；各自收起互不影响）。执行点 = tests/unit/pages/orders-new-layout.test.tsx。"
+      - "判据 3（会红）：「用料与规格」里的工艺参数默认展开（craft-plan-edit aria-expanded=true、craft-plan-fields 在场，可手动收起）。执行点 = tests/unit/pages/orders-new-layout.test.tsx + orders-new-plan.test.tsx。"
+      - "判据 4：不改接口、提交载荷与费用计算口径；characterization golden 仅按本次文案 / 交互变化重录。"
+    skip_reason: "[backend-contract] 纯前端交互与文案改动，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-28 新增（issue #10763）：新增订单页一键清除草稿并重置；去掉成品帘提示语；用料与规格 / 加工项独立展开收起；工艺参数默认展开。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

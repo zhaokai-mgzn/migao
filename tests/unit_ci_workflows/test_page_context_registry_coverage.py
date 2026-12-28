@@ -94,13 +94,13 @@ CONFIG_DOMAINS_TS = (
 #: 该模块里**两个商家可见的名数组** —— **都要收**（只收其中一个 = 真值源被**收窄** ⇒ 将来一条
 #: **正确**的引用（如「企业基础设置 → 生产执行」）会被判成「已移除的页面名」= **假红**，
 #: 而假红比假绿更难发现：有人会去「修」那段正确文案或给它加豁免）。
-#: - `CONFIG_ZONES` = 页面左栏第一层的**区名**（`企业与账号` / `余料与省料` / `报价与计费` / `生产执行`）；
-#: - `CONFIG_DOMAINS` = 第二层的**域名**（`算料口径` / `工艺路线` / …）。
-CONFIG_NAME_ARRAYS = ("CONFIG_ZONES", "CONFIG_DOMAINS")
-#: `CONFIG_ZONES` 的区名 —— **只作真值源「不许被收窄」的下界自证**（**不是**判据的允许名集合：
-#: 允许名集合仍然 100% **现取**）。区名改了 ⇒ 这里红，逼作者同批把真值源读法补齐
-#: （防「悄悄只读域名 ⇒ 区名引用被假红」）。
-CONFIG_ZONES_EXPECTED = ("企业与账号", "余料与省料", "报价与计费", "生产执行")
+#: - `CONFIG_GROUPS` = 首页必配分组名（`报价规则` / `生产规则` / `省料规则`，issue #10749）；
+#: - `CONFIG_DOMAINS` = 域子页的**域名**（`算料口径` / `工艺路线` / …）。
+CONFIG_NAME_ARRAYS = ("CONFIG_GROUPS", "CONFIG_DOMAINS")
+#: `CONFIG_GROUPS` 的组名 —— **只作真值源「不许被收窄」的下界自证**（**不是**判据的允许名集合：
+#: 允许名集合仍然 100% **现取**）。组名改了 ⇒ 这里红，逼作者同批把真值源读法补齐
+#: （防「悄悄只读域名 ⇒ 组名引用被假红」）。
+CONFIG_GROUPS_EXPECTED = ("报价规则", "生产规则", "省料规则")
 #: 取 `label:` 值的 pattern —— 🔴 **逐字字面量，不许 f-string 拼接**：拼接会在
 #: `tests/unit_ci_workflows/test_guard_parsing_is_comment_aware.py` 的 AST 重建里退化成
 #: 「引号**紧跟**捕获组」的形态而**命中那条元守卫**（CI 实测红过一轮）。
@@ -307,7 +307,7 @@ def _ts_array_labels(source: str, declaration: str) -> List[str]:
     r"""`export const <declaration> … = [ … ]` 里**每个对象**的 `label` 值（现取用）。
 
     切块口径与 `parse_menu_ts_nodes` 切 `menu.ts` **同式**（按 `{ key: '` 起头切；
-    `\s*` 同时覆盖**单行**（`CONFIG_ZONES` 写成 `{ key: 'quote', label: … }`）与
+    `\s*` 同时覆盖**单行**（`CONFIG_GROUPS` 写成 `{ key: 'quote', label: … }`）与
     **多行**（`CONFIG_DOMAINS` 写成 `{\n  key: …`）两种形态），
     且只取**该声明之后到块结束之前**的范围 ⇒ 同文件里 `interface` 的字段说明等**不会**被捞进来。
     """
@@ -325,11 +325,11 @@ def _ts_array_labels(source: str, declaration: str) -> List[str]:
 
 
 def domain_labels() -> List[str]:
-    """`config-center-domains.ts` 的**商家可见名**（`CONFIG_ZONES` 区名 ∪ `CONFIG_DOMAINS` 域名）。
+    """`config-center-domains.ts` 的**商家可见名**（`CONFIG_GROUPS` 组名 ∪ `CONFIG_DOMAINS` 域名）。
 
     ⚠️ **两个数组都收**（理由见模块级 `CONFIG_NAME_ARRAYS` 的注）：它们都在**同一页**上、
     都是商家可见名。只收 `CONFIG_DOMAINS` 会让真值源**变窄** ⇒ 一条**正确**的引用
-    （如「企业基础设置 → 生产执行」，`生产执行` 是 `CONFIG_ZONES` 里的区名）会被判成
+    （如「企业基础设置 → 生产执行」，`生产执行` 是 `CONFIG_GROUPS` 里的组名）会被判成
     「已移除的页面名」= **假红**（假红比假绿更难发现：有人会去「修」正确文案或干脆加一条豁免）。
 
     自证 = `test_domain_labels_ignore_commented_out_entries`（**两个数组各自**做注释化对照）。
@@ -1057,9 +1057,9 @@ def test_domain_labels_ignore_commented_out_entries() -> None:
 
     labels = domain_labels()
     assert labels, "商家可见名现取为空（fail-closed）"
-    missing = [n for n in CONFIG_ZONES_EXPECTED if n not in labels]
+    missing = [n for n in CONFIG_GROUPS_EXPECTED if n not in labels]
     assert not missing, (
-        f"`CONFIG_ZONES` 的区名没进真值源（真值源被收窄 ⇒ 正确的引用会被假红）：{missing}"
+        f"`CONFIG_GROUPS` 的组名没进真值源（真值源被收窄 ⇒ 正确的引用会被假红）：{missing}"
     )
     menu = menu_item_names()
     assert menu, "菜单名现取为空（fail-closed）"

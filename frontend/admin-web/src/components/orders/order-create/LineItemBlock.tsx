@@ -176,10 +176,12 @@ export function LineItemBlock({
   specPicker,
 }: LineItemBlockProps) {
   /**
-   * 当前展开的**向导步骤**（issue #4511 手风琴）：1 用料与规格 / 2 加工项（2026-09-29 两步化
-   * —— 原「③ 其他」已并入 ② 的第二块「特殊选项」，见 `OrderExtraOptions` 的渲染点）。
+   * **向导步骤展开态**（issue #4511 两步化：1 用料与规格 / 2 加工项；2026-09-29 原「③ 其他」并入 ②）。
+   * issue #10763（用户逐字「两个模块的展开、收起功能做成独立的展开收起」）：两步**各自独立**
+   * 展开/收起（可同时展开、互不自动收起）⇒ 不用单值 `openStep`。
    */
-  const [openStep, setOpenStep] = useState(1)
+  const [openStep1, setOpenStep1] = useState(true)
+  const [openStep2, setOpenStep2] = useState(false)
   /** 「系统识别 + 推导出的工序项」弹窗开合（issue #10764：从页面内常驻改为弹窗） */
   const [inferenceOpen, setInferenceOpen] = useState(false)
   /**
@@ -195,15 +197,14 @@ export function LineItemBlock({
    */
   const manualFeeErrorCount = lineErrorKeys.filter((k) => k.includes('_manualFee_')).length
   /**
-   * 提交失败 / 点了汇总里某一条 ⇒ **①自动展开**（issue #5840）。
-   * 手风琴一次只开一步：若商家正开在②，①里的报错原本是看不见的。
+   * 提交失败 / 点了汇总里某一条 ⇒ **把有报错的那步展开**（issue #5840）。
+   * issue #10763 起两步各自独立：只打开缺报错的那一步，**不收起另一 步**。
    * ⚠️ 依赖 `tick`（不是 key）：同一处连按两次也要重新展开。
    */
   useEffect(() => {
     if (errorFocus.tick === 0 || lineErrorCount === 0) return
-    setOpenStep(
-      manualFeeErrorCount > 0 && manualFeeErrorCount === lineErrorCount ? 2 : 1
-    )
+    if (manualFeeErrorCount > 0) setOpenStep2(true)
+    if (manualFeeErrorCount < lineErrorCount) setOpenStep1(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [errorFocus.tick])
   // ⚠️ 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：
@@ -229,10 +230,10 @@ export function LineItemBlock({
    */
   const [feeEditing, setFeeEditing] = useState(false)
   const [feeDraft, setFeeDraft] = useState<number | null>(null)
-  const stepProps = (n: number) => ({
-    open: openStep === n,
-    onToggle: () => setOpenStep(openStep === n ? 0 : n),
-  })
+  const stepProps = (n: number) =>
+    n === 1
+      ? { open: openStep1, onToggle: () => setOpenStep1((v) => !v) }
+      : { open: openStep2, onToggle: () => setOpenStep2((v) => !v) }
   const selectedProcessingCount = Object.values(line.selectedProcessing).filter(
     (c) => c.selected
   ).length
@@ -440,12 +441,10 @@ export function LineItemBlock({
   const canRejectJoinHeight = joinHeightOption !== null && derivedOptionState(joinHeightOption) === 'merged'
   const canRejectSplice = spliceOption !== null && derivedOptionState(spliceOption) === 'merged'
   /**
-   * 「改」入口的展开态（issue #5202）：`null` = **跟随默认** —— 推导没就绪（`plan === null`）时
-   * **默认展开**（人工兜底是唯一出路，收起会让商家无从下手），推导就绪后默认收起（三项输入收敛）。
-   * 商家点过之后就按他点的来（不再被推导到达 / 消失牵动）。
+   * 工艺参数展开态（issue #5202 / issue #10763）：**默认展开**（用户逐字「用料与规格里的工艺参数
+   * 默认全部展开不要收起」），商家仍可点「收起工艺参数」收起。
    */
-  const [craftEditTouched, setCraftEditTouched] = useState<boolean | null>(null)
-  const craftEditOpen = craftEditTouched ?? plan === null
+  const [craftEditOpen, setCraftEditOpen] = useState(true)
   /**
    * **该行生效的工艺规格**（页面侧唯一派生点的一次求值）——展开态控件 / 试算 / 落库 / 收起态读数
    * 全都读它这一份（不要各自调一次 `derivedCraftSpec`）。
@@ -882,7 +881,7 @@ export function LineItemBlock({
                     data-testid="craft-plan-edit"
                     aria-expanded={craftEditOpen}
                     aria-controls={craftEditOpen ? 'craft-plan-fields' : undefined}
-                    onClick={() => setCraftEditTouched(!craftEditOpen)}
+                    onClick={() => setCraftEditOpen((v) => !v)}
                     className="inline-flex items-center gap-1 h-8 px-3 rounded border border-neutral-300 bg-white text-xs text-neutral-600 hover:border-neutral-400 transition-colors"
                   >
                     {/* **展开引导**（issue #9842，2026-12-14 用户逐字「强化一下可以折叠/打开，
@@ -905,7 +904,7 @@ export function LineItemBlock({
                       aria-expanded={craftEditOpen}
                       aria-controls="craft-plan-fields"
                       title="点击展开，可修改加工类型 / 打开方式 / 款式 / 用料公式"
-                      onClick={() => setCraftEditTouched(true)}
+                      onClick={() => setCraftEditOpen(true)}
                       className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-primary-200 bg-primary-50 px-2 py-1 text-left cursor-pointer hover:border-primary-300 hover:bg-primary-100/60 transition-colors"
                     >
                       <span className={`${FONT_PX_11} text-neutral-500`}>当前</span>
