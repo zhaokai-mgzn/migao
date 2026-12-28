@@ -234,6 +234,10 @@ class MoneyEntryPrecisionMetaGuardTest {
                         Admission.GATED,
                         "采购明细单价/金额（issue #7369 段 4）：单价落库前过 "
                         + "MoneyScale.requireTwoDecimalsOrNull(price, \"采购单价\")，金额由它算出"),
+                site("com/migao/admin/service/PurchaseOrderService.java", "setUnitCost", Admission.NO_NEW_INPUT_SOURCE,
+                        "采购单收货自动生成入库单（issue #10743）：unitCost 取采购明细已准入的 unitPrice"
+                                + "（建单时过 MoneyScale.requireTwoDecimalsOrNull），0 转 null（不记单价）；"
+                                + "入库单建单 validateRequest 再次过 MoneyScale"),
 
                 // ── ③ #6228 补齐的金额入口（GATED：落库前复用 MoneyScale 单点准入）────
                 site("com/migao/admin/service/AfterSalesTicketService.java", "setRefundAmount", Admission.GATED,
