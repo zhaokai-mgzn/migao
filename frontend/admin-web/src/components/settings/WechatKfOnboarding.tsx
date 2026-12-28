@@ -38,7 +38,7 @@ function formatTime(value?: string | null): string {
  * 产品面只收商户自己的 corp_id / open_kfid / secret；secret 只提交一次，服务端加密落库，
  * 列表接口不回传。自检成功才置 active；失败保留渠道并给出可执行原因。
  */
-export function WechatKfOnboarding() {
+export function WechatKfOnboarding({ backLink }: { backLink?: ReactNode }) {
   const [channels, setChannels] = useState<KfChannelView[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -281,7 +281,10 @@ export function WechatKfOnboarding() {
               前四步在企业微信后台完成，最后回到本页把三个值填上 —— 保存后自动自检，通过即接通。
             </p>
           </div>
-          <span className="shrink-0 rounded-full bg-neutral-100 px-2.5 py-1 text-xs text-neutral-600">约 10 分钟</span>
+          <div className="flex shrink-0 items-center gap-2">
+            {backLink}
+            <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs text-neutral-600">约 10 分钟</span>
+          </div>
         </div>
 
         <ol className="px-5 py-1">

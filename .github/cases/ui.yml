@@ -7942,6 +7942,40 @@ cases:
         - pr-check.yml
       verifies: []
 
+  - id: UI-204
+    legacy_id: ""
+    title: "返回按钮不再独占一行：并入首个内容标题行 / 步骤条，统一走 BackButton（issue #10756）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - navigation
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-28：这个按钮也有类似问题，浪费空间，不止一个页面，统一优化一下（截图：新增入库单顶部返回按钮独立一行）。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 BackButton / 目标页面；静态守卫扫描 dashboard/components 除 BackButton 外无 ArrowLeft、无只包返回按钮的顶层 div；浏览器侧用截图复核受影响页面。"
+    data_checks:
+      - "判据 1（会红）：BackButton 支持 onClick / href / aria-label / data-testid 透传；默认图标按钮名为「返回」，传 href 时渲染为链接。执行点 = tests/unit/components/BackButton.test.ts。"
+      - "判据 2（会红）：新增入库单 / 新增订单 / 迁移向导（客户、入库单、订单导入）/ 客户详情 / 售后详情 / 商品详情 / 加工单生产明细 / 打印站 / AI 记忆 / 微信客服接入 / 企业基础设置域子页（?domain=）均使用共享 BackButton，且返回控件并入首个卡片标题行 / 步骤条 / 已有头部行，不放回独立顶层行。执行点 = tests/unit/back-button-guard.test.ts + 目标页面单测 + 截图复核。"
+      - "判据 3：不改接口、权限门、路由落点、跳过未保存确认等业务行为；可访问名称保留原目标。"
+    skip_reason: "[backend-contract] 纯前端布局与交互断言，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-28 新增（issue #10756）：新增共享 BackButton；返回按钮从新增入库单 / 订单、导入向导、客户详情、售后/商品/加工单详情、打印站、AI 记忆、微信客服接入、企业基础设置域子页的独立返回行并入已有内容行。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/back-button-guard.test.ts"
+        - "frontend/admin-web/tests/unit/components/BackButton.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
+
   - id: UI-206
     legacy_id: ""
     title: "新增订单页：一键清除草稿重置；去掉成品帘提示语；用料与规格 / 加工项独立展开收起、工艺参数默认展开（issue #10763）"

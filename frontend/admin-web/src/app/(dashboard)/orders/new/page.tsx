@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FONT_PX_11 } from '@/lib/design-tokens'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, MapPin, MessageSquare, Package, Phone, Plus, Receipt, User, UserPlus, Zap } from 'lucide-react'
+import { MapPin, MessageSquare, Package, Phone, Plus, Receipt, User, UserPlus, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { loadErrorMessage, toastRequestError } from '@/lib/api-error'
 import { operationDisplayName } from '@/lib/operation-display'
@@ -58,7 +58,7 @@ import {
 import type { OrderStockPreviewResult } from '@/lib/order-stock-preview-api'
 import { cn, resolveImageUrl } from '@/lib/utils'
 import { useOrderAmounts } from '@/hooks/useOrderAmounts'
-import { Button, Card, Input, Loading, Modal, PageHeader, SELECT_CONTROL } from '@/components/ui'
+import { BackButton, Button, Card, Input, Loading, Modal, PageHeader, SELECT_CONTROL } from '@/components/ui'
 import { INSTALL_COMMUNITY_MAX_LENGTH } from '@/lib/install-info'
 import {
   METERS_SOURCE_FORMULA,
@@ -2898,39 +2898,16 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           </Button>
         </div>
       )}
-      {/* 顶部：返回 + 标题 */}
-      <div className="flex items-center gap-3">
-        <button
-          onClick={() => requestLeave(initialOrder ? `/orders/${initialOrder.id}` : '/orders')}
-          className="p-2 rounded-lg border border-neutral-200 hover:bg-neutral-50 transition-colors"
-          aria-label="返回"
-        >
-          <ArrowLeft className="w-5 h-5 text-neutral-600" />
-        </button>
-        <div className="flex-1">
-          <PageHeader
-            title={initialOrder ? '修改订单' : '新增订单'}
-            subtitle={
-              initialOrder ? (
-                <>修改订单：保存后金额由系统按新明细与加工费重新计算</>
-              ) : (
-                <>填写新订单：<strong>可添加多个商品，每个商品单独配加工项</strong></>
-              )
-            }
-          />
-        </div>
-        {!initialOrder && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            data-testid="order-draft-clear"
-            onClick={handleClearDraftAndReset}
-          >
-            清除草稿并重置
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title={initialOrder ? '修改订单' : '新增订单'}
+        subtitle={
+          initialOrder ? (
+            <>修改订单：保存后金额由系统按新明细与加工费重新计算</>
+          ) : (
+            <>填写新订单：<strong>可添加多个商品，每个商品单独配加工项</strong></>
+          )
+        }
+      />
 
       {/* issue #10170（2026-12-19 用户反馈：大屏也浪费空间、本机要拖拉才能操作）：
           根容器去掉 `max-w-[1280px] mx-auto`（宽屏自动铺满可用宽度）。
@@ -2961,11 +2938,25 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           <Card className="min-w-0">
             <div className="p-4">
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
-                <SectionTitle icon={<User className="w-4 h-4" />} title="收货信息" />
+                <div className="flex items-center gap-2">
+                  <BackButton onClick={() => requestLeave(initialOrder ? `/orders/${initialOrder.id}` : '/orders')} />
+                  <SectionTitle icon={<User className="w-4 h-4" />} title="收货信息" />
+                </div>
                 {/* #3102: 选择已有客户快捷回填收货信息 —— 🔴 2026-09-29 第三次裁定把它升为**主路径**：
                     选客户即带出姓名 / 电话 / 地址 / 常用物流（用户口径「未来都是选择客户带出其他信息，
                     新增客户的情况可能一开始会多，未来就能简化选择」）⇒ 手工填写退为**兜底**，不再抢视线。 */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {!initialOrder && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      data-testid="order-draft-clear"
+                      onClick={handleClearDraftAndReset}
+                    >
+                      清除草稿并重置
+                    </Button>
+                  )}
                   <span className="text-xs text-neutral-600">
                     选客户自动带出姓名 / 电话 / 地址 / 常用物流
                   </span>

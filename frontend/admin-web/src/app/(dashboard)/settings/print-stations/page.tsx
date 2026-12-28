@@ -10,10 +10,9 @@
  * 历史独立打印站仓 migao-print-station 已归档只读（2026-12-15）。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, FileText, Printer, RefreshCw, Trash2, Wifi } from 'lucide-react'
-import Link from 'next/link'
+import { FileText, Printer, RefreshCw, Trash2, Wifi } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, EmptyState, ListToolbar, PageCard, PageHeader } from '@/components/ui'
+import { BackButton, Button, EmptyState, PageCard, PageHeader } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import { printStationApi, type PrintStationView } from '@/lib/api-print-stations'
@@ -77,37 +76,11 @@ export default function PrintStationsPage() {
   const printerCount = (stations ?? []).reduce((sum, station) => sum + (station.printers?.length ?? 0), 0)
 
   return (
-    <div className="space-y-6">
-      {/* 页头 + 返回/刷新行（issue #10726：返回是同行内容，刷新不再独占一行） */}
-      <div className="shrink-0">
-        <PageHeader
-          title="打印站"
-          subtitle="装在带打印机的那台电脑上的「生意管家终端」；配对后，打印预览里可直接选它的打印机出纸"
-        />
-        <ListToolbar
-          leading={(
-            <Link
-              href="/settings"
-              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50"
-            >
-              <ArrowLeft className="w-4 h-4" aria-hidden />
-              返回设置
-            </Link>
-          )}
-          actions={(
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void load()}
-              loading={loading}
-              icon={<RefreshCw className="w-4 h-4" />}
-              data-testid="print-stations-refresh"
-            >
-              刷新
-            </Button>
-          )}
-        />
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="打印站"
+        subtitle="装在带打印机的那台电脑上的「生意管家终端」；配对后，打印预览里可直接选它的打印机出纸"
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <PageCard className="flex items-center gap-3 p-4">
@@ -143,15 +116,30 @@ export default function PrintStationsPage() {
         <div className="grid xl:grid-cols-[minmax(0,1fr)_380px]">
           <section className="p-5 sm:p-6" data-testid="print-stations-list-section">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-neutral-900">已配对的打印站</h2>
-                <p className="mt-1 text-sm text-neutral-500">一台电脑一条记录；在打印预览里按「打印机 · 打印站」选择目标。</p>
+              <div className="flex items-start gap-2">
+                <BackButton href="/settings" label="返回设置" />
+                <div>
+                  <h2 className="text-base font-semibold text-neutral-900">已配对的打印站</h2>
+                  <p className="mt-1 text-sm text-neutral-500">一台电脑一条记录；在打印预览里按「打印机 · 打印站」选择目标。</p>
+                </div>
               </div>
-              {stations && stations.length > 0 && (
-                <span className="rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs text-neutral-500">
-                  在线 {onlineCount} / {stations.length}
-                </span>
-              )}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {stations && stations.length > 0 && (
+                  <span className="rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs text-neutral-500">
+                    在线 {onlineCount} / {stations.length}
+                  </span>
+                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void load()}
+                  loading={loading}
+                  icon={<RefreshCw className="w-4 h-4" />}
+                  data-testid="print-stations-refresh"
+                >
+                  刷新
+                </Button>
+              </div>
             </div>
 
             {loadFailed && (

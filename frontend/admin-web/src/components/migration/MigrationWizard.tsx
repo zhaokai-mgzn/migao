@@ -2,10 +2,10 @@
 
 import { useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowLeft, Check, ChevronRight, PlayCircle, Upload } from 'lucide-react'
+import { AlertTriangle, Check, ChevronRight, PlayCircle, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { Badge, Button, Modal, PageCard, PageHeader, SELECT_CONTROL } from '@/components/ui'
+import { BackButton, Badge, Button, Modal, PageCard, PageHeader, SELECT_CONTROL } from '@/components/ui'
 import type {
   MigrationAnalyzeResult,
   MigrationMapping,
@@ -376,18 +376,12 @@ export function MigrationWizard({ config }: { config: MigrationWizardConfig }) {
   const busy = analyzing || previewing || committing
 
   return (
-    <div className="p-6 space-y-4">
-      <Link
-        href={config.backHref}
-        className="inline-flex items-center gap-1.5 text-sm text-neutral-500 transition-colors hover:text-primary-600"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        {config.backLabel}
-      </Link>
-
+    <div className="flex flex-col gap-4 p-6">
       <PageHeader title={config.title} subtitle={config.subtitle} />
 
-      <ol data-testid="import-steps" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <BackButton href={config.backHref} label={config.backLabel} />
+        <ol data-testid="import-steps" className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {STEPS.map((step, index) => {
           const stepNo = index + 1
           const done = stepNo < currentStep
@@ -416,7 +410,8 @@ export function MigrationWizard({ config }: { config: MigrationWizardConfig }) {
             </li>
           )
         })}
-      </ol>
+        </ol>
+      </div>
 
       <PageCard>
         <h2 className="text-base font-semibold text-neutral-900">1. 上传文件</h2>

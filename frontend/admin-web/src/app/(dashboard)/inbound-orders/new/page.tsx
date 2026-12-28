@@ -25,13 +25,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, FileText, Package } from 'lucide-react'
+import { FileText, Package } from 'lucide-react'
 import { toast } from 'sonner'
 import { inboundOrderApi, supplierApi, warehouseApi } from '@/lib/api'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import type { Supplier } from '@/types'
 import type { Warehouse } from '@/types/stocktake'
-import { Button, DecimalInput, PageCard, PageHeader, Input, Select, Modal } from '@/components/ui'
+import { BackButton, Button, DecimalInput, PageCard, PageHeader, Input, Select, Modal } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import { SELECT_CONTROL_FIELD } from '@/components/ui/Select'
 import { useDecimalValidity } from '@/components/ui/DecimalInput'
@@ -337,22 +337,10 @@ export default function NewInboundOrderPage() {
 
   return (
     <div className="flex w-full min-w-0 flex-1 flex-col gap-1.5 p-4 2xl:p-5">
-      {/* 页头：返回 + 标题（版式同 /orders/new、/products/new） */}
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => router.push('/inbound-orders')}
-          className="p-2 rounded-lg border border-neutral-200 hover:bg-neutral-50 transition-colors"
-          aria-label="返回"
-        >
-          <ArrowLeft className="w-5 h-5 text-neutral-600" />
-        </button>
-        <PageHeader
-          className="flex-1"
-          title="新增入库单"
-          subtitle={<>登记新的到货入库单 —— <strong>提交即入账</strong>（生成批次号、加库存、重算成本），不需要再单独过账</>}
-        />
-      </div>
+      <PageHeader
+        title="新增入库单"
+        subtitle={<>登记新的到货入库单 —— <strong>提交即入账</strong>（生成批次号、加库存、重算成本），不需要再单独过账</>}
+      />
 
       {/* issue #10170：去掉 `max-w-[1280px]` 居中窄栏，宽屏铺满；
           issue #10739：主区改为上下区块（单据信息 → 入库明细），不再按视口断点分左右两栏 ——
@@ -364,7 +352,10 @@ export default function NewInboundOrderPage() {
         {/* ============= 单据信息 ============= */}
         <PageCard padded={false} className="min-w-0">
           <div className="p-4">
-            <SectionTitle icon={<FileText className="w-4 h-4" />} title="单据信息" />
+            <div className="flex items-center gap-2">
+              <BackButton onClick={() => router.push('/inbound-orders')} />
+              <SectionTitle icon={<FileText className="w-4 h-4" />} title="单据信息" />
+            </div>
             {/* issue #10748：字段区统一栅格（宽屏 4 列 / 中屏 2 列 / 小屏 1 列），
                 每个字段一个 min-w-0 单元、控件铺满单元；备注并入栅格（宽屏跨 3 列）
                 ⇒ 两行都排满、没有空列，「＋ 新增供应商」紧贴标签不再漂到列间。 */}

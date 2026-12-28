@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Edit, ArrowUpCircle, ArrowDownCircle } from 'lucide-react'
+import { Edit, ArrowUpCircle, ArrowDownCircle } from 'lucide-react'
 import Image from 'next/image'
-import { Button, Badge, DecimalInput, Loading } from '@/components/ui'
+import { BackButton, Button, Badge, DecimalInput, Loading } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import BatchStockPanel from '@/components/products/BatchStockPanel'
 import { productApi } from '@/lib/api'
@@ -294,12 +294,7 @@ export default function ProductDetailPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
-          <button
-            onClick={() => router.push('/products')}
-            className="p-1.5 rounded-lg hover:bg-neutral-100 text-neutral-500 transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+          <BackButton label="返回商品列表" onClick={() => router.push('/products')} />
           <div>
             <h1 className="text-xl font-bold text-neutral-900">{product.name}</h1>
             <div className="flex items-center gap-2 mt-1">
