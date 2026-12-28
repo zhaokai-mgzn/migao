@@ -325,9 +325,9 @@ cases:
       - "判据 2·草稿与自动建议：确认导入只生成 status=draft 流水；自动匹配只写 proposed/suggested（最高分 ≥80 且与第二名分差 ≥20、金额精确、不占用已匹配订单），不调用订单确认收款。执行点 = FinanceStatementServiceTest。"
       - "判据 3·客户付款身份：客户档案可按渠道 + 付款名/账号维护多条；账号只存指纹/尾号；同账号绑定其他客户显式拒绝；匹配按账号 60 / 归一化名称 35。执行点 = CustomerPaymentIdentityServiceTest + CustomerPaymentIdentitiesCard.test.tsx。"
       - "判据 4·最终确认门：POST /statement-lines/finalize 全量预检，任一冲突整批拒绝；仅勾选 confirmPayment 的订单调用现有 OrderPaymentService.confirmPayment；未勾选只落对账关系；已确认流水幂等。执行点 = FinanceStatementServiceTest + FinanceStatementControllerTest。"
-      - "判据 5·前端动线：图片选择/识别结果确认表（低置信度高亮、可改/删/补）/自动匹配/候选人工匹配/最终核对弹层（风险文案、逐条确认收款、保存付款身份开关）/确认落库；不存在 Excel/CSV 入口。执行点 = StatementReconciliationPanel.test.tsx + finance-statement-api.test.ts。"
+      - "判据 5·前端动线：图片选择（对齐商品图片识别：隐藏文件输入 + 「拍照 / 上传图片」按钮 + 已选草稿预览条）/识别结果确认表（低置信度高亮、可改/删/补）/自动匹配/候选人工匹配/最终核对弹层（风险文案、逐条确认收款、保存付款身份开关）/确认落库；不存在 Excel/CSV 入口。执行点 = StatementReconciliationPanel.test.tsx + finance-statement-api.test.ts。"
     skip_reason: "[backend-contract] 账单图片识别/匹配/最终确认门的确定性判据（Java 单测 + MockMvc + Python vision + vitest），无 LLM 行为 eval 派发；真实图片识别效果另行集中验收。"
-    merge_log: "2026-12-24 新增（issue #10479）：账单图片导入对账一期——图片识别确认、自动/人工匹配、客户付款身份、最终确认门与勾选确认收款。"
+    merge_log: "2026-12-24 新增（issue #10479）：账单图片导入对账一期——图片识别确认、自动/人工匹配、客户付款身份、最终确认门与勾选确认收款。2026-12-28 更新（issue #10776）：账单图片上传区对齐商品图片识别设计（隐藏文件输入、拍照/上传图片按钮、已选草稿预览条）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/FinanceStatementServiceTest.java"
