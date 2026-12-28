@@ -306,12 +306,14 @@ export default function SkuMatrix({ value, onChange, errors }: SkuMatrixProps) {
         {/* 批量输入颜色（issue #10677：进入页面默认直接展开） */}
         <BatchColorInput onAdd={handleBatchAddColors} />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+        {/* issue #10757：网格与行都顶部对齐 —— 否则同一网格行里一行有错误、一行没错误时，
+            短的色号行会被垂直居中 ⇒ 输入框在打字时上下跳动 */}
+        <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-x-6 gap-y-3">
           {colors.map((color, idx) => {
             const err = colorRowError(color)
             // issue #10704：行内错误 basis-full 另起一行，不挤压色号 / 备注输入框
             return (
-              <div key={color.id} className="flex flex-wrap items-center gap-2">
+              <div key={color.id} className="flex flex-wrap items-start gap-2">
                 {/* 商品色号名称 */}
                 <div className="flex-1 min-w-0">
                   <input

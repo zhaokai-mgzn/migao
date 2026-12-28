@@ -2,7 +2,7 @@
  * ProductForm 组件测试
  * 覆盖：#646 移除 in_warehouse — 按钮数量、labelMap 无仓库中
  * #4371：加工项与商品解耦 —— 表单不再有「是否支持加工」与加工项配置编辑区
- * case_ids: PR-008, PR-017, PR-042, PR-043, PR-044, OR-046, UI-055, UI-197, UI-198, UI-199, UI-200, UI-207
+ * case_ids: PR-008, PR-017, PR-042, PR-043, PR-044, OR-046, UI-055, UI-197, UI-198, UI-199, UI-200, UI-207, UI-209
  * #6662：存草稿并离开不得谎报已存（校验失败 ⇒ 弹窗保持打开 + 错误逐条可见）
  */
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
@@ -33,7 +33,14 @@ vi.mock('@/components/products/SkuMatrix', () => ({
 vi.mock('@/components/products/ProductAttributes', () => ({
   default: (props: any) => {
     const React = require('react')
-    return React.createElement('div', { 'data-testid': 'product-attributes' }, 'ProductAttributes')
+    return React.createElement(
+      'div',
+      {
+        'data-testid': 'product-attributes',
+        'data-unit': props.value?.unit ?? '',
+      },
+      'ProductAttributes'
+    )
   },
 }))
 vi.mock('@/components/products/RichTextEditor', () => ({
@@ -307,9 +314,9 @@ describe('ProductForm (#2908 — 校验失败提示可见性)', () => {
     const alert = screen.getByRole('alert')
     expect(alert.textContent).toContain('表单校验未通过')
     expect(alert.textContent).toMatch(/\d+ 处必填/)
-    // 空表单必填项：名称/货号/计价单位/分类/颜色/售卖方式 = 6 处（商品主图已移除；
-    // 规格尺寸已按 issue #10772 默认选中 2.8 / 3.2 ⇒ 不再计入缺失）
-    expect(alert.textContent).toContain('6 处必填')
+    // 空表单必填项：名称/货号/分类/颜色/售卖方式 = 5 处（商品主图已移除；
+    // 规格尺寸已按 issue #10772 默认选中 2.8 / 3.2、计价单位按 issue #10757 默认选中米 ⇒ 不再计入缺失）
+    expect(alert.textContent).toContain('5 处必填')
     // 提供「查看第一处问题」按钮
     expect(screen.getByText('查看第一处问题')).toBeTruthy()
     // 校验失败不调提交
@@ -324,12 +331,26 @@ describe('ProductForm (#2908 — 校验失败提示可见性)', () => {
     render(<ProductForm onSubmit={mockOnSubmit} />)
 
     await ue.click(screen.getByText('提交并上架'))
-    expect(screen.getByRole('alert').textContent).toContain('6 处必填')
+    expect(screen.getByRole('alert').textContent).toContain('5 处必填')
 
-    // 填写商品名称后重提交 → 5 处
+    // 填写商品名称后重提交 → 4 处
     await ue.type(screen.getByPlaceholderText('最多可输入50汉字（100字符）'), '测试商品')
     await ue.click(screen.getByText('提交并上架'))
-    expect(screen.getByRole('alert').textContent).toContain('5 处必填')
+    expect(screen.getByRole('alert').textContent).toContain('4 处必填')
+  })
+
+  it('issue #10757：新增商品默认计价单位选中「米」；编辑按商品原值回填（可修改）', () => {
+    const { unmount } = render(<ProductForm onSubmit={mockOnSubmit} />)
+    expect(screen.getByTestId('product-attributes').getAttribute('data-unit')).toBe('米')
+    unmount()
+
+    render(
+      <ProductForm
+        onSubmit={mockOnSubmit}
+        initialData={{ name: '存量商品', unit: '卷' } as never}
+      />
+    )
+    expect(screen.getByTestId('product-attributes').getAttribute('data-unit')).toBe('卷')
   })
 })
 
