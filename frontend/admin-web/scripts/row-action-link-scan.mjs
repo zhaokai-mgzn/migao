@@ -185,6 +185,23 @@ export function wiringGaps(sources, migrated) {
  * 一次取全部读数，返回**每类红各自一条**（守卫逐条断言，命令行逐条打印）。
  * 纯读：不写盘、不联网。
  */
+/** 形态台账「双读」判定（marker + 变体 prop 须同开标签；禁止锚出现即红）—— 守卫判别力自证也走这一份 */
+export function conformantViolations(sources, conformant) {
+  return conformant.filter((c) => {
+    const text = sources[c.file]
+    if (!text) return true
+    const code = stripComments(text)
+    if ((c.forbidden_anchors ?? []).some((needle) => code.includes(needle))) return true
+    return (c.forms ?? []).some(
+      (f) =>
+        !openingTags(code, f.component).some(
+          (tag) =>
+            tag.includes(f.marker) && (f.requires ?? []).every((needle) => tag.includes(needle)),
+        ),
+    )
+  })
+}
+
 export function audit(root = defaultRoot()) {
   const sources = readSources(root)
   const ledger = loadLedger(root)
@@ -212,19 +229,7 @@ export function audit(root = defaultRoot()) {
     //    - 禁止锚（`forbidden_anchors`）：出现即红 —— 悄悄改成原语形态却不改台账；
     //    - 要求形态（`forms`）：每个形态都要能在**同一个开标签**里同时找到 marker 与 requires。
     //      只判「某个字符串在文件里」是不够的：同一文件里往往还有别的同名组件（实测）。
-    conformantBroken: conformant.filter((c) => {
-      const text = sources[c.file]
-      if (!text) return true
-      const code = stripComments(text)
-      if ((c.forbidden_anchors ?? []).some((needle) => code.includes(needle))) return true
-      return (c.forms ?? []).some(
-        (f) =>
-          !openingTags(code, f.component).some(
-            (tag) =>
-              tag.includes(f.marker) && (f.requires ?? []).every((needle) => tag.includes(needle)),
-          ),
-      )
-    }),
+    conformantBroken: conformantViolations(sources, conformant),
     // ⑥ 原语自证
     primitiveBlind: !sources[PRIMITIVE] || !SPEC_TOKENS.every((t) => sources[PRIMITIVE].includes(t)),
     migrated,

@@ -2,7 +2,7 @@
 import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Plus, Pencil, Trash2, Send, Archive, Eye, RotateCcw } from 'lucide-react'
+import { Plus, Trash2, Send, Archive, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { knowledgeApi } from '@/lib/api'
 import { knowledgeGapApi } from '@/lib/knowledge-gap-api'
@@ -463,20 +463,15 @@ export default function KnowledgePage() {
       title: '操作',
       render: (entry) => (
         <div
-          className="flex flex-col items-start gap-1 whitespace-nowrap"
+          className="flex items-center gap-1 whitespace-nowrap"
           data-testid={`knowledge-actions-${entry.id}`}
         >
           {/* issue #6392：行内写操作同码（`knowledge:manage`）—— 无码岗位只剩「查看」 */}
           {canWrite ? (
             <>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<Pencil className="h-4 w-4" />}
-                onClick={() => openEdit(entry)}
-              >
+              <RowActionLink size="sm" onClick={() => openEdit(entry)}>
                 编辑
-              </Button>
+              </RowActionLink>
               {secondaryActionsFor(entry).map((item) => (
                 <RowActionLink
                   key={item.key}
@@ -489,14 +484,9 @@ export default function KnowledgePage() {
               ))}
             </>
           ) : (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Eye className="h-4 w-4" />}
-              onClick={() => setViewTarget(entry)}
-            >
+            <RowActionLink size="sm" onClick={() => setViewTarget(entry)}>
               查看
-            </Button>
+            </RowActionLink>
           )}
         </div>
       ),

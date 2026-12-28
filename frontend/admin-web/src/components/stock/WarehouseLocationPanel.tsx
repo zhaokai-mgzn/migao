@@ -355,17 +355,16 @@ export default function WarehouseLocationPanel({
       render: (row) =>
         canWrite ? (
           <div
-            className="flex flex-col items-start gap-1 whitespace-nowrap"
+            className="flex items-center gap-1 whitespace-nowrap"
             data-testid={`warehouse-location-actions-${row.id}`}
           >
-            <Button
-              variant="ghost"
+            <RowActionLink
               size="sm"
               data-testid={`warehouse-location-edit-${row.id}`}
               onClick={() => openEdit(row)}
             >
               编辑
-            </Button>
+            </RowActionLink>
             <RowActionLink
               size="sm"
               data-testid={`warehouse-location-toggle-${row.id}`}

@@ -13,7 +13,7 @@ import { useRouter } from 'next/navigation'
 import { Truck } from 'lucide-react'
 import { orderApi, shipmentApi } from '@/lib/api'
 import { usePermission } from '@/lib/permission'
-import { Button, PageCard, PageHeader, Pagination, SearchPanel, TableSkeleton } from '@/components/ui'
+import { Button, PageCard, PageHeader, Pagination, SearchPanel, TableSkeleton, RowActionLink } from '@/components/ui'
 import type { SearchFieldSpec } from '@/components/ui'
 import { SEARCH_CONTROL_CLASS } from '@/components/ui/SearchPanel'
 // 来源展示口径（内部键不上屏，issue #6664 第 5 条）：与判据同一份模块
@@ -185,13 +185,9 @@ export default function ShipmentsPage() {
                 </td>
                 <td className="px-4 py-2.5 text-left whitespace-nowrap">
                   {has('order:view') && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => router.push(`/orders/${row.orderId}`)}
-                    >
+                    <RowActionLink size="sm" onClick={() => router.push(`/orders/${row.orderId}`)}>
                       查看订单
-                    </Button>
+                    </RowActionLink>
                   )}                </td>
               </tr>
             ))}
