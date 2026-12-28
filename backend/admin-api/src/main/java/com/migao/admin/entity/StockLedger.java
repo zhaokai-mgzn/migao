@@ -2,6 +2,7 @@ package com.migao.admin.entity;
 
 import java.math.BigDecimal;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -98,7 +99,7 @@ public class StockLedger {
      * 操作人显示名（读面解析：员工姓名，issue #10742；不落库，存量行也能解析）。
      * 解析不到时为 null，前端回落 {@link #operator}。
      */
-    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    @TableField(exist = false)
     private String operatorName;
 
     private OffsetDateTime createdAt;

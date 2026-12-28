@@ -421,3 +421,5 @@
 {"id":"1798428118.6107.8852","ts":"2026-12-28T03:21:58Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/worker-delivery-urgency","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1798428138.6364.20007","ts":"2026-12-28T03:22:18Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/worker-delivery-urgency","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798428170.6752.14207","ts":"2026-12-28T03:22:50Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/worker-delivery-urgency","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798444105.37849.16408","ts":"2026-12-28T07:48:25Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/operator-display-name-10742","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1798444217.40284.10262","ts":"2026-12-28T07:50:17Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/operator-display-name-10742","why":"--allow-package-heavy（命令行显式）"}
