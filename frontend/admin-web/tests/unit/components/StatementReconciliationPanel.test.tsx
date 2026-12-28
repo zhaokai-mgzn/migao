@@ -47,6 +47,9 @@ const line = {
 describe('StatementReconciliationPanel（issue #10479）', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    // jsdom 无 URL.createObjectURL：选图后的本地缩略图预览需要它
+    Object.defineProperty(URL, 'createObjectURL', { writable: true, value: vi.fn(() => 'blob:preview') })
+    Object.defineProperty(URL, 'revokeObjectURL', { writable: true, value: vi.fn() })
     mockList.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
     mockFinalize.mockResolvedValue({ data: { data: { confirmedCount: 1, paymentConfirmedCount: 1, identitySavedCount: 0, warnings: [] } } })
   })
@@ -72,6 +75,35 @@ describe('StatementReconciliationPanel（issue #10479）', () => {
     expect(mockImportRows.mock.calls[0][0].rows[0].amount).toBe(100)
     expect(mockFinalize).not.toHaveBeenCalled()
     expect(screen.getByText(/已生成草稿 1 条/)).toBeTruthy()
+  })
+
+  it('账单图片上传区对齐商品图片识别：隐藏文件输入 + 拍照/上传图片按钮 + 已选草稿预览', async () => {
+    render(<StatementReconciliationPanel />)
+
+    // 原生文件输入不再直接露出（商品识别入口同款：按钮点开选图）
+    const input = screen.getByTestId('statement-image-input')
+    expect(input.className).toContain('hidden')
+    expect((input as HTMLInputElement).accept).toBe('image/*')
+    const pick = screen.getByTestId('statement-image-pick')
+    expect(pick.textContent).toContain('拍照 / 上传图片')
+    const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click')
+    fireEvent.click(pick)
+    expect(clickSpy).toHaveBeenCalled()
+    // 未选图时识别动作不可点
+    expect(screen.getByTestId('statement-recognize')).toHaveProperty('disabled', true)
+
+    const a = new File(['x'], 'a.png', { type: 'image/png' })
+    const b = new File(['y'], 'b.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [a, b] } })
+
+    expect(screen.getByTestId('statement-image-draft')).toBeTruthy()
+    expect(screen.getByTestId('statement-image-draft-summary').textContent).toContain('已选 2 张')
+    expect(screen.getByTestId('statement-image-draft-thumb-0')).toBeTruthy()
+    expect(screen.getByTestId('statement-image-draft-thumb-1')).toBeTruthy()
+    expect(screen.getByTestId('statement-recognize')).toHaveProperty('disabled', false)
+    // 重新选图替换草稿（不累加）
+    fireEvent.change(input, { target: { files: [a] } })
+    expect(screen.getByTestId('statement-image-draft-summary').textContent).toContain('已选 1 张')
   })
 
   it('自动建议只有经过最终核对 + 确认按钮才调用 finalize；默认确认收款可取消', async () => {

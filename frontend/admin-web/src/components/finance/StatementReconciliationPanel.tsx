@@ -1,6 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import Image from 'next/image'
+import { Image as ImageIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, Modal, Select } from '@/components/ui'
 import { uploadApi } from '@/lib/api'
@@ -57,6 +59,9 @@ const errMsg = (e: unknown) => (e as { response?: { data?: { message?: string } 
 export default function StatementReconciliationPanel() {
   const [channel, setChannel] = useState<StatementChannel>('wechat')
   const [files, setFiles] = useState<File[]>([])
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  // 已选图片的本地预览（与商品图片识别同款草稿条）：选图后立刻看得见，不必等上传
+  const [previews, setPreviews] = useState<string[]>([])
   const [recognition, setRecognition] = useState<StatementRecognitionResult | null>(null)
   const [rows, setRows] = useState<EditableRow[]>([])
   const [recognizing, setRecognizing] = useState(false)
@@ -94,6 +99,12 @@ export default function StatementReconciliationPanel() {
   }, [keyword, statusFilter])
 
   useEffect(() => { void loadLines() }, [loadLines])
+
+  useEffect(() => {
+    const urls = files.map((file) => URL.createObjectURL(file))
+    setPreviews(urls)
+    return () => urls.forEach((url) => URL.revokeObjectURL(url))
+  }, [files])
 
   const handleRecognize = async () => {
     if (!files.length) return toast.error('请先选择账单图片')
@@ -210,16 +221,68 @@ export default function StatementReconciliationPanel() {
           <div className="w-36">
             <Select label="账单渠道" value={channel} onChange={(e) => setChannel(e.target.value as StatementChannel)} options={CHANNELS} />
           </div>
-          <label className="flex-1 text-sm">
-            <span className="mb-1 block font-medium text-neutral-700">选择账单图片（支持多张/截图）</span>
-            <input type="file" accept="image/*" multiple data-testid="statement-image-input"
-              onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-              className="block w-full rounded border border-neutral-300 px-3 py-2 text-sm" />
-          </label>
-          <Button onClick={() => void handleRecognize()} loading={recognizing} data-testid="statement-recognize">上传并识别</Button>
+          <div>
+            <span className="mb-1 block text-sm font-medium text-neutral-700">账单图片（支持多张/截图）</span>
+            <Button
+              type="button"
+              variant="secondary"
+              icon={<ImageIcon className="w-4 h-4" />}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={recognizing}
+              data-testid="statement-image-pick"
+            >
+              拍照 / 上传图片
+            </Button>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void handleRecognize()}
+            loading={recognizing}
+            disabled={!files.length}
+            data-testid="statement-recognize"
+          >
+            上传并识别
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            data-testid="statement-image-input"
+            onChange={(e) => {
+              setFiles(Array.from(e.target.files ?? []))
+              // 清空 value：同一张图再选一次也要能触发 onChange
+              e.target.value = ''
+            }}
+          />
         </div>
-        <p className="text-xs text-neutral-500">只支持图片（微信/支付宝/银行账单截图或拍照），不接受 Excel/CSV。识别结果先由你核对，再生成草稿流水。</p>
-        {files.length > 0 && <p className="mt-1 text-xs text-neutral-500">已选 {files.length} 张：{files.map((f) => f.name).join('、')}</p>}
+        {files.length > 0 && (
+          <div
+            data-testid="statement-image-draft"
+            className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-2"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {previews.map((url, index) => (
+                <Image
+                  key={`${url}:${index}`}
+                  src={url}
+                  alt={`已选账单图片 ${index + 1}`}
+                  width={36}
+                  height={36}
+                  unoptimized
+                  data-testid={`statement-image-draft-thumb-${index}`}
+                  className="h-9 w-9 shrink-0 rounded border border-neutral-200 object-cover"
+                />
+              ))}
+              <span data-testid="statement-image-draft-summary" className="text-xs leading-5 text-neutral-600">
+                已选 {files.length} 张，点「上传并识别」开始识别（重新选图会替换已选图片）
+              </span>
+            </div>
+          </div>
+        )}
+        <p className="mt-2 text-xs leading-5 text-neutral-600">只支持图片（微信/支付宝/银行账单截图或拍照），不接受 Excel/CSV。识别结果先由你核对，再生成草稿流水。</p>
         {importMessage && <p className="mt-2 rounded bg-green-50 px-3 py-2 text-sm text-green-700">{importMessage}</p>}
       </div>
 
