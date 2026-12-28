@@ -157,11 +157,11 @@ export async function fetchCutBatch(code: string): Promise<CutBatchResponse<CutB
     if (res?.success && res.data) {
       return { success: true, data: res.data }
     }
-    return { success: false, message: res?.message || '读取裁剪清单失败，请重试' }
+    return { success: false, message: res?.message || '读取整单报工清单失败，请重试' }
   } catch (error: any) {
     return {
       success: false,
-      message: failureMessage(error, '读取裁剪清单失败，请重试'),
+      message: failureMessage(error, '读取整单报工清单失败，请重试'),
       statusCode: error?.statusCode,
       offline: !error?.statusCode,
     }

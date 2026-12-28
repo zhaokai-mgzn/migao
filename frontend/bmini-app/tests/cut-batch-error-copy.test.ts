@@ -60,7 +60,7 @@ describe('整单批量裁剪失败文案（issue #10605）', () => {
   it('② 其它有状态码失败且无服务端文案 ⇒ 中文兜底（不露英文）', async () => {
     mockGet.mockRejectedValue(httpError(500))
     const res = await fetchCutBatch('CODE')
-    expect(res.message).toBe('读取裁剪清单失败，请重试')
+    expect(res.message).toBe('读取整单报工清单失败，请重试')
     expect(res.message).not.toMatch(/Request failed/)
   })
 

@@ -101,7 +101,7 @@ export function cutBatchSetStatusText(status: string | null | undefined): string
     case 'partial':
       return '部分报工'
     case 'no_cut':
-      return '无需裁剪'
+      return '无需报工'
     case 'pending':
       return '待报工'
     default:
