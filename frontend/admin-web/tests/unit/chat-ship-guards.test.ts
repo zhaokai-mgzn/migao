@@ -46,16 +46,11 @@ const NATIVE_DIALOG_LEDGER: string[] = []
 /**
  * 日期展示台账（**只许缩短**）：记「还在自拼年月日的**内部时间戳字符串**」。
  *
- * 为什么这两处**有意不动**（如实登记，不粉饰）：它们是给**别的地方**产字符串的**中间产物**
- * （`RemarkPopover` 解析历史备注文本、`OrderProgressSteps` 造步骤条行数据），
- * 不是渲染出口 —— 改成 `DateTimeCell` 要把整条数据流改成 ReactNode，属**过度建设**。
- * 它们**不违背**「展示口径唯一真值源」：真正上屏的日期一律已走 `DateTimeCell`。
+ * issue #10777 起两处存量（`OrderProgressSteps` / `RemarkPopover`）已统一走
+ * `formatBusinessDateTime`，台账清零。
  * 🔴 且**只许缩短**：新加一行（而不是改码）⇒ 判据 ① 红。
  */
-const INTERNAL_TIMESTAMP_LEDGER = [
-  'src/components/orders/OrderProgressSteps.tsx',
-  'src/components/orders/RemarkPopover.tsx',
-]
+const INTERNAL_TIMESTAMP_LEDGER: string[] = []
 
 function collect(pathOrDir: string): string[] {
   const abs = join(ROOT, pathOrDir)

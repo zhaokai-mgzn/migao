@@ -27,7 +27,8 @@ services:
     env_file: .env.admin-api
     environment:
       # 统一时区 UTC+8（业务时间均为北京时间）
-      TZ: Asia/Shanghai
+      TZ: ${MIGAO_TIMEZONE:-Asia/Shanghai}
+      MIGAO_TIMEZONE: ${MIGAO_TIMEZONE:-Asia/Shanghai}
       # AI 自动甄别：admin-api 调用 ai-agent-service 内部端点（同 compose 网络）
       # 注意：AI_AGENT_SERVICE_TOKEN 只经 env_file(.env.admin-api) 注入——
       # compose environment 的 ${VAR:-} 插值读不到 .env.admin-api，会覆盖为空导致
@@ -97,7 +98,8 @@ services:
       # 里可能残留的旧 EVAL_TENANT_ID=25（compose 的 environment 优先于 env_file）。
       EVAL_TENANT_ID: "1"
       # 统一时区 UTC+8（业务时间均为北京时间）
-      TZ: Asia/Shanghai
+      TZ: ${MIGAO_TIMEZONE:-Asia/Shanghai}
+      MIGAO_TIMEZONE: ${MIGAO_TIMEZONE:-Asia/Shanghai}
       # ── 验签公钥与 admin-api 的**签名密钥**同源（issue #8976；2026-11-21 生产 AI 接口全 401）──────
       # 改前这里是**硬编码的 PEM**，而 admin-api 用 `.env.admin-api` 的 `JWT_*`
       # （`file:/opt/migao-deploy/jwt/*.pem`）签发 ⇒ 同一个 token 配了两把钥匙 ⇒ 生产 AI 接口**全部 401**
@@ -136,7 +138,8 @@ services:
     env_file: .env.admin-web
     environment:
       # 统一时区 UTC+8（业务时间均为北京时间）
-      TZ: Asia/Shanghai
+      TZ: ${MIGAO_TIMEZONE:-Asia/Shanghai}
+      MIGAO_TIMEZONE: ${MIGAO_TIMEZONE:-Asia/Shanghai}
     ports:
       - "127.0.0.1:3001:3001"
     mem_limit: 512m
@@ -163,7 +166,8 @@ services:
     command: ["nginx", "-g", "daemon off; worker_shutdown_timeout 200s;"]
     environment:
       # 统一时区 UTC+8（所有系统/agent 业务时间均为北京时间）
-      TZ: Asia/Shanghai
+      TZ: ${MIGAO_TIMEZONE:-Asia/Shanghai}
+      MIGAO_TIMEZONE: ${MIGAO_TIMEZONE:-Asia/Shanghai}
     ports:
       - "80:80"
       - "443:443"

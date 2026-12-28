@@ -549,7 +549,7 @@ class SavingMetricsBoardRealDbTest {
         assertThat(weekly.points()).allSatisfy(p ->
                 assertThat(p.period()).as("ISO 周形态（YYYY-Www）").matches("\\d{4}-W\\d{2}"));
         assertThat(weekly.timezone()).as("时区口径必须显式回给读的人（否则跨月边界上是两个数）")
-                .isEqualTo(SavingMetricViews.TIMEZONE);
+                .isEqualTo(SavingMetricViews.timezone());
     }
 
     // ────────────────────────────────────────────── 判据 7（PR-093 / PR-094，issue #6430）：相邻两期对比

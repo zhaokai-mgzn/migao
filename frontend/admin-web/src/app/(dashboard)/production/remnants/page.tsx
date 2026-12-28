@@ -1,4 +1,5 @@
 'use client'
+import { formatBusinessLocale } from '@/lib/timezone'
 import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 /**
@@ -113,9 +114,7 @@ function money(value?: number | null): string {
 }
 
 function time(value?: string | null): string {
-  if (!value) return '—'
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-CN')
+  return formatBusinessLocale(value)
 }
 
 export default function RemnantLedgerPage() {

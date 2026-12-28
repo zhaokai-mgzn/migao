@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, PropsWithChildren } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, PropsWithChildren } from 'react'
 import Taro from '@tarojs/taro'
 import { useAuthStore } from './store/authStore'
 import { setupErrorHandler, setupNetworkListener } from './utils/errorHandler'
@@ -7,6 +7,7 @@ import { reprintLandingUrl, reportLandingUrl } from './utils/inbound/deepLink'
 import { currentEntryLanding } from './utils/reportEntry'
 import { isH5 } from './utils/platform'
 import { h5BootLandingRoute, replaceH5Landing } from './utils/h5BootLanding'
+import { initBusinessTimeZoneFromCache, refreshBusinessTimeZone } from './utils/timezone'
 import './app.scss'
 
 /** H5 用 layout effect（首帧绘制前整页替换）；小程序没有 location/hash，沿用 useEffect。 */
@@ -14,6 +15,12 @@ const useBootLandingEffect = isH5() ? useLayoutEffect : useEffect
 
 function App({ children }: PropsWithChildren) {
   const initialized = useRef(false)
+  // 系统业务时区（issue #10777）：先用本地缓存（无则缺省），再向服务端刷新；变化时重挂载子树让所有时间面刷新
+  const [businessTimeZone, setBusinessTimeZone] = useState(() => initBusinessTimeZoneFromCache())
+
+  useEffect(() => {
+    void refreshBusinessTimeZone().then((tz) => setBusinessTimeZone(tz))
+  }, [])
 
   // 🔴 issue #10078：H5 首屏扫码落地**不能**依赖 Taro.redirectTo（真机：只改 hash 不换页，
   // 工人账号停在商家首页）。在首帧绘制前整页替换到 hash 路由；小程序仍走下面的 Taro.redirectTo。
@@ -73,7 +80,7 @@ function App({ children }: PropsWithChildren) {
     }
   }, [])
 
-  return children
+  return <Fragment key={businessTimeZone}>{children}</Fragment>
 }
 
 export default App

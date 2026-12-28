@@ -1,5 +1,6 @@
 'use client'
 
+import { formatBusinessDate } from '@/lib/timezone'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dayjs from 'dayjs'
@@ -199,8 +200,7 @@ export function paperText(value: unknown, fallback: string = MISSING): string {
 
 function formatDate(value?: string | null): string | null {
   if (typeof value !== 'string' || value.trim() === '') return null
-  const parsed = dayjs(value)
-  return parsed.isValid() ? parsed.format('YYYY-MM-DD') : null
+  return formatBusinessDate(value) || null
 }
 
 export default function ProcessingDoc({

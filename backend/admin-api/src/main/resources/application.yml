@@ -95,7 +95,7 @@ spring:
     serialization:
       write-dates-as-timestamps: false
     date-format: yyyy-MM-dd HH:mm:ss
-    time-zone: Asia/Shanghai
+    time-zone: ${MIGAO_TIMEZONE:Asia/Shanghai}
 
   # 文件上传配置
   servlet:
@@ -168,6 +168,9 @@ service:
 # ⚠️ 用**相对路径**而不是绝对 URL：请求 Host 可伪造，拼绝对 URL = 开放重定向面。
 # `/b/` 的发布腿（B 端 h5 落位）见 issue #5668；本包只保证地址**可配**。
 migao:
+  # 系统业务时区（部署级配置，issue #10777）：IANA 时区 ID，缺省 Asia/Shanghai。
+  # 改它 = 后端业务日/时钟 + API 时间序列化 + 前端展示统一换时区；部署后重启生效。
+  timezone: ${MIGAO_TIMEZONE:Asia/Shanghai}
   # 站点对外域名（issue #9884）：生产 = cytda.com / 测试缺省 = migaozn.com。
   # 真值源 = 部署期 `MIGAO_PUBLIC_DOMAIN`（deploy/swas/deploy.sh 从 `.env.site` 读出、export 给 compose）
   # ⇒ **同一条 `.env.site`** 同时决定 nginx 的 server_name 与纸上的码域，不存在「只改了一边」。

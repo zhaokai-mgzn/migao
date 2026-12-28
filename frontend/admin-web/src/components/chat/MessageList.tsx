@@ -1,5 +1,6 @@
 'use client'
 
+import { formatBusinessClock, formatBusinessFullDateTime, isSameBusinessDay } from '@/lib/timezone'
 import { useEffect, useRef, useCallback, useMemo } from 'react'
 import {
   User,
@@ -135,11 +136,10 @@ export default function MessageList() {
 
 /** 时间分隔线 — 相邻消息间隔超过 5 分钟时插入 */
 function TimeDivider({ date }: { date: string }) {
-  const d = dayjs(date)
-  const isToday = dayjs().isSame(d, 'day')
+  const isToday = isSameBusinessDay(date, new Date())
   const label = isToday
-    ? `今天 ${d.format('HH:mm')}`
-    : d.format('YYYY年M月D日 HH:mm')
+    ? `今天 ${formatBusinessClock(date)}`
+    : formatBusinessFullDateTime(date)
 
   return (
     <div className="flex items-center justify-center py-1">
@@ -246,7 +246,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
         {/* 时间戳 */}
         {message.created_at && (
           <span className="text-[10px] text-neutral-400/70 mt-1 px-1">
-            {dayjs(message.created_at).format('HH:mm')}
+            {formatBusinessClock(message.created_at)}
           </span>
         )}
       </div>

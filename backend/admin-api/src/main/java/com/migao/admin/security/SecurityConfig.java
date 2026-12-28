@@ -232,6 +232,9 @@ public class SecurityConfig {
                                 // 不含 endpoint / AccessKey / bucket / 本地路径 / 主机名，
                                 // 判据 = backend/admin-api 的 StorageStatusControllerTest（字段白名单 + 不泄露凭据）。
                                 "/api/version/storage",
+                                // 系统业务时区读面（issue #10777）：只读、无鉴权 —— 前端在**登录前**就要按配置时区展示；
+                                // 泄露面 = 仅 IANA 时区 ID 一个非敏感字段（如 Asia/Shanghai）。
+                                "/api/version/timezone",
                                 // 浏览器错误上报（issue #8203 · P0-03）：**必须 permitAll** ——
                                 // 登录页/白屏时用户还没有会话，401 就等于「白屏永远不上报」。
                                 // 公开面 = 攻击面 ⇒ 三道闸全在端点自己身上：体积上限 8 KiB（413）+

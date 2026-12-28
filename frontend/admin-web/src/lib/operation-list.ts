@@ -11,6 +11,7 @@
  * （issue #4621：**不得**渲染工人端快照名 `operation`）。
  */
 import type { ProductionPosition } from '@/types'
+import { formatBusinessDateTime } from '@/lib/timezone'
 
 /**
  * 工序清单**按订单行（= 部位 / 套）索引**。
@@ -51,22 +52,5 @@ export function operationStatusText(status?: string | null): string {
 export function reportTimeText(value?: string | null): string {
   const raw = (value ?? '').trim()
   if (raw.length < 16) return ''
-  // 不带时区的服务端本地时间（LocalDateTime）保持原样；带 Z / ±HH:MM 才需要换算，
-  // 否则 `new Date` 会按浏览器时区解释，在非上海时区反而漂移。
-  if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) return raw.slice(0, 16).replace('T', ' ')
-  const date = new Date(raw)
-  if (Number.isNaN(date.getTime())) return ''
-  // 🔴 issue #10366：服务端可能下发 UTC `...Z`，直接切片会把本地 18:19 印成 10:19。
-  // 与工人端 recordTime 同一口径：固定按 Asia/Shanghai 展示（不随浏览器时区漂移）。
-  const parts = new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).formatToParts(date)
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
-  return `${part('year')}-${part('month')}-${part('day')} ${part('hour')}:${part('minute')}`
+  return formatBusinessDateTime(raw)
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { businessTodayDate } from '@/lib/timezone'
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { X } from 'lucide-react'
@@ -40,8 +41,8 @@ interface SearchState {
 
 // 默认下单时间范围：最近一个月（开始日期 = 今天往前推一个月，结束日期 = 今天）
 function getDefaultDateRange(): { startDate: string; endDate: string } {
-  const end = new Date()
-  const start = new Date()
+  const end = businessTodayDate()
+  const start = businessTodayDate()
   start.setMonth(start.getMonth() - 1)
   return { startDate: formatYmd(start), endDate: formatYmd(end) }
 }

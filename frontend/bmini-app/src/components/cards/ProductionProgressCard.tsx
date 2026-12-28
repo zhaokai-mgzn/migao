@@ -1,3 +1,4 @@
+import { formatBusinessDate } from '../../utils/timezone'
 import { View, Text } from '@tarojs/components'
 import './ProductionProgressCard.scss'
 
@@ -37,9 +38,9 @@ interface ProductionProgressCardProps {
   data: ProductionCardData
 }
 
-/** 取日期部分（后端可能下发 ISO 时间戳） */
+/** 取业务时区日期部分（后端可能下发 ISO 时间戳） */
 function formatDate(value: string): string {
-  return value.slice(0, 10)
+  return formatBusinessDate(value) || value.slice(0, 10)
 }
 
 /** 拍平工序列表（positions[].operations[] 优先，兼容扁平 operations[]） */

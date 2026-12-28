@@ -1,3 +1,4 @@
+import { formatBusinessDateTime } from '../../utils/timezone'
 import { View, Text } from '@tarojs/components'
 import { maskPhone } from '../../utils/mask'
 import './OrderCard.scss'
@@ -81,13 +82,8 @@ function itemAmount(item: OrderItem): string {
 
 function formatDate(dateStr: string | undefined): string {
   if (!dateStr) return ''
-  const date = new Date(dateStr)
-  if (Number.isNaN(date.getTime())) return dateStr
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  return `${month}-${day} ${hours}:${minutes}`
+  const formatted = formatBusinessDateTime(dateStr)
+  return formatted ? formatted.slice(5) : dateStr
 }
 
 /** 单笔订单卡片（Receipt 模式：订单号+状态 / 商品明细 / 时间+合计） */

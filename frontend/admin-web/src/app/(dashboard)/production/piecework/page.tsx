@@ -1,4 +1,5 @@
 'use client'
+import { businessTodayDateString } from '@/lib/timezone'
 import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
@@ -37,8 +38,7 @@ import type { ApiResponse, PieceworkReport, PieceworkSettlement, PieceworkSettle
  * ③ 同域财务页 `getCurrentPeriod()` 用 `getFullYear()/getMonth()`（本地月）。
  */
 function currentPeriod(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  return businessTodayDateString().slice(0, 7)
 }
 
 // 缺失值 ⇒ `¥0.00`（本页是**报表读数**：合计为 0 与「没有数据」由空态分开表达，

@@ -273,7 +273,8 @@ describe('状态机细节（线上事故回归）', () => {
 
 describe('报工成功的强提示（issue #10022）', () => {
   const SUBMITTED = { name: '车被', qty: 11, unit: '米', workType: 'normal' as const }
-  const NOW = new Date(2026, 11, 17, 12, 4, 0)
+  // UTC 04:04 = 业务时区（缺省 Asia/Shanghai）12:04；显式时刻避免随 CI 时区漂移
+  const NOW = new Date('2026-12-17T04:04:00Z')
 
   test('只组服务端回执 + 本笔提交内容：本笔是什么 / 记在谁名下；不自造下一步提示', () => {
     const before = applyScan(loggedIn(), MAIN_VIEW)
@@ -395,8 +396,8 @@ describe('报工成功的强提示（issue #10022）', () => {
   })
 
   test('时刻格式 `HH:mm`（本机时刻，只做「刚报的」可见性）', () => {
-    expect(formatClock(new Date(2026, 11, 17, 9, 5))).toBe('09:05')
-    expect(formatClock(new Date(2026, 11, 17, 23, 59))).toBe('23:59')
+    expect(formatClock(new Date('2026-12-17T01:05:00Z'))).toBe('09:05')
+    expect(formatClock(new Date('2026-12-17T15:59:00Z'))).toBe('23:59')
   })
 })
 

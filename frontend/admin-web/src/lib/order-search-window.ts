@@ -1,3 +1,4 @@
+import { businessTodayDate } from '@/lib/timezone'
 /**
  * 订单列表的「下单时间」窗口解析（issue #7404：用户裁定「需要做个兜底，不允许查全部」「最多回溯近 3 年」）。
  *
@@ -37,7 +38,7 @@ export interface OrderDateWindow {
 export function resolveOrderDateWindow(
   startDate: string,
   endDate: string,
-  today: Date = new Date(),
+  today: Date = businessTodayDate(),
 ): OrderDateWindow {
   if (startDate || endDate) {
     return { startDate, endDate, filled: false }

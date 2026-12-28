@@ -589,17 +589,16 @@ describe('OrderDetailPage', () => {
     await waitFor(() => {
       expect(screen.getByText('基础信息')).toBeInTheDocument()
     })
-    const rows: Array<[string, string]> = [
-      ['支付时间：', times.paidAt],
-      ['发货时间：', times.shippedAt],
-      ['确认收货时间：', times.receivedAt],
+    // 期望值按系统业务时区（缺省 Asia/Shanghai）写死：UTC 10:30/02:00/06:00 ⇒ 18:30/10:00/14:00
+    const rows: Array<[string, string, string]> = [
+      ['支付时间：', '2026-06-20', '18:30'],
+      ['发货时间：', '2026-06-21', '10:00'],
+      ['确认收货时间：', '2026-06-23', '14:00'],
     ]
-    for (const [label, iso] of rows) {
+    for (const [label, date, clock] of rows) {
       const cell = screen.getByText(label).parentElement!
-      // 期望值与 DateTimeCell 同一份格式化口径（本地时区 YYYY-MM-DD / HH:mm）⇒ 不写死字符串，
-      // 跨时区跑不会假红
-      expect(cell.textContent).toContain(dayjs(iso).format('YYYY-MM-DD'))
-      expect(cell.textContent).toContain(dayjs(iso).format('HH:mm'))
+      expect(cell.textContent).toContain(date)
+      expect(cell.textContent).toContain(clock)
     }
   })
 

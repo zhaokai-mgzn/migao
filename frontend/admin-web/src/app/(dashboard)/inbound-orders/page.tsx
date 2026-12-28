@@ -1,4 +1,5 @@
 'use client'
+import { businessTodayDateString } from '@/lib/timezone'
 import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
@@ -82,7 +83,7 @@ function batchCell(row: InboundOrderLine): string {
 
 /** 每次「开始一次批量导入」的运行标识（幂等键）：重跑同一份文件时**不要改**它 */
 function newImportRunId(): string {
-  const day = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+  const day = businessTodayDateString().replace(/-/g, '')
   return `opening-${day}-${Date.now().toString(36)}`
 }
 

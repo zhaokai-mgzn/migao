@@ -1,5 +1,6 @@
 'use client'
 
+import { businessTodayDate } from '@/lib/timezone'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PageCard } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
@@ -40,7 +41,7 @@ function unknownLabels(quality: ReportQualityCost): string[] {
  */
 export function presetRange(
   preset: 'thisMonth' | 'lastMonth' | 'last90' | 'all',
-  today: Date = new Date(),
+  today: Date = businessTodayDate(),
 ): { from: string; to: string } {
   const pad = (n: number) => String(n).padStart(2, '0')
   const fmt = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`

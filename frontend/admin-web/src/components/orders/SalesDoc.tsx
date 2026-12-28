@@ -1,5 +1,6 @@
 'use client'
 
+import { formatBusinessDate } from '@/lib/timezone'
 import { Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dayjs from 'dayjs'
@@ -307,8 +308,7 @@ function numberOrNull(value: unknown): number | null {
 
 function formatDate(value?: string | null): string | null {
   if (typeof value !== 'string' || value.trim() === '') return null
-  const parsed = dayjs(value)
-  return parsed.isValid() ? parsed.format('YYYY-MM-DD') : null
+  return formatBusinessDate(value) || null
 }
 
 export default function SalesDoc({

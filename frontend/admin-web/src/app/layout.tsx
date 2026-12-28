@@ -10,6 +10,8 @@ import UserTimingGuard from '@/components/UserTimingGuard'
 // issue #8203（P0-03）：全局错误上报的客户端接线点（`window.onerror` / `unhandledrejection`）。
 // ⚠️ 同样**必须**是客户端组件（理由同上）；模块顶层安装 ⇒ 早于 hydration。
 import ClientErrorReporter from '@/components/ClientErrorReporter'
+import TimeZoneProvider from '@/components/providers/TimeZoneProvider'
+import { resolveServerBusinessTimeZone, setBusinessTimeZone } from '@/lib/timezone'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -61,9 +63,16 @@ export default function RootLayout({
 }: {
   children: React.ReactNode
 }) {
+  // 系统业务时区（issue #10777）：服务端与客户端首帧必须一致，避免 hydration 文案漂移。
+  const businessTimeZone = resolveServerBusinessTimeZone()
+  setBusinessTimeZone(businessTimeZone)
+  const timeZoneScript = `window.__MIGAO_TIMEZONE__=${JSON.stringify(businessTimeZone)};`
+
   return (
     <html lang="zh-CN">
       <body>
+        {/* 必须最先执行：业务时区供客户端首帧渲染/时间格式化使用（服务端已按同一配置渲染） */}
+        <script dangerouslySetInnerHTML={{ __html: timeZoneScript }} />
         {/* 必须最先执行：在 Next.js 客户端 router 与任何组件 hydrate 之前还原 URL */}
         <script dangerouslySetInnerHTML={{ __html: SPA_PATH_RESTORE_SCRIPT }} />
         {/* 装上 `performance.measure` 区间守卫（客户端模块顶层执行，早于 React 首次 commit 埋点）—— issue #6946 */}
@@ -71,7 +80,9 @@ export default function RootLayout({
         {/* 装上全局错误上报（幂等；渲染 null）—— issue #8203 */}
         <ClientErrorReporter />
         <AuthProvider>
-          <AuthGuard>{children}</AuthGuard>
+          <TimeZoneProvider>
+            <AuthGuard>{children}</AuthGuard>
+          </TimeZoneProvider>
         </AuthProvider>
         <Toaster 
           position="top-center"

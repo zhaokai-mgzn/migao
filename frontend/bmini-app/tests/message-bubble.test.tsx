@@ -29,7 +29,8 @@ jest.mock('../src/components/cards/OrderCard', () => {
 describe('MessageBubble', () => {
   // 冻结时钟：夹具 created_at 与断言都取自同一固定时刻，与真实时钟完全解耦（#4713）。
   // 否则「模块加载时建夹具 + 若干秒后断言」会随机跨分钟边界 ⇒ 该用例约 10~15% 随机红。
-  const FROZEN_NOW = new Date('2026-09-20T10:00:00')
+  // UTC 02:00 = 业务时区（缺省 Asia/Shanghai）10:00
+  const FROZEN_NOW = new Date('2026-09-20T02:00:00Z')
 
   const baseMsg: Message = {
     id: 'm1',
@@ -71,13 +72,8 @@ describe('MessageBubble', () => {
     jest.useFakeTimers()
     jest.setSystemTime(FROZEN_NOW)
     try {
-      const created = new Date(baseMsg.created_at)
-      const expectedTime =
-        `${String(created.getHours()).padStart(2, '0')}:` +
-        `${String(created.getMinutes()).padStart(2, '0')}`
-
       render(<MessageBubble message={baseMsg} />)
-      expect(screen.getByText(expectedTime)).toBeTruthy()
+      expect(screen.getByText('10:00')).toBeTruthy()
     } finally {
       jest.useRealTimers()
     }

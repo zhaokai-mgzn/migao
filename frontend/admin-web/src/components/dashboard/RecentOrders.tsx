@@ -1,5 +1,6 @@
 'use client'
 
+import { formatBusinessDateTime } from '@/lib/timezone'
 import Link from 'next/link'
 import { ArrowRight, ClipboardList } from 'lucide-react'
 import StatusBadge from '@/components/ui/StatusBadge'
@@ -27,8 +28,8 @@ function formatAmount(amount: number): string {
 
 function formatTime(dateStr?: string): string {
   if (!dateStr) return '--'
-  const d = new Date(dateStr)
-  return `${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`
+  const formatted = formatBusinessDateTime(dateStr)
+  return formatted ? formatted.slice(5) : '--'
 }
 
 export default function RecentOrders({ orders, loading, readFailed = false, emptyText = '暂无订单数据', emptyHint }: RecentOrdersProps) {

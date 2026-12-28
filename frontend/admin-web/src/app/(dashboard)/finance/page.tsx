@@ -1,4 +1,5 @@
 'use client'
+import { businessTodayDate } from '@/lib/timezone'
 import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
@@ -43,7 +44,7 @@ function formatDate(d: Date): string {
 // 「本期」默认时间范围：自然月 = 本月 1 号 ~ 今天。
 // 打开页面即填充开始/结束日期并生效，「本期收入/本期退款」统计口径对用户可见。
 function getCurrentPeriod(): { startDate: string; endDate: string } {
-  const today = new Date()
+  const today = businessTodayDate()
   const firstDay = new Date(today.getFullYear(), today.getMonth(), 1)
   return { startDate: formatDate(firstDay), endDate: formatDate(today) }
 }

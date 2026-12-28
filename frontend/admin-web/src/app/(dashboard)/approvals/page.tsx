@@ -1,4 +1,5 @@
 'use client'
+import { formatBusinessDateTime } from '@/lib/timezone'
 import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -68,7 +69,7 @@ function money(value: number | null | undefined): string {
 }
 
 function fmt(value: string | null | undefined): string {
-  return value ? value.slice(0, 16).replace('T', ' ') : '—'
+  return formatBusinessDateTime(value) || '—'
 }
 
 /**

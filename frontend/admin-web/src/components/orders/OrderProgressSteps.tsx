@@ -1,5 +1,6 @@
 'use client'
 
+import { formatBusinessDateTime } from '@/lib/timezone'
 import { Check } from 'lucide-react'
 import dayjs from 'dayjs'
 import type { OrderStatus } from '@/types'
@@ -68,7 +69,7 @@ export function isPaidStep(status: OrderStatus, paidAt?: string): boolean {
 
 function fmt(time?: string): string | undefined {
   if (!time) return undefined
-  return dayjs(time).format('YYYY-MM-DD HH:mm')
+  return formatBusinessDateTime(time) || undefined
 }
 
 export default function OrderProgressSteps({

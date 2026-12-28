@@ -1,4 +1,5 @@
 'use client'
+import { formatBusinessDateTime } from '@/lib/timezone'
 import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -68,9 +69,9 @@ const SOURCE_LABEL: Record<ReworkSource, string> = {
   worker: '车间返工',
 }
 
-/** 时间是**服务端给的时刻**，本页只格式化，不做时区换算（+08 由后端 `BusinessClock` 定）。 */
+/** 时间按系统配置的业务时区展示（不依赖浏览器时区）。 */
 function fmt(value: string | null | undefined): string {
-  return value ? value.slice(0, 16).replace('T', ' ') : '—'
+  return formatBusinessDateTime(value) || '—'
 }
 
 /** 未完结 = 还在路上（待开工 / 返工中）；页面计数与「已闭环但还在做」这条验收口径同源。 */

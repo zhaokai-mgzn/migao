@@ -3,6 +3,7 @@ package com.migao.admin.controller;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import com.migao.admin.time.BusinessClock;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -63,6 +64,20 @@ class VersionControllerTest extends BaseControllerTest {
         return buildMockMvc(new VersionController(sha, tag, builtAt, env,
                 new org.springframework.beans.factory.support.StaticListableBeanFactory()
                         .getBeanProvider(com.migao.admin.config.MigrationRunner.class)));
+    }
+
+    @Test
+    @DisplayName("⑥ /api/version/timezone 返回当前系统业务时区（前端据此按配置时区展示时间）")
+    void timezoneEndpointReturnsConfiguredBusinessZone() throws Exception {
+        BusinessClock.configureZone("America/New_York");
+        try {
+            mvcWith(SHA, TAG, BUILT_AT)
+                    .perform(get("/api/version/timezone"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.timezone").value("America/New_York"));
+        } finally {
+            BusinessClock.resetZone();
+        }
     }
 
     @Test

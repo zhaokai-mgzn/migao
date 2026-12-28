@@ -1,7 +1,7 @@
 'use client'
 
-import dayjs from 'dayjs'
 import { cn } from '@/lib/utils'
+import { formatBusinessClock, formatBusinessDate } from '@/lib/timezone'
 
 interface DateTimeCellProps {
   value?: string | null
@@ -34,15 +34,11 @@ export default function DateTimeCell({ value, inline = false, className }: DateT
     return <span className={cn('text-neutral-400 text-sm', className)}>-</span>
   }
 
-  // 用原生 Date 做合法性检查，兼容测试 mock
-  const native = new Date(value)
-  if (isNaN(native.getTime())) {
+  const date = formatBusinessDate(value)
+  const time = formatBusinessClock(value)
+  if (!date) {
     return <span className={cn('text-neutral-400 text-sm', className)}>{value}</span>
   }
-
-  const d = dayjs(value)
-  const date = d.format('YYYY-MM-DD')
-  const time = d.format('HH:mm')
 
   if (inline) {
     return (

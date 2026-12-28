@@ -1,4 +1,5 @@
 'use client'
+import { formatBusinessLocale } from '@/lib/timezone'
 import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -75,9 +76,8 @@ function dayBoundary(value: string, endOfDay: boolean): string | undefined {
 }
 
 function formatTime(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString('zh-CN', { hour12: false })
+  const formatted = formatBusinessLocale(value, { hour12: false })
+  return formatted === '—' ? value : formatted
 }
 
 /**

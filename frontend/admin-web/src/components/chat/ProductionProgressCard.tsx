@@ -30,6 +30,7 @@
  * 会话卡是对外/对客口径的**摘要**，两者语义不同（真值源 docs/curtain-production-rules.md §4
  * 两套账分离）。故此处镜像 C 端摘要口径，不把页面表格搬进聊天流。
  */
+import { formatBusinessDate } from '@/lib/timezone'
 import { operationDisplayName } from '@/lib/operation-display'
 
 interface ProductionCardOperation {
@@ -71,9 +72,9 @@ export interface ProductionProgressCardData {
   delivery_date?: string
 }
 
-/** 取日期部分（后端可能下发 ISO 时间戳） */
+/** 取业务时区日期部分（后端可能下发 ISO 时间戳） */
 function formatDate(value: string): string {
-  return value.slice(0, 10)
+  return formatBusinessDate(value) || value.slice(0, 10)
 }
 
 /** 拍平工序列表（positions[].operations[] 优先，兼容扁平 operations[]） */

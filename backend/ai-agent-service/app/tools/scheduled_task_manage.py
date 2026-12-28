@@ -59,7 +59,7 @@ class ScheduledTaskManageTool(BaseTool):
         "【参数】action 必填：create（建一条待办）/ list（查已有待办）/ cancel（取消待办）。"
         "create 必填 fire_at + criterion + action_label + action_url，另需 task_type。"
         "【fire_at 口径】必须是**带时区**的 ISO8601（如 2026-10-10T09:00:00+08:00）—— "
-        "从当前时间（本机时区 Asia/Shanghai）推算，**不要**只给日期。"
+        "从当前时间（系统业务时区（缺省 Asia/Shanghai））推算，**不要**只给日期。"
         "【三件套不可省】criterion（为什么提醒 —— 用**商家自己的话**）/ action_label（去哪办）/ "
         "action_url（后台页地址，如 /customers?keyword=张先生）—— 服务端对三者 fail-closed，缺一即拒。"
         "【反例】'发货了通知我'这类**业务节点**提醒属系统派生（已有每日简报与主动规则），"

@@ -1,4 +1,11 @@
 # 变更日志
+### 系统业务时区可配置：页面时间统一按配置时区展示（2026-12-28，issue #10777）
+
+- 新增部署级系统配置 `MIGAO_TIMEZONE`（缺省 `Asia/Shanghai`；`application.yml` 的 `migao.timezone` 与 `spring.jackson.time-zone` 同源）：在部署机 `.env.site` 写一行、部署后重启生效，为后续国际化时区切换提供单一来源。
+- admin-api 的业务日 / 业务时钟 / 报表时间桶 / SQL 时区 / API 时间序列化全部跟随配置；新增公开只读端点 `GET /api/version/timezone`（仅返回 IANA 时区 ID）。
+- admin-web 与 bmini-app 的时间展示（列表时间列、会话时间、订单 / 财务 / 报表 / 质检 / 库存 / 工人报工 / 计件 / 返工 / 消息气泡 / 订单卡 / 默认日期区间等）统一按系统配置时区换算，不再依赖浏览器或设备本地时区；缺省仍为 UTC+8，存量展示不变。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/time/SystemTimeZoneConfigTest.java`、`VersionControllerTest`、`frontend/admin-web/tests/unit/lib/timezone.test.ts`、`DateTimeCell.test.tsx`、`tests/unit/lib/quality-check.test.ts`、`operation-list.test.ts`、`frontend/bmini-app/tests/business-time.test.ts`、`datetime-single-source.test.ts`。
+
 ### 出库单弹窗底部按钮去重：新建出库单只留一排「取消 / 确认出库」，详情底部改「关闭」（2026-12-28，issue #10774）
 
 - 新建出库单（布料）弹窗的「取消 / 确认出库」移入 Modal footer，不再与组件默认的「取消 / 确定」叠成两排。
