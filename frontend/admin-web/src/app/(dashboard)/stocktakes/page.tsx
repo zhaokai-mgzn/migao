@@ -1,4 +1,5 @@
 'use client'
+import { formatBusinessDateTime } from '@/lib/timezone'
 import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -343,7 +344,7 @@ export default function StocktakesPage() {
                       </span>
                     </td>
                     <td className="py-2 text-neutral-600">{row.note || '—'}</td>
-                    <td className="py-2 text-neutral-600">{row.completedAt ? row.completedAt.slice(0, 16).replace('T', ' ') : '—'}</td>
+                    <td className="py-2 text-neutral-600">{formatBusinessDateTime(row.completedAt) || '—'}</td>
                     <td className="py-2 text-left sticky right-0 bg-white">
                       <Button
                         variant="secondary"

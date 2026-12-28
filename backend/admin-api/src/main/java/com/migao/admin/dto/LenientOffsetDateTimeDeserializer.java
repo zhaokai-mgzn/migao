@@ -1,6 +1,7 @@
 package com.migao.admin.dto;
 
 import com.fasterxml.jackson.core.JsonParser;
+import com.migao.admin.time.BusinessClock;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.JsonDeserializer;
 import org.springframework.boot.jackson.JsonComponent;
@@ -9,7 +10,6 @@ import org.springframework.util.StringUtils;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 
@@ -57,7 +57,7 @@ public class LenientOffsetDateTimeDeserializer extends JsonDeserializer<OffsetDa
             return OffsetDateTime.parse(value);
         } catch (Exception ignored) {
             // 缺偏移量的展示格式（写出时偏移量已被 pattern 丢掉）
-            return LocalDateTime.parse(value, DISPLAY).atZone(ZoneId.systemDefault()).toOffsetDateTime();
+            return LocalDateTime.parse(value, DISPLAY).atZone(BusinessClock.businessZone()).toOffsetDateTime();
         }
     }
 }

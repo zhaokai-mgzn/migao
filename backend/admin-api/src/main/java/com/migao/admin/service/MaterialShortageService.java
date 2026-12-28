@@ -186,12 +186,12 @@ public class MaterialShortageService {
      * 历史深度 SQL（预测层的唯一开关）：销售台账（{@code reason='order'}）的**周桶跨度 / 有效周数**。
      *
      * <p>只读一行两列 —— 本查询**不参与**任何速率 / 耗尽日推算（v1 未接线），只用来判「深度够不够」。
-     * 业务时区口径 {@code Asia/Shanghai} 与 {@link BusinessClock#BUSINESS_ZONE} 同源。</p>
+     * 业务时区口径取 {@link BusinessClock#businessZone()}（系统配置，缺省 Asia/Shanghai）。</p>
      */
     static final String HISTORY_DEPTH_SQL = """
             SELECT MIN(created_at) AS first_at,
                    MAX(created_at) AS last_at,
-                   COUNT(DISTINCT to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'IYYY-IW'))
+                   COUNT(DISTINCT to_char(created_at AT TIME ZONE CAST(? AS text), 'IYYY-IW'))
                        AS active_weeks
               FROM stock_ledger_entries
              WHERE tenant_id = ?
@@ -639,7 +639,8 @@ public class MaterialShortageService {
     // ── 取数辅助 ────────────────────────────────────────────────────────────────
 
     private HistoryDepth readHistoryDepth(Long tenantId) {
-        List<HistoryRow> rows = jdbc().query(HISTORY_DEPTH_SQL, historyMapper, tenantId);
+        List<HistoryRow> rows = jdbc().query(HISTORY_DEPTH_SQL, historyMapper,
+                BusinessClock.businessZone().getId(), tenantId);
         if (rows.isEmpty()) {
             return historyDepth(null, null, 0);
         }

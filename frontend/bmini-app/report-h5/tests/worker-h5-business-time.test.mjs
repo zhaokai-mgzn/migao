@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { businessClockText, businessDateTimeText } from '../src/business-time.mjs'
+import { businessClockText, businessDateTimeText, getBusinessTimeZone, setBusinessTimeZone } from '../src/business-time.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SRC = join(HERE, '..', 'src')
@@ -32,5 +32,16 @@ test('类级守卫：H5 时间面统一复用业务时区真值，不再截串�
     const src = readFileSync(join(SRC, file), 'utf-8')
     assert.match(src, /from '\.\/business-time\.mjs'/, `${file} 必须复用单一真值`)
     assert.doesNotMatch(src, /slice\(\s*(0|5|11)\s*,\s*16\s*\)/, `${file} 不得再截串时间`)
+  }
+})
+
+test('时区跟随系统配置（issue #10777）：切到 America/New_York 后按纽约时间展示', () => {
+  const original = getBusinessTimeZone()
+  try {
+    setBusinessTimeZone('America/New_York')
+    assert.equal(businessDateTimeText('2026-07-04T05:09:00Z'), '2026-07-04 01:09')
+    assert.equal(businessClockText('2026-07-04T05:09:00Z'), '01:09')
+  } finally {
+    setBusinessTimeZone(original)
   }
 })

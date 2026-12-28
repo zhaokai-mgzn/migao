@@ -55,18 +55,16 @@ describe('formatMessageTime（issue #6666 判据 8）', () => {
 
   it('今天的消息 ⇒ 只给 HH:MM（系统时间**冻结到显式时刻**，不读墙钟造期望值）', () => {
     // 🔴「今天」这条语义必须有「现在」这个参照物 ⇒ 用 jest 冻结系统时间（守卫 time_flaky_guard
-    //    的冻结豁免形态）；**不要**改成 `const now = new Date()` 那种读墙钟造期望值的写法 ——
-    //    那正是 issue #4717 那条机械守卫（`tests/unit_ci_workflows/time_flaky_guard.py`）判红的形态，
-    //    而且真会在跨零点/跨时区时随机红（本包实测被它拦过一次）。
+    //    的冻结豁免形态）；输入使用显式 UTC 时刻，期望值按系统业务时区（缺省 Asia/Shanghai）写死。
     jest.useFakeTimers()
-    jest.setSystemTime(new Date(2026, 9, 10, 8, 0, 0))
-    const input = new Date(2026, 9, 10, 9, 5, 0).toISOString()
-    expect(formatMessageTime(input)).toBe('09:05')
+    // UTC 2026-10-10 00:00 = 业务时区 08:00，保证业务日 = 2026-10-10
+    jest.setSystemTime(new Date('2026-10-10T00:00:00Z'))
+    expect(formatMessageTime('2026-10-10T01:05:00Z')).toBe('09:05')
   })
 
   it('非今天 ⇒ MM-DD HH:MM', () => {
-    const d = new Date(2026, 9, 3, 18, 7) // 2026-10-03 18:07 本地
-    expect(formatMessageTime(d.toISOString())).toBe('10-03 18:07')
+    // UTC 2026-10-03 10:07 = Asia/Shanghai 18:07
+    expect(formatMessageTime('2026-10-03T10:07:00Z')).toBe('10-03 18:07')
   })
 
   it('非法 / 空输入 ⇒ 空串（不编时间）', () => {

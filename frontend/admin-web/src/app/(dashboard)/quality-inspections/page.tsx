@@ -1,4 +1,5 @@
 'use client'
+import { businessNowParts, businessDateFromParts } from '@/lib/timezone'
 import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
@@ -41,7 +42,8 @@ import type { QualityInspectionRecord, QualityStats, QualityStatsWindow } from '
  */
 function statsWindowRange(window: QualityStatsWindow): { from?: string; to?: string } {
   if (window === 'all') return {}
-  const now = new Date()
+  const parts = businessNowParts()
+  const now = parts ? businessDateFromParts(parts) : new Date()
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   if (window === 'week') {
     const offset = (start.getDay() + 6) % 7 // 周一 = 0

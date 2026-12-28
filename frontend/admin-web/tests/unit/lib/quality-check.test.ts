@@ -84,9 +84,9 @@ describe('质检展示口径（lib/quality-check.ts）', () => {
     expect(qualityItemName('  ', '  ')).toBe('—')
   })
 
-  it('⑤ 时刻：按浏览器时区渲染成 YYYY-MM-DD HH:mm；缺值 / 解析不出来 ⇒ —（不印 Invalid Date）', () => {
-    const local = new Date(2026, 9, 17, 9, 5, 0)
-    expect(formatMoment(local.toISOString())).toBe('2026-10-17 09:05')
+  it('⑤ 时刻：按系统业务时区渲染成 YYYY-MM-DD HH:mm；缺值 / 解析不出来 ⇒ —（不印 Invalid Date）', () => {
+    // 缺省业务时区 Asia/Shanghai：UTC 01:05 = 业务时区 09:05
+    expect(formatMoment('2026-10-17T01:05:00Z')).toBe('2026-10-17 09:05')
     expect(formatMoment(null)).toBe('—')
     expect(formatMoment('')).toBe('—')
     expect(formatMoment('not-a-date')).toBe('—')

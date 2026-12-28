@@ -130,14 +130,14 @@ final class StatementSupport {
         }
         for (DateTimeFormatter f : DATE_TIME_FORMATS) {
             try {
-                return LocalDateTime.parse(v, f).atZone(BusinessClock.BUSINESS_ZONE).toOffsetDateTime();
+                return LocalDateTime.parse(v, f).atZone(BusinessClock.businessZone()).toOffsetDateTime();
             } catch (DateTimeParseException ignored) {
                 // try next format
             }
         }
         for (DateTimeFormatter f : DATE_FORMATS) {
             try {
-                return LocalDate.parse(v, f).atStartOfDay(BusinessClock.BUSINESS_ZONE).toOffsetDateTime();
+                return LocalDate.parse(v, f).atStartOfDay(BusinessClock.businessZone()).toOffsetDateTime();
             } catch (DateTimeParseException ignored) {
                 // try next format
             }
@@ -212,8 +212,8 @@ final class StatementSupport {
         if (orderCreatedAt == null || statementTime == null) {
             return Long.MAX_VALUE;
         }
-        LocalDate a = orderCreatedAt.atZoneSameInstant(BusinessClock.BUSINESS_ZONE).toLocalDate();
-        LocalDate b = statementTime.atZoneSameInstant(BusinessClock.BUSINESS_ZONE).toLocalDate();
+        LocalDate a = orderCreatedAt.atZoneSameInstant(BusinessClock.businessZone()).toLocalDate();
+        LocalDate b = statementTime.atZoneSameInstant(BusinessClock.businessZone()).toLocalDate();
         return Math.abs(java.time.temporal.ChronoUnit.DAYS.between(a, b));
     }
 

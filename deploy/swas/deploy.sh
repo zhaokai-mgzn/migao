@@ -119,6 +119,7 @@ REGISTRY=${ACR_REGISTRY:-crpi-qdcgkzwx9p9zckga.cn-hangzhou.personal.cr.aliyuncs.
 #
 # 配置来源（按顺序）：环境变量 > `/opt/migao-deploy/.env.site` > 默认 `migaozn.com`。
 # 生产机写 `.env.site` 一行即可：`MIGAO_PUBLIC_DOMAIN=cytda.com`。
+# 可选：`MIGAO_TIMEZONE=America/New_York`（系统业务时区，缺省 Asia/Shanghai；部署后生效）。
 # 缺省值 = `migaozn.com` ⇒ 测试环境渲染结果与改前**逐字相同**（default 分支是纯 cp，不跑 sed）。
 # 判据：tests/unit_ci_workflows/test_prod_domain_rendering.py
 # ══════════════════════════════════════════════════════════════════════════════

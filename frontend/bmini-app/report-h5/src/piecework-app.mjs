@@ -8,9 +8,11 @@
 //   ② 计件读数**只**来自 `GET /api/worker/piecework`（本页不求和、不算日期边界）；
 //   ③ 401 ⇒ 显式回落「请先登录」，并给登录页真链接（不静默重试、不按上一个人的身份读钱）。
 
+import { ensureBusinessTimeZone } from './timezone-boot.mjs'
 import { createApi, SESSION_EXPIRED } from './api.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
 import { PIECEWORK_UNREADABLE, renderPiecework } from './piecework.mjs'
+
 
 /** 登录页（同源静态页；本页未登录时的出口）。 */
 export const PIECEWORK_LOGIN_HREF = './'
@@ -174,6 +176,8 @@ export function createPieceworkApp({ doc, api, location = globalThis.location, r
 
 /** 浏览器入口（`piecework.html` 用 `<script type="module">` 直接加载，无构建步骤）。 */
 export async function boot() {
+  // 系统业务时区（issue #10777）：渲染前读取，时间展示按配置时区换算
+  await ensureBusinessTimeZone()
   // WebView 83 没有 flex `gap`（issue #8336 / UI-148）⇒ 先量一次再上兜底类
   installFlexGapFallback(globalThis.document)
   const api = createApi({ storage: globalThis.localStorage, deviceLabel: 'H5' })

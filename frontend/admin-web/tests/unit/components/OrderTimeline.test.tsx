@@ -2,7 +2,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import dayjs from 'dayjs'
 import OrderTimeline from '@/components/orders/OrderTimeline'
 import type { StatusHistory } from '@/types'
 
@@ -55,10 +54,9 @@ describe('OrderTimeline', () => {
       render(<OrderTimeline currentStatus="pending_shipment" statusHistory={history} />)
       // issue #6664 第 7 条：时间走唯一真值源 DateTimeCell（两行：YYYY-MM-DD + HH:mm），
       // 不再是自拼的 `MM-DD HH:mm` 单行文本 ⇒ 分别断言日期行与时刻行（时区无关）。
-      const d = dayjs('2025-06-01T10:00:00Z')
-      // 该日期在**步骤条**与**状态变更记录**两处都出现（同一条 history）⇒ 用 getAll 并断言两处都在
-      expect(screen.getAllByText(d.format('YYYY-MM-DD')).length).toBeGreaterThanOrEqual(1)
-      expect(screen.getAllByText(d.format('HH:mm')).length).toBeGreaterThanOrEqual(1)
+      // 业务时区（Asia/Shanghai）：UTC 10:00 ⇒ 18:00；该日期在步骤条与状态变更记录两处都出现
+      expect(screen.getAllByText('2025-06-01').length).toBeGreaterThanOrEqual(1)
+      expect(screen.getAllByText('18:00').length).toBeGreaterThanOrEqual(1)
     })
 
     it('does not show time on steps without history', () => {
@@ -67,8 +65,7 @@ describe('OrderTimeline', () => {
       ]
       render(<OrderTimeline currentStatus="pending_shipment" statusHistory={history} />)
       // 只有一条 history ⇒ 日期行恰好出现在**两处**（步骤条 + 状态变更记录），不会更多
-      const expected = dayjs('2025-06-01T10:00:00Z').format('YYYY-MM-DD')
-      expect(screen.getAllByText(expected).length).toBe(2)
+      expect(screen.getAllByText('2025-06-01').length).toBe(2)
     })
   })
 
@@ -90,10 +87,9 @@ describe('OrderTimeline', () => {
       ]
       render(<OrderTimeline currentStatus="closed" statusHistory={history} />)
       // issue #6664 第 7 条：改走 DateTimeCell（两行 YYYY-MM-DD + HH:mm），逐行断言（时区无关）
-      const d = dayjs('2025-06-02T14:30:00Z')
-      // 关闭时间在步骤条与状态变更记录各一处（同一条 history）
-      expect(screen.getAllByText(d.format('YYYY-MM-DD')).length).toBeGreaterThanOrEqual(1)
-      expect(screen.getAllByText(d.format('HH:mm')).length).toBeGreaterThanOrEqual(1)
+      // 关闭时间：UTC 14:30 ⇒ 业务时区 22:30；在步骤条与状态变更记录各一处
+      expect(screen.getAllByText('2025-06-02').length).toBeGreaterThanOrEqual(1)
+      expect(screen.getAllByText('22:30').length).toBeGreaterThanOrEqual(1)
     })
 
     it('does not show check icons when closed', () => {

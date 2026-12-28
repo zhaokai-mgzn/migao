@@ -2208,6 +2208,15 @@
         "imperative": []
       }
     ],
+    "GET /api/version/timezone": [
+      {
+        "controller": "com/migao/admin/controller/VersionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "GET /api/worker/batch-stock/batches": [
       {
         "controller": "com/migao/admin/controller/WorkerBatchStockController.java",

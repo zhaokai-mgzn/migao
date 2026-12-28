@@ -10,10 +10,12 @@
 //   ④ 打印**只有一个调用点**（`printLabel`）—— 预览里那个「打印标签」按钮，
 //      打印态由 `ship-label.css` 隔离（只有标签上纸）。
 
+import { ensureBusinessTimeZone } from './timezone-boot.mjs'
 import { createApi, SESSION_EXPIRED } from './api.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
 import { escapeHtml } from '../../shared/worker/shipment.mjs'
 import { outboundOrderIdFromSearch, renderFinishedCurtains, renderOutboundOrderDetail, renderReadyOrders, renderShipLabel, shipLabelLengthMm, shipLabelPageRule, syncFirstPageRule } from './shipment.mjs'
+
 
 /** 登录页（同源静态页；本页未登录时的出口）。 */
 export const SHIPMENT_LOGIN_HREF = './'
@@ -364,6 +366,8 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
 
 /** 浏览器入口（`shipment.html` 用 `<script type="module">` 直接加载，无构建步骤）。 */
 export async function boot() {
+  // 系统业务时区（issue #10777）：渲染前读取，时间展示按配置时区换算
+  await ensureBusinessTimeZone()
   // WebView 83 没有 flex `gap`（issue #8336 / UI-148）⇒ 先量一次再上兜底类
   installFlexGapFallback(globalThis.document)
   const api = createApi({ storage: globalThis.localStorage, deviceLabel: 'H5' })

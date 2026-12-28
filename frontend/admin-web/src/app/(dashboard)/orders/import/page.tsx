@@ -1,5 +1,6 @@
 'use client'
 
+import { businessTodayDateString } from '@/lib/timezone'
 import { MigrationWizard } from '@/components/migration/MigrationWizard'
 import { migrationApi } from '@/lib/migration-api'
 
@@ -11,9 +12,7 @@ import { migrationApi } from '@/lib/migration-api'
  * 商品本期不导入：货号必须命中已存在的 SKU。
  */
 function todayYmd(): string {
-  const now = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  return businessTodayDateString()
 }
 
 export default function OrderImportPage() {

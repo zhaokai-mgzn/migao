@@ -14,6 +14,7 @@
 //   ⑥ 报返工（issue #7992）= **既有** `reportRework`（`POST /api/worker/production/rework`）——
 //      与【完成】同屏但**次要**档；上下文 = 刚扫的那张码（工人不再选一次机器）。
 
+import { ensureBusinessTimeZone } from './timezone-boot.mjs'
 import { createApi, SESSION_EXPIRED } from './api.mjs'
 import { autoReportable } from './render.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
@@ -21,6 +22,7 @@ import { parseScanInput } from './scan-input.mjs'
 import { createScanBuffer, initialMachineState, MACHINE_LOGIN_HREF, machineBatchBlocked, machineBatchNo, machineBatchRequired, reduceMachine, renderMachine, resumePending } from './machine.mjs'
 // 未确认提交的幂等键**与手机报工页共用同一把**（同一个 storage 契约、同一份判据）⇒ 键名只有一处
 import { PENDING_REQUEST_KEY, PENDING_REWORK_REQUEST_KEY } from './app.mjs'
+
 
 /** 造一个「本机唯一」的幂等键（与 app.mjs 同口径：补传必须复用同一个键，绝不能重发时重新生成）。 */
 function newRequestId() {
@@ -306,6 +308,8 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
 
 /** 浏览器入口（`machine.html` 用 `<script type="module">` 直接加载，无构建步骤）。 */
 export async function boot() {
+  // 系统业务时区（issue #10777）：渲染前读取，时间展示按配置时区换算
+  await ensureBusinessTimeZone()
   // WebView 83 没有 flex `gap`（issue #8336 / UI-148）⇒ 先量一次再上兜底类
   installFlexGapFallback(globalThis.document)
   const storage = globalThis.localStorage

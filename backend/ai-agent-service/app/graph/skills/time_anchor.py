@@ -24,11 +24,13 @@
 - **每回合现算，绝不缓存** —— 缓存跨天就是「今天永远是那天」；
 - 明令禁止编造日期 / 用猜测的区间查数（只说「今天是 X」不够，模型仍可能换算错）。
 """
+import os
 from datetime import datetime
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-TZ = "Asia/Shanghai"
+# 系统业务时区（部署级配置；缺省 Asia/Shanghai，与 admin-api / 前端同源）
+TZ = (os.environ.get("MIGAO_TIMEZONE") or "Asia/Shanghai").strip()
 WEEKDAYS = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
 
 HEADING = "## 时间基准（每次请求现算，勿推测）"

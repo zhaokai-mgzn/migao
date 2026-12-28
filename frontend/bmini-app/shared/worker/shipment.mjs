@@ -7,6 +7,8 @@
 // 测试：report-h5/tests/worker-shared-shipment.test.mjs（行为）+ worker-shared-shipment-guard.test.mjs
 // （静态守卫：壳里再长第二份规则实现即红）。
 
+import { formatBusinessDate } from './timezone.mjs'
+
 /** 缺值占位符（与发货单纸面同口径；**不是** 0、不是空串、不是「未知」）。 */
 export const SHIP_LABEL_MISSING = '—'
 /** 旧导出名（页面 / 标签行同口径）。 */
@@ -65,11 +67,8 @@ export function setsText(order) {
   return `${total} 套`
 }
 
-/** 业务时区 Asia/Shanghai = UTC+8（无夏令时）—— 与后端 `businessClock` 同口径。 */
-const SHANGHAI_OFFSET_MINUTES = 8 * 60
-
 /**
- * 下单日期：`created_at`（ISO / 带偏移）⇒ `YYYY-MM-DD`，按**业务时区**取日。
+ * 下单日期：`created_at`（ISO / 带偏移）⇒ `YYYY-MM-DD`，按**系统业务时区**取日（issue #10777）。
  *
  * 不按 UTC / 浏览器本地时区切字符串：`2026-09-01T16:30:00Z` 在上海是 **09-02** 00:30。
  * 缺值 / 坏值 ⇒ `—`（不猜今天、不印 `Invalid Date`）。
@@ -77,13 +76,7 @@ const SHANGHAI_OFFSET_MINUTES = 8 * 60
 export function shipLabelDateText(value) {
   const raw = value == null ? '' : String(value).trim()
   if (raw === '') return SHIP_LABEL_MISSING
-  const at = new Date(raw)
-  if (Number.isNaN(at.getTime())) return SHIP_LABEL_MISSING
-  const local = new Date(at.getTime() + SHANGHAI_OFFSET_MINUTES * 60 * 1000)
-  const year = local.getUTCFullYear()
-  const month = String(local.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(local.getUTCDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return formatBusinessDate(raw) || SHIP_LABEL_MISSING
 }
 
 /**

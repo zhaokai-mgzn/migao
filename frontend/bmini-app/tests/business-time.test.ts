@@ -17,6 +17,7 @@
 import fs from 'fs'
 import path from 'path'
 import { businessClockText, businessDateTimeText } from '../src/utils/businessTime'
+import { getBusinessTimeZone, setBusinessTimeZone } from '../src/utils/timezone'
 
 const ROOT = path.resolve(__dirname, '..')
 const SRC = path.join(ROOT, 'src')
@@ -65,6 +66,20 @@ describe('业务时区时间展示单一真值（issue #10439）', () => {
     for (const bad of [null, undefined, '', '  ', '2026-12-21', 'not-a-dateT00:00:00Z']) {
       expect(businessDateTimeText(bad)).toBe('')
       expect(businessClockText(bad)).toBe('')
+    }
+  })
+
+  it('时区跟随系统配置（issue #10777）：切到 America/New_York 后按纽约时间展示', () => {
+    const original = getBusinessTimeZone()
+    try {
+      setBusinessTimeZone('America/New_York')
+      // UTC 05:09 ⇐ 纽约夏令时 -04:00 = 01:09；切换前缺省 Asia/Shanghai = 13:09
+      expect(businessDateTimeText('2026-07-04T05:09:00Z')).toBe('2026-07-04 01:09')
+      expect(businessClockText('2026-07-04T05:09:00Z')).toBe('01:09')
+      // 不带时区的服务端本地时间仍保持「只切不改」
+      expect(businessDateTimeText('2026-12-21T05:09')).toBe('2026-12-21 05:09')
+    } finally {
+      setBusinessTimeZone(original)
     }
   })
 })

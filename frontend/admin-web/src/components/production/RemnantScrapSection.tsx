@@ -1,4 +1,5 @@
 'use client'
+import { formatBusinessLocale } from '@/lib/timezone'
 import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
@@ -23,9 +24,7 @@ function num(value?: number | null): string {
 }
 
 function time(value?: string | null): string {
-  if (!value) return '—'
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-CN')
+  return formatBusinessLocale(value)
 }
 
 /** 余料台账页的「报废原料」分区（issue #10469）：不新增菜单，只读列表。 */
