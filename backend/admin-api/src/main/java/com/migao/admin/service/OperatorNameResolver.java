@@ -45,7 +45,7 @@ public class OperatorNameResolver {
     /** 批量解析：返回「入参值 → 员工姓名」的映射（仅含命中租户内员工的值）。 */
     public Map<String, String> resolveAll(Long tenantId, Collection<String> operators) {
         if (tenantId == null || operators == null || operators.isEmpty()) {
-            return Map.of();
+            return new HashMap<>();
         }
         Set<String> keys = new LinkedHashSet<>();
         for (String operator : operators) {
@@ -54,7 +54,7 @@ public class OperatorNameResolver {
             }
         }
         if (keys.isEmpty()) {
-            return Map.of();
+            return new HashMap<>();
         }
         List<User> users = userMapper.selectList(new LambdaQueryWrapper<User>()
                 .eq(User::getTenantId, tenantId)
