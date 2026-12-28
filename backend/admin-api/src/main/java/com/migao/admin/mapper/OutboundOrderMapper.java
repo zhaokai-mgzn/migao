@@ -6,6 +6,7 @@ import com.migao.admin.entity.OutboundOrder;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 /**
  * 出库单（V196，issue #7750）。
@@ -47,4 +48,12 @@ public interface OutboundOrderMapper extends BaseMapper<OutboundOrder> {
             + " #{o.createdBy,jdbcType=VARCHAR})"
             + " ON CONFLICT (tenant_id, outbound_no) WHERE deleted = 0 DO NOTHING")
     int insertIgnoreOutboundNoConflict(@Param("o") OutboundOrder order);
+
+    /** 本租户当天已用最大出库序号（issue #10709）：服务重启后取号起点 = 库内最大号 + 1。 */
+    @InterceptorIgnore(tenantLine = "true")
+    @Select("SELECT outbound_no FROM outbound_orders "
+            + "WHERE tenant_id = #{tenantId} AND outbound_no LIKE (CAST(#{prefix} AS VARCHAR) || '%') "
+            + "AND outbound_no ~ ('^' || CAST(#{prefix} AS VARCHAR) || '[0-9]+$') "
+            + "ORDER BY LENGTH(outbound_no) DESC, outbound_no DESC LIMIT 1")
+    String selectMaxOutboundNo(@Param("prefix") String prefix, @Param("tenantId") Long tenantId);
 }

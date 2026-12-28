@@ -446,15 +446,19 @@ public class OutboundOrderService {
     }
 
     /**
-     * 出库单号取号（CK-yyMMdd-NNN）。
-     *
-     * <p>与入库单号（{@code RK-…}）、加工单号 {@code JG-…} 同族：前缀 + 日期 + 序号。序号是进程内原子
-     * 计数器（降低同秒重叠），**号归不归我由 DB 唯一的单号索引在插入那一刻裁**
-     * （{@link #insertWithFreshOutboundNo}；issue #8490）。</p>
+     * 出库单号起点（issue #10709）：本租户当天已用最大号 + 1；查不到才回落进程内计数器。
+     * 号归不归我仍由 DB 唯一索引在插入那一刻裁（{@link #insertWithFreshOutboundNo}）。
      */
-    private String generateOutboundNo() {
-        return DocNoFormat.withSeq(DocNoFormat.prefix("CK", businessClock.today()),
-                OUTBOUND_SEQ.incrementAndGet());
+    private int nextOutboundSeq(String prefix, Long tenantId) {
+        String max = outboundOrderMapper.selectMaxOutboundNo(prefix, tenantId);
+        if (max != null && max.length() > prefix.length()) {
+            try {
+                return (Integer.parseInt(max.substring(prefix.length())) + 1) % DocNoFormat.DAILY_SEQ_MOD;
+            } catch (NumberFormatException ignored) {
+                // 脏后缀 ⇒ 回落计数器，仍由唯一索引裁决
+            }
+        }
+        return OUTBOUND_SEQ.incrementAndGet();
     }
 
     /**
@@ -462,10 +466,9 @@ public class OutboundOrderService {
      * ⇒ 换候选重来；连续 {@value} 次全被抢 ⇒ 显式抛 {@code OUTBOUND_NO_EXHAUSTED}(409)，
      * <b>不静默用一个可能重复的号</b>。
      *
-     * <p>为什么是 20（同族口径，见 {@code INBOUND_NO_ATTEMPTS} / {@code BATCH_NO_ATTEMPTS}）：远超
-     * 「同一天重启 20 次且每次都恰好撞上」的实际情况。<b>已知代价</b>（如实登记）：当天已用号 ≥ 20 时
-     * 重启后的第一批出库会被显式拒绝（回 409、零副作用），而不是静默重号 —— 判据见
-     * {@code OutboundNoTakeRaceRealDbTest} 判据 ④。</p>
+     * <p>为什么是 20（同族口径，见 {@code INBOUND_NO_ATTEMPTS} / {@code BATCH_NO_ATTEMPTS}）：候选起点
+     * 已改为库内当天最大号 + 1（issue #10709），20 次只用于吸收真正并发抢占造成的连续冲突；连续失败仍
+     * 显式 409、不静默重号 —— 判据见 {@code OutboundNoTakeRaceRealDbTest} 判据 ④（重启在已占头部后取 021 成功）。</p>
      */
     private static final int OUTBOUND_NO_ATTEMPTS = 20;
 
@@ -504,10 +507,12 @@ public class OutboundOrderService {
     private void insertWithFreshOutboundNo(OutboundOrder order) {
         // 主键由服务端生成：手写 INSERT 不走 MyBatis-Plus 的 ASSIGN_UUID（与入库单同一批写面同口径）
         order.setId(UUID.randomUUID().toString().replace("-", ""));
+        String prefix = DocNoFormat.prefix("CK", businessClock.today());
+        int start = nextOutboundSeq(prefix, order.getTenantId());
         String taken = AtomicNoAllocator.take(OUTBOUND_NO_ATTEMPTS, "出库单号", order.getTenantId(),
                 attempt -> attempt == 0 && OUTBOUND_NO_PROBE_FIRST_CANDIDATE != null
                         ? OUTBOUND_NO_PROBE_FIRST_CANDIDATE
-                        : generateOutboundNo(),
+                        : DocNoFormat.withSeq(prefix, start + attempt),
                 candidate -> {
                     order.setOutboundNo(candidate);
                     return outboundOrderMapper.insertIgnoreOutboundNoConflict(order) == 1;
