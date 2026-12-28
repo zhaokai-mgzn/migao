@@ -617,8 +617,10 @@ public class InboundOrderService {
                             "同一租户内批次号必须唯一；请修改该行的批次号后重新提交（本次入库未生效，库存未变）");
                 }
             } else {
+                String batchPrefix = DocNoFormat.prefix("PC", businessClock.today());
+                int batchStart = nextBatchSeq(batchPrefix, tenantId);
                 for (int attempt = 0; attempt < BATCH_NO_ATTEMPTS && batchNo == null; attempt++) {
-                    String candidate = generateBatchNo();
+                    String candidate = DocNoFormat.withSeq(batchPrefix, batchStart + attempt);
                     batch.setBatchNo(candidate);
                     // 测试探针（issue #6248）：把「候选已定 → 交给 DB 裁」之间的窗口拉长（生产恒为 0，
                     // 无分支成本），用于证明「读-判-写」窗口可被利用；见 BatchNoTakeRaceRealDbTest。
@@ -1096,8 +1098,10 @@ public class InboundOrderService {
             throw BusinessException.validationError("批次号预生成数量必须在 1~100 之间");
         }
         List<String> result = new ArrayList<>(count);
+        String prefix = DocNoFormat.prefix("PC", businessClock.today());
+        int start = nextBatchSeq(prefix, tenantId);
         for (int attempt = 0; attempt < count * BATCH_NO_ATTEMPTS && result.size() < count; attempt++) {
-            String candidate = generateBatchNo();
+            String candidate = DocNoFormat.withSeq(prefix, start + attempt);
             Long used = stockBatchMapper.selectCount(new LambdaQueryWrapper<StockBatch>()
                     .eq(StockBatch::getTenantId, tenantId)
                     .eq(StockBatch::getBatchNo, candidate));
@@ -1211,15 +1215,21 @@ public class InboundOrderService {
     }
 
     /**
-     * 入库单号：{@code RK-yyMMdd-NNN}。
+     * 入库单号起点（issue #10709）：本租户当天已用最大号 + 1；查不到（无库回落单测）才用进程内计数器。
      *
-     * <p>与订单号（17 位数字）、加工单号 {@code JG-yyMMdd-NNN}、售后单号 {@code AS-*} 同族：
-     * 前缀 + 日期 + 序号。序号是进程内原子计数器（降低同秒重叠），**号归不归我由 DB 唯一的单号索引
-     * 在插入那一刻裁**（{@link #insertWithFreshInboundNo}；issue #6266）。</p>
+     * <p>进程内 {@code INBOUND_SEQ} 重启归零，若仍从 0001 起，当天已用 ≥20 时 20 次重试会全部撞号。
+     * 起点改读库内最大号（{@link InboundOrderMapper#selectMaxInboundNo}），冲突仍由插入那一条语句裁决。</p>
      */
-    private String generateInboundNo() {
-        return DocNoFormat.withSeq(DocNoFormat.prefix("RK", businessClock.today()),
-                INBOUND_SEQ.incrementAndGet());
+    private int nextInboundSeq(String prefix, Long tenantId) {
+        String max = inboundOrderMapper.selectMaxInboundNo(prefix, tenantId);
+        if (max != null && max.length() > prefix.length()) {
+            try {
+                return (Integer.parseInt(max.substring(prefix.length())) + 1) % DocNoFormat.DAILY_SEQ_MOD;
+            } catch (NumberFormatException ignored) {
+                // 脏后缀 ⇒ 回落计数器，仍由唯一索引裁决
+            }
+        }
+        return INBOUND_SEQ.incrementAndGet();
     }
 
     /**
@@ -1227,9 +1237,9 @@ public class InboundOrderService {
      * ⇒ 换候选重来；连续 {@value} 次全被抢 ⇒ 显式抛 {@code INBOUND_NO_EXHAUSTED}(409)，
      * <b>不静默用一个可能重复的号</b>。
      *
-     * <p>为什么是 20（同族口径，见 {@code BATCH_NO_ATTEMPTS}）：远超「同一天重启 20 次且每次都恰好
-     * 撞上」的实际情况。<b>已知代价</b>（如实登记）：当天已用号 ≥ 20 时重启后的第一批建单会被显式拒绝
-     * （回 409、零副作用），而不是静默重号 —— 判据见 {@code InboundNoTakeRaceRealDbTest} 判据 ④。</p>
+     * <p>为什么是 20（同族口径，见 {@code BATCH_NO_ATTEMPTS}）：服务重启的候选起点已改为库内最大号 + 1
+     * （issue #10709），20 次只用于吸收真正并发抢占 / 脏数据造成的连续冲突；连续失败仍显式 409、
+     * 不静默重号 —— 判据见 {@code InboundNoTakeRaceRealDbTest} 判据 ④（重启在已占头部后取 021 成功）。</p>
      */
     private static final int INBOUND_NO_ATTEMPTS = 20;
 
@@ -1272,11 +1282,13 @@ public class InboundOrderService {
     private InboundOrder insertWithFreshInboundNo(InboundOrder order) {
         // 主键由服务端生成：手写 INSERT 不走 MyBatis-Plus 的 ASSIGN_UUID（单号同一批写面同口径）
         order.setId(UUID.randomUUID().toString().replace("-", ""));
+        String prefix = DocNoFormat.prefix("RK", businessClock.today());
+        int start = nextInboundSeq(prefix, order.getTenantId());
         // 重试骨架在 AtomicNoAllocator（与出库建单取号**同一份实现**，不各写一份循环）
         String taken = AtomicNoAllocator.take(INBOUND_NO_ATTEMPTS, "入库单号", order.getTenantId(),
                 attempt -> attempt == 0 && INBOUND_NO_PROBE_FIRST_CANDIDATE != null
                         ? INBOUND_NO_PROBE_FIRST_CANDIDATE
-                        : generateInboundNo(),
+                        : DocNoFormat.withSeq(prefix, start + attempt),
                 candidate -> {
                     order.setInboundNo(candidate);
                     return inboundOrderMapper.insertIgnoreInboundNoConflict(order) == 1;
@@ -1319,14 +1331,19 @@ public class InboundOrderService {
     }
 
     /**
-     * 批次号：{@code PC-yyMMdd-NNN}（{@code PC} = 批次拼音首字母，与 JG/AS/FIN/RK 不撞前缀）。
-     *
-     * <p><b>一个 SKU 行 = 一个批次</b>（V111 文件头的用户裁定）：每次调用生成一个号，
-     * 由 {@link #post} 在明细行循环内**逐行**取 —— 同一 SKU 的两行若缸号不同，本就是两批。</p>
+     * 批次号起点（issue #10709）：本租户当天已用最大号 + 1；查不到才回落进程内计数器。
+     * 一个 SKU 行 = 一个批次，{@link #post} 在明细行循环内逐行取号。
      */
-    private String generateBatchNo() {
-        return DocNoFormat.withSeq(DocNoFormat.prefix("PC", businessClock.today()),
-                BATCH_SEQ.incrementAndGet());
+    private int nextBatchSeq(String prefix, Long tenantId) {
+        String max = stockBatchMapper.selectMaxBatchNo(prefix, tenantId);
+        if (max != null && max.length() > prefix.length()) {
+            try {
+                return (Integer.parseInt(max.substring(prefix.length())) + 1) % DocNoFormat.DAILY_SEQ_MOD;
+            } catch (NumberFormatException ignored) {
+                // 脏后缀 ⇒ 回落计数器，仍由唯一索引裁决
+            }
+        }
+        return BATCH_SEQ.incrementAndGet();
     }
 
     /**
@@ -1334,10 +1351,9 @@ public class InboundOrderService {
      * ⇒ 换候选重来；连续 {@value} 次全被抢 ⇒ 显式抛 {@code BATCH_NO_EXHAUSTED}(409)，
      * <b>不静默用一个可能重复的号</b>。
      *
-     * <p>为什么是 20（同族口径，见 {@code InboundOrderService#nextFreeInboundNo}）：远超
-     * 「同一天重启 20 次且每次都恰好撞上」的实际情况。<b>已知代价</b>（如实登记）：当天已用号 ≥ 20 时
-     * 重启后的第一批过账会被显式拒绝（回 409、零副作用），而不是静默重号 —— 判据见
-     * {@code BatchNoTakeRaceRealDbTest} 判据 ③。</p>
+     * <p>为什么是 20（同族口径，见 {@code InboundOrderService#nextFreeInboundNo}）：候选起点已改为
+     * 库内当天最大号 + 1（issue #10709），20 次只用于吸收真正并发抢占造成的连续冲突；连续失败仍显式
+     * 409、不静默重号 —— 判据见 {@code BatchNoTakeRaceRealDbTest} 判据 ③/⑤（头部已占 20 个仍取 021 成功）。</p>
      */
     private static final int BATCH_NO_ATTEMPTS = 20;
 
