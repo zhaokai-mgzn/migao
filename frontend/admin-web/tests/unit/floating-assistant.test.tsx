@@ -414,6 +414,29 @@ describe('FloatingAssistant', () => {
     expect(hideControl.className).toContain('[@media(pointer:coarse)]:opacity-100')
   })
 
+  // ── 隐藏态唤出条的设计契约（issue #10737）：与隐藏拉手同源品牌深蓝渐变，不再是白底灰边把手 ──
+  it('隐藏态唤出条与隐藏拉手同源：品牌深蓝渐变 + 白色 chevron-left，不再是白底灰边把手', () => {
+    render(<FloatingAssistant />)
+    fireEvent.click(screen.getByLabelText('隐藏到右侧'))
+    const tab = screen.getByTestId('float-fab-hidden-tab')
+    // 色板与 MibaoLogo / 隐藏拉手逐值同源
+    expect(tab.className).toContain('from-[#6a84ac]')
+    expect(tab.className).toContain('via-[#48618f]')
+    expect(tab.className).toContain('to-[#2e3d5c]')
+    // 左缘品牌把手形态：左侧圆角（与右缘拉手镜像），贴右边
+    expect(tab.className).toContain('rounded-l-full')
+    expect(tab.className).toContain('fixed right-0')
+    expect(tab.className).toContain('text-white')
+    expect(tab.className).not.toContain('bg-white')
+    expect(tab.className).not.toContain('border-neutral-200')
+    // 图标白色 + 左向 chevron（方向语义 = 往左展开）
+    expect(within(tab).getByTestId('icon-chevron-left').getAttribute('class') ?? '').toContain('w-3.5')
+    // hover / focus 仍加宽，几何与展开行为不变
+    expect(tab.className).toContain('hover:w-7')
+    expect(tab.className).toContain('focus-visible:w-7')
+    expect(tab.className).toContain('animate-fab-edge-in')
+  })
+
   it('生意管家机器人图标统一用 MibaoLogo（浮球 / 浮窗头部 / 最小化头部），不再出现 🤖 emoji', () => {
     const { container } = render(<FloatingAssistant />)
     const fabLogo = within(screen.getByTitle('打开生意管家')).getByTestId('mibao-logo')
