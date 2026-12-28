@@ -198,18 +198,28 @@ public class WorkerShipmentReadyService {
                 .eq(Order::getTenantId, tenantId)
                 .eq(Order::getDeleted, 0)
                 .last("LIMIT 1"));
+        // issue #10712：成品标签二维码改用订单号（内容更短、弱光更好扫）⇒
+        // 深链 / 已发货重扫可能带订单号进来，按 id 查不到时再按订单号解析；下游统一用真实 id。
+        if (order == null) {
+            order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                    .eq(Order::getOrderNo, orderId)
+                    .eq(Order::getTenantId, tenantId)
+                    .eq(Order::getDeleted, 0)
+                    .last("LIMIT 1"));
+        }
         if (order == null) {
             return null;
         }
+        String resolvedOrderId = order.getId();
         Map<String, Map<String, Object>> completion = processingSetReadService.setCompletionByOrderIds(
-                List.of(orderId), tenantId);
-        Map<String, Object> sets = completion.getOrDefault(orderId, Map.of());
-        List<FinishedGoodsStock> stockRows = loadStockByOrder(List.of(orderId), tenantId)
-                .getOrDefault(orderId, List.of());
-        List<OrderItem> orderItems = loadOrderItemsByOrder(List.of(orderId), tenantId)
-                .getOrDefault(orderId, List.of());
+                List.of(resolvedOrderId), tenantId);
+        Map<String, Object> sets = completion.getOrDefault(resolvedOrderId, Map.of());
+        List<FinishedGoodsStock> stockRows = loadStockByOrder(List.of(resolvedOrderId), tenantId)
+                .getOrDefault(resolvedOrderId, List.of());
+        List<OrderItem> orderItems = loadOrderItemsByOrder(List.of(resolvedOrderId), tenantId)
+                .getOrDefault(resolvedOrderId, List.of());
         Map<String, List<ProcessingSetPartToken>> optionTokensByItem =
-                loadOptionTokensByItem(tenantId, orderId);
+                loadOptionTokensByItem(tenantId, resolvedOrderId);
         Map<String, Object> row = rowView(order, sets, orderItems, stockRows);
         row.put("completed_sets", sets.get("completed_sets"));
         row.put("all_pieces_in_stock", allPiecesInStockForOutbound(order, stockRows, tenantId));

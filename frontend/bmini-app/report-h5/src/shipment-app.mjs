@@ -154,9 +154,11 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
       orders = Array.isArray((data == null ? void 0 : data.items)) ? data.items : []
       labelOrderId = null
       if (requestedOrderId) {
-        const matched = orders.find((o) => (o == null ? void 0 : o.order_id) === requestedOrderId)
+        // issue #10712：成品标签二维码带订单号（内容更短、弱光更好扫）；旧链接带 order_id。
+        // 命中待出库列表后统一用真实 order_id 定位预览行，后端 outbound-view 同样兼容两种键。
+        const matched = orders.find((o) => o && (o.order_id === requestedOrderId || o.order_no === requestedOrderId))
         if (matched) {
-          labelOrderId = requestedOrderId
+          labelOrderId = matched.order_id || requestedOrderId
           drawReady()
         } else if (notice) {
           // 出库完成成功提示优先于深链详情（issue #10691）：本单已离开待出库列表，
