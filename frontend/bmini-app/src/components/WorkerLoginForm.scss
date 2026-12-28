@@ -103,6 +103,7 @@
   }
 }
 
+.worker-login-form {
   /* 「记住密码」（issue #10785）：与登录页同形 */
   &__remember {
     display: flex;
@@ -138,3 +139,4 @@
     @include font-size-scaled(26);
     color: $text-secondary;
   }
+}
