@@ -1,4 +1,4 @@
-// case_ids: PG-045, PG-093
+// case_ids: PG-045, PG-093, BM-090
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,6 +15,7 @@ import com.migao.admin.mapper.ProcessingOrderMapper;
 import com.migao.admin.mapper.ProcessingOrderSetMapper;
 import com.migao.admin.mapper.ProductAttributeMapper;
 import com.migao.admin.mapper.TenantParamAuditMapper;
+import com.migao.admin.time.BusinessClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -339,6 +340,47 @@ class WorkerCuttingHeightServiceTest {
         assertThat(out.get("logical_name")).isEqualTo("裁剪");
         assertThat(out.get("completed")).isEqualTo(false);
         assertThat(out.get("needs_selection")).isEqualTo(List.of());
+    }
+
+    @Test
+    @DisplayName("⑨ 裁高读面 order 带交付三键（#10710）：与报工页同一套 deliveryInfo，缺日期键恒在")
+    void deliveryFieldsAreCarriedInOrderHeader() {
+        java.time.LocalDate today = new BusinessClock().today();
+        stubScan(setPositionView());
+        stubOrderLine(items());
+        when(orderMapper.selectOne(any())).thenReturn(Order.builder()
+                .id(ORDER_ID).tenantId(TENANT).orderNo("SO-1").customerName("张女士")
+                .status("pending")
+                .requiredDeliveryDate(today.plusDays(2))
+                .build());
+        when(cuttingHeightConfigMapper.selectActiveByTenant(TENANT)).thenReturn(storedConfig());
+
+        Map<String, Object> out = service.read("7K3M9QP2", TENANT);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> header = (Map<String, Object>) out.get("order");
+        assertThat(header.get("delivery_state")).isEqualTo("near");
+        assertThat(header.get("delivery_days_left")).isEqualTo(2L);
+        assertThat(header.get("delivery_date")).isEqualTo(today.plusDays(2).toString());
+    }
+
+    @Test
+    @DisplayName("⑨′ 订单缺交付日期 ⇒ unset / null 键恒在（页面据此显示未设置，不猜）")
+    void deliveryFieldsDegradeToUnsetWhenDateMissing() {
+        stubScan(setPositionView());
+        stubOrderLine(items());
+        when(orderMapper.selectOne(any())).thenReturn(Order.builder()
+                .id(ORDER_ID).tenantId(TENANT).orderNo("SO-1").status("pending").build());
+        when(cuttingHeightConfigMapper.selectActiveByTenant(TENANT)).thenReturn(storedConfig());
+
+        Map<String, Object> out = service.read("7K3M9QP2", TENANT);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> header = (Map<String, Object>) out.get("order");
+        assertThat(header).containsKeys("delivery_state", "delivery_date", "delivery_days_left");
+        assertThat(header.get("delivery_state")).isEqualTo("unset");
+        assertThat(header.get("delivery_date")).isNull();
+        assertThat(header.get("delivery_days_left")).isNull();
     }
 
     private static Map<String, Object> setPositionView() {

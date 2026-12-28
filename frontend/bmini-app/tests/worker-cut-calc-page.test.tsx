@@ -1,4 +1,4 @@
-// case_ids: MC-226
+// case_ids: MC-226, BM-090
 /**
  * 工人端**裁高计算**页判据（issue #7813 P2b；页面 = `src/pages/worker/cut-calc/index.tsx`）。
  *
@@ -269,6 +269,88 @@ describe('终端内扫码（issue #10069）', () => {
     await mountLoggedIn()
     expect(screen.getByTestId('worker-cut-calc-scan-button')).toBeTruthy()
     expect(screen.queryByTestId('worker-cut-calc-manual')).toBeNull()
+  })
+})
+
+describe('#10465 / #10710 交付日期提示（与报工页同一组件）', () => {
+  test('超期 ⇒ 结果卡前红色提示条「已超期 N 天」，大字与去报工仍在（不阻断读数）', async () => {
+    mockCut.mockResolvedValue({
+      success: true,
+      data: {
+        ...DATA,
+        order: {
+          ...DATA.order,
+          delivery_state: 'overdue',
+          delivery_date: '2026-12-22',
+          delivery_days_left: -2,
+        },
+      },
+    })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+
+    const banner = await screen.findByTestId('worker-cut-calc-delivery')
+    expect(banner.getAttribute('data-tone')).toBe('overdue')
+    expect(banner.textContent).toContain('已超期 2 天')
+    expect(banner.textContent).toContain('2026-12-22')
+    expect(screen.getByTestId('worker-cut-calc-height')).toBeTruthy()
+    expect(screen.getByTestId('worker-cut-calc-report')).toBeTruthy()
+  })
+
+  test('临近 / 今天 ⇒ 琥珀提示条（还剩 N 天交付 / 今天交付）', async () => {
+    mockCut.mockResolvedValue({
+      success: true,
+      data: {
+        ...DATA,
+        order: {
+          ...DATA.order,
+          delivery_state: 'near',
+          delivery_date: '2026-12-30',
+          delivery_days_left: 2,
+        },
+      },
+    })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+
+    const banner = await screen.findByTestId('worker-cut-calc-delivery')
+    expect(banner.getAttribute('data-tone')).toBe('near')
+    expect(banner.textContent).toContain('还剩 2 天交付')
+  })
+
+  test('正常 / 未设置 ⇒ 只给普通行；closed 不提示', async () => {
+    mockCut.mockResolvedValue({
+      success: true,
+      data: {
+        ...DATA,
+        order: {
+          ...DATA.order,
+          delivery_state: 'normal',
+          delivery_date: '2026-12-31',
+          delivery_days_left: 7,
+        },
+      },
+    })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+    const line = await screen.findByTestId('worker-cut-calc-delivery-line')
+    expect(line.textContent).toContain('交付日期 2026-12-31 · 还有 7 天')
+    expect(screen.queryByTestId('worker-cut-calc-delivery')).toBeNull()
+  })
+
+  test('旧后端无交付字段 / closed ⇒ 不显示任何交付提示', async () => {
+    mockCut.mockResolvedValue({
+      success: true,
+      data: {
+        ...DATA,
+        order: { ...DATA.order, delivery_state: 'closed', delivery_date: '2026-12-01', delivery_days_left: -20 },
+      },
+    })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+    await screen.findByTestId('worker-cut-calc-card')
+    expect(screen.queryByTestId('worker-cut-calc-delivery')).toBeNull()
+    expect(screen.queryByTestId('worker-cut-calc-delivery-line')).toBeNull()
   })
 })
 

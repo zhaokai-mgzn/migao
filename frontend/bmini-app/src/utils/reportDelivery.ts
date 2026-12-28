@@ -13,7 +13,7 @@ export interface ReportDeliveryView {
   detail: string
 }
 
-interface DeliverySource {
+export interface DeliverySource {
   delivery_state?: string | null
   delivery_date?: string | null
   delivery_days_left?: number | null

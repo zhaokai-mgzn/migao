@@ -212,6 +212,10 @@ export interface CutHeightData {
     customer_name?: string | null
     set_no?: number | string | null
     set_count?: number | string | null
+    /** 交付提示三键（#10710）：与报工扫码读面逐字同名，服务端按业务日算好 */
+    delivery_state?: string | null
+    delivery_date?: string | null
+    delivery_days_left?: number | null
   } | null
   positions?: CutHeightPosition[] | null
   /** 未指派批次（`/w/` 只能指路到报工页 —— 机台页没有文本输入元素） */

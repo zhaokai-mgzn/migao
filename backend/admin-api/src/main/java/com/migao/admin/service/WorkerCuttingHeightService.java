@@ -12,6 +12,7 @@ import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ProcessingOrderMapper;
 import com.migao.admin.mapper.ProcessingOrderSetMapper;
 import com.migao.admin.mapper.ProductAttributeMapper;
+import com.migao.admin.time.BusinessClock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -90,6 +91,12 @@ public class WorkerCuttingHeightService {
     private final ProductAttributeMapper productAttributeMapper;
 
     /**
+     * 业务时钟（#10710）：交付日期剩余天数 / 状态按业务日（Asia/Shanghai）计算，
+     * 与报工扫码读面（{@link ProductionScanService#deliveryInfo}）共用同一份口径。
+     */
+    private final BusinessClock businessClock = new BusinessClock();
+
+    /**
      * 扫一次部位级水洗唛 ⇒ 一屏（详情 + 逐部位裁剪高度）。
      *
      * @param token    扫码内容（短码 / 裸 token / 整条印刷 URL —— 归一由 {@code ProductionScanService} 做）
@@ -153,6 +160,8 @@ public class WorkerCuttingHeightService {
         header.put("set_no", scan.get("set_no"));
         header.put("set_index", scan.get("set_index"));
         header.put("set_count", setCount(orderId, tenantId));
+        // 交付提示三键（#10710）：与报工扫码读面逐字同源（同一个 deliveryInfo），前端两页共用同一套文案映射。
+        header.putAll(ProductionScanService.deliveryInfo(order, businessClock.today()));
         out.put("order", header);
         out.put("positions", rows);
         // 裁剪报工确认批次（issue #7647）：机台页报工走**同一个**写入口，后端对「裁剪」缺批次一律 422

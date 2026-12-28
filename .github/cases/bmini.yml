@@ -3001,7 +3001,7 @@ cases:
 
   - id: BM-090
     legacy_id: ""
-    title: "#10465 工人扫码后展示交付日期与剩余/超期状态：超期页头红条「已超期 N 天」、今天/临近提示条、正常普通行、已交付不提示"
+    title: "#10465 工人扫码后展示交付日期与剩余/超期状态：报工页与裁高计算页统一红/琥珀提示条、正常普通行、已交付不提示"
     domains:
       - bmini
       - worker
@@ -3020,12 +3020,15 @@ cases:
     data_checks:
       - "判据 1·服务端状态计算：按业务日（Asia/Shanghai）计算 delivery_days_left；剩 1-3 天 near、0 天 today、负数 overdue、无日期 unset、已发货/已完成/已取消/已作废 closed；扫码响应（新码与旧码降级）都带 delivery_date/delivery_days_left/delivery_state。执行点 = backend ProductionScanDeliveryTest。"
       - "判据 2·页面表达：超期在页头红色提示条「已超期 N 天」+ 交付日期，不弹窗、不阻断报工；今天/临近为琥珀提示条；正常/未设置为普通行；closed 不显示。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx（#10465 四用例）。"
+      - "判据 3·裁高计算页同源（#10710）：裁高读面 order 带 delivery_state/delivery_date/delivery_days_left（复用 ProductionScanService.deliveryInfo）；裁高页在结果卡前用同一 DeliveryHint 渲染超期红条 / 临近today琥珀条 / 正常普通行 / closed 不显示，不阻断读数与去报工。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/WorkerCuttingHeightServiceTest.java + frontend/bmini-app/tests/worker-cut-calc-page.test.tsx。"
     skip_reason: "[backend-contract] 工人扫码页确定性判据（Java 服务端状态单测 + bmini jest 渲染），无 LLM 行为，不进 agent-eval 冒烟"
-    merge_log: "2026-12-24 新增（issue #10465）：扫码响应下发交付状态；报工页按状态强提示（超期最强、不阻断报工）。"
+    merge_log: "2026-12-24 新增（issue #10465）：扫码响应下发交付状态；报工页按状态强提示（超期最强、不阻断报工）。 2026-12-28 追加（issue #10710）：交付提示抽成共享 DeliveryHint；裁高计算读面补交付三键、页面结果卡前同源展示（红/琥珀提示条 + 警示圆牌）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanDeliveryTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/WorkerCuttingHeightServiceTest.java"
         - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/tests/worker-cut-calc-page.test.tsx"
       ci:
         - pr-check.yml
       verifies: []
