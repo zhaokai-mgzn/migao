@@ -53,6 +53,7 @@ class ReworkOrderServiceTest {
     private static AfterSalesTicket ticket(String status) {
         AfterSalesTicket t = new AfterSalesTicket();
         t.setId("t-1");
+        t.setTicketNo("SH-20261022-0001");
         t.setTenantId(1L);
         t.setOrderId("o-1");
         t.setStatus(status);
@@ -126,8 +127,21 @@ class ReworkOrderServiceTest {
         assertThat(view.getStatus()).isEqualTo("draft");
         assertThat(view.getReworkNo()).as("单号压缩为 RG-yyMMdd-NNN").matches("RG-\\d{6}-\\d{3,4}");
         assertThat(view.getAfterSalesTicketId()).isEqualTo("t-1");
+        assertThat(view.getAfterSalesTicketNo()).as("展示业务单号，内部 id 不主动上屏").isEqualTo("SH-20261022-0001");
         assertThat(view.getOrderId()).isEqualTo("o-1");
         Mockito.verify(reworkOrderMapper).insert(any(ReworkOrder.class));
+    }
+
+    @Test
+    @DisplayName("读面：关联售后单回填业务单号（issue #10788）")
+    void listCarriesAfterSalesTicketNo() {
+        when(reworkOrderMapper.selectList(any())).thenReturn(List.of(rework("draft")));
+        when(ticketMapper.selectById("t-1")).thenReturn(ticket("processing"));
+
+        List<com.migao.admin.dto.ReworkOrderView> views = service.list(null);
+
+        assertThat(views).hasSize(1);
+        assertThat(views.get(0).getAfterSalesTicketNo()).isEqualTo("SH-20261022-0001");
     }
 
     @Test

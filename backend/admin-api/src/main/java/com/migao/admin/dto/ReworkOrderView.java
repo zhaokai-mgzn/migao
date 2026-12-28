@@ -17,6 +17,9 @@ public class ReworkOrderView {
 
     private String afterSalesTicketId;
 
+    /** 售后单业务单号（展示用；取不到 ⇒ null，界面回落 id / —，内部 id 不主动上屏）。 */
+    private String afterSalesTicketNo;
+
     private String orderId;
 
     private String processingOrderId;

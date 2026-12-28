@@ -1,4 +1,11 @@
 # 变更日志
+### 返工单列表展示优化：数据格不竖排折行、长原因截断、关联售后单显示单号（2026-12-28，issue #10788）
+
+- 返工单列表数据格全部单行展示（不再被压成逐字竖排）；原因 / 单号等长文本列超宽截断、悬浮看完整内容。
+- 「关联售后单」优先显示售后单业务单号（取不到再回落原值），不再把内部 id 直接摆上屏；状态药丸不再折行。
+- 冻结「操作」列补左侧分隔线，与表头一致；来源 / 状态 / 原因前置到前 4 列，14 列宽表在常见视口横滚时首屏仍能看到状态与原因。
+- 判据：`frontend/admin-web/tests/unit/pages/rework-orders.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/service/ReworkOrderServiceTest.java`、`tests/e2e/specs/quality/approvals-rework-onescreen.spec.ts`；用例 UI-210。
+
 ### 所有登录入口增加「记住密码」勾选：浏览器 / 客户端记住企业编码、账号、密码（2026-12-28，issue #10785）
 
 - 覆盖旧口径「绝不记 PIN / 密码」：admin-web 员工登录、bmini 员工 / 工人登录、共用工人登录表单（`WorkerLoginForm`）、`/b/report/` 工人 H5 登录页均新增「记住密码」勾选框。
