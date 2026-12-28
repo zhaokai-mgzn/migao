@@ -226,14 +226,6 @@ function numberOrNull(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-const PAYMENT_TYPE_LABELS: Record<string, string> = {
-  // issue #7605（用户 2026-10-24 逐字「这里把微信改成微信支付是否更好？」）：白纸上「二维码 + 微信」
-  // 在中文语境里默认指「加微信好友」，而这里印的是**收款码** ⇒ 必须说清是**支付通道**。
-  // ⚠️ 支付宝**不加**「支付」：本词自带支付语义，加了是重复（**不是漏改**，别"统一"成 `支付宝支付`）。
-  wechat: '微信支付',
-  alipay: '支付宝',
-}
-
 export default function QuotationDoc({
   order,
   paymentQrcodes,
@@ -261,7 +253,6 @@ export default function QuotationDoc({
   const qrEntries = Object.entries(qrcodes)
     .map(([type, qr]) => ({
       type,
-      label: PAYMENT_TYPE_LABELS[type] || type,
       // 🔴 `imageDataUrl` 优先（issue #10169）：服务端把 OSS 上的收款码内联成 data URL 下发，
       // 纸面「复制截图」把它序列化进 SVG foreignObject 时不再依赖 OSS 的 CORS（OSS 未开 CORS 时
       // 外部 URL 的 <img> 在 SVG-as-image 里不加载 ⇒ 截图里只剩 alt 文本）；没有内联数据（老后端 /
@@ -360,15 +351,9 @@ export default function QuotationDoc({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={entry.imageUrl}
-                  alt={`${entry.label}收款码`}
+                  alt="收款码"
                   className="w-[22mm] h-[22mm] object-contain border border-neutral-300"
                 />
-                <div
-                  className="text-[0.8em] text-neutral-500 mt-0.5"
-                  data-testid={`payment-qr-label-${entry.type}`}
-                >
-                  {entry.label}
-                </div>
                 {entry.payeeName && (
                   <div className="text-[0.8em] text-neutral-500">{entry.payeeName}</div>
                 )}

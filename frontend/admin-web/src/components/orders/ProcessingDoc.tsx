@@ -103,7 +103,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * 不再拿一个码暗示某一套。口径：
  * 1. 码值逐字取服务端 `processingOrder.scan_url`（`{base}/s/b/{加工单短码}`），前端不拼 URL；
  * 2. 成品帘加工单与面料单都印；面料单没有成品套帘，不印；
- * 3. 缺码不画假码、不印短码；标签竖排「扫码裁剪」；
+ * 3. 缺码不画假码、不印短码；码旁不印文字标签；
  * 4. 回归判据 = `ProcessingDoc.test.tsx` + e2e print-preview ⑤。
  *
  * ## 「工艺」行照水洗唛的展示方式（issue #7891 追加需求，用户 2026-10-27 截图 + 逐字）
@@ -313,7 +313,7 @@ export default function ProcessingDoc({
       {/* ===== ① 表头（左上角整单裁剪码；issue #10453 恢复，路径 /s/b 走微信 /s/ 规则） ===== */}
       <div className="flex items-start gap-2">
         {scanUrl !== '' ? (
-          <div className="flex shrink-0 items-start gap-1" data-testid="processing-doc-qr">
+          <div className="flex shrink-0" data-testid="processing-doc-qr">
             <QRCodeSVG
               value={scanUrl}
               size={56}
@@ -321,13 +321,6 @@ export default function ProcessingDoc({
               title={scanUrl}
               data-testid="processing-doc-qr-svg"
             />
-            <div
-              className="text-[0.7em] leading-tight text-neutral-500"
-              style={{ writingMode: 'vertical-rl' }}
-              data-testid="processing-doc-qr-label"
-            >
-              扫码裁剪
-            </div>
           </div>
         ) : null}
         <div className="min-w-0 flex-1">

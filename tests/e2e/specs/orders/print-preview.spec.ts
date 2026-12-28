@@ -575,7 +575,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
   })
 
   // 🔴 2026-12-23（issue #10453）：加工单纸面左上角恢复**整单裁剪码**（`/s/b/<加工单短码>`）。
-  //    码值是服务端下发的 scan_url；竖排「扫码裁剪」；扫描与网址的负责面不在此（真机验收另列）。
+  //    码值是服务端下发的 scan_url；码旁不印文字标签；扫描与网址的负责面不在此（真机验收另列）。
   test('⑥-3 10 套加工单 A4 一页装下（issue #10475：单表头 + 合并附加信息行）', async ({ page }) => {
     await mockProductionPrintApi(page, { scanUrl: null, shortCode: null }, 10)
     await page.goto(`/orders/${ORDER_ID}`)
@@ -591,7 +591,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
   })
 
-  test('⑤ 加工单左上角整单裁剪码（issue #10453：有 scan_url 就出码、竖排「扫码裁剪」）', async ({ page }) => {
+  test('⑤ 加工单左上角整单裁剪码（issue #10453：有 scan_url 就出码、码旁不印文字）', async ({ page }) => {
     const scan: { scanUrl: string | null; shortCode: string | null } = {
       scanUrl: 'https://app.migaozn.com/s/b/7K3M9QP2',
       shortCode: '7K3M9QP2',
@@ -610,17 +610,17 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     const paper = preview.locator('.processing-print-area')
     await expect(paper).toContainText('加工单')
     await expect(paper).toContainText('张三')
-    // 左上角出码（有码即出），码值逐字取服务端 `scan_url`，竖排「扫码裁剪」；短码不上纸
+    // 左上角出码（有码即出），码值逐字取服务端 `scan_url`；码旁不印文字标签；短码不上纸
     await expect(preview.locator('[data-testid="processing-doc-qr"]')).toHaveCount(1)
     await expect(preview.locator('[data-testid="processing-doc-qr-svg"] title')).toHaveText(scan.scanUrl!)
-    await expect(preview.locator('[data-testid="processing-doc-qr-label"]')).toHaveText('扫码裁剪')
+    await expect(preview.locator('[data-testid="processing-doc-qr-label"]')).toHaveCount(0)
     await expect(preview.locator('[data-testid="processing-doc-qr-placeholder"]')).toHaveCount(0)
     const paperText = await paper.evaluate((el) => {
       const clone = el.cloneNode(true) as Element
       clone.querySelectorAll('svg, style').forEach((node) => node.remove())
       return clone.textContent || ''
     })
-    expect(paperText).toContain('扫码裁剪')
+    expect(paperText).not.toContain('扫码裁剪')
     expect(paperText).not.toContain(scan.shortCode!)
   })
 
