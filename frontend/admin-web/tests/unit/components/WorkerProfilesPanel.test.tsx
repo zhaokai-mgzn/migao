@@ -422,7 +422,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     mockUpdateWorkerPages.mockResolvedValue({ data: { data: {} } })
     render(<WorkerProfilesPanel canWrite />)
 
-    // 操作列数据格默认 nowrap（issue #7217）：按钮文字不被压成竖排；按钮之间自 issue #10612 起纵向堆叠。
+    // 操作列数据格默认 nowrap（issue #7217）：按钮文字不被压成竖排；按钮之间自 issue #10758 起恢复水平排列（10612 的竖排对工人档案例外）。
     expect((await screen.findByTestId('worker-actions-w-7')).className).toContain('whitespace-nowrap')
     // 旧形态（红证）：行内平铺「开质检」= 与「改菜单」弹窗里的「单独开放」同一个功能的第二个入口
     expect(screen.queryByTestId('worker-optional-inspect-w-7')).not.toBeInTheDocument()

@@ -7507,7 +7507,7 @@ cases:
 
   - id: UI-192
     legacy_id: ""
-    title: "全列表页「操作」列按钮统一竖排（对齐订单列表，issue #10612）"
+    title: "全列表页「操作」列按钮统一竖排（员工/工人档案例外：水平排列；issue #10612 / #10758）"
     domains:
       - ui
       - frontend
@@ -7522,14 +7522,16 @@ cases:
       - frontend-fix.vitest
     user_inputs:
       - "用户 2026-12-27：把所有列表页的“操作”一列的操作按钮的展示规则都改成跟“订单列表”页的一样，竖排展示。"
+      - "用户 2026-12-28：现在只把员工/工人档案的操作按钮改成水平排列"
     expectations:
       - tool: direct_reply
-    precondition: "vitest 静态扫描 admin-web 全部「操作」列动作面；浏览器侧由商品/员工/审批/知识库/加工费组合等代表性列表的真实行高与按钮位置复核。"
+    precondition: "vitest 静态扫描 admin-web 全部「操作」列动作面；浏览器侧由商品/员工/审批/知识库/加工费组合等代表性列表的真实行高与按钮位置复核；员工/工人档案为水平排列例外。"
     data_checks:
-      - "判据 1（会红）：所有扫描到的「操作」列动作面都在竖排/单动作两类清单中，新增列表页漏改会红。执行点 = frontend/admin-web/tests/unit/list-action-vertical-guard.test.ts。"
-      - "判据 2（会红）：多动作操作列容器类名含 `flex flex-col items-start gap-1 whitespace-nowrap`，且不含 `items-center` / `flex-row`。执行点同判据 1。"
+      - "判据 1（会红）：所有扫描到的「操作」列动作面都在竖排/水平例外/单动作三类清单中，新增列表页漏改会红。执行点 = frontend/admin-web/tests/unit/list-action-vertical-guard.test.ts。"
+      - "判据 2（会红）：多动作操作列（除例外清单外）容器类名含 `flex flex-col items-start gap-1 whitespace-nowrap`，且不含 `items-center` / `flex-row`。执行点同判据 1。"
       - "判据 3：单动作操作列（仅一个按钮/链接）在册；视觉上天然满足竖排，不额外套壳。执行点同判据 1。"
       - "判据 4：不改变任何动作集合、权限条件、点击行为与后端接口。"
+      - "判据 4b（会红）：员工列表 / 工人档案操作列容器水平排列（`flex items-center gap-1` / `gap-2` + `whitespace-nowrap`），不得含 `flex-col` / `items-start`；其余多动作列表仍竖排。执行点同判据 1。"
     skip_reason: "[backend-contract] 纯前端静态样式守卫 + 浏览器布局复核，非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-12-27 新增（issue #10612）：全部列表页操作列由横排改为与订单列表一致的竖排（flex-col items-start gap-1 whitespace-nowrap）；单按钮操作列保持原样；新增全列表动作面在册守卫。"
     traces:
