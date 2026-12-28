@@ -11,6 +11,8 @@ interface BackButtonProps {
   href?: string
   onClick?: () => void
   className?: string
+  /** 透传到根节点，保留页面既有 data-testid（例如 settings-back） */
+  testId?: string
 }
 
 const BACK_BUTTON_STYLE =
@@ -23,12 +25,12 @@ const BACK_BUTTON_STYLE =
  * （首个卡片标题行 / 步骤条 / 已有头部行），禁止再写一个只放返回按钮的顶层行。
  * 旧页面里图标按钮、文字链接、`Button + ArrowLeft` 各有各的尺寸，统一收口到本原语。
  */
-export default function BackButton({ label = '返回', href, onClick, className }: BackButtonProps) {
+export default function BackButton({ label = '返回', href, onClick, className, testId }: BackButtonProps) {
   const classes = cn(BACK_BUTTON_STYLE, className)
 
   if (href) {
     return (
-      <Link href={href} aria-label={label} title={label} className={classes}>
+      <Link href={href} aria-label={label} title={label} data-testid={testId} className={classes}>
         <ArrowLeft className="h-4 w-4" aria-hidden />
       </Link>
     )
@@ -39,6 +41,7 @@ export default function BackButton({ label = '返回', href, onClick, className 
       type="button"
       aria-label={label}
       title={label}
+      data-testid={testId}
       onClick={onClick}
       className={classes}
     >

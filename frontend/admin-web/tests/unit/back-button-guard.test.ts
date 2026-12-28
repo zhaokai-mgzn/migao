@@ -6,7 +6,7 @@
  * 本守卫锁三件事：
  *
  * ① 返回箭头只能通过共享 `BackButton` 渲染（除原语自身外全仓不得出现裸 `<ArrowLeft>`）；
- * ② 全部受影响页面都改用 `BackButton`（防止回退到文字链接 / 私有按钮）；
+ * ② 全部 11 个受影响页面都改用 `BackButton`（防止回退到文字链接 / 私有按钮）；
  * ③ JSX AST 判「BackButton 所在容器是否只有这一个可见子元素」（`PageHeader` 是 sr-only，
  *    不算同行内容）—— 只包返回控件的 `<div>` / `<section>` / `<Card>` 即红。
  *
@@ -41,6 +41,7 @@ const MIGRATED = [
   'src/app/(dashboard)/settings/print-stations/page.tsx',
   'src/app/(dashboard)/settings/memories/page.tsx',
   'src/app/(dashboard)/settings/wechat-kf/page.tsx',
+  'src/app/(dashboard)/settings/page.tsx',
 ]
 
 function relative(file: string): string {

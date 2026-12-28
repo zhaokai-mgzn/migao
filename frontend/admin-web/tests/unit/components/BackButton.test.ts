@@ -24,10 +24,11 @@ describe('BackButton —— 返回按钮原语（issue #10756）', () => {
     expect(onClick).toHaveBeenCalledTimes(1)
   })
 
-  it('传 href 时渲染为链接，落点与无障碍名称都保留', () => {
-    render(h(BackButton, { href: '/settings', label: '返回企业设置' }))
+  it('传 href 时渲染为链接，落点、无障碍名称与既有 data-testid 都保留', () => {
+    render(h(BackButton, { href: '/settings', label: '返回企业设置', testId: 'settings-back' }))
     const link = screen.getByRole('link', { name: '返回企业设置' })
     expect(link.getAttribute('href')).toBe('/settings')
+    expect(link.getAttribute('data-testid')).toBe('settings-back')
     expect(screen.queryByRole('button', { name: '返回企业设置' })).toBeNull()
   })
 

@@ -61,12 +61,12 @@
  * - 算料域面板要**整份配置**（聚合端点只给 `source`）⇒ 那一个读面仍在本文（同一个码）。
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { AlertCircle, ArrowLeft, ArrowRight, Bot, Building2, Layers, Newspaper, QrCode } from 'lucide-react'
+import { AlertCircle, ArrowRight, Bot, Building2, Layers, Newspaper, QrCode } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import Link from 'next/link'
-import { Button, Input, PageHeader } from '@/components/ui'
+import { BackButton, Button, Input, PageHeader } from '@/components/ui'
 import { settingsApi, uploadApi, briefingApi, productionApi } from '@/lib/api'
 import { CalcCaliberPanel } from '@/components/settings/CalcCaliberPanel'
 import DocHeadersPanel from '@/components/settings/DocHeadersPanel'
@@ -372,32 +372,25 @@ export default function SettingsPage() {
     return (
       <div className="p-6">
         <PageHeader title="企业基础设置" subtitle={subtitle} />
-        <div className="mb-4 mt-2">
-          <Link
-            href="/settings"
-            data-testid="settings-back"
-            className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-700"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            返回企业基础设置
-          </Link>
-        </div>
         <div
           id={`domain-${activeDomain.key}`}
           data-testid={`config-domain-panel-${activeDomain.key}`}
           className="bg-white border border-neutral-200 rounded-lg p-6"
         >
           <div className="flex items-start justify-between gap-4 mb-4">
-            <div className="min-w-0">
-              <div className="text-xs text-neutral-500">{groupLabel ?? '门店与经营'}</div>
-              <h2 className="text-lg font-semibold text-neutral-900 mt-0.5">{activeDomain.label}</h2>
-              <p className="text-sm text-neutral-500 mt-1">{activeDomain.summary}</p>
-              <p
-                className="text-xs text-neutral-500 mt-1"
-                data-testid={`config-domain-impact-${activeDomain.key}`}
-              >
-                改它会影响：{activeDomain.impact}
-              </p>
+            <div className="flex items-start gap-2">
+              <BackButton href="/settings" label="返回企业基础设置" testId="settings-back" />
+              <div className="min-w-0">
+                <div className="text-xs text-neutral-500">{groupLabel ?? '门店与经营'}</div>
+                <h2 className="text-lg font-semibold text-neutral-900 mt-0.5">{activeDomain.label}</h2>
+                <p className="text-sm text-neutral-500 mt-1">{activeDomain.summary}</p>
+                <p
+                  className="text-xs text-neutral-500 mt-1"
+                  data-testid={`config-domain-impact-${activeDomain.key}`}
+                >
+                  改它会影响：{activeDomain.impact}
+                </p>
+              </div>
             </div>
             {badge && (
               <span
