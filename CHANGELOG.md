@@ -9,7 +9,7 @@
 ### 库存流水与单据的操作人显示员工姓名，不再显示登录手机号（2026-12-28，issue #10742）
 
 - 库存明细「库存流水（按 SKU）」的操作人列改为显示员工姓名（`users.nickname`，缺失回落登录名/手机号）；服务端读面把存量记录里的登录账号 / 手机号 / 用户 ID 解析为姓名（不改写库里的原值），解析不到（`system` / `internal-service` / 工人姓名）保留原值。
-- 同类问题的其他单据读面同步处理：入库单过账人、出库单操作人、财务流水操作人、售后处理时间线操作人、余料报废原料操作人、操作日志操作人、打印流水操作人、审批中心申请/裁决人；员工端入库单详情「由 xxx 过账」同步显示姓名。
+- 同类问题的其他单据读面同步处理：入库单过账人、出库单操作人、财务流水操作人、售后处理时间线操作人、余料报废原料操作人、操作日志操作人、打印流水操作人、审批中心申请/裁决人、返工单制单人；员工端入库单详情「由 xxx 过账」同步显示姓名。
 - 判据：`backend/admin-api/src/test/java/com/migao/admin/service/OperatorNameResolverTest.java`、`StockLedgerControllerTest`（`getLedger_resolvesOperatorName`）、`frontend/admin-web/tests/unit/pages/stock-ledger.test.tsx`（①b/①c）、`audit-text.test.ts`。
 ### 新增入库单主区改上下区块：单据信息置顶、入库明细在下（2026-12-28，issue #10739）
 
