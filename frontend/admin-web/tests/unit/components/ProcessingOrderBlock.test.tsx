@@ -2,7 +2,7 @@
 // case_ids: PG-001, PG-005, PG-019, PG-090, PG-092, UI-019, UI-030, UI-094, PR-065, UI-115, UI-149, UI-188, OR-080
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 // 冻结墙钟（issue #4761 第 3 条）：辅助函数 `todayLocal()` 用 `new Date()` 造「今天」，
 // 组件在**渲染时刻**、断言在**断言时刻**各取一次 ⇒ 跨午夜必红。
@@ -209,39 +209,6 @@ describe('ProcessingOrderBlock', () => {
     expect(document.body.textContent ?? '').not.toContain('order_kind')
   })
 
-  it('#7079 出库作业单「复制全部」：抬头用中文业务名，且不出现加工方/交期行', async () => {
-    mockedDetail.mockResolvedValueOnce({ data: { data: poOutbound } })
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
-
-    render(<ProcessingOrderBlock orderId="order-002" orderStatus="producing" workOrderKind="processing" />)
-    await userEvent.click(await screen.findByText('复制全部'))
-
-    await waitFor(() => expect(writeText).toHaveBeenCalled())
-    const text = writeText.mock.calls[0][0] as string
-    expect(text).toContain('出库作业单：CK-20261017-0001')
-    expect(text).not.toContain('加工方')
-    expect(text).not.toContain('交期')
-    expect(text).not.toContain('outbound')
-  })
-
-  it('复制全部 → 剪贴板文本含加工单号与加工项 options（PG-005）', async () => {
-    mockedDetail.mockResolvedValueOnce({ data: { data: poIssued } })
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
-
-    render(<ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />)
-    await userEvent.click(await screen.findByText('复制全部'))
-
-    await waitFor(() => expect(writeText).toHaveBeenCalled())
-    const text = writeText.mock.calls[0][0] as string
-    expect(text).toContain('JG-20260912-0001')
-    expect(text).toContain('打孔（四爪钩）')
-    // issue #7723：加工方 / 交期不再进作业单文本（外发信息由批量派单承载）
-    expect(text).not.toContain('加工方')
-    expect(text).not.toContain('交期')
-  })
-
   // ── V119 / issue #5158：快照里的**排料结果**（应领米数 / 公式口径 / 省下的米数）──────
 
 /**
@@ -337,28 +304,6 @@ describe('ProcessingOrderBlock 排料结果展示（V119 / issue #5158）', () =
     expect(within(spec).getByText('0.32米')).toBeInTheDocument()
   })
 
-  it('「复制全部」文本含工艺规格（发给加工方/贴 Excel 时不丢工艺，PG-019）', async () => {
-    mockedDetail.mockResolvedValueOnce({ data: { data: poWithCraft } })
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
-
-    render(<ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />)
-    await userEvent.click(await screen.findByText('复制全部'))
-
-    await waitFor(() => expect(writeText).toHaveBeenCalled())
-    const text = writeText.mock.calls[0][0] as string
-    expect(text).toContain('工艺：韩褶')
-    expect(text).toContain('加工类型：定高买宽')
-    // 门幅（issue #5022 的意图）：SKU 原串 '2.8米' 走同一份解析 ⇒ 复制文本里**仍然**带上（贴 Excel 不丢）。
-    // 🔴 issue #6893：只印**一处** —— 属性行 `门幅:2.8米`（紧邻的「工艺规格」那行不再重复同一真值）。
-    expect(text).toContain('门幅:2.8米')
-    expect((text.match(/门幅/g) ?? []).length).toBe(1)
-    expect(text).toContain('打开方式：双开')
-    expect(text).toContain('总褶数：52')
-    expect(text).toContain('是否对花：是')
-    expect(text).not.toMatch(/undefined|null|NaN/)
-  })
-
   it('#5022 + #6893：加工单上看得到「门幅」（属性行承担），规格块不再重复同一行', async () => {
     mockedDetail.mockResolvedValueOnce({ data: { data: poWithCraft } })
     const { container } = render(
@@ -373,17 +318,15 @@ describe('ProcessingOrderBlock 排料结果展示（V119 / issue #5158）', () =
     expect((container.textContent?.match(/门幅/g) ?? []).length).toBe(1)
   })
 
-  it('缺值不渲染：存量单无工艺键 ⇒ 无规格块，复制文本也不出现 undefined/null/NaN（PG-019）', async () => {
+  it('缺值不渲染：存量单无工艺键 ⇒ 无规格块，屏幕文本也不出现 undefined/null/NaN（PG-019）', async () => {
     mockedDetail.mockResolvedValueOnce({ data: { data: poIssued } })
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
+    const { container } = render(
+      <ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />
+    )
+    await screen.findByText('JG-20260912-0001')
 
-    render(<ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />)
-    await userEvent.click(await screen.findByText('复制全部'))
-
-    await waitFor(() => expect(writeText).toHaveBeenCalled())
     expect(screen.queryByTestId('po-item-craft-spec')).toBeNull()
-    const text = writeText.mock.calls[0][0] as string
+    const text = container.textContent ?? ''
     expect(text).not.toMatch(/undefined|null|NaN/)
     expect(text).not.toContain('工艺：')
   })
@@ -399,32 +342,16 @@ describe('ProcessingOrderBlock 排料结果展示（V119 / issue #5158）', () =
     expect(within(spec).getByText(FORMULA_TEXT)).toBeInTheDocument()
   })
 
-  it('#4555 判据 3：「复制全部」文本含「算料公式：…」（发给加工方/贴 Excel 也不丢）', async () => {
-    mockedDetail.mockResolvedValueOnce({ data: { data: poWithFormula } })
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
-
-    render(<ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />)
-    await userEvent.click(await screen.findByText('复制全部'))
-
-    await waitFor(() => expect(writeText).toHaveBeenCalled())
-    const text = writeText.mock.calls[0][0] as string
-    expect(text).toContain(`算料公式：${FORMULA_TEXT}`)
-  })
-
-  it('#4555 判据 2（回归）：存量加工单无 formula_text 键 ⇒ 无「算料公式」行、复制文本不出现该行', async () => {
+  it('#4555 判据 2（回归）：存量加工单无 formula_text 键 ⇒ 无「算料公式」行', async () => {
     mockedDetail.mockResolvedValueOnce({ data: { data: poWithCraft } })
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
+    const { container } = render(
+      <ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />
+    )
+    await screen.findByText('JG-20260912-0001')
 
-    render(<ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />)
-    await userEvent.click(await screen.findByText('复制全部'))
-
-    await waitFor(() => expect(writeText).toHaveBeenCalled())
     expect(screen.queryByText('算料公式')).toBeNull()
-    const text = writeText.mock.calls[0][0] as string
-    expect(text).not.toContain('算料公式')
-    expect(text).not.toMatch(/undefined|null|NaN/)
+    expect(container.textContent ?? '').not.toContain('算料公式')
+    expect(container.textContent ?? '').not.toMatch(/undefined|null|NaN/)
   })
 
   // issue #3889：onStatusChange 上报加工单状态（详情页据此守卫发货入口）；查询失败上报 null
@@ -598,23 +525,17 @@ describe('ProcessingOrderBlock 部位备注（issue #5685）', () => {
     vi.clearAllMocks()
   })
 
-  it('#5685 判据 1（红证）：快照行带 remark ⇒ 物品行显示备注，且「复制全部」的纯文本同源带上', async () => {
+  it('#5685 判据 1（红证）：快照行带 remark ⇒ 物品行显示备注', async () => {
     const remark = '公式--48个折'
     mockedDetail.mockResolvedValueOnce({
       data: { data: { ...poIssued, items: [{ ...poIssued.items[0], remark }] } },
     })
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
 
     render(<ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />)
     await screen.findByText('JG-20260912-0001')
 
-    // ① 屏幕上（物品行 = 部位行）
+    // 屏幕上（物品行 = 部位行）
     expect(screen.getByText(`备注：${remark}`)).toBeInTheDocument()
-    // ② 复制给加工方 / 车间的纯文本也要带（车间据此知道「这个数字怎么来的」—— 两个面同源）
-    await userEvent.click(screen.getByText('复制全部'))
-    await waitFor(() => expect(writeText).toHaveBeenCalled())
-    expect(writeText.mock.calls[0][0] as string).toContain(`备注：${remark}`)
   })
 
   it('#5685 判据 2（红证）：缺键 / 空串 / 纯空白 ⇒ 不出现备注行（缺值不渲染）', async () => {
@@ -640,34 +561,26 @@ describe('ProcessingOrderBlock 部位备注（issue #5685）', () => {
 })
 
 /**
- * issue #6893：加工单里「门幅」在**同一块文本**里只许出现一次。改前快照块既印属性行
- * `门幅 2.8米`，又印 `craftSpecRows()` 的「门幅」行；「复制全部」的文本同理（同一份拼装）。
+ * issue #6893：加工单里「门幅」在**同一块**里只许出现一次。改前快照块既印属性行
+ * `门幅 2.8米`，又印 `craftSpecRows()` 的「门幅」行。
  */
 describe('加工单门幅不重复（issue #6893）', () => {
-  it('快照块与「复制全部」文本里「门幅」各只出现一次', async () => {
+  it('快照块里「门幅」只出现一次', async () => {
     mockedDetail.mockResolvedValueOnce({ data: { data: poWithCraft } })
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
 
     const { container } = render(
       <ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />
     )
     await screen.findByText('JG-20260912-0001')
-    await userEvent.click(screen.getByText('复制全部'))
-    await waitFor(() => expect(writeText).toHaveBeenCalled())
 
-    const text = writeText.mock.calls[0][0] as string
-    expect((text.match(/门幅/g) ?? []).length).toBe(1)
     expect((container.textContent?.match(/门幅/g) ?? []).length).toBe(1)
   })
 })
 
 /**
  * issue #6901：加工单块缺**货号**（快照键 `sku`）与**工序清单**（既有读面 `positions[]`）。
- *
- * 「屏幕明细块」与「复制全部」文本（`toPlainText`）是**同一条事实的两个渲染面** ⇒ 两处都补，
- * 且共用同一份取值/片段生成器（`snapshotAttrParts` / `operationParts` / `operationsByItem`）
- * —— 只补一处 ⇒ 复制出去的文本仍是旧的，车间照旧按老习惯做（`toPlainText` 的注释在防的正是这个）。
+ * 屏幕明细块与摘要行共用同一份取值/片段生成器
+ * （`snapshotAttrParts` / `operationParts` / `operationsByItem`）。
  */
 describe('加工单块补货号与工序清单（issue #6901）', () => {
   const SKU = '0012'
@@ -714,35 +627,6 @@ describe('加工单块补货号与工序清单（issue #6901）', () => {
     // 前提自证：本态确实渲染了快照块
     expect(container.textContent).toContain('布艺遮光帘A')
     expect(container.textContent).not.toContain('货号')
-  })
-
-  it('🔴 「复制全部」文本**同批**带出货号 + 工序清单（两处一个口径）', async () => {
-    mockedDetail.mockResolvedValueOnce({ data: { data: poWithSku } })
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
-
-    render(
-      <ProcessingOrderBlock
-        orderId="order-001"
-        orderStatus="producing"
-        workOrderKind="processing"
-        operations={operationsFixture}
-      />
-    )
-    await screen.findByText('JG-20260912-0001')
-    await userEvent.click(screen.getByText('复制全部'))
-    await waitFor(() => expect(writeText).toHaveBeenCalled())
-
-    const text = writeText.mock.calls[0][0] as string
-    // 货号在标题行（`【N】品名（颜色）【货号】`）——贴 Excel 时一眼认得出是哪一件
-    expect(text).toContain(`【${SKU}】`)
-    // 工序清单：逐道逻辑名 + 应做（数量+单位）+ 状态
-    expect(text).toContain('工序：')
-    expect(text).toContain('精裁：2.5 米  待做')
-    expect(text).toContain('韩褶：52 折  已完成')
-    // 🔴 工人端快照名（读面键 `operation`）**不得**进文本
-    expect(text).not.toContain('精裁-布')
-    expect(text).not.toMatch(/undefined|null|NaN/)
   })
 
   it('🔴 工序行显示报工人与报工时间（issue #10271）：缺值不渲染；行序按服务端返回（报工时间升序）', async () => {
@@ -792,43 +676,6 @@ describe('加工单块补货号与工序清单（issue #6901）', () => {
     expect(rows[1]).toHaveTextContent('韩褶')
     expect(rows[1]).not.toHaveTextContent('2026-12-20')
     expect(rows[1]).not.toHaveTextContent('李四')
-  })
-
-  it('🔴 「复制全部」文本同批带报工人与报工时间（与屏幕同一份 operationParts）', async () => {
-    const withReport = [
-      {
-        order_item_id: 'item-1',
-        position_name: '布帘',
-        operations: [
-          {
-            id: 'op-1',
-            operation: '精裁-布',
-            logical_name: '精裁',
-            unit: '米',
-            qty: 2.5,
-            status: 'done',
-            workers: ['李四'],
-            reported_at: '2026-12-20T09:00:00+08:00',
-          },
-        ],
-      },
-    ]
-    mockedDetail.mockResolvedValueOnce({ data: { data: poWithSku } })
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.assign(navigator, { clipboard: { writeText } })
-    render(
-      <ProcessingOrderBlock
-        orderId="order-001"
-        orderStatus="producing"
-        workOrderKind="processing"
-        operations={withReport}
-      />
-    )
-    await screen.findByText('JG-20260912-0001')
-    await userEvent.click(screen.getByText('复制全部'))
-    await waitFor(() => expect(writeText).toHaveBeenCalled())
-    const text = writeText.mock.calls[0][0] as string
-    expect(text).toContain('精裁：2.5 米  已完成  李四  2026-12-20 09:00')
   })
 
   it('🔴 屏幕块印工序清单（逐道逻辑名 + 应做 + 状态）；无工序 ⇒ 整块不出现', async () => {
@@ -981,8 +828,8 @@ describe('ProcessingOrderBlock 只读（issue #7634）', () => {
 
 /**
  * 区域外壳承载标题（issue #8838）：订单详情页把「作业单」收进独立区域卡，
- * 标题归区域卡头（h2），本块不再重复一个同名 h3；「复制全部」是**作业单的局部操作**，
- * 仍留在块内（贴着作业单信息）。
+ * 标题归区域卡头（h2），本块不再重复一个同名 h3；
+ * issue #10721：作业单块不再提供「复制全部」按钮。
  */
 describe('ProcessingOrderBlock 由外层区域承载标题（issue #8838）', () => {
   beforeEach(() => {
@@ -994,15 +841,16 @@ describe('ProcessingOrderBlock 由外层区域承载标题（issue #8838）', ()
     vi.useRealTimers()
   })
 
-  it('不自带「作业单」标题，「复制全部」仍在本块内', async () => {
+  it('不自带「作业单」标题，且不再渲染「复制全部」按钮（issue #10721）', async () => {
     mockedDetail.mockResolvedValueOnce({ data: { data: poIssued } })
     render(<ProcessingOrderBlock orderId="order-001" orderStatus="producing" workOrderKind="processing" />)
 
     await screen.findByText('JG-20260912-0001')
     // 标题只由外层区域卡给一次（块内再印就是同屏两个「作业单」）
     expect(screen.queryByRole('heading', { name: '作业单' })).toBeNull()
-    // 局部操作不随标题一起退场
-    expect(screen.getByRole('button', { name: '复制全部' })).toBeInTheDocument()
+    // 复制全部按钮已移除
+    expect(screen.queryByRole('button', { name: '复制全部' })).toBeNull()
+    expect(screen.queryByText('复制全部')).toBeNull()
   })
 })
 

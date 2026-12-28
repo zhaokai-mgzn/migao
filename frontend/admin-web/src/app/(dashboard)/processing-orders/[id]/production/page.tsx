@@ -51,7 +51,7 @@ function specialOptionsTextOf(item: ProcessingOrderItem): string {
 /**
  * 逐行的「特殊选项」行（**缺值行整块不出现**，`—` 与空块都不写）。
  *
- * 行身份 = `商品名（颜色）`（与「复制全部」文本 `toPlainText` 的既有形态一致）；
+ * 行身份 = `商品名（颜色）`（与作业单文本的既有形态一致）；
  * 两者都缺时退回空串（只显示该行的选项，不编造行号）。
  */
 function specialOptionRowsOf(items?: ProcessingOrderItem[]): { key: string; item: string; options: string }[] {

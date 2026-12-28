@@ -6,10 +6,8 @@ import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import { processingOrderApi } from '@/lib/api'
-// 工艺规格展示的单一真值定义（设计文档 §4.9「一份 spec，三处渲染」）
-import { craftSpecLine } from '@/lib/craft-display'
 // 「工艺行但不要门幅」的唯一实现（issue #6893：本组件已在属性行里印过门幅）；
-// 数量 + 单位的**唯一**取值口（issue #6901：屏幕块与「复制全部」文本共用，不各拼一份 ——
+// 数量 + 单位的**唯一**取值口（issue #6901：
 // 订单行自己的 `unit` 键 DTO 未下发 ⇒ 由调用方补加工单**快照行**的单位）
 import { craftRowsWithoutDoorWidth, quantityWithUnit } from '@/lib/order-item-sku'
 // 工艺规格多列网格（issue #10511）：与订单详情「商品明细」共用同一份渲染
@@ -58,7 +56,7 @@ interface Props {
   /**
    * 本订单的**工序清单**（既有读面 `GET /api/admin/production/orders/{id}/operations`
    * 的 `positions[]`，issue #6901）—— 由订单详情页加载后原样传进来（本组件**不取数**）。
-   * 缺省/空 ⇒ 屏幕明细块与「复制全部」文本都**不出现**工序行（不印空标题）。
+   * 缺省/空 ⇒ 屏幕明细块**不出现**工序行（不印空标题）。
    */
   operations?: ProductionPosition[] | null
   /**
@@ -110,9 +108,8 @@ function sellingMethodLabel(value: string): string {
 }
 
 /**
- * 快照行的**属性行**片段（门幅 / 货号 / 方式 / 宽 / 高 / 数量+单位）—— **唯一**一份实现，
- * 屏幕块与「复制全部」文本共用（issue #6901：两处是同一条事实的两个渲染面，
- * 各拼一份必然漂移 —— 复制出去的文本少一项，车间就照旧按老习惯做）。
+ * 快照行的**属性行**片段（门幅 / 货号 / 方式 / 宽 / 高 / 数量+单位）—— **唯一**一份实现
+ * （issue #6901：属性行各拼一份必然漂移）。
  *
  * 🔴 货号（issue #6901）：快照键 `sku`（`buildSnapshot` 从 `products.sku_code` 落）；
  * 缺值 ⇒ 该片段不出现（**不印空标签** —— 同族口径见 `craftSpecRows` 丢弃缺值行）。
@@ -134,7 +131,7 @@ export function snapshotAttrParts(
 }
 
 /**
- * 一道工序的**片段**（应做数量+单位、状态、报工人、报工时间）—— 屏幕块与「复制全部」文本共用。
+ * 一道工序的**片段**（应做数量+单位、状态、报工人、报工时间）—— 屏幕块使用。
  * 显示名一律走仓内唯一口径 `operationDisplayName()`（`@/lib/operation-display`）；
  * 🔴 纸面自 issue #7274 起不再消费工序清单。
  */
@@ -147,53 +144,6 @@ export function operationParts(op: ProductionOperation): string[] {
     workers,
     reportTimeText(op.reported_at),
   ].filter((part) => part !== '')
-}
-
-/**
- * 作业单**纯文本**（贴 Excel / 发给车间，一行一加工项）。
- *
- * 🔴 issue #7723：**加工方与交期不再进作业单文本** —— 外发（加工厂 + 回厂日）已搬到批量派单，
- * 由「外发」视图承载（作业单是「干什么活」，不是「谁干」）。
- * issue #7079：两型的措辞仍然不同（出库作业单没有加工环节）—— 由 {@link ORDER_KIND_LABELS} 承载。
- */
-function toPlainText(po: ProcessingOrder, operations?: ProductionPosition[] | null): string {
-  const operationsIndex = operationsByItem(operations)
-  const lines: string[] = []
-  lines.push(`${ORDER_KIND_LABELS[orderKindOf(po)]}：${po.processingOrderNo}`)
-  if (po.customerName) lines.push(`客户：${po.customerName}`)
-  lines.push(`状态：${STATUS_TEXT[po.status] ?? po.status}`)
-  lines.push('')
-  ;(po.items ?? []).forEach((it: ProcessingOrderItem, i: number) => {
-    lines.push(`【${i + 1}】${it.productName ?? ''}${it.colorName ? `（${it.colorName}）` : ''}${it.sku ? `【${it.sku}】` : ''}`)
-    // 属性行（门幅 / 货号 / 方式 / 宽 / 高 / 数量+单位）：与屏幕块**同一份**片段生成器
-    // （issue #6901：货号此前两处都缺；文本用 `:` 分隔 = 贴 Excel 的既有形态）
-    const attrs = snapshotAttrParts(it, { quantity: it.quantity, unit: it.unit }, ':')
-    if (attrs.length) lines.push(`  ${attrs.join('  ')}`)
-    // 工艺规格（issue #4355 / 设计文档 §4.9 ③）：加工方拿到的文本必须带工艺，否则车间按老习惯做。
-    // 🔴 issue #6893：**去掉「门幅」**—— 上一行属性里已经写了 `门幅:…`（同一份文本里印两遍）。
-    const specRows = craftRowsWithoutDoorWidth(it)
-    if (specRows.length) lines.push(`  工艺规格：${specRows.map(craftSpecLine).join('  ')}`)
-    ;(it.processingItems ?? []).forEach((p) => {
-      const opt = Array.isArray(p.options) && p.options.length ? `（${p.options.join('/')}）` : ''
-      lines.push(`  加工：${p.name}${opt}${p.quantity != null ? ` × ${p.quantity}${p.unit ?? ''}` : ''}`)
-    })
-    // 工序清单（issue #6901）：**这一套要做哪几道** —— 显示名 / 应做（数量+单位）/ 状态。
-    // 缺值（订单还没生成加工单 / 该行对不上 `order_item_id`）⇒ **整块不出现**（不印空标题）。
-    const operations = it.itemId ? operationsIndex.get(it.itemId)?.operations ?? [] : []
-    if (operations.length) {
-      lines.push('  工序：')
-      operations.forEach((op) => {
-        const parts = operationParts(op)
-        lines.push(`    ${operationDisplayName(op)}${parts.length ? `：${parts.join('  ')}` : ''}`)
-      })
-    }
-    // 部位备注（issue #5685）：缺键 / 空串 / 纯空白 ⇒ 不出现该行（与屏幕上同一口径）
-    if (it.remark?.trim()) lines.push(`  备注：${it.remark}`)
-    lines.push('')
-  })
-  if (po.remark) lines.push(`整体备注：${po.remark}`)
-  if (po.cancelledReason) lines.push(`取消原因：${po.cancelledReason}`)
-  return lines.join('\n')
 }
 
 /**
@@ -297,7 +247,6 @@ export default function ProcessingOrderBlock({
   const [itemFilter, setItemFilter] = useState<'all' | 'todo'>('all')
   const [notFound, setNotFound] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const load = useCallback(async () => {
     setLoading(true)
     try {
@@ -364,32 +313,10 @@ export default function ProcessingOrderBlock({
     visibleRows.find((row) => row.total > 0 && row.doneCount < row.total) ??
     visibleRows[0]
 
-  const handleCopy = async () => {
-    if (!po) return
-    try {
-      await navigator.clipboard.writeText(toPlainText(po, operations))
-    } catch {
-      // 剪贴板不可用时退化为选中文本
-      setError('复制失败，请手动选择文本复制')
-    }
-  }
-
-  /** 失败提示：本块唯一的失败面 = 「复制全部」拿不到剪贴板 */
-  const errorBlock = <p className="text-xs text-red-600">{error}</p>
-
   // issue #8838：「作业单」标题由订单详情页的**区域卡头**承载（同屏只出现一次），
-  // 本块不再自带同名 h3；「复制全部」是作业单的局部操作，仍留在这里（贴着作业单信息）。
-  // 「复制全部」是**文本通道**（作业单文本发给加工方 / 贴进 Excel），不是打印通道：
-  // issue #7544 只把**打印**收口到页面级唯一入口，区块内不再有自己的打印按钮。
+  // 本块不再自带同名 h3。
   return (
     <div>
-      {po && (
-        <div className="flex justify-end po-no-print">
-          <Button variant="secondary" size="sm" onClick={handleCopy}>复制全部</Button>
-        </div>
-      )}
-      {error && <div className="mt-2">{errorBlock}</div>}
-
       {loading && <div className="py-4 text-sm text-neutral-600">加载中…</div>}
 
       {/* 🔴 无作业单 ⇒ **只给入口**（issue #7634）：五个写动作（生成作业单 / 发加工 / 开始加工 /
