@@ -19,7 +19,6 @@ describe('BackButton —— 返回按钮原语（issue #10756）', () => {
     render(h(BackButton, { onClick }))
     const button = screen.getByRole('button', { name: '返回' })
     const icon = button.querySelector('[data-testid="icon-arrow-left"]')
-    expect(icon).not.toBeNull()
     expect(icon?.getAttribute('aria-hidden')).toBe('true')
     fireEvent.click(button)
     expect(onClick).toHaveBeenCalledTimes(1)
