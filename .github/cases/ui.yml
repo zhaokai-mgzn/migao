@@ -8078,3 +8078,38 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-209
+    legacy_id: ""
+    title: "新增商品页：计价单位移到品牌前并默认选中米；修复色号输入时输入框上下跳动（issue #10757）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - product
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-28：把商品属性模块的“计价单位”字段移到“品牌”前面。进入页面计件单位默认选中展示米，支持用户修改。商品色号输入框在输入色号的时候会出现当前输入框和前方输入框下移的情况，检查修改下，输入框不要出现上下移。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 ProductAttributes / ProductForm / SkuMatrix；浏览器侧由新增商品页 Playwright 截图复核（字段顺序、默认单位、色号输入时输入框纵坐标）。"
+    data_checks:
+      - "判据 1（会红）：商品属性首行 DOM 顺序为 货号 → 计价单位 → 品牌。执行点 = tests/unit/components/ProductAttributes.test.tsx。"
+      - "判据 2（会红）：新增商品默认计价单位 = 米（可下拉修改），编辑按商品原值回填；空表单必填数随之减少 1。执行点 = tests/unit/components/ProductForm.test.tsx + ProductAttributes.test.tsx。"
+      - "判据 3（会红）：色号网格与色号行顶部对齐（items-start），行内错误出现/消失不把输入框上下挤动。执行点 = tests/unit/components/SkuMatrix.test.tsx。"
+      - "判据 4：不改接口、提交载荷结构与 SKU 组合口径。"
+    skip_reason: "[backend-contract] 纯前端布局与交互断言，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-28 新增（issue #10757）：计价单位移到品牌前并默认选中米；色号行顶部对齐消除输入时输入框上下跳动。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ProductAttributes.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProductForm.test.tsx"
+        - "frontend/admin-web/tests/unit/components/SkuMatrix.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

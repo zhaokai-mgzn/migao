@@ -1,7 +1,7 @@
 /**
  * SkuMatrix 组件测试
  * 覆盖：#563 — 销售属性矩阵渲染、颜色管理、SKU 表格
- * case_ids: PR-010, PR-042, PR-043, PR-044, OR-046, UI-200, UI-201, UI-202
+ * case_ids: PR-010, PR-042, PR-043, PR-044, OR-046, UI-200, UI-201, UI-202, UI-209
  */
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
@@ -333,6 +333,33 @@ describe('SkuMatrix (#563)', () => {
     expect(screen.getByPlaceholderText(/每行一个颜色名称/)).toBeTruthy()
   })
 
+  it('issue #10757：色号网格与色号行顶部对齐（行内错误出现/消失不把输入框上下挤动）', () => {
+    const colors: ProductColor[] = [
+      { id: '-1', colorName: '', remark: '', sortOrder: 0 },
+      { id: '-2', colorName: '红色', remark: '', sortOrder: 1 },
+    ]
+    render(
+      <SkuMatrix
+        value={{ ...createDefaultValue(), colors }}
+        onChange={vi.fn()}
+      />
+    )
+    const grid = screen
+      .getAllByPlaceholderText('请输入商品色号')[0]
+      .closest('.grid') as HTMLElement
+    expect(grid).toBeTruthy()
+    // 网格项不拉伸（否则一高一低的两个色号行里，短行内容会被垂直居中 ⇒ 输入框上下跳动）
+    expect(grid.className).toContain('items-start')
+    const rows = Array.from(grid.querySelectorAll(':scope > div')) as HTMLElement[]
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(row.className).toContain('items-start')
+      expect(row.className).not.toContain('items-center')
+    }
+    // 行内错误仍在（空色号提示），只是不再把输入框上下挤动
+    expect(screen.getByText('所填的值不能为空，请修改')).toBeTruthy()
+  })
+
   it('issue #10704：色号上限说明在「收起批量输入」之后（收起态跟随「批量输入颜色」）', () => {
     render(
       <SkuMatrix
@@ -369,7 +396,7 @@ describe('SkuMatrix (#563)', () => {
     const nameInput = screen.getByPlaceholderText('请输入商品色号')
     const remarkInput = screen.getByPlaceholderText('备注(可选)')
     // 行容器必须允许换行：否则 basis-full 的行内错误会把两个 flex-1 输入框压成 22px 宽
-    const row = nameInput.closest('.flex.items-center.gap-2') as HTMLElement
+    const row = nameInput.closest('.flex-wrap') as HTMLElement
     expect(row).toBeTruthy()
     expect(row.className).toContain('flex-wrap')
     expect(row.contains(remarkInput)).toBe(true)

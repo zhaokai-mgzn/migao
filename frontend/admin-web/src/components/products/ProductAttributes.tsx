@@ -198,7 +198,7 @@ export default function ProductAttributes({
   return (
     <div id="pf-unit">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-4">
-        {/* 第 1 行：货号 / 品牌 / 计价单位 */}
+        {/* 第 1 行：货号 / 计价单位 / 品牌（issue #10757：计价单位移到品牌前） */}
         <FieldCell label="货号" required error={errors?.skuCode}>
           <Input
             placeholder="请输入商品货号"
@@ -207,6 +207,16 @@ export default function ProductAttributes({
             onChange={(e) => onChange({ skuCode: e.target.value })}
           />
         </FieldCell>
+
+        <AttrSelectInput
+          label="计价单位"
+          required
+          options={UNIT_OPTIONS}
+          builtinValues={UNIT_BUILTIN}
+          value={unit}
+          onChange={(v) => onChange({ unit: v })}
+          error={errors?.unit}
+        />
 
         <FieldCell label="品牌">
           {isBrandCustom ? (
@@ -246,16 +256,6 @@ export default function ProductAttributes({
             />
           )}
         </FieldCell>
-
-        <AttrSelectInput
-          label="计价单位"
-          required
-          options={UNIT_OPTIONS}
-          builtinValues={UNIT_BUILTIN}
-          value={unit}
-          onChange={(v) => onChange({ unit: v })}
-          error={errors?.unit}
-        />
 
         {/* 第 2 行：克重 / 材质 / 功能 */}
         <AttrSelectInput

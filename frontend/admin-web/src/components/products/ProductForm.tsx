@@ -118,7 +118,8 @@ const DEFAULT_FORM: ProductFormData = {
   pricingType: 'fixed',
   price: 0,
   costPrice: undefined,
-  unit: '',
+  // issue #10757：新增商品页进入默认选中「米」（可修改）
+  unit: '米',
   stockDeductionMode: 'on_place',
   allowReturnRestock: false,
   status: 'draft',
