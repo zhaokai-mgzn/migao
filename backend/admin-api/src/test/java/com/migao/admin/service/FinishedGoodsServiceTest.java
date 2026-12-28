@@ -313,8 +313,9 @@ class FinishedGoodsServiceTest {
         stubFinishedLabelFixture(item, ProcessingOrder.builder()
                 .id("po-1").tenantId(TENANT).itemsSnapshot(List.of(snapshotRow)).build());
 
-        List<Map<String, String>> rows = labelRows(
-                service.labelOf(TENANT, partToken("tok-1"), inStock("item-1", "11", "rk-9")));
+        Map<String, Object> label = service.labelOf(TENANT, partToken("tok-1"), inStock("item-1", "11", "rk-9"));
+        assertThat(label).containsEntry("title", "成品入库单");
+        List<Map<String, String>> rows = labelRows(label);
         Map<String, String> byLabel = rowsByLabel(rows);
 
         assertThat(byLabel).containsEntry("开数", "双开")
@@ -344,7 +345,18 @@ class FinishedGoodsServiceTest {
         assertThat(rowsByLabel(labelRows(label))).containsEntry("品名", "绑带");
         assertThat(label)
                 .containsEntry("piece_kind", "option")
-                .containsEntry("option_name", "绑带");
+                .containsEntry("option_name", "绑带")
+                // issue #10714：入库标签分类标题 = <专属件语义名>入库单
+                .containsEntry("title", "绑带入库单");
+
+        com.migao.admin.entity.ProcessingSetPartToken remnant =
+                com.migao.admin.entity.ProcessingSetPartToken.builder()
+                        .id("pt-opt-2").tenantId(TENANT).processingOrderId("po-1")
+                        .setId("set-1").orderItemId("item-1").positionKind("布帘")
+                        .pieceKind(com.migao.admin.entity.ProcessingSetPartToken.KIND_OPTION)
+                        .optionName("余料带回").token("tok-opt-2").shortCode("OPT10439").deleted(0).build();
+        assertThat(service.labelOf(TENANT, remnant, inStock("item-1", "11", "rk-9")))
+                .containsEntry("title", "余料带回入库单");
     }
 
     @Test

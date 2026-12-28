@@ -19,6 +19,8 @@ export interface FinishedInboundLabelRow {
 
 /** 服务端下发的标签块（`FinishedGoodsService#labelOf`）。 */
 export interface FinishedInboundLabel {
+  /** 标签分类标题（服务端 `labelOf` 下发：成品入库单 / 余料带回入库单 / 绑带入库单） */
+  title?: string | null
   rows?: FinishedInboundLabelRow[] | null
   /** 二维码内容（服务端 `labelOf` 下发；与水洗唛同一枚码，`{short-link-base-url}/s/{短码}`） */
   qr_value?: string | null
@@ -79,20 +81,27 @@ export function finishedInboundQualityText(view: FinishedInboundView | null | un
 export function finishedInboundRows(view: FinishedInboundView | null | undefined): RowsLabelRow[] {
   const rows = Array.isArray(view?.label?.rows) ? view.label.rows : []
   return rows
-    .map((row, index) => ({
-      key: `server-${index}`,
-      label: String(row?.label ?? '').trim(),
-      value: String(row?.value ?? ''),
-      // 值放不下就换行印全文，**不截断缩略**（用户 2026-12-20 明确要求）
-      multiline: true,
-    }))
+    .map((row, index) => {
+      const label = String(row?.label ?? '').trim()
+      return {
+        key: `server-${index}`,
+        label,
+        value: String(row?.value ?? ''),
+        // 值放不下就换行印全文，**不截断缩略**（用户 2026-12-20 明确要求）
+        multiline: true,
+        // 套数行（用户 2026-12-28）整行加粗；其余行保持原样
+        bold: label === '套数',
+      }
+    })
     .filter((row) => row.label !== '')
 }
 
 /** 纸面输入：纸长按内容撑开（50mm 连续卷，70~150mm）；**不印短码**（issue #8673）；底部居中二维码（#10270）。 */
 export function finishedInboundSpec(view: FinishedInboundView | null | undefined): RowsLabelSpec {
   const qrValue = view?.label?.qr_value == null ? '' : String(view.label.qr_value).trim()
+  const title = view?.label?.title == null ? '' : String(view.label.title).trim()
   return {
+    title: title === '' ? null : title,
     rows: finishedInboundRows(view),
     qrValue: qrValue === '' ? null : qrValue,
   }

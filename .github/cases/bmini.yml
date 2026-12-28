@@ -2108,8 +2108,9 @@ cases:
       - "判据 2·🔴 纸型 50×70 固定：布局只从 label-50x70 介质取纸型 / 像素口径，成品标签高 = 70mm；宽度与纸长不另写一份。红证：删掉 fixedLengthMm ⇒ L2 红；在布局里写像素字面量 ⇒ tests/inbound-print-geometry-single-source.test.ts 的 C2b 红"
       - "判据 3·🔴 送打印只走 printRowsLabel：顺序 = 能力探测 → 渲染 → 送打印机（这两类纸无服务端留痕端点）；能力不可用 ⇒ 按钮 disabled 且先给可行动文案。红证：把按钮改成点了才判 / 页面直连 .print ⇒ inbound-print-channel.test.ts 的 D7 红；worker-report-page.test.tsx 的 ⑨ 红"
       - "判据 4·小程序可打印：无 DOM 时画布工厂改用 Taro.createOffscreenCanvas（h5 仍用 DOM canvas）；取不到位图 ⇒ 渲染抛错（不静默打印白图）。红证：去掉离屏画布分支 ⇒ worker-report-page.test.tsx 的 ⑦ 渲染失败；去掉 requirePixels ⇒ rows-label-layout.test.ts 的 L5 红"
+      - "判据 5·分类标题 + 套数行加粗（issue #10714）：成品入库标签顶部标题原样取服务端 label.title（成品入库单 / 余料带回入库单 / 绑带入库单），缺 title 不造标题；「套数」行标签列与值列加粗，其余行不加粗。红证：端侧按 piece_kind 拼标题或删掉 title 透传 ⇒ rows-label-layout.test.ts 的 L7 红；把套数行 bold 去掉 ⇒ L7 红"
     skip_reason: "[frontend-contract] 确定性页面 / 版面判据（jest: rows-label-layout / worker-report-page / inbound-print-channel），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-31 新增（issue #8287：用户「打包的工人要在报工详情页面增加成品入库功能并打印入库标签」）。改动 = bmini 报工页渲染服务端随扫码 / 报工回执下发的 finished_inbound 卡（仓位 / 质检 / 入库单 / 标签行 / 短码），并接 50×70 行式标签打印；共用 rowsLabel 版面 + printRowsLabel 入口；小程序画布改走离屏画布（此前无 DOM 直接抛错 ⇒ 小程序打印实际不可用，本单一并修）。边界：这两类纸无服务端打印留痕端点（与 /b/report/ 一致），入库标签的必留痕红线仍只约束 printInboundLabel。 ｜ 2026-11-04（issue #8673）：卡片与成品入库标签纸面移除短码显示（水洗唛仍保留），标签行由服务端补「加工组合 / 特殊选项」、开数改印行业词。"
+    merge_log: "2026-10-31 新增（issue #8287：用户「打包的工人要在报工详情页面增加成品入库功能并打印入库标签」）。改动 = bmini 报工页渲染服务端随扫码 / 报工回执下发的 finished_inbound 卡（仓位 / 质检 / 入库单 / 标签行 / 短码），并接 50×70 行式标签打印；共用 rowsLabel 版面 + printRowsLabel 入口；小程序画布改走离屏画布（此前无 DOM 直接抛错 ⇒ 小程序打印实际不可用，本单一并修）。边界：这两类纸无服务端打印留痕端点（与 /b/report/ 一致），入库标签的必留痕红线仍只约束 printInboundLabel。 ｜ 2026-11-04（issue #8673）：卡片与成品入库标签纸面移除短码显示（水洗唛仍保留），标签行由服务端补「加工组合 / 特殊选项」、开数改印行业词。 ｜ 2026-12-28（issue #10714）：成品入库标签加分类标题（成品 / 余料带回 / 绑带）与套数行加黑加粗，新增判据 5。"
     traces:
       tests:
         - "frontend/bmini-app/tests/rows-label-layout.test.ts"

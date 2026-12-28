@@ -1,5 +1,11 @@
 # 变更日志
 
+### 成品入库标签：顶部加分类标题（成品 / 余料带回 / 绑带）+ 套数行加黑加粗（2026-12-28，issue #10714）
+
+- 成品入库标签（50×70 行式标签，服务端 `FinishedGoodsService#labelOf` 新增 `title`）顶部印分类标题：成品 =「成品入库单」，专属件 =「余料带回入库单」/「绑带入库单」；工人端 H5 `/w/` 纸面与小程序/终端画布纸面同源。
+- 标签的「套数」行（第 N 套 / 共 M 套）标签列与值列加黑加粗，其余行样式不变；成品出库单不变。
+- 判据：`FinishedGoodsServiceTest`（`title`）、`rows-label-layout.test.ts`、`worker-h5-finished-label.test.mjs`；用例 BM-060 / WH-008。
+
 ### 入库 / 出库 / 批次单号服务重启后从当天库内最大号续号，不再因当天已用 ≥20 个号反复 409（2026-12-28，issue #10709）
 
 - 入库单号 `RK-yyMMdd-NNN`、出库单号 `CK-yyMMdd-NNN`、批次号 `PC-yyMMdd-NNN` 的候选起点改为本租户当天库内最大号 + 1（mapper 新增 `selectMaxInboundNo` / `selectMaxOutboundNo` / `selectMaxBatchNo`）；进程内计数器仅在无库回落（单测）或脏后缀时兜底。

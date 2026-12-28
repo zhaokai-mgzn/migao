@@ -38,6 +38,8 @@ export interface RowsLabelRow {
   value: string
   /** 地址 / 备注这类可折行；其余行一律单行 + 可见省略号 */
   multiline?: boolean
+  /** 整行（标签列 + 值列）加粗（成品入库标签的「套数」行，用户 2026-12-28） */
+  bold?: boolean
 }
 
 /**
@@ -186,6 +188,7 @@ export function layoutRowsLabel(spec: RowsLabelSpec): InboundLabelPlan {
   for (const row of spec.rows ?? []) {
     const label = String(row?.label ?? '').trim()
     const value = rowsLabelValue(row?.value)
+    const bold = row?.bold === true
     const fittedValue = row.multiline ? null : fitTextVisible(value, valueWidth, rowPx)
     const lines = row.multiline
       ? wrapRowsLabelText(value, valueWidth, rowPx)
@@ -204,9 +207,9 @@ export function layoutRowsLabel(spec: RowsLabelSpec): InboundLabelPlan {
       const lineY = y + index * rowLine
       if (index === 0 && label !== '') {
         const fittedLabel = fitTextVisible(label, labelColPx, rowPx)
-        ops.push(textOp(fittedLabel.text, padding, lineY, rowPx, labelColPx, false, fittedLabel.truncated))
+        ops.push(textOp(fittedLabel.text, padding, lineY, rowPx, labelColPx, bold, fittedLabel.truncated))
       }
-      ops.push(textOp(line, valueX, lineY, rowPx, valueWidth, false, truncated))
+      ops.push(textOp(line, valueX, lineY, rowPx, valueWidth, bold, truncated))
     })
     y += blockHeight + rowGap
   }

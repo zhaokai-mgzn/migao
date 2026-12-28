@@ -1773,14 +1773,18 @@ export function washLabelSheet(w) {
   // issue #10690：已发货件不再生成入库标签纸面（只读已出库，无打印动作）。
   if (w.shipped === true) return ''
   const label = (w.label != null ? w.label : {})
-  const rows = (Array.isArray(label.rows) ? label.rows : []).map((row) => (
-    `<div class="wh5-fl-row"><span class="wh5-fl-k">${esc(row.label)}</span><span class="wh5-fl-v">${esc(row.value)}</span></div>`
-  )).join('')
+  const rows = (Array.isArray(label.rows) ? label.rows : []).map((row) => {
+    // 用户 2026-12-28：套数那一行整行加黑加粗（第 N 套 / 共 M 套，车间一眼看到）
+    const strong = row != null && row.label === '套数' ? ' wh5-fl-row-strong' : ''
+    return `<div class="wh5-fl-row${strong}"><span class="wh5-fl-k">${esc(row.label)}</span><span class="wh5-fl-v">${esc(row.value)}</span></div>`
+  }).join('')
+  const title = label.title == null ? '' : String(label.title).trim()
   const qrValue = label.qr_value == null ? '' : String(label.qr_value).trim()
   const qr = qrValue === ''
     ? ''
     : `<div class="wh5-fl-qr">${qrSvg(qrValue)}</div>`
   return `<section id="wh5-wash-label-sheet" class="wh5-finished-label wh5-label-sheet" data-print-root aria-hidden="true">
+    ${title === '' ? '' : `<div class="wh5-fl-title">${esc(title)}</div>`}
     <div class="wh5-fl-rows">${rows}</div>${qr}
   </section>`
 }

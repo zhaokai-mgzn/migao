@@ -530,12 +530,18 @@ public class FinishedGoodsService {
         addRow(rows, "打包区域", stock == null ? null : stock.getBinCode());
 
         label.put("rows", rows);
+        // 入库标签分类标题（用户 2026-12-28）：「成品入库单」/「余料带回入库单」/「绑带入库单」——
+        // 打印端原样印在标签顶部，一眼区分成品帘与余料带回 / 绑带等专属件。
+        String optionName = token.isOptionPiece() ? token.getOptionName() : null;
+        label.put("title", token.isOptionPiece()
+                ? (StringUtils.hasText(optionName) ? optionName.trim() : "专属件") + "入库单"
+                : "成品入库单");
         label.put("short_code", token.getShortCode());
         label.put("qr_value", outboundQrValueOf(order, stock));
         label.put("bin_code", stock == null ? null : stock.getBinCode());
         label.put("piece_kind",
                 token.isOptionPiece() ? FinishedGoodsStock.PIECE_OPTION : FinishedGoodsStock.PIECE_PART);
-        label.put("option_name", token.isOptionPiece() ? token.getOptionName() : null);
+        label.put("option_name", optionName);
         return label;
     }
 

@@ -158,3 +158,41 @@ test('入库标签底部居中二维码：取服务端 qr_value（出库页面�
   assert.equal(qrSvg(null), '', '缺码不画假码')
   assert.doesNotMatch(washLabelSheet({ label: { rows: [{ label: '订单编号', value: '1' }] } }), /wh5-fl-qr/, '没有 qr_value 不渲染空位/假码')
 })
+
+test('issue #10714 入库标签分类标题（服务端 label.title）+ 套数行加黑加粗', () => {
+  const html = washLabelSheet({
+    label: {
+      title: '余料带回入库单',
+      rows: [
+        { label: '订单编号', value: '20261219015346001' },
+        { label: '套数', value: '第2套/共5套' },
+        { label: '尺寸', value: '3*2.7' },
+      ],
+    },
+  })
+  assert.match(html, /<div class="wh5-fl-title">余料带回入库单<\/div>/, '纸面顶部必须有分类标题（原样取服务端 label.title）')
+  assert.ok(html.indexOf('wh5-fl-title') < html.indexOf('wh5-fl-rows'), '标题必须排在标签行之前')
+  const rows = [...html.matchAll(/<div class="([^"]*)"><span class="wh5-fl-k">([^<]*)<\/span><span class="wh5-fl-v">([^<]*)<\/span><\/div>/g)]
+  assert.equal(rows.length, 3, '三条标签行都渲染')
+  const sets = rows.find((m) => m[2] === '套数')
+  assert.ok(sets, '缺少套数行')
+  assert.ok(sets[1].split(/\s+/).includes('wh5-fl-row-strong'), '套数行必须带加粗类')
+  for (const m of rows) {
+    if (m[2] === '套数') continue
+    assert.equal(m[1].includes('wh5-fl-row-strong'), false, `非套数行不得加粗：${m[2]}`)
+  }
+
+  const css = readFileSync(new URL('../src/wash-label.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const strong = /\.wh5-fl-row-strong[^{]*\{[^}]*\}/.exec(css)
+  assert.ok(strong, 'wash-label.css 里找不到 .wh5-fl-row-strong 规则')
+  assert.match(strong[0], /font-weight:\s*[789]00/, '套数行必须加粗（font-weight ≥ 700）')
+  assert.match(strong[0], /color:\s*#000/, '套数行必须纯黑')
+  const titleRule = /\.wh5-fl-title[^{]*\{[^}]*\}/.exec(css)
+  assert.ok(titleRule, 'wash-label.css 里找不到 .wh5-fl-title 规则')
+  assert.match(titleRule[0], /font-weight:\s*[789]00/, '标题必须加粗')
+  assert.match(titleRule[0], /color:\s*#000/, '标题必须纯黑')
+
+  // 旧后端 / 缺 title ⇒ 不凭空造标题；标题只来自服务端（不按 piece_kind 端侧派生）
+  const legacy = washLabelSheet({ label: { rows: [{ label: '套数', value: '第1套/共1套' }] } })
+  assert.doesNotMatch(legacy, /wh5-fl-title/, '缺 title ⇒ 不渲染空标题')
+})
