@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, FileText, Printer, RefreshCw, Trash2, Wifi } from 'lucide-react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { Button, EmptyState, PageCard, PageHeader } from '@/components/ui'
+import { Button, EmptyState, ListToolbar, PageCard, PageHeader } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import { printStationApi, type PrintStationView } from '@/lib/api-print-stations'
@@ -78,12 +78,14 @@ export default function PrintStationsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        className="flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
-        title="打印站"
-        subtitle="装在带打印机的那台电脑上的「生意管家终端」；配对后，打印预览里可直接选它的打印机出纸"
-        actions={
-          <div className="flex flex-wrap items-center justify-end gap-2">
+      {/* 页头 + 返回/刷新行（issue #10726：返回是同行内容，刷新不再独占一行） */}
+      <div className="shrink-0">
+        <PageHeader
+          title="打印站"
+          subtitle="装在带打印机的那台电脑上的「生意管家终端」；配对后，打印预览里可直接选它的打印机出纸"
+        />
+        <ListToolbar
+          leading={(
             <Link
               href="/settings"
               className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50"
@@ -91,6 +93,8 @@ export default function PrintStationsPage() {
               <ArrowLeft className="w-4 h-4" aria-hidden />
               返回设置
             </Link>
+          )}
+          actions={(
             <Button
               variant="secondary"
               size="sm"
@@ -101,9 +105,9 @@ export default function PrintStationsPage() {
             >
               刷新
             </Button>
-          </div>
-        }
-      />
+          )}
+        />
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <PageCard className="flex items-center gap-3 p-4">

@@ -302,50 +302,52 @@ export default function ProductionPoolPage() {
 
   return (
     <div className="space-y-4 p-6">
-      {/* 页头 */}
-      <PageHeader
-        title={
-          <span className="flex items-center gap-2">
-            <Layers className="w-5 h-5 text-primary-600" />
-            批量派单
+      {/* 页头 + 状态条（issue #10726：刷新并入状态条行，不再独占一行） */}
+      <div className="shrink-0">
+        <PageHeader
+          title={
+            <span className="flex items-center gap-2">
+              <Layers className="w-5 h-5 text-primary-600" />
+              批量派单
+            </span>
+          }
+          subtitle={<>待派订单按料（商品 × 颜色 × 门幅）合并 —— 同料合并领料，减少接头损耗；<strong>加急 / 外发单不参与合并，立即单独派单</strong></>}
+        />
+
+        {/*
+          顶部状态条：最长等待 / 待派订单 / 加工明细 / 加急 / 超时未派。
+
+          #6588：原「合并派单开关 未开启」徽标已删 —— 那是**只读**的服务端缺省值
+          （`ProductionPoolViews.Pool.poolingEnabled`），既不可点、也没有出口，摆成「开关」只会引来
+          「在哪开启？」（用户 2026-10-09 逐字提问）。**合并是页面上的动作**：勾选订单 → 一键合并派单。
+          ⚠️ 接口字段 `poolingEnabled` 契约未动（只不再上屏）。
+        */}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-white border border-neutral-200 rounded-lg p-3 text-sm">
+          <span data-testid="pool-status-max-wait" className="text-neutral-600">
+            最长等待 <span className="font-mono text-neutral-900">{board?.maxWaitHours ?? MAX_WAIT_HOURS}</span> 小时
           </span>
-        }
-        subtitle={<>待派订单按料（商品 × 颜色 × 门幅）合并 —— 同料合并领料，减少接头损耗；<strong>加急 / 外发单不参与合并，立即单独派单</strong></>}
-        actions={
-          <Button variant="secondary" onClick={() => void load()} loading={loading}>
-            <RefreshCw className="w-4 h-4 mr-1.5" />
-            刷新
-          </Button>
-        }
-      />
-
-      {/*
-        顶部状态条：最长等待 / 待派订单 / 加工明细 / 加急 / 超时未派。
-
-        #6588：原「合并派单开关 未开启」徽标已删 —— 那是**只读**的服务端缺省值
-        （`ProductionPoolViews.Pool.poolingEnabled`），既不可点、也没有出口，摆成「开关」只会引来
-        「在哪开启？」（用户 2026-10-09 逐字提问）。**合并是页面上的动作**：勾选订单 → 一键合并派单。
-        ⚠️ 接口字段 `poolingEnabled` 契约未动（只不再上屏）。
-      */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-white border border-neutral-200 rounded-lg p-3 text-sm">
-        <span data-testid="pool-status-max-wait" className="text-neutral-600">
-          最长等待 <span className="font-mono text-neutral-900">{board?.maxWaitHours ?? MAX_WAIT_HOURS}</span> 小时
-        </span>
-        <span data-testid="pool-status-order-count" className="text-neutral-600">
-          待派订单 <span className="font-mono text-neutral-900">{board?.orderCount ?? 0}</span> 单
-        </span>
-        <span data-testid="pool-status-line-count" className="text-neutral-600">
-          加工明细 <span className="font-mono text-neutral-900">{board?.lineCount ?? 0}</span> 行
-        </span>
-        <span data-testid="pool-status-urgent-count" className="text-neutral-600">
-          加急订单 <span className="font-mono text-neutral-900">{board?.urgentCount ?? 0}</span> 单
-        </span>
-        <span
-          data-testid="pool-status-overdue-count"
-          className={cn('font-medium', (board?.overdueCount ?? 0) > 0 ? 'text-red-600' : 'text-neutral-600')}
-        >
-          超时未派 <span className="font-mono">{board?.overdueCount ?? 0}</span> 单
-        </span>
+          <span data-testid="pool-status-order-count" className="text-neutral-600">
+            待派订单 <span className="font-mono text-neutral-900">{board?.orderCount ?? 0}</span> 单
+          </span>
+          <span data-testid="pool-status-line-count" className="text-neutral-600">
+            加工明细 <span className="font-mono text-neutral-900">{board?.lineCount ?? 0}</span> 行
+          </span>
+          <span data-testid="pool-status-urgent-count" className="text-neutral-600">
+            加急订单 <span className="font-mono text-neutral-900">{board?.urgentCount ?? 0}</span> 单
+          </span>
+          <span
+            data-testid="pool-status-overdue-count"
+            className={cn('font-medium', (board?.overdueCount ?? 0) > 0 ? 'text-red-600' : 'text-neutral-600')}
+          >
+            超时未派 <span className="font-mono">{board?.overdueCount ?? 0}</span> 单
+          </span>
+          <div className="ml-auto">
+            <Button variant="secondary" onClick={() => void load()} loading={loading}>
+              <RefreshCw className="w-4 h-4 mr-1.5" />
+              刷新
+            </Button>
+          </div>
+        </div>
       </div>
 
       {/*

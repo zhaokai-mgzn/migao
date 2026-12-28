@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { PageCard } from '@/components/ui';
 import { formatHours, formatRate } from '@/lib/quality-check';
 import type { QualityStats, QualityStatsGroup, QualityStatsWindow } from '@/types';
@@ -28,6 +28,8 @@ interface QualityMetricsPanelProps {
   window: QualityStatsWindow;
   onWindowChange: (next: QualityStatsWindow) => void;
   onRetry: () => void;
+  /** 与时间范围同行的页面级操作（issue #10726：刷新收进指标卡头，不再独占一行） */
+  actions?: ReactNode;
 }
 
 /** 时间窗选项（默认「本月」—— 老板最常问的是「这个月怎么样」）。 */
@@ -56,6 +58,7 @@ export default function QualityMetricsPanel({
   window: activeWindow,
   onWindowChange,
   onRetry,
+  actions,
 }: QualityMetricsPanelProps) {
   const [groupKey, setGroupKey] = useState<'by_processing_order' | 'by_product' | 'by_inspector'>(
     'by_processing_order',
@@ -99,6 +102,7 @@ export default function QualityMetricsPanel({
           >
             {detailsOpen ? '收起趋势/分组' : '展开趋势/分组'}
           </button>
+          {actions}
         </div>
       </div>
 

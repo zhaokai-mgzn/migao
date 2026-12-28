@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Layers, RefreshCw } from 'lucide-react'
 import { extractApiErrorMessage, toastRequestError } from '@/lib/api-error'
 import { savingBoardApi } from '@/lib/api'
-import { Button, Card, Loading, PageHeader, Pagination, SELECT_CONTROL } from '@/components/ui'
+import { Button, Card, ListToolbar, Loading, PageHeader, Pagination, SELECT_CONTROL } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import {
   NO_DATA,
@@ -109,11 +109,33 @@ export default function SavingBoardPage() {
   const metersComparison = comparisonText(comparison?.savedMeters, 'meters')
   const amountComparison = comparisonText(comparison?.savedAmount, 'amount')
 
+  // issue #10726：时间粒度 + 刷新并入指标卡头部（加载中并入加载卡片头），不再独占一行。
+  const actionControls = (
+    <div className="flex flex-wrap items-center gap-2">
+      <select
+        aria-label="时间粒度"
+        data-testid="saving-granularity"
+        value={granularity}
+        onChange={(e) => setGranularity(e.target.value)}
+        className={SELECT_CONTROL}
+      >
+        {GRANULARITIES.map((g) => (
+          <option key={g.value} value={g.value}>
+            {g.label}
+          </option>
+        ))}
+      </select>
+      <Button variant="secondary" onClick={() => void load()} loading={loading}>
+        <RefreshCw className="w-4 h-4 mr-1.5" />
+        刷新
+      </Button>
+    </div>
+  )
+
   return (
-    <div className="space-y-4 p-6">
+    <div className="flex flex-col gap-4 p-6">
       {/* 页头：标题 + **一句**规则（用户要求「用数据和规则说清楚」） */}
       <PageHeader
-        className="shrink-0"
         title={
           <span className="flex items-center gap-2">
             <Layers className="w-5 h-5 text-primary-600" />
@@ -121,27 +143,6 @@ export default function SavingBoardPage() {
           </span>
         }
         subtitle={<span data-testid="saving-rule">{savedRule()}</span>}
-        actions={
-          <div className="flex items-center gap-2">
-            <select
-              aria-label="时间粒度"
-              data-testid="saving-granularity"
-              value={granularity}
-              onChange={(e) => setGranularity(e.target.value)}
-              className={SELECT_CONTROL}
-            >
-              {GRANULARITIES.map((g) => (
-                <option key={g.value} value={g.value}>
-                  {g.label}
-                </option>
-              ))}
-            </select>
-            <Button variant="secondary" onClick={() => void load()} loading={loading}>
-              <RefreshCw className="w-4 h-4 mr-1.5" />
-              刷新
-            </Button>
-          </div>
-        }
       />
 
       {error && (
@@ -153,6 +154,11 @@ export default function SavingBoardPage() {
       {pending ? (
         /* 四态①：首屏在途 —— 占位（**不印空态**：读面没回来 ≠ 暂时没有省料数据） */
         <Card>
+          <ListToolbar
+            className="border-b border-neutral-200 px-4 py-2"
+            leading={<span className="text-sm text-neutral-600">正在读取省料数据…</span>}
+            actions={actionControls}
+          />
           <div className="p-10" data-testid="saving-loading">
             <Loading text="加载中…" />
           </div>
@@ -163,8 +169,11 @@ export default function SavingBoardPage() {
           <div className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-2">
             <Card>
               <div className="p-3" data-testid="saving-metric-saved-meters">
-                <div className="text-sm text-neutral-500">
-                  {meters.period ? `省下的布 · ${meters.period}` : '省下的布'}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="text-sm text-neutral-500">
+                    {meters.period ? `省下的布 · ${meters.period}` : '省下的布'}
+                  </div>
+                  {actionControls}
                 </div>
                 <div
                   className={cn(

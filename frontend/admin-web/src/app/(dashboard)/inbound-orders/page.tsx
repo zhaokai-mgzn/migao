@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Plus, RotateCcw, Search, Send, Ban, PackageOpen, Upload, Download } from 'lucide-react'
 import { toast } from 'sonner'
 import { inboundOrderApi, warehouseApi } from '@/lib/api'
-import { Modal, Button, Input, Select, Badge, PageCard, PageHeader, Pagination, TableSkeleton } from '@/components/ui'
+import { Modal, Button, Input, Select, Badge, PageCard, PageHeader, ListToolbar, Pagination, TableSkeleton } from '@/components/ui'
 import type { InboundOrder, InboundOrderLine, InboundOrderStatus, OpeningImportReport } from '@/types'
 import type { Warehouse } from '@/types/stocktake'
 import { cn } from '@/lib/utils'
@@ -281,81 +281,86 @@ export default function InboundOrdersPage() {
 
   return (
     <div data-testid="inbound-orders-page" className="space-y-4 p-6">
-      {/* 页头 */}
-      <PageHeader
-        className="shrink-0"
-        title={
-          <span className="flex items-center gap-2">
-            <PackageOpen className="w-5 h-5 text-primary-600" />
-            入库单
-          </span>
-        }
-        subtitle={
-          view === 'fabric' ? (
-            <>登记布料到货 —— <strong>建单即入账</strong>（过账与建单一次完成）。<strong>期初建账</strong>可按实物把在库批次登记进来</>
-          ) : (
-            // 成品视图只读（issue #7794）：成品单由打包动作自动建 —— 这里不能说「登记布料到货」，
-            // 否则等于让商家去点一个本视图没有的入口。
-            <>成品打包后自动入库并分配仓位 —— 本视图<strong>只读</strong>，套号与仓位号在详情里逐行可查</>
-          )
-        }
-        actions={
-          // 成品视图只读（issue #7794）：成品单只由打包动作自动建（发货 / 撤销打包自动冲销）
-          // ⇒ 不渲染「新建入库单」「期初建账导入」两个入口（手工建一张成品单没有对应写面）。
-          view === 'fabric' ? (
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={openImport}>
-                <Upload className="w-4 h-4 mr-1.5" />
-                期初建账导入
-              </Button>
-              <Button variant="secondary" onClick={() => router.push('/inbound-orders/import')}>
-                AI 迁移导入
-              </Button>
-              {canWrite && (
-                <Button onClick={() => router.push('/inbound-orders/new')}>
-                  <Plus className="w-4 h-4 mr-1.5" />
-                  新建入库单
-                </Button>
-              )}
-            </div>
-          ) : null
-        }
-      />
+      {/* 页头 + 视图切换（issue #10726：页面级操作并入 Tab 行，不再独占一行） */}
+      <div className="shrink-0">
+        <PageHeader
+          title={
+            <span className="flex items-center gap-2">
+              <PackageOpen className="w-5 h-5 text-primary-600" />
+              入库单
+            </span>
+          }
+          subtitle={
+            view === 'fabric' ? (
+              <>登记布料到货 —— <strong>建单即入账</strong>（过账与建单一次完成）。<strong>期初建账</strong>可按实物把在库批次登记进来</>
+            ) : (
+              // 成品视图只读（issue #7794）：成品单由打包动作自动建 —— 这里不能说「登记布料到货」，
+              // 否则等于让商家去点一个本视图没有的入口。
+              <>成品打包后自动入库并分配仓位 —— 本视图<strong>只读</strong>，套号与仓位号在详情里逐行可查</>
+            )
+          }
+        />
 
-      {/* 视图切换（issue #7794）：原料仓入库 = biz_category=fabric（默认）/ 成品仓入库 = finished。
-          药丸形态与出库单页 `outbound-tab-*` 同族（不引入新的 UI 原语）。 */}
-      <div data-testid="inbound-tabs" className="flex shrink-0 gap-2" role="tablist" aria-label="入库单视图">
-        {(
-          [
-            ['fabric', '原料仓入库'],
-            ['finished', '成品仓入库'],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={view === key}
-            data-testid={`inbound-tab-${key}`}
-            onClick={() => {
-              setView(key)
-              // 带着原料视图的「草稿」切到成品视图 ⇒ 那个值已不在选项里，列表也恒空
-              // （一个查不出东西的筛选条件比没有更糟）⇒ 归零
-              if (key === 'finished' && status === 'draft') setStatus('')
-              // 仓库同理（issue #7807）：旧仓在新视图里可能**不存在**（原料仓 / 成品仓互斥）
-              // ⇒ 与切视图放进**同一次**状态更新 —— 否则会先按旧仓查一次（一次必然为空的请求）
-              setWarehouseId('')
-            }}
-            className={
-              'rounded-md border px-3 py-1.5 text-sm ' +
-              (view === key
-                ? 'border-primary-300 bg-primary-50 text-primary-700'
-                : 'border-neutral-300 bg-white text-neutral-600 hover:border-primary-300')
-            }
-          >
-            {label}
-          </button>
-        ))}
+        {/* 视图切换（issue #7794）：原料仓入库 = biz_category=fabric（默认）/ 成品仓入库 = finished。
+            药丸形态与出库单页 `outbound-tab-*` 同族（不引入新的 UI 原语）。 */}
+        <ListToolbar
+          leading={(
+            <div data-testid="inbound-tabs" className="flex gap-2" role="tablist" aria-label="入库单视图">
+              {(
+                [
+                  ['fabric', '原料仓入库'],
+                  ['finished', '成品仓入库'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === key}
+                  data-testid={`inbound-tab-${key}`}
+                  onClick={() => {
+                    setView(key)
+                    // 带着原料视图的「草稿」切到成品视图 ⇒ 那个值已不在选项里，列表也恒空
+                    // （一个查不出东西的筛选条件比没有更糟）⇒ 归零
+                    if (key === 'finished' && status === 'draft') setStatus('')
+                    // 仓库同理（issue #7807）：旧仓在新视图里可能**不存在**（原料仓 / 成品仓互斥）
+                    // ⇒ 与切视图放进**同一次**状态更新 —— 否则会先按旧仓查一次（一次必然为空的请求）
+                    setWarehouseId('')
+                  }}
+                  className={
+                    'rounded-md border px-3 py-1.5 text-sm ' +
+                    (view === key
+                      ? 'border-primary-300 bg-primary-50 text-primary-700'
+                      : 'border-neutral-300 bg-white text-neutral-600 hover:border-primary-300')
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          actions={
+            // 成品视图只读（issue #7794）：成品单只由打包动作自动建（发货 / 撤销打包自动冲销）
+            // ⇒ 不渲染「新建入库单」「期初建账导入」两个入口（手工建一张成品单没有对应写面）。
+            view === 'fabric' ? (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={openImport}>
+                  <Upload className="w-4 h-4 mr-1.5" />
+                  期初建账导入
+                </Button>
+                <Button variant="secondary" onClick={() => router.push('/inbound-orders/import')}>
+                  AI 迁移导入
+                </Button>
+                {canWrite && (
+                  <Button onClick={() => router.push('/inbound-orders/new')}>
+                    <Plus className="w-4 h-4 mr-1.5" />
+                    新建入库单
+                  </Button>
+                )}
+              </div>
+            ) : null
+          }
+        />
       </div>
 
       {/* 筛选 */}

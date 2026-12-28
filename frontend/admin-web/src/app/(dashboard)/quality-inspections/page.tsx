@@ -126,24 +126,17 @@ export default function QualityInspectionsPage() {
 
   return (
     <div data-testid="quality-inspections-page" className="space-y-4 p-6">
-      <PageHeader
-        className="shrink-0"
-        title={
-          <span className="flex items-center gap-2">
-            <BadgeCheck className="h-5 w-5 text-primary-600" />
-            质检记录
-          </span>
-        }
-        subtitle="质检判定由质检员在手机端扫码录入（做工问题）；这里看质检流水与合格率读数。报工记的是做了多少，这里判的是这一件的做工能不能过。"
-        actions={
-          <Button variant="secondary" onClick={refresh} aria-label="刷新质检记录">
-            <RefreshCw className="mr-1 h-4 w-4" />
-            刷新
-          </Button>
-        }
-      />
-
+      {/* 页头 + 指标面板（issue #10726：刷新并入指标卡头，不再独占一行） */}
       <div className="shrink-0">
+        <PageHeader
+          title={
+            <span className="flex items-center gap-2">
+              <BadgeCheck className="h-5 w-5 text-primary-600" />
+              质检记录
+            </span>
+          }
+          subtitle="质检判定由质检员在手机端扫码录入（做工问题）；这里看质检流水与合格率读数。报工记的是做了多少，这里判的是这一件的做工能不能过。"
+        />
         <QualityMetricsPanel
           stats={stats}
           loading={statsLoading}
@@ -151,6 +144,12 @@ export default function QualityInspectionsPage() {
           window={statsWindow}
           onWindowChange={setStatsWindow}
           onRetry={() => void loadStats()}
+          actions={(
+            <Button variant="secondary" size="sm" onClick={refresh} aria-label="刷新质检记录">
+              <RefreshCw className="mr-1 h-4 w-4" />
+              刷新
+            </Button>
+          )}
         />
       </div>
 

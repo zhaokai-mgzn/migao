@@ -7,7 +7,7 @@ import { SALE_FORM_FABRIC } from '@/lib/sale-form'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PackageMinus, Plus, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, EmptyState, Input, Modal, PageCard, PageHeader, Pagination, Select, Table, TableSkeleton } from '@/components/ui'
+import { Button, EmptyState, Input, Modal, PageCard, PageHeader, ListToolbar, Pagination, Select, Table, TableSkeleton } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import WarehouseLocationPanel from '@/components/stock/WarehouseLocationPanel'
 import SkuPicker, { type SkuPickerChoice, skuLineLabel } from '@/components/products/SkuPicker'
@@ -328,68 +328,74 @@ export default function OutboundOrdersPage() {
 
   return (
     <div data-testid="outbound-orders-page" className="space-y-4 p-6">
-      <PageHeader
-        className="shrink-0"
-        title={
-          <span className="flex items-center gap-2">
-            <PackageMinus className="w-5 h-5 text-primary-600" />
-            出库单
-          </span>
-        }
-        subtitle={
-          <InlineMarkdown
-            text={'与入库单对称的出口单据 —— **建单即过账**（扣库存 + 落台账一次完成）。成品发货出库由发货动作自动生成，不在这里手建。'}
-          />
-        }
-        actions={
-          <>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                if (tab === 'documents') void loadOrders()
-                else if (tab === 'finished') void loadFinished()
-                else setLocationsRefreshKey((key) => key + 1)
-              }}
-            >
-              <RefreshCw className="mr-1 h-4 w-4" />
-              刷新
-            </Button>
-            {tab === 'documents' && canWrite && (
-              <Button onClick={() => setCreateOpen(true)}>
-                <Plus className="mr-1 h-4 w-4" />
-                新建出库单
-              </Button>
-            )}
-          </>
-        }
-      />
+      {/* 页头 + 视图切换（issue #10726：页面级操作并入 Tab 行） */}
+      <div className="shrink-0">
+        <PageHeader
+          title={
+            <span className="flex items-center gap-2">
+              <PackageMinus className="w-5 h-5 text-primary-600" />
+              出库单
+            </span>
+          }
+          subtitle={
+            <InlineMarkdown
+              text={'与入库单对称的出口单据 —— **建单即过账**（扣库存 + 落台账一次完成）。成品发货出库由发货动作自动生成，不在这里手建。'}
+            />
+          }
+        />
 
-      {/* 视图切换：出库单 × 成品库存 × 仓位管理（药丸态 = 本仓既有口径，见库存明细页） */}
-      <div className="flex shrink-0 gap-2" role="tablist" aria-label="出库单视图">
-        {(
-          [
-            ['documents', '出库单'],
-            ['finished', '成品库存'],
-            ['locations', '仓位管理'],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            data-testid={`outbound-tab-${key}`}
-            onClick={() => setTab(key)}
-            className={
-              'rounded-md border px-3 py-1.5 text-sm ' +
-              (tab === key
-                ? 'border-primary-300 bg-primary-50 text-primary-700'
-                : 'border-neutral-300 bg-white text-neutral-600 hover:border-primary-300')
-            }
-          >
-            {label}
-          </button>
-        ))}
+        {/* 视图切换：出库单 × 成品库存 × 仓位管理（药丸态 = 本仓既有口径，见库存明细页） */}
+        <ListToolbar
+          leading={(
+            <div className="flex gap-2" role="tablist" aria-label="出库单视图">
+              {(
+                [
+                  ['documents', '出库单'],
+                  ['finished', '成品库存'],
+                  ['locations', '仓位管理'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === key}
+                  data-testid={`outbound-tab-${key}`}
+                  onClick={() => setTab(key)}
+                  className={
+                    'rounded-md border px-3 py-1.5 text-sm ' +
+                    (tab === key
+                      ? 'border-primary-300 bg-primary-50 text-primary-700'
+                      : 'border-neutral-300 bg-white text-neutral-600 hover:border-primary-300')
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          actions={(
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  if (tab === 'documents') void loadOrders()
+                  else if (tab === 'finished') void loadFinished()
+                  else setLocationsRefreshKey((key) => key + 1)
+                }}
+              >
+                <RefreshCw className="mr-1 h-4 w-4" />
+                刷新
+              </Button>
+              {tab === 'documents' && canWrite && (
+                <Button onClick={() => setCreateOpen(true)}>
+                  <Plus className="mr-1 h-4 w-4" />
+                  新建出库单
+                </Button>
+              )}
+            </>
+          )}
+        />
       </div>
 
       {tab === 'documents' && (

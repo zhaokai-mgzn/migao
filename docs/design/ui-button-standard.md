@@ -40,6 +40,12 @@
 **硬约束**：一屏**至多一个** `primary`；同一动作层级**不许**两种形态并存（截图里「刷新」和「新增工序」
 同为 secondary 却一个带图标一个不带 —— 允许，但高度 / 圆角 / 描边色必须一致）。
 
+**页面级操作的位置（issue #10726）**：不设「只有按钮」的顶层操作行 —— 操作必须与同一行的内容一起出现。
+落位优先级：有 Tab → 并入 Tab 行右端；有折叠筛选 → 并入筛选摘要行右端（`SearchPanel` 的 `actions`）；
+有状态条 / 摘要行 → 并入该行；都没有 → 放进列表卡片头部（左 = 条数 / 摘要，右 = 操作，`PageCard toolbar`）。
+`PageHeader` 只保留 sr-only 语义标题，不再承载操作。判据 = `frontend/admin-web/tests/unit/list-toolbar-guard.test.ts`
+（PageHeader 出现操作 / `ListToolbar` 缺 `leading` 即红）。
+
 ## 3. 按钮：尺寸与图标
 
 | 维度 | 规范 | 说明 |

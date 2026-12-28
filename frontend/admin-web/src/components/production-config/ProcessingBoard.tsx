@@ -104,11 +104,14 @@ export default function ProcessingBoard({ embedded = false }: { embedded?: boole
     <div className="space-y-5 p-6" data-testid="processing-page">
       {/* ── 页头：一件事（这个页面管「加工项」和它的「加工费组合」）── */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        {!embedded && (
+        {!embedded ? (
           <div>
             <h1 className="text-xl font-semibold text-neutral-900">加工项管理</h1>
             <p className="mt-1 text-sm text-neutral-500">管理下单时客户可选的加工服务与加工费 —— <strong>顾客只选配、不报价</strong></p>
           </div>
+        ) : (
+          /* issue #10726：embedded 时也要有同行内容，不能只剩按钮行 */
+          <span className="text-sm font-medium text-neutral-800">加工项 / 加工费组合</span>
         )}
         <Button
           variant="secondary"

@@ -15,6 +15,9 @@ interface PageCardProps {
    * `data-testid="search-area"` / `"*-empty"` 定位容器；原语不透传就只能退回手写 div。
    */
   testId?: string
+  /** 卡片内工具栏（issue #10726）：列表页没有 Tab/筛选行时，把操作放进卡片头部（左摘要+右操作），
+   *  由 `ListToolbar` 持有。渲染在 children 之前，带底部分隔线与统一内边距。 */
+  toolbar?: ReactNode
 }
 
 /**
@@ -48,7 +51,7 @@ interface PageCardProps {
  * - 它**不碰**布局语义：栅格列数、区块顺序、留白大小仍由页面自己定（改原语不该改变任何页面的信息结构）；
  * - 纯展示、**无状态、无事件** ⇒ 不是 `'use client'`（可被服务端组件直接引用）。
  */
-export default function PageCard({ children, className, padded = true, testId }: PageCardProps) {
+export default function PageCard({ children, className, padded = true, testId, toolbar }: PageCardProps) {
   return (
     <div
       data-testid={testId}
@@ -58,6 +61,17 @@ export default function PageCard({ children, className, padded = true, testId }:
         className
       )}
     >
+      {toolbar && (
+        <div
+          data-testid="page-card-toolbar"
+          className={cn(
+            'border-b border-neutral-200',
+            padded ? '-mx-5 -mt-5 mb-4 px-5 py-2' : 'px-4 py-2',
+          )}
+        >
+          {toolbar}
+        </div>
+      )}
       {children}
     </div>
   )

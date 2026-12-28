@@ -554,7 +554,9 @@ export const EXEMPT = [
   // 🔴 2026-11-06（issue #8802）：权限树按新 IA 拆两段渲染（`renderMenuSection` 抽成局部渲染函数）
   // ⇒ placeholder 由 646 推到 **680**，本条同步改号（同样是纯位置变更，豁免的「岗位编码示例」
   // 文案一字未动）。
-  'src/app/(dashboard)/roles/page.tsx:703',
+  // issue #10726：岗位列表卡片头并入操作条（新增 ListToolbar 两行）⇒ placeholder 由 703 推到
+  // **705**，本条同步改号（纯位置变更，豁免文案未动）。
+  'src/app/(dashboard)/roles/page.tsx:705',
 ]
 
 /**

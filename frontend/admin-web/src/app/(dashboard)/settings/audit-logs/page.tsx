@@ -200,21 +200,6 @@ export default function AuditLogsPage() {
 
   return (
     <div className="space-y-4 p-6" data-testid="audit-logs-page">
-      <PageHeader
-        title="操作日志"
-        subtitle="谁对哪个菜单、哪个功能做了什么，一看就懂；登录、退出和各项业务改动都会留痕。"
-        actions={
-          <Button
-            variant="secondary"
-            icon={<RefreshCw className="h-4 w-4" />}
-            onClick={() => void load()}
-            disabled={loading}
-          >
-            刷新
-          </Button>
-        }
-      />
-
       {summary && 'unavailable' in summary && (
         <div
           className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
@@ -247,6 +232,10 @@ export default function AuditLogsPage() {
       )}
 
       <div className="rounded-xl border border-neutral-200 bg-white p-4">
+        <PageHeader
+          title="操作日志"
+          subtitle="谁对哪个菜单、哪个功能做了什么，一看就懂；登录、退出和各项业务改动都会留痕。"
+        />
         <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
           <Select
             label="动作"
@@ -293,6 +282,16 @@ export default function AuditLogsPage() {
           <Button variant="ghost" onClick={resetFilters}>
             重置
           </Button>
+          <div className="ml-auto">
+            <Button
+              variant="secondary"
+              icon={<RefreshCw className="h-4 w-4" />}
+              onClick={() => void load()}
+              disabled={loading}
+            >
+              刷新
+            </Button>
+          </div>
         </div>
       </div>
 

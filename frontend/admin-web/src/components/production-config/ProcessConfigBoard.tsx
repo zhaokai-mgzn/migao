@@ -996,11 +996,14 @@ export default function ProcessConfigBoard({ embedded = false }: { embedded?: bo
   return (
     <div className="p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {!embedded && (
+        {!embedded ? (
           <div>
             <h1 className="text-xl font-semibold text-neutral-900">工艺配置</h1>
             <p className="mt-0.5 text-sm text-neutral-500">管理工序与计件单价、工艺路线和算料口径 —— <strong>路线决定订单做哪些工序</strong></p>
           </div>
+        ) : (
+          /* issue #10726：embedded 时也要有同行内容，不能只剩按钮行 */
+          <span className="text-sm font-medium text-neutral-800">工序 / 路线 / 裁高</span>
         )}
         <div className="flex flex-wrap items-center gap-2">
           <Button

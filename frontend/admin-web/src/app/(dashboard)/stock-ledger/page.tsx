@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ClipboardList, Layers, RefreshCw, Search, X } from 'lucide-react'
 import { InlineMarkdown } from '@/lib/inline-markdown'
-import { Button, PageCard, PageHeader, TableSkeleton } from '@/components/ui'
+import { Button, ListToolbar, PageCard, PageHeader, TableSkeleton } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import { batchStockApi, productApi, stockLedgerApi } from '@/lib/api'
 import { formatCost, formatDelta, formatQty, formatTime, reasonLabel } from '@/lib/stock-ledger'
@@ -265,64 +265,70 @@ export default function StockLedgerPage() {
 
   return (
     <div data-testid="stock-ledger-page" className="space-y-4 p-6">
-      <PageHeader
-        className="shrink-0"
-        title={
-          <span className="flex items-center gap-2">
-            <ClipboardList className="w-5 h-5 text-primary-600" />
-            库存明细
-          </span>
-        }
-        subtitle={
-          <InlineMarkdown
-            text={
-              view === 'flow'
-                ? '每次库存变动都记在这里：**什么时候、因为哪张单、从多少变成多少** —— 想查库存为什么变，按时间往下看。'
-                : '每一卷布还剩多少米：**由入库米数减去已消耗算出**，不另立库存数。'
-            }
-          />
-        }
-        actions={
-          <Button variant="secondary" onClick={refresh} aria-label="刷新库存明细">
-            <RefreshCw className="w-4 h-4 mr-1" />
-            刷新
-          </Button>
-        }
-      />
+      {/* 页头 + 视图切换（issue #10726：刷新并入 Tab 行） */}
+      <div className="shrink-0">
+        <PageHeader
+          title={
+            <span className="flex items-center gap-2">
+              <ClipboardList className="w-5 h-5 text-primary-600" />
+              库存明细
+            </span>
+          }
+          subtitle={
+            <InlineMarkdown
+              text={
+                view === 'flow'
+                  ? '每次库存变动都记在这里：**什么时候、因为哪张单、从多少变成多少** —— 想查库存为什么变，按时间往下看。'
+                  : '每一卷布还剩多少米：**由入库米数减去已消耗算出**，不另立库存数。'
+              }
+            />
+          }
+        />
 
-      {/* 视图切换：两个读面回答不同问题（流水 × 批次），标签写清口径，别让人猜 */}
-      <div className="flex shrink-0 gap-2" role="tablist" aria-label="库存明细视图">
-        <button
-          type="button"
-          role="tab"
-          data-testid="view-flow"
-          aria-selected={view === 'flow'}
-          onClick={() => setView('flow')}
-          className={
-            'rounded-md border px-3 py-1.5 text-sm ' +
-            (view === 'flow'
-              ? 'border-primary-300 bg-primary-50 text-primary-700'
-              : 'border-neutral-300 bg-white text-neutral-600 hover:border-primary-300')
-          }
-        >
-          库存流水（按 SKU）
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-testid="view-batch"
-          aria-selected={view === 'batch'}
-          onClick={() => setView('batch')}
-          className={
-            'rounded-md border px-3 py-1.5 text-sm inline-flex items-center gap-1 ' +
-            (view === 'batch'
-              ? 'border-primary-300 bg-primary-50 text-primary-700'
-              : 'border-neutral-300 bg-white text-neutral-600 hover:border-primary-300')
-          }
-        >
-          <Layers className="w-4 h-4" />
-          批次余量（每卷剩多少）
-        </button>
+        {/* 视图切换：两个读面回答不同问题（流水 × 批次），标签写清口径，别让人猜 */}
+        <ListToolbar
+          leading={(
+            <div className="flex gap-2" role="tablist" aria-label="库存明细视图">
+              <button
+                type="button"
+                role="tab"
+                data-testid="view-flow"
+                aria-selected={view === 'flow'}
+                onClick={() => setView('flow')}
+                className={
+                  'rounded-md border px-3 py-1.5 text-sm ' +
+                  (view === 'flow'
+                    ? 'border-primary-300 bg-primary-50 text-primary-700'
+                    : 'border-neutral-300 bg-white text-neutral-600 hover:border-primary-300')
+                }
+              >
+                库存流水（按 SKU）
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-testid="view-batch"
+                aria-selected={view === 'batch'}
+                onClick={() => setView('batch')}
+                className={
+                  'rounded-md border px-3 py-1.5 text-sm inline-flex items-center gap-1 ' +
+                  (view === 'batch'
+                    ? 'border-primary-300 bg-primary-50 text-primary-700'
+                    : 'border-neutral-300 bg-white text-neutral-600 hover:border-primary-300')
+                }
+              >
+                <Layers className="w-4 h-4" />
+                批次余量（每卷剩多少）
+              </button>
+            </div>
+          )}
+          actions={(
+            <Button variant="secondary" onClick={refresh} aria-label="刷新库存明细">
+              <RefreshCw className="w-4 h-4 mr-1" />
+              刷新
+            </Button>
+          )}
+        />
       </div>
 
       {/* 筛选：商品（两步走，批次视图下为**可选**收窄）+ 各视图自己的关键字 */}

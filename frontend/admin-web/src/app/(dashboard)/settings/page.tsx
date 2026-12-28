@@ -358,26 +358,10 @@ export default function SettingsPage() {
 
   return (
     <div className="p-6">
-      <div className="mb-6">
-        <PageHeader
-          title="企业基础设置"
-          subtitle="配置本企业的口径与生产设置：先定怎么算钱，再定车间怎么干活，最后定料怎么省。"
-          actions={
-            // issue #9723 / #9725：AI 记忆入口只对 `system:manage` 可见（接口同权限）；
-            // issue #10561（2026-12-26）：「操作日志」已摘出为「组织管理」下的二级菜单，不再在此重复入口。
-            has('system:manage') ? (
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/settings/memories"
-                  className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
-                >
-                  AI 记忆
-                </Link>
-              </div>
-            ) : undefined
-          }
-        />
-      </div>
+      <PageHeader
+        title="企业基础设置"
+        subtitle="配置本企业的口径与生产设置：先定怎么算钱，再定车间怎么干活，最后定料怎么省。"
+      />
 
       {/* 配置主线（设计 G1）：进页第一眼就是「还缺什么、下一步」—— 常驻一行摘要（§31 P1） */}
       <div className="mb-6">
@@ -458,21 +442,34 @@ export default function SettingsPage() {
                 <h2 className="text-lg font-semibold text-neutral-900">{activeDomain.label}</h2>
                 <p className="text-sm text-neutral-500 mt-1">{activeDomain.summary}</p>
               </div>
-              {/* 状态徽标（设计 G4）：**与主线同源** —— 取的就是喂给主线的那一份三态；
-                  没被主线覆盖的域不显示徽标（不编读数） */}
-              {(() => {
-                const st = stateOfDomain(activeDomain)
-                if (!st) return null
-                const badge = STATE_BADGE[st]
-                return (
-                  <span
-                    data-testid={`config-domain-state-${activeDomain.key}`}
-                    className={`text-xs px-2 py-0.5 rounded border flex-shrink-0 ${badge.className}`}
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                {/* 状态徽标（设计 G4）：**与主线同源** —— 取的就是喂给主线的那一份三态；
+                    没被主线覆盖的域不显示徽标（不编读数） */}
+                {(() => {
+                  const st = stateOfDomain(activeDomain)
+                  if (!st) return null
+                  const badge = STATE_BADGE[st]
+                  return (
+                    <span
+                      data-testid={`config-domain-state-${activeDomain.key}`}
+                      className={`text-xs px-2 py-0.5 rounded border flex-shrink-0 ${badge.className}`}
+                    >
+                      {badge.text}
+                    </span>
+                  )
+                })()}
+                {/* issue #9723 / #9725：AI 记忆入口只对 `system:manage` 可见（接口同权限）；
+                    issue #10726：并入域头一行，不再独占一行。
+                    issue #10561（2026-12-26）：「操作日志」已摘出为「组织管理」下的二级菜单，不再在此重复入口。 */}
+                {has('system:manage') && (
+                  <Link
+                    href="/settings/memories"
+                    className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
                   >
-                    {badge.text}
-                  </span>
-                )
-              })()}
+                    AI 记忆
+                  </Link>
+                )}
+              </div>
             </div>
 
             {activeDomain.key === 'calc' && (

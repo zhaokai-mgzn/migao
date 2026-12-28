@@ -8,7 +8,7 @@ import { knowledgeApi } from '@/lib/api'
 import { knowledgeGapApi } from '@/lib/knowledge-gap-api'
 import type { KnowledgeGap } from '@/lib/knowledge-gap-api'
 import { extractApiErrorMessage } from '@/lib/api-error'
-import { Table, Pagination, Modal, Button, Badge, SearchBar, PageHeader, SELECT_CONTROL, RowActionLink, EmptyState } from '@/components/ui'
+import { Table, Pagination, Modal, Button, Badge, SearchBar, PageHeader, ListToolbar, SELECT_CONTROL, RowActionLink, EmptyState } from '@/components/ui'
 import type { TableColumn } from '@/components/ui'
 import type { KnowledgeCard, KnowledgeCardStatus, KnowledgeCandidate, KnowledgeTemplateInfo } from '@/types'
 import DateTimeCell from '@/components/common/DateTimeCell'
@@ -505,50 +505,51 @@ export default function KnowledgePage() {
 
   return (
     <div className="space-y-4 p-6">
-      {/* 页面标题（与全局产品样式对齐） */}
-      <PageHeader
-        className="shrink-0"
-        title="知识库"
-        subtitle={<>管理 AI 客服的知识卡片 —— <strong>发布后优先用于回答顾客问题</strong></>}
-        actions={
-          canWrite && (
+      {/* Tab + 内容卡片（与订单/客户页同构：border 卡片内 Tab 栏 + 内容）。
+          issue #10726：页面级操作并入 Tab 行，不再独占一行。 */}
+      <div className="flex flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-card">
+        <PageHeader
+          title="知识库"
+          subtitle={<>管理 AI 客服的知识卡片 —— <strong>发布后优先用于回答顾客问题</strong></>}
+        />
+        {/* Tab 栏 */}
+        <ListToolbar
+          className="shrink-0 border-b border-neutral-200 px-5 pt-3"
+          leading={(
+            <div className="flex items-center gap-6 overflow-x-auto">
+              {([
+                { key: 'cards', label: '知识卡片' },
+                { key: 'candidates', label: pendingCount > 0 ? `待确认 (${pendingCount})` : '待确认' },
+                { key: 'templates', label: '行业模板' },
+                { key: 'playbooks', label: '口径' },
+                { key: 'gaps', label: '知识缺口' },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.key}
+                  data-testid={`knowledge-tab-${tab.key}`}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={cn(
+                    'relative pb-3 text-sm whitespace-nowrap transition-colors',
+                    activeTab === tab.key ? 'text-primary-600 font-medium' : 'text-neutral-600 hover:text-neutral-900'
+                  )}
+                >
+                  {tab.label}
+                  {activeTab === tab.key && (
+                    <span className="absolute left-0 right-0 -bottom-px h-0.5 bg-primary-600 rounded-full" />
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+          actions={canWrite && (
             <>
               <Button variant="secondary" size="sm" onClick={() => setDocModalOpen(true)}>文档提炼</Button>
               <Button onClick={openCreate}>
                 <Plus className="h-4 w-4" /> 新建知识卡片
               </Button>
             </>
-          )
-        }
-      />
-
-      {/* Tab + 内容卡片（与订单/客户页同构：border 卡片内 Tab 栏 + 内容） */}
-      <div className="flex flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-card">
-        {/* Tab 栏 */}
-        <div className="flex shrink-0 items-center gap-6 overflow-x-auto border-b border-neutral-200 px-5 pt-3">
-          {([
-            { key: 'cards', label: '知识卡片' },
-            { key: 'candidates', label: pendingCount > 0 ? `待确认 (${pendingCount})` : '待确认' },
-            { key: 'templates', label: '行业模板' },
-            { key: 'playbooks', label: '口径' },
-            { key: 'gaps', label: '知识缺口' },
-          ] as const).map((tab) => (
-            <button
-              key={tab.key}
-              data-testid={`knowledge-tab-${tab.key}`}
-              onClick={() => setActiveTab(tab.key)}
-              className={cn(
-                'relative pb-3 text-sm whitespace-nowrap transition-colors',
-                activeTab === tab.key ? 'text-primary-600 font-medium' : 'text-neutral-600 hover:text-neutral-900'
-              )}
-            >
-              {tab.label}
-              {activeTab === tab.key && (
-                <span className="absolute left-0 right-0 -bottom-px h-0.5 bg-primary-600 rounded-full" />
-              )}
-            </button>
-          ))}
-        </div>
+          )}
+        />
 
         {activeTab === 'cards' && (
           <div className="flex flex-col gap-3 overflow-hidden p-3">

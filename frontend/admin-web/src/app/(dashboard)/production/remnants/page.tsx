@@ -40,7 +40,7 @@ import { LIST_PAGE_SIZE } from '@/lib/list-page'
  */
 import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle, RefreshCw, Search } from 'lucide-react'
-import { Button, Modal, Pagination, PageHeader, SELECT_CONTROL } from '@/components/ui'
+import { Button, ListToolbar, Modal, Pagination, PageHeader, SELECT_CONTROL } from '@/components/ui'
 import { orderApi, remnantApi } from '@/lib/api'
 import { InlineMarkdown } from '@/lib/inline-markdown'
 import RemnantScrapSection from '@/components/production/RemnantScrapSection'
@@ -287,41 +287,47 @@ export default function RemnantLedgerPage() {
 
   return (
     <div data-testid="remnant-ledger-page" className="space-y-4 p-6">
-      <PageHeader
-        className="shrink-0"
-        title="余料台账"
-        subtitle="管理裁剪剩下的余料：尺寸、来源订单与批次、缸号、状态"
-        actions={
-          <Button type="button" variant="ghost" size="sm" onClick={() => void load()}>
-            <RefreshCw className="w-4 h-4 mr-1" />
-            刷新
-          </Button>
-        }
-      />
+      {/* 页面头 + 视图切换（issue #10726：刷新并入 Tab 行，不再独占一行） */}
+      <div className="shrink-0">
+        <PageHeader
+          title="余料台账"
+          subtitle="管理裁剪剩下的余料：尺寸、来源订单与批次、缸号、状态"
+        />
 
-      <div className="flex shrink-0 items-center gap-2" role="tablist" aria-label="余料台账视图">
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={view === 'remnants'}
-          data-testid="remnant-view-remnants"
-          variant={view === 'remnants' ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={() => setView('remnants')}
-        >
-          余料台账
-        </Button>
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={view === 'scraps'}
-          data-testid="remnant-view-scraps"
-          variant={view === 'scraps' ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={() => setView('scraps')}
-        >
-          报废原料
-        </Button>
+        <ListToolbar
+          leading={(
+            <div className="flex items-center gap-2" role="tablist" aria-label="余料台账视图">
+              <Button
+                type="button"
+                role="tab"
+                aria-selected={view === 'remnants'}
+                data-testid="remnant-view-remnants"
+                variant={view === 'remnants' ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => setView('remnants')}
+              >
+                余料台账
+              </Button>
+              <Button
+                type="button"
+                role="tab"
+                aria-selected={view === 'scraps'}
+                data-testid="remnant-view-scraps"
+                variant={view === 'scraps' ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => setView('scraps')}
+              >
+                报废原料
+              </Button>
+            </div>
+          )}
+          actions={(
+            <Button type="button" variant="ghost" size="sm" onClick={() => void load()}>
+              <RefreshCw className="w-4 h-4 mr-1" />
+              刷新
+            </Button>
+          )}
+        />
       </div>
 
       {view === 'remnants' && (

@@ -351,14 +351,17 @@ function SectionHeading({ icon, colorClass, children }: { icon: React.ReactNode;
  * 说的「数据乱七八糟地揉在一起」。分区标题把**每块数据的用途**先说清楚，位置本身也是判据
  * （`business-reports-page.test.tsx` 按 DOM 顺序断言 查看 → 分析 → 管理）。
  */
-function PageSection({ testId, title, hint, children }: {
-  testId: string; title: string; hint: string; children: React.ReactNode
+function PageSection({ testId, title, hint, actions, children }: {
+  testId: string; title: string; hint: string; actions?: React.ReactNode; children: React.ReactNode
 }) {
   return (
     <section data-testid={testId} className="mb-8">
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-neutral-100 pb-2">
-        <h2 className="text-base font-semibold text-neutral-800">{title}</h2>
-        <span data-testid={`${testId}-hint`} className="text-xs text-neutral-600">{hint}</span>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-b border-neutral-100 pb-2">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <h2 className="text-base font-semibold text-neutral-800">{title}</h2>
+          <span data-testid={`${testId}-hint`} className="text-xs text-neutral-600">{hint}</span>
+        </div>
+        {actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
       {children}
     </section>
@@ -625,25 +628,8 @@ export default function DashboardPage() {
 
   return (
     <div className="p-5 sm:p-6">
-      {/* 顶部 */}
-      <div className="mb-5 flex items-center justify-between">
-        <PageHeader
-          className="w-full"
-          title="经营报表"
-          actions={
-            <>
-              <span data-testid="dashboard-freshness" className="whitespace-nowrap text-xs text-neutral-600">数据更新时间：{freshnessText}</span>
-              <button
-                onClick={() => { fetchData(); setRefreshSeq((n) => n + 1) }}
-                className="flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 shadow-card transition-colors hover:border-primary-200 hover:text-primary-600"
-              >
-                <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
-                刷新
-              </button>
-            </>
-          }
-        />
-      </div>
+      {/* 页面语义标题（sr-only；视觉标题由顶栏面包屑承载） */}
+      <PageHeader title="经营报表" />
 
       {/* 🔴 失败态显式告警（issue #5792 ④ + #6715）：与空态**可区分** —— 空态说「暂无…」，
           这里说「加载失败 + 是哪几块 + 上次成功值还在不在」。不清零是关键：把故障画成 0 = 误导决策。
@@ -680,6 +666,18 @@ export default function DashboardPage() {
         testId="business-reports-section-overview"
         title="今日经营"
         hint="查看 · 今天卖了多少、还有哪些待处理"
+        actions={(
+          <>
+            <span data-testid="dashboard-freshness" className="whitespace-nowrap text-xs text-neutral-600">数据更新时间：{freshnessText}</span>
+            <button
+              onClick={() => { fetchData(); setRefreshSeq((n) => n + 1) }}
+              className="flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 shadow-card transition-colors hover:border-primary-200 hover:text-primary-600"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+              刷新
+            </button>
+          </>
+        )}
       >
       {/* 生意管家「今日经营」合并卡（issue #8114）：**一张卡**装原先两块 AI 内容 ——
           收起态 = 速览那一句话；展开态 = 那句话 + 简报（昨日回顾 / 今日必办 / 风险预警 / 优化建议 / 主动检查）。

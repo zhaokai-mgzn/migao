@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import { toastRequestError } from '@/lib/api-error'
 import { roleApi, permissionApi, workerPageCatalogApi } from '@/lib/api'
 import request from '@/lib/request'
-import { Button, Input, Modal, Badge, PageHeader, PageCard, Pagination } from '@/components/ui'
+import { Button, Input, Modal, Badge, PageHeader, ListToolbar, PageCard, Pagination } from '@/components/ui'
 import type { Role, Permission, WorkerPageCatalogResponse } from '@/types'
 import DateTimeCell from '@/components/common/DateTimeCell'
 import { formatMobileTitles, mobileTitlesByCodeFromTree } from '@/lib/mobile-surface-label'
@@ -455,21 +455,23 @@ export default function RolesPage() {
 
   return (
     <div className="space-y-4 p-6">
-      {/* 页面标题 */}
-      <PageHeader
-        className="shrink-0"
-        title="岗位权限"
-        subtitle="管理岗位及默认权限"
-        actions={
-          <Button onClick={handleAdd}>
-            <Plus className="w-4 h-4 mr-1.5" />
-            新增岗位
-          </Button>
-        }
-      />
-
-      {/* 岗位列表 - 卡片 */}
-      <PageCard padded={false} className="flex flex-col overflow-hidden">
+      {/* 岗位列表 - 卡片（issue #10726：操作并入卡片头，左侧显示岗位数） */}
+      <PageCard
+        padded={false}
+        className="flex flex-col overflow-hidden"
+        toolbar={(
+          <ListToolbar
+            leading={<span data-testid="roles-count" className="text-sm text-neutral-600">共 {rolesTotal} 个岗位</span>}
+            actions={(
+              <Button onClick={handleAdd}>
+                <Plus className="w-4 h-4 mr-1.5" />
+                新增岗位
+              </Button>
+            )}
+          />
+        )}
+      >
+      <PageHeader title="岗位权限" subtitle="管理岗位及默认权限" />
       {loadError ? (
         /* 🔴 失败态 ≠ 空态（issue #6663）：说清「不是没有岗位，是读不到」+ 给重试出口。
            范式：`src/app/(dashboard)/dashboard/page.tsx` 的 `dashboard-load-failed`。 */

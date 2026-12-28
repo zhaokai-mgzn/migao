@@ -1,28 +1,19 @@
 // @vitest-environment jsdom
-// case_ids: UI-107, UI-185
+// case_ids: UI-107, UI-185, UI-203
 /**
- * `PageHeader` 原语判据（issue #7007）。
+ * `PageHeader` 原语判据（issue #7007 / #10726）。
  *
  * ## 为什么这个文件存在（两重理由，都要写清楚）
  *
  * ① **实例判据**：本原语是「页面标题层级」这条病根的唯一修法 —— 改前全仓 **26 处手写 `h1`**
- *    且**全部**写 `text-xl`，而 `frontend/admin-web/src/lib/design-tokens.ts` 的 `TYPE_SCALE`
- *    规定 `text-2xl` 才是 h1 档、`text-xl` 是区块标题（h2）档 ⇒ 页面标题与页内区块标题**同档**，
- *    层级读不出来。用户 2026-10-16 逐字说的「只有订单管理的设计是非常精美的，其他的页面没有
- *    这样的感觉」，最结构性的一处就是它。
+ *    且**全部**写 `text-xl`（h2 档）⇒ 页面标题与页内区块标题**同档**，层级读不出来。
  * ② **CI QA Growth Gate**：新增的组件源码必须有同名测试（精确路径
  *    `tests/unit/components/PageHeader.test.ts`）⇒ 没有这个文件，PR 直接红。
  *
- * ## 红证（每条关键断言都能指出「改掉什么 ⇒ 当场红」）
+ * ## 2026-12-28（issue #10726）行为
  *
- * - 把 `text-2xl` 改回 `text-xl` ⇒ 「标题是 h1 档」当场红（**这条就是本包的主判据**）；
- * - 把 `<h1>` 换成 `<div>` ⇒ 「语义标签」当场红（读屏器靠 h1 建立大纲，`text-2xl` 的 div
- *   对读屏器毫无意义 —— 视觉与语义必须同时到位）；
- * - 去掉 `subtitle &&` 的条件 ⇒ 「不传副标题时不留空 `<p>`」当场红；
- * - 去掉 `actions &&` 的条件 ⇒ 「不传动作区时不留空壳 `div`」当场红（空壳会占 flex 位、
- *   把标题挤窄）；
- * - 把 `items-start` 换成 `items-center` ⇒ 视觉上按钮在有无副标题时会上下跳（**这条是几何
- *   判据，jsdom 量不到，故此处只钉类名，真几何留给真浏览器读图**，如实登记）。
+ * 页面级操作移出 `PageHeader`：它只渲染 `sr-only` 语义标题/副标题，**没有 actions prop**。
+ * 红证：把 `actions` 加回来并渲染成右对齐行 ⇒ 「没有视觉动作行」与「源码不含 actions」当场红。
  *
  * ⚠️ 文件名是 `.test.ts`（Growth Gate 按精确路径查存在性，只认 `.ts`）⇒ 本文件**不能用 JSX**，
  * 一律 `React.createElement`。仓内先例：`tests/unit/pages/after-sales-detail.test.tsx`。
@@ -30,9 +21,14 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { createElement as h } from 'react'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import PageHeader from '@/components/ui/PageHeader'
 
-describe('PageHeader —— 页面头共享原语（issue #7007）', () => {
+const ADMIN_WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
+
+describe('PageHeader —— 页面头共享原语（issue #7007 / #10726）', () => {
   it('标题渲染成 <h1> 且是 TYPE_SCALE 的 h1 档（text-2xl）—— 本包的主判据', () => {
     render(h(PageHeader, { title: '商品管理' }))
     // 红证：① 改回 `text-xl` ⇒ 红（页面标题与区块标题同档，正是被修的病灶）；
@@ -67,45 +63,27 @@ describe('PageHeader —— 页面头共享原语（issue #7007）', () => {
     expect(container.querySelectorAll('p')).toHaveLength(0)
   })
 
-  it('动作区是可选的：传了原样渲染，不传不留空壳 div', () => {
-    const { unmount } = render(
-      h(PageHeader, {
-        title: '员工管理',
-        actions: h('button', { type: 'button' }, '新增员工'),
-      }),
-    )
-    expect(screen.getByRole('button', { name: '新增员工' })).toBeTruthy()
-    unmount()
-
-    // 2026-12-20 起标题只保留 sr-only 语义：无 actions 时整块不占位（只有一个 sr-only 容器，没有空 flex 壳）。
-    const { container } = render(h(PageHeader, { title: '员工管理' }))
-    const divs = container.querySelectorAll('div')
-    expect(divs).toHaveLength(1)
-    expect(divs[0].className).toContain('sr-only')
-  })
-
-  it('标题/副标题只保留 sr-only 语义；有动作区时只留一行右对齐动作区', () => {
+  it('整块只保留 sr-only 语义标题 —— 不再渲染任何视觉动作行', () => {
     // 2026-12-20 用户裁定：页面标题块浪费空间，移除视觉标题（顶栏面包屑已显示页面名）。
-    // 红证：把标题容器改回可见（去掉 sr-only）⇒ 这里当场红。
+    // 2026-12-28 用户裁定（issue #10726）：操作行同样浪费空间，actions prop 已删除。
+    // 红证：把标题容器改回可见（去掉 sr-only）或加回任何视觉 div ⇒ 这里当场红。
     const { container } = render(h(PageHeader, { title: '发货单', subtitle: '管理发货单' }))
     const root = container.firstElementChild as HTMLElement
     expect(root.className).toContain('sr-only')
     expect(root.querySelector('h1')?.textContent).toBe('发货单')
     expect(root.querySelector('p')?.textContent).toBe('管理发货单')
+    expect(container.querySelectorAll('div')).toHaveLength(1)
+    expect(container.querySelector('button')).toBeNull()
+  })
 
-    const { container: withActions } = render(
-      h(PageHeader, { title: '员工管理', actions: h('button', { type: 'button' }, '新增员工') }),
-    )
-    const actionRoot = withActions.firstElementChild as HTMLElement
-    expect(actionRoot.className).toContain('justify-end')
-    expect(actionRoot.className).toContain('items-center')
-    // 标题仍在 DOM（sr-only），只是视觉上不占位
-    expect(actionRoot.querySelector('div.sr-only h1')?.textContent).toBe('员工管理')
-    expect(screen.getByRole('button', { name: '新增员工' })).toBeTruthy()
+  it('源码不含 actions prop（issue #10726：按钮独占一行的入口已删除）', () => {
+    const source = fs.readFileSync(path.join(ADMIN_WEB_ROOT, 'src/components/ui/PageHeader.tsx'), 'utf8')
+    // 红证：把 `actions` 加回 interface / 解构 / JSX ⇒ 红
+    expect(source).not.toMatch(/\bactions\b/)
   })
 
   it('原语不吃权限码：`canWrite` 类门留在调用方（结构上没有回显权限码的入口）', () => {
-    // 与 `AccessDenied` 同族口径：原语**结构上**就不接受权限码 —— 它只渲染 title/subtitle/actions。
+    // 与 `AccessDenied` 同族口径：原语**结构上**就不接受权限码 —— 它只渲染 title/subtitle。
     // 红证：若有人给 PageHeader 加一个 `permission` prop 并内部判权，本判据的「props 面」就变了；
     // 这里用「只传 title 时输出里不含任何权限码字样」做可执行的下界。
     const { container } = render(h(PageHeader, { title: '财务对账' }))

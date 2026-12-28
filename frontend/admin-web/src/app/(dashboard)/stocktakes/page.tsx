@@ -4,7 +4,7 @@ import { useClientListPage } from '@/lib/list-page'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, EmptyState, Input, Modal, PageCard, PageHeader, TableSkeleton, Pagination } from '@/components/ui'
+import { Button, EmptyState, Input, Modal, PageCard, PageHeader, ListToolbar, TableSkeleton, Pagination } from '@/components/ui'
 import { SELECT_CONTROL_FIELD } from '@/components/ui/Select'
 import { displayEnum } from '@/lib/enum-display'
 import ListLoadError from '@/components/common/ListLoadError'
@@ -267,24 +267,25 @@ export default function StocktakesPage() {
 
   return (
     <div data-testid="stocktakes-page" className="space-y-4 p-6">
-      <PageHeader
-        className="shrink-0"
-        title="盘点单"
-        subtitle="按仓出一张盘点任务，逐批次录实盘；有差异要先走「盘点差异」审批才能完成。"
-        actions={
-          canWrite ? (
-            <Button
-              icon={<Plus className="w-4 h-4" />}
-              onClick={() => setOpenForm(true)}
-              data-testid="stocktake-open"
-            >
-              出盘点任务
-            </Button>
-          ) : null
-        }
-      />
-
-      <PageCard testId="stocktakes-list-card" className="flex flex-col overflow-hidden">
+      <PageCard
+        testId="stocktakes-list-card"
+        className="flex flex-col overflow-hidden"
+        toolbar={(
+          <ListToolbar
+            leading={<span data-testid="stocktakes-count" className="text-sm text-neutral-600">共 {rowsTotal} 条</span>}
+            actions={canWrite ? (
+              <Button
+                icon={<Plus className="w-4 h-4" />}
+                onClick={() => setOpenForm(true)}
+                data-testid="stocktake-open"
+              >
+                出盘点任务
+              </Button>
+            ) : null}
+          />
+        )}
+      >
+        <PageHeader title="盘点单" subtitle="按仓出一张盘点任务，逐批次录实盘；有差异要先走「盘点差异」审批才能完成。" />
         {loadError && (
           <ListLoadError
             testId="stocktakes-load-error"
