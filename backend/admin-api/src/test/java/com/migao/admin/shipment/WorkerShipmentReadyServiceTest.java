@@ -695,6 +695,27 @@ class WorkerShipmentReadyServiceTest {
     }
 
     @Test
+    @DisplayName("#10712 成品标签短码深链 ?order=<订单号>：outbound-view 也能按订单号解析后返回同一订单")
+    void outboundViewResolvesOrderNo() {
+        Order order = order("o-1", "SO-1");
+        // 第一次按 id 查不到，第二次按 orderNo 命中
+        when(orderMapper.selectOne(any())).thenReturn(null, order);
+        givenCompletion(Map.of("o-1", sets("PO-1", 2, 1, "in_processing")));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1)
+                        .productName("布帘").inboundNo("RK-1").binCode("A-01")
+                        .status("in_stock").deleted(0).build()));
+
+        Map<String, Object> view = service.orderOutboundView(TENANT, "SO-1");
+
+        assertThat(view)
+                .containsEntry("order_id", "o-1")
+                .containsEntry("order_no", "SO-1")
+                .containsEntry("total_sets", 2)
+                .containsEntry("completed_sets", 1);
+    }
+
+    @Test
     @DisplayName("🔴 #10270 出库页面订单套数商品摘要：每套列出商品与是否入库，未完成套也能看见")
     void outboundViewListsOrderSetsWithProductSummary() {
         Order order = order("o-1", "SO-1");

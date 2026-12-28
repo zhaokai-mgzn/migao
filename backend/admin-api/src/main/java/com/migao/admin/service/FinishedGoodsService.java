@@ -542,12 +542,22 @@ public class FinishedGoodsService {
     /**
      * 标签二维码内容（issue #10270）= 出库页面（待出库单按该订单自动展开：
      * 订单详情 / 所有成品帘完成情况 / 仓库仓位）。**不是**水洗唛报工短链（用户 2026-12-20 明确）。
-     * 订单缺失 ⇒ {@code null}（不编造可扫的假码）。
+     *
+     * <p>issue #10712：内容优先用**订单号**（短，弱光/标签机更容易识别），订单号缺失才回退订单 id；
+     * H5 出库页与 outbound-view 均同时接受订单号与 id，旧链接继续可用。订单缺失 ⇒ {@code null}。</p>
      */
     private String outboundQrValueOf(Order order, FinishedGoodsStock stock) {
-        String orderId = order != null && StringUtils.hasText(order.getId())
-                ? order.getId() : (stock == null ? null : stock.getOrderId());
-        if (!StringUtils.hasText(orderId)) {
+        String orderKey = null;
+        if (order != null && StringUtils.hasText(order.getOrderNo())) {
+            orderKey = order.getOrderNo();
+        } else if (stock != null && StringUtils.hasText(stock.getOrderNo())) {
+            orderKey = stock.getOrderNo();
+        } else if (order != null && StringUtils.hasText(order.getId())) {
+            orderKey = order.getId();
+        } else if (stock != null && StringUtils.hasText(stock.getOrderId())) {
+            orderKey = stock.getOrderId();
+        }
+        if (!StringUtils.hasText(orderKey)) {
             return null;
         }
         String base = shortLinkBaseUrl == null ? "" : shortLinkBaseUrl.trim();
@@ -558,7 +568,7 @@ public class FinishedGoodsService {
             return null;
         }
         return base + "/b/report/shipment.html?order="
-                + java.net.URLEncoder.encode(orderId, java.nio.charset.StandardCharsets.UTF_8);
+                + java.net.URLEncoder.encode(orderKey, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /** 开数行业词（与 frontend/admin-web/src/lib/craft-display.ts::openCount 同口径；纸面只做展示）。 */
