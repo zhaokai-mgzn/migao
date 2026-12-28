@@ -272,6 +272,12 @@ const fillThreeInputs = async (opts: { sku?: string } = {}) => {
 }
 
 /** 「改」入口（就地人工改的**唯一**入口；默认收起 —— 推导结果只读展示） */
+/** 确保某步展开（issue #10763 起两步独立：已展开时再点会把它收起 ⇒ 只在收起时点） */
+const ensureWizardStepOpen = (title: '用料与规格' | '加工项') => {
+  const btn = screen.getAllByRole('button', { name: new RegExp(`^\\d+\\s*${title}`) })[0]
+  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
+}
+
 const craftParamsToggle = () => screen.getAllByTestId('craft-plan-edit')[0]
 const openCraftParams = () => {
   const btn = craftParamsToggle()
@@ -347,9 +353,8 @@ describe('#5202 三项输入收敛 + data.plan 只读展示', { timeout: 20000 }
     // 用料米数仍按引擎结果写回输入框（结论没丢，丢的是推导过程文案）
     await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
 
-    // 工艺参数**默认收起**（三项收敛）⇒ 就地「改」入口打开后，chips 已自动选中那一档
-    expect(craftParamsToggle()).toHaveAttribute('aria-expanded', 'false')
-    openCraftParams()
+    // issue #10763：工艺参数**默认展开**（用户要求「默认全部展开不要收起」）⇒ chips 已自动选中那一档
+    expect(craftParamsToggle()).toHaveAttribute('aria-expanded', 'true')
     expect(checkedChips('加工类型')).toEqual(['定高买宽'])
     // 服务端已给推导（`auto=true`）⇒ 不是人工覆盖
     expect(craftCalcCalls().at(-1)).not.toHaveProperty('cutting_mode')
@@ -1629,7 +1634,7 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
 
     // issue #10510：改接高布带加工费行数量 = 改额外用料；总用料按「基础 + 额外」重算且只读
     fireEvent.change(screen.getByTestId('manual-fee-quantity'), { target: { value: '0.6' } })
-    fireEvent.click(screen.getByRole('button', { name: /^1\s*用料与规格/ }))
+    ensureWizardStepOpen('用料与规格')
     const totalInput = screen.getByLabelText('总用料') as HTMLInputElement
     await waitFor(() => expect(totalInput.value).toBe('13.95'))
     expect(totalInput.readOnly).toBe(true)
@@ -1648,7 +1653,7 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
     fireEvent.change(screen.getByLabelText('主布用料（米）'), { target: { value: '0' } })
     await waitFor(() => expect(screen.getByLabelText('主布用料（米）')).toHaveValue('13.35'))
     await waitFor(() => expect(totalInput.value).toBe('14.1'))
-    fireEvent.click(screen.getByRole('button', { name: /^2\s*加工项/ }))
+    ensureWizardStepOpen('加工项')
     await waitFor(() => expect(screen.getByTestId('manual-fee-quantity')).toHaveValue('0.75'))
   })
 
@@ -1699,8 +1704,8 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
         selected_door_width: 3.2,
       })
     )
-    // 接高布带请求命中 ⇒ 规则解 2.8；加工项面板展开时「用料与规格」步骤会收起 ⇒ 重新展开后再读门幅下拉
-    fireEvent.click(screen.getByRole('button', { name: /^1\s*用料与规格/ }))
+    // 接高布带请求命中 ⇒ 规则解 2.8（issue #10763 起两步独立：用料与规格仍展开，确保展开后再读门幅下拉）
+    ensureWizardStepOpen('用料与规格')
     await waitFor(() => expect(selectedSkuText()).toContain('2.8米'))
     await waitFor(() =>
       expect(craftCalcCalls().at(-1)).toMatchObject({
