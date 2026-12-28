@@ -14,6 +14,7 @@ import {
   Pagination,
   SELECT_CONTROL,
   Table,
+  RowActionLink,
 } from '@/components/ui'
 import type { TableColumn } from '@/components/ui'
 import DateTimeCell from '@/components/common/DateTimeCell'
@@ -238,27 +239,26 @@ export default function PlaybookPanel({ canWrite }: { canWrite: boolean }) {
         if (!canWrite) return <span className="text-xs text-neutral-400">仅查看</span>
         if (card.state === 'draft') {
           return (
-            <Button
+            <RowActionLink
               size="sm"
               onClick={() => void activate(card)}
               disabled={actingId === card.id}
               data-testid={`playbook-activate-${card.id}`}
             >
               {actingId === card.id ? '处理中…' : '通过'}
-            </Button>
+            </RowActionLink>
           )
         }
         if (card.state === 'active') {
           return (
-            <Button
+            <RowActionLink
               size="sm"
-              variant="ghost"
               onClick={() => setRetireTarget(card)}
               disabled={actingId === card.id}
               data-testid={`playbook-retire-${card.id}`}
             >
               退役
-            </Button>
+            </RowActionLink>
           )
         }
         return <span className="text-xs text-neutral-400">已退役</span>

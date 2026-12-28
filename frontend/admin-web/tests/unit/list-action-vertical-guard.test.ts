@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { rowActionSites } from '../../scripts/row-action-flat-scan.mjs'
+import { rowActionSites, actionItemTagsFromSource } from '../../scripts/row-action-flat-scan.mjs'
 
 const ADMIN_WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -79,6 +79,18 @@ describe('类级守卫：全列表操作列按钮竖排（issue #10612）', () =
       }
       expect(classes, `${file} 操作容器仍在横排`).not.toContain('items-center')
       expect(classes, `${file} 操作容器仍在横排`).not.toContain('flex-row')
+    }
+  })
+
+  it('③ 操作列行内动作统一为 RowActionLink 文字链（不混用 Button / 裸 button）', () => {
+    const files = [...STACKED_ACTION_SURFACES.map((s) => s.file), ...SINGLE_ACTION_SURFACES]
+    for (const file of files) {
+      const tags = actionItemTagsFromSource(read(file), { file })
+      expect(tags, `${file} 操作列必须至少有一个 RowActionLink 动作`).toContain('RowActionLink')
+      expect(
+        tags.filter((tag) => tag === 'Button' || tag === 'button'),
+        `${file} 操作列不得再混用 Button / 裸 button（统一走 RowActionLink）`,
+      ).toEqual([])
     }
   })
 })

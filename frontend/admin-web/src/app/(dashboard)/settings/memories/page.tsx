@@ -4,10 +4,11 @@ import Pagination from '@/components/ui/Pagination'
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Search, Trash2 } from 'lucide-react'
+import { ArrowLeft, Search } from 'lucide-react'
 import PageHeader from '@/components/ui/PageHeader'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
+import RowActionLink from '@/components/ui/RowActionLink'
 import Select from '@/components/ui/Select'
 import EmptyState from '@/components/ui/EmptyState'
 import TableSkeleton from '@/components/ui/TableSkeleton'
@@ -320,17 +321,15 @@ export default function MemoriesPage() {
                   <td className="px-4 py-3 text-neutral-600">{row.importance ?? '—'}</td>
                   <td className="px-4 py-3 text-neutral-500">{formatTime(row.updatedAt)}</td>
                   <td className="sticky right-0 border-l border-neutral-100 bg-white px-4 py-3 text-left">
-                    <Button
-                      variant="secondary"
+                    <RowActionLink
                       size="sm"
-                      className="text-red-600"
+                      tone="danger"
                       disabled={deletingId === row.id}
                       onClick={() => void remove(row)}
                       data-testid={`memory-delete-${row.id}`}
                     >
-                      <Trash2 className="mr-1 h-4 w-4" />
                       删除
-                    </Button>
+                    </RowActionLink>
                   </td>
                 </tr>
               ))}

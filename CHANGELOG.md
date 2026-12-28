@@ -23,6 +23,12 @@
 - 商品管理工具栏并入筛选摘要行；企业基础设置内嵌配置面板的 embedded 操作行补充同行内容。
 - 判据：`list-toolbar-guard.test.ts`、`PageHeader/ListToolbar/SearchPanel/PageCard` 单测、相关页面单测；用例 UI-203。
 
+### 列表操作列行内动作统一为文字链（2026-12-28，issue #10724）
+
+- 各列表「操作」列的行内动作统一为 `RowActionLink` 文字链形态（与销售订单 / 商品列表一致），不再混用 ghost / primary / secondary `Button`、图标按钮与裸 `<button>`；同一列内字号、左缘与间距一致，多动作仍竖排。
+- 覆盖工人档案、审批、返工单、知识库卡片 / 缺口 / Playbook、加工费组合 / 加工项 / 工序单价、成品仓仓位、入库单 / 发货单 / 盘点单、计件工资、记忆管理、特殊选项等列表；动作集合、权限条件与点击行为不变。
+- 判据：`frontend/admin-web/tests/unit/list-action-vertical-guard.test.ts` 新增类级扫描（操作列混用 `Button` / 裸 `<button>` 即红）。
+
 ### 成品入库标签分类标题居中（2026-12-28，issue #10717）
 
 - 成品入库标签的分类标题（成品入库单 / 余料带回入库单 / 绑带入库单）改为水平居中：H5 `/w/` 纸面 `text-align: center`，小程序 / `/b/` 画布按版心宽度居中绘制。

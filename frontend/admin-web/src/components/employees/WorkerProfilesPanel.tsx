@@ -696,17 +696,16 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
           className="flex flex-col items-start gap-1 whitespace-nowrap"
           data-testid={`worker-actions-${record.id}`}
         >
-          <Button
-            variant="ghost"
+          <RowActionLink
             size="sm"
             disabled={!canWrite}
             data-testid={`worker-edit-${record.id}`}
             onClick={() => handleOpenEdit(record)}
           >
             编辑
-          </Button>
+          </RowActionLink>
           <RowActionLink
-            size="xs"
+            size="sm"
             disabled={!canWrite}
             data-testid={`worker-reset-pin-${record.id}`}
             onClick={() => handleOpenResetPin(record)}
@@ -714,7 +713,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
             重置 PIN
           </RowActionLink>
           <RowActionLink
-            size="xs"
+            size="sm"
             disabled={!canWrite || togglingId === record.id}
             data-testid={`worker-toggle-status-${record.id}`}
             onClick={() => void handleToggleStatus(record)}

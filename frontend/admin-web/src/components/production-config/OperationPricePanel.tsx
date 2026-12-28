@@ -22,7 +22,7 @@
  */
 import { useState } from 'react'
 import { Check, Pencil, Plus, RefreshCw, AlertCircle, X } from 'lucide-react'
-import { Button, Modal, Select, SELECT_CONTROL } from '@/components/ui'
+import { Button, Modal, Select, SELECT_CONTROL, RowActionLink } from '@/components/ui'
 import {
   inputCls,
   metaTextOf as metaText,
@@ -541,8 +541,8 @@ export function OperationPricePanel({
                                 )}
                               </td>
                               <td className="py-2.5 pr-4 align-top">
-                                <button
-                                  type="button"
+                                <RowActionLink
+                                  size="xs"
                                   data-testid={`matrix-manage-${row.operation}`}
                                   onClick={() => openManageFor(row.operation)}
                                   title={
@@ -552,10 +552,9 @@ export function OperationPricePanel({
                                         ? '设置这道工序：分组 / 单位 / 启用 / 删除 / 适用条件'
                                         : '设置这道工序：分组 / 单位 / 停用 / 删除 / 适用条件'
                                   }
-                                  className="rounded px-1.5 py-0.5 text-xs text-primary-700 hover:bg-neutral-100"
                                 >
                                   设置
-                                </button>
+                                </RowActionLink>
                               </td>
                             </tr>
                           )

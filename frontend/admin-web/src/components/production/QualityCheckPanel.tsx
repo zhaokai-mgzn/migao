@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { BadgeCheck } from 'lucide-react'
 import ListLoadError from '@/components/common/ListLoadError'
 import QualityCheckForm from '@/components/production/QualityCheckForm'
+import RowActionLink from '@/components/ui/RowActionLink'
 import { qualityInspectionApi } from '@/lib/api'
 import {
   formatMoment,
@@ -143,14 +144,13 @@ export default function QualityCheckPanel({
                       {formatMoment(record?.inspected_at)}
                     </td>
                     <td className="px-3 py-2 text-right sticky right-0 bg-white">
-                      <button
-                        type="button"
-                        className="text-sm text-primary-600 hover:text-primary-700"
+                      <RowActionLink
+                        size="sm"
                         data-testid={`quality-record-${itemId}`}
                         onClick={() => setEditing(editing === itemId ? null : itemId)}
                       >
                         {record ? '复检' : '录入判定'}
-                      </button>
+                      </RowActionLink>
                     </td>
                   </tr>
                 )

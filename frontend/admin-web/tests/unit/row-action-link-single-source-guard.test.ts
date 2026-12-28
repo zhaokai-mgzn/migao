@@ -49,6 +49,7 @@ import {
   PRIMITIVE,
   SPEC_TOKENS,
   audit,
+  conformantViolations,
   defaultRoot,
   readSources,
   specCopiesIn,
@@ -176,42 +177,31 @@ describe('行内动作链接规格只有一处定义（issue #7082 / MC-150）',
     expect(copiesIn({ [clean]: sourcesOf()[clean] })[clean]).toBeUndefined()
   })
 
-  it('⑦ 形态台账不撒谎（**双读**）：入库单有意保持 ghost 单动作 —— 禁止锚不在 + 要求形态在', () => {
+  it('⑦ 形态台账不撒谎（**双读**）：conformant 现为空（入库单「详情」已统一为 RowActionLink），机制自证在', () => {
     const report = reportOf()
-    // 注入口 A：把入库单的「详情」改成 `<RowActionLink>` 而不改台账 ⇒ 禁止锚命中 ⇒ 红
-    // 注入口 B：把入库单行内「详情」的 `variant="ghost"` 改成 `variant="secondary"` ⇒ 形态锚失效 ⇒ 红
+    // 入口 A：把入库单「详情」改成 `<RowActionLink>` 却不改台账 ⇒ 旧台账的禁止锚会命中（现已迁走，台账清空）
     expect(report.conformantBroken.map((c) => c.file)).toEqual([])
-    const conformantFiles = report.conformant.map((c) => c.file)
-    expect(conformantFiles).toContain('src/app/(dashboard)/inbound-orders/page.tsx')
-
-    const sources = sourcesOf()
-    for (const entry of report.conformant) {
-      const code = stripComments(sources[entry.file])
-      expect(entry.forms?.length, `${entry.file} 缺形态要求`).toBeGreaterThan(0)
-      // ① 禁止锚：一个都不许出现（否则「悄悄改成原语形态」照样绿）
-      for (const needle of entry.forbidden_anchors ?? []) {
-        expect(code, `${entry.file} 出现了禁止锚 ${needle}`).not.toContain(needle)
-      }
-      // ② 要求形态：每个形态都要在**同一个开标签**里成立（文件级字符串匹配会假绿）
-      for (const form of entry.forms ?? []) {
-        const tags = openingTags(code, form.component) as string[]
-        expect(
-          tags.some((tag) => tag.includes(form.marker) && (form.requires ?? []).every((n) => tag.includes(n))),
-          `${entry.file} 的 ${form.component}[${form.marker}] 形态要求不成立`,
-        ).toBe(true)
-      }
-    }
-
-    // 判别力自证（内存）：把入库单行内动作改成 RowActionLink ⇒ 禁止锚命中
+    expect(report.conformant).toEqual([])
     const inbound = 'src/app/(dashboard)/inbound-orders/page.tsx'
-    const mutated = sources[inbound].replace(
-      /<Button variant="ghost" size="sm" onClick=\{\(\) => void openDetail\(row\.id\)\}>/,
-      '<RowActionLink onClick={() => void openDetail(row.id)}>',
-    )
-    expect(mutated).not.toBe(sources[inbound])
-    expect(mutated).toContain('<RowActionLink')
-    // 反向对照：真语料里该禁止锚不存在（否则上面那条是空断言）
-    expect(stripComments(sources[inbound])).not.toContain('<RowActionLink')
+    expect(stripComments(sourcesOf()[inbound])).toContain('<RowActionLink')
+
+    // 判别力自证（内存）：登记一份 conformant 台账 —— 现语料（已是 RowActionLink）⇒ 禁止锚命中；
+    // 再换成旧 ghost Button 形态 ⇒ 不红（证明「禁止锚不在 + 要求形态在」双读真的在判）
+    const entry = {
+      file: inbound,
+      forbidden_anchors: ['<RowActionLink'],
+      forms: [{ component: 'Button', marker: 'openDetail(row.id)', requires: ['variant="ghost"', 'size="sm"'] }],
+    }
+    expect(conformantViolations(sourcesOf(), [entry])).toHaveLength(1)
+    const oldShape = {
+      [inbound]: '<Button variant="ghost" size="sm" onClick={() => void openDetail(row.id)}>详情</Button>',
+    }
+    expect(conformantViolations(oldShape, [entry])).toEqual([])
+    // 要求形态失效也要红（同开标签里缺 variant="ghost"）
+    const wrongShape = {
+      [inbound]: '<Button variant="secondary" size="sm" onClick={() => void openDetail(row.id)}>详情</Button>',
+    }
+    expect(conformantViolations(wrongShape, [entry])).toHaveLength(1)
   })
 
   it('⑧ 注释里的同款串不误伤（迁移说明必须能写字）：strip 生效', () => {

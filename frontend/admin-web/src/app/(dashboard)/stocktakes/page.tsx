@@ -4,7 +4,7 @@ import { useClientListPage } from '@/lib/list-page'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, EmptyState, Input, Modal, PageCard, PageHeader, ListToolbar, TableSkeleton, Pagination } from '@/components/ui'
+import { Button, EmptyState, Input, Modal, PageCard, PageHeader, ListToolbar, TableSkeleton, Pagination, RowActionLink } from '@/components/ui'
 import { SELECT_CONTROL_FIELD } from '@/components/ui/Select'
 import { displayEnum } from '@/lib/enum-display'
 import ListLoadError from '@/components/common/ListLoadError'
@@ -345,14 +345,13 @@ export default function StocktakesPage() {
                     <td className="py-2 text-neutral-600">{row.note || '—'}</td>
                     <td className="py-2 text-neutral-600">{row.completedAt ? row.completedAt.slice(0, 16).replace('T', ' ') : '—'}</td>
                     <td className="py-2 text-left sticky right-0 bg-white">
-                      <Button
-                        variant="secondary"
+                      <RowActionLink
                         size="sm"
                         onClick={() => setSelectedId(row.id)}
                         data-testid={`stocktake-open-detail-${row.id}`}
                       >
                         查看明细
-                      </Button>
+                      </RowActionLink>
                     </td>
                   </tr>
                 ))}
