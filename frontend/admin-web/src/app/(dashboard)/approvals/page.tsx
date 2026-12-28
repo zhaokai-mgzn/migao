@@ -382,7 +382,7 @@ export default function ApprovalsPage() {
                               data-testid={`approval-actions-${row.id}`}
                             >
                               {acts.includes('approve') && (
-                                <RowActionLink
+                                <Button
                                   size="sm"
                                   disabled={busy}
                                   onClick={() => {
@@ -393,7 +393,7 @@ export default function ApprovalsPage() {
                                   data-testid={`approval-approve-${row.id}`}
                                 >
                                   通过
-                                </RowActionLink>
+                                </Button>
                               )}
                               {secondaryActionsFor(row, acts).map((item) => (
                                 <RowActionLink

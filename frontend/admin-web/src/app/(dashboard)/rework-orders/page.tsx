@@ -326,23 +326,24 @@ export default function ReworkOrdersPage() {
                           data-testid={`rework-actions-${row.id}`}
                         >
                           {acts.includes('start') ? (
-                            <RowActionLink
+                            <Button
+                              variant="secondary"
                               size="sm"
                               disabled={busy}
                               onClick={() => void runAction('start', row)}
                               data-testid={`rework-start-${row.id}`}
                             >
                               开工
-                            </RowActionLink>
+                            </Button>
                           ) : acts.includes('complete') ? (
-                            <RowActionLink
+                            <Button
                               size="sm"
                               disabled={busy}
                               onClick={() => void runAction('complete', row)}
                               data-testid={`rework-complete-${row.id}`}
                             >
                               完工
-                            </RowActionLink>
+                            </Button>
                           ) : null}
                           {acts.includes('cancel') && (
                             <RowActionLink

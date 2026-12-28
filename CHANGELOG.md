@@ -47,12 +47,6 @@
 - 商品管理工具栏并入筛选摘要行；企业基础设置内嵌配置面板的 embedded 操作行补充同行内容。
 - 判据：`list-toolbar-guard.test.ts`、`PageHeader/ListToolbar/SearchPanel/PageCard` 单测、相关页面单测；用例 UI-203。
 
-### 列表操作列行内动作统一为文字链（2026-12-28，issue #10724）
-
-- 各列表「操作」列的行内动作统一为 `RowActionLink` 文字链形态（与销售订单 / 商品列表一致），不再混用 ghost / primary / secondary `Button`、图标按钮与裸 `<button>`；同一列内字号、左缘与间距一致，多动作仍竖排。
-- 覆盖工人档案、审批、返工单、知识库卡片 / 缺口 / Playbook、加工费组合 / 加工项 / 工序单价、成品仓仓位、入库单 / 发货单 / 盘点单、计件工资、记忆管理、特殊选项等列表；动作集合、权限条件与点击行为不变。
-- 判据：`frontend/admin-web/tests/unit/list-action-vertical-guard.test.ts` 新增类级扫描（操作列混用 `Button` / 裸 `<button>` 即红）。
-
 ### 生意管家浮球「隐藏到右侧」改为同源品牌深蓝拉手（2026-12-28，issue #10722）
 
 - 浮球 hover / 键盘聚焦时浮现的隐藏控件，由贴在右上角的白底圆形角标改为从浮球右缘伸出的品牌深蓝渐变拉手（与机器人图标 MibaoLogo 同源配色 `#6a84ac → #48618f → #2e3d5c` + 白色右向 chevron + 细白环 + 轻阴影），平时隐藏、点击仍缩到右侧并保留唤出条与偏好持久化；浮球尺寸 / 位置 / 右侧安全区不变。

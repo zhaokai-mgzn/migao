@@ -7527,9 +7527,8 @@ cases:
       - "判据 2（会红）：多动作操作列容器类名含 `flex flex-col items-start gap-1 whitespace-nowrap`，且不含 `items-center` / `flex-row`。执行点同判据 1。"
       - "判据 3：单动作操作列（仅一个按钮/链接）在册；视觉上天然满足竖排，不额外套壳。执行点同判据 1。"
       - "判据 4：不改变任何动作集合、权限条件、点击行为与后端接口。"
-      - "判据 5（会红）：各操作列动作面的可点元素只允许 RowActionLink 文字链，不得再混用 Button / 裸 button（行内编辑表单的 input 除外）。执行点同判据 1。"
     skip_reason: "[backend-contract] 纯前端静态样式守卫 + 浏览器布局复核，非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-12-27 新增（issue #10612）：全部列表页操作列由横排改为与订单列表一致的竖排（flex-col items-start gap-1 whitespace-nowrap）；单按钮操作列保持原样；新增全列表动作面在册守卫。 ｜ 2026-12-28（issue #10724）：操作列行内动作统一为 RowActionLink 文字链，不再混用 Button / 裸 button；判据 5 由类级扫描守卫。"
+    merge_log: "2026-12-27 新增（issue #10612）：全部列表页操作列由横排改为与订单列表一致的竖排（flex-col items-start gap-1 whitespace-nowrap）；单按钮操作列保持原样；新增全列表动作面在册守卫。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/list-action-vertical-guard.test.ts"

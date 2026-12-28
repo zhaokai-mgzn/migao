@@ -2,8 +2,8 @@
 import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, Check, RefreshCw, Search } from 'lucide-react'
-import { Button, PageHeader, Pagination, SELECT_CONTROL, RowActionLink } from '@/components/ui'
+import { AlertCircle, Check, RefreshCw, Search, X } from 'lucide-react'
+import { Button, PageHeader, Pagination, SELECT_CONTROL } from '@/components/ui'
 import { productionApi } from '@/lib/api'
 import { isAxiosError } from 'axios'
 // 工序显示名的**唯一**口径（issue #4621）：逻辑名 · 部位 —— 本页**不得**直接渲染变体名
@@ -569,33 +569,29 @@ function SettlementSection({ period, workers }: { period: string; workers: Piece
                           onChange={(e) => setVoidReason(e.target.value)}
                           className="h-8 min-w-[220px] rounded border border-neutral-300 px-2 text-sm"
                         />
-                        <RowActionLink
-                          size="sm"
-                          tone="danger"
-                          data-testid={`settlement-void-confirm-${row.id}`}
-                          onClick={() => doVoid(row.id)}
-                          disabled={busy}
-                        >
+                        <Button size="sm" data-testid={`settlement-void-confirm-${row.id}`} onClick={() => doVoid(row.id)} disabled={busy}>
                           确认作废
-                        </RowActionLink>
-                        <RowActionLink
+                        </Button>
+                        <Button
                           size="sm"
+                          variant="secondary"
                           data-testid={`settlement-void-cancel-${row.id}`}
                           onClick={() => { setVoidingId(''); setVoidReason('') }}
                           disabled={busy}
                         >
                           取消
-                        </RowActionLink>
+                        </Button>
                       </div>
                     ) : (
-                      <RowActionLink
-                        size="sm"
-                        tone="danger"
+                      <button
+                        type="button"
                         data-testid={`settlement-void-open-${row.id}`}
                         onClick={() => { setVoidingId(row.id); setVoidReason(''); setNotice('') }}
+                        className="inline-flex items-center gap-1 text-sm text-neutral-600 hover:text-neutral-900"
                       >
+                        <X className="w-3.5 h-3.5" />
                         作废
-                      </RowActionLink>
+                      </button>
                     )}
                   </td>
                 </tr>
