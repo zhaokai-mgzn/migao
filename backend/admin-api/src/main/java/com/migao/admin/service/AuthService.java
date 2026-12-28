@@ -1486,7 +1486,7 @@ public class AuthService {
         List<UserInfoResponse.MenuItem> orderProductChildren = new java.util.ArrayList<>();
         // RBAC v2（#10023）：节点码 order:view；旧码 order:list 经兼容继续可见（存量快照不重写）
         if (isAll || permissions.contains("order:view") || permissions.contains("order:list") || permissions.contains("order:manage")) {
-            orderProductChildren.add(menuItem("orders", "销售订单", "/orders"));
+            orderProductChildren.add(menuItem("orders", "订单管理", "/orders"));
         }
         if (isAll || permissions.contains("product:view") || permissions.contains("product:list") || permissions.contains("product:manage")) {
             orderProductChildren.add(menuItem("products", "商品管理", "/products"));

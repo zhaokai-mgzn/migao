@@ -55,7 +55,7 @@ describe('操作日志页（issue #10561 业务化）', () => {
     const detail = screen.getByTestId('audit-detail-a-1').textContent || ''
     expect(detail).toContain('张三')
     expect(detail).toContain('订单/商品')
-    expect(detail).toContain('销售订单')
+    expect(detail).toContain('订单管理')
     expect(detail).toContain('确认收款')
     expect(detail).not.toContain('OrderController')
     expect(detail).not.toContain('confirm_payment')
@@ -70,6 +70,6 @@ describe('操作日志页（issue #10561 业务化）', () => {
     await waitFor(() => expect(screen.getByTestId('audit-detail-a-1')).toBeInTheDocument())
     expect(screen.getByText('功能模块')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('如 order / employee')).toBeNull()
-    expect(screen.getByRole('option', { name: '订单/商品 · 销售订单' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: '订单/商品 · 订单管理' })).toBeInTheDocument()
   })
 })

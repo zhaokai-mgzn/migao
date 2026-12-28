@@ -13,7 +13,7 @@ import CategoryTree from './CategoryTree'
 import CategoryDialog from './CategoryDialog'
 import { categoryApi } from '@/lib/api'
 import { validateProductForm, derivePrice } from '@/lib/product-utils'
-import { rebuildSkus, DOOR_WIDTH_OPTIONS } from '@/lib/sku-utils'
+import { rebuildSkus } from '@/lib/sku-utils'
 import { toChineseSpecKeys } from '@/lib/attribute-keys'
 import type {
   ProductFormData,
@@ -90,8 +90,8 @@ function flattenCategories(
 const TITLE_MAX = 60
 /** 详情图张数上限（主图模块已从表单移除）。 */
 const DETAIL_IMAGE_MAX = 9
-/** 新增商品默认选好的规格尺寸（issue #10677）：2.8米 / 3.2米 / 3.4米。 */
-const DEFAULT_DOOR_WIDTHS = DOOR_WIDTH_OPTIONS.map((o) => o.value)
+/** 新增商品默认选好的规格尺寸（issue #10677 / #10772）：2.8米 / 3.2米；3.4米仅作可选项。 */
+const DEFAULT_DOOR_WIDTHS = ['2.8', '3.2']
 
 /**
  * 合并初始值 / 回填：颜色或规格尺寸有变化时按「颜色 × 规格尺寸」重建 SKU 行
@@ -118,7 +118,8 @@ const DEFAULT_FORM: ProductFormData = {
   pricingType: 'fixed',
   price: 0,
   costPrice: undefined,
-  unit: '',
+  // issue #10757：新增商品页进入默认选中「米」（可修改）
+  unit: '米',
   stockDeductionMode: 'on_place',
   allowReturnRestock: false,
   status: 'draft',

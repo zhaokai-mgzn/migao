@@ -6,11 +6,28 @@
 - admin-web 与 bmini-app 的时间展示（列表时间列、会话时间、订单 / 财务 / 报表 / 质检 / 库存 / 工人报工 / 计件 / 返工 / 消息气泡 / 订单卡 / 默认日期区间等）统一按系统配置时区换算，不再依赖浏览器或设备本地时区；缺省仍为 UTC+8，存量展示不变。
 - 判据：`backend/admin-api/src/test/java/com/migao/admin/time/SystemTimeZoneConfigTest.java`、`VersionControllerTest`、`frontend/admin-web/tests/unit/lib/timezone.test.ts`、`DateTimeCell.test.tsx`、`tests/unit/lib/quality-check.test.ts`、`operation-list.test.ts`、`frontend/bmini-app/tests/business-time.test.ts`、`datetime-single-source.test.ts`。
 
+### 新增商品页：计价单位移到品牌前并默认选中米；修复色号输入时输入框上下跳动（2026-12-28，issue #10757）
+
+- 商品属性第 1 行顺序改为 货号 → 计价单位 → 品牌。
+- 新增商品页进入时计价单位默认选中「米」（可修改）；编辑页仍按商品原值回填；空表单必填数由 6 处降为 5 处。
+- 商品色号网格与色号行改为顶部对齐：行内错误出现/消失时，色号与备注输入框不再上下移动（此前同网格行一高一低时短行会被垂直居中 ⇒ 打字时输入框下跳 12px）。
+
+
 ### 出库单弹窗底部按钮去重：新建出库单只留一排「取消 / 确认出库」，详情底部改「关闭」（2026-12-28，issue #10774）
 
 - 新建出库单（布料）弹窗的「取消 / 确认出库」移入 Modal footer，不再与组件默认的「取消 / 确定」叠成两排。
 - 出库单详情弹窗底部由默认「取消 / 确定」改为单个「关闭」。
 - 类级守卫：全仓「Modal 未传 footer 却在正文自带按钮」即判红（含红证样本）；判据：`frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx`、`frontend/admin-web/tests/unit/modal-footer-actions-guard.test.ts`（UI-208）。
+
+### 新增商品页：规格尺寸默认只选 2.8米 / 3.2米，3.4米不再默认（2026-12-28，issue #10772）
+
+- 新增商品页「规格尺寸」默认项由三项改为两项：2.8米、3.2米；3.4米仍保留在下拉可选项里，可手动新增/选择；编辑回填与图片识别预填覆盖默认的逻辑不变。
+- 判据：`frontend/admin-web/tests/unit/components/ProductForm.test.tsx`、`frontend/admin-web/tests/unit/pages/products-new-recognize-entry.test.tsx`；用例 UI-200。
+
+### 二级菜单「销售订单」改名为「订单管理」（2026-12-28，issue #10762）
+
+- 侧边栏「订单/商品」组内订单菜单正名为「订单管理」；面包屑、订单列表页标题、操作日志模块文案、能力图谱名称、订单导入/详情/发货页返回按钮同步改名；路由、权限码与业务行为不变。
+
 
 ### 新增订单页把「系统识别 + 推导出的工序项」收进弹窗（2026-12-28，issue #10764）
 
@@ -5335,6 +5352,13 @@ worker-h5 纯函数、承运商 4 条 × 两处入口 + 类级单一真值守卫
 
 
 ## [Unreleased]
+
+### 应收对账的应收改取优惠后金额、实收改取客户成功收款流水合计（2026-12-28，issue #10778）
+
+- 财务对账页「应收对账」的「应收」不再取订单金额（优惠前），改为**订单金额 − 优惠**（优惠后金额）；「实收」不再取订单 `actual_amount`（建单时的优惠后金额），改为该订单**成功收入流水合计**（`finance_transactions` `type=income ∧ status=success`），未收款为 0。差额 = 应收 − 实收 + 已退。
+- 结果：优惠不再被算成「少收」，待付款单不再因 `actual_amount` 默认值显示「实收=应收、已对平」；「已退」仍只认成功退款流水。
+- 同一口径同步到：导出 Excel（应收/实收两列）、收支汇总「待收款」卡、AI 财务工具真值模板 `finance.reconcile` / `finance.summary` 与 FN-003 用例断言；原模板差额方向写反（`实收-应收`）且按订单字段取数，已在同批订正。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/FinanceServiceTest.java`（优惠不算少收 / 实收只认成功收入流水 / 汇总待收款）、`backend/admin-api/src/test/java/com/migao/admin/service/FinanceReconciliationExportTest.java`（导出同口径）。
 
 ### 入库单「数量（米）」改名「入库米数（米）」，输入每卷米数自动带出米数（2026-12-19，issue #10171）
 

@@ -814,11 +814,11 @@ def parse_agent_skills(sources: dict[str, str], agent: str) -> tuple[frozenset[s
 #: 取值口径（issue #5246 的裁定）：**节点的码就是该工具应当持有的码**；
 #: 节点无码（全员可见）⇒ 该工具只受端点层约束。
 TOOL_MENU_NODE: dict[str, str] = {
-    "order_query": "销售订单",
-    "order_manage": "销售订单",
-    "order_create": "销售订单",
+    "order_query": "订单管理",
+    "order_manage": "订单管理",
+    "order_create": "订单管理",
     # issue #8157：商品归因只读取订单列表读面（`order:list` = 本节点码）⇒ 登记在同一节点。
-    "sales_attribution": "销售订单",
+    "sales_attribution": "订单管理",
     "after_sales_manage": "售后工单",
     "customer_manage": "客户列表",
     "dashboard_stats": "经营报表",
@@ -2229,7 +2229,7 @@ ROUTE_MENU_ANCHORS: dict[str, str] = {
     # issue #7375 段 3：价格本（`/price-books`）的守卫码锚到它自己的菜单节点（product:list）。
     "/price-books": "价格本",
     "/after-sales": "售后工单",
-    "/orders": "销售订单",
+    "/orders": "订单管理",
     "/products": "商品管理",
     # 🔴 2026-10-09（issue #6580）：「加工项管理」节点已移除 ⇒ 本前缀改钉**合并后的入口节点**
     # 「企业基础设置」（旧路径 `/production/processing` 现为重定向到该页的兼容前缀）。
@@ -2463,7 +2463,7 @@ MENU_READ_ENDPOINT_ANCHORS: dict[str, MenuReadAnchor] = {
         ("agentSessionApi.getSessions", "agentSessionApi.getSession")),
     "/knowledge": MenuReadAnchor("知识库", "knowledge/page.tsx", ("knowledgeApi.getCards",)),
     "/products": MenuReadAnchor("商品管理", "products/page.tsx", ("productApi.getProducts",)),
-    "/orders": MenuReadAnchor("销售订单", "orders/page.tsx", ("orderApi.getOrders",)),
+    "/orders": MenuReadAnchor("订单管理", "orders/page.tsx", ("orderApi.getOrders",)),
     "/after-sales": MenuReadAnchor("售后工单", "after-sales/page.tsx", ("afterSalesApi.getTickets",)),
     "/customers": MenuReadAnchor("客户列表", "customers/page.tsx", (
         "customerApi.getCustomers", "customerApi.getCustomerTags")),
@@ -3298,7 +3298,7 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
 
         menu_nodes=('auth:价格本', 'auth:发货单', 'controller:价格本', 'controller:发货单', 'frontend:价格本', 'frontend:发货单'),
         tools=(),
-        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「销售订单」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；17 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent/orders/mine；GET /api/admin/agent/orders/resolve；GET /api/admin/agent/payment-qrcodes 等）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（order_query）。'),
+        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「订单管理」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；17 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent/orders/mine；GET /api/admin/agent/orders/resolve；GET /api/admin/agent/payment-qrcodes 等）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（order_query）。'),
     ),
     "order:detail": AuthorizationCensusEntry(
         roles=('customer_service', 'finance', 'sales'),
@@ -3322,7 +3322,7 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         tools=(),
         reachable=('issue #5988（人类 2026-10-02 裁定「应允许」）：销售此前持 `order:list`/`order:detail`'
                    '（看得见订单）却没有 `order:create` ⇒ 建单 403（#5246 有意把写码只给运营）。'
-                   '本码不挂菜单节点（销售订单的节点码是 `order:list`）⇒ 补它**不改变任何菜单可见性**，'
+                   '本码不挂菜单节点（订单管理的节点码是 `order:list`）⇒ 补它**不改变任何菜单可见性**，'
                    '只把「下单」这个动作打通：2 个端点的生效码就是本码 ⇒ 由 403 变为可写'
                    '（POST /api/admin/agent/orders；POST /api/admin/orders）；'
                    'Agent 侧 1 个工具声明本码 ⇒ 生意管家的建单工具对销售由「权限不足」变为可达（order_create）。'),
@@ -3341,7 +3341,7 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         reachable=('issue #9893（人类 2026-12-15 裁定 B）：客服此前**没有** `order:update` ⇒ 订单的写动作'
                    '（确认收款 / 改状态 / 取消 / 改备注 / 改物流 / 改跟进 / 改内容 / 删单 / 催单 / 取号）'
                    '一律 403 —— 生产现场就是「kefu5 点确认收款提示没权限」。本码不挂菜单节点'
-                   '（「销售订单」节点码是读码 `order:list`）⇒ 补它**不改变任何菜单可见性**，'
+                   '（「订单管理」节点码是读码 `order:list`）⇒ 补它**不改变任何菜单可见性**，'
                    '只把 12 个写端点的生效码打通：由 403 变为可写（其中 '
                    '`PUT /api/admin/orders/{}/payment` = 本单的直接病因）；Agent 侧 1 个工具声明本码'
                    ' ⇒ 生意管家的订单写工具对客服由「权限不足」变为可达（order_manage）。'
@@ -3368,7 +3368,7 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         # RBAC v2（issue #10023）P4：财务的回退从 order:list/order:detail 换成 order:view。
         roles=('finance',),
         endpoints=('GET /api/admin/agent/orders/funnel', 'GET /api/admin/agent/orders/funnel/sessions', 'GET /api/admin/agent/orders/mine', 'GET /api/admin/agent/orders/resolve', 'GET /api/admin/orders', 'GET /api/admin/orders/follow-status/stats', 'GET /api/admin/orders/statistics', 'GET /api/admin/orders/{}', 'GET /api/admin/orders/{}/follow-status', 'GET /api/admin/orders/{}/shipments'),
-        menu_nodes=('auth:销售订单', 'controller:销售订单', 'frontend:销售订单'),
+        menu_nodes=('auth:订单管理', 'controller:订单管理', 'frontend:订单管理'),
         tools=('order_query', 'sales_attribution'),
         reachable=('RBAC v2 两态读码：订单读面（列表/详情/统计/发货明细…）对财务由「旧码集合」收敛为单一 order:view；'
                    '旧码经 legacy 兼容继续放行（存量快照不重写）。'),

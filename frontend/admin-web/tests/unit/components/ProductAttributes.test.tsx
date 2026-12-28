@@ -1,4 +1,4 @@
-// case_ids: PR-008, UI-199
+// case_ids: PR-008, UI-199, UI-209
 /**
  * ProductAttributes 组件测试
  * 覆盖：#563 — 货号/品牌/计价单位 + 规格属性字段渲染
@@ -51,6 +51,46 @@ describe('ProductAttributes (#563)', () => {
   it('渲染计价单位选择器', () => {
     render(<ProductAttributes {...defaultProps} />)
     expect(screen.getByText('计价单位')).toBeTruthy()
+  })
+
+  it('issue #10757：商品属性首行顺序为 货号 → 计价单位 → 品牌', () => {
+    render(<ProductAttributes {...defaultProps} />)
+    const sku = screen.getByText('货号')
+    const unit = screen.getByText('计价单位')
+    const brand = screen.getByText('品牌')
+    expect(sku.compareDocumentPosition(unit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(unit.compareDocumentPosition(brand) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('issue #10757：计价单位显示传入的值（默认米），可下拉修改', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <ProductAttributes
+        {...defaultProps}
+        value={{ ...defaultProps.value, unit: '米' }}
+        onChange={onChange}
+      />
+    )
+    // 计价单位下拉（按标签定位，不依赖字段顺序）
+    const unitLabel = screen.getByText('计价单位')
+    const unitSelect = unitLabel.parentElement?.querySelector('select') as HTMLSelectElement
+    expect(unitSelect.value).toBe('米')
+    expect(unitSelect.selectedOptions[0].textContent).toBe('米')
+
+    // 改成「卷」→ 回调带新单位
+    fireEvent.change(unitSelect, { target: { value: '卷' } })
+    expect(onChange).toHaveBeenLastCalledWith({ unit: '卷' })
+
+    rerender(
+      <ProductAttributes
+        {...defaultProps}
+        value={{ ...defaultProps.value, unit: '卷' }}
+        onChange={onChange}
+      />
+    )
+    const unitSelectAfter =
+      screen.getByText('计价单位').parentElement?.querySelector('select') as HTMLSelectElement
+    expect(unitSelectAfter.value).toBe('卷')
   })
 
   it('渲染克重选择器', () => {

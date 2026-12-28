@@ -7799,7 +7799,7 @@ cases:
 
   - id: UI-200
     legacy_id: ""
-    title: "新增商品页：无必填星标签与必填标签文字同列、商品色号去预设颜色与排序、批量输入默认展开、规格尺寸默认三项（issue #10677）"
+    title: "新增商品页：无必填星标签与必填标签文字同列、商品色号去预设颜色与排序、批量输入默认展开、规格尺寸默认 2.8/3.2（3.4 可选）（issue #10677 / #10772）"
     domains:
       - ui
       - frontend
@@ -7814,17 +7814,18 @@ cases:
       - frontend-fix.vitest
     user_inputs:
       - "用户 2026-12-27：一、把新增商品页面的商品属性、规格尺寸、商品描述、详情图后移与商品分类商品名称等字段的文字左对齐，不要与必填符合“*”对齐。二、去掉商品色号的预设颜色和排序功能。三、进入新增商品页面，批量输入颜色的输入框直接展开。四、规格尺寸：默认选好展示三个规格尺寸2.8米、3.2米、3.4米，支持用户删除、新增、重新选择。"
+      - "用户 2026-12-28：删除这个3.4默认，只保留默认2.8和3.2"
     expectations:
       - tool: direct_reply
-    precondition: "vitest 渲染 ProductForm / SkuMatrix / 新增商品页：无必填星标签预留星号占位并与必填标签文字左列对齐；商品色号无预设颜色与排序；批量输入默认展开；规格尺寸默认 2.8/3.2/3.4 且可删除/新增/重选；浏览器侧由测试环境新增商品页复核。"
+    precondition: "vitest 渲染 ProductForm / SkuMatrix / 新增商品页：无必填星标签预留星号占位并与必填标签文字左列对齐；商品色号无预设颜色与排序；批量输入默认展开；规格尺寸默认 2.8/3.2（3.4 保留为可选项、不再默认选中）且可删除/新增/重选；浏览器侧由测试环境新增商品页复核。"
     data_checks:
       - "判据 1（会红）：ProductForm.FieldRow 与 SkuMatrix.SkuFieldRow 都有固定宽度星号占位（w-3）；必填字段占位为 *、无必填星字段占位为空；商品属性 / 规格尺寸 / 商品描述 / 详情图 与 商品分类 / 商品名称 的标签文字同一左边缘。执行点 = ProductForm.test.tsx + SkuMatrix.test.tsx。"
       - "判据 2（会红）：商品色号不再渲染预设颜色面板、主色选择器 / 色板与排序按钮 / 拖拽；保留名称 / 备注 / 添加 / 批量输入 / 删除。执行点 = SkuMatrix.test.tsx。"
       - "判据 3（会红）：进入新增商品页批量输入颜色输入框默认展开（仍可收起/再展开）。执行点 = SkuMatrix.test.tsx。"
-      - "判据 4（会红）：新增商品默认规格尺寸为 2.8米 / 3.2米 / 3.4米；编辑回填覆盖默认；图片识别只带回颜色时按默认规格尺寸补齐 SKU 行；可删除、新增、下拉重新选择。执行点 = ProductForm.test.tsx + SkuMatrix.test.tsx + products-new-recognize-entry.test.tsx。"
+      - "判据 4（会红）：新增商品默认规格尺寸为 2.8米 / 3.2米（3.4 米保留在下拉可选项、不默认选中）；编辑回填覆盖默认；图片识别只带回颜色时按默认规格尺寸补齐 SKU 行；可删除、新增、下拉重新选择。执行点 = ProductForm.test.tsx + SkuMatrix.test.tsx + products-new-recognize-entry.test.tsx。"
       - "判据 5：不改接口字段、提交载荷与 SKU 组合口径（mainColorHex 等既有数据原样保留）。"
     skip_reason: "[backend-contract] 纯前端表单交互 / 布局断言，非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-12-27 新增（issue #10677）：无必填星标签预留星号占位对齐文字列；商品色号去掉预设颜色与排序；批量输入默认展开；新增商品默认选好 2.8/3.2/3.4 三个规格尺寸。"
+    merge_log: "2026-12-27 新增（issue #10677）：无必填星标签预留星号占位对齐文字列；商品色号去掉预设颜色与排序；批量输入默认展开；新增商品默认选好 2.8/3.2/3.4 三个规格尺寸。2026-12-28（issue #10772）：默认去掉 3.4，只保留 2.8/3.2，3.4 仍为可选项。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/components/ProductForm.test.tsx"
@@ -7976,6 +7977,41 @@ cases:
         - pr-check.yml
       verifies: []
 
+  - id: UI-205
+    legacy_id: ""
+    title: "二级菜单「销售订单」改名为「订单管理」（同源面包屑 / 页标题 / 操作日志 / 能力图谱同步）（issue #10762）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - menu
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-28：把二级菜单“销售订单”改为“订单管理”。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 Sidebar / Header / CommandPalette / 权限树 / 操作日志；菜单名取 config/menu.ts 单一源。"
+    data_checks:
+      - "判据 1（会红）：侧边栏「订单/商品」组内订单项名为「订单管理」（href=/orders 不变），旧名「销售订单」不再作为菜单名渲染。执行点 = tests/unit/components/Sidebar.test.tsx。"
+      - "判据 2（会红）：面包屑、订单列表页标题、操作日志模块文案、能力图谱条目均同步为「订单管理」。执行点 = Header.test.tsx / orders.test.tsx / audit-text.test.ts / capability-map-learning-ordering-copy.test.ts。"
+      - "判据 3：路由、权限码、接口与业务行为不变。"
+    skip_reason: "[backend-contract] 纯前端文案改名，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-28 新增（issue #10762）：二级菜单「销售订单」改名为「订单管理」，同源文案同步（面包屑 / 页标题 / 操作日志 / 能力图谱 / 返回按钮）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/Sidebar.test.tsx"
+        - "frontend/admin-web/tests/unit/components/Header.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/audit-text.test.ts"
+        - "frontend/admin-web/tests/unit/pages/orders.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
   - id: UI-206
     legacy_id: ""
     title: "新增订单页：一键清除草稿重置；去掉成品帘提示语；用料与规格 / 加工项独立展开收起、工艺参数默认展开（issue #10763）"
@@ -8074,6 +8110,41 @@ cases:
       tests:
         - "frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx"
         - "frontend/admin-web/tests/unit/modal-footer-actions-guard.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-209
+    legacy_id: ""
+    title: "新增商品页：计价单位移到品牌前并默认选中米；修复色号输入时输入框上下跳动（issue #10757）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - product
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-28：把商品属性模块的“计价单位”字段移到“品牌”前面。进入页面计件单位默认选中展示米，支持用户修改。商品色号输入框在输入色号的时候会出现当前输入框和前方输入框下移的情况，检查修改下，输入框不要出现上下移。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 ProductAttributes / ProductForm / SkuMatrix；浏览器侧由新增商品页 Playwright 截图复核（字段顺序、默认单位、色号输入时输入框纵坐标）。"
+    data_checks:
+      - "判据 1（会红）：商品属性首行 DOM 顺序为 货号 → 计价单位 → 品牌。执行点 = tests/unit/components/ProductAttributes.test.tsx。"
+      - "判据 2（会红）：新增商品默认计价单位 = 米（可下拉修改），编辑按商品原值回填；空表单必填数随之减少 1。执行点 = tests/unit/components/ProductForm.test.tsx + ProductAttributes.test.tsx。"
+      - "判据 3（会红）：色号网格与色号行顶部对齐（items-start），行内错误出现/消失不把输入框上下挤动。执行点 = tests/unit/components/SkuMatrix.test.tsx。"
+      - "判据 4：不改接口、提交载荷结构与 SKU 组合口径。"
+    skip_reason: "[backend-contract] 纯前端布局与交互断言，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-28 新增（issue #10757）：计价单位移到品牌前并默认选中米；色号行顶部对齐消除输入时输入框上下跳动。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ProductAttributes.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProductForm.test.tsx"
+        - "frontend/admin-web/tests/unit/components/SkuMatrix.test.tsx"
       ci:
         - pr-check.yml
       verifies: []

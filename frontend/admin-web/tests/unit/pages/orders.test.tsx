@@ -217,7 +217,7 @@ describe('OrdersPage', () => {
 
   it('should render page title', () => {
     render(<OrdersPage />)
-    expect(screen.getByText('销售订单')).toBeInTheDocument()
+    expect(screen.getByText('订单管理')).toBeInTheDocument()
   })
 
   it('列表页自然滚动（issue #10561）：根容器不再锁一屏高度', () => {

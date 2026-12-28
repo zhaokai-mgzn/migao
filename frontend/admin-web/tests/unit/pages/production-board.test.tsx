@@ -246,7 +246,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     expect(links[6]).toHaveAttribute('href', '/production/saving-board')
   })
 
-  it('「加工单」不再是独立菜单项：「订单/商品」组 = 销售订单 / 商品管理 / 价格本 / 客户列表（issue #4357；2026-11-06 并组）', () => {
+  it('「加工单」不再是独立菜单项：「订单/商品」组 = 订单管理 / 商品管理 / 价格本 / 客户列表（issue #4357；2026-11-06 并组）', () => {
     render(<Sidebar collapsed={false} onToggle={() => {}} />)
 
     // 加工单已并入生产管理组（issue #4357 —— 与作业单合并为单一入口）
@@ -255,7 +255,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     expandGroup('orders-products')
     const tradeGroup = screen.getByText('订单/商品').closest('[data-group-key]') as HTMLElement
     expect(within(tradeGroup).queryByText('加工单')).not.toBeInTheDocument()
-    expect(within(tradeGroup).getByText('销售订单')).toBeInTheDocument()
+    expect(within(tradeGroup).getByText('订单管理')).toBeInTheDocument()
     expect(within(tradeGroup).getByText('商品管理')).toBeInTheDocument()
     expect(within(tradeGroup).getByText('价格本')).toBeInTheDocument()
     expect(within(tradeGroup).getByText('客户列表')).toBeInTheDocument()
@@ -315,7 +315,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
       'inbound:view',       // 入库单（#8087 后本码只承载这一页）
       'stock:view',         // 盘点单（issue #8087：库存单证独立读码）
       'stock:view',         // 出库单（issue #8087：同上）
-      'order:list',         // 发货单（issue #5939：取**既有** order:list ⇒ 与销售订单同码、零授权 delta）
+      'order:list',         // 发货单（issue #5939：取**既有** order:list ⇒ 与订单管理同码、零授权 delta）
       'product:list',       // 库存明细（issue #6404：同取既有 product:list ⇒ 零授权 delta）
       'processing:manage',  // 余料台账（`RemnantController` 类级码）
       'product:list',       // 省料分析（issue #5699 P4：节点码 = 该页两个读端点的码）
@@ -631,7 +631,7 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
     ).toBeInTheDocument()
   })
 
-  it('表头与销售订单**同源** + 行内动作是**链接式**（2026-10-17 用户裁定）', async () => {
+  it('表头与订单管理**同源** + 行内动作是**链接式**（2026-10-17 用户裁定）', async () => {
     render(<ProductionBoardPage />)
     await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
 
@@ -650,7 +650,7 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
     ).toContain('bg-neutral-50')
 
     // ② 行内动作（用户逐字「操作行内的按钮样式能否保持让全部单据统一向订单保持一致，
-    //    不要有多种风格设计」）：与销售订单共用 `@/components/ui/RowActionLink`。
+    //    不要有多种风格设计」）：与订单管理共用 `@/components/ui/RowActionLink`。
     // 注入：改回 `Button variant="secondary"`（描边按钮）⇒ 两条都红。
     const action = within(screen.getByTestId('production-row-po-1')).getByRole('button', {
       name: '生产明细',

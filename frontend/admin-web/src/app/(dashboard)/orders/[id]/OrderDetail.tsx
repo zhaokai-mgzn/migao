@@ -795,14 +795,14 @@ export default function OrderDetailPage() {
             onRetry={() => void loadOrder()}
             retrying={loading}
           />
-          <Button onClick={() => router.push('/orders')}>返回销售订单</Button>
+          <Button onClick={() => router.push('/orders')}>返回订单管理</Button>
         </div>
       )
     }
     return (
       <div className="p-6 text-center py-12">
         <p className="text-neutral-600 mb-4">订单不存在或已被删除</p>
-        <Button onClick={() => router.push('/orders')}>返回销售订单</Button>
+        <Button onClick={() => router.push('/orders')}>返回订单管理</Button>
       </div>
     )
   }

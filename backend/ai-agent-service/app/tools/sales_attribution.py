@@ -8,7 +8,7 @@
 - `required_permissions = ["order:list"]`：与它读取的**唯一端点**同一码 ——
   `GET /api/admin/orders`（`OrderController#getOrders` 方法级 `@RequirePermission("order:list")`）
   ⇒ 判据 2「工具码 ≡ 端点码」成立，**不需要**任何 `CODE_DIVERGENCE_EXCEPTIONS` 登记；
-- 菜单节点 = 「销售订单」（`TOOL_MENU_NODE` 登记同名节点）⇒ 判据 3 的节点码锚定成立；
+- 菜单节点 = 「订单管理」（`TOOL_MENU_NODE` 登记同名节点）⇒ 判据 3 的节点码锚定成立；
 - 为什么不挂在 `dashboard_stats` 下：那会把 `order:list` 引进一个只声明 `dashboard:view` 的工具
   （判据 2 结构性红），而把两个码都声明则会放宽到「持看板码但不持订单码」的岗位
   （`product_manager` / `knowledge_editor` 实测无 `order:list`）⇒ 它们会「点进去 403」。
@@ -148,7 +148,7 @@ class SalesAttributionTool(BaseTool):
         "【标注】READONLY — 只给数字与排名，不给归因结论/建议"
         "【不要用于】单个商品销量/排行（用 dashboard_stats）；订单明细/单号（用 order_query）"
     )
-    # 权限码（admin-api 目录）：订单列表读面 `order:list`（= 「销售订单」菜单节点码）。
+    # 权限码（admin-api 目录）：订单列表读面 `order:list`（= 「订单管理」菜单节点码）。
     # 与 `GET /api/admin/orders` 的方法级 `@RequirePermission("order:list")` 同码 ⇒ 判据 2 绿。
     required_permissions = ["order:view"]
     read_only = True   # 只读归因（BaseTool 默认值，显式声明以便权限面自检）

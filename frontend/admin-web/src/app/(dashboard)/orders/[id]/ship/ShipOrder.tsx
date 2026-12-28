@@ -387,14 +387,14 @@ export default function ShipOrder() {
             onRetry={() => void loadOrder()}
             retrying={loading}
           />
-          <Button variant="secondary" onClick={() => router.push('/orders')}>返回销售订单</Button>
+          <Button variant="secondary" onClick={() => router.push('/orders')}>返回订单管理</Button>
         </div>
       )
     }
     return (
       <div className="p-6 text-center py-12">
         <p className="text-neutral-500 mb-4">订单不存在或已被删除</p>
-        <Button onClick={() => router.push('/orders')}>返回销售订单</Button>
+        <Button onClick={() => router.push('/orders')}>返回订单管理</Button>
       </div>
     )
   }
@@ -443,7 +443,7 @@ export default function ShipOrder() {
         <span>订单/商品</span>
         <ChevronRight className="w-3.5 h-3.5" />
         <button onClick={() => router.push('/orders')} className="hover:text-primary-600 transition-colors">
-          销售订单
+          订单管理
         </button>
         <ChevronRight className="w-3.5 h-3.5" />
         <button

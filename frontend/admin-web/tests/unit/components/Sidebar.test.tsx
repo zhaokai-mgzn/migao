@@ -1,4 +1,4 @@
-// case_ids: HR-001, DF-007, UI-005, UI-011, UI-028, PR-038, PR-106, UI-067, KF-063
+// case_ids: HR-001, DF-007, UI-005, UI-011, UI-028, PR-038, PR-106, UI-067, KF-063, UI-205
 /**
  * 侧边栏（`Sidebar.tsx`）——**既有能力不许退化**的判据（issue #5271 按新 IA 重写期望文案）。
  *
@@ -102,7 +102,7 @@ const GROUPS: { key: string; name: string; items: [string, string][] }[] = [
     key: 'orders-products',
     name: '订单/商品',
     items: [
-      ['orders', '销售订单'],
+      ['orders', '订单管理'],
       ['products', '商品管理'],
       ['price-books', '价格本'],
       ['customers', '客户列表'],
@@ -416,7 +416,7 @@ describe('Sidebar', () => {
       'dashboard',
       // 客户服务（2026-11-06）：在线接待 → 售后工单 → 知识库
       'human-sessions', 'after-sales', 'knowledge',
-      // 订单/商品（2026-11-06）：销售订单 / 商品管理 / 价格本 / 客户列表
+      // 订单/商品（2026-11-06）：订单管理 / 商品管理 / 价格本 / 客户列表
       'orders', 'products', 'price-books', 'customers',
       'production-board', 'production-pool',
       'quality-inspections', 'rework-orders',
@@ -497,7 +497,7 @@ describe('Sidebar', () => {
     expect(linkFor('商品管理')).toHaveAttribute('href', '/products')
     // #6580：第二个一级项「企业基础设置」→ /settings（「加工项管理」「工艺配置」已不是菜单项）
     expect(linkFor('企业基础设置')).toHaveAttribute('href', '/settings')
-    expect(linkFor('销售订单')).toHaveAttribute('href', '/orders')
+    expect(linkFor('订单管理')).toHaveAttribute('href', '/orders')
     expect(linkFor('售后工单')).toHaveAttribute('href', '/after-sales')
     expect(linkFor('客户列表')).toHaveAttribute('href', '/customers')
     expect(linkFor('财务对账')).toHaveAttribute('href', '/finance')
@@ -614,13 +614,13 @@ describe('Sidebar', () => {
     expect(activeKeys()).toEqual([])
   })
 
-  it('/orders/new 时「销售订单」高亮（嵌套路由前缀匹配回归保护）', () => {
+  it('/orders/new 时「订单管理」高亮（嵌套路由前缀匹配回归保护）', () => {
     mockUsePathname.mockReturnValue('/orders/new')
     render(<Sidebar collapsed={false} onToggle={mockOnToggle} />)
     // 2026-11-06：「订单/商品」组的同组对照项换成「商品管理」
-    //（财务对账已移入「财务」组）—— 断言**强度一条没减**（仍是「前缀命中只高亮销售订单」）。
+    //（财务对账已移入「财务」组）—— 断言**强度一条没减**（仍是「前缀命中只高亮订单管理」）。
     expandGroups('orders-products')
-    const ordersLink = linkFor('销售订单')
+    const ordersLink = linkFor('订单管理')
     const productsLink = linkFor('商品管理')
     expect(getActiveClass(ordersLink)).toContain('bg-primary-600')
     expect(getActiveClass(productsLink)).not.toContain('bg-primary-600')
@@ -995,7 +995,7 @@ describe('Sidebar', () => {
       // 「订单/商品」组：持 order:list / product:list 的三项可见（客户列表要 customer:view ⇒ 不在）
       expect(screen.getByText('订单/商品')).toBeInTheDocument()
       expandGroups('orders-products')
-      expect(screen.getByText('销售订单')).toBeInTheDocument()
+      expect(screen.getByText('订单管理')).toBeInTheDocument()
       expect(screen.getByText('商品管理')).toBeInTheDocument()
       expect(screen.getByText('价格本')).toBeInTheDocument()
       expect(screen.queryByText('客户列表')).not.toBeInTheDocument()
@@ -1127,7 +1127,7 @@ describe('Sidebar', () => {
       // 🔴 issue #8085：只剩这一项 ⇒ 提升为一级项
       expect(screen.queryByTestId('sidebar-group-toggle-customer-service')).toBeNull()
       expect(screen.getByText('售后工单')).toBeInTheDocument()
-      expect(screen.queryByText('销售订单')).not.toBeInTheDocument()
+      expect(screen.queryByText('订单管理')).not.toBeInTheDocument()
       // 🔴 issue #8085：客户服务（售后工单）与生产管理（返工单，同码 after_sales:view）都只剩 1 项
       // ⇒ 两者都被提升为一级项（恒可见，不再靠折叠隐藏）
       expect(menuKeys()).toEqual(['after-sales', 'rework-orders', 'notifications'])   // #5699 P4：经营看板要 dashboard:view
@@ -1169,10 +1169,10 @@ describe('Sidebar', () => {
         user: { id: '4', username: 'partial', name: '部分权限', permissions: ['dashboard:view', 'order:list'], roles: [] },
       })
       render(<Sidebar collapsed={false} onToggle={mockOnToggle} />)
-      // 「订单/商品」在本权限下剩 **2 项**（销售订单 / 价格本，同码 order:list）⇒ 仍是组（默认收起）
+      // 「订单/商品」在本权限下剩 **2 项**（订单管理 / 价格本，同码 order:list）⇒ 仍是组（默认收起）
       expect(screen.getByText('订单/商品')).toBeInTheDocument()
       expandGroups('orders-products')
-      expect(screen.getByText('销售订单')).toBeInTheDocument()
+      expect(screen.getByText('订单管理')).toBeInTheDocument()
       expect(screen.getByText('价格本')).toBeInTheDocument()
       // 但售后工单不应该出现
       expect(screen.queryByText('售后工单')).not.toBeInTheDocument()
@@ -1346,8 +1346,8 @@ describe('Sidebar', () => {
       expect(within(pinnedLabel).getByTestId('icon-pin')).toBeInTheDocument()
       expect(screen.getByTestId('sidebar-pinned-count').textContent).toBe('1/6')
       // 钉住的项在「常用」区里可点，且 href 正确
-      expect(within(pinnedSec).getByText('销售订单')).toBeInTheDocument()
-      expect(within(pinnedSec).getByText('销售订单').closest('a')).toHaveAttribute('href', '/orders')
+      expect(within(pinnedSec).getByText('订单管理')).toBeInTheDocument()
+      expect(within(pinnedSec).getByText('订单管理').closest('a')).toHaveAttribute('href', '/orders')
       // 渲染序（#5877 / #7087）：**常用**区在最顶部 → **最前席位**「经营报表」→ 各分组 → 尾席位 → 尾部独立项
       // 尾席位一级项排在**供应链之后、组织管理之前**（2026-11-06 用户裁定）
       // ⇒ 先展开这两组，再用「供应链组最后一个可见项」与「组织管理组首项」做两端锚点。
@@ -1412,7 +1412,7 @@ describe('Sidebar', () => {
       await waitFor(() => expect(document.querySelector('[data-group-key="pinned"]')).toBeTruthy())
       const pinnedSec = document.querySelector('[data-group-key="pinned"]') as HTMLElement
       expect(within(pinnedSec).queryByText('经营报表')).toBeNull()
-      expect(within(pinnedSec).getByText('销售订单')).toBeInTheDocument()
+      expect(within(pinnedSec).getByText('订单管理')).toBeInTheDocument()
       expect(screen.getByTestId('sidebar-pinned-count').textContent).toBe('1/6')
       // 最前席位项本身**照旧渲染一次**（不进「常用」≠ 从侧边栏消失）
       expect(screen.getAllByText('经营报表')).toHaveLength(1)

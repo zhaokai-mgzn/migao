@@ -622,7 +622,7 @@ export default function OrdersPage() {
       {/* 标题（issue #10225：订单列表纳入整屏高度链，框架一屏、数据区内部滚动）。
           issue #10726：页面级操作并入筛选摘要行（折叠 / 展开都常驻），不再独占一行。 */}
       <div className="shrink-0">
-        <PageHeader title="销售订单" />
+        <PageHeader title="订单管理" />
 
         {/* 查询区域（issue #5880：**纯版式重构、零行为变更**）——
             **单一响应式 grid**：列由轨道定义 ⇒ 行与行**天然对齐**。改前是**两行各自一个 flex 容器**

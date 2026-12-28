@@ -37,7 +37,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -338,10 +337,12 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
         List<String> orderIds = result.getRecords().stream()
                 .map(Order::getId)
                 .collect(Collectors.toList());
-        Map<String, BigDecimal> refundMap = sumRefundByOrder(orderIds, tenantId);
+        OrderMoneyTotals money = sumMoneyByOrder(orderIds, tenantId);
 
         List<ReceivableReconciliationResponse> items = result.getRecords().stream()
-                .map(o -> toReconciliation(o, refundMap.getOrDefault(o.getId(), BigDecimal.ZERO)))
+                .map(o -> toReconciliation(o,
+                        money.received().getOrDefault(o.getId(), BigDecimal.ZERO),
+                        money.refunded().getOrDefault(o.getId(), BigDecimal.ZERO)))
                 .collect(Collectors.toList());
 
         return PageResponse.of(result.getTotal(), result.getCurrent(), result.getSize(), items);
@@ -360,7 +361,7 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
         List<Order> orders = orderMapper.selectList(wrapper);
 
         List<String> orderIds = orders.stream().map(Order::getId).collect(Collectors.toList());
-        Map<String, BigDecimal> refundByOrder = sumRefundByOrder(orderIds, tenantId);
+        OrderMoneyTotals money = sumMoneyByOrder(orderIds, tenantId);
         Map<String, String> summaries = orderItemSummaries(orderIds, tenantId);
 
         String suffix = (StringUtils.hasText(startDate) ? startDate : "") + "_"
@@ -387,9 +388,9 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
             }
             for (int r = 0; r < orders.size(); r++) {
                 Order o = orders.get(r);
-                BigDecimal receivable = nz(o.getTotalAmount());
-                BigDecimal received = o.getActualAmount() != null ? o.getActualAmount() : receivable;
-                BigDecimal refund = refundByOrder.getOrDefault(o.getId(), BigDecimal.ZERO);
+                BigDecimal receivable = receivableOf(o);
+                BigDecimal received = money.received().getOrDefault(o.getId(), BigDecimal.ZERO);
+                BigDecimal refund = money.refunded().getOrDefault(o.getId(), BigDecimal.ZERO);
                 Row row = sheet.createRow(r + 1);
                 int c = 0;
                 row.createCell(c++).setCellValue(o.getOrderNo() == null ? "" : o.getOrderNo());
@@ -440,10 +441,10 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
         return wrapper;
     }
 
-    private ReceivableReconciliationResponse toReconciliation(Order o, BigDecimal refund) {
-        BigDecimal receivable = nz(o.getTotalAmount());
-        BigDecimal received = o.getActualAmount() != null ? o.getActualAmount() : receivable;
-        // 差额 = 应收 - 实收 + 已退（净应收口径：退款订单差额不为 0，标识资金未完全收回）
+    private ReceivableReconciliationResponse toReconciliation(Order o, BigDecimal received, BigDecimal refund) {
+        BigDecimal receivable = receivableOf(o);
+        // 差额 = 应收（优惠后金额）- 实收（成功收入流水）+ 已退（成功退款流水）
+        // 净应收口径：退款订单差额不为 0，标识资金未完全收回
         return ReceivableReconciliationResponse.builder()
                 .orderId(o.getId())
                 .orderNo(o.getOrderNo())
@@ -499,16 +500,22 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
     // ==================== 私有工具方法 ====================
 
     /**
-     * 订单维度待收款：非取消订单中「应收 > 实收」的差额累计（余额口径，不分时间范围）。
+     * 订单维度待收款：已收款状态订单中「优惠后应收 > 成功收入流水合计」的差额累计（余额口径，不分时间范围）。
      */
     private BigDecimal computePendingReceivable(Long tenantId) {
         List<Order> orders = orderMapper.selectList(new LambdaQueryWrapper<Order>()
                 .eq(Order::getTenantId, tenantId)
-                .in(Order::getStatus, OrderStatusTransitions.CONFIRMED, OrderStatusTransitions.PRODUCING, OrderStatusTransitions.SHIPPED, OrderStatusTransitions.COMPLETED));
+                .in(Order::getStatus, OrderStatusTransitions.CONFIRMED, OrderStatusTransitions.PRODUCING, OrderStatusTransitions.SHIPPED, OrderStatusTransitions.COMPLETED)
+                .isNull(Order::getVoidedAt));
+        if (orders.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        List<String> orderIds = orders.stream().map(Order::getId).collect(Collectors.toList());
+        OrderMoneyTotals money = sumMoneyByOrder(orderIds, tenantId);
         BigDecimal pending = BigDecimal.ZERO;
         for (Order o : orders) {
-            BigDecimal receivable = nz(o.getTotalAmount());
-            BigDecimal received = o.getActualAmount() != null ? o.getActualAmount() : receivable;
+            BigDecimal receivable = receivableOf(o);
+            BigDecimal received = money.received().getOrDefault(o.getId(), BigDecimal.ZERO);
             if (receivable.compareTo(received) > 0) {
                 pending = pending.add(receivable.subtract(received));
             }
@@ -517,23 +524,40 @@ public class FinanceService extends ServiceImpl<FinanceTransactionMapper, Financ
     }
 
     /**
-     * 批量统计各订单的退款流水合计
+     * 批量统计各订单的成功收款 / 退款流水合计（现金真值源 finance_transactions）。
      */
-    private Map<String, BigDecimal> sumRefundByOrder(List<String> orderIds, Long tenantId) {
+    private OrderMoneyTotals sumMoneyByOrder(List<String> orderIds, Long tenantId) {
+        Map<String, BigDecimal> received = new HashMap<>();
+        Map<String, BigDecimal> refunded = new HashMap<>();
         if (orderIds == null || orderIds.isEmpty()) {
-            return Collections.emptyMap();
+            return new OrderMoneyTotals(received, refunded);
         }
-        List<FinanceTransaction> refunds = financeTransactionMapper.selectList(
+        List<FinanceTransaction> rows = financeTransactionMapper.selectList(
                 new LambdaQueryWrapper<FinanceTransaction>()
                         .eq(FinanceTransaction::getTenantId, tenantId)
-                        .eq(FinanceTransaction::getType, "refund")
+                        .in(FinanceTransaction::getType, "income", "refund")
                         .eq(FinanceTransaction::getStatus, "success")
                         .in(FinanceTransaction::getOrderId, orderIds));
-        Map<String, BigDecimal> refundMap = new HashMap<>();
-        for (FinanceTransaction t : refunds) {
-            refundMap.merge(t.getOrderId(), nz(t.getAmount()), BigDecimal::add);
+        for (FinanceTransaction t : rows) {
+            if (t.getOrderId() == null || !"success".equals(t.getStatus())) {
+                continue;
+            }
+            if ("income".equals(t.getType())) {
+                received.merge(t.getOrderId(), nz(t.getAmount()), BigDecimal::add);
+            } else if ("refund".equals(t.getType())) {
+                refunded.merge(t.getOrderId(), nz(t.getAmount()), BigDecimal::add);
+            }
         }
-        return refundMap;
+        return new OrderMoneyTotals(received, refunded);
+    }
+
+    /** 应收 = 订单金额 - 优惠（优惠后金额）；缺值按 0。 */
+    private BigDecimal receivableOf(Order order) {
+        return nz(order.getTotalAmount()).subtract(nz(order.getDiscountAmount()));
+    }
+
+    /** 订单维度资金流水合计：实收 = 成功收入流水，已退 = 成功退款流水。 */
+    private record OrderMoneyTotals(Map<String, BigDecimal> received, Map<String, BigDecimal> refunded) {
     }
 
     /**

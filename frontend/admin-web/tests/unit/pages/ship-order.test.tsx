@@ -166,7 +166,7 @@ describe('ShipOrder', () => {
       expect(screen.getByText('首页')).toBeInTheDocument()
       // 组名随侧边栏 IA 改判（「订单管理」→「交易管理」→ 2026-11-06「订单/商品」）
       expect(screen.getByText('订单/商品')).toBeInTheDocument()
-      expect(screen.getByText('销售订单')).toBeInTheDocument()
+      expect(screen.getByText('订单管理')).toBeInTheDocument()
     })
   })
 
@@ -348,7 +348,7 @@ describe('ShipOrder', () => {
    * 旧调用回潮 ⇒ 当场红并具名报出命中的那一处。
    *
    * 🔴 2026-10-28（issue #8013）扩面：发货写面从**一个**入口变成**两个** —— 整页发货页
-   * `ShipOrder.tsx` 与销售订单列表的行内快捷发货 `InlineShipForm.tsx`。只扫其中一个 =
+   * `ShipOrder.tsx` 与订单管理列表的行内快捷发货 `InlineShipForm.tsx`。只扫其中一个 =
    * 「换个入口写回老路」照样绿 ⇒ 扫描面必须覆盖两个入口（新入口随本单一起进扫描面）。
    *
    * 判别力自证：把两条旧调用拼进内存字符串 ⇒ 同一份判据当场命中（证明它不是恒绿的空断言）。
@@ -392,7 +392,7 @@ describe('ShipOrder', () => {
     expect(mockShipOrder).not.toHaveBeenCalled()
   })
 
-  it('本页**没有**打印入口（issue #7902：发货单退场，纸统一在销售订单详情出）', async () => {
+  it('本页**没有**打印入口（issue #7902：发货单退场，纸统一在订单管理详情出）', async () => {
     render(<ShipOrder />)
     // 稳态锚点：发货表单已就绪（不拿"打印按钮不存在"当锚点，否则判据会空跑）
     await screen.findByPlaceholderText('请输入实际发货人姓名')
@@ -731,7 +731,7 @@ describe('ShipOrder', () => {
 
   // ── 读失败 ≠ 不存在（issue #8057）──────────────────────────────────────────
   // 修前形态：`catch` 只 `toastRequestError`，`order` 留在 null ⇒ 本页印「订单不存在或已被删除」
-  // —— 与销售订单详情同一种「把没读到说成单子没了」。
+  // —— 与订单管理详情同一种「把没读到说成单子没了」。
   it('读失败：常驻失败锚 + 重试出口，且不印「订单不存在或已被删除」（失败 ≠ 不存在）', async () => {
     mockGetOrder.mockRejectedValueOnce(new Error('boom'))
     render(<ShipOrder />)

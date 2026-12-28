@@ -8,7 +8,7 @@ B 端只读化（issue #5247）：finance_api（财务对账） 的写 action �
 - FN-002 本月收入退款净额 → finance_api(action=get_summary)
 - FN-003 哪些订单没对平 → finance_api(action=get_reconciliation)
 """
-# case_ids: FN-001, FN-002, FN-003
+# case_ids: FN-001, FN-002, FN-003, FN-009
 
 import inspect
 
@@ -91,11 +91,11 @@ class TestFinanceApiActions:
 
     @patch("app.tools.finance_api.get_admin_api_client")
     async def test_get_reconciliation_success(self, mock_get_client, admin_tool_context):
-        """FN-003 契约：应收对账 difference = receivedAmount - receivableAmount"""
+        """FN-003 契约：应收对账 difference = receivableAmount - receivedAmount + refundAmount（#10778 订正方向）"""
         mock_client = AsyncMock()
         mock_client.get = AsyncMock(return_value={
             "success": True,
-            "data": {"items": [{"orderNo": "ORD001", "receivableAmount": 100.0, "receivedAmount": 80.0, "difference": -20.0}], "total": 1},
+            "data": {"items": [{"orderNo": "ORD001", "receivableAmount": 100.0, "receivedAmount": 80.0, "refundAmount": 0.0, "difference": 20.0}], "total": 1},
         })
         mock_get_client.return_value = mock_client
 
@@ -104,7 +104,7 @@ class TestFinanceApiActions:
 
         assert result.success is True
         item = result.data["items"][0]
-        assert item["difference"] == item["receivedAmount"] - item["receivableAmount"]
+        assert item["difference"] == item["receivableAmount"] - item["receivedAmount"] + item["refundAmount"]
 
     async def test_invalid_action(self, admin_tool_context):
         tool = FinanceApiTool()

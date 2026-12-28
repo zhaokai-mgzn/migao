@@ -605,10 +605,13 @@ def _claims_from_json(text: str) -> tuple[set[str], list[str]]:
 
 def list_claim_files(base: str, repo: str, token: str, number: int, sha: str
                      ) -> tuple[list[tuple[str, str]], str]:
-    """读一个 open PR 的 claims **目录** ⇒ `([(文件名, 内容 SHA)], 错误文本)`。
+    """读一个 open PR **自己的** claim 文件 ⇒ `([(文件名, 内容 SHA)], 错误文本)`。
 
-    只读 `.github/cases/claims` 这一层（**不拉整库**）；形态不合 `CLAIM_FILE_RE` 的条目交给
-    CI 侧判据 1（本判据只管取号）。
+    只读 `.github/cases/claims` 这一层（**不拉整库**），且只取文件名首段 `<PR号>-` 等于本 PR 号的条目：
+    该目录是**累积台账**（现取 161 个文件），其他 PR 号的历史 claim 在 main 上已由判据 1/3/5
+    与本地语料兜住，对所有 open PR 都一样、对「本 PR ↔ 其他在飞 PR」撞号**没有信息增量**。
+    不筛 ⇒ 每个 open PR 都下载整份台账（实测 9 open PR 单次 fetch = 180 次调用、其中 161 次是 blob，
+    issue #10780）。形态不合 `CLAIM_FILE_RE` 的条目交给 CI 侧判据 1（本判据只管取号）。
     """
     directory, derr = _api_json(
         f"{base}/repos/{repo}/contents/{CLAIMS_API_PATH}?ref={sha}", token, HTTP_TIMEOUT_S
@@ -620,7 +623,10 @@ def list_claim_files(base: str, repo: str, token: str, number: int, sha: str
         if not isinstance(entry, dict):
             continue
         name, blob = entry.get("name"), entry.get("sha")
-        if not isinstance(name, str) or CLAIM_FILE_RE.match(name) is None:
+        if not isinstance(name, str):
+            continue
+        matched = CLAIM_FILE_RE.match(name)
+        if matched is None or matched.group("pr") != str(number):
             continue
         if not isinstance(blob, str) or not blob:
             return [], f"目录里的 `{name}` 没有内容 SHA"
@@ -748,7 +754,8 @@ def fetch_open_pr_claims(env: dict[str, str] | None = None) -> tuple[list[OpenPr
     返回 `(读数, 问题)` ⇒ 覆盖度问题（凭据缺 / 列不出 / 读不到）逐条具名 ⇒ 判据 7 判红（fail-closed）。
 
     成本（**不拖重 CI** 的机械保证）：1 次列 PR + 每 PR 1 次 claims 目录 + 每 PR 1 次「改动清单」
-    + **每个唯一 blob 1 次**（阶段内并行 4 路），逐请求 `HTTP_TIMEOUT_S` 超时、整轮 `BUDGET_S` 预算，
+    + **每个唯一 blob 1 次**（阶段内并行 `FETCH_CONCURRENCY` 路；claims 只读该 PR 自己的文件，
+    不下载 main 累积台账，见 `list_claim_files`），逐请求 `HTTP_TIMEOUT_S` 超时、整轮 `BUDGET_S` 预算，
     超预算即停 ⇒ 判「无法判定」。**不拉整库、不跑重活、不装依赖**（纯 stdlib）。
     """
     env = os.environ if env is None else env
@@ -1840,6 +1847,54 @@ def test_http_identical_claim_blob_is_downloaded_once(monkeypatch) -> None:
         }, fetched[0]
         blob_reads = [r for r in stub.snapshot()[1] if "/git/blobs/" in r]
         assert blob_reads == ["GET /repos/acme/demo/git/blobs/blob-shared"], blob_reads
+    finally:
+        _release(stub)
+
+
+def test_http_claim_dir_downloads_only_the_prs_own_claim_files(monkeypatch) -> None:
+    """🔴 **成本红线（issue #10780）**：claims 目录是**累积台账**（现取 161 个历史 claim 文件），
+    open PR 的目录里绝大部分是别的 PR 号的历史 claim ⇒ 只下载**该 PR 自己的** claim 文件 blob，
+    历史 blob 一个都不下载（修前 9 个 open PR 单次 fetch = 180 次调用、其中 161 个 blob）。
+
+    反向对照（同一夹具）：只有历史 claim、没有自己 claim 的 PR ⇒ ids 为空、0 个 blob；
+    判别力保持：两个 PR 各自 claim 同一个号 ⇒ `cross_pr_claims_problems` 仍点名对方判红。
+    """
+    own = json.dumps({"id": "MC-958", "pr": 7001, "title": "示范", "claimed_at": "2026-10-03"})
+    hist = json.dumps({"id": "MC-001", "pr": 6001, "title": "旧", "claimed_at": "2026-09-01"})
+    pulls = [{"number": n, "head": {"sha": f"sha-{n}"}} for n in (7001, 7002, 7003)]
+    historical = [{"name": f"{6000 + i}-MC-{i + 1:03d}.json", "sha": f"hist-{i}"} for i in range(100)]
+    contents = {
+        "sha-7001/" + CLAIMS_API_PATH: [{"name": "7001-MC-958.json", "sha": "own-7001"}] + historical,
+        "sha-7002/" + CLAIMS_API_PATH: [{"name": "7002-MC-958.json", "sha": "own-7002"}] + historical,
+        "sha-7003/" + CLAIMS_API_PATH: historical,
+    }
+    blobs = {**{f"hist-{i}": hist for i in range(100)}, "own-7001": own,
+             "own-7002": own.replace('"pr": 7001', '"pr": 7002')}
+    stub = _ApiStub(pulls, contents, 200, blobs)
+    base = _serve_api(monkeypatch, stub)
+    _api_env(monkeypatch, base)
+    try:
+        fetched = fetch_open_pr_claims()
+        assert fetched is not None and fetched[1] == [], fetched
+        open_prs, _ = fetched
+        assert {p.pr: p.ids for p in open_prs} == {
+            7001: frozenset({"MC-958"}),
+            7002: frozenset({"MC-958"}),
+            7003: frozenset(),
+        }, open_prs
+        requests = stub.snapshot()[1]
+        blob_reads = [r for r in requests if "/git/blobs/" in r]
+        assert sorted(blob_reads) == [
+            "GET /repos/acme/demo/git/blobs/own-7001",
+            "GET /repos/acme/demo/git/blobs/own-7002",
+        ], f"历史 claim 的 blob 被下载了（成本面退回 161 个 blob）：{blob_reads[:5]}"
+        assert not any("hist-" in r for r in requests), requests[:5]
+        problems = cross_pr_claims_problems(
+            [Claim(file=".github/cases/claims/7001-MC-958.json", pr=7001, cid="MC-958", title="示范")],
+            current=7001,
+            fetch=lambda: (open_prs, []),
+        )
+        assert len(problems) == 1 and "MC-958" in problems[0] and "#7002" in problems[0], problems
     finally:
         _release(stub)
 

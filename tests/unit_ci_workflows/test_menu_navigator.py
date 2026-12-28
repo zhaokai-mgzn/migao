@@ -820,14 +820,14 @@ class TestEveryJudgementCanGoRed:
             _load_mutated(
                 tmp_path,
                 lambda s: s.replace(
-                    '    MenuNode("orders-products", "销售订单", "/orders", "order:view"),\n', ""
+                    '    MenuNode("orders-products", "订单管理", "/orders", "order:view"),\n', ""
                 ),
             )
         except Exception as exc:  # noqa: BLE001 - 读数就是「抛了什么」
             caught = exc
         with capsys.disabled():
             print(f"[MC-065][红证1b] 删节点 ⇒ 导入期自检抛 {type(caught).__name__}: {str(caught)[:90]}")
-        assert "销售订单" in str(caught), (
+        assert "订单管理" in str(caught), (
             f"删掉登记节点后**没有**被具名拦下（caught={caught!r}）⇒ fail-closed 失效"
         )
 
@@ -1002,8 +1002,8 @@ class TestEveryJudgementCanGoRed:
             _load_mutated(
                 tmp_path,
                 lambda s: s.replace(
-                    'NavFeature("orders", "销售订单（订单列表 / 订单）", (("orders-products", "销售订单"),), ("销售订单", "订单列表", "订单"))',
-                    'NavFeature("orders", "销售订单（订单列表 / 订单）", (("orders-products", "销售订单"),), ("销售订单", "订单列表", "库存盘点"))',
+                    'NavFeature("orders", "订单管理（订单列表 / 订单）", (("orders-products", "订单管理"),), ("订单管理", "订单列表", "订单"))',
+                    'NavFeature("orders", "订单管理（订单列表 / 订单）", (("orders-products", "订单管理"),), ("订单管理", "订单列表", "库存盘点"))',
                 ),
             )
         except Exception as exc:  # noqa: BLE001 - 读数就是「抛了什么」
