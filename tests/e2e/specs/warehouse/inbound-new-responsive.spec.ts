@@ -54,6 +54,16 @@ type LayoutGeometry = {
   bar: Box | null
   cards: Array<{ title: string; box: Box | null }>
   panes: { product: Box | null; sku: Box | null }
+  fields: {
+    source: Box | null
+    supplier: Box | null
+    supplierCell: Box | null
+    supplierLabel: Box | null
+    supplierCreate: Box | null
+    date: Box | null
+    warehouse: Box | null
+    remark: Box | null
+  }
 }
 
 async function readGeometry(page: Page): Promise<LayoutGeometry> {
@@ -85,6 +95,16 @@ async function readGeometry(page: Page): Promise<LayoutGeometry> {
         product: box(document.querySelector('[data-testid="inbound-product-pane"]')),
         sku: box(document.querySelector('[data-testid="inbound-sku-pane"]')),
       },
+      fields: {
+        source: box(document.querySelector('[aria-label="单据来源"]')),
+        supplier: box(document.querySelector('[aria-label="供应商"]')),
+        supplierCell: box(document.querySelector('[data-testid="inbound-supplier-field"]')),
+        supplierLabel: box(document.querySelector('label[for="inbound-supplier"]')),
+        supplierCreate: box(document.querySelector('[data-testid="inbound-supplier-create"]')),
+        date: box(document.querySelector('[data-testid="inbound-date-field"] input')),
+        warehouse: box(document.querySelector('[aria-label="仓库 / 仓位"]')),
+        remark: box(document.querySelector('#inbound-remark')),
+      },
     }
   })
 }
@@ -104,6 +124,12 @@ async function openInboundNew(page: Page) {
 function requireBox(card: { title: string; box: Box | null }): Box {
   if (!card.box) throw new Error(`${card.title} 卡片未渲染（geometry probe 找不到元素）`)
   return card.box
+}
+
+/** 字段几何必须真的拿到（缺失时直接抛） */
+function requireField(name: string, box: Box | null): Box {
+  if (!box) throw new Error(`${name} 未渲染（geometry probe 找不到元素）`)
+  return box
 }
 
 const FIT_VIEWPORTS = [
@@ -145,6 +171,39 @@ for (const viewport of FIT_VIEWPORTS) {
         `单据信息底部 ${info.bottom.toFixed(1)} 被吸底条顶部 ${bar.top.toFixed(1)} 盖住`,
       ).toBeLessThanOrEqual(bar.top + 1)
       expect(bar.bottom).toBeLessThanOrEqual(g.viewport.height + 1)
+
+      // issue #10748：字段区重新排版 —— 供应商下拉铺满栅格单元（与同排「单据来源」等宽），
+      // 「＋ 新增供应商」紧贴标签（不再被 justify-between 推到列右端漂到下一列旁）
+      const source = requireField('单据来源', g.fields.source)
+      const supplier = requireField('供应商下拉', g.fields.supplier)
+      const supplierCell = requireField('供应商字段单元', g.fields.supplierCell)
+      const supplierLabel = requireField('供应商标签', g.fields.supplierLabel)
+      const supplierCreate = requireField('新增供应商按钮', g.fields.supplierCreate)
+      expect(
+        Math.abs(supplier.width - source.width),
+        '供应商下拉未铺满栅格单元（与同排字段不等宽）',
+      ).toBeLessThanOrEqual(1)
+      expect(
+        Math.abs(supplierCell.width - supplier.width),
+        '供应商下拉宽度与字段单元不一致',
+      ).toBeLessThanOrEqual(1)
+      expect(
+        supplierCreate.left - supplierLabel.right,
+        '「＋ 新增供应商」没有紧贴标签（漂到了列间）',
+      ).toBeLessThanOrEqual(20)
+      expect(supplierCreate.left - supplierLabel.right, '按钮压到标签上').toBeGreaterThanOrEqual(-1)
+      expect(supplierCreate.right).toBeLessThanOrEqual(supplierCell.right + 1)
+
+      // 第二行：仓库 / 仓位 + 备注同排；备注在宽屏（4 列栅格）跨 3 列，中屏（2 列）占 1 列
+      const warehouse = requireField('仓库 / 仓位', g.fields.warehouse)
+      const remark = requireField('备注', g.fields.remark)
+      expect(Math.abs(warehouse.top - remark.top), '仓库与备注未在同一行').toBeLessThanOrEqual(1)
+      expect(remark.left, '备注与仓库重叠').toBeGreaterThanOrEqual(warehouse.right + 1)
+      if (g.viewport.width >= 1400) {
+        expect(remark.width, '宽屏下备注应跨 3 列').toBeGreaterThan(warehouse.width * 2)
+      } else {
+        expect(Math.abs(remark.width - warehouse.width), '中屏下备注应与仓库同宽').toBeLessThanOrEqual(1)
+      }
 
       // issue #10551：入库明细全宽后容器 ≥560px ⇒ SkuPicker 两面板并排，每栏留有可读宽度
       if (!g.panes.product || !g.panes.sku) {
@@ -195,6 +254,20 @@ test.describe('新增入库单宽屏 @1920×1080（issue #10170 / #10739）', ()
       expect(Math.abs(box.width - layout.width), '宽屏下区块未铺满主栅格宽度（疑似左右分栏）').toBeLessThanOrEqual(1)
     }
     expect(info.bottom, '单据信息与入库明细上下重叠').toBeLessThanOrEqual(lines.top + 1)
+
+    const source = requireField('单据来源', g.fields.source)
+    const supplier = requireField('供应商下拉', g.fields.supplier)
+    const supplierCell = requireField('供应商字段单元', g.fields.supplierCell)
+    const supplierLabel = requireField('供应商标签', g.fields.supplierLabel)
+    const supplierCreate = requireField('新增供应商按钮', g.fields.supplierCreate)
+    expect(Math.abs(supplier.width - source.width), '宽屏下供应商下拉未铺满栅格单元').toBeLessThanOrEqual(1)
+    expect(Math.abs(supplierCell.width - supplier.width)).toBeLessThanOrEqual(1)
+    expect(supplierCreate.left - supplierLabel.right, '宽屏下新增供应商按钮漂离标签').toBeLessThanOrEqual(20)
+    expect(supplierCreate.right).toBeLessThanOrEqual(supplierCell.right + 1)
+    const warehouse = requireField('仓库 / 仓位', g.fields.warehouse)
+    const remark = requireField('备注', g.fields.remark)
+    expect(Math.abs(warehouse.top - remark.top), '宽屏下仓库与备注未在同一行').toBeLessThanOrEqual(1)
+    expect(remark.width, '宽屏下备注应跨 3 列').toBeGreaterThan(warehouse.width * 2)
 
     if (!g.panes.product || !g.panes.sku) {
       throw new Error('SkuPicker 两面板未渲染（geometry probe 找不到 inbound-*-pane）')
