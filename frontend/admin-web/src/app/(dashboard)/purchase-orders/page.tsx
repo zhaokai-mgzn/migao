@@ -383,7 +383,7 @@ export default function PurchaseOrdersPage() {
                       <td className="py-2 whitespace-nowrap text-right">¥{formatAmount(o.totalAmount)}</td>
                       <td className="py-2 whitespace-nowrap text-left sticky right-0 bg-white">
                         {canWrite ? (
-                          <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`purchase-actions-${o.poNo}`}>
+                          <div className="flex items-center gap-3 whitespace-nowrap" data-testid={`purchase-actions-${o.poNo}`}>
                             <RowActionLink
                               size="sm"
                               data-testid={`purchase-receive-${o.poNo}`}

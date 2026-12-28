@@ -361,16 +361,16 @@ describe('ProductTable (#646 — 移除 in_warehouse)', () => {
     })
   })
 
-  describe('#1400 — 行内动作竖排 + whitespace-nowrap（issue #10612 起对齐订单列表）', () => {
-    it('动作面容器有 flex flex-col items-start gap-1 whitespace-nowrap', () => {
+  describe('#1400 — 行内动作水平排列 + whitespace-nowrap（issue #10735 改判 #10612）', () => {
+    it('动作面容器有 flex items-center gap-3 whitespace-nowrap', () => {
       render(<ProductTable {...defaultProps} />)
       const cell = screen.getByTestId('product-actions-p001')
-      // 动作逐条竖排（对齐订单列表，issue #10612）；按钮本身不折行
+      // 动作水平排列（issue #10735 改判 #10612）；按钮本身不折行
       expect(cell.className).toMatch(/\bflex\b/)
-      expect(cell.className).toMatch(/\bflex-col\b/)
-      expect(cell.className).toMatch(/\bitems-start\b/)
-      expect(cell.className).toMatch(/\bgap-1\b/)
+      expect(cell.className).toMatch(/\bitems-center\b/)
+      expect(cell.className).toMatch(/\bgap-3\b/)
       expect(cell.className).toMatch(/\bwhitespace-nowrap\b/)
+      expect(cell.className).not.toMatch(/\bflex-col\b/)
     })
 
     it('主行动与其余平铺动作统一走共享 `RowActionLink` 文字链（issue #10658）', () => {

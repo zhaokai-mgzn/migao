@@ -561,7 +561,7 @@ function SettlementSection({ period, workers }: { period: string; workers: Piece
                     {row.voided ? (
                       <span className="text-neutral-300">—</span>
                     ) : voidingId === row.id ? (
-                      <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`settlement-actions-${row.id}`}>
+                      <div className="flex items-center gap-3 whitespace-nowrap" data-testid={`settlement-actions-${row.id}`}>
                         <input
                           data-testid={`settlement-void-reason-${row.id}`}
                           placeholder="作废原因（例如：单价录错，重新结算）"

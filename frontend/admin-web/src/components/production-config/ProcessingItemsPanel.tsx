@@ -317,7 +317,7 @@ export default function ProcessingItemsPanel({
                         <td className="px-4 py-3 text-sm text-neutral-900">{item.name}</td>
                         <td className="px-4 py-3 text-sm text-neutral-600">{categoryNameOf(item)}</td>
                         <td className="px-4 py-3">
-                          <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`processing-item-actions-${item.id}`}>
+                          <div className="flex items-center gap-3 whitespace-nowrap" data-testid={`processing-item-actions-${item.id}`}>
                             {/* 行内动作 = 共享原语（issue #7082 链内一并收口）：
                                 改前两处都是手抄的链接规格（`编辑` 主题色 / `删除` 红色）。
                                 外观不变：`size="sm"`（原 `text-sm`）+ `tone="danger"`（原红字）。 */}

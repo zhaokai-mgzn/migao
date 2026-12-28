@@ -170,7 +170,7 @@ export default function OrderTable({
     }
 
     return (
-      <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`order-actions-${order.id}`}>
+      <div className="flex items-center gap-3 whitespace-nowrap" data-testid={`order-actions-${order.id}`}>
         {primary && (
           // issue #10658：主行动（收款）与其余行内动作统一为文字链样式（不再用 ghost Button）；
           // 仍保留 ≥40px 命中区，避免行内点击区缩水。
@@ -189,7 +189,7 @@ export default function OrderTable({
           <span
             aria-hidden="true"
             data-testid="order-actions-separator"
-            className="h-px self-stretch bg-neutral-200"
+            className="w-px self-stretch bg-neutral-200"
           />
         )}
         {actions.map((action) => (
@@ -200,7 +200,7 @@ export default function OrderTable({
               <span
                 aria-hidden="true"
                 data-testid="order-actions-separator"
-                className="h-px self-stretch bg-neutral-200"
+                className="w-px self-stretch bg-neutral-200"
               />
             )}
             <RowActionLink

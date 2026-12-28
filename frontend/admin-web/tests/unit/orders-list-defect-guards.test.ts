@@ -254,14 +254,16 @@ const ROW_ACTION_ANCHORS: { file: string; needle: string; why: string }[] = [
  * ⚠️ 观察项（无法量化）：纵向操作列每行最多 6 个动作 ⇒ 整行行高可能上升；jsdom 没有布局引擎，
  * 本判据**不判行密度、不宣称「行密度无回退」**（真机 / Playwright 验收复核，登记在 PR body）。
  */
-export function verticalActionsLayoutProblems(tableSource: string, rowActionSource: string): string[] {
+export function horizontalActionsLayoutProblems(tableSource: string, rowActionSource: string): string[] {
   const problems: string[] = []
   const containerLine = tableSource
     .split('\n')
     .find((l) => l.includes('data-testid={`order-actions-${order.id}`}'))
   if (!containerLine) return ['找不到操作列容器（data-testid=order-actions-*）']
-  if (!/className="[^"]*\bflex-col\b[^"]*"/.test(containerLine)) problems.push('操作列不是纵向 flex-col（#10593）')
-  if (!/className="[^"]*\bgap-1\b[^"]*"/.test(containerLine)) problems.push('操作列间距不是 gap-1（#10587）')
+  if (/className="[^"]*\bflex-col\b[^"]*"/.test(containerLine)) problems.push('操作列不是横向 flex-row（#10735）')
+  if (!/className="[^"]*\bitems-center\b[^"]*"/.test(containerLine)) problems.push('操作列不是水平居中对齐 items-center（#10735）')
+  if (!/className="[^"]*\bgap-3\b[^"]*"/.test(containerLine)) problems.push('操作列间距不是 gap-3（#10735）')
+  if (!/className="[^"]*\bwhitespace-nowrap\b[^"]*"/.test(containerLine)) problems.push('操作列缺 whitespace-nowrap（#7217）')
   const hitLine = rowActionSource
     .split('\n')
     .find((l) => /comfortable:\s*'inline-flex/.test(l))
@@ -270,7 +272,7 @@ export function verticalActionsLayoutProblems(tableSource: string, rowActionSour
   if (!classString.includes('min-h-10')) problems.push('命中区高度不足 40px（应为 min-h-10）')
   if (!classString.includes('px-0.5')) problems.push('左右侧区不是 2px（px-0.5，既有取舍）')
   if (!classString.includes('-mx-0.5')) problems.push('左右侧区未用 -mx-0.5 抵回布局宽度')
-  if (/(?:^|\s)-?[mp]y-\d/.test(classString)) problems.push('命中区带纵向 margin/padding（纵向相邻动作的可点区会重叠）')
+  if (/(?:^|\s)-?[mp]y-\d/.test(classString)) problems.push('命中区带纵向 margin/padding（相邻动作的可点区会重叠）')
   return problems
 }
 
@@ -282,26 +284,26 @@ describe('F14 类级守卫：危险动作 tone / 分隔符 / ≥40px 命中区',
     expect(problems).toEqual([])
   })
 
-  it('操作列纵向布局 + 40px 命中区 + 2px 侧区（#10593 × #10565）', () => {
-    expect(verticalActionsLayoutProblems(read(TABLE), read(ROW_ACTION))).toEqual([])
+  it('操作列水平布局 + 40px 命中区 + 2px 侧区（#10735 × #10565）', () => {
+    expect(horizontalActionsLayoutProblems(read(TABLE), read(ROW_ACTION))).toEqual([])
     const table = read(TABLE)
     const rowAction = read(ROW_ACTION)
     const comfortable = "comfortable: 'inline-flex min-h-10 items-center px-0.5 -mx-0.5'"
-    // 判别力自证 ①：容器改回横向 ⇒ 判红（旧横向模型失配的正是这个）
-    const horizontal = table.replace(
+    // 判别力自证 ①：容器改回纵向 ⇒ 判红
+    const vertical = table.replace(
+      'className="flex items-center gap-3 whitespace-nowrap"',
       'className="flex flex-col items-start gap-1 whitespace-nowrap"',
-      'className="flex items-center gap-1 whitespace-nowrap"',
     )
-    expect(horizontal).not.toBe(table)
-    expect(verticalActionsLayoutProblems(horizontal, rowAction)).toContain('操作列不是纵向 flex-col（#10593）')
+    expect(vertical).not.toBe(table)
+    expect(horizontalActionsLayoutProblems(vertical, rowAction)).toContain('操作列不是横向 flex-row（#10735）')
     // 判别力自证 ②：40px 命中区降到 min-h-8 ⇒ 判红
     const shorter = rowAction.replace(comfortable, "comfortable: 'inline-flex min-h-8 items-center px-0.5 -mx-0.5'")
     expect(shorter).not.toBe(rowAction)
-    expect(verticalActionsLayoutProblems(table, shorter)).toContain('命中区高度不足 40px（应为 min-h-10）')
+    expect(horizontalActionsLayoutProblems(table, shorter)).toContain('命中区高度不足 40px（应为 min-h-10）')
     // 判别力自证 ③：加纵向负 margin ⇒ 判红（纵向相邻可点区重叠）
     const negativeY = rowAction.replace(comfortable, "comfortable: 'inline-flex min-h-10 -my-2 items-center px-0.5 -mx-0.5'")
     expect(negativeY).not.toBe(rowAction)
-    expect(verticalActionsLayoutProblems(table, negativeY)).toContain('命中区带纵向 margin/padding（纵向相邻动作的可点区会重叠）')
+    expect(horizontalActionsLayoutProblems(table, negativeY)).toContain('命中区带纵向 margin/padding（相邻动作的可点区会重叠）')
   })
 
   it('判别力自证：关闭 tone 改回 primary / 命中区降到 h-8 ⇒ 各自判红', () => {
