@@ -20,7 +20,7 @@
 |---|---|---|
 | Windows 更新清单 | `https://app.cytda.com/terminal/latest.json` | 终端 `src/terminal/Env.cs` 的 `WindowsManifestUrl`（由 `BaseUrl` 派生） |
 | Android 更新清单 | `https://app.cytda.com/terminal/android/latest.json` | 终端 `android/.../Updater.java` 的 `DEFAULT_MANIFEST` |
-| Android 兼容版更新清单 | `https://app.cytda.com/terminal/compat/android/latest.json` | 兼容版仓 `migao-terminal-compat` 的 `Env.ANDROID_MANIFEST` |
+| Android 裁高计算终端更新清单 | `https://app.cytda.com/terminal/compat/android/latest.json` | 兼容版仓 `migao-terminal-compat` 的 `Env.ANDROID_MANIFEST` |
 | 安装包 | `https://app.cytda.com/terminal/<文件名>`（清单里的 `download_url`） | 发布腿生成 |
 | 官网下载页 | `https://www.cytda.com/download`（`www` 308 到裸域） | 本仓 `frontend/admin-web/src/app/(corporate)/download/` |
 | 静态根 | `/opt/migao-deploy/h5` 下的 `terminal/` 子树 | `deploy/swas/nginx.conf` 的 `root` + `location /terminal/` |
@@ -149,25 +149,25 @@ gh run watch $(gh run list --workflow terminal-publish.yml --limit 1 --json data
   只保证「缺它 ⇒ 第一步出声失败」。
 - 线上 served 断言跑在发布腿里（`.github/workflows/terminal-publish.yml` 最后一步），本文**不代替**它。
 
-## 9. 兼容版（老安卓一体机）独立发行线
+## 9. 裁高计算终端（Android 原生裁高）独立发行线
 
-标准版（Windows / Android 手持标签机）与兼容版是**两条独立发行线**，不共用包名、更新清单与签名：
+标准版（Windows / Android 手持标签机）与裁高计算终端是**两条独立发行线**，不共用包名、更新清单与签名：
 
-| | 标准版 | 兼容版 |
+| | 标准版 | 裁高计算终端 |
 |---|---|---|
 | 仓库 | `zhaokai-mgzn/migao-terminal` | `zhaokai-mgzn/migao-terminal-compat`（private） |
 | applicationId | `com.migao.terminal` | `com.migao.terminal.compat` |
-| 应用名 | 生意管家终端 | 生意管家终端·兼容版 |
+| 应用名 | 生意管家终端 | 裁高计算终端 |
 | 安装包 | `CytdaTerminal.apk`（随 Release 名） | `CytdaTerminalCompat.apk` |
 | 更新清单 | `/terminal/android/latest.json` | `/terminal/compat/android/latest.json` |
 | 功能 | WebView H5 完整版（Chrome 75+） | 原生裁高（不依赖 WebView）：登录 / 扫码 / 裁高 / 串口下发 / 完成报工 / 自动更新 |
-| 签名 | 标准版 keystore | **独立的兼容版 keystore**（两个 App 不共享签名） |
+| 签名 | 标准版 keystore | **独立的裁高计算终端 keystore**（两个 App 不共享签名） |
 
-- 兼容版从 `v1.0.0` 起独立编号；发布 workflow 为
+- 裁高计算终端从 `v1.0.0` 起独立编号；发布 workflow 为
   `.github/workflows/terminal-compat-publish.yml`（同样只允许 `workflow_dispatch`，prod 目标有机器闸门）。
   它将 Release 资产落到 `terminal/compat/` 子树（`payload/latest-android.json → compat/android/latest.json`）。
-- 标准版仓库不再承载兼容版代码；原 `v1.0.46` 已从标准版发布线撤回。两条线的码不得互相引用。
-- 官网下载页同时读三份清单：Windows、Android 标准版、Android 兼容版；用「菜单 → 关于 → Chrome 版本」
-  那一行判断该下哪个（< 75 用兼容版）。任一份未发布只显示它自己的「暂未发布」。
-- 兼容版的跨仓读权限 = 主仓 secret `TERMINAL_COMPAT_REPO_TOKEN`；兼容版自身的 `ANDROID_KEYSTORE_*`
-  在兼容版仓 Secrets 里，**换 key 同样会让已装兼容版无法升级**。
+- 标准版仓库不再承载裁高计算终端代码；原 `v1.0.46` 已从标准版发布线撤回。两条线的码不得互相引用。
+- 官网下载页同时读三份清单：Windows、Android 标准版、裁高计算终端；用「菜单 → 关于 → Chrome 版本」
+  那一行判断该下哪个（< 75 用裁高计算终端）。任一份未发布只显示它自己的「暂未发布」。
+- 裁高计算终端的跨仓读权限 = 主仓 secret `TERMINAL_COMPAT_REPO_TOKEN`；其自身的 `ANDROID_KEYSTORE_*`
+  在 `migao-terminal-compat` 仓 Secrets 里，**换 key 同样会让已装终端无法升级**。

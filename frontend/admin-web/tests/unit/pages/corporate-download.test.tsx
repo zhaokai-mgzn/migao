@@ -63,7 +63,7 @@ const COMPAT_MANIFEST = {
   download_url: 'https://app.migaozn.com/terminal/compat/CytdaTerminalCompat.apk',
   sha256: 'c'.repeat(64),
   size: 2063896,
-  notes: '兼容版：原生裁高，老 Android 设备专用',
+  notes: '裁高计算终端：原生裁高，老 Android 设备专用',
   published_at: '2026-12-22',
 }
 
@@ -128,7 +128,7 @@ describe('官网下载页：清单正常时逐项展示（issue #8195）', () =>
     expect(link).toHaveAttribute('href', ANDROID_MANIFEST.download_url)
   })
 
-  it('三份清单各自取各自地址（Windows / Android 标准版 / Android 兼容版）', async () => {
+  it('三份清单各自取各自地址（Windows / Android 标准版 / 裁高计算终端）', async () => {
     const fetchMock = bothManifests()
     render(await DownloadPage())
     expect(screen.getByText('1.0.1.0')).toBeInTheDocument()
@@ -141,17 +141,17 @@ describe('官网下载页：清单正常时逐项展示（issue #8195）', () =>
     expect(urls.every((u) => u.startsWith('https://'))).toBe(true)
   })
 
-  it('Android 兼容版：独立版本号 / 独立安装包 / 独立下载按钮', async () => {
+  it('裁高计算终端：独立版本号 / 独立安装包 / 独立下载按钮', async () => {
     bothManifests()
     render(await DownloadPage())
 
     expect(screen.getByText(/1\.0\.0（versionCode 10000）/)).toBeInTheDocument()
     expect(screen.getByText('c'.repeat(64))).toBeInTheDocument()
-    const link = screen.getByRole('link', { name: /下载 Android 兼容版/ })
+    const link = screen.getByRole('link', { name: /下载裁高计算终端/ })
     expect(link).toHaveAttribute('href', COMPAT_MANIFEST.download_url)
   })
 
-  it('明确区分两条 Android 发行线：标准版 H5 页面 / 兼容版原生裁高（按页面内核选版）', async () => {
+  it('明确区分两条 Android 发行线：标准版 H5 页面 / 裁高计算终端原生裁高（按页面内核选版）', async () => {
     bothManifests()
     render(await DownloadPage())
 
@@ -206,7 +206,7 @@ describe('🔴 无 JS 也看得见下载按钮（服务端直出，issue #9805�
       '下载按钮没进初始 HTML：老浏览器（Chrome 56 解析不了 Next 16 产物）与无 JS 环境会永远看不到按钮',
     ).toContain('下载 Windows 安装包')
     expect(html).toContain('下载 Android 安装包')
-    expect(html).toContain('下载 Android 兼容版')
+    expect(html).toContain('下载裁高计算终端')
     expect(html).toContain(WINDOWS_MANIFEST.download_url)
     expect(html).toContain(ANDROID_MANIFEST.download_url)
     expect(html).toContain(COMPAT_MANIFEST.download_url)
@@ -259,10 +259,10 @@ describe('对外面口径：不摆内部标识、不带品牌名（issue #8868�
     render(await DownloadPage())
 
     expect(screen.queryByText(/商米/)).toBeNull()
-    // 去的是**品牌**，不是端名：标准版与兼容版两套 Android 名称都还在（页头 chip + 卡片标题）
+    // 去的是**品牌**，不是端名：标准版与裁高计算终端两套 Android 名称都还在（页头 chip + 卡片标题）
     expect(screen.getAllByText('Android 标准版').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getByText('Android 兼容版（老设备专用）')).toBeInTheDocument()
-    expect(screen.getByText('Android 兼容版（老设备）')).toBeInTheDocument()
+    expect(screen.getByText('裁高计算终端（Android 原生）')).toBeInTheDocument()
+    expect(screen.getAllByText('裁高计算终端').length).toBeGreaterThanOrEqual(2)
   })
 })
 
@@ -274,7 +274,7 @@ describe('清单缺失 / 坏 / 网络失败 ⇒ 明确「暂未发布」，不�
     expect(screen.getAllByText(/暂未发布/).length).toBe(3)
     expect(screen.queryByRole('link', { name: /下载 Windows 安装包/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /下载 Android 安装包/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /下载 Android 兼容版/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /下载裁高计算终端/ })).not.toBeInTheDocument()
     expect(screen.queryByText(/\d+\.\d+\.\d+/)).not.toBeInTheDocument()
   })
 
@@ -308,7 +308,7 @@ describe('清单缺失 / 坏 / 网络失败 ⇒ 明确「暂未发布」，不�
     expect(screen.getAllByText(/暂未发布/).length).toBe(3)
   })
 
-  it('只有 Android 标准版已发布 ⇒ Windows 与兼容版暂未发布（互不牵连）', async () => {
+  it('只有 Android 标准版已发布 ⇒ Windows 与裁高计算终端暂未发布（互不牵连）', async () => {
     stubFetch((url) => {
       if (url.includes('/terminal/compat/')) return jsonResponse(url, {}, false, 404)
       if (url.includes('android')) return jsonResponse(url, ANDROID_MANIFEST)
@@ -319,7 +319,7 @@ describe('清单缺失 / 坏 / 网络失败 ⇒ 明确「暂未发布」，不�
     expect(screen.getByRole('link', { name: /下载 Android 安装包/ })).toBeInTheDocument()
     expect(screen.getAllByText(/暂未发布/).length).toBe(2)
     expect(screen.queryByRole('link', { name: /下载 Windows 安装包/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /下载 Android 兼容版/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /下载裁高计算终端/ })).not.toBeInTheDocument()
   })
 })
 
@@ -336,7 +336,7 @@ describe('安全：清单是外部输入，伪协议不许变成链接', () => {
 
     expect(screen.getByRole('link', { name: /下载 Windows 安装包/ })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /下载 Android 安装包/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /下载 Android 兼容版/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /下载裁高计算终端/ })).toBeInTheDocument()
     expect(screen.getAllByText(/暂未发布/).length).toBe(1)
   })
 })
@@ -422,18 +422,18 @@ describe('扫码下载 Android 安装包（issue #10015）', () => {
     // 尺寸下限：太小的码手持机扫不出来（卡片里是给**另一台设备**扫的，不是图标）
     expect(Number(qr.getAttribute('width'))).toBeGreaterThanOrEqual(120)
 
-    // Windows 一体机不画码；两个 Android 版本各画一个（标准版 + 兼容版），共 2 个
+    // Windows 一体机不画码；两个 Android 版本各画一个（标准版 + 裁高计算终端），共 2 个
     expect(screen.queryAllByTestId(/download-qr/)).toHaveLength(2)
   })
 
-  it('兼容版二维码：码值逐字 = 兼容版安装包地址（与兼容版按钮同一个 href）', async () => {
+  it('裁高计算终端二维码：码值逐字 = 裁高计算终端安装包地址（与裁高计算终端按钮同一个 href）', async () => {
     bothManifests()
     render(await DownloadPage())
 
     const qr = screen.getByTestId('android-compat-download-qr')
     expect(qr.tagName.toLowerCase()).toBe('svg')
     expect(qr.querySelector('title')?.textContent).toBe(COMPAT_MANIFEST.download_url)
-    expect(screen.getByRole('link', { name: /下载 Android 兼容版/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /下载裁高计算终端/ })).toHaveAttribute(
       'href',
       COMPAT_MANIFEST.download_url,
     )

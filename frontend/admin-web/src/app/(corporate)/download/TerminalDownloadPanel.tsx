@@ -17,7 +17,7 @@ import { formatBytes, type TerminalRelease } from '@/lib/terminal-manifest'
 // 这一条是本页最容易犯的假绿：页面看着正常、下载按钮点下去 404，或者看到一个不存在的版本。
 //
 // 2026-12-22：Android 拆成两条发行线 —— 标准版（H5 / WebView，Chrome 75+，功能完整）与
-// 兼容版（原生裁高，仅老安卓一体机）。两张卡片各自读自己的清单，互不牵连；兼容版未发布时
+// 裁高计算终端（Android 原生裁高）。两张卡片各自读自己的清单，互不牵连；未发布时
 // 只显示它自己的「暂未发布」，不影响标准版。
 
 // 版本说明的**用户向**口径（issue #8868）。
@@ -27,7 +27,7 @@ import { formatBytes, type TerminalRelease } from '@/lib/terminal-manifest'
 // ⇒ 卡片常驻面只写**商家真正需要知道的那一句**：怎么更新、更新后配置丢不丢。
 const RELEASE_NOTE = '正式发布版。终端内「检查更新」可获取新版本，更新后企业号与工号保持不变。'
 const COMPAT_RELEASE_NOTE =
-  '兼容版独立更新，只替换兼容版自身；可与标准版共存，企业号、工号与后台数据不变。'
+  '裁高计算终端独立更新，只替换裁高计算终端自身；可与 Android 标准版共存，企业号、工号与后台数据不变。'
 
 /**
  * 扫码用的**绝对**地址（issue #10015）。
@@ -151,13 +151,13 @@ function VersionGuide() {
           打开终端 → 菜单 → 关于 → 找到 Chrome 版本那一行。
         </li>
         <li>
-          Chrome 75 及以上 → 下载 <strong>Android 标准版</strong>（H5 页面）；低于 Chrome 75 → 下载{' '}
-          <strong>Android 兼容版</strong>（原生裁高）。
+          Chrome 75 及以上 → 下载 <strong>Android 标准版</strong>（H5 页面）；低于 Chrome 75 或只需要裁高计算 → 下载{' '}
+          <strong>裁高计算终端</strong>（Android 原生）。
         </li>
         <li>Windows 10 / 11 一体机 → 下载 <strong>Windows 安装包</strong>。</li>
       </ol>
       <p className="mt-6 text-sm leading-relaxed text-neutral-600">
-        兼容版是给老设备准备的独立发行线，只保留登录、扫码、裁高计算、串口下发、完成报工；不含打印、入库、发货等完整功能。
+        裁高计算终端是独立发行的原生裁高应用，只保留登录、扫码、裁高计算、串口下发、完成报工；不含打印、入库、发货等完整功能。
       </p>
     </div>
   )
@@ -196,13 +196,13 @@ export default function TerminalDownloadPanel({
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         <ReleaseCard
-          title="Android 兼容版（老设备专用）"
-          subtitle="仅限系统 WebView 低于 Chrome 75 的老安卓一体机（如 Android 6）。原生裁高（不使用 H5 页面），不依赖 WebView；不包含打印 / 入库 / 发货。"
+          title="裁高计算终端（Android 原生）"
+          subtitle="Android 裁高计算终端正式版：原生裁高（不使用 H5 页面，不依赖系统 WebView），Android 6 及以上可用；只做登录、扫码、裁高计算、串口下发、完成报工，不包含打印 / 入库 / 发货。"
           release={compat}
-          linkLabel="下载 Android 兼容版"
+          linkLabel="下载裁高计算终端"
           note={COMPAT_RELEASE_NOTE}
           qrTestId="android-compat-download-qr"
-          qrHint="用另一台设备扫这个码，可以直接下载兼容版安装包，再传到老设备上安装。"
+          qrHint="用另一台设备扫这个码，可以直接下载裁高计算终端安装包，再传到终端上安装。"
           versionText={(release) =>
             release.versionCode ? `${release.version}（versionCode ${release.versionCode}）` : release.version
           }
