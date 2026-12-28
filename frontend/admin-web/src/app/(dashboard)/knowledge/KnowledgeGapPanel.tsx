@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { knowledgeGapApi } from '@/lib/knowledge-gap-api'
 import type { KnowledgeGap } from '@/lib/knowledge-gap-api'
 import { extractApiErrorMessage } from '@/lib/api-error'
-import { Button, EmptyState, Modal, Table } from '@/components/ui'
+import { Button, EmptyState, Modal, Table, RowActionLink } from '@/components/ui'
 import type { TableColumn } from '@/components/ui'
 import DateTimeCell from '@/components/common/DateTimeCell'
 import ListLoadError from '@/components/common/ListLoadError'
@@ -96,22 +96,21 @@ export default function KnowledgeGapPanel({
         canWrite ? (
           <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`knowledge-gap-actions-${gap.id}`}>
             {onCreateCard && (
-              <Button
+              <RowActionLink
                 size="sm"
                 onClick={() => onCreateCard(gap)}
                 data-testid={`gap-create-card-${gap.id}`}
               >
                 补知识卡
-              </Button>
+              </RowActionLink>
             )}
-            <Button
+            <RowActionLink
               size="sm"
-              variant="ghost"
               onClick={() => setIgnoreTarget(gap)}
               data-testid={`gap-ignore-${gap.id}`}
             >
               忽略
-            </Button>
+            </RowActionLink>
           </div>
         ) : (
           <span className="text-xs text-neutral-400">仅查看</span>

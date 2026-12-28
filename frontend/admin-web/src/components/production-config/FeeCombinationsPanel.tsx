@@ -1,8 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, ChevronDown, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { Button, Modal } from '@/components/ui'
+import { AlertCircle, ChevronDown, Plus, RefreshCw } from 'lucide-react'
+import { Button, Modal, RowActionLink } from '@/components/ui'
 import { processingItemApi, productionApi } from '@/lib/api'
 import { feeGuardReasons } from '@/lib/production-guard-reasons'
 import { cn } from '@/lib/utils'
@@ -302,12 +302,11 @@ export default function FeeCombinationsPanel({
                     <td className="px-4 py-2">
                       <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`fee-combination-actions-${id}`}>
                         {editId === id ? (
-                          <Button size="sm" onClick={() => void submitEdit(id)} data-testid={`fee-combination-edit-submit-${id}`}>
+                          <RowActionLink size="sm" onClick={() => void submitEdit(id)} data-testid={`fee-combination-edit-submit-${id}`}>
                             保存
-                          </Button>
+                          </RowActionLink>
                         ) : (
-                          <Button
-                            variant="secondary"
+                          <RowActionLink
                             size="sm"
                             onClick={() => {
                               setFeeReasons([])
@@ -317,16 +316,16 @@ export default function FeeCombinationsPanel({
                             data-testid={`fee-combination-edit-${id}`}
                           >
                             改单价
-                          </Button>
+                          </RowActionLink>
                         )}
-                        <Button
-                          variant="secondary"
+                        <RowActionLink
                           size="sm"
+                          tone="danger"
                           onClick={() => void disableCombination(id)}
                           data-testid={`fee-combination-disable-${id}`}
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                          停用
+                        </RowActionLink>
                       </div>
                     </td>
                   </tr>
