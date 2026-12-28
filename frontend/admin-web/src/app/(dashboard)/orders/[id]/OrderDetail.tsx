@@ -952,7 +952,7 @@ export default function OrderDetailPage() {
       </SectionCard>
 
       {/* ===== 作业单区域（issue #8838）=====
-          「作业单」标题归区域卡头（块内不再重复同名 h3）；局部操作（复制全部 / 去生产明细 /
+          「作业单」标题归区域卡头（块内不再重复同名 h3）；局部操作（去生产明细 /
           去批量派单）留在块内，贴着作业单信息。 */}
       {canViewProcessingOrder && (
         <SectionCard title="作业单" testId="order-work-order-region">
