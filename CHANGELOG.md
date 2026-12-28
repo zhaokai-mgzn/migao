@@ -5,6 +5,10 @@
 - 出库单详情弹窗底部由默认「取消 / 确定」改为单个「关闭」。
 - 类级守卫：全仓「Modal 未传 footer 却在正文自带按钮」即判红（含红证样本）；判据：`frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx`、`frontend/admin-web/tests/unit/modal-footer-actions-guard.test.ts`（UI-208）。
 
+### 新增商品页：规格尺寸默认只选 2.8米 / 3.2米，3.4米不再默认（2026-12-28，issue #10772）
+
+- 新增商品页「规格尺寸」默认项由三项改为两项：2.8米、3.2米；3.4米仍保留在下拉可选项里，可手动新增/选择；编辑回填与图片识别预填覆盖默认的逻辑不变。
+- 判据：`frontend/admin-web/tests/unit/components/ProductForm.test.tsx`、`frontend/admin-web/tests/unit/pages/products-new-recognize-entry.test.tsx`；用例 UI-200。
 ### 新增订单页把「系统识别 + 推导出的工序项」收进弹窗（2026-12-28，issue #10764）
 
 - 新增订单页每行商品的「用料与规格」标题旁新增暗文字入口「查看用料和加工项推导」；点击弹出「用料和加工项推导」弹窗，展示原先常驻页面的「系统识别（按窗宽窗高与门幅推算，不可手选；可采纳 / 不采纳）」与「推导出的工序项（拼接 / 接高 / 强制加…）」全部内容与「采纳 / 不采纳」等交互；关闭后页面不再常驻该区块。
