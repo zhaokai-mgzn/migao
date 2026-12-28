@@ -379,11 +379,11 @@ export default function ApprovalsPage() {
                         ) : (
                           <div className="flex justify-start">
                             <div
-                              className="flex flex-col items-start gap-1 whitespace-nowrap"
+                              className="flex items-center gap-1 whitespace-nowrap"
                               data-testid={`approval-actions-${row.id}`}
                             >
                               {acts.includes('approve') && (
-                                <Button
+                                <RowActionLink
                                   size="sm"
                                   disabled={busy}
                                   onClick={() => {
@@ -394,7 +394,7 @@ export default function ApprovalsPage() {
                                   data-testid={`approval-approve-${row.id}`}
                                 >
                                   通过
-                                </Button>
+                                </RowActionLink>
                               )}
                               {secondaryActionsFor(row, acts).map((item) => (
                                 <RowActionLink
