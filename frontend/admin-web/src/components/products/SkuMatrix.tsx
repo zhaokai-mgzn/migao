@@ -306,20 +306,15 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
         badge={recognized.includes('color') ? <RecognizedBadge fieldKey="color" /> : undefined}
       >
         <div>
-          <div className="mb-2">
-            <span className="text-xs text-neutral-400">
-              最多新增 {MAX_COLORS} 个商品色号，每种商品色号最多可输入 {COLOR_NAME_MAX} 字符。
-            </span>
-          </div>
-
         {/* 批量输入颜色（issue #10677：进入页面默认直接展开） */}
         <BatchColorInput onAdd={handleBatchAddColors} />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
           {colors.map((color, idx) => {
             const err = colorRowError(color)
+            // issue #10704：行内错误 basis-full 另起一行，不挤压色号 / 备注输入框
             return (
-              <div key={color.id} className="flex items-center gap-2">
+              <div key={color.id} className="flex flex-wrap items-center gap-2">
                 {/* 商品色号名称 */}
                 <div className="flex-1 min-w-0">
                   <input
@@ -420,12 +415,6 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
       {/* ===== 商品价格（与基础信息同层级的字段行） ===== */}
       <SkuFieldRow label="商品价格" required>
         <div>
-          <div className="flex items-center justify-end mb-2">
-            <span className="text-xs text-neutral-400 tabular-nums">
-              总数: {totalSkus}/{MAX_SKUS}
-            </span>
-          </div>
-
           {/* 批量填写工具栏 */}
         <div className="flex flex-wrap items-center gap-2 mb-2 p-2 rounded bg-neutral-50/60 border border-neutral-200/70">
           <div className="w-28">
@@ -481,9 +470,10 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
           </Button>
         </div>
 
-        {/* 批量填写提示 */}
+        {/* 批量填写提示（issue #10704：总数跟在这一行提示文字之后） */}
         <p className="text-xs text-neutral-400 mb-2">
           提示：选择目标范围并填入价格，点击&ldquo;批量填写&rdquo;即可统一设置。多个规格请分批次填写。
+          <span className="ml-2 tabular-nums">总数: {totalSkus}/{MAX_SKUS}</span>
         </p>
 
         {/* #2908: SKU 校验失败醒目提示（带计数 + 锚点供滚动定位） */}
@@ -706,13 +696,19 @@ function BatchColorInput({ onAdd }: { onAdd: (names: string[]) => void }) {
 
   return (
     <div className="mb-3">
-      <button
-        type="button"
-        onClick={() => setCollapsed(!collapsed)}
-        className="text-xs text-primary-500 hover:text-primary-700 flex items-center gap-1"
-      >
-        {collapsed ? '▸ 批量输入颜色' : '▾ 收起批量输入'}
-      </button>
+      {/* issue #10704：色号上限说明移到「收起批量输入」按钮之后（同一行） */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setCollapsed(!collapsed)}
+          className="text-xs text-primary-500 hover:text-primary-700 flex items-center gap-1 shrink-0"
+        >
+          {collapsed ? '▸ 批量输入颜色' : '▾ 收起批量输入'}
+        </button>
+        <span className="text-xs text-neutral-400">
+          最多新增 {MAX_COLORS} 个商品色号，每种商品色号最多可输入 {COLOR_NAME_MAX} 字符。
+        </span>
+      </div>
       {!collapsed && (
         <div className="mt-2 space-y-2">
           <textarea
