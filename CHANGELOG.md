@@ -1,4 +1,10 @@
 # 变更日志
+### 所有登录入口增加「记住密码」勾选：浏览器 / 客户端记住企业编码、账号、密码（2026-12-28，issue #10785）
+
+- 覆盖旧口径「绝不记 PIN / 密码」：admin-web 员工登录、bmini 员工 / 工人登录、共用工人登录表单（`WorkerLoginForm`）、`/b/report/` 工人 H5 登录页均新增「记住密码」勾选框。
+- 勾选 + 登录成功 ⇒ 本机（localStorage / Taro storage）记住企业编码、账号与密码（工人面为工号 + PIN）；下次进登录页自动预填并默认勾选；取消勾选 + 登录成功 ⇒ 清掉已记住的密码；登录失败不写不清；短信验证码永不落盘。
+- 判据：`frontend/admin-web/tests/unit/pages/login.test.tsx`、`frontend/bmini-app/tests/login-remember-account.test.tsx`（键面 / 单点读写守卫改钉新口径）、`frontend/bmini-app/report-h5/tests/worker-h5-remember-password.test.mjs`。
+
 ### 新增商品页：计价单位移到品牌前并默认选中米；修复色号输入时输入框上下跳动（2026-12-28，issue #10757）
 
 - 商品属性第 1 行顺序改为 货号 → 计价单位 → 品牌。

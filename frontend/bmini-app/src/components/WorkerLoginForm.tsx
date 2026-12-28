@@ -27,15 +27,17 @@
  *
  * ## 凭据纪律（沿用 #6478 / #7944，一格未放宽）
  *
- * **只**在登录成功后记「工号 + 企业编码」（输入便利，按登录面分键存）；
- * **PIN 绝不预填、绝不落盘**（共用 PAD 上更不能留凭据）。
+ * 登录成功后记「工号 + 企业编码」（输入便利，按登录面分键存）；
+ * 「记住密码」（issue #10785）：勾选则同时记 PIN（下次预填并默认勾选），未勾选成功 ⇒ 清掉已记住的 PIN。
  */
 import { useCallback, useState } from 'react'
 import { View, Text, Button, Input } from '@tarojs/components'
 import {
   getRememberedAccount,
+  getRememberedPassword,
   getRememberedTenantCode,
   rememberAccount,
+  rememberPassword,
   rememberTenantCode,
 } from '../utils/loginAccount'
 import './WorkerLoginForm.scss'
@@ -91,12 +93,15 @@ export interface WorkerLoginFormProps {
 }
 
 export default function WorkerLoginForm({ onSubmit, onSuccess }: WorkerLoginFormProps) {
-  // 工号 / 企业编码预填「该面上次成功登录用过的值」；PIN 一律不预填
+  // 工号 / 企业编码 / PIN（勾过「记住密码」才有）预填「该面上次成功登录用过的值」
   const [values, setValues] = useState<WorkerLoginValues>(() => ({
     enterpriseCode: getRememberedTenantCode('worker'),
     workerNo: getRememberedAccount('worker'),
-    pin: '',
+    pin: getRememberedPassword('worker'),
   }))
+  const [rememberPasswordChecked, setRememberPasswordChecked] = useState(
+    () => getRememberedPassword('worker') !== '',
+  )
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -121,14 +126,15 @@ export default function WorkerLoginForm({ onSubmit, onSuccess }: WorkerLoginForm
         setError(result.message || WORKER_LOGIN_FAILED_FALLBACK)
         return
       }
-      // 成功才记：工号 + 企业编码（PIN 绝不落盘）
+      // 成功才记：工号 + 企业编码；「记住密码」（issue #10785）勾选才存 PIN，未勾清掉
       rememberAccount('worker', workerNo)
       rememberTenantCode('worker', enterpriseCode)
+      rememberPassword('worker', rememberPasswordChecked ? pin : null)
       onSuccess?.(result)
     } finally {
       setSubmitting(false)
     }
-  }, [onSubmit, onSuccess, submitting, values])
+  }, [onSubmit, onSuccess, submitting, values, rememberPasswordChecked])
 
   return (
     <View className='worker-login-form' data-testid='worker-login-form'>
@@ -155,6 +161,18 @@ export default function WorkerLoginForm({ onSubmit, onSuccess }: WorkerLoginForm
           />
         </View>
       ))}
+      <View
+        className='worker-login-form__remember'
+        data-testid='worker-login-remember'
+        onClick={() => setRememberPasswordChecked((v) => !v)}
+      >
+        <View
+          className={`worker-login-form__remember-box ${rememberPasswordChecked ? 'worker-login-form__remember-box--on' : ''}`}
+        >
+          {rememberPasswordChecked ? <Text className='worker-login-form__remember-tick'>✓</Text> : null}
+        </View>
+        <Text className='worker-login-form__remember-label'>记住密码</Text>
+      </View>
       <Button
         className='worker-login-form__submit'
         data-testid='worker-login-submit'

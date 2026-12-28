@@ -44,6 +44,8 @@ import {
  * （重扫时「待做工序」已推进到下一道 ⇒ 满额记在下一道上 = 多给钱）。
  * 故把**未收到服务端答复**的那一次提交落盘，跨刷新复用同一个键（服务端回放，不重复记账）。
  */
+/** 「记住密码」（issue #10785）：{ enterpriseCode, workerNo, pin } */
+const REMEMBERED_LOGIN_KEY = 'migao:worker-h5:remember'
 export const PENDING_REQUEST_KEY = 'migao:worker-h5:pending-report'
 
 /** 报返工的未确认提交（独立键：不能与报工的 pending 互相回放，issue #10315）。 */
@@ -219,11 +221,27 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     nav != null ? nav.userAgent : '',
     nav != null ? nav.maxTouchPoints : 0,
   ) ? merchantLoginUrlFrom(href) : ''
+  // issue #10785「记住密码」：上次勾选并成功登录后记住的企业编码 / 工号 / PIN（localStorage）
+  let rememberedLogin = null
+  try {
+    const raw = storage != null ? storage.getItem(REMEMBERED_LOGIN_KEY) : null
+    rememberedLogin = raw ? JSON.parse(raw) : null
+  } catch { rememberedLogin = null }
+  if (!rememberedLogin || typeof rememberedLogin !== 'object') rememberedLogin = null
   let state = {
     ...initialState(),
-    enterpriseCode: (urlEnterpriseCode != null ? urlEnterpriseCode : ''),
+    enterpriseCode: (urlEnterpriseCode != null && urlEnterpriseCode !== '' ? urlEnterpriseCode : (rememberedLogin != null && rememberedLogin.enterpriseCode != null ? rememberedLogin.enterpriseCode : '')),
+    loginWorkerNo: (rememberedLogin != null && rememberedLogin.workerNo != null ? rememberedLogin.workerNo : ''),
+    loginPin: (rememberedLogin != null && rememberedLogin.pin != null ? rememberedLogin.pin : ''),
+    rememberPassword: Boolean(rememberedLogin),
     terminal: terminalNow(),
     employeeLoginUrl,
+  }
+  const saveRememberedLogin = (value) => {
+    try {
+      if (value) storage != null && storage.setItem(REMEMBERED_LOGIN_KEY, JSON.stringify(value))
+      else storage != null && storage.removeItem(REMEMBERED_LOGIN_KEY)
+    } catch {}
   }
   let idleTimer = null
   let aliveInFlight = false // 单飞：同一时刻最多一个对账在飞
@@ -663,6 +681,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       //    只归一（小写 + 去空白），**不**重定义格式（字符集仍由服务端裁定）。
       const enterpriseCode = normalizeEnterpriseCode((_v10 => _v10 == null ? void 0 : _v10.value)(doc.getElementById('wh5-enterprise-code')))
       // 登录请求发出前把两格记进状态：401 会 dispatch logout，需靠它把企业编码 / 工号带回登录表单。
+      const rememberEl = doc.getElementById('wh5-remember')
+      const rememberPassword = Boolean(rememberEl && rememberEl.checked)
       state = { ...state, enterpriseCode, loginWorkerNo: workerNo }
       // 按钮禁用 + 「登录中…」（issue #10604 W15）；成功 / 失败（error / logout）自动复位
       dispatch({ type: 'loginStart' })
@@ -675,6 +695,9 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
           type: 'worker',
           worker: { workerName: s.workerName, workerNo: s.workerNo, idleMinutes: s.idleMinutes },
         })
+        // issue #10785「记住密码」：勾选才存企业编码 / 工号 / PIN；未勾 ⇒ 清掉已记住的
+        saveRememberedLogin(rememberPassword ? { enterpriseCode, workerNo, pin } : null)
+        state = { ...state, loginPin: rememberPassword ? pin : '', rememberPassword }
         armIdle()
         // 🔴 登录成功也要拉页面集（本单）：换人换权限 —— 上一个人的页面开关不得沿用给当前这位工人
         await refreshPages()

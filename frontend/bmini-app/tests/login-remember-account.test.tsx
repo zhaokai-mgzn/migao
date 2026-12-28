@@ -10,8 +10,10 @@
  *
  * · **只记账号名 + 企业编码**，按登录面分开存（员工用户名 / 员工企业编码 / 管理员手机号 / 工人工号 /
  *   工人企业编码各自记各自的上次值），进登录页**预填**；
- * · 🔴 **绝不记 PIN / 密码 / 短信验证码** —— 没有例外、也没有「记住密码」开关
- *   （工人共用 PAD 上更不能留凭据）；
+ * · 记住密码（issue #10785，用户 2026-12-28 要求覆盖旧口径）：勾选「记住密码」+ 登录成功 ⇒ 员工密码 / 工人 PIN
+ *   落盘（仅这两枚键，经 `loginAccount.ts` 单点读写）；未勾选成功 ⇒ 清掉已记住的；登录失败不写不清；
+ *   **短信验证码永不落盘**。
+ *   （旧口径「绝不记 PIN / 密码」见 git 历史，已被本条显式覆盖）
  * · 记的是「**上次成功登录**用过的账号名」，不是「上次输入过」⇒ 失败不写、成功才写；
  * · 从未登录过 ⇒ 留空（**不编默认值**）；退出登录 / 切换身份**不清**（它只是输入便利）。
  * · 存储 = **localStorage**（`Taro.setStorageSync` + `STORAGE_KEYS`，与 `workerSession.ts` 同款）——
@@ -86,10 +88,17 @@ const TENANT_KEYS = [
   STORAGE_KEYS.LOGIN_TENANT_EMPLOYEE,
   STORAGE_KEYS.LOGIN_TENANT_WORKER,
 ] as const
+/** 记住密码两键（issue #10785）：员工密码 / 工人 PIN —— 仅勾选「记住密码」且登录成功后写入 */
+const PASSWORD_KEYS = [
+  STORAGE_KEYS.LOGIN_PASSWORD_EMPLOYEE,
+  STORAGE_KEYS.LOGIN_PIN_WORKER,
+] as const
 const ALL_STORAGE_KEYS: string[] = Object.values(STORAGE_KEYS)
 
 /** 凭据形态键名（命中 ⇒ 红）。`token` 不在此列 —— 它是既有登录态键，不是用户输入的口令。 */
 const CREDENTIAL_KEY_RE = /pass(word|wd)?|pwd|\bpin\b|sms_?code|captcha|verify_?code|credential|secret/i
+/** issue #10785：用户显式要求「记住密码」后，凭据形态键**只允许**这两枚（员工密码 / 工人 PIN），其余仍然红 */
+const ALLOWED_CREDENTIAL_KEYS = new Set<string>([...PASSWORD_KEYS, 'LOGIN_PASSWORD_EMPLOYEE', 'LOGIN_PIN_WORKER'])
 
 const USERNAME_PLACEHOLDER = '用户名'
 const EMPLOYEE_TENANT_PLACEHOLDER = '企业编码'
@@ -189,7 +198,7 @@ describe('A. 记住上次成功登录的账号名（issue #6478）', () => {
     expect(valueOf(WORKER_NO_PLACEHOLDER)).toBe('')
   })
 
-  it('判据 1b：员工面预填上次成功登录的用户名 + 企业编码，**密码不预填**', () => {
+  it('判据 1b：员工面预填上次成功登录的用户名 + 企业编码；未勾过「记住密码」⇒ 密码不预填', () => {
     Taro.setStorageSync(STORAGE_KEYS.LOGIN_ACCOUNT_EMPLOYEE, 'zhangsan')
     Taro.setStorageSync(STORAGE_KEYS.LOGIN_TENANT_EMPLOYEE, 'acme')
 
@@ -239,20 +248,20 @@ describe('A. 记住上次成功登录的账号名（issue #6478）', () => {
     expect(Taro.getStorageSync(STORAGE_KEYS.LOGIN_TENANT_EMPLOYEE)).toBe('other')
   })
 
-  it('判据 1e：退出登录**不清**账号名 / 企业编码（它只是输入便利，不是登录态）', () => {
-    for (const key of [...ACCOUNT_KEYS, ...TENANT_KEYS]) Taro.setStorageSync(key, 'kept')
+  it('判据 1e：退出登录**不清**账号名 / 企业编码 / 记住的密码（它只是输入便利，不是登录态）', () => {
+    for (const key of [...ACCOUNT_KEYS, ...TENANT_KEYS, ...PASSWORD_KEYS]) Taro.setStorageSync(key, 'kept')
     Taro.setStorageSync(STORAGE_KEYS.TOKEN, 'tok-1')
     Taro.setStorageSync(STORAGE_KEYS.USER, '{"id":1}')
 
     realAuth.logout()
 
-    for (const key of [...ACCOUNT_KEYS, ...TENANT_KEYS]) expect(Taro.getStorageSync(key)).toBe('kept')
+    for (const key of [...ACCOUNT_KEYS, ...TENANT_KEYS, ...PASSWORD_KEYS]) expect(Taro.getStorageSync(key)).toBe('kept')
     // 对照：登录态照旧被清（否则「没清账号名」可能只是 logout 什么都没干）
     expect(Taro.getStorageSync(STORAGE_KEYS.TOKEN)).toBe('')
     expect(Taro.getStorageSync(STORAGE_KEYS.USER)).toBe('')
   })
 
-  it('判据 1f：独立工人登录页（`pages/worker/login`）同样预填工号 + 企业编码，PIN 不预填', () => {
+  it('判据 1f：独立工人登录页（`pages/worker/login`）同样预填工号 + 企业编码；未勾过「记住密码」⇒ PIN 不预填', () => {
     Taro.setStorageSync(STORAGE_KEYS.LOGIN_ACCOUNT_WORKER, 'W-042')
     Taro.setStorageSync(STORAGE_KEYS.LOGIN_TENANT_WORKER, 'acme')
 
@@ -312,7 +321,7 @@ describe('A. 记住上次成功登录的账号名（issue #6478）', () => {
     for (const [key] of calls) expect(ALL_STORAGE_KEYS).toContain(key)
   })
 
-  it('🔴 判据 2b（类级）：本仓存储键面不许出现凭据形态的键名', () => {
+  it('🔴 判据 2b（类级）：凭据形态的存储键只允许「员工密码 / 工人 PIN」两枚（issue #10785），其余仍红', () => {
     const literals = storageKeyLiterals()
     const all = new Set<string>([...ALL_STORAGE_KEYS, ...literals])
 
@@ -320,8 +329,53 @@ describe('A. 记住上次成功登录的账号名（issue #6478）', () => {
     expect(ALL_STORAGE_KEYS.length).toBeGreaterThanOrEqual(9)
     expect(literals.size).toBeGreaterThanOrEqual(3)
 
-    const offenders = [...all].filter((key) => CREDENTIAL_KEY_RE.test(key))
+    const offenders = [...all].filter(
+      (key) => CREDENTIAL_KEY_RE.test(key) && !ALLOWED_CREDENTIAL_KEYS.has(key),
+    )
     expect(offenders).toEqual([])
+    // 两枚记住密码键必须在「已登记键」里（否则凭据存了但没有名字）
+    for (const key of PASSWORD_KEYS) expect(ALL_STORAGE_KEYS).toContain(key)
+  })
+
+  it('🔴 判据 3：勾选「记住密码」+ 登录成功 ⇒ 员工密码 / 工人 PIN 落盘，重新进入登录页预填并默认勾选', async () => {
+    mockEmployeeLoginAction.mockResolvedValueOnce(true)
+    mockWorkerLogin.mockResolvedValueOnce({ success: true, data: { worker_name: '张三' } })
+    render(<LoginPage />)
+    // 员工面：勾选记住密码 → 登录成功
+    type(USERNAME_PLACEHOLDER, 'zhangsan')
+    type(EMPLOYEE_TENANT_PLACEHOLDER, 'acme')
+    type(PASSWORD_PLACEHOLDER, SENTINEL_PASSWORD)
+    fireEvent.click(screen.getByTestId('login-remember-employee'))
+    await clickLogin()
+    expect(Taro.getStorageSync(STORAGE_KEYS.LOGIN_PASSWORD_EMPLOYEE)).toBe(SENTINEL_PASSWORD)
+    // 工人面：勾选记住密码 → 登录成功
+    switchTo('工人登录')
+    type(WORKER_NO_PLACEHOLDER, 'W-007')
+    type(ENTERPRISE_PLACEHOLDER, 'migao')
+    type(PIN_PLACEHOLDER, SENTINEL_PIN)
+    fireEvent.click(screen.getByTestId('login-remember-worker'))
+    await clickLogin()
+    expect(Taro.getStorageSync(STORAGE_KEYS.LOGIN_PIN_WORKER)).toBe(SENTINEL_PIN)
+    cleanup()
+    // 重新进入登录页 ⇒ 预填密码 / PIN（免输）
+    render(<LoginPage />)
+    expect(valueOf(PASSWORD_PLACEHOLDER)).toBe(SENTINEL_PASSWORD)
+    switchTo('工人登录')
+    expect(valueOf(PIN_PLACEHOLDER)).toBe(SENTINEL_PIN)
+  })
+
+  it('🔴 判据 4：未勾选「记住密码」+ 登录成功 ⇒ 清掉已记住的密码（不再免输）；验证码仍永不落盘', async () => {
+    Taro.setStorageSync(STORAGE_KEYS.LOGIN_PASSWORD_EMPLOYEE, 'old-secret')
+    Taro.setStorageSync(STORAGE_KEYS.LOGIN_PIN_WORKER, 'old-pin')
+    mockEmployeeLoginAction.mockResolvedValueOnce(true)
+    render(<LoginPage />)
+    type(USERNAME_PLACEHOLDER, 'zhangsan')
+    type(EMPLOYEE_TENANT_PLACEHOLDER, 'acme')
+    type(PASSWORD_PLACEHOLDER, 'new-secret')
+    // 默认勾选（因已有记住的密码）；点一下取消勾选
+    fireEvent.click(screen.getByTestId('login-remember-employee'))
+    await clickLogin()
+    expect(Taro.getStorageSync(STORAGE_KEYS.LOGIN_PASSWORD_EMPLOYEE)).toBe('')
   })
 
   it('🔴 判据 2c（类级）：账号名三键 + 企业编码两键只有 loginAccount.ts 一个读写点', () => {
@@ -329,11 +383,28 @@ describe('A. 记住上次成功登录的账号名（issue #6478）', () => {
       if (rel === 'src/utils/constants.ts' || rel === 'src/utils/loginAccount.ts') return false
       const text = readSource(rel)
       return (
-        /LOGIN_(ACCOUNT|TENANT)_(EMPLOYEE|ADMIN|WORKER)/.test(text) ||
-        /login_(account|tenant)_(employee|admin|worker)/.test(text)
+        /LOGIN_(ACCOUNT|TENANT|PASSWORD|PIN)_(EMPLOYEE|ADMIN|WORKER)/.test(text) ||
+        /login_(account|tenant|password|pin)_(employee|admin|worker)/.test(text)
       )
     })
 
     expect(direct).toEqual([])
   })
+  it('🔴 判据 5：WorkerLoginForm（工号登录页 / 报工页就地登录）记住密码：预填 PIN + 勾选；勾选成功存、取消成功清', async () => {
+    Taro.setStorageSync(STORAGE_KEYS.LOGIN_TENANT_WORKER, 'migao')
+    Taro.setStorageSync(STORAGE_KEYS.LOGIN_ACCOUNT_WORKER, 'W-042')
+    Taro.setStorageSync(STORAGE_KEYS.LOGIN_PIN_WORKER, '135790')
+    mockWorkerLogin.mockResolvedValueOnce({ success: true, data: { worker_name: '张三' } })
+    render(<WorkerLoginPage />)
+    expect((screen.getByTestId('worker-login-pin') as HTMLInputElement).value).toBe('135790')
+    expect(screen.getByTestId('worker-login-remember').textContent).toContain('✓')
+    await act(async () => { fireEvent.click(screen.getByTestId('worker-login-submit')) })
+    expect(Taro.getStorageSync(STORAGE_KEYS.LOGIN_PIN_WORKER)).toBe('135790')
+    // 取消勾选后再成功登录 ⇒ 清掉记住的 PIN
+    mockWorkerLogin.mockResolvedValueOnce({ success: true, data: { worker_name: '张三' } })
+    fireEvent.click(screen.getByTestId('worker-login-remember'))
+    await act(async () => { fireEvent.click(screen.getByTestId('worker-login-submit')) })
+    expect(Taro.getStorageSync(STORAGE_KEYS.LOGIN_PIN_WORKER)).toBe('')
+  })
+
 })

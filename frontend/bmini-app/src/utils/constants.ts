@@ -36,6 +36,9 @@ export const STORAGE_KEYS = {
   // 企业编码**不是凭据**（没有用户名 + 密码 / 工号 + PIN 就登不进去），记它只为「不必重输」。
   LOGIN_TENANT_EMPLOYEE: 'login_tenant_employee',
   LOGIN_TENANT_WORKER: 'login_tenant_worker',
+  // 记住密码（issue #10785）：员工密码 / 工人 PIN —— 仅在「记住密码」勾选且登录成功后写入
+  LOGIN_PASSWORD_EMPLOYEE: 'login_password_employee',
+  LOGIN_PIN_WORKER: 'login_pin_worker',
   // 工人端页面字体大小（issue #10256）：standard / large / xlarge，设备级显示偏好。
   // 不是凭据、不参与任何请求；值非法时由 utils/fontScale.ts 回落 standard。
   FONT_SCALE: 'ui_font_scale',
