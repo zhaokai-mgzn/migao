@@ -1,5 +1,10 @@
 # 变更日志
 
+### 生意管家隐藏态唤出条同步改为同源品牌深蓝拉手（2026-12-28，issue #10737）
+
+- 浮球缩到右侧后贴边缘的唤出条，由白底灰边把手改为与隐藏拉手 / MibaoLogo 同源的品牌深蓝渐变左缘把手（`#6a84ac → #48618f → #2e3d5c` + 白色左向 chevron + 上/左/下细白边 + 轻阴影、`rounded-l-full`）；保持 20×36、与浮球垂直中心对齐、hover/聚焦加宽、点击展开与偏好持久化不变。
+- 判据：`frontend/admin-web/tests/unit/floating-assistant.test.tsx`「隐藏态唤出条与隐藏拉手同源…」、`frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts`（收起态品牌把手 + 几何）；用例 UI-156。
+
 ### 官网下载中心「Android 兼容版」更名为「裁高计算终端」；裁高计算终端首页不再显示应用名/版本/环境行（2026-12-28，issue #10732）
 
 - 官网下载中心卡片标题/下载按钮/选版说明/安装说明/页头 chips 与 metadata 统一改为「裁高计算终端（Android 原生）」；内部更新清单地址、包名与安装包资产名保持不变，已有终端更新链路不受影响。

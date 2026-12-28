@@ -179,7 +179,7 @@ describe('常驻浮球安全区：容器让位，二者不相交（issue #6687�
     expect(sizePx(readFabClassNames(), 'h')).toBe(width)
   })
 
-  it('🔴 收起态 = 标准折叠把手（20×36、rounded-l-lg、浅底细边），且与浮球垂直中心对齐（issue #9504 / #9629）', () => {
+  it('🔴 收起态 = 品牌折叠把手（20×36、rounded-l-full、深蓝渐变 + 白 chevron），且与浮球垂直中心对齐（issue #9504 / #9629 / #10737）', () => {
     const src = readFileSync(FAB, 'utf-8')
     const m = /data-testid="float-fab-hidden-tab"[\s\S]*?className="([^"]+)"/.exec(src)
     if (!m) throw new Error('FloatingAssistant.tsx 里找不到收起把手的 className（判据需同步更新）')
@@ -187,8 +187,13 @@ describe('常驻浮球安全区：容器让位，二者不相交（issue #6687�
     const px = (cls: string, prefix: 'w' | 'h') => spacingPx(Number(new RegExp(`(?:^|\\s)${prefix}-(\\d+)(?:\\s|$)`).exec(cls)![1]))
     expect(px(tab, 'w')).toBe(20)
     expect(px(tab, 'h')).toBe(36)
-    expect(tab).toContain('rounded-l-lg')   // 圆角矩形把手，不是"半个球"（#9504 之前的形态）
-    expect(tab).toContain('bg-white')       // 浅色把手；品牌色实心块会显得突兀
+    expect(tab).toContain('rounded-l-full') // 左缘品牌把手（#10737）：与浮球右缘拉手镜像
+    // 与隐藏拉手 / MibaoLogo 同源品牌深蓝渐变 + 白 chevron（#10737 用户「隐藏后弹出也一并设计」）
+    expect(tab).toContain('from-[#6a84ac]')
+    expect(tab).toContain('via-[#48618f]')
+    expect(tab).toContain('to-[#2e3d5c]')
+    expect(tab).toContain('text-white')
+    expect(tab).not.toContain('bg-white')
     // 垂直中心必须与浮球对齐：球（锚点 bottom 24 + h 56 / 2 = 52）== 把手（bottom 30 + h 44 / 2 = 52）
     const anchor = readFabAnchorClassNames()
     const anchorBottom = spacingPx(Number(/(?:^|\s)bottom-(\d+)(?:\s|$)/.exec(anchor)![1]))

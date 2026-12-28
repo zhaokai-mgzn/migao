@@ -505,17 +505,18 @@ export default function FloatingAssistant() {
         </div>
       )}
 
-      {/* 隐藏态：贴右边缘的**折叠把手**（issue #9504；标准侧栏折叠形态）——
+      {/* 隐藏态：贴右边缘的**折叠把手**（issue #9504；标准侧栏折叠形态；issue #10737 重设计）——
           收起后不该留下「半个浮球」（视觉上像被裁掉一块），而应是一个**可拉开的窄把手**：
-          浅色底 + 细边 + 左向 chevron，垂直中心与浮球对齐（球心 24+40/2 = 44 ⇒ 把手 26+36/2 = 44；issue #9629 球缩到 40），
-          hover 略变宽、图标转主色；从边缘滑入（`.animate-fab-edge-in`）而不是硬切换。
+          **与隐藏拉手 / MibaoLogo 同源品牌深蓝渐变**（6a84ac → 48618f → 2e3d5c）+ 白色左向 chevron + 上/左/下细白边 + 轻阴影，
+          左缘圆角（`rounded-l-full`，与浮球右缘拉手镜像），垂直中心与浮球对齐（球心 24+40/2 = 44 ⇒ 把手 26+36/2 = 44；issue #9629 球缩到 40），
+          hover 略变宽、提亮；从边缘滑入（`.animate-fab-edge-in`）而不是硬切换。
           20px 宽 ⇒ 小于浮球宽，也落在 `<main>` 右侧安全区内。 */}
       {!isOpen && isFabHidden && (
         <button
           type="button"
           data-testid="float-fab-hidden-tab"
           onClick={showFab}
-          className="fixed right-0 bottom-[1.625rem] z-50 h-9 w-5 rounded-l-lg flex items-center justify-center bg-white text-neutral-400 border border-r-0 border-neutral-200 shadow-[0_2px_8px_rgba(24,24,27,0.10)] hover:w-7 hover:text-primary-600 focus-visible:w-7 focus-visible:text-primary-600 active:scale-95 transition-all duration-200 ease-out animate-fab-edge-in"
+          className="fixed right-0 bottom-[1.625rem] z-50 h-9 w-5 rounded-l-full flex items-center justify-center bg-gradient-to-br from-[#6a84ac] via-[#48618f] to-[#2e3d5c] text-white border-y border-l border-white/25 shadow-[0_2px_6px_rgba(24,24,27,0.22)] hover:w-7 hover:brightness-110 focus-visible:w-7 focus-visible:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 active:scale-95 transition-all duration-200 ease-out animate-fab-edge-in"
           title="展开生意管家"
           aria-label="展开生意管家"
         >
