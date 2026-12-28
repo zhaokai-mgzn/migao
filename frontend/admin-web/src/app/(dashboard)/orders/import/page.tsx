@@ -23,7 +23,7 @@ export default function OrderImportPage() {
         title: '历史订单导入',
         subtitle: '把旧系统订单批量迁进来：先确认列对应关系、试运行看清结果，再正式导入（重复导入同一份文件不会重复创建）',
         backHref: '/orders',
-        backLabel: '返回销售订单',
+        backLabel: '返回订单管理',
         fileInputLabel: '选择历史订单 Excel',
         uploadHint: '支持 .xlsx / .xls。上传后只读取表头与少量示例，不会写入订单。',
         targetLabel: '订单信息',

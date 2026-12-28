@@ -140,12 +140,12 @@ const ROUTE_BREADCRUMB_MAP: Array<{
   // 末级要反映实际路由：`/orders/new` → 新增订单；`/orders/[id]/edit` → 修改订单；
   // `/orders/[id]` → 订单详情。只改面包屑，**不恢复可见页面标题**（2026-12-20 用户裁定：
   // PageHeader 保持 sr-only）。`/orders/import` 是导入页，不误判成详情（负控见 Header.test）。
-  { match: (p) => p.startsWith('/orders/new'), crumbs: [{ label: '订单/商品' }, { label: '销售订单' }, { label: '新增订单' }] },
-  { match: (p) => /^\/orders\/[^/]+\/edit$/.test(p), crumbs: [{ label: '订单/商品' }, { label: '销售订单' }, { label: '修改订单' }] },
-  { match: (p) => /^\/orders\/(?!new$|import$)[^/]+$/.test(p), crumbs: [{ label: '订单/商品' }, { label: '销售订单' }, { label: '订单详情' }] },
+  { match: (p) => p.startsWith('/orders/new'), crumbs: [{ label: '订单/商品' }, { label: '订单管理' }, { label: '新增订单' }] },
+  { match: (p) => /^\/orders\/[^/]+\/edit$/.test(p), crumbs: [{ label: '订单/商品' }, { label: '订单管理' }, { label: '修改订单' }] },
+  { match: (p) => /^\/orders\/(?!new$|import$)[^/]+$/.test(p), crumbs: [{ label: '订单/商品' }, { label: '订单管理' }, { label: '订单详情' }] },
   // 交易管理组（本轮 2026-09-29 收窄为**「下单 → 收款」两项**：客户列表 / 售后工单已移入
   // 「客户服务」组 —— 用户原话「客户管理也不属于交易管理」「（售后）和客户管理……都属于服务客户的功能」）
-  { match: (p) => p.startsWith('/orders'), crumbs: [{ label: '订单/商品' }, { label: '销售订单' }] },
+  { match: (p) => p.startsWith('/orders'), crumbs: [{ label: '订单/商品' }, { label: '订单管理' }] },
   { match: (p) => p.startsWith('/finance'), crumbs: [{ label: '财务' }, { label: '财务对账' }] },
 
   // 客户服务组的两项业务页（与上面的 /agent-workspace、/knowledge 同组）

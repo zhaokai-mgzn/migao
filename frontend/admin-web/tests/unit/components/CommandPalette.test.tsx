@@ -58,7 +58,7 @@ const ALL_KEYS = [
   'human-sessions',
   'after-sales',
   'knowledge',
-  // 订单/商品（2026-11-06 新组）：销售订单 / 商品管理 / 价格本 / 客户列表
+  // 订单/商品（2026-11-06 新组）：订单管理 / 商品管理 / 价格本 / 客户列表
   'orders',
   'products',
   'price-books',
@@ -167,7 +167,7 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
     mockUser = { permissions: ['order:list'], roles: [] }
     render(<CommandPalette open onClose={mockOnClose} />)
     await waitFor(() => expect(renderedKeys()).toHaveLength(5))
-    // 面非空（不是「全被过滤光」造成的恒真空集）：销售订单 + **发货单**（#5939：与销售订单同码）
+    // 面非空（不是「全被过滤光」造成的恒真空集）：订单管理 + **发货单**（#5939：与订单管理同码）
     // + 独立项
     // 🔴 issue #5699（P4）：经营看板要 `dashboard:view` ⇒ 本权限集**无**该码 ⇒ 它（最前席位）不在。
     // F23：帮助入口不依赖菜单权限（打开的是既有助手，不是某条业务路由）⇒ 恒在末尾。
@@ -177,12 +177,12 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
     expect(screen.queryByTestId('command-palette-item-dashboard')).toBeNull()
   })
 
-  it('关键字命中（拼音首字母 `ddlb` ⇒ 销售订单，且显示所属组名）', async () => {
+  it('关键字命中（拼音首字母 `ddlb` ⇒ 订单管理，且显示所属组名）', async () => {
     render(<CommandPalette open onClose={mockOnClose} />)
     typeQuery('ddlb')
     expect(renderedKeys()).toEqual(['orders'])
     const item = screen.getByTestId('command-palette-item-orders')
-    expect(item.textContent).toContain('销售订单')
+    expect(item.textContent).toContain('订单管理')
     expect(item.textContent).toContain('订单/商品')
     // 未命中的项**不出现**（不是只把命中项排前面）
     expect(screen.queryByTestId('command-palette-item-products')).toBeNull()
@@ -226,9 +226,9 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
 
   it('↑/↓ 移动高亮 + Enter 跳转：router.push 收到**被高亮那一项**的 path', () => {
     render(<CommandPalette open onClose={mockOnClose} />)
-    typeQuery('lb') // keywords 命中：销售订单(ddlb) / 商品管理(splb) / 客户列表(khlb)
+    typeQuery('lb') // keywords 命中：订单管理(ddlb) / 商品管理(splb) / 客户列表(khlb)
     // 顺序 = **菜单自身顺序**（同档稳定）⇒ 2026-11-06：三项同在「订单/商品」组，
-    // 组内顺序 = 销售订单 → 商品管理 → 客户列表。
+    // 组内顺序 = 订单管理 → 商品管理 → 客户列表。
     expect(renderedKeys()).toEqual(['orders', 'products', 'customers'])
     expect(highlightedKeys()).toEqual(['orders'])
 
@@ -245,7 +245,7 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
 
   it('↑ 从首项回绕到末项（不是停在原地），Enter 跳到末项', () => {
     render(<CommandPalette open onClose={mockOnClose} />)
-    typeQuery('lb')   // 多结果集：销售订单 → 商品管理 → 客户列表（顺序 = 菜单自身顺序）
+    typeQuery('lb')   // 多结果集：订单管理 → 商品管理 → 客户列表（顺序 = 菜单自身顺序）
     press('ArrowUp')
     expect(highlightedKeys()).toEqual(['customers'])
     press('Enter')
@@ -257,7 +257,7 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
     typeQuery('lb')
     press('ArrowDown')
     press('ArrowDown')
-    // 2026-11-06：lb 命中序 = 销售订单 → 商品管理 → 客户列表，下移两次 = 客户列表
+    // 2026-11-06：lb 命中序 = 订单管理 → 商品管理 → 客户列表，下移两次 = 客户列表
     expect(highlightedKeys()).toEqual(['customers'])
 
     typeQuery('caiwu') // 单结果集：若不归零，高亮下标会停在 2（越界 ⇒ 无高亮）
