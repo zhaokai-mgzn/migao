@@ -1,7 +1,7 @@
 /**
  * SkuMatrix 组件测试
  * 覆盖：#563 — 销售属性矩阵渲染、颜色管理、SKU 表格
- * case_ids: PR-010, PR-042, PR-043, PR-044, OR-046, UI-200
+ * case_ids: PR-010, PR-042, PR-043, PR-044, OR-046, UI-200, UI-201
  */
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
@@ -233,6 +233,70 @@ describe('SkuMatrix (#563)', () => {
     expect(screen.getByText('▸ 批量输入颜色')).toBeTruthy()
     fireEvent.click(screen.getByText('▸ 批量输入颜色'))
     expect(screen.getByPlaceholderText(/每行一个颜色名称/)).toBeTruthy()
+  })
+
+  it('issue #10704：色号上限说明在「收起批量输入」之后（收起态跟随「批量输入颜色」）', () => {
+    render(
+      <SkuMatrix
+        value={createDefaultValue()}
+        onChange={vi.fn()}
+      />
+    )
+    const hint = screen.getByText(/最多新增 200 个商品色号，每种商品色号最多可输入 30 字符/)
+    const toggle = screen.getByText('▾ 收起批量输入')
+    // 同一行：说明与切换按钮同容器，且说明在按钮之后
+    expect(toggle.parentElement?.contains(hint)).toBe(true)
+    expect(toggle.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    fireEvent.click(toggle)
+    const collapsedToggle = screen.getByText('▸ 批量输入颜色')
+    expect(collapsedToggle.parentElement?.contains(hint)).toBe(true)
+    expect(
+      collapsedToggle.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
+  it('issue #10704：添加商品色号后行内错误另起一行，不挤压色号 / 备注输入框', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <SkuMatrix
+        value={createDefaultValue()}
+        onChange={onChange}
+      />
+    )
+    fireEvent.click(screen.getByText('添加商品色号'))
+    const nextValue = onChange.mock.calls[0][0]
+    rerender(<SkuMatrix value={nextValue} onChange={vi.fn()} />)
+
+    const nameInput = screen.getByPlaceholderText('请输入商品色号')
+    const remarkInput = screen.getByPlaceholderText('备注(可选)')
+    // 行容器必须允许换行：否则 basis-full 的行内错误会把两个 flex-1 输入框压成 22px 宽
+    const row = nameInput.closest('.flex.items-center.gap-2') as HTMLElement
+    expect(row).toBeTruthy()
+    expect(row.className).toContain('flex-wrap')
+    expect(row.contains(remarkInput)).toBe(true)
+    // 行内错误仍然显示（空色号立即提示）
+    expect(screen.getByText('所填的值不能为空，请修改')).toBeTruthy()
+  })
+
+  it('issue #10704：总数在批量填写提示这一行之后（不再放在工具栏上方）', () => {
+    render(
+      <SkuMatrix
+        value={createDefaultValue()}
+        onChange={vi.fn()}
+      />
+    )
+    const hintP = screen.getByText(/提示：选择目标范围并填入价格/).closest('p') as HTMLElement
+    const total = screen.getByText('总数: 0/600')
+    const batchBtn = screen.getByText('批量填写')
+    // 总数与提示同在一行（同一段落内、提示文字之后）
+    expect(hintP.contains(total)).toBe(true)
+    expect(hintP.textContent).toMatch(
+      /提示：选择目标范围并填入价格.*多个规格请分批次填写。\s*总数: 0\/600$/
+    )
+    // 工具栏在提示行之前；旧位置（工具栏上方的独立总数块）不再存在
+    expect(batchBtn.compareDocumentPosition(hintP) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(total.parentElement?.className).not.toContain('justify-end')
   })
 
   it('issue #10677：批量输入仍可按换行/逗号/顿号添加颜色', () => {
