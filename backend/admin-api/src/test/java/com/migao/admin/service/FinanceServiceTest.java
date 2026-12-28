@@ -1,5 +1,5 @@
 package com.migao.admin.service;
-// case_ids: FN-001, FN-002, FN-003, FN-006
+// case_ids: FN-001, FN-002, FN-003, FN-006, FN-009
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -75,8 +75,13 @@ class FinanceServiceTest {
     @DisplayName("收支汇总 - 聚合收入/退款/净额/按支付方式/按日/待收款")
     void getSummary_aggregatesCorrectly() {
         // given: 流水（income1 + income2 - refund1）+ 待收款订单
+        // 待收款按「优惠后应收 − 成功收入流水合计」：o1 应收 200、收到 150 ⇒ 待收 50。
+        FinanceTransaction receiptForO1 = FinanceTransaction.builder()
+                .id("t4").tenantId(1L).transactionNo("FIN-4").type("income")
+                .orderId("o1").amount(new BigDecimal("150.00")).status("success")
+                .occurredAt(OffsetDateTime.parse("2025-01-03T10:00:00Z")).build();
         when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class)))
-                .thenReturn(List.of(income1, income2, refund1));
+                .thenReturn(List.of(income1, income2, refund1), List.of(receiptForO1));
         Order o1 = Order.builder()
                 .id("o1").tenantId(1L).orderNo("NO1")
                 .totalAmount(new BigDecimal("200.00")).actualAmount(new BigDecimal("150.00"))
@@ -95,6 +100,23 @@ class FinanceServiceTest {
         assertThat(summary.getPendingReceivable()).isEqualByComparingTo("50.00");
         assertThat(summary.getByPaymentMethod()).hasSize(2);
         assertThat(summary.getDailyTrend()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("#10778 收支汇总待收款：优惠不算未收、实收取成功收款流水")
+    void getSummary_pendingReceivableUsesDiscountedReceivableAndReceipts() {
+        Order paid = Order.builder()
+                .id("o1").tenantId(1L).orderNo("NO-DISCOUNT")
+                .totalAmount(new BigDecimal("200.00")).discountAmount(new BigDecimal("20.00"))
+                .actualAmount(new BigDecimal("180.00")).status("confirmed").build();
+        when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(paid));
+        when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
+                FinanceTransaction.builder().id("i1").tenantId(1L).orderId("o1").type("income")
+                        .amount(new BigDecimal("180.00")).status("success").build()));
+
+        FinanceSummaryResponse summary = financeService.getSummary(null, null, 1L);
+
+        assertThat(summary.getPendingReceivable()).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -170,10 +192,13 @@ class FinanceServiceTest {
         mockPage.setTotal(1);
         when(orderMapper.selectPage(any(Page.class), any(LambdaQueryWrapper.class))).thenReturn(mockPage);
 
+        FinanceTransaction income = FinanceTransaction.builder()
+                .id("i1").tenantId(1L).orderId("o1").type("income")
+                .amount(new BigDecimal("180.00")).status("success").build();
         FinanceTransaction refund = FinanceTransaction.builder()
                 .id("r1").tenantId(1L).orderId("o1").type("refund")
                 .amount(new BigDecimal("20.00")).status("success").build();
-        when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(refund));
+        when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(income, refund));
 
         PageResponse<ReceivableReconciliationResponse> result = financeService.getReconciliation(1, 20, null, null, null, 1L);
 
@@ -200,10 +225,13 @@ class FinanceServiceTest {
         mockPage.setTotal(1);
         when(orderMapper.selectPage(any(Page.class), any(LambdaQueryWrapper.class))).thenReturn(mockPage);
 
+        FinanceTransaction income = FinanceTransaction.builder()
+                .id("i2").tenantId(1L).orderId("o1").type("income")
+                .amount(new BigDecimal("200.00")).status("success").build();
         FinanceTransaction refund = FinanceTransaction.builder()
                 .id("r2").tenantId(1L).orderId("o1").type("refund")
                 .amount(new BigDecimal("20.00")).status("success").build();
-        when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(refund));
+        when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(income, refund));
 
         PageResponse<ReceivableReconciliationResponse> result = financeService.getReconciliation(1, 20, null, null, null, 1L);
 
@@ -225,11 +253,68 @@ class FinanceServiceTest {
         mockPage.setRecords(List.of(o1));
         mockPage.setTotal(1);
         when(orderMapper.selectPage(any(Page.class), any(LambdaQueryWrapper.class))).thenReturn(mockPage);
-        when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
+                FinanceTransaction.builder().id("i3").tenantId(1L).orderId("o1")
+                        .type("income").amount(new BigDecimal("150.00")).status("success").build()));
 
         PageResponse<ReceivableReconciliationResponse> result = financeService.getReconciliation(1, 20, null, null, null, 1L);
 
         assertThat(result.getItems().get(0).getDifference()).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    @DisplayName("#10778 应收取订单优惠后金额，优惠不算少收；实收取成功收款流水（待付款单实收=0）")
+    void getReconciliation_usesDiscountedReceivableAndReceiptFlow() {
+        Order pending = Order.builder()
+                .id("o1").tenantId(1L).orderNo("261226-0001")
+                .customerName("验收-订单作废").customerPhone("13800138000")
+                .totalAmount(new BigDecimal("966.96")).discountAmount(new BigDecimal("23.00"))
+                // 判据钉住来源：actual_amount 故意留成订单金额默认值，应收取的是优惠后金额而不是它
+                .actualAmount(new BigDecimal("966.96"))
+                .status("pending").createdAt(OffsetDateTime.parse("2026-12-26T10:00:00Z"))
+                .build();
+        Page<Order> mockPage = new Page<>(1, 20);
+        mockPage.setRecords(List.of(pending));
+        mockPage.setTotal(1);
+        when(orderMapper.selectPage(any(Page.class), any(LambdaQueryWrapper.class))).thenReturn(mockPage);
+        when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+
+        ReceivableReconciliationResponse item = financeService
+                .getReconciliation(1, 20, null, null, null, 1L).getItems().get(0);
+
+        assertThat(item.getReceivableAmount()).isEqualByComparingTo("943.96");
+        assertThat(item.getReceivedAmount()).isEqualByComparingTo("0.00");
+        assertThat(item.getRefundAmount()).isEqualByComparingTo("0.00");
+        assertThat(item.getDifference()).isEqualByComparingTo("943.96");
+    }
+
+    @Test
+    @DisplayName("#10778 实收只认该订单的成功收入流水：失败流水与他单流水都不计入")
+    void getReconciliation_receivedOnlyCountsSuccessfulIncomeOfThisOrder() {
+        Order order = Order.builder()
+                .id("o1").tenantId(1L).orderNo("NO4")
+                .totalAmount(new BigDecimal("300.00")).discountAmount(new BigDecimal("0.00"))
+                .actualAmount(new BigDecimal("300.00"))
+                .status("confirmed").createdAt(OffsetDateTime.parse("2026-12-27T10:00:00Z"))
+                .build();
+        Page<Order> mockPage = new Page<>(1, 20);
+        mockPage.setRecords(List.of(order));
+        mockPage.setTotal(1);
+        when(orderMapper.selectPage(any(Page.class), any(LambdaQueryWrapper.class))).thenReturn(mockPage);
+        when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
+                FinanceTransaction.builder().id("i1").tenantId(1L).orderId("o1").type("income")
+                        .amount(new BigDecimal("100.00")).status("success").build(),
+                FinanceTransaction.builder().id("i2").tenantId(1L).orderId("o1").type("income")
+                        .amount(new BigDecimal("40.00")).status("failed").build(),
+                FinanceTransaction.builder().id("i3").tenantId(1L).orderId("other").type("income")
+                        .amount(new BigDecimal("90.00")).status("success").build()));
+
+        ReceivableReconciliationResponse item = financeService
+                .getReconciliation(1, 20, null, null, null, 1L).getItems().get(0);
+
+        assertThat(item.getReceivableAmount()).isEqualByComparingTo("300.00");
+        assertThat(item.getReceivedAmount()).isEqualByComparingTo("100.00");
+        assertThat(item.getDifference()).isEqualByComparingTo("200.00");
     }
 
     // ════════════════ issue #6228：金额入口小数位准入（超 2 位有效小数 ⇒ 422 + 零写入）════════════════

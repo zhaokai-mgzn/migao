@@ -141,7 +141,7 @@ cases:
         args:
           action: get_reconciliation
     data_checks:
-      - "每条 difference = receivedAmount - receivableAmount"
+      - "每条 difference = receivableAmount - receivedAmount + refundAmount（#10778 起：应收=优惠后金额、实收=成功收入流水合计；原断言写成 receivedAmount - receivableAmount 且误以为取订单 actualAmount，已订正）"
     skip_reason: ""
     merge_log: "财务对账模块新增"
     traces:
@@ -344,6 +344,41 @@ cases:
         - "frontend/admin-web/tests/unit/lib/customer-payment-identity-api.test.ts"
         - "frontend/admin-web/tests/unit/components/StatementReconciliationPanel.test.tsx"
         - "frontend/admin-web/tests/unit/components/CustomerPaymentIdentitiesCard.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: FN-009
+    legacy_id: ""
+    title: "#10778 应收对账口径：应收=优惠后金额，实收=客户成功收款流水合计"
+    domains:
+      - finance
+      - backend-contract
+    tier: normal
+    persona: ""
+    tags:
+      - finance
+      - reconciliation
+      - admin-api
+      - admin-web
+    truths_ref:
+      - finance.reconcile
+    user_inputs:
+      - "用户 2026-12-28：这里的应收和实收直接取的订单中的数字吧？和收账的语义不符吧，订单里面优惠后的金额那就时应收，实收是客户支付的钱"
+    expectations: []
+    precondition: "进入财务对账页「应收对账」页签（finance:view）并可查询；订单未取消、未作废。"
+    data_checks:
+      - "判据 1·应收/实收来源：应收=orders.total_amount - orders.discount_amount（优惠后金额）；实收=该订单 finance_transactions 中 type=income ∧ status=success 的金额合计（未收款=0），不看 orders.actual_amount；已退=成功退款流水合计；差额=应收-实收+已退。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/FinanceServiceTest.java::getReconciliation_usesDiscountedReceivableAndReceiptFlow / getReconciliation_receivedOnlyCountsSuccessfulIncomeOfThisOrder。"
+      - "判据 2·优惠不算少收：待付款单（订单金额 966.96、优惠 23、无收款流水）→ 应收 943.96、实收 0、差额 943.96（旧实现给 966.96/943.96/23 且标少收）。执行点 = 同文件 getReconciliation_usesDiscountedReceivableAndReceiptFlow。"
+      - "判据 3·导出同口径：Excel 的应收列=优惠后金额、实收列=成功收款流水合计；列表/导出/收支汇总待收款共用同一取数。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/FinanceReconciliationExportTest.java::exportWorkbookHasExpectedRows 与 FinanceServiceTest::getSummary_pendingReceivableUsesDiscountedReceivableAndReceipts。"
+      - "判据 4·真值模板同步：.github/templates/finance.yml 的 finance.reconcile / finance.summary 与 reviewer_asserts 差额方向同批订正（原模板把差额方向写反且按 actualAmount 取实收）。"
+    skip_reason: "[backend-contract] 纯后端取数口径判据（Java 单测 + Excel 导出 + 收支汇总），无 LLM 行为，不进 agent-eval 冒烟"
+    merge_log: "2026-12-28 新增（issue #10778）：应收对账的应收改取优惠后金额、实收改取成功收入流水合计，优惠不再算少收、待付款单不再显示已对平；列表/导出/收支汇总待收款同源修正。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/FinanceServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/FinanceReconciliationExportTest.java"
+        - "backend/ai-agent-service/tests/test_tools_finance_api.py"
       ci:
         - pr-check.yml
       verifies: []

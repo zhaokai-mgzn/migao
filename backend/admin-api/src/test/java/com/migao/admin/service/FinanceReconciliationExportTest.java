@@ -1,4 +1,4 @@
-// case_ids: FN-007
+// case_ids: FN-007, FN-009
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -101,7 +101,9 @@ class FinanceReconciliationExportTest {
     @DisplayName("导出：表头固定、一单一行、商品摘要合并一格、收款方式中文（含备注）、金额为数字")
     void exportWorkbookHasExpectedRows() throws Exception {
         when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(order()));
-        when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(financeTransactionMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
+                FinanceTransaction.builder().id("i1").tenantId(1L).orderId("o1").type("income")
+                        .amount(new BigDecimal("190.00")).status("success").build()));
         OrderItem item = OrderItem.builder()
                 .orderId("o1").tenantId(1L).productName("遮光窗帘")
                 .quantity(new BigDecimal("2.00")).build();
@@ -127,7 +129,8 @@ class FinanceReconciliationExportTest {
             assertThat(row.getCell(3).getStringCellValue()).isEqualTo("2026-12-02 09:30");
             assertThat(row.getCell(6).getStringCellValue()).isEqualTo("遮光窗帘×2");
             assertThat(row.getCell(7).getStringCellValue()).isEqualTo("银行转账（郑州银行）");
-            assertThat(row.getCell(8).getNumericCellValue()).isEqualTo(200.00);
+            // #10778：应收取优惠后金额（200-10=190），实收取成功收款流水合计（190），不是订单 actual_amount
+            assertThat(row.getCell(8).getNumericCellValue()).isEqualTo(190.00);
             assertThat(row.getCell(9).getNumericCellValue()).isEqualTo(10.00);
             assertThat(row.getCell(10).getNumericCellValue()).isEqualTo(190.00);
             assertThat(row.getCell(11).getNumericCellValue()).isEqualTo(0.00);

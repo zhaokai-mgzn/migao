@@ -5329,6 +5329,13 @@ worker-h5 纯函数、承运商 4 条 × 两处入口 + 类级单一真值守卫
 
 ## [Unreleased]
 
+### 应收对账的应收改取优惠后金额、实收改取客户成功收款流水合计（2026-12-28，issue #10778）
+
+- 财务对账页「应收对账」的「应收」不再取订单金额（优惠前），改为**订单金额 − 优惠**（优惠后金额）；「实收」不再取订单 `actual_amount`（建单时的优惠后金额），改为该订单**成功收入流水合计**（`finance_transactions` `type=income ∧ status=success`），未收款为 0。差额 = 应收 − 实收 + 已退。
+- 结果：优惠不再被算成「少收」，待付款单不再因 `actual_amount` 默认值显示「实收=应收、已对平」；「已退」仍只认成功退款流水。
+- 同一口径同步到：导出 Excel（应收/实收两列）、收支汇总「待收款」卡、AI 财务工具真值模板 `finance.reconcile` / `finance.summary` 与 FN-003 用例断言；原模板差额方向写反（`实收-应收`）且按订单字段取数，已在同批订正。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/FinanceServiceTest.java`（优惠不算少收 / 实收只认成功收入流水 / 汇总待收款）、`backend/admin-api/src/test/java/com/migao/admin/service/FinanceReconciliationExportTest.java`（导出同口径）。
+
 ### 入库单「数量（米）」改名「入库米数（米）」，输入每卷米数自动带出米数（2026-12-19，issue #10171）
 
 - `/inbound-orders/new` 明细列头与无障碍标签由「数量（米）」改为「入库米数（米）」，避免被读成卷数（截图里默认值 1 更易误会成 1 卷）。
