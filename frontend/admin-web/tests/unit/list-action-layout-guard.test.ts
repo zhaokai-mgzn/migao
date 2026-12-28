@@ -1,11 +1,12 @@
 // case_ids: UI-192
 /**
- * 类级元守卫：**所有列表页「操作」列按钮竖排**（2026-12-27 用户裁定，issue #10612）。
+ * 类级元守卫：**所有列表页「操作」列按钮水平排列**（2026-12-28 用户反馈改判，issue #10735；
+ * 由 #10612 的竖排改回水平，动作形态沿用 #10724 的统一 RowActionLink 文字链）。
  *
- * 订单列表已按「主行动在上、其余动作逐条在下」竖排。本守卫把同一形态推广到全部列表操作面：
  * ① 扫描出的每个「操作」列动作面都在册（新列表页漏改会红）；
- * ② 多动作操作列的容器必须是 `flex flex-col items-start gap-1 whitespace-nowrap`；
- * ③ 单动作操作列（无需包装）单独列册，避免把「只有一个按钮」误判成未竖排。
+ * ② 多动作操作列的容器必须是 `flex items-center gap-3 whitespace-nowrap`；
+ * ③ 单动作操作列（无需包装）单独列册，避免把「只有一个按钮」误判成未改；
+ * ④ 操作列内可点元素只允许 RowActionLink（不得混用 Button / 裸 button）。
  */
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
@@ -15,7 +16,7 @@ import { rowActionSites, actionItemTagsFromSource } from '../../scripts/row-acti
 
 const ADMIN_WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
-/** 多动作操作列：容器上有 testid，必须竖排（与 OrderTable 同形） */
+/** 多动作操作列：容器上有 testid，必须水平排列（与 OrderTable 同形） */
 const STACKED_ACTION_SURFACES = [
   { file: 'src/app/(dashboard)/approvals/page.tsx', testId: 'approval-actions-${row.id}' },
   { file: 'src/app/(dashboard)/employees/page.tsx', testId: 'employee-actions-${record.id}' },
@@ -34,7 +35,7 @@ const STACKED_ACTION_SURFACES = [
   { file: 'src/components/stock/WarehouseLocationPanel.tsx', testId: 'warehouse-location-actions-${row.id}' },
 ] as const
 
-/** 单动作操作列：按钮只有一个，天然满足竖排；仍纳入在册检查，防止新增横向按钮组 */
+/** 单动作操作列：按钮只有一个，天然满足水平排列；仍纳入在册检查，防止新增混合按钮组 */
 const SINGLE_ACTION_SURFACES = [
   'src/app/(dashboard)/after-sales/page.tsx',
   'src/app/(dashboard)/inbound-orders/page.tsx',
@@ -48,23 +49,23 @@ const SINGLE_ACTION_SURFACES = [
   'src/components/settings/OptionCatalogPanel.tsx',
 ] as const
 
-const STACK_TOKENS = ['flex', 'flex-col', 'items-start', 'gap-1', 'whitespace-nowrap']
+const HORIZONTAL_TOKENS = ['flex', 'items-center', 'gap-3', 'whitespace-nowrap']
 
 function read(file: string): string {
   return fs.readFileSync(path.join(ADMIN_WEB_ROOT, file), 'utf8')
 }
 
-describe('类级守卫：全列表操作列按钮竖排（issue #10612）', () => {
+describe('类级守卫：全列表操作列按钮水平排列（issue #10735 改判 #10612）', () => {
   it('① 扫描到的「操作」列动作面全部在册（新增列表页必须归类）', () => {
     const scanned = rowActionSites(ADMIN_WEB_ROOT).sites.map((s) => s.key).sort()
     const expected = [
       ...STACKED_ACTION_SURFACES.map((s) => s.file),
       ...SINGLE_ACTION_SURFACES,
     ].sort()
-    expect(scanned, '扫描结果与竖排/单动作清单不一致 ⇒ 新页面漏改或清单过时').toEqual(expected)
+    expect(scanned, '扫描结果与水平/单动作清单不一致 ⇒ 新页面漏改或清单过时').toEqual(expected)
   })
 
-  it('② 多动作操作列容器都是 flex-col + items-start + gap-1 + whitespace-nowrap', () => {
+  it('② 多动作操作列容器都是 flex + items-center + gap-3 + whitespace-nowrap（水平排列）', () => {
     for (const { file, testId } of STACKED_ACTION_SURFACES) {
       const source = read(file)
       const marker = `data-testid={\`${testId}\`}`
@@ -74,11 +75,11 @@ describe('类级守卫：全列表操作列按钮竖排（issue #10612）', () =
       expect(tagStart, `${file} 的操作容器不是 <div>`).toBeGreaterThan(-1)
       const tag = source.slice(tagStart, markerIndex)
       const classes = (tag.match(/className="([^"]*)"/)?.[1] ?? '').split(/\s+/)
-      for (const token of STACK_TOKENS) {
+      for (const token of HORIZONTAL_TOKENS) {
         expect(classes, `${file} 操作容器缺少 ${token}`).toContain(token)
       }
-      expect(classes, `${file} 操作容器仍在横排`).not.toContain('items-center')
-      expect(classes, `${file} 操作容器仍在横排`).not.toContain('flex-row')
+      expect(classes, `${file} 操作容器仍在竖排`).not.toContain('flex-col')
+      expect(classes, `${file} 操作容器仍在竖排`).not.toContain('items-start')
     }
   })
 

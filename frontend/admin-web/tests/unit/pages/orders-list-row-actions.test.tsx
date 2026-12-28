@@ -436,13 +436,14 @@ describe('销售订单列表 · 整行点击 + 操作按钮平铺（2026-11-07 �
     expect(api.closeOrder).not.toHaveBeenCalled()
   })
 
-  it('操作列纵向排列，备注固定排在最后（issue #10591）', async () => {
+  it('操作列水平排列，备注固定排在最后（issue #10735 改判 #10591）', async () => {
     renderPage()
     await waitForRows()
 
     for (const id of ALL_IDS) {
       const cell = actionsCell(id)
-      expect(cell.className, `${id} 操作区域不是纵向排列`).toContain('flex-col')
+      expect(cell.className, `${id} 操作区域不是水平排列`).toContain('items-center')
+      expect(cell.className, `${id} 操作区域仍在竖排`).not.toContain('flex-col')
       const labels = within(cell)
         .getAllByRole('button')
         .map((b) => (b.textContent || '').trim())
