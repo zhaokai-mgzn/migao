@@ -25,6 +25,7 @@ import {
   washLabelTiebackLine,
 } from '@/lib/wash-label-content'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
+import { primaryPaymentQrcode } from '@/lib/payment-qrcode'
 import { PaperDocTitle } from './PaperDocTitle'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
 // 打印字段自定义（issue #10475）
@@ -250,17 +251,19 @@ export default function QuotationDoc({
   if (!mounted) return null
 
   const items = order.items || []
-  const qrEntries = Object.entries(qrcodes)
-    .map(([type, qr]) => ({
-      type,
-      // 🔴 `imageDataUrl` 优先（issue #10169）：服务端把 OSS 上的收款码内联成 data URL 下发，
-      // 纸面「复制截图」把它序列化进 SVG foreignObject 时不再依赖 OSS 的 CORS（OSS 未开 CORS 时
-      // 外部 URL 的 <img> 在 SVG-as-image 里不加载 ⇒ 截图里只剩 alt 文本）；没有内联数据（老后端 /
-      // 取图失败）⇒ 照旧用 imageUrl，不因内联失败而整块不显示。
-      imageUrl: qr?.imageDataUrl || resolveImageUrl(qr?.imageUrl),
-      payeeName: textOrNull(qr?.payeeName),
-    }))
-    .filter((entry) => entry.imageUrl !== '')
+  // issue #10730：一个租户只印**一个**收款码（存量同时有微信/支付宝 ⇒ 固定取主码，不再并排印两张）
+  const primaryQr = primaryPaymentQrcode(qrcodes)
+  const qrEntry = primaryQr
+    ? {
+        type: primaryQr.type,
+        // 🔴 `imageDataUrl` 优先（issue #10169）：服务端把 OSS 上的收款码内联成 data URL 下发，
+        // 纸面「复制截图」把它序列化进 SVG foreignObject 时不再依赖 OSS 的 CORS（OSS 未开 CORS 时
+        // 外部 URL 的 <img> 在 SVG-as-image 里不加载 ⇒ 截图里只剩 alt 文本）；没有内联数据（老后端 /
+        // 取图失败）⇒ 照旧用 imageUrl，不因内联失败而整块不显示。
+        imageUrl: primaryQr.qrcode.imageDataUrl || resolveImageUrl(primaryQr.qrcode.imageUrl),
+        payeeName: textOrNull(primaryQr.qrcode.payeeName),
+      }
+    : null
 
   // 货运：物流方式 + 物流公司（issue #4874）。两者都缺 ⇒ 该栏不印（不编值、不留空标签）。
   // 🔴 必须走 `lib/logistics.ts` 的 `freightText()`（issue #6869）：原先**原样拼**后端枚举
@@ -344,21 +347,19 @@ export default function QuotationDoc({
             {hasPrintField(fields, 'processingNo') && processingNo ? ` · 加工单号 ${processingNo}` : ''}
           </div>
         </div>
-        {hasPrintField(fields, 'paymentQr') && qrEntries.length > 0 && (
+        {hasPrintField(fields, 'paymentQr') && qrEntry && qrEntry.imageUrl !== '' && (
           <div className="flex items-end gap-2 shrink-0" data-testid="quotation-payment-qr">
-            {qrEntries.map((entry) => (
-              <div key={entry.type} className="text-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={entry.imageUrl}
-                  alt="收款码"
-                  className="w-[22mm] h-[22mm] object-contain border border-neutral-300"
-                />
-                {entry.payeeName && (
-                  <div className="text-[0.8em] text-neutral-500">{entry.payeeName}</div>
-                )}
-              </div>
-            ))}
+            <div className="text-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={qrEntry.imageUrl}
+                alt="收款码"
+                className="w-[22mm] h-[22mm] object-contain border border-neutral-300"
+              />
+              {qrEntry.payeeName && (
+                <div className="text-[0.8em] text-neutral-500">{qrEntry.payeeName}</div>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -84,6 +84,7 @@ import { RoutingsPanel } from '@/components/production-config/RoutingsPanel'
 import { CuttingHeightPanel } from '@/components/production-config/CuttingHeightPanel'
 import { readImageDimensions } from '@/lib/image-dimensions'
 import { trimWhiteMarginFile } from '@/lib/qr-image'
+import { primaryPaymentQrcode } from '@/lib/payment-qrcode'
 import { usePermission } from '@/lib/permission'
 import { useAuthStore } from '@/store/auth'
 import { REMNANT_PARAM_COPY } from '@/lib/tenant-params'
@@ -541,10 +542,12 @@ function EnterpriseDomainPanel() {
   const [uploadingLogo, setUploadingLogo] = useState(false)
   // Logo 预览加载失败标记：URL 失效/过期时回退到占位图标
   const [logoPreviewError, setLogoPreviewError] = useState(false)
-  // 收款码（issue #7219）：企业信息域内上传微信/支付宝收款码，上传即落库（仅管理员可见本域）
+  // 收款码（issue #7219）：企业信息域内上传收款码，上传即落库（仅管理员可见本域）
+  // issue #10730：只维护一个码（不区分微信/支付宝）—— 存量仍按 wechat/alipay 槽位存储，读取取主码
   const [paymentQrcodes, setPaymentQrcodes] = useState<PaymentQrcodeMap>({})
-  const [uploadingPaymentQr, setUploadingPaymentQr] = useState<'wechat' | 'alipay' | null>(null)
-  const paymentQrInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
+  const [uploadingPaymentQr, setUploadingPaymentQr] = useState(false)
+  const paymentQrInputRef = useRef<HTMLInputElement | null>(null)
+  const paymentQr = primaryPaymentQrcode(paymentQrcodes)?.qrcode
   const [loadingSettings, setLoadingSettings] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   // #5899：已落库基线 —— 字段失焦时用它判「到底改没改」：没改就不发请求（点进点出不写库）
@@ -672,7 +675,7 @@ function EnterpriseDomainPanel() {
     }
   }, [])
 
-  const handlePaymentQrUpload = async (type: 'wechat' | 'alipay', e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePaymentQrUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
@@ -685,20 +688,23 @@ function EnterpriseDomainPanel() {
       e.target.value = ''
       return
     }
-    setUploadingPaymentQr(type)
+    setUploadingPaymentQr(true)
     try {
       // 🔴 上传前先裁掉白边（issue #7536，用户裁定「直接改成上传时裁」）：
       //    输入是**本地文件**，没有跨域限制；裁失败 ⇒ 原文件照传（不因裁边失败而传不上去）
       const prepared = await trimWhiteMarginFile(file)
       const up = await uploadApi.uploadImage(prepared)
       const imageUrl = up.data.data.url
+      // issue #10730：单码口径 —— 存量只存了支付宝就沿用该槽位覆盖，否则写默认 wechat 槽
+      const existing = primaryPaymentQrcode(paymentQrcodes)
+      const type = existing?.type === 'alipay' ? 'alipay' : 'wechat'
       await settingsApi.updatePaymentQrcode(type, { imageUrl })
-      setPaymentQrcodes((prev) => ({ ...prev, [type]: { ...(prev[type] ?? {}), imageUrl } }))
-      toast.success(`${type === 'wechat' ? '微信' : '支付宝'}收款码已更新`)
+      setPaymentQrcodes({ [type]: { ...(existing?.qrcode ?? {}), imageUrl } })
+      toast.success('收款码已更新')
     } catch {
       toast.error('收款码上传失败')
     } finally {
-      setUploadingPaymentQr(null)
+      setUploadingPaymentQr(false)
       e.target.value = ''
     }
   }
@@ -865,54 +871,43 @@ function EnterpriseDomainPanel() {
               <div>
                 <h3 className="text-base font-semibold text-neutral-900">收款码</h3>
                 <p className="text-sm text-neutral-500 mt-0.5">
-                  上传微信 / 支付宝收款码，打印报价单时自动印在右上角（顾客扫码直接付给企业，平台不经手资金）；
+                  上传收款码，打印报价单时自动印在右上角（顾客扫码直接付给企业，平台不经手资金）；
                   上传时会自动识别并只保留二维码本体（去掉海报上的文字、图标和多余白边）——
                   之前上传的整张海报图，重新上传一次即可
                 </p>
               </div>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {([
-                { type: 'wechat' as const, label: '微信收款码' },
-                { type: 'alipay' as const, label: '支付宝收款码' },
-              ]).map(({ type, label }) => {
-                const qr = paymentQrcodes[type]
-                return (
-                  <div key={type} className="rounded-lg border border-neutral-200 p-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-20 h-20 bg-neutral-50 rounded-lg border border-neutral-200 flex items-center justify-center overflow-hidden">
-                        {qr?.imageUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={qr.imageUrl} alt={label} className="w-full h-full object-contain" />
-                        ) : (
-                          <QrCode className="w-8 h-8 text-neutral-300" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium text-neutral-900">{label}</div>
-                        <div className="mt-1.5">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => paymentQrInputRefs.current[type]?.click()}
-                            loading={uploadingPaymentQr === type}
-                          >
-                            {qr?.imageUrl ? '更换收款码' : '上传收款码'}
-                          </Button>
-                        </div>
-                        <input
-                          ref={(el) => { paymentQrInputRefs.current[type] = el }}
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          className="hidden"
-                          onChange={(e) => void handlePaymentQrUpload(type, e)}
-                        />
-                        <p className="text-xs text-neutral-400 mt-1">JPG / PNG / WebP，≤ 5MB</p>
-                      </div>
-                    </div>
+            <div className="max-w-sm rounded-lg border border-neutral-200 p-3" data-testid="payment-qrcode-card">
+              <div className="flex items-center gap-3">
+                <div className="w-20 h-20 bg-neutral-50 rounded-lg border border-neutral-200 flex items-center justify-center overflow-hidden">
+                  {paymentQr?.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={paymentQr.imageUrl} alt="收款码" className="w-full h-full object-contain" />
+                  ) : (
+                    <QrCode className="w-8 h-8 text-neutral-300" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="mt-1.5">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => paymentQrInputRef.current?.click()}
+                      loading={uploadingPaymentQr}
+                    >
+                      {paymentQr?.imageUrl ? '更换收款码' : '上传收款码'}
+                    </Button>
                   </div>
-                )
-              })}
+                  <input
+                    ref={paymentQrInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => void handlePaymentQrUpload(e)}
+                  />
+                  <p className="text-xs text-neutral-400 mt-1">JPG / PNG / WebP，≤ 5MB</p>
+                </div>
+              </div>
             </div>
           </div>
 

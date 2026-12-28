@@ -1033,6 +1033,23 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(doc()?.querySelector('[data-testid="payment-qr-label-wechat"]')).toBeNull()
     })
 
+    it('🔴 存量同时有微信/支付宝两张码 ⇒ 纸面只印一张（微信优先，issue #10730）', () => {
+      render(
+        <QuotationDoc
+          order={buildOrder()}
+          paymentQrcodes={{
+            alipay: { imageUrl: 'https://oss.example.com/ali.png', payeeName: '支付宝主体' },
+            wechat: { imageUrl: 'https://oss.example.com/wx.png', payeeName: '微信主体' },
+          }}
+        />
+      )
+      const imgs = doc()?.querySelectorAll('img') ?? []
+      expect(imgs).toHaveLength(1)
+      expect(imgs[0].getAttribute('src')).toContain('wx.png')
+      expect(docText()).toContain('微信主体')
+      expect(docText()).not.toContain('支付宝主体')
+    })
+
     it('有 imageDataUrl ⇒ 纸面直接用内联图（issue #10169：截图不依赖 OSS CORS）', () => {
       render(
         <QuotationDoc

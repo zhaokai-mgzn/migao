@@ -731,17 +731,55 @@ describe('判据 6：域状态徽标**与主线同源**（G4），且没被主�
 // 判据 7：搬迁的能力零回归（企业信息 / AI 客服 / 通知设置）
 // ══════════════════════════════════════════════════════════════════════════════
 describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
-  it('收款码（issue #7219）：企业信息域展示已上传的微信码 + 上传入口', async () => {
+  it('收款码（issue #7219 / #10730）：企业信息域只展示**一个**收款码 + 上传入口（不区分微信/支付宝）', async () => {
     mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
     mockGetPaymentQrcodes.mockResolvedValue({
       data: { data: { wechat: { imageUrl: 'https://oss.example.com/wx.png' } } },
     })
     render(<SettingsPage />)
     expect(await screen.findByTestId('settings-payment-qrcodes')).toBeInTheDocument()
-    expect(await screen.findByAltText('微信收款码')).toHaveAttribute('src', 'https://oss.example.com/wx.png')
-    expect(screen.getByRole('button', { name: /更换收款码/ })).toBeInTheDocument()
-    // 支付宝未上传 ⇒ 上传入口（不是「更换」）
-    expect(screen.getByRole('button', { name: /上传收款码/ })).toBeInTheDocument()
+    expect(await screen.findByAltText('收款码')).toHaveAttribute('src', 'https://oss.example.com/wx.png')
+    expect(screen.getAllByRole('button', { name: /更换收款码/ })).toHaveLength(1)
+    // 单码：不再出现第二个上传入口 / 支付方式分栏
+    expect(screen.queryByRole('button', { name: /上传收款码/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('微信收款码')).not.toBeInTheDocument()
+    expect(screen.queryByText('支付宝收款码')).not.toBeInTheDocument()
+  })
+
+  it('🔴 存量只有支付宝码 ⇒ 仍只展示这一张，重新上传覆盖原槽位（issue #10730）', async () => {
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    mockGetPaymentQrcodes.mockResolvedValue({
+      data: { data: { alipay: { imageUrl: 'https://oss.example.com/ali.png' } } },
+    })
+    mockTrimWhiteMarginFile.mockImplementationOnce(async (file: File) => file)
+    mockUploadImage.mockResolvedValue({ data: { data: { url: 'https://oss.example.com/new.png' } } })
+    mockUpdatePaymentQrcode.mockResolvedValue({ data: { data: {} } })
+
+    render(<SettingsPage />)
+    expect(await screen.findByAltText('收款码')).toHaveAttribute('src', 'https://oss.example.com/ali.png')
+    const panel = await screen.findByTestId('settings-payment-qrcodes')
+    const input = panel.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['x'], 'qr.png', { type: 'image/png' })] } })
+    await waitFor(() =>
+      expect(mockUpdatePaymentQrcode).toHaveBeenCalledWith('alipay', {
+        imageUrl: 'https://oss.example.com/new.png',
+      })
+    )
+  })
+
+  it('存量同时有微信/支付宝两行 ⇒ 只展示一张（微信优先），不再并排两张（issue #10730）', async () => {
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    mockGetPaymentQrcodes.mockResolvedValue({
+      data: {
+        data: {
+          alipay: { imageUrl: 'https://oss.example.com/ali.png' },
+          wechat: { imageUrl: 'https://oss.example.com/wx.png' },
+        },
+      },
+    })
+    render(<SettingsPage />)
+    expect(await screen.findByAltText('收款码')).toHaveAttribute('src', 'https://oss.example.com/wx.png')
+    expect(screen.getAllByAltText('收款码')).toHaveLength(1)
   })
 
   it('🔴 收款码上传前先裁白边（issue #7536）：上传的是**裁后**的文件，落库的是它的 URL', async () => {
