@@ -5120,7 +5120,7 @@ cases:
       - "**判据 2（套数行）**：`第 N 套 / 共 M 套`，N = `processing_order_sets.set_index`、M = 该加工单的套数（`selectCount`）。判据 = 同方法断言 `第3套/共5套`。"
       - "**判据 3（尺寸 / 开数 / 部位 / 主布货号）**：尺寸 = `order_items.width*height`（去尾零，如 `3*2.7`）；开数 = `order_items.open_count`；部位 = 部位码 `position_kind`；主布货号 = `order_items.sku_code`。判据 = 同方法 + `labelOf` 实现。"
       - "**判据 4（缺值不渲染）**：任一行值为空 ⇒ 该行不出现（不印 `—`、不编造）；「收货人」照实取 `orders.customer_name`（数据模型无独立收货人，不猜人名）。"
-      - "**判据 5（分类标题 + 套数行加黑加粗，issue #10714）**：服务端 `label.title` = 成品「成品入库单」/ 专属件「<option_name>入库单」（余料带回入库单 / 绑带入库单）；打印端原样印在标签行之前，缺 title 不造标题；「套数」行（第 N 套 / 共 M 套）标签列与值列加黑加粗，其余行样式不变。判据 = `FinishedGoodsServiceTest#finishedLabelCarriesCraftComboAndSpecialOptions` / `#finishedLabelForOptionPieceCarriesOptionName` + `worker-h5-finished-label.test.mjs`、`rows-label-layout.test.ts` 的 L7。"
+      - "**判据 5（分类标题 + 套数行加黑加粗，issue #10714）**：服务端 `label.title` = 成品「成品入库单」/ 专属件「<option_name>入库单」（余料带回入库单 / 绑带入库单）；打印端原样印在标签行之前（标题水平居中，issue #10717），缺 title 不造标题；「套数」行（第 N 套 / 共 M 套）标签列与值列加黑加粗，其余行样式不变。判据 = `FinishedGoodsServiceTest#finishedLabelCarriesCraftComboAndSpecialOptions` / `#finishedLabelForOptionPieceCarriesOptionName` + `worker-h5-finished-label.test.mjs`、`rows-label-layout.test.ts` 的 L7。"
       - "**边界（照实登记）**：① 二维码**图形**本单不渲染（worker-h5 无二维码生成器）⇒ 纸面印短码 + `qr_value` 由服务端给出（`/s/<短码>`），图形另单；② 蓝牙标签机（bmini `lpapi`）本单不接，打印载体 = 浏览器 `window.print()`。"
     precondition: "本用例是 [backend-contract]：前置 = V197 列 + 部位码短码（V99）。零网络、零 LLM。"
     skip_reason: "[backend-contract] 标签字段来源与格式由 Java 单测断言，非 LLM 行为"

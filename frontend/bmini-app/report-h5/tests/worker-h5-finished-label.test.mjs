@@ -191,6 +191,7 @@ test('issue #10714 入库标签分类标题（服务端 label.title）+ 套数�
   assert.ok(titleRule, 'wash-label.css 里找不到 .wh5-fl-title 规则')
   assert.match(titleRule[0], /font-weight:\s*[789]00/, '标题必须加粗')
   assert.match(titleRule[0], /color:\s*#000/, '标题必须纯黑')
+  assert.match(titleRule[0], /text-align:\s*center/, '标题必须水平居中（issue #10717）')
 
   // 旧后端 / 缺 title ⇒ 不凭空造标题；标题只来自服务端（不按 piece_kind 端侧派生）
   const legacy = washLabelSheet({ label: { rows: [{ label: '套数', value: '第1套/共1套' }] } })
