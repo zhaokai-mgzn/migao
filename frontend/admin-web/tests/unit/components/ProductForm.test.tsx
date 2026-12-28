@@ -2,7 +2,7 @@
  * ProductForm 组件测试
  * 覆盖：#646 移除 in_warehouse — 按钮数量、labelMap 无仓库中
  * #4371：加工项与商品解耦 —— 表单不再有「是否支持加工」与加工项配置编辑区
- * case_ids: PR-008, PR-017, PR-042, PR-043, PR-044, OR-046, UI-055, UI-197, UI-198, UI-199, UI-200
+ * case_ids: PR-008, PR-017, PR-042, PR-043, PR-044, OR-046, UI-055, UI-197, UI-198, UI-199, UI-200, UI-207
  * #6662：存草稿并离开不得谎报已存（校验失败 ⇒ 弹窗保持打开 + 错误逐条可见）
  */
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
@@ -95,6 +95,12 @@ describe('ProductForm (#1284 — 表单行对齐)', () => {
     for (const removed of ['总库存', '拍下减库存', '退货回补库存', '发货方式']) {
       expect(screen.queryByText(removed)).toBeNull()
     }
+  })
+
+  it('issue #10767：商品描述下方不再显示 OSS 上传提示文案', () => {
+    render(<ProductForm onSubmit={mockOnSubmit} />)
+    expect(screen.queryByText(/支持插入图片与链接/)).toBeNull()
+    expect(screen.queryByText(/插入的图片将上传到 OSS/)).toBeNull()
   })
 
   it('issue #10674：字段标签列左对齐；售卖方式说明句已移除', () => {

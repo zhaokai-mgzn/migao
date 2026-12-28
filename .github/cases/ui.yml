@@ -8012,3 +8012,35 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-207
+    legacy_id: ""
+    title: "新增商品页：去掉商品描述下方「支持插入图片与链接；插入的图片将上传到 OSS」提示文案（issue #10767）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - products
+      - form
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-28：删除这个文案（截图红框：商品描述富文本编辑器下方「支持插入图片与链接；插入的图片将上传到 OSS」）"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 ProductForm：商品描述富文本编辑器下方不再出现「支持插入图片与链接；插入的图片将上传到 OSS」提示文案；编辑器、placeholder、详情图上传与其它字段不变；浏览器侧由测试环境新增商品页复核。"
+    data_checks:
+      - "判据 1（会红）：渲染 ProductForm 后，页面不出现「支持插入图片与链接」/「插入的图片将上传到 OSS」文案，富文本编辑器与详情图上传仍在。执行点 = frontend/admin-web/tests/unit/components/ProductForm.test.tsx。"
+      - "判据 2：不改接口字段、提交载荷、校验与上传行为。"
+    skip_reason: "[backend-contract] 纯前端文案删除断言，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-28 新增（issue #10767）：去掉新增商品页商品描述下方的 OSS 上传提示文案。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ProductForm.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

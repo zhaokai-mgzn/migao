@@ -697,9 +697,6 @@ export default function ProductForm({
             placeholder="图文介绍商品卖点、规格、使用场景等。支持加粗、标题、列表、图片、链接等"
             minHeight={300}
           />
-          <p className="mt-1.5 text-xs text-neutral-500">
-            支持插入图片与链接；插入的图片将上传到 OSS
-          </p>
         </FieldRow>
 
         <div className="mt-5">
