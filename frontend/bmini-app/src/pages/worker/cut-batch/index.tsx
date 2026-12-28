@@ -1,5 +1,5 @@
 /**
- * 整单批量裁剪页（issue #10453）—— `/s/b/<加工单短码>` 的端内落地面（小程序原生页）。
+ * 整单报工页（issue #10453 / #10700）—— `/s/b/<加工单短码>` 的端内落地面（小程序原生页）。
  *
  * 扫码后只做三件事：读整单 → 列出全部套与裁剪项 → 默认勾选可报项。工人可逐套取消、
  * 修改实际裁剪批次，最后点一次“批量报工”。**扫码、登录、默认勾选都不自动记账**。
@@ -53,10 +53,10 @@ import './index.scss'
 const useDidShowSafe = typeof useDidShow === 'function' ? useDidShow : (_cb: () => void) => {}
 const MISSING = '—'
 const NO_CODE_HINT = '没读到整单码：请重新扫加工单上的二维码'
-const READ_FAILED_HINT = '读取裁剪清单失败，请重试'
+const READ_FAILED_HINT = '读取整单报工清单失败，请重试'
 const SUBMIT_FAILED_HINT = '批量报工失败，请重试'
-const NO_SELECTION_HINT = '请至少勾选一套要报工的裁剪'
-const MISSING_BATCH_HINT = '还有裁剪项没确认实际批次'
+const NO_SELECTION_HINT = '请至少勾选一套再批量报工'
+const MISSING_BATCH_HINT = '还有待报工项没确认实际批次'
 
 type PageState = 'loading' | 'login' | 'ready' | 'error'
 
@@ -79,7 +79,7 @@ function fmt(value: unknown): string {
 }
 
 function operationTitle(op: CutBatchOperation): string {
-  const name = String(op.logical_name || op.operation_name || '').trim() || '裁剪'
+  const name = String(op.logical_name || op.operation_name || '').trim() || '报工项'
   const position = String(op.position || op.position_kind || op.position_name || '').trim()
   return position === '' ? name : `${name} · ${position}`
 }
@@ -248,7 +248,7 @@ export default function WorkerCutBatchPage() {
     const reportedOps = Number(res.data?.reported_operations ?? 0)
     setSuccess(
       data.order_kind === 'outbound'
-        ? `已报工：${reportedOps} 项裁剪`
+        ? `已报工：${reportedOps} 项`
         : `已批量报工：${reportedSets} 套 / ${reportedOps} 项`,
     )
     await load()
@@ -403,7 +403,7 @@ export default function WorkerCutBatchPage() {
                       ) : null}
                       {canEditBatch ? (
                         <View className='cut-batch-page__batch'>
-                          <Text className='cut-batch-page__batch-label'>实际裁剪批次</Text>
+                          <Text className='cut-batch-page__batch-label'>实际批次</Text>
                           <Input
                             className='cut-batch-page__input'
                             data-testid={`cut-batch-batch-input-${op.operation_id}`}
