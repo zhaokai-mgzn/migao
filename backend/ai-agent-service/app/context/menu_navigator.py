@@ -83,7 +83,7 @@ from typing import Any, Dict, FrozenSet, Iterable, Optional, Sequence, Tuple
 #: （#7087 起「工作台」组已整组撤销：经营概览升为最前席位一级项、每日简报菜单项删除。）
 MENU_GROUPS: Tuple[Tuple[str, str], ...] = (
     ("customer-service", "客户服务"),
-    # 订单/商品（2026-11-06 用户裁定）：旧「交易管理」+「基础资料」合并 —— 销售订单 / 商品管理 /
+    # 订单/商品（2026-11-06 用户裁定）：旧「交易管理」+「基础资料」合并 —— 订单管理 / 商品管理 /
     # 价格本 / 客户列表（开单链：卖什么 → 什么价 → 卖给谁 → 成交）
     ("orders-products", "订单/商品"),
     ("production-center", "生产管理"),
@@ -250,7 +250,7 @@ NAV_FEATURES: Tuple[NavFeature, ...] = (
     NavFeature("customers", "客户列表（客户）", (("orders-products", "客户列表"),), ("客户列表", "客户")),
     NavFeature("knowledge", "知识库", (("customer-service", "知识库"),), ("知识库",)),
     NavFeature("after-sales", "售后工单（退换货）", (("customer-service", "售后工单"),), ("售后工单", "退换货")),
-    # 2026-10-20（issue #7354）：菜单正名「销售订单」；旧名「订单列表」保留为说法（老用户按旧叫法仍能命中）。
+    # 2026-10-20（issue #7354）：菜单正名「订单管理」；旧名「订单列表」保留为说法（老用户按旧叫法仍能命中）。
     NavFeature("orders", "订单管理（订单列表 / 订单）", (("orders-products", "订单管理"),), ("订单管理", "订单列表", "订单")),
     NavFeature("finance", "财务对账（对账）", (("finance-center", "财务对账"),), ("财务对账", "对账")),
     # 🔴 2026-10-24（issue #7593）：`NavFeature("approvals", …)` **同批删除** —— 判据 9 要求
