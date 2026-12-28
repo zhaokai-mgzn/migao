@@ -5,11 +5,13 @@
 
 package com.migao.admin.controller;
 
+import com.migao.admin.dto.BatchLossViews;
 import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.dto.BatchStocktakeRequest;
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.service.BatchStocktakeService;
+import com.migao.admin.service.StockBatchClosureService;
 import com.migao.admin.service.StockBatchConsumptionService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,6 +62,9 @@ class StockBatchControllerTest extends BaseControllerTest {
 
     @Mock
     private BatchStocktakeService batchStocktakeService;
+
+    @Mock
+    private StockBatchClosureService stockBatchClosureService;
 
     @InjectMocks
     private StockBatchController stockBatchController;
@@ -113,6 +118,29 @@ class StockBatchControllerTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.data.items[0].batchNo").value("PC-20261001-0001"))
                 .andExpect(jsonPath("$.data.items[0].remainingMeters").value(46.5));
         verify(stockBatchConsumptionService).remainingPage(TEST_TENANT_ID, null, null, "PC-20261001", 2L, 1L);
+    }
+
+    @Test
+    @DisplayName("PR-119 GET /loss-stats —— 200：租户 + 商品/SKU 过滤下传，响应回汇总与逐批次损耗行")
+    void lossStatsOk() throws Exception {
+        when(stockBatchClosureService.lossStats(TEST_TENANT_ID, "prod-1", 12L))
+                .thenReturn(new BatchLossViews.LossStats(1, new BigDecimal("60"),
+                        new BigDecimal("55"), new BigDecimal("5"), new BigDecimal("0.0833"),
+                        new BigDecimal("50"), 0,
+                        List.of(new BatchLossViews.LossRow(7L, "PC-20260901-0001", "prod-1", 12L,
+                                "SKU-A", new BigDecimal("60"), new BigDecimal("55"), new BigDecimal("5"),
+                                new BigDecimal("0.0833"), new BigDecimal("10"), new BigDecimal("50"),
+                                "exhausted", "张三", null, null))));
+
+        mockMvc.perform(get(BASE + "/loss-stats").param("productId", "prod-1").param("skuId", "12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.closedCount").value(1))
+                .andExpect(jsonPath("$.data.totalLossMeters").value(5))
+                .andExpect(jsonPath("$.data.rows[0].batchNo").value("PC-20260901-0001"))
+                .andExpect(jsonPath("$.data.rows[0].lossRate").value(0.0833))
+                .andExpect(jsonPath("$.data.rows[0].closeReason").value("exhausted"));
+        verify(stockBatchClosureService).lossStats(TEST_TENANT_ID, "prod-1", 12L);
     }
 
     @Test

@@ -64,6 +64,10 @@ public class ProductionCutBatchService {
     private final ProductionService productionService;
     private final ClientRequestIdService clientRequestIdService;
 
+    /** 批次结清终态守卫（V277 / issue #10745）：已结清批次不能再裁剪报工；未接线 ⇒ 跳过。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private StockBatchClosureService stockBatchClosureService;
+
     /**
      * 读面：本单全部成品套帘 + 裁剪工序 + 批次要求。
      *
@@ -286,6 +290,9 @@ public class ProductionCutBatchService {
 
         List<Map<String, Object>> items = new ArrayList<>();
         for (ApplyItem item : applyItems) {
+            if (stockBatchClosureService != null) {
+                stockBatchClosureService.rejectIfClosed(tenantId, item.batchNo);
+            }
             Map<String, Object> applied = productionService.applyScanComplete(
                     order, po, item.operation, item.qty, item.qty, "normal",
                     identity, tenantId, item.batchNo);

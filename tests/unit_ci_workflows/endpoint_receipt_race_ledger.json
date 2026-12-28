@@ -111,6 +111,11 @@
       "table": "raw_material_scraps",
       "reason": "issue #10469：报废原料在订单终止（取消/作废）内部按批次净消耗幂等登记，不是独立 HTTP 写端点；对外回执由订单取消/作废端点及其既有幂等判据承担，本写入点只做 ON CONFLICT DO NOTHING 防重复行（0 行=已登记）。",
       "restart_condition": "若新增直接 HTTP 报废原料写端点（或改变订单终止的回执语义），同步补端点级判据（HTTP 状态 + 回执体 + 并发只落一条）并从 deferred 移入 sites。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/StockBatchClosureService.java::closureMapper": {
+      "table": "stock_batch_closures",
+      "reason": "issue #10745：批次损耗结清写入走 StockBatchClosureMapper#insertIgnoreConflict（ON CONFLICT (tenant_id, batch_id) DO NOTHING），冲突 / 同 run 重放由服务回读既有结清记录（不抛异常、不污染事务）；端点级并发回执判据需要真库并发驱动库存修正端点（worker correction / 盘点实盘 0 同时结清同一批次只落一条），当前由服务层幂等单测覆盖（StockBatchClosureServiceTest::conflictReturnsPersistedClosure、BatchStocktakeServiceTest 同 run 重放），端点级并发判据待补。",
+      "restart_condition": "补真库端点并发判据（双并发把同一批次实盘填 0 ⇒ 只有一条结清记录且回执幂等）后，从 deferred 移入 sites。"
     }
   }
 }

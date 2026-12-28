@@ -340,6 +340,11 @@
       "table": "finance_statement_lines",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/service/FinanceStatementService.java",
       "note": "issue #10479：导入草稿时按行哈希去重并 catch DuplicateKeyException 计入 duplicate，不冒泡 500；最终匹配的唯一订单索引由最终确认门预检 + 同事务写入保证，冲突按业务校验拒绝。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/StockBatchClosureService.java::closureMapper": {
+      "table": "stock_batch_closures",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/StockBatchClosureMapper.java",
+      "note": "issue #10745：批次损耗结清走 StockBatchClosureMapper#insertIgnoreConflict（ON CONFLICT (tenant_id, batch_id) DO NOTHING）；0 行 = 并发/重放已结清 ⇒ 读回既有记录，不抛异常、不污染事务。"
     }
   }
 }

@@ -9,6 +9,7 @@ import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.dto.BatchStocktakeRequest;
 import com.migao.admin.entity.ProductSku;
 import com.migao.admin.entity.StockBatch;
+import com.migao.admin.entity.StockBatchClosure;
 import com.migao.admin.entity.StockBatchConsumption;
 import com.migao.admin.entity.StockLedger;
 import com.migao.admin.exception.BusinessException;
@@ -31,11 +32,13 @@ import org.mockito.quality.Strictness;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -69,6 +72,7 @@ class BatchStocktakeServiceTest {
     private static final Long SKU_ID = 12L;
 
     @Mock private StockBatchMapper stockBatchMapper;
+    @Mock private StockBatchClosureService closureService;
     @Mock private StockBatchConsumptionMapper consumptionMapper;
     @Mock private ProductSkuMapper productSkuMapper;
     @Mock private StockLedgerMapper stockLedgerMapper;
@@ -396,5 +400,64 @@ class BatchStocktakeServiceTest {
         verify(stockBatchMapper, never()).updateById(any(StockBatch.class));
         verify(stockBatchMapper, never()).update(any(StockBatch.class), any(Wrapper.class));
         verify(stockBatchMapper, never()).deleteById(any(java.io.Serializable.class));
+    }
+
+    @Test
+    @DisplayName("V276 实盘 0 ⇒ 本次修正同时结清（含账面余量本来就为 0 的零写入情形）；原因随修正原因")
+    void zeroActualClosesBatchEvenWhenLedgerAlreadyZero() {
+        service.setClosureService(closureService);
+        stubBatches(batch(7L, "PC-20260901-0001", "60"));
+        stubConsumed(7L, "-60");
+        when(closureService.findByBatchIds(eq(TENANT), any())).thenReturn(Map.of());
+        BatchStocktakeRequest.Line l = line(7L, "0");
+        l.setCloseReason(StockBatchClosure.REASON_SCRAPPED);
+
+        BatchStockViews.StocktakeResult result = service.stocktake(TENANT, PRODUCT_ID, RUN_ID,
+                List.of(l));
+
+        assertThat(result.unchangedCount()).isEqualTo(1);
+        ArgumentCaptor<BatchStockViews.BatchRemaining> captor =
+                ArgumentCaptor.forClass(BatchStockViews.BatchRemaining.class);
+        verify(closureService).closeIfAbsent(eq(TENANT), captor.capture(), eq(RUN_ID),
+                eq(StockBatchClosure.REASON_SCRAPPED), isNull(), isNull());
+        assertThat(captor.getValue().batchId()).isEqualTo(7L);
+        assertNoWrites();
+    }
+
+    @Test
+    @DisplayName("V276 已结清批次（不同 run）再次盘点/修正 ⇒ 409，任何写入之前拒绝")
+    void closedBatchRejectsAnotherRun() {
+        service.setClosureService(closureService);
+        stubBatches(batch(7L, "PC-20260901-0001", "60"));
+        StockBatchClosure existing = StockBatchClosure.builder()
+                .batchId(7L).stocktakeRunId("PD-OTHER").closeReason("exhausted").build();
+        when(closureService.findByBatchIds(eq(TENANT), any())).thenReturn(Map.of(7L, existing));
+
+        assertThatThrownBy(() -> service.stocktake(TENANT, PRODUCT_ID, RUN_ID, List.of(line(7L, "0"))))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> {
+                    BusinessException be = (BusinessException) e;
+                    assertThat(be.getCode()).isEqualTo(StockBatchClosureService.ERR_BATCH_CLOSED);
+                    assertThat(be.getHttpStatus()).isEqualTo(409);
+                });
+        assertNoWrites();
+    }
+
+    @Test
+    @DisplayName("V276 同一 run 的重放仍按幂等回放走，不重复结清")
+    void sameRunReplayDoesNotCloseAgain() {
+        service.setClosureService(closureService);
+        stubBatches(batch(7L, "PC-20260901-0001", "60"));
+        StockBatchClosure existing = StockBatchClosure.builder()
+                .batchId(7L).stocktakeRunId(RUN_ID).closeReason("exhausted").build();
+        when(closureService.findByBatchIds(eq(TENANT), any())).thenReturn(Map.of(7L, existing));
+        stubConsumed(7L, "-60");
+
+        BatchStockViews.StocktakeResult result = service.stocktake(TENANT, PRODUCT_ID, RUN_ID,
+                List.of(line(7L, "0")));
+
+        assertThat(result.unchangedCount()).isEqualTo(1);
+        verify(closureService, never()).closeIfAbsent(any(), any(), any(), any(), any(), any());
+        assertNoWrites();
     }
 }

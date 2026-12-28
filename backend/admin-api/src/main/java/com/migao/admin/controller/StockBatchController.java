@@ -2,6 +2,7 @@ package com.migao.admin.controller;
 
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
+import com.migao.admin.dto.BatchLossViews;
 import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.dto.BatchStocktakeRequest;
 import com.migao.admin.dto.PageResponse;
@@ -10,6 +11,7 @@ import com.migao.admin.entity.StockBatchConsumption;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.security.RequirePermission;
 import com.migao.admin.service.BatchStocktakeService;
+import com.migao.admin.service.StockBatchClosureService;
 import com.migao.admin.service.StockBatchConsumptionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,14 +28,15 @@ import java.util.List;
 /**
  * 批次账只读查询（V116，issue #5145 阶段 1）。
  *
- * <p>**8 个 GET 端点**（逐条可数；⚠️ 原写「四个读面……另有一个消耗台账分页端点」是 #5159 之前的
+ * <p>**9 个 GET 端点**（逐条可数；⚠️ 原写「四个读面……另有一个消耗台账分页端点」是 #5159 之前的
  * 旧账 —— 两个省料端点长进来后没人改这句。条数现由
  * `tests/unit_ci_workflows/test_agent_permission_parity.py` 判据 13 钉住：**增删端点必须同批改这里**）：
  * ① 批次余量（派生 = 入库量 − Σ消耗）；② 剩余量分布（四档）；③ 对账
  * （{@code Σ批次余量} vs {@code product_skus.stock} 的差额 —— 路线 A 的交换条件）；
  * ④ 派工候选 + 建议值（生成加工单界面用）；⑤ 消耗台账分页（按批次 / 加工单 / 订单都能查回来）；
  * ⑥ 省料度量看板 + ⑦ 省料趋势（issue #5159，见下方两条端点各自的 javadoc）；
- * ⑧ **批次余量分页**（issue #7604，库存明细页首屏的默认列表 —— 与 ① 的分工见该端点 javadoc）。</p>
+ * ⑧ **批次余量分页**（issue #7604，库存明细页首屏的默认列表 —— 与 ① 的分工见该端点 javadoc）；
+ * ⑨ **批次损耗统计**（V277 / issue #10745，按批次 + 汇总，口径 = 入库 − 累计裁出，结清时结算）。</p>
  *
  * <p><b>写端点只有 1 个</b>（V143 / issue #5865）：{@code POST /stocktake} 按批次盘点。
  * 它**不自己写库**：差异经 {@code StockBatchConsumptionService#applyStocktake} 落批次分录，
@@ -52,6 +55,8 @@ public class StockBatchController {
     private final StockBatchConsumptionService stockBatchConsumptionService;
 
     private final BatchStocktakeService batchStocktakeService;
+
+    private final StockBatchClosureService stockBatchClosureService;
 
     /**
      * **按批次库存盘点**（最小录入式，V143 / issue #5865）：实盘为准，差异落批次分录 + SKU 库存同事务对齐。
@@ -138,6 +143,24 @@ public class StockBatchController {
         Long tenantId = TenantContext.getTenantId();
         return ApiResponse.success(stockBatchConsumptionService.remainingPage(
                 tenantId, productId, skuId, keyword, page, size));
+    }
+
+    /**
+     * **批次损耗统计**（V277 / issue #10745）：已结清批次（用尽 / 报废）的损耗汇总 + 逐批次行。
+     *
+     * GET /api/admin/batch-stock/loss-stats?productId=xxx&skuId=12
+     *
+     * <p>口径：<b>损耗 = 入库米数 − 累计裁出米数</b>（不拆分裁剪超耗与来料短米），
+     * 在用尽/报废（库存修正实盘填 0）时结清定稿；负数损耗（溢余）如实返回，不 clamp。
+     * 无已结清批次 ⇒ 合计/比率为 {@code null}（不冒充 0）。</p>
+     */
+    @RequirePermission("product:list")
+    @GetMapping("/loss-stats")
+    public ApiResponse<BatchLossViews.LossStats> lossStats(
+            @RequestParam(required = false) String productId,
+            @RequestParam(required = false) Long skuId) {
+        Long tenantId = TenantContext.getTenantId();
+        return ApiResponse.success(stockBatchClosureService.lossStats(tenantId, productId, skuId));
     }
 
     /**

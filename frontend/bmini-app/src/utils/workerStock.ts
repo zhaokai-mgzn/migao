@@ -30,6 +30,9 @@ export interface StockBatchRow {
   inbound_no?: string | null
   received_date?: string | null
   remaining_meters?: number | string | null
+  /** 已结清（用尽/报废）—— 终态，不能再修正（V277 / issue #10745） */
+  closed?: boolean
+  close_reason?: string | null
 }
 
 /** 修正原因（服务端下发：`code` 机器可判、`label` 给人看 —— 端侧**不**另写一份选项）。 */
@@ -52,6 +55,12 @@ export interface CorrectionReceipt {
   after_meters?: number | string | null
   worker_name?: string | null
   worker_no?: string | null
+  /** 本次修正是否把批次结清（实盘填 0）与损耗快照（V277 / issue #10745） */
+  closed?: boolean
+  close_reason?: string | null
+  loss_meters?: number | string | null
+  loss_rate?: number | string | null
+  loss_amount?: number | string | null
 }
 
 /**
@@ -164,6 +173,14 @@ export function formatDelta(value: number | string | null | undefined): string {
   return `${num > 0 ? '+' : ''}${text} 米`
 }
 
+/** 损耗率（服务端给小数 4 位，如 0.0833 ⇒ 8.33%）；缺值 ⇒ —（不冒充 0） */
+export function formatLossRate(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === '') return MISSING
+  const num = Number(value)
+  if (!Number.isFinite(num)) return MISSING
+  return `${(num * 100).toFixed(2)}%`
+}
+
 /**
  * 回执文案（**三态分开说**；未知状态如实显示原值，不猜成成功）。
  *
@@ -174,16 +191,21 @@ export function describeCorrection(receipt: CorrectionReceipt | null | undefined
   const status = receipt?.status ?? ''
   const batchNo = receipt?.batch_no ?? ''
   const after = formatMeters(receipt?.after_meters)
+  const closed = receipt?.closed
+    ? `；本批次已结清（${receipt.close_reason === 'scrapped' ? '报废' : '用尽'}），损耗 ${formatMeters(receipt.loss_meters)}`
+      + (receipt.loss_rate != null ? `（损耗率 ${formatLossRate(receipt.loss_rate)}）` : '')
+    : ''
   if (status === CORRECTION_APPLIED) {
-    return `已修正：批次 ${batchNo} 现在记为 ${after}（盘前 ${formatMeters(receipt?.before_meters)}，差异 ${formatDelta(receipt?.delta_meters)}）`
+    return `已修正：批次 ${batchNo} 现在记为 ${after}（盘前 ${formatMeters(receipt?.before_meters)}，差异 ${formatDelta(receipt?.delta_meters)}）${closed}`
   }
   if (status === CORRECTION_UNCHANGED) {
-    return `批次 ${batchNo} 与系统一致（${after}），本次未写入任何变更`
+    return `批次 ${batchNo} 与系统一致（${after}），本次未写入任何变更${closed}`
   }
   if (status === CORRECTION_REPLAYED) {
-    return `这次提交此前已记过账（批次 ${batchNo} 已是 ${after}），未重复修正`
+    return `这次提交此前已记过账（批次 ${batchNo} 已是 ${after}），未重复修正${closed}`
   }
-  return status === '' ? '提交完成，但系统未返回状态，请刷新后核对批次余量' : `提交完成（状态：${status}）`
+  const base = status === '' ? '提交完成，但系统未返回状态，请刷新后核对批次余量' : `提交完成（状态：${status}）`
+  return base + closed
 }
 
 /** 一行搜索结果的副标题：品名 · 货号 · 缸号（都缺 ⇒ `—`；**不**摆内部 id）。 */
@@ -191,5 +213,8 @@ export function rowSubtitle(row: StockBatchRow | null | undefined): string {
   const parts = [row?.product_name, row?.sku_code, row?.dye_lot]
     .map((part) => (part == null ? '' : String(part).trim()))
     .filter((part) => part !== '')
+  if (row?.closed) {
+    parts.push('已结清')
+  }
   return parts.length > 0 ? parts.join(' · ') : MISSING
 }

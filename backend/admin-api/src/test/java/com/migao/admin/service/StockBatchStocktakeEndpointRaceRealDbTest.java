@@ -209,7 +209,7 @@ class StockBatchStocktakeEndpointRaceRealDbTest {
                         .stocktake(tenantId, productId, runId, lines));
             }
         };
-        mockMvc = MockMvcBuilders.standaloneSetup(new StockBatchController(null, dispatcher))
+        mockMvc = MockMvcBuilders.standaloneSetup(new StockBatchController(null, dispatcher, null))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 

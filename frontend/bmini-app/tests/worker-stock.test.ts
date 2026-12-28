@@ -17,6 +17,7 @@ import {
   buildCorrectionBody,
   describeCorrection,
   formatDelta,
+  formatLossRate,
   formatMeters,
   newCorrectionRequestId,
   parseActualMeters,
@@ -146,4 +147,43 @@ describe('幂等键', () => {
     expect(a.length).toBeLessThanOrEqual(48)
     expect(a).not.toBe(b)
   })
+
+describe('批次结清（V277 / issue #10745）', () => {
+  const base = {
+    batch_id: 7,
+    batch_no: 'PC-20261020-0007',
+    status: 'applied',
+    before_meters: 4,
+    actual_meters: 0,
+    delta_meters: -4,
+    after_meters: 0,
+    closed: true,
+    close_reason: 'scrapped',
+    loss_meters: 5,
+    loss_rate: 0.0833,
+  }
+
+  it('⑪ 已结清回执：三态都带「已结清 + 损耗 + 损耗率」，报废/用尽不混淆', () => {
+    for (const status of ['applied', 'unchanged', 'replayed']) {
+      const text = describeCorrection({ ...base, status })
+      expect(text).toContain('已结清')
+      expect(text).toContain('报废')
+      expect(text).toContain('5 米')
+      expect(text).toContain('8.33%')
+    }
+    expect(describeCorrection({ ...base, close_reason: 'exhausted' })).toContain('用尽')
+  })
+
+  it('⑫ 损耗率：小数 → 百分比，缺值 ⇒ —（不冒充 0）', () => {
+    expect(formatLossRate(0.0833)).toBe('8.33%')
+    expect(formatLossRate('0')).toBe('0.00%')
+    expect(formatLossRate(null)).toBe('—')
+    expect(formatLossRate(undefined)).toBe('—')
+  })
+
+  it('⑬ 已结清批次副标题带「已结清」，未结清不受影响', () => {
+    expect(rowSubtitle({ ...ROW, closed: true })).toContain('已结清')
+    expect(rowSubtitle(ROW)).not.toContain('已结清')
+  })
+})
 })

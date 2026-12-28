@@ -6,6 +6,7 @@ import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.dto.WorkerBatchCorrectionRequest;
 import com.migao.admin.entity.Product;
+import com.migao.admin.entity.StockBatchClosure;
 import com.migao.admin.entity.User;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.ProductMapper;
@@ -342,5 +343,41 @@ class WorkerBatchStockServiceTest {
         cell.put("reason", null);
         cell.put("reference", null);
         return cell;
+    }
+
+    @Test
+    @DisplayName("⑮ 实盘 0 ⇒ 传给唯一写面的行带结清原因（damaged → scrapped，其余 → exhausted），回执带损耗数")
+    void zeroActualSendsCloseReasonAndReceiptCarriesLoss() {
+        StockBatchClosureService closureService = mock(StockBatchClosureService.class);
+        service.setClosureService(closureService);
+        when(batchStockService.remainingOfBatch(TENANT, BATCH_ID)).thenReturn(remaining("4"));
+        when(batchStocktakeService.stocktake(any(), anyString(), anyString(), any(), any()))
+                .thenReturn(new BatchStockViews.StocktakeResult("wc-z", PRODUCT_ID, 1, 0, 0,
+                        new BigDecimal("-4"),
+                        List.of(line(BatchStockViews.STOCKTAKE_APPLIED, "4", "0", "-4", "0"))));
+        StockBatchClosure closure = StockBatchClosure.builder()
+                .batchId(BATCH_ID).inboundMeters(new BigDecimal("60")).cutMeters(new BigDecimal("56"))
+                .lossMeters(new BigDecimal("4")).unitCost(new BigDecimal("10"))
+                .closeReason(StockBatchClosure.REASON_SCRAPPED).build();
+        when(closureService.findByBatch(TENANT, BATCH_ID)).thenReturn(closure);
+
+        Map<String, Object> damaged = service.correct(TENANT, zhang(), request("0", "damaged", "z"));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<com.migao.admin.dto.BatchStocktakeRequest.Line>> lines =
+                ArgumentCaptor.forClass(List.class);
+        verify(batchStocktakeService).stocktake(eq(TENANT), eq(PRODUCT_ID), eq("wc-z"),
+                lines.capture(), any());
+        assertThat(lines.getValue().get(0).getCloseReason()).isEqualTo(StockBatchClosure.REASON_SCRAPPED);
+        assertThat(damaged.get("closed")).isEqualTo(true);
+        assertThat(damaged.get("close_reason")).isEqualTo("scrapped");
+        assertThat((BigDecimal) damaged.get("loss_meters")).isEqualByComparingTo("4");
+        assertThat((BigDecimal) damaged.get("loss_rate")).isEqualByComparingTo("0.0667");
+
+        service.correct(TENANT, zhang(), request("0", "miscount", "y"));
+        ArgumentCaptor<List<com.migao.admin.dto.BatchStocktakeRequest.Line>> second =
+                ArgumentCaptor.forClass(List.class);
+        verify(batchStocktakeService).stocktake(eq(TENANT), eq(PRODUCT_ID), eq("wc-y"),
+                second.capture(), any());
+        assertThat(second.getValue().get(0).getCloseReason()).isEqualTo(StockBatchClosure.REASON_EXHAUSTED);
     }
 }

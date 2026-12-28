@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 
 const mockGetProduct = vi.fn()
+const mockLossStats = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   productApi: {
@@ -77,6 +78,10 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
+vi.mock('@/lib/batch-loss-api', () => ({
+  batchLossApi: { stats: (...a: unknown[]) => mockLossStats(...a) },
+}))
+
 vi.mock('@/lib/request', () => ({ default: { patch: vi.fn() } }))
 
 vi.mock('next/navigation', () => {
@@ -114,6 +119,7 @@ const mockProduct = {
 
 describe('商品详情两区与层级（issue #8934）', () => {
   beforeEach(() => {
+    mockLossStats.mockResolvedValue({ data: { data: { closedCount: 0, unknownCostCount: 0, rows: [] } } })
     vi.clearAllMocks()
     mockGetProduct.mockResolvedValue({ data: { data: mockProduct } })
   })

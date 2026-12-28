@@ -4,11 +4,14 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.dto.BatchStocktakeRequest;
 import com.migao.admin.entity.ProductSku;
+import com.migao.admin.entity.StockBatchClosure;
 import com.migao.admin.entity.StockLedger;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.ProductSkuMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -81,6 +84,12 @@ public class BatchStocktakeService {
     private final StockLedgerService stockLedgerService;
 
     /**
+     * 批次损耗结清服务（V277 / issue #10745）：实盘填 0 ⇒ 同一事务内落结清记录。
+     * 可为 null（既有单测直接 new 本服务）⇒ 不落结清，行为与改前逐字相同。
+     */
+    @Autowired(required = false) @Setter private StockBatchClosureService closureService;
+
+    /**
      * 提交一次盘点（最小录入式）：按货号，逐批次录实盘米数，差异落分录 + SKU 库存对齐。
      *
      * <p><b>校验全部先于写入</b>（fail-closed）：任何一行不合法 ⇒ 一个字节都不落
@@ -119,6 +128,7 @@ public class BatchStocktakeService {
 
         // ① 逐行归一 + 准入 + 去重（**全部先于任何写入**）
         Map<Long, BigDecimal> wanted = new LinkedHashMap<>();
+        Map<Long, String> closeReasonByBatchId = new LinkedHashMap<>();
         for (BatchStocktakeRequest.Line line : lines) {
             if (line == null || line.getBatchId() == null) {
                 throw BusinessException.validationError("盘点明细缺少批次 id（batchId）");
@@ -134,6 +144,7 @@ public class BatchStocktakeService {
                 throw BusinessException.validationError(String.format(
                         "同一批次在本次盘点里出现了多次：批次 %d —— 请合并成一行后重试", line.getBatchId()));
             }
+            closeReasonByBatchId.put(line.getBatchId(), line.getCloseReason());
         }
 
         // ② 盘前余量 = **读面的派生余量**（全仓唯一口径；不自己聚合 Σdelta）
@@ -144,6 +155,22 @@ public class BatchStocktakeService {
         }
         // ③ 幂等的读半边：本次运行已经记过账的批次 ⇒ 跳过（不双记）
         Set<Long> alreadyRecorded = batchStockService.stocktakeRecordedBatchIds(tenantId, runId);
+
+        // ③b 已结清批次是终态（V277 / issue #10745）：只有同一 run 的幂等重放可以继续，
+        //     其他任何盘点/修正（哪怕实盘又填正数）一律 409 拒绝 —— 损耗数已定稿，不许悄悄改账。
+        Map<Long, StockBatchClosure> closures = closureService == null
+                ? Map.of() : closureService.findByBatchIds(tenantId, wanted.keySet());
+        // 全部先于写入（fail-closed）：任何一行命中「已结清 + 不同 run」⇒ 整笔拒绝、一个字节都不落
+        for (Long batchId : wanted.keySet()) {
+            StockBatchClosure closure = closures.get(batchId);
+            if (closure != null && !runId.equals(closure.getStocktakeRunId())) {
+                throw new BusinessException(StockBatchClosureService.ERR_BATCH_CLOSED,
+                        String.format("批次 %s 已结清（用尽 / 报废），不能再盘点或修正（本次未写入）",
+                                closure.getBatchNo()), 409,
+                        "已结清批次是终态：损耗数已按「入库 − 累计裁出」定稿。若这批其实还有布，"
+                                + "请联系管理员核对结清记录");
+            }
+        }
 
         List<BatchStockViews.StocktakeLineResult> results = new ArrayList<>();
         List<StockBatchConsumptionService.StocktakeAdjustment> adjustments = new ArrayList<>();
@@ -160,11 +187,20 @@ public class BatchStocktakeService {
                         entry.getKey(), productId));
             }
             BigDecimal actual = entry.getValue();
+            StockBatchClosure closure = closures.get(batch.batchId());
             if (alreadyRecorded.contains(batch.batchId())) {
                 replayed++;
                 results.add(row(batch, actual, BigDecimal.ZERO, batch.remainingMeters(),
                         BatchStockViews.STOCKTAKE_REPLAYED));
                 continue;
+            }
+            // 实盘 = 0 ⇒ 本次修正同时结清本批次（含「账面余量本来就为 0」的零写入情形）：
+            // 结清记录与盘点分录同一事务；同一 run 重放/并发由唯一索引幂等兜住。
+            if (actual.signum() == 0 && closureService != null && closure == null) {
+                closureService.closeIfAbsent(tenantId, batch, runId,
+                        closeReasonByBatchId.get(entry.getKey()),
+                        audit == null ? null : audit.operator(),
+                        audit == null ? null : audit.notePrefix());
             }
             BigDecimal delta = actual.subtract(StockQuantity.orZero(batch.remainingMeters()));
             if (delta.signum() == 0) {

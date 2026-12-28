@@ -445,3 +445,57 @@ it('issue #10605 M6 / M25：搜索 placeholder 不含研发词「模糊查询」
   expect(screen.getByTestId('worker-stock-reason-damaged').textContent).toContain('✓')
   expect(screen.getByTestId('worker-stock-reason-miscount').textContent).not.toContain('✓')
 })
+
+it('⑯ 实盘填 0：确认文案说明会结清并结算损耗；回执显示已结清 + 损耗', async () => {
+  mockSubmit.mockResolvedValue({
+    success: true,
+    data: receipt({
+      status: 'unchanged',
+      before_meters: 0,
+      actual_meters: 0,
+      delta_meters: 0,
+      after_meters: 0,
+      closed: true,
+      close_reason: 'exhausted',
+      loss_meters: 3.5,
+      loss_rate: 0.0583,
+    }),
+  })
+  await renderLoggedIn()
+  await selectAndFill('0')
+  fireEvent.click(screen.getByTestId('worker-stock-submit'))
+
+  await waitFor(() => expect(mockShowModal).toHaveBeenCalledTimes(1))
+  const content = String(mockShowModal.mock.calls[0][0].content ?? '')
+  expect(content).toContain('结清')
+  expect(content).toContain('损耗')
+  const card = await screen.findByTestId('worker-stock-receipt')
+  expect(card.textContent).toContain('已结清')
+  const loss = screen.getByTestId('worker-stock-receipt-loss')
+  expect(loss.textContent).toContain('3.5 米')
+  expect(loss.textContent).toContain('5.83%')
+})
+
+it('⑰ 已结清批次：搜索行标已结清、面板提示不能再修正、提交按钮禁用', async () => {
+  mockSearch.mockResolvedValue({
+    success: true,
+    data: { items: [{ ...ROW, closed: true, close_reason: 'exhausted' }], total: 1, page: 1, size: 20, reasons: REASONS },
+  })
+  await renderLoggedIn()
+  expect(screen.getByTestId('worker-stock-row-meta-0').textContent).toContain('已结清')
+  fireEvent.click(screen.getByTestId('worker-stock-row-0'))
+  expect((await screen.findByTestId('worker-stock-closed-hint')).textContent).toContain('不能再修正')
+  expect((screen.getByTestId('worker-stock-submit') as HTMLButtonElement).disabled).toBe(true)
+})
+
+it('⑱ 账面余量为 0 但未结清：面板只提示填 0 结清，不自动结清', async () => {
+  mockSearch.mockResolvedValue({
+    success: true,
+    data: { items: [{ ...ROW, remaining_meters: 0 }], total: 1, page: 1, size: 20, reasons: REASONS },
+  })
+  await renderLoggedIn()
+  fireEvent.click(screen.getByTestId('worker-stock-row-0'))
+  const hint = await screen.findByTestId('worker-stock-zero-hint')
+  expect(hint.textContent).toContain('实盘填 0')
+  expect(hint.textContent).toContain('结清')
+})
