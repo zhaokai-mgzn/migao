@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft,
   User,
   Phone,
   Package,
@@ -20,7 +19,7 @@ import { toast } from 'sonner'
 import { afterSalesApi, reworkOrderApi } from '@/lib/api'
 import { loadErrorMessage } from '@/lib/api-error'
 import { displayEnum } from '@/lib/enum-display'
-import { Button, Card, Loading, Modal, Badge, EmptyState } from '@/components/ui'
+import { BackButton, Button, Card, Loading, Modal, Badge, EmptyState } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import { useRouteId } from '@/lib/use-route-id'
 import { usePermission } from '@/lib/permission'
@@ -300,12 +299,7 @@ export default function AfterSalesDetailPage() {
       {/* 页面标题 */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-4">
-          <button
-            onClick={() => router.push('/after-sales')}
-            className="p-2 hover:bg-neutral-100 rounded-lg transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5 text-neutral-600" />
-          </button>
+          <BackButton label="返回工单列表" onClick={() => router.push('/after-sales')} />
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-xl font-semibold text-neutral-900">工单详情</h1>

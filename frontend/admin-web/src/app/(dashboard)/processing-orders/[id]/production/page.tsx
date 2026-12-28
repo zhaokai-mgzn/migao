@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, ArrowLeft, RefreshCw, ShieldOff, Wrench } from 'lucide-react'
-import { Button, Modal } from '@/components/ui'
+import { AlertCircle, RefreshCw, ShieldOff, Wrench } from 'lucide-react'
+import { BackButton, Button, Modal } from '@/components/ui'
 import StatusBadge from '@/components/ui/StatusBadge'
 import { cn, formatFullDateTime } from '@/lib/utils'
 import { chipToneClasses } from '@/lib/status-chip'
@@ -392,14 +392,7 @@ export default function ProcessingOrderProductionPage() {
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  aria-label="返回加工单列表"
-                  onClick={() => router.push('/processing-orders')}
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </Button>
+                <BackButton label="返回加工单列表" onClick={() => router.push('/processing-orders')} />
                 <div>
                   <h1 className="text-xl font-semibold text-neutral-900">加工单生产明细</h1>
                   <p className="mt-0.5 text-sm text-neutral-500">

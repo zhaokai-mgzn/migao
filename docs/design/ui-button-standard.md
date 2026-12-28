@@ -46,6 +46,11 @@
 `PageHeader` 只保留 sr-only 语义标题，不再承载操作。判据 = `frontend/admin-web/tests/unit/list-toolbar-guard.test.ts`
 （PageHeader 出现操作 / `ListToolbar` 缺 `leading` 即红）。
 
+**返回导航的位置（issue #10756）**：返回按钮也不单独占行 —— 统一用共享 `BackButton`（32px 图标按钮，
+`aria-label` 说明返回目标），并入页面已有的第一行内容：首个卡片标题行 / 步骤条 / 已有头部行。
+不要写裸 `<ArrowLeft>` 返回按钮，也不要再包一层只放返回控件的顶层 div。判据 =
+`frontend/admin-web/tests/unit/back-button-guard.test.ts`（裸箭头 / 只包返回的顶层 div / 漏接共享原语即红）。
+
 ## 3. 按钮：尺寸与图标
 
 | 维度 | 规范 | 说明 |

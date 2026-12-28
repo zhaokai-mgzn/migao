@@ -3,8 +3,8 @@ import { useClientListPage } from '@/lib/list-page'
 import Pagination from '@/components/ui/Pagination'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
-import { ArrowLeft, Search, Trash2 } from 'lucide-react'
+import { Search, Trash2 } from 'lucide-react'
+import BackButton from '@/components/ui/BackButton'
 import PageHeader from '@/components/ui/PageHeader'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -173,15 +173,7 @@ export default function MemoriesPage() {
   }
 
   return (
-    <div className="space-y-4 p-6" data-testid="memories-page">
-      <Link
-        href="/settings"
-        className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-700"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        返回企业设置
-      </Link>
-
+    <div className="flex flex-col gap-4 p-6" data-testid="memories-page">
       <PageHeader
         title="AI 记忆"
         subtitle="AI 记住的顾客/员工偏好。按用户精确查询，确认记错或不该记的可删除；删除会写操作日志。"
@@ -214,22 +206,25 @@ export default function MemoriesPage() {
       )}
 
       <div className="rounded-xl border border-neutral-200 bg-white p-4">
-        <label className="flex items-start gap-3 text-sm text-neutral-700">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 rounded border-neutral-300"
-            checked={memoryEnabled}
-            disabled={savingSwitch}
-            onChange={(e) => void toggleMemory(e.target.checked)}
-            data-testid="memory-switch"
-          />
-          <span>
-            <span className="font-medium text-neutral-800">启用 AI 长期记忆</span>
-            <span className="mt-1 block text-xs text-neutral-500">
-              关闭后 AI 不再写入新记忆、也不注入已有记忆；已有记忆仍可在这里查看和删除。
+        <div className="flex items-start justify-between gap-3">
+          <label className="flex flex-1 items-start gap-3 text-sm text-neutral-700">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 rounded border-neutral-300"
+              checked={memoryEnabled}
+              disabled={savingSwitch}
+              onChange={(e) => void toggleMemory(e.target.checked)}
+              data-testid="memory-switch"
+            />
+            <span>
+              <span className="font-medium text-neutral-800">启用 AI 长期记忆</span>
+              <span className="mt-1 block text-xs text-neutral-500">
+                关闭后 AI 不再写入新记忆、也不注入已有记忆；已有记忆仍可在这里查看和删除。
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+          <BackButton href="/settings" label="返回企业设置" />
+        </div>
         {switchError && (
           <p className="mt-2 text-xs text-red-600" data-testid="memory-switch-error">
             {switchError}

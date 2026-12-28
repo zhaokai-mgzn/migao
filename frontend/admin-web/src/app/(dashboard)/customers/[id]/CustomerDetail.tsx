@@ -2,9 +2,9 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Phone, MapPin, Star, Plus, X, MessageSquare, ShoppingCart, Save } from 'lucide-react'
+import { Phone, MapPin, Star, Plus, X, MessageSquare, ShoppingCart, Save } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button, Badge, DecimalInput, SELECT_CONTROL, EmptyState } from '@/components/ui'
+import { BackButton, Button, Badge, DecimalInput, SELECT_CONTROL, EmptyState } from '@/components/ui'
 import { useDecimalValidity } from '@/components/ui/DecimalInput'
 import ListLoadError from '@/components/common/ListLoadError'
 import { useRouteId } from '@/lib/use-route-id'
@@ -390,19 +390,16 @@ export default function CustomerDetailPage() {
 
   return (
     <div className="p-6">
-      {/* 返回按钮 */}
-      <button onClick={() => router.back()} className="flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-900 mb-4 transition-colors">
-        <ArrowLeft className="w-4 h-4" />
-        返回客户列表
-      </button>
-
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* 左侧：客户信息卡片 */}
         <div className="lg:col-span-1 space-y-4">
           {/* 授信与往来（issue #7370）：额度 / 账期 / 已欠 / 可用 */}
           <div className="bg-white border border-neutral-200 rounded-lg p-6">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-neutral-900">授信与往来</h3>
+              <div className="flex items-center gap-2">
+                <BackButton label="返回客户列表" onClick={() => router.back()} />
+                <h3 className="text-sm font-semibold text-neutral-900">授信与往来</h3>
+              </div>
               <span className="text-xs text-neutral-500" data-testid="credit-available">
                 {credit?.creditLimit == null ? '未启用授信' : `可用 ¥${fmtMoney(credit?.available)}`}
               </span>
