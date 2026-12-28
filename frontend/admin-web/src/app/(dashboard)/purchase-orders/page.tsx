@@ -131,8 +131,9 @@ export default function PurchaseOrdersPage() {
   const loadSuppliers = useCallback(async () => {
     setSuppliersReadError(false)
     try {
-      const res = await supplierApi.list()
-      setSuppliers(res.data.data || [])
+      // 采购单只选**采购供应商**（material）：加工厂档案（processor）不混进采购单下拉。
+      const res = await supplierApi.list(undefined, 'material')
+      setSuppliers(((res.data.data || []) as Supplier[]).filter((s) => s.type !== 'processor'))
     } catch (error) {
       // issue #8066：供应商只是建单时的选项（不影响列表可读），但**不许**吞成「没有供应商」——
       // 置显式失败态（不清空已有读数），建单入口处给常驻提示 + 重试。
@@ -149,7 +150,7 @@ export default function PurchaseOrdersPage() {
   const openCreate = () => {
     setFormError(null)
     setForm({
-      supplierId: suppliers.find((s) => s.status === 'active')?.id || '',
+      supplierId: suppliers.find((s) => s.status === 'active' && s.type !== 'processor')?.id || '',
       orderDate: '',
       expectedDate: '',
       remark: '',

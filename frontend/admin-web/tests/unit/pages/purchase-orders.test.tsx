@@ -332,4 +332,22 @@ describe('采购单页面', () => {
       expect(screen.getByTestId('purchase-form-supplier')).toHaveTextContent('杭州染整一厂'),
     )
   }, 20_000) // ⏱ 整例 20s：失败面等到底时 RTL 的 asyncUtilTimeout 是 5s —— 整例也 5s 的话「锚没渲染出来」会红成 Test timed out（= 没跑到断言），读数会骗人
+
+  // 采购单只选**采购供应商**：加工厂档案（type=processor）不混进采购单下拉（后端按 type=material 过滤）。
+  it('供应商下拉只列采购供应商：请求带 type=material，加工厂档案不出现', async () => {
+    mockSuppliers.mockResolvedValueOnce({
+      data: {
+        data: [
+          { id: 'sup-1', name: '杭州染整一厂', status: 'active', type: 'material' },
+          { id: 'sup-2', name: '外发加工厂', status: 'active', type: 'processor' },
+        ],
+      },
+    })
+    render(<PurchaseOrdersPage />)
+    fireEvent.click(await screen.findByTestId('purchase-create'))
+    await waitFor(() => expect(mockSuppliers).toHaveBeenCalledWith(undefined, 'material'))
+    const select = screen.getByTestId('purchase-form-supplier')
+    expect(select).toHaveTextContent('杭州染整一厂')
+    expect(select).not.toHaveTextContent('外发加工厂')
+  })
 })

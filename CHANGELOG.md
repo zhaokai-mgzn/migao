@@ -161,6 +161,12 @@
 - 覆盖员工页「工人档案」、审批、返工单、知识库卡片 / 缺口 / Playbook、加工费组合 / 加工项 / 工序单价、成品仓仓位、入库单 / 发货单 / 盘点单、计件工资、记忆管理、特殊选项、生产池、供应商、采购单等列表；商品管理与订单管理保持原样，动作集合、权限条件与点击行为不变。
 - 判据：`frontend/admin-web/tests/unit/list-action-vertical-guard.test.ts`（类级守卫改判：商品/订单竖排，其余多动作操作列横向 + 操作列只允许 `RowActionLink`）；用例 UI-192。
 
+### 采购单建单弹窗的供应商下拉只列采购供应商，不再混入加工厂档案（2026-12-29，issue #10794）
+
+- 「新建采购单」的供应商下拉改为请求 `GET /api/admin/suppliers?type=material`，并过滤掉 `type=processor` 的加工厂档案；默认选中的在用供应商同样排除加工厂。
+- 供应商管理页不变（仍展示全部档案，按类型区分）。
+- 判据：`frontend/admin-web/tests/unit/pages/purchase-orders.test.tsx`（请求带 `type=material` + 加工厂不出现在下拉）。
+
 ### 成品入库标签分类标题居中（2026-12-28，issue #10717）
 
 - 成品入库标签的分类标题（成品入库单 / 余料带回入库单 / 绑带入库单）改为水平居中：H5 `/w/` 纸面 `text-align: center`，小程序 / `/b/` 画布按版心宽度居中绘制。
