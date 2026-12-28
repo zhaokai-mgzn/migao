@@ -62,6 +62,20 @@ export interface CutPlanRow {
   remark?: string | null
 }
 
+export interface CutBatchItem {
+  order_item_id?: string | null
+  position_kind?: string | null
+  position_name?: string | null
+  product_name?: string | null
+  product_code?: string | null
+  color_name?: string | null
+  width?: number | string | null
+  height?: number | string | null
+  fee_combination_items?: string[] | null
+  special_options?: string[] | null
+  batch_no?: string | null
+}
+
 export interface CutBatchSet {
   set_id: string
   set_no: string
@@ -70,6 +84,7 @@ export interface CutBatchSet {
   selectable?: boolean
   pending_count?: number
   eligible_count?: number
+  items?: CutBatchItem[]
   cut_operations: CutBatchOperation[]
   cut_plan?: CutPlanRow[]
 }
@@ -87,6 +102,9 @@ export interface CutBatchData {
   processing_order_id: string
   processing_order_no: string
   order_id?: string | null
+  order_no?: string | null
+  customer_name?: string | null
+  created_by_name?: string | null
   /** 作业单类型：`outbound` = 面料单（issue #10397，只有一个裁剪项、无成品套帘） */
   order_kind?: string | null
   sets: CutBatchSet[]

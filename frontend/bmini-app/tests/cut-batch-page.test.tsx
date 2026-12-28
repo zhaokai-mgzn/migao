@@ -75,6 +75,9 @@ const DATA = {
   processing_order_id: 'po-1',
   processing_order_no: 'JG-20261223-0001',
   order_id: 'order-1',
+  order_no: '261228-0002',
+  customer_name: '验收-1228-成品帘10套-重建',
+  created_by_name: '评测管理员',
   sets: [
     {
       set_id: 'set-1',
@@ -84,6 +87,20 @@ const DATA = {
       selectable: true,
       pending_count: 1,
       eligible_count: 1,
+      items: [
+        {
+          order_item_id: 'item-1',
+          position_name: '遮光窗帘 米白',
+          product_name: '遮光窗帘',
+          product_code: 'EVAL-BLK-28',
+          color_name: '米白',
+          width: 1.5,
+          height: 2.8,
+          fee_combination_items: ['定型', '韩褶', '接高布带'],
+          special_options: ['余料带回-布', '布绑带'],
+          batch_no: 'PC-261227-002',
+        },
+      ],
       cut_operations: [
         {
           operation_id: 'op-1',
@@ -165,6 +182,24 @@ describe('整单批量裁剪页（issue #10453）', () => {
     })
     expect(resolveScanLanding({ text: 'https://app.cytda.com/s/b/7K3M9QP2' }).kind).toBe('cut_batch')
     expect(resolveScanLanding({ text: 'https://app.cytda.com/s/7K3M9QP2' }).kind).toBe('report')
+  })
+
+  it('#10700 通用整单报工：展示客户/订单号/制单人，套行展示商品/尺寸/加工项/特殊选项/布料批次号', async () => {
+    setWorkerSessionId('sess-1')
+    render(<WorkerCutBatchPage />)
+
+    await waitFor(() => expect(screen.getByTestId('cut-batch-summary')).toBeTruthy())
+    expect(screen.getByTestId('cut-batch-page').textContent).toContain('整单报工')
+    expect(screen.getByTestId('cut-batch-page').textContent).not.toContain('本单裁剪')
+    expect(screen.getByTestId('cut-batch-order-info').textContent).toContain('261228-0002')
+    expect(screen.getByTestId('cut-batch-order-info').textContent).toContain('验收-1228-成品帘10套-重建')
+    expect(screen.getByTestId('cut-batch-order-info').textContent).toContain('评测管理员')
+    const item = screen.getByTestId('cut-batch-item-1-item-1').textContent
+    expect(item).toContain('遮光窗帘 米白')
+    expect(item).toContain('1.5 × 2.8 米')
+    expect(item).toContain('定型、韩褶、接高布带')
+    expect(item).toContain('余料带回-布、布绑带')
+    expect(item).toContain('PC-261227-002')
   })
 
   it('已登录：列全部套，只把可报项默认勾上；加载不写账；逐套调整后一次批量提交', async () => {

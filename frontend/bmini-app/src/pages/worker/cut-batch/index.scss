@@ -1,6 +1,6 @@
 @use "../../../styles/variables.scss" as *;
 
-/* 整单批量裁剪页（issue #10453）—— 车间手机 / PAD，单手可点、触控从大。 */
+/* 整单报工页（issue #10453 / #10700）—— 车间手机 / PAD，单手可点、触控从大。 */
 .cut-batch-page {
   min-height: 100vh;
   width: 100%;
@@ -70,10 +70,35 @@
   &__order,
   &__counts,
   &__hint,
-  &__selected {
+  &__selected,
+  &__meta,
+  &__item-meta {
     @include font-size-scaled(24);
     line-height: 1.45;
     color: $text-secondary;
+  }
+
+  &__order-info,
+  &__item {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__order-info {
+    margin-top: 10px;
+  }
+
+  &__item {
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    background: $bg-secondary;
+  }
+
+  &__item-name {
+    @include font-size-scaled(28);
+    font-weight: 600;
+    color: $text-primary;
   }
 
   &__order {
@@ -252,3 +277,5 @@
 .cut-batch-page__op > .cut-batch-page__batch { margin-top: 6px; }
 .cut-batch-page__batch > .cut-batch-page__input,
 .cut-batch-page__batch > .cut-batch-page__candidates { margin-top: 8px; }
+.cut-batch-page__order-info > .cut-batch-page__meta { margin-top: 4px; }
+.cut-batch-page__item > .cut-batch-page__item-meta { margin-top: 4px; }

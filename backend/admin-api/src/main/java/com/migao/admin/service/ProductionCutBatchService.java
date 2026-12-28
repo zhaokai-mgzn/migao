@@ -79,6 +79,19 @@ public class ProductionCutBatchService {
                 : setsOf(po, tenantId);
         List<String> workerOps = workerOperations == null ? List.of() : workerOperations;
 
+        // 整单报工页的订单头部与套行明细（issue #10700）：客户 / 订单号 / 制单人 + 每套商品规格。
+        // 规格与批次都走既有单一取数（ProductionService#orderSpecByItemId + stampBatchAssignments），
+        // 不在这里另写第二份口径；读不到订单/规格时降级为空，不拦裁剪清单。
+        Order order = orderOf(po, tenantId);
+        Map<String, Map<String, Object>> specByItemId = order == null
+                ? Map.of() : productionService.orderSpecByItemId(order, tenantId);
+        if (specByItemId == null) {
+            specByItemId = Map.of();
+        }
+        if (!specByItemId.isEmpty()) {
+            productionService.stampBatchAssignments(specByItemId, po, tenantId);
+        }
+
         List<Map<String, Object>> setViews = new ArrayList<>();
         int cutSets = 0;
         int pendingSets = 0;
@@ -164,6 +177,7 @@ public class ProductionCutBatchService {
                     .filter(row -> Boolean.TRUE.equals(row.get("eligible"))).count());
             setView.put("cut_operations", cutOperations);
             setView.put("cut_plan", overview.get("cut_plan"));
+            setView.put("items", itemViews(set, cutOperations, overview.get("cut_plan"), specByItemId));
             setViews.add(setView);
         }
 
@@ -179,6 +193,9 @@ public class ProductionCutBatchService {
         result.put("processing_order_id", po.getId());
         result.put("processing_order_no", po.getProcessingOrderNo());
         result.put("order_id", po.getOrderId());
+        result.put("order_no", order == null ? null : order.getOrderNo());
+        result.put("customer_name", order == null ? null : order.getCustomerName());
+        result.put("created_by_name", order == null ? null : order.getCreatedByName());
         result.put("order_kind", po.getOrderKind());
         result.put("sets", setViews);
         result.put("summary", summary);
@@ -300,6 +317,76 @@ public class ProductionCutBatchService {
     }
 
     // ────────────────────────────────────────────── 定位与校验
+
+    /** 读面订单（缺订单/取不到时降级）：只用于整单报工页头部与规格，不参与码校验。 */
+    private Order orderOf(ProcessingOrder po, Long tenantId) {
+        if (!StringUtils.hasText(po.getOrderId())) {
+            return null;
+        }
+        try {
+            return productionService.resolveOrder(po.getOrderId(), tenantId);
+        } catch (BusinessException e) {
+            log.warn("[整单报工读面] 订单不可取，头部/规格降级 po={}: {}", po.getProcessingOrderNo(), e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 套行明细（issue #10700）：本套各部位的商品/尺寸/加工项/特殊选项/布料批次号。
+     *
+     * <p>明细键全部复用 {@link PositionDetailFields}（与扫码报工页同一份键清单与取值口径）；
+     * 本方法只负责把「这套有哪些部位」按套内顺序铺出来，不重算任何规格或批次。</p>
+     */
+    private List<Map<String, Object>> itemViews(ProcessingOrderSet set,
+                                                List<Map<String, Object>> cutOperations,
+                                                Object cutPlan,
+                                                Map<String, Map<String, Object>> specByItemId) {
+        Map<String, String> positionNames = new LinkedHashMap<>();
+        Map<String, String> positionKinds = new LinkedHashMap<>();
+        if (cutPlan instanceof List<?> rows) {
+            for (Object raw : rows) {
+                if (raw instanceof Map<?, ?> row) {
+                    String id = ProductionService.str(row.get("order_item_id"));
+                    if (!StringUtils.hasText(id)) {
+                        continue;
+                    }
+                    positionNames.putIfAbsent(id, ProductionService.str(row.get("position_name")));
+                    positionKinds.putIfAbsent(id, ProductionService.str(row.get("position_kind")));
+                }
+            }
+        }
+        for (Map<String, Object> operation : cutOperations) {
+            String id = ProductionService.str(operation.get("order_item_id"));
+            if (!StringUtils.hasText(id)) {
+                continue;
+            }
+            positionNames.putIfAbsent(id, ProductionService.str(operation.get("position")));
+            positionKinds.putIfAbsent(id, ProductionService.str(operation.get("position_kind")));
+        }
+        LinkedHashSet<String> itemIds = new LinkedHashSet<>();
+        if (set.getPositionItemIds() != null) {
+            for (String id : set.getPositionItemIds()) {
+                if (StringUtils.hasText(id)) {
+                    itemIds.add(id);
+                }
+            }
+        }
+        itemIds.addAll(positionNames.keySet());
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (String itemId : itemIds) {
+            Map<String, Object> spec = specByItemId.get(itemId);
+            Map<String, Object> view = new LinkedHashMap<>();
+            view.put("order_item_id", itemId);
+            view.put("position_kind", positionKinds.get(itemId));
+            view.put("position_name", StringUtils.hasText(positionNames.get(itemId))
+                    ? positionNames.get(itemId)
+                    : (spec == null ? null : ProductionService.str(spec.get("product_name"))));
+            PositionDetailFields.fillDetailKeys(view, spec);
+            items.add(view);
+        }
+        return items;
+    }
 
     /**
      * 短码 ⇒ 本租户的作业单（成品帘加工单 / 面料单）。码 revoked（{@code qr_token} 为空）/
