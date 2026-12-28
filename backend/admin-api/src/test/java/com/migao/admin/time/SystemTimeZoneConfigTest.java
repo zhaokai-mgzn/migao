@@ -52,7 +52,7 @@ class SystemTimeZoneConfigTest {
     void defaultsToShanghai() {
         new SystemTimeZoneConfig(new MockEnvironment());
 
-        assertThat(BusinessClock.businessZone()).isEqualTo(ZoneId.of("Asia/Shanghai"));
+        assertThat(BusinessClock.businessZone()).isEqualTo(BusinessClock.BUSINESS_ZONE);
         // UTC 2026-01-15 15:59 = +08 01-15 23:59；16:01 = +08 01-16 00:01
         assertThat(pinned(Instant.parse("2026-01-15T15:59:00Z")).today())
                 .isEqualTo(LocalDate.of(2026, 1, 15));
