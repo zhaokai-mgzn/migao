@@ -1016,7 +1016,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       )
     })
 
-    it('有收款码 ⇒ 印图片 + 收款方（issue #10107：收款码小字随正文 em 放大，不再写死 10px）', () => {
+    it('有收款码 ⇒ 印图片 + 收款方；码下不印支付方式文字（2026-12-28 移除「微信支付」文案）', () => {
       render(
         <QuotationDoc
           order={buildOrder()}
@@ -1029,10 +1029,8 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(img).not.toBeNull()
       expect(img.getAttribute('src')).toContain('wx.png')
       expect(docText()).toContain('亿家纺织')
-      // 小字随正文 em 放大（正文 11pt ⇒ 8.8pt），不再写死 10px
-      const label = screen.getByTestId('payment-qr-label-wechat')
-      expect(label.className).toContain('text-[0.8em]')
-      expect(label.className).not.toContain('text-[10px]')
+      expect(docText()).not.toContain('微信支付')
+      expect(doc()?.querySelector('[data-testid="payment-qr-label-wechat"]')).toBeNull()
     })
 
     it('有 imageDataUrl ⇒ 纸面直接用内联图（issue #10169：截图不依赖 OSS CORS）', () => {
@@ -1127,14 +1125,10 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         await Promise.resolve()
       })
       expect(doc()?.querySelector('img')?.getAttribute('src')).toContain('wx.png')
-      // issue #7605：收款码标签**逐字**「微信支付」（用户 2026-10-24 逐字「这里把微信改成微信支付是否更好？」）。
-      // 白纸上「二维码 + 微信」在中文语境里默认指「加微信好友」⇒ 收款码必须说清是**支付通道**。
-      // 🔴 红证：把标签改回「微信」⇒ 下面三条同时红（旧写法 `toContain('微信')` 对新旧两种文案都绿 = 零判别力）。
-      expect(docText()).toContain('微信支付')
-      expect(doc()?.querySelector('[data-testid="payment-qr-label-wechat"]')?.textContent).toBe('微信支付')
-      expect(doc()?.querySelector('img')?.getAttribute('alt')).toBe('微信支付收款码')
-      // 反向：`alt` 不得退回「微信收款码」（只改 caption、漏改 alt 的形态）
-      expect(doc()?.querySelector('img')?.getAttribute('alt')).not.toBe('微信收款码')
+      // 2026-12-28（用户截图要求）：码下「微信支付」文案移除（码与收款方保留），alt 只作无障碍说明。
+      expect(docText()).not.toContain('微信支付')
+      expect(doc()?.querySelector('[data-testid="payment-qr-label-wechat"]')).toBeNull()
+      expect(doc()?.querySelector('img')?.getAttribute('alt')).toBe('收款码')
     })
   })
 

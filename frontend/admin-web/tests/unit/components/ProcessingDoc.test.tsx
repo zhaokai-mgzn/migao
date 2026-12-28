@@ -65,7 +65,7 @@ import {
  * ④ 🔴 **缺值不许静默留空**：一律显式占位 `—`；本系统**没有采集**的字段（制单人 / 批号）
  *    另标「未采集」——「客户没填」与「我们没有这个列」必须可区分；
  * ⑤ 🔴 **加工单左上角整单裁剪码**（issue #10453）：有 `scan_url` 就出码，码值逐字取服务端，
- *    竖排「扫码裁剪」；无码不画假码；短码不上纸；面料单也印（issue #10397，复用批量裁剪页报裁剪）；
+ *    码旁不印文字标签；无码不画假码；短码不上纸；面料单也印（issue #10397，复用批量裁剪页报裁剪）；
  * ⑤b 🔴 **纸面标题按作业单两型**（issue #7891）：成品帘 ⇒「加工单」、面料单 ⇒「面料单」
  *    （用户逐字「面料单就叫面料单，不要叫裁剪单」）；缺键 ⇒ 加工单（存量单口径）；
  * ②b 🔴 **「工艺」行已整行退场**（issue #7909，用户 2026-10-27 逐字「加工单也要移除」）——
@@ -591,17 +591,18 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(cellText('processing-doc-batch')).toBe(MISSING)
   })
 
-  it('🔴 ⑤ 加工单左上角整单裁剪码（issue #10453）—— 有 `scan_url` 就出图，码值逐字 = `scan_url`、竖排「扫码裁剪」', () => {
+  it('🔴 ⑤ 加工单左上角整单裁剪码（issue #10453）—— 有 `scan_url` 就出图，码值逐字 = `scan_url`，码旁不印文字', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
         processingOrder={buildProcessingOrder({ short_code: SHORT_CODE, scan_url: SCAN_URL })}
       />
     )
-    // 出图 + 码值逐字取服务端值（前端不拼 URL）；竖排标签是机制，短码不上纸
+    // 出图 + 码值逐字取服务端值（前端不拼 URL）；码旁不印文字标签（2026-12-28 移除「扫码裁剪」），短码不上纸
     expect(document.querySelectorAll('[data-testid="processing-doc-qr"]')).toHaveLength(1)
     expect(document.querySelector('[data-testid="processing-doc-qr-svg"] title')?.textContent).toBe(SCAN_URL)
-    expect(document.querySelector('[data-testid="processing-doc-qr-label"]')?.textContent).toBe('扫码裁剪')
+    expect(document.querySelector('[data-testid="processing-doc-qr-label"]')).toBeNull()
+    expect(paperTextOf(doc())).not.toContain('扫码裁剪')
     expect(paperTextOf(doc())).not.toContain(SHORT_CODE)
     // 起算点自证：纸面照常渲染
     expect(doc()?.textContent).toContain('张三')
