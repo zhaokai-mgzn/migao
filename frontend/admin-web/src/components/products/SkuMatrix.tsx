@@ -7,11 +7,11 @@ import { toast } from 'sonner'
 import { Button, DecimalInput, NumberInput, Select } from '@/components/ui'
 import { useDecimalValidity } from '@/components/ui/DecimalInput'
 import type { ProductColor, ProductSku } from '@/types'
-import { RecognizedBadge } from '@/components/image-recognize/ImageRecognizeButton'
 import { rebuildSkus, nextTempId, DOOR_WIDTH_OPTIONS, doorWidthSelectOptions, normalizeDoorWidth, formatDoorWidth, sameDoorWidth } from '@/lib/sku-utils'
 // 三处上限抽到 `lib/product-limits.ts`（issue #6354）：图片识别预填按**同一个数**裁剪识别结果，
 // 不再是「组件里一份、预填侧再写一份」的第二份口径。
 import { COLOR_NAME_MAX, MAX_COLORS, MAX_SKUS } from '@/lib/product-limits'
+import ColorMultiSelect from './BatchColorMultiSelect'
 
 interface SkuMatrixProps {
   value: {
@@ -29,18 +29,9 @@ interface SkuMatrixProps {
     doorWidths?: string
     skus?: string
   }
-  /**
-   * 已被**图片识别**预填的字段键（issue #5321 包 1）—— **可选**，只影响渲染：
-   * 在「商品色号」/「规格尺寸」两处标题旁显示 `[图片识别]` 徽标提醒商家复核。
-   * 颜色与门幅都是**列表字段**（没有单一输入框可挂），故徽标挂在区块标题上 ——
-   * 商家据此知道这两列是识别来的、要逐行核对（价格不预填，仍由商家填；
-   * 库存不在本表录入，见下一条）。
-   *
-   * 🔴 本表**没有库存列**（issue #7597，用户裁定 2026-10-24）：商品档案不再设置库存数值，
-   * 库存只由真实单据（入库单 / 订单 / 售后回补 / 批次盘点）产生 —— 建品时 SKU 一律从 0 起算。
-   */
-  recognizedFields?: string[]
 }
+
+// 字段标签旁不挂来源徽标（issue #10707）：识别预填后不再显示「图片识别 / 生意管家解读」字样，避免排版错位。
 
 // 门幅选项（值 canonical 裸数值 / 显示带单位）见 @/lib/sku-utils 的 DOOR_WIDTH_OPTIONS
 // （issue #3621：值/显示分离，避免选项值 '2.8米' 与库内 '2.8' 口径不一致）
@@ -53,10 +44,8 @@ type BatchScope = 'all' | 'color' | 'width'
  * ⚠️ 「售卖方式（整卷 / 散剪）」**不在这里** —— 它是商品级基础属性
  * （`ProductForm` 的基础属性区，请求体顶层 `sellingMethods`），不是 SKU 的组合项。
  */
-export default function SkuMatrix({ value, onChange, errors, recognizedFields }: SkuMatrixProps) {
+export default function SkuMatrix({ value, onChange, errors }: SkuMatrixProps) {
   const { colors, doorWidths, skus } = value
-  // 图片识别预填的响应字段键（issue #5321）——只驱动 `[图片识别]` 徽标，不参与提交
-  const recognized = recognizedFields || []
 
   // ========== 颜色管理 ==========
   const handleAddColor = () => {
@@ -233,7 +222,10 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
 
   // ========== 批量填写 ==========
   const [batchScope, setBatchScope] = useState<BatchScope>('all')
+  // 按规格尺寸：单选目标（canonical 门幅值）
   const [batchTarget, setBatchTarget] = useState<string>('')
+  // 按商品色号：多选目标（issue #10707：支持勾选多个色号 / 全部颜色）
+  const [batchColorIds, setBatchColorIds] = useState<string[]>([])
   const [batchPrice, setBatchPrice] = useState('')
 
   /** 批量单价（涉钱）是否合法：`DecimalInput` 不回调非法值 ⇒ 批量填写必须一起禁用，
@@ -252,11 +244,23 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
     }
     const isMatch = (s: ProductSku): boolean => {
       if (batchScope === 'all') return true
-      if (batchScope === 'color') return String(s.colorId) === batchTarget
+      if (batchScope === 'color') {
+        // 多选色号：按勾选的色号集合匹配（旧数据 colorId 为空时按色号名兜底）
+        return colors.some(
+          (c) =>
+            batchColorIds.includes(String(c.id)) &&
+            ((s.colorId != null && String(s.colorId) === String(c.id)) ||
+              (s.colorId == null && s.colorName === c.colorName))
+        )
+      }
       if (batchScope === 'width') return sameDoorWidth(s.doorWidth, batchTarget)
       return false
     }
-    if (batchScope !== 'all' && !batchTarget) {
+    if (batchScope === 'color' && batchColorIds.length === 0) {
+      toast.warning('请选择批量填写目标')
+      return
+    }
+    if (batchScope === 'width' && !batchTarget) {
       toast.warning('请选择批量填写目标')
       return
     }
@@ -273,19 +277,17 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
     toast.success(`已批量填写 ${touched} 条`)
   }
 
-  const batchTargetOptions = useMemo(() => {
-    if (batchScope === 'color')
-      return colors.map((c) => ({
-        value: String(c.id),
-        label: c.colorName || '未命名颜色',
-      }))
-    if (batchScope === 'width')
-      return validDoorWidths.map((w) => ({
-        value: normalizeDoorWidth(w) || w,
-        label: formatDoorWidth(w),
-      }))
-    return []
-  }, [batchScope, colors, validDoorWidths])
+  // 按规格尺寸的目标下拉选项（按商品色号改用多选组件，不再走这里）
+  const batchWidthOptions = useMemo(
+    () =>
+      batchScope === 'width'
+        ? validDoorWidths.map((w) => ({
+            value: normalizeDoorWidth(w) || w,
+            label: formatDoorWidth(w),
+          }))
+        : [],
+    [batchScope, validDoorWidths]
+  )
 
   const totalSkus = colors.length * validDoorWidths.length
 
@@ -299,12 +301,7 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
   return (
     <div className="space-y-5">
       {/* ===== 商品色号（与基础信息同层级的字段行） ===== */}
-      <SkuFieldRow
-        label="商品色号"
-        required
-        count={colors.length}
-        badge={recognized.includes('color') ? <RecognizedBadge fieldKey="color" /> : undefined}
-      >
+      <SkuFieldRow label="商品色号" required count={colors.length}>
         <div>
         {/* 批量输入颜色（issue #10677：进入页面默认直接展开） */}
         <BatchColorInput onAdd={handleBatchAddColors} />
@@ -383,7 +380,6 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
         onAdd={handleAddDoorWidth}
         canAdd={doorWidths.length < DOOR_WIDTH_OPTIONS.length}
         error={errors?.doorWidths}
-        badge={recognized.includes('door_width') ? <RecognizedBadge fieldKey="door_width" /> : undefined}
       >
         {doorWidths.map((w, idx) => (
           <div key={`dw-${idx}`} className="flex items-center gap-2">
@@ -417,8 +413,10 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
         <div>
           {/* 批量填写工具栏 */}
         <div className="flex flex-wrap items-center gap-2 mb-2 p-2 rounded bg-neutral-50/60 border border-neutral-200/70">
-          <div className="w-28">
+          {/* issue #10707：范围选择框加宽 —— 「按商品色号 / 按规格尺寸」选中后完整显示 */}
+          <div className="w-40" data-testid="batch-scope">
             <Select
+              aria-label="批量填写范围"
               options={[
                 { value: 'all', label: '全部' },
                 { value: 'color', label: '按商品色号' },
@@ -428,15 +426,27 @@ export default function SkuMatrix({ value, onChange, errors, recognizedFields }:
               onChange={(e) => {
                 setBatchScope(e.target.value as BatchScope)
                 setBatchTarget('')
+                setBatchColorIds([])
               }}
             />
           </div>
-          {batchScope !== 'all' && (
-            <div className="w-44">
+          {batchScope === 'color' && (
+            <div data-testid="batch-color-target">
+              <ColorMultiSelect
+                colors={colors}
+                selectedIds={batchColorIds}
+                onChange={setBatchColorIds}
+              />
+            </div>
+          )}
+          {batchScope === 'width' && (
+            // issue #10707：目标选择框加宽，选中后文案完整显示（不再被 w-44 截断）
+            <div className="w-64" data-testid="batch-width-target">
               <Select
+                aria-label="批量填写目标"
                 options={[
                   { value: '', label: '请选择' },
-                  ...batchTargetOptions,
+                  ...batchWidthOptions,
                 ]}
                 value={batchTarget}
                 onChange={(e) => setBatchTarget(e.target.value)}
@@ -606,13 +616,11 @@ function SkuFieldRow({
   label,
   required,
   count,
-  badge,
   children,
 }: {
   label: string
   required?: boolean
   count?: number
-  badge?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
@@ -624,7 +632,6 @@ function SkuFieldRow({
         </span>
         {label}
         {count !== undefined && <span className="ml-1 text-neutral-400">({count})</span>}
-        {badge}
       </label>
       <div className="flex-1 min-w-0">{children}</div>
     </div>
@@ -638,8 +645,6 @@ interface RowSelectorSectionProps {
   canAdd: boolean
   error?: string
   children: React.ReactNode
-  /** 标题旁的来源徽标（如 `[图片识别]`，issue #5321） */
-  badge?: React.ReactNode
 }
 
 function RowSelectorSection({
@@ -649,10 +654,9 @@ function RowSelectorSection({
   canAdd,
   error,
   children,
-  badge,
 }: RowSelectorSectionProps) {
   return (
-    <SkuFieldRow label={title} count={count} badge={badge}>
+    <SkuFieldRow label={title} count={count}>
       <div>
         <div className="flex flex-wrap items-center gap-2">
           {children}

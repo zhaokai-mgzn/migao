@@ -7858,3 +7858,40 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-202
+    legacy_id: ""
+    title: "新增商品页：去掉字段旁图片识别/生意管家解读徽标；批量填写目标选择框加宽，按色号支持全部颜色与多选（issue #10707）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - products
+      - form
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-28：新增商品页面，图片识别商品图片一键填入后：一、不要在信息字段旁边加上“生意管家解读、图片识别”等字样，导致排版错位了。二、商品价格处，用用户选择按色号/尺寸的选择框要拉长一点，用户选择后字数要显示完全。当用户选择颜色时，颜色要加个“全部颜色”的选项，并且颜色要支持多选。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 ProductForm / SkuMatrix / 新增商品页：图片识别预填后字段标签旁不渲染来源徽标；批量填写范围与目标选择框加宽，按商品色号为含「全部颜色」的多选下拉；浏览器侧由测试环境新增商品页复核。"
+    data_checks:
+      - "判据 1（会红）：ProductForm 在图片识别 / 生意管家解读预填后，商品名称 / 商品属性 / 商品色号 / 规格尺寸 / 商品描述 等字段标签旁不渲染 recognized-marker-* / interpreted-marker-* 徽标，也不出现「[图片识别]」「[生意管家解读]」字样；标签左边缘仍对齐。执行点 = ImageRecognizePrefill.test.tsx + products-new-recognize-entry.test.tsx。"
+      - "判据 2（会红）：批量填写范围选择框 w-40、按规格尺寸目标选择框 w-64（不再 w-28 / w-44 截断）；选中「按商品色号」「按规格尺寸」「2.8米」后文案完整显示。执行点 = SkuMatrix.test.tsx + 浏览器几何探针。"
+      - "判据 3（会红）：按商品色号时目标为多选下拉，含「全部颜色」选项，可勾选多个色号；勾选多个色号批量填写只改这些色号的 SKU 价格；选「全部颜色」覆盖所有色号；选中后按钮文案完整显示已选色号（不截断）。执行点 = SkuMatrix.test.tsx。"
+      - "判据 4：不改接口字段、提交载荷、校验与 SKU 组合口径。"
+    skip_reason: "[backend-contract] 纯前端表单交互 / 布局断言，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-28 新增（issue #10707）：新增商品页字段标签旁不再挂图片识别/生意管家解读徽标；批量填写范围与目标选择框加宽；按商品色号目标改为含「全部颜色」的多选下拉。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ImageRecognizePrefill.test.tsx"
+        - "frontend/admin-web/tests/unit/components/SkuMatrix.test.tsx"
+        - "frontend/admin-web/tests/unit/components/BatchColorMultiSelect.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/products-new-recognize-entry.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

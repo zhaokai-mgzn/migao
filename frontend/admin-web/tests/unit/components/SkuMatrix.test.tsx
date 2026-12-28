@@ -1,7 +1,7 @@
 /**
  * SkuMatrix 组件测试
  * 覆盖：#563 — 销售属性矩阵渲染、颜色管理、SKU 表格
- * case_ids: PR-010, PR-042, PR-043, PR-044, OR-046, UI-200, UI-201
+ * case_ids: PR-010, PR-042, PR-043, PR-044, OR-046, UI-200, UI-201, UI-202
  */
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
@@ -194,6 +194,104 @@ describe('SkuMatrix (#563)', () => {
       />
     )
     expect(screen.getByText('批量填写')).toBeTruthy()
+  })
+
+  // ========== issue #10707：批量填写目标（按色号多选 / 加宽） ==========
+
+  const batchColors: ProductColor[] = [
+    { id: '-1', colorName: '红色', remark: '', sortOrder: 0 },
+    { id: '-2', colorName: '蓝色', remark: '', sortOrder: 1 },
+    { id: '-3', colorName: '绿色', remark: '', sortOrder: 2 },
+  ]
+  const batchSkus: ProductSku[] = batchColors.map((c, i) => ({
+    id: `-10${i}`,
+    colorId: c.id,
+    colorName: c.colorName,
+    doorWidth: '2.8',
+    price: 100,
+    stock: 0,
+    status: 'active',
+  }))
+
+  it('issue #10707：按商品色号 ⇒ 目标为多选下拉（含「全部颜色」），可勾选多个色号批量填写', () => {
+    const onChange = vi.fn()
+    render(
+      <SkuMatrix
+        value={{ colors: batchColors, doorWidths: ['2.8'], skus: batchSkus }}
+        onChange={onChange}
+      />
+    )
+    fireEvent.change(screen.getByRole('combobox', { name: '批量填写范围' }), {
+      target: { value: 'color' },
+    })
+    const trigger = screen.getByRole('button', { name: '批量填写目标' })
+    fireEvent.click(trigger)
+
+    // 下拉面板：全部颜色 + 每个色号
+    expect(screen.getByRole('checkbox', { name: '全部颜色' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: '红色' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: '蓝色' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '红色' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '蓝色' }))
+    // 选中后文案完整显示（不截断）
+    expect(trigger.textContent).toBe('红色、蓝色')
+    expect(trigger.className).not.toContain('truncate')
+
+    fireEvent.change(screen.getByPlaceholderText('价格'), { target: { value: '88' } })
+    fireEvent.click(screen.getByRole('button', { name: '批量填写' }))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const next = onChange.mock.calls[0][0]
+    const priceOf = (name: string) =>
+      next.skus.find((s: ProductSku) => s.colorName === name)?.price
+    expect(priceOf('红色')).toBe(88)
+    expect(priceOf('蓝色')).toBe(88)
+    expect(priceOf('绿色')).toBe(100)
+  })
+
+  it('issue #10707：选择「全部颜色」⇒ 批量填写覆盖所有色号的 SKU', () => {
+    const onChange = vi.fn()
+    render(
+      <SkuMatrix
+        value={{ colors: batchColors, doorWidths: ['2.8'], skus: batchSkus }}
+        onChange={onChange}
+      />
+    )
+    fireEvent.change(screen.getByRole('combobox', { name: '批量填写范围' }), {
+      target: { value: 'color' },
+    })
+    const trigger = screen.getByRole('button', { name: '批量填写目标' })
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByRole('checkbox', { name: '全部颜色' }))
+    expect(trigger.textContent).toBe('全部颜色')
+
+    fireEvent.change(screen.getByPlaceholderText('价格'), { target: { value: '66' } })
+    fireEvent.click(screen.getByRole('button', { name: '批量填写' }))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.calls[0][0].skus.map((s: ProductSku) => s.price)).toEqual([66, 66, 66])
+  })
+
+  it('issue #10707：按规格尺寸的目标选择框加宽（w-64），选中后文案完整显示', () => {
+    render(
+      <SkuMatrix
+        value={{ colors: batchColors, doorWidths: ['2.8', '3.2'], skus: batchSkus }}
+        onChange={vi.fn()}
+      />
+    )
+    fireEvent.change(screen.getByRole('combobox', { name: '批量填写范围' }), {
+      target: { value: 'width' },
+    })
+    // 范围选择框同样加宽（按商品色号 / 按规格尺寸 完整显示）
+    const scopeWrap = screen.getByTestId('batch-scope')
+    expect(scopeWrap.className).toContain('w-40')
+    const widthSelect = screen.getByRole('combobox', {
+      name: '批量填写目标',
+    }) as HTMLSelectElement
+    fireEvent.change(widthSelect, { target: { value: '2.8' } })
+    expect(widthSelect.selectedOptions[0].textContent).toBe('2.8米')
+    const wrap = screen.getByTestId('batch-width-target')
+    expect(wrap.className).toContain('w-64')
+    expect(wrap.className).not.toContain('w-44')
   })
 
   it('issue #10677：不再提供商品色号预设颜色 / 主色色板 / 排序入口', () => {
