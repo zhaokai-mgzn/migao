@@ -1,6 +1,9 @@
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.migao.admin.dto.InboundOrderCreateRequest;
+import com.migao.admin.dto.InboundOrderResponse;
 import com.migao.admin.dto.PurchaseOrderCreateRequest;
 import com.migao.admin.dto.PurchaseOrderReceiveRequest;
 import com.migao.admin.dto.PurchaseOrderView;
@@ -74,6 +77,8 @@ public class PurchaseOrderService {
     private final ProductSkuMapper skuMapper;
     private final ProductMapper productMapper;
     private final BusinessClock businessClock;
+    /** 采购收货自动生成入库单（issue #10743）：同一事务内建单即过账，回填收货记录的 inbound_order_id。 */
+    private final InboundOrderService inboundOrderService;
 
     /** 建单（状态一律 {@code ordered}；明细金额在这里算并冻结）。 */
     @Transactional(rollbackFor = Exception.class)
@@ -100,6 +105,7 @@ public class PurchaseOrderService {
         // 先算清金额再落库：任何一行不合法都不许留下半张采购单
         BigDecimal total = ZERO;
         List<BigDecimal> amounts = new ArrayList<>();
+        List<String> productIds = new ArrayList<>();
         for (PurchaseOrderCreateRequest.Item item : items) {
             String skuId = trimToNull(item.skuId());
             if (skuId == null) {
@@ -123,6 +129,9 @@ public class PurchaseOrderService {
             if (qty == null || qty.signum() <= 0) {
                 throw BusinessException.validationError("采购数量必须大于 0（SKU " + item.skuId() + "）");
             }
+            // 库存按 0.1 米粒度记账（V115）：采购数量就是收货入库数量 ⇒ 同一粒度，否则收货时无法自动生成入库单
+            qty = StockQuantity.requireOneDecimal(qty, "采购数量（SKU " + item.skuId() + "）");
+            productIds.add(sku.getProductId());
             BigDecimal price = item.unitPrice() == null ? BigDecimal.ZERO : item.unitPrice();
             if (price.signum() < 0) {
                 throw BusinessException.validationError("采购单价不能为负（SKU " + item.skuId() + "）");
@@ -157,7 +166,7 @@ public class PurchaseOrderService {
                     .purchaseOrderId(order.getId())
                     .lineNo(line++)
                     .skuId(item.skuId().trim())
-                    .productId(trimToNull(item.productId()))
+                    .productId(productIds.get(i))
                     .quantity(item.quantity())
                     .unitPrice(item.unitPrice() == null ? BigDecimal.ZERO : item.unitPrice())
                     .amount(amounts.get(i))
@@ -175,6 +184,13 @@ public class PurchaseOrderService {
     @Transactional(rollbackFor = Exception.class)
     public PurchaseOrderView receive(String id, PurchaseOrderReceiveRequest req,
                                      Long tenantId, String operator) {
+        // 行锁串行化同一张采购单的并发收货（超收校验 + 生成入库单 + 写收货记录都在锁内）：
+        // 对采购单行做一次无副作用的 UPDATE（updated_at 写回原值）拿行锁；改走 BaseMapper，
+        // 租户插件 / 软删口径自动生效（PurchaseOrderMapper 维持「只继承 BaseMapper」的既有守卫）。
+        orderMapper.update(null, new LambdaUpdateWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getId, id)
+                .eq(PurchaseOrder::getTenantId, tenantId)
+                .setSql("updated_at = updated_at"));
         PurchaseOrder order = requireOrder(id);
         if (PurchaseOrder.STATUS_CLOSED.equals(order.getStatus())) {
             throw BusinessException.validationError(
@@ -191,6 +207,10 @@ public class PurchaseOrderService {
 
         LocalDate receivedAt = req.receivedAt() != null ? req.receivedAt() : businessClock.today();
         Map<String, PurchaseOrderItem> itemsById = itemsOf(order.getId(), tenantId);
+        List<BigDecimal> normalizedQuantities = new ArrayList<>();
+        List<String> productIds = new ArrayList<>();
+        List<String> explicitInboundIds = new ArrayList<>();
+        List<PurchaseOrderItem> receivedItems = new ArrayList<>();
 
         // 第一遍：全部校验（任何一行不合法 ⇒ 一行都不落库，避免"收了一半"的半成品）
         for (PurchaseOrderReceiveRequest.Line line : lines) {
@@ -206,6 +226,7 @@ public class PurchaseOrderService {
             if (qty == null || qty.signum() <= 0) {
                 throw BusinessException.validationError("收货数量必须大于 0（SKU " + item.getSkuId() + "）");
             }
+            qty = StockQuantity.requireOneDecimal(qty, "收货数量（SKU " + item.getSkuId() + "）");
             BigDecimal remaining = item.getQuantity().subtract(receivedOf(item.getId(), tenantId));
             if (qty.compareTo(remaining) > 0) {
                 throw BusinessException.validationError(
@@ -217,21 +238,90 @@ public class PurchaseOrderService {
             if (inboundOrderId != null) {
                 assertInboundOrderUsable(inboundOrderId, order, tenantId);
             }
+            // 自动生成入库单需要商品 id：老采购单可能没存 product_id ⇒ 按 SKU 回查（issue #10743）
+            String productId = trimToNull(item.getProductId());
+            if (productId == null) {
+                Long skuId = parseId(item.getSkuId());
+                ProductSku sku = skuId == null ? null : skuMapper.selectById(skuId);
+                productId = sku == null ? null : trimToNull(sku.getProductId());
+            }
+            if (productId == null) {
+                throw BusinessException.validationError(
+                        "采购明细缺少商品信息，无法生成入库单（SKU " + item.getSkuId() + "）");
+            }
+            normalizedQuantities.add(qty);
+            productIds.add(productId);
+            explicitInboundIds.add(inboundOrderId);
+            receivedItems.add(item);
         }
 
-        for (PurchaseOrderReceiveRequest.Line line : lines) {
+        String generatedInboundId = null;
+        boolean hasUnlinked = explicitInboundIds.stream().anyMatch(java.util.Objects::isNull);
+        if (hasUnlinked) {
+            generatedInboundId = createInboundOrderForReceipt(
+                    order, req, lines, normalizedQuantities, productIds, explicitInboundIds,
+                    receivedItems, receivedAt, tenantId, operator);
+        }
+
+        for (int i = 0; i < lines.size(); i++) {
+            PurchaseOrderReceiveRequest.Line line = lines.get(i);
             receiptMapper.insert(PurchaseOrderReceipt.builder()
                     .tenantId(tenantId)
                     .purchaseOrderId(order.getId())
                     .purchaseOrderItemId(line.itemId())
-                    .inboundOrderId(trimToNull(line.inboundOrderId()))
-                    .quantity(line.quantity())
+                    .inboundOrderId(explicitInboundIds.get(i) != null ? explicitInboundIds.get(i) : generatedInboundId)
+                    .quantity(normalizedQuantities.get(i))
                     .receivedAt(receivedAt)
                     .remark(req.remark())
                     .createdBy(operator)
                     .build());
         }
         return recalcStatusAndView(order, itemsById.keySet(), tenantId);
+    }
+
+    /**
+     * 采购收货的「单据闭环」写面（issue #10743）：本次未显式关联入库单的收货行 ⇒
+     * 自动生成一张 {@code source=purchase} 的入库单并**建单即过账**（库存同步增加）。
+     * 调用方与收货记录在同一事务内：入库单任何一处校验/过账失败 ⇒ 整笔回滚，不留半张收货。
+     */
+    private String createInboundOrderForReceipt(PurchaseOrder order, PurchaseOrderReceiveRequest req,
+                                                List<PurchaseOrderReceiveRequest.Line> lines,
+                                                List<BigDecimal> quantities, List<String> productIds,
+                                                List<String> explicitInboundIds, List<PurchaseOrderItem> items,
+                                                LocalDate receivedAt, Long tenantId, String operator) {
+        Supplier supplier = supplierMapper.selectById(order.getSupplierId());
+        InboundOrderCreateRequest inboundReq = new InboundOrderCreateRequest();
+        inboundReq.setSupplierId(order.getSupplierId());
+        inboundReq.setSupplier(supplier == null ? null : supplier.getName());
+        inboundReq.setInboundDate(receivedAt);
+        inboundReq.setSource(InboundOrder.SOURCE_PURCHASE);
+        inboundReq.setRemark("采购单 " + order.getPoNo() + " 收货"
+                + (trimToNull(req.remark()) == null ? "" : "：" + req.remark()));
+        List<InboundOrderCreateRequest.Item> inboundItems = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            if (explicitInboundIds.get(i) != null) {
+                continue;
+            }
+            Long skuId = parseId(items.get(i).getSkuId());
+            if (skuId == null) {
+                throw BusinessException.validationError(
+                        "采购明细的 SKU 标识无效，无法生成入库单（SKU " + items.get(i).getSkuId() + "）");
+            }
+            InboundOrderCreateRequest.Item inboundLine = new InboundOrderCreateRequest.Item();
+            inboundLine.setProductId(productIds.get(i));
+            inboundLine.setSkuId(skuId);
+            inboundLine.setQuantity(quantities.get(i));
+            BigDecimal price = items.get(i).getUnitPrice();
+            inboundLine.setUnitCost(price != null && price.signum() > 0 ? price : null);
+            inboundItems.add(inboundLine);
+        }
+        inboundReq.setItems(inboundItems);
+        InboundOrderResponse created = inboundOrderService.createAndPostForPurchase(
+                inboundReq, tenantId, operator, order.getId());
+        if (created == null || trimToNull(created.getId()) == null) {
+            throw BusinessException.validationError("生成入库单失败：服务未返回入库单");
+        }
+        return created.getId();
     }
 
     /**
@@ -284,6 +374,7 @@ public class PurchaseOrderService {
 
         Map<String, BigDecimal> receivedByItem = new HashMap<>();
         List<PurchaseOrderView.ReceiptView> receipts = new ArrayList<>();
+        Map<String, String> inboundNoById = new HashMap<>();
         List<PurchaseOrderReceipt> rows = receiptMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrderReceipt>()
                         .eq(PurchaseOrderReceipt::getTenantId, tenantId)
@@ -292,9 +383,17 @@ public class PurchaseOrderService {
                         .orderByDesc(PurchaseOrderReceipt::getCreatedAt));
         for (PurchaseOrderReceipt row : rows) {
             receivedByItem.merge(row.getPurchaseOrderItemId(), row.getQuantity(), BigDecimal::add);
+            String inboundOrderId = trimToNull(row.getInboundOrderId());
+            if (inboundOrderId != null && !inboundNoById.containsKey(inboundOrderId)) {
+                InboundOrder inbound = inboundOrderMapper.selectById(inboundOrderId);
+                if (inbound != null && trimToNull(inbound.getInboundNo()) != null) {
+                    inboundNoById.put(inboundOrderId, inbound.getInboundNo());
+                }
+            }
             receipts.add(new PurchaseOrderView.ReceiptView(
                     row.getId(), row.getPurchaseOrderItemId(), row.getQuantity(),
-                    row.getReceivedAt(), row.getInboundOrderId()));
+                    row.getReceivedAt(), row.getInboundOrderId(),
+                    inboundOrderId == null ? null : inboundNoById.get(inboundOrderId)));
         }
 
         // 明细展示名（issue #7567）：N 行只做 2 次批量查询（SKU → 商品），不逐行回查。

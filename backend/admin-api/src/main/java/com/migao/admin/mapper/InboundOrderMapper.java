@@ -89,6 +89,11 @@ public interface InboundOrderMapper extends BaseMapper<InboundOrder> {
             + "ORDER BY received_amount DESC, s.name LIMIT 500")
     List<Map<String, Object>> selectSupplierPayables(@Param("tenantId") Long tenantId);
 
+    /** 入库单来源采购单号（issue #10743）：页面反查；手写 SQL ⇒ tenant_id 自己写。 */
+    @Select("SELECT po_no FROM purchase_orders WHERE id = #{purchaseOrderId} AND tenant_id = #{tenantId}")
+    String selectPurchaseOrderNo(@Param("tenantId") Long tenantId,
+                                 @Param("purchaseOrderId") String purchaseOrderId);
+
     /**
      * <b>原子取号 + 落库</b>（issue #6266）：把「判 {@code inbound_no} 是否被占」与「占用它」并成
      * <b>一条语句</b>。受影响行数 {@code 1} = 号归我（单据已落库）；{@code 0} = 号刚被别人抢走
@@ -119,11 +124,12 @@ public interface InboundOrderMapper extends BaseMapper<InboundOrder> {
     @InterceptorIgnore(tenantLine = "true")
     @Insert("INSERT INTO inbound_orders (id, tenant_id, inbound_no, supplier, supplier_id, supplier_doc_no,"
             + " warehouse, warehouse_id, biz_category, inbound_date, status, total_amount, source,"
-            + " import_run_id, remark, created_by)"
+            + " import_run_id, purchase_order_id, remark, created_by)"
             + " VALUES (#{o.id}, #{o.tenantId}, #{o.inboundNo}, #{o.supplier}, #{o.supplierId},"
             + " #{o.supplierDocNo}, #{o.warehouse}, #{o.warehouseId},"
             + " COALESCE(#{o.bizCategory,jdbcType=VARCHAR}, 'fabric'), #{o.inboundDate}, #{o.status},"
             + " #{o.totalAmount}, #{o.source}, #{o.importRunId,jdbcType=VARCHAR},"
+            + " #{o.purchaseOrderId,jdbcType=VARCHAR},"
             + " #{o.remark,jdbcType=VARCHAR}, #{o.createdBy,jdbcType=VARCHAR})"
             + " ON CONFLICT (tenant_id, inbound_no) WHERE deleted = 0 DO NOTHING")
     int insertIgnoreInboundNoConflict(@Param("o") InboundOrder order);

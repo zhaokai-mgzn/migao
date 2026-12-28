@@ -88,6 +88,9 @@ public class InboundOrder {
     /** 仓库引用（V196）：NULL = 未指定（存量单据全为 NULL） */
     private Long warehouseId;
 
+    /** 来源采购单 id（V276 / issue #10743）：NULL = 非采购单收货自动生成（手动/期初/拍照/成品） */
+    private String purchaseOrderId;
+
     /**
      * 业务类别（V196）：{@link #BIZ_FABRIC} / {@link #BIZ_FINISHED}。
      *

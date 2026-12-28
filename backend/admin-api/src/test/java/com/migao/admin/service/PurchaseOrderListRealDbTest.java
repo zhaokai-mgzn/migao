@@ -119,7 +119,8 @@ class PurchaseOrderListRealDbTest {
                 session.getMapper(InboundOrderMapper.class),
                 session.getMapper(ProductSkuMapper.class),
                 session.getMapper(ProductMapper.class),
-                new BusinessClock());
+                new BusinessClock(),
+                null);
     }
 
     @AfterAll

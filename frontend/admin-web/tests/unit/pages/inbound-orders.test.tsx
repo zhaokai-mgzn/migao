@@ -286,6 +286,19 @@ describe('入库单页面（PR-037 / issue #5034）', () => {
     expect(screen.queryByText('来源订单号')).not.toBeInTheDocument()
   })
 
+  it('issue #10743：采购单收货自动生成的入库单详情显示「来源采购单」单号', async () => {
+    mockDetail.mockResolvedValueOnce({
+      data: { data: { ...postedDetail, purchaseOrderId: 'po-1', purchaseOrderNo: 'CG-20261020-0001' } },
+    })
+    render(<InboundOrdersPage />)
+    await screen.findByText('RK-20260923-0002')
+    fireEvent.click(
+      within(screen.getByText('RK-20260923-0002').closest('tr')!).getByRole('button', { name: '详情' }),
+    )
+    expect(await screen.findByText('来源采购单')).toBeInTheDocument()
+    expect(screen.getByTestId('inbound-source-purchase')).toHaveTextContent('CG-20261020-0001')
+  })
+
   it('已过账的单：详情里没有过账/作废入口（库存已进台账，冲销须另开单据）', async () => {
     mockDetail.mockResolvedValueOnce({ data: { data: postedDetail } })
     render(<InboundOrdersPage />)

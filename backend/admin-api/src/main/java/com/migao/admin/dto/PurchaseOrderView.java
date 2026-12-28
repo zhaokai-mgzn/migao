@@ -75,11 +75,13 @@ public record PurchaseOrderView(String id,
      * @param quantity       数量
      * @param receivedAt     到货日
      * @param inboundOrderId 关联的入库单（可空）
+     * @param inboundNo 关联的入库单号（可空；人可读，页面据此回查入库单）
      */
     public record ReceiptView(String id,
                               String itemId,
                               BigDecimal quantity,
                               LocalDate receivedAt,
-                              String inboundOrderId) {
+                              String inboundOrderId,
+                              String inboundNo) {
     }
 }

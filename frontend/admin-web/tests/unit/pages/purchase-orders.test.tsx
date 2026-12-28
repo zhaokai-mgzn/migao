@@ -273,6 +273,25 @@ describe('采购单页面', () => {
     expect(screen.queryByText(SKU_ID)).not.toBeInTheDocument()
   })
 
+  it('issue #10743：收货行显示自动生成的入库单号（单据闭环的可见面）', async () => {
+    mockList.mockResolvedValue({
+      data: {
+        data: [
+          {
+            ...ORDER,
+            receipts: [
+              { id: 'r-1', itemId: 'it-1', quantity: 40, receivedAt: '2026-10-20', inboundOrderId: 'inb-1', inboundNo: 'RK-20261020-0001' },
+            ],
+          },
+        ],
+      },
+    })
+    render(<PurchaseOrdersPage />)
+    await waitFor(() => expect(screen.getByTestId('purchase-row-CG-20261020-0001')).toBeInTheDocument())
+    const link = screen.getByTestId('purchase-inbound-CG-20261020-0001')
+    expect(link).toHaveTextContent('RK-20261020-0001')
+  })
+
   it('只读岗位（无 inbound:create）：看得见列表，但没有任何写按钮', async () => {
     mockHas.mockImplementation(() => false)
     render(<PurchaseOrdersPage />)

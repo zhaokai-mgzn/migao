@@ -427,12 +427,13 @@ class WorkerCuttingHeightNullProductIdTest {
                                 + "2026-10-24（issue #7618）：`open()` 增加剩余派生后行号下移 18 行（249→267），判定依据未变；"
                                 + "2026-12-24（issue #10466）：计数器字段注入使行号下移 5 行（267→272），判定依据未变")),
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/PurchaseOrderService.java|itemsById",
-                        new IndexSite("itemsById", "itemsOf", "itemId", "line.itemId()", 201,
+                        new IndexSite("itemsById", "itemsOf", "itemId", "line.itemId()", 221,
                                 Verdict.READ_IS_NULL_TOLERANT,
                                 "issue #7369 段 4：itemsOf 返回 LinkedHashMap（可变表）⇒ get(null) 不抛 NPE；"
                                 + "且第 198 行已对 itemId 判空并抛 422。2026-10-23（issue #7567）：行号随 `PurchaseOrderService` 新增 mapper 字段下移 8 行（179→187）；"
                                 + "2026-10-25（issue #7568）：建单补 SKU 归属校验后下移 15 行（187→202），判定依据未变；"
-                                + "2026-12-24（issue #10466）：单号日期格式收口后上移 1 行（202→201），判定依据未变")),
+                                + "2026-12-24（issue #10466）：单号日期格式收口后上移 1 行（202→201）；"
+                                + "2026-12-28（issue #10743）：收货自动生成入库单逻辑使行号下移 20 行（201→221），判定依据未变")),
                 // ── 存量：读法本身与表可变性无关（getOrDefault / containsKey） ──
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/DailyBriefingService.java|skusByProduct",
                         new IndexSite("skusByProduct", "costSkusByProduct", "line.getProductId()", "line.getProductId()", 1054,

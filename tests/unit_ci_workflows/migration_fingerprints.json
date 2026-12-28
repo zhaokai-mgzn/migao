@@ -270,6 +270,7 @@
     "V273__piece_key_order_item.sql": "sha256:72b59f47acd48082c4a758616f53d6a3c32b98ccfe26dee93c7318f7320832ef",
     "V274__add_print_station_defaults.sql": "sha256:7181e5542f2e3c15f9c8ac736df82308fd8dcdbf236a016657fa229e28e76305",
     "V275__dedupe_piece_keys_and_restore_v273_indexes.sql": "sha256:8f90c1116cc90999654e32ef02c0f327e81eadaf543963a5732ecb4c32998900",
-    "schema.sql": "sha256:5968479686338b871dc6975aee772d886369c8adf4b83bc03f257b864dc43370"
+    "schema.sql": "sha256:44d2cf8346866d16a0eb2167505d9a82be7688df438a2d83afadc11a8863f170",
+    "V276__add_inbound_order_purchase_order_link.sql": "sha256:f2b9a21fc6d0f6c543936c37cec1b7223a87be407c3caa55f0394504467b93f6"
   }
 }

@@ -363,6 +363,10 @@ export default function PurchaseOrdersPage() {
                 {pagedOrders.map((o) => {
                   const total = o.items.reduce((sum, it) => sum + it.quantity, 0)
                   const received = o.items.reduce((sum, it) => sum + it.receivedQuantity, 0)
+                  // issue #10743：收货自动生成入库单 ⇒ 行内给回收货单号（单据闭环的可见面）
+                  const inboundNos = Array.from(
+                    new Set((o.receipts || []).map((r) => r.inboundNo).filter((v): v is string => !!v)),
+                  )
                   return (
                     <tr key={o.id} className="border-b border-neutral-50" data-testid={`purchase-row-${o.poNo}`}>
                       <td className="py-2 whitespace-nowrap font-medium">{o.poNo}</td>
@@ -379,6 +383,14 @@ export default function PurchaseOrdersPage() {
                       </td>
                       <td className="py-2 whitespace-nowrap text-neutral-600">
                         {received} / {total}
+                        {inboundNos.length > 0 && (
+                          <div
+                            data-testid={`purchase-inbound-${o.poNo}`}
+                            className="text-xs text-neutral-400"
+                          >
+                            入库单 {inboundNos.join('、')}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2 whitespace-nowrap text-right">¥{formatAmount(o.totalAmount)}</td>
                       <td className="py-2 whitespace-nowrap text-left sticky right-0 bg-white">
@@ -648,7 +660,8 @@ export default function PurchaseOrdersPage() {
         {receiving && (
           <div>
             <p className="text-xs text-neutral-500 mb-3">
-              填这次实际到了多少；本次不能超过「未收数量」。收齐后状态自动变「已收齐」，差一行就差整单。
+              填这次实际到了多少；本次不能超过「未收数量」。确认后自动生成入库单并过账（库存同步增加），
+              收齐后状态自动变「已收齐」，差一行就差整单。
             </p>
             <div className="space-y-2">
               {receiving.lines.map((line, idx) => (
