@@ -515,11 +515,12 @@ export function ProductGroupBlock({
                       {sizeAutoBadges}
                     </div>
                   )}
-                  <span className="pb-2 text-xs text-neutral-400">
-                    {group.saleForm === SALE_FORM_FABRIC
-                      ? '布料：按米卖，没有加工（不出现宽高 / 工艺规格 / 加工项，也不生成加工单）'
-                      : '成品帘：做成帘，需要宽高 / 工艺规格与加工项'}
-                  </span>
+                  {/* issue #10763：成品帘提示语按用户要求移除（布料说明保留） */}
+                  {group.saleForm === SALE_FORM_FABRIC && (
+                    <span className="pb-2 text-xs text-neutral-400">
+                      布料：按米卖，没有加工（不出现宽高 / 工艺规格 / 加工项，也不生成加工单）
+                    </span>
+                  )}
                 </div>
 
                 {/* ===== 门幅 / 规格 =====

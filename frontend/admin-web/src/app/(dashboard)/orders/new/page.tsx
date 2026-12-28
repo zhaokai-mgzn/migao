@@ -2245,6 +2245,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
   const baselineRef = useRef<string | null>(null)
   const pendingLeaveRef = useRef<string | null>(null)
   const draftCheckedRef = useRef(false)
+  /** issue #10763：一键清除草稿重置的计数（>0 时把脏基线挪到重置后的空态） */
+  const [draftResetTick, setDraftResetTick] = useState(0)
   const latestSignatureRef = useRef('')
 
   const draftSignature = useMemo(
@@ -2305,9 +2307,18 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     setDirty(latestSignatureRef.current !== baselineRef.current)
   }, [baselineReady, draftSignature])
 
+  // issue #10763：一键清除草稿重置后，把基线挪到「重置后的空态」（否则会立刻被判脏、又把空态写回草稿）
+  useEffect(() => {
+    if (draftResetTick === 0) return
+    baselineRef.current = latestSignatureRef.current
+    setDirty(false)
+  }, [draftResetTick])
+
   // 脏即写草稿（提交成功后清除）；存储不可用（隐私模式 / 配额）不阻断填写
   useEffect(() => {
     if (!draftKey || !dirty) return
+    // issue #10763：已回到基线（如刚「清除草稿并重置」）⇒ 不写草稿
+    if (latestSignatureRef.current === baselineRef.current) return
     try {
       window.sessionStorage.setItem(
         draftKey,
@@ -2398,6 +2409,41 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       // ignore
     }
   }, [draftKey])
+
+  /**
+   * issue #10763：一键清除草稿并重置（新增订单页）—— 不必等提交成功。
+   * 清 sessionStorage 草稿 + 表单回到初始空态（与首次进入页面一致）。
+   */
+  const handleClearDraftAndReset = useCallback(() => {
+    clearDraft()
+    setLineItems([createEmptyLineItem()])
+    setCustomerName('')
+    setCustomerPhone('')
+    setCustomerAddress('')
+    setInstallCommunity('')
+    setRemark('')
+    setLogisticsType('')
+    setLogisticsCompany('')
+    setIsUrgent(false)
+    setIsOutsourced(false)
+    setRequiredDeliveryDate(defaultDeliveryDate())
+    setPaymentMethod('')
+    setPaymentMethodRemark('')
+    setDiscountAmount('0.00')
+    setErrors({})
+    setErrorFocus({ key: '', tick: 0 })
+    setDraftRestored(false)
+    setMatchedCustomer(null)
+    setCustomerMatchFailed(false)
+    setRecognizedFields([])
+    setCanUndo(false)
+    recognizeUndoRef.current = null
+    setLinePicker([])
+    setCustomerModalOpen(false)
+    setProductModalOpen(false)
+    setActiveLineId(null)
+    setDraftResetTick((t) => t + 1)
+  }, [clearDraft, setDiscountAmount])
 
   // 浏览器刷新 / 关闭：脏表单先提示
   useEffect(() => {
@@ -2873,6 +2919,17 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
             }
           />
         </div>
+        {!initialOrder && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            data-testid="order-draft-clear"
+            onClick={handleClearDraftAndReset}
+          >
+            清除草稿并重置
+          </Button>
+        )}
       </div>
 
       {/* issue #10170（2026-12-19 用户反馈：大屏也浪费空间、本机要拖拉才能操作）：

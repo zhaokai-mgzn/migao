@@ -1,4 +1,4 @@
-// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194
+// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206
 // @vitest-environment jsdom
 /**
  * 新建订单页可用性修复（issue #10563）：
@@ -335,6 +335,27 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     expect(await screen.findByTestId('order-draft-restored')).toBeInTheDocument()
     expect(screen.getByLabelText('备注')).toHaveValue('草稿备注')
     expect(screen.getByPlaceholderText('请输入收货人姓名')).toHaveValue('张三')
+  })
+
+  it('issue #10763：一键清除草稿并重置（不必等提交成功），重置后不再自动写回空草稿', async () => {
+    await renderNew()
+    fireEvent.change(screen.getByLabelText('备注'), { target: { value: '草稿备注' } })
+    fireEvent.change(screen.getByPlaceholderText('请输入收货人姓名'), { target: { value: '张三' } })
+    await waitFor(() => expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toContain('草稿备注'))
+    await waitFor(() => expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'true'))
+
+    fireEvent.click(screen.getByTestId('order-draft-clear'))
+
+    // 草稿已清、表单已重置回初始空态
+    expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toBeNull()
+    expect(screen.getByLabelText('备注')).toHaveValue('')
+    expect(screen.getByPlaceholderText('请输入收货人姓名')).toHaveValue('')
+    await waitFor(() => expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'false'))
+    await waitFor(() => expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toBeNull())
+
+    // 重置后继续录入仍会写草稿（不是把草稿功能关掉）
+    fireEvent.change(screen.getByLabelText('备注'), { target: { value: '新备注' } })
+    await waitFor(() => expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toContain('新备注'))
   })
 
   it('F7 草稿按编辑单 key 隔离：改单 A 的草稿不会被改单 B 读到', async () => {
