@@ -24,7 +24,8 @@ import {
   washLabelSnapshotIndex,
   washLabelTiebackLine,
 } from '@/lib/wash-label-content'
-import { primaryPaymentQrcode, usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
+import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
+import { primaryPaymentQrcode } from '@/lib/payment-qrcode'
 import { PaperDocTitle } from './PaperDocTitle'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
 // 打印字段自定义（issue #10475）
