@@ -444,7 +444,9 @@ def test_qr_entry_is_in_the_header_only_and_keeps_existing_tabs():
     assert isinstance(src, str)
     domains_src = _read(ADMIN_WEB_SRC / "lib" / "config-center-domains.ts")
     assert isinstance(domains_src, str)
-    for label in ("企业信息", "AI 客服", "通知设置"):
+    # issue #10749：「企业信息」拆成「企业资料」（名称/编码/Logo/单据抬头）与「收款与经营」
+    # （收款码/批量派单/经营简报）⇒ 既有设置内容的落点从 3 个域变为 4 个域（只许改名/拆开，不许消失）。
+    for label in ("企业资料", "收款与经营", "AI 客服", "通知设置"):
         assert f"label: '{label}'" in domains_src, (
             f"既有设置内容 `{label}` 不见了（域目录 `config-center-domains.ts` 是它的唯一真值处）"
         )
