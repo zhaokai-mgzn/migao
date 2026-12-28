@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+import java.util.Map;
+
 /**
  * 库存流水/台账只读查询（issue #4055）。
  *
@@ -29,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class StockLedgerController {
 
     private final StockLedgerService stockLedgerService;
+    private final com.migao.admin.service.OperatorNameResolver operatorNameResolver;
 
     /**
      * 分页查询库存流水（按 id 倒序：最新在前）。
@@ -50,7 +54,18 @@ public class StockLedgerController {
         Long tenantId = TenantContext.getTenantId();
         log.info("查询库存流水: skuId={}, productId={}, refNo={}, page={}, size={}, tenantId={}",
                 skuId, productId, refNo, page, size, tenantId);
-        return ApiResponse.success(
-                stockLedgerService.getLedgerPage(tenantId, skuId, productId, refNo, page, size));
+        PageResponse<StockLedger> result =
+                stockLedgerService.getLedgerPage(tenantId, skuId, productId, refNo, page, size);
+        // issue #10742：单据里存的登录账号/手机号 → 员工姓名（读面解析，存量行同样生效）
+        if (result.getItems() != null && !result.getItems().isEmpty()) {
+            Map<String, String> names = operatorNameResolver.resolveAll(tenantId,
+                    result.getItems().stream().map(StockLedger::getOperator).toList());
+            for (StockLedger row : result.getItems()) {
+                if (row.getOperator() != null) {
+                    row.setOperatorName(names.get(row.getOperator().trim()));
+                }
+            }
+        }
+        return ApiResponse.success(result);
     }
 }

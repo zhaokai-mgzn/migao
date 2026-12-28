@@ -41,6 +41,10 @@ public class InboundOrderController {
     private final InboundOrderService inboundOrderService;
     private final OpeningRegisterImportService openingRegisterImportService;
 
+    /** 操作人显示名解析（issue #10742）；字段注入不扩构造签名，旧单测缺它时跳过解析。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OperatorNameResolver operatorNameResolver;
+
     /**
      * 入库单列表（权限 inbound:view）
      * GET /api/admin/inbound-orders?keyword=&status=&bizCategory=&warehouseId=
@@ -57,9 +61,18 @@ public class InboundOrderController {
                                                     @RequestParam(required = false) String bizCategory,
                                                     @RequestParam(value = "warehouseId", required = false)
                                                     Long warehouseId) {
-        return ApiResponse.success(
-                inboundOrderService.list(keyword, status, bizCategory, warehouseId,
-                        TenantContext.getTenantId()));
+        Long tenantId = TenantContext.getTenantId();
+        List<InboundOrderLine> lines = inboundOrderService.list(keyword, status, bizCategory, warehouseId, tenantId);
+        if (operatorNameResolver != null && lines != null) {
+            java.util.Map<String, String> names = operatorNameResolver.resolveAll(tenantId,
+                    lines.stream().map(InboundOrderLine::getPostedBy).toList());
+            for (InboundOrderLine line : lines) {
+                if (line.getPostedBy() != null) {
+                    line.setPostedByName(names.get(line.getPostedBy().trim()));
+                }
+            }
+        }
+        return ApiResponse.success(lines);
     }
 
     /**
@@ -134,8 +147,9 @@ public class InboundOrderController {
     @PostMapping
     @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<InboundOrderResponse> create(@RequestBody InboundOrderCreateRequest request) {
-        return ApiResponse.success(
-                inboundOrderService.createAndPost(request, TenantContext.getTenantId(), currentOperator()));
+        return ApiResponse.success(withOperatorName(
+                inboundOrderService.createAndPost(request, TenantContext.getTenantId(), currentOperator()),
+                TenantContext.getTenantId()));
     }
 
     /**
@@ -160,7 +174,8 @@ public class InboundOrderController {
     @GetMapping("/{id}")
     @RequirePermission("inbound:view")
     public ApiResponse<InboundOrderResponse> detail(@PathVariable String id) {
-        return ApiResponse.success(inboundOrderService.detail(id, TenantContext.getTenantId()));
+        Long tenantId = TenantContext.getTenantId();
+        return ApiResponse.success(withOperatorName(inboundOrderService.detail(id, tenantId), tenantId));
     }
 
     /**
@@ -175,13 +190,21 @@ public class InboundOrderController {
         String operator = currentOperator();
         String action = request == null ? null : request.getAction();
         if ("post".equalsIgnoreCase(action)) {
-            return ApiResponse.success(inboundOrderService.post(id, tenantId, operator));
+            return ApiResponse.success(withOperatorName(inboundOrderService.post(id, tenantId, operator), tenantId));
         }
         if ("cancel".equalsIgnoreCase(action)) {
-            return ApiResponse.success(
-                    inboundOrderService.cancel(id, request.getReason(), tenantId, operator));
+            return ApiResponse.success(withOperatorName(
+                    inboundOrderService.cancel(id, request.getReason(), tenantId, operator), tenantId));
         }
         throw BusinessException.validationError("action 只支持 post（过账）/ cancel（作废）");
+    }
+
+    /** 读面补「过账人显示名」（issue #10742）：登录账号/手机号 → 员工姓名；解析不到留 null，前端回落原值。 */
+    private InboundOrderResponse withOperatorName(InboundOrderResponse resp, Long tenantId) {
+        if (resp != null && resp.getPostedBy() != null && operatorNameResolver != null) {
+            resp.setPostedByName(operatorNameResolver.resolve(tenantId, resp.getPostedBy()));
+        }
+        return resp;
     }
 
     /** 操作人：登录用户名（手机号）；无认证上下文 = system（同 StockLedgerService 口径） */

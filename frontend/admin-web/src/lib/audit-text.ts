@@ -134,8 +134,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   void: '关闭',
 }
 
-/** 操作人显示名：姓名 → 账号 → 「未知操作人」。不显示内部 ID 样式以外的机器标识。 */
-export function auditActorName(item: Pick<AuditLogEntry, 'userName' | 'userId'>): string {
+/** 操作人显示名：服务端解析的员工姓名 → 姓名 → 账号 → 「未知操作人」。不显示内部 ID 样式以外的机器标识。 */
+export function auditActorName(item: Pick<AuditLogEntry, 'actorName' | 'userName' | 'userId'>): string {
+  const resolved = (item.actorName || '').trim()
+  if (resolved) return resolved
   const name = (item.userName || '').trim()
   if (name) return name
   const id = (item.userId || '').trim()
@@ -163,7 +165,7 @@ export function auditModuleOf(resourceType?: string): AuditModule {
  * 句子，避免把内部方法名或冗余数据铺到业务列表里。
  */
 export function auditDetailText(
-  item: Pick<AuditLogEntry, 'action' | 'resourceType' | 'userName' | 'userId'>,
+  item: Pick<AuditLogEntry, 'action' | 'resourceType' | 'actorName' | 'userName' | 'userId'>,
 ): string {
   const actor = auditActorName(item)
   const action = item.action || ''

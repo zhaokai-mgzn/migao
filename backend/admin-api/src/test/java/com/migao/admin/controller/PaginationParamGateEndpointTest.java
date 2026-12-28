@@ -83,6 +83,7 @@ class PaginationParamGateEndpointTest extends BaseControllerTest {
 
     private OrderController orderController;
     private StockLedgerController stockLedgerController;
+    @Mock private com.migao.admin.service.OperatorNameResolver operatorNameResolver;
     private NotificationController notificationController;
 
     @BeforeEach
@@ -90,7 +91,7 @@ class PaginationParamGateEndpointTest extends BaseControllerTest {
         super.baseSetUp();
         orderController = new OrderController(orderSharedParts, roleService, orderLogisticsService, orderShipmentService,
                 null, orderQueryService, null, null, null);
-        stockLedgerController = new StockLedgerController(stockLedgerService);
+        stockLedgerController = new StockLedgerController(stockLedgerService, operatorNameResolver);
         notificationController = new NotificationController(notificationService);
         mockMvc = withGate();
     }

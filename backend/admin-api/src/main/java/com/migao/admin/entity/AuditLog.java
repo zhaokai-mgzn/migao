@@ -28,6 +28,10 @@ public class AuditLog {
 
     private String userName;
 
+    /** 操作人显示名（读面解析：员工姓名，issue #10742；不落库） */
+    @TableField(exist = false)
+    private String actorName;
+
     /** 动作**动词**：create / update / delete / toggle_status / confirm_payment etc.（issue #4071 裁定 ①） */
     private String action;
 

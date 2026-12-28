@@ -50,7 +50,7 @@ export interface StockLedgerEntry {
   costAmount?: string | null
   avgCostBefore?: string | null
   avgCostAfter?: string | null
-  operator?: string | null
+  operator?: string | null; operatorName?: string | null
   createdAt?: string | null
 }
 
@@ -2809,7 +2809,7 @@ export interface LoginLog {
 export interface AuditLogEntry {
   id: string
   userId?: string
-  userName?: string
+  userName?: string; actorName?: string
   /** 动作动词：login / login_failed / logout / create / update / delete / confirm_payment… */
   action?: string
   /** 资源类型：order / employee / product / settings / auth… */
@@ -3063,7 +3063,7 @@ export interface AfterSalesTicket {
 export interface AfterSalesStatusHistory {
   status: AfterSalesStatus
   time: string
-  operator?: string
+  operator?: string; operatorName?: string
   remark?: string
 }
 
@@ -3669,7 +3669,7 @@ export interface FinanceTransaction {
   amount: number
   paymentMethod?: FinancePaymentMethod
   status: FinanceTransactionStatus
-  operator?: string
+  operator?: string; operatorName?: string
   occurredAt?: string
   remark?: string
   createdAt?: string
@@ -3763,7 +3763,7 @@ export interface InboundOrderLine {
   totalAmount: number
   remark?: string
   postedAt?: string
-  postedBy?: string
+  postedBy?: string; postedByName?: string
   createdAt?: string
   /** 明细行数（聚合） */
   itemCount: number
@@ -3890,7 +3890,7 @@ export interface InboundOrder {
   totalAmount: number
   remark?: string
   postedAt?: string
-  postedBy?: string
+  postedBy?: string; postedByName?: string
   cancelledAt?: string
   cancelledBy?: string
   cancelledReason?: string
@@ -4710,7 +4710,7 @@ export interface OutboundOrder {
   orderNo?: string | null
   remark?: string | null
   postedAt?: string | null
-  postedBy?: string | null
+  postedBy?: string | null; postedByName?: string | null
   createdAt?: string | null
   itemCount?: number
   totalQuantity?: number

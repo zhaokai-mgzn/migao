@@ -37,13 +37,17 @@ public class ApprovalController {
 
     private final ApprovalService approvalService;
 
+    /** 操作人显示名解析（issue #10742）；字段注入不扩构造签名，旧单测缺它时跳过解析。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OperatorNameResolver operatorNameResolver;
+
     /** 提交申请：`POST /api/admin/approvals`。 */
     @PostMapping
     @RequirePermission("finance:create")
     public ApiResponse<ApprovalView> submit(@RequestBody ApprovalRequest request) {
         request.setTenantId(TenantContext.getTenantId());
         log.info("[approval] 提交申请 type={} ref={}", request.getObjectType(), request.getObjectRef());
-        return ApiResponse.success(approvalService.submit(request, currentOperator()));
+        return ApiResponse.success(enrichOperatorNames(approvalService.submit(request, currentOperator())));
     }
 
     /** 通过：`POST /api/admin/approvals/{id}/approve`。 */
@@ -51,7 +55,7 @@ public class ApprovalController {
     @RequirePermission("finance:create")
     public ApiResponse<ApprovalView> approve(@PathVariable String id,
                                              @RequestBody(required = false) Map<String, String> body) {
-        return ApiResponse.success(approvalService.decide(id, true, noteOf(body), currentOperator()));
+        return ApiResponse.success(enrichOperatorNames(approvalService.decide(id, true, noteOf(body), currentOperator())));
     }
 
     /** 驳回：`POST /api/admin/approvals/{id}/reject`。 */
@@ -59,27 +63,46 @@ public class ApprovalController {
     @RequirePermission("finance:create")
     public ApiResponse<ApprovalView> reject(@PathVariable String id,
                                             @RequestBody(required = false) Map<String, String> body) {
-        return ApiResponse.success(approvalService.decide(id, false, noteOf(body), currentOperator()));
+        return ApiResponse.success(enrichOperatorNames(approvalService.decide(id, false, noteOf(body), currentOperator())));
     }
 
     /** 撤回（申请人自己）：`POST /api/admin/approvals/{id}/withdraw`。 */
     @PostMapping("/{id}/withdraw")
     @RequirePermission("finance:create")
     public ApiResponse<ApprovalView> withdraw(@PathVariable String id) {
-        return ApiResponse.success(approvalService.withdraw(id, currentOperator()));
+        return ApiResponse.success(enrichOperatorNames(approvalService.withdraw(id, currentOperator())));
     }
 
     /** 列表：`GET /api/admin/approvals?objectType=&status=`。 */
     @GetMapping
     public ApiResponse<List<ApprovalView>> list(@RequestParam(required = false) String objectType,
                                                 @RequestParam(required = false) String status) {
-        return ApiResponse.success(approvalService.list(objectType, status));
+        List<ApprovalView> rows = approvalService.list(objectType, status);
+        if (rows != null) {
+            rows.forEach(this::enrichOperatorNames);
+        }
+        return ApiResponse.success(rows);
     }
 
     /** 详情：`GET /api/admin/approvals/{id}`。 */
     @GetMapping("/{id}")
     public ApiResponse<ApprovalView> view(@PathVariable String id) {
-        return ApiResponse.success(approvalService.view(id));
+        return ApiResponse.success(enrichOperatorNames(approvalService.view(id)));
+    }
+
+    /** 申请/裁决人显示名（issue #10742）：存量里存的登录账号/手机号 → 员工姓名；解析不到保留原值。 */
+    private ApprovalView enrichOperatorNames(ApprovalView view) {
+        if (view == null || operatorNameResolver == null) {
+            return view;
+        }
+        Long tenantId = TenantContext.getTenantId();
+        if (view.getRequestedByName() != null) {
+            view.setRequestedByName(operatorNameResolver.resolve(tenantId, view.getRequestedByName()));
+        }
+        if (view.getDecidedByName() != null) {
+            view.setDecidedByName(operatorNameResolver.resolve(tenantId, view.getDecidedByName()));
+        }
+        return view;
     }
 
     private static String noteOf(Map<String, String> body) {
@@ -94,7 +117,14 @@ public class ApprovalController {
             // issue #10044：企业侧只有「管理员」这一个岗位（`admin`），**没有** super_admin
             // （后者是平台身份，不在企业 users 表、也没有租户上下文）。
             boolean admin = user.getRoles().stream().anyMatch("admin"::equals);
-            return new ApprovalService.Operator(user.getUserId(), user.getDisplayName(), admin);
+            String displayName = user.getDisplayName();
+            if (operatorNameResolver != null) {
+                String resolved = operatorNameResolver.resolve(TenantContext.getTenantId(), user.getUserId());
+                if (resolved != null && !resolved.equals(user.getUserId())) {
+                    displayName = resolved;
+                }
+            }
+            return new ApprovalService.Operator(user.getUserId(), displayName, admin);
         }
         return null;
     }

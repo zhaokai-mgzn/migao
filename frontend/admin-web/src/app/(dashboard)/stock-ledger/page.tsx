@@ -514,7 +514,7 @@ export default function StockLedgerPage() {
                       {r.refNo || '—'}
                     </td>
                     <td data-testid="ledger-operator" className="px-3 py-2 whitespace-nowrap text-neutral-600">
-                      {r.operator || '—'}
+                      {r.operatorName || r.operator || '—'}
                     </td>
                     {/* 🔴 NULL = 成本未知（不伪造 ¥0.00） */}
                     <td data-testid="ledger-cost" className="px-3 py-2 text-right tabular-nums text-neutral-600">

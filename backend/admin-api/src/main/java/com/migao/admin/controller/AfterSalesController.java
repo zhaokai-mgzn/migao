@@ -31,6 +31,10 @@ public class AfterSalesController {
 
     private final AfterSalesTicketService afterSalesTicketService;
 
+    /** 操作人显示名解析（issue #10742）；字段注入不扩构造签名，旧单测缺它时跳过解析。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OperatorNameResolver operatorNameResolver;
+
     /**
      * 分页查询售后工单列表
      *
@@ -69,6 +73,7 @@ public class AfterSalesController {
     public ApiResponse<AfterSalesDetailResponse> getTicket(@PathVariable String id) {
         log.info("查询售后工单详情: id={}", id);
         AfterSalesDetailResponse ticket = afterSalesTicketService.getTicketById(id);
+        enrichOperatorNames(ticket);
         return ApiResponse.success(ticket);
     }
 
@@ -92,7 +97,21 @@ public class AfterSalesController {
         String operator = getCurrentOperator();
         AfterSalesDetailResponse ticket = afterSalesTicketService.createTicket(
                 request, tenantId, operator, AfterSalesTicketService.SOURCE_MERCHANT);
+        enrichOperatorNames(ticket);
         return ApiResponse.success(ticket);
+    }
+
+    /** 处理时间线的操作人显示名（issue #10742）：登录账号/手机号 → 员工姓名；解析不到留 null，前端回落原值。 */
+    private void enrichOperatorNames(AfterSalesDetailResponse ticket) {
+        if (ticket == null || ticket.getStatusHistory() == null || operatorNameResolver == null) {
+            return;
+        }
+        Long tenantId = TenantContext.getTenantId();
+        for (AfterSalesDetailResponse.StatusHistoryItem item : ticket.getStatusHistory()) {
+            if (item != null && item.getOperator() != null) {
+                item.setOperatorName(operatorNameResolver.resolve(tenantId, item.getOperator()));
+            }
+        }
     }
 
     /** 从 SecurityContext 提取当前操作人信息 */

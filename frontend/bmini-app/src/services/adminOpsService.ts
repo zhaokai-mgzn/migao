@@ -318,6 +318,8 @@ export interface InboundOrderLine {
   remark?: string | null
   postedAt?: string | null
   postedBy?: string | null
+  /** 过账人显示名（服务端解析：员工姓名，issue #10742） */
+  postedByName?: string | null
   createdAt?: string | null
   itemCount?: number | null
   totalQuantity?: number | null
@@ -361,6 +363,8 @@ export interface InboundOrder {
   remark?: string | null
   postedAt?: string | null
   postedBy?: string | null
+  /** 过账人显示名（服务端解析：员工姓名，issue #10742） */
+  postedByName?: string | null
   cancelledAt?: string | null
   cancelledBy?: string | null
   cancelledReason?: string | null

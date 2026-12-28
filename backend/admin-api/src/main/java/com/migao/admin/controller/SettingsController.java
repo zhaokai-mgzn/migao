@@ -57,6 +57,10 @@ public class SettingsController {
     private final com.migao.admin.mapper.TenantPaymentQrcodeMapper paymentQrcodeMapper;
     private final PaymentQrcodeImageService paymentQrcodeImageService;
 
+    /** 操作人显示名解析（issue #10742）；字段注入不扩构造签名，旧单测缺它时跳过解析。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OperatorNameResolver operatorNameResolver;
+
     // ==================== 基本设置 ====================
 
     /**
@@ -429,9 +433,20 @@ public class SettingsController {
         long safeSize = Math.min(Math.max(size, 1), 100);
         log.info("查询操作日志: tenantId={}, page={}, size={}, action={}, resourceType={}",
                 tenantId, safePage, safeSize, action, resourceType);
-        return ApiResponse.success(auditLogService.getAuditLogPage(
+        PageResponse<AuditLog> logs = auditLogService.getAuditLogPage(
                 safePage, safeSize, action, resourceType, userId,
-                parseAuditTime(start), parseAuditTime(end), tenantId, failedOnly));
+                parseAuditTime(start), parseAuditTime(end), tenantId, failedOnly);
+        // issue #10742：审计行存的 userName 是登录账号/手机号 → 读面解析为员工姓名
+        com.migao.admin.service.OperatorNameResolver resolver = operatorNameResolver;
+        if (resolver != null && logs != null && logs.getItems() != null) {
+            for (AuditLog row : logs.getItems()) {
+                String key = StringUtils.hasText(row.getUserName()) ? row.getUserName() : row.getUserId();
+                if (key != null) {
+                    row.setActorName(resolver.resolve(tenantId, key));
+                }
+            }
+        }
+        return ApiResponse.success(logs);
     }
 
     /** ISO-8601 时间（如 `2026-12-05T10:00:00+08:00`）；空 ⇒ null；格式错 ⇒ 422。 */

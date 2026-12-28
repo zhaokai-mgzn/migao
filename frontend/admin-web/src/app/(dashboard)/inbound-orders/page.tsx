@@ -697,7 +697,7 @@ export default function InboundOrdersPage() {
                 {detail.status === 'draft'
                   ? '草稿：库存尚未变动'
                   : detail.status === 'posted'
-                    ? `已过账：${detail.postedBy || '-'} 于 ${detail.postedAt || '-'}`
+                    ? `已过账：${detail.postedByName || detail.postedBy || '-'} 于 ${detail.postedAt || '-'}`
                     : `已作废：${detail.cancelledReason || '-'}`}
               </span>
               <div className="flex gap-2">

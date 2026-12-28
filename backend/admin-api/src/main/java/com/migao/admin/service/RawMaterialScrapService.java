@@ -30,6 +30,10 @@ public class RawMaterialScrapService {
     private final RawMaterialScrapMapper scrapMapper;
     private final BusinessClock businessClock;
 
+    /** 操作人显示名解析（issue #10742）；字段注入不扩构造签名，旧单测缺它时跳过解析。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private OperatorNameResolver operatorNameResolver;
+
     /**
      * 幂等登记一条报废原料：同一 (租户, 加工单, 订单行, 批次) 只保留一条。
      *
@@ -75,12 +79,18 @@ public class RawMaterialScrapService {
                 .orderByDesc(RawMaterialScrap::getId);
         Page<RawMaterialScrap> result = scrapMapper.selectPage(
                 new Page<>(page < 1 ? 1 : page, size < 1 ? 20 : Math.min(size, 200)), wrapper);
+        java.util.Map<String, String> names = operatorNameResolver == null ? java.util.Map.of()
+                : operatorNameResolver.resolveAll(tenantId,
+                        result.getRecords().stream().map(RawMaterialScrap::getCreatedBy).toList());
         List<RemnantViews.RawScrapLine> lines = new ArrayList<>(result.getRecords().size());
         for (RawMaterialScrap row : result.getRecords()) {
+            String createdByName = row.getCreatedBy() == null ? null
+                    : names.get(row.getCreatedBy().trim());
             lines.add(new RemnantViews.RawScrapLine(row.getId(), row.getSourceOrderNo(),
                     row.getSourceProcessingOrderNo(), row.getBatchNo(), row.getDyeLot(),
                     row.getProductId(), row.getProductName(), row.getSkuCode(),
-                    row.getScrapMeters(), row.getScrapReason(), row.getCreatedBy(), row.getCreatedAt()));
+                    row.getScrapMeters(), row.getScrapReason(), row.getCreatedBy(),
+                    createdByName, row.getCreatedAt()));
         }
         return PageResponse.of(result.getTotal(), result.getCurrent(), result.getSize(), lines);
     }
