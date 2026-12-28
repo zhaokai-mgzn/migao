@@ -1,4 +1,10 @@
 # 变更日志
+### 新增订单页把「系统识别 + 推导出的工序项」收进弹窗（2026-12-28，issue #10764）
+
+- 新增订单页每行商品的「用料与规格」标题旁新增暗文字入口「查看用料和加工项推导」；点击弹出「用料和加工项推导」弹窗，展示原先常驻页面的「系统识别（按窗宽窗高与门幅推算，不可手选；可采纳 / 不采纳）」与「推导出的工序项（拼接 / 接高 / 强制加…）」全部内容与「采纳 / 不采纳」等交互；关闭后页面不再常驻该区块。
+- 弹窗内交互与落库口径不变（采纳 / 不采纳、拼接档位、手动加 / 移除、接高接宽隐藏块原位不动）。
+- 判据：`frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx`（入口 + 弹窗开 / 关 + 内容）、`orders-new-auto-features.test.tsx`、`orders-new-plan.test.tsx`、`orders-new-layout.test.tsx`、`orders-new.test.tsx`、`orders-new-slice-characterization.test.tsx`（golden 重录）。
+
 ### 仅员工列表 / 工人档案操作按钮改为水平排列（2026-12-28，issue #10758）
 
 - 员工管理「员工」页签的操作列（编辑 / 重置密码 / 删除）与「工人档案」面板的操作列（编辑 / 重置 PIN / 停用）容器改为水平排列（`flex items-center` + `gap-1` / `gap-2` + `whitespace-nowrap`）。

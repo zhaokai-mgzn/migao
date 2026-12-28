@@ -69,6 +69,7 @@ export function WizardStep({
   title,
   summary,
   badges,
+  action,
   open,
   onToggle,
   children,
@@ -82,6 +83,11 @@ export function WizardStep({
    * 商家**填尺寸时**就看得见提示（不必翻到②工艺规格才发现）。展开/收起都渲染。
    */
   badges?: React.ReactNode
+  /**
+   * 标题行右侧的**操作入口**（issue #10764）：如「查看用料和加工项推导」暗文字 ——
+   * 渲染在折叠按钮**之外**（不许嵌套 button：嵌套交互元素既无效 HTML 也破坏无障碍）。
+   */
+  action?: React.ReactNode
   open: boolean
   onToggle: () => void
   children: React.ReactNode
@@ -90,7 +96,7 @@ export function WizardStep({
     <CollapsibleHeader
       open={open}
       onToggle={onToggle}
-      className="w-full py-2.5"
+      className={(action ? 'flex-1 min-w-0 ' : 'w-full ') + 'py-2.5'}
       summary={summary}
     >
       <span
@@ -107,12 +113,19 @@ export function WizardStep({
   )
   return (
     <div
-      // ⚠️ 页面既有助手 `stepSection()` 用 `btn.closest('div')` 取「这一步的容器」（断言它含**主体**），
-      // 多套一层行容器 ⇒ 它只拿得到标题 ⇒ `orders-new-auto-features` 整片红（实测）。
+      // 页面助手按 `data-testid="wizard-step-<n>"` 取「这一步的容器」（含 header 与主体）；
+      // 带 `action` 时 header 外会多一层行容器（标题按钮 + 入口并排）——那层也在这颗根里。
       className="border-t border-neutral-100 first:border-t-0"
       data-testid={`wizard-step-${step}`}
     >
-      {header}
+      {action ? (
+        <div className="flex items-center gap-2">
+          {header}
+          {action}
+        </div>
+      ) : (
+        header
+      )}
       {open && <div className="w-full pb-4">{children}</div>}
     </div>
   )

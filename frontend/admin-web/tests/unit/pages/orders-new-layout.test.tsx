@@ -256,6 +256,12 @@ const submittedLine = async (idx = 0) => {
  * 选商品 → 选颜色（**单 SKU 颜色** ⇒ 规格自动选中）→ 填净尺寸（触发算料写回用料米数）。
  * 目录里给「韩褶 / 定型 / 打孔」三项（V83 种子形状的名字，见 `orders-new.test.tsx` 的同类注释）。
  */
+const openInference = () => {
+  if (screen.queryByTestId('auto-detected-features')) return
+  const entry = screen.queryByRole('button', { name: '查看用料和加工项推导' })
+  if (entry) fireEvent.click(entry)
+}
+
 async function setupLine() {
   render(<NewOrderPage />)
   fireEvent.click(await screen.findByText('点击搜索并选择商品'))
@@ -265,6 +271,8 @@ async function setupLine() {
   fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
   fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
   await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
+  // 系统识别 + 推导出的工序项（issue #10764）收进弹窗：内容断言前点开入口
+  openInference()
 }
 
 const stubApis = () => {
@@ -497,14 +505,18 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.queryByTestId('craft-plan-candidates')).toBeNull()
   })
 
-  it('判据 11（🔴 2026-09-30 改判）：系统识别常态可见；**人工加 / 改本期隐藏**（用户逐字「先隐藏，本期不需要该功能」）', async () => {
+  it('判据 11（2026-12-28，issue #10764 改判）：系统识别入口常态可见（内容收进弹窗）；**人工加 / 改本期隐藏**', async () => {
     await setupLine()
     // 收起「改工艺参数」（推导方案就绪时它默认收起；本判据先确保它在收起态）
     const toggle = screen.getAllByTestId('craft-plan-edit')[0]
     if (toggle.getAttribute('aria-expanded') === 'true') fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    // 用户裁定：「这两部分应该合并到用料与规格那里」⇒ 收起态下**系统识别**依然在
-    expect(screen.getByTestId('auto-detected-features')).toBeTruthy()
+    // 用户 2026-12-28：「在『用料与规格』旁边加个暗文字入口『查看用料和加工项推导』」⇒ 入口常态可见，
+    // 弹窗里才是系统识别 / 推导出的工序项（关闭弹窗 ⇒ 页面内不再常驻该块）
+    expect(screen.getByRole('button', { name: '查看用料和加工项推导' })).toBeInTheDocument()
+    expect(within(screen.getByRole('dialog')).getByTestId('auto-detected-features')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('modal-close'))
+    expect(screen.queryByTestId('auto-detected-features')).toBeNull()
     // 🔴 2026-09-30（第四批）：`craft-plan-manual` 本期**隐藏** —— 形态 = `display:none`
     // （`hidden` 类 ⇒ 屏幕上与**无障碍树**上都不存在，不是「藏在折叠里还能展开」），
     // 而**节点仍在 DOM** ⇒ 11 条既有页面判据（接高上限 / 拼次落库 / 项级来源 / 引擎拒绝态）
@@ -675,9 +687,10 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.queryByTestId('door-width-details')).toBeNull()
     expect(screen.queryByTestId('meters-formula-block')).toBeNull()
     expect(screen.queryByTestId('craft-plan')).toBeNull()
-    // 三格行与系统识别仍在主体里（没有连带消失）
+    // 三格行仍在主体里；系统识别改走「用料与规格」旁的入口弹窗（issue #10764）
     expect(screen.getByTestId('spec-input-row')).toBeInTheDocument()
-    expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '查看用料和加工项推导' })).toBeInTheDocument()
+    expect(within(screen.getByRole('dialog')).getByTestId('auto-detected-features')).toBeInTheDocument()
   })
 
   it('判据 23（2026-09-30 第五批）：系统识别块新增「接高 / 拼接」推导行（裁决入口**收敛一处**）', async () => {

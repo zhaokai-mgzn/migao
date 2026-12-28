@@ -13,7 +13,7 @@ import { Check, ChevronDown, ChevronRight, Pencil, RotateCcw, X } from 'lucide-r
 import { RECOGNIZE_SOURCE_TAG } from '@/lib/image-recognize'
 import { type FeePreviewRow } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { NumberInput } from '@/components/ui'
+import { Button, Modal, NumberInput } from '@/components/ui'
 import OrderCraftFields from '@/components/orders/OrderCraftFields'
 import OrderExtraOptions from '@/components/orders/OrderExtraOptions'
 import InstallRoomChips from '@/components/orders/InstallRoomChips'
@@ -180,6 +180,8 @@ export function LineItemBlock({
    * —— 原「③ 其他」已并入 ② 的第二块「特殊选项」，见 `OrderExtraOptions` 的渲染点）。
    */
   const [openStep, setOpenStep] = useState(1)
+  /** 「系统识别 + 推导出的工序项」弹窗开合（issue #10764：从页面内常驻改为弹窗） */
+  const [inferenceOpen, setInferenceOpen] = useState(false)
   /**
    * 本行的**错误计数**（issue #5840）—— 挂在①步骤标题的 `badges` 上 ⇒ **该步收起时也看得见**
    * 「这儿缺 N 项」。行级报错当前全部住在①（商品 / 颜色 / 规格 / 宽高 / 数量 / 单价 / 自动识别）。
@@ -663,6 +665,18 @@ export function LineItemBlock({
                 ) : undefined
               }
               summary={`${summarySize} · ${line.quantity} 米 · ${formatAmount(Number(line.unitPrice) || 0)}/米 · ${summarySpec || '按行业默认'}`}
+              action={
+                !isFabricLine ? (
+                  <button
+                    type="button"
+                    data-testid="order-inference-entry"
+                    onClick={() => setInferenceOpen(true)}
+                    className="shrink-0 text-xs text-neutral-400 hover:text-neutral-600 underline-offset-2 hover:underline"
+                  >
+                    查看用料和加工项推导
+                  </button>
+                ) : undefined
+              }
               {...stepProps(1)}
             >
             {/* **用料与规格（系统推导）**（2026-09-28 布局）——这里只剩**推导读数**：
@@ -935,250 +949,6 @@ export function LineItemBlock({
                   系统漏判时可**强制加**；**生效值** = `推算 ∪ 强制加 − 不采纳`（唯一喂给组合键）。
                   标来源「推算」：本条判据是**推理非实证**，不假装定论；门幅走默认值时也照实标出。
                   ⚠️ 布料组整组无加工（#4493）⇒ 这块整块不渲染（与「加工项」「费用明细」同闸门）。 */}
-              {!isFabricLine && (
-                <div
-                  data-testid="auto-detected-features"
-                  className="mt-3 rounded border border-dashed border-neutral-300 bg-neutral-50/60 px-3 py-2"
-                >
-                  <div className="text-xs font-medium text-neutral-600">
-                    系统识别（按窗宽窗高与门幅推算，不可手选；可采纳 / 不采纳）
-                  </div>
-                  {/* issue #4899：规则**判不了**时要显式说明「缺什么就动不了」，不许静默什么都不做
-                      （用户实测「无法反选门幅」的一种形态 = 尺寸没填、页面却一言不发） */}
-                  {!line.selectedSku &&
-                    doorWidthChoice.plan.state === 'undecidable' &&
-                    doorWidthChoice.plan.code === 'missing-size' && (
-                      <p data-testid="door-width-need-size" className="mt-1 text-xs text-neutral-500">
-                        填完窗宽窗高后，系统会按规则自动选最优门幅（可行集里最小门幅 / 定宽买高分幅最少）
-                      </p>
-                    )}
-                  {doorWidthMissing && (
-                    <p data-testid="door-width-missing" className="mt-1 text-xs text-amber-600">
-                      该 SKU 未维护门幅 ⇒ 分幅与加工类型判不了（系统不按缺省门幅推算）—— 请先补商品门幅。
-                      （⚠️ 超高 / 超宽不受此影响：它们按净窗宽 / 净窗高与本租户的阈值判定）
-                    </p>
-                  )}
-                  {/* **门幅规则**（issue #4877）：① 所选门幅不可行 ⇒ 需接高（强告警）；
-                      ② 可行但**不是最省**（非规则解）⇒ 提示可换最优门幅。
-                      ⚠️ 只是**提示**：不改客服已选的门幅、不进加工费组合键。 */}
-                  {doorWidthChoice.verdict === 'infeasible' && doorWidthChoice.suggestion && (
-                    <p
-                      data-testid="door-width-needs-splice"
-                      className="mt-1 text-xs font-medium text-danger-600"
-                    >
-                      {doorWidthChoice.suggestion}
-                    </p>
-                  )}
-                  {doorWidthChoice.verdict === 'suboptimal' && doorWidthChoice.suggestion && (
-                    <p data-testid="door-width-suboptimal" className="mt-1 text-xs text-amber-700">
-                      {doorWidthChoice.suggestion}
-                    </p>
-                  )}
-                  {/* **提示**（issue #4662 / #5130 改判）：加工类型与几何**矛盾** ⇒ 系统实际会按哪种算
-                      （与算料引擎的自动回落一致）。
-                      🔴 **原注释的「① 缺褶倍 ⇒ 未判超宽」已随 issue #5130 退役** —— 该提示
-                      （`missing-fullness`）与 `missing-door-width` 两条都已从引擎删除（新判据不读褶倍/门幅）。
-                      ⚠️ 提示**不改推算、不进组合键** —— 只把「商家所选加工类型」与「引擎实际计算」的
-                      不一致**摆到台面上**（用户 2026-09-20 裁定 C）。 */}
-                  {autoFeatureNotices.map((notice) => (
-                    <p
-                      key={notice.kind}
-                      data-testid={`auto-feature-notice-${notice.kind}`}
-                      className="mt-1 text-xs text-amber-700"
-                    >
-                      {notice.reason}
-                    </p>
-                  ))}
-                  <ul className="mt-1.5 space-y-1">
-                    {autoFeatureRows.map((row) => (
-                      <li
-                        key={row.name}
-                        data-testid={`auto-feature-${row.name}`}
-                        className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
-                      >
-                        <span
-                          title={row.reason}
-                          className={
-                            'text-xs ' +
-                            (row.rejected ? 'text-neutral-400 line-through' : 'text-neutral-700')
-                          }
-                        >
-                          <span className="font-medium">{row.name}</span>
-                          <span className="text-neutral-400">（{row.source}）</span>
-                        </span>
-                        {/* 逐条显示**判定依据**（#4658：商家要能核对「为什么判它超宽」） */}
-                        <span className={`${FONT_PX_11} text-neutral-500`}>{row.reason}</span>
-                        {row.rejected ? (
-                          <>
-                            {/* 留痕（#4657）：谁改的、原推算是什么 —— 一行看得见 */}
-                            <span
-                              data-testid={`auto-feature-rejected-${row.name}`}
-                              className={`${FONT_PX_11} text-amber-600`}
-                            >
-                              已忽略系统推算（依据：{row.reason}）
-                            </span>
-                            <button
-                              type="button"
-                              data-testid={`auto-feature-adopt-${row.name}`}
-                              onClick={() => onAutoFeatureDecision(row.name, 'adopt')}
-                              className={`${FONT_PX_11} text-primary-600 underline hover:text-primary-700`}
-                            >
-                              采纳
-                            </button>
-                          </>
-                        ) : row.source === '手动加' ? (
-                          <>
-                            <span
-                              data-testid={`auto-feature-manual-${row.name}`}
-                              className={`${FONT_PX_11} text-amber-600`}
-                            >
-                              手动加（系统未推算）
-                            </span>
-                            <button
-                              type="button"
-                              data-testid={`auto-feature-remove-${row.name}`}
-                              onClick={() => onAutoFeatureDecision(row.name, 'adopt')}
-                              className={`${FONT_PX_11} text-neutral-500 underline hover:text-neutral-700`}
-                            >
-                              移除
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            data-testid={`auto-feature-reject-${row.name}`}
-                            onClick={() => onAutoFeatureDecision(row.name, 'reject')}
-                            className={`${FONT_PX_11} text-neutral-500 underline hover:text-neutral-700`}
-                          >
-                            不采纳
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                    {autoFeatureRows.length === 0 && (
-                      <li className="text-xs text-neutral-400">
-                        系统未识别出特征（如确有，可手动加）
-                      </li>
-                    )}
-                  </ul>
-                  {/* ===== **推导出的工序项**（2026-09-30 第五批；用户逐字「系统识别（按窗宽窗高与门幅推算，
-                      不可手选；可采纳 / 不采纳）这里再加**接高和拼接**两项」）=====
-                      为什么放这里：它和上面那些特征同属「**系统推的、你可裁决**」；改前它的裁决入口在
-                      「用料方案」块里 ⇒ 同一件事两个操作面。现在**收敛到这一处**（用料方案只留读数）。
-
-                      ⚠️ 它们**不是特征**（`lib/craft-auto-features.ts` 明文：不进 `AUTO_FEATURE_NAMES`、
-                      不进特征那一路的组合键 —— #4592 的 P0）：值是**引擎 `plan` 推出来的特殊选项**，
-                      走 `specialOptions` ⇒ 服务端插工序（`拼2次-布` / `接高-布`）+ 计件（0.8/1.2/1.6、1.0 元/幅）。
-                      ⇒ 一律读引擎，**前端不自己算**接高 / 拼几次。
-
-                      ⚠️ 拼接**可手动选档**（用户 2026-09-30 逐字「拼接…可以先不做自动推导，
-                      **能让用户选择即可**」）：档位复用 `SPLICE_OVERRIDE_OPTIONS`（唯一真值），
-                      落库走既有 `planOverrides.spliceTimes`；「由推导决定」= **不覆盖**（引擎说了算）。
-                      接高本批**不给手动档**（只做采纳 / 不采纳；人工加接高米数仍随「人工加 / 改」隐藏）。 */}
-                  <div
-                    data-testid="craft-plan-derived-options"
-                    className="mt-2 border-t border-dashed border-neutral-200 pt-1.5"
-                  >
-                    <p className={`${FONT_PX_11} text-neutral-400`}>
-                      推导出的工序项（进特殊选项 ⇒ 插工序 + 计件；可采纳 / 不采纳）
-                    </p>
-                    {derivedOptions.length === 0 && (
-                      <p data-testid="craft-plan-derived-empty" className="mt-0.5 text-xs text-neutral-400">
-                        系统未推导出接高 / 拼接（按当前尺寸与门幅不需要）
-                      </p>
-                    )}
-                    {derivedOptions.map((name) => {
-                      const state = derivedOptionState(name)
-                      return (
-                        <p
-                          key={name}
-                          data-testid={`craft-plan-derived-option-${name}`}
-                          className={`mt-0.5 flex flex-wrap items-baseline gap-x-2 ${FONT_PX_11} text-neutral-500`}
-                        >
-                          <span className="font-medium text-neutral-700">「{name}」</span>
-                          <span>
-                            {state === 'manual'
-                              ? '你在②特殊选项里手工勾过 ⇒ 人工优先'
-                              : state === 'merged'
-                                ? '已并入特殊选项（⇒ 插工序 + 计件）'
-                                : state === 'engine-rejected'
-                                  ? '未生效（引擎拒绝本次参数组合 ⇒ 不插工序、不计件）'
-                                  : '已忽略（手工剔除）—— 不插工序、不计件'}
-                          </span>
-                          {state === 'merged' && (
-                            <button
-                              type="button"
-                              data-testid={`craft-plan-derived-reject-${name}`}
-                              onClick={() => onDerivedOptionDecision(name, 'reject')}
-                              className="text-neutral-500 underline hover:text-neutral-700"
-                            >
-                              不采纳
-                            </button>
-                          )}
-                          {state === 'rejected' && (
-                            <button
-                              type="button"
-                              data-testid={`craft-plan-derived-adopt-${name}`}
-                              onClick={() => onDerivedOptionDecision(name, 'adopt')}
-                              className="text-primary-600 underline hover:text-primary-700"
-                            >
-                              采纳
-                            </button>
-                          )}
-                        </p>
-                      )
-                    })}
-                    {/* **拼接档位**（人工选；「由推导决定」= 交给引擎） */}
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className={`${FONT_PX_11} text-neutral-500`}>拼接</span>
-                      <div
-                        className="flex flex-wrap gap-1"
-                        role="radiogroup"
-                        aria-label="拼接（人工加）"
-                      >
-                        {SPLICE_OVERRIDE_OPTIONS.map((option) => {
-                          const active =
-                            (line.planOverrides?.spliceTimes ?? null) === (option.value ?? null)
-                          return (
-                            <button
-                              key={option.label}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              onClick={() => onChangePlanOverrides({ spliceTimes: option.value })}
-                              className={
-                                `h-6 px-2 rounded-full border ${FONT_PX_11} transition-colors ` +
-                                (active
-                                  ? 'border-primary-600 bg-primary-50 text-primary-700'
-                                  : 'border-neutral-300 bg-white text-neutral-600 hover:border-neutral-400')
-                              }
-                            >
-                              {option.label}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                  {/* **强制加**（#4657）：系统没推、但商家知道该算 —— 门幅数据缺失导致漏判时的唯一补救 */}
-                  {addableAutoFeatures.length > 0 && (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className={`${FONT_PX_10} text-neutral-400`}>系统未推算？手动加：</span>
-                      {addableAutoFeatures.map((name) => (
-                        <button
-                          key={name}
-                          type="button"
-                          data-testid={`auto-feature-add-${name}`}
-                          onClick={() => onAutoFeatureDecision(name, 'add')}
-                          className={`rounded border border-neutral-300 bg-white px-1.5 ${FONT_PX_11} leading-5 text-neutral-600 hover:border-neutral-400`}
-                        >
-                          + {name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
 
                     {/* ===== 人工加 / 改（issue #5202 · 裁定 4/6）=====
                         自动推导的工艺配置**仍能人工修改**；人工改过的项随请求**显式下发**
@@ -1848,6 +1618,263 @@ export function LineItemBlock({
                 />
               </div>
             </WizardStep>
+
+      {!isFabricLine && (
+        <Modal
+          open={inferenceOpen}
+          onClose={() => setInferenceOpen(false)}
+          title="用料和加工项推导"
+          width={720}
+          footer={
+            <Button variant="secondary" onClick={() => setInferenceOpen(false)}>
+              关闭
+            </Button>
+          }
+        >
+                          <div
+                            data-testid="auto-detected-features"
+                            className="rounded border border-dashed border-neutral-300 bg-neutral-50/60 px-3 py-2"
+                          >
+                            <div className="text-xs font-medium text-neutral-600">
+                              系统识别（按窗宽窗高与门幅推算，不可手选；可采纳 / 不采纳）
+                            </div>
+                            {/* issue #4899：规则**判不了**时要显式说明「缺什么就动不了」，不许静默什么都不做
+                                （用户实测「无法反选门幅」的一种形态 = 尺寸没填、页面却一言不发） */}
+                            {!line.selectedSku &&
+                              doorWidthChoice.plan.state === 'undecidable' &&
+                              doorWidthChoice.plan.code === 'missing-size' && (
+                                <p data-testid="door-width-need-size" className="mt-1 text-xs text-neutral-500">
+                                  填完窗宽窗高后，系统会按规则自动选最优门幅（可行集里最小门幅 / 定宽买高分幅最少）
+                                </p>
+                              )}
+                            {doorWidthMissing && (
+                              <p data-testid="door-width-missing" className="mt-1 text-xs text-amber-600">
+                                该 SKU 未维护门幅 ⇒ 分幅与加工类型判不了（系统不按缺省门幅推算）—— 请先补商品门幅。
+                                （⚠️ 超高 / 超宽不受此影响：它们按净窗宽 / 净窗高与本租户的阈值判定）
+                              </p>
+                            )}
+                            {/* **门幅规则**（issue #4877）：① 所选门幅不可行 ⇒ 需接高（强告警）；
+                                ② 可行但**不是最省**（非规则解）⇒ 提示可换最优门幅。
+                                ⚠️ 只是**提示**：不改客服已选的门幅、不进加工费组合键。 */}
+                            {doorWidthChoice.verdict === 'infeasible' && doorWidthChoice.suggestion && (
+                              <p
+                                data-testid="door-width-needs-splice"
+                                className="mt-1 text-xs font-medium text-danger-600"
+                              >
+                                {doorWidthChoice.suggestion}
+                              </p>
+                            )}
+                            {doorWidthChoice.verdict === 'suboptimal' && doorWidthChoice.suggestion && (
+                              <p data-testid="door-width-suboptimal" className="mt-1 text-xs text-amber-700">
+                                {doorWidthChoice.suggestion}
+                              </p>
+                            )}
+                            {/* **提示**（issue #4662 / #5130 改判）：加工类型与几何**矛盾** ⇒ 系统实际会按哪种算
+                                （与算料引擎的自动回落一致）。
+                                🔴 **原注释的「① 缺褶倍 ⇒ 未判超宽」已随 issue #5130 退役** —— 该提示
+                                （`missing-fullness`）与 `missing-door-width` 两条都已从引擎删除（新判据不读褶倍/门幅）。
+                                ⚠️ 提示**不改推算、不进组合键** —— 只把「商家所选加工类型」与「引擎实际计算」的
+                                不一致**摆到台面上**（用户 2026-09-20 裁定 C）。 */}
+                            {autoFeatureNotices.map((notice) => (
+                              <p
+                                key={notice.kind}
+                                data-testid={`auto-feature-notice-${notice.kind}`}
+                                className="mt-1 text-xs text-amber-700"
+                              >
+                                {notice.reason}
+                              </p>
+                            ))}
+                            <ul className="mt-1.5 space-y-1">
+                              {autoFeatureRows.map((row) => (
+                                <li
+                                  key={row.name}
+                                  data-testid={`auto-feature-${row.name}`}
+                                  className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
+                                >
+                                  <span
+                                    title={row.reason}
+                                    className={
+                                      'text-xs ' +
+                                      (row.rejected ? 'text-neutral-400 line-through' : 'text-neutral-700')
+                                    }
+                                  >
+                                    <span className="font-medium">{row.name}</span>
+                                    <span className="text-neutral-400">（{row.source}）</span>
+                                  </span>
+                                  {/* 逐条显示**判定依据**（#4658：商家要能核对「为什么判它超宽」） */}
+                                  <span className={`${FONT_PX_11} text-neutral-500`}>{row.reason}</span>
+                                  {row.rejected ? (
+                                    <>
+                                      {/* 留痕（#4657）：谁改的、原推算是什么 —— 一行看得见 */}
+                                      <span
+                                        data-testid={`auto-feature-rejected-${row.name}`}
+                                        className={`${FONT_PX_11} text-amber-600`}
+                                      >
+                                        已忽略系统推算（依据：{row.reason}）
+                                      </span>
+                                      <button
+                                        type="button"
+                                        data-testid={`auto-feature-adopt-${row.name}`}
+                                        onClick={() => onAutoFeatureDecision(row.name, 'adopt')}
+                                        className={`${FONT_PX_11} text-primary-600 underline hover:text-primary-700`}
+                                      >
+                                        采纳
+                                      </button>
+                                    </>
+                                  ) : row.source === '手动加' ? (
+                                    <>
+                                      <span
+                                        data-testid={`auto-feature-manual-${row.name}`}
+                                        className={`${FONT_PX_11} text-amber-600`}
+                                      >
+                                        手动加（系统未推算）
+                                      </span>
+                                      <button
+                                        type="button"
+                                        data-testid={`auto-feature-remove-${row.name}`}
+                                        onClick={() => onAutoFeatureDecision(row.name, 'adopt')}
+                                        className={`${FONT_PX_11} text-neutral-500 underline hover:text-neutral-700`}
+                                      >
+                                        移除
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      data-testid={`auto-feature-reject-${row.name}`}
+                                      onClick={() => onAutoFeatureDecision(row.name, 'reject')}
+                                      className={`${FONT_PX_11} text-neutral-500 underline hover:text-neutral-700`}
+                                    >
+                                      不采纳
+                                    </button>
+                                  )}
+                                </li>
+                              ))}
+                              {autoFeatureRows.length === 0 && (
+                                <li className="text-xs text-neutral-400">
+                                  系统未识别出特征（如确有，可手动加）
+                                </li>
+                              )}
+                            </ul>
+                            {/* ===== **推导出的工序项**（2026-09-30 第五批；用户逐字「系统识别（按窗宽窗高与门幅推算，
+                                不可手选；可采纳 / 不采纳）这里再加**接高和拼接**两项」）=====
+                                为什么放这里：它和上面那些特征同属「**系统推的、你可裁决**」；改前它的裁决入口在
+                                「用料方案」块里 ⇒ 同一件事两个操作面。现在**收敛到这一处**（用料方案只留读数）。
+          
+                                ⚠️ 它们**不是特征**（`lib/craft-auto-features.ts` 明文：不进 `AUTO_FEATURE_NAMES`、
+                                不进特征那一路的组合键 —— #4592 的 P0）：值是**引擎 `plan` 推出来的特殊选项**，
+                                走 `specialOptions` ⇒ 服务端插工序（`拼2次-布` / `接高-布`）+ 计件（0.8/1.2/1.6、1.0 元/幅）。
+                                ⇒ 一律读引擎，**前端不自己算**接高 / 拼几次。
+          
+                                ⚠️ 拼接**可手动选档**（用户 2026-09-30 逐字「拼接…可以先不做自动推导，
+                                **能让用户选择即可**」）：档位复用 `SPLICE_OVERRIDE_OPTIONS`（唯一真值），
+                                落库走既有 `planOverrides.spliceTimes`；「由推导决定」= **不覆盖**（引擎说了算）。
+                                接高本批**不给手动档**（只做采纳 / 不采纳；人工加接高米数仍随「人工加 / 改」隐藏）。 */}
+                            <div
+                              data-testid="craft-plan-derived-options"
+                              className="mt-2 border-t border-dashed border-neutral-200 pt-1.5"
+                            >
+                              <p className={`${FONT_PX_11} text-neutral-400`}>
+                                推导出的工序项（进特殊选项 ⇒ 插工序 + 计件；可采纳 / 不采纳）
+                              </p>
+                              {derivedOptions.length === 0 && (
+                                <p data-testid="craft-plan-derived-empty" className="mt-0.5 text-xs text-neutral-400">
+                                  系统未推导出接高 / 拼接（按当前尺寸与门幅不需要）
+                                </p>
+                              )}
+                              {derivedOptions.map((name) => {
+                                const state = derivedOptionState(name)
+                                return (
+                                  <p
+                                    key={name}
+                                    data-testid={`craft-plan-derived-option-${name}`}
+                                    className={`mt-0.5 flex flex-wrap items-baseline gap-x-2 ${FONT_PX_11} text-neutral-500`}
+                                  >
+                                    <span className="font-medium text-neutral-700">「{name}」</span>
+                                    <span>
+                                      {state === 'manual'
+                                        ? '你在②特殊选项里手工勾过 ⇒ 人工优先'
+                                        : state === 'merged'
+                                          ? '已并入特殊选项（⇒ 插工序 + 计件）'
+                                          : state === 'engine-rejected'
+                                            ? '未生效（引擎拒绝本次参数组合 ⇒ 不插工序、不计件）'
+                                            : '已忽略（手工剔除）—— 不插工序、不计件'}
+                                    </span>
+                                    {state === 'merged' && (
+                                      <button
+                                        type="button"
+                                        data-testid={`craft-plan-derived-reject-${name}`}
+                                        onClick={() => onDerivedOptionDecision(name, 'reject')}
+                                        className="text-neutral-500 underline hover:text-neutral-700"
+                                      >
+                                        不采纳
+                                      </button>
+                                    )}
+                                    {state === 'rejected' && (
+                                      <button
+                                        type="button"
+                                        data-testid={`craft-plan-derived-adopt-${name}`}
+                                        onClick={() => onDerivedOptionDecision(name, 'adopt')}
+                                        className="text-primary-600 underline hover:text-primary-700"
+                                      >
+                                        采纳
+                                      </button>
+                                    )}
+                                  </p>
+                                )
+                              })}
+                              {/* **拼接档位**（人工选；「由推导决定」= 交给引擎） */}
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span className={`${FONT_PX_11} text-neutral-500`}>拼接</span>
+                                <div
+                                  className="flex flex-wrap gap-1"
+                                  role="radiogroup"
+                                  aria-label="拼接（人工加）"
+                                >
+                                  {SPLICE_OVERRIDE_OPTIONS.map((option) => {
+                                    const active =
+                                      (line.planOverrides?.spliceTimes ?? null) === (option.value ?? null)
+                                    return (
+                                      <button
+                                        key={option.label}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={active}
+                                        onClick={() => onChangePlanOverrides({ spliceTimes: option.value })}
+                                        className={
+                                          `h-6 px-2 rounded-full border ${FONT_PX_11} transition-colors ` +
+                                          (active
+                                            ? 'border-primary-600 bg-primary-50 text-primary-700'
+                                            : 'border-neutral-300 bg-white text-neutral-600 hover:border-neutral-400')
+                                        }
+                                      >
+                                        {option.label}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                            {/* **强制加**（#4657）：系统没推、但商家知道该算 —— 门幅数据缺失导致漏判时的唯一补救 */}
+                            {addableAutoFeatures.length > 0 && (
+                              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                <span className={`${FONT_PX_10} text-neutral-400`}>系统未推算？手动加：</span>
+                                {addableAutoFeatures.map((name) => (
+                                  <button
+                                    key={name}
+                                    type="button"
+                                    data-testid={`auto-feature-add-${name}`}
+                                    onClick={() => onAutoFeatureDecision(name, 'add')}
+                                    className={`rounded border border-neutral-300 bg-white px-1.5 ${FONT_PX_11} leading-5 text-neutral-600 hover:border-neutral-400`}
+                                  >
+                                    + {name}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+        </Modal>
+      )}
 
       </div>
     </div>

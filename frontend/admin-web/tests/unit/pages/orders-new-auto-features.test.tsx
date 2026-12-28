@@ -308,11 +308,19 @@ const openStep = (title: string) => {
  * 与 `door-width-*` 提示仍住在第 1 步里，而手风琴展开「加工项」会把第 1 步收起（不重开就查不到，
  * 会变成空断言）。
  */
+const openInference = () => {
+  if (screen.queryByTestId('auto-detected-features')) return
+  const entry = screen.queryByRole('button', { name: '查看用料和加工项推导' })
+  if (entry) fireEvent.click(entry)
+}
+
 const openSizing = () => {
   // 自证「尺寸常显」：两格按 `aria-label` 可取（不再依赖任何手风琴步骤）
   expect(screen.getAllByLabelText('窗宽 (米)').length).toBeGreaterThan(0)
   expect(screen.getAllByLabelText('窗高 (米)').length).toBeGreaterThan(0)
   // 🔴 2026-09-30 第六批：步骤 1 标题去掉「（系统推导）」后缀（用户逐字「移除红框中的文字」）
+  // 系统识别/推导出的工序项（issue #10764）收进弹窗 ⇒ 断言前先点开弹窗入口
+  openInference()
   const btn = screen.getAllByRole('button', { name: /^1\s*用料与规格/ })[0]
   if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
 }
@@ -324,7 +332,7 @@ const openSizing = () => {
  */
 const stepSection = (title: string) => {
   const btn = screen.getAllByRole('button', { name: new RegExp(`^\\d+\\s*${title}`) })[0]
-  return btn.closest('div') as HTMLElement
+  return btn.closest('[data-testid^="wizard-step-"]') as HTMLElement
 }
 
 const inputOf = (label: string, idx = 0) =>
@@ -901,7 +909,7 @@ describe('#4658：系统识别块在②工艺规格（不在③加工项）+ 逐
     // 「用料与规格」（第六批起标题不带「（系统推导）」后缀），「尺寸与数量」这一步已不存在（尺寸提到组级常显）
     openSizing()
 
-    const block = within(stepSection('用料与规格')).getByTestId('auto-detected-features')
+    const block = within(screen.getByRole('dialog')).getByTestId('auto-detected-features')
     // 🔴 #5130 改钉：判据 = 与**企业阈值**比 ⇒ 6.6 宽 > 6 ⇒ 出「超宽」；2.6 高 ≤ 4 ⇒ 不出「超高」
     //（#4661 的「按加工类型分流」已退役 —— 特征与加工类型无关，两者可同时为真）
     expect(within(block).getByText('超宽')).toBeInTheDocument()
