@@ -11,6 +11,12 @@
 - 备注并入字段栅格（宽屏跨 3 列、中屏 1 列），多行文本域（3 行）不变。
 - 判据：`frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx`（栅格 4 列 / 6 单元 / select w-full / 标签行无 justify-between / 备注跨 3 列）、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（同排等宽 / 按钮贴近标签 / 仓库与备注同行）；UI-161 用例同步。
 
+### 企业基础设置改为「首页目录 + 域子页」：首页只做体检与导航，拆出「收款与经营」域，主线顺序统一（2026-12-28，issue #10749）
+
+- `/settings` 首页不再默认展示某个域的表单：顶部配置主线（只算必配）+「想改什么？」搜索 + 必配三组（报价规则 / 生产规则 / 省料规则）+ 选配卡片（企业资料 / 收款与经营 / AI 客服 / 通知）+ 相关入口（AI 记忆 / 口径学习读数 / 微信客服接入 / 打印站）；点域进入独立子页（`?domain=<key>` 直达，旧 `?tab=` / 旧 key 继续兼容），页头给「这是什么 / 改它会怎样 / 状态」。
+- 「企业信息」拆成两域：企业资料（名称 / 企业编码 / Logo / 单据抬头）与收款与经营（收款码 / 批量派单 / 智能每日经营简报）；原来散在域名面板里的 AI 记忆 / 口径学习读数 / 微信客服接入 / 打印站入口统一收到首页相关入口。
+- 配置主线顺序与首页必配分组 / 域顺序统一为「报价 → 生产 → 省料」；选配域标「选配」不再空白，未判域不编状态。
+- 判据：`settings.test.tsx`（首页不挂表单 / 分组入口 / 搜索 / 拆域 / 域子页 / 旧链 / 权限显隐 / 状态同源）、`config-center-domains.test.ts`、`config-readiness.test.ts`、`domain-write-surface.test.tsx`、`tests/e2e/specs/settings/toggle-geometry.spec.ts`。
 
 ### 采购单收货自动生成入库单并过账（单据闭环）（2026-12-28，issue #10743）
 

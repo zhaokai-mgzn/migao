@@ -57,6 +57,8 @@ export const DOMAIN_WRITE_SURFACES: Readonly<Partial<Record<ConfigDomainKey, str
   'remnant-sizes': 'remnant-size-item-0',
   // 企业信息（`EnterpriseDomainPanel`）：公司名称
   enterprise: 'settings-enterprise-name',
+  // 收款与经营（`EnterpriseDomainPanel variant="business"`，issue #10749 拆域）：批量派单开关
+  business: 'settings-batch-dispatch-toggle',
   // AI 客服（`AiDomainPanel`）：AI 客服名称
   ai: 'settings-ai-bot-name',
   // 通知设置（`NotificationsDomainPanel`）：系统通知开关
