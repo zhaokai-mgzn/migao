@@ -15,12 +15,14 @@ import { render, screen, within } from '@testing-library/react'
 const mockBatches = vi.fn()
 const mockDistribution = vi.fn()
 const mockReconcile = vi.fn()
+const mockLossStats = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   batchStockApi: {
     batches: (...a: unknown[]) => mockBatches(...a),
     distribution: (...a: unknown[]) => mockDistribution(...a),
     reconcile: (...a: unknown[]) => mockReconcile(...a),
+    lossStats: (...a: unknown[]) => mockLossStats(...a),
   },
 }))
 
@@ -77,12 +79,41 @@ const reconcile = (over: Record<string, unknown> = {}) => ({
   unreconciledCount: 0,
 })
 
+const lossStats = {
+  closedCount: 1,
+  totalInboundMeters: '60',
+  totalCutMeters: '55',
+  totalLossMeters: '5',
+  lossRate: '0.0833',
+  totalLossAmount: '50',
+  unknownCostCount: 0,
+  rows: [
+    {
+      batchId: 9,
+      batchNo: 'PC-20261001-0009',
+      productId: 'prod-1',
+      skuId: 11,
+      skuCode: 'SKU-11',
+      inboundMeters: '60',
+      cutMeters: '55',
+      lossMeters: '5',
+      lossRate: '0.0833',
+      unitCost: '10',
+      lossAmount: '50',
+      closeReason: 'exhausted',
+      closedBy: '张三',
+      closedAt: '2026-12-28T10:00:00+08:00',
+    },
+  ],
+}
+
 describe('BatchStockPanel 批次账读面', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockBatches.mockResolvedValue({ data: { data: batches } })
     mockDistribution.mockResolvedValue({ data: { data: distribution } })
     mockReconcile.mockResolvedValue({ data: { data: reconcile() } })
+    mockLossStats.mockResolvedValue({ data: { data: lossStats } })
   })
 
   it('PR-054 余量列表（红证）：批次号/货号/入库量/已消耗/**余量**/收货日期 + 说明「余量 = 入库量 − 已派工消耗（派生值）」', async () => {
@@ -142,5 +173,34 @@ describe('BatchStockPanel 批次账读面', () => {
     const warn = await screen.findByTestId('reconcile-unbalanced')
     expect(warn).toHaveTextContent('1')
     expect(warn).toHaveTextContent('需排查')
+  })
+
+  it('PR-119 批次损耗（V276）：汇总 + 逐批次行都渲染；口径说明写清 损耗 = 入库 − 累计裁出（不拆分多裁与短米）', async () => {
+    render(<BatchStockPanel productId="prod-1" />)
+
+    const section = await screen.findByTestId('batch-loss-section')
+    expect(mockLossStats).toHaveBeenCalledWith({ productId: 'prod-1', skuId: undefined })
+    expect(screen.getByTestId('batch-loss-summary')).toHaveTextContent('已结清')
+    expect(screen.getByTestId('batch-loss-summary')).toHaveTextContent('5')
+    expect(screen.getByTestId('batch-loss-summary')).toHaveTextContent('8.33%')
+    expect(screen.getByTestId('batch-loss-summary')).toHaveTextContent('¥50')
+    const table = screen.getByTestId('batch-loss-table')
+    expect(within(table).getByText('PC-20261001-0009')).toBeInTheDocument()
+    expect(within(table).getByText('用尽')).toBeInTheDocument()
+    expect(within(table).getByText('8.33%')).toBeInTheDocument()
+    expect(section).toHaveTextContent('损耗 = 入库米数 − 累计裁出米数')
+    expect(section).toHaveTextContent('不拆分')
+  })
+
+  it('PR-119 无已结清批次 ⇒ 空态明说「实盘填 0 才结清、账面为 0 不自动结清」，不把合计渲染成 0', async () => {
+    mockLossStats.mockResolvedValue({
+      data: { data: { closedCount: 0, unknownCostCount: 0, rows: [] } },
+    })
+    render(<BatchStockPanel productId="prod-1" />)
+
+    const empty = await screen.findByTestId('batch-loss-empty')
+    expect(empty).toHaveTextContent('实盘填 0')
+    expect(empty).toHaveTextContent('不会自动结清')
+    expect(screen.queryByTestId('batch-loss-summary')).toBeNull()
   })
 })

@@ -138,6 +138,8 @@
 --      短码 = 8 位 Crockford Base32（去 I/L/O/U）、部分唯一索引建在**有效码**
 --      COALESCE(short_code, revoked_code) 上、print_count 原子自增、撤销 = short_code 置 NULL
 --      （原码留档 revoked_code）⇒ 扫码 410），
+--     stock_batch_closures
+--       批次损耗结清台账（V276，issue #10745 —— 用尽/报废时按「入库 − 累计裁出」一次结算；一批次一条、不可变）
 --     stock_batch_consumptions
 --      批次消耗台账，V116，issue #5145 阶段 1 —— 一行 = 一次批次余量变更（负 = 派工扣减、
 --      正 = 作废回补）；余量是**派生值** = stock_batches.quantity + Σ(delta)，不原地改批次行；

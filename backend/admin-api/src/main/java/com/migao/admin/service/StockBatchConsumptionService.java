@@ -10,11 +10,13 @@ import com.migao.admin.entity.FabricRemnant;
 import com.migao.admin.entity.Product;
 import com.migao.admin.entity.ProductSku;
 import com.migao.admin.entity.StockBatch;
+import com.migao.admin.entity.StockBatchClosure;
 import com.migao.admin.entity.StockBatchConsumption;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.ProductMapper;
 import com.migao.admin.mapper.ProductSkuMapper;
+import com.migao.admin.mapper.StockBatchClosureMapper;
 import com.migao.admin.mapper.StockBatchConsumptionMapper;
 import com.migao.admin.mapper.StockBatchMapper;
 import com.migao.admin.mapper.StockLedgerMapper;
@@ -207,6 +209,11 @@ public class StockBatchConsumptionService {
 
     @Autowired(required = false) @Setter private OrderItemMapper orderItemMapper;
     @Autowired(required = false) @Setter private RawMaterialScrapService rawMaterialScrapService;
+    /**
+     * 批次结清台账读口（V277 / issue #10745）：裁剪报工前判断该批次是否已结清（终态不可再裁）。
+     * 可为 null（既有真库判据/单测直接 new 本服务）⇒ 跳过该守卫，行为与改前逐字相同。
+     */
+    @Autowired(required = false) @Setter private StockBatchClosureMapper stockBatchClosureMapper;
 
     // ══════════════════════════════════════════════════════════════════════════════════
     // 写面 ① plan —— 只读校验（全部业务异常在此抛完）
@@ -669,6 +676,15 @@ public class StockBatchConsumptionService {
                     String.format("批次 %s 的货号与这一行不一致（本次未记账）", wanted), 422,
                     "请核对这卷布的颜色与门幅后重新填写批次");
         }
+        // 已结清批次是终态（V277 / issue #10745）：不能再裁剪记到它头上
+        if (stockBatchClosureMapper != null && stockBatchClosureMapper.selectCount(
+                new LambdaQueryWrapper<StockBatchClosure>()
+                        .eq(StockBatchClosure::getTenantId, tenantId)
+                        .eq(StockBatchClosure::getBatchId, target.getId())) > 0) {
+            throw new BusinessException(StockBatchClosureService.ERR_BATCH_CLOSED,
+                    String.format("批次 %s 已结清（用尽 / 报废），不能再裁剪记账（本次未记账）", wanted), 409,
+                    "请改选还有余量的批次；若这批其实还有布，请联系管理员核对结清记录");
+        }
 
         // ② 该行已有的净消耗（逐批次）+ 是否「派工指定过」（决定累加还是只纠偏）
         List<StockBatchConsumption> rows = consumptionMapper.selectList(
@@ -1033,6 +1049,17 @@ public class StockBatchConsumptionService {
         BigDecimal used = consumedByBatchId(tenantId, List.of(batchId))
                 .getOrDefault(batchId, BigDecimal.ZERO);
         return toRemaining(batch, used);
+    }
+
+    /**
+     * 该批次**累计裁出净米数** = Σ(-delta) 且只算料耗类（派工扣减 + 报工纠偏 − 作废回补），
+     * 不含盘点/修正分录（V277 / issue #10745：结清时算「入库 − 累计裁出」的唯一裁出腿）。
+     */
+    public BigDecimal netCutMeters(Long tenantId, Long batchId) {
+        if (batchId == null) {
+            return BigDecimal.ZERO;
+        }
+        return StockQuantity.orZero(consumptionMapper.sumMaterialCutByBatch(tenantId, batchId));
     }
 
     /** 一行的余量三值（**唯一**派生点：入库量 / 已消耗 / 剩余 = 入库 + Σdelta） */

@@ -3005,10 +3005,10 @@ COMMENT_CLAIMS: tuple[CommentClaim, ...] = (
     ),
     CommentClaim(
         source="java:controller/StockBatchController.java",
-        anchor="**8 个 GET 端点**",
+        anchor="**9 个 GET 端点**",
         kind="get-endpoint-count",
-        arg=("/api/admin/batch-stock/", 8),
-        why="该控制器的读面条数（#5675 改准为 7 个；#7604 增加批次余量分页读面 ⇒ 8 个）",
+        arg=("/api/admin/batch-stock/", 9),
+        why="该控制器的读面条数（#5675 改准为 7 个；#7604 增加批次余量分页读面 ⇒ 8 个；#10745 增加批次损耗统计读面 ⇒ 9 个）",
     ),
 )
 

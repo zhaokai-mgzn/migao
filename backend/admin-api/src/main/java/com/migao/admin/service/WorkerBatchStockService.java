@@ -6,13 +6,16 @@ import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.dto.WorkerBatchCorrectionRequest;
 import com.migao.admin.entity.Product;
+import com.migao.admin.entity.StockBatchClosure;
 import com.migao.admin.entity.User;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.ProductMapper;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.worker.WorkerIdentity;
 import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -117,6 +120,9 @@ public class WorkerBatchStockService {
 
     private final StockBatchConsumptionService batchStockService;
     private final BatchStocktakeService batchStocktakeService;
+
+    /** 批次结清读口（V277 / issue #10745）：搜索行标「已结清」、回执带损耗数；可为 null（单测）。 */
+    @Autowired(required = false) @Setter private StockBatchClosureService closureService;
     private final ProductMapper productMapper;
     private final UserMapper userMapper;
     private final ImageRecognitionClient imageRecognitionClient;
@@ -178,6 +184,12 @@ public class WorkerBatchStockService {
         PageResponse<BatchStockViews.BatchRemaining> result =
                 batchStockService.remainingPage(tenantId, null, null, keyword, page, size);
         Map<String, String> names = productNames(tenantId, result.getItems());
+        List<Long> batchIds = new ArrayList<>();
+        for (BatchStockViews.BatchRemaining row : result.getItems()) {
+            batchIds.add(row.batchId());
+        }
+        Map<Long, StockBatchClosure> closures = closureService == null
+                ? Map.of() : closureService.findByBatchIds(tenantId, batchIds);
         List<Map<String, Object>> items = new ArrayList<>();
         for (BatchStockViews.BatchRemaining row : result.getItems()) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -191,6 +203,9 @@ public class WorkerBatchStockService {
             item.put("inbound_no", row.inboundNo());
             item.put("received_date", row.receivedDate());
             item.put("remaining_meters", row.remainingMeters());
+            StockBatchClosure closure = closures.get(row.batchId());
+            item.put("closed", closure != null);
+            item.put("close_reason", closure == null ? null : closure.getCloseReason());
             items.add(item);
         }
         Map<String, Object> pageView = new LinkedHashMap<>();
@@ -254,6 +269,11 @@ public class WorkerBatchStockService {
         BatchStocktakeRequest.Line requestLine = new BatchStocktakeRequest.Line();
         requestLine.setBatchId(batch.batchId());
         requestLine.setActualMeters(actual);
+        if (actual.signum() == 0) {
+            // 实盘填 0 ⇒ 本次修正同时结清：原因跟着修正原因走（破损/报废 → 报废，其余 → 用尽）
+            requestLine.setCloseReason("damaged".equals(reason)
+                    ? StockBatchClosure.REASON_SCRAPPED : StockBatchClosure.REASON_EXHAUSTED);
+        }
         BatchStockViews.StocktakeResult result = batchStocktakeService.stocktake(tenantId,
                 batch.productId(), runId, List.of(requestLine),
                 new StockBatchConsumptionService.StocktakeAudit(operator, prefix));
@@ -279,6 +299,16 @@ public class WorkerBatchStockService {
         receipt.put("actual_meters", line.actualMeters());
         receipt.put("delta_meters", line.delta());
         receipt.put("after_meters", line.afterMeters());
+        StockBatchClosure closure = actual.signum() == 0 && closureService != null
+                ? closureService.findByBatch(tenantId, line.batchId()) : null;
+        receipt.put("closed", closure != null);
+        if (closure != null) {
+            receipt.put("close_reason", closure.getCloseReason());
+            receipt.put("loss_meters", StockQuantity.stripTrailingZerosPlain(closure.getLossMeters()));
+            receipt.put("loss_rate", closure.getLossRate() == null ? null
+                    : StockQuantity.stripTrailingZerosPlain(closure.getLossRate()));
+            receipt.put("loss_amount", closure.getLossAmount());
+        }
         receipt.put("worker_name", identity.workerName());
         receipt.put("worker_no", workerNo);
         return receipt;

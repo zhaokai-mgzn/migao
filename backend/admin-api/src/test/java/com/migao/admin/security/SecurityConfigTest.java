@@ -373,6 +373,9 @@ class SecurityConfigTest {
     // ⇒ 新 Mapper 无 sqlSessionFactory，必须与上面几个同款用 @MockBean 顶替（否则整个上下文起不来）
     @MockBean
     private com.migao.admin.mapper.StockBatchConsumptionMapper stockBatchConsumptionMapper;
+    // 批次损耗结清台账（V277 / issue #10745）：同款 @MockBean（上下文无 sqlSessionFactory）
+    @MockBean
+    private com.migao.admin.mapper.StockBatchClosureMapper stockBatchClosureMapper;
     // 仓位 / 成品在库 / 出库单（V196，issue #7750）：同款 @MockBean（上下文里无 sqlSessionFactory）
     @org.springframework.boot.test.mock.mockito.MockBean
     private com.migao.admin.mapper.WarehouseLocationMapper warehouseLocationMapper;

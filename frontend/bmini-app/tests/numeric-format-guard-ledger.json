@@ -7,6 +7,7 @@
     { "file": "src/services/dashboardService.ts", "fn": "formatPercent", "guard": "Number.isFinite" },
     { "file": "src/services/dashboardService.ts", "fn": "formatYuan", "guard": "Number.isFinite" },
     { "file": "src/utils/workerStock.ts", "fn": "formatDelta", "guard": "Number.isFinite" },
+    { "file": "src/utils/workerStock.ts", "fn": "formatLossRate", "guard": "Number.isFinite" },
     { "file": "src/utils/workerStock.ts", "fn": "formatMeters", "guard": "Number.isFinite" }
   ],
   "exempt": []

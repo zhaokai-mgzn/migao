@@ -2432,6 +2432,47 @@ CREATE INDEX IF NOT EXISTS idx_stock_batches_inbound ON stock_batches (inbound_o
 COMMENT ON TABLE stock_batches IS
     '批次台账（V111）：一行 = 一个入库批次（= 一条入库单明细行）。缸号随批次可见 —— 对应 AHFA 卷标须带 Lot number 的行业要求（docs/curtain-selling-method-industry-research.md §1/S10）。批次行不可改：冲销走新单据';
 
+-- 批次损耗结清台账（V277，issue #10745）：用尽/报废时一次结算，损耗 = 入库米数 − 累计裁出米数。
+-- 结清并入库存修正（实盘填 0 即自动结清，含账面余量本来就为 0 的零写入情形）；一批次一条、不可变。
+CREATE TABLE IF NOT EXISTS stock_batch_closures (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    batch_id BIGINT NOT NULL REFERENCES stock_batches(id),
+    batch_no VARCHAR(64) NOT NULL,
+    product_id VARCHAR(64) NOT NULL REFERENCES products(id),
+    sku_id BIGINT,
+    sku_code VARCHAR(64),
+    inbound_meters NUMERIC(12,1) NOT NULL,
+    cut_meters NUMERIC(12,1) NOT NULL,
+    loss_meters NUMERIC(12,1) NOT NULL,
+    unit_cost NUMERIC(12,4),
+    close_reason VARCHAR(16) NOT NULL,
+    stocktake_run_id VARCHAR(64) NOT NULL,
+    closed_by VARCHAR(64),
+    note VARCHAR(255),
+    closed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_stock_batch_closure_reason
+        CHECK (close_reason IN ('exhausted', 'scrapped')),
+    CONSTRAINT ck_stock_batch_closure_loss
+        CHECK (loss_meters = inbound_meters - cut_meters)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_stock_batch_closures_batch
+    ON stock_batch_closures (tenant_id, batch_id);
+CREATE INDEX IF NOT EXISTS idx_stock_batch_closures_tenant_closed
+    ON stock_batch_closures (tenant_id, closed_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_stock_batch_closures_tenant_product
+    ON stock_batch_closures (tenant_id, product_id, closed_at DESC, id DESC);
+COMMENT ON TABLE stock_batch_closures IS
+    '批次损耗结清台账（V277，issue #10745）：用尽/报废时一次结算，损耗 = 入库米数 − 累计裁出米数（含多裁与短米）；一批次一条、不可变';
+COMMENT ON COLUMN stock_batch_closures.cut_meters IS
+    '累计裁出米数 = 该批次料耗类净扣减（派工扣减 + 报工纠偏 − 作废回补），不含盘点/修正分录';
+COMMENT ON COLUMN stock_batch_closures.loss_meters IS
+    '损耗米数 = 入库米数 − 累计裁出米数（负数 = 裁出多于入库，即溢余；如实展示不 clamp）';
+COMMENT ON COLUMN stock_batch_closures.close_reason IS
+    '结清原因（关闭词表）：exhausted = 用尽；scrapped = 报废';
+COMMENT ON COLUMN stock_batch_closures.stocktake_run_id IS
+    '触发结清的那次库存修正/盘点的幂等 run id（同一 run 的重放不重复结清）';
+
 -- 批次消耗台账（V116，issue #5145 阶段 1）：一行 = 一次批次余量变更（负 = 派工扣减、正 = 作废回补）。
 -- 余量派生 = stock_batches.quantity + Σ(delta)（**不原地改** stock_batches.quantity）；
 -- 与 stock_ledger_entries（SKU 级销售账）是**两本账**：本表是批次级实物账，随加工单生成而扣、随作废而回补。

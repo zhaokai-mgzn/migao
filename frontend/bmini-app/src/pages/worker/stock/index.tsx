@@ -43,6 +43,7 @@ import {
   buildCorrectionBody,
   describeCorrection,
   formatDelta,
+  formatLossRate,
   formatMeters,
   newCorrectionRequestId,
   parseActualMeters,
@@ -74,9 +75,13 @@ export type StockPhase = 'loading' | 'error' | 'unauthorized' | 'ready'
  * 抽成导出函数是为了让判据能逐字钉住它（文案里少一个数 = 工人少一次核对机会）。
  */
 export function confirmText(row: StockBatchRow, actualMeters: number): string {
-  return `批次 ${row.batch_no}：系统余量 ${formatMeters(row.remaining_meters)} → 实盘 ${formatMeters(
+  const base = `批次 ${row.batch_no}：系统余量 ${formatMeters(row.remaining_meters)} → 实盘 ${formatMeters(
     actualMeters,
-  )}。修正后库存台账会按实盘对齐，确认提交吗？`
+  )}。`
+  if (actualMeters === 0) {
+    return `${base}实盘为 0 会结清本批次并结算损耗（入库 − 累计裁出），结清后不能再修正，确认提交吗？`
+  }
+  return `${base}修正后库存台账会按实盘对齐，确认提交吗？`
 }
 
 export default function WorkerStockPage() {
@@ -367,6 +372,15 @@ export default function WorkerStockPage() {
                     <Text className='worker-stock__panel-line' data-testid='worker-stock-before'>
                       系统余量：{formatMeters(selected?.remaining_meters)}
                     </Text>
+                    {selected?.closed ? (
+                      <Text className='worker-stock__form-message' data-testid='worker-stock-closed-hint'>
+                        该批次已结清，损耗已定稿，不能再修正。
+                      </Text>
+                    ) : Number(selected?.remaining_meters ?? NaN) <= 0 ? (
+                      <Text className='worker-stock__panel-line' data-testid='worker-stock-zero-hint'>
+                        系统余量为 0 或负数：若实物已用完，请在实盘填 0 提交，会结清本批次并结算损耗。
+                      </Text>
+                    ) : null}
 
                     <Text className='worker-stock__label'>实盘米数（这一批现在实际还剩多少米）</Text>
                     <Input
@@ -427,7 +441,7 @@ export default function WorkerStockPage() {
                     <Button
                       className='worker-stock__submit'
                       data-testid='worker-stock-submit'
-                      disabled={busy ? true : undefined}
+                      disabled={busy || selected?.closed ? true : undefined}
                       onClick={() => void submit()}
                     >
                       提交修正
@@ -450,6 +464,12 @@ export default function WorkerStockPage() {
                     <Text className='worker-stock__receipt-line' data-testid='worker-stock-receipt-after'>
                       盘后：{formatMeters(receipt.after_meters)}
                     </Text>
+                    {receipt.closed ? (
+                      <Text className='worker-stock__receipt-line' data-testid='worker-stock-receipt-loss'>
+                        结清（{receipt.close_reason === 'scrapped' ? '报废' : '用尽'}）：损耗{' '}
+                        {formatMeters(receipt.loss_meters)}（损耗率 {formatLossRate(receipt.loss_rate)}）
+                      </Text>
+                    ) : null}
                     <Text className='worker-stock__receipt-worker'>
                       记录人：{receipt.worker_name || '—'}
                       {receipt.worker_no ? `（工号 ${receipt.worker_no}）` : ''}

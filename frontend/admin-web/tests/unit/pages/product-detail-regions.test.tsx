@@ -49,6 +49,9 @@ vi.mock('@/lib/api', () => ({
         },
       },
     }),
+    lossStats: vi.fn().mockResolvedValue({
+      data: { data: { closedCount: 0, unknownCostCount: 0, rows: [] } },
+    }),
     reconcile: vi.fn().mockResolvedValue({
       data: {
         data: {

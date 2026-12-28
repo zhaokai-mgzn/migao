@@ -91,6 +91,18 @@ public interface StockBatchConsumptionMapper extends BaseMapper<StockBatchConsum
     int insertStocktakeIfAbsent(@Param("c") StockBatchConsumption row);
 
     /**
+     * 单个批次的**料耗类净裁出**（Σ(-delta)，只算 processing_order / processing_order_cancelled / cutting_report）。
+     *
+     * <p>用途 = 批次结清时算「入库 − 累计裁出」的裁出腿（V277 / issue #10745）。
+     * <b>不含盘点/损耗核销行</b> —— 盘盈盘亏会自然落进最终差额，不重复统计。</p>
+     */
+    @Select("SELECT COALESCE(SUM(-delta), 0) FROM stock_batch_consumptions "
+            + "WHERE tenant_id = #{tenantId} AND batch_id = #{batchId} AND deleted = 0 "
+            + "AND reason IN (" + MATERIAL_REASONS_SQL + ")")
+    BigDecimal sumMaterialCutByBatch(@Param("tenantId") Long tenantId,
+                                     @Param("batchId") Long batchId);
+
+    /**
      * 逐批次汇总消耗（Σdelta；负数 = 净扣减）。
      *
      * <p>🔴 <b>本查询**不**按 reason 过滤</b>（与上面三个计量腿相反）：余量 =

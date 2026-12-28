@@ -21,12 +21,14 @@ const mockBatches = vi.fn()
 const mockDistribution = vi.fn()
 const mockReconcile = vi.fn()
 const mockStocktake = vi.fn()
+const mockLossStats = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   batchStockApi: {
     batches: (...a: unknown[]) => mockBatches(...a),
     distribution: (...a: unknown[]) => mockDistribution(...a),
     reconcile: (...a: unknown[]) => mockReconcile(...a),
+    lossStats: (...a: unknown[]) => mockLossStats(...a),
     stocktake: (...a: unknown[]) => mockStocktake(...a),
   },
 }))
@@ -64,6 +66,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockBatches.mockResolvedValue({ data: { data: [batch()] } })
   mockDistribution.mockResolvedValue({ data: { data: emptyDistribution } })
+  mockLossStats.mockResolvedValue({ data: { data: { closedCount: 0, unknownCostCount: 0, rows: [] } } })
   mockReconcile.mockResolvedValue({ data: { data: emptyReconcile } })
   mockStocktake.mockResolvedValue({
     data: {

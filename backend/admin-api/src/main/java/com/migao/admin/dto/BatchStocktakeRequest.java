@@ -37,5 +37,11 @@ public class BatchStocktakeRequest {
 
         /** 实盘米数（米，最多 1 位小数） */
         private BigDecimal actualMeters;
+
+        /**
+         * 结清原因（V277 / issue #10745；仅实盘 = 0 时生效）：{@code scrapped} = 报废 / 其余（缺省）= 用尽。
+         * 工人端按修正原因映射（damaged → scrapped）；商家盘点不传 ⇒ 用尽。
+         */
+        private String closeReason;
     }
 }
