@@ -458,8 +458,13 @@ describe('下单页切片 · 行为冻结（characterization，issue #8725 第�
       await screen.findByTestId('spec-input-row')      // 自证：展开真的生效了（不是空场景）
       // 2026-12-26（issue #10600）：用料推导细节（derivation-panel / craft-plan / 公式 / 候选）已整块移除
       await waitFeeSettled()
+      // 2026-12-28（issue #10764）：系统识别 / 推导出的工序项收进弹窗（入口在「用料与规格」旁）
+      // ⇒ 冻结前先点开弹窗入口（锚点 `auto-detected-features[0]` 仍在），冻结后关回去
+      fireEvent.click(screen.getByRole('button', { name: '查看用料和加工项推导' }))
       await waitQuiescent(container)
       freeze('02-craft-spec', container)
+      fireEvent.click(screen.getByTestId('modal-close'))
+      await waitQuiescent(container)
 
       // ② 加工项：勾「打孔」（加工费组合键随之变化 ⇒ 计价预览重算）
       openStep('加工项')

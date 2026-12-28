@@ -10,7 +10,7 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 import type { ComponentProps } from 'react'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { LineItemBlock } from '@/components/orders/order-create/LineItemBlock'
 import { createEmptyLineItem } from '@/lib/order-create/calc'
 
@@ -182,5 +182,39 @@ describe('LineItemBlock — 部位行', () => {
     expect(screen.getByLabelText('绑带额外用料（米）')).toHaveValue('0')
     expect(screen.getByLabelText('总用料')).toHaveProperty('readOnly', true)
     expect(screen.getByLabelText('主布用料（米）')).toHaveProperty('readOnly', false)
+  })
+
+  it('「系统识别 + 推导出的工序项」收进弹窗：用料与规格旁暗文字入口点开才渲染、可关闭（issue #10764）', () => {
+    render(<LineItemBlock {...props()} />)
+    // 默认不再常驻页面内（用户：把该模块做成弹窗）
+    expect(screen.queryByTestId('auto-detected-features')).toBeNull()
+    const entry = screen.getByRole('button', { name: '查看用料和加工项推导' })
+    // 入口就在「用料与规格」那一步的头部行里
+    expect(screen.getByTestId('wizard-step-1').contains(entry)).toBe(true)
+
+    fireEvent.click(entry)
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByTestId('auto-detected-features')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(/系统识别（按窗宽窗高与门幅推算，不可手选；可采纳 \/ 不采纳）/)
+    ).toBeInTheDocument()
+    expect(within(dialog).getByTestId('craft-plan-derived-options')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(/推导出的工序项（进特殊选项 ⇒ 插工序 \+ 计件；可采纳 \/ 不采纳）/)
+    ).toBeInTheDocument()
+
+    // 关闭按钮 ⇒ 收起
+    fireEvent.click(screen.getByTestId('modal-close'))
+    expect(screen.queryByTestId('auto-detected-features')).toBeNull()
+    // 遮罩关闭
+    fireEvent.click(entry)
+    expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('modal-mask'))
+    expect(screen.queryByTestId('auto-detected-features')).toBeNull()
+    // Esc 关闭
+    fireEvent.click(entry)
+    expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('auto-detected-features')).toBeNull()
   })
 })

@@ -263,12 +263,20 @@ const selectedSkuText = () => {
   return select.selectedOptions[0]?.textContent ?? ''
 }
 
+const openInference = () => {
+  if (screen.queryByTestId('auto-detected-features')) return
+  const entry = screen.queryByRole('button', { name: '查看用料和加工项推导' })
+  if (entry) fireEvent.click(entry)
+}
+
 const fillThreeInputs = async (opts: { sku?: string } = {}) => {
   fireEvent.click(await screen.findByRole('button', { name: '米白' }))
   fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
   fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
   const pattern = opts.sku
   if (pattern !== undefined) await waitFor(() => pickSku(pattern))
+  // 系统识别 + 推导出的工序项（issue #10764）收进弹窗：内容断言前点开入口
+  openInference()
 }
 
 /** 「改」入口（就地人工改的**唯一**入口；默认收起 —— 推导结果只读展示） */

@@ -1520,6 +1520,7 @@ describe('NewOrderPage', () => {
       // 该块**只读**、块内无任何输入控件（题眼 =「自动推导特征不出手选控件」，与门幅无关）
       // ⚠️ issue #4658：该块已从 ③加工项 移到 **②工艺规格** ⇒ 先展开②再断言（手风琴会卸载未展开步骤）
       expandCraft()
+      fireEvent.click(screen.getByRole('button', { name: '查看用料和加工项推导' }))
       const block = screen.getByTestId('auto-detected-features')
       expect(block.querySelectorAll('input')).toHaveLength(0)
       // 🔴 issue #4877 改钉：本 fixture 的商品**没有 SKU**（`skus: []`）⇒ 门幅未知 ⇒ **一条特征都不判**
@@ -1794,6 +1795,7 @@ describe('NewOrderPage', () => {
       // 该块**只读**、块内无任何输入控件（题眼 =「自动推导特征不出手选控件」，与门幅无关）
       // ⚠️ issue #4658：该块已从 ③加工项 移到 **②工艺规格** ⇒ 先展开②再断言
       expandCraft()
+      fireEvent.click(screen.getByRole('button', { name: '查看用料和加工项推导' }))
       const block = screen.getByTestId('auto-detected-features')
       expect(block.querySelectorAll('input')).toHaveLength(0)
       // 🔴 issue #4877 改钉：本 fixture 的商品没有 SKU ⇒ 门幅未知 ⇒ **一条特征都不判**（同判据 1；
