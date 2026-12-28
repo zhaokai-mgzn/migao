@@ -389,7 +389,7 @@ export default function SettingsPage() {
         >
           <div className="flex items-start justify-between gap-4 mb-4">
             <div className="min-w-0">
-              <div className="text-xs text-neutral-500">{groupLabel ?? '选配'}</div>
+              <div className="text-xs text-neutral-500">{groupLabel ?? '门店与经营'}</div>
               <h2 className="text-lg font-semibold text-neutral-900 mt-0.5">{activeDomain.label}</h2>
               <p className="text-sm text-neutral-500 mt-1">{activeDomain.summary}</p>
               <p
