@@ -19,7 +19,7 @@ export interface AuditModule {
 
 /** 资源类型 → 菜单 / 功能模块。未收录类型由 `auditModuleOf` 兜底为业务话术（不回显代码）。 */
 export const AUDIT_MODULE_MAP: Record<string, AuditModule> = {
-  order: { menu: '订单/商品', module: '销售订单' },
+  order: { menu: '订单/商品', module: '订单管理' },
   product: { menu: '订单/商品', module: '商品管理' },
   pricing: { menu: '订单/商品', module: '价格本' },
   customer: { menu: '订单/商品', module: '客户列表' },

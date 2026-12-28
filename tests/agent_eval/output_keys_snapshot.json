@@ -930,7 +930,7 @@
     "data ← response.get('data', {})",
     "data=response.get('data', {})"
    ],
-   "source_sha256": "da72ba98105db8ebbab100f41290de07c3d259a678d5cc60e29c8a7d2933a281"
+   "source_sha256": "56de88dfa802350a12b92040d463ac048a84a31e4b0131e69c49e3125ea25b6e"
   },
   "payment_qrcode_query": {
    "actions": null,
@@ -1374,7 +1374,7 @@
     "window_capped"
    ],
    "literal_keys": [],
-   "source_sha256": "19c6b408a6e238b6f3577e4116c4957cf0d9c23b4cfb7c94df34b7d4521410af"
+   "source_sha256": "4e40e799b132b31b250a8ae902738673d500acba6fc1dc95591393856a9bb6a4"
   },
   "scheduled_task_manage": {
    "actions": {

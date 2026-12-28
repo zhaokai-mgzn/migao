@@ -1,4 +1,4 @@
-// case_ids: UI-005, UI-033, UI-037, PG-038, UI-066, UI-064
+// case_ids: UI-005, UI-033, UI-037, PG-038, UI-066, UI-064, UI-205
 /**
  * Header 组件测试
  *
@@ -124,14 +124,14 @@ describe('Header', () => {
     expect(document.querySelector('nav')!.textContent).toBe('订单/商品/商品管理')
   })
 
-  // 🔴 2026-11-06：销售订单属「订单/商品」组（旧「交易管理」组已并入）
-  it('/orders 路径应显示"订单/商品 > 销售订单"面包屑', async () => {
+  // 🔴 2026-11-06：订单管理属「订单/商品」组（旧「交易管理」组已并入）
+  it('/orders 路径应显示"订单/商品 > 订单管理"面包屑', async () => {
     mockPathname = '/orders'
     await act(async () => {
       render(<Header />)
     })
     expect(screen.getByText('订单/商品')).toBeInTheDocument()
-    expect(screen.getByText('销售订单')).toBeInTheDocument()
+    expect(screen.getByText('订单管理')).toBeInTheDocument()
   })
 
   // 🔴 2026-11-06：客户列表属「订单/商品」组
@@ -262,7 +262,7 @@ describe('Header', () => {
           breadcrumbs={[
             { label: '首页', href: '/dashboard' },
             { label: '订单/商品', href: '/orders' },
-            { label: '销售订单', href: '/orders' },
+            { label: '订单管理', href: '/orders' },
             { label: '订单详情' },
           ]}
         />
@@ -552,7 +552,7 @@ describe('Header', () => {
 
   it('多级面包屑应显示 / 分隔符', async () => {
     // ⚠️ #5877：本用例原来用 `/products`（当时是两级同名面包屑）；现改用真正的多级路径
-    //「订单/商品 / 销售订单」，用例强度不变。
+    //「订单/商品 / 订单管理」，用例强度不变。
     mockPathname = '/orders'
     await act(async () => {
       render(<Header />)
@@ -839,25 +839,25 @@ describe('Header', () => {
     ['/orders/new', '新增订单'],
     ['/orders/ORD-20261226-0001', '订单详情'],
     ['/orders/ORD-20261226-0001/edit', '修改订单'],
-  ])('F6：%s 的面包屑末项 =「%s」（不再一律是「销售订单」）', async (path, leaf) => {
+  ])('F6：%s 的面包屑末项 =「%s」（不再一律是「订单管理」）', async (path, leaf) => {
     mockPathname = path
     await act(async () => {
       render(<Header />)
     })
     const nav = document.querySelector('nav')!
-    expect(nav.textContent).toBe(`订单/商品/销售订单/${leaf}`)
+    expect(nav.textContent).toBe(`订单/商品/订单管理/${leaf}`)
     // 末项是当前页节点（span），不是链接
     expect(screen.getByText(leaf).closest('a')).toBeNull()
     // 不恢复可见页面标题（PageHeader 仍 sr-only；由订单包守，这里只钉 Header 没加 h1）
     expect(document.querySelector('header h1')).toBeNull()
   })
 
-  it('F6 负控：/orders/import 不被误判成「订单详情」，仍回退到「销售订单」', async () => {
+  it('F6 负控：/orders/import 不被误判成「订单详情」，仍回退到「订单管理」', async () => {
     mockPathname = '/orders/import'
     await act(async () => {
       render(<Header />)
     })
-    expect(document.querySelector('nav')!.textContent).toBe('订单/商品/销售订单')
+    expect(document.querySelector('nav')!.textContent).toBe('订单/商品/订单管理')
     expect(screen.queryByText('订单详情')).toBeNull()
   })
 

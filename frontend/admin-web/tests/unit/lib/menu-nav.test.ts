@@ -418,19 +418,19 @@ describe('岗位矩阵：role_permissions（种子）× menu.ts 两条件 ⇒ �
 describe('filterMenuItems / visibleMenuGroups：过滤保持顺序 + 空组剔除', () => {
   it('filterMenuItems 保持原顺序（不是重排）', () => {
     const items = menuGroups.find((g) => g.key === 'orders-products')!.children
-    // 2026-11-06：「订单/商品」组 = 销售订单 / 商品管理 / 价格本 / 客户列表；本权限集剩前三项
+    // 2026-11-06：「订单/商品」组 = 订单管理 / 商品管理 / 价格本 / 客户列表；本权限集剩前三项
     expect(
       filterMenuItems(items, { permissions: ['product:list', 'order:list'] }).map((i) => i.key),
     ).toEqual(['orders', 'products', 'price-books'])
   })
 
   it('空组**整组**剔除（组内一项不剩 ⇒ 组名也不渲染）', () => {
-    // 只有 order:list ⇒ 只剩「交易管理」（仅销售订单）+「仓储与物料」（#5939 起**发货单也用该码**
-    // —— 它与销售订单是同一批人在用，故同码不同页；这正是「取既有码、零授权 delta」的可见后果）。
+    // 只有 order:list ⇒ 只剩「交易管理」（仅订单管理）+「仓储与物料」（#5939 起**发货单也用该码**
+    // —— 它与订单管理是同一批人在用，故同码不同页；这正是「取既有码、零授权 delta」的可见后果）。
     // 🔴 2026-10-17（issue #7087）：「工作台」组**已整组撤销**（经营看板改为最前席位一级项，
     // 它未出现在本清单里是因为本权限集无 `dashboard:view` —— 与旧口径的可见后果一致）。
     const groups = visibleMenuGroups(menuGroups, { permissions: ['order:list'] })
-    // 2026-11-06：order:list 命中「订单/商品」组的 销售订单 + 价格本，以及「仓储/物料」的发货单
+    // 2026-11-06：order:list 命中「订单/商品」组的 订单管理 + 价格本，以及「仓储/物料」的发货单
     expect(groups.map((g) => g.key)).toEqual(['orders-products', 'inventory-center'])
     expect(
       groups.map((g) => ({ key: g.key, keys: g.children.map((c) => c.key) })),
@@ -488,7 +488,7 @@ describe('resolveActivePath：命中项里取**最长**（否则会出现两项�
   it.each([
     ['/dashboard 归「经营看板」', '/dashboard', '/dashboard'],
     ['根路径 / 归「经营看板」', '/', '/dashboard'],
-    ['/orders/new 归「销售订单」', '/orders/new', '/orders'],
+    ['/orders/new 归「订单管理」', '/orders/new', '/orders'],
     ['/production 归「作业看板」', '/production', '/production'],
     ['/production/pool ↔ /production 同时命中 ⇒ 取最长', '/production/pool', '/production/pool'],
     ['/production/saving-board 同时命中 /production ⇒ 取最长', '/production/saving-board', '/production/saving-board'],
@@ -719,7 +719,7 @@ describe('searchMenu：命中面 = 菜单名 ∪ 组名 ∪ keywords（+ 排序�
   })
 
   it.each([
-    // 2026-11-06：组名「订单/商品」也含「订单」⇒ rank 0 的「销售订单」在前，再看 rank 3 的组内其余三项
+    // 2026-11-06：组名「订单/商品」也含「订单」⇒ rank 0 的「订单管理」在前，再看 rank 3 的组内其余三项
     ['菜单名前缀（rank 0）+ 组名（rank 3）', '订单', ['orders', 'products', 'price-books', 'customers']],
     // 🔴 #6580：「加工项管理」「工艺配置」两个菜单项已移除（其 keywords 里的「生产」族别名随之消失）
     // ⇒ 「生产」靠**旧名关键词**「生产看板」命中「作业看板」这一项（rank 2）。
@@ -763,16 +763,16 @@ describe('searchMenu：命中面 = 菜单名 ∪ 组名 ∪ keywords（+ 排序�
       'human-sessions', // rank 2：keywords「人工」
       'production-board', // rank 2：keywords「加工单」
     ])
-    // `lb`：三个 keywords 命中（rank 2）按菜单自身顺序 ⇒ **销售订单 → 商品管理 → 客户列表**
+    // `lb`：三个 keywords 命中（rank 2）按菜单自身顺序 ⇒ **订单管理 → 商品管理 → 客户列表**
     // （2026-11-06：三项同在「订单/商品」组，顺序 = 用户裁定的组内顺序）
     expect(searchMenu(items, 'lb').map((i) => i.key)).toEqual(['orders', 'products', 'customers'])
   })
 
   it('命中面**只**来自传入的项：无权限项不在输入面 ⇒ 搜不到（搜索不是绕过权限的口子）', () => {
     const restricted = allItems({ permissions: ['order:list'], roles: [] })
-    // 🔴 issue #5699（P4）：经营看板节点码 = `dashboard:view` ⇒ 受限面 = 交易管理的销售订单
-    // + **仓储与物料的发货单**（#5939：与销售订单同码 `order:list`，同一批人在用）+ 独立项
-    // 价格本（#7375 段 3）同码 `order:list` ⇒ 受限面按菜单自身顺序同样含它（且在销售订单之前）
+    // 🔴 issue #5699（P4）：经营看板节点码 = `dashboard:view` ⇒ 受限面 = 交易管理的订单管理
+    // + **仓储与物料的发货单**（#5939：与订单管理同码 `order:list`，同一批人在用）+ 独立项
+    // 价格本（#7375 段 3）同码 `order:list` ⇒ 受限面按菜单自身顺序同样含它（且在订单管理之前）
     expect(restricted.map((i) => i.key)).toEqual(['orders', 'price-books', 'shipments', 'notifications'])
     // `splb`（商品列表的拼音）在全量面里命中，在受限面里必须为空
     expect(searchMenu(items, 'splb').map((i) => i.key)).toEqual(['products'])
@@ -908,7 +908,7 @@ describe('🔴 landingPath（登录落点 = 第一个可见菜单项，issue #67
   })
 
   it('🔴 不持 `dashboard:view` ⇒ **不落** `/dashboard`，走第一个可见项（逐岗位点名读数）', () => {
-    // 只有 order:list ⇒ 首个可见项 = 「订单/商品」组的「销售订单」（该组是第一个可见组）
+    // 只有 order:list ⇒ 首个可见项 = 「订单/商品」组的「订单管理」（该组是第一个可见组）
     // ⚠️ 六类种子岗位**都持** `dashboard:view` ⇒ 真实落点仍是 /dashboard；本条是「首个可见项」的纯语义探针
     expect(landingPath({ permissions: ['order:list'], roles: [] })).toBe('/orders')
     // 🔴 #8086：商品管理已进「基础资料」组（该组是最靠前的组、组内首项就是它）⇒ 落点变成 /products

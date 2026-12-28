@@ -267,7 +267,7 @@ describe('RolesPage', () => {
     expect(within(orderSection).getByText('商品管理')).toBeInTheDocument()
     expect(within(orderSection).getByText('客户列表')).toBeInTheDocument()
     expect(within(orderSection).getByText('价格本')).toBeInTheDocument()
-    expect(within(orderSection).getByText('销售订单')).toBeInTheDocument()
+    expect(within(orderSection).getByText('订单管理')).toBeInTheDocument()
     // 质量管理组（2026-11-06 正名）：质检记录 / 返工单（权限码不变）
     const qualitySection = tree.getByText('质量管理').closest('div')!.parentElement as HTMLElement
     expect(within(qualitySection).getByText('质检记录')).toBeInTheDocument()
@@ -277,7 +277,7 @@ describe('RolesPage', () => {
     expect(within(financeSection).getByText('财务对账')).toBeInTheDocument()
     expect(within(financeSection).getByText('计件工资')).toBeInTheDocument()
     expect(tree.queryByText('智能客服')).not.toBeInTheDocument()
-    expect(tree.queryByText('订单管理')).not.toBeInTheDocument()
+    // issue #10762：「订单管理」现为二级菜单正名（原「销售订单」），不再是旧组名残留
     expect(tree.queryByText('客户管理')).not.toBeInTheDocument()
     // 菜单项 = 侧边栏菜单项名
     // #3094: 生意管家 · 在线对话 菜单入口已移除，权限树不再渲染该菜单项
@@ -298,7 +298,7 @@ describe('RolesPage', () => {
     // 组织管理组的组内项**升为一级项**（渲染在 `perm-standalone-top` 里，见下方断言）。
     expect(tree.queryByText('加工项管理')).not.toBeInTheDocument()
     expect(tree.queryByText('工艺配置')).not.toBeInTheDocument()
-    expect(tree.getByText('销售订单')).toBeInTheDocument()
+    expect(tree.getByText('订单管理')).toBeInTheDocument()
     expect(tree.getByText('售后工单')).toBeInTheDocument()
     expect(tree.getByText('客户列表')).toBeInTheDocument()
     expect(tree.getByText('财务对账')).toBeInTheDocument()
@@ -365,7 +365,7 @@ describe('RolesPage', () => {
     })
   })
 
-  it('编辑岗位按菜单回显：角色已有 order:list → 「销售订单」勾选', async () => {
+  it('编辑岗位按菜单回显：角色已有 order:list → 「订单管理」勾选', async () => {
     mockGetRoles.mockResolvedValue({
       data: {
         data: {
@@ -379,7 +379,7 @@ describe('RolesPage', () => {
     await screen.findByText('订单客服')
     fireEvent.click(screen.getByTitle('编辑'))
     await screen.findByText('编辑岗位')
-    const orderItem = (await screen.findByText('销售订单')).closest('label')!
+    const orderItem = (await screen.findByText('订单管理')).closest('label')!
     expect(orderItem.querySelector('input')!.checked).toBe(true)
     // 未授予的菜单项不勾选
     const knowledgeItem = screen.getByText('知识库').closest('label')!
@@ -752,7 +752,7 @@ describe('RolesPage 默认菜单 = 后台 + 手机端（issue #7146）', () => {
           label: '客户服务',
           children: [
             { code: 'agent:session', label: '在线接待', mobileTitles: titles['agent:session'] || [] },
-            { code: 'order:list', label: '销售订单', mobileTitles: titles['order:list'] || [] },
+            { code: 'order:list', label: '订单管理', mobileTitles: titles['order:list'] || [] },
           ],
         },
       ],
@@ -779,7 +779,7 @@ describe('RolesPage 默认菜单 = 后台 + 手机端（issue #7146）', () => {
     // issue #8852：dashboard:view 只承载「经营报表」一项
     // 2026-11-06：组内顺序 = 在线接待 → 销售订单 → 价格本；order:list 还带出发货单（共 5 项）
     expect(await screen.findByTestId('role-default-menu-backend-customer_service')).toHaveTextContent(
-      '经营报表、在线接待、销售订单、价格本、发货单',
+      '经营报表、在线接待、订单管理、价格本、发货单',
     )
     expect(screen.getByTestId('role-default-menu-mobile-customer_service')).toHaveTextContent('数据、坐席')
     expect(within(card).getByRole('button', { name: /默认菜单/ })).toHaveAttribute('aria-expanded', 'true')

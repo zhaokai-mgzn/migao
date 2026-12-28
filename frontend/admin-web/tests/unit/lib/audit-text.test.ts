@@ -27,7 +27,7 @@ describe('操作日志文案（issue #10561）', () => {
     } as never)
     expect(detail).toContain('张三')
     expect(detail).toContain('订单/商品')
-    expect(detail).toContain('销售订单')
+    expect(detail).toContain('订单管理')
     expect(detail).toContain('确认收款')
     expect(detail).not.toContain('OrderController')
     expect(detail).not.toContain('confirm_payment')
@@ -71,7 +71,7 @@ describe('操作日志文案（issue #10561）', () => {
 
   it('筛选器选项用业务叫法展示功能模块（值仍是后端枚举）', () => {
     const order = AUDIT_RESOURCE_OPTIONS.find((o) => o.value === 'order')
-    expect(order?.label).toBe('订单/商品 · 销售订单')
+    expect(order?.label).toBe('订单/商品 · 订单管理')
     expect(AUDIT_RESOURCE_OPTIONS[0]).toEqual({ value: '', label: '全部功能' })
     expect(AUDIT_RESOURCE_OPTIONS.some((o) => /^[a-z_]+$/.test(o.label))).toBe(false)
   })

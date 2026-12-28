@@ -728,7 +728,7 @@ export default function CustomerDetailPage() {
                       icon="inbox"
                       testId="customer-orders-empty"
                       title="暂无订单记录"
-                      description="这个客户还没有下过单 —— 在「销售订单」新建后，订单会自动归到这里。"
+                      description="这个客户还没有下过单 —— 在「订单管理」新建后，订单会自动归到这里。"
                     />
                   ) : (
                     customer.orders.map((order) => {

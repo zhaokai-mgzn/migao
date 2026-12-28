@@ -543,7 +543,7 @@ describe('CustomerDetailPage', () => {
 
     const ordersEmpty = await screen.findByTestId('customer-orders-empty')
     expect(ordersEmpty).toHaveTextContent(/还没有下过单/) // 为什么空
-    expect(ordersEmpty).toHaveTextContent(/销售订单/) // 去哪建
+    expect(ordersEmpty).toHaveTextContent(/订单管理/) // 去哪建
     // 标签：为空时说清该做什么（系统无标签 vs 这个客户还没打标）
     expect(screen.getByTestId('customer-tags-empty')).toHaveTextContent(/「\+」|标签管理/)
 

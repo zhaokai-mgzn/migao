@@ -83,7 +83,7 @@ class MenuControllerTest {
             // 客户服务（2026-11-06 用户裁定：在线接待 → 售后工单 → 知识库）
             "在线接待", "售后工单", "知识库",
             // 订单/商品（2026-11-06 用户裁定：销售订单 / 商品管理 / 价格本 / 客户列表）
-            "销售订单", "商品管理", "价格本", "客户列表",
+            "订单管理", "商品管理", "价格本", "客户列表",
             // 生产管理（2026-11-06：计件工资移出 → 财务）
             "作业单", "批量派单",
             // 质量管理（2026-11-06 正名）
@@ -317,7 +317,7 @@ class MenuControllerTest {
         // 组内顺序 = 用户 2026-11-06 逐字：销售订单 → 商品管理 → 价格本 → 客户列表（开单链）
         // 旧「交易管理」（销售订单 / 财务对账）与「基础资料」（商品管理 / 客户列表 / 供应商 / 价格本）
         // 两组已合并，财务对账移入「财务」组、供应商移入「供应链」组。
-        assertEquals(List.of("销售订单", "商品管理", "价格本", "客户列表", "订单详情"),
+        assertEquals(List.of("订单管理", "商品管理", "价格本", "客户列表", "订单详情"),
                 labels(op.path("children")));
         assertEquals(List.of("order:view", "product:view", "order:list", "customer:view", "order:detail"),
                 codes(op.path("children")));
@@ -832,7 +832,7 @@ class MenuControllerTest {
             case "采购单" -> "purchase:view";
             case "盘点单", "出库单" -> "stock:view";
             case "商品管理", "库存明细", "省料分析" -> "product:list";
-            case "销售订单", "价格本", "发货单" -> "order:list";
+            case "订单管理", "价格本", "发货单" -> "order:list";
             case "余料台账" -> "processing:manage";
             case "客户列表" -> "customer:view";
             case "知识库" -> "knowledge:view";

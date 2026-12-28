@@ -29,8 +29,8 @@ describe('F5：学习闭环（挂在「知识库」条目）', () => {
   })
 })
 
-describe('F5：C 端 AI 下单（挂在「销售订单」条目）', () => {
-  const detail = byName('销售订单')
+describe('F5：C 端 AI 下单（挂在「订单管理」条目）', () => {
+  const detail = byName('订单管理')
 
   it('① 写明需企业先开闸、默认关闭', () => {
     expect(detail).toMatch(/需企业先开闸/)
