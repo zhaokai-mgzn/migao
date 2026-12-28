@@ -378,6 +378,7 @@ cases:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/FinanceServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/FinanceReconciliationExportTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/FinanceReconciliationSemanticsGuardTest.java"
         - "backend/ai-agent-service/tests/test_tools_finance_api.py"
       ci:
         - pr-check.yml
