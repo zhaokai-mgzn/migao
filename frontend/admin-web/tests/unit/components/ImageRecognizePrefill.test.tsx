@@ -24,7 +24,6 @@ import {
   sizeTargetLineIndex,
 } from '@/lib/image-recognize'
 import type { RecognizedField } from '@/lib/api'
-import { PAGE_FILL_SOURCE_INTERPRETED } from '@/lib/agent-page-fill'
 import ProductForm from '@/components/products/ProductForm'
 
 vi.mock('next/image', () => ({
@@ -224,19 +223,20 @@ describe('图片识别 · 商品描述文案预填 (#6362)', () => {
     expect(screen.getByText('商家自己写的描述')).toBeTruthy()
   })
 
-  it('生意管家解读来源的描述在富文本区挂 `[生意管家解读]` 徽标（另一枚徽标，不可与 [图片识别] 混同）', async () => {
+  it('生意管家解读来源的描述填进富文本区，字段旁不再挂 `[生意管家解读]` 徽标（issue #10707）', async () => {
     render(
       <ProductForm
         initialData={{ name: '雪尼尔遮光窗帘', description: DESCRIPTION_HTML }}
         onSubmit={vi.fn()}
-        interpretedFields={['description']}
       />,
     )
     await act(async () => {})
 
-    // 徽标文案 = `[生意管家解读]`（与 `[图片识别]` 是两枚不同的徽标：可信度不同，不可混同）
-    expect(screen.getByTestId('interpreted-marker-description').textContent).toBe(INTERPRETED_TAG)
-    expect(screen.getByTestId('interpreted-marker-description').textContent).not.toBe(TAG)
+    // 描述照常填进富文本区
+    expect(screen.getByText(/雪尼尔遮光窗帘，面料厚实/)).toBeTruthy()
+    // 字段旁不再渲染来源徽标（避免标签排版错位）
+    expect(screen.queryByTestId('interpreted-marker-description')).toBeNull()
+    expect(screen.queryByText(INTERPRETED_TAG)).toBeNull()
   })
 })
 
@@ -333,88 +333,82 @@ describe('图片识别 · 订单侧预填 (#5321)', () => {
   })
 })
 
-describe('ProductForm 的 [图片识别] 徽标 (#5321)', () => {
-  it('只标在 recognizedFields 命中的字段上，文案逐字为 [图片识别]', async () => {
+describe('ProductForm 预填字段旁不渲染来源徽标（issue #10707）', () => {
+  it('图片识别预填后字段标签旁不出现 [图片识别] / [生意管家解读] 字样（避免排版错位）', async () => {
     render(
       <ProductForm
         initialData={{ name: '雪尼尔遮光窗帘' }}
         onSubmit={vi.fn()}
-        recognizedFields={['name', 'material']}
       />,
     )
     // ProductForm 挂载后异步拉分类（已 mock 成空列表）——等它落定再断言
     await act(async () => {})
 
-    expect(screen.getByTestId('recognized-marker-name').textContent).toBe('[图片识别]')
-    expect(screen.getByTestId('recognized-marker-material').textContent).toBe('[图片识别]')
-    expect(screen.queryByTestId('recognized-marker-craft')).toBeNull()
-    expect(screen.queryByTestId('recognized-marker-color')).toBeNull()
+    expect(screen.queryByTestId('recognized-marker-name')).toBeNull()
+    expect(screen.queryByTestId('recognized-marker-material')).toBeNull()
+    expect(screen.queryByTestId('interpreted-marker-name')).toBeNull()
+    expect(screen.queryByText('[图片识别]')).toBeNull()
+    expect(screen.queryByText('[生意管家解读]')).toBeNull()
+    // 字段标签本身仍在（排版不因徽标占位而错位）
+    expect(screen.getByText('商品名称')).toBeTruthy()
+    expect(screen.getByText('商品属性')).toBeTruthy()
   })
 
-  it('颜色 / 门幅（列表字段）的徽标挂在 SkuMatrix 两处区块标题上 —— 预填了就一定有标注', async () => {
+  it('颜色 / 门幅 / 描述预填后同样不挂徽标（列表字段与描述格也不挂）', async () => {
     render(
       <ProductForm
         initialData={{ name: '雪尼尔遮光窗帘' }}
         onSubmit={vi.fn()}
-        recognizedFields={['name', 'color', 'door_width']}
       />,
     )
     await act(async () => {})
 
-    // 逐字段标注的**清单必须与 `buildProductPrefill` 实际预填的键一致**：
-    // 预填了颜色/门幅却不在表单上标注 ⇒ 商家会把识别值当成自己填的（本用例就是这条判据）。
-    expect(screen.getByTestId('recognized-marker-color').textContent).toBe('[图片识别]')
-    expect(screen.getByTestId('recognized-marker-door_width').textContent).toBe('[图片识别]')
-    expect(screen.getByTestId('recognized-marker-name').textContent).toBe('[图片识别]')
-    // 没有预填的键不得凭空长出徽标（标错了比不标更糟：商家会去核对一个不是识别来的格子）
-    expect(screen.queryByTestId('recognized-marker-price')).toBeNull()
-    expect(screen.queryByTestId('recognized-marker-craft')).toBeNull()
+    expect(screen.queryByTestId('recognized-marker-color')).toBeNull()
+    expect(screen.queryByTestId('recognized-marker-door_width')).toBeNull()
+    expect(screen.queryByTestId('interpreted-marker-description')).toBeNull()
+    expect(screen.queryByText('[图片识别]')).toBeNull()
+    expect(screen.queryByText('[生意管家解读]')).toBeNull()
   })
 
   it('判据 2（issue #6403 缺陷 1）：多值门幅串预填 ⇒ 真 SkuMatrix 出 2 行「规格尺寸」（改前 (0)）', async () => {
-    const { initialData, recognizedFields } = buildProductPrefill([
+    const { initialData } = buildProductPrefill([
       { key: 'color', label: '颜色', value: '米白', source: TAG, reason: null },
       { key: 'door_width', label: '门幅', value: '2.8米和3.2米', source: TAG, reason: null },
     ])
-    render(
-      <ProductForm initialData={initialData} onSubmit={vi.fn()} recognizedFields={recognizedFields} />,
-    )
+    render(<ProductForm initialData={initialData} onSubmit={vi.fn()} />)
     await act(async () => {})
 
     // 「规格尺寸」区块的行数 = 门幅下拉的个数（改前 0 ⇒ 页面显示「规格尺寸 (0)」）
     expect(screen.getAllByLabelText('规格尺寸')).toHaveLength(2)
-    expect(screen.getByTestId('recognized-marker-door_width').textContent).toBe('[图片识别]')
+    // 预填字段旁不挂来源徽标（issue #10707）
+    expect(screen.queryByTestId('recognized-marker-door_width')).toBeNull()
   })
 
-  it('预填键清单与 `[图片识别]` 徽标渲染键**逐一对应**（预填了却没标注 = 红）', async () => {
-    const { initialData, recognizedFields } = buildProductPrefill(PRODUCT_FIELDS)
-    render(<ProductForm initialData={initialData} onSubmit={vi.fn()} recognizedFields={recognizedFields} />)
+  it('整张商品图预填后所有字段旁都不渲染来源徽标（键清单再长也不渲染）', async () => {
+    const { initialData } = buildProductPrefill(PRODUCT_FIELDS)
+    render(<ProductForm initialData={initialData} onSubmit={vi.fn()} />)
     await act(async () => {})
 
-    const badgeKeys = recognizedFields.filter(
-      (k) => screen.queryByTestId(`recognized-marker-${k}`) !== null,
+    const markers = document.querySelectorAll(
+      '[data-testid^="recognized-marker-"], [data-testid^="interpreted-marker-"]',
     )
-    expect(badgeKeys).toEqual(['name', 'material', 'craft', 'color', 'door_width'])
+    expect(markers).toHaveLength(0)
+    expect(screen.queryByText('[图片识别]')).toBeNull()
+    expect(screen.queryByText('[生意管家解读]')).toBeNull()
   })
 
-  it('描述格在解读清单里 ⇒ 挂的是 `[生意管家解读]` 徽标（两枚徽标各认各的键，不互相静默漏掉）', async () => {
-    // 这条把「预填了描述却一枚徽标都不渲染」这条**静默漏标**钉死：`description` 只可能来自
-    // `[生意管家解读]`（内核不产这一格）⇒ 它进的是解读清单，渲染的必须是 `interpreted-marker-*`。
+  it('描述预填后字段旁不挂 `[生意管家解读]` 徽标，描述内容照常填进富文本区', async () => {
     render(
       <ProductForm
         initialData={{ description: '<p>生意管家生成的描述</p>' }}
         onSubmit={vi.fn()}
-        interpretedFields={['description']}
       />,
     )
     await act(async () => {})
 
-    expect(screen.getByTestId('interpreted-marker-description')).toBeTruthy()
-    // `description` 不在识别清单里 ⇒ 不得出现 `[图片识别]` 徽标（两枚徽标各认各的键）
+    expect(screen.getByText('生意管家生成的描述')).toBeTruthy()
+    expect(screen.queryByTestId('interpreted-marker-description')).toBeNull()
     expect(screen.queryByTestId('recognized-marker-description')).toBeNull()
-    // 徽标文案逐字 = 页面解读来源标记（与 `[图片识别]` 不同）
-    expect(screen.getByTestId('interpreted-marker-description').textContent).toBe(
-      PAGE_FILL_SOURCE_INTERPRETED,
-    )
+    expect(screen.queryByText('[生意管家解读]')).toBeNull()
   })
 })

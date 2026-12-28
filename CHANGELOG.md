@@ -29,6 +29,12 @@
 - 裁高计算读面 `GET /api/worker/production/cutting-height` 的 `order` 补下发 `delivery_state` / `delivery_date` / `delivery_days_left`（复用报工扫码的同一份 `ProductionScanService.deliveryInfo`，按业务日 Asia/Shanghai 计算）；裁高计算页在结果卡之前展示同款提示条。
 - 判据：`WorkerCuttingHeightServiceTest` 的交付三键用例、`worker-cut-calc-page.test.tsx` 四用例、`worker-report-page.test.tsx` 原四用例；用例 BM-090。
 
+### 新增商品页：字段旁不再挂来源徽标；批量填写目标选择框加宽、按色号支持全部颜色与多选（2026-12-28，issue #10707）
+
+- 图片识别一键填入后，商品名称 / 商品属性 / 商品色号 / 规格尺寸 / 商品描述等字段标签旁不再显示「图片识别」「生意管家解读」徽标，标签排版不再错位；识别结果卡与订单页等其它页面不变。
+- 商品价格区批量填写：范围选择框加宽（按商品色号 / 按规格尺寸完整显示），按规格尺寸的目标选择框加宽到 w-64；按商品色号的目标改为多选下拉，含「全部颜色」选项，可勾选多个色号，选中后文案完整显示（不截断）。
+- 判据：`ImageRecognizePrefill.test.tsx`、`SkuMatrix.test.tsx`、`products-new-recognize-entry.test.tsx`；用例 UI-202。
+
 ### 新增商品页：色号上限说明与总数位置调整 + 添加色号行内错误不再挤压输入框（2026-12-28，issue #10704）
 
 - 商品色号的「最多新增 200 个商品色号，每种商品色号最多可输入 30 字符。」移到「收起批量输入」按钮之后（同一行；收起态跟随「批量输入颜色」）。

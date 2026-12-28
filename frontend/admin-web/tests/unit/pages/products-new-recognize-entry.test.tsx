@@ -200,9 +200,14 @@ describe('#5918 新增商品页：识别入口的落点与功能', () => {
     expect(screen.queryByDisplayValue('识别出来的遮光窗帘')).toBeNull()
     fireEvent.click(screen.getByTestId('form-interpret-fill'))
 
-    // 字段回填 + 来源徽标 + 结果卡可见
+    // 字段回填 + 结果卡可见；字段旁不再挂来源徽标（issue #10707，避免标签排版错位）
     await waitFor(() => expect(screen.getByDisplayValue('识别出来的遮光窗帘')).toBeTruthy())
-    expect(screen.getByTestId('recognized-marker-name')).toBeTruthy()
+    expect(screen.queryByTestId('recognized-marker-name')).toBeNull()
+    expect(
+      document.querySelectorAll(
+        '[data-testid^="recognized-marker-"], [data-testid^="interpreted-marker-"]',
+      ),
+    ).toHaveLength(0)
     expect(screen.getByTestId('form-interpret-card')).toBeTruthy()
 
     // 🔴 识别结果**不落库**：全程零 create/update（提交永远是人的动作）
