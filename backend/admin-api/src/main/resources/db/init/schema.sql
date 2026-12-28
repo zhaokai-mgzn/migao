@@ -2236,7 +2236,9 @@ CREATE TABLE IF NOT EXISTS inbound_orders (
     biz_category VARCHAR(16) NOT NULL DEFAULT 'fabric'
         CONSTRAINT ck_inbound_orders_biz_category CHECK (biz_category IN ('fabric', 'finished')),
     -- 仓库引用（V205）：与 warehouse（文本快照）**不是同一件事**
-    warehouse_id BIGINT REFERENCES warehouses(id)
+    warehouse_id BIGINT REFERENCES warehouses(id),
+    -- 来源采购单引用（V276 / issue #10743）：NULL = 非采购单收货自动生成
+    purchase_order_id VARCHAR(64) REFERENCES purchase_orders(id)
 );
 -- 单号**租户内唯一**（V117 起；列 = (tenant_id, inbound_no)、谓词 deleted = 0，与 @TableLogic 查询口径同界）
 CREATE UNIQUE INDEX IF NOT EXISTS uk_inbound_orders_no
@@ -2253,6 +2255,9 @@ CREATE INDEX IF NOT EXISTS idx_inbound_orders_supplier_id
     WHERE supplier_id IS NOT NULL AND deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_inbound_orders_tenant_supplier
     ON inbound_orders (tenant_id, supplier);
+CREATE INDEX IF NOT EXISTS idx_inbound_orders_purchase_order
+    ON inbound_orders (tenant_id, purchase_order_id)
+    WHERE purchase_order_id IS NOT NULL AND deleted = 0;
 
 -- 付款冲抵明细（V174，issue #7369 段 3-B）：同一笔付款对同一张单至多一行。
 CREATE TABLE IF NOT EXISTS supplier_payment_allocations (

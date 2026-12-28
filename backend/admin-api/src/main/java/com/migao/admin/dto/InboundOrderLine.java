@@ -73,4 +73,10 @@ public class InboundOrderLine {
      * 已作废的单也为 {@code null}（永远不会过账）—— **不得**把 null 读成「没有批次」。</p>
      */
     private String batchNos;
+
+    /** 来源采购单 id（issue #10743）：NULL = 非采购单收货生成 */
+    private String purchaseOrderId;
+
+    /** 来源采购单号（issue #10743）：列表/详情反查采购单用 */
+    private String purchaseOrderNo;
 }

@@ -2629,7 +2629,7 @@ export interface PurchaseOrderView {
     colorName?: string | null
     doorWidth?: string | null
   }[]
-  receipts: { id: string; itemId: string; quantity: number; receivedAt: string; inboundOrderId?: string | null }[]
+  receipts: { id: string; itemId: string; quantity: number; receivedAt: string; inboundOrderId?: string | null; inboundNo?: string | null }[]
 }
 
 /** 建采购单请求（状态由后端派生，请求里没有 status）。 */
@@ -3783,6 +3783,10 @@ export interface InboundOrderLine {
    * `null`/空串（草稿不发号：批次号 = 「真的收货了」的标识）—— **不得**把空读成「没有批次」。
    */
   batchNos?: string | null
+  /** 来源采购单 id（issue #10743）：NULL = 非采购单收货自动生成 */
+  purchaseOrderId?: string | null
+  /** 来源采购单号（issue #10743） */
+  purchaseOrderNo?: string | null
 }
 
 /** 发货单实发汇总（issue #5939）—— 与按单读面 `shipped_totals` **同一份口径**（`totals()`） */
@@ -3888,6 +3892,10 @@ export interface InboundOrder {
   status: InboundOrderStatus
   /** 业务类别（issue #7794）：详情弹窗据此切换明细列（成品单显示套号 / 仓位号 / 短码） */
   bizCategory?: 'fabric' | 'finished'
+  /** 来源采购单 id（issue #10743）：NULL = 非采购单收货自动生成 */
+  purchaseOrderId?: string | null
+  /** 来源采购单号（issue #10743） */
+  purchaseOrderNo?: string | null
   totalAmount: number
   remark?: string
   postedAt?: string

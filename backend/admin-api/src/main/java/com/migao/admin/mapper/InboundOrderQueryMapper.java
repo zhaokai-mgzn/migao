@@ -44,11 +44,15 @@ public interface InboundOrderQueryMapper {
                    o.posted_at                 AS postedAt,
                    o.posted_by                 AS postedBy,
                    o.created_at                AS createdAt,
+                   o.purchase_order_id         AS purchaseOrderId,
+                   po.po_no                    AS purchaseOrderNo,
                    COALESCE(a.item_count, 0)   AS itemCount,
                    COALESCE(a.total_qty, 0)    AS totalQuantity,
                    COALESCE(a.set_count, 0)    AS setCount,
                    a.batch_nos                 AS batchNos
               FROM inbound_orders o
+              LEFT JOIN purchase_orders po
+                     ON po.id = o.purchase_order_id AND po.tenant_id = o.tenant_id AND po.deleted = FALSE
               LEFT JOIN (
                     SELECT inbound_order_id,
                            COUNT(*)      AS item_count,
@@ -73,7 +77,8 @@ public interface InboundOrderQueryMapper {
                <if test="keyword != null and keyword != ''">
                AND (o.inbound_no ILIKE '%' || #{keyword} || '%'
                     OR o.supplier ILIKE '%' || #{keyword} || '%'
-                    OR o.supplier_doc_no ILIKE '%' || #{keyword} || '%')
+                    OR o.supplier_doc_no ILIKE '%' || #{keyword} || '%'
+                    OR po.po_no ILIKE '%' || #{keyword} || '%')
                </if>
              ORDER BY o.inbound_date DESC, o.inbound_no DESC
              LIMIT #{limit}

@@ -52,6 +52,12 @@ public class InboundOrderResponse {
     /** 建单运行级幂等键（未带则为 null） */
     private String importRunId;
 
+    /** 来源采购单 id（issue #10743）：NULL = 非采购单收货生成 */
+    private String purchaseOrderId;
+
+    /** 来源采购单号（issue #10743）：页面反查采购单用 */
+    private String purchaseOrderNo;
+
     private String remark;
 
     private OffsetDateTime postedAt;

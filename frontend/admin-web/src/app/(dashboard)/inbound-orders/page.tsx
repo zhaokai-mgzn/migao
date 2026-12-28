@@ -756,6 +756,14 @@ export default function InboundOrdersPage() {
                 <div className="text-neutral-500">状态</div>
                 <div className="text-neutral-900">{STATUS_LABEL[detail.status]}</div>
               </div>
+              {detail.purchaseOrderNo && (
+                <div>
+                  <div className="text-neutral-500">来源采购单</div>
+                  <div className="text-neutral-900" data-testid="inbound-source-purchase">
+                    {detail.purchaseOrderNo}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* 成品单明细（issue #7794）：套号 / 仓位号 / 短码 —— 仓位就是成品仓入库的全部意义。

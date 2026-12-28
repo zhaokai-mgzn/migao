@@ -1812,6 +1812,33 @@ class InboundOrderServiceTest {
         }
 
         @Test
+        @DisplayName("issue #10743：采购单收货自动生成的入库单带 purchase_order_id，且建单即过账")
+        void createAndPostForPurchaseLinksPurchaseOrder() {
+            stubCreateAndPost();
+
+            service.createAndPostForPurchase(request(item("prod-1", 11L, 30, "12.50")),
+                    TENANT, "op", "PO-10743");
+
+            ArgumentCaptor<InboundOrder> cap = ArgumentCaptor.forClass(InboundOrder.class);
+            verify(inboundOrderMapper).insertIgnoreInboundNoConflict(cap.capture());
+            assertThat(cap.getValue().getPurchaseOrderId()).isEqualTo("PO-10743");
+            assertThat(cap.getValue().getSource()).isEqualTo(InboundOrder.SOURCE_PURCHASE);
+            verify(inboundOrderMapper).markPosted(anyString(), anyLong(), any(), any());
+        }
+
+        @Test
+        @DisplayName("采集单未关联采购单时 purchase_order_id 保持为空（手动/期初/拍照/成品零回归）")
+        void createWithoutPurchaseOrderKeepsNullLink() {
+            stubCreateAndPost();
+
+            service.createAndPost(request(item("prod-1", 11L, 30, "12.50")), TENANT, "op");
+
+            ArgumentCaptor<InboundOrder> cap = ArgumentCaptor.forClass(InboundOrder.class);
+            verify(inboundOrderMapper).insertIgnoreInboundNoConflict(cap.capture());
+            assertThat(cap.getValue().getPurchaseOrderId()).isNull();
+        }
+
+        @Test
         @DisplayName("不带 warehouseId ⇒ warehouse_id 仍为空、文本快照照旧（工人拍照草稿 / 期初导入零回归）")
         void legacyRequestKeepsNullWarehouseId() {
             stubCreateAndPost();

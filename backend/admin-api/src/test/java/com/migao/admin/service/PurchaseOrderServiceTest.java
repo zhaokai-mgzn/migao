@@ -1,6 +1,8 @@
 // case_ids: SP-005
 package com.migao.admin.service;
 
+import com.migao.admin.dto.InboundOrderCreateRequest;
+import com.migao.admin.dto.InboundOrderResponse;
 import com.migao.admin.dto.PurchaseOrderCreateRequest;
 import com.migao.admin.dto.PurchaseOrderReceiveRequest;
 import com.migao.admin.dto.PurchaseOrderView;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -64,6 +67,7 @@ class PurchaseOrderServiceTest {
     @Mock private ProductSkuMapper skuMapper;
     @Mock private ProductMapper productMapper;
     @Mock private BusinessClock businessClock;
+    @Mock private InboundOrderService inboundOrderService;
 
     @InjectMocks private PurchaseOrderService service;
 
@@ -75,6 +79,16 @@ class PurchaseOrderServiceTest {
         // issue #7568：建单要校验 SKU 归属，故夹具里的 SKU 必须是**真的存在**的（默认夹具 SKU-1）。
         lenient().when(skuMapper.selectById("SKU-1")).thenReturn(
                 ProductSku.builder().id(1L).tenantId(TENANT).productId("prod-1").skuCode("SKU-1").build());
+        // issue #10743：收货自动生成并过账入库单（单测只验调用契约，库存/过账由 InboundOrderServiceTest 守）
+        lenient().when(inboundOrderService.createAndPostForPurchase(any(), any(), any(), any()))
+                .thenReturn(inboundResponse("inb-1", "RK-20261020-0001"));
+    }
+
+    private static InboundOrderResponse inboundResponse(String id, String no) {
+        InboundOrderResponse resp = new InboundOrderResponse();
+        resp.setId(id);
+        resp.setInboundNo(no);
+        return resp;
     }
 
     private PurchaseOrder order(String status) {
@@ -86,7 +100,8 @@ class PurchaseOrderServiceTest {
 
     private PurchaseOrderItem item(String qty) {
         return PurchaseOrderItem.builder()
-                .id(ITEM).tenantId(TENANT).purchaseOrderId(PO).lineNo(1).skuId("SKU-1")
+                .id(ITEM).tenantId(TENANT).purchaseOrderId(PO).lineNo(1).skuId("11")
+                .productId("prod-1")
                 .quantity(new BigDecimal(qty)).unitPrice(new BigDecimal("10.00"))
                 .amount(new BigDecimal("1000.00")).build();
     }
@@ -160,9 +175,13 @@ class PurchaseOrderServiceTest {
     @DisplayName("取不到商品时展示字段留空（**绝不**拿 skuId 冒充商品名 —— 内部标识不上屏）")
     void itemViewLeavesDisplayNamesNullWhenSkuMissing() {
         when(orderMapper.selectById(PO)).thenReturn(order(PurchaseOrder.STATUS_ORDERED));
-        lenient().when(itemMapper.selectList(any())).thenReturn(List.of(item("100")));
+        PurchaseOrderItem nonNumericSku = PurchaseOrderItem.builder()
+                .id(ITEM).tenantId(TENANT).purchaseOrderId(PO).lineNo(1).skuId("SKU-1")
+                .quantity(new BigDecimal("100")).unitPrice(new BigDecimal("10.00"))
+                .amount(new BigDecimal("1000.00")).build();
+        lenient().when(itemMapper.selectList(any())).thenReturn(List.of(nonNumericSku));
         lenient().when(receiptMapper.selectList(any())).thenReturn(List.of());
-        // item("100") 的 skuId = "SKU-1"（非数字）⇒ 不进批量查询 ⇒ 展示字段全 null
+        // skuId = "SKU-1"（非数字）⇒ 不进批量查询 ⇒ 展示字段全 null
         PurchaseOrderView view = service.detail(PO, TENANT);
 
         // 非数字 id 连查询都不该发（也就不会把 null 当键去取 map）
@@ -350,5 +369,84 @@ class PurchaseOrderServiceTest {
                 List.of(new PurchaseOrderReceiveRequest.Line(ITEM, BigDecimal.ONE, "in-other"))), TENANT, "wh"))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("不属于本采购单的供应商");
         verify(receiptMapper, never()).insert(any(PurchaseOrderReceipt.class));
+    }
+
+    @Test
+    @DisplayName("issue #10743：收货自动生成并过账入库单（供应商/明细/单价/赠日期），收货记录回填 inbound_order_id")
+    void receiveGeneratesInboundOrderAndLinksReceipt() {
+        when(orderMapper.selectById(PO)).thenReturn(order(PurchaseOrder.STATUS_ORDERED));
+        lenient().when(itemMapper.selectList(any())).thenReturn(List.of(item("100")));
+        when(itemMapper.selectById(ITEM)).thenReturn(item("100"));
+        java.util.List<PurchaseOrderReceipt> persisted = new java.util.ArrayList<>();
+        lenient().when(receiptMapper.insert(any(PurchaseOrderReceipt.class))).thenAnswer(inv -> {
+            persisted.add(inv.getArgument(0));
+            return 1;
+        });
+        when(receiptMapper.selectList(any())).thenAnswer(inv -> new java.util.ArrayList<>(persisted));
+
+        PurchaseOrderView view = service.receive(PO,
+                new PurchaseOrderReceiveRequest(null, "首批", List.of(
+                        new PurchaseOrderReceiveRequest.Line(ITEM, new BigDecimal("40"), null))),
+                TENANT, "wh");
+
+        ArgumentCaptor<InboundOrderCreateRequest> reqCap = ArgumentCaptor.forClass(InboundOrderCreateRequest.class);
+        verify(inboundOrderService).createAndPostForPurchase(reqCap.capture(), org.mockito.ArgumentMatchers.eq(TENANT),
+                org.mockito.ArgumentMatchers.eq("wh"), org.mockito.ArgumentMatchers.eq(PO));
+        InboundOrderCreateRequest generated = reqCap.getValue();
+        assertThat(generated.getSupplierId()).isEqualTo(SUPPLIER);
+        assertThat(generated.getSource()).isEqualTo("purchase");
+        assertThat(generated.getRemark()).contains("CG-20261020-0001").contains("首批");
+        assertThat(generated.getItems()).hasSize(1);
+        assertThat(generated.getItems().get(0).getProductId()).isEqualTo("prod-1");
+        assertThat(generated.getItems().get(0).getSkuId()).isEqualTo(11L);
+        assertThat(generated.getItems().get(0).getQuantity()).isEqualByComparingTo("40");
+        assertThat(generated.getItems().get(0).getUnitCost()).isEqualByComparingTo("10.00");
+
+        ArgumentCaptor<PurchaseOrderReceipt> receiptCap = ArgumentCaptor.forClass(PurchaseOrderReceipt.class);
+        verify(receiptMapper).insert(receiptCap.capture());
+        assertThat(receiptCap.getValue().getInboundOrderId())
+                .as("收货记录必须回填自动生成的入库单 id（闭环）").isEqualTo("inb-1");
+        assertThat(view.status()).isEqualTo(PurchaseOrder.STATUS_PARTIALLY_RECEIVED);
+    }
+
+    @Test
+    @DisplayName("issue #10743：入库单生成失败 ⇒ 收货记录一行都不落库（同一事务，不留半张收货）")
+    void receiveDoesNotInsertReceiptWhenInboundFails() {
+        when(orderMapper.selectById(PO)).thenReturn(order(PurchaseOrder.STATUS_ORDERED));
+        lenient().when(itemMapper.selectList(any())).thenReturn(List.of(item("100")));
+        when(inboundOrderService.createAndPostForPurchase(any(), any(), any(), any()))
+                .thenThrow(BusinessException.validationError("入库单过账失败"));
+
+        assertThatThrownBy(() -> service.receive(PO,
+                new PurchaseOrderReceiveRequest(null, null, List.of(
+                        new PurchaseOrderReceiveRequest.Line(ITEM, new BigDecimal("40"), null))),
+                TENANT, "wh"))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("入库单过账失败");
+        verify(receiptMapper, never()).insert(any(PurchaseOrderReceipt.class));
+    }
+
+    @Test
+    @DisplayName("显式关联已过账入库单的行不重复自动生成（旧口径兼容）")
+    void explicitInboundOrderSkipsAutoGeneration() {
+        when(orderMapper.selectById(PO)).thenReturn(order(PurchaseOrder.STATUS_ORDERED));
+        lenient().when(itemMapper.selectList(any())).thenReturn(List.of(item("100")));
+        when(itemMapper.selectById(ITEM)).thenReturn(item("100"));
+        when(inboundOrderMapper.selectById("in-existing")).thenReturn(InboundOrder.builder()
+                .id("in-existing").inboundNo("RK-EXIST").supplierId(SUPPLIER).status(InboundOrder.STATUS_POSTED).build());
+        java.util.List<PurchaseOrderReceipt> persisted = new java.util.ArrayList<>();
+        lenient().when(receiptMapper.insert(any(PurchaseOrderReceipt.class))).thenAnswer(inv -> {
+            persisted.add(inv.getArgument(0));
+            return 1;
+        });
+        when(receiptMapper.selectList(any())).thenAnswer(inv -> new java.util.ArrayList<>(persisted));
+
+        service.receive(PO, new PurchaseOrderReceiveRequest(null, null, List.of(
+                new PurchaseOrderReceiveRequest.Line(ITEM, new BigDecimal("40"), "in-existing"))),
+                TENANT, "wh");
+
+        verify(inboundOrderService, never()).createAndPostForPurchase(any(), any(), any(), any());
+        ArgumentCaptor<PurchaseOrderReceipt> receiptCap = ArgumentCaptor.forClass(PurchaseOrderReceipt.class);
+        verify(receiptMapper).insert(receiptCap.capture());
+        assertThat(receiptCap.getValue().getInboundOrderId()).isEqualTo("in-existing");
     }
 }

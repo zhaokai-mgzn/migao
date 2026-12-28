@@ -4597,10 +4597,12 @@ cases:
       - "**判据 4（关单必须写原因）**：断货 / 取消 / 到不齐都要留一句（半年后要能解释为什么少了货）；不删单。判据 = `#closeRequiresReason`。"
       - "**判据 5（供应商与金额）**：停用供应商不许下新单；单价最多两位小数（`MoneyScale` 准入）；单号 `CG-yyyyMMdd-NNNN` 撞车换号重试（唯一键台账登记）。判据 = `#createRejectsInvalidInput` + 唯一键守卫。"
       - "**判据 6（关联入库单）**：可把已过账、同供应商的入库单挂到收货行上（一对多的证据面）；跨供应商 / 草稿单拒。判据 = `#linkedInboundOrderMustMatch`。"
-      - "**边界（照实登记）**：本段只做采购单与收货记账，**不自动生成入库单**（收货行可关联已存在的入库单）；采购单页面与菜单属段 4-B。"
+      - "**判据 7（issue #10743：收货自动生成入库单并过账）**：收货行未显式关联入库单 ⇒ 同一事务内自动生成一张 `source=purchase` 入库单并建单即过账（供应商/明细/数量/单价取采购单与本次收货），收货记录回填 `inbound_order_id`；部分收货每次一张（一对多）。判据 = `PurchaseOrderServiceTest#receiveGeneratesInboundOrderAndLinksReceipt` + `InboundOrderServiceTest#createAndPostForPurchaseLinksPurchaseOrder`。"
+      - "**判据 8（失败整笔回滚）**：入库单生成/过账失败 ⇒ 收货记录一行都不落库、采购单状态不变；显式关联既有入库单的旧口径行不重复自动生成。判据 = `#receiveDoesNotInsertReceiptWhenInboundFails` + `#explicitInboundOrderSkipsAutoGeneration`。"
+      - "**边界（照实登记）**：手动建入库单（含期初/拍照/成品）不关联采购单，`purchase_order_id` 为空且行为不变；采购单编辑未做。"
     precondition: "本用例是 [backend-contract]：前置 = `suppliers`(V170) + `inbound_orders.supplier_id`(V173) + 采购三表(V175)。零网络、零 LLM。"
     skip_reason: "[backend-contract] 单据状态机与收货约束，由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
-    merge_log: "2026-10-20 新增（issue #7369 段 4）。落码 = V175 三表 + `PurchaseOrderService`（状态派生 / 不许超收 / 关单须写原因 / 关联入库单校验）+ `PurchaseOrderController`（复用 inbound:view/create，带 id 的端点标归属认定）+ 三个 Mapper 判据。**未做（照实登记）**：采购单前端页面与菜单、收货自动生成入库单、按采购单看应付。"
+    merge_log: "2026-10-20 新增（issue #7369 段 4）。落码 = V175 三表 + `PurchaseOrderService`（状态派生 / 不许超收 / 关单须写原因 / 关联入库单校验）+ `PurchaseOrderController`（复用 inbound:view/create，带 id 的端点标归属认定）+ 三个 Mapper 判据。**未做（照实登记）**：采购单前端页面与菜单、按采购单看应付（收货自动生成入库单已于 issue #10743 补齐）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/PurchaseOrderServiceTest.java"
@@ -4632,10 +4634,11 @@ cases:
       - "**判据 8（issue #7567：SKU 只能选、不能打）**：建单明细**只从公共选品器**（`components/products/SkuPicker`）勾出来 —— 页面上**没有** SKU 文本输入框（改前是 `<input placeholder=\"SKU\">`，要商家手抄 ≈19 位雪花号）；payload 逐行带 `productId`。判据 = `#商家不许手打 SKU`（`queryByPlaceholderText('SKU')` 必须为 null）。"
       - "**判据 9（issue #7567：收货面认商品，不印内部标识）**：收货弹窗逐行显示「商品 / 颜色 / 门幅」（服务端在读面给出的展示名）；取不到展示字段时如实说「商品信息缺失」，**绝不**拿 `skuId` 顶替。判据 = `#收货` + `#服务端取不到商品名时`。"
       - "**类级守卫（同批被它们判红并已修）**：`wide-table-action-column-guard`（操作列 `sticky right-0`）、`user-copy-jargon-guard`（副标题不写实现链路）、`no-native-dialog-for-destructive-copy-guard`（关单原因改页面内弹层，不用 `window.prompt`）、`design-baseline-expression-fallback`（状态走 `displayEnum`）、`list-table-nowrap-guard`（明细表 th 全 nowrap + 逃逸口）、**`sku-id-input-guard`（issue #7567：`src/` 内不许再出现 placeholder 含 SKU 的输入框 / `value={…skuId…}` / `Number(…skuId)`；入库单·采购单·价格本三个消费面必须引用共用件）**。"
-      - "**边界（照实登记）**：收货**不自动生成**入库单（可关联已过账入库单）；采购单编辑（`ordered` 状态下改明细）未做 —— 要改就关单重开；按单勾对/对账单属后续段。"
+      - "**判据 10（issue #10743：闭环可见面）**：收货后采购单行内显示自动生成的入库单号；入库单详情显示「来源采购单」单号（`purchase_order_id` 非空时）。判据 = `#issue #10743：收货行显示自动生成的入库单号` + `inbound-orders.test.tsx#issue #10743：采购单收货自动生成的入库单详情显示「来源采购单」单号`。"
+      - "**边界（照实登记）**：采购单编辑（`ordered` 状态下改明细）未做 —— 要改就关单重开；按单勾对/对账单属后续段。"
     precondition: "本用例是 [frontend-contract]：零网络（`@/lib/api` 全 mock）、零 LLM。菜单与路由守卫另行由 `menu-nav` / `remnants-menu-isomorphic` / `test_agent_permission_parity` 承担。"
     skip_reason: "[frontend-contract] 页面写面与读面契约，由 vitest 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
-    merge_log: "2026-10-20 新增（issue #7369 段 4-B）。2026-10-23（issue #7567）：建单明细改为**公共选品器**勾选（删掉手打 SKU 的输入框）、收货面显示服务端给的展示名（不再印雪花号），并落类级守卫 `sku-id-input-guard`。落码 = `/purchase-orders` 页面（列表 / 建单 / 收货 / 关单 + 只读门控）+ 菜单三源同构（`menu.ts` / `MenuController` / `AuthService`）+ 路由守卫 / 面包屑 / 页面上下文注册 + RBAC 清单与读数重生成。"
+    merge_log: "2026-10-20 新增（issue #7369 段 4-B）。2026-10-23（issue #7567）：建单明细改为**公共选品器**勾选（删掉手打 SKU 的输入框）、收货面显示服务端给的展示名（不再印雪花号），并落类级守卫 `sku-id-input-guard`。落码 = `/purchase-orders` 页面（列表 / 建单 / 收货 / 关单 + 只读门控）+ 菜单三源同构（`menu.ts` / `MenuController` / `AuthService`）+ 路由守卫 / 面包屑 / 页面上下文注册 + RBAC 清单与读数重生成。2026-12-28（issue #10743）：收货行内显示自动生成入库单号；送收货弹窗说明自动生成并过账。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/pages/purchase-orders.test.tsx"

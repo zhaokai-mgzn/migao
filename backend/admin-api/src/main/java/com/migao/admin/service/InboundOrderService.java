@@ -189,6 +189,23 @@ public class InboundOrderService {
     @Transactional(rollbackFor = Exception.class)
     public InboundOrderResponse create(InboundOrderCreateRequest req, Long tenantId, String operator,
                                        String forcedSource) {
+        return create(req, tenantId, operator, forcedSource, null);
+    }
+
+    /**
+     * 采购单收货自动生成入库单（issue #10743）：建单 + 建单即过账，并落 {@code purchase_order_id} 来源。
+     * 由 {@code PurchaseOrderService#receive} 在同一事务内调用 —— 任何一步失败整笔回滚。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public InboundOrderResponse createAndPostForPurchase(InboundOrderCreateRequest req, Long tenantId,
+                                                         String operator, String purchaseOrderId) {
+        applyWarehouseBinding(req, tenantId);
+        InboundOrderResponse created = create(req, tenantId, operator, null, purchaseOrderId);
+        return post(created.getId(), tenantId, operator);
+    }
+
+    private InboundOrderResponse create(InboundOrderCreateRequest req, Long tenantId, String operator,
+                                        String forcedSource, String purchaseOrderId) {
         Validated validated = validateRequest(req, tenantId, forcedSource);
         List<InboundOrderCreateRequest.Item> items = validated.items();
         String source = validated.source();
@@ -208,7 +225,7 @@ public class InboundOrderService {
         InboundOrder order = InboundOrder.builder()
                 .tenantId(tenantId)
                 .supplier(supplierText)
-                .supplierId(resolveSupplierId(tenantId, req.getSupplierId(), supplierText))
+                .supplierId(resolveSupplierId(tenantId, req.getSupplierId(), supplierText, purchaseOrderId != null))
                 .supplierDocNo(trimToNull(req.getSupplierDocNo()))
                 .warehouse(trimToNull(req.getWarehouse()))
                 // 真仓引用（issue #7799）：解析与校验在 createAndPost（POST 端点）里做；
@@ -218,6 +235,7 @@ public class InboundOrderService {
                 .status(InboundOrder.STATUS_DRAFT)
                 .totalAmount(BigDecimal.ZERO)
                 .source(source)
+                .purchaseOrderId(purchaseOrderId)
                 .importRunId(importRunId)
                 .remark(req.getRemark())
                 .createdBy(operator)
@@ -823,6 +841,10 @@ public class InboundOrderService {
             items.add(item);
         }
         resp.setItems(items);
+        if (StringUtils.hasText(order.getPurchaseOrderId())) {
+            resp.setPurchaseOrderNo(
+                    inboundOrderMapper.selectPurchaseOrderNo(tenantId, order.getPurchaseOrderId()));
+        }
         return resp;
     }
 
@@ -1142,13 +1164,23 @@ public class InboundOrderService {
      */
     // 包私有（非 private）仅为可直接判据：它只碰 inboundOrderMapper，不需要起整个建单流程。
     String resolveSupplierId(Long tenantId, String requestedId, String supplierText) {
+        return resolveSupplierId(tenantId, requestedId, supplierText, false);
+    }
+
+    /**
+     * @param allowInactive 采购单收货自动生成入库单时为 true（issue #10743）：采购单是在供应商启用时下的，
+     *                      货到后即使供应商已停用也必须能收货入账（档案归属仍校验存在/同租户）。
+     *                      手动新建入库单保持 false（停用供应商不给新单）。
+     */
+    private String resolveSupplierId(Long tenantId, String requestedId, String supplierText,
+                                     boolean allowInactive) {
         String explicitId = trimToNull(requestedId);
         if (explicitId != null) {
             String status = inboundOrderMapper.selectSupplierStatusInTenant(tenantId, explicitId);
             if (status == null) {
                 throw BusinessException.validationError("供应商档案不存在或不属于当前租户：" + explicitId);
             }
-            if (SupplierService.STATUS_INACTIVE.equals(status)) {
+            if (!allowInactive && SupplierService.STATUS_INACTIVE.equals(status)) {
                 throw BusinessException.validationError(
                         "供应商已停用，不能用于新建入库单：若要继续收货，请先在「供应商」页启用它");
             }
