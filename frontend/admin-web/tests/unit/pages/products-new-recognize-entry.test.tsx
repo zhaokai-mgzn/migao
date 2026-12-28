@@ -113,10 +113,10 @@ describe('#5918 新增商品页：识别入口的落点与功能', () => {
     mockGetCategories.mockResolvedValue({ data: { data: [] } })
   })
 
-  it('issue #10677：进入新增商品页默认选好三个规格尺寸 2.8米 / 3.2米 / 3.4米', () => {
+  it('issue #10772：进入新增商品页默认选好两个规格尺寸 2.8米 / 3.2米（3.4米不再默认）', () => {
     render(<NewProductPage />)
     expect(screen.getByTestId('sku-matrix').getAttribute('data-door-widths')).toBe(
-      '["2.8","3.2","3.4"]',
+      '["2.8","3.2"]',
     )
   })
 

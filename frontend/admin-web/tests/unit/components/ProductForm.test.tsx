@@ -135,14 +135,14 @@ describe('ProductForm (#1284 — 表单行对齐)', () => {
     expect(slotOf('详情图').textContent).toBe('')
   })
 
-  it('issue #10677：新增商品默认选好三个规格尺寸 2.8米 / 3.2米 / 3.4米', () => {
+  it('issue #10772：新增商品默认选好两个规格尺寸 2.8米 / 3.2米（3.4米不再默认）', () => {
     render(<ProductForm onSubmit={mockOnSubmit} />)
     expect(screen.getByTestId('sku-matrix').getAttribute('data-door-widths')).toBe(
-      '["2.8","3.2","3.4"]',
+      '["2.8","3.2"]',
     )
   })
 
-  it('issue #10677：编辑回填的规格尺寸覆盖默认三项', () => {
+  it('issue #10677：编辑回填的规格尺寸覆盖默认两项', () => {
     render(
       <ProductForm
         onSubmit={mockOnSubmit}
@@ -166,7 +166,7 @@ describe('ProductForm (#1284 — 表单行对齐)', () => {
       />
     )
     await waitFor(() =>
-      expect(screen.getByTestId('sku-matrix').getAttribute('data-sku-count')).toBe('3'),
+      expect(screen.getByTestId('sku-matrix').getAttribute('data-sku-count')).toBe('2'),
     )
   })
 
@@ -308,7 +308,7 @@ describe('ProductForm (#2908 — 校验失败提示可见性)', () => {
     expect(alert.textContent).toContain('表单校验未通过')
     expect(alert.textContent).toMatch(/\d+ 处必填/)
     // 空表单必填项：名称/货号/计价单位/分类/颜色/售卖方式 = 6 处（商品主图已移除；
-    // 规格尺寸已按 issue #10677 默认选中 2.8 / 3.2 / 3.4 ⇒ 不再计入缺失）
+    // 规格尺寸已按 issue #10772 默认选中 2.8 / 3.2 ⇒ 不再计入缺失）
     expect(alert.textContent).toContain('6 处必填')
     // 提供「查看第一处问题」按钮
     expect(screen.getByText('查看第一处问题')).toBeTruthy()
