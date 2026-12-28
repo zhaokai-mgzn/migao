@@ -94,6 +94,13 @@ public class StockLedger {
     /** 操作人（登录用户名；内部服务调用 = internal-service；无认证上下文 = system） */
     private String operator;
 
+    /**
+     * 操作人显示名（读面解析：员工姓名，issue #10742；不落库，存量行也能解析）。
+     * 解析不到时为 null，前端回落 {@link #operator}。
+     */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String operatorName;
+
     private OffsetDateTime createdAt;
 
     @TableLogic

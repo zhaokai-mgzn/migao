@@ -11,5 +11,7 @@ export interface RawScrapLine {
   scrapMeters: number
   scrapReason: string
   createdBy?: string | null
+  /** 操作人显示名（服务端解析：员工姓名，issue #10742） */
+  createdByName?: string | null
   createdAt?: string | null
 }

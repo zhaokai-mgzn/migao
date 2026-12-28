@@ -213,7 +213,7 @@ export default function AdminInboundPage() {
                     )}
                     {detail.data.status === 'posted' && (
                       <Text className='admin-card__note' data-testid={`inbound-posted-${row.id}`}>
-                        已于 {detail.data.postedAt || '—'} 由 {detail.data.postedBy || '—'} 过账
+                        已于 {detail.data.postedAt || '—'} 由 {detail.data.postedByName || detail.data.postedBy || '—'} 过账
                       </Text>
                     )}
                   </View>

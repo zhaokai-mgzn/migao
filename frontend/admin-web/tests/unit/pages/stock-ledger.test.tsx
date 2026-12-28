@@ -189,6 +189,28 @@ describe('库存明细页（issue #6404 / UI-087）', () => {
     expect(cells(0, 'ledger-time')).not.toBe('—')
   })
 
+  it('①b 操作人显示服务端解析的员工姓名，不印登录手机号（issue #10742）', async () => {
+    mockLedger.mockResolvedValue(
+      paged([{ ...inboundRow, operator: '13900001025', operatorName: '张三' }]),
+    )
+    render(<StockLedgerPage />)
+
+    await screen.findAllByTestId('stock-ledger-row')
+    const cell = screen.getByTestId('ledger-operator')
+    expect(cell.textContent).toBe('张三')
+    expect(cell.textContent).not.toContain('13900001025')
+  })
+
+  it('①c 操作人姓名解析不到 ⇒ 回落服务端原值（不空白）', async () => {
+    mockLedger.mockResolvedValue(
+      paged([{ ...inboundRow, operator: 'system', operatorName: null }]),
+    )
+    render(<StockLedgerPage />)
+
+    await screen.findAllByTestId('stock-ledger-row')
+    expect(screen.getByTestId('ledger-operator').textContent).toBe('system')
+  })
+
   it('② 成本 NULL ⇒「未知」（不是 ¥0.00、不是空白）；数量 NULL ⇒「-」', async () => {
     mockLedger.mockResolvedValue(
       paged([legacyRow, { ...inboundRow, id: 4, delta: null, beforeQty: null, afterQty: null }]),

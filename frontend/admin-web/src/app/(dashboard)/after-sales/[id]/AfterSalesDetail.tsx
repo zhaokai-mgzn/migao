@@ -503,8 +503,8 @@ export default function AfterSalesDetailPage() {
                                 {<DateTimeCell value={history.time} />}
                               </span>
                             </div>
-                            {history.operator && (
-                              <p className="text-xs text-neutral-500 mt-0.5">操作人: {history.operator}</p>
+                            {(history.operatorName || history.operator) && (
+                              <p className="text-xs text-neutral-500 mt-0.5">操作人: {history.operatorName || history.operator}</p>
                             )}
                             {history.remark && (
                               <p className="text-sm text-neutral-600 mt-1 bg-neutral-50 px-3 py-2 rounded">

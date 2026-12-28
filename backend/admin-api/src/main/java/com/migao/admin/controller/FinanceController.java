@@ -15,6 +15,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 财务对账控制器
@@ -39,6 +41,10 @@ public class FinanceController {
 
     /** 订单毛利（issue #7371 段 1）：只读算得出，不落派生列。 */
     private final com.migao.admin.service.OrderMarginService orderMarginService;
+
+    /** 操作人显示名解析（issue #10742）；字段注入不扩构造签名，旧单测缺它时跳过解析。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OperatorNameResolver operatorNameResolver;
 
     /** 导出频次闸（#10465）：字段注入不扩构造签名（控制器单测 / 切片上下文可能没有它）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -87,6 +93,7 @@ public class FinanceController {
         Long tenantId = TenantContext.getTenantId();
         PageResponse<FinanceTransactionListResponse> result = financeService.getTransactionPage(
                 page, size, type, paymentMethod, status, startDate, endDate, keyword, tenantId);
+        enrichOperatorNames(tenantId, result.getItems());
         return ApiResponse.success(result);
     }
 
@@ -106,6 +113,9 @@ public class FinanceController {
         Long tenantId = TenantContext.getTenantId();
         String operator = getCurrentOperator();
         FinanceTransactionListResponse txn = financeService.createTransaction(request, tenantId, operator);
+        if (txn != null && txn.getOperator() != null && operatorNameResolver != null) {
+            txn.setOperatorName(operatorNameResolver.resolve(tenantId, txn.getOperator()));
+        }
         return ApiResponse.success(txn);
     }
 
@@ -211,6 +221,20 @@ public class FinanceController {
             throw new IllegalStateException("ReconciliationConfirmService 未装配");
         }
         return ApiResponse.success(reconciliationConfirmService.confirm(request.getOrderIds(), tenantId));
+    }
+
+    /** 读面补「操作人显示名」（issue #10742）：登录账号/手机号 → 员工姓名；解析不到留 null，前端回落原值。 */
+    private void enrichOperatorNames(Long tenantId, List<FinanceTransactionListResponse> items) {
+        if (operatorNameResolver == null || items == null || items.isEmpty()) {
+            return;
+        }
+        Map<String, String> names = operatorNameResolver.resolveAll(tenantId,
+                items.stream().map(FinanceTransactionListResponse::getOperator).toList());
+        for (FinanceTransactionListResponse tx : items) {
+            if (tx.getOperator() != null) {
+                tx.setOperatorName(names.get(tx.getOperator().trim()));
+            }
+        }
     }
 
     /** 从 SecurityContext 提取当前操作人信息 */

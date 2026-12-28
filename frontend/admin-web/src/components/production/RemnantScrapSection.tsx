@@ -122,7 +122,7 @@ export default function RemnantScrapSection() {
                   <td className="whitespace-nowrap px-3 py-1.5">{num(row.scrapMeters)} 米</td>
                   <td className="px-3 py-1.5">{row.scrapReason}</td>
                   <td className="whitespace-nowrap px-3 py-1.5">
-                    {row.createdBy || '—'} · {time(row.createdAt)}
+                    {row.createdByName || row.createdBy || '—'} · {time(row.createdAt)}
                   </td>
                 </tr>
               ))}

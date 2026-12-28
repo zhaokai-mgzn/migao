@@ -623,7 +623,7 @@ export default function OutboundOrdersPage() {
               <div>来源：{displayEnum(SOURCE_LABEL, detail.source)}</div>
               <div>仓库：{detail.warehouse || '—'}</div>
               <div>出库日期：{detail.outboundDate}</div>
-              <div>操作人：{detail.postedBy || '—'}</div>
+              <div>操作人：{detail.postedByName || detail.postedBy || '—'}</div>
               <div>关联订单：{detail.orderNo || '—'}</div>
             </div>
             <div className="overflow-x-auto rounded-lg border border-neutral-200">

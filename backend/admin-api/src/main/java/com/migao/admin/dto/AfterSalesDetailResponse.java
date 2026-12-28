@@ -68,6 +68,8 @@ public class AfterSalesDetailResponse {
         private String status;
         private String time;
         private String operator;
+        /** 操作人显示名（读面解析：员工姓名，issue #10742；解析不到为 null） */
+        private String operatorName;
         private String remark;
     }
 }

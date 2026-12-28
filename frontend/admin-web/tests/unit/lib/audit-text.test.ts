@@ -65,6 +65,8 @@ describe('操作日志文案（issue #10561）', () => {
     expect(auditActorName({ userName: '李四', userId: 'u-2' })).toBe('李四')
     expect(auditActorName({ userId: '13800001111' })).toBe('13800001111')
     expect(auditActorName({})).toBe('未知操作人')
+    // issue #10742：服务端解析出的员工姓名优先于存量 userName（可能是登录手机号）
+    expect(auditActorName({ actorName: '张三', userName: '13900001025', userId: 'u-1' })).toBe('张三')
   })
 
   it('筛选器选项用业务叫法展示功能模块（值仍是后端枚举）', () => {

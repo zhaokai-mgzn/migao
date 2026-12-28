@@ -37,6 +37,10 @@ public class OutboundOrderController {
 
     private final OutboundOrderService outboundOrderService;
 
+    /** 操作人显示名解析（issue #10742）；字段注入不扩构造签名，旧单测缺它时跳过解析。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OperatorNameResolver operatorNameResolver;
+
     /**
      * 出库单列表（权限 inbound:view）
      * GET /api/admin/outbound-orders?keyword=&bizCategory=
@@ -45,8 +49,18 @@ public class OutboundOrderController {
     @RequirePermission("stock:view")
     public ApiResponse<List<OutboundOrderView>> list(@RequestParam(required = false) String keyword,
                                                      @RequestParam(required = false) String bizCategory) {
-        return ApiResponse.success(
-                outboundOrderService.list(keyword, bizCategory, TenantContext.getTenantId()));
+        Long tenantId = TenantContext.getTenantId();
+        List<OutboundOrderView> rows = outboundOrderService.list(keyword, bizCategory, tenantId);
+        if (operatorNameResolver != null && rows != null) {
+            java.util.Map<String, String> names = operatorNameResolver.resolveAll(tenantId,
+                    rows.stream().map(OutboundOrderView::getPostedBy).toList());
+            for (OutboundOrderView row : rows) {
+                if (row.getPostedBy() != null) {
+                    row.setPostedByName(names.get(row.getPostedBy().trim()));
+                }
+            }
+        }
+        return ApiResponse.success(rows);
     }
 
     /**
@@ -56,7 +70,8 @@ public class OutboundOrderController {
     @GetMapping("/{id}")
     @RequirePermission("stock:view")
     public ApiResponse<OutboundOrderView> detail(@PathVariable String id) {
-        return ApiResponse.success(outboundOrderService.detail(id, TenantContext.getTenantId()));
+        Long tenantId = TenantContext.getTenantId();
+        return ApiResponse.success(withOperatorName(outboundOrderService.detail(id, tenantId), tenantId));
     }
 
     /**
@@ -66,8 +81,17 @@ public class OutboundOrderController {
     @PostMapping
     @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<OutboundOrderView> create(@RequestBody OutboundOrderCreateRequest request) {
-        return ApiResponse.success(outboundOrderService.createAndPost(
-                request, TenantContext.getTenantId(), currentOperator()));
+        Long tenantId = TenantContext.getTenantId();
+        return ApiResponse.success(withOperatorName(
+                outboundOrderService.createAndPost(request, tenantId, currentOperator()), tenantId));
+    }
+
+    /** 读面补「过账人显示名」（issue #10742）：登录账号/手机号 → 员工姓名；解析不到留 null，前端回落原值。 */
+    private OutboundOrderView withOperatorName(OutboundOrderView view, Long tenantId) {
+        if (view != null && view.getPostedBy() != null && operatorNameResolver != null) {
+            view.setPostedByName(operatorNameResolver.resolve(tenantId, view.getPostedBy()));
+        }
+        return view;
     }
 
     /** 操作人：登录用户名（手机号）；无认证上下文 = system（与入库单同口径）。 */

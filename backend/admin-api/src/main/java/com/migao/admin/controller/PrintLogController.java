@@ -51,6 +51,10 @@ public class PrintLogController {
 
     private final PrintLogService printLogService;
 
+    /** 操作人显示名解析（issue #10742）；字段注入不扩构造签名，旧单测缺它时跳过解析。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OperatorNameResolver operatorNameResolver;
+
     /**
      * 登记打印（一次联合打印 = 一个请求）。
      *
@@ -80,15 +84,35 @@ public class PrintLogController {
     @GetMapping
     public ApiResponse<List<PrintLogView>> list(@PathVariable String orderId,
                                                 @RequestParam(required = false) Integer limit) {
-        return ApiResponse.success(
-                printLogService.listByOrder(orderId, limit, TenantContext.getTenantId()));
+        Long tenantId = TenantContext.getTenantId();
+        List<PrintLogView> rows = printLogService.listByOrder(orderId, limit, tenantId);
+        if (operatorNameResolver != null && rows != null) {
+            for (PrintLogView row : rows) {
+                String name = row.getOperatorId() != null
+                        ? operatorNameResolver.resolve(tenantId, row.getOperatorId()) : null;
+                if (name == null || name.equals(row.getOperatorId())) {
+                    name = operatorNameResolver.resolve(tenantId, row.getOperatorName());
+                }
+                if (name != null && !name.equals(row.getOperatorId())) {
+                    row.setOperatorName(name);
+                }
+            }
+        }
+        return ApiResponse.success(rows);
     }
 
     /** 当前操作人（只从服务端安全上下文取；内部服务令牌 ⇒ null，服务层据 null 只留空快照）。 */
     private PrintLogService.Operator currentOperator() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.getPrincipal() instanceof SecurityUser user) {
-            return new PrintLogService.Operator(user.getUserId(), user.getDisplayName());
+            String displayName = user.getDisplayName();
+            if (operatorNameResolver != null) {
+                String resolved = operatorNameResolver.resolve(TenantContext.getTenantId(), user.getUserId());
+                if (resolved != null && !resolved.equals(user.getUserId())) {
+                    displayName = resolved;
+                }
+            }
+            return new PrintLogService.Operator(user.getUserId(), displayName);
         }
         return null;
     }

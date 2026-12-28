@@ -49,6 +49,9 @@ public class OutboundOrderView {
 
     private String postedBy;
 
+    /** 过账人显示名（读面解析：员工姓名，issue #10742；解析不到为 null） */
+    private String postedByName;
+
     private OffsetDateTime createdAt;
 
     /** 明细行数（列表聚合） */

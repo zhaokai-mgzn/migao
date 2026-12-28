@@ -51,6 +51,8 @@ export interface StockLedgerEntry {
   avgCostBefore?: string | null
   avgCostAfter?: string | null
   operator?: string | null
+  /** 操作人显示名（服务端解析：员工姓名，issue #10742；解析不到为 null，页面回落 operator） */
+  operatorName?: string | null
   createdAt?: string | null
 }
 
@@ -2810,6 +2812,8 @@ export interface AuditLogEntry {
   id: string
   userId?: string
   userName?: string
+  /** 操作人显示名（服务端解析：员工姓名，issue #10742） */
+  actorName?: string
   /** 动作动词：login / login_failed / logout / create / update / delete / confirm_payment… */
   action?: string
   /** 资源类型：order / employee / product / settings / auth… */
@@ -3064,6 +3068,8 @@ export interface AfterSalesStatusHistory {
   status: AfterSalesStatus
   time: string
   operator?: string
+  /** 操作人显示名（服务端解析：员工姓名，issue #10742） */
+  operatorName?: string
   remark?: string
 }
 
@@ -3670,6 +3676,8 @@ export interface FinanceTransaction {
   paymentMethod?: FinancePaymentMethod
   status: FinanceTransactionStatus
   operator?: string
+  /** 操作人显示名（服务端解析：员工姓名，issue #10742） */
+  operatorName?: string
   occurredAt?: string
   remark?: string
   createdAt?: string
@@ -3764,6 +3772,8 @@ export interface InboundOrderLine {
   remark?: string
   postedAt?: string
   postedBy?: string
+  /** 过账人显示名（服务端解析：员工姓名，issue #10742） */
+  postedByName?: string
   createdAt?: string
   /** 明细行数（聚合） */
   itemCount: number
@@ -3891,6 +3901,8 @@ export interface InboundOrder {
   remark?: string
   postedAt?: string
   postedBy?: string
+  /** 过账人显示名（服务端解析：员工姓名，issue #10742） */
+  postedByName?: string
   cancelledAt?: string
   cancelledBy?: string
   cancelledReason?: string
@@ -4711,6 +4723,8 @@ export interface OutboundOrder {
   remark?: string | null
   postedAt?: string | null
   postedBy?: string | null
+  /** 过账人显示名（服务端解析：员工姓名，issue #10742） */
+  postedByName?: string | null
   createdAt?: string | null
   itemCount?: number
   totalQuantity?: number

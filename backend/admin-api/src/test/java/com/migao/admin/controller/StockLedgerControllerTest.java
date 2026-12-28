@@ -7,6 +7,7 @@ package com.migao.admin.controller;
 import java.math.BigDecimal;
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.entity.StockLedger;
+import com.migao.admin.service.OperatorNameResolver;
 import com.migao.admin.service.StockLedgerService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,6 +45,9 @@ class StockLedgerControllerTest extends BaseControllerTest {
 
     @Mock
     private StockLedgerService stockLedgerService;
+
+    @Mock
+    private OperatorNameResolver operatorNameResolver;
 
     @InjectMocks
     private StockLedgerController stockLedgerController;
@@ -75,6 +80,21 @@ class StockLedgerControllerTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.data.items[0].afterQty").value(20))
                 .andExpect(jsonPath("$.data.items[0].delta").value(-10))
                 .andExpect(jsonPath("$.data.items[0].reason").value("manual"));
+    }
+
+    @Test
+    @DisplayName("GET 操作人显示名：登录手机号 → 员工姓名（issue #10742），原值 operator 不动")
+    void getLedger_resolvesOperatorName() throws Exception {
+        when(stockLedgerService.getLedgerPage(eq(TEST_TENANT_ID), eq(null), eq(null), eq(null), eq(1L), eq(20L)))
+                .thenReturn(PageResponse.of(1L, 1L, 20L, List.of(
+                        StockLedger.builder().id(8L).operator("13900001025").build())));
+        when(operatorNameResolver.resolveAll(eq(TEST_TENANT_ID), any()))
+                .thenReturn(Map.of("13900001025", "张三"));
+
+        mockMvc.perform(get(BASE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].operator").value("13900001025"))
+                .andExpect(jsonPath("$.data.items[0].operatorName").value("张三"));
     }
 
     @Test

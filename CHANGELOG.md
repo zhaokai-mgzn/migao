@@ -6,6 +6,11 @@
 - 任一环节失败（数量精度 0.1 米、金额精度、SKU 无效、入库过账失败）整笔回滚：不落半张收货、不加半截库存。采购单数量/收货数量统一按库存 0.1 米粒度校验。
 - 判据：`PurchaseOrderServiceTest`（自动生成请求契约 / 失败不落收货 / 显式关联旧口径）、`InboundOrderServiceTest`（`purchase_order_id` 落库 + 建单即过账）、`purchase-orders.test.tsx`（行内入库单号）、`inbound-orders.test.tsx`（详情来源采购单）；用例 SP-005 / SP-006。
 
+### 库存流水与单据的操作人显示员工姓名，不再显示登录手机号（2026-12-28，issue #10742）
+
+- 库存明细「库存流水（按 SKU）」的操作人列改为显示员工姓名（`users.nickname`，缺失回落登录名/手机号）；服务端读面把存量记录里的登录账号 / 手机号 / 用户 ID 解析为姓名（不改写库里的原值），解析不到（`system` / `internal-service` / 工人姓名）保留原值。
+- 同类问题的其他单据读面同步处理：入库单过账人、出库单操作人、财务流水操作人、售后处理时间线操作人、余料报废原料操作人、操作日志操作人、打印流水操作人、审批中心申请/裁决人；员工端入库单详情「由 xxx 过账」同步显示姓名。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/OperatorNameResolverTest.java`、`StockLedgerControllerTest`（`getLedger_resolvesOperatorName`）、`frontend/admin-web/tests/unit/pages/stock-ledger.test.tsx`（①b/①c）、`audit-text.test.ts`。
 ### 新增入库单主区改上下区块：单据信息置顶、入库明细在下（2026-12-28，issue #10739）
 
 - 新增入库单不再按视口断点（≥1280px）分左右两栏：单据信息 → 入库明细始终上下排列、同宽铺满主栅格，小屏 / 中等宽度下入库明细不再被挤到视口外（对齐 issue #10189 新增订单的上下区块口径）。
