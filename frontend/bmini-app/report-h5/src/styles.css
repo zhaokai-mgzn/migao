@@ -1022,7 +1022,7 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 
 /* ── 成品出库卡片（V197 / issue #7762）：扫水洗唛后的标签预览 ── */
 /* 分类标题（issue #10714；打印态样式见 wash-label.css） */
-.wh5-finished-label .wh5-fl-title { margin: 0 0 2mm; font-size: 14pt; font-weight: 700; color: #000; }
+.wh5-finished-label .wh5-fl-title { margin: 0 0 2mm; font-size: 14pt; font-weight: 700; color: #000; text-align: center; }
 .wh5-finished-label .wh5-fl-rows { margin: 2mm 0; }
 .wh5-finished-label .wh5-fl-row { display: flex; gap: 2mm; font-size: 13px; line-height: 1.5; }
 .wh5-finished-label .wh5-fl-k { flex: 0 0 5.5em; color: #555; }

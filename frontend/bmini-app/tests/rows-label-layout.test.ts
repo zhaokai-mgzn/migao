@@ -14,6 +14,7 @@
  * | L6 | 多行字段（地址 / 安装位置 / 备注）按显式换行 + 宽度折行 | 把换行当普通字符 ⇒ 两行粘成一行 ⇒ 红 |
  */
 import { labelGeometry, labelLengthRange, labelPaperBox, SHIP_LABEL_MEDIA_ID } from '../src/utils/inbound/truth'
+import { estimateTextWidth } from '../src/utils/inbound/labelLayout'
 import {
   ROWS_LABEL_MISSING,
   layoutRowsLabel,
@@ -368,11 +369,12 @@ describe('L7 成品入库标签：分类标题 + 套数行加粗（issue #10714�
       text: string
       bold: boolean
       fontPx: number
+      x: number
       y: number
     }>
   }
 
-  it('标题原样取服务端 label.title，画在标签行之前（14pt 粗体）', () => {
+  it('标题原样取服务端 label.title，画在标签行之前（14pt 粗体），水平居中（issue #10717）', () => {
     const spec = finishedInboundSpec(VIEW)
     expect(spec.title).toBe('余料带回入库单')
     const ops = opsOf(spec)
@@ -380,6 +382,10 @@ describe('L7 成品入库标签：分类标题 + 套数行加粗（issue #10714�
     expect(title?.bold).toBe(true)
     expect(title?.fontPx).toBe(Math.round((14 * GEOMETRY.dpi) / 72))
     expect(title!.y).toBeLessThan(ops.find((op) => op.text === '订单编号')!.y)
+    const padding = Math.round(1.5 * GEOMETRY.dotsPerMm)
+    const titleWidth = estimateTextWidth('余料带回入库单', title!.fontPx)
+    expect(title!.x).toBe(padding + Math.round((GEOMETRY.canvasWidthPx - padding * 2 - titleWidth) / 2))
+    expect(title!.x).toBeGreaterThan(padding)
   })
 
   it('套数 行的标签列与值列都加粗；其余行不加粗', () => {

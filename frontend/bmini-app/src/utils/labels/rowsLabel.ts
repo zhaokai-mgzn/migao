@@ -180,7 +180,10 @@ export function layoutRowsLabel(spec: RowsLabelSpec): InboundLabelPlan {
   const title = spec.title == null ? '' : String(spec.title).trim()
   if (title !== '') {
     const fitted = fitTextVisible(title, contentWidth, titlePx)
-    ops.push(textOp(fitted.text, padding, y, titlePx, contentWidth, true, fitted.truncated))
+    // 标题水平居中（用户 2026-12-28）—— 按实测文本宽在版心内居中
+    const titleWidth = estimateTextWidth(fitted.text, titlePx)
+    const titleX = padding + Math.max(0, Math.round((contentWidth - titleWidth) / 2))
+    ops.push(textOp(fitted.text, titleX, y, titlePx, contentWidth, true, fitted.truncated))
     y += titleLine
   }
 
