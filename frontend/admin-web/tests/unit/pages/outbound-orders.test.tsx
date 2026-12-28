@@ -1,4 +1,4 @@
-// case_ids: WH-004, WH-005, WH-009
+// case_ids: WH-004, WH-005, WH-009, UI-208
 //
 // V194（issue #7750）：出库单页面的**可达性**判据 —— 与后端 WH-004 配对。
 //
@@ -309,5 +309,35 @@ describe('仓位管理入口（WH-009）', () => {
     expect(await screen.findByTestId('warehouse-location-panel')).toBeTruthy()
     // 读清单带 includeInactive：停用仓位要能在管理视图里看到并重新启用
     expect(mockLocations.mock.calls[0][0]).toEqual({ includeInactive: true })
+  })
+})
+
+describe('弹窗底部动作只渲染一排（issue #10774 / UI-208）', () => {
+  it('新建出库单：动作按钮只在 Modal footer 出现一次，没有默认「取消 / 确定」', async () => {
+    render(<OutboundOrdersPage />)
+    await waitFor(() => expect(screen.getByText('CK-20261025-0001')).toBeTruthy())
+
+    fireEvent.click(screen.getByRole('button', { name: /新建出库单/ }))
+
+    // 红证：改前正文与 Modal 默认 footer 各有一排 ⇒ 「确认出库」「取消」各出现 2 次、「确定」出现 1 次
+    expect(screen.getAllByRole('button', { name: '确认出库' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: '取消' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: '确定' })).toBeNull()
+    // 动作按钮不能再留在可滚动正文区（否则会随内容滚走）
+    expect(
+      screen.getByTestId('modal-body').querySelector('[data-testid="outbound-submit"]'),
+    ).toBeNull()
+  })
+
+  it('出库单详情：底部是「关闭」，不是默认「取消 / 确定」', async () => {
+    render(<OutboundOrdersPage />)
+    await waitFor(() => expect(screen.getByText('CK-20261025-0001')).toBeTruthy())
+
+    fireEvent.click(screen.getByText('CK-20261025-0001'))
+    await waitFor(() => expect(mockDetail).toHaveBeenCalled())
+
+    expect(await screen.findByTestId('outbound-detail-close')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '确定' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '取消' })).toBeNull()
   })
 })

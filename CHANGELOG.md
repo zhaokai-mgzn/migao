@@ -1,4 +1,10 @@
 # 变更日志
+### 出库单弹窗底部按钮去重：新建出库单只留一排「取消 / 确认出库」，详情底部改「关闭」（2026-12-28，issue #10774）
+
+- 新建出库单（布料）弹窗的「取消 / 确认出库」移入 Modal footer，不再与组件默认的「取消 / 确定」叠成两排。
+- 出库单详情弹窗底部由默认「取消 / 确定」改为单个「关闭」。
+- 类级守卫：全仓「Modal 未传 footer 却在正文自带按钮」即判红（含红证样本）；判据：`frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx`、`frontend/admin-web/tests/unit/modal-footer-actions-guard.test.ts`（UI-208）。
+
 ### 新增订单页把「系统识别 + 推导出的工序项」收进弹窗（2026-12-28，issue #10764）
 
 - 新增订单页每行商品的「用料与规格」标题旁新增暗文字入口「查看用料和加工项推导」；点击弹出「用料和加工项推导」弹窗，展示原先常驻页面的「系统识别（按窗宽窗高与门幅推算，不可手选；可采纳 / 不采纳）」与「推导出的工序项（拼接 / 接高 / 强制加…）」全部内容与「采纳 / 不采纳」等交互；关闭后页面不再常驻该区块。
@@ -15,7 +21,7 @@
 ### 新增商品页：去掉商品描述下方的 OSS 上传提示文案（2026-12-28，issue #10767）
 
 - 「图文介绍 → 商品描述」富文本编辑器下方不再显示灰色提示「支持插入图片与链接；插入的图片将上传到 OSS」；编辑器仍支持插入图片与链接，上传到 OSS 的行为不变。
-- 判据：`frontend/admin-web/tests/unit/components/ProductForm.test.tsx`；用例 UI-207。
+- 判据：`frontend/admin-web/tests/unit/components/ProductForm.test.tsx`；用例 UI-208。
 ### 仅员工列表 / 工人档案操作按钮改为水平排列（2026-12-28，issue #10758）
 
 - 员工管理「员工」页签的操作列（编辑 / 重置密码 / 删除）与「工人档案」面板的操作列（编辑 / 重置 PIN / 停用）容器改为水平排列（`flex items-center` + `gap-1` / `gap-2` + `whitespace-nowrap`）。
