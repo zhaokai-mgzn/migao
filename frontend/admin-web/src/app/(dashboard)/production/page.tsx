@@ -477,7 +477,7 @@ export default function ProductionBoardPage() {
                           共享原语 `RowActionLink`（链接式），不再是两个描边按钮。
                           角色仍是 `button`（既有判据按 `getByRole('button', { name })` 定位，未变），
                           也不再换行 ⇒ 本列宽 = 两个动作的正文宽，不再把整表撑出容器；动作逐条竖排。 */}
-                      <div className="flex items-center gap-3 whitespace-nowrap" data-testid={`production-actions-${po.id}`}>
+                      <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`production-actions-${po.id}`}>
                         {/* 订单详情（订单详情已含加工单块：快照 + 状态流转 + 打印）。
                             issue #5913：文案由「查看」正名为「订单详情」—— 本行主键是**加工单**，
                             「查看」没有确定宾语（与「生产明细」互换也不违和）；并按 `/orders` 的

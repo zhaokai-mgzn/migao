@@ -94,7 +94,7 @@ export default function KnowledgeGapPanel({
       width: '90px',
       render: (gap) =>
         canWrite ? (
-          <div className="flex items-center gap-3 whitespace-nowrap" data-testid={`knowledge-gap-actions-${gap.id}`}>
+          <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`knowledge-gap-actions-${gap.id}`}>
             {onCreateCard && (
               <RowActionLink
                 size="sm"

@@ -12,12 +12,6 @@
 - 1440×700 / 1280×720 默认态单据信息完整位于首屏（不被吸底条盖住），入库明细落到下方可纵向滚动；无横向溢出。入库明细全宽后 SkuPicker 两面板并排（每栏 ≥250px）。
 - 判据：`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（上下同宽 / 首屏单据信息 / 无横向溢出 / SkuPicker 并排）、`frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx`（主栅格单列、无 xl:grid-cols-）；UI-161 用例同步。
 
-### 列表操作列动作恢复水平排列（2026-12-28，issue #10735）
-
-- 各列表「操作」列的行内动作由竖排改为**水平排列**（`flex items-center gap-3 whitespace-nowrap`），同一行依次展示；动作形态保持 #10724 统一的 `RowActionLink` 文字链。
-- 订单列表操作列的分隔符随方向改为竖向分隔线；工人档案、审批、返工、知识库、加工费组合、仓位、入库单、发货单、盘点单、记忆管理、计件工资、生产池等全部列表同步。
-- 动作集合、权限条件、点击行为与后端接口不变。
-- 判据：`frontend/admin-web/tests/unit/list-action-layout-guard.test.ts`（原竖排守卫改判为水平排列 + RowActionLink 文字链）；相关页面单测同步。
 
 ### 生意管家隐藏态唤出条同步改为同源品牌深蓝拉手（2026-12-28，issue #10737）
 

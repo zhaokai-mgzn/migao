@@ -162,7 +162,7 @@ export default function ProductTable({
 
     return (
       <div
-        className="flex items-center gap-3 whitespace-nowrap"
+        className="flex flex-col items-start gap-1 whitespace-nowrap"
         data-testid={`product-actions-${record.id}`}
       >
         {/* issue #10658：主行动与其余行内动作统一为文字链样式（RowActionLink 自带 stopPropagation） */}

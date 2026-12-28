@@ -300,7 +300,7 @@ export default function FeeCombinationsPanel({
                     </td>
                     <td className="px-4 py-2 text-neutral-500">{row.source ?? '—'}</td>
                     <td className="px-4 py-2">
-                      <div className="flex items-center gap-3 whitespace-nowrap" data-testid={`fee-combination-actions-${id}`}>
+                      <div className="flex flex-col items-start gap-1 whitespace-nowrap" data-testid={`fee-combination-actions-${id}`}>
                         {editId === id ? (
                           <RowActionLink size="sm" onClick={() => void submitEdit(id)} data-testid={`fee-combination-edit-submit-${id}`}>
                             保存

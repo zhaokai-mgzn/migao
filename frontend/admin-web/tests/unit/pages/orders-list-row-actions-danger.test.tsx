@@ -13,7 +13,7 @@
  * ② 关闭订单已从列表移除（issue #10591）；普通动作（如「备注」）不染红（危险 tone 只留给不可逆的作废）；
  * ③ 每个行内动作（含主行动）命中区 ≥ 40px（`min-h-10`）；
  * ④ 主行动与其余动作之间、危险动作之前有分隔符（`aria-hidden` 装饰，不算动作）；
- * ⑤ 动作集合/顺序符合 #10591 / #10594 / #10735（水平排列、备注固定最后、关闭订单/发货/确认收货不出现）。
+ * ⑤ 动作集合/顺序符合 #10591 / #10594（纵向排列、备注固定最后、关闭订单/发货/确认收货不出现）。
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -178,16 +178,15 @@ describe('订单列表行内动作 · 危险语义 / 分隔 / 命中区（issue 
     )
   })
 
-  it('⑤ 动作集合与顺序符合 #10591 / #10735（备注最后 / 无关闭订单 / 水平排列）', async () => {
+  it('⑤ 动作集合与顺序符合 #10591（备注最后 / 无关闭订单 / 纵向排列）', async () => {
     await renderPage()
     const flatten = (id: string) =>
       within(actionsCell(id))
         .getAllByRole('button')
         .map((b) => (b.textContent || '').trim())
-    // 水平排列（#10735 改判 #10591）
-    expect(actionsCell('ship').className).toContain('items-center')
-    expect(actionsCell('pay').className).toContain('items-center')
-    expect(actionsCell('pay').className).not.toContain('flex-col')
+    // 纵向排列（#10591）
+    expect(actionsCell('ship').className).toContain('flex-col')
+    expect(actionsCell('pay').className).toContain('flex-col')
     // 备注固定最后；关闭订单 / 发货 / 确认收货不出现（issue #10594）
     expect(flatten('ship')).toEqual(['去发货', '查看详情', '关闭订单', '处理退款', '备注'])
     expect(flatten('pay')).toEqual(['收款', '查看详情', '关闭订单', '备注'])

@@ -165,11 +165,10 @@ describe('OrderTable', () => {
     expect(screen.queryByText('待发货')).toBeNull()
   })
 
-  it('操作列水平排列且备注最后；没有发货 / 关闭订单 / 确认收货按钮', () => {
+  it('操作列纵向排列且备注最后；没有发货 / 关闭订单 / 确认收货按钮', () => {
     render(<OrderTable {...defaultProps} />)
     const actions = screen.getByTestId('order-actions-order-001')
-    expect(actions.className).toContain('items-center')
-    expect(actions.className).not.toContain('flex-col')
+    expect(actions.className).toContain('flex-col')
     const labels = within(actions)
       .getAllByRole('button')
       .map((b) => (b.textContent || '').trim())
