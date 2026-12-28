@@ -58,6 +58,7 @@ vi.mock('@/components/ui/Logo', () => ({
 }))
 
 import LoginPage from '@/app/login/page'
+import { REMEMBERED_EMPLOYEE_LOGIN_KEY } from '@/lib/login-remember'
 
 /** 切到「管理员登录」入口 */
 async function switchToAdminTab(user: ReturnType<typeof userEvent.setup>) {
@@ -80,6 +81,7 @@ describe('LoginPage', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    window.localStorage.clear()
     window.history.replaceState(null, '', '/login')
     mockSendSmsCode.mockResolvedValue(undefined)
     mockUseAuthStore.mockReturnValue({
@@ -458,4 +460,55 @@ describe('LoginPage', () => {
     expect(failure).toHaveTextContent('验证码发送失败')
     await waitFor(() => expect(document.activeElement).toBe(failure))
   })
+  // ── 记住密码（issue #10785）──
+
+  it('记住密码：勾选 + 登录成功 ⇒ 本机记住账号（含企业编码）与密码；重新打开登录页预填并默认勾选', async () => {
+    mockEmployeeLogin.mockResolvedValue({ mustChangePassword: false })
+    const first = render(<LoginPage />)
+    await user.type(screen.getByPlaceholderText('用户名@企业编码'), 'zhangsan@migao')
+    await user.type(screen.getByPlaceholderText('请输入密码'), 'Init#12345')
+    const remember = screen.getByRole('checkbox', { name: '记住密码' })
+    expect(remember).not.toBeChecked()
+    await user.click(remember)
+    await user.click(screen.getByRole('button', { name: /登 录/ }))
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(REMEMBERED_EMPLOYEE_LOGIN_KEY) || 'null')).toEqual({
+        identifier: 'zhangsan@migao',
+        password: 'Init#12345',
+      })
+    })
+    first.unmount()
+
+    render(<LoginPage />)
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('用户名@企业编码')).toHaveValue('zhangsan@migao')
+    })
+    expect(screen.getByPlaceholderText('请输入密码')).toHaveValue('Init#12345')
+    expect(screen.getByRole('checkbox', { name: '记住密码' })).toBeChecked()
+  })
+
+  it('记住密码：未勾选 + 登录成功 ⇒ 清掉已记住的密码（不再免输）', async () => {
+    window.localStorage.setItem(
+      REMEMBERED_EMPLOYEE_LOGIN_KEY,
+      JSON.stringify({ identifier: 'zhangsan@migao', password: 'OldSecret' }),
+    )
+    mockEmployeeLogin.mockResolvedValue({ mustChangePassword: false })
+    render(<LoginPage />)
+    await waitFor(() => expect(screen.getByPlaceholderText('用户名@企业编码')).toHaveValue('zhangsan@migao'))
+    await user.click(screen.getByRole('checkbox', { name: '记住密码' })) // 取消勾选
+    await user.click(screen.getByRole('button', { name: /登 录/ }))
+    await waitFor(() => expect(window.localStorage.getItem(REMEMBERED_EMPLOYEE_LOGIN_KEY)).toBeNull())
+  })
+
+  it('记住密码：登录失败不写、不清已记住的', async () => {
+    mockEmployeeLogin.mockRejectedValue(new Error('账号或密码错误'))
+    render(<LoginPage />)
+    await user.type(screen.getByPlaceholderText('用户名@企业编码'), 'zhangsan@migao')
+    await user.type(screen.getByPlaceholderText('请输入密码'), 'WrongPass')
+    await user.click(screen.getByRole('checkbox', { name: '记住密码' }))
+    await user.click(screen.getByRole('button', { name: /登 录/ }))
+    await waitFor(() => expect(mockEmployeeLogin).toHaveBeenCalled())
+    expect(window.localStorage.getItem(REMEMBERED_EMPLOYEE_LOGIN_KEY)).toBeNull()
+  })
+
 })

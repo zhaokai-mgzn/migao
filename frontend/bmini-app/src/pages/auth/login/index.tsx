@@ -4,7 +4,7 @@ import brandLogo from '../../../assets/brand/logo-144.png'
 import Taro from '@tarojs/taro'
 import { useAuthStore } from '../../../store/authStore'
 import { sendSmsCode } from '../../../utils/auth'
-import { getRememberedAccount, getRememberedTenantCode, rememberAccount, rememberTenantCode, splitLoginIdentifier } from '../../../utils/loginAccount'
+import { getRememberedAccount, getRememberedPassword, getRememberedTenantCode, rememberAccount, rememberPassword, rememberTenantCode, splitLoginIdentifier } from '../../../utils/loginAccount'
 import AuthDiagPanel, { shouldShowAuthDiag } from '../../../components/auth/AuthDiagPanel'
 import { workerLogin } from '../../../services/workerService'
 import { WORKER_HOME_ROUTE } from '../../../utils/inbound/gaps'
@@ -77,7 +77,9 @@ export default function LoginPage() {
     const remembered = splitLoginIdentifier(getRememberedAccount('employee'))
     return remembered.tenantCode || getRememberedTenantCode('employee')
   })
-  const [password, setPassword] = useState('')
+  const [password, setPassword] = useState(() => getRememberedPassword('employee'))
+  // 记住密码（issue #10785）：上次勾过且存了密码 ⇒ 默认勾选并预填
+  const [rememberEmployee, setRememberEmployee] = useState(() => getRememberedPassword('employee') !== '')
 
   // 管理员入口（issue #5721）
   const [phone, setPhone] = useState(() => getRememberedAccount('admin'))
@@ -87,7 +89,8 @@ export default function LoginPage() {
 
   // 工人入口（issue #6467 / #7944）：工号 / **企业编码**分别预填上次成功值（PIN / 设备标签一律不预填）
   const [workerNo, setWorkerNo] = useState(() => getRememberedAccount('worker'))
-  const [pin, setPin] = useState('')
+  const [pin, setPin] = useState(() => getRememberedPassword('worker'))
+  const [rememberWorker, setRememberWorker] = useState(() => getRememberedPassword('worker') !== '')
   const [deviceLabel, setDeviceLabel] = useState('')
   // 企业编码（issue #6564 / #7944）：租户**只由服务端解析**（前端不解析、不传 tenantId）。
   // 它不是凭据（没有工号 + PIN 就登不进去）⇒ 可以记住：预填只为免去每次手输；PIN 仍绝不落盘。
@@ -150,8 +153,10 @@ export default function LoginPage() {
     // 账号名与企业编码**分开**落盘 ⇒ 换人登录时企业编码还在，只需改用户名（issue #7944）
     rememberAccount('employee', username)
     rememberTenantCode('employee', tenantCode)
+    // 记住密码（issue #10785）：勾选才存；没勾 ⇒ 清掉已记住的密码
+    rememberPassword('employee', rememberEmployee ? password : null)
     afterLoginSuccess()
-  }, [employeeUsername, employeeTenantCode, password, isLoading, employeeLoginAction, afterLoginSuccess, requireAgreement])
+  }, [employeeUsername, employeeTenantCode, password, rememberEmployee, isLoading, employeeLoginAction, afterLoginSuccess, requireAgreement])
 
   /** 管理员登录：手机号 + 验证码（角色门禁在服务端，非管理员由服务端回文案） */
   const handleAdminLogin = useCallback(async () => {
@@ -228,6 +233,8 @@ export default function LoginPage() {
       // 只记工号（账号名）与企业编码；**PIN 绝不落盘**（共用 PAD 上更不能留凭据，issue #6478）
       rememberAccount('worker', workerNo.trim())
       rememberTenantCode('worker', workerEnterpriseCode.trim())
+      // 记住密码（issue #10785）：勾选才存 PIN；没勾 ⇒ 清掉已记住的 PIN
+      rememberPassword('worker', rememberWorker ? pin.trim() : null)
       // 🔴 issue #7879：工人从**报工页**进来登录（新手机首次扫纸上的码）⇒ 登录成功回跳报工页
       // 继续报那一笔；没有这条记录 ⇒ 照旧回工人首页（既有动线一字未改）。
       const back = takeReportReturn()
@@ -235,7 +242,7 @@ export default function LoginPage() {
     } finally {
       setWorkerSubmitting(false)
     }
-  }, [workerNo, pin, deviceLabel, workerEnterpriseCode, workerSubmitting, requireAgreement])
+  }, [workerNo, pin, rememberWorker, deviceLabel, workerEnterpriseCode, workerSubmitting, requireAgreement])
 
   /** 三个入口各自的提交：三条身份链，互不共用表单也不共用动作 */
   const handleSubmit =
@@ -324,6 +331,17 @@ export default function LoginPage() {
               />
             </View>
 
+            <View
+              className='login-remember'
+              data-testid='login-remember-employee'
+              onClick={() => setRememberEmployee((v) => !v)}
+            >
+              <View className={`login-remember__box ${rememberEmployee ? 'login-remember__box--on' : ''}`}>
+                {rememberEmployee ? <Text className='login-remember__tick'>✓</Text> : null}
+              </View>
+              <Text className='login-remember__label'>记住密码</Text>
+            </View>
+
             <Text className='login-form__hint'>
               账号由企业管理员在管理后台「员工管理」中分配；企业编码首次登录填写一次，之后自动记住
             </Text>
@@ -401,6 +419,17 @@ export default function LoginPage() {
                 onInput={(e: any) => setPin(e.detail.value)}
                 onConfirm={handleWorkerLoginSubmit}
               />
+            </View>
+
+            <View
+              className='login-remember'
+              data-testid='login-remember-worker'
+              onClick={() => setRememberWorker((v) => !v)}
+            >
+              <View className={`login-remember__box ${rememberWorker ? 'login-remember__box--on' : ''}`}>
+                {rememberWorker ? <Text className='login-remember__tick'>✓</Text> : null}
+              </View>
+              <Text className='login-remember__label'>记住密码</Text>
             </View>
 
             <View className='login-field'>

@@ -10,6 +10,7 @@ import { useAuthStore } from '@/store/auth'
 import { authApi } from '@/lib/api'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import { landingPath } from '@/lib/menu-nav'
+import { clearRememberedEmployeeLogin, loadRememberedEmployeeLogin, saveRememberedEmployeeLogin } from '@/lib/login-remember'
 
 const SMS_CODE_LENGTH = 6
 const COUNTDOWN_SECONDS = 60
@@ -65,6 +66,16 @@ export default function LoginPage() {
   // 员工登录
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  // 记住密码（issue #10785）：上次勾过且存了凭据 ⇒ 默认勾选并预填（仅在客户端挂载后读，避免 SSR 水合不一致）
+  const [rememberPassword, setRememberPassword] = useState(false)
+
+  useEffect(() => {
+    const saved = loadRememberedEmployeeLogin()
+    if (!saved) return
+    setIdentifier(saved.identifier)
+    setPassword(saved.password)
+    setRememberPassword(true)
+  }, [])
 
   // 管理员登录
   const [phone, setPhone] = useState('')
@@ -175,6 +186,9 @@ export default function LoginPage() {
     try {
       // 标识**原样**发服务端：租户由服务端按企业编码解析，前端不做任何租户推断（#5485 I1）
       const outcome = await storeEmployeeLogin(identifier.trim(), password)
+      // 记住密码（issue #10785）：成功且勾选才存；未勾 ⇒ 清掉已记住的密码
+      if (rememberPassword) saveRememberedEmployeeLogin({ identifier: identifier.trim(), password })
+      else clearRememberedEmployeeLogin()
       goAfterLogin(outcome.mustChangePassword)
     } catch (error) {
       setLoginError(extractApiErrorMessage(error, '登录失败，请检查账号与密码'))
@@ -314,6 +328,13 @@ export default function LoginPage() {
                   </div>
                   {errors.password && <p id="password-error" className="mt-1.5 text-xs text-red-600">{errors.password}</p>}
                 </div>
+
+                <label htmlFor="remember-password" className="flex items-center gap-2 text-sm text-neutral-600 cursor-pointer select-none">
+                  <input id="remember-password" type="checkbox" checked={rememberPassword}
+                    onChange={e => setRememberPassword(e.target.checked)}
+                    className="h-4 w-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500/30" />
+                  记住密码
+                </label>
 
                 <button type="submit" disabled={isLoading}
                   className={cn('w-full h-11 rounded-lg text-sm font-semibold text-white transition-all bg-gradient-to-r from-primary-600 to-primary-700 hover:shadow-lg', isLoading && 'opacity-70 cursor-not-allowed')}>

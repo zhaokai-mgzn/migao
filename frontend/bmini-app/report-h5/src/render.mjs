@@ -52,8 +52,11 @@ export function initialState() {
     // 租户口径（issue #6564）：企业编码 —— 初值来自 URL 的 `?tenant_code=`（短链 302 带上），
     // 仍是普通可编辑输入框（打印的码可能没带、也可能看错）
     enterpriseCode: '',
-    // issue #10314：登录失败后不要清掉工人刚输入的企业编码 / 工号（PIN 仍清空）
+    // issue #10314：登录失败后不要清掉工人刚输入的企业编码 / 工号
     loginWorkerNo: '',
+    // issue #10785「记住密码」：PIN 预填值（仅勾过记住密码才有）+ 勾选态
+    loginPin: '',
+    rememberPassword: false,
     // 工人端页面权限（V141 母单 #5161）：`null` = **还没读到**（fail-open 的初值，见 `effectivePages`）
     pages: null,
     pagesUnread: false,
@@ -414,8 +417,8 @@ export function reduce(state, action) {
         pagesUnread: action.pagesUnread === true,
       }
     case 'logout':
-      // 登录失败 / 登出：保留企业编码与工号（下一个人不用重抄），PIN 不落盘。
-      return { ...initialState(), enterpriseCode: state.enterpriseCode || '', loginWorkerNo: state.loginWorkerNo || '' }
+      // 登录失败 / 登出：保留企业编码 / 工号（与「记住密码」保存的 PIN，issue #10785）。
+      return { ...initialState(), enterpriseCode: state.enterpriseCode || '', loginWorkerNo: state.loginWorkerNo || '', loginPin: state.loginPin || '', rememberPassword: state.rememberPassword === true }
     case 'resolved': {
       const view = action.view
       // 🔴 旧码降级 ⇒ 强制选一件（needs_selection 非空；V273 / #10643 起选择单位 = 一件，不再「套号 × 部位」）
@@ -1072,7 +1075,8 @@ function loginView(state) {
     ${state.error ? `<p class="wh5-error" id="wh5-error" role="alert" aria-live="polite">${esc(state.error)}</p>` : ''}
     <label class="wh5-label">企业编码（向商家索取）<input id="wh5-enterprise-code" class="wh5-input" inputmode="text" autocomplete="organization" value="${esc((state.enterpriseCode != null ? state.enterpriseCode : ''))}" /></label>
     <label class="wh5-label">工号<input id="wh5-worker-no" class="wh5-input" inputmode="text" autocomplete="username" value="${esc((state.loginWorkerNo != null ? state.loginWorkerNo : ''))}" /></label>
-    <label class="wh5-label">PIN<input id="wh5-pin" class="wh5-input" type="password" inputmode="numeric" autocomplete="current-password" /></label>
+    <label class="wh5-label">PIN<input id="wh5-pin" class="wh5-input" type="password" inputmode="numeric" autocomplete="current-password" value="${esc((state.loginPin != null ? state.loginPin : ''))}" /></label>
+    <label class="wh5-remember" for="wh5-remember"><input id="wh5-remember" type="checkbox"${state.rememberPassword ? ' checked' : ''} /> 记住密码</label>
     ${!state.loginSubmitting
       ? '<button id="wh5-login" class="wh5-primary" type="button">登 录</button>'
       : '<button id="wh5-login" class="wh5-primary" type="button" disabled>登录中…</button>'}
