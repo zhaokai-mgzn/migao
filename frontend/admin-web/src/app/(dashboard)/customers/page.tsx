@@ -418,40 +418,36 @@ export default function CustomersPage() {
 
   return (
     <div className="space-y-4 p-6">
-      {/* 页面标题 */}
-      <PageHeader
-        title="客户管理"
-        subtitle="管理客户信息、标签和互动记录"
-        className="shrink-0"
-        actions={
-          <>
-            {/* 客户主数据迁移（issue #8295）：旧系统客户档案批量导入的独立工作台 */}
-            <Button
-              variant="secondary"
-              data-testid="customers-import-link"
-              onClick={() => router.push('/customers/import')}
-              icon={<Upload className="w-4 h-4" />}
-            >
-              导入客户
-            </Button>
-            <Button variant="secondary" onClick={openTagManager}>
-              <Tags className="w-4 h-4 mr-1.5" />
-              标签管理
-            </Button>
-          </>
-        }
-      />
-
-      {/* 搜索栏 */}
-      <SearchPanel
-        fields={searchPanelFields}
-        onSearch={handleSearch}
-        onReset={handleReset}
-        loading={loading}
-        collapsible
-        summary={searchSummary}
-        className="shrink-0"
-      />
+      {/* 页面标题 + 搜索栏（issue #10726：页面级操作并入筛选摘要行，不再独占一行） */}
+      <div className="shrink-0">
+        <PageHeader title="客户管理" subtitle="管理客户信息、标签和互动记录" />
+        <SearchPanel
+          fields={searchPanelFields}
+          onSearch={handleSearch}
+          onReset={handleReset}
+          loading={loading}
+          collapsible
+          summary={searchSummary}
+          actions={(
+            <>
+              {/* 客户主数据迁移（issue #8295）：旧系统客户档案批量导入的独立工作台 */}
+              <Button
+                variant="secondary"
+                data-testid="customers-import-link"
+                onClick={() => router.push('/customers/import')}
+                icon={<Upload className="w-4 h-4" />}
+              >
+                导入客户
+              </Button>
+              <Button variant="secondary" onClick={openTagManager}>
+                <Tags className="w-4 h-4 mr-1.5" />
+                标签管理
+              </Button>
+            </>
+          )}
+          className="shrink-0"
+        />
+      </div>
 
       {/* 数据表格 */}
       <PageCard testId="customers-empty" className="flex flex-col">

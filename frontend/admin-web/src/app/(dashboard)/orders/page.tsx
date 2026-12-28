@@ -618,13 +618,32 @@ export default function OrdersPage() {
     // issue #10565 F20 追补：`min-w-0` 参与整页 `min-w-0` 链（配合壳层 layout），长内容不撑出页面；
     // 宽表只在 `orders-table-scroll` 内部横向滚动（不得用 overflow-hidden 把溢出裁掉装没发生）。
     <div className="min-w-0 space-y-4 p-6">
-      {/* 标题（issue #10225：订单列表纳入整屏高度链，框架一屏、数据区内部滚动） */}
-      <PageHeader
-        title="销售订单"
-        className="shrink-0"
-        actions={
-          canWrite && (
-            <div className="flex gap-2">
+      {/* 标题（issue #10225：订单列表纳入整屏高度链，框架一屏、数据区内部滚动）。
+          issue #10726：页面级操作并入筛选摘要行（折叠 / 展开都常驻），不再独占一行。 */}
+      <div className="shrink-0">
+        <PageHeader title="销售订单" />
+
+        {/* 查询区域（issue #5880：**纯版式重构、零行为变更**）——
+            **单一响应式 grid**：列由轨道定义 ⇒ 行与行**天然对齐**。改前是**两行各自一个 flex 容器**
+            （`flex-1` vs `flex-[1.5]` + 各格**不同的** `min-w-[…]`）⇒ 换行点与格宽都随视口漂移、列不对齐。
+            列梯 1 / 2 / 4（<768 一列、≥768 两列、≥1536 四列）：大轨道数只放在 ≥1536 —— #5850 的病根就是
+            窄屏轨道太多、只能把控件**压扁**。每格 `min-w-0`：宽度由**轨道**给，不再靠 `min-w-[…]` 撑（#5841 的溢出）。
+            排布：第 1 行 = 下单时间（跨 2 轨）· 订单ID · 收货人；第 2 行 = 制单人 · 商品货号 · 商品标题 · 是否加工；
+            第 3 行 = 按钮行（`col-span-full` 独占一行 + `justify-end` 右对齐）—— 主操作不再埋在第 2 行末尾。
+
+            issue #7388（用户 2026-10-20 截图圈出整块查询区「默认折叠起来」）：这块 3 行的常驻面把首屏真正要看的
+            列表推到了折叠线以下 ⇒ 走原语的 `collapsible`（**默认收起**），收起态只占一行：标题 + 摘要 + 展开入口。
+            展开/收起只是版式（字段折叠态不进 DOM），查询行为、默认时间范围、URL 参数一律不变。 */}
+        <SearchPanel
+          fields={searchPanelFields}
+          onSearch={handleSearch}
+          onReset={handleReset}
+          onRefresh={() => loadOrders()}
+          loading={loading}
+          collapsible
+          summary={summarizeSearch(search, activeTab)}
+          actions={canWrite && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <Button variant="secondary" onClick={() => router.push('/orders/import')}>导入历史订单</Button>
               <button
                 type="button"
@@ -638,31 +657,10 @@ export default function OrdersPage() {
                 新增订单
               </button>
             </div>
-          )
-        }
-      />
-
-      {/* 查询区域（issue #5880：**纯版式重构、零行为变更**）——
-          **单一响应式 grid**：列由轨道定义 ⇒ 行与行**天然对齐**。改前是**两行各自一个 flex 容器**
-          （`flex-1` vs `flex-[1.5]` + 各格**不同的** `min-w-[…]`）⇒ 换行点与格宽都随视口漂移、列不对齐。
-          列梯 1 / 2 / 4（<768 一列、≥768 两列、≥1536 四列）：大轨道数只放在 ≥1536 —— #5850 的病根就是
-          窄屏轨道太多、只能把控件**压扁**。每格 `min-w-0`：宽度由**轨道**给，不再靠 `min-w-[…]` 撑（#5841 的溢出）。
-          排布：第 1 行 = 下单时间（跨 2 轨）· 订单ID · 收货人；第 2 行 = 制单人 · 商品货号 · 商品标题 · 是否加工；
-          第 3 行 = 按钮行（`col-span-full` 独占一行 + `justify-end` 右对齐）—— 主操作不再埋在第 2 行末尾。
-
-          issue #7388（用户 2026-10-20 截图圈出整块查询区「默认折叠起来」）：这块 3 行的常驻面把首屏真正要看的
-          列表推到了折叠线以下 ⇒ 走原语的 `collapsible`（**默认收起**），收起态只占一行：标题 + 摘要 + 展开入口。
-          展开/收起只是版式（字段折叠态不进 DOM），查询行为、默认时间范围、URL 参数一律不变。 */}
-      <SearchPanel
-        fields={searchPanelFields}
-        onSearch={handleSearch}
-        onReset={handleReset}
-        onRefresh={() => loadOrders()}
-        loading={loading}
-        collapsible
-        summary={summarizeSearch(search, activeTab)}
-        className="shrink-0"
-      />
+          )}
+          className="shrink-0"
+        />
+      </div>
 
       {/* 表格 + Tab */}
       <div className="flex min-w-0 flex-col bg-white rounded-lg border border-neutral-200 shadow-card">

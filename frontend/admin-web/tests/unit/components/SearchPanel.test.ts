@@ -319,16 +319,17 @@ describe('SearchPanel —— collapsible（issue #7388）', () => {
     expect(screen.getByTestId('search-panel-summary').textContent).toContain('近一个月')
 
     // 收起 ≠ 没有筛选：必须有**看得出能点**的入口（用户 2026-10-20：「折叠状态需要引导用户
-    // 可以打开区域查询」）。判据 = 入口文案 + 按钮形态（描边）+ 悬停提示都在，
-    // 只把「展开筛选」写成一行弱文字（无描边）也算没做到 —— 红证：去掉 `border` token ⇒ 红。
+    // 可以打开区域查询」）。issue #10726 起「筛选」chip 本身就是折叠开关（不再另放
+    // 「展开筛选」按钮：那是同义重复，且占了页面级操作要用的右缘）。判据 = 入口文案 +
+    // 按钮形态（描边）+ 悬停提示都在 —— 红证：去掉 `border` token ⇒ 红。
     const label = screen.getByTestId('search-panel-toggle-label')
-    expect(label.textContent).toContain('展开筛选')
+    expect(label.textContent).toContain('筛选')
     expect(tokens(label)).toContain('border')
     expect(tokens(label)).toContain('rounded-lg')
     expect(toggle.getAttribute('title')).toContain('展开筛选区')
   })
 
-  it('点「展开筛选」⇒ 字段与按钮逐个回来、aria-expanded 翻转；再点 ⇒ 又收起', () => {
+  it('点「筛选」⇒ 字段与按钮逐个回来、aria-expanded 翻转；再点 ⇒ 又收起', () => {
     render(h(SearchPanel, collapsibleProps))
     const toggle = screen.getByTestId('search-panel-toggle')
 

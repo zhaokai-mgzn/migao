@@ -293,22 +293,11 @@ export default function AfterSalesPage() {
 
   return (
     <div className="space-y-4 p-6">
-      {/* 页面标题 */}
-      <PageHeader
-        title="售后管理"
-        subtitle="管理客户售后工单：退货、换货、维修等"
-        className="shrink-0"
-        actions={
-          <Button onClick={() => setCreateModalOpen(true)}>
-            <Plus className="w-4 h-4 mr-1.5" />
-            新建工单
-          </Button>
-        }
-      />
-
       {/* 工单列表：Tab 栏 / 筛选栏 / 表格 / 分页脚原为**连成一体的整宽卡片**（Tab 圆上角、
-          表格圆下角）⇒ 用 `padded={false}` 保持内部版式与边到边结构不变（issue #7007）。 */}
+          表格圆下角）⇒ 用 `padded={false}` 保持内部版式与边到边结构不变（issue #7007）。
+          issue #10726：页面级操作并入筛选摘要行，不再独占一行。 */}
       <PageCard padded={false} className="flex flex-col">
+      <PageHeader title="售后管理" subtitle="管理客户售后工单：退货、换货、维修等" />
       {/* 状态 Tab 栏 */}
       <div className="flex shrink-0 items-center gap-0 overflow-x-auto rounded-t-lg border border-neutral-200 bg-white">
         {statusTabs.map((tab) => (
@@ -336,6 +325,12 @@ export default function AfterSalesPage() {
         loading={loading}
         collapsible={!overdueOnly}
         summary={summarizeSearch(searchParams)}
+        actions={(
+          <Button onClick={() => setCreateModalOpen(true)}>
+            <Plus className="w-4 h-4 mr-1.5" />
+            新建工单
+          </Button>
+        )}
         className="shrink-0"
       />
       {/* 数据表格 */}

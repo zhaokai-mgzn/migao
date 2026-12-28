@@ -77,20 +77,26 @@ export function RoutingsPanel({
         </div>
       )}
       {!hideActions && (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button variant="secondary" size="sm" onClick={load} disabled={loading} icon={<RefreshCw className="w-4 h-4" />}>
-            刷新
-          </Button>
-          <Button
-            size="sm"
-            data-testid="routings-new-route"
-            /* 域写面出口标记（issue #6825）：类级守卫要求「可编辑控件 + 本域写出口」成对出现 */
-            data-write-exit="craft-route"
-            onClick={() => setNewRouteOpen(true)}
-            icon={<Plus className="w-4 h-4" />}
-          >
-            新建路线
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* issue #10726：同行给出路线数，embedded 时不再只剩按钮独占一行 */}
+          <span className="text-sm text-neutral-600" data-testid="routings-row-count">
+            共 {routings?.total ?? 0} 条路线
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={load} disabled={loading} icon={<RefreshCw className="w-4 h-4" />}>
+              刷新
+            </Button>
+            <Button
+              size="sm"
+              data-testid="routings-new-route"
+              /* 域写面出口标记（issue #6825）：类级守卫要求「可编辑控件 + 本域写出口」成对出现 */
+              data-write-exit="craft-route"
+              onClick={() => setNewRouteOpen(true)}
+              icon={<Plus className="w-4 h-4" />}
+            >
+              新建路线
+            </Button>
+          </div>
         </div>
       )}
 

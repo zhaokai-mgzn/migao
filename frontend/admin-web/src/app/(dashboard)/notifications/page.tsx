@@ -204,32 +204,10 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-4 p-6">
-      {/* 页面标题 */}
-      <div className="shrink-0">
-        <PageHeader
-          title="通知中心"
-          subtitle="管理和查看系统通知"
-          actions={unreadCount > 0 && (
-            /* 🔴 issue #6669 第 5 条：一条未读都没有时这个动作无意义 ⇒ **不出入口**（不是留个点了没反应的按钮）；
-                有未读时 in-flight 期间 disabled + loading（连点不发第二次请求）。 */
-            <Button
-              data-testid="mark-all-read"
-              onClick={handleMarkAllAsRead}
-              disabled={markingAll}
-              loading={markingAll}
-            >
-              {/* issue #7180：「全部标记已读」用**单勾**（`Check`）。改前是 lucide 的 `CheckCheck`
-                  （两条 path 的叠置双勾）—— 16px 下两个勾叠在一起，真机读成「两个图标重叠」
-                  （用户报障截图红框）。语义不变：这里只有一个动作 = 标记已读。 */}
-              <Check className="w-4 h-4 mr-1.5" aria-hidden />
-              全部标记已读
-            </Button>
-          )}
-        />
-      </div>
-
-      {/* 状态 Tab 栏 + 列表（与订单/知识库页同构：整宽 Tab 卡 + 整宽列表，故 padded={false}） */}
+      {/* 状态 Tab 栏 + 列表（与订单/知识库页同构：整宽 Tab 卡 + 整宽列表，故 padded={false}）。
+          issue #10726：页面级操作并入 Tab 行，不再独占一行。 */}
       <PageCard padded={false} className="flex flex-col overflow-hidden">
+      <PageHeader title="通知中心" subtitle="管理和查看系统通知" />
       <div className="flex shrink-0 items-center gap-0 border-b border-neutral-200 overflow-x-auto">
         {statusTabs.map((tab) => (
           <button
@@ -248,7 +226,7 @@ export default function NotificationsPage() {
             )}
           </button>
         ))}
-        <div className="ml-auto px-3 py-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2 px-3 py-2">
           <Select
             aria-label="按业务类型筛选"
             value={bizTypeFilter}
@@ -256,6 +234,22 @@ export default function NotificationsPage() {
             options={bizTypeOptions}
             className="w-[132px]"
           />
+          {unreadCount > 0 && (
+            /* 🔴 issue #6669 第 5 条：一条未读都没有时这个动作无意义 ⇒ **不出入口**（不是留个点了没反应的按钮）；
+                有未读时 in-flight 期间 disabled + loading（连点不发第二次请求）。 */
+            <Button
+              data-testid="mark-all-read"
+              onClick={handleMarkAllAsRead}
+              disabled={markingAll}
+              loading={markingAll}
+            >
+              {/* issue #7180：「全部标记已读」用**单勾**（`Check`）。改前是 lucide 的 `CheckCheck`
+                  （两条 path 的叠置双勾）—— 16px 下两个勾叠在一起，真机读成「两个图标重叠」
+                  （用户报障截图红框）。语义不变：这里只有一个动作 = 标记已读。 */}
+              <Check className="w-4 h-4 mr-1.5" aria-hidden />
+              全部标记已读
+            </Button>
+          )}
         </div>
       </div>
 

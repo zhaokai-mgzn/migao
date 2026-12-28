@@ -3,7 +3,7 @@ import { useClientListPage } from '@/lib/list-page'
 
 import { useState, useEffect, useCallback } from 'react'
 import { Plus } from 'lucide-react'
-import { Button, Modal, Loading, PageHeader, PageCard, EmptyState, Pagination } from '@/components/ui'
+import { Button, Modal, Loading, PageHeader, ListToolbar, PageCard, EmptyState, Pagination } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import CategoryTree from '@/components/products/CategoryTree'
 import CategoryDialog from '@/components/products/CategoryDialog'
@@ -109,21 +109,22 @@ export default function CategoriesPage() {
 
   return (
     <div data-testid="categories-page" className="space-y-4 p-6">
-      {/* Header */}
-      <PageHeader
-        className="shrink-0"
-        title="分类管理"
-        subtitle="管理商品分类：新增、编辑、删除和排序"
-        actions={
-          <Button onClick={handleAdd}>
-            <Plus className="w-4 h-4 mr-1.5" />
-            添加分类
-          </Button>
-        }
-      />
-
-      {/* Category list — 全宽，扁平结构 */}
-      <PageCard className="flex flex-col overflow-hidden">
+      {/* Category list — 全宽，扁平结构（issue #10726：操作并入卡片头，左侧显示条数） */}
+      <PageCard
+        className="flex flex-col overflow-hidden"
+        toolbar={(
+          <ListToolbar
+            leading={<span data-testid="categories-count" className="text-sm text-neutral-600">共 {categoriesTotal} 条</span>}
+            actions={(
+              <Button onClick={handleAdd}>
+                <Plus className="w-4 h-4 mr-1.5" />
+                添加分类
+              </Button>
+            )}
+          />
+        )}
+      >
+        <PageHeader title="分类管理" subtitle="管理商品分类：新增、编辑、删除和排序" />
         {/* 🔴 issue #8200 · P1-06：读失败的**常驻**出口（`role="alert"` + 真重发）。
             与下方空态**互斥**：失败时「还没有商品分类」一句都不渲染。 */}
         {categoriesLoadFailed && (

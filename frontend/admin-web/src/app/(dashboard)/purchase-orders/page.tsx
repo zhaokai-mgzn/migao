@@ -2,7 +2,7 @@
 import { useClientListPage } from '@/lib/list-page'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Button, DecimalInput, Input, Modal, PageCard, PageHeader, Pagination, RowActionLink, TableSkeleton } from '@/components/ui'
+import { Button, DecimalInput, Input, Modal, PageCard, PageHeader, ListToolbar, Pagination, RowActionLink, TableSkeleton } from '@/components/ui'
 import SkuPicker, { type SkuPickerChoice, skuLineLabel } from '@/components/products/SkuPicker'
 import { useDecimalValidity } from '@/components/ui/DecimalInput'
 import ListLoadError from '@/components/common/ListLoadError'
@@ -313,22 +313,22 @@ export default function PurchaseOrdersPage() {
     // 与全站页面对齐的外边距（其余页面同款 `p-6`）：缺了它内容会贴着侧边栏，
     // 标题、按钮、卡片三者不在同一条网格上（观感就是「页面是歪的」）。
     <div data-testid="purchase-orders-page" className="space-y-4 p-6">
-      <PageHeader
-        className="shrink-0"
-        title="采购单"
-        subtitle="下单、分次收货、关闭都在这一页；已收和未收按收货记录实时算"
-        actions={
-          canWrite ? (
-            <Button onClick={openCreate} data-testid="purchase-create">
-              新建采购单
-            </Button>
-          ) : null
-        }
-      />
-
       {loadError && <ListLoadError message={loadError} onRetry={load} testId="purchase-orders-load-error" />}
 
-      <PageCard className="flex flex-col overflow-hidden">
+      <PageCard
+        className="flex flex-col overflow-hidden"
+        toolbar={(
+          <ListToolbar
+            leading={<span data-testid="purchase-orders-count" className="text-sm text-neutral-600">共 {ordersTotal} 条</span>}
+            actions={canWrite ? (
+              <Button onClick={openCreate} data-testid="purchase-create">
+                新建采购单
+              </Button>
+            ) : null}
+          />
+        )}
+      >
+        <PageHeader title="采购单" subtitle="下单、分次收货、关闭都在这一页；已收和未收按收货记录实时算" />
         {/* issue #8048：加载态 = 通用表格骨架（#8036 口径），与 8 列对齐；
             不再印裸「加载中…」+ 空白表体。
             🔴 只在**首次加载**（列表为空）出骨架：建单 / 收货 / 关单会触发刷新，

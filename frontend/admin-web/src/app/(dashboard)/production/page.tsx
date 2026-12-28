@@ -292,28 +292,26 @@ export default function ProductionBoardPage() {
 
   return (
     <div className="space-y-4 p-6">
-      <PageHeader
-        title="作业单"
-        subtitle="作业单在产进度与计件合计"
-        className="shrink-0"
-        actions={
-          <Button variant="secondary" size="sm" onClick={refresh} disabled={loading}>
-            <RefreshCw className={`w-4 h-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
-            刷新
-          </Button>
-        }
-      />
-
-      {/* 筛选（issue #10229：复用 SearchPanel collapsible，默认收起；摘要只读已提交 search） */}
-      <SearchPanel
-        fields={searchPanelFields}
-        onSearch={handleSearch}
-        onReset={handleReset}
-        loading={loading}
-        collapsible
-        summary={searchSummary}
-        className="shrink-0"
-      />
+      {/* 页面头 + 筛选（issue #10726：刷新并入筛选摘要行，不再独占一行） */}
+      <div className="shrink-0">
+        <PageHeader title="作业单" subtitle="作业单在产进度与计件合计" />
+        {/* 筛选（issue #10229：复用 SearchPanel collapsible，默认收起；摘要只读已提交 search） */}
+        <SearchPanel
+          fields={searchPanelFields}
+          onSearch={handleSearch}
+          onReset={handleReset}
+          loading={loading}
+          collapsible
+          summary={searchSummary}
+          actions={(
+            <Button variant="secondary" size="sm" onClick={refresh} disabled={loading}>
+              <RefreshCw className={`w-4 h-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
+              刷新
+            </Button>
+          )}
+          className="shrink-0"
+        />
+      </div>
 
       {/* 状态流转入口收敛到订单详情页（issue #4305：用户裁定「从订单作为发加工的唯一入口」）。
           issue #5913：这是**页面级**说明 —— 改前它渲染在**每一行**的操作格里（重复 N 遍，还把

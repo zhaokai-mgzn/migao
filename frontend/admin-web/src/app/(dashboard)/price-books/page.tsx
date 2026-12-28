@@ -250,20 +250,11 @@ export default function PriceBooksPage() {
 
   return (
     <div className="space-y-4 p-6">
-      <PageHeader
-        className="shrink-0"
-        title="价格本"
-        subtitle="同一个商品对不同客户、不同等级、不同数量可以是不同的价 —— 协议价优先于等级价，等级价优先于阶梯价"
-        actions={
-          canWrite && book ? (
-            <Button icon={<Plus className="w-4 h-4" />} onClick={openAdd}>
-              新增价格
-            </Button>
-          ) : null
-        }
-      />
-
       <PageCard className="shrink-0">
+        <PageHeader
+          title="价格本"
+          subtitle="同一个商品对不同客户、不同等级、不同数量可以是不同的价 —— 协议价优先于等级价，等级价优先于阶梯价"
+        />
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
           <Field label="只看这个客户（可选）" className="w-72">
             <CustomerPicker
@@ -285,6 +276,13 @@ export default function PriceBooksPage() {
                 更换 SKU
               </button>
             </p>
+          )}
+          {canWrite && book && (
+            <div className="ml-auto pb-0.5">
+              <Button icon={<Plus className="w-4 h-4" />} onClick={openAdd}>
+                新增价格
+              </Button>
+            </div>
           )}
         </div>
         {pickerOpen && (

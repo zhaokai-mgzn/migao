@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// case_ids: UI-108
+// case_ids: UI-108, UI-203
 /**
  * `PageCard` 原语判据（issue #7007）。
  *
@@ -112,5 +112,18 @@ describe('PageCard —— 页内一级容器原语（issue #7007）', () => {
     expect(el.children).toHaveLength(2)
     expect(el.textContent).toBe('甲乙')
     expect(tokens(el)).not.toContain('grid')
+  })
+
+  it('toolbar 渲染在 children 之前（列表卡片头，issue #10726）', () => {
+    const el = cardEl(
+      h(
+        PageCard,
+        { padded: false, toolbar: h('span', null, '共 2 条') },
+        h('span', null, '内容'),
+      ),
+    )
+    expect(el.firstElementChild?.getAttribute('data-testid')).toBe('page-card-toolbar')
+    expect(el.firstElementChild?.textContent).toBe('共 2 条')
+    expect(el.lastElementChild?.textContent).toBe('内容')
   })
 })

@@ -8,7 +8,7 @@ import { toastRequestError } from '@/lib/api-error'
 import { employeeApi, permissionApi } from '@/lib/api'
 import request from '@/lib/request'
 import { usePermission } from '@/lib/permission'
-import { Button, Input, Select, Modal, Table, Pagination, Badge, PageHeader, PageCard, SearchPanel, SELECT_CONTROL, RowActionLink, TableSkeleton } from '@/components/ui'
+import { Button, Input, Select, Modal, Table, Pagination, Badge, PageHeader, ListToolbar, PageCard, SearchPanel, SELECT_CONTROL, RowActionLink, TableSkeleton } from '@/components/ui'
 import type { TableColumn, SearchFieldSpec } from '@/components/ui'
 import type { Employee, EmployeeStatus, EmployeeFormData } from '@/types'
 import { TreeCheckbox, type TreeNode } from '@/components/ui/TreeCheckbox'
@@ -610,11 +610,38 @@ export default function EmployeesPage() {
 
   return (
     <div className="space-y-4 p-6">
-      {/* 页面标题 */}
-      <PageHeader
-        title="员工管理"
-        subtitle="管理系统用户和员工账号"
-        className="shrink-0"
+      {/* 两个面分开（issue #4869）：工人不是员工 —— 各有各的列表与入口。
+          issue #10726：页面级操作并入 Tab 行，不再独占一行。 */}
+      <PageCard padded={false} testId="employees-tabs" className="shrink-0">
+      <PageHeader title="员工管理" subtitle="管理系统用户和员工账号" />
+      <ListToolbar
+        className="border-b border-neutral-200 px-2"
+        leading={(
+          <div className="flex items-center gap-1" role="tablist" aria-label="员工与工人档案">
+            <button
+              type="button"
+              onClick={() => setActiveTab('employee')}
+              className={`px-4 py-2 -mb-px text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'employee'
+                  ? 'border-primary-600 text-primary-600'
+                  : 'border-transparent text-neutral-500 hover:text-neutral-700'
+              }`}
+            >
+              员工
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('worker')}
+              className={`px-4 py-2 -mb-px text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'worker'
+                  ? 'border-primary-600 text-primary-600'
+                  : 'border-transparent text-neutral-500 hover:text-neutral-700'
+              }`}
+            >
+              工人档案
+            </button>
+          </div>
+        )}
         actions={activeTab === 'employee' && (canWrite ? (
           <Button onClick={handleAdd}>
             <Plus className="w-4 h-4 mr-1.5" />
@@ -624,33 +651,6 @@ export default function EmployeesPage() {
           <span className="text-xs text-neutral-400">仅拥有 employee:create 权限的员工可管理账号</span>
         ))}
       />
-
-      {/* 两个面分开（issue #4869）：工人不是员工 —— 各有各的列表与入口 */}
-      <PageCard padded={false} testId="employees-tabs" className="shrink-0">
-      <div className="flex items-center gap-1 border-b border-neutral-200 px-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab('employee')}
-          className={`px-4 py-2 -mb-px text-sm font-medium border-b-2 transition-colors ${
-            activeTab === 'employee'
-              ? 'border-primary-600 text-primary-600'
-              : 'border-transparent text-neutral-500 hover:text-neutral-700'
-          }`}
-        >
-          员工
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('worker')}
-          className={`px-4 py-2 -mb-px text-sm font-medium border-b-2 transition-colors ${
-            activeTab === 'worker'
-              ? 'border-primary-600 text-primary-600'
-              : 'border-transparent text-neutral-500 hover:text-neutral-700'
-          }`}
-        >
-          工人档案
-        </button>
-      </div>
       </PageCard>
 
       {activeTab === 'worker' ? (

@@ -97,19 +97,12 @@ export default function PieceworkReportPage() {
 
   return (
     <div className="space-y-4 p-6">
-      <PageHeader
-        title="计件工资"
-        subtitle={<>按期间汇总报工并算计件工资 —— <strong>返工、报废不计件</strong></>}
-        actions={
-          <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
-            <RefreshCw className={cn('w-4 h-4 mr-1.5', loading && 'animate-spin')} />
-            刷新
-          </Button>
-        }
-      />
-
-      {/* 查询条件：期间（月份）+ 工人 */}
+      {/* 查询条件：期间（月份）+ 工人（issue #10726：刷新并入查询行，不再独占一行） */}
       <div className="rounded-lg border border-neutral-200 bg-white p-5">
+        <PageHeader
+          title="计件工资"
+          subtitle={<>按期间汇总报工并算计件工资 —— <strong>返工、报废不计件</strong></>}
+        />
         <div className="flex flex-wrap items-end gap-4">
           <div className="flex items-center gap-2">
             <label htmlFor="piecework-period" className="text-sm text-neutral-600 whitespace-nowrap">
@@ -142,6 +135,12 @@ export default function PieceworkReportPage() {
             <Search className="w-4 h-4 mr-1.5" />
             查询
           </Button>
+          <div className="ml-auto">
+            <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
+              <RefreshCw className={cn('w-4 h-4 mr-1.5', loading && 'animate-spin')} />
+              刷新
+            </Button>
+          </div>
         </div>
       </div>
 

@@ -7895,3 +7895,40 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-203
+    legacy_id: ""
+    title: "列表页页面级操作不再独占一行：并入 Tab / 筛选摘要 / 卡片头（issue #10726）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - list
+      - layout
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-28：我们现在有大量的页面都把按钮放在顶层了，这样特别占用空间，你是否有更好的设计。确认，你来推动完成吧。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 PageHeader / ListToolbar / SearchPanel / PageCard；静态守卫扫描全仓 PageHeader 无 actions、ListToolbar 必须带 leading；浏览器侧由代表页面截图复核（员工/订单/入库/出库/库存/知识库/售后）。"
+    data_checks:
+      - "判据 1（会红）：PageHeader 不再接受 actions，全仓无 PageHeader actions 用法；ListToolbar 缺 leading 时整行不渲染（单测）。执行点 = tests/unit/list-toolbar-guard.test.ts + tests/unit/components/ListToolbar.test.ts + tests/unit/components/PageHeader.test.ts。"
+      - "判据 2（会红）：SearchPanel 折叠行左侧「筛选」chip 即折叠开关，右侧可挂页面级操作（actions）；折叠/展开时操作常驻。执行点 = tests/unit/components/SearchPanel.test.ts。"
+      - "判据 3（会红）：28 个带 PageHeader actions 的页面 + 商品页 + 设置内嵌配置面板均已迁移：有 Tab 并入 Tab 行、有筛选并入筛选摘要行、有常驻行并入常驻行、简单列表进列表卡片头（带条数）；不再有只含按钮的顶层行。执行点 = 各页面单测 + 浏览器截图复核。"
+      - "判据 4：不改接口、权限门、data-testid 与业务行为。"
+    skip_reason: "[backend-contract] 纯前端布局与交互断言，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-28 新增（issue #10726）：PageHeader 移除 actions；新增 ListToolbar；SearchPanel 增加 actions 槽位并去掉重复「展开筛选」按钮；28 个页面、商品页工具栏、企业基础设置内嵌配置面板统一收敛操作行。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/list-toolbar-guard.test.ts"
+        - "frontend/admin-web/tests/unit/components/ListToolbar.test.ts"
+        - "frontend/admin-web/tests/unit/components/PageHeader.test.ts"
+        - "frontend/admin-web/tests/unit/components/SearchPanel.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []

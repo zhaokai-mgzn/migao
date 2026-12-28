@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { extractApiErrorMessage, toastRequestError } from '@/lib/api-error'
 import { materialShortageApi } from '@/lib/api-material-shortage'
-import { Button, Card, Loading, PageHeader, Pagination } from '@/components/ui'
+import { Button, Card, ListToolbar, Loading, PageHeader, Pagination } from '@/components/ui'
 import {
   DEADLINE_UNKNOWN,
   NO_SHORTAGE,
@@ -91,33 +91,54 @@ export default function MaterialShortagePage() {
 
   return (
     <div className="space-y-4 p-6">
-      <PageHeader
-        title={
-          <span className="flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-primary-600" />
-            缺料风险
-          </span>
-        }
-        subtitle="看看哪些成品会因为布料不够而交不了货；每一行都能直接去处置"
-        actions={
-          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-1.5 text-sm text-neutral-600">
-              <input
-                type="checkbox"
-                data-testid="shortage-show-all"
-                checked={showAll}
-                onChange={(e) => setShowAll(e.target.checked)}
-                className="h-4 w-4 rounded border-neutral-300"
-              />
-              显示全部（含有余量 / 单位不可比）
-            </label>
-            <Button variant="secondary" onClick={() => void load()} loading={loading}>
-              <RefreshCw className="w-4 h-4 mr-1.5" />
-              刷新
-            </Button>
-          </div>
-        }
-      />
+      {/* 页头 + 摘要/操作行（issue #10726：操作并入摘要行，不再独占一行） */}
+      <div className="shrink-0">
+        <PageHeader
+          title={
+            <span className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-primary-600" />
+              缺料风险
+            </span>
+          }
+          subtitle="看看哪些成品会因为布料不够而交不了货；每一行都能直接去处置"
+        />
+        <ListToolbar
+          leading={failed ? (
+            <span className="text-sm text-neutral-600">缺料风险</span>
+          ) : pending ? (
+            <span className="text-sm text-neutral-600">正在读取缺料风险…</span>
+          ) : (
+            /* 常驻面 = **一行**摘要（条数 + 六档非空档计数）——不随条数增长（§31 P1） */
+            <span data-testid="shortage-summary" className="text-sm text-neutral-700">
+              {missing > 0 ? `共 ${missing} 个成品缺料` : NO_SHORTAGE}
+              {missing > 0 && bands && (
+                <span data-testid="shortage-bands" className="ml-2 text-xs text-neutral-500">
+                  {' '}
+                  {bands}
+                </span>
+              )}
+            </span>
+          )}
+          actions={(
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5 text-sm text-neutral-600">
+                <input
+                  type="checkbox"
+                  data-testid="shortage-show-all"
+                  checked={showAll}
+                  onChange={(e) => setShowAll(e.target.checked)}
+                  className="h-4 w-4 rounded border-neutral-300"
+                />
+                显示全部（含有余量 / 单位不可比）
+              </label>
+              <Button variant="secondary" onClick={() => void load()} loading={loading}>
+                <RefreshCw className="w-4 h-4 mr-1.5" />
+                刷新
+              </Button>
+            </div>
+          )}
+        />
+      </div>
 
       {error && (
         <div
@@ -136,17 +157,6 @@ export default function MaterialShortagePage() {
         </Card>
       ) : (
         <>
-          {/* 常驻面 = **一行**摘要（条数 + 六档非空档计数）——不随条数增长（§31 P1） */}
-          <p data-testid="shortage-summary" className="text-sm text-neutral-700">
-            {missing > 0 ? `共 ${missing} 个成品缺料` : NO_SHORTAGE}
-            {missing > 0 && bands && (
-              <span data-testid="shortage-bands" className="ml-2 text-xs text-neutral-500">
-                {' '}
-                {bands}
-              </span>
-            )}
-          </p>
-
           {/* 单位不可比披露（issue #6282 要求 3）：必须看得见，不许渲染成 0 或缺省行 */}
           {comparable && (
             <p data-testid="shortage-non-comparable" className="text-xs text-amber-700">

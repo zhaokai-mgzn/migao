@@ -82,7 +82,7 @@ export const F19_BANNED = /note\s*=\s*(?:"其中"|'其中'|\{\s*["'`]其中["'`]
  * F10：新鲜度的**位置**判据。
  * - `数据更新时间` 必须与 `data-testid="dashboard-freshness"` 落在同一行（可见承载元素）；
  * - 页面不得再挂 `subtitle`（2026-12-20 裁定：PageHeader 副标题视觉隐藏，不许把新鲜度藏回去；
- *   放在 PageHeader 的 `actions` 里可以 —— 那一块是可见的，由运行期判据核 `.closest('.sr-only')`）。
+ *   issue #10726 起新鲜度与刷新并入「今日经营」分区头，由运行期判据核 `.closest('.sr-only')`）。
  */
 export function freshnessPlacementViolations(source: string, file = PAGE): string[] {
   const code = stripComments(source)
@@ -145,12 +145,12 @@ describe('类级元守卫（F4/F10/F15/F19）：看板文案口径不许回退',
     expect(literalHits([{ file: 'probe.tsx', source: '<PendingCard note="其中" />' }], F19_BANNED, true)).toHaveLength(1)
     expect(
       freshnessPlacementViolations(
-        '<PageHeader title="经营报表" subtitle={`数据更新时间：${t}`} actions={<button>刷新</button>} />',
+        '<PageHeader title="经营报表" subtitle={`数据更新时间：${t}`} />',
       ),
     ).not.toEqual([])
     expect(
       freshnessPlacementViolations(
-        '<PageHeader title="经营报表" subtitle="数据更新时间" actions={<button>刷新</button>} />',
+        '<PageHeader title="经营报表" subtitle="数据更新时间" />',
       ),
     ).not.toEqual([])
     expect(freshnessPlacementViolations('<span>数据更新时间：{t}</span>')).not.toEqual([])
@@ -162,7 +162,7 @@ describe('类级元守卫（F4/F10/F15/F19）：看板文案口径不许回退',
     expect(literalHits([{ file: 'probe.tsx', source: '<PendingCard note="待发货中含加工" />' }], F19_BANNED, true)).toEqual([])
     expect(
       freshnessPlacementViolations(
-        '<PageHeader title="经营报表" actions={<><span data-testid="dashboard-freshness">数据更新时间：{t}</span><button>刷新</button></>} />',
+        '<ListToolbar leading={<span data-testid="dashboard-freshness">数据更新时间：{t}</span>} actions={<button>刷新</button>} />',
       ),
     ).toEqual([])
   })

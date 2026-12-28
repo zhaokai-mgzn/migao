@@ -21,6 +21,7 @@ export { default as DecimalInput, useDecimalValidity } from './DecimalInput'
 export type { DecimalInputProps } from './DecimalInput'
 // issue #7007：页内版式原语（页面头 / 页内一级容器 / 无状态筛选卡片）
 export { default as PageHeader } from './PageHeader'
+export { default as ListToolbar } from './ListToolbar'
 export { default as PageCard } from './PageCard'
 export { default as SearchPanel } from './SearchPanel'
 // 2026-10-17：单据列表**行内动作**的唯一形态（销售订单 / 作业看板共用一份定义）。

@@ -25,6 +25,11 @@ interface SearchPanelProps {
   loading?: boolean
   /** 透传 `data-testid`（默认 `search-area` —— 仓内页面级判据以它定位搜索区，见 PageCard 的同名说明） */
   testId?: string
+  /**
+   * 与筛选摘要同行的页面级操作（issue #10726）。折叠 / 展开时都常驻在摘要行右侧；
+   * 放在 `<button data-testid="search-panel-toggle">` **外面**（按钮里不能再嵌按钮）。
+   */
+  actions?: ReactNode
   className?: string
   /**
    * **可折叠**（issue #7388；opt-in —— 不传 = 存量页面行为逐字不变）。
@@ -100,6 +105,7 @@ export default function SearchPanel({
   onRefresh,
   loading,
   testId = 'search-area',
+  actions,
   className,
   collapsible = false,
   defaultCollapsed = true,
@@ -186,49 +192,56 @@ export default function SearchPanel({
       data-testid={testId}
       className={cn('bg-white rounded-lg border border-neutral-200 shadow-card', className)}
     >
-      {/* 常驻面 = **一行**（标题 + 摘要 + 入口）。`button` 语义 + `aria-expanded` ⇒ 键盘回车/空格可达
-          （与 `ConfigReadinessBar` 同形态，不另造一套折叠）。 */}
-      <button
-        type="button"
-        data-testid="search-panel-toggle"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
-        // 收起态必须**看得出还能查**（用户 2026-10-20：「折叠状态需要引导用户可以打开区域查询」）：
-        // 右侧是描边按钮形态的「展开筛选」（不是一行弱文字），再补一条 title 给悬停/读屏。
-        title={expanded ? '收起筛选区' : '展开筛选区，按字段组合查询'}
-        className={cn(
-          'w-full flex items-center gap-2 px-5 py-3 text-left hover:bg-neutral-50 rounded-lg',
-          expanded && 'rounded-b-none'
-        )}
-      >
-        {expanded ? (
-          <ChevronDown className="w-4 h-4 text-neutral-400 shrink-0" />
-        ) : (
-          <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
-        )}
-        <span className="text-sm font-medium text-neutral-900 shrink-0">筛选</span>
-        {!expanded && summary && (
-          <span data-testid="search-panel-summary" className="text-sm text-neutral-600 truncate min-w-0">
-            {summary}
-          </span>
-        )}
-        {/* 收起 = **按钮形态**的入口（描边 + 放大镜）：收起态只有一行文字时，商家读不出「这里能点、
-            点了能查」；展开后同一位置降级成弱文字「收起」（主操作是查询，不与它抢视觉）。 */}
-        <span
-          data-testid="search-panel-toggle-label"
-          className={cn(
-            'ml-auto shrink-0 inline-flex items-center gap-1.5',
-            expanded
-              ? 'text-sm text-primary-600'
-              : 'h-8 px-3 rounded-lg border border-neutral-300 bg-white text-sm font-medium text-primary-700'
-          )}
+      {/* 常驻面 = **一行**（左侧折叠开关含标题/摘要 + 右侧页面级操作）。
+          issue #10726：去掉与左侧重复的「展开筛选」按钮 —— 折叠开关本身就是描边 chip；
+          操作放在 toggle `button` 外面（不能嵌套按钮），与筛选摘要始终同一行。 */}
+      <div className={cn('flex flex-wrap items-center gap-2 px-5 py-3', expanded && 'pb-0')}>
+        <button
+          type="button"
+          data-testid="search-panel-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          // 收起态必须**看得出还能查**（用户 2026-10-20：「折叠状态需要引导用户可以打开区域查询」）：
+          // 描边 chip 形态的「筛选」入口，再补一条 title 给悬停/读屏。
+          title={expanded ? '收起筛选区' : '展开筛选区，按字段组合查询'}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left hover:bg-neutral-50"
         >
-          {expanded ? '收起' : <><Search className="w-4 h-4" />展开筛选</>}
-        </span>
-      </button>
+          {expanded ? (
+            <ChevronDown className="w-4 h-4 shrink-0 text-neutral-400" />
+          ) : (
+            <ChevronRight className="w-4 h-4 shrink-0 text-neutral-400" />
+          )}
+          {expanded ? (
+            <span className="shrink-0 text-sm font-medium text-neutral-900">筛选</span>
+          ) : (
+            <span
+              data-testid="search-panel-toggle-label"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 text-sm font-medium text-primary-700"
+            >
+              <Search className="w-4 h-4" aria-hidden />
+              筛选
+            </span>
+          )}
+          {!expanded && summary && (
+            <span data-testid="search-panel-summary" className="min-w-0 truncate text-sm text-neutral-600">
+              {summary}
+            </span>
+          )}
+          {/* 展开后入口降级成弱文字：不与「查询」抢视觉（一屏至多一个 primary）。 */}
+          {expanded && (
+            <span
+              data-testid="search-panel-toggle-label"
+              className="ml-auto shrink-0 text-sm text-primary-600"
+            >
+              收起
+            </span>
+          )}
+        </button>
+        {actions && <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">{actions}</div>}
+      </div>
 
       {/* 折叠态 body **不渲染**（不是 CSS 隐藏）⇒ 页面高度不随字段数增长 */}
-      {expanded && <div className="px-5 pb-5">{body}</div>}
+      {expanded && <div className="px-5 pb-5 pt-4">{body}</div>}
     </div>
   )
 }

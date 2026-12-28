@@ -577,69 +577,64 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-4 p-6">
-      {/* 页面标题（#5877：与侧边栏菜单名 / 顶栏面包屑同名 —— 此前一页三名：侧边栏+顶栏「商品管理」、
-          正文「商品列表」；用户 2026-10-01 裁定「商品管理页面本体也要改」） */}
-      <PageHeader title="商品管理" className="shrink-0" />
-
-      {/* 搜索区（issue #10225：复用 SearchPanel 的 collapsible，默认收起；摘要只读已提交 URL 条件） */}
-      <SearchPanel
-        fields={searchPanelFields}
-        onSearch={handleSearch}
-        onReset={handleReset}
-        loading={loading}
-        collapsible
-        summary={searchSummary}
-        className="shrink-0"
-      />
-
-      {/* 工具栏 */}
-      <div className="flex shrink-0 items-center justify-between">
-        <div className="flex items-center gap-2">
-          {/* #5877：未选中任何行 ⇒ **不渲染**这两枚按钮（改前是两枚常驻 `disabled` 按钮 =
-              纯视觉噪音：既点不动、又占住工具栏最显眼的两个位置）。
-              选中后与下方「已选 N 项」提示一起出现 —— 按钮的可用性不再需要靠 disabled 表达。 */}
-          {hasSelection && (
-            <>
-              <Button variant="secondary" onClick={() => setBatchAction('off_shelf')}>
-                批量下架
+      {/* 页面标题 + 搜索区 + 列表操作（issue #10726：原独立工具栏并入筛选摘要行，不再独占一行） */}
+      <div className="shrink-0">
+        <PageHeader title="商品管理" />
+        <SearchPanel
+          fields={searchPanelFields}
+          onSearch={handleSearch}
+          onReset={handleReset}
+          loading={loading}
+          collapsible
+          summary={searchSummary}
+          actions={(
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {/* #5877：未选中任何行 ⇒ **不渲染**这两枚按钮（改前是两枚常驻 `disabled` 按钮 =
+                  纯视觉噪音：既点不动、又占住工具栏最显眼的两个位置）。
+                  选中后与「已选 N 项」提示一起出现 —— 按钮的可用性不再需要靠 disabled 表达。 */}
+              {hasSelection && (
+                <>
+                  <Button variant="secondary" onClick={() => setBatchAction('off_shelf')}>
+                    批量下架
+                  </Button>
+                  <Button variant="secondary" onClick={() => setBatchAction('on_shelf')}>
+                    批量上架
+                  </Button>
+                </>
+              )}
+              <Button variant="secondary" onClick={handleExport}>
+                批量导出
               </Button>
-              <Button variant="secondary" onClick={() => setBatchAction('on_shelf')}>
-                批量上架
+              <Button variant="secondary" onClick={handleDownloadTemplate}>
+                下载导入模板
               </Button>
-            </>
+              <Button variant="secondary" loading={importing} onClick={() => importInputRef.current?.click()}>
+                导入商品
+              </Button>
+              {/* 隐藏的文件选择器：「导入商品」按钮点它（保留原生 input 的文件选择语义，不自造 dialog） */}
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".xlsx,.xls"
+                className="hidden"
+                aria-label="导入商品文件"
+                onChange={handleImportFile}
+              />
+              {hasSelection && (
+                <span className="text-sm text-neutral-500">
+                  已选 <span className="text-primary-600 font-medium">{selectedIds.length}</span> 项
+                </span>
+              )}
+              {canWrite && (
+                <Button onClick={() => router.push('/products/new')}>
+                  <Plus className="w-4 h-4 mr-1.5" />
+                  新增商品
+                </Button>
+              )}
+            </div>
           )}
-          <Button variant="secondary" onClick={handleExport}>
-            批量导出
-          </Button>
-          <Button variant="secondary" onClick={handleDownloadTemplate}>
-            下载导入模板
-          </Button>
-          <Button variant="secondary" loading={importing} onClick={() => importInputRef.current?.click()}>
-            导入商品
-          </Button>
-          {/* 隐藏的文件选择器：「导入商品」按钮点它（保留原生 input 的文件选择语义，不自造 dialog） */}
-          <input
-            ref={importInputRef}
-            type="file"
-            accept=".xlsx,.xls"
-            className="hidden"
-            aria-label="导入商品文件"
-            onChange={handleImportFile}
-          />
-          {hasSelection && (
-            <span className="text-sm text-neutral-500 ml-2">
-              已选 <span className="text-primary-600 font-medium">{selectedIds.length}</span> 项
-            </span>
-          )}
-        </div>
-        <div>
-          {canWrite && (
-            <Button onClick={() => router.push('/products/new')}>
-              <Plus className="w-4 h-4 mr-1.5" />
-              新增商品
-            </Button>
-          )}
-        </div>
+          className="shrink-0"
+        />
       </div>
 
       {/* 🔴 issue #6714：读失败 ⇒ 常驻失败面 + 真重发（与表格的「暂无数据」**互斥**） */}

@@ -273,20 +273,6 @@ export default function SuppliersPage() {
 
   return (
     <div className="space-y-4 p-6">
-      <PageHeader
-        className="shrink-0"
-        title="供应商"
-        subtitle="谁在供货、账期几天、还收不收货 —— 一处维护，单据侧引用（采购/收货）随后接上"
-        actions={
-          canWrite ? (
-            <Button onClick={openCreate}>
-              <Plus className="w-4 h-4 mr-1" />
-              新建供应商
-            </Button>
-          ) : null
-        }
-      />
-
       {/* 待指派清单读失败（issue #8066）：块不出现**不等于**没有待建档的供应商 —— 必须说出来 + 重试。 */}
       {unassignedReadError && (
         <div className="mt-4">
@@ -422,7 +408,11 @@ export default function SuppliersPage() {
       )}
 
       <PageCard className="flex flex-col overflow-hidden">
-        <div className="flex shrink-0 items-center gap-2 mb-2">
+        <PageHeader
+          title="供应商"
+          subtitle="谁在供货、账期几天、还收不收货 —— 一处维护，单据侧引用（采购/收货）随后接上"
+        />
+        <div className="flex shrink-0 flex-wrap items-center gap-2 mb-2">
           <input
             data-testid="supplier-keyword"
             value={keyword}
@@ -437,6 +427,14 @@ export default function SuppliersPage() {
             <Search className="w-4 h-4 mr-1" />
             搜索
           </Button>
+          {canWrite && (
+            <div className="ml-auto">
+              <Button onClick={openCreate}>
+                <Plus className="w-4 h-4 mr-1" />
+                新建供应商
+              </Button>
+            </div>
+          )}
         </div>
 
         {loadError && (

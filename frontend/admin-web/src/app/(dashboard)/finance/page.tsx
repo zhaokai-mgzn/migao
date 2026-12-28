@@ -351,23 +351,12 @@ export default function FinancePage() {
 
   return (
     <div className="space-y-4 p-6">
-      {/* 页面标题 */}
-      <div className="shrink-0">
+      {/* 时间范围筛选 + 页面级操作（issue #10726：操作并入筛选行，不再独占一行） */}
+      <PageCard padded={false} className="shrink-0">
         <PageHeader
-          className="shrink-0"
           title="财务对账"
           subtitle={<span className="hidden [@media(min-height:961px)]:inline">资金流水、收支汇总与应收对账</span>}
-          actions={canWrite && (
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="w-4 h-4 mr-1.5" />
-              登记收支
-            </Button>
-          )}
         />
-      </div>
-
-      {/* 时间范围筛选（紧凑单行：不占标题行高度；aria-label 保留可访问名） */}
-      <PageCard padded={false} className="shrink-0">
         <div className="flex flex-wrap items-center gap-3 p-2">
           <input
             aria-label="开始日期"
@@ -393,6 +382,14 @@ export default function FinancePage() {
               查询
             </Button>
           </div>
+          {canWrite && (
+            <div className="ml-auto">
+              <Button onClick={() => setCreateOpen(true)}>
+                <Plus className="w-4 h-4 mr-1.5" />
+                登记收支
+              </Button>
+            </div>
+          )}
         </div>
       </PageCard>
 

@@ -179,41 +179,39 @@ export default function ReworkOrdersPage() {
 
   return (
     <div data-testid="rework-orders-page" className="space-y-4 p-6">
-      <PageHeader
-        className="shrink-0"
-        title="返工单"
-        subtitle="售后判定要返工的活在这里跟到完工：完工后售后状态才跟着推进，花的钱按返工报工计入质量成本。车间工人报返工的单也会出现在这里，同样能直接开工处理。"
-        actions={
-          canWrite ? (
-            <Button icon={<Plus className="w-4 h-4" />} onClick={() => setCreateOpen(true)} data-testid="rework-create">
-              开返工单
-            </Button>
-          ) : null
-        }
-      />
-
       <PageCard className="flex flex-col overflow-hidden">
+        <PageHeader
+          title="返工单"
+          subtitle="售后判定要返工的活在这里跟到完工：完工后售后状态才跟着推进，花的钱按返工报工计入质量成本。车间工人报返工的单也会出现在这里，同样能直接开工处理。"
+        />
         <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-neutral-600" data-testid="rework-counts">
             未完结 {counts.draft + counts.in_progress} 张（待开工 {counts.draft} · 返工中 {counts.in_progress}）·
             已完成 {counts.done} 张 · 已取消 {counts.cancelled} 张
           </p>
-          <label className="flex items-center gap-2 text-sm text-neutral-600">
-            状态
-            <select
-              data-testid="rework-filter-status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as ReworkStatus | '')}
-              className={`w-36 ${SELECT_CONTROL_FIELD}`}
-            >
-              <option value="">全部</option>
-              {STATUS_ORDER.map((status) => (
-                <option key={status} value={status}>
-                  {STATUS_LABEL[status]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-sm text-neutral-600">
+              状态
+              <select
+                data-testid="rework-filter-status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as ReworkStatus | '')}
+                className={`w-36 ${SELECT_CONTROL_FIELD}`}
+              >
+                <option value="">全部</option>
+                {STATUS_ORDER.map((status) => (
+                  <option key={status} value={status}>
+                    {STATUS_LABEL[status]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {canWrite && (
+              <Button icon={<Plus className="w-4 h-4" />} onClick={() => setCreateOpen(true)} data-testid="rework-create">
+                开返工单
+              </Button>
+            )}
+          </div>
         </div>
 
         <p className="mb-3 shrink-0 text-xs text-neutral-500">
