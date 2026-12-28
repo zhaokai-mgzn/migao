@@ -1,5 +1,11 @@
 # 变更日志
 
+### 入库 / 出库 / 批次单号服务重启后从当天库内最大号续号，不再因当天已用 ≥20 个号反复 409（2026-12-28，issue #10709）
+
+- 入库单号 `RK-yyMMdd-NNN`、出库单号 `CK-yyMMdd-NNN`、批次号 `PC-yyMMdd-NNN` 的候选起点改为本租户当天库内最大号 + 1（mapper 新增 `selectMaxInboundNo` / `selectMaxOutboundNo` / `selectMaxBatchNo`）；进程内计数器仅在无库回落（单测）或脏后缀时兜底。
+- 修复服务重启 / 新副本从 0001 重走、当天已用 ≥20 个号时 `AtomicNoAllocator` 20 次重试全部撞号并返回 409（`入库单号连续 20 次生成失败`）的问题；原子占号（`ON CONFLICT ... DO NOTHING`）与 20 次冲突兜底 409 语义保持不变。
+- 判据：`InboundOrderServiceTest`（max+1 起点）、`InboundNoTakeRaceRealDbTest` / `OutboundNoTakeRaceRealDbTest` / `BatchNoTakeRaceRealDbTest`（重启落在已占头部后取 021 成功）、`NumberTakeTwoStepMetaGuardTest`（进程内取号计数器必须有库内起点或 DB 计数器的类级守卫）。
+
 ### 成品入库标签二维码改用订单号（内容更短、弱光/标签机更易识别），旧订单 id 深链继续可用（2026-12-28，issue #10712）
 
 - 成品入库标签二维码由 `?order=<32 位订单 id>`（约 85 字节）改为 `?order=<订单号>`（约 63 字节）；订单号缺失时回退订单 id。

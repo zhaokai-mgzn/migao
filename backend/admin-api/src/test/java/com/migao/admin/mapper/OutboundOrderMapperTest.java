@@ -62,15 +62,16 @@ class OutboundOrderMapperTest {
     }
 
     @Test
-    @DisplayName("Mapper 只有**一条**自定义语句：原子占号 INSERT（唯一性交给索引；不许加查询式取号）")
+    @DisplayName("Mapper 自定义语句：原子占号 INSERT + 当天最大号查询（issue #10709 取号起点；不许查询式取号）")
     void mapperOnlyCarriesTheAtomicNumberClaim() {
         var declared = java.util.Arrays.stream(OutboundOrderMapper.class.getDeclaredMethods())
                 .filter(m -> !m.isSynthetic()).toList();
-        assertThat(declared).as("自定义语句必须恰好一条（issue #8490 的原子占号）"
-                + "—— 多写一条 SQL 就是多一份会漂的取号口径").hasSize(1);
+        assertThat(declared).as("自定义语句只允许两条：原子占号 INSERT（issue #8490）+ 当天最大号查询（#10709）")
+                .hasSize(2);
 
-        var claim = declared.get(0);
-        assertThat(claim.getName()).isEqualTo("insertIgnoreOutboundNoConflict");
+        var claim = declared.stream()
+                .filter(m -> m.getName().equals("insertIgnoreOutboundNoConflict"))
+                .findFirst().orElseThrow();
         assertThat(claim.isAnnotationPresent(org.apache.ibatis.annotations.Select.class)
                 || claim.isAnnotationPresent(org.apache.ibatis.annotations.Update.class)
                 || claim.isAnnotationPresent(org.apache.ibatis.annotations.Delete.class))
@@ -85,5 +86,17 @@ class OutboundOrderMapperTest {
         assertThat(sql).as("不许在 SQL 里再写一套取号逻辑（SELECT / FOR UPDATE）")
                 .doesNotContainIgnoringCase("SELECT")
                 .doesNotContainIgnoringCase("FOR UPDATE");
+
+        var max = declared.stream()
+                .filter(m -> m.getName().equals("selectMaxOutboundNo"))
+                .findFirst().orElseThrow();
+        assertThat(max.isAnnotationPresent(org.apache.ibatis.annotations.Select.class))
+                .as("当天最大号查询必须是只读 @Select（只决定候选起点，不占用号）").isTrue();
+        assertThat(String.join(" ", max.getAnnotation(org.apache.ibatis.annotations.Select.class).value()))
+                .as("最大号查询只读当天已用最大号，不写库、不抢号")
+                .containsIgnoringCase("ORDER BY")
+                .containsIgnoringCase("LIMIT 1")
+                .doesNotContainIgnoringCase("INSERT")
+                .doesNotContainIgnoringCase("UPDATE");
     }
 }

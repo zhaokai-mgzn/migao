@@ -199,4 +199,18 @@ public interface InboundOrderMapper extends BaseMapper<InboundOrder> {
                       @Param("operator") String operator,
                       @Param("reason") String reason,
                       @Param("cancelledAt") OffsetDateTime cancelledAt);
+
+    /**
+     * 本租户当天已用的最大入库序号（issue #10709）：服务重启后取号起点 = 库内最大号 + 1，
+     * 不再从 0001 重走导致当天已用 ≥20 时把 20 次重试耗尽。
+     *
+     * <p>只取同一前缀下的纯数字后缀（先过滤再按「长度优先、字典序」倒排）⇒ 999 / 1000 都排得对，
+     * 脏后缀不会被 CAST 抛错打断；查不到返回 null。</p>
+     */
+    @InterceptorIgnore(tenantLine = "true")
+    @Select("SELECT inbound_no FROM inbound_orders "
+            + "WHERE tenant_id = #{tenantId} AND inbound_no LIKE (CAST(#{prefix} AS VARCHAR) || '%') "
+            + "AND inbound_no ~ ('^' || CAST(#{prefix} AS VARCHAR) || '[0-9]+$') "
+            + "ORDER BY LENGTH(inbound_no) DESC, inbound_no DESC LIMIT 1")
+    String selectMaxInboundNo(@Param("prefix") String prefix, @Param("tenantId") Long tenantId);
 }

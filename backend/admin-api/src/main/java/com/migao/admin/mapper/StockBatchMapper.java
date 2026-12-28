@@ -75,4 +75,11 @@ public interface StockBatchMapper extends BaseMapper<StockBatch> {
             + " #{b.warehouse}, #{b.receivedDate}, #{b.remark})"
             + " ON CONFLICT (tenant_id, batch_no) DO NOTHING")
     int update(@Param("b") StockBatch batch);
+
+    /** 本租户当天已用最大批次序号（issue #10709）：重启后取号起点 = 库内最大号 + 1。 */
+    @Select("SELECT batch_no FROM stock_batches "
+            + "WHERE tenant_id = #{tenantId} AND batch_no LIKE (CAST(#{prefix} AS VARCHAR) || '%') "
+            + "AND batch_no ~ ('^' || CAST(#{prefix} AS VARCHAR) || '[0-9]+$') "
+            + "ORDER BY LENGTH(batch_no) DESC, batch_no DESC LIMIT 1")
+    String selectMaxBatchNo(@Param("prefix") String prefix, @Param("tenantId") Long tenantId);
 }

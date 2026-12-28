@@ -172,6 +172,51 @@ class NumberTakeTwoStepMetaGuardTest {
                 + "（ON CONFLICT … DO NOTHING 被删 / 改名 ⇒ 当场红）").isEmpty();
     }
 
+    // ────────────────────────────────────────────── 判据 5b：进程内单号计数器必须有库内起点
+
+    /** 形如 {@code private static final AtomicInteger FOO_SEQ = new AtomicInteger(0);} 的进程内计数器。 */
+    private static final Pattern BARE_SEQ_COUNTER = Pattern.compile(
+            "(?:java\\.util\\.concurrent\\.atomic\\.)?AtomicInteger\\s+\\w+_SEQ\\s*=");
+
+    @Test
+    @DisplayName("#10709 取号计数器（AtomicInteger *_SEQ）必须有库内起点（selectMax）或 DB 计数器，禁止只靠重启归零的进程内计数器")
+    void localSequenceCountersMustBeSeededFromDb() throws IOException {
+        Path root = repoRoot();
+        List<String> offenders = scanRestartUnsafeSequenceSources(root.resolve(SERVICE_DIR));
+        System.out.println("[READING #10709 取号起点守卫] 缺少库内起点的进程内计数器=" + offenders
+                + "（合法出口：候选起点读 selectMax*No，或改用 BusinessNoCounterMapper.nextVal）");
+
+        assertThat(offenders).as("任何 AtomicInteger *_SEQ 进程内取号计数器都必须有库内起点或 DB 计数器；"
+                + "否则服务重启后从 0 重走，当天号段用满即 20 次重试耗尽（issue #10709）").isEmpty();
+
+        String bare = "private static final AtomicInteger DEMO_SEQ = new AtomicInteger(0);\n";
+        assertThat(isRestartUnsafeSequenceSource(bare))
+                .as("判别力自证：只有进程内计数器、没有库内起点 ⇒ 必须判红").isTrue();
+        assertThat(isRestartUnsafeSequenceSource(bare + "String max = demoMapper.selectMaxDemoNo(prefix);"))
+                .as("判别力自证：起点读库内最大号 ⇒ 合规").isFalse();
+        assertThat(isRestartUnsafeSequenceSource(bare + "long n = noCounterMapper.nextVal(\"DEMO\", today);"))
+                .as("判别力自证：用 DB 计数器 ⇒ 合规").isFalse();
+    }
+
+    private static List<String> scanRestartUnsafeSequenceSources(Path serviceDir) throws IOException {
+        List<String> offenders = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(serviceDir)) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String source = Files.readString(file, StandardCharsets.UTF_8);
+                if (isRestartUnsafeSequenceSource(source)) {
+                    offenders.add(file.getFileName().toString());
+                }
+            }
+        }
+        return offenders;
+    }
+
+    private static boolean isRestartUnsafeSequenceSource(String source) {
+        return BARE_SEQ_COUNTER.matcher(source).find()
+                && !source.contains("selectMax")
+                && !source.contains("noCounterMapper");
+    }
+
     // ────────────────────────────────────────────── 判据 6：判别力自证（合成语料）
 
     @Test

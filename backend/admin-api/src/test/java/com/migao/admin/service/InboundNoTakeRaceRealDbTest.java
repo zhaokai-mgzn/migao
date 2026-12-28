@@ -342,13 +342,13 @@ class InboundNoTakeRaceRealDbTest {
                 .as("deleted 默认 0").isZero();
     }
 
-    // ────────────────────────────────────────────── 判据 ④：号段耗尽 ⇒ 显式 409（fail-closed，零残行）
+    // ────────────────────────────────────────────── 判据 ④：重启落在已占头部 ⇒ 从库内最大号+1 起，仍成功
 
     @Test
-    @DisplayName("④ 重启落在「当天号段头部已被占满」：20 次重试耗尽 ⇒ 显式 409 INBOUND_NO_EXHAUSTED、零残行")
-    void exhaustedSegmentFailsClosedWithoutLeavingAnything() throws Exception {
+    @DisplayName("#10709 重启落在「当天号段头部已被占满」：起点取库内最大号+1 ⇒ 021 成功（不再 20 次耗尽 409）")
+    void restartAfterOccupiedHeadSucceedsFromMaxPlusOne() throws Exception {
         // 装置自足（与执行顺序无关）：先把该租户当天 0001..0020 占满（一天 20 张入库单太容易），
-        // 再把计数器归零（= 服务重启 / 新副本），建单就必然在 20 次预算里全撞已占号。
+        // 再把计数器归零（= 服务重启 / 新副本）—— 改前必然在 20 次预算里全撞已占号；改后从库内最大号+1 起。
         try (Connection conn = dataSource.getConnection(); Statement st = conn.createStatement()) {
             for (int i = 1; i <= EXHAUST_OCCUPIED; i++) {
                 st.execute("INSERT INTO inbound_orders (id, tenant_id, inbound_no, status, total_amount, source)"
@@ -358,7 +358,7 @@ class InboundNoTakeRaceRealDbTest {
         }
         long before = scalarLong("SELECT count(*) FROM inbound_orders WHERE tenant_id = " + EXHAUST_TENANT_ID
                 + " AND deleted = 0");
-        resetInboundSeq(0); // = 模拟重启 / 新副本（从 0001 重新走）
+        resetInboundSeq(0); // = 模拟重启 / 新副本（改前从 0001 重新走）
 
         TENANT.set(EXHAUST_TENANT_ID);
         Outcome outcome;
@@ -370,20 +370,20 @@ class InboundNoTakeRaceRealDbTest {
         long after = scalarLong("SELECT count(*) FROM inbound_orders WHERE tenant_id = " + EXHAUST_TENANT_ID
                 + " AND deleted = 0");
         long items = scalarLong("SELECT count(*) FROM inbound_order_items WHERE tenant_id = " + EXHAUST_TENANT_ID);
+        String newNo = scalarString("SELECT inbound_no FROM inbound_orders WHERE tenant_id = " + EXHAUST_TENANT_ID
+                + " AND remark = 'rw-6266-exhaust-remark' AND deleted = 0");
 
-        System.out.println("[READING #6266 ④ 号段耗尽] 已占号数=" + before + "（" + EXHAUST_OCCUPIED
-                + " = 重试上限）· 建单成功=" + outcome.success() + " 状态码=" + outcome.httpStatus()
-                + " 异常码=" + outcome.errorCode() + " 拒绝后行数=" + after + " 明细行=" + items
-                + " 耗时ms=" + ((System.nanoTime() - start) / 1_000_000L)
-                + " ⇒ " + (outcome.success() ? "❌ 静默成功了" : "显式拒绝（fail-closed）"));
+        System.out.println("[READING #10709 ④ 重启在已占头部] 已占号数=" + before + "（" + EXHAUST_OCCUPIED
+                + "）· 重启后建单成功=" + outcome.success() + " 状态码=" + outcome.httpStatus()
+                + " 新单号=" + newNo + " 建单后行数=" + after + " 明细行=" + items
+                + " 耗时ms=" + ((System.nanoTime() - start) / 1_000_000L));
 
         assertThat(before).as("装置前提：当天头部 20 个号必须已占满").isEqualTo(EXHAUST_OCCUPIED);
-        assertThat(outcome.success()).as("耗尽必须**显式拒绝**（不许静默用一个可能重复的号）").isFalse();
-        assertThat(outcome.httpStatus()).as("HTTP 状态码 = 409").isEqualTo(409);
-        assertThat(outcome.errorCode()).as("错误码 = INBOUND_NO_EXHAUSTED").isEqualTo("INBOUND_NO_EXHAUSTED");
-        assertThat(outcome.errorMessage()).as("文案说清「连续 20 次失败」并给出下一步").contains("20").contains("入库单号");
-        assertThat(after).as("拒绝时**零残行**（整笔回滚）").isEqualTo(before);
-        assertThat(items).as("拒绝时零明细行").isZero();
+        assertThat(outcome.success()).as("改后不应再因重启耗尽 20 次候选（起点 = 库内最大号 + 1）").isTrue();
+        assertThat(outcome.httpStatus()).as("HTTP 状态码 = 200").isEqualTo(200);
+        assertThat(newNo).as("新单号必须接在库内最大号 020 之后").isEqualTo(inboundNo(21));
+        assertThat(after).as("建单后恰多一行").isEqualTo(before + 1);
+        assertThat(items).as("新单恰 1 行明细").isOne();
     }
 
     // ────────────────────────────────────────────── 判据 ⑤：唯一索引在场（修法成立的前提）

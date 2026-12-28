@@ -189,6 +189,17 @@ class InboundOrderServiceTest {
         }
     }
 
+    /** 重启模拟：把进程内批次号计数器归零（改后候选起点取库内最大号，此值只作无库回落）。 */
+    private static void resetBatchSeq() {
+        try {
+            java.lang.reflect.Field seq = InboundOrderService.class.getDeclaredField("BATCH_SEQ");
+            seq.setAccessible(true);
+            ((java.util.concurrent.atomic.AtomicInteger) seq.get(null)).set(0);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("BATCH_SEQ 重置失败（字段被改名 ⇒ 判据必须一起改）", e);
+        }
+    }
+
     /** 已被占用的批次号（mock 承担 `uk_stock_batches_no` 的同语义，见 setUp）。 */
     private final java.util.Set<String> batchNosTaken = new java.util.HashSet<>();
 
@@ -229,6 +240,18 @@ class InboundOrderServiceTest {
         assertThatThrownBy(() -> service.previewBatchNos(0, TENANT))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("1~100");
+    }
+
+    @Test
+    @DisplayName("#10709 重启后批次号起点 = 库内当天最大号 + 1（当天已有 020 时取 021）")
+    void previewBatchNosStartsAfterMaxExisting() {
+        resetBatchSeq();
+        String prefix = DocNoFormat.prefix("PC", businessClock.today());
+        when(stockBatchMapper.selectMaxBatchNo(anyString(), eq(TENANT))).thenReturn(prefix + "020");
+
+        List<String> nos = service.previewBatchNos(1, TENANT);
+
+        assertThat(nos).containsExactly(prefix + "021");
     }
 
     // ============================================================ 工具
@@ -1053,6 +1076,19 @@ class InboundOrderServiceTest {
         }
 
         @Test
+        @DisplayName("#10709 重启 + 当天已用 20 个入库号：起点取库内最大号+1 ⇒ 新单 021 成功，不再 20 次耗尽 409")
+        void restartAfterOccupiedHeadUsesMaxPlusOne() {
+            givenSkuAndDetail();
+            resetInboundSeq();
+            String prefix = DocNoFormat.prefix("RK", businessClock.today());
+            when(inboundOrderMapper.selectMaxInboundNo(anyString(), eq(TENANT))).thenReturn(prefix + "020");
+
+            service.create(request(item("prod-1", 11L, 30, "12.50")), TENANT, "op");
+
+            assertThat(lastInsertedOrder.getInboundNo()).isEqualTo(prefix + "021");
+        }
+
+        @Test
         @DisplayName("🔴 原子取号（#6266）：候选在**插入那一刻**被抢 ⇒ 换号重来，建单仍成功（不再 409）")
         void createRetriesWhenTheCandidateIsSnatchedByTheInsert() {
             givenSkuAndDetail();
@@ -1073,9 +1109,9 @@ class InboundOrderServiceTest {
             }
 
             assertThat(lastInsertedOrder.getInboundNo())
-                    .as("落败的候选必须被**换号重试**吸收，而不是让这一单建不成")
+                    .as("落败的候选必须被**换号重试**吸收，而不是让这一单建不成（起点 = 002，钉住 001 后顺延 003）")
                     .isNotEqualTo(taken)
-                    .endsWith("-002");
+                    .endsWith("-003");
             verify(inboundOrderMapper, times(2)).insertIgnoreInboundNoConflict(any(InboundOrder.class));
         }
 

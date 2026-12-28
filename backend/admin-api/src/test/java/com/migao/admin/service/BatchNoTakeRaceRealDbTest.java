@@ -323,49 +323,46 @@ class BatchNoTakeRaceRealDbTest {
     // ────────────────────────────────────────────── 判据 3：重启 / 多实例同起点（可达路径）
 
     @Test
-    @DisplayName("③ 重启落在「当天号段头部已被占」时：20 次重试耗尽 ⇒ 显式 409（**不**静默用重复号）")
-    void restartIntoAnOccupiedHeadFailsClosedInsteadOfSilentlyReusing() {
-        // 真实形态：服务重启（或新副本启动）⇒ BATCH_SEQ 从 0 开始，而当天已用过 0001..00NN
-        // （NN ≥ 重试上限 20：一天的入库行数破 20 太容易了 —— 每张多行单就吃好几个号）。
-        // 本判据把「重启」直接做出来（静态计数器置 0），而不是靠推理。
-        //
-        // ⚠️ 这条同时是本设计的**已知代价**（如实登记，不是被测缺陷）：重试上限 20 + 「从头重试」
-        //    意味着「当天已用号 ≥ 20 时，重启后的第一批过账会被显式拒绝」。修前那条「单次重试上限内
-        //    跳过已占号」的语义仍在（判据 ④/⑥ 的两个实例从同一位置起步 ⇒ 落败者换号成功、
-        //    两单都落库），但**不覆盖**这个饱和形态 —— 故本判据要求它 **fail-closed（409）**，
-        //    而不是退化成「静默复用已占号」（那才会真的重号）。
-        // 装置自足（与执行顺序无关）：先把当天号段头部 0001..0020 填满（一天破 20 行太容易了 ——
-        // 每张多行单就吃好几个号），再模拟重启从 0001 重走。
-        // ⚠️ 计数器是**进程内静态**的（同类其它判据 / 别的测试类都可能把它推高）⇒ 先把起点归零，
-        //    否则填充循环的候选越过 0020，永远填不满头部（本判据第一版就是这样红的）。
-        resetBatchSeq();
-        int fill = 0;
-        while (occupiedBatchNos() < 20 && fill < 40) {
-            post(newOrder(1), "admin-6248-fill-head-" + (++fill), false);
+    @DisplayName("#10709 重启落在「当天号段头部已被占」时：起点取库内最大号+1 ⇒ 021 成功（不再 20 次耗尽 409）")
+    void restartAfterOccupiedHeadSucceedsFromMaxPlusOne() throws Exception {
+        // 真实形态：服务重启（或新副本启动）⇒ BATCH_SEQ 从 0 开始，而当天已用过 0001..0020。
+        // 改前：20 次重试全撞在头部 ⇒ 409 BATCH_NO_EXHAUSTED（已知代价）。
+        // 改后：起点取库内当天最大号 + 1 ⇒ 新号落在 020 之后，正常落库。
+        // 直接占住 TENANT_ID 当天头部 1..20（不依赖其它用例留下的号与执行顺序）。
+        try (Connection conn = dataSource.getConnection(); Statement st = conn.createStatement()) {
+            for (int i = 1; i <= EXHAUST_OCCUPIED; i++) {
+                st.execute("INSERT INTO stock_batches (tenant_id, batch_no, product_id, sku_id, sku_code,"
+                        + " inbound_no, quantity, unit_cost, amount) VALUES ("
+                        + TENANT_ID + ", '" + batchNo(i) + "', '" + PRODUCT_ID + "', "
+                        + SKU_ID + ", 'SKU-6248-IN', 'RK-6248-SEED', 1.0, 150.0000, 150.0000)"
+                        + " ON CONFLICT (tenant_id, batch_no) DO NOTHING");
+            }
         }
         int occupied = occupiedBatchNos();
         String orderId = newOrder(1);
-        resetBatchSeq(); // = 模拟重启 / 新副本（从 0001 重新走）
+        resetBatchSeq(); // = 模拟重启 / 新副本（从 0 重新走；起点应取库内最大号+1）
         Outcome outcome = post(orderId, "admin-6248-restart-saturated", false);
 
         String orderStatus = scalarString("SELECT status FROM inbound_orders WHERE id = '" + orderId + "'");
         long batchRows = scalarLong("SELECT count(*) FROM stock_batches WHERE tenant_id = " + TENANT_ID
                 + " AND inbound_order_id = '" + orderId + "' AND deleted = 0");
+        String newBatchNo = scalarString("SELECT batch_no FROM stock_batches WHERE tenant_id = " + TENANT_ID
+                + " AND inbound_order_id = '" + orderId + "' AND deleted = 0");
         int headOccupied = occupiedBatchNos();
-        System.out.println("[READING #6248 ③ 重启落在已占头部] 当天已占号数=" + occupied
-                + "（≥ 重试上限 20 ⇒ 从 0001 重走必然耗尽）· 重启后过账单=" + outcome.httpStatus()
-                + " 异常码=" + outcome.errorCode() + " 本单批次行=" + batchRows
-                + " 单终态=" + orderStatus + " 之后已占号数=" + headOccupied
-                + " ⇒ " + (outcome.success() ? "❌ 静默成功了" : "显式拒绝（fail-closed）"));
+        System.out.println("[READING #10709 ③ 重启在已占头部] 当天已占号数=" + occupied
+                + "· 重启后过账单=" + outcome.httpStatus()
+                + " 异常码=" + outcome.errorCode() + " 本单批次行=" + batchRows + " 批次号=" + newBatchNo
+                + " 单终态=" + orderStatus + " 之后已占号数=" + headOccupied);
 
-        assertThat(occupied).as("装置前提：当天已占号数必须 ≥ 重试上限，否则构造不出饱和形态")
-                .isGreaterThanOrEqualTo(20);
-        assertThat(outcome.success()).as("饱和形态必须显式拒绝（许静默用一个可能重复的号）").isFalse();
-        assertThat(outcome.httpStatus()).as("显式拒绝的 HTTP 状态码 = 409").isEqualTo(409);
-        assertThat(outcome.errorCode()).as("错误码 = BATCH_NO_EXHAUSTED").isEqualTo("BATCH_NO_EXHAUSTED");
-        assertThat(batchRows).as("拒绝时零批次落库").isZero();
-        assertThat(orderStatus).as("拒绝时单据回到 draft").isEqualTo("draft");
-        assertThat(headOccupied).as("拒绝不得消耗新号（已占号数不变）").isEqualTo(occupied);
+        assertThat(occupied).as("装置前提：当天头部 1..20 必须已占满")
+                .isEqualTo(EXHAUST_OCCUPIED);
+        assertThat(outcome.success()).as("改后不应再因重启耗尽 20 次候选").isTrue();
+        assertThat(outcome.httpStatus()).as("HTTP 状态码 = 200").isEqualTo(200);
+        assertThat(batchRows).as("本单批次行已落库").isOne();
+        assertThat(Integer.parseInt(newBatchNo.substring(newBatchNo.lastIndexOf('-') + 1)))
+                .as("新批次号必须落在当天头部 020 之后").isGreaterThan(EXHAUST_OCCUPIED);
+        assertThat(orderStatus).as("本单单据终态 = posted").isEqualTo("posted");
+        assertThat(headOccupied).as("新号在 1..20 之外（头部占用数不变）").isEqualTo(occupied);
     }
 
     // ────────────────────────────────────────────── 判据 4：跨请求窗口（注入式红证的核心）
@@ -427,35 +424,32 @@ class BatchNoTakeRaceRealDbTest {
         assertThat(bNo).as("B 的批次号（必须与 A 不同）").isNotNull().isNotEqualTo(aNo);
     }
 
-    // ────────────────────────────────────────────── 判据 5：20 次耗尽 ⇒ 显式 409
+    // ────────────────────────────────────────────── 判据 5：重启/占用头部后可继续取号
 
     @Test
-    @DisplayName("⑤ 当天号段被占满 ⇒ 20 次重试耗尽，显式 409 BATCH_NO_EXHAUSTED（不是静默重号 / 不是 500）")
-    void exhaustedBatchNoSegmentRejectsExplicitly() {
-        resetBatchSeq(); // 让第一个候选就落进被占的 0001..0020
+    @DisplayName("#10709 当天号段头部已占 20 个 ⇒ 重启后从库内最大号+1 起继续，过账成功（不再 409）")
+    void occupiedHeadStillAllowsNextBatchNoAfterRestart() {
+        resetBatchSeq();
         String orderId = newExhaustOrder();
         Outcome outcome = postExhaust(orderId, "admin-6248-exhaust");
         long batchRows = scalarLong("SELECT count(*) FROM stock_batches WHERE tenant_id = " + EXHAUST_TENANT_ID
                 + " AND inbound_no = '" + exhaustInboundNo(orderId) + "'");
         String orderStatus = scalarString("SELECT status FROM inbound_orders WHERE id = '" + orderId + "'");
+        String batchNo = scalarString("SELECT batch_no FROM stock_batches WHERE tenant_id = " + EXHAUST_TENANT_ID
+                + " AND inbound_no = '" + exhaustInboundNo(orderId) + "' AND deleted = 0");
         BigDecimal stockAfter = scalarDecimal("SELECT stock FROM product_skus WHERE id = " + EXHAUST_SKU_ID);
 
-        System.out.println("[READING #6248 ⑤ 号段耗尽] 成功=" + outcome.success()
-                + " 状态码=" + outcome.httpStatus() + " 异常码=" + outcome.errorCode()
-                + " 异常类型=" + outcome.errorCode()
-                + " 本单批次行=" + batchRows + " 单终态=" + orderStatus
+        System.out.println("[READING #10709 ⑤ 头部已占] 成功=" + outcome.success()
+                + " 状态码=" + outcome.httpStatus() + " 本单批次行=" + batchRows
+                + " 批次号=" + batchNo + " 单终态=" + orderStatus
                 + " 占用后 SKU 库存=" + stockAfter.toPlainString());
 
-        assertThat(outcome.success()).as("耗尽必须**显式拒绝**（不许静默用一个可能重复的号）").isFalse();
-        assertThat(outcome.httpStatus()).as("HTTP 状态码必须是 409（与 BusinessException 的 httpStatus 同值）")
-                .isEqualTo(409);
-        assertThat(outcome.errorCode()).as("错误码 = BATCH_NO_EXHAUSTED（用户/前端可按码处理）")
-                .isEqualTo("BATCH_NO_EXHAUSTED");
-        assertThat(outcome.errorMessage()).as("文案必须可懂（说清「连续 20 次生成失败」并给出下一步）")
-                .contains("20").contains("批次号");
-        assertThat(batchRows).as("拒绝时本单零批次落库（事务回滚）").isZero();
-        assertThat(orderStatus).as("拒绝时单据回到 draft（过账权 CAS 也一并回滚）").isEqualTo("draft");
-        assertThat(stockAfter).as("拒绝时库存不变（仍为夹具初值）").isEqualByComparingTo(INITIAL_STOCK);
+        assertThat(outcome.success()).as("头部 20 个号已被占，仍应从最大号 + 1 取号成功").isTrue();
+        assertThat(outcome.httpStatus()).as("HTTP 状态码 = 200").isEqualTo(200);
+        assertThat(batchRows).as("本单批次行已落库").isOne();
+        assertThat(batchNo).as("新批次号接在库内当天最大号 020 之后").isEqualTo(batchNo(21));
+        assertThat(orderStatus).as("本单单据终态 = posted").isEqualTo("posted");
+        assertThat(stockAfter).as("库存已加上本次入库量").isGreaterThan(INITIAL_STOCK);
     }
 
     // ────────────────────────────────────────────── 判据 6：不注入的同一形态（供修前红双向对照）
