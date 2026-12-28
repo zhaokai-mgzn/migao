@@ -241,15 +241,15 @@ describe('判据 7：常驻面摘要文案（readinessHeadline，§31 P1/P4）',
 })
 
 describe('判据 8：主线目录（MAINLINE_STEPS）的形态', () => {
-  it('恰好 7 步、键唯一，且顺序 = 依赖顺序（加工项在加工费组合之前；issue #6579 接上两步）', () => {
+  it('恰好 7 步、键唯一，且顺序 = 首页必配组顺序（报价 → 生产 → 省料；组内保留依赖顺序）', () => {
     expect(MAINLINE_STEPS.map((s) => s.key)).toEqual([
+      'calc',
+      'processing-items',
+      'fee-combinations',
       'operations',
       'routings',
       'default-route',
-      'processing-items',
-      'fee-combinations',
       'remnant-sizes',
-      'calc',
     ])
     expect(new Set(MAINLINE_STEPS.map((s) => s.key)).size).toBe(MAINLINE_STEPS.length)
   })
@@ -262,10 +262,10 @@ describe('判据 8：主线目录（MAINLINE_STEPS）的形态', () => {
       expect(s.href.startsWith('/')).toBe(true)
     }
     expect(MAINLINE_STEPS.filter((s) => s.blocking).map((s) => s.key)).toEqual([
+      'fee-combinations',
       'operations',
       'routings',
       'default-route',
-      'fee-combinations',
     ])
   })
 

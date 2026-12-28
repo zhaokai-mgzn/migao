@@ -64,13 +64,39 @@ export interface MainlineStep {
 }
 
 /**
- * 配置主线（**依赖顺序 = 渲染顺序**，见 `frontend/admin-web/src/lib/config-readiness.ts` 的用户裁定）。
+ * 配置主线（**顺序 = `CONFIG_GROUPS` 必配组顺序，即「报价 → 生产 → 省料」**，issue #10749）。
  *
- * 顺序不是审美：`加工项` 是 `加工费组合` 的输入（组合的 `items[]` 取自加工项目录），
- * 而组合命中不到 ⇒ **该行加工费收不到价**。把「用结果的人」排在「准备输入的人」前面，
- * 就是「没有一条清晰的路径」的成因。
+ * 顺序不是审美：同一顺序必须同时是首页分组卡片、域顺序、主线步骤的顺序
+ * （之前三条顺序各说各的 ⇒ 主线说「下一步」时左栏里找不到对应位置）。
+ * 依赖约束保留：`加工项` 在 `加工费组合` 之前（组合的 items[] 取自加工项目录）；
+ * `工序与单价` 在 `工艺路线` 之前，`工艺路线` 在 `默认路线` 之前。
  */
 export const MAINLINE_STEPS: readonly MainlineStep[] = [
+  {
+    key: 'calc',
+    label: '算料配置',
+    why: '用布量公式与余量口径 —— 每一项都直接改米数 = 改钱',
+    impact: '没保存过 ⇒ 全程用引擎默认值（不算错，但你以为配过）',
+    href: '/settings/params',
+    blocking: false,
+  },
+  // 🔴 issue #6579：加工项是「加工费组合」的**输入**（组合的 items[] 取自加工项目录），故排在组合之前。
+  {
+    key: 'processing-items',
+    label: '加工项',
+    why: '顾客能选的那些加工（打孔 / 拼接 / 花边 …），以及每一项怎么收费',
+    impact: '加工项全停用 ⇒ 订单里选不中它们，加工费组合也就命中不到（该行收不到价）',
+    href: '/settings?domain=processing-items',
+    blocking: false,
+  },
+  {
+    key: 'fee-combinations',
+    label: '加工费组合',
+    why: '一组选配特征 → 一个单价（元/米）',
+    impact: '组合命中不到 ⇒ 该行**收不到价**（不是 ¥0.00，是根本没价可收）',
+    href: '/production/processing-fees',
+    blocking: true,
+  },
   {
     key: 'operations',
     label: '工序与单价',
@@ -95,27 +121,8 @@ export const MAINLINE_STEPS: readonly MainlineStep[] = [
     href: '/production/routings',
     blocking: true,
   },
-  // 🔴 issue #6579：接上「加工项」这一步 —— 它是「加工费组合」的**输入**（组合的 items[] 取自
-  // 加工项目录），故排在组合**之前**（本模块头的依赖顺序纪律）。
-  {
-    key: 'processing-items',
-    label: '加工项',
-    why: '顾客能选的那些加工（打孔 / 拼接 / 花边 …），以及每一项怎么收费',
-    impact: '加工项全停用 ⇒ 订单里选不中它们，加工费组合也就命中不到（该行收不到价）',
-    href: '/settings?domain=processing-items',
-    blocking: false,
-  },
-  {
-    key: 'fee-combinations',
-    label: '加工费组合',
-    why: '一组选配特征 → 一个单价（元/米）',
-    impact: '组合命中不到 ⇒ 该行**收不到价**（不是 ¥0.00，是根本没价可收）',
-    href: '/production/processing-fees',
-    blocking: true,
-  },
-  // 🔴 issue #6579：接上「余料尺寸」这一步（**跨码步骤**）—— 读面码是 `processing:manage`
-  // （余料尺寸表读端点所属的码）。不持该码的调用方拿到的服务端载荷里**整个没有这一步**
-  // ⇒ 这里也就不会给它画一行（「不持码的域不渲染也不请求」的同口径，issue #6573）。
+  // 🔴 issue #6579：余料尺寸是**跨码步骤**（读面码 `processing:manage`）—— 不持该码时服务端
+  // 整个不发这一步 ⇒ 页面按 stepKeys 不画那一行（「不持码的域不渲染也不请求」的同口径）。
   {
     key: 'remnant-sizes',
     label: '余料尺寸',
@@ -124,18 +131,10 @@ export const MAINLINE_STEPS: readonly MainlineStep[] = [
     href: '/settings?domain=remnant-sizes',
     blocking: false,
   },
-  {
-    key: 'calc',
-    label: '算料配置',
-    why: '用布量公式与余量口径 —— 每一项都直接改米数 = 改钱',
-    impact: '没保存过 ⇒ 全程用引擎默认值（不算错，但你以为配过）',
-    href: '/settings/params',
-    blocking: false,
-  },
 ]
 
 /**
- * 第 ① 步「工序与单价」的判据。
+ * 「工序与单价」的判据。
  *
  * @param input.readFailed 两个读面（工序库 / 价目表）是否**任一读失败** ⇒ `unknown`（不谎报）
  * @param input.total 表里（价目行 ∪ 无价目行的库行）的**逻辑工序数**
@@ -167,12 +166,12 @@ export function missingBaseRoutesOf(routeNames: readonly string[]): string[] {
   return BASE_ROUTE_NAMES.filter((n) => !routeNames.includes(n))
 }
 
-/** 第 ② 步「工艺路线」：两条基础路线齐 ∧ 没有空壳路线。`missing` 传**缺的那几条的名字**。 */
+/** 「工艺路线」：两条基础路线齐 ∧ 没有空壳路线。`missing` 传**缺的那几条的名字**。 */
 export function judgeBaseRoutesStep(missing: readonly string[], emptyShells = 0): ReadinessState {
   return missing.length === 0 && emptyShells === 0 ? 'done' : 'todo'
 }
 
-/** 第 ③ 步「默认路线」：**恰好一条**才算完成（0 条 = 派不出去；多条 = 兜底终点不确定）。 */
+/** 「默认路线」：**恰好一条**才算完成（0 条 = 派不出去；多条 = 兜底终点不确定）。 */
 export function judgeDefaultRouteStep(defaultCount: number): ReadinessState {
   return defaultCount === 1 ? 'done' : 'todo'
 }

@@ -9,7 +9,7 @@
  * `?tab=params` → `router.replace('/settings/params')`）**已随形态退场** —— 本章按新形态逐条改判，
  * **并新增**下面这些更严的判据：
  *
- * - **四区十域逐字在**（`CONFIG_ZONES` / `CONFIG_DOMAINS` 是单一真值源，页面不写死字面量）；
+ * - **首页分组与域入口逐字取域目录**（`CONFIG_GROUPS` / `CONFIG_DOMAINS` 是单一真值源，页面不写死字面量）；
  * - **非当前域不挂载**（§4 首屏纪律：10 个域的表单不能同时上屏）；
  * - **同一屏只有一个就绪度**（`config-readiness` 恰一个 —— 设计 §2 判死线第 2 条）；
  * - **旧 `?tab=` 深链逐条映射到域且**不**再跳走**（仓内口径：旧深链不 404）；
@@ -257,8 +257,9 @@ import SettingsPage from '@/app/(dashboard)/settings/page'
 import { calcReadErrorCopy } from '@/app/(dashboard)/settings/page'
 import {
   CONFIG_DOMAINS,
-  CONFIG_ZONES,
-  domainsOfZone,
+  CONFIG_GROUPS,
+  domainsOfGroup,
+  optionalDomains,
   findDomain,
   mainlineStepsOfDomain,
   LEGACY_DOMAIN_ALIASES,
@@ -346,9 +347,24 @@ const VISIBLE_DOMAINS = CONFIG_DOMAINS.filter(
   (d) => d.key !== 'logistics' || WAYBILL_DOMAIN_ENABLED,
 )
 
-/** 左栏的域按钮（用 testid 取，**不靠按钮文字** —— 域标题与导航项文案相同） */
-function domainNav(key: string) {
-  return screen.getByTestId(`config-domain-${key}`)
+/** 首页（目录 + 体检；不传 `?domain=`） */
+function renderHub() {
+  mockSearchParams.mockReturnValue(new URLSearchParams())
+  return render(<SettingsPage />)
+}
+
+/** 域子页（`?domain=<key>` 直达） */
+function renderDomain(key: string) {
+  mockSearchParams.mockReturnValue(new URLSearchParams(`domain=${key}`))
+  return render(<SettingsPage />)
+}
+
+/** 首页里某个域的入口（必配 = 组内行 `config-domain-entry-*`，选配 = 卡片 `config-domain-card-*`） */
+function domainEntry(key: string) {
+  return (
+    screen.queryByTestId(`config-domain-entry-${key}`) ??
+    screen.queryByTestId(`config-domain-card-${key}`)
+  )
 }
 
 beforeEach(() => {
@@ -372,7 +388,7 @@ describe('判据 1：配置主线（G1 / §4 P1）—— 一屏只有一个就�
     // issue #6580 改判：副标题不许写实现腔的箭头链路（`user-copy-jargon-guard` S1）
     // ⇒ 现文案逐字钉住（换文案必须同时改这里，不许放宽成 /配置/ 这种恒真匹配）
     expect(
-      screen.getByText('配置本企业的口径与生产设置：先定怎么算钱，再定车间怎么干活，最后定料怎么省。'),
+      screen.getByText('把这家店的报价、生产与门店规则告诉系统：先看还缺什么，再按类进入配置。'),
     ).toBeInTheDocument()
 
     const headline = screen.getByTestId('config-readiness-headline')
@@ -462,104 +478,94 @@ describe('判据 1：配置主线（G1 / §4 P1）—— 一屏只有一个就�
 // ══════════════════════════════════════════════════════════════════════════════
 // 判据 2：左栏四区 + 八个域（G4 / 设计 §2）
 // ══════════════════════════════════════════════════════════════════════════════
-describe('判据 2：四区八域导航（逐字取自 config-center-domains —— 页面不写死字面量）', () => {
-  it('四个区的导航项都在（`config-zone-<key>`）', async () => {
-    render(<SettingsPage />)
-    await screen.findByTestId('config-domain-enterprise')
-    for (const z of CONFIG_ZONES) {
-      expect(screen.getByTestId(`config-zone-${z.key}`)).toBeInTheDocument()
-    }
-    // 八域一条不少，且**逐字**在左栏（有空区/漏域 ⇒ 红）
-    for (const d of VISIBLE_DOMAINS) {
-      expect(domainNav(d.key)).toBeInTheDocument()
+describe('判据 2：首页目录 —— 必配三组 + 选配卡片（逐字取自 config-center-domains）', () => {
+  it('三个必配组都在（`config-group-<key>`），组内域入口逐条在（`config-domain-entry-<key>`）', async () => {
+    renderHub()
+    await screen.findByTestId('config-group-quote')
+    for (const g of CONFIG_GROUPS) {
+      expect(screen.getByTestId(`config-group-${g.key}`)).toBeInTheDocument()
+      for (const d of domainsOfGroup(g.key).filter((x) => VISIBLE_DOMAINS.includes(x))) {
+        expect(
+          within(screen.getByTestId(`config-group-${g.key}`)).getByTestId(`config-domain-entry-${d.key}`),
+        ).toBeInTheDocument()
+      }
     }
   })
 
-  it('每个域都挂在它登记的那个区里（域 ↔ 区不是各写一份）', async () => {
-    render(<SettingsPage />)
-    await screen.findByTestId('config-domain-enterprise')
+  it('选配域各自一张卡片（`config-domain-card-<key>`），不在必配组里', async () => {
+    renderHub()
+    await screen.findByTestId('config-domain-card-enterprise')
+    for (const d of optionalDomains().filter((x) => VISIBLE_DOMAINS.includes(x))) {
+      expect(screen.getByTestId(`config-domain-card-${d.key}`)).toBeInTheDocument()
+      expect(screen.queryByTestId(`config-domain-entry-${d.key}`)).toBeNull()
+    }
+  })
+
+  it('首页覆盖全部可见域：不重复挂、不漏挂；不可见域（物流取号隐藏）不出现', async () => {
+    renderHub()
+    await screen.findByTestId('config-group-quote')
     for (const d of VISIBLE_DOMAINS) {
-      expect(
-        within(screen.getByTestId(`config-zone-${d.zone}`)).getByTestId(`config-domain-${d.key}`),
-      ).toBeInTheDocument()
+      expect(domainEntry(d.key), `首页缺少域入口：${d.key}`).toBeTruthy()
     }
-    // 正控：区里可见的域数之和 = 可见域总数（不重复挂、不漏挂），且**四区都不为空**
-    const inZones = CONFIG_ZONES.reduce(
-      (n, z) => n + domainsOfZone(z.key).filter((d) => VISIBLE_DOMAINS.includes(d)).length, 0)
-    expect(inZones).toBe(VISIBLE_DOMAINS.length)
-    for (const z of CONFIG_ZONES) {
-      expect(domainsOfZone(z.key).length).toBeGreaterThan(0)
+    for (const d of CONFIG_DOMAINS.filter((x) => !VISIBLE_DOMAINS.includes(x))) {
+      expect(domainEntry(d.key), `隐藏域不该出现在首页：${d.key}`).toBeNull()
     }
+    // 首屏没有任何域表单（域是独立子页）
+    expect(screen.queryAllByTestId(/^config-domain-panel-/)).toHaveLength(0)
   })
 })
 
 // ══════════════════════════════════════════════════════════════════════════════
 // 判据 3：右栏 = 当前域（§4 首屏纪律：非当前域**不挂载**）
 // ══════════════════════════════════════════════════════════════════════════════
-describe('判据 3：首屏只挂当前域（不把 8 个域的表单全渲染）', () => {
-  it('默认停在第一个可见域（= CONFIG_DOMAINS 第一个）：只挂它一个面板', async () => {
-    render(<SettingsPage />)
-    // 默认域 = CONFIG_DOMAINS 的第一个（**单一真值源**；页面不写死默认域）
-    const first = VISIBLE_DOMAINS[0].key
-    expect(screen.getByTestId(`config-domain-panel-${first}`)).toBeInTheDocument()
-    for (const d of VISIBLE_DOMAINS.filter((x) => x.key !== first)) {
-      expect(screen.queryByTestId(`config-domain-panel-${d.key}`)).toBeNull()
+describe('判据 3：首页不挂域表单；域子页只挂它自己一个面板', () => {
+  it('首页（无 `?domain=`）不渲染任何域面板（域表单都在独立子页）', async () => {
+    renderHub()
+    await screen.findByTestId('config-group-quote')
+    for (const d of VISIBLE_DOMAINS) {
+      expect(screen.queryByTestId(`config-domain-panel-${d.key}`), d.key).toBeNull()
     }
     // 非当前域的表单**不挂载**（不是 CSS 藏起来）
-    expect(screen.queryByTestId('stub-processing-board')).toBeNull()
+    expect(screen.queryByTestId('calc-caliber-panel')).toBeNull()
     expect(screen.queryByTestId('stub-routings-panel')).toBeNull()
     expect(screen.queryByTestId('param-remnant-specs')).toBeNull()
   })
 
-  it('切域只换右栏：旧面板卸载、新面板挂载（算料口径 → 企业信息）', async () => {
-    render(<SettingsPage />)
-    // 默认域（第一个）= 算料口径 ⇒ 抽出的编辑面在
+  it('域子页只挂当前域：`?domain=calc` 只有算料面板，其他域面板/组件不挂载', async () => {
+    renderDomain('calc')
+    expect(await screen.findByTestId('config-domain-panel-calc')).toBeInTheDocument()
     expect(await screen.findByTestId('calc-caliber-panel')).toBeInTheDocument()
-    fireEvent.click(domainNav('enterprise'))
-    expect(screen.getByTestId('config-domain-panel-enterprise')).toBeInTheDocument()
-    expect(screen.queryByTestId('config-domain-panel-calc')).toBeNull()
-    expect(screen.queryByTestId('calc-caliber-panel')).toBeNull()
-    expect(await screen.findByLabelText('公司名称')).toBeInTheDocument()
-  })
-
-  it('域 → 组件映射：加工项与分类 / 加工费组合 / 工艺与路线 / 余料尺寸 各挂各的', async () => {
-    render(<SettingsPage />)
-    await screen.findByTestId('config-domain-enterprise')
-
-    fireEvent.click(domainNav('processing-items'))
-    expect(screen.getByTestId('stub-processing-items')).toBeInTheDocument()
-    expect(screen.queryByTestId('stub-fee-combinations')).toBeNull()
-    expect(screen.queryByTestId('stub-routings-panel')).toBeNull()
-
-    fireEvent.click(domainNav('fee-combinations'))
-    expect(screen.getByTestId('stub-fee-combinations')).toBeInTheDocument()
+    for (const d of VISIBLE_DOMAINS.filter((x) => x.key !== 'calc')) {
+      expect(screen.queryByTestId(`config-domain-panel-${d.key}`), d.key).toBeNull()
+    }
     expect(screen.queryByTestId('stub-processing-items')).toBeNull()
-
-    fireEvent.click(domainNav('craft-route'))
-    expect(screen.getByTestId('stub-routings-panel')).toBeInTheDocument()
-    expect(screen.queryByTestId('stub-operation-price-panel')).toBeNull()
-
-    fireEvent.click(domainNav('operation-prices'))
-    expect(screen.getByTestId('stub-operation-price-panel')).toBeInTheDocument()
     expect(screen.queryByTestId('stub-routings-panel')).toBeNull()
-
-    fireEvent.click(domainNav('cutting-height'))
-    expect(screen.getByTestId('stub-cutting-height-panel')).toBeInTheDocument()
-    expect(screen.queryByTestId('stub-operation-price-panel')).toBeNull()
-
-    fireEvent.click(domainNav('remnant-sizes'))
-    expect(await screen.findByTestId('param-remnant-specs')).toBeInTheDocument()
-
   })
 
-  it('切换域后主线的读数**不重来**（同一个就绪度，不因切域重新请求或改变）', async () => {
-    render(<SettingsPage />)
-    await waitFor(() =>
-      expect(screen.getByTestId('config-readiness-headline')).toHaveTextContent('配置已完成 7/7'),
-    )
-    fireEvent.click(domainNav('notifications'))
-    expect(screen.getByTestId('config-readiness-headline')).toHaveTextContent('配置已完成 7/7')
-    // 两个第一屏读面各只发一次（切域不重拉第一屏）：聚合端点 + 算料域的整份配置
+  it('域 → 组件映射：每个域子页挂各自的面板', async () => {
+    const cases: Array<[string, string]> = [
+      ['processing-items', 'stub-processing-items'],
+      ['fee-combinations', 'stub-fee-combinations'],
+      ['operation-prices', 'stub-operation-price-panel'],
+      ['craft-route', 'stub-routings-panel'],
+      ['cutting-height', 'stub-cutting-height-panel'],
+      ['remnant-sizes', 'param-remnant-specs'],
+      ['enterprise', 'stub-doc-headers'],
+      ['business', 'settings-payment-qrcodes'],
+      ['notifications', 'config-domain-panel-notifications'],
+      ['ai', 'settings-ai-bot-name'],
+    ]
+    for (const [key, testId] of cases) {
+      const { unmount } = renderDomain(key)
+      expect(await screen.findByTestId(`config-domain-panel-${key}`), key).toBeInTheDocument()
+      expect(await screen.findByTestId(testId), `${key} 应挂 ${testId}`).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('域子页不重复拉第一屏读面：两个读面各只发一次', async () => {
+    renderDomain('notifications')
+    await screen.findByTestId('config-domain-panel-notifications')
     expect(mockConfigReadiness).toHaveBeenCalledTimes(1)
     expect(mockGetCraftCalcConfig).toHaveBeenCalledTimes(1)
   })
@@ -618,10 +624,9 @@ describe('判据 4：URL —— `?domain=` 直达 + 旧 `?tab=` 逐条映射且*
     render(<SettingsPage />)
     // 落点 = 员工管理（工人菜单在那里逐人配）；页面**不**渲染已移除的域
     await waitFor(() => expect(mockRouterReplace).toHaveBeenCalledWith('/employees'))
-    expect(screen.queryByTestId('config-domain-worker-pages')).toBeNull()
     expect(screen.queryByTestId('config-domain-panel-worker-pages')).toBeNull()
-    // 不落空白：右栏仍挂一个**现役**域的面板
-    expect(screen.getByTestId('config-domain-panel-calc')).toBeInTheDocument()
+    // 不落空白：展示首页目录（域子页不再默认挂某个域的表单）
+    expect(screen.getByTestId('settings-hub')).toBeInTheDocument()
   })
 
   it('🔴 旧深链 `?domain=worker-pages`（本页自己产出过的形态）：同样送到「员工管理」，不退到第一个可见域', async () => {
@@ -631,18 +636,19 @@ describe('判据 4：URL —— `?domain=` 直达 + 旧 `?tab=` 逐条映射且*
     expect(screen.queryByTestId('config-domain-panel-worker-pages')).toBeNull()
   })
 
-  it('点左栏域 ⇒ 页内跳转 + 高亮（G3）：`?domain=<key>` 与 `#domain-<key>` 都写进 URL', async () => {
-    render(<SettingsPage />)
-    await screen.findByTestId('config-domain-enterprise')
-    fireEvent.click(domainNav('ai'))
-    expect(window.location.search).toBe('?domain=ai')
-    expect(window.location.hash).toBe('#domain-ai')
-    // 当前域被标记（高亮 = aria-selected）
-    expect(domainNav('ai')).toHaveAttribute('aria-selected', 'true')
-    expect(domainNav('enterprise')).toHaveAttribute('aria-selected', 'false')
-    // 新形态的域用 ?domain=，**不**靠 router 送出页面
-    expect(mockRouterPush).not.toHaveBeenCalled()
-    expect(mockRouterReplace).not.toHaveBeenCalled()
+  it('首页域入口是链接（`/settings?domain=<key>`）；域子页有「返回企业基础设置」', async () => {
+    const { unmount } = renderHub()
+    const entry = await waitFor(() => {
+      const el = domainEntry('ai')
+      expect(el).toBeTruthy()
+      return el!
+    })
+    expect(entry).toHaveAttribute('href', '/settings?domain=ai')
+    unmount()
+
+    renderDomain('ai')
+    expect(await screen.findByTestId('config-domain-panel-ai')).toBeInTheDocument()
+    expect(screen.getByTestId('settings-back')).toHaveAttribute('href', '/settings')
   })
 })
 
@@ -650,37 +656,45 @@ describe('判据 4：URL —— `?domain=` 直达 + 旧 `?tab=` 逐条映射且*
 // 判据 5：域级权限（不持码 ⇒ 不渲染、不进入、也不发它的请求）
 // ══════════════════════════════════════════════════════════════════════════════
 describe('判据 5：域按 requiredCode 显隐（复用 usePermission）', () => {
-  it('不持 `production:view` ⇒ 算料 / 加工费 / 工艺三域**不在左栏**，且不挂它们的组件', async () => {
+  it('不持 `production:view` ⇒ 报价/生产组整组不出现，也不挂它们的组件', async () => {
     mockCanSee.mockImplementation((code?: string) => code !== 'production:view')
-    render(<SettingsPage />)
-    await screen.findByTestId('config-domain-enterprise')
-    // 「看得见 ⇒ 打得开」：不持码的域连导航项都不该有（不是渲染出来再让人撞 403）
-    for (const key of ['calc', 'processing-items', 'fee-combinations', 'craft-route']) {
-      expect(screen.queryByTestId(`config-domain-${key}`)).toBeNull()
+    renderHub()
+    await screen.findByTestId('config-domain-card-enterprise')
+    // 「看得见 ⇒ 打得开」：不持码的域连入口都不该有（不是渲染出来再让人撞 403）
+    for (const key of ['calc', 'processing-items', 'fee-combinations', 'special-options', 'craft-route']) {
+      expect(domainEntry(key), key).toBeNull()
     }
-    expect(screen.queryByTestId('calc-caliber-panel')).toBeNull()
-    // 三个企业级域仍在（同一个码 `system:manage`）
+    expect(screen.queryByTestId('config-group-quote')).toBeNull()
+    expect(screen.queryByTestId('config-group-production')).toBeNull()
+    // 选配域仍在（同一个码 `system:manage`）
     for (const key of ['enterprise', 'ai', 'notifications']) {
-      expect(screen.getByTestId(`config-domain-${key}`)).toBeInTheDocument()
+      expect(screen.getByTestId(`config-domain-card-${key}`)).toBeInTheDocument()
     }
   })
 
-  it('不持 `processing:manage` ⇒ 余料尺寸域不在，且**不发**它的读面（不渲染 = 不请求）', async () => {
+  it('不持 `processing:manage` ⇒ 余料尺寸入口不在，且**不发**它的读面（不渲染 = 不请求）', async () => {
     mockCanSee.mockImplementation((code?: string) => code !== 'processing:manage')
-    render(<SettingsPage />)
-    await screen.findByTestId('config-domain-enterprise')
-    expect(screen.queryByTestId('config-domain-remnant-sizes')).toBeNull()
+    renderHub()
+    await screen.findByTestId('config-group-quote')
+    expect(domainEntry('remnant-sizes')).toBeNull()
     expect(mockGetSmallItemSpecs).not.toHaveBeenCalled()
   })
 
-  it('不持 `system:manage` ⇒ 三个企业级域全不在；默认域退回第一个**可见**域', async () => {
+  it('不持 `system:manage` ⇒ 选配卡片与相关入口全不在；首页仍是目录（不退回某个域表单）', async () => {
     mockCanSee.mockImplementation((code?: string) => code !== 'system:manage')
-    render(<SettingsPage />)
-    // 第一个可见域 = 算料口径（CONFIG_DOMAINS 里第一个 requiredCode 命中的）
-    expect(await screen.findByTestId('config-domain-panel-calc')).toBeInTheDocument()
-    for (const key of ['enterprise', 'ai', 'notifications']) {
-      expect(screen.queryByTestId(`config-domain-${key}`)).toBeNull()
+    renderHub()
+    expect(await screen.findByTestId('config-group-quote')).toBeInTheDocument()
+    for (const key of ['enterprise', 'business', 'ai', 'notifications']) {
+      expect(domainEntry(key), key).toBeNull()
     }
+    expect(screen.queryByTestId('settings-related')).toBeNull()
+    expect(screen.queryByTestId('config-domain-panel-enterprise')).toBeNull()
+  })
+
+  it('`?domain=` 指向不可见的域 ⇒ 回到首页（不渲染该域、不编默认域）', async () => {
+    mockCanSee.mockImplementation((code?: string) => code !== 'system:manage')
+    renderDomain('enterprise')
+    expect(await screen.findByTestId('settings-hub')).toBeInTheDocument()
     expect(screen.queryByTestId('config-domain-panel-enterprise')).toBeNull()
   })
 })
@@ -688,42 +702,48 @@ describe('判据 5：域按 requiredCode 显隐（复用 usePermission）', () =
 // ══════════════════════════════════════════════════════════════════════════════
 // 判据 6：徽标与主线同源（G4）
 // ══════════════════════════════════════════════════════════════════════════════
-describe('判据 6：域状态徽标**与主线同源**（G4），且没被主线覆盖的域**不编读数**', () => {
-  it('算料域徽标文字 ≡ 主线里 `calc` 步的文字（同一次读数）', async () => {
-    render(<SettingsPage />)
+describe('判据 6：域/组状态徽标**与主线同源**（G4），无判据的域不编三态', () => {
+  it('首页报价组徽标文字 ≡ 算料口径域徽标文字（同一次读数）', async () => {
+    const { unmount } = renderHub()
     await waitFor(() =>
-      expect(screen.getByTestId('config-readiness-headline')).toHaveTextContent('配置已完成 7/7'),
+      expect(screen.getByTestId('config-group-state-quote')).toHaveTextContent('已配置'),
     )
-    fireEvent.click(domainNav('calc'))
-    fireEvent.click(screen.getByTestId('config-readiness-toggle'))
-    const mainlineText = screen.getByTestId('readiness-state-calc').textContent
-    expect(screen.getByTestId('config-domain-state-calc')).toHaveTextContent(mainlineText ?? '')
+    const hubText = screen.getByTestId('config-group-state-quote').textContent
+    unmount()
+
+    renderDomain('calc')
+    await waitFor(() =>
+      expect(screen.getByTestId('config-domain-state-calc')).toHaveTextContent(hubText ?? ''),
+    )
   })
 
-  it('工艺路线读面失败 ⇒ 算料域徽标仍「已配置」，主线 `calc` 步也是「已配置」（不被别步牵连）', async () => {
-    // 路线读面失败 ⇒ 服务端那两步的 facts 为空（`routings` / `default-route` 同一个读面）
+  it('工艺路线读面失败 ⇒ 生产组显示「读不到」，算料域仍「已配置」（不被别步牵连）', async () => {
     mockReadiness((steps) => {
       steps.routings = { href: '/production/routings', facts: {} }
       steps['default-route'] = { href: '/production/routings', facts: {} }
     })
-    render(<SettingsPage />)
+    const { unmount } = renderHub()
     await waitFor(() =>
-      expect(screen.getByTestId('config-readiness-headline')).toHaveTextContent('配置完成 5/7'),
+      expect(screen.getByTestId('config-group-state-quote')).toHaveTextContent('已配置'),
     )
-    fireEvent.click(domainNav('calc'))
-    expect(screen.getByTestId('config-domain-state-calc')).toHaveTextContent('已配置')
+    expect(screen.getByTestId('config-group-state-production')).toHaveTextContent('读不到')
+    unmount()
+    renderDomain('calc')
+    await waitFor(() =>
+      expect(screen.getByTestId('config-domain-state-calc')).toHaveTextContent('已配置'),
+    )
   })
 
-  it('主线没覆盖的域（企业信息 / 通知设置）**不显示**徽标 —— 不编一个读数出来', async () => {
-    render(<SettingsPage />)
-    await screen.findByTestId('config-domain-enterprise')
-    expect(screen.queryByTestId('config-domain-state-enterprise')).toBeNull()
-    fireEvent.click(domainNav('notifications'))
-    // 等它自己的读面落地再断言（否则子面板的异步 setState 会在测试外触发 act 警告）
-    expect(await screen.findByTestId('config-domain-panel-notifications')).toBeInTheDocument()
-    await waitFor(() =>
-      expect(screen.queryByTestId('config-domain-state-notifications')).toBeNull(),
-    )
+  it('无主线判据的域不编三态：选配域显示「选配」，必配组里的未判域（特殊选项 / 裁高配置）不显示徽标', async () => {
+    const r1 = renderDomain('notifications')
+    await screen.findByTestId('config-domain-panel-notifications')
+    expect(await screen.findByTestId('config-domain-state-notifications')).toHaveTextContent('选配')
+    r1.unmount()
+
+    const r2 = renderDomain('special-options')
+    await screen.findByTestId('config-domain-panel-special-options')
+    expect(screen.queryByTestId('config-domain-state-special-options')).toBeNull()
+    r2.unmount()
   })
 })
 
@@ -731,8 +751,8 @@ describe('判据 6：域状态徽标**与主线同源**（G4），且没被主�
 // 判据 7：搬迁的能力零回归（企业信息 / AI 客服 / 通知设置）
 // ══════════════════════════════════════════════════════════════════════════════
 describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
-  it('收款码（issue #7219 / #10730）：企业信息域只展示**一个**收款码 + 上传入口（不区分微信/支付宝）', async () => {
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+  it('收款码（issue #7219 / #10730）：收款与经营域只展示**一个**收款码 + 上传入口（不区分微信/支付宝）', async () => {
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=business'))
     mockGetPaymentQrcodes.mockResolvedValue({
       data: { data: { wechat: { imageUrl: 'https://oss.example.com/wx.png' } } },
     })
@@ -747,7 +767,7 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
   })
 
   it('🔴 存量只有支付宝码 ⇒ 仍只展示这一张，重新上传覆盖原槽位（issue #10730）', async () => {
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=business'))
     mockGetPaymentQrcodes.mockResolvedValue({
       data: { data: { alipay: { imageUrl: 'https://oss.example.com/ali.png' } } },
     })
@@ -768,7 +788,7 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
   })
 
   it('存量同时有微信/支付宝两行 ⇒ 只展示一张（微信优先），不再并排两张（issue #10730）', async () => {
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=business'))
     mockGetPaymentQrcodes.mockResolvedValue({
       data: {
         data: {
@@ -783,7 +803,7 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
   })
 
   it('🔴 收款码上传前先裁白边（issue #7536）：上传的是**裁后**的文件，落库的是它的 URL', async () => {
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=business'))
     mockGetPaymentQrcodes.mockResolvedValue({ data: { data: {} } })
     const original = new File(['original'], 'qr-with-margin.png', { type: 'image/png' })
     const trimmed = new File(['trimmed'], 'qr-with-margin.png', { type: 'image/png' })
@@ -807,7 +827,7 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
   })
 
   it('裁边失败（返回原文件）⇒ 照常上传，不把上传流程堵死（issue #7536）', async () => {
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=business'))
     mockGetPaymentQrcodes.mockResolvedValue({ data: { data: {} } })
     const original = new File(['original'], 'qr.png', { type: 'image/png' })
     mockTrimWhiteMarginFile.mockResolvedValue(original)
@@ -855,9 +875,9 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     expect(panel).toHaveAttribute('data-company', '测试企业')
   })
 
-  it('企业信息域：启用批量派单开关默认关闭，点击即保存（issue #10026）', async () => {
+  it('收款与经营域：启用批量派单开关默认关闭，点击即保存（issue #10026）', async () => {
     mockUpdateSettings.mockResolvedValue({ data: {} })
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=business'))
     render(<SettingsPage />)
 
     const toggle = await screen.findByRole('switch', { name: '启用批量派单开关' })
@@ -869,12 +889,12 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     expect(toast.success).toHaveBeenCalledWith('已开启批量派单')
   })
 
-  it('企业信息域：批量派单开关已开启时回填为开，点击关闭即保存', async () => {
+  it('收款与经营域：批量派单开关已开启时回填为开，点击关闭即保存', async () => {
     mockGetSettings.mockResolvedValue(
       ok({ companyName: '测试企业', logo: '', notificationEnabled: true, code: 'migao', batchDispatchEnabled: true }),
     )
     mockUpdateSettings.mockResolvedValue({ data: {} })
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=business'))
     render(<SettingsPage />)
 
     const toggle = await screen.findByRole('switch', { name: '启用批量派单开关' })
@@ -941,39 +961,32 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
 // 为什么这条是「引导」的核心：改前的形态里「去配置」是**跨页链接**（跳到 /production/routings），
 // 人跳过去以后就**回不到那条主线**了 —— 一条「走得完的路」断在半路。设计 §0 把它定成形态要求。
 // ══════════════════════════════════════════════════════════════════════════════
-describe('判据 4：主线的「去配置」跳到**本页那个域**（G3），不是跳走', () => {
-  it('展开主线 ⇒ 点「加工费组合」的去配置 ⇒ 右栏换成承载它的那个域（页内切换 + URL 跟上）', async () => {
-    render(<SettingsPage />)
+describe('判据 4：主线的「去配置」直达承载该步的域子页', () => {
+  it('展开主线 ⇒ 点「加工费组合」的去配置 ⇒ 跳到 /settings?domain=fee-combinations', async () => {
+    renderHub()
     await waitFor(() =>
       expect(screen.getByTestId('config-readiness-headline')).toHaveTextContent('配置已完成 7/7'),
     )
-    expect(screen.getByTestId('config-domain-panel-calc')).toBeInTheDocument()
+    expect(screen.getByTestId('settings-hub')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('config-readiness-toggle'))
     fireEvent.click(screen.getByTestId('readiness-goto-fee-combinations'))
 
-    await waitFor(() =>
-      expect(screen.getByTestId('config-domain-panel-fee-combinations')).toBeInTheDocument(),
-    )
-    expect(screen.queryByTestId('config-domain-panel-calc')).toBeNull()
-    // URL 也跟着走（可分享 / 可回退；与左栏点击同一条路径）
-    expect(window.location.search).toBe('?domain=fee-combinations')
+    expect(mockRouterPush).toHaveBeenCalledWith('/settings?domain=fee-combinations')
   })
 
   it('🔴 判别力：**多步共用一个域**时，任一步的去配置都落到同一个域（不会跳到不存在的域）', async () => {
-    render(<SettingsPage />)
+    renderHub()
     await waitFor(() =>
       expect(screen.getByTestId('config-readiness-headline')).toHaveTextContent('配置已完成 7/7'),
     )
     fireEvent.click(screen.getByTestId('config-readiness-toggle'))
-    // 「工艺与路线」这一个域承载三步（工序 / 路线 / 默认路线）—— 按 `config-center-domains` 的声明现取
     const steps = mainlineStepsOfDomain(findDomain('craft-route')!)
     expect(steps.length).toBeGreaterThan(1)
     for (const step of steps) {
+      mockRouterPush.mockClear()
       fireEvent.click(screen.getByTestId(`readiness-goto-${step}`))
-      await waitFor(() =>
-        expect(screen.getByTestId('config-domain-panel-craft-route')).toBeInTheDocument(),
-      )
+      expect(mockRouterPush).toHaveBeenCalledWith('/settings?domain=craft-route')
     }
   })
 })
@@ -1005,6 +1018,7 @@ describe('判据 6：算料读失败的归因 —— 403 说权限、其余说�
 
   it('页面上真的用上了：读面 rejected ⇒ 面板显示的是这条分流后的话术', async () => {
     mockGetCraftCalcConfig.mockRejectedValue({ response: { status: 503 } })
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=calc'))
     render(<SettingsPage />)
     await waitFor(() =>
       expect(screen.getByText(/不是你的权限问题/)).toBeInTheDocument(),
@@ -1031,16 +1045,15 @@ describe('判据 7：域内零 tab（两层导航并存 = 用户说的「分不�
   const TABS_NOT_YET_SPLIT: string[] = []
 
   it('除已登记的未拆域外，**每个域的面板里都没有 `role="tablist"`**', async () => {
-    render(<SettingsPage />)
-    await screen.findByTestId('config-domain-enterprise')
     for (const d of VISIBLE_DOMAINS) {
       if (TABS_NOT_YET_SPLIT.includes(d.key)) continue
-      fireEvent.click(domainNav(d.key))
-      const panel = screen.getByTestId(`config-domain-panel-${d.key}`)
+      const { unmount } = renderDomain(d.key)
+      const panel = await screen.findByTestId(`config-domain-panel-${d.key}`)
       expect(
         panel.querySelectorAll('[role="tablist"]').length,
-        `域「${d.label}」内部还有一套 tab —— 左栏已经有一套导航了（设计 §2 判死线第 3 条）`,
+        `域「${d.label}」内部还有一套 tab —— 索引页已经有一套导航了（设计 §2 判死线第 3 条）`,
       ).toBe(0)
+      unmount()
     }
   })
 
@@ -1195,8 +1208,8 @@ describe('判据 8：读面失败 ≠ 空态 / 关闭态（issue #6663）', () =
 
   it('简报设置读失败 ⇒ 显式失败态 + 重试出口（不得画成「关闭」）', async () => {
     mockBriefingGetConfig.mockRejectedValue(new Error('500'))
-    // 简报开关挂在「企业信息」域里（key=`enterprise`，没有独立的 briefing 域）
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    // 简报开关挂在「收款与经营」域里（key=`business`）
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=business'))
     render(<SettingsPage />)
 
     const failure = await screen.findByTestId('settings-briefing-read-error')
@@ -1258,9 +1271,8 @@ describe('判据 9：同一次读面失败只留一处失败信号（issue #6663
 
   // ── 微信客服接入的**发现性**（2026-11-30 用户实测：只在页面右上角一行 12px 小链接，找不到）────
   // 判的是「入口在 AI 客服域里、指对路由、按权限显隐」三件事 —— 不是皮肤。
-  it('微信客服接入入口在「AI 客服」域里可见，且指向 /settings/wechat-kf', async () => {
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=ai'))
-    render(<SettingsPage />)
+  it('微信客服接入入口在首页「相关入口」里可见，且指向 /settings/wechat-kf', async () => {
+    renderHub()
 
     const entry = await screen.findByTestId('kf-onboarding-entry')
     expect(entry).toHaveAttribute('href', '/settings/wechat-kf')
@@ -1271,12 +1283,11 @@ describe('判据 9：同一次读面失败只留一处失败信号（issue #6663
 
   it('不持 `system:manage` ⇒ 微信客服接入入口不渲染（不摆一个点不动的壳）', async () => {
     mockCanSee.mockImplementation((code?: string) => code !== 'system:manage')
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=ai'))
-    render(<SettingsPage />)
+    renderHub()
 
-    // 域面板挂载后再断言（避免「还没渲染」被当成「不存在」）
-    await waitFor(() => expect(screen.queryByTestId('config-domain-panel-ai')).toBeNull())
+    await screen.findByTestId('config-group-quote')
     expect(screen.queryByTestId('kf-onboarding-entry')).toBeNull()
+    expect(screen.queryByTestId('settings-related')).toBeNull()
   })
 })
 
@@ -1284,19 +1295,20 @@ describe('判据 9：同一次读面失败只留一处失败信号（issue #6663
 // issue #9725 / #9723：设置页管理员入口（AI 记忆 / 操作日志）按 system:manage 显隐
 // ══════════════════════════════════════════════════════════════════════════════
 describe('issue #9725：设置页管理员入口显隐', () => {
-  it('持 system:manage ⇒ AI 记忆入口在；操作日志已摘出到「组织管理」二级菜单（issue #10561）', async () => {
-    render(<SettingsPage />)
-    await screen.findByTestId('config-domain-enterprise')
-    expect(screen.getByRole('link', { name: 'AI 记忆' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: '操作日志' })).toBeNull()
+  it('持 system:manage ⇒ 首页相关入口有 AI 记忆；操作日志已摘出到「组织管理」二级菜单（issue #10561）', async () => {
+    renderHub()
+    await screen.findByTestId('config-group-quote')
+    const memory = await screen.findByTestId('ai-memory-entry')
+    expect(memory).toHaveAttribute('href', '/settings/memories')
+    expect(screen.queryByText('操作日志')).toBeNull()
   })
 
-  it('不持 system:manage ⇒ AI 记忆入口不渲染；操作日志不在设置页', async () => {
+  it('不持 system:manage ⇒ 相关入口整块不渲染；操作日志不在设置页', async () => {
     mockCanSee.mockImplementation((code?: string) => code !== 'system:manage')
-    render(<SettingsPage />)
-    await screen.findByTestId('config-domain-panel-calc')
-    expect(screen.queryByRole('link', { name: 'AI 记忆' })).toBeNull()
-    expect(screen.queryByRole('link', { name: '操作日志' })).toBeNull()
+    renderHub()
+    await screen.findByTestId('config-group-quote')
+    expect(screen.queryByTestId('ai-memory-entry')).toBeNull()
+    expect(screen.queryByText('操作日志')).toBeNull()
   })
 })
 
@@ -1305,26 +1317,26 @@ describe('issue #9725：设置页管理员入口显隐', () => {
 // 用户实测：「产品化的功能在页面上没看到入口」⇒ 记忆 / 口径学习读数进 AI 客服域，
 // C 端下单开关 + 金额上限补上控件（此前只有 PUT 接口、页面上没有任何控件）。
 // ══════════════════════════════════════════════════════════════════════════════
-describe('issue #9784：AI 客服域的 AI 能力入口与 C 端下单', () => {
-  it('AI 记忆 / 口径学习读数入口在 AI 客服域里，且指向正确路由', async () => {
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=ai'))
-    render(<SettingsPage />)
+describe('issue #9784：AI 能力入口与 C 端下单', () => {
+  it('AI 记忆 / 口径学习读数入口在首页相关入口里；C 端下单开关在 AI 客服域里', async () => {
+    const { unmount } = renderHub()
     const memory = await screen.findByTestId('ai-memory-entry')
     expect(memory).toHaveAttribute('href', '/settings/memories')
     const learning = screen.getByTestId('ai-learning-entry')
     expect(learning).toHaveAttribute('href', '/knowledge?tab=playbooks')
-    // C 端下单开闸同域可见（与「AI 客服」同一心智，不再另找页面）
-    expect(screen.getByTestId('settings-ai-ordering')).toBeInTheDocument()
+    unmount()
+
+    renderDomain('ai')
+    expect(await screen.findByTestId('settings-ai-ordering')).toBeInTheDocument()
     // issue #9786：金额上限设置已按用户裁定移除（不再有该控件）
     expect(screen.queryByTestId('settings-ai-ordering-max-amount')).toBeNull()
   })
 
-  it('不持 system:manage ⇒ AI 客服域整体不可见（入口随域一起不渲染）', async () => {
+  it('不持 system:manage ⇒ AI 客服域整体不可见（相关入口同码也不渲染）', async () => {
     mockCanSee.mockImplementation((code?: string) => code !== 'system:manage')
-    // `?domain=ai` 不存在（域不持码 ⇒ 不渲染）⇒ 落到第一个可见域（算料口径）
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=ai'))
-    render(<SettingsPage />)
-    await screen.findByTestId('config-domain-panel-calc')
+    // `?domain=ai` 不存在（域不持码 ⇒ 不渲染）⇒ 回到首页目录
+    renderDomain('ai')
+    expect(await screen.findByTestId('settings-hub')).toBeInTheDocument()
     expect(screen.queryByTestId('settings-ai-ordering')).toBeNull()
     expect(screen.queryByTestId('ai-memory-entry')).toBeNull()
     expect(screen.queryByTestId('ai-learning-entry')).toBeNull()
@@ -1344,4 +1356,67 @@ describe('issue #9784：AI 客服域的 AI 能力入口与 C 端下单', () => {
     )
   })
 
+})
+
+// ══════════════════════════════════════════════════════════════════════════════
+// issue #10749：首页目录 + 搜索 + 拆域（企业资料 / 收款与经营）
+// ══════════════════════════════════════════════════════════════════════════════
+describe('issue #10749：首页目录、搜索与拆域', () => {
+  it('首页 = 主线 + 搜索 + 必配三组 + 选配卡片（不挂任何域表单）', async () => {
+    renderHub()
+    expect(await screen.findByTestId('config-readiness')).toBeInTheDocument()
+    expect(screen.getByTestId('config-search')).toBeInTheDocument()
+    for (const g of CONFIG_GROUPS) {
+      expect(screen.getByTestId(`config-group-${g.key}`)).toBeInTheDocument()
+    }
+    for (const d of optionalDomains()) {
+      expect(screen.getByTestId(`config-domain-card-${d.key}`)).toBeInTheDocument()
+    }
+    expect(screen.queryAllByTestId(/^config-domain-panel-/)).toHaveLength(0)
+  })
+
+  it('搜索「收款码」⇒ 命中收款与经营，直达链接 /settings?domain=business；清空恢复分组', async () => {
+    renderHub()
+    const input = await screen.findByTestId('config-search')
+    fireEvent.change(input, { target: { value: '收款码' } })
+    const hit = await screen.findByTestId('config-search-result-business')
+    expect(hit).toHaveAttribute('href', '/settings?domain=business')
+    expect(screen.queryByTestId('config-group-quote')).toBeNull()
+    expect(screen.queryByTestId('config-search-result-calc')).toBeNull()
+
+    fireEvent.change(input, { target: { value: '' } })
+    expect(await screen.findByTestId('config-group-quote')).toBeInTheDocument()
+    expect(screen.queryByTestId('config-search-results')).toBeNull()
+  })
+
+  it('搜索无结果 ⇒ 说明换叫法（不落空白）', async () => {
+    renderHub()
+    fireEvent.change(await screen.findByTestId('config-search'), {
+      target: { value: '不存在的叫法xyz' },
+    })
+    const results = await screen.findByTestId('config-search-results')
+    expect(results).toHaveTextContent('没有找到')
+  })
+
+  it('拆域：收款码 / 批量派单 / 简报只在「收款与经营」，不在「企业资料」', async () => {
+    const r1 = renderDomain('business')
+    expect(await screen.findByTestId('settings-payment-qrcodes')).toBeInTheDocument()
+    expect(screen.getByTestId('settings-batch-dispatch')).toBeInTheDocument()
+    expect(screen.queryByLabelText('公司名称')).toBeNull()
+    expect(screen.queryByTestId('stub-doc-headers')).toBeNull()
+    r1.unmount()
+
+    renderDomain('enterprise')
+    expect(await screen.findByLabelText('公司名称')).toBeInTheDocument()
+    expect(await screen.findByTestId('stub-doc-headers')).toBeInTheDocument()
+    expect(screen.queryByTestId('settings-payment-qrcodes')).toBeNull()
+    expect(screen.queryByTestId('settings-batch-dispatch')).toBeNull()
+  })
+
+  it('域子页页头给「改它会怎样」+ 状态徽标；选配域标「选配」', async () => {
+    renderDomain('business')
+    expect(await screen.findByTestId('config-domain-impact-business')).toHaveTextContent('改它会影响')
+    expect(await screen.findByTestId('config-domain-state-business')).toHaveTextContent('选配')
+    expect(screen.getByTestId('settings-back')).toHaveAttribute('href', '/settings')
+  })
 })

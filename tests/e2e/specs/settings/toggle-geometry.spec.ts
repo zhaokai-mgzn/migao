@@ -28,7 +28,7 @@ test.describe('设置页开关几何完整性（issue #3924）', () => {
         body: JSON.stringify({ success: true, data: { enabled: true, generateTime: '07:30' } }),
       })
     })
-    await page.goto('/settings')
+    // 域子页由各用例按需 goto（issue #10749：首页不再内联渲染域表单）
   })
 
   // 几何断言：圆钮必须完整落在轨道内（允许 0.5px 渲染误差）
@@ -50,16 +50,18 @@ test.describe('设置页开关几何完整性（issue #3924）', () => {
     expect(knob!.y + knob!.height, '圆钮下缘不得溢出轨道下缘').toBeLessThanOrEqual(track!.y + track!.height + 0.5)
   }
 
-  test('基本设置：简报开关开启态圆钮不溢出轨道（issue #3924）', async ({ page }) => {
+  test('收款与经营：简报开关开启态圆钮不溢出轨道（issue #3924）', async ({ page }) => {
+    await page.goto('/settings?domain=business')
     await expectToggleInsideTrack(page, '启用智能每日经营简报开关')
   })
 
   test('通知设置：系统通知开关开启态圆钮不溢出轨道（issue #3924）', async ({ page }) => {
-    await page.getByRole('button', { name: /通知设置/ }).click()
+    await page.goto('/settings?domain=notifications')
     await expectToggleInsideTrack(page, '启用系统通知开关')
   })
 
   test('点击简报开关 → PUT 保存成功且状态切换（组件交互链路不回归）', async ({ page }) => {
+    await page.goto('/settings?domain=business')
     const putBodies: string[] = []
     await page.route('**/api/admin/briefing/config', async (route) => {
       if (route.request().method() === 'PUT') {
