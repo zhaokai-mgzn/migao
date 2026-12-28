@@ -135,7 +135,7 @@ MENU_TREE: Tuple[MenuNode, ...] = (
     MenuNode("customer-service", "售后工单", "/after-sales", "after_sales:view"),
     MenuNode("customer-service", "知识库", "/knowledge", "knowledge:view"),
     # 订单/商品（2026-11-06 新组；组内顺序 = 用户逐字）
-    MenuNode("orders-products", "销售订单", "/orders", "order:view"),
+    MenuNode("orders-products", "订单管理", "/orders", "order:view"),
     MenuNode("orders-products", "商品管理", "/products", "product:view"),
     MenuNode("orders-products", "价格本", "/price-books", "order:list"),
     MenuNode("orders-products", "客户列表", "/customers", "customer:view"),
@@ -251,7 +251,7 @@ NAV_FEATURES: Tuple[NavFeature, ...] = (
     NavFeature("knowledge", "知识库", (("customer-service", "知识库"),), ("知识库",)),
     NavFeature("after-sales", "售后工单（退换货）", (("customer-service", "售后工单"),), ("售后工单", "退换货")),
     # 2026-10-20（issue #7354）：菜单正名「销售订单」；旧名「订单列表」保留为说法（老用户按旧叫法仍能命中）。
-    NavFeature("orders", "销售订单（订单列表 / 订单）", (("orders-products", "销售订单"),), ("销售订单", "订单列表", "订单")),
+    NavFeature("orders", "订单管理（订单列表 / 订单）", (("orders-products", "订单管理"),), ("订单管理", "订单列表", "订单")),
     NavFeature("finance", "财务对账（对账）", (("finance-center", "财务对账"),), ("财务对账", "对账")),
     # 🔴 2026-10-24（issue #7593）：`NavFeature("approvals", …)` **同批删除** —— 判据 9 要求
     # 「登记项的主节点必须在 `menu.ts` 里」，节点撤除后留着它就是编出来的页面（判红）。
