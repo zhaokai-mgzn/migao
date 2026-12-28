@@ -1,13 +1,14 @@
 // case_ids: UI-161
 /**
- * 新增入库单：1440×700 一屏完整展示 + 宽屏两栏铺满（issue #10170）
+ * 新增入库单：主区上下区块（单据信息 → 入库明细）+ 宽屏铺满（issue #10170 / #10739）
  *
  * 与 `orders-new-responsive.spec.ts` 同一口径：
- * - 1440×700 / 1280×720：默认态（0 行明细）整页不滚动；单据信息 + 入库明细 + 吸底条都在视口内、
- *   卡片与吸底条不重叠；SkuPicker 按自身容器宽度**上下堆叠**（issue #10551 —— 修前按视口
- *   `lg:` 断点强行并排，两栏各只剩 150~250px，商品名逐字换行、库存文字被挤断）；
- * - 1920×1080：根容器无固定 max-width，主栅格铺满 page-card 内宽且 ≥xl 两栏；
- *   SkuPicker 容器够宽（≥560px）才并排、每栏 ≥250px（issue #10551）；
+ * - 2026-12-28 用户反馈（issue #10739，附小屏截图）：两栏时小屏 / 中等宽度下入库明细被挤到
+ *   视口外、展示不全；直接上下排列即可。⇒ 主区始终单列，单据信息 → 入库明细上下同宽铺满；
+ *   1440×700 / 1280×720 默认态：单据信息完整位于首屏（不被吸底条盖住），入库明细落到下方
+ *   可纵向滚动；无横向溢出。入库明细全宽后 SkuPicker 按自身容器宽度（≥560px）并排，每栏 ≥250px。
+ * - 1920×1080：根容器无固定 max-width，主栅格铺满 page-card 内宽；仍是上下区块、同宽全宽；
+ *   SkuPicker 两栏并排且每栏 ≥250px。
  * - 始终无横向溢出。
  */
 import { test, expect } from '../../fixtures'
@@ -111,11 +112,11 @@ const FIT_VIEWPORTS = [
 ] as const
 
 for (const viewport of FIT_VIEWPORTS) {
-  test.describe(`新增入库单默认态 @${viewport.width}×${viewport.height}（issue #10170）`, () => {
+  test.describe(`新增入库单默认态 @${viewport.width}×${viewport.height}（issue #10170 / #10739）`, () => {
     test.use({ viewport })
     test.setTimeout(180_000)
 
-    test('整页不滚动；单据信息 / 入库明细 / 吸底条都在视口内且不重叠', async ({ page }) => {
+    test('主区上下排列同宽；单据信息完整在首屏；无横向溢出', async ({ page }) => {
       await openInboundNew(page)
       const g = await readGeometry(page)
 
@@ -123,65 +124,62 @@ for (const viewport of FIT_VIEWPORTS) {
       expect(g.scrollWidth, '出现横向溢出').toBeLessThanOrEqual(g.viewport.width + 1)
 
       expect(g.cards.map((c) => c.title)).toEqual(['单据信息', '入库明细'])
-      const cardBoxes = g.cards.map(requireBox)
-      for (const [i, card] of g.cards.entries()) {
-        const box = cardBoxes[i]
-        expect(box.top).toBeGreaterThanOrEqual(0)
-        expect(box.bottom, `${card.title} 被顶出视口`).toBeLessThanOrEqual(g.viewport.height + 1)
+      if (!g.layout) throw new Error('新增入库单主栅格未渲染（geometry probe 找不到 inbound-new-layout）')
+      const layout = g.layout
+      const [info, lines] = g.cards.map(requireBox)
+
+      // 上下区块：两块左对齐、同宽铺满主栅格，不再左右并排
+      for (const box of [info, lines]) {
+        expect(Math.abs(box.left - layout.left), '区块没有左对齐（疑似左右分栏）').toBeLessThanOrEqual(1)
+        expect(Math.abs(box.width - layout.width), '区块未铺满主栅格宽度（疑似左右分栏）').toBeLessThanOrEqual(1)
       }
+      expect(info.bottom, '单据信息与入库明细上下重叠').toBeLessThanOrEqual(lines.top + 1)
 
       if (!g.bar) throw new Error('吸底汇总条未渲染（geometry probe 找不到 inbound-create-summary-bar）')
       const bar = g.bar
-      const maxCardBottom = Math.max(...cardBoxes.map((box) => box.bottom))
+      // 单据信息完整在首屏且不被吸底条盖住；入库明细允许落到首屏下方（整页可纵向滚动）
+      expect(info.top).toBeGreaterThanOrEqual(0)
+      expect(info.bottom, '单据信息被顶出首屏').toBeLessThanOrEqual(g.viewport.height + 1)
       expect(
-        maxCardBottom,
-        `卡片底部 ${maxCardBottom.toFixed(1)} 与吸底条顶部 ${bar.top.toFixed(1)} 重叠`,
+        info.bottom,
+        `单据信息底部 ${info.bottom.toFixed(1)} 被吸底条顶部 ${bar.top.toFixed(1)} 盖住`,
       ).toBeLessThanOrEqual(bar.top + 1)
       expect(bar.bottom).toBeLessThanOrEqual(g.viewport.height + 1)
 
-      // issue #10551：1280~1800px 视口下右栏只有 320~520px，SkuPicker 必须按容器宽度
-      // **上下堆叠**（不是视口断点)，堆叠后每块面板占满右栏卡片内宽、不再被挤成过窄双栏。
+      // issue #10551：入库明细全宽后容器 ≥560px ⇒ SkuPicker 两面板并排，每栏留有可读宽度
       if (!g.panes.product || !g.panes.sku) {
         throw new Error('SkuPicker 两面板未渲染（geometry probe 找不到 inbound-*-pane）')
       }
       const productPane = g.panes.product
       const skuPane = g.panes.sku
       expect(
-        skuPane.top,
-        '窄容器下「搜索商品 / 勾 SKU」仍并排 ⇒ 两栏被挤窄（issue #10551）',
-      ).toBeGreaterThanOrEqual(productPane.bottom - 1)
-      expect(
-        Math.abs(productPane.width - skuPane.width),
-        '堆叠后的两个面板宽度不一致',
+        Math.abs(productPane.top - skuPane.top),
+        '全宽容器下 SkuPicker 两面板未并排',
       ).toBeLessThanOrEqual(1)
-      expect(productPane.width, '堆叠后每个面板应占满右栏卡片内宽').toBeGreaterThan(300)
-      const linesCard = cardBoxes[1]
-      expect(productPane.left).toBeGreaterThanOrEqual(linesCard.left)
-      expect(skuPane.right).toBeLessThanOrEqual(linesCard.right + 1)
+      expect(productPane.right, 'SkuPicker 两面板发生重叠').toBeLessThanOrEqual(skuPane.left + 1)
+      expect(productPane.width, 'SkuPicker 左栏被挤窄').toBeGreaterThanOrEqual(250)
+      expect(skuPane.width, 'SkuPicker 右栏被挤窄').toBeGreaterThanOrEqual(250)
 
-      // 一屏断言放在后面：1280×720 的 17px 溢出是 #10392 引入的存量回归（另单 #10552），
-      // 它红时不应挡住上面 #10551 的几何判据（新判据要能在 1280 下执行到）。
-      expect(
-        g.scrollHeight,
-        `整页高 ${g.scrollHeight}px > 视口 ${g.viewport.height}px —— 默认态应一屏展示`,
-      ).toBeLessThanOrEqual(g.viewport.height + 1)
+      // 入库明细允许滚动到下方，但不得横向溢出卡片
+      expect(lines.right).toBeLessThanOrEqual(layout.right + 1)
+      expect(lines.bottom).toBeGreaterThan(g.viewport.height)
 
       await expect(page.getByRole('button', { name: '确认入库' })).toBeVisible()
     })
   })
 }
 
-test.describe('新增入库单宽屏 @1920×1080（issue #10170）', () => {
+test.describe('新增入库单宽屏 @1920×1080（issue #10170 / #10739）', () => {
   test.use({ viewport: { width: 1920, height: 1080 } })
   test.setTimeout(180_000)
 
-  test('主区铺满可用宽度；≥xl 两栏并排（不再固定 1280 居中）', async ({ page }) => {
+  test('主区铺满可用宽度；上下区块同宽（不再固定 1280 居中、不再左右分栏）', async ({ page }) => {
     await openInboundNew(page)
     const g = await readGeometry(page)
 
     expect(g.rootMaxWidth).toBe('none')
     expect(g.scrollWidth).toBeLessThanOrEqual(g.viewport.width + 1)
-    expect(g.scrollHeight).toBeLessThanOrEqual(g.viewport.height + 1)
+    expect(g.cards.map((c) => c.title)).toEqual(['单据信息', '入库明细'])
 
     if (!g.pageCard) throw new Error('page-card 未渲染（geometry probe 找不到 page-card）')
     if (!g.layout) throw new Error('新增入库单主栅格未渲染（geometry probe 找不到 inbound-new-layout）')
@@ -191,14 +189,13 @@ test.describe('新增入库单宽屏 @1920×1080（issue #10170）', () => {
     // page-card 边框 2px + 根容器内边距（2xl：p-5 = 20×2 = 40）⇒ 允许 ≤ 48
     expect(pageCard.width - layout.width, '主栅格与 page-card 内宽不一致').toBeLessThanOrEqual(48)
 
-    const [info, lines] = g.cards
-    const i = requireBox(info)
-    const l = requireBox(lines)
-    expect(Math.abs(i.top - l.top), '左右两栏顶部不对齐').toBeLessThanOrEqual(1)
-    expect(i.right, '左右两栏发生重叠').toBeLessThanOrEqual(l.left + 1)
-    expect(i.width, '左栏应比右栏宽（单据信息 3 列字段）').toBeGreaterThan(l.width)
+    const [info, lines] = g.cards.map(requireBox)
+    for (const box of [info, lines]) {
+      expect(Math.abs(box.left - layout.left), '宽屏下区块没有左对齐（疑似左右分栏）').toBeLessThanOrEqual(1)
+      expect(Math.abs(box.width - layout.width), '宽屏下区块未铺满主栅格宽度（疑似左右分栏）').toBeLessThanOrEqual(1)
+    }
+    expect(info.bottom, '单据信息与入库明细上下重叠').toBeLessThanOrEqual(lines.top + 1)
 
-    // issue #10551：宽屏容器够宽（≥560px）⇒ SkuPicker 两面板并排，且每栏留有可读宽度
     if (!g.panes.product || !g.panes.sku) {
       throw new Error('SkuPicker 两面板未渲染（geometry probe 找不到 inbound-*-pane）')
     }

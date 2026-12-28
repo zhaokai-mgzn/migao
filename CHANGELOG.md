@@ -1,4 +1,10 @@
 # 变更日志
+### 新增入库单主区改上下区块：单据信息置顶、入库明细在下（2026-12-28，issue #10739）
+
+- 新增入库单不再按视口断点（≥1280px）分左右两栏：单据信息 → 入库明细始终上下排列、同宽铺满主栅格，小屏 / 中等宽度下入库明细不再被挤到视口外（对齐 issue #10189 新增订单的上下区块口径）。
+- 1440×700 / 1280×720 默认态单据信息完整位于首屏（不被吸底条盖住），入库明细落到下方可纵向滚动；无横向溢出。入库明细全宽后 SkuPicker 两面板并排（每栏 ≥250px）。
+- 判据：`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（上下同宽 / 首屏单据信息 / 无横向溢出 / SkuPicker 并排）、`frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx`（主栅格单列、无 xl:grid-cols-）；UI-161 用例同步。
+
 ### 列表操作列动作恢复水平排列（2026-12-28，issue #10735）
 
 - 各列表「操作」列的行内动作由竖排改为**水平排列**（`flex items-center gap-3 whitespace-nowrap`），同一行依次展示；动作形态保持 #10724 统一的 `RowActionLink` 文字链。
