@@ -26,12 +26,12 @@ describe('订单列表表头/操作列密度（issue #10587 / #10594）', () => 
     expect(ORDER_TABLE).not.toContain('实收款(元)')
   })
 
-  it('行内动作容器水平排列（items-center + gap-3），不再用 flex-col / gap-1', () => {
+  it('行内动作容器纵向排列（flex-col + gap-1），不再用横向 gap-3', () => {
     const start = ORDER_TABLE.indexOf('data-testid={`order-actions-${order.id}`}')
     expect(start).toBeGreaterThanOrEqual(0)
     const container = ORDER_TABLE.slice(Math.max(0, start - 200), start + 80)
-    expect(container).toContain('flex items-center gap-3 whitespace-nowrap')
-    expect(container).not.toContain('flex-col')
+    expect(container).toContain('flex flex-col items-start gap-1 whitespace-nowrap')
+    expect(container).not.toContain('gap-3')
   })
 
   it('发货 / 确认收货动作已移除；关闭订单（原作废订单）保留；备注动作排在所有动作最后（issue #10594 / #10610）', () => {

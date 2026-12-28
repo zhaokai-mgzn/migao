@@ -322,27 +322,28 @@ export default function ReworkOrdersPage() {
                         <span className="text-xs text-neutral-400">{isOpen(row) ? '—' : '已闭环'}</span>
                       ) : (
                         <div
-                          className="flex items-center justify-start gap-3 whitespace-nowrap"
+                          className="flex flex-col items-start justify-start gap-1 whitespace-nowrap"
                           data-testid={`rework-actions-${row.id}`}
                         >
                           {acts.includes('start') ? (
-                            <RowActionLink
+                            <Button
+                              variant="secondary"
                               size="sm"
                               disabled={busy}
                               onClick={() => void runAction('start', row)}
                               data-testid={`rework-start-${row.id}`}
                             >
                               开工
-                            </RowActionLink>
+                            </Button>
                           ) : acts.includes('complete') ? (
-                            <RowActionLink
+                            <Button
                               size="sm"
                               disabled={busy}
                               onClick={() => void runAction('complete', row)}
                               data-testid={`rework-complete-${row.id}`}
                             >
                               完工
-                            </RowActionLink>
+                            </Button>
                           ) : null}
                           {acts.includes('cancel') && (
                             <RowActionLink

@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { extractApiErrorMessage, toastRequestError } from '@/lib/api-error'
 import { poolBoardApi } from '@/lib/api'
-import { Badge, Button, Card, PageHeader, SELECT_CONTROL, RowActionLink } from '@/components/ui'
+import { Badge, Button, Card, PageHeader, SELECT_CONTROL } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import {
   batchCandidateOrderIds,
@@ -765,18 +765,19 @@ export default function ProductionPoolPage() {
                             )}
                           </td>
                           <td className="sticky right-0 z-10 border-l border-neutral-100 bg-white px-4 py-2.5 text-left align-top">
-                            <RowActionLink
+                            <Button
                               size="sm"
-                              disabled={(order.isOutsourced && !processorId) || singlePending === order.orderId}
+                              disabled={order.isOutsourced && !processorId}
                               onClick={() => void dispatchSingle(order)}
+                              loading={singlePending === order.orderId}
                               data-testid={
                                 order.isOutsourced
                                   ? `pool-outsourced-dispatch-${order.orderId}`
                                   : `pool-dispatch-single-${order.orderId}`
                               }
                             >
-                              {singlePending === order.orderId ? '派单中…' : '立即派单'}
-                            </RowActionLink>
+                              立即派单
+                            </Button>
                           </td>
                         </tr>
                       ))}

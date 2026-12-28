@@ -16,7 +16,6 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { usePermission } from '@/lib/permission'
 import { Modal } from '@/components/ui'
-import RowActionLink from '@/components/ui/RowActionLink'
 import { FIELD_CONTROL } from '@/components/ui/FormPanel'
 import { SELECT_CONTROL } from '@/components/ui/Select'
 import {
@@ -500,15 +499,17 @@ export default function OptionCatalogPanel() {
                       </div>
                     </td>
                     <td className="py-3 pr-4">
-                      <RowActionLink
-                        size="xs"
-                        tone="danger"
+                      <button
+                        type="button"
+                        aria-label={`删除「${group.key}」`}
                         data-testid={`option-catalog-delete-${group.key}`}
+                        data-write-exit="special-options"
                         disabled={!canManage || busy || creating || deleting}
                         onClick={() => setDeleteTarget(group)}
+                        className="whitespace-nowrap rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50 disabled:opacity-50"
                       >
                         删除
-                      </RowActionLink>
+                      </button>
                     </td>
                   </tr>
                 )

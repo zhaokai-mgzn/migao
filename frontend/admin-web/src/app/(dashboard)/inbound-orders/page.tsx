@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Plus, RotateCcw, Search, Send, Ban, PackageOpen, Upload, Download } from 'lucide-react'
 import { toast } from 'sonner'
 import { inboundOrderApi, warehouseApi } from '@/lib/api'
-import { Modal, Button, Input, Select, Badge, PageCard, PageHeader, ListToolbar, Pagination, TableSkeleton, RowActionLink } from '@/components/ui'
+import { Modal, Button, Input, Select, Badge, PageCard, PageHeader, ListToolbar, Pagination, TableSkeleton } from '@/components/ui'
 import type { InboundOrder, InboundOrderLine, InboundOrderStatus, OpeningImportReport } from '@/types'
 import type { Warehouse } from '@/types/stocktake'
 import { cn } from '@/lib/utils'
@@ -514,9 +514,9 @@ export default function InboundOrdersPage() {
                     修法 = 用「行底色叠在卡片白底上」的**等效不透明色**：`#faf7f2`（实测同值）
                     ⇒ alpha=1，且与行底色在同一像素上等色（观感不变）。 */}
                 <td data-testid={`inbound-action-${row.id}`} className="sticky right-0 z-10 border-l border-neutral-100 bg-[#faf7f2] px-3 py-2.5 text-left whitespace-nowrap">
-                  <RowActionLink size="sm" onClick={() => void openDetail(row.id)}>
+                  <Button variant="ghost" size="sm" onClick={() => void openDetail(row.id)}>
                     详情
-                  </RowActionLink>
+                  </Button>
                 </td>
               </tr>
             ))}

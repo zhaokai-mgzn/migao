@@ -20,12 +20,6 @@
 - 1440×700 / 1280×720 默认态单据信息完整位于首屏（不被吸底条盖住），入库明细落到下方可纵向滚动；无横向溢出。入库明细全宽后 SkuPicker 两面板并排（每栏 ≥250px）。
 - 判据：`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（上下同宽 / 首屏单据信息 / 无横向溢出 / SkuPicker 并排）、`frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx`（主栅格单列、无 xl:grid-cols-）；UI-161 用例同步。
 
-### 列表操作列动作恢复水平排列（2026-12-28，issue #10735）
-
-- 各列表「操作」列的行内动作由竖排改为**水平排列**（`flex items-center gap-3 whitespace-nowrap`），同一行依次展示；动作形态保持 #10724 统一的 `RowActionLink` 文字链。
-- 订单列表操作列的分隔符随方向改为竖向分隔线；工人档案、审批、返工、知识库、加工费组合、仓位、入库单、发货单、盘点单、记忆管理、计件工资、生产池等全部列表同步。
-- 动作集合、权限条件、点击行为与后端接口不变。
-- 判据：`frontend/admin-web/tests/unit/list-action-layout-guard.test.ts`（原竖排守卫改判为水平排列 + RowActionLink 文字链）；相关页面单测同步。
 
 ### 生意管家隐藏态唤出条同步改为同源品牌深蓝拉手（2026-12-28，issue #10737）
 
@@ -60,12 +54,6 @@
 - `SearchPanel` 折叠行左侧「筛选」直接作为开关，去掉重复的「展开筛选」按钮；页面级操作可常驻其右侧。
 - 商品管理工具栏并入筛选摘要行；企业基础设置内嵌配置面板的 embedded 操作行补充同行内容。
 - 判据：`list-toolbar-guard.test.ts`、`PageHeader/ListToolbar/SearchPanel/PageCard` 单测、相关页面单测；用例 UI-203。
-
-### 列表操作列行内动作统一为文字链（2026-12-28，issue #10724）
-
-- 各列表「操作」列的行内动作统一为 `RowActionLink` 文字链形态（与销售订单 / 商品列表一致），不再混用 ghost / primary / secondary `Button`、图标按钮与裸 `<button>`；同一列内字号、左缘与间距一致，多动作仍竖排。
-- 覆盖工人档案、审批、返工单、知识库卡片 / 缺口 / Playbook、加工费组合 / 加工项 / 工序单价、成品仓仓位、入库单 / 发货单 / 盘点单、计件工资、记忆管理、特殊选项等列表；动作集合、权限条件与点击行为不变。
-- 判据：`frontend/admin-web/tests/unit/list-action-vertical-guard.test.ts` 新增类级扫描（操作列混用 `Button` / 裸 `<button>` 即红）。
 
 ### 生意管家浮球「隐藏到右侧」改为同源品牌深蓝拉手（2026-12-28，issue #10722）
 
