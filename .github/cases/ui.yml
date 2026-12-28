@@ -8044,3 +8044,36 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-208
+    legacy_id: ""
+    title: "出库单弹窗底部动作只渲染一排：新建出库单走 Modal footer（取消 / 确认出库），详情底部为「关闭」（issue #10774）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - outbound
+      - modal
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-28：出库单的按钮重复了（截图：新建出库单（布料）弹窗底部同时出现「取消 / 确认出库」与默认「取消 / 确定」）。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 OutboundOrdersPage（mock 接口）；类级守卫扫描 admin-web src/**/*.tsx 中未传 footer 的 Modal 正文。"
+    data_checks:
+      - "判据 1（会红）：新建出库单弹窗内「确认出库」「取消」各只出现 1 次，不出现默认「确定」，且 outbound-submit 不在 modal-body 内。执行点 = tests/unit/pages/outbound-orders.test.tsx。"
+      - "判据 2（会红）：出库单详情弹窗底部为「关闭」（outbound-detail-close），不出现默认「取消 / 确定」。执行点 = tests/unit/pages/outbound-orders.test.tsx。"
+      - "判据 3（类级守卫）：全仓无「Modal 未传 footer 且正文含 <Button>」的用法；守卫自带红证样本（无 footer + 正文按钮命中，有 footer 或不含按钮不命中）。执行点 = tests/unit/modal-footer-actions-guard.test.ts。"
+    skip_reason: "[backend-contract] 纯前端弹窗交互断言，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-28 新增（issue #10774）：出库单新建弹窗动作移入 Modal footer，去掉重复的默认取消/确定；详情弹窗底部改为关闭；补类级守卫。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx"
+        - "frontend/admin-web/tests/unit/modal-footer-actions-guard.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []

@@ -515,7 +515,22 @@ export default function OutboundOrdersPage() {
         <WarehouseLocationPanel canWrite={canWrite} refreshKey={locationsRefreshKey} />
       )}
 
-      <Modal open={createOpen} onClose={closeCreate} title="新建出库单（布料）" width={960}>
+      <Modal
+        open={createOpen}
+        onClose={closeCreate}
+        title="新建出库单（布料）"
+        width={960}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeCreate} disabled={submitting}>
+              取消
+            </Button>
+            <Button onClick={() => void submitCreate()} loading={submitting} data-testid="outbound-submit">
+              确认出库
+            </Button>
+          </>
+        }
+      >
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -604,18 +619,20 @@ export default function OutboundOrdersPage() {
             提交即出库：库存不足会整笔拒绝（不会扣成负数），失败时不会留下任何单据或台账。
           </p>
 
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={closeCreate} disabled={submitting}>
-              取消
-            </Button>
-            <Button onClick={() => void submitCreate()} loading={submitting} data-testid="outbound-submit">
-              确认出库
-            </Button>
-          </div>
         </div>
       </Modal>
 
-      <Modal open={detail !== null} onClose={() => setDetail(null)} title={`出库单 ${detail?.outboundNo || ''}`} width={860}>
+      <Modal
+        open={detail !== null}
+        onClose={() => setDetail(null)}
+        title={`出库单 ${detail?.outboundNo || ''}`}
+        width={860}
+        footer={
+          <Button variant="secondary" onClick={() => setDetail(null)} data-testid="outbound-detail-close">
+            关闭
+          </Button>
+        }
+      >
         {detail && (
           <div className="space-y-3 text-sm" data-testid="outbound-detail">
             <div className="grid gap-2 sm:grid-cols-2">
