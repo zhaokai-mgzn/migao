@@ -456,7 +456,8 @@ export default function FloatingAssistant() {
           <button
             onClick={togglePanel}
             className={cn(
-              'relative w-10 h-10 rounded-full',
+              // z-10：呼吸光环随球放大时也不会盖住/拦走右侧拉手（拉手 z-20 在球之上）
+              'relative z-10 w-10 h-10 rounded-full',
               'flex items-center justify-center',
               'shadow-float',
               'hover:shadow-float hover:scale-110',
@@ -470,30 +471,36 @@ export default function FloatingAssistant() {
             <MibaoLogo size={40} className="relative rounded-full" />
           </button>
 
-          {/* 「隐藏到右侧」角标（issue #9498）：**长在浮球上** —— 贴在右上角、压住球面 8px，
-              白底细边 + 轻阴影 ⇒ 读作「球上的一个小把手」，而不是页面里另一个孤立的圆点。
+          {/* 「隐藏到右侧」拉手（issue #10722 重设计；原 #9498 的白底圆形角标与机器人图标不搭）：
+              **长在浮球上**、且与 MibaoLogo **同一套品牌深蓝渐变**（mb-bg：6a84ac → 48618f → 2e3d5c）+ 白色 chevron +
+              细边 + 轻阴影；从球右缘水平伸出、垂直居中，左缘（4px）搭在球面上 ⇒ 读作浮球自带的收起拉手，
+              而不是贴在球上的白圆点。拉手必须在球之上（z-20 > 球 z-10）：球 hover 放大 + 呼吸光环向外扩散，
+              若压在拉手上面会拦走点击（首版 z-0 实测被球子树 intercept）。
               单独渲染不嵌进球里：按钮套按钮是无效 HTML，两个点击目标会互相吞掉。 */}
           <button
             type="button"
             data-testid="float-fab-hide"
             onClick={hideFab}
             className={cn(
-              'absolute -right-1 -top-1 z-10 w-[18px] h-[18px] rounded-full',
-              'flex items-center justify-center bg-white text-neutral-500 border border-neutral-200/90 shadow-sm',
-              'hover:text-primary-600 hover:border-primary-300 hover:scale-110',
-              // 平时不挂一块白角标（issue #9504：常驻硬角标显得"贴上去一块"）——
-              // 鼠标进到浮球上（或键盘聚焦）才浮现；触摸设备（pointer: coarse）无 hover ⇒ 常驻。
-              'opacity-0 pointer-events-none',
-              'group-hover/fab:opacity-100 group-hover/fab:pointer-events-auto',
-              'group-focus-within/fab:opacity-100 group-focus-within/fab:pointer-events-auto',
-              'focus-visible:opacity-100 focus-visible:pointer-events-auto',
-              '[@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:pointer-events-auto',
+              'absolute -right-4 top-1/2 z-20 h-7 w-5 -translate-y-1/2 rounded-r-full',
+              'flex items-center justify-end pr-px text-white',
+              'bg-gradient-to-br from-[#6a84ac] via-[#48618f] to-[#2e3d5c]',
+              // 只描上/右/下三边：左缘不画线，与球面同色渐变自然衔接
+              'border-y border-r border-white/25 shadow-[0_2px_6px_rgba(24,24,27,0.22)]',
+              'hover:brightness-110 active:scale-95',
+              // 平时不露出（issue #9504：常驻显得"贴上去一块"）——鼠标进到浮球上（或键盘聚焦）才滑出；
+              // 触摸设备（pointer: coarse）无 hover ⇒ 常驻。
+              'opacity-0 pointer-events-none translate-x-1',
+              'group-hover/fab:opacity-100 group-hover/fab:pointer-events-auto group-hover/fab:translate-x-0',
+              'group-focus-within/fab:opacity-100 group-focus-within/fab:pointer-events-auto group-focus-within/fab:translate-x-0',
+              'focus-visible:opacity-100 focus-visible:pointer-events-auto focus-visible:translate-x-0 focus-visible:ring-2 focus-visible:ring-primary-300',
+              '[@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:pointer-events-auto [@media(pointer:coarse)]:translate-x-0',
               'transition-all duration-200 ease-in-out',
             )}
             title="隐藏到右侧"
             aria-label="隐藏到右侧"
           >
-            <ChevronRight className="w-2.5 h-2.5" strokeWidth={2.5} />
+            <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.5} />
           </button>
         </div>
       )}

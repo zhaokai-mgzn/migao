@@ -385,6 +385,35 @@ describe('FloatingAssistant', () => {
     expect(screen.queryByTitle('打开生意管家')).not.toBeInTheDocument()
   })
 
+  // ── 隐藏控件的设计契约（issue #10722）：与 MibaoLogo 同源品牌深蓝拉手，不再是贴在球上的白底圆角标 ──
+  it('隐藏控件是品牌深蓝渐变拉手（白 chevron、从球右缘伸出），不再是独立白底圆角标', () => {
+    render(<FloatingAssistant />)
+    const hideControl = screen.getByLabelText('隐藏到右侧')
+    // 色板与 MibaoLogo 的底色渐变逐值同源（MibaoLogo.tsx 的 mb-bg）
+    expect(hideControl.className).toContain('from-[#6a84ac]')
+    expect(hideControl.className).toContain('via-[#48618f]')
+    expect(hideControl.className).toContain('to-[#2e3d5c]')
+    // 右缘拉手形态：右侧圆角、水平伸到球外，垂直居中；左缘搭在球面上
+    expect(hideControl.className).toContain('rounded-r-full')
+    expect(hideControl.className).toContain('-right-4')
+    expect(hideControl.className).toContain('-translate-y-1/2')
+    // 拉手在球之上（z-20 > 球 z-10）：球 hover 放大 + 呼吸光环外扩不会拦走拉手点击（首版 z-0 实测 intercept）
+    expect(hideControl.className).toContain('z-20')
+    expect(hideControl.className).not.toContain('bg-white')
+    expect(hideControl.className).not.toContain('border-neutral-200')
+    // 图标白色反色 + 右向 chevron（方向语义 = 往右收起）
+    expect(hideControl.className).toContain('text-white')
+    const chevron = within(hideControl).getByTestId('icon-chevron-right')
+    expect(chevron.getAttribute('class')).toContain('w-3.5')
+    // 浮球自身 z-10，拉手层级必须高于它
+    expect(screen.getByTitle('打开生意管家').className).toContain('z-10')
+    // 浮现/隐藏行为不变：平时不可见不接事件，hover/聚焦/触摸才露出
+    expect(hideControl.className).toContain('opacity-0')
+    expect(hideControl.className).toContain('pointer-events-none')
+    expect(hideControl.className).toContain('group-hover/fab:opacity-100')
+    expect(hideControl.className).toContain('[@media(pointer:coarse)]:opacity-100')
+  })
+
   it('生意管家机器人图标统一用 MibaoLogo（浮球 / 浮窗头部 / 最小化头部），不再出现 🤖 emoji', () => {
     const { container } = render(<FloatingAssistant />)
     const fabLogo = within(screen.getByTitle('打开生意管家')).getByTestId('mibao-logo')
