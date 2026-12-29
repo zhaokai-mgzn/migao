@@ -165,7 +165,7 @@ vi.mock('@/components/orders', async (importOriginal) => {
     useEffect(() => {
       if (poFixture.current) props.onStatusChange?.(poFixture.current)
     }, [])
-    return <div data-testid="po-block">ProcessingOrderBlock</div>
+    return <div data-testid="po-block" data-is-fabric={String(Boolean(props.isFabricOrder))}>ProcessingOrderBlock</div>
   },
   // 订单加急 / 到货日改单控件（issue #5177）：本文件验的是详情页既有区块与操作区，
   // 该控件的判据在 tests/unit/components/OrderUrgencyPanel.test.tsx ⇒ 这里替身成空壳
@@ -1471,6 +1471,29 @@ describe('OrderDetailPage', () => {
     //    （issue #7544 起加工单块不再自带打印按钮 —— 打印统一走页面级入口，故锚点换回页面事实）
     expect(screen.getByTestId('po-block')).toBeInTheDocument()
     expect(container.textContent).not.toContain('加载订单详情失败')
+  })
+
+  // issue #10796：整卷面料单（无作业单）靠 isFabricOrder 区分「没标售卖形态」⇒ 页面必须把布料行信号传给作业单块
+  it('#10796 订单含布料行 ⇒ 把 isFabricOrder 传给作业单块（整卷面料单不再误报「没标售卖形态」）', async () => {
+    mockGetOrder.mockResolvedValue({
+      data: {
+        data: {
+          ...mockOrder,
+          work_order_kind: null,
+          items: [
+            {
+              ...mockOrder.items[0],
+              processingInfo: { saleForm: '布料', sellingMethod: 'full_roll' },
+            },
+          ],
+        },
+      },
+    })
+
+    render(<OrderDetailPage />)
+    await screen.findAllByText(mockOrder.orderNo)
+
+    expect(await screen.findByTestId('po-block')).toHaveAttribute('data-is-fabric', 'true')
   })
 
   // issue #10385：工人换批后，订单详情的「作业单」块要能看到分配批 ≠ 实际裁剪批

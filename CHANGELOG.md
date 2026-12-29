@@ -9,6 +9,12 @@
 - 客户详情新增「水洗唛抬头」：填写后，该客户所有订单的水洗唛抬头直接印这个 title（替代企业名称 / 当前单据抬头）；留空则维持原有取值链（当前单据抬头 → 企业名称）。纸面与打印预览不出现任何「客户专属」提示或标注。
 - 只影响水洗唛抬头行，报价单 / 销售单 / 加工单抬头不受影响；系统打印、蓝牙直连、打印站三条通道同源。
 - 判据：`frontend/admin-web/tests/unit/lib/wash-label-content.test.ts`、`frontend/admin-web/tests/unit/components/TaskCardPrint.test.tsx`、`frontend/admin-web/tests/unit/pages/customer-detail.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/service/CustomerServiceTest.java`、`OrderQueryServiceTest.java`。
+### 面料单文案与展示口径修正：整卷面料单不再误报「没标售卖形态」、作业说明去掉「打包」、布料清单不再提示「未选加工类型」（2026-12-29，issue #10796）
+
+- 整卷面料单（`sellingMethod=full_roll`）订单详情「作业单」区改为说明「该订单无需作业单 —— 整卷面料单不进入生产，发货时直接生成原料出库单」，不再显示「不是卖布单 / 还没有标记售卖形态 / 请重新下单」的误导文案。
+- 出库作业单说明改为「卖布单只做出库作业（裁剪）」（面料单现行只有裁剪一道工序，issue #10390 / #10408）；工艺路线页基础路线说明同步去掉「打包」。
+- 面料单生产明细「精裁输出清单」不再提示「未选加工类型（定高买宽 / 定宽买高）」（布料单按米卖、没有加工类型）；用料 / 批次列照常展示。
+- 判据：`frontend/admin-web/tests/unit/components/ProcessingOrderBlock.test.tsx`、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`、`frontend/admin-web/tests/unit/pages/production-routings.test.tsx`、`frontend/admin-web/tests/unit/fabric-copy-guard.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingSetReadServiceTest.java`；用例 PG-091 / UI-115。
 
 ### 返工单列表展示优化：数据格不竖排折行、长原因截断、关联售后单显示单号（2026-12-28，issue #10788）
 

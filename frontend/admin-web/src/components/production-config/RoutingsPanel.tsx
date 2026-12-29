@@ -72,7 +72,7 @@ export function RoutingsPanel({
         <div>
           <h2 className="text-base font-medium text-neutral-900">工艺路线（路线与规则）</h2>
           <p className="mt-0.5 text-sm text-neutral-500">
-            一条路线 = 一组工序，作业单按命中的路线走（同组工序不分先后）；基础的两条分别是成品帘加工与卖布单出库作业（裁剪 / 打包）。
+            一条路线 = 一组工序，作业单按命中的路线走（同组工序不分先后）；基础的两条分别是成品帘加工与卖布单出库作业（裁剪）。
           </p>
         </div>
       )}
