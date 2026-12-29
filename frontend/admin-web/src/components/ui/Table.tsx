@@ -28,6 +28,12 @@ export interface TableColumn<T> {
    * 本 prop 把同一形态接进共享表；**默认 false = 其它消费方零影响**。
    */
   stickyRight?: boolean
+  /**
+   * 自定义表头内容（可选）。用于需要交互控件的表头列（如商品列表的「全选」复选框）——
+   * 渲染在 `<th>` 内与数据格同一 `px-4` 起点，天然与列内控件对齐；不使用覆盖层/绝对定位，
+   * 因此横向滚动时随表头一起滚动，不会被固定悬浮。
+   */
+  headerRender?: () => ReactNode
   render?: (record: T, index: number) => ReactNode
 }
 
@@ -108,7 +114,11 @@ function Table<T extends Record<string, any>>({
                 onClick={() => column.sortable && onSort?.(column.key)}
               >
                 <div className="flex items-center gap-1 min-w-0">
-                  <span className="whitespace-nowrap truncate" title={column.title}>{column.title}</span>
+                  {column.headerRender ? (
+                    column.headerRender()
+                  ) : (
+                    <span className="whitespace-nowrap truncate" title={column.title}>{column.title}</span>
+                  )}
                   {column.sortable && (
                     <span className="flex flex-col flex-shrink-0">
                       <ChevronUp className={cn('w-3 h-3 -mb-1', sortField === column.key && sortOrder === 'asc' ? 'text-primary-600' : 'text-neutral-300')} />

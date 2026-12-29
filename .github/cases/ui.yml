@@ -8561,3 +8561,29 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-223
+    legacy_id: ""
+    title: "商品列表页：全选复选框移入表头单元格，与行选择框对齐且不固定"
+    domains:
+      - ui
+      - products
+    tier: normal
+    tags: [ui, products, table, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商品列表页：表头的全选框错位并且被固定展示了，把商品的选择框跟全选的选择框对齐，但全选选择框不要固定。"
+    precondition: "vitest 组件单测夹具（ProductTable defaultProps，mock next/image）；不依赖真实服务与数据库"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：全选复选框位于 thead 第一列表头内（data-testid=products-select-all），与 tbody 行选择框同用 px-4 单元格起点、同 w-4 h-4 尺寸。执行点 = frontend/admin-web/tests/unit/components/ProductTable.test.tsx。"
+      - "判据 2（会红）：全选复选框不再固定——表头 th 不含 sticky/absolute，旧的 .absolute.top-0.left-0 覆盖层不存在，checkbox 祖先链无 absolute/fixed。执行点 = 同上。"
+      - "判据 3：点击表头全选选中当前页全部商品；无数据时不渲染全选。执行点 = 同上。"
+    skip_reason: "[backend-contract] 纯前端表格表头调整，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10852）：全选复选框内联到 Table 表头单元格（TableColumn.headerRender），移除绝对定位覆盖层，与行选择框对齐。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ProductTable.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
