@@ -507,12 +507,12 @@ class WorkerCuttingHeightNullProductIdTest {
                 // issue #7636：商品货号（工人屏「货号」）—— 产出方 `productCodesOf` 的空集分支是 `Map.of()`，
                 // 键 = `order_items.product_id`（存量明细可为空）⇒ 调用点必须显式短路空键。
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|productCodeByProductId",
-                        new IndexSite("productCodeByProductId", "productCodesOf", "productId", "item.getProductId()", 913,
+                        new IndexSite("productCodeByProductId", "productCodesOf", "productId", "item.getProductId()", 916,
                                 Verdict.KEY_NULLABLE,
                                 "`productId == null ? null : productCodeByProductId.get(productId)` 显式短路"
                                         + "（空键交给不可变表 = NPE，issue #6219 同族；本行新增时曾实测红）"
                                         // 2026-12-14 / issue #9851：views 删除 seq 后行号 897→893，判定未变。
-                                        + "（2026-12-14 / issue #9851：去 seq 后行号 897→893）")),
+                                        + "（2026-12-14 / issue #9851：去 seq 后行号 897→893；2026-12-29 / issue #10813：rebase 后按当前行号 916）")),
                 // ── 存量同族风险点（本包文件族外，**不顺手改**）：键可能为 null 且本文件内无处置。
                 //    承载体 = 独立 issue #6226（主会话按 origin/main 逐字复核开单）⇒ 本判据不在此红，
                 //    但条目仍受「未登记即红 / 台账不许陈旧」约束。──

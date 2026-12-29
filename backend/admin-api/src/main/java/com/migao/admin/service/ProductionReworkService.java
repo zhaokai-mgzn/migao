@@ -697,7 +697,7 @@ public class ProductionReworkService {
     }
 
     private java.time.LocalDate businessClockToday() {
-        return businessClock == null ? java.time.LocalDate.now() : businessClock.today();
+        return businessClock == null ? java.time.OffsetDateTime.now().toLocalDate() : businessClock.today();
     }
 
     private static BigDecimal nz(BigDecimal value) {
