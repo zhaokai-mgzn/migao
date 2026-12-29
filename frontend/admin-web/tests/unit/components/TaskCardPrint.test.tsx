@@ -499,6 +499,22 @@ describe('TaskCardPrint（水洗唛 竖版 50mm×150mm 单列，issue #10534）'
     companyNameStub.value = ''
   })
 
+  it('🔴 issue #10797：客户专属水洗唛抬头直接替代企业名（纸面不出现「客户专属」提示）', () => {
+    companyNameStub.value = '亿家纺织'
+    const first = printCard({ washLabelTitle: '专属布艺' })
+    const headers = screen.getAllByTestId('task-card-company')
+    expect(headers[0]).toHaveTextContent('专属布艺')
+    expect(headers[0]).not.toHaveTextContent('亿家纺织')
+    expect(headers[0]).not.toHaveTextContent('水洗唛抬头')
+    expect(headers[0]).not.toHaveTextContent('客户专属')
+    first.unmount()
+    // 未配置 ⇒ 回落企业名（既有行为不变）
+    companyNameStub.value = '亿家纺织'
+    printCard({ washLabelTitle: '' })
+    expect(screen.getAllByTestId('task-card-company')[0]).toHaveTextContent('亿家纺织')
+    companyNameStub.value = ''
+  })
+
   it('缺企业名 ⇒ 抬头块**整块不渲染**（不印空行、不印「未设置」）', () => {
     companyNameStub.value = ''
     printCard()

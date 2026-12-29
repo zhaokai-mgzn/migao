@@ -119,6 +119,10 @@ public final class CustomerProfileFieldTruth {
         f.put("defaultPaymentMethod", has("CustomerService#updateCustomer 显式写入（空串清空）+ CustomerService#createFromOrder → identityService.fillOrderPayment 补空不覆盖"));
         f.put("defaultPaymentMethodRemark", has("CustomerService#updateCustomer 随方法一同归一写入 + identityService.fillOrderPayment 补空时同写"));
 
+        // ── 水洗唛抬头（#10797，V278）──
+        // 人工在客户详情维护（空串 = 清空）；读面由订单详情按手机号带出给水洗唛打印（回退单据抬头 → 企业名称）。
+        f.put("washLabelTitle", has("CustomerService#updateCustomer 显式写入（空串清空）；只影响水洗唛抬头，不影响其它单据"));
+
         // ── 生命周期预测 ──
         f.put("churnRiskScore", none("全仓零写入点（流失风险评分从未被计算），DB DEFAULT 0.0000 会被读成「流失风险 0」"));
         f.put("nextPurchasePredictionDays", none("全仓零写入点（预计下次购买天数从未被预测），DB DEFAULT 30 会被读成「每个客户都将于 30 天后复购」"));

@@ -3,12 +3,14 @@ package com.migao.admin.service;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.*;
 import com.migao.admin.dto.agent.AgentOrderResolveResponse;
+import com.migao.admin.entity.CustomerProfile;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.OrderLogistics;
 import com.migao.admin.entity.Product;
 import com.migao.admin.entity.ProductSku;
 import com.migao.admin.exception.BusinessException;
+import com.migao.admin.mapper.CustomerProfileMapper;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderLogisticsMapper;
 import com.migao.admin.mapper.OrderMapper;
@@ -21,6 +23,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -68,6 +71,14 @@ public class OrderQueryService {
     private final ObjectMapper objectMapper;
     private final PrintLogMapper printLogMapper;
     private final BusinessClock businessClock;
+
+    /**
+     * 客户档案（#10797）：水洗唛抬头按订单手机号关联读取。
+     * 可空注入（切片上下文 / 直接 new 的单测没有该 bean ⇒ 不带头衔，回落单据抬头 → 企业名称）。
+     * 字段注入而非构造参数：本类构造签名被多处测试显式装配。
+     */
+    @Autowired(required = false)
+    private CustomerProfileMapper customerProfileMapper;
 
     /**
      * 分页查询订单列表
@@ -472,6 +483,8 @@ public class OrderQueryService {
     private OrderDetailResponse convertToDetailResponse(Order order) {
         OrderDetailResponse response = new OrderDetailResponse();
         BeanUtils.copyProperties(order, response);
+        // 水洗唛抬头（#10797）：客户档案按手机号关联（与建单建档同一认人键）—— 只读不猜，缺值 ⇒ null
+        response.setWashLabelTitle(resolveWashLabelTitle(order));
 
         // 查询订单明细（使用 LambdaQueryWrapper 走 BaseMapper，确保 processingInfo 经过 JacksonTypeHandler 反序列化为 Map）
         List<OrderItem> items = orderItemMapper.selectList(
@@ -550,6 +563,22 @@ public class OrderQueryService {
         return response;
     }
 
+    /**
+     * 客户专属水洗唛抬头（#10797）：按订单手机号找客户档案（与 CustomerService#createFromOrder 同一认人键）。
+     * 缺手机号 / 查不到档案 / 未配置 ⇒ null（调用方回落单据抬头 → 企业名称）。
+     */
+    private String resolveWashLabelTitle(Order order) {
+        if (customerProfileMapper == null || order == null
+                || !StringUtils.hasText(order.getCustomerPhone())) {
+            return null;
+        }
+        CustomerProfile profile = customerProfileMapper.findFirstByPhone(
+                order.getTenantId(), order.getCustomerPhone());
+        if (profile == null || !StringUtils.hasText(profile.getWashLabelTitle())) {
+            return null;
+        }
+        return profile.getWashLabelTitle().trim();
+    }
 
     /**
      * 从订单明细的 processingInfo（JSON）中解析加工项列表。

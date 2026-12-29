@@ -162,6 +162,10 @@ public class CustomerProfile {
     /** 默认收款方式备注（银行转账时哪家银行 / 其他时自定义说明；≤64 字） */
     private String defaultPaymentMethodRemark;
 
+    // --- 水洗唛抬头（#10797，V278）---
+    /** 客户专属水洗唛抬头：打印水洗唛时替代企业名称；null/空 = 未配置（回落单据抬头 → 企业名称） */
+    private String washLabelTitle;
+
     // --- 生命周期 ---
     /** new / growing / mature / declining / churned */
     private String lifecycleStage;

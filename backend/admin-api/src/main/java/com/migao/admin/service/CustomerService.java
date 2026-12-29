@@ -472,6 +472,11 @@ public class CustomerService extends ServiceImpl<CustomerProfileMapper, Customer
             existing.setDefaultPaymentMethod(payment.method());
             existing.setDefaultPaymentMethodRemark(payment.remark());
         }
+        // --- 水洗唛抬头（#10797，V278）---
+        // 三态：未传（null）⇒ 不改；""（或纯空白）⇒ 清空为未配置；其余 ⇒ trim 后落库。
+        if (profile.getWashLabelTitle() != null) {
+            existing.setWashLabelTitle(profile.getWashLabelTitle().trim());
+        }
 
         customerProfileMapper.updateById(existing);
         // 暴露面（issue #5362）：PUT 的响应同样是「对外返回体」

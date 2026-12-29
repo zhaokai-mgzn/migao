@@ -430,3 +430,5 @@
 {"id":"1798460851.68127.14973","ts":"2026-12-28T12:27:31Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10778-reconciliation-receivable-received","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798467940.31616.17716","ts":"2026-12-28T14:25:40Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/list-action-employee-style","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1798467952.31727.24444","ts":"2026-12-28T14:25:52Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/list-action-employee-style","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798502224.54283.20581","ts":"2026-12-28T23:57:05Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10797-customer-wash-label-title","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1798502234.56195.9022","ts":"2026-12-28T23:57:15Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10797-customer-wash-label-title","why":"--allow-package-heavy（命令行显式）"}
