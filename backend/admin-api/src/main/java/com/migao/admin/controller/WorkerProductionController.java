@@ -170,12 +170,13 @@ public class WorkerProductionController {
     }
 
     /**
-     * 裁剪批次**模糊搜索**（issue #10798）：工人往「实际裁剪批次」输入框打字时按批次号找候选。
+     * 裁剪批次候选 / **模糊搜索**（issue #10798）：点输入框先展示满足条件的 8 条，
+     * 工人往「实际裁剪批次」输入框打字时按批次号模糊匹配。
      *
      * <p>GET /api/worker/production/batch-candidates?operation_id=…&amp;keyword=…</p>
      *
-     * <p>🔴 范围 = **同一 SKU** 的批次（与扫码候选 `batch_candidates` 同一份取数与
-     * {@code StockSatisfiability#sameSku} 判据），不是全租户模糊查；实现见
+     * <p>🔴 范围 = **同一 SKU 且余量够本次裁剪用料需求**的批次（与扫码候选 `batch_candidates`
+     * 同一份取数与 {@code StockSatisfiability#sameSku} 判据），不是全租户模糊查；实现见
      * {@link ProductionService#cuttingBatchSearch}。无有效工人 session ⇒ 401。</p>
      */
     @GetMapping("/batch-candidates")

@@ -113,11 +113,43 @@ export default function WorkerCutBatchPage() {
   const [success, setSuccess] = useState('')
   const [selection, setSelection] = useState<CutBatchSelection>({})
   const [batches, setBatches] = useState<CutBatchBatchValues>({})
-  /** 每项「实际批次」输入框的搜索词（issue #10798）：空 / 缺键 = 没在搜索 ⇒ 不展示候选 */
+  /**
+   * 每项「实际批次」输入框的候选列表（issue #10798）：
+   *  · 点输入框（focus）⇒ 先展示服务端给的「余量够裁剪」的同 SKU 前 8 条；
+   *  · 输入关键词 ⇒ 在满足条件的批次里做模糊匹配；
+   *  · 点选候选 / 失焦即收起。
+   */
+  const [batchOpen, setBatchOpen] = useState<Record<string, boolean>>({})
+  /** 每项搜索词（'' = 未输入，展示前 8 条满足条件的批次） */
   const [batchSearch, setBatchSearch] = useState<Record<string, string>>({})
-  /** 每项搜索回执（服务端按同一 SKU 模糊找）；缺键 = 还在搜 / 未搜 */
-  const [batchResults, setBatchResults] = useState<Record<string, CutBatchCandidate[]>>({})
+  /** 每项搜索回执（缺键 = 还在搜；null = 搜索失败；数组 = 结果） */
+  const [batchResults, setBatchResults] = useState<Record<string, CutBatchCandidate[] | null>>({})
   const batchSearchSeqRef = useRef<Record<string, number>>({})
+  const batchBlurTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+
+  useEffect(() => () => {
+    Object.values(batchBlurTimersRef.current).forEach((timer) => clearTimeout(timer))
+  }, [])
+
+  /** 拉取某项的候选批次：空关键词 = 前 8 条够裁批次；有关键词 = 模糊匹配。 */
+  const loadBatchCandidates = useCallback((operationId: string, keyword: string) => {
+    const seq = (batchSearchSeqRef.current[operationId] ?? 0) + 1
+    batchSearchSeqRef.current[operationId] = seq
+    setBatchResults((prev) => {
+      const next = { ...prev }
+      delete next[operationId]
+      return next
+    })
+    void searchBatchCandidates(operationId, keyword.trim()).then((res) => {
+      if (batchSearchSeqRef.current[operationId] !== seq) return
+      setBatchResults((prev) => ({
+        ...prev,
+        [operationId]: res.success
+          ? ((res.data?.batch_candidates ?? []) as CutBatchCandidate[])
+          : null,
+      }))
+    })
+  }, [])
   const [submitting, setSubmitting] = useState(false)
 
   const load = useCallback(async () => {
@@ -153,6 +185,7 @@ export default function WorkerCutBatchPage() {
     setData(res.data)
     setSelection(defaultCutBatchSelection(res.data))
     setBatches(defaultCutBatchValues(res.data))
+    setBatchOpen({})
     setBatchSearch({})
     setBatchResults({})
     setState('ready')
@@ -417,41 +450,35 @@ export default function WorkerCutBatchPage() {
                             className='cut-batch-page__input'
                             data-testid={`cut-batch-batch-input-${op.operation_id}`}
                             value={batches[op.operation_id] ?? ''}
-                            placeholder='输入批次号搜索'
+                            placeholder='点此查看可用批次，输入批次号搜索'
+                            onFocus={() => {
+                              const timer = batchBlurTimersRef.current[op.operation_id]
+                              if (timer) {
+                                clearTimeout(timer)
+                                delete batchBlurTimersRef.current[op.operation_id]
+                              }
+                              setBatchSearch((prev) => ({ ...prev, [op.operation_id]: '' }))
+                              setBatchOpen((prev) => ({ ...prev, [op.operation_id]: true }))
+                              loadBatchCandidates(op.operation_id, '')
+                            }}
+                            onBlur={() => {
+                              const timer = batchBlurTimersRef.current[op.operation_id]
+                              if (timer) clearTimeout(timer)
+                              batchBlurTimersRef.current[op.operation_id] = setTimeout(() => {
+                                setBatchOpen((prev) => ({ ...prev, [op.operation_id]: false }))
+                              }, 150)
+                            }}
                             onInput={(event: any) => {
                               const value = String(event?.detail?.value ?? '')
                               setBatchSearch((prev) => ({ ...prev, [op.operation_id]: value }))
+                              setBatchOpen((prev) => ({ ...prev, [op.operation_id]: true }))
                               setBatchValue(op.operation_id, value)
-                              const query = value.trim()
-                              const seq = (batchSearchSeqRef.current[op.operation_id] ?? 0) + 1
-                              batchSearchSeqRef.current[op.operation_id] = seq
-                              if (query === '') {
-                                setBatchResults((prev) => {
-                                  const next = { ...prev }
-                                  delete next[op.operation_id]
-                                  return next
-                                })
-                                return
-                              }
-                              setBatchResults((prev) => {
-                                const next = { ...prev }
-                                delete next[op.operation_id]
-                                return next
-                              })
-                              void searchBatchCandidates(op.operation_id, query).then((res) => {
-                                if (batchSearchSeqRef.current[op.operation_id] !== seq) return
-                                setBatchResults((prev) => ({
-                                  ...prev,
-                                  [op.operation_id]: res.success
-                                    ? ((res.data?.batch_candidates ?? []) as CutBatchCandidate[])
-                                    : [],
-                                }))
-                              })
+                              loadBatchCandidates(op.operation_id, value)
                             }}
                           />
                           {(() => {
+                            if (!batchOpen[op.operation_id]) return null
                             const query = (batchSearch[op.operation_id] ?? '').trim()
-                            if (query === '') return null
                             const results = batchResults[op.operation_id]
                             if (results === undefined) {
                               return (
@@ -463,13 +490,25 @@ export default function WorkerCutBatchPage() {
                                 </Text>
                               )
                             }
+                            if (results === null) {
+                              return (
+                                <Text
+                                  className='cut-batch-page__hint'
+                                  data-testid={`cut-batch-batch-search-failed-${op.operation_id}`}
+                                >
+                                  搜索失败，可直接照卷上批次号填写
+                                </Text>
+                              )
+                            }
                             if (results.length === 0) {
                               return (
                                 <Text
                                   className='cut-batch-page__hint'
                                   data-testid={`cut-batch-batch-no-match-${op.operation_id}`}
                                 >
-                                  没有匹配的候选批次（照卷上批次号填写即可）
+                                  {query === ''
+                                    ? '没有余量够裁剪的候选批次（照卷上批次号填写即可）'
+                                    : '没有匹配的候选批次（照卷上批次号填写即可）'}
                                 </Text>
                               )
                             }
@@ -484,8 +523,14 @@ export default function WorkerCutBatchPage() {
                                     className='cut-batch-page__candidate'
                                     data-testid={`cut-batch-batch-candidate-${op.operation_id}-${index}`}
                                     onClick={() => {
+                                      const timer = batchBlurTimersRef.current[op.operation_id]
+                                      if (timer) {
+                                        clearTimeout(timer)
+                                        delete batchBlurTimersRef.current[op.operation_id]
+                                      }
                                       setBatchValue(op.operation_id, candidate.batch_no)
                                       setBatchSearch((prev) => ({ ...prev, [op.operation_id]: '' }))
+                                      setBatchOpen((prev) => ({ ...prev, [op.operation_id]: false }))
                                       setBatchResults((prev) => {
                                         const next = { ...prev }
                                         delete next[op.operation_id]

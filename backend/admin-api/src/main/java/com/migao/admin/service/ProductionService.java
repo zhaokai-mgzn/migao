@@ -1546,18 +1546,18 @@ public class ProductionService {
     }
 
     /**
-     * 裁剪批次**模糊搜索**（issue #10798）：工人输入关键词后按批次号包含找候选。
+     * 裁剪批次候选 / **模糊搜索**（issue #10798）：点输入框先看前 8 条，输入关键词再模糊匹配。
      *
      * <p>🔴 范围 = **同一 SKU** 且**余量够本次裁剪用料需求**（余量 ≥ 应做 − 已做）的批次
      * （与 {@link #cuttingBatchView} 同一份取数与 {@link StockSatisfiability#sameSku} 判据，
-     * 不扩大到同商品其他 SKU、也不扫全租户）；按入库先后（FIFO）取前 20 条。
+     * 不扩大到同商品其他 SKU、也不扫全租户）；按入库先后（FIFO）取前 8 条（有关键词时取前 20 条）。
      * 余量不足的批次**不返回**（够裁才算可用的实际裁剪批次）。</p>
      *
      * @param operationId 工序实例 id（裁剪工序才给候选；非裁剪 / 不属于本租户 ⇒ 空列表）
-     * @param keyword     批次号关键词（空 ⇒ 空列表：搜索只在输入后发生）
+     * @param keyword     批次号关键词；空 ⇒ 前 8 条满足条件的批次（点输入框即展示）
      */
     public List<Map<String, Object>> cuttingBatchSearch(Long tenantId, String operationId, String keyword) {
-        if (!StringUtils.hasText(operationId) || !StringUtils.hasText(keyword)) {
+        if (!StringUtils.hasText(operationId)) {
             return List.of();
         }
         ProcessingPositionOperation op = positionOperationMapper.selectById(operationId);
@@ -1568,7 +1568,9 @@ public class ProductionService {
         if (item == null) {
             return List.of();
         }
-        return cuttingBatchCandidates(item, op, tenantId, keyword, 20, true);
+        boolean hasKeyword = StringUtils.hasText(keyword);
+        return cuttingBatchCandidates(item, op, tenantId, hasKeyword ? keyword : null,
+                hasKeyword ? 20 : 8, true);
     }
 
     /**

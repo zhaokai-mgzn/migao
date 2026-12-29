@@ -2148,9 +2148,29 @@ class ProductionServiceTest {
     }
 
     @Test
-    @DisplayName("#10798 裁剪批次模糊搜索：空关键词不查；非裁剪工序 / 别的租户工序不给候选")
-    void cuttingBatchSearchRejectsBlankKeywordAndNonCutting() {
-        assertThat(service.cuttingBatchSearch(TENANT, "op-cut", " ")).isEmpty();
+    @DisplayName("#10798 裁剪批次候选：空关键词给满足条件的前 8 条（点输入框即展示）；非裁剪工序 / 别的租户不给候选")
+    void cuttingBatchBrowseReturnsFirstEightEnoughAndRejectsNonCutting() {
+        when(positionOperationMapper.selectById("op-cut")).thenReturn(ProcessingPositionOperation.builder()
+                .id("op-cut").tenantId(TENANT).orderItemId("item-cut").operationName("裁剪")
+                .groupName("裁剪").qty(new BigDecimal("11")).doneQty(BigDecimal.ZERO).deleted(0).build());
+        when(orderItemMapper.selectById("item-cut")).thenReturn(OrderItem.builder()
+                .id("item-cut").tenantId(TENANT).productId("prod-1").skuId(12L).skuCode("SKU-A")
+                .deleted(0).build());
+        when(stockBatchConsumptionService.tracksBatches(TENANT, "prod-1", 12L)).thenReturn(true);
+        List<BatchStockViews.BatchRemaining> rows = new ArrayList<>();
+        for (int i = 1; i <= 10; i++) {
+            rows.add(batchRow(i, String.format("PC-20261229-%03d", i), "SKU-A", "30"));
+        }
+        rows.add(batchRow(11L, "PC-20261229-011", "SKU-A", "5")); // 余量不足 ⇒ 排除
+        when(stockBatchConsumptionService.remaining(TENANT, "prod-1", 12L, true)).thenReturn(rows);
+
+        List<Map<String, Object>> browse = service.cuttingBatchSearch(TENANT, "op-cut", " ");
+
+        assertThat(browse).hasSize(8);
+        assertThat(browse).extracting(m -> m.get("batch_no")).containsExactly(
+                "PC-20261229-001", "PC-20261229-002", "PC-20261229-003", "PC-20261229-004",
+                "PC-20261229-005", "PC-20261229-006", "PC-20261229-007", "PC-20261229-008");
+
         when(positionOperationMapper.selectById("op-sew")).thenReturn(ProcessingPositionOperation.builder()
                 .id("op-sew").tenantId(TENANT).orderItemId("item-cut").operationName("车位")
                 .groupName("车位").qty(new BigDecimal("11")).doneQty(BigDecimal.ZERO).deleted(0).build());

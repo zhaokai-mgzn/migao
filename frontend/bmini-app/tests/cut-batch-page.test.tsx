@@ -274,9 +274,14 @@ describe('整单批量裁剪页（issue #10453）', () => {
     render(<WorkerCutBatchPage />)
 
     await waitFor(() => expect(screen.getByTestId('cut-batch-batch-input-op-1')).toBeTruthy())
-    // 未输入搜索 ⇒ 不展示候选，也不触发搜索
+    // 未点击输入框 ⇒ 不展示候选，也不触发搜索
     expect(screen.queryByTestId('cut-batch-batch-candidates-op-1')).toBeNull()
     expect(mockSearchBatch).not.toHaveBeenCalled()
+
+    // 点击输入框 ⇒ 先展示满足条件的批次（空关键词 = 前 8 条）
+    fireEvent.focus(screen.getByTestId('cut-batch-batch-input-op-1'))
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', ''))
+    expect((await screen.findByTestId('cut-batch-batch-candidates-op-1')).textContent).toContain('PC-1')
 
     fireEvent.change(screen.getByTestId('cut-batch-batch-input-op-1'), { target: { value: 'ZZZ' } })
     await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', 'ZZZ'))
@@ -293,6 +298,13 @@ describe('整单批量裁剪页（issue #10453）', () => {
     fireEvent.click(screen.getByTestId('cut-batch-batch-candidate-op-1-0'))
     expect((screen.getByTestId('cut-batch-batch-input-op-1') as any).value).toBe('PC-OTHER')
     expect(screen.queryByTestId('cut-batch-batch-candidates-op-1')).toBeNull()
+
+    // 再点输入框 ⇒ 重新展示候选；失焦 ⇒ 收起
+    fireEvent.focus(screen.getByTestId('cut-batch-batch-input-op-1'))
+    expect((await screen.findByTestId('cut-batch-batch-candidates-op-1')).textContent).toContain('PC-1')
+    fireEvent.blur(screen.getByTestId('cut-batch-batch-input-op-1'))
+    await waitFor(() =>
+      expect(screen.queryByTestId('cut-batch-batch-candidates-op-1')).toBeNull())
   })
 
   it('F12 没读到整单码不假设微信（issue #10631）', async () => {
