@@ -1,4 +1,4 @@
-// case_ids: OR-036, UI-055
+// case_ids: OR-036, UI-055, UI-221
 // @vitest-environment jsdom
 /**
  * 下单页数字输入框**两份实现的收敛等价性**（issue #5210）。
@@ -219,10 +219,9 @@ function typeZeroDotFive(el: HTMLInputElement): string[] {
  * 打开「加工费组合」的**铅笔改价**（issue #7658，用户 2026-10-24「样式改成工艺项 · 计件单价的样式」）：
  * 读态只有「价 + ✏️」，点铅笔才出输入框；改完点 ✓ 才生效（✕ 取消不落价）。
  */
-const startFeeEdit = (block: HTMLElement) => {
-  fireEvent.click(within(block).getByTestId('fee-price-edit'))
-  return within(block).getByTestId('fee-unit-price-override') as HTMLInputElement
-}
+const startFeeEdit = (block: HTMLElement) =>
+  // issue #10843：费用小计输入框（常驻可编辑，无铅笔 / 保存）
+  within(block).getByTestId('fee-subtotal-input') as HTMLInputElement
 
 const pickChip = (label: string, text: string) => {
   // 2026-09-29 第三次裁定：**枚举字段**（加工类型 / 打开方式 / 款式 / 用料公式 / 是否对花 / 档位）
@@ -390,23 +389,22 @@ describe('#5210 区块 1：窗宽 / 窗高 / 用料米数 / 单价 (¥/米)', { 
 describe('#5210 区块 2：改单价（元/米 override）', { timeout: 20000 }, () => {
   beforeEach(stubApis)
 
-  it('⑥ 改单价（override）：逐键留在框里，且**预览请求带 processingFeeOverride = 0.5**', async () => {
-    // 「改单价」入口（#4874；#7642 起**组合键非空即可**）⇒ 本用例用未定价桩验「未定价 + 改价」那条组合。
+  it('⑥ 改费用小计（issue #10843）：逐键留在框里，且**预览请求带 processingFeeOverride = 0.5 / 米数（保留 3 位）**', async () => {
+    // 「改费用小计」入口（#4874；#7642 起**组合键非空即可**）⇒ 本用例用未定价桩验「未定价 + 改小计」那条组合。
     // 它**不提交**（只验输入框与预览请求体）⇒ 不会被 #5840 的「未定价硬阻断」拦到。
     mockFeePreview.mockResolvedValue(feeUnpricedWithKey())
     await setupCurtain()
     expandProcessing()
-    // 勾一个 per_meter 加工项 ⇒ 该行进入取价面（#4874：未定价 + 组合键非空才有改价入口）
+    // 勾一个 per_meter 加工项 ⇒ 该行进入取价面（#4874：未定价 + 组合键非空才有改小计入口）
     fireEvent.click(screen.getByRole('checkbox'))
     const block = await screen.findByTestId('processing-fee-combinations')
     const override = startFeeEdit(block)
 
     expect(typeZeroDotFive(override)).toEqual(['0', '0.', '0.5'])
-    // #7658：铅笔改价是「改完点 ✓ 才生效」⇒ 保存后才发预览
-    fireEvent.click(within(block).getByTestId('fee-price-save'))
+    // 输入即生效（无保存按钮）：小计 0.5 元 ÷ 13.3 米 ≈ 0.038 元/米
     await waitFor(() => {
       const last = mockFeePreview.mock.calls.at(-1)![0]
-      expect(last.items[0].processingInfo.processingFeeOverride).toBe(0.5)
+      expect(last.items[0].processingInfo.processingFeeOverride).toBeCloseTo(0.5 / 13.3, 3)
     })
   })
 })
@@ -517,7 +515,7 @@ describe('#5210 形态：8 格都是 text + decimal，className 与旧实现逐�
     )
   })
 
-  it('区块 2 的 1 格（改单价 override）', async () => {
+  it('区块 2 的 1 格（费用小计 subtotal，issue #10843）', async () => {
     // 同上：要未定价桩才有这一格（不提交 ⇒ 与 #5840 的闸门无涉）
     mockFeePreview.mockResolvedValue(feeUnpricedWithKey())
     await setupCurtain()

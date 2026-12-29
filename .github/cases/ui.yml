@@ -8505,3 +8505,34 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-221
+    legacy_id: ""
+    title: "新增订单页：安装小区标签+输入框同排、褶数/档位紧跟用料公式、单选提示后置、加工费组合改可编辑小计输入框、特殊选项改特殊加工"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, responsive, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页填写收货信息与安装小区，选择用料公式查看褶数/档位，勾选加工项/特殊加工并修改加工费组合小计，点击添加自定义费用填写自定义收费名称"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：安装小区 label 与 input 同一行（label 在前）；收货信息行布局保持（安装小区 + 常用物流同行）。执行点 = tests/unit/pages/orders-new-item-remark.test.tsx + tests/e2e/specs/orders/order-create.spec.ts。"
+      - "判据 2（会红）：用料公式后紧跟 褶数（韩褶公式）/ 档位（褶倍数公式），都在 是否对花 之前。执行点 = tests/unit/pages/orders-new-layout.test.tsx（issue #10843 排序用例）。"
+      - "判据 3（会红）：「带「单选」的工艺项只能选一个 —— 换选会自动取消前一个」提示位于加工项列表（processing-item-list）之后。执行点 = tests/unit/pages/orders-new-layout.test.tsx。"
+      - "判据 4（会红）：加工费组合显示「根据所选加工项计算：组合名」；费用改为常驻可编辑的费用小计输入框（fee-subtotal-input，值 = 本单单价 × 米数；编辑小计换算 processingFeeOverride 单价），不再有数字 + 铅笔 / 保存 / 取消 / 来源文字。执行点 = tests/unit/pages/orders-new-fee-preview.test.tsx + orders-new-number-parity.test.tsx + tests/e2e/specs/orders/order-create.spec.ts。"
+      - "判据 5（会红）：「特殊选项」改名「特殊加工」；「加工费名称」改名「自定义收费名称」（表头 / aria-label / 校验提示）。执行点 = tests/unit/pages/orders-new-layout.test.tsx + orders-new-fee-preview.test.tsx。"
+      - "判据 6：切片 golden 重录（含新观测点 fee-subtotal-input / fee-combination-hint），orders 相关单测 859 条全绿。"
+    skip_reason: "[backend-contract] 纯前端表单/布局/交互改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + e2e）"
+    merge_log: "2026-12-29 新增（issue #10843）：安装小区输入框移至标签后同排、褶数/档位紧跟用料公式、单选提示后置、加工费组合可编辑小计输入框、特殊选项改特殊加工、加工费名称改自定义收费名称。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-number-parity.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
