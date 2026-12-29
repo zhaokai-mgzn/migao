@@ -1434,6 +1434,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/production/order-addons/calc-rules": [
+      {
+        "controller": "com/migao/admin/controller/OrderAddonRuleController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/production/orders/routing-anomalies": [
       {
         "controller": "com/migao/admin/controller/ProductionController.java",

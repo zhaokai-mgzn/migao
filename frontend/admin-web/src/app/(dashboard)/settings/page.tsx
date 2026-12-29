@@ -69,12 +69,11 @@ import { BackButton, Button, Input, PageHeader } from '@/components/ui'
 import { settingsApi, briefingApi, productionApi } from '@/lib/api'
 import { CalcCaliberPanel } from '@/components/settings/CalcCaliberPanel'
 import { RemnantItemSizesPanel } from '@/components/settings/RemnantItemSizesPanel'
-import OptionCatalogPanel from '@/components/settings/OptionCatalogPanel'
 // 物流取号域面板（issue #8698 P0）：承运商注册表 + 租户级配置
 import LogisticsDomainPanel from '@/components/settings/LogisticsDomainPanel'
 import { ConfigReadinessBar } from '@/components/settings/ConfigReadinessBar'
 import ListLoadError from '@/components/common/ListLoadError'
-import ProcessingItemsPanel from '@/components/production-config/ProcessingItemsPanel'
+import OrderAddonsPanel from '@/components/settings/OrderAddonsPanel'
 import FeeCombinationsPanel from '@/components/production-config/FeeCombinationsPanel'
 import { OperationPricePanel } from '@/components/production-config/OperationPricePanel'
 import { RoutingsPanel } from '@/components/production-config/RoutingsPanel'
@@ -406,9 +405,9 @@ export default function SettingsPage() {
               />
             </div>
           )}
-          {activeDomain.key === 'processing-items' && <ProcessingItemsPanel embedded />}
+          {activeDomain.key === 'processing-items' && <OrderAddonsPanel initialTab="processing" />}
           {activeDomain.key === 'fee-combinations' && <FeeCombinationsPanel embedded />}
-          {activeDomain.key === 'special-options' && <OptionCatalogPanel />}
+          {activeDomain.key === 'special-options' && <OrderAddonsPanel initialTab="special" />}
           {activeDomain.key === 'operation-prices' && <OperationPricePanel embedded />}
           {activeDomain.key === 'craft-route' && <RoutingsPanel embedded />}
           {activeDomain.key === 'cutting-height' && <CuttingHeightPanel embedded />}

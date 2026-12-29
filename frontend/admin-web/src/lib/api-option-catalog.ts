@@ -32,6 +32,10 @@ export interface SpecialOptionGroup {
   auto_material_per_piece?: number | null
   /** 额外用料净窗高阈值（米） */
   auto_material_min_height?: number | null
+  /** 通用算料规则（V280）：{type:'extra_material'|'join_band', params:{...}}；null = 不影响用料 */
+  calc_rule?: Record<string, unknown> | null
+  /** 通用收费规则（V280）：{mode:'manual_row'|'combo'|'per_set'|'none', enabled, count_basis, unit, price} */
+  fee_rule?: Record<string, unknown> | null
 }
 
 export interface SpecialOptionUpdateParams {
@@ -44,6 +48,8 @@ export interface SpecialOptionUpdateParams {
   auto_fee_count_mode?: 'per_set' | 'per_open' | null
   auto_material_per_piece?: number | null
   auto_material_min_height?: number | null
+  calc_rule?: Record<string, unknown> | null
+  fee_rule?: Record<string, unknown> | null
 }
 
 export interface SpecialOptionCreateParams {

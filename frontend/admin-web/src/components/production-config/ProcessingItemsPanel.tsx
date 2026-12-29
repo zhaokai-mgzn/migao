@@ -7,6 +7,7 @@ import { Button, Modal, RowActionLink, SELECT_CONTROL } from '@/components/ui'
 import { processingCategoryApi, processingItemApi } from '@/lib/api'
 import type { ProcessingCategory, ProcessingItem } from '@/types'
 import { DISCOUNT_OPTIONS, EMPTY_FORM, ItemForm, QTY_OPTIONS } from './processing-shared'
+import AddonRuleFields, { summarizeAddonRules } from '@/components/settings/AddonRuleFields'
 import { cn } from '@/lib/utils'
 
 /**
@@ -117,6 +118,8 @@ export default function ProcessingItemsPanel({
       discountQty: '2',
       discountRate: '',
       categoryId: item.categoryId || categories[0]?.id || '',
+      calcRule: item.calcRule ?? null,
+      feeRule: item.feeRule ?? null,
     })
     setErrors({})
     setFormOpen(true)
@@ -187,6 +190,9 @@ export default function ProcessingItemsPanel({
         // 计价方式既已整体退场，就没有第二个取值来源 —— 这里不留可变量，也不按计价方式查表。
         unit: '米',
         status: 'active' as const,
+        // 空对象 = 显式清空规则（后端按「有该键」判断；null 无法区分未传）
+        calcRule: form.calcRule ?? {},
+        feeRule: form.feeRule ?? {},
       }
 
       if (editingId) {
@@ -313,7 +319,14 @@ export default function ProcessingItemsPanel({
                   items.map((item) => (
                     <Fragment key={item.id}>
                       <tr className="border-b border-neutral-100 hover:bg-neutral-50/40" data-testid={`processing-item-${item.id}`}>
-                        <td className="px-4 py-3 text-sm text-neutral-900">{item.name}</td>
+                        <td className="px-4 py-3 text-sm text-neutral-900">
+                          {item.name}
+                          {summarizeAddonRules(item.calcRule, item.feeRule) !== '' && (
+                            <div className="mt-0.5 text-xs text-neutral-400">
+                              {summarizeAddonRules(item.calcRule, item.feeRule)}
+                            </div>
+                          )}
+                        </td>
                         <td className="px-4 py-3 text-sm text-neutral-600">{categoryNameOf(item)}</td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1 whitespace-nowrap" data-testid={`processing-item-actions-${item.id}`}>
@@ -516,6 +529,18 @@ export default function ProcessingItemsPanel({
                 </div>
               </div>
             )}
+          </div>
+
+          <div className="border-t border-neutral-100 pt-3">
+            <p className="mb-2 text-sm font-medium text-neutral-800">自动规则</p>
+            <AddonRuleFields
+              key={editingId ?? 'new-item'}
+              calcRule={form.calcRule}
+              feeRule={form.feeRule}
+              onChange={(calc, fee) => {
+                setForm((prev) => ({ ...prev, calcRule: calc, feeRule: fee }))
+              }}
+            />
           </div>
         </div>
       </Modal>

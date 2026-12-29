@@ -639,7 +639,8 @@ public class ProcessingOrderService {
             "installCommunity", "installRoom",
             // 接高布带（issue #10490）：订单详情 / 水洗唛 / 单据打印要显示 1条15cm·N片·布带+N×0.15米
             // 绑带（issue #10507）：风格 / 余料加料模式 / 额外米数，随快照进水洗唛与加工单
-            "joinBand", "tieback");
+            // 通用规则结果（V280）：每条参与算料的规则一条（接高布带 / 绑带都走这一份）
+            "joinBand", "tieback", "calcExtras");
 
     /**
      * **订单级**字段进加工单快照的键（issue #5177 范围 5「透传」）—— 与

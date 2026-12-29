@@ -244,6 +244,14 @@ class CraftCalcRequest(BaseModel):
             "勾选后取满足 `净窗高 − 门幅 ≤ 6cm` 的最小候选门幅。"
         ),
     )
+    calc_rules: Optional[List[Dict[str, Any]]] = Field(
+        None,
+        description=(
+            "通用算料规则（V280）：由 admin-api 按目录项 calc_rule 解析后传入；"
+            "每项 {key,label,source_kind,type,params}。type = join_band / extra_material。"
+            "缺省 ⇒ 兼容旧 join_band_requested 口径（引擎按旧布尔处理）。"
+        ),
+    )
     join_height_m: Optional[float] = Field(
         None,
         description=(
@@ -805,6 +813,7 @@ async def craft_calc(
             join_height_m=request.join_height_m,
             join_width_m=request.join_width_m,
             join_band_requested=request.join_band_requested,
+            calc_rules=request.calc_rules,
         )
     except ValueError as e:  # 倍数低于行业下限（MIN_FULLNESS）/ 未知公式名 / 人工接高超 0.1 米上限等入参非法
         raise HTTPException(
@@ -836,6 +845,9 @@ async def craft_calc(
     # **不发明** 0 / 1 冒充「0 折」——那是第二份口径（issue #4527 交付物 3 同族纪律）。
     data = {
         "fabric_meters": quote["fabric_meters"],
+        "base_meters": quote.get("base_meters"),
+        "processing_meters": quote.get("processing_meters"),
+        "calc_extras": quote.get("calc_extras", []),
         "pleat_count": quote.get("pleat_count"),
         "per_panel_pleats": quote.get("per_panel_pleats"),
         "open_count": request.open_count,
@@ -1000,6 +1012,10 @@ class DoorWidthPlanRequest(BaseModel):
         False,
         description="商家是否在加工项勾选「接高布带」——勾选时取满足 H−D≤6cm 的最小候选门幅",
     )
+    calc_rules: Optional[List[Dict[str, Any]]] = Field(
+        None,
+        description="通用算料规则（V280）：由 admin-api 按目录项 calc_rule 解析后传入",
+    )
     allowance: float = Field(0.0, ge=0, description="门幅**有效余量**（米：缩水/边损/对花回）")
     open_count: int = Field(1, ge=1, description="开数")
     mounting: str = Field("eyelet", description="悬挂方式（`eyelet` / `s_hook`）")
@@ -1090,6 +1106,7 @@ async def door_width_plan(
             cutting_mode=request.cutting_mode,
             join_band_requested=request.join_band_requested,
             config=config,
+            calc_rules=request.calc_rules,
         )
 
     try:

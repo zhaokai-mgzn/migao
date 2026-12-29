@@ -75,9 +75,11 @@ public class ProductionOptionCatalogService {
     private static final Set<String> UPDATABLE_KEYS = Set.of(
             "order_enabled", "wash_label_print", "customer_unit_price",
             "auto_fee_enabled", "auto_fee_unit_price", "auto_fee_count_mode",
-            "auto_material_per_piece", "auto_material_min_height");
+            "auto_material_per_piece", "auto_material_min_height",
+            "calc_rule", "fee_rule");
     private static final Set<String> CREATABLE_KEYS = Set.of(
-            "name", "order_enabled", "wash_label_print", "customer_unit_price");
+            "name", "order_enabled", "wash_label_print", "customer_unit_price",
+            "calc_rule", "fee_rule");
 
     private final ProductionOptionMapper optionMapper;
     private final ProductionOperationMapper operationMapper;
@@ -135,6 +137,10 @@ public class ProductionOptionCatalogService {
         boolean hasAutoFeeCountMode = body.containsKey("auto_fee_count_mode");
         boolean hasAutoMaterialPerPiece = body.containsKey("auto_material_per_piece");
         boolean hasAutoMaterialMinHeight = body.containsKey("auto_material_min_height");
+        ProductionOptionRuleSupport.RuleInput ruleInput =
+                ProductionOptionRuleSupport.readRuleInput(body, details);
+        boolean hasCalcRule = ruleInput.hasCalcRule();
+        boolean hasFeeRule = ruleInput.hasFeeRule();
         Boolean orderEnabled = null;
         Boolean washLabelPrint = null;
         BigDecimal price = null;
@@ -143,6 +149,8 @@ public class ProductionOptionCatalogService {
         String autoFeeCountMode = null;
         BigDecimal autoMaterialPerPiece = null;
         BigDecimal autoMaterialMinHeight = null;
+        Map<String, Object> calcRule = ruleInput.calcRule();
+        Map<String, Object> feeRule = ruleInput.feeRule();
         if (hasOrderEnabled) {
             orderEnabled = optionalBoolean(body.get("order_enabled"), "order_enabled", details);
             hasOrderEnabled = orderEnabled != null;
@@ -233,6 +241,12 @@ public class ProductionOptionCatalogService {
                 wrapper.set(ProductionOption::getAutoMaterialMinHeight, autoMaterialMinHeight);
                 row.setAutoMaterialMinHeight(autoMaterialMinHeight);
             }
+            if (hasCalcRule) {
+                ProductionOptionRuleSupport.applyCalcRule(wrapper, row, calcRule);
+            }
+            if (hasFeeRule) {
+                ProductionOptionRuleSupport.applyFeeRule(wrapper, row, feeRule);
+            }
             optionMapper.update(null, wrapper);
             names.add(row.getName());
         }
@@ -301,6 +315,10 @@ public class ProductionOptionCatalogService {
         if (body.containsKey("customer_unit_price")) {
             price = optionalPrice(body.get("customer_unit_price"), details);
         }
+        ProductionOptionRuleSupport.RuleInput ruleInput =
+                ProductionOptionRuleSupport.readRuleInput(body, details);
+        Map<String, Object> calcRule = ruleInput.calcRule();
+        Map<String, Object> feeRule = ruleInput.feeRule();
         if (!details.isEmpty()) {
             throw BusinessException.validationError("特殊选项校验未通过", details,
                     "按上面每一条改：名称非空、开关传布尔值、单价传 ≥ 0 且最多两位小数（空 = 未定价）");
@@ -332,6 +350,7 @@ public class ProductionOptionCatalogService {
                         .customerUnitPrice(price).status(ProductionOperationDefinition.STATUS_ACTIVE)
                         .sortOrder(0).source(SOURCE_MANUAL).orderEnabled(finalOrderEnabled)
                         .washLabelPrint(finalWashLabelPrint).createdAt(softDeleted.getCreatedAt())
+                        .calcRule(calcRule).feeRule(feeRule)
                         .updatedAt(now).deleted(0).build();
                 if (optionMapper.reviveDeleted(revived.getId(), tenantId, now) == 0) {
                     throw BusinessException.conflict("特殊选项「" + name + "」已被其他操作修改",
@@ -347,6 +366,8 @@ public class ProductionOptionCatalogService {
                         .set(ProductionOption::getOrderEnabled, finalOrderEnabled)
                         .set(ProductionOption::getWashLabelPrint, finalWashLabelPrint)
                         .set(ProductionOption::getSource, SOURCE_MANUAL)
+                        .set(ProductionOption::getCalcRule, calcRule, ProductionOptionRuleSupport.JSON_TYPE_HANDLER)
+                        .set(ProductionOption::getFeeRule, feeRule, ProductionOptionRuleSupport.JSON_TYPE_HANDLER)
                         .set(ProductionOption::getUpdatedAt, now));
                 rows.add(revived);
             } else {
@@ -356,6 +377,7 @@ public class ProductionOptionCatalogService {
                         .customerUnitPrice(price).status(ProductionOperationDefinition.STATUS_ACTIVE)
                         .sortOrder(0).source(SOURCE_MANUAL)
                         .orderEnabled(finalOrderEnabled).washLabelPrint(finalWashLabelPrint)
+                        .calcRule(calcRule).feeRule(feeRule)
                         .createdAt(now).updatedAt(now).deleted(0).build();
                 try {
                     optionMapper.insert(created);
@@ -500,6 +522,8 @@ public class ProductionOptionCatalogService {
                         .autoFeeCountMode(bandingFamily ? "per_open" : null)
                         .autoMaterialPerPiece(bandingFamily ? new BigDecimal("0.200") : null)
                         .autoMaterialMinHeight(bandingFamily ? new BigDecimal("2.400") : null)
+                        .calcRule(bandingFamily ? ProductionOptionRuleSupport.bandingCalcRule() : null)
+                        .feeRule(bandingFamily ? ProductionOptionRuleSupport.bandingFeeRule() : null)
                         .build());
                 inserted.add(name);
             } catch (DuplicateKeyException e) {
@@ -651,6 +675,8 @@ public class ProductionOptionCatalogService {
                 autoMaterialMinHeight = row.getAutoMaterialMinHeight();
             }
         }
+        Map<String, Object> calcRule = ProductionOptionRuleSupport.groupCalcRule(rows);
+        Map<String, Object> feeRule = ProductionOptionRuleSupport.groupFeeRule(rows);
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("key", key);
         view.put("names", names);
@@ -664,6 +690,8 @@ public class ProductionOptionCatalogService {
         view.put("auto_fee_count_mode", autoFeeCountMode);
         view.put("auto_material_per_piece", autoMaterialPerPiece);
         view.put("auto_material_min_height", autoMaterialMinHeight);
+        view.put("calc_rule", calcRule);
+        view.put("fee_rule", feeRule);
         return view;
     }
 

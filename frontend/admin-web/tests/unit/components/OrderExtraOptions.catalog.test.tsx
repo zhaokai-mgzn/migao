@@ -47,6 +47,33 @@ describe('OrderExtraOptions：租户特殊选项目录（issue #10393）', () =>
     expect(screen.getByRole('button', { name: '客户自定义' })).toBeInTheDocument()
   })
 
+  it('V280：带通用算料/收费规则的自定义特殊选项仍出现在下单选择器，选中即按原名落库', async () => {
+    vi.mocked(optionCatalogApi.list).mockResolvedValue({
+      data: {
+        success: true,
+        data: [
+          {
+            ...group('加花边', ['加花边']),
+            calc_rule: {
+              type: 'extra_material',
+              params: {
+                condition: { field: 'height', op: '>=', value: 2.4 },
+                basis: 'open_count',
+                meters_per_unit: 0.2,
+              },
+            },
+            fee_rule: { mode: 'manual_row', enabled: true, count_basis: 'open_count', unit: '套', price: 5 },
+          },
+        ],
+      },
+    } as never)
+    const onChange = vi.fn()
+    render(<OrderExtraOptions value={[]} onChange={onChange} />)
+    const button = await screen.findByRole('button', { name: '加花边' })
+    fireEvent.click(button)
+    expect(onChange).toHaveBeenLastCalledWith(['加花边'])
+  })
+
   it('读面失败 ⇒ 回落到内置 17 个语义项（不让一次配置读面失败掏空下单页）', async () => {
     vi.mocked(optionCatalogApi.list).mockRejectedValueOnce(new Error('boom'))
     render(<OrderExtraOptions value={[]} onChange={() => {}} />)

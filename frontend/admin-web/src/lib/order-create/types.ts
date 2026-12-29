@@ -281,6 +281,8 @@ export interface OrderLineItem {
   joinBandFeeRowDismissed?: boolean
   /** 绑带自动加工费行被用户删除过（页面态；防止自动补回；取消绑带/关闭自动费时重置） */
   tiebackFeeRowDismissed?: boolean
+  /** V280：按选项展示名记录自动加工费行被用户删除过（多选项各自一行） */
+  autoFeeRowsDismissed?: Record<string, boolean>
   /** 已自动带出加工费行的绑带风格选项名（issue #10507；服务端据此跳过该选项的按套对客价） */
   autoFeeOptionKeys?: string[]
   /**

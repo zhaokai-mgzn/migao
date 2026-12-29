@@ -215,7 +215,7 @@ describe('特殊选项配置面板（issue #10393）', () => {
     expect(await screen.findByTestId('option-catalog-price-免熨')).toHaveTextContent('未定价')
   })
 
-  it('自动加工费弹窗：读取自动费字段并 PUT 新值（issue #10507）', async () => {
+  it('自动规则弹窗：读取通用规则并 PUT 新值（V280）', async () => {
     const autoGroup: SpecialOptionGroup = {
       key: '新式绑带',
       names: ['新式绑带'],
@@ -229,6 +229,21 @@ describe('特殊选项配置面板（issue #10393）', () => {
       auto_fee_count_mode: 'per_open',
       auto_material_per_piece: 0.2,
       auto_material_min_height: 2.4,
+      calc_rule: {
+        type: 'extra_material',
+        params: {
+          condition: { field: 'height', op: '>=', value: 2.4 },
+          basis: 'open_count',
+          meters_per_unit: 0.2,
+        },
+      },
+      fee_rule: {
+        mode: 'manual_row',
+        enabled: true,
+        count_basis: 'open_count',
+        unit: '套',
+        price: 10,
+      },
     }
     mockList([autoGroup])
     vi.mocked(optionCatalogApi.update).mockResolvedValue({
@@ -236,22 +251,33 @@ describe('特殊选项配置面板（issue #10393）', () => {
     } as never)
     render(<OptionCatalogPanel />)
     fireEvent.click(await screen.findByTestId('option-catalog-auto-新式绑带'))
-    expect(screen.getByLabelText('每个绑带额外用料（米）')).toBeInTheDocument()
-    expect(screen.getByLabelText('窗高门槛（米）')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('每只加工费（元/套）'), { target: { value: '12' } })
+    expect(screen.getByTestId('addon-calc-type')).toHaveValue('extra_material')
+    expect(screen.getByTestId('addon-threshold')).toHaveValue('2.4')
+    expect(screen.getByTestId('addon-meters')).toHaveValue('0.2')
+    fireEvent.change(screen.getByTestId('addon-fee-price'), { target: { value: '12' } })
     fireEvent.click(screen.getByTestId('option-catalog-auto-save'))
     await waitFor(() =>
       expect(optionCatalogApi.update).toHaveBeenCalledWith('新式绑带', {
-        auto_fee_enabled: true,
-        auto_fee_unit_price: 12,
-        auto_fee_count_mode: 'per_open',
-        auto_material_per_piece: 0.2,
-        auto_material_min_height: 2.4,
+        calc_rule: {
+          type: 'extra_material',
+          params: {
+            condition: { field: 'height', op: '>=', value: 2.4 },
+            basis: 'open_count',
+            meters_per_unit: 0.2,
+          },
+        },
+        fee_rule: {
+          mode: 'manual_row',
+          enabled: true,
+          count_basis: 'open_count',
+          unit: '套',
+          price: 12,
+        },
       }),
     )
   })
 
-  it('自动加工费弹窗：非绑带选项不显示绑带额外用料/窗高门槛，保存时清空自动用料（issue #10803）', async () => {
+  it('非绑带选项旧 auto_material_* 不当作算料规则；可选通用规则（V280）', async () => {
     const logoGroup: SpecialOptionGroup = {
       key: '加logo条',
       names: ['加logo条'],
@@ -271,18 +297,21 @@ describe('特殊选项配置面板（issue #10393）', () => {
     } as never)
     render(<OptionCatalogPanel />)
     fireEvent.click(await screen.findByTestId('option-catalog-auto-加logo条'))
-    expect(screen.queryByLabelText('每个绑带额外用料（米）')).toBeNull()
-    expect(screen.queryByLabelText('窗高门槛（米）')).toBeNull()
-    fireEvent.click(screen.getByLabelText('开启自动加工费'))
-    fireEvent.change(screen.getByLabelText('每只加工费（元/套）'), { target: { value: '5' } })
+    expect(screen.getByTestId('addon-calc-type')).toHaveValue('none')
+    expect(screen.queryByTestId('addon-threshold')).toBeNull()
+    fireEvent.change(screen.getByTestId('addon-fee-mode'), { target: { value: 'manual_row' } })
+    fireEvent.change(screen.getByTestId('addon-fee-price'), { target: { value: '5' } })
     fireEvent.click(screen.getByTestId('option-catalog-auto-save'))
     await waitFor(() =>
       expect(optionCatalogApi.update).toHaveBeenCalledWith('加logo条', {
-        auto_fee_enabled: true,
-        auto_fee_unit_price: 5,
-        auto_fee_count_mode: 'per_set',
-        auto_material_per_piece: null,
-        auto_material_min_height: null,
+        calc_rule: null,
+        fee_rule: {
+          mode: 'manual_row',
+          enabled: true,
+          count_basis: 'fixed_1',
+          unit: '套',
+          price: 5,
+        },
       }),
     )
   })

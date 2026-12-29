@@ -173,6 +173,10 @@ class MoneyEntryPrecisionMetaGuardTest {
                         Admission.GATED,
                         "issue #10507：自动加工费单价经 optionalMoney 的 MoneyScale.requireTwoDecimalsOrNull"
                                 + " 后才落库（≥ 0、最多两位小数）"),
+                site("com/migao/admin/service/ProductionOptionRuleSupport.java", "setAutoFeeUnitPrice",
+                        Admission.NO_NEW_INPUT_SOURCE,
+                        "issue #10839：fee_rule 镜像写回的自动加工费单价来自 OrderAddonRuleSchema.validateFeeRule"
+                                + "（MoneyScale.requireTwoDecimalsOrNull）已准入值，不新增输入源"),
                 // issue #10181：工序定义真值源 —— 单价入口在 parsePrice() 走
                 // setScale(2, RoundingMode.UNNECESSARY)（外部输入超两位直接 422）；其余 builder/setter
                 // 写入的值是定义/库列已准入值或 0 常量（版本账与旧镜像均派生化，不引入新输入源）。

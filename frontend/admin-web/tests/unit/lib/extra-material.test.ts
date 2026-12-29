@@ -52,7 +52,7 @@ const line = (overrides: Record<string, number | null> = {}): Pick<
 describe('额外用料统一表达（issue #10510）', () => {
   it('按注册顺序列出当前生效的额外用料，自动值 / 覆盖值 / 基础 T / 模式都可读', () => {
     const entries = extraMaterialEntries(calc, line({ joinBand: 0.5, tieback: 0.3 }))
-    expect(entries.map((entry) => entry.kind)).toEqual(['joinBand', 'tieback'])
+    expect(entries.map((entry) => entry.kind)).toEqual(['joinBand', 'option:新式绑带'])
     expect(entries[0]).toMatchObject({
       label: '接高布带',
       autoMeters: 0.75,
@@ -63,7 +63,7 @@ describe('额外用料统一表达（issue #10510）', () => {
       supportsMode: false,
     })
     expect(entries[1]).toMatchObject({
-      label: '绑带',
+      label: '新式绑带',
       autoMeters: 0.4,
       overrideMeters: 0.3,
       effectiveMeters: 0.3,
@@ -127,7 +127,7 @@ describe('额外用料统一表达（issue #10510）', () => {
   it('接高布带与绑带在注册表里各自声明费用行是否跟随额外米数', () => {
     expect(EXTRA_MATERIAL_KINDS).toEqual([
       expect.objectContaining({ kind: 'joinBand', feeRowQuantityFollowsExtra: true }),
-      expect.objectContaining({ kind: 'tieback', feeRowQuantityFollowsExtra: false }),
+      expect.objectContaining({ kind: 'option', feeRowQuantityFollowsExtra: false }),
     ])
   })
 })

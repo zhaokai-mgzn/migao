@@ -50,6 +50,10 @@ import httpx
 from loguru import logger
 
 from app.tools.base import BaseTool, ToolContext, ToolResult, admin_api_failure
+from app.tools.addon_calc_rules import (
+    JOIN_BAND_MAX_GAP_M, SPLICE_OPTION_BY_TIMES, _join_band_ok, _manual_join_height_ok,
+    evaluate_addon_calc_extras, load_addon_calc_rules, mixed_times, normalize_calc_rules,
+    splice_option_for)
 from app.utils.http_client import get_admin_api_client
 
 
@@ -132,13 +136,6 @@ MARGIN_MIXED_MULTI = 0.20
 # 选项名 → 拼次。选项名是**冻结的 join key**（与 `routing.SPECIAL_OPTION_ROUTINGS` /
 # frontend `SPECIAL_OPTIONS` 逐字一致；改它就是少发工人钱），这里读的是**契约标识符**，
 # 不是从散文里猜语义。
-_MIXED_TIMES_RE = re.compile(r"^拼(\d+)次$")
-
-
-def mixed_times(option: str) -> Optional[int]:
-    """特殊选项名 → 拼次（数字）；不是「拼N次」形态 ⇒ None。"""
-    m = _MIXED_TIMES_RE.fullmatch(option or "")
-    return int(m.group(1)) if m else None
 
 
 # ── 拼色**报价加价**（用户 2026-09-21 裁定；真值源 `docs/curtain-fabric-quote-rules.md` §10 / §11）──
@@ -290,7 +287,6 @@ MAX_JOIN_GAP_M = 0.1
 #: 选项名是**冻结的 join key**（进工序与计件，`app/production/routing.py::SPECIAL_OPTION_ROUTINGS`），
 #: 差一个字 ⇒ 拼次工序与计件**静默失效**（少发工人钱）⇒ 有守卫单测逐字比对。
 #: ⚠️ **不得**在这里补「拼4次」：纸表与工序库都没有这一项，发明它就是发明口径（R5）。
-SPLICE_OPTION_BY_TIMES: Dict[int, str] = {1: "拼1次", 2: "拼2次", 3: "拼3次"}
 
 #: 候选表顺序（契约 §三 的表序）—— 也是选优的第 ④ 顺位（前三位全并列时按它取）。
 _PLAN_CANDIDATE_KEYS = (
@@ -306,42 +302,14 @@ _PLAN_CANDIDATE_KEYS = (
 _JOIN_EPS = 1e-9
 
 
+#: 接宽缺口上限（米）—— `_join_gap_ok` 的唯一真值源（同源守卫见 test_join_height_legacy_sync.py）
+MAX_JOIN_GAP_M = 0.1
+
+
 def _join_gap_ok(gap: float) -> bool:
     """**接宽**缺口是否在上限内（`0 < gap ≤ 0.1`）—— 接宽的唯一判定点。"""
     return _JOIN_EPS < gap <= MAX_JOIN_GAP_M + _JOIN_EPS
 
-
-def _manual_join_height_ok(value: float) -> bool:
-    """**人工**接高是否合法 —— 用户自定义拼接高度，**没有固定上限**（只要 > 0）。"""
-    return value > _JOIN_EPS
-
-
-def _join_band_ok(
-    window_height: float, door_width: float, need_height: float,
-    effective_door_width: Optional[float] = None,
-    max_gap: float = JOIN_BAND_MAX_GAP_M,
-) -> bool:
-    """「接高布带」是否成立（唯一判定点）。
-
-    两条同时成立（用户 2026-12-24 口径）：
-    ① 净窗高 − 门幅 ≤ 6cm（阈值比**净窗高**，不看卷边）—— 此阈值下 1 条 15cm 布带就能补齐高度缺口，
-       不再另设第二条「高度缺口 ≤ 15cm」的判据（用户明确：那两句是重复的）；
-    ② 几何上单幅装不下（`need_height > 门幅`，否则本来就是普通定高买宽）。
-    """
-    net_gap = float(window_height) - float(door_width)
-    height_gap = float(need_height) - float(effective_door_width or door_width)
-    return (
-        net_gap <= max_gap + _JOIN_EPS
-        and height_gap > _JOIN_EPS
-    )
-
-
-def splice_option_for(times: Optional[int]) -> Optional[str]:
-    """拼次 → 特殊选项名（R5）：`1/2/3` ⇒ `拼1次/拼2次/拼3次`；其余 ⇒ `None`。
-
-    **不发明「拼4次」**：`4` 及以上的选项名在工序库与纸表里都不存在。
-    """
-    return SPLICE_OPTION_BY_TIMES.get(times) if times is not None else None
 
 
 def derive_plan(
@@ -356,6 +324,7 @@ def derive_plan(
     join_width_m: Optional[float] = None,
     join_band_requested: bool = False,
     style: Optional[str] = None,
+    join_band_strip_height: float = JOIN_BAND_HEIGHT_M,
 ) -> Dict[str, Any]:
     """**自动推导工艺配置**（issue #5201 = 母单 #5200 子单 A，用户 2026-09-22 裁定）。
 
@@ -447,7 +416,7 @@ def derive_plan(
         feasible = join_band_requested and _join_band_ok(
             window_height, door, need_h, max_gap=join_band_max_gap)
         pieces = _panels_for_door(total, door) if feasible else None
-        extra = round(pieces * JOIN_BAND_HEIGHT_M, 3) if feasible else None
+        extra = round(pieces * join_band_strip_height, 3) if feasible else None
         height_gap = round(need_h - door, 3)
         net_gap = round(float(window_height) - door, 3)
         return {
@@ -462,7 +431,7 @@ def derive_plan(
             "reason": (
                 f"净窗高 {window_height} − 门幅 {door} = {net_gap} 米 ≤ {join_band_max_gap} 米；"
                 f"成品高+卷边 {need_h} 米 > 门幅 {door} 米（缺口 {height_gap} 米）"
-                f"⇒ 接高布带：高 1 条（{JOIN_BAND_HEIGHT_M} 米）、共 {pieces} 片"
+                f"⇒ 接高布带：高 1 条（{join_band_strip_height} 米）、共 {pieces} 片"
                 f"（ceil(用料 T {round(total, 3)} 米 ÷ 门幅 {door} 米)），"
                 f"布带另加 {extra} 米 ⇒ 总用料 {round(total + extra, 3)} 米"
                 if feasible else
@@ -1474,6 +1443,7 @@ def resolve_fabric_plan(
     cutting_mode: Optional[str] = None,
     join_band_requested: bool = False,
     config: Optional[Dict[str, Any]] = None,
+    join_band_strip_height: float = JOIN_BAND_HEIGHT_M,
 ) -> Dict[str, Any]:
     """**门幅与加工类型的自动选择**（issue #5013，用户 2026-09-21 裁定）。
 
@@ -1597,7 +1567,7 @@ def resolve_fabric_plan(
         # 可行集里取**最小门幅**（与既有「不占宽幅布」偏好一致；不是最大门幅）
         width, eff = band_candidates[0]
         pieces = _panels_for_door(total, width)
-        extra = round(pieces * JOIN_BAND_HEIGHT_M, 3)
+        extra = round(pieces * join_band_strip_height, 3)
         net_gap = round(float(window_height) - width, 3)
         height_gap = round(need_height - eff, 3)
         return {
@@ -1616,7 +1586,7 @@ def resolve_fabric_plan(
                 f"净窗高 {window_height} − 所选门幅 {width} = {net_gap} 米 ≤ "
                 f"{join_band_max_gap} 米；成品高+卷边 {need_height} 米 > 门幅 {eff} 米"
                 f"（缺口 {height_gap} 米）⇒ 接高布带："
-                f"高 1 条（{JOIN_BAND_HEIGHT_M} 米）、共 {pieces} 片（ceil(用料 {round(total, 3)} 米 ÷ 门幅 {eff} 米)），"
+                f"高 1 条（{join_band_strip_height} 米）、共 {pieces} 片（ceil(用料 {round(total, 3)} 米 ÷ 门幅 {eff} 米)），"
                 f"布带另加 {extra} 米 ⇒ 总用料 {round(total + extra, 3)} 米"
             ),
             "meters": round(total + extra, 3),
@@ -1863,6 +1833,7 @@ def build_quote(
     join_width_m: Optional[float] = None,
     join_band_requested: bool = False,
     derive_plan_config: bool = False,
+    calc_rules: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """构建完整报价单。
 
@@ -1909,6 +1880,10 @@ def build_quote(
         （静默回落）。告警只治静默，不改口径。
     """
     cfg = resolve_craft_calc_config(config)
+    join_band_rule, extra_material_rules, join_band_requested = normalize_calc_rules(
+        calc_rules, join_band_requested)
+    join_band_strip_height = (
+        join_band_rule["strip_height"] if join_band_rule is not None else JOIN_BAND_HEIGHT_M)
     # 公式选择（issue #4527 + 2026-09-19 追加裁定「韩褶用韩褶公式算布料，打孔按倍数法算布料」）：
     # ① 显式 `formula` 入参**优先**（显式覆盖）；② 否则按**工艺推导**（`resolve_craft_rule`，唯一口径）；
     # ③ 否则用配置的 `default_formula`（= **推导表缺失时的兜底**，默认韩褶公式）。
@@ -2021,6 +1996,7 @@ def build_quote(
                 join_width_m=join_width_m,
                 join_band_requested=join_band_requested,
                 style=style,
+                join_band_strip_height=join_band_strip_height,
             )
             plan_state.update(
                 plan=plan,
@@ -2047,6 +2023,7 @@ def build_quote(
                 cutting_mode=cutting_mode,
                 join_band_requested=join_band_requested,
                 config=cfg,
+                join_band_strip_height=join_band_strip_height,
             )
             fabric_width = plan["door_width"]
             plan_state.update(
@@ -2172,6 +2149,7 @@ def build_quote(
                 join_width_m=join_width_m,
                 join_band_requested=join_band_requested,
                 style=style,
+                join_band_strip_height=join_band_strip_height,
             )
             plan_state.update(
                 cutting_mode=plan["cutting_mode"], plan=plan,
@@ -2282,6 +2260,11 @@ def build_quote(
     if formula_used != "roman_panel":
         meters = ceil_to_step(meters, cfg["meters_rounding_step"])
 
+    base_meters, meters, calc_extras = evaluate_addon_calc_extras(
+        meters=meters, plan_state=plan_state, formula_used=formula_used, cfg=cfg,
+        join_band_rule=join_band_rule, extra_material_rules=extra_material_rules,
+        open_count=open_count, window_height=window_height, ceil_to_step_fn=ceil_to_step)
+
     # ── 自动推导的 `plan`（issue #5201）：**米数单点** ──────────────────────────────
     # 契约判据 10：`data.plan.meters` **必须等于** `data.fabric_meters`。
     # 治法不是「两处各算一份再比对」（那正是判据要红的形态），而是**让它就是同一个变量** ——
@@ -2302,7 +2285,7 @@ def build_quote(
 
     # 加工费（按款式单价 × 面料米数）
     processing_price = DEFAULT_PROCESSING_PRICE.get(mounting, 0.0)
-    processing_cost = meters * processing_price
+    processing_cost = base_meters * processing_price
 
     # 辅料费（打孔帘默认：孔带 + 罗马杆 + 绑带 —— 罗马圈**不在**默认项里，见下方口径）
     rod_length = window_width + ROD_EXTENSION
@@ -2357,11 +2340,11 @@ def build_quote(
 
     quote = {
         "fabric_meters": round(meters, 2),
+        "base_meters": round(base_meters, 2),
         # §6.1（issue #4346，用户已裁定）：米数**拆两个字段** ——
         # `processing_meters` = **主布行**米数（加工费口径）；`fabric_meters` = Σ 面料行米数。
-        # 单面料行时两值恒等 ⇒ **现有单金额一字不变**（本工具当前只算主布）。
-        # 配布边的米数/计价属「待裁定」（设计文档 §六 #4），**本包不实现**。
-        "processing_meters": round(meters, 2),
+        "processing_meters": round(base_meters, 2),
+        "calc_extras": calc_extras,
         "fabric_cost": round(fabric_cost, 2),
         "processing_cost": round(processing_cost, 2),
         "accessory_cost": round(accessory_cost, 2),
@@ -2478,6 +2461,8 @@ def calculate_multi_position(positions: List[Dict[str, Any]]) -> Dict[str, Any]:
 #: admin-api 的租户算料配置读面（`CraftCalcConfigController` 的 GET，**方法级** `@RequirePermission("production:view")`
 #: —— issue #5291 生产域读码；C 端无权限码、走 `ServiceTokenFilter` 的 service 权威，故本工具不受影响）。
 TENANT_CRAFT_CALC_CONFIG_PATH = "/api/admin/production/craft-calc-config"
+
+
 #: 服务端 `data.source` 的两个取值（`CraftCalcConfigService.SOURCE_STORED` / `SOURCE_DEFAULT`）。
 _SERVER_SOURCE_STORED = "stored"
 _SERVER_SOURCE_DEFAULT = "default"
@@ -2756,12 +2741,21 @@ class CurtainCalcTool(BaseTool):
                 ),
                 "enum": ["单色", "拼色"],
             },
+            "processing_items": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    "下单勾选的**加工项**名称（如 布带 / 花边 / 打孔）；会按租户目录的算料规则"
+                    "（calc_rule）自动带入额外用料。"
+                ),
+            },
             "special_options": {
                 "type": "array",
                 "items": {"type": "string"},
                 "description": (
                     "下单勾选的**特殊选项**（部位级，19 项枚举，如 拼1次/加铅块/加花边/抱枕/布绑带）。"
-                    "仅随报价单展示与订单落库透传，**不影响本次算料金额**（加价口径待客户裁定）"
+                    "按租户目录的算料规则（calc_rule）自动带入额外用料（如绑带按开数加料）；"
+                    "拼色用料系数由 拼1次/拼2次 决定，其余随报价单展示与订单落库透传"
                 ),
             },
         },
@@ -2790,6 +2784,7 @@ class CurtainCalcTool(BaseTool):
         is_shaped: Optional[bool] = None,
         style: Optional[str] = None,
         special_options: Optional[List[str]] = None,
+        processing_items: Optional[List[str]] = None,
     ) -> ToolResult:
         """执行算料报价"""
         if not self.check_permission(context):
@@ -2864,6 +2859,9 @@ class CurtainCalcTool(BaseTool):
                     "「生产设置 → 算料口径」的口径算料，系统不会用引擎默认口径顶替。"),
             )
 
+        calc_rules = await load_addon_calc_rules(
+            context.tenant_id, context.user_id, processing_items, special_options)
+
         try:
             quote = build_quote(
                 window_width=float(window_width),
@@ -2888,6 +2886,7 @@ class CurtainCalcTool(BaseTool):
                 style=style,
                 special_options=special_options,
                 config=config,
+                calc_rules=calc_rules,
             )
 
             logger.info(

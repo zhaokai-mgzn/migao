@@ -141,7 +141,7 @@ describe('orderToEditLines（issue #10387）', () => {
     } as unknown as Order
     expect(orderToEditLines(overridden, { p1: PRODUCT }, CATALOG)[0].extraMaterialOverrides).toEqual({
       joinBand: 0.6,
-      tieback: 0.4,
+      'option:新式绑带': 0.4,
     })
 
     const automatic = {

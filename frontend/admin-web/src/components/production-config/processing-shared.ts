@@ -28,6 +28,10 @@ export interface ItemForm {
   discountQty: string
   discountRate: string
   categoryId: string
+  /** V280 通用算料规则 */
+  calcRule?: Record<string, unknown> | null
+  /** V280 通用收费规则 */
+  feeRule?: Record<string, unknown> | null
 }
 
 /** 优惠类型选项 */
@@ -48,6 +52,8 @@ export const EMPTY_FORM: ItemForm = {
   discountQty: '2',
   discountRate: '',
   categoryId: '',
+  calcRule: null,
+  feeRule: null,
 }
 
 export const money = (v?: number | null) => `¥${Number(v ?? 0).toFixed(2)}`

@@ -136,10 +136,10 @@ describe('LineItemBlock — 部位行', () => {
     })
     expect(onChangeExtraMaterial).toHaveBeenCalledWith('joinBand', 0.5)
 
-    fireEvent.change(screen.getByLabelText('绑带额外用料（米）'), {
+    fireEvent.change(screen.getByLabelText('新式绑带额外用料（米）'), {
       target: { value: '0.2' },
     })
-    expect(onChangeExtraMaterial).toHaveBeenCalledWith('tieback', 0.2)
+    expect(onChangeExtraMaterial).toHaveBeenCalledWith('option:新式绑带', 0.2)
 
     fireEvent.click(screen.getByRole('button', { name: /恢复系统值（0.75 米）/ }))
     expect(onChangeExtraMaterial).toHaveBeenCalledWith('joinBand', null)
@@ -166,7 +166,7 @@ describe('LineItemBlock — 部位行', () => {
 
     const { rerender } = render(<LineItemBlock {...props({ line })} />)
     expect(screen.queryByTestId('extra-material-panel')).toBeNull()
-    expect(screen.queryByLabelText('绑带额外用料（米）')).toBeNull()
+    expect(screen.queryByLabelText('新式绑带额外用料（米）')).toBeNull()
     expect(screen.getByLabelText('用料米数')).toHaveProperty('readOnly', false)
 
     const overridden = {
@@ -182,7 +182,7 @@ describe('LineItemBlock — 部位行', () => {
     } as never
     rerender(<LineItemBlock {...props({ line: overridden })} />)
     expect(screen.getByTestId('extra-material-panel')).toBeInTheDocument()
-    expect(screen.getByLabelText('绑带额外用料（米）')).toHaveValue('0')
+    expect(screen.getByLabelText('新式绑带额外用料（米）')).toHaveValue('0')
     expect(screen.getByLabelText('总用料')).toHaveProperty('readOnly', true)
     expect(screen.getByLabelText('主布用料（米）')).toHaveProperty('readOnly', false)
   })

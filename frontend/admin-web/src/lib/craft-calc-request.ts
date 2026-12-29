@@ -635,6 +635,8 @@ export interface CalcLineInput {
   craftTier?: string
   /** 是否在加工项勾选「接高布带」（勾选才推导；默认不自动选） */
   joinBandRequested?: boolean
+  /** 选中的加工项名称（V280：服务端按目录 calc_rule 解析通用算料规则） */
+  processingItems?: string[]
   /**
    * **该行所选 SKU 的门幅**（米；issue #5202 · 根因 1）—— 唯一解析点是
    * `lib/craft-auto-features.ts::parseDoorWidth`（#4877 没有缺省门幅）。
@@ -721,6 +723,10 @@ export function craftCalcParamsOf(line: CalcLineInput): CraftCalcParams | null {
   if (cuttingModeOverride !== '') params.cutting_mode = cuttingModeOverride
   // ③ 加工项「接高布带」是否勾选 —— 勾选才让引擎推导（默认先取合适门幅，不自动选接高布带）。
   if (line.joinBandRequested === true) params.join_band_requested = true
+  // V280：选中加工项名称 —— 服务端按目录 calc_rule 解析通用规则
+  if (line.processingItems && line.processingItems.length > 0) {
+    params.processing_items = line.processingItems
+  }
   // ④ **人工加**（裁定 4）：拼次 0~3；接宽 `0 < x ≤ 0.1` —— 越界**一律不发**（fail-closed，
   //    既不发一个必然 422 的值，也不静默截断成上限；就地报错由页面负责）。
   const spliceTimes = Number(line.planOverrides?.spliceTimes)

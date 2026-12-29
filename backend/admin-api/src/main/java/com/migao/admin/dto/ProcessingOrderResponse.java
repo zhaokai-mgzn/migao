@@ -283,6 +283,10 @@ public class ProcessingOrderResponse {
         private Object joinBand;
         /** 绑带快照（issue #10507）：风格/片数/额外米数/余料或加料模式。 */
         private Object tieback;
+        /** 通用算料规则结果（V280）：每条规则一条（接高布带 / 绑带 / 后续规则）。 */
+        private Object calcExtras;
+        /** 选项加料快照（V280）：与 calcExtras 同源，按选项一组；供旧读面/新读面共用。 */
+        private Object autoRules;
     }
 
     @Data

@@ -53,7 +53,7 @@ import {
   type SystemAutoFeatureRow,
 } from '@/lib/order-create/types'
 import { uniqueColors } from '@/lib/order-create/display'
-import { readTiebackSnapshot, type TiebackCalcResult } from '@/lib/tieback-auto-fee'
+import { readAutoRuleSnapshots, readTiebackSnapshot, type TiebackCalcResult } from '@/lib/tieback-auto-fee'
 
 export function genId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -114,6 +114,14 @@ export const SHAPED_ITEM_NAME = '定型'
  * 定型等信息即可」⇒ 这套推荐组合由系统**预选**、商家一键「全不采纳」可撤（撤过即留痕，不再勾回）。
  */
 export const DEFAULT_CRAFT_ITEM_NAME = '韩褶'
+
+/** 该行选中的加工项名称（V280：服务端据此解析通用算料规则 calc_rule） */
+export function selectedProcessingItemNames(line: Pick<OrderLineItem, 'processingItems' | 'selectedProcessing'>): string[] {
+  return (line.processingItems ?? [])
+    .filter((pi) => line.selectedProcessing?.[pi.id]?.selected === true)
+    .map((pi) => pi.name)
+    .filter((name) => typeof name === 'string' && name !== '')
+}
 
 /** 该行是否在加工项里手选了「接高布带」（勾选才触发推导；默认不自动选） */
 export function joinBandRequestedOf(line: OrderLineItem): boolean {
@@ -479,6 +487,9 @@ export function doorWidthParamsOf(
   if (calc?.craft) params.craft = calc.craft
   if (calc?.has_pattern !== undefined) params.has_pattern = calc.has_pattern
   if (calc?.pattern_repeat !== undefined) params.pattern_repeat = calc.pattern_repeat
+  if (calc?.processing_items && calc.processing_items.length > 0) {
+    params.processing_items = calc.processing_items
+  }
   // 勾选接高布带时，默认档不是「客服显式选的」⇒ 不把默认加工类型带进门幅规则
   // （否则规则面不会落到最小可接高门幅）；未勾选时保持既有的默认档几何裁决。
   if (line.craft.cuttingMode && (!joinBandRequestedOf(line) || line.cuttingModeTouched)) {
@@ -500,6 +511,7 @@ export function doorWidthParamsSignature(params: DoorWidthPlanParams | null): st
     params.cutting_mode ?? '',
     params.selected_door_width ?? '',
     params.join_band_requested ? '1' : '0',
+    (params.processing_items ?? []).join(','),
     params.open_count ?? '',
     // 用料口径（与算料同源的那些键）**必须进签名** —— 漏项 ⇒ 改了公式/工艺不重发
     // ⇒ 门幅依据静默停在旧口径（与判据 2 的「签名漏项」同族）
@@ -809,11 +821,50 @@ export function buildLineProcessingInfo(
     }
   }
 
-  // 绑带快照（issue #10507）：风格 / 片数 / 额外米数 / 余料或加料模式，供详情、费用明细与纸面读取。
+  // 选项加料快照（V280 通用）：每个有算料规则的选项一条；同时保留旧 tieback 别名给旧读面。
+  const autoRuleSnapshots = readAutoRuleSnapshots(line.calc as TiebackCalcResult | null)
   const tiebackSnapshot = readTiebackSnapshot(line.calc as TiebackCalcResult | null)
+  if (autoRuleSnapshots.length > 0) {
+    info.autoRules = autoRuleSnapshots
+  }
   if (tiebackSnapshot) {
     info.tieback = tiebackSnapshot
   }
+  // 通用快照（V280）：下游 = 费用明细 / 水洗唛 / 单据，全部按这一份读（旧字段仍兼容）
+  const calcExtras: Array<Record<string, unknown>> = []
+  if (info.joinBand && typeof info.joinBand === 'object') {
+    const band = info.joinBand as Record<string, unknown>
+    calcExtras.push({
+      key: '接高布带',
+      label: '接高布带',
+      source_kind: 'processing',
+      type: 'join_band',
+      base_meters: band.baseMeters,
+      pieces: band.pieces,
+      extra_meters: band.extraMeters,
+      auto_extra_meters: band.autoExtraMeters,
+      threshold: null,
+      mode: undefined,
+      affects_plan: true,
+      door_width: band.doorWidth,
+    })
+  }
+  for (const snapshot of autoRuleSnapshots) {
+    if (!snapshot.style) continue
+    calcExtras.push({
+      key: snapshot.style,
+      label: snapshot.style,
+      source_kind: 'special',
+      type: 'extra_material',
+      base_meters: snapshot.baseMeters,
+      pieces: snapshot.pieces,
+      extra_meters: snapshot.extraMeters,
+      auto_extra_meters: snapshot.autoExtraMeters,
+      mode: snapshot.materialMode,
+      threshold: snapshot.threshold ?? null,
+    })
+  }
+  if (calcExtras.length > 0) info.calcExtras = calcExtras
   if (line.autoFeeOptionKeys && line.autoFeeOptionKeys.length > 0) {
     info.autoFeeOptionKeys = line.autoFeeOptionKeys
   }
@@ -829,12 +880,15 @@ export function buildLineProcessingInfo(
   // 接高布带：加工费米数 = 基础定高用料 T（不含布带另加 N×0.15）；订单数量/面料米数是 T+额外。
   const joinBandBase = Number(plan?.join_band_base_m)
   const tiebackBase = Number(tiebackSnapshot?.baseMeters)
+  const engineBase = Number((line.calc as { base_meters?: unknown } | null)?.base_meters)
   const meters =
-    Number.isFinite(joinBandBase) && joinBandBase > 0
-      ? joinBandBase
-      : Number.isFinite(tiebackBase) && tiebackBase > 0
-        ? tiebackBase
-        : Number(line.quantity)
+    Number.isFinite(engineBase) && engineBase > 0
+      ? engineBase
+      : Number.isFinite(joinBandBase) && joinBandBase > 0
+        ? joinBandBase
+        : Number.isFinite(tiebackBase) && tiebackBase > 0
+          ? tiebackBase
+          : Number(line.quantity)
   if (Number.isFinite(meters) && meters > 0) info.processingMeters = meters
   const calcMeters = Number(line.calc?.fabric_meters)
   if (Number.isFinite(calcMeters) && calcMeters > 0) info.fabric_meters = calcMeters
@@ -1163,6 +1217,7 @@ export function calcInputOf(line: OrderLineItem, calcConfig: CraftCalcConfig | n
     // 人工加（裁定 4）：拼次 / 接高 / 接宽 —— 越界值由 `craftCalcParamsOf` 拒发（fail-closed）
     planOverrides: line.planOverrides ?? null,
     joinBandRequested: joinBandRequestedOf(line),
+    processingItems: selectedProcessingItemNames(line),
   }
 }
 

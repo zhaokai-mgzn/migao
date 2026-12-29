@@ -377,6 +377,10 @@ export interface ProcessingItem {
    * —— 目录里只有 5 个工艺项带它（`打孔`/`韩褶`→韩褶/`韩定+S钩`→韩褶/`穿杆`/`平幔`），其余为 `null`。
    */
   craftHint?: string | null
+  /** 通用算料规则（V280）：{type, params} */
+  calcRule?: Record<string, unknown> | null
+  /** 通用收费规则（V280）：{mode, enabled, count_basis, unit, price} */
+  feeRule?: Record<string, unknown> | null
   pricingRules?: Record<string, unknown>
   options?: Record<string, unknown>[]
   description?: string
@@ -399,6 +403,10 @@ export interface ProcessingItemFormData {
   name: string
   categoryId: string
   unit?: string
+  /** 通用算料规则（V280） */
+  calcRule?: Record<string, unknown> | null
+  /** 通用收费规则（V280） */
+  feeRule?: Record<string, unknown> | null
   status?: ProcessingItemStatus
   description?: string
   options?: Record<string, unknown>[]

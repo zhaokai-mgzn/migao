@@ -528,6 +528,8 @@ class TestResponseShape:
         # `null` = 本次调用没走三项输入通路（未接线调用方口径逐值不变 —— 契约判据 8）。
         # 契约在此**有意识**长大一处：admin-api 侧的 `CraftCalcResult` 与控制器要跟着搬 `plan`。
         "plan",
+        # V280 通用算料规则：基础米数 / 加工费米数 / 逐项额外用料
+        "base_meters", "processing_meters", "calc_extras",
     }
 
     def test_data_has_frozen_keys(self, client):

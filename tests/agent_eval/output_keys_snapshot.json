@@ -216,7 +216,9 @@
    "keys": [
     "accessory_cost",
     "auto_features",
+    "base_meters",
     "breakdown",
+    "calc_extras",
     "config_source",
     "craft",
     "curtain_type",
@@ -254,7 +256,7 @@
     "**{'panels': panels} if panels is not None else {}",
     "data=(None, meters_fixed_height, f'fixed_height{suffix}', '')"
    ],
-   "source_sha256": "1ef7bc181e411e6faac221e3cb61f451a808c6a9fcd17158a668510b590932ce"
+   "source_sha256": "3dc8d90d928e1b4ec25eeff3eba6a7e62bc155283091f9ee0de4a4f8d6a0066e"
   },
   "customer_manage": {
    "actions": {

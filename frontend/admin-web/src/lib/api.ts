@@ -22,6 +22,7 @@ import type { RefundOrderParams } from './data-adapter'
 import type { OrderShipmentRead } from './sales-shipment'
 import type { PrintLogRecordRequest, PrintLogView } from '@/types'
 import type { PriceBookView } from '@/types/pricing'
+import type { CraftCalcResult } from './craft-calc-types'
 // 报表读面类型（issue #7376 / #7377）：单列一个文件，避免 api.ts 继续膨胀
 import type {
   ReportInventoryAging,
@@ -376,6 +377,8 @@ export interface CraftCalcParams {
   style?: string
   /** 部位级特殊选项（逐字名）；拼色用料系数由 `拼1次` / `拼2次` 决定 */
   special_options?: string[]
+  /** 选中的加工项名称（V280）：由 admin-api 按目录 calc_rule 解析成通用算料规则 */
+  processing_items?: string[]
   /**
    * 用料**计算方法**（issue #4527，用户 2026-09-19 裁定）：
    * `pleat` = 韩褶公式（褶数法，**默认**）/ `fullness` = 褶倍数公式（倍数法）。
@@ -477,40 +480,7 @@ export interface CraftCalcPlan {
   candidates?: CraftCalcPlanCandidate[]
 }
 
-/** 试算结果 —— 算料输出子集（§4.5 snake_case） */
-export interface CraftCalcResult {
-  /** 面料米数（= 下单页「数量」的预填值） */
-  fabric_meters: number
-  /** 总褶数 */
-  pleat_count: number
-  /** 每片褶数 */
-  per_panel_pleats?: number
-  /** 每折吃布（米）：恒为单色系数 —— **拼色不改每折吃布**（issue #7560），配布另计 */
-  per_fold: number
-  /** **理论**褶倍（随档位） */
-  fullness: number
-  /** **实际**褶倍（= 用料 ÷ 窗宽） */
-  fullness_actual?: number
-  formula_used?: string
-  /**
-   * 可读公式串（**后端产出，前端只渲染**）—— 串首写明所用公式，issue #4527：
-   * `韩褶公式：6.6×2−0.3 = 12.9 ÷ 0.25 = 51.6 → 52折 → 0.25×52+0.3 = 13.3米` /
-   * `褶倍数公式：(5.5÷2)×2 → 每片 2.75×2=5.5米 ×2片 = 11.0米`
-   */
-  formula_text: string
-  /** 取值来源：`公式计算` / `人工指定` / `客户自报`（真值源 §8：用料必须带来源） */
-  source?: string
-  craft_tier?: string
-  warning?: string
-  /**
-   * **推导方案**（issue #5202；契约 #5200 §四）—— 加工类型 / 分幅 / 拼接 / 接高接宽 / 用料的**推导结果**。
-   *
-   * ⚠️ 缺省（键整个不在）⇒ 后端还没接线（子单 A / #5201 未合并）⇒ 页面**显式降级**：
-   * 「推导方案暂不可用」+ 工艺参数默认展开供人工兜底，**不**在前端自己推导一份（= 第二份口径）。
-   * 类型上给 `| null` 是照实登记：老响应里这个键**不存在**。
-   */
-  plan?: CraftCalcPlan | null
-}
+export type { CalcExtra, CraftCalcResult } from './craft-calc-types'
 
 export const craftCalcApi = {
   /** 算料试算（**不落库**）—— 供下单页预填「数量」并展示公式串 */
@@ -593,8 +563,10 @@ export interface DoorWidthPlanParams {
   cutting_mode?: string
   /** **客服所选**门幅（米）；裁决用 */
   selected_door_width?: number
-  /** 是否勾选「接高布带」——勾选时取满足 H−D≤6cm 的最小候选门幅 */
+  /** 是否勾选「接高布带」——勾选时取满足 H−D≤6cm 的最小候选门幅（旧口径，兼容） */
   join_band_requested?: boolean
+  /** 选中的加工项名称（V280）：由 admin-api 按目录 calc_rule 解析成通用算料规则 */
+  processing_items?: string[]
   /** 门幅**有效余量**（米） */
   allowance?: number
   open_count?: number

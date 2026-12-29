@@ -324,4 +324,45 @@ class ProcessingItemServiceTest {
 
         assertThat(result.getUnit()).as("落库/回显的加工数量单位 = 米").isEqualTo("米");
     }
+    @Test
+    @DisplayName("创建/更新加工项：通用 calcRule / feeRule 可写并校验（V280）")
+    void createAndUpdateWithGenericRules() {
+        ProcessingItemCreateRequest create = new ProcessingItemCreateRequest();
+        create.setName("接高布带");
+        create.setCategoryId("pcat-001");
+        create.setCalcRule(Map.of("type", "join_band", "params", Map.of("strip_height", "0.15")));
+        create.setFeeRule(Map.of("mode", "manual_row", "enabled", true,
+                "count_basis", "extra_meters", "unit", "米"));
+        when(processingCategoryMapper.selectById("pcat-001")).thenReturn(testCategory);
+        when(processingItemMapper.insert(any(ProcessingItem.class))).thenAnswer(invocation -> {
+            ProcessingItem item = invocation.getArgument(0);
+            item.setId("pi-rule");
+            return 1;
+        });
+        when(processingItemMapper.selectById("pi-rule")).thenReturn(
+                ProcessingItem.builder().id("pi-rule").name("接高布带").categoryId("pcat-001")
+                        .unit("米").status("active").build());
+
+        processingItemService.createProcessingItem(create, 1L);
+
+        org.mockito.ArgumentCaptor<ProcessingItem> captor =
+                org.mockito.ArgumentCaptor.forClass(ProcessingItem.class);
+        verify(processingItemMapper).insert(captor.capture());
+        assertThat(captor.getValue().getCalcRule()).isNotNull();
+        assertThat(captor.getValue().getFeeRule()).isNotNull();
+
+        ProcessingItemUpdateRequest update = new ProcessingItemUpdateRequest();
+        update.setName("更新后的加工项");
+        update.setCategoryId("pcat-001");
+        update.setCalcRule(Map.of());
+        when(processingItemMapper.selectById("pi-001")).thenReturn(testItem);
+        when(processingItemMapper.updateById(any(ProcessingItem.class))).thenReturn(1);
+        when(processingItemMapper.update(isNull(), any())).thenReturn(1);
+        when(processingItemMapper.selectById("pi-001")).thenReturn(testItem).thenReturn(testItem);
+
+        processingItemService.updateProcessingItem("pi-001", update, 1L);
+
+        verify(processingItemMapper).update(isNull(), any());
+    }
+
 }

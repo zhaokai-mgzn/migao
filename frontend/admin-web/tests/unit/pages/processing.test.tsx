@@ -193,9 +193,9 @@ describe('ProcessingPage（issue #4490 合并后：/production/processing 的「
     expect(screen.queryByText('加工项价格')).not.toBeInTheDocument()
     expect(screen.queryByText('加工项计价方式')).not.toBeInTheDocument()
     expect(screen.queryByPlaceholderText('请输入价格（0.10 ~ 999.99）')).not.toBeInTheDocument()
-    // 计价方式下拉退场 ⇒ 弹窗内只剩「加工分类」与「设置优惠」两个 select
+    // 计价方式下拉退场；V280 新增两个通用规则下拉（算料规则 / 收费方式）⇒ 分类 + 优惠 + 2 规则 = 4
     const dialog = screen.getByRole('dialog')
-    expect(dialog.querySelectorAll('select')).toHaveLength(2)
+    expect(dialog.querySelectorAll('select')).toHaveLength(4)
 
     // ② PP-006 原判据（无「每米数量」输入）仍成立
     expect(screen.queryByPlaceholderText('请输入每米数量（如 6）')).not.toBeInTheDocument()
@@ -213,6 +213,8 @@ describe('ProcessingPage（issue #4490 合并后：/production/processing 的「
       categoryId: 'cat1',
       unit: '米',
       status: 'active',
+      calcRule: {},
+      feeRule: {},
     })
     expect(payload).not.toHaveProperty('unitPrice')
     expect(payload).not.toHaveProperty('pricingMethod')

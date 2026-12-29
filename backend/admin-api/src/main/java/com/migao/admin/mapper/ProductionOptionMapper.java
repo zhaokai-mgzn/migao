@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.migao.admin.entity.ProductionOption;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.ResultMap;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
@@ -15,6 +16,7 @@ public interface ProductionOptionMapper extends BaseMapper<ProductionOption> {
      * 按落库键查**软删行**（issue #10435）：全局 logic-delete 会把普通 select 自动过滤 deleted=1，
      * 新增同名选项时需要找到旧行复活（沿用原 id，避免与路线规则/条件引用脱钩）。
      */
+    @ResultMap("mybatis-plus_ProductionOption")
     @Select("SELECT * FROM production_special_options "
             + "WHERE tenant_id = #{tenantId} AND name = #{name} AND deleted = 1 "
             + "ORDER BY updated_at DESC LIMIT 1")

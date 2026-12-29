@@ -146,8 +146,8 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
       tieback: { style: '新式绑带', extraMeters: 0.4, materialMode: '加料' },
     } as unknown as ProcessingOrderItem
     expect(washLabelTiebackExtra(item)).toBe('0.4')
-    expect(washLabelTiebackLine(item)).toBe('绑带: 0.4米')
-    expect(washLabelMeters(item)).toBe('5.7米（布带0.75米+绑带0.4米）')
+    expect(washLabelTiebackLine(item)).toBe('新式绑带: 0.4米')
+    expect(washLabelMeters(item)).toBe('5.7米（布带0.75米+新式绑带0.4米）')
     const rows = washLabelRows({
       position: POSITION,
       item,
@@ -157,7 +157,7 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
       processingOrderNo: PROCESSING_ORDER_NO,
     })
     expect(rows).toHaveLength(15)
-    expect(textOf(rows, 'meters')).toBe('用料: 5.7米（布带0.75米+绑带0.4米）')
+    expect(textOf(rows, 'meters')).toBe('用料: 5.7米（布带0.75米+新式绑带0.4米）')
     expect(textOf(rows, 'specialOptions')).toBe('特殊选项: 新式绑带-加料')
   })
 
