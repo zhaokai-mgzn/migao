@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224
+// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227
 /**
  * `components/orders/order-create/LineItemBlock.tsx` —— 下单页切片的**部位行**
  * （issue #8725 第一档，1,804 行，是切片里最大的一块）。
@@ -146,6 +146,58 @@ describe('LineItemBlock — 部位行', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /恢复系统值（0.75 米）/ }))
     expect(onChangeExtraMaterial).toHaveBeenCalledWith('joinBand', null)
+  })
+
+  it('issue #10862：用料/米数/费用小计按 1:2:0.65 分配并收紧横向间距，绑带额外用料复合框保持完整内容', () => {
+    const line = createEmptyLineItem('g1')
+    line.quantity = 18.6
+    line.height = 2.5
+    line.craft = { ...line.craft, openCount: 2, specialOptions: ['新式绑带'] }
+    line.calc = {
+      fabric_meters: 18.6,
+      plan: { meters: 18.6 },
+      tieback: {
+        style: '新式绑带',
+        pieces: 2,
+        extraMeters: 0.4,
+        baseMeters: 18.2,
+        materialMode: '加料',
+        threshold: 2.4,
+        autoExtraMeters: 0.4,
+        extraOverridden: false,
+      },
+    } as never
+
+    render(
+      <LineItemBlock
+        {...props({ line, specPicker: <div data-testid="fake-spec-picker">规格选择器</div> })}
+      />
+    )
+    const row = screen.getByTestId('spec-input-row')
+    expect(row.className).toContain('gap-x-2')
+    expect(row.className).toContain('gap-y-3')
+    expect(row.className).toContain(
+      'sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]'
+    )
+    expect(screen.getByTestId('fake-spec-picker')).toBeInTheDocument()
+    const composite = screen.getByTestId('material-composite')
+    expect(composite).toHaveTextContent('主布')
+    expect(composite).toHaveTextContent('加工')
+    expect(composite).toHaveTextContent('总')
+    expect(screen.getByLabelText('新式绑带额外用料（米）')).toHaveValue('0.4')
+  })
+
+  it('issue #10862：制作工艺标题到分割线 / 分割线到字段的间距与用料模块一致', () => {
+    render(<LineItemBlock {...props()} />)
+    const step1 = screen.getByTestId('wizard-step-1')
+    const step2 = screen.getByTestId('wizard-step-2')
+    const step1Body = step1.querySelector(':scope > div:last-child > .border-t')
+    const step2Body = step2.querySelector(':scope > div:last-child > .border-t')
+    expect(step1Body?.className).toContain('pt-4')
+    expect(step2Body?.className).toContain('pt-4')
+    expect(step2Body?.className).not.toContain('mt-4')
+    expect(step2Body?.className).not.toContain('mt-')
+    expect(step2.querySelector('#craft-plan-fields')?.className ?? '').not.toContain('mt-3')
   })
 
   it('额外用料未命中（自动 0 且未手改）不常驻；手改成 0 后出现并保持可恢复（issue #10510）', () => {

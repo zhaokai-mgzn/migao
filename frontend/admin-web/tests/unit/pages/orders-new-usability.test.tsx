@@ -1,4 +1,4 @@
-// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206, UI-212, UI-214, UI-215, UI-226
+// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206, UI-212, UI-214, UI-215, UI-226, UI-227
 // @vitest-environment jsdom
 /**
  * 新建订单页可用性修复（issue #10563）：
@@ -493,5 +493,10 @@ describe('issue #10860：进入新增订单页默认展示用料模块（用料 
     expect(within(mod).getByLabelText('用料')).toBeDisabled()
     expect(within(mod).getByLabelText('米数')).toBeInTheDocument()
     expect(within(mod).getByLabelText('费用小计')).toBeInTheDocument()
+    const row = within(mod).getByTestId('spec-input-row')
+    expect(row.className).toContain('gap-x-2')
+    expect(row.className).toContain(
+      'sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]'
+    )
   })
 })

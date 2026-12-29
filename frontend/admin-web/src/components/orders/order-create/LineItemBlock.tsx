@@ -662,7 +662,12 @@ export function LineItemBlock({
                   ⚠️ `specPicker` 由组级传入（唯一一份 JSX）；未选颜色 / 该颜色无可用规格 ⇒ 退回两格。 */}
               <div
                 data-testid="spec-input-row"
-                className={'grid grid-cols-1 gap-4 ' + (specPicker ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}
+                className={
+                  'grid grid-cols-1 gap-x-2 gap-y-3 ' +
+                  (specPicker
+                    ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]'
+                    : 'sm:grid-cols-[minmax(0,2fr)_minmax(0,0.65fr)]')
+                }
               >
                 {specPicker && <div>{specPicker}</div>}
                 <div>
@@ -864,9 +869,10 @@ export function LineItemBlock({
                   + **收起态把当前所选摆出来并高亮**（issue #6399，2026-10-06 用户逐字「这里折叠的
                     部分得把折叠的内容展示出来，不然用户不知道选择了什么，而且得高亮展示」）——
                     展开态**不**重复渲染（内容本来就在眼前）。 */}
-              <div className="pt-4 mt-4 border-t border-neutral-100">
+              {/* issue #10862：标题到分割线 / 分割线到字段的间距与「用料」模块保持一致 */}
+              <div className="pt-4 border-t border-neutral-100">
                 {/* issue #10826：工艺参数常驻展示（去掉「收起工艺参数」按钮与说明文案） */}
-                <div id="craft-plan-fields" className="mt-3">
+                <div id="craft-plan-fields">
                 <OrderCraftFields
                   value={craftSpec}
                   onChange={onChangeCraft}
