@@ -8189,3 +8189,42 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-212
+    legacy_id: ""
+    title: "新增订单页：清除草稿移位/去底部取消与顶部草稿提示/退出二次确认（存草稿·直接退出）；顶部标题行布局；加急与外发同容器（issue #10816 / #10817 / #10818）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - order
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-29：把“清除草稿并重置”按钮移到“费用明细”和“提交订单”的中间。去掉底部“取消”按钮，去掉顶部恢复草稿的提示。做一个跟新增商品一样的退出已有编辑内容页面时让用户自己选择是否保存草稿的二次确认弹窗提示，用户选择存草稿，下次登入页面时自动恢复上次的草稿，用户选择直接退出不保存，下次点击新增入口登入时页面为全新录入页面。"
+      - "用户 2026-12-29：新增订单页面把“外发加工（交给加工厂）”按钮往前移，按钮直接间距保持一致。"
+      - "用户 2026-12-29：把新增订单页面布局改为跟新增商品一样，页面顶部加一个“新增订单”的页面名称，“拍照/上传图片”功能移到跟页面名称一行的右边。“清除草稿并重置”也移到“拍照/上传图片”的右边。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 NewOrderPage（mock 接口）；浏览器侧由新增订单页 Playwright 截图复核。"
+    data_checks:
+      - "判据 1（会红）：脏表单离开时弹「确认离开」：继续填写 / 直接退出（清草稿，下次全新）/ 存草稿（写 sessionStorage，下次自动恢复且无顶部恢复提示）；不再脏即自动写草稿；草稿恢复后保留到提交成功 / 清除草稿 / 直接退出。执行点 = tests/unit/pages/orders-new-usability.test.tsx。"
+      - "判据 2（会红）：顶部标题卡含标题「新增订单」+ 拍照/上传图片 + 清除草稿并重置（在其右）；识别入口只在标题卡（不在商品信息卡）；底部条无「取消」、无清除草稿。执行点 = tests/unit/pages/orders-new-usability.test.tsx + orders-new-layout.test.tsx + orders-new.test.tsx。"
+      - "判据 3（会红）：交付日期 / 加急 / 外发加工同一 flex 行容器，加急与外发同容器 gap-x-6（间距一致，不再被三列栅格拉两端）。执行点 = tests/unit/pages/orders-urgency.test.tsx + orders-new-usability.test.tsx。"
+      - "判据 4：不改接口、提交载荷与费用计算口径；characterization golden 仅按本次文案 / 布局变化重录。"
+    skip_reason: "[backend-contract] 纯前端交互与布局改动，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10816 / #10817 / #10818）：新增订单页退出二次确认（存草稿/直接退出）、草稿只在存草稿时写入、去掉取消与恢复提示、清除草稿按钮移到顶部标题行、识别入口移到标题行、加急与外发同容器。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-urgency.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

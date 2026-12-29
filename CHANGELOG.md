@@ -17,6 +17,14 @@
 - 裁高页「用料米数」改为读取扫码部位明细键 `fabric_meters`（订单行 `processing_info.fabric_meters`），不再依赖 `cut_plan`。
 - 判据：`frontend/admin-web/tests/unit/pages/processing-orders-production.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingSetReadServiceTest.java`、`ProductionScanServiceTest.java`、`ProcessingOrderSetControllerTest.java`、`WorkerCuttingHeightServiceTest.java`；用例 PP-011 / PG-058 / PG-096。
 
+### 新增订单页：退出确认可选存草稿/直接退出；顶部标题行布局对齐新增商品；加急与外发开关同容器（2026-12-29，issue #10816 / #10817 / #10818）
+
+- 顶部新增标题卡（标题「新增订单」/「修改订单」）：右侧依次为「撤销本次识别」（有可撤销时）、「拍照 / 上传图片」（含补充一句 + 生成）、「清除草稿并重置」（仅新增单）；识别结果卡落点随入口移入标题卡；「商品信息」卡标题行只保留标题与商品数量。
+- 底部操作条去掉「取消」按钮（只剩「费用明细」与「提交订单」）；顶部去掉「已恢复上次未提交的草稿…知道了」提示条（恢复静默）。
+- 离开确认弹窗改为「确认离开」：继续填写 / 直接退出（不保存、清掉草稿，下次进入为全新空表单）/ 存草稿（下次进入自动恢复）。草稿只在选择「存草稿」时写入，不再脏即自动写；恢复后保留草稿直到提交成功、清除草稿重置或选择直接退出。
+- 「加急 / 交付日期」卡片改为一行 flex：交付日期后紧跟「加急（插队）」与「外发加工（交给加工厂）」，两开关同容器、间距与交付日期间距一致（gap-x-6）。
+
+
 ### 特殊选项自动加工费：「绑带额外用料 / 窗高门槛」只对绑带相关选项显示（2026-12-29，issue #10803）
 
 - 企业基础设置 → 特殊选项 → 自动加工费弹窗：非绑带选项（如 加logo条）不再显示「每个绑带额外用料（米）」「窗高门槛（米）」及对应说明；保存时清空这两个字段，历史残留值不再参与额外用料计算。

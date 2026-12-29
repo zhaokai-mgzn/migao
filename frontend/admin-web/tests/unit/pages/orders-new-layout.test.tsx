@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -371,16 +371,18 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(appearsBefore(screen.getByText('颜色'), size)).toBe(true)
   })
 
-  it('判据 2：识别入口挂在**商品信息**卡标题行（不再挂在收货信息卡里）', async () => {
+  it('判据 2 / issue #10818：识别入口挂在顶部标题行（不再挂在收货信息 / 商品信息卡里）', async () => {
     render(<NewOrderPage />)
     const button = await screen.findByTestId('image-recognize-button')
     // 用 Card 的阴影 token 定位（`shadow-card`）—— 卡内边距可随版面收紧（p-6→p-4），
     // 不能再把 `p-6` 当卡片标记（issue #10170 改版时这里曾被判成「卡不存在」）。
     const cardOf = (title: string) => screen.getByText(title).closest('.shadow-card') as HTMLElement
-    // 前置自证：两张卡都在（否则「不在收货信息卡里」是空断言）
+    // 前置自证：两张卡都在（否则「不在卡里」是空断言）
     expect(cardOf('商品信息')).toBeTruthy()
     expect(cardOf('收货信息')).toBeTruthy()
-    expect(cardOf('商品信息').contains(button)).toBe(true)
+    const titleCard = screen.getByTestId('orders-new-title-card')
+    expect(titleCard.contains(button)).toBe(true)
+    expect(cardOf('商品信息').contains(button)).toBe(false)
     expect(cardOf('收货信息').contains(button)).toBe(false)
   })
 

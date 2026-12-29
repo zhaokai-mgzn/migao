@@ -58,7 +58,7 @@ import {
 import type { OrderStockPreviewResult } from '@/lib/order-stock-preview-api'
 import { cn, resolveImageUrl } from '@/lib/utils'
 import { useOrderAmounts } from '@/hooks/useOrderAmounts'
-import { BackButton, Button, Card, Input, Loading, Modal, PageHeader, SELECT_CONTROL } from '@/components/ui'
+import { BackButton, Button, Card, Input, Loading, Modal, SELECT_CONTROL } from '@/components/ui'
 import { INSTALL_COMMUNITY_MAX_LENGTH } from '@/lib/install-info'
 import {
   METERS_SOURCE_FORMULA,
@@ -2239,7 +2239,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       ? `migao:order-draft:v1:${tenantId}:${initialOrder ? `edit:${initialOrder.id}` : 'new'}`
       : null
   const [leavePromptOpen, setLeavePromptOpen] = useState(false)
-  const [draftRestored, setDraftRestored] = useState(false)
   const [baselineReady, setBaselineReady] = useState(false)
   const [dirty, setDirty] = useState(false)
   const baselineRef = useRef<string | null>(null)
@@ -2314,11 +2313,12 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     setDirty(false)
   }, [draftResetTick])
 
-  // 脏即写草稿（提交成功后清除）；存储不可用（隐私模式 / 配额）不阻断填写
-  useEffect(() => {
-    if (!draftKey || !dirty) return
-    // issue #10763：已回到基线（如刚「清除草稿并重置」）⇒ 不写草稿
-    if (latestSignatureRef.current === baselineRef.current) return
+  /**
+   * issue #10816：草稿只在用户于离开弹窗选择「存草稿」时写入（不再脏即自动写）。
+   * 下次进入页面自动恢复；提交成功 / 清除草稿并重置 / 直接退出不保存 时清掉。
+   */
+  const saveDraft = useCallback(() => {
+    if (!draftKey) return
     try {
       window.sessionStorage.setItem(
         draftKey,
@@ -2346,7 +2346,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     }
   }, [
     draftKey,
-    dirty,
     lineItems,
     customerName,
     customerPhone,
@@ -2377,12 +2376,16 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     }
     if (!raw) return
     const draft = parseOrderDraft(raw)
-    try {
-      window.sessionStorage.removeItem(draftKey)
-    } catch {
-      // ignore
+    if (!draft) {
+      // 坏草稿忽略并清掉
+      try {
+        window.sessionStorage.removeItem(draftKey)
+      } catch {
+        // ignore
+      }
+      return
     }
-    if (!draft) return
+    // issue #10816：恢复后保留草稿（直到提交成功 / 清除草稿 / 选择直接退出不保存）
     setLineItems(draft.lineItems)
     setCustomerName(draft.customerName)
     setCustomerPhone(draft.customerPhone)
@@ -2398,7 +2401,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     setPaymentMethodRemark(draft.paymentMethodRemark)
     setDiscountAmount(draft.discountAmount)
     setActualAmount(draft.actualAmount)
-    setDraftRestored(true)
   }, [baselineReady, draftKey, setDiscountAmount, setActualAmount])
 
   const clearDraft = useCallback(() => {
@@ -2432,7 +2434,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     setDiscountAmount('0.00')
     setErrors({})
     setErrorFocus({ key: '', tick: 0 })
-    setDraftRestored(false)
     setMatchedCustomer(null)
     setCustomerMatchFailed(false)
     setRecognizedFields([])
@@ -2465,7 +2466,18 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     setLeavePromptOpen(true)
   }
 
-  const confirmLeave = () => {
+  /** issue #10816：直接退出不保存 —— 清掉草稿，下次进入是全新空表单 */
+  const handleLeaveWithoutSaving = () => {
+    clearDraft()
+    const target = pendingLeaveRef.current
+    pendingLeaveRef.current = null
+    setLeavePromptOpen(false)
+    if (target) router.push(target)
+  }
+
+  /** issue #10816：存草稿并离开 —— 下次进入自动恢复 */
+  const handleSaveDraftAndLeave = () => {
+    saveDraft()
     const target = pendingLeaveRef.current
     pendingLeaveRef.current = null
     setLeavePromptOpen(false)
@@ -2885,29 +2897,51 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         onClose={() => setApprovalDraft(null)}
         draft={approvalDraft}
       />
-      {/* 草稿已恢复提示（issue #10563 F7）：让「恢复」这件事用户看得见 */}
-      {draftRestored && (
-        <div
-          data-testid="order-draft-restored"
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary-200 bg-primary-50 px-3 py-2 text-sm text-primary-700"
-        >
-          <span>已恢复上次未提交的草稿（提交成功后会清除）</span>
-          <Button variant="secondary" size="sm" onClick={() => setDraftRestored(false)}>
-            知道了
-          </Button>
+      {/* issue #10818：顶部标题卡与新增商品页同形 —— 左侧标题，右侧页面级动作：
+          拍照/上传图片（含补充一句 + 生成）→ 清除草稿并重置（仅新增单） */}
+      <div
+        data-testid="orders-new-title-card"
+        className="px-6 py-4 bg-white border border-neutral-200 rounded-lg"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-neutral-900">
+            {initialOrder ? '修改订单' : '新增订单'}
+          </h2>
+          <div data-testid="orders-new-title-actions" className="flex items-center gap-2">
+            {/* 撤销最近一次识别（issue #9678）：误识别不用再逐格手删；
+                只回滚仍等于识别写入值的字段 / 行（手改过的保留）。 */}
+            {canUndo && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                data-testid="order-recognize-undo"
+                onClick={handleUndoRecognize}
+              >
+                撤销本次识别
+              </Button>
+            )}
+            {/* issue #6530：与建品页同一个入口形态 —— 「拍照 / 上传识别」+「补充一句（可选）」，
+                走同一条一次性推理链（不经过生意管家对话窗口）。 */}
+            {!initialOrder && (
+              <ImageRecognizeButton targetType="order" interpret onRecognized={handleRecognized} />
+            )}
+            {!initialOrder && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                data-testid="order-draft-clear"
+                onClick={handleClearDraftAndReset}
+              >
+                清除草稿并重置
+              </Button>
+            )}
+          </div>
         </div>
-      )}
-      <PageHeader
-        title={initialOrder ? '修改订单' : '新增订单'}
-        subtitle={
-          initialOrder ? (
-            <>修改订单：保存后金额由系统按新明细与加工费重新计算</>
-          ) : (
-            <>填写新订单：<strong>可添加多个商品，每个商品单独配加工项</strong></>
-          )
-        }
-      />
+        {/* 识别结果卡落点（issue #9669）：与建品页 `pf-interpret-slot` 同一条 portal 约定 */}
+        <div data-testid="of-interpret-slot" className="[&:not(:empty)]:mt-3" />
+      </div>
 
       {/* issue #10170（2026-12-19 用户反馈：大屏也浪费空间、本机要拖拉才能操作）：
           根容器去掉 `max-w-[1280px] mx-auto`（宽屏自动铺满可用宽度）。
@@ -2946,17 +2980,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     选客户即带出姓名 / 电话 / 地址 / 常用物流（用户口径「未来都是选择客户带出其他信息，
                     新增客户的情况可能一开始会多，未来就能简化选择」）⇒ 手工填写退为**兜底**，不再抢视线。 */}
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  {!initialOrder && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      data-testid="order-draft-clear"
-                      onClick={handleClearDraftAndReset}
-                    >
-                      清除草稿并重置
-                    </Button>
-                  )}
                   <span className="text-xs text-neutral-600">
                     选客户自动带出姓名 / 电话 / 地址 / 常用物流
                   </span>
@@ -3161,25 +3184,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <SectionTitle icon={<Package className="w-4 h-4" />} title="商品信息" />
                 <div className="flex items-center gap-3">
-                  {/* 撤销最近一次识别（issue #9678）：误识别不用再逐格手删；
-                      只回滚仍等于识别写入值的字段 / 行（手改过的保留）。 */}
-                  {canUndo && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      data-testid="order-recognize-undo"
-                      onClick={handleUndoRecognize}
-                    >
-                      撤销本次识别
-                    </Button>
-                  )}
-                  {/* issue #6530：与建品页**同一个入口形态** —— 「拍照 / 上传识别」+「补充一句（可选）」，
-                      走同一条一次性推理链（不经过生意管家对话窗口）。订单侧的解读仍然**一格都不填**
-                      （客户信息错 ⇒ 货发错人）：那句话只用来消歧与给依据，值一律由 `[图片识别]` 来。 */}
-                  {!isEdit && (
-                    <ImageRecognizeButton targetType="order" interpret onRecognized={handleRecognized} />
-                  )}
                   {/* issue #10563 F18：只统计已选商品的组；空表单不再假报「共 1 个商品」 */}
                   <span className="text-xs text-neutral-600" data-testid="orders-new-product-count">
                     {selectedProductGroupCount > 0
@@ -3188,10 +3192,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                   </span>
                 </div>
               </div>
-
-              {/* 识别结果卡落点（issue #9669）：与建品页 `pf-interpret-slot` 同一条 portal 约定，
-                  订单页用 `of-` 前缀。放在标题行下方 ⇒ 卡片铺成整行宽，不再挤进标题行的 flex。 */}
-              <div data-testid="of-interpret-slot" className="[&:not(:empty)]:mb-4" />
 
               <div className="space-y-4">
                 {productGroups.map((group, gi) => (
@@ -3358,8 +3358,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           <Card className="min-w-0">
             <div className="p-4">
               <SectionTitle icon={<Zap className="w-4 h-4" />} title="加急 / 交付日期" />
-              <div className="mt-2 grid grid-cols-1 items-center gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
-                <div className="min-w-[12rem] sm:col-span-2 xl:col-span-1">
+              <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2">
+                <div className="min-w-[12rem]">
                   {/* 交付日期（#10465）：默认业务日 + 7 天；清空 = 显式未指定。 */}
                   <div className="flex items-center gap-2">
                     <label
@@ -3376,7 +3376,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     />
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                   {/*
                     开关用 `role="switch"` 的按钮（**不是** `<input type="checkbox">`）：
                     下单页上已有「加工项」勾选框，多一个原生 checkbox 会让既有的
@@ -3407,9 +3407,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     </span>
                     <span className="text-sm text-neutral-700">加急（插队）</span>
                   </button>
-                </div>
-                {/* 外发加工（V194，issue #7746 后续）：与加急同款开关（role="switch"，理由同上） */}
-                <div className="flex items-center gap-3">
+                  {/* 外发加工（V194，issue #7746 后续）：与加急同款开关（role="switch"，理由同上） */}
                   <button
                     type="button"
                     role="switch"
@@ -3516,14 +3514,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 </button>
                 <Button onClick={() => handleSubmit()} loading={submitting} size="lg">
                   {initialOrder ? '保存修改' : '提交订单'}
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => requestLeave(initialOrder ? `/orders/${initialOrder.id}` : '/orders')}
-                  size="lg"
-                  disabled={submitting}
-                >
-                  取消
                 </Button>
               </div>
             </div>
@@ -4236,25 +4226,28 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         </div>
       </Modal>
 
-      {/* 离开确认（issue #10563 F7）：脏表单点取消 / 返回时先确认；草稿已自动保存、重进可恢复 */}
+      {/* 离开确认（issue #10563 F7 / #10816）：与新增商品同形 —— 存草稿 / 直接退出二选一 */}
       <Modal
         open={leavePromptOpen}
         onClose={() => setLeavePromptOpen(false)}
-        title="离开当前订单？"
+        title="确认离开"
         maskClosable={false}
         footer={
           <>
             <Button variant="secondary" onClick={() => setLeavePromptOpen(false)}>
               继续填写
             </Button>
-            <Button variant="secondary" onClick={confirmLeave}>
-              离开
+            <Button variant="secondary" onClick={handleLeaveWithoutSaving}>
+              直接退出
+            </Button>
+            <Button onClick={handleSaveDraftAndLeave}>
+              存草稿
             </Button>
           </>
         }
       >
-        <p className="text-sm text-neutral-700">
-          当前订单尚未提交。已填写的内容会自动保存为草稿，下次进入可恢复继续填写。
+        <p className="text-sm text-neutral-600">
+          当前表单内容尚未保存，离开后将丢失已填写的内容。
         </p>
       </Modal>
     </div>
