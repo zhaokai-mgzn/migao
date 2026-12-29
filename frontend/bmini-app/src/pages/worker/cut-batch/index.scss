@@ -166,20 +166,10 @@
   }
 
   &__op-meta,
-  &__op-plan,
   &__batch-label {
     @include font-size-scaled(24);
     line-height: 1.4;
     color: $text-secondary;
-  }
-
-  &__op-plan {
-    color: $text-primary;
-  }
-
-  &__op-missing {
-    @include font-size-scaled(24);
-    color: $error-color;
   }
 
   &__batch {
@@ -272,8 +262,6 @@
 .cut-batch-page__bulk > .cut-batch-page__secondary,
 .cut-batch-page__bulk > .cut-batch-page__selected { margin: 0 12px 12px 0; }
 .cut-batch-page__op > .cut-batch-page__op-meta,
-.cut-batch-page__op > .cut-batch-page__op-plan,
-.cut-batch-page__op > .cut-batch-page__op-missing,
 .cut-batch-page__op > .cut-batch-page__batch { margin-top: 6px; }
 .cut-batch-page__batch > .cut-batch-page__input,
 .cut-batch-page__batch > .cut-batch-page__candidates { margin-top: 8px; }
