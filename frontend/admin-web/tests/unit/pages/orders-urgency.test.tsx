@@ -120,9 +120,7 @@ describe('新建订单页 · 加急 / 到货日（PR-079 判据 2：缺省不变
     // 物流两项（issue #5840 起**必填**）：只在**未带出**时补默认 —— 选客户已带出值时**不覆盖**
     // （否则会盖掉「客户档案带出的常用物流」那几条判据要验的值）；「缺物流被拦」有自己的用例。
     const lt = screen.getByTestId('order-logistics-type') as HTMLSelectElement
-    if (!lt.value) fireEvent.change(lt, { target: { value: 'express' } })
-    const lc = screen.getByTestId('order-logistics-company') as HTMLInputElement
-    if (!lc.value) fireEvent.change(lc, { target: { value: '顺丰' } })
+    if (!lt.value) fireEvent.change(lt, { target: { value: '顺丰速运' } })
     // 计价 / 自动识别两道提交闸门：等它们落地（真实商家也是看到金额才提交）
     await waitFor(() => expect(screen.queryByText(/加工费计价中/)).toBeNull())
     try {

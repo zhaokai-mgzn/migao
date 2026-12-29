@@ -1,4 +1,4 @@
-// case_ids: OR-054
+// case_ids: OR-054, UI-214
 /**
  * 下单页提交闸门补全 + 「哪儿缺了」的可达性（issue #5840）
  *
@@ -158,8 +158,7 @@ describe('下单页提交闸门（issue #5840）', () => {
   }
 
   const fillLogistics = () => {
-    fireEvent.change(screen.getByTestId('order-logistics-type'), { target: { value: 'express' } })
-    fireEvent.change(screen.getByTestId('order-logistics-company'), { target: { value: '顺丰' } })
+    fireEvent.change(screen.getByTestId('order-logistics-type'), { target: { value: '顺丰速运' } })
   }
 
   /**
@@ -228,22 +227,24 @@ describe('下单页提交闸门（issue #5840）', () => {
   // ─────────────────────────────────────────────────────────────
   // 判据 3：物流两项必填（用户裁定「两个物流字段也必填」）
   // ─────────────────────────────────────────────────────────────
-  it('缺物流两项 ⇒ 阻断 + 物流折叠区自动展开；补齐后放行', async () => {
+  it('缺物流 ⇒ 阻断；补齐后放行（#10825：单一承运商下拉，常驻展开）', async () => {
     render(<NewOrderPage />)
     await pickCurtain()
     fillCustomer()
     await settleAsyncGates()
 
-    const logistics = screen.getByTestId('logistics-section') as HTMLDetailsElement
-    // 事前自证：它**默认收起**（否则「自动展开」测的是空气）
-    expect(logistics.open).toBe(false)
+    // 默认展开：物流区不带 details 折叠壳，下拉直接可见（issue #10825）
+    expect(screen.getByTestId('logistics-section').tagName).not.toBe('DETAILS')
+    expect(screen.queryByTestId('logistics-summary')).toBeNull()
+    expect(screen.getByTestId('order-logistics-type')).toBeVisible()
 
     submit()
 
     await waitFor(() => expect(screen.getByTestId('submit-error-summary')).toBeInTheDocument())
     expect(mockCreateOrder).not.toHaveBeenCalled()
     expect(screen.getByTestId('submit-error-summary').textContent).toContain('常用物流')
-    expect((screen.getByTestId('logistics-section') as HTMLDetailsElement).open).toBe(true)
+    // 单一报错（选承运商即带出类型）
+    expect(screen.getAllByText('请选择常用物流/快递').length).toBeGreaterThan(0)
 
     // 补齐 ⇒ 不再被这一条拦（防「闸门把正常单挡在门外」）
     fillLogistics()
@@ -252,56 +253,59 @@ describe('下单页提交闸门（issue #5840）', () => {
   })
 
   // ─────────────────────────────────────────────────────────────
-  // 判据 9（2026-10-09，issue #6589）：**折叠态**下 summary 要显示已带出的**具体物流**
+  // 判据 9（2026-12-29，issue #10825 改判）：物流区常驻展开、无折叠文案；单一承运商下拉
   // ─────────────────────────────────────────────────────────────
-  it('折叠态 summary 显示已带出的具体物流（不是只显示通用提示）', async () => {
-    // 用户逐字：「订单这里折叠情况下应该要展示隐藏的具体信息」（红框 = 收起态的「常用物流」那一行；
-    // 截图里姓名 / 手机号 / 地址都已填好，这一行却只有静态提示 ⇒ 看不出带出的是哪一家）。
+  it('物流区默认展开、无折叠提示文案；「常用物流公司」去掉、内置选项并入选择框', async () => {
     render(<NewOrderPage />)
     await pickCurtain()
     fillCustomer()
     await settleAsyncGates()
 
-    // ① 未指定 ⇒ 退回通用提示（「未指定」是真值，不编造「快递」—— #4419 口径）
-    const summary = screen.getByTestId('logistics-summary')
-    expect(summary.textContent).toContain('常用物流（必填 · 选客户时自动带出）')
-
-    fillLogistics()
-
-    // ② **收起态**下两项当前值都看得见（改前：summary 与两个控件的值零绑定 ⇒ 只有通用提示）
-    expect((screen.getByTestId('logistics-section') as HTMLDetailsElement).open).toBe(false)
-    expect(summary.textContent).toContain('常用物流：快递 · 顺丰')
-    // 值走 primary 色系（与周围中性灰的通用提示不同一档；同 #6399 收起态读数的形态）
-    expect(summary.querySelector('span.text-primary-700')?.textContent).toBe('快递 · 顺丰')
-
-    // ③ 读数是**跟着改的值走**的（不是一份写死的快照）
-    fireEvent.change(screen.getByTestId('order-logistics-company'), {
-      target: { value: '四季安物流' },
-    })
-    expect(summary.textContent).toContain('常用物流：快递 · 四季安物流')
+    // 折叠文案与折叠壳都移除
+    expect(screen.queryByText(/常用物流（必填 · 选客户时自动带出）/)).toBeNull()
+    expect(screen.queryByTestId('logistics-summary')).toBeNull()
+    expect(screen.getByTestId('logistics-section').tagName).not.toBe('DETAILS')
+    // 「常用物流公司」输入框移除，内置选项并入选择框
+    expect(screen.queryByTestId('order-logistics-company')).toBeNull()
+    const select = screen.getByTestId('order-logistics-type') as HTMLSelectElement
+    expect(Array.from(select.options).map((o) => o.value)).toEqual([
+      '',
+      '德邦快递',
+      '顺丰速运',
+      '中通快递',
+      '圆通速递',
+      '韵达快递',
+      '申通快递',
+      '四季安物流',
+    ])
+    // 选择框宽度按最长选项自适应（w-auto 而非 w-full）
+    expect(select.className.split(' ')).toContain('w-auto')
+    expect(select.className.split(' ')).not.toContain('w-full')
   })
 
   // ─────────────────────────────────────────────────────────────
-  // 判据 4：报错行必须**可点**，点了能到出错的那一块（折叠态下也找得到）
+  // 判据 4：报错行必须**可点**，点了能到出错的那一块（#10825 后物流区常驻，点它滚动到现场）
   // ─────────────────────────────────────────────────────────────
-  it('错误汇总逐条可点 ⇒ 点「常用物流」那条能把物流折叠区展开', async () => {
-    render(<NewOrderPage />)
-    await pickCurtain()
-    fillCustomer()
-    await settleAsyncGates()
-    submit()
+  it('错误汇总逐条可点 ⇒ 点「常用物流」那条能定位到物流区（滚动到现场）', async () => {
+    const scrollSpy = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scrollSpy
+    try {
+      render(<NewOrderPage />)
+      await pickCurtain()
+      fillCustomer()
+      await settleAsyncGates()
+      submit()
 
-    const items = await screen.findAllByTestId('submit-error-item')
-    expect(items.length).toBeGreaterThan(0)
-    // 先收起物流区，再点汇总里的那一条 —— 验证它是**真的**能定向展开
-    const logistics = screen.getByTestId('logistics-section') as HTMLDetailsElement
-    logistics.open = false
-    const hit = items.find((el) => (el.textContent ?? '').includes('常用物流'))!
-    expect(hit).toBeTruthy()
-    fireEvent.click(hit)
-    await waitFor(() =>
-      expect((screen.getByTestId('logistics-section') as HTMLDetailsElement).open).toBe(true)
-    )
+      const items = await screen.findAllByTestId('submit-error-item')
+      expect(items.length).toBeGreaterThan(0)
+      const hit = items.find((el) => (el.textContent ?? '').includes('常用物流'))!
+      expect(hit).toBeTruthy()
+      fireEvent.click(hit)
+      await waitFor(() => expect(scrollSpy).toHaveBeenCalled())
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
   })
 
   // ─────────────────────────────────────────────────────────────

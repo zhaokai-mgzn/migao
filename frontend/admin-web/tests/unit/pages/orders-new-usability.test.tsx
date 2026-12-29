@@ -1,4 +1,4 @@
-// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206, UI-212
+// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206, UI-212, UI-214, UI-215
 // @vitest-environment jsdom
 /**
  * 新建订单页可用性修复（issue #10563）：
@@ -9,7 +9,7 @@
  * - F18：空表单不假报「共 1 个商品」/「合计 ¥0.00」。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 const mockCreateOrder = vi.fn()
 const mockGetProducts = vi.fn()
@@ -117,6 +117,21 @@ vi.mock('@/lib/order-urgency', async (importOriginal) => {
 })
 
 import NewOrderPage from '@/app/(dashboard)/orders/new/page'
+
+/** issue #10825：返回按钮已去掉 —— 离开拦截由站内链接（与新增商品同一套）触发 */
+const clickLeaveLink = (href = '/orders') => {
+  const a = document.createElement('a')
+  a.setAttribute('href', href)
+  a.textContent = '订单管理'
+  document.body.appendChild(a)
+  const ev = new MouseEvent('click', { bubbles: true, cancelable: true })
+  act(() => {
+    a.dispatchEvent(ev)
+  })
+  a.remove()
+  return ev
+}
+
 import type { Order } from '@/types'
 
 let keySeq = 0
@@ -259,9 +274,9 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     const root = screen.getByTestId('orders-new-root')
     expect(root).toHaveAttribute('data-dirty', 'false')
 
-    // 净表单：返回直接走
-    fireEvent.click(screen.getByRole('button', { name: '返回' }))
-    expect(routerPush).toHaveBeenCalledWith('/orders')
+    // 净表单：不拦截（站内链接按浏览器默认导航放行，不弹确认）
+    const cleanEv = clickLeaveLink()
+    expect(cleanEv.defaultPrevented).toBe(false)
     expect(screen.queryByRole('dialog', { name: '确认离开' })).toBeNull()
     routerPush.mockClear()
 
@@ -269,8 +284,9 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     fireEvent.change(screen.getByLabelText('备注'), { target: { value: '加急发货' } })
     await waitFor(() => expect(root).toHaveAttribute('data-dirty', 'true'))
 
-    // 返回 ⇒ 确认弹窗，不导航
-    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    // 站内跳转 ⇒ 被拦截 ⇒ 确认弹窗，不导航
+    const dirtyEv = clickLeaveLink()
+    expect(dirtyEv.defaultPrevented).toBe(true)
     expect(screen.getByRole('dialog', { name: '确认离开' })).toBeInTheDocument()
     expect(routerPush).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '继续填写' }))
@@ -278,7 +294,7 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     expect(screen.getByLabelText('备注')).toHaveValue('加急发货')
 
     // 直接退出（不保存）⇒ 导航且不写草稿
-    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    clickLeaveLink()
     fireEvent.click(screen.getByRole('button', { name: '直接退出' }))
     expect(routerPush).toHaveBeenCalledWith('/orders')
     expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toBeNull()
@@ -314,7 +330,7 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toBeNull()
 
     // 返回 → 确认离开 → 存草稿
-    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    clickLeaveLink()
     expect(screen.getByRole('dialog', { name: '确认离开' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '存草稿' }))
     expect(routerPush).toHaveBeenCalledWith('/orders')
@@ -350,7 +366,7 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     await waitFor(() =>
       expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'true'),
     )
-    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    clickLeaveLink()
     fireEvent.click(screen.getByRole('button', { name: '存草稿' }))
     expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toContain('旧草稿')
     first.unmount()
@@ -359,7 +375,7 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     const second = await renderNew()
     await waitFor(() => expect(screen.getByLabelText('备注')).toHaveValue('旧草稿'))
     fireEvent.change(screen.getByLabelText('备注'), { target: { value: '改后草稿' } })
-    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    clickLeaveLink()
     fireEvent.click(screen.getByRole('button', { name: '直接退出' }))
     expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toBeNull()
     second.unmount()
@@ -377,7 +393,7 @@ describe('新建订单页可用性修复（issue #10563）', () => {
       expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'true'),
     )
     // 先经「存草稿」落一份草稿
-    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    clickLeaveLink()
     fireEvent.click(screen.getByRole('button', { name: '存草稿' }))
     expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toContain('草稿备注')
 
@@ -413,7 +429,7 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     await waitFor(() =>
       expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'true'),
     )
-    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    clickLeaveLink()
     fireEvent.click(screen.getByRole('button', { name: '存草稿' }))
     expect(window.sessionStorage.getItem('migao:order-draft:v1:7:edit:order-9')).toContain(
       '改单草稿',

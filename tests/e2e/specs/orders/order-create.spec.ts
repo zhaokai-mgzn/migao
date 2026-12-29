@@ -115,9 +115,17 @@ test.describe('订单创建', () => {
       await expect(page.getByTestId('submit-error-summary')).toBeVisible()
       await expect(page.getByText('请输入收货人姓名').first()).toBeVisible()
     })
-    test('点击返回回到列表（底部取消按钮已移除，issue #10816）', async ({ page }) => {
-      await page.getByRole('button', { name: '返回' }).click()
-      await page.waitForURL(/\/orders/)
+    test('无「返回」/「取消」按钮；脏表单浏览器后退弹「确认离开」（issue #10825）', async ({ page }) => {
+      await expect(page.getByRole('button', { name: '返回' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '取消' })).toHaveCount(0)
+      // 改动表单 ⇒ dirty ⇒ 浏览器后退被拦截，弹「确认离开」确认框
+      await page.getByLabel('备注').fill('加急发货')
+      await expect(page.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'true')
+      await page.evaluate(() => window.history.back())
+      await expect(page.getByRole('dialog', { name: '确认离开' })).toBeVisible({ timeout: 5000 })
+      await page.getByRole('button', { name: '继续填写' }).click()
+      await expect(page.getByRole('dialog', { name: '确认离开' })).toHaveCount(0)
+      await expect(page.getByLabel('备注')).toHaveValue('加急发货')
     })
   })
 
@@ -239,10 +247,9 @@ test.describe('订单创建', () => {
       await expect(page.getByRole('radio', { name: '布帘+纱帘' })).toHaveCount(0)
     })
 
-    test('工艺规格：用料公式在、褶距已移除（步骤 1 的「改工艺参数」区里）', async ({ page }) => {
-      // 2026-09-28：用料公式 / 档位渲染在步骤 1 的「改工艺参数」展开区内（推导未就绪时该区已展开）
-      const editBtn = page.getByTestId('craft-plan-edit').first()
-      if ((await editBtn.getAttribute('aria-expanded')) === 'false') await editBtn.click()
+    test('工艺规格：用料公式在、褶距已移除（步骤 1 内常驻展示，issue #10826）', async ({ page }) => {
+      // 工艺参数常驻展示（issue #10826：去掉「收起工艺参数」按钮与说明文案）
+      await expect(page.getByTestId('craft-plan-edit')).toHaveCount(0)
       // 🔴 2026-09-29 第三次裁定：五组枚举由 chips 改**原生下拉**（用户口径「比较占空间」）
       // ⇒ 断言由「两个 radio 可见」改成「下拉里就是这两档」（判据强度不变）
       const formula = page.getByLabel('用料公式')
@@ -256,14 +263,24 @@ test.describe('订单创建', () => {
       await expect(page.getByText('褶距', { exact: true })).toHaveCount(0)
     })
 
-    test('收货信息含「常用物流/快递」与「常用物流公司」两个控件', async ({ page }) => {
-      // 🔴 2026-09-29 第三次裁定：「常用物流」收进**折叠**（选客户时自动带出 ⇒ 常态不占视线）
-      // ⇒ 真浏览器判据改为「展开后两个控件都在」（同一份断言，只多了一步展开）
-      await page.getByTestId('logistics-section').locator('summary').click()
-      await expect(page.getByLabel('常用物流/快递')).toBeVisible()
-      await expect(page.getByLabel('常用物流公司')).toBeVisible()
+    test('收货信息物流控件：默认展开、单一「常用物流/快递」承运商下拉（issue #10825）', async ({ page }) => {
+      // 常驻展开、无折叠文案；「常用物流公司」已去掉，内置选项并入下拉
+      await expect(page.getByTestId('logistics-summary')).toHaveCount(0)
+      await expect(page.getByTestId('order-logistics-company')).toHaveCount(0)
+      const select = page.getByTestId('order-logistics-type')
+      await expect(select).toBeVisible()
+      await expect(select.locator('option')).toHaveText([
+        '未指定',
+        '德邦快递',
+        '顺丰速运',
+        '中通快递',
+        '圆通速递',
+        '韵达快递',
+        '申通快递',
+        '四季安物流',
+      ])
       // 「未指定」是真值：客户档案没录时不编造「快递」（#4419 口径）
-      await expect(page.getByTestId('order-logistics-type')).toHaveValue('')
+      await expect(select).toHaveValue('')
     })
 
     test('布局遮挡探针：生意管家 FAB 与「提交订单」无重叠（§15.3）', async ({ page }) => {

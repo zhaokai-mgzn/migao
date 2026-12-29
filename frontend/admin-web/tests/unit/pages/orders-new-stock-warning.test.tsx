@@ -159,9 +159,7 @@ const fillCustomerAndSubmit = async () => {
   fireEvent.change(screen.getByPlaceholderText('请输入 11 位手机号'), { target: { value: '13800138000' } })
   fireEvent.change(screen.getByPlaceholderText('请输入详细收货地址'), { target: { value: '杭州市' } })
   const lt = screen.getByTestId('order-logistics-type') as HTMLSelectElement
-  if (!lt.value) fireEvent.change(lt, { target: { value: 'express' } })
-  const lc = screen.getByTestId('order-logistics-company') as HTMLInputElement
-  if (!lc.value) fireEvent.change(lc, { target: { value: '顺丰' } })
+  if (!lt.value) fireEvent.change(lt, { target: { value: '顺丰速运' } })
   await waitFor(() => expect(screen.queryByText(/加工费计价中/)).toBeNull())
   await waitFor(() => expect(screen.queryByText(/库存检查中/)).toBeNull())
   fireEvent.click(screen.getByText('提交订单'))

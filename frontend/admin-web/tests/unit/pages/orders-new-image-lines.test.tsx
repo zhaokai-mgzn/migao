@@ -404,8 +404,7 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     expect((screen.getByPlaceholderText('请输入详细收货地址') as HTMLInputElement).value).toBe(
       '杭州市西湖区文三路 1 号',
     )
-    expect((screen.getByTestId('order-logistics-type') as HTMLSelectElement).value).toBe('express')
-    expect((screen.getByTestId('order-logistics-company') as HTMLInputElement).value).toBe('顺丰速运')
+    expect((screen.getByTestId('order-logistics-type') as HTMLSelectElement).value).toBe('顺丰速运')
     // 带入后提示退场（不留一条已处理的常驻面）
     expect(screen.queryByTestId('orders-new-customer-match')).toBeNull()
   })

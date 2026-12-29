@@ -1,4 +1,4 @@
-// case_ids: CU-002, CU-009, CU-010, CU-013, CU-014
+// case_ids: CU-002, CU-009, CU-010, CU-013, CU-014, UI-214
 // 追加（issue #6669 第 1 条）：客户详情「未完成页签不出入口」。
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -278,8 +278,7 @@ describe('CustomerDetailPage', () => {
     expect(screen.getByPlaceholderText('收货人姓名')).toHaveValue('张三')
     expect(screen.getByPlaceholderText('收货人电话')).toHaveValue('13800138000')
     expect(screen.getByPlaceholderText('省市区 + 详细地址')).toHaveValue('浙江省杭州市西湖区文三路1号1幢101室')
-    expect(screen.getByDisplayValue('物流/专线')).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('选择或输入承运商')).toHaveValue('四季安物流')
+    expect(screen.getByTestId('receiver-logistics')).toHaveValue('四季安物流')
   })
 
   it('保存收货信息时把默认收货地址与常用物流一并下发（缺一不可）', async () => {
@@ -290,11 +289,8 @@ describe('CustomerDetailPage', () => {
     fireEvent.change(screen.getByPlaceholderText('省市区 + 详细地址'), {
       target: { value: '江苏省苏州市吴中区越溪街道1号' },
     })
-    fireEvent.change(screen.getByPlaceholderText('选择或输入承运商'), {
-      target: { value: '跨越速运' },
-    })
-    fireEvent.change(screen.getByDisplayValue('物流/专线'), {
-      target: { value: 'express' },
+    fireEvent.change(screen.getByTestId('receiver-logistics'), {
+      target: { value: '顺丰速运' },
     })
     fireEvent.click(screen.getByTestId('save-receiver'))
 
@@ -304,43 +300,48 @@ describe('CustomerDetailPage', () => {
         defaultReceiverPhone: '13800138000',
         defaultReceiverAddress: '江苏省苏州市吴中区越溪街道1号',
         defaultLogisticsType: 'express',
-        defaultLogisticsCompany: '跨越速运',
+        defaultLogisticsCompany: '顺丰速运',
       })
     })
   })
 
-  it('承运商支持自定义填写（预置下拉之外的承运商也能记录）', async () => {
+  it('历史自定义承运商（词表外）仍回显为一项且可保存（#10825）', async () => {
+    const base = await (customerApi.getCustomer as unknown as () => Promise<any>)()
+    const detail = JSON.parse(JSON.stringify(base.data.data))
+    detail.profile.defaultLogisticsType = 'logistics'
+    detail.profile.defaultLogisticsCompany = '本地专线·老王'
+    vi.mocked(customerApi.getCustomer).mockResolvedValueOnce({ data: { data: detail } } as any)
     render(<CustomerDetailPage />)
     await waitFor(() => {
       expect(screen.getByTestId('receiver-card')).toBeInTheDocument()
     })
-    // 预置候选以 datalist 提供（原生「下拉 + 可输入」），且不构成白名单
-    const companyInput = screen.getByPlaceholderText('选择或输入承运商')
-    expect(companyInput).toHaveAttribute('list', 'receiver-logistics-companies')
-    fireEvent.change(companyInput, { target: { value: '本地专线·老王' } })
-    fireEvent.click(screen.getByTestId('save-receiver'))
-    await waitFor(() => {
-      expect(customerApi.updateCustomer).toHaveBeenCalledWith(
-        'cus-001',
-        expect.objectContaining({ defaultLogisticsCompany: '本地专线·老王' }),
-      )
-    })
+    const select = screen.getByTestId('receiver-logistics') as HTMLSelectElement
+    expect(select).toHaveValue('本地专线·老王')
+    expect(Array.from(select.options).map((o) => o.value)).toContain('本地专线·老王')
   })
 
-  it('承运商候选随「常用物流方式」收敛（issue #8079）：专线 ⇒ 只列专线；快递 ⇒ 不含专线', async () => {
+  it('常用物流/快递 = 单一承运商下拉：选项 = 未指定 + 词表 7 家；去掉「常用物流公司」输入框（#10825）', async () => {
     render(<CustomerDetailPage />)
     await waitFor(() => {
       expect(screen.getByTestId('receiver-card')).toBeInTheDocument()
     })
-    // 档案存的是「物流/专线 + 四季安物流」⇒ 候选里只有专线承运商
-    const options = () =>
-      Array.from(document.querySelectorAll('#receiver-logistics-companies option')).map(
-        (o) => (o as HTMLOptionElement).value,
-      )
-    expect(options()).toEqual(['四季安物流'])
-    fireEvent.change(screen.getByDisplayValue('物流/专线'), { target: { value: 'express' } })
-    expect(options()).not.toContain('四季安物流')
-    expect(options()).toContain('顺丰速运')
+    const select = screen.getByTestId('receiver-logistics') as HTMLSelectElement
+    expect(Array.from(select.options).map((o) => o.value)).toEqual([
+      '',
+      '德邦快递',
+      '顺丰速运',
+      '中通快递',
+      '圆通速递',
+      '韵达快递',
+      '申通快递',
+      '四季安物流',
+    ])
+    expect(screen.queryByPlaceholderText('选择或输入承运商')).toBeNull()
+    // 宽度按最长选项自适应（不再是 w-full）
+    expect(select.className).toContain('w-auto')
+    // 选承运商 ⇒ 类型按归属带出（四季安物流 = logistics）
+    fireEvent.change(select, { target: { value: '四季安物流' } })
+    expect(select).toHaveValue('四季安物流')
   })
 
   // ── 清空语义的反馈口径（issue #4443）────────────────────────────────────
@@ -390,7 +391,7 @@ describe('CustomerDetailPage', () => {
     fireEvent.change(screen.getByPlaceholderText('省市区 + 详细地址'), {
       target: { value: '江苏省苏州市吴中区越溪街道1号' },
     })
-    fireEvent.change(screen.getByPlaceholderText('选择或输入承运商'), { target: { value: '' } })
+    fireEvent.change(screen.getByTestId('receiver-logistics'), { target: { value: '' } })
     fireEvent.click(screen.getByTestId('save-receiver'))
 
     await waitFor(() => {
@@ -406,15 +407,13 @@ describe('CustomerDetailPage', () => {
     // ⚠️ 这一条同样是「等 A 断言 B」的 B 侧（同一处竞态在注入延迟下的**确定性**红点：
     // `toast.warning` 也在 `await updateCustomer` 之后才被调用）⇒ 同样等它成立。
     await waitFor(() =>
-      expect(toast.warning).toHaveBeenCalledWith('已保存其余改动；暂不支持清空：常用物流公司')
+      expect(toast.warning).toHaveBeenCalledWith('已保存其余改动；暂不支持清空：常用物流/快递')
     )
     // ⚠️ 回填发生在 `updateCustomer` **兑现之后**（`await` 之后才 commitReceiverState ⇒ setReceiver）：
     // 上面那条 waitFor 只等到「接口**被调用**」，此刻清空后的空串还在 ⇒ 同步断言就是竞态
     // （issue #5300 实测红：`expect(element).toHaveValue(四季安物流)` 收到空串）。
     // 让**被断言的这件事本身**可重试 —— 断言语义一字未改，只是等到它成立。
-    await waitFor(() =>
-      expect(screen.getByPlaceholderText('选择或输入承运商')).toHaveValue('四季安物流')
-    )
+    await waitFor(() => expect(screen.getByTestId('receiver-logistics')).toHaveValue('四季安物流'))
   })
 
   it('有真实改动且无清空时仍报「已保存」（防误伤）', async () => {

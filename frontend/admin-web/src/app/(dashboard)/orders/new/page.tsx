@@ -58,7 +58,7 @@ import {
 import type { OrderStockPreviewResult } from '@/lib/order-stock-preview-api'
 import { cn, resolveImageUrl } from '@/lib/utils'
 import { useOrderAmounts } from '@/hooks/useOrderAmounts'
-import { BackButton, Button, Card, Input, Loading, Modal, SELECT_CONTROL } from '@/components/ui'
+import { Button, Card, Input, Loading, Modal, SELECT_CONTROL } from '@/components/ui'
 import { INSTALL_COMMUNITY_MAX_LENGTH } from '@/lib/install-info'
 import {
   METERS_SOURCE_FORMULA,
@@ -80,7 +80,7 @@ import {
   resolveSpecialOptionName,
   type CurtainBody,
 } from '@/lib/order-craft-fields'
-import { LOGISTICS_TYPES, describeLogisticsProfile, logisticsCompaniesFor } from '@/lib/logistics'
+import { LOGISTICS_COMPANIES } from '@/lib/logistics'
 import { buildFeeDetailDisplay } from '@/lib/order-fee-display'
 import { buildFabricExtraRows } from '@/lib/fabric-extra-display'
 import {
@@ -704,17 +704,20 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
   const [logisticsType, setLogisticsType] = useState('')
   const [logisticsCompany, setLogisticsCompany] = useState('')
   /**
-   * **折叠态下要能看出「现在带出的是哪一家」**（issue #6589，用户 2026-10-09 逐字：「订单这里
-   * 折叠情况下应该要展示隐藏的具体信息」）。
-   *
-   * 为什么需要它：改前 `logistics-section` 的 `<summary>` 是一句**静态**提示，与上面这两个值
-   * **零绑定** ⇒ 收起时商家只看得到「常用物流（必填 · 选客户时自动带出）」，看不出**已经带出 /
-   * 改成了什么**（本页同类形态的先例 = issue #6399 的收起态读数 `craft-plan-current`）。
-   *
-   * 口径**不新造**：值 = `lib/logistics.ts::describeLogisticsProfile`（客户档案 / 发货页同一份）；
-   * 两者都缺 ⇒ 空串 ⇒ 退回通用提示 —— **不编造**默认值（#4419：「未指定」是真值）。
+   * 常用物流/快递 = **单一承运商下拉**（issue #10825）：选项 = 「未指定」+ 承运商词表
+   * （`lib/logistics.ts` 单一真值）；选中承运商按其归属带出 `logisticsType`（express / logistics），
+   * 提交载荷结构不变（顶层 `logisticsType` / `logisticsCompany`）；历史自定义值仍回显为一项。
    */
-  const logisticsSummary = describeLogisticsProfile(logisticsType, logisticsCompany)
+  const logisticsCarrierOptions = useMemo(() => {
+    const names: string[] = LOGISTICS_COMPANIES.map((c) => c.name)
+    return logisticsCompany && !names.includes(logisticsCompany) ? [...names, logisticsCompany] : names
+  }, [logisticsCompany])
+  const handleLogisticsCarrierChange = (value: string) => {
+    setLogisticsCompany(value)
+    const hit = LOGISTICS_COMPANIES.find((c) => c.name === value)
+    if (hit) setLogisticsType(hit.type)
+    else if (!value) setLogisticsType('')
+  }
 
   /**
    * **加急**与**要求到货日**（issue #5177，做在**订单**上 —— 不是售后页）。
@@ -747,8 +750,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
    * 它携带出错键 + 一个**每次定位都自增**的 `tick`（只看 key 的话，同一处连按两次第二次不触发）。
    */
   const [errorFocus, setErrorFocus] = useState<{ key: string; tick: number }>({ key: '', tick: 0 })
-  /** 「常用物流」折叠区：两个物流字段出错的项在里边 ⇒ 提交失败时**自动展开** */
-  const logisticsRef = useRef<HTMLDetailsElement>(null)
 
   /**
    * 报错项的**展示顺序**（issue #5840）—— 按商家在页面上的动线排，不按验证时的插键顺序：
@@ -792,8 +793,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
   const focusError = useCallback((key: string) => {
     setErrorFocus((prev) => ({ key, tick: prev.tick + 1 }))
     if (key === 'logisticsType' || key === 'logisticsCompany') {
-      if (logisticsRef.current) logisticsRef.current.open = true
-      logisticsRef.current?.scrollIntoView?.({ block: 'center' })
+      document.getElementById('logistics-section')?.scrollIntoView?.({ block: 'center' })
       return
     }
     if (key === 'processingFee' || key === 'feePreview') {
@@ -2243,6 +2243,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
   const [dirty, setDirty] = useState(false)
   const baselineRef = useRef<string | null>(null)
   const pendingLeaveRef = useRef<string | null>(null)
+  /** issue #10825：站内跳转 / 后退拦截的放行标记（确认离开后不再二次拦截） */
+  const bypassGuardRef = useRef(false)
   const draftCheckedRef = useRef(false)
   /** issue #10763：一键清除草稿重置的计数（>0 时把脏基线挪到重置后的空态） */
   const [draftResetTick, setDraftResetTick] = useState(0)
@@ -2446,7 +2448,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     setDraftResetTick((t) => t + 1)
   }, [clearDraft, setDiscountAmount])
 
-  // 浏览器刷新 / 关闭：脏表单先提示
+  // 浏览器刷新 / 关闭 / 站内跳转 / 后退：脏表单先弹「确认离开」（issue #10816 / #10825）
   useEffect(() => {
     if (!dirty) return
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -2454,34 +2456,58 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       e.returnValue = ''
     }
     window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [dirty])
 
-  const requestLeave = (target: string) => {
-    if (!dirty) {
-      router.push(target)
-      return
+    window.history.pushState({ __leave_block: true }, '', window.location.href)
+    const onPopState = () => {
+      if (bypassGuardRef.current) { bypassGuardRef.current = false; return }
+      window.history.pushState({ __leave_block: true }, '', window.location.href)
+      pendingLeaveRef.current = '__back__'
+      setLeavePromptOpen(true)
     }
-    pendingLeaveRef.current = target
-    setLeavePromptOpen(true)
-  }
+    window.addEventListener('popstate', onPopState)
+
+    const onClick = (e: MouseEvent) => {
+      if (bypassGuardRef.current) { bypassGuardRef.current = false; return }
+      const el = (e.target as HTMLElement).closest('a')
+      if (!el) return
+      const href = el.getAttribute('href')
+      if (!href) return
+      if (href.startsWith('http') || href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:') || href.startsWith('tel:')) return
+      const current = window.location.pathname + window.location.search
+      if (href === current || href === window.location.pathname) return
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation()
+      pendingLeaveRef.current = href
+      setLeavePromptOpen(true)
+    }
+    document.addEventListener('click', onClick, true)
+
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      window.removeEventListener('popstate', onPopState)
+      document.removeEventListener('click', onClick, true)
+    }
+  }, [dirty])
 
   /** issue #10816：直接退出不保存 —— 清掉草稿，下次进入是全新空表单 */
   const handleLeaveWithoutSaving = () => {
+    bypassGuardRef.current = true
     clearDraft()
     const target = pendingLeaveRef.current
     pendingLeaveRef.current = null
     setLeavePromptOpen(false)
-    if (target) router.push(target)
+    if (target === '__back__') window.history.back()
+    else if (target) router.push(target)
   }
 
   /** issue #10816：存草稿并离开 —— 下次进入自动恢复 */
   const handleSaveDraftAndLeave = () => {
+    bypassGuardRef.current = true
     saveDraft()
     const target = pendingLeaveRef.current
     pendingLeaveRef.current = null
     setLeavePromptOpen(false)
-    if (target) router.push(target)
+    if (target === '__back__') window.history.back()
+    else if (target) router.push(target)
   }
 
   // ===== 校验 =====
@@ -2611,8 +2637,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     // 客户信息都是必填」+ 就本题选定「两个物流字段也必填」）。
     // 🔴 这是对 issue #4872 既有口径（「未传 ⇒ 不写，不猜」）的**有意覆盖**：字段语义仍是
     // 「未指定 ≠ 快递」（缺省值不变、不编造），改的是**准入** —— 建单必须显式给出这两项。
-    if (!logisticsType) e.logisticsType = '请选择常用物流/快递'
-    if (!logisticsCompany.trim()) e.logisticsCompany = '请填写常用物流公司'
+    // issue #10825：单一承运商下拉 ⇒ 一处报错（选中承运商即带出物流类型）
+    if (!logisticsType || !logisticsCompany.trim()) e.logisticsType = '请选择常用物流/快递'
 
     setErrors(e)
     return e
@@ -2627,9 +2653,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       // （费用明细 / 物流 details 在这里；商品组卡与向导步骤由各自的 effect 按同一个 tick 展开）
       // ② 吸底条出现**逐条可点**的汇总（见 `submit-error-summary`）
       if (found.processingFee || found.feePreview) setFeeDetailOpen(true)
-      if (found.logisticsType || found.logisticsCompany) {
-        if (logisticsRef.current) logisticsRef.current.open = true
-      }
       const firstKey = sortErrorKeys(Object.keys(found))[0] ?? ''
       setErrorFocus((prev) => ({ key: firstKey, tick: prev.tick + 1 }))
       return
@@ -2973,7 +2996,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
             <div className="p-4">
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
                 <div className="flex items-center gap-2">
-                  <BackButton onClick={() => requestLeave(initialOrder ? `/orders/${initialOrder.id}` : '/orders')} />
                   <SectionTitle icon={<User className="w-4 h-4" />} title="收货信息" />
                 </div>
                 {/* #3102: 选择已有客户快捷回填收货信息 —— 🔴 2026-09-29 第三次裁定把它升为**主路径**：
@@ -3091,33 +3113,14 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                   />
                 </div>
               </div>
-              {/* **常用物流 / 快递** + **常用物流公司**（issue #4874，用户 2026-09-21：
-                  「新增订单时收货信息中缺少用户的常用物流/快递以及常用公司，选择客户后要默认带出」）
-                  —— 两个**可编辑**控件（词表唯一真值 = `lib/logistics.ts`），选客户时按档案带出，
-                  随建单提交顶层 `logisticsType` / `logisticsCompany`（后端 #4872 落 `orders` 两列）。
-                  ⚠️ 原先那条**只读**提示 `picked-logistics-hint` 已删除（不留两份口径）。
-                  🔴 issue #6589（2026-10-09 用户逐字「订单这里折叠情况下应该要展示隐藏的具体信息」）：
-                  **收起态**的 `<summary>` 直接把 `logisticsSummary`（已带出的具体物流）摆出来 ——
-                  改前它与两个控件的值零绑定，收起时商家只能看见通用提示、看不出选了什么。 */}
-              <details
+              {/* 常用物流/快递（issue #4874 / #10825）：单一承运商下拉 —— 选项 = 「未指定」+ 承运商词表
+                  （`lib/logistics.ts` 单一真值），选中承运商按其归属带出 `logisticsType`（express / logistics）；
+                  常驻展开、无折叠文案；宽度按最长选项自适应。提交仍为顶层 `logisticsType` / `logisticsCompany`。 */}
+              <div
+                id="logistics-section"
                 data-testid="logistics-section"
-                ref={logisticsRef}
-                className="mt-2 rounded border border-neutral-200 bg-neutral-50/40 px-3 py-1.5"
+                className="mt-2 rounded border border-neutral-200 bg-neutral-50/40 px-3 py-2"
               >
-                <summary
-                  data-testid="logistics-summary"
-                  className="cursor-pointer text-xs text-neutral-600 hover:text-neutral-700"
-                >
-                  {logisticsSummary ? (
-                    <>
-                      常用物流：
-                      <span className="font-medium text-primary-700">{logisticsSummary}</span>
-                    </>
-                  ) : (
-                    '常用物流（必填 · 选客户时自动带出）'
-                  )}
-                </summary>
-                <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label
                     htmlFor="order-logistics-type"
@@ -3128,51 +3131,25 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                   <select
                     id="order-logistics-type"
                     data-testid="order-logistics-type"
-                    value={logisticsType}
-                    onChange={(e) => setLogisticsType(e.target.value)}
-                    className={cn(SELECT_CONTROL, 'w-full')}
+                    value={logisticsCompany}
+                    onChange={(e) => handleLogisticsCarrierChange(e.target.value)}
+                    className={cn(SELECT_CONTROL, 'w-auto max-w-full')}
                   >
                     {/* 「未指定」是真值：客户没录过常用物流时**不编造**「快递」（#4419 口径） */}
                     <option value="">未指定</option>
-                    {LOGISTICS_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
+                    {logisticsCarrierOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
                       </option>
                     ))}
                   </select>
-                  {errors.logisticsType && (
-                    <p className="mt-1 text-sm text-red-600">{errors.logisticsType}</p>
+                  {(errors.logisticsType || errors.logisticsCompany) && (
+                    <p className="mt-1 text-sm text-red-600">
+                      {errors.logisticsType || errors.logisticsCompany}
+                    </p>
                   )}
                 </div>
-                <div>
-                  <label
-                    htmlFor="order-logistics-company"
-                    className="block text-sm font-medium text-neutral-700 mb-1.5"
-                  >
-                    常用物流公司
-                  </label>
-                  {/* 候选来自 `lib/logistics.ts` 并按「常用物流/快递」收敛（issue #8079），
-                      但**允许自定义**（词表只是候选，不是白名单） */}
-                  <input
-                    id="order-logistics-company"
-                    data-testid="order-logistics-company"
-                    list="order-logistics-company-options"
-                    placeholder="如 四季安物流"
-                    value={logisticsCompany}
-                    onChange={(e) => setLogisticsCompany(e.target.value)}
-                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm placeholder:text-neutral-600 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  />
-                  <datalist id="order-logistics-company-options">
-                    {logisticsCompaniesFor(logisticsType).map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
-                  {errors.logisticsCompany && (
-                    <p className="mt-1 text-sm text-red-600">{errors.logisticsCompany}</p>
-                  )}
-                </div>
-                </div>
-              </details>
+              </div>
             </div>
           </Card>
           {/* ============= 商品信息（多行项） ============= */}

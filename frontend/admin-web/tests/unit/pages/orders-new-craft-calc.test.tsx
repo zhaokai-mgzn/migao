@@ -173,9 +173,7 @@ const submitOrder = async () => {
   // 物流两项（issue #5840 起**必填**）：只在**未带出**时补默认 —— 选客户已带出值时**不覆盖**
   // （否则会盖掉「客户档案带出的常用物流」那几条判据要验的值）；「缺物流被拦」有自己的用例。
   const lt = screen.getByTestId('order-logistics-type') as HTMLSelectElement
-  if (!lt.value) fireEvent.change(lt, { target: { value: 'express' } })
-  const lc = screen.getByTestId('order-logistics-company') as HTMLInputElement
-  if (!lc.value) fireEvent.change(lc, { target: { value: '顺丰' } })
+  if (!lt.value) fireEvent.change(lt, { target: { value: '顺丰速运' } })
   await waitFor(() => expect(screen.queryByText(/加工费计价中/)).toBeNull())
   fireEvent.click(screen.getByText('提交订单'))
 }
@@ -451,8 +449,6 @@ describe('#4874 用料公式 / 档位（与「工艺配置 → 算料配置」�
   const openStep1 = () => {
     const btn = screen.getAllByRole('button', { name: /^\d+\s*用料与规格/ })[0]
     if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-    const craftEdit = screen.queryAllByTestId('craft-plan-edit')[0]
-    if (craftEdit?.getAttribute('aria-expanded') === 'false') fireEvent.click(craftEdit)
   }
   /** 用料公式**下拉**的当前选中项（🔴 2026-09-29 第三次裁定：chips ⇒ 原生下拉） */
   const formulaSelected = () =>

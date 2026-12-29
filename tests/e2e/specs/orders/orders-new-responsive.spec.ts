@@ -229,16 +229,11 @@ test.describe('新增订单商品展开：工艺规格 / 加工项不拥挤 @144
     await openOrderNew(page)
     await selectFirstProduct(page)
 
-    // 步骤 1 默认展开；先确保「改工艺参数」展开（plan 未返回时也可能默认展开）
+    // 步骤 1 默认展开；工艺参数常驻展示（issue #10826：无展开收起）
     const step1 = page.getByTestId('wizard-step-1')
     const step1Toggle = step1.getByRole('button').first()
     if ((await step1Toggle.getAttribute('aria-expanded')) === 'false') {
       await step1Toggle.click()
-    }
-    const craftEdit = page.getByTestId('craft-plan-edit')
-    await expect(craftEdit).toBeVisible({ timeout: 15_000 })
-    if ((await craftEdit.getAttribute('aria-expanded')) === 'false') {
-      await craftEdit.click()
     }
     await expect(page.getByTestId('craft-select-cutting-mode')).toBeVisible({ timeout: 10_000 })
 

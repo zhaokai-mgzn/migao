@@ -1,4 +1,16 @@
 # 变更日志
+### 新增订单页 / 客户详情物流字段合并（2026-12-29，issue #10825）
+
+- 新增订单页收货信息：去掉标题前返回按钮；物流区常驻展开（去掉折叠 summary 与「常用物流（必填 · 选客户时自动带出）」文案）；去掉「常用物流公司」输入框，其内置承运商选项并入「常用物流/快递」选择框（未指定 + 德邦快递 / 顺丰速运 / 中通快递 / 圆通速递 / 韵达快递 / 申通快递 / 四季安物流），宽度按最长选项自适应；选中承运商按词表归属带出物流类型，历史自定义承运商仍回显；站内链接与浏览器后退在脏表单时弹「确认离开」。
+- 客户详情「收货信息」卡同步：去掉「常用物流公司」输入框，承运商选项并入「常用物流/快递」选择框，宽度自适应。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new.test.tsx`、`orders-new-submit-gate.test.tsx`、`orders-new-usability.test.tsx`、`customer-detail.test.tsx`；用例 UI-214。
+
+### 新增订单页去掉工艺参数展开收起（2026-12-29，issue #10826）
+
+- 「用料与规格」内去掉「收起工艺参数」按钮与 `craft-plan-current` 摘要块，工艺参数（加工类型 / 打开方式 / 款式 / 用料公式 / 是否对花 / 自动算出的褶数）常驻展示；去掉「加工类型默认「定高买宽」、款式默认「单色」—— 都可改；工艺与定型请在「加工项」里勾选」说明文案。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、`orders-new-plan.test.tsx`、`orders-new-number-parity.test.tsx`、`orders-new-number-converge-delta.test.tsx`、`orders-new-craft-calc.test.tsx`、`read-failure-empty-state-instances.test.tsx`；用例 UI-215。
+
+
 ### 报工撤销 / 占工移交 / 截停与返工统一进度模型（2026-12-29，issue #10813）
 
 - 生意管家加工单生产明细新增「撤销报工」：勾选该工序的有效报工流水 + 填写原因；撤销后按 `carried_qty + Σ有效 normal 流水` 重算进度/状态/报工人，作废命中活跃计件结算单；被返工单引用的流水不可直接撤销。

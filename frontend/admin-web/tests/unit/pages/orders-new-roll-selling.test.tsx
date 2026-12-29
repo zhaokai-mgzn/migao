@@ -141,8 +141,7 @@ const fillCustomer = () => {
   fireEvent.change(screen.getByPlaceholderText('请输入详细收货地址'), { target: { value: '杭州市' } })
   // ⚠️ main #5851（下单页补齐提交校验）起「常用物流/快递 + 常用物流公司」也是**提交闸门**
   // —— 与本包正交，但要让提交真的发生（否则本文件所有 payload 断言都会退化成超时）。
-  fireEvent.change(screen.getByTestId('order-logistics-type'), { target: { value: 'express' } })
-  fireEvent.change(screen.getByTestId('order-logistics-company'), { target: { value: '顺丰速运' } })
+  fireEvent.change(screen.getByTestId('order-logistics-type'), { target: { value: '顺丰速运' } })
 }
 
 const submit = async () => {

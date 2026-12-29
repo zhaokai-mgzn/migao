@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -224,10 +224,9 @@ const checkedChips = (label: string) =>
   // 2026-09-29 第三次裁定：下拉**恒有一档选中**（含「未指定」档）⇒ 读数 = 当前选中项
   [ (screen.getByRole('combobox', { name: label }) as HTMLSelectElement).selectedOptions[0]?.textContent ?? '' ]
 
-/** 展开「改工艺参数」区（推导方案就绪时它默认收起；展开才能看加工类型 / 打开方式 / 用料公式 chips） */
+/** 工艺参数常驻展示（issue #10826：去掉展开收起）—— 只做在场自证 */
 const openCraftParams = () => {
-  const btn = screen.getAllByTestId('craft-plan-edit')[0]
-  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
+  expect(document.getElementById('craft-plan-fields')).toBeTruthy()
 }
 
 const submit = async () => {
@@ -239,9 +238,7 @@ const submit = async () => {
   // 物流两项（issue #5840 起**必填**）：只在**未带出**时补默认 —— 选客户已带出值时**不覆盖**
   // （否则会盖掉「客户档案带出的常用物流」那几条判据要验的值）；「缺物流被拦」有自己的用例。
   const lt = screen.getByTestId('order-logistics-type') as HTMLSelectElement
-  if (!lt.value) fireEvent.change(lt, { target: { value: 'express' } })
-  const lc = screen.getByTestId('order-logistics-company') as HTMLInputElement
-  if (!lc.value) fireEvent.change(lc, { target: { value: '顺丰' } })
+  if (!lt.value) fireEvent.change(lt, { target: { value: '顺丰速运' } })
   await waitFor(() => expect(screen.queryByText(/加工费计价中/)).toBeNull())
   fireEvent.click(screen.getByText('提交订单'))
 }
@@ -327,7 +324,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.queryByText(/候选门幅/)).toBeNull()
     // 保留下来的输入与交互入口不随之消失
     expect(screen.getByTestId('sku-select')).toBeInTheDocument()
-    expect(screen.getByTestId('craft-plan-edit')).toBeInTheDocument()
+    expect(screen.getByTestId('craft-select-cutting-mode')).toBeInTheDocument()
     expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
     expect(inputOf('用料米数')).toHaveValue('13.3')
   })
@@ -336,11 +333,12 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     await setupLine()
     // ① 成品帘提示语不再渲染
     expect(screen.queryByText(/成品帘：做成帘，需要宽高/)).toBeNull()
-    // ② 工艺参数（加工类型 / 打开方式 / 款式 / 用料公式）默认展开，不需要点「改工艺参数」
-    const craftEdit = screen.getAllByTestId('craft-plan-edit')[0]
-    expect(craftEdit).toHaveAttribute('aria-expanded', 'true')
-    expect(craftEdit).toHaveTextContent('收起工艺参数')
+    // ② 工艺参数（加工类型 / 打开方式 / 款式 / 用料公式）常驻展示（issue #10826：去掉展开收起与说明文案）
+    expect(screen.queryByTestId('craft-plan-edit')).toBeNull()
+    expect(screen.queryByText('收起工艺参数')).toBeNull()
+    expect(screen.queryByText(/加工类型默认「定高买宽」/)).toBeNull()
     expect(document.getElementById('craft-plan-fields')).toBeTruthy()
+    expect(screen.getByTestId('craft-select-cutting-mode')).toBeInTheDocument()
     // ③ 两步独立：打开「加工项」不收起「用料与规格」
     const step1Btn = within(screen.getByTestId('wizard-step-1')).getByRole('button', { name: /用料与规格/ })
     const step2Btn = within(screen.getByTestId('wizard-step-2')).getByRole('button', { name: /加工项/ })
@@ -536,10 +534,8 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
 
   it('判据 11（2026-12-28，issue #10764 改判）：系统识别入口常态可见（内容收进弹窗）；**人工加 / 改本期隐藏**', async () => {
     await setupLine()
-    // 收起「改工艺参数」（推导方案就绪时它默认收起；本判据先确保它在收起态）
-    const toggle = screen.getAllByTestId('craft-plan-edit')[0]
-    if (toggle.getAttribute('aria-expanded') === 'true') fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    // 工艺参数常驻展示（issue #10826：无展开收起）
+    expect(screen.queryByTestId('craft-plan-edit')).toBeNull()
     // 用户 2026-12-28：「在『用料与规格』旁边加个暗文字入口『查看用料和加工项推导』」⇒ 入口常态可见，
     // 弹窗里才是系统识别 / 推导出的工序项（关闭弹窗 ⇒ 页面内不再常驻该块）
     expect(screen.getByRole('button', { name: '查看用料和加工项推导' })).toBeInTheDocument()
@@ -554,8 +550,8 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     const manual = screen.getByTestId('craft-plan-manual')
     expect(manual).toHaveClass('hidden')
     expect(manual).toBeInTheDocument()
-    // 反向自证：工艺参数 chips 确实**随它收起**（它们仍归「改工艺参数」这一层）
-    expect(screen.queryByTestId('craft-select-cutting-mode')).toBeNull()
+    // 反向自证：工艺参数字段常驻（#10826 后不再受任何折叠壳控制）
+    expect(screen.getByTestId('craft-select-cutting-mode')).toBeInTheDocument()
   })
 
   it('判据 12（2026-09-29 新增）：图片下单 ⇒ **按图中客户要求**选工艺规格与加工项（不按系统默认）', async () => {
@@ -771,72 +767,26 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(line.processingInfo.specialOptions).toContain('拼2次')
   })
 
-  it('判据 28（2026-10-06，issue #6399）：「改工艺参数」**收起态**也要把当前所选摆出来并高亮', async () => {
-    // 用户逐字：「订单详情中，这里折叠的部分得把折叠的内容展示出来，不然用户不知道选择了什么，
-    // 而且得**高亮展示**」（截图红框 = `craft-plan-edit` 按钮这一行）。
-    // 改前形态：收起态只有一句静态按钮文案，加工类型 / 打开方式 / 款式 / 用料公式的**当前值**
-    // 全在被折叠的 `OrderCraftFields` 里（收起时该子树根本不渲染）⇒ 要核对只能点开一次。
+  it('判据 28（2026-12-29，issue #10826 改判）：工艺参数常驻展示，无「收起工艺参数」与摘要块', async () => {
     await setupLine()
-    const toggle = screen.getAllByTestId('craft-plan-edit')[0]
-    if (toggle.getAttribute('aria-expanded') === 'true') fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-
-    // ① 四项当前值逐项可读（标签 + 值）——取值 = 页面侧唯一派生点 `derivedCraftSpec`
-    //    （与展开态控件 / 试算 / 落库同一份，不是另抄一份读数）
-    const current = screen.getByTestId('craft-plan-current')
-    expect(current).toHaveTextContent('加工类型')
-    expect(current).toHaveTextContent('定高买宽')
-    expect(current).toHaveTextContent('打开方式')
-    expect(current).toHaveTextContent('双开')
-    expect(current).toHaveTextContent('款式')
-    expect(current).toHaveTextContent('单色')
-    expect(current).toHaveTextContent('用料公式')
-    expect(current).toHaveTextContent('韩褶公式')
-    // ② 高亮：primary 色系（与周围那一圈中性灰不同一档）——条本身有底色 + 边框，**值**是高亮文字
-    //    红证方向：把 `bg-primary-50` / `text-primary-700` 退回中性灰 ⇒ 这两条断言红。
-    expect(current.className).toContain('bg-primary-50')
-    expect(current.className).toContain('border-primary-200')
-    expect(within(current).getByText('定高买宽').className).toContain('text-primary-700')
-
-    // ③ 展开态**不重复渲染**：内容本来就在眼前（同屏两份同一真值也会让按文案取元素的判据歧义）
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    // 展开 / 收起入口与其摘要块都已移除（用户逐字：「去掉『收起工艺参数…』这些文案和这个位置的展开收起功能」）
+    expect(screen.queryByTestId('craft-plan-edit')).toBeNull()
     expect(screen.queryByTestId('craft-plan-current')).toBeNull()
-
-    // ④ 读数是**跟着改的值走**的（不是一份写死的快照）：款式改「拼色」⇒ 收起后读到「拼色」
+    expect(screen.queryByText('收起工艺参数')).toBeNull()
+    // 字段本体照旧可用（加工类型 / 打开方式 / 款式 / 用料公式）
+    expect(screen.getByTestId('craft-select-cutting-mode')).toBeInTheDocument()
+    expect(screen.getByTestId('craft-select-open-count')).toBeInTheDocument()
+    expect(screen.getByTestId('craft-select-style')).toBeInTheDocument()
+    expect(screen.getByTestId('craft-select-formula')).toBeInTheDocument()
+    // 改款式照旧生效（没有折叠壳后字段仍绑定到唯一派生点）
     fireEvent.change(screen.getByTestId('craft-select-style'), { target: { value: '拼色' } })
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    await waitFor(() => expect(screen.getByTestId('craft-plan-current')).toHaveTextContent('拼色'))
+    expect(screen.getByTestId('craft-select-style')).toHaveValue('拼色')
   })
 
-  it('判据 30（2026-12-14，issue #9842）：「改工艺参数」收起态有明确展开引导（chevron + 摘要可点）', async () => {
-    // 用户逐字（截图红箭头指向该按钮）：「这里要不要有个折叠/打开的引导之类，强化一下可以折叠/打开，
-    // 不然用户不知道可以点击」。改前：按钮无 chevron、右侧高亮摘要块是静态 `div`（看起来像只读标签）。
-    // 同页的折叠形态（向导步骤 / 商品卡组头 / 推导细节）都有 chevron ⇒ 这里是**唯一**没有引导的折叠入口。
+  it('判据 30（2026-12-29，issue #10826 改判）：无折叠引导（chevron / 摘要块均不再渲染）', async () => {
     await setupLine()
-    const toggle = screen.getAllByTestId('craft-plan-edit')[0]
-    if (toggle.getAttribute('aria-expanded') === 'true') fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-
-    // ① 收起态：前置 chevron-right（与 `WizardStep` / `CollapsibleHeader` 同一套折叠语言）
-    expect(within(toggle).getByTestId('icon-chevron-right')).toBeInTheDocument()
-    expect(within(toggle).queryByTestId('icon-chevron-down')).toBeNull()
-
-    // ② 高亮摘要块本身也是展开入口（button 语义 + aria-expanded），点它即展开
-    //    红证方向：删掉 chevron / 把摘要块改回 `div` ⇒ ① 与 ② 的红
-    const current = screen.getByTestId('craft-plan-current')
-    expect(current.tagName).toBe('BUTTON')
-    expect(current.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(current)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(within(toggle).getByTestId('icon-chevron-down')).toBeInTheDocument()
+    expect(screen.queryByTestId('craft-plan-edit')).toBeNull()
     expect(screen.queryByTestId('craft-plan-current')).toBeNull()
-
-    // ③ 引导是**双向**的：展开态点「收起工艺参数」⇒ 回到 chevron-right，不是一次性装饰
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(within(toggle).getByTestId('icon-chevron-right')).toBeInTheDocument()
   })
 
   it('判据 29（2026-10-26，issue #7849）：②特殊选项的**勾选态 = 生效集**（系统推导的项也在选中态）', async () => {
