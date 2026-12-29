@@ -2,9 +2,9 @@
 ### 生产设置：加工项/特殊选项合并入口与规则弹窗修复（2026-12-29，issue #10848）
 
 - 设置首页移除独立「特殊选项」入口，统一并到「加工项与分类」域（旧 `?domain=special-options` 深链仍落特殊选项页签）。
-- 自动规则弹窗收紧布局：下拉/栅格 `min-w-0 + w-full`，消除横向滚动条与收费方式文案被截断。
-- 算料规则改为通用分类文案（按开数加料 / 按片数加料），不再把「接高布带」当作规则类型；收费方式默认文案按加工项/特殊选项分别显示，并补充「算料与收费相互独立」说明。
-- 判据：`frontend/admin-web/tests/unit/components/AddonRuleFields.test.tsx`、`tests/unit/pages/settings.test.tsx`、`tests/unit/lib/config-center-domains.test.ts`。
+- 弹窗只保留「参与额外算料」勾选 + 对应参数：加工项（如接高布带）填每片布带高度（片数按门幅自动算）；特殊选项（如绑带）填窗高门槛 + 每开用料。
+- 去掉弹窗里的收费方式配置：加工项固定进「加工费组合」；特殊选项用表里的「对客价」（元/套）。
+- 判据：`frontend/admin-web/tests/unit/components/AddonRuleFields.test.tsx`、`tests/unit/components/OptionCatalogPanel.test.tsx`、`tests/unit/pages/settings.test.tsx`、`tests/unit/lib/config-center-domains.test.ts`。
 
 ### 新增订单页：用料与规格里「是否对花」换行、与「花距」同一行（2026-12-29，issue #10845）
 

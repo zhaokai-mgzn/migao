@@ -1,23 +1,24 @@
 'use client'
 
 /**
- * 订单附加项（加工项 / 特殊选项）的通用规则编辑器（V280）。
+ * 订单附加项（加工项 / 特殊选项）的额外算料编辑器（V280/V281）。
  *
- * 商家只做两件事：选「算料规则」+ 选「收费方式」，参数用表单填；不写 JSON、不按名字写死。
- * 规则值本身由算料引擎 / 订单流程消费：calc_rule / fee_rule。
+ * 商家只勾「参与额外算料」并填对应参数；规则类型由系统按对象给出：
+ * - 加工项 → 按门幅分片：片数自动算，只填每片布带高度（默认 0.15 米）
+ * - 特殊选项 → 按开数：窗高门槛 + 每开用料（绑带默认 2.4 米 / 0.2 米）
+ *
+ * 收费不在这里配置：加工项固定进「加工费组合」；特殊选项用表里的「对客价」。
  */
 import { useEffect, useState } from 'react'
 import { FIELD_CONTROL } from '@/components/ui/FormPanel'
-import { SELECT_CONTROL } from '@/components/ui/Select'
 
 type Rule = Record<string, unknown> | null | undefined
 
 export interface AddonRuleFieldsProps {
   calcRule?: Rule
-  feeRule?: Rule
-  /** 当前配置的是加工项还是特殊选项（决定收费方式「默认」文案，不影响规则形态） */
+  /** 当前配置的是加工项还是特殊选项（决定未配置时的默认算料参数） */
   kind?: 'processing' | 'special'
-  onChange: (calcRule: Record<string, unknown> | null, feeRule: Record<string, unknown> | null) => void
+  onChange: (calcRule: Record<string, unknown> | null) => void
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -38,12 +39,13 @@ function parseOptionalNumber(raw: string): number | null {
 }
 
 function buildCalcRule(
-  calcType: string,
+  enabled: boolean,
+  calcType: 'join_band' | 'extra_material',
   threshold: string,
   meters: string,
   stripHeight: string,
 ): Record<string, unknown> | null {
-  if (calcType === 'none') return null
+  if (!enabled) return null
   if (calcType === 'join_band') {
     return {
       type: 'join_band',
@@ -60,144 +62,93 @@ function buildCalcRule(
   }
 }
 
-function buildFeeRule(
-  feeMode: string,
-  feeBasis: string,
-  feeUnit: string,
-  feePrice: string,
-): Record<string, unknown> | null {
-  if (feeMode === 'default') return null
-  if (feeMode === 'none') {
-    return { mode: 'none', enabled: false, count_basis: feeBasis, unit: feeUnit || '套' }
-  }
-  const price = parseOptionalNumber(feePrice)
-  return {
-    mode: 'manual_row',
-    enabled: true,
-    count_basis: feeBasis,
-    unit: feeUnit || '套',
-    ...(price !== null ? { price } : {}),
-  }
-}
-
-export function summarizeAddonRules(calcRule?: Rule, feeRule?: Rule): string {
+export function summarizeAddonRules(calcRule?: Rule, _feeRule?: Rule): string {
   const calc = asRecord(calcRule)
-  const fee = asRecord(feeRule)
-  const parts: string[] = []
   if (calc?.type === 'extra_material') {
     const params = asRecord(calc.params)
     const condition = asRecord(params?.condition)
     const threshold = num(condition?.value)
     const meters = num(params?.meters_per_unit)
-    parts.push(
-      `算料：窗高≥${threshold || '?'}m 每开+${meters || '?'}m`,
-    )
-  } else if (calc?.type === 'join_band') {
+    return `额外算料：窗高≥${threshold || '?'}m 每开+${meters || '?'}m`
+  }
+  if (calc?.type === 'join_band') {
     const params = asRecord(calc.params)
-    parts.push(`算料：按片数加料 ${num(params?.strip_height, '0.15')}m/片`)
+    return `额外算料：每片布带 ${num(params?.strip_height, '0.15')}m`
   }
-  if (fee) {
-    const mode = String(fee.mode ?? '')
-    if (mode === 'manual_row' && fee.enabled !== false) {
-      const basis =
-        fee.count_basis === 'open_count'
-          ? '按开数'
-          : fee.count_basis === 'extra_meters'
-            ? '按额外米数'
-            : '固定1份'
-      const price = fee.price != null ? ` ¥${num(fee.price)}` : ''
-      parts.push(`收费：单独费用行 ${basis}${price}/${String(fee.unit ?? '套')}`)
-    } else if (mode === 'none') {
-      parts.push('收费：不自动收费')
-    }
-  }
-  return parts.join('；')
+  return ''
 }
 
 export default function AddonRuleFields({
   calcRule,
-  feeRule,
   kind = 'processing',
   onChange,
 }: AddonRuleFieldsProps) {
   const calc = asRecord(calcRule)
-  const fee = asRecord(feeRule)
   const calcParams = asRecord(calc?.params)
   const calcCondition = asRecord(calcParams?.condition)
+  const initialType: 'join_band' | 'extra_material' =
+    calc?.type === 'extra_material'
+      ? 'extra_material'
+      : calc?.type === 'join_band'
+        ? 'join_band'
+        : kind === 'special'
+          ? 'extra_material'
+          : 'join_band'
 
-  const [calcType, setCalcType] = useState<string>(
-    typeof calc?.type === 'string' ? calc.type : 'none',
-  )
-  const [threshold, setThreshold] = useState(num(calcCondition?.value))
-  const [meters, setMeters] = useState(num(calcParams?.meters_per_unit))
+  const [enabled, setEnabled] = useState<boolean>(calc != null && calc.type != null)
+  const [threshold, setThreshold] = useState(num(calcCondition?.value, '2.4'))
+  const [meters, setMeters] = useState(num(calcParams?.meters_per_unit, '0.2'))
   const [stripHeight, setStripHeight] = useState(num(calcParams?.strip_height, '0.15'))
-  const [feeMode, setFeeMode] = useState<string>(
-    typeof fee?.mode === 'string' ? (fee.mode === 'manual_row' ? 'manual_row' : fee.mode) : 'default',
-  )
-  const [feeBasis, setFeeBasis] = useState<string>(
-    typeof fee?.count_basis === 'string' ? fee.count_basis : 'fixed_1',
-  )
-  const [feeUnit, setFeeUnit] = useState<string>(
-    typeof fee?.unit === 'string' ? fee.unit : '套',
-  )
-  const [feePrice, setFeePrice] = useState(num(fee?.price))
+  const calcType = initialType
 
   useEffect(() => {
-    onChange(
-      buildCalcRule(calcType, threshold, meters, stripHeight),
-      buildFeeRule(feeMode, feeBasis, feeUnit, feePrice),
-    )
+    onChange(buildCalcRule(enabled, calcType, threshold, meters, stripHeight))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calcType, threshold, meters, stripHeight, feeMode, feeBasis, feeUnit, feePrice])
-
-  const defaultFeeLabel =
-    kind === 'special' ? '默认（按套对客价）' : '默认（进加工费组合）'
+  }, [enabled, threshold, meters, stripHeight])
 
   return (
     <div className="space-y-3 min-w-0" data-testid="addon-rule-fields">
-      <p
-        data-testid="addon-rule-independent-hint"
-        className="rounded border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs leading-relaxed text-neutral-600"
+      <label
+        className="flex cursor-pointer items-start gap-2 text-sm text-neutral-800"
+        htmlFor="addon-calc-enabled"
       >
-        算料和收费是两件独立的事：<strong>算料</strong>只决定用料米数；
-        <strong>收费</strong>只决定这一项怎么收钱。
-      </p>
-      <div className="grid grid-cols-2 gap-3 [&>div]:min-w-0">
-        <div>
-          <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-calc-type">
-            算料规则（只影响用料）
-          </label>
-          <select
-            id="addon-calc-type"
-            data-testid="addon-calc-type"
-            value={calcType}
-            onChange={(e) => setCalcType(e.target.value)}
-            className={`${SELECT_CONTROL} w-full min-w-0`}
-          >
-            <option value="none">不参与算料</option>
-            <option value="extra_material">按开数加料（窗高门槛）</option>
-            <option value="join_band">按片数加料（每片固定米数）</option>
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-fee-mode">
-            收费方式（只影响怎么收钱）
-          </label>
-          <select
-            id="addon-fee-mode"
-            data-testid="addon-fee-mode"
-            value={feeMode}
-            onChange={(e) => setFeeMode(e.target.value)}
-            className={`${SELECT_CONTROL} w-full min-w-0`}
-          >
-            <option value="default">{defaultFeeLabel}</option>
-            <option value="manual_row">单独生成一条费用行</option>
-            <option value="none">不单独收费</option>
-          </select>
-        </div>
-      </div>
+        <input
+          id="addon-calc-enabled"
+          data-testid="addon-calc-enabled"
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => setEnabled(e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-neutral-300 accent-primary-600"
+        />
+        <span>
+          <span className="font-medium">参与额外算料</span>
+          <span className="mt-1 block text-xs leading-relaxed text-neutral-500">
+            {calcType === 'join_band'
+              ? '勾选后：片数按门幅自动算，每片布带再计入额外用料。'
+              : '勾选后：窗高达到门槛时，按订单开数计入额外用料。'}
+          </span>
+        </span>
+      </label>
 
-      {calcType === 'extra_material' && (
+      {enabled && calcType === 'join_band' && (
+        <div className="grid grid-cols-2 gap-3 [&>div]:min-w-0">
+          <div>
+            <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-strip-height">
+              每片布带高度（米）
+            </label>
+            <input
+              id="addon-strip-height"
+              data-testid="addon-strip-height"
+              inputMode="decimal"
+              value={stripHeight}
+              onChange={(e) => setStripHeight(e.target.value)}
+              className={FIELD_CONTROL}
+            />
+          </div>
+        </div>
+      )}
+
+      {enabled && calcType === 'extra_material' && (
         <div className="grid grid-cols-2 gap-3 [&>div]:min-w-0">
           <div>
             <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-threshold">
@@ -214,7 +165,7 @@ export default function AddonRuleFields({
           </div>
           <div>
             <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-meters">
-              每只额外用料（米）
+              每开用料（米）
             </label>
             <input
               id="addon-meters"
@@ -228,89 +179,26 @@ export default function AddonRuleFields({
         </div>
       )}
 
-      {calcType === 'join_band' && (
-        <div className="grid grid-cols-2 gap-3 [&>div]:min-w-0">
-          <div>
-            <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-strip-height">
-              每片额外用料（米）
-            </label>
-            <input
-              id="addon-strip-height"
-              data-testid="addon-strip-height"
-              inputMode="decimal"
-              value={stripHeight}
-              onChange={(e) => setStripHeight(e.target.value)}
-              className={FIELD_CONTROL}
-            />
-          </div>
-        </div>
-      )}
-
-      {feeMode === 'manual_row' && (
-        <div className="grid grid-cols-3 gap-3 [&>div]:min-w-0">
-          <div>
-            <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-fee-basis">
-              数量怎么算
-            </label>
-            <select
-              id="addon-fee-basis"
-              data-testid="addon-fee-basis"
-              value={feeBasis}
-              onChange={(e) => setFeeBasis(e.target.value)}
-              className={`${SELECT_CONTROL} w-full min-w-0`}
-            >
-              <option value="fixed_1">固定 1 份</option>
-              <option value="open_count">按开数</option>
-              <option value="extra_meters">按额外用料米数</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-fee-unit">
-              单位
-            </label>
-            <input
-              id="addon-fee-unit"
-              data-testid="addon-fee-unit"
-              value={feeUnit}
-              onChange={(e) => setFeeUnit(e.target.value)}
-              className={FIELD_CONTROL}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-fee-price">
-              单价（元，可留空）
-            </label>
-            <input
-              id="addon-fee-price"
-              data-testid="addon-fee-price"
-              inputMode="decimal"
-              value={feePrice}
-              onChange={(e) => setFeePrice(e.target.value)}
-              className={FIELD_CONTROL}
-            />
-          </div>
-        </div>
-      )}
-
-      <div
-        data-testid="addon-rule-preview"
-        className="rounded border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-600"
+      <p
+        data-testid="addon-fee-note"
+        className="rounded border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs leading-relaxed text-neutral-600"
       >
-        {calcType === 'extra_material' && (
-          <>
-            窗高 ≥ {threshold || '?'} 米时：每开加 {meters || '?'} 米；低于门槛不加（记「余料」）。
-            额外用料并入总面料米数，主加工费仍按基础米数。
-          </>
-        )}
-        {calcType === 'join_band' && (
-          <>
-            按分片方案加料：每片加 {stripHeight || '0.15'} 米，片数由算料方案决定。
-          </>
-        )}
-        {calcType === 'none' &&
-          '不影响用料米数。'}
-        {feeMode === 'manual_row' && ' 收费：单独生成一条费用行，单价可留空让商家在订单里填。'}
-      </div>
+        {calcType === 'join_band'
+          ? '收费：加工项固定进「加工费组合」；这里只影响额外用料。'
+          : '收费：特殊选项用表里的「对客价」；这里只影响额外用料。'}
+      </p>
+
+      {enabled && (
+        <div
+          data-testid="addon-rule-preview"
+          className="rounded border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-600"
+        >
+          {calcType === 'join_band' &&
+            `每片布带 ${stripHeight || '0.15'} 米；片数按门幅/基础用料自动计算，额外用料 = 片数 × 每片高度。`}
+          {calcType === 'extra_material' &&
+            `窗高 ≥ ${threshold || '?'} 米时，每开加 ${meters || '?'} 米；低于门槛不加。`}
+        </div>
+      )}
     </div>
   )
 }

@@ -193,9 +193,10 @@ describe('ProcessingPage（issue #4490 合并后：/production/processing 的「
     expect(screen.queryByText('加工项价格')).not.toBeInTheDocument()
     expect(screen.queryByText('加工项计价方式')).not.toBeInTheDocument()
     expect(screen.queryByPlaceholderText('请输入价格（0.10 ~ 999.99）')).not.toBeInTheDocument()
-    // 计价方式下拉退场；V280 新增两个通用规则下拉（算料规则 / 收费方式）⇒ 分类 + 优惠 + 2 规则 = 4
+    // 计价方式下拉退场；额外算料改为勾选 + 参数（无下拉）⇒ 分类 + 优惠 = 2
     const dialog = screen.getByRole('dialog')
-    expect(dialog.querySelectorAll('select')).toHaveLength(4)
+    expect(dialog.querySelectorAll('select')).toHaveLength(2)
+    expect(screen.getByTestId('addon-calc-enabled')).toBeInTheDocument()
 
     // ② PP-006 原判据（无「每米数量」输入）仍成立
     expect(screen.queryByPlaceholderText('请输入每米数量（如 6）')).not.toBeInTheDocument()

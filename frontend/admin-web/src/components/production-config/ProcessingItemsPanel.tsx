@@ -537,9 +537,8 @@ export default function ProcessingItemsPanel({
               key={editingId ?? 'new-item'}
               kind="processing"
               calcRule={form.calcRule}
-              feeRule={form.feeRule}
-              onChange={(calc, fee) => {
-                setForm((prev) => ({ ...prev, calcRule: calc, feeRule: fee }))
+              onChange={(calc) => {
+                setForm((prev) => ({ ...prev, calcRule: calc }))
               }}
             />
           </div>
