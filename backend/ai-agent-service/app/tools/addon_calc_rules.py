@@ -15,8 +15,6 @@ from app.utils.http_client import get_admin_api_client
 JOIN_BAND_HEIGHT_M = 0.15
 JOIN_BAND_MAX_GAP_M = 0.06
 _JOIN_EPS = 1e-9
-#: 通用算料规则解析读面（V280）：选中加工项 / 特殊选项名称 → 目录 calc_rule 解析结果。
-ORDER_ADDON_CALC_RULES_PATH = "/api/admin/production/order-addons/calc-rules"
 
 
 # ── 特殊选项拼次 / 接缝选项（与 curtain_calc 共用；移动仅为控制主文件行数）──
@@ -136,7 +134,7 @@ async def load_addon_calc_rules(
     api = get_admin_api_client()
     try:
         response = await api.get(
-            ORDER_ADDON_CALC_RULES_PATH,
+            "/api/admin/production/order-addons/calc-rules",
             params={
                 "processing_items": ",".join(items),
                 "special_options": ",".join(options),

@@ -1,6 +1,6 @@
 {
   "_note": "抓取时刻的 admin-api 响应契约指纹（由 tests/contracts/conftest.py 在真实抓取成功时写出）。键集现算自 Java 源码 —— 数据变化不会让它过期，契约键集变化才会。判定见 tests/test_contract_snapshot_freshness.py；刷新 = 重跑一次真实抓取。",
-  "captured_at": "2026-12-29T07:52:03+08:00",
+  "captured_at": "2026-12-29T18:28:15+08:00",
   "contracts": {
     "api_admin_after-sales": [
       "assignedAt",
@@ -162,11 +162,13 @@
     ],
     "api_admin_processing-items": [
       "aiRecommended",
+      "calcRule",
       "categoryId",
       "categoryName",
       "craftHint",
       "createdAt",
       "description",
+      "feeRule",
       "id",
       "items",
       "maxQuantity",
