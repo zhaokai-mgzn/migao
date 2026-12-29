@@ -162,18 +162,15 @@ export default function OrderExtraOptions({
           手动填入后保存到「生产设置 → 特殊选项」。 */}
       {selected.length > 0 && (
         <div className="mt-3" data-testid="special-option-fees">
-          <div className="mb-1 flex items-center gap-2 text-xs text-neutral-400">
-            <span className="w-28 shrink-0">所选项目</span>
-            <span>费用（元/套）</span>
-          </div>
-          <div className="space-y-1.5">
+          <div className="mb-1.5 text-xs text-neutral-400">所选项目费用（元/套）</div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {selected.map((name) => (
               <div
                 key={name}
                 data-testid={`special-option-fee-row-${name}`}
                 className="flex items-center gap-2 text-xs"
               >
-                <span className="w-28 shrink-0 truncate text-neutral-700" title={name}>
+                <span className="max-w-[7rem] truncate text-neutral-700" title={name}>
                   {name}
                 </span>
                 <input

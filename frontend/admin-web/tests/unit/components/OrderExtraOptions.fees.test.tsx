@@ -1,4 +1,4 @@
-// case_ids: UI-224
+// case_ids: UI-224, UI-227
 /**
  * 特殊加工费用明细（issue #10849）：
  * - 选中特殊加工后，在模块下方列出「所选项目 / 费用」输入框；
@@ -79,6 +79,17 @@ describe('OrderExtraOptions 特殊加工费用明细（issue #10849）', () => {
     expect(h.applyGroup).toHaveBeenCalled()
     expect(h.toastSuccess).toHaveBeenCalledWith('已保存到「生产设置 → 特殊选项」')
     expect(onSaved).toHaveBeenCalled()
+  })
+
+  it('issue #10862：所选特殊加工费用行横向排列（同一 flex-wrap 容器，不再纵向堆叠）', () => {
+    render(<Harness initial={['加铅块']} onSaved={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: '拼2次' }))
+    const rowA = screen.getByTestId('special-option-fee-row-加铅块')
+    const rowB = screen.getByTestId('special-option-fee-row-拼2次')
+    expect(rowA.parentElement).toBe(rowB.parentElement)
+    expect(rowA.parentElement?.className).toContain('flex')
+    expect(rowA.parentElement?.className).toContain('flex-wrap')
+    expect(rowA.parentElement?.className).not.toContain('space-y')
   })
 
   it('未选择任何特殊加工 ⇒ 不渲染费用明细', () => {

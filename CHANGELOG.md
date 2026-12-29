@@ -1,4 +1,11 @@
 # 变更日志
+### 新增订单页用料列宽调整与特殊加工费用横向展示（2026-12-29，issue #10862）
+
+- 「用料」模块缩小用料与米数间距、拉长米数复合输入框、缩短费用小计输入框，选择绑带等额外用料时米数内容不换行；空表单用料模块同步同一列宽。
+- 所选特殊加工费用行改为横向排列（空间不足时自动换行）；「制作工艺」标题到分割线、分割线到字段的间距与「用料」模块对齐。
+- 判据：`frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx`、`frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx`；用例 UI-227。
+
+
 ### 新增订单页：用料模块默认展示、加工费组合小计默认空并去元/去定价链接、自定义费用与特殊加工解耦（2026-12-29，issue #10860）
 
 - 进入新增订单页默认展示「用料」模块（用料 / 米数 / 费用小计）：空商品组在「选择商品」下直接给出用料模块；选商品后未选颜色/规格时「用料」以下拉占位展示（不再整列消失）。

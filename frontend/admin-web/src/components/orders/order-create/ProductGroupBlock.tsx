@@ -269,7 +269,7 @@ export function ProductGroupBlock({
           </div>
           <div
             data-testid="spec-input-row"
-            className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+            className="grid grid-cols-1 gap-x-2 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]"
           >
             <div>
               <Label required>用料</Label>
