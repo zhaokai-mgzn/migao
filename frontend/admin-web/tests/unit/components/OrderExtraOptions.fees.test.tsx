@@ -28,6 +28,7 @@ const h = vi.hoisted(() => ({
       key: '拼2次',
       names: ['拼2次-布', '拼2次-纱'],
       customer_unit_price: 12,
+      unit: '米',
       price_mixed: false,
       order_enabled: true,
       wash_label_print: false,
@@ -69,6 +70,8 @@ describe('OrderExtraOptions 特殊加工费用明细（issue #10849）', () => {
     expect(screen.getByTestId('special-option-fees')).toBeInTheDocument()
     expect(screen.getByLabelText('加铅块 费用')).toHaveValue('0')
     expect(screen.getByLabelText('拼2次 费用')).toHaveValue('12')
+    // issue #10871：费用单位取自目录（米）
+    expect(screen.getByTestId('special-option-fee-row-拼2次')).toHaveTextContent('元/米')
 
     const input = screen.getByLabelText('加铅块 费用')
     fireEvent.change(input, { target: { value: '15' } })

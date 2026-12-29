@@ -513,3 +513,104 @@ describe('本单手工加工费组合行（issue #9835 第 2 项）', () => {
     ])
   })
 })
+
+describe('#10871 特殊选项计价单位（套 / 开 / 米）', () => {
+  it('单位=米：算式用「单价/米 × 数量 米」，金额读服务端（不自己乘）', () => {
+    const display = buildFeeDetailDisplay({
+      processingFee: 147.6,
+      processingFeeDetail: {
+        amount: 98.4,
+        special_options: [
+          {
+            name: '加花边',
+            unit_price: 4,
+            sets: 0,
+            amount: 49.2,
+            priced: true,
+            billing: 'per_meter',
+            unit: '米',
+            quantity: 12.3,
+            mixed_color_included: false,
+          },
+        ],
+        special_options_total: 49.2,
+      },
+    })
+
+    expect(display.specialOptionRows[0]).toMatchObject({
+      label: '加花边',
+      expr: '¥4.00/米 × 12.3 米',
+      amount: 49.2,
+      billing: 'per_meter',
+    })
+    expect(display.baseAmount + display.specialOptionsTotal + display.mixedColorSurcharge).toBeCloseTo(
+      147.6,
+    )
+  })
+
+  it('单位=开：算式用开数（¥6.00/开 × 2 开）', () => {
+    const display = buildFeeDetailDisplay({
+      processingFee: 110.4,
+      processingFeeDetail: {
+        amount: 98.4,
+        special_options: [
+          {
+            name: '加铅块',
+            unit_price: 6,
+            sets: 0,
+            amount: 12,
+            priced: true,
+            billing: 'per_open',
+            unit: '开',
+            quantity: 2,
+            mixed_color_included: false,
+          },
+        ],
+        special_options_total: 12,
+      },
+    })
+
+    expect(display.specialOptionRows[0].expr).toBe('¥6.00/开 × 2 开')
+  })
+
+  it('按米计但缺米数：quantity=null ⇒ 显式提示，不展示假的 0 米', () => {
+    const display = buildFeeDetailDisplay({
+      processingFee: 0,
+      processingFeeDetail: {
+        amount: 0,
+        special_options: [
+          {
+            name: '加花边',
+            unit_price: 4,
+            sets: 0,
+            amount: 0,
+            priced: true,
+            billing: 'per_meter',
+            unit: '米',
+            quantity: null,
+            mixed_color_included: false,
+          },
+        ],
+        special_options_total: 0,
+      },
+    })
+
+    expect(display.specialOptionRows[0].expr).toContain('缺加工费米数')
+    expect(display.specialOptionRows[0].amount).toBe(0)
+  })
+
+  it('存量单（无 unit / quantity / mixed_color_included 键）仍按套显示，不回归', () => {
+    const display = buildFeeDetailDisplay({
+      processingFee: 6,
+      processingFeeDetail: {
+        amount: 0,
+        special_options: [
+          { name: '加铅块', unit_price: 6, sets: 1, amount: 6, priced: true, billing: 'per_set' },
+        ],
+        special_options_total: 6,
+      },
+    })
+
+    expect(display.specialOptionRows[0].expr).toBe('¥6.00/套 × 1 套')
+  })
+})

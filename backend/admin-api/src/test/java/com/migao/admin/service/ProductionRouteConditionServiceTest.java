@@ -225,6 +225,32 @@ class ProductionRouteConditionServiceTest {
         assertThat(prices.get("绑带")).isEqualByComparingTo("6.00");
     }
 
+
+    @Test
+    @DisplayName("#10871 optionUnits：active 行透出单位；空 / 非法值按套")
+    void optionUnitsDefaultsToSetAndPassesThroughValidUnits() {
+        when(specialOptionMapper.selectList(any())).thenReturn(List.of(
+                ProductionOption.builder().id("sp-1").tenantId(TENANT).name("加花边")
+                        .unit("米").customerUnitPrice(new BigDecimal("4.00"))
+                        .status("active").deleted(0).build(),
+                ProductionOption.builder().id("sp-2").tenantId(TENANT).name("加铅块")
+                        .unit("开").customerUnitPrice(new BigDecimal("6.00"))
+                        .status("active").deleted(0).build(),
+                ProductionOption.builder().id("sp-3").tenantId(TENANT).name("接高")
+                        .unit(null).customerUnitPrice(null)
+                        .status("active").deleted(0).build(),
+                ProductionOption.builder().id("sp-4").tenantId(TENANT).name("坏单位")
+                        .unit("个").customerUnitPrice(new BigDecimal("1.00"))
+                        .status("active").deleted(0).build()));
+
+        Map<String, String> units = service.optionUnits(TENANT);
+
+        assertThat(units).containsEntry("加花边", "米")
+                .containsEntry("加铅块", "开")
+                .containsEntry("接高", "套")
+                .containsEntry("坏单位", "套");
+    }
+
     @Test
     @DisplayName("sync：未解析的规则显式抛错，不静默丢配置")
     void syncFailsWhenRuleCannotResolve() {

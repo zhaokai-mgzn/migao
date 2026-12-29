@@ -99,7 +99,7 @@ final class ProductionOptionRuleSupport {
             if (feeRule == null) {
                 feeRule = OrderAddonRuleSchema.deriveFeeRule(
                         row.getFeeRule(), row.getAutoFeeEnabled(), row.getAutoFeeUnitPrice(),
-                        row.getAutoFeeCountMode(), row.getUnit());
+                        row.getAutoFeeCountMode(), UNIT_SET);
             }
         }
         return feeRule;

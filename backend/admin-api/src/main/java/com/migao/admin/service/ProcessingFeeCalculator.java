@@ -189,26 +189,43 @@ public class ProcessingFeeCalculator {
      *                  = {@code production_route_rules.trigger_value}；它是 join key，不得改写）
      * @param unitPrice 该选项的**对客元/套**单价；未定价 = {@code null}（**≠ 0**）；
      *                  {@code billing=per_meter} 时它是**库里那笔价的原值**（仅供审计，不再被取价使用）
-     * @param sets      **本行**该选项的计费套数：一樘窗（`craftLineId` 组）内同名选项只收一次 ⇒
-     *                  承接那一行 = 1、同樘窗其它行 = **0**（选项仍列出、金额 0 —— **不静默吞掉**）；
-     *                  无 {@code craftLineId} 的行**各自成樘窗** ⇒ 每行各 1
-     * @param amount    {@code unitPrice × sets}；未定价 / 非承接行 / **改按元/米计** = 0
+     * @param unitPrice 该选项的**对客单价（元/计价单位）**；未定价 = {@code null}（**≠ 0**）；
+     *                  {@code billing=per_meter} 且 {@code mixedColorIncluded=true} 时它是库里那笔价原值（仅供审计）
+     * @param sets      **兼容字段**：按套口径的计费套数（一樘窗内同名选项只收一次 ⇒ 承接行 1、其它行 0）；
+     *                  非「套」单位（开 / 米）不再按套计 ⇒ 记 0，数量看 {@link #quantity()}（issue #10871）
+     * @param amount    {@code unitPrice × quantity}；未定价 / 缺米数 / 非承接行 / 并入拼色加价 = 0
      * @param priced    是否已定价（{@code false} = 库里 {@code customer_unit_price IS NULL}）
      *                  ⇒ 取价侧**显式可见**，绝不静默按 0 收
-     * @param billing   **计价口径**三态（#4855 新增；{@link #BILLING_PER_SET} /
-     *                  {@link #BILLING_PER_METER} / {@link #BILLING_UNPRICED}）——
-     *                  {@code per_meter} = 该选项**改按元/米计**（拼色加价那半），**不是**「未定价」
+     * @param billing   **计价口径**（#4855 / #10871：{@link #BILLING_PER_SET} / {@link #BILLING_PER_OPEN} /
+     *                  {@link #BILLING_PER_METER} / {@link #BILLING_UNPRICED}）
+     * @param unit      计价单位（套 / 开 / 米；缺省套）
+     * @param quantity  本行计费数量（套=1/0；开=开数/0；米=加工费米数，缺米数 = null；未定价 = 0）
+     * @param mixedColorIncluded  该选项金额已并入「拼色加价」那半（拼1次 / 拼2次），本行计 0（#4855）
      */
     public record SpecialOption(String name, BigDecimal unitPrice, int sets,
-                               BigDecimal amount, boolean priced, String billing) {
+                               BigDecimal amount, boolean priced, String billing,
+                               String unit, BigDecimal quantity, boolean mixedColorIncluded) {
+        /** 兼容既有构造：缺省按「套」计，quantity = sets。 */
+        public SpecialOption(String name, BigDecimal unitPrice, int sets,
+                             BigDecimal amount, boolean priced, String billing) {
+            this(name, unitPrice, sets, amount, priced, billing, "套",
+                    BigDecimal.valueOf(sets), false);
+        }
     }
 
-    /** 计价口径：按**元/套**计（既有 15 项特殊选项）。 */
+    /** 计价口径：按**元/套**计（默认单位）。 */
     public static final String BILLING_PER_SET = "per_set";
-    /** 计价口径：按**元/米**计（拼1次 / 拼2次 —— 用户 2026-09-21 裁定，走拼色加价那半）。 */
+    /** 计价口径：按**元/开**计（订单规格「打开方式」开数，issue #10871）。 */
+    public static final String BILLING_PER_OPEN = "per_open";
+    /** 计价口径：按**元/米**计（拼1次 / 拼2次走拼色加价那半；issue #10871 起也是「米」单位的常规口径）。 */
     public static final String BILLING_PER_METER = "per_meter";
     /** 计价口径：**未定价**（库里 `customer_unit_price IS NULL`）⇒ 计 0 + 可行动提示（不静默）。 */
     public static final String BILLING_UNPRICED = "unpriced";
+
+    /** 对客价计价单位（与 {@code ProductionOptionCatalogService.PRICE_UNITS} 同字面）。 */
+    private static final String PRICE_UNIT_SET = "套";
+    private static final String PRICE_UNIT_OPEN = "开";
+    private static final String PRICE_UNIT_METER = "米";
 
     /**
      * 拼色加价的取价结果（用户 2026-09-21 裁定）—— **可审计**：金额 / 命中的拼次选项 / 米数 / 米数来源。
@@ -422,6 +439,10 @@ public class ProcessingFeeCalculator {
                 // ── #4855 新增（**只加不改**：既有 5 个键的语义与键名一字未动）──
                 // 计价口径三态：`per_set`（元/套）/ `per_meter`（元/米，拼色加价那半）/ `unpriced`。
                 row.put("billing", option.billing());
+                // ── #10871 新增（只加不改）──
+                row.put("unit", option.unit());
+                row.put("quantity", option.quantity());
+                row.put("mixed_color_included", option.mixedColorIncluded());
                 rows.add(row);
             }
             return rows;
@@ -455,6 +476,7 @@ public class ProcessingFeeCalculator {
     public List<Fee> feesFor(List<?> processingInfos, Long tenantId) {
         Map<String, ProcessingFeeCombination> priced = pricedCombinations(tenantId);
         Map<String, BigDecimal> optionPrices = optionPrices(tenantId);
+        Map<String, String> optionUnits = optionUnits(tenantId);
         List<?> infos = processingInfos == null ? List.of() : processingInfos;
         // #4725（用户裁定「一樘窗 = 一套」）：**同一樘窗（`craftLineId` 组）内的同名选项只收一次**。
         // 旧口径逐行各收一次 ⇒ 一樘「布 + 纱」两行都选「加铅块」时，**1 套被收成 2 套**。
@@ -462,7 +484,8 @@ public class ProcessingFeeCalculator {
         Set<String> charged = new HashSet<>();
         List<Fee> fees = new ArrayList<>();
         for (int i = 0; i < infos.size(); i++) {
-            fees.add(feeFor(infos.get(i), priced, optionPrices, charged, windowKey(infos.get(i), i)));
+            fees.add(feeFor(infos.get(i), priced, optionPrices, optionUnits, charged,
+                    windowKey(infos.get(i), i)));
         }
         return fees;
     }
@@ -504,11 +527,19 @@ public class ProcessingFeeCalculator {
     public static Fee feeFor(Object processingInfo, Map<String, ProcessingFeeCombination> priced,
                              Map<String, BigDecimal> optionPrices) {
         // 单行调用 = 该行自成樘窗 ⇒ 选项各收一次（与 #4725 之前逐值相同）
-        return feeFor(processingInfo, priced, optionPrices, new HashSet<>(), windowKey(processingInfo, 0));
+        return feeFor(processingInfo, priced, optionPrices, Map.of(), new HashSet<>(),
+                windowKey(processingInfo, 0));
+    }
+
+    /** 单行取价（带**计价单位**；缺省全部按套）。 */
+    static Fee feeFor(Object processingInfo, Map<String, ProcessingFeeCombination> priced,
+                      Map<String, BigDecimal> optionPrices, Map<String, String> optionUnits) {
+        return feeFor(processingInfo, priced, optionPrices, optionUnits, new HashSet<>(),
+                windowKey(processingInfo, 0));
     }
 
     /**
-     * 单行取价（带**樘窗去重状态**，#4725）。
+     * 单行取价（带**樘窗去重状态**，#4725；兼容旧调用 ⇒ 单位按套）。
      *
      * @param charged   已承接的「（樘窗组键, 选项名）」集合（{@link #feesFor} 跨行共享）——
      *                  同一樘窗内同名选项**只有第一行承接**，其余行列出但计 0（不静默）
@@ -516,22 +547,33 @@ public class ProcessingFeeCalculator {
      */
     static Fee feeFor(Object processingInfo, Map<String, ProcessingFeeCombination> priced,
                       Map<String, BigDecimal> optionPrices, Set<String> charged, String windowKey) {
+        return feeFor(processingInfo, priced, optionPrices, Map.of(), charged, windowKey);
+    }
+
+    /**
+     * 单行取价（带樘窗去重 + 计价单位，issue #10871）。
+     */
+    static Fee feeFor(Object processingInfo, Map<String, ProcessingFeeCombination> priced,
+                      Map<String, BigDecimal> optionPrices, Map<String, String> optionUnits,
+                      Set<String> charged, String windowKey) {
         // 组合/选项/拼色那半走既有分支，再叠加**本单手工加工费行**（issue #9835 第 2 项）——
         // 叠加是纯函数、只读 processing_info，不碰任何价目表。
         return withManualFeeRows(
-                baseFeeFor(processingInfo, priced, optionPrices, charged, windowKey), processingInfo);
+                baseFeeFor(processingInfo, priced, optionPrices, optionUnits, charged, windowKey),
+                processingInfo);
     }
 
     /** 既有取价分支（组合 / 人工改价 / 未定价 + 选项 + 拼色），不含本单手工加工费行。 */
     private static Fee baseFeeFor(Object processingInfo, Map<String, ProcessingFeeCombination> priced,
-                                  Map<String, BigDecimal> optionPrices, Set<String> charged,
-                                  String windowKey) {
+                                  Map<String, BigDecimal> optionPrices, Map<String, String> optionUnits,
+                                  Set<String> charged, String windowKey) {
         List<String> items = ProcessingFeeQueryService.featureNames(processingInfo);
         String compositionKey = ProcessingFeeCombinationCommandService.compositionKey(items);
         BigDecimal meters = meters(processingInfo);
         String metersSource = meters == null ? null : metersSource(processingInfo);
         // 选项那半**先算**（issue #4594）：它是按套的独立一笔账 ⇒ 组合那半走哪条分支都不影响它
-        List<SpecialOption> specialOptions = specialOptions(processingInfo, optionPrices, charged, windowKey);
+        List<SpecialOption> specialOptions =
+                specialOptions(processingInfo, optionPrices, optionUnits, charged, windowKey);
         // 拼色加价那半**也先算**（#4855，同一理由：它是独立一笔账，与组合是否定价无关）
         MixedColor mixedColor = mixedColor(processingInfo, charged, windowKey);
         String mixedHint = mixedColorHint(processingInfo, mixedColor, meters);
@@ -539,7 +581,8 @@ public class ProcessingFeeCalculator {
             return Fee.unpriced(compositionKey, List.of(), null, null, meters, metersSource,
                     specialOptions, mixedColor, windowKey,
                     joinHint("本行没有选配任何加工项 ⇒ 组合那半没有可收的加工费（加工费按选配组合收）。"
-                            + "若这单本该有加工费，请确认下单时是否漏选了加工项", mixedHint));
+                            + "若这单本该有加工费，请确认下单时是否漏选了加工项",
+                            joinHint(optionsHint(specialOptions), mixedHint)));
         }
         List<String> normalizedItems = ProcessingFeeQueryService.itemsOf(compositionKey);
         ProcessingFeeCombination row = priced == null ? null : priced.get(compositionKey);
@@ -560,11 +603,12 @@ public class ProcessingFeeCalculator {
                         joinHint(String.format("本行**人工改价** ¥%s/米，但本行**缺加工费米数** ⇒ "
                                         + "**组合那半**按 0 计（未定价）。加工费米数 = 该**套**主布行米数"
                                         + "（算料侧给出，键 `processingMeters`）⇒ 请补算料米数后重下单",
-                                override.toPlainString()), mixedHint));
+                                override.toPlainString()),
+                        joinHint(optionsHint(specialOptions), mixedHint)));
             }
             return Fee.manual(compositionKey, normalizedItems, override, meters, metersSource,
                     specialOptions, mixedColor, windowKey,
-                    joinHint(unpricedOptionsHint(specialOptions), mixedHint),
+                    joinHint(optionsHint(specialOptions), mixedHint),
                     configuredUnitPrice);
         }
         if (configuredUnitPrice == null) {
@@ -573,7 +617,7 @@ public class ProcessingFeeCalculator {
                     joinHint(String.format("选配组合「%s」在「加工费组合」里没有价 ⇒ 本行**组合那半**按 0 计（未定价），"
                                     + "**不套任何默认价**。请去「生产设置 → 加工费组合」为该组合定价，"
                                     + "或确认这些加工项不该组合收费",
-                            compositionKey), mixedHint));
+                            compositionKey), joinHint(optionsHint(specialOptions), mixedHint)));
         }
         if (meters == null) {
             return Fee.unpriced(compositionKey, normalizedItems, configuredUnitPrice, row.getSource(),
@@ -581,11 +625,12 @@ public class ProcessingFeeCalculator {
                     joinHint(String.format("选配组合「%s」已定价 ¥%s/米，但本行**缺加工费米数** ⇒ **组合那半**按 0 计。"
                                     + "加工费米数 = 该樘窗主布行米数（算料侧给出，键 `processingMeters`）"
                                     + "⇒ 请补算料米数后重下单",
-                            compositionKey, configuredUnitPrice.toPlainString()), mixedHint));
+                            compositionKey, configuredUnitPrice.toPlainString()),
+                    joinHint(optionsHint(specialOptions), mixedHint)));
         }
         return Fee.matched(compositionKey, normalizedItems, row.getId(), configuredUnitPrice,
                 row.getSource(), meters, metersSource, specialOptions, mixedColor, windowKey,
-                joinHint(unpricedOptionsHint(specialOptions), mixedHint));
+                joinHint(optionsHint(specialOptions), mixedHint));
     }
 
     /**
@@ -815,18 +860,40 @@ public class ProcessingFeeCalculator {
      */
     static List<SpecialOption> specialOptions(Object processingInfo,
                                               Map<String, BigDecimal> optionPrices) {
-        // 单行调用 = 该行自成樘窗（选项各收一次）
-        return specialOptions(processingInfo, optionPrices, new HashSet<>(), windowKey(processingInfo, 0));
+        // 单行调用 = 该行自成樘窗（选项各收一次）；无单位信息 ⇒ 全部按套
+        return specialOptions(processingInfo, optionPrices, Map.of(), new HashSet<>(),
+                windowKey(processingInfo, 0));
     }
 
     /**
-     * 选中特殊选项的逐项取价（带**樘窗去重**，#4725）。
+     * 选中特殊选项的逐项取价（带**樘窗去重**，#4725；兼容旧调用 ⇒ 单位按套）。
      *
      * <p>「一樘窗 = 一套」（用户裁定 2026-09-20）：同一樘窗（{@code craftLineId} 组）里**同名选项
      * 只收一次** —— 承接的那一行 {@code sets = 1}，同樘窗其它行 {@code sets = 0} 且金额 0
      * （**选项照列**：名称 / 单价 / 定价态可见 ⇒ 不静默吞掉商家的选择）。</p>
      */
     static List<SpecialOption> specialOptions(Object processingInfo, Map<String, BigDecimal> optionPrices,
+                                              Set<String> charged, String windowKey) {
+        return specialOptions(processingInfo, optionPrices, Map.of(), charged, windowKey);
+    }
+
+    /**
+     * 选中特殊选项的逐项取价（带樘窗去重 + 计价单位，issue #10871）。
+     *
+     * <p><b>计价单位</b>（目录 {@code production_special_options.unit}，缺省套）：</p>
+     * <ul>
+     *   <li><b>套</b>：沿用 #4725「一樘窗 = 一套」（同樘窗同名选项只收一次）；</li>
+     *   <li><b>开</b>：数量 = 本行工艺规格 {@code openCount}（缺失 / 非法按 1）；同樘窗同名选项只收一次；</li>
+     *   <li><b>米</b>：数量 = 本行加工费米数（{@code processingMeters} 优先，兼容 {@code fabric_meters}）；
+     *       按行计，不按樘窗去重；缺米数 ⇒ 数量 null、金额 0 + 显式 hint（不猜米数）；</li>
+     *   <li><b>未定价</b>：无论单位如何 ⇒ {@code priced=false} + 计 0 + hint（不静默）。</li>
+     * </ul>
+     *
+     * <p>拼1次 / 拼2次（#4855）仍是「改按拼色加价计」的特例：照列、金额 0、
+     * {@code billing=per_meter, mixedColorIncluded=true}（**不是**未定价）。</p>
+     */
+    static List<SpecialOption> specialOptions(Object processingInfo, Map<String, BigDecimal> optionPrices,
+                                              Map<String, String> optionUnits,
                                               Set<String> charged, String windowKey) {
         List<String> names = specialOptionNames(processingInfo);
         List<SpecialOption> options = new ArrayList<>();
@@ -837,48 +904,95 @@ public class ProcessingFeeCalculator {
             if (autoFeeNames.contains(name)) {
                 continue;
             }
-            // ⚠️ **改按元/米计**的拼次选项（#4855，用户 2026-09-21 裁定「订单侧撤掉元/套」）：
-            // 仍**照列**（金额 0、`billing=per_meter`、`priced=true`）—— 商家勾的选择**不静默吞掉**；
-            // 但它**不走按套那半**（走了就是同一件事收两笔 = 双算），改由 `mixedColor`（元/米 × 面料米数）计。
-            // 🔴 **不是**「未定价」：库里那笔 `customer_unit_price` **一字未动**（V82 已发布、不可改），
-            //    本选项也**不会**进「未定价」提示（`priced=true` ⇒ `unpricedOptionsHint` 不收它）。
+            // ⚠️ **改按元/米计**的拼次选项（#4855）：照列、金额 0、billing=per_meter、priced=true；
+            // 改由 mixedColor（元/米 × 面料米数）计，不在这里重复收。
             if (PER_METER_MIXED_OPTIONS.contains(name)) {
                 BigDecimal listed = optionPrices == null ? null : optionPrices.get(name);
-                options.add(new SpecialOption(name, listed, 1, BigDecimal.ZERO, true, BILLING_PER_METER));
+                options.add(new SpecialOption(name, listed, 1, BigDecimal.ZERO, true, BILLING_PER_METER,
+                        PRICE_UNIT_METER, BigDecimal.ONE, true));
                 continue;
             }
             // 精确相等匹配（**不得**用 contains：错一个字 ⇒ 静默少收/多收钱）
             BigDecimal unitPrice = optionPrices == null ? null : optionPrices.get(name);
             boolean priced = unitPrice != null;
+            String unit = priceUnit(optionUnits == null ? null : optionUnits.get(name));
             // 承接判据 = 「（樘窗组键, 选项名）」首次出现；同樘窗内重复 ⇒ 本行不承接（sets 0、金额 0）
             boolean chargedHere = charged.add(windowKey + '\u0000' + name);
-            options.add(new SpecialOption(name, unitPrice, chargedHere ? 1 : 0,
-                    priced && chargedHere ? unitPrice : BigDecimal.ZERO, priced,
-                    priced ? BILLING_PER_SET : BILLING_UNPRICED));
+            if (!priced) {
+                options.add(new SpecialOption(name, null,
+                        PRICE_UNIT_SET.equals(unit) && chargedHere ? 1 : 0,
+                        BigDecimal.ZERO, false, BILLING_UNPRICED, unit, BigDecimal.ZERO, false));
+                continue;
+            }
+            if (PRICE_UNIT_OPEN.equals(unit)) {
+                BigDecimal quantity = chargedHere
+                        ? BigDecimal.valueOf(openCount(processingInfo)) : BigDecimal.ZERO;
+                options.add(new SpecialOption(name, unitPrice, 0,
+                        Fee.money(unitPrice.multiply(quantity)), true, BILLING_PER_OPEN, unit, quantity, false));
+            } else if (PRICE_UNIT_METER.equals(unit)) {
+                BigDecimal meters = meters(processingInfo);
+                // 按米计**不按樘窗去重**：每行按自己的加工费米数计（布/纱各按本行米数）
+                options.add(new SpecialOption(name, unitPrice, 0,
+                        meters == null ? BigDecimal.ZERO : Fee.money(unitPrice.multiply(meters)),
+                        true, BILLING_PER_METER, unit, meters, false));
+            } else {
+                options.add(new SpecialOption(name, unitPrice, chargedHere ? 1 : 0,
+                        chargedHere ? Fee.money(unitPrice) : BigDecimal.ZERO, true, BILLING_PER_SET,
+                        PRICE_UNIT_SET, chargedHere ? BigDecimal.ONE : BigDecimal.ZERO, false));
+            }
         }
-        // 按**全名**的 Unicode 码点升序（`String` 自然序 = UTF-16 码元序；本域全是 BMP 字符
-        // ⇒ 与码点序逐值一致）—— 与 `compositionKey` 的 `TreeSet<String>` **同源**，不自造第二种口径。
-        // ⚠️ **不得**用 `codePointAt(0)`（只比首字符）：`加铅块` / `加花边` / `加logo条` / `加立边`
-        // 首字符相同 ⇒ 并列 ⇒ 稳定排序退化成**商家勾选顺序** ⇒ 同一笔选择产出两种明细顺序
-        // （违反设计 §4.3 的确定性契约；实证：本类测试用首字符相同的两项才照得出）。
+        // 按**全名**的 Unicode 码点升序（与 compositionKey 的 TreeSet<String> 同源，不自造第二种口径）。
         options.sort(Comparator.comparing(SpecialOption::name));
         return options;
     }
 
-    /** 未定价选项的**可行动**提示（设计 §4.2：未定价必须在 detail 里可判，不许静默按 0 收）。 */
-    private static String unpricedOptionsHint(List<SpecialOption> specialOptions) {
+    /** 计价单位归一：只认 开 / 米，其余（含空）⇒ 套（与目录校验同口径）。 */
+    private static String priceUnit(String raw) {
+        if (raw == null) {
+            return PRICE_UNIT_SET;
+        }
+        String unit = raw.trim();
+        return PRICE_UNIT_OPEN.equals(unit) || PRICE_UNIT_METER.equals(unit)
+                ? unit : PRICE_UNIT_SET;
+    }
+
+    /** 本行开数（openCount / 兼容 open_count；缺失 / ≤ 0 ⇒ 1 —— 与前端 tiebackOpenCount 同口径）。 */
+    private static int openCount(Object processingInfo) {
+        Map<String, Object> info = asMap(processingInfo);
+        if (info == null) {
+            return 1;
+        }
+        BigDecimal raw = decimal(info.get("openCount"));
+        if (raw == null) {
+            raw = decimal(info.get("open_count"));
+        }
+        if (raw == null || raw.signum() <= 0) {
+            return 1;
+        }
+        return Math.max(1, raw.intValue());
+    }
+
+    /** 特殊选项的**可行动**提示（未定价 / 按米计缺加工费米数；设计 §4.2：不许静默按 0 收）。 */
+    private static String optionsHint(List<SpecialOption> specialOptions) {
         List<String> unpriced = new ArrayList<>();
+        List<String> missingMeters = new ArrayList<>();
         for (SpecialOption option : specialOptions) {
             if (!option.priced()) {
                 unpriced.add(option.name());
+            } else if (PRICE_UNIT_METER.equals(option.unit()) && !option.mixedColorIncluded()
+                    && option.quantity() == null) {
+                missingMeters.add(option.name());
             }
         }
-        if (unpriced.isEmpty()) {
-            return null;
-        }
-        return String.format("特殊选项 %s **未定价**（对客元/套为空）⇒ 这几项按 0 计、"
+        String unpricedHint = unpriced.isEmpty() ? null
+                : String.format("特殊选项 %s **未定价**（对客单价为空）⇒ 这几项按 0 计、"
                         + "**不套任何默认价**。请去「生产设置 → 加工费组合」为它们定价",
                 unpriced);
+        String meterHint = missingMeters.isEmpty() ? null
+                : String.format("特殊选项 %s 按**米**计价，但本行**缺加工费米数**"
+                        + "（键 processingMeters / fabric_meters）⇒ 按 0 计、**不猜米数**。"
+                        + "请补算料米数后重下单", missingMeters);
+        return joinHint(unpricedHint, meterHint);
     }
 
     /** 自动加工费已覆盖的选项名（{@code processingInfo.autoFeeOptionKeys: string[]}；缺失 = 旧口径）。 */
@@ -967,15 +1081,25 @@ public class ProcessingFeeCalculator {
             if (!(element instanceof Map<?, ?> row)) {
                 continue;
             }
+            String billing = row.get("billing") == null
+                    ? BILLING_PER_SET : String.valueOf(row.get("billing"));
+            int sets = row.get("sets") instanceof Number number ? number.intValue() : 1;
+            String unit = row.get("unit") == null ? PRICE_UNIT_SET : String.valueOf(row.get("unit"));
+            BigDecimal quantity = row.get("quantity") == null
+                    ? BigDecimal.valueOf(sets) : decimal(row.get("quantity"));
+            boolean mixedColorIncluded = row.get("mixed_color_included") == null
+                    // 存量单（#10871 之前落库）只有 per_meter = 拼色加价那半这一种可能
+                    ? BILLING_PER_METER.equals(billing)
+                    : Boolean.TRUE.equals(row.get("mixed_color_included"));
             options.add(new SpecialOption(
                     text(row.get("name")),
                     decimal(row.get("unit_price")),
-                    row.get("sets") instanceof Number number ? number.intValue() : 1,
+                    sets,
                     decimal(row.get("amount")),
                     Boolean.TRUE.equals(row.get("priced")),
                     // 存量单（#4855 之前落库）没有 `billing` 键 ⇒ 按当时的**唯一**口径「元/套」读
                     // （那时确实全是按套收的；补一个别的默认值就是给历史单编口径）。
-                    row.get("billing") == null ? BILLING_PER_SET : String.valueOf(row.get("billing"))));
+                    billing, unit, quantity, mixedColorIncluded));
         }
         return options;
     }
@@ -1067,6 +1191,14 @@ public class ProcessingFeeCalculator {
             }
         }
         return byName;
+    }
+
+    /** 租户**特殊选项对客价计价单位**（套 / 开 / 米；缺省套；issue #10871）。 */
+    private Map<String, String> optionUnits(Long tenantId) {
+        if (productionRouteConditionService != null) {
+            return productionRouteConditionService.optionUnits(tenantId);
+        }
+        return Map.of();
     }
 
     /**

@@ -46,9 +46,12 @@ export interface SpecialOptionDisplayRow {
   key: string
   /** 展示名（ERP 选项名 = join key，逐字不加工） */
   label: string
-  /** 算式（`¥6.00/套 × 1 套`；未定价 ⇒ `未定价（按 0 计）`；改按米计 ⇒ `按 ¥2.40/米 计（已并入拼色加价）`） */
+  /**
+   * 算式（`¥6.00/套 × 1 套` / `¥4.00/米 × 12.3 米` / `¥6.00/开 × 2 开`；未定价 ⇒ `未定价（按 0 计）`；
+   * 拼色加价那半 ⇒ `按 ¥2.40/米 计（已并入拼色加价）`）
+   */
   expr: string
-  /** 该行金额（元；未定价 / 改按米计 = 0） */
+  /** 该行金额（元；未定价 / 并入拼色加价 / 缺米数 = 0） */
   amount: number
   /** 计价口径（服务端 `billing`；键缺席 ⇒ `per_set` —— 存量单当时全是按套收的） */
   billing: string
@@ -90,8 +93,10 @@ export interface ManualFeeDisplayRow {
 
 /** 计价口径：按**元/套**计（服务端 `billing` 取值，与 `ProcessingFeeCalculator.BILLING_PER_SET` 同字面） */
 export const BILLING_PER_SET = 'per_set'
-/** 计价口径：按**元/米**计（拼1次 / 拼2次 —— 用户 2026-09-21 裁定，金额并入「拼色加价」那半） */
+/** 计价口径：按**元/米**计（拼1次 / 拼2次并入「拼色加价」那半；也是 issue #10871「米」单位的常规口径） */
 export const BILLING_PER_METER = 'per_meter'
+/** 计价口径：按**元/开**计（订单规格「打开方式」开数，issue #10871） */
+export const BILLING_PER_OPEN = 'per_open'
 
 /** 金额文案（两位小数 + 千分位；与页面其它金额行同口径）—— 组件与本模块共用同一份 */
 export function formatMoney(amount: number): string {
@@ -332,6 +337,12 @@ interface RawSpecialOption {
   amount: number
   priced: boolean
   billing: string
+  /** 计价单位（套 / 开 / 米；键缺席 ⇒ 套 —— 存量单全是按套收的） */
+  unit: string
+  /** 计费数量（套=1/0；开=开数/0；米=加工费米数；键缺席 ⇒ sets） */
+  quantity: number | null
+  /** 金额已并入「拼色加价」那半（拼1次 / 拼2次） */
+  mixedColorIncluded: boolean
 }
 
 /** 计价口径（`billing` 缺席 ⇒ `per_set` —— 存量单当时全是按套收的，不发明第三种口径） */
@@ -352,6 +363,17 @@ function parseSpecialOptions(value: unknown): RawSpecialOption[] {
     const unitPrice = nullableNumber(entry.unit_price)
     // `priced` 缺席 ⇒ 以「有没有单价」为准（fail-closed：没价就是未定价）
     const priced = typeof entry.priced === 'boolean' ? entry.priced : unitPrice !== null
+    const billing = billingOf(entry.billing)
+    const unit =
+      typeof entry.unit === 'string' && entry.unit.trim() !== '' ? entry.unit.trim() : '套'
+    // `quantity` 缺席（存量单 / 旧服务端）⇒ sets（当时 quantity 就是套数）
+    const quantity =
+      entry.quantity === undefined ? sets : nullableNumber(entry.quantity)
+    const mixedColorIncluded =
+      typeof entry.mixed_color_included === 'boolean'
+        ? entry.mixed_color_included
+        : // 存量单：只有 per_meter = 拼色加价那半这一种可能
+          billing === BILLING_PER_METER
     rows.push({
       name,
       unit_price: unitPrice,
@@ -359,7 +381,10 @@ function parseSpecialOptions(value: unknown): RawSpecialOption[] {
       amount: finiteOr(entry.amount, unitPrice === null ? 0 : unitPrice * sets),
       priced,
       // `billing` 缺席 ⇒ `per_set`（存量单：那时确实全是按套收的 —— 不发明第三种口径）
-      billing: billingOf(entry.billing),
+      billing,
+      unit,
+      quantity,
+      mixedColorIncluded,
     })
   }
   return rows
@@ -395,15 +420,16 @@ export function buildFeeDetailDisplay(row: {
   const specialOptionRows: SpecialOptionDisplayRow[] = parsed.map((option) => ({
     key: option.name,
     label: option.name,
-    expr:
-      option.billing === BILLING_PER_METER
-        ? // 改按元/米计（拼1次 / 拼2次）：金额为 0，钱在「拼色加价」那行 —— 不在这里重复显示一个价
-          mixedColorPerMeter !== null
-          ? `按 ${formatMoney(mixedColorPerMeter)}/米 计（已并入拼色加价）`
-          : '按米计（已并入拼色加价）'
-        : option.priced && option.unit_price !== null
-          ? `${formatMoney(option.unit_price)}/套 × ${option.sets} 套`
-          : '未定价（按 0 计）',
+    expr: option.mixedColorIncluded
+      ? // 拼1次 / 拼2次：金额为 0，钱在「拼色加价」那行 —— 不在这里重复显示一个价
+        mixedColorPerMeter !== null
+        ? `按 ${formatMoney(mixedColorPerMeter)}/米 计（已并入拼色加价）`
+        : '按米计（已并入拼色加价）'
+      : option.priced && option.unit_price !== null
+        ? option.quantity === null
+          ? `${formatMoney(option.unit_price)}/${option.unit} · 缺加工费米数（按 0 计）`
+          : `${formatMoney(option.unit_price)}/${option.unit} × ${option.quantity} ${option.unit}`
+        : '未定价（按 0 计）',
     amount: option.amount,
     billing: option.billing,
   }))

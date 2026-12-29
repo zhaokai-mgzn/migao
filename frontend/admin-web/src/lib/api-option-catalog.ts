@@ -12,8 +12,12 @@ export interface SpecialOptionGroup {
   key: string
   /** 该语义组下的全部落库 join key */
   names: string[]
-  /** 对客价（元/套）；null = 未定价或组内多价（见 price_mixed） */
+  /** 对客价（元/计价单位）；null = 未定价或组内多价（见 price_mixed） */
   customer_unit_price: number | null
+  /** 对客价计价单位：套 / 开 / 米（默认套） */
+  unit?: string | null
+  /** 组内各 join key 的计价单位不一致 */
+  unit_mixed?: boolean
   /** 组内各 join key 的定价不一致（改价会把整组拉齐） */
   price_mixed: boolean
   /** 下单页是否可选 */
@@ -43,6 +47,8 @@ export interface SpecialOptionUpdateParams {
   wash_label_print?: boolean
   /** 空串 / null = 未定价（≠ 0 元） */
   customer_unit_price?: number | null
+  /** 计价单位：套 / 开 / 米（缺省套） */
+  unit?: string
   auto_fee_enabled?: boolean
   auto_fee_unit_price?: number | null
   auto_fee_count_mode?: 'per_set' | 'per_open' | null
@@ -57,6 +63,8 @@ export interface SpecialOptionCreateParams {
   name: string
   /** 缺省 / null = 未定价（≠ 0 元） */
   customer_unit_price?: number | null
+  /** 计价单位：套 / 开 / 米（缺省套） */
+  unit?: string
   order_enabled?: boolean
   wash_label_print?: boolean
 }
