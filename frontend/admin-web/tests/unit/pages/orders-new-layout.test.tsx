@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -523,6 +523,24 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(within(rows).getByText('自定义收费名称')).toBeInTheDocument()
     expect(screen.getByLabelText('自定义收费名称')).toBeInTheDocument()
     expect(within(rows).queryByText('加工费名称')).toBeNull()
+  })
+
+  it('issue #10845：是否对花换到下一行（basis-full），花距与它同一行', async () => {
+    await setupLine()
+    const row = screen.getByTestId('craft-has-pattern-row')
+    expect(row.className.split(' ')).toContain('basis-full')
+    // 是否对花在该行内（不再与用料公式 / 褶数同行）
+    expect(within(row).getByRole('combobox', { name: '是否对花' })).toBeInTheDocument()
+    expect(within(row).queryByText('花距')).toBeNull()
+    // 对花 = 是 ⇒ 花距出现在同一行容器里
+    fireEvent.change(within(row).getByRole('combobox', { name: '是否对花' }), {
+      target: { value: 'true' },
+    })
+    expect(within(row).getByText('花距')).toBeInTheDocument()
+    expect(within(row).getByPlaceholderText('米，如 0.6')).toBeInTheDocument()
+    // 第一行的用料公式 / 是否对花不在同一个直接父容器里（是否对花已换行）
+    const formula = screen.getByRole('combobox', { name: '用料公式' })
+    expect(formula.parentElement).not.toBe(row)
   })
 
   it('判据 8（2026-09-29 新增）：打开方式缺省 = **双开**；改窗宽**不再**自动推算开数', async () => {

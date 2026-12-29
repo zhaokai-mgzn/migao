@@ -8536,3 +8536,28 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-222
+    legacy_id: ""
+    title: "新增订单页：用料与规格里「是否对花」换行，与「花距」同一行"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页用料与规格里查看工艺参数，切换是否对花为「是」并填写花距"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：是否对花独占下一行（craft-has-pattern-row 带 basis-full，与用料公式/褶数不在同一行容器）；对花=是时「花距」与是否对花在同一行容器内。执行点 = tests/unit/pages/orders-new-layout.test.tsx（issue #10845 用例）。"
+      - "判据 2：切片 golden 重录，orders 相关单测 63 文件 860 条全绿。"
+    skip_reason: "[backend-contract] 纯前端布局改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-29 新增（issue #10845）：是否对花换到下一行，花距与它同一行。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
