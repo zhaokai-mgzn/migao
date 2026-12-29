@@ -85,18 +85,19 @@ export default function PieceworkTable({ summary, className }: PieceworkTablePro
       <div className={`mt-2 grid grid-cols-1 gap-y-3 ${bothColumns ? 'md:grid-cols-2 md:gap-x-8' : ''}`}>
         {perOperation.length > 0 && (
           <section aria-label="按工序计件" data-testid="piecework-operation-section">
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto">
+              <table className="list-table w-full text-sm">
               <thead>
                 <tr>
                   <th
                     scope="col"
-                    className="pb-1 text-left text-xs font-normal text-neutral-500"
+                    className="whitespace-nowrap pb-1 text-left text-xs font-normal text-neutral-500"
                   >
                     工序（{perOperation.length} 道）
                   </th>
                   <th
                     scope="col"
-                    className="w-24 pb-1 text-right text-xs font-normal text-neutral-500"
+                    className="w-24 whitespace-nowrap pb-1 text-right text-xs font-normal text-neutral-500 !text-right"
                   >
                     计件金额
                   </th>
@@ -109,9 +110,9 @@ export default function PieceworkTable({ summary, className }: PieceworkTablePro
                     data-testid={`piecework-operation-${index}`}
                     className="border-b border-neutral-100 last:border-b-0"
                   >
-                    <td className="py-1.5 pr-4 text-neutral-900">{operationDisplayName(item)}</td>
+                    <td className="py-1.5 text-neutral-900">{operationDisplayName(item)}</td>
                     <td
-                      className="w-24 py-1.5 text-right whitespace-nowrap tabular-nums text-neutral-900"
+                      className="w-24 py-1.5 text-right whitespace-nowrap tabular-nums text-neutral-900 !text-right"
                       data-testid="piecework-operation-amount"
                     >
                       {formatMoney(item.amount)}
@@ -131,6 +132,7 @@ export default function PieceworkTable({ summary, className }: PieceworkTablePro
                 {expandedOperations ? '收起' : `展开全部（${perOperation.length} 道）`}
               </button>
             )}
+            </div>
           </section>
         )}
 
@@ -140,18 +142,19 @@ export default function PieceworkTable({ summary, className }: PieceworkTablePro
             data-testid="piecework-worker-section"
             className={bothColumns ? 'md:border-l md:border-neutral-100 md:pl-8' : undefined}
           >
-            <table className="w-full text-sm">
-              <thead>
+            <div className="overflow-x-auto">
+              <table className="list-table w-full text-sm">
+                <thead>
                 <tr>
                   <th
                     scope="col"
-                    className="pb-1 text-left text-xs font-normal text-neutral-500"
+                    className="whitespace-nowrap pb-1 text-left text-xs font-normal text-neutral-500"
                   >
                     工人（{perWorker.length} 人）
                   </th>
                   <th
                     scope="col"
-                    className="w-24 pb-1 text-right text-xs font-normal text-neutral-500"
+                    className="w-24 whitespace-nowrap pb-1 text-right text-xs font-normal text-neutral-500 !text-right"
                   >
                     计件金额
                   </th>
@@ -164,9 +167,9 @@ export default function PieceworkTable({ summary, className }: PieceworkTablePro
                     data-testid={`piecework-worker-${index}`}
                     className="border-b border-neutral-100 last:border-b-0"
                   >
-                    <td className="py-1.5 pr-4 text-neutral-900">{worker}</td>
+                    <td className="py-1.5 text-neutral-900">{worker}</td>
                     <td
-                      className="w-24 py-1.5 text-right whitespace-nowrap tabular-nums text-neutral-900"
+                      className="w-24 py-1.5 text-right whitespace-nowrap tabular-nums text-neutral-900 !text-right"
                       data-testid="piecework-worker-amount"
                     >
                       {formatMoney(amount)}
@@ -174,7 +177,8 @@ export default function PieceworkTable({ summary, className }: PieceworkTablePro
                   </tr>
                 ))}
               </tbody>
-            </table>
+              </table>
+            </div>
             {perWorker.length > COLLAPSED_ROWS && (
               <button
                 type="button"
