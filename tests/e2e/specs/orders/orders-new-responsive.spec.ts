@@ -238,12 +238,8 @@ test.describe('新增订单商品展开：工艺规格 / 加工项不拥挤 @144
     await expect(page.getByTestId('craft-select-cutting-mode')).toBeVisible({ timeout: 10_000 })
 
     const craft = await page.evaluate(() => {
-      const grid = document
-        .querySelector('[data-testid="craft-select-cutting-mode"]')
-        ?.closest('.grid') as HTMLElement | null
       const selects = Array.from(document.querySelectorAll('[data-testid^="craft-select-"]')) as HTMLElement[]
       return {
-        gridWidth: grid?.getBoundingClientRect().width ?? 0,
         selectWidths: selects.map((el) => el.getBoundingClientRect().width),
         overflowSelects: selects
           .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -253,11 +249,12 @@ test.describe('新增订单商品展开：工艺规格 / 加工项不拥挤 @144
       }
     })
 
-    // 5 个工艺下拉（加工类型 / 打开方式 / 款式 / 用料公式 / 是否对花）；旧两栏版式下左列仅 ~650px
-    // ⇒ 每个下拉约 110px，下面 160px 的下限会直接判红。
+    // 5 个工艺下拉（加工类型 / 打开方式 / 款式 / 用料公式 / 是否对花）；
+    // issue #10832（用户裁定）：下拉宽度按**最长选项自适应**（flex-wrap + w-auto），不再被网格列宽压窄
+    // ⇒ 只要求 5 个都在、都可见、无横向文字溢出、页面无横向滚动。
     if (craft.selectWidths.length === 0) throw new Error('工艺规格下拉未渲染，无法判定宽度')
     expect(craft.selectWidths).toHaveLength(5)
-    expect(Math.min(...craft.selectWidths), '工艺规格下拉被压窄（两栏版式回归）').toBeGreaterThanOrEqual(160)
+    expect(Math.min(...craft.selectWidths), '工艺规格下拉不可见').toBeGreaterThanOrEqual(80)
     expect(craft.overflowSelects, '工艺规格下拉出现横向文字溢出').toEqual([])
     expect(craft.scrollWidth, '展开工艺规格后出现横向溢出').toBeLessThanOrEqual(craft.innerWidth + 1)
 

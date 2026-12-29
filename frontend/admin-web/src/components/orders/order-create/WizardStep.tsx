@@ -5,7 +5,6 @@
  * 两处使用者共用它：向导步骤（issue #4511）与商品卡组头（issue #4679）。
  */
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import { FONT_PX_11 } from '@/lib/design-tokens'
 
 /**
  * **可折叠头部**（issue #4679）—— 折叠开关的**唯一实现**：`button` 语义 + `aria-expanded`
@@ -99,14 +98,8 @@ export function WizardStep({
       className={(action ? 'flex-1 min-w-0 ' : 'w-full ') + 'py-2.5'}
       summary={summary}
     >
-      <span
-        className={
-          `inline-flex items-center justify-center w-5 h-5 shrink-0 rounded-full ${FONT_PX_11} font-semibold ` +
-          (open ? 'bg-primary-600 text-white' : 'bg-neutral-100 text-neutral-500')
-        }
-      >
-        {step}
-      </span>
+      {/* issue #10832：步骤标题前的序号圆点（1 / 2）已按用户要求去掉；折叠/展开与
+          `data-testid="wizard-step-<step>"` 保持不变。 */}
       <span className="text-sm font-medium text-neutral-700 shrink-0">{title}</span>
       {badges}
     </CollapsibleHeader>

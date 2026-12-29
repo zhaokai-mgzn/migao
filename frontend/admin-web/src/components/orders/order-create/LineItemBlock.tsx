@@ -971,9 +971,6 @@ export function LineItemBlock({
                           ? ` · 工艺：${lineCraft}`
                           : '')
                     : '未选',
-                  effectiveOptions.length > 0
-                    ? `特殊选项 ${effectiveOptions.length} 项`
-                    : null,
                   (line.remark ?? '').trim() !== '' ? '有备注' : null,
                 ]
                   .filter(Boolean)
@@ -989,7 +986,7 @@ export function LineItemBlock({
               {recommendedItems.length > 0 && (
                 <div
                   data-testid="processing-recommended"
-                  className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-primary-100 bg-primary-50/40 px-3 py-2"
+                  className="hidden flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-primary-100 bg-primary-50/40 px-3 py-2"
                 >
                   <span className="text-xs text-neutral-600">系统推荐：</span>
                   <span
@@ -1163,8 +1160,8 @@ export function LineItemBlock({
                   data-testid="processing-fee-combinations"
                   className="mt-3 rounded border border-neutral-200 bg-neutral-50/60 px-3 py-2"
                 >
-                  <div className="text-xs font-medium text-neutral-600">加工费组合</div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                  <div className="hidden text-xs font-medium text-neutral-600">加工费组合</div>
+                  <div className="hidden mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                     <span data-testid="fee-combination-name" className="text-neutral-700">
                       {feeCombinationLabel}
                     </span>
@@ -1496,7 +1493,7 @@ export function LineItemBlock({
                   ③ 原 ③ 的折叠壳与 `stepProps(3)` 一并删除 ⇒ 下单页只剩**两步**。
                   ⚠️ 勾选态传的是**生效集**（issue #7849）：系统推导并入的那几项也在这里显示为选中 ——
                   改前传人工勾选态 ⇒ 系统识别说「已并入特殊选项」而这里没选，同一件事两个真值。 */}
-              <div className="mt-4 pt-4 border-t border-neutral-100">
+              <div className="hidden mt-4 pt-4 border-t border-neutral-100">
                 <div className="text-sm font-medium text-neutral-700 mb-2">特殊选项</div>
                 {/* 🔴 issue #8007：布/纱派生键按**本行帘种**落库 ⇒ 选择器必须拿到 `curtainType` */}
                 <OrderExtraOptions
@@ -1504,29 +1501,6 @@ export function LineItemBlock({
                   curtainType={curtainTypeOfBody(line.curtainBody)}
                   onChange={onChangeSpecialOptions}
                 />
-              </div>
-
-              {/* **部位备注**（issue #5685）：商家自由文本 —— 写「**这个数字怎么来的**」
-                  （算料依据的人工说明，例：`公式--48个折`）。客户现行加工单/扫码端就有这一行。
-                  ① 上限 **200 字符**：由 `maxLength` **挡住**超长输入（服务端不截断 ⇒ 前端必须挡；
-                     且**不静默截断**商家已写的内容），字数提示让商家看得见还剩多少；
-                  ② 缺值（空 / 纯空白）⇒ `processingInfo` 里**不落键**（见 `buildLineProcessingInfo`），
-                     下游读侧按「缺值不渲染」处理。 */}
-              <div className="mt-4">
-                <Label>备注</Label>
-                <input
-                  type="text"
-                  data-testid="line-item-remark"
-                  aria-label="备注"
-                  maxLength={REMARK_MAX_LENGTH}
-                  value={line.remark ?? ''}
-                  onChange={(e) => onChangeRemark(e.target.value)}
-                  placeholder="如：公式--48个折（写清这个数字怎么来的）"
-                  className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                />
-                <p data-testid="line-item-remark-counter" className="mt-1 text-xs text-neutral-400">
-                  {(line.remark ?? '').length}/{REMARK_MAX_LENGTH}
-                </p>
               </div>
 
               {/* **安装位置**（issue #7856）：这一扇窗装在那户人家的哪个空间（主卧 / 阳台 …）。
@@ -1552,6 +1526,29 @@ export function LineItemBlock({
                   onPick={(room) => onChangeInstallRoom(room)}
                 />
               </div>
+              {/* **部位备注**（issue #5685）：商家自由文本 —— 写「**这个数字怎么来的**」
+                  （算料依据的人工说明，例：`公式--48个折`）。客户现行加工单/扫码端就有这一行。
+                  ① 上限 **200 字符**：由 `maxLength` **挡住**超长输入（服务端不截断 ⇒ 前端必须挡；
+                     且**不静默截断**商家已写的内容），字数提示让商家看得见还剩多少；
+                  ② 缺值（空 / 纯空白）⇒ `processingInfo` 里**不落键**（见 `buildLineProcessingInfo`），
+                     下游读侧按「缺值不渲染」处理。 */}
+              <div className="mt-4">
+                <Label>备注</Label>
+                <input
+                  type="text"
+                  data-testid="line-item-remark"
+                  aria-label="备注"
+                  maxLength={REMARK_MAX_LENGTH}
+                  value={line.remark ?? ''}
+                  onChange={(e) => onChangeRemark(e.target.value)}
+                  placeholder="如：公式--48个折（写清这个数字怎么来的）"
+                  className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                />
+                <p data-testid="line-item-remark-counter" className="mt-1 text-xs text-neutral-400">
+                  {(line.remark ?? '').length}/{REMARK_MAX_LENGTH}
+                </p>
+              </div>
+
             </WizardStep>
 
       {!isFabricLine && (
