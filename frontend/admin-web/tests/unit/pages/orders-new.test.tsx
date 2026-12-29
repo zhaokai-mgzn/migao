@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212, UI-216, UI-218, UI-220
+// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212, UI-216, UI-218, UI-220, UI-224
 // OR-014（issue #3005 回滚 #2986）：下单加工项数量规则——per_meter→面料米数；per_set/fixed/per_area→1，
 // 商品数量变化联动重算；加工项行显示「名称+数量+金额」供对账，无数量输入框（数量由计价方式派生）
 // ⚠️ issue #5202（下单页数字输入框修「打不出 `0.`」）：改用保留原始文本的实现
@@ -11,7 +11,7 @@
 // 即该用例「写侧录入」判据的新承载（原「工艺 / 是否定型 chips」判据随控件退场改判）。
 // ⚠️ 2026-09-19（#4371 商品↔加工项解耦）：加工项改为**店铺级目录**（processingItemApi.getProcessingItems
 // 只加载一次），不再按商品过滤；解耦钉死断言见 orders-new-decoupled.test.tsx
-// ⚠️ 2026-09-19（issue #4598）：帘（成品）行的米数输入框 label「数量」→「用料米数」
+// ⚠️ 2026-09-19（issue #4598）：帘（成品）行的米数输入框 label「数量」→「米数」
 // （它就是**加工费米数**：`info.processingMeters = line.quantity`）⇒ 本文件的定位锚点同步改；
 // **布料行（`FabricRow`）仍是「数量」**（按米卖布，单位由 sellingMethod 决定）—— 反向断言见判据 11。
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -267,10 +267,10 @@ describe('NewOrderPage', () => {
     fireEvent.click(await screen.findByText('测试窗帘'))
     await screen.findByText('帘体')   // #4508：等商品落地（空态没有组壳）
 
-    // ⚠️ 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：「用料米数」
+    // ⚠️ 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：「米数」
     // **常态可编辑**（`readOnly` 与「改」入口都已删除）；净尺寸常显 ⇒ 原 `openWizardStep('尺寸与数量')` 无对应按钮。
     openWizardStep('用料与规格')
-    const qtyLabel = await screen.findByText('用料米数')
+    const qtyLabel = await screen.findByText('米数')
     const qtyInput = qtyLabel.closest('div')!.querySelector('input') as HTMLInputElement
     expect(qtyInput).not.toHaveAttribute('readonly')
     expect(qtyInput).toHaveValue('1')
@@ -323,7 +323,7 @@ describe('NewOrderPage', () => {
    * 本文件各判据的锚点随之改成**新结构的等价锚点**。
    */
   const openWizardStep = (title: string, idx = 0) => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
-  /** 区块 1（用料与规格：用料米数 / 单价 / 推导读数 / 改工艺参数） */
+  /** 区块 1（用料与规格：米数 / 单价 / 推导读数 / 改工艺参数） */
   const expandCraft = (idx = 0) => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
   /** 区块 2（加工项；**2026-09-29 起「特殊选项」与「部位备注」也在这一步里**） */
   const expandProcessing = (idx = 0) => openWizardStep('加工项', idx)
@@ -331,18 +331,18 @@ describe('NewOrderPage', () => {
   const expandSpecial = (idx = 0) => openWizardStep('加工项', idx)
 
   /**
-   * 「用料米数」2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）
+   * 「米数」2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）
    * 起**常态可编辑** —— 旧「点『改』切到编辑态」已删除 ⇒ 本 helper 只做**自证可写**。
    */
   const editMeters = (idx = 0) => {
-    const label = screen.getAllByText('用料米数')[idx]
+    const label = screen.getAllByText('米数')[idx]
     expect((label.closest('div')!.querySelector('input') as HTMLInputElement).readOnly).toBe(false)
   }
-  /** 展开步骤 1 并把「用料米数」切到可输入态，返回该框（它就是**加工费米数**，issue #4598） */
+  /** 展开步骤 1 并把「米数」切到可输入态，返回该框（它就是**加工费米数**，issue #4598） */
   const openMetersEditor = async () => {
     openWizardStep('用料与规格')
     editMeters()
-    const label = await screen.findByText('用料米数')
+    const label = await screen.findByText('米数')
     return label.closest('div')!.querySelector('input') as HTMLInputElement
   }
 
@@ -439,7 +439,7 @@ describe('NewOrderPage', () => {
     expect(procRow.querySelectorAll('input')).toHaveLength(1)
 
     // 面料米数 3 → 数量 3 → 加工费 5 × 3 = 15（数量联动重算）
-    // ⚠️ 2026-09-28：用料米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
+    // ⚠️ 2026-09-28：米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
     const qtyInput = await openMetersEditor()
     fireEvent.change(qtyInput, { target: { value: '3' } })
     await waitFor(() => {
@@ -490,7 +490,7 @@ describe('NewOrderPage', () => {
     })
 
     // 面料 2.5 米 → 数量 2.5 → 加工费 3×2.5 = 7.5
-    // ⚠️ 2026-09-28：用料米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
+    // ⚠️ 2026-09-28：米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
     const qtyInput = await openMetersEditor()
     fireEvent.change(qtyInput, { target: { value: '2.5' } })
     await waitFor(() => {
@@ -537,7 +537,7 @@ describe('NewOrderPage', () => {
     })
 
     // 面料 10 米 → 数量 10（**不再**恒为 1）⇒ 加工费 50 × 10 = 500
-    // ⚠️ 2026-09-28：用料米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
+    // ⚠️ 2026-09-28：米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
     const qtyInput = await openMetersEditor()
     fireEvent.change(qtyInput, { target: { value: '10' } })
     await waitFor(() => {
@@ -568,7 +568,7 @@ describe('NewOrderPage', () => {
     expandFee()
     await pickProduct('测试9999')
 
-    // ⚠️ 2026-09-28：用料米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
+    // ⚠️ 2026-09-28：米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
     const qtyInput = await openMetersEditor()
     fireEvent.change(qtyInput, { target: { value: '20' } })
 
@@ -976,7 +976,7 @@ describe('NewOrderPage', () => {
 
     it('双拼：配布边米数默认 = 主布米数；改过 ⇒ metersSource=人工指定', async () => {
       await setupCurtain()
-      // ⚠️ 2026-09-28：用料米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
+      // ⚠️ 2026-09-28：米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
       const qtyInput = await openMetersEditor()
       fireEvent.change(qtyInput, { target: { value: '3' } })
       expandCraft()
@@ -1283,9 +1283,9 @@ describe('NewOrderPage', () => {
     // ── issue #4521：购买情况（布帘 / 只买纱帘 / 布料；`布帘+纱帘` 档已随 #4874 删除）──────
     //
     // 原用户口径：「用户可能购买**带纱帘的窗帘，不带纱帘的窗帘和只买纱帘，还有布料**……
-    // **布帘需要算用料米数，纱帘不需要算用料米数，买多少就是多少**」+「**移除部位功能**」。
+    // **布帘需要算米数，纱帘不需要算米数，买多少就是多少**」+「**移除部位功能**」。
     // ⚠️ **2026-09-21 口径反转**（用户新增裁定「订单中选择纱帘时，**用料算法和布帘的用料算法
-    // 完全一致**，之前给的信息是错误的」）⇒「纱帘不需要算用料米数」那一半**作废**：本组判据
+    // 完全一致**，之前给的信息是错误的」）⇒「纱帘不需要算米数」那一半**作废**：本组判据
     // 里与「纱帘不算料」相关的断言已改判为**同参同算**（见判据 9）。
     const pickBody = (body: string) => {
       fireEvent.click(
@@ -1304,17 +1304,16 @@ describe('NewOrderPage', () => {
     it('判据 5（#4521/#4874 红证）：**没有**「新增部位」入口；一个商品组只渲染**一份**步骤 1/2', async () => {
       await setupCurtain()
       expect(screen.queryByRole('button', { name: /新增部位/ })).toBeNull()
-      // ⚠️ 2026-09-29 改判（两步化）：手风琴 = **两步**（1 用料与规格（系统推导）/ 2 加工项，
-      // 「特殊选项 / 部位备注」并入 ②）；净尺寸常显在组级 ⇒ 旧「尺寸与数量」段仍不存在。
-      // ⇒ 等价强度的新断言（钉住新版面）：两段各一份、没有第 3/4 段、旧段名不再有对应按钮
-      expect(screen.getAllByTestId(/^wizard-step-/)).toHaveLength(2)
+      // issue #10849：拆为 用料 / 制作工艺 / 加工项 三个模块；净尺寸常显在组级
+      expect(screen.getAllByTestId(/^wizard-step-/)).toHaveLength(3)
       // issue #10840：步骤去掉展开/收起 ⇒ 标题是静态文本（不是折叠按钮），正文常驻
-      expect(within(screen.getByTestId('wizard-step-1')).getByText('用料与规格')).toBeInTheDocument()
-      expect(within(screen.getByTestId('wizard-step-2')).getByText('加工项')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /^用料与规格/ })).toBeNull()
+      expect(screen.getByTestId('wizard-step-1')).toHaveTextContent('用料')
+      expect(screen.getByTestId('wizard-step-2')).toHaveTextContent('制作工艺')
+      expect(screen.getByTestId('wizard-step-3')).toHaveTextContent('加工项')
+      expect(screen.queryByRole('button', { name: /^用料/ })).toBeNull()
       expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
       expect(screen.queryByRole('button', { name: /^其他/ })).toBeNull()
-      expect(screen.queryByTestId('wizard-step-3')).toBeNull()
+      expect(screen.queryByTestId('wizard-step-4')).toBeNull()
       expect(screen.queryByRole('button', { name: /^4\s*/ })).toBeNull()
       expect(screen.queryByRole('button', { name: /尺寸与数量/ })).toBeNull()
       // 行头（「部位 N」+ 行内「删除」）整体移除：删除只保留在**组头**一处
@@ -1373,7 +1372,7 @@ describe('NewOrderPage', () => {
       await setupCurtain()
       pickBody('纱帘')
       fillSize(0, '6.6', '2.6')
-      // ⚠️ 2026-09-28：用料米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
+      // ⚠️ 2026-09-28：米数在步骤 1 且默认只读 ⇒ 展开该步 + 点「改」后才可输入
       const qtyInput = await openMetersEditor()
       // 反转（用户 2026-09-21：「订单中选择纱帘时，**用料算法和布帘的用料算法完全一致**」）：
       // ① 原「纱帘按实际买多少填，不自动算料」的专属提示**已删除**（红证：改前它就在这）
@@ -1409,32 +1408,32 @@ describe('NewOrderPage', () => {
       expect(screen.queryByRole('button', { name: /^3\s*其他/ })).toBeNull()
     })
 
-    it('判据 11（#4598）：帘行米数输入框 label = 「用料米数」（它就是加工费米数）；布料行仍是「数量」', async () => {
+    it('判据 11（#4598）：帘行米数输入框 label = 「米数」（它就是加工费米数）；布料行仍是「数量」', async () => {
       await setupCurtain()
-      // ⚠️ 2026-09-28 布局重排：「用料米数」已移入步骤 1「用料与规格（系统推导）」（净尺寸常显）
+      // ⚠️ 2026-09-28 布局重排：「米数」已移入步骤 1「用料与规格（系统推导）」（净尺寸常显）
       openWizardStep('用料与规格')
 
-      // 帘（成品）行：label = 「用料米数」—— 这个数就是**加工费米数**
+      // 帘（成品）行：label = 「米数」—— 这个数就是**加工费米数**
       // （`info.processingMeters = line.quantity`，加工费 = 组合单价 × 它），且由算料写回。
       // 叫「数量」会被商家读成「买几樘 / 几件」，而这个数直接决定加工费。
-      const curtainLabel = screen.getByText('用料米数')
+      const curtainLabel = screen.getByText('米数')
       expect(curtainLabel.closest('div')!.querySelector('input')).toBeTruthy()
       // 🔴 2026-09-30 第六批改判（用户逐字「= 加工费米数 这个直接移除」）：这行旁注**整条删除** ——
-      // 字段名「用料米数」本身已经说清它是加工费米数（`info.processingMeters = line.quantity`，
+      // 字段名「米数」本身已经说清它是加工费米数（`info.processingMeters = line.quantity`，
       // 加工费 = 组合单价 × 它）。**反向断言**（防回潮）：帘行不得再出现这行旁注。
       expect(screen.queryByText('= 加工费米数')).toBeNull()
       // 反向断言：帘行**不得**再留着旧文案「数量」
       expect(screen.queryByText('数量')).toBeNull()
 
       // 布料行：**按米卖布**（单位由 `sellingMethod` 决定）⇒ 文案保持「数量」，
-      // 且**不得**出现「用料米数」—— 两个输入框不是同一个业务，禁止一起改。
+      // 且**不得**出现「米数」—— 两个输入框不是同一个业务，禁止一起改。
       fireEvent.click(
         within(screen.getByRole('radiogroup', { name: '售卖形态' })).getByRole('radio', {
           name: '布料',
         })
       )
       expect(screen.getByText('数量')).toBeInTheDocument()
-      expect(screen.queryByText('用料米数')).toBeNull()
+      expect(screen.queryByText('米数')).toBeNull()
       expect(screen.queryByText('= 加工费米数')).toBeNull()
     })
   })
@@ -1744,7 +1743,8 @@ describe('NewOrderPage', () => {
       // 切到**没有工艺项**的分类 ⇒ 标记与提示句都不出现（不误导）
       fireEvent.click(screen.getByTestId('processing-category-c2'))
       expect(screen.queryByTestId('processing-single-badge-pi-20')).toBeNull()
-      expect(screen.queryByText(/换选会自动取消前一个/)).toBeNull()
+      // issue #10849：单选提示常驻「加工项」标题后（不再随分类隐藏）
+      expect(screen.getByTestId('processing-single-hint')).toHaveTextContent(/换选会自动取消前一个/)
     })
 
     it('判据 6（回归）：工艺单值护栏不变 —— 勾第二个工艺项 ⇒ 自动取消前一个 + toast 说明', async () => {
@@ -1840,10 +1840,10 @@ describe('NewOrderPage', () => {
      * 用 `^${title}`（不是 `^1 `）⇒ 对任意组序都成立。
      */
     const bodyStepCount = (title: string) =>
-      // issue #10840：步骤标题不再是折叠按钮 ⇒ 按 wizard-step 容器数（容器内标题文本命中）
+      // issue #10840：步骤标题不再是折叠按钮 ⇒ 按 wizard-step 容器数（容器文本以标题开头）
       screen
         .queryAllByTestId(/^wizard-step-/)
-        .filter((el) => within(el).queryByText(title)).length
+        .filter((el) => (el.textContent ?? '').startsWith(title)).length
     const deleteButtons = () => screen.getAllByRole('button', { name: /删除/ })
 
     const mockTwoProducts = () => {
@@ -1900,7 +1900,7 @@ describe('NewOrderPage', () => {
       expandFee()
       await pickFirst('遮光窗帘')
       expect(headerToggle(1, '遮光窗帘')).toHaveAttribute('aria-expanded', 'true')
-      expect(bodyStepCount('用料与规格')).toBe(1)
+      expect(bodyStepCount('制作工艺')).toBe(1)
     })
 
     it('判据 2（红证）：点头部 ⇒ **整卡收起**（aria-expanded=false + 体内 ①~④ 全不渲染）；再点 ⇒ 展开', async () => {
@@ -1925,7 +1925,7 @@ describe('NewOrderPage', () => {
 
       fireEvent.click(headerToggle(1, '遮光窗帘'))
       expect(headerToggle(1, '遮光窗帘')).toHaveAttribute('aria-expanded', 'true')
-      expect(bodyStepCount('用料与规格')).toBe(1)
+      expect(bodyStepCount('制作工艺')).toBe(1)
     })
 
     it('判据 3：收起时组头**带出尺寸与米数摘要**（用户口径「顺手带出更好」）', async () => {
@@ -1948,20 +1948,20 @@ describe('NewOrderPage', () => {
       await pickFirst('遮光窗帘')
       await pickSecond('雪尼尔窗帘')
       expect(screen.getByText('共 2 个商品')).toBeInTheDocument()
-      expect(bodyStepCount('用料与规格')).toBe(2)
+      expect(bodyStepCount('制作工艺')).toBe(2)
 
       fireEvent.click(headerToggle(1, '遮光窗帘'))
       expect(headerToggle(1, '遮光窗帘')).toHaveAttribute('aria-expanded', 'false')
       expect(headerToggle(2, '雪尼尔窗帘')).toHaveAttribute('aria-expanded', 'true')
-      expect(bodyStepCount('用料与规格')).toBe(1) // 只剩第 2 张的体
+      expect(bodyStepCount('制作工艺')).toBe(1) // 只剩第 2 张的体
 
       // 反向：再收起第 2 张 ⇒ 两张都收起；展开第 1 张 ⇒ 第 2 张仍收起（不是全局开关）
       fireEvent.click(headerToggle(2, '雪尼尔窗帘'))
-      expect(bodyStepCount('用料与规格')).toBe(0)
+      expect(bodyStepCount('制作工艺')).toBe(0)
       fireEvent.click(headerToggle(1, '遮光窗帘'))
       expect(headerToggle(1, '遮光窗帘')).toHaveAttribute('aria-expanded', 'true')
       expect(headerToggle(2, '雪尼尔窗帘')).toHaveAttribute('aria-expanded', 'false')
-      expect(bodyStepCount('用料与规格')).toBe(1)
+      expect(bodyStepCount('制作工艺')).toBe(1)
     })
 
     it('判据 5（反向护栏）：点「删除」⇒ **只删**、不触发折叠；收起态下删除仍可用', async () => {
@@ -1985,7 +1985,7 @@ describe('NewOrderPage', () => {
       fireEvent.click(deleteButtons()[1])
       expect(screen.queryByRole('button', { name: /雪尼尔窗帘/ })).toBeNull()
       expect(headerToggle(1, '遮光窗帘')).toHaveAttribute('aria-expanded', 'true')
-      expect(bodyStepCount('用料与规格')).toBe(1)
+      expect(bodyStepCount('制作工艺')).toBe(1)
     })
   })
 
@@ -2053,32 +2053,30 @@ describe('NewOrderPage', () => {
       // 用户打开加工项区域时一同打开，另外不要命名叫『其他』，改成**特殊选项**」）：
       // 手风琴由 2026-09-28 的**三步**回到**两步**（1 用料与规格（系统推导）/ 2 加工项）。
       // 红证：把 ③「其他」的折叠壳装回来 ⇒ 第一条长度断言 + `queryByRole(/^其他/)` 必红。
-      expect(screen.getAllByTestId(/^wizard-step-/)).toHaveLength(2)
-      expect(screen.getByTestId('wizard-step-1')).toBeInTheDocument()
-      // 🔴 2026-09-30 第六批改判（用户逐字「移除红框中的文字」，红框 = 标题里的「（系统推导）」后缀）：
-      // 步骤 1 就叫「用料与规格」——**反向断言**：整页不得再有带「（系统推导）」后缀的标题按钮
-      // （防回潮；红证：把后缀加回 `title=` ⇒ 本行红）。
+      expect(screen.getAllByTestId(/^wizard-step-/)).toHaveLength(3)
+      expect(screen.getByTestId('wizard-step-1')).toHaveTextContent('用料')
+      expect(screen.getByTestId('wizard-step-2')).toHaveTextContent('制作工艺')
+      expect(screen.getByTestId('wizard-step-3')).toHaveTextContent('加工项')
       expect(screen.queryByRole('button', { name: /（系统推导）/ })).toBeNull()
-      expect(screen.getByTestId('wizard-step-2')).toBeInTheDocument()
       // issue #10840：步骤不再是折叠按钮
-      expect(screen.queryByRole('button', { name: /^用料与规格/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: /^用料/ })).toBeNull()
       expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
       expect(screen.queryByRole('button', { name: /^其他/ })).toBeNull()
-      // 反向断言：旧的 3 / 4 段序号锚点都不再存在
-      expect(screen.queryByTestId('wizard-step-3')).toBeNull()
+      expect(screen.queryByTestId('wizard-step-4')).toBeNull()
       expect(screen.queryByRole('button', { name: /^4\s*/ })).toBeNull()
       // 原四段的**内容**都还在（只是换了归属 + 位置）：尺寸 / 用料与规格 / 加工项 / 特殊选项
       // ① 净尺寸**常显在组级**（不再属于任何手风琴步骤 —— 旧「尺寸与数量」段已不存在）
       expect(screen.getByLabelText('窗宽 (米)')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /尺寸与数量/ })).toBeNull()
-      // ② 步骤 1：用料米数 / 单价**常态可编辑**（2026-09-29 改判：「改」这一步已删除）
+      // ② 步骤 1（用料）：米数 / 费用小计常态可编辑
       expandCraft()
       const metersOf = () =>
-        screen.getByText('用料米数').closest('div')!.querySelector('input') as HTMLInputElement
+        screen.getByText('米数').closest('div')!.querySelector('input') as HTMLInputElement
       expect(metersOf()).not.toHaveAttribute('readonly')
       expect(screen.queryByTestId('meters-edit')).toBeNull()
+      // 步骤 2（制作工艺）：工艺参数
       expect(screen.getByRole('combobox', { name: '加工类型' })).toBeInTheDocument()
-      // ③ 步骤 2：手选加工项 + **特殊选项 / 部位备注**（同一步、一同可见，不再有第二个折叠块）
+      // ③ 步骤 3（加工项）：手选加工项 + 特殊加工 / 部位备注
       openWizardStep('加工项')
       expect(screen.getByRole('checkbox', { name: '定型' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: '加铅块' })).toBeInTheDocument()

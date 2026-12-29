@@ -1,4 +1,4 @@
-// case_ids: OR-036, UI-055, UI-221
+// case_ids: OR-036, UI-055, UI-221, UI-224
 // @vitest-environment jsdom
 /**
  * 下单页数字输入框**两份实现的收敛等价性**（issue #5210）。
@@ -18,7 +18,7 @@
  * ## 精度（#5210 硬约束 3）
  *
  * ① **只聚焦 + 离开不改值**：`NumberInput` 的失焦归一化会把「只是点进来又点出去」的框按 `decimals`
- *    改小（例：`6.112` ⇒ `6.11`）—— 本文件用 `13.375`（用料米数，算料写回值）与 `2.755`（窗宽，手填值）
+ *    改小（例：`6.112` ⇒ `6.11`）—— 本文件用 `13.375`（米数，算料写回值）与 `2.755`（窗宽，手填值）
  *    钉住「进出该框后仍是原值」；② 同一组判据同时钉住「失焦**不得**触发调用方的副作用」：
  *    `onChangeQty` 会把米数标成「人工指定」（`metersSource=MANUAL`，改宽/高不再跟随重算）
  *    ⇒ 只聚焦 + 离开**不得**出现「恢复按公式计算」入口。
@@ -30,7 +30,7 @@
  *
  * ## 向导步骤（本文件的分组依据；**2026-09-28 布局重排**后为三步）
  *
- * 步骤 1「用料与规格（系统推导）」= 用料米数 / 单价（**常态只读**，要输入先点「改」）+
+ * 步骤 1「用料与规格（系统推导）」= 米数 / 单价（**常态只读**，要输入先点「改」）+
  * **人工加接高**（在「改工艺参数」展开区里）；净窗宽 / 净窗高已提到**组级常显**（不属任何步骤）；
  * 步骤 2「加工项」= **改本单单价（override）**（特殊选项已移入步骤 3；#7642 起**组合键非空即可改**，
  * 不再限于未定价行）。三步是**互斥展开**的
@@ -253,8 +253,8 @@ async function setupCurtain() {
     if (!option) throw new Error('规格下拉里没有 2.8米')
     fireEvent.change(select, { target: { value: option.value } })
   })
-  // 算料写回「用料米数」（各用例的桩可能给不同精度 ⇒ 只等它**落下来**，不等某个具体值）
-  await waitFor(() => expect(inputOf('用料米数').value).toMatch(/^13\.3/))
+  // 算料写回「米数」（各用例的桩可能给不同精度 ⇒ 只等它**落下来**，不等某个具体值）
+  await waitFor(() => expect(inputOf('米数').value).toMatch(/^13\.3/))
 }
 
 /** 工艺参数常驻展示（issue #10826：去掉展开收起）；接高输入仍在这个区里 */
@@ -267,14 +267,14 @@ const expandProcessing = () => { /* issue #10840：步骤常驻展开 ⇒ 无需
 
 /**
  * 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：
- * 「用料米数」/「单价 (¥/米)」**常态可编辑** —— 旧的「只读展示 + 点『改』才变输入框」已整体删除
+ * 「米数」/「单价 (¥/米)」**常态可编辑** —— 旧的「只读展示 + 点『改』才变输入框」已整体删除
  * ⇒ 本 helper 改成**自证可写**（调用点与断言强度都不减：仍钉「这两个框能输入」）。
  */
 const openMetersEdit = () => {
-  expect(inputOf('用料米数').readOnly).toBe(false)
+  expect(inputOf('米数').readOnly).toBe(false)
 }
 const openPriceEdit = () => {
-  expect(inputOf('单价 (¥/米)').readOnly).toBe(false)
+  expect(inputOf('费用小计').readOnly).toBe(false)
 }
 
 async function submitOrder() {
@@ -329,13 +329,13 @@ function stubApis() {
 // 判据 2：8 个站点逐格「0 → . → 5」都落到同一个值
 // ══════════════════════════════════════════════════════════════════════════
 
-describe('#5210 区块 1：窗宽 / 窗高 / 用料米数 / 单价 (¥/米)', { timeout: 20000 }, () => {
+describe('#5210 区块 1：窗宽 / 窗高 / 米数 / 单价 (¥/米)', { timeout: 20000 }, () => {
   beforeEach(stubApis)
 
-  it('① 用料米数：逐键 "0"/"0."/"0.5" 留在框里，且**提交 payload 的 quantity = 0.5**', async () => {
+  it('① 米数：逐键 "0"/"0."/"0.5" 留在框里，且**提交 payload 的 quantity = 0.5**', async () => {
     await setupCurtain()
-    openMetersEdit() // 2026-09-28 布局重排：用料米数常态只读 ⇒ 先点「改」才可输入
-    const qty = inputOf('用料米数')
+    openMetersEdit() // 2026-09-28 布局重排：米数常态只读 ⇒ 先点「改」才可输入
+    const qty = inputOf('米数')
     expect(typeZeroDotFive(qty)).toEqual(['0', '0.', '0.5'])
 
     await submitOrder()
@@ -357,15 +357,16 @@ describe('#5210 区块 1：窗宽 / 窗高 / 用料米数 / 单价 (¥/米)', { 
     await waitFor(() => expect(craftCalcCalls().at(-1)).toMatchObject({ height: 0.5 }))
   })
 
-  it('④ 单价 (¥/米)：逐键留在框里，且**提交 payload 的 unitPrice = 0.5**', async () => {
+  it('④ 费用小计（issue #10849）：逐键留在框里，且**提交 payload 的 unitPrice = 小计 ÷ 米数**', async () => {
     await setupCurtain()
-    openPriceEdit() // 2026-09-28 布局重排：单价常态只读（来自所选规格）⇒ 先点「改」才可输入
-    const price = inputOf('单价 (¥/米)')
+    openPriceEdit()
+    const price = inputOf('费用小计')
     expect(typeZeroDotFive(price)).toEqual(['0', '0.', '0.5'])
 
     await submitOrder()
     await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
-    expect(mockCreateOrder.mock.calls[0][0].items[0].unitPrice).toBe(0.5)
+    // 小计 0.5 元 / 米数 13.3 ⇒ 单价 0.037594 元/米（保留 6 位）
+    expect(mockCreateOrder.mock.calls[0][0].items[0].unitPrice).toBeCloseTo(0.5 / 13.3, 5)
   })
 
   it('⑤ 人工加接高（区块 1 展开区）：逐键留在框里 ⇒ 0.5 照常发给试算（自定义高度无上限）；0.05 原样进试算', async () => {
@@ -412,12 +413,12 @@ describe('#5210 区块 2：改单价（元/米 override）', { timeout: 20000 },
 describe('#5210 布料行 2 格：数量 / 单价 (¥/米)', { timeout: 20000 }, () => {
   beforeEach(stubApis)
 
-  /** 售卖形态切到「布料」⇒ 该行的两个数字框（标签是「数量」，**不是**「用料米数」） */
+  /** 售卖形态切到「布料」⇒ 该行的两个数字框（标签是「数量」，**不是**「米数」） */
   async function setupFabricRow() {
     await setupCurtain()
     pickChip('售卖形态', '布料')
     await screen.findByText('数量')
-    await waitFor(() => expect(screen.queryByText('用料米数')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('米数')).toBeNull())
   }
 
   it('⑦ 数量：逐键留在框里，且**提交 payload 的 quantity = 0.5**', async () => {
@@ -445,17 +446,17 @@ describe('#5210 布料行 2 格：数量 / 单价 (¥/米)', { timeout: 20000 },
 // 精度：只聚焦 + 离开不改值（#5210 硬约束 3）
 // ══════════════════════════════════════════════════════════════════════════
 
-describe('#5210 精度：进出数字框不得改值（尤其用料米数 / 尺寸）', { timeout: 20000 }, () => {
+describe('#5210 精度：进出数字框不得改值（尤其米数 / 尺寸）', { timeout: 20000 }, () => {
   beforeEach(stubApis)
 
-  it('用料米数：算料写回 **3 位小数**（13.375）⇒ 只聚焦 + 离开仍是 13.375，且**不落「人工指定」**', async () => {
+  it('米数：算料写回 **3 位小数**（13.375）⇒ 只聚焦 + 离开仍是 13.375，且**不落「人工指定」**', async () => {
     // 服务端写回值取 3 位：本页对米数**没有本地精度校验**（`validate()` 只校验 > 0），
     // 旧实现原样承载；归一化若按 2 位截，就会在「点进来又点出去」时**静默改钱**（加工费 = 单价 × 米数）。
     mockCraftCalcPreview.mockImplementation((params: Record<string, unknown>) =>
       Promise.resolve(calcResponse(params, { fabric_meters: 13.375, meters: 13.375 }))
     )
     await setupCurtain()
-    const qty = inputOf('用料米数')
+    const qty = inputOf('米数')
     await waitFor(() => expect(qty).toHaveValue('13.375'))
 
     fireEvent.focus(qty)
@@ -491,7 +492,7 @@ describe('#5210 形态：8 格都是 text + decimal，className 与旧实现逐�
    * 一次断言把「控件形态 + 类名」钉死（两条实现都必须满足）。
    *
    * ⚠️ 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：
-   * 「用料米数」/「单价 (¥/米)」**常态可编辑** ⇒ 旧的**只读观感后缀**
+   * 「米数」/「单价 (¥/米)」**常态可编辑** ⇒ 旧的**只读观感后缀**
    * （` bg-neutral-50 text-neutral-600`）**整条退场**（它随「只读展示 + 点『改』」一起删除）。
    * 本判据仍按**整串逐字相等**钉死基础类名（强度不变：类名一字未动，只是不再追加后缀）。
    */
@@ -501,14 +502,14 @@ describe('#5210 形态：8 格都是 text + decimal，className 与旧实现逐�
     expect(el.className).toBe(className)
   }
 
-  it('区块 1 的 5 格（窗宽 / 窗高 / 用料米数 / 单价 / 人工加接高）', async () => {
+  it('区块 1 的 5 格（窗宽 / 窗高 / 米数 / 费用小计 / 人工加接高）', async () => {
     await setupCurtain()
     openCraftParams()
     expectNumberBox(inputOf('窗宽 (米)'), FULL_INPUT_CLASS)
     expectNumberBox(inputOf('窗高 (米)'), FULL_INPUT_CLASS)
     // 常态可编辑 ⇒ 与窗宽 / 窗高**同一串**类名（无只读后缀）
-    expectNumberBox(inputOf('用料米数'), FULL_INPUT_CLASS)
-    expectNumberBox(inputOf('单价 (¥/米)'), FULL_INPUT_CLASS)
+    expectNumberBox(inputOf('米数'), FULL_INPUT_CLASS)
+    expectNumberBox(inputOf('费用小计'), FULL_INPUT_CLASS)
     expectNumberBox(
       (await screen.findByTestId('craft-plan-join-height-input')) as HTMLInputElement,
       COMPACT_INPUT_CLASS
@@ -539,8 +540,8 @@ describe('#5210 形态：8 格都是 text + decimal，className 与旧实现逐�
     const width = inputOf('窗宽 (米)')
     expect(width.getAttribute('aria-label')).toBe('窗宽 (米)')
     expect(width.getAttribute('placeholder')).toBe('如 6.6')
-    const qty = inputOf('用料米数')
-    expect(qty.getAttribute('aria-label')).toBe('用料米数')
+    const qty = inputOf('米数')
+    expect(qty.getAttribute('aria-label')).toBe('米数')
     expect(qty.getAttribute('placeholder')).toBe('米')
     const join = await screen.findByTestId('craft-plan-join-height-input')
     expect(join.getAttribute('aria-label')).toBe('人工加接高（米）')

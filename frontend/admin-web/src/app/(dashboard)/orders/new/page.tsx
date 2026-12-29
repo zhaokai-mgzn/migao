@@ -2003,7 +2003,12 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     return m
   }, [pricedLines])
 
-  const feePreviewSignature = useMemo(() => JSON.stringify(feePreviewPayload), [feePreviewPayload])
+  /** issue #10849：特殊加工费用保存后递增 ⇒ 触发取价重发（payload 不变时也能重算） */
+  const [optionPriceNonce, setOptionPriceNonce] = useState(0)
+  const feePreviewSignature = useMemo(
+    () => JSON.stringify(feePreviewPayload) + ':' + String(optionPriceNonce),
+    [feePreviewPayload, optionPriceNonce]
+  )
 
   /**
    * **下单库存预览的入参**（issue #10422）—— 与创建订单同一形状（取提交真正要用的字段），
@@ -3277,6 +3282,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                         onProcessingFeeOverrideChange={(p) =>
                           updateLineItem(line.id, { processingFeeOverride: p })
                         }
+                        onSpecialOptionPriceSaved={() => setOptionPriceNonce((n) => n + 1)}
                         onChangeProcessingFeeManualRows={(rows) => {
                           const autoId = `join-band-${line.id}`
                           const prevJoinAuto = (line.processingFeeManualRows ?? []).find(

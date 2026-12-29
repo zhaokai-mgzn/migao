@@ -304,7 +304,7 @@ const MATCHED_CUSTOMER = {
   defaultLogisticsCompany: '顺丰速运',
 }
 
-const priceInputs = () => screen.queryAllByLabelText('单价 (¥/米)') as HTMLInputElement[]
+const priceInputs = () => screen.queryAllByLabelText('费用小计') as HTMLInputElement[]
 
 /** 组级「净尺寸」输入框（与 `orders-new-number-parity.test.tsx::inputOf` 同一套取法：
  *  标签是独立 `Label`、输入框靠 `closest('div')` 找，`getByLabelText` 关联不上） */

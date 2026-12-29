@@ -3,7 +3,7 @@
  * 下单页提交闸门补全 + 「哪儿缺了」的可达性（issue #5840）
  *
  * 用户报障（2026-10-01 逐字）：「未输入加工费组合价格但是提交成功了，缺少了必要的校验」，
- * 并要求「涉及到关键信息，比如金额，工艺，物流等信息未填入时，或者推算的用料米数和实际填入的
+ * 并要求「涉及到关键信息，比如金额，工艺，物流等信息未填入时，或者推算的米数和实际填入的
  * 不匹配上，都要提示用户，另外要注意区域折叠状态下如何让用户知道具体是哪儿的信息缺失」。
  *
  * 本文件钉住的口径（用户 2026-10-01 逐条裁定，**不是**实现者自拟）：
@@ -330,16 +330,16 @@ describe('下单页提交闸门（issue #5840）', () => {
   })
 
   // ─────────────────────────────────────────────────────────────
-  // 判据 6：手填用料米数 ⇒ 组头摘要（**收起时也看得见**）必须标出来
+  // 判据 6：手填米数 ⇒ 组头摘要（**收起时也看得见**）必须标出来
   // ─────────────────────────────────────────────────────────────
-  it('手填用料米数 ⇒ 组头摘要标「手填」（收起态可见，且不阻断提交）', async () => {
+  it('手填米数 ⇒ 组头摘要标「手填」（收起态可见，且不阻断提交）', async () => {
     render(<NewOrderPage />)
     await pickCurtain()
     fillCustomer()
     fillLogistics()
     await settleAsyncGates()
 
-    const metersLabel = screen.getAllByText('用料米数')[0]
+    const metersLabel = screen.getAllByText('米数')[0]
     const metersInput = metersLabel.closest('div')!.querySelector('input') as HTMLInputElement
     fireEvent.change(metersInput, { target: { value: '7.5' } })
 

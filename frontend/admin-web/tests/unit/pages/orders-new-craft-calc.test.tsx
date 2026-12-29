@@ -12,7 +12,7 @@
 /**
  * 下单页「算料试算」接线（issue #4434 · 前置 #4421）。
  *
- * 判据聚焦用户裁定的「用料米数按褶数法自动算 + 把计算公式体现出来」，以及三条 fail-closed：
+ * 判据聚焦用户裁定的「米数按褶数法自动算 + 把计算公式体现出来」，以及三条 fail-closed：
  * ① 宽高齐全 ⇒ 试算并**预填数量** + 展示**后端产出的公式串**；
  * ② 手改数量 ⇒ 标记「人工指定」，**试算不得静默改回**（只能显式「恢复按公式计算」）；
  * ③ 试算失败 ⇒ 行内显式提示，数量保持原样（**不退回任何估算值**）；
@@ -143,13 +143,13 @@ const inputOf = (label: string, idx = 0) =>
     .getAllByText(label)
     .map((el) => el.closest('div')!.querySelector('input') as HTMLInputElement)[idx]
 
-// 帘（成品）行的米数输入框（issue #4598 起 label = 「用料米数」，旧文案「数量」）——
+// 帘（成品）行的米数输入框（issue #4598 起 label = 「米数」，旧文案「数量」）——
 // 它就是**加工费米数**（`info.processingMeters = line.quantity`），也是试算写回的目标字段。
-const qtyInput = (idx = 0) => inputOf('用料米数', idx)
+const qtyInput = (idx = 0) => inputOf('米数', idx)
 
 /**
  * 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：
- * 「用料米数」**常态可编辑** —— 旧「只读展示 + 点『改』」已删除 ⇒ 本 helper 改成**自证可写**。
+ * 「米数」**常态可编辑** —— 旧「只读展示 + 点『改』」已删除 ⇒ 本 helper 改成**自证可写**。
  */
 const openMetersEdit = () => {
   expect(qtyInput().readOnly).toBe(false)
@@ -268,7 +268,7 @@ describe('下单页算料试算接线（#4434）', () => {
     fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
     await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
 
-    // 2026-09-28 布局重排：用料米数常态只读 ⇒ 先点「改」再手改（回切通道判据一字未变）
+    // 2026-09-28 布局重排：米数常态只读 ⇒ 先点「改」再手改（回切通道判据一字未变）
     openMetersEdit()
     fireEvent.change(qtyInput(), { target: { value: '20' } })
     fireEvent.click(screen.getByRole('button', { name: '恢复按公式计算' }))
@@ -527,8 +527,8 @@ describe('#4874 用料公式 / 档位（与「工艺配置 → 算料配置」�
     expect(screen.queryByTestId('craft-pleat-count')).toBeNull()
   })
 
-  it('判据 3b（接线，#7649）：切档位 ⇒ 新试算的 `fabric_meters` **写回「用料米数」**（不只换请求）', async () => {
-    // 用户 2026-10-24：「切换倍数法的档位没有再去算用料米数」。
+  it('判据 3b（接线，#7649）：切档位 ⇒ 新试算的 `fabric_meters` **写回「米数」**（不只换请求）', async () => {
+    // 用户 2026-10-24：「切换倍数法的档位没有再去算米数」。
     // 真因在**引擎**（`backend/ai-agent-service/app/tools/curtain_calc.py::build_quote` 的倍数法分支
     // 只回显 `craft_tier`、不按档位取倍数）—— 口径判据 =
     // `backend/ai-agent-service/tests/test_craft_calc_formula.py::test_fullness_follows_craft_tier`。

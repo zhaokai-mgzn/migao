@@ -254,8 +254,8 @@ test.describe('新增订单商品展开：工艺规格 / 加工项不拥挤 @144
     expect(craft.overflowSelects, '工艺规格下拉出现横向文字溢出').toEqual([])
     expect(craft.scrollWidth, '展开工艺规格后出现横向溢出').toBeLessThanOrEqual(craft.innerWidth + 1)
 
-    // 步骤 2：加工项常驻展开，确认 chips 列表仍是全宽（不被左栏压窄）、标签不溢出
-    await expect(page.getByTestId('wizard-step-2')).toBeVisible()
+    // 步骤 3：加工项常驻展开，确认 chips 列表仍是全宽（不被左栏压窄）、标签不溢出（issue #10849）
+    await expect(page.getByTestId('wizard-step-3')).toBeVisible()
     await expect(page.getByTestId('processing-item-list')).toBeVisible({ timeout: 15_000 })
 
     const processing = await page.evaluate(() => {
