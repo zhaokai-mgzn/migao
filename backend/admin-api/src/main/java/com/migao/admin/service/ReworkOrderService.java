@@ -48,6 +48,10 @@ public class ReworkOrderService {
     private final OrderMapper orderMapper;
     private final com.migao.admin.time.BusinessClock businessClock;
 
+    /** 统一进度服务（V279，issue #10813）：取消返工时还原流水/carry；字段注入以不动既有构造装配。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionProgressService progressService;
+
     /** 返工单号当日序号计数器（issue #10466）—— 字段注入，测试切片缺省时退回进程内序列。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.migao.admin.mapper.BusinessNoCounterMapper noCounterMapper;
@@ -176,6 +180,9 @@ public class ReworkOrderService {
         }
         casStatus(reworkId, order.getStatus(), ReworkState.CANCELLED, w -> {
         });
+        if (progressService != null) {
+            progressService.restoreRework(order);
+        }
         return view(require(reworkId));
     }
 

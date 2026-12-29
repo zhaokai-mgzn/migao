@@ -51,6 +51,7 @@ const SINGLE_ACTION_SURFACES = [
   'src/app/(dashboard)/shipments/page.tsx',
   'src/app/(dashboard)/stocktakes/page.tsx',
   'src/components/production-config/OperationPricePanel.tsx',
+  'src/components/production/ProductionProgressTable.tsx',
   'src/components/production/QualityCheckPanel.tsx',
   'src/components/settings/OptionCatalogPanel.tsx',
 ] as const

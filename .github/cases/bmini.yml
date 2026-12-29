@@ -3032,3 +3032,25 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: BM-091
+    legacy_id: ""
+    title: "工人报工（占工）后移交给同工序权限工人（V279）"
+    domains:
+      - bmini
+      - production
+    tier: normal
+    tags: [bmini, worker, handover, backend-contract, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "工人扫码报工成功后点「移交给他人」，选同工序权限的工人并确认"
+    expectations: []
+    data_checks:
+      - "报工成功卡出现移交入口；候选来自服务端同工序权限工人；确认后调用移交端点（order_id/operation_id/to_worker_id）并显示已移交。执行点 = worker-report-page.test.tsx 的占工移交用例。"
+    skip_reason: "[backend-contract] 前端组件单测（零 LLM 行为），不进 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10813）：占工移交工人端入口。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

@@ -190,6 +190,7 @@
     "WorkerProductionController#completeByScan",
     "WorkerProductionController#report",
     "WorkerProductionController#reportRework",
+    "WorkerProductionController#transferClaim",
     "WorkerQualityController#create",
     "WorkerShipmentController#completeOutbound",
     "WorkerShipmentController#pack",

@@ -22,7 +22,7 @@ import QualityCheckPanel from '@/components/production/QualityCheckPanel'
 import PieceworkTable from '@/components/production/PieceworkTable'
 // 裁剪批次变更提示（issue #10385）：分配批次 ≠ 实际裁剪批次时让商家一眼看到
 import BatchChangeNotice from '@/components/production/BatchChangeNotice'
-import type { ProductionOperationsWithWorkLogs } from '@/lib/batch-change'
+import type { ProductionOperationsWithWorkLogs, ProductionWorkLog } from '@/lib/batch-change'
 // 加工费组合（= `processingItems[].name` 集合；超高/超宽/倒幅所在）—— 取值口径唯一一份（issue #7833）
 import { processingComboTextOfRows } from '@/lib/processing-combo'
 // 工艺规格（含「特殊选项」那一行）的**唯一**取值定义（设计 §4.9）—— 屏幕/纸面/订单详情同源
@@ -31,6 +31,7 @@ import { craftSpecRows } from '@/lib/craft-display'
 import type {
   Order,
   PieceworkSummary,
+  ProductionOperation,
   ProcessingOrder,
   ProcessingOrderItem,
   StuckPointsReport,
@@ -88,6 +89,13 @@ export default function ProcessingOrderProductionPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [operationsError, setOperationsError] = useState('')
+  // 撤销报工（V279，issue #10813）：按工序弹窗勾选流水；裁剪工序必须人工选择是否回冲库存
+  const [revokeReport, setRevokeReport] = useState<{ op: ProductionOperation; logs: ProductionWorkLog[] } | null>(null)
+  const [revokeReportReason, setRevokeReportReason] = useState('')
+  const [revokeReportStock, setRevokeReportStock] = useState<boolean | null>(null)
+  const [revokeReportSubmitting, setRevokeReportSubmitting] = useState(false)
+  const [revokeReportError, setRevokeReportError] = useState('')
+  const [revokeReportNotice, setRevokeReportNotice] = useState('')
   const [instantiateError, setInstantiateError] = useState('')
   const [instantiating, setInstantiating] = useState(false)
   // 撤销二维码（issue #4240）：二次确认弹窗 + 成功可见反馈
@@ -249,6 +257,59 @@ export default function ProcessingOrderProductionPage() {
       setRevokeError('撤销二维码失败，请稍后重试')
     } finally {
       setRevoking(false)
+    }
+  }
+
+  /** 打开撤销报工弹窗（V279，issue #10813）。 */
+  const openRevokeReport = (op: ProductionOperation, logs: ProductionWorkLog[]) => {
+    setRevokeReport({ op, logs })
+    setRevokeReportReason('')
+    setRevokeReportStock(null)
+    setRevokeReportError('')
+    setRevokeReportNotice('')
+  }
+
+  const revokeReportCutting = revokeReport?.op.logical_name === '裁剪'
+
+  /** 提交撤销报工：显式流水 id；裁剪工序必须人工确认是否回冲库存。 */
+  const handleRevokeReport = async () => {
+    if (!revokeReport || !po?.orderId) return
+    const reason = revokeReportReason.trim()
+    if (!reason) {
+      setRevokeReportError('请填写撤销原因（留痕要答得出为什么撤销）')
+      return
+    }
+    if (revokeReportCutting && revokeReportStock === null) {
+      setRevokeReportError('裁剪报工撤销必须选择是否回冲批次库存')
+      return
+    }
+    const ids = revokeReport.logs.map((log) => log.id).filter((x): x is string => Boolean(x))
+    if (ids.length === 0) {
+      setRevokeReportError('没有可撤销的有效报工流水')
+      return
+    }
+    setRevokeReportSubmitting(true)
+    setRevokeReportError('')
+    try {
+      const res = await productionApi.revokeWorkLogs(po.orderId, revokeReport.op.id, {
+        work_log_ids: ids,
+        reason,
+        ...(revokeReportCutting ? { reverse_stock: revokeReportStock === true } : {}),
+      })
+      const data = res.data?.data
+      setRevokeReport(null)
+      setRevokeReportNotice(
+        `已撤销 ${data?.revoked_count ?? ids.length} 笔报工` +
+          (data?.voided_settlements?.length ? `，并作废 ${data.voided_settlements.length} 张计件结算单` : '') +
+          (data?.stock_action === 'reversed' ? '，批次库存已回冲' : data?.stock_action === 'kept' ? '，批次库存未回冲' : ''),
+      )
+      await load()
+    } catch (e: any) {
+      console.error(e)
+      const msg = e?.response?.data?.message || e?.response?.data?.error?.message || e?.message
+      setRevokeReportError(msg || '撤销报工失败，请稍后重试或刷新后核对')
+    } finally {
+      setRevokeReportSubmitting(false)
     }
   }
 
@@ -608,7 +669,22 @@ export default function ProcessingOrderProductionPage() {
                 {operationsError}
               </div>
             ) : (
-              <ProductionProgressTable positions={operations?.positions} />
+              <>
+                {revokeReportNotice && (
+                  <p
+                    className="mb-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700"
+                    data-testid="production-revoke-report-notice"
+                  >
+                    {revokeReportNotice}
+                  </p>
+                )}
+                <ProductionProgressTable
+                  positions={operations?.positions}
+                  workLogs={operations?.work_logs}
+                  canRevoke={hasPermission('production:manage')}
+                  onRevoke={openRevokeReport}
+                />
+              </>
             )}
           </div>
 
@@ -690,6 +766,96 @@ export default function ProcessingOrderProductionPage() {
           {/* 纸面全部退场（issue #7902）：洗水唛 / 加工单（面料单）改在**销售订单详情**的
               打印层里出纸 —— 本页不挂任何可打印单据。一处入口，才不会出现「两处各打一份」。 */}
 
+
+          {/* 撤销报工（V279，issue #10813）：显式勾选流水 + 原因；裁剪工序必须人工确认库存回冲 */}
+          <Modal
+            open={revokeReport !== null}
+            onClose={() => {
+              if (!revokeReportSubmitting) setRevokeReport(null)
+            }}
+            title="撤销报工"
+            footer={
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="secondary"
+                  disabled={revokeReportSubmitting}
+                  data-testid="production-revoke-report-cancel"
+                  onClick={() => setRevokeReport(null)}
+                >
+                  取消
+                </Button>
+                <Button
+                  variant="danger"
+                  loading={revokeReportSubmitting}
+                  data-testid="production-revoke-report-confirm"
+                  onClick={handleRevokeReport}
+                >
+                  确认撤销
+                </Button>
+              </div>
+            }
+          >
+            <div className="space-y-3 text-sm">
+              <p className="text-neutral-600">
+                工序 <span className="font-medium text-neutral-900">{revokeReport ? operationDisplayName(revokeReport.op) : ''}</span>
+                ，将撤销以下报工流水。撤销后进度会重算、计件归属会被作废，原流水保留留痕。
+              </p>
+              <div className="max-h-48 space-y-1 overflow-y-auto rounded border border-neutral-200 p-2" data-testid="production-revoke-report-logs">
+                {(revokeReport?.logs ?? []).map((log) => (
+                  <div key={log.id ?? ''} className="flex items-center justify-between gap-2 text-xs text-neutral-600">
+                    <span>{log.worker_name || '未署名'}</span>
+                    <span>{log.qty ?? 0} / 合格 {log.qualified_qty ?? 0}</span>
+                    <span>{log.work_type === 'normal' ? '正常' : log.work_type === 'rework' ? '返工' : '报废'}</span>
+                  </div>
+                ))}
+              </div>
+              <label className="block text-sm text-neutral-700">
+                撤销原因
+                <input
+                  type="text"
+                  value={revokeReportReason}
+                  onChange={(e) => setRevokeReportReason(e.target.value)}
+                  data-testid="production-revoke-report-reason"
+                  className="mt-1 w-full rounded border border-neutral-300 px-3 py-2 text-sm"
+                  placeholder="例如：数量记错了 / 重复报工 / 工人选错"
+                />
+              </label>
+              {revokeReportCutting && (
+                <fieldset className="space-y-1" data-testid="production-revoke-report-stock">
+                  <legend className="text-sm text-neutral-700">这次裁剪报工撤销，是否回冲批次库存？</legend>
+                  <label className="flex items-start gap-2 text-sm text-neutral-600">
+                    <input
+                      type="radio"
+                      name="revoke-report-stock"
+                      checked={revokeReportStock === true}
+                      onChange={() => setRevokeReportStock(true)}
+                      data-testid="production-revoke-report-stock-reverse"
+                    />
+                    <span>回冲库存：按这笔报工扣的批次反向冲销，之后重报重新扣。</span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm text-neutral-600">
+                    <input
+                      type="radio"
+                      name="revoke-report-stock"
+                      checked={revokeReportStock === false}
+                      onChange={() => setRevokeReportStock(false)}
+                      data-testid="production-revoke-report-stock-keep"
+                    />
+                    <span>不回冲库存：布已实际裁掉，只作废报工记录与进度。</span>
+                  </label>
+                </fieldset>
+              )}
+              {revokeReportError && (
+                <p
+                  className="flex items-center gap-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-red-600"
+                  data-testid="production-revoke-report-error"
+                >
+                  <AlertCircle className="w-4 h-4" />
+                  {revokeReportError}
+                </p>
+              )}
+            </div>
+          </Modal>
 
                     {/* 撤销二维码二次确认（issue #4240）：确认后才发请求 */}
           <Modal

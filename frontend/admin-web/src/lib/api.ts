@@ -1264,6 +1264,22 @@ export const productionApi = {
   getOrderOperations: (orderId: string) =>
     request.get<ApiResponse<ProductionOperations>>(`/api/admin/production/orders/${orderId}/operations`),
 
+  // 撤销报工（V279，issue #10813）：显式流水 id + 原因；裁剪工序必须显式给 reverse_stock。
+  revokeWorkLogs: (
+    orderId: string,
+    operationId: string,
+    data: { work_log_ids: string[]; reason: string; reverse_stock?: boolean },
+  ) =>
+    request.post<ApiResponse<{
+      revoked_count: number
+      already_voided: number
+      operation_id: string
+      done_qty: number
+      status: string
+      voided_settlements?: string[]
+      stock_action?: string | null
+    }>>(`/api/admin/production/orders/${orderId}/operations/${operationId}/work-logs/revoke`, data),
+
   // 加工单计件汇总（内部计件：合计 + 分人 + 分工序）
   getPiecework: (orderId: string) =>
     request.get<ApiResponse<PieceworkSummary>>(`/api/admin/production/orders/${orderId}/piecework`),

@@ -58,6 +58,12 @@ public class ReworkOrder {
     /** 被改记为返工的那一笔报工明细（{@code production_work_logs.id}；车间来源有值）。 */
     private String workLogId;
 
+    /** 本次返工从进度回退的合格数量（V279，issue #10813）；取消返工时按它还原。 */
+    private BigDecimal revertedQty;
+
+    /** 回退来源（V279）：work_log 改记流水 / carry 继承进度；NULL = 存量不可还原。 */
+    private String revertedFrom;
+
     /**
      * 件身份（V273 / issue #10643）：商品行（{@code order_item_id}）；套号/部位只作展示快照。
      *

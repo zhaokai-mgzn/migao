@@ -645,6 +645,9 @@ class SecurityConfigTest {
     // 必须在此 mock，否则整个上下文起不来（安全用例连坐失败）。
     @MockBean
     private com.migao.admin.mapper.ProductionOperationMapper productionOperationMapper;
+    /** V279（issue #10813）：占工移交表 mapper（无 SqlSessionFactory 的上下文必须 mock）。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationHandoverMapper productionOperationHandoverMapper;
     @MockBean
     private com.migao.admin.mapper.ProductionRoutingMapper productionRoutingMapper;
     // （原「特殊选项两张表」的 @MockBean 已随到期对象删除：issue #5245 A4 把

@@ -760,4 +760,56 @@ export async function getProcessingOrderBrief(orderId: string): Promise<Processi
  * 纯逻辑与 H5 面 = `frontend/bmini-app/report-h5/src/shipment.mjs`。
  * 计件读面的现役消费方在电脑端（`frontend/admin-web`）与后端，不靠本文件这一支。
  */
-export default { getOrderOperations, getWorkerOrderOperations, scanResolve, completeByScan, reportOperationFree }
+
+/** 占工移交候选工人（V279，issue #10813）。 */
+export interface HandoverCandidate {
+  worker_id: string
+  worker_no?: string | null
+  worker_name?: string | null
+}
+
+/** 可接手的同工序权限工人（V279，issue #10813）。 */
+export async function handoverCandidates(
+  operationId: string,
+): Promise<ProductionResponse<HandoverCandidate[]>> {
+  try {
+    const res = await get<ProductionResponse<HandoverCandidate[]>>(
+      `/api/worker/production/handover-candidates?operation_id=${encodeURIComponent(operationId)}`,
+      { baseURL: API_BASE_URL, headers: workerSessionHeaders() },
+    )
+    return toResponse(res, '读取可接手工人失败，请重试')
+  } catch (error: any) {
+    return {
+      success: false,
+      message: error?.data?.error?.message || error?.data?.message || error?.message || '读取可接手工人失败，请重试',
+      offline: !error?.statusCode,
+      statusCode: error?.statusCode,
+    }
+  }
+}
+
+/** 占工移交（V279，issue #10813）：把整道工序的占工流水交给同工序权限的工人。 */
+export async function transferClaim(
+  orderId: string,
+  operationId: string,
+  toWorkerId: string,
+  reason?: string,
+): Promise<ProductionResponse<Record<string, unknown>>> {
+  try {
+    const res = await post<ProductionResponse<Record<string, unknown>>>(
+      '/api/worker/production/handover',
+      { order_id: orderId, operation_id: operationId, to_worker_id: toWorkerId, reason: reason ?? '' },
+      { baseURL: API_BASE_URL, headers: workerSessionHeaders() },
+    )
+    return toResponse(res, '移交失败，请重试')
+  } catch (error: any) {
+    return {
+      success: false,
+      message: error?.data?.error?.message || error?.data?.message || error?.message || '移交失败，请重试',
+      offline: !error?.statusCode,
+      statusCode: error?.statusCode,
+    }
+  }
+}
+
+export default { getOrderOperations, getWorkerOrderOperations, scanResolve, completeByScan, reportOperationFree, handoverCandidates, transferClaim }

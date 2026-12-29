@@ -1453,7 +1453,10 @@ CREATE TABLE IF NOT EXISTS processing_position_operations (
     -- 订单作废联动标记（V250，issue #10182）：作废后仅展示，不参与进度/计件/操作
     voided_at TIMESTAMP WITH TIME ZONE,
     voided_by VARCHAR(64),
-    void_reason TEXT
+    void_reason TEXT,
+    -- V279（issue #10813）：截停继承进度显式化（done_qty = carried_qty + Σ有效 normal 流水）
+    carried_qty NUMERIC(12,2) NOT NULL DEFAULT 0,
+    carried_from_operation_id VARCHAR(64)
 );
 CREATE INDEX IF NOT EXISTS idx_position_operations_po
     ON processing_position_operations (processing_order_id, position_name, seq)
@@ -1602,6 +1605,13 @@ CREATE INDEX IF NOT EXISTS idx_work_logs_worker_date
 -- 裁剪批次审计（V246，issue #10137）：分配批次 vs 实际裁剪批次（bootstrap 终态对齐）。
 ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS assigned_batch_no VARCHAR(64);
 ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS actual_batch_no VARCHAR(64);
+-- V279（issue #10813）：作废来源 / 裁剪库存人工选择 / 返工关联 / 占工移交来源（按迁移追加顺序）
+ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS void_source VARCHAR(32);
+ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS void_stock_action VARCHAR(16);
+ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS rework_order_id VARCHAR(64);
+ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS source VARCHAR(32) NOT NULL DEFAULT 'report';
+ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS handover_id VARCHAR(64);
+ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS transferred_from_log_id VARCHAR(64);
 
 COMMENT ON TABLE production_operations IS '生产工序库：分组（裁剪/车位/后道/其他）+ 按部位分设 + 计件单价（V49，issue #3995）';
 COMMENT ON TABLE production_routings IS '工艺路线模板：部位×工艺 → 基准工序序列（V49，issue #3995）';
@@ -2510,7 +2520,10 @@ CREATE TABLE IF NOT EXISTS stock_batch_consumptions (
     -- 🔴 **列位置刻意放在最后**：迁移路径的 `ALTER TABLE … ADD COLUMN` 会把新列**追加在表尾**
     -- ⇒ 只有在这里也放最后，bootstrap 新库与存量库的**列序**才逐位相同（列序不同虽无功能影响，
     -- 但会让「两份终态」在结构比对里看起来不一致 —— 独立复核用真库 diff 抓过这一点）。
-    stocktake_run_id VARCHAR(64)
+    stocktake_run_id VARCHAR(64),
+    -- V279（issue #10813）：产生本行消耗的报工流水 / 工序实例
+    work_log_id VARCHAR(64),
+    operation_id VARCHAR(64)
 );
 -- ⚠️ 上面两个「单据列」（processing_order_no / order_item_id）自 V143 起**可空** —— 不是为了放宽
 -- 扣料行（`ck_batch_consumption_source_shape` 仍要求它们非空），而是为了盘点行能诚实留空。
@@ -2519,9 +2532,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_batch_consumption_line
     ON stock_batch_consumptions (tenant_id, processing_order_no, batch_id, order_item_id, reason)
     -- V191（issue #7647）：报工纠偏行（cutting_report）允许同一 (批次 × 明细行) 多行
     --（分次报工 / 换批次后再换回）；派工两条腿的唯一性不变。
-    WHERE deleted = 0 AND reason <> 'cutting_report';
+    WHERE deleted = 0 AND reason NOT IN ('cutting_report', 'cutting_report_revoked');
 -- V143（issue #5865）幂等闸 ②：盘点**同一 run × 批次**至多一行（网络重试 / 连点不得双记）。
 -- 谓词 `stocktake_run_id IS NOT NULL` ⇒ 不带运行标识的扣料行一行都不受影响。
+CREATE INDEX IF NOT EXISTS idx_batch_consumption_work_log
+    ON stock_batch_consumptions (tenant_id, work_log_id)
+    WHERE deleted = 0 AND work_log_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uk_batch_consumption_stocktake
     ON stock_batch_consumptions (tenant_id, stocktake_run_id, batch_id)
     WHERE stocktake_run_id IS NOT NULL AND deleted = 0;
@@ -2530,7 +2546,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_batch_consumption_stocktake
 ALTER TABLE stock_batch_consumptions DROP CONSTRAINT IF EXISTS ck_batch_consumption_reason;
 ALTER TABLE stock_batch_consumptions
     ADD CONSTRAINT ck_batch_consumption_reason
-    CHECK (reason IN ('processing_order', 'processing_order_cancelled', 'stocktake', 'cutting_report'));
+    CHECK (reason IN ('processing_order', 'processing_order_cancelled', 'stocktake', 'cutting_report',
+                      'cutting_report_revoked'));
 ALTER TABLE stock_batch_consumptions DROP CONSTRAINT IF EXISTS ck_batch_consumption_source_shape;
 ALTER TABLE stock_batch_consumptions
     ADD CONSTRAINT ck_batch_consumption_source_shape
@@ -4912,8 +4929,12 @@ CREATE TABLE IF NOT EXISTS rework_orders (
     voided_at TIMESTAMP WITH TIME ZONE,
     voided_by VARCHAR(64),
     void_reason TEXT,
+    -- V279（issue #10813）：返工回退数量与来源（取消返工时还原）
+    reverted_qty NUMERIC(12,2),
+    reverted_from VARCHAR(16),
     CONSTRAINT ck_rework_orders_status CHECK (status IN ('draft', 'in_progress', 'done', 'cancelled')),
-    CONSTRAINT ck_rework_orders_source CHECK (source IN ('after_sales', 'worker'))
+    CONSTRAINT ck_rework_orders_source CHECK (source IN ('after_sales', 'worker')),
+    CONSTRAINT ck_rework_orders_reverted_from CHECK (reverted_from IS NULL OR reverted_from IN ('work_log', 'carry'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_rework_orders_no
     ON rework_orders (tenant_id, rework_no) WHERE deleted = 0;
@@ -5704,3 +5725,27 @@ COMMENT ON COLUMN finance_statement_lines.match_status IS
     'unmatched 无候选 / suggested 有候选待人工 / proposed 已建议待最终确认 / matched 最终确认已匹配';
 COMMENT ON COLUMN finance_statement_lines.match_mode IS
     'auto 自动建议 / manual 人工匹配';
+
+-- ================================================
+-- 占工移交记录（V279，issue #10813）
+-- 报工=占工；A 把整道工序的占工流水直接移交给同工序权限的 B（直接生效，无待接手状态）。
+-- ================================================
+CREATE TABLE IF NOT EXISTS production_operation_handovers (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    processing_order_id VARCHAR(64) NOT NULL REFERENCES processing_orders(id),
+    operation_id VARCHAR(64) NOT NULL,
+    from_worker_id VARCHAR(64) NOT NULL,
+    from_worker_name VARCHAR(64),
+    to_worker_id VARCHAR(64) NOT NULL,
+    to_worker_name VARCHAR(64),
+    reason VARCHAR(500),
+    created_by VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_operation_handovers_operation
+    ON production_operation_handovers (tenant_id, operation_id, created_at)
+    WHERE deleted = 0;
+COMMENT ON TABLE production_operation_handovers IS '占工移交记录（V279，issue #10813）：报工=占工，A 把整道工序的占工流水移交给同工序权限的 B，直接生效';
+

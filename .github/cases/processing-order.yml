@@ -3922,3 +3922,31 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: PG-102
+    legacy_id: ""
+    title: "报工撤销 / 占工移交 / 返工还原 / 截停继承统一进度（V279）"
+    domains:
+      - processing-order
+      - production
+      - backend-contract
+    tier: normal
+    tags: [processing-order, production, work-log, handover, revoke, backend-contract, no-llm]
+    truths_ref: []
+    precondition: "Mockito：ProductionProgressService 的 mapper 全部替身；工序 qty=10、done=6、正常报工 1 笔；裁剪报工带 cutting_report 批次分录；目标工人已绑定同一逻辑工序。"
+    user_inputs:
+      - "商家在加工单生产明细撤销某道工序的报工（勾选流水 + 原因；裁剪工序必须人工选择是否回冲库存）"
+      - "工人报工（=占工）后把整道工序直接移交给拥有同等工序权限的工人"
+    expectations: []
+    data_checks:
+      - "后台撤销：void 选中流水 → 重算 done_qty = carried_qty + Σ有效 normal qualified；作废命中活跃计件结算单。执行点 = ProductionProgressServiceTest#revokeRecomputesAndVoidsSettlement。"
+      - "裁剪报工撤销：reverse_stock 缺失 ⇒ 422；true 按流水反向冲销批次消耗；false 保留消耗并记录 kept。执行点 = #cuttingRevokeRequiresHumanStockChoice / #cuttingRevokeKeepDoesNotReverseStock。"
+      - "被返工单引用的流水不能直接撤销；占工移交：A 流水 voided、B 新流水 source=handover、批次消耗 work_log_id 转移、净进度不变；目标必须绑定同一逻辑工序。执行点 = #revokeBlockedByRework / #transferClaimMovesClaimAndStockLink / #transferTargetMustHaveSameOperationPermission。"
+      - "取消返工：work_log 来源恢复 normal 与原合格数。执行点 = #restoreReworkRestoresWorkLog。"
+    skip_reason: "[backend-contract] Java 服务层单测（零 LLM 行为），不进 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10813）：统一报工撤销/占工移交/返工还原/截停继承进度模型。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionProgressServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []

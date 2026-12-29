@@ -53,6 +53,11 @@ I4_ALIGNED: dict[str, dict[str, str]] = {
         "code_after": I4_NEW,
         "what": "扫码报工",
     },
+    "POST /api/admin/production/orders/{}/operations/{}/work-logs/revoke": {
+        "code_before": "order:list",
+        "code_after": I4_NEW,
+        "what": "撤销报工（V279 / issue #10813）",
+    },
     "POST /api/admin/production/orders/{}/print": {
         "code_before": "order:list",
         "code_after": I4_PRINT,

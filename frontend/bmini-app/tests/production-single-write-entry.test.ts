@@ -66,6 +66,8 @@ const PRODUCTION_SERVICE = path.join(SRC_ROOT, 'services', 'productionService.ts
 const SCAN_COMPLETE_ENDPOINT = '/api/worker/production/scan/complete'
 /** 同上的**字面量**形态（源码里的写法，判「端点片段真的在文件里」时用）。 */
 const SCAN_COMPLETE_ENDPOINT_LITERAL = "'/api/worker/production/scan/complete'"
+/** V279（issue #10813）：占工移交是独立写面（不是报工写面），端点具名放行。 */
+const HANDOVER_ENDPOINT_LITERAL = "'/api/worker/production/handover'"
 /**
  * 无码自由报工的端点（issue #6598）：`.../orders/{orderId}/operations/{operationId}/report`。
  *
@@ -228,14 +230,14 @@ describe('bmini 报工写面 = 两条具名路（issue #5647 G10 → #6598 改�
     // ② 现取：源码里 `/api/worker/production/**` 的 POST 动作端点，只许是这两条
     const detected = pieces.filter((piece) => piece.includes('/api/worker/production/'))
     expect(detected).toEqual([SCAN_COMPLETE_ENDPOINT_LITERAL,
-      "'/api/worker/production/orders/'"])
-    // ③ 报工面 POST 调用的**条数**：恰好 2 条（出现第三条写路 ⇒ 红，无豁免台账）
+      "'/api/worker/production/orders/'", HANDOVER_ENDPOINT_LITERAL])
+    // ③ 报工面 POST 调用的**条数**：2 条报工 + 1 条占工移交（V279，issue #10813）；出现第四条写路 ⇒ 红
     const postCalls = [...text.matchAll(/\bpost\s*(?:<[^(]*)?\(/g)]
       .filter((call) => {
         const window = text.slice(call.index, call.index + 600)
         return /\/api\/worker\/production\//.test(window)
       })
-    expect(postCalls).toHaveLength(2)
+    expect(postCalls).toHaveLength(3)
   })
 
   it('判据④：无码路径真的**不看码**（reportOperationFree 的 body 里不许出现 token）', () => {

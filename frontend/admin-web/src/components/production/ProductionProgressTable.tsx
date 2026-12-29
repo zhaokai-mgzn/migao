@@ -1,13 +1,15 @@
 'use client'
 
 import StatusBadge from '@/components/ui/StatusBadge'
+import RowActionLink from '@/components/ui/RowActionLink'
 import { chipToneClasses } from '@/lib/status-chip'
 // 工序显示名的**唯一**口径（issue #4621）：逻辑名 · 部位 —— 本表**不得**直接渲染变体名
 import { operationDisplayName } from '@/lib/operation-display'
 import { reportTimeText } from '@/lib/operation-list'
 import { PRICING_ENTRY_HREF } from '@/components/production/UnpricedNotice'
 import Link from 'next/link'
-import type { ProductionPosition } from '@/types'
+import type { ProductionOperation, ProductionPosition } from '@/types'
+import type { ProductionWorkLog } from '@/lib/batch-change'
 
 /**
  * 工序进度表（issue #4000，M4-H 按需单据渲染）
@@ -34,6 +36,12 @@ interface ProductionProgressTableProps {
   /** 后端 positions 段（snake_case 键）；缺省/空 → 空态 */
   positions?: ProductionPosition[]
   className?: string
+  /** 报工流水（V279，issue #10813）：撤销报工弹窗按 operation_id 取行 */
+  workLogs?: ProductionWorkLog[] | null
+  /** 是否显示「撤销报工」入口（权限 + 非终态由页面决定） */
+  canRevoke?: boolean
+  /** 点击撤销报工：把该工序的有效报工流水交给页面弹窗确认 */
+  onRevoke?: (op: ProductionOperation, logs: ProductionWorkLog[]) => void
 }
 
 /** 数量 + 单位（单位缺省时只显示数量，不留悬空空格） */
@@ -84,7 +92,7 @@ export function groupBySet(positions: ProductionPosition[]): SetPosition[] {
   }))
 }
 
-export default function ProductionProgressTable({ positions, className }: ProductionProgressTableProps) {
+export default function ProductionProgressTable({ positions, className, workLogs, canRevoke, onRevoke }: ProductionProgressTableProps) {
   // 套口径（issue #4784）：按读面的 `set_no`（樘窗组键）分组 —— **不再**按部位块个数当套数
   // （那正是「一樘布+纱+帘头 = 3 套」的口径分裂来源）。
   // 无工序的部位块先滤掉：否则「该套的第一个块恰好是空块」时套头会连块一起消失。
@@ -139,6 +147,7 @@ export default function ProductionProgressTable({ positions, className }: Produc
                       <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">报废</th>
                       <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">报工人</th>
                       <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">报工时间</th>
+                      {onRevoke && <th className="px-4 py-2.5 text-left font-medium whitespace-nowrap">操作</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -215,6 +224,23 @@ export default function ProductionProgressTable({ positions, className }: Produc
                           <td className="px-4 py-3 text-neutral-600 whitespace-nowrap" data-testid="op-reported-at">
                             {reportTimeText(op.reported_at) || '—'}
                           </td>
+                          {onRevoke && (() => {
+                            const opLogs = (workLogs ?? []).filter((log) => log.operation_id === op.id)
+                            return (
+                              <td className="right-0 px-4 py-3 whitespace-nowrap" data-testid="op-actions">
+                                <RowActionLink
+                                  size="xs"
+                                  tone="danger"
+                                  data-testid={`op-revoke-${op.id}`}
+                                  disabled={!canRevoke || opLogs.length === 0}
+                                  title={opLogs.length === 0 ? '没有可撤销的有效报工流水' : '撤销这道工序的报工'}
+                                  onClick={() => onRevoke(op, opLogs)}
+                                >
+                                  撤销报工
+                                </RowActionLink>
+                              </td>
+                            )
+                          })()}
                         </tr>
                       )
                     })}

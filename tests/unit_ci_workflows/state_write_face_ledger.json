@@ -1507,6 +1507,22 @@
       "anchor": ".set(ProcessingPositionOperation::getStatus, ProcessingPositionOperation.STATUS_DONE) .set(Processin"
     },
     {
+      "table": "processing_position_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionProgressService.java",
+      "symbol": "recomputeOperation",
+      "form": "lambda_set",
+      "params": "String operationId, Long tenantId",
+      "anchor": ".set(ProcessingPositionOperation::getStatus, status) .set(ProcessingPositionOperation::getDoneAt, doneAt)"
+    },
+    {
+      "table": "processing_position_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionProgressService.java",
+      "symbol": "recomputeOperation",
+      "form": "setStatus",
+      "params": "String operationId, Long tenantId",
+      "anchor": "op.setStatus(status); op.setDoneAt(doneAt);"
+    },
+    {
       "table": "finance_transactions",
       "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderFeeSupport.java",
       "symbol": "recordIncomeFinanceTransaction",

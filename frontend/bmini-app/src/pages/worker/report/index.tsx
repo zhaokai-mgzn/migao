@@ -40,7 +40,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Input, Text, View } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { fetchCurrentWorker, fetchWorkerPages, workerLogin } from '../../../services/workerService'
-import { completeByScan, scanResolve } from '../../../services/productionService'
+import { completeByScan, handoverCandidates, scanResolve, transferClaim, type HandoverCandidate } from '../../../services/productionService'
 import { searchBatchCandidates } from '../../../services/workerProductionBatchService'
 import { reportRework } from '../../../services/workerReworkService'
 import {
@@ -205,6 +205,23 @@ export default function WorkerReportPage() {
     submitting: boolean
     error: string | null
   } | null>(null)
+  /** 刚占工（报工）的那道工序：报工=占工，工人可把它直接移交给同工序权限的工人（V279，issue #10813）。 */
+  const [lastClaimed, setLastClaimed] = useState<{
+    orderId: string
+    operationId: string
+    operationName: string
+  } | null>(null)
+  const [handoverTarget, setHandoverTarget] = useState<{
+    orderId: string
+    operationId: string
+    operationName: string
+  } | null>(null)
+  const [handoverCandidatesList, setHandoverCandidatesList] = useState<HandoverCandidate[]>([])
+  const [handoverLoading, setHandoverLoading] = useState(false)
+  const [handoverSubmitting, setHandoverSubmitting] = useState(false)
+  const [handoverTo, setHandoverTo] = useState('')
+  const [handoverError, setHandoverError] = useState('')
+  const [handoverNotice, setHandoverNotice] = useState('')
   /**
    * 裁剪批次候选列表（issue #10798）：
    *  · 点输入框（focus）⇒ 先展示服务端给的「余量够裁剪」的同 SKU 前 8 条；
@@ -497,6 +514,15 @@ export default function WorkerReportPage() {
     if (res.success && res.data) {
       requestIdRef.current = ''
       requestKeyRef.current = ''
+      const claimedOrderId = String((state.view as any)?.order_id ?? '')
+      const claimedOperationId = String(res.data.operation_id ?? '')
+      if (claimedOrderId && claimedOperationId) {
+        setLastClaimed({
+          orderId: claimedOrderId,
+          operationId: claimedOperationId,
+          operationName: operationName(operation),
+        })
+      }
       setState((prev) =>
         applyReceipt(
           prev,
@@ -666,6 +692,39 @@ export default function WorkerReportPage() {
   // issue #10216：自动/手动报工成功后 operation 变为 null，但本部位规格仍在；
   // 是否渲染只由规格行是否存在决定（终端 H5 也没有 operation 门禁）。
   const currentSpecRows = currentPositionSpecRows(state.view)
+  /** 打开占工移交：读同工序权限的候选工人（V279，issue #10813）。 */
+  const openHandover = useCallback(async (target: { orderId: string; operationId: string; operationName: string }) => {
+    setHandoverTarget(target)
+    setHandoverCandidatesList([])
+    setHandoverTo('')
+    setHandoverError('')
+    setHandoverNotice('')
+    setHandoverLoading(true)
+    const res = await handoverCandidates(target.operationId)
+    if (res.success && res.data) {
+      setHandoverCandidatesList(res.data)
+    } else {
+      setHandoverError(res.message || '读取可接手工人失败，请重试')
+    }
+    setHandoverLoading(false)
+  }, [])
+
+  const submitHandover = useCallback(async () => {
+    if (!handoverTarget || !handoverTo || handoverSubmitting) return
+    setHandoverSubmitting(true)
+    setHandoverError('')
+    const res = await transferClaim(handoverTarget.orderId, handoverTarget.operationId, handoverTo)
+    if (res.success) {
+      const picked = handoverCandidatesList.find((c) => c.worker_id === handoverTo)
+      setHandoverNotice(`已移交给 ${picked?.worker_name || picked?.worker_no || '对方'}`)
+      setHandoverTarget(null)
+      setLastClaimed(null)
+    } else {
+      setHandoverError(res.message || '移交失败，请重试')
+    }
+    setHandoverSubmitting(false)
+  }, [handoverTarget, handoverTo, handoverSubmitting, handoverCandidatesList])
+
   // 候选批次（issue #10798）：点输入框先出前 8 条够裁批次，输入关键词再模糊匹配
   const batchQuery = batchSearch.trim()
   // 返工（issue #10139）：入口按 `rework` 页面键显隐；报返工任一工序工人可点（已定位到件 +
@@ -1047,7 +1106,71 @@ export default function WorkerReportPage() {
               <Text className='worker-report__success-meta' data-testid='worker-report-success-meta'>
                 {state.lastSuccess.workerName || '当前工人'} · {state.lastSuccess.reportedAt} 已记上
               </Text>
+              {lastClaimed ? (
+                <Button
+                  className='worker-report__handover-button'
+                  data-testid='worker-report-handover-entry'
+                  onClick={() => void openHandover(lastClaimed)}
+                >
+                  移交给他人
+                </Button>
+              ) : null}
             </View>
+          ) : null}
+
+          {handoverTarget ? (
+            <View className='worker-report__handover' data-testid='worker-report-handover'>
+              <Text className='worker-report__handover-title'>
+                移交「{handoverTarget.operationName}」给同工序权限的工人
+              </Text>
+              {handoverLoading ? (
+                <Text className='worker-report__handover-hint'>正在读取可接手工人…</Text>
+              ) : handoverCandidatesList.length === 0 ? (
+                <Text className='worker-report__handover-hint'>没有可接手的工人（需先绑定同一工序权限）</Text>
+              ) : (
+                <View className='worker-report__handover-list'>
+                  {handoverCandidatesList.map((candidate) => (
+                    <Button
+                      key={candidate.worker_id}
+                      className={`worker-report__handover-candidate${handoverTo === candidate.worker_id ? ' is-picked' : ''}`}
+                      data-testid={`worker-report-handover-candidate-${candidate.worker_id}`}
+                      onClick={() => setHandoverTo(candidate.worker_id)}
+                    >
+                      {candidate.worker_name || candidate.worker_no || '未命名工人'}
+                      {candidate.worker_no ? `（${candidate.worker_no}）` : ''}
+                    </Button>
+                  ))}
+                </View>
+              )}
+              {handoverError ? (
+                <Text className='worker-report__handover-error' data-testid='worker-report-handover-error'>
+                  {handoverError}
+                </Text>
+              ) : null}
+              <View className='worker-report__handover-actions'>
+                <Button
+                  className='worker-report__handover-confirm'
+                  data-testid='worker-report-handover-confirm'
+                  disabled={!handoverTo || handoverSubmitting ? true : undefined}
+                  onClick={() => void submitHandover()}
+                >
+                  {handoverSubmitting ? '移交中…' : '确认移交'}
+                </Button>
+                <Button
+                  className='worker-report__handover-cancel'
+                  data-testid='worker-report-handover-cancel'
+                  disabled={handoverSubmitting ? true : undefined}
+                  onClick={() => setHandoverTarget(null)}
+                >
+                  取消
+                </Button>
+              </View>
+            </View>
+          ) : null}
+          {handoverNotice ? (
+            <Text className='worker-report__handover-notice' data-testid='worker-report-handover-notice'>
+              {handoverNotice}
+            </Text>
           ) : null}
 
           {/* 报工失败 = 独立的红块（「这一笔没有记上」）—— 与扫码失败的临时提示分开，不互相冒充 */}

@@ -658,3 +658,17 @@
 .worker-report__rework-form > .worker-report__input,
 .worker-report__rework-form > .worker-report__error,
 .worker-report__rework-form > .worker-report__rework-actions { margin-top: 12px; }
+
+/* 占工移交（V279，issue #10813）：报工=占工，成功后可直接移交给同工序权限的工人 */
+.worker-report__success > .worker-report__handover-button { margin-top: 12px; }
+.worker-report__handover { margin-top: 16px; padding: 16px; border-radius: 12px; background: $bg-primary; border: 1px solid $border-color; }
+.worker-report__handover-title { display: block; @include font-size-scaled(28); font-weight: 600; color: $text-primary; }
+.worker-report__handover-hint { display: block; margin-top: 12px; @include font-size-scaled(24); color: $text-secondary; }
+.worker-report__handover-list { margin-top: 12px; display: flex; flex-wrap: wrap; }
+.worker-report__handover-candidate { margin: 0 12px 12px 0; padding: 12px 20px; @include font-size-scaled(24); border: 1px solid $border-color; border-radius: 8px; background: $bg-primary; color: $text-primary; }
+.worker-report__handover-candidate.is-picked { border-color: $primary-color; background: $primary-light; color: $brand-navy; font-weight: 600; }
+.worker-report__handover-error { display: block; margin-top: 12px; @include font-size-scaled(24); color: $error-color; }
+.worker-report__handover-actions { margin-top: 16px; display: flex; }
+.worker-report__handover-actions > .worker-report__handover-confirm { margin-right: 12px; }
+.worker-report__handover-confirm, .worker-report__handover-cancel { margin: 0; @include font-size-scaled(26); }
+.worker-report__handover-notice { display: block; margin-top: 16px; padding: 12px 16px; border-radius: 8px; background: $bg-primary; border: 1px solid $success-color; color: #047857; @include font-size-scaled(24); }

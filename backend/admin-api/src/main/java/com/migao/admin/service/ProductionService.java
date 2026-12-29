@@ -180,6 +180,10 @@ public class ProductionService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private StockBatchConsumptionService stockBatchConsumptionService;
 
+    /** 报工流水 ↔ 批次消耗关联（V279，issue #10813）：冻结文件新增能力下沉到独立服务。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private StockBatchConsumptionLinkService stockBatchConsumptionLinkService;
+
     /**
      * 套行读面（切片 ⓪.5，issue #4789）：把实例行落 {@code set_id}/{@code set_no}（V92 六列中的两列）。
      * 字段注入理由同上。
@@ -794,12 +798,15 @@ public class ProductionService {
             // ⚠️ `operation_name` = **工人端快照名**（变体名 `精裁-布`）：历史数据与其它消费者仍要读它，
             // **一字不动**；**web 界面不得渲染该键**（issue #4621）—— 界面显示下面的
             // `logical_name` + `position`（读时派生、**不写库**）。
+            view.put("id", log.getId());
+            view.put("operation_id", log.getOperationId());
             view.put("operation_name", operationName);
             view.put("logical_name", ProductionOperationQueryService.logicalOperationName(operationName));
             view.put("position", ProductionOperationQueryService.displayPosition(
                     operationName, positionKindByName.get(operationName)));
             view.put("worker_name", StringUtils.hasText(log.getWorkerName())
                     ? log.getWorkerName() : ReportedWorkers.UNSIGNED_WORKER);
+            view.put("qty", nz(log.getQty()));
             view.put("qualified_qty", nz(log.getQualifiedQty()));
             view.put("work_type", log.getWorkType());
             view.put("assigned_batch_no", log.getAssignedBatchNo());
@@ -1461,10 +1468,17 @@ public class ProductionService {
         if (cuttingItem != null) {
             result.put("assigned_batch_no", assignedBatchNo);
             result.put("actual_batch_no", actualBatchNo);
+            OffsetDateTime stockSince = OffsetDateTime.now();
             StockBatchConsumptionService.CuttingReportResult batch = stockBatchConsumptionService
                     .applyCuttingReport(tenantId, po.getProcessingOrderNo(), order.getOrderNo(),
                             op.getOrderItemId(), cuttingItem.getProductId(), cuttingItem.getSkuId(),
                             cuttingItem.getSkuCode(), cuttingBatchNo, qty);
+            // V279（issue #10813）：把本次批次分录关联到报工流水，撤销/移交才能精确按流水处理。
+            if (stockBatchConsumptionLinkService != null
+                    && StringUtils.hasText(str(result.get("work_log_id")))) {
+                stockBatchConsumptionLinkService.linkWorkLog(tenantId, po.getProcessingOrderNo(),
+                        op.getOrderItemId(), str(result.get("work_log_id")), op.getId(), stockSince);
+            }
             if (batch != null) {
                 // 回执三键（issue #7647）：工人屏据此显示「批次 + 余量」，余量不足时显式给缺口
                 result.put("batch_no", batch.batchNo());
@@ -1609,6 +1623,7 @@ public class ProductionService {
                 // 不能复用 ⇒ 只能显式标记。聚合据此**不按 0 计件**，并在报表上显式可见。
                 .priceState(op.getUnitPrice() == null ? PRICE_STATE_UNPRICED : PRICE_STATE_PRICED)
                 .workType(workType)
+                .source("report")
                 .assignedBatchNo(assignedBatchNo)
                 .actualBatchNo(actualBatchNo)
                 .workDate(businessClock.today())
@@ -1713,6 +1728,7 @@ public class ProductionService {
         if (advances) ProductionMaterialConsumptionMarker.markIfCutting(orderItemMapper, op, tenantId, businessClock);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("operation_id", op.getId());
+        result.put("work_log_id", workLog.getId());
         result.put("done_qty", doneQty);
         result.put("status", status);
         // 键名为**冻结契约**（bmini 扫工页 productionService.ts 消费），语义 = 加工单完工（生产完成）
@@ -2828,6 +2844,9 @@ public class ProductionService {
         view.put("is_start_marker", Boolean.TRUE.equals(op.getIsStartMarker()));
         view.put("status", op.getStatus() == null ? "pending" : op.getStatus());
         view.put("done_qty", nz(op.getDoneQty()));
+        view.put("carried_qty", nz(op.getCarriedQty()));
+        view.put("worker_id", op.getWorkerId());
+        view.put("worker_name", op.getWorkerName());
         // 报工三态数量（issue #7140，**只加不改**）：合格 / 返工 / 报废。
         // 🔴 返工 / 报废**既不推进进度也不计件**（既有口径，一字未改）—— 但它们是**质量读数**：
         // 此前只有米宝答得出（agent 的 worklog 读面），商家在生意管家的生产明细上**看不到**。

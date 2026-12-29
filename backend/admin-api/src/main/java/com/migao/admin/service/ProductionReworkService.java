@@ -101,6 +101,14 @@ public class ProductionReworkService {
     private final ReworkOrderService reworkOrderService;
     private final ClientRequestIdService clientRequestIdService;
 
+    /** 统一进度服务（V279，issue #10813）：作废计件结算单 / carry 返工；字段注入以不动既有构造装配。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    ProductionProgressService progressService;
+
+    /** 业务时钟（V279）：carry 返工的 work_date；缺省用系统本地日期（单测不装配时）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.time.BusinessClock businessClock;
+
     /**
      * 报返工（唯一写入口）：幂等占位 → 同一事务改记 + 回退 + 开单 → 结果快照。
      *
@@ -156,6 +164,11 @@ public class ProductionReworkService {
         //    这时若直接拒，工人就永远改记不了「刚记的那一笔」。
         AmendTarget target = resolveAmendTarget(tenantId, po.getId(), scan, identity);
         if (target == null) {
+            // V279（issue #10813）：截停继承的进度没有本单 normal 流水 ⇒ 以 carry 为目标返工。
+            Map<String, Object> carryResult = reportCarryRework(body, tenantId, identity, scan, order, po, reason);
+            if (carryResult != null) {
+                return carryResult;
+            }
             throw new BusinessException("REWORK_NO_REPORT_TO_AMEND",
                     "这项工作还没有可改记的报工（本次未记账）",
                     422,
@@ -225,6 +238,25 @@ public class ProductionReworkService {
                 identity.workerId(), identity.workerName(), normalLog.getId(),
                 // 件身份（V273 / issue #10643）：商品行 id；套号/部位只作展示快照（为 null = 存量实例，不猜）
                 op.getOrderItemId(), op.getSetId(), op.getSetNo(), op.getPositionName());
+        // V279（issue #10813）：返工单记录回退数量/来源；原流水指向返工单，取消时可还原。
+        if (rework != null && StringUtils.hasText(rework.getId())) {
+            reworkOrderMapper.update(null, new LambdaUpdateWrapper<ReworkOrder>()
+                    .eq(ReworkOrder::getId, rework.getId())
+                    .eq(ReworkOrder::getTenantId, tenantId)
+                    .eq(ReworkOrder::getDeleted, 0)
+                    .set(ReworkOrder::getRevertedQty, revertQty)
+                    .set(ReworkOrder::getRevertedFrom, "work_log"));
+            workLogMapper.update(null, new LambdaUpdateWrapper<ProductionWorkLog>()
+                    .eq(ProductionWorkLog::getId, normalLog.getId())
+                    .eq(ProductionWorkLog::getTenantId, tenantId)
+                    .eq(ProductionWorkLog::getDeleted, 0)
+                    .set(ProductionWorkLog::getReworkOrderId, rework.getId()));
+        }
+        // V279：返工回退计件 ⇒ 作废命中的活跃结算单（结算单是冻结快照，只能作废重开）。
+        if (progressService != null) {
+            progressService.voidSettlements(java.util.List.of(normalLog), tenantId,
+                    identity.workerId(), "报返工", now);
+        }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("rework_no", rework.getReworkNo());
@@ -242,6 +274,8 @@ public class ProductionReworkService {
         result.put("status", newStatus);
         result.put("order_completed", false);
         result.put("amended_work_log_id", normalLog.getId());
+        result.put("reverted_from", "work_log");
+        result.put("reverted_qty", revertQty);
         return result;
     }
 
@@ -428,6 +462,132 @@ public class ProductionReworkService {
     }
 
     /**
+     * 截停继承进度（carry）的返工（V279，issue #10813）：没有本单 normal 流水可改记时，
+     * 把 carry 当目标回退；不追溯旧单工资，取消返工按 carry 还原。
+     */
+    private Map<String, Object> reportCarryRework(Map<String, Object> body, Long tenantId,
+                                                   WorkerIdentity identity, Map<String, Object> scan,
+                                                   Order order, ProcessingOrder po, String reason) {
+        if (progressService == null) {
+            return null;
+        }
+        ProcessingPositionOperation carryOp = resolveCarryOperation(tenantId, po.getId(), scan, identity);
+        if (carryOp == null || nz(carryOp.getCarriedQty()).signum() <= 0) {
+            return null;
+        }
+        DocumentOperationLinkage.rejectManualReport(carryOp);
+        requireNoOpenRework(tenantId, carryOp);
+        BigDecimal carryQty = nz(carryOp.getCarriedQty());
+        BigDecimal qty = ProductionService.bd(body.get("qty"), carryQty);
+        if (qty == null || qty.signum() <= 0) {
+            throw BusinessException.validationError("返工数量必须大于 0");
+        }
+        BigDecimal revertQty = qty.min(carryQty);
+        var rework = reworkOrderService.createWorkerRework(tenantId, order.getId(), po.getId(),
+                carryOp.getId(), carryOp.getOperationName(), qty, reason.trim(),
+                identity.workerId(), identity.workerName(), null,
+                carryOp.getOrderItemId(), carryOp.getSetId(), carryOp.getSetNo(), carryOp.getPositionName());
+        if (rework != null && StringUtils.hasText(rework.getId())) {
+            reworkOrderMapper.update(null, new LambdaUpdateWrapper<ReworkOrder>()
+                    .eq(ReworkOrder::getId, rework.getId())
+                    .eq(ReworkOrder::getTenantId, tenantId)
+                    .eq(ReworkOrder::getDeleted, 0)
+                    .set(ReworkOrder::getRevertedQty, revertQty)
+                    .set(ReworkOrder::getRevertedFrom, "carry"));
+            // 让工人端「返工记录」聚合（按 work_type='rework' 流水）也能看到这笔 carry 返工；
+            // 它不计进度/计件（recompute 只累加 normal），取消返工时随返工单一起作废。
+            workLogMapper.insert(ProductionWorkLog.builder()
+                    .tenantId(tenantId)
+                    .processingOrderId(po.getId())
+                    .operationId(carryOp.getId())
+                    .operationName(carryOp.getOperationName())
+                    .workerId(identity.workerId())
+                    .workerName(identity.workerName())
+                    .qty(qty)
+                    .qualifiedQty(BigDecimal.ZERO)
+                    .workType("rework")
+                    .workDate(businessClockToday())
+                    .createdAt(OffsetDateTime.now())
+                    .source("rework")
+                    .reworkOrderId(rework.getId())
+                    .deleted(0)
+                    .build());
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        int rows = positionOperationMapper.update(null, new LambdaUpdateWrapper<ProcessingPositionOperation>()
+                .eq(ProcessingPositionOperation::getId, carryOp.getId())
+                .eq(ProcessingPositionOperation::getTenantId, tenantId)
+                .eq(ProcessingPositionOperation::getDeleted, 0)
+                .eq(ProcessingPositionOperation::getCarriedQty, carryQty)
+                .set(ProcessingPositionOperation::getCarriedQty, carryQty.subtract(revertQty))
+                .set(ProcessingPositionOperation::getUpdatedAt, now));
+        if (rows == 0) {
+            throw new BusinessException("REWORK_AMEND_CONFLICT",
+                    "工序「" + carryOp.getOperationName() + "」的进度刚被另一次提交改过（本次未记账）",
+                    409, "请刷新后再试");
+        }
+        ProcessingPositionOperation updated = progressService.recomputeOperation(carryOp.getId(), tenantId);
+        progressService.recomputeProcessingOrder(po.getId(), tenantId);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("rework_no", rework == null ? null : rework.getReworkNo());
+        result.put("operation_id", carryOp.getId());
+        result.put("order_item_id", rework == null ? carryOp.getOrderItemId() : rework.getOrderItemId());
+        result.put("set_no", rework == null ? carryOp.getSetNo() : rework.getSetNo());
+        result.put("position_name", rework == null ? carryOp.getPositionName() : rework.getPositionName());
+        result.put("operation_name", carryOp.getOperationName());
+        result.put("logical_name", ProductionOperationQueryService.logicalOperationName(carryOp.getOperationName()));
+        result.put("qty", qty);
+        result.put("done_qty", nz(updated.getDoneQty()));
+        result.put("status", updated.getStatus());
+        result.put("order_completed", false);
+        result.put("amended_work_log_id", null);
+        result.put("reverted_from", "carry");
+        result.put("reverted_qty", revertQty);
+        return result;
+    }
+
+    /** 在截停继承的工序里找 carry 目标（优先扫码给的工序；否则按件 + 绑定工序 + carry>0 唯一匹配）。 */
+    private ProcessingPositionOperation resolveCarryOperation(Long tenantId, String processingOrderId,
+                                                               Map<String, Object> scan, WorkerIdentity identity) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> operationView = (Map<String, Object>) scan.get("operation");
+        if (operationView != null) {
+            ProcessingPositionOperation op = productionService.requireActiveOperation(
+                    processingOrderId, String.valueOf(operationView.get("operation_id")), tenantId);
+            return nz(op.getCarriedQty()).signum() > 0 ? op : null;
+        }
+        String itemId = itemIdOf(scan);
+        if (!StringUtils.hasText(itemId)) {
+            return null;
+        }
+        List<String> bound = boundOperationsOf(identity);
+        List<ProcessingPositionOperation> ops = positionOperationMapper.selectList(
+                new LambdaQueryWrapper<ProcessingPositionOperation>()
+                        .eq(ProcessingPositionOperation::getTenantId, tenantId)
+                        .eq(ProcessingPositionOperation::getProcessingOrderId, processingOrderId)
+                        .eq(ProcessingPositionOperation::getOrderItemId, itemId)
+                        .eq(ProcessingPositionOperation::getDeleted, 0)
+                        .isNull(ProcessingPositionOperation::getVoidedAt));
+        ProcessingPositionOperation found = null;
+        if (ops != null) {
+            for (ProcessingPositionOperation op : ops) {
+                if (nz(op.getCarriedQty()).signum() <= 0) {
+                    continue;
+                }
+                if (!bound.isEmpty() && !bound.contains(
+                        ProductionOperationQueryService.logicalOperationName(op.getOperationName()))) {
+                    continue;
+                }
+                if (found != null) {
+                    return null; // 多道 carry 工序 ⇒ 不猜
+                }
+                found = op;
+            }
+        }
+        return found;
+    }
+
+    /**
      * 找出「这件的这道活、本人最近一笔『正常』报工」。
      *
      * <p>🔴 两条路径（顺序即优先级）：</p>
@@ -534,6 +694,10 @@ public class ProductionReworkService {
         return worker == null
                 ? List.of()
                 : com.migao.admin.worker.WorkerOperations.storedList(worker.getWorkerOperations());
+    }
+
+    private java.time.LocalDate businessClockToday() {
+        return businessClock == null ? java.time.OffsetDateTime.now().toLocalDate() : businessClock.today();
     }
 
     private static BigDecimal nz(BigDecimal value) {

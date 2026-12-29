@@ -69,6 +69,10 @@ public class WorkerProductionController {
      */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     ProductionReworkService productionReworkService;
+
+    /** 统一进度服务（V279，issue #10813）：占工移交 / 候选工人。字段注入以不动既有构造装配。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    com.migao.admin.service.ProductionProgressService productionProgressService;
     /**
      * 工人档案（issue #7749 / #9822）：只读一处 —— 这位工人**绑定的工序集合**。
      *
@@ -262,6 +266,47 @@ public class WorkerProductionController {
      * <p>body：{@code token}（必填）+ {@code reason}（必填，≤500 字）+ 可选 {@code operation_id} / {@code qty}。
      * 服务端把这件这道工序**最近一笔「正常」报工改记为返工**（回退进度与计件）并生成返工单。</p>
      */
+    /**
+     * 占工移交（V279，issue #10813）：把整道工序的占工流水交给同工序权限的工人，直接生效。
+     *
+     * <p>body：{@code order_id} + {@code operation_id} + {@code to_worker_id} + 可选 {@code reason}。
+     * 身份只从工人 session 解；A 只能移交自己占工的工序。</p>
+     */
+    @PostMapping("/handover")
+    public ApiResponse<Map<String, Object>> transferClaim(
+            @RequestBody(required = false) Map<String, Object> body,
+            @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId) {
+        WorkerIdentity identity = requireWorker(sessionId);
+        requireHandoverWired();
+        return ApiResponse.success(productionProgressService.transferClaim(
+                text(body, "order_id"), text(body, "operation_id"), text(body, "to_worker_id"),
+                text(body, "reason"), TenantContext.getTenantId(), identity.workerId(), false));
+    }
+
+    /** 可接手的同工序权限工人（V279，issue #10813）。 */
+    @GetMapping("/handover-candidates")
+    public ApiResponse<java.util.List<Map<String, Object>>> handoverCandidates(
+            @RequestParam("operation_id") String operationId,
+            @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId) {
+        WorkerIdentity identity = requireWorker(sessionId);
+        requireHandoverWired();
+        return ApiResponse.success(productionProgressService.handoverCandidates(
+                operationId, TenantContext.getTenantId(), identity.workerId()));
+    }
+
+    private static String text(Map<String, Object> body, String key) {
+        Object value = body == null ? null : body.get(key);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private void requireHandoverWired() {
+        if (productionProgressService == null) {
+            throw new com.migao.admin.exception.BusinessException("HANDOVER_UNAVAILABLE",
+                    "占工移交暂不可用：服务未接线", 503,
+                    "请让管理员确认后端版本后再试；本次没有写入任何数据");
+        }
+    }
+
     @PostMapping("/rework")
     public ApiResponse<Map<String, Object>> reportRework(
             @RequestBody(required = false) Map<String, Object> body,

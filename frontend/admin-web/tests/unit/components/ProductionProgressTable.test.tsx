@@ -1,11 +1,11 @@
-// case_ids: PP-011, UI-188
+// case_ids: PP-011, UI-188, UI-213
 // PP-011（issue #4000，M4-H 按需单据渲染）：加工单生产明细 —— 工序进度表按部位分组渲染、
 // 状态（待做/已完成）与空态。
 // ⚠️ 原「必完工序标记（is_must_finish）」已随 issue #4961 退场（完工口径 = 全部工序实例全绿）
 // ⇒ 本文件的夹具不再带该键，判据换成反向断言（见 #4961-⑤）。
 // 真值源：docs/curtain-production-rules.md §2 工序库 / §5 扫码报工闭环。
-import { describe, expect, it } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import ProductionProgressTable from '@/components/production/ProductionProgressTable'
 import type { ProductionPosition } from '@/types'
 
@@ -501,4 +501,23 @@ describe('ProductionProgressTable 套维（issue #4784）', () => {
     expect(screen.queryByTestId('position-group-空块')).toBeNull()
     expect(screen.getByTestId('position-group-布艺遮光帘A 米白')).toBeInTheDocument()
   })
+  it('提供 onRevoke 时按工序显示撤销入口，并把该工序流水交给回调（V279）', () => {
+    const logs = [
+      { id: 'log-1', operation_id: 'op-1', worker_name: '张三', qty: 2, qualified_qty: 2, work_type: 'normal' },
+    ]
+    const onRevoke = vi.fn()
+    render(
+      <ProductionProgressTable
+        positions={positions}
+        workLogs={logs}
+        canRevoke
+        onRevoke={onRevoke}
+      />,
+    )
+
+    fireEvent.click(screen.getByTestId('op-revoke-op-1'))
+    expect(onRevoke).toHaveBeenCalledWith(expect.objectContaining({ id: 'op-1' }), [logs[0]])
+    expect(screen.getByTestId('op-revoke-op-2')).toBeDisabled()
+  })
+
 })

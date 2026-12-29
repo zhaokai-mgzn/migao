@@ -1,4 +1,4 @@
-// case_ids: PP-011, PG-019, PP-014, OR-072, PP-024
+// case_ids: PP-011, PG-019, PP-014, OR-072, PP-024, UI-213
 // PP-011（issue #4000，M4-H 按需单据渲染）：加工单生产明细页 /processing-orders/{id}/production
 // —— 头部（加工单号/订单号/状态/进度/交期）+ 工序进度表 + 计件汇总 + 打印任务卡入口，
 // 接口失败要有友好错误提示与重试（不白屏）。
@@ -40,6 +40,7 @@ const mockGetPiecework = vi.fn()
 const mockInstantiate = vi.fn()
 const mockRecordPrint = vi.fn()
 const mockRevokeQrToken = vi.fn()
+const mockRevokeWorkLogs = vi.fn()
 // issue #4287：撤销后的**恢复半边**（重新生成二维码）—— 必须是**窄**接口，不得复用 instantiate
 // （instantiate 的签名幂等判据在改价后会软删实例、清掉 done_qty ⇒ 连带清掉计件工资）。
 const mockRegenerateQrToken = vi.fn()
@@ -61,6 +62,7 @@ vi.mock('@/lib/api', () => ({
     instantiate: (...args: unknown[]) => mockInstantiate(...args),
     recordPrint: (...args: unknown[]) => mockRecordPrint(...args),
     revokeQrToken: (...args: unknown[]) => mockRevokeQrToken(...args),
+    revokeWorkLogs: (...args: unknown[]) => mockRevokeWorkLogs(...args),
     regenerateQrToken: (...args: unknown[]) => mockRegenerateQrToken(...args),
     repriceUnpricedInstances: (...args: unknown[]) => mockRepriceUnpricedInstances(...args),
     // issue #4949：本 mock 此前**缺** `getStuckPoints` ⇒ 页面调用时抛 TypeError 被 try/catch 吞掉
@@ -993,4 +995,36 @@ describe('加工单生产明细页 — 路线来源提示（PP-014）', () => {
     await waitFor(() => expect(screen.getByTestId('production-header')).toBeInTheDocument())
     expect(screen.queryByTestId('batch-change-notice')).not.toBeInTheDocument()
   })
+  it('V279 撤销报工：弹窗勾选流水 + 原因，裁剪工序必须选择是否回冲库存', async () => {
+    mockUseAuthStore.mockReturnValue({
+      user: { id: 'u-1', name: '运营', roles: ['operator'], permissions: ['processing:manage', 'production:manage'] },
+    })
+    mockGetOrderOperations.mockResolvedValue(ok({
+      ...OPERATIONS,
+      positions: OPERATIONS.positions.map((position) => ({
+        ...position,
+        operations: (position.operations ?? []).map((op: any) =>
+          op.id === 'op-1' ? { ...op, logical_name: '裁剪' } : op),
+      })),
+      work_logs: [
+        { id: 'log-1', operation_id: 'op-1', worker_name: '张三', qty: 2, qualified_qty: 2,
+          work_type: 'normal', created_at: '2026-12-29T09:00:00+08:00' },
+      ],
+    }))
+    mockRevokeWorkLogs.mockResolvedValue(ok({ revoked_count: 1, operation_id: 'op-1', done_qty: 0, status: 'pending' }))
+    render(<ProductionDetailPage />)
+
+    const entry = await screen.findByTestId('op-revoke-op-1')
+    await userEvent.click(entry)
+    const reason = await screen.findByTestId('production-revoke-report-reason')
+    await userEvent.type(reason, '数量记错了')
+    await userEvent.click(screen.getByTestId('production-revoke-report-stock-reverse'))
+    await userEvent.click(screen.getByTestId('production-revoke-report-confirm'))
+
+    await waitFor(() => expect(mockRevokeWorkLogs).toHaveBeenCalledWith(
+      'order-uuid-1', 'op-1', { work_log_ids: ['log-1'], reason: '数量记错了', reverse_stock: true },
+    ))
+    expect(await screen.findByTestId('production-revoke-report-notice')).toBeTruthy()
+  })
+
 })

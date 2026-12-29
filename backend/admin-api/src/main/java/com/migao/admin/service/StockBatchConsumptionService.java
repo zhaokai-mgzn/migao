@@ -580,8 +580,8 @@ public class StockBatchConsumptionService {
     // ══════════════════════════════════════════════════════════════════════════════════
 
     /** 本族「耗料」来源（作废回补按这些来源的**净额**回补；盘点行不带加工单号，天然不在此列） */
-    private static final List<String> MATERIAL_REASONS =
-            List.of(REASON_PROCESSING_ORDER, REASON_PROCESSING_ORDER_CANCELLED, REASON_CUTTING_REPORT);
+    private static final List<String> MATERIAL_REASONS = List.of(REASON_PROCESSING_ORDER,
+            REASON_PROCESSING_ORDER_CANCELLED, REASON_CUTTING_REPORT, "cutting_report_revoked");
 
     /** 裁剪报工确认批次的一次结论（回执给工人屏用） */
     public record CuttingReportResult(String batchNo, BigDecimal batchRemaining, BigDecimal shortageMeters) {

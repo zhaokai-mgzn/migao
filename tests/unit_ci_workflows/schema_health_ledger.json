@@ -12,6 +12,16 @@
       "why": "一行要同时承载「卖的是什么（商品+工艺规格）/ 怎么卖（售卖方式、整卷分配）/ 定价依据（V180：sku_id/sku_code/price_source/price_client_unit_price）」三类事实 —— 见 docs/wiki/Domain-Modeling.md §二；V261 材料消耗时点 material_consumed_at（issue #10463）+1",
       "plan": "定价依据 → 拆到 order_item_pricing_events（与改价审批 P1-2 同批）；工艺规格 → 版本化 JSONB（issue #7359 承接，未排期）"
     },
+    "processing_position_operations": {
+      "columns": 32,
+      "why": "报工撤销/占工移交/截停统一进度（V279，issue #10813）：显式继承进度 carried_qty + carried_from_operation_id 两列（进度投影 = carried_qty + Σ有效 normal 流水）",
+      "plan": "继承进度 → 独立 operation_carried_progress（operation_id 主键）或并入进度事件表（issue #10813 承接，未排期）"
+    },
+    "rework_orders": {
+      "columns": 31,
+      "why": "报工撤销/占工移交/截停统一进度（V279，issue #10813）：返工改记保留 reverted_qty + reverted_from 两列（来源 work_log / carry）",
+      "plan": "回退来源 → 独立 rework_reversion 表（rework_id 主键）或并入返工动作日志（issue #10813 承接，未排期）"
+    },
     "processing_orders": {
       "columns": 32,
       "why": "订单作废联动（V250，issue #10182）：加工单需要与订单/报工共用同一组作废三列（voided_at / voided_by / void_reason），同时保留既有 cancelled_at / cancelled_reason 取消失败语义；三列均为幂等追加",
