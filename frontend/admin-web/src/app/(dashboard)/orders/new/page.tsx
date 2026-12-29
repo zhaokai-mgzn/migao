@@ -107,7 +107,6 @@ import { useOptionCatalog } from '@/lib/option-catalog'
 import {
   selectedTiebackConfigs,
   optionAutoFeeRowId,
-  syncTiebackAutoFeeRow,
 } from '@/lib/tieback-auto-fee'
 import { applyExtraMaterialsToCalc } from '@/lib/extra-material'
 import {
@@ -1782,14 +1781,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     })
   }, [lineItems])
 
-  // ===== 绑带自动加工费行（issue #10507）=====
-  // 选择新式/老式绑带且有租户自动费规则时，自动补一条「风格名 / 套 / 开数（或固定 1）/ 默认单价」；
-  // 商家改过的单价保留；取消绑带/关闭自动费时移除；删除过则记住，不强行补回。
+  // ===== 特殊加工点选与「添加自定义费用」解耦（issue #10860）=====
+  // 用户裁定：特殊加工的点选项目不自动计入自定义费用（不再自动补绑带加工费行）；
+  // 仅保留「取消特殊加工 ⇒ 清掉其额外用料手改覆盖」的清理（额外用料规则仍随点选生效）。
   useEffect(() => {
     setLineItems((prev) => {
       let changed = false
       const next = prev.map((it) => {
-        const patch = syncTiebackAutoFeeRow(it, optionCatalog)
         const allowedOptionKeys = new Set(
           selectedTiebackConfigs(optionCatalog, it).map((config) => `option:${config.optionName}`),
         )
@@ -1801,13 +1799,9 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
             clearOverride = true
           }
         }
-        if (!patch && !clearOverride) return it
+        if (!clearOverride) return it
         changed = true
-        return {
-          ...it,
-          ...(patch ?? {}),
-          ...(clearOverride ? { extraMaterialOverrides: overrides } : {}),
-        }
+        return { ...it, extraMaterialOverrides: overrides }
       })
       return changed ? next : prev
     })

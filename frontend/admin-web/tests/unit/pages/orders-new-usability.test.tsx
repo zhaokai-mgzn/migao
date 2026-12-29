@@ -1,4 +1,4 @@
-// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206, UI-212, UI-214, UI-215
+// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206, UI-212, UI-214, UI-215, UI-226
 // @vitest-environment jsdom
 /**
  * 新建订单页可用性修复（issue #10563）：
@@ -482,5 +482,16 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     expect(row.className).toContain('flex-wrap')
     expect(row.className).toContain('gap-x-6')
     expect(row.contains(date)).toBe(true)
+  })
+})
+
+describe('issue #10860：进入新增订单页默认展示用料模块（用料 / 米数 / 费用小计）', () => {
+  it('空表单默认渲染 用料 / 米数 / 费用小计（用料下拉占位可点前禁用）', async () => {
+    render(<NewOrderPage />)
+    const mod = await screen.findByTestId('empty-material-module')
+    expect(mod).toHaveTextContent('用料')
+    expect(within(mod).getByLabelText('用料')).toBeDisabled()
+    expect(within(mod).getByLabelText('米数')).toBeInTheDocument()
+    expect(within(mod).getByLabelText('费用小计')).toBeInTheDocument()
   })
 })

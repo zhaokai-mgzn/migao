@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -521,6 +521,16 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     // 提示紧跟模块名「加工项」之后（在列表之前）
     expect(appearsBefore(title, hint)).toBe(true)
     expect(appearsBefore(hint, within(step3).getByTestId('processing-item-list'))).toBe(true)
+  })
+
+  it('issue #10860：特殊加工点选不自动计入「添加自定义费用」（manual-fee-rows 不因点选出现）', async () => {
+    await setupLine()
+    fireEvent.click(screen.getByRole('button', { name: '加铅块' }))
+    expect(screen.getByTestId('special-option-fees')).toBeInTheDocument()
+    expect(screen.queryByTestId('manual-fee-rows')).toBeNull()
+    // 添加入口仍独立可用
+    fireEvent.click(screen.getByRole('button', { name: '添加自定义费用' }))
+    expect(screen.getByTestId('manual-fee-rows')).toBeInTheDocument()
   })
 
   it('issue #10843：「特殊选项」改名「特殊加工」；「加工费名称」改名「自定义收费名称」', async () => {

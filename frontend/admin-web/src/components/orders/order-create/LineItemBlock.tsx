@@ -8,7 +8,6 @@
  */
 import { useEffect, useState } from 'react'
 import { FONT_PX_10, FONT_PX_11 } from '@/lib/design-tokens'
-import Link from 'next/link'
 import { Check, Pencil, RotateCcw, X } from 'lucide-react'
 import { RECOGNIZE_SOURCE_TAG } from '@/lib/image-recognize'
 import { type FeePreviewRow } from '@/lib/api'
@@ -41,7 +40,6 @@ import {
 } from '@/lib/order-create/types'
 import {
   OPEN_COUNT_LABEL,
-  PRICING_ENTRY,
   SPLICE_OVERRIDE_OPTIONS,
   UNPRICED_NO_COMPOSITION,
   formatAmount,
@@ -1163,7 +1161,6 @@ export function LineItemBlock({
                           <NumberInput
                             data-testid="fee-subtotal-input"
                             aria-label="费用小计（元）"
-                            placeholder="元"
                             value={feeSubtotal}
                             onChange={(next) => {
                               const subtotal = nonNegativeOrNull(next)
@@ -1212,14 +1209,6 @@ export function LineItemBlock({
                       <span data-testid="fee-combination-no-composition" className="text-amber-600">
                         缺选配信息 ⇒ 这行还没匹配到加工费组合，无法就地改单价
                       </span>
-                    )}
-                    {feeIsUnpriced && (
-                      <Link
-                        href={PRICING_ENTRY}
-                        className="text-primary-600 underline underline-offset-2 hover:text-primary-700"
-                      >
-                        去「生产设置 → 加工费组合」定价
-                      </Link>
                     )}
                   </div>
                 </div>

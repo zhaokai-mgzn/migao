@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221, UI-224
+// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221, UI-224, UI-226
 // @vitest-environment jsdom
 /**
  * 下单页「加工费计价预览」接线（issue #4450 · 前置 #4406）。
@@ -363,6 +363,9 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     expect(within(block).getByTestId('fee-combination-name')).toHaveTextContent('布帘 + 韩褶')
     // issue #10849：未定价提示改为完整说明，放在价格输入框后面（不再显示「未定价」）
     expect(within(block).queryByTestId('fee-unit-price')).toBeNull()
+    // issue #10860：费用小计输入框默认为空（无「元」占位）；去掉定价链接
+    expect(within(block).getByTestId('fee-subtotal-input').getAttribute('placeholder') || '').toBe('')
+    expect(within(block).queryByRole('link', { name: /加工费组合/ })).toBeNull()
     const hint = within(block).getByTestId('fee-unpriced-hint')
     expect(hint).toHaveTextContent(
       '所选组合未定价，请手动输入价格，当前组合定价后将自动保存至「生产设置 → 加工费组合」方便后续使用。'
@@ -746,7 +749,8 @@ const pricingFaceRedirect = (): string => {
  */
 const expectPricingEntriesAreSameSourced = () => {
   const links = screen.getAllByRole('link', { name: /加工费组合/ })
-  expect(links.length).toBeGreaterThanOrEqual(2)
+  // issue #10860：加工项区块的「去「生产设置 → 加工费组合」定价」已去掉 ⇒ 只剩告警区入口
+  expect(links.length).toBeGreaterThanOrEqual(1)
   const pointer = backendPricingPointer()
   for (const link of links) {
     expect(link.textContent).toContain(pointer)
