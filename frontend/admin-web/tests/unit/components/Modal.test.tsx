@@ -102,6 +102,16 @@ describe('Modal Component', () => {
     expect(within(dialog).getByText('保存')).toBeInTheDocument()
   })
 
+  it('issue #10856：外壳清掉 margin（!m-0）——父级 space-y-* 不许把 fixed 遮罩/对话框下推', () => {
+    render(<Modal open onClose={vi.fn()} title="弹窗标题">Content</Modal>)
+    const dialog = screen.getByRole('dialog')
+    const wrapper = dialog.closest('.fixed')
+    expect(wrapper).not.toBeNull()
+    // 红证：去掉 `!m-0` ⇒ 本断言红；页面上 `space-y-4 > :not([hidden]) ~ :not([hidden])`
+    // 会把非首个子元素的 margin-top 加在本层上（实测下推 16px = 遮罩盖不到顶 + 不居中）
+    expect(wrapper?.className).toContain('!m-0')
+  })
+
   // ── F26（issue #10564）：对话框焦点管理与关闭按钮可访问名 ──
 
   it('F26：关闭按钮（data-testid=modal-close）有独立可读名「关闭」，X 图标对辅助技术隐藏', () => {

@@ -24,7 +24,7 @@
 // 判据：tests/unit/components/SkuPicker.test.tsx（会红）
 // 类级守卫：tests/unit/sku-id-input-guard.test.ts（任何页面再手拼 SKU 文本输入 ⇒ 红）
 
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Layers, Search } from 'lucide-react'
 import { productApi } from '@/lib/api'
 import { formatStockQuantity } from '@/lib/stock-quantity'
@@ -79,6 +79,8 @@ export default function SkuPicker({
   const [options, setOptions] = useState<Product[]>([])
   /** 商品搜索读失败：与「输入关键词搜索商品」空态**互斥**（issue #6691） */
   const [searchFailed, setSearchFailed] = useState(false)
+  /** 搜索进行中：首屏/输入时先给加载态，不拿「输入关键词搜索商品」空态冒充（避免打开即闪空态再弹数据） */
+  const [searching, setSearching] = useState(true)
   const [picked, setPicked] = useState<Product | null>(null)
   const [skus, setSkus] = useState<ProductSku[]>([])
   const [skuLoading, setSkuLoading] = useState(false)
@@ -87,6 +89,7 @@ export default function SkuPicker({
   const groupName = useId()
 
   const search = useCallback(async () => {
+    setSearching(true)
     try {
       const res = await productApi.getProducts({
         keyword: keyword || undefined,
@@ -98,10 +101,19 @@ export default function SkuPicker({
     } catch {
       // 拦截器已 toast；此处只标失败态（列表保持不清零 —— 故障不冒充「搜不到」）
       setSearchFailed(true)
+    } finally {
+      setSearching(false)
     }
   }, [keyword])
 
+  // 首屏立刻搜（不等 300ms 防抖）——防抖只服务于用户输入；否则「点开弹窗」会先闪空态再出数据。
+  const initialSearchedRef = useRef(false)
   useEffect(() => {
+    if (!initialSearchedRef.current) {
+      initialSearchedRef.current = true
+      void search()
+      return
+    }
     const timer = setTimeout(() => void search(), 300)
     return () => clearTimeout(timer)
   }, [search])
@@ -146,8 +158,9 @@ export default function SkuPicker({
               className="flex-1 min-w-0 bg-transparent text-sm focus:outline-none placeholder:text-neutral-600"
             />
           </div>
-          {/* 堆叠时（容器 < 560px）收紧列表高度：默认态仍要塞进 1440×700 一屏（UI-161） */}
-          <div className="max-h-48 min-h-[4.5rem] overflow-auto @[560px]:max-h-72 @[560px]:min-h-[7rem]">
+          {/* 堆叠时（容器 < 560px）收紧列表高度：默认态仍要塞进 1440×700 一屏（UI-161）。
+              定高（h-* 而非 min-h/max-h）：数据到达后列表长高会把弹窗撑大、整窗重新居中 ⇒ 顿挫感。 */}
+          <div className="h-48 overflow-auto @[560px]:h-72">
             {options.map((product) => (
               <button
                 key={product.id}
@@ -180,6 +193,13 @@ export default function SkuPicker({
                   重试
                 </button>
               </div>
+            ) : searching ? (
+              <div
+                data-testid={`${testIdPrefix}-product-search-loading`}
+                className="px-3 py-4 text-sm @[560px]:py-6 text-neutral-400 text-center"
+              >
+                加载中…
+              </div>
             ) : (
               options.length === 0 && (
                 <div className="px-3 py-4 text-sm @[560px]:py-6 text-neutral-400 text-center">
@@ -199,7 +219,7 @@ export default function SkuPicker({
             <Layers className="w-4 h-4 text-neutral-400 shrink-0" />
             <span className="text-sm text-neutral-600">{title}</span>
           </div>
-          <div className="max-h-48 min-h-[4.5rem] overflow-auto @[560px]:max-h-72 @[560px]:min-h-[7rem]">
+          <div className="h-48 overflow-auto @[560px]:h-72">
             {!picked && (
               <div className="px-3 py-4 text-sm @[560px]:py-6 text-neutral-400 text-center">
                 先在左侧选一个商品

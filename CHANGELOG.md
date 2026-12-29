@@ -178,6 +178,12 @@
 - 新增工人端搜索端点 `GET /api/worker/production/batch-candidates?operation_id=&keyword=`（无工人 session ⇒ 401；范围 = 同一 SKU 且余量 ≥ 应做数量的批次，与扫码候选同一份取数与 SKU 判据，不扩大为同商品其他 SKU / 全租户；空关键词回前 8 条，有关键词回前 20 条）。
 - 整单批量报工页（`/s/b/<短码>`）每项「实际批次」输入框同口径处理，两页一套交互。
 
+### 出库单新建弹窗居中修复 + 打开即加载（2026-12-29，issue #10856）
+
+- 修复弹窗被父级 `space-y-*` 间距规则下推 16px 的问题（遮罩顶部盖不到 + 对话框相对视口偏下、看起来不居中）；类级兜底：`.fixed` 元素统一不受兄弟间距影响。
+- SKU 选择器打开即发起搜索（不再等 300ms 防抖）、搜索中显示加载态而不闪「输入关键词搜索商品」空态；两栏列表区改定高，数据到达不再撑高弹窗导致整窗跳动。
+- 判据：`frontend/admin-web/tests/unit/components/Modal.test.tsx`、`frontend/admin-web/tests/unit/components/SkuPicker.test.tsx`、`frontend/admin-web/tests/unit/fixed-overlay-margin-guard.test.ts`。
+
 ### 水洗唛抬头保存前校验空格 / 不可见字符（2026-12-29，issue #10801）
 
 - 客户详情「水洗唛抬头」保存前校验：含空格（半角 / 全角）、制表符、换行、零宽字符等空白 / 不可见字符 ⇒ 提示错误并拦截提交（不再静默 trim 后保存）；后端写面同样以 400 拒绝。
