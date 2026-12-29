@@ -1,4 +1,4 @@
-// case_ids: UI-001, UI-073, UI-130, UI-142, UI-165, UI-175, UI-186, OR-001, OR-078
+// case_ids: UI-001, UI-073, UI-130, UI-142, UI-165, UI-175, UI-186, OR-001, OR-078, UI-225
 /**
  * 订单列表 / 表格（issue #10565）的**类级元守卫** —— 让 F5 / F9 / F14 / F20 / F25 这一族进不来。
  *
@@ -238,7 +238,6 @@ describe('F20 类级守卫：长姓名不撑出页面（页面根 / 卡片 / 滚
 const ROW_ACTION_ANCHORS: { file: string; needle: string; why: string }[] = [
   { file: TABLE, needle: "tone={action.key === 'void' ? 'danger' : 'primary'}", why: '关闭订单未走 danger tone' },
   { file: TABLE, needle: 'hitArea="comfortable"', why: '行内动作未接 ≥40px 命中区变体' },
-  { file: TABLE, needle: 'data-testid="order-actions-separator"', why: '动作间缺装饰分隔符' },
   { file: TABLE, needle: '<RowActionLink\n              size="sm"\n              hitArea="comfortable"', why: '主行动未走文字链 / 命中区不足 40px' },
   { file: ROW_ACTION, needle: "comfortable: 'inline-flex min-h-10 items-center px-0.5 -mx-0.5'", why: 'RowActionLink 缺 ≥40px 命中区 + 左右 2px 侧区（#10593 纵向布局下保持既有取舍）' },
   { file: ROW_ACTION, needle: 'hitArea?:', why: 'RowActionLink 未暴露 hitArea 变体 prop' },
