@@ -17,6 +17,13 @@
 - 三源+镜像同批：前端 `menu.ts`、`MenuController`、`AuthService`、ai-agent `menu_navigator.py` / `page_registry.py` / 技能提示词、rbac manifest/readings、面包屑、路由守卫、页面上下文登记、相关守卫台账与测试均同步。
 - 判据：`frontend/admin-web/tests/unit/pages/settings.test.tsx`、`lib/config-center-domains.test.ts`、`components/Sidebar.test.tsx`、`lib/menu-nav.test.ts`、`tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py`、`test_menu_navigator.py`、`test_agent_permission_parity.py`、`test_rbac_derived_pages.py`、`backend/admin-api/src/test/java/com/migao/admin/controller/MenuControllerTest.java`、`AuthServiceTest.java`；用例 UI-217。
 
+### 加工单生产明细页“计件汇总”改为单卡双列紧凑布局（2026-12-29，issue #10833）
+
+- 「计件汇总」标题与「计件合计 ¥X.XX」合并到同一行，公式说明（Σ 合格数量 × 工序单价 × 系数，不含返工/报废）收进合计旁的 ⓘ 悬浮提示，不再常驻占一行。
+- 「按工序 | 按工人」在 md 及以上并排两列（窄屏自动上下堆叠），去掉两张表各自的外框/灰底表头；行高收紧为 32px（`py-1.5`），金额右对齐 + `tabular-nums`。
+- 单列超过 8 条默认只显示前 8 条，提供「展开全部 / 收起」切换（工序列与工人列各自独立）；未定价提示、空态、工序显示名与既有 `data-testid` 契约不变。
+- 判据：`frontend/admin-web/tests/unit/components/PieceworkTable.test.tsx`（「PieceworkTable 紧凑布局（issue #10833）」用例组）；用例 PP-011。
+
 
 ### 新增订单页分区标题竖条 + 褶数可编辑（2026-12-29，issue #10829）
 
