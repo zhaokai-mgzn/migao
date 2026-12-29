@@ -8424,7 +8424,7 @@ cases:
       - "判据 2（会红）：加工项步骤内用户可见区只保留加工项选项列表与「添加自定义加工费」（系统推荐条 / 加工费组合明细 / 特殊选项 / 改单价入口均隐藏不显示）；安装位置块排在备注块之前。执行点 = tests/unit/pages/orders-new-layout.test.tsx + orders-new.test.tsx + components/LineItemBlock.test.tsx。"
       - "判据 3（会红）：工艺参数 5 个下拉 + 门幅/规格 + 收款方式下拉按最长选项自适应宽度（flex-wrap，w-auto），页面无横向溢出；收货地址加宽到 12 列中的 5 列、安装小区 3 列；安装小区 maxLength = 10 且占位符缩短。执行点 = tests/unit/pages/orders-new-layout.test.tsx + lib/install-info.test.ts + orders-new-item-remark.test.tsx + tests/e2e/specs/orders/orders-new-responsive.spec.ts。"
       - "判据 4：切片 golden 重录（orders-new-slice-characterization.golden.json），orders 相关单测 853 条全绿。"
-    skip_reason: "[no-llm] 纯前端表单/布局改动，非 LLM 行为"
+    skip_reason: "[backend-contract] 纯前端表单/布局改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + e2e）"
     merge_log: "2026-12-29 新增（issue #10832 / #10835）：新增订单页步骤序号移除、加工项区精简、选择框宽度自适应、收货地址加宽、安装小区限 10 字、安装位置移到备注前。"
     traces:
       tests:
