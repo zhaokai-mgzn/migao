@@ -385,11 +385,10 @@ describe('判据 1：配置主线（G1 / §4 P1）—— 一屏只有一个就�
     render(<SettingsPage />)
     // 新形态的页头（原「企业基础信息」改名 —— 菜单三源同构由别的包负责，这里判本页文案）
     expect(screen.getByRole('heading', { name: '企业基础设置' })).toBeInTheDocument()
-    // issue #6580 改判：副标题不许写实现腔的箭头链路（`user-copy-jargon-guard` S1）
-    // ⇒ 现文案逐字钉住（换文案必须同时改这里，不许放宽成 /配置/ 这种恒真匹配）
+    // issue #10805：页头副标题文案已按审计移除
     expect(
-      screen.getByText('把这家店的报价、生产与门店规则告诉系统：先看还缺什么，再按类进入配置。'),
-    ).toBeInTheDocument()
+      screen.queryByText('把这家店的报价、生产与门店规则告诉系统：先看还缺什么，再按类进入配置。'),
+    ).toBeNull()
 
     const headline = screen.getByTestId('config-readiness-headline')
     // 加载期**不谎报**
@@ -850,7 +849,8 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     render(<SettingsPage />)
     const name = await screen.findByLabelText('公司名称')
     expect(screen.queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
-    expect(screen.getByText(/修改后自动保存/)).toBeInTheDocument()
+    // issue #10805：静态「修改后自动保存」说明已移除
+    expect(screen.queryByText(/修改后自动保存/)).toBeNull()
     fireEvent.change(name, { target: { value: '生意管家布艺' } })
     fireEvent.blur(name)
     await waitFor(() =>
@@ -1276,9 +1276,8 @@ describe('判据 9：同一次读面失败只留一处失败信号（issue #6663
 
     const entry = await screen.findByTestId('kf-onboarding-entry')
     expect(entry).toHaveAttribute('href', '/settings/wechat-kf')
-    // 文案必须说清「顾客在微信里发消息由 AI 接待」—— 这是商家判断「要不要点」的唯一依据
+    // issue #10805：入口说明文案已移除，只留名称
     expect(entry).toHaveTextContent('微信客服接入')
-    expect(entry).toHaveTextContent('AI')
   })
 
   it('不持 `system:manage` ⇒ 微信客服接入入口不渲染（不摆一个点不动的壳）', async () => {
@@ -1365,6 +1364,8 @@ describe('issue #10749：首页目录、搜索与拆域', () => {
   it('首页 = 主线 + 搜索 + 必配三组 + 选配卡片（不挂任何域表单）', async () => {
     renderHub()
     expect(await screen.findByTestId('config-readiness')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '企业经营' })).toBeInTheDocument()
+    expect(screen.queryByText('门店与经营')).toBeNull()
     expect(screen.getByTestId('config-search')).toBeInTheDocument()
     for (const g of CONFIG_GROUPS) {
       expect(screen.getByTestId(`config-group-${g.key}`)).toBeInTheDocument()
@@ -1413,10 +1414,21 @@ describe('issue #10749：首页目录、搜索与拆域', () => {
     expect(screen.queryByTestId('settings-batch-dispatch')).toBeNull()
   })
 
-  it('域子页页头给「改它会怎样」+ 状态徽标；选配域标「选配」', async () => {
+  it('域子页页头只留标题 + 状态徽标（说明文案已移除，issue #10805）；选配域标「选配」', async () => {
     renderDomain('business')
-    expect(await screen.findByTestId('config-domain-impact-business')).toHaveTextContent('改它会影响')
+    await screen.findByTestId('config-domain-panel-business')
+    expect(screen.queryByTestId('config-domain-impact-business')).toBeNull()
+    expect(screen.queryByText(/改它会影响/)).toBeNull()
+    expect(screen.getByRole('heading', { name: '收款与经营' })).toBeInTheDocument()
     expect(await screen.findByTestId('config-domain-state-business')).toHaveTextContent('选配')
     expect(screen.getByTestId('settings-back')).toHaveAttribute('href', '/settings')
+  })
+
+  it('特殊选项域子页不渲染页头说明文案（issue #10805）', async () => {
+    renderDomain('special-options')
+    await screen.findByTestId('config-domain-panel-special-options')
+    expect(screen.queryByTestId('config-domain-impact-special-options')).toBeNull()
+    expect(screen.queryByText('客户下单能加选的选项：对客价、是否可选、专属水洗唛')).toBeNull()
+    expect(screen.getByRole('heading', { name: '特殊选项' })).toBeInTheDocument()
   })
 })

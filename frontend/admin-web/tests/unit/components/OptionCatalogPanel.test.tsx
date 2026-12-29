@@ -64,11 +64,10 @@ describe('特殊选项配置面板（issue #10393）', () => {
     mockList()
   })
 
-  it('列出语义名 / 对客价 / 两个开关，并说明专属水洗唛与工序配置入口', async () => {
+  it('列出语义名 / 对客价 / 两个开关（说明文案已移除，issue #10805）', async () => {
     render(<OptionCatalogPanel />)
     const row = await screen.findByTestId('option-catalog-row-余料带回')
     expect(row).toHaveTextContent('余料带回')
-    expect(row).toHaveTextContent('布帘 / 纱帘自动跟随')
     expect(screen.getByTestId('option-catalog-price-余料带回')).toHaveTextContent('¥4.00')
     expect(screen.getByTestId('option-catalog-price-加花边')).toHaveTextContent('未定价')
     expect(screen.getByTestId('option-catalog-price-多价项')).toHaveTextContent('多个价格')
@@ -84,11 +83,12 @@ describe('特殊选项配置面板（issue #10393）', () => {
       'aria-pressed',
       'false',
     )
-    expect(screen.getAllByText(/每套额外打印一张专属水洗唛/).length).toBeGreaterThan(0)
-    expect(screen.getByRole('link', { name: '工序单价' })).toHaveAttribute(
-      'href',
-      '/settings?domain=operation-prices',
-    )
+    // issue #10805：页面说明文案全部移除（含说明里的「工序单价」链接）
+    expect(screen.queryAllByText(/每套额外打印一张专属水洗唛/)).toHaveLength(0)
+    expect(screen.queryAllByText(/布帘 \/ 纱帘自动跟随/)).toHaveLength(0)
+    expect(screen.queryAllByText(/按开数自动带加工费/)).toHaveLength(0)
+    expect(screen.queryAllByText(/客户下单时能加选的选项/)).toHaveLength(0)
+    expect(screen.queryByRole('link', { name: '工序单价' })).toBeNull()
   })
 
   it('切换「下单可选」即时 PUT 整组并就地更新状态', async () => {

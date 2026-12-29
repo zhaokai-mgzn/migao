@@ -159,11 +159,6 @@ function OperationPriceCell({
           ))}
         </ul>
       )}
-      {editing && (
-        <span className="mt-1 block text-[11px] text-neutral-400">
-          {hasPrice ? '清空 = 改回未定价（≠ 0 元）' : '填 0 表示真 0 元；清空 = 未定价'}
-        </span>
-      )}
     </div>
   )
 }
@@ -262,9 +257,6 @@ export function OperationPricePanel({
       {!embedded && (
         <div>
           <h2 className="text-base font-medium text-neutral-900">工序库 · 计件单价</h2>
-          <p className="mt-0.5 text-sm text-neutral-500">
-            一道工序一个价：报工工资 = 数量 × 计件单价。
-          </p>
         </div>
       )}
       {!hideActions && (
@@ -337,8 +329,7 @@ export function OperationPricePanel({
               <div className="flex flex-wrap items-baseline gap-2">
                 <h2 className="text-base font-medium text-neutral-900">计件单价（给工人）</h2>
                 <span className="text-sm text-neutral-500">
-                  <span data-testid="operation-price-matrix-total">{operationsRows.length}</span> 道工序 ·
-                  一道工序一个价
+                  <span data-testid="operation-price-matrix-total">{operationsRows.length}</span> 道工序
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -382,11 +373,6 @@ export function OperationPricePanel({
                 />
               </div>
             </div>
-            <p className="mb-3 text-xs text-neutral-500">
-              报工工资 = 数量 × 计件单价；<span className="text-amber-700">未定价</span> = 还没定（
-              <strong>不是 0 元</strong>，真 0 元会显示 ¥0.00）。收顾客的钱不在这里 ——
-              在「加工费组合」和每道工序的「适用条件」里。
-            </p>
 
             {matrixError ? (
               <p
@@ -615,10 +601,6 @@ export function OperationPricePanel({
         }
       >
         <div className="space-y-3 text-sm" data-testid="operations-manage-drawer">
-          <p className="text-neutral-600">
-            这道工序的设置。<strong>分组</strong>与<strong>单位</strong>决定报工口径；
-            下方「适用条件」决定它<strong>什么情况下做</strong>。
-          </p>
           {manageTargetOp?.status === 'disabled' && (
             <p
               className="rounded border border-neutral-300 bg-neutral-50 px-3 py-2 text-neutral-700"
@@ -800,16 +782,6 @@ export function OperationPricePanel({
                         )}
                       </div>
 
-                      <p className="mt-1 text-xs text-neutral-500" data-testid={`variant-meta-note-${v.id}`}>
-                        {v.group && v.unit ? (
-                          <>工人在「{v.group}」报工、按「{v.unit}」计数（报工工资 = 数量 × 计件单价）。</>
-                        ) : (
-                          <>分组与单位决定报工口径（工人在哪个组报工、按什么计数）—— 这条还没配全，点「改分组 / 单位」补上。</>
-                        )}
-                        {v.source === '占位待确认' && (
-                          <> 单价还是套模板时的<strong>初始价</strong>：确认后改成实际工价（改价只影响新报工，历史报工按当时价）。</>
-                        )}
-                      </p>
                     </>
                   )}
                 </div>
@@ -821,17 +793,12 @@ export function OperationPricePanel({
           <div className="rounded border border-neutral-200 bg-neutral-50 p-3" data-testid="operation-conditions">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-neutral-900">适用条件</span>
-              <span className="text-xs text-neutral-500">这道工序在什么情况下做</span>
               <Button size="sm" className="ml-auto" data-testid="operation-condition-add" onClick={openConditionForm}>
                 <Plus className="w-3.5 h-3.5 mr-1.5" />
                 添加条件
               </Button>
             </div>
 
-            <p className="mt-1 text-xs text-neutral-400">
-              条件里的名字<strong>逐字取自</strong>订单里的特殊选项 / 加工项 / 部位（错一个字就不会命中）。
-              特殊选项按<strong>套</strong>收费（元/套）；加工项与部位不按套计价。
-            </p>
 
             {rulesError ? (
               <p
@@ -842,7 +809,7 @@ export function OperationPricePanel({
               </p>
             ) : manageConditions.length === 0 ? (
               <p className="mt-2 text-xs text-neutral-400" data-testid="operation-conditions-empty">
-                没有额外条件 —— 无论订单选什么工艺、什么特殊选项，这道工序都做。
+                没有额外条件
               </p>
             ) : (
               <ul className="mt-2 divide-y divide-neutral-100">
@@ -1037,18 +1004,10 @@ export function OperationPricePanel({
               </button>
             ))}
           </div>
-          <p className="text-neutral-600" data-testid="create-kind-two-ledgers">
-            工序的价是<strong>给工人的计件</strong>（元/米·幅）；特殊选项的价是
-            <strong>对顾客的按套</strong>（元/套）。两者是两本账，互不换算。
-          </p>
-
           {newKind === 'operation' ? (
             <>
-              <p className="text-neutral-600">
-                单价直接决定工人计件工资，请与车间核对后再填（调价只影响新报工，历史报工按当时价）。
-              </p>
               {([
-                { key: 'name', label: '工序名称', ph: '如 罗马帘穿杆', hint: '工序名只写这道活本身（如「精裁」「三边」），不要带任何前缀或后缀' },
+                { key: 'name', label: '工序名称', ph: '如 罗马帘穿杆' },
                 { key: 'group_name', label: '分组', ph: '裁剪 / 车位 / 后道 / 其他' },
               ] as { key: string; label: string; ph: string; hint?: string }[]).map((f) => (
                 <div key={f.key}>
@@ -1081,9 +1040,6 @@ export function OperationPricePanel({
                   options={DEFAULT_UNIT_OPTIONS}
                   onChange={(e) => setNewOp({ ...newOp, unit: e.target.value })}
                 />
-                <p className="mt-1 text-xs text-neutral-400" data-testid="routings-create-op-unit-hint">
-                  面料单：卷＝按卷数计件、米＝按用料量计件；成品帘：幅＝按套计（1 套＝数量 1）
-                </p>
               </div>
               <div>
                 <label className="mb-1 block text-neutral-600" htmlFor="new-op-unit_price">
@@ -1117,7 +1073,7 @@ export function OperationPricePanel({
                   id="new-option-trigger_value"
                   data-testid="routings-create-option-trigger_value"
                   className={inputCls}
-                  placeholder="如 拼3次 / 免熨 / 防翘扣"
+                  
                   value={newOption.trigger_value}
                   onChange={(e) => setNewOption({ ...newOption, trigger_value: e.target.value })}
                 />
@@ -1131,13 +1087,10 @@ export function OperationPricePanel({
                   inputMode="decimal"
                   data-testid="routings-create-option-customer_unit_price"
                   className={inputCls}
-                  placeholder="如 12.5"
+                  
                   value={newOption.customer_unit_price}
                   onChange={(e) => setNewOption({ ...newOption, customer_unit_price: e.target.value })}
                 />
-                <p className="mt-1 text-xs text-neutral-400">
-                  这是对顾客的按套价（元/套），不进工人的计件工资。
-                </p>
               </div>
               <div>
                 <label className="mb-1 block text-neutral-600" htmlFor="new-option-operation">

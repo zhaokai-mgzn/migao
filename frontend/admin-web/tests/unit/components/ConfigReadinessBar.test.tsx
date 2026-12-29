@@ -120,11 +120,11 @@ describe('判据 3：三态各有各的说法，互不冒充', () => {
     expect(screen.getByTestId('readiness-state-default-route')).toHaveTextContent('读不到')
     expect(screen.getByTestId('readiness-state-calc')).toHaveTextContent('读不到')
 
-    // 「不配会怎样」只在**没配好**的步出现；已配置的步不复述影响（P2 信息不重复）
+    // issue #10805：展开后的 why / impact 说明文案已移除（只留步骤名 + 状态 + 去配置）
     const doneItem = screen.getByTestId('readiness-item-operations')
     expect(within(doneItem).queryByText(/缺工序/)).toBeNull()
     const todoItem = screen.getByTestId('readiness-item-routings')
-    expect(within(todoItem).getByText(/生成不了加工单/)).toBeInTheDocument()
+    expect(within(todoItem).queryByText(/生成不了加工单/)).toBeNull()
   })
 })
 

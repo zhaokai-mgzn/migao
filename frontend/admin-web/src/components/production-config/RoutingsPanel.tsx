@@ -71,9 +71,6 @@ export function RoutingsPanel({
       {!embedded && (
         <div>
           <h2 className="text-base font-medium text-neutral-900">工艺路线（路线与规则）</h2>
-          <p className="mt-0.5 text-sm text-neutral-500">
-            一条路线 = 一组工序，作业单按命中的路线走（同组工序不分先后）；基础的两条分别是成品帘加工与卖布单出库作业（裁剪 / 打包）。
-          </p>
         </div>
       )}
       {!hideActions && (
@@ -151,7 +148,7 @@ export function RoutingsPanel({
 
             {routeList.length === 0 ? (
               <p className="py-8 text-center text-sm text-neutral-400" data-testid="routings-empty">
-                暂无工艺路线 —— 点右上「新建路线」建一条（一条路线 = 一组工序）
+                暂无工艺路线
               </p>
             ) : (
               <div className="space-y-4">
@@ -332,7 +329,7 @@ export function RoutingsPanel({
 
                           {draftSteps.length === 0 ? (
                             <p className="text-sm text-neutral-400" data-testid={`routing-draft-empty-${id}`}>
-                              路线为空：从上方「从工序库选择要添加的工序…」选一道点「加入」
+                              路线为空
                             </p>
                           ) : (
                             <ul className="space-y-1.5">
@@ -380,9 +377,6 @@ export function RoutingsPanel({
                             </ul>
                           )}
 
-                          <p className="text-xs text-neutral-500">
-                            从上方选择器里选工序加入，保存即可生效（同组工序不分先后）。
-                          </p>
                         </div>
                       ) : (
                         <ul className="mt-3 flex flex-wrap gap-1.5">
@@ -433,12 +427,9 @@ export function RoutingsPanel({
         }
       >
         <div className="space-y-3 text-sm">
-          <p className="text-neutral-600">
-            创建后直接进入工序编辑，请添加工序 —— 路线为空的路线被命中后一道工序都没有。
-          </p>
           <div>
             <label className="mb-1 block text-neutral-600" htmlFor="new-route-name">
-              路线名称（如 窗帘工序路线 / 加急专线）
+              路线名称
             </label>
             <input
               id="new-route-name"
@@ -454,9 +445,6 @@ export function RoutingsPanel({
       {/* 改名：只改路线总名（不给 mainline ⇒ 服务端不动工序集合） */}
       <Modal open={!!renameTarget} onClose={() => !busy && setRenameTarget(null)} title="更改路线名称" footer={null}>
         <div data-testid="routing-rename-modal" className="space-y-3 text-sm">
-          <p className="text-neutral-600">
-            只改这条路线的<strong>总名</strong>，路线工序与单价都不动（路线是计件工资与完工判定的输入）。
-          </p>
           <input
             aria-label="路线名称"
             data-testid="routing-rename-input"

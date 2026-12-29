@@ -255,15 +255,12 @@ export default function FeeCombinationsPanel({
             新建组合
           </Button>
         </div>
-        <p className="px-4 pt-3 text-xs text-neutral-500">
-          一个组合<strong>一个价</strong>：韩褶+打孔 与 韩褶+打孔+定型 是两个不同的组合，各自定价。
-        </p>
 
         {feesLoading ? (
           <div className="p-6 text-sm text-neutral-500">加载中…</div>
         ) : rows.length === 0 ? (
           <div className="p-6 text-sm text-neutral-500" data-testid="fee-combinations-empty">
-            还没有定价的组合：点「新建组合」把常卖的选配（如 韩褶+打孔）定一个价。
+            还没有定价的组合
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -450,12 +447,9 @@ export default function FeeCombinationsPanel({
               className={inputCls}
               value={createPrice}
               onChange={(e) => setCreatePrice(e.target.value)}
-              placeholder="如 18.00"
+              
               data-testid="fee-combination-price-input"
             />
-            <p className="mt-1 text-xs text-neutral-500">
-              一个组合<strong>一个价</strong>：韩褶+打孔 与 韩褶+打孔+定型 是两个不同的组合，各自定价。
-            </p>
           </div>
         </div>
       </Modal>

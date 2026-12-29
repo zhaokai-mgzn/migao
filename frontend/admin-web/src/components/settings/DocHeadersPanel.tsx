@@ -123,10 +123,6 @@ export default function DocHeadersPanel({ defaultCompanyName = '' }: { defaultCo
       <div className="flex items-start justify-between gap-3 mb-3">
         <div>
           <h3 className="text-base font-semibold text-neutral-900">单据抬头</h3>
-          <p className="text-sm text-neutral-500 mt-0.5">
-            打印报价单 / 销售单 / 加工单时，标题会印上这里的「企业名称」，下方印地址与电话。
-            可维护多个抬头，打印时默认用默认抬头，也可在打印预览里切换。
-          </p>
         </div>
         {editing === null && (
           <Button variant="secondary" size="sm" data-testid="doc-header-add" onClick={startCreate}>

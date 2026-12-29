@@ -93,19 +93,13 @@ import { NumberInput, SELECT_CONTROL, SELECT_CONTROL_FIELD } from '@/components/
 // 🔴 本文件**不再自己拼 label + input 的版式** —— 那是「同一产品三种字段语言」的来源。
 import FormPanel, { FIELD_CONTROL, Field, FormGrid, fieldControl } from '@/components/ui/FormPanel'
 import { OversizeThresholdPreview } from '@/components/settings/OversizeThresholdPreview'
-import { CraftCalcGlossary } from '@/components/production/CraftCalcGlossary'
 import { productionApi } from '@/lib/api'
 import { isErrorToastShown } from '@/lib/api-error'
 import { InlineMarkdown } from '@/lib/inline-markdown'
 import { CRAFT_CALC_FORMULA_LABELS } from '@/lib/craft-calc-request'
 import { CALC_FIELD_GROUPS, CALC_INPUT_DECIMALS, CALC_PARAM_COPY } from '@/lib/craft-calc-glossary'
 import { craftCalcConfigGuardReasons } from '@/lib/production-guard-reasons'
-import {
-  PARAM_DOMAINS,
-  isUsingEngineDefault,
-  type ParamDomain,
-  type ScalarParam,
-} from '@/lib/tenant-params'
+import { PARAM_DOMAINS, type ParamDomain, type ScalarParam } from '@/lib/tenant-params'
 import type { CraftCalcConfig, CraftCalcConfigResponse } from '@/types'
 import { cn } from '@/lib/utils'
 
@@ -148,7 +142,6 @@ export function ParamField({
       label={<InlineMarkdown text={text} />}
       /* 单位由 `Field` 画成**框内后缀**（只在有控件时）：只读值自己带单位，不需要叠一层 */
       unit={control ? unit : null}
-      hint={<InlineMarkdown text={param.copy.hint} />}
     >
       {control ?? (
         <span
@@ -453,14 +446,6 @@ export function CalcCaliberPanel({
   /** 读面失败 —— 本面板**只画一条失败行**，其余重复信号全部撤掉（issue #6663 / §31 P1·P2） */
   const failed = Boolean(calcError)
 
-  /**
-   * 「未配置（正在用引擎默认值）」**只有在真知道答案时才许说**（issue #6573 收口）：
-   * 读面还在路上（`loading`）或读失败（`calcError`）时 `calc === null`，而
-   * `isUsingEngineDefault(undefined) === true` —— 不设栏就会在**首屏那一瞬**把「还不知道」
-   * 说成「你没配」（这与本仓「不谎报」纪律相抵）。
-   */
-  const usingDefault = !loading && !calcError && isUsingEngineDefault(calc?.source)
-
   /** 值一律来自服务端（或当前草稿），**原样**展示（本组件不做任何换算） */
   const valueOf = (key: string): string => {
     const v = (displayConfig as unknown as Record<string, unknown> | null | undefined)?.[key]
@@ -564,15 +549,6 @@ export function CalcCaliberPanel({
         </span>
       )}
 
-      {usingDefault && !calcError && (
-        <div
-          data-testid="param-calc-using-default"
-          className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2"
-        >
-          <InlineMarkdown text="本企业尚未保存过算料口径 —— 下表**全部**为算料引擎默认值。" />
-        </div>
-      )}
-
       {/* §22 P3 逐键：引擎默认值**本次取不到** ⇒ **显式**说明「判不了」，
           而不是把「拿不到」画成「就是默认值」（issue #5131 增量 2） */}
       {calc?.defaults_source === 'unavailable' && (
@@ -595,9 +571,6 @@ export function CalcCaliberPanel({
           {/* 只有**真能保存**时才说这句话（只给草稿回调、不给保存回调的形态下，「自动保存」是假话） */}
           {saveWritable && displayConfig && (
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <span className="text-xs text-neutral-500">
-                修改后自动保存（约 0.6 秒），无需手动提交
-              </span>
               <span
                 data-testid="calc-caliber-save-state"
                 /* 域写面台账的「出口」标记（issue #6825）：改前挂在保存按钮上，按钮随 #7183 退场 ——
@@ -633,7 +606,6 @@ export function CalcCaliberPanel({
                 <FormPanel
                   testid="calc-caliber-group-tiers"
                   title={CALC_PARAM_COPY.tiers.label}
-                  hint={<InlineMarkdown text={CALC_PARAM_COPY.tiers.hint} />}
                 >
                   <FormGrid cols={2}>
                     {Object.entries(tiers).map(([name, tier]) => (
@@ -691,7 +663,6 @@ export function CalcCaliberPanel({
                 <FormPanel
                   testid="calc-caliber-group-mixed"
                   title={mixedTitle}
-                  hint={<InlineMarkdown text={CALC_PARAM_COPY.per_fold_mixed_times.hint} />}
                 >
                   <FormGrid cols={2}>
                     {Object.entries(mixed).map(([times, perFold]) => (
@@ -733,7 +704,6 @@ export function CalcCaliberPanel({
               <FormPanel
                 testid="calc-caliber-group-formula"
                 title={CALC_PARAM_COPY.default_formula.label}
-                hint={<InlineMarkdown text={CALC_PARAM_COPY.default_formula.hint} />}
               >
                 <div className="mt-3 max-w-xs">
                   {/* 取值域与文案 = **单一真值** `CRAFT_CALC_FORMULA_LABELS`（不另写一份映射） */}
@@ -811,9 +781,6 @@ export function CalcCaliberPanel({
         </div>
       )}
 
-      {/* 口径与术语说明（issue #4975）：与参数**同屏** —— 参数回答「我这家的口径是多少」，
-          说明回答「系统怎么判、拿哪些参数判」。区块里**不写死任何数字**（数值取自当前草稿）。 */}
-      {!failed && displayConfig && <CraftCalcGlossary config={displayConfig} />}
     </div>
   )
 }

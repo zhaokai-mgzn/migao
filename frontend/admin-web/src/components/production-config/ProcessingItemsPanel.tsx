@@ -305,8 +305,7 @@ export default function ProcessingItemsPanel({
                   <tr>
                     <td colSpan={3} className="px-4 py-12 text-center text-sm text-neutral-400">
                       <span data-testid="processing-items-empty">
-                        暂无加工项 —— 点右上「新增加工项」建第一个（如 韩褶、打孔）
-                        {categories.length === 0 && '；当前还没有加工分类，可在新增弹窗里直接创建'}
+                        暂无加工项
                       </span>
                     </td>
                   </tr>
@@ -352,9 +351,6 @@ export default function ProcessingItemsPanel({
         }
       >
         <div className="space-y-3">
-          <p className="text-xs text-neutral-500">
-            分类只用于给加工项归类（如「基础加工」「窗帘加工」）；加工项必须归属于一个分类。
-          </p>
           {categories.length === 0 ? (
             <p className="text-sm text-neutral-500" data-testid="processing-categories-empty">
               还没有加工分类 —— 在下面新建一个。
@@ -372,7 +368,7 @@ export default function ProcessingItemsPanel({
             <input
               type="text"
               className="h-9 flex-1 rounded border border-neutral-300 bg-white px-3 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-              placeholder="新分类名称（如：基础加工）"
+              placeholder="新分类名称"
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && void handleCreateCategory()}
@@ -421,7 +417,7 @@ export default function ProcessingItemsPanel({
               className={`h-9 w-full rounded border px-3 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 ${
                 errors.name ? 'border-red-500' : 'border-neutral-300'
               }`}
-              placeholder="请输入加工项名称（最多20个字符）"
+              placeholder="请输入加工项名称"
               maxLength={20}
               value={form.name}
               onChange={(e) => updateField('name', e.target.value)}
@@ -451,14 +447,11 @@ export default function ProcessingItemsPanel({
               </select>
             ) : (
               <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                <p className="text-xs text-amber-700">
-                  当前还没有加工分类，加工项必须归属于一个加工分类。请先创建：
-                </p>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     className="h-9 flex-1 rounded border border-amber-300 bg-white px-3 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                    placeholder="请输入加工分类名称，如：基础加工"
+                    placeholder="请输入加工分类名称"
                     value={newCategoryName}
                     onChange={(e) => setNewCategoryName(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && void handleCreateCategory()}
@@ -543,9 +536,7 @@ export default function ProcessingItemsPanel({
           </>
         }
       >
-        <p className="text-sm leading-relaxed text-neutral-600">
-          删除后，当用户再购买已关联当前加工项的商品时，将不会再看到当前加工项。确定要删除当前加工项吗？
-        </p>
+        <p className="text-sm text-neutral-600">确认删除？</p>
       </Modal>
     </div>
   )

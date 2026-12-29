@@ -96,7 +96,7 @@ const REGISTERED_MARKER_FILES = [
  */
 const WIRED_FILES = [
   'src/components/production/CraftCalcGlossary.tsx',
-  'src/components/settings/ConfigReadinessBar.tsx',
+  // issue #10805：ConfigReadinessBar 的 why / impact 说明文案已移除 ⇒ 不再渲染 markdown
   // issue #6580：配置指挥台的域面板与两个搬运过来的功能体（`**` 由各自的 InlineMarkdown 上屏）。
   // ⚠️ `production/routings/page.tsx` 已从本表销账 —— 它现在是只渲染 board 的薄壳，**不含任何文案**，
   // 留着会让「接线」判据读一个不存在的渲染点（陈旧条目即红）。

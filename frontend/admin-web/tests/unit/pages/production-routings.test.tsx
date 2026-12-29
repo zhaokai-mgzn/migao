@@ -1281,8 +1281,8 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     const drawer = screen.getByTestId('operations-manage-drawer')
     // 改前是两个裸词 `车位 · 米`（用户原话「这里的文案让人看不明白」）
     expect(drawer).toHaveTextContent(/分组「.+」 · 单位「.+」/)
-    const note = screen.getAllByTestId(/^variant-meta-note-/)[0]
-    expect(note).toHaveTextContent(/工人在「.+」报工、按「.+」计数/)
+    // issue #10805：报工口径说明文案已移除
+    expect(screen.queryAllByTestId(/^variant-meta-note-/)).toHaveLength(0)
     // 那个没有文字的铅笔 ⇒ 文字按钮
     expect(screen.getAllByTestId(/^variant-meta-edit-/)[0]).toHaveTextContent('改分组 / 单位')
   })
@@ -1329,8 +1329,8 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     // 那条条件本身仍在（只是它没有那笔对客的钱）—— 三态仍可区分：有价 / 未定价 / 不适用（无价格格）
     expect(screen.getByTestId('operation-condition-text-24')).toHaveTextContent('工艺 = 韩褶 时做')
 
-    // 说明文案（特殊选项按**套**收费）就地写在「适用条件」一节里
-    expect(section).toHaveTextContent('按套收费')
+    // issue #10805：说明文案（特殊选项按套收费）已移除
+    expect(section).not.toHaveTextContent('按套收费')
   })
 
   it('规则区单价行内编辑（成功）：铅笔 → 输入 → 保存 ⇒ PUT 只带 {customer_unit_price}，成功后刷新', async () => {
@@ -2693,10 +2693,9 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     const text = screen.getByTestId('craft-operations-panel').textContent ?? ''
 
     expect(text).toContain('计件单价（给工人）')
-    expect(text).toContain('报工工资 = 数量 × 计件单价')
-    expect(text).toContain('收顾客')
-    expect(text).toContain('加工费组合')
-    // issue #4650 阶段 1：对客的那笔钱指到**工序的「适用条件」**（独立规则表已从界面移除）
+    // issue #10805：报工口径 / 收顾客 / 加工费组合等说明文案已移除
+    expect(text).not.toContain('报工工资 = 数量 × 计件单价')
+    expect(text).not.toContain('收顾客')
     expect(text).toContain('适用条件')
     expect(text).not.toContain('条件工序规则')
     // 用户裁定 A：这一屏的价是**给工人**的计件单价 —— 不得叫成「对客价」
@@ -2743,12 +2742,8 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(ph).toBe('如 罗马帘穿杆')
     expect(ph).not.toMatch(/-布|-纱|布帘|纱帘|帘头/)
 
-    // ② 工序名称旁有**商家语言的**提示：只写这道活本身
-    const hint = screen.getByTestId('routings-create-op-name-hint')
-    expect(hint).toHaveTextContent('只写这道活本身')
-    expect(hint).toHaveTextContent('不要带任何前缀或后缀')
-    // 提示本身不得举变体名当例子（那会把变体名又带回这一屏）
-    expect(hint.textContent ?? '').not.toContain('布三边')
+    // ② issue #10805：工序名称旁的提示文案已移除
+    expect(screen.queryByTestId('routings-create-op-name-hint')).toBeNull()
 
     // ③ issue #4886：「适用部位」多选已整块退场（配置面不再有部位概念）
     expect(screen.queryByTestId(/^routings-create-op-position-/)).toBeNull()
@@ -2851,7 +2846,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(screen.getByTestId('routing-draft-name-11-1').textContent).toBe('精裁')
     expect(screen.queryByTestId(/^routing-draft-(up|down)-/)).toBeNull()
     expect(screen.queryByRole('button', { name: /上移|下移/ })).toBeNull()
-    expect(screen.getByText(/保存即可生效（同组工序不分先后）/)).toBeInTheDocument()
+    expect(screen.queryByText(/保存即可生效（同组工序不分先后）/)).toBeNull()
 
     await userEvent.selectOptions(screen.getByTestId('routing-add-select-11'), '车被')
     await userEvent.click(screen.getByTestId('routing-add-11'))
@@ -3032,7 +3027,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     await waitFor(() => expect(mockCreateRouting).toHaveBeenCalledWith({ name: '罗马帘专线' }))
     // 建壳后**自动进入主线编辑**（消灭「建了条空壳但没人知道」的静默态）
     await waitFor(() => expect(screen.getByTestId('routing-save-13')).toBeInTheDocument())
-    expect(screen.getByTestId('routing-draft-empty-13')).toHaveTextContent('从工序库选择')
+    expect(screen.getByTestId('routing-draft-empty-13')).toHaveTextContent('路线为空')
   })
 
   it('**两个 tab**（工序管理 / 裁高配置）且默认落第一个；算料 tab 已退役（issue #6825）', async () => {
@@ -3441,11 +3436,8 @@ describe('「新增」对话框：工序 / 特殊选项 类型二选一（issue 
   it('⑯-① 类型二选一：默认「工序」（既有表单在、特殊选项字段不在）；切「特殊选项」⇒ 元/套 + 落在哪道工序（无锚点）', async () => {
     await openCreateDialog()
 
-    // 一句话把两本账说清（用户走查的核心困惑）
-    const ledgers = screen.getByTestId('create-kind-two-ledgers')
-    expect(ledgers).toHaveTextContent('计件')
-    expect(ledgers).toHaveTextContent('元/套')
-    expect(ledgers).toHaveTextContent('互不换算')
+    // issue #10805：「两本账」说明文案已移除
+    expect(screen.queryByTestId('create-kind-two-ledgers')).toBeNull()
 
     // 默认 = 工序：既有表单在场，特殊选项字段**不在**
     expect(screen.getByTestId('create-kind-operation')).toHaveAttribute('aria-checked', 'true')

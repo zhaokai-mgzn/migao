@@ -35,7 +35,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle, Check, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { productionApi, remnantApi } from '@/lib/api'
-import { REMNANT_TERMS, glossaryRemnantAnchorOf } from '@/lib/craft-calc-glossary'
 import { merchantReasonsOf } from '@/lib/settings/server-reason'
 import { InlineMarkdown } from '@/lib/inline-markdown'
 import type { ParamCopy } from '@/lib/tenant-params'
@@ -225,30 +224,7 @@ export function RemnantItemSizesPanel({ copy }: { copy: ParamCopy }) {
               </span>
             )}
           </div>
-          <p className="text-xs text-neutral-500 mt-1">
-            <InlineMarkdown text={copy.hint} />
-          </p>
-          {/* 🔴 2026-10-17（issue #7077）：原文案在面板底部**另起一行**、还带「改它会怎样：」礼帽 ——
-              同一套设置页里「算料口径」已按用户裁定收掉那一行 ⇒ 两域形态收成一种。
-              **信息一字未丢**：这句「本参数不改钱、只决定余料能不能拿来做这个小件」仍在参数标题下。 */}
-          <p className="text-xs text-neutral-600 mt-0.5">
-            <InlineMarkdown text={copy.impact} />
-          </p>
         </div>
-      </div>
-
-      {/* §22 P5：术语**就地**查（锚点在面板内，不跨页） */}
-      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
-        {REMNANT_TERMS.map((term) => (
-          <a
-            key={term.name}
-            href={`#${glossaryRemnantAnchorOf(term.name)}`}
-            data-testid={`remnant-term-link-${term.name}`}
-            className="text-primary-700 hover:underline"
-          >
-            {term.name}
-          </a>
-        ))}
       </div>
 
       {/* 🔴 「没配」与「配了但没匹配上」必须能分开读（§22 P3 + 判据 4「未配置不静默」） */}
@@ -417,39 +393,6 @@ export function RemnantItemSizesPanel({ copy }: { copy: ParamCopy }) {
         )}
       </div>
 
-      {/* ── §22 P5 术语说明（**就地**：锚点就在本面板里）── */}
-      <div className="pt-2 border-t border-neutral-100 space-y-2">
-        <p className="text-xs font-medium text-neutral-700">口径与术语（点上面任一词跳到此处）</p>
-        {REMNANT_TERMS.map((term) => (
-          <div
-            key={term.name}
-            id={glossaryRemnantAnchorOf(term.name)}
-            data-testid={`remnant-term-${term.name}`}
-            className="text-xs text-neutral-600 scroll-mt-24"
-          >
-            <span className="font-medium text-neutral-900">{term.name}</span>
-            <span className="mx-1">·</span>
-            <InlineMarkdown text={term.definition} />
-            {term.criterion && (
-              <span className="block text-neutral-500">
-                怎么判：<InlineMarkdown text={term.criterion} />
-              </span>
-            )}
-            <span className="block text-neutral-500">
-              影响：<InlineMarkdown text={term.impact} />
-              {/* 🔴 2026-10-17（issue #7077）：原「边界：…」**另起一行灰色小字**的形态撤销 ——
-                  与「算料口径」的术语区块收成同一种（一条术语 = 定义 + 怎么判 + 影响）。
-                  **前提与例外一字未丢**：边界文案并入「影响」同一行（不是删掉它）。 */}
-              {term.boundary && (
-                <>
-                  {' '}
-                  <InlineMarkdown text={term.boundary} />
-                </>
-              )}
-            </span>
-          </div>
-        ))}
-      </div>
     </div>
   )
 }

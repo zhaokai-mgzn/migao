@@ -1,4 +1,11 @@
 # 变更日志
+
+### 企业基础设置页移除说明文案，页面只留标题与操作（2026-12-29，issue #10805）
+
+- 企业基础设置首页与全部配置域子页（算料口径 / 加工项与分类 / 加工费组合 / 特殊选项 / 工序单价 / 工艺路线 / 裁高配置 / 余料尺寸 / 物流取号 / 企业资料 / 收款与经营 / AI 客服 / 通知设置）移除说明性文案：页头副标题、域摘要与影响说明、面板说明、字段提示、术语说明区块、弹窗说明文字等；只保留标题、字段标签、列头、按钮与校验 / 错误 / 空态 / 加载态等反馈信息。
+- 域子页页头只保留返回、域标题与状态徽标；首页「门店与经营」分组改名为「企业经营」。
+- 判据：`frontend/admin-web/tests/unit/pages/settings.test.tsx`、`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`、`CalcCaliberPanel.test.tsx`、`ConfigReadinessBar.test.tsx`、`CuttingHeightConfigPanel.test.tsx`、`RemnantItemSizesPanel.test.tsx`、`RoutingsPanel.test.tsx`、`production-routings.test.tsx`。
+
 ### 水洗唛抬头支持按客户自定义（2026-12-29，issue #10797）
 
 - 客户详情新增「水洗唛抬头」：填写后，该客户所有订单的水洗唛抬头直接印这个 title（替代企业名称 / 当前单据抬头）；留空则维持原有取值链（当前单据抬头 → 企业名称）。纸面与打印预览不出现任何「客户专属」提示或标注。

@@ -79,19 +79,9 @@ const TRIGGER_KINDS: { value: string; label: string }[] = [
   { value: 'shaped', label: '是否定型' },
 ]
 
-const SCOPES: { value: string; label: string; hint: string; addLabel: string }[] = [
-  {
-    value: 'specific',
-    label: '工序专用参数',
-    hint: '勾了布绑带 / 接高等工序时用这一组。只要有一条命中，「公共默认参数」整组就不参与。',
-    addLabel: '添加工序专用项',
-  },
-  {
-    value: 'fallback',
-    label: '公共默认参数',
-    hint: '没有任何工序专用参数命中时才用这一组（「其他情况都是默认定高参数」）。',
-    addLabel: '添加默认项',
-  },
+const SCOPES: { value: string; label: string; addLabel: string }[] = [
+  { value: 'specific', label: '工序专用参数', addLabel: '添加工序专用项' },
+  { value: 'fallback', label: '公共默认参数', addLabel: '添加默认项' },
 ]
 
 const POSITIONS = ['布帘', '纱帘', '帘头']
@@ -507,12 +497,6 @@ export function CuttingHeightConfigPanel() {
             {source === 'stored' ? '已保存为您的配置' : '当前使用系统默认值'}
           </span>
         </div>
-        <p className="text-sm text-neutral-500">
-          裁剪高度 = 成品高 + 命中的增量项。命中按「触发条件 + 部位」判：一条里的多个条件要
-          <strong>同时满足</strong>（同一个条件里选多个取值 = 满足任一个即可），取值要
-          <strong>逐字</strong>等于订单上的特殊选项名 / 安装工艺 / 加工项名（写错一个字就不命中）。
-          <strong>取值留空 = 有项无值</strong>：它会命中、但会被显式报出「未配置取值」，<strong>不按 0 算</strong>。
-        </p>
 
         {loadError !== '' && (
           <div className="mt-3 flex items-center gap-3 text-sm text-danger-600" data-testid="cutting-height-error">
@@ -532,7 +516,7 @@ export function CuttingHeightConfigPanel() {
 
         {config && (
           <div className="mt-4 space-y-5" data-testid="cutting-height-items">
-            {SCOPES.map(({ value: scope, label, hint, addLabel }) => {
+            {SCOPES.map(({ value: scope, label, addLabel }) => {
               const rows = config.items
                 .map((item, index) => ({ item, index }))
                 .filter(({ item }) => (item.scope ?? SCOPE_SPECIFIC) === scope)
@@ -551,7 +535,6 @@ export function CuttingHeightConfigPanel() {
                       {addLabel}
                     </button>
                   </div>
-                  <p className="mt-1 text-xs text-neutral-500">{hint}</p>
                   <div className="mt-2 space-y-2">
                     {rows.length === 0 ? (
                       <p className="rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-sm text-neutral-400">
@@ -622,14 +605,7 @@ export function CuttingHeightConfigPanel() {
       </section>
 
       {/* 🔴 issue #7176：本块与「阈值试算」是**同一套字段语言**（标签在上 + 控件满列 + 单位入框）。 */}
-      <FormPanel
-        title="预演（只读）"
-        hint={
-          <>
-            填入一单的成品高与选配，看这次会给机器输什么值。<strong>不会写机器</strong>。
-          </>
-        }
-      >
+      <FormPanel title="预演（只读）">
         <FormGrid cols={2}>
           <Field label="部位" htmlFor="cutting-height-probe-position">
             <select
