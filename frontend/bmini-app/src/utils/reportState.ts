@@ -101,27 +101,6 @@ export interface ReportPieceSelection {
 }
 
 /**
- * 精裁清单一行（`set_overview.cut_plan[]`，issue #5693；字段名与后端
- * `ProcessingSetReadService#cutPlan` 逐字同名）。
- *
- * 🔴 米数 / 片数**全部来自服务端**（`CuttingPlanCalculator` 的同一份分解）——端侧不算法、
- * 不做单位换算；`panel_*` 任一为 `null` ⇒ 屏上 `—`（**不显示 0 / 1**）。
- */
-export interface CutPlanRow {
-  order_item_id?: string | null
-  position_kind?: string | null
-  position_name?: string | null
-  component?: string | null
-  panel_length_m?: number | string | null
-  panel_count?: number | string | null
-  fabric_meters?: number | string | null
-  /** 派工指定批次（`null` = 未指派 ⇒ 这一格不渲染） */
-  batch_no?: string | null
-  batch_meters?: number | string | null
-  missing_reason?: string | null
-}
-
-/**
  * 本套工序总览里的**一道工序**（`set_overview.positions[].operations[]`，issue #10022 起
  * 报工页把它**全量**摆出来；字段名与后端 `ProductionScanService#overviewOperationView` 逐字同名）。
  */
@@ -190,12 +169,11 @@ export interface ReportView {
   selections?: ReportSelectionSet[] | null
   /**
    * 本套工序明细（服务端下发；旧码降级形态没有这个键）。
-   * `positions` = 报工页「本套工序」**全量**展示（issue #10022）；`cut_plan` = 精裁清单。
+   * `positions` = 报工页「本套工序」**全量**展示（issue #10022）。
    */
   set_overview?: {
     set_no?: number | string | null
     positions?: ScanOverviewPosition[] | null
-    cut_plan?: CutPlanRow[] | null
   } | null
   set_progress?: { done?: number | null; total?: number | null } | null
   completed?: boolean | null

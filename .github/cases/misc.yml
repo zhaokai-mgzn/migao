@@ -9182,7 +9182,7 @@ cases:
 
   - id: MC-226
     legacy_id: ""
-    title: "小程序工人端 P2b：把 /b/report/ 的裁高计算 / 质检记录搬成只读面（issue #7813）—— 四条硬约束逐条落地；精裁清单/精裁输出已随 #10633 从工人端移除，质检记录进入即看最近记录（#10633）"
+    title: "小程序工人端 P2b：把 /b/report/ 的裁高计算 / 质检记录搬成只读面（issue #7813）—— 四条硬约束逐条落地；精裁清单/精裁输出已随 #10633 从工人端移除、#10812 从商家端与后端读面整体移除，质检记录进入即看最近记录（#10633）"
     domains:
       - worker
       - bmini
@@ -9209,7 +9209,7 @@ cases:
       - "工人档案的页面集里有对应键（裁高计算 = `cut_calc`，质检记录 = `inspect`）：这是入口显隐的前置 —— 缺键时入口不出现是**预期行为**，不是缺陷"
       - "手里有一张可解析的码（部位级水洗唛，或用来验 ① 的加工单级旧码）：离线判据由夹具供给（jsdom 里 mock 解析响应），不依赖真库"
     data_checks:
-      - "**判据 ①（会红，读面形态一）**：质检页「按件查看」在旧码（V273 / #10643 现行：`granularity='order'` + `needs_selection:['piece']` + 候选在 `piece_selections`，老后端回落 `selections` 扁平化）下进 select 态、selection 全空，**选完一件之前一个内容块都不渲染**；候选一件一行（不再先选套再选部位）。红证 = 把 `applyReadScan` 的 mode 恒置 ready（或解析完预置第 1 件）⇒ worker-read-faces / worker-quality-page 当场红并具名。**判据 ⑧（会红，#10633）**：工人首页不再有「精裁清单」入口、`/pages/worker/cut-plan/index` 不在 `app.config.ts`、`/w/` 报工页即使响应带 `cut_plan` 也不渲染「精裁输出」；商家端加工单详情「精裁输出清单」与后端 `cut_plan` 保留。红证 = 把入口/路由/区块/样式加回去 ⇒ worker-home-menu / page-entry-reachability / worker-h5-scan-complete 红。**判据 ⑨（会红，#10633）**：质检记录进入即调 `GET /api/worker/quality/records` 并渲染最近记录（空/失败/403 三态；读失败不冒充空态）；按件查看是次要入口（点开才出现扫码）——红证 = 默认显示扫码入口或把最近记录读失败折成空态 ⇒ worker-quality-page 红；服务端准入仍为 `inspect`（WorkerQualityControllerTest）。"
+      - "**判据 ①（会红，读面形态一）**：质检页「按件查看」在旧码（V273 / #10643 现行：`granularity='order'` + `needs_selection:['piece']` + 候选在 `piece_selections`，老后端回落 `selections` 扁平化）下进 select 态、selection 全空，**选完一件之前一个内容块都不渲染**；候选一件一行（不再先选套再选部位）。红证 = 把 `applyReadScan` 的 mode 恒置 ready（或解析完预置第 1 件）⇒ worker-read-faces / worker-quality-page 当场红并具名。**判据 ⑧（会红，#10633）**：工人首页不再有「精裁清单」入口、`/pages/worker/cut-plan/index` 不在 `app.config.ts`、`/w/` 报工页即使响应带 `cut_plan` 也不渲染「精裁输出」；商家端加工单详情「精裁输出清单」与后端 `cut_plan` 也已随 #10812 整体移除。红证 = 把入口/路由/区块/样式加回去 ⇒ worker-home-menu / page-entry-reachability / worker-h5-scan-complete 红。**判据 ⑨（会红，#10633）**：质检记录进入即调 `GET /api/worker/quality/records` 并渲染最近记录（空/失败/403 三态；读失败不冒充空态）；按件查看是次要入口（点开才出现扫码）——红证 = 默认显示扫码入口或把最近记录读失败折成空态 ⇒ worker-quality-page 红；服务端准入仍为 `inspect`（WorkerQualityControllerTest）。"
       - "**判据 ①（会红，读面形态二）**：裁高计算面遇到旧码时**服务端拒绝**（`WorkerCuttingHeightService#read` 422：只能定位到加工单）⇒ 页面给具名错误态并把服务端那句话原样摆出来，**不显示任何裁高值**、不默认第 1 个部位。红证 = 把 422 当空态或自己挑第 1 个部位 ⇒ worker-cut-calc-page 的「旧码不猜部位」用例红。"
       - "**判据 ②（会红）**：工序未确定（`operation == null`）⇒ 两页**一个报工 / 写按钮都没有**，只明说「这道工序还没定：请到报工页选好工序再报工」；报工面同一份判据 `canReport` 仍为 false。红证 = 加一个「报工」提交按钮 / 把提示删掉 ⇒ 页面判据红；另有两页源码静态面：出现 `completeByScan(` / `reportOperationFree(` / `createQuality(` ⇒ 红。"
       - "**判据 ③（会红）**：未登录（`worker == null`）⇒ 两页 `mode='unauthorized'`，屏上**连扫码按钮与输入框都不渲染**，只有一条去工人登录页的引导；未登录时 `applyReadScan` 拒收任何一屏。红证 = 去掉扫码块渲染条件 / 把未登录初值改成可操作态 ⇒ 红。"
@@ -9220,7 +9220,7 @@ cases:
     skip_reason: "[frontend-contract] 判据全部离线（纯函数 + jsdom 装配 + 源码静态面）；微信扫码入口、真机渲染与真库数据不在本面，不进入 agent-eval 冒烟（本单不触 agent 行为）"
     merge_log:
       - "2026-11-05 新增（issue #7813 P2b）。号段说明：本单原取 MC-222，因 #8176（PR #8711）先合并占用 ⇒ 按「后合入者让号」改 MC-226（claim = .github/cases/claims/8716-MC-226.json）。"
-      - "判据面 = frontend/bmini-app/tests/worker-read-faces.test.ts（纯函数）+ 两页装配判据 + report-state 的旧码真响应形态回归 + worker-home-menu 的入口键门控。2026-12-27 追加（issue #10633）：精裁清单/精裁输出从工人端移除（商家端保留）；质检记录进入即看最近记录（新增只读端点 `/api/worker/quality/records`），按件查看降为次要入口。"
+      - "判据面 = frontend/bmini-app/tests/worker-read-faces.test.ts（纯函数）+ 两页装配判据 + report-state 的旧码真响应形态回归 + worker-home-menu 的入口键门控。2026-12-27 追加（issue #10633）：精裁清单/精裁输出从工人端移除（商家端与后端 cut_plan 后随 #10812 整体移除）；质检记录进入即看最近记录（新增只读端点 `/api/worker/quality/records`），按件查看降为次要入口。"
     traces:
       tests:
         - frontend/bmini-app/tests/worker-read-faces.test.ts

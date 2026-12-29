@@ -861,10 +861,9 @@ public class ProductionScanService {
         //    全部来自**同一份** `setOperations`（与上面的推断/进度/卡点同源）
         //    ⇒ 页面不再另写一份聚合（第二份口径）。🔴 实现自 issue #5247 起在
         //    `ProcessingSetReadService`（全仓唯一一份），与商家/agent 套件读面**同一份**。
-        //    issue #10022（2026-12-17 用户改判）：本套工序**全量**展示（工人要看整套）；
-        //    精裁输出仍只给裁剪（见 workerSetOverview）。#7965 的展示收窄已反转。
-        result.put("set_overview", workerSetOverview(po, processingSetReadService
-                .setOverview(set, setOperations, po, tenantId), tenantId, bound));
+        //    issue #10022（2026-12-17 用户改判）：本套工序**全量**展示（工人要看整套）。
+        result.put("set_overview", scanDetailOverview(po, processingSetReadService
+                .setOverview(set, setOperations, po, tenantId), tenantId));
         result.put("operation", chosen == null
                 ? (virtualPiece ? virtualPieceOperationView(optionName) : null)
                 : operationView(chosen, determinedBy, rerouted));
@@ -1247,35 +1246,6 @@ public class ProductionScanService {
             overview.put("positions", withPositionDetail(raw, specByItemIdOf(po, tenantId)));
         }
         return overview;
-    }
-
-    /**
-     * 工人扫码屏的「本套工序 / 精裁输出」—— 工序**全量**展示，精裁输出只给裁床。
-     *
-     * <p>🔴 2026-12-17（issue #10022，用户逐字「另外这个报工页面需要把所有工序都展示出来」）：
-     * {@code positions[].operations[]} **不再**按工人绑定工序收窄 —— 工人要看得到整套还有哪几道；
-     * 「我的报工」标记由端侧按随响应下发的 {@code worker_operations} 打（issue #10258 文案）。
-     * 这**反转**了 2026-10-28 的 #7965（「绑定工人只摆他那道」），以用户新裁定为准。</p>
-     *
-     * <p>{@code cut_plan}（给裁床的「裁多长 × 几片」）仍只在**绑的就是裁剪**时下发（#7965 这一段
-     * 未反转）：它是裁床的操作面，不是工序清单。判据复用
-     * {@link ProductionService#OPERATION_CUTTING}（与批次三键同一个常量）。</p>
-     *
-     * <p>🔴 展示全量 ≠ 放开别人的活：**能不能报**仍由 {@code setPositionView} 按
-     * {@code workerOperations} 收窄的 {@code operation} / {@code alternatives} / {@code next_*} 决定
-     * （写路径一字未动，见 {@code ProductionScanServiceTest} 的写面判据）。</p>
-     *
-     * <p>过滤只发生**扫码读面这一层**（与 {@link #scanDetailOverview} 同一分层理由）：商家 / agent
-     * 套件读面走 {@link ProcessingSetReadService#setOverview} 的原始输出，形状与内容一字不动。</p>
-     */
-    private Map<String, Object> workerSetOverview(ProcessingOrder po, Map<String, Object> overview,
-                                                  Long tenantId, List<String> workerOperations) {
-        Map<String, Object> view = scanDetailOverview(po, overview, tenantId);
-        if (workerOperations != null && !workerOperations.isEmpty()
-                && !workerOperations.contains(ProductionService.OPERATION_CUTTING)) {
-            view.put("cut_plan", List.of());
-        }
-        return view;
     }
 
     /** {@link #scanDetailOverview} 的列表版（就地用 {@code positions} 的值建新表，不改入参）。 */

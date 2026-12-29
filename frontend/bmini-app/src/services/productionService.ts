@@ -289,12 +289,6 @@ export interface ScanSetOverviewView {
   set_no?: string | null
   set_index?: number | null
   positions: ScanOverviewPositionView[]
-  /**
-   * **精裁输出清单**（issue #5693）：给裁床的「裁多长（米）× 几片」。
-   * 服务端只在**绑的就是裁剪**时下发，其余情况是空数组（`ProductionScanService`）——
-   * 端侧不算法、不做单位换算。
-   */
-  cut_plan?: import('../utils/reportState').CutPlanRow[] | null
 }
 
 export interface ScanResolveResult {

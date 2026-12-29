@@ -404,14 +404,14 @@ class WorkerCuttingHeightNullProductIdTest {
         static final Map<String, IndexSite> INDEX_SITES = Map.ofEntries(
                 // ── 本单：修完必须继续容忍空键（否则本单的判据当场红） ──
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/WorkerCuttingHeightService.java|brands",
-                        new IndexSite("brands", "brands", "productId", "item.getProductId()", 209, Verdict.KEY_NULLABLE,
+                        new IndexSite("brands", "brands", "productId", "item.getProductId()", 208, Verdict.KEY_NULLABLE,
                                 "本单病灶：product_id 可为空（存量明细）⇒ 已显式短路 + 空集改可变表（双重）。"
                                 + "2026-10-24（issue #7647）：`read()` 追加裁剪批次两键后行号下移 6 行（164→170），判定依据未变。"
                                 + "2026-10-28（issue #7993）：`positionRow` 补「主帘缺省即布帘」的默认部位后下移 8 行（170→178），判定依据未变。"
                                 + "2026-12-19（issue #10149）：`read()` 增加工人绑定工序透传与 logical_name 成对键后行号下移 22 行（178→200），判定依据未变。"
                                 + "2026-12-28（issue #10710）：`WorkerCuttingHeightService` 补 BusinessClock 字段与 order 交付三键后行号下移 9 行（200→209），判定依据未变")),
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/WorkerCuttingHeightService.java|items",
-                        new IndexSite("items", "itemsOf", "itemId", "entry.get(\"order_item_id\")", 197, Verdict.KEY_NULLABLE,
+                        new IndexSite("items", "itemsOf", "itemId", "entry.get(\"order_item_id\")", 196, Verdict.KEY_NULLABLE,
                                 "itemId 来自扫描结果可能为 null ⇒ `itemId == null ? null : items.get(itemId)` 短路。"
                                 + "2026-10-24（issue #7647）：同上下移 6 行（152→158），判定依据未变。"
                                 + "2026-10-28（issue #7993）：同上再下移 8 行（158→166），判定依据未变。"
@@ -456,7 +456,7 @@ class WorkerCuttingHeightNullProductIdTest {
                                 Verdict.READ_IS_NULL_TOLERANT, "getOrDefault(c.getId(), 0L) ⇒ 空键安全")),
                 // ── 存量：get + 可能为 null 的键 ⇒ 由调用点显式短路（本包不改这些文件，仅登记） ──
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionScanService.java|specByItemId",
-                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 1161,
+                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 1160,
                                 Verdict.KEY_NULLABLE,
                                 "调用点已 `specByItemId == null ? null : ...get(op.getOrderItemId())` 短路"
                                         + "（2026-10-24 / issue #7647：`resolve()` 追加批次三键后行号 594→603，判定未变）"
@@ -507,7 +507,7 @@ class WorkerCuttingHeightNullProductIdTest {
                 // issue #7636：商品货号（工人屏「货号」）—— 产出方 `productCodesOf` 的空集分支是 `Map.of()`，
                 // 键 = `order_items.product_id`（存量明细可为空）⇒ 调用点必须显式短路空键。
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|productCodeByProductId",
-                        new IndexSite("productCodeByProductId", "productCodesOf", "productId", "item.getProductId()", 914,
+                        new IndexSite("productCodeByProductId", "productCodesOf", "productId", "item.getProductId()", 913,
                                 Verdict.KEY_NULLABLE,
                                 "`productId == null ? null : productCodeByProductId.get(productId)` 显式短路"
                                         + "（空键交给不可变表 = NPE，issue #6219 同族；本行新增时曾实测红）"
@@ -568,17 +568,14 @@ class WorkerCuttingHeightNullProductIdTest {
         cloth.put("position_kind", "布帘");
         cloth.put("position_name", "布帘");
         cloth.put("remark", "左窗");
+        cloth.put("fabric_meters", new BigDecimal("8.10"));
         Map<String, Object> gauze = new LinkedHashMap<>();
         gauze.put("order_item_id", "it-gauze");
         gauze.put("position_kind", "纱帘");
         gauze.put("position_name", "纱帘");
-        Map<String, Object> cutPlan = new LinkedHashMap<>();
-        cutPlan.put("order_item_id", "it-cloth");
-        cutPlan.put("fabric_meters", new BigDecimal("8.10"));
 
         Map<String, Object> overview = new LinkedHashMap<>();
         overview.put("positions", List.of(cloth, gauze));
-        overview.put("cut_plan", List.of(cutPlan));
 
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("granularity", "set_position");

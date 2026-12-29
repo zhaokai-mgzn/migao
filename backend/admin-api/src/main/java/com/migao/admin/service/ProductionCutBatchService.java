@@ -107,9 +107,6 @@ public class ProductionCutBatchService {
             List<ProcessingPositionOperation> setOperations = fabric
                     ? processingSetReadService.listOrderOperations(po.getId(), tenantId)
                     : processingSetReadService.listSetOperations(po.getId(), set.getId(), tenantId);
-            Map<String, Object> overview = fabric
-                    ? Map.of()
-                    : processingSetReadService.setOverview(set, setOperations, po, tenantId);
             List<Map<String, Object>> cutOperations = new ArrayList<>();
             boolean anyCut = false;
             boolean allDone = true;
@@ -180,8 +177,7 @@ public class ProductionCutBatchService {
             setView.put("eligible_count", cutOperations.stream()
                     .filter(row -> Boolean.TRUE.equals(row.get("eligible"))).count());
             setView.put("cut_operations", cutOperations);
-            setView.put("cut_plan", overview.get("cut_plan"));
-            setView.put("items", itemViews(set, cutOperations, overview.get("cut_plan"), specByItemId));
+            setView.put("items", itemViews(set, cutOperations, specByItemId));
             setViews.add(setView);
         }
 
@@ -346,28 +342,15 @@ public class ProductionCutBatchService {
      */
     private List<Map<String, Object>> itemViews(ProcessingOrderSet set,
                                                 List<Map<String, Object>> cutOperations,
-                                                Object cutPlan,
                                                 Map<String, Map<String, Object>> specByItemId) {
         Map<String, String> positionNames = new LinkedHashMap<>();
         Map<String, String> positionKinds = new LinkedHashMap<>();
-        if (cutPlan instanceof List<?> rows) {
-            for (Object raw : rows) {
-                if (raw instanceof Map<?, ?> row) {
-                    String id = ProductionService.str(row.get("order_item_id"));
-                    if (!StringUtils.hasText(id)) {
-                        continue;
-                    }
-                    positionNames.putIfAbsent(id, ProductionService.str(row.get("position_name")));
-                    positionKinds.putIfAbsent(id, ProductionService.str(row.get("position_kind")));
-                }
-            }
-        }
         for (Map<String, Object> operation : cutOperations) {
             String id = ProductionService.str(operation.get("order_item_id"));
             if (!StringUtils.hasText(id)) {
                 continue;
             }
-            positionNames.putIfAbsent(id, ProductionService.str(operation.get("position")));
+            positionNames.putIfAbsent(id, ProductionService.str(operation.get("position_name")));
             positionKinds.putIfAbsent(id, ProductionService.str(operation.get("position_kind")));
         }
         LinkedHashSet<String> itemIds = new LinkedHashSet<>();

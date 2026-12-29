@@ -121,10 +121,6 @@ class ProductionCutBatchServiceTest {
         when(orderSetMapper.selectList(any(Wrapper.class))).thenReturn(List.of(s1));
         when(processingSetReadService.listSetOperations("po-1", "set-1", TENANT))
                 .thenReturn(List.of(cut, sewing));
-        Map<String, Object> overview = new LinkedHashMap<>();
-        overview.put("cut_plan", List.of(Map.of("order_item_id", "item-1")));
-        when(processingSetReadService.setOverview(eq(s1), anyList(), eq(po), eq(TENANT)))
-                .thenReturn(overview);
         when(productionService.isDone(cut)).thenReturn(false);
         when(productionService.isDone(sewing)).thenReturn(false);
         when(productionService.cuttingBatchView(eq(po), eq("item-1"), eq(cut), eq(TENANT)))
@@ -165,10 +161,6 @@ class ProductionCutBatchServiceTest {
         when(orderSetMapper.selectList(any(Wrapper.class))).thenReturn(List.of(s1));
         when(processingSetReadService.listSetOperations("po-1", "set-1", TENANT))
                 .thenReturn(List.of(cut));
-        Map<String, Object> overview = new LinkedHashMap<>();
-        overview.put("cut_plan", List.of(Map.of("order_item_id", "item-1", "position_name", "遮光窗帘 米白")));
-        when(processingSetReadService.setOverview(eq(s1), anyList(), eq(po), eq(TENANT)))
-                .thenReturn(overview);
         when(productionService.isDone(cut)).thenReturn(false);
         when(productionService.cuttingBatchView(eq(po), eq("item-1"), eq(cut), eq(TENANT)))
                 .thenReturn(Map.of("batch_required", true, "batch_no", "PC-1",
@@ -197,7 +189,7 @@ class ProductionCutBatchServiceTest {
         assertThat(items).hasSize(1);
         Map<String, Object> item = items.get(0);
         assertThat(item.get("order_item_id")).isEqualTo("item-1");
-        assertThat(item.get("position_name")).isEqualTo("遮光窗帘 米白");
+        assertThat(item.get("position_name")).isEqualTo("布艺遮光帘A");
         assertThat(item.get("product_name")).isEqualTo("遮光窗帘");
         assertThat(item.get("color_name")).isEqualTo("米白");
         assertThat(item.get("width")).isEqualTo(new BigDecimal("1.5"));
@@ -364,9 +356,6 @@ class ProductionCutBatchServiceTest {
         when(orderSetMapper.selectList(any(Wrapper.class))).thenReturn(List.of(s1));
         when(processingSetReadService.listSetOperations("po-1", "set-1", TENANT))
                 .thenReturn(List.of(cutOther, fineCut, cutVariant, sewing, packing));
-        Map<String, Object> overview = new LinkedHashMap<>();
-        overview.put("cut_plan", List.of());
-        when(processingSetReadService.setOverview(eq(s1), anyList(), eq(po), eq(TENANT))).thenReturn(overview);
         for (ProcessingPositionOperation op : List.of(cutOther, fineCut, cutVariant)) {
             when(productionService.isDone(op)).thenReturn(false);
             when(productionService.cuttingBatchView(eq(po), eq(op.getOrderItemId()), eq(op), eq(TENANT)))
@@ -399,9 +388,6 @@ class ProductionCutBatchServiceTest {
         when(orderSetMapper.selectList(any(Wrapper.class))).thenReturn(List.of(s1));
         when(processingSetReadService.listSetOperations("po-1", "set-1", TENANT))
                 .thenReturn(List.of(cutOther, fineCut));
-        Map<String, Object> overview = new LinkedHashMap<>();
-        overview.put("cut_plan", List.of());
-        when(processingSetReadService.setOverview(eq(s1), anyList(), eq(po), eq(TENANT))).thenReturn(overview);
         for (ProcessingPositionOperation op : List.of(cutOther, fineCut)) {
             when(productionService.isDone(op)).thenReturn(false);
             when(productionService.cuttingBatchView(eq(po), eq(op.getOrderItemId()), eq(op), eq(TENANT)))

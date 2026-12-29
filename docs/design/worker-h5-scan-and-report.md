@@ -1099,21 +1099,20 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 | 面 | 绑定工人（`worker_operations` 非空） | 不设工序 |
 |---|---|---|
 | `set_overview.positions[].operations[]` | 只留 `logical_name ∈ 绑定集合` 的行；没有他任何一道的部位**整行不出** | 与改前逐字相同（全量） |
-| `set_overview.cut_plan`（「精裁输出（裁多长 × 几片）」） | **只在绑定集合含「裁剪」**（`ProductionService.OPERATION_CUTTING`）时下发，其它绑定 = `[]` | 与改前逐字相同（恒下发） |
+| `set_overview.cut_plan`（「精裁输出（裁多长 × 几片）」） | **已整体移除（2026-12-29，issue #10812）** | 同左 |
 
-实现落点 = `ProductionScanService#workerSetOverview`（扫码读面这一层，同 `scanDetailOverview`
-的分层理由）：商家 / agent 套件读面走 `ProcessingSetReadService#setOverview` 的原样输出，
-形状与内容一字不动。归并/判定**不新造第二份**：逻辑名走 `logicalOperationName`、裁剪走
-`ProductionService.OPERATION_CUTTING`（与批次三键同一个常量），前端不切字符串。
+实现落点 = `ProductionScanService#scanDetailOverview`（扫码读面这一层，只追加部位明细键）：
+商家 / agent 套件读面走 `ProcessingSetReadService#setOverview` 的原样输出，形状与内容一字不动。
+归并/判定**不新造第二份**：逻辑名走 `logicalOperationName`，前端不切字符串。
 
-⚠️ **接受的缺口（照实登记）**：未绑定工人（含尚未绑定的存量裁床）**不再**看到精裁输出 ——
-按用户逐字「只有绑定了裁剪工序的工人…才能看到」。恢复办法 = 工人档案上绑一道「裁剪」；
-**重启条件** = 现场反馈未绑定的裁床缺该数据面 ⇒ 改判成「本次要报的那道是裁剪即可见」。
+⚠️ **2026-12-29 移除登记（issue #10812）**：用户逐字「关于精裁输出单这类的设计都直接移除，这个是
+错误的业务理解导致的功能错误」⇒ `set_overview.cut_plan` 与 `ProductionScanService#workerSetOverview`
+一并删除，工人扫码面不再下发精裁输出；商家端「精裁输出清单」同批移除。**已接受的缺口** = 无（该功能整体移除）。
 
 > 🔴 **2026-12-17 改判（issue #10022）**：上表 `set_overview.positions[].operations[]` 那一行**已反转**
 > —— 用户逐字「另外这个报工页面需要把所有工序都展示出来」⇒ 扫码读面**恢复全量工序**（含别人的活），
 > 工人绑定那道改由端侧打「我的报工」标记（`worker_operations` 随响应下发；issue #10258 由「我的工序」改文案）。
-> `cut_plan` 那一行**不变**（精裁输出仍只给裁剪工）；**写路径不变**：`operation` / `alternatives` /
+> `cut_plan` 那一行已随 2026-12-29 #10812 整体移除；**写路径不变**：`operation` / `alternatives` /
 > `next_*` 仍按绑定工序收窄（展示全量 ≠ 放开别人的活）。判据 =
 > `ProductionScanServiceTest` 的 `#10022` 组（读面全量 + 写面只含绑定那道）。
 

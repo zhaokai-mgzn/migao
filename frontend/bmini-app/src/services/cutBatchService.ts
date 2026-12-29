@@ -49,19 +49,6 @@ export interface CutBatchOperation {
   batch_candidates?: CutBatchCandidate[]
 }
 
-export interface CutPlanRow {
-  order_item_id?: string | null
-  position_kind?: string | null
-  position_name?: string | null
-  batch_no?: string | null
-  batch_meters?: number | null
-  fabric_meters?: number | null
-  panel_count?: number | null
-  panel_length_m?: number | null
-  missing_reason?: string | null
-  remark?: string | null
-}
-
 export interface CutBatchItem {
   order_item_id?: string | null
   position_kind?: string | null
@@ -86,7 +73,6 @@ export interface CutBatchSet {
   eligible_count?: number
   items?: CutBatchItem[]
   cut_operations: CutBatchOperation[]
-  cut_plan?: CutPlanRow[]
 }
 
 export interface CutBatchSummary {

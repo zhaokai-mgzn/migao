@@ -11,6 +11,12 @@
 - 域子页页头只保留返回、域标题与状态徽标；首页「门店与经营」分组改名为「企业经营」。
 - 判据：`frontend/admin-web/tests/unit/pages/settings.test.tsx`、`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`、`CalcCaliberPanel.test.tsx`、`ConfigReadinessBar.test.tsx`、`CuttingHeightConfigPanel.test.tsx`、`RemnantItemSizesPanel.test.tsx`、`RoutingsPanel.test.tsx`、`production-routings.test.tsx`。
 
+### 精裁输出清单整体移除（2026-12-29，issue #10812）
+
+- 商家端加工单生产明细页不再展示「精裁输出清单」；工人端整单报工页不再展示「裁片 x 米 × y 片」；后端 `set_overview` 与套件列表行不再下发 `cut_plan`（读面键集冻结为 set_no / set_index / positions）。该功能源于错误的业务理解，整体移除。
+- 裁高页「用料米数」改为读取扫码部位明细键 `fabric_meters`（订单行 `processing_info.fabric_meters`），不再依赖 `cut_plan`。
+- 判据：`frontend/admin-web/tests/unit/pages/processing-orders-production.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingSetReadServiceTest.java`、`ProductionScanServiceTest.java`、`ProcessingOrderSetControllerTest.java`、`WorkerCuttingHeightServiceTest.java`；用例 PP-011 / PG-058 / PG-096。
+
 ### 特殊选项自动加工费：「绑带额外用料 / 窗高门槛」只对绑带相关选项显示（2026-12-29，issue #10803）
 
 - 企业基础设置 → 特殊选项 → 自动加工费弹窗：非绑带选项（如 加logo条）不再显示「每个绑带额外用料（米）」「窗高门槛（米）」及对应说明；保存时清空这两个字段，历史残留值不再参与额外用料计算。

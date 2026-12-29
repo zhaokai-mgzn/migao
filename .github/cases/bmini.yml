@@ -206,8 +206,8 @@ cases:
   # 🔴 **退役（2026-10-14，issue #6868 实现包 D1）**：本用例（原号 **BM-007**，该号不再复用 ——
   # 复用会让「BM-007 = 部位规格行」的历史引用指错）原钉「小程序报工页的**部位规格行**追加
   # 「批次 PC-… 裁 N 米」」。该页是工人报工的**第二份实现**，已整页删除 ⇒ 断言对象不存在。
-  # 「去哪个批次裁多少米」这条真值**仍在**，但承载面换成 H5 的**精裁输出清单**（`set_overview.cut_plan`
-  # 的 `batch_no` + 用料 / 片数 / 每片长）⇒ 承接用例 = **PG-058**（.github/cases/processing-order.yml）。
+  # 「去哪个批次裁多少米」这条真值**仍在**（部位规格面 `batch_no` / `batch_meters`），
+  # 承载面「精裁输出清单」已随 2026-12-29 #10812 整体移除 ⇒ 承接用例 = **PG-058**（.github/cases/processing-order.yml）。
   # 不保留空壳：不许留下「描述了不存在的页面」的用例。
   - id: BM-007
     legacy_id: ""
@@ -2633,7 +2633,7 @@ cases:
       - "判据 2·悬浮位置与覆盖范围：右下角固定悬浮（`position: fixed` + 底部安全区 + 文档流留白），全部工人页都挂（裁高计算页除外）、商家页不挂；报工页不再摆第二个扫码按钮（小程序保留手输码，终端内报工页不渲染手输码）；按钮不是菜单行卡（「扫码报工」菜单行卡仍不恢复）。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx + frontend/bmini-app/tests/worker-home-page.test.tsx"
       - "判据 3·报工页全量工序：`set_overview.positions[].operations[]` 全部上屏（不按绑定工序收窄），「我的报工」只标服务端 `worker_operations` 里的那几道；状态两态（已报工 / 待报工）。执行点 = frontend/bmini-app/tests/report-overview.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
       - "判据 4·成功 / 失败强提示：成功卡含本笔工序 / 数量 / 工人 / 时刻 + **服务端回执**给的下一步（下一道 / 本套报完 / 多道待选）；失败红块写「这一笔没有记上」+ 原因；换一屏即清空；成功后再读一次服务端状态刷新「本套工序」（回执里的 `set_overview` 是写入前那一份，直接上屏会与成功卡矛盾）。执行点 = frontend/bmini-app/tests/report-state.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
-      - "判据 5·写路径不变：绑定工人的 `operation` / `alternatives` / `next_*` 仍只含其绑定工序（展示全量 ≠ 放开别人的活）；`cut_plan` 仍只下发给裁剪工。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java"
+      - "判据 5·写路径不变：绑定工人的 `operation` / `alternatives` / `next_*` 仍只含其绑定工序（展示全量 ≠ 放开别人的活）；`set_overview` 不再含 `cut_plan`（#10812 精裁输出清单整体移除）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java"
       - "判据 6·入口台账：报工页两条真入口（外扫 frontend/bmini-app/src/app.tsx / 端内 frontend/bmini-app/src/components/WorkerScanBar.tsx）都登记且静态可证。执行点 = frontend/bmini-app/tests/page-entry-reachability.test.ts"
       - "判据 7·终端统一扫码（issue #10069；issue #10081 起终端不摆悬浮扫一扫）：生意管家 Android 终端内 `canUseNativeScan()` 识别终端桥 `scan.camera`（含桥晚于首帧注入时的 `migao-terminal-ready` 重算），页面自有的扫一扫入口（裁高/精裁/质检）经桥 `scanCode` 调原生相机、结果回传后走同一 `resolveScanLanding` 落 `REPORT_PAGE_ROUTE?t=<码>`；终端顶部工具栏已有扫码 ⇒ 悬浮「扫一扫」在终端不渲染（见判据 8）；终端内报工页与裁高/精裁/质检读面不渲染手输码入口。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx ⑬~⑰ + frontend/bmini-app/tests/worker-report-page.test.tsx ⓪ + frontend/bmini-app/tests/worker-cut-calc-page.test.tsx「终端内扫码」"
       - "判据 8·悬浮「扫一扫」更小且可拖拽（issue #10081）：按钮尺寸小于旧版（136×88 设计 px）、按住可拖拽移动（鼠标/触摸）且不越出视口、拖拽松手不误触发扫码、轻点仍正常扫码；报工页不再渲染重复的「再扫一张」按钮（data-testid=worker-report-rescan 移除）；生意管家终端顶部工具栏已有扫码 ⇒ 终端内不渲染悬浮钮（小程序 / 微信 H5 非终端仍渲染）。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx ⑫~⑰ + tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts ③"
