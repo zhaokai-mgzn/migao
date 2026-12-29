@@ -136,13 +136,12 @@ public class WorkerCuttingHeightService {
         String orderId = text(scan.get("order_id"));
         Order order = orderOf(orderId, tenantId);
         Map<String, OrderItem> items = itemsOf(orderId, tenantId);
-        Map<String, BigDecimal> fabric = fabricMeters(scan);
         Map<String, String> brands = brands(items.values(), tenantId);
         String scannedItemId = text(asMap(scan.get("position")).get("order_item_id"));
 
         List<Map<String, Object>> rows = new ArrayList<>(overview.size());
         for (Map<String, Object> entry : overview) {
-            rows.add(positionRow(entry, items, brands, fabric, tenantId, scannedItemId));
+            rows.add(positionRow(entry, items, brands, tenantId, scannedItemId));
         }
 
         Map<String, Object> out = new LinkedHashMap<>();
@@ -191,8 +190,8 @@ public class WorkerCuttingHeightService {
      * 服务端理由 —— 三条失败路径都**显式**，没有一条静默按 0。</p>
      */
     private Map<String, Object> positionRow(Map<String, Object> entry, Map<String, OrderItem> items,
-                                            Map<String, String> brands, Map<String, BigDecimal> fabric,
-                                            Long tenantId, String scannedItemId) {
+                                            Map<String, String> brands, Long tenantId,
+                                            String scannedItemId) {
         String itemId = text(entry.get("order_item_id"));
         OrderItem item = itemId == null ? null : items.get(itemId);
         Map<String, Object> info = item == null ? Map.of() : normalize(item.getProcessingInfo());
@@ -216,15 +215,15 @@ public class WorkerCuttingHeightService {
         row.put("cutting_mode", item == null ? null : item.getCuttingMode());
         row.put("fullness", item == null ? null : item.getFullness());
         row.put("position_remark", text(entry.get("remark")));
-        row.put("fabric_meters", fabric.get(itemId));
         // 母单 #6901（面①屏 B）：机台屏一 订单详情此前只印「品牌/收货人/款式/套数/宽高/加工类型/
         // 开数/安装工艺/褶倍/用料/部位备注」—— 商品身份（货号/颜色/门幅）与相当一部分加工信息
         // （实际褶倍/总褶数/每片褶数/幅数/用料公式/档位/特殊选项/是否对花/花距/算料公式/加工费米数）
         // 以及派工（批号/指派米数/组件）**屏上没有**（工人据此决定怎么生产）。
         //
         // 🔴 **只加不改**：上面那批键**已有值、来源各自明确**（`width`/`height`/`craft`/`curtain_type`/
-        // `open_count`/`cutting_mode`/`fullness` 取自 `order_items` 列、`fabric_meters` 取自
-        // `fabricMeters(scan)`）⇒ {@link PositionDetailFields#fillDetailKeys} 是 **putIfAbsent** 语义，
+        // `open_count`/`cutting_mode`/`fullness` 取自 `order_items` 列、`fabric_meters` 取自扫码
+        // 明细键 `entry.fabric_meters`（订单行 `processing_info.fabric_meters`））⇒
+        // {@link PositionDetailFields#fillDetailKeys} 是 **putIfAbsent** 语义，
         // **绝不覆盖**既有值、也不改它们的来源。键清单与键名翻译**只有一份**（三条工人读面共用）。
         //
         // 🔴 `remark` **显式排除**：本面上同一件事实的键名是 `position_remark`（上面那行）—— 再落一个
@@ -372,22 +371,6 @@ public class WorkerCuttingHeightService {
                 if (row.getProductId() != null && StringUtils.hasText(row.getAttrValue())) {
                     out.putIfAbsent(row.getProductId(), row.getAttrValue());
                 }
-            }
-        }
-        return out;
-    }
-
-    /**
-     * 用料米数（{@code set_overview.cut_plan[].fabric_meters}）—— **逐字**取既有算料读面，
-     * 本类**不重算**（算料是另一套公式，见设计 §2.4；在两处各写一份必然漂移）。
-     */
-    private Map<String, BigDecimal> fabricMeters(Map<String, Object> scan) {
-        Map<String, BigDecimal> out = new LinkedHashMap<>();
-        for (Map<String, Object> row : asMapList(asMap(scan.get("set_overview")).get("cut_plan"))) {
-            String itemId = text(row.get("order_item_id"));
-            Object meters = row.get("fabric_meters");
-            if (itemId != null && meters instanceof BigDecimal value) {
-                out.put(itemId, value);
             }
         }
         return out;

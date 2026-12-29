@@ -22,7 +22,6 @@ import {
   type CutBatchCandidate,
   type CutBatchData,
   type CutBatchOperation,
-  type CutPlanRow,
 } from '../../../services/cutBatchService'
 import { searchBatchCandidates } from '../../../services/workerProductionBatchService'
 import {
@@ -84,11 +83,6 @@ function operationTitle(op: CutBatchOperation): string {
   const name = String(op.logical_name || op.operation_name || '').trim() || '报工项'
   const position = String(op.position || op.position_kind || op.position_name || '').trim()
   return position === '' ? name : `${name} · ${position}`
-}
-
-function planFor(set: CutBatchData['sets'][number], op: CutBatchOperation): CutPlanRow | undefined {
-  if (!op.order_item_id) return undefined
-  return (set.cut_plan ?? []).find((row) => row.order_item_id === op.order_item_id)
 }
 
 function listText(value: unknown): string {
@@ -424,7 +418,6 @@ export default function WorkerCutBatchPage() {
                   )
                 })}
                 {(set.cut_operations ?? []).map((op) => {
-                  const plan = planFor(set, op)
                   const required = Boolean(op.batch_required)
                   const canEditBatch = Boolean(op.eligible) && required
                   return (
@@ -435,14 +428,6 @@ export default function WorkerCutBatchPage() {
                         {op.status === 'done' ? ' · 已报工' : ''}
                         {op.status !== 'done' && !op.worker_allowed ? ' · 不属于你的工序' : ''}
                       </Text>
-                      {plan && (plan.panel_count != null || plan.panel_length_m != null) ? (
-                        <Text className='cut-batch-page__op-plan'>
-                          裁片 {fmt(plan.panel_length_m)} 米 × {fmt(plan.panel_count)} 片
-                        </Text>
-                      ) : null}
-                      {plan?.missing_reason ? (
-                        <Text className='cut-batch-page__op-missing'>{plan.missing_reason}</Text>
-                      ) : null}
                       {canEditBatch ? (
                         <View className='cut-batch-page__batch'>
                           <Text className='cut-batch-page__batch-label'>实际批次</Text>

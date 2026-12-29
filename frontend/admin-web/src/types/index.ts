@@ -1326,68 +1326,6 @@ export interface PieceworkSummary {
  * （`operation_created_at`）。`threshold_source` 恒为 `default`（S3 全局兜底）——
  * **不得**在前端把它渲染成「业务标准工时」。
  */
-/**
- * 精裁输出清单的一行（issue #5693）—— 给裁床的「**裁多长（米）× 几片**」。
- *
- * 服务端唯一实现在后端 `ProcessingSetReadService`，与工人端扫码详情**同一份**
- * （同一实现 ⇒ 两处读面逐字段一致）。🔴 十一键**恒在**（issue #6754 起含 `batch_no`，
- * issue #7722 起含 `batch_meters`）：算不出来时
- * `fabric_meters` / `panel_count` / `panel_length_m` 一律 `null`（服务端**不用 0 / 1 冒充**），
- * 并由 `missing_reason` 指名缺的是什么 ⇒ 前端按「显式留空」渲染，不造值。
- */
-export interface CutPlanRow {
-  order_item_id: string
-  /** 帘种（布帘 / 纱帘 / 帘头 / 布料）—— 界面**不再单列**（数据常整列为空，issue #7737）；键仍下发 */
-  position_kind?: string | null
-  /** 部位名 / 货号（商品名）—— 界面列头「货号」，格内只印这一个（issue #7737） */
-  position_name?: string | null
-  /** 组件（明细行角色：主布 / 配布边 / 纱）—— 界面**不再展示**（issue #7737）；键仍下发 */
-  component?: string | null
-  /**
-   * **派工指定批次**（issue #6754）：这一行「**从哪一批裁**」（`PC-yyMMdd-NNN`）。
-   *
-   * 真值源 = 批次消耗台账（与工人端**部位规格面**的 `batch_no` **同一份取数**）；
-   * `null` = **未指派 / 作废后净额归零**（≠「本系统没有这个字段」）⇒ 界面印 `—`。
-   * ⚠️ 与加工单**快照**行的 `batchNo`（纸面「批号」列读的那一个）**是两件事**，不得互相冒充。
-   */
-  batch_no?: string | null
-  /**
-   * **从该批裁多少布**（issue #7722）：该行在 `batch_no` 那一批的**净额米数**。
-   *
-   * 与 `batch_no` **同一份取数**（批次消耗台账，与工人端**部位规格面**的 `batch_meters` 逐值一致）
-   * ⇒ 裁床「裁哪一批 + 这一批裁多少米」两个数都齐。未指派 / 作废后净额归零 ⇒ `null`（键恒在）。
-   */
-  batch_meters?: number | null
-  /**
-   * 用料（米）—— **订单行算料口径优先**（`processing_info.fabric_meters`，issue #7722）；
-   * 缺该键才回落「精裁」工序实例的 qty（且 `qty_source = fabric_meters`）。两处都没有 ⇒ `null`。
-   */
-  fabric_meters?: number | null
-  /** 几片（定高买宽 = 1 片整窗；定宽买高 = 算料输出的 panels） */
-  panel_count?: number | null
-  /** 裁多长（米 / 片） */
-  panel_length_m?: number | null
-  /** 部位级备注（与工序明细的 `remark` 同源） */
-  remark?: string | null
-  /** 缺值原因（`null` = 齐全）—— 算不出来时才非空 */
-  missing_reason?: string | null
-}
-
-/** 加工套件只读行（后端 issue #5247 的读面；#5693 起带精裁输出清单）。 */
-export interface ProcessingOrderSetRow {
-  set_id: string
-  set_no: string
-  set_index?: number | null
-  processing_order_no?: string | null
-  order_no?: string | null
-  completed?: boolean
-  total_operations?: number
-  done_operations?: number
-  progress_percent?: number
-  /** 精裁输出清单（issue #5693）：键恒在；空数组 = 本套一个部位都算不出 */
-  cut_plan?: CutPlanRow[]
-}
-
 export interface StuckPointsReport {
   /** 判定模式：`A`（A 模式只查「没开工」那一种） */
   mode?: string

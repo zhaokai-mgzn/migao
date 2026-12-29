@@ -22,6 +22,7 @@ const FORBIDDEN: Array<{ needle: string; why: string }> = [
   { needle: '裁剪 / 打包', why: '面料单只有裁剪一道（#10390 / #10408）' },
   { needle: '裁剪/打包', why: '同上' },
   { needle: '未选加工类型', why: '布料单按米卖，没有加工类型' },
+  { needle: '精裁输出清单', why: '精裁输出清单已整体移除（#10812）' },
 ]
 
 function walk(dir: string, out: string[] = []): string[] {

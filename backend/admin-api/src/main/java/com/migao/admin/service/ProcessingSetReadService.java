@@ -86,25 +86,6 @@ public class ProcessingSetReadService {
     /** 默认分页大小（调用方不传 size 时）。 */
     private static final int DEFAULT_PAGE_SIZE = 20;
 
-    /**
-     * 「精裁」的**逻辑工序名**（车间第一道工序：把整卷布按尺寸裁开）—— 与
-     * {@code ProductionSeedTemplateService.ROUTE_MAINLINE_STEPS} 首项 /
-     * {@code backend/ai-agent-service/app/production/routing.py::ROUTE_MAINLINE_STEPS} 首项逐字同源。
-     *
-     * <p>工序实例上的名字是**变体名**（{@code 精裁-布} / {@code 精裁-纱} / {@code 精裁-帘头}）
-     * ⇒ 比对前一律走 {@code ProductionOperationQueryService.logicalOperationName}（既有唯一口径，
-     * 本类不另建映射表）。</p>
-     */
-    private static final String CUT_OPERATION = "精裁";
-
-    /**
-     * 用料米数的**唯一**口径标记：{@code qty_source} 逐字等于它 = 算料引擎**直接供数**
-     * （`processing_position_operations.qty_source`，V57 / issue #4208 三态之一）。
-     * 其余取值（{@code fallback} = 真兜底 1 / {@code <键名>_x6} = 每米 6 孔估算 / {@code NULL} =
-     * 本列引入前的旧实例）**都不是**「这一部位要用多少米布」⇒ 读面留空，不拿兜底值当用料。
-     */
-    private static final String QTY_SOURCE_FABRIC_METERS = "fabric_meters";
-
     private final ProcessingOrderSetMapper orderSetMapper;
     private final ProcessingPositionOperationMapper positionOperationMapper;
     private final OrderItemMapper orderItemMapper;
@@ -157,12 +138,9 @@ public class ProcessingSetReadService {
         Map<String, List<ProcessingPositionOperation>> operationsBySet = operationsBySet(rows, tenantId);
         Map<String, ProcessingOrder> poCache = new LinkedHashMap<>();
         Map<String, String> orderNoCache = new LinkedHashMap<>();
-        // 派工指定批次（issue #6754）：与 poCache 同款 —— 一页 N 套常挂同一张单 ⇒ 台账**只查一次**
-        Map<String, Map<String, StockBatchConsumptionService.BatchAssignment>> batchCache =
-                new LinkedHashMap<>();
         List<Map<String, Object>> items = new ArrayList<>();
         for (ProcessingOrderSet set : rows) {
-            items.add(setRowView(set, operationsBySet, poCache, orderNoCache, batchCache, tenantId));
+            items.add(setRowView(set, operationsBySet, poCache, orderNoCache, tenantId));
         }
         return PageResponse.of(result == null ? 0L : result.getTotal(), current, limit, items);
     }
@@ -379,13 +357,7 @@ public class ProcessingSetReadService {
      *
      * <p><b>形状</b>：{@code {set_no, set_index, positions: [{order_item_id, position_kind,
      * position_name, remark, operations: [{operation_id, logical_name, position, seq, qty, unit,
-     * unit_price, status, done_qty}]}], cut_plan: [{order_item_id, position_kind, position_name,
-     * component, batch_no, batch_meters, fabric_meters, panel_count, panel_length_m, remark,
-     * missing_reason}]}}。</p>
-     *
-     * <p>🔴 {@code cut_plan}（issue #5693）= **精裁输出清单**（给裁床的「裁多长 × 几片」），
-     * 与 {@code positions} 同源同序；取值来源与缺值口径见 {@link #cutPlan}。挂在**本键之内**
-     * 是有意的：{@code set_overview} 是「单一实现、两个读面」的载体 ⇒ 两个读面自动同源。</p>
+     * unit_price, status, done_qty}]}]}}。</p>
      *
      * <p>🔴 {@code remark}（issue #5685）= **商家填的部位级备注**（订单行 {@code processing_info.remark}），
      * 就地取自订单行现值；**未填 ⇒ {@code null}**（键恒在，不省键、不造空串）。</p>
@@ -397,9 +369,7 @@ public class ProcessingSetReadService {
      *    （issue #10247；同时间保持原序）；部位之间按各自最早报工时间升序、无报工的部位按原序排最后；
      * ④ 工序按 {@code order_item_id} 分组（缺值落「未归属部位」一组，**不丢行**）。</p>
      *
-     * @param po 本套所属加工单 —— **派工指定批次**（{@code cut_plan[].batch_no}）的真值源要它的
-     *           加工单号；调用方手上都有（详情路径已 {@code requireProcessingOrder}、
-     *           扫码路径已解析出加工单、列表路径在 {@code poCache} 里），故**不再查一次库**
+     * @param po 本套所属加工单 —— 报工记录按加工单 id 取（调用方手上都有，故**不再查一次库**）
      */
     public Map<String, Object> setOverview(ProcessingOrderSet set,
                                            List<ProcessingPositionOperation> setOperations,
@@ -442,149 +412,7 @@ public class ProcessingSetReadService {
         overview.put("set_no", set.getSetNo());
         overview.put("set_index", set.getSetIndex());
         overview.put("positions", positions);
-        // 精裁输出清单（issue #5693，**只加一个键**，既有键一字不动）：与上面 `positions`
-        // **同一份** `setOperations`、**同一份**分组（`byOrderItem`）⇒ 本键随 `set_overview`
-        // 自动出现在**两个**读面上（工人扫码 `GET /api/worker/production/scan` /
-        // 商家 `GET /api/admin/processing-order-sets/{id}`），**零额外接线**。
-        // 派工指定批次（issue #6754）：取数与工人端**部位规格面**同一份
-        // （`ProductionService#batchAssignmentsOf`，真值源 = 批次消耗台账）—— 不在这里另查一份台账。
-        Map<String, StockBatchConsumptionService.BatchAssignment> batchAssignments =
-                productionService.batchAssignmentsOf(po, tenantId);
-        overview.put("cut_plan", cutPlan(setOperations, batchAssignments, tenantId));
         return overview;
-    }
-
-    // ============================================================ 精裁输出清单（issue #5693）
-
-    /**
-     * 精裁输出清单 —— 给裁床的「**裁多长（米）× 几片**」（issue #5693，**只读**）。
-     *
-     * <p><b>行粒度 = 套 × 部位</b>（`order_item_id` 一组一行，序 = {@link #byOrderItem} 的首次出现序）。
-     * 一套一行清单，因为「哪几片、每片多长」是**这一套**要做的事。</p>
-     *
-     * <h2>🔴 字段面的取值来源（issue 正文「前置 1」要求逐字钉死，不许两处口径）</h2>
-     * <ul>
-     *   <li><b>用料（米）</b>{@code fabric_meters} = <b>订单行算料口径优先</b>
-     *       （{@code order_items.processing_info.fabric_meters}，issue #7722）；该键缺席时才回落该部位
-     *       「精裁」**工序实例**的 {@code qty}（且**仅当** {@code qty_source} 逐字 =
-     *       {@value #QTY_SOURCE_FABRIC_METERS}，存量兼容）。
-     *       🔴 <b>方向（#7722 改判）</b>：订单行算料输出 → 工序实例 {@code qty} 是**派生**关系
-     *       （{@code ProductionOperationQtyClient} 就按它供数）⇒ 清单是**裁床的作业指令**，
-     *       不能反过来等实例存在才出数 —— 那正是「没有派工实例 ⇒ 整行只剩批次号」的成因。
-     *       仍不用 0 / 1 冒充用料。</li>
-     *   <li><b>从该批裁多少布</b>{@code batch_meters}（issue #7722，第 11 键）= 该行**这一批**的净额米数
-     *       （同一份 {@code ProductionService#batchAssignmentsOf} ⇒ 与工人端<b>部位规格面</b>的
-     *       {@code batch_meters} 逐值一致）。未指派 ⇒ {@code null}（键恒在）。</li>
-     *   <li><b>几片 / 裁多长</b> = {@link CuttingPlanCalculator#pieceLengths}（**同一份**分解，
-     *       排料器 {@code StockBatchConsumptionService.piecesOf} 调的就是它）：
-     *       定高买宽 ⇒ 1 片 × 用料米数；定宽买高 ⇒ {@code panels} 片 × {@code 用料 / panels}。
-     *       <b>不在清单侧重算算料</b>（不自己 {@code ceil(M/G)}、不自己推窗高 + 卷边）。</li>
-     *   <li><b>几片</b>的唯一输入 = 算料输出 {@code panels}（订单行 {@code processing_info.panels}，
-     *       源头 = 引擎 {@code plan.panels}；定高买宽**无定义 ⇒ 键缺席**）；
-     *       <b>加工类型</b> = 订单行列 {@code cutting_mode}（缺则回落 {@code processing_info.cuttingMode}，
-     *       优先级与 {@code OrderLineCraftFields.toSnapshotKeys} 逐字一致）。</li>
-     *   <li><b>派工指定批次</b>{@code batch_no}（issue #6754）= 该行**从哪一批裁**：取数与工人端
-     *       <b>部位规格面</b>同一份（{@code ProductionService#batchAssignmentsOf}，真值源 = **批次消耗台账**）；
-     *       <b>未指派 / 作废后净额归零 ⇒ {@code null}</b>（键恒在）。<b>不</b>读加工单快照的
-     *       {@code batchNo} —— 那是纸面「批号」那一列的口径（两颗批次概念各有消费者，不互相冒充）。</li>
-     * </ul>
-     *
-     * <h2>缺值口径（不渲染假数据）</h2>
-     * <p>十一键**恒在**（#7722 起含 {@code batch_meters}）；算不出来时 {@code fabric_meters} / {@code panel_count} /
-     * {@code panel_length_m} 一律 {@code null}（**不用 0 / 1 冒充**），并由
-     * {@code missing_reason} 指名缺的是什么。<b>片数与每片长同生同灭</b>（同一份分解：
-     * 拿不到用料就报不出「裁多长」，半截数据比空更危险）。</p>
-     *
-     * @param setOperations    本套的活跃工序实例（既有读面序；与 {@link #setOverview} 同一份入参）
-     * @param batchAssignments 派工指定批次（{@code order_item_id → 批次}；与部位规格面**同一份**
-     *                         {@code ProductionService#batchAssignmentsOf}）—— 缺键 = 该行未指派批次
-     */
-    List<Map<String, Object>> cutPlan(List<ProcessingPositionOperation> setOperations,
-                                      Map<String, StockBatchConsumptionService.BatchAssignment> batchAssignments,
-                                      Long tenantId) {
-        Map<String, StockBatchConsumptionService.BatchAssignment> batches =
-                batchAssignments == null ? Map.of() : batchAssignments;
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map.Entry<String, List<ProcessingPositionOperation>> entry : byOrderItem(setOperations).entrySet()) {
-            rows.add(cutPlanRow(entry.getKey(), entry.getValue(), batches, tenantId));
-        }
-        return rows;
-    }
-
-    /** 清单一行（键集见 {@link #cutPlan}；十一键恒在，缺值 null）。 */
-    private Map<String, Object> cutPlanRow(String orderItemId, List<ProcessingPositionOperation> ops,
-                                           Map<String, StockBatchConsumptionService.BatchAssignment> batchAssignments,
-                                           Long tenantId) {
-        OrderItem item = aliveItem(orderItemId, tenantId);
-        // 🔴 存量行：`order_items.processing_info` **可为 NULL**（真库实证 issue #5550：待派明细 15/29 为 NULL），
-        // 且 JSON 字符串解析失败时归一化也返回 null ⇒ **归一化结果是可能为 null 的缺值，不得直接解引用**。
-        //（我第一版写成 `item == null ? Map.of() : normalize(...)` 三元 ⇒ 归一化那一支仍可能返回 null
-        //  ⇒ 下面 `info.get(...)` NPE 500；类级元守卫 `ProcessingInfoNullSafetyMetaGuardTest` 抓的就是它。
-        //  ⚠️ 判据只看**赋值行之后 6 行**内有没有 null 判定 ⇒ 说明性注释必须写在这里、不能插在两者中间。）
-        // 语义：缺值 = 「这一行没有任何工艺键」⇒ 收敛成空表，下面一律按**缺键**读（不造值）。
-        Map<String, Object> info = OrderLineCraftFields.normalize(
-                item == null ? null : item.getProcessingInfo());
-        if (info == null) {
-            info = Map.of();
-        }
-        ProcessingPositionOperation cutOp = cutOperationOf(ops);
-        // 用料（米）：**订单行算料口径优先**（issue #7722）。工序实例的 qty 是从订单行算料输出
-        // **派生**的下游 —— 反过来把实例当唯一来源，就等于「先有派工/报工才有作业指令」，
-        // 没有实例的套在裁床单上只剩一个批次号（用户 2026-10-25 逐字：「要告诉工人裁哪个批次的布，
-        // 裁多少布」）。实例只作存量兼容的回落，且必须 qty_source=fabric_meters（兜底 1 不当用料）。
-        BigDecimal fabricMeters = fabricMetersOf(info, cutOp);
-        String mode = CuttingPlanCalculator.modeOf(cuttingModeOf(item, info));
-        Integer panels = OrderLineCraftFields.integerOrNull(info.get("panels"),
-                "order_items." + orderItemId + " 的分幅数");
-        List<BigDecimal> lengths = CuttingPlanCalculator.pieceLengths(mode, fabricMeters, panels);
-
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("order_item_id", orderItemId);
-        row.put("position_kind", ops.get(0).getPositionKind());
-        row.put("position_name", positionNameOf(orderItemId, ops.get(0), ops, tenantId));
-        row.put("component", textOrNull(info.get("componentRole")));
-        // 派工指定批次（issue #6754）：**键恒在**；未指派 / 作废后净额归零 ⇒ null
-        //（**不**拿加工单快照的 batchNo 顶 —— 那是纸面「批号」的口径，见 cutPlan 的 javadoc）
-        StockBatchConsumptionService.BatchAssignment assignment = batchAssignments.get(orderItemId);
-        row.put("batch_no", assignment == null ? null : assignment.batchNo());
-        // 从该批裁多少布（issue #7722）：与 batch_no **同一份取数**（台账净额），未指派 ⇒ null。
-        // 裁床要的两个数都在这两键里：「哪一批」「这一批裁多少米」。
-        row.put("batch_meters", assignment == null ? null : assignment.meters());
-        row.put("fabric_meters", fabricMeters);
-        row.put("panel_count", lengths.isEmpty() ? null : lengths.size());
-        row.put("panel_length_m", lengths.isEmpty() ? null : lengths.get(0));
-        row.put("remark", remarkOf(item));
-        // issue #10796：布料单按米卖、没有加工类型 ⇒ 「裁多长 × 几片」本就不适用，
-        // 不拿「未选加工类型」提示误导车间（留空即可，用料/批次照常给）。
-        boolean fabric = ProcessingOrderService.isFabricSaleLine(info);
-        row.put("missing_reason", lengths.isEmpty() && !fabric
-                ? cutPlanMissingReason(fabricMeters, mode, panels)
-                : null);
-        return row;
-    }
-
-    /** 该部位第一道「精裁」工序实例（按本套既有读面序取首道）；没有 ⇒ {@code null}。 */
-    private static ProcessingPositionOperation cutOperationOf(List<ProcessingPositionOperation> ops) {
-        for (ProcessingPositionOperation op : ops) {
-            if (CUT_OPERATION.equals(ProductionOperationQueryService.logicalOperationName(op.getOperationName()))) {
-                return op;
-            }
-        }
-        return null;
-    }
-
-    /** 部位名：与该套 `positions[].position_name` **同一份**规则（工序实例的部位名 → 订单行商品名）。 */
-    private String positionNameOf(String orderItemId, ProcessingPositionOperation head,
-                                  List<ProcessingPositionOperation> ops, Long tenantId) {
-        return (String) positionView(orderItemId, head.getPositionKind(), ops, tenantId).get("position_name");
-    }
-
-    /** 加工类型：**列优先**，缺则回落 {@code processing_info.cuttingMode}（与 {@code OrderLineCraftFields.toSnapshotKeys} 同优先级）。 */
-    private static String cuttingModeOf(OrderItem item, Map<String, Object> info) {
-        if (item != null && StringUtils.hasText(item.getCuttingMode())) {
-            return item.getCuttingMode();
-        }
-        return textOrNull(info.get("cuttingMode"));
     }
 
     /** 非字符串 / 空串 / 纯空白 ⇒ {@code null}（不造值）；有值则 {@code trim}。 */
@@ -594,49 +422,6 @@ public class ProcessingSetReadService {
         }
         String trimmed = text.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    /**
-     * 用料（米）：**订单行算料口径优先**，实例 qty 只作存量兼容回落（issue #7722）。
-     *
-     * <p>订单行 {@code processing_info.fabric_meters} 是算料输出的落点（引擎 → 订单行 → 工序实例 qty
-     * 同一串派生）；缺键（存量行 / 未跑算料）才读「精裁」实例，且**只认**
-     * {@code qty_source=fabric_meters}（{@code fallback} 的 1 不是用料）。两处都没有 ⇒ {@code null}
-     * （不用 0 / 1 冒充）。</p>
-     */
-    private static BigDecimal fabricMetersOf(Map<String, Object> info, ProcessingPositionOperation cutOp) {
-        BigDecimal fromOrderLine = OrderLineCraftFields.decimalOrNull(info.get("fabric_meters"),
-                "order_items.processing_info.fabric_meters");
-        if (fromOrderLine != null && fromOrderLine.signum() > 0) {
-            return fromOrderLine;
-        }
-        return cutOp != null && QTY_SOURCE_FABRIC_METERS.equals(cutOp.getQtySource())
-                ? cutOp.getQty()
-                : null;
-    }
-
-    /**
-     * 算不出来时**指名缺的是什么**（issue #5693 验收：「显式留空**或标注原因**」）。
-     *
-     * <p>分支序 = 先因后果：加工类型不认 ⇒ 后面两项都谈不上；再判用料；最后判幅数。
-     * 每个分支的措辞都**说得出下一步该补什么**（不说「数据异常」这种不可行动的话）。</p>
-     *
-     * <p>🔴 issue #7722：文案**不得**出现内部标识（{@code qty_source} / 「工序实例」/ 键名）——
-     * 这三格是给车间看的（§31 P3「不摆内部标识」）。</p>
-     */
-    private static String cutPlanMissingReason(BigDecimal fabricMeters, String mode, Integer panels) {
-        if (mode == null) {
-            // 「不猜工艺」是**内部口径**（§31 P3 不摆内部标识），车间看到只会想「谁猜的」；
-            // 与同级其它分支同一句式：说清缺什么 + 下一步补哪里。
-            return "未选加工类型（定高买宽 / 定宽买高）：先在订单行补上加工类型，裁多长、几片才算得出来";
-        }
-        if (fabricMeters == null) {
-            return "这行还没算出用料米数：先在订单行补上窗宽 / 窗高与加工类型，算料出数后这里就有了";
-        }
-        if (CuttingPlanCalculator.MODE_FIXED_WIDTH.equals(mode) && (panels == null || panels <= 0)) {
-            return "缺幅数：定宽买高要按幅数分片，这行的算料还没给出幅数";
-        }
-        return "用料米数不是正数：算不出来（不拿 0 顶）";
     }
 
     private static List<String> workersOf(Map<String, List<String>> workers, String operationId) {
@@ -818,7 +603,6 @@ public class ProcessingSetReadService {
                                            Map<String, List<ProcessingPositionOperation>> operationsBySet,
                                            Map<String, ProcessingOrder> poCache,
                                            Map<String, String> orderNoCache,
-                                           Map<String, Map<String, StockBatchConsumptionService.BatchAssignment>> batchCache,
                                            Long tenantId) {
         String poId = set.getProcessingOrderId();
         ProcessingOrder po;
@@ -854,24 +638,13 @@ public class ProcessingSetReadService {
         view.put("done_operations", progress.get("done"));
         view.put("progress_percent", progress.get("percent"));
         view.put("completed", isCompleted(operationsBySet.getOrDefault(set.getId(), List.of())));
-        // 精裁输出清单（issue #5693）：与套件详情 `set_overview.cut_plan` **同一个**
-        // {@link #cutPlan}（同一份分解、同一份取值口径）⇒ 列表行与详情行逐字段一致。
-        // 批次指派（issue #6754）按加工单缓存：同一张单的套共用一次台账查询。
-        Map<String, StockBatchConsumptionService.BatchAssignment> batchAssignments = batchCache.get(poId);
-        if (batchAssignments == null) {
-            batchAssignments = productionService.batchAssignmentsOf(po, tenantId);
-            batchCache.put(poId, batchAssignments);
-        }
-        view.put("cut_plan", cutPlan(operationsBySet.getOrDefault(set.getId(), List.of()),
-                batchAssignments, tenantId));
         return view;
     }
 
     /**
      * 工序实例按 {@code order_item_id} 分组（插入序 = **首次出现序**，不重排）。
      *
-     * <p>🔴 唯一一份「按部位分组」规则：{@link #setOverview} 的 {@code positions} 与
-     * {@link #cutPlan} 都调它 ⇒ 两处不会因分组口径不同而错位（各写一份 = 两处迟早不同）。</p>
+     * <p>🔴 唯一一份「按部位分组」规则：{@link #setOverview} 的 {@code positions} 调它。</p>
      */
     private static Map<String, List<ProcessingPositionOperation>> byOrderItem(
             List<ProcessingPositionOperation> setOperations) {

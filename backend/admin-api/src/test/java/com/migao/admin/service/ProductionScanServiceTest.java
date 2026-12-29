@@ -466,7 +466,7 @@ class ProductionScanServiceTest {
     // ============================================================ ①″ 本套工序**全量**展示（issue #10022，反转 #7965）
 
     @Test
-    @DisplayName("#10022 绑定工人 ⇒ 本套工序**全量**列出（别人的活也在）；精裁输出仍只给裁剪工")
+    @DisplayName("#10022 绑定工人 ⇒ 本套工序**全量**列出（别人的活也在）")
     void boundWorkerOverviewListsAllOperations() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
@@ -485,35 +485,13 @@ class ProductionScanServiceTest {
         assertThat(overviewOperations(positions.get(1)))
                 .extracting(o -> String.valueOf(o.get("operation_id")))
                 .containsExactly("op-4");
-        assertThat(cutPlan(result))
-                .as("精裁输出是裁床的东西：绑的不是裁剪 ⇒ 仍不下发（#7965 这一段未反转）")
-                .isEmpty();
+        assertThat(overview(result)).as("精裁输出清单已整体移除（#10812）：set_overview 不再含 cut_plan")
+                .doesNotContainKey("cut_plan");
     }
 
     @Test
-    @DisplayName("#10022 绑「裁剪」的工人 ⇒ 精裁输出照旧下发，本套工序仍是全量")
-    void boundCuttingWorkerStillSeesCutPlan() {
-        List<ProcessingPositionOperation> ops = new ArrayList<>(standardOps());
-        ops.add(op("op-0", ITEM_CLOTH, "布帘", "布艺遮光帘A", 0, "裁剪-布", "11", "0"));
-        stubNewTokenScan(ITEM_CLOTH, ops);
-
-        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("裁剪"));
-
-        assertThat(operation(result).get("operation_id")).isEqualTo("op-0");
-        assertThat(operation(result).get("logical_name")).isEqualTo("裁剪");
-        assertThat(cutPlan(result))
-                .as("裁床要「裁多长 × 几片」：绑定裁剪的工人必须看得到（本套两个部位各一行）")
-                .hasSize(2);
-        assertThat(overviewPositions(result)).as("全量部位，不因绑定裁剪而只剩裁剪行").hasSize(2);
-        assertThat(overviewOperations(overviewPositions(result).get(0)))
-                .as("op-0 是夹具里最后追加的 ⇒ 不与按 seq 排序的其它行比顺序")
-                .extracting(o -> String.valueOf(o.get("operation_id")))
-                .containsExactlyInAnyOrder("op-0", "op-1", "op-2", "op-3", "op-9");
-    }
-
-    @Test
-    @DisplayName("#10022 对照：不设工序 ⇒ 本套工序 / 精裁输出与改前逐字一致（零回归）")
-    void unboundWorkerKeepsFullOverviewAndCutPlan() {
+    @DisplayName("#10022 对照：不设工序 ⇒ 本套工序与改前逐字一致（零回归）")
+    void unboundWorkerKeepsFullOverview() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
         Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, null);
@@ -522,7 +500,7 @@ class ProductionScanServiceTest {
         assertThat(overviewOperations(overviewPositions(result).get(0)))
                 .extracting(o -> String.valueOf(o.get("operation_id")))
                 .containsExactly("op-1", "op-2", "op-3", "op-9");
-        assertThat(cutPlan(result)).hasSize(2);
+        assertThat(overview(result)).doesNotContainKey("cut_plan");
     }
 
     @Test
@@ -1431,12 +1409,6 @@ class ProductionScanServiceTest {
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> overviewOperations(Map<String, Object> position) {
         return (List<Map<String, Object>>) position.get("operations");
-    }
-
-    /** 精裁输出清单（给裁床的「裁多长 × 几片」，issue #5693）。 */
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> cutPlan(Map<String, Object> result) {
-        return (List<Map<String, Object>>) overview(result).get("cut_plan");
     }
 
     /**

@@ -124,7 +124,6 @@ const DATA = {
           batch_candidates: [],
         },
       ],
-      cut_plan: [{ order_item_id: 'item-1', panel_length_m: 2.42, panel_count: 2 }],
     },
     {
       set_id: 'set-2',

@@ -276,7 +276,7 @@ class WorkerCuttingHeightServiceTest {
         assertThatThrownBy(() -> service.read("   ", TENANT))
                 .isInstanceOf(BusinessException.class);
         Map<String, Object> view = setPositionView();
-        view.put("set_overview", Map.of("positions", List.of(), "cut_plan", List.of()));
+        view.put("set_overview", Map.of("positions", List.of()));
         when(productionScanService.resolve("7K3M9QP2", null, TENANT)).thenReturn(view);
 
         assertThatThrownBy(() -> service.read("7K3M9QP2", TENANT))
@@ -393,16 +393,13 @@ class WorkerCuttingHeightServiceTest {
         cloth.put("position_kind", "布帘");
         cloth.put("position_name", "布帘");
         cloth.put("remark", "左窗");
+        cloth.put("fabric_meters", new BigDecimal("8.10"));
         Map<String, Object> gauze = new LinkedHashMap<>();
         gauze.put("order_item_id", "it-gauze");
         gauze.put("position_kind", "纱帘");
         gauze.put("position_name", "纱帘");
-        Map<String, Object> cutPlan = new LinkedHashMap<>();
-        cutPlan.put("order_item_id", "it-cloth");
-        cutPlan.put("fabric_meters", new BigDecimal("8.10"));
         Map<String, Object> overview = new LinkedHashMap<>();
         overview.put("positions", List.of(cloth, gauze));
-        overview.put("cut_plan", List.of(cutPlan));
 
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("granularity", "set_position");
