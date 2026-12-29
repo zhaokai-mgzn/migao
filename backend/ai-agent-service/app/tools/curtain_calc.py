@@ -51,8 +51,9 @@ from loguru import logger
 
 from app.tools.base import BaseTool, ToolContext, ToolResult, admin_api_failure
 from app.tools.addon_calc_rules import (
-    JOIN_BAND_MAX_GAP_M, MAX_JOIN_GAP_M, _join_band_ok, _join_gap_ok, _manual_join_height_ok,
-    addon_calc_properties, evaluate_addon_calc_extras, load_addon_calc_rules, normalize_calc_rules)
+    JOIN_BAND_MAX_GAP_M, SPLICE_OPTION_BY_TIMES, _join_band_ok, _manual_join_height_ok,
+    evaluate_addon_calc_extras, load_addon_calc_rules, mixed_times, normalize_calc_rules,
+    splice_option_for)
 from app.utils.http_client import get_admin_api_client
 
 
@@ -135,13 +136,6 @@ MARGIN_MIXED_MULTI = 0.20
 # 选项名 → 拼次。选项名是**冻结的 join key**（与 `routing.SPECIAL_OPTION_ROUTINGS` /
 # frontend `SPECIAL_OPTIONS` 逐字一致；改它就是少发工人钱），这里读的是**契约标识符**，
 # 不是从散文里猜语义。
-_MIXED_TIMES_RE = re.compile(r"^拼(\d+)次$")
-
-
-def mixed_times(option: str) -> Optional[int]:
-    """特殊选项名 → 拼次（数字）；不是「拼N次」形态 ⇒ None。"""
-    m = _MIXED_TIMES_RE.fullmatch(option or "")
-    return int(m.group(1)) if m else None
 
 
 # ── 拼色**报价加价**（用户 2026-09-21 裁定；真值源 `docs/curtain-fabric-quote-rules.md` §10 / §11）──
@@ -293,7 +287,6 @@ MAX_JOIN_GAP_M = 0.1
 #: 选项名是**冻结的 join key**（进工序与计件，`app/production/routing.py::SPECIAL_OPTION_ROUTINGS`），
 #: 差一个字 ⇒ 拼次工序与计件**静默失效**（少发工人钱）⇒ 有守卫单测逐字比对。
 #: ⚠️ **不得**在这里补「拼4次」：纸表与工序库都没有这一项，发明它就是发明口径（R5）。
-SPLICE_OPTION_BY_TIMES: Dict[int, str] = {1: "拼1次", 2: "拼2次", 3: "拼3次"}
 
 #: 候选表顺序（契约 §三 的表序）—— 也是选优的第 ④ 顺位（前三位全并列时按它取）。
 _PLAN_CANDIDATE_KEYS = (
@@ -309,12 +302,14 @@ _PLAN_CANDIDATE_KEYS = (
 _JOIN_EPS = 1e-9
 
 
-def splice_option_for(times: Optional[int]) -> Optional[str]:
-    """拼次 → 特殊选项名（R5）：`1/2/3` ⇒ `拼1次/拼2次/拼3次`；其余 ⇒ `None`。
+#: 接宽缺口上限（米）—— `_join_gap_ok` 的唯一真值源（同源守卫见 test_join_height_legacy_sync.py）
+MAX_JOIN_GAP_M = 0.1
 
-    **不发明「拼4次」**：`4` 及以上的选项名在工序库与纸表里都不存在。
-    """
-    return SPLICE_OPTION_BY_TIMES.get(times) if times is not None else None
+
+def _join_gap_ok(gap: float) -> bool:
+    """**接宽**缺口是否在上限内（`0 < gap ≤ 0.1`）—— 接宽的唯一判定点。"""
+    return _JOIN_EPS < gap <= MAX_JOIN_GAP_M + _JOIN_EPS
+
 
 
 def derive_plan(
@@ -2265,7 +2260,6 @@ def build_quote(
     if formula_used != "roman_panel":
         meters = ceil_to_step(meters, cfg["meters_rounding_step"])
 
-    # ── 通用算料规则（V280）：基础米数 + 每条规则的额外用料（逻辑在 addon_calc_rules.py）
     base_meters, meters, calc_extras = evaluate_addon_calc_extras(
         meters=meters, plan_state=plan_state, formula_used=formula_used, cfg=cfg,
         join_band_rule=join_band_rule, extra_material_rules=extra_material_rules,
@@ -2291,7 +2285,6 @@ def build_quote(
 
     # 加工费（按款式单价 × 面料米数）
     processing_price = DEFAULT_PROCESSING_PRICE.get(mounting, 0.0)
-    # 主加工费按**基础米数**（不含额外用料）计 —— 与订单侧 processingMeters 同口径
     processing_cost = base_meters * processing_price
 
     # 辅料费（打孔帘默认：孔带 + 罗马杆 + 绑带 —— 罗马圈**不在**默认项里，见下方口径）
@@ -2347,13 +2340,10 @@ def build_quote(
 
     quote = {
         "fabric_meters": round(meters, 2),
-        # 基础米数 T（= 主加工费口径；V280 起额外用料单独列在 calc_extras）
         "base_meters": round(base_meters, 2),
         # §6.1（issue #4346，用户已裁定）：米数**拆两个字段** ——
         # `processing_meters` = **主布行**米数（加工费口径）；`fabric_meters` = Σ 面料行米数。
-        # 无额外用料时两值恒等；有额外用料时 processing_meters = base_meters。
         "processing_meters": round(base_meters, 2),
-        # 通用算料规则逐项结果（V280）：fabric_meters = base_meters + Σ extra_meters
         "calc_extras": calc_extras,
         "fabric_cost": round(fabric_cost, 2),
         "processing_cost": round(processing_cost, 2),
@@ -2751,7 +2741,23 @@ class CurtainCalcTool(BaseTool):
                 ),
                 "enum": ["单色", "拼色"],
             },
-            **addon_calc_properties(),
+            "processing_items": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    "下单勾选的**加工项**名称（如 接高布带 / 花边 / 打孔）；会按租户目录的算料规则"
+                    "（calc_rule）自动带入额外用料（如接高布带 15cm/片）。"
+                ),
+            },
+            "special_options": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    "下单勾选的**特殊选项**（部位级，19 项枚举，如 拼1次/加铅块/加花边/抱枕/布绑带）。"
+                    "按租户目录的算料规则（calc_rule）自动带入额外用料（如绑带按开数加料）；"
+                    "拼色用料系数由 拼1次/拼2次 决定，其余随报价单展示与订单落库透传"
+                ),
+            },
         },
         "required": ["window_width", "window_height"],
     }

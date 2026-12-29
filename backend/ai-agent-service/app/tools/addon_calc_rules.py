@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from loguru import logger
@@ -14,10 +15,27 @@ from app.utils.http_client import get_admin_api_client
 JOIN_BAND_HEIGHT_M = 0.15
 JOIN_BAND_MAX_GAP_M = 0.06
 _JOIN_EPS = 1e-9
-MAX_JOIN_GAP_M = 0.1
 #: 通用算料规则解析读面（V280）：选中加工项 / 特殊选项名称 → 目录 calc_rule 解析结果。
 ORDER_ADDON_CALC_RULES_PATH = "/api/admin/production/order-addons/calc-rules"
 
+
+# ── 特殊选项拼次 / 接缝选项（与 curtain_calc 共用；移动仅为控制主文件行数）──
+_MIXED_TIMES_RE = re.compile(r"^拼(\d+)次$")
+SPLICE_OPTION_BY_TIMES: Dict[int, str] = {1: "拼1次", 2: "拼2次", 3: "拼3次"}
+
+
+def mixed_times(option: str) -> Optional[int]:
+    """特殊选项名 → 拼次（数字）；不是「拼N次」形态 ⇒ None。"""
+    m = _MIXED_TIMES_RE.fullmatch(option or "")
+    return int(m.group(1)) if m else None
+
+
+def splice_option_for(times: Optional[int]) -> Optional[str]:
+    """拼次 → 特殊选项名（R5）：`1/2/3` ⇒ `拼1次/拼2次/拼3次`；其余 ⇒ `None`。
+
+    **不发明「拼4次」**：`4` 及以上的选项名在工序库与纸表里都不存在。
+    """
+    return SPLICE_OPTION_BY_TIMES.get(times) if times is not None else None
 
 def normalize_calc_rules(
     calc_rules: Optional[List[Dict[str, Any]]],
@@ -137,28 +155,32 @@ async def load_addon_calc_rules(
     return [r for r in rules if isinstance(r, dict)]
 
 
+PROCESSING_ITEMS_PARAM_SCHEMA = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": (
+        "下单勾选的**加工项**名称（如 接高布带 / 花边 / 打孔）；会按租户目录的算料规则"
+        "（calc_rule）自动带入额外用料（如接高布带 15cm/片）。"
+    ),
+}
+
+SPECIAL_OPTIONS_PARAM_SCHEMA = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": (
+        "下单勾选的**特殊选项**（部位级，19 项枚举，如 拼1次/加铅块/加花边/抱枕/布绑带）。"
+        "按租户目录的算料规则（calc_rule）自动带入额外用料（如绑带按开数加料）；"
+        "拼色用料系数由 拼1次/拼2次 决定，其余随报价单展示与订单落库透传"
+    ),
+}
+
+
 def addon_calc_properties() -> Dict[str, Any]:
     """CurtainCalcTool 的加工项 / 特殊选项入参 schema（V280）。"""
     return {
-        "processing_items": {
-            "type": "array",
-            "items": {"type": "string"},
-            "description": (
-                "下单勾选的**加工项**名称（如 接高布带 / 花边 / 打孔）；会按租户目录的算料规则"
-                "（calc_rule）自动带入额外用料（如接高布带 15cm/片）。"
-            ),
-        },
-        "special_options": {
-            "type": "array",
-            "items": {"type": "string"},
-            "description": (
-                "下单勾选的**特殊选项**（部位级，19 项枚举，如 拼1次/加铅块/加花边/抱枕/布绑带）。"
-                "按租户目录的算料规则（calc_rule）自动带入额外用料（如绑带按开数加料）；"
-                "拼色用料系数由 拼1次/拼2次 决定，其余随报价单展示与订单落库透传"
-            ),
-        },
+        "processing_items": PROCESSING_ITEMS_PARAM_SCHEMA,
+        "special_options": SPECIAL_OPTIONS_PARAM_SCHEMA,
     }
-
 
 def evaluate_addon_calc_extras(
     *,
@@ -223,11 +245,6 @@ def evaluate_addon_calc_extras(
     else:
         final_meters = base_meters
     return base_meters, final_meters, calc_extras
-
-
-def _join_gap_ok(gap: float) -> bool:
-    """**接宽**缺口是否在上限内（`0 < gap ≤ 0.1`）—— 接宽的唯一判定点。"""
-    return _JOIN_EPS < gap <= MAX_JOIN_GAP_M + _JOIN_EPS
 
 
 def _manual_join_height_ok(value: float) -> bool:
