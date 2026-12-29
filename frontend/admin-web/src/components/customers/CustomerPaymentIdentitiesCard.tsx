@@ -18,7 +18,7 @@ const CHANNELS = [
 const CHANNEL_LABEL: Record<string, string> = { wechat: '微信', alipay: '支付宝', bank: '银行', all: '通用' }
 const SOURCE_LABEL: Record<string, string> = { manual: '手工维护', learned: '对账沉淀' }
 
-export default function CustomerPaymentIdentitiesCard({ customerId }: { customerId: string }) {
+export default function CustomerPaymentIdentitiesCard({ customerId, embedded = false }: { customerId: string; embedded?: boolean }) {
   const [identities, setIdentities] = useState<CustomerPaymentIdentity[]>([])
   const [channel, setChannel] = useState<CustomerPaymentIdentityChannel>('wechat')
   const [payerName, setPayerName] = useState('')
@@ -67,7 +67,7 @@ export default function CustomerPaymentIdentitiesCard({ customerId }: { customer
   }
 
   return (
-    <div className="bg-white border border-neutral-200 rounded-lg p-6" data-testid="customer-payment-identities-card">
+    <div className={embedded ? '' : 'bg-white border border-neutral-200 rounded-lg p-6'} data-testid="customer-payment-identities-card">
       <div className="mb-3">
         <h3 className="text-sm font-semibold text-neutral-900">付款身份</h3>
         <p className="mt-0.5 text-xs text-neutral-500">

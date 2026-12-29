@@ -2226,8 +2226,6 @@ ROUTE_MENU_ANCHORS: dict[str, str] = {
     # `ROUTE_WITHOUT_MENU_NODE`）；P4 把节点码补成 `dashboard:view`（= 该页第一屏读码 = 守卫码）
     # ⇒ 销账后回到「有节点锚」这一侧。
     "/dashboard": "经营报表",
-    # issue #7375 段 3：价格本（`/price-books`）的守卫码锚到它自己的菜单节点（product:list）。
-    "/price-books": "价格本",
     "/after-sales": "售后工单",
     "/orders": "订单管理",
     "/products": "商品管理",
@@ -2315,6 +2313,8 @@ ROUTE_WITHOUT_MENU_NODE: dict[str, str] = {
     # `(dashboard)/layout.tsx` 的 `ROUTE_PERMISSION_MAP` 里、码一字不动（`dashboard:view`），
     # 页面已是**重定向薄壳** → `/dashboard`（`briefing/page.tsx`，正文删除）⇒ 旧深链不 404。
     # ⚠️ 判据 11③ 要求「无节点必须逐条带理由」：这条就是那个理由（不许删守卫前缀来「对齐」）。
+    # 2026-12-29（issue #10837）：价格本菜单项已按用户要求从「订单/商品」组移除（页面与路由保留）
+    "/price-books": "「价格本」二级菜单已移除（issue #10837）⇒ 页面与路由守卫保留（`order:list`），无菜单节点可钉；地址栏直达仍受守卫拦",
     "/briefing": "「每日简报」菜单项已移除（issue #7087：结论卡改挂在「经营看板」上、由企业开关驱动）⇒ 本前缀只作旧深链兼容（重定向薄壳 → `/dashboard`），**无菜单节点可钉**（节点归「经营看板」，同码 `dashboard:view`）",
     # 报表中心（issue #8852，用户 2026-11-09）：「经营概览」+「报表中心」合并为一页「经营报表」
     # ⇒ `/reports` 只剩重定向薄壳（→ `/dashboard`），无菜单节点可钉；守卫前缀与码一字不动。
@@ -2450,9 +2450,6 @@ MENU_READ_ENDPOINT_ANCHORS: dict[str, MenuReadAnchor] = {
         "briefingApi.getConfig")),
     # 🔴 issue #8852：报表中心并入「经营报表」后 `/reports` 是重定向薄壳（无菜单节点）⇒ 本锚点销账；
     # 报表五卡的第一屏读端点随组件进入 `/dashboard`，端点码仍是 `dashboard:view`（与页面码同码）。
-    # 🔴 issue #7375 段 3：价格本（`/price-books`）第一屏读 `GET /api/admin/pricing/books`
-    # （类级 `order:list`）；节点码取同一把尺子 `order:list`（「每页恰好一个码」）。
-    "/price-books": MenuReadAnchor("价格本", "price-books/page.tsx", ("priceBookApi.list",)),
     # 🔴 2026-10-17（issue #7087）：`/briefing` 的锚点**销账** —— 该页只剩 `redirect('/dashboard')`
     # （正文删除）⇒ **第一屏没有任何读端点调用**，而本台账的每个 `path` 都必须对应一个菜单节点
     # （「节点码 ≡ 该页第一屏读端点码」这条判据在**没有节点**时无从成立）。
@@ -3299,7 +3296,7 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         endpoints=('GET /api/admin/agent/payment-qrcodes', 'GET /api/admin/pricing/books', 'GET /api/admin/pricing/quote', 'GET /api/admin/production/orders/{}/operations', 'GET /api/admin/production/orders/{}/piecework', 'GET /api/admin/production/route-signals', 'GET /api/admin/production/routing-gaps', 'GET /api/admin/production/scan', 'GET /api/admin/production/stuck-points', 'GET /api/admin/settings/payment-qrcodes', 'GET /api/admin/shipments', 'POST /api/admin/orders/auto-features', 'POST /api/admin/orders/craft-calc', 'POST /api/admin/orders/door-width-plan', 'POST /api/admin/orders/fee-preview', 'POST /api/admin/orders/stock-preview'),
 
 
-        menu_nodes=('auth:价格本', 'auth:发货单', 'controller:价格本', 'controller:发货单', 'frontend:价格本', 'frontend:发货单'),
+        menu_nodes=('auth:发货单', 'controller:发货单', 'frontend:发货单'),
         tools=(),
         reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「订单管理」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；17 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent/orders/mine；GET /api/admin/agent/orders/resolve；GET /api/admin/agent/payment-qrcodes 等）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（order_query）。'),
     ),

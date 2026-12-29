@@ -58,10 +58,9 @@ const ALL_KEYS = [
   'human-sessions',
   'after-sales',
   'knowledge',
-  // 订单/商品（2026-11-06 新组）：订单管理 / 商品管理 / 价格本 / 客户列表
+  // 订单/商品（2026-11-06 新组，2026-12-29 移除价格本）：订单管理 / 商品管理 / 客户列表
   'orders',
   'products',
-  'price-books',
   'customers',
   // 生产管理（2026-11-06：计件工资移出）
   'production-board',
@@ -127,16 +126,16 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
     expect(document.querySelectorAll('[data-testid^="command-palette-item-"]')).toHaveLength(0)
   })
 
-  it('空查询 = 全量索引：列出全部 30 项（含独立项「通知中心」与帮助入口），顺序 = 菜单自身顺序', async () => {
+  it('空查询 = 全量索引：列出全部 29 项（含独立项「通知中心」与帮助入口），顺序 = 菜单自身顺序', async () => {
     render(<CommandPalette open onClose={mockOnClose} />)
-    await waitFor(() => expect(renderedKeys()).toHaveLength(30))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(29))
     expect(renderedKeys()).toEqual(ALL_KEYS)
     expect(input().value).toBe('')
   })
 
   it('🔴 索引**第 1 项** = 最前席位「经营看板」（issue #7087，判据 = `flattenMenu` 的 head 参数）', async () => {
     render(<CommandPalette open onClose={mockOnClose} />)
-    await waitFor(() => expect(renderedKeys()).toHaveLength(30))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(29))
     // ① 第 1 项就是它（旧形态是「工作台」组的第一项 —— 也是它，但那时它属一个**组**）
     // ① 第 1 项仍是经营看板（登录落点不变）
     expect(renderedKeys()[0]).toBe('dashboard')
@@ -153,7 +152,7 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
 
   it('🔴 ⌘K 里取不到「工作台」与「每日简报」（issue #7087）', async () => {
     render(<CommandPalette open onClose={mockOnClose} />)
-    await waitFor(() => expect(renderedKeys()).toHaveLength(30))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(29))
     // 已撤销的组名 / 已删除的菜单项都不在（`queryByText` 是**精确**文本匹配 ⇒ 不会误命中
     // 含「工作台」三字的其它文案，如别处的「客服工作台」）
     expect(screen.queryByText('工作台')).toBeNull()
@@ -168,12 +167,12 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
   it('空查询 + 受限权限：只列有权项（负控：搜索不是绕过权限的口子）', async () => {
     mockUser = { permissions: ['order:list'], roles: [] }
     render(<CommandPalette open onClose={mockOnClose} />)
-    await waitFor(() => expect(renderedKeys()).toHaveLength(5))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(4))
     // 面非空（不是「全被过滤光」造成的恒真空集）：订单管理 + **发货单**（#5939：与订单管理同码）
     // + 独立项
     // 🔴 issue #5699（P4）：经营看板要 `dashboard:view` ⇒ 本权限集**无**该码 ⇒ 它（最前席位）不在。
     // F23：帮助入口不依赖菜单权限（打开的是既有助手，不是某条业务路由）⇒ 恒在末尾。
-    expect(renderedKeys()).toEqual(['orders', 'price-books', 'shipments', 'notifications', 'help'])
+    expect(renderedKeys()).toEqual(['orders', 'shipments', 'notifications', 'help'])
     expect(screen.queryByTestId('command-palette-item-products')).toBeNull()
     expect(screen.queryByTestId('command-palette-item-finance')).toBeNull()
     expect(screen.queryByTestId('command-palette-item-dashboard')).toBeNull()
@@ -304,7 +303,7 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
 
   it('🔴 ⌘K **不再**拉企业简报配置（issue #7087：旧接线回潮 ⇒ 当场红）', async () => {
     render(<CommandPalette open onClose={mockOnClose} />)
-    await waitFor(() => expect(renderedKeys()).toHaveLength(30))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(29))
     // 旧形态：面板打开时调一次 `briefingApi.getConfig()`，用返回值决定「每日简报」是否进索引。
     // 菜单项与菜单级开关机制一起撤掉后，这次请求必须**消失**（过滤器只剩权限一维）。
     expect(mockBriefingGetConfig).not.toHaveBeenCalled()
@@ -318,7 +317,7 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
     rerender(<CommandPalette open={false} onClose={mockOnClose} />)
     rerender(<CommandPalette open onClose={mockOnClose} />)
 
-    await waitFor(() => expect(renderedKeys()).toHaveLength(30))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(29))
     expect(input().value).toBe('')
   })
 

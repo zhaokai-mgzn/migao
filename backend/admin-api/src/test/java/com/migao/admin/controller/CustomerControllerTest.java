@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -112,6 +113,49 @@ class CustomerControllerTest extends BaseControllerTest {
             mockMvc.perform(get("/api/admin/customers/cust-1"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true));
+        }
+    }
+
+    @Nested
+    @DisplayName("POST /api/admin/customers")
+    class CreateCustomer {
+
+        @Test
+        @DisplayName("新增客户 -> 200，租户与渠道写入")
+        void createCustomer() throws Exception {
+            CustomerProfile created = new CustomerProfile();
+            created.setId("cust-new");
+            when(customerService.createCustomer(any(CustomerProfile.class))).thenReturn(created);
+
+            Map<String, Object> body = Map.of(
+                    "wechatNickname", "新客户",
+                    "phone", "13900139000",
+                    "sourceChannel", "web",
+                    "agentNotes", "备注");
+
+            mockMvc.perform(post("/api/admin/customers")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(body)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.id").value("cust-new"));
+
+            org.mockito.ArgumentCaptor<CustomerProfile> captor =
+                    org.mockito.ArgumentCaptor.forClass(CustomerProfile.class);
+            verify(customerService).createCustomer(captor.capture());
+            assertThat(captor.getValue().getTenantId()).isEqualTo(TEST_TENANT_ID);
+            assertThat(captor.getValue().getWechatNickname()).isEqualTo("新客户");
+            assertThat(captor.getValue().getSourceChannel()).isEqualTo("web");
+        }
+
+        @Test
+        @DisplayName("缺客户名称 -> 422")
+        void createCustomerBlankName() throws Exception {
+            mockMvc.perform(post("/api/admin/customers")
+                            .contentType("application/json")
+                            .content("{\"phone\":\"13900139000\"}"))
+                    .andExpect(status().isUnprocessableEntity());
+            verify(customerService, never()).createCustomer(any(CustomerProfile.class));
         }
     }
 

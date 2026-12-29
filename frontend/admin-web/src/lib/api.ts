@@ -1867,6 +1867,10 @@ export const customerApi = {
   getCustomer: (id: string) =>
     request.get<ApiResponse<CustomerDetailResponse>>(`/api/admin/customers/${id}`),
 
+  // 新增客户档案（手工建档）。备注走后端字段 agentNotes。
+  createCustomer: (data: Partial<Customer>) =>
+    request.post<ApiResponse<Customer>>('/api/admin/customers', data),
+
   // 更新客户档案。前端用 remark 表示备注，后端字段为 agentNotes，这里做字段映射。
   updateCustomer: (id: string, data: Partial<Customer>) => {
     const payload: Record<string, unknown> = { ...data }

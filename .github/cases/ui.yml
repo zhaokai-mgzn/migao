@@ -8437,3 +8437,40 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-219
+    legacy_id: ""
+    title: "客户列表精简/新增客户与编辑 + 客户详情重新排版 + 移除价格本二级菜单"
+    domains:
+      - ui
+      - customer
+      - menu
+    tier: normal
+    tags: [ui, customer, menu, backend-contract, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "客户列表页：去掉头像、VIP 等级、标签；加备注与编辑功能；新增客户"
+      - "客户详情页：去掉授信与往来、标签、会话历史；客户信息与收货信息合并；收款偏好与付款身份合并为付款偏好；重新排版"
+      - "去掉订单/商品下面的二级菜单「价格本」"
+    precondition: "vitest 页面/守卫单测夹具（mock customerApi / 菜单源）与 Spring MockMvc 单测夹具就绪；不依赖真实服务与数据库"
+    expectations: []
+    data_checks:
+      - "判据 1（客户列表，会红）：表头不再有头像 / VIP 等级 / 标签；新增备注列（展示后端 agentNotes）与操作列「编辑」；筛选区不再有 VIP 等级；「新增客户」打开表单并调用 customerApi.createCustomer；「编辑」回填并调用 updateCustomer。执行点 = frontend/admin-web/tests/unit/pages/customers.test.tsx。"
+      - "判据 2（客户详情，会红）：不再渲染授信与往来 / 标签 / 会话历史；客户信息与收货信息在同一卡片（customer-info-card 内包含 receiver-card）；收款偏好与付款身份合并在「付款偏好」卡（customer-payment-card 内含默认收款方式与付款身份）。执行点 = frontend/admin-web/tests/unit/pages/customer-detail.test.tsx + customer-detail-tags-empty.test.tsx。"
+      - "判据 3（新增客户后端，会红）：POST /api/admin/customers 按 customer:manage/legacy customer:create 鉴权、写入租户与默认渠道，缺客户名称返回 422。执行点 = backend/admin-api/src/test/java/com/migao/admin/controller/CustomerControllerTest.java。"
+      - "判据 4（菜单，会红）：订单/商品组不再有「价格本」二级菜单（页面与路由保留），前端菜单、MenuController、AuthService、ai-agent menu_navigator、rbac manifest/readings 同批同步。执行点 = frontend/admin-web/tests/unit/components/Sidebar.test.tsx + lib/menu-nav.test.ts + tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py + test_menu_navigator.py + test_rbac_derived_pages.py + MenuControllerTest / AuthServiceTest。"
+    skip_reason: "[backend-contract] 前端页面与菜单调整 + 新增客户接口，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10837）：客户列表精简/新增/编辑、详情重新排版、移除价格本二级菜单。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/customers.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/customer-detail.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/customer-detail-tags-empty.test.tsx"
+        - "frontend/admin-web/tests/unit/components/Sidebar.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/menu-nav.test.ts"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/CustomerControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/MenuControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/AuthServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []

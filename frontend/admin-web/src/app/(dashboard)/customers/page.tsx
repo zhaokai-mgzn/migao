@@ -3,11 +3,11 @@ import { LIST_PAGE_SIZE } from '@/lib/list-page'
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Tags, Upload, X, Star } from 'lucide-react'
+import { Plus, Tags, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { customerApi } from '@/lib/api'
-import { resolveImageUrl } from '@/lib/utils'
-import { Table, Pagination, Modal, Button, Badge, Select, PageHeader, PageCard, SearchPanel, TableSkeleton } from '@/components/ui'
+import { toastRequestError } from '@/lib/api-error'
+import { Table, Pagination, Modal, Button, Badge, Select, PageHeader, PageCard, SearchPanel, TableSkeleton, RowActionLink } from '@/components/ui'
 import { SEARCH_CONTROL_CLASS } from '@/components/ui/SearchPanel'
 import type { TableColumn, SearchFieldSpec } from '@/components/ui'
 import type { Customer, CustomerTag, CustomerTagFormData, CustomerChannel, CustomerListParams } from '@/types'
@@ -22,8 +22,8 @@ const TAG_COLORS = [
 ]
 
 // —— 字段适配工具 ——
-// 后端 CustomerProfile 直接序列化返回，字段名为 wechatNickname / sourceChannel / avatarUrl 等。
-// 这里统一处理 name / channel / vipLevel / avatar 的兜底取值，避免 "-"/"?" 满屏。
+// 后端 CustomerProfile 直接序列化返回，字段名为 wechatNickname / sourceChannel / agentNotes 等。
+// 这里统一处理 name / channel 的兜底取值，避免 "-"/"?" 满屏。
 
 // 手机号脱敏：13880127933 -> 138****7933
 const maskPhone = (phone?: string | null): string => {
@@ -41,36 +41,23 @@ const getDisplayName = (c: Customer): string => {
   return '未命名'
 }
 
-// 头像文字：姓名首字 > 手机号末2位 > #
-const getAvatarInitials = (c: Customer): string => {
-  const n = (c.name || c.wechatNickname || c.nickname || '').trim()
-  if (n) return n.slice(0, 1)
-  if (c.phone) return String(c.phone).slice(-2)
-  return '#'
-}
-
 // 来源渠道：兼容 channel / sourceChannel
 const getChannel = (c: Customer): CustomerChannel | undefined => {
   const v = (c.channel || c.sourceChannel) as CustomerChannel | undefined
   return v || undefined
 }
 
-// VIP 等级：兼容数字 / 字符串（normal/vip1/vip2/vip3）
-const getVipLevelNum = (v: number | string | null | undefined): number => {
-  if (v == null) return 0
-  if (typeof v === 'number') return v
-  const s = String(v).trim().toLowerCase()
-  if (!s || s === 'normal') return 0
-  const m = s.match(/(\d+)/)
-  return m ? Number(m[1]) : 0
+// 备注：前端别名 remark / 后端原始字段 agentNotes
+const getRemark = (c: Customer): string => (c.remark || c.agentNotes || '').trim()
+
+interface CustomerFormState {
+  name: string
+  phone: string
+  channel: CustomerChannel
+  remark: string
 }
 
-// 标签数组：后端可能返回 null / 非数组 JSON；列表接口返回标签 ID 字符串数组（#3660 冒烟发现），
-// 类型上容忍 string | CustomerTag 混合，渲染层统一解析
-const getTags = (c: Customer): Array<string | CustomerTag> => {
-  if (Array.isArray(c.tags)) return c.tags as Array<string | CustomerTag>
-  return []
-}
+const EMPTY_FORM: CustomerFormState = { name: '', phone: '', channel: 'web', remark: '' }
 
 export default function CustomersPage() {
   const router = useRouter()
@@ -81,19 +68,24 @@ export default function CustomersPage() {
   const [loadError, setLoadError] = useState(false)
   const [current, setCurrent] = useState(1)
   const pageSize = LIST_PAGE_SIZE
-  const [searchParams, setSearchParams] = useState({ keyword: '', channel: '', vipLevel: '' })
+  const [searchParams, setSearchParams] = useState({ keyword: '', channel: '' })
 
   // 筛选控件的**受控值**（issue #7007：`SearchBar` 自带 state ⇒ 换成无状态的 `SearchPanel` 后，
-  // 这三个值由页面持有；`searchParams` 仍是「已提交的查询」，两者语义与改动前逐值一致）。
+  // 这两个值由页面持有；`searchParams` 仍是「已提交的查询」）。
   const [keyword, setKeyword] = useState('')
   const [channel, setChannel] = useState('')
-  const [vipLevel, setVipLevel] = useState('')
 
   /**
    * 空态分流（issue #8040）：只看**已提交**的 `searchParams`（草稿不算 —— 与 `loadData` 同源），
    * 把「筛选下为空」与「真还没有客户」分成两句话。
    */
-  const hasActiveFilter = Boolean(searchParams.keyword || searchParams.channel || searchParams.vipLevel)
+  const hasActiveFilter = Boolean(searchParams.keyword || searchParams.channel)
+
+  // 新增 / 编辑客户表单
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null)
+  const [customerForm, setCustomerForm] = useState<CustomerFormState>(EMPTY_FORM)
+  const [savingCustomer, setSavingCustomer] = useState(false)
 
   // 标签管理状态
   const [tagModalOpen, setTagModalOpen] = useState(false)
@@ -123,7 +115,6 @@ export default function CustomersPage() {
         keyword: searchParams.keyword || undefined,
       }
       if (searchParams.channel) params.sourceChannel = searchParams.channel
-      if (searchParams.vipLevel) params.vipLevel = searchParams.vipLevel
       const res = await customerApi.getCustomers(params as CustomerListParams)
       const data = res.data.data
       setCustomers(data?.items || [])
@@ -151,18 +142,14 @@ export default function CustomersPage() {
     setSearchParams({
       keyword: keyword || '',
       channel: channel || '',
-      vipLevel: vipLevel || '',
     })
   }
 
   const handleReset = () => {
-    // 原 `SearchBar` 的「重置」会同时清空控件内的值（它自己持有 state）⇒ 这里显式清控件值，
-    // 保证「点重置 ⇒ 输入框/下拉都回到空」逐值不变。
     setKeyword('')
     setChannel('')
-    setVipLevel('')
     setCurrent(1)
-    setSearchParams({ keyword: '', channel: '', vipLevel: '' })
+    setSearchParams({ keyword: '', channel: '' })
   }
 
   // 获取渠道 Badge
@@ -178,38 +165,56 @@ export default function CustomersPage() {
     return <Badge variant={variantMap[channel] || 'default'}>{CustomerChannelLabels[channel] || channel}</Badge>
   }
 
-  // VIP 星级显示
-  const renderVipLevel = (level: number) => {
-    if (level === 0) return <span className="text-xs text-neutral-400">普通</span>
-    return (
-      <div className="flex items-center gap-0.5">
-        {Array.from({ length: Math.min(level, 5) }).map((_, i) => (
-          <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-        ))}
-      </div>
-    )
-  }
+  const openCreateCustomer = useCallback(() => {
+    setEditingCustomer(null)
+    setCustomerForm(EMPTY_FORM)
+    setFormOpen(true)
+  }, [])
 
-  // 头像：优先头像图片 > 姓名首字 > 手机号末2位 > 默认 #
-  const renderAvatar = (customer: Customer) => {
-    const colors = ['bg-primary-500', 'bg-green-500', 'bg-accent-500', 'bg-amber-500', 'bg-rose-500']
-    const colorIdx = (String(customer.id || '0')).charCodeAt(0) % colors.length
-    const avatarSrc = customer.avatarUrl || customer.avatar
-    if (avatarSrc) {
-      return (
-        <img
-          src={resolveImageUrl(avatarSrc)}
-          alt={getDisplayName(customer)}
-          className="w-9 h-9 rounded-full object-cover"
-        />
-      )
+  const openEditCustomer = useCallback((customer: Customer) => {
+    setEditingCustomer(customer)
+    setCustomerForm({
+      name: (customer.name || customer.wechatNickname || customer.nickname || '').trim(),
+      phone: customer.phone || '',
+      channel: getChannel(customer) || 'web',
+      remark: getRemark(customer),
+    })
+    setFormOpen(true)
+  }, [])
+
+  const handleSaveCustomer = async () => {
+    const name = customerForm.name.trim()
+    if (!name) {
+      toast.error('请输入客户名称')
+      return
     }
-    const initials = getAvatarInitials(customer)
-    return (
-      <div className={`w-9 h-9 rounded-full ${colors[colorIdx]} flex items-center justify-center text-white text-sm font-medium`}>
-        {initials}
-      </div>
-    )
+    const phone = customerForm.phone.trim()
+    setSavingCustomer(true)
+    try {
+      if (editingCustomer) {
+        await customerApi.updateCustomer(editingCustomer.id, {
+          wechatNickname: name,
+          ...(phone ? { phone } : {}),
+          remark: customerForm.remark,
+        })
+        toast.success('客户信息已保存')
+      } else {
+        await customerApi.createCustomer({
+          wechatNickname: name,
+          phone: phone || undefined,
+          sourceChannel: customerForm.channel,
+          agentNotes: customerForm.remark,
+        })
+        toast.success('客户已新增')
+      }
+      setFormOpen(false)
+      setEditingCustomer(null)
+      await loadData()
+    } catch (error) {
+      toastRequestError(error, editingCustomer ? '保存客户失败' : '新增客户失败')
+    } finally {
+      setSavingCustomer(false)
+    }
   }
 
   // 标签管理
@@ -220,8 +225,7 @@ export default function CustomersPage() {
   }, [])
 
   // 深链（issue #7526）：客户详情「标签」空态里的「去添加标签」带 `?manageTags=1` 进来 ⇒ 直接打开
-  // 标签管理，不让商家回到列表页再自己找一遍。用 `window.location` 而不是 `useSearchParams`
-  // （与入库单深链 #7524 同口径：少一层 Suspense 约束，也不给整模块 hook 替身多要一个导出）。
+  // 标签管理，不让商家回到列表页再自己找一遍。
   useEffect(() => {
     if (typeof window === 'undefined') return
     if (new URLSearchParams(window.location.search).get('manageTags') === '1') openTagManager()
@@ -270,12 +274,6 @@ export default function CustomersPage() {
   // 表格列
   const columns: TableColumn<Customer>[] = [
     {
-      key: 'avatar',
-      title: '头像',
-      width: '60px',
-      render: (record) => renderAvatar(record),
-    },
-    {
       key: 'name',
       title: '客户名',
       render: (record) => {
@@ -302,52 +300,33 @@ export default function CustomersPage() {
       render: (record) => getChannelBadge(getChannel(record)),
     },
     {
-      key: 'vipLevel',
-      title: 'VIP 等级',
-      width: '120px',
-      render: (record) => renderVipLevel(getVipLevelNum(record.vipLevel)),
-    },
-    {
-      key: 'tags',
-      title: '标签',
+      key: 'remark',
+      title: '备注',
       width: '200px',
-      render: (record) => {
-        // 列表接口 tags 为标签 ID 字符串数组（详情接口才是对象数组）——统一解析为标签对象，
-        // 避免 key={undefined} 的 React 警告与空 chip（冒烟 #3660 发现）
-        const tagList = getTags(record).map((t) => {
-          if (typeof t === 'string') {
-            return tags.find((tag) => tag.id === t) || { id: t, name: '', color: '' }
-          }
-          return t
-        })
-        return (
-          <div className="flex flex-wrap gap-1">
-            {tagList.length === 0 && <span className="text-xs text-neutral-400">-</span>}
-            {tagList.map((tag) => (
-              <span
-                key={tag.id}
-                className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium"
-                style={{
-                  backgroundColor: (tag.color || '#999') + '15',
-                  color: tag.color || '#999',
-                  border: `1px solid ${tag.color || '#999'}30`,
-                }}
-              >
-                {tag.name || ''}
-              </span>
-            ))}
-          </div>
-        )
-      },
+      render: (record) => <span className="text-neutral-600">{getRemark(record) || '-'}</span>,
     },
     {
       key: 'lastActiveAt',
       title: '最后互动',
       width: '140px',
       // 🔴 issue #6669 第 4 条：本域日期**收敛到既有唯一展示组件** DateTimeCell（YYYY-MM-DD / HH:mm 两行）。
-      // 修前这里是 `dayjs(...).format('MM-DD HH:mm')` —— **无年份**，而同域客户详情页是 `YYYY-MM-DD HH:mm`，
-      // 同一个「最后互动」在两页长得不一样（跨年的单看起来像今年）。别再就地写 format 字符串。
       render: (record) => <DateTimeCell value={record.lastActiveAt} />,
+    },
+    {
+      key: 'actions',
+      title: '操作',
+      width: '90px',
+      render: (record) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <RowActionLink
+            size="sm"
+            data-testid={`customer-edit-${record.id}`}
+            onClick={() => openEditCustomer(record)}
+          >
+            编辑
+          </RowActionLink>
+        </div>
+      ),
     },
   ]
 
@@ -385,34 +364,13 @@ export default function CustomersPage() {
         />
       ),
     },
-    {
-      // 后端 vipLevel 为字符串：normal/vip1/vip2/vip3
-      key: 'vipLevel',
-      label: 'VIP 等级',
-      control: (
-        <Select
-          value={vipLevel}
-          onChange={(e) => setVipLevel(e.target.value)}
-          options={[
-            { value: '', label: '全部' },
-            { value: 'normal', label: '普通' },
-            { value: 'vip1', label: 'VIP 1' },
-            { value: 'vip2', label: 'VIP 2' },
-            { value: 'vip3', label: 'VIP 3' },
-          ]}
-        />
-      ),
-    },
   ]
 
-  // 收起摘要只读已提交的 searchParams（草稿 keyword/channel/vipLevel 不参与）。
+  // 收起摘要只读已提交的 searchParams（草稿 keyword/channel 不参与）。
   const searchSummary = [
     searchParams.keyword ? `关键词：${searchParams.keyword}` : '',
     searchParams.channel
       ? `来源渠道：${CustomerChannelLabels[searchParams.channel as CustomerChannel] || searchParams.channel}`
-      : '',
-    searchParams.vipLevel
-      ? `VIP 等级：${searchParams.vipLevel === 'normal' ? '普通' : searchParams.vipLevel.replace(/^vip/, 'VIP ')}`
       : '',
   ].filter(Boolean).join(' · ')
 
@@ -420,7 +378,7 @@ export default function CustomersPage() {
     <div className="space-y-4 p-6">
       {/* 页面标题 + 搜索栏（issue #10726：页面级操作并入筛选摘要行，不再独占一行） */}
       <div className="shrink-0">
-        <PageHeader title="客户管理" subtitle="管理客户信息、标签和互动记录" />
+        <PageHeader title="客户管理" subtitle="管理客户信息、联系方式与备注" />
         <SearchPanel
           fields={searchPanelFields}
           onSearch={handleSearch}
@@ -430,6 +388,14 @@ export default function CustomersPage() {
           summary={searchSummary}
           actions={(
             <>
+              {/* 新增客户：手工建档（后端 POST /api/admin/customers） */}
+              <Button
+                data-testid="customers-add-button"
+                onClick={openCreateCustomer}
+                icon={<Plus className="w-4 h-4" />}
+              >
+                新增客户
+              </Button>
               {/* 客户主数据迁移（issue #8295）：旧系统客户档案批量导入的独立工作台 */}
               <Button
                 variant="secondary"
@@ -462,13 +428,13 @@ export default function CustomersPage() {
             />
           </div>
         )}
-        {/* issue #8048：加载态 = 通用表格骨架（#8036 口径：页面级三元），与 7 列对齐；
+        {/* issue #8048：加载态 = 通用表格骨架（#8036 口径：页面级三元），与 6 列对齐；
             不再让共享 `Table` 的 loading 分支印裸「加载中…」+ 空白表体。
             🔴 只在**首次加载**（列表为空）出骨架：标签增删 / 查询会触发刷新，刷新时已有读数 ⇒
             表格照旧在场（同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径）。 */}
         {loading && customers.length === 0 ? (
           <div className="overflow-x-auto">
-            <TableSkeleton rows={pageSize} columns={7} />
+            <TableSkeleton rows={pageSize} columns={6} />
           </div>
         ) : (
         <Table
@@ -487,8 +453,8 @@ export default function CustomersPage() {
             loadError
               ? ''
               : hasActiveFilter
-                ? '没有符合筛选条件的客户 —— 换个关键词、渠道或客户等级再查一次'
-                : '还没有客户 —— 客户在对话里留过联系方式、或下过单后会自动建档'
+                ? '没有符合筛选条件的客户 —— 换个关键词或来源渠道再查一次'
+                : '还没有客户 —— 点击「新增客户」手动建档，或客户在对话里留过联系方式、或下过单后会自动建档'
           }
         />
         )}
@@ -500,6 +466,77 @@ export default function CustomersPage() {
           onChange={setCurrent}
         />
       </PageCard>
+
+      {/* 新增 / 编辑客户模态框 */}
+      <Modal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={editingCustomer ? '编辑客户' : '新增客户'}
+        width={480}
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => setFormOpen(false)}>取消</Button>
+            <Button
+              data-testid="customer-form-submit"
+              onClick={() => void handleSaveCustomer()}
+              loading={savingCustomer}
+            >
+              保存
+            </Button>
+          </>
+        )}
+      >
+        <div className="space-y-3" data-testid="customer-form">
+          <label className="block">
+            <span className="text-xs text-neutral-500">客户名称 *</span>
+            <input
+              data-testid="customer-form-name"
+              className="mt-1 w-full px-3 py-2 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+              placeholder="客户名称"
+              value={customerForm.name}
+              onChange={(e) => setCustomerForm({ ...customerForm, name: e.target.value })}
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs text-neutral-500">手机号</span>
+            <input
+              data-testid="customer-form-phone"
+              className="mt-1 w-full px-3 py-2 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+              placeholder="手机号"
+              value={customerForm.phone}
+              onChange={(e) => setCustomerForm({ ...customerForm, phone: e.target.value })}
+            />
+          </label>
+          {!editingCustomer && (
+            <label className="block">
+              <span className="text-xs text-neutral-500">来源渠道</span>
+              <Select
+                data-testid="customer-form-channel"
+                className="mt-1 w-full"
+                value={customerForm.channel}
+                onChange={(e) => setCustomerForm({ ...customerForm, channel: e.target.value as CustomerChannel })}
+                options={[
+                  { value: 'web', label: 'Web' },
+                  { value: 'wechat_mini', label: '微信小程序' },
+                  { value: 'wechat_mp', label: '公众号' },
+                  { value: 'order', label: '订单' },
+                ]}
+              />
+            </label>
+          )}
+          <label className="block">
+            <span className="text-xs text-neutral-500">备注</span>
+            <textarea
+              data-testid="customer-form-remark"
+              rows={3}
+              className="mt-1 w-full px-3 py-2 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 resize-none"
+              placeholder="添加客户备注..."
+              value={customerForm.remark}
+              onChange={(e) => setCustomerForm({ ...customerForm, remark: e.target.value })}
+            />
+          </label>
+        </div>
+      </Modal>
 
       {/* 标签管理模态框 */}
       <Modal

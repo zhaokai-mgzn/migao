@@ -63,7 +63,7 @@ describe('菜单图标注册表（issue #5271 / PR-106 / MC-019）', () => {
     // 2026-10-20（issue #7369 段 4 / 新 IA）：**29 个节点** = **6 组头**（新增「供应链」）+ 19 组内项
     //（+供应商 / +采购单）+ 最前席位 1 项 + 尾席位 2 项 + 尾部独立项 1 项
     //（「工作台」组整组撤销 ⇒ 组头 6→5；issue #7369 新增「供应链」组 ⇒ 组头 5→6；组内项总数不变）
-    expect(allItems().length).toBe(37)
+    expect(allItems().length).toBe(36)
 
     const usedFromSource = Array.from(new Set(iconNamesFromSource(MENU_TS)))
     const usedFromObjects = Array.from(new Set(allItems().map((i) => i.icon)))
@@ -74,7 +74,7 @@ describe('菜单图标注册表（issue #5271 / PR-106 / MC-019）', () => {
   it('判据② 反向无死映射：`menuIconMap` 的键集合 == `menu.ts` 用到的图标名集合（双向相等）', () => {
     const used = Array.from(new Set(allItems().map((i) => i.icon))).sort()
     // 面非空自检 + 精确相等：既拦「漏注册」也拦「用不到的死映射」
-    expect(registeredIconNames().length).toBeGreaterThanOrEqual(26)
+    expect(registeredIconNames().length).toBeGreaterThanOrEqual(25)
     expect([...registeredIconNames()].sort()).toEqual(used)
     expect(registeredIconNames().filter((n) => !used.includes(n))).toEqual([])
   })
@@ -132,10 +132,10 @@ describe('菜单图标注册表（issue #5271 / PR-106 / MC-019）', () => {
       .map(([icon, names]) => `${icon} → ${names.join('、')}`)
   }
 
-  it('🔴 判据④ 图标两两不同：37 个节点（8 组头 + 1 最前席位 + 1 尾席位 + 26 子项 + 1 独立项；#8852 合并经营数据面两页；#10561 +操作日志；#10828 +企业资料）的图标互不重复（issue #5582）', () => {
+  it('🔴 判据④ 图标两两不同：36 个节点（8 组头 + 1 最前席位 + 1 尾席位 + 25 子项 + 1 独立项；#8852 合并经营数据面两页；#10561 +操作日志；#10828 +企业资料；#10837 移除价格本）的图标互不重复（issue #5582）', () => {
     const items = allItems()
     // 面非空自证：解析失灵（0 条）时下面的断言会恒真 ⇒ 先自证，并点名几个已知节点
-    expect(items.length).toBe(37)
+    expect(items.length).toBe(36)
     expect(items.map((i) => i.name)).toEqual(
       expect.arrayContaining(['经营报表', '省料分析', '售后工单', '岗位权限', '财务对账', '计件工资', '组织管理', '生产设置']),
     )

@@ -3,32 +3,25 @@
 import { formatBusinessDate, formatBusinessDateTime } from '@/lib/timezone'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
-import { Phone, MapPin, Star, Plus, X, MessageSquare, ShoppingCart, Save } from 'lucide-react'
+import { Phone, MapPin, Star, ShoppingCart, Save } from 'lucide-react'
 import { toast } from 'sonner'
-import { BackButton, Button, Badge, DecimalInput, SELECT_CONTROL, EmptyState } from '@/components/ui'
-import { useDecimalValidity } from '@/components/ui/DecimalInput'
+import { BackButton, Button, Badge, SELECT_CONTROL, EmptyState } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import { useRouteId } from '@/lib/use-route-id'
 import { customerApi } from '@/lib/api'
-import type { CustomerDetail, CustomerTag, CustomerOrder, CustomerSession, CustomerChannel, CustomerDetailResponse, CustomerCreditStatus } from '@/types'
+import type { CustomerDetail, CustomerOrder, CustomerChannel, CustomerDetailResponse } from '@/types'
 import { CustomerChannelLabels } from '@/types'
 import { logisticsCompaniesFor, logisticsCompanyType } from '@/lib/logistics'
 import PaymentMethodField from '@/components/orders/PaymentMethodField'
 import CustomerPaymentIdentitiesCard from '@/components/customers/CustomerPaymentIdentitiesCard'
 import { paymentMethodNeedsRemark } from '@/lib/payment-method'
 import { useOrderPaymentMethodOptions } from '@/lib/use-payment-method-options'
-import dayjs from 'dayjs'
 import { cn } from '@/lib/utils'
-const fmtMoney = (v: number | null | undefined) =>
-  v == null ? '—' : Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const TAG_COLORS = [
-  '#48618f', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6',
-  '#EC4899', '#06B6D4', '#F97316', '#14B8A6', '#6366F1',
-]
+
 // —— 后端详情响应 → 前端平铺 CustomerDetail 字段映射 ——
 // 后端 GET /api/admin/customers/{id} 返回 { id, profile, tags, orders, sessions }，
 // profile 使用 wechatNickname / sourceChannel / agentNotes / registeredAt 等原始字段。
-// 默认收货信息与常用物流（issue #4419 / #3984）原样透传，供「收货信息」卡片读写。
+// 默认收货信息与常用物流（issue #4419 / #3984）原样透传，供「客户信息」卡片读写。
 function mapCustomerDetail(detail: CustomerDetailResponse): CustomerDetail {
   const profile = detail.profile ?? {}
   return {
@@ -54,7 +47,7 @@ function mapCustomerDetail(detail: CustomerDetailResponse): CustomerDetail {
   }
 }
 
-/** 「收货信息」卡片的表单状态（客户默认收货地址 + 常用物流档案，issue #4419） */
+/** 「收货信息」表单状态（客户默认收货地址 + 常用物流档案，issue #4419） */
 interface ReceiverForm {
   name: string
   phone: string
@@ -79,18 +72,10 @@ export default function CustomerDetailPage() {
   const [customer, setCustomer] = useState<CustomerDetail | null>(null)
   const [loading, setLoading] = useState(true)
   /**
-   * 读失败标记（issue #8057，「四态契约」③）：
-   * 修前 `catch` 只 `toast.error`（≈4s 后消失），而 `customer` 留在 `null` ⇒ 页面印
-   * 「客户不存在」这句**事实性断言**（`docs/design/design-baseline.md` §5 明确列为反例）。
-   * 失败必须与「真不存在」「真的没有订单/会话」都分开：屏上给**常驻**失败面 + 重试出口。
+   * 读失败标记（issue #8057，「四态契约」③）：失败必须与「真不存在」「真的没有订单」分开：
+   * 屏上给**常驻**失败面 + 重试出口。
    */
   const [loadError, setLoadError] = useState(false)
-  // 🔴 只有「订单历史 / 会话历史」两个页签（issue #6669 第 1 条）：原第三个页签「跟进记录」的正文
-  // 逐字是「暂无跟进记录，功能开发中...」—— 试用现场点一次就等于把「没做完」写在商家脸上。
-  // 该功能**本期不做** ⇒ 直接**收起页签**（判据：`queryByText('跟进记录')` 取不到，见
-  // frontend/admin-web/tests/unit/pages/customer-detail.test.tsx 的「未完成页签不出入口」）。
-  // ⚠️ 别只把文案改软 —— 「点得到但永远说没有」仍是同一个缺陷形态。
-  const [activeTab, setActiveTab] = useState<'orders' | 'sessions'>('orders')
   const [remark, setRemark] = useState('')
   const [savingRemark, setSavingRemark] = useState(false)
 
@@ -124,36 +109,13 @@ export default function CustomerDetailPage() {
   const [washLabelTitleBaseline, setWashLabelTitleBaseline] = useState('')
   const [savingWashLabelTitle, setSavingWashLabelTitle] = useState(false)
 
-  // 授信与往来（issue #7370）
-  const [credit, setCredit] = useState<CustomerCreditStatus | null>(null)
-  const [creditLimitInput, setCreditLimitInput] = useState('')
-  /** 授信额度（涉钱）是否合法：`DecimalInput` 不回调非法值 ⇒ 保存必须一起禁用，
-   *  否则「敲错 → 保存」会按上一个有效值（或空 = 不启用授信）落库 */
-  const { track: trackValidity, hasInvalid } = useDecimalValidity()
-  const [creditTermsInput, setCreditTermsInput] = useState('')
-  const [savingCredit, setSavingCredit] = useState(false)
-
-  // 标签管理
-  const [allTags, setAllTags] = useState<CustomerTag[]>([])
-  const [showTagPicker, setShowTagPicker] = useState(false)
-
   const loadCustomer = useCallback(async () => {
     if (!id) return
     setLoading(true)
     setLoadError(false)
     try {
-      // 并行加载：客户详情 + 全量标签定义
-      const [detailRes, tagsRes, creditRes] = await Promise.all([
-        customerApi.getCustomer(id),
-        customerApi.getCustomerTags(),
-        customerApi.getCredit(id),
-      ])
+      const detailRes = await customerApi.getCustomer(id)
       const detail = detailRes.data.data
-      setAllTags(tagsRes.data.data || [])
-      const creditData = creditRes.data.data
-      setCredit(creditData)
-      setCreditLimitInput(creditData?.creditLimit == null ? '' : String(creditData.creditLimit))
-      setCreditTermsInput(creditData?.paymentTermsDays == null ? '' : String(creditData.paymentTermsDays))
       const mapped = mapCustomerDetail(detail)
       setCustomer(mapped)
       setRemark(mapped.remark || '')
@@ -206,10 +168,9 @@ export default function CustomerDetailPage() {
   }
 
   // 保存收货信息 + 常用物流档案（issue #4419；**反馈口径**见 #4443）。
-  // 后端 updateCustomer 是「非空拷贝」语义：空白**一律不覆盖**（#4419 有意为之，由
-  // CustomerReceiverAddressPersistTest.updateCustomer_BlankReceiverFieldsDoNotWipeExisting 钉住）。
+  // 后端 updateCustomer 是「非空拷贝」语义：空白**一律不覆盖**。
   // ⇒ 前端不得把「清空」报成成功：① 空白键不下发；② 清空了原本非空的字段时**明确告知不支持**，
-  //    并把输入框恢复成服务端真值（否则界面显示空白 = 又一次谎报）；③ 完全没改动时不报「已保存」。
+  //    并把输入框恢复成服务端真值；③ 完全没改动时不报「已保存」。
   const handleSaveReceiver = async () => {
     if (!customer) return
 
@@ -318,63 +279,6 @@ export default function CustomerDetailPage() {
     }
   }
 
-  const handleSaveCredit = async () => {
-    if (!id) return
-    const limit = creditLimitInput.trim() === '' ? null : Number(creditLimitInput)
-    const terms = creditTermsInput.trim() === '' ? null : Number(creditTermsInput)
-    if (limit != null && (Number.isNaN(limit) || limit < 0)) {
-      toast.error('授信额度必须是不小于 0 的数字（留空 = 不启用授信）')
-      return
-    }
-    if (terms != null && (Number.isNaN(terms) || terms < 0 || terms > 365)) {
-      toast.error('账期天数须在 0~365 之间（0 = 现结）')
-      return
-    }
-    setSavingCredit(true)
-    try {
-      const res = await customerApi.updateCredit(id, { creditLimit: limit, paymentTermsDays: terms })
-      setCredit(res.data.data)
-      toast.success('授信设置已保存')
-    } catch (error) {
-      toast.error('保存授信失败')
-      console.error('保存授信失败:', error)
-    } finally {
-      setSavingCredit(false)
-    }
-  }
-
-  const handleAddTag = async (tag: CustomerTag) => {
-    if (!customer) return
-    const tags = customer.tags || []
-    if (tags.find((t) => t.id === tag.id)) {
-      toast.info('该标签已存在')
-      return
-    }
-    try {
-      // 先落库，成功后再更新本地状态
-      await customerApi.addTagToCustomer(id, tag.id)
-      setCustomer({ ...customer, tags: [...tags, tag] })
-      setShowTagPicker(false)
-      toast.success(`已添加标签「${tag.name}」`)
-    } catch (error) {
-      toast.error('添加标签失败')
-      console.error('添加标签失败:', error)
-    }
-  }
-
-  const handleRemoveTag = async (tagId: string) => {
-    if (!customer) return
-    try {
-      // 先落库，成功后再更新本地状态
-      await customerApi.removeTagFromCustomer(id, tagId)
-      setCustomer({ ...customer, tags: (customer.tags || []).filter((t) => t.id !== tagId) })
-      toast.success('已移除标签')
-    } catch (error) {
-      toast.error('移除标签失败')
-      console.error('移除标签失败:', error)
-    }
-  }
-
   const getChannelLabel = (channel: CustomerChannel | string | undefined) => {
     if (!channel) return ''
     return CustomerChannelLabels[channel as CustomerChannel] || String(channel)
@@ -426,7 +330,6 @@ export default function CustomerDetailPage() {
   }
 
   const initials = (customer.name || '?').slice(0, 1)
-  const availableTags = allTags.filter((t) => !((customer.tags || []).find((ct) => ct.id === t.id)))
   const vipLevelNum = typeof customer.vipLevel === 'number'
     ? customer.vipLevel
     : (() => {
@@ -437,171 +340,174 @@ export default function CustomerDetailPage() {
   return (
     <div className="p-6">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* 左侧：客户信息卡片 */}
-        <div className="lg:col-span-1 space-y-4">
-          {/* 授信与往来（issue #7370）：额度 / 账期 / 已欠 / 可用 */}
-          <div className="bg-white border border-neutral-200 rounded-lg p-6">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <BackButton label="返回客户列表" onClick={() => router.back()} />
-                <h3 className="text-sm font-semibold text-neutral-900">授信与往来</h3>
-              </div>
-              <span className="text-xs text-neutral-500" data-testid="credit-available">
-                {credit?.creditLimit == null ? '未启用授信' : `可用 ¥${fmtMoney(credit?.available)}`}
-              </span>
+        {/* 左侧主栏：客户信息与收货信息合并 + 订单历史 */}
+        <div className="lg:col-span-2 space-y-4">
+          {/* 客户信息与收货信息合并卡片 */}
+          <div className="bg-white border border-neutral-200 rounded-lg p-6" data-testid="customer-info-card">
+            <div className="flex items-center gap-2 mb-4">
+              <BackButton label="返回客户列表" onClick={() => router.back()} />
+              <h3 className="text-sm font-semibold text-neutral-900">客户信息</h3>
             </div>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs text-neutral-500 mb-1">授信额度（元，留空 = 不启用）</label>
-                {/* issue #8004：授信额度是**涉钱面** —— `type="number"` 会吞 `12.` 中间态与千分位 */}
-                <DecimalInput
-                  data-testid="credit-limit"
-                  field="授信额度"
-                  min={0}
-                  value={creditLimitInput}
-                  onChange={setCreditLimitInput}
-                  onValidityChange={trackValidity}
-                  placeholder="不限"
-                  className="px-3 py-2 text-sm border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-neutral-500 mb-1">账期天数（0 = 现结）</label>
-                <input
-                  data-testid="credit-terms"
-                  type="number"
-                  min={0}
-                  max={365}
-                  value={creditTermsInput}
-                  onChange={(e) => setCreditTermsInput(e.target.value)}
-                  placeholder="未设置"
-                  className="w-full px-3 py-2 text-sm border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                />
-              </div>
-              <div className="flex items-center justify-between text-xs text-neutral-500">
-                <span>已欠 ¥{fmtMoney(credit?.outstanding)}</span>
-              </div>
-              <Button size="sm" onClick={handleSaveCredit} disabled={savingCredit || hasInvalid}>
-                {savingCredit ? '保存中...' : '保存授信'}
-              </Button>
-            </div>
-          </div>
 
-          {/* 基本信息 */}
-          <div className="bg-white border border-neutral-200 rounded-lg p-6">
-            <div className="flex items-center gap-4 mb-4">
+            <div className="flex items-center gap-4 pb-4 border-b border-neutral-100">
               <div className="w-16 h-16 rounded-full bg-primary-500 flex items-center justify-center text-white text-2xl font-bold">
                 {initials}
               </div>
-              <div>
-                <h2 className="text-lg font-semibold text-neutral-900">{customer.name || '未知客户'}</h2>
-                {customer.nickname && <p className="text-sm text-neutral-500">{customer.nickname}</p>}
-                <div className="flex items-center gap-1 mt-1">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-semibold text-neutral-900">{customer.name || '未知客户'}</h2>
+                  <Badge variant="info">{getChannelLabel(customer.channel)}</Badge>
                   {vipLevelNum > 0 ? (
-                    Array.from({ length: vipLevelNum }).map((_, i) => (
-                      <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    ))
+                    <span className="flex items-center gap-0.5">
+                      {Array.from({ length: vipLevelNum }).map((_, i) => (
+                        <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
+                      ))}
+                    </span>
                   ) : (
                     <span className="text-xs text-neutral-400">普通客户</span>
                   )}
                 </div>
+                {customer.nickname && <p className="text-sm text-neutral-500">{customer.nickname}</p>}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-sm text-neutral-600">
+                  <span className="flex items-center gap-1">
+                    <Phone className="w-4 h-4 text-neutral-400" />
+                    {customer.phone || '未填写'}
+                  </span>
+                  <span className="flex items-center gap-1 text-xs text-neutral-400">
+                    <MapPin className="w-3.5 h-3.5" />
+                    注册时间：{formatBusinessDate(customer.createdAt)}
+                  </span>
+                  <span className="text-xs text-neutral-400">
+                    最后互动：{formatBusinessDateTime(customer.lastActiveAt)}
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="space-y-3 text-sm">
-              <div className="flex items-center gap-2 text-neutral-600">
-                <Phone className="w-4 h-4 text-neutral-400" />
-                <span>{customer.phone || '未填写'}</span>
-              </div>
-              <div className="flex items-center gap-2 text-neutral-600">
-                <MapPin className="w-4 h-4 text-neutral-400" />
-                <Badge variant="info">{getChannelLabel(customer.channel)}</Badge>
-              </div>
-              <div className="text-xs text-neutral-400 pt-2 border-t border-neutral-100">
-                <div>注册时间：{formatBusinessDate(customer.createdAt)}</div>
-                <div>最后互动：{formatBusinessDateTime(customer.lastActiveAt)}</div>
-              </div>
-            </div>
-          </div>
-
-          {/* 收货信息 + 常用物流档案（issue #4419）：客户默认收货地址与常用承运商，
-              新增订单选客户时逐字带出（defaultReceiverAddress 优先），发货页带出常用物流方式/公司。 */}
-          <div className="bg-white border border-neutral-200 rounded-lg p-6" data-testid="receiver-card">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-neutral-900">收货信息</h3>
-              <Button
-                size="sm"
-                variant="ghost"
-                data-testid="save-receiver"
-                onClick={handleSaveReceiver}
-                loading={savingReceiver}
-              >
-                <Save className="w-3.5 h-3.5 mr-1" />
-                保存
-              </Button>
-            </div>
-            <div className="space-y-3">
-              <label className="block">
-                <span className="text-xs text-neutral-500">收货人姓名</span>
-                <input
-                  className="mt-1 w-full px-3 py-2 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  placeholder="收货人姓名"
-                  value={receiver.name}
-                  onChange={(e) => setReceiver({ ...receiver, name: e.target.value })}
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs text-neutral-500">收货人电话</span>
-                <input
-                  className="mt-1 w-full px-3 py-2 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  placeholder="收货人电话"
-                  value={receiver.phone}
-                  onChange={(e) => setReceiver({ ...receiver, phone: e.target.value })}
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs text-neutral-500">收货地址</span>
-                <textarea
-                  rows={2}
-                  className="mt-1 w-full px-3 py-2 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 resize-none"
-                  placeholder="省市区 + 详细地址"
-                  value={receiver.address}
-                  onChange={(e) => setReceiver({ ...receiver, address: e.target.value })}
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs text-neutral-500">常用物流/快递</span>
-                {/* 单一承运商下拉（issue #10825）：选项 = 「未指定」+ 承运商词表（`lib/logistics.ts`）——
-                    选中承运商按其归属带出 `logisticsType`；历史自定义承运商值仍回显为一项。 */}
-                <select
-                  data-testid="receiver-logistics"
-                  aria-label="常用物流/快递"
-                  className={cn(SELECT_CONTROL, 'mt-1', 'w-auto max-w-full')}
-                  value={receiver.logisticsCompany}
-                  onChange={(e) => {
-                    const value = e.target.value
-                    const type = logisticsCompanyType(value)
-                    setReceiver({
-                      ...receiver,
-                      logisticsCompany: value,
-                      logisticsType: type ?? receiver.logisticsType,
-                    })
-                  }}
+            {/* 收货信息 + 常用物流档案（issue #4419）：客户默认收货地址与常用承运商，
+                新增订单选客户时逐字带出（defaultReceiverAddress 优先），发货页带出常用物流。 */}
+            <div className="pt-4" data-testid="receiver-card">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-neutral-900">收货信息</h3>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-testid="save-receiver"
+                  onClick={handleSaveReceiver}
+                  loading={savingReceiver}
                 >
-                  <option value="">未指定</option>
-                  {receiverCarrierOptions.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
+                  <Save className="w-3.5 h-3.5 mr-1" />
+                  保存
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs text-neutral-500">收货人姓名</span>
+                  <input
+                    className="mt-1 w-full px-3 py-2 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                    placeholder="收货人姓名"
+                    value={receiver.name}
+                    onChange={(e) => setReceiver({ ...receiver, name: e.target.value })}
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs text-neutral-500">收货人电话</span>
+                  <input
+                    className="mt-1 w-full px-3 py-2 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                    placeholder="收货人电话"
+                    value={receiver.phone}
+                    onChange={(e) => setReceiver({ ...receiver, phone: e.target.value })}
+                  />
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="text-xs text-neutral-500">收货地址</span>
+                  <textarea
+                    rows={2}
+                    className="mt-1 w-full px-3 py-2 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 resize-none"
+                    placeholder="省市区 + 详细地址"
+                    value={receiver.address}
+                    onChange={(e) => setReceiver({ ...receiver, address: e.target.value })}
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs text-neutral-500">常用物流/快递</span>
+                  {/* 单一承运商下拉（issue #10825）：选项 = 「未指定」+ 承运商词表（`lib/logistics.ts`）——
+                      选中承运商按其归属带出 `logisticsType`；历史自定义承运商值仍回显为一项。 */}
+                  <select
+                    data-testid="receiver-logistics"
+                    aria-label="常用物流/快递"
+                    className={cn(SELECT_CONTROL, 'mt-1', 'w-auto max-w-full')}
+                    value={receiver.logisticsCompany}
+                    onChange={(e) => {
+                      const value = e.target.value
+                      const type = logisticsCompanyType(value)
+                      setReceiver({
+                        ...receiver,
+                        logisticsCompany: value,
+                        logisticsType: type ?? receiver.logisticsType,
+                      })
+                    }}
+                  >
+                    <option value="">未指定</option>
+                    {receiverCarrierOptions.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
             </div>
           </div>
 
-          {/* 默认收款方式（#10465）：建单选客户时自动带出，仍可改 */}
+          {/* 订单历史 */}
+          <div className="bg-white border border-neutral-200 rounded-lg">
+            <div className="flex items-center gap-2 px-6 py-3 border-b border-neutral-200">
+              <ShoppingCart className="w-4 h-4 text-neutral-500" />
+              <h3 className="text-sm font-semibold text-neutral-900">订单历史</h3>
+              <span className="text-xs bg-neutral-100 rounded-full px-2 py-0.5">{customer.orders?.length ?? 0}</span>
+            </div>
+            <div className="p-6">
+              <div className="space-y-3">
+                {(!customer.orders || customer.orders.length === 0) ? (
+                  // 空态说清「为什么空 / 去哪建」（issue #8057 第 2 条）。
+                  <EmptyState
+                    icon="inbox"
+                    testId="customer-orders-empty"
+                    title="暂无订单记录"
+                    description="这个客户还没有下过单 —— 在「订单管理」新建后，订单会自动归到这里。"
+                  />
+                ) : (
+                  customer.orders.map((order) => {
+                    const statusInfo = getOrderStatusLabel(order.status)
+                    return (
+                      <div key={order.id} className="flex items-center justify-between p-4 border border-neutral-100 rounded-lg hover:bg-neutral-50 transition-colors">
+                        <div>
+                          <div className="font-medium text-neutral-900">{order.orderNo || '-'}</div>
+                          <div className="text-xs text-neutral-500 mt-1">
+                            {order.createdAt ? formatBusinessDateTime(order.createdAt) || '-' : '-'}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <span className="text-base font-semibold text-neutral-900">
+                            ¥{(order.totalAmount ?? 0).toFixed(2)}
+                          </span>
+                          <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 右侧栏：付款偏好（收款方式 + 付款身份合并）、水洗唛抬头、备注 */}
+        <div className="space-y-4">
+          {/* 付款偏好（#10465 默认收款方式 + #10479 付款身份合并为一个模块） */}
           <div className="bg-white border border-neutral-200 rounded-lg p-6" data-testid="customer-payment-card">
             <div className="flex items-center justify-between mb-3">
               <div>
-                <h3 className="text-sm font-semibold text-neutral-900">收款偏好</h3>
+                <h3 className="text-sm font-semibold text-neutral-900">付款偏好</h3>
                 <p className="mt-0.5 text-xs text-neutral-500">新增订单选择该客户时自动带出，可在订单里修改</p>
               </div>
               <Button
@@ -625,7 +531,12 @@ export default function CustomerDetailPage() {
                 historyOptions={paymentHistory}
               />
             </div>
+            <div className="mt-4 pt-4 border-t border-neutral-100">
+              {/* 付款身份（#10479）：解决账单付款名与客户姓名不一致；维护一次后续自动匹配 */}
+              <CustomerPaymentIdentitiesCard customerId={id} embedded />
+            </div>
           </div>
+
           {/* 水洗唛抬头（#10797）：客户专属公司 title —— 打印水洗唛时直接替代企业名称；
               留空 = 未配置（走单据抬头 → 企业名称）。只影响水洗唛抬头行。 */}
           <div className="bg-white border border-neutral-200 rounded-lg p-6" data-testid="customer-wash-label-title-card">
@@ -657,91 +568,6 @@ export default function CustomerDetailPage() {
               />
             </div>
           </div>
-          {/* 付款身份（#10479）：解决账单付款名与客户姓名不一致；维护一次后续自动匹配 */}
-          <CustomerPaymentIdentitiesCard customerId={id} />
-
-          {/* 标签管理 */}
-          <div className="bg-white border border-neutral-200 rounded-lg p-6">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-neutral-900">标签</h3>
-              <div className="relative">
-                <button
-                  className="p-1 text-neutral-400 hover:text-primary-600 transition-colors"
-                  aria-label="添加标签"
-                  aria-expanded={showTagPicker}
-                  aria-haspopup="true"
-                  onClick={() => setShowTagPicker(!showTagPicker)}
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-                {/* 面板**每次**都要出现（issue #7526）：修前面板被 `availableTags.length > 0` 门控 ⇒
-                    系统没有任何标签（或客户已打满全部标签）时点「+」零反馈，按钮像坏了。
-                    没有标签可加 ⇒ 说清原因 + 给出可点的去处（客户管理 → 标签管理）。 */}
-                {showTagPicker && (
-                  <div className="absolute right-0 top-8 bg-white border border-neutral-200 rounded-lg shadow-lg py-2 min-w-[150px] z-10">
-                    {availableTags.length > 0 ? (
-                      availableTags.map((tag) => (
-                        <button
-                          key={tag.id}
-                          className="w-full text-left px-3 py-1.5 text-sm hover:bg-neutral-50 flex items-center gap-2"
-                          onClick={() => handleAddTag(tag)}
-                        >
-                          <span className="w-3 h-3 rounded-full" style={{ backgroundColor: tag.color }} />
-                          {tag.name}
-                        </button>
-                      ))
-                    ) : (
-                      <div className="px-3 py-2 w-60" data-testid="customer-tag-empty">
-                        <p className="text-xs text-neutral-500 leading-relaxed mb-2">
-                          {allTags.length === 0
-                            ? '系统还没有标签。先创建一个标签，再回来给客户打标。'
-                            : '这个客户已经用上系统里全部标签了。'}
-                        </p>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="w-full"
-                          onClick={() => router.push('/customers?manageTags=1')}
-                        >
-                          {allTags.length === 0 ? '去添加标签' : '管理标签'}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {/* 空态说清「为什么空 / 去哪做」（issue #8057，`design-baseline.md` §5 ②）：
-                  修前是裸「暂无标签」—— 商家不知道是「系统没标签」还是「这个客户还没打标」。 */}
-              {(!customer.tags || customer.tags.length === 0) && (
-                <span className="text-xs text-neutral-400" data-testid="customer-tags-empty">
-                  {allTags.length === 0
-                    ? '暂无标签 —— 系统里还没有可用的标签，先在「标签管理」建一个'
-                    : '暂无标签 —— 点右上角「+」给这个客户选一个'}
-                </span>
-              )}
-              {(customer.tags || []).map((tag) => (
-                <span
-                  key={tag.id}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium group"
-                  style={{
-                    backgroundColor: tag.color + '15',
-                    color: tag.color,
-                    border: `1px solid ${tag.color}30`,
-                  }}
-                >
-                  {tag.name}
-                  <button
-                    className="opacity-0 group-hover:opacity-100 transition-opacity"
-                    onClick={() => handleRemoveTag(tag.id)}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
 
           {/* 客户备注 */}
           <div className="bg-white border border-neutral-200 rounded-lg p-6">
@@ -759,108 +585,6 @@ export default function CustomerDetailPage() {
               value={remark}
               onChange={(e) => setRemark(e.target.value)}
             />
-          </div>
-        </div>
-
-        {/* 右侧：订单和会话历史 */}
-        <div className="lg:col-span-2">
-          <div className="bg-white border border-neutral-200 rounded-lg">
-            {/* Tab 栏 */}
-            <div className="flex border-b border-neutral-200">
-              {[
-                { key: 'orders' as const, label: '订单历史', icon: ShoppingCart, count: customer.orders?.length },
-                { key: 'sessions' as const, label: '会话历史', icon: MessageSquare, count: customer.sessions?.length },
-              ].map((tab) => (
-                <button
-                  key={tab.key}
-                  className={`flex items-center gap-2 px-6 py-3 text-sm font-medium border-b-2 transition-colors ${
-                    activeTab === tab.key
-                      ? 'border-primary-600 text-primary-600'
-                      : 'border-transparent text-neutral-500 hover:text-neutral-900'
-                  }`}
-                  onClick={() => setActiveTab(tab.key)}
-                >
-                  <tab.icon className="w-4 h-4" />
-                  {tab.label}
-                  {tab.count !== undefined && (
-                    <span className="text-xs bg-neutral-100 rounded-full px-2 py-0.5">{tab.count}</span>
-                  )}
-                </button>
-              ))}
-            </div>
-
-            {/* Tab 内容 */}
-            <div className="p-6">
-              {/* 订单历史 */}
-              {activeTab === 'orders' && (
-                <div className="space-y-3">
-                  {(!customer.orders || customer.orders.length === 0) ? (
-                    // 空态说清「为什么空 / 去哪建」（issue #8057 第 2 条）：裸「暂无订单记录」
-                    // 分不出「这个客户没下过单」与「订单没读到」。
-                    <EmptyState
-                      icon="inbox"
-                      testId="customer-orders-empty"
-                      title="暂无订单记录"
-                      description="这个客户还没有下过单 —— 在「订单管理」新建后，订单会自动归到这里。"
-                    />
-                  ) : (
-                    customer.orders.map((order) => {
-                      const statusInfo = getOrderStatusLabel(order.status)
-                      return (
-                        <div key={order.id} className="flex items-center justify-between p-4 border border-neutral-100 rounded-lg hover:bg-neutral-50 transition-colors">
-                          <div>
-                            <div className="font-medium text-neutral-900">{order.orderNo || '-'}</div>
-                            <div className="text-xs text-neutral-500 mt-1">
-                              {order.createdAt ? formatBusinessDateTime(order.createdAt) || '-' : '-'}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-4">
-                            <span className="text-base font-semibold text-neutral-900">
-                              ¥{(order.totalAmount ?? 0).toFixed(2)}
-                            </span>
-                            <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
-                          </div>
-                        </div>
-                      )
-                    })
-                  )}
-                </div>
-              )}
-
-              {/* 会话历史 */}
-              {activeTab === 'sessions' && (
-                <div className="space-y-3">
-                  {(!customer.sessions || customer.sessions.length === 0) ? (
-                    // 同「订单历史」：说清为什么空 + 会话从哪来（issue #8057）
-                    <EmptyState
-                      icon="inbox"
-                      testId="customer-sessions-empty"
-                      title="暂无会话记录"
-                      description="这个客户还没有发起过咨询 —— 客户在微信 / 小程序里发消息后，会话会出现在这里。"
-                    />
-                  ) : (
-                    customer.sessions.map((session) => (
-                      <div key={session.id} className="flex items-start gap-3 p-4 border border-neutral-100 rounded-lg hover:bg-neutral-50 transition-colors">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${session.isAI ? 'bg-accent-100' : 'bg-primary-100'}`}>
-                          <MessageSquare className={`w-4 h-4 ${session.isAI ? 'text-accent-600' : 'text-primary-600'}`} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
-                            <Badge variant={session.isAI ? 'default' : 'info'}>
-                              {session.isAI ? 'AI 对话' : '人工客服'}
-                            </Badge>
-                            <span className="text-xs text-neutral-400">
-                              {formatBusinessDateTime(session.createdAt).slice(5)}
-                            </span>
-                          </div>
-                          <p className="text-sm text-neutral-600 truncate">{session.lastMessage}</p>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
           </div>
         </div>
       </div>

@@ -108,10 +108,9 @@ const ALL_MENU_KEYS = [
   'human-sessions',
   'after-sales',
   'knowledge',
-  // 订单/商品（2026-11-06 新组）：销售订单 / 商品管理 / 价格本 / 客户列表
+  // 订单/商品（2026-11-06 新组，2026-12-29 移除价格本）：销售订单 / 商品管理 / 客户列表
   'orders',
   'products',
-  'price-books',
   'customers',
   // 生产管理（2026-11-06：计件工资移出）
   'production-board',
@@ -192,9 +191,9 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
       // 且因它排在**所有分组之后** ⇒ 落在「交易管理」两项之后、「通知中心」之前；
       // 🔴 #7087：最前席位「经营看板」恒渲染（在**所有分组之前**）—— 旧形态下它此时**不渲染**
       //（属「工作台」组且该组收起）。
-      // 2026-11-06：「订单/商品」组展开 ⇒ 组内四项全渲染（销售订单 / 商品管理 / 价格本 / 客户列表）
+      // 2026-11-06：「订单/商品」组展开 ⇒ 组内三项全渲染（销售订单 / 商品管理 / 客户列表）
       expect(menuKeys()).toEqual(
-        ['dashboard', 'orders', 'products', 'price-books', 'customers', 'settings', 'notifications'],
+        ['dashboard', 'orders', 'products', 'customers', 'settings', 'notifications'],
       ),
     )
     expect(toggle('orders-products').getAttribute('aria-expanded')).toBe('true')
@@ -312,7 +311,7 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
   it('③ 折叠态：**6 个** `sidebar-group-anchor-<key>` 都在，`title` == 组名', async () => {
     render(<Sidebar collapsed onToggle={() => {}} />)
     await waitFor(() =>
-      expect(menuKeys()).toHaveLength(29),
+      expect(menuKeys()).toHaveLength(28),
     )
     for (const key of GROUP_KEYS) {
       const anchor = screen.getByTestId(`sidebar-group-anchor-${key}`)
@@ -328,7 +327,7 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
 
   it('③ 折叠态：**组名文本**与**菜单名文本**都不渲染（原判据仍须成立）', async () => {
     render(<Sidebar collapsed onToggle={() => {}} />)
-    await waitFor(() => expect(menuKeys()).toHaveLength(29))
+    await waitFor(() => expect(menuKeys()).toHaveLength(28))
     for (const name of Object.values(GROUP_NAMES)) {
       expect(screen.queryByText(name)).toBeNull()
     }
@@ -339,13 +338,13 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
     expect(document.querySelector('[data-menu-key="orders"]')!.textContent).toBe('')
     // 🔴 #7087：最前席位同样按「图标栏」处理（图标在、文本剥掉）
     expect(document.querySelector('[data-menu-key="dashboard"]')!.textContent).toBe('')
-    // 2026-11-06：「订单/商品」组 = 4 项（销售订单 / 商品管理 / 价格本 / 客户列表）
-    expect(within(groupEl('orders-products')).getAllByRole('link')).toHaveLength(4)
+    // 2026-11-06：「订单/商品」组 = 销售订单 / 商品管理 / 客户列表（2026-12-29 移除价格本）
+    expect(within(groupEl('orders-products')).getAllByRole('link')).toHaveLength(3)
   })
 
   it('③ 折叠态：**所有组**的项都渲染（图标栏），项 key 序列 == 27 项全量（#6404 +库存明细；#6580 生产组收拢；#7087 撤工作台组 + 最前席位）', async () => {
     render(<Sidebar collapsed onToggle={() => {}} />)
-    await waitFor(() => expect(menuKeys()).toHaveLength(29))
+    await waitFor(() => expect(menuKeys()).toHaveLength(28))
     expect(menuKeys()).toEqual(ALL_MENU_KEYS)
     // 每组项数与其组内项数一致（分组信息没丢）；「工作台」组已撤销 ⇒ 探针换成首组
     expect(within(groupEl('customer-service')).getAllByRole('link')).toHaveLength(3)
@@ -355,8 +354,8 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
     expect(within(groupEl('quality')).getAllByRole('link')).toHaveLength(2)
     // 仓储/物料 = 进 → 盘 → 出 → 发 → 账 → 台账 → 分析（7 项；入库单已移入）
     expect(within(groupEl('inventory-center')).getAllByRole('link')).toHaveLength(7)
-    // 订单/商品 = 销售订单 / 商品管理 / 价格本 / 客户列表（4 项）
-    expect(within(groupEl('orders-products')).getAllByRole('link')).toHaveLength(4)
+    // 订单/商品 = 销售订单 / 商品管理 / 客户列表（3 项）
+    expect(within(groupEl('orders-products')).getAllByRole('link')).toHaveLength(3)
     // 财务 = 财务对账 → 计件工资（2 项）
     expect(within(groupEl('finance-center')).getAllByRole('link')).toHaveLength(2)
     // 供应链 = 采购单 → 供应商（2 项）
@@ -370,7 +369,7 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
   it('③ 折叠态高亮仍生效：/production/pool ⇒ 该项带 `bg-primary-600`，且只有它一个', async () => {
     mockPathname = '/production/pool'
     render(<Sidebar collapsed onToggle={() => {}} />)
-    await waitFor(() => expect(menuKeys()).toHaveLength(29))
+    await waitFor(() => expect(menuKeys()).toHaveLength(28))
     const active = document.querySelector('[data-menu-key="production-pool"]') as HTMLElement
     expect(active.className).toContain('bg-primary-600')
     expect(

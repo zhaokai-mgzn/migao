@@ -262,11 +262,11 @@ describe('RolesPage', () => {
     // 而**菜单项「商品管理」当时根本没渲染**（#5778 把它升为 `standaloneTopItems` 一级项时本页没跟）。
     // 真实判据 = 本文件 #5895 三条（一级项块 `perm-standalone-top` 的位置/名称/码 + 勾选落库）。
     expect(tree.queryByText('商品与加工项')).not.toBeInTheDocument()
-    // 2026-11-06：「订单/商品」组 = 销售订单 / 商品管理 / 价格本 / 客户列表
+    // 2026-11-06：「订单/商品」组 = 销售订单 / 商品管理 / 客户列表
     const orderSection = tree.getByText('订单/商品').closest('div')!.parentElement as HTMLElement
     expect(within(orderSection).getByText('商品管理')).toBeInTheDocument()
     expect(within(orderSection).getByText('客户列表')).toBeInTheDocument()
-    expect(within(orderSection).getByText('价格本')).toBeInTheDocument()
+    expect(within(orderSection).queryByText('价格本')).not.toBeInTheDocument()
     expect(within(orderSection).getByText('订单管理')).toBeInTheDocument()
     // 质量管理组（2026-11-06 正名）：质检记录 / 返工单（权限码不变）
     const qualitySection = tree.getByText('质量管理').closest('div')!.parentElement as HTMLElement
@@ -769,7 +769,7 @@ describe('RolesPage 默认菜单 = 后台 + 手机端（issue #7146）', () => {
     const card = await screen.findByTestId('role-default-menu-customer_service')
     await waitFor(() =>
       expect(within(card).getByTestId('role-default-menu-summary-customer_service')).toHaveTextContent(
-        '默认菜单：后台 5 项 · 手机端 2 个入口',
+        '默认菜单：后台 4 项 · 手机端 2 个入口',
       ),
     )
     // §31 P1 常驻面克制：折叠态下清单不渲染（不是 CSS 隐藏）
@@ -777,9 +777,9 @@ describe('RolesPage 默认菜单 = 后台 + 手机端（issue #7146）', () => {
 
     fireEvent.click(within(card).getByRole('button', { name: /默认菜单/ }))
     // issue #8852：dashboard:view 只承载「经营报表」一项
-    // 2026-11-06：组内顺序 = 在线接待 → 销售订单 → 价格本；order:list 还带出发货单（共 5 项）
+    // 2026-11-06：组内顺序 = 在线接待 → 销售订单；order:list 还带出发货单（2026-12-29 移除价格本后共 4 项）
     expect(await screen.findByTestId('role-default-menu-backend-customer_service')).toHaveTextContent(
-      '经营报表、在线接待、订单管理、价格本、发货单',
+      '经营报表、在线接待、订单管理、发货单',
     )
     expect(screen.getByTestId('role-default-menu-mobile-customer_service')).toHaveTextContent('数据、坐席')
     expect(within(card).getByRole('button', { name: /默认菜单/ })).toHaveAttribute('aria-expanded', 'true')
@@ -805,8 +805,8 @@ describe('RolesPage 默认菜单 = 后台 + 手机端（issue #7146）', () => {
     const card = await screen.findByTestId('role-default-menu-customer_service')
     await waitFor(() =>
       expect(within(card).getByTestId('role-default-menu-summary-customer_service')).toHaveTextContent(
-        // #7375 段 3：`order:list` 现在覆盖三项（价格本 / 销售订单 / 发货单）⇒ 后台 2 项 → 3 项
-        '默认菜单：后台 3 项 · 手机端 0 个入口',
+        // `order:list` 覆盖订单管理与发货单（2026-12-29 移除价格本后共 2 项）
+        '默认菜单：后台 2 项 · 手机端 0 个入口',
       ),
     )
     fireEvent.click(within(card).getByRole('button', { name: /默认菜单/ }))

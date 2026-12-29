@@ -8,6 +8,13 @@
 - 收货信息行改为 xl 12 列（姓名 2 / 手机 2 / 收货地址 5 / 安装小区 3）：收货地址更宽；安装小区上限从 40 收紧到 10 字（`INSTALL_COMMUNITY_MAX_LENGTH = 10`），占位符同步缩短为「例：春江花园」。
 - 判据：`tests/unit/pages/orders-*.test.tsx` 62 文件 853 条通过（含 golden 重录）；e2e `order-create.spec.ts` / `orders-new-responsive.spec.ts` 同批更新；用例 UI-218。
 
+### 客户列表精简/新增/编辑、客户详情重新排版、移除价格本二级菜单（2026-12-29，issue #10837）
+
+- 客户列表页：去掉头像、VIP 等级、标签三列与 VIP 等级筛选；新增备注列（展示后端 agentNotes）与操作列「编辑」；新增「新增客户」按钮与表单（客户名称 / 手机号 / 来源渠道 / 备注，调用 `POST /api/admin/customers`）。
+- 客户详情页：去掉「授信与往来」「标签」「会话历史」三个模块；客户信息与收货信息合并为同一张卡片；「收款偏好」与「付款身份」合并为「付款偏好」一个模块；页面改为左侧（客户信息+收货信息 / 订单历史）+ 右侧（付款偏好 / 水洗唛抬头 / 备注）排版。
+- 侧边栏「订单/商品」组去掉二级菜单「价格本」（页面 `/price-books` 与路由守卫保留）；前端菜单、`MenuController`、`AuthService`、ai-agent `menu_navigator`、rbac manifest/readings 同步。
+- 判据：`frontend/admin-web/tests/unit/pages/customers.test.tsx`、`customer-detail.test.tsx`、`customer-detail-tags-empty.test.tsx`、`components/Sidebar.test.tsx`、`lib/menu-nav.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/controller/CustomerControllerTest.java`、`MenuControllerTest.java`、`AuthServiceTest.java`、`tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py`、`test_menu_navigator.py`、`test_rbac_derived_pages.py`；用例 UI-219。
+
 
 ### 菜单 IA：一级「企业基础设置」改名「生产设置」；收款码并入「企业资料」；「企业资料」挂入「组织管理」二级菜单（2026-12-29，issue #10828）
 

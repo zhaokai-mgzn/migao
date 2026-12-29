@@ -223,6 +223,8 @@ const PARENT_GROUP_HINTS: Record<string, string> = {
   // 审批中心（五类业务闸门共用裁决屏；入口 = 顶栏 ApprovalBell）⇒ 交易域
   // 🔴 2026-11-06：交易域的分组 = 「订单/商品」（旧 `trade-center` 已合并入该组）
   '/approvals': 'orders-products',
+  // 价格本（2026-12-29 侧边栏菜单项已移除、页面与路由保留）⇒ 仍属「订单/商品」域
+  '/price-books': 'orders-products',
   // 客服工作台首页（重定向）+ 会话监控 ⇒ 客户服务域
   '/agent-workspace': 'customer-service',
   '/agent-workspace/sessions': 'customer-service',

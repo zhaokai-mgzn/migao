@@ -1480,8 +1480,8 @@ public class AuthService {
             menus.add(menuGroup("customer-service", "客户服务", customerServiceChildren));
         }
         // 订单/商品分组（2026-11-06 新组）：旧「交易管理」（销售订单 / 财务对账）+ 旧「基础资料」
-        // （商品管理 / 客户列表 / 供应商 / 价格本）合并 —— 用户本轮把「销售订单 / 商品管理 / 价格本 /
-        // 客户列表」定为同一组（开单链：卖什么 → 什么价 → 卖给谁 → 成交）。
+        // （商品管理 / 客户列表 / 供应商）合并。
+        // 2026-12-29：按用户要求移除二级菜单「价格本」（页面与路由保留）。
         // ⚠️ 一条 add 一个 if（`_iter_menu_auth` 的解析形态；两个 add 塞一个 if 会让解析器只认第一条）。
         List<UserInfoResponse.MenuItem> orderProductChildren = new java.util.ArrayList<>();
         // RBAC v2（#10023）：节点码 order:view；旧码 order:list 经兼容继续可见（存量快照不重写）
@@ -1490,9 +1490,6 @@ public class AuthService {
         }
         if (isAll || permissions.contains("product:view") || permissions.contains("product:list") || permissions.contains("product:manage")) {
             orderProductChildren.add(menuItem("products", "商品管理", "/products"));
-        }
-        if (isAll || permissions.contains("order:list")) {
-            orderProductChildren.add(menuItem("price-books", "价格本", "/price-books"));
         }
         if (isAll || permissions.contains("customer:view")) {
             orderProductChildren.add(menuItem("customers", "客户列表", "/customers"));
