@@ -304,9 +304,10 @@ export default function ProcessingOrderProductionPage() {
           (data?.stock_action === 'reversed' ? '，批次库存已回冲' : data?.stock_action === 'kept' ? '，批次库存未回冲' : ''),
       )
       await load()
-    } catch (e) {
+    } catch (e: any) {
       console.error(e)
-      setRevokeReportError('撤销报工失败，请稍后重试或刷新后核对')
+      const msg = e?.response?.data?.message || e?.response?.data?.error?.message || e?.message
+      setRevokeReportError(msg || '撤销报工失败，请稍后重试或刷新后核对')
     } finally {
       setRevokeReportSubmitting(false)
     }
