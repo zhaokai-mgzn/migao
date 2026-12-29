@@ -70,7 +70,7 @@ class ProductionProgressServiceTest {
     @Mock private PieceworkSettlementMapper pieceworkSettlementMapper;
     @Mock private ReworkOrderMapper reworkOrderMapper;
     @Mock private StockBatchConsumptionMapper stockBatchConsumptionMapper;
-    @Mock private StockBatchConsumptionService stockBatchConsumptionService;
+    @Mock private StockBatchConsumptionLinkService stockBatchConsumptionLinkService;
     @Mock private ProductionOperationHandoverMapper handoverMapper;
     @Mock private UserMapper userMapper;
     @Mock private OrderMapper orderMapper;
@@ -154,7 +154,7 @@ class ProductionProgressServiceTest {
 
         service.revoke(ORDER_ID, OP_ID, List.of("log-a"), "记错了", TENANT, "admin-1",
                 "admin_revoke", Boolean.TRUE);
-        verify(stockBatchConsumptionService).reverseByWorkLog(eq(TENANT), eq("log-a"), anyString());
+        verify(stockBatchConsumptionLinkService).reverseByWorkLog(eq(TENANT), eq("log-a"), anyString());
     }
 
     @Test
@@ -169,7 +169,7 @@ class ProductionProgressServiceTest {
                 TENANT, "admin-1", "admin_revoke", Boolean.FALSE);
 
         assertThat(result.get("stock_action")).isEqualTo("kept");
-        verify(stockBatchConsumptionService, never()).reverseByWorkLog(anyLong(), anyString(), anyString());
+        verify(stockBatchConsumptionLinkService, never()).reverseByWorkLog(anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -203,7 +203,7 @@ class ProductionProgressServiceTest {
         assertThat(result.get("transferred_log_ids")).asList().hasSize(1);
         verify(handoverMapper).insert(any(ProductionOperationHandover.class));
         verify(workLogMapper).insert(any(ProductionWorkLog.class));
-        verify(stockBatchConsumptionService).moveWorkLogLinks(eq(TENANT), eq("log-a"), anyString(), eq(OP_ID));
+        verify(stockBatchConsumptionLinkService).moveWorkLogLinks(eq(TENANT), eq("log-a"), anyString(), eq(OP_ID));
     }
 
     @Test

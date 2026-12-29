@@ -64,7 +64,7 @@ public class ProductionProgressService {
     private final PieceworkSettlementMapper pieceworkSettlementMapper;
     private final ReworkOrderMapper reworkOrderMapper;
     private final StockBatchConsumptionMapper stockBatchConsumptionMapper;
-    private final StockBatchConsumptionService stockBatchConsumptionService;
+    private final StockBatchConsumptionLinkService stockBatchConsumptionLinkService;
     private final ProductionOperationHandoverMapper handoverMapper;
     private final UserMapper userMapper;
     private final OrderMapper orderMapper;
@@ -180,7 +180,7 @@ public class ProductionProgressService {
 
         if (cutting && SOURCE_ADMIN_REVOKE.equals(source) && Boolean.TRUE.equals(reverseStock)) {
             for (ProductionWorkLog row : active) {
-                stockBatchConsumptionService.reverseByWorkLog(tenantId, row.getId(),
+                stockBatchConsumptionLinkService.reverseByWorkLog(tenantId, row.getId(),
                         "撤销报工回冲：" + trimmedReason);
             }
         }
@@ -421,7 +421,7 @@ public class ProductionProgressService {
             }
             workLogMapper.update(null, voidUpdate);
             if (hasStock) {
-                stockBatchConsumptionService.moveWorkLogLinks(tenantId, row.getId(), transferred.getId(), op.getId());
+                stockBatchConsumptionLinkService.moveWorkLogLinks(tenantId, row.getId(), transferred.getId(), op.getId());
             }
         }
         recomputeOperation(op.getId(), tenantId);

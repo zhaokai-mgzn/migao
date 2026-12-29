@@ -180,6 +180,10 @@ public class ProductionService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private StockBatchConsumptionService stockBatchConsumptionService;
 
+    /** 报工流水 ↔ 批次消耗关联（V279，issue #10813）：冻结文件新增能力下沉到独立服务。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private StockBatchConsumptionLinkService stockBatchConsumptionLinkService;
+
     /**
      * 套行读面（切片 ⓪.5，issue #4789）：把实例行落 {@code set_id}/{@code set_no}（V92 六列中的两列）。
      * 字段注入理由同上。
@@ -1470,8 +1474,9 @@ public class ProductionService {
                             op.getOrderItemId(), cuttingItem.getProductId(), cuttingItem.getSkuId(),
                             cuttingItem.getSkuCode(), cuttingBatchNo, qty);
             // V279（issue #10813）：把本次批次分录关联到报工流水，撤销/移交才能精确按流水处理。
-            if (StringUtils.hasText(str(result.get("work_log_id")))) {
-                stockBatchConsumptionService.linkWorkLog(tenantId, po.getProcessingOrderNo(),
+            if (stockBatchConsumptionLinkService != null
+                    && StringUtils.hasText(str(result.get("work_log_id")))) {
+                stockBatchConsumptionLinkService.linkWorkLog(tenantId, po.getProcessingOrderNo(),
                         op.getOrderItemId(), str(result.get("work_log_id")), op.getId(), stockSince);
             }
             if (batch != null) {
