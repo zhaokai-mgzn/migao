@@ -973,11 +973,10 @@ export function LineItemBlock({
               step={3}
               title="加工项"
               badges={
-                visibleProcessingItems.some((pi) => Boolean(pi.craftHint)) ? (
-                  <span data-testid="processing-single-hint" className="text-xs text-neutral-400">
-                    带「单选」的工艺项只能选一个 —— 换选会自动取消前一个
-                  </span>
-                ) : undefined
+                // issue #10849（用户裁定）：单选提示直接放在「加工项」模块名后面（常显）
+                <span data-testid="processing-single-hint" className="text-xs text-neutral-400">
+                  带「单选」的工艺项只能选一个 —— 换选会自动取消前一个
+                </span>
               }
               summary={
                 // #4576：摘要里带上**工艺**（哪一项），不再让商家回头数；计数口径不变（仍只数**手选**项）

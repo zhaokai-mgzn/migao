@@ -1743,7 +1743,8 @@ describe('NewOrderPage', () => {
       // 切到**没有工艺项**的分类 ⇒ 标记与提示句都不出现（不误导）
       fireEvent.click(screen.getByTestId('processing-category-c2'))
       expect(screen.queryByTestId('processing-single-badge-pi-20')).toBeNull()
-      expect(screen.queryByText(/换选会自动取消前一个/)).toBeNull()
+      // issue #10849：单选提示常驻「加工项」标题后（不再随分类隐藏）
+      expect(screen.getByTestId('processing-single-hint')).toHaveTextContent(/换选会自动取消前一个/)
     })
 
     it('判据 6（回归）：工艺单值护栏不变 —— 勾第二个工艺项 ⇒ 自动取消前一个 + toast 说明', async () => {
