@@ -157,8 +157,8 @@ PROCESSING_ITEMS_PARAM_SCHEMA = {
     "type": "array",
     "items": {"type": "string"},
     "description": (
-        "下单勾选的**加工项**名称（如 接高布带 / 花边 / 打孔）；会按租户目录的算料规则"
-        "（calc_rule）自动带入额外用料（如接高布带 15cm/片）。"
+        "下单勾选的**加工项**名称（如 布带 / 花边 / 打孔）；会按租户目录的算料规则"
+        "（calc_rule）自动带入额外用料。"
     ),
 }
 
