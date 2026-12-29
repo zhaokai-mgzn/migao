@@ -30,7 +30,6 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
-import { InlineMarkdown } from '@/lib/inline-markdown'
 import {
   MAINLINE_STEPS,
   readinessHeadline,
@@ -139,14 +138,6 @@ export function ConfigReadinessBar({ states, loading, stepKeys, onGoto }: Config
                       {copy.text}
                     </span>
                   </div>
-                  <p className="text-xs text-neutral-500 mt-1">
-                    <InlineMarkdown text={s.why} />
-                  </p>
-                  {st !== 'done' && (
-                    <p className="text-xs text-neutral-600 mt-1">
-                      <InlineMarkdown text={s.impact} />
-                    </p>
-                  )}
                 </div>
                 {onGoto ? (
                   // 页内跳转（设计 G3）：跳到本页那个域，**不离开页面** —— 这是「一条走得完的路」的关键

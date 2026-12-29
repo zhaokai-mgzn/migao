@@ -10,7 +10,7 @@
  * 首页 /settings（不传 ?domain=）
  *   配置主线（只算必配） +「想改什么？」搜索
  *   先把生意跑通：报价规则 / 生产规则 / 省料规则（卡片，组内域入口）
- *   门店与经营：企业资料 / 收款与经营 / AI 客服 / 通知（选配卡片）
+ *   企业经营：企业资料 / 收款与经营 / AI 客服 / 通知（选配卡片）
  *  相关入口：AI 记忆 / 口径学习读数 / 微信客服接入 / 打印站（仅链接）
  *
  * 域子页 /settings?domain=<key>
@@ -61,7 +61,7 @@
  * - 算料域面板要**整份配置**（聚合端点只给 `source`）⇒ 那一个读面仍在本文（同一个码）。
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { AlertCircle, ArrowRight, Bot, Building2, Layers, Newspaper, QrCode } from 'lucide-react'
+import { AlertCircle, ArrowRight, Building2, Layers, Newspaper, QrCode } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
@@ -93,7 +93,6 @@ import {
   optionalDomains,
   searchDomains,
   findDomain,
-  findGroup,
   type ConfigDomain,
   type ConfigDomainKey,
   domainOfMainlineStep,
@@ -357,7 +356,6 @@ export default function SettingsPage() {
     setCalcDraft(data?.config ?? calcDraft)
   }, [calcDraft])
 
-  const subtitle = '把这家店的报价、生产与门店规则告诉系统：先看还缺什么，再按类进入配置。'
 
   // ── 域子页（`?domain=<key>`）：一页一个域，页头给「这是什么 / 改它会怎样 / 状态」──────────
   if (activeDomain) {
@@ -368,10 +366,9 @@ export default function SettingsPage() {
         : activeDomain.group === null
           ? { text: '选配', className: 'bg-neutral-50 text-neutral-600 border-neutral-200' }
           : null
-    const groupLabel = activeDomain.group ? findGroup(activeDomain.group)?.label : null
     return (
       <div className="p-6">
-        <PageHeader title="企业基础设置" subtitle={subtitle} />
+        <PageHeader title="企业基础设置" />
         <div
           id={`domain-${activeDomain.key}`}
           data-testid={`config-domain-panel-${activeDomain.key}`}
@@ -381,15 +378,8 @@ export default function SettingsPage() {
             <div className="flex items-start gap-2">
               <BackButton href="/settings" label="返回企业基础设置" testId="settings-back" />
               <div className="min-w-0">
-                <div className="text-xs text-neutral-500">{groupLabel ?? '门店与经营'}</div>
+                {/* issue #10805：域子页页头说明文案（分组名 / 这是什么 / 改它会怎样）按用户要求先移除 */}
                 <h2 className="text-lg font-semibold text-neutral-900 mt-0.5">{activeDomain.label}</h2>
-                <p className="text-sm text-neutral-500 mt-1">{activeDomain.summary}</p>
-                <p
-                  className="text-xs text-neutral-500 mt-1"
-                  data-testid={`config-domain-impact-${activeDomain.key}`}
-                >
-                  改它会影响：{activeDomain.impact}
-                </p>
               </div>
             </div>
             {badge && (
@@ -445,31 +435,27 @@ export default function SettingsPage() {
       href: '/settings/memories',
       testId: 'ai-memory-entry',
       label: 'AI 记忆',
-      desc: '看 AI 记住了顾客什么、逐条删除；也可整体关闭',
     },
     {
       href: '/knowledge?tab=playbooks',
       testId: 'ai-learning-entry',
       label: '口径学习读数',
-      desc: 'AI 从商家纠正里学到了多少条、采纳率、生效与命中次数（近 30 天）',
     },
     {
       href: '/settings/wechat-kf',
       testId: 'kf-onboarding-entry',
       label: '微信客服接入',
-      desc: '把企业微信客服账号接过来：顾客在微信里发消息，由 AI 直接接待',
     },
     {
       href: '/settings/print-stations',
       testId: 'print-stations-entry',
       label: '打印站',
-      desc: '带打印机的电脑装好「生意管家终端」即可配对，配对后打印预览可选它的打印机出纸',
     },
   ]
 
   return (
     <div className="p-6">
-      <PageHeader title="企业基础设置" subtitle={subtitle} />
+      <PageHeader title="企业基础设置" />
 
       <div data-testid="settings-hub" className="space-y-6">
         {/* 配置主线（设计 G1）：进页第一眼就是「还缺什么、下一步」—— 常驻一行摘要（§31 P1） */}
@@ -505,7 +491,6 @@ export default function SettingsPage() {
             id="config-search"
             data-testid="config-search"
             type="search"
-            placeholder="例如：收款码、算料、加工费、欢迎语"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -527,7 +512,6 @@ export default function SettingsPage() {
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-neutral-900">{d.label}</span>
-                    <span className="block text-xs text-neutral-500 mt-0.5">{d.summary}</span>
                   </span>
                   <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0 mt-0.5" />
                 </Link>
@@ -540,7 +524,6 @@ export default function SettingsPage() {
             <section aria-label="先把生意跑通">
               <div className="mb-3">
                 <h2 className="text-sm font-semibold text-neutral-900">先把生意跑通</h2>
-                <p className="text-xs text-neutral-500 mt-0.5">不配齐，报价或生产会走不通</p>
               </div>
               <div className="grid gap-4 lg:grid-cols-3">
                 {CONFIG_GROUPS.map((g) => {
@@ -557,7 +540,6 @@ export default function SettingsPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <h3 className="text-sm font-semibold text-neutral-900">{g.label}</h3>
-                          <p className="text-xs text-neutral-500 mt-0.5">{g.question}</p>
                         </div>
                         {gbadge && (
                           <span
@@ -588,10 +570,9 @@ export default function SettingsPage() {
             </section>
 
             {/* 选配：各自一张卡片，不计入完成度 */}
-            <section aria-label="门店与经营">
+            <section aria-label="企业经营">
               <div className="mb-3">
-                <h2 className="text-sm font-semibold text-neutral-900">门店与经营</h2>
-                <p className="text-xs text-neutral-500 mt-0.5">按需配置，不影响报价与生产</p>
+                <h2 className="text-sm font-semibold text-neutral-900">企业经营</h2>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 {optionalDomains().filter(domainVisible).map((d) => (
@@ -608,7 +589,6 @@ export default function SettingsPage() {
                           选配
                         </span>
                       </span>
-                      <span className="block text-xs text-neutral-500 mt-1">{d.summary}</span>
                     </span>
                     <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0 mt-0.5" />
                   </Link>
@@ -634,7 +614,6 @@ export default function SettingsPage() {
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-neutral-800">{r.label}</span>
-                    <span className="block text-xs text-neutral-500 mt-0.5">{r.desc}</span>
                   </span>
                   <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0 mt-0.5" />
                 </Link>
@@ -896,8 +875,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
 
   return (
     <div className="space-y-6">
-      {/* #5899：把「没有保存按钮」这件事**说出来** —— 否则商家会去找按钮 */}
-      <p className="text-xs text-neutral-400 -mt-2">修改后自动保存，无需手动提交</p>
       {loadingSettings ? (
         <div className="text-sm text-neutral-500 py-8 text-center">加载中…</div>
       ) : (
@@ -922,7 +899,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
               onChange={(e) => setSettings({ ...settings, companyName: e.target.value })}
               onBlur={commitCompanyName}
             />
-            <p className="text-xs text-neutral-400 mt-1">将展示在后台侧边栏与生意管家的企业身份中</p>
           </div>
 
           {/* 单据抬头（issue #10373）：打印报价单 / 销售单 / 加工单时印在纸上的企业名称 + 地址 + 电话，
@@ -944,13 +920,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
               onChange={(e) => setSettings({ ...settings, code: e.target.value })}
               onBlur={commitCode}
             />
-            <p className="text-xs text-neutral-400 mt-1">
-              员工用它登录：<span className="text-neutral-500">用户名@企业编码</span>（例如 zhangsan@{settings.code || 'caiyuan'}）。
-              全平台唯一，只能用 2~32 位小写字母、数字、连字符与下划线；格式或占用不合规时会提示原因。
-            </p>
-            <p className="text-xs text-amber-600 mt-1">
-              修改后员工需改用新编码登录（原「用户名@旧编码」立即失效）—— 改完立即生效，请先通知员工再改。
-            </p>
           </div>
 
           <div>
@@ -990,9 +959,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
                   )}
                 </div>
                 <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleLogoUpload} />
-                <p className="text-xs text-neutral-400 mt-1.5">
-                  未设置时展示生意管家默认 Logo；上传或移除后自动保存，将展示在后台侧边栏企业名旁
-                </p>
               </div>
             </div>
           </div>
@@ -1010,11 +976,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
               </div>
               <div>
                 <h3 className="text-base font-semibold text-neutral-900">收款码</h3>
-                <p className="text-sm text-neutral-500 mt-0.5">
-                  上传收款码，打印报价单时自动印在右上角（顾客扫码直接付给企业，平台不经手资金）；
-                  上传时会自动识别并只保留二维码本体（去掉海报上的文字、图标和多余白边）——
-                  之前上传的整张海报图，重新上传一次即可
-                </p>
               </div>
             </div>
             <div className="max-w-sm rounded-lg border border-neutral-200 p-3" data-testid="payment-qrcode-card">
@@ -1045,7 +1006,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
                     className="hidden"
                     onChange={(e) => void handlePaymentQrUpload(e)}
                   />
-                  <p className="text-xs text-neutral-400 mt-1">JPG / PNG / WebP，≤ 5MB</p>
                 </div>
               </div>
             </div>
@@ -1060,10 +1020,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
               </div>
               <div>
                 <h3 className="text-base font-semibold text-neutral-900">批量派单</h3>
-                <p className="text-sm text-neutral-500 mt-0.5">
-                  关闭（默认）：订单创建后直接下发加工，无需再到批量派单页操作；
-                  开启：订单进入批量派单，由系统按批量条件或手动合并派单后下发加工
-                </p>
               </div>
             </div>
             <div className="flex items-center justify-between">
@@ -1119,9 +1075,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
               </div>
               <div>
                 <h3 className="text-base font-semibold text-neutral-900">智能每日经营简报</h3>
-                <p className="text-sm text-neutral-500 mt-0.5">
-                  AI 每天清晨自动整理「昨日回顾 · 今日必办 · 风险预警 · 优化建议」，辅助管理者决策
-                </p>
               </div>
             </div>
             {loadingBriefing ? (
@@ -1151,9 +1104,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="text-sm font-medium text-neutral-700">启用智能每日经营简报</div>
-                    <div className="text-xs text-neutral-500">
-                      开启后：立即生成今日简报、此后每日定时生成，经营看板显示每日经营结论；关闭后：停止生成、经营看板上不再显示结论（历史保留）
-                    </div>
                   </div>
                   <button
                     aria-label="启用智能每日经营简报开关"
@@ -1194,7 +1144,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <div className="text-sm font-medium text-neutral-700">每日生成时刻</div>
-                    <div className="text-xs text-neutral-500">默认 06:00，按企业需要调整（24 小时制 HH:mm）</div>
                   </div>
                   <input
                     aria-label="简报每日生成时刻"
@@ -1220,10 +1169,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
                     className="h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 disabled:bg-neutral-50 disabled:text-neutral-400"
                   />
                 </div>
-
-                <p className="text-[11px] leading-relaxed text-neutral-400">
-                  数据安全：简报仅使用经营聚合数据，客户隐私信息不会进入 AI 生成环节；所有数字与经营数据源核对一致后才展示。
-                </p>
               </div>
             )}
           </div>
@@ -1313,18 +1258,6 @@ function AiDomainPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start gap-3 -mt-2">
-        <div className="w-9 h-9 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
-          <Bot className="w-5 h-5 text-primary-600" />
-        </div>
-        <div>
-          <p className="text-sm text-neutral-500 mt-0.5">
-            名称只在商家端展示；欢迎语在顾客进入微信客服会话时自动发送
-          </p>
-          {/* #5899：同「基本设置」—— 没有保存按钮，改动即时生效 */}
-          <p className="text-xs text-neutral-400 mt-1">修改后自动保存，无需手动提交</p>
-        </div>
-      </div>
       {loadingAiConfig ? (
         <div className="text-sm text-neutral-500 py-8 text-center">加载中…</div>
       ) : (
@@ -1344,9 +1277,6 @@ function AiDomainPanel() {
               onChange={(e) => setAiConfig({ ...aiConfig, botName: e.target.value })}
               onBlur={() => void commitAiConfig('botName')}
             />
-            <p className="text-xs text-neutral-500 mt-1.5">
-              不影响微信客服里对顾客的称谓（顾客侧统一显示「智能客服」），只在商家端展示（默认：智能客服）
-            </p>
           </div>
 
           <div>
@@ -1360,9 +1290,6 @@ function AiDomainPanel() {
               onChange={(e) => setAiConfig({ ...aiConfig, greetingTemplate: e.target.value })}
               onBlur={() => void commitAiConfig('greetingTemplate')}
             />
-            <p className="text-xs text-neutral-500 mt-1.5">
-              顾客进入微信客服会话时自动发送；留空则用默认「您好，我是智能客服，有什么可以帮您？」
-            </p>
           </div>
 
           {/* C 端 AI 自动下单（issue #9784）：默认关闭；开闸后金额上限仍然生效 */}
@@ -1370,10 +1297,6 @@ function AiDomainPanel() {
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-neutral-800">C 端 AI 自动下单</p>
-                <p className="text-xs text-neutral-500 mt-1">
-                  顾客在微信里说清需求、AI 能确定商品与数量时，可直接建单（默认关闭，需先开闸）。
-                  开闸后不设金额上限；只影响 C 端，B 端下单不受影响。
-                </p>
               </div>
               <button
                 type="button"
@@ -1463,7 +1386,6 @@ function NotificationsDomainPanel() {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm font-medium text-neutral-700">启用系统通知</div>
-              <div className="text-xs text-neutral-500">控制订单、客服等重要事件站内通知的发送；关闭后不再产生新的站内通知（历史通知保留）</div>
             </div>
             <button
               aria-label="启用系统通知开关"

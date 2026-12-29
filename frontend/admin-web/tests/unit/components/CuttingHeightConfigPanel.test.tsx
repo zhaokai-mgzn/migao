@@ -140,9 +140,9 @@ describe('CuttingHeightConfigPanel', () => {
     expect(within(specific).getByLabelText('名称-0')).toBeTruthy()
     expect(within(specific).getByLabelText('名称-1')).toBeTruthy()
     expect(within(fallback).getByLabelText('名称-2')).toBeTruthy()
-    // 兜底语义写在脸上（用户 2026-10-28 裁定 A：替换，不是叠加）
-    expect(fallback.textContent).toContain('没有任何工序专用参数命中时才用')
-    expect(specific.textContent).toContain('只要有一条命中')
+    // issue #10805：分组说明文案已移除（只留分组名）
+    expect(fallback.textContent).not.toContain('没有任何工序专用参数命中时才用')
+    expect(specific.textContent).not.toContain('只要有一条命中')
 
     // 条件 chips：绑带（特殊选项）∧ 韩褶（安装工艺）
     // 🔴 issue #8108：存量规则值 `布绑带` 是派生键 ⇒ 配置面收回语义名 `绑带`（口径迁移不是放宽：

@@ -61,14 +61,11 @@ beforeEach(() => {
 })
 
 describe('判据 1：三件套上屏（§22 P2）', () => {
-  it('label / hint / impact 都来自 `copy`（单一真值在 @/lib/tenant-params）', async () => {
+  it('label 来自 `copy`；hint / impact 说明文案已按审计移除（issue #10805）', async () => {
     render(<RemnantItemSizesPanel copy={REMNANT_PARAM_COPY} />)
     expect(screen.getByText(REMNANT_PARAM_COPY.label)).toBeInTheDocument()
-    expect(screen.getByText(REMNANT_PARAM_COPY.hint)).toBeInTheDocument()
-    // 🔴 2026-10-17（issue #7077）：原底部那条「改它会怎样：…」整行撤销（与「算料口径」同口径），
-    // 文案并入参数标题下（信息不丢）。注入：把那行礼帽写回 ⇒ 两条同时红。
-    expect(screen.getByText(REMNANT_PARAM_COPY.impact)).toBeInTheDocument()
-    expect(screen.queryByText(`改它会怎样：${REMNANT_PARAM_COPY.impact}`)).toBeNull()
+    expect(screen.queryByText(REMNANT_PARAM_COPY.hint)).toBeNull()
+    expect(screen.queryByText(REMNANT_PARAM_COPY.impact)).toBeNull()
     await waitFor(() => expect(smallItemSpecs).toHaveBeenCalled())
   })
 })
@@ -141,15 +138,13 @@ describe('判据 3：保存把商家输入原样提交（本组件不判口径�
 })
 
 describe('判据 4：术语**就地**查（§22 P5）—— 锚点真的在面板里', () => {
-  it('每条术语都有对应的锚点节点与可点链接（链接不指空）', async () => {
+  it('术语说明区块与跳转链接已按审计移除（issue #10805）', async () => {
     const { container } = render(<RemnantItemSizesPanel copy={REMNANT_PARAM_COPY} />)
     await waitFor(() => expect(smallItemSpecs).toHaveBeenCalled())
     for (const term of REMNANT_TERMS) {
       const anchorId = glossaryRemnantAnchorOf(term.name)
-      // 强断言（不是「元素在」）：锚点节点的 id **逐字等于**期望值 —— 存在性断言在本仓是弱断言
-      expect(container.querySelector(`#${CSS.escape(anchorId)}`)?.id).toBe(anchorId)
-      const link = screen.getByTestId(`remnant-term-link-${term.name}`)
-      expect(link.getAttribute('href')).toBe(`#${anchorId}`)
+      expect(container.querySelector(`#${CSS.escape(anchorId)}`)).toBeNull()
+      expect(screen.queryByTestId(`remnant-term-link-${term.name}`)).toBeNull()
     }
   })
 })

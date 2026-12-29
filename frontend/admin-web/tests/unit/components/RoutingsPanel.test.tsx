@@ -61,7 +61,7 @@ describe('RoutingsPanel（工艺路线域，issue #6585）', () => {
     expect(screen.getByTestId('routing-7').querySelector('ul')?.tagName).toBe('UL')
     expect(screen.getByTestId('routing-7').querySelector('ol')).toBeNull()
     expect(screen.queryByTestId(/^routing-draft-(up|down)-/)).toBeNull()
-    expect(screen.getByText(/一条路线 = 一组工序/)).toBeInTheDocument()
+    expect(screen.queryByText(/一条路线 = 一组工序/)).toBeNull()
   })
 
   it('② embedded：区块标题不渲染，但路线列表 / 新建入口仍在', async () => {

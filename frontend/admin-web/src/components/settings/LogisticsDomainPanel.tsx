@@ -101,10 +101,6 @@ export default function LogisticsDomainPanel() {
     <div className="space-y-5">
       <div>
         <div className="text-sm font-medium text-neutral-700">发货承运商</div>
-        <div className="text-xs text-neutral-500 mt-1">
-          选一家承运商后，发货页会按它的能力决定能不能自动取号；没接入取号的承运商一律手填单号。
-          取号只生成运单号，订单仍要人工点「确认发货」。
-        </div>
         <div className="mt-3">
           <select
             aria-label="发货承运商"
@@ -128,9 +124,6 @@ export default function LogisticsDomainPanel() {
 
       <div>
         <div className="text-sm font-medium text-neutral-700">承运商能力</div>
-        <div className="text-xs text-neutral-500 mt-1">
-          我们支持的承运商会自动出现在这里，并以它当前的真实能力为准。
-        </div>
         <ul className="mt-2 divide-y divide-neutral-100 rounded-lg border border-neutral-200">
           {carriers.map((c) => (
             <li

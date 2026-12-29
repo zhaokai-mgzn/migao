@@ -12,7 +12,6 @@
  * 新增 / 删除在本面板内完成（issue #10435）；配适用工序仍走「工序单价」域（`POST /route-rules`）。
  */
 import { useState } from 'react'
-import Link from 'next/link'
 import { toast } from 'sonner'
 import { usePermission } from '@/lib/permission'
 import { Modal } from '@/components/ui'
@@ -234,22 +233,7 @@ export default function OptionCatalogPanel() {
 
   return (
     <section className="space-y-4" data-testid="option-catalog-panel">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <p className="text-sm text-neutral-600">
-            客户下单时能加选的选项：对客价、是否可选、选中后是否每套额外打印一张专属水洗唛。
-          </p>
-          <p className="text-xs text-neutral-400">
-            余料带回 / 绑带 按帘种自动带布、纱版本，这里改一次整组生效。新增选项在这里直接建；适用工序条件到
-            <Link
-              href="/settings?domain=operation-prices"
-              className="mx-1 text-primary-600 underline decoration-dotted"
-            >
-              工序单价
-            </Link>
-            里配置。
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -340,11 +324,6 @@ export default function OptionCatalogPanel() {
                   >
                     <td className="py-3 pr-4">
                       <div className="font-medium text-neutral-900">{label}</div>
-                      {group.names.length > 1 && (
-                        <div className="mt-0.5 text-[11px] text-neutral-400">
-                          布帘 / 纱帘自动跟随（{group.names.join('、')}）
-                        </div>
-                      )}
                     </td>
                     <td className="py-3 pr-4">
                       {editing ? (
@@ -393,9 +372,6 @@ export default function OptionCatalogPanel() {
                               取消
                             </button>
                           </div>
-                          <p className="text-[11px] text-neutral-400">
-                            空 = 未定价（不是 0 元）；填 0 表示真 0 元。
-                          </p>
                           {priceReason !== '' && (
                             <p
                               data-testid={`option-catalog-price-reason-${group.key}`}
@@ -478,9 +454,6 @@ export default function OptionCatalogPanel() {
                       >
                         {group.wash_label_print ? '打印' : '不打印'}
                       </button>
-                      <div className="mt-1 text-xs text-neutral-400">
-                        打开后，选中该选项的订单每套额外打印一张专属水洗唛
-                      </div>
                     </td>
                     <td className="py-3 pr-4">
                       <button
@@ -494,19 +467,19 @@ export default function OptionCatalogPanel() {
                       >
                         {group.auto_fee_enabled ? '已开启' : '配置'}
                       </button>
-                      <div className="mt-1 text-xs text-neutral-400">
-                        {group.auto_fee_enabled
-                          ? `每只 ¥${Number(group.auto_fee_unit_price ?? 0).toFixed(2)}${
-                              isTiebackOption(group)
-                                ? ` / ${
-                                    group.auto_material_min_height != null
-                                      ? `窗高 ≥ ${group.auto_material_min_height} 米加料`
-                                      : '不自动加料'
-                                  }`
-                                : ''
-                            }`
-                          : '按开数自动带加工费'}
-                      </div>
+                      {group.auto_fee_enabled && (
+                        <div className="mt-1 text-xs text-neutral-400">
+                          {`每只 ¥${Number(group.auto_fee_unit_price ?? 0).toFixed(2)}${
+                            isTiebackOption(group)
+                              ? ` / ${
+                                  group.auto_material_min_height != null
+                                    ? `窗高 ≥ ${group.auto_material_min_height} 米加料`
+                                    : '不自动加料'
+                                }`
+                              : ''
+                          }`}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 pr-4">
                       <RowActionLink
@@ -572,12 +545,8 @@ export default function OptionCatalogPanel() {
                 setCreateName(e.target.value)
                 setCreateReason('')
               }}
-              placeholder="如 免熨 / 加底边"
               className={FIELD_CONTROL}
             />
-            <p className="mt-1 text-xs text-neutral-400">
-              下单页按这个名字显示；「余料带回 / 绑带」填语义名，按帘种自动展开布 / 纱版本。
-            </p>
           </div>
           <div>
             <label className="mb-1 block text-neutral-600" htmlFor="option-catalog-create-price">
@@ -597,9 +566,6 @@ export default function OptionCatalogPanel() {
               placeholder="未定价"
               className={FIELD_CONTROL}
             />
-            <p className="mt-1 text-xs text-neutral-400">
-              空 = 未定价（不是 0 元）；填 0 表示真 0 元。下单可选 / 专属水洗唛先按默认值，新增后可继续调整。
-            </p>
           </div>
           {createReason !== '' && (
             <p data-testid="option-catalog-create-reason" className="text-xs text-red-600">
@@ -644,14 +610,6 @@ export default function OptionCatalogPanel() {
             <p className="text-neutral-700">
               将删除特殊选项 <strong>{deleteLabel}</strong>。
             </p>
-            <p className="text-neutral-500">
-              删除后下单页不再出现它；引用它的适用工序规则与条件会一并删除。已生成的订单内容不变。
-            </p>
-            {deleteTarget.names.length > 1 && (
-              <p className="text-xs text-neutral-400">
-                布帘 / 纱帘两行会整组删除（{deleteTarget.names.join('、')}）。
-              </p>
-            )}
           </div>
         )}
       </Modal>
@@ -690,11 +648,6 @@ export default function OptionCatalogPanel() {
         }
       >
         <div data-testid="option-catalog-auto-modal" className="space-y-3 text-sm">
-          <p className="text-xs text-neutral-500">
-            {autoTieback
-              ? '选择该特殊选项后，订单页自动带出自定义加工费行；额外用料按窗高并入面料米数。'
-              : '选择该特殊选项后，订单页自动带出自定义加工费行。'}
-          </p>
           <label className="flex items-center gap-2 text-neutral-700">
             <input
               type="checkbox"
@@ -759,10 +712,6 @@ export default function OptionCatalogPanel() {
               </>
             )}
           </div>
-          <p className="text-xs text-neutral-400">
-            {autoTieback && '低于窗高门槛不额外加料；空 = 不自动加料。'}
-            自动加工费开启时，该选项原对客单价不再单独收取。
-          </p>
           {autoReason !== '' && (
             <p data-testid="option-catalog-auto-reason" className="text-xs text-red-600">
               {autoReason}

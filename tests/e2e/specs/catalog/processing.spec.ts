@@ -225,7 +225,7 @@ test.describe('加工项配置', () => {
       await page.getByRole('button', { name: /添加加工项/ }).click()
       const dialog = page.locator('.fixed.inset-0.z-50').last()
       await expect(dialog.getByText(/还没有加工分类/)).toBeVisible()
-      await dialog.getByPlaceholder('请输入加工分类名称，如：基础加工').fill('基础加工')
+      await dialog.getByPlaceholder('请输入加工分类名称').fill('基础加工')
       await dialog.getByRole('button', { name: '创建' }).click()
       // 创建后分类 select 出现且选中新分类
       const categorySelect = dialog.locator('select').nth(0)

@@ -240,7 +240,7 @@ describe('算料口径域面板（issue #6580 抽取后的行为面）', () => {
     // 2026-10-16（issue #7007）：展示名「单色每折吃布」⇒「单色每折用料」（用户裁定方案 B：
     // 算料术语改叫法、保留业务词）。**只改展示名**：键名 `per_fold_single` / 公式 / 数值一字未动，
     // 同一 describe 内「引擎键名不上屏」与下文 `PUT` 全量键判据都照旧。
-    expect(screen.getAllByText('单色每折用料（米）').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('单色每折用料').length).toBeGreaterThan(0)
     // 2026-10-17（issue #7124 二轮）：**字段自己**的标签不再拖括号单位 —— 「（米）」拆成框内后缀
     // （上面那条命中的是下方术语表的完整标签；这条钉的是表单里的形态）。
     expect(screen.getByTestId('param-per_fold_single').textContent).toContain('单色每折用料')
@@ -248,11 +248,10 @@ describe('算料口径域面板（issue #6580 抽取后的行为面）', () => {
     // 🔴 2026-10-17 用户逐字「把算料口径里面的这行字都拿掉吧」= 「改它会怎样：… 说明」**整行**。
     // 注入：把那行加回 ⇒ 本条红（它是行内**唯一**被点名的形态）。
     expect(screen.queryAllByText(/改它会怎样/)).toEqual([])
-    // 反向自证（撤的是**那一行**，不是把整行内容都删空）：同一行的**口径提示**仍在，
-    // 文案取自单一真值 `CALC_PARAM_COPY`（去掉行内标记后逐字比对）。
+    // issue #10805：口径提示也随文案审计一并移除（不再上屏）
     const row = screen.getByTestId('param-per_fold_single')
     const hint = CALC_PARAM_COPY.per_fold_single.hint.replace(/\*\*/g, '')
-    expect(row.textContent).toContain(hint)
+    expect(row.textContent).not.toContain(hint)
   })
 
   it('标准字段（issue #7176）：标签在上、控件满列、单位做框内后缀 —— 全站配置面只有这一种字段形态', async () => {
@@ -429,10 +428,10 @@ describe('判据 1（#6825）：域内就地可改 —— 逐键在位', () => {
     ])
   })
 
-  it('保留阈值预览（改钱参数的预览）与术语说明区块（口径与术语不丢功能）', async () => {
+  it('保留阈值预览（改钱参数的预览）；术语说明区块已按文案审计移除（issue #10805）', async () => {
     await renderPanel()
     expect(screen.getByTestId('threshold-preview')).toBeInTheDocument()
-    expect(screen.getByTestId('craft-calc-glossary')).toBeInTheDocument()
+    expect(screen.queryByTestId('craft-calc-glossary')).toBeNull()
   })
 
   it('数字格清空 ⇒ 空框（不许变成字面量 `NaN`），0.x 小数能逐键录入', async () => {
@@ -533,36 +532,13 @@ describe('判据 11（#7548）：0 可设 —— 框里留住 0、正文就是 0
  * ⚠️ 本判据原在 `frontend/admin-web/tests/unit/pages/production-routings.test.tsx`（板子 calc tab 那一段）
  * —— issue #6825 把术语块搬进本域，判据随被测对象一起迁到这里（**不留死判据**）。
  */
-describe('判据 1b：术语说明区块与参数同屏（口径与术语不丢功能）', () => {
-  it('区块在屏上，行内标记渲染成元素、裸标记不上屏', async () => {
+describe('判据 1b：术语说明区块已按文案审计移除（issue #10805）', () => {
+  it('术语区块不在屏上，参数旁也不再挂「说明」锚点', async () => {
     await renderPanel()
     const panel = screen.getByTestId('calc-caliber-panel')
-    const glossary = within(panel).getByTestId('craft-calc-glossary')
-
-    const text = glossary.textContent ?? ''
-    // 自证非空：空区块上的「不含 `**`」恒真
-    expect(text).toContain('术语判定规则')
-    expect(text).not.toContain('**')
-    expect(text).not.toContain('`')
-    // 🔴 2026-10-17（#7147）：**整页**（不止术语区块）不得再把口语 / 内部机制名摆给商家 ——
-    // 「收不到这笔钱」「加工费组合」原本在阈值试算块里（#7147 一并改掉）。
-    const pageText = panel.textContent ?? ''
-    for (const marker of ['收不到这笔钱', '加工费组合', '改完先看']) {
-      expect(pageText, `算料口径页出现了口语 / 机制名：${marker}`).not.toContain(marker)
-    }
-    // 正控：强调必须以元素形态呈现（只把标记删掉也能让上面两条变绿 ⇒ 必须另有这条）
-    expect(glossary.querySelectorAll('strong').length).toBeGreaterThan(0)
-    // 🔴 2026-10-17 用户逐字「把算料口径里面的这行字都拿掉吧」⇒ 参数旁的「说明」锚点
-    //    （`param-doc-*`，原挂在那一行行尾）随该行**一起退场**。
-    // 注入：把锚点加回 ⇒ 本条红（用户要的形态 = 该行整行不存在）。
+    expect(within(panel).queryByTestId('craft-calc-glossary')).toBeNull()
     for (const key of ['per_fold_single', 'margin_single', 'margin_multi'] as const) {
       expect(screen.queryByTestId(`param-doc-${key}`)).toBeNull()
-      // 反向自证（撤的是**指路入口**，不是目的地）：术语区块里该参数的条目仍在，
-      // 且落在**它自己那一行**上（只断「有元素」= 存在性弱断言，换不来判别力）。
-      const row = document.getElementById(`glossary-param-${key}`)
-      expect(row?.textContent, `术语区块仍须有「${key}」的参数当前值行`).toContain(
-        CALC_PARAM_COPY[key].label,
-      )
     }
   })
 })
@@ -770,8 +746,8 @@ describe('判据 8（issue #7176 改判；前身 #7124 / #7133）：标准字段
     const field = screen.getByTestId('param-per_fold_single')
     expect(field.className, '字段不再画行底细线').not.toContain('border-b')
     expect(field.parentElement?.className, '组内不画行间细线').not.toContain('divide-y')
-    // 反向自证：口径提示仍在（撤的是线，不是信息）
-    expect(field.textContent).toContain(CALC_PARAM_COPY.per_fold_single.hint.replace(/\*\*/g, ''))
+    // issue #10805：口径提示已移除
+    expect(field.textContent).not.toContain(CALC_PARAM_COPY.per_fold_single.hint.replace(/\*\*/g, ''))
   })
 
   it('🔴 本域**所有**控件满列、带单位的留单位位（退回定宽框 ⇒ 红）', async () => {
@@ -805,8 +781,8 @@ describe('判据 8（issue #7176 改判；前身 #7124 / #7133）：标准字段
       expect(screen.queryByTestId(`param-is-default-${key}`)).toBeNull()
       expect(screen.queryByTestId(`param-changed-${key}`)).toBeNull()
     }
-    // 域级信号仍在（改判的是「逐行重复」，不是「看不见」）
-    expect(screen.getByTestId('param-calc-using-default')).toBeInTheDocument()
+    // issue #10805：域级说明横幅也一并移除（来源仍由 source 行承载）
+    expect(screen.queryByTestId('param-calc-using-default')).toBeNull()
     cleanup()
 
     // 情形 2：引擎默认值可用（旧形态会标「默认」/「已改（默认 X）」）
@@ -862,8 +838,8 @@ describe('判据 9（issue #7183）：变更即保存 —— 两个按钮退场�
     expect(screen.queryAllByRole('button', { name: /保存|恢复/ })).toHaveLength(0)
     // 反向自证：写面本身还在（否则「没有保存按钮」可以靠「整块没渲染」蒙过去）
     expect(screen.getByTestId('calc-caliber-scalar-per_fold_single')).toBeInTheDocument()
-    // 「没有保存按钮」必须**说出来** —— 否则商家会去找它（同 #5899 企业信息域）
-    expect(screen.getByText('修改后自动保存（约 0.6 秒），无需手动提交')).toBeInTheDocument()
+    // issue #10805：静态「自动保存」说明已移除，保存态仍在
+    expect(screen.queryByText('修改后自动保存（约 0.6 秒），无需手动提交')).toBeNull()
     expect(screen.getByTestId('calc-caliber-save-state')).toBeInTheDocument()
   })
 
