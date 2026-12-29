@@ -29,7 +29,6 @@ const EXPECTED_KEYS = [
   'calc',
   'processing-items',
   'fee-combinations',
-  'special-options',
   'operation-prices',
   'craft-route',
   'cutting-height',
@@ -99,6 +98,8 @@ describe('判据 2：必配三组 + 选配域（不许空组 / 幽灵组 / 漏�
     expect(resolveDomainKey('calc')).toBe('calc')
     expect(resolveDomainKey('nope')).toBeUndefined()
     expect(resolveDomainKey(null)).toBeUndefined()
+    // 特殊选项已并入加工项域：旧深链仍落到统一入口
+    expect(resolveDomainKey('special-options')).toBe('processing-items')
     for (const [from, to] of Object.entries(LEGACY_DOMAIN_ALIASES)) {
       expect(CONFIG_DOMAINS.map((d) => d.key), `${from} 已是现役域 ⇒ 别名条目陈旧`).not.toContain(from)
       expect(CONFIG_DOMAINS.map((d) => d.key), `${from} → ${to} 的目标不是现役域`).toContain(to)
@@ -121,7 +122,7 @@ describe('判据 3：主线覆盖与搜索', () => {
     expect(mainlineStepsOfDomain(findDomain('calc')!)).toEqual(['calc'])
     expect(mainlineStepsOfDomain(findDomain('operation-prices')!)).toEqual(['operations'])
     expect(mainlineStepsOfDomain(findDomain('craft-route')!)).toEqual(['routings', 'default-route'])
-    for (const key of ['business', 'ai', 'notifications', 'special-options', 'cutting-height']) {
+    for (const key of ['business', 'ai', 'notifications', 'cutting-height']) {
       expect(mainlineStepsOfDomain(findDomain(key)!), key).toEqual([])
     }
   })

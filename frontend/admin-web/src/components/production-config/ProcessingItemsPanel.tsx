@@ -535,6 +535,7 @@ export default function ProcessingItemsPanel({
             <p className="mb-2 text-sm font-medium text-neutral-800">自动规则</p>
             <AddonRuleFields
               key={editingId ?? 'new-item'}
+              kind="processing"
               calcRule={form.calcRule}
               feeRule={form.feeRule}
               onChange={(calc, fee) => {

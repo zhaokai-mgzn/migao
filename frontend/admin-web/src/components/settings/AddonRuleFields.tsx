@@ -15,6 +15,8 @@ type Rule = Record<string, unknown> | null | undefined
 export interface AddonRuleFieldsProps {
   calcRule?: Rule
   feeRule?: Rule
+  /** 当前配置的是加工项还是特殊选项（决定收费方式「默认」文案，不影响规则形态） */
+  kind?: 'processing' | 'special'
   onChange: (calcRule: Record<string, unknown> | null, feeRule: Record<string, unknown> | null) => void
 }
 
@@ -92,7 +94,7 @@ export function summarizeAddonRules(calcRule?: Rule, feeRule?: Rule): string {
     )
   } else if (calc?.type === 'join_band') {
     const params = asRecord(calc.params)
-    parts.push(`算料：接高布带 ${num(params?.strip_height, '0.15')}m/片`)
+    parts.push(`算料：按片数加料 ${num(params?.strip_height, '0.15')}m/片`)
   }
   if (fee) {
     const mode = String(fee.mode ?? '')
@@ -104,7 +106,7 @@ export function summarizeAddonRules(calcRule?: Rule, feeRule?: Rule): string {
             ? '按额外米数'
             : '固定1份'
       const price = fee.price != null ? ` ¥${num(fee.price)}` : ''
-      parts.push(`收费：自动行 ${basis}${price}/${String(fee.unit ?? '套')}`)
+      parts.push(`收费：单独费用行 ${basis}${price}/${String(fee.unit ?? '套')}`)
     } else if (mode === 'none') {
       parts.push('收费：不自动收费')
     }
@@ -115,6 +117,7 @@ export function summarizeAddonRules(calcRule?: Rule, feeRule?: Rule): string {
 export default function AddonRuleFields({
   calcRule,
   feeRule,
+  kind = 'processing',
   onChange,
 }: AddonRuleFieldsProps) {
   const calc = asRecord(calcRule)
@@ -147,45 +150,55 @@ export default function AddonRuleFields({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calcType, threshold, meters, stripHeight, feeMode, feeBasis, feeUnit, feePrice])
 
+  const defaultFeeLabel =
+    kind === 'special' ? '默认（按套对客价）' : '默认（进加工费组合）'
+
   return (
-    <div className="space-y-3" data-testid="addon-rule-fields">
-      <div className="grid grid-cols-2 gap-3">
+    <div className="space-y-3 min-w-0" data-testid="addon-rule-fields">
+      <p
+        data-testid="addon-rule-independent-hint"
+        className="rounded border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs leading-relaxed text-neutral-600"
+      >
+        算料和收费是两件独立的事：<strong>算料</strong>只决定用料米数；
+        <strong>收费</strong>只决定这一项怎么收钱。
+      </p>
+      <div className="grid grid-cols-2 gap-3 [&>div]:min-w-0">
         <div>
           <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-calc-type">
-            算料规则
+            算料规则（只影响用料）
           </label>
           <select
             id="addon-calc-type"
             data-testid="addon-calc-type"
             value={calcType}
             onChange={(e) => setCalcType(e.target.value)}
-            className={SELECT_CONTROL}
+            className={`${SELECT_CONTROL} w-full min-w-0`}
           >
             <option value="none">不参与算料</option>
             <option value="extra_material">按开数加料（窗高门槛）</option>
-            <option value="join_band">接高布带（按片数加料）</option>
+            <option value="join_band">按片数加料（每片固定米数）</option>
           </select>
         </div>
         <div>
           <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-fee-mode">
-            收费方式
+            收费方式（只影响怎么收钱）
           </label>
           <select
             id="addon-fee-mode"
             data-testid="addon-fee-mode"
             value={feeMode}
             onChange={(e) => setFeeMode(e.target.value)}
-            className={SELECT_CONTROL}
+            className={`${SELECT_CONTROL} w-full min-w-0`}
           >
-            <option value="default">默认（特殊选项按套价 / 加工项进组合）</option>
-            <option value="manual_row">自动带一条加工费行</option>
-            <option value="none">不自动收费</option>
+            <option value="default">{defaultFeeLabel}</option>
+            <option value="manual_row">单独生成一条费用行</option>
+            <option value="none">不单独收费</option>
           </select>
         </div>
       </div>
 
       {calcType === 'extra_material' && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 [&>div]:min-w-0">
           <div>
             <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-threshold">
               窗高门槛（米）
@@ -216,10 +229,10 @@ export default function AddonRuleFields({
       )}
 
       {calcType === 'join_band' && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 [&>div]:min-w-0">
           <div>
             <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-strip-height">
-              每片布带高度（米）
+              每片额外用料（米）
             </label>
             <input
               id="addon-strip-height"
@@ -234,7 +247,7 @@ export default function AddonRuleFields({
       )}
 
       {feeMode === 'manual_row' && (
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-3 [&>div]:min-w-0">
           <div>
             <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-fee-basis">
               数量怎么算
@@ -244,7 +257,7 @@ export default function AddonRuleFields({
               data-testid="addon-fee-basis"
               value={feeBasis}
               onChange={(e) => setFeeBasis(e.target.value)}
-              className={SELECT_CONTROL}
+              className={`${SELECT_CONTROL} w-full min-w-0`}
             >
               <option value="fixed_1">固定 1 份</option>
               <option value="open_count">按开数</option>
@@ -291,13 +304,12 @@ export default function AddonRuleFields({
         )}
         {calcType === 'join_band' && (
           <>
-            勾选后：净窗高 − 门幅 ≤ 租户算料口径的接高阈值且单幅装不下时，取最小可接高门幅；
-            每片加 {stripHeight || '0.15'} 米，片数 = ceil(基础用料 ÷ 门幅)。
+            按分片方案加料：每片加 {stripHeight || '0.15'} 米，片数由算料方案决定。
           </>
         )}
         {calcType === 'none' &&
           '不影响用料米数。'}
-        {feeMode === 'manual_row' && ' 收费：自动带一条加工费行，单价可留空让商家在订单里填。'}
+        {feeMode === 'manual_row' && ' 收费：单独生成一条费用行，单价可留空让商家在订单里填。'}
       </div>
     </div>
   )

@@ -1,4 +1,11 @@
 # 变更日志
+### 生产设置：加工项/特殊选项合并入口与规则弹窗修复（2026-12-29，issue #10848）
+
+- 设置首页移除独立「特殊选项」入口，统一并到「加工项与分类」域（旧 `?domain=special-options` 深链仍落特殊选项页签）。
+- 自动规则弹窗收紧布局：下拉/栅格 `min-w-0 + w-full`，消除横向滚动条与收费方式文案被截断。
+- 算料规则改为通用分类文案（按开数加料 / 按片数加料），不再把「接高布带」当作规则类型；收费方式默认文案按加工项/特殊选项分别显示，并补充「算料与收费相互独立」说明。
+- 判据：`frontend/admin-web/tests/unit/components/AddonRuleFields.test.tsx`、`tests/unit/pages/settings.test.tsx`、`tests/unit/lib/config-center-domains.test.ts`。
+
 ### 新增订单页：用料与规格里「是否对花」换行、与「花距」同一行（2026-12-29，issue #10845）
 
 - `OrderCraftFields`：「是否对花」从工艺参数第一行（加工类型 / 打开方式 / 款式 / 用料公式 / 褶数·档位）换到下一行开头（`craft-has-pattern-row` + `basis-full`）；对花 = 是时「花距」与它同一行。

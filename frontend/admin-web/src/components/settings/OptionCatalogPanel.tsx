@@ -632,6 +632,7 @@ export default function OptionCatalogPanel() {
           </p>
           <AddonRuleFields
             key={autoEditKey ?? 'none'}
+            kind="special"
             calcRule={autoCalcRule}
             feeRule={autoFeeRule}
             onChange={(calc, fee) => {

@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import AddonRuleFields from '@/components/settings/AddonRuleFields'
 
 describe('通用附加项规则编辑器（V280）', () => {
-  it('选「接高布带」只显示布带高度并产出 join_band 规则', async () => {
+  it('选「按片数加料」只显示每片用料并产出 panel 规则', async () => {
     const onChange = vi.fn()
     render(<AddonRuleFields onChange={onChange} />)
     fireEvent.change(screen.getByTestId('addon-calc-type'), { target: { value: 'join_band' } })
@@ -39,7 +39,7 @@ describe('通用附加项规则编辑器（V280）', () => {
     expect(screen.getByTestId('addon-rule-preview')).toHaveTextContent('窗高 ≥ 2.4 米时')
   })
 
-  it('选自动带一条加工费行 → fee_rule 按收费方式产出', async () => {
+  it('选单独生成一条费用行 → fee_rule 按收费方式产出', async () => {
     const onChange = vi.fn()
     render(<AddonRuleFields onChange={onChange} />)
     fireEvent.change(screen.getByTestId('addon-fee-mode'), { target: { value: 'manual_row' } })
@@ -54,5 +54,19 @@ describe('通用附加项规则编辑器（V280）', () => {
         price: 10,
       }),
     )
+  })
+
+  it('算料规则展示通用分类（不把接高布带当规则类型），收费默认文案随配置对象变化', () => {
+    const { rerender } = render(<AddonRuleFields kind="processing" onChange={() => {}} />)
+    const calcOptions = Array.from(
+      (screen.getByTestId('addon-calc-type') as HTMLSelectElement).options,
+    ).map((option) => option.textContent ?? '')
+    expect(calcOptions.join('|')).toContain('按片数加料（每片固定米数）')
+    expect(calcOptions.join('|')).not.toContain('接高布带')
+    expect(screen.getByTestId('addon-fee-mode')).toHaveTextContent('默认（进加工费组合）')
+    expect(screen.getByTestId('addon-rule-independent-hint')).toHaveTextContent('算料和收费是两件独立的事')
+
+    rerender(<AddonRuleFields kind="special" onChange={() => {}} />)
+    expect(screen.getByTestId('addon-fee-mode')).toHaveTextContent('默认（按套对客价）')
   })
 })

@@ -668,7 +668,7 @@ describe('判据 5：域按 requiredCode 显隐（复用 usePermission）', () =
     renderHub()
     await screen.findByTestId('config-domain-card-business')
     // 「看得见 ⇒ 打得开」：不持码的域连入口都不该有（不是渲染出来再让人撞 403）
-    for (const key of ['calc', 'processing-items', 'fee-combinations', 'special-options', 'craft-route']) {
+    for (const key of ['calc', 'processing-items', 'fee-combinations', 'craft-route']) {
       expect(domainEntry(key), key).toBeNull()
     }
     expect(screen.queryByTestId('config-group-quote')).toBeNull()
@@ -747,16 +747,23 @@ describe('判据 6：域/组状态徽标**与主线同源**（G4），无判据�
     )
   })
 
-  it('无主线判据的域不编三态：选配域显示「选配」，必配组里的未判域（特殊选项 / 裁高配置）不显示徽标', async () => {
+  it('无主线判据的域不编三态：选配域显示「选配」，必配组里的未判域（裁高配置）不显示徽标', async () => {
     const r1 = renderDomain('notifications')
     await screen.findByTestId('config-domain-panel-notifications')
     expect(await screen.findByTestId('config-domain-state-notifications')).toHaveTextContent('选配')
     r1.unmount()
 
-    const r2 = renderDomain('special-options')
-    await screen.findByTestId('config-domain-panel-special-options')
-    expect(screen.queryByTestId('config-domain-state-special-options')).toBeNull()
+    const r2 = renderDomain('cutting-height')
+    await screen.findByTestId('config-domain-panel-cutting-height')
+    expect(screen.queryByTestId('config-domain-state-cutting-height')).toBeNull()
     r2.unmount()
+  })
+
+  it('旧特殊选项深链落到合并后的加工项域，不再有独立入口', async () => {
+    renderHub()
+    await screen.findByTestId('config-group-quote')
+    expect(screen.queryByTestId('config-domain-entry-special-options')).toBeNull()
+    expect(screen.getByTestId('config-domain-entry-processing-items')).toBeInTheDocument()
   })
 })
 
@@ -1430,11 +1437,10 @@ describe('issue #10749：首页目录、搜索与拆域', () => {
     expect(screen.getByTestId('settings-back')).toHaveAttribute('href', '/settings')
   })
 
-  it('特殊选项域子页不渲染页头说明文案（issue #10805）', async () => {
+  it('旧特殊选项深链仍进入统一页签面板（processing-items 域，特殊选项页签）', async () => {
     renderDomain('special-options')
-    await screen.findByTestId('config-domain-panel-special-options')
-    expect(screen.queryByTestId('config-domain-impact-special-options')).toBeNull()
-    expect(screen.queryByText('客户下单能加选的选项：对客价、是否可选、专属水洗唛')).toBeNull()
-    expect(screen.getByRole('heading', { name: '特殊选项' })).toBeInTheDocument()
+    await screen.findByTestId('config-domain-panel-processing-items')
+    expect(screen.getByRole('heading', { name: '加工项与分类' })).toBeInTheDocument()
+    expect(screen.getByTestId('order-addons-tab-special')).toHaveAttribute('aria-selected', 'true')
   })
 })

@@ -186,6 +186,7 @@ export default function SettingsPage() {
   const searchParams = useSearchParams()
   const urlDomain = searchParams?.get('domain') ?? null
   const urlTab = searchParams?.get('tab') ?? null
+  const legacySpecialDomain = urlDomain === 'special-options'
   const router = useRouter()
   const { has } = usePermission()
 
@@ -405,9 +406,13 @@ export default function SettingsPage() {
               />
             </div>
           )}
-          {activeDomain.key === 'processing-items' && <OrderAddonsPanel initialTab="processing" />}
+          {activeDomain.key === 'processing-items' && (
+            <OrderAddonsPanel
+              key={legacySpecialDomain ? 'special' : 'processing'}
+              initialTab={legacySpecialDomain ? 'special' : 'processing'}
+            />
+          )}
           {activeDomain.key === 'fee-combinations' && <FeeCombinationsPanel embedded />}
-          {activeDomain.key === 'special-options' && <OrderAddonsPanel initialTab="special" />}
           {activeDomain.key === 'operation-prices' && <OperationPricePanel embedded />}
           {activeDomain.key === 'craft-route' && <RoutingsPanel embedded />}
           {activeDomain.key === 'cutting-height' && <CuttingHeightPanel embedded />}
