@@ -1151,7 +1151,7 @@ export default function WorkerReportPage() {
                 <Button
                   className='worker-report__handover-confirm'
                   data-testid='worker-report-handover-confirm'
-                  disabled={!handoverTo || handoverSubmitting}
+                  disabled={!handoverTo || handoverSubmitting ? true : undefined}
                   onClick={() => void submitHandover()}
                 >
                   {handoverSubmitting ? '移交中…' : '确认移交'}
@@ -1159,7 +1159,7 @@ export default function WorkerReportPage() {
                 <Button
                   className='worker-report__handover-cancel'
                   data-testid='worker-report-handover-cancel'
-                  disabled={handoverSubmitting}
+                  disabled={handoverSubmitting ? true : undefined}
                   onClick={() => setHandoverTarget(null)}
                 >
                   取消
