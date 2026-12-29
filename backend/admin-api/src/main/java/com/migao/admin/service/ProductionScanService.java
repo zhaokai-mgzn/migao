@@ -869,7 +869,7 @@ public class ProductionScanService {
                 ? (virtualPiece ? virtualPieceOperationView(optionName) : null)
                 : operationView(chosen, determinedBy, rerouted));
         // 裁剪报工确认批次（issue #7647，**只加三个键**）：`batch_required` / `batch_no`（派工预填）/
-        // `batch_candidates`。判定与记账面**同一个** `ProductionService#cuttingBatchItem`（不在解析面
+        // `batch_candidates`。判定与记账面**同一个** `CuttingBatchCandidateReader#cuttingBatchItem`（不在解析面
         // 按工序名重写一套）；非「裁剪」/ 零批次入库的 SKU ⇒ false / null / []（键恒在）。
         result.putAll(productionService.cuttingBatchView(po, orderItemId, chosen, tenantId));
         // 绑定的工序（issue #7749 / #9822）：**只加不改**，既有键一字不动。
