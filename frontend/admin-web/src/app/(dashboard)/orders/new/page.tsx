@@ -80,7 +80,7 @@ import {
   resolveSpecialOptionName,
   type CurtainBody,
 } from '@/lib/order-craft-fields'
-import { LOGISTICS_COMPANIES } from '@/lib/logistics'
+import { logisticsCompaniesFor, logisticsCompanyType } from '@/lib/logistics'
 import { buildFeeDetailDisplay } from '@/lib/order-fee-display'
 import { buildFabricExtraRows } from '@/lib/fabric-extra-display'
 import {
@@ -709,13 +709,14 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
    * 提交载荷结构不变（顶层 `logisticsType` / `logisticsCompany`）；历史自定义值仍回显为一项。
    */
   const logisticsCarrierOptions = useMemo(() => {
-    const names: string[] = LOGISTICS_COMPANIES.map((c) => c.name)
+    // 全量候选（未指定类型 ⇒ 全量，issue #8079 收敛入口 / #10825 单一选择框）
+    const names: string[] = logisticsCompaniesFor()
     return logisticsCompany && !names.includes(logisticsCompany) ? [...names, logisticsCompany] : names
   }, [logisticsCompany])
   const handleLogisticsCarrierChange = (value: string) => {
     setLogisticsCompany(value)
-    const hit = LOGISTICS_COMPANIES.find((c) => c.name === value)
-    if (hit) setLogisticsType(hit.type)
+    const type = logisticsCompanyType(value)
+    if (type) setLogisticsType(type)
     else if (!value) setLogisticsType('')
   }
 

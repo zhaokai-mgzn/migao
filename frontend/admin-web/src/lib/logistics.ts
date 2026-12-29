@@ -67,6 +67,12 @@ export function logisticsCompaniesFor(type?: string | null): string[] {
   return source.map((c) => c.name)
 }
 
+/** 承运商 → 其词表归属的类型（issue #10825：单一承运商下拉按归属带出 `logisticsType`）；
+ *  词表外 / 空值 ⇒ `null`（调用方保留原类型，不改写历史自定义值） */
+export function logisticsCompanyType(name?: string | null): LogisticsType | null {
+  return LOGISTICS_COMPANIES.find((c) => c.name === name)?.type ?? null
+}
+
 /** 切换物流类型的结果：校正后的承运商 + 一次**可见提示**（`notice = null` ⇒ 没改动，不该提示） */
 export interface CarrierSwitch {
   company: string

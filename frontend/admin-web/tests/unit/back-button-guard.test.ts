@@ -6,7 +6,9 @@
  * 本守卫锁三件事：
  *
  * ① 返回箭头只能通过共享 `BackButton` 渲染（除原语自身外全仓不得出现裸 `<ArrowLeft>`）；
- * ② 全部 11 个受影响页面都改用 `BackButton`（防止回退到文字链接 / 私有按钮）；
+ * ② 全部受影响页面都改用 `BackButton`（防止回退到文字链接 / 私有按钮）；
+ * ②b issue #10825（2026-12-29 用户逐字「去掉客户信息前面的退出按钮」）：`orders/new` **按用户要求
+ *    去掉返回按钮** ⇒ 移出 MIGRATED、改由反向判据钉住（不得再出现 `<BackButton`）；
  * ③ JSX AST 判「BackButton 所在容器是否只有这一个可见子元素」（`PageHeader` 是 sr-only，
  *    不算同行内容）—— 只包返回控件的 `<div>` / `<section>` / `<Card>` 即红。
  *
@@ -32,7 +34,6 @@ function walk(dir: string, out: string[] = []): string[] {
 
 const MIGRATED = [
   'src/app/(dashboard)/inbound-orders/new/page.tsx',
-  'src/app/(dashboard)/orders/new/page.tsx',
   'src/components/migration/MigrationWizard.tsx',
   'src/app/(dashboard)/customers/[id]/CustomerDetail.tsx',
   'src/app/(dashboard)/after-sales/[id]/AfterSalesDetail.tsx',
@@ -43,6 +44,9 @@ const MIGRATED = [
   'src/app/(dashboard)/settings/wechat-kf/page.tsx',
   'src/app/(dashboard)/settings/page.tsx',
 ]
+
+/** issue #10825：用户明确要求去掉返回按钮的页面（不得再接入 BackButton，反向钉住） */
+const REMOVED_BACK_BUTTON = ['src/app/(dashboard)/orders/new/page.tsx']
 
 function relative(file: string): string {
   return path.relative(ADMIN_WEB_ROOT, file)
@@ -117,6 +121,13 @@ describe('类级守卫：返回按钮并入首个内容行（issue #10756）', (
       (rel) => !fs.readFileSync(path.join(ADMIN_WEB_ROOT, rel), 'utf8').includes('<BackButton'),
     )
     expect(missing, `这些页面仍没接入 BackButton：\n${missing.join('\n')}`).toEqual([])
+  })
+
+  it('②b 用户要求去掉返回按钮的页面不得再出现 BackButton（issue #10825）', () => {
+    const readded = REMOVED_BACK_BUTTON.filter((rel) =>
+      fs.readFileSync(path.join(ADMIN_WEB_ROOT, rel), 'utf8').includes('<BackButton'),
+    )
+    expect(readded, `这些页面已按用户要求去掉返回按钮，不得回潮：\n${readded.join('\n')}`).toEqual([])
   })
 
   it('③ 禁止只包一个返回控件的容器（含 BackButton + sr-only PageHeader 的旧版式）', () => {

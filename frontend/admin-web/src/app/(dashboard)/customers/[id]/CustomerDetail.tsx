@@ -12,7 +12,7 @@ import { useRouteId } from '@/lib/use-route-id'
 import { customerApi } from '@/lib/api'
 import type { CustomerDetail, CustomerTag, CustomerOrder, CustomerSession, CustomerChannel, CustomerDetailResponse, CustomerCreditStatus } from '@/types'
 import { CustomerChannelLabels } from '@/types'
-import { LOGISTICS_COMPANIES } from '@/lib/logistics'
+import { logisticsCompaniesFor, logisticsCompanyType } from '@/lib/logistics'
 import PaymentMethodField from '@/components/orders/PaymentMethodField'
 import CustomerPaymentIdentitiesCard from '@/components/customers/CustomerPaymentIdentitiesCard'
 import { paymentMethodNeedsRemark } from '@/lib/payment-method'
@@ -100,7 +100,8 @@ export default function CustomerDetailPage() {
   })
   /** 常用物流/快递 = 单一承运商下拉（issue #10825）；历史自定义承运商值仍回显为一项 */
   const receiverCarrierOptions = useMemo(() => {
-    const names: string[] = LOGISTICS_COMPANIES.map((c) => c.name)
+    // 全量候选（未指定类型 ⇒ 全量，issue #8079 收敛入口 / #10825 单一选择框）
+    const names: string[] = logisticsCompaniesFor()
     return receiver.logisticsCompany && !names.includes(receiver.logisticsCompany)
       ? [...names, receiver.logisticsCompany]
       : names
@@ -579,11 +580,11 @@ export default function CustomerDetailPage() {
                   value={receiver.logisticsCompany}
                   onChange={(e) => {
                     const value = e.target.value
-                    const hit = LOGISTICS_COMPANIES.find((c) => c.name === value)
+                    const type = logisticsCompanyType(value)
                     setReceiver({
                       ...receiver,
                       logisticsCompany: value,
-                      logisticsType: hit ? hit.type : receiver.logisticsType,
+                      logisticsType: type ?? receiver.logisticsType,
                     })
                   }}
                 >
