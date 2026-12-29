@@ -2750,6 +2750,15 @@
         "imperative": []
       }
     ],
+    "POST /api/admin/customers": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:manage",
+        "effective": "customer:manage",
+        "imperative": []
+      }
+    ],
     "POST /api/admin/customers/import/analyze": [
       {
         "controller": "com/migao/admin/controller/CustomerImportController.java",

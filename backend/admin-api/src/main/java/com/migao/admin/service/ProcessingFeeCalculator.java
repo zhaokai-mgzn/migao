@@ -571,7 +571,7 @@ public class ProcessingFeeCalculator {
             return Fee.unpriced(compositionKey, normalizedItems,
                     null, null, meters, metersSource, specialOptions, mixedColor, windowKey,
                     joinHint(String.format("选配组合「%s」在「加工费组合」里没有价 ⇒ 本行**组合那半**按 0 计（未定价），"
-                                    + "**不套任何默认价**。请去「企业基础设置 → 加工费组合」为该组合定价，"
+                                    + "**不套任何默认价**。请去「生产设置 → 加工费组合」为该组合定价，"
                                     + "或确认这些加工项不该组合收费",
                             compositionKey), mixedHint));
         }
@@ -877,7 +877,7 @@ public class ProcessingFeeCalculator {
             return null;
         }
         return String.format("特殊选项 %s **未定价**（对客元/套为空）⇒ 这几项按 0 计、"
-                        + "**不套任何默认价**。请去「企业基础设置 → 加工费组合」为它们定价",
+                        + "**不套任何默认价**。请去「生产设置 → 加工费组合」为它们定价",
                 unpriced);
     }
 

@@ -6,6 +6,49 @@
 - 设置页合并「加工项 / 特殊选项」为统一页签入口，新增通用规则编辑器（下拉 + 表单 + 实时预览）并收紧页头布局。
 - 判据：`backend/ai-agent-service/tests/test_production/test_calc_rules_generic.py`、`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`、`tests/unit/lib/extra-material.test.ts`、`tests/unit/components/LineItemBlock.test.tsx`；Java 服务测试见 `ProductionOptionCatalogServiceTest` / `ProcessingItemServiceTest`。
 
+### 新增订单页：收货信息行布局、步骤常驻展开、去加工项搜索、恢复加工费组合、自定义费用移到特殊选项下（2026-12-29，issue #10840）
+
+- 收货信息 12 列网格重排：第一行 姓名 2 / 手机 2 / 收货地址 8（地址拉长占满该行剩余空间）；第二行 安装小区 3（宽度不变）+ 常用物流 9（选择框 `w-full` 占满该行剩余空间）；安装小区移到常用物流之前。
+- 「用料与规格」「加工项」去掉展开/收起功能，两步常驻全部展开（标题改为静态文本，不再渲染折叠摘要与 chevron；原 props 保留兼容）。
+- 去掉加工项的搜索框及过滤逻辑；分类导航与单选护栏保留。
+- 「加工费组合」明细恢复显示（组合名 / 单价 / 改本单单价 / 来源 / 去定价链接）；「特殊选项」恢复显示。
+- 「添加自定义加工费」改名「添加自定义费用」，整块（手工行 + 按钮）移到「特殊选项」下方；安装位置仍在备注之前。
+- 单测：orders 相关 63 文件 856 条全绿（含 golden 重录）；e2e `order-create.spec.ts` / `orders-new-responsive.spec.ts` 同批更新并补充收货信息行布局断言；用例 UI-220。
+
+
+### 新增订单页：去掉步骤序号、精简加工项区、选择框自适应宽度、收货地址加宽、安装小区限 10 字（2026-12-29，issue #10832 / #10835）
+
+- 「用料与规格」「加工项」步骤标题前的序号圆点（1 / 2）移除；折叠/展开与 `data-testid="wizard-step-<n>"` 保持不变。
+- 「加工项」步骤用户可见区只保留加工项选项列表与「添加自定义加工费」：系统推荐组合条、加工费组合明细（组合名/单价/来源/改本单单价）、特殊选项不再显示（原 DOM 保留为隐藏，既有行为判据不降级）；部位备注仍在。
+- 「安装位置」块移到「备注」块之前（仍为只上纸附注）。
+- 新增订单页选择框宽度按最长选项自适应：工艺参数 5 组下拉改为 flex-wrap + `w-auto`；门幅/规格、收款方式下拉同样 `w-auto`（常用物流此前已自适应）。
+- 收货信息行改为 xl 12 列（姓名 2 / 手机 2 / 收货地址 5 / 安装小区 3）：收货地址更宽；安装小区上限从 40 收紧到 10 字（`INSTALL_COMMUNITY_MAX_LENGTH = 10`），占位符同步缩短为「例：春江花园」。
+- 判据：`tests/unit/pages/orders-*.test.tsx` 62 文件 853 条通过（含 golden 重录）；e2e `order-create.spec.ts` / `orders-new-responsive.spec.ts` 同批更新；用例 UI-218。
+
+### 客户列表精简/新增/编辑、客户详情重新排版、移除价格本二级菜单（2026-12-29，issue #10837）
+
+- 客户列表页：去掉头像、VIP 等级、标签三列与 VIP 等级筛选；新增备注列（展示后端 agentNotes）与操作列「编辑」；新增「新增客户」按钮与表单（客户名称 / 手机号 / 来源渠道 / 备注，调用 `POST /api/admin/customers`）。
+- 客户详情页：去掉「授信与往来」「标签」「会话历史」三个模块；客户信息与收货信息合并为同一张卡片；「收款偏好」与「付款身份」合并为「付款偏好」一个模块；页面改为左侧（客户信息+收货信息 / 订单历史）+ 右侧（付款偏好 / 水洗唛抬头 / 备注）排版。
+- 侧边栏「订单/商品」组去掉二级菜单「价格本」（页面 `/price-books` 与路由守卫保留）；前端菜单、`MenuController`、`AuthService`、ai-agent `menu_navigator`、rbac manifest/readings 同步。
+- 判据：`frontend/admin-web/tests/unit/pages/customers.test.tsx`、`customer-detail.test.tsx`、`customer-detail-tags-empty.test.tsx`、`components/Sidebar.test.tsx`、`lib/menu-nav.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/controller/CustomerControllerTest.java`、`MenuControllerTest.java`、`AuthServiceTest.java`、`tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py`、`test_menu_navigator.py`、`test_rbac_derived_pages.py`；用例 UI-220。
+
+
+### 菜单 IA：一级「企业基础设置」改名「生产设置」；收款码并入「企业资料」；「企业资料」挂入「组织管理」二级菜单（2026-12-29，issue #10828）
+
+- 侧边栏一级独立项「企业基础设置」改名「生产设置」（路径 `/settings`、权限码 `production:view` 不变；旧名保留为 ⌘K 关键词）。
+- 「企业资料」（公司名称 / 企业编码 / Logo / 单据抬头）从生产设置配置目录摘出，改为「组织管理」组下二级菜单「企业资料」（路径 `/settings/enterprise`，权限码 = 守卫码 = 读端点码 `system:manage`）；收款码从「经营设置」域并入该页（同页展示与上传）。
+- 「经营设置」域（原「收款与经营」）保留批量派单与每日经营简报；旧深链 `?domain=enterprise` / `?tab=basic` 重定向到 `/settings/enterprise`。
+- 三源+镜像同批：前端 `menu.ts`、`MenuController`、`AuthService`、ai-agent `menu_navigator.py` / `page_registry.py` / 技能提示词、rbac manifest/readings、面包屑、路由守卫、页面上下文登记、相关守卫台账与测试均同步。
+- 判据：`frontend/admin-web/tests/unit/pages/settings.test.tsx`、`lib/config-center-domains.test.ts`、`components/Sidebar.test.tsx`、`lib/menu-nav.test.ts`、`tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py`、`test_menu_navigator.py`、`test_agent_permission_parity.py`、`test_rbac_derived_pages.py`、`backend/admin-api/src/test/java/com/migao/admin/controller/MenuControllerTest.java`、`AuthServiceTest.java`；用例 UI-217。
+
+### 加工单生产明细页“计件汇总”改为单卡双列紧凑布局（2026-12-29，issue #10833）
+
+- 「计件汇总」标题与「计件合计 ¥X.XX」合并到同一行，公式说明（Σ 合格数量 × 工序单价 × 系数，不含返工/报废）收进合计旁的 ⓘ 悬浮提示，不再常驻占一行。
+- 「按工序 | 按工人」在 md 及以上并排两列（窄屏自动上下堆叠），去掉两张表各自的外框/灰底表头；行高收紧为 32px（`py-1.5`），金额右对齐 + `tabular-nums`。
+- 单列超过 8 条默认只显示前 8 条，提供「展开全部 / 收起」切换（工序列与工人列各自独立）；未定价提示、空态、工序显示名与既有 `data-testid` 契约不变。
+- 判据：`frontend/admin-web/tests/unit/components/PieceworkTable.test.tsx`（「PieceworkTable 紧凑布局（issue #10833）」用例组）；用例 PP-011。
+
+
 ### 新增订单页分区标题竖条 + 褶数可编辑（2026-12-29，issue #10829）
 
 - 新增订单页「收货信息 / 商品信息 / 加急 / 交付日期 / 备注」等分区标题去掉主色圆角图标块，改为新增商品页同款竖条「丨」。

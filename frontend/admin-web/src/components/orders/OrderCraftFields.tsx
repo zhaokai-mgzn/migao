@@ -192,7 +192,7 @@ function SelectGroup<T>({
           const picked = options[e.target.selectedIndex]
           if (picked) onChange(picked.value)
         }}
-        className={cn(SELECT_CONTROL, 'w-full')}
+        className={cn(SELECT_CONTROL, 'w-auto max-w-full')}
       >
         {options.map((option) => (
           <option key={option.label} value={optionValue(option)}>
@@ -292,7 +292,7 @@ export default function OrderCraftFields({
       {/* ⚠️ **本组件不再自带标题**（issue #4511）：用户截图里「工艺规格」出现了两次
           （页面侧的折叠头 + 这里的标题）。标题与序号由页面侧的**向导步骤**统一提供，
           本组件只负责 8 个字段本体。 */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         {/* ⚠️ 「部位」字段已移除（issue #4521，用户裁定「移除部位功能，其实完全不需要」）：
             主帘缺省即布帘；纱帘由页面侧的**帘体**选择承载（`curtainBody`）——
             这里再放一个部位下拉 = 让商家能选出一个与帘体矛盾的部位（两条真值打架）。
@@ -410,7 +410,7 @@ export default function OrderCraftFields({
             onChange={(next) => onChange({ craftTier: next })}
           />
           <p className="mt-1 text-xs text-neutral-400">
-            档位来自「企业基础设置 → 算料口径」的档位表（可增删），随这张单一起保存
+            档位来自「生产设置 → 算料口径」的档位表（可增删），随这张单一起保存
           </p>
         </div>
       )}
@@ -419,7 +419,7 @@ export default function OrderCraftFields({
           现在按的是缺省口径（配置读不到时档位可选值也无从展示）。 */}
       {calcConfigMissing && (
         <p data-testid="craft-calc-config-missing" className="mt-3 text-xs text-amber-600">
-          算料配置未加载（「企业基础设置 → 算料口径」读取失败）—— 本次按缺省口径试算：
+          算料配置未加载（「生产设置 → 算料口径」读取失败）—— 本次按缺省口径试算：
           {CRAFT_CALC_FORMULA_LABELS[CRAFT_CALC_FORMULA_PLEAT] ?? CRAFT_CALC_FORMULA_PLEAT}
           + 档位 {CRAFT_CALC_TIER}；档位可选值需配置加载后才能展示
         </p>

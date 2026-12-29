@@ -1,4 +1,4 @@
-// case_ids: OR-054, UI-214
+// case_ids: OR-054, UI-214, UI-220
 /**
  * 下单页提交闸门补全 + 「哪儿缺了」的可达性（issue #5840）
  *
@@ -278,9 +278,8 @@ describe('下单页提交闸门（issue #5840）', () => {
       '申通快递',
       '四季安物流',
     ])
-    // 选择框宽度按最长选项自适应（w-auto 而非 w-full）
-    expect(select.className.split(' ')).toContain('w-auto')
-    expect(select.className.split(' ')).not.toContain('w-full')
+    // issue #10840：常用物流下拉拉长占满该行剩余空间（w-full）
+    expect(select.className.split(' ')).toContain('w-full')
   })
 
   // ─────────────────────────────────────────────────────────────

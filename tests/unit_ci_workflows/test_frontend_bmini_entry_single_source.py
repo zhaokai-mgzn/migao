@@ -446,10 +446,20 @@ def test_qr_entry_is_in_the_header_only_and_keeps_existing_tabs():
     assert isinstance(domains_src, str)
     # issue #10749：「企业信息」拆成「企业资料」（名称/编码/Logo/单据抬头）与「收款与经营」
     # （收款码/批量派单/经营简报）⇒ 既有设置内容的落点从 3 个域变为 4 个域（只许改名/拆开，不许消失）。
-    for label in ("企业资料", "收款与经营", "AI 客服", "通知设置"):
+    # issue #10828：「企业资料」已从域目录摘出为「组织管理 → 企业资料」二级菜单页（/settings/enterprise），
+    # 收款码并入该页 ⇒ 域目录保留的经营域名为「经营设置」（原「收款与经营」）。
+    for label in ("经营设置", "AI 客服", "通知设置"):
         assert f"label: '{label}'" in domains_src, (
             f"既有设置内容 `{label}` 不见了（域目录 `config-center-domains.ts` 是它的唯一真值处）"
         )
+    menu_src = _read(ADMIN_WEB_SRC / "config" / "menu.ts")
+    assert isinstance(menu_src, str)
+    assert "name: '企业资料'" in menu_src and "path: '/settings/enterprise'" in menu_src, (
+        "「企业资料」必须作为「组织管理」二级菜单存在（issue #10828）"
+    )
+    assert (ADMIN_WEB_SRC / "app" / "(dashboard)" / "settings" / "enterprise" / "page.tsx").is_file(), (
+        "企业资料页 `/settings/enterprise` 必须存在（issue #10828）"
+    )
     assert "label: '工人端页面'" not in domains_src and "'worker-pages'" not in domains_src, (
         "「工人端页面」域已整层移除（issue #6828）⇒ 它不该再是设置页的域/标签（复活即红）"
     )

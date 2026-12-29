@@ -262,11 +262,11 @@ describe('RolesPage', () => {
     // 而**菜单项「商品管理」当时根本没渲染**（#5778 把它升为 `standaloneTopItems` 一级项时本页没跟）。
     // 真实判据 = 本文件 #5895 三条（一级项块 `perm-standalone-top` 的位置/名称/码 + 勾选落库）。
     expect(tree.queryByText('商品与加工项')).not.toBeInTheDocument()
-    // 2026-11-06：「订单/商品」组 = 销售订单 / 商品管理 / 价格本 / 客户列表
+    // 2026-11-06：「订单/商品」组 = 销售订单 / 商品管理 / 客户列表
     const orderSection = tree.getByText('订单/商品').closest('div')!.parentElement as HTMLElement
     expect(within(orderSection).getByText('商品管理')).toBeInTheDocument()
     expect(within(orderSection).getByText('客户列表')).toBeInTheDocument()
-    expect(within(orderSection).getByText('价格本')).toBeInTheDocument()
+    expect(within(orderSection).queryByText('价格本')).not.toBeInTheDocument()
     expect(within(orderSection).getByText('订单管理')).toBeInTheDocument()
     // 质量管理组（2026-11-06 正名）：质检记录 / 返工单（权限码不变）
     const qualitySection = tree.getByText('质量管理').closest('div')!.parentElement as HTMLElement
@@ -294,7 +294,7 @@ describe('RolesPage', () => {
     expect(tree.queryByText('每日简报')).not.toBeInTheDocument()
     // #5778：「商品列表」改名「商品管理」（菜单项判据见本文件 #5895 三条：`perm-standalone-top`）
     // 🔴 #6580（2026-10-09 用户裁定）：菜单项「加工项管理」「工艺配置」**已移除**（功能体并入
-    // `/settings` 企业基础设置页内的配置域）⇒ 权限树不再渲染它们；同批「企业基础设置」由
+    // `/settings` 生产设置页内的配置域）⇒ 权限树不再渲染它们；同批「生产设置」由
     // 组织管理组的组内项**升为一级项**（渲染在 `perm-standalone-top` 里，见下方断言）。
     expect(tree.queryByText('加工项管理')).not.toBeInTheDocument()
     expect(tree.queryByText('工艺配置')).not.toBeInTheDocument()
@@ -312,9 +312,9 @@ describe('RolesPage', () => {
     expect(tree.getByText('省料分析')).toBeInTheDocument()
     expect(tree.getByText('员工管理')).toBeInTheDocument()
     expect(tree.getByText('岗位权限')).toBeInTheDocument()
-    // 🔴 #6580：「企业基础设置」（原名「企业基础信息」）现为**一级项**
+    // 🔴 #6580：「生产设置」（原名「企业基础信息」）现为**一级项**
     // ⇒ 渲染在 `perm-standalone-top` 块里（与「商品管理」同口径），不在分组树里重复出现。
-    expect(within(tree.getByTestId('perm-standalone-top')).getByText('企业基础设置')).toBeInTheDocument()
+    expect(within(tree.getByTestId('perm-standalone-top')).getByText('生产设置')).toBeInTheDocument()
     // 旧口径不出现：旧权限名 + 英文 resourceType 组头
     expect(tree.queryByText('快捷回复')).not.toBeInTheDocument()
     expect(tree.queryByText('AI 客服配置')).not.toBeInTheDocument()
@@ -456,7 +456,7 @@ describe('RolesPage', () => {
     }
   })
 
-  it('🔴 权限树顺序与侧边栏同源：#7087 最前席位在最前，「商品管理」「企业基础设置」随其后，二者都在**所有分组之前**', async () => {
+  it('🔴 权限树顺序与侧边栏同源：#7087 最前席位在最前，「商品管理」「生产设置」随其后，二者都在**所有分组之前**', async () => {
     render(<RolesPage />)
     fireEvent.click(await screen.findByText('新增岗位'))
     const container = await screen.findByTestId('perm-menu-sections')
@@ -464,8 +464,8 @@ describe('RolesPage', () => {
     const top = within(container).getByTestId('perm-standalone-top')
     expect(within(head).getByText('经营报表')).toBeInTheDocument()
     expect(within(head).getAllByText('dashboard:view')).toHaveLength(1)
-    // 尾席位只剩「企业基础设置」（商品管理在「订单/商品」组内）
-    expect(within(top).getByText('企业基础设置')).toBeInTheDocument()
+    // 尾席位只剩「生产设置」（商品管理在「订单/商品」组内）
+    expect(within(top).getByText('生产设置')).toBeInTheDocument()
     expect(within(top).queryByText('商品管理')).toBeNull()
     // 位置与侧边栏同序：最前席位在最前；尾席位插在**供应链之后、组织管理之前**（2026-11-06 用户裁定）
     expect(container.firstElementChild).toBe(head)
@@ -506,7 +506,7 @@ describe('RolesPage', () => {
    * （同一个码只在**树序首个承载节点**上带 `mobileTitles`，其余同码节点为空）。
    *
    * ⚠️ 承载节点**不止在组内**：`standaloneHeadItems`（「经营看板」`dashboard:view`）与
-   * `standaloneTopItems`（「商品管理」`product:list` / 「企业基础设置」`production:view`）都是顶层的
+   * `standaloneTopItems`（「商品管理」`product:list` / 「生产设置」`production:view`）都是顶层的
    * **叶子节点**，服务端树里同样是带着 `mobileTitles` 的顶层条目
    *（`production:view` 因此有 3 个承载节点 —— 本单「名实不符」的那一个就在其中）。
    *
@@ -769,7 +769,7 @@ describe('RolesPage 默认菜单 = 后台 + 手机端（issue #7146）', () => {
     const card = await screen.findByTestId('role-default-menu-customer_service')
     await waitFor(() =>
       expect(within(card).getByTestId('role-default-menu-summary-customer_service')).toHaveTextContent(
-        '默认菜单：后台 5 项 · 手机端 2 个入口',
+        '默认菜单：后台 4 项 · 手机端 2 个入口',
       ),
     )
     // §31 P1 常驻面克制：折叠态下清单不渲染（不是 CSS 隐藏）
@@ -777,9 +777,9 @@ describe('RolesPage 默认菜单 = 后台 + 手机端（issue #7146）', () => {
 
     fireEvent.click(within(card).getByRole('button', { name: /默认菜单/ }))
     // issue #8852：dashboard:view 只承载「经营报表」一项
-    // 2026-11-06：组内顺序 = 在线接待 → 销售订单 → 价格本；order:list 还带出发货单（共 5 项）
+    // 2026-11-06：组内顺序 = 在线接待 → 销售订单；order:list 还带出发货单（2026-12-29 移除价格本后共 4 项）
     expect(await screen.findByTestId('role-default-menu-backend-customer_service')).toHaveTextContent(
-      '经营报表、在线接待、订单管理、价格本、发货单',
+      '经营报表、在线接待、订单管理、发货单',
     )
     expect(screen.getByTestId('role-default-menu-mobile-customer_service')).toHaveTextContent('数据、坐席')
     expect(within(card).getByRole('button', { name: /默认菜单/ })).toHaveAttribute('aria-expanded', 'true')
@@ -805,8 +805,8 @@ describe('RolesPage 默认菜单 = 后台 + 手机端（issue #7146）', () => {
     const card = await screen.findByTestId('role-default-menu-customer_service')
     await waitFor(() =>
       expect(within(card).getByTestId('role-default-menu-summary-customer_service')).toHaveTextContent(
-        // #7375 段 3：`order:list` 现在覆盖三项（价格本 / 销售订单 / 发货单）⇒ 后台 2 项 → 3 项
-        '默认菜单：后台 3 项 · 手机端 0 个入口',
+        // `order:list` 覆盖订单管理与发货单（2026-12-29 移除价格本后共 2 项）
+        '默认菜单：后台 2 项 · 手机端 0 个入口',
       ),
     )
     fireEvent.click(within(card).getByRole('button', { name: /默认菜单/ }))

@@ -15,7 +15,6 @@
 import {
   BadgeCheck,
   BarChart3,
-  Tags,
   Bell,
   Coins,
   BookOpen,
@@ -31,6 +30,8 @@ import {
   Headphones,
   // 操作日志（issue #10561）：挂在组织管理下的二级菜单，时钟回溯形
   History,
+  // 企业资料（issue #10828）：挂在组织管理下的二级菜单
+  FileText,
   // 质量（issue #8086）：质检与返工的告警盾牌（与「岗位权限」的 ShieldCheck 不同形）
   ShieldAlert,
   Layers,
@@ -61,7 +62,6 @@ export const menuIconMap: Record<string, LucideIcon> = {
   // 质检记录（issue #7140）：质检 = 「合格判定」⇒ 徽章 + 对勾（与其它三枚工序/生产图标互不同形）
   BadgeCheck,
   BarChart3,
-  Tags,
   Bell,
   Coins,
   BookOpen,
@@ -77,6 +77,8 @@ export const menuIconMap: Record<string, LucideIcon> = {
   Headphones,
   // 操作日志（issue #10561）：挂在组织管理下的二级菜单，时钟回溯形
   History,
+  // 企业资料（issue #10828）：挂在组织管理下的二级菜单
+  FileText,
   ShieldAlert,
   Layers,
   MessageSquare,

@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-089
+// case_ids: MC-243, OR-089, UI-218, UI-220
 /**
  * `components/orders/order-create/LineItemBlock.tsx` —— 下单页切片的**部位行**
  * （issue #8725 第一档，1,804 行，是切片里最大的一块）。
@@ -49,8 +49,11 @@ function props(overrides: Partial<BlockProps> = {}): BlockProps {
 describe('LineItemBlock — 部位行', () => {
   it('两块录入面都在场：① 用料与规格、② 加工项（切片前是同一个组件的两步）', () => {
     render(<LineItemBlock {...props()} />)
-    expect(screen.getByRole('button', { name: /^1\s*用料与规格/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^2\s*加工项/ })).toBeInTheDocument()
+    // issue #10840：步骤去掉展开/收起 ⇒ 标题是静态文本，不再是折叠按钮，正文常驻
+    expect(screen.getByText('用料与规格')).toBeInTheDocument()
+    expect(screen.getByText('加工项')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^用料与规格/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
   })
 
   it('用料与规格里印出「用料米数 / 单价」两个**可编辑**录入面（常态可编辑，不是只读）', () => {

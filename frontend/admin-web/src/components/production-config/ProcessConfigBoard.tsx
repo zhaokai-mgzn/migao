@@ -368,7 +368,7 @@ function RulePriceCell({
 // ────────────────────────── 算料口径（**已迁出本页**，issue #6825） ──────────────────────────
 //
 // 🔴 本页原来还有一个「算料配置」tab（`craft-calc-config-panel`：8 标量 + 档位 + 拼色 + 公式 + 保存），
-// 它与「企业基础设置」页的「算料口径」域编辑的是**同一份配置**
+// 它与「生产设置」页的「算料口径」域编辑的是**同一份配置**
 // （`GET/PUT /api/admin/production/craft-calc-config`）—— 设计真值源
 // `docs/design/enterprise-settings-redesign.md` 判死线第 1 条：**同一份配置不许两个入口**。
 // issue #6825 把唯一写面收敛到 `/settings?domain=calc`
@@ -929,7 +929,7 @@ export default function ProcessConfigBoard({ embedded = false }: { embedded?: bo
     calcError !== '' || calcConfig === null ? 'unknown' : judgeConfigSourceStep(calcConfig.source)
   const calcStepStatus = calcError !== '' ? '读取失败' : calcConfig === null ? '读取中' : undefined
   const calcStepHint = calcError !== ''
-    ? '算料配置没读出来（≠ 没配）：点「去处理」到「企业基础设置」的算料口径域重试。'
+    ? '算料配置没读出来（≠ 没配）：点「去处理」到「生产设置」的算料口径域重试。'
     : calcConfig === null
       ? ''
       : calcConfig.source === 'stored'

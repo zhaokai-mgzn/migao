@@ -317,7 +317,7 @@ public class ProcessingFeeCombinationCommandService {
             }
             if (!library.containsKey(name)) {
                 details.add(BusinessException.detail(field, String.format(
-                        "加工项「%s」在加工项目录中不存在或已停用：请先在「企业基础设置 → 加工项与分类」新增该加工项，"
+                        "加工项「%s」在加工项目录中不存在或已停用：请先在「生产设置 → 加工项与分类」新增该加工项，"
                                 + "或从目录里已有的加工项里选", name)));
                 continue;
             }
@@ -336,7 +336,7 @@ public class ProcessingFeeCombinationCommandService {
                 throw BusinessException.conflict(
                         String.format("加工费组合「%s」已存在定价", compositionKey),
                         "同一组合只能有一个价（否则下单匹配到哪一行取决于扫描顺序 ⇒ 同一份选配两个价）："
-                                + "请在「企业基础设置 → 加工费组合」里直接编辑既有那一行，或改组合内容");
+                                + "请在「生产设置 → 加工费组合」里直接编辑既有那一行，或改组合内容");
             }
         }
     }

@@ -5,7 +5,7 @@
  *
  * ## 它是什么
  *
- * 「企业基础设置 = 配置指挥台」按域分栏（设计真值源
+ * 「生产设置 = 配置指挥台」按域分栏（设计真值源
  * `docs/design/enterprise-settings-redesign.md` §2），算料口径是 **① 报价与计费** 的第一格。
  * issue #6825 之前本域**只有只读展示**（值都在、能看，一个输入框都没有），而真正的写面藏在
  * `frontend/admin-web/src/components/production-config/ProcessConfigBoard.tsx` 的「算料配置」tab 里

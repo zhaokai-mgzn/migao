@@ -46,7 +46,7 @@ import CommandPalette from '@/components/layout/CommandPalette'
 /**
  * 新 IA 全量 **28 项** + 帮助入口 = **29 项**（**2026-10-17 issue #7087**：**最前席位** → 全部分组 → 尾席位 → 独立项，
  * == `flattenMenu` 顺序；#5939 +「发货单」；#6404 +「库存明细」；#6573 +第二个一级项；
- * **#6580 生产管理组收拢为 3 项、一级项由「参数总览」改为「企业基础设置」**；
+ * **#6580 生产管理组收拢为 3 项、一级项由「参数总览」改为「生产设置」**；
  * **#7087 撤销「工作台」组、经营看板升最前席位、删「每日简报」菜单项**）。
  *
  * 顺序是本表**独立写死**的期望值 ⇒ 组内重排 / 席位落位被无声改回 ⇒ 本用例当场红。
@@ -58,10 +58,9 @@ const ALL_KEYS = [
   'human-sessions',
   'after-sales',
   'knowledge',
-  // 订单/商品（2026-11-06 新组）：订单管理 / 商品管理 / 价格本 / 客户列表
+  // 订单/商品（2026-11-06 新组，2026-12-29 移除价格本）：订单管理 / 商品管理 / 客户列表
   'orders',
   'products',
-  'price-books',
   'customers',
   // 生产管理（2026-11-06：计件工资移出）
   'production-board',
@@ -83,12 +82,14 @@ const ALL_KEYS = [
   // 供应链（2026-11-06：采购单 → 供应商）
   'purchase-orders',
   'suppliers',
-  // 尾席位「企业基础设置」（2026-11-06：插在供应链之后、组织管理之前）
+  // 尾席位「生产设置」（2026-11-06：插在供应链之后、组织管理之前）
   'settings',
   // 组织管理
   'employees',
   'roles',
   'audit-logs',
+  // issue #10828：企业资料（组织管理二级菜单）
+  'enterprise-profile',
   'notifications',
   // F23（issue #10564）：末尾固定挂一条「使用帮助」（打开既有生意管家助手，不是菜单数据）
   'help',
@@ -166,12 +167,12 @@ describe('CommandPalette（⌘K 菜单搜索，issue #5271）', () => {
   it('空查询 + 受限权限：只列有权项（负控：搜索不是绕过权限的口子）', async () => {
     mockUser = { permissions: ['order:list'], roles: [] }
     render(<CommandPalette open onClose={mockOnClose} />)
-    await waitFor(() => expect(renderedKeys()).toHaveLength(5))
+    await waitFor(() => expect(renderedKeys()).toHaveLength(4))
     // 面非空（不是「全被过滤光」造成的恒真空集）：订单管理 + **发货单**（#5939：与订单管理同码）
     // + 独立项
     // 🔴 issue #5699（P4）：经营看板要 `dashboard:view` ⇒ 本权限集**无**该码 ⇒ 它（最前席位）不在。
     // F23：帮助入口不依赖菜单权限（打开的是既有助手，不是某条业务路由）⇒ 恒在末尾。
-    expect(renderedKeys()).toEqual(['orders', 'price-books', 'shipments', 'notifications', 'help'])
+    expect(renderedKeys()).toEqual(['orders', 'shipments', 'notifications', 'help'])
     expect(screen.queryByTestId('command-palette-item-products')).toBeNull()
     expect(screen.queryByTestId('command-palette-item-finance')).toBeNull()
     expect(screen.queryByTestId('command-palette-item-dashboard')).toBeNull()

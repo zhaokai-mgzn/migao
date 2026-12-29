@@ -323,10 +323,10 @@ def problems_role_trim(mod) -> List[str]:
     """判据 4：裁剪**只**看会话权限 —— 无权 ⇒ 不泄露路径/码，但 citation 仍可溯。"""
     out: List[str] = []
     # 🔴 2026-10-09（issue #6580）：「工艺配置」菜单项已移除 ⇒ 夹具改用合并后的入口
-    # 「企业基础设置」（节点 = `/settings`，码 = `production:view`），形态与口径一字不变。
-    blind = mod.build_navigation_answer("企业基础设置在哪", ["order:list"])
+    # 「生产设置」（节点 = `/settings`，码 = `production:view`），形态与口径一字不变。
+    blind = mod.build_navigation_answer("生产设置在哪", ["order:list"])
     if blind.registered is not True:
-        out.append("「企业基础设置」是已登记功能，无权角色也应拿到 registered=True（只是看不到页面）")
+        out.append("「生产设置」是已登记功能，无权角色也应拿到 registered=True（只是看不到页面）")
     if blind.granted:
         out.append("无权角色竟拿到 granted 节点 ⇒ 裁剪失效（越权面）")
     if not blind.denied:
@@ -777,10 +777,9 @@ class TestJudgementsOnRealObject:
         # 🔴 2026-10-17（issue #7087）：`/briefing` 的**菜单项已删除**（结论卡改挂在经营看板上）
         # ⇒ 本集合里不再有它；`/dashboard` 仍在（节点码一字未动 = `dashboard:view`，零授权 delta）。
         # issue #8852：报表中心并入经营报表 ⇒ `/reports` 不再有菜单节点（只剩重定向薄壳）；
-        # issue #7375 段 3：价格本节点码也是 `order:list` ⇒ `/price-books` 也在本权限集的可见项里
-        assert visible == {"/orders", "/shipments", "/notifications", "/dashboard", "/price-books"}
+        assert visible == {"/orders", "/shipments", "/notifications", "/dashboard"}
         # 🔴 2026-10-09（issue #6580）：「工艺配置」「加工项管理」两个菜单项已移除（功能体并入
-        # 「企业基础设置」页内的配置域）⇒ 夹具改用合并后的入口 `settings`（其节点 = `/settings`）。
+        # 「生产设置」页内的配置域）⇒ 夹具改用合并后的入口 `settings`（其节点 = `/settings`）。
         nodes = nav.nodes_for_feature("settings")
         assert [(n.path, n.permission_code) for n in nodes] == [("/settings", "production:view")]
         assert nav.nodes_for_feature("no-such-feature") == ()
@@ -796,8 +795,8 @@ class TestEveryJudgementCanGoRed:
         mutated = _load_mutated(
             tmp_path,
             lambda s: s.replace(
-                'MenuNode(STANDALONE_GROUP, "企业基础设置", "/settings", "production:view")',
-                'MenuNode(STANDALONE_GROUP, "企业基础设置", "/production/wrong", "production:view")',
+                'MenuNode(STANDALONE_GROUP, "生产设置", "/settings", "production:view")',
+                'MenuNode(STANDALONE_GROUP, "生产设置", "/production/wrong", "production:view")',
             ),
         )
         ts_paths = {n.path for n in menu_ts_nodes}
@@ -924,7 +923,7 @@ class TestEveryJudgementCanGoRed:
             return source.replace(marker, "granted.append(node)")
 
         mutated = _load_mutated(tmp_path, mutate)
-        assert mutated.build_navigation_answer("企业基础设置在哪", ["order:list"]).to_data()["pages"], "前提自证失败"
+        assert mutated.build_navigation_answer("生产设置在哪", ["order:list"]).to_data()["pages"], "前提自证失败"
         problems = problems_role_trim(mutated)
         with capsys.disabled():
             print(f"[MC-065][红证4] 去掉裁剪 ⇒ problems={len(problems)} :: {problems[:1]}")

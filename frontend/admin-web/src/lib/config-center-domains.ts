@@ -1,5 +1,5 @@
 /**
- * 「企业基础设置 = 配置目录」的**域目录单一真值模块**（issue #6580 → 2026-12-28 改版 issue #10749；
+ * 「生产设置 = 配置目录」的**域目录单一真值模块**（issue #6580 → 2026-12-28 改版 issue #10749；
  * 设计真值源 = `docs/design/enterprise-settings-redesign.md`）。
  *
  * ## 它是什么
@@ -77,7 +77,6 @@ export type ConfigDomainKey =
   | 'cutting-height'
   | 'remnant-sizes'
   | 'logistics'
-  | 'enterprise'
   | 'business'
   | 'ai'
   | 'notifications'
@@ -85,9 +84,9 @@ export type ConfigDomainKey =
 /**
  * 十三个域（**顺序即首页组内顺序**）：必配在前（按组），选配在后。
  *
- * ⚠️ 2026-12-28（issue #10749）：原「企业信息」（`enterprise`）拆成两个域 ——
- * `enterprise`（企业资料：名称 / 编码 / Logo / 单据抬头）与新增 `business`（收款与经营：收款码 /
- * 批量派单 / 经营简报）。旧 `?domain=enterprise` 仍有效（落到企业资料，URL 契约不变）。
+ * ⚠️ 2026-12-28（issue #10749）：原「企业信息」（`enterprise`）拆成两个域。
+ * 🔴 2026-12-29（issue #10828）：`enterprise`（企业资料）已从本目录摘出，改为「组织管理」下的
+ * 二级菜单页 `/settings/enterprise`（收款码并入该页）；旧 `?domain=enterprise` 重定向到新页。
  */
 export const CONFIG_DOMAINS: readonly ConfigDomain[] = [
   {
@@ -181,22 +180,12 @@ export const CONFIG_DOMAINS: readonly ConfigDomain[] = [
     mainlineSteps: ['remnant-sizes'],
   },
   {
-    key: 'enterprise',
-    label: '企业资料',
-    group: null,
-    summary: '企业名称、企业编码、Logo 与单据抬头',
-    impact: '企业名称与 Logo 会展示在后台侧边栏与打印单据上；改企业编码会影响全员登录',
-    keywords: ['企业名称', '公司名称', '企业编码', 'Logo', '单据抬头', '抬头', '企业信息'],
-    requiredCode: 'system:manage',
-    mainlineSteps: [],
-  },
-  {
     key: 'business',
-    label: '收款与经营',
+    label: '经营设置',
     group: null,
-    summary: '收款码、批量派单与智能每日经营简报',
-    impact: '收款码会印在报价单上；批量派单改变订单下发方式；简报开关决定每日经营结论是否生成',
-    keywords: ['收款码', '微信收款', '支付宝', '批量派单', '派单', '经营简报', '简报'],
+    summary: '批量派单与智能每日经营简报',
+    impact: '批量派单改变订单下发方式；简报开关决定每日经营结论是否生成',
+    keywords: ['批量派单', '派单', '经营简报', '简报', '经营'],
     requiredCode: 'system:manage',
     mainlineSteps: [],
   },

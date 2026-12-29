@@ -27,7 +27,7 @@ AI 智能客服系统 - 算料配置变更 Tool（issue #7514：生意管家支�
 
 - **不做整份编辑**：只覆盖 `changes` 点名的键，其余原样保留；
 - **不支持重置默认**：`PUT` 是全量替换、没有「删掉一个键」的语义 ——
-  要恢复默认请引导商家到后台「企业基础设置 → 工艺与路线 → 算料口径」页；
+  要恢复默认请引导商家到后台「生产设置 → 工艺与路线 → 算料口径」页；
 - 未知键 fail-closed（`unknown_config_key`）：键名清单**不摆给商家**当操作指引。
 
 ## 门禁
@@ -159,7 +159,7 @@ class CraftCalcConfigUpdateTool(BaseTool):
         "【参数】changes = 要改的键 → 新值（**只放点名的键**）；before = 同一批键 → **改前值**"
         "（必须取自 craft_calc_config_query 的返回，服务端逐键核对，不符即拒绝且**零写入**）。"
         "【边界】只覆盖 changes 点名的键，其余配置**原样保留**；**不支持重置默认**"
-        "（要恢复默认请到后台「企业基础设置 → 工艺与路线 → 算料口径」页操作）；"
+        "（要恢复默认请到后台「生产设置 → 工艺与路线 → 算料口径」页操作）；"
         "算具体一单的用布量/报价请引导商家到后台算料页填尺寸计算。"
         "【纪律】不要把内部键名 / 内部标识摆给商家：确认卡与人话一律用中文字段名。"
         "【反例】只查当前值用 craft_calc_config_query；算某一单的用布量/报价到后台算料页填尺寸计算"
@@ -213,7 +213,7 @@ class CraftCalcConfigUpdateTool(BaseTool):
                 error="权限不足",
                 message="您没有权限修改算料配置",
                 suggestion=(
-                    "请联系管理员为您开通「企业基础设置 → 工艺与路线」管理权限"
+                    "请联系管理员为您开通「生产设置 → 工艺与路线」管理权限"
                     "（权限码 processing:manage）后重试"
                 ),
             )
@@ -246,7 +246,7 @@ class CraftCalcConfigUpdateTool(BaseTool):
                     "不要向商家罗列内部键名清单。改用商家能对上的参数名复述他要改什么"
                     "（如上下卷边 / 单开余量 / 褶倍下限），必要时先调 craft_calc_config_query "
                     "取当前配置再问一次；确实不在可改范围内的，引导商家到后台"
-                    "「企业基础设置 → 工艺与路线 → 算料口径」页操作"
+                    "「生产设置 → 工艺与路线 → 算料口径」页操作"
                 ),
             )
 
@@ -295,7 +295,7 @@ class CraftCalcConfigUpdateTool(BaseTool):
                 message=f"读取本店当前算料配置失败，本次没有做任何修改：{error_msg}",
                 suggestion=(
                     "请稍后重试；若持续失败，请引导商家到后台"
-                    "「企业基础设置 → 工艺与路线 → 算料口径」页查看与修改"
+                    "「生产设置 → 工艺与路线 → 算料口径」页查看与修改"
                 ),
             )
 
@@ -356,7 +356,7 @@ class CraftCalcConfigUpdateTool(BaseTool):
                 success=False,
                 error="tool_execution_failed",
                 message="算料配置提交失败，请稍后重试",
-                suggestion="请稍后重试；若持续失败请联系技术支持，并请商家到后台「企业基础设置 → 工艺与路线 → 算料口径」页核对当前配置",
+                suggestion="请稍后重试；若持续失败请联系技术支持，并请商家到后台「生产设置 → 工艺与路线 → 算料口径」页核对当前配置",
             )
 
         if not written.get("success"):
@@ -391,7 +391,7 @@ class CraftCalcConfigUpdateTool(BaseTool):
                 message=f"算料配置提交失败：{error_msg}",
                 suggestion=(
                     "请稍后重试；若持续失败，请引导商家到后台"
-                    "「企业基础设置 → 工艺与路线 → 算料口径」页修改"
+                    "「生产设置 → 工艺与路线 → 算料口径」页修改"
                 ),
             )
 

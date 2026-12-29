@@ -4,9 +4,9 @@
 ## 病根（一类缺陷，不是一个缺陷）
 
 `#6580`（2026-10-09）撤掉了「参数总览」一级项与「加工项管理」/「工艺配置」两个菜单项 ——
-配置面收口进 `/settings`（**企业基础设置**）页内的配置域。而**服务端下发的文案**
+配置面收口进 `/settings`（**生产设置**）页内的配置域。而**服务端下发的文案**
 （未配置提示 / 422 拒绝理由 / 日志话术）仍逐字写着旧页面名 ⇒ 商家照着提示去点，**找不到那个页面**。
-2026-10-13 用户在「企业基础设置 → 余料尺寸」域上**当场撞到**这一条（issue #6827 的 `notice`）。
+2026-10-13 用户在「生产设置 → 余料尺寸」域上**当场撞到**这一条（issue #6827 的 `notice`）。
 
 修一处 = 没修（铁律 8）⇒ 本文件是那一类的机械面：**未登记即红 / 台账未被兑现即红 / 只许缩短**。
 
@@ -19,7 +19,7 @@
 | 3 | **台账未被兑现即红 + 只许缩短**：台账每条必须在现取命中里有**同键同数**的对应；条数与命中数 ≤ 冻结上界 | 台账 ⇄ 现取；上界 = 本文件的 `FROZEN_MAX_*`（加条目必须同 PR 改大它，diff 里显式可见） |
 | 4 | **只扫字面量、不扫注释**（对照读数）：注释里的旧页面名**不判**，字面量里的**判** | 词法分段（`//` / `/* */` / 字符串各自成段，`#5323` 的唯一实现） |
 | 5 | **判别力自证**（注入式）：未登记命中 / 台账幽灵条目 / 命中数漂移 / 余料面复发**各自判红**；只改注释 ⇒ **不红** | 内存合成 + **真语料**变异 |
-| 6 | **射程非空自证**（fail-closed）：扫描面 0 文件 ⇒ 红；正控 = 新指针「企业基础设置 → 余料尺寸」必须被同一把尺子**读到** | 现取 |
+| 6 | **射程非空自证**（fail-closed）：扫描面 0 文件 ⇒ 红；正控 = 新指针「生产设置 → 余料尺寸」必须被同一把尺子**读到** | 现取 |
 
 ## 射程与边界（照实登记，`migao-dev-flow` §19.1）
 
@@ -66,14 +66,14 @@ CLEARED_NAMES = ("参数总览",)
 
 #: 台账冻结上界（**只许缩短**）：加条目必须是「同 PR 改大这里 + PR body 说明」，diff 里显式可见。
 #: 🔻 2026-10-13（issue #6839 = #6826 的 B1 包）：12 条 / 13 处 ⇒ **3 条 / 3 处**（页名指针全部改指
-#: 「企业基础设置 → <域 label>」，只剩**能力名**那 3 条 —— 显式判定「不改」+ 重启条件，见台账 reason）。
+#: 「生产设置 → <域 label>」，只剩**能力名**那 3 条 —— 显式判定「不改」+ 重启条件，见台账 reason）。
 #: 🔻 2026-10-17（issue #7111）：`RegistrationService` 的**加工项管理**那条（= 旧商品管理员描述整句）
 #: 随岗位描述重写而消失 ⇒ 销账删除，上界同步收到 **2 条 / 2 处**（只许缩短）。
 FROZEN_MAX_ENTRIES = 2
 FROZEN_MAX_HITS = 2
 
 #: 正控锚（判据 6）：本单落地的新指针 —— 它必须能被同一把尺子读到（否则说明字面量视图坏了）。
-POSITIVE_CONTROL_LITERAL = "企业基础设置 → 余料尺寸"
+POSITIVE_CONTROL_LITERAL = "生产设置 → 余料尺寸"
 POSITIVE_CONTROL_FILE = "backend/admin-api/src/main/java/com/migao/admin/service/RemnantService.java"
 
 ISSUE_RE = re.compile(r"#\d+")
@@ -171,7 +171,7 @@ def unregistered_hits(hits: list[dict], entries: list[dict]) -> list[str]:
         if entry is None:
             problems.append(
                 f"未登记：{hit['path']}:{hit['lines']} 的字符串字面量含已移除页面名「{hit['name']}」"
-                f" ⇒ {hit['literal']!r}（请改指向「企业基础设置 → <域 label>」，或按只许缩短登记进台账）"
+                f" ⇒ {hit['literal']!r}（请改指向「生产设置 → <域 label>」，或按只许缩短登记进台账）"
             )
         elif int(entry.get("hits", 0)) != hit["hits"]:
             problems.append(
@@ -262,7 +262,7 @@ def test_ledger_is_well_formed():
 
 
 def test_scan_surface_is_live_and_detector_reads_literals():
-    """判据 6：射程非空 + **正控**（本单落地的「企业基础设置 → 余料尺寸」必须被同一把尺子读到）。"""
+    """判据 6：射程非空 + **正控**（本单落地的「生产设置 → 余料尺寸」必须被同一把尺子读到）。"""
     files = scanned_files()
     assert len(files) > 100, f"扫描面只有 {len(files)} 个 Java 文件 —— 射程可疑地小 ⇒ 红"
     source = (REPO_ROOT / POSITIVE_CONTROL_FILE).read_text(encoding="utf8")
@@ -306,7 +306,7 @@ def test_injection_comment_only_change_is_not_red():
         "/** 沿革：本域原在「参数总览 → 余料回收」下（issue #6580 撤销） */\n"
         "class X {\n"
         "    // 旧指针（说明用）：参数总览 / 工艺配置 / 加工项管理 / 加工费管理\n"
-        "    static final String OK = \"企业基础设置 → 余料尺寸\";\n"
+        "    static final String OK = \"生产设置 → 余料尺寸\";\n"
         "}\n"
     )
     hits = hits_in_source("backend/admin-api/src/main/java/X.java", source)

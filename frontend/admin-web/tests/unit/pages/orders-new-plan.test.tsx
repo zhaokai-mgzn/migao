@@ -1,4 +1,4 @@
-// case_ids: OR-036, OR-035, OR-040, OR-052, OR-089
+// case_ids: OR-036, OR-035, OR-040, OR-052, OR-089, UI-220
 // @vitest-environment jsdom
 /**
  * 新增订单页：**三项输入收敛 + 用料联动自动重算**（issue #5202 —— 母单 #5200 子单 C）。
@@ -281,9 +281,8 @@ const fillThreeInputs = async (opts: { sku?: string } = {}) => {
 
 /** 「改」入口（就地人工改的**唯一**入口；默认收起 —— 推导结果只读展示） */
 /** 确保某步展开（issue #10763 起两步独立：已展开时再点会把它收起 ⇒ 只在收起时点） */
-const ensureWizardStepOpen = (title: '用料与规格' | '加工项') => {
-  const btn = screen.getAllByRole('button', { name: new RegExp(`^\\d+\\s*${title}`) })[0]
-  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
+const ensureWizardStepOpen = (_title: '用料与规格' | '加工项') => {
+  // issue #10840：步骤常驻展开（去掉展开/收起）⇒ 无需动作
 }
 
 /** issue #10826：工艺参数常驻展示（无展开收起）—— 自证面 = 字段本体在屏上 */
@@ -1612,10 +1611,7 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
 
     // 默认先取合适门幅 3.2（规则面自动补选）
     await waitFor(() => expect(selectedSkuText()).toContain('3.2米'))
-    // 打开「② 加工项」步骤后勾选接高布带
-    fireEvent.click(
-      within(screen.getByTestId('wizard-step-2')).getByRole('button', { name: /加工项/ })
-    )
+    // issue #10840：步骤常驻展开 ⇒ 直接勾选接高布带
     fireEvent.click(await screen.findByLabelText('接高布带'))
     await waitFor(() =>
       expect(mockDoorWidthPlan.mock.calls.at(-1)?.[0]).toMatchObject({ join_band_requested: true })
@@ -1698,9 +1694,6 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
     await waitFor(() => expect(selectedSkuText()).toContain('2.8米'))
     pickSku('3\.2米')
     await waitFor(() => expect(selectedSkuText()).toContain('3.2米'))
-    fireEvent.click(
-      within(screen.getByTestId('wizard-step-2')).getByRole('button', { name: /加工项/ })
-    )
     fireEvent.click(await screen.findByLabelText('接高布带'))
     await waitFor(() =>
       expect(mockDoorWidthPlan.mock.calls.at(-1)?.[0]).toMatchObject({

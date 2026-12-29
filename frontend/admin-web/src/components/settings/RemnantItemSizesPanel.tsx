@@ -1,10 +1,10 @@
 'use client'
 
 /**
- * 小件用料尺寸表（**行式可配参数**）—— 挂在「企业基础设置 → 余料尺寸」域**页内**（issue #5146）。
+ * 小件用料尺寸表（**行式可配参数**）—— 挂在「生产设置 → 余料尺寸」域**页内**（issue #5146）。
  *
  * ⚠️ **指针**：本域原写作「参数总览 → 余料回收」——「参数总览」一级项已由 issue #6580 撤掉，
- * 配置面收口进 `/settings`（企业基础设置）页内的配置域（域 label 真值源 =
+ * 配置面收口进 `/settings`（生产设置）页内的配置域（域 label 真值源 =
  * `frontend/admin-web/src/lib/config-center-domains.ts` 的 `remnant-sizes`）。
  * 「小件（工序名）」自 issue #6827 起带**下拉辅助**（原生 `input[list]` + `datalist`，
  * 选项来自**既有读面** `productionApi.getOperationsCatalog()`）。

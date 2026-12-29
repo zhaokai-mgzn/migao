@@ -1,4 +1,4 @@
-// case_ids: CU-001, CU-010, UI-057, UI-058, UI-166
+// case_ids: CU-001, CU-010, UI-057, UI-058, UI-166, UI-219
 // 追加（issue #6669 第 4 条）：删标签二次确认 + 「最后互动」日期口径收敛到 DateTimeCell。
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -10,6 +10,8 @@ const mockGetCustomers = vi.fn()
 const mockGetCustomerTags = vi.fn()
 const mockCreateCustomerTag = vi.fn()
 const mockDeleteCustomerTag = vi.fn()
+const mockCreateCustomer = vi.fn()
+const mockUpdateCustomer = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   customerApi: {
@@ -17,7 +19,14 @@ vi.mock('@/lib/api', () => ({
     getCustomerTags: (...args: any[]) => mockGetCustomerTags(...args),
     createCustomerTag: (...args: any[]) => mockCreateCustomerTag(...args),
     deleteCustomerTag: (...args: any[]) => mockDeleteCustomerTag(...args),
+    createCustomer: (...args: any[]) => mockCreateCustomer(...args),
+    updateCustomer: (...args: any[]) => mockUpdateCustomer(...args),
   },
+}))
+
+// 写按钮随 customer:create 显隐（#5983）；本文件聚焦页面交互，默认给全量权限
+vi.mock('@/lib/permission', () => ({
+  usePermission: () => ({ has: () => true, permissions: ['*'], isAdmin: true }),
 }))
 
 // Mock next/link
@@ -59,6 +68,11 @@ vi.mock('@/components/ui', async (importOriginal) => {
     ...actual,
     Table: ({ columns, dataSource, loading, rowKey, onRowClick, emptyText }: any) => (
       <div data-testid="data-table">
+        <div data-testid="table-headers">
+          {columns.map((c: any) => (
+            <span key={c.key} data-column-key={c.key}>{c.title}</span>
+          ))}
+        </div>
         {loading && <div data-testid="table-loading">加载中...</div>}
         {/* issue #8040：把页面传的 `emptyText` **真的**渲染出来 —— 改前这里写死「暂无数据」，
             页面怎么改空态话术，判据都看不见（撞的正是本单要修的那句裸文案）。 */}
@@ -103,13 +117,15 @@ describe('CustomersPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockDeleteCustomerTag.mockResolvedValue({ data: { success: true } })
+    mockCreateCustomer.mockResolvedValue({ data: { data: { id: 'new-1' } } })
+    mockUpdateCustomer.mockResolvedValue({ data: { data: { id: '1' } } })
 
     // Mock API responses
     mockGetCustomers.mockResolvedValue({
       data: {
         data: {
           items: [
-            { id: '1', name: '张美丽', phone: '138****1234', channel: 'wechat_mini', vipLevel: 'gold', totalOrders: 5, totalSpent: 12000, createdAt: '2026-04-20T14:30:00Z', lastActiveAt: '2026-04-20T14:30:00Z' },
+            { id: '1', name: '张美丽', phone: '138****1234', channel: 'wechat_mini', vipLevel: 'gold', agentNotes: '重点客户', totalOrders: 5, totalSpent: 12000, createdAt: '2026-04-20T14:30:00Z', lastActiveAt: '2026-04-20T14:30:00Z' },
             { id: '2', name: '李优雅', phone: '139****5678', channel: 'wechat_mp', vipLevel: 'silver', totalOrders: 3, totalSpent: 8000, createdAt: '2026-04-21T10:00:00Z' },
           ],
           total: 2,
@@ -158,9 +174,10 @@ describe('CustomersPage', () => {
     // 原语的 `search-area`。**同时保留一条更硬的**：三个筛选控件（关键词 / 渠道 / 会员等级）
     // 必须真的渲染出来 —— 换组件时「容器在、控件没了」是最容易溜过的退步。
     expect(screen.getByTestId('search-area')).toBeInTheDocument()
-    for (const label of ['关键词', '来源渠道', 'VIP 等级']) {
-      expect(screen.getByText(label)).toBeInTheDocument()
+    for (const label of ['关键词', '来源渠道']) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0)
     }
+    expect(screen.queryByText('VIP 等级')).toBeNull()
   })
 
   it('should load and display customers', async () => {
@@ -234,8 +251,8 @@ describe('CustomersPage', () => {
     render(<CustomersPage />)
     await user.click(screen.getByTestId('search-panel-toggle'))
     expect(screen.getByText('关键词')).toBeInTheDocument()
-    expect(screen.getByText('来源渠道')).toBeInTheDocument()
-    expect(screen.getByText('VIP 等级')).toBeInTheDocument()
+    expect(screen.getAllByText('来源渠道').length).toBeGreaterThan(0)
+    expect(screen.queryByText('VIP 等级')).toBeNull()
   })
 
   it('列表页自然滚动 + 筛选入口摘要只读已提交条件（issue #10561）', async () => {
@@ -252,6 +269,61 @@ describe('CustomersPage', () => {
     await waitFor(() =>
       expect(screen.getByTestId('search-panel-summary').textContent).toContain('关键词：张美丽'),
     )
+  })
+
+  it('列表列：去掉头像 / VIP 等级 / 标签；新增备注与编辑操作（issue #10837）', async () => {
+    render(<CustomersPage />)
+    await waitFor(() => expect(screen.getByTestId('customer-1')).toBeInTheDocument())
+    const headers = screen.getByTestId('table-headers').textContent || ''
+    expect(headers).toContain('客户名')
+    expect(headers).toContain('手机号')
+    expect(headers).toContain('来源渠道')
+    expect(headers).toContain('备注')
+    expect(headers).toContain('最后互动')
+    expect(headers).toContain('操作')
+    expect(headers).not.toContain('头像')
+    expect(headers).not.toContain('VIP 等级')
+    expect(headers).not.toContain('标签')
+    // 备注列真实展示后端 agentNotes
+    expect(within(screen.getByTestId('customer-1')).getByText('重点客户')).toBeInTheDocument()
+    expect(screen.getByTestId('customer-edit-1')).toBeInTheDocument()
+  })
+
+  it('新增客户：填写表单并提交 createCustomer，成功后刷新列表（issue #10837）', async () => {
+    render(<CustomersPage />)
+    await waitFor(() => expect(screen.getByTestId('customer-1')).toBeInTheDocument())
+    await user.click(screen.getByTestId('customers-add-button'))
+    expect(screen.getByTestId('modal')).toBeInTheDocument()
+    await user.type(screen.getByTestId('customer-form-name'), '王老板')
+    await user.type(screen.getByTestId('customer-form-phone'), '13900139000')
+    await user.type(screen.getByTestId('customer-form-remark'), '新客户备注')
+    await user.click(screen.getByTestId('customer-form-submit'))
+    await waitFor(() => {
+      expect(mockCreateCustomer).toHaveBeenCalledWith({
+        wechatNickname: '王老板',
+        phone: '13900139000',
+        sourceChannel: 'web',
+        agentNotes: '新客户备注',
+      })
+    })
+    await waitFor(() => expect(mockGetCustomers.mock.calls.length).toBeGreaterThanOrEqual(2))
+  })
+
+  it('编辑客户：打开表单回填现有值，保存调用 updateCustomer（issue #10837）', async () => {
+    render(<CustomersPage />)
+    await waitFor(() => expect(screen.getByTestId('customer-1')).toBeInTheDocument())
+    await user.click(screen.getByTestId('customer-edit-1'))
+    expect(screen.getByTestId('customer-form-name')).toHaveValue('张美丽')
+    expect(screen.getByTestId('customer-form-remark')).toHaveValue('重点客户')
+    await user.clear(screen.getByTestId('customer-form-remark'))
+    await user.type(screen.getByTestId('customer-form-remark'), '改后的备注')
+    await user.click(screen.getByTestId('customer-form-submit'))
+    await waitFor(() => {
+      expect(mockUpdateCustomer).toHaveBeenCalledWith('1', expect.objectContaining({
+        wechatNickname: '张美丽',
+        remark: '改后的备注',
+      }))
+    })
   })
 
   /**

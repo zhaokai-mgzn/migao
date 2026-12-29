@@ -2449,6 +2449,8 @@ export interface Customer {
   vipLevel?: number | string | null
   tags?: CustomerTag[] | null
   remark?: string
+  /** 备注（后端原始字段名 agentNotes） */
+  agentNotes?: string
   lastActiveAt?: string
   createdAt?: string
   // —— 地区（后端 CustomerProfile 省市区；#3102 下单选客户回填地址前缀）——

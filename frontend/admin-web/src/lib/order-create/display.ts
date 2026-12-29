@@ -27,7 +27,7 @@ export function formatAmount(amount: number): string {
  * 「加工费组合」定价面的入口（issue #4590）—— **与后端下发的域指针同源**。
  *
  * ⚠️ 口径沿革（issue #6839 = B1 包）：后端 hint 此前给的是**路径**（`ProcessingFeeCalculator.PRICING_ENTRY`），
- * 2026-10-13 起改为**页名**「企业基础设置 → 加工费组合」——URL 属内部标识、不再下发。
+ * 2026-10-13 起改为**页名**「生产设置 → 加工费组合」——URL 属内部标识、不再下发。
  * ⇒ 同源判据的**真值源**随之换成页名：本文件里链接的**可见文案**必须逐字带着后端下发的那个指针
  * （由 `tests/unit/pages/orders-new-fee-preview.test.tsx` 直接读后端源码比对，改一边必红）。
  *

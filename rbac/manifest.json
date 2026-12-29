@@ -423,7 +423,6 @@
       "订单/商品": null,
       "订单管理": "order:view",
       "商品管理": "product:view",
-      "价格本": "order:list",
       "客户列表": "customer:view",
       "生产管理": null,
       "作业单": "production:view",
@@ -448,9 +447,10 @@
       "组织管理": null,
       "员工管理": "employee:view",
       "岗位权限": "system:view",
-      "企业基础设置": "production:view",
+      "生产设置": "production:view",
       "通知中心": null,
-      "操作日志": "system:manage"
+      "操作日志": "system:manage",
+      "企业资料": "system:manage"
     },
     "controller": {
       "经营报表": "dashboard:view",
@@ -459,7 +459,6 @@
       "知识库": "knowledge:view",
       "订单管理": "order:view",
       "商品管理": "product:view",
-      "价格本": "order:list",
       "客户列表": "customer:view",
       "订单详情": "order:detail",
       "作业单": "production:view",
@@ -479,11 +478,11 @@
       "供应商": "supplier:view",
       "员工管理": "employee:view",
       "岗位权限": "system:view",
-      "企业基础设置（经营域）": "system:manage",
       "新增员工": "employee:manage",
       "加工单操作": "processing:manage",
       "入库单操作": "inbound:manage",
-      "操作日志": "system:manage"
+      "操作日志": "system:manage",
+      "企业资料": "system:manage"
     },
     "auth": {
       "经营报表": "dashboard:view",
@@ -492,7 +491,6 @@
       "知识库": "knowledge:view",
       "订单管理": "order:view",
       "商品管理": "product:view",
-      "价格本": "order:list",
       "客户列表": "customer:view",
       "作业单": "production:view",
       "批量派单": "processing:view",
@@ -509,10 +507,11 @@
       "计件工资": "production:view",
       "采购单": "purchase:view",
       "供应商": "supplier:view",
-      "企业基础设置": "production:view",
+      "生产设置": "production:view",
       "员工管理": "employee:view",
       "岗位权限": "system:view",
-      "操作日志": "system:manage"
+      "操作日志": "system:manage",
+      "企业资料": "system:manage"
     },
     "user": {}
   },
@@ -564,12 +563,6 @@
       "name": "商品管理",
       "path": "/products",
       "code": "product:view"
-    },
-    {
-      "key": "price-books",
-      "name": "价格本",
-      "path": "/price-books",
-      "code": "order:list"
     },
     {
       "key": "customers",
@@ -722,8 +715,14 @@
       "code": "system:manage"
     },
     {
+      "key": "enterprise-profile",
+      "name": "企业资料",
+      "path": "/settings/enterprise",
+      "code": "system:manage"
+    },
+    {
       "key": "settings",
-      "name": "企业基础设置",
+      "name": "生产设置",
       "path": "/settings",
       "code": "production:view"
     },
@@ -858,6 +857,10 @@
     [
       "/settings/params",
       "production:view"
+    ],
+    [
+      "/settings/enterprise",
+      "system:manage"
     ],
     [
       "/settings/wechat-kf",
@@ -1035,18 +1038,6 @@
       "visibility_rule": "all"
     },
     {
-      "key": "price-books",
-      "name": "价格本",
-      "path": "/price-books",
-      "gate": "order:list",
-      "units": {
-        "order:list": [
-          "GET /api/admin/pricing/books"
-        ]
-      },
-      "visibility_rule": "all"
-    },
-    {
       "key": "production-board",
       "name": "作业单",
       "path": "/production",
@@ -1171,7 +1162,7 @@
     },
     {
       "key": "settings",
-      "name": "企业基础设置",
+      "name": "生产设置",
       "path": "/settings",
       "gate": "production:view",
       "units": {
@@ -1190,6 +1181,18 @@
       "units": {
         "system:manage": [
           "GET /api/admin/settings/audit-logs"
+        ]
+      },
+      "visibility_rule": "all"
+    },
+    {
+      "key": "enterprise-profile",
+      "name": "企业资料",
+      "path": "/settings/enterprise",
+      "gate": "system:manage",
+      "units": {
+        "system:manage": [
+          "GET /api/admin/settings"
         ]
       },
       "visibility_rule": "all"

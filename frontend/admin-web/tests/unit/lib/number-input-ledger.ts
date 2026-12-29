@@ -51,7 +51,6 @@ export const MIGRATED_FIELDS: readonly MigratedField[] = [
   { file: 'frontend/admin-web/src/app/(dashboard)/finance/page.tsx', anchor: 'data-testid="finance-form-amount"', field: '财务登记金额', kind: 'money' },
   { file: 'frontend/admin-web/src/app/(dashboard)/purchase-orders/page.tsx', anchor: 'purchase-form-price-', field: '采购单价', kind: 'money' },
   { file: 'frontend/admin-web/src/app/(dashboard)/inbound-orders/new/page.tsx', anchor: '单价`}', field: '入库单价', kind: 'money' },
-  { file: 'frontend/admin-web/src/app/(dashboard)/customers/[id]/CustomerDetail.tsx', anchor: 'data-testid="credit-limit"', field: '授信额度', kind: 'money' },
   { file: 'frontend/admin-web/src/app/(dashboard)/products/[id]/ProductDetail.tsx', anchor: 'id="sku-price-editor"', field: 'SKU 行内改价', kind: 'money' },
   { file: 'frontend/admin-web/src/components/approvals/RequestApprovalModal.tsx', anchor: 'data-testid="approval-request-amount"', field: '审批金额', kind: 'money' },
   { file: 'frontend/admin-web/src/components/products/SkuMatrix.tsx', anchor: 'data-testid="sku-batch-price"', field: 'SKU 批量单价', kind: 'money' },
@@ -75,13 +74,6 @@ export const MIGRATED_FIELDS: readonly MigratedField[] = [
  * **重启条件**：一旦该字段的值域出现小数 / 千分位输入 / 变成金额，就必须迁 `DecimalInput` 并从这里删行。
  */
 export const NUMBER_INPUT_LEDGER: readonly NumberInputLedgerEntry[] = [
-  {
-    file: 'frontend/admin-web/src/app/(dashboard)/customers/[id]/CustomerDetail.tsx',
-    count: 1,
-    kind: 'non-money-non-quantity',
-    field: '账期天数（0 = 现结，0~365 整数）',
-    why: '整数天数，无小数位可丢；状态是字符串原文，无 Number() 往返；上限由入参 max 兜住（保存前另有 0~365 校验）',
-  },
   {
     file: 'frontend/admin-web/src/app/(dashboard)/suppliers/page.tsx',
     count: 1,

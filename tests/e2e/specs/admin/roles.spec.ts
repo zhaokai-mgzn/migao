@@ -108,13 +108,13 @@ test.describe('岗位权限管理页面（#2969 由角色权限改名）', () =>
     // 菜单组名 = 侧边栏菜单组（用户裁定「生意管家菜单调整」后现 IA = **8 组**：
     // 客户服务 / 订单/商品 / 生产管理 / 质量管理 / 仓储/物料 / 财务 / 供应链 / 组织管理）
     // 🔴 #5895 / #7087：侧边栏是**四个梯队** —— 最前席位（`standaloneHeadItems`：经营概览 / 报表中心）→
-    // 分组 → 尾席位一级项（`standaloneTopItems`：企业基础设置，插在供应链之后）→ 尾部项（通知中心）。
+    // 分组 → 尾席位一级项（`standaloneTopItems`：生产设置，插在供应链之后）→ 尾部项（通知中心）。
     // 「经营概览」是一级项、**不属于任何组** ⇒ 它渲染在专属容器 `perm-standalone-head` 里。
     const headTier = page.permissionTree.getByTestId('perm-standalone-head')
     await expect(headTier.getByText('经营概览', { exact: true })).toBeVisible()
     await expect(headTier.getByText('dashboard:view', { exact: true })).toBeVisible()
     const topTier = page.permissionTree.getByTestId('perm-standalone-top')
-    await expect(topTier.getByText('企业基础设置', { exact: true })).toBeVisible()
+    await expect(topTier.getByText('生产设置', { exact: true })).toBeVisible()
     // 商品管理已进「订单/商品」组（不再是尾席位一级项）—— 台账/客户列表是组内唯一名，用它们定位
     await expect(topTier.getByText('商品管理', { exact: true })).toHaveCount(0)
     await expect(page.permissionTree.getByText('工作台', { exact: true })).toHaveCount(0)
@@ -130,12 +130,12 @@ test.describe('岗位权限管理页面（#2969 由角色权限改名）', () =>
     await expect(page.permissionTree.getByText('在线接待', { exact: true })).toBeVisible()
     // #3094: 生意管家 · 在线对话 菜单入口已移除（智能体对话经右下角 FAB 进入）
     await expect(page.permissionTree.getByText('生意管家 · 在线对话', { exact: true })).toHaveCount(0)
-    // #3081: AI 客服配置菜单已移除（合并进后续改名为「企业基础设置」的那一页）
+    // #3081: AI 客服配置菜单已移除（合并进后续改名为「生产设置」的那一页）
     await expect(page.permissionTree.getByText('AI 客服配置', { exact: true })).toHaveCount(0)
     await expect(page.permissionTree.getByText('售后工单', { exact: true })).toBeVisible()
     await expect(page.permissionTree.getByText('岗位权限', { exact: true })).toBeVisible()
-    // 🔴 2026-10-09（issue #6580）改名：「企业基础信息」→「**企业基础设置**」（且升为尾席位一级项）。
-    await expect(page.permissionTree.getByText('企业基础设置', { exact: true })).toBeVisible()
+    // 🔴 2026-10-09（issue #6580）改名：「企业基础信息」→「**生产设置**」（且升为尾席位一级项）。
+    await expect(page.permissionTree.getByText('生产设置', { exact: true })).toBeVisible()
     // 旧权限名（会话监控/快捷回复等）不再出现
     await expect(page.permissionTree.getByText('会话监控', { exact: true })).toHaveCount(0)
     await expect(page.permissionTree.getByText('快捷回复', { exact: true })).toHaveCount(0)

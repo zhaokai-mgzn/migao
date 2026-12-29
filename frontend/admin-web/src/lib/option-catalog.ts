@@ -3,7 +3,7 @@
 /**
  * 特殊选项目录的**前端读取口**（issue #10393）。
  *
- * 页面（下单页 / 水洗唛预览 / 企业基础设置）都从这里取同一份租户配置：
+ * 页面（下单页 / 水洗唛预览 / 生产设置）都从这里取同一份租户配置：
  * - 下单页：`orderOptionNames()`（未加 `order_enabled` 的过滤）
  * - 水洗唛：`washLabelOptionGroupsFromCatalog()`（`wash_label_print` 的专属唛类别）
  * - 设置面板：`useOptionCatalog()`

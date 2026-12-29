@@ -101,7 +101,7 @@ describe('mobileTitlesByCodeFromTree（整棵树收表）', () => {
         label: 'A',
         children: [{ code: 'production:view', label: '作业单', mobileTitles: ['计件工资报表'] }],
       },
-      { code: 'production:view', label: '企业基础设置', mobileTitles: ['不该覆盖'] },
+      { code: 'production:view', label: '生产设置', mobileTitles: ['不该覆盖'] },
     ]
     expect(mobileTitlesByCodeFromTree(tree)['production:view']).toEqual(['计件工资报表'])
   })

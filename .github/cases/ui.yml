@@ -180,6 +180,7 @@ cases:
       tests:
         - "frontend/admin-web/tests/unit/components/Sidebar.test.tsx"
         - "frontend/admin-web/tests/unit/pages/settings.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PaymentQrcodePanel.test.ts"
         - "frontend/admin-web/tests/unit/components/Header.test.tsx"
       ci:
         - pr-check.yml
@@ -8370,6 +8371,137 @@ cases:
         - "frontend/admin-web/tests/unit/pages/orders-new-craft-calc.test.tsx"
         - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
         - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-217
+    legacy_id: ""
+    title: "菜单 IA：生产设置改名 / 企业资料挂组织管理二级菜单 / 收款码并入企业资料"
+    domains:
+      - ui
+      - settings
+      - menu
+    tier: normal
+    tags: [ui, menu, settings, backend-contract, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在侧边栏 / 生产设置 / 组织管理 → 企业资料查看并维护企业信息与收款码"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：侧边栏一级项名为「生产设置」（键 settings、路径 /settings、码 production:view）；「组织管理」组内新增二级菜单「企业资料」（键 enterprise-profile、路径 /settings/enterprise、码 system:manage）；旧下划线/面包屑同步（/settings/enterprise → 组织管理 / 企业资料；/settings → 生产设置）。执行点 = tests/unit/lib/menu-nav.test.ts + components/Sidebar.test.tsx + components/Header.test.tsx + menu-breadcrumb-coverage.test.tsx。"
+      - "判据 2（会红）：生产设置配置目录不再有「企业资料」域；「经营设置」域（原收款与经营）只保留批量派单 / 每日经营简报（无收款码）；搜索「批量派单」命中经营设置。执行点 = tests/unit/lib/config-center-domains.test.ts + pages/settings.test.tsx。"
+      - "判据 3（会红）：「企业资料」页（/settings/enterprise）挂公司名称 / 单据抬头 / 收款码（单码上传、裁白边、覆盖原槽位）；旧深链 ?domain=enterprise / ?tab=basic 重定向到该页。执行点 = tests/unit/pages/settings.test.tsx。"
+      - "判据 4：三源同构（menu.ts / MenuController / AuthService）+ ai-agent menu_navigator / page_registry + rbac manifest 同批同步，守卫全绿。执行点 = tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py + test_menu_navigator.py + test_agent_permission_parity.py + test_rbac_derived_pages.py + backend MenuControllerTest / AuthServiceTest。"
+    skip_reason: "[backend-contract] 纯前端 IA / 页面迁移改动，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10828）：生产设置改名、企业资料挂组织管理二级菜单、收款码并入企业资料。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/settings.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/config-center-domains.test.ts"
+        - "frontend/admin-web/tests/unit/components/Sidebar.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/menu-nav.test.ts"
+        - "tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py"
+        - "tests/unit_ci_workflows/test_menu_navigator.py"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-218
+    legacy_id: ""
+    title: "新增订单页：去掉步骤序号；加工项区只留加工项选项+自定义加工费；选择框按最长选项自适应；收货地址加宽；安装小区限 10 字；安装位置移到备注前"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, responsive, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页填写收货信息、选择工艺参数与商品规格、展开加工项步骤录入加工项与加工费"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：步骤 1/2 标题按钮不再带序号前缀（可访问名 = 用料与规格 / 加工项），折叠展开与 data-testid 不变。执行点 = tests/unit/components/WizardStep.test.tsx + pages/orders-new.test.tsx + tests/e2e/specs/orders/order-create.spec.ts。"
+      - "判据 2（会红）：加工项步骤内用户可见区只保留加工项选项列表与「添加自定义加工费」（系统推荐条 / 加工费组合明细 / 特殊选项 / 改单价入口均隐藏不显示）；安装位置块排在备注块之前。执行点 = tests/unit/pages/orders-new-layout.test.tsx + orders-new.test.tsx + components/LineItemBlock.test.tsx。"
+      - "判据 3（会红）：工艺参数 5 个下拉 + 门幅/规格 + 收款方式下拉按最长选项自适应宽度（flex-wrap，w-auto），页面无横向溢出；收货地址加宽到 12 列中的 5 列、安装小区 3 列；安装小区 maxLength = 10 且占位符缩短。执行点 = tests/unit/pages/orders-new-layout.test.tsx + lib/install-info.test.ts + orders-new-item-remark.test.tsx + tests/e2e/specs/orders/orders-new-responsive.spec.ts。"
+      - "判据 4：切片 golden 重录（orders-new-slice-characterization.golden.json），orders 相关单测 853 条全绿。"
+    skip_reason: "[backend-contract] 纯前端表单/布局改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + e2e）"
+    merge_log: "2026-12-29 新增（issue #10832 / #10835）：新增订单页步骤序号移除、加工项区精简、选择框宽度自适应、收货地址加宽、安装小区限 10 字、安装位置移到备注前。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-item-remark.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/install-info.test.ts"
+        - "frontend/admin-web/tests/unit/components/WizardStep.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-219
+    legacy_id: ""
+    title: "客户列表精简/新增客户与编辑 + 客户详情重新排版 + 移除价格本二级菜单"
+    domains:
+      - ui
+      - customer
+      - menu
+    tier: normal
+    tags: [ui, customer, menu, backend-contract, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "客户列表页：去掉头像、VIP 等级、标签；加备注与编辑功能；新增客户"
+      - "客户详情页：去掉授信与往来、标签、会话历史；客户信息与收货信息合并；收款偏好与付款身份合并为付款偏好；重新排版"
+      - "去掉订单/商品下面的二级菜单「价格本」"
+    precondition: "vitest 页面/守卫单测夹具（mock customerApi / 菜单源）与 Spring MockMvc 单测夹具就绪；不依赖真实服务与数据库"
+    expectations: []
+    data_checks:
+      - "判据 1（客户列表，会红）：表头不再有头像 / VIP 等级 / 标签；新增备注列（展示后端 agentNotes）与操作列「编辑」；筛选区不再有 VIP 等级；「新增客户」打开表单并调用 customerApi.createCustomer；「编辑」回填并调用 updateCustomer。执行点 = frontend/admin-web/tests/unit/pages/customers.test.tsx。"
+      - "判据 2（客户详情，会红）：不再渲染授信与往来 / 标签 / 会话历史；客户信息与收货信息在同一卡片（customer-info-card 内包含 receiver-card）；收款偏好与付款身份合并在「付款偏好」卡（customer-payment-card 内含默认收款方式与付款身份）。执行点 = frontend/admin-web/tests/unit/pages/customer-detail.test.tsx + customer-detail-tags-empty.test.tsx。"
+      - "判据 3（新增客户后端，会红）：POST /api/admin/customers 按 customer:manage/legacy customer:create 鉴权、写入租户与默认渠道，缺客户名称返回 422。执行点 = backend/admin-api/src/test/java/com/migao/admin/controller/CustomerControllerTest.java。"
+      - "判据 4（菜单，会红）：订单/商品组不再有「价格本」二级菜单（页面与路由保留），前端菜单、MenuController、AuthService、ai-agent menu_navigator、rbac manifest/readings 同批同步。执行点 = frontend/admin-web/tests/unit/components/Sidebar.test.tsx + lib/menu-nav.test.ts + tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py + test_menu_navigator.py + test_rbac_derived_pages.py + MenuControllerTest / AuthServiceTest。"
+    skip_reason: "[backend-contract] 前端页面与菜单调整 + 新增客户接口，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10837）：客户列表精简/新增/编辑、详情重新排版、移除价格本二级菜单。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/customers.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/customer-detail.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/customer-detail-tags-empty.test.tsx"
+        - "frontend/admin-web/tests/unit/components/Sidebar.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/menu-nav.test.ts"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/CustomerControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/MenuControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/AuthServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-220
+    legacy_id: ""
+    title: "新增订单页：收货信息行布局、步骤常驻展开去搜索、恢复加工费组合、添加自定义费用移到特殊选项下"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, responsive, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页填写收货信息/常用物流，查看用料与规格与加工项两步、勾选加工项与特殊选项、修改加工费组合与添加自定义费用"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：收货信息 12 列网格第一行 = 姓名 2 / 手机 2 / 地址 8（地址占满剩余空间）；第二行 = 安装小区 3（宽度不变）+ 常用物流 9（下拉 w-full 占满剩余空间）；安装小区移到常用物流之前同一行。执行点 = tests/e2e/specs/orders/order-create.spec.ts + tests/unit/pages/orders-new.test.tsx + tests/unit/pages/orders-new-submit-gate.test.tsx。"
+      - "判据 2（会红）：「用料与规格」「加工项」去掉展开/收起 —— 标题不再是折叠按钮（无 aria-expanded），正文常驻全部展开（忽略 open=false）。执行点 = tests/unit/components/WizardStep.test.tsx + tests/unit/components/LineItemBlock.test.tsx + tests/unit/pages/orders-new.test.tsx + tests/unit/pages/orders-new-layout.test.tsx + tests/e2e/specs/orders/order-create.spec.ts + tests/e2e/specs/orders/orders-new-responsive.spec.ts。"
+      - "判据 3（会红）：加工项搜索框与过滤逻辑移除（processing-search 不渲染、无「没有匹配的加工项」）；分类导航仍保留。执行点 = tests/unit/pages/orders-new.test.tsx（判据 3/4/8a/8b）。"
+      - "判据 4（会红）：「加工费组合」明细恢复显示（组合名/单价/改本单单价/来源/去定价）；「添加自定义加工费」按钮改名「添加自定义费用」并移到「特殊选项」下方；安装位置仍在备注前。执行点 = tests/unit/pages/orders-new-fee-preview.test.tsx + tests/unit/pages/orders-new-layout.test.tsx + tests/unit/components/LineItemBlock.test.tsx + tests/e2e/specs/orders/order-create.spec.ts。"
+      - "判据 5：切片 golden 重录（orders-new-slice-characterization.golden.json），orders 相关单测 856 条全绿。"
+    skip_reason: "[backend-contract] 纯前端表单/布局改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + e2e）"
+    merge_log: "2026-12-29 新增（issue #10840）：收货信息行布局调整、步骤去展开收起、去掉加工项搜索、恢复加工费组合、添加自定义费用移到特殊选项下。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+        - "frontend/admin-web/tests/unit/components/WizardStep.test.tsx"
       ci:
         - pr-check.yml
       verifies: []

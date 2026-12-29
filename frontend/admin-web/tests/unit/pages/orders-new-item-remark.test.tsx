@@ -1,4 +1,4 @@
-// case_ids: OR-035, OR-033, OR-070
+// case_ids: OR-035, OR-033, OR-070, UI-218
 // @vitest-environment jsdom
 /**
  * 下单页**部位备注**写侧（issue #5685）。
@@ -136,10 +136,7 @@ const feeMatched = (amount = 133) => ({
  * （`用料米数` / `单价` 的只读读数）与区块 3（部位备注）的子内容 —— 商家实际也是这样：翻到
  * 区块 2 就看不到另两步的内容。
  */
-const expandProcessing = () => {
-  const btn = screen.getAllByRole('button', { name: /^\d+\s*加工项/ })[0]
-  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-}
+const expandProcessing = () => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 /**
  * 把每个商品行的**「特殊选项 / 部位备注」**展开回来。
@@ -147,22 +144,14 @@ const expandProcessing = () => {
  * 用户打开加工项区域时一同打开，另外不要命名叫『其他』，改成**特殊选项**」）：部位备注与特殊选项
  * 都住在 **②加工项**（原 ③ 其他 的折叠壳已删除）；净窗宽 / 窗高仍常显在**组级**。
  */
-const openOtherSteps = () => {
-  screen.getAllByRole('button', { name: /^\d+\s*加工项/ }).forEach((btn) => {
-    if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-  })
-}
+const openOtherSteps = () => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 /**
  * 把每个商品行的**步骤 1「用料与规格（系统推导）」**展开回来（`用料米数` 读数在它里面）。
  * ⚠️ 2026-09-28 布局重排前这是 `openSizeSteps`（标题「尺寸与数量 · 工艺规格」已退场，
  * 净窗宽 / 净窗高提到**组级**常显）；步骤之间**互斥** ⇒ 展开步骤 3 会把它卸载。
  */
-const openSpecSteps = () => {
-  screen.getAllByRole('button', { name: /^\d+\s*用料与规格/ }).forEach((btn) => {
-    if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-  })
-}
+const openSpecSteps = () => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 const inputOf = (label: string, idx = 0) =>
   screen
@@ -362,7 +351,7 @@ describe('下单页安装信息写侧（#7856）', () => {
 
   /** 安装小区输入框（订单级；在「收货信息」区，收货地址下面） */
   const communityInput = (): HTMLInputElement =>
-    screen.getByPlaceholderText('例：春江花园 3栋2单元（选填，随货打印给安装/分拣用）')
+    screen.getByPlaceholderText('例：春江花园')
 
   /** 安装位置输入框（件级；在加工项步骤里，紧挨「部位备注」） */
   const roomInput = (idx = 0): HTMLInputElement =>
@@ -377,11 +366,11 @@ describe('下单页安装信息写侧（#7856）', () => {
   it('判据 1（红证）：填了小区 + 位置 ⇒ 顶层 installCommunity、该行 processingInfo.installRoom 逐字', async () => {
     await setupLine()
     openOtherSteps()
-    fireEvent.change(communityInput(), { target: { value: '春江花园 3栋2单元' } })
+    fireEvent.change(communityInput(), { target: { value: '春江花园 3栋' } })
     fireEvent.change(roomInput(), { target: { value: '主卧' } })
 
     const payload = await submittedPayload()
-    expect(payload.installCommunity).toBe('春江花园 3栋2单元')
+    expect(payload.installCommunity).toBe('春江花园 3栋')
     expect(payload.items[0].processingInfo.installRoom).toBe('主卧')
     // 🔴 件级字段**不得**落在 item 一级（后端 DTO 没有它 ⇒ 会被静默丢掉）
     expect(Object.keys(payload.items[0])).not.toContain('installRoom')
@@ -408,11 +397,12 @@ describe('下单页安装信息写侧（#7856）', () => {
     expect('installCommunity' in payload).toBe(false)
   })
 
-  it('判据 4（红证）：软限 40 / 12 由 maxLength 挡住 + chips 点选即填（仍可自由输入）', async () => {
+  it('判据 4（红证）：软限 10 / 12 由 maxLength 挡住 + chips 点选即填（仍可自由输入）', async () => {
     await setupLine()
     openOtherSteps()
     // ① 服务端超长是 422 硬拒 ⇒ 录入控件必须先挡住
-    expect(communityInput().maxLength).toBe(40)
+    // issue #10832：安装小区限 10 字（用户裁定「限10个字，以将限制字数全部输入显示完全为准」）
+    expect(communityInput().maxLength).toBe(10)
     expect(roomInput().maxLength).toBe(12)
     // ② 连打 13 个字 ⇒ 只进 12（超出部分根本进不来）
     await userEvent.type(roomInput(), '主卧次卧客厅阳台书房')

@@ -155,8 +155,8 @@ describe('feature-guide：功能地图按权限派生', () => {
   })
 
   it('「其他入口」= 不在分组里的顶层项，按权限裁剪', () => {
-    expect(buildFeatureGuideExtraEntries(['*'], ['admin'])).toEqual(['企业基础设置', '通知中心'])
-    // 客服没有 production:view ⇒ 企业基础设置不可见；通知中心无权限码 ⇒ 仍可见
+    expect(buildFeatureGuideExtraEntries(['*'], ['admin'])).toEqual(['生产设置', '通知中心'])
+    // 客服没有 production:view ⇒ 生产设置不可见；通知中心无权限码 ⇒ 仍可见
     expect(buildFeatureGuideExtraEntries(['agent:session'], ['customer_service'])).toEqual(['通知中心'])
   })
 })

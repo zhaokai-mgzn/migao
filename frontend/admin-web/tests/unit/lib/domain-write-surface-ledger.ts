@@ -55,9 +55,9 @@ export const DOMAIN_WRITE_SURFACES: Readonly<Partial<Record<ConfigDomainKey, str
   'cutting-height': 'cutting-height-add',
   // 余料尺寸（`RemnantItemSizesPanel`）：小件（工序名）输入框
   'remnant-sizes': 'remnant-size-item-0',
-  // 企业信息（`EnterpriseDomainPanel`）：公司名称
-  enterprise: 'settings-enterprise-name',
-  // 收款与经营（`EnterpriseDomainPanel variant="business"`，issue #10749 拆域）：批量派单开关
+  // 企业信息（issue #10828：企业资料已从配置目录摘出为「组织管理 → 企业资料」页 /settings/enterprise，
+  // 不再属配置目录的域 ⇒ 写面台账同步删除；其写面判据由 `settings-enterprise-name` 在页面实例测试里守）
+  // 经营设置（`EnterpriseDomainPanel variant="business"`，issue #10749 拆域）：批量派单开关
   business: 'settings-batch-dispatch-toggle',
   // AI 客服（`AiDomainPanel`）：AI 客服名称
   ai: 'settings-ai-bot-name',

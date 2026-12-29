@@ -170,7 +170,7 @@
    "shape_notes": [
     "data=response.get('data') or {}"
    ],
-   "source_sha256": "fc5f5c3bc7638a65d7bdf09f2b231be8d6332dfb47963c8eec20de31cedf122b"
+   "source_sha256": "44b3b9630752ab7226f9190b8244e39270ddf0a27fb0c340582a7c5d23e95059"
   },
   "craft_calc_config_update": {
    "actions": null,
@@ -188,7 +188,7 @@
     "keys",
     "source_before"
    ],
-   "source_sha256": "eb5744c7fcb8f5b19d6bb6bef7bbe91a84da435dbc19ad2dcbc3dbe5ef872236"
+   "source_sha256": "aeaa52c5b613e9377a4fdac794b793127a603596a4a2e75d487a56535f4f3a42"
   },
   "craft_config_query": {
    "actions": null,
@@ -207,7 +207,7 @@
    "shape_notes": [
     "data=response.get('data') or {}"
    ],
-   "source_sha256": "07824be4b4b10be00947080275ac906f6551b8e87cd221b00fe2e27d3620951f"
+   "source_sha256": "f2c286593e60d19905aa119fe7d70f64349909fbc51324f376310195fa652ec7"
   },
   "curtain_calc": {
    "actions": null,
@@ -254,7 +254,7 @@
     "**{'panels': panels} if panels is not None else {}",
     "data=(None, meters_fixed_height, f'fixed_height{suffix}', '')"
    ],
-   "source_sha256": "07600471f4f398f7176424d0f4dd6909af39a99220673129402b9d3812551601"
+   "source_sha256": "1ef7bc181e411e6faac221e3cb61f451a808c6a9fcd17158a668510b590932ce"
   },
   "customer_manage": {
    "actions": {
@@ -850,7 +850,7 @@
    "shape_notes": [
     "data=response.get('data') or {}"
    ],
-   "source_sha256": "2015e01f07a738c45c2a67062a74a2ee1c55d7bcd1e4a2ab8a06801eb80e2e2a"
+   "source_sha256": "6baa517d43378a62b4174ed4ed861cccefda7392784d9256cddc90869cbe4949"
   },
   "order_create": {
    "actions": null,
@@ -1009,7 +1009,7 @@
     "data=response.get('data') or {}",
     "data=response.get('data', {})"
    ],
-   "source_sha256": "3da5eea299619b1e2ebe470a51e8f59d2f42177368cee073a9ab564257728fb6"
+   "source_sha256": "793497f34d716688f424bac08294feccface0f609213ee4805654a5bf3e0647e"
   },
   "processing_item_query": {
    "actions": null,
@@ -1489,7 +1489,7 @@
     "data ← response.get('data', {})",
     "data=response.get('data', {})"
    ],
-   "source_sha256": "5dd4ec73abf858cc7193ed197bbf321a637228529cc13c22c621b30d3427c440"
+   "source_sha256": "1d48cdd6b7d3fd93ae9c350ea9449ca45d623a0bb8d3d1374047141786608509"
   },
   "sku_update": {
    "actions": null,

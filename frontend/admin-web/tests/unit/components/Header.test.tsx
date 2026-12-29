@@ -574,20 +574,20 @@ describe('Header', () => {
   })
 
   // 🔴 2026-10-09（issue #6580）：「加工项管理」「工艺配置」两个菜单项已移除（功能体并入
-  // `/settings` 企业基础设置页内的配置域）⇒ 下面四条**旧深链**的兜底面包屑统一改判为
-  // **单级「企业基础设置」**（它是**一级项**、没有父组 ⇒ 单级，与 `/products` 同口径）。
+  // `/settings` 生产设置页内的配置域）⇒ 下面四条**旧深链**的兜底面包屑统一改判为
+  // **单级「生产设置」**（它是**一级项**、没有父组 ⇒ 单级，与 `/products` 同口径）。
   // 判据形态（§15.2「面包屑末项 == 侧边栏菜单名」）一字未动，只换了那个真实存在的菜单名。
   it.each([
     ['/processing'],
     ['/production/processing'],
     ['/production/processing-fees'],
     ['/production/routings'],
-  ])('旧深链 %s ⇒ 单级「企业基础设置」面包屑（#6580 菜单项已移除，页面保留为重定向）', async (path) => {
+  ])('旧深链 %s ⇒ 单级「生产设置」面包屑（#6580 菜单项已移除，页面保留为重定向）', async (path) => {
     mockPathname = path
     await act(async () => {
       render(<Header />)
     })
-    expect(screen.getByText('企业基础设置')).toBeInTheDocument()
+    expect(screen.getByText('生产设置')).toBeInTheDocument()
     // 已移除的菜单名 / 已撤销的中转名都不得再渲染
     expect(screen.queryByText('加工项管理')).not.toBeInTheDocument()
     expect(screen.queryByText('工艺配置')).not.toBeInTheDocument()
@@ -595,7 +595,7 @@ describe('Header', () => {
     // 不得回落到 /production 的「作业单」（更具体子路径必须先命中）
     expect(screen.queryByText('作业单')).not.toBeInTheDocument()
     const nav = document.querySelector('nav')!
-    expect(nav.textContent).toBe('企业基础设置')
+    expect(nav.textContent).toBe('生产设置')
   })
 
   // 生产管理组面包屑（issue #4357）：加工单并入生产管理组。此前 /production **没有任何面包屑条目**
@@ -784,32 +784,32 @@ describe('Header', () => {
     expect(screen.getByText('员工管理')).toBeInTheDocument()
   })
 
-  it('/settings 路径面包屑（#6580 企业基础设置升为**一级项** ⇒ 单级）', async () => {
+  it('/settings 路径面包屑（#6580 生产设置升为**一级项** ⇒ 单级）', async () => {
     mockPathname = '/settings'
     await act(async () => {
       render(<Header />)
     })
     // 一级项没有父组 ⇒ 面包屑单级（与 `/products`、`/notifications` 同口径）；
     // 它**不再**归组织管理组（#6580 由组内项升为一级项）。
-    expect(screen.getByText('企业基础设置')).toBeInTheDocument()
+    expect(screen.getByText('生产设置')).toBeInTheDocument()
     expect(screen.queryByText('组织管理')).not.toBeInTheDocument()
     const nav = document.querySelector('nav')!
-    expect(nav.textContent).toBe('企业基础设置')
+    expect(nav.textContent).toBe('生产设置')
   })
 
   // 🔴 issue #6580：「参数总览」一级项已撤掉（`/settings/params` 只作旧链兼容、重定向回 `/settings`）
-  // ⇒ 该路径的兜底面包屑随之删除，落回 `/settings` 那条 ⇒ **单级**「企业基础设置」。
-  it('/settings/params（旧深链）回退「企业基础设置」单级面包屑（#6580 撤掉该一级项）', async () => {
+  // ⇒ 该路径的兜底面包屑随之删除，落回 `/settings` 那条 ⇒ **单级**「生产设置」。
+  it('/settings/params（旧深链）回退「生产设置」单级面包屑（#6580 撤掉该一级项）', async () => {
     mockPathname = '/settings/params'
     await act(async () => {
       render(<Header />)
     })
-    expect(screen.getAllByText('企业基础设置')).toHaveLength(1)
+    expect(screen.getAllByText('生产设置')).toHaveLength(1)
     expect(screen.queryByText('参数总览')).not.toBeInTheDocument()
     expect(screen.queryByText('组织管理')).not.toBeInTheDocument()
     // 单级 = 整个面包屑容器里没有分隔符（不是「碰巧只剩一项」）
     const nav = document.querySelector('nav')!
-    expect(nav.textContent).toBe('企业基础设置')
+    expect(nav.textContent).toBe('生产设置')
   })
 
   it('/agent-workspace 未知子路径回退「客服工作台」面包屑（#3081 快捷回复占位页已删除）', async () => {

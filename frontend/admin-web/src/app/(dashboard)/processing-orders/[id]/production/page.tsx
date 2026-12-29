@@ -688,9 +688,8 @@ export default function ProcessingOrderProductionPage() {
             )}
           </div>
 
-          {/* 计件汇总 */}
-          <div className="rounded-lg border border-neutral-200 bg-white p-5">
-            <h2 className="mb-3 text-base font-medium text-neutral-900">计件汇总</h2>
+          {/* 计件汇总（issue #10833：单卡双列紧凑布局，标题与合计同行由组件内含） */}
+          <div className="rounded-lg border border-neutral-200 bg-white p-4">
             <PieceworkTable summary={piecework} />
           </div>
 

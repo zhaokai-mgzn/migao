@@ -348,7 +348,7 @@ export type WashLabelOptionLabel = string
 /**
  * 该部位命中的专属唛类别（按给定类别顺序，0~N 个）。
  *
- * `optionGroups` 缺省 = 内置口径（余料带回 / 绑带）；企业基础设置里的
+ * `optionGroups` 缺省 = 内置口径（余料带回 / 绑带）；生产设置里的
  * 「专属水洗唛」开关由调用方从租户目录读出后传入（issue #10393）。
  *
  * 同一个部位**可以同时**勾「余料带回-布」与「布绑带」（参考工单就是）⇒ 返回 2 个类别 = 2 张纸。
@@ -731,7 +731,7 @@ export interface WashLabelSheetsInput {
   items?: WashLabelItemWithProductCode[] | null
   /** 订单明细：按 `itemId → skuCode` 补齐快照行缺的 `productCode`（issue #10437；可缺省） */
   orderItems?: readonly WashLabelOrderItemIdentity[] | null
-  /** 租户级专属唛类别（企业基础设置 → 特殊选项）；缺省 = 内置口径 */
+  /** 租户级专属唛类别（生产设置 → 特殊选项）；缺省 = 内置口径 */
   optionGroups?: readonly WashLabelOptionGroup[] | null
 }
 
@@ -818,7 +818,7 @@ export interface WashLabelSource {
   items?: WashLabelItemWithProductCode[] | null
   /** 订单明细：按 `itemId → skuCode` 补齐快照行缺的 `productCode`（issue #10437；可缺省） */
   orderItems?: readonly WashLabelOrderItemIdentity[] | null
-  /** 租户级专属唛类别（企业基础设置 → 特殊选项）；缺省 = 内置口径 */
+  /** 租户级专属唛类别（生产设置 → 特殊选项）；缺省 = 内置口径 */
   optionGroups?: readonly WashLabelOptionGroup[] | null
 }
 

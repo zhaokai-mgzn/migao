@@ -3064,12 +3064,14 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
               {/* 图片识别快通道（issue #5321 包 1；**2026-09-28 起入口挂在「商品信息」标题行**）——
                   本卡不再放入口：识别一次产出的是「明细 + 收货信息 + 备注」，
                   商家在商品信息那里点一次即预填本卡（识别到的收货字段仍带 `RecognizedBadge`）。 */}
-              {/* issue #10189：收货信息置顶后横向铺开 —— 姓名 / 手机 / 地址 / 安装小区同排（xl 六列，
-                  地址与安装小区各占两列）；窄屏仍单列/两列。 */}
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6">
-                <div className="flex items-start gap-2">
+              {/* issue #10189：收货信息置顶后横向铺开；issue #10832：收货地址加宽、安装小区限 10 字；
+                  issue #10840（用户裁定）：安装小区移到常用物流前面同一行（宽度不变），收货地址再拉长
+                  占满第一行剩余空间（12 列：姓名 2 / 手机 2 / 地址 8；第二行：安装小区 3 / 常用物流 9）。 */}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-12">
+                <div className="flex items-start gap-2 xl:col-span-2">
                   <Input
                     label="收货人姓名"
+                    data-testid="orders-new-receiver-name"
                     placeholder="请输入收货人姓名"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
@@ -3080,7 +3082,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     <RecognizedBadge fieldKey="customerName" />
                   )}
                 </div>
-                <div className="flex items-start gap-2">
+                <div className="flex items-start gap-2 xl:col-span-2">
                   <Input
                     label="手机号"
                     placeholder="请输入 11 位手机号"
@@ -3094,9 +3096,10 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     <RecognizedBadge fieldKey="customerPhone" />
                   )}
                 </div>
-                <div className="flex items-start gap-2 md:col-span-2 xl:col-span-2">
+                <div className="flex items-start gap-2 md:col-span-2 xl:col-span-8">
                   <Input
                     label="收货地址"
+                    data-testid="orders-new-receiver-address"
                     placeholder="请输入详细收货地址"
                     value={customerAddress}
                     onChange={(e) => setCustomerAddress(e.target.value)}
@@ -3110,28 +3113,28 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 {/* **安装小区**（issue #7856，用户 2026-10-26）：「客户要求我们备注窗帘未来安装给哪个小区」。
                     它是**订单级**的一个值，且与上面的收货地址**不是同一个事实**（货发给窗帘店、
                     帘子装进客户家）⇒ 并排摆开、各自独立录入。选填：不参与必填校验、不阻塞提交。 */}
-                <div className="md:col-span-2 xl:col-span-2">
+                <div className="md:col-span-2 xl:col-span-3">
                   <Input
                     label="安装小区"
-                    placeholder="例：春江花园 3栋2单元（选填，随货打印给安装/分拣用）"
+                    data-testid="orders-new-install-community"
+                    placeholder="例：春江花园"
                     value={installCommunity}
                     onChange={(e) => setInstallCommunity(e.target.value)}
                     maxLength={INSTALL_COMMUNITY_MAX_LENGTH}
                   />
                 </div>
-              </div>
               {/* 常用物流/快递（issue #4874 / #10825）：单一承运商下拉 —— 选项 = 「未指定」+ 承运商词表
                   （`lib/logistics.ts` 单一真值），选中承运商按其归属带出 `logisticsType`（express / logistics）；
                   常驻展开、无折叠文案；宽度按最长选项自适应。提交仍为顶层 `logisticsType` / `logisticsCompany`。 */}
               <div
                 id="logistics-section"
                 data-testid="logistics-section"
-                className="mt-2 rounded border border-neutral-200 bg-neutral-50/40 px-3 py-2"
+                className="md:col-span-2 xl:col-span-9 rounded border border-neutral-200 bg-neutral-50/40 px-3 py-2"
               >
-                <div>
+                <div className="flex items-center gap-2">
                   <label
                     htmlFor="order-logistics-type"
-                    className="block text-sm font-medium text-neutral-700 mb-1.5"
+                    className="shrink-0 text-sm font-medium text-neutral-700"
                   >
                     常用物流/快递
                   </label>
@@ -3140,7 +3143,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     data-testid="order-logistics-type"
                     value={logisticsCompany}
                     onChange={(e) => handleLogisticsCarrierChange(e.target.value)}
-                    className={cn(SELECT_CONTROL, 'w-auto max-w-full')}
+                    className={cn(SELECT_CONTROL, 'w-full min-w-0 flex-1')}
                   >
                     {/* 「未指定」是真值：客户没录过常用物流时**不编造**「快递」（#4419 口径） */}
                     <option value="">未指定</option>
@@ -3156,6 +3159,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     </p>
                   )}
                 </div>
+              </div>
               </div>
             </div>
           </Card>
@@ -3853,7 +3857,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                         href={PRICING_ENTRY}
                         className="underline underline-offset-2 hover:text-amber-900"
                       >
-                        企业基础设置 → 加工费组合
+                        生产设置 → 加工费组合
                       </Link>
                     </p>
                   </div>

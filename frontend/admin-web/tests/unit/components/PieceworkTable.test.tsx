@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import PieceworkTable from '@/components/production/PieceworkTable'
 import type { PieceworkSummary } from '@/types'
 
@@ -135,6 +135,91 @@ describe('PieceworkTable', () => {
       .join('\n')
     expect(COMPONENT_SRC).toContain("from '@/lib/operation-display'")
     expect(code).not.toMatch(/item\.operation/)
+  })
+})
+
+/**
+ * issue #10833：计件汇总改单卡双列紧凑布局 —— 标题/合计同行、公式收进 ⓘ 悬浮提示、
+ * 单列超过 8 条默认折叠并提供「展开全部 / 收起」切换（工序列与工人列各自独立）。
+ */
+describe('PieceworkTable 紧凑布局（issue #10833）', () => {
+  const manyOperations = Array.from({ length: 10 }, (_, i) => ({
+    operation: `工序${i + 1}`,
+    amount: i + 1,
+  }))
+  const manyWorkers = Object.fromEntries(
+    Array.from({ length: 10 }, (_, i) => [`工人${i + 1}`, i + 1]),
+  )
+
+  it('标题与计件合计渲染在一起，公式说明收进悬浮提示而非常驻文案', () => {
+    render(<PieceworkTable summary={summary} />)
+
+    expect(screen.getByRole('heading', { name: '计件汇总' })).toBeInTheDocument()
+    expect(screen.getByTestId('piecework-total')).toHaveTextContent('¥184.50')
+
+    const hint = screen.getByTestId('piecework-formula-hint')
+    expect(hint).toHaveAttribute(
+      'title',
+      expect.stringContaining('Σ 合格数量 × 工序单价 × 系数，不含返工/报废'),
+    )
+    // 公式只在 title（悬浮提示）里，不再作为常驻正文占一行
+    expect(screen.queryByText(/Σ 合格数量/)).not.toBeInTheDocument()
+  })
+
+  it('工序超过 8 条默认只渲染前 8 条，点「展开全部」显示全部，点「收起」恢复', () => {
+    render(
+      <PieceworkTable
+        summary={{ total: 55, per_worker: manyWorkers, per_operation: manyOperations }}
+      />,
+    )
+
+    expect(screen.getByTestId('piecework-operation-0')).toBeInTheDocument()
+    expect(screen.getByTestId('piecework-operation-7')).toBeInTheDocument()
+    expect(screen.queryByTestId('piecework-operation-8')).not.toBeInTheDocument()
+
+    const toggle = screen.getByTestId('piecework-operation-toggle')
+    expect(toggle).toHaveTextContent('展开全部')
+    fireEvent.click(toggle)
+    expect(screen.getByTestId('piecework-operation-9')).toBeInTheDocument()
+    expect(screen.getByTestId('piecework-operation-toggle')).toHaveTextContent('收起')
+    expect(screen.getByTestId('piecework-operation-toggle')).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.click(screen.getByTestId('piecework-operation-toggle'))
+    expect(screen.queryByTestId('piecework-operation-8')).not.toBeInTheDocument()
+    expect(screen.getByTestId('piecework-operation-toggle')).toHaveTextContent('展开全部')
+  })
+
+  it('工人超过 8 条同样默认折叠并可独立展开/收起', () => {
+    render(
+      <PieceworkTable
+        summary={{ total: 55, per_worker: manyWorkers, per_operation: manyOperations }}
+      />,
+    )
+
+    expect(screen.getByTestId('piecework-worker-7')).toBeInTheDocument()
+    expect(screen.queryByTestId('piecework-worker-8')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('piecework-worker-toggle'))
+    expect(screen.getByTestId('piecework-worker-9')).toBeInTheDocument()
+    // 工序列不受影响（仍保持折叠）
+    expect(screen.queryByTestId('piecework-operation-8')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('piecework-worker-toggle'))
+    expect(screen.queryByTestId('piecework-worker-8')).not.toBeInTheDocument()
+  })
+
+  it('不超过 8 条时不渲染「展开全部」按钮', () => {
+    render(<PieceworkTable summary={summary} />)
+
+    expect(screen.queryByTestId('piecework-operation-toggle')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('piecework-worker-toggle')).not.toBeInTheDocument()
+  })
+
+  it('空态也保留「计件汇总」标题', () => {
+    render(<PieceworkTable summary={null} />)
+
+    expect(screen.getByRole('heading', { name: '计件汇总' })).toBeInTheDocument()
+    expect(screen.getByText('暂无计件数据')).toBeInTheDocument()
   })
 })
 

@@ -1,6 +1,6 @@
 // case_ids: UI-054, OR-087
 /**
- * 企业基础设置 →「特殊选项」域面板（issue #10393）：
+ * 生产设置 →「特殊选项」域面板（issue #10393）：
  * 列表（语义名合并）、对客价改价（空 = 未定价）、下单可选 / 专属水洗唛开关即时保存。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'

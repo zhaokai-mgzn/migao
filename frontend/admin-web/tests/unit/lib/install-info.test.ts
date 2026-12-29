@@ -1,4 +1,4 @@
-// case_ids: OR-070
+// case_ids: OR-070, UI-218
 /**
  * 安装信息的**软限**（issue #7856）—— 前端只这一个源（`@/lib/install-info`）。
  *
@@ -16,13 +16,13 @@ import {
 } from '@/lib/install-info'
 
 describe('安装信息的软限（#7856）', () => {
-  it('安装小区 40 字 / 安装位置 12 字 —— 与后端 `OrderInstallInfo` 同值', () => {
-    expect(INSTALL_COMMUNITY_MAX_LENGTH).toBe(40)
+  it('安装小区 10 字（#10832 用户裁定）/ 安装位置 12 字', () => {
+    expect(INSTALL_COMMUNITY_MAX_LENGTH).toBe(10)
     expect(INSTALL_ROOM_MAX_LENGTH).toBe(12)
   })
 
-  it('位置上限恒严于小区上限（小区可带楼栋/单元/门牌，位置只是空间名）', () => {
-    expect(INSTALL_ROOM_MAX_LENGTH).toBeLessThan(INSTALL_COMMUNITY_MAX_LENGTH)
+  it('安装位置上限保持 12 字（#10832 只收紧安装小区到 10 字）', () => {
+    expect(INSTALL_ROOM_MAX_LENGTH).toBe(12)
   })
 })
 

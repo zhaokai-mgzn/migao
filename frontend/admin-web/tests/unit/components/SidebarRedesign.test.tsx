@@ -96,7 +96,7 @@ const HEAD_TESTID = 'sidebar-standalone-head'
 /**
  * 27 项（最前席位 → 全部分组 → 尾席位 → 独立项）的渲染顺序
  * （#5778；#5939 加「发货单」；#6404 加「库存明细」；**2026-10-06 方案 A1 重排 + 尾席位沉底**；
- *  **#6580 生产管理组收拢为 3 项、第二个一级项由「参数总览」改为「企业基础设置」**；
+ *  **#6580 生产管理组收拢为 3 项、第二个一级项由「参数总览」改为「生产设置」**；
  *  **#7087 撤销「工作台」组 + 经营看板升最前席位 + 删「每日简报」菜单项**）。
  *
  * 本表**独立写死** ⇒ 顺序被无声改回 ⇒ 本用例当场红。
@@ -108,10 +108,9 @@ const ALL_MENU_KEYS = [
   'human-sessions',
   'after-sales',
   'knowledge',
-  // 订单/商品（2026-11-06 新组）：销售订单 / 商品管理 / 价格本 / 客户列表
+  // 订单/商品（2026-11-06 新组，2026-12-29 移除价格本）：销售订单 / 商品管理 / 客户列表
   'orders',
   'products',
-  'price-books',
   'customers',
   // 生产管理（2026-11-06：计件工资移出）
   'production-board',
@@ -133,12 +132,13 @@ const ALL_MENU_KEYS = [
   // 供应链（2026-11-06：采购单 → 供应商）
   'purchase-orders',
   'suppliers',
-  // 尾席位「企业基础设置」（插在供应链之后、组织管理之前）
+  // 尾席位「生产设置」（插在供应链之后、组织管理之前）
   'settings',
   // 组织管理
   'employees',
   'roles',
   'audit-logs',
+  'enterprise-profile',
   'notifications',
 ]
 
@@ -191,9 +191,9 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
       // 且因它排在**所有分组之后** ⇒ 落在「交易管理」两项之后、「通知中心」之前；
       // 🔴 #7087：最前席位「经营看板」恒渲染（在**所有分组之前**）—— 旧形态下它此时**不渲染**
       //（属「工作台」组且该组收起）。
-      // 2026-11-06：「订单/商品」组展开 ⇒ 组内四项全渲染（销售订单 / 商品管理 / 价格本 / 客户列表）
+      // 2026-11-06：「订单/商品」组展开 ⇒ 组内三项全渲染（销售订单 / 商品管理 / 客户列表）
       expect(menuKeys()).toEqual(
-        ['dashboard', 'orders', 'products', 'price-books', 'customers', 'settings', 'notifications'],
+        ['dashboard', 'orders', 'products', 'customers', 'settings', 'notifications'],
       ),
     )
     expect(toggle('orders-products').getAttribute('aria-expanded')).toBe('true')
@@ -338,8 +338,8 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
     expect(document.querySelector('[data-menu-key="orders"]')!.textContent).toBe('')
     // 🔴 #7087：最前席位同样按「图标栏」处理（图标在、文本剥掉）
     expect(document.querySelector('[data-menu-key="dashboard"]')!.textContent).toBe('')
-    // 2026-11-06：「订单/商品」组 = 4 项（销售订单 / 商品管理 / 价格本 / 客户列表）
-    expect(within(groupEl('orders-products')).getAllByRole('link')).toHaveLength(4)
+    // 2026-11-06：「订单/商品」组 = 销售订单 / 商品管理 / 客户列表（2026-12-29 移除价格本）
+    expect(within(groupEl('orders-products')).getAllByRole('link')).toHaveLength(3)
   })
 
   it('③ 折叠态：**所有组**的项都渲染（图标栏），项 key 序列 == 27 项全量（#6404 +库存明细；#6580 生产组收拢；#7087 撤工作台组 + 最前席位）', async () => {
@@ -354,13 +354,13 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
     expect(within(groupEl('quality')).getAllByRole('link')).toHaveLength(2)
     // 仓储/物料 = 进 → 盘 → 出 → 发 → 账 → 台账 → 分析（7 项；入库单已移入）
     expect(within(groupEl('inventory-center')).getAllByRole('link')).toHaveLength(7)
-    // 订单/商品 = 销售订单 / 商品管理 / 价格本 / 客户列表（4 项）
-    expect(within(groupEl('orders-products')).getAllByRole('link')).toHaveLength(4)
+    // 订单/商品 = 销售订单 / 商品管理 / 客户列表（3 项）
+    expect(within(groupEl('orders-products')).getAllByRole('link')).toHaveLength(3)
     // 财务 = 财务对账 → 计件工资（2 项）
     expect(within(groupEl('finance-center')).getAllByRole('link')).toHaveLength(2)
     // 供应链 = 采购单 → 供应商（2 项）
     expect(within(groupEl('supply-chain')).getAllByRole('link')).toHaveLength(2)
-    expect(within(groupEl('org-center')).getAllByRole('link')).toHaveLength(3)
+    expect(within(groupEl('org-center')).getAllByRole('link')).toHaveLength(4)
     // 🔴 #7087：最前席位**不在**任何组里（它挂在 `sidebar-standalone-head` 块上）
     // 最前席位是**一项**（经营报表，#8852）
     expect(within(screen.getByTestId(HEAD_TESTID)).getAllByRole('link')).toHaveLength(1)

@@ -49,14 +49,14 @@ public class WaybillUnsupportedException extends BusinessException {
     public static WaybillUnsupportedException of(String carrierCode, String ability) {
         return new WaybillUnsupportedException(CODE, null,
                 "承运商「" + displayOf(carrierCode) + "」尚未接入" + ability,
-                "请改用手填单号（发货页的「快递单号」输入框）；或在「企业基础设置 → 物流取号」切换到已接入的承运商。");
+                "请改用手填单号（发货页的「快递单号」输入框）；或在「生产设置 → 物流取号」切换到已接入的承运商。");
     }
 
     /** 租户当前承运商没有取号能力时，在服务层兜底抛出（= manual 兜底的口径）。 */
     public static WaybillUnsupportedException manualFallback(String carrierDisplayName) {
         return new WaybillUnsupportedException(CODE, null,
                 "承运商「" + carrierDisplayName + "」未接入取号，本次按手填单号处理",
-                "请在手填「快递单号」后点「确认发货」；如需自动取号，请在「企业基础设置 → 物流取号」完成授权并接入承运商。");
+                "请在手填「快递单号」后点「确认发货」；如需自动取号，请在「生产设置 → 物流取号」完成授权并接入承运商。");
     }
 
     /**
@@ -92,14 +92,14 @@ public class WaybillUnsupportedException extends BusinessException {
     private static String suggestionOf(String reason) {
         return switch (reason) {
             case "NOT_AUTHORIZED" ->
-                    "请到「企业基础设置 → 物流取号」阅读并同意授权条款后再取号；急用可先手填单号发货。";
+                    "请到「生产设置 → 物流取号」阅读并同意授权条款后再取号；急用可先手填单号发货。";
             case "DISABLED" ->
-                    "请在「企业基础设置 → 物流取号」打开开关；或先手填单号发货。";
+                    "请在「生产设置 → 物流取号」打开开关；或先手填单号发货。";
             case "NO_VERIFIED_ACCOUNT" ->
-                    "请在「企业基础设置 → 物流取号」录入面单账号并点「验证」，验证通过后即可自动取号。";
+                    "请在「生产设置 → 物流取号」录入面单账号并点「验证」，验证通过后即可自动取号。";
             case "CARRIER_NOT_VERIFIED" ->
-                    "请在「企业基础设置 → 物流取号」为这家承运商录入账号并验证，或改用已验证的承运商。";
-            default -> "请到「企业基础设置 → 物流取号」检查授权与账号状态；急用可先手填单号发货。";
+                    "请在「生产设置 → 物流取号」为这家承运商录入账号并验证，或改用已验证的承运商。";
+            default -> "请到「生产设置 → 物流取号」检查授权与账号状态；急用可先手填单号发货。";
         };
     }
 

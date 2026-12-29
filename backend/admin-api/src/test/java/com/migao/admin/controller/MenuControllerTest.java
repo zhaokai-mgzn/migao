@@ -60,7 +60,7 @@ class MenuControllerTest {
      *  `product-center` 撤销）。
      *  🔴 2026-10-17（issue #7087，用户裁定「经营看板直接作为一级菜单，移除工作台」）：
      *  「**工作台**」组**整组撤销** ⇒ **五组**；顶层另混有**三个一级项**（最前席位「经营看板」+
-     *  尾席位「商品管理」「企业基础设置」），它们**不是组**（见 `topLevelStandaloneItemMirrorsFrontend`）。 */
+     *  尾席位「商品管理」「生产设置」），它们**不是组**（见 `topLevelStandaloneItemMirrorsFrontend`）。 */
     private static final List<String> GROUP_KEYS = List.of(
             "customer-service", "orders-products", "production-center", "quality",
             "inventory-center", "finance-center", "supply-chain", "org-center");
@@ -82,8 +82,8 @@ class MenuControllerTest {
             "经营报表",
             // 客户服务（2026-11-06 用户裁定：在线接待 → 售后工单 → 知识库）
             "在线接待", "售后工单", "知识库",
-            // 订单/商品（2026-11-06 用户裁定：销售订单 / 商品管理 / 价格本 / 客户列表）
-            "订单管理", "商品管理", "价格本", "客户列表",
+            // 订单/商品（2026-11-06 用户裁定；2026-12-29 移除价格本）：销售订单 / 商品管理 / 客户列表
+            "订单管理", "商品管理", "客户列表",
             // 生产管理（2026-11-06：计件工资移出 → 财务）
             "作业单", "批量派单",
             // 质量管理（2026-11-06 正名）
@@ -94,12 +94,10 @@ class MenuControllerTest {
             "财务对账", "计件工资",
             // 供应链（2026-11-06：入库单移出）
             "采购单", "供应商",
-            // 组织管理（issue #10561：操作日志从企业基础设置页内摘出，作为该组二级菜单）
-            "员工管理", "岗位权限", "操作日志",
-            // 组内的**权限码节点**（无 path、不是菜单项）：只为让经营域的码仍可授予
-            "企业基础设置（经营域）",
+            // 组织管理（issue #10561：操作日志；issue #10828：企业资料 —— 均从生产设置页内摘出）
+            "员工管理", "岗位权限", "操作日志", "企业资料",
             // 尾席位一级项（#8086：只剩它一项）
-            "企业基础设置");
+            "生产设置");
 
     /** 动作码节点（非菜单项）2 个，**统一追加在组尾**：order:detail / employee:create。
      *  🔴 2026-09-29（#5778）：原 4 个 → **2 个** —— 「新增商品」/「商品分类管理」两个节点原挂在
@@ -116,10 +114,10 @@ class MenuControllerTest {
 
     /** 顶层**一级项**名（`children` 为空、直接跳转的那些，**不属于任何组**）。
      *  🔴 2026-10-17（issue #7087）起**三个**：**最前席位**「经营看板」（前端 `standaloneHeadItems`
-     *  的对应物）+ 尾席位「商品管理」「企业基础设置」（#6580 的席位）—— 它们不参与 `allChildren`
+     *  的对应物）+ 尾席位「商品管理」「生产设置」（#6580 的席位）—— 它们不参与 `allChildren`
      *  的组内计数，由 `topLevelStandaloneItems` 单独断言（避免两处都算它们 ⇒ 重复计数）。 */
     private static final List<String> TOP_LEVEL_STANDALONE_LABELS =
-            List.of("经营报表", "企业基础设置");
+            List.of("经营报表", "生产设置");
 
     /**
      * 拉取菜单树 DOM —— jsonPath 的过滤表达式对「单元素结果是否解包」语义不稳，
@@ -199,19 +197,19 @@ class MenuControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data").isArray())
                 // 🔴 2026-10-17（issue #7087）：**最前席位一级项「经营看板」+ 五大组 + 两个尾席位一级项
-                // 「商品管理」「企业基础设置」= 8 个顶层条目**（与「六大组 + 两个一级项」同数不同序：
+                // 「商品管理」「生产设置」= 8 个顶层条目**（与「六大组 + 两个一级项」同数不同序：
                 //  「工作台」组撤销、经营看板由组内项升为最前席位一级项、「每日简报」项删除）。
                 .andExpect(jsonPath("$.data.length()").value(10));
     }
 
     @Test
-    @DisplayName("新 IA：顶层 = 最前席位「经营报表」→ 分组 ─→ 尾席位「企业基础设置」→ 组织管理；一级项共两项")
+    @DisplayName("新 IA：顶层 = 最前席位「经营报表」→ 分组 ─→ 尾席位「生产设置」→ 组织管理；一级项共两项")
     void topLevelStandaloneItemMirrorsFrontend() throws Exception {
         JsonNode tree = fetchTree();
         var tops = topLevelStandaloneItems(tree);
         // 🔴 2026-10-29（issue #8086）：商品管理已降入「基础资料」组 ⇒ 顶层一级项 4 → **3**
         assertEquals(2, tops.size(),
-                "顶层一级项应恰有 2 个（经营报表 / 企业基础设置）—— 实得 = " + labels(tree));
+                "顶层一级项应恰有 2 个（经营报表 / 生产设置）—— 实得 = " + labels(tree));
         // 🔴 2026-10-17（issue #7087，用户裁定「经营看板直接作为一级菜单，移除工作台」）：
         // 第 1 个顶层一级项 = 「经营看板」，落在**最前席位**（= 整个顶层序列的第 0 项）——
         // 前端 `menu.ts` 的 `standaloneHeadItems` 的对应物。为什么**必须最前**：`landingPath()` =
@@ -221,11 +219,11 @@ class MenuControllerTest {
         // 最前席位只剩**一项**（节点码 / 路径一字不动 = 零授权 delta）。
         assertEquals("经营报表", tops.get(0).path("label").asText(),
                 "第 1 个顶层一级项必须是「经营报表」—— 实得 = " + labels(tree));
-        // 🔴 #8086：尾席位只剩「企业基础设置」（商品管理已进「基础资料」组）
-        assertEquals("企业基础设置", tops.get(1).path("label").asText(),
-                "第 2 个顶层一级项必须是「企业基础设置」—— 实得 = " + labels(tree));
+        // 🔴 #8086：尾席位只剩「生产设置」（商品管理已进「基础资料」组）
+        assertEquals("生产设置", tops.get(1).path("label").asText(),
+                "第 2 个顶层一级项必须是「生产设置」—— 实得 = " + labels(tree));
         // 顶层**位次**（2026-11-06 用户裁定；#8852 最前席位合并后整体前移一位）：
-        // [0] 经营报表 → [1..7] 七个组 → [8] 尾席位「企业基础设置」→ [9] 组织管理。
+        // [0] 经营报表 → [1..7] 七个组 → [8] 尾席位「生产设置」→ [9] 组织管理。
         // 判据 = 三源同构守卫的顶层布局序列
         //（tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py）。
         assertEquals("dashboard:view", tree.get(0).path("code").asText(),
@@ -235,7 +233,7 @@ class MenuControllerTest {
         assertEquals(GROUP_KEYS.subList(0, GROUP_KEYS.size() - 1), codes(tree).subList(1, GROUP_KEYS.size()),
                 "顶层第 1~7 项必须依次是「客户服务 … 供应链」七个组 —— 实得 = " + codes(tree));
         assertEquals("production:view", tree.get(tree.size() - 2).path("code").asText(),
-                "顶层倒数第 2 项必须是尾席位一级项「企业基础设置」—— 实得 = " + codes(tree));
+                "顶层倒数第 2 项必须是尾席位一级项「生产设置」—— 实得 = " + codes(tree));
         assertEquals("org-center", tree.get(tree.size() - 1).path("code").asText(),
                 "顶层末项必须是「组织管理」组（尾席位插在它之前）—— 实得 = " + codes(tree));
         assertEquals("production:view", tops.get(1).path("code").asText());
@@ -310,16 +308,16 @@ class MenuControllerTest {
     }
 
     @Test
-    @DisplayName("订单/商品组（2026-11-06 新组）：销售订单 + 商品管理 + 价格本 + 客户列表 + 组尾动作码（订单详情）")
+    @DisplayName("订单/商品组（2026-11-06 新组；2026-12-29 移除价格本）：销售订单 + 商品管理 + 客户列表 + 组尾动作码（订单详情）")
     void ordersProductsGroupMirrorsMenuTs() throws Exception {
         JsonNode op = group(fetchTree(), "orders-products");
         assertEquals("订单/商品", op.path("label").asText());
         // 组内顺序 = 用户 2026-11-06 逐字：销售订单 → 商品管理 → 价格本 → 客户列表（开单链）
         // 旧「交易管理」（销售订单 / 财务对账）与「基础资料」（商品管理 / 客户列表 / 供应商 / 价格本）
         // 两组已合并，财务对账移入「财务」组、供应商移入「供应链」组。
-        assertEquals(List.of("订单管理", "商品管理", "价格本", "客户列表", "订单详情"),
+        assertEquals(List.of("订单管理", "商品管理", "客户列表", "订单详情"),
                 labels(op.path("children")));
-        assertEquals(List.of("order:view", "product:view", "order:list", "customer:view", "order:detail"),
+        assertEquals(List.of("order:view", "product:view", "customer:view", "order:detail"),
                 codes(op.path("children")));
     }
 
@@ -392,15 +390,15 @@ class MenuControllerTest {
     }
 
     @Test
-    @DisplayName("组织管理组：员工管理/岗位权限/操作日志/企业基础设置（经营域，权限码节点） + 组尾动作码（新增员工）")
+    @DisplayName("组织管理组：员工管理/岗位权限/操作日志/企业资料 + 组尾动作码（新增员工）")
     void orgCenterGroupMirrorsMenuTs() throws Exception {
         JsonNode org = group(fetchTree(), "org-center");
         assertEquals("组织管理", org.path("label").asText());
         // 🔴 2026-10-09（issue #6580）：第 3 项由「企业基础信息」菜单项改为**权限码节点**
-        // 「企业基础设置（经营域）」——菜单项本体已升为**顶层一级项**（见
+        // 「生产设置（经营域）」——菜单项本体已升为**顶层一级项**（见
         // `topLevelStandaloneItemMirrorsFrontend`），这里保留的是**经营域权限码**的挂载点
         //（否则 `system:manage` 会从权限勾选树上消失，页内经营域永远无法授予）。
-        assertEquals(List.of("员工管理", "岗位权限", "操作日志", "企业基础设置（经营域）", "新增员工"),
+        assertEquals(List.of("员工管理", "岗位权限", "操作日志", "企业资料", "新增员工"),
                 labels(org.path("children")));
         // issue #5291：岗位权限节点改挂**读**码 system:view；
         // issue #10561：「操作日志」节点码 = system:manage（与经营域码节点同码）。
@@ -442,7 +440,7 @@ class MenuControllerTest {
         List<String> all = labels(allChildren(tree));
         for (String name : MENU_ITEM_LABELS) {
             int expected = 1;
-            // 顶层**一级项**（「经营看板」「商品管理」「企业基础设置」）是**叶子** ⇒ 不在 `allChildren`
+            // 顶层**一级项**（「经营看板」「商品管理」「生产设置」）是**叶子** ⇒ 不在 `allChildren`
             // （它们不属于任何组），改在顶层一级项集合里各断言恰好一次。
             // ⚠️ 这里按**名单**判断而不是按名字硬编码：将来再加一级项，忘了登记就会落到下面那条
             // 「组内节点出现次数不是 1」上 ⇒ 当场红（不会静默跳过）。
@@ -459,8 +457,7 @@ class MenuControllerTest {
             assertEquals(1, all.stream().filter(action::equals).count(),
                     "动作码节点「" + action + "」缺失或重复（实得全表 = " + all + "）");
         }
-        // 组内节点总数 = **25 个组内菜单项** + 1 个组内权限码节点（企业基础设置（经营域））
-        // + **4 个动作码节点** = 30（按名单现取，见下方公式）。
+        // 组内节点总数 = **26 个组内菜单项**（含 issue #10828 的「企业资料」）+ **4 个动作码节点**。
         // （#5939：菜单项 21 → 22；#6404：+「库存明细」；#6573：新增的是顶层一级项 ⇒ 组内项不变；
         //   🔴 #6759：动作码节点 2 → 4 —— 运行时追加「加工单操作」/「入库单操作」⇒ 这里按**现取表长**
         //   算，两处都不会漏算或重复计数。
@@ -665,10 +662,10 @@ class MenuControllerTest {
         // 只剩**一个**承载节点「经营报表」（旧形态是两个最前席位一级项）。
         assertEquals(List.of("经营报表"), carriers.get("dashboard:view"),
                 "`dashboard:view` 在真树上的承载节点（#8852 合并后只剩经营报表）");
-        assertEquals(List.of("作业单", "计件工资", "企业基础设置"), carriers.get("production:view"),
+        assertEquals(List.of("作业单", "计件工资", "生产设置"), carriers.get("production:view"),
                 "`production:view` 在真树上的承载节点（「同屏重复 / 名实不符」的语料）");
         // 逐点反向对照：两个同码后继节点在树上存在、但不得带任何标注
-        for (String label : List.of("计件工资", "企业基础设置")) {
+        for (String label : List.of("计件工资", "生产设置")) {
             List<JsonNode> flat = allNodes(tree);
             assertEquals(1, flat.stream().filter(n -> label.equals(n.path("label").asText())).count(),
                     "前置：真树上应恰有一个「" + label + "」节点（没有它这条对照就没有对象）");
@@ -689,7 +686,9 @@ class MenuControllerTest {
         perNodeAnnotations.put("经营报表", List.of("数据"));
         perNodeAnnotations.put("作业单", List.of("计件工资报表", "生产待办"));
         perNodeAnnotations.put("计件工资", List.of("计件工资报表", "生产待办"));
-        perNodeAnnotations.put("企业基础设置", List.of("计件工资报表", "生产待办"));
+        // issue #10828：生产设置 vs 生产待办 现在共享「生产」二字 ⇒ 要保留判据②「无任何公共子串」红证，
+        // 这里只放与节点名零公共字的「计件工资报表」。
+        perNodeAnnotations.put("生产设置", List.of("计件工资报表"));
 
         // 真值（承载关系）现取自真树 —— 注入的只是「标注怎么落」，不是另抄一张承载表
         Map<String, List<String>> carriers = carrierLabelsByCode(fetchTree());
@@ -711,13 +710,13 @@ class MenuControllerTest {
                 .filter(label -> !carriers.getOrDefault(codeOf(label), List.of()).isEmpty())
                 .filter(label -> carriers.get(codeOf(label)).indexOf(label) > 0)
                 .toList();
-        assertEquals(List.of("计件工资", "企业基础设置"), offenders,
+        assertEquals(List.of("计件工资", "生产设置"), offenders,
                 "名实不符的**非首承载节点**必须恰是这两个（实得 = " + offenders + "）");
         List<String> unrelated = offenders.stream()
                 .filter(label -> perNodeAnnotations.get(label).stream().noneMatch(title -> sharesAChar(label, title)))
                 .toList();
-        assertEquals(List.of("企业基础设置"), unrelated,
-                "真语料里「无任何公共子串」的那个节点（企业基础设置命中两个面）—— 判据②当场红");
+        assertEquals(List.of("生产设置"), unrelated,
+                "真语料里「无任何公共子串」的那个节点（生产设置命中两个面）—— 判据②当场红");
 
         // 判据④（相关的一律不许判红）：节点名与面名有公共子串 ⇒ 不在上面任何一份清单里
         for (String[] related : List.of(new String[]{"售后工单", "售后处理"}, new String[]{"入库单", "入库过账"})) {
@@ -823,7 +822,7 @@ class MenuControllerTest {
     private static String codeOf(String label) {
         return switch (label) {
             case "经营报表" -> "dashboard:view";
-            case "作业单", "计件工资", "企业基础设置" -> "production:view";
+            case "作业单", "计件工资", "生产设置" -> "production:view";
             case "批量派单" -> "processing:view";
             // 🔴 2026-11-06 起（issue #8087 拆码后）：各单据/档案节点各挂自己的码 ——
             // `inbound:view` 只剩「入库单」（树序首个承载节点仍是它，手机端标注落在它上面）。
@@ -832,7 +831,7 @@ class MenuControllerTest {
             case "采购单" -> "purchase:view";
             case "盘点单", "出库单" -> "stock:view";
             case "商品管理", "库存明细", "省料分析" -> "product:list";
-            case "订单管理", "价格本", "发货单" -> "order:list";
+            case "订单管理", "发货单" -> "order:list";
             case "余料台账" -> "processing:manage";
             case "客户列表" -> "customer:view";
             case "知识库" -> "knowledge:view";
@@ -841,7 +840,7 @@ class MenuControllerTest {
             case "财务对账" -> "finance:view";
             case "员工管理" -> "employee:list";
             case "岗位权限" -> "system:view";
-            case "企业基础设置（经营域）" -> "system:manage";
+            case "企业资料" -> "system:manage";
             case "在线接待" -> "agent:session";
             case "售后工单" -> "after_sales:view";
             default -> throw new IllegalArgumentException("真语料里没有这个节点：" + label);

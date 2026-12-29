@@ -19,7 +19,7 @@ P3 做三件事，**都不改行为**（零 delta）：
 |---|---|---|
 | `pages[]`（**新进清单**） | 28 页：`gate` 菜单可见码 + `units` 第一屏读码 → 端点 + 逐页 `visibility_rule` | 四跳现取（菜单节点 → 页面锚点 → `lib/api.ts` → Java 生效码） |
 | C1 / C3 码列 | `menu_node_codes`（36 节点）/ `auth_menu_codes`（27 条） | `parse_menu_ts_nodes` / `parse_menus()['auth']` |
-| C4 守卫码列 | `route_guard_codes`（每页 `path → gate`） | `parse_route_guard`（39 条前缀） |
+| C4 守卫码列 | `route_guard_codes`（每页 `path → gate`） | `parse_route_guard`（40 条前缀） |
 | 页面面两张台账 | `multi_code_pages`（一页多码）/ `parity_residual_pages`（节点码 ≠ 页面读码） | `MULTI_READ_ENDPOINT_PAGES`（0）/ `MENU_READ_PARITY_RESIDUALS`（0） |
 | 可见性 | `visibility`（按 `visibility_rule` 把 units 投影成「看得见该菜单的岗位集」） | 现值岗位集（`seed` ∪ `fallback` 的持码者） |
 
@@ -61,8 +61,8 @@ P3 的派生**必须保留「一页多码」这一结构事实**（一页并发*
 
 ## 覆盖面（**覆盖不到什么**，与设计 §5.3 逐条对齐）
 
-- 🔴 **C2（`MenuController` 的 `MENU_TREE` 码列）不由 `pages[]` 派生**：它有 5 个**动作节点**
-  （新增员工 / 订单详情 / 企业基础设置（经营域）/ 加工单操作 / 入库单操作 —— 不是页面）且「经营看板」节点无码而控制器有码
+- 🔴 **C2（`MenuController` 的 `MENU_TREE` 码列）不由 `pages[]` 派生**：它有 4 个**动作节点**
+  （新增员工 / 订单详情 / 加工单操作 / 入库单操作 —— 不是页面）且「经营看板」节点无码而控制器有码
   ⇒ 它的码列不属「页面 → 码」面（现值由 M1 形态面 `menu-tree` 登记）。登记在 `NON_DERIVED_FACES`。
 - **岗位全集 = 种子 ∪ 回退**（8 个）。租户自建的岗位（`roles` 表里新建的角色）**读不到** ⇒ 可见性投影
   对它们**未取证** —— 设计 §3.4 问题 3 第 1 行登记的 `/dashboard` delta 正落在这里（零权限的自定义岗位
@@ -123,9 +123,9 @@ P3_COPY_FACES = ("page-first-screen-anchors", "page-parity-residual-ledger", "ro
 #: issue #5977）；`/processing` 走的是另一张表（**同一页的第二前缀**，该页 `path` 是 `/production/processing`）。
 ROUTE_PREFIX_ALIASES = {
     # 🔴 2026-10-09（issue #6580）：「加工项管理」菜单节点已移除 ⇒ 别名目标从它改钉**合并后的
-    # 入口节点**「企业基础设置」（`/settings`，gate = `production:view`）—— `/processing` 是
+    # 入口节点**「生产设置」（`/settings`，gate = `production:view`）—— `/processing` 是
     # `/production/processing`（→ 重定向 `/settings`）的**同一页第二前缀**，两者码逐字相同。
-    "/processing": "企业基础设置",
+    "/processing": "生产设置",
 }
 ROUTE_PREFIX_EXCEPTIONS = {
     # 缺料风险（issue #6282）：本包只落**页面本体**，尚无侧边栏节点 ⇒ 该前缀不属「页面 → 码」面
@@ -162,14 +162,14 @@ ROUTE_PREFIX_EXCEPTIONS = {
         "（判据 11③ 的 `ROUTE_WITHOUT_MENU_NODE` 同款理由）"
     ),
     # 🔴 2026-10-09（issue #6580）：下面三条是**菜单项已移除、路由保留**的旧入口兼容前缀
-    #（仓内口径：旧深链不 404）。它们的**新入口**分别是 `/settings`（企业基础设置）——
+    #（仓内口径：旧深链不 404）。它们的**新入口**分别是 `/settings`（生产设置）——
     # 但按本台账的口径，一条前缀只能钉「它是某一页的 `path`」（别名）或「它不属于页面→码面」
     #（例外，本条）；这三个路径**本身都不是任何在册页面的 `path`** ⇒ 逐条具名。
     # 🔴 **本三条让本账台上限 4 → 7（同 PR 显式、diff 里看得见）**：不是放宽门禁 ——
     # 台账的机制就是「非派生前缀必须具名」，不登记才是假绿（同 issue #5977 的 4 条那次）。
     # 台账**仍只许缩短**（销掉任一条 ⇒ 红）。
     "/production/processing": (
-        "「加工项管理」菜单项已移除（issue #6580：功能体并入 `/settings` 企业基础设置页内的配置域）"
+        "「加工项管理」菜单项已移除（issue #6580：功能体并入 `/settings` 生产设置页内的配置域）"
         "⇒ 本前缀只作旧链兼容（重定向 `/settings?domain=processing-fee`），不属「页面 → 码」面"
         "（判据 11③ 的 `ROUTE_WITHOUT_MENU_NODE` 同款理由）；守卫码 = 新入口页的 `production:view`"
     ),
@@ -222,6 +222,10 @@ ROUTE_PREFIX_EXCEPTIONS = {
         "（判据 11③ 的 `ROUTE_WITHOUT_MENU_NODE['/reports']` 同款理由）；"
         "守卫码 = 新入口页的 `dashboard:view`（一字未动，零授权 delta）"
     ),
+    "/price-books": (
+        "「价格本」二级菜单已移除（issue #10837：页面与路由保留）⇒ 不再是菜单节点 → 页投影的一环"
+        "（清单 `pages[]` 已销账），但页面与守卫前缀保留、码仍是 `order:list`"
+    ),
 }
 
 #: 页面存在、但**守卫码 ≠ 该页 `gate`** 的前缀 —— 逐条具名（只许缩短；**P4 后 0 条**）。
@@ -249,18 +253,6 @@ ACTION_NODE_CODES: dict[str, dict[str, str]] = {
             "由本文件末尾的 `test_every_grantable_code_has_a_server_side_enforcement_point` 兜住。"
         ),
         "owner": "交易管理组菜单面 + 本判据的动作节点台账 + 零消费元守卫",
-    },
-    # 🔴 2026-10-09（issue #6580）新增：`MenuController` 的 org-center 组里那个**权限码节点**
-    # 「企业基础设置（经营域）」（码 = `system:manage`）—— 它**没有 `path`**、也不是菜单项。
-    # **为什么它必须存在**：合并后菜单项 `/settings` 的节点码改成了 `production:view`（生产配置面
-    # 的唯一入口要对真实配置者可见），而该页**经营域**（企业信息 / AI 客服 / 工人端页面 / 通知设置）
-    # 的读端点仍挂 `system:manage` ⇒ 若不留这个节点，那个码会从**权限勾选树**里彻底消失
-    # （页内经营域永远无法授予，只能靠 DB 手改）。
-    # 它**不是**「页面 → 码」面的一员（无 path）⇒ 按本台账口径必须具名（未登记即红）。
-    "企业基础设置（经营域）": {
-        "code": "system:manage",
-        "reason": "只为让经营域的权限码**仍可授予**而保留的权限码节点（不是菜单项、没有 path）：菜单项 `/settings` 已改挂 `production:view`，该码在本页经营域（企业信息 / AI 客服 / 工人端页面 / 通知设置）上仍是实际生效码",
-        "owner": "企业基础设置页的经营域 + `MenuController` 的 org-center 组 + 本判据的动作节点台账",
     },
     # 🔴 2026-10-12（issue #6759）新增两条：**手机端写码**进权限勾选树（用户当日裁定）。
     # 两条都**没有 `path`**、不是菜单项 ⇒ 不属「页面 → 码」面（按本台账口径必须具名）。
@@ -313,9 +305,9 @@ VISIBILITY_GAP_REASONS = {
 #: **不由 `pages[]` 派生**的面（**只许缩短**）：每条写清为什么它不属「页面 → 码」。
 NON_DERIVED_FACES = (
     {
-        "face": "C2：`backend/admin-api/src/main/java/com/migao/admin/controller/MenuController.java` 的 `MENU_TREE` 码列（31 条）",
+        "face": "C2：`backend/admin-api/src/main/java/com/migao/admin/controller/MenuController.java` 的 `MENU_TREE` 码列（30 条）",
         "reason": (
-            "它有 5 个**动作节点**（新增员工 / 订单详情 / 企业基础设置（经营域）/ 加工单操作 / 入库单操作 —— 不是页面，没有 `path`）"
+            "它有 4 个**动作节点**（新增员工 / 订单详情 / 加工单操作 / 入库单操作 —— 不是页面，没有 `path`）"
             "且「经营看板」节点无码而控制器给 `dashboard:view` ⇒ 它的码列是「权限目录」语义，"
             "不属「页面 → 码」面（设计 §2.4 把 C2 与 C1/C3/C4 分开列）。现值由 M1 形态面 `menu-tree` 登记。"
         ),
@@ -450,12 +442,12 @@ FROZEN_CEILINGS: tuple[dict, ...] = (
     {
         "id": "ACTION_NODE_CODES",
         "count": lambda: len(ACTION_NODE_CODES),
-        "ceiling": 5,
+        "ceiling": 4,
         "grew_by": "`menu_column_problems`（『动作节点必须具名登记』具名报出是哪一个节点；已销账的陈旧条目同样红）",
         "reason": (
             "C2/C3 里**不是页面**的菜单节点（没有 `path`）必须逐条具名 + 码冻结 ⇒ 条目数就是"
-            "「菜单树上挂了几个动作码」。落地值 = 5（新增员工 / 订单详情 / 企业基础设置（经营域） / "
-            "加工单操作 / 入库单操作；末两条 = issue #6759 的手机端写码，本次由 4 显式抬到 5）。"
+            "「菜单树上挂了几个动作码」。落地值 = 4（新增员工 / 订单详情 / 加工单操作 / 入库单操作）；"
+            "issue #10828 起「企业资料」已是组织管理组的真实菜单页（有 path），不再占动作码节点。"
         ),
     },
     {
@@ -477,7 +469,7 @@ FROZEN_CEILINGS: tuple[dict, ...] = (
         # 只能走例外台账。**同样是具名、不是放宽**：不登记就会变成「地址栏直达不被拦」的静默形态。
         # 🔴 2026-11-09（issue #8852）10 → 11：新增 `/reports`（报表中心并入经营报表 ⇒ 只剩重定向薄壳、
         # 不再是任何在册页面的 `path`；守卫前缀保留）—— 同 PR 显式抬界，不是放宽门禁。
-        "ceiling": 13,
+        "ceiling": 14,
         "grew_by": "`route_guard_problems`（『既不是某页 `path`、也没有别名 / 例外登记 ⇒ 新增页面守卫必须先登记』具名报出）",
         "reason": (
             "C4 面里**不以页面 `path` 出现**的前缀（入口在别的页面里 / 旧深链兼容 / 子树父前缀）："
@@ -800,7 +792,7 @@ def menu_column_problems(derived: dict, present: dict) -> list[str]:
          （理由 + 谁的负责 + 码**冻结**：涨跌都要同 PR 更新）；
       ③ **只许缩短**：两张台账里登记了却已对不上 / 已不在码列里 ⇒ 红。
 
-    ⚠️ **节点集不属本面**：C2 只有 **31** 个节点、C3 只有 **27** 个（登录菜单是页面的**子集**）——
+    ⚠️ **节点集不属本面**：C2 只有 **30** 个节点、C3 只有 **27** 个（登录菜单是页面的**子集**）——
     「哪些节点进哪一列」是菜单结构的事实，不由 `pages[]` 决定；本函数只判**码**（逐条点名）。
     """
     node_gates = dict(derived["menu_node_codes"])
@@ -1409,7 +1401,7 @@ def test_p3_coverage_expansion_is_load_bearing():
         problems.append("注入一个未登记副本后 `unregistered_copies` 没报出 ⇒ 「未登记即红」是空断言")
 
     ghost = copy.deepcopy(registry)
-    ghost["sources"] = ghost["sources"] + [{"face": "page-first-screen-anchors", "file": "ghost.ts", "hits": 1}]
+    ghost["sources"] = ghost["sources"] + [{"face": "page-first-screen-anchors", "file": "ghost.ts", "hits": 29}]
     if not any("ghost.ts" in x for x in p1.stale_registrations(hits, ghost)):
         problems.append("登记的副本已不命中却没报出 ⇒ 「陈旧登记亦红」是空断言")
 

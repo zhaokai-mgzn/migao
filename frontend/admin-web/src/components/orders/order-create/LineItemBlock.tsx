@@ -224,7 +224,6 @@ export function LineItemBlock({
    * 这里**没有**第二份勾选状态，也**没有**第二套落库路径。
    */
   const [activeCategoryId, setActiveCategoryId] = useState('')
-  const [processingQuery, setProcessingQuery] = useState('')
   /**
    * 「加工费组合」块的**改价编辑态**（issue #7658，用户 2026-10-24「样式改成工艺项 · 计件单价的样式」）：
    * 读态只显示「价 + ✏️」，点铅笔才出输入框，✓ 保存 / ✕ 取消。草稿只活在本地 ⇒ 录入过程中
@@ -350,17 +349,8 @@ export function LineItemBlock({
   /** 选中的分类已不在目录里（换商品 / 目录变化）⇒ 落回第一类（不报错） */
   const activeCategory =
     processingCategoryGroups.find((g) => g.id === activeCategoryId) ?? processingCategoryGroups[0]
-  const trimmedQuery = processingQuery.trim().toLowerCase()
-  const searchingProcessing = trimmedQuery.length > 0
-  /**
-   * 可见加工项：搜索**跨分类**命中（命中即跨分类展示，并在结果里标出所属分类）；
-   * 未搜索 ⇒ 只显示**当前选中分类**的项（无分类导航时即全部平铺）。
-   */
-  const visibleProcessingItems = searchingProcessing
-    ? handPickableItems.filter((pi) => pi.name.toLowerCase().includes(trimmedQuery))
-    : activeCategory?.items ?? []
-  const categoryNameOf = (pi: ProcessingItem) =>
-    pi.categoryName || processingCategoryGroups.find((g) => g.items.includes(pi))?.name || ''
+  /** 可见加工项：issue #10840 去掉搜索 ⇒ 只显示**当前选中分类**的项（无分类导航时即全部平铺）。 */
+  const visibleProcessingItems = activeCategory?.items ?? []
   /** 该行**工艺**（#4566 派生值）—— ③ 已选摘要与 ② 工艺规格摘要**共用**同一个取值点 */
   const lineCraft = craftFromItems(line)
   /** 布料组整组无加工（issue #4493）⇒ 自动识别块也不渲染 */
@@ -971,9 +961,6 @@ export function LineItemBlock({
                           ? ` · 工艺：${lineCraft}`
                           : '')
                     : '未选',
-                  effectiveOptions.length > 0
-                    ? `特殊选项 ${effectiveOptions.length} 项`
-                    : null,
                   (line.remark ?? '').trim() !== '' ? '有备注' : null,
                 ]
                   .filter(Boolean)
@@ -989,7 +976,7 @@ export function LineItemBlock({
               {recommendedItems.length > 0 && (
                 <div
                   data-testid="processing-recommended"
-                  className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-primary-100 bg-primary-50/40 px-3 py-2"
+                  className="hidden flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-primary-100 bg-primary-50/40 px-3 py-2"
                 >
                   <span className="text-xs text-neutral-600">系统推荐：</span>
                   <span
@@ -1022,20 +1009,6 @@ export function LineItemBlock({
                 <div className="text-sm text-neutral-400 py-2">暂无可用加工项</div>
               ) : (
                 <div className="space-y-3">
-                  {/* 关键字搜索（issue #4576）—— 项数 > 8 才出现（项少时搜索框本身是噪音）。
-                      跨分类命中；清空后回到当前选中的分类。过滤只影响渲染，不动勾选态。 */}
-                  {handPickableItems.length > 8 && (
-                    <input
-                      type="search"
-                      data-testid="processing-search"
-                      aria-label="搜索加工项"
-                      placeholder="搜索加工项…"
-                      value={processingQuery}
-                      onChange={(e) => setProcessingQuery(e.target.value)}
-                      className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                    />
-                  )}
-
                   {/* 一级分类导航（issue #4576）—— **只有一类时不渲染**（一个 tab 是噪音），
                       直接显示该类下的项；目录没配分类 ⇒ 全部平铺。两种边界都不报错。 */}
                   {hasProcessingCategoryNav && (
@@ -1044,18 +1017,14 @@ export function LineItemBlock({
                       className="flex flex-wrap gap-1.5"
                     >
                       {processingCategoryGroups.map((group) => {
-                        const active = !searchingProcessing && group.id === activeCategory?.id
+                        const active = group.id === activeCategory?.id
                         return (
                           <button
                             key={group.id || 'uncategorized'}
                             type="button"
                             data-testid={`processing-category-${group.id || 'uncategorized'}`}
                             aria-pressed={active}
-                            onClick={() => {
-                              // 点分类 = 回到该分类的浏览态（清掉搜索，避免「选了分类却还在看全局结果」）
-                              setProcessingQuery('')
-                              setActiveCategoryId(group.id)
-                            }}
+                            onClick={() => setActiveCategoryId(group.id)}
                             className={
                               'h-8 px-3 rounded-full border text-sm transition-colors ' +
                               (active
@@ -1111,12 +1080,6 @@ export function LineItemBlock({
                                 单选
                               </span>
                             )}
-                            {/* 搜索跨分类命中时标出所属分类（未搜索时只显示当前分类，无需重复标） */}
-                            {searchingProcessing && (
-                              <span className={`${FONT_PX_10} text-neutral-400`}>
-                                {categoryNameOf(pi)}
-                              </span>
-                            )}
                             {/* **不展示加工项单价**（issue #4526 · R10，用户 2026-09-19「订单上的
                                 加工项选择控件不要展示加工项单价」）：ERP 的加工项是**组合价目**
                                 （特征集合 → 元/米），**价格只在组合上存在** ⇒ 逐项显示单价必然误导
@@ -1134,11 +1097,6 @@ export function LineItemBlock({
                       )
                     })}
                   </div>
-
-                  {/* 搜索无命中 ⇒ 不静默留白 */}
-                  {visibleProcessingItems.length === 0 && (
-                    <div className="text-sm text-neutral-400 py-2">没有匹配的加工项</div>
-                  )}
 
                   {/* ⚠️ 「自动识别」块**已移出**本区（issue #4658）：加工项区**只保留可勾的东西**
                       —— 该块由宽高 + 门幅推出、产出进加工费组合键，属**规格/报价**语义，
@@ -1282,10 +1240,34 @@ export function LineItemBlock({
                         href={PRICING_ENTRY}
                         className="text-primary-600 underline underline-offset-2 hover:text-primary-700"
                       >
-                        去「企业基础设置 → 加工费组合」定价
+                        去「生产设置 → 加工费组合」定价
                       </Link>
                     )}
                   </div>
+                </div>
+              )}
+
+              {/* ===== **特殊选项**（2026-09-29 用户裁定逐字：「其他的这块选择区域归属到加工项
+                  区域中，不要单独搞个折叠块了，用户打开加工项区域时一同打开，另外不要命名叫
+                  『其他』，改成**特殊选项**」）=====
+                  ① 19 项清单与选项名（join key）一字未动，写侧仍是 `onChangeCraft` 唯一通路；
+                  ② 「部位备注」同批并入本步（它原本也住在 ③）；
+                  ③ 原 ③ 的折叠壳与 `stepProps(3)` 一并删除 ⇒ 下单页只剩**两步**。
+                  ⚠️ 勾选态传的是**生效集**（issue #7849）：系统推导并入的那几项也在这里显示为选中 ——
+                  改前传人工勾选态 ⇒ 系统识别说「已并入特殊选项」而这里没选，同一件事两个真值。 */}
+              <div className="mt-4 pt-4 border-t border-neutral-100">
+                <div className="text-sm font-medium text-neutral-700 mb-2">特殊选项</div>
+                {/* 🔴 issue #8007：布/纱派生键按**本行帘种**落库 ⇒ 选择器必须拿到 `curtainType` */}
+                <OrderExtraOptions
+                  value={effectiveOptions}
+                  curtainType={curtainTypeOfBody(line.curtainBody)}
+                  onChange={onChangeSpecialOptions}
+                />
+              </div>
+
+              {/* issue #10840：手工加工费行 + 「添加自定义费用」移到「特殊选项」下方（原在加工费组合块内）。 */}
+              {!isFabricLine && (
+                <div className="mt-4 pt-4 border-t border-neutral-100" data-testid="manual-fee-section">
                   {/* **本单手工加工费行**（issue #9835 第 2 项；issue #9985 加单位 / 数量）：
                       名称 / 单价 / 单位 / 数量均由用户填写，金额 = 单价 × 数量；数量默认取本行
                       用料米数（加工费米数）且可改。**叠加**在既有组合费之上、作用域只在当前订单
@@ -1484,51 +1466,10 @@ export function LineItemBlock({
                     }
                     className="mt-2 inline-flex items-center rounded border border-dashed border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:border-primary-500 hover:text-primary-600"
                   >
-                    添加自定义加工费
+                    添加自定义费用
                   </button>
                 </div>
               )}
-
-              {/* ===== **特殊选项**（2026-09-29 用户裁定逐字：「其他的这块选择区域归属到加工项
-                  区域中，不要单独搞个折叠块了，用户打开加工项区域时一同打开，另外不要命名叫
-                  『其他』，改成**特殊选项**」）=====
-                  ① 19 项清单与选项名（join key）一字未动，写侧仍是 `onChangeCraft` 唯一通路；
-                  ② 「部位备注」同批并入本步（它原本也住在 ③）；
-                  ③ 原 ③ 的折叠壳与 `stepProps(3)` 一并删除 ⇒ 下单页只剩**两步**。
-                  ⚠️ 勾选态传的是**生效集**（issue #7849）：系统推导并入的那几项也在这里显示为选中 ——
-                  改前传人工勾选态 ⇒ 系统识别说「已并入特殊选项」而这里没选，同一件事两个真值。 */}
-              <div className="mt-4 pt-4 border-t border-neutral-100">
-                <div className="text-sm font-medium text-neutral-700 mb-2">特殊选项</div>
-                {/* 🔴 issue #8007：布/纱派生键按**本行帘种**落库 ⇒ 选择器必须拿到 `curtainType` */}
-                <OrderExtraOptions
-                  value={effectiveOptions}
-                  curtainType={curtainTypeOfBody(line.curtainBody)}
-                  onChange={onChangeSpecialOptions}
-                />
-              </div>
-
-              {/* **部位备注**（issue #5685）：商家自由文本 —— 写「**这个数字怎么来的**」
-                  （算料依据的人工说明，例：`公式--48个折`）。客户现行加工单/扫码端就有这一行。
-                  ① 上限 **200 字符**：由 `maxLength` **挡住**超长输入（服务端不截断 ⇒ 前端必须挡；
-                     且**不静默截断**商家已写的内容），字数提示让商家看得见还剩多少；
-                  ② 缺值（空 / 纯空白）⇒ `processingInfo` 里**不落键**（见 `buildLineProcessingInfo`），
-                     下游读侧按「缺值不渲染」处理。 */}
-              <div className="mt-4">
-                <Label>备注</Label>
-                <input
-                  type="text"
-                  data-testid="line-item-remark"
-                  aria-label="备注"
-                  maxLength={REMARK_MAX_LENGTH}
-                  value={line.remark ?? ''}
-                  onChange={(e) => onChangeRemark(e.target.value)}
-                  placeholder="如：公式--48个折（写清这个数字怎么来的）"
-                  className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                />
-                <p data-testid="line-item-remark-counter" className="mt-1 text-xs text-neutral-400">
-                  {(line.remark ?? '').length}/{REMARK_MAX_LENGTH}
-                </p>
-              </div>
 
               {/* **安装位置**（issue #7856）：这一扇窗装在那户人家的哪个空间（主卧 / 阳台 …）。
                   紧挨「部位备注」（同属「只上纸的附注」那一类，商家在同一处一口气写完）。
@@ -1553,6 +1494,29 @@ export function LineItemBlock({
                   onPick={(room) => onChangeInstallRoom(room)}
                 />
               </div>
+              {/* **部位备注**（issue #5685）：商家自由文本 —— 写「**这个数字怎么来的**」
+                  （算料依据的人工说明，例：`公式--48个折`）。客户现行加工单/扫码端就有这一行。
+                  ① 上限 **200 字符**：由 `maxLength` **挡住**超长输入（服务端不截断 ⇒ 前端必须挡；
+                     且**不静默截断**商家已写的内容），字数提示让商家看得见还剩多少；
+                  ② 缺值（空 / 纯空白）⇒ `processingInfo` 里**不落键**（见 `buildLineProcessingInfo`），
+                     下游读侧按「缺值不渲染」处理。 */}
+              <div className="mt-4">
+                <Label>备注</Label>
+                <input
+                  type="text"
+                  data-testid="line-item-remark"
+                  aria-label="备注"
+                  maxLength={REMARK_MAX_LENGTH}
+                  value={line.remark ?? ''}
+                  onChange={(e) => onChangeRemark(e.target.value)}
+                  placeholder="如：公式--48个折（写清这个数字怎么来的）"
+                  className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                />
+                <p data-testid="line-item-remark-counter" className="mt-1 text-xs text-neutral-400">
+                  {(line.remark ?? '').length}/{REMARK_MAX_LENGTH}
+                </p>
+              </div>
+
             </WizardStep>
 
       {!isFabricLine && (

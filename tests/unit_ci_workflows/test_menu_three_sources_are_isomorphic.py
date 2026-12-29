@@ -88,9 +88,9 @@ ACTION_NODES: dict[str, set[str]] = {
     # 订单详情是**行内下钻**，不占侧边栏位（列表页点行进详情）
     "orders-products": {"订单详情"},
     # 新增员工是员工管理页的按钮动作；
-    # 🔴 2026-10-09（issue #6580）新登记「企业基础设置（经营域）」—— **它为什么不是菜单项**
+    # 🔴 2026-10-09（issue #6580）新登记「生产设置（经营域）」—— **它为什么不是菜单项**
     # （本台账的判据就是这条理由；缺理由 ⇒ 要么补进 `menu.ts`，要么删掉该节点）：
-    #   · 菜单项「企业基础设置」（`/settings`）已改挂**顶层尾部独立项**（`standaloneTopItems`）、
+    #   · 菜单项「生产设置」（`/settings`）已改挂**顶层尾部独立项**（`standaloneTopItems`）、
     #     节点码 = `production:view`（合并加工项管理 / 工艺配置后，它是生产配置面**唯一入口**；
     #     真实配置者 operator / product_manager 持该读码、不持 `system:manage`）；
     #   · 而本页**经营域**（企业信息 / AI 客服 / 工人端页面 / 通知设置）的读端点挂
@@ -99,7 +99,7 @@ ACTION_NODES: dict[str, set[str]] = {
     #   · ⇒ 它**只为让那个码可授予**：无 `path`、不在 `menu.ts` 里、不参与渲染
     #     （前端侧比对按**前缀子序列**取 head ⇒ 它落在 `extra` 段，由本台账放行）。
     #   ⚠️ **只许登记、不许放宽判据**：把理由换成「放宽 extra 检查」= 让同类静默漂移。
-    "org-center": {"新增员工", "企业基础设置（经营域）"},
+    "org-center": {"新增员工"},
     # 🔴 2026-10-12（issue #6759）新登记两条 —— **手机端写码**进权限勾选树（用户当日裁定
     # 「手机端两个写动作码要补进员工管理的个人权限勾选树」）。**它们为什么不是菜单项**：
     #   · 「加工单操作」（`processing:update`）是**写动作** —— 手机端「批量派单」页按它决定
@@ -747,10 +747,10 @@ def _inject_controller_top_item_renamed(src: str) -> str:
     assert anchor in src, "注入锚点失配：`MenuController` 找不到 `return List.of(` 行"
     head, tail = src.split(anchor, 1)
     # 🔴 2026-10-29（issue #8086）：商品管理已进「基础资料」组（不再是顶层内联条目）
-    # ⇒ 锚点改为仍在尾席位的「企业基础设置」。
-    inner = 'new MenuNode("production:view", "企业基础设置")'
-    assert inner in tail, "注入锚点失配：`MenuController` 顶层 List.of 里找不到「企业基础设置」条目"
-    tail = re.sub(re.escape(inner) + r",?", 'new MenuNode("production:view", "企业基础设置X"),', tail, count=1)
+    # ⇒ 锚点改为仍在尾席位的「生产设置」。
+    inner = 'new MenuNode("production:view", "生产设置")'
+    assert inner in tail, "注入锚点失配：`MenuController` 顶层 List.of 里找不到「生产设置」条目"
+    tail = re.sub(re.escape(inner) + r",?", 'new MenuNode("production:view", "生产设置X"),', tail, count=1)
     return head + anchor + tail
 
 
@@ -778,9 +778,9 @@ def _inject_controller_top_item_moved_to_front(src: str) -> str:
     anchor = "        return List.of(\n"
     assert anchor in src, "注入锚点失配：`MenuController` 找不到 `return List.of(` 行"
     head, tail = src.split(anchor, 1)
-    # 🔴 2026-10-29（issue #8086）：商品管理已进组 ⇒ 用仍在尾席位的「企业基础设置」当锚点。
-    entry = 'new MenuNode("production:view", "企业基础设置")'
-    assert entry in tail, "注入锚点失配：`MenuController` 顶层 List.of 里找不到「企业基础设置」条目"
+    # 🔴 2026-10-29（issue #8086）：商品管理已进组 ⇒ 用仍在尾席位的「生产设置」当锚点。
+    entry = 'new MenuNode("production:view", "生产设置")'
+    assert entry in tail, "注入锚点失配：`MenuController` 顶层 List.of 里找不到「生产设置」条目"
     tail = re.sub(re.escape(entry) + r",?\n", "", tail, count=1)
     return head + anchor + '            ' + entry + ",\n" + tail
 
@@ -804,7 +804,7 @@ def _inject_front_slot_constant(src: str) -> str:
 #: `AuthService` 里一级项的那一段（`if` + `add`）—— 三个位置注入共用同一段原文
 _AUTH_TOP_BLOCK = (
     '        if (isAll || permissions.contains("production:view")) {\n'
-    '            menus.add(menuItem("settings", "企业基础设置", "/settings"));\n'
+    '            menus.add(menuItem("settings", "生产设置", "/settings"));\n'
     '        }\n'
 )
 

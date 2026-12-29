@@ -43,6 +43,7 @@ const HORIZONTAL_ACTION_SURFACES = [
 
 /** 单动作操作列：只有一个动作；仍纳入在册检查，防止新增未归类按钮组 */
 const SINGLE_ACTION_SURFACES = [
+  'src/app/(dashboard)/customers/page.tsx',
   'src/app/(dashboard)/after-sales/page.tsx',
   'src/app/(dashboard)/inbound-orders/page.tsx',
   'src/app/(dashboard)/knowledge/PlaybookPanel.tsx',

@@ -131,10 +131,7 @@ const feeWithUnpricedOption = () => ({
   },
 })
 
-const expandProcessing = () => {
-  const btn = screen.getAllByRole('button', { name: /^\d+\s*加工项/ })[0]
-  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-}
+const expandProcessing = () => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 const inputOf = (label: string, idx = 0) =>
   screen

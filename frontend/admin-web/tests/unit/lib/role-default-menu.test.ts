@@ -79,12 +79,12 @@ describe('deriveRoleDefaultMenu（后台 + 手机端 = 一份默认菜单）', (
       ...standaloneItems,
     ].filter(i => i.permissionCode)
     expect(menu.backend.length).toBe(allCoded.length)
-    expect(menu.backend).toEqual(expect.arrayContaining(['经营报表', '商品管理', '企业基础设置']))
+    expect(menu.backend).toEqual(expect.arrayContaining(['经营报表', '商品管理', '生产设置']))
     expect(menu.mobile).toEqual(expect.arrayContaining(['数据', '坐席', '售后处理', '批量派单', '入库过账']))
   })
 
   it('同一个面由多个权限码承载时只出现一次（不按节点重复）', () => {
-    // `production:view` 在树上由「作业看板 / 计件工资 / 企业基础设置」三处承载 —— 面名不得重复
+    // `production:view` 在树上由「作业看板 / 计件工资 / 生产设置」三处承载 —— 面名不得重复
     const menu = deriveRoleDefaultMenu(['production:view', 'processing:view'], MOBILE_TITLES)
     expect(menu.mobile.filter(t => t === '计件工资报表')).toHaveLength(1)
     expect(menu.mobile.filter(t => t === '生产待办')).toHaveLength(1)
