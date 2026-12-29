@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-084, UI-212, UI-218, UI-220
+// case_ids: MC-243, OR-084, UI-212, UI-218, UI-220, UI-221
 /**
  * **下单页切片 · 行为冻结判据（characterization test）** —— issue #8725 第一档。
  *
@@ -523,7 +523,8 @@ describe('下单页切片 · 行为冻结（characterization，issue #8725 第�
         const REQUIRED_ANCHORS: Record<string, string[]> = {
           '01-empty': ['fee-summary-empty[0]', 'fee-detail-toggle[0]', 'order-logistics-type[0]'],
           '02-craft-spec': ['spec-input-row[0]', 'craft-select-cutting-mode[0]', 'auto-detected-features[0]'],
-          '03-processing-fee': ['fee-detail-panel[0]', 'fee-combination-name[0]', 'fee-unit-price[0]'],
+          // issue #10843：费用改输入框小计（fee-subtotal-input）+ 组合来源说明（fee-combination-hint）；旧 fee-unit-price 读数已退场
+          '03-processing-fee': ['fee-detail-panel[0]', 'fee-combination-hint[0]', 'fee-combination-name[0]', 'fee-subtotal-input[0]'],
           '04-fabric': ['fee-summary-total[0]', 'group-input-row[0]', 'fee-detail-toggle[0]'],
         }
         for (const [key, anchors] of Object.entries(REQUIRED_ANCHORS)) {

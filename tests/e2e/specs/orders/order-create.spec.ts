@@ -192,7 +192,17 @@ test.describe('订单创建', () => {
       // 加工项搜索已移除；加工费组合 / 特殊选项重新可见；「添加自定义费用」常驻
       await expect(page.getByTestId('processing-search')).toHaveCount(0)
       await expect(page.getByTestId('processing-fee-combinations')).toBeVisible()
-      await expect(page.getByText('特殊选项')).toBeVisible()
+      await expect(page.getByText('特殊加工')).toBeVisible()
+      // issue #10843：费用小计输入框（内置已计算小计，可手动编辑）；不再有数字+铅笔或来源文字
+      await expect(page.getByTestId('fee-subtotal-input')).toBeVisible()
+      await expect(page.getByTestId('fee-price-edit')).toHaveCount(0)
+      await expect(page.getByText(/来源/)).toHaveCount(0)
+      // 用料公式后紧跟 褶数（在 是否对花 之前）
+      const formulaBox = await page.getByLabel('用料公式').boundingBox()
+      const pleatBox = await page.getByTestId('craft-pleat-count').boundingBox()
+      const hasPatternBox = await page.getByLabel('是否对花').boundingBox()
+      expect(formulaBox!.x).toBeLessThan(pleatBox!.x)
+      expect(pleatBox!.x).toBeLessThan(hasPatternBox!.x)
       await expect(page.getByTestId('manual-fee-add')).toBeVisible({ timeout: 15_000 })
       await expect(page.getByTestId('manual-fee-add')).toHaveText('添加自定义费用')
       // 新顺序：安装位置在备注前；「添加自定义费用」在特殊选项下方
