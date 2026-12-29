@@ -265,7 +265,7 @@ export default function PrintStationsPage() {
               按单据类型 × 纸型设置，打印预览在没有浏览器记忆时读取。
             </p>
             <p className="mt-4 text-xs leading-5 text-neutral-400">
-              找不到入口？在商家后台「生产设置 → 企业信息 → 打印站」生成。
+              找不到入口？在商家后台「生产设置 → 打印站」生成。
             </p>
           </aside>
         </div>

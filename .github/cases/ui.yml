@@ -180,6 +180,7 @@ cases:
       tests:
         - "frontend/admin-web/tests/unit/components/Sidebar.test.tsx"
         - "frontend/admin-web/tests/unit/pages/settings.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PaymentQrcodePanel.test.ts"
         - "frontend/admin-web/tests/unit/components/Header.test.tsx"
       ci:
         - pr-check.yml
