@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065
+// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-219
 // @vitest-environment jsdom
 /**
  * 下单页「加工费计价预览」接线（issue #4450 · 前置 #4406）。
@@ -132,10 +132,7 @@ const feeMatched = (amount = 133) => ({
  * ⚠️ 2026-09-28 布局重排：本步标题由「加工项 · 特殊选项」改为「加工项」（特殊选项移入步骤 3「其他」），
  * 顶部新增推荐组合条（`processing-recommended`）；`fee-unit-price-override` 仍在本步里。
  */
-const expandProcessing = () => {
-  const btn = screen.getAllByRole('button', { name: /^加工项/ })[0]
-  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-}
+const expandProcessing = () => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 /**
  * 展开底部吸底条里的**费用明细**（🔴 2026-09-29 第三次裁定：明细默认收起 —— 常态只占一行
@@ -474,8 +471,9 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     expandProcessing()
     await waitFor(() => expect(mockFeePreview).toHaveBeenCalled())
     const block = await screen.findByTestId('processing-fee-combinations')
-    expect(within(block).getByTestId('manual-fee-add')).toBeInTheDocument()
+    expect(screen.getByTestId('manual-fee-add')).toBeInTheDocument()
     expect(within(block).queryByTestId('fee-price-edit')).toBeNull()
+    expect(screen.getByTestId('manual-fee-add')).toHaveTextContent('添加自定义费用')
   })
 
   // ── 独立复核（issue #4878）补的两条资金路径回归 ──────────────────────────────
@@ -1085,8 +1083,8 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
   it('加行 → 名称/单价输入 ⇒ feePreview 载荷含手工行、金额与合计含它（逐字）→ 删行恢复', async () => {
     await setupLine()
     const block = await screen.findByTestId('processing-fee-combinations')
-    fireEvent.click(within(block).getByTestId('manual-fee-add'))
-    const inputs = manualRowInputs(block)
+    fireEvent.click(screen.getByTestId('manual-fee-add'))
+    const inputs = manualRowInputs(screen.getByTestId('manual-fee-rows'))
     fireEvent.change(inputs.name, { target: { value: '窗帘头' } })
     fireEvent.change(inputs.price, { target: { value: '5' } })
 
@@ -1116,7 +1114,7 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     expect(mockCreateOrder.mock.calls[0][0].items[0].subtotal).toBe(1529.5)
 
     // 删行 ⇒ 载荷不再带手工行、合计回到 商品 1330 + 组合 133 = 1463.00
-    fireEvent.click(within(block).getByTestId('manual-fee-remove'))
+    fireEvent.click(within(screen.getByTestId('manual-fee-rows')).getByTestId('manual-fee-remove'))
     await waitFor(() => {
       const last = mockFeePreview.mock.calls.at(-1)![0]
       expect(last.items[0].processingInfo.processingFeeManualRows).toBeUndefined()
@@ -1130,8 +1128,8 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
   it('新增行默认单价=本行布料单价、数量=米数、单位=米；名称/单价/单位/数量缺失 ⇒ 可行动提示并拦住提交；补全后可提交', async () => {
     await setupLine()
     const block = await screen.findByTestId('processing-fee-combinations')
-    fireEvent.click(within(block).getByTestId('manual-fee-add'))
-    const inputs = manualRowInputs(block)
+    fireEvent.click(screen.getByTestId('manual-fee-add'))
+    const inputs = manualRowInputs(screen.getByTestId('manual-fee-rows'))
     // 默认值：单价 = 本行布料单价（商品价 100 元/米），数量 = 本行加工费米数（用料米数 13.3），单位 = 米，均可改
     expect(inputs.price).toHaveValue('100')
     expect(inputs.quantity).toHaveValue('13.3')
@@ -1155,10 +1153,10 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     expect(mockCreateOrder).not.toHaveBeenCalled()
 
     // 补全 ⇒ 载荷带手工行、错误消失、可提交
-    fireEvent.change(manualRowInputs(block).name, { target: { value: '窗帘头' } })
-    fireEvent.change(manualRowInputs(block).price, { target: { value: '5' } })
-    fireEvent.change(manualRowInputs(block).unit, { target: { value: '米' } })
-    fireEvent.change(manualRowInputs(block).quantity, { target: { value: '13.3' } })
+    fireEvent.change(manualRowInputs(screen.getByTestId('manual-fee-rows')).name, { target: { value: '窗帘头' } })
+    fireEvent.change(manualRowInputs(screen.getByTestId('manual-fee-rows')).price, { target: { value: '5' } })
+    fireEvent.change(manualRowInputs(screen.getByTestId('manual-fee-rows')).unit, { target: { value: '米' } })
+    fireEvent.change(manualRowInputs(screen.getByTestId('manual-fee-rows')).quantity, { target: { value: '13.3' } })
     await waitFor(() => {
       const last = mockFeePreview.mock.calls.at(-1)![0]
       expect(last.items[0].processingInfo.processingFeeManualRows).toEqual([
@@ -1176,8 +1174,8 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
   it('非按米计费（单位可改、数量可改）⇒ 金额 = 单价 × 数量，不再乘米数', async () => {
     await setupLine()
     const block = await screen.findByTestId('processing-fee-combinations')
-    fireEvent.click(within(block).getByTestId('manual-fee-add'))
-    const inputs = manualRowInputs(block)
+    fireEvent.click(screen.getByTestId('manual-fee-add'))
+    const inputs = manualRowInputs(screen.getByTestId('manual-fee-rows'))
     fireEvent.change(inputs.name, { target: { value: '安装费' } })
     fireEvent.change(inputs.price, { target: { value: '50' } })
     fireEvent.change(inputs.unit, { target: { value: '套' } })
@@ -1193,7 +1191,7 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     await waitFor(() =>
       expect(screen.getByTestId('fee-summary-total').textContent).toBe('¥1,563.00')
     )
-    expect(within(block).getByTestId('manual-fee-amount').textContent).toBe('¥100.00')
+    expect(within(screen.getByTestId('manual-fee-rows')).getByTestId('manual-fee-amount').textContent).toBe('¥100.00')
     expect(
       within(feeCard()).getByText('2 套 × ¥50.00/套 = ¥100.00')
     ).toBeInTheDocument()
@@ -1212,8 +1210,8 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     expandProcessing() // 刻意**不勾**任何加工项 ⇒ 组合键为空
 
     const block = await screen.findByTestId('processing-fee-combinations')
-    fireEvent.click(within(block).getByTestId('manual-fee-add'))
-    const inputs = manualRowInputs(block)
+    fireEvent.click(screen.getByTestId('manual-fee-add'))
+    const inputs = manualRowInputs(screen.getByTestId('manual-fee-rows'))
     fireEvent.change(inputs.name, { target: { value: '特殊拼接' } })
     fireEvent.change(inputs.price, { target: { value: '3.5' } })
 

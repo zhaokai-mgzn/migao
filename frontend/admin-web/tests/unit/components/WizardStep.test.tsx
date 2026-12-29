@@ -1,4 +1,4 @@
-// case_ids: MC-243, UI-218
+// case_ids: MC-243, UI-218, UI-219
 /**
  * `components/orders/order-create/WizardStep.tsx` —— 下单页切片的**折叠骨架**
  * （issue #8725 第一档）。单一职责：折叠/展开的唯一实现（button 语义 + aria-expanded）。
@@ -45,21 +45,18 @@ describe('WizardStep — 折叠骨架', () => {
     expect(onToggle).toHaveBeenCalledTimes(1)
   })
 
-  it('`WizardStep`：编号 + 标题合成可访问名；收起时不渲染正文（不是藏起来）', () => {
-    const { rerender } = render(
+  it('`WizardStep`（issue #10840）：去掉展开/收起 —— 标题是静态文本，正文常驻渲染（忽略 open=false）', () => {
+    render(
       <WizardStep step={1} title="用料与规格" open={false} onToggle={() => {}} summary="13.8 米">
         <span>正文</span>
       </WizardStep>
     )
-    const btn = screen.getByRole('button', { name: /^用料与规格/ })
-    expect(btn.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('正文')).toBeNull()
-
-    rerender(
-      <WizardStep step={1} title="用料与规格" open onToggle={() => {}} summary="13.8 米">
-        <span>正文</span>
-      </WizardStep>
-    )
+    // 标题不再是折叠按钮（没有 aria-expanded），摘要也不再渲染
+    expect(screen.queryByRole('button', { name: /用料与规格/ })).toBeNull()
+    expect(screen.getByText('用料与规格')).toBeInTheDocument()
+    expect(screen.queryByText('13.8 米')).toBeNull()
+    // 即使传 open=false，正文也常驻全部展开
     expect(screen.getByText('正文')).toBeInTheDocument()
+    expect(screen.getByTestId('wizard-step-1')).toContainElement(screen.getByText('正文'))
   })
 })

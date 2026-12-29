@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-219
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -204,10 +204,7 @@ const appearsBefore = (a: HTMLElement, b: HTMLElement) =>
   Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
 /** 展开某一步手风琴（互斥：展开一步会收起同级其它步） */
-const openStep = (title: RegExp) => {
-  const btn = screen.getAllByRole('button', { name: title })[0]
-  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-}
+const openStep = (title: RegExp) => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 /** 已勾选的加工项名（按目录顺序） */
 const checkedItems = () =>
@@ -339,22 +336,15 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.queryByText(/加工类型默认「定高买宽」/)).toBeNull()
     expect(document.getElementById('craft-plan-fields')).toBeTruthy()
     expect(screen.getByTestId('craft-select-cutting-mode')).toBeInTheDocument()
-    // ③ 两步独立：打开「加工项」不收起「用料与规格」
-    const step1Btn = within(screen.getByTestId('wizard-step-1')).getByRole('button', { name: /用料与规格/ })
-    const step2Btn = within(screen.getByTestId('wizard-step-2')).getByRole('button', { name: /加工项/ })
-    expect(step1Btn).toHaveAttribute('aria-expanded', 'true')
-    expect(step2Btn).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(step2Btn)
-    expect(step2Btn).toHaveAttribute('aria-expanded', 'true')
-    expect(step1Btn).toHaveAttribute('aria-expanded', 'true')
-    // ④ 各自收起互不影响：收起「用料与规格」不动「加工项」
-    fireEvent.click(step1Btn)
-    expect(step1Btn).toHaveAttribute('aria-expanded', 'false')
-    expect(step2Btn).toHaveAttribute('aria-expanded', 'true')
+    // ③ issue #10840：去掉展开/收起 ⇒ 标题不再是折叠按钮，两步正文常驻全部展开
+    const step1 = screen.getByTestId('wizard-step-1')
+    const step2 = screen.getByTestId('wizard-step-2')
+    expect(within(step1).queryByRole('button', { name: /用料与规格/ })).toBeNull()
+    expect(within(step2).queryByRole('button', { name: /加工项/ })).toBeNull()
+    expect(within(step1).getByTestId('craft-select-cutting-mode')).toBeInTheDocument()
+    expect(within(step2).getByText('特殊选项')).toBeInTheDocument()
+    expect(within(step2).getByTestId('processing-item-list')).toBeInTheDocument()
     // 再展开两步都可以同时打开
-    fireEvent.click(step1Btn)
-    expect(step1Btn).toHaveAttribute('aria-expanded', 'true')
-    expect(step2Btn).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('判据 1：净尺寸排在**门幅与用料之前**（用户口径「用户先提供净窗宽 / 净窗高」）', async () => {
@@ -476,23 +466,30 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(checkedItems()).toEqual([])
   })
 
-  it('判据 7（2026-09-29 改判）：「特殊选项」并入②加工项 —— 没有独立的「其他」步骤，打开加工项两块一起可见', async () => {
+  it('判据 7（issue #10840 改判）：两步常驻展开；「特殊选项」在②加工项内，无独立「其他」步骤', async () => {
     await setupLine()
-    // ① 结构面：下单页**只有两步**（旧 ③「其他」的折叠壳与 `stepProps(3)` 已删除）
-    expect(screen.getByRole('button', { name: /^加工项/ })).toHaveAttribute(
-      'aria-expanded',
-      'false'
-    )
+    // ① 结构面：下单页只有两步（旧 ③「其他」折叠壳已删除）；步骤不再是折叠按钮
+    expect(screen.getAllByTestId(/^wizard-step-/)).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^用料与规格/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /^其他/ })).toBeNull()
-    // ② ②加工项收起时，加工项与「特殊选项 / 部位备注」都不在首屏
-    expect(screen.queryByTestId('line-item-remark')).toBeNull()
-    expect(screen.queryByRole('button', { name: '加铅块' })).toBeNull()
-    // ③ 打开②加工项 ⇒ 三块**一同可见**（不再需要第二个折叠块）
-    openStep(/^加工项/)
+    // ② 无需点击展开：加工项 / 特殊选项 / 部位备注 / 安装位置全部常驻可见
     expect(screen.getByTestId('processing-recommended')).toBeTruthy()
     expect(screen.getByRole('button', { name: '加铅块' })).toBeTruthy()
     expect(screen.getByText('特殊选项')).toBeTruthy()
     expect(screen.getByTestId('line-item-remark')).toBeTruthy()
+    expect(screen.getByTestId('line-item-install-room')).toBeTruthy()
+    // ③ issue #10840 新顺序：安装位置在备注之前；「添加自定义费用」在特殊选项下方
+    const install = screen.getByTestId('line-item-install-room')
+    const remark = screen.getByTestId('line-item-remark')
+    expect(
+      Boolean(install.compareDocumentPosition(remark) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ).toBe(true)
+    const special = screen.getByTestId('special-options')
+    const addFee = screen.getByRole('button', { name: '添加自定义费用' })
+    expect(
+      Boolean(special.compareDocumentPosition(addFee) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ).toBe(true)
   })
 
   it('判据 8（2026-09-29 新增）：打开方式缺省 = **双开**；改窗宽**不再**自动推算开数', async () => {

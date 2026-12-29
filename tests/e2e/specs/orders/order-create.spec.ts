@@ -185,15 +185,23 @@ test.describe('订单创建', () => {
       await expect(page.getByTestId('wizard-step-4')).toHaveCount(0)
       await expect(page.getByTestId('wizard-step-1')).toContainText('用料与规格')
       await expect(page.getByTestId('wizard-step-2')).toContainText('加工项')
-      // ②加工项**默认收起**（summary 只报计数）⇒ 特殊选项 / 部位备注点在它里面；
-      // 用户 2026-09-29 裁定「打开加工项区域时一同打开」⇒ 展开后两块与加工项同屏可见。
+      // issue #10840：去掉展开/收起 ⇒ 两步标题不再是折叠按钮，正文常驻全部展开
       const step2 = page.getByTestId('wizard-step-2')
-      await step2.getByRole('button').first().click()
-      // issue #10832：步骤序号已去掉（按钮名不再以数字开头）；加工项区只保留加工项选项 +
-      // 添加自定义加工费（系统推荐条 / 组合明细 / 特殊选项均不再显示）。
-      await expect(step2.getByRole('button').first()).not.toHaveText(/^\d+\s/)
-      // fixture 模式下加工项目录可能为空 ⇒ 用「添加自定义加工费」按钮证明加工项区已展开
+      await expect(page.getByTestId('wizard-step-1').getByRole('button', { name: /用料与规格/ })).toHaveCount(0)
+      await expect(step2.getByRole('button', { name: /加工项/ })).toHaveCount(0)
+      // 加工项搜索已移除；加工费组合 / 特殊选项重新可见；「添加自定义费用」常驻
+      await expect(page.getByTestId('processing-search')).toHaveCount(0)
+      await expect(page.getByTestId('processing-fee-combinations')).toBeVisible()
+      await expect(page.getByText('特殊选项')).toBeVisible()
       await expect(page.getByTestId('manual-fee-add')).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByTestId('manual-fee-add')).toHaveText('添加自定义费用')
+      // 新顺序：安装位置在备注前；「添加自定义费用」在特殊选项下方
+      const specialBox = await page.getByTestId('special-options').boundingBox()
+      const addFeeBox = await page.getByTestId('manual-fee-add').boundingBox()
+      expect(addFeeBox!.y).toBeGreaterThan(specialBox!.y)
+      const installBox = await page.getByTestId('line-item-install-room').boundingBox()
+      const remarkBox = await page.getByTestId('line-item-remark').boundingBox()
+      expect(installBox!.y).toBeLessThan(remarkBox!.y)
       // 2026-09-28：净尺寸（窗宽 / 窗高）提到**组级常显** ⇒ 不再是任何一步的内容
       await expect(page.getByText('窗宽 (米)')).toBeVisible()
       await expect(page.getByTestId('wizard-step-1')).not.toContainText('窗宽 (米)')
@@ -287,9 +295,32 @@ test.describe('订单创建', () => {
       await expect(select).toHaveValue('')
     })
 
+    test('收货信息布局（issue #10840）：安装小区与常用物流同一行；物流选择框占满该行剩余空间', async ({ page }) => {
+      const box = async (testid: string) => {
+        const b = await page.getByTestId(testid).boundingBox()
+        if (!b) throw new Error(`缺少 ${testid}`)
+        return b
+      }
+      const name = await box('orders-new-receiver-name')
+      const address = await box('orders-new-receiver-address')
+      const community = await box('orders-new-install-community')
+      const logistics = await box('order-logistics-type')
+      const section = await box('logistics-section')
+      // 收货地址在第一行（与姓名同排）且比姓名宽
+      expect(Math.abs(address.y - name.y)).toBeLessThan(6)
+      expect(address.width).toBeGreaterThan(name.width * 2)
+      // 安装小区与常用物流同一行：小区在左、物流在右，物流占满该行剩余宽度
+      expect(Math.abs(community.y - section.y)).toBeLessThan(12)
+      expect(logistics.x).toBeGreaterThanOrEqual(community.x + community.width)
+      const remaining =
+        section.x + section.width - (logistics.x + logistics.width)
+      expect(remaining).toBeLessThan(24)
+    })
+
     test('布局遮挡探针：生意管家 FAB 与「提交订单」无重叠（§15.3）', async ({ page }) => {
-      // 场景 B：内容不足一屏 —— 展开两个步骤后仍不得让 FAB 压住主操作
-      await page.getByTestId('wizard-step-2').getByRole('button').first().click()
+      // 场景 B：内容不足一屏 —— issue #10840 两步常驻展开，仍不得让 FAB 压住主操作
+      await expect(page.getByTestId('wizard-step-1')).toBeVisible()
+      await expect(page.getByTestId('wizard-step-2')).toBeVisible()
       await expect(page.getByRole('button', { name: '提交订单' })).toBeVisible()
 
       const overlap = await page.evaluate(() => {

@@ -136,10 +136,7 @@ const feeMatched = (amount = 133) => ({
  * （`用料米数` / `单价` 的只读读数）与区块 3（部位备注）的子内容 —— 商家实际也是这样：翻到
  * 区块 2 就看不到另两步的内容。
  */
-const expandProcessing = () => {
-  const btn = screen.getAllByRole('button', { name: /^加工项/ })[0]
-  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-}
+const expandProcessing = () => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 /**
  * 把每个商品行的**「特殊选项 / 部位备注」**展开回来。
@@ -147,22 +144,14 @@ const expandProcessing = () => {
  * 用户打开加工项区域时一同打开，另外不要命名叫『其他』，改成**特殊选项**」）：部位备注与特殊选项
  * 都住在 **②加工项**（原 ③ 其他 的折叠壳已删除）；净窗宽 / 窗高仍常显在**组级**。
  */
-const openOtherSteps = () => {
-  screen.getAllByRole('button', { name: /^加工项/ }).forEach((btn) => {
-    if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-  })
-}
+const openOtherSteps = () => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 /**
  * 把每个商品行的**步骤 1「用料与规格（系统推导）」**展开回来（`用料米数` 读数在它里面）。
  * ⚠️ 2026-09-28 布局重排前这是 `openSizeSteps`（标题「尺寸与数量 · 工艺规格」已退场，
  * 净窗宽 / 净窗高提到**组级**常显）；步骤之间**互斥** ⇒ 展开步骤 3 会把它卸载。
  */
-const openSpecSteps = () => {
-  screen.getAllByRole('button', { name: /^用料与规格/ }).forEach((btn) => {
-    if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-  })
-}
+const openSpecSteps = () => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 const inputOf = (label: string, idx = 0) =>
   screen

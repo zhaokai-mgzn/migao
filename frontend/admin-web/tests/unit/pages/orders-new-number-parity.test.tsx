@@ -264,10 +264,7 @@ const openCraftParams = () => {
 }
 
 /** 展开向导区块 2「加工项 · 特殊选项」（默认收起；**打开它会收起区块 1** ⇒ 两步分区渲染） */
-const expandProcessing = () => {
-  const btn = screen.getAllByRole('button', { name: /^加工项/ })[0]
-  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-}
+const expandProcessing = () => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 /**
  * 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：
