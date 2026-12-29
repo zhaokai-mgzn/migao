@@ -105,8 +105,8 @@ describe('Modal Component', () => {
   it('issue #10856：外壳清掉 margin（!m-0）——父级 space-y-* 不许把 fixed 遮罩/对话框下推', () => {
     render(<Modal open onClose={vi.fn()} title="弹窗标题">Content</Modal>)
     const dialog = screen.getByRole('dialog')
-    const wrapper = dialog.closest('.fixed')
-    expect(wrapper).not.toBeNull()
+    const wrapper = dialog.closest('.fixed') as HTMLElement
+    expect(wrapper).toBeInstanceOf(HTMLElement)
     // 红证：去掉 `!m-0` ⇒ 本断言红；页面上 `space-y-4 > :not([hidden]) ~ :not([hidden])`
     // 会把非首个子元素的 margin-top 加在本层上（实测下推 16px = 遮罩盖不到顶 + 不居中）
     expect(wrapper?.className).toContain('!m-0')
