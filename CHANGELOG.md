@@ -6,7 +6,7 @@
 - 去掉加工项的搜索框及过滤逻辑；分类导航与单选护栏保留。
 - 「加工费组合」明细恢复显示（组合名 / 单价 / 改本单单价 / 来源 / 去定价链接）；「特殊选项」恢复显示。
 - 「添加自定义加工费」改名「添加自定义费用」，整块（手工行 + 按钮）移到「特殊选项」下方；安装位置仍在备注之前。
-- 单测：orders 相关 63 文件 856 条全绿（含 golden 重录）；e2e `order-create.spec.ts` / `orders-new-responsive.spec.ts` 同批更新并补充收货信息行布局断言；用例 UI-219。
+- 单测：orders 相关 63 文件 856 条全绿（含 golden 重录）；e2e `order-create.spec.ts` / `orders-new-responsive.spec.ts` 同批更新并补充收货信息行布局断言；用例 UI-220。
 
 
 ### 新增订单页：去掉步骤序号、精简加工项区、选择框自适应宽度、收货地址加宽、安装小区限 10 字（2026-12-29，issue #10832 / #10835）
@@ -23,7 +23,7 @@
 - 客户列表页：去掉头像、VIP 等级、标签三列与 VIP 等级筛选；新增备注列（展示后端 agentNotes）与操作列「编辑」；新增「新增客户」按钮与表单（客户名称 / 手机号 / 来源渠道 / 备注，调用 `POST /api/admin/customers`）。
 - 客户详情页：去掉「授信与往来」「标签」「会话历史」三个模块；客户信息与收货信息合并为同一张卡片；「收款偏好」与「付款身份」合并为「付款偏好」一个模块；页面改为左侧（客户信息+收货信息 / 订单历史）+ 右侧（付款偏好 / 水洗唛抬头 / 备注）排版。
 - 侧边栏「订单/商品」组去掉二级菜单「价格本」（页面 `/price-books` 与路由守卫保留）；前端菜单、`MenuController`、`AuthService`、ai-agent `menu_navigator`、rbac manifest/readings 同步。
-- 判据：`frontend/admin-web/tests/unit/pages/customers.test.tsx`、`customer-detail.test.tsx`、`customer-detail-tags-empty.test.tsx`、`components/Sidebar.test.tsx`、`lib/menu-nav.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/controller/CustomerControllerTest.java`、`MenuControllerTest.java`、`AuthServiceTest.java`、`tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py`、`test_menu_navigator.py`、`test_rbac_derived_pages.py`；用例 UI-219。
+- 判据：`frontend/admin-web/tests/unit/pages/customers.test.tsx`、`customer-detail.test.tsx`、`customer-detail-tags-empty.test.tsx`、`components/Sidebar.test.tsx`、`lib/menu-nav.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/controller/CustomerControllerTest.java`、`MenuControllerTest.java`、`AuthServiceTest.java`、`tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py`、`test_menu_navigator.py`、`test_rbac_derived_pages.py`；用例 UI-220。
 
 
 ### 菜单 IA：一级「企业基础设置」改名「生产设置」；收款码并入「企业资料」；「企业资料」挂入「组织管理」二级菜单（2026-12-29，issue #10828）
