@@ -1,6 +1,7 @@
 'use client'
 
 import StatusBadge from '@/components/ui/StatusBadge'
+import RowActionLink from '@/components/ui/RowActionLink'
 import { chipToneClasses } from '@/lib/status-chip'
 // 工序显示名的**唯一**口径（issue #4621）：逻辑名 · 部位 —— 本表**不得**直接渲染变体名
 import { operationDisplayName } from '@/lib/operation-display'
@@ -226,17 +227,17 @@ export default function ProductionProgressTable({ positions, className, workLogs
                           {onRevoke && (() => {
                             const opLogs = (workLogs ?? []).filter((log) => log.operation_id === op.id)
                             return (
-                              <td className="px-4 py-3 whitespace-nowrap" data-testid="op-actions">
-                                <button
-                                  type="button"
+                              <td className="right-0 px-4 py-3 whitespace-nowrap" data-testid="op-actions">
+                                <RowActionLink
+                                  size="xs"
+                                  tone="danger"
                                   data-testid={`op-revoke-${op.id}`}
                                   disabled={!canRevoke || opLogs.length === 0}
                                   title={opLogs.length === 0 ? '没有可撤销的有效报工流水' : '撤销这道工序的报工'}
                                   onClick={() => onRevoke(op, opLogs)}
-                                  className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
                                 >
                                   撤销报工
-                                </button>
+                                </RowActionLink>
                               </td>
                             )
                           })()}
