@@ -8618,3 +8618,29 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-225
+    legacy_id: ""
+    title: "订单管理列表页：操作列动作间装饰分隔线全部去掉"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, table, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "订单管理列表页：操作一列有的操作中间有分割线有的没有。统一都去掉。"
+    precondition: "vitest 页面/组件单测夹具（OrderTable / orders 列表 mock API）；不依赖真实服务与数据库"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：订单列表行内动作渲染结果中不存在 order-actions-separator（主行动后、关闭订单前均无分隔线），按钮集合仍完整。执行点 = frontend/admin-web/tests/unit/pages/orders-list-row-actions-danger.test.tsx。"
+      - "判据 2：F14 类级守卫不再要求分隔符锚点；危险动作 danger tone 与 ≥40px 命中区不变。执行点 = frontend/admin-web/tests/unit/orders-list-defect-guards.test.ts。"
+    skip_reason: "[backend-contract] 纯前端列表操作列样式调整，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10854）：订单列表操作列去掉动作间装饰分隔线。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-list-row-actions-danger.test.tsx"
+        - "frontend/admin-web/tests/unit/orders-list-defect-guards.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []

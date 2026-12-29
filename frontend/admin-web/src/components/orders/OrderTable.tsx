@@ -1,6 +1,5 @@
 'use client'
 
-import { Fragment } from 'react'
 import { ArrowDown, Copy } from 'lucide-react'
 import { useRowClickGuard } from '@/lib/row-click-guard'
 import { toast } from 'sonner'
@@ -184,35 +183,19 @@ export default function OrderTable({
             </RowActionLink>
           </span>
         )}
-        {primary && (
-          // issue #10565 F14：主行动与其余动作之间加装饰分隔线（不进无障碍树、不算按钮）
-          <span
-            aria-hidden="true"
-            data-testid="order-actions-separator"
-            className="h-px self-stretch bg-neutral-200"
-          />
-        )}
         {actions.map((action) => (
-          <Fragment key={action.key}>
-            {/* issue #10565 F14：不可逆的「关闭订单」走 danger tone，并在它之前加分隔线——
-                危险动作与普通动作在权重与分组上都能区分（改前与「查看详情」同色）。 */}
-            {action.key === 'void' && (
-              <span
-                aria-hidden="true"
-                data-testid="order-actions-separator"
-                className="h-px self-stretch bg-neutral-200"
-              />
-            )}
-            <RowActionLink
-              size="sm"
-              hitArea="comfortable"
-              tone={action.key === 'void' ? 'danger' : 'primary'}
-              data-testid={`order-action-${action.key}-${order.id}`}
-              onClick={action.onClick}
-            >
-              {action.label}
-            </RowActionLink>
-          </Fragment>
+          // issue #10565 F14：不可逆的「关闭订单」走 danger tone（危险动作与普通动作靠色阶区分）。
+          // 2026-12-29（issue #10854）：动作间的装饰分隔线已按用户要求统一去掉。
+          <RowActionLink
+            key={action.key}
+            size="sm"
+            hitArea="comfortable"
+            tone={action.key === 'void' ? 'danger' : 'primary'}
+            data-testid={`order-action-${action.key}-${order.id}`}
+            onClick={action.onClick}
+          >
+            {action.label}
+          </RowActionLink>
         ))}
       </div>
     )

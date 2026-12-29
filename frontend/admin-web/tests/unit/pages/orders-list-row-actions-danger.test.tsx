@@ -1,4 +1,4 @@
-// case_ids: UI-142, OR-078, OR-001
+// case_ids: UI-142, OR-078, OR-001, UI-225
 /**
  * 销售订单列表 · 行内动作的危险语义 / 分隔 / 最小点击区（issue #10565 F14）。
  *
@@ -157,25 +157,21 @@ describe('订单列表行内动作 · 危险语义 / 分隔 / 命中区（issue 
     expect(within(screen.getByTestId('order-primary-pay')).getByRole('button').className).toContain('min-h-10')
   })
 
-  it('④ 主行动后 / 危险动作前有装饰分隔符（不是动作、不占按钮角色）', async () => {
+  it('④ 动作间没有装饰分隔符（2026-12-29 issue #10854：统一全部去掉）', async () => {
     await renderPage()
     const payCell = actionsCell('pay')
     const shipCell = actionsCell('ship')
 
-    // 主行动 → 分隔符 → 其余动作（仅待付款行有主行动，issue #10594）
+    // 主行动 / 危险动作前后都不再出现装饰分隔符
+    for (const cell of [payCell, shipCell]) {
+      expect(within(cell).queryAllByTestId('order-actions-separator')).toHaveLength(0)
+    }
     const primary = screen.getByTestId('order-primary-pay')
-    expect(primary.nextElementSibling).toHaveAttribute('data-testid', 'order-actions-separator')
-    expect(primary.nextElementSibling).toHaveAttribute('aria-hidden', 'true')
-
-    // 关闭订单前有分隔符（危险动作与普通动作分组）
+    expect(primary.nextElementSibling?.getAttribute('data-testid')).not.toBe('order-actions-separator')
     const voidBtn = actionButton('ship', '关闭订单')
-    expect(voidBtn.previousElementSibling).toHaveAttribute('data-testid', 'order-actions-separator')
-    // 分隔符不计入按钮集合
-    expect(within(payCell).getAllByTestId('order-actions-separator').length).toBeGreaterThanOrEqual(2)
-    expect(within(shipCell).getAllByTestId('order-actions-separator').length).toBeGreaterThanOrEqual(1)
-    expect(within(payCell).queryAllByRole('button')).toHaveLength(
-      within(payCell).getAllByRole('button').length,
-    )
+    expect(voidBtn.previousElementSibling?.getAttribute('data-testid')).not.toBe('order-actions-separator')
+    // 负控：按钮集合仍在（不是把整列动作删掉了）
+    expect(within(payCell).getAllByRole('button').length).toBeGreaterThanOrEqual(3)
   })
 
   it('⑤ 动作集合与顺序符合 #10591（备注最后 / 无关闭订单 / 纵向排列）', async () => {

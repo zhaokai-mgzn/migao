@@ -7,6 +7,11 @@
 - 特殊加工模块（原特殊选项已改名）：所选项目下方列出费用明细（所选项目 / 费用输入框）；未配置费用显示 0，可手动修改，失焦/回车保存到生产设置（PUT /production/special-options/{key} → 特殊选项）并触发页面重算取价。
 - 单测 orders 相关 65 文件 865 条全绿（含新增 OrderExtraOptions.fees.test.tsx；golden 重录）；e2e 更新；用例 UI-224。
 
+### 订单管理列表页操作列统一去掉动作间分割线（2026-12-29，issue #10854）
+
+- 订单列表「操作」列各行统一不再渲染动作间装饰分隔线（主行动后、关闭订单前都不再有），危险动作仍保留红色 danger 样式与 ≥40px 点击区。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-list-row-actions-danger.test.tsx`、`frontend/admin-web/tests/unit/orders-list-defect-guards.test.ts`；用例 UI-225。
+
 
 ### 商品列表页全选复选框移入表头单元格，与行选择框对齐且不固定（2026-12-29，issue #10852）
 
