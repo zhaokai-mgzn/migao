@@ -112,7 +112,7 @@ class ProcessingRouteResolverTest {
                 .satisfies(thrown -> {
                     BusinessException be = (BusinessException) thrown;
                     assertThat(be.getCode()).isEqualTo("PRODUCTION_ROUTING_NOT_FOUND");
-                    assertThat(be.getSuggestion()).contains("企业基础设置 → 工艺路线");
+                    assertThat(be.getSuggestion()).contains("生产设置 → 工艺路线");
                     assertThat(be.getMessage()).contains("布帘×韩褶");
                 });
     }

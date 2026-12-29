@@ -305,7 +305,7 @@ class CraftCalcConfigServiceTest {
                     assertThat(details).hasSize(3);
                     // §31 P3（issue #6841）：suggestion 只说商家能做的事（现存域），**不摆内部端点**
                     assertThat(((BusinessException) e).getSuggestion())
-                            .contains("企业基础设置 → 算料口径")
+                            .contains("生产设置 → 算料口径")
                             .doesNotContain("/api/");
                 });
     }

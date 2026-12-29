@@ -200,7 +200,7 @@ class PrintStationServiceTest {
                 "PRINT_STATION_PAIR_CODE_INVALID");
         assertThat(error.getMessage())
                 .doesNotContain("MIGAO")
-                .contains("企业基础设置 → 企业信息 → 打印站");
+                .contains("组织管理 → 企业资料 → 打印站");
 
         verify(pairCodeMapper, never()).consume(anyString());
         verify(stationMapper, never()).insert(any(PrintStation.class));

@@ -71,8 +71,8 @@ const SIDEBAR_MENU: Record<string, string> = {
   // 组织管理
   '/employees': '员工管理',
   '/roles': '岗位权限',
-  // 🔴 2026-10-09（issue #6580）改名：「企业基础信息」→「**企业基础设置**」（尾席位一级项）。
-  '/settings': '企业基础设置',
+  // 🔴 2026-10-09（issue #6580）改名：「企业基础信息」→「**生产设置**」（尾席位一级项）。
+  '/settings': '生产设置',
   // 独立项
   '/notifications': '通知中心',
 }

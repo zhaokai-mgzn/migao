@@ -145,7 +145,7 @@ function groupItems(items?: OrderItem[]): ProductGroup[] {
 export default function OrderDetailPage() {
   const router = useRouter()
   const orderId = useRouteId('id')
-  // 企业基础设置 → 特殊选项：专属水洗唛类别（未加载/读取失败 ⇒ 回落内置口径）
+  // 生产设置 → 特殊选项：专属水洗唛类别（未加载/读取失败 ⇒ 回落内置口径）
   const { groups: optionCatalog } = useOptionCatalog()
   const washLabelOptionGroups = useMemo(
     () => washLabelOptionGroupsFromCatalog(optionCatalog),

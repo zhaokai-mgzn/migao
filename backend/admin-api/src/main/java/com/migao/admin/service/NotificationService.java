@@ -54,7 +54,7 @@ public class NotificationService {
     }
 
     /**
-     * 租户系统通知总开关（#3003）：企业基础设置「启用系统通知」。
+     * 租户系统通知总开关（#3003）：生产设置「启用系统通知」。
      * tenants.notification_enabled=false 时租户不再产生自动站内信（历史通知保留）。
      * 租户不存在或字段为 null（存量数据）视为开启 —— 不改变既有行为。
      */

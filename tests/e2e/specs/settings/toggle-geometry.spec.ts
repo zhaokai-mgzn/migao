@@ -50,7 +50,7 @@ test.describe('设置页开关几何完整性（issue #3924）', () => {
     expect(knob!.y + knob!.height, '圆钮下缘不得溢出轨道下缘').toBeLessThanOrEqual(track!.y + track!.height + 0.5)
   }
 
-  test('收款与经营：简报开关开启态圆钮不溢出轨道（issue #3924）', async ({ page }) => {
+  test('经营设置：简报开关开启态圆钮不溢出轨道（issue #3924）', async ({ page }) => {
     await page.goto('/settings?domain=business')
     await expectToggleInsideTrack(page, '启用智能每日经营简报开关')
   })

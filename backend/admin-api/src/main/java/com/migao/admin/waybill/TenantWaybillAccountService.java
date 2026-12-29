@@ -82,7 +82,7 @@ public class TenantWaybillAccountService {
             throw new BusinessException("WAYBILL_CARRIER_UNKNOWN",
                     "承运商「" + carrierCode + "」未登记，无法录入面单账号",
                     422,
-                    "请在「企业基础设置 → 物流取号」里选择已登记的承运商（如顺丰速运 / 德邦快递）；"
+                    "请在「生产设置 → 物流取号」里选择已登记的承运商（如顺丰速运 / 德邦快递）；"
                             + "手填单号（manual）不需要账号。");
         }
         Map<String, Object> safeCredentials = credentials == null ? Map.of() : credentials;
@@ -219,7 +219,7 @@ public class TenantWaybillAccountService {
         TenantWaybillAccount existing = mapper.selectActiveByTenantAndCarrier(tenantId, carrierCode);
         if (existing == null) {
             throw BusinessException.notFound("面单账号",
-                    "该承运商还没有录入面单账号，请先在「企业基础设置 → 物流取号」录入并验证。");
+                    "该承运商还没有录入面单账号，请先在「生产设置 → 物流取号」录入并验证。");
         }
         return existing;
     }

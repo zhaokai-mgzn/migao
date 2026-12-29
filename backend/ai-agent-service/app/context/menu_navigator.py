@@ -121,7 +121,7 @@ class MenuNode:
 
 
 #: `menu.ts` 的**全量导航节点**（现取 2026-12-26：**28 项** = 8 组 25 项 + 一级独立项 3
-#: —— 经营报表 / 企业基础设置 / 通知中心；issue #8852 把经营概览 + 报表中心合成一个页面；
+#: —— 经营报表 / 生产设置 / 通知中心；issue #8852 把经营概览 + 报表中心合成一个页面；
 #: issue #10561 把「操作日志」挂进组织管理）。
 #: 顺序 = `menu.ts` 的渲染顺序；判据按 `MENU_TREE_ORDER_LOCKED` 比对（**顺序也锁**）。
 #: 🔴 2026-11-06（用户裁定）：组与组内顺序整体重排（客户服务 / 订单/商品 / 生产管理 / 质量管理 /
@@ -163,10 +163,11 @@ MENU_TREE: Tuple[MenuNode, ...] = (
     MenuNode("org-center", "员工管理", "/employees", "employee:view"),
     MenuNode("org-center", "岗位权限", "/roles", "system:view"),
     MenuNode("org-center", "操作日志", "/settings/audit-logs", "system:manage"),
+    MenuNode("org-center", "企业资料", "/settings/enterprise", "system:manage"),
     # 尾席位一级项（`standaloneTopItems`）：本镜像的**声明顺序**与 `menu.ts` 一致
     # （`menu.ts` 里该数组声明在 `menuGroups` 之后 ⇒ 本节点排在组之后；渲染位另由
     # `STANDALONE_TOP_AFTER_GROUP_KEY` 表达 —— 判据 1b 比的是声明顺序，不是渲染位）。
-    MenuNode(STANDALONE_GROUP, "企业基础设置", "/settings", "production:view"),
+    MenuNode(STANDALONE_GROUP, "生产设置", "/settings", "production:view"),
     MenuNode(STANDALONE_GROUP, "通知中心", "/notifications", ""),
 )
 
@@ -212,7 +213,7 @@ class NavFeature:
 #:
 #: ## 括注承载两件事（**同一个字段，不新增第五列**）
 #:
-#: · **菜单名与口语的落差**（如「发货单（出库）」「企业基础设置（系统设置）」）；
+#: · **菜单名与口语的落差**（如「发货单（出库）」「生产设置（系统设置）」）；
 #: · 🔴 **「无独立导航目标」的操作**：某功能**在菜单里确实没有可指的页面**（例：给员工开账号
 #:   只在「员工管理」页内以按钮形式存在）⇒ **不许编一个不存在的菜单路径**，而是把它登记成
 #:   **该页的括注**（「员工管理（员工开账号）」），指向**最近的可指页面**。实测来源：
@@ -262,9 +263,9 @@ NAV_FEATURES: Tuple[NavFeature, ...] = (
     NavFeature("production-board", "作业单（原作业看板 / 加工单 / 生产看板）", (("production-center", "作业单"),), ("作业单", "作业看板", "加工单", "生产看板")),
     NavFeature("production-pool", "批量派单（派单）", (("production-center", "批量派单"),), ("批量派单", "派单")),
     # 🔴 2026-10-09（issue #6580）：「加工项管理」「工艺配置」两个菜单项已**移除**（功能体并入
-    # 「企业基础设置」页内的配置域）⇒ 它们原来的两个登记项**同批删除**，不改成指向 `/settings`：
+    # 「生产设置」页内的配置域）⇒ 它们原来的两个登记项**同批删除**，不改成指向 `/settings`：
     # 判据 7/9 要求「逐字等于该页菜单名」的那条说法归属该页，而三处都指同一节点会让
-    # `企业基础设置` 这条说法**互相遮蔽**（`problems_shadowed_aliases` 实测判红，见 issue #6062 的
+    # `生产设置` 这条说法**互相遮蔽**（`problems_shadowed_aliases` 实测判红，见 issue #6062 的
     # 「说法不许与别家成子串」口径）—— 登记项与菜单项必须**一一对应**。
     NavFeature("piecework", "计件工资（计件）", (("finance-center", "计件工资"),), ("计件工资", "计件")),
     # 质检记录（issue #7140）：说法必须**逐字落在菜单名里**（判据「接地」）⇒ 只登记
@@ -294,13 +295,14 @@ NAV_FEATURES: Tuple[NavFeature, ...] = (
     NavFeature("employees", "员工管理（员工开账号）", (("org-center", "员工管理"),), ("员工管理", "员工开账号")),
     NavFeature("roles", "岗位权限（角色权限）", (("org-center", "岗位权限"),), ("岗位权限", "角色权限")),
     NavFeature("audit-logs", "操作日志（审计）", (("org-center", "操作日志"),), ("操作日志", "审计")),
-    # 企业基础设置（原「企业基础信息」，issue #6580 改名 + 升为独立项）。
+    # 生产设置（原「企业基础信息」，issue #6580 改名 + 升为独立项）。
     # ⚠️ 旧名「企业基础信息」**不得**当别名 —— 判据 6b 只收「与登记菜单名 / 功能名有包含关系」
     # 的说法（防说法表退化成自由同义词词典），旧名与新名只差一个字、**无包含关系** ⇒
     # 登记它会让 `menu_navigator` 在 import 期直接抛 `MenuNavigatorError`（实测）。
-    NavFeature("settings", "企业基础设置（系统设置）", ((STANDALONE_GROUP, "企业基础设置"),), ("企业基础设置", "系统设置")),
+    NavFeature("settings", "生产设置（系统设置）", ((STANDALONE_GROUP, "生产设置"),), ("生产设置", "系统设置")),
+    NavFeature("enterprise-profile", "企业资料（企业信息 / 收款码）", (("org-center", "企业资料"),), ("企业资料", "企业信息", "收款码")),
     NavFeature("products", "商品管理（商品）", (("orders-products", "商品管理"),), ("商品管理", "商品")),
-    # 🔴 2026-10-09（issue #6580）：「参数总览」一级项已撤掉（内容回到「企业基础设置」页内的
+    # 🔴 2026-10-09（issue #6580）：「参数总览」一级项已撤掉（内容回到「生产设置」页内的
     # 配置域）⇒ 本表对应条目**随之删除**（登记项必须能指到 `MENU_TREE` 里真实存在的节点）。
     NavFeature("notifications", "通知中心（消息）", ((STANDALONE_GROUP, "通知中心"),), ("通知中心", "消息")),
 )

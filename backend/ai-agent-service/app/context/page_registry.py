@@ -188,6 +188,13 @@ TRUTH_SOURCES: Dict[str, TruthSource] = {
     # 判定三态（合格 / 返工 / 报废）、**未检 ≠ 合格**、缺值印「—」不折 0。
     # 真值源 = 该口径的**唯一实现模块**（质检记录页与作业单质检区都从它取值）。
     # 操作日志（issue #10561）：字段与业务化表述、权限与保留口径在专门的设计文档里。
+    # 企业资料（issue #10828）：从「生产设置」目录摘出为「组织管理」二级菜单；
+    # 口径 = 企业设置重设计文档（企业名称 / 编码 / Logo / 单据抬头 / 收款码）。
+    "enterprise-profile": TruthSource(
+        label="企业资料（企业名称 / 企业编码 / Logo / 单据抬头 / 收款码）",
+        citation="依据：企业设置页口径说明（企业资料与收款码）",
+        path="docs/design/enterprise-settings-redesign.md",
+    ),
     "operations-audit-log": TruthSource(
         label="操作日志（时间 / 操作人 / 动作 / 结果 / 操作详情 / IP）",
         citation="依据：操作日志页口径说明（业务化表述 · 权限 system:manage · 租户隔离）",
@@ -295,7 +302,7 @@ PAGE_REGISTRY: Tuple[PageEntry, ...] = (
         entity_permissions=("product:list",),
     ),
     # 🔴 2026-10-09（issue #6580）：原 `/settings/params`（「参数总览」一级项）已**撤掉** ——
-    # 它的内容并回 `/settings`（企业基础设置）的「算料口径」域，该路由现在只是**重定向**。
+    # 它的内容并回 `/settings`（生产设置）的「算料口径」域，该路由现在只是**重定向**。
     # ⇒ 本登记随之删除（陈旧登记 = 让助手在一个只做跳转的页面上编口径）。
     # 算料口径的真值源仍由 `/settings` 与 `/production/routings` 两条 PageEntry 承载。
     PageEntry(
@@ -364,6 +371,14 @@ PAGE_REGISTRY: Tuple[PageEntry, ...] = (
         route="/quality-inspections",
         truth_source="quality-inspection-display",
         page_permissions=("production:inspect",),
+        entity_permissions=(),
+    ),
+    PageEntry(
+        # 企业资料（issue #10828）：从设置页内摘出为组织管理二级菜单；收款码并入本页。
+        # 页面读码 / 菜单节点码 / 路由守卫码同码 = system:manage（仅管理员）。
+        route="/settings/enterprise",
+        truth_source="enterprise-profile",
+        page_permissions=("system:manage",),
         entity_permissions=(),
     ),
     PageEntry(

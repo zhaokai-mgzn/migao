@@ -144,7 +144,7 @@ class RemnantServiceTest {
         assertThat(codeOf(specRequired)).isEqualTo(RemnantService.ERR_REMNANT_SPEC_REQUIRED);
         assertThat(((BusinessException) specRequired).getSuggestion())
                 .as("指针必须是**现存**的域（#6580 已撤掉「参数总览」一级项）")
-                .contains("企业基础设置 → 余料尺寸")
+                .contains("生产设置 → 余料尺寸")
                 .doesNotContain("参数总览");
         assertThat(codeOf(catchThrowable(() -> service.recover(RemnantTestDb.TENANT_ID, tiny,
                 "i", "ORD-5147-R3", "绑带-布")))).isEqualTo(RemnantService.ERR_REMNANT_TOO_SMALL);
@@ -290,8 +290,8 @@ class RemnantServiceTest {
         assertThat(empty.notice()).isEqualTo(RemnantService.NOTICE_SPECS_UNCONFIGURED);
         assertThat(empty.notice()).contains("不产生匹配建议");
         // issue #6827：未配置提示的指针必须是**现存**的域（#6580 撤掉「参数总览」后配置面收口进
-        // 「企业基础设置」页内的配置域；域 label 真值源 = frontend/admin-web/src/lib/config-center-domains.ts）
-        assertThat(empty.notice()).contains("企业基础设置 → 余料尺寸");
+        // 「生产设置」页内的配置域；域 label 真值源 = frontend/admin-web/src/lib/config-center-domains.ts）
+        assertThat(empty.notice()).contains("生产设置 → 余料尺寸");
         assertThat(empty.notice()).doesNotContain("参数总览");
 
         // 同一读面：配了行之后必须**不再**说「未配置」（否则是把已配置报成未配置）

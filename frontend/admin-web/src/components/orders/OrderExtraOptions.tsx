@@ -48,7 +48,7 @@ export default function OrderExtraOptions({ value, onChange, curtainType }: Orde
   // issue #10532：既有布/纱族的 key=「绑带」不在 names 里，组查找必须同时认 key（新式/老式仍靠 names）。
   const groupOf = (name: string) =>
     optionCatalog?.find((entry) => entry.key === name || entry.names.includes(name))
-  // 企业基础设置 → 特殊选项：关掉「下单可选」的选项不进新单；读面未返回时回落到内置词表
+  // 生产设置 → 特殊选项：关掉「下单可选」的选项不进新单；读面未返回时回落到内置词表
   const { groups: optionCatalog } = useOptionCatalog()
   const enabledOptions = orderOptionNames(optionCatalog)
   // 存量订单已选的选项即使后来被隐藏，也要留在编辑面里（否则既看不见也取消不了）

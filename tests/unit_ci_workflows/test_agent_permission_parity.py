@@ -827,9 +827,9 @@ TOOL_MENU_NODE: dict[str, str] = {
     "employee_manage": "员工管理",
     "role_manage": "岗位权限",
     # 🔴 2026-10-09（issue #6580）：菜单项「加工项管理」「工艺配置」已**移除**（功能体并入
-    # `/settings` 企业基础设置页内的配置域）⇒ 承载工具改登到**该页的菜单节点**「企业基础设置」
+    # `/settings` 生产设置页内的配置域）⇒ 承载工具改登到**该页的菜单节点**「生产设置」
     # （工具与端点码一字未动 —— 登记的是「它的码属于哪个菜单节点」，不是改授权）。
-    "settings_manage": "企业基础设置",    "notification_manage": "通知中心",
+    "settings_manage": "生产设置",    "notification_manage": "通知中心",
     "product_search": "商品管理",
     "product_detail": "商品管理",
     "product_manage": "商品管理",
@@ -840,8 +840,8 @@ TOOL_MENU_NODE: dict[str, str] = {
     "inventory_manage": "商品管理",
     "batch_stock_query": "商品管理",
     "category_manage": "商品管理",
-    "processing_item_query": "企业基础设置",
-    "processing_item_manage": "企业基础设置",
+    "processing_item_query": "生产设置",
+    "processing_item_manage": "生产设置",
     "processing_order_query": "作业单",
     "processing_order_generate": "作业单",
     "processing_order_update": "作业单",
@@ -852,19 +852,19 @@ TOOL_MENU_NODE: dict[str, str] = {
     # ── B 端只读模块覆盖（issue #5247）：新增只读工具 → 逐个登记「它的码属于哪个菜单节点」──
     "stock_ledger_query": "商品管理",            # product:list
     "inbound_order_query": "入库单",             # inbound:view
-    "operation_catalog_query": "企业基础设置",   # 端点方法级 processing:manage（#5247 新增，收窄）
+    "operation_catalog_query": "生产设置",   # 端点方法级 processing:manage（#5247 新增，收窄）
     # 🔴 2026-10-17（issue #7087）：「每日简报」菜单项已删除 ⇒ 本工具（码 `dashboard:view`）
     # 的锚点改钉**仍在树上的**「经营看板」节点（该码现在只由它承载，零授权 delta）。
     "briefing_query": "经营报表",                # dashboard:view
-    "craft_calc_config_query": "企业基础设置",   # processing:manage（生产域无专属读码）
+    "craft_calc_config_query": "生产设置",   # processing:manage（生产域无专属读码）
     # issue #7514：算料配置**写面**（`processing:manage` = 该页的页内写码，见 PAGE_WRITE_CODES
     # 的 `production:view` 键）⇒ 判据 3 的「写工具可持页内写码」口径成立，零授权面改动。
-    "craft_calc_config_update": "企业基础设置",
+    "craft_calc_config_update": "生产设置",
     "processing_order_set_query": "作业单",    # processing:manage（套件读面 = 加工单读面同码，#5246 收尾）
     # 工艺配置读面聚合（issue #4923）：6 个读端点；工具声明生产域**读**码 `production:view`
-    # （与「企业基础设置」节点同码）。⚠️ 端点侧生效码仍分三档（order:list / processing:manage /
+    # （与「生产设置」节点同码）。⚠️ 端点侧生效码仍分三档（order:list / processing:manage /
     # production:view）⇒ 判据 2 的「工具码 ≡ 端点码」现为**具名缺口**，见 `CODE_DIVERGENCE_EXCEPTIONS`。
-    "craft_config_query": "企业基础设置",
+    "craft_config_query": "生产设置",
     # 营销海报（issue #7351）：只读，码 `product:list` 与「商品管理」节点逐字同码
     # （它读的就是商品档案；海报是商品素材的衍生，不新增页面/权限面）。
     "marketing_poster": "商品管理",
@@ -891,7 +891,7 @@ PAGE_WRITE_CODES: dict[str, frozenset[str]] = {
     #（节点的读码变了，页内写码不变）：该页发起的写动作仍用 `processing:manage`（加工项 CRUD）
     # 与 `processing:update`（生成/改加工单）。
     "production:view": frozenset({"processing:manage", "processing:update", "system:manage", "production:manage", "production:execute", "production:inspect"}),
-    # 🔴 2026-10-09（issue #6580）：`system:manage` 并入本页写码 —— 合并后「企业基础设置」
+    # 🔴 2026-10-09（issue #6580）：`system:manage` 并入本页写码 —— 合并后「生产设置」
     # （`/settings`）页内的**经营域**（企业信息 / AI 客服 / 工人端页面 / 通知设置）由该码把守，
     # 而页面 `gate` = 菜单节点码 = `production:view`（真实配置者 operator / product_manager 持它）。
     # ⇒ 「页内写码」这一栏必须显式登记该码：否则承载经营域的只读工具（如 `settings_manage`）
@@ -1366,7 +1366,7 @@ REGISTERED_RESIDUALS: dict[str, dict[str, str]] = {
         "what": "**只剩「通知中心」**：它不在 `MenuController.MENU_TREE`（该树每个节点都必须有权限码，"
                 "而通知中心是全员可见项）—— 但它在 `AuthService` 的下发面里。"
                 "issue #5271 起服务端两处已镜像侧边栏（当时的 7 组；🔴 2026-10-17 issue #7087 起为"
-                "**5 组 + 3 个一级项**：经营看板 / 商品管理 / 企业基础设置），本条残留原先列的其它节点"
+                "**5 组 + 3 个一级项**：经营看板 / 商品管理 / 生产设置），本条残留原先列的其它节点"
                 "**均已消除**",
         "why": "通知中心无权限码 ⇒ 结构上不进权限树（不是漏改）；三处菜单源（前端 / `MenuController` / "
                "`AuthService`）现已是**全树同构**，判据见 `test_menu_three_sources_are_isomorphic.py`"
@@ -2058,15 +2058,15 @@ READ_CODE_ANCHORS: dict[str, ReadCodeAnchor] = {
             ("frontend", "作业单"), ("controller", "作业单"),
             ("frontend", "计件工资"), ("controller", "计件工资"),
             # 🔴 2026-10-09（issue #6580）：「加工项管理」「工艺配置」两个节点已**移除**，
-            # 合并后的入口 = 尾部独立项「企业基础设置」（节点码即本读码）。
+            # 合并后的入口 = 尾部独立项「生产设置」（节点码即本读码）。
             # ⚠️ **只钉 frontend 侧，controller 侧有意缺席**（如实登记，不是漏改）：
-            # `MenuController` 的 org-center 组里那个「企业基础设置（经营域）」节点**必须**持
+            # `MenuController` 的 org-center 组里那个「生产设置（经营域）」节点**必须**持
             # `system:manage`（它的唯一用途就是让经营域的码仍可授予，见 `ACTION_NODES['org-center']`），
             # 而 `parse_menus()['controller']` 是 `name → code` 的**扁平**映射 ⇒ 顶层那个
             # `production:view` 叶子会被同名/近名条目遮蔽，钉它只会得到「码 ≠ 读码」的假红。
             # 该侧的等价守护由「三源同构」判据（顶层布局序列 + 组内前缀子序列）+ 清单
             # `menus.controller` 的零 delta 对账承担。
-            ("frontend", "企业基础设置"),
+            ("frontend", "生产设置"),
         ),
         legacy_code="processing:manage",
         page_code=None,
@@ -2232,10 +2232,10 @@ ROUTE_MENU_ANCHORS: dict[str, str] = {
     "/orders": "订单管理",
     "/products": "商品管理",
     # 🔴 2026-10-09（issue #6580）：「加工项管理」节点已移除 ⇒ 本前缀改钉**合并后的入口节点**
-    # 「企业基础设置」（旧路径 `/production/processing` 现为重定向到该页的兼容前缀）。
+    # 「生产设置」（旧路径 `/production/processing` 现为重定向到该页的兼容前缀）。
     # 该页重定向由 `/production/processing` 与 `/production/routings` 两条守卫前缀共同承接，
     # 两者**同一码** `production:view` ⇒ 不触发判据 11① 的遮蔽。
-    "/processing": "企业基础设置",
+    "/processing": "生产设置",
     "/production/pool": "批量派单",
     "/production/remnants": "余料台账",
     "/production/saving-board": "省料分析",
@@ -2253,10 +2253,11 @@ ROUTE_MENU_ANCHORS: dict[str, str] = {
     # 守卫前缀 `/approvals` 与码 `finance:view` **一字未动**（页面仍在、地址栏直达仍被拦）；
     # 入口 = 顶栏 `ApprovalBell`（前端组件，不参与菜单节点判据）。
     "/employees": "员工管理",
-    # 🔴 2026-10-09（issue #6580）：节点改名「企业基础信息」→「**企业基础设置**」、节点码改
+    # 🔴 2026-10-09（issue #6580）：节点改名「企业基础信息」→「**生产设置**」、节点码改
     # `production:view`（守卫码同批改，见 `(dashboard)/layout.tsx` 的 `ROUTE_PERMISSION_MAP`）。
     "/settings/audit-logs": "操作日志",
-    "/settings": "企业基础设置",
+    "/settings/enterprise": "企业资料",
+    "/settings": "生产设置",
     "/knowledge": "知识库",
     "/roles": "岗位权限",
     # 🔴 2026-10-17（issue #7087）：「每日简报」**菜单项已删除**（结论卡改挂在「经营看板」上、
@@ -2299,14 +2300,14 @@ ROUTE_WITHOUT_MENU_NODE: dict[str, str] = {
     # 仓内口径 = 旧深链不 404 ⇒ 页面/重定向保留、守卫码保留，但**菜单项已移除**（故无节点可钉）。
     # ⚠️ 判据 11③ 的「无节点必须逐条带理由」正是为这种形态设的：删菜单项时**必须**来这里登记，
     # 否则「地址栏直达不被拦」会静默发生。
-    "/production/processing": "「加工项管理」菜单项已移除（issue #6580：功能体并入 `/settings` 企业基础设置页内的配置域）⇒ 本前缀只作旧链兼容（重定向 `/settings?domain=processing-fee`），节点归「企业基础设置」",
+    "/production/processing": "「加工项管理」菜单项已移除（issue #6580：功能体并入 `/settings` 生产设置页内的配置域）⇒ 本前缀只作旧链兼容（重定向 `/settings?domain=processing-fee`），节点归「生产设置」",
     # ⚠️ 2026-10-13（issue #6825）**措辞改准**：改前写「重定向 `/settings?domain=craft-route`」，
     # 而实测**只有** `?tab=calc` 那一支会重定向（`production/routings/page.tsx` 的 `router.replace`
     # → `/settings?domain=calc`：算料写面已收敛进算料口径域）；无 `tab` / `tab=process` / `tab=cut`
     # **仍在本页渲染功能体**（薄壳保留，理由见 `docs/design/enterprise-settings-redesign.md` §6 债务第 4 条）。
     # 本条的用途不变（该前缀没有菜单节点可钉），但不许再把「部分重定向」写成「整体重定向」。
-    "/production/routings": "「工艺配置」菜单项已移除（issue #6580：功能体并入 `/settings`）⇒ 本前缀没有菜单节点可钉、节点归「企业基础设置」；⚠️ **只有** `?tab=calc` 这一支是旧链兼容重定向（issue #6825 → `/settings?domain=calc`），其余形态仍在 `/production/routings` 渲染本页功能体",
-    "/settings/params": "「参数总览」一级项已撤掉（issue #6580：内容回到 `/settings` 页内的配置域）⇒ 本前缀只作旧链兼容（重定向 `/settings`），节点归「企业基础设置」",
+    "/production/routings": "「工艺配置」菜单项已移除（issue #6580：功能体并入 `/settings`）⇒ 本前缀没有菜单节点可钉、节点归「生产设置」；⚠️ **只有** `?tab=calc` 这一支是旧链兼容重定向（issue #6825 → `/settings?domain=calc`），其余形态仍在 `/production/routings` 渲染本页功能体",
+    "/settings/params": "「参数总览」一级项已撤掉（issue #6580：内容回到 `/settings` 页内的配置域）⇒ 本前缀只作旧链兼容（重定向 `/settings`），节点归「生产设置」",
     "/settings/wechat-kf": "微信客服接入（issue #9230）是设置子页，入口从 `/settings` 进入、无独立侧边栏节点；守卫码 `system:manage` 与页面写面（secret 加密落库）同源",
     "/settings/print-stations": "生意管家打印站（issue #9871）是设置子页，入口从 `/settings` 的「企业信息」域进入、无独立侧边栏节点；守卫码 `system:manage` 与打印站管理面端点（PrintStationController 类级）同码",
     # 🔴 2026-10-17（issue #7087）：「每日简报」**菜单项已删除** ⇒ 本前缀**不再有菜单节点可钉**
@@ -2544,7 +2545,9 @@ MENU_READ_ENDPOINT_ANCHORS: dict[str, MenuReadAnchor] = {
     # ⚠️ 口径不变（只许缩短 + 不得凭空多算）：声明的调用必须仍在该页 effect 驱动面上。
     "/settings/audit-logs": MenuReadAnchor("操作日志", "settings/audit-logs/page.tsx",
                                            ("auditApi.getAuditLogs",)),
-    "/settings": MenuReadAnchor("企业基础设置", "settings/page.tsx", (
+    "/settings/enterprise": MenuReadAnchor("企业资料", "settings/enterprise/page.tsx", (
+        "settingsApi.getSettings",)),
+    "/settings": MenuReadAnchor("生产设置", "settings/page.tsx", (
         "configReadinessApi.get", "productionApi.getCraftCalcConfig")),
     # 🔴 2026-10-09（issue #6580）：`/settings/params`（「参数总览」一级项）已撤掉 ⇒ 本锚点
     # **删除**（该 path 已不在 `menu.ts`；陈旧登记即红）。
@@ -2975,9 +2978,9 @@ COMMENT_CLAIMS: tuple[CommentClaim, ...] = (
         kind="menu-node-count",
         arg=("production:view", 3),
         why=(
-            "生产域读码的三个侧边栏节点（作业看板 / 计件工资 / 企业基础设置）"
+            "生产域读码的三个侧边栏节点（作业看板 / 计件工资 / 生产设置）"
             "—— 🔴 2026-10-09（issue #6580）：原五个里的「加工项管理」「工艺配置」两个菜单项已移除、"
-            "「参数总览」一级项已撤掉，合并后的唯一入口「企业基础设置」节点码由 system:manage 改为本读码"
+            "「参数总览」一级项已撤掉，合并后的唯一入口「生产设置」节点码由 system:manage 改为本读码"
         ),
     ),
     CommentClaim(
@@ -4650,7 +4653,7 @@ def test_read_parity_victims_ack_is_load_bearing(monkeypatch) -> None:
     # ⑤ P4 的目标形态（issue #5699）：每条带 `victims_ack` 的残留登记都必须是**承载的**
     #    —— 把它清空 ⇒ 零 403 受害者段必须立刻报出该路径的受害者（否则那行认领只是注释）。
     #    🔴 2026-10-09（issue #6580）**改判**（如实登记）：原断言是「台账里**不该有**任何带
-    #    `victims_ack` 的条目」（P4 的销账目标）；而 #6580 把「企业基础设置」合并页的节点码改成
+    #    `victims_ack` 的条目」（P4 的销账目标）；而 #6580 把「生产设置」合并页的节点码改成
     #    `production:view` 之后，operator / product_manager **成为真受害者**（缺经营域 `system:manage`）
     #    —— 用户裁定接受该可见面缺口、并在台账里逐条认领。⇒ 断言从「不许有」改为「**每条都必须是
     #    承重的**」：清空它 ⇒ 必须报出受害者。这**不放宽**任何判据（陈旧的认领照样红，见 ③）。
@@ -4661,7 +4664,7 @@ def test_read_parity_victims_ack_is_load_bearing(monkeypatch) -> None:
     assert pristine == {}, f"真表应为空（P4 目标形态：每个子菜单恰好一个码）—— 实得 {pristine}"
     acked_paths = sorted(p for p, r in pristine.items() if r.victims_ack.strip())
     for path in acked_paths:
-        # ⚠️ 受害者读数里出现的是**节点名**（『企业基础设置』），不是 `path` —— 断言按两者之一匹配。
+        # ⚠️ 受害者读数里出现的是**节点名**（『生产设置』），不是 `path` —— 断言按两者之一匹配。
         node_name = MENU_READ_ENDPOINT_ANCHORS[path].node
         without_ack = dict(pristine)
         without_ack[path] = replace(pristine[path], victims_ack="")

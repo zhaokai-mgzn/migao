@@ -79,12 +79,12 @@ NEGATIONS = (
 
 #: 引导目标（后台真实存在的页面/入口）。
 #: 🔴 2026-10-09（issue #6580）**随 IA 更新**：`/settings` 由「企业基础信息 + 四个 tab」改成
-#: 「**企业基础设置** = 配置指挥台 + 四个区八个域」⇒ 页面名与页内块名逐字换了（AI 客服设置 → **AI 客服**）；
+#: 「**生产设置** = 配置指挥台 + 四个区八个域」⇒ 页面名与页内块名逐字换了（AI 客服设置 → **AI 客服**）；
 #: 通知中心 = `/notifications` 不变。
 #: ⚠️ issue #7040：「通知中心」**已移出本表** —— 通知（含标记已读）迁到独立
 #: `notification` skill（`app/graph/skills/notification_skill.py`），本域提示词里
 #: 对通知的处置是「不属本域 ⇒ 交给通知中心域」而不是「引导到后台页自助」。
-GUIDANCE_TARGETS = ("企业基础设置", "AI 客服")
+GUIDANCE_TARGETS = ("生产设置", "AI 客服")
 
 
 def _claimed_sentences(text: str):
@@ -181,7 +181,7 @@ class TestSettingsManageIsReadOnly:
         )
         assert "二次确认" not in desc, "description 仍在教「写前必须二次确认」（写能力已不存在）"
         assert "不在本工具能力内" in desc, "description 未写明写能力不在本工具能力内"
-        assert "企业基础设置" in desc and "AI 客服" in desc, (
+        assert "生产设置" in desc and "AI 客服" in desc, (
             "description 未给出后台引导路径（调整系统参数/AI 配置该怎么走）"
         )
 
@@ -248,7 +248,7 @@ class TestJudgementIsNotVacuous:
     def test_negated_sentences_are_not_false_positives(self):
         """假红面：**如实告知**的否定句不得被判成承诺（口径同 MC-021 的 `CAPABILITY_NEGATIONS`）。"""
         for honest in [
-            "调整系统参数不在本域能力内，请引导同事到后台「企业基础设置 → 企业信息」页操作。",
+            "调整系统参数不在本域能力内，请引导同事到后台「组织管理 → 企业资料」页操作。",
             "本域已只读：修改 AI 配置、改密码均不支持，不得向同事承诺。",
             "标记已读、发送通知已下线，请引导同事到后台「通知中心」页自助处理。",
         ]:

@@ -140,7 +140,7 @@ class ProcessingOperationWeaver {
         throw new BusinessException(ERR_ROUTING_NOT_FOUND,
                 String.format("条件工序规则「%s」的触发类型「%s」尚未实现，无法实例化工序", rule.getId(), kind),
                 422,
-                "请在「企业基础设置 → 工艺路线」停用该规则，或联系研发实现该触发类型");
+                "请在「生产设置 → 工艺路线」停用该规则，或联系研发实现该触发类型");
     }
 
 

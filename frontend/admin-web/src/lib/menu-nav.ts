@@ -213,7 +213,7 @@ export function pinnedGroup(
 const PARENT_ITEM_HINTS: Record<string, string> = {
   '/categories': '/products',
   // 重定向薄壳：`/briefing`、`/reports`（issue #8852 报表中心并入经营报表）→ `/dashboard`；
-  // `/processing` → `/production/processing`（加工项管理已并入「企业基础设置」⇒ 归属项取 `/settings`）
+  // `/processing` → `/production/processing`（加工项管理已并入「生产设置」⇒ 归属项取 `/settings`）
   '/briefing': '/dashboard',
   '/reports': '/dashboard',
   '/processing': '/settings',
@@ -403,7 +403,7 @@ export function promoteSingleItemGroups(groups: MenuGroup[]): MenuRenderBlock[] 
  * 三个独立项参数（都不是分组，`groupKey`/`groupName` 留空 ⇒ 面板上不显示「组名」标签）：
  *   · `standaloneHead`（2026-10-17 issue #7087 新增）= **最前席位**（如「经营看板」），渲染在
  *     **所有分组之前** —— 登录落点 = 本函数的第 1 项（`landingPath`），故它的位置决定「一进来看到哪一页」；
- *   · `standaloneTop` = **尾席位**一级项（如「商品管理」「企业基础设置」），排在
+ *   · `standaloneTop` = **尾席位**一级项（如「商品管理」「生产设置」），排在
  *     `topSlotKey` 那个组之后；⚠️ 席位组不可见时**也不跳到最前**，而是挂在「当前可见分组」的末尾
  *     —— 见 `splitGroupsAtTopItemSlot`；
  *   · `standaloneBottom` = 尾部独立项（如「通知中心」），渲染在所有分组之后。

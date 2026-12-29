@@ -3839,7 +3839,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                         href={PRICING_ENTRY}
                         className="underline underline-offset-2 hover:text-amber-900"
                       >
-                        企业基础设置 → 加工费组合
+                        生产设置 → 加工费组合
                       </Link>
                     </p>
                   </div>

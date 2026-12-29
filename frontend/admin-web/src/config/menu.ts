@@ -9,8 +9,8 @@
 //
 // ══════════════════════════════════════════════════════════════════════════════
 // 现为 **28 个导航节点**（issue #10561 把「操作日志」挂进「组织管理」后）= 
-// **8 组 25 项** + 一级独立项 3（最前席位：经营报表；尾席位：企业基础设置；尾部项：通知中心）。
-// ⚠️ 2026-12-26（issue #10561）：操作日志从「企业基础设置」页内入口摘出，作为二级菜单挂 `org-center`。
+// **8 组 25 项** + 一级独立项 3（最前席位：经营报表；尾席位：生产设置；尾部项：通知中心）。
+// ⚠️ 2026-12-26（issue #10561）：操作日志从「生产设置」页内入口摘出，作为二级菜单挂 `org-center`。
 //
 // ## 本轮（用户 2026-11-06 逐字给出的十二个一级菜单及组内顺序）
 //
@@ -18,7 +18,7 @@
 //   四 订单/商品（销售订单、商品管理、价格本、客户列表）│ 五 生产管理（作业单、批量派单）
 //   六 质量管理（质检记录、返工单）
 //   七 仓储/物料（入库单、盘点单、出库单、发货单、库存明细、余料台账、省料分析）
-//   八 财务（财务对账、计件工资）│ 九 供应链（采购单、供应商）│ 十 企业基础设置
+//   八 财务（财务对账、计件工资）│ 九 供应链（采购单、供应商）│ 十 生产设置
 //   十一 组织管理（员工管理、岗位权限、操作日志）│ 十二 通知中心
 //
 //   ⚠️ 2026-11-09（issue #8852）：「一 经营概览」+「二 报表中心」已**合并为一项**「经营报表」
@@ -28,7 +28,7 @@
 //     「质量」正名**质量管理**（key `quality` 不动）、「仓储与物料」正名**仓储/物料**（key 不动）；
 //     「入库单」由供应链移入仓储/物料且**排第一**；「供应商」由基础资料移入供应链（排采购单之后）。
 //   ⇒ **席位**：最前席位不动（经营概览 / 报表中心，登录落点仍是经营概览）；**尾席位的插入点
-//     由「最后一个组」改为「供应链之后」** —— 用户要求「企业基础设置」排在组织管理**之前**
+//     由「最后一个组」改为「供应链之后」** —— 用户要求「生产设置」排在组织管理**之前**
 //     （唯一表达 = `STANDALONE_TOP_AFTER_GROUP_KEY = 'supply-chain'`，见该常量的注释）。
 //   ⇒ **权限码 / 路径 / 图标语义一字不动** ⇒ **零授权 delta**（纯信息架构重排：谁看得见什么没变）。
 //     判据：三源同构守卫（组层 + 导航节点层 + 顶层布局序列）+ 岗位矩阵用例。
@@ -292,7 +292,7 @@ export const menuGroups: MenuGroup[] = [
       { key: 'suppliers', name: '供应商', icon: 'Handshake', path: '/suppliers', permissionCode: 'supplier:view', keywords: ['gys', 'gongyingshang', 'caigou', 'supplier'] },
     ],
   },
-  // 组织管理（#6580 起「企业基础设置」已由本组移出；2026-12-26 issue #10561 起「操作日志」挂入）。
+  // 组织管理（#6580 起「生产设置」已由本组移出；2026-12-26 issue #10561 起「操作日志」挂入）。
   {
     key: 'org-center',
     name: '组织管理',
@@ -301,10 +301,13 @@ export const menuGroups: MenuGroup[] = [
       { key: 'employees', name: '员工管理', icon: 'Users', path: '/employees', permissionCode: 'employee:view', keywords: ['yggl', 'yuangong'] },
       // issue #5291：岗位权限节点改挂**读**码 `system:view`。
       { key: 'roles', name: '岗位权限', icon: 'ShieldCheck', path: '/roles', permissionCode: 'system:view', keywords: ['gwqx', 'jiaose', 'quanxian'] },
-      // 操作日志（issue #10561，2026-12-26 用户裁定）：从「企业基础设置」页内摘出，作为
+      // 操作日志（issue #10561，2026-12-26 用户裁定）：从「生产设置」页内摘出，作为
       // 「组织管理」的二级菜单。权限码 = 读端点码 = 页面守卫码 `system:manage`（仅管理员可见）；
       // 路径保持 `/settings/audit-logs`（旧深链/书签不失效）。
       { key: 'audit-logs', name: '操作日志', icon: 'History', path: '/settings/audit-logs', permissionCode: 'system:manage', keywords: ['czrz', 'rizhi', 'audit', '操作日志', '审计'] },
+      // 企业资料（issue #10828，2026-12-29 用户裁定）：从「生产设置」目录的配置域摘出，作为
+      // 「组织管理」二级菜单（路径 `/settings/enterprise`，权限码 system:manage；收款码并入本页）。
+      { key: 'enterprise-profile', name: '企业资料', icon: 'FileText', path: '/settings/enterprise', permissionCode: 'system:manage', keywords: ['qyzl', 'qiyeziliao', 'enterprise', '企业信息', '公司信息', '收款码'] },
     ],
   },
 ]
@@ -320,7 +323,7 @@ export const menuGroups: MenuGroup[] = [
 //
 //   · `standaloneHeadItems` —— **最前席位**（渲染在**所有分组之前**）：经营概览 / 报表中心；
 //   · `standaloneTopItems`  —— **尾席位**（渲染在 `STANDALONE_TOP_AFTER_GROUP_KEY` 那个组之后）：
-//     「企业基础设置」。席位组**不可见**时（权限把它整组过滤掉 / 常量写错）⇒ 回落到
+//     「生产设置」。席位组**不可见**时（权限把它整组过滤掉 / 常量写错）⇒ 回落到
 //     **当前可见分组的末尾**：一级项**绝不允许跟着消失**（最坏退回旧位置，也不能没有入口）；
 //     口径的**唯一实现** = `frontend/admin-web/src/lib/menu-nav.ts` 的 `splitGroupsAtTopItemSlot`
 //     （`Sidebar.tsx` 与 `flattenMenu` 都调它，不各写一份 slice）。
@@ -338,7 +341,7 @@ export const menuGroups: MenuGroup[] = [
  *
  * ## 为什么是一个常量，以及为什么三源必须**同批**表达同一位置
  *
- * 「企业基础设置排在哪」这件事在**三处**各有表达，缺一处就是「岗位权限页勾得动、侧边栏看不到」的同族坑：
+ * 「生产设置排在哪」这件事在**三处**各有表达，缺一处就是「岗位权限页勾得动、侧边栏看不到」的同族坑：
  *   ① **前端渲染位** —— 本常量（`Sidebar.tsx` 经 `splitGroupsAtTopItemSlot` 使用）；
  *   ② `MenuController.MENU_TREE` 的**顶层节点顺序**（`GET /api/admin/menus`，员工管理页的权限树）；
  *   ③ `AuthService.buildMenusByPermissions` 里顶层 `menus.add(...)` 的**文档位置**（登录下发的菜单）。
@@ -349,7 +352,7 @@ export const menuGroups: MenuGroup[] = [
  *    而服务端不动 ⇒ 判据红（这是**有意**的：静默漂移比直接红更难查）。
  *
  * 🔴 2026-11-06（用户本轮裁定）：**由 `org-center` 改为 `supply-chain`** —— 用户给的十二项里
- *    「企业基础设置」排在**供应链之后、组织管理之前**（旧口径「排在所有分组之后 / 与通知中心一起
+ *    「生产设置」排在**供应链之后、组织管理之前**（旧口径「排在所有分组之后 / 与通知中心一起
  *    沉底」是 2026-10-09 #6580 的裁定，本轮被明确改判）。它仍是**一级独立项**（不进任何组）。
  *
  * 🔴 本常量**只管尾席位**（`standaloneTopItems`）。**最前席位**（`standaloneHeadItems`，2026-10-17
@@ -358,7 +361,7 @@ export const menuGroups: MenuGroup[] = [
  */
 export const STANDALONE_TOP_AFTER_GROUP_KEY = 'supply-chain'
 export const standaloneTopItems: MenuItem[] = [
-  // 企业基础设置（2026-10-09 issue #6580 由「企业基础信息」改名、并从「组织管理」组移出；
+  // 生产设置（2026-10-09 issue #6580 由「企业基础信息」改名、并从「组织管理」组移出；
   // 本轮 2026-11-06 用户把它排在**供应链之后、组织管理之前**）：
   // · 路径一字不动（`/settings`）；
   // · 🔴 **节点码 `system:manage` → `production:view`**（用户 2026-10-09 裁定，选项 A）：
@@ -372,7 +375,7 @@ export const standaloneTopItems: MenuItem[] = [
   //   具名登记（含 403 受害者认领）—— 判据 12 **只许登记、不许放宽**。
   // · 它是**配置指挥台**的宿主页（配置主线 + 配置域），设计真值源：
   //   `docs/design/enterprise-settings-redesign.md`。
-  { key: 'settings', name: '企业基础设置', icon: 'Settings', path: '/settings', permissionCode: 'production:view', keywords: ['qyxx', 'shezhi', 'qiye', 'jichu', '配置'] },
+  { key: 'settings', name: '生产设置', icon: 'Settings', path: '/settings', permissionCode: 'production:view', keywords: ['qyxx', 'shezhi', 'qiye', 'jichu', '配置', '生产设置', 'scsz', 'shengchan'] },
 ]
 
 export const standaloneItems: MenuItem[] = [

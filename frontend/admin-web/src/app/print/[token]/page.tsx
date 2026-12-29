@@ -123,7 +123,7 @@ export default function PrintPage() {
   const [processingOrder, setProcessingOrder] = useState<ProcessingOrder | null>(null)
   const [positions, setPositions] = useState<ProductionPosition[]>([])
   const [docHeaders, setDocHeaders] = useState<DocHeader[]>([])
-  /** 企业基础设置 → 特殊选项（专属水洗唛类别）；读不到 ⇒ null ⇒ 回落内置口径 */
+  /** 生产设置 → 特殊选项（专属水洗唛类别）；读不到 ⇒ null ⇒ 回落内置口径 */
   const [optionCatalog, setOptionCatalog] = useState<SpecialOptionGroup[] | null>(null)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)

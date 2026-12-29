@@ -8373,3 +8373,35 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-217
+    legacy_id: ""
+    title: "菜单 IA：生产设置改名 / 企业资料挂组织管理二级菜单 / 收款码并入企业资料"
+    domains:
+      - ui
+      - settings
+      - menu
+    tier: normal
+    tags: [ui, menu, settings, backend-contract, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在侧边栏 / 生产设置 / 组织管理 → 企业资料查看并维护企业信息与收款码"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：侧边栏一级项名为「生产设置」（键 settings、路径 /settings、码 production:view）；「组织管理」组内新增二级菜单「企业资料」（键 enterprise-profile、路径 /settings/enterprise、码 system:manage）；旧下划线/面包屑同步（/settings/enterprise → 组织管理 / 企业资料；/settings → 生产设置）。执行点 = tests/unit/lib/menu-nav.test.ts + components/Sidebar.test.tsx + components/Header.test.tsx + menu-breadcrumb-coverage.test.tsx。"
+      - "判据 2（会红）：生产设置配置目录不再有「企业资料」域；「经营设置」域（原收款与经营）只保留批量派单 / 每日经营简报（无收款码）；搜索「批量派单」命中经营设置。执行点 = tests/unit/lib/config-center-domains.test.ts + pages/settings.test.tsx。"
+      - "判据 3（会红）：「企业资料」页（/settings/enterprise）挂公司名称 / 单据抬头 / 收款码（单码上传、裁白边、覆盖原槽位）；旧深链 ?domain=enterprise / ?tab=basic 重定向到该页。执行点 = tests/unit/pages/settings.test.tsx。"
+      - "判据 4：三源同构（menu.ts / MenuController / AuthService）+ ai-agent menu_navigator / page_registry + rbac manifest 同批同步，守卫全绿。执行点 = tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py + test_menu_navigator.py + test_agent_permission_parity.py + test_rbac_derived_pages.py + backend MenuControllerTest / AuthServiceTest。"
+    skip_reason: "[backend-contract] 纯前端 IA / 页面迁移改动，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10828）：生产设置改名、企业资料挂组织管理二级菜单、收款码并入企业资料。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/settings.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/config-center-domains.test.ts"
+        - "frontend/admin-web/tests/unit/components/Sidebar.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/menu-nav.test.ts"
+        - "tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py"
+        - "tests/unit_ci_workflows/test_menu_navigator.py"
+      ci:
+        - pr-check.yml
+      verifies: []

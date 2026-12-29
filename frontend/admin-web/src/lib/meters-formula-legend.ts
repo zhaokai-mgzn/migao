@@ -66,7 +66,7 @@ export interface MetersFormulaWhere {
 }
 
 /**
- * **算料口径**的深链 —— 「企业基础设置」页的「算料口径」域（`/settings?domain=calc`）。
+ * **算料口径**的深链 —— 「生产设置」页的「算料口径」域（`/settings?domain=calc`）。
  *
  * 🔴 **2026-10（issue #6825）改判**：改前是 `/production/routings?tab=calc`（板子的「算料配置」tab）——
  * issue #6825 把算料配置的**唯一写面**收敛进「算料口径」域 ⇒ 板子那个 tab 退役

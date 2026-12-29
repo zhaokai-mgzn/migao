@@ -119,9 +119,9 @@ PAGE_ACTIONS: Dict[str, Dict[str, Any]] = {
     "processing_item_create": {
         "label": "配置加工项",
         "route": "/settings",
-        "menu": "企业基础设置",
+        "menu": "生产设置",
         "steps": [
-            "打开侧边栏「企业基础设置」",
+            "打开侧边栏「生产设置」",
             "在左侧配置域里点「加工项与分类」",
             "点「新增加工项」，填「加工项名称」并选「加工分类」",
             "点弹窗里的「保存」完成新增",

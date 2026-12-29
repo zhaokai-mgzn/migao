@@ -327,7 +327,7 @@ P4_AUTHORIZATION_CENSUS: dict[str, dict[str, object]] = {
         "direction": "放宽（可见面）：经营域单页（仅 admin）→ 生产配置面（operator / product_manager 也可见）",
         "reason": (
             "🔴 2026-10-09（issue #6580，用户裁定）**改判**：本页由「企业基础信息」（`system:manage`）"
-            "合并为「企业基础设置」并升为**一级菜单项** —— 加工项管理 / 工艺配置两个菜单项的功能体并入本页，"
+            "合并为「生产设置」并升为**一级菜单项** —— 加工项管理 / 工艺配置两个菜单项的功能体并入本页，"
             "节点码取**既有读码** `production:view`（合并后它是生产配置面的唯一入口，而真实配置者 "
             "**operator / product_manager** 持该读码、不持 `system:manage`）。"
             "**复算**（`census_problems` 当场算，非人工誊写）：可见面 admin → admin + **operator** + "
@@ -340,18 +340,18 @@ P4_AUTHORIZATION_CENSUS: dict[str, dict[str, object]] = {
             "全部 = `production:view`（= 节点码 = 路由守卫码）⇒ 每个持节点码的岗位都持该页第一屏的每一个码。"
             "⚠️ 页内**经营域 / 简报域**按各自码**条件挂载**（`config-center-domains.ts` 的 `requiredCode` + "
             "页内 `has()` 过滤；#6573 既定口径「不持该码的域不渲染也不请求」）⇒ 不持 `system:manage` 的生产岗"
-            "**不会**触发经营域请求；`system:manage` 仍以权限码节点（`企业基础设置（经营域）`）保留在权限树上，"
+            "**不会**触发经营域请求；`system:manage` 仍以权限码节点（`生产设置（经营域）`）保留在权限树上，"
             "可授予性不变。**零端点授权 delta**：改的是**菜单节点码**，本页第一屏端点码一个未改。"
         ),
         "units_changed": (),
         # ⚠️ 只登记**两级**菜单源里那个真·一级项节点（`frontend` / `auth` 的
-        # 「企业基础设置」= `production:view`）。`controller` 那一源**故意不登记**：
+        # 「生产设置」= `production:view`）。`controller` 那一源**故意不登记**：
         # `MenuController` 侧同名的顶层节点被组织管理组里的**权限码节点**
-        # 「企业基础设置（经营域）」（= `system:manage`）遮蔽 —— 它是**另一个东西**
+        # 「生产设置（经营域）」（= `system:manage`）遮蔽 —— 它是**另一个东西**
         #（为保留该码的可授予性而存在），把它登记成本页节点会读出 `system:manage` ≠ `production:view`。
         # 该遮蔽本身由 `test_agent_permission_parity.py` 的 `READ_CODE_ANCHORS['production:view']
         # .node_sources` 逐字登记（那边只收 frontend 的节点来源，理由同此）。
-        "menu_nodes": ("frontend:企业基础设置", "auth:企业基础设置"),
+        "menu_nodes": ("frontend:生产设置", "auth:生产设置"),
     },
     "/notifications": {
         "gate_before": None,

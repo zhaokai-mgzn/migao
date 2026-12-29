@@ -62,7 +62,7 @@ import type {
 
 import ProcessingBoard from '@/components/production-config/ProcessingBoard'
 /**
- * 本页 = **薄壳**：功能体已抽成 {@link ProcessingBoard}（企业基础设置合并页共用同一份）。
+ * 本页 = **薄壳**：功能体已抽成 {@link ProcessingBoard}（生产设置合并页共用同一份）。
  * 路由 / URL 参数 / 行为一字未改。
  */
 export default function ProcessingPage() {

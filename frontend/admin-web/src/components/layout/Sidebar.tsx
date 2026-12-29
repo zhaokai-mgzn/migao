@@ -13,7 +13,7 @@ import Logo from '@/components/ui/Logo'
 // 🔴 2026-10-17（issue #7087）：一级项现有**三个席位**（语义见 `@/config/menu` 的三个 `standalone*` 数组）——
 //   · `standaloneHeadItems`（**最前席位**，本轮新增的「经营看板」）：渲染在**所有分组之前**，
 //     因此它也是**登录落点**（`landingPath()` = 第一个可见菜单项，issue #6758）；
-//   · `standaloneTopItems`（**尾席位**，「商品管理」「企业基础设置」）：渲染在
+//   · `standaloneTopItems`（**尾席位**，「商品管理」「生产设置」）：渲染在
 //     `STANDALONE_TOP_AFTER_GROUP_KEY` 那个组之后（用户 2026-10-06 裁定：大菜单项并列）；
 //     席位组不可见时**不跳到最前**，而是挂在「当前可见分组」的末尾
 //     （口径的唯一实现 = `splitGroupsAtTopItemSlot`）—— 一级项绝不跟着消失；
@@ -165,7 +165,7 @@ export default function Sidebar({
   const standalone = filterMenuItems(standaloneItems, filterOpts)
   // 最前席位一级项（「经营看板」，渲染在**所有分组之前** —— 用户 2026-10-17 裁定）
   const standaloneHead = filterMenuItems(standaloneHeadItems, filterOpts)
-  // 尾席位一级项（「商品管理」「企业基础设置」）；`filterMenuItems` 对空数组安全（返回空表）
+  // 尾席位一级项（「商品管理」「生产设置」）；`filterMenuItems` 对空数组安全（返回空表）
   const standaloneTop = filterMenuItems(standaloneTopItems, filterOpts)
 
   // ── 高亮：最长前缀胜出（沿用重设计前的口径）──
@@ -456,7 +456,7 @@ export default function Sidebar({
 
   // ── 一级项（三个席位**同一套视觉**）──
   // 36px 行、18px 图标、14px/600 最亮，右端**不挂 chevron**（直达项没有展开语义，那枚符号留给「可展开的组」）。
-  // 🔴 2026-10-28：修前「商品管理 / 企业基础设置」走组头规格（12px）、「通知中心」走叶子规格（14px）
+  // 🔴 2026-10-28：修前「商品管理 / 生产设置」走组头规格（12px）、「通知中心」走叶子规格（14px）
   // —— 同一层级两种字号，正是用户所说「不协调」的来源之一。
   const renderStandaloneItem = (item: MenuItem, opts: { withPin: boolean }) => {
     const Icon = resolveMenuIcon(item.icon)
@@ -617,7 +617,7 @@ export default function Sidebar({
         {/* ── head 组（含尾席位插入位那个组）── */}
         {renderBlocks(promoteSingleItemGroups(head))}
 
-        {/* ── 尾席位一级项（「商品管理」「企业基础设置」）──
+        {/* ── 尾席位一级项（「商品管理」「生产设置」）──
             位置 = **所有分组之后**（用户 2026-10-06 裁定：大菜单项并列；见 `STANDALONE_TOP_AFTER_GROUP_KEY`），
             分隔线**有两种情形**（不要只按一种理解）：
               · **常态**（席位组 `org-center` 可见：admin / 持 `system:view` 的岗位）⇒ 这条线是

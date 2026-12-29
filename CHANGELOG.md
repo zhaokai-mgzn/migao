@@ -1,4 +1,13 @@
 # 变更日志
+### 菜单 IA：一级「企业基础设置」改名「生产设置」；收款码并入「企业资料」；「企业资料」挂入「组织管理」二级菜单（2026-12-29，issue #10828）
+
+- 侧边栏一级独立项「企业基础设置」改名「生产设置」（路径 `/settings`、权限码 `production:view` 不变；旧名保留为 ⌘K 关键词）。
+- 「企业资料」（公司名称 / 企业编码 / Logo / 单据抬头）从生产设置配置目录摘出，改为「组织管理」组下二级菜单「企业资料」（路径 `/settings/enterprise`，权限码 = 守卫码 = 读端点码 `system:manage`）；收款码从「经营设置」域并入该页（同页展示与上传）。
+- 「经营设置」域（原「收款与经营」）保留批量派单与每日经营简报；旧深链 `?domain=enterprise` / `?tab=basic` 重定向到 `/settings/enterprise`。
+- 三源+镜像同批：前端 `menu.ts`、`MenuController`、`AuthService`、ai-agent `menu_navigator.py` / `page_registry.py` / 技能提示词、rbac manifest/readings、面包屑、路由守卫、页面上下文登记、相关守卫台账与测试均同步。
+- 判据：`frontend/admin-web/tests/unit/pages/settings.test.tsx`、`lib/config-center-domains.test.ts`、`components/Sidebar.test.tsx`、`lib/menu-nav.test.ts`、`tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py`、`test_menu_navigator.py`、`test_agent_permission_parity.py`、`test_rbac_derived_pages.py`、`backend/admin-api/src/test/java/com/migao/admin/controller/MenuControllerTest.java`、`AuthServiceTest.java`；用例 UI-217。
+
+
 ### 新增订单页分区标题竖条 + 褶数可编辑（2026-12-29，issue #10829）
 
 - 新增订单页「收货信息 / 商品信息 / 加急 / 交付日期 / 备注」等分区标题去掉主色圆角图标块，改为新增商品页同款竖条「丨」。

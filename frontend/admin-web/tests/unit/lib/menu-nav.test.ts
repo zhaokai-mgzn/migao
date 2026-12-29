@@ -1,4 +1,4 @@
-// case_ids: UI-028, PR-106, PR-038, UI-074, UI-085
+// case_ids: UI-028, PR-106, PR-038, UI-074, UI-085, UI-217
 /**
  * 侧边栏导航**纯函数**穷举（issue #5271）。
  *
@@ -13,7 +13,7 @@
  * ## 本文件同时是新 IA 的**表驱动事实源**
  *
  * （issue #7087 + #7369：**6 组 / 19 个组内项 + 3 个一级项**（最前席位「经营看板」+ 尾席位
- * 「商品管理」「企业基础设置」）+ 1 个尾部独立项「通知中心」= **25 项**。
+ * 「商品管理」「生产设置」）+ 1 个尾部独立项「通知中心」= **25 项**。
  * 2026-10-17（issue #7087）「工作台」组整组撤销、「每日简报」菜单项删除；
  * 2026-10-20（issue #7369，用户裁定「新增的菜单不能放到仓储与物料下，得加个新大菜单」）
  * 新增组「供应链」（组 key `supply-chain`：入库单 → 供应商 → 采购单），组内项总数不变
@@ -55,9 +55,9 @@ import {
 
 /**
  * 新 IA（issue #5778；#5939 +「发货单」；#6404 +「库存明细」；**2026-10-06 用户裁定方案 A1 重排**；
- * **#6573 +第二个一级项「参数总览」**；**#6580 收拢生产管理组、一级项改为「企业基础设置」**；
+ * **#6573 +第二个一级项「参数总览」**；**#6580 收拢生产管理组、一级项改为「生产设置」**；
  * **2026-10-17 issue #7087 撤销「工作台」组、经营看板升为最前席位一级项、删「每日简报」菜单项**）：
- * **8 组 / 24 个组内项 + 3 个一级项**（#8852 合并后：最前席位「经营报表」+ 尾席位「企业基础设置」+ 尾部独立项「通知中心」）= **27 项**。
+ * **8 组 / 24 个组内项 + 3 个一级项**（#8852 合并后：最前席位「经营报表」+ 尾席位「生产设置」+ 尾部独立项「通知中心」）= **27 项**。
  *
  * 本表是**独立写死**的期望值（不拿 `menuGroups` 反推 `menuGroups`）= **顺序契约的承载体**：
  * 2026-10-06 的组内重排与一级项落位若被无声改回，这里当场红并具名报出差异。
@@ -89,7 +89,7 @@ const EXPECTED_GROUPS: { key: string; name: string; keys: string[] }[] = [
   },
   { key: 'finance-center', name: '财务', keys: ['finance', 'production-piecework'] },
   { key: 'supply-chain', name: '供应链', keys: ['purchase-orders', 'suppliers'] },
-  { key: 'org-center', name: '组织管理', keys: ['employees', 'roles', 'audit-logs'] },
+  { key: 'org-center', name: '组织管理', keys: ['employees', 'roles', 'audit-logs', 'enterprise-profile'] },
 ]
 /**
  * 一级项（**不占组**）—— 2026-10-17（issue #7087）起共**三个席位**，位置语义各不相同：
@@ -171,7 +171,7 @@ describe('新 IA 事实（issue #5778 + #6404 + #6457 + #6573 + #6580 + #7087 + 
     expect(
       menuGroups.map((g) => ({ key: g.key, keys: g.children.map((c) => c.key) })),
     ).toEqual(EXPECTED_GROUPS.map((g) => ({ key: g.key, keys: g.keys })))
-    expect(ALL_KEYS).toHaveLength(28)
+    expect(ALL_KEYS).toHaveLength(29)
     expect(visibleKeys(ADMIN)).toEqual(ALL_KEYS)
   })
 
@@ -200,15 +200,15 @@ describe('新 IA 事实（issue #5778 + #6404 + #6457 + #6573 + #6580 + #7087 + 
     expect(allMenuItems.filter((i) => 'briefingToggle' in i)).toEqual([])
   })
 
-  it('一级项 =「企业基础设置」（#8086：商品管理已降入「基础资料」组；排在**所有分组之后**、不计入任何组）；尾部独立项仍是「通知中心」', () => {
-    // 🔴 席位本身是**用户裁定**（2026-11-06：企业基础设置插在**供应链之后、组织管理之前**）
+  it('一级项 =「生产设置」（#8086：商品管理已降入「基础资料」组；排在**所有分组之后**、不计入任何组）；尾部独立项仍是「通知中心」', () => {
+    // 🔴 席位本身是**用户裁定**（2026-11-06：生产设置插在**供应链之后、组织管理之前**）
     // ⇒ 写死在期望表里，改常量即红
     expect(STANDALONE_TOP_AFTER_GROUP_KEY).toBe('supply-chain')
     expect(EXPECTED_GROUPS[EXPECTED_GROUPS.length - 1].key).toBe('org-center')
     expect(EXPECTED_GROUPS.map((g) => g.key)).toContain(STANDALONE_TOP_AFTER_GROUP_KEY)
     expect(standaloneTopItems.map((i) => i.key)).toEqual(EXPECTED_STANDALONE_TOP)
-    // 🔴 #8086：商品管理已进「基础资料」组 ⇒ 尾席位只剩「企业基础设置」（#6580 起改名）
-    expect(standaloneTopItems.map((i) => i.name)).toEqual(['企业基础设置'])
+    // 🔴 #8086：商品管理已进「基础资料」组 ⇒ 尾席位只剩「生产设置」（#6580 起改名）
+    expect(standaloneTopItems.map((i) => i.name)).toEqual(['生产设置'])
     expect(standaloneTopItems.map((i) => i.path)).toEqual(['/settings'])
     // 一级项**不得**同时出现在任何组里（升为一级项 = 从原组移出）
     const groupedKeys = menuGroups.flatMap((g) => g.children.map((c) => c.key))
@@ -224,7 +224,7 @@ describe('新 IA 事实（issue #5778 + #6404 + #6457 + #6573 + #6580 + #7087 + 
     // 🔴 issue #7087：第 1 项 = 最前席位「经营看板」（它是 `flattenMenu` 的**第 1 个参数**，
     // 也是登录落点 —— 见下方 `landingPath` 判据）；旧的「工作台组第 1 项」形态已不存在。
     expect(flat[0]).toBe('dashboard')
-    // 尾席位（企业基础设置）插在**供应链之后、组织管理之前**（2026-11-06 用户裁定）
+    // 尾席位（生产设置）插在**供应链之后、组织管理之前**（2026-11-06 用户裁定）
     expect(flat.indexOf('settings')).toBeGreaterThan(flat.indexOf('suppliers'))
     expect(flat.indexOf('settings')).toBeLessThan(flat.indexOf('employees'))
     expect(flat.indexOf('products')).toBeLessThan(flat.indexOf('notifications'))
@@ -274,7 +274,7 @@ describe('isItemVisible：两条件（adminOnly ∧ permissionCode）', () => {
     const withAdminOnly = menuGroups.flatMap((g) => g.children).filter((c) => c.adminOnly)
     expect(withAdminOnly).toEqual([])
     // 面非空自检：上面的空数组不是因为解析失灵（issue #7140 后 = 19 个组内项）
-    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(25)
+    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(26)
   })
 
   it('🔴 过滤**只有两条件**（adminOnly ∧ permissionCode）：`briefingToggle` 随「每日简报」菜单项撤掉（issue #7087）', () => {
@@ -553,8 +553,8 @@ describe('resolveActiveGroupKey / initialExpandedGroups：默认只展开当前�
         return [item.path, g.key] as const
       }),
     )
-    expect(cases).toHaveLength(25)
-    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(25)
+    expect(cases).toHaveLength(26)
+    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(26)
     for (const [path, groupKey] of cases) {
       expect(`${path} ⇒ ${resolveActiveGroupKey(menuGroups, path)}`).toBe(`${path} ⇒ ${groupKey}`)
     }
@@ -571,10 +571,10 @@ describe('resolveActiveGroupKey / initialExpandedGroups：默认只展开当前�
     ).toEqual(EXPECTED_GROUPS.map(() => false))
   })
 
-  it('重定向型旧路径：/production/processing ⇒ 生产管理（#5778 起加工项归生产组）；/processing ⇒ 归属兜底到「企业基础设置」', () => {
+  it('重定向型旧路径：/production/processing ⇒ 生产管理（#5778 起加工项归生产组）；/processing ⇒ 归属兜底到「生产设置」', () => {
     expect(resolveActiveGroupKey(menuGroups, '/production/processing')).toBe('production-center')
-    // /processing 是重定向壳（→ /production/processing；加工项管理已并入「企业基础设置」）：
-    // #8085 起走**菜单项归属兜底**（而不是「一项都不亮」）；企业基础设置是尾席位、不属任何组。
+    // /processing 是重定向壳（→ /production/processing；加工项管理已并入「生产设置」）：
+    // #8085 起走**菜单项归属兜底**（而不是「一项都不亮」）；生产设置是尾席位、不属任何组。
     expect(hintedMenuItemPath('/processing')).toBe('/settings')
     expect(resolveActiveGroupKey(menuGroups, '/processing')).toBeNull()
   })
@@ -625,7 +625,7 @@ describe('flattenMenu：最前席位 → 全部分组 → 尾席位 → 尾部�
 
   it('顺序 = 27 项全部，且与组结构逐项对齐', () => {
     expect(flat.map((i) => i.key)).toEqual(ALL_KEYS)
-    expect(flat).toHaveLength(28)
+    expect(flat).toHaveLength(29)
     const expected = EXPECTED_GROUPS.flatMap((g) => g.keys.map((k) => ({ key: k, groupKey: g.key, groupName: g.name })))
     // 🔴 issue #7087：最前席位（「经营看板」）由 `head` 参数承载、**排在最前**；
     // 尾席位一级项仍排在**所有分组之后**（席位组可见与否**同序** —— 见 `ALL_KEYS` 的注释）
@@ -709,7 +709,7 @@ describe('searchMenu：命中面 = 菜单名 ∪ 组名 ∪ keywords（+ 排序�
   const items = allItems()
 
   it('面非空自检：可搜索面 = 27 项', () => {
-    expect(items).toHaveLength(28)
+    expect(items).toHaveLength(29)
   })
 
   it('空查询 / 纯空白 ⇒ 空数组（面板的「空查询列全量」由调用方实现，不是本函数）', () => {
@@ -725,7 +725,7 @@ describe('searchMenu：命中面 = 菜单名 ∪ 组名 ∪ keywords（+ 排序�
     // ⇒ 「生产」靠**旧名关键词**「生产看板」命中「作业看板」这一项（rank 2）。
     // ⚠️ 另两项（批量派单 / 计件工资）靠**组名**「生产管理」命中（rank 3，同档内按菜单自身顺序）
     // 🔴 #8086：质检记录 / 返工单已拆到「质量」组（组名不含「生产」）⇒ 命中面回到生产管理的三项
-    ['旧名关键词（rank 2）+ 组名（rank 3）', '生产', ['production-board', 'production-pool']],
+    ['菜单名前缀（rank 0「生产设置」）+ 组名（rank 3）', '生产', ['settings', 'production-board', 'production-pool']],
     ['拼音首字母 keywords（rank 2）', 'ddlb', ['orders']],
     ['拼音首字母 keywords（rank 2）', 'yltz', ['production-remnants']],
     ['拼音首字母 keywords（rank 2）', 'sckb', ['production-board']],
@@ -736,7 +736,7 @@ describe('searchMenu：命中面 = 菜单名 ∪ 组名 ∪ keywords（+ 排序�
     // **最前席位**「经营看板」（rank 2，不是组名档 —— 这条同时钉住了「组名档与 keywords 档不是一回事」）。
     ['旧组名别名（rank 2 keywords）', '工作台', ['dashboard']],
     // 🔴 #6580：原样本「加工费」（唯一命中项是已移除的「加工项管理」）改为「配置」——
-    // 唯一命中项是一级项「企业基础设置」的 keywords。
+    // 唯一命中项是一级项「生产设置」的 keywords。
     ['keywords 里的中文别名（rank 2）', '配置', ['settings']],
     ['已删除的菜单项搜不到', '简报', []],
     ['无命中 ⇒ []', '不存在的菜单', []],
@@ -818,12 +818,12 @@ describe('权限过滤的端到端口径（可见项 key 集合，逐条精确�
       ALL_KEYS.filter((k) => k !== 'dashboard'),
     ],
     [
-      '生产（读码+管理码）/仓管混合权限 ⇒ 生产管理组 2 项 + 供应链组 1 项（入库单）+ 仓储与物料组 1 项（余料） + 一级项「企业基础设置」（#8087 拆码后）',
+      '生产（读码+管理码）/仓管混合权限 ⇒ 生产管理组 2 项 + 供应链组 1 项（入库单）+ 仓储与物料组 1 项（余料） + 一级项「生产设置」（#8087 拆码后）',
       // issue #5291：作业看板/计件工资挂**读**码 production:view。
       // 🔴 issue #5699（P4）：**每个子菜单恰好一个码** —— 批量派单 = processing:view（该页读码）、
       // 省料看板 = product:list（该页读码）⇒ 本组权限（读码+管理码、无 product:list、无 processing:view）
       // 里这两项**都不在**。
-      // 🔴 #6580：「加工项管理」「工艺配置」两个菜单项已移除；一级项「企业基础设置」的节点码
+      // 🔴 #6580：「加工项管理」「工艺配置」两个菜单项已移除；一级项「生产设置」的节点码
       // = production:view（本权限集**有**）⇒ 它出现在尾部独立项之前。
       {
         permissions: ['dashboard:view', 'production:view', 'processing:manage', 'inbound:view'],
@@ -834,7 +834,7 @@ describe('权限过滤的端到端口径（可见项 key 集合，逐条精确�
         // 然后 生产管理组（作业看板 → 计件工资）→ 供应链组（入库单 → 供应商 → 采购单）
         // → 仓储与物料组（余料台账，issue #7369 起单据三项已搬去供应链组）；
         // 尾席位一级项各自按自己的码判定 —— 「商品管理」要 product:list（本权限集**无** ⇒ 不出现）、
-        // 「企业基础设置」要 production:view（本权限集**有** ⇒ 出现）。
+        // 「生产设置」要 production:view（本权限集**有** ⇒ 出现）。
         'dashboard',
         // 🔴 issue #8087（裁定 C）：本权限集只有 `inbound:view` ⇒ 供应商/采购/盘点/出库**都不在**
         //（它们各自要 `supplier:view` / `purchase:view` / `stock:view`）
@@ -860,13 +860,13 @@ describe('权限过滤的端到端口径（可见项 key 集合，逐条精确�
       ['production-pool', 'production-remnants', 'notifications'],
     ],
     [
-      '只持生产**读**码 production:view ⇒ 作业看板/计件工资/一级项「企业基础设置」（#6580）在；批量派单/余料/省料**不在**',
+      '只持生产**读**码 production:view ⇒ 作业看板/计件工资/一级项「生产设置」（#6580）在；批量派单/余料/省料**不在**',
       { permissions: ['production:view'] },
       [
         // 🔴 #6580：生产管理组只剩「作业看板 → 计件工资」（加工项管理/工艺配置已移除）
         'production-board',
         'production-piecework',
-        // 「企业基础设置」节点码 = 本码 ⇒ 一级项落在**所有分组之后**、通知中心之前
+        // 「生产设置」节点码 = 本码 ⇒ 一级项落在**所有分组之后**、通知中心之前
         'settings',
         'notifications',
       ],
