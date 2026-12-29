@@ -156,22 +156,22 @@ public class ProductionOptionCatalogService {
         Map<String, Object> calcRule = ruleInput.calcRule();
         Map<String, Object> feeRule = ruleInput.feeRule();
         if (hasOrderEnabled) {
-            orderEnabled = optionalBoolean(body.get("order_enabled"), "order_enabled", details);
+            orderEnabled = ProductionOptionRuleSupport.optionalBoolean(body.get("order_enabled"), "order_enabled", details);
             hasOrderEnabled = orderEnabled != null;
         }
         if (hasWashLabelPrint) {
-            washLabelPrint = optionalBoolean(body.get("wash_label_print"), "wash_label_print", details);
+            washLabelPrint = ProductionOptionRuleSupport.optionalBoolean(body.get("wash_label_print"), "wash_label_print", details);
             hasWashLabelPrint = washLabelPrint != null;
         }
         if (hasPrice) {
             price = optionalPrice(body.get("customer_unit_price"), details);
         }
         if (hasUnit) {
-            priceUnit = optionalPriceUnit(body.get("unit"), details);
+            priceUnit = ProductionOptionRuleSupport.readPriceUnit(body.get("unit"), details);
             hasUnit = priceUnit != null;
         }
         if (hasAutoFeeEnabled) {
-            autoFeeEnabled = optionalBoolean(body.get("auto_fee_enabled"), "auto_fee_enabled", details);
+            autoFeeEnabled = ProductionOptionRuleSupport.optionalBoolean(body.get("auto_fee_enabled"), "auto_fee_enabled", details);
             hasAutoFeeEnabled = autoFeeEnabled != null;
         }
         if (hasAutoFeeUnitPrice) {
@@ -317,11 +317,11 @@ public class ProductionOptionCatalogService {
         }
         Boolean orderEnabled = null;
         if (body.containsKey("order_enabled")) {
-            orderEnabled = optionalBoolean(body.get("order_enabled"), "order_enabled", details);
+            orderEnabled = ProductionOptionRuleSupport.optionalBoolean(body.get("order_enabled"), "order_enabled", details);
         }
         Boolean washLabelPrint = null;
         if (body.containsKey("wash_label_print")) {
-            washLabelPrint = optionalBoolean(body.get("wash_label_print"), "wash_label_print", details);
+            washLabelPrint = ProductionOptionRuleSupport.optionalBoolean(body.get("wash_label_print"), "wash_label_print", details);
         }
         BigDecimal price = null;
         if (body.containsKey("customer_unit_price")) {
@@ -329,7 +329,7 @@ public class ProductionOptionCatalogService {
         }
         String priceUnit = UNIT_SET;
         if (body.containsKey("unit")) {
-            String parsedUnit = optionalPriceUnit(body.get("unit"), details);
+            String parsedUnit = ProductionOptionRuleSupport.readPriceUnit(body.get("unit"), details);
             if (parsedUnit != null) {
                 priceUnit = parsedUnit;
             }
@@ -656,8 +656,6 @@ public class ProductionOptionCatalogService {
         List<String> names = new ArrayList<>();
         BigDecimal price = null;
         boolean priceMixed = false;
-        String unit = null;
-        boolean unitMixed = false;
         boolean orderEnabled = false;
         boolean washLabelPrint = false;
         String exclusiveGroup = null;
@@ -676,13 +674,6 @@ public class ProductionOptionCatalogService {
                 } else if (price.compareTo(row.getCustomerUnitPrice()) != 0) {
                     priceMixed = true;
                 }
-            }
-            String rowUnit = row.getUnit() == null || row.getUnit().isBlank()
-                    ? UNIT_SET : row.getUnit().trim();
-            if (unit == null) {
-                unit = rowUnit;
-            } else if (!unit.equals(rowUnit)) {
-                unitMixed = true;
             }
             orderEnabled = orderEnabled || Boolean.TRUE.equals(row.getOrderEnabled());
             washLabelPrint = washLabelPrint || Boolean.TRUE.equals(row.getWashLabelPrint());
@@ -711,8 +702,9 @@ public class ProductionOptionCatalogService {
         view.put("names", names);
         view.put("customer_unit_price", priceMixed ? null : price);
         view.put("price_mixed", priceMixed);
-        view.put("unit", unitMixed ? null : (unit == null ? UNIT_SET : unit));
-        view.put("unit_mixed", unitMixed);
+        ProductionOptionRuleSupport.UnitView unitView = ProductionOptionRuleSupport.groupUnit(rows);
+        view.put("unit", unitView.mixed() ? null : unitView.unit());
+        view.put("unit_mixed", unitView.mixed());
         view.put("order_enabled", orderEnabled);
         view.put("wash_label_print", washLabelPrint);
         view.put("exclusive_group", exclusiveGroup);
@@ -724,29 +716,6 @@ public class ProductionOptionCatalogService {
         view.put("calc_rule", calcRule);
         view.put("fee_rule", feeRule);
         return view;
-    }
-
-    /** 计价单位：缺省 / 空 ⇒ 套；其余只收 套 / 开 / 米（fail-closed）。 */
-    private String optionalPriceUnit(Object raw, List<ApiResponse.ErrorDetail> details) {
-        if (raw == null || (raw instanceof String text && text.isBlank())) {
-            return UNIT_SET;
-        }
-        String unit = String.valueOf(raw).trim();
-        if (!PRICE_UNITS.contains(unit)) {
-            details.add(BusinessException.detail("unit",
-                    "计价单位只支持 " + PRICE_UNITS + "，收到「" + unit + "」"));
-            return null;
-        }
-        return unit;
-    }
-
-    private Boolean optionalBoolean(Object raw, String field, List<ApiResponse.ErrorDetail> details) {
-        if (raw instanceof Boolean value) {
-            return value;
-        }
-        details.add(BusinessException.detail(field,
-                "「" + field + "」必须是布尔值（true / false）"));
-        return null;
     }
 
     private BigDecimal optionalDecimal(Object raw, String field, int maxScale,

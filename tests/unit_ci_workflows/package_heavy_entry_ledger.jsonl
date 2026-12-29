@@ -443,3 +443,4 @@
 {"id":"1798535993.66427.22316","ts":"2026-12-29T09:19:53Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/special-options-generic-rules","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798538203.51973.30350","ts":"2026-12-29T09:56:43Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/special-options-generic-rules","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798539733.65825.6138","ts":"2026-12-29T10:22:13Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/special-options-generic-rules","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798588064.35926.24072","ts":"2026-12-29T23:47:45Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/special-option-unit-10871","why":"子包 worktree 直跑全量（无批次标记）"}

@@ -1198,7 +1198,7 @@ public class ProcessingFeeCalculator {
         if (productionRouteConditionService != null) {
             return productionRouteConditionService.optionUnits(tenantId);
         }
-        return Map.of();
+        return new LinkedHashMap<>();
     }
 
     /**

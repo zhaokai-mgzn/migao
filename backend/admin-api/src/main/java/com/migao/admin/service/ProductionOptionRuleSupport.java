@@ -2,6 +2,7 @@ package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.migao.admin.dto.ApiResponse;
+import com.migao.admin.exception.BusinessException;
 import com.migao.admin.entity.ProductionOption;
 
 import java.math.BigDecimal;
@@ -129,5 +130,48 @@ final class ProductionOptionRuleSupport {
         rule.put("unit", UNIT_SET);
         rule.put("price", new BigDecimal("10.00"));
         return rule;
+    }
+
+    /** 对客价计价单位校验（缺省 / 空 ⇒ 套；只收 套 / 开 / 米，fail-closed）。 */
+    static String readPriceUnit(Object raw, List<ApiResponse.ErrorDetail> details) {
+        if (raw == null || (raw instanceof String text && text.isBlank())) {
+            return UNIT_SET;
+        }
+        String unit = String.valueOf(raw).trim();
+        if (!ProductionOptionCatalogService.PRICE_UNITS.contains(unit)) {
+            details.add(com.migao.admin.exception.BusinessException.detail("unit",
+                    "计价单位只支持 " + ProductionOptionCatalogService.PRICE_UNITS
+                            + "，收到「" + unit + "」"));
+            return null;
+        }
+        return unit;
+    }
+
+    record UnitView(String unit, boolean mixed) {
+    }
+
+    /** 组内计价单位归并：一致时有值；组内不同 ⇒ mixed=true。 */
+    static UnitView groupUnit(List<ProductionOption> rows) {
+        String unit = null;
+        boolean mixed = false;
+        for (ProductionOption row : rows) {
+            String rowUnit = row.getUnit() == null || row.getUnit().isBlank()
+                    ? UNIT_SET : row.getUnit().trim();
+            if (unit == null) {
+                unit = rowUnit;
+            } else if (!unit.equals(rowUnit)) {
+                mixed = true;
+            }
+        }
+        return new UnitView(unit == null ? UNIT_SET : unit, mixed);
+    }
+
+    static Boolean optionalBoolean(Object raw, String field, List<ApiResponse.ErrorDetail> details) {
+        if (raw instanceof Boolean value) {
+            return value;
+        }
+        details.add(BusinessException.detail(field,
+                "「" + field + "」必须是布尔值（true / false）"));
+        return null;
     }
 }
