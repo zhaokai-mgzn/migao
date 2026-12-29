@@ -179,8 +179,6 @@ public class ProductionService {
      */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private StockBatchConsumptionService stockBatchConsumptionService;
-    /** 裁剪批次候选读面（issue #7647 / #10798）；懒建，见 {@link #batchCandidateReader()}。 */
-    private CuttingBatchCandidateReader cuttingBatchCandidateReader;
 
     /**
      * 套行读面（切片 ⓪.5，issue #4789）：把实例行落 {@code set_id}/{@code set_no}（V92 六列中的两列）。
@@ -1493,6 +1491,9 @@ public class ProductionService {
                             + "按实际裁的那一卷改即可");
         }
     }
+    /** 裁剪批次候选读面（issue #7647 / #10798）；懒建，见 {@link #batchCandidateReader()}。 */
+    private CuttingBatchCandidateReader cuttingBatchCandidateReader;
+
     /**
      * 裁剪批次**可见面**（issue #7647）：三键恒在（见 {@link CuttingBatchCandidateReader#view}）。
      */
