@@ -2997,7 +2997,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
             <div className="p-4">
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
                 <div className="flex items-center gap-2">
-                  <SectionTitle icon={<User className="w-4 h-4" />} title="收货信息" />
+                  <SectionTitle title="收货信息" />
                 </div>
                 {/* #3102: 选择已有客户快捷回填收货信息 —— 🔴 2026-09-29 第三次裁定把它升为**主路径**：
                     选客户即带出姓名 / 电话 / 地址 / 常用物流（用户口径「未来都是选择客户带出其他信息，
@@ -3160,7 +3160,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                   它一次产出「明细（要走选品面板建行）+ 收货信息 + 备注」，产出最多的一块就是这里；
                   收货信息只占其中一小块 ⇒ 入口不再挂在那边（避免「拍照入口属于收货信息」的错觉）。 */}
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <SectionTitle icon={<Package className="w-4 h-4" />} title="商品信息" />
+                <SectionTitle title="商品信息" />
                 <div className="flex items-center gap-3">
                   {/* issue #10563 F18：只统计已选商品的组；空表单不再假报「共 1 个商品」 */}
                   <span className="text-xs text-neutral-600" data-testid="orders-new-product-count">
@@ -3213,6 +3213,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                         // 安装位置（issue #7856）：同上 —— 落库由 `buildLineProcessingInfo` 单点完成
                         onChangeInstallRoom={(room) => updateLineItem(line.id, { installRoom: room })}
                         onToggleProcessing={(pi, sel) => toggleProcessing(line, pi, sel)}
+                        // 褶数（issue #10829）：算料自动填入，用户可手动修改（手改值随建单落 processingInfo.pleat_count）
+                        onChangePleatCount={(v) => updateLineItem(line.id, { pleatCountOverride: v })}
                         onChangeCraft={(patch) => {
                           updateLineItem(line.id, {
                             craft: { ...line.craft, ...patch },
@@ -3335,7 +3337,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
               加急单在批量派单页走「加急订单（不参与合并）」，交付日期是派单排序键。 */}
           <Card className="min-w-0">
             <div className="p-4">
-              <SectionTitle icon={<Zap className="w-4 h-4" />} title="加急 / 交付日期" />
+              <SectionTitle title="加急 / 交付日期" />
               <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2">
                 <div className="min-w-[12rem]">
                   {/* 交付日期（#10465）：默认业务日 + 7 天；清空 = 显式未指定。 */}
@@ -3419,7 +3421,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           <Card className="min-w-0">
             <div className="p-4">
               <div className="flex items-center gap-2 mb-2">
-                <SectionTitle icon={<MessageSquare className="w-4 h-4" />} title="备注" />
+                <SectionTitle title="备注" />
                 {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
               </div>
               <textarea
@@ -3555,7 +3557,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 data-testid="fee-detail-panel"
                 className="mt-4 max-h-[60vh] overflow-auto pr-1"
               >
-              <SectionTitle icon={<Receipt className="w-4 h-4" />} title="费用明细" />
+              <SectionTitle title="费用明细" />
 
               {/* 行项费用构成（issue #4420 重设计；**issue #4488② 改为按商品组合并**）。
                   用户 2026-09-19：「费用计算也不对」⇒「**按商品合并商品金额**」。

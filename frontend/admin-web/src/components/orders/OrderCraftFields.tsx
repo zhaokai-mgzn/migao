@@ -223,6 +223,12 @@ export interface OrderCraftFieldsProps {
    * **不许编数**（编一个褶数 = 第二份算料逻辑）。
    */
   pleatCount: number | null
+  /**
+   * 手改褶数（issue #10829）：`undefined` = 跟随算料自动值；`number` = 用户手改值；`null` = 清空。
+   */
+  pleatCountOverride?: number | null
+  /** 手改褶数回调（issue #10829）；不传 ⇒ 只读跟随算料 */
+  onPleatCountChange?: (value: number | null) => void
   /** 配布边米数；`null` = 未改过（跟随主布） */
   edgeMeters: number | null
   onEdgeMetersChange: (meters: number | null) => void
@@ -244,6 +250,8 @@ export default function OrderCraftFields({
   mainMeters,
   calcConfig,
   pleatCount,
+  pleatCountOverride,
+  onPleatCountChange,
   edgeMeters,
   onEdgeMetersChange,
   edgeUnitPrice,
@@ -363,12 +371,28 @@ export default function OrderCraftFields({
           `fullness`（褶倍数公式）⇒ 展示**档位 chips**（值域与文案都取算料配置）。 */}
       {effectiveFormula === CRAFT_CALC_FORMULA_PLEAT && (
         <div className="mt-3" data-testid="craft-pleat-count">
-          <span className={LABEL_CLASS}>自动算出的褶数</span>
-          <span className="text-sm font-medium text-neutral-900 tabular-nums">
-            {/* 没结果就是「—」：**不编数**（编一个褶数 = 第二份算料逻辑） */}
-            {typeof pleatCount === 'number' && Number.isFinite(pleatCount) ? pleatCount : '—'}
-          </span>
-          <span className="ml-1.5 text-xs text-neutral-400">（按韩褶公式试算得出，改宽高即重算）</span>
+          <label htmlFor={fieldId('pleatCount')} className={LABEL_CLASS}>
+            褶数
+          </label>
+          {/* issue #10829：固定数字改为输入框 —— 默认展示输入框，算料结果自动填入，支持手动修改
+              （手改值走 `pleatCountOverride`，算料响应更新不再覆盖手改值；清空 = 不落 `pleat_count`）。 */}
+          <NumberInput
+            id={fieldId('pleatCount')}
+            data-testid="craft-pleat-count-input"
+            aria-label="褶数"
+            min={0}
+            value={
+              pleatCountOverride !== undefined
+                ? pleatCountOverride
+                : typeof pleatCount === 'number' && Number.isFinite(pleatCount)
+                  ? pleatCount
+                  : null
+            }
+            onChange={(v) => onPleatCountChange?.(v)}
+            className={cn(inputClass, 'w-32')}
+            placeholder="自动算出"
+          />
+          <p className="mt-1 text-xs text-neutral-400">按韩褶公式自动算出，可手动修改</p>
         </div>
       )}
 

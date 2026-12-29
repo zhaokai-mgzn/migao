@@ -8342,3 +8342,34 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-216
+    legacy_id: ""
+    title: "新增订单页分区标题竖条 + 「褶数」可编辑输入框"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, craft, backend-contract, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页查看分区标题与填写褶数"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：收货信息 / 商品信息 / 加急 / 备注 分区标题为主色竖条（span w-1 h-4 bg-primary-600 rounded）+ 标题，与新增商品页 Section 同款；不再渲染 icon-user / icon-package / icon-zap 圆角图标块。执行点 = tests/unit/components/primitives.test.tsx + tests/unit/pages/orders-new-layout.test.tsx。"
+      - "判据 2（会红）：韩褶公式下「褶数」为输入框（craft-pleat-count-input）：自动算出值填入（52），无结果留空；旧文案「自动算出的褶数」与只读「—」不再出现。执行点 = tests/unit/components/OrderCraftFields.test.tsx + tests/unit/pages/orders-new-craft-calc.test.tsx + orders-new.test.tsx。"
+      - "判据 3（会红）：手动修改褶数（40）后，算料响应更新不覆盖手改值；建单 payload 的 processingInfo.pleat_count = 40（手改值优先；手改后不再落 auto 的 per_panel_pleats）。执行点 = tests/unit/pages/orders-new-layout.test.tsx + orders-new.test.tsx 组件受控用例。"
+      - "判据 4：compatible golden 按本次图标 / 褶数输入框变化重录。"
+    skip_reason: "[backend-contract] 纯前端交互与布局改动，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10829）：分区标题竖条 + 褶数可编辑输入框。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/primitives.test.tsx"
+        - "frontend/admin-web/tests/unit/components/OrderCraftFields.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-craft-calc.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

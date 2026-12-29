@@ -7,14 +7,16 @@
 import { formatAmount } from '@/lib/order-create/display'
 
 // ====== 内联小组件 ======
-export function SectionTitle({ icon, title }: { icon: React.ReactNode; title: string }) {
+/**
+ * 分区标题（issue #10829）：与新增商品页 `ProductForm` 的 `Section` 同款 —— 主色竖条「丨」+ 标题，
+ * 不再用圆角方块 lucide 图标（用户逐字：「改成跟新增商品页面一样规格的图标『丨』」）。
+ */
+export function SectionTitle({ title }: { title: string }) {
   return (
-    <div className="flex items-center gap-2">
-      <span className="w-6 h-6 rounded bg-primary-50 text-primary-600 inline-flex items-center justify-center">
-        {icon}
-      </span>
-      <h2 className="text-base font-semibold text-neutral-900">{title}</h2>
-    </div>
+    <h2 className="flex items-center gap-2 text-base font-semibold text-neutral-900">
+      <span className="inline-block w-1 h-4 bg-primary-600 rounded" aria-hidden="true" />
+      {title}
+    </h2>
   )
 }
 

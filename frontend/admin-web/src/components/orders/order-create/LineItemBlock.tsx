@@ -79,6 +79,8 @@ export interface LineItemBlockProps {
   onChangePrice: (p: number) => void
   onToggleProcessing: (pi: ProcessingItem, selected: boolean) => void
   onChangeCraft: (patch: Partial<CraftSpecInput>) => void
+  /** 手改褶数（issue #10829）：`null` = 清空（不落键）；值随建单落 `processingInfo.pleat_count` */
+  onChangePleatCount?: (value: number | null) => void
   /**
    * 自动识别特征的**裁决**（issue #4657）—— `reject` 不采纳 · `add` 强制加 · `adopt` 恢复系统推算。
    * 生效值 = `推算 ∪ 强制加 − 不采纳` ⇒ 唯一喂给加工费组合键（绝不允许两个来源各说各话）。
@@ -158,6 +160,7 @@ export function LineItemBlock({
   onChangePrice,
   onToggleProcessing,
   onChangeCraft,
+  onChangePleatCount,
   onAutoFeatureDecision,
   onEdgeMetersChange,
   onEdgeUnitPriceChange,
@@ -857,6 +860,8 @@ export function LineItemBlock({
                   mainMeters={line.quantity}
                   calcConfig={calcConfig}
                   pleatCount={line.calc?.pleat_count ?? null}
+                  pleatCountOverride={line.pleatCountOverride}
+                  onPleatCountChange={onChangePleatCount}
                   // issue #5020：未指定加工类型 ⇒ 系统按门幅规则自动选中 ⇒ 标出「自动」
                   // （客服看得见「这不是我选的」，且点任意一档即可覆盖）
                   cuttingModeAuto={!line.craft.cuttingMode && Boolean(cuttingModeOf(line))}
