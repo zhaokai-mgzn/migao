@@ -1108,7 +1108,7 @@ export default function WorkerReportPage() {
               </Text>
               {lastClaimed ? (
                 <Button
-                  className='worker-report__handover-entry'
+                  className='worker-report__handover-button'
                   data-testid='worker-report-handover-entry'
                   onClick={() => void openHandover(lastClaimed)}
                 >
