@@ -13,7 +13,7 @@ import type { PrintTarget } from '@/lib/print-doc'
 import {
   WASH_LABEL_COMPANY_SUBTITLE,
   WASH_LABEL_REGULAR_MEDIA,
-  washLabelCompanyName,
+  washLabelCompanyTitle,
   washLabelRows,
   washLabelSheets,
   type WashLabelOptionGroup,
@@ -211,6 +211,11 @@ interface TaskCardPrintProps {
    * 缺省 = 内置口径（余料带回 / 绑带），与升级前行为一致。
    */
   washLabelOptionGroups?: readonly WashLabelOptionGroup[]
+  /**
+   * 客户专属水洗唛抬头（issue #10797）：有值 ⇒ 抬头直接印它（替代单据抬头 / 企业名称）；
+   * 缺值 ⇒ 走既有取值链（当前单据抬头 → 登录态企业名）。纸面不出现任何「客户专属」提示。
+   */
+  washLabelTitle?: string
 }
 
 /** 行 ⇒ `data-testid` 的中段（与 issue #5646 起的既有 testid 逐字一致，别改名） */
@@ -285,14 +290,15 @@ export default function TaskCardPrint({
   inline,
   className,
   washLabelOptionGroups,
+  washLabelTitle,
 }: TaskCardPrintProps) {
   // 打印只发生在客户端；SSR/首帧无 document，portal 前先等 mounted
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
-  // 纸面抬头：优先当前单据抬头（打印预览里可切换）；无抬头 context ⇒ 回落登录态企业名
+  // 纸面抬头（issue #10797）：客户专属 title → 当前单据抬头（打印预览里可切换）→ 登录态企业名
   const docHeader = useDocHeader()
   const loginCompanyName = useCompanyName()
-  const companyName = washLabelCompanyName(docHeader?.companyName?.trim() || loginCompanyName)
+  const companyName = washLabelCompanyTitle(washLabelTitle, docHeader?.companyName, loginCompanyName)
 
   if (!mounted) return null
 

@@ -2190,7 +2190,7 @@ export interface Order {
   orderNo: string
   customerName: string
   customerPhone: string
-  customerAddress?: string
+  customerAddress?: string; washLabelTitle?: string // 客户专属水洗唛抬头（#10797）：有值则水洗唛抬头直接印它，缺值回落单据抬头→企业名称
   /**
    * **安装小区**（订单级，2026-10-26 新增）：帘子最终装进的那一户人家所在的小区。
    * 只随货打印（水洗唛 / 成品出库单 / 入库标签），不参与算料 / 计价 / 检索 / 统计。
@@ -2516,7 +2516,7 @@ export interface Customer {
   defaultReceiverAddress?: string
   /** express 快递 / logistics 物流专线（customer_profiles.default_logistics_type） */
   defaultLogisticsType?: string
-  defaultLogisticsCompany?: string
+  defaultLogisticsCompany?: string; washLabelTitle?: string // 客户专属水洗唛抬头（#10797）：空 = 未配置
 }
 
 // 客户列表查询参数
@@ -2555,7 +2555,7 @@ export interface CustomerProfile {
   defaultReceiverAddress?: string
   /** express 快递 / logistics 物流专线 */
   defaultLogisticsType?: string
-  defaultLogisticsCompany?: string
+  defaultLogisticsCompany?: string; washLabelTitle?: string // 客户专属水洗唛抬头（#10797；customer_profiles.wash_label_title）：空 = 未配置
 }
 
 // 客户详情页响应（后端契约：{ id, profile, tags, orders, sessions }）

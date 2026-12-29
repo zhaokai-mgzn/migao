@@ -453,6 +453,27 @@ class CustomerServiceTest {
                 .hasMessageContaining("收款方式");
     }
 
+    @Test
+    @DisplayName("#10797 客户水洗唛抬头：trim 落库、未传不改、空串清空")
+    void updateCustomer_washLabelTitleSetClearAndUntouched() {
+        when(customerProfileMapper.selectById("cust-001")).thenReturn(testProfile);
+        when(customerProfileMapper.updateById(any(CustomerProfile.class))).thenReturn(1);
+
+        CustomerProfile saved = customerService.updateCustomer("cust-001", CustomerProfile.builder()
+                .washLabelTitle("  亿家专属布艺  ").build());
+        assertThat(saved.getWashLabelTitle()).isEqualTo("亿家专属布艺");
+
+        // 未传（null）⇒ 不改既有值
+        CustomerProfile untouched = customerService.updateCustomer("cust-001", CustomerProfile.builder()
+                .gender("male").build());
+        assertThat(untouched.getWashLabelTitle()).isEqualTo("亿家专属布艺");
+
+        // 空串 ⇒ 清空为未配置
+        CustomerProfile cleared = customerService.updateCustomer("cust-001", CustomerProfile.builder()
+                .washLabelTitle("").build());
+        assertThat(cleared.getWashLabelTitle()).isEmpty();
+    }
+
     // ======================== 标签管理测试 ========================
 
     @Test

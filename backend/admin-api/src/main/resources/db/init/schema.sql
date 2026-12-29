@@ -662,6 +662,9 @@ CREATE TABLE customer_profiles (
     default_payment_method VARCHAR(32),  -- wechat/alipay/bank_transfer/cash/other；NULL=未指定
     default_payment_method_remark VARCHAR(64),  -- 银行转账哪家银行 / 其他自定义说明
 
+    -- 水洗唛抬头（#10797，V278）：客户专属的公司 title，打印水洗唛时替代企业名称；NULL/空=未配置
+    wash_label_title VARCHAR(64),
+
     -- 生命周期
     lifecycle_stage VARCHAR(32) DEFAULT 'new',  -- new / growing / mature / declining / churned
     churn_risk_score DECIMAL(5, 4) DEFAULT 0.0000,  -- 流失风险评分 0-1

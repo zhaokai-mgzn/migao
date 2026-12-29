@@ -5,6 +5,12 @@
 - 新增工人端搜索端点 `GET /api/worker/production/batch-candidates?operation_id=&keyword=`（无工人 session ⇒ 401；范围 = 同一 SKU 且余量 ≥ 本次裁剪用料需求的批次，与扫码候选同一份取数与 SKU 判据，不扩大为同商品其他 SKU / 全租户；空关键词回前 8 条，有关键词回前 20 条）。
 - 整单批量报工页（`/s/b/<短码>`）每项「实际批次」输入框同口径处理，两页一套交互。
 
+### 水洗唛抬头支持按客户自定义（2026-12-29，issue #10797）
+
+- 客户详情新增「水洗唛抬头」：填写后，该客户所有订单的水洗唛抬头直接印这个 title（替代企业名称 / 当前单据抬头）；留空则维持原有取值链（当前单据抬头 → 企业名称）。纸面与打印预览不出现任何「客户专属」提示或标注。
+- 只影响水洗唛抬头行，报价单 / 销售单 / 加工单抬头不受影响；系统打印、蓝牙直连、打印站三条通道同源。
+- 判据：`frontend/admin-web/tests/unit/lib/wash-label-content.test.ts`、`frontend/admin-web/tests/unit/components/TaskCardPrint.test.tsx`、`frontend/admin-web/tests/unit/pages/customer-detail.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/service/CustomerServiceTest.java`、`OrderQueryServiceTest.java`。
+
 ### 返工单列表展示优化：数据格不竖排折行、长原因截断、关联售后单显示单号（2026-12-28，issue #10788）
 
 - 返工单列表数据格全部单行展示（不再被压成逐字竖排）；原因 / 单号等长文本列超宽截断、悬浮看完整内容。

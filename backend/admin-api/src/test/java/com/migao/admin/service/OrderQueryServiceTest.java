@@ -7,6 +7,7 @@ import com.migao.admin.dto.PageResponse;
 import com.migao.admin.dto.agent.AgentOrderResolveResponse;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.migao.admin.entity.CustomerProfile;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
 import com.migao.admin.exception.BusinessException;
@@ -75,6 +76,9 @@ class OrderQueryServiceTest {
     /** 详情转换要读物流（直测实现点时它自己读的第三个协作者）。 */
     @Mock
     private com.migao.admin.mapper.OrderLogisticsMapper orderLogisticsMapper;
+    /** 水洗唛抬头（#10797）：详情按订单手机号关联客户档案。 */
+    @Mock
+    private com.migao.admin.mapper.CustomerProfileMapper customerProfileMapper;
 
     @InjectMocks
     private OrderService orderService;
@@ -196,6 +200,29 @@ class OrderQueryServiceTest {
         OrderDetailResponse detail = service.getOrderById("o-1");
         assertThat(detail.getId()).isEqualTo("o-1");
         assertThat(detail.getOrderNo()).isEqualTo("ORD-1");
+    }
+
+    /**
+     * 水洗唛抬头（#10797）：详情按订单手机号关联客户档案带出客户专属抬头；
+     * 未配置 / 查不到档案 ⇒ null（调用方回落单据抬头 → 企业名称）。
+     */
+    @Test
+    @DisplayName("#10797 详情带出客户水洗唛抬头：按手机号关联；未配置 / 无档案 ⇒ null")
+    void getOrderByIdCarriesCustomerWashLabelTitle() {
+        OrderQueryService service = directQueryService();
+        ReflectionTestUtils.setField(service, "customerProfileMapper", customerProfileMapper);
+        when(orderMapper.selectById("o-1")).thenReturn(Order.builder()
+                .id("o-1").tenantId(7L).orderNo("ORD-1").customerPhone("13800138000").build());
+        when(orderItemMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(orderLogisticsMapper.selectByOrderId(any(), any())).thenReturn(List.of());
+
+        when(customerProfileMapper.findFirstByPhone(7L, "13800138000")).thenReturn(
+                CustomerProfile.builder().washLabelTitle("  客户专属布艺  ").build());
+        assertThat(service.getOrderById("o-1").getWashLabelTitle()).isEqualTo("客户专属布艺");
+
+        when(customerProfileMapper.findFirstByPhone(7L, "13800138000")).thenReturn(
+                CustomerProfile.builder().build());
+        assertThat(service.getOrderById("o-1").getWashLabelTitle()).isNull();
     }
 
     /**
