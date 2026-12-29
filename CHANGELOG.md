@@ -5,6 +5,11 @@
 - 新增工人端搜索端点 `GET /api/worker/production/batch-candidates?operation_id=&keyword=`（无工人 session ⇒ 401；范围 = 同一 SKU 且余量 ≥ 应做数量的批次，与扫码候选同一份取数与 SKU 判据，不扩大为同商品其他 SKU / 全租户；空关键词回前 8 条，有关键词回前 20 条）。
 - 整单批量报工页（`/s/b/<短码>`）每项「实际批次」输入框同口径处理，两页一套交互。
 
+### 水洗唛抬头保存前校验空格 / 不可见字符（2026-12-29，issue #10801）
+
+- 客户详情「水洗唛抬头」保存前校验：含空格（半角 / 全角）、制表符、换行、零宽字符等空白 / 不可见字符 ⇒ 提示错误并拦截提交（不再静默 trim 后保存）；后端写面同样以 400 拒绝。
+- 判据：`frontend/admin-web/tests/unit/pages/customer-detail.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/service/CustomerServiceTest.java`。
+
 ### 水洗唛抬头支持按客户自定义（2026-12-29，issue #10797）
 
 - 客户详情新增「水洗唛抬头」：填写后，该客户所有订单的水洗唛抬头直接印这个 title（替代企业名称 / 当前单据抬头）；留空则维持原有取值链（当前单据抬头 → 企业名称）。纸面与打印预览不出现任何「客户专属」提示或标注。
