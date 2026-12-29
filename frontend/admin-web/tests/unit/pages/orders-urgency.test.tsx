@@ -100,7 +100,7 @@ describe('新建订单页 · 加急 / 到货日（PR-079 判据 2：缺省不变
     mockGetCraftCalcConfig.mockResolvedValue(CALC_CONFIG_OK)
   })
 
-  /** 加一行商品（含必填的窗宽/窗高与用料米数）—— 否则提交被逐行校验拦住 */
+  /** 加一行商品（含必填的窗宽/窗高与米数）—— 否则提交被逐行校验拦住 */
   const addOneProduct = async () => {
     fireEvent.click(await screen.findByText('点击搜索并选择商品'))
     fireEvent.click(await screen.findByText('测试9999'))
@@ -109,7 +109,7 @@ describe('新建订单页 · 加急 / 到货日（PR-079 判据 2：缺省不变
       screen.getAllByText(label).map((el) => el.closest('div')!.querySelector('input') as HTMLInputElement)
     fireEvent.change(withLabel('窗宽 (米)')[0], { target: { value: '6.6' } })
     fireEvent.change(withLabel('窗高 (米)')[0], { target: { value: '2.6' } })
-    const meters = (await screen.findByText('用料米数')).closest('div')!.querySelector('input') as HTMLInputElement
+    const meters = (await screen.findByText('米数')).closest('div')!.querySelector('input') as HTMLInputElement
     fireEvent.change(meters, { target: { value: '20' } })
   }
 

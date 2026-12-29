@@ -146,7 +146,7 @@ async function setupLine() {
   await screen.findByText('窗宽 (米)')
   fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
   fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
-  await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
+  await waitFor(() => expect(inputOf('米数')).toHaveValue('13.3'))
   expandProcessing()
   fireEvent.click(screen.getByRole('checkbox'))
 }

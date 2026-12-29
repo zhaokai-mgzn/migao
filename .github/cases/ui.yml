@@ -8587,3 +8587,34 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-224
+    legacy_id: ""
+    title: "新增订单页：单选提示移到加工项标题后、未定价提示改文案并后置、用料与规格拆为用料+制作工艺、特殊加工费用明细可编辑并回写设置"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页查看用料/制作工艺/加工项三个模块，勾选加工项与特殊加工，未定价加工费组合手动输入价格并修改特殊加工费用"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：「带「单选」的工艺项只能选一个 —— 换选会自动取消前一个」直接渲染在「加工项」标题之后（processing-single-hint，标题文本在前、列表在后）。执行点 = tests/unit/pages/orders-new-layout.test.tsx + tests/e2e/specs/orders/order-create.spec.ts。"
+      - "判据 2（会红）：未定价加工费组合不再显示「未定价」，改为完整说明（所选组合未定价，请手动输入价格，当前组合定价后将自动保存至「生产设置 → 加工费组合」方便后续使用。）并放在价格输入框之后（fee-unpriced-hint 在 fee-subtotal-input 之后）。执行点 = tests/unit/pages/orders-new-fee-preview.test.tsx + tests/unit/pages/orders-new-slice-characterization.test.tsx。"
+      - "判据 3（会红）：用料与规格拆为三个模块——step1 用料（用料 / 米数 / 费用小计，费用小计 = 米数 × 单价且可编辑反推单价）；step2 制作工艺（加工类型 / 打开方式 / 款式 / 用料公式 / 褶数·档位 / 是否对花·花距 / 配布边）；step3 加工项。执行点 = tests/unit/pages/orders-new-layout.test.tsx（判据 16 / 判据 7 / #10763）+ tests/unit/pages/orders-new-number-parity.test.tsx + LineItemBlock.test.tsx + e2e order-create / orders-new-responsive。"
+      - "判据 4（会红）：特殊加工模块下方列出所选项目与费用输入框（未配置费用显示 0，可手动修改；修改并失焦调用 PUT /production/special-options/{key} 写回生产设置并通知页面重发取价）。执行点 = tests/unit/components/OrderExtraOptions.fees.test.tsx。"
+      - "判据 5：切片 golden 重录，orders 相关单测 65 文件 865 条全绿。"
+    skip_reason: "[backend-contract] 纯前端表单/布局/交互改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + e2e）"
+    merge_log: "2026-12-29 新增（issue #10849）：单选提示移到加工项标题后、未定价提示改文案并后置、用料与规格拆为用料+制作工艺、特殊加工费用明细可编辑并回写设置。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-number-parity.test.tsx"
+        - "frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221
+// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221, UI-224
 // @vitest-environment jsdom
 /**
  * 下单页「加工费计价预览」接线（issue #4450 · 前置 #4406）。
@@ -148,7 +148,7 @@ const inputOf = (label: string, idx = 0) =>
     .getAllByText(label)
     .map((el) => el.closest('div')!.querySelector('input') as HTMLInputElement)[idx]
 
-/** 选商品 → 填宽高（触发算料试算 → 预填「用料米数」）→ 勾一个 per_meter 加工项 */
+/** 选商品 → 填宽高（触发算料试算 → 预填「米数」）→ 勾一个 per_meter 加工项 */
 async function setupLine() {
   render(<NewOrderPage />)
   expandFee()
@@ -157,8 +157,8 @@ async function setupLine() {
   await screen.findByText('窗宽 (米)')
   fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
   fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
-  // 帘行米数输入框（issue #4598 起 label = 「用料米数」，旧文案「数量」）—— 它就是加工费米数
-  await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
+  // 帘行米数输入框（issue #4598 起 label = 「米数」，旧文案「数量」）—— 它就是加工费米数
+  await waitFor(() => expect(inputOf('米数')).toHaveValue('13.3'))
   expandProcessing()
   fireEvent.click(screen.getByRole('checkbox'))
 }
@@ -361,9 +361,16 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     // 加工项区块里**列出具体组合名**（`items.join(' + ')`，与「加工费组合」页逐字同源）
     const block = await screen.findByTestId('processing-fee-combinations')
     expect(within(block).getByTestId('fee-combination-name')).toHaveTextContent('布帘 + 韩褶')
-    // 未定价 ⇒ 显式写「未定价」（不渲染 ¥0.00 —— 仓库硬纪律）；输入框仍可手动填小计
-    expect(within(block).getByTestId('fee-unit-price')).toHaveTextContent('未定价')
-    expect(within(block).getAllByText(/未定价/)).toHaveLength(1)
+    // issue #10849：未定价提示改为完整说明，放在价格输入框后面（不再显示「未定价」）
+    expect(within(block).queryByTestId('fee-unit-price')).toBeNull()
+    const hint = within(block).getByTestId('fee-unpriced-hint')
+    expect(hint).toHaveTextContent(
+      '所选组合未定价，请手动输入价格，当前组合定价后将自动保存至「生产设置 → 加工费组合」方便后续使用。'
+    )
+    const feeInput0 = startFeeEdit(block)
+    expect(
+      Boolean(feeInput0.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ).toBe(true)
 
     const override = startFeeEdit(block)
     // 12.5 元/米 × 13.3 米 = 166.25 元 小计
@@ -505,7 +512,7 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     await screen.findByText('窗宽 (米)')
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
     fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
-    await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
+    await waitFor(() => expect(inputOf('米数')).toHaveValue('13.3'))
     expandProcessing()
     fireEvent.click(screen.getAllByRole('checkbox')[0])
 
@@ -1130,7 +1137,7 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     const block = await screen.findByTestId('processing-fee-combinations')
     fireEvent.click(screen.getByTestId('manual-fee-add'))
     const inputs = manualRowInputs(screen.getByTestId('manual-fee-rows'))
-    // 默认值：单价 = 本行布料单价（商品价 100 元/米），数量 = 本行加工费米数（用料米数 13.3），单位 = 米，均可改
+    // 默认值：单价 = 本行布料单价（商品价 100 元/米），数量 = 本行加工费米数（米数 13.3），单位 = 米，均可改
     expect(inputs.price).toHaveValue('100')
     expect(inputs.quantity).toHaveValue('13.3')
     expect(inputs.unit).toHaveValue('米')
@@ -1206,7 +1213,7 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     await screen.findByText('窗宽 (米)')
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
     fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
-    await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
+    await waitFor(() => expect(inputOf('米数')).toHaveValue('13.3'))
     expandProcessing() // 刻意**不勾**任何加工项 ⇒ 组合键为空
 
     const block = await screen.findByTestId('processing-fee-combinations')

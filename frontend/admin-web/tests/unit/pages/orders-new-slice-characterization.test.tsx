@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-084, UI-212, UI-218, UI-220, UI-221, UI-222
+// case_ids: MC-243, OR-084, UI-212, UI-218, UI-220, UI-221, UI-222, UI-224
 /**
  * **下单页切片 · 行为冻结判据（characterization test）** —— issue #8725 第一档。
  *
@@ -447,7 +447,7 @@ describe('下单页切片 · 行为冻结（characterization，issue #8725 第�
       await mounted()
       await pickProductAndSize('6.6', '2.6')
 
-      // ① 用料与规格 = 算料联动的主读数面（用料米数 / 单价 / 工艺参数 / 系统识别）
+      // ① 用料与规格 = 算料联动的主读数面（米数 / 单价 / 工艺参数 / 系统识别）
       // ⚠️ 手风琴：展开一步会收起同级其它 ⇒ 这一处的读数必须**当场**冻结，
       //    否则下一步一展开它就退出 DOM，那些读数等于没被覆盖（空判据）。
       openStep('用料与规格')

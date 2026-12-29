@@ -14,7 +14,7 @@
  * ① **负数**：旧实现把 `-` 当非法字符**整键忽略**（框里什么都没发生，值保持不变）；
  *    现在敲得出来 —— 不完整草稿（`-`）落 `null`，完整负数照旧提交给页面，由页面**既有可见校验**拦下。
  * ② **不完整输入 `.`**：旧实现提交 `Number('.') = NaN`（框里显示空白）；现在落 `null` ⇒
- *    `?? 0` 站点（数量 / 单价 / 用料米数）落 `0`，`positiveOrNull` 站点（宽 / 高 / override）落「清空」。
+ *    `?? 0` 站点（数量 / 单价 / 米数）落 `0`，`positiveOrNull` 站点（宽 / 高 / override）落「清空」。
  * ③ **> 3 位小数**：旧实现原样保留任意位数；现在失焦按 `decimals={3}` 归一并上屏。
  *
  * ⚠️ 三条都由**页面既有校验**兜底（不新增护栏）：`数量须大于 0` / `单价须大于 0` /
@@ -142,15 +142,15 @@ async function setupCurtain() {
     if (!option) throw new Error('规格下拉里没有 2.8米')
     fireEvent.change(select, { target: { value: option.value } })
   })
-  await waitFor(() => expect(inputOf('用料米数').value).toMatch(/^13\.3/))
+  await waitFor(() => expect(inputOf('米数').value).toMatch(/^13\.3/))
 }
 
 /**
  * 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：
- * 「用料米数」**常态可编辑** —— 旧「只读展示 + 点『改』」已删除 ⇒ 本 helper 改成**自证可写**。
+ * 「米数」**常态可编辑** —— 旧「只读展示 + 点『改』」已删除 ⇒ 本 helper 改成**自证可写**。
  */
 const openMetersEdit = () => {
-  expect(inputOf('用料米数').readOnly).toBe(false)
+  expect(inputOf('米数').readOnly).toBe(false)
 }
 
 /** 点提交（收货信息填好）—— 用于读「既有可见校验」是否把非法值拦下 */
@@ -210,10 +210,10 @@ beforeEach(() => {
 })
 
 describe('#5210 接受差异 ①：负数不再被整键吞掉，改由**既有可见校验**拦下', { timeout: 20000 }, () => {
-  it('用料米数敲 "-5"：框里留得住 → 提交被「数量须大于 0」拦下（不落单）', async () => {
+  it('米数敲 "-5"：框里留得住 → 提交被「数量须大于 0」拦下（不落单）', async () => {
     await setupCurtain()
-    openMetersEdit() // 2026-09-28 布局重排：用料米数常态只读 ⇒ 先点「改」才可输入
-    const qty = inputOf('用料米数')
+    openMetersEdit() // 2026-09-28 布局重排：米数常态只读 ⇒ 先点「改」才可输入
+    const qty = inputOf('米数')
     fireEvent.change(qty, { target: { value: '-5' } })
     // 旧实现：`-` 属非法字符 ⇒ **整键忽略**，框里仍是 13.3（本断言在旧实现下必红）
     expect(qty).toHaveValue('-5')
@@ -247,10 +247,10 @@ describe('#5210 接受差异 ①：负数不再被整键吞掉，改由**既有�
 })
 
 describe('#5210 接受差异 ②：不完整输入 "." 落 null（不再出现 NaN）', { timeout: 20000 }, () => {
-  it('用料米数敲 "."：中间态原样留着（与 "0." 同族），**值**落 null ⇒ 0，提交被「数量须大于 0」拦下', async () => {
+  it('米数敲 "."：中间态原样留着（与 "0." 同族），**值**落 null ⇒ 0，提交被「数量须大于 0」拦下', async () => {
     await setupCurtain()
-    openMetersEdit() // 2026-09-28 布局重排：用料米数常态只读 ⇒ 先点「改」才可输入
-    const qty = inputOf('用料米数')
+    openMetersEdit() // 2026-09-28 布局重排：米数常态只读 ⇒ 先点「改」才可输入
+    const qty = inputOf('米数')
     fireEvent.change(qty, { target: { value: '.' } })
     // 旧实现：`Number('.') = NaN` ⇒ 框里显示空白（`NaN` 不是有限数）。
     // 🔴 **2026-09-30 改判**（第四批）：不完整草稿**原样留着**（`"."`），不再被父值（`null ⇒ 0`）洗成 `"0"`
@@ -298,8 +298,8 @@ describe('#5210 接受差异 ③：> 3 位小数失焦归一到 3 位', { timeou
 describe('#5210 差异面之外的**同口径**（负控：收敛不得顺手改这些 —— 两版都绿）', { timeout: 20000 }, () => {
   it('清空 + 失焦：米数落 0（框里回落显示 `0`）、宽高落 null（框里空）—— 与旧实现逐字同口径', async () => {
     await setupCurtain()
-    openMetersEdit() // 2026-09-28 布局重排：用料米数常态只读 ⇒ 先点「改」才可输入
-    const qty = inputOf('用料米数')
+    openMetersEdit() // 2026-09-28 布局重排：米数常态只读 ⇒ 先点「改」才可输入
+    const qty = inputOf('米数')
     fireEvent.change(qty, { target: { value: '' } })
     fireEvent.blur(qty)
     // 旧实现：`onBlur` 只 `setDraft(null)` ⇒ 渲染回落 `String(value)`；调用方把 `null` 映射成 `0`
@@ -321,8 +321,8 @@ describe('#5210 差异面之外的**同口径**（负控：收敛不得顺手改
 
   it('只聚焦 + 离开：米数**不得**被标成「人工指定」（失焦不回调 ⇒ 不唤醒调用方副作用）', async () => {
     await setupCurtain()
-    openMetersEdit() // 2026-09-28 布局重排：用料米数常态只读 ⇒ 先点「改」才可输入
-    const qty = inputOf('用料米数')
+    openMetersEdit() // 2026-09-28 布局重排：米数常态只读 ⇒ 先点「改」才可输入
+    const qty = inputOf('米数')
     fireEvent.focus(qty)
     fireEvent.blur(qty)
     expect(qty).toHaveValue('13.3')

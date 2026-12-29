@@ -133,7 +133,7 @@ const feeMatched = (amount = 133) => ({
 /**
  * 展开向导**区块 2**「加工项」（issue #4874 两步化；#4489 判据 3：默认收起）。
  * ⚠️ 手风琴是**互斥**的（`setOpenStep(openStep === n ? 0 : n)`）⇒ 展开区块 2 会**卸载**区块 1
- * （`用料米数` / `单价` 的只读读数）与区块 3（部位备注）的子内容 —— 商家实际也是这样：翻到
+ * （`米数` / `单价` 的只读读数）与区块 3（部位备注）的子内容 —— 商家实际也是这样：翻到
  * 区块 2 就看不到另两步的内容。
  */
 const expandProcessing = () => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
@@ -147,7 +147,7 @@ const expandProcessing = () => { /* issue #10840：步骤常驻展开 ⇒ 无需
 const openOtherSteps = () => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 /**
- * 把每个商品行的**步骤 1「用料与规格（系统推导）」**展开回来（`用料米数` 读数在它里面）。
+ * 把每个商品行的**步骤 1「用料与规格（系统推导）」**展开回来（`米数` 读数在它里面）。
  * ⚠️ 2026-09-28 布局重排前这是 `openSizeSteps`（标题「尺寸与数量 · 工艺规格」已退场，
  * 净窗宽 / 净窗高提到**组级**常显）；步骤之间**互斥** ⇒ 展开步骤 3 会把它卸载。
  */
@@ -161,7 +161,7 @@ const inputOf = (label: string, idx = 0) =>
 const remarkInput = (idx = 0): HTMLInputElement =>
   screen.getAllByTestId('line-item-remark')[idx] as HTMLInputElement
 
-/** 选商品 → 填宽高（触发算料试算 → 预填「用料米数」）→ 勾一个 per_meter 加工项 */
+/** 选商品 → 填宽高（触发算料试算 → 预填「米数」）→ 勾一个 per_meter 加工项 */
 async function setupLine() {
   render(<NewOrderPage />)
   fireEvent.click(await screen.findByText('点击搜索并选择商品'))
@@ -169,7 +169,7 @@ async function setupLine() {
   await screen.findByText('窗宽 (米)')
   fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
   fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
-  await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
+  await waitFor(() => expect(inputOf('米数')).toHaveValue('13.3'))
   expandProcessing()
   fireEvent.click(screen.getByRole('checkbox'))
 }
@@ -295,18 +295,18 @@ describe('下单页部位备注写侧（#5685）', () => {
 
     // 第二行也要**真的就绪**：算料试算落回米数后才过得了「数量须大于 0」的提交闸门
     // （不等它 ⇒ validate() 失败 ⇒ 一次 createOrder 都不会发生，而红证会读成"备注没落库"）。
-    // 2026-09-28 布局重排：`用料米数` 读数在**步骤 1「用料与规格（系统推导）」**里 ⇒ 两行都展开
+    // 2026-09-28 布局重排：`米数` 读数在**步骤 1「用料与规格（系统推导）」**里 ⇒ 两行都展开
     // （步骤互斥：上一段把第 1 行停在步骤 3 ⇒ 它现在收起着），下标 1 = 第二行。
     await waitFor(
       () => {
         openSpecSteps()
-        expect(inputOf('用料米数', 1)).toHaveValue('13.3')
+        expect(inputOf('米数', 1)).toHaveValue('13.3')
       },
       { timeout: 2000 }
     )
 
     // 部位备注在**②加工项**（2026-09-29 起与特殊选项同一步；新行缺省停在步骤 1）⇒ 逐行展开；
-    // ⚠️ 顺序要紧：②加工项一展开，该行的 `用料米数` 读数就随步骤 1 卸载 ⇒ 必须放在上面之后。
+    // ⚠️ 顺序要紧：②加工项一展开，该行的 `米数` 读数就随步骤 1 卸载 ⇒ 必须放在上面之后。
     // ⚠️ 显式压到 2s：`tests/setup.ts` 把 `asyncUtilTimeout` 提到了 5s，与 vitest 默认单测超时
     // **相等** ⇒ 未命中时会报「Test timed out」而不是「找不到元素」，红证里读不出判据。
     await waitFor(
