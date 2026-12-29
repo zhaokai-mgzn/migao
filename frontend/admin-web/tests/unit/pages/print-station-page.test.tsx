@@ -28,6 +28,9 @@ vi.mock('@/components/production/TaskCardPrint', () => ({
 }))
 vi.mock('@/lib/wash-label-content', () => ({
   toWashLabelInputs: () => [],
+  // issue #10797：水洗唛抬头取值链（客户专属 → 单据抬头 → 企业名称）
+  washLabelCompanyTitle: (...candidates: Array<string | null | undefined>) =>
+    candidates.find((c) => typeof c === 'string' && c.trim() !== '')?.trim() ?? '',
   // issue #10393：专属唛配置读面未返回时的内置回落（option-catalog 会读这一份）
   WASH_LABEL_OPTION_GROUPS: [
     { label: '余料带回', options: ['余料带回-布', '余料带回-纱'] },

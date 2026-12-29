@@ -50,7 +50,7 @@ import { usePrintStations } from '@/lib/use-print-stations'
 import { useLocalPrinters } from '@/lib/use-local-printers'
 import { useLocalPrintStation } from '@/lib/use-local-print-station'
 import { fetchLocalPrintStation, sendLocalPrint } from '@/lib/local-print-agent'
-import { toWashLabelInputs } from '@/lib/wash-label-content'
+import { toWashLabelInputs, washLabelCompanyTitle } from '@/lib/wash-label-content'
 import { useOptionCatalog, washLabelOptionGroupsFromCatalog } from '@/lib/option-catalog'
 import { useCompanyName } from '@/lib/use-company-name'
 // 单据抬头（issue #10373）：打印默认用默认抬头，可在打印预览里切换；选中的抬头喂给纸面 + 打印任务
@@ -364,7 +364,8 @@ export default function OrderDetailPage() {
   // 打开打印预览时才读抬头列表；默认选默认抬头，切换只影响本次打印（关层重置）
   const docHeaders = useDocHeaders(Boolean(previewTarget))
   const activeDocHeader = docHeaders.active
-  const companyName = activeDocHeader?.companyName?.trim() || loginCompanyName
+  // 水洗唛抬头（#10797）：客户专属 title → 当前单据抬头 → 企业名称
+  const companyName = washLabelCompanyTitle(order?.washLabelTitle, activeDocHeader?.companyName, loginCompanyName)
   const washLabels = useMemo(
     () =>
       toWashLabelInputs({
@@ -1018,6 +1019,7 @@ export default function OrderDetailPage() {
             orderItems={order?.items}
             printTarget={printTarget}
             washLabelOptionGroups={washLabelOptionGroups}
+            washLabelTitle={order?.washLabelTitle}
           />
         </DocHeaderProvider>
       )}
@@ -1156,6 +1158,7 @@ export default function OrderDetailPage() {
               orderItems={order?.items}
               inline
               washLabelOptionGroups={washLabelOptionGroups}
+              washLabelTitle={order?.washLabelTitle}
             />
           )}
         </DocHeaderProvider>

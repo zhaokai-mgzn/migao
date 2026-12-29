@@ -184,6 +184,7 @@
         "customerName": "customerName",
         "customerPhone": "customerPhone",
         "customerAddress": "customerAddress",
+        "washLabelTitle": "washLabelTitle",
         "logisticsType": "logisticsType",
         "logisticsCompany": "logisticsCompany",
         "paymentMethod": "paymentMethod",

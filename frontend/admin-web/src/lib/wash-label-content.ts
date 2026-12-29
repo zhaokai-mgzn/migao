@@ -468,6 +468,19 @@ export function washLabelCompanyName(companyName?: string | null): string {
   return typeof companyName === 'string' ? companyName.trim() : ''
 }
 
+/**
+ * 水洗唛抬头取值链（issue #10797）：**客户专属 title → 当前单据抬头 → 企业名称**。
+ * 空值跳过（不印空行、不编造）；纸面只印最终那一行，不出现任何「客户专属」提示或标注。
+ * 三条打印通道（系统打印 / 蓝牙直连 / 打印站）共用这一处口径。
+ */
+export function washLabelCompanyTitle(...candidates: Array<string | null | undefined>): string {
+  for (const candidate of candidates) {
+    const name = washLabelCompanyName(candidate)
+    if (name !== '') return name
+  }
+  return ''
+}
+
 export interface WashLabelRowsInput {
   /** 部位（= 商品行）；`null` ⇒ 不出任何行（调用方另出占位，不在这里编造） */
   position?: ProductionPosition | null

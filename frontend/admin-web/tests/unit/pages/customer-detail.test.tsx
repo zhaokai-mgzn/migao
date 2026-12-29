@@ -95,6 +95,7 @@ vi.mock('@/lib/api', () => {
       defaultLogisticsCompany: '四季安物流',
       defaultPaymentMethod: 'bank_transfer',
       defaultPaymentMethodRemark: '郑州银行',
+      washLabelTitle: '亿家专属布艺',
     },
     tags: [
       { id: 't1', name: 'VIP客户', color: '#EF4444' },
@@ -577,6 +578,31 @@ describe('CustomerDetailPage', () => {
       expect(customerApi.updateCustomer).toHaveBeenLastCalledWith('cus-001', {
         defaultPaymentMethod: '',
         defaultPaymentMethodRemark: '',
+      })
+    })
+  })
+
+  it('#10797 显示并保存客户水洗唛抬头（空串可清空）', async () => {
+    render(<CustomerDetailPage />)
+    const input = (await screen.findByTestId('customer-wash-label-title')) as HTMLInputElement
+    await waitFor(() => {
+      expect(input.value).toBe('亿家专属布艺')
+    })
+
+    fireEvent.change(input, { target: { value: '  客户专属布艺  ' } })
+    fireEvent.click(screen.getByTestId('save-wash-label-title'))
+    await waitFor(() => {
+      expect(customerApi.updateCustomer).toHaveBeenCalledWith('cus-001', {
+        washLabelTitle: '客户专属布艺',
+      })
+    })
+
+    // 置空 = 清空（显式发空串，后端按空串清空；不是「未传不改」）
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.click(screen.getByTestId('save-wash-label-title'))
+    await waitFor(() => {
+      expect(customerApi.updateCustomer).toHaveBeenLastCalledWith('cus-001', {
+        washLabelTitle: '',
       })
     })
   })

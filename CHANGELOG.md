@@ -1,4 +1,9 @@
 # 变更日志
+### 水洗唛抬头支持按客户自定义（2026-12-29，issue #10797）
+
+- 客户详情新增「水洗唛抬头」：填写后，该客户所有订单的水洗唛抬头直接印这个 title（替代企业名称 / 当前单据抬头）；留空则维持原有取值链（当前单据抬头 → 企业名称）。纸面与打印预览不出现任何「客户专属」提示或标注。
+- 只影响水洗唛抬头行，报价单 / 销售单 / 加工单抬头不受影响；系统打印、蓝牙直连、打印站三条通道同源。
+- 判据：`frontend/admin-web/tests/unit/lib/wash-label-content.test.ts`、`frontend/admin-web/tests/unit/components/TaskCardPrint.test.tsx`、`frontend/admin-web/tests/unit/pages/customer-detail.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/service/CustomerServiceTest.java`、`OrderQueryServiceTest.java`。
 ### 面料单文案与展示口径修正：整卷面料单不再误报「没标售卖形态」、作业说明去掉「打包」、布料清单不再提示「未选加工类型」（2026-12-29，issue #10796）
 
 - 整卷面料单（`sellingMethod=full_roll`）订单详情「作业单」区改为说明「该订单无需作业单 —— 整卷面料单不进入生产，发货时直接生成原料出库单」，不再显示「不是卖布单 / 还没有标记售卖形态 / 请重新下单」的误导文案。

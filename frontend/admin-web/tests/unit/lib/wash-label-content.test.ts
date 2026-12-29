@@ -35,6 +35,7 @@ import {
   WASH_LABEL_REGULAR_MEDIA,
   WASH_LABEL_ROW_KEYS,
   toWashLabelInputs,
+  washLabelCompanyTitle,
   washLabelCopies,
   washLabelDocNo,
   washLabelJoinBandLine,
@@ -1026,5 +1027,12 @@ describe('专属唛增补 —— 10 行 + 二维码，纸型 50×110（issue #10
     // 直连通道同源读取同一份配置
     const labels = toWashLabelInputs({ positions: [POSITION], items: [item], optionGroups: groups })
     expect(labels.map((label) => label.optionLabel)).toEqual([null, null, '加花边'])
+  })
+
+  it('🔴 issue #10797：水洗唛抬头取值链 = 客户专属 title → 单据抬头 → 企业名称（空值跳过）', () => {
+    expect(washLabelCompanyTitle('  客户专属布艺 ', '亿家纺织')).toBe('客户专属布艺')
+    expect(washLabelCompanyTitle('', '单据抬头公司', '亿家纺织')).toBe('单据抬头公司')
+    expect(washLabelCompanyTitle(null, '  ', '亿家纺织')).toBe('亿家纺织')
+    expect(washLabelCompanyTitle(null, undefined, '')).toBe('')
   })
 })
