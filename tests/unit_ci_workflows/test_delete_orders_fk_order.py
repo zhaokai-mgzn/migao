@@ -74,6 +74,8 @@ EXPECTED_DELETE_ORDER = (
     "ticket_timeline",
     "ticket_notes",
     "rework_orders",
+    # V279（issue #10813）新增：占工移交按 processing_order_id 归属该订单 ⇒ 早于流水/工序实例删
+    "production_operation_handovers",
     "production_work_logs",
     "processing_position_operations",
     "processing_set_part_tokens",

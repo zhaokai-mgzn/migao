@@ -86,6 +86,8 @@ DELETE_PLAN = (
     ("ticket_timeline", (("ticket_id", "ticket"),)),
     ("ticket_notes", (("ticket_id", "ticket"),)),
     ("rework_orders", (("after_sales_ticket_id", "ticket"), ("order_id", "order"))),
+    # 占工移交（V279，issue #10813）：按 processing_order_id 归属该订单 ⇒ 早于流水/工序实例删
+    ("production_operation_handovers", (("processing_order_id", "po"),)),
     ("production_work_logs", (("processing_order_id", "po"),)),
     ("processing_position_operations", (("processing_order_id", "po"),)),
     # ⚠️ 码行在套行**之前**（它引用 processing_order_sets.id）—— 顺序反了会被外键拦下
@@ -129,6 +131,7 @@ TABLE_LABELS = {
     "ticket_timeline": "工单时间线",
     "ticket_notes": "工单备注",
     "rework_orders": "返工单",
+    "production_operation_handovers": "占工移交",
     "production_work_logs": "报工",
     "processing_position_operations": "工序实例",
     "processing_set_part_tokens": "部位码",

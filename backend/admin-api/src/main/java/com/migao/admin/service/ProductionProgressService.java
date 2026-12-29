@@ -126,7 +126,7 @@ public class ProductionProgressService {
         for (ProductionWorkLog row : active) {
             if (StringUtils.hasText(row.getReworkOrderId())) {
                 ReworkOrder rework = reworkOrderMapper.selectById(row.getReworkOrderId());
-                if (rework != null && !"cancelled".equals(rework.getStatus()) && rework.getVoidedAt() == null) {
+                if (rework != null && !ReworkState.CANCELLED.equals(rework.getStatus()) && rework.getVoidedAt() == null) {
                     throw new BusinessException("REPORT_IN_REWORK",
                             "这笔报工被返工单 " + rework.getReworkNo() + " 引用，不能直接撤销", 409,
                             "请先取消/处理该返工单；返工已完成需走返工单的纠正流程");
@@ -138,7 +138,7 @@ public class ProductionProgressService {
                 .in(ReworkOrder::getWorkLogId, wanted)
                 .eq(ReworkOrder::getDeleted, 0)
                 .isNull(ReworkOrder::getVoidedAt)
-                .ne(ReworkOrder::getStatus, "cancelled"));
+                .ne(ReworkOrder::getStatus, ReworkState.CANCELLED));
         if (referencing != null && !referencing.isEmpty()) {
             throw new BusinessException("REPORT_IN_REWORK",
                     "有返工单引用这些报工，不能直接撤销", 409,
@@ -302,7 +302,7 @@ public class ProductionProgressService {
         ProcessingOrder po = requireActiveProcessingOrder(order, tenantId);
         ProcessingPositionOperation op = requireActiveOperation(po.getId(), operationId, tenantId);
         if (isOrderLocked(order) || "outbound_completed".equals(po.getStatus())
-                || "cancelled".equals(po.getStatus())) {
+                || OrderStatusTransitions.CANCELLED.equals(po.getStatus())) {
             throw new BusinessException("ORDER_LOCKED", "订单已打包/发货/完成或加工单已出库，不能移交占工", 409,
                     "请按售后或订单取消流程处理");
         }
@@ -643,8 +643,8 @@ public class ProductionProgressService {
 
     private static boolean isOrderLocked(Order order) {
         String status = order.getStatus();
-        return "packed".equals(status) || "shipped".equals(status) || "completed".equals(status)
-                || "cancelled".equals(status);
+        return OrderStatusTransitions.PACKED.equals(status) || OrderStatusTransitions.SHIPPED.equals(status)
+                || OrderStatusTransitions.COMPLETED.equals(status) || OrderStatusTransitions.CANCELLED.equals(status);
     }
 
     private Map<String, Object> revokeResult(ProcessingPositionOperation op, int revoked, int already,
