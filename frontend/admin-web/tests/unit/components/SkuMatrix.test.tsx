@@ -1,7 +1,7 @@
 /**
  * SkuMatrix 组件测试
  * 覆盖：#563 — 销售属性矩阵渲染、颜色管理、SKU 表格
- * case_ids: PR-010, PR-042, PR-043, PR-044, OR-046, UI-200, UI-201, UI-202, UI-209
+ * case_ids: PR-010, PR-042, PR-043, PR-044, OR-046, UI-200, UI-201, UI-202, UI-209, UI-211
  */
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
@@ -381,7 +381,7 @@ describe('SkuMatrix (#563)', () => {
     ).toBeTruthy()
   })
 
-  it('issue #10704：添加商品色号后行内错误另起一行，不挤压色号 / 备注输入框', () => {
+  it('issue #10704 / #10815：添加商品色号后行内错误另起一行，不挤压色号输入框（备注功能已删除）', () => {
     const onChange = vi.fn()
     const { rerender } = render(
       <SkuMatrix
@@ -394,14 +394,32 @@ describe('SkuMatrix (#563)', () => {
     rerender(<SkuMatrix value={nextValue} onChange={vi.fn()} />)
 
     const nameInput = screen.getByPlaceholderText('请输入商品色号')
-    const remarkInput = screen.getByPlaceholderText('备注(可选)')
-    // 行容器必须允许换行：否则 basis-full 的行内错误会把两个 flex-1 输入框压成 22px 宽
+    // issue #10815：颜色备注功能已删除 —— 不再有备注输入框
+    expect(screen.queryByPlaceholderText('备注(可选)')).toBeNull()
+    // 行容器必须允许换行：否则 basis-full 的行内错误会把 flex-1 输入框压成 22px 宽
     const row = nameInput.closest('.flex-wrap') as HTMLElement
     expect(row).toBeTruthy()
     expect(row.className).toContain('flex-wrap')
-    expect(row.contains(remarkInput)).toBe(true)
     // 行内错误仍然显示（空色号立即提示）
     expect(screen.getByText('所填的值不能为空，请修改')).toBeTruthy()
+  })
+
+  it('issue #10815：颜色备注功能已删除（无备注输入；SKU 表不显示颜色备注；新建色号不带 remark）', () => {
+    const onChange = vi.fn()
+    const value = {
+      ...createDefaultValue(),
+      colors: [{ id: '-1', colorName: '红色', remark: '旧备注', sortOrder: 0 }] as ProductColor[],
+      doorWidths: ['2.8米'],
+    }
+    render(<SkuMatrix value={value} onChange={onChange} />)
+    expect(screen.queryByPlaceholderText('备注(可选)')).toBeNull()
+    // 旧数据里的 remark 也不在 SKU 表上显示
+    expect(screen.queryByText(/旧备注/)).toBeNull()
+
+    fireEvent.click(screen.getByText('添加商品色号'))
+    const next = onChange.mock.calls[0][0]
+    const added = next.colors[next.colors.length - 1]
+    expect(added.remark).toBeUndefined()
   })
 
   it('issue #10704：总数在批量填写提示这一行之后（不再放在工具栏上方）', () => {
@@ -496,7 +514,7 @@ describe('SkuMatrix (#563)', () => {
     expect(input).toBeTruthy()
   })
 
-  it('issue #10677：商品色号行保留名称 / 备注 / 删除，不再渲染主色色块按钮', () => {
+  it('issue #10677 / #10815：商品色号行保留名称 / 删除，不再渲染主色色块按钮与备注输入框', () => {
     const color: ProductColor = {
       id: '-1',
       colorName: '红色',
@@ -510,7 +528,9 @@ describe('SkuMatrix (#563)', () => {
       />
     )
     expect(screen.getByDisplayValue('红色')).toBeTruthy()
-    expect(screen.getByDisplayValue('备注')).toBeTruthy()
+    // issue #10815：颜色备注功能已删除
+    expect(screen.queryByDisplayValue('备注')).toBeNull()
+    expect(screen.queryByPlaceholderText('备注(可选)')).toBeNull()
     expect(screen.queryByTitle('选择主色')).toBeNull()
     expect(screen.getByTitle('删除')).toBeTruthy()
   })

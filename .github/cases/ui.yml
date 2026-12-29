@@ -8190,6 +8190,37 @@ cases:
         - pr-check.yml
       verifies: []
 
+  - id: UI-211
+    legacy_id: ""
+    title: "新增商品页删除颜色备注功能（无备注输入、SKU 表不拼接显示颜色备注、新建色号不带 remark）（issue #10815）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - product
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-29：新增商品页面删除颜色备注功能。"
+    expectations:
+      - tool: direct_reply
+    precondition: "vitest 渲染 SkuMatrix（含旧数据带 remark 的色号）；浏览器侧由新增商品页截图复核。"
+    data_checks:
+      - "判据 1（会红）：商品色号行不再有「备注(可选)」输入框；旧数据里的 remark 在 SKU 表上不再显示；点击添加商品色号产出的新色号不带 remark 字段。执行点 = tests/unit/components/SkuMatrix.test.tsx。"
+      - "判据 2：色号行仍保留名称输入框、删除按钮与行内错误；不改接口与 ProductColor.remark 类型兼容。"
+    skip_reason: "[backend-contract] 纯前端界面裁剪，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10815）：新增商品页删除颜色备注功能（去掉备注输入框与 SKU 表备注显示，新建色号不再带 remark）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/SkuMatrix.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
   - id: UI-212
     legacy_id: ""
     title: "新增订单页：清除草稿移位/去底部取消与顶部草稿提示/退出二次确认（存草稿·直接退出）；顶部标题行布局；加急与外发同容器（issue #10816 / #10817 / #10818）"

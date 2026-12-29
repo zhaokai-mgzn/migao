@@ -56,7 +56,6 @@ export default function SkuMatrix({ value, onChange, errors }: SkuMatrixProps) {
     const newColor: ProductColor = {
       id: nextTempId(),
       colorName: '',
-      remark: '',
       sortOrder: colors.length,
     }
     const nextColors = [...colors, newColor]
@@ -78,7 +77,6 @@ export default function SkuMatrix({ value, onChange, errors }: SkuMatrixProps) {
       id: nextTempId(),
       colorName: name,
       mainColorHex: undefined as string | undefined,
-      remark: '',
       sortOrder: colors.length + i,
     } satisfies ProductColor))
     if (names.length > available) {
@@ -329,17 +327,6 @@ export default function SkuMatrix({ value, onChange, errors }: SkuMatrixProps) {
                     }`}
                   />
                 </div>
-                {/* 备注 */}
-                <div className="flex-1 min-w-0">
-                  <input
-                    type="text"
-                    value={color.remark || ''}
-                    maxLength={COLOR_NAME_MAX}
-                    placeholder="备注(可选)"
-                    onChange={(e) => handleUpdateColor(idx, { remark: e.target.value })}
-                    className="w-full h-9 px-2.5 text-sm rounded border border-neutral-300 bg-white focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  />
-                </div>
                 {/* 删除 */}
                 <button
                   type="button"
@@ -554,11 +541,6 @@ export default function SkuMatrix({ value, onChange, errors }: SkuMatrixProps) {
                           >
                             <div className="text-sm text-neutral-700 truncate">
                               {color.colorName || '未命名'}
-                              {color.remark && (
-                                <span className="text-neutral-400">
-                                  （{color.remark}）
-                                </span>
-                              )}
                             </div>
                           </td>
                         )}
