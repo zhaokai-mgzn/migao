@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227, UI-228
+// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227, UI-228, UI-229
 /**
  * `components/orders/order-create/LineItemBlock.tsx` —— 下单页切片的**部位行**
  * （issue #8725 第一档，1,804 行，是切片里最大的一块）。
@@ -242,13 +242,15 @@ describe('LineItemBlock — 部位行', () => {
     expect(screen.getByLabelText('主布用料（米）')).toHaveProperty('readOnly', false)
   })
 
-  it('「系统识别 + 推导出的工序项」收进弹窗：用料与规格旁暗文字入口点开才渲染、可关闭（issue #10764）', () => {
+  it('「系统识别」收进弹窗；推导出的工序项/拼接人工档已移除，入口在用料读数行之后（issue #10764 / #10866）', () => {
     render(<LineItemBlock {...props()} />)
     // 默认不再常驻页面内（用户：把该模块做成弹窗）
     expect(screen.queryByTestId('auto-detected-features')).toBeNull()
     const entry = screen.getByRole('button', { name: '查看用料和加工项推导' })
-    // 入口就在「用料与规格」那一步的头部行里
+    // 入口仍在「用料」这一步内，且移到用料/用料米数/费用小计这一行之后
     expect(screen.getByTestId('wizard-step-1').contains(entry)).toBe(true)
+    const specRow = screen.getByTestId('spec-input-row')
+    expect(specRow.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     fireEvent.click(entry)
     const dialog = screen.getByRole('dialog')
@@ -256,10 +258,11 @@ describe('LineItemBlock — 部位行', () => {
     expect(
       within(dialog).getByText(/系统识别（按窗宽窗高与门幅推算，不可手选；可采纳 \/ 不采纳）/)
     ).toBeInTheDocument()
-    expect(within(dialog).getByTestId('craft-plan-derived-options')).toBeInTheDocument()
-    expect(
-      within(dialog).getByText(/推导出的工序项（进特殊选项 ⇒ 插工序 \+ 计件；可采纳 \/ 不采纳）/)
-    ).toBeInTheDocument()
+    // issue #10866：红框处「推导出的工序项 / 拼接人工档」整块不再渲染
+    expect(within(dialog).queryByTestId('craft-plan-derived-options')).toBeNull()
+    expect(within(dialog).queryByText(/推导出的工序项/)).toBeNull()
+    expect(within(dialog).queryByText(/系统未推导出接高 \/ 拼接/)).toBeNull()
+    expect(within(dialog).queryByRole('radiogroup', { name: '拼接（人工加）' })).toBeNull()
 
     // 关闭按钮 ⇒ 收起
     fireEvent.click(screen.getByTestId('modal-close'))

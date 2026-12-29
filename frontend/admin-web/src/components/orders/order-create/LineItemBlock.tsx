@@ -40,7 +40,6 @@ import {
 } from '@/lib/order-create/types'
 import {
   OPEN_COUNT_LABEL,
-  SPLICE_OVERRIDE_OPTIONS,
   UNPRICED_NO_COMPOSITION,
   formatAmount,
 } from '@/lib/order-create/display'
@@ -635,18 +634,6 @@ export function LineItemBlock({
                 ) : undefined
               }
               summary={`${summarySize} · ${line.quantity} 米 · ${formatAmount(Number(line.unitPrice) || 0)}/米 · ${summarySpec || '按行业默认'}`}
-              action={
-                !isFabricLine ? (
-                  <button
-                    type="button"
-                    data-testid="order-inference-entry"
-                    onClick={() => setInferenceOpen(true)}
-                    className="shrink-0 text-xs text-neutral-400 hover:text-neutral-600 underline-offset-2 hover:underline"
-                  >
-                    查看用料和加工项推导
-                  </button>
-                ) : undefined
-              }
               {...stepProps(1)}
             >
             {/* **用料与规格（系统推导）**（2026-09-28 布局）——这里只剩**推导读数**：
@@ -849,6 +836,19 @@ export function LineItemBlock({
                   {errPrice && <p className="mt-1 text-sm text-red-600">{errPrice}</p>}
                 </div>
               </div>
+              {/* issue #10866：查看用料和加工项推导入口移到推导读数（用料 / 用料米数 / 费用小计）行后方 */}
+              {!isFabricLine && (
+                <div className="mt-2 flex justify-end">
+                  <button
+                    type="button"
+                    data-testid="order-inference-entry"
+                    onClick={() => setInferenceOpen(true)}
+                    className="shrink-0 text-xs text-neutral-400 hover:text-neutral-600 underline-offset-2 hover:underline"
+                  >
+                    查看用料和加工项推导
+                  </button>
+                </div>
+              )}
               {/* **识别来的工艺要求**（issue #5794）—— 逐字说出「按图选了什么」，商家一眼可核对
                   （用户口径「根据图中客户要求来决定工艺规格和加工项选择了，**不能选错**」）。 */}
               {line.recognizedCraftText && (
@@ -1630,105 +1630,6 @@ export function LineItemBlock({
                                 </li>
                               )}
                             </ul>
-                            {/* ===== **推导出的工序项**（2026-09-30 第五批；用户逐字「系统识别（按窗宽窗高与门幅推算，
-                                不可手选；可采纳 / 不采纳）这里再加**接高和拼接**两项」）=====
-                                为什么放这里：它和上面那些特征同属「**系统推的、你可裁决**」；改前它的裁决入口在
-                                「用料方案」块里 ⇒ 同一件事两个操作面。现在**收敛到这一处**（用料方案只留读数）。
-          
-                                ⚠️ 它们**不是特征**（`lib/craft-auto-features.ts` 明文：不进 `AUTO_FEATURE_NAMES`、
-                                不进特征那一路的组合键 —— #4592 的 P0）：值是**引擎 `plan` 推出来的特殊选项**，
-                                走 `specialOptions` ⇒ 服务端插工序（`拼2次-布` / `接高-布`）+ 计件（0.8/1.2/1.6、1.0 元/幅）。
-                                ⇒ 一律读引擎，**前端不自己算**接高 / 拼几次。
-          
-                                ⚠️ 拼接**可手动选档**（用户 2026-09-30 逐字「拼接…可以先不做自动推导，
-                                **能让用户选择即可**」）：档位复用 `SPLICE_OVERRIDE_OPTIONS`（唯一真值），
-                                落库走既有 `planOverrides.spliceTimes`；「由推导决定」= **不覆盖**（引擎说了算）。
-                                接高本批**不给手动档**（只做采纳 / 不采纳；人工加接高米数仍随「人工加 / 改」隐藏）。 */}
-                            <div
-                              data-testid="craft-plan-derived-options"
-                              className="mt-2 border-t border-dashed border-neutral-200 pt-1.5"
-                            >
-                              <p className={`${FONT_PX_11} text-neutral-400`}>
-                                推导出的工序项（进特殊选项 ⇒ 插工序 + 计件；可采纳 / 不采纳）
-                              </p>
-                              {derivedOptions.length === 0 && (
-                                <p data-testid="craft-plan-derived-empty" className="mt-0.5 text-xs text-neutral-400">
-                                  系统未推导出接高 / 拼接（按当前尺寸与门幅不需要）
-                                </p>
-                              )}
-                              {derivedOptions.map((name) => {
-                                const state = derivedOptionState(name)
-                                return (
-                                  <p
-                                    key={name}
-                                    data-testid={`craft-plan-derived-option-${name}`}
-                                    className={`mt-0.5 flex flex-wrap items-baseline gap-x-2 ${FONT_PX_11} text-neutral-500`}
-                                  >
-                                    <span className="font-medium text-neutral-700">「{name}」</span>
-                                    <span>
-                                      {state === 'manual'
-                                        ? '你在②特殊选项里手工勾过 ⇒ 人工优先'
-                                        : state === 'merged'
-                                          ? '已并入特殊选项（⇒ 插工序 + 计件）'
-                                          : state === 'engine-rejected'
-                                            ? '未生效（引擎拒绝本次参数组合 ⇒ 不插工序、不计件）'
-                                            : '已忽略（手工剔除）—— 不插工序、不计件'}
-                                    </span>
-                                    {state === 'merged' && (
-                                      <button
-                                        type="button"
-                                        data-testid={`craft-plan-derived-reject-${name}`}
-                                        onClick={() => onDerivedOptionDecision(name, 'reject')}
-                                        className="text-neutral-500 underline hover:text-neutral-700"
-                                      >
-                                        不采纳
-                                      </button>
-                                    )}
-                                    {state === 'rejected' && (
-                                      <button
-                                        type="button"
-                                        data-testid={`craft-plan-derived-adopt-${name}`}
-                                        onClick={() => onDerivedOptionDecision(name, 'adopt')}
-                                        className="text-primary-600 underline hover:text-primary-700"
-                                      >
-                                        采纳
-                                      </button>
-                                    )}
-                                  </p>
-                                )
-                              })}
-                              {/* **拼接档位**（人工选；「由推导决定」= 交给引擎） */}
-                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                                <span className={`${FONT_PX_11} text-neutral-500`}>拼接</span>
-                                <div
-                                  className="flex flex-wrap gap-1"
-                                  role="radiogroup"
-                                  aria-label="拼接（人工加）"
-                                >
-                                  {SPLICE_OVERRIDE_OPTIONS.map((option) => {
-                                    const active =
-                                      (line.planOverrides?.spliceTimes ?? null) === (option.value ?? null)
-                                    return (
-                                      <button
-                                        key={option.label}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={active}
-                                        onClick={() => onChangePlanOverrides({ spliceTimes: option.value })}
-                                        className={
-                                          `h-6 px-2 rounded-full border ${FONT_PX_11} transition-colors ` +
-                                          (active
-                                            ? 'border-primary-600 bg-primary-50 text-primary-700'
-                                            : 'border-neutral-300 bg-white text-neutral-600 hover:border-neutral-400')
-                                        }
-                                      >
-                                        {option.label}
-                                      </button>
-                                    )
-                                  })}
-                                </div>
-                              </div>
-                            </div>
                             {/* **强制加**（#4657）：系统没推、但商家知道该算 —— 门幅数据缺失导致漏判时的唯一补救 */}
                             {addableAutoFeatures.length > 0 && (
                               <div className="mt-2 flex flex-wrap items-center gap-1.5">

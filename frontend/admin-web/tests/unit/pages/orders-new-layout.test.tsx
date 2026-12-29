@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228, UI-229
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -785,7 +785,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(within(screen.getByRole('dialog')).getByTestId('auto-detected-features')).toBeInTheDocument()
   })
 
-  it('判据 23（2026-09-30 第五批）：系统识别块新增「接高 / 拼接」推导行（裁决入口**收敛一处**）', async () => {
+  it('判据 23（2026-12-29，issue #10866 改判）：弹窗不再展示推导出的工序项块，系统识别仍保留', async () => {
     mockCraftCalcPreview.mockResolvedValue({
       data: {
         data: {
@@ -801,37 +801,19 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
       },
     })
     await setupLine()
-    // 用户逐字：「系统识别（…可采纳 / 不采纳）这里再加**接高和拼接**两项」
     const features = screen.getByTestId('auto-detected-features')
-    const derived = screen.getByTestId('craft-plan-derived-options')
-    expect(features.contains(derived)).toBe(true)
-    expect(derived.contains(screen.getByTestId('craft-plan-derived-option-拼2次'))).toBe(true)
-    expect(derived.contains(screen.getByTestId('craft-plan-derived-option-接高'))).toBe(true)
-    // **裁决入口只此一处**（用料方案块里不再有第二份 —— 同一件事不许两个操作面）
-    expect(screen.getAllByTestId('craft-plan-derived-options')).toHaveLength(1)
-    // 采纳 / 不采纳走**既有**机制（`onDerivedOptionDecision` / `derivedOptionDecisions`，不新造状态）
-    expect(screen.getByTestId('craft-plan-derived-option-接高')).toHaveTextContent('已并入')
-    fireEvent.click(screen.getByTestId('craft-plan-derived-reject-接高'))
-    await waitFor(() =>
-      expect(screen.getByTestId('craft-plan-derived-option-接高')).toHaveTextContent('已忽略')
-    )
-    fireEvent.click(screen.getByTestId('craft-plan-derived-adopt-接高'))
-    await waitFor(() =>
-      expect(screen.getByTestId('craft-plan-derived-option-接高')).toHaveTextContent('已并入')
-    )
+    expect(features).toBeInTheDocument()
+    // issue #10866：用户要求去掉的整块内容（推导出的工序项 + 拼接人工档）不再渲染
+    expect(screen.queryByTestId('craft-plan-derived-options')).toBeNull()
+    expect(screen.queryByText(/推导出的工序项/)).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: '拼接（人工加）' })).toBeNull()
   })
 
-  it('判据 24（2026-09-30 第五批）：拼接**可选档**（由推导决定 / 不拼接 / 拼1~3次），选完照旧落库', async () => {
+  it('判据 24（2026-12-29，issue #10866 改判）：拼接人工选档入口已移除', async () => {
     await setupLine()
-    // 用户逐字：「拼接…可以先不做自动推导，**能让用户选择即可**」——档位就是既有那一份
-    // `SPLICE_OVERRIDE_OPTIONS`（唯一真值），落库走既有 `planOverrides.spliceTimes` 链路。
-    const group = screen.getByRole('radiogroup', { name: '拼接（人工加）' })
-    expect(within(group).getByText('由推导决定')).toBeTruthy()
-    fireEvent.click(within(group).getByText('拼2次'))
-    expect(within(group).getByText('拼2次').getAttribute('aria-checked')).toBe('true')
-    // 落库证据：拼次进 `specialOptions`（⇒ 服务端插工序 + 计件）
-    const line = await submittedLine()
-    expect(line.processingInfo.specialOptions).toContain('拼2次')
+    expect(screen.queryByRole('radiogroup', { name: '拼接（人工加）' })).toBeNull()
+    expect(screen.queryByText('由推导决定')).toBeNull()
+    expect(screen.queryByText('不拼接')).toBeNull()
   })
 
   it('判据 28（2026-12-29，issue #10826 改判）：工艺参数常驻展示，无「收起工艺参数」与摘要块', async () => {
@@ -912,23 +894,16 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     })
     await setupLine()
 
-    // ② 推导行说「已并入特殊选项」⇒ 选择器里那一项就是选中态（同一个真值，谁都不许另说一份）
-    expect(screen.getByTestId('craft-plan-derived-option-拼1次')).toHaveTextContent('已并入')
-    openStep(/^加工项/)
+    // ② 推导出的项在特殊选项选择器里就是选中态（同一个真值，谁都不许另说一份）
     const chips = () => screen.getByTestId('special-options')
     const spliceChip = () => within(chips()).getByRole('button', { name: '拼1次' })
     expect(spliceChip().getAttribute('aria-pressed')).toBe('true')
 
     // ③ 取消 = **不采纳**（推导项不能只从人工勾选态删掉 —— 推导会立刻把它加回来 ⇒ 变成「点不掉的选中」）
     fireEvent.click(spliceChip())
-    openStep(/用料与规格/)
-    await waitFor(() =>
-      expect(screen.getByTestId('craft-plan-derived-option-拼1次')).toHaveTextContent('已忽略')
-    )
+    await waitFor(() => expect(spliceChip().getAttribute('aria-pressed')).toBe('false'))
 
     // ④ 再勾回来 = **采纳**（不新增状态：仍是 `rejectedDerivedOptions` 那一位取反）
-    openStep(/^加工项/)
-    expect(spliceChip().getAttribute('aria-pressed')).toBe('false')
     fireEvent.click(spliceChip())
     expect(spliceChip().getAttribute('aria-pressed')).toBe('true')
 
