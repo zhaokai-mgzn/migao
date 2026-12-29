@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227
+// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227, UI-228
 /**
  * `components/orders/order-create/LineItemBlock.tsx` —— 下单页切片的**部位行**
  * （issue #8725 第一档，1,804 行，是切片里最大的一块）。
@@ -60,7 +60,7 @@ describe('LineItemBlock — 部位行', () => {
 
   it('用料与规格里印出「米数 / 单价」两个**可编辑**录入面（常态可编辑，不是只读）', () => {
     render(<LineItemBlock {...props()} />)
-    const meters = screen.getByText('米数').closest('div')!.querySelector('input')!
+    const meters = screen.getByText('用料米数').closest('div')!.querySelector('input')!
     expect(meters.readOnly).toBe(false)
     expect(meters.value).toBe('1')
     // issue #10849：单价改为「费用小计」输入框
@@ -76,7 +76,7 @@ describe('LineItemBlock — 部位行', () => {
   it('改米数把**数值**交回页面（切片最容易接错的一根线）', () => {
     const onChangeQty = vi.fn()
     render(<LineItemBlock {...props({ onChangeQty })} />)
-    const meters = screen.getByText('米数').closest('div')!.querySelector('input')!
+    const meters = screen.getByText('用料米数').closest('div')!.querySelector('input')!
     fireEvent.change(meters, { target: { value: '13.8' } })
     expect(onChangeQty).toHaveBeenCalledWith(13.8)
   })
@@ -222,7 +222,7 @@ describe('LineItemBlock — 部位行', () => {
     const { rerender } = render(<LineItemBlock {...props({ line })} />)
     expect(screen.queryByTestId('extra-material-panel')).toBeNull()
     expect(screen.queryByLabelText('新式绑带额外用料（米）')).toBeNull()
-    expect(screen.getByLabelText('米数')).toHaveProperty('readOnly', false)
+    expect(screen.getByLabelText('用料米数')).toHaveProperty('readOnly', false)
 
     const overridden = {
       ...line,

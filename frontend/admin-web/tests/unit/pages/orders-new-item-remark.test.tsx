@@ -1,4 +1,4 @@
-// case_ids: OR-035, OR-033, OR-070, UI-218
+// case_ids: OR-035, OR-033, OR-070, UI-218, UI-228
 // @vitest-environment jsdom
 /**
  * 下单页**部位备注**写侧（issue #5685）。
@@ -169,7 +169,7 @@ async function setupLine() {
   await screen.findByText('窗宽 (米)')
   fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
   fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
-  await waitFor(() => expect(inputOf('米数')).toHaveValue('13.3'))
+  await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
   expandProcessing()
   fireEvent.click(screen.getByRole('checkbox'))
 }
@@ -300,7 +300,7 @@ describe('下单页部位备注写侧（#5685）', () => {
     await waitFor(
       () => {
         openSpecSteps()
-        expect(inputOf('米数', 1)).toHaveValue('13.3')
+        expect(inputOf('用料米数', 1)).toHaveValue('13.3')
       },
       { timeout: 2000 }
     )

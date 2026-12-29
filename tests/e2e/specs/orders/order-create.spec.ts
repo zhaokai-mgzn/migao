@@ -1,4 +1,4 @@
-// case_ids: OR-008, OR-009, OR-010
+// case_ids: OR-008, OR-009, OR-010, UI-228
 import { test, expect } from '../../fixtures'
 import productsListFixture from '../../fixtures/products-list.json'
 import productsDetailFixture from '../../fixtures/products-detail.json'
@@ -229,7 +229,7 @@ test.describe('订单创建', () => {
       // 三态**显式**返回（`missing` ⇒ 红）：两框不在时不得退化成「顺序也算对」。
       const sizeOrder = await page.evaluate(() => {
         const size = document.querySelector('[aria-label="窗宽 (米)"]')
-        const meters = document.querySelector('[aria-label="米数"]')
+        const meters = document.querySelector('[aria-label="用料米数"]')
         if (!size || !meters) return 'missing'
         return size.compareDocumentPosition(meters) & Node.DOCUMENT_POSITION_FOLLOWING
           ? 'size-first'
@@ -237,7 +237,7 @@ test.describe('订单创建', () => {
       })
       expect(sizeOrder).toBe('size-first')
 
-      const meters = page.getByLabel('米数')
+      const meters = page.getByLabel('用料米数')
       await expect(meters).not.toHaveAttribute('readonly', '')
       await expect(page.getByTestId('meters-edit')).toHaveCount(0)
 

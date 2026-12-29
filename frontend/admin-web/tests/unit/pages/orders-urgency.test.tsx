@@ -1,4 +1,4 @@
-// case_ids: PR-079, OR-084, UI-212
+// case_ids: PR-079, OR-084, UI-212, UI-228
 //
 // PR-079（issue #5177）：订单页上的**加急 / 要求到货日**字段（建单写面 + 列表读面）。
 //
@@ -109,7 +109,7 @@ describe('新建订单页 · 加急 / 到货日（PR-079 判据 2：缺省不变
       screen.getAllByText(label).map((el) => el.closest('div')!.querySelector('input') as HTMLInputElement)
     fireEvent.change(withLabel('窗宽 (米)')[0], { target: { value: '6.6' } })
     fireEvent.change(withLabel('窗高 (米)')[0], { target: { value: '2.6' } })
-    const meters = (await screen.findByText('米数')).closest('div')!.querySelector('input') as HTMLInputElement
+    const meters = (await screen.findByText('用料米数')).closest('div')!.querySelector('input') as HTMLInputElement
     fireEvent.change(meters, { target: { value: '20' } })
   }
 

@@ -1,4 +1,4 @@
-// case_ids: OR-036, UI-055, UI-221, UI-224
+// case_ids: OR-036, UI-055, UI-221, UI-224, UI-228
 // @vitest-environment jsdom
 /**
  * 下单页数字输入框**两份实现的收敛等价性**（issue #5210）。
@@ -254,7 +254,7 @@ async function setupCurtain() {
     fireEvent.change(select, { target: { value: option.value } })
   })
   // 算料写回「米数」（各用例的桩可能给不同精度 ⇒ 只等它**落下来**，不等某个具体值）
-  await waitFor(() => expect(inputOf('米数').value).toMatch(/^13\.3/))
+  await waitFor(() => expect(inputOf('用料米数').value).toMatch(/^13\.3/))
 }
 
 /** 工艺参数常驻展示（issue #10826：去掉展开收起）；接高输入仍在这个区里 */
@@ -271,7 +271,7 @@ const expandProcessing = () => { /* issue #10840：步骤常驻展开 ⇒ 无需
  * ⇒ 本 helper 改成**自证可写**（调用点与断言强度都不减：仍钉「这两个框能输入」）。
  */
 const openMetersEdit = () => {
-  expect(inputOf('米数').readOnly).toBe(false)
+  expect(inputOf('用料米数').readOnly).toBe(false)
 }
 const openPriceEdit = () => {
   expect(inputOf('费用小计').readOnly).toBe(false)
@@ -335,7 +335,7 @@ describe('#5210 区块 1：窗宽 / 窗高 / 米数 / 单价 (¥/米)', { timeou
   it('① 米数：逐键 "0"/"0."/"0.5" 留在框里，且**提交 payload 的 quantity = 0.5**', async () => {
     await setupCurtain()
     openMetersEdit() // 2026-09-28 布局重排：米数常态只读 ⇒ 先点「改」才可输入
-    const qty = inputOf('米数')
+    const qty = inputOf('用料米数')
     expect(typeZeroDotFive(qty)).toEqual(['0', '0.', '0.5'])
 
     await submitOrder()
@@ -418,7 +418,7 @@ describe('#5210 布料行 2 格：数量 / 单价 (¥/米)', { timeout: 20000 },
     await setupCurtain()
     pickChip('售卖形态', '布料')
     await screen.findByText('数量')
-    await waitFor(() => expect(screen.queryByText('米数')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('用料米数')).toBeNull())
   }
 
   it('⑦ 数量：逐键留在框里，且**提交 payload 的 quantity = 0.5**', async () => {
@@ -456,7 +456,7 @@ describe('#5210 精度：进出数字框不得改值（尤其米数 / 尺寸）'
       Promise.resolve(calcResponse(params, { fabric_meters: 13.375, meters: 13.375 }))
     )
     await setupCurtain()
-    const qty = inputOf('米数')
+    const qty = inputOf('用料米数')
     await waitFor(() => expect(qty).toHaveValue('13.375'))
 
     fireEvent.focus(qty)
@@ -508,7 +508,7 @@ describe('#5210 形态：8 格都是 text + decimal，className 与旧实现逐�
     expectNumberBox(inputOf('窗宽 (米)'), FULL_INPUT_CLASS)
     expectNumberBox(inputOf('窗高 (米)'), FULL_INPUT_CLASS)
     // 常态可编辑 ⇒ 与窗宽 / 窗高**同一串**类名（无只读后缀）
-    expectNumberBox(inputOf('米数'), FULL_INPUT_CLASS)
+    expectNumberBox(inputOf('用料米数'), FULL_INPUT_CLASS)
     expectNumberBox(inputOf('费用小计'), FULL_INPUT_CLASS)
     expectNumberBox(
       (await screen.findByTestId('craft-plan-join-height-input')) as HTMLInputElement,
@@ -540,8 +540,8 @@ describe('#5210 形态：8 格都是 text + decimal，className 与旧实现逐�
     const width = inputOf('窗宽 (米)')
     expect(width.getAttribute('aria-label')).toBe('窗宽 (米)')
     expect(width.getAttribute('placeholder')).toBe('如 6.6')
-    const qty = inputOf('米数')
-    expect(qty.getAttribute('aria-label')).toBe('米数')
+    const qty = inputOf('用料米数')
+    expect(qty.getAttribute('aria-label')).toBe('用料米数')
     expect(qty.getAttribute('placeholder')).toBe('米')
     const join = await screen.findByTestId('craft-plan-join-height-input')
     expect(join.getAttribute('aria-label')).toBe('人工加接高（米）')

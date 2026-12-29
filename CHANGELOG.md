@@ -1,4 +1,10 @@
 # 变更日志
+### 新增订单页用料模块字段改名为「门幅/规格」「用料米数」（2026-12-29，issue #10864）
+
+- 新增订单页「用料」模块：原「用料」字段文案改为「门幅/规格」，原「米数」字段文案改为「用料米数」；空表单默认用料模块与输入框 aria-label 同步。
+- 判据：`frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx`；用例 UI-228。
+
+
 ### 新增订单页用料列宽调整与特殊加工费用横向展示（2026-12-29，issue #10862）
 
 - 「用料」模块缩小用料与米数间距、拉长米数复合输入框、缩短费用小计输入框，选择绑带等额外用料时米数内容不换行；空表单用料模块同步同一列宽。

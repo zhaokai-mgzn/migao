@@ -181,11 +181,11 @@ export function ProductGroupBlock({
   const specPicker =
     group.selectedColorId != null && skuOptions.length > 0 ? (
       <>
-        <Label required>用料</Label>
+        <Label required>门幅/规格</Label>
         <div className="flex flex-wrap items-center gap-2">
           <select
             data-testid="sku-select"
-            aria-label="用料"
+            aria-label="门幅/规格"
             value={group.selectedSku ? String(group.selectedSku.id) : ''}
             onChange={(e) => {
               const picked = skuOptions.find((sku) => String(sku.id) === e.target.value)
@@ -210,10 +210,10 @@ export function ProductGroupBlock({
     specPicker ?? (
       // issue #10860：「用料」字段默认展示（未选颜色 / 规格时给出占位下拉，不再整列消失）
       <>
-        <Label required>用料</Label>
+        <Label required>门幅/规格</Label>
         <select
           data-testid="sku-select"
-          aria-label="用料"
+          aria-label="门幅/规格"
           disabled
           value=""
           className={cn(SELECT_CONTROL, 'w-auto max-w-full')}
@@ -272,10 +272,10 @@ export function ProductGroupBlock({
             className="grid grid-cols-1 gap-x-2 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]"
           >
             <div>
-              <Label required>用料</Label>
+              <Label required>门幅/规格</Label>
               <select
                 data-testid="sku-select"
-                aria-label="用料"
+                aria-label="门幅/规格"
                 disabled
                 value=""
                 className={cn(SELECT_CONTROL, 'w-auto max-w-full')}
@@ -284,12 +284,12 @@ export function ProductGroupBlock({
               </select>
             </div>
             <div>
-              <Label required>米数</Label>
+              <Label required>用料米数</Label>
               <NumberInput
                 value={firstLine.quantity}
                 onChange={(next) => onChangeQty(firstLine.id, next ?? 0)}
                 decimals={3}
-                aria-label="米数"
+                aria-label="用料米数"
                 className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
               />
             </div>

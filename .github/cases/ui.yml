@@ -8703,3 +8703,32 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-228
+    legacy_id: ""
+    title: "新增订单页：用料模块字段文案改为「门幅/规格」「用料米数」"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "把红框的“用料”文案改为“门幅/规格”，“米数”改为“用料米数”"
+    precondition: "vitest 组件/页面单测夹具（LineItemBlock / ProductGroupBlock / 新增订单页 mock API）；不依赖真实服务与数据库"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：新增订单页已选规格时，用料模块字段 label 为「门幅/规格」与「用料米数」（旧文案「用料」「米数」作为字段 label 不再出现）；空表单默认用料模块同文案。执行点 = frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx + frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx + frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx。"
+      - "判据 2（会红）：门幅/规格下拉与用料米数输入框的 aria-label 同步为「门幅/规格」「用料米数」。执行点 = frontend/admin-web/tests/unit/pages/orders-new-number-parity.test.tsx。"
+      - "判据 3：其它页面与订单行行为/算料口径不变，既有订单相关单测全绿。"
+    skip_reason: "[backend-contract] 纯前端字段文案调整，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10864）：新增订单页用料模块字段文案改为「门幅/规格」「用料米数」（含空表单用料模块与 aria-label）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-number-parity.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

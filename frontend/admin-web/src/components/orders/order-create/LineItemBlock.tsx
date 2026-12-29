@@ -678,7 +678,7 @@ export function LineItemBlock({
                   {/* 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：
                       常态**可编辑** —— 只读展示 + 点「改」那套已删除；算料结果照旧写回这个框，
                       商家要覆盖就**直接改**（一改 `metersSource` 即翻「人工指定」，留痕不变）。 */}
-                  <Label required>米数</Label>
+                  <Label required>用料米数</Label>
                   {hasExtraMaterial && baseMeters !== null ? (
                     <div
                       data-testid="material-composite"
@@ -764,7 +764,7 @@ export function LineItemBlock({
                       onChange={(next) => onChangeQty(next ?? 0)}
                       decimals={3}
                       placeholder="米"
-                      aria-label="米数"
+                      aria-label="用料米数"
                       className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                     />
                   )}

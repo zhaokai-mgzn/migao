@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -264,7 +264,7 @@ async function setupLine() {
   fireEvent.click(await screen.findByRole('button', { name: '米白' }))
   fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
   fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
-  await waitFor(() => expect(inputOf('米数')).toHaveValue('13.3'))
+  await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
   // 系统识别 + 推导出的工序项（issue #10764）收进弹窗：内容断言前点开入口
   openInference()
 }
@@ -323,7 +323,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.getByTestId('sku-select')).toBeInTheDocument()
     expect(screen.getByTestId('craft-select-cutting-mode')).toBeInTheDocument()
     expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
-    expect(inputOf('米数')).toHaveValue('13.3')
+    expect(inputOf('用料米数')).toHaveValue('13.3')
   })
 
   it('issue #10763：去掉成品帘提示语；工艺参数默认展开；用料与规格 / 加工项两步独立展开收起', async () => {
@@ -353,8 +353,8 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     await setupLine()
     const size = screen.getByText('窗宽 (米)')
     const specRow = screen.getByTestId('spec-input-row')
-    const spec = within(specRow).getByText('用料')
-    const meters = within(specRow).getByText('米数')
+    const spec = within(specRow).getByText('门幅/规格')
+    const meters = within(specRow).getByText('用料米数')
     // 红证方向：把净尺寸块放回门幅之下（改前形态）⇒ 前两条断言红
     expect(appearsBefore(size, spec)).toBe(true)
     expect(appearsBefore(spec, meters)).toBe(true)
@@ -384,13 +384,13 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     // ⚠️ 与旧判据同一纪律：刻意**不**断言「只读态下 fireEvent.change 不生效」—— jsdom 的 fireEvent
     // 会绕过 readOnly（真实浏览器里敲不进去、这里却敲得进）⇒ 那种断言测不到被测行为（假判据）。
     // 真正的行为由下面两段落库证据承担。
-    expect(inputOf('米数').readOnly).toBe(false)
+    expect(inputOf('用料米数').readOnly).toBe(false)
     expect(inputOf('费用小计').readOnly).toBe(false)
     expect(screen.queryByTestId('meters-edit')).toBeNull()
     expect(screen.queryByTestId('price-edit')).toBeNull()
 
     // issue #10849：费用小计 = 米数 × 单价 ⇒ 改小计（9.5 × 88 = 836）按米数反推单价 88
-    fireEvent.change(inputOf('米数'), { target: { value: '9.5' } })
+    fireEvent.change(inputOf('用料米数'), { target: { value: '9.5' } })
     fireEvent.change(inputOf('费用小计'), { target: { value: '836' } })
 
     const line = await submittedLine()
@@ -689,15 +689,15 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     // ② 规格行 = 用料 + 米数 + 费用小计
     const specRow = screen.getByTestId('spec-input-row')
     expect(specRow.contains(screen.getByTestId('sku-select'))).toBe(true)
-    expect(specRow.contains(inputOf('米数'))).toBe(true)
+    expect(specRow.contains(inputOf('用料米数'))).toBe(true)
     expect(specRow.contains(inputOf('费用小计'))).toBe(true)
     // ③ 它在 **①用料** 模块里
     expect(screen.getByTestId('wizard-step-1').contains(specRow)).toBe(true)
     // ④ 判据 1 的顺序口径不倒退：净尺寸 → 用料 → 米数
     const sizeRow = screen.getByTestId('size-row')
-    const specLabel = within(specRow).getByText('用料')
+    const specLabel = within(specRow).getByText('门幅/规格')
     expect(appearsBefore(sizeRow, specLabel)).toBe(true)
-    expect(appearsBefore(specLabel, within(specRow).getByText('米数'))).toBe(true)
+    expect(appearsBefore(specLabel, within(specRow).getByText('用料米数'))).toBe(true)
   })
 
   it('判据 17（2026-12-26，issue #10600 改判）：引擎推导依据 / 候选不再展示', async () => {
@@ -723,7 +723,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
 
   it('判据 18（2026-09-30 第四批）：米数**可自由录入小数**（原值 13.3 ⇒ 全选改 6.5，逐键都留得住）', async () => {
     await setupLine()
-    const meters = inputOf('米数')
+    const meters = inputOf('用料米数')
     expect(meters.value).toBe('13.3')
     // 商家全选改写 ⇒ 逐键序列 "6" → "6." → "6.5"（中间态不得被回显洗成 "0"）
     fireEvent.change(meters, { target: { value: '6' } })
@@ -764,13 +764,13 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     await waitFor(() => expect(lastFormula()).toBe('fullness'), { timeout: 5000 })
     // ⚠️ 米数在 **①** 里，而手风琴是互斥的（打开 ② 时 ① 已收起）⇒ 读之前先把 ① 打开
     openStep(/用料与规格/)
-    await waitFor(() => expect(inputOf('米数')).toHaveValue('12'), { timeout: 5000 })
+    await waitFor(() => expect(inputOf('用料米数')).toHaveValue('12'), { timeout: 5000 })
     // 再勾回来 ⇒ 回到韩褶公式，米数跟着回来
     openStep(/^加工项/)
     fireEvent.click(screen.getByRole('checkbox', { name: '韩褶' }))
     await waitFor(() => expect(lastFormula()).toBe('pleat'), { timeout: 5000 })
     openStep(/用料与规格/)
-    await waitFor(() => expect(inputOf('米数')).toHaveValue('13.3'), { timeout: 5000 })
+    await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'), { timeout: 5000 })
   }, 30000)
 
   it('判据 22（2026-12-26，issue #10600 改判）：① 标题右侧不再有推导细节栏', async () => {
