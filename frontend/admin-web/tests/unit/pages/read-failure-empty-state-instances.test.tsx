@@ -330,7 +330,7 @@ describe('#6691 ⑥ 新建订单：算料配置读失败 ⇒ 显式「配置未�
 
     const hint = await screen.findByTestId('craft-calc-config-missing')
     // 判别力自证：提示所在的「工艺规格」区块**确实渲染出来了**（不是空页面里的孤儿节点）
-    expect(screen.getByTestId('craft-plan-edit')).toBeInTheDocument()
+    expect(screen.getByTestId('craft-select-cutting-mode')).toBeInTheDocument()
     expect(hint).toHaveTextContent('算料配置未加载')
     expect(hint).toHaveTextContent('读取失败')
     expect(hint).toHaveTextContent('缺省口径')
@@ -342,7 +342,7 @@ describe('#6691 ⑥ 新建订单：算料配置读失败 ⇒ 显式「配置未�
     render(<NewOrderPage />)
     await driveToCraftFields()
     await waitFor(() => expect(mockCalcConfig).toHaveBeenCalled())
-    expect(await screen.findByTestId('craft-plan-edit')).toBeInTheDocument()
+    expect(await screen.findByTestId('craft-select-cutting-mode')).toBeInTheDocument()
     expect(screen.queryByTestId('craft-calc-config-missing')).toBeNull()
   }, TEST_TIMEOUT)
 })

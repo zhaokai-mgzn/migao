@@ -1,7 +1,7 @@
 'use client'
 
 import { formatBusinessDate, formatBusinessDateTime } from '@/lib/timezone'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { Phone, MapPin, Star, Plus, X, MessageSquare, ShoppingCart, Save } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,7 +12,7 @@ import { useRouteId } from '@/lib/use-route-id'
 import { customerApi } from '@/lib/api'
 import type { CustomerDetail, CustomerTag, CustomerOrder, CustomerSession, CustomerChannel, CustomerDetailResponse, CustomerCreditStatus } from '@/types'
 import { CustomerChannelLabels } from '@/types'
-import { LOGISTICS_TYPES, logisticsCompaniesFor } from '@/lib/logistics'
+import { logisticsCompaniesFor, logisticsCompanyType } from '@/lib/logistics'
 import PaymentMethodField from '@/components/orders/PaymentMethodField'
 import CustomerPaymentIdentitiesCard from '@/components/customers/CustomerPaymentIdentitiesCard'
 import { paymentMethodNeedsRemark } from '@/lib/payment-method'
@@ -68,8 +68,8 @@ const RECEIVER_LABELS: Record<keyof ReceiverForm, string> = {
   name: '收货人姓名',
   phone: '收货人电话',
   address: '收货地址',
-  logisticsType: '常用物流方式',
-  logisticsCompany: '常用物流公司',
+  logisticsType: '常用物流/快递',
+  logisticsCompany: '常用物流/快递',
 }
 
 export default function CustomerDetailPage() {
@@ -98,6 +98,14 @@ export default function CustomerDetailPage() {
   const [receiver, setReceiver] = useState<ReceiverForm>({
     name: '', phone: '', address: '', logisticsType: 'express', logisticsCompany: '',
   })
+  /** 常用物流/快递 = 单一承运商下拉（issue #10825）；历史自定义承运商值仍回显为一项 */
+  const receiverCarrierOptions = useMemo(() => {
+    // 全量候选（未指定类型 ⇒ 全量，issue #8079 收敛入口 / #10825 单一选择框）
+    const names: string[] = logisticsCompaniesFor()
+    return receiver.logisticsCompany && !names.includes(receiver.logisticsCompany)
+      ? [...names, receiver.logisticsCompany]
+      : names
+  }, [receiver.logisticsCompany])
   // 服务端真值快照：判断「用户改了什么 / 清空了什么」的基准（issue #4443）
   const [receiverBaseline, setReceiverBaseline] = useState<ReceiverForm>({
     name: '', phone: '', address: '', logisticsType: 'express', logisticsCompany: '',
@@ -562,33 +570,29 @@ export default function CustomerDetailPage() {
                 />
               </label>
               <label className="block">
-                <span className="text-xs text-neutral-500">常用物流方式</span>
+                <span className="text-xs text-neutral-500">常用物流/快递</span>
+                {/* 单一承运商下拉（issue #10825）：选项 = 「未指定」+ 承运商词表（`lib/logistics.ts`）——
+                    选中承运商按其归属带出 `logisticsType`；历史自定义承运商值仍回显为一项。 */}
                 <select
-                  className={cn(SELECT_CONTROL, 'mt-1', 'w-full')}
-                  value={receiver.logisticsType}
-                  onChange={(e) => setReceiver({ ...receiver, logisticsType: e.target.value })}
+                  data-testid="receiver-logistics"
+                  aria-label="常用物流/快递"
+                  className={cn(SELECT_CONTROL, 'mt-1', 'w-auto max-w-full')}
+                  value={receiver.logisticsCompany}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    const type = logisticsCompanyType(value)
+                    setReceiver({
+                      ...receiver,
+                      logisticsCompany: value,
+                      logisticsType: type ?? receiver.logisticsType,
+                    })
+                  }}
                 >
-                  {LOGISTICS_TYPES.map((t) => (
-                    <option key={t.value} value={t.value}>{t.label}</option>
+                  <option value="">未指定</option>
+                  {receiverCarrierOptions.map((c) => (
+                    <option key={c} value={c}>{c}</option>
                   ))}
                 </select>
-              </label>
-              <label className="block">
-                <span className="text-xs text-neutral-500">常用物流公司</span>
-                {/* datalist = 预置承运商下拉 + 允许自定义（承运商列是自由文本，不做白名单校验）；
-                    候选随「常用物流方式」收敛（issue #8079），已录的自定义值不因切类型被改写 */}
-                <input
-                  list="receiver-logistics-companies"
-                  className="mt-1 w-full px-3 py-2 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  placeholder="选择或输入承运商"
-                  value={receiver.logisticsCompany}
-                  onChange={(e) => setReceiver({ ...receiver, logisticsCompany: e.target.value })}
-                />
-                <datalist id="receiver-logistics-companies">
-                  {logisticsCompaniesFor(receiver.logisticsType).map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
               </label>
             </div>
           </div>

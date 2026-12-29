@@ -284,11 +284,6 @@ export default function OrderCraftFields({
       {/* ⚠️ **本组件不再自带标题**（issue #4511）：用户截图里「工艺规格」出现了两次
           （页面侧的折叠头 + 这里的标题）。标题与序号由页面侧的**向导步骤**统一提供，
           本组件只负责 8 个字段本体。 */}
-      <p className="mb-3 text-xs text-neutral-400">
-        加工类型默认「定高买宽」、款式默认「单色」—— 都可改；
-        <span className="text-neutral-500">工艺与定型请在「加工项」里勾选</span>
-      </p>
-
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {/* ⚠️ 「部位」字段已移除（issue #4521，用户裁定「移除部位功能，其实完全不需要」）：
             主帘缺省即布帘；纱帘由页面侧的**帘体**选择承载（`curtainBody`）——

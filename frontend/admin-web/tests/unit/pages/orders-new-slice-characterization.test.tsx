@@ -526,7 +526,7 @@ describe('下单页切片 · 行为冻结（characterization，issue #8725 第�
         // `fee-summary-empty[0]`（`fee-summary-total[0]` 只在选了商品后出现）。
         const REQUIRED_ANCHORS: Record<string, string[]> = {
           '01-empty': ['fee-summary-empty[0]', 'fee-detail-toggle[0]', 'order-logistics-type[0]'],
-          '02-craft-spec': ['spec-input-row[0]', 'craft-plan-edit[0]', 'auto-detected-features[0]'],
+          '02-craft-spec': ['spec-input-row[0]', 'craft-select-cutting-mode[0]', 'auto-detected-features[0]'],
           '03-processing-fee': ['fee-detail-panel[0]', 'fee-combination-name[0]', 'fee-unit-price[0]'],
           '04-fabric': ['fee-summary-total[0]', 'group-input-row[0]', 'fee-detail-toggle[0]'],
         }

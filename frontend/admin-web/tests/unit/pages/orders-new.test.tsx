@@ -330,11 +330,7 @@ describe('NewOrderPage', () => {
   /** 区块 1（用料与规格：用料米数 / 单价 / 推导读数 / 改工艺参数） */
   const expandCraft = (idx = 0) => {
     openWizardStep('用料与规格', idx)
-    // 「改工艺参数」（内含加工类型 / 款式 / 用料公式 / 对花 / 花距 / 配布边）平时收起，
-    // 只在「推导方案未就绪」时默认展开（`craftEditOpen = craftEditTouched ?? plan === null`）
-    // ⇒ 只在它收起时点开（点第二下会把已展开的收回去）。
-    const btn = screen.getAllByTestId('craft-plan-edit')[idx]
-    if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
+    // 工艺参数（加工类型 / 款式 / 用料公式 / 对花 / 配布边）常驻展示（issue #10826：无展开收起）
   }
   /** 区块 2（加工项；**2026-09-29 起「特殊选项」与「部位备注」也在这一步里**） */
   const expandProcessing = (idx = 0) => openWizardStep('加工项', idx)
@@ -394,9 +390,7 @@ describe('NewOrderPage', () => {
     // （否则会盖掉「客户档案带出的常用物流」那几条判据要验的值）；「缺物流被拦」有自己的用例。
     if (logistics) {
       const lt = screen.getByTestId('order-logistics-type') as HTMLSelectElement
-      if (!lt.value) fireEvent.change(lt, { target: { value: 'express' } })
-      const lc = screen.getByTestId('order-logistics-company') as HTMLInputElement
-      if (!lc.value) fireEvent.change(lc, { target: { value: '顺丰' } })
+      if (!lt.value) fireEvent.change(lt, { target: { value: '顺丰速运' } })
     }
     // 加工费计价闸门（issue #4450）：**页面总额必须就是服务端将算出的总额**，未就绪时提交会被拦
     // ⇒ 提交前等计价落地（真实商家也是看到金额才提交）。判据本身在 orders-new-fee-preview.test.tsx。
@@ -730,8 +724,7 @@ describe('NewOrderPage', () => {
       })
       // 两个控件都由客户档案带出（且**可改** —— 不是只读提示）
       await waitFor(() => {
-        expect(screen.getByTestId('order-logistics-type')).toHaveValue('logistics')
-        expect(screen.getByTestId('order-logistics-company')).toHaveValue('四季安物流')
+        expect(screen.getByTestId('order-logistics-type')).toHaveValue('四季安物流')
       })
       expect(screen.queryByTestId('picked-logistics-hint')).not.toBeInTheDocument()
     })
@@ -746,7 +739,6 @@ describe('NewOrderPage', () => {
       })
       // 「未指定」与「快递」是两个真值：没录过 ⇒ 空（**不**渲染成「快递」看起来像已配置）
       expect(screen.getByTestId('order-logistics-type')).toHaveValue('')
-      expect(screen.getByTestId('order-logistics-company')).toHaveValue('')
       expect(screen.queryByTestId('picked-logistics-hint')).not.toBeInTheDocument()
     })
 
@@ -2049,9 +2041,8 @@ describe('NewOrderPage', () => {
       await pickProduct('遮光窗帘')
       await screen.findByText('窗宽 (米)')
     }
-    /** 收货信息里的两个物流控件（issue #4874；**可编辑**，不是只读提示） */
-    const logisticsType = () => screen.getByTestId('order-logistics-type') as HTMLSelectElement
-    const logisticsCompany = () => screen.getByTestId('order-logistics-company') as HTMLInputElement
+    /** 常用物流/快递 = 单一承运商下拉（issue #10825；**可编辑**，值 = 承运商） */
+    const logisticsCarrier = () => screen.getByTestId('order-logistics-type') as HTMLSelectElement
     /** 某个枚举字段**下拉**的当前选中项（🔴 2026-09-29 第三次裁定：chips ⇒ 原生下拉） */
     const pickOption = (group: string, name: string) => {
       const select = screen.getByRole('combobox', { name: group }) as HTMLSelectElement
@@ -2206,18 +2197,18 @@ describe('NewOrderPage', () => {
       await pickCustomer('王老板')
 
       // 带出（红证：改前这里是**只读**提示 `picked-logistics-hint`，没有可编辑控件）
-      expect(logisticsType()).toHaveValue('logistics')
-      expect(logisticsCompany()).toHaveValue('四季安物流')
+      expect(logisticsCarrier()).toHaveValue('四季安物流')
       expect(screen.queryByTestId('picked-logistics-hint')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('order-logistics-company')).toBeNull()
 
-      // **可改**（词表只是候选，允许自定义）
-      fireEvent.change(logisticsCompany(), { target: { value: '顺丰速运' } })
+      // **可改**：换选承运商 ⇒ 类型按其归属带出（四季安物流 logistics → 顺丰速运 express）
+      fireEvent.change(logisticsCarrier(), { target: { value: '顺丰速运' } })
 
       await fillCustomerAndSubmit()
       await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
       const payload = mockCreateOrder.mock.calls[0][0]
       // 顶层两列随建单落库（后端 #4872）
-      expect(payload.logisticsType).toBe('logistics')
+      expect(payload.logisticsType).toBe('express')
       expect(payload.logisticsCompany).toBe('顺丰速运')
     })
 
@@ -2243,8 +2234,7 @@ describe('NewOrderPage', () => {
       })
       await pickCustomer('李经理')
 
-      expect(logisticsType()).toHaveValue('')
-      expect(logisticsCompany()).toHaveValue('')
+      expect(logisticsCarrier()).toHaveValue('')
 
       // 🔴 2026-10-01 改判（issue #5840）：物流两项**变成必填**（用户逐字裁定「两个物流字段也必填」）
       // ⇒ 「不编造默认值」这半**照旧**（上面两行：客户档案没录就还是空的，不会自动填「快递」/「顺丰」），
@@ -2255,31 +2245,70 @@ describe('NewOrderPage', () => {
       expect(mockCreateOrder).not.toHaveBeenCalled()
       expect(screen.getByTestId('submit-error-summary').textContent).toContain('常用物流')
 
-      fireEvent.change(logisticsType(), { target: { value: 'express' } })
-      fireEvent.change(logisticsCompany(), { target: { value: '顺丰' } })
+      fireEvent.change(logisticsCarrier(), { target: { value: '顺丰速运' } })
       fireEvent.click(screen.getByText('提交订单'))
       await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
       const payload = mockCreateOrder.mock.calls[0][0]
-      // 落库值 = 商家**显式**选的那两个（不是系统替他编的默认值）
+      // 落库值 = 商家**显式**选的那一个（类型由承运商归属带出，不是系统替他编的默认值）
       expect(payload.logisticsType).toBe('express')
-      expect(payload.logisticsCompany).toBe('顺丰')
+      expect(payload.logisticsCompany).toBe('顺丰速运')
     })
 
-    it('判据 ④c（#8079）：承运商候选随「常用物流/快递」收敛（未指定 ⇒ 全量，不凭空缩小）', async () => {
+    it('判据 ④c（#10825 改判）：常用物流/快递 = 单一承运商下拉（未指定 + 词表 7 家），选择框按最长选项自适应', async () => {
       await setupCurtain()
       fillSize(0, '6.6', '2.6')
       const options = () =>
-        Array.from(document.querySelectorAll('#order-logistics-company-options option')).map(
-          (o) => (o as HTMLOptionElement).value,
-        )
-      // 「未指定」是真值 ⇒ 全量候选（不替商家凭空缩小词表）
-      expect(options()).toContain('四季安物流')
-      expect(options()).toContain('顺丰速运')
-      fireEvent.change(logisticsType(), { target: { value: 'logistics' } })
-      expect(options()).toEqual(['四季安物流'])
-      fireEvent.change(logisticsType(), { target: { value: 'express' } })
-      expect(options()).not.toContain('四季安物流')
-      expect(options()).toContain('顺丰速运')
+        Array.from(logisticsCarrier().options).map((o) => (o as HTMLOptionElement).value)
+      // 未指定 + 词表全量（词表唯一真值 = lib/logistics.ts）
+      expect(options()).toEqual([
+        '',
+        '德邦快递',
+        '顺丰速运',
+        '中通快递',
+        '圆通速递',
+        '韵达快递',
+        '申通快递',
+        '四季安物流',
+      ])
+      // 宽度按最长选项自适应（不再是 w-full）
+      expect(logisticsCarrier().className.split(' ')).toContain('w-auto')
+      expect(logisticsCarrier().className.split(' ')).not.toContain('w-full')
+      // 选中承运商 ⇒ 类型按归属带出
+      fireEvent.change(logisticsCarrier(), { target: { value: '四季安物流' } })
+      expect(logisticsCarrier()).toHaveValue('四季安物流')
+    })
+
+    it('判据 ④e（#10825）：历史自定义承运商（词表外）仍回显为一项且不改写其类型', async () => {
+      await setupCurtain()
+      fillSize(0, '6.6', '2.6')
+      mockGetCustomers.mockResolvedValue({
+        data: {
+          data: {
+            items: [
+              {
+                id: 'c7',
+                wechatNickname: '老客户',
+                phone: '13700137007',
+                defaultReceiverName: '老客户',
+                defaultReceiverPhone: '13700137007',
+                defaultReceiverAddress: '杭州市西湖区',
+                defaultLogisticsType: 'logistics',
+                defaultLogisticsCompany: '本地专线·老王',
+              },
+            ],
+            total: 1,
+          },
+        },
+      })
+      await pickCustomer('老客户')
+      expect(logisticsCarrier()).toHaveValue('本地专线·老王')
+      expect(Array.from(logisticsCarrier().options).map((o) => o.value)).toContain('本地专线·老王')
+      await fillCustomerAndSubmit()
+      await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
+      expect(mockCreateOrder.mock.calls[0][0]).toMatchObject({
+        logisticsType: 'logistics',
+        logisticsCompany: '本地专线·老王',
+      })
     })
 
     it('判据 ④d（#10465 改判）：下单页在费用明细抽屉录入收款方式，建单请求带 paymentMethod / 备注', async () => {

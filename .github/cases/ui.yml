@@ -8282,3 +8282,63 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-214
+    legacy_id: ""
+    title: "新增订单页 / 客户详情物流字段合并（单一承运商下拉、常驻展开、去返回按钮）"
+    domains:
+      - ui
+      - orders
+      - customers
+    tier: normal
+    tags: [ui, orders, customers, logistics, backend-contract, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页 / 客户详情查看常用物流/快递"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：新增订单页收货信息标题前无返回按钮；物流区不带 details 折叠壳、无 summary 文案「常用物流（必填 · 选客户时自动带出）」；无「常用物流公司」输入框（order-logistics-company 不存在）。执行点 = tests/unit/pages/orders-new-submit-gate.test.tsx + orders-new-usability.test.tsx。"
+      - "判据 2（会红）：「常用物流/快递」选择框选项 = 未指定 + 德邦快递 / 顺丰速运 / 中通快递 / 圆通速递 / 韵达快递 / 申通快递 / 四季安物流；选中承运商按词表归属带出 logisticsType（express / logistics），历史自定义承运商回显为一项；选择框宽度 w-auto（非 w-full）。执行点 = tests/unit/pages/orders-new.test.tsx。"
+      - "判据 3（会红）：客户详情「收货信息」卡「常用物流/快递」为单一承运商下拉（同选项表）、无「常用物流公司」输入框、宽度 w-auto；历史自定义承运商仍回显。执行点 = tests/unit/pages/customer-detail.test.tsx。"
+      - "判据 4（会红）：脏表单点击站内链接或浏览器后退被拦截并弹「确认离开」（继续填写 / 直接退出 / 存草稿）；净表单不拦截。执行点 = tests/unit/pages/orders-new-usability.test.tsx。"
+      - "判据 5：提交载荷结构不变（logisticsType / logisticsCompany 两列）；characterization golden 按本次 UI 变化重录。"
+    skip_reason: "[backend-contract] 纯前端交互与布局改动，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10825）：物流字段合并、去提示文案、默认展开、去返回按钮、宽度自适应、客户详情同步。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-submit-gate.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/customer-detail.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-215
+    legacy_id: ""
+    title: "新增订单页工艺参数常驻展示（去掉收起按钮、摘要块与说明文案）"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, craft, backend-contract, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页填写工艺参数"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：「用料与规格」内无「收起工艺参数」按钮（craft-plan-edit 不存在）、无 craft-plan-current 摘要块；工艺类型 / 打开方式 / 款式 / 用料公式 / 是否对花 下拉常驻在 craft-plan-fields 内。执行点 = tests/unit/pages/orders-new-layout.test.tsx。"
+      - "判据 2（会红）：无说明文案「加工类型默认「定高买宽」、款式默认「单色」—— 都可改；工艺与定型请在「加工项」里勾选」。执行点 = tests/unit/pages/orders-new-layout.test.tsx。"
+      - "判据 3：不改字段取值与提交载荷口径；characterization golden 按本次结构 / 文案变化重录。"
+    skip_reason: "[backend-contract] 纯前端布局改动，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10826）：去掉工艺参数展开收起与说明文案。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-number-parity.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
