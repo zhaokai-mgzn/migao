@@ -8761,3 +8761,28 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-230
+    legacy_id: ""
+    title: "新增订单页加工费组合：每个加工项旁加 × 支持手动删除并联动"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "加工项组合计算：系统推导出来的加工项旁边按常规通用UI交互规则放个×按钮，支持用户手动删除。相关数据保持联动。"
+    precondition: "vitest 页面单测夹具（新增订单页 mock API）；不依赖真实服务与数据库"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：加工费组合的「根据所选加工项计算」按项显示，每项旁有 × 按钮（aria-label=删除加工项 <名称>）。执行点 = frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx。"
+      - "判据 2（会红）：点击 × 后对应加工项取消勾选，并重新发送加工费取价（数据联动）。执行点 = frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端交互/数据联动调整，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10867）：加工费组合中每个加工项旁加 ×，点击删除并联动勾选态与加工费取价。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

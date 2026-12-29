@@ -10,6 +10,11 @@
 - 「查看用料和加工项推导」入口从用料标题行移到用料读数（用料 / 用料米数 / 费用小计）行下方。
 - 判据：`frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx`；用例 UI-229。
 
+### 新增订单页加工费组合加工项可点 × 删除（2026-12-29，issue #10867）
+
+- 加工费组合块「根据所选加工项计算」按加工项展示，每项旁加 × 按钮；点击即手动删除该加工项，并联动取消对应勾选、重新计算加工费。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx`；用例 UI-230。
+
 
 ### 新增订单页用料列宽调整与特殊加工费用横向展示（2026-12-29，issue #10862）
 

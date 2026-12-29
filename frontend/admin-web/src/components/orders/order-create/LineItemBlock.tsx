@@ -534,6 +534,16 @@ export function LineItemBlock({
           feeIsUnpriced
           ? UNPRICED_NO_COMPOSITION
           : '—'
+  /** 组合可显示的加工项名：优先服务端 items，缺省时按组合键拆（兼容旧响应） */
+  const feeCombinationNames =
+    feeItems.length > 0
+      ? feeItems
+      : feeCompositionKey !== ''
+        ? feeCompositionKey
+            .split('+')
+            .map((name) => name.trim())
+            .filter(Boolean)
+        : []
   const feeUnitPrice = Number(feeDetail?.unit_price)
   /**
    * **本单单价可改**（issue #7642）：组合键非空就够 —— 已配置的组合也允许改**本单**单价
@@ -1155,8 +1165,37 @@ export function LineItemBlock({
                       「来源」相关文字去掉。 */}
                   <div className="mt-1 text-[11px] text-neutral-500" data-testid="fee-combination-hint">
                     根据所选加工项计算：
-                    <span data-testid="fee-combination-name" className="text-neutral-700">
-                      {feeCombinationLabel}
+                    <span
+                      data-testid="fee-combination-name"
+                      className="inline-flex flex-wrap items-center gap-x-1 text-neutral-700"
+                    >
+                      {feeCombinationNames.length > 0
+                        ? feeCombinationNames.map((name, index) => {
+                            const pi = line.processingItems.find((item) => item.name === name)
+                            return (
+                              <span
+                                key={`${name}-${index}`}
+                                data-testid={`fee-combination-item-${name}`}
+                                className="inline-flex items-center gap-0.5"
+                              >
+                                {index > 0 && <span className="text-neutral-400">{' + '}</span>}
+                                <span>{name}</span>
+                                {pi && (
+                                  <button
+                                    type="button"
+                                    data-testid={`fee-combination-remove-${name}`}
+                                    aria-label={`删除加工项 ${name}`}
+                                    title={`删除加工项 ${name}`}
+                                    onClick={() => onToggleProcessing(pi, false)}
+                                    className="inline-flex h-4 w-4 items-center justify-center rounded text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                              </span>
+                            )
+                          })
+                        : feeCombinationLabel}
                     </span>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
