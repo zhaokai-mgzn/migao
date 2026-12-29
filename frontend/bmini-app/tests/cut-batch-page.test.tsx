@@ -44,7 +44,7 @@ jest.mock('../src/services/workerService', () => ({
   workerLogin: jest.fn(),
 }))
 
-jest.mock('../src/services/productionService', () => ({
+jest.mock('../src/services/workerProductionBatchService', () => ({
   searchBatchCandidates: jest.fn(),
 }))
 
@@ -61,7 +61,7 @@ import Taro from '@tarojs/taro'
 import WorkerCutBatchPage from '../src/pages/worker/cut-batch/index'
 import { fetchCurrentWorker } from '../src/services/workerService'
 import { fetchCutBatch, reportCutBatch } from '../src/services/cutBatchService'
-import { searchBatchCandidates } from '../src/services/productionService'
+import { searchBatchCandidates } from '../src/services/workerProductionBatchService'
 import { setWorkerSessionId, clearWorkerSession } from '../src/utils/workerSession'
 import { resolveScanLanding } from '../src/utils/scanInput'
 

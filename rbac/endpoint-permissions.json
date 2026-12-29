@@ -2271,6 +2271,15 @@
         "imperative": []
       }
     ],
+    "GET /api/worker/production/batch-candidates": [
+      {
+        "controller": "com/migao/admin/controller/WorkerProductionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "GET /api/worker/production/current-worker": [
       {
         "controller": "com/migao/admin/controller/WorkerProductionController.java",

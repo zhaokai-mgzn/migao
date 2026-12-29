@@ -40,7 +40,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Input, Text, View } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { fetchCurrentWorker, fetchWorkerPages, workerLogin } from '../../../services/workerService'
-import { completeByScan, scanResolve, searchBatchCandidates } from '../../../services/productionService'
+import { completeByScan, scanResolve } from '../../../services/productionService'
+import { searchBatchCandidates } from '../../../services/workerProductionBatchService'
 import { reportRework } from '../../../services/workerReworkService'
 import {
   clearWorkerSession,

@@ -52,6 +52,8 @@ jest.mock('../src/services/workerService', () => ({
 jest.mock('../src/services/productionService', () => ({
   scanResolve: jest.fn(),
   completeByScan: jest.fn(),
+}))
+jest.mock('../src/services/workerProductionBatchService', () => ({
   searchBatchCandidates: jest.fn(),
 }))
 jest.mock('../src/services/workerReworkService', () => ({
@@ -78,7 +80,8 @@ jest.mock('../src/utils/inbound/printCapability', () => ({
 import Taro from '@tarojs/taro'
 import WorkerReportPage from '../src/pages/worker/report/index'
 import { fetchCurrentWorker, fetchWorkerPages } from '../src/services/workerService'
-import { completeByScan, scanResolve, searchBatchCandidates } from '../src/services/productionService'
+import { completeByScan, scanResolve } from '../src/services/productionService'
+import { searchBatchCandidates } from '../src/services/workerProductionBatchService'
 import { reportRework } from '../src/services/workerReworkService'
 import { printRowsLabel } from '../src/utils/inbound/labelPrint'
 import { createPrintTransport } from '../src/utils/inbound/terminalTransport'

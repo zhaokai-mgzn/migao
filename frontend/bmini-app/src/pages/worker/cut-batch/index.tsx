@@ -24,7 +24,7 @@ import {
   type CutBatchOperation,
   type CutPlanRow,
 } from '../../../services/cutBatchService'
-import { searchBatchCandidates } from '../../../services/productionService'
+import { searchBatchCandidates } from '../../../services/workerProductionBatchService'
 import {
   buildCutBatchPayload,
   cutBatchSetStatusText,

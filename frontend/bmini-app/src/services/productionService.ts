@@ -485,42 +485,6 @@ export async function scanResolve(
   }
 }
 
-/** 裁剪批次模糊搜索（issue #10798）：服务端只在**同一 SKU** 的批次里按批次号包含关键词找。 */
-export interface BatchCandidateSearchResult {
-  batch_candidates?: Array<{
-    batch_no?: string | null
-    remaining_meters?: number | null
-    enough?: boolean | null
-  }> | null
-}
-
-/**
- * 裁剪批次模糊搜索（`GET /api/worker/production/batch-candidates`）。
- *
- * <p>🔴 搜索范围由服务端钉在**同一 SKU**（与扫码候选同一份取数与 `sameSku` 判据），
- * 端侧不另做「全租户模糊查」。工人输入关键词后才调用（空关键词不请求）。</p>
- */
-export async function searchBatchCandidates(
-  operationId: string,
-  keyword: string,
-): Promise<ProductionResponse<BatchCandidateSearchResult>> {
-  try {
-    const res = await get<ProductionResponse<BatchCandidateSearchResult>>(
-      `/api/worker/production/batch-candidates?operation_id=${encodeURIComponent(operationId)}`
-        + `&keyword=${encodeURIComponent(keyword)}`,
-      { baseURL: API_BASE_URL, headers: workerSessionHeaders() },
-    )
-    return toResponse(res, '搜索批次失败，请重试')
-  } catch (error: any) {
-    return {
-      success: false,
-      message: error?.data?.error?.message || error?.data?.message || error?.message || '搜索批次失败，请重试',
-      offline: !error?.statusCode,
-      statusCode: error?.statusCode,
-    }
-  }
-}
-
 /**
  * 扫码**开工 / 领活**（切片 ② / 设计 §4 / §5）。
  *

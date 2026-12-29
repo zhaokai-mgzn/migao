@@ -179,6 +179,8 @@ public class ProductionService {
      */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private StockBatchConsumptionService stockBatchConsumptionService;
+    /** 裁剪批次候选读面（issue #7647 / #10798）；懒建，见 {@link #batchCandidateReader()}。 */
+    private CuttingBatchCandidateReader cuttingBatchCandidateReader;
 
     /**
      * 套行读面（切片 ⓪.5，issue #4789）：把实例行落 {@code set_id}/{@code set_no}（V92 六列中的两列）。
@@ -1444,7 +1446,7 @@ public class ProductionService {
         // **必然**执行 —— 工人扫码的身份由 `X-Worker-Session-Id` 从服务端解，无 session 在
         // Controller 就 401 了 ⇒ identity 恒非 null。这是「三列由 C 模式预留**转正**为默认路径写入」
         // 的落点（列 V92 已建 ⇒ 不新增迁移）。
-        OrderItem cuttingItem = cuttingBatchItem(op, tenantId);
+        OrderItem cuttingItem = batchCandidateReader().cuttingBatchItem(op, tenantId);
         // 🔴 先校验再写：批次必填（422）发生在报工明细落库之前 —— 虽然同事务回滚也能保证干净，
         //    但先校验能让「没填批次」这种最常见的错**不白跑**一遍写路径。
         requireCuttingBatch(cuttingItem, cuttingBatchNo);
@@ -1492,121 +1494,26 @@ public class ProductionService {
         }
     }
     /**
-     * 本道工序是否要确认批次（**唯一判据**，解析面与记账面共用 —— 两处各写一份必然漂）。
-     *
-     * @return 该行明细（需要批次时）；`null` = 本道工序不涉及裁剪批次（非「裁剪」/ 明细取不到 /
-     *         该 SKU 零批次入库 / 批次服务未装配）
-     */
-    private OrderItem cuttingBatchItem(ProcessingPositionOperation op, Long tenantId) {
-        if (stockBatchConsumptionService == null || op == null
-                || !OPERATION_CUTTING.equals(ProductionOperationQueryService.logicalOperationName(op.getOperationName()))
-                || !StringUtils.hasText(op.getOrderItemId())) {
-            return null;
-        }
-        OrderItem item = orderItemMapper.selectById(op.getOrderItemId());
-        if (item == null || !tenantId.equals(item.getTenantId())
-                || !Integer.valueOf(0).equals(item.getDeleted())) {
-            return null; // 取不到 = 不知道是哪一行的布 ⇒ 不猜、不拦生产（解析面同款降级）
-        }
-        return stockBatchConsumptionService.tracksBatches(tenantId, item.getProductId(), item.getSkuId())
-                ? item : null;
-    }
-
-    /**
-     * 裁剪批次**可见面**（issue #7647）：给扫码解析响应追加三键 ——
-     * `batch_required`（要不要批次）/ `batch_no`（派工指定批次，预填值）/ `batch_candidates`
-     * （候选批次 + 余量 + 够不够）。
-     *
-     * <p>🔴 键**恒在**（缺值 null / 空数组）：页面按「缺键就缺」渲染，三键恒在才能让「不需要批次」
-     * 与「老后端没这个能力」在响应上分得开。判定与记账面**同一个** {@link #cuttingBatchItem}。</p>
-     *
-     * <p>候选上限 8 条（常驻面克制：工人屏是车间一屏，不是库存浏览器）：按入库先后（FIFO）取前 8 条
-     * —— 与派工候选列表**同一份**取数（{@code StockBatchConsumptionService#remaining}），不另算余量。</p>
+     * 裁剪批次**可见面**（issue #7647）：三键恒在（见 {@link CuttingBatchCandidateReader#view}）。
      */
     Map<String, Object> cuttingBatchView(ProcessingOrder po, String orderItemId,
                                          ProcessingPositionOperation op, Long tenantId) {
-        Map<String, Object> view = new LinkedHashMap<>();
-        view.put("batch_required", Boolean.FALSE);
-        view.put("batch_no", null);
-        view.put("batch_candidates", List.of());
-        OrderItem item = cuttingBatchItem(op, tenantId);
-        if (item == null || (StringUtils.hasText(orderItemId) && !orderItemId.equals(item.getId()))) {
-            return view;
-        }
-        view.put("batch_required", Boolean.TRUE);
-        if (po != null) {
-            StockBatchConsumptionService.BatchAssignment assignment =
-                    batchAssignmentsOf(po, tenantId).get(item.getId());
-            if (assignment != null) {
-                view.put("batch_no", assignment.batchNo());
-            }
-        }
-        view.put("batch_candidates", cuttingBatchCandidates(item, op, tenantId, null, 8, false));
-        return view;
+        return batchCandidateReader().view(po, orderItemId, op, tenantId,
+                () -> batchAssignmentsOf(po, tenantId));
     }
 
-    /**
-     * 裁剪批次候选 / **模糊搜索**（issue #10798）：点输入框先看前 8 条，输入关键词再模糊匹配。
-     *
-     * <p>🔴 范围 = **同一 SKU** 且**余量够本次裁剪用料需求**（余量 ≥ 应做）的批次
-     * （与 {@link #cuttingBatchView} 同一份取数与 {@link StockSatisfiability#sameSku} 判据，
-     * 不扩大到同商品其他 SKU、也不扫全租户）；按入库先后（FIFO）取前 8 条（有关键词时取前 20 条）。
-     * 余量不足的批次**不返回**（够裁才算可用的实际裁剪批次）。</p>
-     *
-     * @param operationId 工序实例 id（裁剪工序才给候选；非裁剪 / 不属于本租户 ⇒ 空列表）
-     * @param keyword     批次号关键词；空 ⇒ 前 8 条满足条件的批次（点输入框即展示）
-     */
+    /** 裁剪批次候选 / 模糊搜索（issue #10798；见 {@link CuttingBatchCandidateReader#search}）。 */
     public List<Map<String, Object>> cuttingBatchSearch(Long tenantId, String operationId, String keyword) {
-        if (!StringUtils.hasText(operationId)) {
-            return List.of();
-        }
-        ProcessingPositionOperation op = positionOperationMapper.selectById(operationId);
-        if (op == null || (op.getTenantId() != null && !tenantId.equals(op.getTenantId()))) {
-            return List.of();
-        }
-        OrderItem item = cuttingBatchItem(op, tenantId);
-        if (item == null) {
-            return List.of();
-        }
-        boolean hasKeyword = StringUtils.hasText(keyword);
-        return cuttingBatchCandidates(item, op, tenantId, hasKeyword ? keyword : null,
-                hasKeyword ? 20 : 8, true);
+        return batchCandidateReader().search(tenantId, operationId, keyword);
     }
 
-    /**
-     * 裁剪批次候选（同 SKU；keyword 非空 ⇒ 批次号包含关键词，忽略大小写）。
-     *
-     * @param enoughOnly true ⇒ 只要余量够本次裁剪用料需求（余量 ≥ 应做）的批次
-     */
-    private List<Map<String, Object>> cuttingBatchCandidates(OrderItem item, ProcessingPositionOperation op,
-                                                             Long tenantId, String keyword, int limit,
-                                                             boolean enoughOnly) {
-        if (stockBatchConsumptionService == null) {
-            return List.of();
+    /** 裁剪批次候选读面（懒建：依赖字段注入的 {@code stockBatchConsumptionService} 在构造后才就绪）。 */
+    private CuttingBatchCandidateReader batchCandidateReader() {
+        if (cuttingBatchCandidateReader == null) {
+            cuttingBatchCandidateReader = new CuttingBatchCandidateReader(
+                    stockBatchConsumptionService, orderItemMapper, positionOperationMapper);
         }
-        // 裁剪按需一次裁剪到位（用户 2026-12-29 裁定）：用料需求 = 应做数量，不减已做
-        BigDecimal needed = op.getQty();
-        String query = keyword == null ? "" : keyword.trim().toLowerCase(java.util.Locale.ROOT);
-        List<Map<String, Object>> candidates = new ArrayList<>();
-        for (BatchStockViews.BatchRemaining row
-                : stockBatchConsumptionService.remaining(tenantId, item.getProductId(), item.getSkuId(), true)) {
-            if (candidates.size() >= limit) {
-                break;
-            }
-            if (!StockSatisfiability.sameSku(item.getSkuCode(), row.skuCode())) { continue; }
-            if (!query.isEmpty()
-                    && (row.batchNo() == null || !row.batchNo().toLowerCase(java.util.Locale.ROOT).contains(query))) {
-                continue;
-            }
-            boolean enough = needed == null || row.remainingMeters().compareTo(needed) >= 0;
-            if (enoughOnly && !enough) { continue; }
-            Map<String, Object> c = new LinkedHashMap<>();
-            c.put("batch_no", row.batchNo());
-            c.put("remaining_meters", row.remainingMeters());
-            c.put("enough", enough);
-            candidates.add(c);
-        }
-        return candidates;
+        return cuttingBatchCandidateReader;
     }
 
     /**
