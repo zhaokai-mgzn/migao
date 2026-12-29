@@ -309,9 +309,13 @@ test.describe('订单创建', () => {
       // 收货地址在第一行（与姓名同排）且比姓名宽
       expect(Math.abs(address.y - name.y)).toBeLessThan(6)
       expect(address.width).toBeGreaterThan(name.width * 2)
-      // 安装小区与常用物流同一行：小区在左、物流在右，物流占满该行剩余宽度
-      expect(Math.abs(community.y - section.y)).toBeLessThan(12)
-      expect(logistics.x).toBeGreaterThanOrEqual(community.x + community.width)
+      // 安装小区与常用物流同一行：两块的纵向区间重叠（row 2），小区在左、物流在右
+      const sameRow =
+        community.y < section.y + section.height && section.y < community.y + community.height
+      expect(sameRow).toBe(true)
+      expect(section.x).toBeGreaterThanOrEqual(community.x + community.width)
+      expect(section.x - (community.x + community.width)).toBeLessThanOrEqual(24)
+      // 物流选择框拉长占满该行（盒内只剩左右 padding）
       const remaining =
         section.x + section.width - (logistics.x + logistics.width)
       expect(remaining).toBeLessThan(24)
