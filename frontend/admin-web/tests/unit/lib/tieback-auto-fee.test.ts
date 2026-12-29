@@ -165,6 +165,22 @@ describe('绑带自动加工费 / 用料（issue #10507）', () => {
     ).toBe(1)
   })
 
+  it('非绑带选项即使残留 auto_material_* 也不按绑带规则加料（issue #10803）', () => {
+    const logo: SpecialOptionGroup[] = [{
+      key: '加logo条', names: ['加logo条'], customer_unit_price: 5, price_mixed: false,
+      order_enabled: true, wash_label_print: false, auto_fee_enabled: true,
+      auto_fee_unit_price: 5, auto_fee_count_mode: 'per_set',
+      auto_material_per_piece: 0.2, auto_material_min_height: 2.4,
+    }]
+    const config = selectedTiebackConfig(logo, line(2.5, 2, ['加logo条']))!
+    expect(config.autoFeeEnabled).toBe(true)
+    expect(config.autoMaterialPerPiece).toBeNull()
+    expect(config.autoMaterialMinHeight).toBeNull()
+    expect(tiebackMaterialOf(line(2.5, 2, ['加logo条']), config).extraMeters).toBe(0)
+    const stale: SpecialOptionGroup[] = [{ ...logo[0], auto_fee_enabled: false }]
+    expect(selectedTiebackConfig(stale, line(2.5, 2, ['加logo条']))).toBeNull()
+  })
+
   it('自动费行生命周期：补行、改开数更新数量、保留商家改名/改价、取消绑带移除', () => {
     const base = {
       id: 'line-1',

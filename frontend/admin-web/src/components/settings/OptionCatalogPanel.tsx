@@ -25,6 +25,7 @@ import {
   deleteOptionGroup,
 } from '@/lib/option-catalog'
 import type { SpecialOptionGroup } from '@/lib/api-option-catalog'
+import { isTiebackOption } from '@/lib/tieback-auto-fee'
 
 function errorMessage(error: unknown): string {
   const data = (error as { response?: { data?: { message?: string; error?: { message?: string } } } })
@@ -126,6 +127,7 @@ export default function OptionCatalogPanel() {
   }
 
   const saveAuto = async (group: SpecialOptionGroup) => {
+    const tieback = isTiebackOption(group)
     const reasons: string[] = []
     const unitPrice = autoUnitPrice.trim()
     const perPiece = autoPerPiece.trim()
@@ -133,10 +135,10 @@ export default function OptionCatalogPanel() {
     if (unitPrice !== '' && !/^\d+(\.\d{1,2})?$/.test(unitPrice)) {
       reasons.push('每只加工费必须是 ≥ 0 且最多两位小数的数字')
     }
-    if (perPiece !== '' && !/^\d+(\.\d{1,3})?$/.test(perPiece)) {
+    if (tieback && perPiece !== '' && !/^\d+(\.\d{1,3})?$/.test(perPiece)) {
       reasons.push('每个绑带用料必须是 ≥ 0 且最多三位小数的数字')
     }
-    if (minHeight !== '' && !/^\d+(\.\d{1,3})?$/.test(minHeight)) {
+    if (tieback && minHeight !== '' && !/^\d+(\.\d{1,3})?$/.test(minHeight)) {
       reasons.push('窗高门槛必须是 ≥ 0 且最多三位小数的数字')
     }
     if (autoEnabled && unitPrice === '') {
@@ -153,8 +155,8 @@ export default function OptionCatalogPanel() {
         auto_fee_enabled: autoEnabled,
         auto_fee_unit_price: unitPrice === '' ? null : Number(unitPrice),
         auto_fee_count_mode: autoCountMode,
-        auto_material_per_piece: perPiece === '' ? null : Number(perPiece),
-        auto_material_min_height: minHeight === '' ? null : Number(minHeight),
+        auto_material_per_piece: tieback && perPiece !== '' ? Number(perPiece) : null,
+        auto_material_min_height: tieback && minHeight !== '' ? Number(minHeight) : null,
       })
       if (ok) setAutoEditKey(null)
     } finally {
@@ -225,6 +227,9 @@ export default function OptionCatalogPanel() {
       setDeleting(false)
     }
   }
+
+  const autoEditGroup = groups?.find((entry) => entry.key === autoEditKey) ?? null
+  const autoTieback = autoEditGroup !== null && isTiebackOption(autoEditGroup)
 
   return (
     <section className="space-y-4" data-testid="option-catalog-panel">
@@ -464,10 +469,14 @@ export default function OptionCatalogPanel() {
                       </button>
                       {group.auto_fee_enabled && (
                         <div className="mt-1 text-xs text-neutral-400">
-                          {`每只 ¥${Number(group.auto_fee_unit_price ?? 0).toFixed(2)} / ${
-                            group.auto_material_min_height != null
-                              ? `窗高 ≥ ${group.auto_material_min_height} 米加料`
-                              : '不自动加料'
+                          {`每只 ¥${Number(group.auto_fee_unit_price ?? 0).toFixed(2)}${
+                            isTiebackOption(group)
+                              ? ` / ${
+                                  group.auto_material_min_height != null
+                                    ? `窗高 ≥ ${group.auto_material_min_height} 米加料`
+                                    : '不自动加料'
+                                }`
+                              : ''
                           }`}
                         </div>
                       )}
@@ -674,30 +683,34 @@ export default function OptionCatalogPanel() {
                 <option value="per_set">固定 1 套</option>
               </select>
             </div>
-            <div>
-              <label className="mb-1 block text-neutral-600" htmlFor="option-auto-per-piece">
-                每个绑带额外用料（米）
-              </label>
-              <input
-                id="option-auto-per-piece"
-                inputMode="decimal"
-                value={autoPerPiece}
-                onChange={(e) => setAutoPerPiece(e.target.value)}
-                className={FIELD_CONTROL}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-neutral-600" htmlFor="option-auto-min-height">
-                窗高门槛（米）
-              </label>
-              <input
-                id="option-auto-min-height"
-                inputMode="decimal"
-                value={autoMinHeight}
-                onChange={(e) => setAutoMinHeight(e.target.value)}
-                className={FIELD_CONTROL}
-              />
-            </div>
+            {autoTieback && (
+              <>
+                <div>
+                  <label className="mb-1 block text-neutral-600" htmlFor="option-auto-per-piece">
+                    每个绑带额外用料（米）
+                  </label>
+                  <input
+                    id="option-auto-per-piece"
+                    inputMode="decimal"
+                    value={autoPerPiece}
+                    onChange={(e) => setAutoPerPiece(e.target.value)}
+                    className={FIELD_CONTROL}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-neutral-600" htmlFor="option-auto-min-height">
+                    窗高门槛（米）
+                  </label>
+                  <input
+                    id="option-auto-min-height"
+                    inputMode="decimal"
+                    value={autoMinHeight}
+                    onChange={(e) => setAutoMinHeight(e.target.value)}
+                    className={FIELD_CONTROL}
+                  />
+                </div>
+              </>
+            )}
           </div>
           {autoReason !== '' && (
             <p data-testid="option-catalog-auto-reason" className="text-xs text-red-600">

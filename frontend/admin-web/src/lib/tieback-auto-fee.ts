@@ -73,12 +73,26 @@ function round3(value: number): number {
   return Math.round((value + Number.EPSILON) * 1000) / 1000
 }
 
-/** 该目录项是否配置了绑带自动规则（auto_fee / auto_material 任一有效）。 */
+/** 绑带相关选项（绑带族 布/纱绑带 + 新式/老式绑带）：只有它们才有额外用料与窗高门槛设置。 */
+const TIEBACK_OPTION_NAMES = ['布绑带', '纱绑带', '新式绑带', '老式绑带']
+
+export function isTiebackOption(
+  group: Pick<SpecialOptionGroup, 'key' | 'names' | 'exclusive_group'>,
+): boolean {
+  return (
+    group.exclusive_group === '绑带' ||
+    group.key === '绑带' ||
+    group.names.some((name) => TIEBACK_OPTION_NAMES.includes(name))
+  )
+}
+
+/** 该目录项是否配置了绑带自动规则（auto_fee / 绑带额外用料任一有效）。 */
 function hasTiebackRule(group: SpecialOptionGroup): boolean {
   return (
     group.auto_fee_enabled === true ||
-    finiteNumber(group.auto_material_per_piece) !== null ||
-    finiteNumber(group.auto_material_min_height) !== null
+    (isTiebackOption(group) &&
+      (finiteNumber(group.auto_material_per_piece) !== null ||
+        finiteNumber(group.auto_material_min_height) !== null))
   )
 }
 
@@ -90,8 +104,9 @@ export function tiebackConfigOf(
   const group = (groups ?? []).find((g) => g.names.includes(optionName))
   if (!group || !hasTiebackRule(group)) return null
   const unitPrice = finiteNumber(group.auto_fee_unit_price)
-  const perPiece = finiteNumber(group.auto_material_per_piece)
-  const minHeight = finiteNumber(group.auto_material_min_height)
+  const tieback = isTiebackOption(group)
+  const perPiece = tieback ? finiteNumber(group.auto_material_per_piece) : null
+  const minHeight = tieback ? finiteNumber(group.auto_material_min_height) : null
   return {
     // 展示名统一取组 key（既有布/纱族 → 「绑带」）；落库键仍由行帘种派生，费用行名称跟随展示口径。
     optionName: group.key,
