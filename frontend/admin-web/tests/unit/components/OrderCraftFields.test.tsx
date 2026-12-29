@@ -1,4 +1,4 @@
-// case_ids: OR-035, OR-038
+// case_ids: OR-035, OR-038, UI-216
 // 原声明 `OR-009, UI-038` 是**借用式**（issue #4431 B7 核实并替换）：OR-009 是下单全流程、
 // UI-038 是「新增订单表单选择已有客户回填收货信息」—— 两条都不覆盖本文件被测行为（录入控件）。
 // 改用 **OR-035**（工艺规格写侧录入，判据即本文件 + order-craft-fields.test.ts + craft-calc-defaults.test.ts）。
@@ -69,6 +69,8 @@ function Harness({
   mainMeters = 3,
   calcConfig = CALC_CONFIG,
   pleatCount = null,
+  pleatCountOverride,
+  onPleatCountChange,
   edgeMeters = null,
   edgeUnitPrice = null,
   onChangeSpy,
@@ -77,6 +79,8 @@ function Harness({
   mainMeters?: number
   calcConfig?: CraftCalcConfig | null
   pleatCount?: number | null
+  pleatCountOverride?: number | null
+  onPleatCountChange?: (value: number | null) => void
   edgeMeters?: number | null
   edgeUnitPrice?: number | null
   onChangeSpy?: (patch: Partial<CraftSpecInput>) => void
@@ -94,6 +98,8 @@ function Harness({
       mainMeters={mainMeters}
       calcConfig={calcConfig}
       pleatCount={pleatCount}
+      pleatCountOverride={pleatCountOverride}
+      onPleatCountChange={onPleatCountChange}
       edgeMeters={edge}
       onEdgeMetersChange={setEdge}
       edgeUnitPrice={price}
@@ -153,13 +159,30 @@ describe('OrderCraftFields', () => {
   // ── issue #4874 ③：选韩褶公式 ⇒ 展示**自动算出的褶数**（试算响应 `pleat_count`）──────
   // 没结果展示「—」：**不编数**（编一个褶数 = 第二份算料逻辑）。默认公式 = 算料配置的
   // `default_formula`（本 fixture = pleat）⇒ 块默认就在。
-  it('#4874 韩褶公式 ⇒ 展示褶数（有结果显数字；无结果显示「—」，不编数）', () => {
+  it('韩褶公式 ⇒ 「褶数」为输入框：自动算出填入 52；无结果留空（不编数）（issue #10829）', () => {
     const { unmount } = render(<Harness pleatCount={52} />)
-    expect(within(screen.getByTestId('craft-pleat-count')).getByText('52')).toBeInTheDocument()
+    const input = screen.getByTestId('craft-pleat-count-input') as HTMLInputElement
+    expect(input).toHaveValue('52')
+    expect(screen.getByText('褶数')).toBeInTheDocument()
+    // 旧标签（固定数字形态）不再渲染
+    expect(screen.queryByText('自动算出的褶数')).toBeNull()
     unmount()
 
     render(<Harness pleatCount={null} />)
-    expect(within(screen.getByTestId('craft-pleat-count')).getByText('—')).toBeInTheDocument()
+    expect((screen.getByTestId('craft-pleat-count-input') as HTMLInputElement)).toHaveValue('')
+  })
+
+  it('issue #10829：手改褶数 ⇒ 回调收到手改值；算料响应再变也不覆盖手改值（受控 props 语义）', () => {
+    const spy = vi.fn()
+    const { rerender } = render(<Harness pleatCount={52} onPleatCountChange={spy} />)
+    const input = screen.getByTestId('craft-pleat-count-input') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '40' } })
+    expect(spy).toHaveBeenCalledWith(40)
+    // 父层回写手改值后，算料响应变化（52 → 38）仍显示手改值 40
+    rerender(<Harness pleatCount={52} pleatCountOverride={40} onPleatCountChange={spy} />)
+    expect((screen.getByTestId('craft-pleat-count-input') as HTMLInputElement)).toHaveValue('40')
+    rerender(<Harness pleatCount={38} pleatCountOverride={40} onPleatCountChange={spy} />)
+    expect((screen.getByTestId('craft-pleat-count-input') as HTMLInputElement)).toHaveValue('40')
   })
 
   it('#4874 选褶倍数公式 ⇒ **不**展示褶数块，改为展示档位 chips', () => {

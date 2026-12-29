@@ -207,6 +207,11 @@ export interface OrderLineItem {
    */
   processingFeeOverride: number | null
   /**
+   * **手改褶数**（issue #10829）：`undefined` = 跟随算料自动值；`number` = 用户手改值；
+   * `null` = 用户清空（不落 `pleat_count`）。只存进行状态，落库由 `buildLineProcessingInfo` 单点完成。
+   */
+  pleatCountOverride?: number | null
+  /**
    * **本单手工加工费组合行**（issue #9835 第 2 项）—— 叠加在该行既有组合费之上的**附加**费用行
    * （不替换既有匹配组合；没有匹配组合 / 未定价的行也能加）。只在当前订单生效，不写全局配置。
    */

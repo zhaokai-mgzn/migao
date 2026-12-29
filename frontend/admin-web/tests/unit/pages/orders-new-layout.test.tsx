@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -787,6 +787,41 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     await setupLine()
     expect(screen.queryByTestId('craft-plan-edit')).toBeNull()
     expect(screen.queryByTestId('craft-plan-current')).toBeNull()
+  })
+
+  it('issue #10829：「褶数」= 输入框（自动算出 52 填入），手改 40 后算料再变不覆盖，且随建单落 processingInfo.pleat_count', async () => {
+    await setupLine()
+    const pleatInput = () => screen.getByTestId('craft-pleat-count-input') as HTMLInputElement
+    // 默认展示输入框，自动算出值填入（不再有只读的「自动算出的褶数」文案）
+    await waitFor(() => expect(pleatInput()).toHaveValue('52'))
+    expect(screen.getByText('褶数')).toBeInTheDocument()
+    expect(screen.queryByText('自动算出的褶数')).toBeNull()
+    // 手改 ⇒ 保留手改值（改宽触发新一轮算料，响应里的 pleat_count 不再覆盖手改值）
+    fireEvent.change(pleatInput(), { target: { value: '40' } })
+    expect(pleatInput()).toHaveValue('40')
+    fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '5' } })
+    await waitFor(() => expect(mockCraftCalcPreview.mock.calls.length).toBeGreaterThan(1))
+    expect(pleatInput()).toHaveValue('40')
+    const line = await submittedLine()
+    expect(line.processingInfo.pleat_count).toBe(40)
+  })
+
+  it('issue #10829：收货信息 / 商品信息 / 加急 / 备注 分区标题为「竖条 + 标题」（与新增商品同款，无圆角图标块）', async () => {
+    await setupLine()
+    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '备注']) {
+      const heading = screen.getByRole('heading', { name: title })
+      expect(heading.className).toContain('flex')
+      const bar = heading.querySelector('span')
+      expect(bar?.className).toContain('w-1')
+      expect(bar?.className).toContain('h-4')
+      expect(bar?.className).toContain('bg-primary-600')
+    }
+    // 旧图标块（主色圆角方块包裹 lucide 图标）不再渲染在分区标题里：标题内只有竖条 + 文字
+    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '备注']) {
+      const heading = screen.getByRole('heading', { name: title })
+      expect(heading.querySelectorAll('span')).toHaveLength(1)
+      expect(heading.querySelectorAll('span[data-testid^="icon-"]')).toHaveLength(0)
+    }
   })
 
   it('判据 29（2026-10-26，issue #7849）：②特殊选项的**勾选态 = 生效集**（系统推导的项也在选中态）', async () => {

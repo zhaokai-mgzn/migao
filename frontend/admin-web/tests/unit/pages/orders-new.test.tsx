@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212
+// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212, UI-216
 // OR-014（issue #3005 回滚 #2986）：下单加工项数量规则——per_meter→面料米数；per_set/fixed/per_area→1，
 // 商品数量变化联动重算；加工项行显示「名称+数量+金额」供对账，无数量输入框（数量由计价方式派生）
 // ⚠️ issue #5202（下单页数字输入框修「打不出 `0.`」）：改用保留原始文本的实现
@@ -1266,8 +1266,8 @@ describe('NewOrderPage', () => {
       // 替换位 = **用料公式 chips**（🔴 2026-09-30 第五批：本条流程里韩褶**已勾选** ⇒ 仍是韩褶公式）
       expect(checked('用料公式')).toEqual(['韩褶公式（褶数法）'])
       expect(
-        within(screen.getByTestId('craft-pleat-count')).getByText('—')
-      ).toBeInTheDocument()
+        (within(screen.getByTestId('craft-pleat-count')).getByTestId('craft-pleat-count-input') as HTMLInputElement).value
+      ).toBe('')
       expect(checked('是否对花')).toEqual(['否'])
       // issue #4521：部位换成**帘体**（组级 chips），默认「布帘」
       expect(checked('帘体')).toEqual(['布帘'])
@@ -2104,7 +2104,7 @@ describe('NewOrderPage', () => {
       expect(screen.getByTestId('line-item-remark')).toBeInTheDocument()
     })
 
-    it('判据 ⑤（红证）：选韩褶公式 ⇒ 展示**自动算出的褶数**；本文件试算桩永不返回 ⇒ 「—」（不编数）', async () => {
+    it('判据 ⑤（红证，#10829 改判）：选韩褶公式 ⇒ 展示「褶数」输入框；本文件试算桩永不返回 ⇒ 留空（不编数）', async () => {
       await setupCurtain()
       // ⚠️ 2026-09-28 布局重排：用料公式 chips 在步骤 1 的「改工艺参数」块里 ⇒ 展开步骤 1 + 该块
       expandCraft()
@@ -2115,8 +2115,8 @@ describe('NewOrderPage', () => {
       pickFormula('韩褶公式（褶数法）')
       // 红证：改前页面**没有**用料公式控件、也没有褶数展示块 ⇒ 下面这行必红
       expect(
-        within(screen.getByTestId('craft-pleat-count')).getByText('—')
-      ).toBeInTheDocument()
+        (within(screen.getByTestId('craft-pleat-count')).getByTestId('craft-pleat-count-input') as HTMLInputElement).value
+      ).toBe('')
     })
 
     it('判据 ⑤b（红证）：选褶倍数公式 ⇒ 出现档位 chips，文案**逐字取自算料配置** tiers[*].label', async () => {

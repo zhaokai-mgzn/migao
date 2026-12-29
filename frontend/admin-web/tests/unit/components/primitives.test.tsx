@@ -1,4 +1,4 @@
-// case_ids: MC-243
+// case_ids: MC-243, UI-216
 /**
  * `components/orders/order-create/primitives.tsx` —— 下单页切片的**内联小组件**
  * （issue #8725 第一档）。单一职责：只负责「一行字怎么排」，不含业务判断。
@@ -36,8 +36,14 @@ describe('primitives — 内联小组件', () => {
     expect(container.textContent).not.toContain('¥0.00')
   })
 
-  it('`SectionTitle`：标题逐字渲染', () => {
-    render(<SectionTitle icon={<span>icon</span>} title="商品信息" />)
+  it('`SectionTitle`：标题逐字渲染 + 竖条「丨」与新增商品页同款（issue #10829）', () => {
+    const { container } = render(<SectionTitle title="商品信息" />)
     expect(screen.getByRole('heading', { name: '商品信息' })).toBeInTheDocument()
+    // 与 ProductForm 的 Section 同款：inline-block w-1 h-4 bg-primary-600 rounded
+    const bar = container.querySelector('span')
+    expect(bar?.className).toContain('w-1')
+    expect(bar?.className).toContain('h-4')
+    expect(bar?.className).toContain('bg-primary-600')
+    expect(bar?.className).toContain('rounded')
   })
 })

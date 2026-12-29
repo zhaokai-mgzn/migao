@@ -1,4 +1,4 @@
-// case_ids: OR-036
+// case_ids: OR-036, UI-216
 // 原声明 `OR-009, OR-014, UI-038` 是**借用式**（issue #4431 B7 核实并替换）：OR-009 是下单全流程、
 // OR-014 是下单加工项数量规则、UI-038 是「选择已有客户回填收货信息」—— 三条都不覆盖本文件被测行为
 // （下单页算料试算接线：褶数法自动算 + 公式串 + 四条 fail-closed）。
@@ -467,7 +467,7 @@ describe('#4874 用料公式 / 档位（与「工艺配置 → 算料配置」�
     fireEvent.change(select, { target: { value: hit.value } })
   }
 
-  it('判据 1（🔴 2026-09-30 第五批改判）：**没勾韩褶** ⇒ 缺省公式 = 倍数法；选韩褶公式 ⇒ 展示**自动算出的褶数**', async () => {
+  it('判据 1（🔴 2026-09-30 第五批改判 / #10829）：**没勾韩褶** ⇒ 缺省公式 = 倍数法；选韩褶公式 ⇒ 「褶数」输入框（自动填入）', async () => {
     render(<NewOrderPage />)
     await pickProduct()
     openStep1()
@@ -477,15 +477,15 @@ describe('#4874 用料公式 / 档位（与「工艺配置 → 算料配置」�
     expect(screen.queryByTestId('craft-pleat-count')).toBeNull()
     // 选韩褶公式 ⇒ 褶数块出现；试算还没发（宽高未填）⇒ 显示「—」：**不编数**
     pickOption('用料公式', '韩褶公式（褶数法）')
-    expect(within(screen.getByTestId('craft-pleat-count')).getByText('—')).toBeInTheDocument()
+    expect(
+      (within(screen.getByTestId('craft-pleat-count')).getByTestId('craft-pleat-count-input') as HTMLInputElement).value
+    ).toBe('')
 
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
     fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
     // 试算回来（`pleat_count: 52`）⇒ 褶数展示**照抄响应**（页面不自己算褶数）
     await waitFor(() =>
-      expect(
-        within(screen.getByTestId('craft-pleat-count')).getByText('52')
-      ).toBeInTheDocument()
+      expect(screen.getByTestId('craft-pleat-count-input')).toHaveValue('52')
     )
     expect(mockCraftCalcPreview.mock.calls[0][0]).toMatchObject({
       formula: 'pleat',

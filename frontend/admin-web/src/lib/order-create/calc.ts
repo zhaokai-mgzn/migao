@@ -845,9 +845,16 @@ export function buildLineProcessingInfo(
   // ⇒ **只透传、零映射、不自拼**（前端换算 = 第二份算料逻辑）。
   // **缺值不写**：算料没产出该键（倍数法无褶数 ⇒ `pleat_count=0`；定高买宽无幅数 ⇒ `plan.panels=null`）
   // ⇒ 不落键 —— 写 0/null 会被下游当成真值（「不做」与「没算」必须可区分）。
-  const pleatCount = Number(line.calc?.pleat_count)
-  if (Number.isFinite(pleatCount) && pleatCount > 0) info.pleat_count = pleatCount
-  const perPanelPleats = Number(line.calc?.per_panel_pleats)
+  // 褶数（issue #10829）：用户手改值优先（`pleatCountOverride`），否则取算料输出；`null` = 清空不落键。
+  // 手改只改落库的褶数口径，不反向改写引擎的米数（用料米数仍由算料结果 / 人工直接改）。
+  const pleatCount =
+    line.pleatCountOverride !== undefined
+      ? Number(line.pleatCountOverride)
+      : Number(line.calc?.pleat_count)
+  if (pleatCount !== null && Number.isFinite(pleatCount) && pleatCount > 0) info.pleat_count = pleatCount
+  // 手改褶数后 `per_panel_pleats`（算料出的每片褶数）已与手改值对不上 ⇒ 只有跟随自动时才落它
+  const perPanelPleats =
+    line.pleatCountOverride !== undefined ? 0 : Number(line.calc?.per_panel_pleats)
   if (Number.isFinite(perPanelPleats) && perPanelPleats > 0) info.per_panel_pleats = perPanelPleats
   // 幅数（`panels`）：引擎产出在推导方案里（`plan.panels`，issue #5201），订单层键名是**扁平**的
   // `panels`（`CALC_INFO_KEYS` / `CALC_OUTPUT_SNAPSHOT_KEYS` 同口径）—— 同一份引擎输出的**搬运**，
