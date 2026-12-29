@@ -149,6 +149,14 @@ describe('订单列表 · 状态 tab 与含加工分类分离（issue #10565 F25
     expect(toggle).toHaveTextContent('含加工订单')
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     expect(tabs.contains(toggle)).toBe(false)
+    // 视觉与左侧状态 tab 同款：文字 + 底部下划线，不是胶囊按钮（issue #10809）
+    const tabBase = within(tabs).getByTestId('order-status-tab-all').className
+    expect(toggle.className).not.toMatch(/rounded-full|border/)
+    for (const cls of ['relative', 'pb-3', 'text-sm', 'whitespace-nowrap', 'transition-colors']) {
+      expect(tabBase).toContain(cls)
+      expect(toggle.className).toContain(cls)
+    }
+    expect(toggle.className).toContain('text-neutral-600')
   })
 
   it('③ 移除叠加状态 chip：只清状态、保留含加工，并写回 URL', async () => {

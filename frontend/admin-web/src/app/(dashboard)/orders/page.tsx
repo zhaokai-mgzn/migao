@@ -700,7 +700,7 @@ export default function OrdersPage() {
               )
             })}
           </div>
-          {/* 正交分类「含加工订单」：与生命周期状态平级、但不是 tab —— 胶囊开关（按下态 + × 可移除） */}
+          {/* 正交分类「含加工订单」：与生命周期状态平级、但不是 tab —— 视觉与左侧状态 tab 同款（文字 + 底部下划线），移除入口在「当前筛选」chip 上 */}
           <button
             type="button"
             data-testid="order-processing-toggle"
@@ -708,14 +708,14 @@ export default function OrdersPage() {
             onClick={handleToggleProcessing}
             title={processing ? '含加工订单：点击移除该分类' : '只看含加工订单'}
             className={cn(
-              'shrink-0 inline-flex h-7 items-center gap-1 rounded-full border px-3 text-sm whitespace-nowrap transition-colors',
-              processing
-                ? 'border-primary-300 bg-primary-50 font-medium text-primary-700 hover:bg-primary-100'
-                : 'border-neutral-300 bg-white text-neutral-600 hover:border-neutral-400 hover:text-neutral-900'
+              'relative shrink-0 pb-3 text-sm whitespace-nowrap transition-colors',
+              processing ? 'text-primary-600 font-medium' : 'text-neutral-600 hover:text-neutral-900'
             )}
           >
-            {processing && <X className="h-3.5 w-3.5" aria-hidden="true" />}
             含加工订单
+            {processing && (
+              <span className="absolute left-0 right-0 -bottom-px h-0.5 bg-primary-600 rounded-full" />
+            )}
           </button>
           {/* 显示列（issue #10303）：放在 Tab 栏右缘，不额外占一行高度；窄屏时随 Tab 栏横向滚动。 */}
           <div className="sticky right-0 ml-auto shrink-0 bg-white pl-2">
