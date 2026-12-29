@@ -532,7 +532,7 @@ export default function ProcessingItemsPanel({
           </div>
 
           <div className="border-t border-neutral-100 pt-3">
-            <p className="mb-2 text-sm font-medium text-neutral-800">自动规则</p>
+            <p className="mb-2 text-sm font-medium text-neutral-800">额外算料</p>
             <AddonRuleFields
               key={editingId ?? 'new-item'}
               kind="processing"

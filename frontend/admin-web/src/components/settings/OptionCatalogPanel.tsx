@@ -208,7 +208,7 @@ export default function OptionCatalogPanel() {
     <section className="space-y-4" data-testid="option-catalog-panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-neutral-500">
-          下单可加选：对客价 · 是否可选 · 专属水洗唛 · 自动规则
+          下单可加选：对客价 · 是否可选 · 专属水洗唛 · 额外算料
         </p>
         <div className="flex items-center gap-2">
           <button
