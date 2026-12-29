@@ -202,7 +202,7 @@ describe('ProcessingPage（issue #4490 合并后：/production/processing 的「
     expect(screen.queryByText('每米数量（个/米）')).not.toBeInTheDocument()
 
     // ③ 提交 payload：单价 / 计价方式键整体不落，单位恒为「米」
-    await user.type(screen.getByPlaceholderText('请输入加工项名称（最多20个字符）'), '测试打孔')
+    await user.type(screen.getByPlaceholderText('请输入加工项名称'), '测试打孔')
     await user.click(screen.getByText('保存'))
     await waitFor(() => {
       expect(mockCreateProcessingItem).toHaveBeenCalledTimes(1)

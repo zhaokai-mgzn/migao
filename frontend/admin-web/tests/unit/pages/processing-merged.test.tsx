@@ -259,7 +259,7 @@ describe('合并页 /production/processing（两个 tab，不平铺）', () => {
 
     // ① 加工项：打开新增弹窗并填名称
     await userEvent.click(screen.getByTestId('processing-item-new'))
-    const nameInput = screen.getByPlaceholderText('请输入加工项名称（最多20个字符）')
+    const nameInput = screen.getByPlaceholderText('请输入加工项名称')
     await userEvent.type(nameInput, '定型')
 
     // ② 切到加工费组合：进入 fc-1 的就地改价
@@ -272,7 +272,7 @@ describe('合并页 /production/processing（两个 tab，不平铺）', () => {
 
     // ③ 切回加工项：表单草稿仍在
     await userEvent.click(screen.getByTestId('processing-tab-items'))
-    expect(screen.getByPlaceholderText('请输入加工项名称（最多20个字符）')).toHaveValue('定型')
+    expect(screen.getByPlaceholderText('请输入加工项名称')).toHaveValue('定型')
 
     // ④ 再切回加工费组合：改价草稿仍在（两栏 state 挂在同一组件上，不随 tab 重置）
     await userEvent.click(screen.getByTestId('processing-tab-fees'))
