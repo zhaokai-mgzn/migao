@@ -283,11 +283,16 @@ export default function CustomerDetailPage() {
   }
 
   // 水洗唛抬头（#10797）：空串 = 清空（后端三态：未传不改、空串清空）
+  // issue #10801：保存前校验空格 / 不可见字符 —— 命中直接拦下，不提交、不做静默 trim
   const handleSaveWashLabelTitle = async () => {
     if (!customer) return
-    const next = washLabelTitle.trim()
+    const next = washLabelTitle
     if (next === washLabelTitleBaseline) {
       toast.info('水洗唛抬头没有改动')
+      return
+    }
+    if (/[\s\u200B-\u200D\uFEFF\u0000-\u001F\u007F]/.test(next)) {
+      toast.error('水洗唛抬头不能包含空格或不可见字符，请去掉后再保存')
       return
     }
     setSavingWashLabelTitle(true)
