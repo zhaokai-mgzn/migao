@@ -3115,14 +3115,14 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                   >
                     安装小区
                   </label>
-                  <input
+                  <Input
                     id="order-install-community"
                     data-testid="orders-new-install-community"
                     placeholder="例：春江花园"
                     value={installCommunity}
                     onChange={(e) => setInstallCommunity(e.target.value)}
                     maxLength={INSTALL_COMMUNITY_MAX_LENGTH}
-                    className="h-9 w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-3 text-sm placeholder:text-neutral-600 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                    className="min-w-0"
                   />
                 </div>
               {/* 常用物流/快递（issue #4874 / #10825）：单一承运商下拉 —— 选项 = 「未指定」+ 承运商词表

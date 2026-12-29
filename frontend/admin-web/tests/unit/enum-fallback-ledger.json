@@ -170,13 +170,6 @@
       "sites": {
         "EF-row-raw-value": 1
       }
-    },
-    "src/components/orders/order-create/LineItemBlock.tsx": {
-      "kind": "risk",
-      "reason": "取费来源（`FEE_SOURCE_LABELS[feeSource] ?? feeSource`）：涉钱面，未命中即把标识印在费用明细。issue #8725 第一档切片把该渲染点从下单页搬进本文件，**调用形态与兜底口径一字未改**。",
-      "sites": {
-        "EF-row-raw-value": 1
-      }
     }
   },
   "syntax_benign": {
