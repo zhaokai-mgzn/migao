@@ -1,4 +1,9 @@
 # 变更日志
+### 水洗唛抬头保存前校验空格 / 不可见字符（2026-12-29，issue #10801）
+
+- 客户详情「水洗唛抬头」保存前校验：含空格（半角 / 全角）、制表符、换行、零宽字符等空白 / 不可见字符 ⇒ 提示错误并拦截提交（不再静默 trim 后保存）；后端写面同样以 400 拒绝。
+- 判据：`frontend/admin-web/tests/unit/pages/customer-detail.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/service/CustomerServiceTest.java`。
+
 ### 水洗唛抬头支持按客户自定义（2026-12-29，issue #10797）
 
 - 客户详情新增「水洗唛抬头」：填写后，该客户所有订单的水洗唛抬头直接印这个 title（替代企业名称 / 当前单据抬头）；留空则维持原有取值链（当前单据抬头 → 企业名称）。纸面与打印预览不出现任何「客户专属」提示或标注。
