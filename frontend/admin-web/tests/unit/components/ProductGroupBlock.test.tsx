@@ -91,7 +91,7 @@ describe('ProductGroupBlock — 商品组卡', () => {
     const p = props({ group: group({ product: PRODUCT as never }) })
     const lineId = p.group.lines[0].id
     const { getByTestId } = render(
-      <ProductGroupBlock {...p} errors={{ [`line_${lineId}_quantity`]: '用料米数必须大于 0' }} />
+      <ProductGroupBlock {...p} errors={{ [`line_${lineId}_quantity`]: '米数必须大于 0' }} />
     )
     expect(getByTestId('group-error-badge').textContent).toBe('缺 1 项')
   })

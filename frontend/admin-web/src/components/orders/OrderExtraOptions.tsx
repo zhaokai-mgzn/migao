@@ -25,11 +25,13 @@
  * - **用 toggle 按钮而非 checkbox**：避免与「加工项」的 checkbox 在选择器上争用（既有判据钉着）。
  */
 
+import { useState } from 'react'
 import {
   derivedSpecialOptionValues,
   selectedSpecialOptionDisplayNames,
 } from '@/lib/order-craft-fields'
-import { useOptionCatalog, orderOptionNames } from '@/lib/option-catalog'
+import { useOptionCatalog, orderOptionNames, updateOptionGroup } from '@/lib/option-catalog'
+import { toast } from 'sonner'
 
 export interface OrderExtraOptionsProps {
   /** 当前已落库的选择（族成员是派生键，如 `余料带回-纱`；缺省 = 一项没选） */
@@ -41,15 +43,70 @@ export interface OrderExtraOptionsProps {
   curtainType?: string
   /** 多选变化（**累积/取消**后的完整列表，已按帘种派生） */
   onChange: (next: string[]) => void
+  /** issue #10849：特殊加工费用就地保存到「生产设置 → 特殊选项」后通知页面重发取价 */
+  onOptionPriceSaved?: () => void
 }
 
-export default function OrderExtraOptions({ value, onChange, curtainType }: OrderExtraOptionsProps) {
+export default function OrderExtraOptions({
+  value,
+  onChange,
+  curtainType,
+  onOptionPriceSaved,
+}: OrderExtraOptionsProps) {
   const selected = selectedSpecialOptionDisplayNames(value ?? [])
+  // 生产设置 → 特殊选项：关掉「下单可选」的选项不进新单；读面未返回时回落到内置词表
+  const { groups: optionCatalog, applyGroup } = useOptionCatalog()
   // issue #10532：既有布/纱族的 key=「绑带」不在 names 里，组查找必须同时认 key（新式/老式仍靠 names）。
   const groupOf = (name: string) =>
     optionCatalog?.find((entry) => entry.key === name || entry.names.includes(name))
-  // 生产设置 → 特殊选项：关掉「下单可选」的选项不进新单；读面未返回时回落到内置词表
-  const { groups: optionCatalog } = useOptionCatalog()
+  // issue #10849：所选特殊加工的费用草稿（按显示名）；未配置费用（null）按 0 展示
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({})
+  const [savingName, setSavingName] = useState<string | null>(null)
+  const savedPriceOf = (name: string): number => {
+    const price = groupOf(name)?.customer_unit_price
+    return typeof price === 'number' && Number.isFinite(price) ? price : 0
+  }
+  const saveSpecialPrice = async (name: string) => {
+    const raw = (priceDrafts[name] ?? '').trim()
+    if (raw === '') {
+      setPriceDrafts((prev) => {
+        const next = { ...prev }
+        delete next[name]
+        return next
+      })
+      return
+    }
+    const price = Number(raw)
+    if (!Number.isFinite(price) || price < 0) {
+      toast.error('特殊加工费用须是不小于 0 的数字')
+      return
+    }
+    const key = groupOf(name)?.key ?? name
+    if (savedPriceOf(name) === price) {
+      setPriceDrafts((prev) => {
+        const next = { ...prev }
+        delete next[name]
+        return next
+      })
+      return
+    }
+    setSavingName(name)
+    try {
+      const updated = await updateOptionGroup(key, { customer_unit_price: price })
+      applyGroup(updated)
+      setPriceDrafts((prev) => {
+        const next = { ...prev }
+        delete next[name]
+        return next
+      })
+      toast.success('已保存到「生产设置 → 特殊选项」')
+      onOptionPriceSaved?.()
+    } catch {
+      toast.error('保存特殊加工费用失败，请稍后重试')
+    } finally {
+      setSavingName(null)
+    }
+  }
   const enabledOptions = orderOptionNames(optionCatalog)
   // 存量订单已选的选项即使后来被隐藏，也要留在编辑面里（否则既看不见也取消不了）
   const options = [
@@ -79,26 +136,68 @@ export default function OrderExtraOptions({ value, onChange, curtainType }: Orde
   }
 
   return (
-    <div data-testid="special-options" className="flex flex-wrap gap-2">
-      {options.map((option) => {
-        const active = selected.includes(option)
-        return (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={active}
-            onClick={() => toggle(option)}
-            className={
-              'h-8 px-2.5 rounded border text-xs transition-colors ' +
-              (active
-                ? 'border-primary-600 bg-primary-50 text-primary-700 ring-1 ring-primary-500/30'
-                : 'border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400')
-            }
-          >
-            {option}
-          </button>
-        )
-      })}
+    <div data-testid="special-options">
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => {
+          const active = selected.includes(option)
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={active}
+              onClick={() => toggle(option)}
+              className={
+                'h-8 px-2.5 rounded border text-xs transition-colors ' +
+                (active
+                  ? 'border-primary-600 bg-primary-50 text-primary-700 ring-1 ring-primary-500/30'
+                  : 'border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400')
+              }
+            >
+              {option}
+            </button>
+          )
+        })}
+      </div>
+      {/* issue #10849：所选特殊加工的费用明细（所选项目 / 费用输入框）；未配置费用按 0 展示，
+          手动填入后保存到「生产设置 → 特殊选项」。 */}
+      {selected.length > 0 && (
+        <div className="mt-3" data-testid="special-option-fees">
+          <div className="mb-1 flex items-center gap-2 text-xs text-neutral-400">
+            <span className="w-28 shrink-0">所选项目</span>
+            <span>费用（元/套）</span>
+          </div>
+          <div className="space-y-1.5">
+            {selected.map((name) => (
+              <div
+                key={name}
+                data-testid={`special-option-fee-row-${name}`}
+                className="flex items-center gap-2 text-xs"
+              >
+                <span className="w-28 shrink-0 truncate text-neutral-700" title={name}>
+                  {name}
+                </span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  data-testid={`special-option-fee-input-${name}`}
+                  aria-label={`${name} 费用`}
+                  value={priceDrafts[name] ?? String(savedPriceOf(name))}
+                  disabled={savingName === name}
+                  onChange={(e) =>
+                    setPriceDrafts((prev) => ({ ...prev, [name]: e.target.value }))
+                  }
+                  onBlur={() => void saveSpecialPrice(name)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                  }}
+                  className="h-8 w-24 rounded border border-neutral-300 px-2 text-right text-xs tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                />
+                <span className="text-neutral-400">元/套</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

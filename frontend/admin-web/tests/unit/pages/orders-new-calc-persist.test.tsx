@@ -161,7 +161,7 @@ const inputOf = (label: string, idx = 0) =>
     .getAllByText(label)
     .map((el) => el.closest('div')!.querySelector('input') as HTMLInputElement)[idx]
 
-/** 选商品 → 填宽高（触发算料试算 → 预填「用料米数」）→ 勾一个加工项 */
+/** 选商品 → 填宽高（触发算料试算 → 预填「米数」）→ 勾一个加工项 */
 async function setupLine(meters = '13.3') {
   render(<NewOrderPage />)
   fireEvent.click(await screen.findByText('点击搜索并选择商品'))
@@ -169,7 +169,7 @@ async function setupLine(meters = '13.3') {
   await screen.findByText('窗宽 (米)')
   fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
   fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
-  await waitFor(() => expect(inputOf('用料米数')).toHaveValue(meters))
+  await waitFor(() => expect(inputOf('米数')).toHaveValue(meters))
   expandProcessing()
   fireEvent.click(screen.getByRole('checkbox'))
 }

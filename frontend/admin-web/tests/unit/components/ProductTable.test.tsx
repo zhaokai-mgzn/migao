@@ -1,4 +1,4 @@
-// case_ids: PR-001, PR-002, PR-010, UI-055, UI-165, UI-196, UI-223
+// case_ids: PR-001, PR-002, PR-010, UI-055, UI-165, UI-196, UI-224
 // 追加（issue #6669 追加任务 3）：「销售额」列小数位唯一口径。
 /**
  * ProductTable 组件测试

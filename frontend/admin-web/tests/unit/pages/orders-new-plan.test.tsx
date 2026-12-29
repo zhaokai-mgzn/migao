@@ -209,10 +209,10 @@ const inputOf = (label: string, idx = 0) =>
     .getAllByText(label)
     .map((el) => el.closest('div')!.querySelector('input') as HTMLInputElement)[idx]
 
-const qtyInput = () => inputOf('用料米数')
+const qtyInput = () => inputOf('米数')
 
 /**
- * 「用料米数」/「单价 (¥/米)」**2026-09-29**（用户裁定「移除这种设计，当前编辑态就是允许用户
+ * 「米数」/「单价 (¥/米)」**2026-09-29**（用户裁定「移除这种设计，当前编辑态就是允许用户
  * 直接更改的」）起**常态可写** —— 旧「点就地『改』变回输入框」已删除。用例照**真实商家的操作路径**
  * 走：不靠 `fireEvent.change` 直写只读框（那只会在 DOM 层"看起来通过"）；这里仍**自证**框可写。
  */
@@ -355,7 +355,7 @@ describe('#5202 三项输入收敛 + data.plan 只读展示', { timeout: 20000 }
     expect(screen.queryByTestId('craft-plan-candidates')).toBeNull()
     expect(screen.queryByTestId('craft-plan-meters')).toBeNull()
     expect(screen.queryByTestId('derivation-panel')).toBeNull()
-    // 用料米数仍按引擎结果写回输入框（结论没丢，丢的是推导过程文案）
+    // 米数仍按引擎结果写回输入框（结论没丢，丢的是推导过程文案）
     await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
 
     // issue #10826：工艺参数常驻展示（去掉展开收起）⇒ 下拉已自动选中那一档
@@ -538,7 +538,7 @@ describe('#5202 用料联动自动重算（两个根因）', { timeout: 20000 },
     await fillThreeInputs({ sku: '2\\.8米' })
     await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
 
-    editMeters() // 2026-09-28：用料米数常态只读 ⇒ 输入前先点「改」
+    editMeters() // 2026-09-28：米数常态只读 ⇒ 输入前先点「改」
     fireEvent.change(qtyInput(), { target: { value: '20' } })
     expect(qtyInput()).toHaveValue('20')
 
@@ -597,7 +597,7 @@ describe('#5202 用料联动自动重算（两个根因）', { timeout: 20000 },
     await fillThreeInputs({ sku: '2\\.8米' })
     await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
 
-    editMeters() // 2026-09-28：用料米数常态只读 ⇒ 输入前先点「改」
+    editMeters() // 2026-09-28：米数常态只读 ⇒ 输入前先点「改」
     fireEvent.change(qtyInput(), { target: { value: '7.7' } }) // 人工指定：手填 7.7 米
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '5' } }) // 改参数 ⇒ 签名变 ⇒ 告知出现
 
@@ -636,7 +636,7 @@ describe('#5202 用料联动自动重算（两个根因）', { timeout: 20000 },
     await fillThreeInputs({ sku: '2\\.8米' })
     await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
 
-    editMeters() // 2026-09-28：用料米数常态只读 ⇒ 输入前先点「改」
+    editMeters() // 2026-09-28：米数常态只读 ⇒ 输入前先点「改」
     fireEvent.change(qtyInput(), { target: { value: '7.7' } }) // = 推导值（`plan.meters`）
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '5' } })
 
@@ -661,7 +661,7 @@ describe('#5202 用料联动自动重算（两个根因）', { timeout: 20000 },
     expect(screen.queryByTestId('craft-plan-unavailable')).toBeNull()
     expect(screen.queryByText(/推导方案暂不可用/)).toBeNull()
 
-    editMeters() // 2026-09-28：用料米数常态只读 ⇒ 输入前先点「改」
+    editMeters() // 2026-09-28：米数常态只读 ⇒ 输入前先点「改」
     fireEvent.change(qtyInput(), { target: { value: '7.7' } })
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '5' } })
 
@@ -885,7 +885,7 @@ describe('#5202 加工类型单点取值 + 数字输入框', { timeout: 20000 },
     await fillThreeInputs({ sku: '2\\.8米' })
     await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
 
-    editMeters() // 2026-09-28：用料米数常态只读 ⇒ 输入前先点「改」
+    editMeters() // 2026-09-28：米数常态只读 ⇒ 输入前先点「改」
     const q = qtyInput()
     // 改前：`value={line.quantity || ''}` + `Number(raw)` ⇒ 0 渲染成空串 ⇒ 输入 "0" 当场清空
     fireEvent.change(q, { target: { value: '0' } })

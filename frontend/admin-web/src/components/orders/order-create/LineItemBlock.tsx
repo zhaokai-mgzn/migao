@@ -142,6 +142,8 @@ export interface LineItemBlockProps {
    * 同一范式：只存进行状态，落库由 `buildLineProcessingInfo` 单点完成（缺值不落键）。
    */
   onChangeInstallRoom: (room: string) => void
+  /** issue #10849：特殊加工费用保存到设置后通知页面刷新取价 */
+  onSpecialOptionPriceSaved?: () => void
   /** **门幅 / 规格**节点（2026-09-30 第四批）：与用料米数 / 单价同一行（组级算、行内渲染） */
   specPicker?: React.ReactNode
 }
@@ -174,6 +176,7 @@ export function LineItemBlock({
   onRecommendedDecision,
   onChangeRemark,
   onChangeInstallRoom,
+  onSpecialOptionPriceSaved,
   specPicker,
 }: LineItemBlockProps) {
   /**
@@ -620,7 +623,7 @@ export function LineItemBlock({
                 序号/摘要/展开态按新结构走：摘要同时带出尺寸米数单价**与**工艺规格的合并结果。 */}
             <WizardStep
               step={1}
-              title="用料与规格"
+              title="用料"
               badges={
                 // **该步收起时也看得见**（issue #5840）：手风琴一次只开一步，开在②时①里的
                 // 宽高 / 数量 / 单价报错原本一个字都看不见。
@@ -672,7 +675,7 @@ export function LineItemBlock({
                   {/* 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：
                       常态**可编辑** —— 只读展示 + 点「改」那套已删除；算料结果照旧写回这个框，
                       商家要覆盖就**直接改**（一改 `metersSource` 即翻「人工指定」，留痕不变）。 */}
-                  <Label required>用料米数</Label>
+                  <Label required>米数</Label>
                   {hasExtraMaterial && baseMeters !== null ? (
                     <div
                       data-testid="material-composite"
@@ -758,7 +761,7 @@ export function LineItemBlock({
                       onChange={(next) => onChangeQty(next ?? 0)}
                       decimals={3}
                       placeholder="米"
-                      aria-label="用料米数"
+                      aria-label="米数"
                       className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                     />
                   )}
@@ -817,13 +820,27 @@ export function LineItemBlock({
                     )}
                 </div>
                 <div>
-                  {/* 单价来自所选规格（SKU）；2026-09-29 起常态**可编辑**（议价等人工改价直接改） */}
-                  <Label required>单价 (¥/米)</Label>
+                  {/* issue #10849（用户裁定）：用料模块第三个字段「费用小计」= 米数 × 单价；
+                      输入框内置已计算小计，允许手动修改（改后按米数反推单价 `unitPrice`）。 */}
+                  <Label required>费用小计</Label>
                   <NumberInput
-                    value={line.unitPrice}
-                    onChange={(next) => onChangePrice(next ?? 0)}
-                    decimals={3}
-                    aria-label="单价 (¥/米)"
+                    value={Number(
+                      (
+                        (Number.isFinite(Number(line.quantity)) ? Number(line.quantity) : 0) *
+                        (Number.isFinite(Number(line.unitPrice)) ? Number(line.unitPrice) : 0)
+                      ).toFixed(2)
+                    )}
+                    onChange={(next) => {
+                      const subtotal = next
+                      const qty = Number(line.quantity)
+                      if (subtotal == null) {
+                        onChangePrice(0)
+                        return
+                      }
+                      onChangePrice(qty > 0 ? Number((subtotal / qty).toFixed(6)) : subtotal)
+                    }}
+                    decimals={2}
+                    aria-label="费用小计"
                     className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                   />
                   {errPrice && <p className="mt-1 text-sm text-red-600">{errPrice}</p>}
@@ -839,6 +856,11 @@ export function LineItemBlock({
 
             </div>
 
+            </WizardStep>
+
+            {/* 制作工艺（issue #10849：从「用料与规格」拆出的独立模块）—— 加工类型 / 打开方式 /
+                款式 / 用料公式 / 褶数·档位 / 是否对花·花距 / 配布边等工艺字段 */}
+            <WizardStep step={2} title="制作工艺">
               {/* 工艺参数（原 ②，已并入区块 1）—— §4.2 字段表 A + §4.8 双拼
                   + **就地「改」入口**（issue #5202 · 裁定 6）：默认收起，推导结果在上一块只读展示
                   + **收起态把当前所选摆出来并高亮**（issue #6399，2026-10-06 用户逐字「这里折叠的
@@ -948,8 +970,15 @@ export function LineItemBlock({
             {/* ② **加工项**（2026-09-29 两步化：本步 = 「勾什么加工项」+ 「特殊选项」+ 「部位备注」
                 —— 原 ③ 其他 已并入本步的第二、三块，不再单独占一个折叠步骤） */}
             <WizardStep
-              step={2}
+              step={3}
               title="加工项"
+              badges={
+                visibleProcessingItems.some((pi) => Boolean(pi.craftHint)) ? (
+                  <span data-testid="processing-single-hint" className="text-xs text-neutral-400">
+                    带「单选」的工艺项只能选一个 —— 换选会自动取消前一个
+                  </span>
+                ) : undefined
+              }
               summary={
                 // #4576：摘要里带上**工艺**（哪一项），不再让商家回头数；计数口径不变（仍只数**手选**项）
                 // 2026-09-29：**特殊选项**并入本步 ⇒ 摘要里一并报它的项数（折叠时也看得见）
@@ -1093,14 +1122,6 @@ export function LineItemBlock({
                     })}
                   </div>
 
-                  {/* 工艺项 = **单选**语义：单值护栏**只在带 `craftHint` 的项之间**生效
-                      ⇒ 这个区别不因改成分类导航而丢掉（#4576 用户口径）。 */}
-                  {visibleProcessingItems.some((pi) => Boolean(pi.craftHint)) && (
-                    <p className="text-xs text-neutral-400">
-                      带「单选」的工艺项只能选一个 —— 换选会自动取消前一个
-                    </p>
-                  )}
-
                   {/* ⚠️ 「自动识别」块**已移出**本区（issue #4658）：加工项区**只保留可勾的东西**
                       —— 该块由宽高 + 门幅推出、产出进加工费组合键，属**规格/报价**语义，
                       且**不可手选、与勾选无联动** ⇒ 现渲染在 ②工艺规格（`auto-detected-features`）。 */}
@@ -1138,14 +1159,6 @@ export function LineItemBlock({
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                     <span className="inline-flex items-center gap-1">
                       <span className="text-neutral-400">费用小计</span>
-                      {feeReadPrice == null && (
-                        <span
-                          data-testid="fee-unit-price"
-                          className="text-amber-600 tabular-nums"
-                        >
-                          未定价
-                        </span>
-                      )}
                       {canOverrideFee ? (
                         <>
                           <NumberInput
@@ -1176,6 +1189,12 @@ export function LineItemBlock({
                           {formatAmount(feeReadPrice)}
                         </span>
                       ) : null}
+                      {/* issue #10849（用户裁定）：未定价提示改为完整说明，放在价格输入框后面 */}
+                      {feeReadPrice == null && canOverrideFee && (
+                        <span data-testid="fee-unpriced-hint" className="text-amber-600">
+                          所选组合未定价，请手动输入价格，当前组合定价后将自动保存至「生产设置 → 加工费组合」方便后续使用。
+                        </span>
+                      )}
                     </span>
                     {line.processingFeeOverride != null && feeReferencePrice != null && (
                       <span
@@ -1222,6 +1241,7 @@ export function LineItemBlock({
                   value={effectiveOptions}
                   curtainType={curtainTypeOfBody(line.curtainBody)}
                   onChange={onChangeSpecialOptions}
+                  onOptionPriceSaved={onSpecialOptionPriceSaved}
                 />
               </div>
 

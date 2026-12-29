@@ -181,11 +181,11 @@ export function ProductGroupBlock({
   const specPicker =
     group.selectedColorId != null && skuOptions.length > 0 ? (
       <>
-        <Label required>门幅 / 规格</Label>
+        <Label required>用料</Label>
         <div className="flex flex-wrap items-center gap-2">
           <select
             data-testid="sku-select"
-            aria-label="门幅 / 规格"
+            aria-label="用料"
             value={group.selectedSku ? String(group.selectedSku.id) : ''}
             onChange={(e) => {
               const picked = skuOptions.find((sku) => String(sku.id) === e.target.value)

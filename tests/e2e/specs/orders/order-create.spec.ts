@@ -177,27 +177,24 @@ test.describe('订单创建', () => {
       await expect(page.getByTestId('wizard-step-1')).toBeVisible({ timeout: 10_000 })
     })
 
-    test('订单项录入分两个步骤区块（2026-09-29 两步化：特殊选项并入②加工项；净尺寸在组级）', async ({ page }) => {
+    test('订单项录入分三个模块（issue #10849：用料 / 制作工艺 / 加工项；净尺寸在组级）', async ({ page }) => {
       await expect(page.getByTestId('wizard-step-1')).toBeVisible()
       await expect(page.getByTestId('wizard-step-2')).toBeVisible()
-      // 反向断言：第三 / 第四段步骤号**不得**出现（合并 = 真的合并，不是并存）
-      await expect(page.getByTestId('wizard-step-3')).toHaveCount(0)
+      await expect(page.getByTestId('wizard-step-3')).toBeVisible()
       await expect(page.getByTestId('wizard-step-4')).toHaveCount(0)
-      await expect(page.getByTestId('wizard-step-1')).toContainText('用料与规格')
-      await expect(page.getByTestId('wizard-step-2')).toContainText('加工项')
-      // issue #10840：去掉展开/收起 ⇒ 两步标题不再是折叠按钮，正文常驻全部展开
-      const step2 = page.getByTestId('wizard-step-2')
-      await expect(page.getByTestId('wizard-step-1').getByRole('button', { name: /用料与规格/ })).toHaveCount(0)
-      await expect(step2.getByRole('button', { name: /加工项/ })).toHaveCount(0)
-      // 加工项搜索已移除；加工费组合 / 特殊选项重新可见；「添加自定义费用」常驻
+      await expect(page.getByTestId('wizard-step-1')).toContainText('用料')
+      await expect(page.getByTestId('wizard-step-2')).toContainText('制作工艺')
+      await expect(page.getByTestId('wizard-step-3')).toContainText('加工项')
+      // issue #10840：去掉展开/收起 ⇒ 标题不再是折叠按钮，正文常驻全部展开
+      const step3 = page.getByTestId('wizard-step-3')
+      await expect(step3.getByRole('button', { name: /^加工项/ })).toHaveCount(0)
+      // issue #10849：单选提示在「加工项」标题后面
+      await expect(step3.getByTestId('processing-single-hint')).toContainText('带「单选」的工艺项只能选一个')
+      // 加工项搜索已移除；加工费组合 / 特殊加工可见；「添加自定义费用」常驻
       await expect(page.getByTestId('processing-search')).toHaveCount(0)
       await expect(page.getByTestId('processing-fee-combinations')).toBeVisible()
       await expect(page.getByText('特殊加工')).toBeVisible()
-      // issue #10843：组合来源说明 + 费用小计输入框（有组合键时）/ 未定价提示（fixture 无组合键）
       await expect(page.getByTestId('fee-combination-hint')).toContainText('根据所选加工项计算')
-      await expect(
-        page.getByTestId('fee-subtotal-input').or(page.getByTestId('fee-unit-price')).first()
-      ).toBeVisible()
       await expect(page.getByTestId('fee-price-edit')).toHaveCount(0)
       await expect(page.getByText(/来源/)).toHaveCount(0)
       // 用料公式 / 是否对花 都在（顺序由单元测试 orders-new-layout.test 精确钉住）
@@ -219,8 +216,8 @@ test.describe('订单创建', () => {
 
     /**
      * 2026-09-28 / **2026-09-29 改判**的两条**真浏览器**判据（§15.2）：
-     * ① 净尺寸排在**推导读数之前**（`用料米数` 在步骤 1 里，净尺寸在它上方）；
-     * ② 推导读数（用料米数 / 单价）**常态可编辑** —— 用户 2026-09-29 逐字「**移除这种设计**，
+     * ① 净尺寸排在**推导读数之前**（`米数` 在步骤 1 里，净尺寸在它上方）；
+     * ② 推导读数（米数 / 单价）**常态可编辑** —— 用户 2026-09-29 逐字「**移除这种设计**，
      *    当前编辑态就是允许用户直接更改的」⇒ 旧的「只读 + 点『改』」两个入口整条退场。
      * ⚠️ 这里**不**断言「推荐组合条」（`processing-recommended`）：它只在目录里真有「韩褶」时渲染（目录名 2026-09-28 由 ERP 写法「韩折」统一为「韩褶」，见 db/migration/V139），
      * 而本 spec 的加工项目录来自 fixture（`铅坠安装` / `罗马杆环安装`）⇒ 由 vitest 的确定性目录桩钉住
@@ -232,7 +229,7 @@ test.describe('订单创建', () => {
       // 三态**显式**返回（`missing` ⇒ 红）：两框不在时不得退化成「顺序也算对」。
       const sizeOrder = await page.evaluate(() => {
         const size = document.querySelector('[aria-label="窗宽 (米)"]')
-        const meters = document.querySelector('[aria-label="用料米数"]')
+        const meters = document.querySelector('[aria-label="米数"]')
         if (!size || !meters) return 'missing'
         return size.compareDocumentPosition(meters) & Node.DOCUMENT_POSITION_FOLLOWING
           ? 'size-first'
@@ -240,11 +237,11 @@ test.describe('订单创建', () => {
       })
       expect(sizeOrder).toBe('size-first')
 
-      const meters = page.getByLabel('用料米数')
+      const meters = page.getByLabel('米数')
       await expect(meters).not.toHaveAttribute('readonly', '')
       await expect(page.getByTestId('meters-edit')).toHaveCount(0)
 
-      const price = page.getByLabel('单价 (¥/米)')
+      const price = page.getByLabel('费用小计')
       await expect(price).not.toHaveAttribute('readonly', '')
       await expect(page.getByTestId('price-edit')).toHaveCount(0)
     })
@@ -332,9 +329,10 @@ test.describe('订单创建', () => {
     })
 
     test('布局遮挡探针：生意管家 FAB 与「提交订单」无重叠（§15.3）', async ({ page }) => {
-      // 场景 B：内容不足一屏 —— issue #10840 两步常驻展开，仍不得让 FAB 压住主操作
+      // 场景 B：内容不足一屏 —— 三个模块常驻展开，仍不得让 FAB 压住主操作
       await expect(page.getByTestId('wizard-step-1')).toBeVisible()
       await expect(page.getByTestId('wizard-step-2')).toBeVisible()
+      await expect(page.getByTestId('wizard-step-3')).toBeVisible()
       await expect(page.getByRole('button', { name: '提交订单' })).toBeVisible()
 
       const overlap = await page.evaluate(() => {

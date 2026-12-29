@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-089, UI-218, UI-220
+// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224
 /**
  * `components/orders/order-create/LineItemBlock.tsx` —— 下单页切片的**部位行**
  * （issue #8725 第一档，1,804 行，是切片里最大的一块）。
@@ -50,18 +50,21 @@ describe('LineItemBlock — 部位行', () => {
   it('两块录入面都在场：① 用料与规格、② 加工项（切片前是同一个组件的两步）', () => {
     render(<LineItemBlock {...props()} />)
     // issue #10840：步骤去掉展开/收起 ⇒ 标题是静态文本，不再是折叠按钮，正文常驻
-    expect(screen.getByText('用料与规格')).toBeInTheDocument()
-    expect(screen.getByText('加工项')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^用料与规格/ })).toBeNull()
+    // issue #10849：拆为 用料 / 制作工艺 / 加工项 三个模块
+    expect(screen.getByTestId('wizard-step-1')).toHaveTextContent('用料')
+    expect(screen.getByTestId('wizard-step-2')).toHaveTextContent('制作工艺')
+    expect(screen.getByTestId('wizard-step-3')).toHaveTextContent('加工项')
+    expect(screen.queryByRole('button', { name: /^用料/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
   })
 
-  it('用料与规格里印出「用料米数 / 单价」两个**可编辑**录入面（常态可编辑，不是只读）', () => {
+  it('用料与规格里印出「米数 / 单价」两个**可编辑**录入面（常态可编辑，不是只读）', () => {
     render(<LineItemBlock {...props()} />)
-    const meters = screen.getByText('用料米数').closest('div')!.querySelector('input')!
+    const meters = screen.getByText('米数').closest('div')!.querySelector('input')!
     expect(meters.readOnly).toBe(false)
     expect(meters.value).toBe('1')
-    expect(screen.getByText('单价 (¥/米)')).toBeInTheDocument()
+    // issue #10849：单价改为「费用小计」输入框
+    expect(within(screen.getByTestId('spec-input-row')).getByText('费用小计')).toBeInTheDocument()
   })
 
   it('算料配置读失败 ⇒ **具名**提示（不是静默按缺省口径假装已加载）', () => {
@@ -70,10 +73,10 @@ describe('LineItemBlock — 部位行', () => {
     expect(container.textContent).toContain('本次按缺省口径试算')
   })
 
-  it('改用料米数把**数值**交回页面（切片最容易接错的一根线）', () => {
+  it('改米数把**数值**交回页面（切片最容易接错的一根线）', () => {
     const onChangeQty = vi.fn()
     render(<LineItemBlock {...props({ onChangeQty })} />)
-    const meters = screen.getByText('用料米数').closest('div')!.querySelector('input')!
+    const meters = screen.getByText('米数').closest('div')!.querySelector('input')!
     fireEvent.change(meters, { target: { value: '13.8' } })
     expect(onChangeQty).toHaveBeenCalledWith(13.8)
   })
@@ -81,9 +84,9 @@ describe('LineItemBlock — 部位行', () => {
   it('行级错误按 `line_<id>_<field>` 具名渲染（不是一处通用提示）', () => {
     const p = props()
     const { getByText } = render(
-      <LineItemBlock {...p} errors={{ [`line_${p.line.id}_quantity`]: '用料米数必须大于 0' }} />
+      <LineItemBlock {...p} errors={{ [`line_${p.line.id}_quantity`]: '米数必须大于 0' }} />
     )
-    expect(getByText('用料米数必须大于 0')).toBeInTheDocument()
+    expect(getByText('米数必须大于 0')).toBeInTheDocument()
   })
 
   it('额外用料可改、总用料只读；回调只交额外值（issue #10510）', () => {
@@ -167,7 +170,7 @@ describe('LineItemBlock — 部位行', () => {
     const { rerender } = render(<LineItemBlock {...props({ line })} />)
     expect(screen.queryByTestId('extra-material-panel')).toBeNull()
     expect(screen.queryByLabelText('新式绑带额外用料（米）')).toBeNull()
-    expect(screen.getByLabelText('用料米数')).toHaveProperty('readOnly', false)
+    expect(screen.getByLabelText('米数')).toHaveProperty('readOnly', false)
 
     const overridden = {
       ...line,
