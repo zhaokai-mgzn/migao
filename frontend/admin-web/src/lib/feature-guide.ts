@@ -181,7 +181,7 @@ export function buildFeatureGuideModules(
 
 
 /**
- * 引导里的「其他入口」：不在分组里的顶层菜单项（企业基础设置 / 通知中心）。
+ * 引导里的「其他入口」：不在分组里的顶层菜单项（生产设置 / 通知中心）。
  * 与功能地图同一套权限过滤（通知中心没有权限码 ⇒ 登录即可见）。
  */
 export function buildFeatureGuideExtraEntries(

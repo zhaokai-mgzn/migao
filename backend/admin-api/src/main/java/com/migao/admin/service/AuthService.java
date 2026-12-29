@@ -1441,7 +1441,7 @@ public class AuthService {
         //
         // 🔴 2026-11-06（用户裁定「生意管家菜单调整」）：八大组 ——
         //   客户服务 / 订单/商品 / 生产管理 / 质量管理 / 仓储/物料 / 财务 / 供应链 / 组织管理；
-        //   尾席位「企业基础设置」插入在**供应链组之后、组织管理组之前**（与前端
+        //   尾席位「生产设置」插入在**供应链组之后、组织管理组之前**（与前端
         //   `STANDALONE_TOP_AFTER_GROUP_KEY = 'supply-chain'` 表达同一位置）。
         //   本轮**只动信息架构**：权限码 / 路径 / 门控一字不动 ⇒ 零授权 delta。
         //
@@ -1597,7 +1597,7 @@ public class AuthService {
             menus.add(menuGroup("supply-chain", "供应链", supplyChainChildren));
         }
 
-        // 🔴 尾席位一级项：**企业基础设置**（2026-10-09 issue #6580 由「企业基础信息」改名、从
+        // 🔴 尾席位一级项：**生产设置**（2026-10-09 issue #6580 由「企业基础信息」改名、从
         // `org-center` 组移出；2026-11-06 用户裁定：**排在供应链之后、组织管理之前**）。
         // 位置在**三处**同批表达：本处 add 的顺序 / `MenuController.MENU_TREE` 的顶层节点顺序 /
         // 前端 `menu.ts` 的 `standaloneTopItems` + `STANDALONE_TOP_AFTER_GROUP_KEY`；路径不变（`/settings`）。
@@ -1606,7 +1606,7 @@ public class AuthService {
         // `system:manage` ⇒ 不换码 = 该菜单对他们恒不可见。经营域的 `system:manage` 可授予面由
         // `MenuController` 的 org-center 组那个权限码节点保住。
         if (isAll || permissions.contains("production:view")) {
-            menus.add(menuItem("settings", "企业基础设置", "/settings"));
+            menus.add(menuItem("settings", "生产设置", "/settings"));
         }
 
         // 组织管理分组（员工管理 / 岗位权限 / 操作日志）
@@ -1621,6 +1621,10 @@ public class AuthService {
         // 操作日志（issue #10561）：与读端点同码 `system:manage`（仅管理员可见）；路径不变。
         if (isAll || permissions.contains("system:manage")) {
             orgChildren.add(menuItem("audit-logs", "操作日志", "/settings/audit-logs"));
+        }
+        // 企业资料（issue #10828）：从「生产设置」目录摘出，作为「组织管理」二级菜单；码 = 读端点码 system:manage。
+        if (isAll || permissions.contains("system:manage")) {
+            orgChildren.add(menuItem("enterprise-profile", "企业资料", "/settings/enterprise"));
         }
         if (!orgChildren.isEmpty()) {
             menus.add(menuGroup("org-center", "组织管理", orgChildren));

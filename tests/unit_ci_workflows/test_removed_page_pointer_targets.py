@@ -1,5 +1,5 @@
 # case_ids: MC-097, MC-098, MC-128
-"""**已移除页面名的旧指针改指「企业基础设置 → <域 label>」** 的实例判据（issue #6839 = #6826 的 B1 包）。
+"""**已移除页面名的旧指针改指「生产设置 → <域 label>」** 的实例判据（issue #6839 = #6826 的 B1 包）。
 
 ## 与 `test_removed_page_copy_guard.py`（MC-096）的分工（**不是第二份守卫**）
 
@@ -17,7 +17,7 @@
 | # | 判什么 |
 |---|---|
 | 1 | 6 个承包文件的服务端字面量里**零** `REMOVED_PAGE_NAMES`（改前红：逐条具名报出） |
-| 2 | **逐域正控**：4 个目标域 label 各被对应的服务读到（「企业基础设置 → 加工费组合 / 加工项与分类 / 工艺路线 / 工序单价」） |
+| 2 | **逐域正控**：4 个目标域 label 各被对应的服务读到（「生产设置 → 加工费组合 / 加工项与分类 / 工艺路线 / 工序单价」） |
 | 3 | **两处假出口**改写后**不再含**该页名、且给出的是**真边界**（工艺词的写面不存在 ⇒ 不许出现新的页面坐标） |
 | 4 | 台账 = **2 条 / 2 处**（只剩能力名，issue #7111 起）且 `FROZEN_MAX_*` 与台账**逐值一致**（常量与台账不许各说一套） |
 | 5 | 域 label 真值源现取非空（fail-closed；域被改名 ⇒ 红而不是静默空集） |
@@ -101,16 +101,16 @@ CAPABILITY_FILES = ("PermissionService.java", "RegistrationService.java")
 
 #: 逐域正控：目标域 label 必须被对应的服务读到（域真值源 = `config-center-domains.ts`）。
 DOMAIN_POSITIVE_CONTROLS = {
-    "ProcessingFeeCalculator.java": "企业基础设置 → 加工费组合",
-    "ProcessingFeeCombinationCommandService.java": "企业基础设置 → 加工项与分类",
-    "ProductionRoutingCommandService.java": "企业基础设置 → 加工项与分类",
-    # 🔻 issue #8725 第二档切片：`企业基础设置 → 工艺路线` 这条域指针随派生面搬到新住址
+    "ProcessingFeeCalculator.java": "生产设置 → 加工费组合",
+    "ProcessingFeeCombinationCommandService.java": "生产设置 → 加工项与分类",
+    "ProductionRoutingCommandService.java": "生产设置 → 加工项与分类",
+    # 🔻 issue #8725 第二档切片：`生产设置 → 工艺路线` 这条域指针随派生面搬到新住址
     # （工艺路线缺失 / 缺工艺 / 缺模板的 suggestion 都在那里）；门面另有一条同域提示走
     # `ProcessingOperationWeaver`（条件工序缺活跃行）⇒ 两个住址各登记一条，各自逐字核。
-    "ProcessingRouteResolver.java": "企业基础设置 → 工艺路线",
-    "ProcessingOperationWeaver.java": "企业基础设置 → 工艺路线",
-    "ProductionInstanceRepricingService.java": "企业基础设置 → 工序单价",
-    "ProductionService.java": "企业基础设置 → 工序单价",
+    "ProcessingRouteResolver.java": "生产设置 → 工艺路线",
+    "ProcessingOperationWeaver.java": "生产设置 → 工艺路线",
+    "ProductionInstanceRepricingService.java": "生产设置 → 工序单价",
+    "ProductionService.java": "生产设置 → 工序单价",
 }
 
 #: 台账清到只剩能力名（2 条 / 2 处）。
@@ -270,7 +270,7 @@ def test_capability_names_stay_out_of_the_pointer_rewrite():
     problems: list[str] = []
     for name in CAPABILITY_FILES:
         for literal in literals_of(sources()[name]):
-            if "企业基础设置 →" in literal:
+            if "生产设置 →" in literal:
                 problems.append(f"{SERVICE_REL}/{name} 的能力名被误改成页面坐标 ⇒ {literal!r}")
     assert problems == [], "能力名误改为坐标：\n" + "\n".join(problems)
 
@@ -699,7 +699,7 @@ def test_injection_detects_a_reverted_pointer():
     """判别力自证：把真语料里的新指针**改回旧指针** ⇒ 判据 1 当场红（不是恒绿）。"""
     name = "ProductionService.java"
     source = sources()[name]
-    mutated = source.replace("企业基础设置 → 工序单价", "工艺配置 → 工艺路线")
+    mutated = source.replace("生产设置 → 工序单价", "工艺配置 → 工艺路线")
     assert mutated != source, "变异没生效（正控锚在新源码里找不到）⇒ 判据会假绿"
     hits = removed_name_literals(mutated)
     assert hits and any(n == "工艺配置" for n, _ in hits), f"注入失效：变异后未检出旧页名 ⇒ {hits}"
@@ -708,7 +708,7 @@ def test_injection_detects_a_reverted_pointer():
 def test_injection_comment_only_change_is_not_red():
     """对照读数：**只加注释**（含旧页名）⇒ 判据 1 不红（沿革注释合法）。"""
     source = sources()["ProcessingFeeCalculator.java"]
-    commented = source + "\n// 沿革：这里曾指向「加工费管理」（issue #6839 已改指「企业基础设置 → 加工费组合」）\n"
+    commented = source + "\n// 沿革：这里曾指向「加工费管理」（issue #6839 已改指「生产设置 → 加工费组合」）\n"
     assert removed_name_literals(commented) == [], "只改注释却被判红（与 MC-096 的对照读数应一致）"
 
 
@@ -725,20 +725,20 @@ def test_injection_leak_endpoint_is_detected():
 
 # ── 判据 8：跨包指针消费者（issue #6853）──────────────────────────────────────────
 
-#: 🔴 **跨包锚点登记**（issue #6853）：后端下发的「企业基础设置 → <域>」指针的**跨包消费者**。
+#: 🔴 **跨包锚点登记**（issue #6853）：后端下发的「生产设置 → <域>」指针的**跨包消费者**。
 #: 为什么必须在**前端腿之外**另守一层：B1（#6839）删掉后端常量 `PRICING_ENTRY` 时，
 #: `frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx` 仍在抽它 ⇒ **admin-web 腿**必红，
 #: 而 main 的 push 腿**看不见** admin-web 腿（核过 `de7ccd6f5` 的 check-runs）⇒ 合并后才炸、还卡住在飞的 PR。
 #: ⇒ 「已无消费者」这种判断必须**由机器**代答，不能靠包作者的 grep。
 #: 键 = (消费者文件, 该文件**代码区**里必须逐字出现的指针串)。
 CROSS_PACKAGE_POINTER_CONSUMERS = (
-    ("frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx", "企业基础设置 → 加工费组合"),
-    ("frontend/admin-web/src/app/(dashboard)/orders/new/page.tsx", "企业基础设置 → 加工费组合"),
+    ("frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx", "生产设置 → 加工费组合"),
+    ("frontend/admin-web/src/app/(dashboard)/orders/new/page.tsx", "生产设置 → 加工费组合"),
 )
 
 _TS_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 _TS_LINE_COMMENT = re.compile(r"(?m)//.*$")
-_DOMAIN_POINTER_RE = re.compile(r"「(企业基础设置 → [^」]+)」")
+_DOMAIN_POINTER_RE = re.compile(r"「(生产设置 → [^」]+)」")
 
 
 def _ts_code_only(text: str) -> str:
@@ -787,7 +787,7 @@ def test_cross_package_pointer_consumers_still_exist():
     """判据 8：**跨包指针消费者**必须与后端下发面同时成立（issue #6853 的类级固化）。"""
     emitted = emitted_domain_pointers()
     assert emitted, (
-        "后端 service 目录里读不到任何「企业基础设置 → <域>」指针 ⇒ 红（fail-closed，不是「无对象可判」）"
+        "后端 service 目录里读不到任何「生产设置 → <域>」指针 ⇒ 红（fail-closed，不是「无对象可判」）"
         " —— 本判据的判据面塌了"
     )
     problems = cross_package_pointer_problems(
@@ -798,9 +798,9 @@ def test_cross_package_pointer_consumers_still_exist():
 
 def test_injection_cross_package_pointer_guard_discriminates():
     """判别力自证（判据 8）：三种坏形态各自判红 + 一条对照读数。"""
-    consumers = (("x.tsx", "企业基础设置 → 加工费组合"),)
-    ok_code = "… 企业基础设置 → 加工费组合 …"
-    ok_emitted = {"企业基础设置 → 加工费组合"}
+    consumers = (("x.tsx", "生产设置 → 加工费组合"),)
+    ok_code = "… 生产设置 → 加工费组合 …"
+    ok_emitted = {"生产设置 → 加工费组合"}
     assert cross_package_pointer_problems(consumers, ok_emitted, lambda _r: ok_code) == []
     # ① 消费者换了坐标（真注入实测：把链接文案改成「工艺配置 → 工艺路线」⇒ admin-web 腿 2 failed）
     assert cross_package_pointer_problems(consumers, ok_emitted, lambda _r: "工艺配置 → 工艺路线") != []
@@ -809,7 +809,7 @@ def test_injection_cross_package_pointer_guard_discriminates():
     # ③ 消费者文件被删 / 改名
     assert cross_package_pointer_problems(consumers, ok_emitted, lambda _r: None) != []
     # ④ 对照读数：**只在注释里**出现 ≠ 消费者仍带着它（否则这条判据就是空断言）
-    assert "企业基础设置 → 加工费组合" not in _ts_code_only("// 企业基础设置 → 加工费组合\n")
+    assert "生产设置 → 加工费组合" not in _ts_code_only("// 生产设置 → 加工费组合\n")
 
 
 if __name__ == "__main__":  # pragma: no cover —— 一次性迁移入口（幂等；本文件其余部分是 pytest 判据）

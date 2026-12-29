@@ -221,7 +221,7 @@ export default function RolesPage() {
     .map(item => ({ code: item.permissionCode!, label: item.name }))
 
   // 菜单组 → 可勾选菜单项（仅带 permissionCode 的菜单项可授予；工作台/通知中心全员可见无码）
-  // 🔴 2026-11-06（用户裁定）：尾席位「企业基础设置」插在 `STANDALONE_TOP_AFTER_GROUP_KEY`（供应链）
+  // 🔴 2026-11-06（用户裁定）：尾席位「生产设置」插在 `STANDALONE_TOP_AFTER_GROUP_KEY`（供应链）
   // **之后**、组织管理**之前** ⇒ 权限树必须与侧边栏同序（不再一律渲染在所有分组之前）。
   const { menuSectionsBefore, menuSectionsAfter } = useMemo(() => {
     const toSection = (group: (typeof menuGroups)[number]) => ({
@@ -751,7 +751,7 @@ export default function RolesPage() {
                 {/* #3002 菜单化权限树（第一段：`STANDALONE_TOP_AFTER_GROUP_KEY` 之前的组）——
                     分组/名称与真实侧边栏菜单一致（menuGroups 单源） */}
                 {menuSectionsBefore.map(renderMenuSection)}
-                {/* #5895 一级项（`standaloneTopItems`，如「企业基础设置」）：与侧边栏同序 ——
+                {/* #5895 一级项（`standaloneTopItems`，如「生产设置」）：与侧边栏同序 ——
                     渲染在**插入位组之后**、其余分组之前；无分组头（侧边栏里它也不是分组） */}
                 {topMenuItems.length > 0 && (
                   <div className="border-b border-neutral-100 px-4 py-2 flex flex-wrap gap-x-6 gap-y-2" data-testid="perm-standalone-top">

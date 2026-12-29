@@ -1282,7 +1282,7 @@ export function LineItemBlock({
                         href={PRICING_ENTRY}
                         className="text-primary-600 underline underline-offset-2 hover:text-primary-700"
                       >
-                        去「企业基础设置 → 加工费组合」定价
+                        去「生产设置 → 加工费组合」定价
                       </Link>
                     )}
                   </div>

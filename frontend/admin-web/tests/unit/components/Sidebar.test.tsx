@@ -1,4 +1,4 @@
-// case_ids: HR-001, DF-007, UI-005, UI-011, UI-028, PR-038, PR-106, UI-067, KF-063, UI-205
+// case_ids: HR-001, DF-007, UI-005, UI-011, UI-028, PR-038, PR-106, UI-067, KF-063, UI-205, UI-217
 /**
  * 侧边栏（`Sidebar.tsx`）——**既有能力不许退化**的判据（issue #5271 按新 IA 重写期望文案）。
  *
@@ -10,7 +10,7 @@
  * 在 `tests/unit/components/SidebarRedesign.test.tsx`。
  *
  * 🔴 issue #7140 起：**8 组 20 项 + 1 个一级项**（最前席位「经营看板」
- * / 尾席位「商品管理」「企业基础设置」）+ 尾部独立项「通知中心」= **27 项**；
+ * / 尾席位「商品管理」「生产设置」）+ 尾部独立项「通知中心」= **27 项**；
  * （issue #7369：新增「供应链」组，把入库单 / 供应商 / 采购单 从「仓储与物料」搬出 ⇒ 组数 5 → 6，
  *  组内项总数不变）
  * 「工作台」组整组撤销、「每日简报」菜单项删除（企业开关只驱动经营看板上的结论卡）。
@@ -161,7 +161,7 @@ const GROUPS: { key: string; name: string; items: [string, string][] }[] = [
   {
     key: 'org-center',
     name: '组织管理',
-    items: [['employees', '员工管理'], ['roles', '岗位权限'], ['audit-logs', '操作日志']],
+    items: [['employees', '员工管理'], ['roles', '岗位权限'], ['audit-logs', '操作日志'], ['enterprise-profile', '企业资料']],
   },
 ]
 /**
@@ -172,7 +172,7 @@ const STANDALONE_HEAD_KEYS = ['dashboard']
 const STANDALONE_HEAD_TESTID = 'sidebar-standalone-head'
 /**
  * 一级项（**不占组**）：#5778 起「商品管理」不再占一个单成员组；
- * #6573（2026-10-08 用户裁定方案 C）起**并列第二个**一级项；**#6580 起该席位改为「企业基础设置」**
+ * #6573（2026-10-08 用户裁定方案 C）起**并列第二个**一级项；**#6580 起该席位改为「生产设置」**
  *（原「参数总览」随本页并入而撤掉，`/settings`，由组织管理组的组内项升为一级项）。
  * **用户 2026-10-06 裁定**起二者都渲染在 `STANDALONE_TOP_AFTER_GROUP_KEY`（现取**最后一个组**）之后
  * ⇒ 排在**所有分组之后**、尾部独立项之前（顺序 = 数组顺序：products → settings）。
@@ -411,7 +411,7 @@ describe('Sidebar', () => {
     ).toEqual(Object.fromEntries(GROUP_KEYS.map((k) => [k, 'false'])))
     expandAll()
     // 🔴 2026-10-17（issue #7087）：最前席位「经营看板」在**第 1 位**；
-    // 尾席位一级项（商品管理 / 企业基础设置）仍排在**所有分组之后**、通知中心之前。
+    // 尾席位一级项（商品管理 / 生产设置）仍排在**所有分组之后**、通知中心之前。
     expect(menuKeys()).toEqual([
       'dashboard',
       // 客户服务（2026-11-06）：在线接待 → 售后工单 → 知识库
@@ -427,12 +427,12 @@ describe('Sidebar', () => {
       'finance', 'production-piecework',
       // 供应链（2026-11-06）：采购单 → 供应商
       'purchase-orders', 'suppliers',
-      // 尾席位「企业基础设置」（2026-11-06：插在供应链之后、组织管理之前）
+      // 尾席位「生产设置」（2026-11-06：插在供应链之后、组织管理之前）
       'settings',
-      'employees', 'roles', 'audit-logs',
+      'employees', 'roles', 'audit-logs', 'enterprise-profile',
       'notifications',
     ])
-    expect(menuKeys()).toHaveLength(28)
+    expect(menuKeys()).toHaveLength(29)
   })
 
   // ── 🔴 issue #7087 新形态（会红的那几条）────────────────────────────────────────
@@ -455,8 +455,8 @@ describe('Sidebar', () => {
     // 判别力：旧形态（一级项块在分组之后）会让这两条红
     expect(follows(firstGroup, head)).toBe(false)
     // ③ 它在**尾席位**一级项之前（两个席位不是同一处）
-    // 尾席位只剩「企业基础设置」（商品管理已在「订单/商品」组内）
-    expect(follows(head, linkFor('企业基础设置'))).toBe(true)
+    // 尾席位只剩「生产设置」（商品管理已在「订单/商品」组内）
+    expect(follows(head, linkFor('生产设置'))).toBe(true)
 
     // ④ **无星标**：一级项不可收藏（否则「常用」里会出现第二条一模一样的入口）
     expect(within(head).queryByTestId('sidebar-pin-dashboard')).toBeNull()
@@ -495,8 +495,8 @@ describe('Sidebar', () => {
     expandAll()
     expect(linkFor('经营报表')).toHaveAttribute('href', '/dashboard')
     expect(linkFor('商品管理')).toHaveAttribute('href', '/products')
-    // #6580：第二个一级项「企业基础设置」→ /settings（「加工项管理」「工艺配置」已不是菜单项）
-    expect(linkFor('企业基础设置')).toHaveAttribute('href', '/settings')
+    // #6580：第二个一级项「生产设置」→ /settings（「加工项管理」「工艺配置」已不是菜单项）
+    expect(linkFor('生产设置')).toHaveAttribute('href', '/settings')
     expect(linkFor('订单管理')).toHaveAttribute('href', '/orders')
     expect(linkFor('售后工单')).toHaveAttribute('href', '/after-sales')
     expect(linkFor('客户列表')).toHaveAttribute('href', '/customers')
@@ -610,7 +610,7 @@ describe('Sidebar', () => {
     // /chat 不属于任何菜单项 ⇒ **全部组默认收起**（这本身就是「无高亮」的一种形态）；
     // 展开全部组后再断言「27 项都在 DOM 里，仍然一个都不高亮」
     expandAll()
-    await waitFor(() => expect(document.querySelectorAll('nav a')).toHaveLength(28))
+    await waitFor(() => expect(document.querySelectorAll('nav a')).toHaveLength(29))
     expect(activeKeys()).toEqual([])
   })
 
@@ -672,18 +672,18 @@ describe('Sidebar', () => {
 
   // ── UI-005: 智能客服大类分组与图标 ──
 
-  it('（2026-11-06 用户裁定）**尾席位**一级项「企业基础设置」插在**供应链之后、组织管理之前**、「通知中心」之前（DOM 顺序）', () => {
+  it('（2026-11-06 用户裁定）**尾席位**一级项「生产设置」插在**供应链之后、组织管理之前**、「通知中心」之前（DOM 顺序）', () => {
     render(<Sidebar collapsed={false} onToggle={mockOnToggle} />)
     const follows = (a: HTMLElement, b: HTMLElement) =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-    const settingsItem = linkFor('企业基础设置')
+    const settingsItem = linkFor('生产设置')
     const customerService = screen.getByText('客户服务')
     const supplyChain = screen.getByText('供应链')
     const org = screen.getByText('组织管理')
     const notifications = screen.getByText('通知中心')
     const supplyHeader = supplyChain.closest('[data-group-key]') as HTMLElement
     const orgHeader = org.closest('[data-group-key]') as HTMLElement
-    // 🔴 位置 = **供应链之后、组织管理之前**（用户 2026-11-06 逐字：十 企业基础设置 / 十一 组织管理）
+    // 🔴 位置 = **供应链之后、组织管理之前**（用户 2026-11-06 逐字：十 生产设置 / 十一 组织管理）
     expect(follows(customerService, settingsItem)).toBe(true)
     expect(follows(supplyHeader, settingsItem)).toBe(true)
     expect(follows(settingsItem, orgHeader)).toBe(true)
@@ -713,8 +713,8 @@ describe('Sidebar', () => {
       groupIcon.compareDocumentPosition(groupLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     // ② 一级项（三个席位同一套）：14px/600 + 18px 图标 + 36px 行（比组标题更高）+ 右端**无** chevron
-    const top = linkFor('企业基础设置')
-    const topLabel = within(top).getByText('企业基础设置')
+    const top = linkFor('生产设置')
+    const topLabel = within(top).getByText('生产设置')
     expect(topLabel.className).toContain('text-sm')
     expect(topLabel.className).toContain('font-semibold')
     expect(top.className).toContain('h-9')
@@ -797,7 +797,7 @@ describe('Sidebar', () => {
   it('（#5877）一级项无星标；组内项与尾部独立项**仍有**星标（对照：不是星标整体被删）', () => {
     render(<Sidebar collapsed={false} onToggle={mockOnToggle} />)
     expect(screen.queryByTestId('sidebar-pin-products')).toBeNull()
-    // #6580：第二个一级项（「企业基础设置」，席位原属「参数总览」）同样是「板块入口」⇒ 也没有星标
+    // #6580：第二个一级项（「生产设置」，席位原属「参数总览」）同样是「板块入口」⇒ 也没有星标
     expect(screen.queryByTestId('sidebar-pin-settings')).toBeNull()
     expandGroups('orders-products')
     expect(screen.getByTestId('sidebar-pin-orders')).toBeInTheDocument()
@@ -918,7 +918,7 @@ describe('Sidebar', () => {
     }
     // ③ 二级菜单（组内项）：展开态**一个图标都不许有**（用户 2026-11-07「统一去掉」）
     const leaves = menuGroups.flatMap((g) => g.children)
-    expect(leaves).toHaveLength(25)
+    expect(leaves).toHaveLength(26)
     for (const item of leaves) {
       const link = document.querySelector(`[data-menu-key="${item.key}"]`) as HTMLElement
       expect(link, item.name).toBeInstanceOf(HTMLAnchorElement)
@@ -982,7 +982,7 @@ describe('Sidebar', () => {
       expect(screen.getByText('通知中心')).toBeInTheDocument()
       // UI-005/UI-011: admin 可见智能客服大类及其子菜单（#3094 生意管家·在线对话 入口已移除）
       expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
-      expect(menuKeys()).toHaveLength(28)
+      expect(menuKeys()).toHaveLength(29)
     })
 
     it('should filter out items user has no permission for', () => {
@@ -1009,11 +1009,11 @@ describe('Sidebar', () => {
       expect(screen.queryByText('基础资料')).not.toBeInTheDocument()
       expect(screen.queryByText('客户管理')).not.toBeInTheDocument()
       // 组织管理（员工要 employee:list / 岗位权限要 system:view）整组隐藏；
-      // 尾席位「企业基础设置」要 production:view ⇒ 也不在（它默认渲染在供应链之后、组织管理之前）
+      // 尾席位「生产设置」要 production:view ⇒ 也不在（它默认渲染在供应链之后、组织管理之前）
       expect(screen.queryByText('组织管理')).not.toBeInTheDocument()
       expect(screen.queryByText('员工管理')).not.toBeInTheDocument()
       expect(screen.queryByText('岗位权限')).not.toBeInTheDocument()
-      expect(screen.queryByText('企业基础设置')).not.toBeInTheDocument()
+      expect(screen.queryByText('生产设置')).not.toBeInTheDocument()
       // 生产管理（production:view / processing:view）、质量管理（production:inspect / after_sales:view）整组隐藏
       expect(screen.queryByText('生产管理')).not.toBeInTheDocument()
       expect(screen.queryByText('质量管理')).not.toBeInTheDocument()
@@ -1274,12 +1274,12 @@ describe('Sidebar', () => {
     //    同图冲突在这里恰恰最致命（27 项全渲染，一项不少）。实现取值用 `data-menu-key` 语义锚，
     //    不按位置/文字取（折叠态没有文字）。
     render(<Sidebar collapsed onToggle={mockOnToggle} />)
-    await waitFor(() => expect(document.querySelectorAll('[data-menu-key]')).toHaveLength(28))
+    await waitFor(() => expect(document.querySelectorAll('[data-menu-key]')).toHaveLength(29))
 
     // 🔴 三个席位都要计入（**最前席位**在 #7087 新增；漏了它这条判据就少判一项）
     const items: [string, string][] = [
       ['dashboard', '经营报表'],       // 最前席位（issue #8852 合并两页后）
-      ['settings', '企业基础设置'],     // 尾席位（#6580；#8086 起商品管理已进「基础资料」组）
+      ['settings', '生产设置'],     // 尾席位（#6580；#8086 起商品管理已进「基础资料」组）
       ...GROUPS.flatMap((g) => g.items),
       ['notifications', '通知中心'],
     ]
@@ -1298,7 +1298,7 @@ describe('Sidebar', () => {
       .filter(([, names]) => names.length > 1)
       .map(([icon, names]) => `${icon} → ${names.join('、')}`)
 
-    expect(items, '面非空自证：27 项（最前席位 1 + 尾席位 1 + 24 组内项 + 通知中心；#8852 合并经营数据面两页）').toHaveLength(28)
+    expect(items, '面非空自证：29 项（最前席位 1 + 尾席位 1 + 26 组内项 + 通知中心）').toHaveLength(29)
     expect(
       collisions,
       `以下菜单项在侧边栏里渲染出**同一个图标**（紧挨着出现 = 没有区分度，issue #5582）：\n${collisions.join('\n')}\n`
@@ -1579,6 +1579,6 @@ describe('F24：组标题是分类标签、直达一级项是可导航目的地�
     expect(destination).toHaveAttribute('aria-current', 'page')
     // 菜单数据未被本包改动（8 组 + 28 项仍同源）
     expect(menuGroups).toHaveLength(8)
-    expect(ALL_MENU_KEYS).toHaveLength(28)
+    expect(ALL_MENU_KEYS).toHaveLength(29)
   })
 })

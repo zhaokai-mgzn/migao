@@ -35,7 +35,6 @@ const EXPECTED_KEYS = [
   'cutting-height',
   'logistics',
   'remnant-sizes',
-  'enterprise',
   'business',
   'ai',
   'notifications',
@@ -87,7 +86,7 @@ describe('判据 2：必配三组 + 选配域（不许空组 / 幽灵组 / 漏�
       ...optionalDomains().map((d) => d.key),
     ]
     expect(ordered).toEqual(CONFIG_DOMAINS.map((d) => d.key))
-    expect(optionalDomains().map((d) => d.key)).toEqual(['enterprise', 'business', 'ai', 'notifications'])
+    expect(optionalDomains().map((d) => d.key)).toEqual(['business', 'ai', 'notifications'])
   })
 
   it('`findDomain` / `findGroup` / `resolveDomainKey`：已知命中，未知返回 undefined（不编默认）', () => {
@@ -118,11 +117,11 @@ describe('判据 3：主线覆盖与搜索', () => {
     }
   })
 
-  it('只有真被主线覆盖的域才声明 mainlineSteps（选配四域 / 未判域全部为空）', () => {
+  it('只有真被主线覆盖的域才声明 mainlineSteps（选配三域（企业资料已摘出为二级菜单页）/ 未判域全部为空）', () => {
     expect(mainlineStepsOfDomain(findDomain('calc')!)).toEqual(['calc'])
     expect(mainlineStepsOfDomain(findDomain('operation-prices')!)).toEqual(['operations'])
     expect(mainlineStepsOfDomain(findDomain('craft-route')!)).toEqual(['routings', 'default-route'])
-    for (const key of ['enterprise', 'business', 'ai', 'notifications', 'special-options', 'cutting-height']) {
+    for (const key of ['business', 'ai', 'notifications', 'special-options', 'cutting-height']) {
       expect(mainlineStepsOfDomain(findDomain(key)!), key).toEqual([])
     }
   })
@@ -142,8 +141,8 @@ describe('判据 3：主线覆盖与搜索', () => {
     expect(worstState([undefined, undefined])).toBeNull()
   })
 
-  it('搜索按商家叫法命中：收款码→收款与经营、算料→算料口径、欢迎语→AI 客服；空串返回全部；查无返回空', () => {
-    expect(searchDomains('收款码').map((d) => d.key)).toContain('business')
+  it('搜索按商家叫法命中：批量派单→经营设置、算料→算料口径、欢迎语→AI 客服；空串返回全部；查无返回空', () => {
+    expect(searchDomains('批量派单').map((d) => d.key)).toContain('business')
     expect(searchDomains('算料').map((d) => d.key)).toContain('calc')
     expect(searchDomains('欢迎语').map((d) => d.key)).toContain('ai')
     expect(searchDomains('   ').map((d) => d.key)).toEqual(CONFIG_DOMAINS.map((d) => d.key))

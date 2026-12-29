@@ -92,7 +92,7 @@ class ProcessingItemManageTool(BaseTool):
         "【铁律】用户明确要求写操作（启用/停用/创建/调整）时：先查必要信息拿真实 ID → 展示操作预览 + 确认卡 → 用户确认后立即调用写工具执行，禁止只查询/展示列表就停（PP-006/PP-007/PP-008 实拍：agent 只 list/query 不执行写工具判失败）。"
         "【口径】停用/启用加工项 = `update_item(item_id, status=inactive|active)`（同一次变更，可再改回）；"
         "**删除加工项 / 删除加工分类不在能力内**（不可逆）——如实说明并引导到后台"
-        "「企业基础设置 → 加工项与加工费」页面操作。"
+        "「生产设置 → 加工项与加工费」页面操作。"
         "【不要用于】加工项目录查询（用 processing_item_query）；加工单状态（用 processing_order_query）"
     )
     # 权限码（admin-api 目录）：ProcessingItemController / ProcessingCategoryController 类级

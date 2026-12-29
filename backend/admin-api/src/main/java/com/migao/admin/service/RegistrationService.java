@@ -830,10 +830,10 @@ public class RegistrationService {
                 {"加工单查看", "processing:view", "processing-order", "view", "查看加工单"},
                 {"加工单操作", "processing:update", "processing-order", "update", "生成/发加工/取消加工单"},
                 // 生产域**读**码（issue #5291）：同批改挂本码的是**三件不同的事**，逐件点名 ——
-                //   ① **三个侧边栏节点**（生产看板 / 计件工资 / 企业基础设置）的 permissionCode ——
+                //   ① **三个侧边栏节点**（生产看板 / 计件工资 / 生产设置）的 permissionCode ——
                 //      🔴 2026-10-09（issue #6580）：原第 2、3 项「加工项管理」「工艺配置」两个**菜单项已移除**
-                //      （功能体并入 `/settings` 企业基础设置页内的配置域），原第 5 项「参数总览」一级项
-                //      同日撤掉 ⇒ 节点由 5 → **3**；而「企业基础设置」是本域**合并后唯一入口**，
+                //      （功能体并入 `/settings` 生产设置页内的配置域），原第 5 项「参数总览」一级项
+                //      同日撤掉 ⇒ 节点由 5 → **3**；而「生产设置」是本域**合并后唯一入口**，
                 //      其节点码由 `system:manage` 改为本读码（真实配置者 operator / product_manager 持它）。
                 //   ② **两个**只读端点：`/operations-catalog`、`/routings`（逐字同 `ProductionController`
                 //      类注记的「两个**只读**端点」）。⚠️ **不是**「该四个页面的读端点」：工艺配置页第一屏的

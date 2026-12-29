@@ -7,16 +7,16 @@ import { capabilityDomains, standaloneEntries } from '@/components/corporate/cap
  *
  * 为什么不新开一个能力条目：`tests/unit/lib/corporate-capability-map.test.ts` 的硬约束是
  * 「官网能力条目 ≡ 后台菜单条目」（一一对应、台账清零）。AI 记忆不是独立菜单项，
- * 而是「企业基础设置」页里的一个面 ⇒ 文案挂在**该菜单项**的 detail 上，既不编造菜单，也不破同源判据。
+ * 而是「生产设置」页里的一个面 ⇒ 文案挂在**该菜单项**的 detail 上，既不编造菜单，也不破同源判据。
  *
  * 钉住四件事：① 能力地图可见；② 默认值写明（默认开启）；③ 企业可整体关闭；④ 管理员可看可删且删除留痕、不跨租户。
  */
 const settingsItem = [...standaloneEntries, ...capabilityDomains.flatMap((d) => d.items)]
-  .find((item) => item.name === '企业基础设置')
+  .find((item) => item.name === '生产设置')
 
 const detail = settingsItem?.detail ?? ''
 
-describe('F5：AI 记忆的对客说明挂在「企业基础设置」条目（issue #9725）', () => {
+describe('F5：AI 记忆的对客说明挂在「生产设置」条目（issue #9725）', () => {
   it('① 能力地图里提到 AI 记忆', () => {
     expect(detail).toContain('AI 记忆')
   })

@@ -7,7 +7,7 @@
  * - issue #6825：算料配置的写面收敛进 `/settings?domain=calc`，旧深链 `?tab=calc` 改成重定向；
  *   其余形态（无 tab / `tab=process` / `tab=cut`）**仍渲染本页功能体**。
  * - issue #7182（2026-10-18 用户报障「原工艺配置页面怎么未下架」）：功能体已全部内嵌在
- *   企业基础设置（`operation-prices` / `cutting-height` / `craft-route`），这条路由成了**第二个写面**
+ *   生产设置（`operation-prices` / `cutting-height` / `craft-route`），这条路由成了**第二个写面**
  *   ⇒ 整条路由改成重定向到 `/settings?domain=operation-prices`，**不再渲染任何东西**。
  *
  * ## 判据

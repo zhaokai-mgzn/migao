@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * 企业基础设置 `/settings` = **配置目录（首页）+ 域子页**（issue #6580 → #10749 改版；
+ * 生产设置 `/settings` = **配置目录（首页）+ 域子页**（issue #6580 → #10749 改版；
  * 设计真值源 `docs/design/enterprise-settings-redesign.md` §10）。
  *
  * ## 形态
@@ -61,15 +61,13 @@
  * - 算料域面板要**整份配置**（聚合端点只给 `source`）⇒ 那一个读面仍在本文（同一个码）。
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { AlertCircle, ArrowRight, Building2, Layers, Newspaper, QrCode } from 'lucide-react'
-import Image from 'next/image'
+import { AlertCircle, ArrowRight, Building2, Layers, Newspaper } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import Link from 'next/link'
 import { BackButton, Button, Input, PageHeader } from '@/components/ui'
-import { settingsApi, uploadApi, briefingApi, productionApi } from '@/lib/api'
+import { settingsApi, briefingApi, productionApi } from '@/lib/api'
 import { CalcCaliberPanel } from '@/components/settings/CalcCaliberPanel'
-import DocHeadersPanel from '@/components/settings/DocHeadersPanel'
 import { RemnantItemSizesPanel } from '@/components/settings/RemnantItemSizesPanel'
 import OptionCatalogPanel from '@/components/settings/OptionCatalogPanel'
 // 物流取号域面板（issue #8698 P0）：承运商注册表 + 租户级配置
@@ -81,11 +79,7 @@ import FeeCombinationsPanel from '@/components/production-config/FeeCombinations
 import { OperationPricePanel } from '@/components/production-config/OperationPricePanel'
 import { RoutingsPanel } from '@/components/production-config/RoutingsPanel'
 import { CuttingHeightPanel } from '@/components/production-config/CuttingHeightPanel'
-import { readImageDimensions } from '@/lib/image-dimensions'
-import { trimWhiteMarginFile } from '@/lib/qr-image'
-import { primaryPaymentQrcode } from '@/lib/payment-qrcode'
 import { usePermission } from '@/lib/permission'
-import { useAuthStore } from '@/store/auth'
 import { REMNANT_PARAM_COPY } from '@/lib/tenant-params'
 import {
   CONFIG_GROUPS,
@@ -111,7 +105,6 @@ import {
 import { configReadinessApi } from '@/lib/api-config-readiness'
 import type {
   SystemSettings,
-  PaymentQrcodeMap,
   AiConfig,
   BriefingConfig,
   CraftCalcConfig,
@@ -135,7 +128,6 @@ function rec(v: unknown): Record<string, unknown> {
  * 找不到（含 `?tab=params` 之外的未知值）⇒ `null`（由调用方退回第一个可见域，**不猜**）。
  */
 const LEGACY_TAB_TO_DOMAIN: Record<string, ConfigDomainKey> = {
-  basic: 'enterprise',
   ai: 'ai',
   notification: 'notifications',
   // 原「参数总览」面已并入本页的「算料口径」域（旧链 → 域，语义等价）
@@ -148,7 +140,7 @@ const LEGACY_TAB_TO_DOMAIN: Record<string, ConfigDomainKey> = {
  * 「工人端页面」这一层随企业级页面开关一起退场（表 / 端点 / 面板全删），配置入口收敛到
  * 「员工管理 → 工人档案」（那里逐人配菜单）⇒ 把人送到那一页，而不是让他落在「企业信息」上再自己找。
  */
-const LEGACY_TAB_REDIRECTS: Record<string, string> = { workerPages: '/employees' }
+const LEGACY_TAB_REDIRECTS: Record<string, string> = { workerPages: '/employees', basic: '/settings/enterprise' }
 
 /**
  * 已整域移除的 `?domain=<key>` ⇒ 同一个落点（issue #6828）。
@@ -157,7 +149,11 @@ const LEGACY_TAB_REDIRECTS: Record<string, string> = { workerPages: '/employees'
  * 被移除的 `worker-pages` 域同样留下过可分享 / 可收藏的链接；不处理 ⇒ `findDomain` 找不到 ⇒ 静默落到
  * **第一个可见域**（算料口径）—— 用户以为打开了「工人端页面」，实际看到的是别的东西。
  */
-const REMOVED_DOMAIN_REDIRECTS: Record<string, string> = { 'worker-pages': '/employees' }
+const REMOVED_DOMAIN_REDIRECTS: Record<string, string> = {
+  'worker-pages': '/employees',
+  // issue #10828：企业资料已从本页摘出为「组织管理 → 企业资料」（二级菜单页）
+  enterprise: '/settings/enterprise',
+}
 
 /**
  * 算料读面失败的**归因话术**（issue #6580；真实浏览器验收实测的缺陷）。
@@ -368,7 +364,7 @@ export default function SettingsPage() {
           : null
     return (
       <div className="p-6">
-        <PageHeader title="企业基础设置" />
+        <PageHeader title="生产设置" />
         <div
           id={`domain-${activeDomain.key}`}
           data-testid={`config-domain-panel-${activeDomain.key}`}
@@ -376,7 +372,7 @@ export default function SettingsPage() {
         >
           <div className="flex items-start justify-between gap-4 mb-4">
             <div className="flex items-start gap-2">
-              <BackButton href="/settings" label="返回企业基础设置" testId="settings-back" />
+              <BackButton href="/settings" label="返回生产设置" testId="settings-back" />
               <div className="min-w-0">
                 {/* issue #10805：域子页页头说明文案（分组名 / 这是什么 / 改它会怎样）按用户要求先移除 */}
                 <h2 className="text-lg font-semibold text-neutral-900 mt-0.5">{activeDomain.label}</h2>
@@ -420,8 +416,7 @@ export default function SettingsPage() {
             <RemnantItemSizesPanel copy={REMNANT_PARAM_COPY} />
           )}
           {activeDomain.key === 'logistics' && <LogisticsDomainPanel />}
-          {activeDomain.key === 'enterprise' && <EnterpriseDomainPanel />}
-          {activeDomain.key === 'business' && <EnterpriseDomainPanel variant="business" />}
+          {activeDomain.key === 'business' && <BusinessDomainPanel />}
           {activeDomain.key === 'ai' && <AiDomainPanel />}
           {activeDomain.key === 'notifications' && <NotificationsDomainPanel />}
         </div>
@@ -455,7 +450,7 @@ export default function SettingsPage() {
 
   return (
     <div className="p-6">
-      <PageHeader title="企业基础设置" />
+      <PageHeader title="生产设置" />
 
       <div data-testid="settings-hub" className="space-y-6">
         {/* 配置主线（设计 G1）：进页第一眼就是「还缺什么、下一步」—— 常驻一行摘要（§31 P1） */}
@@ -640,12 +635,11 @@ export default function SettingsPage() {
 const EMPTY_BRIEFING: BriefingConfig = { enabled: true, generateTime: '06:00' }
 
 /**
- * 企业侧的编辑面（issue #10749 拆域）：
- * - `profile`（默认）= 「企业资料」域：名称 / 编码 / Logo / 单据抬头；
- * - `business` = 「收款与经营」域：收款码 / 批量派单 / 每日经营简报。
- * 两者共享设置读面；保存语义与原来逐条相同（失焦即存 / 开关即时保存）。
+ * 经营设置域（issue #10749 拆域 → issue #10828 改判）：
+ * 企业资料已从本目录摘出（组织管理 → 企业资料 /settings/enterprise，收款码并入该页）；
+ * 本面板只保留「批量派单 / 每日经营简报」。
  */
-function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 'business' }) {
+function BusinessDomainPanel() {
   // ============ 基本设置（企业信息）============
   // #3103: notificationEmail 为僵尸字段（站内信无需邮箱，后端无邮件消费逻辑），已从 UI/类型移除
   const [settings, setSettings] = useState<SystemSettings>({
@@ -657,19 +651,7 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
     // 企业编码（issue #5485）：员工登录用「用户名@企业编码」，改它会影响全员登录，故单独提示
     code: '',
   })
-  const [uploadingLogo, setUploadingLogo] = useState(false)
-  // Logo 预览加载失败标记：URL 失效/过期时回退到占位图标
-  const [logoPreviewError, setLogoPreviewError] = useState(false)
-  // 收款码（issue #7219）：企业信息域内上传收款码，上传即落库（仅管理员可见本域）
-  // issue #10730：只维护一个码（不区分微信/支付宝）—— 存量仍按 wechat/alipay 槽位存储，读取取主码
-  const [paymentQrcodes, setPaymentQrcodes] = useState<PaymentQrcodeMap>({})
-  const [uploadingPaymentQr, setUploadingPaymentQr] = useState(false)
-  const paymentQrInputRef = useRef<HTMLInputElement | null>(null)
-  const paymentQr = primaryPaymentQrcode(paymentQrcodes)?.qrcode
   const [loadingSettings, setLoadingSettings] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  // #5899：已落库基线 —— 字段失焦时用它判「到底改没改」：没改就不发请求（点进点出不写库）
-  const savedSnapshot = useRef({ companyName: '', code: '', logo: '' })
 
   // ============ 智能每日经营简报（issue #3468）============
   const [briefingConfig, setBriefingConfig] = useState<BriefingConfig>(EMPTY_BRIEFING)
@@ -716,12 +698,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
           // #5485：企业编码由既有 GET /api/admin/settings 下发（不新开端点）
           code: res.data.data.code || '',
         })
-        // Logo 变化时重置预览失败标记
-        setLogoPreviewError(false)
-        // #5899：记下已落库值（字段失焦判「改没改」的基线）
-        savedSnapshot.current.companyName = res.data.data.companyName || ''
-        savedSnapshot.current.code = res.data.data.code || ''
-        savedSnapshot.current.logo = res.data.data.logo || ''
       }
     } catch (error) {
       toast.error('加载设置失败')
@@ -730,148 +706,14 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
     }
   }, [])
 
-  // #5899：企业基础信息**取消底部「保存」按钮**（保存按钮放置太底端，用户容易忽略）。
-  // 改为**字段失焦即落库**（口径与本页既有的即时保存同源：#3119 通知开关 / #3468 简报开关与生成时刻）
-  const persistSettings = async (patch: Partial<SystemSettings>, successText: string) => {
-    try {
-      await settingsApi.updateSettings(patch)
-      // #3099: 保存后立即刷新用户信息（企业名/Logo 在 /api/auth/me 内层 user.tenantName/tenantLogo），
-      // 否则侧边栏/右上角需刷新页面才同步
-      try {
-        await useAuthStore.getState().fetchUserInfo()
-      } catch {
-        // 刷新失败不阻塞保存成功的提示（下次进入应用/刷新页面仍会同步）
-      }
-      toast.success(successText)
-      return true
-    } catch (error: any) {
-      toast.error(error?.response?.data?.error?.message || '保存失败')
-      // #5485：企业编码保存失败（格式/占用/保留字 ⇒ 422）时把输入框拉回已保存的值 ——
-      // 别让一个「没生效的编码」留在框里，看起来像是已经改好了
-      await loadSettings()
-      return false
-    }
-  }
 
-  // 公司名称（失焦即存；空值不提交，回退到已落库值）
-  const commitCompanyName = async () => {
-    const name = settings.companyName.trim()
-    if (!name) {
-      toast.error('请输入公司名称')
-      await loadSettings()
-      return
-    }
-    if (name === savedSnapshot.current.companyName) return
-    if (await persistSettings({ companyName: name }, '公司名称已保存')) {
-      savedSnapshot.current.companyName = name
-      setSettings((prev) => ({ ...prev, companyName: name }))
-    }
-  }
 
-  // 企业编码（失焦即存；它是**全员登录凭据的后半段** ⇒ 服务端校验理由原样展示并回退）
-  const commitCode = async () => {
-    const code = (settings.code || '').trim()
-    if (!code) {
-      toast.error('请输入企业编码')
-      await loadSettings()
-      return
-    }
-    if (code === savedSnapshot.current.code) return
-    if (await persistSettings({ code }, '企业编码已保存')) {
-      savedSnapshot.current.code = code
-      setSettings((prev) => ({ ...prev, code }))
-    }
-  }
 
-  const loadPaymentQrcodes = useCallback(async () => {
-    try {
-      const res = await settingsApi.getPaymentQrcodes()
-      setPaymentQrcodes((res.data?.data as PaymentQrcodeMap) ?? {})
-    } catch {
-      // 无 system:manage 的账号读不到（本域本身也不可见）⇒ 空表，不弹错、不画假码
-      setPaymentQrcodes({})
-    }
-  }, [])
-
-  const handlePaymentQrUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      toast.error('仅支持 JPG、PNG、WebP 格式')
-      e.target.value = ''
-      return
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('图片大小不能超过 5MB')
-      e.target.value = ''
-      return
-    }
-    setUploadingPaymentQr(true)
-    try {
-      // 🔴 上传前先裁掉白边（issue #7536，用户裁定「直接改成上传时裁」）：
-      //    输入是**本地文件**，没有跨域限制；裁失败 ⇒ 原文件照传（不因裁边失败而传不上去）
-      const prepared = await trimWhiteMarginFile(file)
-      const up = await uploadApi.uploadImage(prepared)
-      const imageUrl = up.data.data.url
-      // issue #10730：单码口径 —— 存量只存了支付宝就沿用该槽位覆盖，否则写默认 wechat 槽
-      const existing = primaryPaymentQrcode(paymentQrcodes)
-      const type = existing?.type === 'alipay' ? 'alipay' : 'wechat'
-      await settingsApi.updatePaymentQrcode(type, { imageUrl })
-      setPaymentQrcodes({ [type]: { ...(existing?.qrcode ?? {}), imageUrl } })
-      toast.success('收款码已更新')
-    } catch {
-      toast.error('收款码上传失败')
-    } finally {
-      setUploadingPaymentQr(false)
-      e.target.value = ''
-    }
-  }
-
-  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      toast.error('仅支持 JPG、PNG、WebP 格式')
-      return
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('图片大小不能超过 5MB')
-      return
-    }
-    // 分辨率校验：Logo 在侧边栏仅 32×32（预览 64×64，2x retina 即 128px），
-    // 过小图片会被放大导致模糊。最小 128×128，建议正方形（展示区按正方形居中裁剪）。
-    try {
-      const dims = await readImageDimensions(file)
-      if (dims.width < 128 || dims.height < 128) {
-        toast.error(`图片分辨率过低（${dims.width}×${dims.height}），建议至少 128×128 像素且为正方形`)
-        return
-      }
-    } catch {
-      // 读取尺寸失败（环境不支持）时不阻断上传，交由后端格式/大小校验兜底
-    }
-    setUploadingLogo(true)
-    try {
-      const res = await uploadApi.uploadImage(file)
-      const logoUrl = res.data.data.url
-      setSettings((prev) => ({ ...prev, logo: logoUrl }))
-      setLogoPreviewError(false)
-      // #5899：Logo 不再有「保存」按钮 —— 上传成功即落库（失败由 persistSettings 回退并提示）
-      await persistSettings({ logo: logoUrl }, 'Logo 已更新')
-    } catch {
-      toast.error('Logo 上传失败')
-    } finally {
-      setUploadingLogo(false)
-      if (fileInputRef.current) fileInputRef.current.value = ''
-    }
-  }
 
   useEffect(() => {
     void loadSettings()
-    if (variant === 'business') {
-      void loadBriefingConfig()
-      void loadPaymentQrcodes()
-    }
-  }, [variant, loadSettings, loadBriefingConfig, loadPaymentQrcodes])
+    void loadBriefingConfig()
+  }, [loadSettings, loadBriefingConfig])
 
   return (
     <div className="space-y-6">
@@ -879,137 +721,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
         <div className="text-sm text-neutral-500 py-8 text-center">加载中…</div>
       ) : (
         <div className="space-y-6">
-          {variant === 'profile' && (
-            <>
-          <div>
-            <label className="block text-sm font-medium text-neutral-700 mb-1.5">
-              公司名称 <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              aria-label="公司名称"
-              /* 机器锚点（issue #6825）：类级守卫「域是可写的」按各域面板里的**可编辑控件锚点**
-                 判「这一域今天还能不能改」（台账 =
-                 `frontend/admin-web/tests/unit/lib/domain-write-surface-ledger.ts`）。 */
-              data-testid="settings-enterprise-name"
-              /* 域写面出口标记（issue #6825）：本域失焦即保存（`commitCompanyName`）⇒ 输入框自身就是写出口 */
-              data-write-exit="enterprise"
-              className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-              value={settings.companyName}
-              onChange={(e) => setSettings({ ...settings, companyName: e.target.value })}
-              onBlur={commitCompanyName}
-            />
-          </div>
-
-          {/* 单据抬头（issue #10373）：打印报价单 / 销售单 / 加工单时印在纸上的企业名称 + 地址 + 电话，
-              可维护多条；打印预览默认用默认抬头并可切换。 */}
-          <DocHeadersPanel defaultCompanyName={settings.companyName} />
-
-          {/* 打印字段（issue #10475 / #10491）：已移到打印预览的「打印设置」里，不再在企业信息页设置 */}
-
-          {/* 企业编码（issue #5485）：员工登录标识 `用户名@企业编码` 的后半段。
-              ⚠️ 这是全员登录的凭据组成部分 —— 改了它，员工手上的登录方式就变了，
-              所以既要能改（新企业要设可读编码），也要把影响说清楚。 */}
-          <div>
-            <label className="block text-sm font-medium text-neutral-700 mb-1.5">企业编码</label>
-            <input
-              type="text"
-              className="w-full h-9 px-3 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-              placeholder="如 caiyuan"
-              value={settings.code || ''}
-              onChange={(e) => setSettings({ ...settings, code: e.target.value })}
-              onBlur={commitCode}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-neutral-700 mb-1.5">Logo</label>
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 bg-neutral-100 rounded-lg flex items-center justify-center border border-neutral-200 overflow-hidden">
-                {settings.logo && !logoPreviewError ? (
-                  <Image
-                    src={settings.logo}
-                    alt="Logo"
-                    width={64}
-                    height={64}
-                    className="w-full h-full object-cover rounded-lg"
-                    unoptimized
-                    onError={() => setLogoPreviewError(true)}
-                  />
-                ) : (
-                  <Building2 className="w-8 h-8 text-neutral-400" />
-                )}
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()} loading={uploadingLogo}>上传 Logo</Button>
-                  {settings.logo && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={async () => {
-                        setSettings((prev) => ({ ...prev, logo: '' }))
-                        setLogoPreviewError(false)
-                        // #5899：移除也即时落库（不再需要点底部「保存」）
-                        await persistSettings({ logo: '' }, 'Logo 已移除')
-                      }}
-                    >
-                      移除 Logo
-                    </Button>
-                  )}
-                </div>
-                <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleLogoUpload} />
-              </div>
-            </div>
-          </div>
-            </>
-          )}
-
-          {variant === 'business' && (
-            <>
-          {/* 收款码（issue #7219）：企业信息域内上传；端点 system:manage ⇒ 仅管理员可改。
-              报价单右上角直接印这张码（缺码整块不出现，不画假码）。 */}
-          <div className="border-t border-neutral-100 pt-6" data-testid="settings-payment-qrcodes">
-            <div className="flex items-start gap-3 mb-4">
-              <div className="w-9 h-9 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
-                <QrCode className="w-5 h-5 text-primary-600" />
-              </div>
-              <div>
-                <h3 className="text-base font-semibold text-neutral-900">收款码</h3>
-              </div>
-            </div>
-            <div className="max-w-sm rounded-lg border border-neutral-200 p-3" data-testid="payment-qrcode-card">
-              <div className="flex items-center gap-3">
-                <div className="w-20 h-20 bg-neutral-50 rounded-lg border border-neutral-200 flex items-center justify-center overflow-hidden">
-                  {paymentQr?.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={paymentQr.imageUrl} alt="收款码" className="w-full h-full object-contain" />
-                  ) : (
-                    <QrCode className="w-8 h-8 text-neutral-300" />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <div className="mt-1.5">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => paymentQrInputRef.current?.click()}
-                      loading={uploadingPaymentQr}
-                    >
-                      {paymentQr?.imageUrl ? '更换收款码' : '上传收款码'}
-                    </Button>
-                  </div>
-                  <input
-                    ref={paymentQrInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    onChange={(e) => void handlePaymentQrUpload(e)}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
 
           {/* 启用批量派单（issue #10026）：默认关闭。关闭 ⇒ 订单创建后直接下发加工（跳过批量派单）；
               开启 ⇒ 订单进入批量派单流程（自动成批 / 页面手动合并派单）。 */}
@@ -1172,8 +883,6 @@ function EnterpriseDomainPanel({ variant = 'profile' }: { variant?: 'profile' | 
               </div>
             )}
           </div>
-            </>
-          )}
         </div>
       )}
     </div>

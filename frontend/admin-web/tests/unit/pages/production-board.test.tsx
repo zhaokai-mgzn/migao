@@ -185,7 +185,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     //    issue #5034 / #5177 / #5159 / #5191 先后往本组加过 4 项，**#5271 把它们中的 3 项搬走**。
     // 🔴 #5778（用户裁定「加工项应该属于生产管理」）：加工项管理自「商品与加工项」组**移入本组**
     //    ⇒ 4 → 5 项；#5778 之后 #6580（2026-10-09 用户裁定）**把「加工项管理」「工艺配置」两项移除**
-    //    （功能体并入一级项「企业基础设置」页内的配置域）⇒ 5 → **3 项**。
+    //    （功能体并入一级项「生产设置」页内的配置域）⇒ 5 → **3 项**。
     //    旧深链 `/production/processing`、`/production/routings` 保留为**重定向薄壳**（不 404）。
     // 🔴 #8086：质检记录 / 返工单已拆到「质量」组 ⇒ 本组 **3 项**
     expect(links).toHaveLength(2)
@@ -198,7 +198,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     // 旧「工序库」入口不再作为独立菜单项（页面改为重定向，旧深链仍可达）
     expect(Array.from(links).map((a) => a.textContent).join('|')).not.toContain('工序库')
     // 🔴 #6580：两个合并项（加工项管理 / 工艺配置）**已不再是菜单项** —— 反向断言（它们的功能体在
-    // 企业基础设置页内，结构与图标断言在 processing-merged.test.tsx / production-routings.test.tsx）。
+    // 生产设置页内，结构与图标断言在 processing-merged.test.tsx / production-routings.test.tsx）。
     expect(Array.from(links).map((a) => a.textContent).join('|')).not.toContain('加工项管理')
     expect(Array.from(links).map((a) => a.textContent).join('|')).not.toContain('工艺配置')
     // issue #5271：面料三项也不在本组（移入「仓储与物料」组）；issue #7369：单据三项再拆去「供应链」
@@ -282,12 +282,12 @@ describe('生产管理菜单入口（侧边栏）', () => {
     }
     const hrefs = Array.from(document.querySelectorAll('a')).map((a) => a.getAttribute('href'))
     // 🔴 #6580：24 项 → 21 项（生产管理组 5 → 3；「参数总览」一级项随页合并撤销、
-    // 一级项席位改「企业基础设置」）；🔴 #7087：「工作台」组撤销（经营看板 → 最前席位、
+    // 一级项席位改「生产设置」）；🔴 #7087：「工作台」组撤销（经营看板 → 最前席位、
     // 每日简报 → 删除）⇒ 20 项；🔴 #7140：生产管理组 +「质检记录」⇒ 21 项；
     // 🔴 2026-10-20（issue #7369）：新增「供应链」组（组内项总数不变 ⇒ 项数不变）。
     // 🔴 2026-10-22（#7375 段 3）：交易管理 +「价格本」⇒ 组内 20 项 ⇒ 全站 25 项
     // 🔴 2026-10-24（issue #7593）：「审批中心」撤出侧边栏（入口改顶栏）⇒ 28 → **27**
-    expect(hrefs).toHaveLength(28) // 27 项 = 最前席位 1（#8852 合并经营数据面两页）+ 组内 24（#7369：+供应商 / +采购单；#7375：+价格本；#7593：-审批中心）+ 尾席位 1 + 尾部独立项 1（见 menu-nav.test.ts）
+    expect(hrefs).toHaveLength(29) // 27 项 = 最前席位 1（#8852 合并经营数据面两页）+ 组内 24（#7369：+供应商 / +采购单；#7375：+价格本；#7593：-审批中心）+ 尾席位 1 + 尾部独立项 1（见 menu-nav.test.ts）
     expect(hrefs).not.toContain('/processing-orders')
   })
 

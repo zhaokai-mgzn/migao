@@ -67,14 +67,14 @@ const ROUTE_BREADCRUMB_MAP: Array<{
   // issue #4357：加工单并入生产管理组 ⇒ 本目录下只剩「生产明细」子路由（列表页已重定向）
   { match: (p) => p.startsWith('/processing-orders'), crumbs: [{ label: '生产管理' }, { label: '生产明细' }] },
   // 🔴 2026-10-09（issue #6580）：旧「加工项管理」入口 `/processing` 的兜底面包屑已并入下方
-  // 「企业基础设置」那条合并条目（三个旧前缀同一处理）—— 该菜单项已移除，面包屑末项必须仍是
+  // 「生产设置」那条合并条目（三个旧前缀同一处理）—— 该菜单项已移除，面包屑末项必须仍是
   // **真实存在的侧边栏菜单名**（§15.2 的可执行定义在 `menu-breadcrumb-coverage.test.tsx`）。
 
   // 生产管理组（与侧边栏"生产管理"分组对齐，issue #4357 补 —— 此前本组**无任何面包屑条目**
   // ⇒ 落进兜底分支显示「工作台 > 经营看板」，§15.2「面包屑与侧边栏菜单名一致」不成立）
   // 顺序敏感：更具体的子路径必须先于 /production
   // 🔴 2026-10-09（issue #6580）：三个**旧深链**（菜单项已移除、页面保留为重定向薄壳）统一兜底到
-  // 合并后的入口「企业基础设置」（**一级项** ⇒ 面包屑单级，与 `/products`、`/notifications` 同口径）：
+  // 合并后的入口「生产设置」（**一级项** ⇒ 面包屑单级，与 `/products`、`/notifications` 同口径）：
   //   · `/production/processing`（原「加工项管理」）→ `/settings?domain=processing-fee`
   //   · `/production/processing-fees`（同上页的第二个 tab）→ 同前
   //   · `/production/routings`（原「工艺配置」）→ `/settings?domain=craft-route`
@@ -83,7 +83,7 @@ const ROUTE_BREADCRUMB_MAP: Array<{
   {
     match: (p) =>
       p.startsWith('/production/processing') || p.startsWith('/production/routings') || p.startsWith('/processing'),
-    crumbs: [{ label: '企业基础设置' }],
+    crumbs: [{ label: '生产设置' }],
   },
   // 批量派单（issue #5177）：**必须排在 `/production` 之前** —— 本表是 `find` 取**首个命中**，
   // `/production` 那条会抢走 `/production/pool`（面包屑会退化成「作业看板」= §15.2 不成立）。
@@ -158,10 +158,12 @@ const ROUTE_BREADCRUMB_MAP: Array<{
   // 参数总览（issue #6573）：**一级菜单项**（不属于任何组）⇒ 面包屑单级，与「商品管理」「通知中心」同口径。
   // ⚠️ 2026-10-09（issue #6580）：原 `/settings/params` 一级项已撤掉（内容回到 `/settings` 页内的
   // 配置域）⇒ 该条面包屑随之删除，`/settings` 的层级由「组织管理 > 企业基础信息」改为**单级**
-  // 「企业基础设置」（它现在是尾部独立项，**没有父组**，与「通知中心」同口径）。
+  // 「生产设置」（它现在是尾部独立项，**没有父组**，与「通知中心」同口径）。
+  // 企业资料（issue #10828）：二级菜单挂在「组织管理」下；必须排在 `/settings` 父前缀之前（find 取首个命中）。
+  { match: (p) => p.startsWith('/settings/enterprise'), crumbs: [{ label: '组织管理' }, { label: '企业资料' }] },
   // 操作日志（issue #10561）：二级菜单挂在「组织管理」下；必须排在 `/settings` 父前缀之前（find 取首个命中）。
   { match: (p) => p.startsWith('/settings/audit-logs'), crumbs: [{ label: '组织管理' }, { label: '操作日志' }] },
-  { match: (p) => p.startsWith('/settings'), crumbs: [{ label: '企业基础设置' }] },
+  { match: (p) => p.startsWith('/settings'), crumbs: [{ label: '生产设置' }] },
 
   // 通知中心（独立菜单，全员可见，与顶栏铃铛一致）
   { match: (p) => p.startsWith('/notifications'), crumbs: [{ label: '通知中心' }] },

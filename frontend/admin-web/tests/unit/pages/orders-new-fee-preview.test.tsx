@@ -683,7 +683,7 @@ describe('下单页加工费计价预览接线（#4450）', () => {
  *
  * ⚠️ 口径沿革（issue #6839 = B1 包）：后端 hint 此前给的是**路径**
  * （`ProcessingFeeCalculator.PRICING_ENTRY = "/production/processing-fees"`），2026-10-13 起改为
- * **页名**「企业基础设置 → 加工费组合」（URL 属内部标识，不再下发）。
+ * **页名**「生产设置 → 加工费组合」（URL 属内部标识，不再下发）。
  * ⇒ 本判据的**意图一字未变**（前端一键直达的入口必须与**后端下发的**入口同源、不另写第二份坐标），
  * 变的只是真值形态：**抽指针串**，不再抽 URL。
  *
@@ -704,13 +704,13 @@ const backendPricingPointer = (): string => {
   const literals = [...src.matchAll(/"([^"\n]*)"/g)].map((m) => m[1])
   const pointers = [
     ...new Set(
-      literals.flatMap((lit) => [...lit.matchAll(/「(企业基础设置 → [^」]+)」/g)].map((x) => x[1]))
+      literals.flatMap((lit) => [...lit.matchAll(/「(生产设置 → [^」]+)」/g)].map((x) => x[1]))
     ),
   ]
-  const hit = pointers.find((p) => p === '企业基础设置 → 加工费组合')
+  const hit = pointers.find((p) => p === '生产设置 → 加工费组合')
   if (!hit) {
     throw new Error(
-      `后端 ProcessingFeeCalculator 的字面量里找不到「企业基础设置 → 加工费组合」指针（现取域指针 = ${JSON.stringify(
+      `后端 ProcessingFeeCalculator 的字面量里找不到「生产设置 → 加工费组合」指针（现取域指针 = ${JSON.stringify(
         pointers
       )}）—— 判据前提失效：B1/issue #6839 之后后端口径 = 页名，不再是 URL`
     )

@@ -207,7 +207,7 @@ interface TaskCardPrintProps {
   inline?: boolean
   className?: string
   /**
-   * 租户级专属唛类别（企业基础设置 → 特殊选项，issue #10393）。
+   * 租户级专属唛类别（生产设置 → 特殊选项，issue #10393）。
    * 缺省 = 内置口径（余料带回 / 绑带），与升级前行为一致。
    */
   washLabelOptionGroups?: readonly WashLabelOptionGroup[]
