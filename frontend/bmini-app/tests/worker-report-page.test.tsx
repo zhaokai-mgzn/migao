@@ -53,6 +53,9 @@ jest.mock('../src/services/productionService', () => ({
   scanResolve: jest.fn(),
   completeByScan: jest.fn(),
 }))
+jest.mock('../src/services/workerProductionBatchService', () => ({
+  searchBatchCandidates: jest.fn(),
+}))
 jest.mock('../src/services/workerReworkService', () => ({
   reportRework: jest.fn(),
 }))
@@ -78,6 +81,7 @@ import Taro from '@tarojs/taro'
 import WorkerReportPage from '../src/pages/worker/report/index'
 import { fetchCurrentWorker, fetchWorkerPages } from '../src/services/workerService'
 import { completeByScan, scanResolve } from '../src/services/productionService'
+import { searchBatchCandidates } from '../src/services/workerProductionBatchService'
 import { reportRework } from '../src/services/workerReworkService'
 import { printRowsLabel } from '../src/utils/inbound/labelPrint'
 import { createPrintTransport } from '../src/utils/inbound/terminalTransport'
@@ -133,6 +137,7 @@ const mockFetchWorker = fetchCurrentWorker as jest.Mock
 const mockFetchPages = fetchWorkerPages as jest.Mock
 const mockResolve = scanResolve as jest.Mock
 const mockComplete = completeByScan as jest.Mock
+const mockSearchBatch = searchBatchCandidates as jest.Mock
 const mockReportRework = reportRework as jest.Mock
 const mockPrintRows = printRowsLabel as jest.Mock
 const mockCreateTransport = createPrintTransport as jest.Mock
@@ -253,6 +258,7 @@ describe('扫码报工页（issue #7812）', () => {
     delete (window as any).migaoTerminal
     ;(Taro as any).__clearStorage()
     mockFetchPages.mockResolvedValue({ pages: ['report'], unread: false, unauthorized: false })
+    mockSearchBatch.mockResolvedValue({ success: true, data: { batch_candidates: [] } })
     mockReportRework.mockResolvedValue({
       success: true,
       data: { rework_no: 'FG-0001', status: 'draft' },
@@ -968,6 +974,7 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     jest.clearAllMocks()
     ;(Taro as any).__clearStorage()
     mockFetchPages.mockResolvedValue({ pages: ['report'], unread: false, unauthorized: false })
+    mockSearchBatch.mockResolvedValue({ success: true, data: { batch_candidates: [] } })
     mockReportRework.mockResolvedValue({
       success: true,
       data: { rework_no: 'FG-0001', status: 'draft' },
@@ -1188,22 +1195,104 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     mockComplete.mockResolvedValue(RECEIPT)
     await scanByManual('ab12cd34')
 
-    expect(await screen.findByTestId('worker-report-batch-candidates')).toBeTruthy()
-    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-ASSIGNED')
+    // issue #10798：候选列表不再常驻 —— 未点击输入框时不出现
+    await screen.findByTestId('worker-report-batch')
+    expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
+    mockSearchBatch.mockImplementation(async (_operationId: string, keyword: string) => ({
+      success: true,
+      data: {
+        batch_candidates: [
+          { batch_no: 'PC-ASSIGNED', remaining_meters: 12, enough: true },
+          { batch_no: 'PC-OTHER', remaining_meters: 12, enough: true },
+        ].filter((candidate) => candidate.batch_no.toLowerCase().includes(keyword.toLowerCase())),
+      },
+    }))
+    // 点击输入框 ⇒ 先展示满足条件的批次（不输入关键词，空关键词 = 前 8 条）
+    fireEvent.focus(screen.getByTestId('worker-report-batch-input'))
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', ''))
+    expect((await screen.findByTestId('worker-report-batch-candidates')).textContent).toContain('PC-ASSIGNED')
+    // 输入关键词 ⇒ 在满足条件的批次里模糊匹配（结果来自服务端）
+    fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'pc-o' } })
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', 'pc-o'))
+    await waitFor(() =>
+      expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-OTHER'))
     expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余 12.00 米')
-    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余量不足')
+    expect(screen.getByTestId('worker-report-batch-candidates').textContent).not.toContain('余量不足')
+    expect(screen.getByTestId('worker-report-batch-candidates').textContent).not.toContain('PC-ASSIGNED')
     expect(mockComplete).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByTestId('worker-report-batch-candidate-1'))
+    fireEvent.click(screen.getByTestId('worker-report-batch-candidate-0'))
     await waitFor(() =>
       expect((screen.getByTestId('worker-report-batch-input') as any).value).toBe('PC-OTHER'))
     expect(screen.getByTestId('worker-report-batch-mismatch').textContent).toContain('PC-OTHER')
+    // 点选后候选列表收起
+    expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
     expect(mockComplete).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('worker-report-submit'))
     await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
     expect(mockComplete.mock.calls[0][3]).toEqual(
       expect.objectContaining({ batch_no: 'PC-OTHER' }),
     )
+  })
+
+  it('⑭-i 批次候选只在输入搜索后出现；无匹配给提示，清空即收起（issue #10798）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...BOUND_VIEW,
+        operation: { ...BOUND_VIEW.operation!, logical_name: '裁剪' },
+        batch_required: true,
+        batch_no: 'PC-ASSIGNED',
+        batch_candidates: [
+          { batch_no: 'PC-ASSIGNED', remaining_meters: 12, enough: true },
+          { batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false },
+        ],
+      },
+    })
+    mockSearchBatch.mockImplementation(async (_operationId: string, keyword: string) => ({
+      success: true,
+      data: {
+        batch_candidates: [
+          { batch_no: 'PC-ASSIGNED', remaining_meters: 12, enough: true },
+          { batch_no: 'PC-OTHER', remaining_meters: 12, enough: true },
+        ].filter((candidate) => candidate.batch_no.toLowerCase().includes(keyword.toLowerCase())),
+      },
+    }))
+    await scanByManual('ab12cd34')
+    await screen.findByTestId('worker-report-batch')
+    // 预填了分配批次也不自动展开候选，且不触发搜索
+    expect((screen.getByTestId('worker-report-batch-input') as any).value).toBe('PC-ASSIGNED')
+    expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
+    expect(mockSearchBatch).not.toHaveBeenCalled()
+
+    // 点击输入框 ⇒ 先展示满足条件的批次（空关键词）
+    fireEvent.focus(screen.getByTestId('worker-report-batch-input'))
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', ''))
+    await waitFor(() =>
+      expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-ASSIGNED'))
+
+    // 输入关键词 ⇒ 模糊匹配；无匹配给提示
+    fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'ZZZ' } })
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', 'ZZZ'))
+    await screen.findByTestId('worker-report-batch-no-match')
+    expect(screen.getByTestId('worker-report-batch-no-match').textContent).toContain('没有匹配')
+    expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull()
+
+    fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'other' } })
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', 'other'))
+    await waitFor(() =>
+      expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-OTHER'))
+    expect(screen.queryByTestId('worker-report-batch-no-match')).toBeNull()
+
+    // 清空关键词 ⇒ 回到满足条件的前 8 条
+    fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: '' } })
+    await waitFor(() =>
+      expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-ASSIGNED'))
+
+    // 失焦 ⇒ 收起候选列表
+    fireEvent.blur(screen.getByTestId('worker-report-batch-input'))
+    await waitFor(() => expect(screen.queryByTestId('worker-report-batch-candidates')).toBeNull())
   })
 
   it('⑭-h 裁剪批次确认区块在「本部位生产信息」之前，工人第一屏可见（issue #10223）', async () => {

@@ -240,4 +240,23 @@ class WorkerProductionControllerTest {
                 .isEqualTo("worker-zhang");
         assertThat(captor.getValue().source()).isEqualTo(WorkerIdentity.SOURCE_SERVER_SESSION);
     }
+
+    @Test
+    @DisplayName("#10798 裁剪批次搜索：无 session ⇒ 401 不进服务层；有 session ⇒ 透传 operation_id + keyword")
+    void batchCandidatesRequiresWorkerSessionAndPassesKeyword() throws Exception {
+        when(workerSessionService.resolveIdentity(any())).thenReturn(null);
+        mockMvc.perform(get("/api/worker/production/batch-candidates")
+                        .param("operation_id", "op-cut").param("keyword", "PC-2612"))
+                .andExpect(status().isUnauthorized());
+        verify(productionService, never()).cuttingBatchSearch(any(), any(), any());
+
+        when(workerSessionService.resolveIdentity("sess-1")).thenReturn(ZHANG);
+        when(productionService.cuttingBatchSearch(TENANT, "op-cut", "PC-2612"))
+                .thenReturn(java.util.List.of(Map.of("batch_no", "PC-261227-002")));
+        mockMvc.perform(get("/api/worker/production/batch-candidates")
+                        .param("operation_id", "op-cut").param("keyword", "PC-2612")
+                        .header(WorkerSessionService.SESSION_HEADER, "sess-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.batch_candidates[0].batch_no").value("PC-261227-002"));
+    }
 }

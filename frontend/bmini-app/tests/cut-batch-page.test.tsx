@@ -44,6 +44,10 @@ jest.mock('../src/services/workerService', () => ({
   workerLogin: jest.fn(),
 }))
 
+jest.mock('../src/services/workerProductionBatchService', () => ({
+  searchBatchCandidates: jest.fn(),
+}))
+
 jest.mock('../src/services/cutBatchService', () => {
   const actual = jest.requireActual('../src/services/cutBatchService')
   return {
@@ -57,12 +61,14 @@ import Taro from '@tarojs/taro'
 import WorkerCutBatchPage from '../src/pages/worker/cut-batch/index'
 import { fetchCurrentWorker } from '../src/services/workerService'
 import { fetchCutBatch, reportCutBatch } from '../src/services/cutBatchService'
+import { searchBatchCandidates } from '../src/services/workerProductionBatchService'
 import { setWorkerSessionId, clearWorkerSession } from '../src/utils/workerSession'
 import { resolveScanLanding } from '../src/utils/scanInput'
 
 const mockFetchWorker = fetchCurrentWorker as jest.Mock
 const mockFetchCutBatch = fetchCutBatch as jest.Mock
 const mockReport = reportCutBatch as jest.Mock
+const mockSearchBatch = searchBatchCandidates as jest.Mock
 
 const WORKER = {
   session_id: 'sess-1',
@@ -166,6 +172,7 @@ beforeEach(() => {
   mockFetchWorker.mockResolvedValue(response(WORKER))
   mockFetchCutBatch.mockResolvedValue(response(DATA))
   mockReport.mockResolvedValue(response({ reported_sets: 1, reported_operations: 1, items: [] }))
+  mockSearchBatch.mockResolvedValue({ success: true, data: { batch_candidates: [] } })
 })
 
 afterEach(() => {
@@ -245,6 +252,59 @@ describe('整单批量裁剪页（issue #10453）', () => {
       target: { value: 'PC-actual' },
     })
     expect((screen.getByTestId('cut-batch-submit') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('批次候选只在输入搜索后出现（服务端同 SKU 模糊找），点选填入后收起（issue #10798）', async () => {
+    setWorkerSessionId('sess-1')
+    const withCandidates = JSON.parse(JSON.stringify(DATA))
+    withCandidates.sets[0].cut_operations[0].batch_candidates = [
+      { batch_no: 'PC-1', remaining_meters: 12, enough: true },
+      { batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false },
+    ]
+    mockFetchCutBatch.mockResolvedValue(response(withCandidates))
+    mockSearchBatch.mockImplementation(async (_operationId: string, keyword: string) => ({
+      success: true,
+      data: {
+        batch_candidates: [
+          { batch_no: 'PC-1', remaining_meters: 12, enough: true },
+          { batch_no: 'PC-OTHER', remaining_meters: 12, enough: true },
+        ].filter((candidate) => candidate.batch_no.toLowerCase().includes(keyword.toLowerCase())),
+      },
+    }))
+    render(<WorkerCutBatchPage />)
+
+    await waitFor(() => expect(screen.getByTestId('cut-batch-batch-input-op-1')).toBeTruthy())
+    // 未点击输入框 ⇒ 不展示候选，也不触发搜索
+    expect(screen.queryByTestId('cut-batch-batch-candidates-op-1')).toBeNull()
+    expect(mockSearchBatch).not.toHaveBeenCalled()
+
+    // 点击输入框 ⇒ 先展示满足条件的批次（空关键词 = 前 8 条）
+    fireEvent.focus(screen.getByTestId('cut-batch-batch-input-op-1'))
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', ''))
+    expect((await screen.findByTestId('cut-batch-batch-candidates-op-1')).textContent).toContain('PC-1')
+
+    fireEvent.change(screen.getByTestId('cut-batch-batch-input-op-1'), { target: { value: 'ZZZ' } })
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', 'ZZZ'))
+    await screen.findByTestId('cut-batch-batch-no-match-op-1')
+    expect(screen.getByTestId('cut-batch-batch-no-match-op-1').textContent).toContain('没有匹配')
+    expect(screen.queryByTestId('cut-batch-batch-candidates-op-1')).toBeNull()
+
+    fireEvent.change(screen.getByTestId('cut-batch-batch-input-op-1'), { target: { value: 'other' } })
+    await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', 'other'))
+    const list = await screen.findByTestId('cut-batch-batch-candidates-op-1')
+    expect(list.textContent).toContain('PC-OTHER')
+    expect(list.textContent).not.toContain('PC-1 ')
+
+    fireEvent.click(screen.getByTestId('cut-batch-batch-candidate-op-1-0'))
+    expect((screen.getByTestId('cut-batch-batch-input-op-1') as any).value).toBe('PC-OTHER')
+    expect(screen.queryByTestId('cut-batch-batch-candidates-op-1')).toBeNull()
+
+    // 再点输入框 ⇒ 重新展示候选；失焦 ⇒ 收起
+    fireEvent.focus(screen.getByTestId('cut-batch-batch-input-op-1'))
+    expect((await screen.findByTestId('cut-batch-batch-candidates-op-1')).textContent).toContain('PC-1')
+    fireEvent.blur(screen.getByTestId('cut-batch-batch-input-op-1'))
+    await waitFor(() =>
+      expect(screen.queryByTestId('cut-batch-batch-candidates-op-1')).toBeNull())
   })
 
   it('F12 没读到整单码不假设微信（issue #10631）', async () => {

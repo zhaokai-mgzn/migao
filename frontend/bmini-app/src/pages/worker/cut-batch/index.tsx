@@ -6,7 +6,7 @@
  *
  * 只报裁剪组工序；计件/批次/CAS/完工仍由服务端 `ProductionCutBatchService` 一次事务落账。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { Button, Input, Text, View } from '@tarojs/components'
 import WorkerLoginForm, {
@@ -19,10 +19,12 @@ import {
   fetchCutBatch,
   newCutBatchRequestId,
   reportCutBatch,
+  type CutBatchCandidate,
   type CutBatchData,
   type CutBatchOperation,
   type CutPlanRow,
 } from '../../../services/cutBatchService'
+import { searchBatchCandidates } from '../../../services/workerProductionBatchService'
 import {
   buildCutBatchPayload,
   cutBatchSetStatusText,
@@ -111,6 +113,43 @@ export default function WorkerCutBatchPage() {
   const [success, setSuccess] = useState('')
   const [selection, setSelection] = useState<CutBatchSelection>({})
   const [batches, setBatches] = useState<CutBatchBatchValues>({})
+  /**
+   * 每项「实际批次」输入框的候选列表（issue #10798）：
+   *  · 点输入框（focus）⇒ 先展示服务端给的「余量够裁剪」的同 SKU 前 8 条；
+   *  · 输入关键词 ⇒ 在满足条件的批次里做模糊匹配；
+   *  · 点选候选 / 失焦即收起。
+   */
+  const [batchOpen, setBatchOpen] = useState<Record<string, boolean>>({})
+  /** 每项搜索词（'' = 未输入，展示前 8 条满足条件的批次） */
+  const [batchSearch, setBatchSearch] = useState<Record<string, string>>({})
+  /** 每项搜索回执（缺键 = 还在搜；null = 搜索失败；数组 = 结果） */
+  const [batchResults, setBatchResults] = useState<Record<string, CutBatchCandidate[] | null>>({})
+  const batchSearchSeqRef = useRef<Record<string, number>>({})
+  const batchBlurTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+
+  useEffect(() => () => {
+    Object.values(batchBlurTimersRef.current).forEach((timer) => clearTimeout(timer))
+  }, [])
+
+  /** 拉取某项的候选批次：空关键词 = 前 8 条够裁批次；有关键词 = 模糊匹配。 */
+  const loadBatchCandidates = useCallback((operationId: string, keyword: string) => {
+    const seq = (batchSearchSeqRef.current[operationId] ?? 0) + 1
+    batchSearchSeqRef.current[operationId] = seq
+    setBatchResults((prev) => {
+      const next = { ...prev }
+      delete next[operationId]
+      return next
+    })
+    void searchBatchCandidates(operationId, keyword.trim()).then((res) => {
+      if (batchSearchSeqRef.current[operationId] !== seq) return
+      setBatchResults((prev) => ({
+        ...prev,
+        [operationId]: res.success
+          ? ((res.data?.batch_candidates ?? []) as CutBatchCandidate[])
+          : null,
+      }))
+    })
+  }, [])
   const [submitting, setSubmitting] = useState(false)
 
   const load = useCallback(async () => {
@@ -146,6 +185,9 @@ export default function WorkerCutBatchPage() {
     setData(res.data)
     setSelection(defaultCutBatchSelection(res.data))
     setBatches(defaultCutBatchValues(res.data))
+    setBatchOpen({})
+    setBatchSearch({})
+    setBatchResults({})
     setState('ready')
   }, [code])
 
@@ -408,25 +450,101 @@ export default function WorkerCutBatchPage() {
                             className='cut-batch-page__input'
                             data-testid={`cut-batch-batch-input-${op.operation_id}`}
                             value={batches[op.operation_id] ?? ''}
-                            placeholder='照卷上批次号填写'
-                            onInput={(event: any) =>
-                              setBatchValue(op.operation_id, String(event?.detail?.value ?? ''))
-                            }
+                            placeholder='点此查看可用批次，输入批次号搜索'
+                            onFocus={() => {
+                              const timer = batchBlurTimersRef.current[op.operation_id]
+                              if (timer) {
+                                clearTimeout(timer)
+                                delete batchBlurTimersRef.current[op.operation_id]
+                              }
+                              setBatchSearch((prev) => ({ ...prev, [op.operation_id]: '' }))
+                              setBatchOpen((prev) => ({ ...prev, [op.operation_id]: true }))
+                              loadBatchCandidates(op.operation_id, '')
+                            }}
+                            onBlur={() => {
+                              const timer = batchBlurTimersRef.current[op.operation_id]
+                              if (timer) clearTimeout(timer)
+                              batchBlurTimersRef.current[op.operation_id] = setTimeout(() => {
+                                setBatchOpen((prev) => ({ ...prev, [op.operation_id]: false }))
+                              }, 150)
+                            }}
+                            onInput={(event: any) => {
+                              const value = String(event?.detail?.value ?? '')
+                              setBatchSearch((prev) => ({ ...prev, [op.operation_id]: value }))
+                              setBatchOpen((prev) => ({ ...prev, [op.operation_id]: true }))
+                              setBatchValue(op.operation_id, value)
+                              loadBatchCandidates(op.operation_id, value)
+                            }}
                           />
-                          {(op.batch_candidates ?? []).length > 0 ? (
-                            <View className='cut-batch-page__candidates'>
-                              {(op.batch_candidates ?? []).map((candidate) => (
-                                <Button
-                                  key={candidate.batch_no}
-                                  className='cut-batch-page__candidate'
-                                  onClick={() => setBatchValue(op.operation_id, candidate.batch_no)}
+                          {(() => {
+                            if (!batchOpen[op.operation_id]) return null
+                            const query = (batchSearch[op.operation_id] ?? '').trim()
+                            const results = batchResults[op.operation_id]
+                            if (results === undefined) {
+                              return (
+                                <Text
+                                  className='cut-batch-page__hint'
+                                  data-testid={`cut-batch-batch-searching-${op.operation_id}`}
                                 >
-                                  {candidate.batch_no}
-                                  {candidate.remaining_meters != null ? ` · 余${fmt(candidate.remaining_meters)}m` : ''}
-                                </Button>
-                              ))}
-                            </View>
-                          ) : null}
+                                  搜索中…
+                                </Text>
+                              )
+                            }
+                            if (results === null) {
+                              return (
+                                <Text
+                                  className='cut-batch-page__hint'
+                                  data-testid={`cut-batch-batch-search-failed-${op.operation_id}`}
+                                >
+                                  搜索失败，可直接照卷上批次号填写
+                                </Text>
+                              )
+                            }
+                            if (results.length === 0) {
+                              return (
+                                <Text
+                                  className='cut-batch-page__hint'
+                                  data-testid={`cut-batch-batch-no-match-${op.operation_id}`}
+                                >
+                                  {query === ''
+                                    ? '没有余量够裁剪的候选批次（照卷上批次号填写即可）'
+                                    : '没有匹配的候选批次（照卷上批次号填写即可）'}
+                                </Text>
+                              )
+                            }
+                            return (
+                              <View
+                                className='cut-batch-page__candidates'
+                                data-testid={`cut-batch-batch-candidates-${op.operation_id}`}
+                              >
+                                {results.map((candidate, index) => (
+                                  <Button
+                                    key={candidate.batch_no}
+                                    className='cut-batch-page__candidate'
+                                    data-testid={`cut-batch-batch-candidate-${op.operation_id}-${index}`}
+                                    onClick={() => {
+                                      const timer = batchBlurTimersRef.current[op.operation_id]
+                                      if (timer) {
+                                        clearTimeout(timer)
+                                        delete batchBlurTimersRef.current[op.operation_id]
+                                      }
+                                      setBatchValue(op.operation_id, candidate.batch_no)
+                                      setBatchSearch((prev) => ({ ...prev, [op.operation_id]: '' }))
+                                      setBatchOpen((prev) => ({ ...prev, [op.operation_id]: false }))
+                                      setBatchResults((prev) => {
+                                        const next = { ...prev }
+                                        delete next[op.operation_id]
+                                        return next
+                                      })
+                                    }}
+                                  >
+                                    {candidate.batch_no}
+                                    {candidate.remaining_meters != null ? ` · 余${fmt(candidate.remaining_meters)}m` : ''}
+                                  </Button>
+                                ))}
+                              </View>
+                            )
+                          })()}
                         </View>
                       ) : null}
                     </View>
