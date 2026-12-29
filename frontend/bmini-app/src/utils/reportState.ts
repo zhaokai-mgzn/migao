@@ -140,6 +140,8 @@ export interface ReportBatchCandidate {
 /** 扫码解析的一屏（`GET /api/worker/production/scan` 的 `data`；只声明本页用到的键）。 */
 export interface ReportView {
   granularity?: string | null
+  /** 订单 id（V279，issue #10813）：占工移交按订单定位加工单 */
+  order_id?: string | null
   /** 订单信息（issue #10162）：报工详情页此前只剩工序列表 —— 服务端随扫码/选择响应下发 */
   order_no?: string | null
   customer_name?: string | null

@@ -128,6 +128,11 @@ public class ProcessingPositionOperation {
     /** 生产开始标记 */
     private Boolean isStartMarker;
 
+    /** 最近报工人（V92 列；读面/重算使用）。 */
+    private String workerId;
+
+    private String workerName;
+
     public static final String STATUS_PENDING = "pending";
     public static final String STATUS_DONE = "done";
 
@@ -136,6 +141,12 @@ public class ProcessingPositionOperation {
 
     /** 合格累计数量（仅正常报工累加） */
     private BigDecimal doneQty;
+
+    /** 截停继承到本工序的进度（V279，issue #10813）；done_qty = carried_qty + Σ有效 normal 流水。 */
+    private BigDecimal carriedQty;
+
+    /** 继承进度来源的旧工序实例 id（V279，issue #10813；仅供追溯，不跨单回写旧流水）。 */
+    private String carriedFromOperationId;
 
     /**
      * 完成时刻（V92，issue #4698）：**A 模式唯一必需的新增时序列**。

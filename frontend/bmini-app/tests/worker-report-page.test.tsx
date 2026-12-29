@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-086, BM-087, BM-083, BM-084, BM-085, BM-090
+// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-086, BM-087, BM-083, BM-084, BM-085, BM-090, BM-091
 /**
  * 工人**扫码报工页**判据（issue #7812 P2a；页面 = `src/pages/worker/report/index.tsx`）。
  *
@@ -52,6 +52,8 @@ jest.mock('../src/services/workerService', () => ({
 jest.mock('../src/services/productionService', () => ({
   scanResolve: jest.fn(),
   completeByScan: jest.fn(),
+  handoverCandidates: jest.fn(),
+  transferClaim: jest.fn(),
 }))
 jest.mock('../src/services/workerProductionBatchService', () => ({
   searchBatchCandidates: jest.fn(),
@@ -80,7 +82,7 @@ jest.mock('../src/utils/inbound/printCapability', () => ({
 import Taro from '@tarojs/taro'
 import WorkerReportPage from '../src/pages/worker/report/index'
 import { fetchCurrentWorker, fetchWorkerPages } from '../src/services/workerService'
-import { completeByScan, scanResolve } from '../src/services/productionService'
+import { completeByScan, handoverCandidates, scanResolve, transferClaim } from '../src/services/productionService'
 import { searchBatchCandidates } from '../src/services/workerProductionBatchService'
 import { reportRework } from '../src/services/workerReworkService'
 import { printRowsLabel } from '../src/utils/inbound/labelPrint'
@@ -137,6 +139,8 @@ const mockFetchWorker = fetchCurrentWorker as jest.Mock
 const mockFetchPages = fetchWorkerPages as jest.Mock
 const mockResolve = scanResolve as jest.Mock
 const mockComplete = completeByScan as jest.Mock
+const mockHandoverCandidates = handoverCandidates as jest.Mock
+const mockTransferClaim = transferClaim as jest.Mock
 const mockSearchBatch = searchBatchCandidates as jest.Mock
 const mockReportRework = reportRework as jest.Mock
 const mockPrintRows = printRowsLabel as jest.Mock
@@ -1419,4 +1423,29 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     expect(screen.queryByTestId('worker-report-delivery')).toBeNull()
     expect(screen.queryByTestId('worker-report-delivery-line')).toBeNull()
   })
+  it('占工移交：报工成功后出现入口，选同工序工人直接移交（V279，issue #10813）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({ success: true, data: { ...MAIN_VIEW, order_id: 'order-1' } })
+    await scanByManual('ab12cd34')
+    mockComplete.mockResolvedValue({
+      success: true,
+      data: { operation_id: 'op-1', done_qty: 11, status: 'done', order_completed: true,
+        set_completed: true, next_operation: null, next_alternatives: [] },
+    })
+    mockHandoverCandidates.mockResolvedValue({
+      success: true,
+      data: [{ worker_id: 'worker-li', worker_no: 'W-002', worker_name: '李四' }],
+    })
+    mockTransferClaim.mockResolvedValue({ success: true, data: { to_worker_id: 'worker-li' } })
+
+    fireEvent.click(await screen.findByTestId('worker-report-submit'))
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    fireEvent.click(await screen.findByTestId('worker-report-handover-entry'))
+    await waitFor(() => expect(mockHandoverCandidates).toHaveBeenCalledWith('op-1'))
+    fireEvent.click(await screen.findByTestId('worker-report-handover-candidate-worker-li'))
+    fireEvent.click(screen.getByTestId('worker-report-handover-confirm'))
+    await waitFor(() => expect(mockTransferClaim).toHaveBeenCalledWith('order-1', 'op-1', 'worker-li'))
+    expect((await screen.findByTestId('worker-report-handover-notice')).textContent).toContain('已移交给')
+  })
+
 })

@@ -139,6 +139,7 @@ public class OrderStopProductionService {
                     .eq(ProductionWorkLog::getTenantId, tenantId)
                     .eq(ProductionWorkLog::getProcessingOrderId, oldPo.getId())
                     .in(ProductionWorkLog::getOperationId, revokeIds)
+                    .eq(ProductionWorkLog::getWorkType, "normal")
                     .eq(ProductionWorkLog::getDeleted, 0)
                     .isNull(ProductionWorkLog::getVoidedAt));
             voidAffectedSettlements(revokedLogs, tenantId, actor, now);
@@ -150,13 +151,16 @@ public class OrderStopProductionService {
                     .isNull(ProductionWorkLog::getVoidedAt)
                     .set(ProductionWorkLog::getVoidedAt, now)
                     .set(ProductionWorkLog::getVoidedBy, actor)
-                    .set(ProductionWorkLog::getVoidReason, REVOKE_REASON));
+                    .set(ProductionWorkLog::getVoidReason, REVOKE_REASON)
+                    .set(ProductionWorkLog::getVoidSource, "stop_production"));
             for (String id : revokeIds) {
                 positionOperationMapper.update(null, new LambdaUpdateWrapper<ProcessingPositionOperation>()
                         .eq(ProcessingPositionOperation::getId, id)
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
                         .eq(ProcessingPositionOperation::getDeleted, 0)
                         .set(ProcessingPositionOperation::getDoneQty, BigDecimal.ZERO)
+                        .set(ProcessingPositionOperation::getCarriedQty, BigDecimal.ZERO)
+                        .set(ProcessingPositionOperation::getCarriedFromOperationId, null)
                         .set(ProcessingPositionOperation::getStatus, ProcessingPositionOperation.STATUS_PENDING)
                         .set(ProcessingPositionOperation::getDoneAt, null)
                         .set(ProcessingPositionOperation::getStartedAt, null)
@@ -311,6 +315,8 @@ public class OrderStopProductionService {
                     .eq(ProcessingPositionOperation::getTenantId, tenantId)
                     .eq(ProcessingPositionOperation::getDeleted, 0)
                     .set(ProcessingPositionOperation::getDoneQty, carriedDone)
+                    .set(ProcessingPositionOperation::getCarriedQty, carriedDone)
+                    .set(ProcessingPositionOperation::getCarriedFromOperationId, oldOp.getId())
                     .set(ProcessingPositionOperation::getStatus, ProcessingPositionOperation.STATUS_DONE)
                     .set(ProcessingPositionOperation::getDoneAt, oldOp.getDoneAt())
                     .set(ProcessingPositionOperation::getStartedAt, oldOp.getStartedAt())

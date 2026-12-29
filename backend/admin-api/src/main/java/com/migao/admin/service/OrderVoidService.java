@@ -199,7 +199,8 @@ public class OrderVoidService {
                 .isNull(ProductionWorkLog::getVoidedAt)
                 .set(ProductionWorkLog::getVoidedAt, now)
                 .set(ProductionWorkLog::getVoidedBy, actorId)
-                .set(ProductionWorkLog::getVoidReason, reason));
+                .set(ProductionWorkLog::getVoidReason, reason)
+                .set(ProductionWorkLog::getVoidSource, "order_void"));
 
         qualityCheckMapper.update(null, new LambdaUpdateWrapper<QualityCheck>()
                 .in(QualityCheck::getProcessingOrderId, poIds)

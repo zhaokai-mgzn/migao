@@ -126,6 +126,12 @@ public class StockBatchConsumption {
     /** 见 {@link #REASON_PROCESSING_ORDER} / {@link #REASON_PROCESSING_ORDER_CANCELLED} / {@link #REASON_STOCKTAKE} */
     private String reason;
 
+    /** 产生本行消耗的报工流水 id（V279，issue #10813）；撤销/移交按它精确关联。 */
+    private String workLogId;
+
+    /** 产生本行消耗的工序实例 id（V279，issue #10813）。 */
+    private String operationId;
+
     /**
      * 盘点**运行级**幂等键（V143 / issue #5865；形态照 {@code inbound_orders.import_run_id} 的先例）：
      * 同一次盘点提交的重复请求（网络重试 / 用户连点）用同一个 run id ⇒ 部分唯一索引

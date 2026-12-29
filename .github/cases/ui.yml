@@ -8259,3 +8259,26 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-213
+    legacy_id: ""
+    title: "加工单工序进度表提供撤销报工入口（V279）"
+    domains:
+      - ui
+      - production
+    tier: normal
+    tags: [ui, production, revoke, backend-contract, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在加工单生产明细点击某道工序的「撤销报工」"
+    expectations: []
+    data_checks:
+      - "有 onRevoke 时渲染撤销入口；点击把该工序有效报工流水交给回调；无流水的工序按钮禁用。执行点 = ProductionProgressTable.test.tsx 的 onRevoke 用例。"
+    skip_reason: "[backend-contract] 前端组件单测（零 LLM 行为），不进 agent-eval 冒烟"
+    merge_log: "2026-12-29 新增（issue #10813）：撤销报工入口。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ProductionProgressTable.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

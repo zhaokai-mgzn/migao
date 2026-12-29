@@ -89,6 +89,24 @@ public class ProductionWorkLog {
 
     private LocalDate workDate;
 
+    /** 作废来源（V279，issue #10813）：admin_revoke / stop_production / order_void / handover。 */
+    private String voidSource;
+
+    /** 裁剪报工撤销时的库存人工选择（V279）：reversed / kept；NULL = 非裁剪或不涉及批次库存。 */
+    private String voidStockAction;
+
+    /** 当前改记这笔流水的返工单 id（V279，issue #10813）；取消返工时据此还原。 */
+    private String reworkOrderId;
+
+    /** 流水来源（V279）：report 报工 / handover 占工移交。 */
+    private String source;
+
+    /** 占工移交记录 id（V279，issue #10813）。 */
+    private String handoverId;
+
+    /** 被移交的原占工流水 id（V279，issue #10813）。 */
+    private String transferredFromLogId;
+
     /** 订单作废联动标记（V250，issue #10182）；null = 生效。作废后只展示，不参与计件/工资等任何计算。 */
     private OffsetDateTime voidedAt;
 

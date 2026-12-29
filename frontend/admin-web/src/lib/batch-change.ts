@@ -7,6 +7,12 @@ import type { ProductionOperations } from '@/types'
  * 独立于此（types/index.ts 已 LOC 冻结，不再往上加类型）。
  */
 export interface ProductionWorkLog {
+  /** 报工流水 id（V279，issue #10813；撤销报工按它精确指定） */
+  id?: string | null
+  /** 所属工序实例 id（V279，issue #10813） */
+  operation_id?: string | null
+  /** 报工数量（V279；展示/核对用） */
+  qty?: number | null
   /** 工人端快照名（变体名，web 不直接渲染；显示名走 `operationDisplayName`） */
   operation_name?: string | null
   logical_name?: string | null

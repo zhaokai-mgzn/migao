@@ -113,6 +113,8 @@ class ProductionControllerTest {
     @Mock
     private ProcessingOrderMapper processingOrderMapper;
     @Mock
+    private com.migao.admin.service.ProductionProgressService productionProgressService;
+    @Mock
     private ProcessingPositionOperationMapper positionOperationMapper;
     @Mock
     private ProductionWorkLogMapper workLogMapper;
@@ -254,6 +256,8 @@ class ProductionControllerTest {
                 repricingLogMapper);
         org.springframework.test.util.ReflectionTestUtils.setField(controller,
                 "productionInstanceRepricingService", repricingService);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller,
+                "productionProgressService", productionProgressService);
         // 生产待办聚合（issue #5641）：同款字段注入 —— **真实服务**（只 mock Mapper），
         // 「卡在哪」/三态/threshold_source 全部走上面那个真实卡点服务（不复制第二份装配、
         // 不动既有 6 参构造）。⚠️ 本类的 orderQueryService 是替身 ⇒ 发货/待排产判据的**真实行为**
@@ -377,6 +381,21 @@ class ProductionControllerTest {
             """;
 
     // ══════════════════════════ 实例化 ══════════════════════════
+
+    @Test
+    @DisplayName("撤销报工端点：显式流水 id + 原因 + 裁剪库存选择透传")
+    void revokeWorkLogsPassesExplicitIdsAndStockChoice() throws Exception {
+        when(productionProgressService.revoke(eq(ORDER_ID), eq("op-1"), eq(List.of("log-1")),
+                eq("记错了"), eq(TENANT), isNull(), eq("admin_revoke"), eq(Boolean.TRUE)))
+                .thenReturn(Map.of("revoked_count", 1, "operation_id", "op-1", "done_qty", 0, "status", "pending"));
+        mockMvc.perform(post("/api/admin/production/orders/" + ORDER_ID + "/operations/op-1/work-logs/revoke")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"work_log_ids\":[\"log-1\"],\"reason\":\"记错了\",\"reverse_stock\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.revoked_count").value(1));
+        verify(productionProgressService).revoke(eq(ORDER_ID), eq("op-1"), eq(List.of("log-1")),
+                eq("记错了"), eq(TENANT), isNull(), eq("admin_revoke"), eq(Boolean.TRUE));
+    }
 
     @Test
     @DisplayName("实例化工序 → 200 返回 qr_token 并落地 processing_orders.qr_token")

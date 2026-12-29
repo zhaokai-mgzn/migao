@@ -3,6 +3,7 @@ package com.migao.admin.controller;
 import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
+import com.migao.admin.exception.BusinessException;
 import com.migao.admin.security.RequirePermission;
 import com.migao.admin.security.TenantOwnedResource;
 import com.migao.admin.worker.WorkerIdentity;
@@ -29,6 +30,7 @@ import com.migao.admin.service.ProductionStuckPointService;
 import com.migao.admin.service.ProductionTodoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -106,6 +108,10 @@ public class ProductionController {
     /** 特殊选项目录配置面（V258，issue #10393）：字段注入，既有 standalone 测试装配不动。 */
     @org.springframework.beans.factory.annotation.Autowired
     private ProductionOptionCatalogService productionSpecialOptionService;
+
+    /** 统一进度服务（V279，issue #10813）：后台撤销报工。字段注入以不动既有构造装配。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.migao.admin.service.ProductionProgressService productionProgressService;
 
     /**
      * 幂等键单一实现（issue #6157）：本控制器的 {@code /ship} 与工人侧三条写面**共用**它
@@ -627,6 +633,55 @@ public class ProductionController {
      * （响应多一个 {@code replayed:true}）。无键 ⇒ 原路径逐字不变（向后兼容未升级的调用方）。
      * 与下单/建工单复用**同一套** {@link ClientRequestIdService}（同一张表、同一种占位语义）。</p>
      */
+    /**
+     * 撤销报工（V279，issue #10813）。
+     *
+     * <p>body：{@code work_log_ids}（必填，显式流水 id，不接受「撤销全部」）+ {@code reason}（必填）
+     * + {@code reverse_stock}（裁剪工序必填：true = 回冲批次库存，false = 保留消耗）。</p>
+     */
+    @AuditLog(action = "revoke_report", resourceType = "production")
+    @PostMapping("/orders/{orderId}/operations/{operationId}/work-logs/revoke")
+    @RequirePermission(value = "production:manage", legacy = {"production:execute"})
+    public ApiResponse<Map<String, Object>> revokeWorkLogs(
+            @PathVariable String orderId,
+            @PathVariable String operationId,
+            @RequestBody Map<String, Object> body) {
+        if (productionProgressService == null) {
+            throw new BusinessException("PROGRESS_UNAVAILABLE", "撤销报工暂不可用：服务未接线", 503,
+                    "请确认后端版本后再试");
+        }
+        List<String> logIds = new java.util.ArrayList<>();
+        Object raw = body == null ? null : body.get("work_log_ids");
+        if (raw instanceof List<?> rows) {
+            for (Object row : rows) {
+                if (row != null && StringUtils.hasText(String.valueOf(row))) {
+                    logIds.add(String.valueOf(row));
+                }
+            }
+        }
+        String reason = asText(body, "reason");
+        Boolean reverseStock = null;
+        Object rawReverse = body == null ? null : body.get("reverse_stock");
+        if (rawReverse instanceof Boolean b) {
+            reverseStock = b;
+        } else if (rawReverse instanceof String text && StringUtils.hasText(text)) {
+            reverseStock = Boolean.parseBoolean(text.trim());
+        }
+        return ApiResponse.success(productionProgressService.revoke(orderId, operationId, logIds,
+                reason, TenantContext.getTenantId(), currentUserId(), "admin_revoke", reverseStock));
+    }
+
+    /** 当前登录用户 id（只从服务端安全上下文取）。 */
+    private String currentUserId() {
+        var authentication = org.springframework.security.core.context.SecurityContextHolder
+                .getContext().getAuthentication();
+        if (authentication != null
+                && authentication.getPrincipal() instanceof com.migao.admin.security.SecurityUser user) {
+            return user.getUserId();
+        }
+        return null;
+    }
+
     @AuditLog(action = "report", resourceType = "production")
     @PostMapping("/orders/{orderId}/operations/{operationId}/report")
     @RequirePermission(value = "production:manage", legacy = {"production:execute"})
