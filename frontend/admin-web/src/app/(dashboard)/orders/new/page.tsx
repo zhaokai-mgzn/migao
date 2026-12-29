@@ -2598,7 +2598,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       // 错误键按行 id + 行内 row.id 定位（`LineItemBlock` 就地渲染同键），可行动文案直说缺什么。
       for (const row of line.processingFeeManualRows ?? []) {
         if (row.name.trim() === '') {
-          e[`${prefix}_manualFee_${row.id}_name`] = '请输入加工费名称'
+          e[`${prefix}_manualFee_${row.id}_name`] = '请输入自定义收费名称'
         }
         if (
           row.unitPrice == null ||
@@ -3113,14 +3113,22 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 {/* **安装小区**（issue #7856，用户 2026-10-26）：「客户要求我们备注窗帘未来安装给哪个小区」。
                     它是**订单级**的一个值，且与上面的收货地址**不是同一个事实**（货发给窗帘店、
                     帘子装进客户家）⇒ 并排摆开、各自独立录入。选填：不参与必填校验、不阻塞提交。 */}
-                <div className="md:col-span-2 xl:col-span-3">
+                {/* issue #10843：安装小区标签 + 输入框同一行展示（输入框在标签后面；宽度/上限不变） */}
+                <div className="flex items-center gap-2 md:col-span-2 xl:col-span-3">
+                  <label
+                    htmlFor="order-install-community"
+                    className="shrink-0 text-sm font-medium text-neutral-700"
+                  >
+                    安装小区
+                  </label>
                   <Input
-                    label="安装小区"
+                    id="order-install-community"
                     data-testid="orders-new-install-community"
                     placeholder="例：春江花园"
                     value={installCommunity}
                     onChange={(e) => setInstallCommunity(e.target.value)}
                     maxLength={INSTALL_COMMUNITY_MAX_LENGTH}
+                    className="min-w-0"
                   />
                 </div>
               {/* 常用物流/快递（issue #4874 / #10825）：单一承运商下拉 —— 选项 = 「未指定」+ 承运商词表

@@ -336,6 +336,56 @@ export default function OrderCraftFields({
           onChange={(next) => onChange({ formula: next })}
         />
 
+      {/* **褶数 / 档位**（issue #4874；issue #10843：紧跟「用料公式」后面展示）—— 与「用料公式」chips 联动：
+          `pleat`（韩褶公式）⇒ 展示**自动算出的褶数**（试算响应 `pleat_count`）；
+          `fullness`（褶倍数公式）⇒ 展示**档位 chips**（值域与文案都取算料配置）。 */}
+      {effectiveFormula === CRAFT_CALC_FORMULA_PLEAT && (
+        <div className="" data-testid="craft-pleat-count">
+          <label htmlFor={fieldId('pleatCount')} className={LABEL_CLASS}>
+            褶数
+          </label>
+          {/* issue #10829：固定数字改为输入框 —— 默认展示输入框，算料结果自动填入，支持手动修改
+              （手改值走 `pleatCountOverride`，算料响应更新不再覆盖手改值；清空 = 不落 `pleat_count`）。 */}
+          <NumberInput
+            id={fieldId('pleatCount')}
+            data-testid="craft-pleat-count-input"
+            aria-label="褶数"
+            min={0}
+            value={
+              pleatCountOverride !== undefined
+                ? pleatCountOverride
+                : typeof pleatCount === 'number' && Number.isFinite(pleatCount)
+                  ? pleatCount
+                  : null
+            }
+            onChange={(v) => onPleatCountChange?.(v)}
+            className={cn(inputClass, 'w-32')}
+            placeholder="自动算出"
+          />
+          <p className="mt-1 text-xs text-neutral-400">按韩褶公式自动算出，可手动修改</p>
+        </div>
+      )}
+
+      {effectiveFormula !== CRAFT_CALC_FORMULA_PLEAT && tierOptions.length > 0 && (
+        <div className="" data-testid="craft-tier-options">
+          <SelectGroup
+            testId="craft-select-tier"
+            label="档位"
+            options={tierOptions}
+            /* 生效档位（issue #4878 独立复核 P2）：公式 chips 显示的是**生效**值
+               （`effectiveFormula`），档位 chips 若显示 `value.craftTier ?? ''`，未选时
+               **一个都不选中**，而派生/请求/落库用的却是缺省档 ⇒「页面所见 = 请求 = 落库」
+               在缺省态不成立（商家看到"没选"，系统按标准档算了钱）。⇒ 同样显示生效值。 */
+            value={value.craftTier ?? defaultCraftCalcTier(calcConfig)}
+            onChange={(next) => onChange({ craftTier: next })}
+          />
+          <p className="mt-1 text-xs text-neutral-400">
+            档位来自「生产设置 → 算料口径」的档位表（可增删），随这张单一起保存
+          </p>
+        </div>
+      )}
+
+
         <SelectGroup
           testId="craft-select-has-pattern"
           label="是否对花"
@@ -365,55 +415,6 @@ export default function OrderCraftFields({
           </div>
         )}
       </div>
-
-      {/* **褶数 / 档位**（issue #4874）—— 与「用料公式」chips 联动：
-          `pleat`（韩褶公式）⇒ 展示**自动算出的褶数**（试算响应 `pleat_count`）；
-          `fullness`（褶倍数公式）⇒ 展示**档位 chips**（值域与文案都取算料配置）。 */}
-      {effectiveFormula === CRAFT_CALC_FORMULA_PLEAT && (
-        <div className="mt-3" data-testid="craft-pleat-count">
-          <label htmlFor={fieldId('pleatCount')} className={LABEL_CLASS}>
-            褶数
-          </label>
-          {/* issue #10829：固定数字改为输入框 —— 默认展示输入框，算料结果自动填入，支持手动修改
-              （手改值走 `pleatCountOverride`，算料响应更新不再覆盖手改值；清空 = 不落 `pleat_count`）。 */}
-          <NumberInput
-            id={fieldId('pleatCount')}
-            data-testid="craft-pleat-count-input"
-            aria-label="褶数"
-            min={0}
-            value={
-              pleatCountOverride !== undefined
-                ? pleatCountOverride
-                : typeof pleatCount === 'number' && Number.isFinite(pleatCount)
-                  ? pleatCount
-                  : null
-            }
-            onChange={(v) => onPleatCountChange?.(v)}
-            className={cn(inputClass, 'w-32')}
-            placeholder="自动算出"
-          />
-          <p className="mt-1 text-xs text-neutral-400">按韩褶公式自动算出，可手动修改</p>
-        </div>
-      )}
-
-      {effectiveFormula !== CRAFT_CALC_FORMULA_PLEAT && tierOptions.length > 0 && (
-        <div className="mt-3" data-testid="craft-tier-options">
-          <SelectGroup
-            testId="craft-select-tier"
-            label="档位"
-            options={tierOptions}
-            /* 生效档位（issue #4878 独立复核 P2）：公式 chips 显示的是**生效**值
-               （`effectiveFormula`），档位 chips 若显示 `value.craftTier ?? ''`，未选时
-               **一个都不选中**，而派生/请求/落库用的却是缺省档 ⇒「页面所见 = 请求 = 落库」
-               在缺省态不成立（商家看到"没选"，系统按标准档算了钱）。⇒ 同样显示生效值。 */
-            value={value.craftTier ?? defaultCraftCalcTier(calcConfig)}
-            onChange={(next) => onChange({ craftTier: next })}
-          />
-          <p className="mt-1 text-xs text-neutral-400">
-            档位来自「生产设置 → 算料口径」的档位表（可增删），随这张单一起保存
-          </p>
-        </div>
-      )}
 
       {/* **配置未加载**（issue #4874）：不阻断录入，但**不许静默** —— 商家必须知道
           现在按的是缺省口径（配置读不到时档位可选值也无从展示）。 */}

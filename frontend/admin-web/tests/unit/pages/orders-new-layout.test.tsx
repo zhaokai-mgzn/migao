@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -342,7 +342,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(within(step1).queryByRole('button', { name: /用料与规格/ })).toBeNull()
     expect(within(step2).queryByRole('button', { name: /加工项/ })).toBeNull()
     expect(within(step1).getByTestId('craft-select-cutting-mode')).toBeInTheDocument()
-    expect(within(step2).getByText('特殊选项')).toBeInTheDocument()
+    expect(within(step2).getByText('特殊加工')).toBeInTheDocument()
     expect(within(step2).getByTestId('processing-item-list')).toBeInTheDocument()
     // 再展开两步都可以同时打开
   })
@@ -476,7 +476,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     // ② 无需点击展开：加工项 / 特殊选项 / 部位备注 / 安装位置全部常驻可见
     expect(screen.getByTestId('processing-recommended')).toBeTruthy()
     expect(screen.getByRole('button', { name: '加铅块' })).toBeTruthy()
-    expect(screen.getByText('特殊选项')).toBeTruthy()
+    expect(screen.getByText('特殊加工')).toBeTruthy()
     expect(screen.getByTestId('line-item-remark')).toBeTruthy()
     expect(screen.getByTestId('line-item-install-room')).toBeTruthy()
     // ③ issue #10840 新顺序：安装位置在备注之前；「添加自定义费用」在特殊选项下方
@@ -490,6 +490,39 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(
       Boolean(special.compareDocumentPosition(addFee) & Node.DOCUMENT_POSITION_FOLLOWING)
     ).toBe(true)
+  })
+
+  it('issue #10843：用料公式后紧跟 褶数 / 档位（都在 是否对花 之前）', async () => {
+    await setupLine()
+    const formula = screen.getByRole('combobox', { name: '用料公式' })
+    const hasPattern = screen.getByRole('combobox', { name: '是否对花' })
+    const pleat = screen.getByTestId('craft-pleat-count')
+    expect(appearsBefore(formula, pleat)).toBe(true)
+    expect(appearsBefore(pleat, hasPattern)).toBe(true)
+    // 切到褶倍数公式 ⇒ 档位紧跟用料公式、也在是否对花之前
+    fireEvent.change(formula, { target: { value: 'fullness' } })
+    const tier = await screen.findByTestId('craft-tier-options')
+    expect(appearsBefore(formula, tier)).toBe(true)
+    expect(appearsBefore(tier, hasPattern)).toBe(true)
+    expect(screen.queryByTestId('craft-pleat-count')).toBeNull()
+  })
+
+  it('issue #10843：「带「单选」的工艺项只能选一个」提示在加工项列表后面', async () => {
+    await setupLine()
+    const list = screen.getByTestId('processing-item-list')
+    const hint = screen.getByText('带「单选」的工艺项只能选一个 —— 换选会自动取消前一个')
+    expect(appearsBefore(list, hint)).toBe(true)
+  })
+
+  it('issue #10843：「特殊选项」改名「特殊加工」；「加工费名称」改名「自定义收费名称」', async () => {
+    await setupLine()
+    expect(screen.getByText('特殊加工')).toBeInTheDocument()
+    expect(screen.queryByText('特殊选项')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '添加自定义费用' }))
+    const rows = screen.getByTestId('manual-fee-rows')
+    expect(within(rows).getByText('自定义收费名称')).toBeInTheDocument()
+    expect(screen.getByLabelText('自定义收费名称')).toBeInTheDocument()
+    expect(within(rows).queryByText('加工费名称')).toBeNull()
   })
 
   it('判据 8（2026-09-29 新增）：打开方式缺省 = **双开**；改窗宽**不再**自动推算开数', async () => {
