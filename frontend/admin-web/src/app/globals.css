@@ -49,6 +49,14 @@ body {
   font-feature-settings: 'tnum' 0;
 }
 
+/* issue #10856：fixed 定位元素（弹窗遮罩 / 对话框 / 浮层）不参与父级 `space-y-*` / `space-x-*`
+   的兄弟间距。`space-y-4 > :not([hidden]) ~ :not([hidden])` 会给**非首个子元素**加 margin-top，
+   而 Modal 外壳是 `fixed inset-0` ⇒ 被整体下推（遮罩盖不到顶 + 对话框相对视口偏下）。类级兜底：
+   无论弹窗挂在哪个间距容器下，都不会被间距规则推走。 */
+.fixed {
+  margin: 0 !important;
+}
+
 /* 数字等宽：金额/库存/销量等关键数字对齐 */
 .tnum,
 [data-tnum] {

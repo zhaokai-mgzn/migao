@@ -201,7 +201,35 @@ describe('公共 SKU 选择器：按自身容器宽度自适应（issue #10551�
     expect(grid.className, '不得再按视口宽度决定两栏').not.toContain('lg:grid-cols-2')
     expect(grid.parentElement?.className, '栅格外面必须有容器查询锚点').toContain('@container')
     // 窄容器（堆叠）时收紧列表高度，保证默认态仍能一屏（UI-161 判据 3）
-    expect(productPane.querySelector('.overflow-auto')?.className).toContain('max-h-48')
-    expect(skuPane.querySelector('.overflow-auto')?.className).toContain('@[560px]:max-h-72')
+    // 定高（h-*）：数据到达后不把弹窗撑高、不触发整窗重新居中（拿掉定高 ⇒ 本断言红）
+    const productScroll = productPane.querySelector('.overflow-auto')?.className || ''
+    const skuScroll = skuPane.querySelector('.overflow-auto')?.className || ''
+    expect(productScroll).toContain('h-48')
+    expect(productScroll).toContain('@[560px]:h-72')
+    expect(productScroll).not.toContain('max-h-48')
+    expect(skuScroll).toContain('h-48')
+    expect(skuScroll).toContain('@[560px]:h-72')
+    expect(skuScroll).not.toContain('max-h-72')
+  })
+})
+
+describe('公共 SKU 选择器：打开即加载（issue #10856）', () => {
+  it('首屏立刻发起搜索（不等 300ms 防抖）', () => {
+    vi.useFakeTimers()
+    try {
+      mockGetProducts.mockReturnValue(new Promise(() => {}))
+      render(<SkuPicker selectedSkuIds={[]} onToggle={vi.fn()} />)
+      // 红证：把首屏搜索改回 300ms 防抖（不推进计时器）⇒ 这里 0 次调用
+      expect(mockGetProducts).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('搜索进行中显示加载态，不闪「输入关键词搜索商品」空态', async () => {
+    mockGetProducts.mockReturnValue(new Promise(() => {}))
+    render(<SkuPicker selectedSkuIds={[]} onToggle={vi.fn()} />)
+    expect(await screen.findByTestId('sku-picker-product-search-loading')).toBeInTheDocument()
+    expect(screen.queryByText('输入关键词搜索商品')).not.toBeInTheDocument()
   })
 })

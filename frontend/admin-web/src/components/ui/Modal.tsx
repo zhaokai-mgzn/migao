@@ -62,7 +62,10 @@ const Modal = ({
   const widthStyle = typeof width === 'number' ? `${width}px` : width
 
   return (
-    <div className="fixed inset-0 z-50">
+    // issue #10856：外层 `space-y-*` 会给「非首个子元素」加 margin-top，而本层是 `position: fixed`
+    // ⇒ 一旦 Modal 不是页面根的第一个子元素，遮罩/对话框会被整体下推（实测 16px：遮罩盖不住顶部 +
+    // 对话框看起来「不居中」）。`!m-0` 让 Modal 外壳脱离父级 `space-y-*` 的间距规则。
+    <div className="fixed inset-0 z-50 !m-0">
       {/* 遮罩层：可点关闭时是带可读名称的 button（不是裸 div onClick）；不可点关闭时纯装饰 */}
       {maskClosable ? (
         <button
