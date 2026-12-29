@@ -473,9 +473,16 @@ public class CustomerService extends ServiceImpl<CustomerProfileMapper, Customer
             existing.setDefaultPaymentMethodRemark(payment.remark());
         }
         // --- 水洗唛抬头（#10797，V278）---
-        // 三态：未传（null）⇒ 不改；""（或纯空白）⇒ 清空为未配置；其余 ⇒ trim 后落库。
+        // 三态：未传（null）⇒ 不改；"" ⇒ 清空为未配置；其余 ⇒ 校验后落库。
+        // issue #10801：不允许空格 / 空白 / 不可见字符（不做静默 trim 后保存）。
         if (profile.getWashLabelTitle() != null) {
-            existing.setWashLabelTitle(profile.getWashLabelTitle().trim());
+            String title = profile.getWashLabelTitle();
+            if (title.isEmpty()) {
+                existing.setWashLabelTitle("");
+            } else {
+                requireValidWashLabelTitle(title);
+                existing.setWashLabelTitle(title);
+            }
         }
 
         customerProfileMapper.updateById(existing);
@@ -483,6 +490,28 @@ public class CustomerService extends ServiceImpl<CustomerProfileMapper, Customer
         CustomerProfileTruthMask.apply(existing);
         log.info("更新客户档案成功: id={}", customerId);
         return existing;
+    }
+
+    /**
+     * 校验水洗唛抬头（#10801）：不允许空格（半角 / 全角）、制表符、换行、零宽字符等空白 / 不可见字符。
+     * 空白不做静默 trim 后保存（用户 2026-12-29：保存提交前要做特殊字符校验，防止空格被提交保存）。
+     */
+    private static void requireValidWashLabelTitle(String title) {
+        if (title.length() > 64) {
+            throw new BusinessException("VALIDATION_ERROR", "水洗唛抬头不能超过 64 个字符", 400,
+                    "请缩短到 64 个字符以内后重试");
+        }
+        for (int i = 0; i < title.length(); i++) {
+            char ch = title.charAt(i);
+            boolean invisible = Character.isWhitespace(ch) || Character.isSpaceChar(ch)
+                    || Character.isISOControl(ch)
+                    || ch == '\u200B' || ch == '\u200C' || ch == '\u200D' || ch == '\uFEFF';
+            if (invisible) {
+                throw new BusinessException("VALIDATION_ERROR",
+                        "水洗唛抬头不能包含空格或不可见字符", 400,
+                        "去掉水洗唛抬头中的空格 / 换行 / 制表符等空白与不可见字符后重试");
+            }
+        }
     }
 
     /**

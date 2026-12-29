@@ -23,6 +23,7 @@ import ListLoadError from '@/components/common/ListLoadError'
 import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
 import { OrderProgressSteps, CloseOrderModal, VoidOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingDoc, OrderUrgencyPanel, PrintDocPreview } from '@/components/orders'
 import { canEditOrderContent } from '@/lib/order-edit-access'
+import { isFabricSaleLine } from '@/lib/sale-form'
 import { PRINT_TARGET_SPECS, printTargetTitle, usePrintBatch, usePrintDoc, type PrintTarget } from '@/lib/print-doc'
 import type { PrintMediaId } from '@/lib/print-media'
 import { SALES_PRINT_MEDIA_CHOICES, readSalesPrintMedia, saveSalesPrintMedia } from '@/lib/sales-print-media'
@@ -979,6 +980,8 @@ export default function OrderDetailPage() {
             workOrderKind={workOrderKindOf(order)}
             // issue #9772：历史迁移单（有旧系统单号）不渲染「关闭后重新下单」那条指引
             isImportedHistory={Boolean((order as { externalOrderNo?: string | null }).externalOrderNo)}
+            // issue #10796：含布料行 ⇒ 无作业单时按「整卷面料单不进入生产」说明，不误报「没标售卖形态」
+            isFabricOrder={Boolean(order.items?.some((it) => isFabricSaleLine(it.processingInfo)))}
             operations={orderOperations}
             onStatusChange={setProcessingOrder}
           />

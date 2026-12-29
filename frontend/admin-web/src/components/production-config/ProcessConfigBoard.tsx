@@ -951,7 +951,7 @@ export default function ProcessConfigBoard({ embedded = false }: { embedded?: bo
   const routingsHint =
     missingBaseRoutes.length > 0
       ? `缺 ${missingBaseRoutes.length} 条基础路线：${missingBaseRoutes.join(' / ')} —— ` +
-        '这两条分别是成品帘加工（布帘 / 纱帘）与卖布单出库作业（裁剪 / 打包）的路线，' +
+        '这两条分别是成品帘加工（布帘 / 纱帘）与卖布单出库作业（裁剪）的路线，' +
         '缺了对应形态的订单就没有工序可走。' +
         '这两条是开租时自动生成的种子路线（这里是异常形态）—— 请联系我们核实补齐；也可先用右上「新建路线」手工建一条顶上。'
       : emptyShells.length > 0
