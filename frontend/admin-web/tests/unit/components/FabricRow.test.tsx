@@ -35,7 +35,7 @@ describe('FabricRow — 布料行', () => {
     expect(screen.getByText('卷数')).toBeInTheDocument()
     expect(screen.getByText('每卷米数')).toBeInTheDocument()
     // 反向：布料行不许出现加工侧的**录入面**（「没有加工费」这句说明是有意的告知，不算噪音）
-    for (const noise of ['米数', '窗宽 (米)', '窗高 (米)', '用料与规格', '加工项']) {
+    for (const noise of ['用料米数', '窗宽 (米)', '窗高 (米)', '用料与规格', '加工项']) {
       expect(container.textContent).not.toContain(noise)
     }
     expect(container.textContent).toContain('布料按米计价：没有加工费，也不生成加工单')
