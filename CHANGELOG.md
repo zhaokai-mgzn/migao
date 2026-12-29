@@ -4,6 +4,12 @@
 - 新增订单页「用料」模块：原「用料」字段文案改为「门幅/规格」，原「米数」字段文案改为「用料米数」；空表单默认用料模块与输入框 aria-label 同步。
 - 判据：`frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx`；用例 UI-228。
 
+### 新增订单页推导弹窗去掉推导出的工序项与拼接人工档（2026-12-29，issue #10866）
+
+- 「查看用料和加工项推导」弹窗不再展示「推导出的工序项 / 系统未推导出接高拼接 / 拼接人工选档（由推导决定、不拼接、拼1~3次）」整块内容；推导项仍通过特殊加工选择器联动。
+- 「查看用料和加工项推导」入口从用料标题行移到用料读数（用料 / 用料米数 / 费用小计）行下方。
+- 判据：`frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx`；用例 UI-229。
+
 
 ### 新增订单页用料列宽调整与特殊加工费用横向展示（2026-12-29，issue #10862）
 

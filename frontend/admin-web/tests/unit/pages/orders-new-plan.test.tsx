@@ -1,4 +1,4 @@
-// case_ids: OR-036, OR-035, OR-040, OR-052, OR-089, UI-220, UI-228
+// case_ids: OR-036, OR-035, OR-040, OR-052, OR-089, UI-220, UI-228, UI-229
 // @vitest-environment jsdom
 /**
  * 新增订单页：**三项输入收敛 + 用料联动自动重算**（issue #5202 —— 母单 #5200 子单 C）。
@@ -290,6 +290,12 @@ const craftParamsToggle = () => screen.getByTestId('craft-select-cutting-mode')
 const openCraftParams = () => {
   expect(craftParamsToggle()).toBeInTheDocument()
 }
+
+/** 特殊加工选择器里的项（推导出的项也在这里显示为选中态，issue #7849 / #10866） */
+const specialOptionChip = (name: string) =>
+  within(screen.getByTestId('special-options')).getByRole('button', { name })
+const specialOptionPressed = (name: string) =>
+  specialOptionChip(name).getAttribute('aria-pressed') === 'true'
 
 const craftCalcCalls = () => mockCraftCalcPreview.mock.calls.map((c) => c[0] as Record<string, unknown>)
 
@@ -724,8 +730,8 @@ describe('#5202 工艺推导展示（拼接 / 接高接宽 / 款式 R4）+ 人�
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    // 2026-12-26（issue #10600）：推导细节面板已移除；推导出的拼接仍进「系统识别」可裁决
-    expect(await screen.findByTestId('craft-plan-derived-option-拼2次')).toHaveTextContent('拼2次')
+    // 2026-12-29（issue #10866）：推导项在特殊加工选择器里显示为选中态
+    await waitFor(() => expect(specialOptionPressed('拼2次')).toBe(true))
     openCraftParams()
     expect(checkedChips('款式')).toEqual(['单色'])
 
@@ -755,7 +761,7 @@ describe('#5202 工艺推导展示（拼接 / 接高接宽 / 款式 R4）+ 人�
     // 2026-12-26（issue #10600）：推导细节面板已移除；N≥4 仍不得发明「拼4次」
     await waitFor(() => expect(craftCalcCalls().length).toBeGreaterThan(0))
     expect(screen.queryByText(/拼4次/)).toBeNull()
-    expect(screen.queryByTestId('craft-plan-derived-option-拼4次')).toBeNull()
+    expect(screen.queryByTestId('craft-plan-derived-options')).toBeNull()
     expect(screen.queryByTestId('craft-plan-splice-manual')).toBeNull()
   })
 
@@ -795,15 +801,15 @@ describe('#5202 工艺推导展示（拼接 / 接高接宽 / 款式 R4）+ 人�
     expect(screen.queryByTestId('craft-plan-join-error')).toBeNull()
   })
 
-  it('判据 5b：拼次人工加（裁定 4）⇒ 请求带 `splice_times`（0~3 档）', async () => {
+  it('判据 5b（2026-12-29，issue #10866 改判）：拼接人工档入口已移除，不再有 splice_times 人工覆盖控件', async () => {
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
     await waitFor(() => expect(craftCalcCalls().length).toBeGreaterThan(0))
     openCraftParams()
 
-    pickChip('拼接（人工加）', '拼1次')
-    await waitFor(() => expect(craftCalcCalls().at(-1)).toMatchObject({ splice_times: 1 }))
+    expect(screen.queryByRole('radiogroup', { name: '拼接（人工加）' })).toBeNull()
+    expect(screen.queryByText('由推导决定')).toBeNull()
   })
 
   it('判据 10（单点口径）：`plan.meters ≠ data.fabric_meters` ⇒ 数量仍按 fabric_meters（推导不等告知已移除）', async () => {
@@ -997,8 +1003,8 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    // 「系统识别」先看到推导（改前：**只有这一行字**，订单里什么都没有 ⇒ 下面必红）
-    expect(await screen.findByTestId('craft-plan-derived-option-拼2次')).toHaveTextContent('拼2次')
+    // 推导出的「拼2次」在特殊加工选择器里显示为选中态
+    await waitFor(() => expect(specialOptionPressed('拼2次')).toBe(true))
 
     const options = await submitAndGetSpecialOptions()
     expect(options).toContain('拼2次')
@@ -1008,10 +1014,10 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-derived-option-拼2次')
+    await waitFor(() => expect(specialOptionPressed('拼2次')).toBe(true))
 
-    fireEvent.click(await screen.findByTestId('craft-plan-derived-reject-拼2次'))
-    expect(await screen.findByTestId('craft-plan-derived-option-拼2次')).toHaveTextContent('拼2次')
+    fireEvent.click(specialOptionChip('拼2次'))
+    await waitFor(() => expect(specialOptionPressed('拼2次')).toBe(false))
 
     const options = await submitAndGetSpecialOptions()
     expect(options).not.toContain('拼2次')
@@ -1036,16 +1042,14 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-derived-option-拼2次')
+    await waitFor(() => expect(specialOptionPressed('拼2次')).toBe(true))
 
     openCraftParams()
-    pickChip('拼接（人工加）', '拼1次')
-    // 系统识别的推导行也要跟着变成 `拼1次`（不得停在推导的 `拼2次`）
-    await waitFor(() =>
-      expect(screen.getByTestId('craft-plan-derived-option-拼1次')).toHaveTextContent('拼1次')
-    )
-    // 请求面同步（人工加随试算请求下发：R7 人工覆盖）
-    await waitFor(() => expect(craftCalcCalls().at(-1)).toMatchObject({ splice_times: 1 }))
+    // 先去掉系统推导的拼2次，再人工勾选拼1次（特殊加工选择器是唯一裁决入口）
+    fireEvent.click(specialOptionChip('拼2次'))
+    await waitFor(() => expect(specialOptionPressed('拼2次')).toBe(false))
+    fireEvent.click(specialOptionChip('拼1次'))
+    await waitFor(() => expect(specialOptionPressed('拼1次')).toBe(true))
 
     const options = await submitAndGetSpecialOptions()
     // 红证：实现若「只看 plan 回显」（人工加不优先）⇒ 这里是 `拼2次` ⇒ 必红
@@ -1084,19 +1088,15 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    const derivedRow = await screen.findByTestId('craft-plan-derived-option-拼2次')
-    const panelBefore = derivedRow.textContent ?? ''
+    await waitFor(() => expect(specialOptionPressed('拼2次')).toBe(true))
     let options = await submitAndGetSpecialOptions()
-    // 系统识别说 `拼2次` ⇒ 落库就得是 `拼2次`（**逐值**，不是"包含关系"）
+    // 推导项在特殊加工选择器里是选中态 ⇒ 落库就得是 `拼2次`（**逐值**，不是"包含关系"）
     expect(options.filter((o) => /^拼\d次$/.test(o))).toEqual(['拼2次'])
-    expect(panelBefore).toContain('拼2次')
 
-    // 不采纳后重来一次：面板改成「已忽略」，payload 也随之消失（同一函数，两处不可能不一致）
+    // 不采纳后重来一次：选择器取消选中，payload 也随之消失（同一函数，两处不可能不一致）
     mockCreateOrder.mockClear()
-    fireEvent.click(await screen.findByTestId('craft-plan-derived-reject-拼2次'))
-    const rejectedNote = await screen.findByTestId('craft-plan-derived-option-拼2次')
-    expect(rejectedNote).toHaveTextContent('拼2次')
-    expect(rejectedNote).toHaveTextContent('已忽略')
+    fireEvent.click(specialOptionChip('拼2次'))
+    await waitFor(() => expect(specialOptionPressed('拼2次')).toBe(false))
     options = await submitAndGetSpecialOptions()
     expect(options.filter((o) => /^拼\d次$/.test(o))).toEqual([])
   })
@@ -1105,7 +1105,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-derived-option-拼2次')
+    await waitFor(() => expect(specialOptionPressed('拼2次')).toBe(true))
 
     openCraftParams()
     pickChip('款式', '拼色')
@@ -1145,8 +1145,8 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
 
-    // 2026-12-26（issue #10600）：推导读数面板已移除；「系统识别」仍显示接高已并入
-    expect(await screen.findByTestId('craft-plan-derived-option-接高')).toHaveTextContent('已并入')
+    // 系统推导的「接高」在特殊加工选择器里是选中态
+    await waitFor(() => expect(specialOptionPressed('接高')).toBe(true))
 
     const options = await submitAndGetSpecialOptions()
     expect(options).toContain('接高')
@@ -1159,21 +1159,17 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-derived-option-接高')
+    await waitFor(() => expect(specialOptionPressed('接高')).toBe(true))
 
-    fireEvent.click(await screen.findByTestId('craft-plan-derived-reject-接高'))
-    const note = await screen.findByTestId('craft-plan-derived-option-接高')
-    expect(note).toHaveTextContent('已忽略')
-    expect(note).toHaveTextContent('接高')
+    fireEvent.click(specialOptionChip('接高'))
+    await waitFor(() => expect(specialOptionPressed('接高')).toBe(false))
 
     const options = await submitAndGetSpecialOptions()
     expect(options).not.toContain('接高')
 
     // 恢复采纳 ⇒ 又回进 payload（不是单向棘轮）
-    fireEvent.click(screen.getByTestId('craft-plan-derived-adopt-接高'))
-    await waitFor(() =>
-      expect(screen.getByTestId('craft-plan-derived-option-接高')).toHaveTextContent('已并入')
-    )
+    fireEvent.click(specialOptionChip('接高'))
+    await waitFor(() => expect(specialOptionPressed('接高')).toBe(true))
   })
 
   it('判据 8（红证）：`join_height_m` / `join_width_m` 都为 `null` ⇒ **不得**并入 `接高` / `接宽`（防「为过判据 6 而恒加」）', async () => {
@@ -1181,9 +1177,9 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
     // 本 describe 的默认 fixture = 拼2次、两个 join 都为 null
-    await screen.findByTestId('craft-plan-derived-option-拼2次')
-    expect(screen.queryByTestId('craft-plan-derived-option-接高')).toBeNull()
-    expect(screen.queryByTestId('craft-plan-derived-option-接宽')).toBeNull()
+    await waitFor(() => expect(specialOptionPressed('拼2次')).toBe(true))
+    expect(specialOptionPressed('接高')).toBe(false)
+    expect(screen.queryByTestId('craft-plan-derived-options')).toBeNull()
 
     const options = await submitAndGetSpecialOptions()
     expect(options).not.toContain('接高')
@@ -1229,7 +1225,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
 
     // 2026-12-26（issue #10600）：推导读数面板已移除；接宽仍无「已并入特殊选项」的派生行
     await screen.findByTestId('auto-feature-拼接')
-    expect(screen.queryByTestId('craft-plan-derived-option-接宽')).toBeNull()
+    expect(screen.queryByTestId('craft-plan-derived-options')).toBeNull()
 
     const options = await submitAndGetSpecialOptions()
     // 接宽**不进** `specialOptions`：选项名是 join key，清单里没有它 ⇒ 后端会按「缺工序」422
@@ -1272,8 +1268,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    // 2026-12-26（issue #10600）：推导读数面板已移除；系统识别的接高派生行仍在
-    await screen.findByTestId('craft-plan-derived-option-接高')
+    await waitFor(() => expect(specialOptionPressed('接高')).toBe(true))
     openCraftParams()
 
     const row = await screen.findByTestId('auto-feature-拼接')
@@ -1286,14 +1281,14 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-derived-option-接高')
+    await waitFor(() => expect(specialOptionPressed('接高')).toBe(true))
 
     // 先证明「不采纳之前**确实**派生了拼接」（否则下面那条「不含」是空断言）
     openCraftParams()
     expect(await screen.findByTestId('auto-feature-拼接')).toHaveTextContent('接高')
 
-    fireEvent.click(await screen.findByTestId('craft-plan-derived-reject-接高'))
-    expect(await screen.findByTestId('craft-plan-derived-option-接高')).toHaveTextContent('已忽略')
+    fireEvent.click(specialOptionChip('接高'))
+    await waitFor(() => expect(specialOptionPressed('接高')).toBe(false))
 
     const options = await submitAndGetSpecialOptions()
     expect(options).not.toContain('接高')
@@ -1308,7 +1303,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-derived-option-接高')
+    await waitFor(() => expect(specialOptionPressed('接高')).toBe(true))
     openCraftParams()
     await screen.findByTestId('auto-feature-拼接')
 
@@ -1329,7 +1324,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
-    await screen.findByTestId('craft-plan-derived-option-拼2次')
+    await waitFor(() => expect(specialOptionPressed('拼2次')).toBe(true))
 
     // 面板上**没有**拼接那一行派生行（只有真正发生时才有）—— 先证明「展开后能看见这块」
     openCraftParams()
@@ -1446,9 +1441,7 @@ describe('#5287 项级来源 + 引擎拒绝态（判据 2/3/4/5）', { timeout: 
     expect(screen.queryByTestId('craft-plan-source')).toBeNull()
   })
 
-  it('判据 3（红证）：引擎拒绝该组合 ⇒ 同帧**两处**都不得再写「已并入」，改用「未生效」', async () => {
-    // 复现 #5262 §13.2 的 `S2` 帧：人工接高 + 拼 2 次 ⇒ 引擎 400/422 拒绝
-    // （引擎逐字：「加工类型「定高买宽」是买宽订单、零拼接 ⇒ 拼次只能是 0（收到 2）」）。
+  it('判据 3（2026-12-29，issue #10866 改判）：引擎拒绝时仍显式报错，但弹窗不再显示推导项/拼接块', async () => {
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
@@ -1467,24 +1460,17 @@ describe('#5287 项级来源 + 引擎拒绝态（判据 2/3/4/5）', { timeout: 
         },
       },
     })
-    pickChip('拼接（人工加）', '拼2次')
     fireEvent.change(screen.getByTestId('craft-plan-join-height-input'), {
       target: { value: '0.05' },
     })
     await waitFor(() => expect(screen.getByText(/算料试算失败.*拼次只能是 0/)).toBeInTheDocument())
 
-    // 2026-12-26（issue #10600）：`craft-plan-splice-state` 随推导细节移除；系统识别的派生行仍须「未生效」
-    expect(screen.queryByTestId('craft-plan-splice-state')).toBeNull()
-    const derived = screen.getByTestId('craft-plan-derived-options')
-    expect(derived).not.toHaveTextContent('已并入')
-    expect(derived).toHaveTextContent('未生效')
-    // 同帧的错误态仍在（不是静默）
+    expect(screen.queryByTestId('craft-plan-derived-options')).toBeNull()
+    expect(screen.queryByText(/推导出的工序项/)).toBeNull()
     expect(screen.getByText(/算料试算失败.*拼次只能是 0/)).toBeInTheDocument()
   })
 
-  it('判据 4（红证）：同一组合下引擎**同意** ⇒ 「已并入」回来（判据来自引擎响应，不是前端自判）', async () => {
-    // 与上一条**同参数**、只换引擎的答复：这是「同源」的判别性对照 ——
-    // 前端若自己写了一份「拼次是否合法」的判断，这一条就会红（它会在引擎同意时也说未生效）。
+  it('判据 4（2026-12-29，issue #10866 改判）：引擎同意时同样不再显示推导项/拼接块', async () => {
     render(<NewOrderPage />)
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
@@ -1496,10 +1482,9 @@ describe('#5287 项级来源 + 引擎拒绝态（判据 2/3/4/5）', { timeout: 
         calcResponse(params, { cutting_mode: '定宽买高', panels: 3, splice_times: 2, splice_option: '拼2次' })
       )
     )
-    pickChip('拼接（人工加）', '拼2次')
-    await waitFor(() =>
-      expect(screen.getByTestId('craft-plan-derived-options')).toHaveTextContent('已并入')
-    )
+    expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
+    expect(screen.queryByTestId('craft-plan-derived-options')).toBeNull()
+    expect(screen.queryByText(/推导出的工序项/)).toBeNull()
   })
 
   it('判据 5（2026-12-26，issue #10600 改判）：引擎拒绝 ⇒ 行内显式报错，用料保持上一次成功值（不静默清零）', async () => {
