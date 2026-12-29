@@ -661,13 +661,13 @@
 
 /* 占工移交（V279，issue #10813）：报工=占工，成功后可直接移交给同工序权限的工人 */
 .worker-report__success > .worker-report__handover-entry { margin-top: 12px; }
-.worker-report__handover { margin-top: 16px; padding: 16px; border-radius: 12px; background: #fff; border: 1px solid #e5e7eb; }
-.worker-report__handover-title { display: block; font-size: 28px; font-weight: 600; color: #111827; }
-.worker-report__handover-hint { display: block; margin-top: 12px; font-size: 24px; color: #6b7280; }
+.worker-report__handover { margin-top: 16px; padding: 16px; border-radius: 12px; background: $bg-primary; border: 1px solid $border-color; }
+.worker-report__handover-title { display: block; @include font-size-scaled(28); font-weight: 600; color: $text-primary; }
+.worker-report__handover-hint { display: block; margin-top: 12px; @include font-size-scaled(24); color: $text-secondary; }
 .worker-report__handover-list { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; }
-.worker-report__handover-candidate { margin: 0; padding: 12px 20px; font-size: 24px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; color: #374151; }
-.worker-report__handover-candidate.is-picked { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; font-weight: 600; }
-.worker-report__handover-error { display: block; margin-top: 12px; font-size: 24px; color: #dc2626; }
+.worker-report__handover-candidate { margin: 0; padding: 12px 20px; @include font-size-scaled(24); border: 1px solid $border-color; border-radius: 8px; background: $bg-primary; color: $text-primary; }
+.worker-report__handover-candidate.is-picked { border-color: $primary-color; background: $primary-light; color: $brand-navy; font-weight: 600; }
+.worker-report__handover-error { display: block; margin-top: 12px; @include font-size-scaled(24); color: $error-color; }
 .worker-report__handover-actions { margin-top: 16px; display: flex; gap: 12px; }
-.worker-report__handover-confirm, .worker-report__handover-cancel { margin: 0; font-size: 26px; }
-.worker-report__handover-notice { display: block; margin-top: 16px; padding: 12px 16px; border-radius: 8px; background: #ecfdf5; color: #047857; font-size: 24px; }
+.worker-report__handover-confirm, .worker-report__handover-cancel { margin: 0; @include font-size-scaled(26); }
+.worker-report__handover-notice { display: block; margin-top: 16px; padding: 12px 16px; border-radius: 8px; background: $bg-primary; border: 1px solid $success-color; color: $success-color; @include font-size-scaled(24); }
