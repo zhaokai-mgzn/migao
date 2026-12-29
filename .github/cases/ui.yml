@@ -8474,3 +8474,34 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-220
+    legacy_id: ""
+    title: "新增订单页：收货信息行布局、步骤常驻展开去搜索、恢复加工费组合、添加自定义费用移到特殊选项下"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, responsive, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页填写收货信息/常用物流，查看用料与规格与加工项两步、勾选加工项与特殊选项、修改加工费组合与添加自定义费用"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：收货信息 12 列网格第一行 = 姓名 2 / 手机 2 / 地址 8（地址占满剩余空间）；第二行 = 安装小区 3（宽度不变）+ 常用物流 9（下拉 w-full 占满剩余空间）；安装小区移到常用物流之前同一行。执行点 = tests/e2e/specs/orders/order-create.spec.ts + tests/unit/pages/orders-new.test.tsx + tests/unit/pages/orders-new-submit-gate.test.tsx。"
+      - "判据 2（会红）：「用料与规格」「加工项」去掉展开/收起 —— 标题不再是折叠按钮（无 aria-expanded），正文常驻全部展开（忽略 open=false）。执行点 = tests/unit/components/WizardStep.test.tsx + tests/unit/components/LineItemBlock.test.tsx + tests/unit/pages/orders-new.test.tsx + tests/unit/pages/orders-new-layout.test.tsx + tests/e2e/specs/orders/order-create.spec.ts + tests/e2e/specs/orders/orders-new-responsive.spec.ts。"
+      - "判据 3（会红）：加工项搜索框与过滤逻辑移除（processing-search 不渲染、无「没有匹配的加工项」）；分类导航仍保留。执行点 = tests/unit/pages/orders-new.test.tsx（判据 3/4/8a/8b）。"
+      - "判据 4（会红）：「加工费组合」明细恢复显示（组合名/单价/改本单单价/来源/去定价）；「添加自定义加工费」按钮改名「添加自定义费用」并移到「特殊选项」下方；安装位置仍在备注前。执行点 = tests/unit/pages/orders-new-fee-preview.test.tsx + tests/unit/pages/orders-new-layout.test.tsx + tests/unit/components/LineItemBlock.test.tsx + tests/e2e/specs/orders/order-create.spec.ts。"
+      - "判据 5：切片 golden 重录（orders-new-slice-characterization.golden.json），orders 相关单测 856 条全绿。"
+    skip_reason: "[backend-contract] 纯前端表单/布局改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + e2e）"
+    merge_log: "2026-12-29 新增（issue #10840）：收货信息行布局调整、步骤去展开收起、去掉加工项搜索、恢复加工费组合、添加自定义费用移到特殊选项下。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+        - "frontend/admin-web/tests/unit/components/WizardStep.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-219
+// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220
 // @vitest-environment jsdom
 /**
  * 下单页「加工费计价预览」接线（issue #4450 · 前置 #4406）。

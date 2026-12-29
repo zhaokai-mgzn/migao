@@ -1,4 +1,4 @@
-// case_ids: MC-243, UI-218, UI-219
+// case_ids: MC-243, UI-218, UI-220
 /**
  * `components/orders/order-create/WizardStep.tsx` —— 下单页切片的**折叠骨架**
  * （issue #8725 第一档）。单一职责：折叠/展开的唯一实现（button 语义 + aria-expanded）。

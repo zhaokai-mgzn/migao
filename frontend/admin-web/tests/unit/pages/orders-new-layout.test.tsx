@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-219
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。

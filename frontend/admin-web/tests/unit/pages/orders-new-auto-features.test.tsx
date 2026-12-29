@@ -1,4 +1,4 @@
-// case_ids: OR-040, UI-218, UI-219
+// case_ids: OR-040, UI-218, UI-220
 // @vitest-environment jsdom
 /**
  * 下单页「**系统识别**」（自动识别）—— 放置位置（#4658）+ 可采纳/不采纳（#4657）。
