@@ -21,6 +21,7 @@ import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -82,6 +83,10 @@ public class CraftCalcClient {
     private final RestTemplate restTemplate;
     private final CraftCalcConfigMapper craftCalcConfigMapper;
 
+    /** V280：选中项规则解析（可选注入，测试/无租户上下文时为 null ⇒ 保持旧口径）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private OrderAddonRuleResolver addonRuleResolver;
+
     @Value("${ai-agent.base-url:http://localhost:8000}")
     private String baseUrl;
 
@@ -131,7 +136,7 @@ public class CraftCalcClient {
         if (!StringUtils.hasText(serviceToken)) {
             throw unavailable(url, "未配置 ai-agent.service-token", null);
         }
-        Map<String, Object> payload = withTenantConfig(request);
+        Map<String, Object> payload = withTenantContext(request);
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
@@ -179,7 +184,16 @@ public class CraftCalcClient {
                             ? objectMapper.convertValue(data.path("plan"),
                                     new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
                                     })
-                            : null);
+                            : null,
+                    data.path("base_meters").isNumber()
+                            ? data.path("base_meters").decimalValue() : null,
+                    data.path("processing_meters").isNumber()
+                            ? data.path("processing_meters").decimalValue() : null,
+                    data.path("calc_extras").isArray()
+                            ? objectMapper.convertValue(data.path("calc_extras"),
+                                    new com.fasterxml.jackson.core.type.TypeReference<List<Map<String, Object>>>() {
+                                    })
+                            : java.util.List.of());
         } catch (BusinessException e) {
             throw e; // fail-closed 原样上抛（不吞、不降级）
         } catch (HttpStatusCodeException e) {
@@ -271,7 +285,7 @@ public class CraftCalcClient {
         if (!StringUtils.hasText(serviceToken)) {
             throw unavailable(url, "未配置 ai-agent.service-token", null);
         }
-        Map<String, Object> payload = withTenantConfig(request);
+        Map<String, Object> payload = withTenantContext(request);
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
@@ -324,6 +338,25 @@ public class CraftCalcClient {
      *       不猜一个租户去读别人的配置）。</li>
      * </ol>
      */
+    /** 算料请求 + 租户配置 + 选中项规则（V280）。 */
+    private Map<String, Object> withTenantContext(Map<String, Object> request) {
+        Map<String, Object> payload = withTenantConfig(request);
+        if (addonRuleResolver == null || payload.containsKey("calc_rules")) {
+            return payload;
+        }
+        Long tenantId = TenantContext.getTenantId();
+        if (tenantId == null) {
+            return payload;
+        }
+        java.util.List<Map<String, Object>> rules = addonRuleResolver.resolveCalcRules(tenantId, request);
+        if (rules.isEmpty()) {
+            return payload;
+        }
+        Map<String, Object> next = new LinkedHashMap<>(payload);
+        next.put("calc_rules", rules);
+        return next;
+    }
+
     private Map<String, Object> withTenantConfig(Map<String, Object> request) {
         Long tenantId = TenantContext.getTenantId();
         if (tenantId == null) {
@@ -459,6 +492,18 @@ public class CraftCalcClient {
                                   String source,
                                   String craftTier,
                                   String warning,
-                                  Map<String, Object> plan) {
+                                  Map<String, Object> plan,
+                                  BigDecimal baseMeters,
+                                  BigDecimal processingMeters,
+                                  List<Map<String, Object>> calcExtras) {
+        /** 兼容旧构造（测试/旧响应无规则字段）：base/processing 回落 fabric_meters，extras 为空。 */
+        public CraftCalcResult(BigDecimal fabricMeters, int pleatCount, int perPanelPleats,
+                               BigDecimal perFold, BigDecimal fullness, BigDecimal fullnessActual,
+                               String formulaUsed, String formulaText, String source,
+                               String craftTier, String warning, Map<String, Object> plan) {
+            this(fabricMeters, pleatCount, perPanelPleats, perFold, fullness, fullnessActual,
+                    formulaUsed, formulaText, source, craftTier, warning, plan,
+                    fabricMeters, fabricMeters, java.util.List.of());
+        }
     }
 }

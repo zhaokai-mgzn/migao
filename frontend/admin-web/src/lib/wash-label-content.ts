@@ -31,7 +31,7 @@ import { processingComboNames } from './processing-combo'
 // 特殊选项的**展示名**归一（issue #8007 的全系统展示归一）：纸面不能与界面不一致 ——
 // `余料带回-布` ⇒ `余料带回`。映射只在 `order-craft-fields.ts` 一处，本模块不另写一份。
 import { specialOptionDisplayOptions } from './order-craft-fields'
-import { readTiebackSnapshot, tiebackDisplayName } from './tieback-auto-fee'
+import { readAutoRuleSnapshots, tiebackDisplayName } from './tieback-auto-fee'
 // 纸型 id 的**类型**（取值由介质矩阵给，`lib/print-media.json`；本模块不写第二份纸型字面量）
 import type { PrintMediaId } from './print-media'
 import { groupBySet } from '@/components/production/ProductionProgressTable'
@@ -241,28 +241,47 @@ export function washLabelJoinBandLine(item?: ProcessingOrderItem | null): string
   return extra === '' ? '' : `接高布带: ${extra}米`
 }
 
-/** 绑带另加面料米数（米，数字文本）；缺键 / 非正 ⇒ 空串 */
+/** 选项额外用料条目（V280：读通用快照，兼容旧 tieback）。 */
+export function washLabelOptionExtraEntries(
+  item?: ProcessingOrderItem | null,
+): Array<{ label: string; extra: string }> {
+  return readAutoRuleSnapshots(item)
+    .map((snapshot) => {
+      const extra = snapshot.extraMeters
+      return {
+        label: snapshot.style ?? '',
+        extra:
+          typeof extra === 'number' && Number.isFinite(extra) && extra > 0
+            ? String(Number(extra.toFixed(3)))
+            : '',
+      }
+    })
+    .filter((entry) => entry.extra !== '' && entry.label !== '')
+}
+
+/** 绑带另加面料米数（第一条，旧调用兼容）；缺键 / 非正 ⇒ 空串 */
 export function washLabelTiebackExtra(item?: ProcessingOrderItem | null): string {
-  const extra = readTiebackSnapshot(item)?.extraMeters
-  return typeof extra === 'number' && Number.isFinite(extra) && extra > 0
-    ? String(Number(extra.toFixed(3)))
-    : ''
+  return washLabelOptionExtraEntries(item)[0]?.extra ?? ''
 }
 
-/** 单据附加信息行：`绑带: 0.4米`（无额外用料 ⇒ 空串） */
+/** 单据附加信息行（旧调用兼容）：第一条 `选项: 0.4米` */
 export function washLabelTiebackLine(item?: ProcessingOrderItem | null): string {
-  const extra = washLabelTiebackExtra(item)
-  return extra === '' ? '' : `绑带: ${extra}米`
+  const first = washLabelOptionExtraEntries(item)[0]
+  return first ? `${first.label}: ${first.extra}米` : ''
 }
 
-/** 用料 = 面料米数优先，退回加工费米数；接高布带/绑带额外用料分别带出（不合并成一个数） */
+/** 单据附加信息行（V280）：每个有额外用料的选项一行 `${label}: 0.4米` */
+export function washLabelOptionExtraLines(item?: ProcessingOrderItem | null): string[] {
+  return washLabelOptionExtraEntries(item).map((entry) => `${entry.label}: ${entry.extra}米`)
+}
+
+/** 用料 = 面料米数优先，退回加工费米数；接高布带/各选项额外用料分别带出（不合并成一个数） */
 export function washLabelMeters(item?: ProcessingOrderItem | null): string {
   const meters = specValue(craftSpecRows(item), ...METERS_LABELS)
   const joinExtra = washLabelJoinBandExtra(item)
-  const tiebackExtra = washLabelTiebackExtra(item)
   const parts = [
     joinExtra === '' ? '' : `布带${joinExtra}米`,
-    tiebackExtra === '' ? '' : `绑带${tiebackExtra}米`,
+    ...washLabelOptionExtraEntries(item).map((entry) => `${entry.label}${entry.extra}米`),
   ].filter((part) => part !== '')
   return meters !== '' && parts.length > 0 ? `${meters}（${parts.join('+')}）` : meters
 }

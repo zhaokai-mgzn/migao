@@ -4435,6 +4435,10 @@ ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_fee_unit_pr
 ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_fee_count_mode VARCHAR(16) NOT NULL DEFAULT 'per_set';
 ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_material_per_piece NUMERIC(6,3);
 ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS auto_material_min_height NUMERIC(6,3);
+ALTER TABLE processing_items ADD COLUMN IF NOT EXISTS calc_rule JSONB;
+ALTER TABLE processing_items ADD COLUMN IF NOT EXISTS fee_rule JSONB;
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS calc_rule JSONB;
+ALTER TABLE production_special_options ADD COLUMN IF NOT EXISTS fee_rule JSONB;
 
 -- ================================================
 -- 定时任务（用户「预约」）—— issue #6486 包 1（V149）

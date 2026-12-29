@@ -1,4 +1,11 @@
 # 变更日志
+### 加工项 / 特殊选项通用规则与统一配置（2026-12-29，issue #10839）
+
+- 特殊选项与加工项新增通用 `calc_rule`（算料规则）与 `fee_rule`（收费规则）：算料由 Python 引擎统一求值并返回 `calc_extras`，绑带算料从前端搬进引擎；接高布带（join_band）与按开数加料（extra_material）都改为目录规则驱动，不再按名字写死。
+- 订单/水洗唛/单据/费用明细读取通用额外用料快照（保留旧 `joinBand` / `tieback` 兼容）；自动加工费行按 `fee_rule` 为多个选项各自生成。
+- 设置页合并「加工项 / 特殊选项」为统一页签入口，新增通用规则编辑器（下拉 + 表单 + 实时预览）并收紧页头布局。
+- 判据：`backend/ai-agent-service/tests/test_production/test_calc_rules_generic.py`、`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`、`tests/unit/lib/extra-material.test.ts`、`tests/unit/components/LineItemBlock.test.tsx`；Java 服务测试见 `ProductionOptionCatalogServiceTest` / `ProcessingItemServiceTest`。
+
 ### 新增订单页分区标题竖条 + 褶数可编辑（2026-12-29，issue #10829）
 
 - 新增订单页「收货信息 / 商品信息 / 加急 / 交付日期 / 备注」等分区标题去掉主色圆角图标块，改为新增商品页同款竖条「丨」。

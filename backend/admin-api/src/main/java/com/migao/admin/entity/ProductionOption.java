@@ -19,7 +19,7 @@ import java.time.OffsetDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@TableName("production_special_options")
+@TableName(value = "production_special_options", autoResultMap = true)
 public class ProductionOption {
 
     @TableId(type = IdType.ASSIGN_UUID)
@@ -61,6 +61,14 @@ public class ProductionOption {
 
     /** 额外用料净窗高阈值（米）；NULL = 不加料。 */
     private BigDecimal autoMaterialMinHeight;
+
+    /** 参与算料的通用规则（V280）：{type, params}；NULL = 不影响用料 */
+    @com.baomidou.mybatisplus.annotation.TableField(typeHandler = com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler.class)
+    private Object calcRule;
+
+    /** 收费方式通用规则（V280）：{mode, enabled, count_basis, unit, price} */
+    @com.baomidou.mybatisplus.annotation.TableField(typeHandler = com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler.class)
+    private Object feeRule;
 
     private String source;
 

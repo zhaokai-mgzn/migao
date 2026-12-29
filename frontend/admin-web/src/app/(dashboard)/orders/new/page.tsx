@@ -105,9 +105,9 @@ import {
 import { JOIN_BAND_ITEM_NAME } from '@/lib/craft-calc-request'
 import { useOptionCatalog } from '@/lib/option-catalog'
 import {
-  selectedTiebackConfig,
+  selectedTiebackConfigs,
+  optionAutoFeeRowId,
   syncTiebackAutoFeeRow,
-  tiebackAutoFeeRowId,
 } from '@/lib/tieback-auto-fee'
 import { applyExtraMaterialsToCalc } from '@/lib/extra-material'
 import {
@@ -1571,7 +1571,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     if (value === null) delete extraMaterialOverrides[kind]
     else extraMaterialOverrides[kind] = value
     const next = { ...line, extraMaterialOverrides }
-    const config = selectedTiebackConfig(optionCatalog, next)
+    const config = selectedTiebackConfigs(optionCatalog, next)
     const adjustedCalc = applyExtraMaterialsToCalc(next.calc, next, config)
     const meters = Number(adjustedCalc?.fabric_meters)
     return {
@@ -1603,7 +1603,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     const baseMaterialOverride =
       value !== null && Number.isFinite(value) && value > 0 ? value : null
     const next = { ...line, baseMaterialOverride }
-    const config = selectedTiebackConfig(optionCatalog, next)
+    const config = selectedTiebackConfigs(optionCatalog, next)
     const adjustedCalc = applyExtraMaterialsToCalc(next.calc, next, config)
     const meters = Number(adjustedCalc?.fabric_meters)
     return {
@@ -1681,11 +1681,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           if (hit.error) return { ...it, calcError: hit.error }
           // 修改订单：数量是订单已固化事实 ⇒ 只回填算料输出，不覆盖数量 / 加工项数量
           if (isEdit && it.metersSource !== METERS_SOURCE_FORMULA) {
-            const tiebackConfig = selectedTiebackConfig(optionCatalog, it)
+            const tiebackConfig = selectedTiebackConfigs(optionCatalog, it)
             const adjustedCalc = applyExtraMaterialsToCalc(hit.calc, it, tiebackConfig)
             return { ...it, calc: adjustedCalc, calcError: null }
           }
-          const tiebackConfig = selectedTiebackConfig(optionCatalog, it)
+          const tiebackConfig = selectedTiebackConfigs(optionCatalog, it)
           const adjustedCalc = applyExtraMaterialsToCalc(hit.calc, it, tiebackConfig)
           const meters = Number(adjustedCalc?.fabric_meters)
           if (!Number.isFinite(meters) || meters <= 0) {
@@ -1790,13 +1790,19 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       let changed = false
       const next = prev.map((it) => {
         const patch = syncTiebackAutoFeeRow(it, optionCatalog)
-        const clearOverride =
-          selectedTiebackConfig(optionCatalog, it) === null &&
-          it.extraMaterialOverrides?.tieback != null
+        const allowedOptionKeys = new Set(
+          selectedTiebackConfigs(optionCatalog, it).map((config) => `option:${config.optionName}`),
+        )
+        const overrides = { ...(it.extraMaterialOverrides ?? {}) }
+        let clearOverride = false
+        for (const key of Object.keys(overrides)) {
+          if (key === 'tieback' || (key.startsWith('option:') && !allowedOptionKeys.has(key))) {
+            delete overrides[key]
+            clearOverride = true
+          }
+        }
         if (!patch && !clearOverride) return it
         changed = true
-        const overrides = { ...(it.extraMaterialOverrides ?? {}) }
-        if (clearOverride) delete overrides.tieback
         return {
           ...it,
           ...(patch ?? {}),
@@ -3267,11 +3273,14 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                           const nextJoinAuto = rows.find((r) => r.id === autoId)
                           const hadAuto = prevJoinAuto !== undefined
                           const hasAuto = nextJoinAuto !== undefined
-                          const tiebackAutoId = tiebackAutoFeeRowId(line.id)
-                          const hadTiebackAuto = (line.processingFeeManualRows ?? []).some(
-                            (r) => r.id === tiebackAutoId
-                          )
-                          const hasTiebackAuto = rows.some((r) => r.id === tiebackAutoId)
+                          const feeConfigs = selectedTiebackConfigs(optionCatalog, line)
+                          const dismissedPatch: Record<string, boolean> = {}
+                          feeConfigs.forEach((config, index) => {
+                            const autoId = optionAutoFeeRowId(line.id, index)
+                            const had = (line.processingFeeManualRows ?? []).some((r) => r.id === autoId)
+                            const has = rows.some((r) => r.id === autoId)
+                            if (had && !has) dismissedPatch[config.optionName] = true
+                          })
                           const joinExtraChanged =
                             prevJoinAuto !== undefined &&
                             nextJoinAuto !== undefined &&
@@ -3282,8 +3291,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                               ...(hadAuto && !hasAuto
                                 ? { joinBandFeeRowDismissed: true }
                                 : {}),
-                              ...(hadTiebackAuto && !hasTiebackAuto
-                                ? { tiebackFeeRowDismissed: true }
+                              ...(Object.keys(dismissedPatch).length > 0
+                                ? {
+                                    autoFeeRowsDismissed: {
+                                      ...(it.autoFeeRowsDismissed ?? {}),
+                                      ...dismissedPatch,
+                                    },
+                                  }
                                 : {}),
                             }
                             if (!joinExtraChanged || !nextJoinAuto) return base

@@ -9,6 +9,7 @@ import com.migao.admin.mapper.ProcessingCategoryMapper;
 import com.migao.admin.mapper.ProcessingItemMapper;
 import com.migao.admin.mapper.ProductionCraftMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
@@ -117,9 +118,14 @@ public class ProcessingItemService extends ServiceImpl<ProcessingItemMapper, Pro
         // 校验分类是否存在
         validateCategory(request.getCategoryId());
         
+        java.util.Map<String, Object> calcRule = validateAddonRule(request.getCalcRule(), "calcRule");
+        java.util.Map<String, Object> feeRule = validateAddonRule(request.getFeeRule(), "feeRule");
+
         // 创建加工项实体
         ProcessingItem item = new ProcessingItem();
         BeanUtils.copyProperties(request, item);
+        item.setCalcRule(calcRule);
+        item.setFeeRule(feeRule);
         item.setTenantId(tenantId);
         item.setCraftId(resolveCraftId(tenantId, item.getCraftHint()));
         
@@ -154,6 +160,9 @@ public class ProcessingItemService extends ServiceImpl<ProcessingItemMapper, Pro
         // 校验分类是否存在
         validateCategory(request.getCategoryId());
         
+        java.util.Map<String, Object> calcRule = validateAddonRule(request.getCalcRule(), "calcRule");
+        java.util.Map<String, Object> feeRule = validateAddonRule(request.getFeeRule(), "feeRule");
+
         // 更新加工项属性
         BeanUtils.copyProperties(request, item);
         item.setId(id);
@@ -166,7 +175,21 @@ public class ProcessingItemService extends ServiceImpl<ProcessingItemMapper, Pro
         
         // 更新加工项
         processingItemMapper.updateById(item);
-        
+        // 规则字段允许清空：前端传 {} 表示「不配置」，updateById 的 NOT_NULL 策略会忽略 null
+        // ⇒ 这里对「请求里显式给了规则字段」的行再按 JSON handler 显式写一次（含 null 清理）。
+        if (request.getCalcRule() != null || request.getFeeRule() != null) {
+            LambdaUpdateWrapper<ProcessingItem> ruleWrapper = new LambdaUpdateWrapper<ProcessingItem>()
+                    .eq(ProcessingItem::getId, id)
+                    .eq(ProcessingItem::getTenantId, tenantId);
+            if (request.getCalcRule() != null) {
+                ruleWrapper.set(ProcessingItem::getCalcRule, calcRule, JSON_TYPE_HANDLER);
+            }
+            if (request.getFeeRule() != null) {
+                ruleWrapper.set(ProcessingItem::getFeeRule, feeRule, JSON_TYPE_HANDLER);
+            }
+            processingItemMapper.update(null, ruleWrapper);
+        }
+
         log.info("更新加工项成功: id={}, name={}", id, item.getName());
         
         return getProcessingItemById(id, tenantId);
@@ -257,6 +280,24 @@ public class ProcessingItemService extends ServiceImpl<ProcessingItemMapper, Pro
      * @param categoryName 分类名称
      * @return 加工项响应
      */
+    /** JSON 列在 Wrapper 写面上要显式点名同一 handler。 */
+    private static final String JSON_TYPE_HANDLER =
+            "typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler";
+
+    /** 通用规则校验（V280）：形状不合法当场 422；空对象 ⇒ null（清空）。 */
+    private java.util.Map<String, Object> validateAddonRule(
+            java.util.Map<String, Object> raw, String field) {
+        java.util.List<com.migao.admin.dto.ApiResponse.ErrorDetail> details = new java.util.ArrayList<>();
+        java.util.Map<String, Object> normalized = "calcRule".equals(field)
+                ? OrderAddonRuleSchema.validateCalcRule(raw, field, details)
+                : OrderAddonRuleSchema.validateFeeRule(raw, field, details);
+        if (!details.isEmpty()) {
+            throw BusinessException.validationError("加工项规则校验未通过", details,
+                    "算料规则传 {type:'extra_material'|'join_band', params:{...}}；收费规则传 {mode, enabled, count_basis, unit, price}");
+        }
+        return normalized;
+    }
+
     @SuppressWarnings("unchecked")
     private ProcessingItemResponse convertToResponse(ProcessingItem item, String categoryName) {
         ProcessingItemResponse response = new ProcessingItemResponse();
@@ -266,6 +307,13 @@ public class ProcessingItemService extends ServiceImpl<ProcessingItemMapper, Pro
         // 处理选项
         if (item.getOptions() instanceof List) {
             response.setOptions((List<Map<String, Object>>) item.getOptions());
+        }
+        // 规则字段（实体是 Object / 响应是 Map，BeanUtils 类型不可赋值 ⇒ 显式转）
+        if (item.getCalcRule() instanceof Map<?, ?> calcRule) {
+            response.setCalcRule((Map<String, Object>) calcRule);
+        }
+        if (item.getFeeRule() instanceof Map<?, ?> feeRule) {
+            response.setFeeRule((Map<String, Object>) feeRule);
         }
         
         return response;

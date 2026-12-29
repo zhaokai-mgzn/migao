@@ -74,5 +74,11 @@ public class ProcessingItemCreateRequest {
     /**
      * 状态：active（启用）、inactive（禁用）
      */
+    /** 通用算料规则（V280）：{type, params}；null = 不影响用料 */
+    private Map<String, Object> calcRule;
+
+    /** 通用收费规则（V280）：{mode, enabled, count_basis, unit, price} */
+    private Map<String, Object> feeRule;
+
     private String status = "active";
 }

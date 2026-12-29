@@ -27,6 +27,16 @@ export interface TiebackAutoConfig {
   autoFeeCountMode: TiebackCountMode
   autoMaterialPerPiece: number | null
   autoMaterialMinHeight: number | null
+  /** 通用算料规则类型（V280）：extra_material / join_band；缺省由旧字段推导。 */
+  calcRuleType?: string | null
+  /** 通用收费规则（V280）；缺省由旧 auto_fee_* 字段推导。 */
+  feeRule?: {
+    mode: string
+    enabled: boolean
+    countBasis: string
+    unit: string
+    price: number | null
+  } | null
 }
 
 export interface TiebackCalcInfo {
@@ -55,6 +65,8 @@ export type TiebackCalcPlan = CraftCalcPlan & {
 
 export type TiebackCalcResult = CraftCalcResult & {
   tieback?: TiebackCalcInfo
+  /** V280：每个有算料规则的选项一条快照（通用） */
+  autoRules?: TiebackSnapshot[]
   plan?: TiebackCalcPlan | null
   /** 前端派生：主布未手改前的引擎基础 T，清空主布覆盖时恢复（issue #10520） */
   autoBaseMeters?: number | null
@@ -86,14 +98,76 @@ export function isTiebackOption(
   )
 }
 
-/** 该目录项是否配置了绑带自动规则（auto_fee / 绑带额外用料任一有效）。 */
+/** 该目录项是否配置了任何通用规则（V280：calc_rule / fee_rule 任一有效；兼容旧字段）。 */
 function hasTiebackRule(group: SpecialOptionGroup): boolean {
   return (
+    group.calc_rule != null ||
+    group.fee_rule != null ||
     group.auto_fee_enabled === true ||
     (isTiebackOption(group) &&
       (finiteNumber(group.auto_material_per_piece) !== null ||
         finiteNumber(group.auto_material_min_height) !== null))
   )
+}
+
+function ruleOf(raw: unknown): Record<string, unknown> | null {
+  return raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : null
+}
+
+/** 目录项 calc_rule → (perPiece, minHeight)；缺规则时回落旧 auto_material_* 字段。 */
+function materialRuleOf(group: SpecialOptionGroup): {
+  calcRuleType: string | null
+  perPiece: number | null
+  minHeight: number | null
+} {
+  const calcRule = ruleOf(group.calc_rule)
+  if (calcRule) {
+    const params = ruleOf(calcRule.params)
+    const condition = ruleOf(params?.condition)
+    return {
+      calcRuleType: typeof calcRule.type === 'string' ? calcRule.type : null,
+      perPiece: finiteNumber(params?.meters_per_unit),
+      minHeight: finiteNumber(condition?.value),
+    }
+  }
+  // 旧 auto_material_* 只对绑带族生效（issue #10803：非绑带选项即使残留旧字段也不按绑带规则加料）
+  return {
+    calcRuleType: null,
+    perPiece: isTiebackOption(group) ? finiteNumber(group.auto_material_per_piece) : null,
+    minHeight: isTiebackOption(group) ? finiteNumber(group.auto_material_min_height) : null,
+  }
+}
+
+/** 目录项 fee_rule → 收费配置；缺规则时回落旧 auto_fee_* 字段。 */
+function feeRuleOf(group: SpecialOptionGroup): NonNullable<TiebackAutoConfig['feeRule']> | null {
+  const feeRule = ruleOf(group.fee_rule)
+  if (feeRule) {
+    const mode = typeof feeRule.mode === 'string' ? feeRule.mode : 'manual_row'
+    return {
+      mode,
+      enabled: feeRule.enabled !== false,
+      countBasis:
+        typeof feeRule.count_basis === 'string'
+          ? feeRule.count_basis
+          : mode === 'manual_row'
+            ? 'fixed_1'
+            : '',
+      unit: typeof feeRule.unit === 'string' ? feeRule.unit : '套',
+      price: finiteNumber(feeRule.price),
+    }
+  }
+  if (group.auto_fee_enabled === true) {
+    return {
+      mode: 'manual_row',
+      enabled: true,
+      countBasis: group.auto_fee_count_mode === 'per_open' ? 'open_count' : 'fixed_1',
+      unit: '套',
+      price: finiteNumber(group.auto_fee_unit_price),
+    }
+  }
+  return null
 }
 
 /** 选项名 → 当前租户配置；未配置自动规则 ⇒ null。 */
@@ -104,31 +178,52 @@ export function tiebackConfigOf(
   const group = (groups ?? []).find((g) => g.names.includes(optionName))
   if (!group || !hasTiebackRule(group)) return null
   const unitPrice = finiteNumber(group.auto_fee_unit_price)
-  const tieback = isTiebackOption(group)
-  const perPiece = tieback ? finiteNumber(group.auto_material_per_piece) : null
-  const minHeight = tieback ? finiteNumber(group.auto_material_min_height) : null
+  const material = materialRuleOf(group)
+  const feeRule = feeRuleOf(group)
+  const perPiece = material.perPiece
+  const minHeight = material.minHeight
   return {
     // 展示名统一取组 key（既有布/纱族 → 「绑带」）；落库键仍由行帘种派生，费用行名称跟随展示口径。
     optionName: group.key,
     optionKeys: [optionName],
-    autoFeeEnabled: group.auto_fee_enabled === true,
-    autoFeeUnitPrice: unitPrice,
-    autoFeeCountMode: group.auto_fee_count_mode === 'per_open' ? 'per_open' : 'per_set',
+    autoFeeEnabled: feeRule?.mode === 'manual_row' && feeRule.enabled,
+    autoFeeUnitPrice: feeRule?.price ?? unitPrice,
+    autoFeeCountMode: feeRule
+      ? feeRule.countBasis === 'open_count'
+        ? 'per_open'
+        : 'per_set'
+      : group.auto_fee_count_mode === 'per_open'
+        ? 'per_open'
+        : 'per_set',
     autoMaterialPerPiece: perPiece,
     autoMaterialMinHeight: minHeight,
+    calcRuleType: material.calcRuleType,
+    feeRule,
   }
 }
 
-/** 当前行选中的绑带风格（按选择顺序取第一个有自动规则的选项）。 */
+/** 当前行选中的第一个有自动规则的选项（旧调用兼容）。 */
 export function selectedTiebackConfig(
   groups: SpecialOptionGroup[] | null | undefined,
   line: Pick<OrderLineItem, 'craft'>,
 ): TiebackAutoConfig | null {
+  return selectedTiebackConfigs(groups, line)[0] ?? null
+}
+
+/** 当前行选中的**全部**有规则的选项（V280：多个选项可各自带规则，按勾选顺序）。 */
+export function selectedTiebackConfigs(
+  groups: SpecialOptionGroup[] | null | undefined,
+  line: Pick<OrderLineItem, 'craft'>,
+): TiebackAutoConfig[] {
+  const out: TiebackAutoConfig[] = []
+  const seen = new Set<string>()
   for (const name of line.craft.specialOptions ?? []) {
     const config = tiebackConfigOf(groups, name)
-    if (config) return config
+    if (!config || seen.has(config.optionName)) continue
+    seen.add(config.optionName)
+    out.push(config)
   }
-  return null
+  return out
 }
 
 export function tiebackOpenCount(line: Pick<OrderLineItem, 'craft'>): number {
@@ -163,18 +258,28 @@ export function tiebackAutoFeeRowId(lineId: string): string {
   return `${TIEBACK_FEE_ROW_PREFIX}${lineId}`
 }
 
-/** 自动加工费行（名称=风格、单位套、数量=开数或固定 1、单价=配置默认）；不启用 ⇒ null。 */
+/** V280：第 N 个有自动费规则的选项的行 id（第 1 个沿用旧 id 兼容历史数据）。 */
+export function optionAutoFeeRowId(lineId: string, index: number): string {
+  return index === 0 ? tiebackAutoFeeRowId(lineId) : `auto-fee-${lineId}-${index}`
+}
+
+/** 自动加工费行（名称=选项展示名、单位/数量/单价取 fee_rule）；不启用 ⇒ null。 */
 export function tiebackAutoFeeRow(
   line: Pick<OrderLineItem, 'id' | 'craft'>,
   config: TiebackAutoConfig | null,
 ): ProcessingFeeManualRow | null {
-  if (!config || !config.autoFeeEnabled) return null
+  if (!config) return null
+  const feeRule = config.feeRule
+  const manual =
+    config.autoFeeEnabled &&
+    (feeRule ? feeRule.mode === 'manual_row' && feeRule.enabled : true)
+  if (!manual) return null
   const quantity = config.autoFeeCountMode === 'per_open' ? tiebackOpenCount(line) : 1
   return {
     id: tiebackAutoFeeRowId(line.id),
     name: config.optionName,
-    unitPrice: config.autoFeeUnitPrice,
-    unit: '套',
+    unitPrice: feeRule?.price ?? config.autoFeeUnitPrice,
+    unit: feeRule?.unit || '套',
     quantity,
   }
 }
@@ -182,13 +287,15 @@ export function tiebackAutoFeeRow(
 export interface TiebackRowSyncPatch {
   processingFeeManualRows: ProcessingFeeManualRow[]
   autoFeeOptionKeys: string[]
+  /** V280：按选项展示名记录「删过自动行」；旧 tiebackFeeRowDismissed 仍兼容 */
+  autoFeeRowsDismissed?: Record<string, boolean>
   tiebackFeeRowDismissed?: boolean
 }
 
 /**
  * 订单行 × 租户目录 → 自动费行同步补丁；无需变更 ⇒ null。
- * 规则：按配置自动补行、按开数更新数量、风格切换改名称；商家改过的名称/单价保留；
- * 关闭自动费/取消绑带时移除；用户删过且未恢复时不再补回。
+ * V280：所有带 fee_rule(mode=manual_row) 的选项各自一行；保留商家改过的名称/单价；
+ * 取消选项/关闭自动费时移除；用户删过且未恢复时不再补回。
  */
 export function syncTiebackAutoFeeRow(
   line: Pick<
@@ -199,68 +306,83 @@ export function syncTiebackAutoFeeRow(
     | 'processingFeeManualRows'
     | 'autoFeeOptionKeys'
     | 'tiebackFeeRowDismissed'
+    | 'autoFeeRowsDismissed'
   >,
   optionCatalog: SpecialOptionGroup[] | null | undefined,
 ): TiebackRowSyncPatch | null {
-  const config = selectedTiebackConfig(optionCatalog, line)
-  const autoRow = tiebackAutoFeeRow(line, config)
-  const autoId = tiebackAutoFeeRowId(line.id)
+  const configs = selectedTiebackConfigs(optionCatalog, line)
+  const feeConfigs = configs.filter((config) =>
+    config.feeRule
+      ? config.feeRule.mode === 'manual_row' && config.feeRule.enabled
+      : config.autoFeeEnabled,
+  )
   const rows = line.processingFeeManualRows ?? []
-  const existing = rows.find((row) => row.id === autoId)
-  const manualSameName =
-    autoRow !== null &&
-    rows.some((row) => row.id !== autoId && row.name.trim() === autoRow.name)
-  let nextRows = rows
-  let dismissed = line.tiebackFeeRowDismissed
-  let lineChanged = false
+  const legacyId = tiebackAutoFeeRowId(line.id)
+  const autoIdPrefix = `auto-fee-${line.id}-`
+  const isAutoId = (id: string) => id === legacyId || id.startsWith(autoIdPrefix)
+  const desired = feeConfigs.map((config, index) => ({
+    config,
+    id: optionAutoFeeRowId(line.id, index),
+    row: { ...tiebackAutoFeeRow(line, config)!, id: optionAutoFeeRowId(line.id, index) },
+  }))
+  const desiredIds = new Set(desired.map((item) => item.id))
+  let nextRows = rows.filter((row) => !isAutoId(row.id) || desiredIds.has(row.id))
+  let lineChanged = nextRows !== rows && nextRows.length !== rows.length
 
-  if (!autoRow) {
+  const dismissedMap: Record<string, boolean> = { ...(line.autoFeeRowsDismissed ?? {}) }
+  const legacyDismissedName =
+    line.tiebackFeeRowDismissed && configs[0] ? configs[0].optionName : null
+  let dismissedChanged = false
+  if (configs.length === 0 && Object.keys(dismissedMap).length > 0) {
+    for (const key of Object.keys(dismissedMap)) delete dismissedMap[key]
+    dismissedChanged = true
+  }
+
+  for (const item of desired) {
+    const existing = nextRows.find((row) => row.id === item.id)
     if (existing) {
-      nextRows = rows.filter((row) => row.id !== autoId)
-      lineChanged = true
+      const merged = {
+        ...existing,
+        unit: item.row.unit,
+        quantity: item.row.quantity,
+        unitPrice: existing.unitPrice ?? item.row.unitPrice,
+      }
+      if (
+        merged.unit !== existing.unit ||
+        merged.quantity !== existing.quantity ||
+        merged.unitPrice !== existing.unitPrice
+      ) {
+        nextRows = nextRows.map((row) => (row.id === item.id ? merged : row))
+        lineChanged = true
+      }
+      continue
     }
-    if (dismissed) {
-      dismissed = undefined
-      lineChanged = true
-    }
-  } else if (existing) {
-    const previousStyle = line.autoFeeOptionKeys?.[0]
-    // autoFeeOptionKeys 是落库键（布绑带/纱绑带…），autoRow.name 是展示名（绑带）；
-    // 同一风格内保留商家改过的费用行名称，换风格才重置。
-    const styleChanged = previousStyle ? !(config?.optionKeys ?? []).includes(previousStyle) : false
-    const nextName = styleChanged ? autoRow.name : existing.name
-    const merged = {
-      ...existing,
-      name: nextName,
-      unit: autoRow.unit,
-      quantity: autoRow.quantity,
-      unitPrice: existing.unitPrice ?? autoRow.unitPrice,
-    }
-    if (
-      merged.name !== existing.name ||
-      merged.unit !== existing.unit ||
-      merged.quantity !== existing.quantity ||
-      merged.unitPrice !== existing.unitPrice
-    ) {
-      nextRows = rows.map((row) => (row.id === autoId ? merged : row))
-      lineChanged = true
-    }
-  } else if (!line.tiebackFeeRowDismissed && !manualSameName) {
-    nextRows = [...rows, autoRow]
+    const manualSameName = nextRows.some(
+      (row) => !isAutoId(row.id) && row.name.trim() === item.row.name,
+    )
+    const dismissed =
+      Boolean(dismissedMap[item.config.optionName]) ||
+      legacyDismissedName === item.config.optionName
+    if (dismissed || manualSameName) continue
+    nextRows = [...nextRows, item.row]
     lineChanged = true
   }
 
-  const autoFeeOptionKeys = autoRow ? (config?.optionKeys ?? []) : []
+  const autoFeeOptionKeys = Array.from(
+    new Set(feeConfigs.flatMap((config) => config.optionKeys)),
+  )
   if (JSON.stringify(line.autoFeeOptionKeys ?? []) !== JSON.stringify(autoFeeOptionKeys)) {
     lineChanged = true
   }
-  if (!lineChanged) return null
+  const mapChanged =
+    JSON.stringify(line.autoFeeRowsDismissed ?? {}) !== JSON.stringify(dismissedMap)
+  if (!lineChanged && !dismissedChanged && !mapChanged) return null
+  const resetLegacy = line.tiebackFeeRowDismissed === true && configs.length === 0
   return {
     processingFeeManualRows: nextRows,
     autoFeeOptionKeys,
-    ...(dismissed === undefined
-      ? { tiebackFeeRowDismissed: undefined }
-      : { tiebackFeeRowDismissed: dismissed }),
+    autoFeeRowsDismissed: Object.keys(dismissedMap).length > 0 ? dismissedMap : undefined,
+    ...(resetLegacy ? { tiebackFeeRowDismissed: undefined } : {}),
   }
 }
 
@@ -304,9 +426,63 @@ export function readTiebackSnapshot(source: unknown): TiebackSnapshot | null {
     : null
 }
 
-/** 带模式后缀的绑带展示名（如 `新式绑带-加料`）；没有快照 ⇒ 原样。 */
+/** 读通用规则快照数组（V280：`autoRules` 优先，兼容旧 `tieback` 单对象）。 */
+export function readAutoRuleSnapshots(source: unknown): TiebackSnapshot[] {
+  if (!source || typeof source !== 'object') return []
+  const raw = source as Record<string, unknown>
+  if (raw.processingInfo && typeof raw.processingInfo === 'object') {
+    const nested = readAutoRuleSnapshots(raw.processingInfo)
+    if (nested.length > 0) return nested
+  }
+  const list = raw.autoRules ?? raw.auto_rules
+  if (Array.isArray(list)) {
+    return list
+      .map((entry) => readTiebackSnapshot({ tieback: entry }))
+      .filter((entry): entry is TiebackSnapshot => entry !== null)
+  }
+  // V280 通用快照（加工单快照白名单只带 calcExtras）：从 calcExtras 里还原选项加料快照
+  const extras = raw.calcExtras ?? raw.calc_extras
+  if (Array.isArray(extras)) {
+    const snapshots: TiebackSnapshot[] = []
+    for (const item of extras) {
+      if (!item || typeof item !== 'object') continue
+      const row = item as Record<string, unknown>
+      const type = typeof row.type === 'string' ? row.type : ''
+      if (type !== 'extra_material') continue
+      const style =
+        typeof row.label === 'string'
+          ? row.label
+          : typeof row.key === 'string'
+            ? row.key
+            : ''
+      if (style === '') continue
+      snapshots.push({
+        style,
+        pieces: finiteNumber(row.pieces) ?? undefined,
+        extraMeters: finiteNumber(row.extra_meters ?? row.extraMeters) ?? undefined,
+        baseMeters: finiteNumber(row.base_meters ?? row.baseMeters) ?? undefined,
+        materialMode:
+          typeof row.mode === 'string'
+            ? row.mode
+            : typeof row.materialMode === 'string'
+              ? row.materialMode
+              : undefined,
+        threshold: finiteNumber(row.threshold),
+        autoExtraMeters:
+          finiteNumber(row.auto_extra_meters ?? row.autoExtraMeters) ?? undefined,
+        extraOverridden: row.extraOverridden === true || row.extra_overridden === true,
+        baseOverridden: row.baseOverridden === true || row.base_overridden === true,
+      })
+    }
+    if (snapshots.length > 0) return snapshots
+  }
+  const legacy = readTiebackSnapshot(raw)
+  return legacy ? [legacy] : []
+}
+
+/** 带模式后缀的选项展示名（如 `新式绑带-加料`）；没有快照 ⇒ 原样。 */
 export function tiebackDisplayName(name: string, source: unknown): string {
-  const snapshot = readTiebackSnapshot(source)
-  if (!snapshot?.style || !snapshot.materialMode || snapshot.style !== name) return name
+  const snapshot = readAutoRuleSnapshots(source).find((entry) => entry.style === name)
+  if (!snapshot?.style || !snapshot.materialMode) return name
   return `${name}-${snapshot.materialMode}`
 }

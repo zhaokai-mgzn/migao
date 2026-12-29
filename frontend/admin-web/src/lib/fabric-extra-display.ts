@@ -6,7 +6,7 @@
  * 单价用订单行**最终**主布单价，金额 = 额外米数 × 单价；历史单没有快照 ⇒ 不造行。
  */
 import { formatMoney } from './order-fee-display'
-import { readTiebackSnapshot } from './tieback-auto-fee'
+import { readAutoRuleSnapshots } from './tieback-auto-fee'
 
 export interface FabricExtraRow {
   key: string
@@ -62,11 +62,16 @@ export function buildFabricExtraRows(items: ExtraItem[]): FabricExtraRow[] {
       })
     }
     add('join-band', '接高布带料', joinBandExtra(info))
-    const tieback = readTiebackSnapshot(info)
-    const tiebackExtra = tieback?.extraMeters ?? 0
-    if (tiebackExtra > 0) {
-      add('tieback', `绑带料（加 ${formatExtra(tiebackExtra)} 米）`, tiebackExtra)
-    }
+    readAutoRuleSnapshots(info).forEach((snapshot, snapshotIndex) => {
+      const extra = snapshot.extraMeters ?? 0
+      if (extra > 0 && snapshot.style) {
+        add(
+          `option-${snapshotIndex}`,
+          `${snapshot.style}料（加 ${formatExtra(extra)} 米）`,
+          extra,
+        )
+      }
+    })
   })
   return rows
 }

@@ -376,6 +376,8 @@ export interface CraftCalcParams {
   style?: string
   /** 部位级特殊选项（逐字名）；拼色用料系数由 `拼1次` / `拼2次` 决定 */
   special_options?: string[]
+  /** 选中的加工项名称（V280）：由 admin-api 按目录 calc_rule 解析成通用算料规则 */
+  processing_items?: string[]
   /**
    * 用料**计算方法**（issue #4527，用户 2026-09-19 裁定）：
    * `pleat` = 韩褶公式（褶数法，**默认**）/ `fullness` = 褶倍数公式（倍数法）。
@@ -478,9 +480,32 @@ export interface CraftCalcPlan {
 }
 
 /** 试算结果 —— 算料输出子集（§4.5 snake_case） */
+/** 通用算料规则逐项结果（V280）：fabric_meters = base_meters + Σ extra_meters */
+export interface CalcExtra {
+  key: string
+  label?: string
+  source_kind?: 'processing' | 'special' | string
+  type?: 'join_band' | 'extra_material' | string
+  base_meters?: number
+  pieces?: number
+  extra_meters?: number
+  mode?: string
+  threshold?: number | null
+  auto_extra_meters?: number
+  affects_plan?: boolean
+  door_width?: number | null
+  reason?: string | null
+}
+
 export interface CraftCalcResult {
   /** 面料米数（= 下单页「数量」的预填值） */
   fabric_meters: number
+  /** 基础米数 T（V280 起：主加工费口径；fabric_meters = base_meters + Σ calc_extras） */
+  base_meters?: number
+  /** 加工费米数（= base_meters；无额外用料时等于 fabric_meters） */
+  processing_meters?: number
+  /** 通用算料规则逐项结果（V280） */
+  calc_extras?: CalcExtra[]
   /** 总褶数 */
   pleat_count: number
   /** 每片褶数 */
@@ -593,8 +618,10 @@ export interface DoorWidthPlanParams {
   cutting_mode?: string
   /** **客服所选**门幅（米）；裁决用 */
   selected_door_width?: number
-  /** 是否勾选「接高布带」——勾选时取满足 H−D≤6cm 的最小候选门幅 */
+  /** 是否勾选「接高布带」——勾选时取满足 H−D≤6cm 的最小候选门幅（旧口径，兼容） */
   join_band_requested?: boolean
+  /** 选中的加工项名称（V280）：由 admin-api 按目录 calc_rule 解析成通用算料规则 */
+  processing_items?: string[]
   /** 门幅**有效余量**（米） */
   allowance?: number
   open_count?: number

@@ -44,7 +44,7 @@ from __future__ import annotations
 import math
 import re
 from types import MappingProxyType
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from loguru import logger
@@ -344,6 +344,86 @@ def splice_option_for(times: Optional[int]) -> Optional[str]:
     return SPLICE_OPTION_BY_TIMES.get(times) if times is not None else None
 
 
+def normalize_calc_rules(
+    calc_rules: Optional[List[Dict[str, Any]]],
+    join_band_requested: bool = False,
+) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]], bool]:
+    """把目录项上的通用算料规则归一成引擎可消费的形态（V280）。
+
+    Returns:
+        (join_band_rule, extra_material_rules, join_band_requested)
+
+    - join_band：{key,label,source_kind,type,params:{strip_height}}；旧布尔入参仍兼容
+      （自动补一条默认 15cm 规则）。
+    - extra_material：窗前条件 + 按开数加料；当前只支持 `height >= X` + `open_count`。
+    - 未知规则类型 / 参数非法 ⇒ ValueError（fail-closed，不静默忽略）。
+    """
+    rules = calc_rules or []
+    if not isinstance(rules, list):
+        raise ValueError("calc_rules 必须是列表")
+    join_band: Optional[Dict[str, Any]] = None
+    extras: List[Dict[str, Any]] = []
+    for raw in rules:
+        if not isinstance(raw, dict):
+            raise ValueError("calc_rules 的每一项必须是对象（{key,type,params}）")
+        rtype = raw.get("type")
+        params = raw.get("params") or {}
+        if not isinstance(params, dict):
+            raise ValueError(f"算料规则「{raw.get('key') or rtype}」的 params 必须是对象")
+        if rtype == "join_band":
+            strip_height = params.get("strip_height", JOIN_BAND_HEIGHT_M)
+            try:
+                strip_height = float(strip_height)
+            except (TypeError, ValueError):
+                raise ValueError("join_band.params.strip_height 必须是数字") from None
+            if strip_height <= 0:
+                raise ValueError("join_band.params.strip_height 必须大于 0")
+            join_band = {
+                "key": raw.get("key") or raw.get("label") or "接高布带",
+                "label": raw.get("label") or raw.get("key") or "接高布带",
+                "source_kind": raw.get("source_kind") or "processing",
+                "type": "join_band",
+                "strip_height": strip_height,
+            }
+            join_band_requested = True
+        elif rtype == "extra_material":
+            condition = params.get("condition") or {}
+            if not isinstance(condition, dict):
+                raise ValueError("extra_material.params.condition 必须是对象")
+            if condition.get("field") != "height" or condition.get("op") != ">=":
+                raise ValueError("extra_material 目前只支持「窗高(height) >= 门槛」条件")
+            try:
+                threshold = float(condition.get("value"))
+            except (TypeError, ValueError):
+                raise ValueError("extra_material.params.condition.value 必须是数字") from None
+            if threshold < 0:
+                raise ValueError("extra_material 的窗高门槛不能为负数")
+            if params.get("basis", "open_count") != "open_count":
+                raise ValueError("extra_material 目前只支持 basis=open_count（按开数）")
+            try:
+                meters = float(params.get("meters_per_unit"))
+            except (TypeError, ValueError):
+                raise ValueError("extra_material.params.meters_per_unit 必须是数字") from None
+            if meters < 0:
+                raise ValueError("extra_material 的每只额外用料不能为负数")
+            extras.append({
+                "key": raw.get("key") or raw.get("label") or "加料",
+                "label": raw.get("label") or raw.get("key") or "加料",
+                "source_kind": raw.get("source_kind") or "special",
+                "type": "extra_material",
+                "threshold": threshold,
+                "meters_per_unit": meters,
+            })
+        else:
+            raise ValueError(f"未知算料规则类型「{rtype}」（支持 join_band / extra_material）")
+    if join_band_requested and join_band is None:
+        join_band = {
+            "key": "接高布带", "label": "接高布带", "source_kind": "processing",
+            "type": "join_band", "strip_height": JOIN_BAND_HEIGHT_M,
+        }
+    return join_band, extras, join_band_requested
+
+
 def derive_plan(
     *,
     window_height: float,
@@ -356,6 +436,7 @@ def derive_plan(
     join_width_m: Optional[float] = None,
     join_band_requested: bool = False,
     style: Optional[str] = None,
+    join_band_strip_height: float = JOIN_BAND_HEIGHT_M,
 ) -> Dict[str, Any]:
     """**自动推导工艺配置**（issue #5201 = 母单 #5200 子单 A，用户 2026-09-22 裁定）。
 
@@ -447,7 +528,7 @@ def derive_plan(
         feasible = join_band_requested and _join_band_ok(
             window_height, door, need_h, max_gap=join_band_max_gap)
         pieces = _panels_for_door(total, door) if feasible else None
-        extra = round(pieces * JOIN_BAND_HEIGHT_M, 3) if feasible else None
+        extra = round(pieces * join_band_strip_height, 3) if feasible else None
         height_gap = round(need_h - door, 3)
         net_gap = round(float(window_height) - door, 3)
         return {
@@ -462,7 +543,7 @@ def derive_plan(
             "reason": (
                 f"净窗高 {window_height} − 门幅 {door} = {net_gap} 米 ≤ {join_band_max_gap} 米；"
                 f"成品高+卷边 {need_h} 米 > 门幅 {door} 米（缺口 {height_gap} 米）"
-                f"⇒ 接高布带：高 1 条（{JOIN_BAND_HEIGHT_M} 米）、共 {pieces} 片"
+                f"⇒ 接高布带：高 1 条（{join_band_strip_height} 米）、共 {pieces} 片"
                 f"（ceil(用料 T {round(total, 3)} 米 ÷ 门幅 {door} 米)），"
                 f"布带另加 {extra} 米 ⇒ 总用料 {round(total + extra, 3)} 米"
                 if feasible else
@@ -1474,6 +1555,7 @@ def resolve_fabric_plan(
     cutting_mode: Optional[str] = None,
     join_band_requested: bool = False,
     config: Optional[Dict[str, Any]] = None,
+    join_band_strip_height: float = JOIN_BAND_HEIGHT_M,
 ) -> Dict[str, Any]:
     """**门幅与加工类型的自动选择**（issue #5013，用户 2026-09-21 裁定）。
 
@@ -1597,7 +1679,7 @@ def resolve_fabric_plan(
         # 可行集里取**最小门幅**（与既有「不占宽幅布」偏好一致；不是最大门幅）
         width, eff = band_candidates[0]
         pieces = _panels_for_door(total, width)
-        extra = round(pieces * JOIN_BAND_HEIGHT_M, 3)
+        extra = round(pieces * join_band_strip_height, 3)
         net_gap = round(float(window_height) - width, 3)
         height_gap = round(need_height - eff, 3)
         return {
@@ -1616,7 +1698,7 @@ def resolve_fabric_plan(
                 f"净窗高 {window_height} − 所选门幅 {width} = {net_gap} 米 ≤ "
                 f"{join_band_max_gap} 米；成品高+卷边 {need_height} 米 > 门幅 {eff} 米"
                 f"（缺口 {height_gap} 米）⇒ 接高布带："
-                f"高 1 条（{JOIN_BAND_HEIGHT_M} 米）、共 {pieces} 片（ceil(用料 {round(total, 3)} 米 ÷ 门幅 {eff} 米)），"
+                f"高 1 条（{join_band_strip_height} 米）、共 {pieces} 片（ceil(用料 {round(total, 3)} 米 ÷ 门幅 {eff} 米)），"
                 f"布带另加 {extra} 米 ⇒ 总用料 {round(total + extra, 3)} 米"
             ),
             "meters": round(total + extra, 3),
@@ -1863,6 +1945,7 @@ def build_quote(
     join_width_m: Optional[float] = None,
     join_band_requested: bool = False,
     derive_plan_config: bool = False,
+    calc_rules: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """构建完整报价单。
 
@@ -1909,6 +1992,10 @@ def build_quote(
         （静默回落）。告警只治静默，不改口径。
     """
     cfg = resolve_craft_calc_config(config)
+    join_band_rule, extra_material_rules, join_band_requested = normalize_calc_rules(
+        calc_rules, join_band_requested)
+    join_band_strip_height = (
+        join_band_rule["strip_height"] if join_band_rule is not None else JOIN_BAND_HEIGHT_M)
     # 公式选择（issue #4527 + 2026-09-19 追加裁定「韩褶用韩褶公式算布料，打孔按倍数法算布料」）：
     # ① 显式 `formula` 入参**优先**（显式覆盖）；② 否则按**工艺推导**（`resolve_craft_rule`，唯一口径）；
     # ③ 否则用配置的 `default_formula`（= **推导表缺失时的兜底**，默认韩褶公式）。
@@ -2021,6 +2108,7 @@ def build_quote(
                 join_width_m=join_width_m,
                 join_band_requested=join_band_requested,
                 style=style,
+                join_band_strip_height=join_band_strip_height,
             )
             plan_state.update(
                 plan=plan,
@@ -2047,6 +2135,7 @@ def build_quote(
                 cutting_mode=cutting_mode,
                 join_band_requested=join_band_requested,
                 config=cfg,
+                join_band_strip_height=join_band_strip_height,
             )
             fabric_width = plan["door_width"]
             plan_state.update(
@@ -2172,6 +2261,7 @@ def build_quote(
                 join_width_m=join_width_m,
                 join_band_requested=join_band_requested,
                 style=style,
+                join_band_strip_height=join_band_strip_height,
             )
             plan_state.update(
                 cutting_mode=plan["cutting_mode"], plan=plan,
@@ -2282,6 +2372,56 @@ def build_quote(
     if formula_used != "roman_panel":
         meters = ceil_to_step(meters, cfg["meters_rounding_step"])
 
+    # ── 通用算料规则（V280）：基础米数 + 每条规则的额外用料 ─────────────────────────
+    # join_band 的额外米数此前已经并入 `meters`（plan 路径）—— 先还原基础米数 T 再各自列示，
+    # 保证 `fabric_meters = base_meters + Σ calc_extras[].extra_meters` 口径统一、可逐项核对。
+    join_extra = float(plan_state.get("join_band_extra_m") or 0.0)
+    if plan_state.get("join_band_base_m") is not None:
+        # plan 路径：join_band 的 T 记录在 join_band_base_m（进位前的基础米数）
+        base_meters = float(plan_state["join_band_base_m"])
+        if formula_used != "roman_panel":
+            base_meters = ceil_to_step(base_meters, cfg["meters_rounding_step"])
+    else:
+        base_meters = meters
+    calc_extras: List[Dict[str, Any]] = []
+    if join_band_rule is not None and plan_state.get("join_band_pieces") is not None:
+        calc_extras.append({
+            "key": join_band_rule["key"],
+            "label": join_band_rule["label"],
+            "source_kind": join_band_rule["source_kind"],
+            "type": "join_band",
+            "base_meters": round(base_meters, 3),
+            "pieces": plan_state.get("join_band_pieces"),
+            "extra_meters": round(join_extra, 3),
+            "affects_plan": True,
+            "door_width": plan_state.get("door_width"),
+            "reason": plan_state.get("join_band_reason"),
+        })
+    extra_total = join_extra
+    for rule in extra_material_rules:
+        pieces = max(1, int(open_count or 1))
+        hit = float(window_height) >= float(rule["threshold"]) - _JOIN_EPS
+        extra = round(pieces * rule["meters_per_unit"], 3) if hit else 0.0
+        extra_total += extra
+        calc_extras.append({
+            "key": rule["key"],
+            "label": rule["label"],
+            "source_kind": rule["source_kind"],
+            "type": "extra_material",
+            "base_meters": round(base_meters, 3),
+            "pieces": pieces,
+            "extra_meters": extra,
+            "mode": "加料" if extra > 0 else "余料",
+            "threshold": rule["threshold"],
+            "auto_extra_meters": extra,
+        })
+    if calc_extras:
+        meters = base_meters + extra_total
+        if formula_used != "roman_panel":
+            meters = ceil_to_step(meters, cfg["meters_rounding_step"])
+    else:
+        meters = base_meters
+
     # ── 自动推导的 `plan`（issue #5201）：**米数单点** ──────────────────────────────
     # 契约判据 10：`data.plan.meters` **必须等于** `data.fabric_meters`。
     # 治法不是「两处各算一份再比对」（那正是判据要红的形态），而是**让它就是同一个变量** ——
@@ -2302,7 +2442,8 @@ def build_quote(
 
     # 加工费（按款式单价 × 面料米数）
     processing_price = DEFAULT_PROCESSING_PRICE.get(mounting, 0.0)
-    processing_cost = meters * processing_price
+    # 主加工费按**基础米数**（不含额外用料）计 —— 与订单侧 processingMeters 同口径
+    processing_cost = base_meters * processing_price
 
     # 辅料费（打孔帘默认：孔带 + 罗马杆 + 绑带 —— 罗马圈**不在**默认项里，见下方口径）
     rod_length = window_width + ROD_EXTENSION
@@ -2357,11 +2498,14 @@ def build_quote(
 
     quote = {
         "fabric_meters": round(meters, 2),
+        # 基础米数 T（= 主加工费口径；V280 起额外用料单独列在 calc_extras）
+        "base_meters": round(base_meters, 2),
         # §6.1（issue #4346，用户已裁定）：米数**拆两个字段** ——
         # `processing_meters` = **主布行**米数（加工费口径）；`fabric_meters` = Σ 面料行米数。
-        # 单面料行时两值恒等 ⇒ **现有单金额一字不变**（本工具当前只算主布）。
-        # 配布边的米数/计价属「待裁定」（设计文档 §六 #4），**本包不实现**。
-        "processing_meters": round(meters, 2),
+        # 无额外用料时两值恒等；有额外用料时 processing_meters = base_meters。
+        "processing_meters": round(base_meters, 2),
+        # 通用算料规则逐项结果（V280）：fabric_meters = base_meters + Σ extra_meters
+        "calc_extras": calc_extras,
         "fabric_cost": round(fabric_cost, 2),
         "processing_cost": round(processing_cost, 2),
         "accessory_cost": round(accessory_cost, 2),
@@ -2478,6 +2622,45 @@ def calculate_multi_position(positions: List[Dict[str, Any]]) -> Dict[str, Any]:
 #: admin-api 的租户算料配置读面（`CraftCalcConfigController` 的 GET，**方法级** `@RequirePermission("production:view")`
 #: —— issue #5291 生产域读码；C 端无权限码、走 `ServiceTokenFilter` 的 service 权威，故本工具不受影响）。
 TENANT_CRAFT_CALC_CONFIG_PATH = "/api/admin/production/craft-calc-config"
+#: 通用算料规则解析读面（V280）：选中加工项 / 特殊选项名称 → 目录 calc_rule 解析结果。
+ORDER_ADDON_CALC_RULES_PATH = "/api/admin/production/order-addons/calc-rules"
+
+
+async def load_addon_calc_rules(
+    tenant_id: Optional[int],
+    user_id: Optional[str],
+    processing_items: Optional[List[str]],
+    special_options: Optional[List[str]],
+) -> List[Dict[str, Any]]:
+    """按选中项从租户目录解析通用算料规则（calc_rules）。
+
+    读不到（服务不可达 / 响应形状不对）⇒ 返回空列表（不阻断算料；调用方按无规则口径估算，
+    与历史行为一致）。规则类型/参数校验仍由引擎 normalize_calc_rules 负责。
+    """
+    items = [str(x) for x in (processing_items or []) if str(x).strip()]
+    options = [str(x) for x in (special_options or []) if str(x).strip()]
+    if not items and not options:
+        return []
+    api = get_admin_api_client()
+    try:
+        response = await api.get(
+            ORDER_ADDON_CALC_RULES_PATH,
+            params={
+                "processing_items": ",".join(items),
+                "special_options": ",".join(options),
+            },
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+    except Exception as e:
+        logger.warning(f"[curtain-calc] 读取通用算料规则失败，按无规则估算: {e}")
+        return []
+    if not isinstance(response, dict) or not response.get("success"):
+        logger.warning("[curtain-calc] 读取通用算料规则返回失败，按无规则估算")
+        return []
+    data = response.get("data") if isinstance(response.get("data"), dict) else {}
+    rules = data.get("rules") if isinstance(data.get("rules"), list) else []
+    return [r for r in rules if isinstance(r, dict)]
 #: 服务端 `data.source` 的两个取值（`CraftCalcConfigService.SOURCE_STORED` / `SOURCE_DEFAULT`）。
 _SERVER_SOURCE_STORED = "stored"
 _SERVER_SOURCE_DEFAULT = "default"
@@ -2756,12 +2939,21 @@ class CurtainCalcTool(BaseTool):
                 ),
                 "enum": ["单色", "拼色"],
             },
+            "processing_items": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    "下单勾选的**加工项**名称（如 接高布带 / 花边 / 打孔）；会按租户目录的算料规则"
+                    "（calc_rule）自动带入额外用料（如接高布带 15cm/片）。"
+                ),
+            },
             "special_options": {
                 "type": "array",
                 "items": {"type": "string"},
                 "description": (
                     "下单勾选的**特殊选项**（部位级，19 项枚举，如 拼1次/加铅块/加花边/抱枕/布绑带）。"
-                    "仅随报价单展示与订单落库透传，**不影响本次算料金额**（加价口径待客户裁定）"
+                    "按租户目录的算料规则（calc_rule）自动带入额外用料（如绑带按开数加料）；"
+                    "拼色用料系数由 拼1次/拼2次 决定，其余随报价单展示与订单落库透传"
                 ),
             },
         },
@@ -2790,6 +2982,7 @@ class CurtainCalcTool(BaseTool):
         is_shaped: Optional[bool] = None,
         style: Optional[str] = None,
         special_options: Optional[List[str]] = None,
+        processing_items: Optional[List[str]] = None,
     ) -> ToolResult:
         """执行算料报价"""
         if not self.check_permission(context):
@@ -2864,6 +3057,9 @@ class CurtainCalcTool(BaseTool):
                     "「企业基础设置 → 算料口径」的口径算料，系统不会用引擎默认口径顶替。"),
             )
 
+        calc_rules = await load_addon_calc_rules(
+            context.tenant_id, context.user_id, processing_items, special_options)
+
         try:
             quote = build_quote(
                 window_width=float(window_width),
@@ -2888,6 +3084,7 @@ class CurtainCalcTool(BaseTool):
                 style=style,
                 special_options=special_options,
                 config=config,
+                calc_rules=calc_rules,
             )
 
             logger.info(

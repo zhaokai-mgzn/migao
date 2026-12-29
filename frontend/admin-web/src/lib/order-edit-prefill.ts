@@ -18,6 +18,7 @@ import { createEmptyLineItem } from '@/lib/order-create/calc'
 import { craftItemKeyOf, type CraftSpecInput } from '@/lib/order-craft-fields'
 import { parseDoorWidth } from '@/lib/craft-auto-features'
 import { METERS_SOURCE_MANUAL } from '@/lib/craft-calc-request'
+import { readAutoRuleSnapshots } from '@/lib/tieback-auto-fee'
 
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
@@ -240,10 +241,13 @@ function buildLine(
   })
   const override = numOrNull(info.processingFeeOverride ?? info.processing_fee_override)
   const joinBandInfo = recordOf(info.joinBand ?? info.join_band)
-  const tiebackInfo = recordOf(info.tieback)
+  const autoRuleSnapshots = readAutoRuleSnapshots(info)
   const baseOverridden =
-    joinBandInfo?.baseOverridden === true || tiebackInfo?.baseOverridden === true
-  const baseMeters = numOrNull(joinBandInfo?.baseMeters ?? tiebackInfo?.baseMeters)
+    joinBandInfo?.baseOverridden === true ||
+    autoRuleSnapshots.some((snapshot) => snapshot.baseOverridden === true)
+  const baseMeters = numOrNull(
+    joinBandInfo?.baseMeters ?? autoRuleSnapshots.find((snapshot) => snapshot.baseMeters != null)?.baseMeters,
+  )
   const productWithSkus: ProductDetail = { ...fallback, skus }
   return {
     ...base,
@@ -275,9 +279,10 @@ function buildLine(
         const value = numOrNull(joinBandInfo.extraMeters ?? joinBandInfo.extra_meters)
         if (value !== null) overrides.joinBand = value
       }
-      if (tiebackInfo?.extraOverridden === true) {
-        const value = numOrNull(tiebackInfo.extraMeters ?? tiebackInfo.extra_meters)
-        if (value !== null) overrides.tieback = value
+      for (const snapshot of autoRuleSnapshots) {
+        if (snapshot.extraOverridden !== true || !snapshot.style) continue
+        const value = numOrNull(snapshot.extraMeters)
+        if (value !== null) overrides[`option:${snapshot.style}`] = value
       }
       return Object.keys(overrides).length > 0 ? overrides : undefined
     })(),

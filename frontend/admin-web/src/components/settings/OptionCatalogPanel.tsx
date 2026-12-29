@@ -25,6 +25,7 @@ import {
   deleteOptionGroup,
 } from '@/lib/option-catalog'
 import type { SpecialOptionGroup } from '@/lib/api-option-catalog'
+import AddonRuleFields, { summarizeAddonRules } from './AddonRuleFields'
 import { isTiebackOption } from '@/lib/tieback-auto-fee'
 
 function errorMessage(error: unknown): string {
@@ -56,11 +57,8 @@ export default function OptionCatalogPanel() {
   const [deleting, setDeleting] = useState(false)
   const deleteLabel = deleteTarget?.key ?? ''
   const [autoEditKey, setAutoEditKey] = useState<string | null>(null)
-  const [autoEnabled, setAutoEnabled] = useState(false)
-  const [autoUnitPrice, setAutoUnitPrice] = useState('')
-  const [autoCountMode, setAutoCountMode] = useState<'per_set' | 'per_open'>('per_set')
-  const [autoPerPiece, setAutoPerPiece] = useState('')
-  const [autoMinHeight, setAutoMinHeight] = useState('')
+  const [autoCalcRule, setAutoCalcRule] = useState<Record<string, unknown> | null>(null)
+  const [autoFeeRule, setAutoFeeRule] = useState<Record<string, unknown> | null>(null)
   const [autoReason, setAutoReason] = useState('')
   const [savingAuto, setSavingAuto] = useState(false)
 
@@ -112,52 +110,41 @@ export default function OptionCatalogPanel() {
 
   const openAutoEdit = (group: SpecialOptionGroup) => {
     setAutoEditKey(group.key)
-    setAutoEnabled(group.auto_fee_enabled === true)
-    setAutoUnitPrice(
-      group.auto_fee_unit_price == null ? '' : String(group.auto_fee_unit_price),
-    )
-    setAutoCountMode(group.auto_fee_count_mode === 'per_open' ? 'per_open' : 'per_set')
-    setAutoPerPiece(
-      group.auto_material_per_piece == null ? '' : String(group.auto_material_per_piece),
-    )
-    setAutoMinHeight(
-      group.auto_material_min_height == null ? '' : String(group.auto_material_min_height),
-    )
+    const calcRule =
+      group.calc_rule ??
+      (isTiebackOption(group) &&
+      group.auto_material_per_piece != null &&
+      group.auto_material_min_height != null
+        ? {
+            type: 'extra_material',
+            params: {
+              condition: { field: 'height', op: '>=', value: group.auto_material_min_height },
+              basis: 'open_count',
+              meters_per_unit: group.auto_material_per_piece,
+            },
+          }
+        : null)
+    const feeRule =
+      group.fee_rule ??
+      (group.auto_fee_enabled === true
+        ? {
+            mode: 'manual_row',
+            enabled: true,
+            count_basis: group.auto_fee_count_mode === 'per_open' ? 'open_count' : 'fixed_1',
+            unit: '套',
+            price: group.auto_fee_unit_price,
+          }
+        : null)
+    setAutoCalcRule(calcRule)
+    setAutoFeeRule(feeRule)
     setAutoReason('')
   }
 
   const saveAuto = async (group: SpecialOptionGroup) => {
-    const tieback = isTiebackOption(group)
-    const reasons: string[] = []
-    const unitPrice = autoUnitPrice.trim()
-    const perPiece = autoPerPiece.trim()
-    const minHeight = autoMinHeight.trim()
-    if (unitPrice !== '' && !/^\d+(\.\d{1,2})?$/.test(unitPrice)) {
-      reasons.push('每只加工费必须是 ≥ 0 且最多两位小数的数字')
-    }
-    if (tieback && perPiece !== '' && !/^\d+(\.\d{1,3})?$/.test(perPiece)) {
-      reasons.push('每个绑带用料必须是 ≥ 0 且最多三位小数的数字')
-    }
-    if (tieback && minHeight !== '' && !/^\d+(\.\d{1,3})?$/.test(minHeight)) {
-      reasons.push('窗高门槛必须是 ≥ 0 且最多三位小数的数字')
-    }
-    if (autoEnabled && unitPrice === '') {
-      reasons.push('开启自动加工费时请填写每只加工费')
-    }
-    if (reasons.length > 0) {
-      setAutoReason(reasons.join('；'))
-      return
-    }
     setSavingAuto(true)
     setAutoReason('')
     try {
-      const ok = await save(group, {
-        auto_fee_enabled: autoEnabled,
-        auto_fee_unit_price: unitPrice === '' ? null : Number(unitPrice),
-        auto_fee_count_mode: autoCountMode,
-        auto_material_per_piece: tieback && perPiece !== '' ? Number(perPiece) : null,
-        auto_material_min_height: tieback && minHeight !== '' ? Number(minHeight) : null,
-      })
+      const ok = await save(group, { calc_rule: autoCalcRule, fee_rule: autoFeeRule })
       if (ok) setAutoEditKey(null)
     } finally {
       setSavingAuto(false)
@@ -229,11 +216,13 @@ export default function OptionCatalogPanel() {
   }
 
   const autoEditGroup = groups?.find((entry) => entry.key === autoEditKey) ?? null
-  const autoTieback = autoEditGroup !== null && isTiebackOption(autoEditGroup)
 
   return (
     <section className="space-y-4" data-testid="option-catalog-panel">
-      <div className="flex flex-wrap items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-neutral-500">
+          下单可加选：对客价 · 是否可选 · 专属水洗唛 · 自动规则
+        </p>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -307,7 +296,7 @@ export default function OptionCatalogPanel() {
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">对客单价（元/套）</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">下单可选</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">专属水洗唛</th>
-                <th className="py-2 pr-4 font-medium whitespace-nowrap">自动加工费</th>
+                <th className="py-2 pr-4 font-medium whitespace-nowrap">自动规则</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">操作</th>
               </tr>
             </thead>
@@ -465,21 +454,11 @@ export default function OptionCatalogPanel() {
                         onClick={() => openAutoEdit(group)}
                         className="whitespace-nowrap rounded border border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
                       >
-                        {group.auto_fee_enabled ? '已开启' : '配置'}
+                        {summarizeAddonRules(group.calc_rule, group.fee_rule) ? '已配置' : '配置'}
                       </button>
-                      {group.auto_fee_enabled && (
-                        <div className="mt-1 text-xs text-neutral-400">
-                          {`每只 ¥${Number(group.auto_fee_unit_price ?? 0).toFixed(2)}${
-                            isTiebackOption(group)
-                              ? ` / ${
-                                  group.auto_material_min_height != null
-                                    ? `窗高 ≥ ${group.auto_material_min_height} 米加料`
-                                    : '不自动加料'
-                                }`
-                              : ''
-                          }`}
-                        </div>
-                      )}
+                      <div className="mt-1 max-w-56 text-xs text-neutral-400">
+                        {summarizeAddonRules(group.calc_rule, group.fee_rule) || '未配置'}
+                      </div>
                     </td>
                     <td className="py-3 pr-4">
                       <RowActionLink
@@ -619,7 +598,7 @@ export default function OptionCatalogPanel() {
         onClose={() => {
           if (!savingAuto) setAutoEditKey(null)
         }}
-        title={`自动加工费配置${autoEditKey ? ` · ${autoEditKey}` : ''}`}
+        title={`自动规则${autoEditKey ? ` · ${autoEditKey}` : ''}`}
         footer={
           <div className="flex justify-end gap-2">
             <button
@@ -648,70 +627,18 @@ export default function OptionCatalogPanel() {
         }
       >
         <div data-testid="option-catalog-auto-modal" className="space-y-3 text-sm">
-          <label className="flex items-center gap-2 text-neutral-700">
-            <input
-              type="checkbox"
-              checked={autoEnabled}
-              onChange={(e) => setAutoEnabled(e.target.checked)}
-            />
-            开启自动加工费
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-neutral-600" htmlFor="option-auto-unit-price">
-                每只加工费（元/套）
-              </label>
-              <input
-                id="option-auto-unit-price"
-                inputMode="decimal"
-                value={autoUnitPrice}
-                onChange={(e) => setAutoUnitPrice(e.target.value)}
-                className={FIELD_CONTROL}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-neutral-600" htmlFor="option-auto-count-mode">
-                计费数量
-              </label>
-              <select
-                id="option-auto-count-mode"
-                value={autoCountMode}
-                onChange={(e) => setAutoCountMode(e.target.value as 'per_set' | 'per_open')}
-                className={SELECT_CONTROL}
-              >
-                <option value="per_open">按开数（单开 1、双开 2…）</option>
-                <option value="per_set">固定 1 套</option>
-              </select>
-            </div>
-            {autoTieback && (
-              <>
-                <div>
-                  <label className="mb-1 block text-neutral-600" htmlFor="option-auto-per-piece">
-                    每个绑带额外用料（米）
-                  </label>
-                  <input
-                    id="option-auto-per-piece"
-                    inputMode="decimal"
-                    value={autoPerPiece}
-                    onChange={(e) => setAutoPerPiece(e.target.value)}
-                    className={FIELD_CONTROL}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-neutral-600" htmlFor="option-auto-min-height">
-                    窗高门槛（米）
-                  </label>
-                  <input
-                    id="option-auto-min-height"
-                    inputMode="decimal"
-                    value={autoMinHeight}
-                    onChange={(e) => setAutoMinHeight(e.target.value)}
-                    className={FIELD_CONTROL}
-                  />
-                </div>
-              </>
-            )}
-          </div>
+          <p className="text-xs text-neutral-500">
+            选中该选项后按规则自动参与算料 / 生成加工费行；不影响未选中它的订单。
+          </p>
+          <AddonRuleFields
+            key={autoEditKey ?? 'none'}
+            calcRule={autoCalcRule}
+            feeRule={autoFeeRule}
+            onChange={(calc, fee) => {
+              setAutoCalcRule(calc)
+              setAutoFeeRule(fee)
+            }}
+          />
           {autoReason !== '' && (
             <p data-testid="option-catalog-auto-reason" className="text-xs text-red-600">
               {autoReason}

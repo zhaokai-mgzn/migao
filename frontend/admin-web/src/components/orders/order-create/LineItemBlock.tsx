@@ -120,7 +120,7 @@ export interface LineItemBlockProps {
    * 操作员改「额外用料」（issue #10510）：`joinBand` / `tieback`，值 = 手改后的米数；
    * `null` = 清掉手改、恢复自动。总用料由页面按「基础 + 额外」重算，本组件只负责录入。
    */
-  onChangeExtraMaterial?: (kind: 'joinBand' | 'tieback', value: number | null) => void
+  onChangeExtraMaterial?: (kind: string, value: number | null) => void
   /**
    * 操作员改「主布用料」（issue #10516）：有额外用料时主布可输入；总用料仍由
    * 「主布 + Σ 加工」派生、不可直接改。`null` / 0 = 清掉主布手改。
@@ -706,7 +706,7 @@ export function LineItemBlock({
                         <span className="text-xs text-neutral-500">加工</span>
                         {visibleExtraEntries.map((entry) => {
                           const inputLabel =
-                            entry.kind === 'joinBand'
+                            entry.type === 'join_band'
                               ? '接高布带另加用料（米）'
                               : `${entry.label}额外用料（米）`
                           return (
@@ -1307,7 +1307,8 @@ export function LineItemBlock({
                       <div className="space-y-1.5">
                         {manualFeeRows.map((row) => {
                           const isTiebackAuto = row.id.startsWith('tieback-fee-')
-                          const isJoinBandAuto = row.id.startsWith('join-band-')
+                          const isJoinBandAuto =
+                            row.id.startsWith('join-band-') || row.id.startsWith('auto-fee-')
                           const isAutoFeeRow = isTiebackAuto || isJoinBandAuto
                           const nameErr =
                             errors[`line_${line.id}_manualFee_${row.id}_name`] ?? ''

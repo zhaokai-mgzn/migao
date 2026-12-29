@@ -70,6 +70,14 @@ public class ProcessingItem {
 
     private String status;
 
+    /** 参与算料的通用规则（V280）：{type, params}；NULL = 不影响用料 */
+    @TableField(typeHandler = com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler.class)
+    private Object calcRule;
+
+    /** 收费方式通用规则（V280）：{mode, enabled, count_basis, unit, price} */
+    @TableField(typeHandler = com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler.class)
+    private Object feeRule;
+
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;
 

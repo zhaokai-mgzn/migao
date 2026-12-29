@@ -74,6 +74,10 @@ public class CraftCalcController {
         // （请求体保持 snake_case：那是**透传**给 ai-agent 的入参，本来就该 snake_case。）
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("fabric_meters", result.fabricMeters());
+        // V280 通用规则结果：基础米数（主加工费口径）/ 加工费米数 / 每条规则的额外用料贡献
+        data.put("base_meters", result.baseMeters());
+        data.put("processing_meters", result.processingMeters());
+        data.put("calc_extras", result.calcExtras());
         data.put("pleat_count", result.pleatCount());
         data.put("per_panel_pleats", result.perPanelPleats());
         data.put("per_fold", result.perFold());

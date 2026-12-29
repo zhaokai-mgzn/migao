@@ -371,6 +371,45 @@ class ProductionOptionCatalogServiceTest {
                 .hasMessageContaining("不存在");
     }
 
+    @Test
+    @DisplayName("update：通用 calc_rule / fee_rule 写入并同步旧字段（V280）")
+    void updateGenericRules() {
+        ProductionOption row = option("sp-x", "新式绑带", "10.00", true, true);
+        when(optionMapper.selectList(any())).thenReturn(List.of(row));
+
+        Map<String, Object> calcRule = Map.of(
+                "type", "extra_material",
+                "params", Map.of(
+                        "condition", Map.of("field", "height", "op", ">=", "value", "2.4"),
+                        "basis", "open_count",
+                        "meters_per_unit", "0.2"));
+        Map<String, Object> feeRule = Map.of(
+                "mode", "manual_row", "enabled", true, "count_basis", "open_count",
+                "unit", "套", "price", "12.00");
+
+        Map<String, Object> result = service.update(TENANT, "新式绑带",
+                Map.of("calc_rule", calcRule, "fee_rule", feeRule));
+
+        assertThat(row.getCalcRule()).isNotNull();
+        assertThat(row.getFeeRule()).isNotNull();
+        assertThat(row.getAutoMaterialPerPiece()).isEqualByComparingTo("0.2");
+        assertThat(row.getAutoMaterialMinHeight()).isEqualByComparingTo("2.4");
+        assertThat(row.getAutoFeeEnabled()).isTrue();
+        assertThat(row.getAutoFeeUnitPrice()).isEqualByComparingTo("12.00");
+        assertThat(row.getAutoFeeCountMode()).isEqualTo("per_open");
+        assertThat(result.get("calc_rule")).isNotNull();
+        assertThat(result.get("fee_rule")).isNotNull();
+    }
+
+    @Test
+    @DisplayName("update：未知算料规则类型 => 422")
+    void updateRejectsUnknownCalcRuleType() {
+        assertThatThrownBy(() -> service.update(TENANT, "新式绑带",
+                Map.of("calc_rule", Map.of("type", "no_such_rule", "params", Map.of()))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("校验未通过");
+    }
+
     private ProductionOption option(String id, String name, String price, boolean orderEnabled,
                                     boolean washLabelPrint) {
         return ProductionOption.builder()
