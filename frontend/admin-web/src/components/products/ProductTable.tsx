@@ -192,9 +192,27 @@ export default function ProductTable({
       key: '__select',
       title: '',
       width: '48px',
+      // 全选复选框直接放在表头单元格内（与行内选择框同一起点、同一尺寸），不再用 absolute
+      // 覆盖层：避免错位，也避免横向滚动时被「固定」在左上角（issue #10852）。
+      headerRender: () => products.length > 0 ? (
+        <input
+          type="checkbox"
+          aria-label="全选当页商品"
+          data-testid="products-select-all"
+          checked={allChecked}
+          ref={(el) => {
+            if (el) el.indeterminate = partialChecked
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onChange={handleSelectAll}
+          className="w-4 h-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500 cursor-pointer"
+        />
+      ) : null,
       render: (record) => (
         <input
           type="checkbox"
+          aria-label={`选择商品 ${record.name || ''}`.trim()}
+          data-testid={`product-select-${record.id}`}
           checked={selectedIds.includes(record.id)}
           onClick={(e) => e.stopPropagation()}
           onChange={() => handleSelectOne(record.id)}
@@ -345,9 +363,7 @@ export default function ProductTable({
   return (
     // issue #10225：商品列表纳入整屏高度链 —— 根/表格区吃剩余高度，分页固定在底部。
     <div className="flex flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
-      {/* 自定义表头第一列：全选复选框（覆盖 Table 内部默认表头中的空标题） */}
-      <div className="relative flex flex-col">
-        <Table<Product>
+      <Table<Product>
           columns={columns}
           dataSource={products}
           loading={loading}
@@ -370,21 +386,6 @@ export default function ProductTable({
           minWidth={1120}
           testId="products-table-scroll"
         />
-        {/* 浮动定位的全选 checkbox（落在第一列表头里） */}
-        {products.length > 0 && (
-          <div className="absolute top-0 left-0 z-40 h-[45px] w-12 flex items-center justify-center pointer-events-none">
-            <input
-              type="checkbox"
-              checked={allChecked}
-              ref={(el) => {
-                if (el) el.indeterminate = partialChecked
-              }}
-              onChange={handleSelectAll}
-              className="w-4 h-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500 cursor-pointer pointer-events-auto"
-            />
-          </div>
-        )}
-      </div>
       {total > 0 && (
         <Pagination
           current={page}
