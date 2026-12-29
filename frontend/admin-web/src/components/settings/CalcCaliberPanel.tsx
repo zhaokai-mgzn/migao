@@ -752,7 +752,6 @@ export function CalcCaliberPanel({
                   <ChevronRight className="w-4 h-4 text-neutral-400" />
                 )}
                 高级（{domain.advanced.length}）
-                <span className="text-xs font-normal text-neutral-500">一般不常改</span>
               </button>
               {advancedOpen && (
                 <FormPanel className="mt-4">

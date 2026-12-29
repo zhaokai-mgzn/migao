@@ -357,7 +357,7 @@ function ItemRow({
           + 条件
         </button>
         {conditions.length === 0 && (
-          <span className="text-xs text-neutral-400">无附加条件（只按部位圈范围）</span>
+          <span className="text-xs text-neutral-400">无附加条件</span>
         )}
       </div>
     </div>

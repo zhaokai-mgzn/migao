@@ -210,7 +210,7 @@ export default function DocHeadersPanel({ defaultCompanyName = '' }: { defaultCo
         </div>
       ) : headers.length === 0 ? (
         <div className="rounded-lg border border-dashed border-neutral-200 px-3 py-6 text-center text-sm text-neutral-500">
-          还没有单据抬头，点「新增抬头」添加第一条。
+          还没有单据抬头
         </div>
       ) : (
         <ul className="space-y-2">

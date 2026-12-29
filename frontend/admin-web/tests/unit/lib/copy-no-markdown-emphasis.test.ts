@@ -74,7 +74,7 @@ const REGISTERED_MARKER_FILES = [
   'src/lib/config-readiness.ts',
   'src/lib/tenant-params.ts',
   'src/components/production/CraftCalcGlossary.tsx',
-  'src/components/settings/RemnantItemSizesPanel.tsx',
+  // issue #10805：RemnantItemSizesPanel 的术语/空态说明文案已移除，不再含用户可见 `**`
   'src/components/settings/OversizeThresholdPreview.tsx',
   'src/app/(dashboard)/production/remnants/page.tsx',
   'src/app/(dashboard)/stock-ledger/page.tsx',
@@ -106,7 +106,7 @@ const WIRED_FILES = [
   // —— 留着会让「接线」判据读一个不存在的渲染点。
   // ⚠️ `src/components/settings/TenantParamsPanel.tsx` 已从本表销账（#6826 判定死代码后删除：
   // 零生产渲染点、唯一消费者是它自己的测试）。留着会让「接线」判据读一个不存在的渲染点（陈旧条目即红）。
-  'src/components/settings/RemnantItemSizesPanel.tsx',
+  // issue #10805：RemnantItemSizesPanel 的术语/空态说明文案已移除，不再含用户可见 `**`
   'src/components/settings/OversizeThresholdPreview.tsx',
   'src/app/(dashboard)/production/remnants/page.tsx',
   'src/app/(dashboard)/stock-ledger/page.tsx',

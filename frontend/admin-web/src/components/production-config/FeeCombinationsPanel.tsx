@@ -345,7 +345,7 @@ export default function FeeCombinationsPanel({
             (gapsError || gapRows.length === 0 || gapsExpanded) && 'border-b border-amber-100',
           )}
         >
-          <h2 className="text-sm font-medium text-amber-900">未定价组合（订单里出现过、但这里没有价）</h2>
+          <h2 className="text-sm font-medium text-amber-900">未定价组合</h2>
           <div className="flex items-center gap-3">
             <span className="text-sm text-amber-800" data-testid="fee-gaps-total">
               {gapRows.length}
@@ -372,7 +372,7 @@ export default function FeeCombinationsPanel({
           </div>
         ) : gapRows.length === 0 ? (
           <div className="p-4 text-sm text-amber-800" data-testid="fee-gaps-empty">
-            没有未定价组合（当前成交的选配组合都已定价）。
+            没有未定价组合
           </div>
         ) : gapsExpanded ? (
           <ul className="max-h-56 divide-y divide-amber-100 overflow-y-auto">
