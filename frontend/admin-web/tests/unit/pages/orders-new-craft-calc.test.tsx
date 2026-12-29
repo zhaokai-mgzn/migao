@@ -1,4 +1,4 @@
-// case_ids: OR-036, UI-216
+// case_ids: OR-036, UI-216, UI-228
 // 原声明 `OR-009, OR-014, UI-038` 是**借用式**（issue #4431 B7 核实并替换）：OR-009 是下单全流程、
 // OR-014 是下单加工项数量规则、UI-038 是「选择已有客户回填收货信息」—— 三条都不覆盖本文件被测行为
 // （下单页算料试算接线：褶数法自动算 + 公式串 + 四条 fail-closed）。
@@ -145,7 +145,7 @@ const inputOf = (label: string, idx = 0) =>
 
 // 帘（成品）行的米数输入框（issue #4598 起 label = 「米数」，旧文案「数量」）——
 // 它就是**加工费米数**（`info.processingMeters = line.quantity`），也是试算写回的目标字段。
-const qtyInput = (idx = 0) => inputOf('米数', idx)
+const qtyInput = (idx = 0) => inputOf('用料米数', idx)
 
 /**
  * 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：

@@ -1,4 +1,4 @@
-// case_ids: OR-054, UI-214, UI-220
+// case_ids: OR-054, UI-214, UI-220, UI-228
 /**
  * 下单页提交闸门补全 + 「哪儿缺了」的可达性（issue #5840）
  *
@@ -339,7 +339,7 @@ describe('下单页提交闸门（issue #5840）', () => {
     fillLogistics()
     await settleAsyncGates()
 
-    const metersLabel = screen.getAllByText('米数')[0]
+    const metersLabel = screen.getAllByText('用料米数')[0]
     const metersInput = metersLabel.closest('div')!.querySelector('input') as HTMLInputElement
     fireEvent.change(metersInput, { target: { value: '7.5' } })
 

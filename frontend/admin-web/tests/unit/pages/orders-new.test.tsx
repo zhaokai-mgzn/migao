@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212, UI-216, UI-218, UI-220, UI-224
+// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212, UI-216, UI-218, UI-220, UI-224, UI-228
 // OR-014（issue #3005 回滚 #2986）：下单加工项数量规则——per_meter→面料米数；per_set/fixed/per_area→1，
 // 商品数量变化联动重算；加工项行显示「名称+数量+金额」供对账，无数量输入框（数量由计价方式派生）
 // ⚠️ issue #5202（下单页数字输入框修「打不出 `0.`」）：改用保留原始文本的实现
@@ -270,7 +270,7 @@ describe('NewOrderPage', () => {
     // ⚠️ 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：「米数」
     // **常态可编辑**（`readOnly` 与「改」入口都已删除）；净尺寸常显 ⇒ 原 `openWizardStep('尺寸与数量')` 无对应按钮。
     openWizardStep('用料与规格')
-    const qtyLabel = await screen.findByText('米数')
+    const qtyLabel = await screen.findByText('用料米数')
     const qtyInput = qtyLabel.closest('div')!.querySelector('input') as HTMLInputElement
     expect(qtyInput).not.toHaveAttribute('readonly')
     expect(qtyInput).toHaveValue('1')
@@ -335,14 +335,14 @@ describe('NewOrderPage', () => {
    * 起**常态可编辑** —— 旧「点『改』切到编辑态」已删除 ⇒ 本 helper 只做**自证可写**。
    */
   const editMeters = (idx = 0) => {
-    const label = screen.getAllByText('米数')[idx]
+    const label = screen.getAllByText('用料米数')[idx]
     expect((label.closest('div')!.querySelector('input') as HTMLInputElement).readOnly).toBe(false)
   }
   /** 展开步骤 1 并把「米数」切到可输入态，返回该框（它就是**加工费米数**，issue #4598） */
   const openMetersEditor = async () => {
     openWizardStep('用料与规格')
     editMeters()
-    const label = await screen.findByText('米数')
+    const label = await screen.findByText('用料米数')
     return label.closest('div')!.querySelector('input') as HTMLInputElement
   }
 
@@ -1416,7 +1416,7 @@ describe('NewOrderPage', () => {
       // 帘（成品）行：label = 「米数」—— 这个数就是**加工费米数**
       // （`info.processingMeters = line.quantity`，加工费 = 组合单价 × 它），且由算料写回。
       // 叫「数量」会被商家读成「买几樘 / 几件」，而这个数直接决定加工费。
-      const curtainLabel = screen.getByText('米数')
+      const curtainLabel = screen.getByText('用料米数')
       expect(curtainLabel.closest('div')!.querySelector('input')).toBeTruthy()
       // 🔴 2026-09-30 第六批改判（用户逐字「= 加工费米数 这个直接移除」）：这行旁注**整条删除** ——
       // 字段名「米数」本身已经说清它是加工费米数（`info.processingMeters = line.quantity`，
@@ -1433,7 +1433,7 @@ describe('NewOrderPage', () => {
         })
       )
       expect(screen.getByText('数量')).toBeInTheDocument()
-      expect(screen.queryByText('米数')).toBeNull()
+      expect(screen.queryByText('用料米数')).toBeNull()
       expect(screen.queryByText('= 加工费米数')).toBeNull()
     })
   })
@@ -2071,7 +2071,7 @@ describe('NewOrderPage', () => {
       // ② 步骤 1（用料）：米数 / 费用小计常态可编辑
       expandCraft()
       const metersOf = () =>
-        screen.getByText('米数').closest('div')!.querySelector('input') as HTMLInputElement
+        screen.getByText('用料米数').closest('div')!.querySelector('input') as HTMLInputElement
       expect(metersOf()).not.toHaveAttribute('readonly')
       expect(screen.queryByTestId('meters-edit')).toBeNull()
       // 步骤 2（制作工艺）：工艺参数

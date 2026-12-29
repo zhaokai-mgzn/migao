@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221, UI-224, UI-226
+// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221, UI-224, UI-226, UI-228
 // @vitest-environment jsdom
 /**
  * 下单页「加工费计价预览」接线（issue #4450 · 前置 #4406）。
@@ -158,7 +158,7 @@ async function setupLine() {
   fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
   fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
   // 帘行米数输入框（issue #4598 起 label = 「米数」，旧文案「数量」）—— 它就是加工费米数
-  await waitFor(() => expect(inputOf('米数')).toHaveValue('13.3'))
+  await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
   expandProcessing()
   fireEvent.click(screen.getByRole('checkbox'))
 }
@@ -515,7 +515,7 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     await screen.findByText('窗宽 (米)')
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
     fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
-    await waitFor(() => expect(inputOf('米数')).toHaveValue('13.3'))
+    await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
     expandProcessing()
     fireEvent.click(screen.getAllByRole('checkbox')[0])
 
@@ -1217,7 +1217,7 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     await screen.findByText('窗宽 (米)')
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
     fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
-    await waitFor(() => expect(inputOf('米数')).toHaveValue('13.3'))
+    await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
     expandProcessing() // 刻意**不勾**任何加工项 ⇒ 组合键为空
 
     const block = await screen.findByTestId('processing-fee-combinations')

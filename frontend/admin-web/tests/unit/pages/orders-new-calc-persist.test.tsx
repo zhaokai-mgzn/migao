@@ -1,4 +1,4 @@
-// case_ids: OR-032, OR-033, OR-036
+// case_ids: OR-032, OR-033, OR-036, UI-228
 // @vitest-environment jsdom
 /**
  * 下单页**算料输出落库**（issue #4273，P1）。
@@ -169,7 +169,7 @@ async function setupLine(meters = '13.3') {
   await screen.findByText('窗宽 (米)')
   fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
   fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
-  await waitFor(() => expect(inputOf('米数')).toHaveValue(meters))
+  await waitFor(() => expect(inputOf('用料米数')).toHaveValue(meters))
   expandProcessing()
   fireEvent.click(screen.getByRole('checkbox'))
 }

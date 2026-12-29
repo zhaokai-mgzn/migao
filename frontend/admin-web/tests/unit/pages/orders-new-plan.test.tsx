@@ -1,4 +1,4 @@
-// case_ids: OR-036, OR-035, OR-040, OR-052, OR-089, UI-220
+// case_ids: OR-036, OR-035, OR-040, OR-052, OR-089, UI-220, UI-228
 // @vitest-environment jsdom
 /**
  * 新增订单页：**三项输入收敛 + 用料联动自动重算**（issue #5202 —— 母单 #5200 子单 C）。
@@ -209,7 +209,7 @@ const inputOf = (label: string, idx = 0) =>
     .getAllByText(label)
     .map((el) => el.closest('div')!.querySelector('input') as HTMLInputElement)[idx]
 
-const qtyInput = () => inputOf('米数')
+const qtyInput = () => inputOf('用料米数')
 
 /**
  * 「米数」/「单价 (¥/米)」**2026-09-29**（用户裁定「移除这种设计，当前编辑态就是允许用户
