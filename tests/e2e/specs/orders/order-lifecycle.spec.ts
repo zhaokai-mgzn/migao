@@ -47,7 +47,7 @@ test.describe('订单全生命周期', () => {
       await expect(page.locator('aside')).toBeVisible({ timeout: 15000 })
       await expect(page.getByText('收货信息').first()).toBeVisible({ timeout: 10000 })
       await expect(page.getByText('商品信息').first()).toBeAttached()
-      await expect(page.locator('h1').filter({ hasText: '新增订单' })).toBeAttached()
+      await expect(page.getByRole('heading', { name: '新增订单' })).toBeAttached()
     })
   })
 

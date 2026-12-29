@@ -53,9 +53,10 @@ test.describe('订单创建', () => {
       await expect(page.getByText('收货信息')).toBeVisible()
       await expect(page.getByText('费用明细')).toBeVisible()
     })
-    test('提交和取消按钮', async ({ page }) => {
+    test('提交订单与清除草稿并重置（底部不再有取消，issue #10816 / #10818）', async ({ page }) => {
       await expect(page.getByRole('button', { name: '提交订单' })).toBeVisible()
-      await expect(page.getByRole('button', { name: '取消' })).toBeVisible()
+      await expect(page.getByTestId('order-draft-clear')).toBeVisible()
+      await expect(page.getByRole('button', { name: '取消' })).toHaveCount(0)
     })
   })
 
@@ -114,8 +115,8 @@ test.describe('订单创建', () => {
       await expect(page.getByTestId('submit-error-summary')).toBeVisible()
       await expect(page.getByText('请输入收货人姓名').first()).toBeVisible()
     })
-    test('点击取消返回列表', async ({ page }) => {
-      await page.getByRole('button', { name: '取消' }).click()
+    test('点击返回回到列表（底部取消按钮已移除，issue #10816）', async ({ page }) => {
+      await page.getByRole('button', { name: '返回' }).click()
       await page.waitForURL(/\/orders/)
     })
   })
@@ -218,16 +219,17 @@ test.describe('订单创建', () => {
       await expect(page.getByTestId('price-edit')).toHaveCount(0)
     })
 
-    test('「拍照 / 上传识别」入口挂在「商品信息」卡（2026-09-28 用户裁定）', async ({ page }) => {
-      // 全页只有这一个入口，且它**不在**收货信息卡里
+    test('「拍照 / 上传识别」入口挂在顶部标题行（issue #10818）', async ({ page }) => {
+      // 全页只有这一个入口，在顶部标题卡里，且不在收货信息 / 商品信息卡里
       await expect(page.getByTestId('image-recognize-button')).toHaveCount(1)
       await expect(page.getByTestId('image-recognize-button')).toBeVisible()
-      // 卡片定位用 Card 的阴影 token（`shadow-card`）—— 内边距可随版面收紧（p-6→p-4），
-      // 不能再把 `p-6` 当卡片标记（issue #10170 改版后这两个 locator 会命中 0 个）。
       const receiverCard = page.locator('div.shadow-card', { hasText: '收货信息' }).last()
       await expect(receiverCard.getByTestId('image-recognize-button')).toHaveCount(0)
       const goodsCard = page.locator('div.shadow-card', { hasText: '商品信息' }).last()
-      await expect(goodsCard.getByTestId('image-recognize-button')).toHaveCount(1)
+      await expect(goodsCard.getByTestId('image-recognize-button')).toHaveCount(0)
+      const titleCard = page.getByTestId('orders-new-title-card')
+      await expect(titleCard.getByRole('heading', { name: '新增订单' })).toBeVisible()
+      await expect(titleCard.getByTestId('image-recognize-button')).toHaveCount(1)
     })
 
     test('帘体只剩「布帘 / 纱帘」两档（「布帘+纱帘」已移除）', async ({ page }) => {
