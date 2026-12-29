@@ -1,4 +1,4 @@
-// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206
+// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206, UI-212
 // @vitest-environment jsdom
 /**
  * 新建订单页可用性修复（issue #10563）：
@@ -254,38 +254,34 @@ describe('新建订单页可用性修复（issue #10563）', () => {
   })
 
   // ===== F7 =====
-  it('F7 脏态与取消/返回确认：净表单直接离开；改动后先确认，可继续填写或离开', async () => {
+  it('F7 / #10816 脏态与返回确认：净表单直接离开；改动后先确认，可继续填写或选择离开', async () => {
     await renderNew()
     const root = screen.getByTestId('orders-new-root')
     expect(root).toHaveAttribute('data-dirty', 'false')
 
-    // 净表单：取消直接走
-    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    // 净表单：返回直接走
+    fireEvent.click(screen.getByRole('button', { name: '返回' }))
     expect(routerPush).toHaveBeenCalledWith('/orders')
-    expect(screen.queryByRole('dialog', { name: '离开当前订单？' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: '确认离开' })).toBeNull()
     routerPush.mockClear()
 
     // 改动后：dirty
     fireEvent.change(screen.getByLabelText('备注'), { target: { value: '加急发货' } })
     await waitFor(() => expect(root).toHaveAttribute('data-dirty', 'true'))
 
-    // 取消 ⇒ 确认弹窗，不导航
-    fireEvent.click(screen.getByRole('button', { name: '取消' }))
-    expect(screen.getByRole('dialog', { name: '离开当前订单？' })).toBeInTheDocument()
+    // 返回 ⇒ 确认弹窗，不导航
+    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    expect(screen.getByRole('dialog', { name: '确认离开' })).toBeInTheDocument()
     expect(routerPush).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '继续填写' }))
-    expect(screen.queryByRole('dialog', { name: '离开当前订单？' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: '确认离开' })).toBeNull()
     expect(screen.getByLabelText('备注')).toHaveValue('加急发货')
 
-    // 返回按钮同样受保护
+    // 直接退出（不保存）⇒ 导航且不写草稿
     fireEvent.click(screen.getByRole('button', { name: '返回' }))
-    expect(screen.getByRole('dialog', { name: '离开当前订单？' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '继续填写' }))
-
-    // 确认离开 ⇒ 导航
-    fireEvent.click(screen.getByRole('button', { name: '取消' }))
-    fireEvent.click(screen.getByRole('button', { name: '离开' }))
+    fireEvent.click(screen.getByRole('button', { name: '直接退出' }))
     expect(routerPush).toHaveBeenCalledWith('/orders')
+    expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toBeNull()
   })
 
   it('F7 beforeunload：净表单不拦，脏表单阻止离开', async () => {
@@ -305,44 +301,85 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     expect(dirtyEvent.defaultPrevented).toBe(true)
   })
 
-  it('F7 草稿按「租户 + 新建」隔离：脏即写 sessionStorage，重进可恢复，不串租户', async () => {
+  it('F7 / #10816 草稿只在离开弹窗选「存草稿」时写入：按租户隔离，重进自动恢复（无顶部提示）', async () => {
     const first = await renderNew()
     fireEvent.change(screen.getByLabelText('备注'), { target: { value: '草稿备注' } })
     fireEvent.change(screen.getByPlaceholderText('请输入收货人姓名'), {
       target: { value: '张三' },
     })
     await waitFor(() =>
-      expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toContain('草稿备注'),
+      expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'true'),
     )
+    // 不再脏即自动写草稿
+    expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toBeNull()
+
+    // 返回 → 确认离开 → 存草稿
+    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    expect(screen.getByRole('dialog', { name: '确认离开' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '存草稿' }))
+    expect(routerPush).toHaveBeenCalledWith('/orders')
     const saved = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY_NEW)!) as {
       customerName: string
+      remark: string
       v: number
     }
     expect(saved.v).toBe(1)
     expect(saved.customerName).toBe('张三')
+    expect(saved.remark).toBe('草稿备注')
     first.unmount()
 
     // 换租户：不同 key ⇒ 不恢复别人的草稿
     authState.tenantId = 8
     const other = await renderNew()
-    expect(screen.queryByTestId('order-draft-restored')).toBeNull()
     expect(screen.getByLabelText('备注')).toHaveValue('')
     other.unmount()
 
-    // 回原租户：恢复草稿并可见
+    // 回原租户：自动恢复草稿（静默，无顶部恢复提示）
     authState.tenantId = 7
     await renderNew()
-    expect(await screen.findByTestId('order-draft-restored')).toBeInTheDocument()
-    expect(screen.getByLabelText('备注')).toHaveValue('草稿备注')
+    await waitFor(() => expect(screen.getByLabelText('备注')).toHaveValue('草稿备注'))
     expect(screen.getByPlaceholderText('请输入收货人姓名')).toHaveValue('张三')
+    expect(screen.queryByTestId('order-draft-restored')).toBeNull()
+    expect(screen.queryByText(/已恢复上次未提交的草稿/)).toBeNull()
   })
 
-  it('issue #10763：一键清除草稿并重置（不必等提交成功），重置后不再自动写回空草稿', async () => {
+  it('issue #10816：离开确认弹窗「直接退出」清掉草稿，下次进入是全新空表单', async () => {
+    // 先经「存草稿」落一份草稿
+    const first = await renderNew()
+    fireEvent.change(screen.getByLabelText('备注'), { target: { value: '旧草稿' } })
+    await waitFor(() =>
+      expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'true'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    fireEvent.click(screen.getByRole('button', { name: '存草稿' }))
+    expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toContain('旧草稿')
+    first.unmount()
+
+    // 重新进入 → 自动恢复；改动后选「直接退出」⇒ 草稿清掉
+    const second = await renderNew()
+    await waitFor(() => expect(screen.getByLabelText('备注')).toHaveValue('旧草稿'))
+    fireEvent.change(screen.getByLabelText('备注'), { target: { value: '改后草稿' } })
+    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    fireEvent.click(screen.getByRole('button', { name: '直接退出' }))
+    expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toBeNull()
+    second.unmount()
+
+    // 第三次进入 → 全新空表单
+    await renderNew()
+    expect(screen.getByLabelText('备注')).toHaveValue('')
+  })
+
+  it('issue #10763 / #10816：一键清除草稿并重置（不必等提交成功），重置后不再写回草稿', async () => {
     await renderNew()
     fireEvent.change(screen.getByLabelText('备注'), { target: { value: '草稿备注' } })
     fireEvent.change(screen.getByPlaceholderText('请输入收货人姓名'), { target: { value: '张三' } })
-    await waitFor(() => expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toContain('草稿备注'))
-    await waitFor(() => expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'true'))
+    await waitFor(() =>
+      expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'true'),
+    )
+    // 先经「存草稿」落一份草稿
+    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    fireEvent.click(screen.getByRole('button', { name: '存草稿' }))
+    expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toContain('草稿备注')
 
     fireEvent.click(screen.getByTestId('order-draft-clear'))
 
@@ -350,12 +387,10 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toBeNull()
     expect(screen.getByLabelText('备注')).toHaveValue('')
     expect(screen.getByPlaceholderText('请输入收货人姓名')).toHaveValue('')
-    await waitFor(() => expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'false'))
+    await waitFor(() =>
+      expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'false'),
+    )
     await waitFor(() => expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toBeNull())
-
-    // 重置后继续录入仍会写草稿（不是把草稿功能关掉）
-    fireEvent.change(screen.getByLabelText('备注'), { target: { value: '新备注' } })
-    await waitFor(() => expect(window.sessionStorage.getItem(DRAFT_KEY_NEW)).toContain('新备注'))
   })
 
   it('F7 草稿按编辑单 key 隔离：改单 A 的草稿不会被改单 B 读到', async () => {
@@ -376,21 +411,60 @@ describe('新建订单页可用性修复（issue #10563）', () => {
     const edit1 = await renderNew(base)
     fireEvent.change(screen.getByLabelText('备注'), { target: { value: '改单草稿' } })
     await waitFor(() =>
-      expect(window.sessionStorage.getItem('migao:order-draft:v1:7:edit:order-9')).toContain(
-        '改单草稿',
-      ),
+      expect(screen.getByTestId('orders-new-root')).toHaveAttribute('data-dirty', 'true'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    fireEvent.click(screen.getByRole('button', { name: '存草稿' }))
+    expect(window.sessionStorage.getItem('migao:order-draft:v1:7:edit:order-9')).toContain(
+      '改单草稿',
     )
     edit1.unmount()
 
     // 另一张单：不恢复
     const edit2 = await renderNew({ ...base, id: 'order-10', orderNo: 'ORD-10' } as Order)
-    expect(screen.queryByTestId('order-draft-restored')).toBeNull()
     expect(screen.getByLabelText('备注')).toHaveValue('')
     edit2.unmount()
 
     // 回到原单：恢复
     await renderNew(base)
-    expect(await screen.findByTestId('order-draft-restored')).toBeInTheDocument()
-    expect(screen.getByLabelText('备注')).toHaveValue('改单草稿')
+    await waitFor(() => expect(screen.getByLabelText('备注')).toHaveValue('改单草稿'))
+  })
+
+  // ===== issue #10818 / #10817 布局 =====
+  it('issue #10818：顶部标题卡（新增订单 + 拍照/上传图片 + 清除草稿并重置）；底部去掉取消按钮', async () => {
+    await renderNew()
+    const titleCard = screen.getByTestId('orders-new-title-card')
+    expect(within(titleCard).getByRole('heading', { name: '新增订单' })).toBeInTheDocument()
+    const actions = within(titleCard).getByTestId('orders-new-title-actions')
+    const recognize = within(actions).getByTestId('image-recognize-button')
+    const clear = within(actions).getByTestId('order-draft-clear')
+    // 清除草稿并重置在拍照/上传图片右边
+    expect(
+      recognize.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    // 识别入口全页只有一处（已从商品信息卡标题行移走）
+    expect(screen.getAllByTestId('image-recognize-button')).toHaveLength(1)
+    // 底部条：费用明细 + 提交订单，无取消、无清除草稿
+    const bar = screen.getByTestId('fee-summary-bar')
+    expect(within(bar).getByTestId('fee-detail-toggle')).toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: '提交订单' })).toBeInTheDocument()
+    expect(within(bar).queryByRole('button', { name: '取消' })).toBeNull()
+    expect(within(bar).queryByTestId('order-draft-clear')).toBeNull()
+  })
+
+  it('issue #10817：外发加工开关紧跟加急开关，两个开关同容器 gap-x-6 间距一致', async () => {
+    await renderNew()
+    const date = screen.getByLabelText('交付日期')
+    const urgent = screen.getByRole('switch', { name: '加急' })
+    const outsourced = screen.getByRole('switch', { name: '外发加工' })
+    expect(date.compareDocumentPosition(urgent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(urgent.compareDocumentPosition(outsourced) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(urgent.parentElement).toBe(outsourced.parentElement)
+    expect(urgent.parentElement?.className).toContain('flex')
+    expect(urgent.parentElement?.className).toContain('gap-x-6')
+    const row = urgent.parentElement?.parentElement as HTMLElement
+    expect(row.className).toContain('flex-wrap')
+    expect(row.className).toContain('gap-x-6')
+    expect(row.contains(date)).toBe(true)
   })
 })

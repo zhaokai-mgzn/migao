@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084
+// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212
 // OR-014（issue #3005 回滚 #2986）：下单加工项数量规则——per_meter→面料米数；per_set/fixed/per_area→1，
 // 商品数量变化联动重算；加工项行显示「名称+数量+金额」供对账，无数量输入框（数量由计价方式派生）
 // ⚠️ issue #5202（下单页数字输入框修「打不出 `0.`」）：改用保留原始文本的实现
@@ -214,12 +214,13 @@ describe('NewOrderPage', () => {
     })
   })
 
-  it('should render cancel button', async () => {
+  it('issue #10816：底部操作条不再有「取消」按钮', async () => {
     render(<NewOrderPage />)
     expandFee()
     await waitFor(() => {
-      expect(screen.getByText('取消')).toBeInTheDocument()
+      expect(screen.getByText('提交订单')).toBeInTheDocument()
     })
+    expect(screen.queryByRole('button', { name: '取消' })).toBeNull()
   })
 
   it('should render customer name input', async () => {

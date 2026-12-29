@@ -57,15 +57,14 @@ const LEDGER: Entry[] = [
     },
   },
   {
-    // 建单页：入口挂在「商品信息」卡（`<Card>`）的标题行右侧，容器就在本文件里。
-    // 🔴 issue #10170：卡片带上了栅格定位 className（`<Card className="min-w-0 xl:...">`）⇒
-    //   字面 `<Card>` 不再出现；容器锚改取开标签前缀 `<Card`（运行期证明仍保证在「商品信息」卡内）。
+    // 建单页（issue #10818）：入口移到顶部标题卡（`data-testid="orders-new-title-card"`）右侧，
+    // 与新增商品页同形（标题 + 拍照/上传图片 + 清除草稿并重置）；容器就在本文件里。
     file: 'frontend/admin-web/src/app/(dashboard)/orders/new/page.tsx',
     containerFile: 'frontend/admin-web/src/app/(dashboard)/orders/new/page.tsx',
-    containerMarker: '<Card',
+    containerMarker: 'data-testid="orders-new-title-card"',
     runtimeProof: {
       file: 'frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx',
-      test: '识别入口挂在**商品信息**卡标题行',
+      test: '识别入口挂在顶部标题行',
     },
   },
 ]

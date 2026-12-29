@@ -1,4 +1,4 @@
-// case_ids: PR-079, OR-084
+// case_ids: PR-079, OR-084, UI-212
 //
 // PR-079（issue #5177）：订单页上的**加急 / 要求到货日**字段（建单写面 + 列表读面）。
 //
@@ -214,36 +214,39 @@ describe('新建订单页 · 加急 / 到货日（PR-079 判据 2：缺省不变
     expect(input.className).not.toMatch(/(^|\s)w-full(\s|$)/)
   })
 
-  it('类级守卫（issue #10550）：加急 / 外发 / 交付日期三控件同一行垂直居中，卡片内不再挂说明性小字', async () => {
+  it('类级守卫（issue #10550 / #10817）：加急 / 外发 / 交付日期同一行垂直居中，加急与外发同容器间距一致', async () => {
     render(<NewOrderPage />)
     await screen.findByText('新增订单')
 
     const heading = screen.getByText('加急 / 交付日期', { selector: 'h2' })
     const card = heading.closest('.shadow-card') as HTMLElement
-    const grid = card.querySelector('.grid') as HTMLElement
+    const row = card.querySelector('.flex-wrap') as HTMLElement
     const urgent = within(card).getByRole('switch', { name: '加急' })
     const outsourced = within(card).getByRole('switch', { name: '外发加工' })
     const dateInput = within(card).getByLabelText('交付日期') as HTMLInputElement
 
-    // ① 三个控件都在同一个三列栅格里（宽屏同一行），栅格按最高项垂直居中
-    expect(grid.className).toMatch(/(^|\s)grid(\s|$)/)
-    expect(grid.className).toMatch(/(^|\s)items-center(\s|$)/)
-    expect(grid.className).toContain('xl:grid-cols-3')
-    expect(grid.children).toHaveLength(3)
+    // ① 三个控件都在同一个 flex 行容器里（宽屏同一行），行按 items-center 垂直居中
+    expect(row.className).toMatch(/(^|\s)flex(\s|$)/)
+    expect(row.className).toMatch(/(^|\s)items-center(\s|$)/)
+    expect(row.className).toContain('gap-x-6')
     for (const control of [urgent, outsourced, dateInput]) {
-      expect(grid.contains(control), '控件不在同一栅格 ⇒ 宽屏下不在同一行').toBe(true)
+      expect(row.contains(control), '控件不在同一行容器 ⇒ 宽屏下不在同一行').toBe(true)
     }
 
-    // ② 每个控件的行容器都是 flex + items-center；开关不得再带 mt-* 垂直偏移（会错开中心线）
+    // ② 加急与外发在同一开关容器（间距与交付日期间距一致 gap-x-6，不再被三列栅格拉到两端）
+    expect(urgent.parentElement).toBe(outsourced.parentElement)
+    expect(urgent.parentElement?.className).toContain('gap-x-6')
+
+    // ③ 每个控件的行容器都是 flex + items-center；开关不得再带 mt-* 垂直偏移（会错开中心线）
     const dateLabel = within(card).getByText('交付日期', { selector: 'label' })
-    for (const row of [urgent.parentElement, outsourced.parentElement, dateLabel.parentElement]) {
-      expect(row?.className).toMatch(/(^|\s)flex(\s|$)/)
-      expect(row?.className).toMatch(/(^|\s)items-center(\s|$)/)
+    for (const r of [urgent.parentElement, dateLabel.parentElement]) {
+      expect(r?.className).toMatch(/(^|\s)flex(\s|$)/)
+      expect(r?.className).toMatch(/(^|\s)items-center(\s|$)/)
     }
     expect(urgent.className).not.toMatch(/(^|\s)m[tb]-/)
     expect(outsourced.className).not.toMatch(/(^|\s)m[tb]-/)
 
-    // ③ 通用形态判据：本卡片内不再有任何 text-xs 说明小字（不是只盯这三句旧文案）
+    // ④ 通用形态判据：本卡片内不再有任何 text-xs 说明小字（不是只盯这三句旧文案）
     expect(card.querySelectorAll('.text-xs')).toHaveLength(0)
     expect(within(card).queryByText(/加急单不参与合并/)).toBeNull()
     expect(within(card).queryByText(/外发单不参与合并/)).toBeNull()
