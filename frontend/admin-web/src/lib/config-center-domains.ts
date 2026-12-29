@@ -101,7 +101,7 @@ export const CONFIG_DOMAINS: readonly ConfigDomain[] = [
   },
   {
     key: 'processing-items',
-    label: '加工项与特殊选项',
+    label: '加工项与分类',
     group: 'quote',
     summary: '下单可选的加工项 / 特殊选项及其算料、收费规则',
     impact: '顾客下单时能选到的加工项，就是这里启用的那些',

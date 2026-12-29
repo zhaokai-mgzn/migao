@@ -142,6 +142,8 @@
         "processingMeters": "processingMeters",
         "joinBand": "joinBand",
         "tieback": "tieback",
+        "calcExtras": "calcExtras",
+        "autoRules": "autoRules",
         "fabricMeters": "fabric_meters",
         "pleatCount": "pleat_count",
         "perPanelPleats": "per_panel_pleats",

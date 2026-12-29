@@ -132,7 +132,9 @@ async def test_tool_loads_catalog_rules_and_applies_them(monkeypatch):
     from app.tools.base import ToolContext
 
     api = _FakeAdminApi()
-    monkeypatch.setattr(curtain_calc, "get_admin_api_client", lambda: api)
+    import app.tools.addon_calc_rules as addon_calc_rules
+
+    monkeypatch.setattr(addon_calc_rules, "get_admin_api_client", lambda: api)
     result = await curtain_calc.CurtainCalcTool().execute(
         ToolContext(tenant_id=1, user_id="u1", role="admin", permissions=["*"]),
         window_width=6.6,

@@ -305,7 +305,7 @@ describe('R12：上屏字面量不得出现已移除的页面名（#6826 · B2 �
     // 已移除集合 = 现取（不是硬编码在规则里）：本期四个名字都不在导航真值源里
     for (const name of REMOVED_PAGE_NAMES) expect(deadPageNames()).toContain(name)
     // 真值源是**活的**：域 label 与一级菜单名都在册（新指针指向的名字必须可判）
-    for (const live of ['生产设置', '工艺路线', '算料口径', '工序单价', '加工项与特殊选项', '加工费组合']) {
+    for (const live of ['生产设置', '工艺路线', '算料口径', '工序单价', '加工项与分类', '加工费组合']) {
       expect(livePageNames(), `导航真值源里应有 ${live}`).toContain(live)
     }
     // 解析没坏：菜单项（带 path 的真菜单）+ 域 label 都**非空**（读成空集 ⇒ 规则静默放行 ⇒ 红）

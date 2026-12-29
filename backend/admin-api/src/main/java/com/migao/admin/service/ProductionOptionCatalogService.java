@@ -69,9 +69,6 @@ public class ProductionOptionCatalogService {
     private static final List<String> HIDDEN_BUILTIN_OPTION_NAMES = List.of("余料做绑带");
 
     private static final String UNIT_SET = "套";
-    /** JSON 列在 Wrapper 写面上要显式点名同一 handler（同 ProductService 的既有做法）。 */
-    private static final String JSON_TYPE_HANDLER =
-            "typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler";
     private static final String SOURCE_BUILTIN = "builtin";
     /** 商家在「特殊选项」面板里新增的选项：与路线规则同步互不覆盖（sync 只清理 source=route_rules 的行）。 */
     public static final String SOURCE_MANUAL = "manual";
@@ -140,8 +137,10 @@ public class ProductionOptionCatalogService {
         boolean hasAutoFeeCountMode = body.containsKey("auto_fee_count_mode");
         boolean hasAutoMaterialPerPiece = body.containsKey("auto_material_per_piece");
         boolean hasAutoMaterialMinHeight = body.containsKey("auto_material_min_height");
-        boolean hasCalcRule = body.containsKey("calc_rule");
-        boolean hasFeeRule = body.containsKey("fee_rule");
+        ProductionOptionRuleSupport.RuleInput ruleInput =
+                ProductionOptionRuleSupport.readRuleInput(body, details);
+        boolean hasCalcRule = ruleInput.hasCalcRule();
+        boolean hasFeeRule = ruleInput.hasFeeRule();
         Boolean orderEnabled = null;
         Boolean washLabelPrint = null;
         BigDecimal price = null;
@@ -150,8 +149,8 @@ public class ProductionOptionCatalogService {
         String autoFeeCountMode = null;
         BigDecimal autoMaterialPerPiece = null;
         BigDecimal autoMaterialMinHeight = null;
-        Map<String, Object> calcRule = null;
-        Map<String, Object> feeRule = null;
+        Map<String, Object> calcRule = ruleInput.calcRule();
+        Map<String, Object> feeRule = ruleInput.feeRule();
         if (hasOrderEnabled) {
             orderEnabled = optionalBoolean(body.get("order_enabled"), "order_enabled", details);
             hasOrderEnabled = orderEnabled != null;
@@ -191,12 +190,6 @@ public class ProductionOptionCatalogService {
         if (hasAutoMaterialMinHeight) {
             autoMaterialMinHeight = optionalDecimal(body.get("auto_material_min_height"), "auto_material_min_height",
                     3, "窗高门槛必须是 ≥ 0 且最多三位小数的数字（米）", details);
-        }
-        if (hasCalcRule) {
-            calcRule = OrderAddonRuleSchema.validateCalcRule(body.get("calc_rule"), "calc_rule", details);
-        }
-        if (hasFeeRule) {
-            feeRule = OrderAddonRuleSchema.validateFeeRule(body.get("fee_rule"), "fee_rule", details);
         }
         if (!details.isEmpty()) {
             throw BusinessException.validationError("特殊选项校验未通过", details,
@@ -249,38 +242,10 @@ public class ProductionOptionCatalogService {
                 row.setAutoMaterialMinHeight(autoMaterialMinHeight);
             }
             if (hasCalcRule) {
-                wrapper.set(ProductionOption::getCalcRule, calcRule, JSON_TYPE_HANDLER);
-                row.setCalcRule(calcRule);
-                BigDecimal perPiece = null;
-                BigDecimal minHeight = null;
-                if (calcRule != null && OrderAddonRuleSchema.CALC_EXTRA_MATERIAL.equals(calcRule.get("type"))) {
-                    Object rawParams = calcRule.get("params");
-                    if (rawParams instanceof Map<?, ?> params) {
-                        perPiece = OrderAddonRuleSchema.decimal(params.get("meters_per_unit"));
-                        Object rawCondition = params.get("condition");
-                        if (rawCondition instanceof Map<?, ?> condition) {
-                            minHeight = OrderAddonRuleSchema.decimal(condition.get("value"));
-                        }
-                    }
-                }
-                wrapper.set(ProductionOption::getAutoMaterialPerPiece, perPiece);
-                wrapper.set(ProductionOption::getAutoMaterialMinHeight, minHeight);
-                row.setAutoMaterialPerPiece(perPiece);
-                row.setAutoMaterialMinHeight(minHeight);
+                ProductionOptionRuleSupport.applyCalcRule(wrapper, row, calcRule);
             }
             if (hasFeeRule) {
-                wrapper.set(ProductionOption::getFeeRule, feeRule, JSON_TYPE_HANDLER);
-                row.setFeeRule(feeRule);
-                Map<String, Object> legacy = OrderAddonRuleSchema.legacyAutoFeeFields(feeRule);
-                Object enabled = legacy.get("auto_fee_enabled");
-                Object autoFeePrice = legacy.get("auto_fee_unit_price");
-                Object mode = legacy.get("auto_fee_count_mode");
-                wrapper.set(ProductionOption::getAutoFeeEnabled, enabled);
-                wrapper.set(ProductionOption::getAutoFeeUnitPrice, autoFeePrice);
-                wrapper.set(ProductionOption::getAutoFeeCountMode, mode);
-                row.setAutoFeeEnabled(Boolean.TRUE.equals(enabled));
-                row.setAutoFeeUnitPrice(autoFeePrice instanceof BigDecimal b ? b : null);
-                row.setAutoFeeCountMode(mode instanceof String m ? m : null);
+                ProductionOptionRuleSupport.applyFeeRule(wrapper, row, feeRule);
             }
             optionMapper.update(null, wrapper);
             names.add(row.getName());
@@ -350,14 +315,10 @@ public class ProductionOptionCatalogService {
         if (body.containsKey("customer_unit_price")) {
             price = optionalPrice(body.get("customer_unit_price"), details);
         }
-        Map<String, Object> calcRule = null;
-        if (body.containsKey("calc_rule")) {
-            calcRule = OrderAddonRuleSchema.validateCalcRule(body.get("calc_rule"), "calc_rule", details);
-        }
-        Map<String, Object> feeRule = null;
-        if (body.containsKey("fee_rule")) {
-            feeRule = OrderAddonRuleSchema.validateFeeRule(body.get("fee_rule"), "fee_rule", details);
-        }
+        ProductionOptionRuleSupport.RuleInput ruleInput =
+                ProductionOptionRuleSupport.readRuleInput(body, details);
+        Map<String, Object> calcRule = ruleInput.calcRule();
+        Map<String, Object> feeRule = ruleInput.feeRule();
         if (!details.isEmpty()) {
             throw BusinessException.validationError("特殊选项校验未通过", details,
                     "按上面每一条改：名称非空、开关传布尔值、单价传 ≥ 0 且最多两位小数（空 = 未定价）");
@@ -405,8 +366,8 @@ public class ProductionOptionCatalogService {
                         .set(ProductionOption::getOrderEnabled, finalOrderEnabled)
                         .set(ProductionOption::getWashLabelPrint, finalWashLabelPrint)
                         .set(ProductionOption::getSource, SOURCE_MANUAL)
-                        .set(ProductionOption::getCalcRule, calcRule, JSON_TYPE_HANDLER)
-                        .set(ProductionOption::getFeeRule, feeRule, JSON_TYPE_HANDLER)
+                        .set(ProductionOption::getCalcRule, calcRule, ProductionOptionRuleSupport.JSON_TYPE_HANDLER)
+                        .set(ProductionOption::getFeeRule, feeRule, ProductionOptionRuleSupport.JSON_TYPE_HANDLER)
                         .set(ProductionOption::getUpdatedAt, now));
                 rows.add(revived);
             } else {
@@ -561,8 +522,8 @@ public class ProductionOptionCatalogService {
                         .autoFeeCountMode(bandingFamily ? "per_open" : null)
                         .autoMaterialPerPiece(bandingFamily ? new BigDecimal("0.200") : null)
                         .autoMaterialMinHeight(bandingFamily ? new BigDecimal("2.400") : null)
-                        .calcRule(bandingFamily ? bandingCalcRule() : null)
-                        .feeRule(bandingFamily ? bandingFeeRule() : null)
+                        .calcRule(bandingFamily ? ProductionOptionRuleSupport.bandingCalcRule() : null)
+                        .feeRule(bandingFamily ? ProductionOptionRuleSupport.bandingFeeRule() : null)
                         .build());
                 inserted.add(name);
             } catch (DuplicateKeyException e) {
@@ -683,8 +644,6 @@ public class ProductionOptionCatalogService {
         String autoFeeCountMode = null;
         BigDecimal autoMaterialPerPiece = null;
         BigDecimal autoMaterialMinHeight = null;
-        Map<String, Object> calcRule = null;
-        Map<String, Object> feeRule = null;
         for (ProductionOption row : rows) {
             if (row.getName() != null && !names.contains(row.getName())) {
                 names.add(row.getName());
@@ -715,16 +674,9 @@ public class ProductionOptionCatalogService {
             if (autoMaterialMinHeight == null) {
                 autoMaterialMinHeight = row.getAutoMaterialMinHeight();
             }
-            if (calcRule == null) {
-                calcRule = OrderAddonRuleSchema.deriveCalcRule(
-                        row.getCalcRule(), row.getAutoMaterialPerPiece(), row.getAutoMaterialMinHeight());
-            }
-            if (feeRule == null) {
-                feeRule = OrderAddonRuleSchema.deriveFeeRule(
-                        row.getFeeRule(), row.getAutoFeeEnabled(), row.getAutoFeeUnitPrice(),
-                        row.getAutoFeeCountMode(), row.getUnit());
-            }
         }
+        Map<String, Object> calcRule = ProductionOptionRuleSupport.groupCalcRule(rows);
+        Map<String, Object> feeRule = ProductionOptionRuleSupport.groupFeeRule(rows);
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("key", key);
         view.put("names", names);
@@ -741,32 +693,6 @@ public class ProductionOptionCatalogService {
         view.put("calc_rule", calcRule);
         view.put("fee_rule", feeRule);
         return view;
-    }
-
-    /** 内置「绑带」族的通用算料规则（V280）：窗高 ≥ 2.4 米，每开加 0.2 米。 */
-    private static Map<String, Object> bandingCalcRule() {
-        Map<String, Object> condition = new LinkedHashMap<>();
-        condition.put("field", "height");
-        condition.put("op", ">=");
-        condition.put("value", new BigDecimal("2.400"));
-        Map<String, Object> params = new LinkedHashMap<>();
-        params.put("condition", condition);
-        params.put("basis", OrderAddonRuleSchema.BASIS_OPEN_COUNT);
-        params.put("meters_per_unit", new BigDecimal("0.200"));
-        Map<String, Object> rule = new LinkedHashMap<>();
-        rule.put("type", OrderAddonRuleSchema.CALC_EXTRA_MATERIAL);
-        rule.put("params", params);
-        return rule;
-    }
-
-    private static Map<String, Object> bandingFeeRule() {
-        Map<String, Object> rule = new LinkedHashMap<>();
-        rule.put("mode", OrderAddonRuleSchema.FEE_MANUAL_ROW);
-        rule.put("enabled", true);
-        rule.put("count_basis", OrderAddonRuleSchema.BASIS_OPEN_COUNT);
-        rule.put("unit", UNIT_SET);
-        rule.put("price", new BigDecimal("10.00"));
-        return rule;
     }
 
     private Boolean optionalBoolean(Object raw, String field, List<ApiResponse.ErrorDetail> details) {
