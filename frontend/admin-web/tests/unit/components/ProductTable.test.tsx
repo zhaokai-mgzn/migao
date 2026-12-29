@@ -1,4 +1,4 @@
-// case_ids: PR-001, PR-002, PR-010, UI-055, UI-165, UI-196
+// case_ids: PR-001, PR-002, PR-010, UI-055, UI-165, UI-196, UI-223
 // 追加（issue #6669 追加任务 3）：「销售额」列小数位唯一口径。
 /**
  * ProductTable 组件测试
@@ -444,5 +444,56 @@ describe('ProductTable 列表统一形态（issue #10561）', () => {
     const header = container.querySelector('thead th') as HTMLElement
     expect(header.className).not.toMatch(/\bsticky\b/)
     expect(header.className).not.toMatch(/\btop-0\b/)
+  })
+})
+
+// ========== 全选复选框：表头内联 + 与行选择框对齐（issue #10852）==========
+describe('ProductTable — 全选复选框与行选择框对齐且不固定（issue #10852）', () => {
+  const twoProducts = [baseProduct, { ...baseProduct, id: 'p002', name: '第二个商品' }]
+
+  it('全选复选框在 thead 第一列表头内，与行选择框同起点同尺寸（不再有 absolute 覆盖层）', () => {
+    const { container } = render(<ProductTable {...defaultProps} />)
+    const headerTh = container.querySelector('thead th:first-child') as HTMLElement
+    const rowTd = container.querySelector('tbody tr td:first-child') as HTMLElement
+    const headerCheckbox = headerTh.querySelector('input[type="checkbox"]') as HTMLInputElement
+    const rowCheckbox = rowTd.querySelector('input[type="checkbox"]') as HTMLInputElement
+    expect(headerCheckbox).toBeTruthy()
+    expect(rowCheckbox).toBeTruthy()
+    expect(headerCheckbox.getAttribute('data-testid')).toBe('products-select-all')
+    // 同起点：表头与数据格使用同一左内边距
+    expect(headerTh.className).toContain('px-4')
+    expect(rowTd.className).toContain('px-4')
+    // 同尺寸（同一套 checkbox 视觉规格）
+    for (const cls of ['w-4', 'h-4', 'rounded']) {
+      expect(rowCheckbox.className).toContain(cls)
+      expect(headerCheckbox.className).toContain(cls)
+    }
+  })
+
+  it('全选复选框不固定：表头不 sticky、不存在绝对定位覆盖层', () => {
+    const { container } = render(<ProductTable {...defaultProps} />)
+    const headerTh = container.querySelector('thead th:first-child') as HTMLElement
+    expect(headerTh.className).not.toMatch(/\bsticky\b/)
+    expect(headerTh.className).not.toMatch(/\babsolute\b/)
+    // 旧实现：`.absolute.top-0.left-0` 覆盖层（横滚时被固定在左上角）不得再出现
+    expect(container.querySelector('.absolute.top-0.left-0')).toBeNull()
+    // 全选 checkbox 的祖先链上没有 absolute/fixed 定位
+    const headerCheckbox = container.querySelector('input[data-testid="products-select-all"]') as HTMLElement
+    let node: HTMLElement | null = headerCheckbox
+    while (node && node !== container) {
+      expect(node.className || '').not.toMatch(/\b(absolute|fixed)\b/)
+      node = node.parentElement
+    }
+  })
+
+  it('点击表头全选复选框 ⇒ 选中当前页全部商品；无数据时不渲染全选', () => {
+    const onSelectChange = vi.fn()
+    const { rerender, container } = render(
+      <ProductTable {...defaultProps} products={twoProducts} onSelectChange={onSelectChange} />,
+    )
+    fireEvent.click(container.querySelector('input[data-testid="products-select-all"]') as HTMLInputElement)
+    expect(onSelectChange).toHaveBeenCalledWith(['p001', 'p002'])
+    rerender(<ProductTable {...defaultProps} products={[]} total={0} onSelectChange={onSelectChange} />)
+    expect(container.querySelector('input[data-testid="products-select-all"]')).toBeNull()
   })
 })

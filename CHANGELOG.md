@@ -6,6 +6,13 @@
 - 去掉弹窗里的收费方式配置：加工项固定进「加工费组合」；特殊选项用表里的「对客价」（元/套）。
 - 判据：`frontend/admin-web/tests/unit/components/AddonRuleFields.test.tsx`、`tests/unit/components/OptionCatalogPanel.test.tsx`、`tests/unit/pages/settings.test.tsx`、`tests/unit/lib/config-center-domains.test.ts`。
 
+### 商品列表页全选复选框移入表头单元格，与行选择框对齐且不固定（2026-12-29，issue #10852）
+
+- 商品列表表头的全选复选框不再用 `absolute top-0 left-0` 覆盖层悬浮，改为渲染在共享 `Table` 第一列表头单元格内（`TableColumn.headerRender`），与行选择框同一 `px-4` 起点和同一 `w-4 h-4` 尺寸。
+- 横向滚动时全选复选框随表头一起滚动，不再固定在左上角。
+- 判据：`frontend/admin-web/tests/unit/components/ProductTable.test.tsx`；用例 UI-223。
+
+
 ### 新增订单页：用料与规格里「是否对花」换行、与「花距」同一行（2026-12-29，issue #10845）
 
 - `OrderCraftFields`：「是否对花」从工艺参数第一行（加工类型 / 打开方式 / 款式 / 用料公式 / 褶数·档位）换到下一行开头（`craft-has-pattern-row` + `basis-full`）；对花 = 是时「花距」与它同一行。
