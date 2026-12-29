@@ -114,13 +114,6 @@ TRUTH_SOURCES: Dict[str, TruthSource] = {
         citation="依据：采购单状态与收货口径（服务层说明）",
         path="backend/admin-api/src/main/java/com/migao/admin/service/PurchaseOrderService.java",
     ),
-    # 价格本（issue #7375 段 3）：优先级链（协议 > 等级 > 阶梯 > 标准）/ 价必须 > 0 /
-    # 低于成本要审批 —— 全部口径写在服务层 javadoc。
-    "price-books": TruthSource(
-        label="价格本（协议价 / 等级价 / 阶梯价）",
-        citation="依据：价格本与改价口径说明（优先级与审批）",
-        path="backend/admin-api/src/main/java/com/migao/admin/service/PriceBookService.java",
-    ),
     # 经营报表（issue #8852）：原「经营概览」+「报表中心」合并为一页 ⇒ 页面上下文也收敛成**一个**真值源，
     # 口径说明写在设计文档里（看板卡片口径 + 报表四条展示纪律 + 区间作用面），不再分别挂两份。
     "business-reports": TruthSource(
@@ -236,13 +229,6 @@ PAGE_REGISTRY: Tuple[PageEntry, ...] = (
         route="/purchase-orders",
         truth_source="purchase-order-lifecycle",
         page_permissions=("inbound:view",),
-        entity_permissions=(),
-    ),
-    # 价格本（issue #7375 段 3）：问「为什么按这个价 / 怎么加协议价 / 为什么保存被拒」⇒ 引服务层口径。
-    PageEntry(
-        route="/price-books",
-        truth_source="price-books",
-        page_permissions=("order:list",),
         entity_permissions=(),
     ),
     # 🔴 2026-11-09（issue #8852）：「报表中心」并入「经营报表」/ `/dashboard` ⇒ 本 route 的 PageEntry

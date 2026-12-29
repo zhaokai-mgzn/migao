@@ -24,6 +24,11 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
+// 写按钮随 customer:create 显隐（#5983）；本文件聚焦页面交互，默认给全量权限
+vi.mock('@/lib/permission', () => ({
+  usePermission: () => ({ has: () => true, permissions: ['*'], isAdmin: true }),
+}))
+
 // Mock next/link
 vi.mock('next/link', () => ({
   default: ({ children, href, ...props }: any) => <a href={href} {...props}>{children}</a>,

@@ -7,6 +7,7 @@ import { Plus, Tags, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { customerApi } from '@/lib/api'
 import { toastRequestError } from '@/lib/api-error'
+import { usePermission } from '@/lib/permission'
 import { Table, Pagination, Modal, Button, Badge, Select, PageHeader, PageCard, SearchPanel, TableSkeleton, RowActionLink } from '@/components/ui'
 import { SEARCH_CONTROL_CLASS } from '@/components/ui/SearchPanel'
 import type { TableColumn, SearchFieldSpec } from '@/components/ui'
@@ -61,6 +62,9 @@ const EMPTY_FORM: CustomerFormState = { name: '', phone: '', channel: 'web', rem
 
 export default function CustomersPage() {
   const router = useRouter()
+  const { has: hasPermission } = usePermission()
+  // 列表页写按钮随写码显隐（#5983）：无 customer:create 不渲染新增/编辑
+  const canWrite = hasPermission('customer:create')
   const [customers, setCustomers] = useState<Customer[]>([])
   const [loading, setLoading] = useState(false)
   const [total, setTotal] = useState(0)
@@ -316,7 +320,7 @@ export default function CustomersPage() {
       key: 'actions',
       title: '操作',
       width: '90px',
-      render: (record) => (
+      render: (record) => canWrite ? (
         <div onClick={(e) => e.stopPropagation()}>
           <RowActionLink
             size="sm"
@@ -326,7 +330,7 @@ export default function CustomersPage() {
             编辑
           </RowActionLink>
         </div>
-      ),
+      ) : null,
     },
   ]
 
@@ -388,14 +392,16 @@ export default function CustomersPage() {
           summary={searchSummary}
           actions={(
             <>
-              {/* 新增客户：手工建档（后端 POST /api/admin/customers） */}
-              <Button
-                data-testid="customers-add-button"
-                onClick={openCreateCustomer}
-                icon={<Plus className="w-4 h-4" />}
-              >
-                新增客户
-              </Button>
+              {/* 新增客户：手工建档（后端 POST /api/admin/customers）；无写码不渲染（#5983） */}
+              {canWrite && (
+                <Button
+                  data-testid="customers-add-button"
+                  onClick={openCreateCustomer}
+                  icon={<Plus className="w-4 h-4" />}
+                >
+                  新增客户
+                </Button>
+              )}
               {/* 客户主数据迁移（issue #8295）：旧系统客户档案批量导入的独立工作台 */}
               <Button
                 variant="secondary"
