@@ -236,6 +236,8 @@ describe('特殊选项配置面板（issue #10393）', () => {
     } as never)
     render(<OptionCatalogPanel />)
     fireEvent.click(await screen.findByTestId('option-catalog-auto-新式绑带'))
+    expect(screen.getByLabelText('每个绑带额外用料（米）')).toBeInTheDocument()
+    expect(screen.getByLabelText('窗高门槛（米）')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('每只加工费（元/套）'), { target: { value: '12' } })
     fireEvent.click(screen.getByTestId('option-catalog-auto-save'))
     await waitFor(() =>
@@ -245,6 +247,42 @@ describe('特殊选项配置面板（issue #10393）', () => {
         auto_fee_count_mode: 'per_open',
         auto_material_per_piece: 0.2,
         auto_material_min_height: 2.4,
+      }),
+    )
+  })
+
+  it('自动加工费弹窗：非绑带选项不显示绑带额外用料/窗高门槛，保存时清空自动用料（issue #10803）', async () => {
+    const logoGroup: SpecialOptionGroup = {
+      key: '加logo条',
+      names: ['加logo条'],
+      customer_unit_price: 5,
+      price_mixed: false,
+      order_enabled: true,
+      wash_label_print: false,
+      auto_fee_enabled: false,
+      auto_fee_unit_price: null,
+      auto_fee_count_mode: 'per_set',
+      auto_material_per_piece: 0.2,
+      auto_material_min_height: 2.4,
+    }
+    mockList([logoGroup])
+    vi.mocked(optionCatalogApi.update).mockResolvedValue({
+      data: { success: true, data: { ...logoGroup, auto_fee_enabled: true, auto_fee_unit_price: 5 } },
+    } as never)
+    render(<OptionCatalogPanel />)
+    fireEvent.click(await screen.findByTestId('option-catalog-auto-加logo条'))
+    expect(screen.queryByLabelText('每个绑带额外用料（米）')).toBeNull()
+    expect(screen.queryByLabelText('窗高门槛（米）')).toBeNull()
+    fireEvent.click(screen.getByLabelText('开启自动加工费'))
+    fireEvent.change(screen.getByLabelText('每只加工费（元/套）'), { target: { value: '5' } })
+    fireEvent.click(screen.getByTestId('option-catalog-auto-save'))
+    await waitFor(() =>
+      expect(optionCatalogApi.update).toHaveBeenCalledWith('加logo条', {
+        auto_fee_enabled: true,
+        auto_fee_unit_price: 5,
+        auto_fee_count_mode: 'per_set',
+        auto_material_per_piece: null,
+        auto_material_min_height: null,
       }),
     )
   })
