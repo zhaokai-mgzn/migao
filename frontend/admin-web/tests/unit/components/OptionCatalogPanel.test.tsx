@@ -215,7 +215,7 @@ describe('特殊选项配置面板（issue #10393）', () => {
     expect(await screen.findByTestId('option-catalog-price-免熨')).toHaveTextContent('未定价')
   })
 
-  it('自动规则弹窗：读取通用规则并 PUT 新值（V280）', async () => {
+  it('额外算料弹窗：读取通用规则并只 PUT calc_rule 新值（V281）', async () => {
     const autoGroup: SpecialOptionGroup = {
       key: '新式绑带',
       names: ['新式绑带'],
@@ -247,14 +247,14 @@ describe('特殊选项配置面板（issue #10393）', () => {
     }
     mockList([autoGroup])
     vi.mocked(optionCatalogApi.update).mockResolvedValue({
-      data: { success: true, data: { ...autoGroup, auto_fee_unit_price: 12 } },
+      data: { success: true, data: { ...autoGroup } },
     } as never)
     render(<OptionCatalogPanel />)
     fireEvent.click(await screen.findByTestId('option-catalog-auto-新式绑带'))
-    expect(screen.getByTestId('addon-calc-type')).toHaveValue('extra_material')
+    expect(screen.getByTestId('addon-calc-enabled')).toBeChecked()
     expect(screen.getByTestId('addon-threshold')).toHaveValue('2.4')
     expect(screen.getByTestId('addon-meters')).toHaveValue('0.2')
-    fireEvent.change(screen.getByTestId('addon-fee-price'), { target: { value: '12' } })
+    fireEvent.change(screen.getByTestId('addon-meters'), { target: { value: '0.25' } })
     fireEvent.click(screen.getByTestId('option-catalog-auto-save'))
     await waitFor(() =>
       expect(optionCatalogApi.update).toHaveBeenCalledWith('新式绑带', {
@@ -263,21 +263,14 @@ describe('特殊选项配置面板（issue #10393）', () => {
           params: {
             condition: { field: 'height', op: '>=', value: 2.4 },
             basis: 'open_count',
-            meters_per_unit: 0.2,
+            meters_per_unit: 0.25,
           },
-        },
-        fee_rule: {
-          mode: 'manual_row',
-          enabled: true,
-          count_basis: 'open_count',
-          unit: '套',
-          price: 12,
         },
       }),
     )
   })
 
-  it('非绑带选项旧 auto_material_* 不当作算料规则；可选通用规则（V280）', async () => {
+  it('非绑带选项旧 auto_material_* 不当作算料规则；勾选后按通用额外算料保存（V281）', async () => {
     const logoGroup: SpecialOptionGroup = {
       key: '加logo条',
       names: ['加logo条'],
@@ -293,24 +286,25 @@ describe('特殊选项配置面板（issue #10393）', () => {
     }
     mockList([logoGroup])
     vi.mocked(optionCatalogApi.update).mockResolvedValue({
-      data: { success: true, data: { ...logoGroup, auto_fee_enabled: true, auto_fee_unit_price: 5 } },
+      data: { success: true, data: { ...logoGroup } },
     } as never)
     render(<OptionCatalogPanel />)
     fireEvent.click(await screen.findByTestId('option-catalog-auto-加logo条'))
-    expect(screen.getByTestId('addon-calc-type')).toHaveValue('none')
+    expect(screen.getByTestId('addon-calc-enabled')).not.toBeChecked()
     expect(screen.queryByTestId('addon-threshold')).toBeNull()
-    fireEvent.change(screen.getByTestId('addon-fee-mode'), { target: { value: 'manual_row' } })
-    fireEvent.change(screen.getByTestId('addon-fee-price'), { target: { value: '5' } })
+    fireEvent.click(screen.getByTestId('addon-calc-enabled'))
+    fireEvent.change(screen.getByTestId('addon-threshold'), { target: { value: '2.6' } })
+    fireEvent.change(screen.getByTestId('addon-meters'), { target: { value: '0.1' } })
     fireEvent.click(screen.getByTestId('option-catalog-auto-save'))
     await waitFor(() =>
       expect(optionCatalogApi.update).toHaveBeenCalledWith('加logo条', {
-        calc_rule: null,
-        fee_rule: {
-          mode: 'manual_row',
-          enabled: true,
-          count_basis: 'fixed_1',
-          unit: '套',
-          price: 5,
+        calc_rule: {
+          type: 'extra_material',
+          params: {
+            condition: { field: 'height', op: '>=', value: 2.6 },
+            basis: 'open_count',
+            meters_per_unit: 0.1,
+          },
         },
       }),
     )

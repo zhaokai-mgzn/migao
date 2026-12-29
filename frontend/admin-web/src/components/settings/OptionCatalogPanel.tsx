@@ -58,7 +58,6 @@ export default function OptionCatalogPanel() {
   const deleteLabel = deleteTarget?.key ?? ''
   const [autoEditKey, setAutoEditKey] = useState<string | null>(null)
   const [autoCalcRule, setAutoCalcRule] = useState<Record<string, unknown> | null>(null)
-  const [autoFeeRule, setAutoFeeRule] = useState<Record<string, unknown> | null>(null)
   const [autoReason, setAutoReason] = useState('')
   const [savingAuto, setSavingAuto] = useState(false)
 
@@ -124,19 +123,7 @@ export default function OptionCatalogPanel() {
             },
           }
         : null)
-    const feeRule =
-      group.fee_rule ??
-      (group.auto_fee_enabled === true
-        ? {
-            mode: 'manual_row',
-            enabled: true,
-            count_basis: group.auto_fee_count_mode === 'per_open' ? 'open_count' : 'fixed_1',
-            unit: '套',
-            price: group.auto_fee_unit_price,
-          }
-        : null)
     setAutoCalcRule(calcRule)
-    setAutoFeeRule(feeRule)
     setAutoReason('')
   }
 
@@ -144,7 +131,7 @@ export default function OptionCatalogPanel() {
     setSavingAuto(true)
     setAutoReason('')
     try {
-      const ok = await save(group, { calc_rule: autoCalcRule, fee_rule: autoFeeRule })
+      const ok = await save(group, { calc_rule: autoCalcRule })
       if (ok) setAutoEditKey(null)
     } finally {
       setSavingAuto(false)
@@ -296,7 +283,7 @@ export default function OptionCatalogPanel() {
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">对客单价（元/套）</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">下单可选</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">专属水洗唛</th>
-                <th className="py-2 pr-4 font-medium whitespace-nowrap">自动规则</th>
+                <th className="py-2 pr-4 font-medium whitespace-nowrap">额外算料</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">操作</th>
               </tr>
             </thead>
@@ -598,7 +585,7 @@ export default function OptionCatalogPanel() {
         onClose={() => {
           if (!savingAuto) setAutoEditKey(null)
         }}
-        title={`自动规则${autoEditKey ? ` · ${autoEditKey}` : ''}`}
+        title={`额外算料${autoEditKey ? ` · ${autoEditKey}` : ''}`}
         footer={
           <div className="flex justify-end gap-2">
             <button
@@ -628,16 +615,13 @@ export default function OptionCatalogPanel() {
       >
         <div data-testid="option-catalog-auto-modal" className="space-y-3 text-sm">
           <p className="text-xs text-neutral-500">
-            选中该选项后按规则自动参与算料 / 生成加工费行；不影响未选中它的订单。
+            勾选「参与额外算料」后，按下面对应参数影响用料；不影响未选中它的订单。
           </p>
           <AddonRuleFields
             key={autoEditKey ?? 'none'}
+            kind="special"
             calcRule={autoCalcRule}
-            feeRule={autoFeeRule}
-            onChange={(calc, fee) => {
-              setAutoCalcRule(calc)
-              setAutoFeeRule(fee)
-            }}
+            onChange={(calc) => setAutoCalcRule(calc)}
           />
           {autoReason !== '' && (
             <p data-testid="option-catalog-auto-reason" className="text-xs text-red-600">

@@ -1,58 +1,60 @@
 // case_ids: OR-087
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import AddonRuleFields from '@/components/settings/AddonRuleFields'
+import AddonRuleFields, { summarizeAddonRules } from '@/components/settings/AddonRuleFields'
 
-describe('通用附加项规则编辑器（V280）', () => {
-  it('选「接高布带」只显示布带高度并产出 join_band 规则', async () => {
+describe('额外算料编辑器（V281 简化：只勾选 + 对应参数）', () => {
+  it('加工项：勾选后只显示每片布带高度并产出 join_band 规则；不显示收费配置', async () => {
     const onChange = vi.fn()
-    render(<AddonRuleFields onChange={onChange} />)
-    fireEvent.change(screen.getByTestId('addon-calc-type'), { target: { value: 'join_band' } })
+    render(<AddonRuleFields kind="processing" onChange={onChange} />)
+    expect(screen.queryByTestId('addon-strip-height')).toBeNull()
+    fireEvent.click(screen.getByTestId('addon-calc-enabled'))
     expect(screen.getByTestId('addon-strip-height')).toHaveValue('0.15')
+    expect(screen.queryByTestId('addon-fee-mode')).toBeNull()
+    expect(screen.getByTestId('addon-fee-note')).toHaveTextContent('加工项固定进「加工费组合」')
     await waitFor(() =>
       expect(onChange).toHaveBeenLastCalledWith(
         { type: 'join_band', params: { strip_height: 0.15 } },
-        null,
       ),
     )
+    fireEvent.click(screen.getByTestId('addon-calc-enabled'))
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(null))
   })
 
-  it('选「按开数加料」显示门槛/每只米数并产出 extra_material 规则', async () => {
+  it('特殊选项：勾选后显示窗高门槛 / 每开用料并产出 extra_material 规则', async () => {
     const onChange = vi.fn()
-    render(<AddonRuleFields onChange={onChange} />)
-    fireEvent.change(screen.getByTestId('addon-calc-type'), { target: { value: 'extra_material' } })
-    fireEvent.change(screen.getByTestId('addon-threshold'), { target: { value: '2.4' } })
-    fireEvent.change(screen.getByTestId('addon-meters'), { target: { value: '0.2' } })
+    render(<AddonRuleFields kind="special" onChange={onChange} />)
+    fireEvent.click(screen.getByTestId('addon-calc-enabled'))
+    expect(screen.getByTestId('addon-threshold')).toHaveValue('2.4')
+    expect(screen.getByTestId('addon-meters')).toHaveValue('0.2')
+    fireEvent.change(screen.getByTestId('addon-threshold'), { target: { value: '2.8' } })
+    fireEvent.change(screen.getByTestId('addon-meters'), { target: { value: '0.15' } })
     await waitFor(() =>
-      expect(onChange).toHaveBeenLastCalledWith(
-        {
-          type: 'extra_material',
-          params: {
-            condition: { field: 'height', op: '>=', value: 2.4 },
-            basis: 'open_count',
-            meters_per_unit: 0.2,
-          },
+      expect(onChange).toHaveBeenLastCalledWith({
+        type: 'extra_material',
+        params: {
+          condition: { field: 'height', op: '>=', value: 2.8 },
+          basis: 'open_count',
+          meters_per_unit: 0.15,
         },
-        null,
-      ),
+      }),
     )
-    expect(screen.getByTestId('addon-rule-preview')).toHaveTextContent('窗高 ≥ 2.4 米时')
+    expect(screen.getByTestId('addon-fee-note')).toHaveTextContent('对客价')
+    expect(screen.getByTestId('addon-rule-preview')).toHaveTextContent('窗高 ≥ 2.8 米时')
   })
 
-  it('选自动带一条加工费行 → fee_rule 按收费方式产出', async () => {
-    const onChange = vi.fn()
-    render(<AddonRuleFields onChange={onChange} />)
-    fireEvent.change(screen.getByTestId('addon-fee-mode'), { target: { value: 'manual_row' } })
-    fireEvent.change(screen.getByTestId('addon-fee-basis'), { target: { value: 'open_count' } })
-    fireEvent.change(screen.getByTestId('addon-fee-price'), { target: { value: '10' } })
-    await waitFor(() =>
-      expect(onChange).toHaveBeenLastCalledWith(null, {
-        mode: 'manual_row',
-        enabled: true,
-        count_basis: 'open_count',
-        unit: '套',
-        price: 10,
-      }),
+  it('已配置规则回显勾选态；汇总文案不再出现「接高布带」规则名', () => {
+    render(
+      <AddonRuleFields
+        kind="processing"
+        calcRule={{ type: 'join_band', params: { strip_height: 0.15 } }}
+        onChange={() => {}}
+      />,
+    )
+    expect(screen.getByTestId('addon-calc-enabled')).toBeChecked()
+    expect(screen.getByTestId('addon-strip-height')).toHaveValue('0.15')
+    expect(summarizeAddonRules({ type: 'join_band', params: { strip_height: 0.15 } })).toBe(
+      '额外算料：每片布带 0.15m',
     )
   })
 })

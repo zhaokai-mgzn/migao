@@ -1,4 +1,11 @@
 # 变更日志
+### 生产设置：加工项/特殊选项合并入口与规则弹窗修复（2026-12-29，issue #10848）
+
+- 设置首页移除独立「特殊选项」入口，统一并到「加工项与分类」域（旧 `?domain=special-options` 深链仍落特殊选项页签）。
+- 弹窗只保留「参与额外算料」勾选 + 对应参数：加工项（如接高布带）填每片布带高度（片数按门幅自动算）；特殊选项（如绑带）填窗高门槛 + 每开用料。
+- 去掉弹窗里的收费方式配置：加工项固定进「加工费组合」；特殊选项用表里的「对客价」（元/套）。
+- 判据：`frontend/admin-web/tests/unit/components/AddonRuleFields.test.tsx`、`tests/unit/components/OptionCatalogPanel.test.tsx`、`tests/unit/pages/settings.test.tsx`、`tests/unit/lib/config-center-domains.test.ts`。
+
 ### 新增订单页：单选提示贴近加工项标题、未定价提示改文案、用料与规格拆为用料+制作工艺、特殊加工费用明细可编辑回写设置（2026-12-29，issue #10849）
 
 - 「带「单选」的工艺项只能选一个 —— 换选会自动取消前一个」直接放在「加工项」模块标题后面（header badge），不再放在列表下方。

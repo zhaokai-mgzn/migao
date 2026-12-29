@@ -7,7 +7,7 @@
  * 这里用一个紧凑的页签把两块放进同一入口；点击不同深链（?domain=processing-items /
  * ?domain=special-options）默认落到对应页签，URL 契约不变。
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import ProcessingItemsPanel from '@/components/production-config/ProcessingItemsPanel'
 import OptionCatalogPanel from './OptionCatalogPanel'
 
@@ -17,6 +17,11 @@ export default function OrderAddonsPanel({
   initialTab?: 'processing' | 'special'
 }) {
   const [tab, setTab] = useState<'processing' | 'special'>(initialTab)
+
+  useEffect(() => {
+    setTab(initialTab)
+  }, [initialTab])
+
   return (
     <section className="space-y-3" data-testid="order-addons-panel">
       <div className="flex items-center gap-1 border-b border-neutral-200" data-testid="order-addons-tabs">

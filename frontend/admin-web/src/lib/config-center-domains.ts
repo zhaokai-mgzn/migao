@@ -71,7 +71,6 @@ export type ConfigDomainKey =
   | 'calc'
   | 'processing-items'
   | 'fee-combinations'
-  | 'special-options'
   | 'operation-prices'
   | 'craft-route'
   | 'cutting-height'
@@ -82,7 +81,7 @@ export type ConfigDomainKey =
   | 'notifications'
 
 /**
- * 十三个域（**顺序即首页组内顺序**）：必配在前（按组），选配在后。
+ * 十二个域（**顺序即首页组内顺序**）：必配在前（按组），选配在后。
  *
  * ⚠️ 2026-12-28（issue #10749）：原「企业信息」（`enterprise`）拆成两个域。
  * 🔴 2026-12-29（issue #10828）：`enterprise`（企业资料）已从本目录摘出，改为「组织管理」下的
@@ -118,16 +117,6 @@ export const CONFIG_DOMAINS: readonly ConfigDomain[] = [
     keywords: ['加工费', '组合', '加工费组合', '单价', '定价', '未定价'],
     requiredCode: 'production:view',
     mainlineSteps: ['fee-combinations'],
-  },
-  {
-    key: 'special-options',
-    label: '特殊选项',
-    group: 'quote',
-    summary: '客户下单能加选的选项：对客价、是否可选、专属水洗唛',
-    impact: '改对客价会直接改顾客看到的价格；停用后顾客不能再选',
-    keywords: ['特殊选项', '对客价', '加选', '水洗唛', '自动加工费'],
-    requiredCode: 'production:view',
-    mainlineSteps: [],
   },
   {
     key: 'operation-prices',
@@ -218,6 +207,8 @@ export const CONFIG_DOMAINS: readonly ConfigDomain[] = [
 export const LEGACY_DOMAIN_ALIASES: Readonly<Record<string, string>> = {
   // v1 的「加工项与加工费」（一个域两件事）⇒ 落到「加工项与分类」（另一半在「加工费组合」域）
   'processing-fee': 'processing-items',
+  // 特殊选项已并入「加工项与分类」域的统一页签（V280）；旧深链仍可分享，落特殊选项页签
+  'special-options': 'processing-items',
 }
 
 /** 把 URL 里的 `?domain=` 解析成**现役**域（先查现役 key，再查兼容别名）；找不到 ⇒ `undefined`。 */
