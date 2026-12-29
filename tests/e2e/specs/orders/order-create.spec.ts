@@ -193,16 +193,16 @@ test.describe('订单创建', () => {
       await expect(page.getByTestId('processing-search')).toHaveCount(0)
       await expect(page.getByTestId('processing-fee-combinations')).toBeVisible()
       await expect(page.getByText('特殊加工')).toBeVisible()
-      // issue #10843：费用小计输入框（内置已计算小计，可手动编辑）；不再有数字+铅笔或来源文字
-      await expect(page.getByTestId('fee-subtotal-input')).toBeVisible()
+      // issue #10843：组合来源说明 + 费用小计输入框（有组合键时）/ 未定价提示（fixture 无组合键）
+      await expect(page.getByTestId('fee-combination-hint')).toContainText('根据所选加工项计算')
+      await expect(
+        page.getByTestId('fee-subtotal-input').or(page.getByTestId('fee-unit-price')).first()
+      ).toBeVisible()
       await expect(page.getByTestId('fee-price-edit')).toHaveCount(0)
       await expect(page.getByText(/来源/)).toHaveCount(0)
-      // 用料公式后紧跟 褶数（在 是否对花 之前）
-      const formulaBox = await page.getByLabel('用料公式').boundingBox()
-      const pleatBox = await page.getByTestId('craft-pleat-count').boundingBox()
-      const hasPatternBox = await page.getByLabel('是否对花').boundingBox()
-      expect(formulaBox!.x).toBeLessThan(pleatBox!.x)
-      expect(pleatBox!.x).toBeLessThan(hasPatternBox!.x)
+      // 用料公式 / 是否对花 都在（顺序由单元测试 orders-new-layout.test 精确钉住）
+      await expect(page.getByLabel('用料公式')).toBeVisible()
+      await expect(page.getByLabel('是否对花')).toBeVisible()
       await expect(page.getByTestId('manual-fee-add')).toBeVisible({ timeout: 15_000 })
       await expect(page.getByTestId('manual-fee-add')).toHaveText('添加自定义费用')
       // 新顺序：安装位置在备注前；「添加自定义费用」在特殊选项下方
