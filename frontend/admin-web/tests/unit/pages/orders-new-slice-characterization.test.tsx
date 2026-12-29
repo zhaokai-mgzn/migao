@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-084, UI-212, UI-218
+// case_ids: MC-243, OR-084, UI-212, UI-218, UI-220
 /**
  * **下单页切片 · 行为冻结判据（characterization test）** —— issue #8725 第一档。
  *
@@ -393,11 +393,7 @@ const waitQuiescent = async (container: HTMLElement) => {
   )
 }
 
-const openStep = (title: string, idx = 0) => {
-  const btns = screen.getAllByRole('button', { name: new RegExp(`^${title}`) })
-  const btn = btns[idx]
-  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-}
+const openStep = (title: string, idx = 0) => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 /** 等页面挂载期的三个读面落地（商品目录 / 加工项目录 / 算料配置） */
 async function mounted() {

@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212, UI-216, UI-218
+// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212, UI-216, UI-218, UI-220
 // OR-014（issue #3005 回滚 #2986）：下单加工项数量规则——per_meter→面料米数；per_set/fixed/per_area→1，
 // 商品数量变化联动重算；加工项行显示「名称+数量+金额」供对账，无数量输入框（数量由计价方式派生）
 // ⚠️ issue #5202（下单页数字输入框修「打不出 `0.`」）：改用保留原始文本的实现
@@ -322,16 +322,9 @@ describe('NewOrderPage', () => {
    * （特殊选项与部位备注从原区块 1/2 搬进新区块 3；净尺寸已提到组级常显、不再是手风琴的一步）。
    * 本文件各判据的锚点随之改成**新结构的等价锚点**。
    */
-  const openWizardStep = (title: string, idx = 0) => {
-    const btns = screen.getAllByRole('button', { name: new RegExp(`^${title}`) })
-    const btn = btns[idx]
-    if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-  }
+  const openWizardStep = (title: string, idx = 0) => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
   /** 区块 1（用料与规格：用料米数 / 单价 / 推导读数 / 改工艺参数） */
-  const expandCraft = (idx = 0) => {
-    openWizardStep('用料与规格', idx)
-    // 工艺参数（加工类型 / 款式 / 用料公式 / 对花 / 配布边）常驻展示（issue #10826：无展开收起）
-  }
+  const expandCraft = (idx = 0) => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
   /** 区块 2（加工项；**2026-09-29 起「特殊选项」与「部位备注」也在这一步里**） */
   const expandProcessing = (idx = 0) => openWizardStep('加工项', idx)
   /** 特殊选项 + 部位备注的展开位 = **②加工项**（原 ③ 其他 的折叠壳已删除） */
@@ -1315,8 +1308,11 @@ describe('NewOrderPage', () => {
       // 「特殊选项 / 部位备注」并入 ②）；净尺寸常显在组级 ⇒ 旧「尺寸与数量」段仍不存在。
       // ⇒ 等价强度的新断言（钉住新版面）：两段各一份、没有第 3/4 段、旧段名不再有对应按钮
       expect(screen.getAllByTestId(/^wizard-step-/)).toHaveLength(2)
-      expect(screen.getAllByRole('button', { name: /^用料与规格/ })).toHaveLength(1)
-      expect(screen.getAllByRole('button', { name: /^加工项/ })).toHaveLength(1)
+      // issue #10840：步骤去掉展开/收起 ⇒ 标题是静态文本（不是折叠按钮），正文常驻
+      expect(within(screen.getByTestId('wizard-step-1')).getByText('用料与规格')).toBeInTheDocument()
+      expect(within(screen.getByTestId('wizard-step-2')).getByText('加工项')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^用料与规格/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
       expect(screen.queryByRole('button', { name: /^其他/ })).toBeNull()
       expect(screen.queryByTestId('wizard-step-3')).toBeNull()
       expect(screen.queryByRole('button', { name: /^4\s*/ })).toBeNull()
@@ -1407,6 +1403,7 @@ describe('NewOrderPage', () => {
       expect(screen.queryByRole('radiogroup', { name: '帘体' })).toBeNull()
       // ⚠️ 2026-09-28 布局重排：步骤 1 改名「用料与规格（系统推导）」、新增步骤 3「其他」
       // ⇒ 三步**全不出现**（布料行没有加工 ⇒ 整组手风琴不渲染）
+      expect(screen.queryByTestId(/^wizard-step-/)).toBeNull()
       expect(screen.queryByRole('button', { name: /^用料与规格/ })).toBeNull()
       expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
       expect(screen.queryByRole('button', { name: /^3\s*其他/ })).toBeNull()
@@ -1666,10 +1663,7 @@ describe('NewOrderPage', () => {
     /** 当前**可见**的加工项名（DOM 顺序 = 目录顺序） */
     const visibleNames = () =>
       screen.getAllByRole('checkbox').map((b) => b.getAttribute('aria-label'))
-    const searchBox = () => screen.getByTestId('processing-search')
-    /** 收起区块 2 ⇒ 摘要（`已选 N 项 · 工艺：X`）可见 */
-    const collapseProcessing = () =>
-      fireEvent.click(screen.getAllByRole('button', { name: /^加工项/ })[0])
+    // issue #10840：搜索框已移除；步骤常驻展开 ⇒ 不再有收起摘要
 
     it('判据 1a：多分类 ⇒ 渲染分类选择器（每个分类一个 chip，带 data-testid）', async () => {
       await setup()
@@ -1706,37 +1700,29 @@ describe('NewOrderPage', () => {
       expect(visibleNames()).toEqual(['打孔', '韩褶', '定型'])
     })
 
-    it('判据 3：搜索**跨分类**命中（并标出所属分类）；清空后回到当前选中的分类', async () => {
+    it('判据 3（issue #10840 改判）：加工项搜索已移除；分类切换仍只显示该分类下的项', async () => {
       await setup(SEARCHABLE_CATALOG)
-      // 先停在第二类，再搜索第一类的项 ⇒ 命中即跨分类展示
+      expect(screen.queryByTestId('processing-search')).toBeNull()
       fireEvent.click(screen.getByTestId('processing-category-c2'))
       expect(visibleNames()).toEqual(['罗马杆安装'])
-
-      fireEvent.change(searchBox(), { target: { value: '打孔' } })
-      expect(visibleNames()).toEqual(['打孔'])
-      // 结果里标出它属于哪个分类（「打孔」在 `加工费` 下）
-      const chip = screen.getByRole('checkbox', { name: '打孔' }).closest('div')!
-      expect(chip.textContent).toContain('加工费')
-
-      // 清空 ⇒ 回到**当前选中的分类**（c2），而不是全部平铺
-      fireEvent.change(searchBox(), { target: { value: '' } })
-      expect(visibleNames()).toEqual(['罗马杆安装'])
+      fireEvent.click(screen.getByTestId('processing-category-c1'))
+      expect(visibleNames()).toEqual(['打孔', '韩褶', '定型'])
     })
 
-    it('判据 4：搜索过滤**不动**已选状态；被过滤掉但已选的项**仍在**提交 payload 里', async () => {
+    it('判据 4（issue #10840 改判）：切分类不改已选状态；别的分类里已选的项仍在提交 payload', async () => {
       await setup(SEARCHABLE_CATALOG)
       fireEvent.click(screen.getByRole('checkbox', { name: '打孔' }))
 
-      // 过滤掉「打孔」⇒ 控件里没有它，但勾选态还在（过滤只影响渲染）
-      fireEvent.change(searchBox(), { target: { value: '罗马' } })
+      // 切到别的分类 ⇒ 控件里看不到它，但勾选态还在（分类只影响渲染）
+      fireEvent.click(screen.getByTestId('processing-category-c2'))
       expect(screen.queryByRole('checkbox', { name: '打孔' })).toBeNull()
-      fireEvent.change(searchBox(), { target: { value: '' } })
+      fireEvent.click(screen.getByTestId('processing-category-c1'))
       expect((screen.getByRole('checkbox', { name: '打孔' }) as HTMLInputElement).checked).toBe(
         true
       )
 
-      // 再把它过滤掉后提交 ⇒ payload 仍带着它（唯一构造点 `processingDetailsOf` 只读勾选态）
-      fireEvent.change(searchBox(), { target: { value: '罗马' } })
+      // 切回别的分类后提交 ⇒ payload 仍带着它（唯一构造点 `processingDetailsOf` 只读勾选态）
+      fireEvent.click(screen.getByTestId('processing-category-c2'))
       await fillCustomerAndSubmit()
       await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
       const info = mockCreateOrder.mock.calls[0][0].items[0].processingInfo as Record<
@@ -1798,46 +1784,35 @@ describe('NewOrderPage', () => {
       expect(within(block).getByText(/系统未识别出特征/)).toBeInTheDocument()
     })
 
-    it('判据 8a：项数 ≤ 8 ⇒ **不出现**搜索框（项少时搜索是噪音）', async () => {
+    it('判据 8a：项数 ≤ 8 ⇒ 不出现搜索框', async () => {
       await setup()
       expect(screen.queryByTestId('processing-search')).toBeNull()
     })
 
-    it('判据 8b：项数 > 8 ⇒ 出现搜索框（带 data-testid + aria-label）', async () => {
+    it('判据 8b（issue #10840 改判）：即使项数 > 8 也不再有搜索框（搜索功能已移除）', async () => {
       await setup(SEARCHABLE_CATALOG)
-      const box = searchBox()
-      expect(box).toHaveAttribute('aria-label', '搜索加工项')
-      // 过滤即时生效（子串匹配）
-      fireEvent.change(box, { target: { value: '辅料3' } })
-      expect(visibleNames()).toEqual(['辅料3'])
-      // 无命中 ⇒ 显式空态（不静默留白）
-      fireEvent.change(box, { target: { value: '不存在的项' } })
-      expect(screen.getByText('没有匹配的加工项')).toBeInTheDocument()
+      expect(screen.queryByTestId('processing-search')).toBeNull()
+      // 分类导航仍可用（不因去掉搜索而退场）
+      expect(screen.getByTestId('processing-category-selector')).toBeInTheDocument()
     })
 
-    it('判据 9a（🔴 2026-09-30 第五批改判）：已选摘要**逐项列出勾选的加工项名**（`已选 N 项 · 名字 + 名字`）', async () => {
-      // 去掉「定型」⇒ 布帘默认勾选不会占一格，计数只反映工艺项
+    it('判据 9a（issue #10840 改判）：步骤常驻展开、无收起摘要；已选态直接体现在勾选框上', async () => {
       await setup(CATEGORIZED_CATALOG.filter((i) => i.name !== '定型'))
-      // ⚠️ 2026-09-28 布局重排：目录里有「韩褶」（craftHint=韩褶）⇒ 推荐组合**默认已勾选**
-      // （改前要手点一下）—— 断言改为钉住新默认；摘要口径（已选 N 项 · 工艺：X）一字未动
       expect((screen.getByRole('checkbox', { name: '韩褶' }) as HTMLInputElement).checked).toBe(
         true
       )
-      collapseProcessing()
-      // 名字取**目录里的项名**（与勾选态同一个来源）；旧形态「· 工艺：韩褶」只在
-      // 「勾选 id 在目录里已找不到」的兜底分支出现（判据 9a 的旧口径已留档）
-      expect(screen.getByText('已选 1 项 · 韩褶')).toBeInTheDocument()
+      // 折叠摘要随展开/收起一起退场（不再渲染「已选 N 项 · …」）
+      expect(screen.queryByText(/已选 \d+ 项/)).toBeNull()
+      expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
     })
 
-    it('判据 9b（🔴 2026-09-30 第五批改判）：没选工艺项 ⇒ 摘要**逐项列名**、且不出现空的「工艺：」', async () => {
-      // ⚠️ 2026-09-28 布局重排：目录里的「韩褶」现在**默认已勾选**（推荐组合）⇒ 要验「没选工艺项」
-      // 需要一份**没有工艺项**的目录（只留 打孔 / 定型 / 罗马杆安装）
+    it('判据 9b（issue #10840 改判）：没有折叠摘要输出，步骤内容始终可见', async () => {
       await setup(CATEGORIZED_CATALOG.filter((i) => i.name !== '韩褶'))
-      // 布帘 ⇒ 「定型」默认勾上（1 项，无 `craftHint`）⇒ 摘要逐项列出它的**名字**
-      collapseProcessing()
-      const summary = screen.getByText(/已选 1 项/)
-      expect(summary.textContent).toBe('已选 1 项 · 定型')
-      expect(summary.textContent).not.toContain('工艺：')
+      expect((screen.getByRole('checkbox', { name: '定型' }) as HTMLInputElement).checked).toBe(
+        true
+      )
+      expect(screen.queryByText(/已选 1 项/)).toBeNull()
+      expect(screen.queryByText(/工艺：/)).toBeNull()
     })
   })
 
@@ -1865,7 +1840,10 @@ describe('NewOrderPage', () => {
      * 用 `^${title}`（不是 `^1 `）⇒ 对任意组序都成立。
      */
     const bodyStepCount = (title: string) =>
-      screen.queryAllByRole('button', { name: new RegExp(`^${title}`) }).length
+      // issue #10840：步骤标题不再是折叠按钮 ⇒ 按 wizard-step 容器数（容器内标题文本命中）
+      screen
+        .queryAllByTestId(/^wizard-step-/)
+        .filter((el) => within(el).queryByText(title)).length
     const deleteButtons = () => screen.getAllByRole('button', { name: /删除/ })
 
     const mockTwoProducts = () => {
@@ -2076,12 +2054,15 @@ describe('NewOrderPage', () => {
       // 手风琴由 2026-09-28 的**三步**回到**两步**（1 用料与规格（系统推导）/ 2 加工项）。
       // 红证：把 ③「其他」的折叠壳装回来 ⇒ 第一条长度断言 + `queryByRole(/^其他/)` 必红。
       expect(screen.getAllByTestId(/^wizard-step-/)).toHaveLength(2)
-      expect(screen.getByRole('button', { name: /^用料与规格/ })).toBeInTheDocument()
+      expect(screen.getByTestId('wizard-step-1')).toBeInTheDocument()
       // 🔴 2026-09-30 第六批改判（用户逐字「移除红框中的文字」，红框 = 标题里的「（系统推导）」后缀）：
       // 步骤 1 就叫「用料与规格」——**反向断言**：整页不得再有带「（系统推导）」后缀的标题按钮
       // （防回潮；红证：把后缀加回 `title=` ⇒ 本行红）。
       expect(screen.queryByRole('button', { name: /（系统推导）/ })).toBeNull()
-      expect(screen.getByRole('button', { name: /^加工项/ })).toBeInTheDocument()
+      expect(screen.getByTestId('wizard-step-2')).toBeInTheDocument()
+      // issue #10840：步骤不再是折叠按钮
+      expect(screen.queryByRole('button', { name: /^用料与规格/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
       expect(screen.queryByRole('button', { name: /^其他/ })).toBeNull()
       // 反向断言：旧的 3 / 4 段序号锚点都不再存在
       expect(screen.queryByTestId('wizard-step-3')).toBeNull()
@@ -2271,8 +2252,8 @@ describe('NewOrderPage', () => {
         '四季安物流',
       ])
       // 宽度按最长选项自适应（不再是 w-full）
-      expect(logisticsCarrier().className.split(' ')).toContain('w-auto')
-      expect(logisticsCarrier().className.split(' ')).not.toContain('w-full')
+      // issue #10840：常用物流下拉拉长占满该行剩余空间
+      expect(logisticsCarrier().className.split(' ')).toContain('w-full')
       // 选中承运商 ⇒ 类型按归属带出
       fireEvent.change(logisticsCarrier(), { target: { value: '四季安物流' } })
       expect(logisticsCarrier()).toHaveValue('四季安物流')

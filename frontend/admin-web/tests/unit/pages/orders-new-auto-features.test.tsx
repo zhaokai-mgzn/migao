@@ -1,4 +1,4 @@
-// case_ids: OR-040, UI-218
+// case_ids: OR-040, UI-218, UI-220
 // @vitest-environment jsdom
 /**
  * 下单页「**系统识别**」（自动识别）—— 放置位置（#4658）+ 可采纳/不采纳（#4657）。
@@ -293,10 +293,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import NewOrderPage from '@/app/(dashboard)/orders/new/page'
 
-const openStep = (title: string) => {
-  const btn = screen.getAllByRole('button', { name: new RegExp(`^${title}`) })[0]
-  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
-}
+const openStep = (title: string) => { /* issue #10840：步骤常驻展开 ⇒ 无需展开动作 */ }
 
 /**
  * **净尺寸**（2026-09-28 布局重排）：`窗宽 (米)` / `窗高 (米)` 已从行内「区块 1」提到**组级**、
@@ -321,8 +318,6 @@ const openSizing = () => {
   // 🔴 2026-09-30 第六批：步骤 1 标题去掉「（系统推导）」后缀（用户逐字「移除红框中的文字」）
   // 系统识别/推导出的工序项（issue #10764）收进弹窗 ⇒ 断言前先点开弹窗入口
   openInference()
-  const btn = screen.getAllByRole('button', { name: /^用料与规格/ })[0]
-  if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
 }
 
 /**
@@ -331,8 +326,11 @@ const openSizing = () => {
  * 只查 `screen.queryByTestId` 无法区分「不在这区」与「这区没展开」（会变成空断言）。
  */
 const stepSection = (title: string) => {
-  const btn = screen.getAllByRole('button', { name: new RegExp(`^${title}`) })[0]
-  return btn.closest('[data-testid^="wizard-step-"]') as HTMLElement
+  // issue #10840：步骤标题不再是按钮（常驻展开）⇒ 按标题文本定位其所在的 wizard-step 容器
+  const node = screen
+    .getAllByText(title)
+    .find((n) => n.closest('[data-testid^="wizard-step-"]'))
+  return node!.closest('[data-testid^="wizard-step-"]') as HTMLElement
 }
 
 const inputOf = (label: string, idx = 0) =>
@@ -1060,7 +1058,9 @@ describe('D6：自动识别结果只读可见（判据 8）', () => {
     // ⚠️ 用 `stepSection` 限定在第 2 步「加工项」那一段：摘要断言必须落在**该步**上
     //（2026-09-28 布局重排：「加工项 · 特殊选项」拆成 2 加工项 / 3 其他 ⇒ 第 3 步的摘要
     // 不再是「未选」，但「摘要属于哪一步」这条作用域判据照旧成立、强度不变）
-    expect(within(stepSection('加工项')).getByText('未选')).toBeInTheDocument()
+    // issue #10840：折叠摘要已退场 ⇒ 不再出现「未选」摘要；加工项勾选态照旧为空
+    expect(within(stepSection('加工项')).queryByText('未选')).toBeNull()
+    expect(within(stepSection('加工项')).queryAllByRole('checkbox').filter((c) => (c as HTMLInputElement).checked)).toHaveLength(0)
   })
 
   // issue #4566（用户 2026-09-19 裁定「工艺规格中的**工艺，定型**……直接通过加工项来勾选」）：
@@ -1100,14 +1100,8 @@ describe('D6：自动识别结果只读可见（判据 8）', () => {
     // 系统推荐条（本步顶部）如实列出被预选的两项，并给出「全不采纳」出口
     expect(screen.getByTestId('processing-recommended-names')).toHaveTextContent('韩褶 + 定型')
     expect(screen.getByTestId('processing-recommended-reject')).toHaveTextContent('全不采纳')
-    // 计数口径（有意变更）：预选项**计入**「已选 N 项」且摘要带上工艺名。
-    // 摘要只在**收起**态可见（`CollapsibleHeader` 打开时换成了内容）⇒ 收起本步再读。
-    fireEvent.click(screen.getAllByRole('button', { name: /^加工项/ })[0])
-    const summary = within(stepSection('加工项')).getByText(/已选 2 项/)
-    // 🔴 2026-09-30 第五批改判：摘要**逐项列出**勾选的加工项名（用户原话
-    // 「这里勾选上的和显示的不一致」—— 只写「已选 2 项 · 工艺：韩褶」让他对不上号）
-    expect(summary.textContent).toContain('定型')
-    expect(summary.textContent).toContain('韩褶')
+    // issue #10840：步骤常驻展开 ⇒ 不再有折叠摘要；已选态直接读勾选框（上面已断言两项 checked）
+    expect(within(stepSection('加工项')).queryByText(/已选 2 项/)).toBeNull()
     // 推导结果照旧**只读可见**；🔴 #5130 改钉：缺省档（6.6 宽）出「超宽」（改前 #4661 断言「超高」）
     openSizing()
     const block = screen.getByTestId('auto-detected-features')

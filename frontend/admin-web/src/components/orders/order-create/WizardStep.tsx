@@ -66,48 +66,39 @@ export function CollapsibleHeader({
 export function WizardStep({
   step,
   title,
-  summary,
   badges,
   action,
-  open,
-  onToggle,
   children,
 }: {
   step: number
   title: string
-  /** 收起时显示的已选摘要 */
+  /** 收起时显示的已选摘要（issue #10840 起步骤常驻展开，此字段保留只为调用方兼容，不再渲染） */
   summary?: string
   /**
    * 标题旁的**就地徽标**（issue #4658）：① 尺寸与数量那行显示系统识别结果 ——
-   * 商家**填尺寸时**就看得见提示（不必翻到②工艺规格才发现）。展开/收起都渲染。
+   * 商家**填尺寸时**就看得见提示（不必翻到②工艺规格才发现）。
    */
   badges?: React.ReactNode
   /**
    * 标题行右侧的**操作入口**（issue #10764）：如「查看用料和加工项推导」暗文字 ——
-   * 渲染在折叠按钮**之外**（不许嵌套 button：嵌套交互元素既无效 HTML 也破坏无障碍）。
+   * 渲染在标题之外（不许嵌套 button）。
    */
   action?: React.ReactNode
-  open: boolean
-  onToggle: () => void
+  /** issue #10840：展开/收起已去掉 —— 这两个 props 保留只为调用方少改，不再生效。 */
+  open?: boolean
+  onToggle?: () => void
   children: React.ReactNode
 }) {
   const header = (
-    <CollapsibleHeader
-      open={open}
-      onToggle={onToggle}
-      className={(action ? 'flex-1 min-w-0 ' : 'w-full ') + 'py-2.5'}
-      summary={summary}
-    >
-      {/* issue #10832：步骤标题前的序号圆点（1 / 2）已按用户要求去掉；折叠/展开与
-          `data-testid="wizard-step-<step>"` 保持不变。 */}
+    <div className={(action ? 'flex-1 min-w-0 ' : 'w-full ') + 'flex items-center gap-2 py-2.5'}>
       <span className="text-sm font-medium text-neutral-700 shrink-0">{title}</span>
       {badges}
-    </CollapsibleHeader>
+    </div>
   )
   return (
     <div
       // 页面助手按 `data-testid="wizard-step-<n>"` 取「这一步的容器」（含 header 与主体）；
-      // 带 `action` 时 header 外会多一层行容器（标题按钮 + 入口并排）——那层也在这颗根里。
+      // 带 `action` 时 header 外会多一层行容器（标题 + 入口并排）——那层也在这颗根里。
       className="border-t border-neutral-100 first:border-t-0"
       data-testid={`wizard-step-${step}`}
     >
@@ -119,7 +110,8 @@ export function WizardStep({
       ) : (
         header
       )}
-      {open && <div className="w-full pb-4">{children}</div>}
+      {/* issue #10840（用户裁定）：去掉用料与规格 / 加工项的展开收起，常驻全部展开。 */}
+      <div className="w-full pb-4">{children}</div>
     </div>
   )
 }
