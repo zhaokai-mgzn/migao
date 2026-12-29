@@ -67,6 +67,13 @@ interface Props {
    * 早在旧系统里履约完毕的单子，这句指引是错的（商家会真去作废）。
    */
   isImportedHistory?: boolean
+  /**
+   * 本订单是否**含布料行**（售卖形态 = 布料，判据走 `lib/sale-form.ts` 的 `isFabricSaleLine`）。
+   *
+   * issue #10796：整卷面料单（full_roll）**不进入生产** ⇒ 无作业单是正常形态，不是「没标售卖形态」。
+   * 缺省 = false（存量调用点/非布料单保持原空态文案）。
+   */
+  isFabricOrder?: boolean
   /** 加工单状态上报（issue #3889）：详情页据此守卫「含加工项且加工单未完成」的发货入口 */
   onStatusChange?: (po: ProcessingOrder | null) => void
   /**
@@ -235,6 +242,7 @@ export default function ProcessingOrderBlock({
   orderStatus,
   workOrderKind,
   isImportedHistory,
+  isFabricOrder,
   operations,
   onStatusChange,
   onReloadReady,
@@ -350,13 +358,19 @@ export default function ProcessingOrderBlock({
         </p>
       )}
 
-      {!loading && notFound && neededKind === null && !isImportedHistory && (
+      {!loading && notFound && neededKind === null && !isImportedHistory && isFabricOrder && (
+        <p className="mt-2 text-sm text-neutral-600" data-testid="processing-order-full-roll-note">
+          该订单无需作业单 —— 整卷面料单不进入生产，发货时直接生成原料出库单。
+        </p>
+      )}
+
+      {!loading && notFound && neededKind === null && !isImportedHistory && !isFabricOrder && (
         <>
           <p className="mt-2 text-sm text-neutral-600">该订单无需作业单（没有加工项，也不是卖布单）。</p>
           {/* 可行动出口（issue #7222）：只宣判不给出路 ⇒ 商家不知道去哪儿安排裁剪。
-              没标售卖形态时系统**不会**生成裁剪 / 打包作业，也不会拦发货（三段静默放行）。 */}
+              没标售卖形态时系统**不会**生成裁剪作业，也不会拦发货（三段静默放行）。 */}
           <p className="mt-1 text-sm text-neutral-600">
-            如果是卖布单（按米卖布），这张单还没有标记售卖形态 —— 系统不会生成裁剪 / 打包作业，
+            如果是卖布单（按米卖布），这张单还没有标记售卖形态 —— 系统不会生成裁剪作业，
             也不会拦发货。请关闭后重新下单，并在下单页把「售卖形态」选成「布料」。
           </p>
         </>
@@ -562,11 +576,11 @@ export default function ProcessingOrderBlock({
           )}
           {po.remark && <p className="mt-2 text-xs text-neutral-600">整体备注：{po.remark}</p>}
 
-          {/* 出库作业单（issue #7079）：卖布单**不生成加工单**，只按裁剪 / 打包两道出库作业推进 ——
+          {/* 出库作业单（issue #7079）：卖布单**不生成加工单**，只按裁剪一道出库作业推进（issue #10390 / #10408）——
               页面级一次说明，不逐行重复。 */}
           {outbound && (
             <p className="mt-2 text-xs text-neutral-600" data-testid="processing-order-outbound-note">
-              卖布单只做出库作业（裁剪 / 打包），没有加工方与交期，报工后按件计件。
+              卖布单只做出库作业（裁剪），没有加工方与交期，报工后按件计件。
             </p>
           )}
 

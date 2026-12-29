@@ -675,6 +675,32 @@ class ProcessingSetReadServiceTest {
     }
 
     @Test
+    @DisplayName("🔴 issue #10796：布料单没有加工类型 ⇒ 清单不提示「未选加工类型」（布料单不是成品帘）")
+    void cutPlanFabricRowHasNoCuttingModeHint() {
+        stubDetail();
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("saleForm", "布料");
+        info.put("fabric_meters", new BigDecimal("12.00"));
+        when(orderItemMapper.selectById(ITEM_CLOTH)).thenReturn(OrderItem.builder()
+                .id(ITEM_CLOTH).tenantId(TENANT).productName("遮光窗帘")
+                .sellingMethod("full_roll").processingInfo(info).build());
+        when(orderItemMapper.selectById(ITEM_GAUZE)).thenReturn(OrderItem.builder()
+                .id(ITEM_GAUZE).tenantId(TENANT).productName("遮光窗帘").processingInfo(info).build());
+
+        List<Map<String, Object>> rows = cutPlanOf(service.setDetail(SET_ID, TENANT));
+
+        Map<String, Object> fabric = cutPlanRowOf(rows, ITEM_CLOTH);
+        assertThat(fabric).as("用料照实给（12 米），但没有「裁多长 × 几片」可算")
+                .containsEntry("fabric_meters", new BigDecimal("12.00"))
+                .containsEntry("panel_count", null)
+                .containsEntry("panel_length_m", null)
+                .containsEntry("missing_reason", null);
+        assertThat(String.valueOf(fabric.get("missing_reason")))
+                .as("红证：去掉布料豁免 ⇒ 这里会是「未选加工类型（定高买宽 / 定宽买高）…」")
+                .doesNotContain("加工类型");
+    }
+
+    @Test
     @DisplayName("🔴 定高买宽 ⇒ 1 片 × 用料米数（引擎口径「一块 = 整窗」；不拿幅数无定义当缺值）")
     void cutPlanFixedHeightIsOneWholeWindowPiece() {
         stubDetail();

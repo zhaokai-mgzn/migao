@@ -195,6 +195,9 @@ describe('ProcessingOrderBlock', () => {
     expect(screen.getByTestId('processing-order-kind')).toHaveTextContent('出库作业单')
     // ② 无加工方 / 无交期：写面与展示都不出现，改为如实说明原因
     expect(screen.getByTestId('processing-order-outbound-note')).toBeInTheDocument()
+    // issue #10796：面料单现行口径只有「裁剪」一道（#10390 / #10408），说明里不再写已退场的「打包」
+    expect(screen.getByTestId('processing-order-outbound-note')).toHaveTextContent('裁剪')
+    expect(screen.getByTestId('processing-order-outbound-note').textContent ?? '').not.toContain('打包')
     expect(screen.queryByText(/加工方：/)).toBeNull()
     expect(screen.queryByPlaceholderText('加工方（如：朝阳加工厂）')).toBeNull()
     expect(screen.queryByPlaceholderText('交期 yyyy-MM-dd')).toBeNull()
@@ -410,6 +413,19 @@ describe('ProcessingOrderBlock 卖布单的生成出口（issue #7079 第 5 包�
     expect(document.body.textContent ?? '').toContain('售卖形态')
     expect(screen.queryByText(/^生成/)).toBeNull()
     expect(document.body.textContent ?? '').not.toContain('无加工项订单无需加工环节')
+  })
+
+  // issue #10796：整卷面料单（full_roll）本来就不进生产 ⇒ 不是「没标售卖形态」，不能引导商家重新下单
+  it('#10796 整卷面料单（无作业单）：说明「整卷面料单不进入生产」，不再误报「不是卖布单 / 没标售卖形态」', async () => {
+    mockedDetail.mockRejectedValueOnce(new Error('404'))
+    render(<ProcessingOrderBlock orderId="order-full-roll" orderStatus="confirmed" workOrderKind={null} isFabricOrder />)
+
+    expect(await screen.findByTestId('processing-order-full-roll-note')).toHaveTextContent('整卷面料单不进入生产')
+    const text = document.body.textContent ?? ''
+    expect(text).not.toContain('不是卖布单')
+    expect(text).not.toContain('还没有标记售卖形态')
+    expect(text).not.toContain('请关闭后重新下单')
+    expect(screen.queryByText(/^生成/)).toBeNull()
   })
 })
 

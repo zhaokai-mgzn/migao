@@ -454,13 +454,13 @@ class CustomerServiceTest {
     }
 
     @Test
-    @DisplayName("#10797 客户水洗唛抬头：trim 落库、未传不改、空串清空")
+    @DisplayName("#10797/#10801 客户水洗唛抬头：合法值落库、未传不改、空串清空、含空格/不可见字符 400")
     void updateCustomer_washLabelTitleSetClearAndUntouched() {
         when(customerProfileMapper.selectById("cust-001")).thenReturn(testProfile);
         when(customerProfileMapper.updateById(any(CustomerProfile.class))).thenReturn(1);
 
         CustomerProfile saved = customerService.updateCustomer("cust-001", CustomerProfile.builder()
-                .washLabelTitle("  亿家专属布艺  ").build());
+                .washLabelTitle("亿家专属布艺").build());
         assertThat(saved.getWashLabelTitle()).isEqualTo("亿家专属布艺");
 
         // 未传（null）⇒ 不改既有值
@@ -472,6 +472,14 @@ class CustomerServiceTest {
         CustomerProfile cleared = customerService.updateCustomer("cust-001", CustomerProfile.builder()
                 .washLabelTitle("").build());
         assertThat(cleared.getWashLabelTitle()).isEmpty();
+
+        // #10801：含空格 / 全角空格 / 换行 / 零宽字符 ⇒ 400，且不落库（不做静默 trim）
+        for (String invalid : new String[]{"客户 专属布艺", "客户专属布艺 ", "客户\u3000专属", "客户\n专属", "客户\u200B专属"}) {
+            assertThatThrownBy(() -> customerService.updateCustomer("cust-001", CustomerProfile.builder()
+                    .washLabelTitle(invalid).build()))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("水洗唛抬头");
+        }
     }
 
     // ======================== 标签管理测试 ========================

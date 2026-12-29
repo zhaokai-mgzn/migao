@@ -582,20 +582,28 @@ describe('CustomerDetailPage', () => {
     })
   })
 
-  it('#10797 显示并保存客户水洗唛抬头（空串可清空）', async () => {
+  it('#10797/#10801 显示并保存客户水洗唛抬头（空串可清空；空格 / 不可见字符不提交）', async () => {
     render(<CustomerDetailPage />)
     const input = (await screen.findByTestId('customer-wash-label-title')) as HTMLInputElement
     await waitFor(() => {
       expect(input.value).toBe('亿家专属布艺')
     })
 
-    fireEvent.change(input, { target: { value: '  客户专属布艺  ' } })
+    fireEvent.change(input, { target: { value: '客户专属布艺' } })
     fireEvent.click(screen.getByTestId('save-wash-label-title'))
     await waitFor(() => {
       expect(customerApi.updateCustomer).toHaveBeenCalledWith('cus-001', {
         washLabelTitle: '客户专属布艺',
       })
     })
+
+    // #10801：含空格 / 换行 / 零宽字符 ⇒ 提示错误、不调保存接口（不做静默 trim）
+    fireEvent.change(input, { target: { value: '客户 专属布艺' } })
+    fireEvent.click(screen.getByTestId('save-wash-label-title'))
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('水洗唛抬头不能包含空格或不可见字符，请去掉后再保存')
+    })
+    expect(customerApi.updateCustomer).toHaveBeenCalledTimes(1)
 
     // 置空 = 清空（显式发空串，后端按空串清空；不是「未传不改」）
     fireEvent.change(input, { target: { value: '' } })

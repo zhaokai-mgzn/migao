@@ -554,7 +554,10 @@ public class ProcessingSetReadService {
         row.put("panel_count", lengths.isEmpty() ? null : lengths.size());
         row.put("panel_length_m", lengths.isEmpty() ? null : lengths.get(0));
         row.put("remark", remarkOf(item));
-        row.put("missing_reason", lengths.isEmpty()
+        // issue #10796：布料单按米卖、没有加工类型 ⇒ 「裁多长 × 几片」本就不适用，
+        // 不拿「未选加工类型」提示误导车间（留空即可，用料/批次照常给）。
+        boolean fabric = ProcessingOrderService.isFabricSaleLine(info);
+        row.put("missing_reason", lengths.isEmpty() && !fabric
                 ? cutPlanMissingReason(fabricMeters, mode, panels)
                 : null);
         return row;
