@@ -2123,8 +2123,8 @@ class ProductionServiceTest {
     // ============================================================ 裁剪批次模糊搜索（issue #10798）
 
     @Test
-    @DisplayName("#10798 裁剪批次模糊搜索：只搜同一 SKU 的批次，按批次号包含关键词（忽略大小写）")
-    void cuttingBatchSearchStaysWithinSameSku() {
+    @DisplayName("#10798 裁剪批次模糊搜索：只搜同一 SKU 且余量够裁剪用料需求的批次，按批次号包含关键词（忽略大小写）")
+    void cuttingBatchSearchStaysWithinSameSkuAndEnoughMeters() {
         when(positionOperationMapper.selectById("op-cut")).thenReturn(ProcessingPositionOperation.builder()
                 .id("op-cut").tenantId(TENANT).orderItemId("item-cut").operationName("裁剪")
                 .groupName("裁剪").qty(new BigDecimal("11")).doneQty(BigDecimal.ZERO).deleted(0).build());
@@ -2133,17 +2133,18 @@ class ProductionServiceTest {
                 .deleted(0).build());
         when(stockBatchConsumptionService.tracksBatches(TENANT, "prod-1", 12L)).thenReturn(true);
         when(stockBatchConsumptionService.remaining(TENANT, "prod-1", 12L, true)).thenReturn(List.of(
-                batchRow(1L, "PC-20261229-001", "SKU-A", "30"),
-                batchRow(2L, "PC-20261229-002", "SKU-B", "30"),
-                batchRow(3L, "pc-20261229-003", "SKU-A", "5")));
+                batchRow(1L, "PC-20261229-001", "SKU-A", "30"),   // 够裁（30 ≥ 11）
+                batchRow(2L, "PC-20261229-002", "SKU-B", "30"),   // 别的 SKU ⇒ 排除
+                batchRow(3L, "pc-20261229-003", "SKU-A", "5"),    // 余量不足（5 < 11）⇒ 排除
+                batchRow(4L, "PC-20261229-004", "SKU-A", "11"))); // 刚好够裁（11 ≥ 11）
 
         List<Map<String, Object>> hits = service.cuttingBatchSearch(TENANT, "op-cut", "20261229");
 
         assertThat(hits).extracting(m -> m.get("batch_no"))
-                .containsExactly("PC-20261229-001", "pc-20261229-003");
-        assertThat(hits.get(0).get("enough")).isEqualTo(true);
-        assertThat(hits.get(1).get("enough")).isEqualTo(false);
-        assertThat(hits.get(1).get("remaining_meters")).isEqualTo(new BigDecimal("5"));
+                .containsExactly("PC-20261229-001", "PC-20261229-004");
+        assertThat(hits).allSatisfy(hit -> assertThat(hit.get("enough")).isEqualTo(true));
+        assertThat(hits.get(0).get("remaining_meters")).isEqualTo(new BigDecimal("30"));
+        assertThat(hits.get(1).get("remaining_meters")).isEqualTo(new BigDecimal("11"));
     }
 
     @Test

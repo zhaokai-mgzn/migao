@@ -267,7 +267,7 @@ describe('整单批量裁剪页（issue #10453）', () => {
       data: {
         batch_candidates: [
           { batch_no: 'PC-1', remaining_meters: 12, enough: true },
-          { batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false },
+          { batch_no: 'PC-OTHER', remaining_meters: 12, enough: true },
         ].filter((candidate) => candidate.batch_no.toLowerCase().includes(keyword.toLowerCase())),
       },
     }))

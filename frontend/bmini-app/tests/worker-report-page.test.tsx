@@ -1198,13 +1198,13 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     // 输入搜索后才展示匹配的候选：结果来自服务端（同一 SKU 模糊找）
     mockSearchBatch.mockResolvedValue({
       success: true,
-      data: { batch_candidates: [{ batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false }] },
+      data: { batch_candidates: [{ batch_no: 'PC-OTHER', remaining_meters: 12, enough: true }] },
     })
     fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'pc-o' } })
     await waitFor(() => expect(mockSearchBatch).toHaveBeenCalledWith('op-1', 'pc-o'))
     expect((await screen.findByTestId('worker-report-batch-candidates')).textContent).toContain('PC-OTHER')
-    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余 1.50 米')
-    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余量不足')
+    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余 12.00 米')
+    expect(screen.getByTestId('worker-report-batch-candidates').textContent).not.toContain('余量不足')
     expect(screen.getByTestId('worker-report-batch-candidates').textContent).not.toContain('PC-ASSIGNED')
     expect(mockComplete).not.toHaveBeenCalled()
 
@@ -1242,7 +1242,7 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
       data: {
         batch_candidates: [
           { batch_no: 'PC-ASSIGNED', remaining_meters: 12, enough: true },
-          { batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false },
+          { batch_no: 'PC-OTHER', remaining_meters: 12, enough: true },
         ].filter((candidate) => candidate.batch_no.toLowerCase().includes(keyword.toLowerCase())),
       },
     }))
