@@ -1,4 +1,4 @@
-// case_ids: MC-243
+// case_ids: MC-243, UI-218
 /**
  * `components/orders/order-create/WizardStep.tsx` —— 下单页切片的**折叠骨架**
  * （issue #8725 第一档）。单一职责：折叠/展开的唯一实现（button 语义 + aria-expanded）。
@@ -51,7 +51,7 @@ describe('WizardStep — 折叠骨架', () => {
         <span>正文</span>
       </WizardStep>
     )
-    const btn = screen.getByRole('button', { name: /^1\s*用料与规格/ })
+    const btn = screen.getByRole('button', { name: /^用料与规格/ })
     expect(btn.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByText('正文')).toBeNull()
 

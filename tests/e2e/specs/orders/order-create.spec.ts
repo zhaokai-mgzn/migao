@@ -189,7 +189,11 @@ test.describe('订单创建', () => {
       // 用户 2026-09-29 裁定「打开加工项区域时一同打开」⇒ 展开后两块与加工项同屏可见。
       const step2 = page.getByTestId('wizard-step-2')
       await step2.getByRole('button').first().click()
-      await expect(step2).toContainText('特殊选项')
+      // issue #10832：步骤序号已去掉（按钮名不再以数字开头）；加工项区只保留加工项选项 +
+      // 添加自定义加工费（系统推荐条 / 组合明细 / 特殊选项均不再显示）。
+      await expect(step2.getByRole('button').first()).not.toHaveText(/^\d+\s/)
+      // fixture 模式下加工项目录可能为空 ⇒ 用「添加自定义加工费」按钮证明加工项区已展开
+      await expect(page.getByTestId('manual-fee-add')).toBeVisible({ timeout: 15_000 })
       // 2026-09-28：净尺寸（窗宽 / 窗高）提到**组级常显** ⇒ 不再是任何一步的内容
       await expect(page.getByText('窗宽 (米)')).toBeVisible()
       await expect(page.getByTestId('wizard-step-1')).not.toContainText('窗宽 (米)')

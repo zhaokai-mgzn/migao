@@ -192,7 +192,7 @@ function SelectGroup<T>({
           const picked = options[e.target.selectedIndex]
           if (picked) onChange(picked.value)
         }}
-        className={cn(SELECT_CONTROL, 'w-full')}
+        className={cn(SELECT_CONTROL, 'w-auto max-w-full')}
       >
         {options.map((option) => (
           <option key={option.label} value={optionValue(option)}>
@@ -292,7 +292,7 @@ export default function OrderCraftFields({
       {/* ⚠️ **本组件不再自带标题**（issue #4511）：用户截图里「工艺规格」出现了两次
           （页面侧的折叠头 + 这里的标题）。标题与序号由页面侧的**向导步骤**统一提供，
           本组件只负责 8 个字段本体。 */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         {/* ⚠️ 「部位」字段已移除（issue #4521，用户裁定「移除部位功能，其实完全不需要」）：
             主帘缺省即布帘；纱帘由页面侧的**帘体**选择承载（`curtainBody`）——
             这里再放一个部位下拉 = 让商家能选出一个与帘体矛盾的部位（两条真值打架）。

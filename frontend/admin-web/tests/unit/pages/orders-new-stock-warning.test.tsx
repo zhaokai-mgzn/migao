@@ -133,7 +133,7 @@ const stockShortage = (message = '商品「遮光窗帘」需要 13.3 米，当�
 })
 
 const expandProcessing = () => {
-  const btn = screen.getAllByRole('button', { name: /^\d+\s*加工项/ })[0]
+  const btn = screen.getAllByRole('button', { name: /^加工项/ })[0]
   if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
 }
 

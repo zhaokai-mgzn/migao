@@ -191,7 +191,7 @@ export function ProductGroupBlock({
               const picked = skuOptions.find((sku) => String(sku.id) === e.target.value)
               if (picked) onSelectSku(picked)
             }}
-            className={cn(SELECT_CONTROL, 'min-w-[15rem]', 'max-w-full')}
+            className={cn(SELECT_CONTROL, 'w-auto max-w-full')}
           >
             {group.selectedSku === null && <option value="">请选择规格</option>}
             {skuOptions.map((sku) => (

@@ -63,7 +63,7 @@ export default function PaymentMethodField({
             onPaymentMethodChange(e.target.value)
             if (!paymentMethodNeedsRemark(e.target.value)) onPaymentMethodRemarkChange('')
           }}
-          className={cn(SELECT_CONTROL, 'w-full', needsRemark && 'sm:flex-1')}
+          className={cn(SELECT_CONTROL, 'w-auto max-w-full shrink-0')}
         >
           {/* 「未指定」是真值：不替商家编造默认收款方式 */}
           <option value="">未指定</option>

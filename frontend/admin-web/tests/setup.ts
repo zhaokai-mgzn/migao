@@ -7,7 +7,7 @@ import '@testing-library/jest-dom'
 // （于是每个内联子元素前后都被塞一个空格）、jsdom 30 返回规范初值 `"inline"`（不再塞）。
 // ⇒ 同一个 `<span>{step}</span><span>{title}</span>` 按钮，可访问名由 `1 用料与规格` 变成 `1用料与规格`。
 // （浏览器里 `<span>` 的 computed display 本就是 `inline` ⇒ jsdom 30 与真机同口径，jsdom 26 的空串是它自己的缺口。）
-// 约定：这类定位串一律写 `/^\d+\s*<标题>/`（对分隔符不敏感），别写 `/^\d+ <标题>/`。
+// 约定：步骤按钮定位串一律写 `/^<标题>/`（issue #10832 起步骤标题前的序号已去掉；仍别写死 `^1 ` 这类序号前缀）。
 
 // issue #5792（第二阶段）：recharts 的 `ResponsiveContainer` 需要 `ResizeObserver`，而 jsdom 不提供。
 // ⚠️ 这个坑此前一直没暴露，因为 `OrderStatusChart` 是**从没被任何页面引用的死代码**

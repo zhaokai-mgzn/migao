@@ -17,8 +17,9 @@
  * 共用同一份常量，避免"一个面 40、另一个面 30"这种静默漂移。
  */
 
-/** 安装小区上限（可带楼栋/单元/门牌，故比位置宽）—— 与 `OrderInstallInfo.COMMUNITY_MAX_LENGTH` 同值 */
-export const INSTALL_COMMUNITY_MAX_LENGTH = 40
+/** 安装小区上限 —— issue #10832（用户 2026-12-29 裁定「安装小区限10个字，以将限制字数全部输入显示完全为准」）；
+ * 服务端 `OrderInstallInfo.COMMUNITY_MAX_LENGTH` 仍宽容 40（422 硬拒线），前端录入面统一按 10 字挡 */
+export const INSTALL_COMMUNITY_MAX_LENGTH = 10
 
 /** 安装位置上限（「主卧」「客厅」「阳台」这类空间名）—— 与 `OrderInstallInfo.ROOM_MAX_LENGTH` 同值 */
 export const INSTALL_ROOM_MAX_LENGTH = 12

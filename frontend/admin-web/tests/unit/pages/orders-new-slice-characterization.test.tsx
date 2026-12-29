@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-084, UI-212
+// case_ids: MC-243, OR-084, UI-212, UI-218
 /**
  * **下单页切片 · 行为冻结判据（characterization test）** —— issue #8725 第一档。
  *
@@ -394,7 +394,7 @@ const waitQuiescent = async (container: HTMLElement) => {
 }
 
 const openStep = (title: string, idx = 0) => {
-  const btns = screen.getAllByRole('button', { name: new RegExp(`^\\d+\\s*${title}`) })
+  const btns = screen.getAllByRole('button', { name: new RegExp(`^${title}`) })
   const btn = btns[idx]
   if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
 }

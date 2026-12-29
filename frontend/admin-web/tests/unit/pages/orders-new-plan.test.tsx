@@ -282,7 +282,7 @@ const fillThreeInputs = async (opts: { sku?: string } = {}) => {
 /** 「改」入口（就地人工改的**唯一**入口；默认收起 —— 推导结果只读展示） */
 /** 确保某步展开（issue #10763 起两步独立：已展开时再点会把它收起 ⇒ 只在收起时点） */
 const ensureWizardStepOpen = (title: '用料与规格' | '加工项') => {
-  const btn = screen.getAllByRole('button', { name: new RegExp(`^\\d+\\s*${title}`) })[0]
+  const btn = screen.getAllByRole('button', { name: new RegExp(`^${title}`) })[0]
   if (btn.getAttribute('aria-expanded') === 'false') fireEvent.click(btn)
 }
 
