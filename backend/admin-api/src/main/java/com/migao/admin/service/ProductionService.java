@@ -1548,7 +1548,7 @@ public class ProductionService {
     /**
      * 裁剪批次候选 / **模糊搜索**（issue #10798）：点输入框先看前 8 条，输入关键词再模糊匹配。
      *
-     * <p>🔴 范围 = **同一 SKU** 且**余量够本次裁剪用料需求**（余量 ≥ 应做 − 已做）的批次
+     * <p>🔴 范围 = **同一 SKU** 且**余量够本次裁剪用料需求**（余量 ≥ 应做）的批次
      * （与 {@link #cuttingBatchView} 同一份取数与 {@link StockSatisfiability#sameSku} 判据，
      * 不扩大到同商品其他 SKU、也不扫全租户）；按入库先后（FIFO）取前 8 条（有关键词时取前 20 条）。
      * 余量不足的批次**不返回**（够裁才算可用的实际裁剪批次）。</p>
@@ -1576,7 +1576,7 @@ public class ProductionService {
     /**
      * 裁剪批次候选（同 SKU；keyword 非空 ⇒ 批次号包含关键词，忽略大小写）。
      *
-     * @param enoughOnly true ⇒ 只要余量够本次裁剪用料需求（余量 ≥ 应做 − 已做）的批次
+     * @param enoughOnly true ⇒ 只要余量够本次裁剪用料需求（余量 ≥ 应做）的批次
      */
     private List<Map<String, Object>> cuttingBatchCandidates(OrderItem item, ProcessingPositionOperation op,
                                                              Long tenantId, String keyword, int limit,
@@ -1584,8 +1584,8 @@ public class ProductionService {
         if (stockBatchConsumptionService == null) {
             return List.of();
         }
-        BigDecimal needed = op.getQty() == null
-                ? null : op.getQty().subtract(op.getDoneQty() == null ? BigDecimal.ZERO : op.getDoneQty());
+        // 裁剪按需一次裁剪到位（用户 2026-12-29 裁定）：用料需求 = 应做数量，不减已做
+        BigDecimal needed = op.getQty();
         String query = keyword == null ? "" : keyword.trim().toLowerCase(java.util.Locale.ROOT);
         List<Map<String, Object>> candidates = new ArrayList<>();
         for (BatchStockViews.BatchRemaining row

@@ -2123,11 +2123,12 @@ class ProductionServiceTest {
     // ============================================================ 裁剪批次模糊搜索（issue #10798）
 
     @Test
-    @DisplayName("#10798 裁剪批次模糊搜索：只搜同一 SKU 且余量够裁剪用料需求的批次，按批次号包含关键词（忽略大小写）")
+    @DisplayName("#10798 裁剪批次模糊搜索：只搜同一 SKU 且余量够应做用料的批次（不减已做），按批次号包含关键词（忽略大小写）")
     void cuttingBatchSearchStaysWithinSameSkuAndEnoughMeters() {
+        // 已做 5：裁剪按需一次裁剪到位 ⇒ 用料需求仍是应做 11，不是 11 − 5 = 6
         when(positionOperationMapper.selectById("op-cut")).thenReturn(ProcessingPositionOperation.builder()
                 .id("op-cut").tenantId(TENANT).orderItemId("item-cut").operationName("裁剪")
-                .groupName("裁剪").qty(new BigDecimal("11")).doneQty(BigDecimal.ZERO).deleted(0).build());
+                .groupName("裁剪").qty(new BigDecimal("11")).doneQty(new BigDecimal("5")).deleted(0).build());
         when(orderItemMapper.selectById("item-cut")).thenReturn(OrderItem.builder()
                 .id("item-cut").tenantId(TENANT).productId("prod-1").skuId(12L).skuCode("SKU-A")
                 .deleted(0).build());
@@ -2135,7 +2136,7 @@ class ProductionServiceTest {
         when(stockBatchConsumptionService.remaining(TENANT, "prod-1", 12L, true)).thenReturn(List.of(
                 batchRow(1L, "PC-20261229-001", "SKU-A", "30"),   // 够裁（30 ≥ 11）
                 batchRow(2L, "PC-20261229-002", "SKU-B", "30"),   // 别的 SKU ⇒ 排除
-                batchRow(3L, "pc-20261229-003", "SKU-A", "5"),    // 余量不足（5 < 11）⇒ 排除
+                batchRow(3L, "pc-20261229-003", "SKU-A", "8"),    // 8 < 应做 11 ⇒ 排除（若误减已做 5 会算出 6 而错放）
                 batchRow(4L, "PC-20261229-004", "SKU-A", "11"))); // 刚好够裁（11 ≥ 11）
 
         List<Map<String, Object>> hits = service.cuttingBatchSearch(TENANT, "op-cut", "20261229");
