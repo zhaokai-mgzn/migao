@@ -418,7 +418,6 @@
       "订单/商品": null,
       "订单管理": "order:view",
       "商品管理": "product:view",
-      "价格本": "order:list",
       "客户列表": "customer:view",
       "生产管理": null,
       "作业单": "production:view",
@@ -455,7 +454,6 @@
       "知识库": "knowledge:view",
       "订单管理": "order:view",
       "商品管理": "product:view",
-      "价格本": "order:list",
       "客户列表": "customer:view",
       "订单详情": "order:detail",
       "作业单": "production:view",
@@ -488,7 +486,6 @@
       "知识库": "knowledge:view",
       "订单管理": "order:view",
       "商品管理": "product:view",
-      "价格本": "order:list",
       "客户列表": "customer:view",
       "作业单": "production:view",
       "批量派单": "processing:view",
@@ -561,12 +558,6 @@
       "name": "商品管理",
       "path": "/products",
       "code": "product:view"
-    },
-    {
-      "key": "price-books",
-      "name": "价格本",
-      "path": "/price-books",
-      "code": "order:list"
     },
     {
       "key": "customers",
@@ -1037,18 +1028,6 @@
       "units": {
         "stock:view": [
           "GET /api/admin/outbound-orders"
-        ]
-      },
-      "visibility_rule": "all"
-    },
-    {
-      "key": "price-books",
-      "name": "价格本",
-      "path": "/price-books",
-      "gate": "order:list",
-      "units": {
-        "order:list": [
-          "GET /api/admin/pricing/books"
         ]
       },
       "visibility_rule": "all"

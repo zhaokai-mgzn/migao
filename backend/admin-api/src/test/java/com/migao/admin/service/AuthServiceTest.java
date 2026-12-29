@@ -615,13 +615,13 @@ class AuthServiceTest {
         assertThat(pathsOf(cs.getChildren())).containsExactly(
                 "/agent-workspace/human-sessions", "/after-sales", "/knowledge");
 
-        // 订单/商品组（2026-11-06 用户给定顺序）：销售订单 → 商品管理 → 价格本 → 客户列表
+        // 订单/商品组（2026-11-06 用户给定顺序；2026-12-29 移除价格本）：销售订单 → 商品管理 → 客户列表
         var trade = groupByKey(menus, "orders-products");
         assertThat(trade.getName()).isEqualTo("订单/商品");
         assertThat(keysOf(trade.getChildren()))
-                .containsExactly("orders", "products", "price-books", "customers");
+                .containsExactly("orders", "products", "customers");
         assertThat(pathsOf(trade.getChildren())).containsExactly(
-                "/orders", "/products", "/price-books", "/customers");
+                "/orders", "/products", "/customers");
 
         var production = groupByKey(menus, "production-center");
         // 🔴 2026-10-09（issue #6580）：本组**由 5 项收拢为 3 项** —— 「加工项管理」
@@ -758,7 +758,7 @@ class AuthServiceTest {
         // 🔴 #5939：「仓储与物料」在**该权限下可见**了 —— 因为「发货单」取的就是 order:list（与销售订单
         // 同一批人在用）。这不是放宽门禁：该组里**只有**发货单一项，余料台账/省料看板仍各要自己的码
         // （见下方「同组不等于同权」专条）。
-        // 🔴 #8086：价格本（order:list）在「基础资料」组 ⇒ 该组也可见（组内只有价格本一项）
+        // 2026-12-29：价格本菜单已移除；order:list 仍带出「订单/商品」组的订单管理
         assertThat(keysOf(menus)).containsExactly(
                 "orders-products", "inventory-center", "notifications");
         assertThat(keysOf(groupByKey(menus, "inventory-center").getChildren())).containsExactly("shipments");

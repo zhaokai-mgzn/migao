@@ -73,7 +73,7 @@ describe('判据 ①：涉钱 / 带小数数量字段必须走共享原语（未
   it('锚点清单不是空转：涉钱面 ≥ 8 个字段、数量面 ≥ 4 个字段，且都真在台账里被点名', () => {
     const money = MIGRATED_FIELDS.filter((f) => f.kind === 'money')
     const quantity = MIGRATED_FIELDS.filter((f) => f.kind === 'quantity')
-    expect(money.length).toBeGreaterThanOrEqual(8)
+    expect(money.length).toBeGreaterThanOrEqual(7)
     expect(quantity.length).toBeGreaterThanOrEqual(4)
     // 去重：同一文件同一锚点只能登记一次（否则「命中 1 个标签」的判据会歧义）
     const keys = MIGRATED_FIELDS.map((f) => `${f.file}::${f.anchor}`)
@@ -89,8 +89,8 @@ describe('判据 ②：存量台账与现取**双向相等**（未登记即红 /
       stale: [],
       countMismatch: [],
     })
-    // 现取读数（负载无关）：4 处，全在台账里
-    expect(hits).toHaveLength(4)
+    // 现取读数（负载无关）：3 处，全在台账里（客户详情授信模块移除后少一处）
+    expect(hits).toHaveLength(3)
     expect(Object.keys(countByFile(hits)).sort()).toEqual(NUMBER_INPUT_LEDGER.map((e) => e.file).sort())
   })
 
@@ -189,10 +189,7 @@ describe('负控：非涉钱 / 非数量处不被误判（判据不许变成假�
     const ledgerFiles = new Set(NUMBER_INPUT_LEDGER.map((e) => e.file))
     const migratedMoneyFiles = new Set(MIGRATED_FIELDS.filter((f) => f.kind === 'money').map((f) => f.file))
     for (const file of ledgerFiles) {
-      expect(migratedMoneyFiles.has(file)).toBe(
-        // `CustomerDetail.tsx` 同时有涉钱格（授信额度）与账期天数（非数量）⇒ 它在两个集合里都出现是**有意**的
-        file.includes('customers/[id]/CustomerDetail.tsx')
-      )
+      expect(migratedMoneyFiles.has(file)).toBe(false)
     }
     // 反证：`suppliers/page.tsx` 只有账期天数 ⇒ 不在涉钱面
     expect(migratedMoneyFiles.has('frontend/admin-web/src/app/(dashboard)/suppliers/page.tsx')).toBe(false)

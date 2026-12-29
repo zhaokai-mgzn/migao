@@ -1,4 +1,4 @@
-// case_ids: HR-001, DF-007, UI-005, UI-011, UI-028, PR-038, PR-106, UI-067, KF-063, UI-205, UI-217
+// case_ids: HR-001, DF-007, UI-005, UI-011, UI-028, PR-038, PR-106, UI-067, KF-063, UI-205, UI-217, UI-219
 /**
  * 侧边栏（`Sidebar.tsx`）——**既有能力不许退化**的判据（issue #5271 按新 IA 重写期望文案）。
  *
@@ -104,7 +104,6 @@ const GROUPS: { key: string; name: string; items: [string, string][] }[] = [
     items: [
       ['orders', '订单管理'],
       ['products', '商品管理'],
-      ['price-books', '价格本'],
       ['customers', '客户列表'],
     ],
   },
@@ -416,8 +415,8 @@ describe('Sidebar', () => {
       'dashboard',
       // 客户服务（2026-11-06）：在线接待 → 售后工单 → 知识库
       'human-sessions', 'after-sales', 'knowledge',
-      // 订单/商品（2026-11-06）：订单管理 / 商品管理 / 价格本 / 客户列表
-      'orders', 'products', 'price-books', 'customers',
+      // 订单/商品（2026-11-06 并组；2026-12-29 移除价格本）：订单管理 / 商品管理 / 客户列表
+      'orders', 'products', 'customers',
       'production-board', 'production-pool',
       'quality-inspections', 'rework-orders',
       // 仓储/物料（2026-11-06）：单据（进 → 盘 → 出 → 发）→ 账 → 台账 → 分析
@@ -432,7 +431,7 @@ describe('Sidebar', () => {
       'employees', 'roles', 'audit-logs', 'enterprise-profile',
       'notifications',
     ])
-    expect(menuKeys()).toHaveLength(29)
+    expect(menuKeys()).toHaveLength(28)
   })
 
   // ── 🔴 issue #7087 新形态（会红的那几条）────────────────────────────────────────
@@ -610,7 +609,7 @@ describe('Sidebar', () => {
     // /chat 不属于任何菜单项 ⇒ **全部组默认收起**（这本身就是「无高亮」的一种形态）；
     // 展开全部组后再断言「27 项都在 DOM 里，仍然一个都不高亮」
     expandAll()
-    await waitFor(() => expect(document.querySelectorAll('nav a')).toHaveLength(29))
+    await waitFor(() => expect(document.querySelectorAll('nav a')).toHaveLength(28))
     expect(activeKeys()).toEqual([])
   })
 
@@ -918,7 +917,7 @@ describe('Sidebar', () => {
     }
     // ③ 二级菜单（组内项）：展开态**一个图标都不许有**（用户 2026-11-07「统一去掉」）
     const leaves = menuGroups.flatMap((g) => g.children)
-    expect(leaves).toHaveLength(26)
+    expect(leaves).toHaveLength(25)
     for (const item of leaves) {
       const link = document.querySelector(`[data-menu-key="${item.key}"]`) as HTMLElement
       expect(link, item.name).toBeInstanceOf(HTMLAnchorElement)
@@ -982,7 +981,7 @@ describe('Sidebar', () => {
       expect(screen.getByText('通知中心')).toBeInTheDocument()
       // UI-005/UI-011: admin 可见智能客服大类及其子菜单（#3094 生意管家·在线对话 入口已移除）
       expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
-      expect(menuKeys()).toHaveLength(29)
+      expect(menuKeys()).toHaveLength(28)
     })
 
     it('should filter out items user has no permission for', () => {
@@ -997,7 +996,6 @@ describe('Sidebar', () => {
       expandGroups('orders-products')
       expect(screen.getByText('订单管理')).toBeInTheDocument()
       expect(screen.getByText('商品管理')).toBeInTheDocument()
-      expect(screen.getByText('价格本')).toBeInTheDocument()
       expect(screen.queryByText('客户列表')).not.toBeInTheDocument()
       // 无权限的
       expect(screen.queryByText('商品分类管理')).not.toBeInTheDocument()
@@ -1037,7 +1035,7 @@ describe('Sidebar', () => {
       // 可见项**精确**清单（渲染顺序 = 最前席位 → 各组（展开后按组内序）→ 尾席位 → 通知中心）
       expect(menuKeys()).toEqual([
         'dashboard',
-        'orders', 'products', 'price-books',
+        'orders', 'products',
         'shipments', 'stock-ledger', 'production-saving-board',
         'notifications',
       ])
@@ -1169,11 +1167,9 @@ describe('Sidebar', () => {
         user: { id: '4', username: 'partial', name: '部分权限', permissions: ['dashboard:view', 'order:list'], roles: [] },
       })
       render(<Sidebar collapsed={false} onToggle={mockOnToggle} />)
-      // 「订单/商品」在本权限下剩 **2 项**（订单管理 / 价格本，同码 order:list）⇒ 仍是组（默认收起）
-      expect(screen.getByText('订单/商品')).toBeInTheDocument()
-      expandGroups('orders-products')
+      // 2026-12-29 移除价格本后：本权限下「订单/商品」只剩「订单管理」1 项 ⇒ 提升为一级项（无组头）
+      expect(screen.queryByText('订单/商品')).not.toBeInTheDocument()
       expect(screen.getByText('订单管理')).toBeInTheDocument()
-      expect(screen.getByText('价格本')).toBeInTheDocument()
       // 但售后工单不应该出现
       expect(screen.queryByText('售后工单')).not.toBeInTheDocument()
       // 旧「商品与加工项」组应完全隐藏
@@ -1188,7 +1184,7 @@ describe('Sidebar', () => {
         expect(screen.queryByText(name)).not.toBeInTheDocument()
       }
       expect(menuKeys()).toEqual(
-        ['dashboard', 'orders', 'price-books', 'shipments', 'notifications'])
+        ['dashboard', 'orders', 'shipments', 'notifications'])
     })
 
     // ── #5271 新组的权限边界（正负控：菜单可见性与页面门禁同码，不互相顶替）──
@@ -1274,7 +1270,7 @@ describe('Sidebar', () => {
     //    同图冲突在这里恰恰最致命（27 项全渲染，一项不少）。实现取值用 `data-menu-key` 语义锚，
     //    不按位置/文字取（折叠态没有文字）。
     render(<Sidebar collapsed onToggle={mockOnToggle} />)
-    await waitFor(() => expect(document.querySelectorAll('[data-menu-key]')).toHaveLength(29))
+    await waitFor(() => expect(document.querySelectorAll('[data-menu-key]')).toHaveLength(28))
 
     // 🔴 三个席位都要计入（**最前席位**在 #7087 新增；漏了它这条判据就少判一项）
     const items: [string, string][] = [
@@ -1298,7 +1294,7 @@ describe('Sidebar', () => {
       .filter(([, names]) => names.length > 1)
       .map(([icon, names]) => `${icon} → ${names.join('、')}`)
 
-    expect(items, '面非空自证：29 项（最前席位 1 + 尾席位 1 + 26 组内项 + 通知中心）').toHaveLength(29)
+    expect(items, '面非空自证：28 项（最前席位 1 + 尾席位 1 + 25 组内项 + 通知中心）').toHaveLength(28)
     expect(
       collisions,
       `以下菜单项在侧边栏里渲染出**同一个图标**（紧挨着出现 = 没有区分度，issue #5582）：\n${collisions.join('\n')}\n`
@@ -1579,6 +1575,6 @@ describe('F24：组标题是分类标签、直达一级项是可导航目的地�
     expect(destination).toHaveAttribute('aria-current', 'page')
     // 菜单数据未被本包改动（8 组 + 28 项仍同源）
     expect(menuGroups).toHaveLength(8)
-    expect(ALL_MENU_KEYS).toHaveLength(29)
+    expect(ALL_MENU_KEYS).toHaveLength(28)
   })
 })

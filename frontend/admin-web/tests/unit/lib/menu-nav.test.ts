@@ -70,7 +70,7 @@ const EXPECTED_GROUPS: { key: string; name: string; keys: string[] }[] = [
   {
     key: 'orders-products',
     name: '订单/商品',
-    keys: ['orders', 'products', 'price-books', 'customers'],
+    keys: ['orders', 'products', 'customers'],
   },
   { key: 'production-center', name: '生产管理', keys: ['production-board', 'production-pool'] },
   { key: 'quality', name: '质量管理', keys: ['quality-inspections', 'rework-orders'] },
@@ -171,7 +171,7 @@ describe('新 IA 事实（issue #5778 + #6404 + #6457 + #6573 + #6580 + #7087 + 
     expect(
       menuGroups.map((g) => ({ key: g.key, keys: g.children.map((c) => c.key) })),
     ).toEqual(EXPECTED_GROUPS.map((g) => ({ key: g.key, keys: g.keys })))
-    expect(ALL_KEYS).toHaveLength(29)
+    expect(ALL_KEYS).toHaveLength(28)
     expect(visibleKeys(ADMIN)).toEqual(ALL_KEYS)
   })
 
@@ -274,7 +274,7 @@ describe('isItemVisible：两条件（adminOnly ∧ permissionCode）', () => {
     const withAdminOnly = menuGroups.flatMap((g) => g.children).filter((c) => c.adminOnly)
     expect(withAdminOnly).toEqual([])
     // 面非空自检：上面的空数组不是因为解析失灵（issue #7140 后 = 19 个组内项）
-    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(26)
+    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(25)
   })
 
   it('🔴 过滤**只有两条件**（adminOnly ∧ permissionCode）：`briefingToggle` 随「每日简报」菜单项撤掉（issue #7087）', () => {
@@ -334,7 +334,7 @@ describe('岗位矩阵：role_permissions（种子）× menu.ts 两条件 ⇒ �
         'agent:session:manage', 'production:execute', 'order:refund',
       ],
       // 🔴 issue #8087（用户裁定 C）：`inbound:view` 不再顺带开出 供应商/采购单/盘点单/出库单
-      expected: ['dashboard', 'human-sessions', 'after-sales', 'knowledge', 'orders', 'price-books', 'customers', 'production-pool', 'rework-orders', 'inbound-orders', 'shipments', 'notifications']
+      expected: ['dashboard', 'human-sessions', 'after-sales', 'knowledge', 'orders', 'customers', 'production-pool', 'rework-orders', 'inbound-orders', 'shipments', 'notifications']
     },
     {
       name: '销售 sales（9 码）',
@@ -343,7 +343,7 @@ describe('岗位矩阵：role_permissions（种子）× menu.ts 两条件 ⇒ �
         'product:list', 'inbound:view', 'order:create', 'production:execute',
       ],
       // 🔴 issue #8087（裁定 C）：同上，四类库存/采购面随之消失（库存明细/省料分析仍靠 product:list）
-      expected: ['dashboard', 'orders', 'products', 'price-books', 'customers', 'production-pool', 'inbound-orders', 'shipments', 'stock-ledger', 'production-saving-board', 'notifications']
+      expected: ['dashboard', 'orders', 'products', 'customers', 'production-pool', 'inbound-orders', 'shipments', 'stock-ledger', 'production-saving-board', 'notifications']
     },
     {
       name: '财务 finance（9 码）',
@@ -352,7 +352,7 @@ describe('岗位矩阵：role_permissions（种子）× menu.ts 两条件 ⇒ �
         'processing:view', 'inbound:view', 'finance:create', 'production:execute',
       ],
       // 🔴 issue #8087（裁定 C）：财务只剩入库单与发货单两类单据面
-      expected: ['dashboard', 'orders', 'price-books', 'customers', 'production-pool', 'inbound-orders', 'shipments', 'finance', 'notifications']
+      expected: ['dashboard', 'orders', 'customers', 'production-pool', 'inbound-orders', 'shipments', 'finance', 'notifications']
     },
     {
       name: '知识编辑 knowledge_editor（4 码）',
@@ -378,7 +378,7 @@ describe('岗位矩阵：role_permissions（种子）× menu.ts 两条件 ⇒ �
         // 🔴 issue #8087（裁定 C）：运营是**唯一**新增持有三把读码的岗位
         'supplier:view', 'purchase:view', 'stock:view',
       ],
-      expected: ['dashboard', 'human-sessions', 'after-sales', 'knowledge', 'orders', 'products', 'price-books', 'customers', 'production-board', 'production-pool', 'rework-orders', 'inbound-orders', 'stocktakes', 'outbound-orders', 'shipments', 'stock-ledger', 'production-remnants', 'production-saving-board', 'finance', 'production-piecework', 'purchase-orders', 'suppliers', 'settings', 'employees', 'notifications']
+      expected: ['dashboard', 'human-sessions', 'after-sales', 'knowledge', 'orders', 'products', 'customers', 'production-board', 'production-pool', 'rework-orders', 'inbound-orders', 'stocktakes', 'outbound-orders', 'shipments', 'stock-ledger', 'production-remnants', 'production-saving-board', 'finance', 'production-piecework', 'purchase-orders', 'suppliers', 'settings', 'employees', 'notifications']
     },
   ]
 
@@ -421,7 +421,7 @@ describe('filterMenuItems / visibleMenuGroups：过滤保持顺序 + 空组剔�
     // 2026-11-06：「订单/商品」组 = 订单管理 / 商品管理 / 价格本 / 客户列表；本权限集剩前三项
     expect(
       filterMenuItems(items, { permissions: ['product:list', 'order:list'] }).map((i) => i.key),
-    ).toEqual(['orders', 'products', 'price-books'])
+    ).toEqual(['orders', 'products'])
   })
 
   it('空组**整组**剔除（组内一项不剩 ⇒ 组名也不渲染）', () => {
@@ -435,7 +435,7 @@ describe('filterMenuItems / visibleMenuGroups：过滤保持顺序 + 空组剔�
     expect(
       groups.map((g) => ({ key: g.key, keys: g.children.map((c) => c.key) })),
     ).toEqual([
-      { key: 'orders-products', keys: ['orders', 'price-books'] },
+      { key: 'orders-products', keys: ['orders'] },
       { key: 'inventory-center', keys: ['shipments'] },
     ])
     // 反恒真：确实被削过（8 组 → 3 组，5 个空组整组消失）
@@ -553,8 +553,8 @@ describe('resolveActiveGroupKey / initialExpandedGroups：默认只展开当前�
         return [item.path, g.key] as const
       }),
     )
-    expect(cases).toHaveLength(26)
-    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(26)
+    expect(cases).toHaveLength(25)
+    expect(menuGroups.flatMap((g) => g.children)).toHaveLength(25)
     for (const [path, groupKey] of cases) {
       expect(`${path} ⇒ ${resolveActiveGroupKey(menuGroups, path)}`).toBe(`${path} ⇒ ${groupKey}`)
     }
@@ -625,7 +625,7 @@ describe('flattenMenu：最前席位 → 全部分组 → 尾席位 → 尾部�
 
   it('顺序 = 27 项全部，且与组结构逐项对齐', () => {
     expect(flat.map((i) => i.key)).toEqual(ALL_KEYS)
-    expect(flat).toHaveLength(29)
+    expect(flat).toHaveLength(28)
     const expected = EXPECTED_GROUPS.flatMap((g) => g.keys.map((k) => ({ key: k, groupKey: g.key, groupName: g.name })))
     // 🔴 issue #7087：最前席位（「经营看板」）由 `head` 参数承载、**排在最前**；
     // 尾席位一级项仍排在**所有分组之后**（席位组可见与否**同序** —— 见 `ALL_KEYS` 的注释）
@@ -698,7 +698,7 @@ describe('splitGroupsAtTopItemSlot：一级项的插入位（#5877）', () => {
     const groups = visibleMenuGroups(menuGroups, { permissions: ['order:list', 'product:list'], roles: [] })
     expect(groups.map((g) => g.key)).toEqual(['orders-products', 'inventory-center'])
     expect(flattenMenu(groups, [], standaloneTopItems, standaloneItems).map((i) => i.key)).toEqual([
-      'orders', 'products', 'price-books',
+      'orders', 'products',
       'shipments', 'stock-ledger', 'production-saving-board',
       'settings', 'notifications',
     ])
@@ -708,8 +708,8 @@ describe('splitGroupsAtTopItemSlot：一级项的插入位（#5877）', () => {
 describe('searchMenu：命中面 = 菜单名 ∪ 组名 ∪ keywords（+ 排序档位）', () => {
   const items = allItems()
 
-  it('面非空自检：可搜索面 = 27 项', () => {
-    expect(items).toHaveLength(29)
+  it('面非空自检：可搜索面 = 28 项', () => {
+    expect(items).toHaveLength(28)
   })
 
   it('空查询 / 纯空白 ⇒ 空数组（面板的「空查询列全量」由调用方实现，不是本函数）', () => {
@@ -720,7 +720,7 @@ describe('searchMenu：命中面 = 菜单名 ∪ 组名 ∪ keywords（+ 排序�
 
   it.each([
     // 2026-11-06：组名「订单/商品」也含「订单」⇒ rank 0 的「订单管理」在前，再看 rank 3 的组内其余三项
-    ['菜单名前缀（rank 0）+ 组名（rank 3）', '订单', ['orders', 'products', 'price-books', 'customers']],
+    ['菜单名前缀（rank 0）+ 组名（rank 3）', '订单', ['orders', 'products', 'customers']],
     // 🔴 #6580：「加工项管理」「工艺配置」两个菜单项已移除（其 keywords 里的「生产」族别名随之消失）
     // ⇒ 「生产」靠**旧名关键词**「生产看板」命中「作业看板」这一项（rank 2）。
     // ⚠️ 另两项（批量派单 / 计件工资）靠**组名**「生产管理」命中（rank 3，同档内按菜单自身顺序）
@@ -773,7 +773,7 @@ describe('searchMenu：命中面 = 菜单名 ∪ 组名 ∪ keywords（+ 排序�
     // 🔴 issue #5699（P4）：经营看板节点码 = `dashboard:view` ⇒ 受限面 = 交易管理的订单管理
     // + **仓储与物料的发货单**（#5939：与订单管理同码 `order:list`，同一批人在用）+ 独立项
     // 价格本（#7375 段 3）同码 `order:list` ⇒ 受限面按菜单自身顺序同样含它（且在订单管理之前）
-    expect(restricted.map((i) => i.key)).toEqual(['orders', 'price-books', 'shipments', 'notifications'])
+    expect(restricted.map((i) => i.key)).toEqual(['orders', 'shipments', 'notifications'])
     // `splb`（商品列表的拼音）在全量面里命中，在受限面里必须为空
     expect(searchMenu(items, 'splb').map((i) => i.key)).toEqual(['products'])
     expect(searchMenu(restricted, 'splb')).toEqual([])

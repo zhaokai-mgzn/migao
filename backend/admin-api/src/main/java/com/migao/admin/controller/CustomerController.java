@@ -8,11 +8,13 @@ import com.migao.admin.dto.CreditStatusResponse;
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.entity.CustomerProfile;
 import com.migao.admin.entity.CustomerTag;
+import com.migao.admin.exception.BusinessException;
 import com.migao.admin.service.CustomerService;
 import com.migao.admin.security.RequirePermission;
 import com.migao.admin.security.TenantOwnedResource;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -73,6 +75,33 @@ public class CustomerController {
                 roleService.resolveDataScope(currentUserId()), currentUserId());
         PageResponse<CustomerProfile> result = customerService.getCustomerPage(page, size, sourceChannel, vipLevel, keyword, tenantId, scopeOwnerId);
         return ApiResponse.success(result);
+    }
+
+    /**
+     * 新增客户档案（手工建档，用户 2026-12-29 需求：客户列表「新增客户」）。
+     *
+     * POST /api/admin/customers
+     */
+    @AuditLog(action = "create", resourceType = "customer")
+    @PostMapping("/api/admin/customers")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
+    public ApiResponse<CustomerProfile> createCustomer(@RequestBody CustomerProfile profile) {
+        if (!StringUtils.hasText(profile.getWechatNickname())) {
+            throw BusinessException.validationError("请填写客户名称");
+        }
+        CustomerProfile seed = new CustomerProfile();
+        seed.setTenantId(TenantContext.getTenantId());
+        seed.setWechatNickname(profile.getWechatNickname().trim());
+        if (StringUtils.hasText(profile.getPhone())) {
+            seed.setPhone(profile.getPhone().trim());
+        }
+        seed.setSourceChannel(StringUtils.hasText(profile.getSourceChannel())
+                ? profile.getSourceChannel().trim() : "web");
+        if (profile.getAgentNotes() != null) {
+            seed.setAgentNotes(profile.getAgentNotes());
+        }
+        log.info("新增客户档案: tenantId={}", seed.getTenantId());
+        return ApiResponse.success(customerService.createCustomer(seed));
     }
 
     /**

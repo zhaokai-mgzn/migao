@@ -175,8 +175,8 @@ describe('余料台账菜单三处同构（PR-106 / issue #5191）', () => {
   it('④ 负控：没有 processing:manage ⇒ 该入口**不出现**（开菜单不得顺手放宽门禁）', async () => {
     mockPermissions = ['order:list']
     const { container } = render(<Sidebar collapsed={false} onToggle={() => {}} />)
-    // 自证渲染面非空：`order:list` 下「订单/商品」剩「订单管理 + 价格本」2 项 ⇒ 仍是分组（不是独立块），
-    // 没有折叠按钮可点 ⇒ 直接断言它渲染出来了（菜单渲染失败时这里是 null = 空断言）
+    // 自证渲染面非空：`order:list` 下「订单/商品」只剩「订单管理」1 项 ⇒ 提升为独立项（无折叠按钮），
+    // 直接断言它渲染出来了（菜单渲染失败时这里是 null = 空断言）
     const tradeToggle = screen.queryByTestId('sidebar-group-toggle-orders-products')
     if (tradeToggle && tradeToggle.getAttribute('aria-expanded') === 'false') fireEvent.click(tradeToggle)
     expect(within(container).getByRole('link', { name: '订单管理' })).toBeInTheDocument()

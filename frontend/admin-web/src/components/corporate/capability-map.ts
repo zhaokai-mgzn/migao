@@ -23,7 +23,6 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
-  Tags,
   TrendingDown,
   Truck,
   UserCircle,
@@ -103,15 +102,8 @@ export const capabilityDomains: CapabilityDomain[] = [
         icon: Package,
       },
       {
-        // issue #7375：价格本更靠前 —— 它是「开单前先定价」的前置配置，不是售后动作。
-        name: '价格本',
-        detail:
-          '商品对客户、等级、数量各自可以有价：协议价优先于等级价，等级价优先于阶梯价；价格必须大于 0，低于成本的改价要先走审批。',
-        icon: Tags,
-      },
-      {
         name: '客户列表',
-        detail: '客户档案、来源渠道、VIP 等级与标签；手机号默认脱敏展示。',
+        detail: '客户档案、来源渠道与备注；手机号默认脱敏展示。',
         icon: UserCircle,
       },
     ],

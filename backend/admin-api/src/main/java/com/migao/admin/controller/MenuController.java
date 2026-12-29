@@ -93,8 +93,6 @@ public class MenuController {
         // 订单/商品（2026-11-06 新组：旧「交易管理」+「基础资料」合并；组内顺序 = 用户逐字）
         MenuNode o1 = new MenuNode("order:view", "订单管理");  // RBAC v2（#10023）：读码两态化
         MenuNode p1 = new MenuNode("product:view", "商品管理");
-        // 价格本（issue #7375 段 3）：读面码 = 该页第一屏读码 `order:list`（`PricingController` 类级码）
-        MenuNode priceBooks = new MenuNode("order:list", "价格本");
         MenuNode c1 = new MenuNode("customer:view", "客户列表");
         // 动作码节点：组尾追加（与权限页「操作权限」一节单独勾选的形态一致）
         MenuNode o2 = new MenuNode("order:detail", "订单详情");
@@ -148,8 +146,9 @@ public class MenuController {
             // 客户服务（#5778 新建；2026-11-06 用户重新给定组内顺序）
             new MenuNode("customer-service", "客户服务", List.of(cs1, o3, cs2)),
             // 订单/商品（2026-11-06 新组）：旧「交易管理」（#5271 收窄为下单 → 收款）+ 旧「基础资料」
-            // （#8086）合并 —— 用户本轮把「销售订单 / 商品管理 / 价格本 / 客户列表」定为同一组。
-            new MenuNode("orders-products", "订单/商品", List.of(o1, p1, priceBooks, c1, o2)),
+            // （#8086）合并 —— 用户本轮把「销售订单 / 商品管理 / 价格本 / 客户列表」定为同一组；
+            // 2026-12-29：按用户要求移除二级菜单「价格本」（页面与路由保留）。
+            new MenuNode("orders-products", "订单/商品", List.of(o1, p1, c1, o2)),
             // 生产管理（2026-11-06：计件工资移出 ⇒ 作业单 / 批量派单；组尾动作码 = 加工单操作）
             new MenuNode("production-center", "生产管理", List.of(pr1, prPool, prUpdate)),
             // 质量管理（2026-11-06：组名由「质量」正名为「质量管理」；码不动，拆码见 issue #8087）

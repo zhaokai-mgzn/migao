@@ -246,7 +246,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     expect(links[6]).toHaveAttribute('href', '/production/saving-board')
   })
 
-  it('「加工单」不再是独立菜单项：「订单/商品」组 = 订单管理 / 商品管理 / 价格本 / 客户列表（issue #4357；2026-11-06 并组）', () => {
+  it('「加工单」不再是独立菜单项：「订单/商品」组 = 订单管理 / 商品管理 / 客户列表（issue #4357；2026-11-06 并组；2026-12-29 移除价格本）', () => {
     render(<Sidebar collapsed={false} onToggle={() => {}} />)
 
     // 加工单已并入生产管理组（issue #4357 —— 与作业单合并为单一入口）
@@ -257,9 +257,9 @@ describe('生产管理菜单入口（侧边栏）', () => {
     expect(within(tradeGroup).queryByText('加工单')).not.toBeInTheDocument()
     expect(within(tradeGroup).getByText('订单管理')).toBeInTheDocument()
     expect(within(tradeGroup).getByText('商品管理')).toBeInTheDocument()
-    expect(within(tradeGroup).getByText('价格本')).toBeInTheDocument()
+    expect(within(tradeGroup).queryByText('价格本')).not.toBeInTheDocument()
     expect(within(tradeGroup).getByText('客户列表')).toBeInTheDocument()
-    expect(tradeGroup.querySelectorAll('a')).toHaveLength(4)
+    expect(tradeGroup.querySelectorAll('a')).toHaveLength(3)
     // 反恒真：售后工单在「客户服务」组、财务对账在「财务」组 ⇒ 本组都不渲染
     expect(within(tradeGroup).queryByText('售后工单')).not.toBeInTheDocument()
     expect(within(tradeGroup).queryByText('财务对账')).not.toBeInTheDocument()
@@ -287,7 +287,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     // 🔴 2026-10-20（issue #7369）：新增「供应链」组（组内项总数不变 ⇒ 项数不变）。
     // 🔴 2026-10-22（#7375 段 3）：交易管理 +「价格本」⇒ 组内 20 项 ⇒ 全站 25 项
     // 🔴 2026-10-24（issue #7593）：「审批中心」撤出侧边栏（入口改顶栏）⇒ 28 → **27**
-    expect(hrefs).toHaveLength(29) // 27 项 = 最前席位 1（#8852 合并经营数据面两页）+ 组内 24（#7369：+供应商 / +采购单；#7375：+价格本；#7593：-审批中心）+ 尾席位 1 + 尾部独立项 1（见 menu-nav.test.ts）
+    expect(hrefs).toHaveLength(28) // 27 项 = 最前席位 1（#8852 合并经营数据面两页）+ 组内 24（#7369：+供应商 / +采购单；#7375：+价格本；#7593：-审批中心）+ 尾席位 1 + 尾部独立项 1（见 menu-nav.test.ts）
     expect(hrefs).not.toContain('/processing-orders')
   })
 

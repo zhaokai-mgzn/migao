@@ -137,7 +137,6 @@ MENU_TREE: Tuple[MenuNode, ...] = (
     # 订单/商品（2026-11-06 新组；组内顺序 = 用户逐字）
     MenuNode("orders-products", "订单管理", "/orders", "order:view"),
     MenuNode("orders-products", "商品管理", "/products", "product:view"),
-    MenuNode("orders-products", "价格本", "/price-books", "order:list"),
     MenuNode("orders-products", "客户列表", "/customers", "customer:view"),
     # 生产管理（2026-11-06：计件工资移出 → 财务）
     MenuNode("production-center", "作业单", "/production", "production:view"),
@@ -242,11 +241,6 @@ NAV_FEATURES: Tuple[NavFeature, ...] = (
     NavFeature("dashboard", "经营报表（经营概览 / 经营看板 / 经营数据 / 报表 / 毛利 / 滞销 / 业绩 / 质量成本 / 账龄）",
                ((STANDALONE_GROUP, "经营报表"),),
                ("经营报表", "经营概览", "经营看板", "经营数据", "报表", "毛利", "滞销", "业绩", "质量成本", "账龄")),
-    # 价格本（issue #7375 段 3）：用户问「这个客户什么价 / 能不能便宜 / 阶梯价怎么设」时引导到这里。
-    # ⚠️ 说法里必须**逐字**含菜单名「价格本」（判据要求每个菜单节点都有一条能被问到的说法）。
-    NavFeature("price-books", "价格本（协议价 / 等级价 / 阶梯价）",
-               (("orders-products", "价格本"),),
-               ("价格本", "价格本协议价", "价格本等级价", "价格本阶梯价", "价格本改价")),
     NavFeature("human-sessions", "在线接待（人工接待）", (("customer-service", "在线接待"),), ("在线接待", "人工接待")),
     NavFeature("customers", "客户列表（客户）", (("orders-products", "客户列表"),), ("客户列表", "客户")),
     NavFeature("knowledge", "知识库", (("customer-service", "知识库"),), ("知识库",)),
