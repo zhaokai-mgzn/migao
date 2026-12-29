@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221, UI-224, UI-226, UI-228
+// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221, UI-224, UI-226, UI-228, UI-230
 // @vitest-environment jsdom
 /**
  * 下单页「加工费计价预览」接线（issue #4450 · 前置 #4406）。
@@ -245,6 +245,22 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     expect(within(block).queryByText(/来源/)).toBeNull()
     // 整块都不许出现叠字币符
     expect(block.textContent ?? '').not.toContain('¥¥')
+  })
+
+  it('issue #10867：加工费组合每个加工项旁有 ×，点击即删除该项并联动取消勾选/重发取价', async () => {
+    await setupLine()
+    const block = await screen.findByTestId('processing-fee-combinations')
+    const item = within(block).getByTestId('fee-combination-item-韩式褶')
+    const remove = within(item).getByTestId('fee-combination-remove-韩式褶')
+    expect(remove).toHaveTextContent('×')
+    expect(remove).toHaveAttribute('aria-label', '删除加工项 韩式褶')
+
+    const checkbox = screen.getByRole('checkbox') as HTMLInputElement
+    expect(checkbox.checked).toBe(true)
+    const before = mockFeePreview.mock.calls.length
+    fireEvent.click(remove)
+    await waitFor(() => expect(checkbox.checked).toBe(false))
+    await waitFor(() => expect(mockFeePreview.mock.calls.length).toBeGreaterThan(before))
   })
 
   it('判据 2（红证）：processingInfo 带加工费米数（缺它服务端判「缺米数」⇒ 加工费按 0）', async () => {
