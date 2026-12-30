@@ -1,4 +1,4 @@
-// case_ids: UI-189
+// case_ids: UI-189, UI-234
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
@@ -163,6 +163,6 @@ describe('打印字段勾选生效（issue #10475）', () => {
     const head = Array.from(document.querySelectorAll('.quotation-set thead th')).map((th) =>
       th.textContent?.trim()
     )
-    expect(head).toEqual(['货号', '颜色'])
+    expect(head).toEqual(['规格货号'])
   })
 })
