@@ -57,6 +57,19 @@ body {
   margin: 0 !important;
 }
 
+/* issue #10873：对话框按「侧边栏右侧的主内容区」居中（不是视口居中）。
+   xl+ 侧边栏占位（展开 15rem / 收起 4rem，与 Sidebar 的 w-60 / xl:w-16、layout 的 xl:ml-60 / xl:ml-16
+   同源）；<xl 侧边栏是抽屉不占位 ⇒ 不加偏移，仍按视口居中。
+   padding-left = 侧边栏宽 + Modal 自身的 p-4（1rem），右侧保持 1rem ⇒ 居中点 = 主内容区中心。 */
+@media (min-width: 1280px) {
+  [data-sidebar-state='expanded'] .migao-modal-center {
+    padding-left: calc(15rem + 1rem);
+  }
+  [data-sidebar-state='collapsed'] .migao-modal-center {
+    padding-left: calc(4rem + 1rem);
+  }
+}
+
 /* 数字等宽：金额/库存/销量等关键数字对齐 */
 .tnum,
 [data-tnum] {

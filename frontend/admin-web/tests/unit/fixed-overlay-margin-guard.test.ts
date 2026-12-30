@@ -31,3 +31,25 @@ describe('fixed 浮层不受父级 spacing 容器影响（issue #10856）', () =
     expect(src).toContain('fixed inset-0 z-50 !m-0')
   })
 })
+
+describe('Modal 按侧边栏右侧主内容区居中（issue #10873）', () => {
+  it('layout 外壳暴露 data-sidebar-state（展开 / 收起两态）', () => {
+    const src = read('app/(dashboard)/layout.tsx')
+    expect(src).toContain("data-sidebar-state={collapsed ? 'collapsed' : 'expanded'}")
+  })
+
+  it('Modal 居中容器带 migao-modal-center 标记', () => {
+    expect(read('components/ui/Modal.tsx')).toContain('migao-modal-center')
+  })
+
+  it('globals.css 按侧边栏状态在 xl+ 让出左侧宽度（15rem 展开 / 4rem 收起），且不写死 <xl', () => {
+    const css = read('app/globals.css')
+    expect(css).toMatch(/@media \(min-width: 1280px\)\s*\{[^}]*\[data-sidebar-state='expanded'\] \.migao-modal-center\s*\{[^}]*padding-left:\s*calc\(15rem \+ 1rem\)/)
+    expect(css).toMatch(/\[data-sidebar-state='collapsed'\] \.migao-modal-center\s*\{[^}]*padding-left:\s*calc\(4rem \+ 1rem\)/)
+    // 展开/收起宽度必须与 layout / Sidebar 的既有类同源（漂移即红）
+    const layout = read('app/(dashboard)/layout.tsx')
+    expect(layout).toContain("collapsed ? 'xl:ml-16' : 'xl:ml-60'")
+    const sidebar = read('components/layout/Sidebar.tsx')
+    expect(sidebar).toContain("collapsed ? 'xl:w-16' : 'xl:w-60'")
+  })
+})
