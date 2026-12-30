@@ -1,4 +1,4 @@
-// case_ids: UI-189, UI-234
+// case_ids: UI-189, UI-234, UI-235
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'

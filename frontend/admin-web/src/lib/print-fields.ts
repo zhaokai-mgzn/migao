@@ -100,17 +100,19 @@ const WORK_ORDER_FIELDS: PrintFieldDef[] = [
 export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
   quotation: [
     HEADER.docNo,
+    HEADER.date,
+    HEADER.delivery,
     HEADER.customer,
     HEADER.phone,
     HEADER.address,
-    HEADER.installCommunity,
     HEADER.freight,
-    HEADER.creator,
     HEADER.remark,
+    HEADER.creator,
     col('curtainType', '帘种'),
-    col('spec', '规格货号'),
     col('size', '宽*高'),
-    col('processing', '工艺+加工'),
+    col('processing', '工艺加工'),
+    col('spec', '门幅货号'),
+    col('meters', '用料'),
     col('fee', '费用'),
     col('subtotal', '小计'),
     EXTRA.setLabel,
@@ -188,7 +190,6 @@ const QUOTATION_FIELD_ALIASES: Record<string, string> = {
   'col.code': 'col.spec',
   'col.color': 'col.spec',
   'col.doorWidth': 'col.spec',
-  'col.meters': 'col.fee',
   'col.unitPrice': 'col.fee',
 }
 

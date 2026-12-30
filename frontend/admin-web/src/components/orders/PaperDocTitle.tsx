@@ -58,3 +58,20 @@ export function PaperDocTitle({ title, className }: { title: string; className?:
     </>
   )
 }
+
+/**
+ * 报价单底部「商家地址 / 联系电话」（issue #10911）—— 仍从单据抬头 context 读，
+ * 单据组件不得自读 useDocHeader（单源守卫 paper-doc-title-guard 钉住）。
+ */
+export function PaperDocMerchantContact() {
+  const docHeader = useDocHeader()
+  const { address, phone } = docHeaderMeta(docHeader)
+  if (!address && !phone) return null
+  return (
+    <div className="text-xs text-neutral-600" data-testid="quotation-merchant-contact">
+      {address && <span data-testid="quotation-merchant-address">商家地址：{address}</span>}
+      {address && phone && <span className="mx-1">·</span>}
+      {phone && <span data-testid="quotation-merchant-phone">联系电话：{phone}</span>}
+    </div>
+  )
+}

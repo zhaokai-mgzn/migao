@@ -8894,3 +8894,32 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-235
+    title: "报价单二改：三行表头+收款码对齐/门幅货号与工艺加工/制作工艺值去字段名/特殊加工与其他费用/单套备注行/底部商家地址电话/7列表头顺序与用料单价"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家预览/打印报价单：查看表头三行、明细列顺序、工艺加工内容、费用构成、单套备注与底部商家信息"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：表头固定三行（订单号/下单日期/交付日期；客户/电话/地址；物流/备注/制单人）；标题在上、收款码与表头模块顶对齐；底部温馨提示上方展示抬头商家地址/联系电话。执行点 = tests/unit/components/QuotationDoc.test.tsx。"
+      - "判据 2（会红）：明细 7 列顺序 = 帘种/宽*高/工艺加工/门幅货号/用料/费用/小计；制作工艺只展示所选内容（无字段名）；费用行 = 用料单价/加工费/特殊加工/其他费用（有名称+金额，无显示0）。执行点 = tests/unit/components/QuotationDoc.test.tsx。"
+      - "判据 3（会红）：当套有备注 ⇒ 在当套整行下加一行备注（无备注不显示）；10 套紧凑模式/4 套测试通过。执行点 = tests/unit/components/QuotationDoc.test.tsx + tests/unit/components/PrintLayoutDensity.test.tsx。"
+      - "判据 4：打印字段 schema 更新（quotation 加 date/delivery、列序与用料列；旧字段兼容映射）；components+lib+设计守卫全绿。执行点 = tests/unit/lib/print-fields.test.ts + tests/unit/components/PrintFieldsGating.test.tsx + tests/unit/components/PrintFieldsPanel.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端打印单据版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10911）：报价单二改（三行表头/收款码对齐/文案/值去字段名/费用更名/备注行/底部商家信息/7列顺序/用料单价）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintLayoutDensity.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/print-fields.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
