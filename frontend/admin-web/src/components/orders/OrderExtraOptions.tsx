@@ -66,6 +66,11 @@ export default function OrderExtraOptions({
     const price = groupOf(name)?.customer_unit_price
     return typeof price === 'number' && Number.isFinite(price) ? price : 0
   }
+  // issue #10871：计价单位（套 / 开 / 米）来自特殊选项目录；缺省套
+  const unitOf = (name: string): string => {
+    const unit = groupOf(name)?.unit
+    return typeof unit === 'string' && unit.trim() !== '' ? unit : '套'
+  }
   const saveSpecialPrice = async (name: string) => {
     const raw = (priceDrafts[name] ?? '').trim()
     if (raw === '') {
@@ -162,7 +167,7 @@ export default function OrderExtraOptions({
           手动填入后保存到「生产设置 → 特殊选项」。 */}
       {selected.length > 0 && (
         <div className="mt-3" data-testid="special-option-fees">
-          <div className="mb-1.5 text-xs text-neutral-400">所选项目费用（元/套）</div>
+          <div className="mb-1.5 text-xs text-neutral-400">所选项目费用</div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {selected.map((name) => (
               <div
@@ -189,7 +194,7 @@ export default function OrderExtraOptions({
                   }}
                   className="h-8 w-24 rounded border border-neutral-300 px-2 text-right text-xs tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                 />
-                <span className="text-neutral-400">元/套</span>
+                <span className="text-neutral-400">元/{unitOf(name)}</span>
               </div>
             ))}
           </div>

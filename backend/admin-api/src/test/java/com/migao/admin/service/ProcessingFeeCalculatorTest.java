@@ -19,9 +19,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -1307,6 +1309,140 @@ class ProcessingFeeCalculatorTest {
         List<Map<String, Object>> options =
                 (List<Map<String, Object>>) auto.detail().get("special_options");
         assertThat(options).noneMatch(row -> "新式绑带".equals(row.get("name")));
+    }
+
+    // ══════════════════════════ #10871 特殊选项计价单位（套 / 开 / 米）══════════════════════════
+
+    /** 用指定单位取一行价（静态纯函数，显式传单位表；其余与生产路径同一实现）。 */
+    private ProcessingFeeCalculator.Fee computeWithOptionUnit(Map<String, Object> info,
+                                                              String name, String price, String unit) {
+        Map<String, ProcessingFeeCombination> priced = Map.of("韩褶", combination("韩褶", "8.00"));
+        return ProcessingFeeCalculator.feeFor(info, priced,
+                Map.of(name, new BigDecimal(price)), Map.of(name, unit));
+    }
+
+    @Test
+    @DisplayName("#10871 单位=开：数量取订单行开数（openCount=2）⇒ 6.00/开 × 2 = 12.00，明细带 unit/quantity")
+    void optionPricedPerOpenUsesOpenCount() {
+        Map<String, Object> info = processingInfo(new BigDecimal("12.30"), "韩褶");
+        info.put("openCount", 2);
+        info.put("specialOptions", List.of("加铅块"));
+
+        ProcessingFeeCalculator.Fee fee = computeWithOptionUnit(info, "加铅块", "6.00", "开");
+
+        assertThat(fee.amount()).isEqualByComparingTo("98.40");
+        assertThat(fee.specialOptionsTotal()).isEqualByComparingTo("12.00");
+        assertThat(fee.lineAmount()).isEqualByComparingTo("110.40");
+        assertThat(fee.specialOptions()).singleElement().satisfies(option -> {
+            assertThat(option.unit()).isEqualTo("开");
+            assertThat(option.billing()).isEqualTo(ProcessingFeeCalculator.BILLING_PER_OPEN);
+            assertThat(option.quantity()).isEqualByComparingTo("2");
+            assertThat(option.amount()).isEqualByComparingTo("12.00");
+            assertThat(option.priced()).isTrue();
+            // 非套单位不再按套计 ⇒ 兼容字段 sets = 0
+            assertThat(option.sets()).isZero();
+        });
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows =
+                (List<Map<String, Object>>) fee.detail().get("special_options");
+        assertThat(rows.get(0)).containsEntry("unit", "开")
+                .containsEntry("billing", "per_open")
+                .containsEntry("mixed_color_included", false);
+        assertThat(rows.get(0).get("quantity")).isEqualTo(new BigDecimal("2"));
+        assertThat(fee.hint()).isNull();
+    }
+
+    @Test
+    @DisplayName("#10871 单位=米：数量取本行加工费米数 ⇒ 4.00/米 × 12.30 = 49.20")
+    void optionPricedPerMeterUsesProcessingMeters() {
+        Map<String, Object> info = processingInfo(new BigDecimal("12.30"), "韩褶");
+        info.put("specialOptions", List.of("加花边"));
+
+        ProcessingFeeCalculator.Fee fee = computeWithOptionUnit(info, "加花边", "4.00", "米");
+
+        assertThat(fee.amount()).isEqualByComparingTo("98.40");
+        assertThat(fee.specialOptionsTotal()).isEqualByComparingTo("49.20");
+        assertThat(fee.lineAmount()).isEqualByComparingTo("147.60");
+        assertThat(fee.specialOptions()).singleElement().satisfies(option -> {
+            assertThat(option.unit()).isEqualTo("米");
+            assertThat(option.billing()).isEqualTo(ProcessingFeeCalculator.BILLING_PER_METER);
+            assertThat(option.quantity()).isEqualByComparingTo("12.30");
+            assertThat(option.amount()).isEqualByComparingTo("49.20");
+            assertThat(option.priced()).isTrue();
+        });
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows =
+                (List<Map<String, Object>>) fee.detail().get("special_options");
+        assertThat(rows.get(0)).containsEntry("unit", "米")
+                .containsEntry("mixed_color_included", false);
+        assertThat(fee.hint()).isNull();
+    }
+
+    @Test
+    @DisplayName("#10871 单位=米但缺加工费米数 ⇒ 数量 null、金额 0、priced=true，hint 点名缺米数（不猜）")
+    void optionPricedPerMeterWithoutMetersIsZeroWithHint() {
+        Map<String, Object> info = processingInfo(null, "韩褶");
+        info.put("specialOptions", List.of("加花边"));
+
+        ProcessingFeeCalculator.Fee fee = computeWithOptionUnit(info, "加花边", "4.00", "米");
+
+        assertThat(fee.specialOptionsTotal()).isEqualByComparingTo("0");
+        assertThat(fee.specialOptions()).singleElement().satisfies(option -> {
+            assertThat(option.priced()).isTrue();
+            assertThat(option.unit()).isEqualTo("米");
+            assertThat(option.quantity()).isNull();
+            assertThat(option.amount()).isEqualByComparingTo("0");
+        });
+        assertThat(fee.hint()).contains("加花边").contains("缺加工费米数");
+    }
+
+    @Test
+    @DisplayName("#10871 单位=开但缺开数 ⇒ 按 1 计（与前端 tiebackOpenCount 同口径）")
+    void optionPricedPerOpenDefaultsToOneWhenOpenCountMissing() {
+        Map<String, Object> info = processingInfo(new BigDecimal("12.30"), "韩褶");
+        info.put("specialOptions", List.of("加铅块"));
+
+        ProcessingFeeCalculator.Fee fee = computeWithOptionUnit(info, "加铅块", "6.00", "开");
+
+        assertThat(fee.specialOptions()).singleElement().satisfies(option -> {
+            assertThat(option.quantity()).isEqualByComparingTo("1");
+            assertThat(option.amount()).isEqualByComparingTo("6.00");
+        });
+        assertThat(fee.lineAmount()).isEqualByComparingTo("104.40");
+    }
+
+    @Test
+    @DisplayName("#10871 单位=米按行计：同樘窗两行各按本行米数收（不按樘窗去重）；单位=开仍按樘窗只收一次")
+    void perMeterChargesEachLineWhilePerOpenStillDedupesPerWindow() {
+        Map<String, ProcessingFeeCombination> priced = Map.of("韩褶", combination("韩褶", "8.00"));
+        Map<String, Object> cloth = processingInfo(new BigDecimal("12.30"), "韩褶");
+        cloth.put("craftLineId", "win-1");
+        cloth.put("specialOptions", List.of("加花边", "加铅块"));
+        cloth.put("openCount", 2);
+        Map<String, Object> sheer = processingInfo(new BigDecimal("3.00"), "韩褶");
+        sheer.put("craftLineId", "win-1");
+        sheer.put("specialOptions", List.of("加花边", "加铅块"));
+        sheer.put("openCount", 2);
+
+        Map<String, BigDecimal> prices = Map.of(
+                "加花边", new BigDecimal("4.00"), "加铅块", new BigDecimal("6.00"));
+        Map<String, String> units = Map.of("加花边", "米", "加铅块", "开");
+        Set<String> charged = new HashSet<>();
+        ProcessingFeeCalculator.Fee first = ProcessingFeeCalculator.feeFor(
+                cloth, priced, prices, units, charged, ProcessingFeeCalculator.windowKey(cloth, 0));
+        ProcessingFeeCalculator.Fee second = ProcessingFeeCalculator.feeFor(
+                sheer, priced, prices, units, charged, ProcessingFeeCalculator.windowKey(sheer, 1));
+
+        // 加花边（米）：12.30 × 4.00 = 49.20 / 3.00 × 4.00 = 12.00（两行各收）
+        // 加铅块（开）：一樘窗只收一次（2 开 × 6.00 = 12.00），第二行列出但计 0
+        assertThat(first.specialOptionsTotal()).isEqualByComparingTo("61.20");
+        assertThat(second.specialOptionsTotal()).isEqualByComparingTo("12.00");
+        assertThat(second.specialOptions()).filteredOn(o -> "加铅块".equals(o.name()))
+                .singleElement().satisfies(option -> {
+                    assertThat(option.quantity()).isEqualByComparingTo("0");
+                    assertThat(option.amount()).isEqualByComparingTo("0");
+                    assertThat(option.priced()).isTrue();
+                });
     }
 
 }

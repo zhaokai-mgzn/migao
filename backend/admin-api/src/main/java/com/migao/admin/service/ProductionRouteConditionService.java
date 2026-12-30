@@ -172,7 +172,6 @@ public class ProductionRouteConditionService {
                         .eq(ProductionOption::getId, optionId)
                         .eq(ProductionOption::getTenantId, tenantId)
                         .set(ProductionOption::getName, entry.getKey())
-                        .set(ProductionOption::getUnit, UNIT_SET)
                         .set(ProductionOption::getCustomerUnitPrice, price)
                         .set(ProductionOption::getStatus, status)
                         .set(ProductionOption::getSortOrder, 0)
@@ -397,6 +396,28 @@ public class ProductionRouteConditionService {
                         && ProductionOperationDefinition.STATUS_ACTIVE.equals(option.getStatus())
                         && option.getName() != null && option.getCustomerUnitPrice() != null) {
                     out.put(option.getName(), option.getCustomerUnitPrice());
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 特殊选项对客价的计价单位（active 行；缺省 / 非法值按「套」）。 */
+    public Map<String, String> optionUnits(Long tenantId) {
+        Map<String, String> out = new LinkedHashMap<>();
+        List<ProductionOption> rows = specialOptionMapper.selectList(
+                new LambdaQueryWrapper<ProductionOption>()
+                        .eq(ProductionOption::getTenantId, tenantId)
+                        .eq(ProductionOption::getDeleted, 0)
+                        .eq(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE));
+        if (rows != null) {
+            for (ProductionOption option : rows) {
+                if (Integer.valueOf(0).equals(option.getDeleted())
+                        && ProductionOperationDefinition.STATUS_ACTIVE.equals(option.getStatus())
+                        && option.getName() != null) {
+                    String unit = option.getUnit() == null ? "" : option.getUnit().trim();
+                    out.put(option.getName(),
+                            ProductionOptionCatalogService.PRICE_UNITS.contains(unit) ? unit : "套");
                 }
             }
         }

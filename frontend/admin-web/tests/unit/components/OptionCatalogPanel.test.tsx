@@ -326,4 +326,63 @@ describe('特殊选项配置面板（issue #10393）', () => {
     await waitFor(() => expect(optionCatalogApi.remove).toHaveBeenCalledWith('加花边'))
     await waitFor(() => expect(screen.queryByTestId('option-catalog-row-加花边')).toBeNull())
   })
+
+  it('#10871 单位：列表价格带单位（¥4.00/米）；改价时可切单位一并 PUT', async () => {
+    mockList([
+      {
+        ...GROUPS[0],
+        unit: '米',
+      },
+      GROUPS[1],
+      GROUPS[2],
+    ])
+    vi.mocked(optionCatalogApi.update).mockResolvedValue({
+      data: { success: true, data: { ...GROUPS[0], unit: '开' } },
+    } as never)
+    render(<OptionCatalogPanel />)
+    expect(await screen.findByTestId('option-catalog-price-余料带回')).toHaveTextContent('¥4.00/米')
+
+    fireEvent.click(screen.getByTestId('option-catalog-price-edit-余料带回'))
+    fireEvent.change(screen.getByTestId('option-catalog-price-unit-余料带回'), {
+      target: { value: '开' },
+    })
+    fireEvent.click(screen.getByTestId('option-catalog-price-save-余料带回'))
+    await waitFor(() =>
+      expect(optionCatalogApi.update).toHaveBeenCalledWith('余料带回', {
+        customer_unit_price: 4,
+        unit: '开',
+      }),
+    )
+  })
+
+  it('#10871 新增：可选用计价单位（默认套不带键；选开则随 POST 提交）', async () => {
+    vi.mocked(optionCatalogApi.create).mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          key: '免熨',
+          names: ['免熨'],
+          customer_unit_price: 6.5,
+          unit: '开',
+          price_mixed: false,
+          order_enabled: true,
+          wash_label_print: false,
+        },
+      },
+    } as never)
+    render(<OptionCatalogPanel />)
+    fireEvent.click(await screen.findByTestId('option-catalog-new'))
+    expect(screen.getByTestId('option-catalog-create-unit')).toHaveValue('套')
+    fireEvent.change(screen.getByTestId('option-catalog-create-name'), { target: { value: '免熨' } })
+    fireEvent.change(screen.getByTestId('option-catalog-create-price'), { target: { value: '6.5' } })
+    fireEvent.change(screen.getByTestId('option-catalog-create-unit'), { target: { value: '开' } })
+    fireEvent.click(screen.getByTestId('option-catalog-create-submit'))
+    await waitFor(() =>
+      expect(optionCatalogApi.create).toHaveBeenCalledWith({
+        name: '免熨',
+        customer_unit_price: 6.5,
+        unit: '开',
+      }),
+    )
+  })
 })

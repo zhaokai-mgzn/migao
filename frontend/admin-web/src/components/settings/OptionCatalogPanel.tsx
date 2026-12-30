@@ -4,7 +4,7 @@
  * 生产设置 →「特殊选项」域面板（V258，issue #10393）。
  *
  * 一处管理租户维护的特殊选项目录：
- * - 对客价（元/套；空 = 未定价，≠ 0 元）
+ * - 对客价（元/计价单位：套 / 开 / 米；空 = 未定价，≠ 0 元）
  * - 下单可选（关掉后下单页不再出现该选项）
  * - 专属水洗唛（打开后，订单选中该选项时每套额外打印一张专属水洗唛）
  *
@@ -34,10 +34,18 @@ function errorMessage(error: unknown): string {
   return data?.error?.message ?? data?.message ?? '保存失败，请稍后重试'
 }
 
+const PRICE_UNITS = ['套', '开', '米'] as const
+
+function unitOf(group: SpecialOptionGroup): string {
+  return PRICE_UNITS.includes((group.unit ?? '套') as (typeof PRICE_UNITS)[number])
+    ? (group.unit ?? '套')
+    : '套'
+}
+
 function priceText(group: SpecialOptionGroup): string {
   if (group.price_mixed) return '多个价格'
   if (group.customer_unit_price == null) return '未定价'
-  return `¥${Number(group.customer_unit_price).toFixed(2)}`
+  return `¥${Number(group.customer_unit_price).toFixed(2)}/${unitOf(group)}`
 }
 
 export default function OptionCatalogPanel() {
@@ -47,10 +55,12 @@ export default function OptionCatalogPanel() {
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [priceDraft, setPriceDraft] = useState('')
+  const [priceUnitDraft, setPriceUnitDraft] = useState('套')
   const [priceReason, setPriceReason] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [createName, setCreateName] = useState('')
   const [createPrice, setCreatePrice] = useState('')
+  const [createUnit, setCreateUnit] = useState('套')
   const [createReason, setCreateReason] = useState('')
   const [creating, setCreating] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<SpecialOptionGroup | null>(null)
@@ -90,6 +100,7 @@ export default function OptionCatalogPanel() {
         ? ''
         : String(group.customer_unit_price),
     )
+    setPriceUnitDraft(unitOf(group))
     setPriceReason('')
   }
 
@@ -99,7 +110,12 @@ export default function OptionCatalogPanel() {
       setPriceReason('单价必须是 ≥ 0 且最多两位小数的数字；空 = 未定价')
       return
     }
-    const ok = await save(group, { customer_unit_price: raw === '' ? null : Number(raw) })
+    const patch: Parameters<typeof updateOptionGroup>[1] = {
+      customer_unit_price: raw === '' ? null : Number(raw),
+    }
+    // 单位未改就不带该键（既有写面契约不变）；改了才一并提交
+    if (priceUnitDraft !== unitOf(group)) patch.unit = priceUnitDraft
+    const ok = await save(group, patch)
     if (ok) {
       setEditingKey(null)
       setPriceDraft('')
@@ -141,6 +157,7 @@ export default function OptionCatalogPanel() {
   const openCreate = () => {
     setCreateName('')
     setCreatePrice('')
+    setCreateUnit('套')
     setCreateReason('')
     setCreateOpen(true)
   }
@@ -168,12 +185,14 @@ export default function OptionCatalogPanel() {
       const created = await createOptionGroup({
         name,
         customer_unit_price: raw === '' ? null : Number(raw),
+        ...(createUnit === '套' ? {} : { unit: createUnit }),
       })
       applyGroup(created)
       toast.success('已新增特殊选项')
       setCreateOpen(false)
       setCreateName('')
       setCreatePrice('')
+      setCreateUnit('套')
     } catch (e) {
       const message = errorMessage(e)
       setCreateReason(message)
@@ -280,7 +299,7 @@ export default function OptionCatalogPanel() {
             <thead>
               <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">特殊选项</th>
-                <th className="py-2 pr-4 font-medium whitespace-nowrap">对客单价（元/套）</th>
+                <th className="py-2 pr-4 font-medium whitespace-nowrap">对客单价</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">下单可选</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">专属水洗唛</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">额外算料</th>
@@ -309,7 +328,7 @@ export default function OptionCatalogPanel() {
                               <input
                                 value={priceDraft}
                                 inputMode="decimal"
-                                aria-label={`${group.key} 对客单价（元/套）`}
+                                aria-label={`${group.key} 对客单价`}
                                 data-testid={`option-catalog-price-input-${group.key}`}
                                 disabled={busy}
                                 onChange={(e) => {
@@ -323,6 +342,23 @@ export default function OptionCatalogPanel() {
                                 className={FIELD_CONTROL}
                               />
                             </div>
+                            <select
+                              aria-label={`${group.key} 计价单位`}
+                              data-testid={`option-catalog-price-unit-${group.key}`}
+                              value={priceUnitDraft}
+                              disabled={busy}
+                              onChange={(e) => {
+                                setPriceUnitDraft(e.target.value)
+                                setPriceReason('')
+                              }}
+                              className={`${SELECT_CONTROL} w-16 shrink-0`}
+                            >
+                              {PRICE_UNITS.map((unit) => (
+                                <option key={unit} value={unit}>
+                                  {unit}
+                                </option>
+                              ))}
+                            </select>
                             <button
                               type="button"
                               aria-label={`保存「${group.key}」对客单价`}
@@ -516,22 +552,41 @@ export default function OptionCatalogPanel() {
           </div>
           <div>
             <label className="mb-1 block text-neutral-600" htmlFor="option-catalog-create-price">
-              对客单价（元/套）
+              对客单价
             </label>
-            <input
-              id="option-catalog-create-price"
-              inputMode="decimal"
-              aria-label="对客单价（元/套）"
-              data-testid="option-catalog-create-price"
-              value={createPrice}
-              disabled={creating}
-              onChange={(e) => {
-                setCreatePrice(e.target.value)
-                setCreateReason('')
-              }}
-              placeholder="未定价"
-              className={FIELD_CONTROL}
-            />
+            <div className="flex items-center gap-1.5">
+              <input
+                id="option-catalog-create-price"
+                inputMode="decimal"
+                aria-label="对客单价"
+                data-testid="option-catalog-create-price"
+                value={createPrice}
+                disabled={creating}
+                onChange={(e) => {
+                  setCreatePrice(e.target.value)
+                  setCreateReason('')
+                }}
+                placeholder="未定价"
+                className={FIELD_CONTROL}
+              />
+              <select
+                aria-label="计价单位"
+                data-testid="option-catalog-create-unit"
+                value={createUnit}
+                disabled={creating}
+                onChange={(e) => {
+                  setCreateUnit(e.target.value)
+                  setCreateReason('')
+                }}
+                className={`${SELECT_CONTROL} w-16 shrink-0`}
+              >
+                {PRICE_UNITS.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           {createReason !== '' && (
             <p data-testid="option-catalog-create-reason" className="text-xs text-red-600">

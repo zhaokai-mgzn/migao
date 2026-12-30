@@ -69,16 +69,18 @@ public class ProductionOptionCatalogService {
     private static final List<String> HIDDEN_BUILTIN_OPTION_NAMES = List.of("余料做绑带");
 
     private static final String UNIT_SET = "套";
+    /** 对客价可用的计价单位（默认套）。 */
+    public static final List<String> PRICE_UNITS = List.of("套", "开", "米");
     private static final String SOURCE_BUILTIN = "builtin";
     /** 商家在「特殊选项」面板里新增的选项：与路线规则同步互不覆盖（sync 只清理 source=route_rules 的行）。 */
     public static final String SOURCE_MANUAL = "manual";
     private static final Set<String> UPDATABLE_KEYS = Set.of(
-            "order_enabled", "wash_label_print", "customer_unit_price",
+            "order_enabled", "wash_label_print", "customer_unit_price", "unit",
             "auto_fee_enabled", "auto_fee_unit_price", "auto_fee_count_mode",
             "auto_material_per_piece", "auto_material_min_height",
             "calc_rule", "fee_rule");
     private static final Set<String> CREATABLE_KEYS = Set.of(
-            "name", "order_enabled", "wash_label_print", "customer_unit_price",
+            "name", "order_enabled", "wash_label_print", "customer_unit_price", "unit",
             "calc_rule", "fee_rule");
 
     private final ProductionOptionMapper optionMapper;
@@ -120,18 +122,19 @@ public class ProductionOptionCatalogService {
         List<ApiResponse.ErrorDetail> details = new ArrayList<>();
         if (body == null || body.isEmpty()) {
             throw BusinessException.validationError("特殊选项没有可保存的字段",
-                    List.of(BusinessException.detail("body", "至少传 order_enabled / wash_label_print / customer_unit_price / 自动加工费字段之一")),
+                    List.of(BusinessException.detail("body", "至少传 order_enabled / wash_label_print / customer_unit_price / unit / 自动加工费字段之一")),
                     "按可写字段重试");
         }
         for (String field : body.keySet()) {
             if (!UPDATABLE_KEYS.contains(field)) {
                 details.add(BusinessException.detail(field,
-                        "特殊选项不接收字段「" + field + "」（可写：order_enabled / wash_label_print / customer_unit_price / auto_fee_* / auto_material_*）"));
+                        "特殊选项不接收字段「" + field + "」（可写：order_enabled / wash_label_print / customer_unit_price / unit / auto_fee_* / auto_material_*）"));
             }
         }
         boolean hasOrderEnabled = body.containsKey("order_enabled");
         boolean hasWashLabelPrint = body.containsKey("wash_label_print");
         boolean hasPrice = body.containsKey("customer_unit_price");
+        boolean hasUnit = body.containsKey("unit");
         boolean hasAutoFeeEnabled = body.containsKey("auto_fee_enabled");
         boolean hasAutoFeeUnitPrice = body.containsKey("auto_fee_unit_price");
         boolean hasAutoFeeCountMode = body.containsKey("auto_fee_count_mode");
@@ -144,6 +147,7 @@ public class ProductionOptionCatalogService {
         Boolean orderEnabled = null;
         Boolean washLabelPrint = null;
         BigDecimal price = null;
+        String priceUnit = null;
         Boolean autoFeeEnabled = null;
         BigDecimal autoFeeUnitPrice = null;
         String autoFeeCountMode = null;
@@ -152,18 +156,22 @@ public class ProductionOptionCatalogService {
         Map<String, Object> calcRule = ruleInput.calcRule();
         Map<String, Object> feeRule = ruleInput.feeRule();
         if (hasOrderEnabled) {
-            orderEnabled = optionalBoolean(body.get("order_enabled"), "order_enabled", details);
+            orderEnabled = ProductionOptionRuleSupport.optionalBoolean(body.get("order_enabled"), "order_enabled", details);
             hasOrderEnabled = orderEnabled != null;
         }
         if (hasWashLabelPrint) {
-            washLabelPrint = optionalBoolean(body.get("wash_label_print"), "wash_label_print", details);
+            washLabelPrint = ProductionOptionRuleSupport.optionalBoolean(body.get("wash_label_print"), "wash_label_print", details);
             hasWashLabelPrint = washLabelPrint != null;
         }
         if (hasPrice) {
             price = optionalPrice(body.get("customer_unit_price"), details);
         }
+        if (hasUnit) {
+            priceUnit = ProductionOptionRuleSupport.readPriceUnit(body.get("unit"), details);
+            hasUnit = priceUnit != null;
+        }
         if (hasAutoFeeEnabled) {
-            autoFeeEnabled = optionalBoolean(body.get("auto_fee_enabled"), "auto_fee_enabled", details);
+            autoFeeEnabled = ProductionOptionRuleSupport.optionalBoolean(body.get("auto_fee_enabled"), "auto_fee_enabled", details);
             hasAutoFeeEnabled = autoFeeEnabled != null;
         }
         if (hasAutoFeeUnitPrice) {
@@ -221,6 +229,10 @@ public class ProductionOptionCatalogService {
                 wrapper.set(ProductionOption::getCustomerUnitPrice, price);
                 row.setCustomerUnitPrice(price);
             }
+            if (hasUnit) {
+                wrapper.set(ProductionOption::getUnit, priceUnit);
+                row.setUnit(priceUnit);
+            }
             if (hasAutoFeeEnabled) {
                 wrapper.set(ProductionOption::getAutoFeeEnabled, autoFeeEnabled);
                 row.setAutoFeeEnabled(autoFeeEnabled);
@@ -260,8 +272,8 @@ public class ProductionOptionCatalogService {
                     .set(ProductionRouteRule::getCustomerUnitPrice, price)
                     .set(ProductionRouteRule::getUpdatedAt, now));
         }
-        log.info("更新特殊选项配置: tenantId={}, key={}, names={}, orderEnabled={}, washLabelPrint={}, price={}",
-                tenantId, displayKey, names, orderEnabled, washLabelPrint, price);
+        log.info("更新特殊选项配置: tenantId={}, key={}, names={}, orderEnabled={}, washLabelPrint={}, price={}, unit={}",
+                tenantId, displayKey, names, orderEnabled, washLabelPrint, price, priceUnit);
         return groupView(displayKey, rows);
     }
 
@@ -281,7 +293,7 @@ public class ProductionOptionCatalogService {
         for (String field : body.keySet()) {
             if (!CREATABLE_KEYS.contains(field)) {
                 details.add(BusinessException.detail(field,
-                        "特殊选项不接收字段「" + field + "」（可写：name / order_enabled / wash_label_print / customer_unit_price）"));
+                        "特殊选项不接收字段「" + field + "」（可写：name / order_enabled / wash_label_print / customer_unit_price / unit）"));
             }
         }
         Object rawName = body.get("name");
@@ -305,15 +317,22 @@ public class ProductionOptionCatalogService {
         }
         Boolean orderEnabled = null;
         if (body.containsKey("order_enabled")) {
-            orderEnabled = optionalBoolean(body.get("order_enabled"), "order_enabled", details);
+            orderEnabled = ProductionOptionRuleSupport.optionalBoolean(body.get("order_enabled"), "order_enabled", details);
         }
         Boolean washLabelPrint = null;
         if (body.containsKey("wash_label_print")) {
-            washLabelPrint = optionalBoolean(body.get("wash_label_print"), "wash_label_print", details);
+            washLabelPrint = ProductionOptionRuleSupport.optionalBoolean(body.get("wash_label_print"), "wash_label_print", details);
         }
         BigDecimal price = null;
         if (body.containsKey("customer_unit_price")) {
             price = optionalPrice(body.get("customer_unit_price"), details);
+        }
+        String priceUnit = UNIT_SET;
+        if (body.containsKey("unit")) {
+            String parsedUnit = ProductionOptionRuleSupport.readPriceUnit(body.get("unit"), details);
+            if (parsedUnit != null) {
+                priceUnit = parsedUnit;
+            }
         }
         ProductionOptionRuleSupport.RuleInput ruleInput =
                 ProductionOptionRuleSupport.readRuleInput(body, details);
@@ -339,6 +358,7 @@ public class ProductionOptionCatalogService {
 
         boolean finalOrderEnabled = orderEnabled == null || orderEnabled;
         boolean finalWashLabelPrint = Boolean.TRUE.equals(washLabelPrint);
+        String finalUnit = priceUnit;
         OffsetDateTime now = OffsetDateTime.now();
         List<ProductionOption> rows = new ArrayList<>();
         for (String storageName : OptionFamilyNames.storageNames(name)) {
@@ -346,7 +366,7 @@ public class ProductionOptionCatalogService {
             ProductionOption softDeleted = optionMapper.selectDeletedByName(tenantId, storageName);
             if (softDeleted != null) {
                 ProductionOption revived = ProductionOption.builder()
-                        .id(softDeleted.getId()).tenantId(tenantId).name(storageName).unit(UNIT_SET)
+                        .id(softDeleted.getId()).tenantId(tenantId).name(storageName).unit(finalUnit)
                         .customerUnitPrice(price).status(ProductionOperationDefinition.STATUS_ACTIVE)
                         .sortOrder(0).source(SOURCE_MANUAL).orderEnabled(finalOrderEnabled)
                         .washLabelPrint(finalWashLabelPrint).createdAt(softDeleted.getCreatedAt())
@@ -359,7 +379,7 @@ public class ProductionOptionCatalogService {
                 optionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
                         .eq(ProductionOption::getId, revived.getId())
                         .eq(ProductionOption::getTenantId, tenantId)
-                        .set(ProductionOption::getUnit, UNIT_SET)
+                        .set(ProductionOption::getUnit, finalUnit)
                         .set(ProductionOption::getCustomerUnitPrice, price)
                         .set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE)
                         .set(ProductionOption::getSortOrder, 0)
@@ -373,7 +393,7 @@ public class ProductionOptionCatalogService {
             } else {
                 ProductionOption created = ProductionOption.builder()
                         .id(ProductionRouteConditionService.specialOptionId(tenantId, storageName))
-                        .tenantId(tenantId).name(storageName).unit(UNIT_SET)
+                        .tenantId(tenantId).name(storageName).unit(finalUnit)
                         .customerUnitPrice(price).status(ProductionOperationDefinition.STATUS_ACTIVE)
                         .sortOrder(0).source(SOURCE_MANUAL)
                         .orderEnabled(finalOrderEnabled).washLabelPrint(finalWashLabelPrint)
@@ -388,9 +408,9 @@ public class ProductionOptionCatalogService {
                 rows.add(created);
             }
         }
-        log.info("新增特殊选项: tenantId={}, key={}, names={}, orderEnabled={}, washLabelPrint={}, price={}",
+        log.info("新增特殊选项: tenantId={}, key={}, names={}, orderEnabled={}, washLabelPrint={}, price={}, unit={}",
                 tenantId, name, rows.stream().map(ProductionOption::getName).toList(),
-                finalOrderEnabled, finalWashLabelPrint, price);
+                finalOrderEnabled, finalWashLabelPrint, price, finalUnit);
         List<String> tiebackNames = rows.stream().map(ProductionOption::getName)
                 .filter(TIEBACK_ROUTE_TRIGGER_NAMES::contains).toList();
         if (!tiebackNames.isEmpty()) {
@@ -682,6 +702,9 @@ public class ProductionOptionCatalogService {
         view.put("names", names);
         view.put("customer_unit_price", priceMixed ? null : price);
         view.put("price_mixed", priceMixed);
+        ProductionOptionRuleSupport.UnitView unitView = ProductionOptionRuleSupport.groupUnit(rows);
+        view.put("unit", unitView.mixed() ? null : unitView.unit());
+        view.put("unit_mixed", unitView.mixed());
         view.put("order_enabled", orderEnabled);
         view.put("wash_label_print", washLabelPrint);
         view.put("exclusive_group", exclusiveGroup);
@@ -693,15 +716,6 @@ public class ProductionOptionCatalogService {
         view.put("calc_rule", calcRule);
         view.put("fee_rule", feeRule);
         return view;
-    }
-
-    private Boolean optionalBoolean(Object raw, String field, List<ApiResponse.ErrorDetail> details) {
-        if (raw instanceof Boolean value) {
-            return value;
-        }
-        details.add(BusinessException.detail(field,
-                "「" + field + "」必须是布尔值（true / false）"));
-        return null;
     }
 
     private BigDecimal optionalDecimal(Object raw, String field, int maxScale,
@@ -762,7 +776,7 @@ public class ProductionOptionCatalogService {
             BigDecimal price = new BigDecimal(String.valueOf(raw).trim());
             if (price.signum() < 0) {
                 details.add(BusinessException.detail("customer_unit_price",
-                        "对客单价必须是 ≥ 0 且最多两位小数的数字（元/套）；空 = 未定价（≠ 0 元）"));
+                        "对客单价必须是 ≥ 0 且最多两位小数的数字（元/计价单位）；空 = 未定价（≠ 0 元）"));
                 return null;
             }
             try {
@@ -774,7 +788,7 @@ public class ProductionOptionCatalogService {
             }
         } catch (NumberFormatException e) {
             details.add(BusinessException.detail("customer_unit_price",
-                    "对客单价必须是数字（元/套）；空 = 未定价（≠ 0 元）"));
+                    "对客单价必须是数字（元/计价单位）；空 = 未定价（≠ 0 元）"));
             return null;
         }
     }
