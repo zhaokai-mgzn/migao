@@ -289,11 +289,10 @@ describe('订单核心可用性类级守卫（issue #10563）', () => {
     expect(dateField, 'DateField 缺少年/月选择器').toMatch(/aria-label="月份"/)
   })
 
-  it('F15：OrderDetail 状态文案不再硬编码「待买家付款」，走 status-chip 单一真源', () => {
+  it('F15：OrderDetail 状态文案不再硬编码「待买家付款」；issue #10965 移除顶部状态标签', () => {
     const code = stripComments(readOwned('app/(dashboard)/orders/[id]/OrderDetail.tsx'))
     expect(code).not.toContain('待买家付款')
-    expect(code).toContain('orderStatusChipFor')
-    expect(code).toContain('data-testid="order-status-badge"')
+    expect(code).not.toContain('data-testid="order-status-badge"')
   })
 
   it('F12（共享识别组件）：选图后的「生成」不是主色按钮（不与页面主提交争 primary）', () => {

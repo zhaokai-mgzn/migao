@@ -17,10 +17,8 @@ import AccessDenied from '@/components/common/AccessDenied'
 // 🔴 纸面 `ProcessingDoc` 自 issue #7274 起**不印**工序（用户裁定「工序细节不用在打印单上」）。
 import { orderApi, productionApi } from '@/lib/api'
 import { useRouteId } from '@/lib/use-route-id'
-import { Button, Loading, Modal, PageHeader, StatusBadge } from '@/components/ui'
+import { Button, Loading, Modal, PageHeader } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
-// 订单状态 chip 的单一真值（issue #8838：可操作区域卡头显示当前状态，与列表页同一口径）
-import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
 import { OrderProgressSteps, CloseOrderModal, VoidOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingDoc, OrderUrgencyPanel, PrintDocPreview } from '@/components/orders'
 import { canEditOrderContent } from '@/lib/order-edit-access'
 import { isFabricSaleLine } from '@/lib/sale-form'
@@ -1374,8 +1372,6 @@ function OperationSection({
     && processingOrder?.status !== 'outbound_completed'
   // 退款展示不再依赖 'refund' 状态：refundAmount > 0 即视为已退款（订单保持原状态）
   const refunded = (order.refundAmount ?? 0) > 0
-  // 状态 chip 与列表页同一份口径（producing / packed 的展示分支都在 `lib/status-chip.ts`）
-  const statusChip = orderStatusChipFor(order.status as string)
   const activeStatus =
     status === 'pending_payment' ||
     status === 'pending_shipment' ||
@@ -1492,16 +1488,9 @@ function OperationSection({
 
       {activeStatus && (
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-          {/* 左：当前状态 + 进度步骤（订单动线） */}
+          {/* 左：进度步骤（订单动线）；issue #10965：不再展示顶部状态标签（进度步骤已表达当前状态） */}
           <div data-testid="order-operation-flow" className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              {/* issue #10563 F15：状态文案/色调统一走 `lib/status-chip.ts`（与列表同一份真值源；
-                  不再为 pending_payment 硬编码第二套「待买家付款」+ 红色）。 */}
-              <span data-testid="order-status-badge">
-                <StatusBadge label={statusChip.label} color={chipToneClasses[statusChip.tone]} dot />
-              </span>
-            </div>
-            <div className="mt-4">
+            <div>
               <OrderProgressSteps
                 status={status}
                 // issue #3916：producing（生产中）独立真实状态，向导第 2 步显示「生产中」

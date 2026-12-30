@@ -315,7 +315,7 @@ export default function ProcessingDoc({
       `}</style>
 
       {/* ===== ① 表头（issue #10957：沿用报价单模板 —— 标题居中在上，左侧三行紧凑表头模块，右侧整单裁剪码顶对齐） ===== */}
-      <PaperDocTitle title={docTitle} className="mb-0.5 -mt-2" />
+      <PaperDocTitle title={docTitle} className="mb-0.5 -mt-2" hideMeta />
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
           <div

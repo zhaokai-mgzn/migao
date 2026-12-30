@@ -26,7 +26,6 @@ import dayjs from 'dayjs'
 import { markErrorToastShown } from '@/lib/api-error'
 import { printStationApi } from '@/lib/api-print-stations'
 import { fetchLocalPrinters, fetchLocalPrintStation, sendLocalPrint } from '@/lib/local-print-agent'
-import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
 
 // 打印设置（2026-12-16 简化）：技术参数/打印机登记默认收起 —— 读纸型明细前先展开。
 // 幂等：已展开时再点不会把它收起（设置面板跨单据切换保持展开）。
@@ -1594,7 +1593,7 @@ describe('OrderDetailPage', () => {
     })
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待付款')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '确认付款' })).toBeInTheDocument()
     })
     expect(screen.queryByRole('button', { name: '退款' })).not.toBeInTheDocument()
   })
@@ -1638,7 +1637,7 @@ describe('OrderDetailPage', () => {
     })
     mockConfirmPayment.mockResolvedValue({ data: { success: true } })
     render(<OrderDetailPage />)
-    await waitFor(() => expect(screen.getByText('待付款')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: '确认付款' })).toBeInTheDocument())
     expect(screen.getByText('微信')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '确认付款' }))
@@ -1669,7 +1668,7 @@ describe('OrderDetailPage', () => {
     mockConfirmPayment.mockRejectedValue(stockError)
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待付款')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '确认付款' })).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: '确认付款' }))
     await user.click(screen.getByRole('button', { name: '确定' }))
@@ -1693,7 +1692,7 @@ describe('OrderDetailPage', () => {
     mockConfirmPayment.mockRejectedValue(new Error('client-side error'))
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待付款')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '确认付款' })).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: '确认付款' }))
     await user.click(screen.getByRole('button', { name: '确定' }))
@@ -1712,7 +1711,7 @@ describe('OrderDetailPage', () => {
     })
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待付款')).toBeInTheDocument()
+      expect(screen.getByTestId('edit-order-content')).toBeInTheDocument()
     })
 
     const entry = screen.getByTestId('edit-order-content')
@@ -2226,11 +2225,13 @@ describe('OrderDetailPage', () => {
       render(<OrderDetailPage />)
 
       const operation = await screen.findByTestId('order-operation-region')
+      await within(operation).findByRole('button', { name: '确认收货' })
       const flow = within(operation).getByTestId('order-operation-flow')
       const primary = within(operation).getByTestId('order-operation-primary')
       const secondary = within(operation).getByTestId('order-operation-secondary')
 
-      expect(within(flow).getByText('已发货')).toBeInTheDocument()
+      expect(within(flow).queryByTestId('order-status-badge')).toBeNull()
+      expect(within(flow).getByTestId('order-progress')).toBeInTheDocument()
       expect(within(primary).getByRole('button', { name: '确认收货' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '退款' })).toBeInTheDocument()
       // 打印仍是卡头唯一入口
@@ -2244,11 +2245,13 @@ describe('OrderDetailPage', () => {
       render(<OrderDetailPage />)
 
       const operation = await screen.findByTestId('order-operation-region')
+      await within(operation).findByRole('button', { name: '确认付款' })
       const flow = within(operation).getByTestId('order-operation-flow')
       const primary = within(operation).getByTestId('order-operation-primary')
       const secondary = within(operation).getByTestId('order-operation-secondary')
 
-      expect(within(flow).getByText('待付款')).toBeInTheDocument()
+      expect(within(flow).queryByTestId('order-status-badge')).toBeNull()
+      expect(within(flow).getByTestId('order-progress')).toBeInTheDocument()
       expect(within(primary).getByRole('button', { name: '确认付款' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '修改订单' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '关闭订单' })).toBeInTheDocument()
@@ -2261,11 +2264,13 @@ describe('OrderDetailPage', () => {
       render(<OrderDetailPage />)
 
       const operation = await screen.findByTestId('order-operation-region')
+      await within(operation).findByRole('button', { name: '发货' })
       const flow = within(operation).getByTestId('order-operation-flow')
       const primary = within(operation).getByTestId('order-operation-primary')
       const secondary = within(operation).getByTestId('order-operation-secondary')
 
-      expect(within(flow).getByText('待发货')).toBeInTheDocument()
+      expect(within(flow).queryByTestId('order-status-badge')).toBeNull()
+      expect(within(flow).getByTestId('order-progress')).toBeInTheDocument()
       expect(within(primary).getByRole('button', { name: '发货' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '退款' })).toBeInTheDocument()
     })
@@ -2339,16 +2344,13 @@ describe('OrderDetailPage', () => {
 
   // ===== issue #10563：状态文案/色调同源 + 唯一 primary =====
   describe('状态文案/色调与列表同源 + 唯一 primary（issue #10563 F11/F15）', () => {
-    it('详情状态 chip 走 orderStatusChipFor：全部可操作后端状态逐项一致（不再硬编码「待买家付款」）', async () => {
+    it('issue #10965：订单操作区不再渲染顶部状态标签（待付款等），进度步骤仍在', async () => {
       for (const status of ['pending', 'confirmed', 'producing', 'shipped', 'completed'] as const) {
         mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status } } })
-        const expected = orderStatusChipFor(status)
         const view = render(<OrderDetailPage />)
-        const badge = await screen.findByTestId('order-status-badge')
-        const chip = within(badge).getByText(expected.label)
-        for (const cls of chipToneClasses[expected.tone].split(/\s+/)) {
-          expect(chip.className, `${status} 的 tone 类`).toContain(cls)
-        }
+        const operation = await screen.findByTestId('order-operation-region')
+        expect(within(operation).queryByTestId('order-status-badge')).toBeNull()
+        expect(within(operation).getByTestId('order-operation-flow')).toBeInTheDocument()
         view.unmount()
       }
     })
