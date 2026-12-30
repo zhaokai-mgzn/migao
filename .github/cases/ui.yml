@@ -8923,3 +8923,29 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-236
+    title: "新增订单页：制作工艺去掉「是否对花」和「花距」"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页查看/填写制作工艺字段"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：制作工艺不再渲染「是否对花」下拉与「花距」输入框，也不存在对花行容器 craft-has-pattern-row；其余工艺字段（加工类型/打开方式/款式/用料公式/档位）照常。执行点 = tests/unit/components/OrderCraftFields.test.tsx + tests/unit/pages/orders-new-layout.test.tsx（issue #10920 用例）。"
+      - "判据 2（会红）：新增订单提交 payload 不带用户填写的 patternRepeat，hasPattern 走缺省 false；工艺术语/默认档/写侧判据其余全绿（golden 已重录）。执行点 = tests/unit/pages/orders-new.test.tsx + tests/unit/pages/orders-new-slice-characterization.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端表单字段移除，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10920）：新增订单页制作工艺去掉「是否对花」和「花距」。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/OrderCraftFields.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

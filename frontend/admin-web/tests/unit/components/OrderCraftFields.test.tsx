@@ -1,4 +1,4 @@
-// case_ids: OR-035, OR-038, UI-216
+// case_ids: OR-035, OR-038, UI-216, UI-236
 // 原声明 `OR-009, UI-038` 是**借用式**（issue #4431 B7 核实并替换）：OR-009 是下单全流程、
 // UI-038 是「新增订单表单选择已有客户回填收货信息」—— 两条都不覆盖本文件被测行为（录入控件）。
 // 改用 **OR-035**（工艺规格写侧录入，判据即本文件 + order-craft-fields.test.ts + craft-calc-defaults.test.ts）。
@@ -126,12 +126,14 @@ const optionLabels = (group: string) =>
   Array.from(selectGroup(group).options).map((o) => o.textContent ?? '')
 
 describe('OrderCraftFields', () => {
-  it('渲染保留的工艺控件（加工类型/打开方式/款式/用料公式/是否对花）', () => {
+  it('渲染保留的工艺控件（加工类型/打开方式/款式/用料公式）；是否对花/花距已移除（issue #10920）', () => {
     render(<Harness />)
-    // 枚举字段 = chips 组（一击即中）；本组件已无任何数值输入框（褶距已移除，见 #4874 判据）
-    for (const name of ['加工类型', '打开方式', '款式', '用料公式', '是否对花']) {
+    for (const name of ['加工类型', '打开方式', '款式', '用料公式']) {
       expect(selectGroup(name)).toBeInTheDocument()
     }
+    expect(screen.queryByRole('combobox', { name: '是否对花' })).toBeNull()
+    expect(screen.queryByText('花距')).toBeNull()
+    expect(screen.queryByLabelText('花距')).toBeNull()
   })
 
   // ── issue #4874 ①：褶距控件整体退场（用户 2026-09-21「移除订单的工艺规格中的褶距字段」）──
@@ -298,27 +300,6 @@ describe('OrderCraftFields', () => {
     }
   })
 
-  // issue #4489 硬约束：「未指定」与「否」是两个真值 ⇒ 三态必须是**三段**分段按钮。
-  // 红证：若把三态做成两段（是/否）或布尔开关，本判据必红（「未指定」档消失）。
-  // ⚠️ #4566 后本组件**只剩「是否对花」**用三态（「是否定型」已搬到加工项）。
-  it('#4489 三态字段是三档下拉，「未指定」档保留（没问过 ≠ 否）', () => {
-    render(<Harness />)
-    expect(optionLabels('是否对花')).toEqual(['未指定', '是', '否'])
-    // 未指定 ⇒ 选中态就是「未指定」（不是被当成「否」）
-    expect(selectedOption('是否对花')).toBe('未指定')
-    // 显式「否」⇒ 选中态翻「否」（未指定与否在 UI 上可区分）
-    pickOption('是否对花', '否')
-    expect(selectedOption('是否对花')).toBe('否')
-    expect(selectedOption('是否对花')).not.toBe('未指定')
-  })
-
-  it('花距输入框只在「是否对花 = 是」时出现', () => {
-    render(<Harness />)
-    expect(screen.queryByLabelText('花距')).not.toBeInTheDocument()
-    pickOption('是否对花', '是')
-    expect(screen.getByLabelText('花距')).toBeInTheDocument()
-  })
-
   it('款式非拼色 ⇒ 不出现配布边录入', () => {
     render(<Harness />)
     expect(screen.queryByLabelText('配布边米数')).not.toBeInTheDocument()
@@ -360,33 +341,6 @@ describe('OrderCraftFields', () => {
     fireEvent.change(inputByName('配布边米数'), { target: { value: '' } })
     expect(screen.getByText('配布边米数来源：跟随主布')).toBeInTheDocument()
     expect(inputByName('配布边米数')).toHaveValue('3')
-  })
-
-  // ── issue #5218（独立复核推翻「其余站点已核无缺陷」后的收口）────────────────────
-  //
-  // 花距 / 配布边这两个框旧形态都是 `type="number"` + `numberOrNull`（`parsed > 0 ? parsed : null`）：
-  // 0 被判成「空」⇒ 占位符自己写着「米，如 0.6」却连 "0." 都打不出来。
-
-  it('判据 3（红证·issue #5218 #2）：花距逐键 0 → . → 6 ⇒ DOM "0"/"0."/"0.6"，且 0 是合法值', () => {
-    const spy = vi.fn()
-    render(<Harness onChangeSpy={spy} />)
-    pickOption('是否对花', '是')
-    const el = inputByName('花距')
-
-    fireEvent.change(el, { target: { value: '0' } })
-    // 红证（单点变异，实测）：把接线改回 `numberOrNull(e.target.value) ?? undefined` ⇒
-    // 0 被归 null ⇒ 父组件 prop 变 '' ⇒ 本断言收到 ''（框当场清空）
-    expect(el).toHaveValue('0')
-    expect(spy).toHaveBeenLastCalledWith({ patternRepeat: 0 })
-
-    fireEvent.change(el, { target: { value: '0.' } })
-    expect(el).toHaveValue('0.')
-
-    fireEvent.change(el, { target: { value: '0.6' } })
-    expect(el).toHaveValue('0.6')
-    expect(spy).toHaveBeenLastCalledWith({ patternRepeat: 0.6 })
-    fireEvent.blur(el)
-    expect(el).toHaveValue('0.6')
   })
 
   it('判据 4（红证·issue #5218 #3）：配布边米数输入 0 ⇒ 不落 0（仍跟随主布）+ **显式告知**（不再无声跳回）', () => {
