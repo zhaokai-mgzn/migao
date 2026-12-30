@@ -965,6 +965,20 @@ export function buildLineProcessingInfo(
   }
   if (manualRows.length > 0) info.processingFeeManualRows = manualRows
 
+  // **本单特殊选项单位 / 数量覆盖**（issue #10908）：只落有效值（单位非空 / 数量为正），
+  // 键名与后端 `ProcessingFeeCalculator.specialOptionOverrides` 逐字一致 ⇒ 预览与提交同源。
+  const optionOverrides: Record<string, { unit?: string; quantity?: number }> = {}
+  for (const [name, raw] of Object.entries(line.specialOptionOverrides ?? {})) {
+    const trimmed = name.trim()
+    if (trimmed === '' || raw == null) continue
+    const entry: { unit?: string; quantity?: number } = {}
+    if (typeof raw.unit === 'string' && raw.unit.trim() !== '') entry.unit = raw.unit.trim()
+    const qty = raw.quantity == null ? null : Number(raw.quantity)
+    if (qty != null && Number.isFinite(qty) && qty > 0) entry.quantity = qty
+    if (Object.keys(entry).length > 0) optionOverrides[trimmed] = entry
+  }
+  if (Object.keys(optionOverrides).length > 0) info.specialOptionOverrides = optionOverrides
+
   return info
 }
 

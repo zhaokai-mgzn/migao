@@ -3280,6 +3280,9 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                           updateLineItem(line.id, { processingFeeOverride: p })
                         }
                         onSpecialOptionPriceSaved={() => setOptionPriceNonce((n) => n + 1)}
+                        onChangeSpecialOptionOverrides={(next) =>
+                          updateLineItem(line.id, { specialOptionOverrides: next })
+                        }
                         inferenceOpen={inferenceLineId === line.id}
                         onInferenceOpenChange={(open) => setInferenceLineId(open ? line.id : null)}
                         onChangeProcessingFeeManualRows={(rows) => {

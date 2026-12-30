@@ -291,3 +291,20 @@ describe('calc — 接高布带（issue #10490）', () => {
     })
   })
 })
+
+describe('calc — 特殊选项单位/数量覆盖（issue #10908）', () => {
+  it('只落有效值：合法 unit/quantity 进 processingInfo.specialOptionOverrides，空/非法不落', () => {
+    const line = createEmptyLineItem('g1')
+    line.craft = { ...line.craft, specialOptions: ['加铅块'] }
+    line.specialOptionOverrides = {
+      加铅块: { unit: ' 开 ', quantity: 3 },
+      加花边: { unit: '米', quantity: 0 },
+      空项: { unit: '', quantity: null },
+    }
+    const info = buildLineProcessingInfo(line, null) as Record<string, unknown>
+    expect(info.specialOptionOverrides).toEqual({
+      加铅块: { unit: '开', quantity: 3 },
+      加花边: { unit: '米' },
+    })
+  })
+})

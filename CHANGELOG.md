@@ -1,4 +1,10 @@
 # 变更日志
+### 新增订单页：特殊加工的单位和数量允许修改（2026-12-30，issue #10908）
+
+- 新增订单页「特殊加工」费用明细里，单位 / 数量由只读改为可编辑（失焦或回车提交）；修改只作用于本单（随 `processingInfo.specialOptionOverrides` 落库/试算，不写回生产设置目录），小计与加工费按新单位/数量联动重算。
+- 后端取价支持本单特殊选项单位/数量覆盖（非法值回落自动口径）；仍按订单行计费，未定价 / 拼色加价等既有口径不变。
+- 判据：`frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx`、`frontend/admin-web/tests/unit/lib/order-create/calc.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingFeeCalculatorTest.java`。
+
 ### 新增订单页：推导入口与窗高输入框底部对齐，宽高推导出的加工项展示在入口上方（2026-12-30，issue #10905）
 
 - 净尺寸行右侧改为纵向栈：「超高 / 超宽 / 倒幅」等按宽高推导出的加工项在上，「查看用料和加工项推导」入口在下，并与窗高输入框底部对齐（去掉原来的上抬内边距）。

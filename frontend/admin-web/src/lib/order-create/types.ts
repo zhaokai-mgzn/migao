@@ -38,6 +38,12 @@ export interface ProductDetail extends Omit<Product, 'skus'> {
  * `id` 只活在页面行状态（供输入/删除定位），不随建单提交。
  * `quantity` 默认取当前行加工费米数（= 用料米数），添加后允许用户修改。
  */
+/** 本单特殊选项「单位 / 数量」覆盖（issue #10908；随 `processingInfo.specialOptionOverrides` 下发） */
+export interface SpecialOptionOverride {
+  unit?: string
+  quantity?: number | null
+}
+
 export interface ProcessingFeeManualRow {
   id: string
   /** 加工费名称（用户自填） */
@@ -216,6 +222,11 @@ export interface OrderLineItem {
    * （不替换既有匹配组合；没有匹配组合 / 未定价的行也能加）。只在当前订单生效，不写全局配置。
    */
   processingFeeManualRows: ProcessingFeeManualRow[]
+  /**
+   * 本单对特殊选项「单位 / 数量」的手改覆盖（issue #10908）—— 只活在行状态，
+   * 由 `buildLineProcessingInfo` 落 `processingInfo.specialOptionOverrides`（`null`/空 ⇒ 不写）。
+   */
+  specialOptionOverrides?: Record<string, SpecialOptionOverride>
   /**
    * 商家**手改过**打开方式（issue #4493 的宽→开数联动）——落在**行状态**里，
    * 不放组件内 state（收起/展开重挂不丢）。手改过 ⇒ 改宽**不得覆盖**。

@@ -35,6 +35,7 @@ import { toast } from 'sonner'
 import { X } from 'lucide-react'
 import { formatAmount } from '@/lib/order-create/display'
 import type { SpecialOptionFee } from '@/lib/order-fee-display'
+import type { SpecialOptionOverride } from '@/lib/order-create/types'
 
 export interface OrderExtraOptionsProps {
   /** 当前已落库的选择（族成员是派生键，如 `余料带回-纱`；缺省 = 一项没选） */
@@ -50,6 +51,9 @@ export interface OrderExtraOptionsProps {
   onOptionPriceSaved?: () => void
   /** issue #10898：服务端取价明细里的特殊选项信息（自动抓取：名称/单价/单位/数量/小计） */
   feeOptions?: SpecialOptionFee[]
+  /** issue #10908：本单对「单位 / 数量」的手改覆盖（缺省 = 自动口径） */
+  overrides?: Record<string, SpecialOptionOverride>
+  onChangeOverrides?: (next: Record<string, SpecialOptionOverride>) => void
 }
 
 export default function OrderExtraOptions({
@@ -58,6 +62,8 @@ export default function OrderExtraOptions({
   curtainType,
   onOptionPriceSaved,
   feeOptions,
+  overrides,
+  onChangeOverrides,
 }: OrderExtraOptionsProps) {
   const selected = selectedSpecialOptionDisplayNames(value ?? [])
   // 生产设置 → 特殊选项：关掉「下单可选」的选项不进新单；读面未返回时回落到内置词表
@@ -67,6 +73,9 @@ export default function OrderExtraOptions({
     optionCatalog?.find((entry) => entry.key === name || entry.names.includes(name))
   // issue #10849：所选特殊加工的费用草稿（按显示名）；未配置费用（null）按 0 展示
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({})
+  // issue #10908：单位 / 数量也允许就地改（草稿态 + 失焦提交到本单覆盖，不写回目录）
+  const [unitDrafts, setUnitDrafts] = useState<Record<string, string>>({})
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({})
   const [savingName, setSavingName] = useState<string | null>(null)
   const savedPriceOf = (name: string): number => {
     const price = groupOf(name)?.customer_unit_price
@@ -94,6 +103,40 @@ export default function OrderExtraOptions({
   const autoQuantityOf = (name: string): number => {
     const fromFee = feeOptionOf(name)?.quantity
     return typeof fromFee === 'number' && Number.isFinite(fromFee) ? fromFee : 1
+  }
+  /** 本单有效单位 / 数量：草稿 → 覆盖值 → 自动抓取值（顺序固定） */
+  const effectiveUnitOf = (name: string): string => {
+    if (unitDrafts[name] !== undefined) return unitDrafts[name]
+    const overridden = overrides?.[name]?.unit
+    return typeof overridden === 'string' && overridden.trim() !== '' ? overridden : autoUnitOf(name)
+  }
+  const effectiveQuantityOf = (name: string): number | null => {
+    if (quantityDrafts[name] !== undefined) {
+      const value = Number(quantityDrafts[name])
+      return quantityDrafts[name].trim() !== '' && Number.isFinite(value) && value > 0 ? value : null
+    }
+    const overridden = overrides?.[name]?.quantity
+    if (typeof overridden === 'number' && Number.isFinite(overridden) && overridden > 0) {
+      return overridden
+    }
+    return autoQuantityOf(name)
+  }
+  const patchOverride = (name: string, patch: { unit?: string; quantity?: number | null }) => {
+    const prev = overrides ?? {}
+    const current = { ...(prev[name] ?? {}) }
+    if ('unit' in patch) {
+      if (patch.unit && patch.unit.trim() !== '') current.unit = patch.unit.trim()
+      else delete current.unit
+    }
+    if ('quantity' in patch) {
+      const qty = patch.quantity
+      if (typeof qty === 'number' && Number.isFinite(qty) && qty > 0) current.quantity = qty
+      else delete current.quantity
+    }
+    const next = { ...prev }
+    if (Object.keys(current).length === 0) delete next[name]
+    else next[name] = current
+    onChangeOverrides?.(next)
   }
   const saveSpecialPrice = async (name: string) => {
     const raw = (priceDrafts[name] ?? '').trim()
@@ -202,9 +245,14 @@ export default function OrderExtraOptions({
           <div className="space-y-1.5">
             {selected.map((name) => {
               const price = Number(priceDrafts[name] ?? autoPriceOf(name))
-              const quantity = autoQuantityOf(name)
+              const quantity = effectiveQuantityOf(name)
               const subtotal =
-                Number.isFinite(price) && Number.isFinite(quantity) ? price * quantity : null
+                price != null &&
+                Number.isFinite(price) &&
+                quantity != null &&
+                Number.isFinite(quantity)
+                  ? price * quantity
+                  : null
               return (
                 <div
                   key={name}
@@ -238,16 +286,69 @@ export default function OrderExtraOptions({
                   <input
                     data-testid={`special-option-fee-unit-${name}`}
                     aria-label={`${name} 单位`}
-                    value={autoUnitOf(name)}
-                    readOnly
-                    className="h-8 w-full min-w-0 rounded border border-neutral-300 bg-neutral-50 px-2 text-xs text-neutral-700 focus:outline-none"
+                    value={effectiveUnitOf(name)}
+                    onChange={(e) =>
+                      setUnitDrafts((prev) => ({ ...prev, [name]: e.target.value }))
+                    }
+                    onBlur={() => {
+                      const raw = (unitDrafts[name] ?? '').trim()
+                      setUnitDrafts((prev) => {
+                        const next = { ...prev }
+                        delete next[name]
+                        return next
+                      })
+                      if (raw === '') {
+                        if (overrides?.[name]?.unit !== undefined) patchOverride(name, { unit: '' })
+                        return
+                      }
+                      if (raw === (overrides?.[name]?.unit ?? autoUnitOf(name))) return
+                      patchOverride(name, { unit: raw })
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                    }}
+                    className="h-8 w-full min-w-0 rounded border border-neutral-300 px-2 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                   />
                   <input
+                    type="text"
+                    inputMode="decimal"
                     data-testid={`special-option-fee-quantity-${name}`}
                     aria-label={`${name} 数量`}
-                    value={String(quantity)}
-                    readOnly
-                    className="h-8 w-full min-w-0 rounded border border-neutral-300 bg-neutral-50 px-2 text-xs tabular-nums text-neutral-700 focus:outline-none"
+                    value={
+                      quantityDrafts[name] ??
+                      String(overrides?.[name]?.quantity ?? autoQuantityOf(name))
+                    }
+                    onChange={(e) =>
+                      setQuantityDrafts((prev) => ({ ...prev, [name]: e.target.value }))
+                    }
+                    onBlur={() => {
+                      const raw = quantityDrafts[name]
+                      if (raw === undefined) return
+                      setQuantityDrafts((prev) => {
+                        const next = { ...prev }
+                        delete next[name]
+                        return next
+                      })
+                      const trimmed = raw.trim()
+                      const value = Number(trimmed)
+                      if (trimmed === '') {
+                        if (overrides?.[name]?.quantity !== undefined) {
+                          patchOverride(name, { quantity: null })
+                        }
+                        return
+                      }
+                      if (!Number.isFinite(value) || value <= 0) {
+                        toast.error('特殊加工数量须大于 0')
+                        return
+                      }
+                      const current = overrides?.[name]?.quantity ?? autoQuantityOf(name)
+                      if (value === current) return
+                      patchOverride(name, { quantity: value })
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                    }}
+                    className="h-8 w-full min-w-0 rounded border border-neutral-300 px-2 text-xs tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                   />
                   <span
                     data-testid={`special-option-fee-amount-${name}`}

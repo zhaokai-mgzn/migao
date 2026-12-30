@@ -37,6 +37,7 @@ import {
   type AutoFeatureDecision,
   type OrderLineItem,
   type ProcessingFeeManualRow,
+  type SpecialOptionOverride,
 } from '@/lib/order-create/types'
 import {
   OPEN_COUNT_LABEL,
@@ -142,6 +143,8 @@ export interface LineItemBlockProps {
   onChangeInstallRoom: (room: string) => void
   /** issue #10849：特殊加工费用保存到设置后通知页面刷新取价 */
   onSpecialOptionPriceSaved?: () => void
+  /** issue #10908：本单特殊选项「单位 / 数量」手改覆盖（只进行状态，不写回目录） */
+  onChangeSpecialOptionOverrides?: (next: Record<string, SpecialOptionOverride>) => void
   /** issue #10894：推导弹窗受页面控制（入口已移到组级「净尺寸」窗高后面） */
   inferenceOpen?: boolean
   onInferenceOpenChange?: (open: boolean) => void
@@ -178,6 +181,7 @@ export function LineItemBlock({
   onChangeRemark,
   onChangeInstallRoom,
   onSpecialOptionPriceSaved,
+  onChangeSpecialOptionOverrides,
   inferenceOpen: inferenceOpenProp,
   onInferenceOpenChange,
   specPicker,
@@ -1296,6 +1300,8 @@ export function LineItemBlock({
                     (feeRow?.processingFeeDetail as Record<string, unknown> | undefined)
                       ?.special_options
                   )}
+                  overrides={line.specialOptionOverrides}
+                  onChangeOverrides={onChangeSpecialOptionOverrides}
                 />
               </div>
 
