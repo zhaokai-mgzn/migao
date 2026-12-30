@@ -251,13 +251,12 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(headerModule.parentElement?.parentElement).toBe(qr.parentElement)
       expect(qr.parentElement?.className).toContain('items-start')
       expect(screen.getByTestId('doc-title').compareDocumentPosition(headerModule) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      // issue #10919：表头三行整体高度 = 收款码高度 20mm；列宽规则按行独立
+      // issue #10919：表头三行整体高度 = 收款码高度 20mm；issue #10961：行2/行3 六个信息框等宽
       expect(headerModule.style.height).toBe('20mm')
       expect((screen.getByAltText('收款码') as HTMLImageElement).className).toContain('h-[20mm]')
       expect(row1.style.gridTemplateColumns).toContain('max-content max-content minmax(0px, 1fr)')
-      expect(row2.style.gridTemplateColumns).toContain('max-content max-content minmax(0px, 1fr)')
-      expect(row3.style.gridTemplateColumns).toContain('max-content minmax(0px, 1fr) max-content')
-      expect(row3.style.gridTemplateColumns).toContain('max-content minmax(0px, 1fr) max-content')
+      expect(row2.style.gridTemplateColumns).toContain('repeat(3, minmax(0px, 1fr))')
+      expect(row3.style.gridTemplateColumns).toContain('repeat(3, minmax(0px, 1fr))')
     })
 
     it('纸面标题 = 公司名称 + 单据名，同一行（issue #9972）', () => {

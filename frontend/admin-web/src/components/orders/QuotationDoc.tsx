@@ -383,8 +383,8 @@ export default function QuotationDoc({
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
           {/* issue #10919 / #10945：三行表头整体高度 = 右侧收款码高度（20mm），每行各 1/3；
-              行1 客户/电话按内容收窄、地址拉长；行2 订单号/交付日期按内容收窄、物流拉长；
-              行3 下单日期/制单人按内容收窄、备注拉长。 */}
+              行1 客户/电话按内容收窄、地址拉长；issue #10961：行2（订单号/交付日期/物流）与
+              行3（下单日期/备注/制单人）的六个信息框等宽，每行三字段分别等宽。 */}
           <div
             className="quotation-header-table w-full border border-neutral-400"
             style={{ height: '20mm' }}
@@ -398,9 +398,9 @@ export default function QuotationDoc({
                 style={{
                   height: 'calc(20mm / 3)',
                   gridTemplateColumns:
-                    rowIdx === 0 || rowIdx === 1
+                    rowIdx === 0
                       ? 'max-content max-content minmax(0, 1fr)'
-                      : 'max-content minmax(0, 1fr) max-content',
+                      : 'repeat(3, minmax(0, 1fr))',
                 }}
               >
                 {row.map((field, cellIdx) => (
