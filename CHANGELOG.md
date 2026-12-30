@@ -1,4 +1,10 @@
 # 变更日志
+### 新增订单页文案：添加其他费用 / 其他费用名称 / 特殊加工名称（2026-12-30，issue #10912、#10913）
+
+- 「添加自定义费用」按钮改为「添加其他费用」；展开后的表头与输入框 aria-label「自定义收费名称」改为「其他费用名称」，必填校验提示同步为「请输入其他费用名称」。
+- 特殊加工费用明细表头「特殊选项名称」改为「特殊加工名称」。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx`、`frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx`、`tests/e2e/specs/orders/order-create.spec.ts`（文案断言同步）。
+
 ### 新增订单页：特殊加工的单位和数量允许修改（2026-12-30，issue #10908）
 
 - 新增订单页「特殊加工」费用明细里，单位 / 数量由只读改为可编辑（失焦或回车提交）；修改只作用于本单（随 `processingInfo.specialOptionOverrides` 落库/试算，不写回生产设置目录），小计与加工费按新单位/数量联动重算。

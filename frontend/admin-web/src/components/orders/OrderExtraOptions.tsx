@@ -235,7 +235,7 @@ export default function OrderExtraOptions({
       {selected.length > 0 && (
         <div className="mt-2" data-testid="special-option-fees">
           <div className="grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2 pb-1 text-[11px] text-neutral-400">
-            <span>特殊选项名称</span>
+            <span>特殊加工名称</span>
             <span>单价(元)</span>
             <span>单位</span>
             <span>数量</span>

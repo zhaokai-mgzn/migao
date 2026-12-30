@@ -1305,7 +1305,7 @@ export function LineItemBlock({
                 />
               </div>
 
-              {/* issue #10840：手工加工费行 + 「添加自定义费用」移到「特殊选项」下方（原在加工费组合块内）。 */}
+              {/* issue #10840：手工加工费行 + 「添加其他费用」移到「特殊选项」下方（原在加工费组合块内）。 */}
               {!isFabricLine && (
                 <div className="mt-4 pt-4 border-t border-neutral-100" data-testid="manual-fee-section">
                   {/* **本单手工加工费行**（issue #9835 第 2 项；issue #9985 加单位 / 数量）：
@@ -1319,7 +1319,7 @@ export function LineItemBlock({
                       <div
                         className={`grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2 pb-1 ${FONT_PX_11} text-neutral-400`}
                       >
-                        <span>自定义收费名称</span>
+                        <span>其他费用名称</span>
                         <span>单价(元)</span>
                         <span>单位</span>
                         <span>数量</span>
@@ -1345,7 +1345,7 @@ export function LineItemBlock({
                               <div className="grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2">
                                 <input
                                   data-testid="manual-fee-name"
-                                  aria-label="自定义收费名称"
+                                  aria-label="其他费用名称"
                                   placeholder="输入要收费的项目名称，如打孔/安装费等"
                                   maxLength={40}
                                   value={row.name}
@@ -1503,7 +1503,7 @@ export function LineItemBlock({
                     }
                     className="mt-2 inline-flex items-center rounded border border-dashed border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:border-primary-500 hover:text-primary-600"
                   >
-                    添加自定义费用
+                    添加其他费用
                   </button>
                 </div>
               )}

@@ -484,14 +484,14 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.getByText('特殊加工')).toBeTruthy()
     expect(screen.getByTestId('line-item-remark')).toBeTruthy()
     expect(screen.getByTestId('line-item-install-room')).toBeTruthy()
-    // ③ issue #10840 新顺序：安装位置在备注之前；「添加自定义费用」在特殊选项下方
+    // ③ issue #10840 新顺序：安装位置在备注之前；「添加其他费用」在特殊选项下方
     const install = screen.getByTestId('line-item-install-room')
     const remark = screen.getByTestId('line-item-remark')
     expect(
       Boolean(install.compareDocumentPosition(remark) & Node.DOCUMENT_POSITION_FOLLOWING)
     ).toBe(true)
     const special = screen.getByTestId('special-options')
-    const addFee = screen.getByRole('button', { name: '添加自定义费用' })
+    const addFee = screen.getByRole('button', { name: '添加其他费用' })
     expect(
       Boolean(special.compareDocumentPosition(addFee) & Node.DOCUMENT_POSITION_FOLLOWING)
     ).toBe(true)
@@ -523,24 +523,24 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(appearsBefore(hint, within(step3).getByTestId('processing-item-list'))).toBe(true)
   })
 
-  it('issue #10860：特殊加工点选不自动计入「添加自定义费用」（manual-fee-rows 不因点选出现）', async () => {
+  it('issue #10860：特殊加工点选不自动计入「添加其他费用」（manual-fee-rows 不因点选出现）', async () => {
     await setupLine()
     fireEvent.click(screen.getByRole('button', { name: '加铅块' }))
     expect(screen.getByTestId('special-option-fees')).toBeInTheDocument()
     expect(screen.queryByTestId('manual-fee-rows')).toBeNull()
     // 添加入口仍独立可用
-    fireEvent.click(screen.getByRole('button', { name: '添加自定义费用' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加其他费用' }))
     expect(screen.getByTestId('manual-fee-rows')).toBeInTheDocument()
   })
 
-  it('issue #10843：「特殊选项」改名「特殊加工」；「加工费名称」改名「自定义收费名称」', async () => {
+  it('issue #10843：「特殊选项」改名「特殊加工」；「加工费名称」改名「其他费用名称」', async () => {
     await setupLine()
     expect(screen.getByText('特殊加工')).toBeInTheDocument()
     expect(screen.queryByText('特殊选项')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '添加自定义费用' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加其他费用' }))
     const rows = screen.getByTestId('manual-fee-rows')
-    expect(within(rows).getByText('自定义收费名称')).toBeInTheDocument()
-    expect(screen.getByLabelText('自定义收费名称')).toBeInTheDocument()
+    expect(within(rows).getByText('其他费用名称')).toBeInTheDocument()
+    expect(screen.getByLabelText('其他费用名称')).toBeInTheDocument()
     expect(within(rows).queryByText('加工费名称')).toBeNull()
   })
 

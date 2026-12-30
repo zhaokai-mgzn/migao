@@ -511,7 +511,7 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     const block = await screen.findByTestId('processing-fee-combinations')
     expect(screen.getByTestId('manual-fee-add')).toBeInTheDocument()
     expect(within(block).queryByTestId('fee-price-edit')).toBeNull()
-    expect(screen.getByTestId('manual-fee-add')).toHaveTextContent('添加自定义费用')
+    expect(screen.getByTestId('manual-fee-add')).toHaveTextContent('添加其他费用')
   })
 
   // ── 独立复核（issue #4878）补的两条资金路径回归 ──────────────────────────────
@@ -1183,7 +1183,7 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
 
     await submit()
     await waitFor(() =>
-      expect(screen.getByTestId('manual-fee-name-error').textContent).toBe('请输入自定义收费名称')
+      expect(screen.getByTestId('manual-fee-name-error').textContent).toBe('请输入其他费用名称')
     )
     expect(screen.getByTestId('manual-fee-price-error').textContent).toBe(
       '加工费单价须为不小于 0 的数字'
