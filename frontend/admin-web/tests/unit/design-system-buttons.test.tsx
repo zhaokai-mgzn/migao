@@ -65,6 +65,61 @@ function nakedPrimaryButtons(): Record<string, number> {
   return nakedPrimaryButtonsIn(sources)
 }
 
+/** 取从 `start` 开始的 JSX 开标签（按花括号深度到 `>` 为止）—— 属性再多也不会像定长窗口那样漏扫。 */
+function jsxOpenTag(source: string, start: number): string {
+  let depth = 0
+  let quote: string | null = null
+  for (let i = start; i < source.length; i++) {
+    const c = source[i]
+    if (quote) {
+      if (c === '\\') {
+        i += 1
+        continue
+      }
+      if (c === quote) quote = null
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      quote = c
+      continue
+    }
+    if (c === '{') depth += 1
+    else if (c === '}') depth = Math.max(0, depth - 1)
+    else if (c === '>' && depth === 0) return source.slice(start, i + 1)
+  }
+  return source.slice(start)
+}
+
+/**
+ * 裸 `<button>` 且开标签里自带**描边 chrome**（`border-neutral-300`）的动作按钮 → `{ 'src/…': 条数 }`。
+ *
+ * 用户 2026-12-30 截图：特殊选项页签的「新增特殊选项 / 刷新」是裸 `<button>` 手写 `h-8 rounded
+ * border-neutral-300 px-2.5 text-xs`，绕过了只扫主色 chrome 的旧判据（issue #10876）。
+ * `aria-pressed` 的切换芯片（开 / 关两态）是另一类控件，不在本判据射程。
+ */
+function nakedOutlinedButtonsIn(sources: Record<string, string>): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const [rel, text] of Object.entries(sources)) {
+    const code = stripComments(text)
+    const re = /<button\b/g
+    let m: RegExpExecArray | null
+    while ((m = re.exec(code))) {
+      const tag = jsxOpenTag(code, m.index)
+      if (!tag.includes('border-neutral-300')) continue
+      if (tag.includes('aria-pressed')) continue
+      counts[rel] = (counts[rel] ?? 0) + 1
+    }
+  }
+  return counts
+}
+
+/** 真语料：与注入副本走同一个纯函数 */
+function nakedOutlinedButtons(): Record<string, number> {
+  const sources: Record<string, string> = {}
+  for (const file of walk(SRC)) sources[file.replace(`${SRC}/`, 'src/')] = readFileSync(file, 'utf-8')
+  return nakedOutlinedButtonsIn(sources)
+}
+
 /**
  * **冻结台账（只许缩短）**：现取 10 处（2026-10-18），逐条都是历史存量。
  *
@@ -79,6 +134,36 @@ const NAKED_PRIMARY_LEDGER: Record<string, number> = {
   'src/components/chat/MessageInput.tsx': 2,
   'src/components/chat/InteractiveMessage.tsx': 2,
   'src/components/production/CuttingHeightConfigPanel.tsx': 1,
+}
+
+/**
+ * **描边裸按钮冻结台账（只许缩短）**：现取 39 处 / 21 个文件（2026-12-30，issue #10876）。
+ *
+ * 新增文件 / 同一文件变多 ⇒ 红（并具名文件）——用 `Button variant="secondary"`；
+ * 收小之后台账**可以**再减一行（那是允许的方向），不要为了绿而往里加。
+ */
+const NAKED_OUTLINED_LEDGER: Record<string, number> = {
+  'src/app/(dashboard)/after-sales/page.tsx': 2,
+  'src/app/(dashboard)/finance/page.tsx': 1,
+  'src/app/(dashboard)/inbound-orders/page.tsx': 1,
+  'src/app/(dashboard)/orders/[id]/OrderDetail.tsx': 1,
+  'src/app/(dashboard)/orders/new/page.tsx': 2,
+  'src/app/(dashboard)/orders/page.tsx': 3,
+  'src/app/(dashboard)/outbound-orders/page.tsx': 1,
+  'src/app/(dashboard)/stock-ledger/page.tsx': 3,
+  'src/app/register/page.tsx': 2,
+  'src/components/image-recognize/OrderLinePicker.tsx': 1,
+  'src/components/orders/PrintDocPreview.tsx': 1,
+  'src/components/orders/ProcessingOrderBlock.tsx': 1,
+  'src/components/orders/order-create/LineItemBlock.tsx': 2,
+  'src/components/orders/order-create/ProductGroupBlock.tsx': 5,
+  'src/components/production-config/FeeCombinationsPanel.tsx': 1,
+  'src/components/production-config/OperationPricePanel.tsx': 2,
+  'src/components/production/CuttingHeightConfigPanel.tsx': 2,
+  'src/components/production/QualityCheckForm.tsx': 1,
+  'src/components/products/SkuMatrix.tsx': 2,
+  'src/components/ui/Pagination.tsx': 3,
+  'src/components/ui/SearchPanel.tsx': 2,
 }
 
 describe('按钮只有一种形态（issue #7184）', () => {
@@ -155,5 +240,46 @@ describe('按钮只有一种形态（issue #7184）', () => {
       .filter(([file, n]) => n > (NAKED_PRIMARY_LEDGER[file] ?? 0))
       .map(([file, n]) => `${file}（现取 ${n} > 台账 ${NAKED_PRIMARY_LEDGER[file] ?? 0}）`)
     expect(grew, '同一文件里又长出一个主色裸按钮 ⇒ 用 Button').toEqual([])
+  })
+
+  it('判别力自证：裸描边 button（属性再长）⇒ 命中；切换芯片 / Button 调用 / 注释 ⇒ 不命中', () => {
+    const longProps = Array.from({ length: 40 }, (_, i) => `data-x${i}="v"`).join(' ')
+    expect(
+      nakedOutlinedButtonsIn({
+        'src/x.tsx': `<button ${longProps} className="h-8 rounded border border-neutral-300 px-2.5 text-xs">新增</button>`,
+      }),
+      '真违规必须被抓到（属性超过 400 字符也不得漏扫）',
+    ).toEqual({ 'src/x.tsx': 1 })
+
+    expect(
+      nakedOutlinedButtonsIn({
+        'src/toggle.tsx': `<button aria-pressed={on} className="rounded-full border border-neutral-300">可选</button>`,
+      }),
+      'aria-pressed 切换芯片不在射程',
+    ).toEqual({})
+
+    expect(
+      nakedOutlinedButtonsIn({
+        'src/z.tsx': `<Button variant="secondary" className="border-neutral-300">刷新</Button>`,
+      }),
+      '走原语的调用不该红',
+    ).toEqual({})
+
+    expect(
+      nakedOutlinedButtonsIn({
+        'src/y.tsx': `// 改前长这样：<button className="border-neutral-300">刷新</button>\nconst a = 1`,
+      }),
+      '注释里的历史说明不该红',
+    ).toEqual({})
+  })
+
+  it('🔴 裸 `<button>` 不得手写描边 chrome（台账只许缩短，issue #10876）', () => {
+    const current = nakedOutlinedButtons()
+    const outside = Object.keys(current).filter((file) => !(file in NAKED_OUTLINED_LEDGER))
+    expect(outside, '这些文件里的裸 <button> 自己拼了描边 chrome ⇒ 用 Button variant="secondary"').toEqual([])
+    const grew = Object.entries(current)
+      .filter(([file, n]) => n > (NAKED_OUTLINED_LEDGER[file] ?? 0))
+      .map(([file, n]) => `${file}（现取 ${n} > 台账 ${NAKED_OUTLINED_LEDGER[file] ?? 0}）`)
+    expect(grew, '同一文件里又长出一个描边裸按钮 ⇒ 用 Button').toEqual([])
   })
 })

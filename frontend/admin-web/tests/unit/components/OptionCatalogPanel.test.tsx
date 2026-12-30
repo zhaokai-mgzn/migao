@@ -385,4 +385,43 @@ describe('特殊选项配置面板（issue #10393）', () => {
       }),
     )
   })
+
+  it('工具栏按钮走共享 Button：刷新 secondary 在左、新增 primary 在最右（issue #10876）', async () => {
+    render(<OptionCatalogPanel />)
+    const refresh = await screen.findByTestId('option-catalog-refresh')
+    const create = screen.getByTestId('option-catalog-new')
+
+    // 同一动作层级同一形态：都来自共享 Button（sm = h-8 / text-sm / rounded-lg）
+    for (const el of [refresh, create]) {
+      expect(el.className).toContain('rounded-lg')
+      expect(el.className).toContain('h-8')
+      expect(el.className).toContain('text-sm')
+    }
+    expect(create.className).toContain('bg-primary-600')
+    expect(create.className).toContain('text-white')
+    expect(refresh.className).toContain('bg-white')
+    expect(refresh.className).toContain('border-neutral-300')
+
+    // 次操作在左、主操作在最右
+    expect(
+      refresh.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    // 图标走 icon slot（图标在文字前、带统一间距）
+    expect(create.querySelector('[data-testid^="icon-"]')).not.toBeNull()
+    expect(refresh.querySelector('[data-testid^="icon-"]')).not.toBeNull()
+  })
+
+  it('整体版式对齐「加工项」页签：卡片 + 头部条数 + 列表表头（issue #10876）', async () => {
+    render(<OptionCatalogPanel />)
+    await screen.findByTestId('option-catalog-table')
+    expect(screen.getByTestId('option-catalog-panel').className).toContain('rounded-lg')
+    expect(screen.getByTestId('option-catalog-panel').className).toContain('border-neutral-200')
+    expect(screen.getByTestId('option-catalog-panel').className).toContain('bg-white')
+    expect(screen.getByTestId('option-catalog-total')).toHaveTextContent('3 项')
+    const head = screen.getByTestId('option-catalog-table').querySelector('thead tr')
+    expect(head?.className).toContain('bg-neutral-50/60')
+    expect(head?.querySelector('th')?.className).toContain('text-sm')
+    expect(head?.querySelector('th')?.className).toContain('font-semibold')
+  })
 })

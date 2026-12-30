@@ -13,10 +13,11 @@
  */
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { AlertCircle, Plus, RefreshCw } from 'lucide-react'
 import { usePermission } from '@/lib/permission'
-import { Modal } from '@/components/ui'
+import { Button, Modal } from '@/components/ui'
 import RowActionLink from '@/components/ui/RowActionLink'
-import { FIELD_CONTROL } from '@/components/ui/FormPanel'
+import { Field, FIELD_CONTROL } from '@/components/ui/FormPanel'
 import { SELECT_CONTROL } from '@/components/ui/Select'
 import {
   useOptionCatalog,
@@ -224,90 +225,102 @@ export default function OptionCatalogPanel() {
   const autoEditGroup = groups?.find((entry) => entry.key === autoEditKey) ?? null
 
   return (
-    <section className="space-y-4" data-testid="option-catalog-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-neutral-500">
-          下单可加选：对客价 · 是否可选 · 专属水洗唛 · 额外算料
-        </p>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
+    <section className="rounded-lg border border-neutral-200 bg-white" data-testid="option-catalog-panel">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 px-4 py-3">
+        <div className="flex items-baseline gap-2">
+          <span className="text-sm text-neutral-500" data-testid="option-catalog-total">
+            {groups?.length ?? 0} 项
+          </span>
+        </div>
+        {/* 次操作（刷新）在左、主操作（新增）在最右 —— 与「加工项」页签同一形态（ui-button-standard §2） */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={reload}
+            disabled={loading || busyKey !== null || creating || deleting}
+            data-testid="option-catalog-refresh"
+            icon={<RefreshCw className="h-4 w-4" />}
+          >
+            刷新
+          </Button>
+          <Button
+            size="sm"
             onClick={openCreate}
             disabled={!canManage || loading || creating || deleting || busyKey !== null}
             data-testid="option-catalog-new"
             data-write-exit="special-options"
-            className="h-8 rounded border border-neutral-300 px-2.5 text-xs text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
+            icon={<Plus className="h-4 w-4" />}
           >
             新增特殊选项
-          </button>
-          <button
-            type="button"
-            onClick={reload}
-            disabled={loading || busyKey !== null || creating || deleting}
-            data-testid="option-catalog-refresh"
-            className="h-8 rounded border border-neutral-300 px-2.5 text-xs text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
-          >
-            刷新
-          </button>
+          </Button>
         </div>
       </div>
 
       {!canManage && (
         <p
           data-testid="option-catalog-readonly-hint"
-          className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+          className="mx-4 mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
         >
           当前岗位只能查看特殊选项；新增 / 修改 / 删除需要「生产配置」（processing:manage）权限。
         </p>
       )}
 
-      {loading && (
-        <p data-testid="option-catalog-loading" className="py-8 text-center text-sm text-neutral-400">
-          加载中…
-        </p>
-      )}
-
-      {!loading && error && (
+      {error ? (
         <div
           data-testid="option-catalog-error"
-          className="flex items-center justify-between gap-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600"
+          className="m-4 flex items-center gap-2 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"
         >
+          <AlertCircle className="h-4 w-4" />
           <span>特殊选项配置读取失败，请重试（不是没有配置）。</span>
-          <button
-            type="button"
-            onClick={reload}
-            data-testid="option-catalog-retry"
-            className="rounded border border-red-300 px-2 py-1 text-xs hover:bg-red-100"
-          >
+          <Button variant="secondary" size="sm" onClick={reload} data-testid="option-catalog-retry">
             重试
-          </button>
+          </Button>
         </div>
-      )}
-
-      {!loading && !error && groups && groups.length === 0 && (
-        <p
-          data-testid="option-catalog-empty"
-          className="rounded border border-neutral-200 bg-neutral-50 px-3 py-8 text-center text-sm text-neutral-400"
-        >
-          还没有特殊选项 —— 点右上「新增特殊选项」建一个。
-        </p>
-      )}
-
-      {!loading && !error && groups && groups.length > 0 && (
+      ) : (
         <div className="overflow-x-auto">
-          <table className="list-table w-full text-sm" data-testid="option-catalog-table">
+          <table className="list-table w-full border-collapse" data-testid="option-catalog-table">
             <thead>
-              <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
-                <th className="py-2 pr-4 font-medium whitespace-nowrap">特殊选项</th>
-                <th className="py-2 pr-4 font-medium whitespace-nowrap">对客单价</th>
-                <th className="py-2 pr-4 font-medium whitespace-nowrap">下单可选</th>
-                <th className="py-2 pr-4 font-medium whitespace-nowrap">专属水洗唛</th>
-                <th className="py-2 pr-4 font-medium whitespace-nowrap">额外算料</th>
-                <th className="py-2 pr-4 font-medium whitespace-nowrap">操作</th>
+              <tr className="border-b border-neutral-200 bg-neutral-50/60">
+                <th className="whitespace-nowrap px-4 py-3 text-left text-sm font-semibold text-neutral-900">
+                  特殊选项
+                </th>
+                <th className="whitespace-nowrap px-4 py-3 text-left text-sm font-semibold text-neutral-900">
+                  对客单价
+                </th>
+                <th className="whitespace-nowrap px-4 py-3 text-left text-sm font-semibold text-neutral-900">
+                  下单可选
+                </th>
+                <th className="whitespace-nowrap px-4 py-3 text-left text-sm font-semibold text-neutral-900">
+                  专属水洗唛
+                </th>
+                <th className="whitespace-nowrap px-4 py-3 text-left text-sm font-semibold text-neutral-900">
+                  额外算料
+                </th>
+                <th className="whitespace-nowrap px-4 py-3 text-left text-sm font-semibold text-neutral-900">
+                  操作
+                </th>
               </tr>
             </thead>
             <tbody>
-              {groups.map((group) => {
+              {loading && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-12 text-center text-neutral-500">
+                    <div className="flex items-center justify-center gap-2">
+                      <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary-600 border-t-transparent" />
+                      加载中...
+                    </div>
+                  </td>
+                </tr>
+              )}
+              {!loading && groups && groups.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-12 text-center text-sm text-neutral-400">
+                    <span data-testid="option-catalog-empty">暂无特殊选项</span>
+                  </td>
+                </tr>
+              )}
+              {!loading && groups && groups.length > 0 && groups.map((group) => {
                 const busy = busyKey === group.key
                 const editing = editingKey === group.key
                 const label = group.key
@@ -315,12 +328,12 @@ export default function OptionCatalogPanel() {
                   <tr
                     key={group.key}
                     data-testid={`option-catalog-row-${group.key}`}
-                    className="border-b border-neutral-100 align-top"
+                    className="border-b border-neutral-100 align-top hover:bg-neutral-50/40"
                   >
-                    <td className="py-3 pr-4">
+                    <td className="px-4 py-3">
                       <div className="font-medium text-neutral-900">{label}</div>
                     </td>
-                    <td className="py-3 pr-4">
+                    <td className="px-4 py-3">
                       {editing ? (
                         <div className="space-y-1">
                           <div className="flex items-center gap-1.5">
@@ -425,7 +438,7 @@ export default function OptionCatalogPanel() {
                         </div>
                       )}
                     </td>
-                    <td className="py-3 pr-4">
+                    <td className="px-4 py-3">
                       <button
                         type="button"
                         aria-pressed={group.order_enabled}
@@ -446,7 +459,7 @@ export default function OptionCatalogPanel() {
                         {group.order_enabled ? '可选' : '已隐藏'}
                       </button>
                     </td>
-                    <td className="py-3 pr-4">
+                    <td className="px-4 py-3">
                       <button
                         type="button"
                         aria-pressed={group.wash_label_print}
@@ -467,25 +480,25 @@ export default function OptionCatalogPanel() {
                         {group.wash_label_print ? '打印' : '不打印'}
                       </button>
                     </td>
-                    <td className="py-3 pr-4">
-                      <button
-                        type="button"
+                    <td className="px-4 py-3">
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         aria-label={`配置「${group.key}」自动加工费`}
                         data-testid={`option-catalog-auto-${group.key}`}
                         data-write-exit="special-options"
                         disabled={!canManage || busy || creating || deleting}
                         onClick={() => openAutoEdit(group)}
-                        className="whitespace-nowrap rounded border border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
                       >
                         {summarizeAddonRules(group.calc_rule, group.fee_rule) ? '已配置' : '配置'}
-                      </button>
+                      </Button>
                       <div className="mt-1 max-w-56 text-xs text-neutral-400">
                         {summarizeAddonRules(group.calc_rule, group.fee_rule) || '未配置'}
                       </div>
                     </td>
-                    <td className="py-3 pr-4">
+                    <td className="px-4 py-3">
                       <RowActionLink
-                        size="xs"
+                        size="sm"
                         tone="danger"
                         data-testid={`option-catalog-delete-${group.key}`}
                         disabled={!canManage || busy || creating || deleting}
@@ -510,33 +523,28 @@ export default function OptionCatalogPanel() {
         title="新增特殊选项"
         footer={
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               disabled={creating}
               data-testid="option-catalog-create-cancel"
               onClick={() => setCreateOpen(false)}
-              className="h-9 rounded border border-neutral-300 px-4 text-sm text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
             >
               取消
-            </button>
-            <button
-              type="button"
-              disabled={creating || !canManage}
+            </Button>
+            <Button
+              loading={creating}
+              disabled={!canManage}
               data-testid="option-catalog-create-submit"
               data-write-exit="special-options"
               onClick={() => void submitCreate()}
-              className="h-9 rounded bg-primary-600 px-4 text-sm text-white hover:bg-primary-700 disabled:opacity-50"
             >
               保存
-            </button>
+            </Button>
           </div>
         }
       >
         <div className="space-y-3 text-sm">
-          <div>
-            <label className="mb-1 block text-neutral-600" htmlFor="option-catalog-create-name">
-              选项名称
-            </label>
+          <Field label="选项名称" htmlFor="option-catalog-create-name">
             <input
               id="option-catalog-create-name"
               aria-label="选项名称"
@@ -549,11 +557,8 @@ export default function OptionCatalogPanel() {
               }}
               className={FIELD_CONTROL}
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-neutral-600" htmlFor="option-catalog-create-price">
-              对客单价
-            </label>
+          </Field>
+          <Field label="对客单价" htmlFor="option-catalog-create-price">
             <div className="flex items-center gap-1.5">
               <input
                 id="option-catalog-create-price"
@@ -587,7 +592,7 @@ export default function OptionCatalogPanel() {
                 ))}
               </select>
             </div>
-          </div>
+          </Field>
           {createReason !== '' && (
             <p data-testid="option-catalog-create-reason" className="text-xs text-red-600">
               {createReason}
@@ -604,25 +609,24 @@ export default function OptionCatalogPanel() {
         title="删除特殊选项"
         footer={
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               disabled={deleting}
               data-testid="option-catalog-delete-cancel"
               onClick={() => setDeleteTarget(null)}
-              className="h-9 rounded border border-neutral-300 px-4 text-sm text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
             >
               取消
-            </button>
-            <button
-              type="button"
-              disabled={deleting || !canManage}
+            </Button>
+            <Button
+              variant="danger"
+              loading={deleting}
+              disabled={!canManage}
               data-testid="option-catalog-delete-confirm"
               data-write-exit="special-options"
               onClick={() => void submitDelete()}
-              className="h-9 rounded bg-red-600 px-4 text-sm text-white hover:bg-red-700 disabled:opacity-50"
             >
               删除
-            </button>
+            </Button>
           </div>
         }
       >
@@ -643,28 +647,26 @@ export default function OptionCatalogPanel() {
         title={`额外算料${autoEditKey ? ` · ${autoEditKey}` : ''}`}
         footer={
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               disabled={savingAuto}
               data-testid="option-catalog-auto-cancel"
               onClick={() => setAutoEditKey(null)}
-              className="h-9 rounded border border-neutral-300 px-4 text-sm text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
             >
               取消
-            </button>
-            <button
-              type="button"
-              disabled={savingAuto || !canManage}
+            </Button>
+            <Button
+              loading={savingAuto}
+              disabled={!canManage}
               data-testid="option-catalog-auto-save"
               data-write-exit="special-options"
               onClick={() => {
                 const group = groups?.find((entry) => entry.key === autoEditKey)
                 if (group) void saveAuto(group)
               }}
-              className="h-9 rounded bg-primary-600 px-4 text-sm text-white hover:bg-primary-700 disabled:opacity-50"
             >
               保存
-            </button>
+            </Button>
           </div>
         }
       >

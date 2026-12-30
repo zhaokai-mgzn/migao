@@ -1,4 +1,11 @@
 # 变更日志
+### 特殊选项页签整体对齐页面规范：卡片 + 标准列表表头 + 共享按钮（2026-12-30，issue #10876）
+
+- 「加工项与分类」→「特殊选项」页签改为与「加工项」页签同一版式：白底卡片 + 头部条数 / 操作行 + 标准列表表头（浅底、14px 半粗、统一单元格内边距）；去掉与列头重复的说明行；加载 / 空态 / 读取失败改为表格行内态。
+- 操作按钮走共享 `Button`：刷新（secondary + 图标，左）、新增特殊选项（primary + 图标，右）；弹窗的取消 / 保存 / 删除与行内「配置」按钮同步走共享原语（danger 不实心）；弹窗字段改走共享 `Field`。
+- 页签条样式与「加工项」页签对齐（`px-4 py-2`、`role="tab"`）。
+- 类级守卫：裸 `<button>` 手写描边 chrome（`border-neutral-300`）⇒ 红（存量 39 处 / 21 个文件冻结台账，只许缩短）；判据 `frontend/admin-web/tests/unit/design-system-buttons.test.tsx`、`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`。
+
 ### 特殊选项「套」改为按当前订单行计费（不再按樘窗去重）（2026-12-30，issue #10875）
 
 - 计价单位「套」= 当前订单行：每条订单行选中该选项各收 1 套，不再按 `craftLineId` 樘窗合并去重（旧口径同樘窗第二行计 0 已作废）。

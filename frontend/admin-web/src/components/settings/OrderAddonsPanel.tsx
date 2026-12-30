@@ -32,14 +32,16 @@ export default function OrderAddonsPanel({
           <button
             key={entry.key}
             type="button"
+            role="tab"
             data-testid={`order-addons-tab-${entry.key}`}
             aria-selected={tab === entry.key}
+            data-state={tab === entry.key ? 'active' : 'inactive'}
             onClick={() => setTab(entry.key)}
             className={
-              'px-3 py-1.5 text-sm border-b-2 -mb-px transition-colors ' +
+              '-mb-px border-b-2 px-4 py-2 text-sm transition-colors ' +
               (tab === entry.key
-                ? 'border-primary-600 text-primary-700 font-medium'
-                : 'border-transparent text-neutral-500 hover:text-neutral-700')
+                ? 'border-primary-600 font-medium text-primary-700'
+                : 'border-transparent text-neutral-500 hover:text-neutral-800')
             }
           >
             {entry.label}
