@@ -305,8 +305,8 @@ describe('LineItemBlock — 部位行', () => {
     // issue #10894：删除按钮位于加工项名称最右侧顶部（absolute top-0 right-0）
     const removeBtn = screen.getByTestId('fee-combination-remove-超高')
     expect(removeBtn.className).toContain('absolute')
-    expect(removeBtn.className).toContain('top-0')
-    expect(removeBtn.className).toContain('right-0')
+    expect(removeBtn.className).toContain('-top-1')
+    expect(removeBtn.className).toContain('-right-1')
     fireEvent.click(removeBtn)
     expect(onAutoFeatureDecision).toHaveBeenCalledWith('超高', 'reject')
     expect(onToggleProcessing).not.toHaveBeenCalled()

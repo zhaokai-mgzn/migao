@@ -1,4 +1,15 @@
 # 变更日志
+### 新增订单页：推导入口与窗高输入框底部对齐，宽高推导出的加工项展示在入口上方（2026-12-30，issue #10905）
+
+- 净尺寸行右侧改为纵向栈：「超高 / 超宽 / 倒幅」等按宽高推导出的加工项在上，「查看用料和加工项推导」入口在下，并与窗高输入框底部对齐（去掉原来的上抬内边距）。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-auto-features.test.tsx`。
+
+### 新增订单页：加工费组合模块字号调大，加工项删除按钮放到名称右上角（2026-12-30，issue #10907）
+
+- 「加工费组合」标题与「根据所选加工项计算：」整块字号由 12px / 11px 调到 14px 及 14px 级，更易辨认。
+- 加工项删除按钮改为绝对定位在名称最右字的顶部右斜方，不再占用行内空间。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx`、`frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx`。
+
 ### 新增订单页：加工费组合「费用小计」与所选加工项同一行展示（2026-12-30，issue #10900）
 
 - 「加工费组合」块里「费用小计」（标签/输入框/元/未定价提示）移到「根据所选加工项计算：」的所选加工项后面，同一 flex-wrap 行展示；组合价目/本单改价/缺选配信息等提示仍跟随其后。

@@ -587,18 +587,27 @@ export function ProductGroupBlock({
                         </div>
                         {errHeight && <p className="mt-1 text-sm text-red-600">{errHeight}</p>}
                       </div>
-                      {/* issue #10894：推导入口放在「净尺寸」窗高输入框后面 */}
-                      {onOpenInference && (
-                        <button
-                          type="button"
-                          data-testid="order-inference-entry"
-                          onClick={() => onOpenInference(first.id)}
-                          className="shrink-0 pb-2 text-xs text-neutral-400 hover:text-neutral-600 underline-offset-2 hover:underline"
+                      {/* issue #10905：按宽高推导出的加工项（超高 / 超宽 / 倒幅…）放在推导入口**上方**；
+                          入口与「窗高」输入框底部对齐（size-row 为 items-end，右侧用纵向栈收口）。
+                          不再加 `pb-2` —— 那会把入口文字顶到输入框底边之上。 */}
+                      {(onOpenInference || sizeAutoBadges) && (
+                        <div
+                          data-testid="size-inference-stack"
+                          className="flex shrink-0 flex-col items-start justify-end gap-1"
                         >
-                          查看用料和加工项推导
-                        </button>
+                          {sizeAutoBadges}
+                          {onOpenInference && (
+                            <button
+                              type="button"
+                              data-testid="order-inference-entry"
+                              onClick={() => onOpenInference(first.id)}
+                              className="shrink-0 text-xs text-neutral-400 hover:text-neutral-600 underline-offset-2 hover:underline"
+                            >
+                              查看用料和加工项推导
+                            </button>
+                          )}
+                        </div>
                       )}
-                      {sizeAutoBadges}
                     </div>
                   )}
                   {/* issue #10763：成品帘提示语按用户要求移除（布料说明保留） */}

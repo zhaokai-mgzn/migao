@@ -599,11 +599,19 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.queryByTestId('craft-plan-candidates')).toBeNull()
   })
 
-  it('issue #10894：「查看用料和加工项推导」入口放在净尺寸窗高输入框后面', async () => {
+  it('issue #10894 / #10905：推导入口与窗高输入框底部对齐，宽高推导出的加工项展示在入口上方', async () => {
     await setupLine()
     const entry = screen.getByRole('button', { name: '查看用料和加工项推导' })
     const sizeRow = screen.getByTestId('size-row')
     expect(sizeRow.contains(entry)).toBe(true)
+    // 入口与宽高推导出的加工项（徽标）同一个纵向栈，栈底随 size-row 的 items-end 对齐窗高输入框底部
+    const stack = screen.getByTestId('size-inference-stack')
+    expect(stack.className).toContain('flex-col')
+    expect(stack.className).toContain('justify-end')
+    expect(sizeRow.className).toContain('items-end')
+    expect(stack.parentElement).toBe(sizeRow)
+    expect(stack.contains(entry)).toBe(true)
+    expect(entry.className).not.toContain('pb-2')
     const heightInput = inputOf('窗高 (米)')
     expect(
       Boolean(heightInput.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING)
