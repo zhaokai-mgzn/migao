@@ -210,7 +210,7 @@ describe('OrderDetail 商品明细展示工艺规格', () => {
 
     const spec = await screen.findByTestId('order-craft-spec')
     expect(within(spec).getByText('用料公式')).toBeInTheDocument()
-    expect(within(spec).getByText('褶倍数公式（倍数法）')).toBeInTheDocument()
+    expect(within(spec).getByText('褶倍数公式')).toBeInTheDocument()
     expect(within(spec).getByText('档位')).toBeInTheDocument()
     expect(within(spec).getByText('经济工艺')).toBeInTheDocument()
   })

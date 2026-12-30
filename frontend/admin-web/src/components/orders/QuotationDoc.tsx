@@ -598,7 +598,7 @@ function SetBlock({
   // 安装位置 / 特殊加工（issue #10903）：套标题右侧固定展示，空值显示「/」
   const installRoom = installRoomText(item.installRoom) || '/'
   const specialOptionsText = specialOptionsTextOf(item.processingInfo) || '/'
-  // 费用构成（issue #10903）：用料*单价 / 加工费 / 特殊工艺 / 自定义加工费（有才展示名称）
+  // 费用构成（issue #10931）：用料*单价 / 加工费 / 特殊加工 / 其他费用
   const specialFees = parseSpecialOptions(
     (feeDetail as Record<string, unknown> | null)?.special_options
   )
@@ -616,7 +616,7 @@ function SetBlock({
       ? manualFeeRows.map((row) => `${row.name} ${moneyWithUnit(row.amount)}`).join('、')
       : '0元'
   const feeLines = [
-    `用料单价：${quantity === null ? '' : `${quantity}米`} × ${formatAmount(item.unitPrice)}`,
+    `用料*单价：${quantity === null ? '' : `${quantity}米`} × ${formatAmount(item.unitPrice)}`,
     `加工费：${moneyWithUnit(combinationFee)}`,
     `特殊加工：${moneyWithUnit(specialFee)}`,
     `其他费用：${otherFeeText}`,

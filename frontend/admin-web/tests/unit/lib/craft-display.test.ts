@@ -101,7 +101,7 @@ describe('craftSpecRows — 订单/快照层（camelCase）', () => {
 
   it('#4876 判据：用料公式 / 档位两行**与下单页表单字段同键同源**（含 snake_case 别名）', () => {
     // ① 键 = 下单页写进 `processingInfo` 的那两个（`formula` / `craftTier`）⇒ 订单详情直读即显示
-    expect(rowValue(craftSpecRows({ formula: 'fullness' }), '用料公式')).toBe('褶倍数公式（倍数法）')
+    expect(rowValue(craftSpecRows({ formula: 'fullness' }), '用料公式')).toBe('褶倍数公式')
     expect(rowValue(craftSpecRows({ craftTier: 'economy' }), '档位')).toBe('经济工艺')
     // ② 快照/报价单口径的 snake_case 别名同样吃（`craft_tier`）—— 一份定义吃两种键名口径
     expect(rowValue(craftSpecRows({ craft_tier: 'standard' }), '档位')).toBe('标准工艺')
