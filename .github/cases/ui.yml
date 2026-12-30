@@ -8949,3 +8949,27 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-237
+    title: "报价单：门幅货号超长格内换行不溢出；用料带米，金额与小计带元"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家预览/打印报价单：查看门幅货号长文本、用料、金额与小计单位"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：门幅货号单元格使用 break-words + whitespace-pre-line（保留门幅/货号两行且超长自动换行），不再使用不换行的 whitespace-pre。执行点 = tests/unit/components/QuotationDoc.test.tsx（issue #10923 用例）。"
+      - "判据 2（会红）：用料值带「米」；加工费/特殊加工/其他费用金额、小计、本套金额及汇总金额（本单总金额/优惠金额/本单应收）带「元」，缺值占位「—」不带单位。执行点 = tests/unit/components/QuotationDoc.test.tsx（issue #10925 用例）+ tests/unit/components/PrintLayoutDensity.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端打印单据版式/文案改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10923 / #10925）：报价单门幅货号超长换行；用料加米、金额与小计加元。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintLayoutDensity.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

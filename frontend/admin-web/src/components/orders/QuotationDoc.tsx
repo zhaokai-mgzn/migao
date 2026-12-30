@@ -177,13 +177,12 @@ const QUOTATION_COLUMN_META: {
   width: number
   align?: 'right'
   nowrap?: boolean
-  pre?: boolean
   bold?: boolean
 }[] = [
   { key: 'curtainType', label: '帘种', width: 6 },
   { key: 'size', label: '宽*高', width: 9, nowrap: true },
   { key: 'processing', label: '工艺加工', width: 25, bold: true },
-  { key: 'spec', label: '门幅货号', width: 20, pre: true },
+  { key: 'spec', label: '门幅货号', width: 20 },
   { key: 'meters', label: '用料', width: 7, align: 'right' },
   { key: 'fee', label: '费用', width: 23 },
   { key: 'subtotal', label: '小计', width: 10, align: 'right' },
@@ -216,6 +215,12 @@ export function formatAmount(amount?: number | null): string {
 }
 
 /** 非空字符串（trim 后）；空串/null/undefined ⇒ null（缺值不渲染） */
+/** 金额 + 单位「元」（缺值占位 — 不加单位） */
+function moneyWithUnit(amount?: number | null): string {
+  const text = formatAmount(amount)
+  return text === QUOTATION_DOC_MISSING ? text : `${text}元`
+}
+
 function textOrNull(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const trimmed = value.trim()
@@ -446,7 +451,7 @@ export default function QuotationDoc({
               本单总金额
             </td>
             <td className="border border-neutral-400 px-2 py-1.5 text-right">
-              {formatAmount(order.totalAmount)}
+              {moneyWithUnit(order.totalAmount)}
             </td>
             {/* 优惠金额：缺值 ⇒ 该格不印（不印 ¥0.00 假优惠），整行仍只保留总金额 + 应收两格 */}
             {hasDiscount && (
@@ -455,13 +460,13 @@ export default function QuotationDoc({
                   优惠金额
                 </td>
                 <td className="border border-neutral-400 px-2 py-1.5 text-right">
-                  {formatAmount(order.discountAmount)}
+                  {moneyWithUnit(order.discountAmount)}
                 </td>
               </>
             )}
             <td className="border border-neutral-400 px-2 py-1.5 w-28 text-neutral-500">本单应收</td>
             <td className="border border-neutral-400 px-2 py-1.5 text-right font-semibold">
-              {formatAmount(order.actualAmount)}
+              {moneyWithUnit(order.actualAmount)}
             </td>
           </tr>
         </tbody>
@@ -590,12 +595,12 @@ function SetBlock({
   const combinationFee = processingFee - manualFeeTotal - specialFee
   const otherFeeText =
     manualFeeRows.length > 0
-      ? manualFeeRows.map((row) => `${row.name} ${formatAmount(row.amount)}`).join('、')
-      : '0'
+      ? manualFeeRows.map((row) => `${row.name} ${moneyWithUnit(row.amount)}`).join('、')
+      : '0元'
   const feeLines = [
-    `用料单价：${quantity ?? ''} × ${formatAmount(item.unitPrice)}`,
-    `加工费：${formatAmount(combinationFee)}`,
-    `特殊加工：${formatAmount(specialFee)}`,
+    `用料单价：${quantity === null ? '' : `${quantity}米`} × ${formatAmount(item.unitPrice)}`,
+    `加工费：${moneyWithUnit(combinationFee)}`,
+    `特殊加工：${moneyWithUnit(specialFee)}`,
     `其他费用：${otherFeeText}`,
   ]
   // 本套金额 = 累计本套小计（每套一行；行小计与段头同一口径）
@@ -609,7 +614,7 @@ function SetBlock({
       case 'curtainType':
         return curtainType
       case 'meters':
-        return quantity ?? ''
+        return quantity === null ? '' : `${quantity}米`
       case 'spec':
         return specLines
       case 'size':
@@ -619,7 +624,7 @@ function SetBlock({
       case 'fee':
         return feeLines.join('\n')
       case 'subtotal':
-        return formatAmount(setSubtotal)
+        return moneyWithUnit(setSubtotal)
       default:
         return null
     }
@@ -646,7 +651,7 @@ function SetBlock({
               特殊加工：{specialOptionsText}
             </span>
           </span>
-          <span className="whitespace-nowrap">本套金额 {formatAmount(setSubtotal)}</span>
+          <span className="whitespace-nowrap">本套金额 {moneyWithUnit(setSubtotal)}</span>
         </div>
       )}
       <table className="w-full border-collapse" style={{ tableLayout: 'fixed' }}>
@@ -672,7 +677,6 @@ function SetBlock({
                 key={column.key}
                 align={column.align}
                 nowrap={column.nowrap}
-                pre={column.pre}
                 className={column.bold ? 'font-bold whitespace-pre-line' : undefined}
               >
                 {valueOf(column.key)}
@@ -746,7 +750,6 @@ function DocTd({
   colSpan,
   className,
   nowrap = false,
-  pre = false,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
@@ -754,15 +757,13 @@ function DocTd({
   className?: string
   /** 不许折行（宽*高列） */
   nowrap?: boolean
-  /** 保留换行且不折行（规格货号：门幅一行、货号—颜色一行） */
-  pre?: boolean
 }) {
   return (
     <td
       colSpan={colSpan}
       className={[
         'border border-neutral-400 px-1.5 py-1 align-top',
-        pre ? 'whitespace-pre' : nowrap ? 'whitespace-nowrap' : 'break-words whitespace-pre-line',
+        nowrap ? 'whitespace-nowrap' : 'break-words whitespace-pre-line',
         align === 'right' ? 'text-right' : 'text-left',
         className || '',
       ].join(' ')}
