@@ -846,19 +846,6 @@ export function LineItemBlock({
                   {errPrice && <p className="mt-1 text-sm text-red-600">{errPrice}</p>}
                 </div>
               </div>
-              {/* issue #10866：查看用料和加工项推导入口移到推导读数（用料 / 用料米数 / 费用小计）行后方 */}
-              {!isFabricLine && (
-                <div className="mt-2 flex justify-end">
-                  <button
-                    type="button"
-                    data-testid="order-inference-entry"
-                    onClick={() => setInferenceOpen(true)}
-                    className="shrink-0 text-xs text-neutral-400 hover:text-neutral-600 underline-offset-2 hover:underline"
-                  >
-                    查看用料和加工项推导
-                  </button>
-                </div>
-              )}
               {/* **识别来的工艺要求**（issue #5794）—— 逐字说出「按图选了什么」，商家一眼可核对
                   （用户口径「根据图中客户要求来决定工艺规格和加工项选择了，**不能选错**」）。 */}
               {line.recognizedCraftText && (
@@ -1171,7 +1158,20 @@ export function LineItemBlock({
                     >
                       {feeCombinationNames.length > 0
                         ? feeCombinationNames.map((name, index) => {
-                            const pi = line.processingItems.find((item) => item.name === name)
+                            // 同名项可能同时存在于加工项目录（未勾选）与系统推导特征中：
+                            // 只有**已勾选**的目录项才走「取消勾选」，否则按系统推导处理（不采纳）。
+                            const handpickedPi = line.processingItems.find(
+                              (item) =>
+                                item.name === name && Boolean(line.selectedProcessing[item.id]?.selected)
+                            )
+                            const autoRow = autoFeatureRows.find(
+                              (row) => row.name === name && !row.rejected
+                            )
+                            const onRemove = handpickedPi
+                              ? () => onToggleProcessing(handpickedPi, false)
+                              : autoRow
+                                ? () => onAutoFeatureDecision(name, 'reject')
+                                : null
                             return (
                               <span
                                 key={`${name}-${index}`}
@@ -1180,13 +1180,13 @@ export function LineItemBlock({
                               >
                                 {index > 0 && <span className="text-neutral-400">{' + '}</span>}
                                 <span>{name}</span>
-                                {pi && (
+                                {onRemove && (
                                   <button
                                     type="button"
                                     data-testid={`fee-combination-remove-${name}`}
                                     aria-label={`删除加工项 ${name}`}
                                     title={`删除加工项 ${name}`}
-                                    onClick={() => onToggleProcessing(pi, false)}
+                                    onClick={onRemove}
                                     className="inline-flex h-4 w-4 items-center justify-center rounded text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
                                   >
                                     ×
@@ -1258,6 +1258,19 @@ export function LineItemBlock({
                   </div>
                 </div>
               )}
+              {/* 查看用料和加工项推导入口放在「加工费组合（系统推导出的加工项）」之后 */}
+              {!isFabricLine && (
+                <div className="mt-2 flex justify-end">
+                  <button
+                    type="button"
+                    data-testid="order-inference-entry"
+                    onClick={() => setInferenceOpen(true)}
+                    className="shrink-0 text-xs text-neutral-400 hover:text-neutral-600 underline-offset-2 hover:underline"
+                  >
+                    查看用料和加工项推导
+                  </button>
+                </div>
+              )}
 
               {/* ===== **特殊选项**（2026-09-29 用户裁定逐字：「其他的这块选择区域归属到加工项
                   区域中，不要单独搞个折叠块了，用户打开加工项区域时一同打开，另外不要命名叫
@@ -1319,7 +1332,7 @@ export function LineItemBlock({
                                 <input
                                   data-testid="manual-fee-name"
                                   aria-label="自定义收费名称"
-                                  placeholder="如 打孔 / 安装费"
+                                  placeholder="输入要收费的项目名称，如打孔/安装费等"
                                   maxLength={40}
                                   value={row.name}
                                   onChange={(e) =>
@@ -1466,14 +1479,11 @@ export function LineItemBlock({
                         {
                           id: genId(),
                           name: '',
-                          // 单价默认取当前商品行的布料单价（用户 2026-12-24 要求），可继续手改；
-                          // 布料单价缺失 ⇒ 留空，不凭空造一个 0。
-                          unitPrice: Number.isFinite(line.unitPrice) ? line.unitPrice : null,
-                          unit: '米',
-                          quantity:
-                            Number.isFinite(Number(line.quantity)) && Number(line.quantity) > 0
-                              ? Number(line.quantity)
-                              : null,
+                          // 用户 2026-12-30 要求：新增自定义费用**不自动抓取**任何值（单价 / 单位 /
+                          // 数量一律留空，由用户自己填），不拿布料单价或米数预填。
+                          unitPrice: null,
+                          unit: '',
+                          quantity: null,
                         },
                       ])
                     }

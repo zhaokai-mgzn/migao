@@ -2015,32 +2015,30 @@ describe('OrderDetailPage', () => {
   // 术语（issue #8080）：标签必须是「物流类型」—— 「物流方式」在本系统里专指 `shippingMethod`
   // （物流发货 / 无需物流），拿它印 `logistics_type` 就是同一个词两套口径。
   // 负控：把 label 改回「物流方式」⇒ 下面 `findByText` 超时。
-  it('#7850: 收货信息块显示服务端下发的物流类型与物流公司（express ⇒ 快递）', async () => {
+  it('#10891: 收货信息块用一行「物流/快递」显示承运商（与新增订单页常用物流/快递同一份数据）', async () => {
     mockGetOrder.mockResolvedValue({
       data: { data: { ...mockOrder, logisticsType: 'express', logisticsCompany: '顺丰' } },
     })
     render(<OrderDetailPage />)
 
-    // 行 = InfoRow 的 div（标签 span + 取值 span）；整行文本逐字断言 ——
-    // 只断言「页面上出现过快递」会是空断言（别的块也可能带同名文案，看不出是本块读数）
-    const typeRow = await screen.findByText('物流类型：')
-    expect(typeRow.parentElement?.textContent).toBe('物流类型：快递')
-    expect(screen.getByText('物流公司：').parentElement?.textContent).toBe('物流公司：顺丰')
+    // 行 = InfoRow 的 div（标签 span + 取值 span）；整行文本逐字断言
+    const row = await screen.findByText('物流/快递：')
+    expect(row.parentElement?.textContent).toBe('物流/快递：顺丰')
+    // 合并后不再保留单独两行
+    expect(screen.queryByText('物流类型：')).toBeNull()
+    expect(screen.queryByText('物流公司：')).toBeNull()
     // 负控（issue #8080）：这一格不得再叫「物流方式」（那是发货方式的专名）
     expect(screen.queryByText('物流方式：')).toBeNull()
   })
 
-  it('#7850: 物流类型 / 物流公司缺值 ⇒ 两格印 `-`，不得臆造「快递」', async () => {
-    // 存量单形态：两列都没值（后端 NULL）—— 与默认夹具同形，但**显式**写出来，
-    // 免得日后改默认夹具把这条缺值面悄悄测成「有值面」
+  it('#10891: 物流/快递缺值 ⇒ 印 `-`，不得臆造「快递」', async () => {
     mockGetOrder.mockResolvedValue({
       data: { data: { ...mockOrder, logisticsType: null, logisticsCompany: null } },
     })
     render(<OrderDetailPage />)
 
-    const typeRow = await screen.findByText('物流类型：')
-    expect(typeRow.parentElement?.textContent).toBe('物流类型：-')
-    expect(screen.getByText('物流公司：').parentElement?.textContent).toBe('物流公司：-')
+    const row = await screen.findByText('物流/快递：')
+    expect(row.parentElement?.textContent).toBe('物流/快递：-')
     // 负控：本夹具没有任何物流真值 ⇒ 整页不得出现被臆造出来的「快递」
     expect(screen.queryByText('快递')).toBeNull()
   })

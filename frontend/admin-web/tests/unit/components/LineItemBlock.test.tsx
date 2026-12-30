@@ -242,15 +242,17 @@ describe('LineItemBlock — 部位行', () => {
     expect(screen.getByLabelText('主布用料（米）')).toHaveProperty('readOnly', false)
   })
 
-  it('「系统识别」收进弹窗；推导出的工序项/拼接人工档已移除，入口在用料读数行之后（issue #10764 / #10866）', () => {
+  it('「系统识别」收进弹窗；入口移到加工费组合（系统推导出的加工项）之后', () => {
     render(<LineItemBlock {...props()} />)
     // 默认不再常驻页面内（用户：把该模块做成弹窗）
     expect(screen.queryByTestId('auto-detected-features')).toBeNull()
     const entry = screen.getByRole('button', { name: '查看用料和加工项推导' })
-    // 入口仍在「用料」这一步内，且移到用料/用料米数/费用小计这一行之后
-    expect(screen.getByTestId('wizard-step-1').contains(entry)).toBe(true)
-    const specRow = screen.getByTestId('spec-input-row')
-    expect(specRow.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // 入口移到「加工项」这一步内、加工费组合（根据所选加工项计算）之后
+    expect(screen.getByTestId('wizard-step-3').contains(entry)).toBe(true)
+    const feeCombinations = screen.getByTestId('processing-fee-combinations')
+    expect(
+      feeCombinations.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
 
     fireEvent.click(entry)
     const dialog = screen.getByRole('dialog')
@@ -277,5 +279,34 @@ describe('LineItemBlock — 部位行', () => {
     expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByTestId('auto-detected-features')).toBeNull()
+  })
+
+  it('加工费组合里系统推导出的加工项也支持删除（× ⇒ 不采纳系统推算）', () => {
+    const onAutoFeatureDecision = vi.fn()
+    const onToggleProcessing = vi.fn()
+    const line = {
+      ...createEmptyLineItem('g1'),
+      manualAutoFeatures: ['超高'],
+    } as never
+    render(
+      <LineItemBlock
+        {...props({
+          line,
+          feeRow: {
+            processingFeeDetail: {
+              items: ['超高'],
+              composition: '超高',
+              unit_price: 5,
+              fee_source: 'matched',
+            },
+          } as never,
+          onAutoFeatureDecision,
+          onToggleProcessing,
+        })}
+      />
+    )
+    fireEvent.click(screen.getByTestId('fee-combination-remove-超高'))
+    expect(onAutoFeatureDecision).toHaveBeenCalledWith('超高', 'reject')
+    expect(onToggleProcessing).not.toHaveBeenCalled()
   })
 })

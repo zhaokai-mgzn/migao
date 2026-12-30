@@ -497,6 +497,9 @@ describe('issue #10860：进入新增订单页默认展示用料模块（用料 
     expect(within(mod).getByLabelText('费用小计')).toBeInTheDocument()
     const row = within(mod).getByTestId('spec-input-row')
     expect(row.className).toContain('gap-x-2')
+    // 门幅/规格下拉铺满所在列（w-full），不再 w-auto 留出与用料米数之间的空档
+    expect(within(mod).getByLabelText('门幅/规格').className).toContain('w-full')
+    expect(within(mod).getByLabelText('门幅/规格').className).not.toContain('w-auto')
     expect(row.className).toContain(
       'sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]'
     )
