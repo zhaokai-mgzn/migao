@@ -435,6 +435,19 @@ export default function OptionCatalogPanel() {
                           >
                             改价
                           </button>
+                          {(group.customer_unit_price != null || group.price_mixed) && (
+                            <button
+                              type="button"
+                              aria-label={`将「${group.key}」设为未定价`}
+                              data-testid={`option-catalog-price-unset-${group.key}`}
+                              data-write-exit="special-options"
+                              disabled={!canManage || busy}
+                              onClick={() => void save(group, { customer_unit_price: null })}
+                              className="rounded px-1.5 py-0.5 text-xs text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-50"
+                            >
+                              设为未定价
+                            </button>
+                          )}
                         </div>
                       )}
                     </td>
