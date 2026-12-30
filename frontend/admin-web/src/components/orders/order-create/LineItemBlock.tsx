@@ -43,6 +43,7 @@ import {
   UNPRICED_NO_COMPOSITION,
   formatAmount,
 } from '@/lib/order-create/display'
+import { parseSpecialOptions } from '@/lib/order-fee-display'
 import {
   SHOW_MANUAL_OVERRIDES,
   autoFeatureNoticesOf,
@@ -1287,6 +1288,10 @@ export function LineItemBlock({
                   curtainType={curtainTypeOfBody(line.curtainBody)}
                   onChange={onChangeSpecialOptions}
                   onOptionPriceSaved={onSpecialOptionPriceSaved}
+                  feeOptions={parseSpecialOptions(
+                    (feeRow?.processingFeeDetail as Record<string, unknown> | undefined)
+                      ?.special_options
+                  )}
                 />
               </div>
 
