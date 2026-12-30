@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228, UI-229, UI-230, UI-231, UI-233, UI-236, UI-239
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228, UI-229, UI-230, UI-231, UI-233, UI-236, UI-239, UI-242
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -720,6 +720,8 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(specRow.contains(inputOf('用料米数'))).toBe(true)
     expect(specRow.contains(screen.getByTestId('spec-input-row'))).toBe(true)
     expect(screen.queryByLabelText('费用小计')).toBeNull()
+    // issue #10949：门幅/规格选择框长度 ≥ 35 字符
+    expect(screen.getByTestId('sku-select').className).toContain('min-w-[35ch]')
     // ③ 它在 **①用料** 模块里
     expect(screen.getByTestId('wizard-step-1').contains(specRow)).toBe(true)
     // ④ 判据 1 的顺序口径不倒退：净尺寸 → 用料 → 米数
