@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212, UI-216, UI-218, UI-220, UI-224, UI-228
+// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212, UI-216, UI-218, UI-220, UI-224, UI-228, UI-236
 // OR-014（issue #3005 回滚 #2986）：下单加工项数量规则——per_meter→面料米数；per_set/fixed/per_area→1，
 // 商品数量变化联动重算；加工项行显示「名称+数量+金额」供对账，无数量输入框（数量由计价方式派生）
 // ⚠️ issue #5202（下单页数字输入框修「打不出 `0.`」）：改用保留原始文本的实现
@@ -846,8 +846,9 @@ describe('NewOrderPage', () => {
       expandCraft()
       pickChip('款式', '单色')
       expandCraft()
-      pickChip('是否对花', '是')
-      fireEvent.change(field('花距'), { target: { value: '0.6' } })
+      // issue #10920：是否对花 / 花距控件已移除（不可在表单填写）
+      expect(screen.queryByRole('combobox', { name: '是否对花' })).toBeNull()
+      expect(screen.queryByText('花距')).toBeNull()
       // #4566：工艺 / 定型从**加工项**录入 —— 勾「打孔」⇒ craft='打孔'（craftHint 派生）；
       // 取消默认勾选的「定型」⇒ isShaped=false（显式否是真值）
       toggleProcessingItem('打孔')
@@ -874,11 +875,11 @@ describe('NewOrderPage', () => {
         // 本用例勾了「打孔」⇒ 公式按工艺推导 = 倍数法（`fullness`，issue #4527）
         formula: 'fullness',
         craftTier: 'standard',
-        hasPattern: true,
-        patternRepeat: 0.6,
+        hasPattern: false,
         specialOptions: ['加铅块', '拼2次'],
       })
       expect(craftInfo()).not.toHaveProperty('curtainType')
+      expect(craftInfo()).not.toHaveProperty('patternRepeat')
     })
 
     it('不填工艺规格 ⇒ payload 里不出现这些键（缺值不写，不写空串/0/false）', async () => {
@@ -1261,7 +1262,8 @@ describe('NewOrderPage', () => {
       expect(
         (within(screen.getByTestId('craft-pleat-count')).getByTestId('craft-pleat-count-input') as HTMLInputElement).value
       ).toBe('')
-      expect(checked('是否对花')).toEqual(['否'])
+      expect(screen.queryByRole('combobox', { name: '是否对花' })).toBeNull()
+      expect(screen.queryByText('花距')).toBeNull()
       // issue #4521：部位换成**帘体**（组级 chips），默认「布帘」
       expect(checked('帘体')).toEqual(['布帘'])
       // ⚠️ issue #4566：工艺 / 定型**不在工艺规格里**（红证：修复前这两个 radiogroup 存在）
@@ -1599,8 +1601,9 @@ describe('NewOrderPage', () => {
       expandCraft()
       expect(screen.queryByRole('radiogroup', { name: '工艺' })).toBeNull()
       expect(screen.queryByRole('radiogroup', { name: '是否定型' })).toBeNull()
-      // 「对花」保留（它是**算料输入**：定宽买高时每幅加 1 个花距；ERP 91 项加工费里 0 行含对花）
-      expect(screen.getByRole('combobox', { name: '是否对花' })).toBeInTheDocument()
+      // issue #10920：制作工艺里「是否对花」「花距」也一并移除
+      expect(screen.queryByRole('combobox', { name: '是否对花' })).toBeNull()
+      expect(screen.queryByText('花距')).toBeNull()
     })
 
     it('判据 6：目录里**没有**「定型」项（老租户未重建目录）⇒ 不报错，且 `isShaped` **不写**', async () => {
