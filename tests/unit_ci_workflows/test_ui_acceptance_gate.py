@@ -90,15 +90,16 @@ def test_no_ui_declaration_exempts():
     assert code == 0 and problems == []
 
 
-def test_workflow_wires_step_into_required_scan_guards():
-    wf = (ROOT / ".github" / "workflows" / "pr-check.yml").read_text(encoding="utf-8")
-    assert "name: UI 多模态验收证据" in wf, "Scan Guards 里缺少 UI 多模态验收证据 step"
-    assert "scripts/ui_acceptance_gate.py" in wf, "step 没有调用门禁脚本"
+def test_workflow_wires_gate_on_body_edits():
+    wf = (ROOT / ".github" / "workflows" / "ui-acceptance-gate.yml").read_text(encoding="utf-8")
+    assert "name: UI 多模态验收证据" in wf, "workflow 里缺少 UI 多模态验收证据 job"
+    assert "scripts/ui_acceptance_gate.py" in wf, "job 没有调用门禁脚本"
     assert "PR_BODY: ${{ github.event.pull_request.body }}" in wf, "没有把 PR body 传给门禁"
-    # 必须在 required job（scan-guards）内：位置锚用 ASCII 命令串（中文步名只做存在性判断，
-    # 见 test_cjk_position_anchor_guard.py 的同族纪律）
-    scan = wf.index("scan-guards:")
-    assert wf.index("python3 scripts/ui_acceptance_gate.py --base origin/main") > scan
+    assert "HEAD_SHA: ${{ github.event.pull_request.head.sha }}" in wf, "没有把 PR head sha 传给门禁"
+    # 每个 PR 都上报（无 paths 过滤）＋ body 改完立刻重判（edited）
+    for t in ("opened", "synchronize", "reopened", "edited"):
+        assert t in wf, f"trigger types 缺 {t}"
+    assert "paths:" not in wf, "不得加 paths 过滤（否则不碰页面的 PR 永远等不到这个 required 检查）"
 
 
 def test_cli_exit_codes(tmp_path: Path):

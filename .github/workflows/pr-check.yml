@@ -234,17 +234,6 @@ jobs:
             exit 1
           fi
           echo "✅ No forbidden .env files"
-      # ── 页面变更 ⇒ PR body 必须有「UI 多模态验收」证据（migao-dev-flow §15.7 的机械判据，issue #10879）──
-      # 用户 2026-12-30 裁定：真实登录多模态验收是页面变更的**必选项**（PR #10878 在无本地栈时未跑即合并）。
-      # 命中 frontend/admin-web/src/** 或 frontend/bmini-app/src/** ⇒ PR body 必须有「## UI 多模态验收」段
-      # （被测 SHA 匹配 PR head + 截图 / summary.json 路径 + 判定结论）；「未覆盖」不得当通过；
-      # 逐字声明「本次没有任何 UI 可见面」可豁免（§15.7 既有出口）。判定逻辑 = scripts/ui_acceptance_gate.py。
-      - name: UI 多模态验收证据
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          python3 scripts/ui_acceptance_gate.py --base origin/main
       # ── 凭据来源读数（issue #8847 / #10670）：环境静默即缺陷 ───────────────────
       # 回落链（`GitHub App 安装令牌 || AUTOMERGE_PAT || 内置`）让「用了哪一种凭据」在日志里**同形**
       # ⇒ 无法回答「这枚凭据到底生效了没有」。本步只打**非密**读数（App slug 是公开名，不打凭据本身）。
