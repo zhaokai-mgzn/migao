@@ -1,4 +1,4 @@
-// case_ids: OR-036, OR-035, OR-040, OR-052, OR-089, UI-220, UI-228, UI-229
+// case_ids: OR-036, OR-035, OR-040, OR-052, OR-089, UI-220, UI-228, UI-229, UI-240
 // @vitest-environment jsdom
 /**
  * 新增订单页：**三项输入收敛 + 用料联动自动重算**（issue #5202 —— 母单 #5200 子单 C）。
@@ -1612,13 +1612,21 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
     )
     // 加工项数量 = 裁片数 5 片（不是总米数）
     expect(await screen.findByText('5片')).toBeInTheDocument()
-    // 自定义加工费行自动带出：名称=接高布带、数量=布带另加米数 0.75、单位=米
-    await waitFor(() => expect(screen.getByTestId('manual-fee-name')).toHaveValue('接高布带'))
-    expect(screen.getByTestId('manual-fee-unit')).toHaveValue('米')
-    expect(screen.getByTestId('manual-fee-quantity')).toHaveValue('0.75')
+    // issue #10938（用户裁定）：额外用料已并入总用料 ⇒ 不再自动在其他费用里补「接高布带」行
+    expect(screen.queryByTestId('manual-fee-name')).toBeNull()
+    expect(screen.queryByTestId('manual-fee-row')).toBeNull()
+    // 额外用料只在用料组合输入条里体现：接高布带 0.75 米
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('extra-material-input-joinBand').querySelector('input')
+      ).toHaveValue('0.75')
+    )
 
-    // issue #10510：改接高布带加工费行数量 = 改额外用料；总用料按「基础 + 额外」重算且只读
-    fireEvent.change(screen.getByTestId('manual-fee-quantity'), { target: { value: '0.6' } })
+    // issue #10510：改额外用料；总用料按「基础 + 额外」重算且只读
+    fireEvent.change(
+      screen.getByTestId('extra-material-input-joinBand').querySelector('input') as HTMLInputElement,
+      { target: { value: '0.6' } }
+    )
     ensureWizardStepOpen('用料与规格')
     const totalInput = screen.getByLabelText('总用料') as HTMLInputElement
     await waitFor(() => expect(totalInput.value).toBe('13.95'))
@@ -1627,7 +1635,7 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
       screen.getByTestId('extra-material-input-joinBand').querySelector('input')
     ).toHaveValue('0.6')
 
-    // 清掉手改 ⇒ 恢复引擎自动值 0.75（总用料回到 14.1），加工费行数量同步
+    // 清掉手改 ⇒ 恢复引擎自动值 0.75（总用料回到 14.1）
     fireEvent.click(screen.getByRole('button', { name: /恢复系统值（0.75 米）/ }))
     await waitFor(() => expect(totalInput.value).toBe('14.1'))
 
@@ -1639,7 +1647,7 @@ describe('接高布带（issue #10490）— 勾选加工项后自动改用最小
     await waitFor(() => expect(screen.getByLabelText('主布用料（米）')).toHaveValue('13.35'))
     await waitFor(() => expect(totalInput.value).toBe('14.1'))
     ensureWizardStepOpen('加工项')
-    await waitFor(() => expect(screen.getByTestId('manual-fee-quantity')).toHaveValue('0.75'))
+    expect(screen.queryByTestId('manual-fee-row')).toBeNull()
   })
 
   it('手选 3.2 后勾选接高布带：规则切到最小可接高门幅 2.8，不再停在 3.2', async () => {

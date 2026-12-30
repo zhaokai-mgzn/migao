@@ -596,12 +596,6 @@ export function LineItemBlock({
       : feeSource === 'matched' && Number.isFinite(feeUnitPrice)
         ? feeUnitPrice
         : null
-  /** 费用小计输入框（issue #10843）：本单单价 × 米数（= 行数量）；空值时 null */
-  const feeQuantity = Number(line.quantity)
-  const feeSubtotal =
-    feeReadPrice != null && Number.isFinite(feeReadPrice)
-      ? Number((feeReadPrice * (Number.isFinite(feeQuantity) ? feeQuantity : 0)).toFixed(3))
-      : null
   /**
    * 该行**有没有任何选配**（手选加工项 ∪ 自动识别特征）—— 没有 ⇒ 组合键必然为空，
    * 「加工费组合」块整块不渲染（无组合可展示、也无价可改），与「缺选配信息」是两回事。
@@ -1189,30 +1183,18 @@ export function LineItemBlock({
                       </span>
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="text-neutral-400">费用小计</span>
+                      <span className="text-neutral-400">单价</span>
                       {canOverrideFee ? (
                         <>
                           <NumberInput
                             data-testid="fee-subtotal-input"
-                            aria-label="费用小计（元）"
-                            value={feeSubtotal}
-                            onChange={(next) => {
-                              const subtotal = nonNegativeOrNull(next)
-                              if (subtotal == null) {
-                                onProcessingFeeOverrideChange(null)
-                                return
-                              }
-                              // 页面落库口径 = 行级人工改价单价（元/米）⇒ 小计 ÷ 米数
-                              onProcessingFeeOverrideChange(
-                                feeQuantity > 0
-                                  ? Number((subtotal / feeQuantity).toFixed(6))
-                                  : subtotal
-                              )
-                            }}
-                            decimals={3}
+                            aria-label="单价（元/米）"
+                            value={feeReadPrice}
+                            onChange={(next) => onProcessingFeeOverrideChange(nonNegativeOrNull(next))}
+                            decimals={4}
                             className="w-24 h-8 px-2 rounded border border-neutral-300 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                           />
-                          <span className="text-neutral-500">元</span>
+                          <span className="text-neutral-500">元/米</span>
                         </>
                       ) : feeReadPrice != null ? (
                         <span data-testid="fee-unit-price" className="text-neutral-700 tabular-nums">
@@ -1297,9 +1279,8 @@ export function LineItemBlock({
                       <div className="space-y-1.5">
                         {manualFeeRows.map((row) => {
                           const isTiebackAuto = row.id.startsWith('tieback-fee-')
-                          const isJoinBandAuto =
-                            row.id.startsWith('join-band-') || row.id.startsWith('auto-fee-')
-                          const isAutoFeeRow = isTiebackAuto || isJoinBandAuto
+                          const isAutoFeeRow =
+                            isTiebackAuto || row.id.startsWith('auto-fee-')
                           const nameErr =
                             errors[`line_${line.id}_manualFee_${row.id}_name`] ?? ''
                           const priceErr =
@@ -1369,13 +1350,7 @@ export function LineItemBlock({
                                   placeholder="数量"
                                   value={row.quantity}
                                   readOnly={isTiebackAuto}
-                                  title={
-                                    isTiebackAuto
-                                      ? '数量随开数自动更新'
-                                      : isJoinBandAuto
-                                        ? '数量即接高布带额外用料（米），改动会同步总用料'
-                                        : undefined
-                                  }
+                                  title={isTiebackAuto ? '数量随开数自动更新' : undefined}
                                   onChange={(next) =>
                                     onChangeProcessingFeeManualRows(
                                       manualFeeRows.map((r) =>
