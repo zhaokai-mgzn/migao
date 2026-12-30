@@ -1332,7 +1332,7 @@ export function LineItemBlock({
                                 <input
                                   data-testid="manual-fee-name"
                                   aria-label="自定义收费名称"
-                                  placeholder="如 打孔 / 安装费"
+                                  placeholder="输入要收费的项目名称，如打孔/安装费等"
                                   maxLength={40}
                                   value={row.name}
                                   onChange={(e) =>
@@ -1479,14 +1479,11 @@ export function LineItemBlock({
                         {
                           id: genId(),
                           name: '',
-                          // 单价默认取当前商品行的布料单价（用户 2026-12-24 要求），可继续手改；
-                          // 布料单价缺失 ⇒ 留空，不凭空造一个 0。
-                          unitPrice: Number.isFinite(line.unitPrice) ? line.unitPrice : null,
-                          unit: '米',
-                          quantity:
-                            Number.isFinite(Number(line.quantity)) && Number(line.quantity) > 0
-                              ? Number(line.quantity)
-                              : null,
+                          // 用户 2026-12-30 要求：新增自定义费用**不自动抓取**任何值（单价 / 单位 /
+                          // 数量一律留空，由用户自己填），不拿布料单价或米数预填。
+                          unitPrice: null,
+                          unit: '',
+                          quantity: null,
                         },
                       ])
                     }

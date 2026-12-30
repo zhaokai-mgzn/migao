@@ -1114,6 +1114,8 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     const inputs = manualRowInputs(screen.getByTestId('manual-fee-rows'))
     fireEvent.change(inputs.name, { target: { value: '窗帘头' } })
     fireEvent.change(inputs.price, { target: { value: '5' } })
+    fireEvent.change(inputs.unit, { target: { value: '米' } })
+    fireEvent.change(inputs.quantity, { target: { value: '13.3' } })
 
     await waitFor(() => {
       const last = mockFeePreview.mock.calls.at(-1)![0]
@@ -1152,15 +1154,19 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     expect(within(feeCard()).queryByText('窗帘头')).toBeNull()
   })
 
-  it('新增行默认单价=本行布料单价、数量=米数、单位=米；名称/单价/单位/数量缺失 ⇒ 可行动提示并拦住提交；补全后可提交', async () => {
+  it('新增行不自动抓取数据：单价/单位/数量默认留空；名称/单价/单位/数量缺失 ⇒ 可行动提示并拦住提交；补全后可提交', async () => {
     await setupLine()
     const block = await screen.findByTestId('processing-fee-combinations')
     fireEvent.click(screen.getByTestId('manual-fee-add'))
     const inputs = manualRowInputs(screen.getByTestId('manual-fee-rows'))
-    // 默认值：单价 = 本行布料单价（商品价 100 元/米），数量 = 本行加工费米数（米数 13.3），单位 = 米，均可改
-    expect(inputs.price).toHaveValue('100')
-    expect(inputs.quantity).toHaveValue('13.3')
-    expect(inputs.unit).toHaveValue('米')
+    // 默认值：全部留空（不抓布料单价 / 米数 / 默认单位），由用户自己填
+    expect(inputs.price).toHaveValue('')
+    expect(inputs.quantity).toHaveValue('')
+    expect(inputs.unit).toHaveValue('')
+    expect(inputs.name).toHaveAttribute(
+      'placeholder',
+      '输入要收费的项目名称，如打孔/安装费等'
+    )
     fireEvent.change(inputs.name, { target: { value: '   ' } })
     fireEvent.change(inputs.price, { target: { value: '-5' } })
     fireEvent.change(inputs.unit, { target: { value: '' } })
@@ -1241,6 +1247,8 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     const inputs = manualRowInputs(screen.getByTestId('manual-fee-rows'))
     fireEvent.change(inputs.name, { target: { value: '特殊拼接' } })
     fireEvent.change(inputs.price, { target: { value: '3.5' } })
+    fireEvent.change(inputs.unit, { target: { value: '米' } })
+    fireEvent.change(inputs.quantity, { target: { value: '13.3' } })
 
     await waitFor(() => {
       const last = mockFeePreview.mock.calls.at(-1)![0]
