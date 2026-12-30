@@ -9,6 +9,8 @@
 - 报价单标题区不再印单据抬头里的地址 / 电话，仅保留「公司名称 + 报价单」标题行；销售单 / 加工单抬头与报价单底部商家联系方式保持不变。
 - 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`、`frontend/admin-web/tests/unit/components/PaperDocTitle.test.tsx`。
 
+### 加工单按报价单模板改版排版（2026-12-30，issue #10957）
+
 ### 企业资料：单据抬头改名为单据信息（2026-12-30，issue #10954）
 
 - 企业资料页的「单据抬头」面板标题改为「单据信息」，「新增抬头」按钮改为「新增信息」。

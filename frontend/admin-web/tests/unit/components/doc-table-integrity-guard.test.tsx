@@ -165,13 +165,14 @@ describe('加工单 · 表格列数不变量（issue #6595）', () => {
     expect(tables[0].rows).toEqual([n, n, n, n])
   })
 
-  it('抬头信息表（`tbody`-only、行内不等列）不被误判 —— 判别依据是 `<thead>`', () => {
+  it('抬头改为非表格网格后（issue #10957），加工单内表格全部是带 `<thead>` 的正文表', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     const all = Array.from(doc()?.querySelectorAll('table') ?? [])
-    // 语料自证：容器里既有抬头表也有正文表（否则「过滤」这条判据自己就空跑）
-    expect(all.length).toBeGreaterThan(dataTables(doc()).length)
-    // 正文表（带 `<thead>`）逐行自洽；不在面内的表是抬头那种
-    expect(dataTables(doc()).every((table) => table.querySelector('thead') !== null)).toBe(true)
+    // 语料自证：加工单有正文明细表可验
+    expect(all.length).toBeGreaterThan(0)
+    // 抬头已按报价单模板改为 div 网格 ⇒ 不应再有 tbody-only 的抬头表；所有表都带 thead
+    expect(all.every((table) => table.querySelector('thead') !== null)).toBe(true)
+    expect(dataTables(doc()).length).toBe(all.length)
   })
 })
 

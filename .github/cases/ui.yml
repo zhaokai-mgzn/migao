@@ -9099,3 +9099,26 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-244
+    title: "加工单按报价单模板排版：三行表头模块、标题居中上移、裁剪码右侧对齐、套表紧凑样式"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "车间/商家打印加工单查看纸面排版"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：加工单表头改为报价单模板的三行模块：行1 客户/电话/地址，行2 单号/交付日期/货运（有安装小区时同行），行3 订单日期/备注/制单人；模块高度 20mm、标题居中在上、裁剪码在右侧顶对齐。执行点 = tests/unit/components/ProcessingDoc.test.tsx。"
+      - "判据 2：加工单既有 10 列、按套分块、缺值占位、裁剪码、两型标题等既有判据全部保持全绿。执行点 = tests/unit/components/ProcessingDoc.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端打印版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10957）：加工单按报价单模板改版排版。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
