@@ -524,7 +524,8 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
   it('issue #10860：特殊加工点选不自动计入「添加其他费用」（manual-fee-rows 不因点选出现）', async () => {
     await setupLine()
     fireEvent.click(screen.getByRole('button', { name: '加铅块' }))
-    expect(screen.getByTestId('special-option-fees')).toBeInTheDocument()
+    // issue #10950：未定价（目录未返回 / 单价 0）⇒ 不自动带出费用行
+    expect(screen.queryByTestId('special-option-fees')).toBeNull()
     expect(screen.queryByTestId('manual-fee-rows')).toBeNull()
     // 添加入口仍独立可用
     fireEvent.click(screen.getByRole('button', { name: '添加其他费用' }))
