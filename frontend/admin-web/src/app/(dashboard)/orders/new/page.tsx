@@ -1781,7 +1781,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     })
   }, [lineItems])
 
-  // ===== 特殊加工点选与「添加自定义费用」解耦（issue #10860）=====
+  // ===== 特殊加工点选与「添加其他费用」解耦（issue #10860）=====
   // 用户裁定：特殊加工的点选项目不自动计入自定义费用（不再自动补绑带加工费行）；
   // 仅保留「取消特殊加工 ⇒ 清掉其额外用料手改覆盖」的清理（额外用料规则仍随点选生效）。
   useEffect(() => {
@@ -2599,7 +2599,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       // 错误键按行 id + 行内 row.id 定位（`LineItemBlock` 就地渲染同键），可行动文案直说缺什么。
       for (const row of line.processingFeeManualRows ?? []) {
         if (row.name.trim() === '') {
-          e[`${prefix}_manualFee_${row.id}_name`] = '请输入自定义收费名称'
+          e[`${prefix}_manualFee_${row.id}_name`] = '请输入其他费用名称'
         }
         if (
           row.unitPrice == null ||
@@ -3455,7 +3455,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           <Card className="min-w-0">
             <div className="p-4">
               <div className="flex items-center gap-2 mb-2">
-                <SectionTitle title="备注" />
+                <SectionTitle title="订单备注" />
                 {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
               </div>
               <textarea

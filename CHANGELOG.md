@@ -1,4 +1,15 @@
 # 变更日志
+### 新增订单页：订单级「备注」标题改为「订单备注」（2026-12-30，issue #10915）
+
+- 新增订单页主区底部的订单级备注卡片标题由「备注」改为「订单备注」（字段可访问名保持不变）。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、characterization golden。
+
+### 新增订单页文案：添加其他费用 / 其他费用名称 / 特殊加工名称（2026-12-30，issue #10912、#10913）
+
+- 「添加自定义费用」按钮改为「添加其他费用」；展开后的表头与输入框 aria-label「自定义收费名称」改为「其他费用名称」，必填校验提示同步为「请输入其他费用名称」。
+- 特殊加工费用明细表头「特殊选项名称」改为「特殊加工名称」。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx`、`frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx`、`tests/e2e/specs/orders/order-create.spec.ts`（文案断言同步）。
+
 ### 报价单二改（2026-12-30，issue #10911）
 
 - 表头固定三行：订单号/下单日期/交付日期；客户/电话/地址；物流/备注/制单人；标题独立居中在上，收款码下移与表头模块顶对齐。

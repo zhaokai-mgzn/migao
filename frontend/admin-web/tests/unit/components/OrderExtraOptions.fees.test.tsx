@@ -131,7 +131,7 @@ describe('OrderExtraOptions 特殊加工费用明细（issue #10849）', () => {
     render(<Harness initial={['加铅块']} onSaved={() => {}} feeOptions={FEE_OPTIONS} />)
     fireEvent.click(screen.getByRole('button', { name: '拼2次' }))
     const fees = screen.getByTestId('special-option-fees')
-    for (const heading of ['特殊选项名称', '单价(元)', '单位', '数量', '小计']) {
+    for (const heading of ['特殊加工名称', '单价(元)', '单位', '数量', '小计']) {
       expect(fees).toHaveTextContent(heading)
     }
     const rowA = screen.getByTestId('special-option-fee-row-加铅块')

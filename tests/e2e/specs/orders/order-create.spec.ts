@@ -190,7 +190,7 @@ test.describe('订单创建', () => {
       await expect(step3.getByRole('button', { name: /^加工项/ })).toHaveCount(0)
       // issue #10849：单选提示在「加工项」标题后面
       await expect(step3.getByTestId('processing-single-hint')).toContainText('带「单选」的工艺项只能选一个')
-      // 加工项搜索已移除；加工费组合 / 特殊加工可见；「添加自定义费用」常驻
+      // 加工项搜索已移除；加工费组合 / 特殊加工可见；「添加其他费用」常驻
       await expect(page.getByTestId('processing-search')).toHaveCount(0)
       await expect(page.getByTestId('processing-fee-combinations')).toBeVisible()
       await expect(page.getByText('特殊加工')).toBeVisible()
@@ -201,8 +201,8 @@ test.describe('订单创建', () => {
       await expect(page.getByLabel('用料公式')).toBeVisible()
       await expect(page.getByLabel('是否对花')).toBeVisible()
       await expect(page.getByTestId('manual-fee-add')).toBeVisible({ timeout: 15_000 })
-      await expect(page.getByTestId('manual-fee-add')).toHaveText('添加自定义费用')
-      // 新顺序：安装位置在备注前；「添加自定义费用」在特殊选项下方
+      await expect(page.getByTestId('manual-fee-add')).toHaveText('添加其他费用')
+      // 新顺序：安装位置在备注前；「添加其他费用」在特殊选项下方
       const specialBox = await page.getByTestId('special-options').boundingBox()
       const addFeeBox = await page.getByTestId('manual-fee-add').boundingBox()
       expect(addFeeBox!.y).toBeGreaterThan(specialBox!.y)

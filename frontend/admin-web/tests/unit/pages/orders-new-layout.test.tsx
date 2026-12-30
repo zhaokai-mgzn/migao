@@ -484,14 +484,14 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.getByText('特殊加工')).toBeTruthy()
     expect(screen.getByTestId('line-item-remark')).toBeTruthy()
     expect(screen.getByTestId('line-item-install-room')).toBeTruthy()
-    // ③ issue #10840 新顺序：安装位置在备注之前；「添加自定义费用」在特殊选项下方
+    // ③ issue #10840 新顺序：安装位置在备注之前；「添加其他费用」在特殊选项下方
     const install = screen.getByTestId('line-item-install-room')
     const remark = screen.getByTestId('line-item-remark')
     expect(
       Boolean(install.compareDocumentPosition(remark) & Node.DOCUMENT_POSITION_FOLLOWING)
     ).toBe(true)
     const special = screen.getByTestId('special-options')
-    const addFee = screen.getByRole('button', { name: '添加自定义费用' })
+    const addFee = screen.getByRole('button', { name: '添加其他费用' })
     expect(
       Boolean(special.compareDocumentPosition(addFee) & Node.DOCUMENT_POSITION_FOLLOWING)
     ).toBe(true)
@@ -523,24 +523,24 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(appearsBefore(hint, within(step3).getByTestId('processing-item-list'))).toBe(true)
   })
 
-  it('issue #10860：特殊加工点选不自动计入「添加自定义费用」（manual-fee-rows 不因点选出现）', async () => {
+  it('issue #10860：特殊加工点选不自动计入「添加其他费用」（manual-fee-rows 不因点选出现）', async () => {
     await setupLine()
     fireEvent.click(screen.getByRole('button', { name: '加铅块' }))
     expect(screen.getByTestId('special-option-fees')).toBeInTheDocument()
     expect(screen.queryByTestId('manual-fee-rows')).toBeNull()
     // 添加入口仍独立可用
-    fireEvent.click(screen.getByRole('button', { name: '添加自定义费用' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加其他费用' }))
     expect(screen.getByTestId('manual-fee-rows')).toBeInTheDocument()
   })
 
-  it('issue #10843：「特殊选项」改名「特殊加工」；「加工费名称」改名「自定义收费名称」', async () => {
+  it('issue #10843：「特殊选项」改名「特殊加工」；「加工费名称」改名「其他费用名称」', async () => {
     await setupLine()
     expect(screen.getByText('特殊加工')).toBeInTheDocument()
     expect(screen.queryByText('特殊选项')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '添加自定义费用' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加其他费用' }))
     const rows = screen.getByTestId('manual-fee-rows')
-    expect(within(rows).getByText('自定义收费名称')).toBeInTheDocument()
-    expect(screen.getByLabelText('自定义收费名称')).toBeInTheDocument()
+    expect(within(rows).getByText('其他费用名称')).toBeInTheDocument()
+    expect(screen.getByLabelText('其他费用名称')).toBeInTheDocument()
     expect(within(rows).queryByText('加工费名称')).toBeNull()
   })
 
@@ -894,9 +894,9 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(line.processingInfo.pleat_count).toBe(40)
   })
 
-  it('issue #10829：收货信息 / 商品信息 / 加急 / 备注 分区标题为「竖条 + 标题」（与新增商品同款，无圆角图标块）', async () => {
+  it('issue #10829：收货信息 / 商品信息 / 加急 / 订单备注 分区标题为「竖条 + 标题」（与新增商品同款，无圆角图标块）', async () => {
     await setupLine()
-    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '备注']) {
+    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '订单备注']) {
       const heading = screen.getByRole('heading', { name: title })
       expect(heading.className).toContain('flex')
       const bar = heading.querySelector('span')
@@ -905,7 +905,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
       expect(bar?.className).toContain('bg-primary-600')
     }
     // 旧图标块（主色圆角方块包裹 lucide 图标）不再渲染在分区标题里：标题内只有竖条 + 文字
-    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '备注']) {
+    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '订单备注']) {
       const heading = screen.getByRole('heading', { name: title })
       expect(heading.querySelectorAll('span')).toHaveLength(1)
       expect(heading.querySelectorAll('span[data-testid^="icon-"]')).toHaveLength(0)
@@ -963,7 +963,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     const headings = within(layout)
       .getAllByRole('heading', { level: 2 })
       .map((el) => el.textContent?.trim())
-    expect(headings).toEqual(['收货信息', '商品信息', '加急 / 交付日期', '备注'])
+    expect(headings).toEqual(['收货信息', '商品信息', '加急 / 交付日期', '订单备注'])
   })
 
   it('判据 32（2026-12-19，issue #10192）：订单级备注沉到最下面，收货信息卡不再留备注', async () => {
@@ -979,9 +979,9 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     }
     const receiver = cardOf('收货信息')
     const urgency = cardOf('加急 / 交付日期')
-    const remark = cardOf('备注')
-    expect(appearsBefore(urgency, remark), '备注卡应排在加急 / 交付日期之后').toBe(true)
-    // 备注字段在「备注」卡内（可访问名 = 备注），且只保留这一份。
+    const remark = cardOf('订单备注')
+    expect(appearsBefore(urgency, remark), '订单备注卡应排在加急 / 交付日期之后').toBe(true)
+    // 订单备注字段在「订单备注」卡内（可访问名 = 备注），且只保留这一份。
     const remarkField = within(remark).getByRole('textbox', { name: '备注' })
     expect(remarkField.tagName).toBe('TEXTAREA')
     if (within(receiver).queryByRole('textbox', { name: '备注' })) {
