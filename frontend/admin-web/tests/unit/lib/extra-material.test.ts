@@ -124,6 +124,44 @@ describe('额外用料统一表达（issue #10510）', () => {
     expect(extraMaterialEntries(reset, cleared).map((entry) => entry.baseMeters)).toEqual([13.35, 13.35])
   })
 
+  it('引擎 calc_extras 的绑带加料进入额外用料（label=绑带，按开数 2 × 0.2 = 0.4）', () => {
+    const engineCalc = {
+      fabric_meters: 6.2,
+      base_meters: 5.8,
+      calc_extras: [
+        {
+          key: '绑带',
+          label: '绑带',
+          source_kind: 'special',
+          type: 'extra_material',
+          base_meters: 5.8,
+          pieces: 2,
+          extra_meters: 0.4,
+          mode: '加料',
+          threshold: 2.4,
+          auto_extra_meters: 0.4,
+        },
+      ],
+    } as unknown as TiebackCalcResult
+    const l = {
+      height: 2.6,
+      craft: { openCount: 2, specialOptions: ['布绑带'] } as never,
+      extraMaterialOverrides: {},
+    }
+    const entries = extraMaterialEntries(engineCalc, l)
+    expect(entries.map((entry) => [entry.kind, entry.autoMeters, entry.effectiveMeters])).toEqual([
+      ['option:绑带', 0.4, 0.4],
+    ])
+    const applied = applyExtraMaterialsToCalc(engineCalc, l, null)!
+    expect(applied.fabric_meters).toBe(6.2)
+    expect(applied.autoRules?.[0]).toMatchObject({
+      style: '绑带',
+      extraMeters: 0.4,
+      pieces: 2,
+      materialMode: '加料',
+    })
+  })
+
   it('接高布带与绑带在注册表里各自声明费用行是否跟随额外米数', () => {
     expect(EXTRA_MATERIAL_KINDS).toEqual([
       expect.objectContaining({ kind: 'joinBand', feeRowQuantityFollowsExtra: true }),
