@@ -28,16 +28,22 @@ export const INSTALL_INFO_DOCS = [
 const INSTALL_HELPERS = ['installCommunityText', 'installRoomText'] as const
 
 /** 一份单据的安装信息展示违规点；空数组 = 合规 */
-export function installInfoFindings(source: string): string[] {
+export function installInfoFindings(
+  source: string,
+  options: { requireCommunity?: boolean } = {}
+): string[] {
   const code = stripTsComments(source)
   const hits: string[] = []
+  const requireCommunity = options.requireCommunity !== false
   for (const helper of INSTALL_HELPERS) {
+    if (helper === 'installCommunityText' && !requireCommunity) continue
     const importRe = new RegExp(
       `import\\s*\\{[^}]*\\b${helper}\\b[^}]*\\}\\s*from\\s*['"]@/lib/install-info['"]`
     )
     if (!importRe.test(code)) hits.push(`未从 @/lib/install-info import ${helper}`)
   }
-  if (!code.includes('安装小区')) hits.push('纸面缺少「安装小区」')
+  // issue #10911：报价单表头固定三行（订单号/日期；客户/电话/地址；物流/备注/制单人），不再印安装小区
+  if (requireCommunity && !code.includes('安装小区')) hits.push('纸面缺少「安装小区」')
   if (!code.includes('安装位置')) hits.push('纸面缺少「安装位置」')
   return hits
 }
@@ -45,7 +51,12 @@ export function installInfoFindings(source: string): string[] {
 describe('纸面安装信息守卫（issue #10005）', () => {
   it('报价单 / 销售单 / 加工单都展示安装小区与安装位置，并共用 install-info 读取口', () => {
     for (const rel of INSTALL_INFO_DOCS) {
-      expect(installInfoFindings(readFileSync(join(ROOT, rel), 'utf-8')), rel).toEqual([])
+      expect(
+        installInfoFindings(readFileSync(join(ROOT, rel), 'utf-8'), {
+          requireCommunity: rel !== 'src/components/orders/QuotationDoc.tsx',
+        }),
+        rel
+      ).toEqual([])
     }
   })
 

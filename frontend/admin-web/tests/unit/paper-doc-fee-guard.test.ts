@@ -40,7 +40,10 @@ export function feeDisplayFindings(source: string): string[] {
     hits.push('主加工费未按 processingFee − manualFeeTotal 计算')
   }
   if (!code.includes('加工费')) hits.push('缺少主「加工费」展示')
-  if (!code.includes('自定义加工费')) hits.push('缺少「自定义加工费」展示')
+  // issue #10911：报价单把「自定义加工费」改名为「其他费用」；销售单仍用旧文案，二者至少有一个
+  if (!code.includes('自定义加工费') && !code.includes('其他费用')) {
+    hits.push('缺少「自定义加工费」/「其他费用」展示')
+  }
   return hits
 }
 
