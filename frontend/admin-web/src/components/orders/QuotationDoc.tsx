@@ -177,13 +177,14 @@ const QUOTATION_COLUMN_META: {
   width: number
   align?: 'right'
   nowrap?: boolean
+  pre?: boolean
   bold?: boolean
 }[] = [
   { key: 'curtainType', label: '帘种', width: 6 },
-  { key: 'spec', label: '规格货号', width: 16 },
-  { key: 'size', label: '宽*高', width: 10, nowrap: true },
-  { key: 'processing', label: '工艺+加工', width: 32, bold: true },
-  { key: 'fee', label: '费用', width: 26 },
+  { key: 'spec', label: '规格货号', width: 22, pre: true },
+  { key: 'size', label: '宽*高', width: 9, nowrap: true },
+  { key: 'processing', label: '工艺+加工', width: 28, bold: true },
+  { key: 'fee', label: '费用', width: 25 },
   { key: 'subtotal', label: '小计', width: 10, align: 'right' },
 ]
 
@@ -393,7 +394,9 @@ export default function QuotationDoc({
               ))}
               {address && hasPrintField(fields, 'address') && (
                 <tr data-testid="quotation-address-row">
-                  <HeaderCell label="地址" value={address} labelWidthClass="w-14" />
+                  <td className="border border-neutral-400 px-1.5 py-0.5 w-14 text-neutral-500 whitespace-nowrap">
+                    地址
+                  </td>
                   <td className="border border-neutral-400 px-1.5 py-0.5" colSpan={3}>
                     {address}
                   </td>
@@ -401,7 +404,9 @@ export default function QuotationDoc({
               )}
               {remark && hasPrintField(fields, 'remark') && (
                 <tr data-testid="quotation-remark">
-                  <HeaderCell label="订单备注" value={remark} labelWidthClass="w-14" />
+                  <td className="border border-neutral-400 px-1.5 py-0.5 w-14 text-neutral-500 whitespace-nowrap">
+                    订单备注
+                  </td>
                   <td className="border border-neutral-400 px-1.5 py-0.5" colSpan={3}>
                     <span className="whitespace-pre-wrap">{remark}</span>
                   </td>
@@ -666,6 +671,7 @@ function SetBlock({
                 key={column.key}
                 align={column.align}
                 nowrap={column.nowrap}
+                pre={column.pre}
                 className={column.bold ? 'font-bold whitespace-pre-line' : undefined}
               >
                 {valueOf(column.key)}
@@ -762,20 +768,23 @@ function DocTd({
   colSpan,
   className,
   nowrap = false,
+  pre = false,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
   colSpan?: number
   className?: string
-  /** 不许折行（尺寸列：用户要求「尺寸不能换行」） */
+  /** 不许折行（宽*高列） */
   nowrap?: boolean
+  /** 保留换行且不折行（规格货号：门幅一行、货号—颜色一行） */
+  pre?: boolean
 }) {
   return (
     <td
       colSpan={colSpan}
       className={[
         'border border-neutral-400 px-1.5 py-1 align-top',
-        nowrap ? 'whitespace-nowrap' : 'break-words whitespace-pre-line',
+        pre ? 'whitespace-pre' : nowrap ? 'whitespace-nowrap' : 'break-words whitespace-pre-line',
         align === 'right' ? 'text-right' : 'text-left',
         className || '',
       ].join(' ')}
