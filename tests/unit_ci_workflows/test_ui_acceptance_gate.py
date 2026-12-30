@@ -95,9 +95,10 @@ def test_workflow_wires_step_into_required_scan_guards():
     assert "name: UI 多模态验收证据" in wf, "Scan Guards 里缺少 UI 多模态验收证据 step"
     assert "scripts/ui_acceptance_gate.py" in wf, "step 没有调用门禁脚本"
     assert "PR_BODY: ${{ github.event.pull_request.body }}" in wf, "没有把 PR body 传给门禁"
-    # 必须在 required job（scan-guards）内：该 job 之后的 job 之前出现
+    # 必须在 required job（scan-guards）内：位置锚用 ASCII 命令串（中文步名只做存在性判断，
+    # 见 test_cjk_position_anchor_guard.py 的同族纪律）
     scan = wf.index("scan-guards:")
-    assert wf.index("name: UI 多模态验收证据") > scan
+    assert wf.index("python3 scripts/ui_acceptance_gate.py --base origin/main") > scan
 
 
 def test_cli_exit_codes(tmp_path: Path):
