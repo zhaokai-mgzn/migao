@@ -1,4 +1,4 @@
-// case_ids: UI-053, OR-072, UI-234, UI-235, UI-237
+// case_ids: UI-053, OR-072, UI-234, UI-235, UI-237, UI-238
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi } from 'vitest'
@@ -382,7 +382,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(cells[2]).not.toContain('加工类型')
       expect(cells[3]).toBe('2.8米\n0012—米白')
       expect(cells[4]).toBe('12.5米')
-      expect(cells[5]).toContain('用料单价：12.5米 × 100.00')
+      expect(cells[5]).toContain('用料*单价：12.5米 × 100.00')
       expect(cells[5]).toContain('加工费：0.00元')
       expect(cells[5]).toContain('特殊加工：0.00元')
       expect(cells[5]).toContain('其他费用：0元')
@@ -514,7 +514,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     it('🔴 费用框展示组合加工费（#7716 口径不回退）；不再另起附加子行', () => {
       render(<QuotationDoc order={buildOrder({ items: [buildFeeItem()] })} />)
       const fee = feeCellText()
-      expect(fee).toContain('用料单价：7.3米 × 30.80')
+      expect(fee).toContain('用料*单价：7.3米 × 30.80')
       expect(fee).toContain('加工费：51.10元')
       expect(fee).toContain('特殊加工：0.00元')
       expect(doc()!.querySelectorAll('.quotation-set tbody tr')).toHaveLength(1)
@@ -556,7 +556,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
           })}
         />
       )
-      expect(feeCellText()).toContain('用料单价：12.5米 × 100.00')
+      expect(feeCellText()).toContain('用料*单价：12.5米 × 100.00')
       expect(feeCellText()).toContain('加工费：250.00元')
       expect(rowCells()[6]).toBe('1,500.00元')
     })
@@ -601,7 +601,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         />
       )
       const cells = rowCells()
-      expect(cells[5]).toContain('用料单价：7.3米 × 30.80')
+      expect(cells[5]).toContain('用料*单价：7.3米 × 30.80')
       expect(cells[5]).toContain('加工费：51.10元')
       expect(cells[6]).toBe('275.94元')
       expect(docText()).toContain('本套金额 275.94')
@@ -1008,7 +1008,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     )
     const cells = rowCells()
     expect(cells[4]).toBe('7.3米')
-    expect(cells[5]).toContain('用料单价：7.3米 × 30.80')
+    expect(cells[5]).toContain('用料*单价：7.3米 × 30.80')
     expect(cells[5]).toContain('加工费：51.10元')
     expect(cells[5]).toContain('特殊加工：0.00元')
     expect(cells[5]).toContain('其他费用：0元')
@@ -1047,8 +1047,8 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     // 正是 issue #6720 明令的「不许把真值 0 判红」反例）
     const missingRow = doc()!.querySelector('.quotation-set tbody tr') as HTMLElement
     const cells = Array.from(missingRow.querySelectorAll('td')).map((td) => td.textContent ?? '')
-    // 费用框内用料单价：缺单价/用料 ⇒ 显式占位 `—`；小计栏 = `—`
-    expect(cells[5]).toContain('用料单价：')
+    // 费用框内用料*单价：缺单价/用料 ⇒ 显式占位 `—`；小计栏 = `—`
+    expect(cells[5]).toContain('用料*单价：')
     expect(cells[5]).toContain('—')
     expect(cells[6].trim()).toBe('—')
     expect(paperTextOf(doc())).toContain('本套金额 —')

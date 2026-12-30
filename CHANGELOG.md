@@ -4,6 +4,12 @@
 - 下单页用料公式下拉与订单/打印等展示面统一去掉括号后缀：`fullness` 展示为「褶倍数公式」；韩褶公式文案不变。
 - 判据：`frontend/admin-web/tests/unit/components/OrderCraftFields.test.tsx`、`OrderDetailCraftSpec.test.tsx`、`QuotationDoc.test.tsx`、`frontend/admin-web/tests/unit/lib/craft-display.test.ts`、`orders-new-slice-characterization.golden.json`、`tests/e2e/specs/orders/order-create.spec.ts`。
 
+### 报价单费用：「用料单价」改为「用料*单价」（2026-12-30，issue #10931）
+
+- 报价单「费用」信息框内首行文案由「用料单价：」改为「用料*单价：」，数值口径不变。
+- 单测 QuotationDoc 全绿；用例 UI-238。
+
+
 ### 报价单工艺加工列去掉标签并展示韩褶具体折数；新增订单倍数法档位显示具体倍数（2026-12-30，issue #10921）
 
 - 报价单打印预览「工艺加工」列去掉「制作工艺：」「加工项：」前缀，直接展示具体内容；加工项里的「韩褶」不再附带括号折数/档位说明。
