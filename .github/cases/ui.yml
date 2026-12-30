@@ -8786,3 +8786,30 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-231
+    legacy_id: ""
+    title: "新增订单页：「查看用料和加工项推导」入口移到净尺寸窗高后；加工费组合的加工项删除按钮移到名称最右侧顶部"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页净尺寸窗高输入框后点击查看用料和加工项推导；在加工费组合里删除某个加工项"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：order-inference-entry 位于净尺寸 size-row 内且在窗高输入框之后，不再位于 wizard-step-3；点击打开推导弹窗、关闭正常。执行点 = tests/unit/pages/orders-new-layout.test.tsx（issue #10894 用例）+ tests/unit/components/LineItemBlock.test.tsx（受控开合）。"
+      - "判据 2（会红）：fee-combination-remove-* 删除按钮为 absolute top-0 right-0（加工项名称最右侧顶部），点击仍触发取消勾选/不采纳系统推导。执行点 = tests/unit/components/LineItemBlock.test.tsx。"
+      - "判据 3：orders 相关与设计守卫 66 文件 892 条全绿（golden 重录）。"
+    skip_reason: "[backend-contract] 纯前端布局改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10894）：推导入口移到净尺寸窗高后；加工费组合加工项删除按钮移到名称最右侧顶部。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

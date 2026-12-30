@@ -141,6 +141,9 @@ export interface LineItemBlockProps {
   onChangeInstallRoom: (room: string) => void
   /** issue #10849：特殊加工费用保存到设置后通知页面刷新取价 */
   onSpecialOptionPriceSaved?: () => void
+  /** issue #10894：推导弹窗受页面控制（入口已移到组级「净尺寸」窗高后面） */
+  inferenceOpen?: boolean
+  onInferenceOpenChange?: (open: boolean) => void
   /** **门幅 / 规格**节点（2026-09-30 第四批）：与用料米数 / 单价同一行（组级算、行内渲染） */
   specPicker?: React.ReactNode
 }
@@ -174,6 +177,8 @@ export function LineItemBlock({
   onChangeRemark,
   onChangeInstallRoom,
   onSpecialOptionPriceSaved,
+  inferenceOpen: inferenceOpenProp,
+  onInferenceOpenChange,
   specPicker,
 }: LineItemBlockProps) {
   /**
@@ -184,7 +189,13 @@ export function LineItemBlock({
   const [openStep1, setOpenStep1] = useState(true)
   const [openStep2, setOpenStep2] = useState(false)
   /** 「系统识别 + 推导出的工序项」弹窗开合（issue #10764：从页面内常驻改为弹窗） */
-  const [inferenceOpen, setInferenceOpen] = useState(false)
+  // issue #10894：入口移到「净尺寸」窗高后面（组级）⇒ 弹窗开合可由页面控制；未传时保留内部状态
+  const [inferenceOpenLocal, setInferenceOpenLocal] = useState(false)
+  const inferenceOpen = inferenceOpenProp ?? inferenceOpenLocal
+  const setInferenceOpen = (open: boolean) => {
+    setInferenceOpenLocal(open)
+    onInferenceOpenChange?.(open)
+  }
   /**
    * 本行的**错误计数**（issue #5840）—— 挂在①步骤标题的 `badges` 上 ⇒ **该步收起时也看得见**
    * 「这儿缺 N 项」。行级报错当前全部住在①（商品 / 颜色 / 规格 / 宽高 / 数量 / 单价 / 自动识别）。
@@ -1176,7 +1187,7 @@ export function LineItemBlock({
                               <span
                                 key={`${name}-${index}`}
                                 data-testid={`fee-combination-item-${name}`}
-                                className="inline-flex items-center gap-0.5"
+                                className="relative inline-flex items-center pr-3"
                               >
                                 {index > 0 && <span className="text-neutral-400">{' + '}</span>}
                                 <span>{name}</span>
@@ -1187,7 +1198,8 @@ export function LineItemBlock({
                                     aria-label={`删除加工项 ${name}`}
                                     title={`删除加工项 ${name}`}
                                     onClick={onRemove}
-                                    className="inline-flex h-4 w-4 items-center justify-center rounded text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
+                                    // issue #10894：删除按钮移到加工项名称的最右侧顶部
+                                    className="absolute top-0 right-0 inline-flex h-4 w-4 items-center justify-center rounded text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
                                   >
                                     ×
                                   </button>
@@ -1256,19 +1268,6 @@ export function LineItemBlock({
                       </span>
                     )}
                   </div>
-                </div>
-              )}
-              {/* 查看用料和加工项推导入口放在「加工费组合（系统推导出的加工项）」之后 */}
-              {!isFabricLine && (
-                <div className="mt-2 flex justify-end">
-                  <button
-                    type="button"
-                    data-testid="order-inference-entry"
-                    onClick={() => setInferenceOpen(true)}
-                    className="shrink-0 text-xs text-neutral-400 hover:text-neutral-600 underline-offset-2 hover:underline"
-                  >
-                    查看用料和加工项推导
-                  </button>
                 </div>
               )}
 

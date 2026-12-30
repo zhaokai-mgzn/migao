@@ -1999,6 +1999,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
   /** issue #10849：特殊加工费用保存后递增 ⇒ 触发取价重发（payload 不变时也能重算） */
   const [optionPriceNonce, setOptionPriceNonce] = useState(0)
+  /** issue #10894：哪个商品行的「查看用料和加工项推导」弹窗打开（入口在净尺寸窗高后） */
+  const [inferenceLineId, setInferenceLineId] = useState<string | null>(null)
   const feePreviewSignature = useMemo(
     () => JSON.stringify(feePreviewPayload) + ':' + String(optionPriceNonce),
     [feePreviewPayload, optionPriceNonce]
@@ -3198,6 +3200,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     errors={errors}
                     errorFocus={errorFocus}
                     onPickProduct={() => openProductModalFor(group.lines[0].id)}
+                    onOpenInference={(lineId) => setInferenceLineId(lineId)}
                     onSelectColor={(colorId) => handleSelectColorForGroup(group.id, colorId)}
                     onSelectSku={(sku) => handleSelectSkuForGroup(group.id, sku)}
                     onChangeSaleForm={(form) => handleSaleFormChange(group.id, form)}
@@ -3277,6 +3280,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                           updateLineItem(line.id, { processingFeeOverride: p })
                         }
                         onSpecialOptionPriceSaved={() => setOptionPriceNonce((n) => n + 1)}
+                        inferenceOpen={inferenceLineId === line.id}
+                        onInferenceOpenChange={(open) => setInferenceLineId(open ? line.id : null)}
                         onChangeProcessingFeeManualRows={(rows) => {
                           const autoId = `join-band-${line.id}`
                           const prevJoinAuto = (line.processingFeeManualRows ?? []).find(
