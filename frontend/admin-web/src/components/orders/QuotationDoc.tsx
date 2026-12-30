@@ -384,9 +384,11 @@ export default function QuotationDoc({
         <div className="min-w-0 flex-1">
           {/* issue #10919 / #10945：三行表头整体高度 = 右侧收款码高度（20mm），每行各 1/3；
               行1 客户/电话按内容收窄、地址拉长；issue #10961：行2（订单号/交付日期/物流）与
-              行3（下单日期/备注/制单人）的六个信息框等宽，每行三字段分别等宽。 */}
+              行3（下单日期/备注/制单人）的六个信息框等宽，每行三字段分别等宽；
+              issue #10971：行2/行3 六个字段名称框统一为「交付日期」宽度，行高固定时裁掉换行溢出，
+              避免第三行换行时字段边框超出表头底线。 */}
           <div
-            className="quotation-header-table w-full border border-neutral-400"
+            className="quotation-header-table flex w-full flex-col border border-neutral-400"
             style={{ height: '20mm' }}
             data-testid="quotation-header-module"
           >
@@ -394,9 +396,8 @@ export default function QuotationDoc({
               <div
                 key={`header-row-${rowIdx}`}
                 data-testid={`quotation-header-row-${rowIdx + 1}`}
-                className="grid border-b border-neutral-400 last:border-b-0"
+                className="grid min-h-0 flex-1 overflow-hidden leading-none border-b border-neutral-400 last:border-b-0"
                 style={{
-                  height: 'calc(20mm / 3)',
                   gridTemplateColumns:
                     rowIdx === 0
                       ? 'max-content max-content minmax(0, 1fr)'
@@ -404,7 +405,11 @@ export default function QuotationDoc({
                 }}
               >
                 {row.map((field, cellIdx) => (
-                  <HeaderFieldPair key={`${field.label}-${cellIdx}`} field={field} />
+                  <HeaderFieldPair
+                    key={`${field.label}-${cellIdx}`}
+                    field={field}
+                    labelClassName={rowIdx > 0 ? 'w-[calc(4em+13px)]' : undefined}
+                  />
                 ))}
               </div>
             ))}
@@ -712,15 +717,21 @@ function SetBlock({
 
 function HeaderFieldPair({
   field,
+  labelClassName,
 }: {
   field: { label: string; value: string; testId?: string; enabled: boolean }
+  labelClassName?: string
 }) {
   if (!field.enabled) {
     return <div />
   }
   return (
     <div className="flex min-w-0 border-r border-neutral-400 last:border-r-0">
-      <div className="flex shrink-0 items-center border-r border-neutral-400 px-1.5 text-neutral-500 whitespace-nowrap">
+      <div
+        className={`flex shrink-0 items-center border-r border-neutral-400 px-1.5 text-neutral-500 whitespace-nowrap ${
+          labelClassName ?? ''
+        }`}
+      >
         {field.label}
       </div>
       <div
