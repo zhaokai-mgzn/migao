@@ -1,4 +1,4 @@
-// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, OR-080, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078, OR-079, PP-024, OR-082
+// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, OR-080, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078, OR-079, PP-024, OR-082, UI-241
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useEffect } from 'react'
 import { render, cleanup, screen, waitFor, fireEvent, within } from '@testing-library/react'
@@ -691,11 +691,13 @@ describe('OrderDetailPage', () => {
       expect(screen.queryByTestId('print-preview-doc-processing')).toBeNull()
       expect(screen.queryByTestId('print-preview-doc-labels')).toBeNull()
 
-      // 默认销售单（三联纸 241×140）
-      expect(screen.getByTestId('print-preview-doc-sales')).toHaveAttribute('aria-pressed', 'true')
-      expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
+      // issue #10945：默认定位报价单（A4）
+      expect(screen.getByTestId('print-preview-doc-quotation')).toHaveAttribute('aria-pressed', 'true')
+      expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
 
-      // 换成报价单：预览与纸型跟着换，但**仍然没出纸**
+      // 换成销售单再换回报价单：预览与纸型跟着换，但**仍然没出纸**
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
+      expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
       await user.click(screen.getByTestId('print-preview-doc-quotation'))
       expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
       expect(printSpy).not.toHaveBeenCalled()
@@ -834,6 +836,7 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
 
       // 站点默认（sales · 241×140 → HP）优先于本机默认（TSC），且不依赖远程打印站权限
       await waitFor(() =>
@@ -898,9 +901,9 @@ describe('OrderDetailPage', () => {
       await waitFor(() =>
         expect(vi.mocked(printStationApi.createLocalPage)).toHaveBeenCalledWith({
           printerName: 'TSC TTP-244 Pro',
-          docTarget: 'sales',
+          docTarget: 'quotation',
           orderId: 'test-order-123',
-          mediaId: 'continuous-241x140',
+          mediaId: 'a4',
         }),
       )
       await waitFor(() =>
@@ -912,9 +915,9 @@ describe('OrderDetailPage', () => {
       expect(printSpy).not.toHaveBeenCalled()
       // issue #10368：本机打印成功也要写订单打印流水
       await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
-      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0]).toMatchObject({ docType: 'sales' })
+      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0]).toMatchObject({ docType: 'quotation' })
       expect(
-        JSON.parse(localStorage.getItem('migao.print.destination.sales.continuous-241x140') ?? 'null'),
+        JSON.parse(localStorage.getItem('migao.print.destination.quotation.a4') ?? 'null'),
       ).toMatchObject({ kind: 'local', printerName: 'TSC TTP-244 Pro' })
     } finally {
       printSpy.mockRestore()
@@ -1026,17 +1029,17 @@ describe('OrderDetailPage', () => {
       expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledWith({
         stationId: 5,
         printerName: 'HP LaserJet Pro MFP M126a',
-        docTarget: 'sales',
+        docTarget: 'quotation',
         orderId: 'test-order-123',
-        mediaId: 'continuous-241x140',
+        mediaId: 'a4',
       }),
     )
     expect(printSpy).not.toHaveBeenCalled()
     // issue #10368：打印站下发成功也要写订单打印流水
     await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
-    expect(mockRecordPrintLogs.mock.calls[0][1].docs[0]).toMatchObject({ docType: 'sales' })
+    expect(mockRecordPrintLogs.mock.calls[0][1].docs[0]).toMatchObject({ docType: 'quotation' })
     expect(
-      JSON.parse(localStorage.getItem('migao.print.destination.sales.continuous-241x140') ?? 'null'),
+      JSON.parse(localStorage.getItem('migao.print.destination.quotation.a4') ?? 'null'),
     ).toMatchObject({ kind: 'station', stationId: 5, printerName: 'HP LaserJet Pro MFP M126a' })
     } finally {
       printSpy.mockRestore()
@@ -1075,6 +1078,7 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
 
       // 销售单绑定打印站 A
       await user.selectOptions(
@@ -1259,6 +1263,7 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
       // 不再有「会生成 PDF 并在新标签页打开」的事前提示
       expect(screen.queryByTestId('print-preview-hint')).toBeNull()
       await user.click(screen.getByTestId('print-preview-print'))
@@ -1317,6 +1322,7 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
 
       // ① 默认 = 针式连续纸 241×140；选择器可访问（radiogroup + radio），文案是人话、不露介质 id
       const choice = screen.getByTestId('print-media-choice')
@@ -1362,6 +1368,7 @@ describe('OrderDetailPage', () => {
       const user2 = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user2.click(screen.getByTestId('order-print-entry'))
+      await user2.click(screen.getByTestId('print-preview-doc-sales'))
       expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
       expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
       expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
@@ -1380,6 +1387,7 @@ describe('OrderDetailPage', () => {
     const user = userEvent.setup()
     await screen.findAllByText(mockOrder.orderNo)
     await user.click(screen.getByTestId('order-print-entry'))
+    await user.click(screen.getByTestId('print-preview-doc-sales'))
     expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
     expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
     expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
@@ -1388,12 +1396,16 @@ describe('OrderDetailPage', () => {
     )
   })
 
-  it('纸型选择器只给销售单：其它单据（报价单）不出现，行为逐字不变（issue #9868）', async () => {
+  it('纸型选择器只给销售单：默认报价单不出现，切销售单才出现（issue #9868 / #10945）', async () => {
     mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
     render(<OrderDetailPage />)
     const user = userEvent.setup()
     await screen.findAllByText(mockOrder.orderNo)
     await user.click(screen.getByTestId('order-print-entry'))
+    // issue #10945：默认定位报价单（A4），无销售单纸型选择器
+    expect(screen.queryByTestId('print-media-choice')).toBeNull()
+    expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
+    await user.click(screen.getByTestId('print-preview-doc-sales'))
     expect(screen.getByTestId('print-media-choice')).toBeInTheDocument()
     await user.click(screen.getByTestId('print-preview-doc-quotation'))
     expect(screen.queryByTestId('print-media-choice')).toBeNull()
@@ -1408,6 +1420,7 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
       await user.click(screen.getByTestId('print-media-option-a4'))
 
       // 联合打印：候选 = 报价单 → 销售单（顺序即出纸顺序）

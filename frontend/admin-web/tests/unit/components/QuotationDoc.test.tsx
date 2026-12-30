@@ -1,4 +1,4 @@
-// case_ids: UI-053, OR-072, UI-234, UI-235, UI-237, UI-238
+// case_ids: UI-053, OR-072, UI-234, UI-235, UI-237, UI-238, UI-241
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi } from 'vitest'
@@ -229,7 +229,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(row3.textContent).not.toContain('李四')
     })
 
-    it('表头固定三行：订单号/下单日期/交付日期；客户/电话/地址；物流/备注/制单人；收款码与表头顶对齐', () => {
+    it('表头固定三行（issue #10945）：客户/电话/地址；订单号/交付日期/物流；下单日期/备注/制单人；收款码与表头顶对齐', () => {
       render(
         <QuotationDoc
           order={buildOrder()}
@@ -239,14 +239,12 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       const row1 = screen.getByTestId('quotation-header-row-1')
       const row2 = screen.getByTestId('quotation-header-row-2')
       const row3 = screen.getByTestId('quotation-header-row-3')
-      expect(row1.textContent).toBe('订单号CSO260918-03182下单日期2026-09-18交付日期2026-09-20')
-      expect(row2.textContent).toContain('客户张三')
-      expect(row2.textContent).toContain('电话13800138000')
-      expect(row2.textContent).toContain('地址浙江省杭州市余杭区某某路 1 号')
-      expect(row3.textContent).toContain('物流顺丰速运')
-      expect(row3.textContent).not.toContain('快递 ·')
-      expect(row3.textContent).toContain('备注客户要求工作日送达')
-      expect(row3.textContent).toContain('制单人王五')
+      expect(row1.textContent).toContain('客户张三')
+      expect(row1.textContent).toContain('电话13800138000')
+      expect(row1.textContent).toContain('地址浙江省杭州市余杭区某某路 1 号')
+      expect(row2.textContent).toBe('订单号CSO260918-03182交付日期2026-09-20物流顺丰速运')
+      expect(row2.textContent).not.toContain('快递 ·')
+      expect(row3.textContent).toBe('下单日期2026-09-18备注客户要求工作日送达制单人王五')
       // 收款码下移与表头对齐：标题独立在上，表头模块与收款码同一 flex 顶部对齐
       const headerModule = screen.getByTestId('quotation-header-module')
       const qr = screen.getByTestId('quotation-payment-qr')
@@ -256,8 +254,9 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       // issue #10919：表头三行整体高度 = 收款码高度 20mm；列宽规则按行独立
       expect(headerModule.style.height).toBe('20mm')
       expect((screen.getByAltText('收款码') as HTMLImageElement).className).toContain('h-[20mm]')
-      expect(row1.style.gridTemplateColumns).toContain('repeat(3')
-      expect(row2.style.gridTemplateColumns).toContain('max-content max-content')
+      expect(row1.style.gridTemplateColumns).toContain('max-content max-content minmax(0px, 1fr)')
+      expect(row2.style.gridTemplateColumns).toContain('max-content max-content minmax(0px, 1fr)')
+      expect(row3.style.gridTemplateColumns).toContain('max-content minmax(0px, 1fr) max-content')
       expect(row3.style.gridTemplateColumns).toContain('max-content minmax(0px, 1fr) max-content')
     })
 
@@ -1641,6 +1640,28 @@ describe('报价单安装信息（issue #10005）', () => {
     expect(screen.getByTestId('quotation-set-install-room-0').textContent).toBe('安装位置：/')
     expect(screen.getByTestId('quotation-set-special-options-0').textContent).toBe('特殊加工：/')
     expect(docText()).not.toContain('安装小区')
+  })
+})
+
+describe('报价单用料列左对齐（issue #10945）', () => {
+  it('「用料」表头与单元格内容在框内左对齐（不是右对齐）', () => {
+    render(<QuotationDoc order={buildOrder()} />)
+    const headers = Array.from(document.querySelectorAll('th'))
+    const metersIndex = headers.findIndex((th) => th.textContent === '用料')
+    expect(metersIndex).toBeGreaterThanOrEqual(0)
+    expect(headers[metersIndex].className.split(' ')).toContain('text-left')
+    const rows = screen.getAllByTestId(/^quotation-set-row-/)
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) {
+      const cell = row.querySelectorAll('td')[metersIndex]
+      expect(cell.className.split(' ')).toContain('text-left')
+      expect(cell.className.split(' ')).not.toContain('text-right')
+    }
+  })
+
+  it('报价单抬头整体上移（issue #10945）', () => {
+    render(<QuotationDoc order={buildOrder()} />)
+    expect(screen.getByTestId('doc-title').className).toContain('-mt-2')
   })
 })
 
