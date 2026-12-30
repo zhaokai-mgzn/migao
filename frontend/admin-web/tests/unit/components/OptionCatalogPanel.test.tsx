@@ -71,18 +71,25 @@ describe('特殊选项配置面板（issue #10393）', () => {
     expect(screen.getByTestId('option-catalog-price-余料带回')).toHaveTextContent('¥4.00')
     expect(screen.getByTestId('option-catalog-price-加花边')).toHaveTextContent('未定价')
     expect(screen.getByTestId('option-catalog-price-多价项')).toHaveTextContent('多个价格')
-    expect(screen.getByTestId('option-catalog-order-toggle-余料带回')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    expect(screen.getByTestId('option-catalog-wash-label-toggle-余料带回')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    expect(screen.getByTestId('option-catalog-wash-label-toggle-加花边')).toHaveAttribute(
-      'aria-pressed',
+    // 开关按钮 + 当前状态文案（列标题不是布尔定义，不能只留裸开关）
+    const orderToggle = screen.getByTestId('option-catalog-order-toggle-余料带回')
+    expect(orderToggle).toHaveAttribute('role', 'switch')
+    expect(orderToggle).toHaveAttribute('aria-checked', 'true')
+    expect(orderToggle).toHaveTextContent('可选')
+    expect(screen.getByTestId('option-catalog-order-toggle-多价项')).toHaveAttribute(
+      'aria-checked',
       'false',
     )
+    expect(screen.getByTestId('option-catalog-order-toggle-多价项')).toHaveTextContent('已隐藏')
+    const washToggle = screen.getByTestId('option-catalog-wash-label-toggle-余料带回')
+    expect(washToggle).toHaveAttribute('role', 'switch')
+    expect(washToggle).toHaveAttribute('aria-checked', 'true')
+    expect(washToggle).toHaveTextContent('打印')
+    expect(screen.getByTestId('option-catalog-wash-label-toggle-加花边')).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    expect(screen.getByTestId('option-catalog-wash-label-toggle-加花边')).toHaveTextContent('不打印')
     // issue #10805：页面说明文案全部移除（含说明里的「工序单价」链接）
     expect(screen.queryAllByText(/每套额外打印一张专属水洗唛/)).toHaveLength(0)
     expect(screen.queryAllByText(/布帘 \/ 纱帘自动跟随/)).toHaveLength(0)
@@ -101,7 +108,7 @@ describe('特殊选项配置面板（issue #10393）', () => {
     await waitFor(() =>
       expect(optionCatalogApi.update).toHaveBeenCalledWith('余料带回', { order_enabled: false }),
     )
-    await waitFor(() => expect(toggle).toHaveAttribute('aria-pressed', 'false'))
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'))
   })
 
   it('切换「专属水洗唛」即时 PUT 对应字段', async () => {
@@ -114,7 +121,7 @@ describe('特殊选项配置面板（issue #10393）', () => {
     await waitFor(() =>
       expect(optionCatalogApi.update).toHaveBeenCalledWith('加花边', { wash_label_print: true }),
     )
-    await waitFor(() => expect(toggle).toHaveAttribute('aria-pressed', 'true'))
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'))
   })
 
   it('改价：空 = 未定价（null）；非法格式本地拦下不发请求', async () => {
@@ -442,22 +449,28 @@ describe('特殊选项配置面板（issue #10393）', () => {
     expect(head?.querySelector('th')?.className).toContain('font-semibold')
   })
 
-  it('行内控件对齐「加工项」：开关 / 配置 / 改价 / 删除统一为 RowActionLink 文字链（issue #10960）', async () => {
+  it('行内控件：两个开关为开关式按钮，配置 / 改价 / 删除仍为文字链（issue #10960 / #10970）', async () => {
     render(<OptionCatalogPanel />)
     const orderToggle = await screen.findByTestId('option-catalog-order-toggle-余料带回')
     const washToggle = screen.getByTestId('option-catalog-wash-label-toggle-余料带回')
     const priceEdit = screen.getByTestId('option-catalog-price-edit-余料带回')
     const autoConfig = screen.getByTestId('option-catalog-auto-余料带回')
     const del = screen.getByTestId('option-catalog-delete-余料带回')
-    for (const el of [orderToggle, washToggle, priceEdit, autoConfig, del]) {
-      // 与「加工项」行内动作同一形态：text-sm 文字链 + hover 下划线，无胶囊/描边
+    // issue #10970：开关用与员工列表「状态」列同款的胶囊滑块按钮，旁挂当前状态文案
+    for (const el of [orderToggle, washToggle]) {
+      expect(el).toHaveAttribute('role', 'switch')
+      expect(el.className).toContain('inline-flex')
+      expect(el.querySelector('span[aria-hidden="true"]')).not.toBeNull()
+    }
+    // 配置 / 改价 / 删除仍与「加工项」行内动作同一形态：text-sm 文字链 + hover 下划线
+    for (const el of [priceEdit, autoConfig, del]) {
       expect(el.className).toContain('text-sm')
       expect(el.className).toContain('hover:underline')
       expect(el.className).not.toContain('rounded-full')
       expect(el.className).not.toContain('border')
       expect(el.className).not.toContain('text-xs')
     }
-    // 开关状态仍以文字呈现（状态 + 动作链接两段）
+    // 开关状态旁挂文案（列标题不是布尔定义，不能只留裸开关）
     const row = screen.getByTestId('option-catalog-row-余料带回')
     expect(row).toHaveTextContent('可选')
     expect(row).toHaveTextContent('打印')
