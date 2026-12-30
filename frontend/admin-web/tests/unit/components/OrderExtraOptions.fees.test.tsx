@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import OrderExtraOptions from '@/components/orders/OrderExtraOptions'
 import type { SpecialOptionFee } from '@/lib/order-fee-display'
+import type { SpecialOptionOverride } from '@/lib/order-create/types'
 
 const h = vi.hoisted(() => ({
   updateOptionGroup: vi.fn(),
@@ -157,7 +158,7 @@ describe('OrderExtraOptions 特殊加工费用明细（issue #10849）', () => {
   it('issue #10908：单位 / 数量可修改（非只读），失焦提交本单覆盖并重算小计', async () => {
     const onOverrides = vi.fn()
     function OverrideHarness() {
-      const [overrides, setOverrides] = useState<Record<string, { unit?: string; quantity?: number }>>({})
+      const [overrides, setOverrides] = useState<Record<string, SpecialOptionOverride>>({})
       return (
         <OrderExtraOptions
           value={['拼2次']}

@@ -966,7 +966,9 @@ public class ProcessingFeeCalculator {
         Map<String, Object> info = asMap(processingInfo);
         Object raw = info == null ? null : info.get("specialOptionOverrides");
         if (!(raw instanceof Map<?, ?> map)) {
-            return Map.of();
+            // 用可变空表（不是 Map.of()）：本类不在「返回空不可变表」的登记族里，
+            // 调用点也无需逐处登记 `get(null)` 判据（issue #6219）。
+            return new LinkedHashMap<>();
         }
         Map<String, Map<String, Object>> result = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : map.entrySet()) {
