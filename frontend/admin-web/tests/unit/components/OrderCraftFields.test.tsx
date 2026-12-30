@@ -146,15 +146,15 @@ describe('OrderCraftFields', () => {
   })
 
   // ── issue #4874 ②：用料公式 chips（值域与算料引擎同源，文案只有一份）────────────────
-  it('#4874 用料公式 chips 逐字 = 韩褶公式（褶数法）/ 褶倍数公式（倍数法）', () => {
+  it('#4874 用料公式 chips 逐字 = 韩褶公式（褶数法）/ 褶倍数公式', () => {
     render(<Harness />)
-    expect(optionLabels('用料公式')).toEqual(['韩褶公式（褶数法）', '褶倍数公式（倍数法）'])
+    expect(optionLabels('用料公式')).toEqual(['韩褶公式（褶数法）', '褶倍数公式'])
   })
 
   it('#4874 选用料公式 ⇒ onChange 收到 `formula`（值域 = pleat / fullness）', () => {
     const spy = vi.fn()
     render(<Harness onChangeSpy={spy} />)
-    pickOption('用料公式', '褶倍数公式（倍数法）')
+    pickOption('用料公式', '褶倍数公式')
     expect(spy).toHaveBeenCalledWith({ formula: 'fullness' })
   })
 
@@ -189,7 +189,7 @@ describe('OrderCraftFields', () => {
 
   it('#4874 选褶倍数公式 ⇒ **不**展示褶数块，改为展示档位 chips', () => {
     render(<Harness pleatCount={52} />)
-    pickOption('用料公式', '褶倍数公式（倍数法）')
+    pickOption('用料公式', '褶倍数公式')
     expect(screen.queryByTestId('craft-pleat-count')).toBeNull()
     expect(screen.getByTestId('craft-tier-options')).toBeInTheDocument()
   })
