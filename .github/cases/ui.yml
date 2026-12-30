@@ -9049,3 +9049,28 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-241
+    title: "订单详情打印默认定位报价单；报价单用料左对齐；抬头表头三行重排并整体上移"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在订单详情点击打印 / 查看报价单表头与用料列"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：订单详情点「打印」后默认选中的是报价单（print-preview-doc-quotation aria-pressed=true，纸型 A4），不再默认销售单。执行点 = tests/unit/pages/order-detail.test.tsx + tests/e2e/specs/orders/print-preview.spec.ts。"
+      - "判据 2（会红）：报价单「用料」表头与单元格类名含 text-left、不含 text-right。执行点 = tests/unit/components/QuotationDoc.test.tsx。"
+      - "判据 3（会红）：报价单表头三行依次为客户/电话/地址、订单号/交付日期/物流、下单日期/备注/制单人；标题带上移负边距。执行点 = tests/unit/components/QuotationDoc.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端打印版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + e2e 打印预览）"
+    merge_log: "2026-12-30 新增（issue #10945）：订单详情打印默认报价单；报价单用料左对齐；表头三行改序并整体上移。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

@@ -183,7 +183,7 @@ const QUOTATION_COLUMN_META: {
   { key: 'size', label: '宽*高', width: 9, nowrap: true },
   { key: 'processing', label: '工艺加工', width: 24, bold: true },
   { key: 'spec', label: '门幅货号', width: 19 },
-  { key: 'meters', label: '用料', width: 7, align: 'right' },
+  { key: 'meters', label: '用料', width: 7 },
   { key: 'fee', label: '费用', width: 23 },
   { key: 'subtotal', label: '小计', width: 12, align: 'right', nowrap: true },
 ]
@@ -291,8 +291,8 @@ export default function QuotationDoc({
   }))
   const colCount = columns.length
 
-  // issue #10911：表头固定三行 ——
-  // 行1 订单号/下单日期/交付日期；行2 客户/电话/地址；行3 物流/备注/制单人
+  // issue #10911 / #10945：表头固定三行 ——
+  // 行1 客户/电话/地址；行2 订单号/交付日期/物流；行3 下单日期/备注/制单人
   const dateText = (value?: string | null): string => {
     if (typeof value !== 'string' || value.trim() === '') return ''
     return formatBusinessDate(value).trim()
@@ -304,17 +304,17 @@ export default function QuotationDoc({
   type HeaderField = { label: string; value: string; testId?: string; enabled: boolean }
   const headerRows: HeaderField[][] = [
     [
-      { label: '订单号', value: order.orderNo ?? '', testId: 'quotation-order-no', enabled: hasPrintField(fields, 'docNo') },
-      { label: '下单日期', value: orderDate, testId: 'quotation-order-date', enabled: hasPrintField(fields, 'date') },
-      { label: '交付日期', value: deliveryDate, testId: 'quotation-delivery-date', enabled: hasPrintField(fields, 'delivery') },
-    ],
-    [
       { label: '客户', value: order.customerName ?? '', enabled: hasPrintField(fields, 'customer') },
       { label: '电话', value: order.customerPhone ?? '', enabled: hasPrintField(fields, 'phone') },
       { label: '地址', value: address, enabled: hasPrintField(fields, 'address') },
     ],
     [
+      { label: '订单号', value: order.orderNo ?? '', testId: 'quotation-order-no', enabled: hasPrintField(fields, 'docNo') },
+      { label: '交付日期', value: deliveryDate, testId: 'quotation-delivery-date', enabled: hasPrintField(fields, 'delivery') },
       { label: '物流', value: freight, enabled: hasPrintField(fields, 'freight') },
+    ],
+    [
+      { label: '下单日期', value: orderDate, testId: 'quotation-order-date', enabled: hasPrintField(fields, 'date') },
       { label: '备注', value: remark ?? '', testId: 'quotation-remark', enabled: hasPrintField(fields, 'remark') },
       { label: '制单人', value: creator, enabled: hasPrintField(fields, 'creator') },
     ],
@@ -378,12 +378,13 @@ export default function QuotationDoc({
       `}</style>
 
       {/* ===== ① 表头（issue #10911）：标题居中在上；下方左侧三行紧凑表头模块与右侧收款码顶对齐 ===== */}
-      <PaperDocTitle title="报价单" className="mb-0.5" hideMeta />
+      {/* issue #10945：报价单抬头整体上移一点（负上边距，不动纸型内缩）；issue #10946：仅保留公司名称+单据名，不印地址/电话 */}
+      <PaperDocTitle title="报价单" className="mb-0.5 -mt-2" hideMeta />
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
-          {/* issue #10919：三行表头整体高度 = 右侧收款码高度（20mm），每行各 1/3；
-              每行独立列宽：行1 三字段等宽；行2 客户/电话按内容收窄、地址拉长；
-              行3 物流/制单人按内容收窄、备注拉长。 */}
+          {/* issue #10919 / #10945：三行表头整体高度 = 右侧收款码高度（20mm），每行各 1/3；
+              行1 客户/电话按内容收窄、地址拉长；行2 订单号/交付日期按内容收窄、物流拉长；
+              行3 下单日期/制单人按内容收窄、备注拉长。 */}
           <div
             className="quotation-header-table w-full border border-neutral-400"
             style={{ height: '20mm' }}
@@ -397,11 +398,9 @@ export default function QuotationDoc({
                 style={{
                   height: 'calc(20mm / 3)',
                   gridTemplateColumns:
-                    rowIdx === 0
-                      ? 'repeat(3, minmax(0, 1fr))'
-                      : rowIdx === 1
-                        ? 'max-content max-content minmax(0, 1fr)'
-                        : 'max-content minmax(0, 1fr) max-content',
+                    rowIdx === 0 || rowIdx === 1
+                      ? 'max-content max-content minmax(0, 1fr)'
+                      : 'max-content minmax(0, 1fr) max-content',
                 }}
               >
                 {row.map((field, cellIdx) => (

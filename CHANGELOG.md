@@ -4,6 +4,8 @@
 - 报价单标题区不再印单据抬头里的地址 / 电话，仅保留「公司名称 + 报价单」标题行；销售单 / 加工单抬头与报价单底部商家联系方式保持不变。
 - 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`、`frontend/admin-web/tests/unit/components/PaperDocTitle.test.tsx`。
 
+### 报价单打印与表头调整（2026-12-30，issue #10945）
+
 ### 新增订单页：额外用料不再自动生成其他费用行；加工费组合「费用小计」改为「单价」（2026-12-30，issue #10938）
 
 - 勾选接高布带后，额外用料（如 0.45 米）已并入总用料，不再自动在「其他费用」里补一行「接高布带」；其他费用只由商家手动添加。
