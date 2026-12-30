@@ -540,12 +540,22 @@ function SetBlock({
   }${isFullnessFormula && tierValue !== '' ? `（${tierValue}）` : ''}`
   const decorateHan = (text: string): string =>
     hanSuffix !== '' && text.trim() === '韩褶' ? `${text}${hanSuffix}` : text
-  const CRAFT_FIELD_LABELS = ['工艺', '加工类型', '打开方式', '款式', '用料公式', '档位', '是否对花', '花距']
+  // issue #10928：对花=否 ⇒ 不展示「否」也不展示花距；对花=是 ⇒ 展示「对花花距：x米」
+  const hasPattern = sku.specRows.find((row) => row.label === '是否对花')?.value.trim() === '是'
+  const CRAFT_FIELD_LABELS = ['工艺', '加工类型', '打开方式', '款式', '用料公式', '档位', '花距']
   const craftEntries = sku.specRows
     .filter((row) => CRAFT_FIELD_LABELS.includes(row.label))
     // 「工艺」值（如韩褶）若已在加工项里出现 ⇒ 不重复印
     .filter((row) => !(row.label === '工艺' && processingNames.includes(row.value.trim())))
-    .map((row) => ({ label: row.label, value: decorateHan(row.value) }))
+    .filter((row) => !(row.label === '花距' && !hasPattern))
+    .map((row) => {
+      if (row.label === '花距') {
+        const repeat = row.value.trim()
+        return { label: row.label, value: repeat !== '' ? `对花花距：${repeat}` : '' }
+      }
+      return { label: row.label, value: decorateHan(row.value) }
+    })
+    .filter((entry) => entry.value.trim() !== '')
   const processingText = processingNames.map(decorateHan).join('、')
   const craftMode = washLabelCraftMode(item.processingInfo as never)
   const itemRemark = washLabelRemark(item.processingInfo as never)
