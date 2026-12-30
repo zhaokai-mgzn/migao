@@ -49,6 +49,55 @@ function priceText(group: SpecialOptionGroup): string {
   return `¥${Number(group.customer_unit_price).toFixed(2)}/${unitOf(group)}`
 }
 
+/**
+ * 开关式按钮（与员工列表「状态」列同款胶囊滑块）+ 当前状态文案。
+ * 列标题不是布尔定义（「下单可选」≠「是否可选」，「专属水洗唛」≠「是否打印」），
+ * 故保留文字说明开关此刻代表的状态，只留裸开关会丢语义。
+ */
+function StateSwitch({
+  checked,
+  label,
+  ariaLabel,
+  testId,
+  disabled,
+  onToggle,
+}: {
+  checked: boolean
+  label: string
+  ariaLabel: string
+  testId: string
+  disabled: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      data-write-exit="special-options"
+      disabled={disabled}
+      onClick={onToggle}
+      className="inline-flex items-center gap-2 whitespace-nowrap rounded text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:opacity-50"
+    >
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+          checked ? 'bg-primary-600' : 'bg-neutral-300'
+        }`}
+      >
+        <span
+          className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+            checked ? 'translate-x-6' : 'translate-x-1'
+          }`}
+        />
+      </span>
+      <span className={checked ? 'text-neutral-900' : 'text-neutral-500'}>{label}</span>
+    </button>
+  )
+}
+
 export default function OptionCatalogPanel() {
   const { has } = usePermission()
   const canManage = has('processing:manage')
@@ -453,44 +502,28 @@ export default function OptionCatalogPanel() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-sm">
-                      <div className="flex items-center gap-1 whitespace-nowrap">
-                        <span className={group.order_enabled ? 'text-neutral-900' : 'text-neutral-500'}>
-                          {group.order_enabled ? '可选' : '已隐藏'}
-                        </span>
-                        <RowActionLink
-                          size="sm"
-                          aria-pressed={group.order_enabled}
-                          aria-label={`${group.key} 下单可选`}
-                          data-testid={`option-catalog-order-toggle-${group.key}`}
-                          data-write-exit="special-options"
-                          disabled={!canManage || busy}
-                          onClick={() =>
-                            void save(group, { order_enabled: !group.order_enabled })
-                          }
-                        >
-                          {group.order_enabled ? '隐藏' : '设为可选'}
-                        </RowActionLink>
-                      </div>
+                      <StateSwitch
+                        checked={group.order_enabled}
+                        label={group.order_enabled ? '可选' : '已隐藏'}
+                        ariaLabel={`${group.key} 下单可选`}
+                        testId={`option-catalog-order-toggle-${group.key}`}
+                        disabled={!canManage || busy}
+                        onToggle={() =>
+                          void save(group, { order_enabled: !group.order_enabled })
+                        }
+                      />
                     </td>
                     <td className="px-4 py-3 text-sm">
-                      <div className="flex items-center gap-1 whitespace-nowrap">
-                        <span className={group.wash_label_print ? 'text-neutral-900' : 'text-neutral-500'}>
-                          {group.wash_label_print ? '打印' : '不打印'}
-                        </span>
-                        <RowActionLink
-                          size="sm"
-                          aria-pressed={group.wash_label_print}
-                          aria-label={`${group.key} 专属水洗唛`}
-                          data-testid={`option-catalog-wash-label-toggle-${group.key}`}
-                          data-write-exit="special-options"
-                          disabled={!canManage || busy}
-                          onClick={() =>
-                            void save(group, { wash_label_print: !group.wash_label_print })
-                          }
-                        >
-                          {group.wash_label_print ? '不打印' : '打印'}
-                        </RowActionLink>
-                      </div>
+                      <StateSwitch
+                        checked={group.wash_label_print}
+                        label={group.wash_label_print ? '打印' : '不打印'}
+                        ariaLabel={`${group.key} 专属水洗唛`}
+                        testId={`option-catalog-wash-label-toggle-${group.key}`}
+                        disabled={!canManage || busy}
+                        onToggle={() =>
+                          void save(group, { wash_label_print: !group.wash_label_print })
+                        }
+                      />
                     </td>
                     <td className="px-4 py-3 text-sm">
                       <RowActionLink
