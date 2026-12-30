@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227, UI-228, UI-229
+// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227, UI-228, UI-229, UI-231
 /**
  * `components/orders/order-create/LineItemBlock.tsx` —— 下单页切片的**部位行**
  * （issue #8725 第一档，1,804 行，是切片里最大的一块）。
@@ -242,19 +242,17 @@ describe('LineItemBlock — 部位行', () => {
     expect(screen.getByLabelText('主布用料（米）')).toHaveProperty('readOnly', false)
   })
 
-  it('「系统识别」收进弹窗；入口移到加工费组合（系统推导出的加工项）之后', () => {
-    render(<LineItemBlock {...props()} />)
-    // 默认不再常驻页面内（用户：把该模块做成弹窗）
-    expect(screen.queryByTestId('auto-detected-features')).toBeNull()
-    const entry = screen.getByRole('button', { name: '查看用料和加工项推导' })
-    // 入口移到「加工项」这一步内、加工费组合（根据所选加工项计算）之后
-    expect(screen.getByTestId('wizard-step-3').contains(entry)).toBe(true)
-    const feeCombinations = screen.getByTestId('processing-fee-combinations')
-    expect(
-      feeCombinations.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
-
-    fireEvent.click(entry)
+  it('「系统识别」收进弹窗；开合由页面控制（入口已移到净尺寸窗高后，不在本组件内）', () => {
+    const onInferenceOpenChange = vi.fn()
+    const { rerender } = render(
+      <LineItemBlock
+        {...props({ inferenceOpen: true, onInferenceOpenChange })}
+      />
+    )
+    // 入口已迁出本组件（在组级「净尺寸」窗高后）
+    expect(screen.queryByTestId('order-inference-entry')).toBeNull()
+    // 默认不再常驻页面内（弹窗内才渲染）
+    expect(screen.queryByTestId('auto-detected-features')).toBeInTheDocument()
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByTestId('auto-detected-features')).toBeInTheDocument()
     expect(
@@ -266,19 +264,18 @@ describe('LineItemBlock — 部位行', () => {
     expect(within(dialog).queryByText(/系统未推导出接高 \/ 拼接/)).toBeNull()
     expect(within(dialog).queryByRole('radiogroup', { name: '拼接（人工加）' })).toBeNull()
 
-    // 关闭按钮 ⇒ 收起
+    // 关闭按钮 ⇒ 通知页面收起
     fireEvent.click(screen.getByTestId('modal-close'))
+    expect(onInferenceOpenChange).toHaveBeenCalledWith(false)
+    rerender(<LineItemBlock {...props({ inferenceOpen: false, onInferenceOpenChange })} />)
     expect(screen.queryByTestId('auto-detected-features')).toBeNull()
-    // 遮罩关闭
-    fireEvent.click(entry)
-    expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
+    // 遮罩关闭 / Esc 关闭同样回调
+    rerender(<LineItemBlock {...props({ inferenceOpen: true, onInferenceOpenChange })} />)
     fireEvent.click(screen.getByTestId('modal-mask'))
-    expect(screen.queryByTestId('auto-detected-features')).toBeNull()
-    // Esc 关闭
-    fireEvent.click(entry)
-    expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
+    expect(onInferenceOpenChange).toHaveBeenCalledTimes(2)
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByTestId('auto-detected-features')).toBeNull()
+    expect(onInferenceOpenChange).toHaveBeenCalledTimes(3)
+    expect(onInferenceOpenChange).toHaveBeenLastCalledWith(false)
   })
 
   it('加工费组合里系统推导出的加工项也支持删除（× ⇒ 不采纳系统推算）', () => {
@@ -305,7 +302,12 @@ describe('LineItemBlock — 部位行', () => {
         })}
       />
     )
-    fireEvent.click(screen.getByTestId('fee-combination-remove-超高'))
+    // issue #10894：删除按钮位于加工项名称最右侧顶部（absolute top-0 right-0）
+    const removeBtn = screen.getByTestId('fee-combination-remove-超高')
+    expect(removeBtn.className).toContain('absolute')
+    expect(removeBtn.className).toContain('top-0')
+    expect(removeBtn.className).toContain('right-0')
+    fireEvent.click(removeBtn)
     expect(onAutoFeatureDecision).toHaveBeenCalledWith('超高', 'reject')
     expect(onToggleProcessing).not.toHaveBeenCalled()
   })
