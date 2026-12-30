@@ -1,4 +1,14 @@
 # 变更日志
+### 订单详情移除「订单操作」顶部状态标签（2026-12-30，issue #10963）
+
+- 「订单操作」区域不再渲染顶部状态标签（如「待付款」），当前进度仍由下方进度步骤展示；操作按钮与布局不变。
+- 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`、`frontend/admin-web/tests/unit/order-usability-guard.test.ts`。
+
+### 加工单和销售单抬头去掉地址和电话（2026-12-30，issue #10965）
+
+- 加工单 / 销售单抬头仅保留「公司名称 + 单据名」，不再印单据抬头里的地址 / 电话（与报价单一致）。
+- 判据：`frontend/admin-web/tests/unit/paper-doc-title-guard.test.ts`。
+
 ### 报价单表头第二、三行六个信息框等宽（2026-12-30，issue #10961）
 
 - 报价单表头第二行（订单号/交付日期/物流）与第三行（下单日期/备注/制单人）六个信息框等宽，每行三个字段分别等宽；第一行（客户/电话/地址）列宽规则保持不变。

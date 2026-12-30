@@ -324,7 +324,7 @@ export default function ProcessingDoc({
           </div>
         ) : null}
         <div className="min-w-0 flex-1">
-          <PaperDocTitle title={docTitle} className="mb-1" />
+          <PaperDocTitle title={docTitle} className="mb-1" hideMeta />
           <table className="w-full border-collapse mb-1">
             <tbody>
               {(hasPrintField(fields, 'date') || hasPrintField(fields, 'docNo')) && (

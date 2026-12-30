@@ -59,6 +59,13 @@ describe('纸面标题单源守卫（issue #9972）', () => {
     }
   })
 
+  it('issue #10965：三份单据抬头都不印地址 / 电话（均传 hideMeta）', () => {
+    for (const rel of TITLE_SCOPE) {
+      const code = stripTsComments(readFileSync(join(ROOT, rel), 'utf-8'))
+      expect(code, rel).toMatch(/<PaperDocTitle\b[^>]*\bhideMeta\b/)
+    }
+  })
+
   it('共享组件同时渲染标题行与公司名（顺序：公司名在单据名之前）', () => {
     const code = stripTsComments(readFileSync(join(ROOT, TITLE_COMPONENT), 'utf-8'))
     expect(code).toContain('data-testid="doc-title"')
