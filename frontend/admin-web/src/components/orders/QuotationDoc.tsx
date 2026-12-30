@@ -589,8 +589,13 @@ function SetBlock({
     (feeDetail as Record<string, unknown> | null)?.special_options
   )
   const detailSpecialTotal = numberOrNull(feeDetail?.special_options_total)
-  const specialFee =
-    detailSpecialTotal ?? specialFees.reduce((sum, row) => sum + (Number.isFinite(row.amount) ? row.amount : 0), 0)
+  let specialFee = detailSpecialTotal
+  if (specialFee === null) {
+    specialFee = 0
+    for (const row of specialFees) {
+      if (Number.isFinite(row.amount)) specialFee = specialFee + row.amount
+    }
+  }
   const combinationFee = processingFee - manualFeeTotal - specialFee
   const feeLines = [
     `用料*单价：${quantity ?? ''} × ${formatAmount(item.unitPrice)}`,
