@@ -1,4 +1,4 @@
-// case_ids: UI-189, UI-234
+// case_ids: UI-189, UI-234, UI-235
 import { describe, expect, it } from 'vitest'
 import {
   allFieldIds,

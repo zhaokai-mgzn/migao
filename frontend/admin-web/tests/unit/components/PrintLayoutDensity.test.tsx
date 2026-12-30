@@ -1,4 +1,4 @@
-// case_ids: UI-190, UI-234
+// case_ids: UI-190, UI-234, UI-235
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
@@ -81,8 +81,9 @@ describe('A4 单据自适应版式（issue #10475）', () => {
     const root = document.querySelector('.quotation-print-area') as HTMLElement
     expect(root.getAttribute('data-density')).toBe('compact')
     expect(document.querySelectorAll('.quotation-set')).toHaveLength(10)
-    expect(document.querySelectorAll('.quotation-set thead th')).toHaveLength(60)
-    expect(document.querySelectorAll('.quotation-set tbody tr')).toHaveLength(10)
+    expect(document.querySelectorAll('.quotation-set thead th')).toHaveLength(70)
+    expect(document.querySelectorAll('[data-testid^="quotation-set-row-"]')).toHaveLength(10)
+    expect(document.querySelectorAll('[data-testid^="quotation-set-remark-"]')).toHaveLength(10)
     // 每套一张表、列宽由 colgroup 保持（套与套对齐）
     expect(document.querySelectorAll('.quotation-set colgroup')).toHaveLength(10)
   })

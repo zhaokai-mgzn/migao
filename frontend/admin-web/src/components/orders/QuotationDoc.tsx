@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { freightText } from '@/lib/logistics'
-import { installCommunityText, installRoomText } from '@/lib/install-info'
+import { installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 import { fabricSubtotal, paperLineSubtotal } from '@/lib/order-amount'
 import {
@@ -27,6 +27,9 @@ import {
   washLabelOptionExtraLines,
 } from '@/lib/wash-label-content'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
+import { formatBusinessDate } from '@/lib/timezone'
+import { useDocHeader } from '@/lib/doc-header-context'
+import { docHeaderMeta } from '@/lib/doc-header'
 import { primaryPaymentQrcode } from '@/lib/payment-qrcode'
 import { PaperDocTitle } from './PaperDocTitle'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
@@ -181,11 +184,12 @@ const QUOTATION_COLUMN_META: {
   bold?: boolean
 }[] = [
   { key: 'curtainType', label: '帘种', width: 6 },
-  { key: 'spec', label: '规格货号', width: 22, pre: true },
   { key: 'size', label: '宽*高', width: 9, nowrap: true },
-  { key: 'processing', label: '工艺+加工', width: 28, bold: true },
-  { key: 'fee', label: '费用', width: 25 },
-  { key: 'subtotal', label: '小计', width: 10, align: 'right' },
+  { key: 'processing', label: '工艺加工', width: 26, bold: true },
+  { key: 'spec', label: '门幅货号', width: 20, pre: true },
+  { key: 'meters', label: '用料', width: 7, align: 'right' },
+  { key: 'fee', label: '费用', width: 24 },
+  { key: 'subtotal', label: '小计', width: 8, align: 'right' },
 ]
 
 type QuotationColumn = (typeof QUOTATION_COLUMN_META)[number] & { pct: number }
@@ -247,6 +251,8 @@ export default function QuotationDoc({
   })
 
   const fields = usePrintFields('quotation')
+  const docHeader = useDocHeader()
+  const { address: merchantAddress, phone: merchantPhone } = docHeaderMeta(docHeader)
   if (!mounted) return null
 
   const items = order.items || []
@@ -270,7 +276,6 @@ export default function QuotationDoc({
   // 该口对**未登记值**回显原值，**不套**「未知 ⇒ 快递」兜底（报价单是给客户的凭证，不能编值）。
   const freight = freightText(order.logisticsType, order.logisticsCompany)
   const remark = textOrNull(order.remark)
-  const installCommunity = installCommunityText(order.installCommunity)
   const hasDiscount = typeof order.discountAmount === 'number'
   // 加工单号 / 快照索引（issue #10183）：加工单号上抬头；布料批次按 itemId 对齐快照行
   const snapshots = washLabelSnapshotIndex(processingOrder?.items)
@@ -285,32 +290,34 @@ export default function QuotationDoc({
   }))
   const colCount = columns.length
 
-  // issue #10903：表头紧凑模块 —— 订单号（前缀由 label 承载）/客户/电话/物流/制单人/安装小区，两对一行
-  const creator = textOrNull(order.createdByName)
-  const headPairs: Array<{ label: string; value: string; testId?: string; labelWidthClass?: string }> = []
-  if (hasPrintField(fields, 'docNo') && order.orderNo) {
-    headPairs.push({ label: '订单号', value: order.orderNo, testId: 'quotation-order-no' })
+  // issue #10911：表头固定三行 ——
+  // 行1 订单号/下单日期/交付日期；行2 客户/电话/地址；行3 物流/备注/制单人
+  const dateText = (value?: string | null): string => {
+    if (typeof value !== 'string' || value.trim() === '') return ''
+    return formatBusinessDate(value).trim()
   }
-  if (hasPrintField(fields, 'customer') && order.customerName) {
-    headPairs.push({ label: '客户', value: order.customerName })
-  }
-  if (hasPrintField(fields, 'phone') && order.customerPhone) {
-    headPairs.push({ label: '电话', value: order.customerPhone })
-  }
-  if (hasPrintField(fields, 'freight') && freight !== '') {
-    headPairs.push({ label: '物流', value: freight })
-  }
-  if (hasPrintField(fields, 'creator') && creator) {
-    headPairs.push({ label: '制单人', value: creator })
-  }
-  if (hasPrintField(fields, 'installCommunity') && installCommunity !== '') {
-    headPairs.push({ label: '安装小区', value: installCommunity, testId: 'quotation-install-community' })
-  }
-  const headerPairRows: Array<Array<(typeof headPairs)[number] | null>> = []
-  for (let i = 0; i < headPairs.length; i += 2) {
-    headerPairRows.push([headPairs[i], headPairs[i + 1] ?? null])
-  }
-  const address = textOrNull(order.customerAddress)
+  const creator = textOrNull(order.createdByName) ?? ''
+  const orderDate = dateText(order.createdAt)
+  const deliveryDate = dateText(processingOrder?.expectedDeliveryDate ?? order.requiredDeliveryDate)
+  const address = textOrNull(order.customerAddress) ?? ''
+  type HeaderField = { label: string; value: string; testId?: string; enabled: boolean }
+  const headerRows: HeaderField[][] = [
+    [
+      { label: '订单号', value: order.orderNo ?? '', testId: 'quotation-order-no', enabled: hasPrintField(fields, 'docNo') },
+      { label: '下单日期', value: orderDate, testId: 'quotation-order-date', enabled: hasPrintField(fields, 'date') },
+      { label: '交付日期', value: deliveryDate, testId: 'quotation-delivery-date', enabled: hasPrintField(fields, 'delivery') },
+    ],
+    [
+      { label: '客户', value: order.customerName ?? '', enabled: hasPrintField(fields, 'customer') },
+      { label: '电话', value: order.customerPhone ?? '', enabled: hasPrintField(fields, 'phone') },
+      { label: '地址', value: address, enabled: hasPrintField(fields, 'address') },
+    ],
+    [
+      { label: '物流', value: freight, enabled: hasPrintField(fields, 'freight') },
+      { label: '备注', value: remark ?? '', testId: 'quotation-remark', enabled: hasPrintField(fields, 'remark') },
+      { label: '制单人', value: creator, enabled: hasPrintField(fields, 'creator') },
+    ],
+  ]
 
   const doc = (
     <div
@@ -369,54 +376,24 @@ export default function QuotationDoc({
           }
       `}</style>
 
-      {/* ===== ① 表头（issue #10903）：左侧紧凑模块（订单号/客户/电话/地址/物流/制单人/安装小区/订单备注）
-          + 右侧收款码（下附「扫码支付」）；加工单号已删除 ===== */}
+      {/* ===== ① 表头（issue #10911）：标题居中在上；下方左侧三行紧凑表头模块与右侧收款码顶对齐 ===== */}
+      <PaperDocTitle title="报价单" className="mb-0.5" />
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
-          <PaperDocTitle title="报价单" className="mb-0.5" />
           <table className="w-full border-collapse quotation-header-table" data-testid="quotation-header-module">
             <tbody>
-              {headerPairRows.map((row, rowIdx) => (
-                <tr key={`header-pair-${rowIdx}`}>
-                  {row.map((cell, cellIdx) =>
-                    cell ? (
-                      <HeaderCell
-                        key={`${cell.label}-${cellIdx}`}
-                        label={cell.label}
-                        value={cell.value}
-                        testId={cell.testId}
-                        labelWidthClass={cell.labelWidthClass}
-                        valueColSpan={row.length === 1 || row[1] === null ? 3 : undefined}
-                      />
-                    ) : null
-                  )}
+              {headerRows.map((row, rowIdx) => (
+                <tr key={`header-row-${rowIdx}`} data-testid={`quotation-header-row-${rowIdx + 1}`}>
+                  {row.map((field, cellIdx) => (
+                    <HeaderFieldPair key={`${field.label}-${cellIdx}`} field={field} />
+                  ))}
                 </tr>
               ))}
-              {address && hasPrintField(fields, 'address') && (
-                <tr data-testid="quotation-address-row">
-                  <td className="border border-neutral-400 px-1.5 py-0.5 w-14 text-neutral-500 whitespace-nowrap">
-                    地址
-                  </td>
-                  <td className="border border-neutral-400 px-1.5 py-0.5" colSpan={3}>
-                    {address}
-                  </td>
-                </tr>
-              )}
-              {remark && hasPrintField(fields, 'remark') && (
-                <tr data-testid="quotation-remark">
-                  <td className="border border-neutral-400 px-1.5 py-0.5 w-14 text-neutral-500 whitespace-nowrap">
-                    订单备注
-                  </td>
-                  <td className="border border-neutral-400 px-1.5 py-0.5" colSpan={3}>
-                    <span className="whitespace-pre-wrap">{remark}</span>
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
         {hasPrintField(fields, 'paymentQr') && qrEntry && qrEntry.imageUrl !== '' && (
-          <div className="flex items-end gap-2 shrink-0" data-testid="quotation-payment-qr">
+          <div className="flex items-start gap-2 shrink-0" data-testid="quotation-payment-qr">
             <div className="text-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -480,6 +457,17 @@ export default function QuotationDoc({
       {/* ===== ④ 页脚：温馨提示（收款码已移到表头右上角，issue #7219） ===== */}
       {hasPrintField(fields, 'footer') && (
         <div className="border-t border-neutral-300 pt-1">
+          {(merchantAddress !== '' || merchantPhone !== '') && (
+            <div className="text-xs text-neutral-600" data-testid="quotation-merchant-contact">
+              {merchantAddress !== '' && (
+                <span data-testid="quotation-merchant-address">商家地址：{merchantAddress}</span>
+              )}
+              {merchantAddress !== '' && merchantPhone !== '' && <span className="mx-1">·</span>}
+              {merchantPhone !== '' && (
+                <span data-testid="quotation-merchant-phone">联系电话：{merchantPhone}</span>
+              )}
+            </div>
+          )}
           <div className="text-xs text-neutral-600">{QUOTATION_FOOTER_NOTICE}</div>
         </div>
       )}
@@ -562,14 +550,13 @@ function SetBlock({
     craftMode ? `加工方式：${craftMode}` : '',
     washLabelJoinBandLine(item.processingInfo as never),
     ...washLabelOptionExtraLines(item.processingInfo as never),
-    itemRemark ? `备注：${itemRemark}` : '',
     batchNo ? `布料批次：${batchNo}` : '',
   ]
     .filter((line) => line !== '')
     .join(' · ')
   const processingCell = [
     craftEntries.length > 0
-      ? `制作工艺：${craftEntries.map((entry) => `${entry.label} ${entry.value}`).join(' · ')}`
+      ? `制作工艺：${craftEntries.map((entry) => entry.value).join(' · ')}`
       : '',
     processingText !== '' ? `加工项：${processingText}` : '',
   ]
@@ -597,16 +584,19 @@ function SetBlock({
     }
   }
   const combinationFee = processingFee - manualFeeTotal - specialFee
+  const otherFeeText =
+    manualFeeRows.length > 0
+      ? manualFeeRows.map((row) => `${row.name} ${formatAmount(row.amount)}`).join('、')
+      : '0'
   const feeLines = [
-    `用料*单价：${quantity ?? ''} × ${formatAmount(item.unitPrice)}`,
+    `用料单价：${quantity ?? ''} × ${formatAmount(item.unitPrice)}`,
     `加工费：${formatAmount(combinationFee)}`,
-    `特殊工艺：${formatAmount(specialFee)}`,
-    ...(manualFeeRows.length > 0
-      ? [`自定义加工费：${manualFeeRows.map((row) => row.name).join('、')}`]
-      : []),
+    `特殊加工：${formatAmount(specialFee)}`,
+    `其他费用：${otherFeeText}`,
   ]
   // 本套金额 = 累计本套小计（每套一行；行小计与段头同一口径）
   const setSubtotal = paperLineSubtotal(item)
+  const colCount = columns.length
   const showSetLabel = hasPrintField(fields, 'setLabel')
   const showWash = washLines !== '' && hasPrintField(fields, 'wash')
 
@@ -614,6 +604,8 @@ function SetBlock({
     switch (key) {
       case 'curtainType':
         return curtainType
+      case 'meters':
+        return quantity ?? ''
       case 'spec':
         return specLines
       case 'size':
@@ -683,6 +675,14 @@ function SetBlock({
               </DocTd>
             ))}
           </tr>
+          {/* issue #10911：当套有备注 ⇒ 在当套整行下加一行备注 */}
+          {itemRemark !== '' && (
+            <tr data-testid={`quotation-set-remark-${index}`}>
+              <DocTd colSpan={colCount} className="text-[0.9em] text-neutral-700">
+                备注：{itemRemark}
+              </DocTd>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>
@@ -691,28 +691,26 @@ function SetBlock({
 
 // ========== 打印友好的表格原子（纯边框、无底色，避免打印丢背景） ==========
 
-function HeaderCell({
-  label,
-  value,
-  testId,
-  labelWidthClass = 'w-14',
-  valueColSpan,
+function HeaderFieldPair({
+  field,
 }: {
-  label: string
-  value: string
-  testId?: string
-  labelWidthClass?: string
-  valueColSpan?: number
+  field: { label: string; value: string; testId?: string; enabled: boolean }
 }) {
+  if (!field.enabled) {
+    return (
+      <>
+        <td />
+        <td />
+      </>
+    )
+  }
   return (
     <>
-      <td
-        className={`border border-neutral-400 px-1.5 py-0.5 ${labelWidthClass} text-neutral-500 whitespace-nowrap`}
-      >
-        {label}
+      <td className="border border-neutral-400 px-1.5 py-0.5 w-14 text-neutral-500 whitespace-nowrap">
+        {field.label}
       </td>
-      <td className="border border-neutral-400 px-1.5 py-0.5" data-testid={testId} colSpan={valueColSpan}>
-        {value}
+      <td className="border border-neutral-400 px-1.5 py-0.5 break-words" data-testid={field.testId}>
+        {field.value}
       </td>
     </>
   )
