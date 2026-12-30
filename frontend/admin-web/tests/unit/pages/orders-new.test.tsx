@@ -2091,7 +2091,7 @@ describe('NewOrderPage', () => {
       // ⚠️ 2026-09-28 布局重排：用料公式 chips 在步骤 1 的「改工艺参数」块里 ⇒ 展开步骤 1 + 该块
       expandCraft()
       // 🔴 2026-09-30 第五批：本 fixture **没勾韩褶** ⇒ 缺省公式 = 倍数法（没有褶数块）
-      expect(formulaSelected()).toBe('褶倍数公式（倍数法）')
+      expect(formulaSelected()).toBe('褶倍数公式')
       expect(screen.queryByTestId('craft-pleat-count')).toBeNull()
       // 选韩褶公式 ⇒ 褶数块出现；本文件试算桩永不返回 ⇒ 「—」（**不编数**）
       pickFormula('韩褶公式（褶数法）')
@@ -2105,7 +2105,7 @@ describe('NewOrderPage', () => {
       await setupCurtain()
       // ⚠️ 2026-09-28 布局重排：用料公式 chips 在步骤 1 的「改工艺参数」块里
       expandCraft()
-      pickFormula('褶倍数公式（倍数法）')
+      pickFormula('褶倍数公式')
       const tiers = screen.getByTestId('craft-tier-options')
       // fixture 的 label 与键名不同字（`标准档（2.0倍）` ≠ `standard`）⇒ 页面写死一套中文档位名必红
       expect(
@@ -2122,7 +2122,7 @@ describe('NewOrderPage', () => {
       fillSize(0, '6.6', '2.6')
       // ⚠️ 2026-09-28 布局重排：用料公式 / 档位 chips 在步骤 1 的「改工艺参数」块里
       expandCraft()
-      pickFormula('褶倍数公式（倍数法）')
+      pickFormula('褶倍数公式')
       pickOption('档位', '经济档（1.8倍）')
 
       await fillCustomerAndSubmit()
@@ -2141,7 +2141,7 @@ describe('NewOrderPage', () => {
       // ⚠️ 2026-09-28 布局重排：用料公式 chips 在步骤 1 的「改工艺参数」块里
       expandCraft()
       // 公式值域不依赖配置（常量与引擎同源）⇒ chips 仍在，缺省 = pleat
-      expect(formulaSelected()).toBe('褶倍数公式（倍数法）')
+      expect(formulaSelected()).toBe('褶倍数公式')
       // 档位**值域取不到** ⇒ 不渲染档位 chips（编一套 = 第二份档位真值）
       expect(screen.queryByTestId('craft-tier-options')).toBeNull()
 

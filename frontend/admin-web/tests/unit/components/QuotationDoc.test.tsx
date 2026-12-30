@@ -735,7 +735,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         />,
       )
       const cells = rowCells()
-      expect(cells[2]).toContain('褶倍数公式（倍数法）')
+      expect(cells[2]).toContain('褶倍数公式')
       expect(cells[2]).toContain('标准工艺')
       expect(cells[2]).toContain('韩褶')
       expect(cells[2]).not.toContain('韩褶（')

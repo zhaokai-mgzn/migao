@@ -276,7 +276,7 @@ test.describe('订单创建', () => {
       await expect(formula).toBeVisible()
       await expect(formula.locator('option')).toHaveText([
         '韩褶公式（褶数法）',
-        '褶倍数公式（倍数法）',
+        '褶倍数公式',
       ])
       // 反向断言：褶距控件与文案都不得再出现（#4874 第 7 条）
       await expect(page.getByLabel('褶距')).toHaveCount(0)

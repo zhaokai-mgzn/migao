@@ -467,7 +467,7 @@ describe('#4874 用料公式 / 档位（与「工艺配置 → 算料配置」�
     await pickProduct()
     openStep1()
     // 红证（改前）：页面既没有「用料公式」控件，也没有褶数展示块 ⇒ 下面两行必红
-    expect(formulaSelected()).toBe('褶倍数公式（倍数法）')
+    expect(formulaSelected()).toBe('褶倍数公式')
     // 🔴 2026-09-30 第五批：倍数法**没有**「自动算出的褶数」这一块（褶数是韩褶公式独有的读数）
     expect(screen.queryByTestId('craft-pleat-count')).toBeNull()
     // 选韩褶公式 ⇒ 褶数块出现；试算还没发（宽高未填）⇒ 显示「—」：**不编数**
@@ -506,7 +506,7 @@ describe('#4874 用料公式 / 档位（与「工艺配置 → 算料配置」�
     render(<NewOrderPage />)
     await pickProduct()
     openStep1()
-    expect(formulaSelected()).toBe('褶倍数公式（倍数法）')
+    expect(formulaSelected()).toBe('褶倍数公式')
 
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
     fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
@@ -518,7 +518,7 @@ describe('#4874 用料公式 / 档位（与「工艺配置 → 算料配置」�
     render(<NewOrderPage />)
     await pickProduct()
     openStep1()
-    pickOption('用料公式', '褶倍数公式（倍数法）')
+    pickOption('用料公式', '褶倍数公式')
 
     await screen.findByTestId('craft-tier-options')
     // fixture label 与键名不同字（`标准档（2.0倍）` ≠ `standard`）⇒ 页面写死中文档位名必红
@@ -544,7 +544,7 @@ describe('#4874 用料公式 / 档位（与「工艺配置 → 算料配置」�
     fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
     await waitFor(() => expect(qtyInput()).toHaveValue('13.3'))
 
-    pickOption('用料公式', '褶倍数公式（倍数法）')
+    pickOption('用料公式', '褶倍数公式')
     await screen.findByTestId('craft-tier-options')
     pickOption('档位', '经济档（1.8倍）')
 
@@ -561,7 +561,7 @@ describe('#4874 用料公式 / 档位（与「工艺配置 → 算料配置」�
     fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
     await waitFor(() => expect(mockCraftCalcPreview).toHaveBeenCalledTimes(1))
 
-    pickOption('用料公式', '褶倍数公式（倍数法）')
+    pickOption('用料公式', '褶倍数公式')
     await screen.findByTestId('craft-tier-options')
     pickOption('档位', '经济档（1.8倍）')
     // 签名变化（formula / craft_tier 都进了签名）⇒ 必须重发试算，且带上所选档
@@ -584,7 +584,7 @@ describe('#4874 用料公式 / 档位（与「工艺配置 → 算料配置」�
     expect(await screen.findByTestId('craft-calc-config-missing')).toBeInTheDocument()
     openStep1()
     // 公式值域与引擎常量同源（不依赖配置）⇒ chips 仍在；档位值域取不到 ⇒ 不渲染 chips
-    expect(formulaSelected()).toBe('褶倍数公式（倍数法）')
+    expect(formulaSelected()).toBe('褶倍数公式')
     expect(screen.queryByTestId('craft-tier-options')).toBeNull()
 
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
