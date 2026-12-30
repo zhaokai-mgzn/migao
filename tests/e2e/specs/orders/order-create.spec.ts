@@ -245,9 +245,8 @@ test.describe('订单创建', () => {
       await expect(page.getByLabel('费用小计')).toHaveCount(0)
       const rowBox = await page.getByTestId('spec-input-row').boundingBox()
       const metersBox = await meters.boundingBox()
-      expect(rowBox).not.toBeNull()
-      expect(metersBox).not.toBeNull()
-      expect(metersBox!.width).toBeGreaterThan(rowBox!.width * 0.4)
+      if (!rowBox || !metersBox) throw new Error('用料行或用料米数输入框不可见，无法测量宽度')
+      expect(metersBox.width).toBeGreaterThan(rowBox.width * 0.4)
     })
 
     test('「拍照 / 上传识别」入口挂在顶部标题行（issue #10818）', async ({ page }) => {
