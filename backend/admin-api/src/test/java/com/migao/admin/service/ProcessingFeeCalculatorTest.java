@@ -344,9 +344,7 @@ class ProcessingFeeCalculatorTest {
         assertThat(fee.amount()).isEqualByComparingTo("98.40");
         assertThat(fee.specialOptionsTotal()).isEqualByComparingTo("8.50");
         assertThat(fee.lineAmount()).isEqualByComparingTo("106.90");
-        // 逐项可核对（每项 = 单价 × 计费套数；本行自成樘窗 ⇒ 套数 1 —— R8 改判 #4725：
-        // 「1 套 = 1 樘窗（craftLineId 组）」；同樘窗其它行的同名选项 sets=0，见
-        // sameOptionInOneWindowIsChargedOncePerWindow）
+        // 逐项可核对（每项 = 单价 × 计费套数；「套」= 当前订单行 ⇒ 本行 1 套 —— issue #10875）
         assertThat(fee.specialOptions()).hasSize(2);
         for (ProcessingFeeCalculator.SpecialOption option : fee.specialOptions()) {
             assertThat(option.sets()).isEqualTo(1);
@@ -369,12 +367,12 @@ class ProcessingFeeCalculatorTest {
     // ══════════════════ #4725（用户裁定「一樘窗 = 一套」）：套数按**樘窗组**计 ══════════════════
 
     @Test
-    @DisplayName("#4725 一樘窗 = 一套：同樘窗（craftLineId）两行都选「加铅块」⇒ 该樘窗**只收一次**（旧口径 = 两次）")
-    void sameOptionInOneWindowIsChargedOncePerWindow() {
+    @DisplayName("#10875 套 = 当前订单行：同樘窗（craftLineId）两行都选「加铅块」⇒ 两行**各收一次**（旧口径第二行 0 ⇒ 红）")
+    void sameOptionInSameWindowIsChargedPerOrderLine() {
         givenCombinations(combination("定型+打孔+韩褶", "8.00"));
         givenOptionRules(optionRule("加铅块", "6.00"));
 
-        // 一樘窗的两条部位行（布帘 + 纱帘），同 `craftLineId` ⇒ **同一套**
+        // 同樘窗的两条部位行（布帘 + 纱帘），同 `craftLineId`
         Map<String, Object> cloth = processingInfo(new BigDecimal("12.30"), "韩褶", "打孔", "定型");
         cloth.put("craftLineId", "win-1");
         cloth.put("specialOptions", List.of("加铅块"));
@@ -384,19 +382,19 @@ class ProcessingFeeCalculatorTest {
 
         List<ProcessingFeeCalculator.Fee> fees = calculator.feesFor(List.of(cloth, sheer), TENANT);
 
-        // 一樘窗 = 一套 ⇒ 该樘窗的「加铅块」（¥6.00/套）只收 ¥6.00 一次
+        // 套 = 当前订单行 ⇒ 两行各按本行 1 套收 ¥6.00（旧口径第二行按樘窗去重计 0 ⇒ 红）
         assertThat(fees.get(0).specialOptionsTotal()).isEqualByComparingTo("6.00");
         assertThat(fees.get(1).specialOptionsTotal())
-                .as("旧口径（每行各按 1 套收）⇒ 6.00 ⇒ 必红").isEqualByComparingTo("0");
-        // **不静默**：第二行照旧列出该选项（名称 / 单价 / 定价态可见），只是本行计费套数 = 0
+                .as("旧口径（同樘窗只收一次）⇒ 0 ⇒ 必红").isEqualByComparingTo("6.00");
         assertThat(fees.get(1).specialOptions()).singleElement().satisfies(option -> {
             assertThat(option.name()).isEqualTo("加铅块");
-            assertThat(option.sets()).isZero();
-            assertThat(option.amount()).isEqualByComparingTo("0");
+            assertThat(option.sets()).isEqualTo(1);
+            assertThat(option.quantity()).isEqualByComparingTo("1");
+            assertThat(option.amount()).isEqualByComparingTo("6.00");
             assertThat(option.priced()).isTrue();
             assertThat(option.unitPrice()).isEqualByComparingTo("6.00");
         });
-        // 套身份可审计：两行同属一樘窗 ⇒ **同一个** `set_key`
+        // 套身份仍可审计（樘窗组键不因计价口径变化而消失）
         assertThat(fees.get(0).detail()).containsEntry("set_key", "win-1");
         assertThat(fees.get(1).detail()).containsEntry("set_key", "win-1");
     }
@@ -1412,8 +1410,8 @@ class ProcessingFeeCalculatorTest {
     }
 
     @Test
-    @DisplayName("#10871 单位=米按行计：同樘窗两行各按本行米数收（不按樘窗去重）；单位=开仍按樘窗只收一次")
-    void perMeterChargesEachLineWhilePerOpenStillDedupesPerWindow() {
+    @DisplayName("#10875 按订单行计：同樘窗两行的米 / 开各按本行规格收（不再按樘窗去重）")
+    void perLineUnitsChargeEachOrderLine() {
         Map<String, ProcessingFeeCombination> priced = Map.of("韩褶", combination("韩褶", "8.00"));
         Map<String, Object> cloth = processingInfo(new BigDecimal("12.30"), "韩褶");
         cloth.put("craftLineId", "win-1");
@@ -1433,14 +1431,14 @@ class ProcessingFeeCalculatorTest {
         ProcessingFeeCalculator.Fee second = ProcessingFeeCalculator.feeFor(
                 sheer, priced, prices, units, charged, ProcessingFeeCalculator.windowKey(sheer, 1));
 
-        // 加花边（米）：12.30 × 4.00 = 49.20 / 3.00 × 4.00 = 12.00（两行各收）
-        // 加铅块（开）：一樘窗只收一次（2 开 × 6.00 = 12.00），第二行列出但计 0
+        // 加花边（米）：12.30 × 4.00 = 49.20 / 3.00 × 4.00 = 12.00
+        // 加铅块（开）：两行各按本行 2 开 × 6.00 = 12.00
         assertThat(first.specialOptionsTotal()).isEqualByComparingTo("61.20");
-        assertThat(second.specialOptionsTotal()).isEqualByComparingTo("12.00");
+        assertThat(second.specialOptionsTotal()).isEqualByComparingTo("24.00");
         assertThat(second.specialOptions()).filteredOn(o -> "加铅块".equals(o.name()))
                 .singleElement().satisfies(option -> {
-                    assertThat(option.quantity()).isEqualByComparingTo("0");
-                    assertThat(option.amount()).isEqualByComparingTo("0");
+                    assertThat(option.quantity()).isEqualByComparingTo("2");
+                    assertThat(option.amount()).isEqualByComparingTo("12.00");
                     assertThat(option.priced()).isTrue();
                 });
     }

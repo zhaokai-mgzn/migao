@@ -6,10 +6,16 @@
 - 页签条样式与「加工项」页签对齐（`px-4 py-2`、`role="tab"`）。
 - 类级守卫：裸 `<button>` 手写描边 chrome（`border-neutral-300`）⇒ 红（存量 39 处 / 21 个文件冻结台账，只许缩短）；判据 `frontend/admin-web/tests/unit/design-system-buttons.test.tsx`、`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`。
 
+### 特殊选项「套」改为按当前订单行计费（不再按樘窗去重）（2026-12-30，issue #10875）
+
+- 计价单位「套」= 当前订单行：每条订单行选中该选项各收 1 套，不再按 `craftLineId` 樘窗合并去重（旧口径同樘窗第二行计 0 已作废）。
+- 「开」按本行开数、「米」按本行加工费米数，同样按订单行各自计费；拼色加价（拼1次/拼2次）的樘窗去重口径不变。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingFeeCalculatorTest.java`（`sameOptionInSameWindowIsChargedPerOrderLine`、`perLineUnitsChargeEachOrderLine`）。
+
 ### 特殊选项对客价支持计价单位（套 / 开 / 米），订单按单位联动规格计费（2026-12-30，issue #10871）
 
 - 企业基础设置 → 特殊选项的「对客单价」可切换计价单位（套 / 开 / 米，默认套）；新增选项同口径，存量数据全部按套（行为不变）。订单页所选特殊加工费用、费用明细与配置面板都按单位展示（如 `¥4.00/米`、`¥6.00/开`）。
-- 订单计费按单位联动规格：套 = 1 樘窗 1 套（同樘窗同名选项只收一次，沿用）；开 = 该行打开方式开数（缺省 1，同樘窗只收一次）；米 = 该行加工费米数（`processingMeters` 优先、兼容 `fabric_meters`；按行计，缺米数按 0 计并给提示，不猜）。
+- 订单计费按单位联动规格：套 / 开 / 米三种单位（「套 = 当前订单行」由 #10875 修正）；开 = 该行打开方式开数（缺省 1）；米 = 该行加工费米数（`processingMeters` 优先、兼容 `fabric_meters`；缺米数按 0 计并给提示，不猜）。
 - 判据：`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingFeeCalculatorTest.java`、`backend/admin-api/src/test/java/com/migao/admin/service/ProductionOptionCatalogServiceTest.java`、`backend/admin-api/src/test/java/com/migao/admin/service/ProductionRouteConditionServiceTest.java`、`frontend/admin-web/tests/unit/lib/order-fee-display.test.ts`、`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`、`frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx`。
 
 ### 新增订单页用料模块字段改名为「门幅/规格」「用料米数」（2026-12-29，issue #10864）
