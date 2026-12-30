@@ -49,4 +49,15 @@ def test_evaluate_join_band_without_plan_geometry_obeys_six_cm_rule():
         meters=5.8, plan_state={"door_width": 2.8}, formula_used="fixed_height",
         cfg=cfg, join_band_rule=rule, extra_material_rules=[], open_count=2,
         window_height=2.6, ceil_to_step_fn=lambda v, s: round(v / s) * s)
-    assert base2 == 5.8 and final2 == 5.8 and extras2 == []
+    assert base2 == 5.8 and final2 == 5.8
+    assert len(extras2) == 1
+    assert extras2[0]["feasible"] is False and extras2[0]["extra_meters"] == 0
+
+    base3, final3, extras3 = evaluate_addon_calc_extras(
+        meters=5.8, plan_state={"door_width": 2.8}, formula_used="fixed_height",
+        cfg=cfg, join_band_rule=rule, extra_material_rules=[], open_count=2,
+        window_height=2.6, ceil_to_step_fn=lambda v, s: round(v / s) * s,
+        join_band_force=True)
+    assert base3 == 5.8 and final3 == 6.25
+    assert extras3[0]["forced"] is True
+    assert extras3[0]["pieces"] == 3 and extras3[0]["extra_meters"] == 0.45

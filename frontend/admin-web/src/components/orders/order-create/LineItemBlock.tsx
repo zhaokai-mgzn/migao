@@ -146,6 +146,11 @@ export interface LineItemBlockProps {
   onInferenceOpenChange?: (open: boolean) => void
   /** **门幅 / 规格**节点（2026-09-30 第四批）：与用料米数 / 单价同一行（组级算、行内渲染） */
   specPicker?: React.ReactNode
+  /**
+   * 接高布带不满足几何条件时，商家在提示里二次确认「仍要计入」
+   * （页面写 `joinBandForceSignature = joinBandGeometryKey(line)` 并触发重算）。
+   */
+  onConfirmJoinBandForce?: () => void
 }
 
 /** 部位备注的输入上限（issue #5685）—— 服务端不截断 ⇒ 由录入控件 `maxLength` 挡住 */
@@ -160,6 +165,7 @@ export function LineItemBlock({
   onRestoreFormula,
   onChangePrice,
   onToggleProcessing,
+  onConfirmJoinBandForce,
   onChangeCraft,
   onChangePleatCount,
   onAutoFeatureDecision,
@@ -234,6 +240,8 @@ export function LineItemBlock({
    * 这里**没有**第二份勾选状态，也**没有**第二套落库路径。
    */
   const [activeCategoryId, setActiveCategoryId] = useState('')
+  /** 接高布带不满足几何条件时「仍要计入」的二次确认弹窗 */
+  const [joinBandConfirmOpen, setJoinBandConfirmOpen] = useState(false)
   /**
    * 「加工费组合」块的**改价编辑态**（issue #7658，用户 2026-10-24「样式改成工艺项 · 计件单价的样式」）：
    * 读态只显示「价 + ✏️」，点铅笔才出输入框，✓ 保存 / ✕ 取消。草稿只活在本地 ⇒ 录入过程中
@@ -450,6 +458,16 @@ export function LineItemBlock({
    * 只有「额外用料」可手改；总用料在存在额外项时只读，避免操作员直接改总数把拆分改坏。
    */
   const extraEntries = extraMaterialEntries(line.calc, line)
+  /**
+   * 接高布带不满足几何规则（引擎返回 `type=join_band` 且 `feasible=false`）——
+   * 当前未计入额外用料，显示显眼提示并让商家二次确认（确认后带 `join_band_force` 重算）。
+   */
+  const joinBandBlocked = (line.calc?.calc_extras ?? []).find(
+    (extra) =>
+      extra.type === 'join_band' &&
+      extra.feasible === false &&
+      (extra.extra_meters ?? 0) <= 0
+  )
   // 「命中才出现」：自动值 > 0 才展示；手改成 0 也是有意覆盖，保留展示与恢复入口。
   const visibleExtraEntries = extraEntries.filter(
     (entry) => entry.autoMeters > 0 || entry.overrideMeters !== null
@@ -1132,6 +1150,71 @@ export function LineItemBlock({
                       )
                     })}
                   </div>
+
+                  {/* 接高布带不满足几何条件（issue #10896）：显眼提示 + 二次确认「仍要计入」 */}
+                  {joinBandBlocked && (
+                    <div
+                      data-testid="join-band-blocked-alert"
+                      role="alert"
+                      className="mt-3 rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-2.5 text-sm text-amber-900"
+                    >
+                      <p className="font-semibold">
+                        「{joinBandBlocked.label || '接高布带'}」不满足算料条件，当前未计入额外用料
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-amber-800">
+                        {joinBandBlocked.reason ||
+                          '当前窗高 / 门幅不满足接高布带条件，未计入接高布带额外用料。'}
+                      </p>
+                      <div className="mt-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          data-testid="join-band-force-open"
+                          onClick={() => setJoinBandConfirmOpen(true)}
+                        >
+                          仍要计入接高布带用料
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                  {joinBandConfirmOpen && (
+                  <Modal
+                    open={joinBandConfirmOpen}
+                    onClose={() => setJoinBandConfirmOpen(false)}
+                    title="确认计入接高布带额外用料？"
+                    width={440}
+                    footer={
+                      <>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => setJoinBandConfirmOpen(false)}
+                        >
+                          取消
+                        </Button>
+                        <Button
+                          type="button"
+                          data-testid="join-band-force-confirm"
+                          onClick={() => {
+                            setJoinBandConfirmOpen(false)
+                            onConfirmJoinBandForce?.()
+                          }}
+                        >
+                          确认计入
+                        </Button>
+                      </>
+                    }
+                  >
+                    <p className="text-sm leading-relaxed text-neutral-700">
+                      {joinBandBlocked?.reason ||
+                        '当前窗高 / 门幅不满足接高布带条件。'}
+                    </p>
+                    <p className="mt-2 text-sm leading-relaxed text-neutral-700">
+                      确认后仍按「片数 × 每片布带高度」计入接高布带额外用料，并相应增加本行用料米数。
+                    </p>
+                  </Modal>
+                  )}
 
                   {/* ⚠️ 「自动识别」块**已移出**本区（issue #4658）：加工项区**只保留可勾的东西**
                       —— 该块由宽高 + 门幅推出、产出进加工费组合键，属**规格/报价**语义，

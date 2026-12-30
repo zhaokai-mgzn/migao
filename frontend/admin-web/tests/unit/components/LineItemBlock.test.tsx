@@ -311,4 +311,40 @@ describe('LineItemBlock — 部位行', () => {
     expect(onAutoFeatureDecision).toHaveBeenCalledWith('超高', 'reject')
     expect(onToggleProcessing).not.toHaveBeenCalled()
   })
+
+  it('接高布带不满足几何条件 ⇒ 显眼提示 + 二次确认「仍要计入」（issue #10896）', () => {
+    const onConfirmJoinBandForce = vi.fn()
+    const line = {
+      ...createEmptyLineItem('g1'),
+      processingItems: [{ id: 'pi-join-band', name: '接高布带', unit: '片' }],
+      selectedProcessing: { 'pi-join-band': { selected: true, qty: 3 } },
+      calc: {
+        fabric_meters: 5.8,
+        base_meters: 5.8,
+        pleat_count: 22,
+        per_fold: 0.25,
+        fullness: 2,
+        formula_text: '',
+        calc_extras: [
+          {
+            key: '接高布带',
+            label: '接高布带',
+            type: 'join_band',
+            pieces: 0,
+            extra_meters: 0,
+            feasible: false,
+            reason: '不满足接高布带条件：净窗高 2.6 − 门幅 2.8 = -0.2 米',
+          },
+        ],
+      },
+    } as never
+    render(<LineItemBlock {...props({ line, onConfirmJoinBandForce })} />)
+    const alert = screen.getByTestId('join-band-blocked-alert')
+    expect(alert).toHaveTextContent('不满足算料条件')
+    expect(alert).toHaveTextContent('不满足接高布带条件')
+    fireEvent.click(screen.getByTestId('join-band-force-open'))
+    expect(screen.getByRole('dialog')).toHaveTextContent('确认计入接高布带额外用料')
+    fireEvent.click(screen.getByTestId('join-band-force-confirm'))
+    expect(onConfirmJoinBandForce).toHaveBeenCalledTimes(1)
+  })
 })

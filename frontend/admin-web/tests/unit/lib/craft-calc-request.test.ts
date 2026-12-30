@@ -336,6 +336,19 @@ describe('接高布带（issue #10490）— 勾选才带 join_band_requested', (
   })
 })
 
+describe('接高布带二次确认（issue #10896）— 不满足几何条件时 join_band_force', () => {
+  it('仅「已勾选接高布带 且 已二次确认」时带 join_band_force，且进触发签名', () => {
+    const forced = craftCalcParamsOf(line({ joinBandRequested: true, joinBandForce: true }))!
+    expect(forced.join_band_force).toBe(true)
+    expect(
+      craftCalcParamsOf(line({ joinBandRequested: false, joinBandForce: true }))?.join_band_force
+    ).toBeUndefined()
+    const plain = craftCalcParamsOf(line({ joinBandRequested: true }))!
+    expect(plain.join_band_force).toBeUndefined()
+    expect(craftCalcSignature(forced)).not.toBe(craftCalcSignature(plain))
+  })
+})
+
 describe('#5202 人工加接高（自定义无上限）/ 接宽（0 < x ≤ 0.1），非法值不发', () => {
   it('接高可超 0.1（用户自定义高度）；接宽仍 0 < x ≤ 0.1', () => {
     const params = craftCalcParamsOf(

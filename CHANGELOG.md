@@ -1,10 +1,10 @@
 # 变更日志
-### 接高布带额外算料统一受 6cm 几何规则约束（手动勾选与自动推导同口径）（2026-12-30，issue #10896）
+### 接高布带不满足条件时显眼提示并二次确认（2026-12-30，issue #10896）
 
-- 勾选「接高布带」等配置了 `join_band` 算料规则的加工项时，仍需满足既有判定：`净窗高 − 门幅 ≤ join_band_max_gap`（默认 6cm）**且**成品高（窗高 + 卷边）> 门幅（单幅装不下）；不满足则不计接高布带额外用料。
-- 修正此前手动勾选可能绕过几何门槛的分支：算料引擎在缺少几何推导结果时也按同一 `_join_band_ok` 判定，满足才按「片数 = ceil(基础用料 / 门幅) × 每片高度」计入额外用料。
-- 几何自动推导（窗高超过门幅时自动换门幅 / 接高布带）既有行为不变；主加工费仍按基础用料计。
-- 判据：`backend/ai-agent-service/tests/test_production/test_calc_rules_generic.py`、`tests/test_addon_calc_rules.py`。
+- 下单页勾选「接高布带」等 `join_band` 算料规则加工项时，仍需满足既有判定：`净窗高 − 门幅 ≤ join_band_max_gap`（默认 6cm）**且**成品高（窗高 + 卷边）> 门幅（单幅装不下）。
+- 不满足条件时：算料引擎返回 `feasible=false` 的对接高布带条目（不计额外用料），加工项下方显示**显眼提示**（含具体不满足原因与数值），并提供「仍要计入接高布带用料」按钮；点击后弹出**二次确认**弹窗，确认即按 `ceil(基础用料 / 门幅) × 每片高度` 计入额外用料（主加工费仍按基础用料）；取消则保持不计。
+- 二次确认与当前「窗高 + 门幅」绑定，窗高 / 门幅变化或重新勾选接高布带后需重新确认。
+- 判据：`backend/ai-agent-service/tests/test_production/test_calc_rules_generic.py`、`tests/test_addon_calc_rules.py`、`frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx`、`tests/unit/lib/craft-calc-request.test.ts`。
 
 ### 新增订单页：推导入口移到净尺寸窗高后；加工费组合加工项删除按钮移到名称最右侧顶部（2026-12-30，issue #10894）
 

@@ -418,6 +418,11 @@ export interface CraftCalcParams {
   splice_times?: number
   /** 是否在加工项勾选「接高布带」——勾选才推导（默认不自动选） */
   join_band_requested?: boolean
+  /**
+   * 接高布带不满足几何条件时商家**二次确认**「仍要计入」⇒ true：
+   * 引擎跳过 `_join_band_ok` 几何检查，按 ceil(基础用料 / 门幅) × 每片高度计入额外用料。
+   */
+  join_band_force?: boolean
   /** **人工加**接高（用户自定义高度，>0 即可、无固定上限） */
   join_height_m?: number
   /** **人工加**接宽缺口（米，`0 < x ≤ 0.1`）—— 契约 #5200 §三 R1/R2 */

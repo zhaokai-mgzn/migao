@@ -252,6 +252,13 @@ class CraftCalcRequest(BaseModel):
             "缺省 ⇒ 兼容旧 join_band_requested 口径（引擎按旧布尔处理）。"
         ),
     )
+    join_band_force: bool = Field(
+        False,
+        description=(
+            "接高布带不满足几何条件时由商家**二次确认**「仍要计入」⇒ true："
+            "跳过 `_join_band_ok` 几何检查，按 ceil(基础用料/门幅) × 每片高度计入额外用料。"
+        ),
+    )
     join_height_m: Optional[float] = Field(
         None,
         description=(
@@ -814,6 +821,7 @@ async def craft_calc(
             join_width_m=request.join_width_m,
             join_band_requested=request.join_band_requested,
             calc_rules=request.calc_rules,
+            join_band_force=request.join_band_force,
         )
     except ValueError as e:  # 倍数低于行业下限（MIN_FULLNESS）/ 未知公式名 / 人工接高超 0.1 米上限等入参非法
         raise HTTPException(

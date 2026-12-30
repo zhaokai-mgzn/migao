@@ -192,6 +192,7 @@ def evaluate_addon_calc_extras(
     window_height: float,
     ceil_to_step_fn: Callable[[float, float], float],
     panels_for_door_fn: Optional[Callable[[float, float], int]] = None,
+    join_band_force: bool = False,
 ) -> Tuple[float, float, List[Dict[str, Any]]]:
     """把规则作用到基础米数上，返回 `(base_meters, final_meters, calc_extras)`。
 
@@ -207,28 +208,33 @@ def evaluate_addon_calc_extras(
         base_meters = meters
     calc_extras: List[Dict[str, Any]] = []
     join_pieces = plan_state.get("join_band_pieces")
-    # 商家勾选带 join_band 算料规则的加工项（如「接高布带」）时，**同样受既有 `_join_band_ok`
-    # 几何规则约束**（净窗高 − 门幅 ≤ join_band_max_gap 且成品高 > 门幅）——手动勾选与自动推导
-    # 同口径，不满足条件不计额外用料（2026-12-30 用户裁定，issue #10896）。
+    join_feasible = join_pieces is not None
+    join_forced = False
+    # 商家勾选带 join_band 算料规则的加工项（如「接高布带」）时，同样受既有 `_join_band_ok`
+    # 几何规则约束（净窗高 − 门幅 ≤ join_band_max_gap 且成品高 > 门幅）；不满足时输出一条
+    # `feasible=false` 的条目供前端显眼提示 + 二次确认；确认后 `join_band_force=True` 才计入。
     if join_band_rule is not None and join_pieces is None and base_meters > 0:
         door = float(plan_state.get("door_width") or 0)
         need_height = float(window_height) + float(cfg.get("hem_margin", 0) or 0)
+        max_gap = float(cfg.get("join_band_max_gap", JOIN_BAND_MAX_GAP_M))
         feasible = door > 0 and _join_band_ok(
-            window_height, door, need_height,
-            max_gap=float(cfg.get("join_band_max_gap", JOIN_BAND_MAX_GAP_M)))
-        if feasible:
+            window_height, door, need_height, max_gap=max_gap)
+        if feasible or (join_band_force and door > 0):
             if panels_for_door_fn is not None:
                 join_pieces = panels_for_door_fn(base_meters, door)
             else:
                 join_pieces = -(-int(round(base_meters * 1000)) // max(1, int(round(door * 1000))))
             join_extra = round(join_pieces * float(join_band_rule["strip_height"]), 3)
+            join_feasible = True
+            join_forced = not feasible
             plan_state["join_band_pieces"] = join_pieces
             plan_state["join_band_extra_m"] = join_extra
             plan_state["join_band_base_m"] = base_meters
             plan_state["join_band_strips"] = plan_state.get("join_band_strips") or 1
             plan_state["join_band_reason"] = (
                 f"已选加工项「{join_band_rule['label']}」参与额外算料："
-                f"{join_pieces} 片 × 每片 {float(join_band_rule['strip_height'])} 米 = {join_extra} 米")
+                f"{join_pieces} 片 × 每片 {float(join_band_rule['strip_height'])} 米 = {join_extra} 米"
+                + ("（不满足几何条件，已由商家二次确认仍计入）" if join_forced else ""))
             plan = plan_state.get("plan")
             if isinstance(plan, dict):
                 plan.update({
@@ -238,6 +244,26 @@ def evaluate_addon_calc_extras(
                     "join_band_strips": plan_state["join_band_strips"],
                     "join_band_reason": plan_state["join_band_reason"],
                 })
+        else:
+            net_gap = round(float(window_height) - door, 3)
+            height_gap = round(need_height - door, 3)
+            calc_extras.append({
+                "key": join_band_rule["key"],
+                "label": join_band_rule["label"],
+                "source_kind": join_band_rule["source_kind"],
+                "type": "join_band",
+                "base_meters": round(base_meters, 3),
+                "pieces": 0,
+                "extra_meters": 0,
+                "affects_plan": False,
+                "door_width": plan_state.get("door_width"),
+                "feasible": False,
+                "forced": False,
+                "reason": (
+                    f"不满足接高布带条件：净窗高 {window_height} − 门幅 {door} = {net_gap} 米"
+                    f"（须 ≤ {max_gap} 米，且成品高 {round(need_height, 3)} 米 > 门幅 {door} 米，"
+                    f"当前缺口 {height_gap} 米）⇒ 未计入额外用料"),
+            })
     if join_band_rule is not None and join_pieces is not None:
         calc_extras.append({
             "key": join_band_rule["key"],
@@ -249,6 +275,8 @@ def evaluate_addon_calc_extras(
             "extra_meters": round(join_extra, 3),
             "affects_plan": True,
             "door_width": plan_state.get("door_width"),
+            "feasible": join_feasible,
+            "forced": join_forced,
             "reason": plan_state.get("join_band_reason"),
         })
     extra_total = join_extra

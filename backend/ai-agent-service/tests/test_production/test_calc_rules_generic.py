@@ -79,7 +79,42 @@ def test_selected_join_band_item_still_obeys_geometry_rule():
     assert quote["base_meters"] == pytest.approx(5.8)
     assert quote["fabric_meters"] == pytest.approx(5.8)
     assert quote["join_band_pieces"] is None
-    assert not [e for e in quote["calc_extras"] if e["type"] == "join_band"]
+    joined = [e for e in quote["calc_extras"] if e["type"] == "join_band"]
+    assert len(joined) == 1
+    assert joined[0]["feasible"] is False
+    assert joined[0]["pieces"] == 0
+    assert joined[0]["extra_meters"] == 0
+    assert "不满足接高布带条件" in joined[0]["reason"]
+
+
+def test_join_band_forced_after_confirmation_adds_extra_material():
+    """不满足几何条件但商家二次确认（join_band_force=true）⇒ 按门幅计片并计入额外用料。"""
+    quote = curtain_calc.build_quote(
+        window_width=2.8,
+        window_height=2.6,
+        mounting="s_hook",
+        open_count=2,
+        craft="韩褶",
+        formula="pleat",
+        pleat_count=22,
+        fabric_width=2.8,
+        cutting_mode="定高买宽",
+        derive_plan_config=True,
+        calc_rules=[_join_band_rule()],
+        join_band_force=True,
+        config={"hem_margin": 0.03},
+    )
+    assert quote["base_meters"] == pytest.approx(5.8)
+    assert quote["processing_meters"] == pytest.approx(5.8)
+    assert quote["fabric_meters"] == pytest.approx(6.3)
+    assert quote["join_band_pieces"] == 3
+    assert quote["join_band_extra_m"] == pytest.approx(0.45)
+    joined = [e for e in quote["calc_extras"] if e["type"] == "join_band"]
+    assert len(joined) == 1
+    assert joined[0]["feasible"] is True
+    assert joined[0]["forced"] is True
+    assert joined[0]["pieces"] == 3
+    assert joined[0]["extra_meters"] == pytest.approx(0.45)
 
 
 def test_selected_join_band_within_six_cm_adds_extra_material():

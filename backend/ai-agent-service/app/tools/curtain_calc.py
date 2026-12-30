@@ -1834,6 +1834,7 @@ def build_quote(
     join_band_requested: bool = False,
     derive_plan_config: bool = False,
     calc_rules: Optional[List[Dict[str, Any]]] = None,
+    join_band_force: bool = False,
 ) -> Dict[str, Any]:
     """构建完整报价单。
 
@@ -2264,7 +2265,7 @@ def build_quote(
         meters=meters, plan_state=plan_state, formula_used=formula_used, cfg=cfg,
         join_band_rule=join_band_rule, extra_material_rules=extra_material_rules,
         open_count=open_count, window_height=window_height, ceil_to_step_fn=ceil_to_step,
-        panels_for_door_fn=_panels_for_door)
+        panels_for_door_fn=_panels_for_door, join_band_force=join_band_force)
 
     # ── 自动推导的 `plan`（issue #5201）：**米数单点** ──────────────────────────────
     # 契约判据 10：`data.plan.meters` **必须等于** `data.fabric_meters`。

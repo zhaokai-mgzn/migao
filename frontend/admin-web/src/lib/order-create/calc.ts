@@ -133,6 +133,18 @@ export function joinBandRequestedOf(line: OrderLineItem): boolean {
 }
 
 /**
+ * 接高布带几何判定的输入签名（窗高 + 所选 SKU 门幅）。
+ * 商家二次确认「仍要计入」时记录当前签名；窗高 / 门幅一变即失效，需重新确认。
+ */
+export function joinBandGeometryKey(
+  line: Pick<OrderLineItem, 'height' | 'selectedSku'>
+): string {
+  const height = Number(line.height)
+  const door = parseDoorWidth(line.selectedSku?.doorWidth)
+  return `${Number.isFinite(height) ? height : ''}|${door ?? ''}`
+}
+
+/**
  * 该行的**手选加工项**清单 —— 滤掉**自动推导特征**（`超高`/`超宽`/`倒幅`）。
  *
  * 为什么目录里有它们却要滤掉：商家配「加工费组合」时必须能选到它们
@@ -1217,6 +1229,10 @@ export function calcInputOf(line: OrderLineItem, calcConfig: CraftCalcConfig | n
     // 人工加（裁定 4）：拼次 / 接高 / 接宽 —— 越界值由 `craftCalcParamsOf` 拒发（fail-closed）
     planOverrides: line.planOverrides ?? null,
     joinBandRequested: joinBandRequestedOf(line),
+    joinBandForce:
+      joinBandRequestedOf(line) &&
+      line.joinBandForceSignature != null &&
+      line.joinBandForceSignature === joinBandGeometryKey(line),
     processingItems: selectedProcessingItemNames(line),
   }
 }
