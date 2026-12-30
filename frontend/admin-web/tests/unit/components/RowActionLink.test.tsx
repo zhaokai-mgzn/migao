@@ -180,6 +180,16 @@ describe('RowActionLink（UI-112：单据列表行内动作的唯一形态）', 
 
   // issue #10565 F14 CI 失败回归：新增 `inline-flex` 命中区变体时漏了基类 `whitespace-nowrap`
   // ⇒ `ui-primitive-nowrap-guard.test.ts`（UI-056）判红（flex 行里被压到 min-content、标签竖排）。
+  it('透传 `aria-label` / `aria-pressed`（行内开关需要可读名与按压态，issue #10960）', () => {
+    render(
+      <RowActionLink size="sm" aria-label="余料带回 下单可选" aria-pressed onClick={() => {}}>
+        隐藏
+      </RowActionLink>,
+    )
+    const el = screen.getByRole('button', { name: '余料带回 下单可选' })
+    expect(el).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('基类强制 `whitespace-nowrap`：默认 / comfortable / 禁用态都不被压成竖排（UI-056）', () => {
     render(
       <RowActionLink size="sm" onClick={() => {}}>

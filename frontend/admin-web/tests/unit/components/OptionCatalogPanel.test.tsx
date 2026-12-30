@@ -441,4 +441,25 @@ describe('特殊选项配置面板（issue #10393）', () => {
     expect(head?.querySelector('th')?.className).toContain('text-sm')
     expect(head?.querySelector('th')?.className).toContain('font-semibold')
   })
+
+  it('行内控件对齐「加工项」：开关 / 配置 / 改价 / 删除统一为 RowActionLink 文字链（issue #10960）', async () => {
+    render(<OptionCatalogPanel />)
+    const orderToggle = await screen.findByTestId('option-catalog-order-toggle-余料带回')
+    const washToggle = screen.getByTestId('option-catalog-wash-label-toggle-余料带回')
+    const priceEdit = screen.getByTestId('option-catalog-price-edit-余料带回')
+    const autoConfig = screen.getByTestId('option-catalog-auto-余料带回')
+    const del = screen.getByTestId('option-catalog-delete-余料带回')
+    for (const el of [orderToggle, washToggle, priceEdit, autoConfig, del]) {
+      // 与「加工项」行内动作同一形态：text-sm 文字链 + hover 下划线，无胶囊/描边
+      expect(el.className).toContain('text-sm')
+      expect(el.className).toContain('hover:underline')
+      expect(el.className).not.toContain('rounded-full')
+      expect(el.className).not.toContain('border')
+      expect(el.className).not.toContain('text-xs')
+    }
+    // 开关状态仍以文字呈现（状态 + 动作链接两段）
+    const row = screen.getByTestId('option-catalog-row-余料带回')
+    expect(row).toHaveTextContent('可选')
+    expect(row).toHaveTextContent('打印')
+  })
 })
