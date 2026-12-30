@@ -92,6 +92,7 @@
 |---|---|---|
 | 字段 / 区块 | 业务面自拼控件铬、标签顺排控件 | ✅ 已落：`design-system-form-fields.test.tsx` |
 | 按钮 chrome | 裸 `<button>` 自带**主色** chrome（`bg-primary-600`） | ✅ 已落：`design-system-buttons.test.tsx`（存量 10 处冻结台账，只许缩短） |
+| 按钮 chrome（描边） | 裸 `<button>` 手写**描边** chrome（`border-neutral-300`，不含 `aria-pressed` 切换芯片） | ✅ 已落：`design-system-buttons.test.tsx`（存量 39 处 / 21 文件冻结台账，只许缩短；issue #10876） |
 | loading 双图标 / icon slot | `loading` 时页面自带图标仍渲染；图标手写 `mr-*` | ✅ 已落：`design-system-buttons.test.tsx`（`icon` prop + spinner 顶替 + `aria-busy`） |
 | 图标字形 | ≤16px 用叠置字形（`check-check` 一类）读成「图标重叠」 | ✅ 已落：`notifications.test.tsx` / `NotificationBell.test.tsx`（#7180） |
 
