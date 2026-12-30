@@ -203,7 +203,8 @@ def test_real_allowlist_has_auto_merge_and_pr_author_lists():
     )
     assert set(data["pr_authors"]) == {
         "zhaokai-mgzn", "ciyuantongda", "github-actions[bot]", "dependabot[bot]",
-    }, f"PR 作者白名单必须含已知 dependabot 例外：{data.get('pr_authors')}"
+        "migao-ci-bot[bot]",
+    }, f"PR 作者白名单必须含已知 dependabot 例外 + CI App 机器人（ensure-pr 建台账 PR）：{data.get('pr_authors')}"
     for key in ("auto_merge_logins", "pr_authors"):
         assert data[key], f"{key} 不能为空"
         wildcards = [x for x in data[key] if "*" in x or "?" in x]
