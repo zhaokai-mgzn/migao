@@ -1254,7 +1254,7 @@ export function LineItemBlock({
                     </span>
                     {/* issue #10849（用户裁定）：未定价提示完整说明；issue #10900：独立成块，避免把「费用小计」挤到下一行 */}
                     {feeReadPrice == null && canOverrideFee && (
-                      <span data-testid="fee-unpriced-hint" className="text-amber-600">
+                      <span data-testid="fee-unpriced-hint" className="text-xs text-amber-600">
                         所选组合未定价，请手动输入价格，当前组合定价后将自动保存至「生产设置 → 加工费组合」方便后续使用。
                       </span>
                     )}

@@ -395,6 +395,10 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     expect(hint).toHaveTextContent(
       '所选组合未定价，请手动输入价格，当前组合定价后将自动保存至「生产设置 → 加工费组合」方便后续使用。'
     )
+    // issue #10917：未定价提示的字号/色号与其它位置提示一致（text-xs + text-amber-600）
+    expect(hint.className).toContain('text-xs')
+    expect(hint.className).toContain('text-amber-600')
+    expect(hint.className).not.toContain('text-sm')
     const feeInput0 = startFeeEdit(block)
     expect(
       Boolean(feeInput0.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING)
