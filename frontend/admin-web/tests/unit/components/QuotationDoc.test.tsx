@@ -478,6 +478,55 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(text).toContain('加工方式：韩褶 · 双开 · 定型')
     })
 
+    it('issue #10928：是否对花=否 ⇒ 制作工艺不展示「否」与花距', () => {
+      render(
+        <QuotationDoc
+          order={buildOrder({
+            items: [
+              buildItem({
+                processingInfo: {
+                  curtainType: '布帘',
+                  colorName: '米白',
+                  doorWidth: '2.8米',
+                  cuttingMode: '定高买宽',
+                  hasPattern: false,
+                  patternRepeat: 0.5,
+                },
+              }),
+            ],
+          })}
+        />
+      )
+      const text = docText()
+      expect(text).toContain('定高买宽')
+      expect(text).not.toContain('花距')
+      expect(text).not.toContain('0.5米')
+    })
+
+    it('issue #10928：是否对花=是 ⇒ 制作工艺展示「对花花距：x米」及具体数值', () => {
+      render(
+        <QuotationDoc
+          order={buildOrder({
+            items: [
+              buildItem({
+                processingInfo: {
+                  curtainType: '布帘',
+                  colorName: '米白',
+                  doorWidth: '2.8米',
+                  cuttingMode: '定高买宽',
+                  hasPattern: true,
+                  patternRepeat: 0.5,
+                },
+              }),
+            ],
+          })}
+        />
+      )
+      const text = docText()
+      expect(text).toContain('对花花距：0.5米')
+      expect(text).not.toContain('是否对花')
+    })
+
     it('缺工艺键 ⇒ 纸面照旧只有数据行（工艺行已退场，不因缺值多出空行）', () => {
       render(
         <QuotationDoc
