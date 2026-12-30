@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228, UI-229, UI-230, UI-231
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228, UI-229, UI-230, UI-231, UI-233
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -614,6 +614,20 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(within(screen.getByRole('dialog')).getByTestId('auto-detected-features')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('modal-close'))
     expect(screen.queryByTestId('auto-detected-features')).toBeNull()
+  })
+
+  it('issue #10900：费用小计放在所选加工项后面，与所选加工项同一行展示', async () => {
+    await setupLine()
+    const hint = screen.getByTestId('fee-combination-hint')
+    const name = screen.getByTestId('fee-combination-name')
+    const subtotal = screen.getByTestId('fee-subtotal-input')
+    // 同一个 flex-wrap 容器（不再另起一行）
+    expect(hint.parentElement).toBe(subtotal.closest('div'))
+    expect(hint.parentElement?.className).toContain('flex-wrap')
+    // 费用小计在所选加工项之后
+    expect(
+      Boolean(name.compareDocumentPosition(subtotal) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ).toBe(true)
   })
 
   it('判据 11（2026-12-28，issue #10764 改判）：系统识别入口常态可见（内容收进弹窗）；**人工加 / 改本期隐藏**', async () => {

@@ -1162,12 +1162,17 @@ export function LineItemBlock({
                       标题下直接写出「根据所选加工项计算：组合名」；费用不用数字 + 编辑图标展示，
                       改为输入框内置已计算出来的费用小计（= 本单单价 × 米数），允许手动编辑；
                       「来源」相关文字去掉。 */}
-                  <div className="mt-1 text-[11px] text-neutral-500" data-testid="fee-combination-hint">
-                    根据所选加工项计算：
+                  {/* issue #10900：「费用小计」放到所选加工项后面，与所选加工项同一行展示 */}
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                     <span
-                      data-testid="fee-combination-name"
-                      className="inline-flex flex-wrap items-center gap-x-1 text-neutral-700"
+                      className="inline-flex flex-wrap items-center gap-x-1 text-[11px] text-neutral-500"
+                      data-testid="fee-combination-hint"
                     >
+                      根据所选加工项计算：
+                      <span
+                        data-testid="fee-combination-name"
+                        className="inline-flex flex-wrap items-center gap-x-1 text-neutral-700"
+                      >
                       {feeCombinationNames.length > 0
                         ? feeCombinationNames.map((name, index) => {
                             // 同名项可能同时存在于加工项目录（未勾选）与系统推导特征中：
@@ -1209,9 +1214,8 @@ export function LineItemBlock({
                             )
                           })
                         : feeCombinationLabel}
+                      </span>
                     </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                     <span className="inline-flex items-center gap-1">
                       <span className="text-neutral-400">费用小计</span>
                       {canOverrideFee ? (
@@ -1243,13 +1247,13 @@ export function LineItemBlock({
                           {formatAmount(feeReadPrice)}
                         </span>
                       ) : null}
-                      {/* issue #10849（用户裁定）：未定价提示改为完整说明，放在价格输入框后面 */}
-                      {feeReadPrice == null && canOverrideFee && (
-                        <span data-testid="fee-unpriced-hint" className="text-amber-600">
-                          所选组合未定价，请手动输入价格，当前组合定价后将自动保存至「生产设置 → 加工费组合」方便后续使用。
-                        </span>
-                      )}
                     </span>
+                    {/* issue #10849（用户裁定）：未定价提示完整说明；issue #10900：独立成块，避免把「费用小计」挤到下一行 */}
+                    {feeReadPrice == null && canOverrideFee && (
+                      <span data-testid="fee-unpriced-hint" className="text-amber-600">
+                        所选组合未定价，请手动输入价格，当前组合定价后将自动保存至「生产设置 → 加工费组合」方便后续使用。
+                      </span>
+                    )}
                     {line.processingFeeOverride != null && feeReferencePrice != null && (
                       <span
                         data-testid="fee-configured-price"
