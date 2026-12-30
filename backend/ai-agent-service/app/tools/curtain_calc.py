@@ -2263,7 +2263,8 @@ def build_quote(
     base_meters, meters, calc_extras = evaluate_addon_calc_extras(
         meters=meters, plan_state=plan_state, formula_used=formula_used, cfg=cfg,
         join_band_rule=join_band_rule, extra_material_rules=extra_material_rules,
-        open_count=open_count, window_height=window_height, ceil_to_step_fn=ceil_to_step)
+        open_count=open_count, window_height=window_height, ceil_to_step_fn=ceil_to_step,
+        panels_for_door_fn=_panels_for_door)
 
     # ── 自动推导的 `plan`（issue #5201）：**米数单点** ──────────────────────────────
     # 契约判据 10：`data.plan.meters` **必须等于** `data.fabric_meters`。

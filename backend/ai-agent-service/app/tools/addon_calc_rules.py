@@ -191,6 +191,7 @@ def evaluate_addon_calc_extras(
     open_count: Optional[int],
     window_height: float,
     ceil_to_step_fn: Callable[[float, float], float],
+    panels_for_door_fn: Optional[Callable[[float, float], int]] = None,
 ) -> Tuple[float, float, List[Dict[str, Any]]]:
     """把规则作用到基础米数上，返回 `(base_meters, final_meters, calc_extras)`。
 
@@ -205,14 +206,42 @@ def evaluate_addon_calc_extras(
     else:
         base_meters = meters
     calc_extras: List[Dict[str, Any]] = []
-    if join_band_rule is not None and plan_state.get("join_band_pieces") is not None:
+    join_pieces = plan_state.get("join_band_pieces")
+    # 商家勾选了带 join_band 算料规则的加工项（如「接高布带」）⇒ 不论几何上是否必须接高，
+    # 都按「片数 = ceil(基础用料 T / 门幅)」计入额外用料（issue #10896）。
+    # 几何自动推导只决定是否自动换门幅/加工类型，不得吞掉商家手工勾选的算料规则。
+    if join_band_rule is not None and join_pieces is None and base_meters > 0:
+        door = float(plan_state.get("door_width") or 0)
+        if door > 0:
+            if panels_for_door_fn is not None:
+                join_pieces = panels_for_door_fn(base_meters, door)
+            else:
+                join_pieces = -(-int(round(base_meters * 1000)) // max(1, int(round(door * 1000))))
+            join_extra = round(join_pieces * float(join_band_rule["strip_height"]), 3)
+            plan_state["join_band_pieces"] = join_pieces
+            plan_state["join_band_extra_m"] = join_extra
+            plan_state["join_band_base_m"] = base_meters
+            plan_state["join_band_strips"] = plan_state.get("join_band_strips") or 1
+            plan_state["join_band_reason"] = (
+                f"已选加工项「{join_band_rule['label']}」参与额外算料："
+                f"{join_pieces} 片 × 每片 {float(join_band_rule['strip_height'])} 米 = {join_extra} 米")
+            plan = plan_state.get("plan")
+            if isinstance(plan, dict):
+                plan.update({
+                    "join_band_pieces": join_pieces,
+                    "join_band_extra_m": join_extra,
+                    "join_band_base_m": base_meters,
+                    "join_band_strips": plan_state["join_band_strips"],
+                    "join_band_reason": plan_state["join_band_reason"],
+                })
+    if join_band_rule is not None and join_pieces is not None:
         calc_extras.append({
             "key": join_band_rule["key"],
             "label": join_band_rule["label"],
             "source_kind": join_band_rule["source_kind"],
             "type": "join_band",
             "base_meters": round(base_meters, 3),
-            "pieces": plan_state.get("join_band_pieces"),
+            "pieces": join_pieces,
             "extra_meters": round(join_extra, 3),
             "affects_plan": True,
             "door_width": plan_state.get("door_width"),
