@@ -197,9 +197,10 @@ test.describe('订单创建', () => {
       await expect(page.getByTestId('fee-combination-hint')).toContainText('根据所选加工项计算')
       await expect(page.getByTestId('fee-price-edit')).toHaveCount(0)
       await expect(page.getByText(/来源/)).toHaveCount(0)
-      // 用料公式 / 是否对花 都在（顺序由单元测试 orders-new-layout.test 精确钉住）
+      // 用料公式在；issue #10920：是否对花 / 花距已从制作工艺移除（顺序由单元测试 orders-new-layout.test 精确钉住）
       await expect(page.getByLabel('用料公式')).toBeVisible()
-      await expect(page.getByLabel('是否对花')).toBeVisible()
+      await expect(page.getByLabel('是否对花')).toHaveCount(0)
+      await expect(page.getByLabel('花距')).toHaveCount(0)
       await expect(page.getByTestId('manual-fee-add')).toBeVisible({ timeout: 15_000 })
       await expect(page.getByTestId('manual-fee-add')).toHaveText('添加其他费用')
       // 新顺序：安装位置在备注前；「添加其他费用」在特殊选项下方
