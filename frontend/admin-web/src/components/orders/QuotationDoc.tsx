@@ -28,10 +28,8 @@ import {
 } from '@/lib/wash-label-content'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
 import { formatBusinessDate } from '@/lib/timezone'
-import { useDocHeader } from '@/lib/doc-header-context'
-import { docHeaderMeta } from '@/lib/doc-header'
 import { primaryPaymentQrcode } from '@/lib/payment-qrcode'
-import { PaperDocTitle } from './PaperDocTitle'
+import { PaperDocTitle, PaperDocMerchantContact } from './PaperDocTitle'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
 // 打印字段自定义（issue #10475）
 import { hasPrintField } from '@/lib/print-fields'
@@ -251,8 +249,6 @@ export default function QuotationDoc({
   })
 
   const fields = usePrintFields('quotation')
-  const docHeader = useDocHeader()
-  const { address: merchantAddress, phone: merchantPhone } = docHeaderMeta(docHeader)
   if (!mounted) return null
 
   const items = order.items || []
@@ -457,17 +453,7 @@ export default function QuotationDoc({
       {/* ===== ④ 页脚：温馨提示（收款码已移到表头右上角，issue #7219） ===== */}
       {hasPrintField(fields, 'footer') && (
         <div className="border-t border-neutral-300 pt-1">
-          {(merchantAddress !== '' || merchantPhone !== '') && (
-            <div className="text-xs text-neutral-600" data-testid="quotation-merchant-contact">
-              {merchantAddress !== '' && (
-                <span data-testid="quotation-merchant-address">商家地址：{merchantAddress}</span>
-              )}
-              {merchantAddress !== '' && merchantPhone !== '' && <span className="mx-1">·</span>}
-              {merchantPhone !== '' && (
-                <span data-testid="quotation-merchant-phone">联系电话：{merchantPhone}</span>
-              )}
-            </div>
-          )}
+          <PaperDocMerchantContact />
           <div className="text-xs text-neutral-600">{QUOTATION_FOOTER_NOTICE}</div>
         </div>
       )}
