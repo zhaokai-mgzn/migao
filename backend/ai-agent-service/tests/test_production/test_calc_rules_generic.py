@@ -56,11 +56,11 @@ def test_join_band_rule_matches_legacy_flag():
     assert joined[0]["affects_plan"] is True
 
 
-def test_selected_join_band_item_adds_extra_material_even_when_single_panel_fits():
-    """勾选带 join_band 算料规则的加工项 ⇒ 几何上单幅装得下也要计入额外用料。
+def test_selected_join_band_item_still_obeys_geometry_rule():
+    """手动勾选接高布带同样受 `_join_band_ok` 约束：单幅装得下时不加额外用料（issue #10896）。
 
-    2026-12-30 用户反馈（issue #10896）：窗宽 2.8 / 窗高 2.6 / 门幅 2.8（定高买宽、韩褶 22 折）
-    勾选「接高布带」后用料米数停在 5.8，缺 3 片 × 0.15 = 0.45 米。
+    2026-12-30 用户裁定：手动勾选也仍然受「窗高 − 门幅 ≤ 6cm 且成品高 > 门幅」规则约束。
+    窗宽 2.8 / 窗高 2.6 / 门幅 2.8（定高买宽、韩褶 22 折）⇒ 成品高 ≤ 门幅 ⇒ 不计接高布带。
     """
     quote = curtain_calc.build_quote(
         window_width=2.8,
@@ -77,15 +77,34 @@ def test_selected_join_band_item_adds_extra_material_even_when_single_panel_fits
         config={"hem_margin": 0.03},
     )
     assert quote["base_meters"] == pytest.approx(5.8)
-    assert quote["processing_meters"] == pytest.approx(5.8)
-    assert quote["fabric_meters"] == pytest.approx(6.3)  # 5.8 + 0.45 = 6.25 ⇒ 默认进位步长 0.1
+    assert quote["fabric_meters"] == pytest.approx(5.8)
+    assert quote["join_band_pieces"] is None
+    assert not [e for e in quote["calc_extras"] if e["type"] == "join_band"]
+
+
+def test_selected_join_band_within_six_cm_adds_extra_material():
+    """几何规则成立（窗高 2.85 / 门幅 2.8，净缺口 5cm ≤ 6cm 且单幅装不下）时计入额外用料。"""
+    quote = curtain_calc.build_quote(
+        window_width=2.8,
+        window_height=2.85,
+        mounting="s_hook",
+        open_count=2,
+        craft="韩褶",
+        formula="pleat",
+        pleat_count=22,
+        fabric_width=2.8,
+        cutting_mode="定高买宽",
+        derive_plan_config=True,
+        calc_rules=[_join_band_rule()],
+        config={"hem_margin": 0.03},
+    )
+    assert quote["base_meters"] == pytest.approx(5.8)
     assert quote["join_band_pieces"] == 3
     assert quote["join_band_extra_m"] == pytest.approx(0.45)
     joined = [e for e in quote["calc_extras"] if e["type"] == "join_band"]
     assert len(joined) == 1
     assert joined[0]["pieces"] == 3
     assert joined[0]["extra_meters"] == pytest.approx(0.45)
-    assert joined[0]["base_meters"] == pytest.approx(5.8)
 
 
 def test_unselected_join_band_item_adds_no_extra_material():

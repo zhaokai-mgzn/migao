@@ -31,17 +31,22 @@ def test_evaluate_extras_and_threshold():
     assert extras[0]["extra_meters"] == 0.4
 
 
-def test_evaluate_join_band_without_plan_geometry_counts_by_door_width():
-    """没有几何推导结果时，join_band 规则仍按 基础用料/门幅 计片数并计入额外用料。"""
+def test_evaluate_join_band_without_plan_geometry_obeys_six_cm_rule():
+    """没有几何推导结果时，join_band 仍按 `_join_band_ok` 判定：满足才计，不满足不计。"""
+    rule = {"key": "接高布带", "label": "接高布带", "source_kind": "processing",
+            "type": "join_band", "strip_height": 0.15}
+    cfg = {"meters_rounding_step": 0.01, "hem_margin": 0.03, "join_band_max_gap": 0.06}
     base, final, extras = evaluate_addon_calc_extras(
         meters=5.8, plan_state={"door_width": 2.8}, formula_used="fixed_height",
-        cfg={"meters_rounding_step": 0.01},
-        join_band_rule={"key": "接高布带", "label": "接高布带", "source_kind": "processing",
-                        "type": "join_band", "strip_height": 0.15},
-        extra_material_rules=[], open_count=2, window_height=2.6,
-        ceil_to_step_fn=lambda v, s: round(v / s) * s)
-    assert base == 5.8
-    assert final == 6.25
+        cfg=cfg, join_band_rule=rule, extra_material_rules=[], open_count=2,
+        window_height=2.85, ceil_to_step_fn=lambda v, s: round(v / s) * s)
+    assert base == 5.8 and final == 6.25
     assert extras[0]["type"] == "join_band"
     assert extras[0]["pieces"] == 3
     assert extras[0]["extra_meters"] == 0.45
+
+    base2, final2, extras2 = evaluate_addon_calc_extras(
+        meters=5.8, plan_state={"door_width": 2.8}, formula_used="fixed_height",
+        cfg=cfg, join_band_rule=rule, extra_material_rules=[], open_count=2,
+        window_height=2.6, ceil_to_step_fn=lambda v, s: round(v / s) * s)
+    assert base2 == 5.8 and final2 == 5.8 and extras2 == []

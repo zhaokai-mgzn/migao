@@ -207,12 +207,16 @@ def evaluate_addon_calc_extras(
         base_meters = meters
     calc_extras: List[Dict[str, Any]] = []
     join_pieces = plan_state.get("join_band_pieces")
-    # 商家勾选了带 join_band 算料规则的加工项（如「接高布带」）⇒ 不论几何上是否必须接高，
-    # 都按「片数 = ceil(基础用料 T / 门幅)」计入额外用料（issue #10896）。
-    # 几何自动推导只决定是否自动换门幅/加工类型，不得吞掉商家手工勾选的算料规则。
+    # 商家勾选带 join_band 算料规则的加工项（如「接高布带」）时，**同样受既有 `_join_band_ok`
+    # 几何规则约束**（净窗高 − 门幅 ≤ join_band_max_gap 且成品高 > 门幅）——手动勾选与自动推导
+    # 同口径，不满足条件不计额外用料（2026-12-30 用户裁定，issue #10896）。
     if join_band_rule is not None and join_pieces is None and base_meters > 0:
         door = float(plan_state.get("door_width") or 0)
-        if door > 0:
+        need_height = float(window_height) + float(cfg.get("hem_margin", 0) or 0)
+        feasible = door > 0 and _join_band_ok(
+            window_height, door, need_height,
+            max_gap=float(cfg.get("join_band_max_gap", JOIN_BAND_MAX_GAP_M)))
+        if feasible:
             if panels_for_door_fn is not None:
                 join_pieces = panels_for_door_fn(base_meters, door)
             else:
