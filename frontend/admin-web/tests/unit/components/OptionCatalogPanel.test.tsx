@@ -145,6 +145,23 @@ describe('特殊选项配置面板（issue #10393）', () => {
     )
   })
 
+  it('已定价 / 多价行可一键「设为未定价」（PUT null）；未定价行不显示该动作', async () => {
+    vi.mocked(optionCatalogApi.update).mockResolvedValue({
+      data: { success: true, data: { ...GROUPS[0], customer_unit_price: null } },
+    } as never)
+    render(<OptionCatalogPanel />)
+    expect(await screen.findByTestId('option-catalog-price-unset-多价项')).toBeInTheDocument()
+    expect(screen.queryByTestId('option-catalog-price-unset-加花边')).toBeNull()
+    fireEvent.click(screen.getByTestId('option-catalog-price-unset-余料带回'))
+    await waitFor(() =>
+      expect(optionCatalogApi.update).toHaveBeenCalledWith('余料带回', { customer_unit_price: null }),
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('option-catalog-price-余料带回')).toHaveTextContent('未定价'),
+    )
+    expect(screen.queryByTestId('option-catalog-price-unset-余料带回')).toBeNull()
+  })
+
   it('读面失败显示错误与重试（不把读不到说成没有配置）', async () => {
     vi.mocked(optionCatalogApi.list).mockRejectedValueOnce(new Error('boom'))
     render(<OptionCatalogPanel />)
