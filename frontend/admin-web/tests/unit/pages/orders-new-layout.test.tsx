@@ -894,9 +894,9 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(line.processingInfo.pleat_count).toBe(40)
   })
 
-  it('issue #10829：收货信息 / 商品信息 / 加急 / 备注 分区标题为「竖条 + 标题」（与新增商品同款，无圆角图标块）', async () => {
+  it('issue #10829：收货信息 / 商品信息 / 加急 / 订单备注 分区标题为「竖条 + 标题」（与新增商品同款，无圆角图标块）', async () => {
     await setupLine()
-    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '备注']) {
+    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '订单备注']) {
       const heading = screen.getByRole('heading', { name: title })
       expect(heading.className).toContain('flex')
       const bar = heading.querySelector('span')
@@ -905,7 +905,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
       expect(bar?.className).toContain('bg-primary-600')
     }
     // 旧图标块（主色圆角方块包裹 lucide 图标）不再渲染在分区标题里：标题内只有竖条 + 文字
-    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '备注']) {
+    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '订单备注']) {
       const heading = screen.getByRole('heading', { name: title })
       expect(heading.querySelectorAll('span')).toHaveLength(1)
       expect(heading.querySelectorAll('span[data-testid^="icon-"]')).toHaveLength(0)
@@ -963,7 +963,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     const headings = within(layout)
       .getAllByRole('heading', { level: 2 })
       .map((el) => el.textContent?.trim())
-    expect(headings).toEqual(['收货信息', '商品信息', '加急 / 交付日期', '备注'])
+    expect(headings).toEqual(['收货信息', '商品信息', '加急 / 交付日期', '订单备注'])
   })
 
   it('判据 32（2026-12-19，issue #10192）：订单级备注沉到最下面，收货信息卡不再留备注', async () => {
@@ -979,9 +979,9 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     }
     const receiver = cardOf('收货信息')
     const urgency = cardOf('加急 / 交付日期')
-    const remark = cardOf('备注')
-    expect(appearsBefore(urgency, remark), '备注卡应排在加急 / 交付日期之后').toBe(true)
-    // 备注字段在「备注」卡内（可访问名 = 备注），且只保留这一份。
+    const remark = cardOf('订单备注')
+    expect(appearsBefore(urgency, remark), '订单备注卡应排在加急 / 交付日期之后').toBe(true)
+    // 订单备注字段在「订单备注」卡内（可访问名 = 备注），且只保留这一份。
     const remarkField = within(remark).getByRole('textbox', { name: '备注' })
     expect(remarkField.tagName).toBe('TEXTAREA')
     if (within(receiver).queryByRole('textbox', { name: '备注' })) {

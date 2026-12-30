@@ -3455,7 +3455,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           <Card className="min-w-0">
             <div className="p-4">
               <div className="flex items-center gap-2 mb-2">
-                <SectionTitle title="备注" />
+                <SectionTitle title="订单备注" />
                 {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
               </div>
               <textarea
