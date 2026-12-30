@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221, UI-224, UI-226, UI-228, UI-230, UI-240
+// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221, UI-224, UI-226, UI-228, UI-230, UI-240, UI-242
 // @vitest-environment jsdom
 /**
  * 下单页「加工费计价预览」接线（issue #4450 · 前置 #4406）。
@@ -238,7 +238,7 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     const block = await screen.findByTestId('processing-fee-combinations')
     expect(within(block).getByTestId('fee-combination-hint')).toHaveTextContent('根据所选加工项计算')
     expect(within(block).getByTestId('fee-combination-name')).toHaveTextContent('韩式褶')
-    expect(within(block).getByText('单价')).toBeInTheDocument()
+    expect(within(block).getByText('组合单价')).toBeInTheDocument()
     expect(within(block).getByText('元/米')).toBeInTheDocument()
     expect(within(block).queryByText('费用小计')).toBeNull()
     const input = within(block).getByTestId('fee-subtotal-input') as HTMLInputElement

@@ -1,4 +1,4 @@
-// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206, UI-212, UI-214, UI-215, UI-226, UI-227, UI-228, UI-239
+// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206, UI-212, UI-214, UI-215, UI-226, UI-227, UI-228, UI-239, UI-242
 // @vitest-environment jsdom
 /**
  * 新建订单页可用性修复（issue #10563）：
@@ -500,6 +500,8 @@ describe('issue #10860 / #10940：进入新增订单页默认展示用料模块�
     expect(row.className).toContain('sm:flex-row')
     expect(within(mod).getByLabelText('门幅/规格').className).toContain('w-full')
     expect(within(mod).getByLabelText('门幅/规格').className).not.toContain('w-auto')
+    // issue #10949：门幅/规格选择框加长至可展示 35 个字符
+    expect(within(mod).getByLabelText('门幅/规格').className).toContain('min-w-[35ch]')
     expect(within(mod).getByLabelText('用料米数').closest('div')?.className).toContain('sm:flex-1')
   })
 })
