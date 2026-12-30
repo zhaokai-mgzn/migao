@@ -237,6 +237,9 @@ export default function DashboardLayout({
 
       {/* 主内容区 —— ⚠️ 边距只在 xl+ 生效：1024~1279 侧边栏是抽屉，不占内容宽度（issue #5271 / #10364） */}
       <div
+        // issue #10873：把侧边栏展开/收起态交给后代（Modal 按「侧边栏右侧主内容区」居中，
+        // 不能写死偏移 —— 收起后主区左边界从 15rem 变 4rem；<xl 侧边栏是抽屉不占位）。
+        data-sidebar-state={collapsed ? 'collapsed' : 'expanded'}
         className={cn(
           'transition-all duration-300 flex flex-col',
           // issue #9793 / #10218：整屏工作台 / 列表页用 `h-dvh` 定高 + 隐藏窗口滚动；

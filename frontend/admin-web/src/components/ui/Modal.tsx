@@ -84,8 +84,9 @@ const Modal = ({
         />
       )}
 
-      {/* 模态框 */}
-      <div className="absolute inset-0 flex items-center justify-center p-4 overflow-y-auto">
+      {/* 模态框：`migao-modal-center` 在 xl+ 按侧边栏状态让出左侧宽度（issue #10873），
+          让对话框在「侧边栏右侧的主内容区」居中；遮罩仍铺满整个视口。 */}
+      <div className="migao-modal-center absolute inset-0 flex items-center justify-center p-4 overflow-y-auto">
         <div
           ref={dialogRef}
           role="dialog"

@@ -36,6 +36,11 @@
 - 订单计费按单位联动规格：套 / 开 / 米三种单位（「套 = 当前订单行」由 #10875 修正）；开 = 该行打开方式开数（缺省 1）；米 = 该行加工费米数（`processingMeters` 优先、兼容 `fabric_meters`；缺米数按 0 计并给提示，不猜）。
 - 判据：`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingFeeCalculatorTest.java`、`backend/admin-api/src/test/java/com/migao/admin/service/ProductionOptionCatalogServiceTest.java`、`backend/admin-api/src/test/java/com/migao/admin/service/ProductionRouteConditionServiceTest.java`、`frontend/admin-web/tests/unit/lib/order-fee-display.test.ts`、`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`、`frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx`。
 
+### 弹窗按侧边栏右侧的主内容区居中（2026-12-30，issue #10873）
+
+- Modal 对话框不再按整屏视口居中：侧边栏展开（15rem）时在右侧主内容区居中，侧边栏收起（4rem）时随主区左边界左移；窄屏（<1280，侧边栏为抽屉不占位）仍按视口居中。遮罩继续铺满整个视口。
+- 判据：`frontend/admin-web/tests/unit/fixed-overlay-margin-guard.test.ts`（data-sidebar-state / migao-modal-center / CSS 规则与宽度同源）。
+
 ### 新增订单页用料模块字段改名为「门幅/规格」「用料米数」（2026-12-29，issue #10864）
 
 - 新增订单页「用料」模块：原「用料」字段文案改为「门幅/规格」，原「米数」字段文案改为「用料米数」；空表单默认用料模块与输入框 aria-label 同步。
