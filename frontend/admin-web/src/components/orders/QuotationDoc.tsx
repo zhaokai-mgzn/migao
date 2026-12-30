@@ -481,7 +481,7 @@ export default function QuotationDoc({
       {hasPrintField(fields, 'footer') && (
         <div className="border-t border-neutral-300 pt-1">
           <PaperDocMerchantContact />
-          <div className="text-xs text-neutral-600">{QUOTATION_FOOTER_NOTICE}</div>
+          <div className="text-xs text-neutral-600">{`温馨提示：${QUOTATION_FOOTER_NOTICE}`}</div>
         </div>
       )}
     </div>

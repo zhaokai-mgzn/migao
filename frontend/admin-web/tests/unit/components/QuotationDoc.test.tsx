@@ -1268,7 +1268,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     it('印温馨提示常量（照参照物口径）', () => {
       render(<QuotationDoc order={buildOrder()} />)
       expect(docText()).toContain(
-        '收到货后先验货，若有质量问题务必在七天内联系客服，如已开剪不予退换！'
+        '温馨提示：收到货后先验货，若有质量问题务必在七天内联系客服，如已开剪不予退换！'
       )
     })
 
@@ -1693,7 +1693,7 @@ describe('报价单底部商家地址 / 联系电话（issue #10911）', () => {
     const contact = screen.getByTestId('quotation-merchant-contact')
     expect(contact.textContent).toContain('商家地址：杭州市西湖区验收路 1 号')
     expect(contact.textContent).toContain('联系电话：0571-88886666')
-    const notice = screen.getByText(QUOTATION_FOOTER_NOTICE)
+    const notice = screen.getByText(`温馨提示：${QUOTATION_FOOTER_NOTICE}`)
     expect(
       contact.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
