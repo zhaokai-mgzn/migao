@@ -718,33 +718,6 @@ function HeaderCell({
   )
 }
 
-function DocCell({
-  label,
-  value,
-  colSpan = 1,
-  testId,
-}: {
-  label: string
-  value?: string
-  colSpan?: number
-  testId?: string
-}) {
-  return (
-    <>
-      <td className="border border-neutral-400 px-2 py-1.5 w-20 text-neutral-500 whitespace-nowrap">
-        {label}
-      </td>
-      <td
-        className="border border-neutral-400 px-2 py-1.5"
-        colSpan={colSpan}
-        data-testid={testId}
-      >
-        {value || ''}
-      </td>
-    </>
-  )
-}
-
 function DocTh({
   children,
   align = 'left',
