@@ -61,6 +61,19 @@ describe('PaperDocTitle（纸面标题 = 公司名称 + 单据名，issue #9972�
     expect(meta).toHaveTextContent('电话：0571-88888888')
   })
 
+  it('issue #10946：hideMeta ⇒ 抬头带地址 / 电话也不印标题下方，仅保留公司名称 + 单据名', () => {
+    companyNameStub.value = '登录态企业'
+    render(
+      <DocHeaderProvider
+        header={{ id: 2, companyName: '分店布艺', address: '杭州市西湖区 1 号', phone: '0571-88888888', isDefault: false }}
+      >
+        <PaperDocTitle title="报价单" hideMeta />
+      </DocHeaderProvider>
+    )
+    expect(screen.getByTestId('doc-title').textContent).toBe('分店布艺报价单')
+    expect(screen.queryByTestId('doc-header-meta')).toBeNull()
+  })
+
   it('抬头缺地址 / 电话 ⇒ 不印附加行（不印空标签）；只有其中一项时只印那一项', () => {
     const { rerender } = render(
       <DocHeaderProvider header={{ id: 1, companyName: '米高布艺', address: null, phone: null, isDefault: true }}>

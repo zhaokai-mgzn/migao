@@ -1689,6 +1689,27 @@ describe('报价单底部商家地址 / 联系电话（issue #10911）', () => {
     ).toBeTruthy()
   })
 
+  it('issue #10946：报价单头部不显示地址 / 电话，仅显示公司名称（底部商家联系方式仍保留）', () => {
+    render(
+      <DocHeaderProvider
+        header={{
+          id: 1,
+          companyName: '米高智能',
+          address: '杭州市西湖区验收路 1 号',
+          phone: '0571-88886666',
+          isDefault: true,
+        }}
+      >
+        <QuotationDoc order={buildOrder()} />
+      </DocHeaderProvider>
+    )
+    expect(screen.getByTestId('doc-title').textContent).toBe('米高智能报价单')
+    expect(screen.queryByTestId('doc-header-meta')).toBeNull()
+    expect(screen.getByTestId('quotation-merchant-contact')).toHaveTextContent(
+      '商家地址：杭州市西湖区验收路 1 号'
+    )
+  })
+
   it('无单据抬头地址/电话 ⇒ 底部不印空行', () => {
     render(<QuotationDoc order={buildOrder()} />)
     expect(screen.queryByTestId('quotation-merchant-contact')).toBeNull()

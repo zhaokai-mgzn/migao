@@ -27,7 +27,16 @@ import { cn } from '@/lib/utils'
  *   **对齐固定居中**（issue #9975：销售单曾为给右侧「单号 · 日期」让位传了 text-left，用户反馈
  *   「销售单的 title 为什么不居中，和报价单一样」⇒ 对齐不再交给调用方）。
  */
-export function PaperDocTitle({ title, className }: { title: string; className?: string }) {
+export function PaperDocTitle({
+  title,
+  className,
+  hideMeta = false,
+}: {
+  title: string
+  className?: string
+  /** issue #10946：报价单头部不印地址 / 电话，仅保留「公司名称 + 单据名」标题行 */
+  hideMeta?: boolean
+}) {
   const docHeader = useDocHeader()
   const loginCompanyName = useCompanyName()
   const companyName = (docHeader?.companyName || loginCompanyName).trim()
@@ -45,7 +54,7 @@ export function PaperDocTitle({ title, className }: { title: string; className?:
         )}
         <span className={cn(companyName && 'ml-1')}>{title}</span>
       </div>
-      {(address || phone) && (
+      {!hideMeta && (address || phone) && (
         <div
           data-testid="doc-header-meta"
           className="text-center text-[0.8em] leading-snug text-neutral-600"

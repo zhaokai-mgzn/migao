@@ -378,8 +378,8 @@ export default function QuotationDoc({
       `}</style>
 
       {/* ===== ① 表头（issue #10911）：标题居中在上；下方左侧三行紧凑表头模块与右侧收款码顶对齐 ===== */}
-      {/* issue #10945：报价单抬头整体上移一点（负上边距，不动纸型内缩） */}
-      <PaperDocTitle title="报价单" className="mb-0.5 -mt-2" />
+      {/* issue #10945：报价单抬头整体上移一点（负上边距，不动纸型内缩）；issue #10946：仅保留公司名称+单据名，不印地址/电话 */}
+      <PaperDocTitle title="报价单" className="mb-0.5 -mt-2" hideMeta />
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
           {/* issue #10919 / #10945：三行表头整体高度 = 右侧收款码高度（20mm），每行各 1/3；
