@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221, UI-224, UI-226, UI-228, UI-230
+// case_ids: OR-009, OR-014, UI-038, OR-039, OR-044, OR-065, UI-220, UI-221, UI-224, UI-226, UI-228, UI-230, UI-240
 // @vitest-environment jsdom
 /**
  * 下单页「加工费计价预览」接线（issue #4450 · 前置 #4406）。
@@ -233,13 +233,16 @@ describe('下单页加工费计价预览接线（#4450）', () => {
    * 为什么既有断言没拦住：`toHaveTextContent('¥10.00/米')` 是**子串**匹配，
    * `¥¥10.00/米` 里正好包含它 ⇒ 全绿。这里改成**逐字**判据。
    */
-  it('issue #10843：加工费组合展示「根据所选加工项计算」+ 费用小计输入框（内置 10 × 13.3 = 133，无数字+铅笔）', async () => {
+  it('issue #10938：加工费组合展示「根据所选加工项计算」+ 单价输入框（内置 10 元/米，不是小计 133）', async () => {
     await setupLine()
     const block = await screen.findByTestId('processing-fee-combinations')
     expect(within(block).getByTestId('fee-combination-hint')).toHaveTextContent('根据所选加工项计算')
     expect(within(block).getByTestId('fee-combination-name')).toHaveTextContent('韩式褶')
+    expect(within(block).getByText('单价')).toBeInTheDocument()
+    expect(within(block).getByText('元/米')).toBeInTheDocument()
+    expect(within(block).queryByText('费用小计')).toBeNull()
     const input = within(block).getByTestId('fee-subtotal-input') as HTMLInputElement
-    expect(input).toHaveValue('133')
+    expect(input).toHaveValue('10')
     // 不再用数字 + 铅笔展示费用，也没有「来源」相关文字
     expect(within(block).queryByTestId('fee-price-edit')).toBeNull()
     expect(within(block).queryByText(/来源/)).toBeNull()
@@ -405,8 +408,8 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     ).toBe(true)
 
     const override = startFeeEdit(block)
-    // 12.5 元/米 × 13.3 米 = 166.25 元 小计
-    fireEvent.change(override, { target: { value: '166.25' } })
+    // issue #10938：输入框就是单价（元/米），直接填 12.5
+    fireEvent.change(override, { target: { value: '12.5' } })
     saveFeePrice(block)
     await waitFor(() => {
       const last = mockFeePreview.mock.calls.at(-1)![0]
@@ -473,11 +476,11 @@ describe('下单页加工费计价预览接线（#4450）', () => {
 
     const block = await screen.findByTestId('processing-fee-combinations')
     await waitFor(() =>
-      expect(within(block).getByTestId('fee-subtotal-input')).toHaveValue('133'),
+      expect(within(block).getByTestId('fee-subtotal-input')).toHaveValue('10'),
     )
     // 红证：恢复「已定价 ⇒ 只读」⇒ 下面这条必红（入口消失，本单再也改不了价）
     const override = startFeeEdit(block)
-    fireEvent.change(override, { target: { value: '166.25' } })
+    fireEvent.change(override, { target: { value: '12.5' } })
     saveFeePrice(block)
 
     // ① 立刻以该价重发 feePreview（300ms 防抖后）—— 预览与提交同一份 `buildLineProcessingInfo`
@@ -491,8 +494,8 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     const after = screen.getByTestId('processing-fee-combinations')
     expect(within(after).queryByText(/来源/)).toBeNull()
     expect(within(after).getByTestId('fee-override-scope')).toHaveTextContent('本单改价，组合价目不变')
-    // ③ 输入框显示**本单小计**（12.5 × 13.3 = 166.25）；被覆盖的组合价目单独摆着
-    expect(within(after).getByTestId('fee-subtotal-input')).toHaveValue('166.25')
+    // ③ 输入框显示**本单单价**（12.5 元/米）；被覆盖的组合价目单独摆着
+    expect(within(after).getByTestId('fee-subtotal-input')).toHaveValue('12.5')
     expect(within(after).getByTestId('fee-configured-price')).toHaveTextContent('组合价目 ¥10.00/米')
 
     // ④ 随建单提交同一份价
@@ -549,7 +552,7 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     fireEvent.click(screen.getAllByRole('checkbox')[0])
 
     const block = await screen.findByTestId('processing-fee-combinations')
-    fireEvent.change(startFeeEdit(block), { target: { value: '166.25' } })
+    fireEvent.change(startFeeEdit(block), { target: { value: '12.5' } })
     saveFeePrice(block)
     await waitFor(() =>
       expect(
@@ -601,7 +604,7 @@ describe('下单页加工费计价预览接线（#4450）', () => {
 
     await setupLine()
     const block = await screen.findByTestId('processing-fee-combinations')
-    fireEvent.change(startFeeEdit(block), { target: { value: '166.25' } })
+    fireEvent.change(startFeeEdit(block), { target: { value: '12.5' } })
     saveFeePrice(block)
 
     // 红证：若输入框只在 `fee_source='unpriced'` 时渲染 ⇒ manual 一到，输入框消失、下面必红
@@ -611,8 +614,8 @@ describe('下单页加工费计价预览接线（#4450）', () => {
       ).toBeInTheDocument()
     )
     const again = screen.getByTestId('processing-fee-combinations')
-    // 9.9 元/米 × 13.3 米 = 131.67 元 小计
-    fireEvent.change(startFeeEdit(again), { target: { value: '131.67' } })
+    // issue #10938：直接改单价为 9.9 元/米
+    fireEvent.change(startFeeEdit(again), { target: { value: '9.9' } })
     saveFeePrice(again)
     await submit()
     expect(
@@ -624,7 +627,7 @@ describe('下单页加工费计价预览接线（#4450）', () => {
   // ① 「样式改成工艺项 · 计件单价的样式」⇒ 读态只有价 + ✏️，点铅笔才出输入框（✓ 保存 / ✕ 取消）；
   // ② 「在订单中改成 0 后，费用明细的展示费用未联动更改」⇒ **0 是本单有效单价**（不是「没改价」）。
 
-  it('issue #10843：费用小计输入框常驻可编辑（无铅笔 / 保存 / 取消）；预填已计算小计，改即生效', async () => {
+  it('issue #10938：单价输入框常驻可编辑（无铅笔 / 保存 / 取消）；预填单价 10，改即生效', async () => {
     await setupLine() // feeMatched()：matched / unit_price=10
     const block = await screen.findByTestId('processing-fee-combinations')
     // 不再有数字 + 铅笔交互
@@ -632,12 +635,12 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     expect(within(block).queryByTestId('fee-price-save')).toBeNull()
     expect(within(block).queryByTestId('fee-price-cancel')).toBeNull()
     expect(within(block).queryByText(/来源/)).toBeNull()
-    // 预填当前已计算小计：10 元/米 × 13.3 米 = 133 元
+    // issue #10938：预填当前组合单价（10 元/米），不是单价 × 米数的小计
     const edit = startFeeEdit(block)
-    expect(edit).toHaveValue('133')
+    expect(edit).toHaveValue('10')
 
-    // 直接改小计（39.9 元 ⇒ 39.9 / 13.3 = 3 元/米）即生效
-    fireEvent.change(edit, { target: { value: '39.9' } })
+    // 直接改单价为 3 元/米 即生效
+    fireEvent.change(edit, { target: { value: '3' } })
     await waitFor(() => {
       const last = mockFeePreview.mock.calls.at(-1)![0]
       expect(
@@ -693,7 +696,7 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     )
     // ② 费用明细该行**联动**到 ¥0.00（用户原话：「改成 0 后，费用明细的展示费用未联动更改」）
     await waitFor(() => expect(screen.getByText('13.3 米 × ¥0.00/米')).toBeInTheDocument())
-    // ③ 输入框小计为 0 + 组合价目参考价（「来源」文字已去掉）
+    // ③ 输入框单价为 0 + 组合价目参考价（「来源」文字已去掉）
     const after = screen.getByTestId('processing-fee-combinations')
     expect(within(after).getByTestId('fee-subtotal-input')).toHaveValue('0')
     expect(within(after).getByTestId('fee-configured-price')).toHaveTextContent('组合价目 ¥10.00/米')

@@ -9024,3 +9024,28 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-240
+    title: "新增订单页：额外用料不再自动生成其他费用行；加工费组合费用小计改为单价"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "接高布带等额外用料已计入总用料，其他费用不再自动添加对应行；加工费组合「费用小计」改为「单价」"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：勾选接高布带后额外用料只在用料组合输入条体现，不自动生成其他费用行（manual-fee-row / manual-fee-name 不存在）。执行点 = frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx。"
+      - "判据 2（会红）：加工费组合显示「单价」输入框（元/米），值为组合单价而非 单价×米数；手工改价直接写 processingFeeOverride 单价（不按米数反算）。执行点 = frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx、orders-new-number-parity.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端下单页交互/文案改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10938）：额外用料不再自动生成其他费用行；加工费组合费用小计改为单价。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-number-parity.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
