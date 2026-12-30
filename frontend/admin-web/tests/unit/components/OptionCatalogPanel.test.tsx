@@ -408,8 +408,8 @@ describe('特殊选项配置面板（issue #10393）', () => {
     ).toBeTruthy()
 
     // 图标走 icon slot（图标在文字前、带统一间距）
-    expect(create.querySelector('[data-testid^="icon-"]')).not.toBeNull()
-    expect(refresh.querySelector('[data-testid^="icon-"]')).not.toBeNull()
+    expect(create.querySelector('[data-testid^="icon-"]')?.getAttribute('data-testid')).toBe('icon-Plus')
+    expect(refresh.querySelector('[data-testid^="icon-"]')?.getAttribute('data-testid')).toBe('icon-RefreshCw')
   })
 
   it('整体版式对齐「加工项」页签：卡片 + 头部条数 + 列表表头（issue #10876）', async () => {
