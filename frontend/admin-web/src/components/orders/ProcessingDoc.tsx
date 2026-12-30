@@ -277,6 +277,10 @@ export default function ProcessingDoc({
         .processing-print-area[data-density='compact'] table th,
         .processing-print-area[data-density='compact'] table td { padding: 1px 3px; line-height: 1.25; }
         .processing-print-area[data-density='compact'] .processing-set-label td { padding: 0 3px; font-size: 0.9em; }
+        .processing-doc-table { font-size: 0.85em; }
+        .processing-doc-table th, .processing-doc-table td { padding: 1px 3px; line-height: 1.25; }
+        .processing-header-table { font-size: 10px; }
+        .processing-header-table td { padding: 1px 4px; line-height: 1.25; }
         @media print {
           body > *:not(.print-doc) { display: none !important; }
           /* 🔴 只有「本次目标」上纸（issue #5914）—— 非目标单据不占版面、不抢纸型。 */
@@ -310,10 +314,103 @@ export default function ProcessingDoc({
         }
       `}</style>
 
-      {/* ===== ① 表头（左上角整单裁剪码；issue #10453 恢复，路径 /s/b 走微信 /s/ 规则） ===== */}
-      <div className="flex items-start gap-2">
+      {/* ===== ① 表头（issue #10957：沿用报价单模板 —— 标题居中在上，左侧三行紧凑表头模块，右侧整单裁剪码顶对齐） ===== */}
+      <PaperDocTitle title={docTitle} className="mb-0.5 -mt-2" hideMeta />
+      <div className="flex items-start justify-between gap-3 mb-2">
+        <div className="min-w-0 flex-1">
+          <div
+            className="processing-header-table w-full border border-neutral-400"
+            style={{ height: '20mm' }}
+            data-testid="processing-header-module"
+          >
+            <div
+              data-testid="processing-header-row-1"
+              className="grid border-b border-neutral-400"
+              style={{
+                height: 'calc(20mm / 3)',
+                gridTemplateColumns: 'max-content max-content minmax(0, 1fr)',
+              }}
+            >
+              <ProcessingHeaderField
+                label="客户"
+                value={order.customerName}
+                testId="processing-doc-customer"
+                enabled={hasPrintField(fields, 'customer')}
+              />
+              <ProcessingHeaderField
+                label="电话"
+                value={order.customerPhone}
+                testId="processing-doc-phone"
+                enabled={hasPrintField(fields, 'phone')}
+              />
+              <ProcessingHeaderField
+                label="地址"
+                value={order.customerAddress}
+                testId="processing-doc-address"
+                enabled={hasPrintField(fields, 'address')}
+              />
+            </div>
+            <div
+              data-testid="processing-header-row-2"
+              className="grid border-b border-neutral-400"
+              style={{
+                height: 'calc(20mm / 3)',
+                gridTemplateColumns: 'max-content max-content minmax(0, 1fr) max-content',
+              }}
+            >
+              <ProcessingHeaderField
+                label="单号"
+                value={docNo}
+                enabled={hasPrintField(fields, 'docNo')}
+              />
+              <ProcessingHeaderField
+                label="交付日期"
+                value={delivery}
+                enabled={hasPrintField(fields, 'delivery')}
+              />
+              <ProcessingHeaderField
+                label="货运"
+                value={freight}
+                enabled={hasPrintField(fields, 'freight')}
+              />
+              {hasPrintField(fields, 'installCommunity') && installCommunity !== '' && (
+                <ProcessingHeaderField
+                  label="安装小区"
+                  value={installCommunity}
+                  testId="processing-doc-install-community"
+                  enabled
+                />
+              )}
+            </div>
+            <div
+              data-testid="processing-header-row-3"
+              className="grid"
+              style={{
+                height: 'calc(20mm / 3)',
+                gridTemplateColumns: 'max-content minmax(0, 1fr) max-content',
+              }}
+            >
+              <ProcessingHeaderField
+                label="订单日期"
+                value={orderDate}
+                enabled={hasPrintField(fields, 'date')}
+              />
+              <ProcessingHeaderField
+                label="备注"
+                value={order.remark}
+                enabled={hasPrintField(fields, 'remark')}
+              />
+              <ProcessingHeaderField
+                label="制单人"
+                value={creator}
+                testId="processing-doc-creator"
+                enabled={hasPrintField(fields, 'creator')}
+              />
+            </div>
+          </div>
+        </div>
         {scanUrl !== '' ? (
-          <div className="flex shrink-0" data-testid="processing-doc-qr">
+          <div className="flex shrink-0 items-start" data-testid="processing-doc-qr">
             <QRCodeSVG
               value={scanUrl}
               size={56}
@@ -323,68 +420,6 @@ export default function ProcessingDoc({
             />
           </div>
         ) : null}
-        <div className="min-w-0 flex-1">
-          <PaperDocTitle title={docTitle} className="mb-1" hideMeta />
-          <table className="w-full border-collapse mb-1">
-            <tbody>
-              {(hasPrintField(fields, 'date') || hasPrintField(fields, 'docNo')) && (
-                <tr>
-                  {hasPrintField(fields, 'date') && <DocCell label="订单日期" value={orderDate} />}
-                  {hasPrintField(fields, 'docNo') && <DocCell label="单号" value={docNo} />}
-                </tr>
-              )}
-              {(hasPrintField(fields, 'customer') || hasPrintField(fields, 'phone')) && (
-                <tr>
-                  {hasPrintField(fields, 'customer') && (
-                    <DocCell label="客户" value={order.customerName} />
-                  )}
-                  {hasPrintField(fields, 'phone') && (
-                    <DocCell label="电话" value={order.customerPhone} />
-                  )}
-                </tr>
-              )}
-              {hasPrintField(fields, 'address') && (
-                <tr>
-                  <DocCell label="地址" value={order.customerAddress} colSpan={3} />
-                </tr>
-              )}
-              {(hasPrintField(fields, 'installCommunity') || hasPrintField(fields, 'freight')) && (
-                <tr>
-                  {hasPrintField(fields, 'installCommunity') && installCommunity !== '' && (
-                    <DocCell
-                      label="安装小区"
-                      value={installCommunity}
-                      testId="processing-doc-install-community"
-                    />
-                  )}
-                  {hasPrintField(fields, 'freight') && (
-                    <DocCell
-                      label="货运"
-                      value={freight}
-                      colSpan={installCommunity === '' || !hasPrintField(fields, 'installCommunity') ? 3 : 1}
-                    />
-                  )}
-                </tr>
-              )}
-              {(hasPrintField(fields, 'delivery') || hasPrintField(fields, 'creator')) && (
-                <tr>
-                  {hasPrintField(fields, 'delivery') && (
-                    <DocCell label="交付日期" value={delivery} />
-                  )}
-                  {hasPrintField(fields, 'creator') && (
-                    <DocCell label="制单人" value={creator} testId="processing-doc-creator" />
-                  )}
-                </tr>
-              )}
-              {hasPrintField(fields, 'remark') && paperText(order.remark, '') !== '' && (
-                <tr>
-                  <DocCell label="备注" value={order.remark} colSpan={3} />
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
       </div>
 
       {/* ===== ② 正文：一张表容纳全部套（表头只出现一次；跨页由 thead 重复） ===== */}
@@ -548,12 +583,14 @@ function SetBlock({
       {hasPrintField(fields, 'setLabel') && (
         <tr className="processing-set-label">
           <td colSpan={colSpan} className="border border-neutral-400 px-1.5 py-0.5 font-semibold">
-            <span>第{index + 1}套/共{total}套</span>
-            {installInTitle && (
-              <span className="ml-3 font-normal text-neutral-600" data-testid={`processing-doc-install-room-${index}`}>
-                安装位置：{installRoom}
-              </span>
-            )}
+            <div className="flex items-center justify-between gap-2">
+              <span>第{index + 1}套/共{total}套</span>
+              {installInTitle && (
+                <span className="font-normal text-neutral-600" data-testid={`processing-doc-install-room-${index}`}>
+                  安装位置：{installRoom}
+                </span>
+              )}
+            </div>
           </td>
         </tr>
       )}
@@ -602,6 +639,33 @@ function SetBlock({
 }
 
 // ========== 打印友好的表格原子（纯边框、无底色，避免打印丢背景） ==========
+
+function ProcessingHeaderField({
+  label,
+  value,
+  enabled,
+  testId,
+}: {
+  label: string
+  value?: string | null
+  enabled: boolean
+  testId?: string
+}) {
+  if (!enabled) return <div />
+  return (
+    <div className="flex min-w-0 border-r border-neutral-400 last:border-r-0">
+      <div className="flex shrink-0 items-center border-r border-neutral-400 px-1.5 text-neutral-500 whitespace-nowrap">
+        {label}
+      </div>
+      <div
+        className="flex min-w-0 flex-1 items-center break-words px-1.5"
+        data-testid={testId}
+      >
+        {paperText(value)}
+      </div>
+    </div>
+  )
+}
 
 function DocCell({
   label,
