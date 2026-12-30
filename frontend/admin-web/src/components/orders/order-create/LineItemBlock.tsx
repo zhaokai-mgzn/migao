@@ -37,6 +37,7 @@ import {
   type AutoFeatureDecision,
   type OrderLineItem,
   type ProcessingFeeManualRow,
+  type SpecialOptionOverride,
 } from '@/lib/order-create/types'
 import {
   OPEN_COUNT_LABEL,
@@ -142,6 +143,8 @@ export interface LineItemBlockProps {
   onChangeInstallRoom: (room: string) => void
   /** issue #10849：特殊加工费用保存到设置后通知页面刷新取价 */
   onSpecialOptionPriceSaved?: () => void
+  /** issue #10908：本单特殊选项「单位 / 数量」手改覆盖（只进行状态，不写回目录） */
+  onChangeSpecialOptionOverrides?: (next: Record<string, SpecialOptionOverride>) => void
   /** issue #10894：推导弹窗受页面控制（入口已移到组级「净尺寸」窗高后面） */
   inferenceOpen?: boolean
   onInferenceOpenChange?: (open: boolean) => void
@@ -178,6 +181,7 @@ export function LineItemBlock({
   onChangeRemark,
   onChangeInstallRoom,
   onSpecialOptionPriceSaved,
+  onChangeSpecialOptionOverrides,
   inferenceOpen: inferenceOpenProp,
   onInferenceOpenChange,
   specPicker,
@@ -1157,15 +1161,15 @@ export function LineItemBlock({
                   data-testid="processing-fee-combinations"
                   className="mt-3 rounded border border-neutral-200 bg-neutral-50/60 px-3 py-2"
                 >
-                  <div className="text-xs font-medium text-neutral-600">加工费组合</div>
+                  <div className="text-sm font-medium text-neutral-600">加工费组合</div>
                   {/* issue #10843（用户裁定）：让用户一眼看出这是按所选加工项算出来的费用 ——
                       标题下直接写出「根据所选加工项计算：组合名」；费用不用数字 + 编辑图标展示，
                       改为输入框内置已计算出来的费用小计（= 本单单价 × 米数），允许手动编辑；
                       「来源」相关文字去掉。 */}
                   {/* issue #10900：「费用小计」放到所选加工项后面，与所选加工项同一行展示 */}
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
                     <span
-                      className="inline-flex flex-wrap items-center gap-x-1 text-[11px] text-neutral-500"
+                      className="inline-flex flex-wrap items-center gap-x-1 text-neutral-500"
                       data-testid="fee-combination-hint"
                     >
                       根据所选加工项计算：
@@ -1205,7 +1209,7 @@ export function LineItemBlock({
                                     title={`删除加工项 ${name}`}
                                     onClick={onRemove}
                                     // issue #10894：删除按钮移到加工项名称的最右侧顶部
-                                    className="absolute top-0 right-0 inline-flex h-4 w-4 items-center justify-center rounded text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
+                                    className="absolute -top-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
                                   >
                                     ×
                                   </button>
@@ -1296,6 +1300,8 @@ export function LineItemBlock({
                     (feeRow?.processingFeeDetail as Record<string, unknown> | undefined)
                       ?.special_options
                   )}
+                  overrides={line.specialOptionOverrides}
+                  onChangeOverrides={onChangeSpecialOptionOverrides}
                 />
               </div>
 

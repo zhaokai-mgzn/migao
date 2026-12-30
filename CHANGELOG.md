@@ -1,4 +1,21 @@
 # 变更日志
+### 新增订单页：特殊加工的单位和数量允许修改（2026-12-30，issue #10908）
+
+- 新增订单页「特殊加工」费用明细里，单位 / 数量由只读改为可编辑（失焦或回车提交）；修改只作用于本单（随 `processingInfo.specialOptionOverrides` 落库/试算，不写回生产设置目录），小计与加工费按新单位/数量联动重算。
+- 后端取价支持本单特殊选项单位/数量覆盖（非法值回落自动口径）；仍按订单行计费，未定价 / 拼色加价等既有口径不变。
+- 判据：`frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx`、`frontend/admin-web/tests/unit/lib/order-create/calc.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingFeeCalculatorTest.java`。
+
+### 新增订单页：推导入口与窗高输入框底部对齐，宽高推导出的加工项展示在入口上方（2026-12-30，issue #10905）
+
+- 净尺寸行右侧改为纵向栈：「超高 / 超宽 / 倒幅」等按宽高推导出的加工项在上，「查看用料和加工项推导」入口在下，并与窗高输入框底部对齐（去掉原来的上抬内边距）。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-auto-features.test.tsx`。
+
+### 新增订单页：加工费组合模块字号调大，加工项删除按钮放到名称右上角（2026-12-30，issue #10907）
+
+- 「加工费组合」标题与「根据所选加工项计算：」整块字号由 12px / 11px 调到 14px 及 14px 级，更易辨认。
+- 加工项删除按钮改为绝对定位在名称最右字的顶部右斜方，不再占用行内空间。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx`、`frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx`。
+
 ### 报价单改版（2026-12-30，issue #10903）
 
 - 表头：删除加工单号；顶部左侧紧凑模块（订单号/客户/电话/地址/物流/制单人/安装小区/订单备注，字号与行高收紧）；收款码下加「扫码支付」，仍在顶部右侧。

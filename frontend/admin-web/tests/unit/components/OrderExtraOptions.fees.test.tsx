@@ -1,4 +1,4 @@
-// case_ids: UI-224, UI-227, UI-232
+// case_ids: UI-224, UI-227, UI-232, UI-233
 /**
  * 特殊加工费用明细（issue #10849）：
  * - 选中特殊加工后，在模块下方列出「所选项目 / 费用」输入框；
@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import OrderExtraOptions from '@/components/orders/OrderExtraOptions'
 import type { SpecialOptionFee } from '@/lib/order-fee-display'
+import type { SpecialOptionOverride } from '@/lib/order-create/types'
 
 const h = vi.hoisted(() => ({
   updateOptionGroup: vi.fn(),
@@ -152,5 +153,40 @@ describe('OrderExtraOptions 特殊加工费用明细（issue #10849）', () => {
   it('未选择任何特殊加工 ⇒ 不渲染费用明细', () => {
     render(<Harness initial={[]} onSaved={() => {}} />)
     expect(screen.queryByTestId('special-option-fees')).toBeNull()
+  })
+
+  it('issue #10908：单位 / 数量可修改（非只读），失焦提交本单覆盖并重算小计', async () => {
+    const onOverrides = vi.fn()
+    function OverrideHarness() {
+      const [overrides, setOverrides] = useState<Record<string, SpecialOptionOverride>>({})
+      return (
+        <OrderExtraOptions
+          value={['拼2次']}
+          onChange={() => {}}
+          feeOptions={FEE_OPTIONS}
+          overrides={overrides}
+          onChangeOverrides={(next) => {
+            setOverrides(next)
+            onOverrides(next)
+          }}
+        />
+      )
+    }
+    render(<OverrideHarness />)
+    const unit = screen.getByLabelText('拼2次 单位') as HTMLInputElement
+    const quantity = screen.getByLabelText('拼2次 数量') as HTMLInputElement
+    expect(unit).not.toHaveAttribute('readonly')
+    expect(quantity).not.toHaveAttribute('readonly')
+    fireEvent.change(unit, { target: { value: '套' } })
+    fireEvent.blur(unit)
+    expect(unit).toHaveValue('套')
+    fireEvent.change(quantity, { target: { value: '3' } })
+    fireEvent.blur(quantity)
+    expect(onOverrides).toHaveBeenLastCalledWith({ 拼2次: { unit: '套', quantity: 3 } })
+    expect(screen.getByTestId('special-option-fee-amount-拼2次')).toHaveTextContent('36')
+    // 非法数量 ⇒ 提示且不落覆盖
+    fireEvent.change(quantity, { target: { value: '0' } })
+    fireEvent.blur(quantity)
+    expect(h.toastError).toHaveBeenCalledWith('特殊加工数量须大于 0')
   })
 })

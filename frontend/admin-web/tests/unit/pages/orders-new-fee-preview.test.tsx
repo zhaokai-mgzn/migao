@@ -254,6 +254,15 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     const remove = within(item).getByTestId('fee-combination-remove-韩式褶')
     expect(remove).toHaveTextContent('×')
     expect(remove).toHaveAttribute('aria-label', '删除加工项 韩式褶')
+    // issue #10907：删除按钮绝对定位在名称右上角（顶部右斜方），不是行内
+    expect(remove.className).toContain('absolute')
+    expect(remove.className).toContain('-top-1')
+    expect(remove.className).toContain('-right-1')
+    // 模块字号调大：标题/提示行走 text-sm（不再 11px）
+    expect(within(block).getByText('加工费组合').className).toContain('text-sm')
+    const hint = within(block).getByTestId('fee-combination-hint')
+    expect(hint.className).not.toContain('text-[11px]')
+    expect(hint.parentElement?.className).toContain('text-sm')
 
     const checkbox = screen.getByRole('checkbox') as HTMLInputElement
     expect(checkbox.checked).toBe(true)
