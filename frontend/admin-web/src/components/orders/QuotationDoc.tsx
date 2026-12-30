@@ -181,11 +181,11 @@ const QUOTATION_COLUMN_META: {
 }[] = [
   { key: 'curtainType', label: '帘种', width: 6 },
   { key: 'size', label: '宽*高', width: 9, nowrap: true },
-  { key: 'processing', label: '工艺加工', width: 25, bold: true },
-  { key: 'spec', label: '门幅货号', width: 20 },
+  { key: 'processing', label: '工艺加工', width: 24, bold: true },
+  { key: 'spec', label: '门幅货号', width: 19 },
   { key: 'meters', label: '用料', width: 7, align: 'right' },
   { key: 'fee', label: '费用', width: 23 },
-  { key: 'subtotal', label: '小计', width: 10, align: 'right' },
+  { key: 'subtotal', label: '小计', width: 12, align: 'right', nowrap: true },
 ]
 
 type QuotationColumn = (typeof QUOTATION_COLUMN_META)[number] & { pct: number }
