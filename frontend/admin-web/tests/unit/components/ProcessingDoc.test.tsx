@@ -1,4 +1,4 @@
-// case_ids: UI-061
+// case_ids: UI-061, UI-244
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
@@ -527,30 +527,19 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
         processingOrder={buildProcessingOrder()}
       />
     )
-    const el = doc()
-    // 取「客户」那一行里标签右侧的值格
-    const cells = Array.from(el?.querySelectorAll('td') ?? [])
-    const valueAfter = (label: string): string => {
-      const idx = cells.findIndex((td) => td.textContent?.trim() === label)
-      return cells[idx + 1]?.textContent?.trim() ?? '__NOT_FOUND__'
-    }
-    expect(valueAfter('客户')).toBe('—')
-    expect(valueAfter('电话')).toBe('—')
-    expect(valueAfter('地址')).toBe('—')
+    expect(cellText('processing-doc-customer')).toBe('—')
+    expect(cellText('processing-doc-phone')).toBe('—')
+    expect(cellText('processing-doc-address')).toBe('—')
   })
 
   it('④ 缺字段判据可红：把占位换回 `|| ""` 的静默留空 ⇒ 上面那条必红', () => {
     render(<ProcessingDoc order={buildOrder({ customerName: '李四' })} processingOrder={null} />)
-    const cells = Array.from(doc()?.querySelectorAll('td') ?? [])
-    const idx = cells.findIndex((td) => td.textContent?.trim() === '客户')
-    const silent = (cells[idx + 1]?.textContent || '').trim() // 旧写法 `value || ''`
-    expect(silent).toBe('李四')
+    expect(cellText('processing-doc-customer')).toBe('李四')
     // 空值下旧写法给出空串（判据要求 `—`）⇒ 红
     cleanup()
     render(<ProcessingDoc order={buildOrder({ customerName: '' })} processingOrder={null} />)
-    const cells2 = Array.from(doc()?.querySelectorAll('td') ?? [])
-    const idx2 = cells2.findIndex((td) => td.textContent?.trim() === '客户')
-    expect((cells2[idx2 + 1]?.textContent || '').trim()).not.toBe('')
+    expect(cellText('processing-doc-customer')).not.toBe('')
+    expect(cellText('processing-doc-customer')).toBe('—')
   })
 
   it('🔴 ④ 制单人 / 批号 印**服务端真值**；缺值印 `—`（≠「本系统未采集」，issue #5914）', () => {
@@ -640,6 +629,33 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={null} />)
     expect(document.querySelector('[data-testid="processing-doc-qr"]')).toBeNull()
     expect(doc()?.textContent).toContain('张三')
+  })
+
+  it('issue #10957：表头按报价单模板三行排布（客户/电话/地址；单号/交付日期/货运；订单日期/备注/制单人），裁剪码在右侧', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder()}
+        processingOrder={buildProcessingOrder({ short_code: SHORT_CODE, scan_url: SCAN_URL })}
+      />
+    )
+    const row1 = screen.getByTestId('processing-header-row-1')
+    const row2 = screen.getByTestId('processing-header-row-2')
+    const row3 = screen.getByTestId('processing-header-row-3')
+    expect(row1.textContent).toContain('客户张三')
+    expect(row1.textContent).toContain('电话13800000000')
+    expect(row1.textContent).toContain('地址')
+    expect(row2.textContent).toContain('单号PO260926-0007')
+    expect(row2.textContent).toContain('交付日期2026-10-01')
+    expect(row2.textContent).toContain('货运')
+    expect(row3.textContent).toContain('订单日期2026-09-26')
+    expect(row3.textContent).toContain('备注')
+    expect(row3.textContent).toContain('制单人')
+    const headerModule = screen.getByTestId('processing-header-module')
+    expect(headerModule.style.height).toBe('20mm')
+    const qr = screen.getByTestId('processing-doc-qr')
+    expect(headerModule.parentElement?.parentElement).toBe(qr.parentElement)
+    expect(qr.parentElement?.className).toContain('items-start')
+    expect(screen.getByTestId('doc-title').compareDocumentPosition(headerModule) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('🔴 ⑤b 纸面标题按作业单两型：`order_kind=processing`（成品帘）⇒「加工单」', () => {
@@ -1006,7 +1022,9 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
         processingOrder={buildProcessingOrder()}
       />
     )
-    const row = screen.getByTestId('processing-doc-install-community').closest('tr')
+    const row = screen.getByTestId('processing-doc-install-community').closest(
+      '[data-testid="processing-header-row-2"]'
+    )
     expect(row?.textContent).toContain('货运')
     expect(row?.textContent).toContain('快递 · 顺丰速运')
   })
