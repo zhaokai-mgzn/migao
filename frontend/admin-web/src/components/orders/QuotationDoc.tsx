@@ -378,7 +378,7 @@ export default function QuotationDoc({
       `}</style>
 
       {/* ===== ① 表头（issue #10911）：标题居中在上；下方左侧三行紧凑表头模块与右侧收款码顶对齐 ===== */}
-      <PaperDocTitle title="报价单" className="mb-0.5" />
+      <PaperDocTitle title="报价单" className="mb-0.5" hideMeta />
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
           {/* issue #10919：三行表头整体高度 = 右侧收款码高度（20mm），每行各 1/3；
