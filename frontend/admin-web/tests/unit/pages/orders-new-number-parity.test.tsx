@@ -1,4 +1,4 @@
-// case_ids: OR-036, UI-055, UI-221, UI-224, UI-228
+// case_ids: OR-036, UI-055, UI-221, UI-224, UI-228, UI-239
 // @vitest-environment jsdom
 /**
  * 下单页数字输入框**两份实现的收敛等价性**（issue #5210）。
@@ -274,7 +274,8 @@ const openMetersEdit = () => {
   expect(inputOf('用料米数').readOnly).toBe(false)
 }
 const openPriceEdit = () => {
-  expect(inputOf('费用小计').readOnly).toBe(false)
+  // issue #10940：用料模块的费用小计已移除
+  expect(screen.queryByLabelText('费用小计')).toBeNull()
 }
 
 async function submitOrder() {
@@ -357,16 +358,15 @@ describe('#5210 区块 1：窗宽 / 窗高 / 米数 / 单价 (¥/米)', { timeou
     await waitFor(() => expect(craftCalcCalls().at(-1)).toMatchObject({ height: 0.5 }))
   })
 
-  it('④ 费用小计（issue #10849）：逐键留在框里，且**提交 payload 的 unitPrice = 小计 ÷ 米数**', async () => {
+  it('④ 用料米数（issue #10940）：逐键留在框里；用料模块不再有费用小计', async () => {
     await setupCurtain()
     openPriceEdit()
-    const price = inputOf('费用小计')
-    expect(typeZeroDotFive(price)).toEqual(['0', '0.', '0.5'])
+    const meters = inputOf('用料米数')
+    expect(typeZeroDotFive(meters)).toEqual(['0', '0.', '0.5'])
 
     await submitOrder()
     await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
-    // 小计 0.5 元 / 米数 13.3 ⇒ 单价 0.037594 元/米（保留 6 位）
-    expect(mockCreateOrder.mock.calls[0][0].items[0].unitPrice).toBeCloseTo(0.5 / 13.3, 5)
+    expect(mockCreateOrder.mock.calls[0][0].items[0].processingInfo.processingMeters).toBe(0.5)
   })
 
   it('⑤ 人工加接高（区块 1 展开区）：逐键留在框里 ⇒ 0.5 照常发给试算（自定义高度无上限）；0.05 原样进试算', async () => {
@@ -502,14 +502,14 @@ describe('#5210 形态：8 格都是 text + decimal，className 与旧实现逐�
     expect(el.className).toBe(className)
   }
 
-  it('区块 1 的 5 格（窗宽 / 窗高 / 米数 / 费用小计 / 人工加接高）', async () => {
+  it('区块 1 的 4 格（窗宽 / 窗高 / 米数 / 人工加接高；费用小计已移除）', async () => {
     await setupCurtain()
     openCraftParams()
     expectNumberBox(inputOf('窗宽 (米)'), FULL_INPUT_CLASS)
     expectNumberBox(inputOf('窗高 (米)'), FULL_INPUT_CLASS)
     // 常态可编辑 ⇒ 与窗宽 / 窗高**同一串**类名（无只读后缀）
     expectNumberBox(inputOf('用料米数'), FULL_INPUT_CLASS)
-    expectNumberBox(inputOf('费用小计'), FULL_INPUT_CLASS)
+    expect(screen.queryByLabelText('费用小计')).toBeNull()
     expectNumberBox(
       (await screen.findByTestId('craft-plan-join-height-input')) as HTMLInputElement,
       COMPACT_INPUT_CLASS

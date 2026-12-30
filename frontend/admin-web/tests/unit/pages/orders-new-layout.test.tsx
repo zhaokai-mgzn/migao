@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228, UI-229, UI-230, UI-231, UI-233, UI-236
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228, UI-229, UI-230, UI-231, UI-233, UI-236, UI-239
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -377,7 +377,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(cardOf('收货信息').contains(button)).toBe(false)
   })
 
-  it('判据 3（2026-09-29 改判）：米数 / 单价**常态可编辑**（「改」这一步已删除）；改完照旧落 payload', async () => {
+  it('判据 3（issue #10940 改判）：用料米数常态可编辑；费用小计已移除；米数照旧落 payload', async () => {
     await setupLine()
     // 用户 2026-09-29 逐字：「**移除这种设计**，当前编辑态就是允许用户直接更改的」
     // ⇒ 两个框常态 `readOnly === false`，且**不再存在** `meters-edit` / `price-edit` 开关。
@@ -385,17 +385,15 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     // 会绕过 readOnly（真实浏览器里敲不进去、这里却敲得进）⇒ 那种断言测不到被测行为（假判据）。
     // 真正的行为由下面两段落库证据承担。
     expect(inputOf('用料米数').readOnly).toBe(false)
-    expect(inputOf('费用小计').readOnly).toBe(false)
+    expect(screen.queryByLabelText('费用小计')).toBeNull()
     expect(screen.queryByTestId('meters-edit')).toBeNull()
     expect(screen.queryByTestId('price-edit')).toBeNull()
 
-    // issue #10849：费用小计 = 米数 × 单价 ⇒ 改小计（9.5 × 88 = 836）按米数反推单价 88
     fireEvent.change(inputOf('用料米数'), { target: { value: '9.5' } })
-    fireEvent.change(inputOf('费用小计'), { target: { value: '836' } })
 
     const line = await submittedLine()
     expect(line.processingInfo.processingMeters).toBe(9.5)
-    expect(line.unitPrice).toBe(88)
+    expect(line.unitPrice).toBe(100)
   })
 
   it('判据 4（2026-12-26，issue #10600 改判）：门幅常态可选；推导细节已整块移除', async () => {
@@ -706,7 +704,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(checkedItems()).toEqual(['定型', '打孔'])
   })
 
-  it('判据 16（issue #10849 改判）：净尺寸与售卖形态同一行；用料 / 米数 / 费用小计同一网格行且在①用料内', async () => {
+  it('判据 16（issue #10940 改判）：净尺寸与售卖形态同一行；用料 / 用料米数同一行且在①用料内（费用小计已移除）', async () => {
     await setupLine()
     // ① 组级「输入行」= 售卖形态 + 帘体 + 净尺寸（商家唯二要选/要填的组级输入）
     const inputRow = screen.getByTestId('group-input-row')
@@ -715,11 +713,12 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(inputRow.contains(screen.getByTestId('size-row'))).toBe(true)
     expect(inputRow.contains(inputOf('窗宽 (米)'))).toBe(true)
     expect(inputRow.contains(inputOf('窗高 (米)'))).toBe(true)
-    // ② 规格行 = 用料 + 米数 + 费用小计
+    // ② 用料行 = 门幅/规格 + 用料米数（费用小计已移除）
     const specRow = screen.getByTestId('spec-input-row')
     expect(specRow.contains(screen.getByTestId('sku-select'))).toBe(true)
     expect(specRow.contains(inputOf('用料米数'))).toBe(true)
-    expect(specRow.contains(inputOf('费用小计'))).toBe(true)
+    expect(specRow.contains(screen.getByTestId('spec-input-row'))).toBe(true)
+    expect(screen.queryByLabelText('费用小计')).toBeNull()
     // ③ 它在 **①用料** 模块里
     expect(screen.getByTestId('wizard-step-1').contains(specRow)).toBe(true)
     // ④ 判据 1 的顺序口径不倒退：净尺寸 → 用料 → 米数

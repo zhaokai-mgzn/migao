@@ -241,10 +241,12 @@ test.describe('订单创建', () => {
       const meters = page.getByLabel('用料米数')
       await expect(meters).not.toHaveAttribute('readonly', '')
       await expect(page.getByTestId('meters-edit')).toHaveCount(0)
-
-      const price = page.getByLabel('费用小计')
-      await expect(price).not.toHaveAttribute('readonly', '')
-      await expect(page.getByTestId('price-edit')).toHaveCount(0)
+      // issue #10940：用料模块费用小计已移除，用料米数输入框拉满整行剩余空间
+      await expect(page.getByLabel('费用小计')).toHaveCount(0)
+      const rowBox = await page.getByTestId('spec-input-row').boundingBox()
+      const metersBox = await meters.boundingBox()
+      if (!rowBox || !metersBox) throw new Error('用料行或用料米数输入框不可见，无法测量宽度')
+      expect(metersBox.width).toBeGreaterThan(rowBox.width * 0.4)
     })
 
     test('「拍照 / 上传识别」入口挂在顶部标题行（issue #10818）', async ({ page }) => {
