@@ -206,6 +206,8 @@ export default function OrderExtraOptions({
     // 整份重派：帘种变了（布帘 ↔ 纱帘）时，已勾的族成员跟着换键 —— 不留下跨帘种的旧键
     onChange(derivedSpecialOptionValues(next, curtainType))
   }
+  // issue #10950：单价为 0 或未定价（null）⇒ 视为未设价，不自动带出费用行
+  const feeRows = selected.filter((name) => autoPriceOf(name) > 0)
 
   return (
     <div data-testid="special-options">
@@ -231,8 +233,9 @@ export default function OrderExtraOptions({
         })}
       </div>
       {/* issue #10849：所选特殊加工的费用明细；issue #10898：展示样式与「自定义费用」一致
-          （名称 / 单价(元) / 单位 / 数量 / 小计 / 删除），并按所选项目自动抓取信息填入对应输入框。 */}
-      {selected.length > 0 && (
+          （名称 / 单价(元) / 单位 / 数量 / 小计 / 删除），并按所选项目自动抓取信息填入对应输入框。
+          issue #10950：单价为 0 或未定价 ⇒ 视为未设价，不自动带出费用行（选项仍保持选中）。 */}
+      {feeRows.length > 0 && (
         <div className="mt-2" data-testid="special-option-fees">
           <div className="grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2 pb-1 text-[11px] text-neutral-400">
             <span>特殊加工名称</span>
@@ -243,7 +246,7 @@ export default function OrderExtraOptions({
             <span />
           </div>
           <div className="space-y-1.5">
-            {selected.map((name) => {
+            {feeRows.map((name) => {
               const price = Number(priceDrafts[name] ?? autoPriceOf(name))
               const quantity = effectiveQuantityOf(name)
               const subtotal =
