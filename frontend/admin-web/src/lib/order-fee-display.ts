@@ -330,7 +330,7 @@ export function unpricedCombinationLabel(detail: { composition?: unknown; items?
 }
 
 /** 服务端 `special_options[]` 的一项（键名 snake_case，契约 §4.3） */
-interface RawSpecialOption {
+export interface SpecialOptionFee {
   name: string
   unit_price: number | null
   sets: number
@@ -351,9 +351,9 @@ function billingOf(value: unknown): string {
 }
 
 /** 解析 `special_options[]`（脏数据不猜：无名 / 非对象一律丢弃） */
-function parseSpecialOptions(value: unknown): RawSpecialOption[] {
+export function parseSpecialOptions(value: unknown): SpecialOptionFee[] {
   if (!Array.isArray(value)) return []
-  const rows: RawSpecialOption[] = []
+  const rows: SpecialOptionFee[] = []
   for (const raw of value) {
     if (raw === null || typeof raw !== 'object') continue
     const entry = raw as Record<string, unknown>

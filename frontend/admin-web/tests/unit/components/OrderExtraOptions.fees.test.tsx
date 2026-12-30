@@ -1,4 +1,4 @@
-// case_ids: UI-224, UI-227
+// case_ids: UI-224, UI-227, UI-232
 /**
  * 特殊加工费用明细（issue #10849）：
  * - 选中特殊加工后，在模块下方列出「所选项目 / 费用」输入框；
@@ -9,6 +9,7 @@ import { useState } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import OrderExtraOptions from '@/components/orders/OrderExtraOptions'
+import type { SpecialOptionFee } from '@/lib/order-fee-display'
 
 const h = vi.hoisted(() => ({
   updateOptionGroup: vi.fn(),
@@ -45,12 +46,50 @@ vi.mock('sonner', () => ({
   toast: Object.assign(h.toastSuccess, { success: h.toastSuccess, error: h.toastError }),
 }))
 
-function Harness({ initial, onSaved }: { initial: string[]; onSaved: () => void }) {
+function Harness({
+  initial,
+  onSaved,
+  feeOptions,
+}: {
+  initial: string[]
+  onSaved: () => void
+  feeOptions?: SpecialOptionFee[]
+}) {
   const [value, setValue] = useState<string[]>(initial)
   return (
-    <OrderExtraOptions value={value} onChange={setValue} onOptionPriceSaved={onSaved} />
+    <OrderExtraOptions
+      value={value}
+      onChange={setValue}
+      onOptionPriceSaved={onSaved}
+      feeOptions={feeOptions}
+    />
   )
 }
+
+const FEE_OPTIONS: SpecialOptionFee[] = [
+  {
+    name: '加铅块',
+    unit_price: null,
+    sets: 1,
+    amount: 0,
+    priced: false,
+    billing: 'unpriced',
+    unit: '套',
+    quantity: 1,
+    mixedColorIncluded: false,
+  },
+  {
+    name: '拼2次',
+    unit_price: 12,
+    sets: 0,
+    amount: 24,
+    priced: true,
+    billing: 'per_meter',
+    unit: '米',
+    quantity: 2,
+    mixedColorIncluded: false,
+  },
+]
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -65,13 +104,16 @@ beforeEach(() => {
 describe('OrderExtraOptions 特殊加工费用明细（issue #10849）', () => {
   it('未配置费用显示 0；已配置费用显示配置价；手动修改并失焦保存到生产设置并通知页面', async () => {
     const onSaved = vi.fn()
-    render(<Harness initial={['加铅块']} onSaved={onSaved} />)
+    render(<Harness initial={['加铅块']} onSaved={onSaved} feeOptions={FEE_OPTIONS} />)
     fireEvent.click(screen.getByRole('button', { name: '拼2次' }))
     expect(screen.getByTestId('special-option-fees')).toBeInTheDocument()
     expect(screen.getByLabelText('加铅块 费用')).toHaveValue('0')
     expect(screen.getByLabelText('拼2次 费用')).toHaveValue('12')
-    // issue #10871：费用单位取自目录（米）
-    expect(screen.getByTestId('special-option-fee-row-拼2次')).toHaveTextContent('元/米')
+    // issue #10898：自动抓取所选项目信息填入对应输入框（名称/单价/单位/数量/小计）
+    expect(screen.getByLabelText('拼2次 名称')).toHaveValue('拼2次')
+    expect(screen.getByLabelText('拼2次 单位')).toHaveValue('米')
+    expect(screen.getByLabelText('拼2次 数量')).toHaveValue('2')
+    expect(screen.getByTestId('special-option-fee-amount-拼2次')).toHaveTextContent('24')
 
     const input = screen.getByLabelText('加铅块 费用')
     fireEvent.change(input, { target: { value: '15' } })
@@ -84,15 +126,27 @@ describe('OrderExtraOptions 特殊加工费用明细（issue #10849）', () => {
     expect(onSaved).toHaveBeenCalled()
   })
 
-  it('issue #10862：所选特殊加工费用行横向排列（同一 flex-wrap 容器，不再纵向堆叠）', () => {
-    render(<Harness initial={['加铅块']} onSaved={() => {}} />)
+  it('issue #10898：展示样式与自定义费用一致（同款表头 + 网格列，逐行对齐）', () => {
+    render(<Harness initial={['加铅块']} onSaved={() => {}} feeOptions={FEE_OPTIONS} />)
     fireEvent.click(screen.getByRole('button', { name: '拼2次' }))
+    const fees = screen.getByTestId('special-option-fees')
+    for (const heading of ['特殊选项名称', '单价(元)', '单位', '数量', '小计']) {
+      expect(fees).toHaveTextContent(heading)
+    }
     const rowA = screen.getByTestId('special-option-fee-row-加铅块')
     const rowB = screen.getByTestId('special-option-fee-row-拼2次')
     expect(rowA.parentElement).toBe(rowB.parentElement)
-    expect(rowA.parentElement?.className).toContain('flex')
-    expect(rowA.parentElement?.className).toContain('flex-wrap')
-    expect(rowA.parentElement?.className).not.toContain('space-y')
+    expect(rowA.className).toContain('grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px]')
+    expect(rowB.className).toContain('grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px]')
+    expect(rowA.parentElement?.className).toContain('space-y-1.5')
+  })
+
+  it('issue #10898：行尾删除按钮移除对应特殊选项（取消勾选）', () => {
+    render(<Harness initial={['加铅块']} onSaved={() => {}} feeOptions={FEE_OPTIONS} />)
+    fireEvent.click(screen.getByRole('button', { name: '拼2次' }))
+    fireEvent.click(screen.getByTestId('special-option-fee-remove-拼2次'))
+    expect(screen.queryByTestId('special-option-fee-row-拼2次')).toBeNull()
+    expect(screen.getByRole('button', { name: '拼2次' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('未选择任何特殊加工 ⇒ 不渲染费用明细', () => {
