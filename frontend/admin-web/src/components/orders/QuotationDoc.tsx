@@ -534,19 +534,29 @@ function SetBlock({
     info.formula === 'fullness' ||
     formulaText.startsWith('褶倍数') ||
     (formulaRow?.value ?? '').includes('褶倍数')
-  const tierValue = sku.specRows.find((row) => row.label === '档位')?.value ?? ''
-  const hanSuffix = `${
-    pleatCount !== null ? `（${pleatCount}折）` : ''
-  }${isFullnessFormula && tierValue !== '' ? `（${tierValue}）` : ''}`
-  const decorateHan = (text: string): string =>
-    hanSuffix !== '' && text.trim() === '韩褶' ? `${text}${hanSuffix}` : text
+  const isPleatFormula =
+    !isFullnessFormula &&
+    (info.formula === 'pleat' ||
+      formulaText.startsWith('韩褶') ||
+      (formulaRow?.value ?? '').includes('韩褶'))
+  // issue #10921：韩褶公式直接展示具体折数（缺折数时不编数）；倍数法保持原文案、不追加具体倍数
+  const formulaDisplay = isPleatFormula
+    ? `韩褶公式${pleatCount !== null ? `（${pleatCount}折）` : ''}`
+    : null
   const CRAFT_FIELD_LABELS = ['工艺', '加工类型', '打开方式', '款式', '用料公式', '档位', '是否对花', '花距']
   const craftEntries = sku.specRows
     .filter((row) => CRAFT_FIELD_LABELS.includes(row.label))
     // 「工艺」值（如韩褶）若已在加工项里出现 ⇒ 不重复印
     .filter((row) => !(row.label === '工艺' && processingNames.includes(row.value.trim())))
-    .map((row) => ({ label: row.label, value: decorateHan(row.value) }))
-  const processingText = processingNames.map(decorateHan).join('、')
+    .map((row) =>
+      row.label === '用料公式' && formulaDisplay !== null
+        ? { label: row.label, value: formulaDisplay }
+        : { label: row.label, value: row.value }
+    )
+  if (formulaDisplay !== null && !craftEntries.some((entry) => entry.label === '用料公式')) {
+    craftEntries.push({ label: '用料公式', value: formulaDisplay })
+  }
+  const processingText = processingNames.join('、')
   const craftMode = washLabelCraftMode(item.processingInfo as never)
   const itemRemark = washLabelRemark(item.processingInfo as never)
   const batchNo = washLabelBatchNo(snapshot)
@@ -558,11 +568,10 @@ function SetBlock({
   ]
     .filter((line) => line !== '')
     .join(' · ')
+  // issue #10921：去掉「制作工艺：」「加工项：」前缀，直接展示具体内容
   const processingCell = [
-    craftEntries.length > 0
-      ? `制作工艺：${craftEntries.map((entry) => entry.value).join(' · ')}`
-      : '',
-    processingText !== '' ? `加工项：${processingText}` : '',
+    craftEntries.length > 0 ? craftEntries.map((entry) => entry.value).join(' · ') : '',
+    processingText,
   ]
     .filter((line) => line !== '')
     .join('\n')

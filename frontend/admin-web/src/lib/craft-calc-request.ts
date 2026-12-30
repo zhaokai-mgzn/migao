@@ -561,12 +561,25 @@ export function defaultCraftCalcTier(
  * 配置未加载 ⇒ 空数组（页面据此不渲染档位 chips，只出「配置未加载」提示）。
  */
 export function craftCalcTierOptions(
-  config: Pick<CraftCalcConfig, 'tiers'> | null | undefined
+  config: Pick<CraftCalcConfig, 'tiers'> | null | undefined,
+  formula?: string | null
 ): Array<{ value: string; label: string }> {
-  return Object.entries(config?.tiers ?? {}).map(([key, tier]) => ({
-    value: key,
-    label: typeof tier?.label === 'string' && tier.label.trim() !== '' ? tier.label.trim() : key,
-  }))
+  const isFullness = formula === CRAFT_CALC_FORMULA_FULLNESS
+  return Object.entries(config?.tiers ?? {}).map(([key, tier]) => {
+    const base =
+      typeof tier?.label === 'string' && tier.label.trim() !== '' ? tier.label.trim() : key
+    // issue #10921：倍数法下档位选项带出配置的具体倍数（如「经济工艺-1.8倍」）。
+    // label 本身已写「倍」（如「标准档（2.0倍）」）时不重复追加；缺合法倍数时不编数。
+    const fullness = tier?.fullness
+    const withFullness =
+      isFullness &&
+      typeof fullness === 'number' &&
+      Number.isFinite(fullness) &&
+      !base.includes('倍')
+        ? `${base}-${fullness}倍`
+        : base
+    return { value: key, label: withFullness }
+  })
 }
 
 /**

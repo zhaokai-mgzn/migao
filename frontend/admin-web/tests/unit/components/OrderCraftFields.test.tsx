@@ -200,6 +200,18 @@ describe('OrderCraftFields', () => {
     expect(optionLabels('档位')).toEqual(['标准档（2.0倍）', '经济档（1.8倍）'])
   })
 
+  it('倍数法档位选项带出配置的具体倍数（经济工艺-1.8倍 / 标准工艺-2倍）', () => {
+    const config: CraftCalcConfig = {
+      ...CALC_CONFIG,
+      tiers: {
+        standard: { fullness: 2, label: '标准工艺' },
+        economy: { fullness: 1.8, label: '经济工艺' },
+      },
+    }
+    render(<Harness calcConfig={config} initial={{ formula: 'fullness' }} />)
+    expect(optionLabels('档位')).toEqual(['标准工艺-2倍', '经济工艺-1.8倍'])
+  })
+
   it('#4874 选档位 ⇒ onChange 收到 `craftTier`（键 = 配置的阶位键，不是文案）', () => {
     const spy = vi.fn()
     render(<Harness initial={{ formula: 'fullness' }} onChangeSpy={spy} />)

@@ -274,10 +274,10 @@ export default function OrderCraftFields({
     value: formula,
     label: CRAFT_CALC_FORMULA_LABELS[formula] ?? formula,
   }))
-  /** 档位候选 = **算料配置** `tiers` 的键（值）+ `label`（文案）；配置未加载 ⇒ 空 */
-  const tierOptions = craftCalcTierOptions(calcConfig)
   /** 生效公式 = 商家选的 ⇒ 算料配置的兜底 ⇒ 常量兜底（与页面侧同一份解析函数） */
   const effectiveFormula = value.formula ?? defaultCraftCalcFormula(calcConfig)
+  /** 档位候选 = **算料配置** `tiers` 的键（值）+ `label`（文案）；倍数法带出具体倍数；配置未加载 ⇒ 空 */
+  const tierOptions = craftCalcTierOptions(calcConfig, effectiveFormula)
   /** 配置未加载（含读取失败）—— 显式提示，不静默按缺省走 */
   const calcConfigMissing = calcConfig === null
 
