@@ -245,11 +245,11 @@ test.describe('新增订单商品展开：工艺规格 / 加工项不拥挤 @144
       }
     })
 
-    // 5 个工艺下拉（加工类型 / 打开方式 / 款式 / 用料公式 / 是否对花）；
+    // 4 个工艺下拉（加工类型 / 打开方式 / 款式 / 用料公式；issue #10920 已移除是否对花）；
     // issue #10832（用户裁定）：下拉宽度按**最长选项自适应**（flex-wrap + w-auto），不再被网格列宽压窄
-    // ⇒ 只要求 5 个都在、都可见、无横向文字溢出、页面无横向滚动。
+    // ⇒ 只要求 4 个都在、都可见、无横向文字溢出、页面无横向滚动。
     if (craft.selectWidths.length === 0) throw new Error('工艺规格下拉未渲染，无法判定宽度')
-    expect(craft.selectWidths).toHaveLength(5)
+    expect(craft.selectWidths).toHaveLength(4)
     expect(Math.min(...craft.selectWidths), '工艺规格下拉不可见').toBeGreaterThanOrEqual(80)
     expect(craft.overflowSelects, '工艺规格下拉出现横向文字溢出').toEqual([])
     expect(craft.scrollWidth, '展开工艺规格后出现横向溢出').toBeLessThanOrEqual(craft.innerWidth + 1)
