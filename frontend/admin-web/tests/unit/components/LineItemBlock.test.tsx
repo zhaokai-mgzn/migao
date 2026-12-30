@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227, UI-228, UI-229, UI-231
+// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227, UI-228, UI-229, UI-231, UI-232
 /**
  * `components/orders/order-create/LineItemBlock.tsx` —— 下单页切片的**部位行**
  * （issue #8725 第一档，1,804 行，是切片里最大的一块）。
@@ -310,5 +310,42 @@ describe('LineItemBlock — 部位行', () => {
     fireEvent.click(removeBtn)
     expect(onAutoFeatureDecision).toHaveBeenCalledWith('超高', 'reject')
     expect(onToggleProcessing).not.toHaveBeenCalled()
+  })
+  it('issue #10898：特殊选项费用行自动抓取取价明细信息（名称/单价/单位/数量/小计）', () => {
+    const base = createEmptyLineItem('g1')
+    const line = {
+      ...base,
+      craft: { ...base.craft, specialOptions: ['加铅块'] },
+    } as never
+    render(
+      <LineItemBlock
+        {...props({
+          line,
+          feeRow: {
+            processingFee: 30,
+            processingFeeDetail: {
+              special_options: [
+                {
+                  name: '加铅块',
+                  unit_price: 15,
+                  sets: 1,
+                  amount: 30,
+                  priced: true,
+                  billing: 'per_set',
+                  unit: '开',
+                  quantity: 2,
+                  mixed_color_included: false,
+                },
+              ],
+            },
+          } as never,
+        })}
+      />
+    )
+    expect(screen.getByLabelText('加铅块 名称')).toHaveValue('加铅块')
+    expect(screen.getByLabelText('加铅块 费用')).toHaveValue('15')
+    expect(screen.getByLabelText('加铅块 单位')).toHaveValue('开')
+    expect(screen.getByLabelText('加铅块 数量')).toHaveValue('2')
+    expect(screen.getByTestId('special-option-fee-amount-加铅块')).toHaveTextContent('30')
   })
 })

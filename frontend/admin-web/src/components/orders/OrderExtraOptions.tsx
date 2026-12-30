@@ -32,6 +32,9 @@ import {
 } from '@/lib/order-craft-fields'
 import { useOptionCatalog, orderOptionNames, updateOptionGroup } from '@/lib/option-catalog'
 import { toast } from 'sonner'
+import { X } from 'lucide-react'
+import { formatAmount } from '@/lib/order-create/display'
+import type { SpecialOptionFee } from '@/lib/order-fee-display'
 
 export interface OrderExtraOptionsProps {
   /** 当前已落库的选择（族成员是派生键，如 `余料带回-纱`；缺省 = 一项没选） */
@@ -45,6 +48,8 @@ export interface OrderExtraOptionsProps {
   onChange: (next: string[]) => void
   /** issue #10849：特殊加工费用就地保存到「生产设置 → 特殊选项」后通知页面重发取价 */
   onOptionPriceSaved?: () => void
+  /** issue #10898：服务端取价明细里的特殊选项信息（自动抓取：名称/单价/单位/数量/小计） */
+  feeOptions?: SpecialOptionFee[]
 }
 
 export default function OrderExtraOptions({
@@ -52,6 +57,7 @@ export default function OrderExtraOptions({
   onChange,
   curtainType,
   onOptionPriceSaved,
+  feeOptions,
 }: OrderExtraOptionsProps) {
   const selected = selectedSpecialOptionDisplayNames(value ?? [])
   // 生产设置 → 特殊选项：关掉「下单可选」的选项不进新单；读面未返回时回落到内置词表
@@ -70,6 +76,24 @@ export default function OrderExtraOptions({
   const unitOf = (name: string): string => {
     const unit = groupOf(name)?.unit
     return typeof unit === 'string' && unit.trim() !== '' ? unit : '套'
+  }
+  // issue #10898：按用户所选项目自动抓取展示信息（取价明细优先，缺失回落目录 / 默认 1）
+  const feeOptionOf = (name: string): SpecialOptionFee | undefined =>
+    feeOptions?.find(
+      (option) =>
+        option.name === name || selectedSpecialOptionDisplayNames([option.name]).includes(name)
+    )
+  const autoPriceOf = (name: string): number => {
+    const fromFee = feeOptionOf(name)?.unit_price
+    return typeof fromFee === 'number' && Number.isFinite(fromFee) ? fromFee : savedPriceOf(name)
+  }
+  const autoUnitOf = (name: string): string => {
+    const fromFee = feeOptionOf(name)?.unit
+    return typeof fromFee === 'string' && fromFee.trim() !== '' ? fromFee : unitOf(name)
+  }
+  const autoQuantityOf = (name: string): number => {
+    const fromFee = feeOptionOf(name)?.quantity
+    return typeof fromFee === 'number' && Number.isFinite(fromFee) ? fromFee : 1
   }
   const saveSpecialPrice = async (name: string) => {
     const raw = (priceDrafts[name] ?? '').trim()
@@ -163,40 +187,87 @@ export default function OrderExtraOptions({
           )
         })}
       </div>
-      {/* issue #10849：所选特殊加工的费用明细（所选项目 / 费用输入框）；未配置费用按 0 展示，
-          手动填入后保存到「生产设置 → 特殊选项」。 */}
+      {/* issue #10849：所选特殊加工的费用明细；issue #10898：展示样式与「自定义费用」一致
+          （名称 / 单价(元) / 单位 / 数量 / 小计 / 删除），并按所选项目自动抓取信息填入对应输入框。 */}
       {selected.length > 0 && (
-        <div className="mt-3" data-testid="special-option-fees">
-          <div className="mb-1.5 text-xs text-neutral-400">所选项目费用</div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {selected.map((name) => (
-              <div
-                key={name}
-                data-testid={`special-option-fee-row-${name}`}
-                className="flex items-center gap-2 text-xs"
-              >
-                <span className="max-w-[7rem] truncate text-neutral-700" title={name}>
-                  {name}
-                </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  data-testid={`special-option-fee-input-${name}`}
-                  aria-label={`${name} 费用`}
-                  value={priceDrafts[name] ?? String(savedPriceOf(name))}
-                  disabled={savingName === name}
-                  onChange={(e) =>
-                    setPriceDrafts((prev) => ({ ...prev, [name]: e.target.value }))
-                  }
-                  onBlur={() => void saveSpecialPrice(name)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                  }}
-                  className="h-8 w-24 rounded border border-neutral-300 px-2 text-right text-xs tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                />
-                <span className="text-neutral-400">元/{unitOf(name)}</span>
-              </div>
-            ))}
+        <div className="mt-2" data-testid="special-option-fees">
+          <div className="grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2 pb-1 text-[11px] text-neutral-400">
+            <span>特殊选项名称</span>
+            <span>单价(元)</span>
+            <span>单位</span>
+            <span>数量</span>
+            <span className="text-right">小计</span>
+            <span />
+          </div>
+          <div className="space-y-1.5">
+            {selected.map((name) => {
+              const price = Number(priceDrafts[name] ?? autoPriceOf(name))
+              const quantity = autoQuantityOf(name)
+              const subtotal =
+                Number.isFinite(price) && Number.isFinite(quantity) ? price * quantity : null
+              return (
+                <div
+                  key={name}
+                  data-testid={`special-option-fee-row-${name}`}
+                  className="grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2"
+                >
+                  <input
+                    data-testid={`special-option-fee-name-${name}`}
+                    aria-label={`${name} 名称`}
+                    value={name}
+                    readOnly
+                    title={name}
+                    className="h-8 w-full min-w-0 rounded border border-neutral-300 bg-neutral-50 px-2 text-xs text-neutral-700 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    data-testid={`special-option-fee-input-${name}`}
+                    aria-label={`${name} 费用`}
+                    value={priceDrafts[name] ?? String(autoPriceOf(name))}
+                    disabled={savingName === name}
+                    onChange={(e) =>
+                      setPriceDrafts((prev) => ({ ...prev, [name]: e.target.value }))
+                    }
+                    onBlur={() => void saveSpecialPrice(name)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                    }}
+                    className="h-8 w-full min-w-0 rounded border border-neutral-300 px-2 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                  />
+                  <input
+                    data-testid={`special-option-fee-unit-${name}`}
+                    aria-label={`${name} 单位`}
+                    value={autoUnitOf(name)}
+                    readOnly
+                    className="h-8 w-full min-w-0 rounded border border-neutral-300 bg-neutral-50 px-2 text-xs text-neutral-700 focus:outline-none"
+                  />
+                  <input
+                    data-testid={`special-option-fee-quantity-${name}`}
+                    aria-label={`${name} 数量`}
+                    value={String(quantity)}
+                    readOnly
+                    className="h-8 w-full min-w-0 rounded border border-neutral-300 bg-neutral-50 px-2 text-xs tabular-nums text-neutral-700 focus:outline-none"
+                  />
+                  <span
+                    data-testid={`special-option-fee-amount-${name}`}
+                    className="text-right text-xs tabular-nums text-neutral-700"
+                  >
+                    {subtotal == null ? '—' : formatAmount(subtotal)}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid={`special-option-fee-remove-${name}`}
+                    aria-label={`移除特殊选项 ${name}`}
+                    title={`移除特殊选项 ${name}`}
+                    onClick={() => toggle(name)}
+                    className="rounded p-1 text-neutral-500 hover:bg-neutral-100 hover:text-red-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}

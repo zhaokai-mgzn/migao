@@ -8813,3 +8813,29 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-232
+    legacy_id: ""
+    title: "新增订单页：特殊选项所选项目费用改为自定义费用同款样式（名称/单价/单位/数量/小计/删除），并按所选项目自动抓取信息填入输入框"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页选择特殊选项，查看所选项目费用明细（样式与添加自定义费用一致）"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：特殊选项费用行使用与自定义费用相同的表头与网格列（特殊选项名称/单价(元)/单位/数量/小计/删除，grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px]），行尾删除按钮取消该选项勾选。执行点 = tests/unit/components/OrderExtraOptions.fees.test.tsx。"
+      - "判据 2（会红）：按用户所选项目自动抓取信息填入输入框——名称/单价/单位/数量/小计取自服务端取价明细 special_options（缺失回落目录价/单位与默认数量 1）；改单价失焦仍保存到特殊选项目录。执行点 = tests/unit/components/OrderExtraOptions.fees.test.tsx + tests/unit/components/LineItemBlock.test.tsx（issue #10898 用例）。"
+      - "判据 3：orders 相关与设计守卫 66 文件 893+ 条全绿。"
+    skip_reason: "[backend-contract] 纯前端展示/表单样式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10898）：特殊选项费用明细改为自定义费用同款样式，按所选项目自动抓取名称/单价/单位/数量/小计。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx"
+        - "frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
