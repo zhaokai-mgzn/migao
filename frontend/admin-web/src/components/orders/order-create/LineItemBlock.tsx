@@ -1183,12 +1183,12 @@ export function LineItemBlock({
                       </span>
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="text-neutral-400">单价</span>
+                      <span className="text-neutral-400">组合单价</span>
                       {canOverrideFee ? (
                         <>
                           <NumberInput
                             data-testid="fee-subtotal-input"
-                            aria-label="单价（元/米）"
+                            aria-label="组合单价（元/米）"
                             value={feeReadPrice}
                             onChange={(next) => onProcessingFeeOverrideChange(nonNegativeOrNull(next))}
                             decimals={4}

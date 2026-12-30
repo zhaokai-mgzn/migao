@@ -194,7 +194,7 @@ export function ProductGroupBlock({
               const picked = skuOptions.find((sku) => String(sku.id) === e.target.value)
               if (picked) onSelectSku(picked)
             }}
-            className={cn(SELECT_CONTROL, 'w-full min-w-0')}
+            className={cn(SELECT_CONTROL, 'w-full min-w-[35ch]')}
           >
             {group.selectedSku === null && <option value="">请选择规格</option>}
             {skuOptions.map((sku) => (
@@ -219,7 +219,7 @@ export function ProductGroupBlock({
           aria-label="门幅/规格"
           disabled
           value=""
-          className={cn(SELECT_CONTROL, 'w-full min-w-0')}
+          className={cn(SELECT_CONTROL, 'w-full min-w-[35ch]')}
         >
           <option value="">请先选择颜色 / 规格</option>
         </select>
@@ -281,7 +281,7 @@ export function ProductGroupBlock({
                 aria-label="门幅/规格"
                 disabled
                 value=""
-                className={cn(SELECT_CONTROL, 'w-full min-w-0')}
+                className={cn(SELECT_CONTROL, 'w-full min-w-[35ch]')}
               >
                 <option value="">请先选择商品</option>
               </select>
