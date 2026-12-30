@@ -179,7 +179,7 @@ const sheet = (): HTMLElement | null => document.querySelector('[data-testid="sa
  */
 const workOrderQr = (): Element | null => document.querySelector('[data-testid="sales-work-order-qr"]')
 
-/** 明细区逐格取值（帘种/货号/颜色/门幅/尺寸/褶法/数量/单位/单价/金额）—— 用于「切介质取值不变」的逐格比对 */
+/** 明细区逐格取值（帘种/货号/颜色/门幅/尺寸/褶法/数量/单价(元/米)/金额）—— 用于「切介质取值不变」的逐格比对 */
 function rowCells(): string[][] {
   return Array.from(document.querySelectorAll('tr[data-testid^="sales-item-"]')).map((tr) =>
     Array.from(tr.querySelectorAll('td')).map((td) => td.textContent?.trim() || '')
@@ -282,7 +282,8 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     // 🔴 issue #7625（用户 2026-10-24「给所有打印预览表格都加一列用来区分是布帘还是纱帘」）：
     // 「门幅」后插入「帘种」⇒ 8 列变 9 列（帘种紧跟门幅，与其余三张纸面同一相对位置）。
     // 🔴 issue #9979（用户 2026-12-16 截图 + 逐字「移除序号这一列，把帘种放到第一列」）：
-    // 「序号」列退场、帘种置首列 ⇒ 8 列（顺序：帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额）。
+    // 「序号」列退场、帘种置首列 ⇒ 8 列（顺序：帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额）；
+    // issue #10892：单位并入单价列 ⇒ 9 列（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单价(元/米) | 金额）。
     expect([...SALES_DOC_COLUMNS]).toEqual([
       '帘种',
       '货号',
@@ -291,8 +292,7 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
       '尺寸',
       '褶法',
       '数量',
-      '单位',
-      '单价',
+      '单价(元/米)',
       '金额',
     ])
     expect(headers).not.toContain('序号')
@@ -300,7 +300,7 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     // 🔴 货号取响应真字段 `skuCode` —— 夹具**没有** `productCode`（幽灵字段）：
     // 旧实现（`productCode || productName`）在这一格印的是品名 ⇒ 本判据即红证
     // 帘种居首列（issue #9979）：夹具 `processingInfo` 没写 `curtainType`（写侧口径「主帘缺省即布帘」）⇒ 布帘
-    expect(rowCells()[0]).toEqual(['布帘', '0012', '米白', '2.8米', '—', '—', '3', '米', '10.00', '500.00'])
+    expect(rowCells()[0]).toEqual(['布帘', '0012', '米白', '2.8米', '—', '—', '3', '10.00', '500.00'])
     // 🔴 品名**整列退场**：纸面任何一处都不再印商品名（去掉表头却留着单元格 = 串列）
     expect(doc()?.textContent).not.toContain('布艺遮光帘A')
   })
@@ -429,8 +429,8 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
       />
     )
     // 判据面 = **缺值那一行**（真 0 的对照行在另一行：缺值行不得有 0.00，真 0 行不得有「—」）
-    // 金额列 index = 9（issue #10166 起 10 列表：帘种0 货号1 颜色2 门幅3 尺寸4 褶法5 数量6 单位7 单价8 金额9）
-    const amountColumn = paperNumericColumn(doc(), { column: 9 })
+    // 金额列 index = 8（issue #10892 起 9 列表：帘种0 货号1 颜色2 门幅3 尺寸4 褶法5 数量6 单价7 金额8）
+    const amountColumn = paperNumericColumn(doc(), { column: 8 })
     // 单据：销售单 SalesDoc
     assertNoPaperZeroFill(amountColumn.slice(0, 1), {
       label: '销售单 SalesDoc',
