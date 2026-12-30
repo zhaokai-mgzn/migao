@@ -548,21 +548,15 @@ function SetBlock({
   const formulaDisplay = isPleatFormula
     ? `韩褶公式${pleatCount !== null ? `（${pleatCount}折）` : ''}`
     : null
-  // issue #10928：对花=否 ⇒ 不展示「否」也不展示花距；对花=是 ⇒ 展示「对花花距：x米」
-  const hasPattern = sku.specRows.find((row) => row.label === '是否对花')?.value.trim() === '是'
-  const CRAFT_FIELD_LABELS = ['工艺', '加工类型', '打开方式', '款式', '用料公式', '档位', '花距']
+  // issue #10935：报价单工艺加工列不展示算料档位（标准/经济工艺）与对花信息
+  const CRAFT_FIELD_LABELS = ['工艺', '加工类型', '打开方式', '款式', '用料公式']
   const craftEntries = sku.specRows
     .filter((row) => CRAFT_FIELD_LABELS.includes(row.label))
     // 「工艺」值（如韩褶）若已在加工项里出现 ⇒ 不重复印
     .filter((row) => !(row.label === '工艺' && processingNames.includes(row.value.trim())))
-    .filter((row) => !(row.label === '花距' && !hasPattern))
     .map((row) => {
       if (row.label === '用料公式' && formulaDisplay !== null) {
         return { label: row.label, value: formulaDisplay }
-      }
-      if (row.label === '花距') {
-        const repeat = row.value.trim()
-        return { label: row.label, value: repeat !== '' ? `对花花距：${repeat}` : '' }
       }
       return { label: row.label, value: row.value }
     })

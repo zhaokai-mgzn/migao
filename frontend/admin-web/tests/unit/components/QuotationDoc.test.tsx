@@ -478,7 +478,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(text).toContain('加工方式：韩褶 · 双开 · 定型')
     })
 
-    it('issue #10928：是否对花=否 ⇒ 制作工艺不展示「否」与花距', () => {
+    it('issue #10935：是否对花=否 ⇒ 制作工艺不展示「否」、花距与对花信息', () => {
       render(
         <QuotationDoc
           order={buildOrder({
@@ -500,10 +500,11 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       const text = docText()
       expect(text).toContain('定高买宽')
       expect(text).not.toContain('花距')
+      expect(text).not.toContain('对花')
       expect(text).not.toContain('0.5米')
     })
 
-    it('issue #10928：是否对花=是 ⇒ 制作工艺展示「对花花距：x米」及具体数值', () => {
+    it('issue #10935：是否对花=是 ⇒ 制作工艺也不展示对花与花距信息', () => {
       render(
         <QuotationDoc
           order={buildOrder({
@@ -523,7 +524,10 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         />
       )
       const text = docText()
-      expect(text).toContain('对花花距：0.5米')
+      expect(text).toContain('定高买宽')
+      expect(text).not.toContain('对花')
+      expect(text).not.toContain('花距')
+      expect(text).not.toContain('0.5米')
       expect(text).not.toContain('是否对花')
     })
 
@@ -785,7 +789,9 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       )
       const cells = rowCells()
       expect(cells[2]).toContain('褶倍数公式')
-      expect(cells[2]).toContain('标准工艺')
+      expect(cells[2]).not.toContain('标准工艺')
+      expect(cells[2]).not.toContain('经济工艺')
+      expect(cells[2]).not.toContain('档位')
       expect(cells[2]).toContain('韩褶')
       expect(cells[2]).not.toContain('韩褶（')
       expect(cells[2]).not.toMatch(/倍数公式（[0-9.]+倍）/)
