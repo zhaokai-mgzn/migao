@@ -9074,3 +9074,28 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-243
+    title: "企业资料：单据抬头→单据信息、新增抬头→新增信息、表单企业名称→单据抬头"
+    domains:
+      - ui
+      - settings
+    tier: normal
+    tags: [ui, settings, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "管理员进入企业资料查看/新增/编辑单据信息"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：企业资料单据信息面板标题为「单据信息」、按钮为「新增信息」，不再出现「新增抬头」。执行点 = tests/unit/components/DocHeadersPanel.test.tsx。"
+      - "判据 2（会红）：新增/编辑表单字段标签与 aria-label 均为「单据抬头」，不再出现「企业名称」标签。执行点 = tests/unit/components/DocHeadersPanel.test.tsx。"
+      - "判据 3：打印表单抬头仍通过 DocHeader context 抓取单据抬头信息（companyName / address / phone），既有打印单测全绿。执行点 = tests/unit/components/QuotationDoc.test.tsx + tests/unit/components/DocHeadersPanel.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端文案调整，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10954）：企业资料单据抬头改单据信息，新增抬头改新增信息，表单企业名称改单据抬头。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/DocHeadersPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/settings.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

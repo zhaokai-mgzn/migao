@@ -165,7 +165,7 @@ export default function EnterpriseProfilePage() {
 
   return (
     <div className="p-6">
-      <PageHeader title="企业资料" subtitle="企业名称、企业编码、Logo、单据抬头与收款码。" />
+      <PageHeader title="企业资料" subtitle="企业名称、企业编码、Logo、单据信息与收款码。" />
       <div
         data-testid="config-domain-panel-enterprise"
         className="bg-white border border-neutral-200 rounded-lg p-6"
