@@ -69,6 +69,8 @@ export interface ProductGroupBlockProps {
   /** 布料行（无部位）的 米数 / 单价 回调（issue #4493） */
   onChangeQty: (lineId: string, qty: number) => void
   onChangePrice: (lineId: string, price: number) => void
+  /** issue #10894：打开「查看用料和加工项推导」弹窗（入口在净尺寸窗高后面） */
+  onOpenInference?: (lineId: string) => void
   /**
    * **整卷售卖**（issue #5846，用户裁定 A）：布料行的 卷数 / 每卷实际米数。
    * `null` = 留空（卷数留空 ⇒ 两个键都不进 payload，服务端按货号卷长派生）。
@@ -114,6 +116,7 @@ export function ProductGroupBlock({
   renderPosition,
   onChangeQty,
   onChangePrice,
+  onOpenInference,
   onChangeRollCount,
   onChangeRollLength,
 }: ProductGroupBlockProps) {
@@ -584,6 +587,17 @@ export function ProductGroupBlock({
                         </div>
                         {errHeight && <p className="mt-1 text-sm text-red-600">{errHeight}</p>}
                       </div>
+                      {/* issue #10894：推导入口放在「净尺寸」窗高输入框后面 */}
+                      {onOpenInference && (
+                        <button
+                          type="button"
+                          data-testid="order-inference-entry"
+                          onClick={() => onOpenInference(first.id)}
+                          className="shrink-0 pb-2 text-xs text-neutral-400 hover:text-neutral-600 underline-offset-2 hover:underline"
+                        >
+                          查看用料和加工项推导
+                        </button>
+                      )}
                       {sizeAutoBadges}
                     </div>
                   )}
