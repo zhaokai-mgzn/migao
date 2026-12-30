@@ -1316,7 +1316,7 @@ function ConfirmModal({ open, title, message, loading, onClose, onConfirm, child
  */
 
 /** 打开打印层时默认选中的单据：销售单（每一单都必然用到的那张） */
-const DEFAULT_ORDER_PRINT_DOC: PrintTarget = 'sales'
+const DEFAULT_ORDER_PRINT_DOC: PrintTarget = 'quotation'
 
 interface OperationSectionProps {
   order: Order
