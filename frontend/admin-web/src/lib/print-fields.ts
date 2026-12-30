@@ -100,22 +100,18 @@ const WORK_ORDER_FIELDS: PrintFieldDef[] = [
 export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
   quotation: [
     HEADER.docNo,
-    HEADER.processingNo,
     HEADER.customer,
     HEADER.phone,
     HEADER.address,
     HEADER.installCommunity,
     HEADER.freight,
+    HEADER.creator,
     HEADER.remark,
     col('curtainType', '帘种'),
-    col('code', '货号'),
-    col('color', '颜色'),
-    col('doorWidth', '门幅'),
-    col('size', '尺寸'),
-    col('processing', '加工项'),
-    col('pleats', '褶法'),
-    col('meters', '用料(米)'),
-    col('unitPrice', '单价(元/米)'),
+    col('spec', '规格货号'),
+    col('size', '宽*高'),
+    col('processing', '工艺+加工'),
+    col('fee', '费用'),
     col('subtotal', '小计'),
     EXTRA.setLabel,
     EXTRA.paymentQr,
@@ -188,12 +184,26 @@ export function isBalancedSelection(doc: PrintFieldDoc, saved?: string[] | null)
  * 归一：只保留已知字段 id（未知 / 重复丢弃）；**明细列**至少保留一列（全关会让表格没有列，
  * 等于把单据打成一堆附行）—— 没有列 id ⇒ 回落全部列。
  */
+const QUOTATION_FIELD_ALIASES: Record<string, string> = {
+  'col.code': 'col.spec',
+  'col.color': 'col.spec',
+  'col.doorWidth': 'col.spec',
+  'col.meters': 'col.fee',
+  'col.unitPrice': 'col.fee',
+}
+
 export function resolveFieldIds(doc: PrintFieldDoc, saved?: string[] | null): Set<string> {
   const schema = PRINT_FIELD_SCHEMA[doc]
   const known = new Set(schema.map((field) => field.id))
   const columnIds = schema.filter((field) => field.group === 'column').map((field) => field.id)
   if (!Array.isArray(saved)) return new Set(balancedFieldIds(doc))
-  const picked = new Set(saved.filter((id) => known.has(id)))
+  // issue #10903：报价单列合并后的旧字段 id 兼容（货号/颜色/门幅 → 规格货号；用料/单价 → 费用）
+  const aliased = saved.map((id) => {
+    if (doc !== 'quotation') return id
+    const alias = QUOTATION_FIELD_ALIASES[id]
+    return alias !== undefined ? alias : id
+  })
+  const picked = new Set(aliased.filter((id) => known.has(id)))
   const hasColumn = columnIds.some((id) => picked.has(id))
   if (!hasColumn) {
     for (const id of columnIds) picked.add(id)

@@ -1,4 +1,4 @@
-// case_ids: UI-189
+// case_ids: UI-189, UI-234
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
@@ -31,7 +31,7 @@ afterEach(() => {
 
 describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
   it('按单据勾选字段并保存（未勾选的字段不再上纸）', async () => {
-    mockGet.mockResolvedValue({ data: { data: { quotation: ['customer', 'col.code'] } } })
+    mockGet.mockResolvedValue({ data: { data: { quotation: ['customer', 'col.spec'] } } })
     mockSave.mockResolvedValue({ data: { data: {} } })
 
     render(<PrintFieldsPanel />)
@@ -47,7 +47,7 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
     await waitFor(() => expect(mockSave).toHaveBeenCalled())
     const saved = mockSave.mock.calls[0][0] as { quotation: string[] }
     expect(saved.quotation).not.toContain('customer')
-    expect(saved.quotation).toContain('col.code')
+    expect(saved.quotation).toContain('col.spec')
   })
 
   it('默认走「省纸 + 关键信息」平衡预选，没有标准/精简二选一；逐项勾选收进折叠的高级自定义', async () => {
@@ -72,7 +72,7 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
   })
 
   it('已保存的逐项配置仍回显为自定义，不被平衡默认覆盖', async () => {
-    mockGet.mockResolvedValue({ data: { data: { quotation: ['customer', 'col.code'] } } })
+    mockGet.mockResolvedValue({ data: { data: { quotation: ['customer', 'col.spec'] } } })
     mockSave.mockResolvedValue({ data: { data: {} } })
 
     render(<PrintFieldsPanel />)
@@ -86,7 +86,7 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
 
   it('「恢复推荐（平衡）」清除当前单据覆盖，回到未配置默认，其它单据配置保留', async () => {
     mockGet.mockResolvedValue({
-      data: { data: { quotation: ['customer', 'col.code'], sales: ['customer', 'col.code'] } },
+      data: { data: { quotation: ['customer', 'col.spec'], sales: ['customer', 'col.code'] } },
     })
     mockSave.mockResolvedValue({ data: { data: {} } })
 
@@ -109,7 +109,7 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
     mockGet.mockResolvedValue({
       data: {
         data: {
-          quotation: ['customer', 'col.code'],
+          quotation: ['customer', 'col.spec'],
           sales: ['customer', 'col.code'],
           processing: ['customer', 'col.code'],
           fabric: ['customer', 'col.code'],
@@ -134,7 +134,7 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
     }
     expect(saved[doc as 'sales' | 'processing' | 'fabric']).toBeUndefined()
     for (const other of ['quotation', 'sales', 'processing', 'fabric'] as const) {
-      if (other !== doc) expect(saved[other]).toEqual(['customer', 'col.code'])
+      if (other !== doc) expect(saved[other]).toEqual(other === 'quotation' ? ['customer', 'col.spec'] : ['customer', 'col.code'])
     }
   })
 
