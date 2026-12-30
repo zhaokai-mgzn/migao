@@ -58,7 +58,7 @@ export default function DocHeadersPanel({ defaultCompanyName = '' }: { defaultCo
   const submit = async () => {
     const companyName = form.companyName.trim()
     if (!companyName) {
-      toast.error('请填写企业名称')
+      toast.error('请填写单据抬头')
       return
     }
     setSaving(true)
@@ -122,11 +122,11 @@ export default function DocHeadersPanel({ defaultCompanyName = '' }: { defaultCo
     >
       <div className="flex items-start justify-between gap-3 mb-3">
         <div>
-          <h3 className="text-base font-semibold text-neutral-900">单据抬头</h3>
+          <h3 className="text-base font-semibold text-neutral-900">单据信息</h3>
         </div>
         {editing === null && (
           <Button variant="secondary" size="sm" data-testid="doc-header-add" onClick={startCreate}>
-            新增抬头
+            新增信息
           </Button>
         )}
       </div>
@@ -139,12 +139,12 @@ export default function DocHeadersPanel({ defaultCompanyName = '' }: { defaultCo
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="block text-sm font-medium text-neutral-700 mb-1" htmlFor="doc-header-company-name">
-                企业名称 <span className="text-red-500">*</span>
+                单据抬头 <span className="text-red-500">*</span>
               </label>
               <input
                 id="doc-header-company-name"
                 data-testid="doc-header-company-name"
-                aria-label="企业名称"
+                aria-label="单据抬头"
                 className="w-full h-9 px-3 rounded border border-neutral-300 bg-white text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                 value={form.companyName}
                 onChange={(e) => setForm((prev) => ({ ...prev, companyName: e.target.value }))}
