@@ -1,4 +1,4 @@
-// case_ids: UI-040
+// case_ids: UI-040, UI-241
 /**
  * 发货面真实浏览器走查（issue #3768 → **issue #7902 发货单退场**）
  *
@@ -166,13 +166,12 @@ test.describe('发货单 — 真实浏览器打印旅程（UI-040）', () => {
     // 发货单已退场：标签行里没有它，未派单也没有加工单/水洗唛
     await expect(page.getByTestId('print-preview-doc-shipment')).toHaveCount(0)
     await expect(page.getByTestId('print-preview-doc-processing')).toHaveCount(0)
-
-    // issue #10567：销售单回到与其它单据相同的 HTML 打印通道；页级打印实例常驻挂载（portal 到 body，
-    // 屏幕态隐藏）。打开预览即置位本次打印目标 `sales`（usePrintDoc.openPreview）⇒ 页级实例带
-    // data-print-target="sales"；这条同时验**预览纸面本身**。
+    // issue #10945：打印默认定位报价单 ⇒ 本用例验证销售单纸面，切到销售单
+    await page.getByTestId('print-preview-doc-sales').click()
+    // issue #10567：销售单与其它单据同一条 HTML 打印通道；验预览纸面本身
     const paper = page.getByTestId('print-preview-paper')
     await expect(paper).toBeVisible()
-    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toHaveCount(1)
+    await expect(page.locator('.print-preview-doc .sales-print-area')).toHaveCount(1)
     // 纸面内容完整（随货给客户的那张）：单号 / 收货人 / 明细
     await expect(paper).toContainText('ORD20260915001')
     await expect(paper).toContainText('张三')
