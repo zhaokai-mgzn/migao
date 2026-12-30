@@ -204,7 +204,8 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(module.textContent).toContain('13800138000')
       expect(module.textContent).toContain('浙江省杭州市余杭区某某路 1 号')
       expect(module.textContent).toContain('物流')
-      expect(module.textContent).toContain('快递 · 顺丰速运')
+      expect(module.textContent).toContain('顺丰速运')
+      expect(module.textContent).not.toContain('快递 · 顺丰速运')
       expect(module.textContent).toContain('制单人')
       expect(module.textContent).toContain('备注')
       expect(module.textContent).toContain('客户要求工作日送达')
@@ -242,7 +243,8 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(row2.textContent).toContain('客户张三')
       expect(row2.textContent).toContain('电话13800138000')
       expect(row2.textContent).toContain('地址浙江省杭州市余杭区某某路 1 号')
-      expect(row3.textContent).toContain('物流快递 · 顺丰速运')
+      expect(row3.textContent).toContain('物流顺丰速运')
+      expect(row3.textContent).not.toContain('快递 ·')
       expect(row3.textContent).toContain('备注客户要求工作日送达')
       expect(row3.textContent).toContain('制单人王五')
       // 收款码下移与表头对齐：标题独立在上，表头模块与收款码同一 flex 顶部对齐
@@ -251,6 +253,12 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(headerModule.parentElement?.parentElement).toBe(qr.parentElement)
       expect(qr.parentElement?.className).toContain('items-start')
       expect(screen.getByTestId('doc-title').compareDocumentPosition(headerModule) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // issue #10919：表头三行整体高度 = 收款码高度 20mm；列宽规则按行独立
+      expect(headerModule.style.height).toBe('20mm')
+      expect((screen.getByAltText('收款码') as HTMLImageElement).className).toContain('h-[20mm]')
+      expect(row1.style.gridTemplateColumns).toContain('repeat(3')
+      expect(row2.style.gridTemplateColumns).toContain('max-content max-content')
+      expect(row3.style.gridTemplateColumns).toContain('max-content minmax(0px, 1fr) max-content')
     })
 
     it('纸面标题 = 公司名称 + 单据名，同一行（issue #9972）', () => {
@@ -274,19 +282,20 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(docText()).toContain('客户要求工作日送达')
     })
 
-    it('货运：物流方式 + 物流公司（issue #4874 字段）—— **枚举转中文**（issue #6869 用户逐字「不要用英文」）', () => {
+    it('issue #10919：物流栏只显示承运商名称（去掉「快递 / 物流」前缀与英文枚举）', () => {
       render(<QuotationDoc order={buildOrder()} />)
       const text = docText()
-      expect(text).toContain('快递 · 顺丰速运')
-      // 修前形态 = 原样拼后端枚举 ⇒ 纸面印 `express · 顺丰速运`；下面这条就是那条红证
+      expect(text).toContain('顺丰速运')
+      expect(text).not.toContain('快递 · 顺丰速运')
       expect(text).not.toContain('express')
     })
 
-    it('货运：未登记取值**原样回显**，不套「未知 ⇒ 快递」兜底（报价单是客户凭证，不编值）', () => {
+    it('issue #10919：物流类型未登记/自定义 ⇒ 仍只显示承运商名称，不拼接类型前缀', () => {
       render(
         <QuotationDoc order={buildOrder({ logisticsType: '客户自送', logisticsCompany: '张三' })} />
       )
-      expect(docText()).toContain('客户自送 · 张三')
+      expect(docText()).toContain('张三')
+      expect(docText()).not.toContain('客户自送')
       expect(docText()).not.toContain('快递 · 张三')
     })
 
@@ -1557,10 +1566,11 @@ describe('报价单信息规整（issue #10006）', () => {
     )
     const header = screen.getByTestId('quotation-header-module')
     expect(header.textContent).toContain('物流')
-    expect(header.textContent).toContain('快递 · 顺丰速运')
+    expect(header.textContent).toContain('顺丰速运')
+    expect(header.textContent).not.toContain('快递 · 顺丰速运')
     expect(header.textContent).toContain('备注')
     expect(header.textContent).toContain('制单人')
-    expect(screen.getByTestId('quotation-remark').closest('table')).toBe(header)
+    expect(header.contains(screen.getByTestId('quotation-remark'))).toBe(true)
     expect(screen.getByTestId('quotation-summary').querySelectorAll('tbody tr')).toHaveLength(1)
   })
 })

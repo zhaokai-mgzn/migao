@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { freightText } from '@/lib/logistics'
 import { installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 import { fabricSubtotal, paperLineSubtotal } from '@/lib/order-amount'
@@ -270,7 +269,8 @@ export default function QuotationDoc({
   // 🔴 必须走 `lib/logistics.ts` 的 `freightText()`（issue #6869）：原先**原样拼**后端枚举
   // ⇒ 纸面印出 `express · 顺丰速运`（用户 2026-10-14 逐字「不要用英文，人家看不懂」）。
   // 该口对**未登记值**回显原值，**不套**「未知 ⇒ 快递」兜底（报价单是给客户的凭证，不能编值）。
-  const freight = freightText(order.logisticsType, order.logisticsCompany)
+  // issue #10919：表头物流栏只显示承运商名称（去掉「快递 / 物流」前缀）
+  const freight = textOrNull(order.logisticsCompany) ?? ''
   const remark = textOrNull(order.remark)
   const hasDiscount = typeof order.discountAmount === 'number'
   // 加工单号 / 快照索引（issue #10183）：加工单号上抬头；布料批次按 itemId 对齐快照行
@@ -376,17 +376,35 @@ export default function QuotationDoc({
       <PaperDocTitle title="报价单" className="mb-0.5" />
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
-          <table className="w-full border-collapse quotation-header-table" data-testid="quotation-header-module">
-            <tbody>
-              {headerRows.map((row, rowIdx) => (
-                <tr key={`header-row-${rowIdx}`} data-testid={`quotation-header-row-${rowIdx + 1}`}>
-                  {row.map((field, cellIdx) => (
-                    <HeaderFieldPair key={`${field.label}-${cellIdx}`} field={field} />
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {/* issue #10919：三行表头整体高度 = 右侧收款码高度（20mm），每行各 1/3；
+              每行独立列宽：行1 三字段等宽；行2 客户/电话按内容收窄、地址拉长；
+              行3 物流/制单人按内容收窄、备注拉长。 */}
+          <div
+            className="quotation-header-table w-full border border-neutral-400"
+            style={{ height: '20mm' }}
+            data-testid="quotation-header-module"
+          >
+            {headerRows.map((row, rowIdx) => (
+              <div
+                key={`header-row-${rowIdx}`}
+                data-testid={`quotation-header-row-${rowIdx + 1}`}
+                className="grid border-b border-neutral-400 last:border-b-0"
+                style={{
+                  height: 'calc(20mm / 3)',
+                  gridTemplateColumns:
+                    rowIdx === 0
+                      ? 'repeat(3, minmax(0, 1fr))'
+                      : rowIdx === 1
+                        ? 'max-content max-content minmax(0, 1fr)'
+                        : 'max-content minmax(0, 1fr) max-content',
+                }}
+              >
+                {row.map((field, cellIdx) => (
+                  <HeaderFieldPair key={`${field.label}-${cellIdx}`} field={field} />
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
         {hasPrintField(fields, 'paymentQr') && qrEntry && qrEntry.imageUrl !== '' && (
           <div className="flex items-start gap-2 shrink-0" data-testid="quotation-payment-qr">
@@ -683,22 +701,20 @@ function HeaderFieldPair({
   field: { label: string; value: string; testId?: string; enabled: boolean }
 }) {
   if (!field.enabled) {
-    return (
-      <>
-        <td />
-        <td />
-      </>
-    )
+    return <div />
   }
   return (
-    <>
-      <td className="border border-neutral-400 px-1.5 py-0.5 w-14 text-neutral-500 whitespace-nowrap">
+    <div className="flex min-w-0 border-r border-neutral-400 last:border-r-0">
+      <div className="flex shrink-0 items-center border-r border-neutral-400 px-1.5 text-neutral-500 whitespace-nowrap">
         {field.label}
-      </td>
-      <td className="border border-neutral-400 px-1.5 py-0.5 break-words" data-testid={field.testId}>
+      </div>
+      <div
+        className="flex min-w-0 flex-1 items-center break-words px-1.5"
+        data-testid={field.testId}
+      >
         {field.value}
-      </td>
-    </>
+      </div>
+    </div>
   )
 }
 
