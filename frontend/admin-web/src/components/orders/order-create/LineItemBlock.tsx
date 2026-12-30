@@ -616,7 +616,6 @@ export function LineItemBlock({
    */
 
   const errQty = errors[`line_${line.id}_quantity`]
-  const errPrice = errors[`line_${line.id}_unitPrice`]
   // ⚠️ 2026-09-28：`errWidth` / `errHeight` 的渲染点随「净尺寸」搬到了组级
   // （`ProductGroupBlock` 直接读同一个 `errors` 键）⇒ 这里不再取，避免留一份没人读的变量。
 
@@ -668,22 +667,17 @@ export function LineItemBlock({
                 「部位备注」移入下一步「其他」。
                 ⚠️ 手改留痕一字未变：改用料 ⇒ `人工指定` + 记下本次入参签名（未跟随要显式告知 + 一键恢复）。 */}
             <div className="pt-4 border-t border-neutral-100">
-              {/* **规格 / 用料 / 单价 —— 同一行三格**（2026-09-30 第四批；用户逐字「门幅放进用料与规格中，
+              {/* **规格 / 用料米数 —— 同一行**（issue #10940：去掉费用小计，用料米数拉满剩余行宽）；原注：
                   和用料米数、单价放一行」）。
                   为什么这三个同屏：它们是**同一件事的三个数** —— 门幅决定分幅与用料、用料 × 单价 = 金额；
                   且三者都是「**系统给、商家可就地改**」（2026-09-29 裁定：常态可编辑，无「改」入口）。
                   ⚠️ `specPicker` 由组级传入（唯一一份 JSX）；未选颜色 / 该颜色无可用规格 ⇒ 退回两格。 */}
               <div
                 data-testid="spec-input-row"
-                className={
-                  'grid grid-cols-1 gap-x-2 gap-y-3 ' +
-                  (specPicker
-                    ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]'
-                    : 'sm:grid-cols-[minmax(0,2fr)_minmax(0,0.65fr)]')
-                }
+                className="flex flex-col gap-3 sm:flex-row sm:items-start"
               >
-                {specPicker && <div>{specPicker}</div>}
-                <div>
+                {specPicker && <div className="sm:shrink-0">{specPicker}</div>}
+                <div className="min-w-0 sm:flex-1">
                   {/* label = 「用料米数」（issue #4598）：这个输入框的值**就是加工费米数**
                       （`info.processingMeters = line.quantity`，加工费 = 组合单价 × 它），
                       而它的值本身由算料写回（`fabric_meters`）—— 叫「数量」会被商家读成「买几套」。
@@ -834,32 +828,6 @@ export function LineItemBlock({
                         该工艺无自动算料，请手填米数
                       </p>
                     )}
-                </div>
-                <div>
-                  {/* issue #10849（用户裁定）：用料模块第三个字段「费用小计」= 米数 × 单价；
-                      输入框内置已计算小计，允许手动修改（改后按米数反推单价 `unitPrice`）。 */}
-                  <Label required>费用小计</Label>
-                  <NumberInput
-                    value={Number(
-                      (
-                        (Number.isFinite(Number(line.quantity)) ? Number(line.quantity) : 0) *
-                        (Number.isFinite(Number(line.unitPrice)) ? Number(line.unitPrice) : 0)
-                      ).toFixed(2)
-                    )}
-                    onChange={(next) => {
-                      const subtotal = next
-                      const qty = Number(line.quantity)
-                      if (subtotal == null) {
-                        onChangePrice(0)
-                        return
-                      }
-                      onChangePrice(qty > 0 ? Number((subtotal / qty).toFixed(6)) : subtotal)
-                    }}
-                    decimals={2}
-                    aria-label="费用小计"
-                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  />
-                  {errPrice && <p className="mt-1 text-sm text-red-600">{errPrice}</p>}
                 </div>
               </div>
               {/* **识别来的工艺要求**（issue #5794）—— 逐字说出「按图选了什么」，商家一眼可核对

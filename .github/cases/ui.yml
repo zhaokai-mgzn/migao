@@ -8995,3 +8995,32 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-239
+    title: "新增订单页：去掉用料模块的费用小计；用料米数输入框拉满一行剩余宽度"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家进入新增订单页查看用料模块 / 填写用料米数"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：用料模块（含空表单默认展示模块）不再渲染「费用小计」输入框；其他费用小计（加工费组合里的 fee-subtotal-input）不受影响。执行点 = tests/unit/components/LineItemBlock.test.tsx + tests/unit/pages/orders-new-usability.test.tsx + tests/unit/pages/orders-new-layout.test.tsx。"
+      - "判据 2（会红）：用料行改为 flex 布局，门幅/规格列 shrink-0，用料米数容器 sm:flex-1、输入框 w-full 拉满剩余行宽；e2e 断言米数输入框宽度大于行宽 40%。执行点 = tests/unit/components/LineItemBlock.test.tsx + tests/unit/pages/orders-new-layout.test.tsx + tests/e2e/specs/orders/order-create.spec.ts。"
+      - "判据 3：用料米数提交 payload / 数值输入判据（number-parity）与 golden 更新后全绿。执行点 = tests/unit/pages/orders-new-number-parity.test.tsx + tests/unit/pages/orders-new-slice-characterization.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端表单布局改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + e2e 表单断言）"
+    merge_log: "2026-12-30 新增（issue #10940）：新增订单页用料模块去掉费用小计，用料米数输入框拉满剩余行宽。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-number-parity.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-image-lines.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

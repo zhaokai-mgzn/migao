@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227, UI-228, UI-229, UI-231, UI-232
+// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227, UI-228, UI-229, UI-231, UI-232, UI-239
 /**
  * `components/orders/order-create/LineItemBlock.tsx` —— 下单页切片的**部位行**
  * （issue #8725 第一档，1,804 行，是切片里最大的一块）。
@@ -58,13 +58,14 @@ describe('LineItemBlock — 部位行', () => {
     expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
   })
 
-  it('用料与规格里印出「米数 / 单价」两个**可编辑**录入面（常态可编辑，不是只读）', () => {
+  it('用料与规格里只剩「用料米数」可编辑录入面；费用小计已移除（issue #10940）', () => {
     render(<LineItemBlock {...props()} />)
     const meters = screen.getByText('用料米数').closest('div')!.querySelector('input')!
     expect(meters.readOnly).toBe(false)
     expect(meters.value).toBe('1')
-    // issue #10849：单价改为「费用小计」输入框
-    expect(within(screen.getByTestId('spec-input-row')).getByText('费用小计')).toBeInTheDocument()
+    const row = screen.getByTestId('spec-input-row')
+    expect(within(row).queryByText('费用小计')).toBeNull()
+    expect(within(row).queryByLabelText('费用小计')).toBeNull()
   })
 
   it('算料配置读失败 ⇒ **具名**提示（不是静默按缺省口径假装已加载）', () => {
@@ -148,7 +149,7 @@ describe('LineItemBlock — 部位行', () => {
     expect(onChangeExtraMaterial).toHaveBeenCalledWith('joinBand', null)
   })
 
-  it('issue #10862：用料/米数/费用小计按 1:2:0.65 分配并收紧横向间距，绑带额外用料复合框保持完整内容', () => {
+  it('issue #10940：用料行 flex 布局，用料米数拉满剩余行宽；费用小计已移除，绑带额外用料复合框保持完整内容', () => {
     const line = createEmptyLineItem('g1')
     line.quantity = 18.6
     line.height = 2.5
@@ -174,12 +175,14 @@ describe('LineItemBlock — 部位行', () => {
       />
     )
     const row = screen.getByTestId('spec-input-row')
-    expect(row.className).toContain('gap-x-2')
-    expect(row.className).toContain('gap-y-3')
-    expect(row.className).toContain(
-      'sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]'
-    )
-    expect(screen.getByTestId('fake-spec-picker')).toBeInTheDocument()
+    expect(row.className).toContain('flex')
+    expect(row.className).toContain('sm:flex-row')
+    expect(row.className).not.toContain('grid')
+    const pickerWrap = screen.getByTestId('fake-spec-picker').parentElement
+    expect(pickerWrap?.className).toContain('sm:shrink-0')
+    const metersLabel = screen.getByText('用料米数')
+    expect(metersLabel.closest('div')?.className).toContain('sm:flex-1')
+    expect(screen.queryByLabelText('费用小计')).toBeNull()
     const composite = screen.getByTestId('material-composite')
     expect(composite).toHaveTextContent('主布')
     expect(composite).toHaveTextContent('加工')

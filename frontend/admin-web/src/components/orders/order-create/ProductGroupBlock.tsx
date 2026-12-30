@@ -265,16 +265,16 @@ export function ProductGroupBlock({
             {errors[`line_${firstLine.id}_product`]}
           </p>
         )}
-        {/* issue #10860（用户裁定）：进入新增订单页面默认展示「用料」模块 —— 用料 / 米数 / 费用小计 */}
+        {/* issue #10860（用户裁定）：进入新增订单页面默认展示「用料」模块 —— 用料 / 用料米数（issue #10940 去掉费用小计） */}
         <div className="mt-4 border-t border-neutral-100 pt-2" data-testid="empty-material-module">
           <div className="flex items-center gap-2 py-2.5">
             <span className="text-sm font-medium text-neutral-700 shrink-0">用料</span>
           </div>
           <div
             data-testid="spec-input-row"
-            className="grid grid-cols-1 gap-x-2 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]"
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
           >
-            <div>
+            <div className="sm:shrink-0">
               <Label required>门幅/规格</Label>
               <select
                 data-testid="sku-select"
@@ -286,35 +286,13 @@ export function ProductGroupBlock({
                 <option value="">请先选择商品</option>
               </select>
             </div>
-            <div>
+            <div className="min-w-0 sm:flex-1">
               <Label required>用料米数</Label>
               <NumberInput
                 value={firstLine.quantity}
                 onChange={(next) => onChangeQty(firstLine.id, next ?? 0)}
                 decimals={3}
                 aria-label="用料米数"
-                className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-              />
-            </div>
-            <div>
-              <Label required>费用小计</Label>
-              <NumberInput
-                value={Number(
-                  (
-                    (Number.isFinite(Number(firstLine.quantity)) ? Number(firstLine.quantity) : 0) *
-                    (Number.isFinite(Number(firstLine.unitPrice)) ? Number(firstLine.unitPrice) : 0)
-                  ).toFixed(2)
-                )}
-                onChange={(next) => {
-                  const qty = Number(firstLine.quantity)
-                  const subtotal = next
-                  onChangePrice(
-                    firstLine.id,
-                    subtotal == null ? 0 : qty > 0 ? Number((subtotal / qty).toFixed(6)) : subtotal
-                  )
-                }}
-                decimals={2}
-                aria-label="费用小计"
                 className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
               />
             </div>
