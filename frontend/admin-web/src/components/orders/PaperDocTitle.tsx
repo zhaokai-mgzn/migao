@@ -77,10 +77,14 @@ export function PaperDocMerchantContact() {
   const { address, phone } = docHeaderMeta(docHeader)
   if (!address && !phone) return null
   return (
-    <div className="text-xs text-neutral-600" data-testid="quotation-merchant-contact">
-      {address && <span data-testid="quotation-merchant-address">商家地址：{address}</span>}
-      {address && phone && <span className="mx-1">·</span>}
-      {phone && <span data-testid="quotation-merchant-phone">联系电话：{phone}</span>}
+    <div
+      className="flex flex-col gap-0.5 text-xs text-neutral-600"
+      data-testid="quotation-merchant-contact"
+    >
+      {address && (
+        <div data-testid="quotation-merchant-address">商家地址：{address}</div>
+      )}
+      {phone && <div data-testid="quotation-merchant-phone">联系电话：{phone}</div>}
     </div>
   )
 }
