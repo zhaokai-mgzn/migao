@@ -1738,7 +1738,10 @@ describe('报价单底部商家地址 / 联系电话（issue #10911）', () => {
     expect(contact.children).toHaveLength(2)
     expect(contact.children[0].textContent).toBe('商家地址：杭州市西湖区验收路 1 号')
     expect(contact.children[1].textContent).toBe('联系电话：0571-88886666')
+    // issue #11010：底部商家信息与温馨提示字号统一调小一号（12px → 11px）
+    expect(contact.className.split(' ')).toContain('text-[11px]')
     const notice = screen.getByText(`温馨提示：${QUOTATION_FOOTER_NOTICE}`)
+    expect(notice.className.split(' ')).toContain('text-[11px]')
     expect(
       contact.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
