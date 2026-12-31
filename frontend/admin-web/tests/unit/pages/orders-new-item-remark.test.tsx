@@ -256,6 +256,15 @@ describe('下单页部位备注写侧（#5685）', () => {
     expect(info.remark).not.toBe('')
   })
 
+  it('判据 0（红证）：文案 = 「窗帘备注」+ 窗帘提示（不再是公式--48个折）', async () => {
+    await setupLine()
+    openOtherSteps()
+    const input = remarkInput()
+    expect(screen.getByLabelText('窗帘备注')).toBe(input)
+    expect(input).toHaveAttribute('placeholder', '如：做满墙、左留15cm、加遮光布（写清做法和特殊要求）')
+    expect(input.getAttribute('placeholder')).not.toContain('48个折')
+  })
+
   it('判据 3（红证）：上限 200 —— maxLength 挡住超长输入 + 字数提示可见', async () => {
     await setupLine()
     openOtherSteps()
