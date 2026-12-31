@@ -30,6 +30,7 @@ import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/prin
 // 打印字段自定义（issue #10475）
 import { hasPrintField } from '@/lib/print-fields'
 import { usePrintFields } from '@/lib/print-fields-context'
+import { FONT_PX_11 } from '@/lib/design-tokens'
 import { resolveImageUrl } from '@/lib/utils'
 import type { PrintTarget } from './index'
 import type {
@@ -479,7 +480,7 @@ export default function QuotationDoc({
       {hasPrintField(fields, 'footer') && (
         <div className="border-t border-neutral-300 pt-1">
           <PaperDocMerchantContact />
-          <div className="text-xs text-neutral-600">{`温馨提示：${QUOTATION_FOOTER_NOTICE}`}</div>
+          <div className={`${FONT_PX_11} text-neutral-600`}>{`温馨提示：${QUOTATION_FOOTER_NOTICE}`}</div>
         </div>
       )}
     </div>

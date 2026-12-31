@@ -4,6 +4,7 @@ import { useCompanyName } from '@/lib/use-company-name'
 import { useDocHeader } from '@/lib/doc-header-context'
 import { docHeaderMeta } from '@/lib/doc-header'
 import { cn } from '@/lib/utils'
+import { FONT_PX_11 } from '@/lib/design-tokens'
 
 /**
  * 纸面标题（issue #9972；issue #10373 加单据抬头）—— **公司名称 + 单据名**，同一行；
@@ -78,7 +79,7 @@ export function PaperDocMerchantContact() {
   if (!address && !phone) return null
   return (
     <div
-      className="flex flex-col gap-0.5 text-xs text-neutral-600"
+      className={`flex flex-col gap-0.5 ${FONT_PX_11} text-neutral-600`}
       data-testid="quotation-merchant-contact"
     >
       {address && (
