@@ -1,4 +1,4 @@
-// case_ids: UI-061, UI-244, UI-248
+// case_ids: UI-061, UI-244, UI-248, UI-249
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
@@ -53,7 +53,7 @@ import {
  * 加工单（**A4 可打印纸质文档**，issue #5651）—— 照客户现行实物制式（issue #5651 实证表 #3）。
  *
  * 断言的是**纸面内容与版面契约**：
- * ① 表头九栏逐条命中（订单日期 / 客户 / 电话 / 地址 / 备注 / 制单人 / 单号 / 交付日期 / 货运）；
+ * ① 表头逐条命中（下单日期 / 客户 / 电话 / 地址 / 备注 / 制单人 / 订单号 / 加工单号 / 交付日期 / 物流）；
  * ② **按套分块**，每块 `第N套/共M套` + 一张 **10 列表**（列清单 = `PROCESSING_DOC_COLUMNS`，全仓唯一一份；
  *    「加工项」自 issue #9986 由补位行改为独立列、issue #9988 列名由「加工费组合」改「加工项」；
  *    「帘种」自 issue #9989 加回并置首列）；
@@ -241,7 +241,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       />
     )
     const text = doc()?.textContent || ''
-    for (const label of ['下单日期', '客户', '电话', '地址', '备注', '制单人', '订单号', '加工单号', '交付日期', '货运']) {
+    for (const label of ['下单日期', '客户', '电话', '地址', '备注', '制单人', '订单号', '加工单号', '交付日期', '物流']) {
       expect(text).toContain(label)
     }
     // 取值来自服务端字段（订单日期 = order.createdAt；交付日期 = 加工单交期；单号 = 加工单号）
@@ -251,7 +251,8 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(text).toContain('CSO260926-0001')
     expect(text).toContain('张三')
     expect(text).toContain('13800000000')
-    expect(text).toContain('物流 · 德邦')
+    expect(text).toContain('德邦')
+    expect(text).not.toContain('物流 · 德邦')
     expect(text).toContain('客户要求周五前送到')
   })
 
@@ -470,7 +471,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(cells[PROCESSING_DOC_COLUMNS.length - 1]).toBe('公式--48个折')
   })
 
-  it('① 货运：**枚举转中文**（issue #6869 用户逐字「不要用英文，人家看不懂」）；自定义值原样印', () => {
+  it('① 物流：只显示快递公司，不带「快递 / 物流」前缀（issue #11002）', () => {
     render(
       <ProcessingDoc
         order={buildOrder({ logisticsType: 'express', logisticsCompany: '顺丰速运' })}
@@ -478,19 +479,21 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       />
     )
     const text = doc()?.textContent || ''
-    expect(text).toContain('快递 · 顺丰速运')
-    // 修前形态 = 原样拼后端枚举 ⇒ 纸面印 `express · 顺丰速运`（下面这条就是红证）
+    expect(text).toContain('物流')
+    expect(text).toContain('顺丰速运')
+    expect(text).not.toContain('快递 · 顺丰速运')
+    expect(text).not.toContain('物流 · 顺丰速运')
     expect(text).not.toContain('express')
 
     cleanup()
-    // 未知/自定义取值**原样回显**（不编「快递」兜底）——『物流/专线』是登记值，故这条测自定义串
+    // 没有快递公司时不再回落物流方式
     render(
       <ProcessingDoc
         order={buildOrder({ logisticsType: '客户自送', logisticsCompany: '' })}
         processingOrder={buildProcessingOrder()}
       />
     )
-    expect(doc()?.textContent).toContain('客户自送')
+    expect(doc()?.textContent).not.toContain('客户自送')
   })
 
   it('③ 版面：@page A4（由介质矩阵生成）+ 分页不裁切 + 表头重复', () => {
@@ -629,7 +632,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(doc()?.textContent).toContain('张三')
   })
 
-  it('issue #11000：表头四行排布（客户/电话/地址；下单日期/交付日期/货运；订单号/加工单号/制单人；安装小区/备注），裁剪码在右侧', () => {
+  it('issue #11000：表头四行排布（客户/电话/地址；下单日期/交付日期/物流；订单号/加工单号/制单人；安装小区/备注），裁剪码在右侧', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
@@ -645,7 +648,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(row1.textContent).toContain('地址')
     expect(row2.textContent).toContain('下单日期2026-09-26')
     expect(row2.textContent).toContain('交付日期2026-10-01')
-    expect(row2.textContent).toContain('货运')
+    expect(row2.textContent).toContain('物流')
     expect(row3.textContent).toContain('订单号CSO260926-0001')
     expect(row3.textContent).toContain('加工单号PO260926-0007')
     expect(row3.textContent).toContain('制单人')
@@ -977,6 +980,17 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
       expect(block.querySelectorAll('.processing-doc-table thead th')).toHaveLength(7)
       expect(block.querySelector('.processing-data-row')?.querySelectorAll('td')).toHaveLength(7)
     }
+  })
+
+  it('issue #11002：用料列左对齐展示', () => {
+    render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
+    const th = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).find(
+      (el) => el.textContent?.trim() === '用料'
+    )
+    expect(th?.className.split(' ')).toContain('text-left')
+    expect(th?.className.split(' ')).not.toContain('text-right')
+    const td = screen.getByTestId('processing-doc-set-0').querySelector('.processing-data-row td:nth-child(5)')
+    expect(td?.className.split(' ')).toContain('text-left')
   })
 
   it('#10005 表头印安装小区，套内印安装位置（快照优先）', () => {

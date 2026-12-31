@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dayjs from 'dayjs'
 import { QRCodeSVG } from 'qrcode.react'
-import { freightText } from '@/lib/logistics'
 import { installCommunityText, installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemQuantity, orderItemSku } from '@/lib/order-item-sku'
 // 加工费组合（= `processingItems[].name` 的集合，超高/超宽/倒幅就在里面）—— 取值口径唯一一份，issue #7833
@@ -38,7 +37,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * ## 制式（四段，逐条对实证 #3）
  *
  * ① **表头**：订单日期 / 客户 / 电话 / 地址 / 备注 / **制单人** / **单号** / **交付日期** /
- *    **货运**（表头左上角另印**整单裁剪码**：issue #10453，路径 `/s/b/`，成品帘加工单与面料单都印）；
+ *    **物流**（表头左上角另印**整单裁剪码**：issue #10453，路径 `/s/b/`，成品帘加工单与面料单都印）；
  * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **8 列表**
  *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 褶法 | 用料 | 批号 | 备注；
  *    「加工项」自 issue #9986 由补位行改为独立列、issue #9988 列名由「加工费组合」改「加工项」；
@@ -239,10 +238,8 @@ export default function ProcessingDoc({
   // 交付日期：加工单的交期优先，缺则回落到订单的「要求到货日」（#5177）—— 都是服务端字段
   const delivery = formatDate(processingOrder?.expectedDeliveryDate ?? order.requiredDeliveryDate)
   const orderDate = formatDate(order.createdAt)
-  // 货运：物流方式 + 物流公司（与报价单**同一份**实现）。两者都缺 ⇒ 显式占位。
-  // 🔴 issue #6869：原先**原样拼**后端枚举 ⇒ 纸面印出 `express · 顺丰速运`
-  // （用户逐字「不要用英文，人家看不懂」）。
-  const freight = freightText(order.logisticsType, order.logisticsCompany)
+  // 物流（issue #11002）：只显示快递公司名称（与报价单表头一致），去掉「快递 / 物流」前缀。
+  const freight = (order.logisticsCompany ?? '').trim()
   // 安装小区（订单级，issue #10005）：缺值不印空行；与收货地址是两个事实，不合并。
   const installCommunity = installCommunityText(order.installCommunity)
   // 「用料」列名跟着该单的单位走（issue #6901 / #10024）：单位从首套快照的 unit 取（与逐行一致）
@@ -369,7 +366,7 @@ export default function ProcessingDoc({
                 enabled={hasPrintField(fields, 'delivery')}
               />
               <ProcessingHeaderField
-                label="货运"
+                label="物流"
                 value={freight}
                 labelClassName="w-[calc(4em+13px)]"
                 enabled={hasPrintField(fields, 'freight')}
@@ -505,7 +502,7 @@ const PROCESSING_COLUMN_META: {
   { key: 'size', label: PROCESSING_DOC_COLUMNS[1], width: 9, nowrap: true },
   { key: 'processing', label: PROCESSING_DOC_COLUMNS[2], width: 24, bold: true },
   { key: 'spec', label: PROCESSING_DOC_COLUMNS[3], width: 19 },
-  { key: 'quantity', label: PROCESSING_DOC_COLUMNS[4], width: 7, align: 'right' },
+  { key: 'quantity', label: PROCESSING_DOC_COLUMNS[4], width: 7 },
   { key: 'batch', label: PROCESSING_DOC_COLUMNS[5], width: 23 },
   { key: 'remark', label: PROCESSING_DOC_COLUMNS[6], width: 12 },
 ]
