@@ -37,6 +37,8 @@ const mockGetProducts = vi.fn()
 const mockBatchesPage = vi.fn()
 /** 旧全量端点（`/batches`）：本页**不得**再调用（判据 ⑪） */
 const mockBatches = vi.fn()
+/** 批次损耗读面（issue #10979）：平均损耗率 + 单批次损耗 */
+const mockLossStats = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   stockLedgerApi: { ledger: (...args: unknown[]) => mockLedger(...args) },
@@ -45,6 +47,10 @@ vi.mock('@/lib/api', () => ({
     batches: (...args: unknown[]) => mockBatches(...args),
     batchesPage: (...args: unknown[]) => mockBatchesPage(...args),
   },
+}))
+
+vi.mock('@/lib/batch-loss-api', () => ({
+  batchLossApi: { stats: (...args: unknown[]) => mockLossStats(...args) },
 }))
 
 /** 一行入库过账：成本三列都有值 */
@@ -120,6 +126,42 @@ const paged = (items: unknown[], total = items.length) => ({
   data: { data: { items, total, page: 1, size: 20 } },
 })
 
+/** 批次损耗行：已结清批次 batchId=12（exhaustedRow），损耗率 8% 正常 */
+const lossRow = {
+  batchId: 12,
+  batchNo: 'PC-20260920-0007',
+  productId: 'prod-1',
+  skuId: 12,
+  skuCode: 'HZ-002-浅灰',
+  inboundMeters: '50.0',
+  cutMeters: '46.0',
+  lossMeters: '4.0',
+  lossRate: '0.08',
+  unitCost: '24.80',
+  lossAmount: '99.20',
+  closeReason: 'exhausted',
+  closedBy: 'zhangsan',
+  closedAt: '2026-10-02T10:00:00+08:00',
+  note: null,
+}
+
+/** 损耗统计默认桩：汇总 lossRate=8.33%（**故意**不等于 5÷100=5% —— 页面若重算 ⇒ 判据红） */
+const lossStatsRes = (over: Record<string, unknown> = {}) => ({
+  data: {
+    data: {
+      closedCount: 1,
+      totalInboundMeters: '100.0',
+      totalCutMeters: '95.0',
+      totalLossMeters: '5.0',
+      lossRate: '0.0833',
+      totalLossAmount: null,
+      unknownCostCount: 1,
+      rows: [lossRow],
+      ...over,
+    },
+  },
+})
+
 import StockLedgerPage from '@/app/(dashboard)/stock-ledger/page'
 
 beforeEach(() => {
@@ -128,6 +170,7 @@ beforeEach(() => {
   mockGetProducts.mockResolvedValue(paged([{ id: 'prod-1', name: '遮光窗帘布料' }]))
   // 批次视图一进来就查第 1 页（issue #7604）⇒ 默认桩必须有值，否则 beforeEach 之后的结构性用例会拿到 undefined
   mockBatchesPage.mockResolvedValue(paged([batchRow, exhaustedRow], 2))
+  mockLossStats.mockResolvedValue(lossStatsRes())
 })
 
 describe('库存明细页（issue #6404 / UI-087）', () => {
@@ -466,6 +509,101 @@ describe('批次余量视图（issue #6417 / #7604 / UI-089）', () => {
     )
     expect(mockBatches).not.toHaveBeenCalled()
     expect(screen.getByTestId('selected-product').textContent).toContain('遮光窗帘布料')
+  })
+
+  it('⑮ 批次损耗：汇总平均损耗率原样渲染（8.33% 不是重算的 5%），单批次损耗与未结清分开显示', async () => {
+    const user = userEvent.setup()
+    render(<StockLedgerPage />)
+    await screen.findAllByTestId('stock-ledger-row')
+
+    await user.click(screen.getByTestId('view-batch'))
+
+    const summary = await screen.findByTestId('batch-loss-summary')
+    expect(summary.textContent).toContain('已结清 1 批')
+    expect(summary.textContent).toContain('平均损耗率 8.33%')
+    expect(summary.textContent).toContain('损耗 5 米')
+    expect(summary.textContent).toContain('入库 100 米')
+    // 页面若自己算 5 ÷ 100 ⇒ 5.00%（见证值 8.33% 不出现即红）
+    expect(summary.textContent).not.toContain('5.00%')
+
+    await screen.findAllByTestId('batch-row')
+    // batchId 11 未结清 ⇒ 损耗 — / 损耗率 未结清（不是 0）
+    expect(screen.getAllByTestId('batch-loss-meters')[0].textContent).toBe('—')
+    expect(screen.getAllByTestId('batch-loss-rate')[0].textContent).toBe('未结清')
+    // batchId 12 已结清 ⇒ 服务端 4 米 / 8.00%
+    expect(screen.getAllByTestId('batch-loss-meters')[1].textContent).toBe('4')
+    expect(screen.getAllByTestId('batch-loss-rate')[1].textContent).toBe('8.00%')
+    // 默认无偏高 ⇒ 不出现告警
+    expect(screen.queryByTestId('batch-loss-alert')).toBeNull()
+  })
+
+  it('⑯ 损耗率超过 10% 才告警：汇总提示数量 + 行内标「偏高」；恰好 10% 不告警', async () => {
+    const user = userEvent.setup()
+    mockLossStats.mockResolvedValue(
+      lossStatsRes({
+        closedCount: 2,
+        rows: [
+          { ...lossRow, batchId: 12, lossRate: '0.15' },
+          { ...lossRow, batchId: 11, batchNo: 'PC-20261001-0001', lossRate: '0.1' },
+        ],
+      }),
+    )
+    render(<StockLedgerPage />)
+    await screen.findAllByTestId('stock-ledger-row')
+
+    await user.click(screen.getByTestId('view-batch'))
+
+    const alert = await screen.findByTestId('batch-loss-alert')
+    expect(alert.textContent).toContain('有 1 个批次损耗率超过 10%')
+    expect(screen.getAllByTestId('batch-loss-high')).toHaveLength(1)
+    // 偏高的是 batchId 12 那一行（15%）；恰好 10% 的 batchId 11 不算「超过」
+    const rows = screen.getAllByTestId('batch-row')
+    expect(rows[0].textContent).toContain('10.00%')
+    expect(rows[0].textContent).not.toContain('偏高')
+    expect(rows[1].textContent).toContain('15.00%')
+    expect(rows[1].textContent).toContain('偏高')
+  })
+
+  it('⑰ 损耗读面失败：单独报错 + 重试出口，批次余量表照常渲染（不因损耗读不到而空白）', async () => {
+    const user = userEvent.setup()
+    mockLossStats.mockRejectedValueOnce(new Error('500'))
+    render(<StockLedgerPage />)
+    await screen.findAllByTestId('stock-ledger-row')
+
+    await user.click(screen.getByTestId('view-batch'))
+
+    const err = await screen.findByTestId('batch-loss-error')
+    expect(err.textContent).toContain('批次损耗暂时读不到')
+    expect(err.textContent).toContain('不是你的权限问题')
+    // 批次表照常（损耗读面与批次读面互不拖累）
+    expect(await screen.findAllByTestId('batch-row')).toHaveLength(2)
+    // 读不到 ⇒ 不显示空态/0 汇总
+    expect(screen.queryByTestId('batch-loss-summary')).toBeNull()
+    expect(screen.queryByTestId('batch-loss-empty')).toBeNull()
+
+    // 重试出口真重发：成功后有汇总
+    await user.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByTestId('batch-loss-summary')).toBeInTheDocument()
+    expect(screen.queryByTestId('batch-loss-error')).toBeNull()
+  })
+
+  it('⑱ 商品筛选对损耗读面同样生效：选商品后按 productId 查（无关键词参数）', async () => {
+    const user = userEvent.setup()
+    render(<StockLedgerPage />)
+    await screen.findAllByTestId('stock-ledger-row')
+
+    await user.click(screen.getByTestId('view-batch'))
+    await screen.findAllByTestId('batch-row')
+
+    await user.type(screen.getByLabelText('搜索商品'), '遮光')
+    await user.click(screen.getByRole('button', { name: '搜索商品' }))
+    await user.click(await screen.findByTestId('product-option'))
+
+    await waitFor(() =>
+      expect(mockLossStats).toHaveBeenLastCalledWith(expect.objectContaining({ productId: 'prod-1' })),
+    )
+    const lastParams = mockLossStats.mock.calls.at(-1)![0] as Record<string, unknown>
+    expect(lastParams.keyword).toBeUndefined()
   })
 
   it('⑭ 两个读面不串：批次视图不渲染 SKU 流水；读面失败 ⇒ 可行动话术、计数印「—」', async () => {

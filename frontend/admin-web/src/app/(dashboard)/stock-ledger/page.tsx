@@ -6,7 +6,10 @@ import { InlineMarkdown } from '@/lib/inline-markdown'
 import { Button, ListToolbar, PageCard, PageHeader, TableSkeleton } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import { batchStockApi, productApi, stockLedgerApi } from '@/lib/api'
+import { batchLossApi } from '@/lib/batch-loss-api'
+import { formatLossRate, HIGH_LOSS_RATE_LABEL, isHighLossRate } from '@/lib/batch-loss'
 import { formatCost, formatDelta, formatQty, formatTime, reasonLabel } from '@/lib/stock-ledger'
+import type { BatchLossStats } from '@/types/batch-loss'
 import type { BatchRemaining, StockLedgerEntry } from '@/types'
 
 /**
@@ -19,6 +22,9 @@ import type { BatchRemaining, StockLedgerEntry } from '@/types'
  *   ② **批次余量（每卷剩多少）**：一行 = 一个**批次**（一卷布）—— 入库米数 / 已消耗 / **剩余米数**
  *      （issue #6417：用户 2026-10-06「库存明细还是缺乏单批次的剩余量，比如 1 卷 = 67 米，
  *      经过加工裁剪后应该有个剩余米数」⇒ 本视图补的就是这一列）。
+ *      + **批次损耗**（issue #10979）：顶部汇总平均损耗率（Σ损耗 ÷ Σ入库，服务端值原样渲染），
+ *      逐行展示该批次损耗米数与损耗率（未结清批次 = 未结清），损耗率超过 10% 标红提醒。
+ *      损耗读面 `GET /api/admin/batch-stock/loss-stats`（V277 / issue #10745）与商品详情同一口径。
  * ❌ **不是**余料台账（那是裁下的小件：`/production/remnants`）。
  *
  * 两个视图**回答不同的问题**，别互相顶替：
@@ -140,6 +146,11 @@ export default function StockLedgerPage() {
   const [batchLoading, setBatchLoading] = useState(false)
   const [batchError, setBatchError] = useState('')
 
+  // ── 批次损耗（issue #10979）：平均损耗率 + 单批次损耗 + 损耗率偏高提醒 ──
+  const [lossStats, setLossStats] = useState<BatchLossStats | null>(null)
+  const [lossLoading, setLossLoading] = useState(false)
+  const [lossError, setLossError] = useState('')
+
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
@@ -184,6 +195,20 @@ export default function StockLedgerPage() {
     setBatchLoading(false)
   }, [product, appliedBatchKeyword, batchPage])
 
+  const loadLoss = useCallback(async () => {
+    setLossLoading(true)
+    setLossError('')
+    try {
+      const res = await batchLossApi.stats({ productId: product?.id })
+      setLossStats(res.data?.data ?? null)
+    } catch (e) {
+      // 读不到不冒充 0：清掉旧读数、显式报错（与流水/批次同一归因范式）
+      setLossStats(null)
+      setLossError(stockLedgerReadErrorCopy(e, '批次损耗'))
+    }
+    setLossLoading(false)
+  }, [product])
+
   useEffect(() => {
     void load()
   }, [load])
@@ -191,6 +216,10 @@ export default function StockLedgerPage() {
   useEffect(() => {
     if (view === 'batch') void loadBatches()
   }, [view, loadBatches])
+
+  useEffect(() => {
+    if (view === 'batch') void loadLoss()
+  }, [view, loadLoss])
 
   const searchProducts = useCallback(async () => {
     const kw = keyword.trim()
@@ -256,12 +285,18 @@ export default function StockLedgerPage() {
 
   /** 刷新 = 刷新**当前视图**（刷错了会让人以为「刷新没反应」） */
   const refresh = useCallback(() => {
-    if (view === 'batch') void loadBatches()
-    else void load()
-  }, [view, load, loadBatches])
+    if (view === 'batch') {
+      void loadBatches()
+      void loadLoss()
+    } else void load()
+  }, [view, load, loadBatches, loadLoss])
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const batchTotalPages = Math.max(1, Math.ceil(batchTotal / PAGE_SIZE))
+
+  // 批次损耗：按 batchId 对齐到当前页的批次行（损耗读面服务端值原样渲染，本页不重算）
+  const lossByBatchId = new Map((lossStats?.rows ?? []).map((r) => [r.batchId, r]))
+  const highLossCount = (lossStats?.rows ?? []).filter((r) => isHighLossRate(r.lossRate)).length
 
   return (
     <div data-testid="stock-ledger-page" className="space-y-4 p-6">
@@ -567,10 +602,62 @@ export default function StockLedgerPage() {
       {/* ── 视图 ②：批次余量（每卷剩多少，issue #6417；默认分页列表 = issue #7604）────── */}
       {view === 'batch' && (
         <>
-          {/* issue #8056：与流水视图同一口径，与本表 8 列对齐（同一个 `PAGE_SIZE` 分页）。 */}
+          {/* 批次损耗汇总（issue #10979）：平均损耗率 = Σ损耗 ÷ Σ入库（服务端 lossRate 原样渲染） */}
+          {lossError ? (
+            <div
+              data-testid="batch-loss-error"
+              role="alert"
+              className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            >
+              {lossError}
+              <button
+                type="button"
+                onClick={() => void loadLoss()}
+                className="ml-2 text-primary-600 underline"
+              >
+                重试
+              </button>
+            </div>
+          ) : lossStats && lossStats.closedCount > 0 ? (
+            <div
+              data-testid="batch-loss-summary"
+              className="rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700"
+            >
+              <span>已结清 <span className="tabular-nums">{lossStats.closedCount}</span> 批</span>
+              <span className="mx-2 text-neutral-300">|</span>
+              <span>
+                平均损耗率{' '}
+                <span className="tabular-nums font-medium">{formatLossRate(lossStats.lossRate)}</span>
+              </span>
+              <span className="mx-2 text-neutral-300">|</span>
+              <span>
+                损耗 <span className="tabular-nums">{formatQty(lossStats.totalLossMeters)}</span> 米 / 入库{' '}
+                <span className="tabular-nums">{formatQty(lossStats.totalInboundMeters)}</span> 米
+              </span>
+              {lossStats.totalLossAmount != null && (
+                <span className="ml-2">· 损耗金额 ¥{lossStats.totalLossAmount}</span>
+              )}
+              {highLossCount > 0 && (
+                <p data-testid="batch-loss-alert" role="alert" className="mt-1 text-red-600">
+                  有 {highLossCount} 个批次损耗率超过 {HIGH_LOSS_RATE_LABEL}，建议排查（下表标红）
+                </p>
+              )}
+              {appliedBatchKeyword.trim() && (
+                <p className="mt-1 text-xs text-neutral-400">汇总按当前商品范围统计，不受批次关键字影响。</p>
+              )}
+            </div>
+          ) : lossStats ? (
+            <p data-testid="batch-loss-empty" className="text-xs text-neutral-400">
+              暂无已结清批次 —— 库存修正/盘点实盘填 0 结清后才有损耗统计（账面余量为 0 不会自动结清）。
+            </p>
+          ) : lossLoading ? (
+            <p data-testid="batch-loss-loading" className="text-xs text-neutral-400">损耗统计加载中…</p>
+          ) : null}
+
+          {/* issue #8056：与流水视图同一口径，与本表 10 列对齐（同一个 `PAGE_SIZE` 分页）。 */}
           <div data-testid="stock-ledger-batch-scroll" className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
             {batchLoading && batches.length === 0 ? (
-              <TableSkeleton rows={PAGE_SIZE} columns={8} />
+              <TableSkeleton rows={PAGE_SIZE} columns={10} />
             ) : (
             <table className="list-table min-w-full text-sm">
               <thead className="bg-neutral-50 text-neutral-600">
@@ -582,11 +669,16 @@ export default function StockLedgerPage() {
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">入库米数</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">已消耗</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">剩余米数</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">损耗(米)</th>
+                  <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">损耗率</th>
                   <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">收货日期</th>
                 </tr></thead>
               
               <tbody>
-                {batches.map((b) => (
+                {batches.map((b) => {
+                  const loss = lossByBatchId.get(b.batchId)
+                  const high = isHighLossRate(loss?.lossRate)
+                  return (
                   <tr key={b.batchId} data-testid="batch-row" className="border-t border-neutral-100">
                     <td data-testid="batch-no" className="px-3 py-2 whitespace-nowrap font-medium">
                       {b.batchNo || '—'}
@@ -616,11 +708,37 @@ export default function StockLedgerPage() {
                     >
                       {formatQty(b.remainingMeters)}
                     </td>
+                    {/* 单批次损耗（issue #10979）：结清过才有；未结清 = 「未结清」（不是 0） */}
+                    <td data-testid="batch-loss-meters" className="px-3 py-2 text-right tabular-nums text-neutral-600">
+                      {loss ? formatQty(loss.lossMeters) : '—'}
+                    </td>
+                    <td
+                      data-testid="batch-loss-rate"
+                      className={
+                        'px-3 py-2 text-right tabular-nums whitespace-nowrap ' +
+                        (high ? 'font-medium text-red-600' : 'text-neutral-600')
+                      }
+                    >
+                      {loss ? (
+                        <>
+                          {formatLossRate(loss.lossRate)}
+                          {high && (
+                            <span
+                              data-testid="batch-loss-high"
+                              className="ml-1 rounded bg-red-50 px-1 text-xs font-medium text-red-600"
+                            >
+                              偏高
+                            </span>
+                          )}
+                        </>
+                      ) : '未结清'}
+                    </td>
                     <td data-testid="batch-received" className="px-3 py-2 whitespace-nowrap text-neutral-600">
                       {b.receivedDate || '—'}
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
             )}
@@ -661,6 +779,8 @@ export default function StockLedgerPage() {
           <p className="shrink-0 text-xs text-neutral-400">
             「剩余米数」= 入库米数 − 已派工消耗：入库时按批次记账，派加工单指定批次时扣减、作废时回补。
             它不是另一份库存数 —— 与商品详情 →「批次账」是同一个口径、同一个数。
+            「损耗」= 入库米数 − 累计裁出米数，用尽/报废（实盘填 0）时结清定稿；「平均损耗率」= Σ损耗 ÷ Σ入库。
+            损耗率超过 {HIGH_LOSS_RATE_LABEL} 的批次会标红提醒。
           </p>
         </>
       )}
