@@ -597,12 +597,14 @@ function SetBlock({
         <div className="flex items-center justify-between gap-2 font-semibold text-[0.9em] leading-tight">
           <span className="whitespace-nowrap">第{index + 1}套/共{total}套</span>
           <span className="min-w-0 flex-1 flex flex-wrap items-center gap-x-3 text-neutral-600 font-normal">
-            <span
-              data-testid={`processing-doc-install-room-${index}`}
-              className="whitespace-nowrap"
-            >
-              安装位置：{installRoom || '/'}
-            </span>
+            {hasPrintField(fields, 'installRoom') && (
+              <span
+                data-testid={`processing-doc-install-room-${index}`}
+                className="whitespace-nowrap"
+              >
+                安装位置：{installRoom || '/'}
+              </span>
+            )}
             <span
               data-testid={`processing-doc-special-options-${index}`}
               className="break-words"
