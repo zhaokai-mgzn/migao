@@ -11,6 +11,7 @@
  */
 import { useEffect, useState } from 'react'
 import { FIELD_CONTROL } from '@/components/ui/FormPanel'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 
 type Rule = Record<string, unknown> | null | undefined
 
@@ -177,7 +178,7 @@ export default function AddonRuleFields({
               data-testid="addon-basis"
               value={basis}
               onChange={(e) => setBasis(e.target.value === 'fixed_1' ? 'fixed_1' : 'open_count')}
-              className={FIELD_CONTROL}
+              className={SELECT_CONTROL}
             >
               <option value="open_count">按开</option>
               <option value="fixed_1">按套</option>
