@@ -633,7 +633,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(doc()?.textContent).toContain('张三')
   })
 
-  it('issue #11000：表头四行排布（客户/电话/地址；下单日期/交付日期/物流；订单号/加工单号/制单人；安装小区/备注），裁剪码在右侧', () => {
+  it('issue #11000：表头四行排布（客户/电话/地址；下单日期/交付日期/物流；订单号/加工单号/制单人；备注），裁剪码在右侧', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
@@ -994,7 +994,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     expect(td?.className.split(' ')).toContain('text-left')
   })
 
-  it('#10005 表头印安装小区，套内印安装位置（快照优先）', () => {
+  it('#10005 表头不再印安装小区，套内印安装位置（快照优先）', () => {
     render(
       <ProcessingDoc
         order={buildOrder({
@@ -1007,7 +1007,8 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
         }}
       />
     )
-    expect(cellText('processing-doc-install-community')).toBe('运河上城')
+    expect(screen.queryByTestId('processing-doc-install-community')).toBeNull()
+    expect(doc()?.textContent).not.toContain('安装小区')
     expect(cellText('processing-doc-install-room-0')).toBe('安装位置：书房')
   })
 
@@ -1030,7 +1031,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     expect(doc()?.textContent).not.toContain('安装小区')
   })
 
-  it('issue #11000 表头安装小区与备注同排（行1/2/3 与报价单同宽同对齐）', () => {
+  it('issue #11008：加工单表头不再印安装小区，行4 仅备注（满宽）', () => {
     render(
       <ProcessingDoc
         order={buildOrder({
@@ -1041,10 +1042,19 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
         processingOrder={buildProcessingOrder()}
       />
     )
-    const row = screen.getByTestId('processing-doc-install-community').closest(
-      '[data-testid="processing-header-row-4"]'
+    const row = screen.getByTestId('processing-header-row-4')
+    expect(row.textContent).not.toContain('安装小区')
+    expect(row.textContent).toContain('备注')
+    expect(row.style.gridTemplateColumns).toBe('minmax(0px, 1fr)')
+  })
+
+  it('issue #11008：面料单仍保留安装小区', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder({ installCommunity: '运河上城' })}
+        processingOrder={buildProcessingOrder({ order_kind: 'outbound' })}
+      />
     )
-    expect(row?.textContent).toContain('安装小区')
-    expect(row?.textContent).toContain('备注')
+    expect(cellText('processing-doc-install-community')).toBe('运河上城')
   })
 })

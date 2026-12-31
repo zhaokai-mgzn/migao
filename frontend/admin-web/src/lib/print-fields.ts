@@ -148,7 +148,8 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
     EXTRA.summary,
     EXTRA.footer,
   ],
-  processing: [...WORK_ORDER_FIELDS],
+  // 加工单不提供安装小区（issue #11008）；面料单保留。
+  processing: WORK_ORDER_FIELDS.filter((f) => f.id !== HEADER.installCommunity.id),
   fabric: [...WORK_ORDER_FIELDS],
 }
 
