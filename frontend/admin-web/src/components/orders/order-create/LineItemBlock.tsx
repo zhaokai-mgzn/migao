@@ -1481,15 +1481,15 @@ export function LineItemBlock({
                   ② 缺值（空 / 纯空白）⇒ `processingInfo` 里**不落键**（见 `buildLineProcessingInfo`），
                      下游读侧按「缺值不渲染」处理。 */}
               <div className="mt-4">
-                <Label>备注</Label>
+                <Label>窗帘备注</Label>
                 <input
                   type="text"
                   data-testid="line-item-remark"
-                  aria-label="备注"
+                  aria-label="窗帘备注"
                   maxLength={REMARK_MAX_LENGTH}
                   value={line.remark ?? ''}
                   onChange={(e) => onChangeRemark(e.target.value)}
-                  placeholder="如：公式--48个折（写清这个数字怎么来的）"
+                  placeholder="如：做满墙、左留15cm、加遮光布（写清做法和特殊要求）"
                   className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                 />
                 <p data-testid="line-item-remark-counter" className="mt-1 text-xs text-neutral-400">
