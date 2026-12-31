@@ -292,7 +292,7 @@ export default function QuotationDoc({
   const colCount = columns.length
 
   // issue #10911 / #10945：表头固定三行 ——
-  // 行1 客户/电话/地址；行2 订单号/交付日期/物流；行3 下单日期/备注/制单人
+  // 行1 客户/电话/地址；行2 下单日期/交付日期/物流；行3 订单号/备注/制单人
   const dateText = (value?: string | null): string => {
     if (typeof value !== 'string' || value.trim() === '') return ''
     return formatBusinessDate(value).trim()
@@ -309,12 +309,12 @@ export default function QuotationDoc({
       { label: '地址', value: address, enabled: hasPrintField(fields, 'address') },
     ],
     [
-      { label: '订单号', value: order.orderNo ?? '', testId: 'quotation-order-no', enabled: hasPrintField(fields, 'docNo') },
+      { label: '下单日期', value: orderDate, testId: 'quotation-order-date', enabled: hasPrintField(fields, 'date') },
       { label: '交付日期', value: deliveryDate, testId: 'quotation-delivery-date', enabled: hasPrintField(fields, 'delivery') },
       { label: '物流', value: freight, enabled: hasPrintField(fields, 'freight') },
     ],
     [
-      { label: '下单日期', value: orderDate, testId: 'quotation-order-date', enabled: hasPrintField(fields, 'date') },
+      { label: '订单号', value: order.orderNo ?? '', testId: 'quotation-order-no', enabled: hasPrintField(fields, 'docNo') },
       { label: '备注', value: remark ?? '', testId: 'quotation-remark', enabled: hasPrintField(fields, 'remark') },
       { label: '制单人', value: creator, enabled: hasPrintField(fields, 'creator') },
     ],
