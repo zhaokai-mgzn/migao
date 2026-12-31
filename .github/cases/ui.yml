@@ -9292,8 +9292,9 @@ cases:
     expectations: []
     data_checks:
       - "判据 1（会红）：同一订单/快照下，加工单与报价单的「工艺加工」格文案逐字一致（制作工艺以 · 连接 → 加工项以 、连接；韩褶公式展示（N折））。执行点 = frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx 的 issue #11003 用例。"
-      - "判据 2（会红）：加工单默认打印字段不含「加工方式 / 特殊选项」补充行（与报价单水洗唛补充同口径）；勾选后与报价单水洗唛补充行同源同文案。执行点 = frontend/admin-web/tests/unit/lib/print-fields.test.ts + ProcessingDoc.test.tsx。"
+      - "判据 2（会红，issue #11012）：加工单「工艺加工」格**永远**不追加水洗唛补充行（加工方式 / 特殊选项 / 布料批次），与报价单默认打印字段逐字一致；加工单打印字段里「加工方式 / 特殊选项」字段已移除。执行点 = frontend/admin-web/tests/unit/lib/print-fields.test.ts + ProcessingDoc.test.tsx。"
       - "判据 3（会红）：加工单「工艺加工」格不再按快照另拼「加工项 → 韩褶公式 N折 → 加工方式」顺序，改为与报价单同序。执行点 = frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx。"
+      - "判据 4（会红，issue #11012）：加工单「工艺加工」格不出现「布料批次」（批号有独立列）；报价单仍保留布料批次。执行点 = frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx + tests/unit/lib/processing-craft-cell.test.ts。"
     skip_reason: "[backend-contract] 纯前端打印版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
     merge_log: "2026-12-31 新增（issue #11003）：加工单工艺加工列复用报价单同一份取值/排版实现，默认字段下两单同格逐字一致。"
     traces:
