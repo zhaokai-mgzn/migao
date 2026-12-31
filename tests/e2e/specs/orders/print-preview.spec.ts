@@ -598,7 +598,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
   })
 
-  test('⑤ 加工单左上角整单裁剪码（issue #10453：有 scan_url 就出码、码旁不印文字）', async ({ page }) => {
+  test('⑤ 加工单左上角整单裁剪码（issue #10453：有 scan_url 就出码；issue #10994 码下印「扫码加工」）', async ({ page }) => {
     const scan: { scanUrl: string | null; shortCode: string | null } = {
       scanUrl: 'https://app.migaozn.com/s/b/7K3M9QP2',
       shortCode: '7K3M9QP2',
@@ -620,7 +620,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     // 左上角出码（有码即出），码值逐字取服务端 `scan_url`；码旁不印文字标签；短码不上纸
     await expect(preview.locator('[data-testid="processing-doc-qr"]')).toHaveCount(1)
     await expect(preview.locator('[data-testid="processing-doc-qr-svg"] title')).toHaveText(scan.scanUrl!)
-    await expect(preview.locator('[data-testid="processing-doc-qr-label"]')).toHaveCount(0)
+    await expect(preview.locator('[data-testid="processing-doc-qr-label"]')).toHaveText('扫码加工')
     await expect(preview.locator('[data-testid="processing-doc-qr-placeholder"]')).toHaveCount(0)
     const paperText = await paper.evaluate((el) => {
       const clone = el.cloneNode(true) as Element

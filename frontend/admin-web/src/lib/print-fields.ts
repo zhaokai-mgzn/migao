@@ -71,6 +71,7 @@ const col = (id: string, label: string): PrintFieldDef => ({ id: `col.${id}`, la
 /** 作业单两型（加工单 / 面料单）当前相同的默认字段集；两份各自拷贝，配置与后续调整互不串用 */
 const WORK_ORDER_FIELDS: PrintFieldDef[] = [
   HEADER.docNo,
+  HEADER.processingNo,
   HEADER.date,
   HEADER.customer,
   HEADER.phone,
@@ -81,12 +82,9 @@ const WORK_ORDER_FIELDS: PrintFieldDef[] = [
   HEADER.creator,
   HEADER.remark,
   col('curtainType', '帘种'),
-  col('code', '货号'),
-  col('color', '颜色'),
-  col('doorWidth', '门幅'),
-  col('size', '尺寸'),
-  col('processing', '加工项'),
-  col('pleats', '褶法'),
+  col('size', '宽*高'),
+  col('processing', '工艺加工'),
+  col('spec', '门幅货号'),
   col('quantity', '用料'),
   col('batch', '批号'),
   col('remark', '备注'),
@@ -193,6 +191,13 @@ const QUOTATION_FIELD_ALIASES: Record<string, string> = {
   'col.unitPrice': 'col.fee',
 }
 
+const PROCESSING_FIELD_ALIASES: Record<string, string> = {
+  'col.code': 'col.spec',
+  'col.color': 'col.spec',
+  'col.doorWidth': 'col.spec',
+  'col.pleats': 'col.processing',
+}
+
 export function resolveFieldIds(doc: PrintFieldDoc, saved?: string[] | null): Set<string> {
   const schema = PRINT_FIELD_SCHEMA[doc]
   const known = new Set(schema.map((field) => field.id))
@@ -200,9 +205,15 @@ export function resolveFieldIds(doc: PrintFieldDoc, saved?: string[] | null): Se
   if (!Array.isArray(saved)) return new Set(balancedFieldIds(doc))
   // issue #10903：报价单列合并后的旧字段 id 兼容（货号/颜色/门幅 → 规格货号；用料/单价 → 费用）
   const aliased = saved.map((id) => {
-    if (doc !== 'quotation') return id
-    const alias = QUOTATION_FIELD_ALIASES[id]
-    return alias !== undefined ? alias : id
+    if (doc === 'quotation') {
+      const alias = QUOTATION_FIELD_ALIASES[id]
+      return alias !== undefined ? alias : id
+    }
+    if (doc === 'processing' || doc === 'fabric') {
+      const alias = PROCESSING_FIELD_ALIASES[id]
+      return alias !== undefined ? alias : id
+    }
+    return id
   })
   const picked = new Set(aliased.filter((id) => known.has(id)))
   const hasColumn = columnIds.some((id) => picked.has(id))

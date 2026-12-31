@@ -19,7 +19,7 @@ describe('打印字段配置（issue #10475）', () => {
       expect(resolveFieldIds(doc, null as unknown as string[])).toEqual(new Set(balancedFieldIds(doc)))
       const fields = resolveFieldIds(doc, undefined)
       expect(fields.has('customer')).toBe(true)
-      expect(fields.has(doc === 'quotation' ? 'col.spec' : 'col.code')).toBe(true)
+      expect(fields.has(doc === 'sales' ? 'col.code' : 'col.spec')).toBe(true)
       expect(fields.has('wash')).toBe(false)
       expect(fields.has('gapNote')).toBe(false)
       // 关键信息不能因为省纸被拿掉
@@ -55,7 +55,7 @@ describe('打印字段配置（issue #10475）', () => {
     })
     expect(normalized.quotation).toEqual(['customer', 'col.spec'])
     expect(normalized.sales).toBeUndefined()
-    expect(normalized.fabric).toEqual(['phone', 'col.code'])
+    expect(normalized.fabric).toEqual(['phone', 'col.spec'])
     expect((normalized as Record<string, unknown>).unknownDoc).toBeUndefined()
   })
 
@@ -68,9 +68,9 @@ describe('打印字段配置（issue #10475）', () => {
       processing: ['customer', 'col.code'],
       fabric: ['phone', 'col.code'],
     })
-    expect(normalized.processing).toEqual(['customer', 'col.code'])
-    expect(normalized.fabric).toEqual(['phone', 'col.code'])
-    expect(PRINT_FIELD_SCHEMA.fabric.map((f) => f.id)).toContain('col.code')
+    expect(normalized.processing).toEqual(['customer', 'col.spec'])
+    expect(normalized.fabric).toEqual(['phone', 'col.spec'])
+    expect(PRINT_FIELD_SCHEMA.fabric.map((f) => f.id)).toContain('col.spec')
   })
 })
 
@@ -91,7 +91,7 @@ describe('打印字段平衡默认（issue #10491）', () => {
     for (const doc of ['quotation', 'sales', 'processing', 'fabric'] as const) {
       const balanced = new Set(balancedFieldIds(doc))
       expect(balanced.has('customer')).toBe(true)
-      expect(balanced.has(doc === 'quotation' ? 'col.spec' : 'col.code')).toBe(true)
+      expect(balanced.has(doc === 'sales' ? 'col.code' : 'col.spec')).toBe(true)
       expect(balanced.has('setLabel')).toBe(PRINT_FIELD_SCHEMA[doc].some((f) => f.id === 'setLabel'))
       expect(balanced.has('wash')).toBe(false)
       expect(balanced.has('gapNote')).toBe(false)
