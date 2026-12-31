@@ -22,6 +22,10 @@
 - 损耗率超过 10% 的批次行标红并标「偏高」，汇总处提示偏高批次数；阈值常量在 `frontend/admin-web/src/lib/batch-loss.ts`。
 - 损耗读面失败时单独提示并可重试，不影响批次余量表；判据：`frontend/admin-web/tests/unit/pages/stock-ledger.test.tsx`。
 
+### 特殊加工与加工项完全独立：接高不再派生「拼接」加工项（2026-12-31，issue #10981）
+
+- 新增订单页勾选/系统推导特殊加工「接高」时，不再自动向加工项注入「拼接」；接宽、拼N次同样不派生「拼接」。加工费组合只由加工项（手选加工项 + 既有自动特征）驱动；需要「拼接」计价时由商家在加工项里手动勾选。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx`、`frontend/admin-web/tests/unit/lib/order-create/calc.test.ts`、`frontend/admin-web/tests/unit/lib/craft-calc-request.test.ts`；用例 UI-245。
 ### 生产设置：加工费组合列表头部去掉裸数量数字（2026-12-31，issue #10977）
 
 - 「加工费组合」卡片头部不再展示组合条数的裸数字，只保留「新建组合」按钮；未定价组合区保持原样。

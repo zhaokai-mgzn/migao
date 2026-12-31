@@ -34,7 +34,6 @@ import {
   CRAFT_PLAN_SOURCE_DERIVED,
   craftCalcParamsOf,
   craftCalcSignature,
-  derivedJoinSpliceItemOf,
   derivedSpecialOptionsOf,
   type CalcLineInput,
 } from '@/lib/craft-calc-request'
@@ -140,12 +139,10 @@ const DERIVATION_SYMBOLS = [
   'craftCalcSignature',
   'derivedSpliceOptionOf',
   'derivedJoinHeightOptionOf',
-  'derivedJoinSpliceItemOf',
   'derivedSpecialOptionsOf',
   'effectiveSpecialOptionsOf',
   'spliceOptionNameOf',
   'joinGapOf',
-  'SPLICE_ITEM_NAME',
   'JOIN_HEIGHT_OPTION_NAME',
 ] as const
 
@@ -196,7 +193,6 @@ describe('判据 3 · 缺失输入 ⇒ 该推导项不产出（不是用默认�
     expect(craftCalcParamsOf(lineOf(prefill.curtainWidth, undefined))).toBeNull()
     // 没有 plan ⇒ **不产出任何**推导项（缺输入时**不**按默认值编一个「接高」/「拼2次」出来）
     expect(derivedSpecialOptionsOf({ plan: null })).toEqual([])
-    expect(derivedJoinSpliceItemOf({ plan: null, manualOptions: [] })).toBeNull()
   })
 
   it('内核有意留空的尺寸（`value: null`）绝不预填 —— 保持页面的 `null` 而不是填 0', () => {
