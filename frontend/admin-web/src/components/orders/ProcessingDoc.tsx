@@ -277,8 +277,8 @@ export default function ProcessingDoc({
         .processing-print-area[data-density='compact'] table th,
         .processing-print-area[data-density='compact'] table td { padding: 1px 3px; line-height: 1.25; }
         .processing-print-area[data-density='compact'] .processing-set-label td { padding: 0 3px; font-size: 0.9em; }
-        .processing-doc-table { font-size: 0.85em; }
-        .processing-doc-table th, .processing-doc-table td { padding: 1px 3px; line-height: 1.25; }
+        .processing-set table { font-size: 0.85em; }
+        .processing-set th, .processing-set td { padding: 1px 3px; line-height: 1.25; }
         .processing-header-table { font-size: 10px; }
         .processing-header-table td { padding: 1px 4px; line-height: 1.25; }
         @media print {
@@ -327,7 +327,7 @@ export default function ProcessingDoc({
               data-testid="processing-header-row-1"
               className="grid min-h-0 flex-1 overflow-hidden leading-none border-b border-neutral-400"
               style={{
-                gridTemplateColumns: 'max-content max-content minmax(0, 1fr)',
+                gridTemplateColumns: 'calc(100% / 3) max-content minmax(0, 1fr)',
               }}
             >
               <ProcessingHeaderField
@@ -353,55 +353,54 @@ export default function ProcessingDoc({
               data-testid="processing-header-row-2"
               className="grid min-h-0 flex-1 overflow-hidden leading-none border-b border-neutral-400"
               style={{
-                gridTemplateColumns: 'max-content max-content minmax(0, 1fr) max-content',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
               }}
             >
               <ProcessingHeaderField
-                label="单号"
-                value={docNo}
-                enabled={hasPrintField(fields, 'docNo')}
+                label="下单日期"
+                value={orderDate}
+                labelClassName="w-[calc(4em+13px)]"
+                enabled={hasPrintField(fields, 'date')}
               />
               <ProcessingHeaderField
                 label="交付日期"
                 value={delivery}
+                labelClassName="w-[calc(4em+13px)]"
                 enabled={hasPrintField(fields, 'delivery')}
               />
               <ProcessingHeaderField
                 label="货运"
                 value={freight}
+                labelClassName="w-[calc(4em+13px)]"
                 enabled={hasPrintField(fields, 'freight')}
               />
-              {hasPrintField(fields, 'installCommunity') && installCommunity !== '' && (
-                <ProcessingHeaderField
-                  label="安装小区"
-                  value={installCommunity}
-                  testId="processing-doc-install-community"
-                  enabled
-                />
-              )}
             </div>
             <div
               data-testid="processing-header-row-3"
               className="grid min-h-0 flex-1 overflow-hidden leading-none border-b border-neutral-400"
               style={{
-                gridTemplateColumns: 'max-content minmax(0, 1fr) max-content',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
               }}
             >
               <ProcessingHeaderField
-                label="订单日期"
-                value={orderDate}
-                enabled={hasPrintField(fields, 'date')}
+                label="订单号"
+                value={order.orderNo}
+                testId="processing-doc-order-no"
+                labelClassName="w-[calc(4em+13px)]"
+                enabled={hasPrintField(fields, 'docNo')}
               />
               <ProcessingHeaderField
                 label="加工单号"
                 value={processingOrder?.processingOrderNo ?? ''}
                 testId="processing-doc-work-order-no"
+                labelClassName="w-[calc(4em+13px)]"
                 enabled={hasPrintField(fields, 'docNo')}
               />
               <ProcessingHeaderField
                 label="制单人"
                 value={creator}
                 testId="processing-doc-creator"
+                labelClassName="w-[calc(4em+13px)]"
                 enabled={hasPrintField(fields, 'creator')}
               />
             </div>
@@ -409,12 +408,25 @@ export default function ProcessingDoc({
               data-testid="processing-header-row-4"
               className="grid min-h-0 flex-1 overflow-hidden leading-none"
               style={{
-                gridTemplateColumns: 'max-content minmax(0, 1fr)',
+                gridTemplateColumns:
+                  hasPrintField(fields, 'installCommunity') && installCommunity !== ''
+                    ? 'repeat(2, minmax(0, 1fr))'
+                    : 'minmax(0, 1fr)',
               }}
             >
+              {hasPrintField(fields, 'installCommunity') && installCommunity !== '' && (
+                <ProcessingHeaderField
+                  label="安装小区"
+                  value={installCommunity}
+                  testId="processing-doc-install-community"
+                  labelClassName="w-[calc(4em+13px)]"
+                  enabled
+                />
+              )}
               <ProcessingHeaderField
                 label="备注"
                 value={order.remark}
+                labelClassName="w-[calc(4em+13px)]"
                 enabled={hasPrintField(fields, 'remark')}
               />
             </div>
@@ -439,42 +451,24 @@ export default function ProcessingDoc({
         ) : null}
       </div>
 
-      {/* ===== ② 正文：一张表容纳全部套（表头只出现一次；跨页由 thead 重复） ===== */}
+      {/* ===== ② 正文：每套独立表 + 字段表头（与报价单同款；安装位置/特殊加工同报价单套头展示） ===== */}
       {items.length === 0 ? (
         <div className="border border-neutral-400 px-2 py-3 text-center text-neutral-500">
           该订单暂无商品明细，无加工内容可打印
         </div>
       ) : (
-        <table
-          className="processing-doc-table w-full border-collapse"
-          style={{ tableLayout: 'fixed' }}
-        >
-          <thead>
-            <tr>
-              {columns.map((column) => (
-                <DocTh
-                  key={column.key}
-                  align={column.align}
-                  className={`w-[${Math.round(column.pct)}%]`}
-                >
-                  {column.key === 'quantity' ? quantityLabel : column.label}
-                </DocTh>
-              ))}
-            </tr>
-          </thead>
-          {items.map((item: OrderItem, idx: number) => (
-            <SetBlock
-              key={item.id || idx}
-              item={item}
-              snapshot={item.id ? snapshots.get(item.id) : undefined}
-              index={idx}
-              total={items.length}
-              fields={fields}
-              columns={columns}
-              quantityLabel={quantityLabel}
-            />
-          ))}
-        </table>
+        items.map((item: OrderItem, idx: number) => (
+          <SetBlock
+            key={item.id || idx}
+            item={item}
+            snapshot={item.id ? snapshots.get(item.id) : undefined}
+            index={idx}
+            total={items.length}
+            fields={fields}
+            columns={columns}
+            quantityLabel={quantityLabel}
+          />
+        ))
       )}
 
       {/* 缺口脚注：把「我们没有这个字段」写在纸面上，免得被读成「客户没填」。
@@ -507,13 +501,13 @@ const PROCESSING_COLUMN_META: {
   bold?: boolean
   testId?: (index?: number) => string
 }[] = [
-  { key: 'curtainType', label: PROCESSING_DOC_COLUMNS[0], width: 8 },
-  { key: 'size', label: PROCESSING_DOC_COLUMNS[1], width: 12, nowrap: true },
-  { key: 'processing', label: PROCESSING_DOC_COLUMNS[2], width: 30, bold: true },
-  { key: 'spec', label: PROCESSING_DOC_COLUMNS[3], width: 20 },
-  { key: 'quantity', label: PROCESSING_DOC_COLUMNS[4], width: 8, align: 'right' },
-  { key: 'batch', label: PROCESSING_DOC_COLUMNS[5], width: 16 },
-  { key: 'remark', label: PROCESSING_DOC_COLUMNS[6], width: 6 },
+  { key: 'curtainType', label: PROCESSING_DOC_COLUMNS[0], width: 6 },
+  { key: 'size', label: PROCESSING_DOC_COLUMNS[1], width: 9, nowrap: true },
+  { key: 'processing', label: PROCESSING_DOC_COLUMNS[2], width: 24, bold: true },
+  { key: 'spec', label: PROCESSING_DOC_COLUMNS[3], width: 19 },
+  { key: 'quantity', label: PROCESSING_DOC_COLUMNS[4], width: 7, align: 'right' },
+  { key: 'batch', label: PROCESSING_DOC_COLUMNS[5], width: 23 },
+  { key: 'remark', label: PROCESSING_DOC_COLUMNS[6], width: 12 },
 ]
 
 type ProcessingColumn = (typeof PROCESSING_COLUMN_META)[number] & { pct: number }
@@ -554,7 +548,6 @@ function SetBlock({
     craftMode ? `加工方式：${craftMode}` : '',
     washLabelJoinBandLine(snapshot) || washLabelJoinBandLine(item.processingInfo as never),
     ...fallbackExtraLines,
-    specialOptions ? `特殊选项：${specialOptions}` : '',
   ]
     .filter((line) => line !== '')
     .join('\n')
@@ -595,60 +588,81 @@ function SetBlock({
     }
   }
 
-  const showInstallRoom = installRoom !== '' && hasPrintField(fields, 'installRoom')
-  const installInTitle = showInstallRoom && hasPrintField(fields, 'setLabel')
-  const installInDetail = showInstallRoom && !installInTitle
+  const showSetLabel = hasPrintField(fields, 'setLabel')
   const colSpan = columns.length
 
   return (
-    <tbody className="processing-set" data-testid={`processing-doc-set-${index}`}>
-      {hasPrintField(fields, 'setLabel') && (
-        <tr className="processing-set-label">
-          <td colSpan={colSpan} className="border border-neutral-400 px-1.5 py-0.5 font-semibold">
-            <div className="flex items-center justify-between gap-2">
-              <span>第{index + 1}套/共{total}套</span>
-              {installInTitle && (
-                <span className="font-normal text-neutral-600" data-testid={`processing-doc-install-room-${index}`}>
-                  安装位置：{installRoom}
-                </span>
-              )}
-            </div>
-          </td>
-        </tr>
+    <div className="processing-set mb-1" data-testid={`processing-doc-set-${index}`}>
+      {showSetLabel && (
+        <div className="flex items-center justify-between gap-2 font-semibold text-[0.9em] leading-tight">
+          <span className="whitespace-nowrap">第{index + 1}套/共{total}套</span>
+          <span className="min-w-0 flex-1 flex flex-wrap items-center gap-x-3 text-neutral-600 font-normal">
+            <span
+              data-testid={`processing-doc-install-room-${index}`}
+              className="whitespace-nowrap"
+            >
+              安装位置：{installRoom || '/'}
+            </span>
+            <span
+              data-testid={`processing-doc-special-options-${index}`}
+              className="break-words"
+            >
+              特殊加工：{specialOptions || '/'}
+            </span>
+          </span>
+        </div>
       )}
-      <tr className="processing-data-row">
-        {columns.map((column) => (
-          <DocTd
-            key={column.key}
-            align={column.align}
-            nowrap={column.nowrap}
-            className={column.bold ? 'font-bold' : undefined}
-            testId={
-              column.key === 'curtainType'
-                ? 'processing-doc-curtain-type'
-                : column.key === 'size'
-                  ? 'processing-doc-size'
-                  : column.key === 'processing'
-                    ? 'processing-doc-combo'
-                    : column.key === 'spec'
-                      ? 'processing-doc-spec'
-                      : column.key === 'batch'
-                        ? 'processing-doc-batch'
-                        : undefined
-            }
-          >
-            {valueOf(column.key)}
-          </DocTd>
-        ))}
-      </tr>
-      {installInDetail && (
-        <tr data-testid={`processing-doc-sub-${index}`}>
-          <DocTd colSpan={colSpan} className="text-[0.85em] text-neutral-700">
-            <span data-testid={`processing-doc-install-room-${index}`}>安装位置：{installRoom}</span>
-          </DocTd>
-        </tr>
-      )}
-    </tbody>
+      <table
+        className="processing-doc-table w-full border-collapse"
+        style={{ tableLayout: 'fixed' }}
+      >
+        <colgroup>
+          {columns.map((column) => (
+            <col key={column.key} style={{ width: `${column.pct}%` }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <DocTh
+                key={column.key}
+                align={column.align}
+                className={`w-[${Math.round(column.pct)}%]`}
+              >
+                {column.key === 'quantity' ? quantityLabel : column.label}
+              </DocTh>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="processing-data-row">
+            {columns.map((column) => (
+              <DocTd
+                key={column.key}
+                align={column.align}
+                nowrap={column.nowrap}
+                className={column.bold ? 'font-bold' : undefined}
+                testId={
+                  column.key === 'curtainType'
+                    ? 'processing-doc-curtain-type'
+                    : column.key === 'size'
+                      ? 'processing-doc-size'
+                      : column.key === 'processing'
+                        ? 'processing-doc-combo'
+                        : column.key === 'spec'
+                          ? 'processing-doc-spec'
+                          : column.key === 'batch'
+                            ? 'processing-doc-batch'
+                            : undefined
+                }
+              >
+                {valueOf(column.key)}
+              </DocTd>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -659,16 +673,18 @@ function ProcessingHeaderField({
   value,
   enabled,
   testId,
+  labelClassName,
 }: {
   label: string
   value?: string | null
   enabled: boolean
   testId?: string
+  labelClassName?: string
 }) {
   if (!enabled) return <div />
   return (
     <div className="flex min-w-0 border-r border-neutral-400 last:border-r-0">
-      <div className="flex shrink-0 items-center border-r border-neutral-400 px-1.5 text-neutral-500 whitespace-nowrap">
+      <div className={cn('flex shrink-0 items-center border-r border-neutral-400 px-1.5 text-neutral-500 whitespace-nowrap', labelClassName)}>
         {label}
       </div>
       <div

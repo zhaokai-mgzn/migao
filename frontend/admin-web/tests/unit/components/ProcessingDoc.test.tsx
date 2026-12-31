@@ -1,4 +1,4 @@
-// case_ids: UI-061, UI-244
+// case_ids: UI-061, UI-244, UI-248
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
@@ -241,13 +241,14 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       />
     )
     const text = doc()?.textContent || ''
-    for (const label of ['订单日期', '客户', '电话', '地址', '备注', '制单人', '单号', '交付日期', '货运']) {
+    for (const label of ['下单日期', '客户', '电话', '地址', '备注', '制单人', '订单号', '加工单号', '交付日期', '货运']) {
       expect(text).toContain(label)
     }
     // 取值来自服务端字段（订单日期 = order.createdAt；交付日期 = 加工单交期；单号 = 加工单号）
     expect(text).toContain('2026-09-26')
     expect(text).toContain('2026-10-01')
     expect(text).toContain('PO260926-0007')
+    expect(text).toContain('CSO260926-0001')
     expect(text).toContain('张三')
     expect(text).toContain('13800000000')
     expect(text).toContain('物流 · 德邦')
@@ -334,7 +335,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       />
     )
     const firstSet = doc()?.querySelector('.processing-set')
-    const headers = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
+    const headers = Array.from(firstSet?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
       (th) => th.textContent?.trim()
     )
     expect(headers[0]).toBe('帘种')
@@ -451,7 +452,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     )
     const wash = cellText('processing-doc-combo')
     expect(wash).toContain('加工方式：韩褶 · 超高 · 双开 · 定型')
-    expect(wash).toContain('特殊选项：余料带回、绑带')
+    expect(cellText('processing-doc-special-options-0')).toBe('特殊加工：余料带回、绑带')
   })
 
   it('② issue #6869：备注列 = 商家手写的行级备注（`processingInfo.remark`）', () => {
@@ -628,7 +629,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(doc()?.textContent).toContain('张三')
   })
 
-  it('issue #10994：表头四行排布（客户/电话/地址；单号/交付日期/货运；订单日期/加工单号/制单人；备注单独一行），裁剪码在右侧', () => {
+  it('issue #11000：表头四行排布（客户/电话/地址；下单日期/交付日期/货运；订单号/加工单号/制单人；安装小区/备注），裁剪码在右侧', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
@@ -642,13 +643,17 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(row1.textContent).toContain('客户张三')
     expect(row1.textContent).toContain('电话13800000000')
     expect(row1.textContent).toContain('地址')
-    expect(row2.textContent).toContain('单号PO260926-0007')
+    expect(row2.textContent).toContain('下单日期2026-09-26')
     expect(row2.textContent).toContain('交付日期2026-10-01')
     expect(row2.textContent).toContain('货运')
-    expect(row3.textContent).toContain('订单日期2026-09-26')
+    expect(row3.textContent).toContain('订单号CSO260926-0001')
     expect(row3.textContent).toContain('加工单号PO260926-0007')
     expect(row3.textContent).toContain('制单人')
     expect(row4.textContent).toContain('备注')
+    // 与报价单同款列宽/对齐：行1 1/3 + max-content + 1fr；行2/行3 三列等宽、标签框固定宽
+    expect(row1.style.gridTemplateColumns).toBe('calc(33.3333%) max-content minmax(0px, 1fr)')
+    expect(row2.style.gridTemplateColumns).toBe('repeat(3, minmax(0px, 1fr))')
+    expect(row3.style.gridTemplateColumns).toBe('repeat(3, minmax(0px, 1fr))')
     const headerModule = screen.getByTestId('processing-header-module')
     expect(headerModule.style.height).toBe('26mm')
     const qr = screen.getByTestId('processing-doc-qr')
@@ -858,7 +863,7 @@ describe('水洗唛信息上单据：尺寸 / 褶法（issue #10166）', () => {
     expect(cellText('processing-doc-combo')).toContain('韩褶公式 52折')
     const size = document.querySelector('[data-testid="processing-doc-size"]')
     expect(size?.className).toContain('whitespace-nowrap')
-    expect(headerWidthOf('宽*高')).toBeGreaterThanOrEqual(12)
+    expect(headerWidthOf('宽*高')).toBe(9)
   })
 
   it('🔴 快照无褶法时回落到订单行 processingInfo（`formulaText` + `pleat_count`）；都缺 ⇒ `—`', () => {
@@ -969,7 +974,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     const blocks = Array.from(document.querySelectorAll('.processing-set'))
     expect(blocks).toHaveLength(3)
     for (const block of blocks) {
-      expect(doc()!.querySelectorAll('.processing-doc-table thead th')).toHaveLength(7)
+      expect(block.querySelectorAll('.processing-doc-table thead th')).toHaveLength(7)
       expect(block.querySelector('.processing-data-row')?.querySelectorAll('td')).toHaveLength(7)
     }
   })
@@ -1005,12 +1010,12 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
       <ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />
     )
     expect(screen.queryByTestId('processing-doc-install-community')).toBeNull()
-    expect(screen.queryByTestId('processing-doc-install-room-0')).toBeNull()
+    expect(cellText('processing-doc-install-room-0')).toBe('安装位置：/')
+    expect(cellText('processing-doc-special-options-0')).toBe('特殊加工：/')
     expect(doc()?.textContent).not.toContain('安装小区')
-    expect(doc()?.textContent).not.toContain('安装位置')
   })
 
-  it('#10006 表头安装小区与货运同排（信息规整）', () => {
+  it('issue #11000 表头安装小区与备注同排（行1/2/3 与报价单同宽同对齐）', () => {
     render(
       <ProcessingDoc
         order={buildOrder({
@@ -1022,9 +1027,9 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
       />
     )
     const row = screen.getByTestId('processing-doc-install-community').closest(
-      '[data-testid="processing-header-row-2"]'
+      '[data-testid="processing-header-row-4"]'
     )
-    expect(row?.textContent).toContain('货运')
-    expect(row?.textContent).toContain('快递 · 顺丰速运')
+    expect(row?.textContent).toContain('安装小区')
+    expect(row?.textContent).toContain('备注')
   })
 })

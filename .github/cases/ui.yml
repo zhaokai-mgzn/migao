@@ -9228,3 +9228,29 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-248
+    title: "加工单表头/每套排版对齐报价单：订单号/下单日期互换、每套字段表头、安装位置/特殊加工同报价单"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "车间/商家打印加工单查看表头与每套明细排版"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：加工单表头「单号」改为「订单号」并取订单号 orderNo；「订单日期」改为「下单日期」；订单号与下单日期互换位置（行2 下单日期/交付日期/货运，行3 订单号/加工单号/制单人）；加工单号仍取加工单号。执行点 = tests/unit/components/ProcessingDoc.test.tsx。"
+      - "判据 2（会红）：表头行1/行2/行3 网格列宽与报价单一致（行1 calc(100%/3)+max-content+1fr；行2/3 三列等宽，标签固定宽）。执行点 = tests/unit/components/ProcessingDoc.test.tsx。"
+      - "判据 3（会红）：每套独立表都渲染字段名表头；套头展示安装位置/特殊加工（缺值显示 /），列宽与间距同报价单（6/9/24/19/7/23/12、0.85em、1px 3px、1.25 行高）。执行点 = tests/unit/components/ProcessingDoc.test.tsx + tests/e2e/specs/orders/print-preview.spec.ts。"
+    skip_reason: "[backend-contract] 纯前端打印版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + e2e）"
+    merge_log: "2026-12-31 新增（issue #11000）：加工单表头字段/顺序/宽度对齐报价单；每套带表头、安装位置/特殊加工同报价单。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/doc-table-integrity-guard.test.tsx"
+        - "tests/e2e/specs/orders/print-preview.spec.ts"
+      ci:
+        - pr-check.yml
+      verifies: []

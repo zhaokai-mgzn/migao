@@ -1,4 +1,4 @@
-// case_ids: UI-027, UI-134, UI-062, UI-135, UI-190, UI-241
+// case_ids: UI-027, UI-134, UI-062, UI-135, UI-190, UI-241, UI-248
 /**
  * 打印链路（issue #5914）—— 真实浏览器判据。
  *
@@ -583,7 +583,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
 
   // 🔴 2026-12-23（issue #10453）：加工单纸面左上角恢复**整单裁剪码**（`/s/b/<加工单短码>`）。
   //    码值是服务端下发的 scan_url；码旁不印文字标签；扫描与网址的负责面不在此（真机验收另列）。
-  test('⑥-3 10 套加工单 A4 一页装下（issue #10475：单表头 + 合并附加信息行）', async ({ page }) => {
+  test('⑥-3 10 套加工单 A4 一页装下（issue #10475 / #11000：每套独立表头）', async ({ page }) => {
     await mockProductionPrintApi(page, { scanUrl: null, shortCode: null }, 10)
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
@@ -591,7 +591,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(
       page.locator('.print-preview-doc .processing-print-area')
     ).toHaveAttribute('data-density', 'compact')
-    await expect(page.locator('.print-preview-doc .processing-doc-table thead')).toHaveCount(1)
+    await expect(page.locator('.print-preview-doc .processing-doc-table thead')).toHaveCount(10)
     await expect(page.locator('.print-preview-doc .processing-set')).toHaveCount(10)
     await openPrintSettings(page)
     await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
