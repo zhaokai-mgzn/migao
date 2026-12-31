@@ -46,7 +46,7 @@ def normalize_calc_rules(
 
     - join_band：{key,label,source_kind,type,params:{strip_height}}；旧布尔入参仍兼容
       （自动补一条默认 15cm 规则）。
-    - extra_material：窗前条件 + 按开数加料；当前只支持 `height >= X` + `open_count`。
+    - extra_material：窗前条件 + 按量加料；当前支持 `height >= X` + `basis`（`open_count` 按开 / `fixed_1` 按套）。
     - 未知规则类型 / 参数非法 ⇒ ValueError（fail-closed，不静默忽略）。
     """
     rules = calc_rules or []
@@ -89,8 +89,9 @@ def normalize_calc_rules(
                 raise ValueError("extra_material.params.condition.value 必须是数字") from None
             if threshold < 0:
                 raise ValueError("extra_material 的窗高门槛不能为负数")
-            if params.get("basis", "open_count") != "open_count":
-                raise ValueError("extra_material 目前只支持 basis=open_count（按开数）")
+            basis = params.get("basis", "open_count")
+            if basis not in ("open_count", "fixed_1"):
+                raise ValueError("extra_material 的 basis 只支持 open_count（按开）/ fixed_1（按套）")
             try:
                 meters = float(params.get("meters_per_unit"))
             except (TypeError, ValueError):
@@ -103,6 +104,7 @@ def normalize_calc_rules(
                 "source_kind": raw.get("source_kind") or "special",
                 "type": "extra_material",
                 "threshold": threshold,
+                "basis": basis,
                 "meters_per_unit": meters,
             })
         else:
@@ -220,7 +222,7 @@ def evaluate_addon_calc_extras(
         })
     extra_total = join_extra
     for rule in extra_material_rules:
-        pieces = max(1, int(open_count or 1))
+        pieces = 1 if rule.get("basis") == "fixed_1" else max(1, int(open_count or 1))
         hit = float(window_height) >= float(rule["threshold"]) - _JOIN_EPS
         extra = round(pieces * rule["meters_per_unit"], 3) if hit else 0.0
         extra_total += extra
@@ -234,6 +236,7 @@ def evaluate_addon_calc_extras(
             "extra_meters": extra,
             "mode": "加料" if extra > 0 else "余料",
             "threshold": rule["threshold"],
+            "basis": rule.get("basis", "open_count"),
             "auto_extra_meters": extra,
         })
     if calc_extras:

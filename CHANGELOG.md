@@ -1,4 +1,10 @@
 # 变更日志
+### 特殊选项额外算料用料米数支持按套 / 按开计料（2026-12-31，issue #10987）
+
+- 生产设置 → 特殊选项「额外算料」弹窗新增「计料单位」（按套 / 按开）：按套时额外用料 = 每套米数（一套 = 一个订单行，不乘开数）；按开时沿用开数 × 每开米数。旧规则缺省仍按开。
+- 订单创建联动：额外用料并入总用料米数（基础 + 额外），费用小计随米数 × 面料单价联动；特殊选项对客价仍按元/套 × 套数计。
+- 判据：`frontend/admin-web/tests/unit/components/AddonRuleFields.test.tsx`、`frontend/admin-web/tests/unit/lib/tieback-auto-fee.test.ts`、`backend/ai-agent-service/tests/test_addon_calc_rules.py`、`backend/admin-api/src/test/java/com/migao/admin/service/OrderAddonRuleSchemaTest.java`。
+
 ### 加工单优化：头部加加工单号、备注单独一行、扫码加工；每套改为 7 列（2026-12-31，issue #10994）
 
 - 加工单头部新增「加工单号」字段（原「备注」位置），「备注」下移单独一行；头部高度 26mm。

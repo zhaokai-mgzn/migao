@@ -88,6 +88,23 @@ describe('绑带自动加工费 / 用料（issue #10507）', () => {
     expect(tiebackMaterialOf(line(2.5, 3, ['新式绑带']), config).extraMeters).toBe(0.6)
   })
 
+  it('计料单位按套：额外用料不乘开数（套 = 当前订单行）', () => {
+    const perSet: SpecialOptionGroup[] = [{
+      key: '绑带', names: ['布绑带'], customer_unit_price: 10, price_mixed: false,
+      order_enabled: true, wash_label_print: true, exclusive_group: '绑带',
+      calc_rule: { type: 'extra_material', params: {
+        condition: { field: 'height', op: '>=', value: 2.4 }, basis: 'fixed_1', meters_per_unit: 0.2,
+      } },
+    }]
+    const config = selectedTiebackConfig(perSet, line(2.5, 2, ['布绑带']) as never)!
+    expect(config.autoMaterialCountMode).toBe('per_set')
+    expect(tiebackMaterialOf(line(2.5, 2, ['布绑带']), config)).toEqual({
+      extraMeters: 0.2,
+      mode: '加料',
+      pieces: 1,
+    })
+  })
+
   it('额外用料并入 fabric_meters，基础米数保留为加工费米数；plan.meters 同步', () => {
     const config = selectedTiebackConfig(groups, line(2.5, 2, ['新式绑带']) as never)!
     const result = applyExtraMaterialsToCalc(calc(5.3, 4.9), line(2.5, 2, ['新式绑带']), config)!

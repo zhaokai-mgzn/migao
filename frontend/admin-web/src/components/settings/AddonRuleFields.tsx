@@ -5,12 +5,13 @@
  *
  * 商家只勾「参与额外算料」并填对应参数；规则类型由系统按对象给出：
  * - 加工项 → 按门幅分片：片数自动算，只填每片布带高度（默认 0.15 米）
- * - 特殊选项 → 按开数：窗高门槛 + 每开用料（绑带默认 2.4 米 / 0.2 米）
+ * - 特殊选项 → 按量加料：窗高门槛 + 计料单位（套 / 开）+ 每单位用料（绑带默认 2.4 米 / 0.2 米）
  *
  * 收费不在这里配置：加工项固定进「加工费组合」；特殊选项用表里的「对客价」。
  */
 import { useEffect, useState } from 'react'
 import { FIELD_CONTROL } from '@/components/ui/FormPanel'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 
 type Rule = Record<string, unknown> | null | undefined
 
@@ -42,6 +43,7 @@ function buildCalcRule(
   enabled: boolean,
   calcType: 'join_band' | 'extra_material',
   threshold: string,
+  basis: 'open_count' | 'fixed_1',
   meters: string,
   stripHeight: string,
 ): Record<string, unknown> | null {
@@ -56,7 +58,7 @@ function buildCalcRule(
     type: 'extra_material',
     params: {
       condition: { field: 'height', op: '>=', value: parseOptionalNumber(threshold) ?? 0 },
-      basis: 'open_count',
+      basis,
       meters_per_unit: parseOptionalNumber(meters) ?? 0,
     },
   }
@@ -69,7 +71,8 @@ export function summarizeAddonRules(calcRule?: Rule, _feeRule?: Rule): string {
     const condition = asRecord(params?.condition)
     const threshold = num(condition?.value)
     const meters = num(params?.meters_per_unit)
-    return `额外算料：窗高≥${threshold || '?'}m 每开+${meters || '?'}m`
+    const perSet = params?.basis === 'fixed_1'
+    return `额外算料：窗高≥${threshold || '?'}m 每${perSet ? '套' : '开'}+${meters || '?'}m`
   }
   if (calc?.type === 'join_band') {
     const params = asRecord(calc.params)
@@ -97,14 +100,17 @@ export default function AddonRuleFields({
 
   const [enabled, setEnabled] = useState<boolean>(calc != null && calc.type != null)
   const [threshold, setThreshold] = useState(num(calcCondition?.value, '2.4'))
+  const [basis, setBasis] = useState<'open_count' | 'fixed_1'>(
+    calcParams?.basis === 'fixed_1' ? 'fixed_1' : 'open_count',
+  )
   const [meters, setMeters] = useState(num(calcParams?.meters_per_unit, '0.2'))
   const [stripHeight, setStripHeight] = useState(num(calcParams?.strip_height, '0.15'))
   const calcType = initialType
 
   useEffect(() => {
-    onChange(buildCalcRule(enabled, calcType, threshold, meters, stripHeight))
+    onChange(buildCalcRule(enabled, calcType, threshold, basis, meters, stripHeight))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, threshold, meters, stripHeight])
+  }, [enabled, threshold, basis, meters, stripHeight])
 
   return (
     <div className="space-y-3 min-w-0" data-testid="addon-rule-fields">
@@ -125,7 +131,7 @@ export default function AddonRuleFields({
           <span className="mt-1 block text-xs leading-relaxed text-neutral-500">
             {calcType === 'join_band'
               ? '勾选后：片数按门幅自动算，每片布带再计入额外用料。'
-              : '勾选后：窗高达到门槛时，按订单开数计入额外用料。'}
+              : '勾选后：窗高达到门槛时，按所选单位（套 / 开）计入额外用料。'}
           </span>
         </span>
       </label>
@@ -149,7 +155,7 @@ export default function AddonRuleFields({
       )}
 
       {enabled && calcType === 'extra_material' && (
-        <div className="grid grid-cols-2 gap-3 [&>div]:min-w-0">
+        <div className="grid grid-cols-3 gap-3 [&>div]:min-w-0">
           <div>
             <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-threshold">
               窗高门槛（米）
@@ -164,8 +170,23 @@ export default function AddonRuleFields({
             />
           </div>
           <div>
+            <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-basis">
+              计料单位
+            </label>
+            <select
+              id="addon-basis"
+              data-testid="addon-basis"
+              value={basis}
+              onChange={(e) => setBasis(e.target.value === 'fixed_1' ? 'fixed_1' : 'open_count')}
+              className={SELECT_CONTROL}
+            >
+              <option value="open_count">按开</option>
+              <option value="fixed_1">按套</option>
+            </select>
+          </div>
+          <div>
             <label className="mb-1 block text-xs text-neutral-600" htmlFor="addon-meters">
-              每开用料（米）
+              每单位用料（米）
             </label>
             <input
               id="addon-meters"
@@ -196,7 +217,7 @@ export default function AddonRuleFields({
           {calcType === 'join_band' &&
             `每片布带 ${stripHeight || '0.15'} 米；片数按门幅/基础用料自动计算，额外用料 = 片数 × 每片高度。`}
           {calcType === 'extra_material' &&
-            `窗高 ≥ ${threshold || '?'} 米时，每开加 ${meters || '?'} 米；低于门槛不加。`}
+            `窗高 ≥ ${threshold || '?'} 米时，每${basis === 'fixed_1' ? '套' : '开'}加 ${meters || '?'} 米；低于门槛不加。`}
         </div>
       )}
     </div>

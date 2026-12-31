@@ -35,6 +35,30 @@ class OrderAddonRuleSchemaTest {
     }
 
     @Test
+    void validateCalcRule_acceptsPerSetBasis() {
+        List<ApiResponse.ErrorDetail> details = new ArrayList<>();
+        Map<String, Object> rule = OrderAddonRuleSchema.validateCalcRule(Map.of(
+                "type", "extra_material",
+                "params", Map.of(
+                        "condition", Map.of("field", "height", "op", ">=", "value", "2.4"),
+                        "basis", "fixed_1",
+                        "meters_per_unit", "0.2")), "calc_rule", details);
+        assertThat(details).isEmpty();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> params = (Map<String, Object>) rule.get("params");
+        assertThat(params.get("basis")).isEqualTo("fixed_1");
+
+        List<ApiResponse.ErrorDetail> bad = new ArrayList<>();
+        assertThat(OrderAddonRuleSchema.validateCalcRule(Map.of(
+                "type", "extra_material",
+                "params", Map.of(
+                        "condition", Map.of("field", "height", "op", ">=", "value", "2.4"),
+                        "basis", "per_meter",
+                        "meters_per_unit", "0.2")), "calc_rule", bad)).isNull();
+        assertThat(bad).isNotEmpty();
+    }
+
+    @Test
     void validateCalcRule_joinBandDefaultsStripHeight() {
         List<ApiResponse.ErrorDetail> details = new ArrayList<>();
         Map<String, Object> rule = OrderAddonRuleSchema.validateCalcRule(
