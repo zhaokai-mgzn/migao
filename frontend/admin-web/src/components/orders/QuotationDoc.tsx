@@ -386,7 +386,8 @@ export default function QuotationDoc({
               行1 客户/电话按内容收窄、地址拉长；issue #10961：行2（订单号/交付日期/物流）与
               行3（下单日期/备注/制单人）的六个信息框等宽，每行三字段分别等宽；
               issue #10971：行2/行3 六个字段名称框统一为「交付日期」宽度，行高固定时裁掉换行溢出，
-              避免第三行换行时字段边框超出表头底线。 */}
+              避免第三行换行时字段边框超出表头底线；issue #10985：行1 首列固定为 1/3 宽，使
+              「电话」左侧竖线与行2/行3 第 2 列（交付日期 / 备注）左侧竖线对齐，地址列仍拉长。 */}
           <div
             className="quotation-header-table flex w-full flex-col border border-neutral-400"
             style={{ height: '20mm' }}
@@ -400,7 +401,7 @@ export default function QuotationDoc({
                 style={{
                   gridTemplateColumns:
                     rowIdx === 0
-                      ? 'max-content max-content minmax(0, 1fr)'
+                      ? 'calc(100% / 3) max-content minmax(0, 1fr)'
                       : 'repeat(3, minmax(0, 1fr))',
                 }}
               >
