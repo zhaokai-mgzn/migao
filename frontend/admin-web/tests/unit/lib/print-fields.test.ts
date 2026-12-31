@@ -98,10 +98,11 @@ describe('打印字段平衡默认（issue #10491）', () => {
       expect(balanced.has('setLabel')).toBe(PRINT_FIELD_SCHEMA[doc].some((f) => f.id === 'setLabel'))
       expect(balanced.has('wash')).toBe(false)
       expect(balanced.has('gapNote')).toBe(false)
-      // issue #11003：加工单「加工方式 / 特殊选项」默认不上纸（与报价单水洗唛补充同口径，工艺加工格逐字一致）
+      // issue #11012：加工单「加工方式 / 特殊选项」字段已移除（工艺加工格与报价单逐字一致）
       expect(balanced.has('craft')).toBe(false)
+      expect(PRINT_FIELD_SCHEMA[doc].some((f) => f.id === 'craft')).toBe(false)
       const excluded = PRINT_FIELD_SCHEMA[doc].filter(
-        (f) => f.id === 'wash' || f.id === 'gapNote' || f.id === 'craft'
+        (f) => f.id === 'wash' || f.id === 'gapNote'
       ).length
       expect(balanced.size).toBe(allFieldIds(doc).length - excluded)
     }

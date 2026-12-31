@@ -308,7 +308,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(cells.slice(0, PROCESSING_DOC_COLUMNS.length)).toEqual([
       '布帘', // 帘种（issue #9989，第一列；`orderItemCurtainType` 唯一取值口）
       '3.2×2.6米', // 宽*高（issue #10166：与水洗唛同一取值口）
-      '韩褶 · 定高买宽\n加工方式：韩褶', // 工艺加工（issue #11003：与报价单同口径；全字段替身 ⇒ 加工方式补充行也在）
+      '韩褶 · 定高买宽', // 工艺加工（issue #11003 / #11012：与报价单同口径，不追加补充行）
       '2.8米\n0012—米白', // 门幅货号（门幅 + 货号—颜色）
       '12.5', // 用料(米)
       '—', // 批号（无快照行 ⇒ 未指派，显式占位）
@@ -397,7 +397,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
 
   it('🔴 加工项缺值 ⇒ 不印加工项行（表头仍在、不印占位、不再另起补位行；工艺加工格仍按报价单口径展示制作工艺）', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
-    expect(cellText('processing-doc-combo')).toBe('韩褶 · 定高买宽\n加工方式：韩褶')
+    expect(cellText('processing-doc-combo')).toBe('韩褶 · 定高买宽')
     expect(cellText('processing-doc-combo')).not.toContain('加工项：')
     const rows = Array.from(doc()?.querySelectorAll('.processing-data-row') ?? [])
     expect(rows).toHaveLength(1)
@@ -425,8 +425,8 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       />
     )
     expect(document.querySelector('[data-testid="processing-doc-craft"]')).toBeNull()
-    // 旧「工艺」行节点仍退场；issue #10183 起水洗唛同源的「加工方式」按快照上纸
-    expect(doc()?.textContent).toContain('加工方式：快照侧工艺')
+    // 旧「工艺」行节点退场；issue #11012 起加工单不再追加「加工方式」补充行
+    expect(doc()?.textContent).not.toContain('加工方式')
     // 快照行没带特殊选项 ⇒ 不印（水洗唛同读快照）
     expect(doc()?.textContent).not.toContain('特殊选项')
     // 加工类型 / 订单侧工艺值仍不上纸（不混第二份真值）
@@ -434,7 +434,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(doc()?.textContent).not.toContain('韩褶')
   })
 
-  it('🔴 水洗唛补充行：加工方式 / 特殊选项（issue #10183，快照同源）', () => {
+  it('🔴 水洗唛补充行不再进工艺加工格；特殊选项仍按快照在套头展示（issue #10183 / #11012）', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
@@ -452,9 +452,30 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
         })}
       />
     )
-    const wash = cellText('processing-doc-combo')
-    expect(wash).toContain('加工方式：韩褶 · 超高 · 双开 · 定型')
+    const cell = cellText('processing-doc-combo')
+    expect(cell).toBe('韩褶 · 定高买宽 · 双开\n超高')
+    expect(cell).not.toContain('加工方式')
     expect(cellText('processing-doc-special-options-0')).toBe('特殊加工：余料带回、绑带')
+  })
+  it('🔴 issue #11012：加工单「工艺加工」格不出现布料批次（批号有自己的列）', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder()}
+        processingOrder={buildProcessingOrder({
+          items: [
+            {
+              itemId: 'item-1',
+              batchNo: 'PC-20261023-0001',
+              craft: '韩褶',
+              processingItems: [{ name: '定型', quantity: 1 }],
+            } as unknown as ProcessingOrderItem,
+          ],
+        })}
+      />
+    )
+    expect(cellText('processing-doc-batch')).toBe('PC-20261023-0001')
+    expect(cellText('processing-doc-combo')).not.toContain('布料批次')
+    expect(cellText('processing-doc-combo')).not.toContain('PC-20261023-0001')
   })
 
   it('② issue #6869：备注列 = 商家手写的行级备注（`processingInfo.remark`）', () => {

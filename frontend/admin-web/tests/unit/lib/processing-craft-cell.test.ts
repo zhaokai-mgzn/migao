@@ -46,7 +46,7 @@ describe('单据「工艺加工」格共用取值口（issue #11003）', () => {
     expect(processingWashLines(item, snapshot)).toBe('加工方式：定型 · 超高')
   })
 
-  it('水洗唛补充行同源：加工方式 / 接高布带 / 选项额外用料 / 布料批次以 · 连接', () => {
+  it('水洗唛补充行同源：加工方式 / 接高布带 / 选项额外用料以 · 连接；不含布料批次', () => {
     const item = buildItem({
       craft: '韩褶',
       cuttingMode: '定高买宽',
@@ -58,7 +58,9 @@ describe('单据「工艺加工」格共用取值口（issue #11003）', () => {
     })
     const snapshot = { itemId: 'item-1', batchNo: 'PC-20261023-0001' } as unknown as ProcessingOrderItem
     expect(processingWashLines(item, snapshot)).toBe(
-      '加工方式：韩褶 · 双开 · 定型 · 接高布带: 0.75米 · 绑带: 0.4米 · 布料批次：PC-20261023-0001'
+      '加工方式：韩褶 · 双开 · 定型 · 接高布带: 0.75米 · 绑带: 0.4米'
     )
+    // issue #11012：布料批次不进共用补充行（加工单有独立批号列；报价单侧自己拼）
+    expect(processingWashLines(item, snapshot)).not.toContain('布料批次')
   })
 })

@@ -8,7 +8,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { installCommunityText, installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemQuantity, orderItemSku } from '@/lib/order-item-sku'
 // 工艺加工格：与报价单**共用**同一份取值/排版口（issue #11003）
-import { processingCraftCell, processingWashLines } from '@/lib/processing-craft-cell'
+import { processingCraftCell } from '@/lib/processing-craft-cell'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
 import {
   washLabelSize,
@@ -120,10 +120,11 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * - 取值源优先加工单**快照行**（`processingItems` / 算料输出都在它上面），缺快照才回落到订单行
  *   `processingInfo`（两者键名同源，`craftSpecRows()` 同时吃 camelCase / snake_case）——**不编造**。
  *
- * 🔴 **改判（issue #11003，用户 2026-12-31 截图）**：加工单「工艺加工」格改为与**报价单逐字一致**
- * —— 两单共用 `lib/processing-craft-cell.ts` 的同一份取值/排版口（制作工艺 ` · ` 连接 → 加工项
- * `、` 连接；韩褶公式 `（N折）`）；上面的「一行一条 / 加工类型独立一行」不再适用。
- * 「加工方式」补充行随「加工方式 / 特殊选项」字段（默认不上纸，勾选后与报价单水洗唛补充行同源）。
+ * 🔴 **改判（issue #11003 / #11012，用户 2026-12-31 截图）**：加工单「工艺加工」格改为与**报价单默认
+ * 打印字段逐字一致** —— 两单共用 `lib/processing-craft-cell.ts` 的同一份取值/排版口（制作工艺 ` · `
+ * 连接 → 加工项 `、` 连接；韩褶公式 `（N折）`）；上面的「一行一条 / 加工类型独立一行」不再适用。
+ * 加工单**不追加**任何水洗唛补充行（加工方式 / 特殊选项 / 布料批次）：加工方式已在制作工艺 + 加工项
+ * 里，批号有自己的列，特殊选项在套头展示。
  *
  * ## 纸面标题按作业单两型（issue #7891）
  *
@@ -550,14 +551,10 @@ function SetBlock({
     ]
       .filter((line) => line !== '')
       .join('\n') || MISSING
-  // issue #11003：工艺加工格与报价单**共用**同一份取值/排版口（逐字一致）；
-  // 水洗唛补充行（加工方式…）随「加工方式 / 特殊选项」字段，默认不上纸（与报价单 wash 同口径）
-  const processText = [
-    processingCraftCell(item, snapshot),
-    hasPrintField(fields, 'craft') ? processingWashLines(item, snapshot) : '',
-  ]
-    .filter((line) => line !== '')
-    .join('\n')
+  // issue #11003 / #11012：工艺加工格与报价单**共用**同一份取值/排版口（逐字一致）——
+  // 加工单不再追加水洗唛补充行（加工方式 / 布料批次）：加工方式已在制作工艺 + 加工项里，
+  // 批号有自己的「批号」列（用户 2026-12-31 截图：完全按报价单标准）
+  const processText = processingCraftCell(item, snapshot)
 
   const valueOf = (key: string): React.ReactNode => {
     switch (key) {

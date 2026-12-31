@@ -11,7 +11,7 @@
  *   - 「工艺」值已在加工项里出现 ⇒ 不重复印；
  *   - 用料公式为韩褶公式 ⇒ 展示 `韩褶公式（N折）`（缺折数不编数）；倍数法保持原文案。
  * - 行2 = 加工项名称以 `、` 连接（去掉「加工项：」前缀）。
- * - 水洗唛补充行（加工方式 / 接高布带 / 选项额外用料 / 布料批次）以 ` · ` 连接，
+ * - 水洗唛补充行（加工方式 / 接高布带 / 选项额外用料）以 ` · ` 连接，
  *   **是否上纸由各单据自己的打印字段决定**（报价单 `wash` / 加工单 `craft`），不在本模块判。
  *
  * 取值源：加工单**快照行**有值优先（issue #10183 快照同源），快照缺键回落订单行
@@ -21,7 +21,6 @@ import type { OrderItem, ProcessingOrderItem } from '@/types'
 import { orderItemSku } from './order-item-sku'
 import { processingItemsOf } from './processing-item-text'
 import {
-  washLabelBatchNo,
   washLabelCraftMode,
   washLabelJoinBandLine,
   washLabelOptionExtraLines,
@@ -107,19 +106,21 @@ export function processingCraftCell(
     .join('\n')
 }
 
-/** 水洗唛补充行（加工方式 / 接高布带 / 选项额外用料 / 布料批次）；空 ⇒ 空串（整行不渲染） */
+/**
+ * 水洗唛补充行（加工方式 / 接高布带 / 选项额外用料）；空 ⇒ 空串（整行不渲染）。
+ * 🔴 不含「布料批次」：加工单已有独立「批号」列，重复进「工艺加工」格就是同一真值两处投影；
+ * 报价单没有批号列，由报价单侧自行拼上（issue #11012）。
+ */
 export function processingWashLines(
   item: OrderItem,
   snapshot?: ProcessingOrderItem | null,
 ): string {
   const info = craftSourceInfo(item, snapshot)
   const craftMode = washLabelCraftMode(info as never)
-  const batchNo = washLabelBatchNo(snapshot)
   return [
     craftMode ? `加工方式：${craftMode}` : '',
     washLabelJoinBandLine(info as never),
     ...washLabelOptionExtraLines(info as never),
-    batchNo ? `布料批次：${batchNo}` : '',
   ]
     .filter((line) => line !== '')
     .join(' · ')

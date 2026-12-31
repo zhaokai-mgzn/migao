@@ -18,6 +18,7 @@ import { specialOptionsTextOf } from '@/lib/processing-item-text'
 import { processingCraftCell, processingWashLines } from '@/lib/processing-craft-cell'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
 import {
+  washLabelBatchNo,
   washLabelRemark,
   washLabelSize,
   washLabelSnapshotIndex,
@@ -518,7 +519,11 @@ function SetBlock({
   const manualFeeTotal = manualFeeTotalOf(feeDetail)
   // issue #11003：工艺加工格与加工单共用同一份取值/排版口（processing-craft-cell）
   const itemRemark = washLabelRemark(item.processingInfo as never)
-  const washLines = processingWashLines(item, snapshot)
+  // 布料批次只在报价单侧拼（报价单没有批号列；加工单有独立批号列，不再重复进工艺加工格，issue #11012）
+  const batchNo = washLabelBatchNo(snapshot)
+  const washLines = [processingWashLines(item, snapshot), batchNo ? `布料批次：${batchNo}` : '']
+    .filter((line) => line !== '')
+    .join(' · ')
   // issue #10921：去掉「制作工艺：」「加工项：」前缀，直接展示具体内容
   const processingCell = processingCraftCell(item, snapshot)
   const specLines = [

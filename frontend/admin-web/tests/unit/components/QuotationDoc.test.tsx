@@ -1,7 +1,7 @@
 // case_ids: UI-053, OR-072, UI-234, UI-235, UI-237, UI-238, UI-241, UI-250
 // @vitest-environment jsdom
 
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, act } from '@testing-library/react'
 
 // 组件在未注入收款码时会自取 `GET /api/admin/settings/payment-qrcodes` ——
@@ -17,10 +17,12 @@ vi.mock('@/lib/api', () => ({
 // 图片加载把收款码用例拖进 2s 超时（issue #7536）
 vi.mock('@/lib/qr-image', () => ({ trimWhiteMargin: (url: string) => Promise.resolve(url) }))
 // issue #10491：默认字段改为「平衡预选」；本文件专测单据渲染，统一给全字段替身，水洗唛等既有覆盖不降级
+const printFieldOverride = vi.hoisted(() => ({ value: null as Set<string> | null }))
 vi.mock('@/lib/print-fields-context', async () => {
   const { allFieldIds } = await import('@/lib/print-fields')
   return {
-    usePrintFields: (doc: 'quotation' | 'sales' | 'processing') => new Set(allFieldIds(doc)),
+    usePrintFields: (doc: 'quotation' | 'sales' | 'processing') =>
+      printFieldOverride.value ?? new Set(allFieldIds(doc)),
   }
 })
 
@@ -38,6 +40,9 @@ import {
   paperTextOf,
 } from '@/lib/print-doc-paper'
 import { paperLineSubtotal } from '@/lib/order-amount'
+afterEach(() => {
+  printFieldOverride.value = null
+})
 import type { Order, OrderItem, ProcessingOrder } from '@/types'
 /**
  * 报价单（可打印纸质文档，issue #4965）—— 照真实报价单 A4 制式（亿家纺织 CSO260918-03182）。
@@ -1033,7 +1038,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     })
   })
 
-  it('issue #11003：加工单与报价单「工艺加工」格逐字一致（同一份取值/排版口）', () => {
+  it('issue #11003：加工单与报价单「工艺加工」格逐字一致（同一份取值/排版口）', async () => {
     const order = buildOrder({
       items: [
         buildItem({
@@ -1063,17 +1068,25 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       processingOrderNo: 'JG-1',
       status: 'issued',
     } as ProcessingOrder
-    render(<QuotationDoc order={order} processingOrder={processingOrder} />)
-    const quotationCell =
-      doc()!.querySelector('.quotation-set tbody tr td:nth-child(3)')?.textContent ?? ''
-    cleanup()
-    render(<ProcessingDoc order={order} processingOrder={processingOrder} />)
-    const processingCell =
-      document.querySelector('[data-testid="processing-doc-combo"]')?.textContent ?? ''
-    expect(processingCell).toBe(quotationCell)
-    expect(processingCell).toBe(
-      '定高买宽 · 双开 · 单色 · 韩褶公式（24折）\n定型、韩褶\n加工方式：韩褶 · 双开 · 定型'
-    )
+    const { balancedFieldIds } = await import('@/lib/print-fields')
+    // 默认打印字段（报价单水洗唛补充默认不上纸）下两单「工艺加工」格逐字一致
+    printFieldOverride.value = new Set(balancedFieldIds('quotation'))
+    try {
+      render(<QuotationDoc order={order} processingOrder={processingOrder} />)
+      const quotationCell =
+        doc()!.querySelector('.quotation-set tbody tr td:nth-child(3)')?.textContent ?? ''
+      cleanup()
+      printFieldOverride.value = new Set(balancedFieldIds('processing'))
+      render(<ProcessingDoc order={order} processingOrder={processingOrder} />)
+      const processingCell =
+        document.querySelector('[data-testid="processing-doc-combo"]')?.textContent ?? ''
+      expect(processingCell).toBe(quotationCell)
+      expect(processingCell).toBe(
+        '定高买宽 · 双开 · 单色 · 韩褶公式（24折）\n定型、韩褶'
+      )
+    } finally {
+      printFieldOverride.value = null
+    }
   })
 
   it('issue #10923：门幅货号过长在格内换行（break-words + 保留两行结构），不溢出单元格', () => {
