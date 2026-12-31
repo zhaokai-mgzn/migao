@@ -1734,8 +1734,10 @@ describe('报价单底部商家地址 / 联系电话（issue #10911）', () => {
       </DocHeaderProvider>
     )
     const contact = screen.getByTestId('quotation-merchant-contact')
-    expect(contact.textContent).toContain('商家地址：杭州市西湖区验收路 1 号')
-    expect(contact.textContent).toContain('联系电话：0571-88886666')
+    // issue #11006：地址 / 联系电话分两行展示
+    expect(contact.children).toHaveLength(2)
+    expect(contact.children[0].textContent).toBe('商家地址：杭州市西湖区验收路 1 号')
+    expect(contact.children[1].textContent).toBe('联系电话：0571-88886666')
     const notice = screen.getByText(`温馨提示：${QUOTATION_FOOTER_NOTICE}`)
     expect(
       contact.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING
