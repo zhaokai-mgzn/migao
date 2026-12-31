@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-087, OR-089
+// case_ids: MC-243, OR-087, OR-089, UI-245
 /**
  * `lib/order-create/calc.ts` —— 下单页切片的**算料联动**（issue #8725 第一档）。
  *
@@ -7,7 +7,9 @@
  * 加工项数量恒等于面料米数（下限 1）、越界输入一律 `null`（绝不猜一个默认值）。
  */
 import { describe, it, expect } from 'vitest'
+import { SPECIAL_OPTIONS } from '@/lib/order-craft-fields'
 import {
+  autoFeatureRowsOf,
   buildLineProcessingInfo,
   calcInputOf,
   createEmptyLineItem,
@@ -306,5 +308,33 @@ describe('calc — 特殊选项单位/数量覆盖（issue #10908）', () => {
       加铅块: { unit: '开', quantity: 3 },
       加花边: { unit: '米' },
     })
+  })
+})
+
+describe('calc — 特殊选项与加工项完全独立（issue #10981）', () => {
+  it('遍历全部 SPECIAL_OPTIONS + 接高/接宽/拼次几何 ⇒ processingDetailsOf 不产生任何加工项', () => {
+    const line = createEmptyLineItem('g1')
+    line.craft.specialOptions = [...SPECIAL_OPTIONS]
+    line.planOverrides = { spliceTimes: 2, joinHeightM: 0.08, joinWidthM: 0.05 }
+    line.calc = {
+      plan: {
+        splice_times: 2,
+        splice_option: '拼2次',
+        join_height_m: 0.08,
+        join_width_m: 0.05,
+      },
+    } as never
+    expect(processingDetailsOf(line)).toEqual([])
+    expect(autoFeatureRowsOf(line).map((row) => row.name)).not.toContain('拼接')
+  })
+
+  it('手动勾选加工项「拼接」⇒ processingDetailsOf 含「拼接」（加工费组合由加工项驱动）', () => {
+    const line = createEmptyLineItem('g1')
+    line.craft.specialOptions = ['接高']
+    line.processingItems = [{ id: 'pi-splice', name: '拼接', unit: '米' } as never]
+    line.selectedProcessing = { 'pi-splice': { selected: true, qty: 1 } }
+    expect(processingDetailsOf(line)).toEqual([
+      { id: 'pi-splice', name: '拼接', quantity: 1, unit: '米' },
+    ])
   })
 })

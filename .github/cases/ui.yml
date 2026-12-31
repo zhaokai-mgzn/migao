@@ -9149,3 +9149,30 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-245
+    title: "新增订单页：特殊加工「接高」不再派生「拼接」加工项，加工费组合只由加工项驱动"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页勾选特殊加工「接高」，查看加工费组合与加工项"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：特殊加工勾选/推导「接高」后，提交 payload 的 processingItems 不含「拼接」，加工费组合不显示「拼接」。执行点 = frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx（判据 2/3）。"
+      - "判据 2（会红）：接宽几何发生、拼N次推导均不产生「拼接」加工项。执行点 = 同文件判据 1/4 + frontend/admin-web/tests/unit/lib/order-create/calc.test.ts。"
+      - "判据 3（会红）：手动勾选加工项「拼接」后 processingItems 含「拼接」；遍历全部 SPECIAL_OPTIONS 不产生任何加工项。执行点 = 同文件判据 5 + calc.test.ts 类级守卫。"
+      - "判据 4：自动特征 超高/超宽/倒幅 仍进 processingItems，且不含「拼接」。执行点 = 同文件判据 9/10/11。"
+    skip_reason: "[backend-contract] 纯前端表单联动逻辑，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-31 新增（issue #10981）：特殊加工与加工项完全独立，接高/接宽/拼N次不再派生拼接加工项，加工费组合只由加工项驱动。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/order-create/calc.test.ts"
+        - "frontend/admin-web/tests/unit/lib/craft-calc-request.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []

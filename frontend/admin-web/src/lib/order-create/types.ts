@@ -377,10 +377,8 @@ export type SaleForm = typeof SALE_FORM_FABRIC | typeof SALE_FORM_FINISHED
  */
 export interface SystemAutoFeatureRow {
   /**
-   * 特征 / 加工项名 —— **不再是** `AutoFeatureName`（issue #5230）：这一块除了服务端推算的
-   * 超高 / 超宽 / 倒幅与商家强制加的项，还要承载**派生加工项**「拼接」
-   * （它不在 `AUTO_FEATURE_NAMES` 里 —— 那一份清单是**手选控件要滤掉**的名字，
-   * 而拼接**必须留在手选列表**里：裁定 4「接高、拼接也允许人工加」）。
+   * 特征名 —— 服务端推算的超高 / 超宽 / 倒幅与商家强制加的项。
+   * 特殊选项不再派生「拼接」加工项（issue #10981：特殊选项与加工项完全独立）。
    */
   name: string
   source: '推算' | '手动加'
