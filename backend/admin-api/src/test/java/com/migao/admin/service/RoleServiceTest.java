@@ -324,6 +324,19 @@ class RoleServiceTest {
     }
 
     @Test
+    @DisplayName("issue #10998：平台 super_admin 岗位同样只读（不可编辑/删除）")
+    void superAdminRole_PlatformRoleAlsoReadonly() {
+        testRole.setCode("super_admin");
+        when(roleMapper.selectById("role-001")).thenReturn(testRole);
+        assertThatThrownBy(() -> roleService.updateRole("role-001", "新名称", null, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("超级管理员岗位不允许编辑");
+        assertThatThrownBy(() -> roleService.deleteRole("role-001"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("超级管理员岗位不允许删除");
+    }
+
+    @Test
     @DisplayName("issue #10998：超级管理员岗位不允许编辑")
     void updateRole_SuperAdminRejected() {
         when(roleMapper.selectById("role-001")).thenReturn(testRole);

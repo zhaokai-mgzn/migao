@@ -26,7 +26,7 @@ import { splitGroupsAtTopItemSlot } from '@/lib/menu-nav'
  */
 const DESCRIPTION_TOGGLE_MIN_CHARS = 60
 
-const isSuperAdminRole = (role: Role) => role.code === 'admin'
+const isSuperAdminRole = (role: Role) => role.code === 'admin' || role.code === 'super_admin'
 const roleDisplayName = (role: Role) => (isSuperAdminRole(role) ? '超级管理员' : role.name)
 
 export default function RolesPage() {

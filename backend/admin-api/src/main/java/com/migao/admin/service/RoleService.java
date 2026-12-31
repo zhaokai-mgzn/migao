@@ -838,7 +838,7 @@ public class RoleService {
 
     /** 企业超级管理员岗位（code=admin）：默认拥有企业最高权限，名称/权限不可编辑或删除（issue #10998） */
     private static boolean isSuperAdminRole(Role role) {
-        return role != null && "admin".equals(role.getCode());
+        return role != null && ("admin".equals(role.getCode()) || "super_admin".equals(role.getCode()));
     }
 
     private List<Permission> allPermissions() {
