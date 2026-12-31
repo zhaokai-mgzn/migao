@@ -13,17 +13,14 @@ import {
 } from '@/lib/order-fee-display'
 // issue #10903：工艺+加工列：制作工艺行取 sku.specRows（craftSpecRows 去门幅），
 // 加工项 / 特殊加工取 processing-item-text 同一份取值口
-import { processingItemsOf, specialOptionsTextOf } from '@/lib/processing-item-text'
+import { specialOptionsTextOf } from '@/lib/processing-item-text'
+// 工艺加工格：与加工单**共用**同一份取值/排版口（issue #11003）
+import { processingCraftCell, processingWashLines } from '@/lib/processing-craft-cell'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
 import {
-  washLabelBatchNo,
-  washLabelCraftMode,
-  washLabelJoinBandLine,
-  washLabelPleats,
   washLabelRemark,
   washLabelSize,
   washLabelSnapshotIndex,
-  washLabelOptionExtraLines,
 } from '@/lib/wash-label-content'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
 import { formatBusinessDate } from '@/lib/timezone'
@@ -516,78 +513,13 @@ function SetBlock({
   const quantity = numberOrNull(item.quantity)
   const processingFee = numberOrNull(item.processingFee) ?? 0
   const feeDetail = readFeeDetail(item.processingInfo)
-  const info =
-    item.processingInfo !== null &&
-    typeof item.processingInfo === 'object' &&
-    !Array.isArray(item.processingInfo)
-      ? (item.processingInfo as Record<string, unknown>)
-      : {}
   const manualFeeRows = manualFeeRowsOf(feeDetail)
   const manualFeeTotal = manualFeeTotalOf(feeDetail)
-  // issue #10903：制作工艺 + 加工项；特殊加工挪到套标题右侧固定展示
-  const processingNames = processingItemsOf(item.processingInfo)
-    .map((entry) => (typeof entry.name === 'string' ? entry.name.trim() : ''))
-    .filter((name) => name !== '')
-  // 褶数：优先取订单侧 pleatCount（兼容 snake_case）
-  const rawPleatCount = info.pleatCount ?? info.pleat_count
-  const pleatCount =
-    typeof rawPleatCount === 'number' && Number.isFinite(rawPleatCount) && rawPleatCount > 0
-      ? Math.floor(rawPleatCount)
-      : typeof rawPleatCount === 'string' && /^\d+$/.test(rawPleatCount.trim())
-        ? Number(rawPleatCount.trim())
-        : null
-  const formulaText =
-    (typeof info.formulaText === 'string' ? info.formulaText : '') ||
-    (typeof info.formula_text === 'string' ? info.formula_text : '')
-  const formulaRow = sku.specRows.find((row) => row.label === '用料公式')
-  const isFullnessFormula =
-    info.formula === 'fullness' ||
-    formulaText.startsWith('褶倍数') ||
-    (formulaRow?.value ?? '').includes('褶倍数')
-  const isPleatFormula =
-    !isFullnessFormula &&
-    (info.formula === 'pleat' ||
-      formulaText.startsWith('韩褶') ||
-      (formulaRow?.value ?? '').includes('韩褶'))
-  // issue #10921：韩褶公式直接展示具体折数（缺折数时不编数）；倍数法保持原文案、不追加具体倍数
-  const formulaDisplay = isPleatFormula
-    ? `韩褶公式${pleatCount !== null ? `（${pleatCount}折）` : ''}`
-    : null
-  // issue #10935：报价单工艺加工列不展示算料档位（标准/经济工艺）与对花信息
-  const CRAFT_FIELD_LABELS = ['工艺', '加工类型', '打开方式', '款式', '用料公式']
-  const craftEntries = sku.specRows
-    .filter((row) => CRAFT_FIELD_LABELS.includes(row.label))
-    // 「工艺」值（如韩褶）若已在加工项里出现 ⇒ 不重复印
-    .filter((row) => !(row.label === '工艺' && processingNames.includes(row.value.trim())))
-    .map((row) => {
-      if (row.label === '用料公式' && formulaDisplay !== null) {
-        return { label: row.label, value: formulaDisplay }
-      }
-      return { label: row.label, value: row.value }
-    })
-    .filter((entry) => entry.value.trim() !== '')
-  if (formulaDisplay !== null && !craftEntries.some((entry) => entry.label === '用料公式')) {
-    craftEntries.push({ label: '用料公式', value: formulaDisplay })
-  }
-  const processingText = processingNames.join('、')
-  const craftMode = washLabelCraftMode(item.processingInfo as never)
+  // issue #11003：工艺加工格与加工单共用同一份取值/排版口（processing-craft-cell）
   const itemRemark = washLabelRemark(item.processingInfo as never)
-  const batchNo = washLabelBatchNo(snapshot)
-  const washLines = [
-    craftMode ? `加工方式：${craftMode}` : '',
-    washLabelJoinBandLine(item.processingInfo as never),
-    ...washLabelOptionExtraLines(item.processingInfo as never),
-    batchNo ? `布料批次：${batchNo}` : '',
-  ]
-    .filter((line) => line !== '')
-    .join(' · ')
+  const washLines = processingWashLines(item, snapshot)
   // issue #10921：去掉「制作工艺：」「加工项：」前缀，直接展示具体内容
-  const processingCell = [
-    craftEntries.length > 0 ? craftEntries.map((entry) => entry.value).join(' · ') : '',
-    processingText,
-  ]
-    .filter((line) => line !== '')
-    .join('\n')
+  const processingCell = processingCraftCell(item, snapshot)
   const specLines = [
     sku.doorWidth.trim(),
     [sku.code.trim(), sku.color.trim()].filter((part) => part !== '').join('—'),

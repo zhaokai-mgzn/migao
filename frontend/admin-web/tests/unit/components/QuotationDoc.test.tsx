@@ -1,4 +1,4 @@
-// case_ids: UI-053, OR-072, UI-234, UI-235, UI-237, UI-238, UI-241
+// case_ids: UI-053, OR-072, UI-234, UI-235, UI-237, UI-238, UI-241, UI-250
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi } from 'vitest'
@@ -1031,6 +1031,49 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(screen.getByTestId('quotation-set-special-options-0').textContent).toBe('特殊加工：/')
       expect(docText()).not.toContain('加工项：—')
     })
+  })
+
+  it('issue #11003：加工单与报价单「工艺加工」格逐字一致（同一份取值/排版口）', () => {
+    const order = buildOrder({
+      items: [
+        buildItem({
+          processingInfo: {
+            curtainType: '布帘',
+            craft: '韩褶',
+            cuttingMode: '定高买宽',
+            openCount: 2,
+            isShaped: true,
+            style: '单色',
+            formula: 'pleat',
+            pleatCount: 24,
+            colorName: '月白',
+            doorWidth: '2.8米',
+            processingItems: [
+              { name: '定型', quantity: 6.3 },
+              { name: '韩褶', quantity: 6.3 },
+            ],
+          },
+        }),
+      ],
+    })
+    const processingOrder = {
+      id: 'po-1',
+      orderId: 'order-1',
+      orderNo: order.orderNo,
+      processingOrderNo: 'JG-1',
+      status: 'issued',
+    } as ProcessingOrder
+    render(<QuotationDoc order={order} processingOrder={processingOrder} />)
+    const quotationCell =
+      doc()!.querySelector('.quotation-set tbody tr td:nth-child(3)')?.textContent ?? ''
+    cleanup()
+    render(<ProcessingDoc order={order} processingOrder={processingOrder} />)
+    const processingCell =
+      document.querySelector('[data-testid="processing-doc-combo"]')?.textContent ?? ''
+    expect(processingCell).toBe(quotationCell)
+    expect(processingCell).toBe(
+      '定高买宽 · 双开 · 单色 · 韩褶公式（24折）\n定型、韩褶\n加工方式：韩褶 · 双开 · 定型'
+    )
   })
 
   it('issue #10923：门幅货号过长在格内换行（break-words + 保留两行结构），不溢出单元格', () => {
