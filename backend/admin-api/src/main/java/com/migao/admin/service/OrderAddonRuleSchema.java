@@ -76,9 +76,9 @@ public final class OrderAddonRuleSchema {
                 return null;
             }
             String basis = params.get("basis") == null ? BASIS_OPEN_COUNT : String.valueOf(params.get("basis")).trim();
-            if (!BASIS_OPEN_COUNT.equals(basis)) {
+            if (!BASIS_OPEN_COUNT.equals(basis) && !BASIS_FIXED_1.equals(basis)) {
                 details.add(BusinessException.detail(field + ".params.basis",
-                        "按量加料的计算基数只支持 open_count（按开数）"));
+                        "按量加料的计料单位只支持 open_count（按开）/ fixed_1（按套）"));
                 return null;
             }
             BigDecimal meters = decimal(params.get("meters_per_unit"));
@@ -89,7 +89,7 @@ public final class OrderAddonRuleSchema {
             }
             normalizedParams.put("condition", Map.of(
                     "field", "height", "op", ">=", "value", condValue));
-            normalizedParams.put("basis", BASIS_OPEN_COUNT);
+            normalizedParams.put("basis", basis);
             normalizedParams.put("meters_per_unit", meters);
         } else {
             BigDecimal stripHeight = params.get("strip_height") == null

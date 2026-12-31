@@ -27,6 +27,8 @@ export interface TiebackAutoConfig {
   autoFeeCountMode: TiebackCountMode
   autoMaterialPerPiece: number | null
   autoMaterialMinHeight: number | null
+  /** 用料米数的计料单位：per_open 按开数 / per_set 按套（固定 1 套 = 1 樘窗） */
+  autoMaterialCountMode: TiebackCountMode
   /** 通用算料规则类型（V280）：extra_material / join_band；缺省由旧字段推导。 */
   calcRuleType?: string | null
   /** 通用收费规则（V280）；缺省由旧 auto_fee_* 字段推导。 */
@@ -121,6 +123,7 @@ function materialRuleOf(group: SpecialOptionGroup): {
   calcRuleType: string | null
   perPiece: number | null
   minHeight: number | null
+  countMode: TiebackCountMode
 } {
   const calcRule = ruleOf(group.calc_rule)
   if (calcRule) {
@@ -130,6 +133,7 @@ function materialRuleOf(group: SpecialOptionGroup): {
       calcRuleType: typeof calcRule.type === 'string' ? calcRule.type : null,
       perPiece: finiteNumber(params?.meters_per_unit),
       minHeight: finiteNumber(condition?.value),
+      countMode: params?.basis === 'fixed_1' ? 'per_set' : 'per_open',
     }
   }
   // 旧 auto_material_* 只对绑带族生效（issue #10803：非绑带选项即使残留旧字段也不按绑带规则加料）
@@ -137,6 +141,7 @@ function materialRuleOf(group: SpecialOptionGroup): {
     calcRuleType: null,
     perPiece: isTiebackOption(group) ? finiteNumber(group.auto_material_per_piece) : null,
     minHeight: isTiebackOption(group) ? finiteNumber(group.auto_material_min_height) : null,
+    countMode: 'per_open',
   }
 }
 
@@ -197,6 +202,7 @@ export function tiebackConfigOf(
         : 'per_set',
     autoMaterialPerPiece: perPiece,
     autoMaterialMinHeight: minHeight,
+    autoMaterialCountMode: material.countMode,
     calcRuleType: material.calcRuleType,
     feeRule,
   }
@@ -240,7 +246,7 @@ export function tiebackMaterialOf(
   line: Pick<OrderLineItem, 'height' | 'craft'>,
   config: TiebackAutoConfig,
 ): { extraMeters: number; mode: TiebackCalcInfo['materialMode']; pieces: number } {
-  const pieces = tiebackOpenCount(line)
+  const pieces = config.autoMaterialCountMode === 'per_set' ? 1 : tiebackOpenCount(line)
   const height = heightOf(line)
   const perPiece = config.autoMaterialPerPiece
   const minHeight = config.autoMaterialMinHeight
