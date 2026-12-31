@@ -1,4 +1,4 @@
-// case_ids: AU-009
+// case_ids: AU-009, UI-246
 package com.migao.admin.controller;
 
 import com.migao.admin.config.GlobalExceptionHandler;
@@ -20,6 +20,11 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import com.migao.admin.security.SecurityUser;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import java.util.List;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -68,11 +73,20 @@ class TenantCodeSettingsTest {
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
         TenantContext.setTenantId(1L);
+        setRole("admin");
     }
 
     @AfterEach
     void tearDown() {
         TenantContext.clear();
+        SecurityContextHolder.clearContext();
+    }
+
+    private void setRole(String role) {
+        SecurityUser user = new SecurityUser("user-1", 1L, "13800000000",
+                List.of(role), List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
     }
 
     private void givenCurrentCode(String code) {
@@ -199,5 +213,38 @@ class TenantCodeSettingsTest {
         putCode("")
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.message").value("企业编码不能为空"));
+    }
+
+    // ======================== issue #10996：一次性修改 ========================
+
+    @Test
+    @DisplayName("issue #10996 企业编码已修改过（codeEditUsed=true）⇒ 再次修改 422")
+    void codeAlreadyEdited_rejected() throws Exception {
+        when(tenantMapper.selectById(1L)).thenReturn(
+                Tenant.builder().id(1L).name("甲公司").code("acme").codeEditUsed(true).status("active").build());
+
+        putCode("acme2")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.message").value("企业编码仅允许修改一次，后续不允许修改"));
+    }
+
+    @Test
+    @DisplayName("issue #10996 非超级管理员修改企业编码 ⇒ 403")
+    void nonAdminCannotEditCode() throws Exception {
+        givenCurrentCode("acme");
+        setRole("worker");
+
+        putCode("acme2")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.message").value("仅超级管理员可修改企业编码"));
+    }
+
+    @Test
+    @DisplayName("issue #10996 企业编码未变更时即使已修改过也允许保存（不消耗修改机会）")
+    void unchangedCodeAllowedAfterUsed() throws Exception {
+        when(tenantMapper.selectById(1L)).thenReturn(
+                Tenant.builder().id(1L).name("甲公司").code("acme").codeEditUsed(true).status("active").build());
+
+        putCode("acme").andExpect(status().isOk()).andExpect(jsonPath("$.data.codeEditUsed").value(true));
     }
 }

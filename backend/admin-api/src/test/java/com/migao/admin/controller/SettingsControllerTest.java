@@ -1,4 +1,4 @@
-// case_ids: ST-001, ST-003, UI-135
+// case_ids: ST-001, ST-003, UI-135, UI-246
 package com.migao.admin.controller;
 
 import com.migao.admin.config.TenantContext;
@@ -131,24 +131,22 @@ class SettingsControllerTest {
     class UpdateSettings {
 
         @Test
-        @DisplayName("更新租户名称 -> 200 返回更新后信息")
-        void updateName_returnsUpdated() throws Exception {
+        @DisplayName("修改租户名称 -> 422 公司名称不允许修改（issue #10996）")
+        void updateName_rejected() throws Exception {
             Tenant tenant = new Tenant();
             tenant.setId(1L);
             tenant.setName("旧名称");
             tenant.setCode("test");
             tenant.setIndustry("布艺");
             when(tenantMapper.selectById(1L)).thenReturn(tenant);
-            when(tenantMapper.update(any(), any())).thenReturn(1);
 
             Map<String, Object> body = Map.of("name", "新名称");
 
             mockMvc.perform(put("/api/admin/settings")
                             .contentType("application/json")
                             .content(objectMapper.writeValueAsString(body)))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.success").value(true))
-                    .andExpect(jsonPath("$.data.name").value("新名称"));
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.message").value("公司名称不允许修改"));
         }
 
         @Test
@@ -165,25 +163,22 @@ class SettingsControllerTest {
         }
 
         @Test
-        @DisplayName("通过 companyName 更新名称 -> 200")
-        void updateCompanyName_returnsUpdated() throws Exception {
+        @DisplayName("通过 companyName 修改名称 -> 422 公司名称不允许修改（issue #10996）")
+        void updateCompanyName_rejected() throws Exception {
             Tenant tenant = new Tenant();
             tenant.setId(1L);
             tenant.setName("旧名称");
             tenant.setCode("test");
             tenant.setIndustry("布艺");
             when(tenantMapper.selectById(1L)).thenReturn(tenant);
-            when(tenantMapper.update(any(), any())).thenReturn(1);
 
             Map<String, Object> body = Map.of("companyName", "新公司名");
 
             mockMvc.perform(put("/api/admin/settings")
                             .contentType("application/json")
                             .content(objectMapper.writeValueAsString(body)))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.success").value(true))
-                    .andExpect(jsonPath("$.data.name").value("新公司名"))
-                    .andExpect(jsonPath("$.data.companyName").value("新公司名"));
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.message").value("公司名称不允许修改"));
         }
 
         @Test
@@ -248,7 +243,7 @@ class SettingsControllerTest {
             when(tenantMapper.update(any(), any())).thenReturn(1);
 
             Map<String, Object> body = new java.util.HashMap<>();
-            body.put("companyName", "词元通达");
+            body.put("companyName", "测试租户");
             body.put("logo", "https://oss.example.com/logo.png");
             body.put("notificationEnabled", true);
             body.put("notificationEmail", "admin@migaozn.com");
