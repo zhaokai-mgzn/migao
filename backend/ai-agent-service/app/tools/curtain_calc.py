@@ -882,21 +882,13 @@ def mixed_patch_meters(
     return 0.0
 
 
-def mixed_patch_gap(
-    style: Optional[str],
-    special_options: Optional[List[str]] = None,
-    config: Optional[Dict[str, Any]] = None,
-) -> Optional[str]:
+def mixed_patch_gap(style: Optional[str], special_options: Optional[List[str]] = None, config: Optional[Dict[str, Any]] = None) -> Optional[str]:
     """**拼色款式下**未登记配布长度的拼次（如 `拼3次`）→ 该选项名；无缺口 → None。
+    ⚠️ 只在 `style == 拼色` 时判缺口（issue #10980）：单色款式下拼N次按 R3 走单色公式（只进工序/计件，没有配布段）；
+    `style` 必填，调用方无法忘记传款式。
 
-    ⚠️ 只在 `style == 拼色` 时判缺口（issue #10980）：`拼N次` 是几何分幅的特殊选项，
-    **单色款式**下按 R3 一律走单色公式（只进工序/计件，没有配布段）——
-    不看款式就拦截会让合法可选的 `拼3次` 在默认款式（单色）下单直接 400。
-    `style` 是必填入参（不设缺省），调用方无法忘记传款式。
-
-    判据与配布表**同源**：`mixed_times` 解析得出拼次 N，而 N 不在配置的
-    `per_fold_mixed_times` 里 ⇒ 缺口。**没有**平行的「未登记清单」可漂移
-    （改一处忘一处 = 将来加 `拼4次` 时静默退回单色口径 ⇒ 少算用料）。
+    判据与配布表**同源**：`mixed_times` 解析得出拼次 N，而 N 不在配置的 `per_fold_mixed_times` 里
+    ⇒ 缺口。**没有**平行的「未登记清单」可漂移（改一处忘一处 = 将来加 `拼4次` 时静默退回单色口径 ⇒ 少算用料）。
 
     为什么不猜：纸表表头只有「1个折 0.65 / 2个折 1.2」两行，`拼3次` 是**表外**项
     ⇒ 插值（0.65→1.2 线性外推）或退回单色 0.25 都是**发明口径**。调用方据此 fail-closed。
