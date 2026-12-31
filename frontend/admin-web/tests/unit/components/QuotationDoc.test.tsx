@@ -255,7 +255,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(headerModule.style.height).toBe('20mm')
       expect(headerModule.className).toContain('flex-col')
       expect((screen.getByAltText('收款码') as HTMLImageElement).className).toContain('h-[20mm]')
-      expect(row1.style.gridTemplateColumns).toContain('max-content max-content minmax(0px, 1fr)')
+      expect(row1.style.gridTemplateColumns).toContain('calc(33.3333%) max-content minmax(0px, 1fr)')
       expect(row2.style.gridTemplateColumns).toContain('repeat(3, minmax(0px, 1fr))')
       expect(row3.style.gridTemplateColumns).toContain('repeat(3, minmax(0px, 1fr))')
       // issue #10971：行2/行3 六个字段名称框统一为「交付日期」宽度；换行不溢出表头底线
