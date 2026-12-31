@@ -3,7 +3,7 @@ import { useClientListPage } from '@/lib/list-page'
 
 import { equivalentCodes } from '@/lib/permission-codes'
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Plus, Pencil, Trash2, Shield, AlertTriangle } from 'lucide-react'
+import { Plus, Pencil, Trash2, Shield, AlertTriangle, Eye } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastRequestError } from '@/lib/api-error'
 import { roleApi, permissionApi, workerPageCatalogApi } from '@/lib/api'
@@ -25,6 +25,9 @@ import { splitGroupsAtTopItemSlot } from '@/lib/menu-nav'
  * 给它一个「展开」按钮只是噪音。
  */
 const DESCRIPTION_TOGGLE_MIN_CHARS = 60
+
+const isSuperAdminRole = (role: Role) => role.code === 'admin'
+const roleDisplayName = (role: Role) => (isSuperAdminRole(role) ? '超级管理员' : role.name)
 
 export default function RolesPage() {
   // 岗位列表
@@ -66,6 +69,9 @@ export default function RolesPage() {
     description: '',
     permissionIds: [] as string[],
   })
+
+  // 查看岗位（issue #10998：超级管理员岗位只读查看，不提供编辑/删除）
+  const [viewingRole, setViewingRole] = useState<Role | null>(null)
 
   // 删除确认
   const [deleteTarget, setDeleteTarget] = useState<Role | null>(null)
@@ -515,25 +521,38 @@ export default function RolesPage() {
                     <Shield className="h-4 w-4 text-primary-600" />
                   </div>
                   <div>
-                    <h3 className="font-medium text-neutral-900">{role.name}</h3>
+                    <h3 className="font-medium text-neutral-900">{roleDisplayName(role)}</h3>
                     <p className="text-xs text-neutral-400">{role.code}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => handleEdit(role)}
-                    className="p-1.5 text-neutral-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
-                    title="编辑"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setDeleteTarget(role)}
-                    className="p-1.5 text-neutral-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-                    title="删除"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {isSuperAdminRole(role) ? (
+                    <button
+                      onClick={() => setViewingRole(role)}
+                      className="p-1.5 text-neutral-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
+                      title="查看"
+                      data-testid={`role-view-${role.code}`}
+                    >
+                      <Eye className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => handleEdit(role)}
+                        className="p-1.5 text-neutral-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
+                        title="编辑"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => setDeleteTarget(role)}
+                        className="p-1.5 text-neutral-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                        title="删除"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -595,7 +614,11 @@ export default function RolesPage() {
 
               <div className="flex items-center justify-between text-xs text-neutral-400">
                 <span>
-                  <Badge variant="info">{role.permissions?.length || 0} 个权限</Badge>
+                  {isSuperAdminRole(role) ? (
+                    <Badge variant="info">企业最高权限</Badge>
+                  ) : (
+                    <Badge variant="info">{role.permissions?.length || 0} 个权限</Badge>
+                  )}
                 </span>
                 <DateTimeCell value={role.createdAt} inline />
               </div>
@@ -675,6 +698,77 @@ export default function RolesPage() {
           </a>
         </div>
       </PageCard>
+
+      {/* 查看岗位（issue #10998）：超级管理员岗位只读查看，岗位名称与岗位权限不可编辑/删除 */}
+      <Modal
+        open={viewingRole !== null}
+        onClose={() => setViewingRole(null)}
+        title="查看岗位"
+        width={560}
+        footer={
+          <Button variant="secondary" onClick={() => setViewingRole(null)}>
+            关闭
+          </Button>
+        }
+      >
+        {viewingRole && (
+          <div className="space-y-4" data-testid="role-view-modal">
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 mb-1.5">岗位名称</label>
+              <input
+                type="text"
+                aria-label="岗位名称"
+                value={roleDisplayName(viewingRole)}
+                disabled
+                readOnly
+                className="w-full h-9 px-3 rounded border border-neutral-200 bg-neutral-50 text-sm text-neutral-500 cursor-not-allowed"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 mb-1.5">岗位编码</label>
+              <input
+                type="text"
+                aria-label="岗位编码"
+                value={viewingRole.code}
+                disabled
+                readOnly
+                className="w-full h-9 px-3 rounded border border-neutral-200 bg-neutral-50 text-sm text-neutral-500 cursor-not-allowed"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 mb-1.5">描述</label>
+              <textarea
+                aria-label="描述"
+                value={viewingRole.description || ''}
+                disabled
+                readOnly
+                className="w-full h-20 px-3 py-2 rounded border border-neutral-200 bg-neutral-50 text-sm text-neutral-500 cursor-not-allowed resize-none"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 mb-1.5">岗位权限</label>
+              {isSuperAdminRole(viewingRole) && (
+                <p className="mb-2 text-sm text-neutral-600" data-testid="role-view-super-admin-perms">
+                  企业最高权限（默认拥有全部权限）
+                </p>
+              )}
+              <div className="flex flex-wrap gap-1.5" data-testid="role-view-permissions">
+                {(viewingRole.permissions || []).map((permission) => (
+                  <span
+                    key={permission.id}
+                    className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs text-neutral-600"
+                  >
+                    {permission.name}
+                  </span>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-neutral-500">
+                岗位名称和岗位权限不允许编辑和删除
+              </p>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* 新增/编辑岗位对话框 */}
       <Modal

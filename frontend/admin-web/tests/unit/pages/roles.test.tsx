@@ -1,4 +1,4 @@
-// case_ids: HR-004, HR-005, HR-006, UI-028, UI-117
+// case_ids: HR-004, HR-005, HR-006, UI-028, UI-117, UI-247
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
@@ -187,7 +187,7 @@ describe('RolesPage', () => {
       expect(mockGetRoles).toHaveBeenCalled()
     })
     await waitFor(() => {
-      expect(screen.getByText('管理员')).toBeInTheDocument()
+      expect(screen.getByText('超级管理员')).toBeInTheDocument()
       expect(screen.getByText('客服')).toBeInTheDocument()
     })
   })
@@ -626,6 +626,36 @@ describe('RolesPage', () => {
         permissionIds: expect.arrayContaining(['p-product-view']),
       }))
     })
+  })
+  it('issue #10998：管理员岗位显示为超级管理员，仅提供查看按钮（无编辑/删除）', async () => {
+    render(<RolesPage />)
+    const card = await screen.findByTestId('role-card-admin')
+    expect(within(card).getByText('超级管理员')).toBeInTheDocument()
+    expect(within(card).getByText('企业最高权限')).toBeInTheDocument()
+    expect(within(card).queryByTitle('编辑')).toBeNull()
+    expect(within(card).queryByTitle('删除')).toBeNull()
+    expect(within(card).getByTitle('查看')).toBeInTheDocument()
+    // 其他岗位仍有编辑/删除
+    const customer = await screen.findByTestId('role-card-customer_service')
+    expect(within(customer).getByTitle('编辑')).toBeInTheDocument()
+    expect(within(customer).getByTitle('删除')).toBeInTheDocument()
+  })
+
+  it('issue #10998：点击查看打开只读岗位信息（名称/编码/描述禁用，权限仅展示，无保存）', async () => {
+    render(<RolesPage />)
+    const card = await screen.findByTestId('role-card-admin')
+    fireEvent.click(within(card).getByTitle('查看'))
+    const modal = await screen.findByTestId('role-view-modal')
+    expect(screen.getByText('查看岗位')).toBeInTheDocument()
+    const name = within(modal).getByLabelText('岗位名称') as HTMLInputElement
+    expect(name.value).toBe('超级管理员')
+    expect(name).toBeDisabled()
+    expect(within(modal).getByLabelText('岗位编码')).toBeDisabled()
+    expect(within(modal).getByLabelText('描述')).toBeDisabled()
+    expect(within(modal).getByTestId('role-view-super-admin-perms')).toHaveTextContent('企业最高权限')
+    expect(within(modal).getByTestId('role-view-permissions')).toHaveTextContent('商品列表')
+    expect(within(modal).queryByRole('button', { name: '保存' })).toBeNull()
+    expect(screen.getByRole('button', { name: '关闭' })).toBeInTheDocument()
   })
 })
 // ══════════════════════════════════════════════════════════════════════════════

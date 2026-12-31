@@ -575,6 +575,7 @@ public class RoleService {
         Page<Role> resultPage = roleMapper.selectPage(rolePage, wrapper);
 
         attachPermissions(resultPage.getRecords());
+        applySuperAdminDefaults(resultPage.getRecords());
 
         return PageResponse.of(resultPage.getTotal(), resultPage.getCurrent(), resultPage.getSize(), resultPage.getRecords());
     }
@@ -592,6 +593,7 @@ public class RoleService {
         List<Role> roles = roleMapper.selectList(wrapper);
 
         attachPermissions(roles);
+        applySuperAdminDefaults(roles);
 
         return roles;
     }
@@ -609,6 +611,7 @@ public class RoleService {
         }
         // 回填角色权限（角色管理页展示/回显勾选）
         role.setPermissions(getPermissionsByRoleId(role.getId()));
+        applySuperAdminDefaults(List.of(role));
         return role;
     }
 
@@ -683,6 +686,9 @@ public class RoleService {
     @Transactional(rollbackFor = Exception.class)
     public Role updateRole(String roleId, String name, String description, List<String> permissionIds) {
         Role role = getRoleById(roleId);
+        if (isSuperAdminRole(role)) {
+            throw BusinessException.validationError("超级管理员岗位不允许编辑");
+        }
 
         if (StringUtils.hasText(name)) {
             role.setName(name);
@@ -712,6 +718,9 @@ public class RoleService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteRole(String roleId) {
         Role role = getRoleById(roleId);
+        if (isSuperAdminRole(role)) {
+            throw BusinessException.validationError("超级管理员岗位不允许删除");
+        }
 
         // 检查是否有用户使用该角色
         LambdaQueryWrapper<UserRole> wrapper = new LambdaQueryWrapper<>();
@@ -824,6 +833,33 @@ public class RoleService {
                     rolePermissionMapper.insert(rp);
                 }
             }
+        }
+    }
+
+    /** 企业超级管理员岗位（code=admin）：默认拥有企业最高权限，名称/权限不可编辑或删除（issue #10998） */
+    private static boolean isSuperAdminRole(Role role) {
+        return role != null && "admin".equals(role.getCode());
+    }
+
+    private List<Permission> allPermissions() {
+        List<Permission> all = permissionMapper.selectList(null);
+        return all == null ? List.of() : all;
+    }
+
+    private void applySuperAdminDefaults(List<Role> roles) {
+        if (roles == null || roles.isEmpty()) {
+            return;
+        }
+        List<Permission> all = null;
+        for (Role role : roles) {
+            if (!isSuperAdminRole(role)) {
+                continue;
+            }
+            role.setName("超级管理员");
+            if (all == null) {
+                all = allPermissions();
+            }
+            role.setPermissions(new ArrayList<>(all));
         }
     }
 

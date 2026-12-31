@@ -1,4 +1,4 @@
-// case_ids: HR-004, HR-005, HR-006, HR-011, HR-012
+// case_ids: HR-004, HR-005, HR-006, HR-011, HR-012, UI-247
 package com.migao.admin.service;
 
 import com.migao.admin.dto.PageResponse;
@@ -129,7 +129,7 @@ class RoleServiceTest {
         assertThat(result).isNotNull();
         assertThat(result.getTotal()).isEqualTo(1);
         assertThat(result.getItems()).hasSize(1);
-        assertThat(result.getItems().get(0).getName()).isEqualTo("管理员");
+        assertThat(result.getItems().get(0).getName()).isEqualTo("超级管理员");
     }
 
     @Test
@@ -241,21 +241,35 @@ class RoleServiceTest {
                 .hasMessageContaining("历史角色");
     }
 
+    @Test
+    @DisplayName("issue #10998：超级管理员岗位名称归一为超级管理员且默认拥有全部权限")
+    void superAdminRole_displayNameAndAllPermissions() {
+        when(roleMapper.selectById("role-001")).thenReturn(testRole);
+        Permission p = Permission.builder().id("p-all").name("全部权限").code("all:test").build();
+        when(permissionMapper.selectList(any())).thenReturn(List.of(p));
+
+        Role result = roleService.getRoleById("role-001");
+
+        assertThat(result.getName()).isEqualTo("超级管理员");
+        assertThat(result.getPermissions()).extracting(Permission::getCode).contains("all:test");
+    }
+
     // ======================== updateRole 测试 ========================
 
     @Test
     @DisplayName("更新角色成功")
     void updateRole_Success() {
         // given
+        testRole.setCode("operator");
         when(roleMapper.selectById("role-001")).thenReturn(testRole);
         when(roleMapper.updateById(any(Role.class))).thenReturn(1);
 
         // when
-        Role result = roleService.updateRole("role-001", "超级管理员", "更新后的描述", null);
+        Role result = roleService.updateRole("role-001", "运营主管", "更新后的描述", null);
 
         // then
         assertThat(result).isNotNull();
-        assertThat(result.getName()).isEqualTo("超级管理员");
+        assertThat(result.getName()).isEqualTo("运营主管");
         assertThat(result.getDescription()).isEqualTo("更新后的描述");
         verify(roleMapper).updateById(any(Role.class));
     }
@@ -264,6 +278,7 @@ class RoleServiceTest {
     @DisplayName("更新角色 - 仅更新名称")
     void updateRole_OnlyName() {
         // given
+        testRole.setCode("operator");
         when(roleMapper.selectById("role-001")).thenReturn(testRole);
         when(roleMapper.updateById(any(Role.class))).thenReturn(1);
 
@@ -296,6 +311,7 @@ class RoleServiceTest {
     @DisplayName("删除角色成功")
     void deleteRole_Success() {
         // given
+        testRole.setCode("operator");
         when(roleMapper.selectById("role-001")).thenReturn(testRole);
         when(userRoleMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
         when(roleMapper.deleteById("role-001")).thenReturn(1);
@@ -308,9 +324,28 @@ class RoleServiceTest {
     }
 
     @Test
+    @DisplayName("issue #10998：超级管理员岗位不允许编辑")
+    void updateRole_SuperAdminRejected() {
+        when(roleMapper.selectById("role-001")).thenReturn(testRole);
+        assertThatThrownBy(() -> roleService.updateRole("role-001", "新名称", null, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("超级管理员岗位不允许编辑");
+    }
+
+    @Test
+    @DisplayName("issue #10998：超级管理员岗位不允许删除")
+    void deleteRole_SuperAdminRejected() {
+        when(roleMapper.selectById("role-001")).thenReturn(testRole);
+        assertThatThrownBy(() -> roleService.deleteRole("role-001"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("超级管理员岗位不允许删除");
+    }
+
+    @Test
     @DisplayName("删除角色失败 - 有用户使用该角色")
     void deleteRole_HasUsers() {
         // given
+        testRole.setCode("operator");
         when(roleMapper.selectById("role-001")).thenReturn(testRole);
         when(userRoleMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(3L);
 
