@@ -9203,3 +9203,28 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-247
+    title: "岗位权限页：管理员岗位改超级管理员，仅查看；默认企业最高权限；名称与权限不可编辑删除"
+    domains:
+      - ui
+      - settings
+    tier: normal
+    tags: [ui, settings, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "管理员进入岗位权限页查看超级管理员岗位"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：admin 岗位卡片显示「超级管理员」「企业最高权限」，无编辑/删除按钮，只有查看按钮；其他岗位仍有编辑/删除。执行点 = frontend/admin-web/tests/unit/pages/roles.test.tsx。"
+      - "判据 2（会红）：点击查看打开只读岗位弹窗，岗位名称/编码/描述禁用，权限仅展示，无保存按钮。执行点 = frontend/admin-web/tests/unit/pages/roles.test.tsx。"
+      - "判据 3（会红）：后端超级管理员岗位名称归一为超级管理员且默认返回全部权限；updateRole/deleteRole 对 admin 岗位返回 422 拒绝。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/RoleServiceTest.java。"
+    skip_reason: "[backend-contract] 岗位权限页展示与权限规则改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + admin-api 单测）"
+    merge_log: "2026-12-31 新增（issue #10998）：管理员岗位改名超级管理员并改为只读查看；默认企业最高权限；不可编辑/删除。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/roles.test.tsx"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/RoleServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []

@@ -5,6 +5,14 @@
 - 订单创建联动：额外用料并入总用料米数（基础 + 额外），费用小计随米数 × 面料单价联动；特殊选项对客价仍按元/套 × 套数计。
 - 判据：`frontend/admin-web/tests/unit/components/AddonRuleFields.test.tsx`、`frontend/admin-web/tests/unit/lib/tieback-auto-fee.test.ts`、`backend/ai-agent-service/tests/test_addon_calc_rules.py`、`backend/admin-api/src/test/java/com/migao/admin/service/OrderAddonRuleSchemaTest.java`。
 
+### 岗位权限页：超级管理员岗位只读查看（2026-12-31，issue #10998）
+
+- 「管理员」岗位在岗位权限页显示为「超级管理员」，默认拥有企业最高权限（后端返回全部权限）。
+- 超级管理员岗位卡片的编辑/删除按钮改为「查看」按钮；点击打开只读岗位信息弹窗（名称/编码/描述禁用、权限仅展示、无保存）。
+- 后端拒绝编辑/删除 admin 岗位（422 超级管理员岗位不允许编辑/删除）。
+- 单测同步；用例 UI-247。
+
+
 ### 加工单优化：头部加加工单号、备注单独一行、扫码加工；每套改为 7 列（2026-12-31，issue #10994）
 
 - 加工单头部新增「加工单号」字段（原「备注」位置），「备注」下移单独一行；头部高度 26mm。
