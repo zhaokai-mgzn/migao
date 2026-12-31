@@ -17,10 +17,8 @@ import AccessDenied from '@/components/common/AccessDenied'
 // 🔴 纸面 `ProcessingDoc` 自 issue #7274 起**不印**工序（用户裁定「工序细节不用在打印单上」）。
 import { orderApi, productionApi } from '@/lib/api'
 import { useRouteId } from '@/lib/use-route-id'
-import { Button, Loading, Modal, PageHeader, StatusBadge } from '@/components/ui'
+import { Button, Loading, Modal, PageHeader } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
-// 订单状态 chip 的单一真值（issue #8838：可操作区域卡头显示当前状态，与列表页同一口径）
-import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
 import { OrderProgressSteps, CloseOrderModal, VoidOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingDoc, OrderUrgencyPanel, PrintDocPreview } from '@/components/orders'
 import { canEditOrderContent } from '@/lib/order-edit-access'
 import { isFabricSaleLine } from '@/lib/sale-form'
@@ -81,12 +79,6 @@ import { cn } from '@/lib/utils'
 // 发货方式回填（issue #6254）：判定在 lib 里（本页只接线），口径 = 只透传**真采集到**的取值、
 // 未采集（NULL）返回 undefined = 未记录
 import { shippingMethodForEdit } from '@/lib/data-adapter'
-// 物流类型词表（issue #7850）：详情页「收货信息」块的**只读**读数 —— 复用 `lib/logistics.ts`
-// 的单一真值定义，**不新造第二份 express/logistics 中文词表**。
-// 🔴 用 `logisticsTypeText()`（枚举转中文、未登记原样回显、缺值 ⇒ null）而**不**用同文件的
-// `logisticsTypeLabel()`：后者是**表单**口径（缺值回落「快递」，下拉框需要一个可选中的值），
-// 印在只读面上会把「未登记」变成「快递」= 编值（#4419 既有裁定 / #6869 同族）。
-import { logisticsTypeText } from '@/lib/logistics'
 // 订单收款方式（issue #10357）：详情只读展示 + 确认付款弹窗选择
 import PaymentMethodField from '@/components/orders/PaymentMethodField'
 import { paymentMethodNeedsRemark, paymentMethodText, type OrderPaymentMethodFields } from '@/lib/payment-method'
@@ -940,14 +932,10 @@ export default function OrderDetailPage() {
               <div className="sm:col-span-2">
                 <InfoRow label="安装小区" value={order.installCommunity || '-'} />
               </div>
-              {/* 物流类型 / 物流公司（issue #7850）：下单页自 #5840 起把这两项当必填，服务端落在
-                  `orders.logistics_type` / `logistics_company` 两列并随详情读面下发，但本块此前只印
-                  收货人 / 电话 / 地址 ⇒ 商家在详情页看不出这一单走快递还是物流专线、哪家承运。
-                  缺值一律印 `-`（本页既有 `InfoRow` 纪律），**不臆造「快递」**。
-                  术语（issue #8080）：这一格印的是 `logistics_type` ⇒ 叫「物流类型」；
-                  「物流方式」在本系统里专指 `shippingMethod`（物流发货 / 无需物流），不能共用同一个词。 */}
-              <InfoRow label="物流类型" value={logisticsTypeText(order.logisticsType) ?? '-'} />
-              <InfoRow label="物流公司" value={order.logisticsCompany?.trim() || '-'} />
+              {/* 物流/快递（issue #10891）：物流类型与物流公司合并为一行，取值 = 新增订单页
+                  「常用物流/快递」的同一份数据（订单承运商 `logisticsCompany`），不另拼类型前缀。
+                  缺值印 `-`（本页既有 `InfoRow` 纪律），**不臆造「快递」**。 */}
+              <InfoRow label="物流/快递" value={order.logisticsCompany?.trim() || '-'} />
             </div>
           </section>
         </div>
@@ -1326,7 +1314,7 @@ function ConfirmModal({ open, title, message, loading, onClose, onConfirm, child
  */
 
 /** 打开打印层时默认选中的单据：销售单（每一单都必然用到的那张） */
-const DEFAULT_ORDER_PRINT_DOC: PrintTarget = 'sales'
+const DEFAULT_ORDER_PRINT_DOC: PrintTarget = 'quotation'
 
 interface OperationSectionProps {
   order: Order
@@ -1384,8 +1372,6 @@ function OperationSection({
     && processingOrder?.status !== 'outbound_completed'
   // 退款展示不再依赖 'refund' 状态：refundAmount > 0 即视为已退款（订单保持原状态）
   const refunded = (order.refundAmount ?? 0) > 0
-  // 状态 chip 与列表页同一份口径（producing / packed 的展示分支都在 `lib/status-chip.ts`）
-  const statusChip = orderStatusChipFor(order.status as string)
   const activeStatus =
     status === 'pending_payment' ||
     status === 'pending_shipment' ||
@@ -1502,16 +1488,9 @@ function OperationSection({
 
       {activeStatus && (
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-          {/* 左：当前状态 + 进度步骤（订单动线） */}
+          {/* 左：进度步骤（订单动线）；issue #10965：不再展示顶部状态标签（进度步骤已表达当前状态） */}
           <div data-testid="order-operation-flow" className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              {/* issue #10563 F15：状态文案/色调统一走 `lib/status-chip.ts`（与列表同一份真值源；
-                  不再为 pending_payment 硬编码第二套「待买家付款」+ 红色）。 */}
-              <span data-testid="order-status-badge">
-                <StatusBadge label={statusChip.label} color={chipToneClasses[statusChip.tone]} dot />
-              </span>
-            </div>
-            <div className="mt-4">
+            <div>
               <OrderProgressSteps
                 status={status}
                 // issue #3916：producing（生产中）独立真实状态，向导第 2 步显示「生产中」

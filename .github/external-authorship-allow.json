@@ -9,7 +9,8 @@
     "zhaokai-mgzn",
     "ciyuantongda",
     "github-actions[bot]",
-    "dependabot[bot]"
+    "dependabot[bot]",
+    "migao-ci-bot[bot]"
   ],
   "logins": [
     "zhaokai-mgzn",

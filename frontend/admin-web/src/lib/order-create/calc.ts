@@ -16,9 +16,7 @@ import {
   METERS_SOURCE_FORMULA,
   craftCalcParamsOf,
   defaultCraftCalcTier,
-  derivedJoinSpliceItemOf,
   effectiveCraftCalcFormula,
-  effectiveJoinSourceNamesOf,
   effectiveSpecialOptionsOf,
   JOIN_BAND_ITEM_NAME,
   type CraftPlanOverrides,
@@ -568,12 +566,11 @@ export function autoFeatureNoticesOf(line: OrderLineItem): AutoFeatureNotice[] {
 export const MANUAL_ADD_REASON = '系统未推算，商家手动加'
 
 /**
- * 该行**推导项裁决 / 落库 / 拼接派生**的**同一份**入参（issue #5230 收敛）——
- * 面板显示、`processingInfo.specialOptions`、**拼接派生**三处都经它 ⇒ 不可能各说各话。
+ * 该行**推导项裁决 / 落库**的**同一份**入参 ——
+ * 面板显示与 `processingInfo.specialOptions` 两处都经它 ⇒ 不可能各说各话。
  *
- * ⚠️ `joinWidthOverride`（人工加接宽）也要在场：它**不进** `specialOptions`（接宽没有选项出口，
- * 用户 2026-09-23 裁定「移除接宽逻辑」），但它是**拼接派生**的判据之一 ——
- * 漏一处就会出现「商家人工加了接宽、拼接却没进组合键」。
+ * ⚠️ **特殊选项与加工项完全独立**（issue #10981，用户 2026-12-31 裁定）：本入参不再参与
+ * 「拼接」加工项派生 —— 加工费组合只由加工项驱动。
  */
 export function derivedOptionInputOf(line: OrderLineItem) {
   return {
@@ -581,37 +578,19 @@ export function derivedOptionInputOf(line: OrderLineItem) {
     plan: line.calc?.plan,
     spliceTimesOverride: line.planOverrides?.spliceTimes,
     joinHeightOverride: line.planOverrides?.joinHeightM,
-    joinWidthOverride: line.planOverrides?.joinWidthM,
     rejectedOptions: line.rejectedDerivedOptions,
   }
 }
 
-/** 该行**手选控件**里是否勾了某个名字的加工项（手选优先：同一名字不得在组合键里算两次） */
-export function isHandPickedProcessingItem(line: OrderLineItem, name: string): boolean {
-  return line.processingItems.some(
-    (pi) => pi.name === name && line.selectedProcessing[pi.id]?.selected === true
-  )
-}
-
 /**
- * 派生加工项「拼接」那一行的**依据文案**（issue #5230）—— 说清是**接高还是接宽**带来的接缝，
- * 并照实写明「拼N次不派生」（商家核对判定时要看得见边界）。
- */
-export function joinSpliceReasonOf(line: OrderLineItem): string {
-  const names = effectiveJoinSourceNamesOf(derivedOptionInputOf(line))
-  return `${names.join(' / ')}发生 ⇒ 一幅帘由多块布接成，需拼接工序（派生自接高/接宽；拼N次不派生）`
-}
-
-/**
- * 系统识别块的**展示行** —— 系统推算的（含被不采纳的）+ 商家强制加的 + **派生加工项**。
+ * 系统识别块的**展示行** —— 系统推算的（含被不采纳的）+ 商家强制加的。
  *
  * 单一真值：推算一律走 {@link autoFeaturesOf}（**服务端判定**，issue #4976 包 2b ——
  * 用户裁定 B「判定移到服务端」）—— **本页不得出现第二份推导**
  * （静态判据钉住：页面里不得再出现本地判特征调用 `detectAutoFeatures(…)`）。
  *
- * ⚠️ **「拼接」是唯一走这一块的派生加工项**（issue #5230）：它进的是 `processingItems[]`
- * （顾客侧加工费组合键）而不是 `specialOptions` —— 与接高 / 接宽那两条**工序 + 计件**的通路
- * **并行且互斥**（同一件事的两笔账）。它同样可**不采纳**（`rejectedAutoFeatures` 按名留痕）。
+ * ⚠️ **不再派生「拼接」加工项**（issue #10981，用户 2026-12-31 裁定）：特殊选项与加工项
+ * 完全独立，加工费组合只由加工项驱动；需要「拼接」计价时由商家在加工项里手动勾选。
  */
 export function autoFeatureRowsOf(line: OrderLineItem): SystemAutoFeatureRow[] {
   const rejected = line.rejectedAutoFeatures ?? []
@@ -630,18 +609,6 @@ export function autoFeatureRowsOf(line: OrderLineItem): SystemAutoFeatureRow[] {
       source: '手动加',
       reason: MANUAL_ADD_REASON,
       rejected: false,
-    })
-  }
-  // 派生「拼接」（issue #5230 口径 3 / 判据 3、4、5、6、8）：
-  // 接高**生效**（在生效特殊选项里）或 接宽**发生**（缺口合法）⇒ 派生；两者都没有 / 接高被不采纳
-  // ⇒ 不派生；**拼N次不派生**（裁定边界）。商家已手工勾了拼接 ⇒ 不重复派生（同一名字只出现一次）。
-  const spliceItem = derivedJoinSpliceItemOf(derivedOptionInputOf(line))
-  if (spliceItem !== null && !isHandPickedProcessingItem(line, spliceItem)) {
-    rows.push({
-      name: spliceItem,
-      source: '推算',
-      reason: joinSpliceReasonOf(line),
-      rejected: rejected.includes(spliceItem),
     })
   }
   return rows
@@ -964,6 +931,20 @@ export function buildLineProcessingInfo(
     }
   }
   if (manualRows.length > 0) info.processingFeeManualRows = manualRows
+
+  // **本单特殊选项单位 / 数量覆盖**（issue #10908）：只落有效值（单位非空 / 数量为正），
+  // 键名与后端 `ProcessingFeeCalculator.specialOptionOverrides` 逐字一致 ⇒ 预览与提交同源。
+  const optionOverrides: Record<string, { unit?: string; quantity?: number }> = {}
+  for (const [name, raw] of Object.entries(line.specialOptionOverrides ?? {})) {
+    const trimmed = name.trim()
+    if (trimmed === '' || raw == null) continue
+    const entry: { unit?: string; quantity?: number } = {}
+    if (typeof raw.unit === 'string' && raw.unit.trim() !== '') entry.unit = raw.unit.trim()
+    const qty = raw.quantity == null ? null : Number(raw.quantity)
+    if (qty != null && Number.isFinite(qty) && qty > 0) entry.quantity = qty
+    if (Object.keys(entry).length > 0) optionOverrides[trimmed] = entry
+  }
+  if (Object.keys(optionOverrides).length > 0) info.specialOptionOverrides = optionOverrides
 
   return info
 }

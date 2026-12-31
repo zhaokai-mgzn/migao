@@ -2702,6 +2702,10 @@ export interface SystemSettings {
    * ⚠️ 前端**不自己写正则**：非法 / 被占用 / 保留字一律由服务端 422 的 message 说明原因。
    */
   code?: string
+  /** 企业编码是否已使用过唯一一次修改机会（issue #10996） */
+  codeEditUsed?: boolean
+  /** 当前用户是否可修改企业编码（超级管理员且尚未使用过修改机会） */
+  codeEditable?: boolean
 }
 
 /**

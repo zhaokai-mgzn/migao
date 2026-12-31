@@ -275,6 +275,7 @@
     "V278__add_customer_wash_label_title.sql": "sha256:bdd6810123f62b81c98d38980d400a17a247e56c3cc9775d8b6a38c8d38de546",
     "V279__unify_work_report_adjustments.sql": "sha256:53441b05c962100c31e590d606456952a302849287335c21631037fad0739dee",
     "V280__add_addon_calc_and_fee_rules.sql": "sha256:5556737287a0f85a04a484c0b4cef3921c4e495a3f64d7b8d55dc672a7b5b0be",
-    "schema.sql": "sha256:705ccb1dc93e3cc61b34190e468b7674f4b80663860f5e3b37fd62981ebedd2a"
+    "schema.sql": "sha256:bf256655657b6182daab4c49e6f4faf76eefdbc6d070d3db647831cebb0e65ca",
+    "V281__add_tenant_code_edit_used.sql": "sha256:ccf1381cd41551bc81cecf13bea66037c58766db50804655be118613d543e476"
   }
 }

@@ -1,4 +1,4 @@
-// case_ids: AU-009, ST-001, ST-003, ST-009, ST-010, UI-034, UI-037, UI-054, UI-064, PG-045, UI-217
+// case_ids: AU-009, ST-001, ST-003, ST-009, ST-010, UI-034, UI-037, UI-054, UI-064, PG-045, UI-217, UI-243, UI-246
 /**
  * 生产设置 `/settings` = **配置指挥台**（issue #6580）—— 页面形态与出口行为守卫。
  *
@@ -859,21 +859,30 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     await waitFor(() => expect(mockUpdatePaymentQrcode).toHaveBeenCalled())
   })
 
-  it('企业信息域：公司名称 / 企业编码 失焦即保存（#5899，无保存按钮）', async () => {
+  it('issue #10996：公司名称不可修改；企业编码首次可由超管修改一次，保存后立即锁定', async () => {
     mockUpdateSettings.mockResolvedValue({ data: {} })
+    mockGetSettings.mockResolvedValue(
+      ok({
+        companyName: '测试企业',
+        logo: '',
+        notificationEnabled: true,
+        code: 'migao',
+        codeEditable: true,
+        codeEditUsed: false,
+        batchDispatchEnabled: false,
+      }),
+    )
     renderEnterprise()
     const name = await screen.findByLabelText('公司名称')
-    expect(screen.queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
-    // issue #10805：静态「修改后自动保存」说明已移除
-    expect(screen.queryByText(/修改后自动保存/)).toBeNull()
+    expect(name).toBeDisabled()
+    expect(screen.getByText('公司名称不允许修改')).toBeInTheDocument()
     fireEvent.change(name, { target: { value: '生意管家布艺' } })
     fireEvent.blur(name)
-    await waitFor(() =>
-      expect(mockUpdateSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ companyName: '生意管家布艺' }),
-      ),
-    )
-    const code = screen.getByPlaceholderText('如 caiyuan')
+    expect(mockUpdateSettings).not.toHaveBeenCalledWith(expect.objectContaining({ companyName: '生意管家布艺' }))
+
+    const code = await screen.findByLabelText('企业编码')
+    expect(code).not.toBeDisabled()
+    expect(screen.getByText(/企业编码仅超级管理员可修改一次/)).toBeInTheDocument()
     fireEvent.change(code, { target: { value: 'caiyuan_home' } })
     fireEvent.blur(code)
     await waitFor(() =>
@@ -881,6 +890,42 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
         expect.objectContaining({ code: 'caiyuan_home' }),
       ),
     )
+    await waitFor(() => expect(code).toBeDisabled())
+    expect(screen.getByText('企业编码已修改过，后续不可再修改')).toBeInTheDocument()
+  })
+
+  it('issue #10996：企业编码已修改过（codeEditUsed）⇒ 不可编辑、失焦不保存', async () => {
+    mockGetSettings.mockResolvedValue(
+      ok({
+        companyName: '测试企业',
+        logo: '',
+        notificationEnabled: true,
+        code: 'migao',
+        codeEditable: false,
+        codeEditUsed: true,
+        batchDispatchEnabled: false,
+      }),
+    )
+    renderEnterprise()
+    const code = await screen.findByLabelText('企业编码')
+    expect(code).toBeDisabled()
+    fireEvent.change(code, { target: { value: 'other' } })
+    fireEvent.blur(code)
+    expect(mockUpdateSettings).not.toHaveBeenCalled()
+  })
+
+  it('issue #10996：公司基础信息整合在页面头部（Logo / 公司名称 / 企业编码），位于单据信息之前', async () => {
+    renderEnterprise()
+    const section = await screen.findByTestId('company-basic-info')
+    expect(section).toHaveTextContent('公司基础信息')
+    expect(within(section).getByText('Logo')).toBeInTheDocument()
+    expect(within(section).getByLabelText('公司名称')).toBeInTheDocument()
+    expect(within(section).getByLabelText('企业编码')).toBeInTheDocument()
+    expect(within(section).getByText('上传 Logo')).toBeInTheDocument()
+    const docPanel = await screen.findByTestId('stub-doc-headers')
+    expect(
+      section.compareDocumentPosition(docPanel) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
   })
 
   it('企业资料页：挂上「单据抬头」管理面板（issue #10373），并传入当前公司名称作为新增默认值', async () => {

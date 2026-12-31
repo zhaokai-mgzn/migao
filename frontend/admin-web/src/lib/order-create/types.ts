@@ -38,6 +38,12 @@ export interface ProductDetail extends Omit<Product, 'skus'> {
  * `id` 只活在页面行状态（供输入/删除定位），不随建单提交。
  * `quantity` 默认取当前行加工费米数（= 用料米数），添加后允许用户修改。
  */
+/** 本单特殊选项「单位 / 数量」覆盖（issue #10908；随 `processingInfo.specialOptionOverrides` 下发） */
+export interface SpecialOptionOverride {
+  unit?: string
+  quantity?: number | null
+}
+
 export interface ProcessingFeeManualRow {
   id: string
   /** 加工费名称（用户自填） */
@@ -217,6 +223,11 @@ export interface OrderLineItem {
    */
   processingFeeManualRows: ProcessingFeeManualRow[]
   /**
+   * 本单对特殊选项「单位 / 数量」的手改覆盖（issue #10908）—— 只活在行状态，
+   * 由 `buildLineProcessingInfo` 落 `processingInfo.specialOptionOverrides`（`null`/空 ⇒ 不写）。
+   */
+  specialOptionOverrides?: Record<string, SpecialOptionOverride>
+  /**
    * 商家**手改过**打开方式（issue #4493 的宽→开数联动）——落在**行状态**里，
    * 不放组件内 state（收起/展开重挂不丢）。手改过 ⇒ 改宽**不得覆盖**。
    */
@@ -277,8 +288,6 @@ export interface OrderLineItem {
    * 此后**不再被推导覆盖**。
    */
   cuttingModeTouched: boolean
-  /** 接高布带自定义加工费行被用户删除过（页面态；防止自动补回；接高布带失效时重置） */
-  joinBandFeeRowDismissed?: boolean
   /** 绑带自动加工费行被用户删除过（页面态；防止自动补回；取消绑带/关闭自动费时重置） */
   tiebackFeeRowDismissed?: boolean
   /** V280：按选项展示名记录自动加工费行被用户删除过（多选项各自一行） */
@@ -368,10 +377,8 @@ export type SaleForm = typeof SALE_FORM_FABRIC | typeof SALE_FORM_FINISHED
  */
 export interface SystemAutoFeatureRow {
   /**
-   * 特征 / 加工项名 —— **不再是** `AutoFeatureName`（issue #5230）：这一块除了服务端推算的
-   * 超高 / 超宽 / 倒幅与商家强制加的项，还要承载**派生加工项**「拼接」
-   * （它不在 `AUTO_FEATURE_NAMES` 里 —— 那一份清单是**手选控件要滤掉**的名字，
-   * 而拼接**必须留在手选列表**里：裁定 4「接高、拼接也允许人工加」）。
+   * 特征名 —— 服务端推算的超高 / 超宽 / 倒幅与商家强制加的项。
+   * 特殊选项不再派生「拼接」加工项（issue #10981：特殊选项与加工项完全独立）。
    */
   name: string
   source: '推算' | '手动加'

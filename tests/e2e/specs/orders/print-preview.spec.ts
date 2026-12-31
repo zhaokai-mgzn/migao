@@ -1,4 +1,4 @@
-// case_ids: UI-027, UI-134, UI-062, UI-135, UI-190
+// case_ids: UI-027, UI-134, UI-062, UI-135, UI-190, UI-241
 /**
  * 打印链路（issue #5914）—— 真实浏览器判据。
  *
@@ -161,8 +161,8 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
 
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-preview')).toBeVisible()
-    // 默认选中的就是销售单（241×140）
-    await expect(page.getByTestId('print-preview-doc-sales')).toHaveAttribute('aria-pressed', 'true')
+    // issue #10945：默认定位报价单（A4）
+    await expect(page.getByTestId('print-preview-doc-quotation')).toHaveAttribute('aria-pressed', 'true')
     // 不再有「会生成 PDF 并在新标签页打开」的事前提示
     await expect(page.getByTestId('print-preview-hint')).toHaveCount(0)
 
@@ -175,23 +175,23 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     expect(await page.evaluate(() => (window as unknown as { __openCalls: number }).__openCalls)).toBe(0)
     expect(
       await page.evaluate(() => (window as unknown as { __marks: string[] }).__marks),
-    ).toEqual(['sales'])
+    ).toEqual(['quotation'])
     await expect(page.getByText(/已在新标签页打开/)).toHaveCount(0)
 
-    // @page 来自介质矩阵：默认 241×140；打印态只有销售单这一份上纸
+    // @page 来自介质矩阵：报价单 A4；打印态只有报价单这一份上纸
     const pageCss = await readStyleText(page)
-    expect(pageCss).toContain('@page { size: 241mm 140mm; margin: 0; }')
+    expect(pageCss).toContain('@page { size: A4; margin: 0; }')
     const after = await readPageRules(page)
     expect(after.count, `实测 @page 规则：${JSON.stringify(after.rules)}`).toBe(1)
     await page.emulateMedia({ media: 'print' })
     await page.waitForTimeout(600)
-    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toBeVisible()
-    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toHaveAttribute(
+    await expect(page.locator('body > .quotation-print-area[data-print-target="quotation"]')).toBeVisible()
+    await expect(page.locator('body > .quotation-print-area[data-print-target="quotation"]')).toHaveAttribute(
       'data-print-media',
-      'continuous-241x140'
+      'a4'
     )
-    await expect(page.locator('.print-preview-doc .sales-print-area')).toBeHidden()
-    await expect(page.locator('.quotation-print-area[data-print-target="quotation"]')).toHaveCount(0)
+    await expect(page.locator('.print-preview-doc .quotation-print-area')).toBeHidden()
+    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toHaveCount(0)
   })
 
   test('①-4 销售单纸型可选（issue #9868 / #10567）：切 A4 ⇒ 纸框 210×297mm + @page A4；切回 241×140 ⇒ @page 241×140（真 Chrome）', async ({ page }) => {
@@ -208,6 +208,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
 
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-preview')).toBeVisible()
+    await page.getByTestId('print-preview-doc-sales').click()
     await openPrintSettings(page)
     // 默认 = 针式连续纸 241×140（选择器可见、可点、文案不露介质 id）
     const choice = page.getByTestId('print-media-choice')
@@ -246,6 +247,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await page.reload()
     await expect(page.getByTestId('order-print-entry')).toBeVisible()
     await page.getByTestId('order-print-entry').click()
+    await page.getByTestId('print-preview-doc-sales').click()
     await openPrintSettings(page)
     await expect(page.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('print-preview-media')).toContainText('210mm × 297mm')
@@ -302,7 +304,10 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview-doc-labels')).toHaveCount(0)
     await openPrintSettings(page)
 
-    // 换单据 = 换预览：纸型读数跟着换（销售单三联纸 241×140 → 报价单 A4 210×297）
+    // issue #10945：默认报价单（A4）；换销售单 = 三联纸 241×140；换回报价单 = A4 210×297
+    await expect(page.getByTestId('print-preview-media')).toContainText('210mm × 297mm')
+    await expect(page.getByTestId('print-preview-doc-quotation')).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('print-preview-doc-sales').click()
     await expect(page.getByTestId('print-preview-media')).toContainText('241mm × 140mm')
     await page.getByTestId('print-preview-doc-quotation').click()
     await expect(page.getByTestId('print-preview-media')).toContainText('210mm × 297mm')
@@ -363,6 +368,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await mockOrderApi(page, baseOrder(12))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
+    await page.getByTestId('print-preview-doc-sales').click()
     await openPrintSettings(page)
 
     const media = page.getByTestId('print-preview-media')
@@ -407,6 +413,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-preview')).toBeVisible()
+    await page.getByTestId('print-preview-doc-sales').click()
 
     await page.getByTestId('print-preview-capture').click()
     await expect(page.getByText(/已复制|已改为下载/)).toBeVisible()
@@ -591,7 +598,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
   })
 
-  test('⑤ 加工单左上角整单裁剪码（issue #10453：有 scan_url 就出码、码旁不印文字）', async ({ page }) => {
+  test('⑤ 加工单左上角整单裁剪码（issue #10453：有 scan_url 就出码；issue #10994 码下印「扫码加工」）', async ({ page }) => {
     const scan: { scanUrl: string | null; shortCode: string | null } = {
       scanUrl: 'https://app.migaozn.com/s/b/7K3M9QP2',
       shortCode: '7K3M9QP2',
@@ -613,7 +620,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     // 左上角出码（有码即出），码值逐字取服务端 `scan_url`；码旁不印文字标签；短码不上纸
     await expect(preview.locator('[data-testid="processing-doc-qr"]')).toHaveCount(1)
     await expect(preview.locator('[data-testid="processing-doc-qr-svg"] title')).toHaveText(scan.scanUrl!)
-    await expect(preview.locator('[data-testid="processing-doc-qr-label"]')).toHaveCount(0)
+    await expect(preview.locator('[data-testid="processing-doc-qr-label"]')).toHaveText('扫码加工')
     await expect(preview.locator('[data-testid="processing-doc-qr-placeholder"]')).toHaveCount(0)
     const paperText = await paper.evaluate((el) => {
       const clone = el.cloneNode(true) as Element
@@ -629,6 +636,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await mockOrderApi(page, baseOrder(2))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
+    await page.getByTestId('print-preview-doc-sales').click()
     const preview = page.getByTestId('print-preview')
     await expect(preview).toBeVisible()
     await expect(preview.locator('[data-testid="sales-work-order-qr"]')).toHaveCount(0)

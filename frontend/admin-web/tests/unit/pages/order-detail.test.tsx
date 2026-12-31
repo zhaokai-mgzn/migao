@@ -1,4 +1,4 @@
-// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, OR-080, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078, OR-079, PP-024, OR-082
+// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, OR-080, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078, OR-079, PP-024, OR-082, UI-241
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useEffect } from 'react'
 import { render, cleanup, screen, waitFor, fireEvent, within } from '@testing-library/react'
@@ -26,7 +26,6 @@ import dayjs from 'dayjs'
 import { markErrorToastShown } from '@/lib/api-error'
 import { printStationApi } from '@/lib/api-print-stations'
 import { fetchLocalPrinters, fetchLocalPrintStation, sendLocalPrint } from '@/lib/local-print-agent'
-import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
 
 // 打印设置（2026-12-16 简化）：技术参数/打印机登记默认收起 —— 读纸型明细前先展开。
 // 幂等：已展开时再点不会把它收起（设置面板跨单据切换保持展开）。
@@ -691,11 +690,13 @@ describe('OrderDetailPage', () => {
       expect(screen.queryByTestId('print-preview-doc-processing')).toBeNull()
       expect(screen.queryByTestId('print-preview-doc-labels')).toBeNull()
 
-      // 默认销售单（三联纸 241×140）
-      expect(screen.getByTestId('print-preview-doc-sales')).toHaveAttribute('aria-pressed', 'true')
-      expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
+      // issue #10945：默认定位报价单（A4）
+      expect(screen.getByTestId('print-preview-doc-quotation')).toHaveAttribute('aria-pressed', 'true')
+      expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
 
-      // 换成报价单：预览与纸型跟着换，但**仍然没出纸**
+      // 换成销售单再换回报价单：预览与纸型跟着换，但**仍然没出纸**
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
+      expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
       await user.click(screen.getByTestId('print-preview-doc-quotation'))
       expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
       expect(printSpy).not.toHaveBeenCalled()
@@ -834,6 +835,7 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
 
       // 站点默认（sales · 241×140 → HP）优先于本机默认（TSC），且不依赖远程打印站权限
       await waitFor(() =>
@@ -898,9 +900,9 @@ describe('OrderDetailPage', () => {
       await waitFor(() =>
         expect(vi.mocked(printStationApi.createLocalPage)).toHaveBeenCalledWith({
           printerName: 'TSC TTP-244 Pro',
-          docTarget: 'sales',
+          docTarget: 'quotation',
           orderId: 'test-order-123',
-          mediaId: 'continuous-241x140',
+          mediaId: 'a4',
         }),
       )
       await waitFor(() =>
@@ -912,9 +914,9 @@ describe('OrderDetailPage', () => {
       expect(printSpy).not.toHaveBeenCalled()
       // issue #10368：本机打印成功也要写订单打印流水
       await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
-      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0]).toMatchObject({ docType: 'sales' })
+      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0]).toMatchObject({ docType: 'quotation' })
       expect(
-        JSON.parse(localStorage.getItem('migao.print.destination.sales.continuous-241x140') ?? 'null'),
+        JSON.parse(localStorage.getItem('migao.print.destination.quotation.a4') ?? 'null'),
       ).toMatchObject({ kind: 'local', printerName: 'TSC TTP-244 Pro' })
     } finally {
       printSpy.mockRestore()
@@ -1026,17 +1028,17 @@ describe('OrderDetailPage', () => {
       expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledWith({
         stationId: 5,
         printerName: 'HP LaserJet Pro MFP M126a',
-        docTarget: 'sales',
+        docTarget: 'quotation',
         orderId: 'test-order-123',
-        mediaId: 'continuous-241x140',
+        mediaId: 'a4',
       }),
     )
     expect(printSpy).not.toHaveBeenCalled()
     // issue #10368：打印站下发成功也要写订单打印流水
     await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
-    expect(mockRecordPrintLogs.mock.calls[0][1].docs[0]).toMatchObject({ docType: 'sales' })
+    expect(mockRecordPrintLogs.mock.calls[0][1].docs[0]).toMatchObject({ docType: 'quotation' })
     expect(
-      JSON.parse(localStorage.getItem('migao.print.destination.sales.continuous-241x140') ?? 'null'),
+      JSON.parse(localStorage.getItem('migao.print.destination.quotation.a4') ?? 'null'),
     ).toMatchObject({ kind: 'station', stationId: 5, printerName: 'HP LaserJet Pro MFP M126a' })
     } finally {
       printSpy.mockRestore()
@@ -1075,6 +1077,7 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
 
       // 销售单绑定打印站 A
       await user.selectOptions(
@@ -1259,6 +1262,7 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
       // 不再有「会生成 PDF 并在新标签页打开」的事前提示
       expect(screen.queryByTestId('print-preview-hint')).toBeNull()
       await user.click(screen.getByTestId('print-preview-print'))
@@ -1317,6 +1321,7 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
 
       // ① 默认 = 针式连续纸 241×140；选择器可访问（radiogroup + radio），文案是人话、不露介质 id
       const choice = screen.getByTestId('print-media-choice')
@@ -1362,6 +1367,7 @@ describe('OrderDetailPage', () => {
       const user2 = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user2.click(screen.getByTestId('order-print-entry'))
+      await user2.click(screen.getByTestId('print-preview-doc-sales'))
       expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
       expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
       expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
@@ -1380,6 +1386,7 @@ describe('OrderDetailPage', () => {
     const user = userEvent.setup()
     await screen.findAllByText(mockOrder.orderNo)
     await user.click(screen.getByTestId('order-print-entry'))
+    await user.click(screen.getByTestId('print-preview-doc-sales'))
     expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
     expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
     expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
@@ -1388,12 +1395,16 @@ describe('OrderDetailPage', () => {
     )
   })
 
-  it('纸型选择器只给销售单：其它单据（报价单）不出现，行为逐字不变（issue #9868）', async () => {
+  it('纸型选择器只给销售单：默认报价单不出现，切销售单才出现（issue #9868 / #10945）', async () => {
     mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
     render(<OrderDetailPage />)
     const user = userEvent.setup()
     await screen.findAllByText(mockOrder.orderNo)
     await user.click(screen.getByTestId('order-print-entry'))
+    // issue #10945：默认定位报价单（A4），无销售单纸型选择器
+    expect(screen.queryByTestId('print-media-choice')).toBeNull()
+    expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
+    await user.click(screen.getByTestId('print-preview-doc-sales'))
     expect(screen.getByTestId('print-media-choice')).toBeInTheDocument()
     await user.click(screen.getByTestId('print-preview-doc-quotation'))
     expect(screen.queryByTestId('print-media-choice')).toBeNull()
@@ -1408,6 +1419,7 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-sales'))
       await user.click(screen.getByTestId('print-media-option-a4'))
 
       // 联合打印：候选 = 报价单 → 销售单（顺序即出纸顺序）
@@ -1581,7 +1593,7 @@ describe('OrderDetailPage', () => {
     })
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待付款')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '确认付款' })).toBeInTheDocument()
     })
     expect(screen.queryByRole('button', { name: '退款' })).not.toBeInTheDocument()
   })
@@ -1625,7 +1637,7 @@ describe('OrderDetailPage', () => {
     })
     mockConfirmPayment.mockResolvedValue({ data: { success: true } })
     render(<OrderDetailPage />)
-    await waitFor(() => expect(screen.getByText('待付款')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: '确认付款' })).toBeInTheDocument())
     expect(screen.getByText('微信')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '确认付款' }))
@@ -1656,7 +1668,7 @@ describe('OrderDetailPage', () => {
     mockConfirmPayment.mockRejectedValue(stockError)
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待付款')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '确认付款' })).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: '确认付款' }))
     await user.click(screen.getByRole('button', { name: '确定' }))
@@ -1680,7 +1692,7 @@ describe('OrderDetailPage', () => {
     mockConfirmPayment.mockRejectedValue(new Error('client-side error'))
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待付款')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '确认付款' })).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: '确认付款' }))
     await user.click(screen.getByRole('button', { name: '确定' }))
@@ -1699,7 +1711,7 @@ describe('OrderDetailPage', () => {
     })
     render(<OrderDetailPage />)
     await waitFor(() => {
-      expect(screen.getByText('待付款')).toBeInTheDocument()
+      expect(screen.getByTestId('edit-order-content')).toBeInTheDocument()
     })
 
     const entry = screen.getByTestId('edit-order-content')
@@ -2015,32 +2027,30 @@ describe('OrderDetailPage', () => {
   // 术语（issue #8080）：标签必须是「物流类型」—— 「物流方式」在本系统里专指 `shippingMethod`
   // （物流发货 / 无需物流），拿它印 `logistics_type` 就是同一个词两套口径。
   // 负控：把 label 改回「物流方式」⇒ 下面 `findByText` 超时。
-  it('#7850: 收货信息块显示服务端下发的物流类型与物流公司（express ⇒ 快递）', async () => {
+  it('#10891: 收货信息块用一行「物流/快递」显示承运商（与新增订单页常用物流/快递同一份数据）', async () => {
     mockGetOrder.mockResolvedValue({
       data: { data: { ...mockOrder, logisticsType: 'express', logisticsCompany: '顺丰' } },
     })
     render(<OrderDetailPage />)
 
-    // 行 = InfoRow 的 div（标签 span + 取值 span）；整行文本逐字断言 ——
-    // 只断言「页面上出现过快递」会是空断言（别的块也可能带同名文案，看不出是本块读数）
-    const typeRow = await screen.findByText('物流类型：')
-    expect(typeRow.parentElement?.textContent).toBe('物流类型：快递')
-    expect(screen.getByText('物流公司：').parentElement?.textContent).toBe('物流公司：顺丰')
+    // 行 = InfoRow 的 div（标签 span + 取值 span）；整行文本逐字断言
+    const row = await screen.findByText('物流/快递：')
+    expect(row.parentElement?.textContent).toBe('物流/快递：顺丰')
+    // 合并后不再保留单独两行
+    expect(screen.queryByText('物流类型：')).toBeNull()
+    expect(screen.queryByText('物流公司：')).toBeNull()
     // 负控（issue #8080）：这一格不得再叫「物流方式」（那是发货方式的专名）
     expect(screen.queryByText('物流方式：')).toBeNull()
   })
 
-  it('#7850: 物流类型 / 物流公司缺值 ⇒ 两格印 `-`，不得臆造「快递」', async () => {
-    // 存量单形态：两列都没值（后端 NULL）—— 与默认夹具同形，但**显式**写出来，
-    // 免得日后改默认夹具把这条缺值面悄悄测成「有值面」
+  it('#10891: 物流/快递缺值 ⇒ 印 `-`，不得臆造「快递」', async () => {
     mockGetOrder.mockResolvedValue({
       data: { data: { ...mockOrder, logisticsType: null, logisticsCompany: null } },
     })
     render(<OrderDetailPage />)
 
-    const typeRow = await screen.findByText('物流类型：')
-    expect(typeRow.parentElement?.textContent).toBe('物流类型：-')
-    expect(screen.getByText('物流公司：').parentElement?.textContent).toBe('物流公司：-')
+    const row = await screen.findByText('物流/快递：')
+    expect(row.parentElement?.textContent).toBe('物流/快递：-')
     // 负控：本夹具没有任何物流真值 ⇒ 整页不得出现被臆造出来的「快递」
     expect(screen.queryByText('快递')).toBeNull()
   })
@@ -2215,11 +2225,13 @@ describe('OrderDetailPage', () => {
       render(<OrderDetailPage />)
 
       const operation = await screen.findByTestId('order-operation-region')
+      await within(operation).findByRole('button', { name: '确认收货' })
       const flow = within(operation).getByTestId('order-operation-flow')
       const primary = within(operation).getByTestId('order-operation-primary')
       const secondary = within(operation).getByTestId('order-operation-secondary')
 
-      expect(within(flow).getByText('已发货')).toBeInTheDocument()
+      expect(within(flow).queryByTestId('order-status-badge')).toBeNull()
+      expect(within(flow).getByTestId('order-progress')).toBeInTheDocument()
       expect(within(primary).getByRole('button', { name: '确认收货' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '退款' })).toBeInTheDocument()
       // 打印仍是卡头唯一入口
@@ -2233,11 +2245,13 @@ describe('OrderDetailPage', () => {
       render(<OrderDetailPage />)
 
       const operation = await screen.findByTestId('order-operation-region')
+      await within(operation).findByRole('button', { name: '确认付款' })
       const flow = within(operation).getByTestId('order-operation-flow')
       const primary = within(operation).getByTestId('order-operation-primary')
       const secondary = within(operation).getByTestId('order-operation-secondary')
 
-      expect(within(flow).getByText('待付款')).toBeInTheDocument()
+      expect(within(flow).queryByTestId('order-status-badge')).toBeNull()
+      expect(within(flow).getByTestId('order-progress')).toBeInTheDocument()
       expect(within(primary).getByRole('button', { name: '确认付款' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '修改订单' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '关闭订单' })).toBeInTheDocument()
@@ -2250,11 +2264,13 @@ describe('OrderDetailPage', () => {
       render(<OrderDetailPage />)
 
       const operation = await screen.findByTestId('order-operation-region')
+      await within(operation).findByRole('button', { name: '发货' })
       const flow = within(operation).getByTestId('order-operation-flow')
       const primary = within(operation).getByTestId('order-operation-primary')
       const secondary = within(operation).getByTestId('order-operation-secondary')
 
-      expect(within(flow).getByText('待发货')).toBeInTheDocument()
+      expect(within(flow).queryByTestId('order-status-badge')).toBeNull()
+      expect(within(flow).getByTestId('order-progress')).toBeInTheDocument()
       expect(within(primary).getByRole('button', { name: '发货' })).toBeInTheDocument()
       expect(within(secondary).getByRole('button', { name: '退款' })).toBeInTheDocument()
     })
@@ -2328,16 +2344,13 @@ describe('OrderDetailPage', () => {
 
   // ===== issue #10563：状态文案/色调同源 + 唯一 primary =====
   describe('状态文案/色调与列表同源 + 唯一 primary（issue #10563 F11/F15）', () => {
-    it('详情状态 chip 走 orderStatusChipFor：全部可操作后端状态逐项一致（不再硬编码「待买家付款」）', async () => {
+    it('issue #10965：订单操作区不再渲染顶部状态标签（待付款等），进度步骤仍在', async () => {
       for (const status of ['pending', 'confirmed', 'producing', 'shipped', 'completed'] as const) {
         mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status } } })
-        const expected = orderStatusChipFor(status)
         const view = render(<OrderDetailPage />)
-        const badge = await screen.findByTestId('order-status-badge')
-        const chip = within(badge).getByText(expected.label)
-        for (const cls of chipToneClasses[expected.tone].split(/\s+/)) {
-          expect(chip.className, `${status} 的 tone 类`).toContain(cls)
-        }
+        const operation = await screen.findByTestId('order-operation-region')
+        expect(within(operation).queryByTestId('order-status-badge')).toBeNull()
+        expect(within(operation).getByTestId('order-operation-flow')).toBeInTheDocument()
         view.unmount()
       }
     })

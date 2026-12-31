@@ -63,7 +63,10 @@ export default function RowActionLink({
   disabledStyle = 'faint',
   hitArea = 'compact',
   title,
+  'aria-label': ariaLabel,
+  'aria-pressed': ariaPressed,
   'data-testid': testId,
+  'data-write-exit': dataWriteExit,
 }: {
   children: React.ReactNode
   onClick: () => void
@@ -91,7 +94,13 @@ export default function RowActionLink({
   hitArea?: RowActionLinkHitArea
   /** 禁用时的原因（原生 `title`，悬停可见）—— 平铺后与旧的 ⋯ 菜单项同一口径 */
   title?: string
+  /** 可读名（行内开关等需要带上「哪一项」上下文的动作必须传，issue #10960） */
+  'aria-label'?: string
+  /** 切换型动作的按压态（`true`/`false`）；普通动作不传（issue #10960） */
+  'aria-pressed'?: boolean
   'data-testid'?: string
+  /** 配置域写面出口标记（原生于行内动作时也要透传到 DOM，issue #10960） */
+  'data-write-exit'?: string
 }) {
   const sizes: Record<RowActionLinkSize, string> = { xs: 'text-xs', sm: 'text-sm', md: '' }
   // issue #10565 F9 收尾：danger 由 red-500/600 提到 red-600/700 —— red-500 在白底仅 3.76:1、
@@ -120,6 +129,9 @@ export default function RowActionLink({
       data-testid={testId}
       disabled={disabled}
       title={title}
+      aria-label={ariaLabel}
+      aria-pressed={ariaPressed}
+      data-write-exit={dataWriteExit}
       // 行内动作不得触发行点击（列表行将来若加整行点击，这里不会误触）
       onClick={(e) => {
         e.stopPropagation()

@@ -76,7 +76,7 @@ import type { Order, OrderItem, ProcessingOrder } from '@/types'
  *
  * ① 表头：公司名称 + 销售单（**居中标题**）/ 单号 · 日期（居中一行）+ 客户 / 电话 / 地址 / 货运 ——
  *    左上角那块作业单扫码报工码自 issue #7891 起**迁到加工单**纸面、issue #10087 起两纸面都不再印；
- * ② 明细：{@link SALES_DOC_COLUMNS}（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单位 | 单价 | 金额）——
+ * ② 明细：{@link SALES_DOC_COLUMNS}（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单价(元/米) | 金额）——
  *    **商品行粒度**（与报价单的「按套」粒度**不是同一个数据投影**，不许互套）；
  *    每个商品行之后依次可跟：**加工项子行**（issue #7891：加工项**绑商品**，见下同名一节）→
  *    **主「加工费」行**（issue #10000：数量 / 单位 / 单价 / 金额，与报价单同口径）→
@@ -224,7 +224,7 @@ interface SalesDocProps {
  * （同一次裁定另一半的左上角扫码报工码，issue #7891 起已**迁到加工单**、issue #10087 起加工单也不再印，见文件头）。
  * issue #7625 又把「帘种」补进门幅之后（8 列变 9 列）。
  * 🔴 issue #9979（用户 2026-12-16 截图 + 逐字「移除序号这一列，把帘种放到第一列」）：
- * 「序号」列退场、「帘种」置首列 ⇒ 8 列；issue #10166 补「尺寸」「褶法」⇒ 10 列（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单位 | 单价 | 金额）。
+ * 「序号」列退场、「帘种」置首列 ⇒ 8 列；issue #10166 补「尺寸」「褶法」⇒ 10 列（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单价(元/米) | 金额）。
  * 加工项走**子行**（`colSpan` = 本列清单长度），⛔ 不为它动这份清单。
  */
 export const SALES_DOC_COLUMNS = [
@@ -237,8 +237,8 @@ export const SALES_DOC_COLUMNS = [
   '尺寸',
   '褶法',
   '数量',
-  '单位',
-  '单价',
+  // issue #10892：单位与单价合并为一列（所有商品行都按「米」计价 ⇒ 单位并入单价表头）
+  '单价(元/米)',
   '金额',
 ] as const
 
@@ -257,9 +257,8 @@ const SALES_COLUMN_META: {
   { key: 'size', label: SALES_DOC_COLUMNS[4], width: 11, nowrap: true },
   { key: 'pleats', label: SALES_DOC_COLUMNS[5], width: 11 },
   { key: 'quantity', label: SALES_DOC_COLUMNS[6], width: 8, align: 'right' },
-  { key: 'unit', label: SALES_DOC_COLUMNS[7], width: 6 },
-  { key: 'unitPrice', label: SALES_DOC_COLUMNS[8], width: 12, align: 'right' },
-  { key: 'amount', label: SALES_DOC_COLUMNS[9], width: 13, align: 'right' },
+  { key: 'unitPrice', label: SALES_DOC_COLUMNS[7], width: 15, align: 'right' },
+  { key: 'amount', label: SALES_DOC_COLUMNS[8], width: 13, align: 'right' },
 ]
 
 /**
@@ -399,7 +398,7 @@ export default function SalesDoc({
         {/* 码块（issue #7530 的左上角扫码报工码）自 issue #7891 起**不上销售单**、issue #10087 起**加工单也不上** ⇒ 抬头不再为它
             留左侧位置（单联 128mm 的版面预算见文件头）。 */}
         <div className="mb-1">
-          <PaperDocTitle title="销售单" className="mb-0.5 text-lg" />
+          <PaperDocTitle title="销售单" className="mb-0.5 text-lg" hideMeta />
           {(hasPrintField(fields, 'docNo') || hasPrintField(fields, 'date')) && (
             <div className="border-b border-neutral-400 pb-0.5 text-center text-[0.9em] text-neutral-600">
               {hasPrintField(fields, 'docNo') && <>单号 {docNo}</>}
@@ -448,7 +447,7 @@ export default function SalesDoc({
           </tbody>
         </table>
 
-        {/* ===== ② 明细：商品行粒度（帘种|货号|颜色|门幅|尺寸|褶法|数量|单位|单价|金额；「品名」自 #7530 退场、帘种自 #7625 加入并自 #9979 置首列、序号自 #9979 退场） ===== */}
+        {/* ===== ② 明细：商品行粒度（帘种|货号|颜色|门幅|尺寸|褶法|数量|单价(元/米)|金额；「品名」自 #7530 退场、帘种自 #7625 加入并自 #9979 置首列、序号自 #9979 退场） ===== */}
         {/* issue #9977（用户 2026-12-16 截图）：数量列上方的口径说明行已移除；
             但「挂不到订单行的实发行」仍必须显式提示（不静默丢，issue #5651 硬约束）。 */}
         {qty.unmatchedShippedLines > 0 && (
@@ -548,8 +547,6 @@ export default function SalesDoc({
                       return qty.cells[idx]?.basis === 'shipped' && qty.cells[idx]?.value === null
                         ? SALES_QTY_NOT_SHIPPED
                         : paperText(qty.cells[idx]?.value)
-                    case 'unit':
-                      return '米'
                     case 'unitPrice':
                       return formatAmount(item.unitPrice)
                     case 'amount':

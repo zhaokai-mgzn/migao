@@ -1,0 +1,38 @@
+name: UI Acceptance Gate
+
+# 页面变更 ⇒ PR body 必须有「UI 多模态验收」证据（migao-dev-flow §15.7 的机械判据，issue #10879）。
+#
+# 用户 2026-12-30 裁定：Playwright 真实登录多模态验收是页面变更的**必选项**
+# （PR #10878 在无本地栈时未跑即合并）。
+#
+# 独立轻量 workflow（不挂进 PR Check）：PR body 会被 `edited` 事件修改（补写证据段）——
+# 只有本 workflow 订阅了 `edited`，改完 body 立刻重判，不必 push；PR Check 仍只跟 push 走。
+# 每个 PR 都上报（无 paths 过滤），判定方式确定 ⇒ 满足「翻 required」的两条前置。
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-acceptance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ui-acceptance:
+    name: UI 多模态验收证据
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check PR body evidence
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 scripts/ui_acceptance_gate.py --base origin/main

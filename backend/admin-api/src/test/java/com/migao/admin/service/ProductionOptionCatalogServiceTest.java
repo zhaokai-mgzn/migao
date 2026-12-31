@@ -410,6 +410,52 @@ class ProductionOptionCatalogServiceTest {
                 .hasMessageContaining("校验未通过");
     }
 
+
+    @Test
+    @DisplayName("#10871 update：单位整组写回并返回（套 / 开 / 米）")
+    void updatePriceUnitWritesWholeGroup() {
+        ProductionOption cloth = option("sp-1", "余料带回-布", "4.00", true, true);
+        ProductionOption sheer = option("sp-2", "余料带回-纱", "4.00", true, true);
+        when(optionMapper.selectList(any())).thenReturn(List.of(cloth, sheer));
+
+        Map<String, Object> result = service.update(TENANT, "余料带回",
+                Map.of("customer_unit_price", "4.00", "unit", "米"));
+
+        assertThat(cloth.getUnit()).isEqualTo("米");
+        assertThat(sheer.getUnit()).isEqualTo("米");
+        assertThat(result.get("unit")).isEqualTo("米");
+        assertThat(result.get("unit_mixed")).isEqualTo(false);
+        assertThat(result.get("customer_unit_price")).isEqualTo(new BigDecimal("4.00"));
+    }
+
+    @Test
+    @DisplayName("#10871 update / create：非法计价单位 => 422，不落库")
+    void rejectsUnsupportedPriceUnit() {
+        assertThatThrownBy(() -> service.update(TENANT, "加花边",
+                Map.of("customer_unit_price", "4.00", "unit", "个")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("校验未通过");
+        assertThatThrownBy(() -> service.create(TENANT,
+                Map.of("name", "新选项", "customer_unit_price", "4.00", "unit", "个")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("校验未通过");
+        verify(optionMapper, never()).insert(any(ProductionOption.class));
+    }
+
+    @Test
+    @DisplayName("#10871 create：带单位创建（开）并返回；缺省仍是套")
+    void createWithPriceUnit() {
+        when(optionMapper.selectList(any())).thenReturn(List.of());
+
+        Map<String, Object> result = service.create(TENANT, Map.of(
+                "name", "按开项", "customer_unit_price", "6.00", "unit", "开"));
+
+        ArgumentCaptor<ProductionOption> captor = ArgumentCaptor.forClass(ProductionOption.class);
+        verify(optionMapper).insert(captor.capture());
+        assertThat(captor.getValue().getUnit()).isEqualTo("开");
+        assertThat(result.get("unit")).isEqualTo("开");
+    }
+
     private ProductionOption option(String id, String name, String price, boolean orderEnabled,
                                     boolean washLabelPrint) {
         return ProductionOption.builder()

@@ -192,7 +192,7 @@ interface CraftSpecField {
  */
 export const FORMULA_LABELS: Record<string, string> = {
   pleat: '韩褶公式（褶数法）',
-  fullness: '褶倍数公式（倍数法）',
+  fullness: '褶倍数公式',
 }
 
 /**

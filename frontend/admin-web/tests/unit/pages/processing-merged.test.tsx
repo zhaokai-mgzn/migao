@@ -247,7 +247,7 @@ describe('合并页 /production/processing（两个 tab，不平铺）', () => {
     await userEvent.click(feesTab)
     expect(feesTab).toHaveAttribute('data-state', 'active')
     expect(screen.queryByTestId('processing-items')).not.toBeVisible()
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('1'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
     expect(screen.getByTestId('fee-combination-fc-1')).toHaveTextContent('¥12.00')
     // 未定价缺口仍在（#4386 交付物不退化）
     expect(screen.getByTestId('fee-gaps')).toBeInTheDocument()
@@ -299,7 +299,7 @@ describe('合并页 /production/processing（两个 tab，不平铺）', () => {
     await waitFor(() => expect(screen.getByTestId('processing-items-error')).toHaveTextContent('加工项加载失败'))
     // 加工费半边不受影响（各拉各的，一条失败不吞整页）
     await userEvent.click(screen.getByTestId('processing-tab-fees'))
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('1'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
     // 勾选源目录与「加工项」tab 是**同一端点** ⇒ 它失败**不得**说成「目录为空」
     // （说成空会让商家去建一个其实已存在的加工项 —— 合并后新引入的形态；两栏同端点同故障，必须同词）
     await userEvent.click(screen.getByTestId('fee-combination-new'))

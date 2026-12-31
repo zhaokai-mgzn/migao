@@ -8786,3 +8786,420 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-231
+    legacy_id: ""
+    title: "新增订单页：「查看用料和加工项推导」入口移到净尺寸窗高后；加工费组合的加工项删除按钮移到名称最右侧顶部"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页净尺寸窗高输入框后点击查看用料和加工项推导；在加工费组合里删除某个加工项"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：order-inference-entry 位于净尺寸 size-row 内且在窗高输入框之后，不再位于 wizard-step-3；点击打开推导弹窗、关闭正常。执行点 = tests/unit/pages/orders-new-layout.test.tsx（issue #10894 用例）+ tests/unit/components/LineItemBlock.test.tsx（受控开合）。"
+      - "判据 2（会红）：fee-combination-remove-* 删除按钮为 absolute top-0 right-0（加工项名称最右侧顶部），点击仍触发取消勾选/不采纳系统推导。执行点 = tests/unit/components/LineItemBlock.test.tsx。"
+      - "判据 3：orders 相关与设计守卫 66 文件 892 条全绿（golden 重录）。"
+    skip_reason: "[backend-contract] 纯前端布局改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10894）：推导入口移到净尺寸窗高后；加工费组合加工项删除按钮移到名称最右侧顶部。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-232
+    legacy_id: ""
+    title: "新增订单页：特殊选项所选项目费用改为自定义费用同款样式（名称/单价/单位/数量/小计/删除），并按所选项目自动抓取信息填入输入框"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页选择特殊选项，查看所选项目费用明细（样式与添加自定义费用一致）"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：特殊选项费用行使用与自定义费用相同的表头与网格列（特殊选项名称/单价(元)/单位/数量/小计/删除，grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px]），行尾删除按钮取消该选项勾选。执行点 = tests/unit/components/OrderExtraOptions.fees.test.tsx。"
+      - "判据 2（会红）：按用户所选项目自动抓取信息填入输入框——名称/单价/单位/数量/小计取自服务端取价明细 special_options（缺失回落目录价/单位与默认数量 1）；改单价失焦仍保存到特殊选项目录。执行点 = tests/unit/components/OrderExtraOptions.fees.test.tsx + tests/unit/components/LineItemBlock.test.tsx（issue #10898 用例）。"
+      - "判据 3：orders 相关与设计守卫 66 文件 893+ 条全绿。"
+    skip_reason: "[backend-contract] 纯前端展示/表单样式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10898）：特殊选项费用明细改为自定义费用同款样式，按所选项目自动抓取名称/单价/单位/数量/小计。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx"
+        - "frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-233
+    legacy_id: ""
+    title: "新增订单页：加工费组合的「费用小计」放到所选加工项后面，与所选加工项同一行展示"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页查看加工费组合「根据所选加工项计算：」与费用小计"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：fee-combination-hint 与 fee-subtotal-input 同属一个 flex-wrap 容器（不再另起一行），且费用小计位于所选加工项之后。执行点 = tests/unit/pages/orders-new-layout.test.tsx（issue #10900 用例）。"
+      - "判据 2：orders 相关测试全绿（golden 重录，仅 html 串变化，观察点读数不变）。"
+    skip_reason: "[backend-contract] 纯前端布局改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10900）：费用小计与所选加工项同一行展示（所选加工项之后）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-234
+    title: "报价单改版：顶部紧凑表头模块+扫码支付、规格货号/宽*高/工艺+加工合并列、套头固定安装位置与特殊加工、费用合列与小计/本套金额、单套一行且4套同页"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家预览/打印报价单：查看表头、明细列、套标题与费用构成"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：删除加工单号；订单号带「订单号」与客户/电话/地址/物流/制单人/安装小区/订单备注合成顶部左侧紧凑模块；收款码下印「扫码支付」。执行点 = tests/unit/components/QuotationDoc.test.tsx。"
+      - "判据 2（会红）：明细 6 列 = 帘种/规格货号/宽*高/工艺+加工/费用/小计；规格货号门幅一行、货号—颜色一行；褶法列退场，韩褶后带（*折），用料公式=褶倍数时韩褶后带（档位）。执行点 = tests/unit/components/QuotationDoc.test.tsx。"
+      - "判据 3（会红）：安装位置与特殊加工固定展示在 第N套/共M套 右侧，空值显示「/」；费用框分行展示 用料*单价/加工费/特殊工艺/自定义加工费（自定义仅在有手工行时展示用户输入名称）；小计=行价格，本套金额=累计本套小计。执行点 = tests/unit/components/QuotationDoc.test.tsx。"
+      - "判据 4（会红）：单套列表字段作为一行整体展示（每套 tbody 仅 1 行，无附加子行）；10 套报价单紧凑测试与 4 套渲染通过。执行点 = tests/unit/components/QuotationDoc.test.tsx + tests/unit/components/PrintLayoutDensity.test.tsx。"
+      - "判据 5：打印字段 schema 更新（quotation 新列/制单人/去加工单号，旧列 id 兼容映射）；components+lib+设计守卫 430 文件 4646 条全绿。"
+    skip_reason: "[backend-contract] 纯前端打印单据版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10903）：报价单按用户六条改版（紧凑表头模块/扫码支付/规格货号/宽*高/工艺+加工/套头固定信息/费用合列/单套一行）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintLayoutDensity.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/print-fields.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-235
+    title: "报价单二改：三行表头+收款码对齐/门幅货号与工艺加工/制作工艺值去字段名/特殊加工与其他费用/单套备注行/底部商家地址电话/7列表头顺序与用料单价"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家预览/打印报价单：查看表头三行、明细列顺序、工艺加工内容、费用构成、单套备注与底部商家信息"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：表头固定三行（订单号/下单日期/交付日期；客户/电话/地址；物流/备注/制单人）；标题在上、收款码与表头模块顶对齐；底部温馨提示上方展示抬头商家地址/联系电话。执行点 = tests/unit/components/QuotationDoc.test.tsx。"
+      - "判据 2（会红）：明细 7 列顺序 = 帘种/宽*高/工艺加工/门幅货号/用料/费用/小计；制作工艺只展示所选内容（无字段名）；费用行 = 用料单价/加工费/特殊加工/其他费用（有名称+金额，无显示0）。执行点 = tests/unit/components/QuotationDoc.test.tsx。"
+      - "判据 3（会红）：当套有备注 ⇒ 在当套整行下加一行备注（无备注不显示）；10 套紧凑模式/4 套测试通过。执行点 = tests/unit/components/QuotationDoc.test.tsx + tests/unit/components/PrintLayoutDensity.test.tsx。"
+      - "判据 4：打印字段 schema 更新（quotation 加 date/delivery、列序与用料列；旧字段兼容映射）；components+lib+设计守卫全绿。执行点 = tests/unit/lib/print-fields.test.ts + tests/unit/components/PrintFieldsGating.test.tsx + tests/unit/components/PrintFieldsPanel.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端打印单据版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10911）：报价单二改（三行表头/收款码对齐/文案/值去字段名/费用更名/备注行/底部商家信息/7列顺序/用料单价）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintLayoutDensity.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/print-fields.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-236
+    title: "新增订单页：制作工艺去掉「是否对花」和「花距」"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页查看/填写制作工艺字段"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：制作工艺不再渲染「是否对花」下拉与「花距」输入框，也不存在对花行容器 craft-has-pattern-row；其余工艺字段（加工类型/打开方式/款式/用料公式/档位）照常。执行点 = tests/unit/components/OrderCraftFields.test.tsx + tests/unit/pages/orders-new-layout.test.tsx（issue #10920 用例）。"
+      - "判据 2（会红）：新增订单提交 payload 不带用户填写的 patternRepeat，hasPattern 走缺省 false；工艺术语/默认档/写侧判据其余全绿（golden 已重录）。执行点 = tests/unit/pages/orders-new.test.tsx + tests/unit/pages/orders-new-slice-characterization.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端表单字段移除，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10920）：新增订单页制作工艺去掉「是否对花」和「花距」。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/OrderCraftFields.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-237
+    title: "报价单：门幅货号超长格内换行不溢出；用料带米，金额与小计带元"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家预览/打印报价单：查看门幅货号长文本、用料、金额与小计单位"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：门幅货号单元格使用 break-words + whitespace-pre-line（保留门幅/货号两行且超长自动换行），不再使用不换行的 whitespace-pre。执行点 = tests/unit/components/QuotationDoc.test.tsx（issue #10923 用例）。"
+      - "判据 2（会红）：用料值带「米」；加工费/特殊加工/其他费用金额、小计、本套金额及汇总金额（本单总金额/优惠金额/本单应收）带「元」，缺值占位「—」不带单位。执行点 = tests/unit/components/QuotationDoc.test.tsx（issue #10925 用例）+ tests/unit/components/PrintLayoutDensity.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端打印单据版式/文案改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10923 / #10925）：报价单门幅货号超长换行；用料加米、金额与小计加元。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/PrintLayoutDensity.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-238
+    title: "报价单费用：「用料单价」改为「用料*单价」"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家预览/打印报价单查看费用信息框"
+    expectations: []
+    data_checks:
+      - "判据（会红）：费用框首行显示「用料*单价：」而非「用料单价：」，数值口径不变。执行点 = tests/unit/components/QuotationDoc.test.tsx（issue #10931 用例）。"
+    skip_reason: "[backend-contract] 纯前端打印单据文案改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10931）：报价单费用「用料单价」改为「用料*单价」。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-239
+    title: "新增订单页：去掉用料模块的费用小计；用料米数输入框拉满一行剩余宽度"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家进入新增订单页查看用料模块 / 填写用料米数"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：用料模块（含空表单默认展示模块）不再渲染「费用小计」输入框；其他费用小计（加工费组合里的 fee-subtotal-input）不受影响。执行点 = tests/unit/components/LineItemBlock.test.tsx + tests/unit/pages/orders-new-usability.test.tsx + tests/unit/pages/orders-new-layout.test.tsx。"
+      - "判据 2（会红）：用料行改为 flex 布局，门幅/规格列 shrink-0，用料米数容器 sm:flex-1、输入框 w-full 拉满剩余行宽；e2e 断言米数输入框宽度大于行宽 40%。执行点 = tests/unit/components/LineItemBlock.test.tsx + tests/unit/pages/orders-new-layout.test.tsx + tests/e2e/specs/orders/order-create.spec.ts。"
+      - "判据 3：用料米数提交 payload / 数值输入判据（number-parity）与 golden 更新后全绿。执行点 = tests/unit/pages/orders-new-number-parity.test.tsx + tests/unit/pages/orders-new-slice-characterization.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端表单布局改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + e2e 表单断言）"
+    merge_log: "2026-12-30 新增（issue #10940）：新增订单页用料模块去掉费用小计，用料米数输入框拉满剩余行宽。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-number-parity.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-image-lines.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-240
+    title: "新增订单页：额外用料不再自动生成其他费用行；加工费组合费用小计改为单价"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "接高布带等额外用料已计入总用料，其他费用不再自动添加对应行；加工费组合「费用小计」改为「单价」"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：勾选接高布带后额外用料只在用料组合输入条体现，不自动生成其他费用行（manual-fee-row / manual-fee-name 不存在）。执行点 = frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx。"
+      - "判据 2（会红）：加工费组合显示「单价」输入框（元/米），值为组合单价而非 单价×米数；手工改价直接写 processingFeeOverride 单价（不按米数反算）。执行点 = frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx、orders-new-number-parity.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端下单页交互/文案改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10938）：额外用料不再自动生成其他费用行；加工费组合费用小计改为单价。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-number-parity.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-241
+    title: "订单详情打印默认定位报价单；报价单用料左对齐；抬头表头三行重排并整体上移"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在订单详情点击打印 / 查看报价单表头与用料列"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：订单详情点「打印」后默认选中的是报价单（print-preview-doc-quotation aria-pressed=true，纸型 A4），不再默认销售单。执行点 = tests/unit/pages/order-detail.test.tsx + tests/e2e/specs/orders/print-preview.spec.ts。"
+      - "判据 2（会红）：报价单「用料」表头与单元格类名含 text-left、不含 text-right。执行点 = tests/unit/components/QuotationDoc.test.tsx。"
+      - "判据 3（会红）：报价单表头三行依次为客户/电话/地址、订单号/交付日期/物流、下单日期/备注/制单人；标题带上移负边距。执行点 = tests/unit/components/QuotationDoc.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端打印版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + e2e 打印预览）"
+    merge_log: "2026-12-30 新增（issue #10945）：订单详情打印默认报价单；报价单用料左对齐；表头三行改序并整体上移。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-243
+    title: "企业资料：单据抬头→单据信息、新增抬头→新增信息、表单企业名称→单据抬头"
+    domains:
+      - ui
+      - settings
+    tier: normal
+    tags: [ui, settings, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "管理员进入企业资料查看/新增/编辑单据信息"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：企业资料单据信息面板标题为「单据信息」、按钮为「新增信息」，不再出现「新增抬头」。执行点 = tests/unit/components/DocHeadersPanel.test.tsx。"
+      - "判据 2（会红）：新增/编辑表单字段标签与 aria-label 均为「单据抬头」，不再出现「企业名称」标签。执行点 = tests/unit/components/DocHeadersPanel.test.tsx。"
+      - "判据 3：打印表单抬头仍通过 DocHeader context 抓取单据抬头信息（companyName / address / phone），既有打印单测全绿。执行点 = tests/unit/components/QuotationDoc.test.tsx + tests/unit/components/DocHeadersPanel.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端文案调整，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10954）：企业资料单据抬头改单据信息，新增抬头改新增信息，表单企业名称改单据抬头。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/DocHeadersPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/settings.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-244
+    title: "加工单按报价单模板排版：三行表头模块、标题居中上移、裁剪码右侧对齐、套表紧凑样式"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "车间/商家打印加工单查看纸面排版"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：加工单表头改为报价单模板的三行模块：行1 客户/电话/地址，行2 单号/交付日期/货运（有安装小区时同行），行3 订单日期/备注/制单人；模块高度 20mm、标题居中在上、裁剪码在右侧顶对齐。执行点 = tests/unit/components/ProcessingDoc.test.tsx。"
+      - "判据 2：加工单既有 10 列、按套分块、缺值占位、裁剪码、两型标题等既有判据全部保持全绿。执行点 = tests/unit/components/ProcessingDoc.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端打印版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10957）：加工单按报价单模板改版排版。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-242
+    title: "新增订单页：用料门幅/规格选择框加长至可展示35字符；加工费组合「单价」改「组合单价」"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家进入新增订单页查看/选择用料门幅规格、查看加工费组合单价标签"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：用料模块门幅/规格选择框（空表单默认模块与已建行）类名含 min-w-[35ch]，宽度足以展示 35 字符。执行点 = tests/unit/pages/orders-new-usability.test.tsx + tests/unit/pages/orders-new-layout.test.tsx。"
+      - "判据 2（会红）：加工费组合的单价标签显示「组合单价」（不是「单价」），输入框 aria-label 为「组合单价（元/米）」。执行点 = tests/unit/pages/orders-new-fee-preview.test.tsx。"
+      - "判据 3：characterization golden 同步更新后全绿。执行点 = tests/unit/pages/orders-new-slice-characterization.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端表单文案与宽度调整，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-30 新增（issue #10949）：门幅/规格选择框加长至 35 字符；加工费组合单价标签改为组合单价。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-245
+    title: "新增订单页：特殊加工「接高」不再派生「拼接」加工项，加工费组合只由加工项驱动"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页勾选特殊加工「接高」，查看加工费组合与加工项"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：特殊加工勾选/推导「接高」后，提交 payload 的 processingItems 不含「拼接」，加工费组合不显示「拼接」。执行点 = frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx（判据 2/3）。"
+      - "判据 2（会红）：接宽几何发生、拼N次推导均不产生「拼接」加工项。执行点 = 同文件判据 1/4 + frontend/admin-web/tests/unit/lib/order-create/calc.test.ts。"
+      - "判据 3（会红）：手动勾选加工项「拼接」后 processingItems 含「拼接」；遍历全部 SPECIAL_OPTIONS 不产生任何加工项。执行点 = 同文件判据 5 + calc.test.ts 类级守卫。"
+      - "判据 4：自动特征 超高/超宽/倒幅 仍进 processingItems，且不含「拼接」。执行点 = 同文件判据 9/10/11。"
+    skip_reason: "[backend-contract] 纯前端表单联动逻辑，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-31 新增（issue #10981）：特殊加工与加工项完全独立，接高/接宽/拼N次不再派生拼接加工项，加工费组合只由加工项驱动。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/order-create/calc.test.ts"
+        - "frontend/admin-web/tests/unit/lib/craft-calc-request.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-246
+    title: "企业资料页：公司基础信息整合在头部；公司名称不可改；企业编码超管仅可改一次；Logo 不限"
+    domains:
+      - ui
+      - settings
+    tier: normal
+    tags: [ui, settings, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "企业超级管理员进入企业资料页查看/编辑公司基础信息"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：企业资料页头部出现「公司基础信息」分组，整合 Logo、公司名称、企业编码，位于单据信息面板之前。执行点 = frontend/admin-web/tests/unit/pages/settings.test.tsx。"
+      - "判据 2（会红）：公司名称输入框禁用且失焦不提交；后端 PUT /api/admin/settings 修改公司名称返回 422 公司名称不允许修改。执行点 = frontend/admin-web/tests/unit/pages/settings.test.tsx + backend/admin-api/src/test/java/com/migao/admin/controller/SettingsControllerTest.java。"
+      - "判据 3（会红）：企业编码首次（codeEditable=true）可由超级管理员编辑保存，保存后立即禁用；codeEditUsed=true 后前端禁用、后端返回 422 仅允许修改一次；非超级管理员修改返回 403；未变更编码不消耗修改机会。执行点 = frontend/admin-web/tests/unit/pages/settings.test.tsx + backend/admin-api/src/test/java/com/migao/admin/controller/TenantCodeSettingsTest.java。"
+      - "判据 4：Logo 上传/移除不受限制（既有上传用例保持全绿）。执行点 = frontend/admin-web/tests/unit/pages/settings.test.tsx。"
+    skip_reason: "[backend-contract] 配置页文案与权限规则改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + admin-api 单测）"
+    merge_log: "2026-12-31 新增（issue #10996）：企业资料页整合公司基础信息；公司名称不可改；企业编码超管一次性修改；Logo 不限。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/settings.test.tsx"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/SettingsControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/TenantCodeSettingsTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []

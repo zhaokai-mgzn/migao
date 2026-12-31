@@ -97,17 +97,12 @@ import {
   type AutoFeatureDecision,
   type OrderLineItem,
   type OrderProductSku,
-  type ProcessingFeeManualRow,
   type ProductDetail,
   type ProductGroup,
   type SaleForm,
 } from '@/lib/order-create/types'
-import { JOIN_BAND_ITEM_NAME } from '@/lib/craft-calc-request'
 import { useOptionCatalog } from '@/lib/option-catalog'
-import {
-  selectedTiebackConfigs,
-  optionAutoFeeRowId,
-} from '@/lib/tieback-auto-fee'
+import { selectedTiebackConfigs } from '@/lib/tieback-auto-fee'
 import { applyExtraMaterialsToCalc } from '@/lib/extra-material'
 import {
   OPEN_COUNT_LABEL,
@@ -1716,9 +1711,10 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calcSignature, optionCatalog])
 
-  // ===== 接高布带的自定义加工费行（issue #10490）=====
-  // 勾选接高布带并落到算料结果后，自动补一行「接高布带 / 米 / 数量=布带另加米数」；
-  // 名称与单价由商家改（接口单价留空，由商家按自定义加工费组合填）。取消勾选 / 布带失效时移除。
+  // ===== 接高布带额外用料（issue #10490 / #10938）=====
+  // 用户裁定（2026-12-30）：额外用料已并入总用料，不再自动在其他费用里补「接高布带」行；
+  // 其他费用只由商家手动添加。这里只保留：接高布带失效时清掉其额外用料手改覆盖
+  // （以及历史上可能残留的 join-band 自动行）。
   useEffect(() => {
     setLineItems((prev) => {
       let changed = false
@@ -1731,57 +1727,28 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         const autoId = `join-band-${it.id}`
         const rows = it.processingFeeManualRows ?? []
         const hasAuto = rows.some((r) => r.id === autoId)
-        const hasJoinBandRow = rows.some(
-          (r) => r.id === autoId || r.name.trim() === JOIN_BAND_ITEM_NAME
-        )
-        const extra = Number(band?.join_band_extra_m)
-        const nextQty = Number.isFinite(extra) && extra > 0 ? extra : null
-        if (!active) {
-          const hasOverride = it.extraMaterialOverrides?.joinBand != null
-          if (!hasAuto && !it.joinBandFeeRowDismissed && !hasOverride) return it
+        if (active) {
+          // 旧草稿 / 旧页面态里可能残留自动行：现在只清理，不再补回
+          if (!hasAuto) return it
           changed = true
-          const overrides = { ...(it.extraMaterialOverrides ?? {}) }
-          delete overrides.joinBand
-          return {
-            ...it,
-            processingFeeManualRows: rows.filter((r) => r.id !== autoId),
-            joinBandFeeRowDismissed: false,
-            extraMaterialOverrides: overrides,
-          }
+          return { ...it, processingFeeManualRows: rows.filter((r) => r.id !== autoId) }
         }
-        if (it.joinBandFeeRowDismissed) return it
-        const autoRow = rows.find((r) => r.id === autoId)
-        if (autoRow) {
-          if (autoRow.quantity === nextQty) return it
-          changed = true
-          return {
-            ...it,
-            processingFeeManualRows: rows.map((r) =>
-              r.id === autoId ? { ...r, quantity: nextQty } : r
-            ),
-          }
-        }
-        if (hasJoinBandRow) return it
+        const hasOverride = it.extraMaterialOverrides?.joinBand != null
+        if (!hasAuto && !hasOverride) return it
         changed = true
+        const overrides = { ...(it.extraMaterialOverrides ?? {}) }
+        delete overrides.joinBand
         return {
           ...it,
-          processingFeeManualRows: [
-            ...rows,
-            {
-              id: autoId,
-              name: JOIN_BAND_ITEM_NAME,
-              unitPrice: null,
-              unit: '米',
-              quantity: nextQty,
-            } satisfies ProcessingFeeManualRow,
-          ],
+          processingFeeManualRows: rows.filter((r) => r.id !== autoId),
+          extraMaterialOverrides: overrides,
         }
       })
       return changed ? next : prev
     })
   }, [lineItems])
 
-  // ===== 特殊加工点选与「添加自定义费用」解耦（issue #10860）=====
+  // ===== 特殊加工点选与「添加其他费用」解耦（issue #10860）=====
   // 用户裁定：特殊加工的点选项目不自动计入自定义费用（不再自动补绑带加工费行）；
   // 仅保留「取消特殊加工 ⇒ 清掉其额外用料手改覆盖」的清理（额外用料规则仍随点选生效）。
   useEffect(() => {
@@ -1999,6 +1966,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
   /** issue #10849：特殊加工费用保存后递增 ⇒ 触发取价重发（payload 不变时也能重算） */
   const [optionPriceNonce, setOptionPriceNonce] = useState(0)
+  /** issue #10894：哪个商品行的「查看用料和加工项推导」弹窗打开（入口在净尺寸窗高后） */
+  const [inferenceLineId, setInferenceLineId] = useState<string | null>(null)
   const feePreviewSignature = useMemo(
     () => JSON.stringify(feePreviewPayload) + ':' + String(optionPriceNonce),
     [feePreviewPayload, optionPriceNonce]
@@ -2597,7 +2566,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       // 错误键按行 id + 行内 row.id 定位（`LineItemBlock` 就地渲染同键），可行动文案直说缺什么。
       for (const row of line.processingFeeManualRows ?? []) {
         if (row.name.trim() === '') {
-          e[`${prefix}_manualFee_${row.id}_name`] = '请输入自定义收费名称'
+          e[`${prefix}_manualFee_${row.id}_name`] = '请输入其他费用名称'
         }
         if (
           row.unitPrice == null ||
@@ -3198,6 +3167,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                     errors={errors}
                     errorFocus={errorFocus}
                     onPickProduct={() => openProductModalFor(group.lines[0].id)}
+                    onOpenInference={(lineId) => setInferenceLineId(lineId)}
                     onSelectColor={(colorId) => handleSelectColorForGroup(group.id, colorId)}
                     onSelectSku={(sku) => handleSelectSkuForGroup(group.id, sku)}
                     onChangeSaleForm={(form) => handleSaleFormChange(group.id, form)}
@@ -3277,54 +3247,14 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                           updateLineItem(line.id, { processingFeeOverride: p })
                         }
                         onSpecialOptionPriceSaved={() => setOptionPriceNonce((n) => n + 1)}
-                        onChangeProcessingFeeManualRows={(rows) => {
-                          const autoId = `join-band-${line.id}`
-                          const prevJoinAuto = (line.processingFeeManualRows ?? []).find(
-                            (r) => r.id === autoId
-                          )
-                          const nextJoinAuto = rows.find((r) => r.id === autoId)
-                          const hadAuto = prevJoinAuto !== undefined
-                          const hasAuto = nextJoinAuto !== undefined
-                          const feeConfigs = selectedTiebackConfigs(optionCatalog, line)
-                          const dismissedPatch: Record<string, boolean> = {}
-                          feeConfigs.forEach((config, index) => {
-                            const autoId = optionAutoFeeRowId(line.id, index)
-                            const had = (line.processingFeeManualRows ?? []).some((r) => r.id === autoId)
-                            const has = rows.some((r) => r.id === autoId)
-                            if (had && !has) dismissedPatch[config.optionName] = true
-                          })
-                          const joinExtraChanged =
-                            prevJoinAuto !== undefined &&
-                            nextJoinAuto !== undefined &&
-                            prevJoinAuto.quantity !== nextJoinAuto.quantity
-                          updateLineItem(line.id, (it) => {
-                            const base: Partial<OrderLineItem> = {
-                              processingFeeManualRows: rows,
-                              ...(hadAuto && !hasAuto
-                                ? { joinBandFeeRowDismissed: true }
-                                : {}),
-                              ...(Object.keys(dismissedPatch).length > 0
-                                ? {
-                                    autoFeeRowsDismissed: {
-                                      ...(it.autoFeeRowsDismissed ?? {}),
-                                      ...dismissedPatch,
-                                    },
-                                  }
-                                : {}),
-                            }
-                            if (!joinExtraChanged || !nextJoinAuto) return base
-                            // 接高布带加工费行的数量就是额外用料米数：改它即改额外用料，
-                            // 总用料按「基础 + 额外」重算（操作员不能直接改总用料）。
-                            return {
-                              ...base,
-                              ...applyExtraMaterialOverride(
-                                it,
-                                'joinBand',
-                                nextJoinAuto.quantity ?? 0
-                              ),
-                            }
-                          })
-                        }}
+                        onChangeSpecialOptionOverrides={(next) =>
+                          updateLineItem(line.id, { specialOptionOverrides: next })
+                        }
+                        inferenceOpen={inferenceLineId === line.id}
+                        onInferenceOpenChange={(open) => setInferenceLineId(open ? line.id : null)}
+                        onChangeProcessingFeeManualRows={(rows) =>
+                          updateLineItem(line.id, { processingFeeManualRows: rows })
+                        }
                         onChangeExtraMaterial={(kind, value) => {
                           updateLineItem(line.id, (it) =>
                             applyExtraMaterialOverride(it, kind, value)
@@ -3447,7 +3377,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           <Card className="min-w-0">
             <div className="p-4">
               <div className="flex items-center gap-2 mb-2">
-                <SectionTitle title="备注" />
+                <SectionTitle title="订单备注" />
                 {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
               </div>
               <textarea

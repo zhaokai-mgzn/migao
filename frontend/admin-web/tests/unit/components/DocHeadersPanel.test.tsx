@@ -1,4 +1,4 @@
-// case_ids: ST-001, ST-003
+// case_ids: ST-001, ST-003, UI-243
 // @vitest-environment jsdom
 /**
  * 企业信息 · 单据抬头管理（issue #10373）：
@@ -40,6 +40,19 @@ describe('DocHeadersPanel（issue #10373）', () => {
     api.remove.mockResolvedValue({ data: { data: null } })
   })
   afterEach(() => cleanup())
+
+  it('单据信息标题 / 新增信息按钮 / 表单标签为单据抬头（issue #10954）', async () => {
+    render(<DocHeadersPanel defaultCompanyName="测试企业" />)
+    await screen.findByTestId('doc-header-row-1')
+    expect(screen.getByTestId('doc-headers-panel')).toHaveTextContent('单据信息')
+    expect(screen.getByTestId('doc-headers-panel')).not.toHaveTextContent('新增抬头')
+    expect(screen.getByTestId('doc-header-add')).toHaveTextContent('新增信息')
+    fireEvent.click(screen.getByTestId('doc-header-add'))
+    const form = screen.getByTestId('doc-header-form')
+    expect(form).toHaveTextContent('单据抬头')
+    expect(form).not.toHaveTextContent('企业名称')
+    expect(screen.getByLabelText('单据抬头')).toBeInTheDocument()
+  })
 
   it('展示全部抬头：默认标记 + 地址 / 电话（缺值不印）', async () => {
     render(<DocHeadersPanel defaultCompanyName="测试企业" />)

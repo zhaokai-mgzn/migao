@@ -5,6 +5,309 @@
 - 订单创建联动：额外用料并入总用料米数（基础 + 额外），费用小计随米数 × 面料单价联动；特殊选项对客价仍按元/套 × 套数计。
 - 判据：`frontend/admin-web/tests/unit/components/AddonRuleFields.test.tsx`、`frontend/admin-web/tests/unit/lib/tieback-auto-fee.test.ts`、`backend/ai-agent-service/tests/test_addon_calc_rules.py`、`backend/admin-api/src/test/java/com/migao/admin/service/OrderAddonRuleSchemaTest.java`。
 
+### 加工单优化：头部加加工单号、备注单独一行、扫码加工；每套改为 7 列（2026-12-31，issue #10994）
+
+- 加工单头部新增「加工单号」字段（原「备注」位置），「备注」下移单独一行；头部高度 26mm。
+- 加工码底部新增「扫码加工」文案。
+- 每套列表字段与顺序改为：帘种、宽*高、工艺加工、门幅货号、用料、批号、备注；工艺加工合并加工项/褶法/水洗唛补充信息，门幅货号合并门幅+货号—颜色。
+- 判据：`frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx`、`frontend/admin-web/tests/unit/lib/print-fields.test.ts`。
+
+### 企业资料页：整合公司基础信息，公司名称不可改、企业编码仅超管可改一次（2026-12-31，issue #10996）
+
+- 企业资料页头部新增「公司基础信息」分组，整合 Logo、公司名称、企业编码（位于单据信息与收款码之前）。
+- 公司名称改为只读（前端禁用 + 后端拒绝修改，422「公司名称不允许修改」）。
+- 企业编码仅超级管理员可修改一次：后端以 tenants.code_edit_used 记录（V281）；首次修改成功后锁定，后续修改返回 422；非超级管理员修改返回 403；编码未变更不消耗机会；GET /api/admin/settings 返回 codeEditable / codeEditUsed。
+- Logo 上传 / 移除保持不限。
+- 单测与后端测试同步；用例 UI-246。
+
+
+### 报价单表头订单号与下单日期交换位置（2026-12-31，issue #10992）
+
+- 报价单表头第二行首列改为「下单日期」，第三行首列改为「订单号」；其余字段位置不变。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`。
+
+### 新增订单页部位备注改名为「窗帘备注」并更新提示文案（2026-12-31，issue #10983）
+
+- 下单页订单行的「备注」标签与 aria-label 改为「窗帘备注」；placeholder 从「如：公式--48个折（写清这个数字怎么来的）」改为「如：做满墙、左留15cm、加遮光布（写清做法和特殊要求）」。
+- 落库载体（`processingInfo.remark`）与 200 字上限不变。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-item-remark.test.tsx`；用例 UI-228。
+
+### 报价单表头「交付日期 / 备注」左侧竖线与「电话」对齐（2026-12-31，issue #10985）
+
+- 表头第一行首列固定为 1/3 宽（客户），使「电话」左侧竖线与第二行「交付日期」、第三行「备注」左侧竖线对齐；地址列仍占剩余宽度，第二/三行六个信息框保持等宽。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`。
+
+### 库存明细页「批次余量」展示批次损耗：平均损耗率 + 单批次损耗，损耗率超过 10% 标红提醒（2026-12-31，issue #10979）
+
+- 库存明细 →「批次余量」视图顶部新增汇总：已结清批次数、平均损耗率（Σ损耗 ÷ Σ入库）、损耗米数 / 入库米数（服务端值原样展示，页面不重算）；商品筛选对损耗统计同样生效。
+- 批次表新增「损耗(米)」「损耗率」两列：已结清批次显示该批次损耗与损耗率（负数溢余如实显示），未结清批次显示「未结清」。
+- 损耗率超过 10% 的批次行标红并标「偏高」，汇总处提示偏高批次数；阈值常量在 `frontend/admin-web/src/lib/batch-loss.ts`。
+- 损耗读面失败时单独提示并可重试，不影响批次余量表；判据：`frontend/admin-web/tests/unit/pages/stock-ledger.test.tsx`。
+
+### 特殊加工与加工项完全独立：接高不再派生「拼接」加工项（2026-12-31，issue #10981）
+
+- 新增订单页勾选/系统推导特殊加工「接高」时，不再自动向加工项注入「拼接」；接宽、拼N次同样不派生「拼接」。加工费组合只由加工项（手选加工项 + 既有自动特征）驱动；需要「拼接」计价时由商家在加工项里手动勾选。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx`、`frontend/admin-web/tests/unit/lib/order-create/calc.test.ts`、`frontend/admin-web/tests/unit/lib/craft-calc-request.test.ts`；用例 UI-245。
+
+### 单色款式勾选「拼3次」不再报错（2026-12-31，issue #10980）
+
+- 算料的拼色配布缺口门禁只在款式为「拼色」时生效：单色款式勾选「拼3次」按单色公式正常算料（工序与计件不变）；拼色款式下「拼3次」未登记配布长度仍直接报错（不插值、不按单色估算），报错文案改为「拼色款式下…配布长度未登记」。
+- 算料口径页「拼3次」术语说明同步：仅拼色款式下算料报错，单色按单色公式。
+- 判据：`backend/ai-agent-service/tests/test_production/test_craft_calc.py::TestMixedColorPerFold::test_single_color_style_splice_option_is_not_a_mixed_gap`、`frontend/admin-web/tests/unit/lib/craft-calc-glossary.test.ts`（判据 3）；用例 OR-032、UI-054。
+
+### 生产设置：加工费组合列表头部去掉裸数量数字（2026-12-31，issue #10977）
+
+- 「加工费组合」卡片头部不再展示组合条数的裸数字，只保留「新建组合」按钮；未定价组合区保持原样。
+- 判据：`frontend/admin-web/tests/unit/components/FeeCombinationsPanel.test.tsx`、`frontend/admin-web/tests/unit/pages/processing-fees.test.tsx`、`frontend/admin-web/tests/unit/pages/processing-merged.test.tsx`；用例 UI-054、PG-040、PP-006。
+
+### 报价单底部文案前加「温馨提示：」（2026-12-30，issue #10974）
+
+- 报价单底部提示文案改为「温馨提示：收到货后先验货，若有质量问题务必在七天内联系客服，如已开剪不予退换！」；销售单底部文案保持不变。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`。
+
+### 报价单表头第三行分割线不超出底线；第二三行字段名称框统一宽度（2026-12-30，issue #10971）
+
+- 报价单表头第三行（含长备注换行）不再出现字段分割线超出表头底线：行高固定 1/3，行内裁剪溢出并收紧行高。
+- 第二行（订单号/交付日期/物流）与第三行（下单日期/备注/制单人）六个字段名称框统一为「交付日期」名称框宽度（4 字 + 内边距）。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`。
+
+### 特殊选项列表：下单可选/专属水洗唛改用开关按钮并保留状态文案（2026-12-30，issue #10970）
+
+- 「下单可选」「专属水洗唛」两列由「状态文字 + 文字链接」改为与员工列表「状态」列同款的胶囊滑块开关（role=switch）；开关旁保留当前状态文案（可选/已隐藏、打印/不打印），列标题不是布尔定义，不只留裸开关。
+- 判据：`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`；用例 UI-054、OR-087。
+
+### 订单详情移除「订单操作」顶部状态标签（2026-12-30，issue #10963）
+
+- 「订单操作」区域不再渲染顶部状态标签（如「待付款」），当前进度仍由下方进度步骤展示；操作按钮与布局不变。
+- 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`、`frontend/admin-web/tests/unit/order-usability-guard.test.ts`。
+
+### 加工单和销售单抬头去掉地址和电话（2026-12-30，issue #10965）
+
+- 加工单 / 销售单抬头仅保留「公司名称 + 单据名」，不再印单据抬头里的地址 / 电话（与报价单一致）。
+- 判据：`frontend/admin-web/tests/unit/paper-doc-title-guard.test.ts`。
+
+### 新增订单页：门幅/规格选择框加长、加工费组合单价文案（2026-12-30，issue #10949）
+
+### 报价单表头第二、三行六个信息框等宽（2026-12-30，issue #10961）
+
+- 报价单表头第二行（订单号/交付日期/物流）与第三行（下单日期/备注/制单人）六个信息框等宽，每行三个字段分别等宽；第一行（客户/电话/地址）列宽规则保持不变。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`。
+
+### 报价单头部不显示地址和电话，仅显示公司名称（2026-12-30，issue #10946）
+
+- 报价单标题区不再印单据抬头里的地址 / 电话，仅保留「公司名称 + 报价单」标题行；销售单 / 加工单抬头与报价单底部商家联系方式保持不变。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`、`frontend/admin-web/tests/unit/components/PaperDocTitle.test.tsx`。
+
+### 加工单按报价单模板改版排版（2026-12-30，issue #10957）
+
+### 特殊选项列表行内控件对齐「加工项」：文字链替代胶囊开关 / 描边按钮（2026-12-30，issue #10960）
+
+- 「加工项与分类」→「特殊选项」页签行内控件统一为 `RowActionLink` 文字链（14px、主题色 + hover 下划线）：下单可选 / 专属水洗唛改为「状态文字 + 切换动作」；改价、设为未定价、额外算料配置、删除同形态，不再使用胶囊开关或小号描边按钮。
+- 额外算料摘要移到选项名下方（与「加工项」行内摘要同版式）；选项名去掉加粗、表格行高恢复与「加工项」一致。
+- `RowActionLink` 透传 `aria-label` / `aria-pressed` / `data-write-exit`，行内开关保留可读名、按压态与写面出口标记。
+- 判据：`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`、`RowActionLink.test.tsx`；用例 UI-054 / OR-087。
+
+### 企业资料：单据抬头改名为单据信息（2026-12-30，issue #10954）
+
+- 企业资料页的「单据抬头」面板标题改为「单据信息」，「新增抬头」按钮改为「新增信息」。
+- 新增 / 编辑展开的信息表单中，字段「企业名称」改为「单据抬头」（aria-label 同步）。
+- 打印表单抬头继续通过单据抬头上下文抓取「单据抬头 / 地址 / 电话」（companyName / address / phone），既有打印单测保持全绿。
+- 同步企业资料页面副标题与能力地图描述；用例 UI-243。
+
+### 特殊加工单价为 0 或未定价时不再自动带出费用行（2026-12-30，issue #10950）
+
+- 新增订单页「特殊加工」选中项若目录对客单价为空（未定价）或为 0，视为未设价，不再自动带出费用明细行；选项仍保持选中，其他费用不受影响。
+- 判据：`frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx`。
+
+### 报价单打印与表头调整（2026-12-30，issue #10945）
+
+### 新增订单页：额外用料不再自动生成其他费用行；加工费组合「费用小计」改为「单价」（2026-12-30，issue #10938）
+
+- 勾选接高布带后，额外用料（如 0.45 米）已并入总用料，不再自动在「其他费用」里补一行「接高布带」；其他费用只由商家手动添加。
+- 加工费组合的输入框由「费用小计」（本单单价 × 米数）改为「单价」（元/米），直接显示/编辑组合单价；加工费仍按「组合单价 × 主布用料」计算。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx`、`orders-new-fee-preview.test.tsx`、`orders-new-number-parity.test.tsx`；用例 UI-240。
+
+### 特殊选项支持一键设为未定价（2026-12-30，issue #10937）
+
+- 生产设置 → 特殊选项列表里，已定价（如 ¥0.00/套）或组内多价的行在对客单价旁新增「设为未定价」动作：一键把对客单价改回未定价（`customer_unit_price: null`）；未定价行不显示该动作。
+- 判据：`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`。
+
+### 新增订单页：用料模块去掉「费用小计」，用料米数输入框拉满剩余行宽（2026-12-30，issue #10940）
+
+- 「用料」模块（含空表单默认展示模块）移除「费用小计」输入框；加工费组合里的费用小计不受影响。
+- 用料行改为 flex 布局：门幅/规格列按内容宽度，用料米数容器 flex-1 + 输入框 w-full，拉满一行剩余空间。
+- 单测与 characterization golden 更新全绿；e2e 同步移除费用小计断言并校验米数输入框宽度；用例 UI-239。
+
+
+### 报价单工艺加工列不再展示档位与对花信息（2026-12-30，issue #10935）
+
+- 报价单打印预览「工艺加工」列移除算料档位（标准工艺 / 经济工艺）与对花相关信息（对花 / 对花花距）。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`。
+
+### 报价单制作工艺：对花为否不展示、为是展示对花花距数值（2026-12-30，issue #10928）
+
+- 报价单「工艺加工」列的制作工艺不再印刷「是否对花：否」与花距；当是否对花=是时，印为「对花花距：0.5米」这类带具体数值的文案。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`。
+
+### 用料公式「褶倍数公式（倍数法）」文案改为「褶倍数公式」（2026-12-30，issue #10932）
+
+- 下单页用料公式下拉与订单/打印等展示面统一去掉括号后缀：`fullness` 展示为「褶倍数公式」；韩褶公式文案不变。
+- 判据：`frontend/admin-web/tests/unit/components/OrderCraftFields.test.tsx`、`OrderDetailCraftSpec.test.tsx`、`QuotationDoc.test.tsx`、`frontend/admin-web/tests/unit/lib/craft-display.test.ts`、`orders-new-slice-characterization.golden.json`、`tests/e2e/specs/orders/order-create.spec.ts`。
+
+### 报价单费用：「用料单价」改为「用料*单价」（2026-12-30，issue #10931）
+
+- 报价单「费用」信息框内首行文案由「用料单价：」改为「用料*单价：」，数值口径不变。
+- 单测 QuotationDoc 全绿；用例 UI-238。
+
+
+### 报价单工艺加工列去掉标签并展示韩褶具体折数；新增订单倍数法档位显示具体倍数（2026-12-30，issue #10921）
+
+- 报价单打印预览「工艺加工」列去掉「制作工艺：」「加工项：」前缀，直接展示具体内容；加工项里的「韩褶」不再附带括号折数/档位说明。
+- 用料公式为韩褶公式时直接展示具体折数（如「韩褶公式（24折）」）；倍数法保持「褶倍数公式（倍数法）」，不追加具体倍数。
+- 新增订单页选择「褶倍数公式（倍数法）」时，档位下拉选项带出配置的具体倍数（如「经济工艺-1.8倍」「标准工艺-2倍」），标签本身已含「倍」时不重复追加。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`、`frontend/admin-web/tests/unit/components/OrderCraftFields.test.tsx`。
+
+### 报价单表头三行与收款码等高，字段列宽与物流文案调整（2026-12-30，issue #10919）
+
+- 报价单表头三行整体高度 = 右侧收款码高度（20mm），每行各 1/3；第一行三字段等宽；第二行客户/电话按内容收窄、地址拉长；第三行物流/制单人按内容收窄、备注拉长。
+- 表头「物流」栏只显示承运商名称，去掉「快递 · / 物流 ·」前缀。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`。
+
+### 新增订单页制作工艺去掉「是否对花」和「花距」（2026-12-30，issue #10920）
+
+- 制作工艺表单移除「是否对花」下拉与「花距」输入框（含对花行容器）；其余工艺字段（加工类型 / 打开方式 / 款式 / 用料公式 / 档位）与默认逻辑保持不变。
+- 单测 golden 重录（02-craft-spec 观测点减少 2 个）；orders 相关 + OrderCraftFields 全绿；用例 UI-236。
+
+### 报价单：门幅货号超长换行、用料/金额/小计加单位（2026-12-30，issue #10923 / #10925）
+
+- 「门幅货号」单元格不再强制不换行：保留门幅一行、货号—颜色一行的结构，超长字符在格内自动换行，不溢出边框。
+- 「用料」加单位「米」（用料列与费用框内「用料单价」的用料数）；加工费 / 特殊加工 / 其他费用金额、小计、本套金额、本单总金额 / 优惠金额 / 本单应收加单位「元」；缺值占位 `—` 不带单位。
+- 单测 components+lib+纸面守卫 432 文件 4561 条全绿；用例 UI-237。
+
+
+### 新增订单页：加工费组合未定价提示字号与其他提示统一（2026-12-30，issue #10917）
+
+- 「所选组合未定价，请手动输入价格，当前组合定价后将自动保存至「生产设置 → 加工费组合」方便后续使用。」文案的字号改为 `text-xs`（12px），颜色保持 `text-amber-600`，与其他位置提示文案一致。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx`、characterization golden。
+
+### 新增订单页：订单级「备注」标题改为「订单备注」（2026-12-30，issue #10915）
+
+- 新增订单页主区底部的订单级备注卡片标题由「备注」改为「订单备注」（字段可访问名保持不变）。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、characterization golden。
+
+### 新增订单页文案：添加其他费用 / 其他费用名称 / 特殊加工名称（2026-12-30，issue #10912、#10913）
+
+- 「添加自定义费用」按钮改为「添加其他费用」；展开后的表头与输入框 aria-label「自定义收费名称」改为「其他费用名称」，必填校验提示同步为「请输入其他费用名称」。
+- 特殊加工费用明细表头「特殊选项名称」改为「特殊加工名称」。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx`、`frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx`、`tests/e2e/specs/orders/order-create.spec.ts`（文案断言同步）。
+
+### 报价单二改（2026-12-30，issue #10911）
+
+- 表头固定三行：订单号/下单日期/交付日期；客户/电话/地址；物流/备注/制单人；标题独立居中在上，收款码下移与表头模块顶对齐。
+- 明细 7 列顺序：帘种 / 宽*高 / 工艺加工 / 门幅货号 / 用料 / 费用 / 小计（「规格货号」→「门幅货号」、「工艺+加工」→「工艺加工」）。
+- 工艺加工格内制作工艺只展示所选内容，不再显示字段名（如直接展示「定高买宽 · 双开」）。
+- 费用行：「特殊工艺」→「特殊加工」；「自定义加工费」→「其他费用」，有则展示名称和金额，没有显示 0；「用料*单价」→「用料单价」。
+- 当套有备注时在当套整行下加一行备注；无备注不显示。
+- 底部温馨提示上方展示单据抬头的「商家地址」「联系电话」。
+- 单测 components+lib+设计守卫 431 文件 4655+ 条全绿；用例 UI-235。
+
+
+### 新增订单页：特殊加工的单位和数量允许修改（2026-12-30，issue #10908）
+
+- 新增订单页「特殊加工」费用明细里，单位 / 数量由只读改为可编辑（失焦或回车提交）；修改只作用于本单（随 `processingInfo.specialOptionOverrides` 落库/试算，不写回生产设置目录），小计与加工费按新单位/数量联动重算。
+- 后端取价支持本单特殊选项单位/数量覆盖（非法值回落自动口径）；仍按订单行计费，未定价 / 拼色加价等既有口径不变。
+- 判据：`frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx`、`frontend/admin-web/tests/unit/lib/order-create/calc.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingFeeCalculatorTest.java`。
+
+### 新增订单页：推导入口与窗高输入框底部对齐，宽高推导出的加工项展示在入口上方（2026-12-30，issue #10905）
+
+- 净尺寸行右侧改为纵向栈：「超高 / 超宽 / 倒幅」等按宽高推导出的加工项在上，「查看用料和加工项推导」入口在下，并与窗高输入框底部对齐（去掉原来的上抬内边距）。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-auto-features.test.tsx`。
+
+### 新增订单页：加工费组合模块字号调大，加工项删除按钮放到名称右上角（2026-12-30，issue #10907）
+
+- 「加工费组合」标题与「根据所选加工项计算：」整块字号由 12px / 11px 调到 14px 及 14px 级，更易辨认。
+- 加工项删除按钮改为绝对定位在名称最右字的顶部右斜方，不再占用行内空间。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx`、`frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx`。
+
+### 报价单改版（2026-12-30，issue #10903）
+
+- 表头：删除加工单号；顶部左侧紧凑模块（订单号/客户/电话/地址/物流/制单人/安装小区/订单备注，字号与行高收紧）；收款码下加「扫码支付」，仍在顶部右侧。
+- 明细列合并为 6 列：帘种 / 规格货号（门幅一行、货号—颜色一行）/ 宽*高 / 工艺+加工 / 费用 / 小计。
+- 「工艺+加工」抓取订单制作工艺与加工项；去掉「褶法」列，褶数以（*折）展示在「韩褶」后，用料公式选「褶倍数」时档位也以（****）展示在「韩褶」后。
+- 安装位置与特殊加工固定展示在「第*套/共*套」右侧，空值显示「/」。
+- 用料/单价合并为「费用」放在小计前，框内分行展示「用料*单价：」「加工费：」「特殊工艺：」「自定义加工费：」（自定义有才展示用户输入名称）；小计=行价格，本套金额=累计本套小计。
+- 单套列表字段作为一行整体展示（每套一行、无附加子行），内容/子行水洗补充并入工艺+加工格；打印字号与内边距收紧，4 套/A4 仍可同页，10 套紧凑模式保持一页。
+- 单测 components+lib+设计守卫 430 文件 4646 条全绿；用例 UI-234。
+
+
+### 新增订单页：加工费组合「费用小计」与所选加工项同一行展示（2026-12-30，issue #10900）
+
+- 「加工费组合」块里「费用小计」（标签/输入框/元/未定价提示）移到「根据所选加工项计算：」的所选加工项后面，同一 flex-wrap 行展示；组合价目/本单改价/缺选配信息等提示仍跟随其后。
+- 单测 orders 相关全绿（golden 重录）；用例 UI-233。
+
+
+### 新增订单页：特殊选项所选项目费用改为自定义费用同款样式并自动抓取信息（2026-12-30，issue #10898）
+
+- 「特殊选项」所选项目费用明细改为与「添加自定义费用」一致的表头 + 网格列：特殊选项名称 / 单价(元) / 单位 / 数量 / 小计 / 删除。
+- 按用户所选项目自动抓取信息填入对应输入框：名称、单价、单位、数量、小计优先取服务端取价明细 `special_options`（缺失时回落特殊选项目录价/单位与默认数量 1）；单价仍可就地修改并失焦保存到「生产设置 → 特殊选项」；行尾删除按钮取消该选项勾选。
+- 单测 orders 相关与设计守卫全绿；用例 UI-232。
+
+
+### 新增订单页：推导入口移到净尺寸窗高后；加工费组合加工项删除按钮移到名称最右侧顶部（2026-12-30，issue #10894）
+
+- 「查看用料和加工项推导」入口从加工项模块移到组级「净尺寸」窗高输入框后面；推导弹窗开合由页面按行控制（LineItemBlock 保留受控 props）。
+- 加工费组合「根据所选加工项计算：」里的每个加工项删除按钮（×）改为绝对定位在名称最右侧顶部（absolute top-0 right-0）。
+- 单测 66 文件 892 条全绿（golden 重录）；用例 UI-231。
+
+
+### 销售单明细「单位」「单价」合并为「单价(元/米)」（2026-12-30，issue #10892）
+
+- 销售单打印预览明细表不再单独显示「单位」列，原「单价」列改为「单价(元/米)」，值仍取订单行单价（元/米）；商品行 / 列数 / 金额列位置同步调整。
+- 打印字段设置：销售单去掉「单位」勾选项，销售单「单价」标签改为「单价(元/米)」。
+- 判据：`frontend/admin-web/tests/unit/components/SalesDoc.test.tsx`、`tests/unit_ci_workflows/test_print_media_matrix_guard.py`。
+
+### 订单详情页物流类型与物流公司合为「物流/快递」（2026-12-30，issue #10891）
+
+- 订单详情页「收货信息」不再分「物流类型」「物流公司」两行，合并为一行「物流/快递」，取值为订单承运商（`logisticsCompany`），与新增订单页「常用物流/快递」同一份数据；缺值显示 `-`。
+- 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`。
+
+### 新增订单页自定义费用新增行不自动抓取单价/单位/数量，收费名称提示更新（2026-12-30，issue #10886）
+
+- 「自定义收费名称」输入框 placeholder 改为「输入要收费的项目名称，如打孔/安装费等」。
+- 点击「添加自定义费用」新增的行：单价 / 单位 / 数量默认全部留空，不再预填布料单价、米数或「米」，由用户自己填；系统自动生成的行（绑带 / 接高布带等）行为不变。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-fee-preview.test.tsx`。
+
+### 新增订单页用料模块下拉拉长、推导入口后移、系统推导加工项可删除（2026-12-30，issue #10884）
+
+- 「门幅/规格」下拉框铺满所在列（`w-full`），与「用料米数」之间只留网格间距，不再留出大片空档（空表单占位下拉同步）。
+- 「查看用料和加工项推导」入口从用料读数行下方移到「加工项 → 加工费组合 → 根据所选加工项计算」之后。
+- 加工费组合里系统推导出的加工项（如超高/超宽/倒幅/拼接）也显示 × 按钮，点击即不采纳该推算并重算加工费；手选加工项删除行为不变。
+- 判据：`frontend/admin-web/tests/unit/components/LineItemBlock.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-usability.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx`。
+
+### 特殊选项页签整体对齐页面规范：卡片 + 标准列表表头 + 共享按钮（2026-12-30，issue #10876）
+
+- 「加工项与分类」→「特殊选项」页签改为与「加工项」页签同一版式：白底卡片 + 头部条数 / 操作行 + 标准列表表头（浅底、14px 半粗、统一单元格内边距）；去掉与列头重复的说明行；加载 / 空态 / 读取失败改为表格行内态。
+- 操作按钮走共享 `Button`：刷新（secondary + 图标，左）、新增特殊选项（primary + 图标，右）；弹窗的取消 / 保存 / 删除与行内「配置」按钮同步走共享原语（danger 不实心）；弹窗字段改走共享 `Field`。
+- 页签条样式与「加工项」页签对齐（`px-4 py-2`、`role="tab"`）。
+- 类级守卫：裸 `<button>` 手写描边 chrome（`border-neutral-300`）⇒ 红（存量 39 处 / 21 个文件冻结台账，只许缩短）；判据 `frontend/admin-web/tests/unit/design-system-buttons.test.tsx`、`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`。
+
+### 特殊选项「套」改为按当前订单行计费（不再按樘窗去重）（2026-12-30，issue #10875）
+
+- 计价单位「套」= 当前订单行：每条订单行选中该选项各收 1 套，不再按 `craftLineId` 樘窗合并去重（旧口径同樘窗第二行计 0 已作废）。
+- 「开」按本行开数、「米」按本行加工费米数，同样按订单行各自计费；拼色加价（拼1次/拼2次）的樘窗去重口径不变。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingFeeCalculatorTest.java`（`sameOptionInSameWindowIsChargedPerOrderLine`、`perLineUnitsChargeEachOrderLine`）。
+
+### 特殊选项对客价支持计价单位（套 / 开 / 米），订单按单位联动规格计费（2026-12-30，issue #10871）
+
+- 企业基础设置 → 特殊选项的「对客单价」可切换计价单位（套 / 开 / 米，默认套）；新增选项同口径，存量数据全部按套（行为不变）。订单页所选特殊加工费用、费用明细与配置面板都按单位展示（如 `¥4.00/米`、`¥6.00/开`）。
+- 订单计费按单位联动规格：套 / 开 / 米三种单位（「套 = 当前订单行」由 #10875 修正）；开 = 该行打开方式开数（缺省 1）；米 = 该行加工费米数（`processingMeters` 优先、兼容 `fabric_meters`；缺米数按 0 计并给提示，不猜）。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingFeeCalculatorTest.java`、`backend/admin-api/src/test/java/com/migao/admin/service/ProductionOptionCatalogServiceTest.java`、`backend/admin-api/src/test/java/com/migao/admin/service/ProductionRouteConditionServiceTest.java`、`frontend/admin-web/tests/unit/lib/order-fee-display.test.ts`、`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`、`frontend/admin-web/tests/unit/components/OrderExtraOptions.fees.test.tsx`。
+
+### 弹窗按侧边栏右侧的主内容区居中（2026-12-30，issue #10873）
+
+- Modal 对话框不再按整屏视口居中：侧边栏展开（15rem）时在右侧主内容区居中，侧边栏收起（4rem）时随主区左边界左移；窄屏（<1280，侧边栏为抽屉不占位）仍按视口居中。遮罩继续铺满整个视口。
+- 判据：`frontend/admin-web/tests/unit/fixed-overlay-margin-guard.test.ts`（data-sidebar-state / migao-modal-center / CSS 规则与宽度同源）。
+
 ### 新增订单页用料模块字段改名为「门幅/规格」「用料米数」（2026-12-29，issue #10864）
 
 - 新增订单页「用料」模块：原「用料」字段文案改为「门幅/规格」，原「米数」字段文案改为「用料米数」；空表单默认用料模块与输入框 aria-label 同步。

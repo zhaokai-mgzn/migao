@@ -52,13 +52,8 @@ mode?                // 余料 / 加料（绑带；订单页不再展示徽标�
 
 ## 加工费行联动
 
-只有费用行的计量口径等于额外米数时，数量才跟随额外用料：
-
-| 工艺 | 费用行 | 数量 | 联动 |
-|---|---|---|---|
-| 接高布带 | 接高布带 / 米 | 额外米数 J | 改额外用料 ⇄ 改费用行数量 |
-| 绑带 | 新式/老式绑带 / 套 | 开数（或固定 1） | 数量只读、随开数；额外用料走单独字段 |
-| 后续工艺 | 由 `feeRowQuantityFollowsExtra` 声明 | 按工艺 | 按声明决定是否联动 |
+- 2026-12-30 用户裁定（issue #10938）：**额外用料不再自动生成「其他费用」行**；接高布带 / 绑带等额外用料只并入总用料，其他费用由商家手动添加。
+- 加工费组合输入框显示「单价」（元/米），就是组合价目 / 本单改价，不是「单价 × 米数」的小计；加工费仍按「组合单价 × 主布用料」计算。
 
 ## 费用 / 纸面
 
@@ -81,6 +76,6 @@ mode?                // 余料 / 加料（绑带；订单页不再展示徽标�
 - `frontend/admin-web/src/lib/order-create/types.ts`：`extraMaterialOverrides`、`baseMaterialOverride`。
 - `frontend/admin-web/src/lib/order-create/calc.ts`：快照 `autoExtraMeters` / `extraOverridden` / `baseOverridden`。
 - `frontend/admin-web/src/components/orders/order-create/LineItemBlock.tsx`：无额外用料 = 原输入；命中 = 主布/加工/总组合输入条。
-- `frontend/admin-web/src/app/(dashboard)/orders/new/page.tsx`：主布 / 额外用料覆盖值回调、接高布带费用行数量同步。
+- `frontend/admin-web/src/app/(dashboard)/orders/new/page.tsx`：主布 / 额外用料覆盖值回调；接高布带不再自动生成其他费用行（仅清理历史残留自动行与失效覆盖）。
 - `frontend/admin-web/src/lib/order-edit-prefill.ts`：改单恢复主布 / 额外用料手改值。
 - `frontend/admin-web/src/lib/fabric-extra-display.ts`：费用明细「绑带料（加 X 米）」。

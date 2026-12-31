@@ -32,6 +32,10 @@ import {
 } from '@/lib/order-craft-fields'
 import { useOptionCatalog, orderOptionNames, updateOptionGroup } from '@/lib/option-catalog'
 import { toast } from 'sonner'
+import { X } from 'lucide-react'
+import { formatAmount } from '@/lib/order-create/display'
+import type { SpecialOptionFee } from '@/lib/order-fee-display'
+import type { SpecialOptionOverride } from '@/lib/order-create/types'
 
 export interface OrderExtraOptionsProps {
   /** 当前已落库的选择（族成员是派生键，如 `余料带回-纱`；缺省 = 一项没选） */
@@ -45,6 +49,11 @@ export interface OrderExtraOptionsProps {
   onChange: (next: string[]) => void
   /** issue #10849：特殊加工费用就地保存到「生产设置 → 特殊选项」后通知页面重发取价 */
   onOptionPriceSaved?: () => void
+  /** issue #10898：服务端取价明细里的特殊选项信息（自动抓取：名称/单价/单位/数量/小计） */
+  feeOptions?: SpecialOptionFee[]
+  /** issue #10908：本单对「单位 / 数量」的手改覆盖（缺省 = 自动口径） */
+  overrides?: Record<string, SpecialOptionOverride>
+  onChangeOverrides?: (next: Record<string, SpecialOptionOverride>) => void
 }
 
 export default function OrderExtraOptions({
@@ -52,6 +61,9 @@ export default function OrderExtraOptions({
   onChange,
   curtainType,
   onOptionPriceSaved,
+  feeOptions,
+  overrides,
+  onChangeOverrides,
 }: OrderExtraOptionsProps) {
   const selected = selectedSpecialOptionDisplayNames(value ?? [])
   // 生产设置 → 特殊选项：关掉「下单可选」的选项不进新单；读面未返回时回落到内置词表
@@ -61,10 +73,70 @@ export default function OrderExtraOptions({
     optionCatalog?.find((entry) => entry.key === name || entry.names.includes(name))
   // issue #10849：所选特殊加工的费用草稿（按显示名）；未配置费用（null）按 0 展示
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({})
+  // issue #10908：单位 / 数量也允许就地改（草稿态 + 失焦提交到本单覆盖，不写回目录）
+  const [unitDrafts, setUnitDrafts] = useState<Record<string, string>>({})
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({})
   const [savingName, setSavingName] = useState<string | null>(null)
   const savedPriceOf = (name: string): number => {
     const price = groupOf(name)?.customer_unit_price
     return typeof price === 'number' && Number.isFinite(price) ? price : 0
+  }
+  // issue #10871：计价单位（套 / 开 / 米）来自特殊选项目录；缺省套
+  const unitOf = (name: string): string => {
+    const unit = groupOf(name)?.unit
+    return typeof unit === 'string' && unit.trim() !== '' ? unit : '套'
+  }
+  // issue #10898：按用户所选项目自动抓取展示信息（取价明细优先，缺失回落目录 / 默认 1）
+  const feeOptionOf = (name: string): SpecialOptionFee | undefined =>
+    feeOptions?.find(
+      (option) =>
+        option.name === name || selectedSpecialOptionDisplayNames([option.name]).includes(name)
+    )
+  const autoPriceOf = (name: string): number => {
+    const fromFee = feeOptionOf(name)?.unit_price
+    return typeof fromFee === 'number' && Number.isFinite(fromFee) ? fromFee : savedPriceOf(name)
+  }
+  const autoUnitOf = (name: string): string => {
+    const fromFee = feeOptionOf(name)?.unit
+    return typeof fromFee === 'string' && fromFee.trim() !== '' ? fromFee : unitOf(name)
+  }
+  const autoQuantityOf = (name: string): number => {
+    const fromFee = feeOptionOf(name)?.quantity
+    return typeof fromFee === 'number' && Number.isFinite(fromFee) ? fromFee : 1
+  }
+  /** 本单有效单位 / 数量：草稿 → 覆盖值 → 自动抓取值（顺序固定） */
+  const effectiveUnitOf = (name: string): string => {
+    if (unitDrafts[name] !== undefined) return unitDrafts[name]
+    const overridden = overrides?.[name]?.unit
+    return typeof overridden === 'string' && overridden.trim() !== '' ? overridden : autoUnitOf(name)
+  }
+  const effectiveQuantityOf = (name: string): number | null => {
+    if (quantityDrafts[name] !== undefined) {
+      const value = Number(quantityDrafts[name])
+      return quantityDrafts[name].trim() !== '' && Number.isFinite(value) && value > 0 ? value : null
+    }
+    const overridden = overrides?.[name]?.quantity
+    if (typeof overridden === 'number' && Number.isFinite(overridden) && overridden > 0) {
+      return overridden
+    }
+    return autoQuantityOf(name)
+  }
+  const patchOverride = (name: string, patch: { unit?: string; quantity?: number | null }) => {
+    const prev = overrides ?? {}
+    const current = { ...(prev[name] ?? {}) }
+    if ('unit' in patch) {
+      if (patch.unit && patch.unit.trim() !== '') current.unit = patch.unit.trim()
+      else delete current.unit
+    }
+    if ('quantity' in patch) {
+      const qty = patch.quantity
+      if (typeof qty === 'number' && Number.isFinite(qty) && qty > 0) current.quantity = qty
+      else delete current.quantity
+    }
+    const next = { ...prev }
+    if (Object.keys(current).length === 0) delete next[name]
+    else next[name] = current
+    onChangeOverrides?.(next)
   }
   const saveSpecialPrice = async (name: string) => {
     const raw = (priceDrafts[name] ?? '').trim()
@@ -134,6 +206,8 @@ export default function OrderExtraOptions({
     // 整份重派：帘种变了（布帘 ↔ 纱帘）时，已勾的族成员跟着换键 —— 不留下跨帘种的旧键
     onChange(derivedSpecialOptionValues(next, curtainType))
   }
+  // issue #10950：单价为 0 或未定价（null）⇒ 视为未设价，不自动带出费用行
+  const feeRows = selected.filter((name) => autoPriceOf(name) > 0)
 
   return (
     <div data-testid="special-options">
@@ -158,40 +232,146 @@ export default function OrderExtraOptions({
           )
         })}
       </div>
-      {/* issue #10849：所选特殊加工的费用明细（所选项目 / 费用输入框）；未配置费用按 0 展示，
-          手动填入后保存到「生产设置 → 特殊选项」。 */}
-      {selected.length > 0 && (
-        <div className="mt-3" data-testid="special-option-fees">
-          <div className="mb-1.5 text-xs text-neutral-400">所选项目费用（元/套）</div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {selected.map((name) => (
-              <div
-                key={name}
-                data-testid={`special-option-fee-row-${name}`}
-                className="flex items-center gap-2 text-xs"
-              >
-                <span className="max-w-[7rem] truncate text-neutral-700" title={name}>
-                  {name}
-                </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  data-testid={`special-option-fee-input-${name}`}
-                  aria-label={`${name} 费用`}
-                  value={priceDrafts[name] ?? String(savedPriceOf(name))}
-                  disabled={savingName === name}
-                  onChange={(e) =>
-                    setPriceDrafts((prev) => ({ ...prev, [name]: e.target.value }))
-                  }
-                  onBlur={() => void saveSpecialPrice(name)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                  }}
-                  className="h-8 w-24 rounded border border-neutral-300 px-2 text-right text-xs tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                />
-                <span className="text-neutral-400">元/套</span>
-              </div>
-            ))}
+      {/* issue #10849：所选特殊加工的费用明细；issue #10898：展示样式与「自定义费用」一致
+          （名称 / 单价(元) / 单位 / 数量 / 小计 / 删除），并按所选项目自动抓取信息填入对应输入框。
+          issue #10950：单价为 0 或未定价 ⇒ 视为未设价，不自动带出费用行（选项仍保持选中）。 */}
+      {feeRows.length > 0 && (
+        <div className="mt-2" data-testid="special-option-fees">
+          <div className="grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2 pb-1 text-[11px] text-neutral-400">
+            <span>特殊加工名称</span>
+            <span>单价(元)</span>
+            <span>单位</span>
+            <span>数量</span>
+            <span className="text-right">小计</span>
+            <span />
+          </div>
+          <div className="space-y-1.5">
+            {feeRows.map((name) => {
+              const price = Number(priceDrafts[name] ?? autoPriceOf(name))
+              const quantity = effectiveQuantityOf(name)
+              const subtotal =
+                price != null &&
+                Number.isFinite(price) &&
+                quantity != null &&
+                Number.isFinite(quantity)
+                  ? price * quantity
+                  : null
+              return (
+                <div
+                  key={name}
+                  data-testid={`special-option-fee-row-${name}`}
+                  className="grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2"
+                >
+                  <input
+                    data-testid={`special-option-fee-name-${name}`}
+                    aria-label={`${name} 名称`}
+                    value={name}
+                    readOnly
+                    title={name}
+                    className="h-8 w-full min-w-0 rounded border border-neutral-300 bg-neutral-50 px-2 text-xs text-neutral-700 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    data-testid={`special-option-fee-input-${name}`}
+                    aria-label={`${name} 费用`}
+                    value={priceDrafts[name] ?? String(autoPriceOf(name))}
+                    disabled={savingName === name}
+                    onChange={(e) =>
+                      setPriceDrafts((prev) => ({ ...prev, [name]: e.target.value }))
+                    }
+                    onBlur={() => void saveSpecialPrice(name)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                    }}
+                    className="h-8 w-full min-w-0 rounded border border-neutral-300 px-2 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                  />
+                  <input
+                    data-testid={`special-option-fee-unit-${name}`}
+                    aria-label={`${name} 单位`}
+                    value={effectiveUnitOf(name)}
+                    onChange={(e) =>
+                      setUnitDrafts((prev) => ({ ...prev, [name]: e.target.value }))
+                    }
+                    onBlur={() => {
+                      const raw = (unitDrafts[name] ?? '').trim()
+                      setUnitDrafts((prev) => {
+                        const next = { ...prev }
+                        delete next[name]
+                        return next
+                      })
+                      if (raw === '') {
+                        if (overrides?.[name]?.unit !== undefined) patchOverride(name, { unit: '' })
+                        return
+                      }
+                      if (raw === (overrides?.[name]?.unit ?? autoUnitOf(name))) return
+                      patchOverride(name, { unit: raw })
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                    }}
+                    className="h-8 w-full min-w-0 rounded border border-neutral-300 px-2 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    data-testid={`special-option-fee-quantity-${name}`}
+                    aria-label={`${name} 数量`}
+                    value={
+                      quantityDrafts[name] ??
+                      String(overrides?.[name]?.quantity ?? autoQuantityOf(name))
+                    }
+                    onChange={(e) =>
+                      setQuantityDrafts((prev) => ({ ...prev, [name]: e.target.value }))
+                    }
+                    onBlur={() => {
+                      const raw = quantityDrafts[name]
+                      if (raw === undefined) return
+                      setQuantityDrafts((prev) => {
+                        const next = { ...prev }
+                        delete next[name]
+                        return next
+                      })
+                      const trimmed = raw.trim()
+                      const value = Number(trimmed)
+                      if (trimmed === '') {
+                        if (overrides?.[name]?.quantity !== undefined) {
+                          patchOverride(name, { quantity: null })
+                        }
+                        return
+                      }
+                      if (!Number.isFinite(value) || value <= 0) {
+                        toast.error('特殊加工数量须大于 0')
+                        return
+                      }
+                      const current = overrides?.[name]?.quantity ?? autoQuantityOf(name)
+                      if (value === current) return
+                      patchOverride(name, { quantity: value })
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                    }}
+                    className="h-8 w-full min-w-0 rounded border border-neutral-300 px-2 text-xs tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                  />
+                  <span
+                    data-testid={`special-option-fee-amount-${name}`}
+                    className="text-right text-xs tabular-nums text-neutral-700"
+                  >
+                    {subtotal == null ? '—' : formatAmount(subtotal)}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid={`special-option-fee-remove-${name}`}
+                    aria-label={`移除特殊选项 ${name}`}
+                    title={`移除特殊选项 ${name}`}
+                    onClick={() => toggle(name)}
+                    className="rounded p-1 text-neutral-500 hover:bg-neutral-100 hover:text-red-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}

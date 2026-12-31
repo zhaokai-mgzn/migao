@@ -190,19 +190,20 @@ test.describe('订单创建', () => {
       await expect(step3.getByRole('button', { name: /^加工项/ })).toHaveCount(0)
       // issue #10849：单选提示在「加工项」标题后面
       await expect(step3.getByTestId('processing-single-hint')).toContainText('带「单选」的工艺项只能选一个')
-      // 加工项搜索已移除；加工费组合 / 特殊加工可见；「添加自定义费用」常驻
+      // 加工项搜索已移除；加工费组合 / 特殊加工可见；「添加其他费用」常驻
       await expect(page.getByTestId('processing-search')).toHaveCount(0)
       await expect(page.getByTestId('processing-fee-combinations')).toBeVisible()
       await expect(page.getByText('特殊加工')).toBeVisible()
       await expect(page.getByTestId('fee-combination-hint')).toContainText('根据所选加工项计算')
       await expect(page.getByTestId('fee-price-edit')).toHaveCount(0)
       await expect(page.getByText(/来源/)).toHaveCount(0)
-      // 用料公式 / 是否对花 都在（顺序由单元测试 orders-new-layout.test 精确钉住）
+      // 用料公式在；issue #10920：是否对花 / 花距已从制作工艺移除（顺序由单元测试 orders-new-layout.test 精确钉住）
       await expect(page.getByLabel('用料公式')).toBeVisible()
-      await expect(page.getByLabel('是否对花')).toBeVisible()
+      await expect(page.getByLabel('是否对花')).toHaveCount(0)
+      await expect(page.getByLabel('花距')).toHaveCount(0)
       await expect(page.getByTestId('manual-fee-add')).toBeVisible({ timeout: 15_000 })
-      await expect(page.getByTestId('manual-fee-add')).toHaveText('添加自定义费用')
-      // 新顺序：安装位置在备注前；「添加自定义费用」在特殊选项下方
+      await expect(page.getByTestId('manual-fee-add')).toHaveText('添加其他费用')
+      // 新顺序：安装位置在备注前；「添加其他费用」在特殊选项下方
       const specialBox = await page.getByTestId('special-options').boundingBox()
       const addFeeBox = await page.getByTestId('manual-fee-add').boundingBox()
       expect(addFeeBox!.y).toBeGreaterThan(specialBox!.y)
@@ -240,10 +241,12 @@ test.describe('订单创建', () => {
       const meters = page.getByLabel('用料米数')
       await expect(meters).not.toHaveAttribute('readonly', '')
       await expect(page.getByTestId('meters-edit')).toHaveCount(0)
-
-      const price = page.getByLabel('费用小计')
-      await expect(price).not.toHaveAttribute('readonly', '')
-      await expect(page.getByTestId('price-edit')).toHaveCount(0)
+      // issue #10940：用料模块费用小计已移除，用料米数输入框拉满整行剩余空间
+      await expect(page.getByLabel('费用小计')).toHaveCount(0)
+      const rowBox = await page.getByTestId('spec-input-row').boundingBox()
+      const metersBox = await meters.boundingBox()
+      if (!rowBox || !metersBox) throw new Error('用料行或用料米数输入框不可见，无法测量宽度')
+      expect(metersBox.width).toBeGreaterThan(rowBox.width * 0.4)
     })
 
     test('「拍照 / 上传识别」入口挂在顶部标题行（issue #10818）', async ({ page }) => {
@@ -275,7 +278,7 @@ test.describe('订单创建', () => {
       await expect(formula).toBeVisible()
       await expect(formula.locator('option')).toHaveText([
         '韩褶公式（褶数法）',
-        '褶倍数公式（倍数法）',
+        '褶倍数公式',
       ])
       // 反向断言：褶距控件与文案都不得再出现（#4874 第 7 条）
       await expect(page.getByLabel('褶距')).toHaveCount(0)

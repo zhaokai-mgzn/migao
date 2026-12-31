@@ -249,7 +249,7 @@ export const capabilityDomains: CapabilityDomain[] = [
       },
       {
         name: '企业资料',
-        detail: '企业名称、企业编码、Logo、单据抬头与收款码：一处维护，后台与打印单据同源。',
+        detail: '企业名称、企业编码、Logo、单据信息与收款码：一处维护，后台与打印单据同源。',
         icon: FileText,
       },
     ],

@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227, UI-228, UI-229
+// case_ids: MC-243, OR-089, UI-218, UI-220, UI-224, UI-227, UI-228, UI-229, UI-231, UI-232, UI-239
 /**
  * `components/orders/order-create/LineItemBlock.tsx` —— 下单页切片的**部位行**
  * （issue #8725 第一档，1,804 行，是切片里最大的一块）。
@@ -58,13 +58,14 @@ describe('LineItemBlock — 部位行', () => {
     expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
   })
 
-  it('用料与规格里印出「米数 / 单价」两个**可编辑**录入面（常态可编辑，不是只读）', () => {
+  it('用料与规格里只剩「用料米数」可编辑录入面；费用小计已移除（issue #10940）', () => {
     render(<LineItemBlock {...props()} />)
     const meters = screen.getByText('用料米数').closest('div')!.querySelector('input')!
     expect(meters.readOnly).toBe(false)
     expect(meters.value).toBe('1')
-    // issue #10849：单价改为「费用小计」输入框
-    expect(within(screen.getByTestId('spec-input-row')).getByText('费用小计')).toBeInTheDocument()
+    const row = screen.getByTestId('spec-input-row')
+    expect(within(row).queryByText('费用小计')).toBeNull()
+    expect(within(row).queryByLabelText('费用小计')).toBeNull()
   })
 
   it('算料配置读失败 ⇒ **具名**提示（不是静默按缺省口径假装已加载）', () => {
@@ -148,7 +149,7 @@ describe('LineItemBlock — 部位行', () => {
     expect(onChangeExtraMaterial).toHaveBeenCalledWith('joinBand', null)
   })
 
-  it('issue #10862：用料/米数/费用小计按 1:2:0.65 分配并收紧横向间距，绑带额外用料复合框保持完整内容', () => {
+  it('issue #10940：用料行 flex 布局，用料米数拉满剩余行宽；费用小计已移除，绑带额外用料复合框保持完整内容', () => {
     const line = createEmptyLineItem('g1')
     line.quantity = 18.6
     line.height = 2.5
@@ -174,12 +175,14 @@ describe('LineItemBlock — 部位行', () => {
       />
     )
     const row = screen.getByTestId('spec-input-row')
-    expect(row.className).toContain('gap-x-2')
-    expect(row.className).toContain('gap-y-3')
-    expect(row.className).toContain(
-      'sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]'
-    )
-    expect(screen.getByTestId('fake-spec-picker')).toBeInTheDocument()
+    expect(row.className).toContain('flex')
+    expect(row.className).toContain('sm:flex-row')
+    expect(row.className).not.toContain('grid')
+    const pickerWrap = screen.getByTestId('fake-spec-picker').parentElement
+    expect(pickerWrap?.className).toContain('sm:shrink-0')
+    const metersLabel = screen.getByText('用料米数')
+    expect(metersLabel.closest('div')?.className).toContain('sm:flex-1')
+    expect(screen.queryByLabelText('费用小计')).toBeNull()
     const composite = screen.getByTestId('material-composite')
     expect(composite).toHaveTextContent('主布')
     expect(composite).toHaveTextContent('加工')
@@ -242,17 +245,17 @@ describe('LineItemBlock — 部位行', () => {
     expect(screen.getByLabelText('主布用料（米）')).toHaveProperty('readOnly', false)
   })
 
-  it('「系统识别」收进弹窗；推导出的工序项/拼接人工档已移除，入口在用料读数行之后（issue #10764 / #10866）', () => {
-    render(<LineItemBlock {...props()} />)
-    // 默认不再常驻页面内（用户：把该模块做成弹窗）
-    expect(screen.queryByTestId('auto-detected-features')).toBeNull()
-    const entry = screen.getByRole('button', { name: '查看用料和加工项推导' })
-    // 入口仍在「用料」这一步内，且移到用料/用料米数/费用小计这一行之后
-    expect(screen.getByTestId('wizard-step-1').contains(entry)).toBe(true)
-    const specRow = screen.getByTestId('spec-input-row')
-    expect(specRow.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-
-    fireEvent.click(entry)
+  it('「系统识别」收进弹窗；开合由页面控制（入口已移到净尺寸窗高后，不在本组件内）', () => {
+    const onInferenceOpenChange = vi.fn()
+    const { rerender } = render(
+      <LineItemBlock
+        {...props({ inferenceOpen: true, onInferenceOpenChange })}
+      />
+    )
+    // 入口已迁出本组件（在组级「净尺寸」窗高后）
+    expect(screen.queryByTestId('order-inference-entry')).toBeNull()
+    // 默认不再常驻页面内（弹窗内才渲染）
+    expect(screen.queryByTestId('auto-detected-features')).toBeInTheDocument()
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByTestId('auto-detected-features')).toBeInTheDocument()
     expect(
@@ -264,18 +267,88 @@ describe('LineItemBlock — 部位行', () => {
     expect(within(dialog).queryByText(/系统未推导出接高 \/ 拼接/)).toBeNull()
     expect(within(dialog).queryByRole('radiogroup', { name: '拼接（人工加）' })).toBeNull()
 
-    // 关闭按钮 ⇒ 收起
+    // 关闭按钮 ⇒ 通知页面收起
     fireEvent.click(screen.getByTestId('modal-close'))
+    expect(onInferenceOpenChange).toHaveBeenCalledWith(false)
+    rerender(<LineItemBlock {...props({ inferenceOpen: false, onInferenceOpenChange })} />)
     expect(screen.queryByTestId('auto-detected-features')).toBeNull()
-    // 遮罩关闭
-    fireEvent.click(entry)
-    expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
+    // 遮罩关闭 / Esc 关闭同样回调
+    rerender(<LineItemBlock {...props({ inferenceOpen: true, onInferenceOpenChange })} />)
     fireEvent.click(screen.getByTestId('modal-mask'))
-    expect(screen.queryByTestId('auto-detected-features')).toBeNull()
-    // Esc 关闭
-    fireEvent.click(entry)
-    expect(screen.getByTestId('auto-detected-features')).toBeInTheDocument()
+    expect(onInferenceOpenChange).toHaveBeenCalledTimes(2)
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByTestId('auto-detected-features')).toBeNull()
+    expect(onInferenceOpenChange).toHaveBeenCalledTimes(3)
+    expect(onInferenceOpenChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('加工费组合里系统推导出的加工项也支持删除（× ⇒ 不采纳系统推算）', () => {
+    const onAutoFeatureDecision = vi.fn()
+    const onToggleProcessing = vi.fn()
+    const line = {
+      ...createEmptyLineItem('g1'),
+      manualAutoFeatures: ['超高'],
+    } as never
+    render(
+      <LineItemBlock
+        {...props({
+          line,
+          feeRow: {
+            processingFeeDetail: {
+              items: ['超高'],
+              composition: '超高',
+              unit_price: 5,
+              fee_source: 'matched',
+            },
+          } as never,
+          onAutoFeatureDecision,
+          onToggleProcessing,
+        })}
+      />
+    )
+    // issue #10894：删除按钮位于加工项名称最右侧顶部（absolute top-0 right-0）
+    const removeBtn = screen.getByTestId('fee-combination-remove-超高')
+    expect(removeBtn.className).toContain('absolute')
+    expect(removeBtn.className).toContain('-top-1')
+    expect(removeBtn.className).toContain('-right-1')
+    fireEvent.click(removeBtn)
+    expect(onAutoFeatureDecision).toHaveBeenCalledWith('超高', 'reject')
+    expect(onToggleProcessing).not.toHaveBeenCalled()
+  })
+  it('issue #10898：特殊选项费用行自动抓取取价明细信息（名称/单价/单位/数量/小计）', () => {
+    const base = createEmptyLineItem('g1')
+    const line = {
+      ...base,
+      craft: { ...base.craft, specialOptions: ['加铅块'] },
+    } as never
+    render(
+      <LineItemBlock
+        {...props({
+          line,
+          feeRow: {
+            processingFee: 30,
+            processingFeeDetail: {
+              special_options: [
+                {
+                  name: '加铅块',
+                  unit_price: 15,
+                  sets: 1,
+                  amount: 30,
+                  priced: true,
+                  billing: 'per_set',
+                  unit: '开',
+                  quantity: 2,
+                  mixed_color_included: false,
+                },
+              ],
+            },
+          } as never,
+        })}
+      />
+    )
+    expect(screen.getByLabelText('加铅块 名称')).toHaveValue('加铅块')
+    expect(screen.getByLabelText('加铅块 费用')).toHaveValue('15')
+    expect(screen.getByLabelText('加铅块 单位')).toHaveValue('开')
+    expect(screen.getByLabelText('加铅块 数量')).toHaveValue('2')
+    expect(screen.getByTestId('special-option-fee-amount-加铅块')).toHaveTextContent('30')
   })
 })
