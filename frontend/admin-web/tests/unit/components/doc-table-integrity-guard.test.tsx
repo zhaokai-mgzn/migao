@@ -161,8 +161,8 @@ describe('加工单 · 表格列数不变量（issue #6595）', () => {
     )
     const tables = collectTableIntegrity(dataTables(doc()))
     const n = PROCESSING_DOC_COLUMNS.length
-    // 表头 + 套序行（issue #10475 单表排版）+ 主体行 + 合并附加信息行（加工方式 / 特殊选项）
-    expect(tables[0].rows).toEqual([n, n, n, n])
+    // 表头 + 套序行（issue #10475 单表排版）+ 主体行（issue #10994：水洗唛补充信息并入「工艺加工」列，无附加行）
+    expect(tables[0].rows).toEqual([n, n, n])
   })
 
   it('抬头改为非表格网格后（issue #10957），加工单内表格全部是带 `<thead>` 的正文表', () => {
