@@ -460,7 +460,7 @@ describe('特殊选项配置面板（issue #10393）', () => {
     for (const el of [orderToggle, washToggle]) {
       expect(el).toHaveAttribute('role', 'switch')
       expect(el.className).toContain('inline-flex')
-      expect(el.querySelector('span[aria-hidden="true"]')).not.toBeNull()
+      expect(el.querySelector('span[aria-hidden="true"]')?.getAttribute('aria-hidden')).toBe('true')
     }
     // 配置 / 改价 / 删除仍与「加工项」行内动作同一形态：text-sm 文字链 + hover 下划线
     for (const el of [priceEdit, autoConfig, del]) {

@@ -33,6 +33,13 @@ const mockCraftCalcPreview = vi.fn()
 const mockGetCraftCalcConfig = vi.fn()
 const mockAutoFeatures = vi.fn()
 const mockDoorWidthPlan = vi.fn()
+const mockFeePreview = vi.fn((payload: { items?: unknown[] }) => {
+  const items = (payload?.items ?? []).map(() => ({
+    processingFee: 0,
+    processingFeeDetail: { fee_source: 'unpriced', amount: 0 },
+  }))
+  return Promise.resolve({ data: { data: { items, processingFeeTotal: 0 } } })
+})
 
 vi.mock('@/lib/api', () => ({
   orderApi: { createOrder: (...a: unknown[]) => mockCreateOrder(...a) },
@@ -48,15 +55,7 @@ vi.mock('@/lib/api', () => ({
   productionApi: { getCraftCalcConfig: (...a: unknown[]) => mockGetCraftCalcConfig(...a) },
   // 加工费计价预览：本文件各用例都没选加工项 ⇒ 服务端替身给「无加工项 ⇒ 0 元」。
   // **必须 resolve**：预览未就绪时页面会拦住提交（落库判据用得上）。
-  feePreviewApi: {
-    preview: (payload: { items?: unknown[] }) => {
-      const items = (payload?.items ?? []).map(() => ({
-        processingFee: 0,
-        processingFeeDetail: { fee_source: 'unpriced', amount: 0 },
-      }))
-      return Promise.resolve({ data: { data: { items, processingFeeTotal: 0 } } })
-    },
-  },
+  feePreviewApi: { preview: (...a: unknown[]) => mockFeePreview(...a) },
 }))
 
 vi.mock('next/link', () => ({
@@ -1270,6 +1269,14 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
     fireEvent.click(await screen.findByLabelText('拼接'))
+    // 勾选加工项会触发一次新的加工费试算：先等「计价中」真的出现，再等它结束，
+    // 否则可能在待测状态还没渲染时就去提交（被计价闸门拦住 ⇒ 偶发红）
+    await waitFor(() => expect(screen.getByText(/加工费计价中/)).toBeInTheDocument(), {
+      timeout: 3000,
+    })
+    await waitFor(() => expect(screen.queryByText(/加工费计价中/)).toBeNull(), {
+      timeout: 5000,
+    })
 
     expect(await submitAndGetProcessingItemNames()).toContain('拼接')
   })
