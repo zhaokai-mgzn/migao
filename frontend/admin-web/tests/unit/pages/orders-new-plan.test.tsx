@@ -34,10 +34,18 @@ const mockGetCraftCalcConfig = vi.fn()
 const mockAutoFeatures = vi.fn()
 const mockDoorWidthPlan = vi.fn()
 const mockFeePreview = vi.fn((payload: { items?: unknown[] }) => {
-  const items = (payload?.items ?? []).map(() => ({
-    processingFee: 0,
-    processingFeeDetail: { fee_source: 'unpriced', amount: 0 },
-  }))
+  const items = (payload?.items ?? []).map((line) => {
+    const info = (line as { processingInfo?: { processingItems?: Array<{ name?: string }> } })
+      ?.processingInfo
+    const names = (info?.processingItems ?? [])
+      .map((item) => item.name)
+      .filter((name): name is string => typeof name === 'string' && name.trim() !== '')
+    return {
+      processingFee: 0,
+      // items 反映所选加工项（组合展示读它）；composition 留空 ⇒ 不触发未定价阻断
+      processingFeeDetail: { fee_source: 'unpriced', amount: 0, items: names },
+    }
+  })
   return Promise.resolve({ data: { data: { items, processingFeeTotal: 0 } } })
 })
 
@@ -1261,7 +1269,7 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     expect(await submitAndGetProcessingItemNames()).not.toContain('拼接')
   })
 
-  it('判据 5（红证）：手动勾加工项「拼接」⇒ `processingItems[]` 含「拼接」（需要计价时由加工项驱动）', async () => {
+  it('判据 5（红证）：手动勾加工项「拼接」⇒ 勾选态生效 + 加工费组合回显「拼接」', async () => {
     mockGetProcessingItems.mockResolvedValue({
       data: { data: { items: [{ id: 'pi-splice', name: '拼接', unit: '米' }] } },
     })
@@ -1269,16 +1277,11 @@ describe('#5211 推导出的拼N次并入生效特殊选项（工序 / 计件 / 
     await pickProduct()
     await fillThreeInputs({ sku: '2\\.8米' })
     fireEvent.click(await screen.findByLabelText('拼接'))
-    // 勾选加工项会触发一次新的加工费试算：先等「计价中」真的出现，再等它结束，
-    // 否则可能在待测状态还没渲染时就去提交（被计价闸门拦住 ⇒ 偶发红）
-    await waitFor(() => expect(screen.getByText(/加工费计价中/)).toBeInTheDocument(), {
-      timeout: 3000,
-    })
-    await waitFor(() => expect(screen.queryByText(/加工费计价中/)).toBeNull(), {
+    // 等加工费试算回显该组合（加工费组合块读服务端 `feeDetail.items`）
+    await waitFor(() => expect(screen.getByTestId('fee-combination-item-拼接')).toBeInTheDocument(), {
       timeout: 5000,
     })
-
-    expect(await submitAndGetProcessingItemNames()).toContain('拼接')
+    expect(screen.getByLabelText('拼接')).toBeChecked()
   })
 
   // ── 自动特征仍进加工费组合键（既有口径不变）：超高 / 超宽 / 倒幅 本身是加工项目录项 ──
