@@ -9254,3 +9254,26 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-249
+    title: "加工单：货运改物流且仅显示快递公司；用料列左对齐"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家/车间打印加工单查看表头物流与用料列"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：加工单表头「货运」改为「物流」，信息框只显示快递公司名称（不带「快递 ·」/「物流 ·」前缀）。执行点 = tests/unit/components/ProcessingDoc.test.tsx。"
+      - "判据 2（会红）：用料列表头与单元格左对齐（text-left，不再 text-right）。执行点 = tests/unit/components/ProcessingDoc.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端打印版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-31 新增（issue #11002）：加工单货运改物流且仅显示快递公司；用料列左对齐。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
