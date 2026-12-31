@@ -27,7 +27,7 @@ export interface TiebackAutoConfig {
   autoFeeCountMode: TiebackCountMode
   autoMaterialPerPiece: number | null
   autoMaterialMinHeight: number | null
-  /** 用料米数的计料单位：per_open 按开数 / per_set 按套（固定 1 套 = 1 樘窗） */
+  /** 用料米数的计料单位：per_open 按开数 / per_set 按套（一套 = 当前订单行，不乘开数） */
   autoMaterialCountMode: TiebackCountMode
   /** 通用算料规则类型（V280）：extra_material / join_band；缺省由旧字段推导。 */
   calcRuleType?: string | null

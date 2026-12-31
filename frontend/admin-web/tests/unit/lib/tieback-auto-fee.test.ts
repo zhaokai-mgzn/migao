@@ -88,7 +88,7 @@ describe('绑带自动加工费 / 用料（issue #10507）', () => {
     expect(tiebackMaterialOf(line(2.5, 3, ['新式绑带']), config).extraMeters).toBe(0.6)
   })
 
-  it('计料单位按套：额外用料不乘开数（套 = 1 樘窗）', () => {
+  it('计料单位按套：额外用料不乘开数（套 = 当前订单行）', () => {
     const perSet: SpecialOptionGroup[] = [{
       key: '绑带', names: ['布绑带'], customer_unit_price: 10, price_mixed: false,
       order_enabled: true, wash_label_print: true, exclusive_group: '绑带',
