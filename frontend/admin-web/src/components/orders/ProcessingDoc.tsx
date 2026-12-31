@@ -218,6 +218,8 @@ export default function ProcessingDoc({
   // 🔴 hooks 必须在条件 return 之前（字段配置来自 Provider；未配置 ⇒ 平衡默认）。
   // 两型各自独立的字段配置（issue #10554）：面料单（outbound）读 fabric，其余读 processing。
   const fields = usePrintFields(orderKind === 'outbound' ? 'fabric' : 'processing')
+  // 安装小区只保留在面料单（issue #11008）：加工单去掉，套内安装位置不变。
+  const showInstallCommunity = orderKind === 'outbound'
 
   if (!mounted) return null
 
@@ -241,8 +243,8 @@ export default function ProcessingDoc({
   const orderDate = formatDate(order.createdAt)
   // 物流（issue #11002）：只显示快递公司名称（与报价单表头一致），去掉「快递 / 物流」前缀。
   const freight = (order.logisticsCompany ?? '').trim()
-  // 安装小区（订单级，issue #10005）：缺值不印空行；与收货地址是两个事实，不合并。
-  const installCommunity = installCommunityText(order.installCommunity)
+  // 安装小区（订单级，仅面料单）：缺值不印空行；与收货地址是两个事实，不合并。
+  const installCommunity = showInstallCommunity ? installCommunityText(order.installCommunity) : ''
   // 「用料」列名跟着该单的单位走（issue #6901 / #10024）：单位从首套快照的 unit 取（与逐行一致）
   const firstQuantity = orderItemQuantity({ quantity: items[0]?.quantity, unit: items[0]?.id ? snapshots.get(items[0].id)?.unit : undefined })
   const quantityLabel = firstQuantity.unit ? `用料(${firstQuantity.unit})` : '用料'
@@ -407,20 +409,24 @@ export default function ProcessingDoc({
               className="grid min-h-0 flex-1 overflow-hidden leading-none"
               style={{
                 gridTemplateColumns:
-                  hasPrintField(fields, 'installCommunity') && installCommunity !== ''
+                  showInstallCommunity &&
+                  hasPrintField(fields, 'installCommunity') &&
+                  installCommunity !== ''
                     ? 'repeat(2, minmax(0, 1fr))'
                     : 'minmax(0, 1fr)',
               }}
             >
-              {hasPrintField(fields, 'installCommunity') && installCommunity !== '' && (
-                <ProcessingHeaderField
-                  label="安装小区"
-                  value={installCommunity}
-                  testId="processing-doc-install-community"
-                  labelClassName="w-[calc(4em+13px)]"
-                  enabled
-                />
-              )}
+              {showInstallCommunity &&
+                hasPrintField(fields, 'installCommunity') &&
+                installCommunity !== '' && (
+                  <ProcessingHeaderField
+                    label="安装小区"
+                    value={installCommunity}
+                    testId="processing-doc-install-community"
+                    labelClassName="w-[calc(4em+13px)]"
+                    enabled
+                  />
+                )}
               <ProcessingHeaderField
                 label="备注"
                 value={order.remark}

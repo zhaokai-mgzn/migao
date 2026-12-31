@@ -71,6 +71,9 @@ describe('打印字段配置（issue #10475）', () => {
     expect(normalized.processing).toEqual(['customer', 'col.spec'])
     expect(normalized.fabric).toEqual(['phone', 'col.spec'])
     expect(PRINT_FIELD_SCHEMA.fabric.map((f) => f.id)).toContain('col.spec')
+    // issue #11008：加工单不提供安装小区，面料单保留
+    expect(PRINT_FIELD_SCHEMA.processing.map((f) => f.id)).not.toContain('installCommunity')
+    expect(PRINT_FIELD_SCHEMA.fabric.map((f) => f.id)).toContain('installCommunity')
   })
 })
 

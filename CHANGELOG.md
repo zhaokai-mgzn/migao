@@ -1,4 +1,10 @@
 # 变更日志
+### 加工单去掉安装小区（2026-12-31，issue #11008）
+
+- 加工单表头不再展示「安装小区」，行 4 仅保留备注；套内「安装位置」保持不变。
+- 面料单仍保留「安装小区」；打印字段配置中加工单不再提供安装小区开关。
+- 判据：`frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx`、`frontend/admin-web/tests/unit/lib/print-fields.test.ts`。
+
 ### 报价单底部商家地址和联系电话改为两行展示（2026-12-31，issue #11006）
 
 - 报价单底部「商家地址」「联系电话」由同一行改为两行展示（地址一行、联系电话一行）。
