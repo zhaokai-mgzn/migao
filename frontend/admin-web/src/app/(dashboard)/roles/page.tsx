@@ -796,7 +796,7 @@ export default function RolesPage() {
           />
           <Input
             label="岗位编码"
-            placeholder="例如：admin、customer_service"
+            placeholder="例如：客服、库管"
             value={formData.code}
             onChange={(e) => setFormData(prev => ({ ...prev, code: e.target.value }))}
             disabled={!!editingRole}
