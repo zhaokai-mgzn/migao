@@ -111,7 +111,7 @@ describe('打印字段勾选生效（issue #10475）', () => {
     const head = Array.from(document.querySelectorAll('.processing-doc-table thead th')).map(
       (th) => th.textContent?.trim()
     )
-    expect(head).toContain('货号')
+    expect(head).toContain('门幅货号')
     expect(head).not.toContain('帘种')
   })
 

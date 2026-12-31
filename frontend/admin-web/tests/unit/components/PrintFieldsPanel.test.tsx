@@ -111,8 +111,8 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
         data: {
           quotation: ['customer', 'col.spec'],
           sales: ['customer', 'col.code'],
-          processing: ['customer', 'col.code'],
-          fabric: ['customer', 'col.code'],
+          processing: ['customer', 'col.spec'],
+          fabric: ['customer', 'col.spec'],
         },
       },
     })
@@ -134,13 +134,13 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
     }
     expect(saved[doc as 'sales' | 'processing' | 'fabric']).toBeUndefined()
     for (const other of ['quotation', 'sales', 'processing', 'fabric'] as const) {
-      if (other !== doc) expect(saved[other]).toEqual(other === 'quotation' ? ['customer', 'col.spec'] : ['customer', 'col.code'])
+      if (other !== doc) expect(saved[other]).toEqual(other === 'sales' ? ['customer', 'col.code'] : ['customer', 'col.spec'])
     }
   })
 
   it('加工单与面料单是各自独立的标签：改面料单字段不覆盖加工单配置（issue #10554）', async () => {
     mockGet.mockResolvedValue({
-      data: { data: { processing: ['customer', 'col.code'], fabric: ['customer', 'col.code'] } },
+      data: { data: { processing: ['customer', 'col.spec'], fabric: ['customer', 'col.spec'] } },
     })
     mockSave.mockResolvedValue({ data: { data: {} } })
 
@@ -156,7 +156,7 @@ describe('打印设置 · 打印字段（issue #10475 / #10491）', () => {
     await waitFor(() => expect(mockSave).toHaveBeenCalled())
     const saved = mockSave.mock.calls[0][0] as { processing?: string[]; fabric?: string[] }
     expect(saved.fabric).toContain('phone')
-    expect(saved.processing).toEqual(['customer', 'col.code'])
+    expect(saved.processing).toEqual(['customer', 'col.spec'])
 
     screen.getByRole('tab', { name: '加工单' }).click()
     await waitFor(() => expect(screen.getByTestId('print-field-processing-phone')).toBeTruthy())

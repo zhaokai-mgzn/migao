@@ -172,7 +172,7 @@ interface ProcessingDocProps {
  * 表头由它渲染 ⇒ 想加/改列只动这里。守卫 `test_print_media_matrix_guard.py` C5 断言这串
  * 有序标签在 `src/**` 里**恰好出现在一个文件**（复制一份到别的介质变体 ⇒ 必红）。
  */
-export const PROCESSING_DOC_COLUMNS = ['帘种', '货号', '颜色', '门幅', '尺寸', '加工项', '褶法', '用料', '批号', '备注'] as const
+export const PROCESSING_DOC_COLUMNS = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料', '批号', '备注'] as const
 
 /** 纸面缺值占位（**显式**：不静默留空） */
 export const MISSING = '—'
@@ -319,15 +319,14 @@ export default function ProcessingDoc({
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
           <div
-            className="processing-header-table w-full border border-neutral-400"
-            style={{ height: '20mm' }}
+            className="processing-header-table flex w-full flex-col border border-neutral-400"
+            style={{ height: '26mm' }}
             data-testid="processing-header-module"
           >
             <div
               data-testid="processing-header-row-1"
-              className="grid border-b border-neutral-400"
+              className="grid min-h-0 flex-1 overflow-hidden leading-none border-b border-neutral-400"
               style={{
-                height: 'calc(20mm / 3)',
                 gridTemplateColumns: 'max-content max-content minmax(0, 1fr)',
               }}
             >
@@ -352,9 +351,8 @@ export default function ProcessingDoc({
             </div>
             <div
               data-testid="processing-header-row-2"
-              className="grid border-b border-neutral-400"
+              className="grid min-h-0 flex-1 overflow-hidden leading-none border-b border-neutral-400"
               style={{
-                height: 'calc(20mm / 3)',
                 gridTemplateColumns: 'max-content max-content minmax(0, 1fr) max-content',
               }}
             >
@@ -384,9 +382,8 @@ export default function ProcessingDoc({
             </div>
             <div
               data-testid="processing-header-row-3"
-              className="grid"
+              className="grid min-h-0 flex-1 overflow-hidden leading-none border-b border-neutral-400"
               style={{
-                height: 'calc(20mm / 3)',
                 gridTemplateColumns: 'max-content minmax(0, 1fr) max-content',
               }}
             >
@@ -396,9 +393,10 @@ export default function ProcessingDoc({
                 enabled={hasPrintField(fields, 'date')}
               />
               <ProcessingHeaderField
-                label="备注"
-                value={order.remark}
-                enabled={hasPrintField(fields, 'remark')}
+                label="加工单号"
+                value={processingOrder?.processingOrderNo ?? ''}
+                testId="processing-doc-work-order-no"
+                enabled={hasPrintField(fields, 'docNo')}
               />
               <ProcessingHeaderField
                 label="制单人"
@@ -407,10 +405,23 @@ export default function ProcessingDoc({
                 enabled={hasPrintField(fields, 'creator')}
               />
             </div>
+            <div
+              data-testid="processing-header-row-4"
+              className="grid min-h-0 flex-1 overflow-hidden leading-none"
+              style={{
+                gridTemplateColumns: 'max-content minmax(0, 1fr)',
+              }}
+            >
+              <ProcessingHeaderField
+                label="备注"
+                value={order.remark}
+                enabled={hasPrintField(fields, 'remark')}
+              />
+            </div>
           </div>
         </div>
         {scanUrl !== '' ? (
-          <div className="flex shrink-0 items-start" data-testid="processing-doc-qr">
+          <div className="flex shrink-0 flex-col items-center" data-testid="processing-doc-qr">
             <QRCodeSVG
               value={scanUrl}
               size={56}
@@ -418,6 +429,12 @@ export default function ProcessingDoc({
               title={scanUrl}
               data-testid="processing-doc-qr-svg"
             />
+            <div
+              className="text-[10px] leading-tight text-neutral-600"
+              data-testid="processing-doc-qr-label"
+            >
+              扫码加工
+            </div>
           </div>
         ) : null}
       </div>
@@ -490,16 +507,13 @@ const PROCESSING_COLUMN_META: {
   bold?: boolean
   testId?: (index?: number) => string
 }[] = [
-  { key: 'curtainType', label: PROCESSING_DOC_COLUMNS[0], width: 7 },
-  { key: 'code', label: PROCESSING_DOC_COLUMNS[1], width: 10 },
-  { key: 'color', label: PROCESSING_DOC_COLUMNS[2], width: 11 },
-  { key: 'doorWidth', label: PROCESSING_DOC_COLUMNS[3], width: 7 },
-  { key: 'size', label: PROCESSING_DOC_COLUMNS[4], width: 12, nowrap: true },
-  { key: 'processing', label: PROCESSING_DOC_COLUMNS[5], width: 12, bold: true },
-  { key: 'pleats', label: PROCESSING_DOC_COLUMNS[6], width: 11 },
-  { key: 'quantity', label: PROCESSING_DOC_COLUMNS[7], width: 8, align: 'right' },
-  { key: 'batch', label: PROCESSING_DOC_COLUMNS[8], width: 16 },
-  { key: 'remark', label: PROCESSING_DOC_COLUMNS[9], width: 6 },
+  { key: 'curtainType', label: PROCESSING_DOC_COLUMNS[0], width: 8 },
+  { key: 'size', label: PROCESSING_DOC_COLUMNS[1], width: 12, nowrap: true },
+  { key: 'processing', label: PROCESSING_DOC_COLUMNS[2], width: 30, bold: true },
+  { key: 'spec', label: PROCESSING_DOC_COLUMNS[3], width: 20 },
+  { key: 'quantity', label: PROCESSING_DOC_COLUMNS[4], width: 8, align: 'right' },
+  { key: 'batch', label: PROCESSING_DOC_COLUMNS[5], width: 16 },
+  { key: 'remark', label: PROCESSING_DOC_COLUMNS[6], width: 6 },
 ]
 
 type ProcessingColumn = (typeof PROCESSING_COLUMN_META)[number] & { pct: number }
@@ -545,22 +559,31 @@ function SetBlock({
     .filter((line) => line !== '')
     .join('\n')
 
+  const specText =
+    [
+      sku.doorWidth.trim(),
+      [sku.code.trim(), sku.color.trim()].filter((part) => part !== '').join('—'),
+    ]
+      .filter((line) => line !== '')
+      .join('\n') || MISSING
+  const processText = [
+    comboText,
+    pleats,
+    hasPrintField(fields, 'craft') ? washLines : '',
+  ]
+    .filter((line) => line !== '')
+    .join('\n')
+
   const valueOf = (key: string): React.ReactNode => {
     switch (key) {
       case 'curtainType':
         return curtainType
-      case 'code':
-        return sku.code || MISSING
-      case 'color':
-        return sku.color || MISSING
-      case 'doorWidth':
-        return sku.doorWidth || MISSING
       case 'size':
         return size || MISSING
       case 'processing':
-        return comboText
-      case 'pleats':
-        return pleats || MISSING
+        return processText
+      case 'spec':
+        return specText
       case 'quantity':
         return quantity.quantity ?? MISSING
       case 'batch':
@@ -573,7 +596,6 @@ function SetBlock({
   }
 
   const showInstallRoom = installRoom !== '' && hasPrintField(fields, 'installRoom')
-  const showCraft = washLines !== '' && hasPrintField(fields, 'craft')
   const installInTitle = showInstallRoom && hasPrintField(fields, 'setLabel')
   const installInDetail = showInstallRoom && !installInTitle
   const colSpan = columns.length
@@ -608,8 +630,8 @@ function SetBlock({
                   ? 'processing-doc-size'
                   : column.key === 'processing'
                     ? 'processing-doc-combo'
-                    : column.key === 'pleats'
-                      ? 'processing-doc-pleats'
+                    : column.key === 'spec'
+                      ? 'processing-doc-spec'
                       : column.key === 'batch'
                         ? 'processing-doc-batch'
                         : undefined
@@ -619,18 +641,10 @@ function SetBlock({
           </DocTd>
         ))}
       </tr>
-      {(installInDetail || showCraft) && (
+      {installInDetail && (
         <tr data-testid={`processing-doc-sub-${index}`}>
           <DocTd colSpan={colSpan} className="text-[0.85em] text-neutral-700">
-            {installInDetail && (
-              <span data-testid={`processing-doc-install-room-${index}`}>安装位置：{installRoom}</span>
-            )}
-            {installInDetail && showCraft && <span className="mx-2 text-neutral-400">·</span>}
-            {showCraft && (
-              <span data-testid={`processing-doc-wash-${index}`} className="whitespace-pre-line">
-                {washLines}
-              </span>
-            )}
+            <span data-testid={`processing-doc-install-room-${index}`}>安装位置：{installRoom}</span>
           </DocTd>
         </tr>
       )}

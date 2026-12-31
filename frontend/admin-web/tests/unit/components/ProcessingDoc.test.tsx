@@ -295,7 +295,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     // 🔴 issue #9986（用户 2026-12-16「加工单的加工费组合也要和报价单一样变成列展示，并加黑加粗」）：
     //    加工费组合由补位行改为独立列（门幅之后）⇒ 6 列变 7 列；issue #9988 列名改「加工项」。
     // 🔴 issue #9989（用户 2026-12-16「加工单也加一个帘种 放到第一列」）：帘种加回并置首列 ⇒ 7 列变 8 列。
-    expect([...PROCESSING_DOC_COLUMNS]).toEqual(['帘种', '货号', '颜色', '门幅', '尺寸', '加工项', '褶法', '用料', '批号', '备注'])
+    expect([...PROCESSING_DOC_COLUMNS]).toEqual(['帘种', '宽*高', '工艺加工', '门幅货号', '用料', '批号', '备注'])
   })
 
   it('② issue #6869：逐格印商品身份（货号 / 颜色 / 门幅）—— 货号取响应真字段 `skuCode`', () => {
@@ -305,12 +305,9 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     )
     expect(cells.slice(0, PROCESSING_DOC_COLUMNS.length)).toEqual([
       '布帘', // 帘种（issue #9989，第一列；`orderItemCurtainType` 唯一取值口）
-      '0012', // 货号（`skuCode` —— 夹具**没有** `productCode`：读幽灵字段的旧实现这里必空 ⇒ 红证）
-      '米白', // 颜色（`processingInfo.colorName`）
-      '2.8米', // 门幅（`processingInfo.doorWidth`，经 `craftSpecRows` 同一份格式化）
-      '3.2×2.6米', // 尺寸（宽高，issue #10166：与水洗唛同一取值口）
-      '', // 加工项（无快照项 ⇒ 该格为空，issue #9986）
-      '—', // 褶法（未携带褶法/折数 ⇒ 显式占位）
+      '3.2×2.6米', // 宽*高（issue #10166：与水洗唛同一取值口）
+      '', // 工艺加工（无快照项 ⇒ 该格为空，issue #9986）
+      '2.8米\n0012—米白', // 门幅货号（门幅 + 货号—颜色）
       '12.5', // 用料(米)
       '—', // 批号（无快照行 ⇒ 未指派，显式占位）
       '', // 备注（未填行级备注 ⇒ 留白供手写）
@@ -377,13 +374,13 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       />
     )
     // 用户要的就是这半句：加工单上有超高/倒幅；值只留名称（不带数量）
-    expect(cellText('processing-doc-combo')).toBe('韩褶、超高、倒幅、定型')
+    expect(cellText('processing-doc-combo')).toContain('韩褶、超高、倒幅、定型')
     // 位置：列清单第 4 列（门幅之后、用料之前）—— 表头与数据行同序
     const headers = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
       (th) => th.textContent?.trim()
     )
     expect(headers).toEqual([...PROCESSING_DOC_COLUMNS])
-    expect(headers.indexOf('加工项')).toBe(5)
+    expect(headers.indexOf('工艺加工')).toBe(2)
     const cell = document.querySelector('[data-testid="processing-doc-combo"]')
     expect(cell?.tagName).toBe('TD')
     // 整格加粗（用户 2026-12-16「并加黑加粗」）；长值由 break-words 折行印全文（不裁切）
@@ -404,7 +401,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     const headers = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
       (th) => th.textContent?.trim()
     )
-    expect(headers).toContain('加工项')
+    expect(headers).toContain('工艺加工')
   })
 
   it('🔴 纸面不印「工艺」行（issue #7909，用户 2026-10-27 逐字「加工单也要移除」）', () => {
@@ -452,9 +449,9 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
         })}
       />
     )
-    const wash = screen.getByTestId('processing-doc-wash-0')
-    expect(wash.textContent).toContain('加工方式：韩褶 · 超高 · 双开 · 定型')
-    expect(wash.textContent).toContain('特殊选项：余料带回、绑带')
+    const wash = cellText('processing-doc-combo')
+    expect(wash).toContain('加工方式：韩褶 · 超高 · 双开 · 定型')
+    expect(wash).toContain('特殊选项：余料带回、绑带')
   })
 
   it('② issue #6869：备注列 = 商家手写的行级备注（`processingInfo.remark`）', () => {
@@ -590,7 +587,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     // 出图 + 码值逐字取服务端值（前端不拼 URL）；码旁不印文字标签（2026-12-28 移除「扫码裁剪」），短码不上纸
     expect(document.querySelectorAll('[data-testid="processing-doc-qr"]')).toHaveLength(1)
     expect(document.querySelector('[data-testid="processing-doc-qr-svg"] title')?.textContent).toBe(SCAN_URL)
-    expect(document.querySelector('[data-testid="processing-doc-qr-label"]')).toBeNull()
+    expect(document.querySelector('[data-testid="processing-doc-qr-label"]')?.textContent).toBe('扫码加工')
     expect(paperTextOf(doc())).not.toContain('扫码裁剪')
     expect(paperTextOf(doc())).not.toContain(SHORT_CODE)
     // 起算点自证：纸面照常渲染
@@ -631,7 +628,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(doc()?.textContent).toContain('张三')
   })
 
-  it('issue #10957：表头按报价单模板三行排布（客户/电话/地址；单号/交付日期/货运；订单日期/备注/制单人），裁剪码在右侧', () => {
+  it('issue #10994：表头四行排布（客户/电话/地址；单号/交付日期/货运；订单日期/加工单号/制单人；备注单独一行），裁剪码在右侧', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
@@ -641,6 +638,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     const row1 = screen.getByTestId('processing-header-row-1')
     const row2 = screen.getByTestId('processing-header-row-2')
     const row3 = screen.getByTestId('processing-header-row-3')
+    const row4 = screen.getByTestId('processing-header-row-4')
     expect(row1.textContent).toContain('客户张三')
     expect(row1.textContent).toContain('电话13800000000')
     expect(row1.textContent).toContain('地址')
@@ -648,10 +646,11 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(row2.textContent).toContain('交付日期2026-10-01')
     expect(row2.textContent).toContain('货运')
     expect(row3.textContent).toContain('订单日期2026-09-26')
-    expect(row3.textContent).toContain('备注')
+    expect(row3.textContent).toContain('加工单号PO260926-0007')
     expect(row3.textContent).toContain('制单人')
+    expect(row4.textContent).toContain('备注')
     const headerModule = screen.getByTestId('processing-header-module')
-    expect(headerModule.style.height).toBe('20mm')
+    expect(headerModule.style.height).toBe('26mm')
     const qr = screen.getByTestId('processing-doc-qr')
     expect(headerModule.parentElement?.parentElement).toBe(qr.parentElement)
     expect(qr.parentElement?.className).toContain('items-start')
@@ -856,10 +855,10 @@ describe('水洗唛信息上单据：尺寸 / 褶法（issue #10166）', () => {
       />
     )
     expect(cellText('processing-doc-size')).toBe('3.2×2.6米')
-    expect(cellText('processing-doc-pleats')).toBe('韩褶公式 52折')
+    expect(cellText('processing-doc-combo')).toContain('韩褶公式 52折')
     const size = document.querySelector('[data-testid="processing-doc-size"]')
     expect(size?.className).toContain('whitespace-nowrap')
-    expect(headerWidthOf('尺寸')).toBeGreaterThanOrEqual(12)
+    expect(headerWidthOf('宽*高')).toBeGreaterThanOrEqual(12)
   })
 
   it('🔴 快照无褶法时回落到订单行 processingInfo（`formulaText` + `pleat_count`）；都缺 ⇒ `—`', () => {
@@ -881,7 +880,7 @@ describe('水洗唛信息上单据：尺寸 / 褶法（issue #10166）', () => {
         processingOrder={buildProcessingOrder()}
       />
     )
-    expect(cellText('processing-doc-pleats')).toBe('韩褶公式 36折')
+    expect(cellText('processing-doc-combo')).toContain('韩褶公式 36折')
   })
 })
 
@@ -891,7 +890,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map((th) =>
       th.textContent?.trim()
     )
-  const EXPECTED = ['帘种', '货号', '颜色', '门幅', '尺寸', '加工项', '褶法', '用料', '批号', '备注']
+  const EXPECTED = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料', '批号', '备注']
 
   it('🔴 加工单（order_kind=processing）10 列：帘种置首列、补齐尺寸/褶法、不印品名 / 工艺行', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
@@ -918,7 +917,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
   it('🔴 存量单（`order_kind` 缺键）也不退回旧列数 —— 列清单不随作业单类型分叉', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     expect(headers()).toEqual(EXPECTED)
-    expect(headers()).toHaveLength(10)
+    expect(headers()).toHaveLength(7)
   })
 
   it('🔴 表格列数不变量：每行 Σ(colSpan) = 10（少一格 ⇒ 备注列在数据行没边框，同 #6595 形态）', () => {
@@ -927,9 +926,9 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     expect(tables.length).toBeGreaterThan(0)
     for (const table of tables) {
       expect(table.columns).toBe(PROCESSING_DOC_COLUMNS.length)
-      expect(table.columns).toBe(10)
+      expect(table.columns).toBe(7)
       expect(table.rows.length).toBeGreaterThanOrEqual(2)
-      expect(table.rows.every((n) => n === 10)).toBe(true)
+      expect(table.rows.every((n) => n === 7)).toBe(true)
     }
   })
 
@@ -952,7 +951,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
         />
       )
       expect(headers()).toEqual(EXPECTED)
-      expect(cellText('processing-doc-combo')).toBe('超高')
+      expect(cellText('processing-doc-combo')).toContain('超高')
       expect(document.querySelector('[data-testid="processing-doc-combo"]')?.className).toContain('font-bold')
       cleanup()
     }
@@ -970,8 +969,8 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     const blocks = Array.from(document.querySelectorAll('.processing-set'))
     expect(blocks).toHaveLength(3)
     for (const block of blocks) {
-      expect(doc()!.querySelectorAll('.processing-doc-table thead th')).toHaveLength(10)
-      expect(block.querySelector('.processing-data-row')?.querySelectorAll('td')).toHaveLength(10)
+      expect(doc()!.querySelectorAll('.processing-doc-table thead th')).toHaveLength(7)
+      expect(block.querySelector('.processing-data-row')?.querySelectorAll('td')).toHaveLength(7)
     }
   })
 
