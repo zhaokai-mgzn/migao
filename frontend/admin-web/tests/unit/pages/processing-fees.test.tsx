@@ -118,7 +118,9 @@ beforeEach(() => {
 describe('加工费组合 tab（issue #4386；issue #4490 合并后为 /production/processing 的第二栏）', () => {
   it('组合列表渲染真实数据：选配特征 + 单价（元/米），不是「页面存在」', async () => {
     render(<ProcessingPage />)
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('2'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
+    // 列表头部不再展示裸数量数字（issue #10977）
+    expect(screen.queryByTestId('fee-combinations-total')).toBeNull()
 
     const row = screen.getByTestId('fee-combination-fc-2')
     expect(within(row).getByTestId('fee-combination-items-fc-2')).toHaveTextContent('韩褶')
@@ -130,7 +132,7 @@ describe('加工费组合 tab（issue #4386；issue #4490 合并后为 /producti
 
   it('新建：勾选加工项 + 单价 → POST /processing-fee-combinations（提交勾选集合，不自己拼 key）', async () => {
     render(<ProcessingPage />)
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('2'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
 
     await userEvent.click(screen.getByTestId('fee-combination-new'))
     await userEvent.click(screen.getByTestId('fee-item-pick-定型'))
@@ -146,7 +148,7 @@ describe('加工费组合 tab（issue #4386；issue #4490 合并后为 /producti
 
   it('新建弹窗只有一组底栏按钮：按钮走 Modal 的 footer（不叠加内置默认底栏「确定」）+ 文案不留字面 markdown 星号', async () => {
     render(<ProcessingPage />)
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('2'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
 
     await userEvent.click(screen.getByTestId('fee-combination-new'))
 
@@ -187,7 +189,7 @@ describe('加工费组合 tab（issue #4386；issue #4490 合并后为 /producti
       },
     })
     render(<ProcessingPage />)
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('2'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
 
     await userEvent.click(screen.getByTestId('fee-combination-new'))
     await userEvent.click(screen.getByTestId('fee-item-pick-打孔'))
@@ -218,7 +220,7 @@ describe('加工费组合 tab（issue #4386；issue #4490 合并后为 /producti
       },
     })
     render(<ProcessingPage />)
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('2'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
 
     await userEvent.click(screen.getByTestId('fee-combination-new'))
     await userEvent.click(screen.getByTestId('fee-item-pick-打孔'))
@@ -232,7 +234,7 @@ describe('加工费组合 tab（issue #4386；issue #4490 合并后为 /producti
 
   it('空组合本地先拦：不发出 POST，并给出「至少选 1 个加工项」理由', async () => {
     render(<ProcessingPage />)
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('2'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
 
     await userEvent.click(screen.getByTestId('fee-combination-new'))
     await userEvent.type(screen.getByTestId('fee-combination-price-input'), '12')
@@ -310,7 +312,7 @@ describe('加工费组合 tab（issue #4386；issue #4490 合并后为 /producti
 
     await waitFor(() => expect(screen.getByTestId('fee-combinations-error')).toHaveTextContent('加载失败'))
     await userEvent.click(screen.getByTestId('fee-combinations-retry'))
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('2'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
     expect(screen.queryByTestId('fee-combinations-error')).not.toBeInTheDocument()
   })
 
@@ -318,7 +320,7 @@ describe('加工费组合 tab（issue #4386；issue #4490 合并后为 /producti
     mockGetFeeGaps.mockReset().mockRejectedValueOnce(new Error('500'))
     render(<ProcessingPage />)
 
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('2'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
     expect(screen.getByTestId('fee-gaps-unavailable')).toHaveTextContent('缺口数据加载失败')
     expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument()
   })
