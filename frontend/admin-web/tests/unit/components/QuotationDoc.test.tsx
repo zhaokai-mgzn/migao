@@ -242,9 +242,9 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(row1.textContent).toContain('客户张三')
       expect(row1.textContent).toContain('电话13800138000')
       expect(row1.textContent).toContain('地址浙江省杭州市余杭区某某路 1 号')
-      expect(row2.textContent).toBe('订单号CSO260918-03182交付日期2026-09-20物流顺丰速运')
+      expect(row2.textContent).toBe('下单日期2026-09-18交付日期2026-09-20物流顺丰速运')
       expect(row2.textContent).not.toContain('快递 ·')
-      expect(row3.textContent).toBe('下单日期2026-09-18备注客户要求工作日送达制单人王五')
+      expect(row3.textContent).toBe('订单号CSO260918-03182备注客户要求工作日送达制单人王五')
       // 收款码下移与表头对齐：标题独立在上，表头模块与收款码同一 flex 顶部对齐
       const headerModule = screen.getByTestId('quotation-header-module')
       const qr = screen.getByTestId('quotation-payment-qr')
