@@ -1,4 +1,4 @@
-// case_ids: UI-189, UI-234, UI-235
+// case_ids: UI-189, UI-234, UI-235, UI-250
 import { describe, expect, it } from 'vitest'
 import {
   allFieldIds,
@@ -95,7 +95,11 @@ describe('打印字段平衡默认（issue #10491）', () => {
       expect(balanced.has('setLabel')).toBe(PRINT_FIELD_SCHEMA[doc].some((f) => f.id === 'setLabel'))
       expect(balanced.has('wash')).toBe(false)
       expect(balanced.has('gapNote')).toBe(false)
-      const excluded = PRINT_FIELD_SCHEMA[doc].filter((f) => f.id === 'wash' || f.id === 'gapNote').length
+      // issue #11003：加工单「加工方式 / 特殊选项」默认不上纸（与报价单水洗唛补充同口径，工艺加工格逐字一致）
+      expect(balanced.has('craft')).toBe(false)
+      const excluded = PRINT_FIELD_SCHEMA[doc].filter(
+        (f) => f.id === 'wash' || f.id === 'gapNote' || f.id === 'craft'
+      ).length
       expect(balanced.size).toBe(allFieldIds(doc).length - excluded)
     }
   })

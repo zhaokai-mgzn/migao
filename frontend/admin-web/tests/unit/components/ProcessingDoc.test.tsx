@@ -1,4 +1,4 @@
-// case_ids: UI-061, UI-244, UI-248, UI-249
+// case_ids: UI-061, UI-244, UI-248, UI-250
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
@@ -308,7 +308,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(cells.slice(0, PROCESSING_DOC_COLUMNS.length)).toEqual([
       '布帘', // 帘种（issue #9989，第一列；`orderItemCurtainType` 唯一取值口）
       '3.2×2.6米', // 宽*高（issue #10166：与水洗唛同一取值口）
-      '', // 工艺加工（无快照项 ⇒ 该格为空，issue #9986）
+      '韩褶 · 定高买宽\n加工方式：韩褶', // 工艺加工（issue #11003：与报价单同口径；全字段替身 ⇒ 加工方式补充行也在）
       '2.8米\n0012—米白', // 门幅货号（门幅 + 货号—颜色）
       '12.5', // 用料(米)
       '—', // 批号（无快照行 ⇒ 未指派，显式占位）
@@ -395,9 +395,10 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(comboRow).toBeUndefined()
   })
 
-  it('🔴 加工项缺值 ⇒ 该格为空（表头仍在、不印占位、不再另起补位行）', () => {
+  it('🔴 加工项缺值 ⇒ 不印加工项行（表头仍在、不印占位、不再另起补位行；工艺加工格仍按报价单口径展示制作工艺）', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
-    expect(cellText('processing-doc-combo')).toBe('')
+    expect(cellText('processing-doc-combo')).toBe('韩褶 · 定高买宽\n加工方式：韩褶')
+    expect(cellText('processing-doc-combo')).not.toContain('加工项：')
     const rows = Array.from(doc()?.querySelectorAll('.processing-data-row') ?? [])
     expect(rows).toHaveLength(1)
     const headers = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
@@ -863,7 +864,7 @@ describe('水洗唛信息上单据：尺寸 / 褶法（issue #10166）', () => {
       />
     )
     expect(cellText('processing-doc-size')).toBe('3.2×2.6米')
-    expect(cellText('processing-doc-combo')).toContain('韩褶公式 52折')
+    expect(cellText('processing-doc-combo')).toContain('韩褶公式（52折）')
     const size = document.querySelector('[data-testid="processing-doc-size"]')
     expect(size?.className).toContain('whitespace-nowrap')
     expect(headerWidthOf('宽*高')).toBe(9)
@@ -888,7 +889,7 @@ describe('水洗唛信息上单据：尺寸 / 褶法（issue #10166）', () => {
         processingOrder={buildProcessingOrder()}
       />
     )
-    expect(cellText('processing-doc-combo')).toContain('韩褶公式 36折')
+    expect(cellText('processing-doc-combo')).toContain('韩褶公式（36折）')
   })
 })
 
@@ -908,7 +909,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     expect(doc()?.textContent).not.toContain('品名')
     expect(document.querySelector('[data-testid="processing-doc-craft"]')).toBeNull()
     expect(doc()?.textContent).toContain('3.2×2.6米')
-    expect(doc()?.textContent).not.toContain('加工方式')
+    expect(doc()?.textContent).not.toContain('加工类型：')
   })
 
   it('🔴 面料单（order_kind=outbound）同一套 10 列（两型不许各印一套）', () => {

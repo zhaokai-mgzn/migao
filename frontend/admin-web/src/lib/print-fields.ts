@@ -155,9 +155,10 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
 /**
  * 默认「省纸 + 关键信息」平衡（issue #10491）：
  * 保留表头、明细列、安装位置、加工费 / 自定义加工费、金额汇总、页脚、收款码、套标题；
- * 去掉水洗唛补充（生产细节）与未采集字段说明（系统说明）。不是二选一，未配置时就走这一套。
+ * 去掉水洗唛补充（生产细节）、加工单的「加工方式 / 特殊选项」（issue #11003：默认与报价单同格
+ * 文案一致，勾选后才追加水洗唛补充行）与未采集字段说明（系统说明）。不是二选一，未配置时就走这一套。
  */
-const BALANCED_EXCLUDED = new Set(['wash', 'gapNote'])
+const BALANCED_EXCLUDED = new Set(['wash', 'gapNote', 'craft'])
 
 /** 已保存的字段配置（服务端 JSON）；缺键 / 空 ⇒ 该单据用平衡默认 */
 export type PrintFieldsConfig = Partial<Record<PrintFieldDoc, string[]>>

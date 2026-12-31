@@ -8891,6 +8891,7 @@ cases:
         - "frontend/admin-web/tests/unit/components/PrintFieldsGating.test.tsx"
         - "frontend/admin-web/tests/unit/components/PrintFieldsPanel.test.tsx"
         - "frontend/admin-web/tests/unit/lib/print-fields.test.ts"
+        - "frontend/admin-web/tests/unit/lib/processing-craft-cell.test.ts"
       ci:
         - pr-check.yml
       verifies: []
@@ -9274,6 +9275,33 @@ cases:
     traces:
       tests:
         - "frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-250
+    title: "加工单工艺加工列与报价单完全一致（共用同一取值/排版口）"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家打印加工单与报价单对比「工艺加工」列"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：同一订单/快照下，加工单与报价单的「工艺加工」格文案逐字一致（制作工艺以 · 连接 → 加工项以 、连接；韩褶公式展示（N折））。执行点 = frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx 的 issue #11003 用例。"
+      - "判据 2（会红）：加工单默认打印字段不含「加工方式 / 特殊选项」补充行（与报价单水洗唛补充同口径）；勾选后与报价单水洗唛补充行同源同文案。执行点 = frontend/admin-web/tests/unit/lib/print-fields.test.ts + ProcessingDoc.test.tsx。"
+      - "判据 3（会红）：加工单「工艺加工」格不再按快照另拼「加工项 → 韩褶公式 N折 → 加工方式」顺序，改为与报价单同序。执行点 = frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端打印版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2026-12-31 新增（issue #11003）：加工单工艺加工列复用报价单同一份取值/排版实现，默认字段下两单同格逐字一致。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/print-fields.test.ts"
+        - "frontend/admin-web/tests/unit/lib/processing-craft-cell.test.ts"
       ci:
         - pr-check.yml
       verifies: []
