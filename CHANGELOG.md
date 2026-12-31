@@ -6,6 +6,11 @@
 - 损耗率超过 10% 的批次行标红并标「偏高」，汇总处提示偏高批次数；阈值常量在 `frontend/admin-web/src/lib/batch-loss.ts`。
 - 损耗读面失败时单独提示并可重试，不影响批次余量表；判据：`frontend/admin-web/tests/unit/pages/stock-ledger.test.tsx`。
 
+### 生产设置：加工费组合列表头部去掉裸数量数字（2026-12-31，issue #10977）
+
+- 「加工费组合」卡片头部不再展示组合条数的裸数字，只保留「新建组合」按钮；未定价组合区保持原样。
+- 判据：`frontend/admin-web/tests/unit/components/FeeCombinationsPanel.test.tsx`、`frontend/admin-web/tests/unit/pages/processing-fees.test.tsx`、`frontend/admin-web/tests/unit/pages/processing-merged.test.tsx`；用例 UI-054、PG-040、PP-006。
+
 ### 报价单底部文案前加「温馨提示：」（2026-12-30，issue #10974）
 
 - 报价单底部提示文案改为「温馨提示：收到货后先验货，若有质量问题务必在七天内联系客服，如已开剪不予退换！」；销售单底部文案保持不变。
