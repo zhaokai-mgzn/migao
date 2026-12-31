@@ -35,6 +35,12 @@ const TEST_TIMEOUT = 20_000
 const mockLedger = vi.fn()
 const mockBatches = vi.fn()
 const mockGetProducts = vi.fn()
+/** 批次损耗读面（issue #10979）：批次视图一进来也会拉；本文件只关心读失败归因，默认给成功 */
+const mockLossStats = vi.fn()
+
+vi.mock('@/lib/batch-loss-api', () => ({
+  batchLossApi: { stats: (...a: unknown[]) => mockLossStats(...a) },
+}))
 
 vi.mock('@/lib/api', () => ({
   stockLedgerApi: { ledger: (...a: unknown[]) => mockLedger(...a) },
@@ -54,6 +60,20 @@ const ok = (data: unknown) => ({ data: { data } })
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockLossStats.mockResolvedValue({
+    data: {
+      data: {
+        closedCount: 0,
+        totalInboundMeters: null,
+        totalCutMeters: null,
+        totalLossMeters: null,
+        lossRate: null,
+        totalLossAmount: null,
+        unknownCostCount: 0,
+        rows: [],
+      },
+    },
+  })
 })
 
 describe('#6707 /stock-ledger 读失败归因：按状态分流（403 才谈权限）', () => {
