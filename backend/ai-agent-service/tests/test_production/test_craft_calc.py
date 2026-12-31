@@ -256,11 +256,24 @@ class TestMixedColorPerFold:
         """
         assert curtain_calc.mixed_times("拼3次") == 3
         assert 3 not in curtain_calc.MIXED_COLOR_PATCH_METERS_BY_TIMES
-        assert curtain_calc.mixed_patch_gap(["拼3次"]) == "拼3次"
-        assert curtain_calc.mixed_patch_gap(["拼4次"]) == "拼4次"      # 未登记的新拼次同样判缺口
-        assert curtain_calc.mixed_patch_gap(["拼1次"]) is None
-        assert curtain_calc.mixed_patch_gap(["加花边"]) is None        # 非拼次选项不是缺口
+        assert curtain_calc.mixed_patch_gap("拼色", ["拼3次"]) == "拼3次"
+        assert curtain_calc.mixed_patch_gap("拼色", ["拼4次"]) == "拼4次"      # 未登记的新拼次同样判缺口
+        assert curtain_calc.mixed_patch_gap("拼色", ["拼1次"]) is None
+        assert curtain_calc.mixed_patch_gap("拼色", ["加花边"]) is None        # 非拼次选项不是缺口
         assert curtain_calc.mixed_times("加花边") is None
+
+    def test_single_color_style_splice_option_is_not_a_mixed_gap(self, client):
+        """单色款式 + 拼3次 ⇒ 正常算料、按单色公式（R3：拼N次 ≠ 拼色，issue #10980）。
+
+        判别性：旧实现 `mixed_patch_gap` 不看款式 ⇒ 两条都 400（本条红）。
+        """
+        for payload in (
+            {**FROZEN, "special_options": ["拼3次"]},
+            {**FROZEN, "style": "单色", "special_options": ["拼3次"]},
+        ):
+            data = _data(client, payload)
+            assert data["fabric_meters"] == 13.3
+            assert data["per_fold"] == 0.25
 
     def test_every_routing_mixed_option_is_parseable(self):
         """覆盖率守卫：`routing` 里**所有** `拼N次` 选项都必须被 `mixed_times` 解析成**那个 N**。

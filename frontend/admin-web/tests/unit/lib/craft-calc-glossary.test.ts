@@ -478,17 +478,16 @@ describe('特殊选项术语（issue #4986）', () => {
     expect(orderCopy.filter((s) => /之后|追加到末尾|插在|插一道/.test(s))).toEqual([])
   })
 
-  it('判据 3：拼3次写明「该拼次未设置每折用料 ⇒ 勾选即报错、不估算、不按单色替代」', () => {
+  it('判据 3：拼3次写明「拼色款式下未设置配布长度 ⇒ 算料报错、不估算、不按单色替代；单色按单色公式」', () => {
     const t = SPECIAL_OPTION_TERMS.find((x) => x.name === '拼3次')
     if (!t) throw new Error('特殊选项术语里缺「拼3次」')
     const text = `${t.definition}${t.impact}${t.boundary ?? ''}`
     // 注入：把这段删掉 ⇒ 红（商家会以为拼3次与拼2次一样有系数）
-    expect(text).toContain('未设置每折用料')
+    expect(text).toContain('未设置配布长度')
     expect(text).toContain('不估算')
-    // 🔴 2026-10-17（#7147，读源纠错）：门禁**不看款式** —— `backend/ai-agent-service/app/api/internal.py`
-    // 的 `mixed_patch_gap(request.special_options, config)` 只读 special_options
-    // ⇒ 不得再写成「拼色 + 拼3次」才算料报错（旧文把条件写窄了）。
-    expect(text).not.toContain('拼色 + 拼3次')
+    // issue #10980：门禁只在拼色款式下生效 —— 文案必须写明款式条件，且说清单色按单色公式。
+    expect(text).toContain('拼色款式下')
+    expect(text).toContain('单色')
   })
 
   it('判据 4：双眼皮接高 = 与「接高」同一道工序 + 不得发明独立工艺', () => {
