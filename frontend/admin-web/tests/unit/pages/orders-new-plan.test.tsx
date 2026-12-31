@@ -55,7 +55,7 @@ vi.mock('@/lib/api', () => ({
   productionApi: { getCraftCalcConfig: (...a: unknown[]) => mockGetCraftCalcConfig(...a) },
   // 加工费计价预览：本文件各用例都没选加工项 ⇒ 服务端替身给「无加工项 ⇒ 0 元」。
   // **必须 resolve**：预览未就绪时页面会拦住提交（落库判据用得上）。
-  feePreviewApi: { preview: (...a: unknown[]) => mockFeePreview(...a) },
+  feePreviewApi: { preview: (payload: { items?: unknown[] }) => mockFeePreview(payload) },
 }))
 
 vi.mock('next/link', () => ({
