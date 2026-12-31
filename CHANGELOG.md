@@ -26,6 +26,13 @@
 
 - 新增订单页勾选/系统推导特殊加工「接高」时，不再自动向加工项注入「拼接」；接宽、拼N次同样不派生「拼接」。加工费组合只由加工项（手选加工项 + 既有自动特征）驱动；需要「拼接」计价时由商家在加工项里手动勾选。
 - 判据：`frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx`、`frontend/admin-web/tests/unit/lib/order-create/calc.test.ts`、`frontend/admin-web/tests/unit/lib/craft-calc-request.test.ts`；用例 UI-245。
+
+### 单色款式勾选「拼3次」不再报错（2026-12-31，issue #10980）
+
+- 算料的拼色配布缺口门禁只在款式为「拼色」时生效：单色款式勾选「拼3次」按单色公式正常算料（工序与计件不变）；拼色款式下「拼3次」未登记配布长度仍直接报错（不插值、不按单色估算），报错文案改为「拼色款式下…配布长度未登记」。
+- 算料口径页「拼3次」术语说明同步：仅拼色款式下算料报错，单色按单色公式。
+- 判据：`backend/ai-agent-service/tests/test_production/test_craft_calc.py::TestMixedColorPerFold::test_single_color_style_splice_option_is_not_a_mixed_gap`、`frontend/admin-web/tests/unit/lib/craft-calc-glossary.test.ts`（判据 3）；用例 OR-032、UI-054。
+
 ### 生产设置：加工费组合列表头部去掉裸数量数字（2026-12-31，issue #10977）
 
 - 「加工费组合」卡片头部不再展示组合条数的裸数字，只保留「新建组合」按钮；未定价组合区保持原样。
