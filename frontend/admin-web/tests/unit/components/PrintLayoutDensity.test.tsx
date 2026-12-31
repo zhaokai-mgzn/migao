@@ -1,4 +1,4 @@
-// case_ids: UI-190, UI-234, UI-235
+// case_ids: UI-190, UI-234, UI-235, UI-248
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
@@ -58,7 +58,7 @@ const order = (count: number): Order =>
 afterEach(cleanup)
 
 describe('A4 单据自适应版式（issue #10475）', () => {
-  it('10 套加工单：套数多 ⇒ compact；全单只有一份表头 + 10 行数据（不再每套重复表头）', () => {
+  it('10 套加工单：套数多 ⇒ compact；每套一份表头 + 10 行数据（issue #11000）', () => {
     render(
       <ProcessingDoc
         order={order(10)}
@@ -67,9 +67,9 @@ describe('A4 单据自适应版式（issue #10475）', () => {
     )
     const root = document.querySelector('.processing-print-area') as HTMLElement
     expect(root.getAttribute('data-density')).toBe('compact')
-    expect(document.querySelectorAll('.processing-doc-table thead')).toHaveLength(1)
+    expect(document.querySelectorAll('.processing-doc-table thead')).toHaveLength(10)
     expect(document.querySelectorAll('.processing-doc-table thead th')).toHaveLength(
-      PROCESSING_DOC_COLUMNS.length
+      PROCESSING_DOC_COLUMNS.length * 10
     )
     expect(document.querySelectorAll('.processing-set')).toHaveLength(10)
     expect(document.querySelectorAll('.processing-data-row')).toHaveLength(10)

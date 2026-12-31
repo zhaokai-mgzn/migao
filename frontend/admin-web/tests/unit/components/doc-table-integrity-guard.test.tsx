@@ -1,4 +1,4 @@
-// case_ids: UI-095, OR-072
+// case_ids: UI-095, OR-072, UI-248
 // @vitest-environment jsdom
 /**
  * 打印单据**表格列数不变量**（issue #6595）—— 实例判据 + 类级元守卫。
@@ -161,8 +161,8 @@ describe('加工单 · 表格列数不变量（issue #6595）', () => {
     )
     const tables = collectTableIntegrity(dataTables(doc()))
     const n = PROCESSING_DOC_COLUMNS.length
-    // 表头 + 套序行（issue #10475 单表排版）+ 主体行（issue #10994：水洗唛补充信息并入「工艺加工」列，无附加行）
-    expect(tables[0].rows).toEqual([n, n, n])
+    // issue #11000：每套独立表，表头 + 主体行
+    expect(tables[0].rows).toEqual([n, n])
   })
 
   it('抬头改为非表格网格后（issue #10957），加工单内表格全部是带 `<thead>` 的正文表', () => {
