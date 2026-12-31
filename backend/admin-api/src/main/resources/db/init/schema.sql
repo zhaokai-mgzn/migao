@@ -4255,6 +4255,8 @@ ALTER TABLE tenants ADD COLUMN IF NOT EXISTS notification_enabled BOOLEAN DEFAUL
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS notification_email VARCHAR(128);
 -- 启用批量派单开关（V242，issue #10026）：默认 FALSE（订单创建后直接下发加工）；TRUE 走批量派单流程。
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS batch_dispatch_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+-- 企业编码一次性修改标记（V281，issue #10996）：初次允许超管修改一次，修改后置 TRUE。
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS code_edit_used BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- 入驻申请 AI 甄别字段（V18）
 ALTER TABLE tenant_applications ADD COLUMN IF NOT EXISTS company_name_norm VARCHAR(255);

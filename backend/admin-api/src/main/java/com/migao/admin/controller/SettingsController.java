@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -61,6 +62,21 @@ public class SettingsController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.migao.admin.service.OperatorNameResolver operatorNameResolver;
 
+    /** 当前登录者是否为可修改企业编码的超级管理员（企业管理员 admin 或平台 super_admin） */
+    private boolean currentUserCanEditTenantCode() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof SecurityUser user)) {
+            return false;
+        }
+        List<String> roles = user.getRoles();
+        return roles != null && roles.stream().anyMatch(
+                role -> "admin".equalsIgnoreCase(role) || "super_admin".equalsIgnoreCase(role));
+    }
+
+    private boolean isTenantCodeEditable(Tenant tenant) {
+        return !Boolean.TRUE.equals(tenant.getCodeEditUsed()) && currentUserCanEditTenantCode();
+    }
+
     // ==================== 基本设置 ====================
 
     /**
@@ -88,6 +104,8 @@ public class SettingsController {
         settings.put("notificationEmail", tenant.getNotificationEmail());
         settings.put("batchDispatchEnabled", Boolean.TRUE.equals(tenant.getBatchDispatchEnabled()));
         settings.put("code", tenant.getCode());
+        settings.put("codeEditUsed", Boolean.TRUE.equals(tenant.getCodeEditUsed()));
+        settings.put("codeEditable", isTenantCodeEditable(tenant));
         settings.put("industry", tenant.getIndustry());
         settings.put("status", tenant.getStatus());
 
@@ -125,16 +143,15 @@ public class SettingsController {
         var wrapper = new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<com.migao.admin.entity.Tenant>();
         wrapper.eq("id", tenantId);
 
-        // 兼容前端 companyName / name 两种字段名
-        if (data.containsKey("companyName")) {
-            String name = (String) data.get("companyName");
+        // 兼容前端 companyName / name 两种字段名（issue #10996：公司名称不允许修改）
+        if (data.containsKey("companyName") || data.containsKey("name")) {
+            String name = (String) (data.containsKey("companyName") ? data.get("companyName") : data.get("name"));
             if (name != null && name.isBlank()) {
                 throw BusinessException.validationError("公司名称不能为空");
             }
-            wrapper.set("name", name);
-            tenant.setName(name);
-        } else if (data.containsKey("name")) {
-            String name = (String) data.get("name");
+            if (name == null || !name.equals(tenant.getName())) {
+                throw BusinessException.validationError("公司名称不允许修改");
+            }
             wrapper.set("name", name);
             tenant.setName(name);
         }
@@ -195,6 +212,14 @@ public class SettingsController {
                 throw BusinessException.validationError("企业编码不能为空");
             }
             if (!code.equals(LoginIdentifiers.normalize(tenant.getCode()))) {
+                // issue #10996：企业编码仅允许超级管理员修改一次，后续不允许再修改
+                if (!currentUserCanEditTenantCode()) {
+                    throw BusinessException.permissionDenied(
+                            "仅超级管理员可修改企业编码", "请联系企业超级管理员");
+                }
+                if (Boolean.TRUE.equals(tenant.getCodeEditUsed())) {
+                    throw BusinessException.validationError("企业编码仅允许修改一次，后续不允许修改");
+                }
                 String violation = LoginIdentifiers.validateTenantCode(rawCode);
                 if (violation != null) {
                     throw BusinessException.validationError(violation);
@@ -208,6 +233,8 @@ public class SettingsController {
                     throw BusinessException.validationError(
                             "企业编码「" + code + "」已被其他企业占用，请换一个");
                 }
+                wrapper.set("code_edit_used", true);
+                tenant.setCodeEditUsed(true);
             }
             wrapper.set("code", code);
             tenant.setCode(code);
@@ -230,6 +257,8 @@ public class SettingsController {
         settings.put("notificationEmail", tenant.getNotificationEmail());
         settings.put("batchDispatchEnabled", Boolean.TRUE.equals(tenant.getBatchDispatchEnabled()));
         settings.put("code", tenant.getCode());
+        settings.put("codeEditUsed", Boolean.TRUE.equals(tenant.getCodeEditUsed()));
+        settings.put("codeEditable", isTenantCodeEditable(tenant));
         settings.put("industry", tenant.getIndustry());
         settings.put("status", tenant.getStatus());
 

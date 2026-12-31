@@ -31,9 +31,10 @@ export default function EnterpriseProfilePage() {
   // Logo 预览加载失败标记：URL 失效/过期时回退到占位图标
   const [logoPreviewError, setLogoPreviewError] = useState(false)
   const [loadingSettings, setLoadingSettings] = useState(false)
+  const [codeEditable, setCodeEditable] = useState(true)
   const fileInputRef = useRef<HTMLInputElement>(null)
   // #5899：已落库基线 —— 字段失焦时用它判「到底改没改」：没改就不发请求（点进点出不写库）
-  const savedSnapshot = useRef({ companyName: '', code: '', logo: '' })
+  const savedSnapshot = useRef({ code: '', logo: '' })
 
   // 加载企业信息
   const loadSettings = useCallback(async () => {
@@ -50,10 +51,13 @@ export default function EnterpriseProfilePage() {
           // #5485：企业编码由既有 GET /api/admin/settings 下发（不新开端点）
           code: res.data.data.code || '',
         })
+        // issue #10996：超级管理员且企业编码尚未修改过才可编辑（缺字段按可编辑兼容旧接口）
+        setCodeEditable(
+          res.data.data.codeEditable !== false && !res.data.data.codeEditUsed
+        )
         // Logo 变化时重置预览失败标记
         setLogoPreviewError(false)
         // #5899：记下已落库值（字段失焦判「改没改」的基线）
-        savedSnapshot.current.companyName = res.data.data.companyName || ''
         savedSnapshot.current.code = res.data.data.code || ''
         savedSnapshot.current.logo = res.data.data.logo || ''
       }
@@ -89,23 +93,9 @@ export default function EnterpriseProfilePage() {
   }
 
 
-  // 公司名称（失焦即存；空值不提交，回退到已落库值）
-  const commitCompanyName = async () => {
-    const name = settings.companyName.trim()
-    if (!name) {
-      toast.error('请输入公司名称')
-      await loadSettings()
-      return
-    }
-    if (name === savedSnapshot.current.companyName) return
-    if (await persistSettings({ companyName: name }, '公司名称已保存')) {
-      savedSnapshot.current.companyName = name
-      setSettings((prev) => ({ ...prev, companyName: name }))
-    }
-  }
-
   // 企业编码（失焦即存；它是**全员登录凭据的后半段** ⇒ 服务端校验理由原样展示并回退）
   const commitCode = async () => {
+    if (!codeEditable) return
     const code = (settings.code || '').trim()
     if (!code) {
       toast.error('请输入企业编码')
@@ -116,6 +106,8 @@ export default function EnterpriseProfilePage() {
     if (await persistSettings({ code }, '企业编码已保存')) {
       savedSnapshot.current.code = code
       setSettings((prev) => ({ ...prev, code }))
+      // issue #10996：唯一一次修改机会已使用 ⇒ 立即锁定
+      setCodeEditable(false)
     }
   }
 
@@ -175,87 +167,106 @@ export default function EnterpriseProfilePage() {
             <div className="text-sm text-neutral-500 py-8 text-center">加载中…</div>
           ) : (
             <div className="space-y-6">
-          <div>
-            <label className="block text-sm font-medium text-neutral-700 mb-1.5">
-              公司名称 <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              aria-label="公司名称"
-              /* 机器锚点（issue #6825）：类级守卫「域是可写的」按各域面板里的**可编辑控件锚点**
-                 判「这一域今天还能不能改」（台账 =
-                 `frontend/admin-web/tests/unit/lib/domain-write-surface-ledger.ts`）。 */
-              data-testid="settings-enterprise-name"
-              /* 域写面出口标记（issue #6825）：本域失焦即保存（`commitCompanyName`）⇒ 输入框自身就是写出口 */
-              data-write-exit="enterprise"
-              className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-              value={settings.companyName}
-              onChange={(e) => setSettings({ ...settings, companyName: e.target.value })}
-              onBlur={commitCompanyName}
-            />
-          </div>
+              {/* 公司基础信息（issue #10996）：Logo / 公司名称 / 企业编码整合到页面头部 */}
+              <section className="border-t border-neutral-100 pt-6" data-testid="company-basic-info">
+                <h3 className="text-base font-semibold text-neutral-900 mb-4">公司基础信息</h3>
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                  <div className="shrink-0">
+                    <label className="block text-sm font-medium text-neutral-700 mb-1.5">Logo</label>
+                    <div className="flex items-center gap-4">
+                      <div className="w-16 h-16 bg-neutral-100 rounded-lg flex items-center justify-center border border-neutral-200 overflow-hidden">
+                        {settings.logo && !logoPreviewError ? (
+                          <Image
+                            src={settings.logo}
+                            alt="Logo"
+                            width={64}
+                            height={64}
+                            className="w-full h-full object-cover rounded-lg"
+                            unoptimized
+                            onError={() => setLogoPreviewError(true)}
+                          />
+                        ) : (
+                          <Building2 className="w-8 h-8 text-neutral-400" />
+                        )}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            data-write-exit="enterprise"
+                            onClick={() => fileInputRef.current?.click()}
+                            loading={uploadingLogo}
+                          >
+                            上传 Logo
+                          </Button>
+                          {settings.logo && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={async () => {
+                                setSettings((prev) => ({ ...prev, logo: '' }))
+                                setLogoPreviewError(false)
+                                // #5899：移除也即时落库（不再需要点底部「保存」）
+                                await persistSettings({ logo: '' }, 'Logo 已移除')
+                              }}
+                            >
+                              移除 Logo
+                            </Button>
+                          )}
+                        </div>
+                        <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleLogoUpload} />
+                      </div>
+                    </div>
+                  </div>
 
-          {/* 单据抬头（issue #10373）：打印报价单 / 销售单 / 加工单时印在纸上的企业名称 + 地址 + 电话，
-              可维护多条；打印预览默认用默认抬头并可切换。 */}
-          <DocHeadersPanel defaultCompanyName={settings.companyName} />
+                  <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-700 mb-1.5">
+                        公司名称 <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        aria-label="公司名称"
+                        data-testid="settings-enterprise-name"
+                        disabled
+                        className="w-full h-9 px-3 rounded border border-neutral-200 bg-neutral-50 text-sm text-neutral-500 cursor-not-allowed"
+                        value={settings.companyName}
+                        readOnly
+                      />
+                      <p className="mt-1 text-xs text-neutral-500">公司名称不允许修改</p>
+                    </div>
 
-          {/* 打印字段（issue #10475 / #10491）：已移到打印预览的「打印设置」里，不再在企业信息页设置 */}
-
-          {/* 企业编码（issue #5485）：员工登录标识 `用户名@企业编码` 的后半段。
-              ⚠️ 这是全员登录的凭据组成部分 —— 改了它，员工手上的登录方式就变了，
-              所以既要能改（新企业要设可读编码），也要把影响说清楚。 */}
-          <div>
-            <label className="block text-sm font-medium text-neutral-700 mb-1.5">企业编码</label>
-            <input
-              type="text"
-              className="w-full h-9 px-3 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-              placeholder="如 caiyuan"
-              value={settings.code || ''}
-              onChange={(e) => setSettings({ ...settings, code: e.target.value })}
-              onBlur={commitCode}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-neutral-700 mb-1.5">Logo</label>
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 bg-neutral-100 rounded-lg flex items-center justify-center border border-neutral-200 overflow-hidden">
-                {settings.logo && !logoPreviewError ? (
-                  <Image
-                    src={settings.logo}
-                    alt="Logo"
-                    width={64}
-                    height={64}
-                    className="w-full h-full object-cover rounded-lg"
-                    unoptimized
-                    onError={() => setLogoPreviewError(true)}
-                  />
-                ) : (
-                  <Building2 className="w-8 h-8 text-neutral-400" />
-                )}
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()} loading={uploadingLogo}>上传 Logo</Button>
-                  {settings.logo && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={async () => {
-                        setSettings((prev) => ({ ...prev, logo: '' }))
-                        setLogoPreviewError(false)
-                        // #5899：移除也即时落库（不再需要点底部「保存」）
-                        await persistSettings({ logo: '' }, 'Logo 已移除')
-                      }}
-                    >
-                      移除 Logo
-                    </Button>
-                  )}
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-700 mb-1.5">企业编码</label>
+                      <input
+                        type="text"
+                        aria-label="企业编码"
+                        data-testid="settings-enterprise-code"
+                        disabled={!codeEditable}
+                        className={
+                          codeEditable
+                            ? 'w-full h-9 px-3 rounded border border-neutral-300 text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15'
+                            : 'w-full h-9 px-3 rounded border border-neutral-200 bg-neutral-50 text-sm text-neutral-500 cursor-not-allowed'
+                        }
+                        placeholder="如 caiyuan"
+                        value={settings.code || ''}
+                        onChange={(e) => setSettings({ ...settings, code: e.target.value })}
+                        onBlur={commitCode}
+                      />
+                      <p className="mt-1 text-xs text-neutral-500">
+                        {codeEditable
+                          ? '企业编码仅超级管理员可修改一次，修改后不可再变更'
+                          : '企业编码已修改过，后续不可再修改'}
+                      </p>
+                    </div>
+                  </div>
                 </div>
-                <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleLogoUpload} />
-              </div>
-            </div>
-          </div>
+              </section>
+
+              {/* 单据信息（issue #10373 / #10954）：打印报价单 / 销售单 / 加工单时印在纸上的单据抬头 + 地址 + 电话，
+                  可维护多条；打印预览默认用默认抬头并可切换。 */}
+              <DocHeadersPanel defaultCompanyName={settings.companyName} />
 
               <PaymentQrcodePanel />
             </div>
