@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { installRoomText } from '@/lib/install-info'
+import { buildFabricExtraMaterials } from '@/lib/fabric-extra-display'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 import { fabricSubtotal, paperLineSubtotal } from '@/lib/order-amount'
 import {
@@ -180,10 +181,10 @@ const QUOTATION_COLUMN_META: {
 }[] = [
   { key: 'curtainType', label: '帘种', width: 6 },
   { key: 'size', label: '宽*高', width: 9, nowrap: true },
-  { key: 'processing', label: '工艺加工', width: 24, bold: true },
+  { key: 'processing', label: '工艺加工', width: 21, bold: true },
   { key: 'spec', label: '门幅货号', width: 19 },
-  { key: 'meters', label: '用料', width: 7 },
-  { key: 'fee', label: '费用', width: 23 },
+  { key: 'meters', label: '用料', width: 11 },
+  { key: 'fee', label: '费用', width: 22 },
   { key: 'subtotal', label: '小计', width: 12, align: 'right', nowrap: true },
 ]
 
@@ -204,6 +205,11 @@ export const QUOTATION_FOOTER_NOTICE =
  * 真值 `0` 仍印 `0.00`（真 0 ≠ 未知）。
  */
 export const QUOTATION_DOC_MISSING = '—'
+
+/** 米数展示：去掉无意义的尾零（不改变数值） */
+function formatMeters(value: number): string {
+  return String(Number(value.toFixed(3)))
+}
 
 export function formatAmount(amount?: number | null): string {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return QUOTATION_DOC_MISSING
@@ -558,6 +564,30 @@ function SetBlock({
     `特殊加工：${moneyWithUnit(specialFee)}`,
     `其他费用：${otherFeeText}`,
   ]
+  // issue #11039：用料列按实际用料项拆行（主布 + 接高布带/绑带等额外用料），费用明细按顺序逐行对应
+  const extraMaterials = buildFabricExtraMaterials(item)
+  const totalMeters = numberOrNull(item.quantity)
+  const extraMeters = extraMaterials.reduce((sum, row) => sum + row.meters, 0)
+  const mainMeters = totalMeters === null ? null : Math.max(0, totalMeters - extraMeters)
+  const materialLines = [
+    {
+      key: 'main',
+      label: '主布',
+      text: mainMeters === null ? QUOTATION_DOC_MISSING : `${formatMeters(mainMeters)}米`,
+    },
+    ...extraMaterials.map((row) => ({
+      key: row.key,
+      label: row.label,
+      text: `${formatMeters(row.meters)}米`,
+    })),
+  ]
+  const detailRows = Array.from(
+    { length: Math.max(materialLines.length, feeLines.length) },
+    (_, rowIndex) => ({
+      material: materialLines[rowIndex] ?? null,
+      fee: feeLines[rowIndex] ?? '',
+    })
+  )
   // 本套金额 = 累计本套小计（每套一行；行小计与段头同一口径）
   const setSubtotal = paperLineSubtotal(item)
   const colCount = columns.length
@@ -625,19 +655,48 @@ function SetBlock({
           </tr>
         </thead>
         <tbody>
-          {/* issue #10903：单套列表字段作为一行整体展示（不再额外附加子行） */}
-          <tr data-testid={`quotation-set-row-${index}`}>
-            {columns.map((column) => (
-              <DocTd
-                key={column.key}
-                align={column.align}
-                nowrap={column.nowrap}
-                className={column.bold ? 'font-bold whitespace-pre-line' : undefined}
-              >
-                {valueOf(column.key)}
-              </DocTd>
-            ))}
-          </tr>
+          {/* issue #11039：用料 / 费用两列拆行，其余列按套 rowSpan 合并 */}
+          {detailRows.map((detail, rowIndex) => (
+            <tr
+              key={rowIndex}
+              data-testid={
+                rowIndex === 0
+                  ? `quotation-set-row-${index}`
+                  : `quotation-set-row-${index}-${rowIndex}`
+              }
+            >
+              {columns.map((column) => {
+                if (column.key === 'meters' || column.key === 'fee') {
+                  return (
+                    <DocTd
+                      key={column.key}
+                      align={column.align}
+                      nowrap={column.nowrap}
+                      className={column.bold ? 'font-bold' : undefined}
+                    >
+                      {column.key === 'meters'
+                        ? detail.material
+                          ? `${detail.material.label} ${detail.material.text}`
+                          : ''
+                        : detail.fee}
+                    </DocTd>
+                  )
+                }
+                if (rowIndex > 0) return null
+                return (
+                  <DocTd
+                    key={column.key}
+                    align={column.align}
+                    nowrap={column.nowrap}
+                    rowSpan={detailRows.length}
+                    className={column.bold ? 'font-bold whitespace-pre-line' : undefined}
+                  >
+                    {valueOf(column.key)}
+                  </DocTd>
+                )
+              })}
+            </tr>
+          ))}
           {/* issue #10911：当套有备注 ⇒ 在当套整行下加一行备注 */}
           {itemRemark !== '' && (
             <tr data-testid={`quotation-set-remark-${index}`}>
@@ -709,12 +768,14 @@ function DocTd({
   children,
   align = 'left',
   colSpan,
+  rowSpan,
   className,
   nowrap = false,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
   colSpan?: number
+  rowSpan?: number
   className?: string
   /** 不许折行（宽*高列） */
   nowrap?: boolean
@@ -722,6 +783,7 @@ function DocTd({
   return (
     <td
       colSpan={colSpan}
+      rowSpan={rowSpan}
       className={[
         'border border-neutral-400 px-1.5 py-1 align-top',
         nowrap ? 'whitespace-nowrap' : 'break-words whitespace-pre-line',
