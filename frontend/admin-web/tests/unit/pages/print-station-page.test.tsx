@@ -23,9 +23,18 @@ vi.mock('@/components/orders', async () => {
     ProcessingDoc: () => <div data-testid="processing-doc" />,
   }
 })
-vi.mock('@/components/production/TaskCardPrint', () => ({
-  default: () => <div data-testid="labels-doc" />,
-}))
+vi.mock('@/components/production/TaskCardPrint', async () => {
+  const { useDocHeader } = await import('@/lib/doc-header-context')
+  return {
+    default: ({ washLabelTitle }: { washLabelTitle?: string }) => (
+      <div
+        data-testid="labels-doc"
+        data-wash-label-title={washLabelTitle ?? ''}
+        data-header={useDocHeader()?.companyName ?? ''}
+      />
+    ),
+  }
+})
 vi.mock('@/lib/wash-label-content', () => ({
   toWashLabelInputs: () => [],
   // issue #10797：水洗唛抬头取值链（客户专属 → 单据抬头 → 企业名称）
@@ -310,6 +319,73 @@ describe('打印站打印页 · 单据抬头（issue #10373）', () => {
     })
     render(<PrintPage />)
     expect(await screen.findByTestId('quotation-doc')).toHaveAttribute('data-header', '总店')
+  })
+
+  it('水洗唛显式选了公司抬头（issue #11017）：任务 docHeaderId 优先于客户定制 title', async () => {
+    mockFetch({
+      '/api/print/pages/tok': {
+        jobId: 92,
+        docTarget: 'labels',
+        orderId: 'order-1',
+        mediaId: 'label-50x140',
+        printerName: 'TSC TTP-244 Pro',
+        accessToken: 'short-token',
+        docHeaderId: 2,
+      },
+      '/api/auth/me': { user: { id: 'u-1', tenantName: '亿家纺织' }, roles: [], permissions: [] },
+      '/api/admin/orders/order-1': {
+        id: 'order-1',
+        customerName: '赵凯',
+        washLabelTitle: '客户专属布艺',
+      },
+      '/api/admin/orders/order-1/shipments': null,
+      '/api/admin/production/orders/order-1/operations': { positions: [] },
+      '/api/admin/processing-orders/order-1': {
+        processingOrderNo: 'JG-1',
+        customerName: '赵凯',
+        items: [],
+      },
+      '/api/admin/doc-headers': [
+        { id: 1, companyName: '总店', address: null, phone: null, isDefault: true },
+        { id: 2, companyName: '分店', address: null, phone: null, isDefault: false },
+      ],
+    })
+    render(<PrintPage />)
+    const doc = await screen.findByTestId('labels-doc')
+    expect(doc).toHaveAttribute('data-header', '分店')
+    expect(doc).toHaveAttribute('data-wash-label-title', '')
+  })
+
+  it('水洗唛默认按客户定制 title 出纸（issue #11017）：任务没记公司抬头 ⇒ 传客户定制 title', async () => {
+    mockFetch({
+      '/api/print/pages/tok': {
+        jobId: 93,
+        docTarget: 'labels',
+        orderId: 'order-1',
+        mediaId: 'label-50x140',
+        printerName: 'TSC TTP-244 Pro',
+        accessToken: 'short-token',
+      },
+      '/api/auth/me': { user: { id: 'u-1', tenantName: '亿家纺织' }, roles: [], permissions: [] },
+      '/api/admin/orders/order-1': {
+        id: 'order-1',
+        customerName: '赵凯',
+        washLabelTitle: '客户专属布艺',
+      },
+      '/api/admin/orders/order-1/shipments': null,
+      '/api/admin/production/orders/order-1/operations': { positions: [] },
+      '/api/admin/processing-orders/order-1': {
+        processingOrderNo: 'JG-1',
+        customerName: '赵凯',
+        items: [],
+      },
+      '/api/admin/doc-headers': [
+        { id: 1, companyName: '总店', address: null, phone: null, isDefault: true },
+      ],
+    })
+    render(<PrintPage />)
+    const doc = await screen.findByTestId('labels-doc')
+    expect(doc).toHaveAttribute('data-wash-label-title', '客户专属布艺')
   })
 })
 

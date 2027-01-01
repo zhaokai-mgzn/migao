@@ -48,11 +48,17 @@ import { usePrintStations } from '@/lib/use-print-stations'
 import { useLocalPrinters } from '@/lib/use-local-printers'
 import { useLocalPrintStation } from '@/lib/use-local-print-station'
 import { fetchLocalPrintStation, sendLocalPrint } from '@/lib/local-print-agent'
-import { toWashLabelInputs, washLabelCompanyTitle } from '@/lib/wash-label-content'
+import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useOptionCatalog, washLabelOptionGroupsFromCatalog } from '@/lib/option-catalog'
 import { useCompanyName } from '@/lib/use-company-name'
 // 单据抬头（issue #10373）：打印默认用默认抬头，可在打印预览里切换；选中的抬头喂给纸面 + 打印任务
 import { DocHeaderProvider } from '@/lib/doc-header-context'
+import {
+  CUSTOMER_TITLE_HEADER_ID,
+  defaultWashLabelHeaderId,
+  pickDocHeader,
+  washLabelHeaderOptions,
+} from '@/lib/doc-header'
 import { useDocHeaders } from '@/lib/use-doc-headers'
 import { usePermission } from '@/lib/permission'
 import { useAuthStore } from '@/store/auth'
@@ -356,8 +362,26 @@ export default function OrderDetailPage() {
   // 打开打印预览时才读抬头列表；默认选默认抬头，切换只影响本次打印（关层重置）
   const docHeaders = useDocHeaders(Boolean(previewTarget))
   const activeDocHeader = docHeaders.active
-  // 水洗唛抬头（#10797）：客户专属 title → 当前单据抬头 → 企业名称
-  const companyName = washLabelCompanyTitle(order?.washLabelTitle, activeDocHeader?.companyName, loginCompanyName)
+  // 水洗唛抬头（#11017）：选项 = 客户定制 title（默认）+ 公司单据抬头；选中哪个就按哪个出纸
+  const washLabelTitle = order?.washLabelTitle?.trim() ?? ''
+  const washLabelChoices = washLabelHeaderOptions(docHeaders.headers, washLabelTitle)
+  const [washLabelHeaderId, setWashLabelHeaderId] = useState<number | null>(null)
+  useEffect(() => {
+    // 关层 = 回到默认选择（客户定制 title / 默认单据抬头）
+    if (!previewTarget) setWashLabelHeaderId(null)
+  }, [previewTarget])
+  const washLabelSelectedId =
+    washLabelHeaderId != null && washLabelChoices.some((choice) => choice.id === washLabelHeaderId)
+      ? washLabelHeaderId
+      : defaultWashLabelHeaderId(docHeaders.headers, washLabelTitle)
+  const washLabelUseCustomerTitle =
+    washLabelTitle !== '' && washLabelSelectedId === CUSTOMER_TITLE_HEADER_ID
+  const washLabelHeader = washLabelUseCustomerTitle
+    ? null
+    : pickDocHeader(docHeaders.headers, washLabelSelectedId)
+  const companyName = washLabelUseCustomerTitle
+    ? washLabelTitle
+    : washLabelHeader?.companyName?.trim() || loginCompanyName
   const washLabels = useMemo(
     () =>
       toWashLabelInputs({
@@ -426,6 +450,13 @@ export default function OrderDetailPage() {
     setPrinting(true)
     try {
       const media = printMediaOf(target)
+      // 本次打印的抬头 id（#11017）：水洗唛选了客户定制 title ⇒ 不传（打印页按客户定制 title 出纸）
+      const docHeaderId =
+        target === 'labels'
+          ? washLabelUseCustomerTitle
+            ? null
+            : washLabelHeader?.id ?? null
+          : docHeaders.selectedId
       const stored = readStoredDestination(target, media)
       let stations = printStations.stations
       if (stations === null) {
@@ -478,7 +509,7 @@ export default function OrderDetailPage() {
             docTarget: target,
             orderId: order.id,
             mediaId: media,
-            ...(docHeaders.selectedId != null ? { docHeaderId: docHeaders.selectedId } : {}),
+            ...(docHeaderId != null ? { docHeaderId } : {}),
           })
           const url = page.data?.data?.url
           if (!url) {
@@ -518,7 +549,7 @@ export default function OrderDetailPage() {
             docTarget: target,
             orderId: order.id,
             mediaId: media,
-            ...(docHeaders.selectedId != null ? { docHeaderId: docHeaders.selectedId } : {}),
+            ...(docHeaderId != null ? { docHeaderId } : {}),
           })
           const job = res.data?.data
           if (job?.status === 'dispatched') {
@@ -998,7 +1029,7 @@ export default function OrderDetailPage() {
           `scan_url`（token 化、可撤销）。面料单（`order_kind='outbound'`）只裁剪、**没有**水洗唛
           （issue #7891 裁定）⇒ 不挂载、打印层里也不出现。 */}
       {processingOrder && orderKindOf(processingOrder) !== 'outbound' && (
-        <DocHeaderProvider header={activeDocHeader}>
+        <DocHeaderProvider header={washLabelHeader}>
           <TaskCardPrint
             processingOrderNo={processingOrder.processingOrderNo}
             customerName={processingOrder.customerName}
@@ -1007,7 +1038,7 @@ export default function OrderDetailPage() {
             orderItems={order?.items}
             printTarget={printTarget}
             washLabelOptionGroups={washLabelOptionGroups}
-            washLabelTitle={order?.washLabelTitle}
+            washLabelTitle={washLabelUseCustomerTitle ? washLabelTitle : ''}
           />
         </DocHeaderProvider>
       )}
@@ -1039,15 +1070,25 @@ export default function OrderDetailPage() {
         onMediaChange={previewTarget === 'sales' ? selectSalesMedia : undefined}
         // 单据标签行的纸型读数跟当前选择走（销售单切 A4 后标签行也显示 210×297mm）
         mediaOf={printMediaOf}
-        // 单据抬头（issue #10373）：默认选默认抬头，可切换；切换只影响本次打印
-        headerOptions={docHeaders.headers.map((header) => ({
-          id: header.id,
-          label: header.companyName,
-          isDefault: header.isDefault,
-        }))}
-        headerValue={docHeaders.selectedId}
-        onHeaderChange={docHeaders.select}
+        // 单据抬头（issue #10373）：默认选默认抬头，可切换；切换只影响本次打印。
+        // 水洗唛（#11017）：选项 = 客户定制 title（默认）+ 公司抬头；其它单据仍是公司抬头列表
+        headerOptions={
+          previewTarget === 'labels'
+            ? washLabelChoices
+            : docHeaders.headers.map((header) => ({
+                id: header.id,
+                label: header.companyName,
+                isDefault: header.isDefault,
+              }))
+        }
+        headerValue={previewTarget === 'labels' ? washLabelSelectedId : docHeaders.selectedId}
+        onHeaderChange={previewTarget === 'labels' ? setWashLabelHeaderId : docHeaders.select}
         headerError={docHeaders.error}
+        headerErrorText={
+          previewTarget === 'labels' && washLabelTitle !== ''
+            ? '单据抬头读取失败，水洗唛按客户定制抬头打印'
+            : undefined
+        }
         onPrint={() => {
           if (previewTarget) void printDoc(previewTarget)
         }}
@@ -1121,7 +1162,7 @@ export default function OrderDetailPage() {
         }
       >
         {/* `inline` = 原地渲染进真尺寸纸框（不 portal 到 body，issue #5914） */}
-        <DocHeaderProvider header={activeDocHeader}>
+        <DocHeaderProvider header={previewTarget === 'labels' ? washLabelHeader : activeDocHeader}>
           {previewTarget === 'quotation' && (
             <QuotationDoc order={order} processingOrder={processingOrder} inline />
           )}
@@ -1146,7 +1187,7 @@ export default function OrderDetailPage() {
               orderItems={order?.items}
               inline
               washLabelOptionGroups={washLabelOptionGroups}
-              washLabelTitle={order?.washLabelTitle}
+              washLabelTitle={washLabelUseCustomerTitle ? washLabelTitle : ''}
             />
           )}
         </DocHeaderProvider>

@@ -809,6 +809,116 @@ describe('OrderDetailPage', () => {
     }
   })
 
+  it('水洗唛抬头下拉（issue #11017）：客户定制 title + 公司抬头，默认选中客户定制 title，出纸不传公司抬头 id', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
+      poFixture.current = {
+        id: 'po-1',
+        orderId: 'test-order-123',
+        processingOrderNo: 'JG-2026-0001',
+        orderNo: mockOrder.orderNo,
+        customerName: mockOrder.customerName,
+        status: 'in_processing',
+        order_kind: 'processing',
+        items: [],
+      }
+      mockDocHeaders.mockResolvedValue({
+        data: {
+          data: [
+            { id: 1, companyName: '总店', address: '总店地址', phone: '0571-1', isDefault: true },
+            { id: 2, companyName: '分店', address: '分店地址', phone: '0571-2', isDefault: false },
+          ],
+        },
+      })
+      mockGetOrder.mockResolvedValue({
+        data: { data: { ...mockOrder, status: 'producing', washLabelTitle: '客户专属布艺' } },
+      })
+      vi.mocked(fetchLocalPrinters).mockResolvedValue([{ name: 'TSC TTP-244 Pro', isDefault: true }])
+      vi.mocked(printStationApi.createLocalPage).mockResolvedValue({
+        data: { data: { url: 'https://merchant.migaozn.com/print/tok-1' } },
+      } as never)
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-labels'))
+
+      const select = (await screen.findByTestId('print-header-select')) as HTMLSelectElement
+      expect(Array.from(select.options).map((option) => option.textContent)).toEqual([
+        '客户专属布艺（默认）',
+        '总店',
+        '分店',
+      ])
+      expect(select).toHaveValue('0')
+      const previewCompany = within(screen.getByTestId('print-preview-paper')).getAllByTestId(
+        'task-card-company',
+      )[0]
+      expect(previewCompany).toHaveTextContent('客户专属布艺')
+
+      await user.click(screen.getByTestId('print-preview-print'))
+      await waitFor(() => expect(vi.mocked(printStationApi.createLocalPage)).toHaveBeenCalled())
+      const payload = vi.mocked(printStationApi.createLocalPage).mock.calls[0][0]
+      expect(payload.docTarget).toBe('labels')
+      expect(payload).not.toHaveProperty('docHeaderId')
+    } finally {
+      printSpy.mockRestore()
+    }
+  })
+
+  it('水洗唛抬头下拉（issue #11017）：选公司抬头 ⇒ 纸面按该公司名出纸，本机打印 payload 带该抬头 id', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
+      poFixture.current = {
+        id: 'po-1',
+        orderId: 'test-order-123',
+        processingOrderNo: 'JG-2026-0001',
+        orderNo: mockOrder.orderNo,
+        customerName: mockOrder.customerName,
+        status: 'in_processing',
+        order_kind: 'processing',
+        items: [],
+      }
+      mockDocHeaders.mockResolvedValue({
+        data: {
+          data: [
+            { id: 1, companyName: '总店', address: '总店地址', phone: '0571-1', isDefault: true },
+            { id: 2, companyName: '分店', address: '分店地址', phone: '0571-2', isDefault: false },
+          ],
+        },
+      })
+      mockGetOrder.mockResolvedValue({
+        data: { data: { ...mockOrder, status: 'producing', washLabelTitle: '客户专属布艺' } },
+      })
+      vi.mocked(fetchLocalPrinters).mockResolvedValue([{ name: 'TSC TTP-244 Pro', isDefault: true }])
+      vi.mocked(printStationApi.createLocalPage).mockResolvedValue({
+        data: { data: { url: 'https://merchant.migaozn.com/print/tok-1' } },
+      } as never)
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-labels'))
+
+      const select = (await screen.findByTestId('print-header-select')) as HTMLSelectElement
+      fireEvent.change(select, { target: { value: '2' } })
+      expect(select).toHaveValue('2')
+      const previewCompany = within(screen.getByTestId('print-preview-paper')).getAllByTestId(
+        'task-card-company',
+      )[0]
+      expect(previewCompany).toHaveTextContent('分店')
+      expect(previewCompany).not.toHaveTextContent('客户专属布艺')
+
+      await user.click(screen.getByTestId('print-preview-print'))
+      await waitFor(() =>
+        expect(vi.mocked(printStationApi.createLocalPage)).toHaveBeenCalledWith(
+          expect.objectContaining({ docTarget: 'labels', docHeaderId: 2 }),
+        ),
+      )
+    } finally {
+      printSpy.mockRestore()
+    }
+  })
+
   it('站点默认出纸（issue #10665）：没有浏览器记忆时用本机打印站默认；有显式记忆时仍以记忆优先', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     try {
