@@ -9,7 +9,7 @@
  * ```
  * 首页 /settings（不传 ?domain=）
  *   配置主线（只算必配） +「想改什么？」搜索
- *   先把生意跑通：报价规则 / 生产规则 / 省料规则（卡片，组内域入口）
+ *   必配设置：报价规则 / 生产规则 / 省料规则（卡片，组内域入口）
  *   企业经营：企业资料 / 收款与经营 / AI 客服 / 通知（选配卡片）
  *  相关入口：AI 记忆 / 口径学习读数 / 微信客服接入 / 打印站（仅链接）
  *
@@ -520,9 +520,9 @@ export default function SettingsPage() {
         ) : (
           <>
             {/* 必配三组：顺序 = 主线顺序；完成度只算必配步骤 */}
-            <section aria-label="先把生意跑通">
+            <section aria-label="必配设置">
               <div className="mb-3">
-                <h2 className="text-sm font-semibold text-neutral-900">先把生意跑通</h2>
+                <h2 className="text-sm font-semibold text-neutral-900">必配设置</h2>
               </div>
               <div className="grid gap-4 lg:grid-cols-3">
                 {CONFIG_GROUPS.map((g) => {
