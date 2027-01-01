@@ -1755,11 +1755,12 @@ describe('报价单用料 / 费用拆行（issue #11039）', () => {
       '1,375.00元',
     ])
     expect(rows[0].querySelectorAll('td')[0]?.getAttribute('rowspan')).toBe('4')
-    expect(rows[1].textContent).toContain('接高布带')
-    expect(rows[1].textContent).toContain('0.8米 × 100.00 = 80.00元')
-    expect(rows[2].textContent).toContain('布绑带')
-    expect(rows[2].textContent).toContain('0.4米 × 100.00 = 40.00元')
-    expect(rows[3].textContent).toContain('12.5米 × 10.00 = 125.00元')
+    expect(rows[1].textContent).toContain('加工费')
+    expect(rows[1].textContent).toContain('12.5米 × 10.00 = 125.00元')
+    expect(rows[2].textContent).toContain('接高布带')
+    expect(rows[2].textContent).toContain('0.8米 × 100.00 = 80.00元')
+    expect(rows[3].textContent).toContain('布绑带')
+    expect(rows[3].textContent).toContain('0.4米 × 100.00 = 40.00元')
   })
 })
 
@@ -1782,7 +1783,7 @@ describe('报价单费用项目逐行展示（issue #11044）', () => {
                   meters: 13.3,
                   amount: 133,
                   special_options: [
-                    { name: '余料带回-布', sets: 1, unit: '套', amount: 0, priced: false, billing: 'unpriced', quantity: 1 },
+                    { name: '余料带回-布', sets: 1, unit: '套', amount: 0, priced: false, billing: 'unpriced', quantity: 0 },
                     { name: '布绑带', sets: 1, unit: '套', amount: 3, priced: true, billing: 'per_set', quantity: 1, unit_price: 3 },
                   ],
                   special_options_total: 3,
@@ -1801,7 +1802,7 @@ describe('报价单费用项目逐行展示（issue #11044）', () => {
     const rows = Array.from(doc()!.querySelectorAll('.quotation-set tbody tr'))
     expect(rows).toHaveLength(5)
     expect(rows[0].textContent).toContain('主布')
-    expect(rows[1].textContent).toContain('定型+韩褶')
+    expect(rows[1].textContent).toContain('加工费')
     expect(rows[1].textContent).toContain('13.3米 × 10.00 = 133.00元')
     expect(rows[2].textContent).toContain('余料带回-布')
     expect(rows[2].textContent).toContain('1套')

@@ -611,20 +611,19 @@ function SetBlock({
   if (combinationLabel !== '' || combinationFee !== 0) {
     feeRows.push({
       key: 'processing-combination',
-      label: combinationLabel || '加工组合',
+      label: '加工费',
       text: detailMeters === null ? QUOTATION_DOC_MISSING : `${formatMeters(detailMeters)}米`,
       fee: feeText(detailMeters, '米', detailUnitPrice, combinationFee),
     })
   }
   specialFees.forEach((row, rowIndex) => {
+    // 未定价的按套选项服务端 quantity=0，但 sets 仍记录实际套数 ⇒ 展示用 sets 兜底
+    const quantity = row.quantity !== null && row.quantity > 0 ? row.quantity : row.sets
     feeRows.push({
       key: `special-${rowIndex}`,
       label: row.name,
-      text:
-        row.quantity === null
-          ? QUOTATION_DOC_MISSING
-          : `${formatMeters(row.quantity)}${row.unit}`,
-      fee: feeText(row.quantity, row.unit, row.unit_price, row.amount),
+      text: `${formatMeters(quantity)}${row.unit}`,
+      fee: feeText(quantity, row.unit, row.unit_price, row.amount),
     })
   })
   if (specialFees.length === 0 && specialFee !== 0) {
@@ -654,9 +653,14 @@ function SetBlock({
       fee: moneyWithUnit(manualFeeTotal),
     })
   }
+  // issue #11046：行序 = 主布 → 加工费 → 其余（额外用料 / 特殊选项 / 手工费用）
+  const combinationRow = feeRows.find((row) => row.key === 'processing-combination')
+  const remainingFeeRows = feeRows.filter((row) => row.key !== 'processing-combination')
   const detailRows = [
-    ...materialLines.map((material) => ({ material, fee: material.fee })),
-    ...feeRows.map((row) => ({ material: row, fee: row.fee })),
+    ...materialLines.slice(0, 1).map((material) => ({ material, fee: material.fee })),
+    ...(combinationRow ? [{ material: combinationRow, fee: combinationRow.fee }] : []),
+    ...materialLines.slice(1).map((material) => ({ material, fee: material.fee })),
+    ...remainingFeeRows.map((row) => ({ material: row, fee: row.fee })),
   ]
   // 本套金额 = 累计本套小计（每套一行；行小计与段头同一口径）
   const setSubtotal = paperLineSubtotal(item)
