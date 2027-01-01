@@ -555,10 +555,6 @@ function SetBlock({
     }
   }
   const combinationFee = processingFee - manualFeeTotal - specialFee
-  const otherFeeText =
-    manualFeeRows.length > 0
-      ? manualFeeRows.map((row) => `${row.name} ${moneyWithUnit(row.amount)}`).join('、')
-      : '0元'
   // issue #11042：用料拆成「用料项目 / 用料数量」两列，每个用料项目在费用列显示 数量 × 单价
   const extraMaterials = buildFabricExtraMaterials(item)
   const totalMeters = numberOrNull(item.quantity)
@@ -578,33 +574,89 @@ function SetBlock({
         ? roundMoney(mainMeters * unitPrice)
         : null
       : roundMoney(totalFabricAmount - extraAmounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0))
-  const materialFeeText = (meters: number | null, amount: number | null): string => {
-    if (meters === null || unitPrice === null) return QUOTATION_DOC_MISSING
-    const formula = `${formatMeters(meters)}米 × ${formatAmount(unitPrice)}`
-    return amount === null ? formula : `${formula} = ${moneyWithUnit(amount)}`
+  const feeText = (
+    meters: number | null,
+    unit: string,
+    price: number | null,
+    amount: number | null
+  ): string => {
+    const fee = amount === null ? QUOTATION_DOC_MISSING : moneyWithUnit(amount)
+    if (meters === null || price === null) return amount === 0 ? moneyWithUnit(0) : fee
+    return `${formatMeters(meters)}${unit} × ${formatAmount(price)} = ${fee}`
   }
   const materialLines = [
     {
       key: 'main',
       label: '主布',
       text: mainMeters === null ? QUOTATION_DOC_MISSING : `${formatMeters(mainMeters)}米`,
-      fee: materialFeeText(mainMeters, mainAmount),
+      fee: feeText(mainMeters, '米', unitPrice, mainAmount),
     },
     ...extraMaterials.map((row, index) => ({
       key: row.key,
       label: row.label,
       text: `${formatMeters(row.meters)}米`,
-      fee: materialFeeText(row.meters, extraAmounts[index]),
+      fee: feeText(row.meters, '米', unitPrice, extraAmounts[index]),
     })),
   ]
-  const otherFeeLines = [
-    `加工费：${moneyWithUnit(combinationFee)}`,
-    `特殊加工：${moneyWithUnit(specialFee)}`,
-    `其他费用：${otherFeeText}`,
-  ]
+  // issue #11044：不再印「加工费 / 特殊加工 / 其他费用」汇总行，改为逐项目列出
+  const detailMeters = numberOrNull(feeDetail?.meters)
+  const detailUnitPrice = numberOrNull(feeDetail?.unit_price)
+  const composition =
+    typeof feeDetail?.composition === 'string' ? feeDetail.composition.trim() : ''
+  const itemNames = Array.isArray(feeDetail?.items)
+    ? feeDetail.items.filter((name): name is string => typeof name === 'string').join('+')
+    : ''
+  const combinationLabel = composition || itemNames
+  const feeRows: { key: string; label: string; text: string; fee: string }[] = []
+  if (combinationLabel !== '' || combinationFee !== 0) {
+    feeRows.push({
+      key: 'processing-combination',
+      label: combinationLabel || '加工组合',
+      text: detailMeters === null ? QUOTATION_DOC_MISSING : `${formatMeters(detailMeters)}米`,
+      fee: feeText(detailMeters, '米', detailUnitPrice, combinationFee),
+    })
+  }
+  specialFees.forEach((row, rowIndex) => {
+    feeRows.push({
+      key: `special-${rowIndex}`,
+      label: row.name,
+      text:
+        row.quantity === null
+          ? QUOTATION_DOC_MISSING
+          : `${formatMeters(row.quantity)}${row.unit}`,
+      fee: feeText(row.quantity, row.unit, row.unit_price, row.amount),
+    })
+  })
+  if (specialFees.length === 0 && specialFee !== 0) {
+    feeRows.push({
+      key: 'special-fallback',
+      label: '特殊加工',
+      text: QUOTATION_DOC_MISSING,
+      fee: moneyWithUnit(specialFee),
+    })
+  }
+  manualFeeRows.forEach((row, rowIndex) => {
+    feeRows.push({
+      key: `manual-${rowIndex}`,
+      label: row.name,
+      text:
+        row.quantity === null
+          ? QUOTATION_DOC_MISSING
+          : `${formatMeters(row.quantity)}${row.unit}`,
+      fee: feeText(row.quantity, row.unit, row.unitPrice, row.amount),
+    })
+  })
+  if (manualFeeRows.length === 0 && manualFeeTotal !== 0) {
+    feeRows.push({
+      key: 'manual-fallback',
+      label: '其他费用',
+      text: QUOTATION_DOC_MISSING,
+      fee: moneyWithUnit(manualFeeTotal),
+    })
+  }
   const detailRows = [
     ...materialLines.map((material) => ({ material, fee: material.fee })),
-    ...otherFeeLines.map((fee) => ({ material: null, fee })),
+    ...feeRows.map((row) => ({ material: row, fee: row.fee })),
   ]
   // 本套金额 = 累计本套小计（每套一行；行小计与段头同一口径）
   const setSubtotal = paperLineSubtotal(item)
