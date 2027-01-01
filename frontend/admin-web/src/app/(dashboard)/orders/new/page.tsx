@@ -3816,10 +3816,20 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 {/* 收款信息（#10465）：放费用明细抽屉内，吸底条常显摘要作为入口；确认收款后锁定只读 */}
                 <div className="pt-3 mt-2 border-t border-neutral-100" data-testid="order-payment-section">
                   {paymentLocked ? (
-                    <p className="text-sm text-neutral-900" data-testid="order-payment-locked">
-                      {paymentMethodText(paymentMethod, paymentMethodRemark) ?? '未指定'}
-                      <span className="ml-2 text-xs text-neutral-600">已确认收款，收款方式已锁定</span>
-                    </p>
+                    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
+                      <span className="text-sm font-medium text-neutral-700 sm:w-24 sm:shrink-0 sm:pt-2">
+                        收款方式
+                      </span>
+                      <div className="min-w-0 sm:flex-1">
+                        <p className="text-sm text-neutral-900" data-testid="order-payment-locked">
+                          {paymentMethodText(paymentMethod, paymentMethodRemark) ?? '未指定'}
+                          <span className="ml-2 text-xs text-neutral-600">已确认收款，收款方式已锁定</span>
+                        </p>
+                        <p className="mt-1 text-xs text-neutral-600 sm:text-right">
+                          选填；确认付款时的选择会覆盖这里，确认收款后锁定
+                        </p>
+                      </div>
+                    </div>
                   ) : (
                     <PaymentMethodField
                       idPrefix="order-payment"
@@ -3828,44 +3838,71 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                       paymentMethodRemark={paymentMethodRemark}
                       onPaymentMethodRemarkChange={setPaymentMethodRemark}
                       historyOptions={paymentMethodHistory}
+                      layout="inline"
+                      hint="选填；确认付款时的选择会覆盖这里，确认收款后锁定"
                     />
                   )}
-                  <p className="mt-1 text-xs text-neutral-600">
-                    选填；确认付款时的选择会覆盖这里，确认收款后锁定
-                  </p>
                 </div>
 
                 {/* 优惠金额 — issue #672；双向联动 + blur 归一化（修复输入被每键重格式化吞键锁死） */}
                 <div className="pt-3 mt-2 border-t border-neutral-100">
-                  <label htmlFor="discountAmount" className="block text-sm font-medium text-neutral-700 mb-1.5">
-                    优惠金额 (¥)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    id="discountAmount"
-                    value={discountAmount}
-                    onChange={(e) => setDiscountAmount(e.target.value)}
-                    onBlur={commitDiscount}
-                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  />
-                  <p className="mt-1 text-xs text-neutral-600">默认 0；修改后实收款自动联动（订单金额 - 优惠）</p>
+                  <div
+                    data-testid="order-discount-row"
+                    className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3"
+                  >
+                    <label
+                      htmlFor="discountAmount"
+                      className="block text-sm font-medium text-neutral-700 sm:w-24 sm:shrink-0 sm:pt-2"
+                    >
+                      优惠金额 (¥)
+                    </label>
+                    <div className="min-w-0 sm:flex-1">
+                      <div className="sm:flex sm:justify-end">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          id="discountAmount"
+                          value={discountAmount}
+                          onChange={(e) => setDiscountAmount(e.target.value)}
+                          onBlur={commitDiscount}
+                          className="h-9 w-full px-3 rounded border border-neutral-300 text-sm text-right tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 sm:w-40"
+                        />
+                      </div>
+                      <p className="mt-1 text-xs text-neutral-600 sm:text-right">
+                        默认 0；修改后实收款自动联动（订单金额 - 优惠）
+                      </p>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="pt-3 mt-2 border-t border-neutral-100">
-                  <label htmlFor="actualAmount" className="block text-sm font-medium text-neutral-700 mb-1.5">
-                    实收款 (¥)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    id="actualAmount"
-                    value={actualAmount}
-                    onChange={(e) => setActualAmount(e.target.value)}
-                    onBlur={commitActual}
-                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  />
-                  <p className="mt-1 text-xs text-neutral-600">默认与订单金额（扣除优惠后）一致；手动输入后自动反算优惠金额</p>
+                  <div
+                    data-testid="order-actual-row"
+                    className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3"
+                  >
+                    <label
+                      htmlFor="actualAmount"
+                      className="block text-sm font-medium text-neutral-700 sm:w-24 sm:shrink-0 sm:pt-2"
+                    >
+                      实收款 (¥)
+                    </label>
+                    <div className="min-w-0 sm:flex-1">
+                      <div className="sm:flex sm:justify-end">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          id="actualAmount"
+                          value={actualAmount}
+                          onChange={(e) => setActualAmount(e.target.value)}
+                          onBlur={commitActual}
+                          className="h-9 w-full px-3 rounded border border-neutral-300 text-sm text-right tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 sm:w-40"
+                        />
+                      </div>
+                      <p className="mt-1 text-xs text-neutral-600 sm:text-right">
+                        默认与订单金额（扣除优惠后）一致；手动输入后自动反算优惠金额
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </dl>
               </div>
