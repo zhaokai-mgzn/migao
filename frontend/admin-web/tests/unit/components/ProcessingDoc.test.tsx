@@ -166,10 +166,8 @@ const cellText = (testId: string): string =>
 
 /** 表头这一格的**声明宽度百分比**（`w-[N%]`，全仓唯一真值 = 表头） */
 const headerWidthOf = (label: string): number => {
-  // 用料列头默认带单位（issue #11033）
-  const actual = label === '用料' ? '用料(米)' : label
   const th = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).find(
-    (el) => el.textContent?.trim() === actual
+    (el) => el.textContent?.trim() === label
   )
   return Number((th?.className ?? '').match(/\bw-\[(\d+)%\]/)?.[1] ?? NaN)
 }
@@ -210,6 +208,8 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     // 判据面 = 正文表的**用料列**（唯一由「数量是否算得出」决定的那一格）——
     // 下标**现取**列清单（issue #7901 / #7909 删了三列，写死 6 会指到别处 ⇒ 判据静默空跑）
     const metersColumn = paperNumericColumn(area, { column: PROCESSING_DOC_COLUMNS.indexOf('用料') })
+      // issue #11037：列值带「米」，判据比较前剥掉单位（0 仍是真 0、缺值仍是 —）
+      .map((value) => value.replace(/米$/, ''))
     // 单据：加工单 ProcessingDoc
     assertNoPaperZeroFill(metersColumn.slice(0, 1), {
       label: '加工单 ProcessingDoc',
@@ -289,7 +289,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     const headers = Array.from(document.querySelectorAll('.processing-doc-table thead th')).map((th) =>
       th.textContent?.trim()
     )
-    expect(headers.slice(0, PROCESSING_DOC_COLUMNS.length)).toEqual([...PROCESSING_DOC_COLUMNS].map((c) => (c === '用料' ? '用料(米)' : c)))
+    expect(headers.slice(0, PROCESSING_DOC_COLUMNS.length)).toEqual([...PROCESSING_DOC_COLUMNS])
     // issue #6869：列清单换成「商品身份 + 数量/批号/备注」；
     // 🔴 issue #6901：列名由「数量(米)」改「数量」—— 单位随行显示（见下方「数量列单位」用例），
     // 写死「米」会与件/套的订单行自相矛盾。
@@ -312,7 +312,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       '3.2×2.6米', // 宽*高（issue #10166：与水洗唛同一取值口）
       '韩褶 · 定高买宽', // 工艺加工（issue #11003 / #11012：与报价单同口径，不追加补充行）
       '2.8米\n0012—米白', // 门幅货号（门幅 + 货号—颜色）
-      '12.5', // 用料(米)
+      '12.5米', // 用料值带单位（issue #11037）
       '—', // 批号（无快照行 ⇒ 未指派，显式占位）
       '', // 备注（未填行级备注 ⇒ 留白供手写）
     ])
@@ -342,7 +342,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       (th) => th.textContent?.trim()
     )
     expect(headers[0]).toBe('帘种')
-    expect(headers).toEqual([...PROCESSING_DOC_COLUMNS].map((c) => (c === '用料' ? '用料(米)' : c)))
+    expect(headers).toEqual([...PROCESSING_DOC_COLUMNS])
     const blocks = Array.from(doc()?.querySelectorAll('.processing-set') ?? [])
     expect(
       blocks.map((block) => block.querySelector('.processing-data-row td')?.textContent?.trim() ?? '')
@@ -383,7 +383,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     const headers = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
       (th) => th.textContent?.trim()
     )
-    expect(headers).toEqual([...PROCESSING_DOC_COLUMNS].map((c) => (c === '用料' ? '用料(米)' : c)))
+    expect(headers).toEqual([...PROCESSING_DOC_COLUMNS])
     expect(headers.indexOf('工艺加工')).toBe(2)
     const cell = document.querySelector('[data-testid="processing-doc-combo"]')
     expect(cell?.tagName).toBe('TD')
@@ -755,7 +755,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     const labels = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
       (el) => el.textContent?.trim()
     )
-    expect(labels).toEqual([...PROCESSING_DOC_COLUMNS].map((c) => (c === '用料' ? '用料(米)' : c)))
+    expect(labels).toEqual([...PROCESSING_DOC_COLUMNS])
     // 批号列的系统下限：17 字符 `PC-yyyyMMdd-####` 在 9pt 下单行约 40mm，
     // 表宽 186mm ⇒ 16% ≈ 29.7mm 只够折「两行」；再回落 = 三行（#6600 的实测缺陷）
     const batch = headerWidthOf('批号')
@@ -825,7 +825,7 @@ describe('ProcessingDoc 纸面不印工序（issue #7274）', () => {
  * `frontend/admin-web/src/lib/order-item-sku.ts::orderItemQuantity()`（口径收敛一处）。
  */
 describe('ProcessingDoc 用料列单位（issue #6901 / #10024）', () => {
-  it('🔴 用料列单位随行：快照 `unit` 是套 ⇒ 列名印「用料(套)」且逐值同口径（口径收敛一处）', () => {
+  it('🔴 用料列值随行单位：快照 `unit` 是套 ⇒ 表头固定「用料」、值为「2套」', () => {
     render(
       <ProcessingDoc
         order={buildOrder({ items: [buildItem({ quantity: 2 })] })}
@@ -837,22 +837,25 @@ describe('ProcessingDoc 用料列单位（issue #6901 / #10024）', () => {
     const headers = Array.from(doc()!.querySelectorAll('.processing-doc-table thead th')).map(
       (th) => th.textContent?.trim()
     )
-    expect(headers).toContain('用料(套)')
-    expect(headers).not.toContain('用料(米)')
-    // 值仍是纯数量（单位在列名里；同格不重复印）
+    expect(headers).toContain('用料')
+    expect(headers).not.toContain('用料(套)')
     const cells = Array.from(doc()!.querySelectorAll('.processing-data-row td')).map(
       (td) => td.textContent?.trim() ?? ''
     )
-    expect(cells[PROCESSING_DOC_COLUMNS.indexOf('用料')]).toBe('2')
+    expect(cells[PROCESSING_DOC_COLUMNS.indexOf('用料')]).toBe('2套')
   })
 
-  it('🔴 单位未采集（快照无 `unit`）⇒ 列名默认「用料(米)」（issue #11033）', () => {
+  it('🔴 单位未采集（快照无 `unit`）⇒ 表头固定「用料」、值默认带「米」', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     const headers = Array.from(doc()!.querySelectorAll('.processing-doc-table thead th')).map(
       (th) => th.textContent?.trim()
     )
-    expect(headers).toContain('用料(米)')
-    expect(headers).not.toContain('用料')
+    expect(headers).toContain('用料')
+    expect(headers).not.toContain('用料(米)')
+    const cells = Array.from(doc()!.querySelectorAll('.processing-data-row td')).map(
+      (td) => td.textContent?.trim() ?? ''
+    )
+    expect(cells[PROCESSING_DOC_COLUMNS.indexOf('用料')]).toBe('12.5米')
   })
 })
 
@@ -920,7 +923,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map((th) =>
       th.textContent?.trim()
     )
-  const EXPECTED = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料(米)', '批号', '备注']
+  const EXPECTED = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料', '批号', '备注']
 
   it('🔴 加工单（order_kind=processing）10 列：帘种置首列、补齐尺寸/褶法、不印品名 / 工艺行', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
@@ -1007,7 +1010,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
   it('issue #11002：用料列左对齐展示', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     const th = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).find(
-      (el) => el.textContent?.trim() === '用料(米)'
+      (el) => el.textContent?.trim() === '用料'
     )
     expect(th?.className.split(' ')).toContain('text-left')
     expect(th?.className.split(' ')).not.toContain('text-right')
