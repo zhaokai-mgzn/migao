@@ -111,7 +111,6 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
     col('material', '用料项目'),
     col('meters', '用料数量'),
     col('fee', '费用'),
-    col('subtotal', '小计'),
     EXTRA.setLabel,
     EXTRA.paymentQr,
     EXTRA.installRoom,

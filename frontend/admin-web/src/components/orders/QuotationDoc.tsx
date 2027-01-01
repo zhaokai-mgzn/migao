@@ -185,8 +185,7 @@ const QUOTATION_COLUMN_META: {
   { key: 'spec', label: '门幅货号', width: 18 },
   { key: 'material', label: '用料项目', width: 11 },
   { key: 'meters', label: '用料数量', width: 9 },
-  { key: 'fee', label: '费用', width: 19 },
-  { key: 'subtotal', label: '小计', width: 10, align: 'right', nowrap: true },
+  { key: 'fee', label: '费用', width: 22 },
 ]
 
 type QuotationColumn = (typeof QUOTATION_COLUMN_META)[number] & { pct: number }
@@ -682,8 +681,6 @@ function SetBlock({
         return showWash ? [processingCell, washLines].filter((part) => part !== '').join('\n') : processingCell
       case 'fee':
         return ''
-      case 'subtotal':
-        return moneyWithUnit(setSubtotal)
       default:
         return null
     }

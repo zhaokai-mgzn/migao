@@ -81,7 +81,7 @@ describe('A4 单据自适应版式（issue #10475）', () => {
     const root = document.querySelector('.quotation-print-area') as HTMLElement
     expect(root.getAttribute('data-density')).toBe('compact')
     expect(document.querySelectorAll('.quotation-set')).toHaveLength(10)
-    expect(document.querySelectorAll('.quotation-set thead th')).toHaveLength(80)
+    expect(document.querySelectorAll('.quotation-set thead th')).toHaveLength(70)
     // 每套 4 行（主布 + 4 条费用明细）
     expect(document.querySelectorAll('[data-testid^="quotation-set-row-"]')).toHaveLength(20)
     expect(document.querySelectorAll('[data-testid^="quotation-set-remark-"]')).toHaveLength(10)

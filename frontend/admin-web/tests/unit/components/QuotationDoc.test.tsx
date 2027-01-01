@@ -363,15 +363,15 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(text).toContain('第3套/共3套')
     })
 
-    it('8 列表头齐全且列序 = 帘种/宽*高/工艺加工/门幅货号/用料项目/用料数量/费用/小计（issue #11042）', () => {
+    it('7 列表头齐全且列序 = 帘种/宽*高/工艺加工/门幅货号/用料项目/用料数量/费用（issue #11048）', () => {
       render(<QuotationDoc order={buildOrder()} />)
-      const expected = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料项目', '用料数量', '费用', '小计']
+      const expected = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料项目', '用料数量', '费用']
       for (const col of expected) {
         expect(screen.getAllByText(col).length).toBeGreaterThanOrEqual(1)
       }
       const head = doc()!.querySelector('.quotation-set thead tr') as HTMLElement
       expect(Array.from(head.querySelectorAll('th')).map((th) => th.textContent?.trim())).toEqual(expected)
-      expect(head.querySelectorAll('th')).toHaveLength(8)
+      expect(head.querySelectorAll('th')).toHaveLength(7)
       expect(screen.queryByText('品名')).toBeNull()
       expect(screen.queryByText('部位')).toBeNull()
       expect(screen.queryByText('组件')).toBeNull()
@@ -392,7 +392,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       const text = docText()
       expect(text).not.toContain('布艺遮光帘A')
       const cells = rowCells()
-      expect(cells).toHaveLength(8)
+      expect(cells).toHaveLength(7)
       expect(cells[0]).toBe('布帘')
       expect(cells[1]).toBe('3.2×2.6米')
       expect(cells[2]).not.toContain('制作工艺：')
@@ -405,7 +405,6 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(cells[4]).toBe('主布')
       expect(cells[5]).toBe('12.5米')
       expect(feeCellText()).toContain('12.5米 × 100.00 = 1,250.00元')
-      expect(cells[7]).toBe('1,250.00元')
     })
 
     it('🔴 红证（issue #7527）：工艺行已退场 —— 纸面不出现「工艺」行、部位与算料文案', () => {
@@ -575,7 +574,6 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         />
       )
       expect(feeCellText()).toContain('250.00元')
-      expect(rowCells()[7]).toBe('1,500.00元')
       expect(docText()).toContain('本套金额 1,500.00')
     })
 
@@ -590,7 +588,6 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(fee).toContain('7.3米 × 7.00 = 51.10元')
       expect(doc()!.querySelectorAll('.quotation-set tbody tr')).toHaveLength(2)
       expect(doc()!.querySelector('[data-testid="quotation-set-detail-0"]')).toBeNull()
-      expect(rowCells()[7]).toBe('275.94元')
       expect(docText()).toContain('本套金额 275.94')
     })
 
@@ -616,7 +613,6 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         />
       )
       expect(feeCellText()).toContain('8.2米 × 7.00 = 57.40元')
-      expect(rowCells()[7]).toBe('282.24元')
     })
 
     it('加工费缺 detail（存量单）⇒ 费用框按落库 processingFee 展示，不编单价', () => {
@@ -629,7 +625,6 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       )
       expect(feeCellText()).toContain('12.5米 × 100.00 = 1,250.00元')
       expect(feeCellText()).toContain('250.00元')
-      expect(rowCells()[7]).toBe('1,500.00元')
     })
 
     it('特殊选项按套收费时：费用框分开展示 加工费 与 特殊加工', () => {
@@ -657,7 +652,6 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       const fee = feeCellText()
       expect(fee).toContain('7.3米 × 7.00 = 51.10元')
       expect(fee).toContain('12.00元')
-      expect(rowCells()[7]).toBe('287.94元')
     })
 
     // 🔴 issue #7724（同一张用户截图）：纸面同时印着「本套金额 327.04」与「本单应收 275.94」——
@@ -674,7 +668,6 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       const cells = rowCells()
       expect(feeCellText()).toContain('7.3米 × 30.80 = 224.84元')
       expect(feeCellText()).toContain('7.3米 × 7.00 = 51.10元')
-      expect(cells[7]).toBe('275.94元')
       expect(docText()).toContain('本套金额 275.94')
       expect(docText()).not.toContain('327.04')
     })
@@ -924,7 +917,6 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         '用料项目',
         '用料数量',
         '费用',
-        '小计',
       ])
       expect(doc().querySelectorAll('[data-testid^="quotation-set-processing-"]')).toHaveLength(0)
       expect(dataTables(doc()).every((table) => collectTableIntegrity([table]).length === 1)).toBe(true)
@@ -1136,7 +1128,6 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     expect(cells[5]).toBe('7.3米')
     expect(feeCellText()).toContain('7.3米 × 30.80 = 224.84元')
     expect(feeCellText()).toContain('7.3米 × 7.00 = 51.10元')
-    expect(cells[7]).toBe('275.94元')
     const text = docText()
     expect(text).toContain('本套金额 275.94元')
     expect(text).toContain('本单总金额')
@@ -1175,7 +1166,6 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     expect(cells[4]).toBe('主布')
     expect(cells[5]).toBe('—')
     expect(cells[6]).toBe('—')
-    expect(cells[7].trim()).toBe('—')
     expect(paperTextOf(doc())).toContain('本套金额 —')
   })
 
@@ -1218,7 +1208,6 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     expect(paperTextOf(doc())).toContain('本套金额 —')
     expect(docText()).not.toContain('本套金额 0.00')
     // 同一张纸自洽：这一行的小计栏也是 `—`（#6720 的修复），段头不得比它更「确定」
-    expect(paperNumericColumn(doc()!.querySelector('.quotation-set'), { column: 7, rows: [1] })).toEqual(['—'])
   })
 
   it('🔴 红证（issue #6731）：subtotal 缺席 + processingFee > 0 ⇒ 仍是「不可知 + 已知 = 不可知」', () => {
@@ -1752,7 +1741,6 @@ describe('报价单用料 / 费用拆行（issue #11039）', () => {
       '主布',
       '11.3米',
       '11.3米 × 100.00 = 1,130.00元',
-      '1,375.00元',
     ])
     expect(rows[0].querySelectorAll('td')[0]?.getAttribute('rowspan')).toBe('4')
     expect(rows[1].textContent).toContain('加工费')
