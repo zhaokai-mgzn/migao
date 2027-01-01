@@ -5962,6 +5962,18 @@ worker-h5 纯函数、承运商 4 条 × 两处入口 + 类级单一真值守卫
 
 ## [Unreleased]
 
+### 水洗唛用料只印主布用料（不再印总用料与额外用料）（2027-01-01，issue #11020）
+
+- 水洗唛「用料」行只展示**主布用料**（快照 `processingMeters` = 主布行米数 / 基础 T）；不再展示含额外用料的总用料，也不在括号里追加「布带0.45米+绑带0.2米」等额外用料。
+- 缺主布米数的存量单取额外用料快照的基础米数；仍缺则回落面料米数（无额外用料时二者同值）。系统打印与蓝牙直连两条通道同源（`washLabelMeters`）。
+- 判据：`frontend/admin-web/tests/unit/lib/wash-label-content.test.ts`。
+
+### 工人计件米类工序只按主布用料算（不再按含额外用料的总用料）（2027-01-01，issue #11026）
+
+- 生成加工单时，米类工序（精裁 / 裁剪等）的应做数量 = **主布用料**（`processing_meters` = 主布行米数 / 基础 T），不再取含接高布带 / 绑带等额外用料的总面料米数（`fabric_meters`）；工人报工默认按剩余应做报工，计件工资随之只按主布用料计。
+- 缺主布键的存量单才回落 `fabric_meters`；幅 / 套 / 卷 / 个口径不变。
+- 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`、`test_routing.py`；`backend/admin-api/src/test/java/com/migao/admin/service/ProcessingOrderServiceTest.java`；用例 PP-010。
+
 ### 应收对账的应收改取优惠后金额、实收改取客户成功收款流水合计（2026-12-28，issue #10778）
 
 - 财务对账页「应收对账」的「应收」不再取订单金额（优惠前），改为**订单金额 − 优惠**（优惠后金额）；「实收」不再取订单 `actual_amount`（建单时的优惠后金额），改为该订单**成功收入流水合计**（`finance_transactions` `type=income ∧ status=success`），未收款为 0。差额 = 应收 − 实收 + 已退。
