@@ -81,7 +81,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * ⇒ **同一行**里列名与值都来自 `lib/order-item-sku.ts::orderItemQuantity()`，
  * 两处不会各写一份（口径收敛在一处）。
  * 🔴 issue #10024（用户 2026-12-17 逐字「报价单和加工单上的数量改成用料」）：列名「数量」→「用料」；
- * 单位随行规则不变（有 unit ⇒ `用料(米)`、未采集 ⇒ `用料`）。
+ * 单位规则（issue #11033）：有 unit 随行、未采集默认 `米` ⇒ 恒有单位。
  *
  * ## 打印隔离（沿用 #4983 / #4965 范式，勿退回旧写法）
  *
@@ -248,7 +248,8 @@ export default function ProcessingDoc({
   const installCommunity = showInstallCommunity ? installCommunityText(order.installCommunity) : ''
   // 「用料」列名跟着该单的单位走（issue #6901 / #10024）：单位从首套快照的 unit 取（与逐行一致）
   const firstQuantity = orderItemQuantity({ quantity: items[0]?.quantity, unit: items[0]?.id ? snapshots.get(items[0].id)?.unit : undefined })
-  const quantityLabel = firstQuantity.unit ? `用料(${firstQuantity.unit})` : '用料'
+  // 用料默认单位米（issue #11033）：快照未采集 unit 时也显示「用料(米)」，有 unit 时随行。
+  const quantityLabel = `用料(${firstQuantity.unit || '米'})`
   // 可见明细列（按企业打印字段配置过滤；列宽按剩余列归一化，避免隐藏列后右侧留白）
   const visibleColumns = PROCESSING_COLUMN_META.filter((column) =>
     fields.has(`col.${column.key}`)
