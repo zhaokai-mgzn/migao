@@ -238,6 +238,8 @@ export interface PrintDocPreviewProps {
   onHeaderChange?: (id: number) => void
   /** 抬头读取失败 ⇒ 在预览层如实说明「本次按企业名称打印」（不静默） */
   headerError?: boolean
+  /** 抬头读取失败的提示文案（缺省 = 既有「本次按企业名称打印」；水洗唛有客户定制 title 时另说） */
+  headerErrorText?: string
 }
 
 export interface PrintHeaderOption {
@@ -257,6 +259,7 @@ export default function PrintDocPreview({
   headerValue,
   onHeaderChange,
   headerError,
+  headerErrorText,
   children,
   onPrint,
   printing,
@@ -699,7 +702,7 @@ export default function PrintDocPreview({
             className="border-b border-neutral-200 px-4 py-2 text-xs text-amber-700"
             data-testid="print-header-error"
           >
-            单据抬头读取失败，本次按企业名称打印
+            {headerErrorText ?? '单据抬头读取失败，本次按企业名称打印'}
           </div>
         )}
 

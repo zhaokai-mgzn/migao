@@ -1,4 +1,10 @@
 # 变更日志
+### 水洗唛打印预览的抬头下拉并入客户定制 title 并默认选中（2027-01-01，issue #11017）
+
+- 水洗唛（labels）目标的下拉选项 = 客户定制 title（客户档案已配置时排第一并标「默认」）+ 公司单据抬头列表；未配置客户定制 title 时仍是公司抬头列表、默认选中默认抬头。
+- 选中客户定制 title ⇒ 系统打印 / 本机打印 / 打印站 / 蓝牙直连均按客户定制 title 出纸；选中某个公司抬头 ⇒ 水洗唛按该公司名出纸（覆盖客户定制 title）。其它单据（报价单 / 销售单 / 加工单）行为不变。
+- 判据：`frontend/admin-web/tests/unit/lib/doc-header.test.ts`、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`、`frontend/admin-web/tests/unit/pages/print-station-page.test.tsx`。
+
 ### 报价单底部商家地址、联系电话和温馨提示字号调小一号（2026-12-31，issue #11010）
 
 - 报价单底部「商家地址」「联系电话」与「温馨提示」字号由 12px 调整为 11px。

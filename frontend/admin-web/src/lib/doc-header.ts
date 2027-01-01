@@ -49,3 +49,41 @@ export function docHeaderMeta(header: DocHeader | null | undefined): {
     phone: header?.phone?.trim() ?? '',
   }
 }
+
+/** 水洗唛抬头选项里「客户定制 title」的占位 id（真实单据抬头 id 均为正数） */
+export const CUSTOMER_TITLE_HEADER_ID = 0
+
+export interface HeaderChoice {
+  id: number
+  label: string
+  isDefault?: boolean
+}
+
+/**
+ * 水洗唛（labels）的抬头选项（issue #11017）：**客户定制 title（若已配置，排第一且默认选中）
+ * + 公司单据抬头列表**。未配置客户定制 title ⇒ 与其它单据一致（只有公司抬头，默认选中默认抬头）。
+ */
+export function washLabelHeaderOptions(
+  headers: readonly DocHeader[],
+  washLabelTitle?: string | null
+): HeaderChoice[] {
+  const title = washLabelTitle?.trim() ?? ''
+  const companyChoices: HeaderChoice[] = headers.map((header) => ({
+    id: header.id,
+    label: header.companyName,
+    isDefault: title === '' && header.isDefault,
+  }))
+  return title === ''
+    ? companyChoices
+    : [{ id: CUSTOMER_TITLE_HEADER_ID, label: title, isDefault: true }, ...companyChoices]
+}
+
+/** 水洗唛默认选中项：有客户定制 title ⇒ 它；否则默认单据抬头 */
+export function defaultWashLabelHeaderId(
+  headers: readonly DocHeader[],
+  washLabelTitle?: string | null
+): number | null {
+  return (washLabelTitle?.trim() ?? '') !== ''
+    ? CUSTOMER_TITLE_HEADER_ID
+    : defaultDocHeader(headers)?.id ?? null
+}

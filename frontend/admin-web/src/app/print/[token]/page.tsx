@@ -199,9 +199,16 @@ export default function PrintPage() {
   }, [token])
 
   const activeDocHeader = pickDocHeader(docHeaders, info?.docHeaderId ?? null)
+  // 水洗唛显式选了公司抬头（#11017）：任务记了 docHeaderId ⇒ 该抬头优先于客户定制 title
+  const washLabelDocHeader =
+    info?.docTarget === 'labels' && info.docHeaderId != null
+      ? docHeaders.find((header) => header.id === info.docHeaderId) ?? null
+      : null
   const loginCompanyName = useAuthStore((state) => state.user?.tenantName?.trim() ?? '')
-  // 水洗唛抬头（#10797）：客户专属 title → 当前单据抬头 → 企业名称
-  const companyName = washLabelCompanyTitle(order?.washLabelTitle, activeDocHeader?.companyName, loginCompanyName)
+  // 水洗唛抬头：显式公司抬头 → 客户专属 title → 当前单据抬头 → 企业名称
+  const companyName = washLabelDocHeader
+    ? washLabelDocHeader.companyName?.trim() || loginCompanyName
+    : washLabelCompanyTitle(order?.washLabelTitle, activeDocHeader?.companyName, loginCompanyName)
   const washLabelOptionGroups = useMemo(
     () => washLabelOptionGroupsFromCatalog(optionCatalog),
     [optionCatalog],
@@ -316,7 +323,7 @@ export default function PrintPage() {
             printTarget="labels"
             inline
             washLabelOptionGroups={washLabelOptionGroups}
-            washLabelTitle={order?.washLabelTitle}
+            washLabelTitle={washLabelDocHeader ? '' : order?.washLabelTitle}
           />
         )}
         {/* washLabels 与订单详情页同一份映射（toWashLabelInputs）—— 水洗唛张数/内容口径一致；
