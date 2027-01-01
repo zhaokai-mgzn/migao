@@ -1,4 +1,4 @@
-// case_ids: OR-039, UI-076
+// case_ids: OR-039, UI-076, UI-251
 /**
  * 费用明细**同一真值**（issue #4526 包 B · 设计文档 §4.3 / §9 判据 5）。
  *
@@ -612,5 +612,146 @@ describe('#10871 特殊选项计价单位（套 / 开 / 米）', () => {
     })
 
     expect(display.specialOptionRows[0].expr).toBe('¥6.00/套 × 1 套')
+  })
+})
+
+
+/**
+ * issue #11035：订单详情页「费用明细」漏列**特殊选项行**（如 `布绑带 ¥10.00/套 × 1 套`）。
+ *
+ * 病根：`buildOrderFeeComposition` 只带 `feeFormula` + `manualFeeRowsOf`，没有带
+ * `buildFeeDetailDisplay` 已拆好的 `specialOptionRows` / `mixedColorSurcharge` ⇒
+ * 加工费合计含特殊选项、逐行却只有组合行，商家对不上账。
+ */
+describe('订单详情费用构成 · 特殊选项 / 拼色逐项可见（issue #11035）', () => {
+  const bandingOption = {
+    name: '布绑带',
+    unit_price: 10,
+    sets: 1,
+    amount: 10,
+    priced: true,
+    billing: 'per_set',
+    unit: '套',
+    quantity: 1,
+    mixed_color_included: false,
+  }
+
+  it('报障单：加工费 66.70 = 人工改价 56.70 + 布绑带 10.00，特殊选项行随费用构成给出', () => {
+    const composition = buildOrderFeeComposition(
+      [
+        {
+          id: 'item-1',
+          productName: '奶油风纯色遮光窗帘 桂月白露系列',
+          processingFee: 66.7,
+          processingInfo: {
+            processingFeeDetail: {
+              composition: '韩褶',
+              unit_price: 9,
+              meters: 6.3,
+              fee_source: 'manual',
+              amount: 56.7,
+              special_options: [bandingOption],
+              special_options_total: 10,
+            },
+          },
+        },
+      ],
+      { goodsTotal: 214.06, orderTotal: 280.76 }
+    )
+
+    const line = composition.lines[0]
+    expect(composition.processingFeeTotal).toBeCloseTo(66.7, 2)
+    expect(line.baseAmount).toBeCloseTo(56.7, 2)
+    expect(line.specialOptionRows).toEqual([
+      { key: '布绑带', label: '布绑带', expr: '¥10.00/套 × 1 套', amount: 10, billing: 'per_set' },
+    ])
+    expect(
+      line.baseAmount +
+        line.manualRows.reduce((sum, row) => sum + row.amount, 0) +
+        line.specialOptionRows.reduce((sum, row) => sum + row.amount, 0) +
+        line.mixedColorSurcharge
+    ).toBeCloseTo(line.amount, 2)
+  })
+
+  it('类级：组合 / 手工 / 特殊选项 / 拼色 四段之和恒等于行加工费，有钱的那段必有展示行', () => {
+    const scenarios = [
+      {
+        name: '仅特殊选项',
+        processingFee: 66.7,
+        detail: {
+          unit_price: 9,
+          meters: 6.3,
+          fee_source: 'manual',
+          amount: 56.7,
+          special_options: [bandingOption],
+          special_options_total: 10,
+        },
+      },
+      {
+        name: '手工行 + 特殊选项 + 拼色加价',
+        processingFee: 76.7,
+        detail: {
+          unit_price: 9,
+          meters: 6.3,
+          fee_source: 'manual',
+          amount: 63.4,
+          special_options: [bandingOption],
+          special_options_total: 10,
+          manual_fee_rows: [{ name: '安装费', unit_price: 6.7, unit: '米', quantity: 1, amount: 6.7 }],
+          manual_fee_total: 6.7,
+          mixed_color_surcharge: 3.3,
+          mixed_color_surcharge_per_meter: 2.4,
+          mixed_color_meters: 1.375,
+        },
+      },
+      {
+        name: '仅拼色加价',
+        processingFee: 60,
+        detail: {
+          unit_price: 9,
+          meters: 6.3,
+          fee_source: 'manual',
+          amount: 56.7,
+          special_options: [],
+          special_options_total: 0,
+          mixed_color_surcharge: 3.3,
+          mixed_color_surcharge_per_meter: 2.4,
+          mixed_color_meters: 1.375,
+        },
+      },
+    ]
+
+    for (const scenario of scenarios) {
+      const composition = buildOrderFeeComposition(
+        [
+          {
+            id: scenario.name,
+            productName: scenario.name,
+            processingFee: scenario.processingFee,
+            processingInfo: { processingFeeDetail: scenario.detail },
+          },
+        ],
+        { goodsTotal: 0, orderTotal: null }
+      )
+      const line = composition.lines[0]
+      const manualTotal = line.manualRows.reduce((sum, row) => sum + row.amount, 0)
+      const optionsTotal = line.specialOptionRows.reduce((sum, row) => sum + row.amount, 0)
+      expect(
+        line.baseAmount + manualTotal + optionsTotal + line.mixedColorSurcharge,
+        `${scenario.name}：逐段之和必须 === 行加工费`
+      ).toBeCloseTo(line.amount, 2)
+      expect(
+        line.specialOptionRows.length > 0 || optionsTotal === 0,
+        `${scenario.name}：有特殊选项金额却没有可渲染的特殊选项行`
+      ).toBe(true)
+      expect(
+        line.manualRows.length > 0 || manualTotal === 0,
+        `${scenario.name}：有手工加工费金额却没有可渲染的手工行`
+      ).toBe(true)
+      expect(
+        line.mixedColorSurcharge === 0 || line.mixedColorSurchargeExpr !== '',
+        `${scenario.name}：有拼色加价却没有可渲染的算式`
+      ).toBe(true)
+    }
   })
 })
