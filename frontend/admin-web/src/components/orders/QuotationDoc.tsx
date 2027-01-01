@@ -181,11 +181,12 @@ const QUOTATION_COLUMN_META: {
 }[] = [
   { key: 'curtainType', label: '帘种', width: 6 },
   { key: 'size', label: '宽*高', width: 9, nowrap: true },
-  { key: 'processing', label: '工艺加工', width: 21, bold: true },
-  { key: 'spec', label: '门幅货号', width: 19 },
-  { key: 'meters', label: '用料', width: 11 },
-  { key: 'fee', label: '费用', width: 22 },
-  { key: 'subtotal', label: '小计', width: 12, align: 'right', nowrap: true },
+  { key: 'processing', label: '工艺加工', width: 18, bold: true },
+  { key: 'spec', label: '门幅货号', width: 18 },
+  { key: 'material', label: '用料项目', width: 11 },
+  { key: 'meters', label: '用料数量', width: 9 },
+  { key: 'fee', label: '费用', width: 19 },
+  { key: 'subtotal', label: '小计', width: 10, align: 'right', nowrap: true },
 ]
 
 type QuotationColumn = (typeof QUOTATION_COLUMN_META)[number] & { pct: number }
@@ -558,36 +559,53 @@ function SetBlock({
     manualFeeRows.length > 0
       ? manualFeeRows.map((row) => `${row.name} ${moneyWithUnit(row.amount)}`).join('、')
       : '0元'
-  const feeLines = [
-    `用料*单价：${quantity === null ? '' : `${quantity}米`} × ${formatAmount(item.unitPrice)}`,
-    `加工费：${moneyWithUnit(combinationFee)}`,
-    `特殊加工：${moneyWithUnit(specialFee)}`,
-    `其他费用：${otherFeeText}`,
-  ]
-  // issue #11039：用料列按实际用料项拆行（主布 + 接高布带/绑带等额外用料），费用明细按顺序逐行对应
+  // issue #11042：用料拆成「用料项目 / 用料数量」两列，每个用料项目在费用列显示 数量 × 单价
   const extraMaterials = buildFabricExtraMaterials(item)
   const totalMeters = numberOrNull(item.quantity)
+  const unitPrice = numberOrNull(item.unitPrice)
   const extraMeters = extraMaterials.reduce((sum, row) => sum + row.meters, 0)
   const mainMeters = totalMeters === null ? null : Math.max(0, totalMeters - extraMeters)
+  const roundMoney = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100
+  const extraAmounts = extraMaterials.map((row) =>
+    unitPrice === null ? null : roundMoney(row.meters * unitPrice)
+  )
+  const totalFabricAmount =
+    fabricSubtotal(item) ??
+    (totalMeters !== null && unitPrice !== null ? roundMoney(totalMeters * unitPrice) : null)
+  const mainAmount =
+    totalFabricAmount === null
+      ? mainMeters !== null && unitPrice !== null
+        ? roundMoney(mainMeters * unitPrice)
+        : null
+      : roundMoney(totalFabricAmount - extraAmounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0))
+  const materialFeeText = (meters: number | null, amount: number | null): string => {
+    if (meters === null || unitPrice === null) return QUOTATION_DOC_MISSING
+    const formula = `${formatMeters(meters)}米 × ${formatAmount(unitPrice)}`
+    return amount === null ? formula : `${formula} = ${moneyWithUnit(amount)}`
+  }
   const materialLines = [
     {
       key: 'main',
       label: '主布',
       text: mainMeters === null ? QUOTATION_DOC_MISSING : `${formatMeters(mainMeters)}米`,
+      fee: materialFeeText(mainMeters, mainAmount),
     },
-    ...extraMaterials.map((row) => ({
+    ...extraMaterials.map((row, index) => ({
       key: row.key,
       label: row.label,
       text: `${formatMeters(row.meters)}米`,
+      fee: materialFeeText(row.meters, extraAmounts[index]),
     })),
   ]
-  const detailRows = Array.from(
-    { length: Math.max(materialLines.length, feeLines.length) },
-    (_, rowIndex) => ({
-      material: materialLines[rowIndex] ?? null,
-      fee: feeLines[rowIndex] ?? '',
-    })
-  )
+  const otherFeeLines = [
+    `加工费：${moneyWithUnit(combinationFee)}`,
+    `特殊加工：${moneyWithUnit(specialFee)}`,
+    `其他费用：${otherFeeText}`,
+  ]
+  const detailRows = [
+    ...materialLines.map((material) => ({ material, fee: material.fee })),
+    ...otherFeeLines.map((fee) => ({ material: null, fee })),
+  ]
   // 本套金额 = 累计本套小计（每套一行；行小计与段头同一口径）
   const setSubtotal = paperLineSubtotal(item)
   const colCount = columns.length
@@ -607,7 +625,7 @@ function SetBlock({
       case 'processing':
         return showWash ? [processingCell, washLines].filter((part) => part !== '').join('\n') : processingCell
       case 'fee':
-        return feeLines.join('\n')
+        return ''
       case 'subtotal':
         return moneyWithUnit(setSubtotal)
       default:
@@ -666,7 +684,7 @@ function SetBlock({
               }
             >
               {columns.map((column) => {
-                if (column.key === 'meters' || column.key === 'fee') {
+                if (column.key === 'material' || column.key === 'meters' || column.key === 'fee') {
                   return (
                     <DocTd
                       key={column.key}
@@ -674,11 +692,11 @@ function SetBlock({
                       nowrap={column.nowrap}
                       className={column.bold ? 'font-bold' : undefined}
                     >
-                      {column.key === 'meters'
-                        ? detail.material
-                          ? `${detail.material.label} ${detail.material.text}`
-                          : ''
-                        : detail.fee}
+                      {column.key === 'material'
+                        ? detail.material?.label ?? ''
+                        : column.key === 'meters'
+                          ? detail.material?.text ?? ''
+                          : detail.fee}
                     </DocTd>
                   )
                 }
