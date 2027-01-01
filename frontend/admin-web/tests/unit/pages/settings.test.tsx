@@ -1422,6 +1422,8 @@ describe('issue #10749：首页目录、搜索与拆域', () => {
   it('首页 = 主线 + 搜索 + 必配三组 + 选配卡片（不挂任何域表单）', async () => {
     renderHub()
     expect(await screen.findByTestId('config-readiness')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '必配设置' })).toBeInTheDocument()
+    expect(screen.queryByText('先把生意跑通')).toBeNull()
     expect(screen.getByRole('heading', { name: '企业经营' })).toBeInTheDocument()
     expect(screen.queryByText('门店与经营')).toBeNull()
     expect(screen.getByTestId('config-search')).toBeInTheDocument()
