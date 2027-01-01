@@ -9306,3 +9306,28 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-251
+    title: "订单详情费用明细逐行补齐特殊选项与拼色加价：加工费合计与逐行之和一致"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在订单详情页查看费用明细，核对加工费合计与逐行算式（含布绑带等按套特殊选项）"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：加工费 66.70 = 人工改价 6.3 米 × ¥9.00/米（56.70）+ 布绑带 ¥10.00/套 × 1 套（10.00），费用明细逐行显示特殊选项行，逐行之和 === 加工费合计。执行点 = frontend/admin-web/tests/unit/components/OrderFeeBreakdown.test.tsx + frontend/admin-web/tests/unit/lib/order-fee-display.test.ts。"
+      - "判据 2（会红）：未定价特殊选项显示「未定价（按 0 计）」且不写 ¥0.00；拼色加价单独成行。执行点 = 同上。"
+      - "判据 3（会红）：类级守卫——组合 / 手工 / 特殊选项 / 拼色四段之和恒等于行加工费，有钱的那段必有展示行。执行点 = frontend/admin-web/tests/unit/lib/order-fee-display.test.ts。"
+    skip_reason: "[backend-contract] 纯前端只读展示改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2027-01-01 新增（issue #11035）：订单详情费用明细补齐特殊选项行与拼色加价行。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/OrderFeeBreakdown.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/order-fee-display.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
