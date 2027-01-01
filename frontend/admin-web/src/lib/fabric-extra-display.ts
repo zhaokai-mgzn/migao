@@ -43,6 +43,28 @@ function formatExtra(extra: number): string {
   return String(Number(extra.toFixed(3)))
 }
 
+/** 实际额外用料项（主布之外：接高布带 / 绑带等选项加料）—— 报价单拆行展示用 */
+export interface FabricExtraMaterial {
+  key: string
+  label: string
+  meters: number
+}
+
+/** 逐项列出实际额外用料（不改变任何合计；无快照 ⇒ 不造行） */
+export function buildFabricExtraMaterials(item: ExtraItem): FabricExtraMaterial[] {
+  const rows: FabricExtraMaterial[] = []
+  const info = item.processingInfo
+  const join = joinBandExtra(info)
+  if (join > 0) rows.push({ key: 'join-band', label: '接高布带', meters: join })
+  readAutoRuleSnapshots(info).forEach((snapshot, index) => {
+    const extra = snapshot.extraMeters ?? 0
+    if (extra > 0 && snapshot.style) {
+      rows.push({ key: `option-${index}`, label: snapshot.style, meters: extra })
+    }
+  })
+  return rows
+}
+
 /** 逐行构造「其中项」；不改变任何合计。 */
 export function buildFabricExtraRows(items: ExtraItem[]): FabricExtraRow[] {
   const rows: FabricExtraRow[] = []
