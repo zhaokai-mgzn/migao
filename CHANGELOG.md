@@ -4,6 +4,12 @@
 - 生产设置（`/settings`）首页必配三组（报价规则 / 生产规则 / 省料规则）上方分组标题由「先把生意跑通」改为四字「必配设置」，与下方选配分组「企业经营」形成必配 / 选配对照。
 - 判据：`frontend/admin-web/tests/unit/pages/settings.test.tsx`（标题「必配设置」在、旧文案缺席）。
 
+### 水洗唛打印预览的抬头下拉并入客户定制 title 并默认选中（2027-01-01，issue #11017）
+
+- 水洗唛（labels）目标的下拉选项 = 客户定制 title（客户档案已配置时排第一并标「默认」）+ 公司单据抬头列表；未配置客户定制 title 时仍是公司抬头列表、默认选中默认抬头。
+- 选中客户定制 title ⇒ 系统打印 / 本机打印 / 打印站 / 蓝牙直连均按客户定制 title 出纸；选中某个公司抬头 ⇒ 水洗唛按该公司名出纸（覆盖客户定制 title）。其它单据（报价单 / 销售单 / 加工单）行为不变。
+- 判据：`frontend/admin-web/tests/unit/lib/doc-header.test.ts`、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`、`frontend/admin-web/tests/unit/pages/print-station-page.test.tsx`。
+
 ### 报价单底部商家地址、联系电话和温馨提示字号调小一号（2026-12-31，issue #11010）
 
 - 报价单底部「商家地址」「联系电话」与「温馨提示」字号由 12px 调整为 11px。
@@ -2834,6 +2840,12 @@
 - 接受缺口：V235 回滚只能取数组首项 ⇒ **多值会丢**；重启条件写在迁移注释里。
 
 > **后续条目继续在本文件 `## [Unreleased]
+
+### 新增订单费用明细：收款方式 / 优惠金额 / 实收款改为左右排列（2027-01-01，issue #11015）
+
+- 「费用明细」展开面板里的收款方式、优惠金额、实收款三行改为与上方「订单金额」一致的左右排：左标签固定宽、右控件固定宽，金额输入右对齐等宽数字；窄屏（< sm）回退上下排。
+- 提示文案保留在右侧控件列下方（右对齐），收款方式锁定态同样左右排；收款方式 / 优惠 / 实收款联动逻辑不变。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-fee-detail.test.tsx`（R3 左右排断言）、`frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx`（⑦ inline 形态）。
 
 ### 工人报工页绑定标记「我的工序」改为「我的报工」（2026-12-20，issue #10258）
 

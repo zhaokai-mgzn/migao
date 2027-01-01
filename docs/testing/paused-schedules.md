@@ -73,16 +73,7 @@ sed -n '1,30p' .github/workflows/e2e-real.yml
 
 **责任人 / 复查日期（两条相同）**：CI / 测试值班（承接单 #2957）；**下次复查日期 = 2027-03-31**。
 
-## 2.3 复查记录（2027-01-01）
-
-- 停用形态仍在：两条 workflow 的 `on.schedule` 仍被注释（`sed -n '1,30p'` 复算）。
-- 重启条件未达成：`#2957` 虽已 CLOSED，但两条停用腿最后一次运行仍是 failure
-  （`nightly-verification.yml` 2026-09-14/15 workflow_dispatch failure；`e2e-real.yml` 2026-09-05 schedule failure），
-  不满足「两条 job 连续多轮稳定绿」⇒ 不恢复。
-- 兜底腿最近读数（`gh run list --workflow=<wf> --limit 3`）：`post-merge-verify.yml` 2027-01-01 success；
-  `post-deploy-eval.yml` 2026-12-07 failure；`smoke-test.yml` 2026-06-14 failure；`agent-eval.yml` 2026-12-01 failure；
-  `agent-eval-adversarial.yml` 2026-09-11 failure ⇒ 覆盖缺口仍在。
-- 处置：按 §3 第 2 条顺延 `review_due` 至 **2027-03-31**（`reviewed_at` = 2027-01-01），不恢复调度。
+> **2027-01-01 复查读数**：`gh run list` 实测 `nightly-verification.yml` 最近 5 次为 2026-09-15/09-14 workflow_dispatch failure ×3 + 2026-09-05/09-04 schedule failure ×2；`e2e-real.yml` 最近 5 次为 2026-09-05~09-01 schedule failure；两条腿仍处于停用形态（`on.schedule` 被注释），承接单 #2957 已关闭但停用后**没有恢复运行的稳定绿读数** ⇒ 不恢复调度，复查日顺延到 2027-03-31。
 
 ## 3. 复查步骤（到期必做；平时每周一次即可）
 
