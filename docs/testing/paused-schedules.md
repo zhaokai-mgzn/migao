@@ -32,6 +32,15 @@ sed -n '1,30p' .github/workflows/nightly-verification.yml
 sed -n '1,30p' .github/workflows/e2e-real.yml
 ```
 
+### 1.1 2027-01-01 复查读数（顺延 review_due=2027-01-31，不恢复调度）
+
+- 停用形态仍在：两条 workflow 的 `on.schedule` 仍被注释（`# schedule:`）。
+- `nightly-verification.yml` 最近运行仍为 2026-09-14/15 `workflow_dispatch` failure；`schedule` 最后一次 2026-09-05 failure（`gh run list --workflow=nightly-verification.yml --limit 5`）。
+- `e2e-real.yml` 最近运行为 2026-09-01~09-05 `schedule` failure（`gh run list --workflow=e2e-real.yml --limit 5`）。
+- issue #2957 已 CLOSED，但「两条 job 连续多轮稳定绿」无新读数 ⇒ 重启条件未达成，维持停用。
+- 替代腿现取（2027-01-01）：post-merge-verify 最近为 pull_request 进行中；post-deploy-eval 2026-12-07 failure；smoke-test 2026-06-14 failure；agent-eval 2026-12-01 failure；agent-eval-adversarial 2026-09-11 failure ⇒ 残余缺口仍在，不销账。
+- 结论：复查后顺延 `review_due` 至 2027-01-31，`reviewed_at` 改为 2027-01-01；下轮复查按 §3 复算。
+
 ## 2. 逐条登记
 
 ### 2.1 `nightly-verification.yml`（停用 55 天）
@@ -71,7 +80,7 @@ sed -n '1,30p' .github/workflows/e2e-real.yml
 
 **重启条件**：与 §2.1 同源（#2957 根因修复 / 本地验证提速 / 按铁律 10 销账口径复启）。
 
-**责任人 / 复查日期（两条相同）**：CI / 测试值班（承接单 #2957）；**下次复查日期 = 2026-12-31**。
+**责任人 / 复查日期（两条相同）**：CI / 测试值班（承接单 #2957）；**下次复查日期 = 2027-01-31**。
 
 ## 3. 复查步骤（到期必做；平时每周一次即可）
 
@@ -86,7 +95,7 @@ sed -n '1,30p' .github/workflows/e2e-real.yml
 |---|---|---|
 | 2 | **未登记即红**：任何 workflow 的 `schedule` 被注释停用却没进台账 | 下一个人再「注释里停一条腿」⇒ 当场红并具名（`e2e-real.yml` 就是这样被抓出来的） |
 | 3 | **陈旧登记即红**：台账条目的腿已恢复 / 已删 / 已改名 | 恢复后忘销账 ⇒ 红 |
-| 5 | **复查新鲜度**：`review_due` 早于今天 ⇒ 红 | **过了 2026-12-31 没人复查 ⇒ 每个 PR 都会红**（停用不许永久静默） |
+| 5 | **复查新鲜度**：`review_due` 早于今天 ⇒ 红 | **过了 2027-01-31 没人复查 ⇒ 每个 PR 都会红**（停用不许永久静默） |
 | 8 | **文档接线**：本文件的锚（原因 / 替代腿 / 复查日期）与停用腿注释里的指针 | 删掉本节或删掉注释指针 ⇒ 红（否则又回到「注释里停了、无人知道」） |
 | 9 | **漂移审计的口径也改了**（`scripts/drift_audit.py::paused_finding_for`）：登记且未过复查日期 ⇒ 只出 note（不算漂移）；**过期 ⇒ `<wf>|paused-expired` 判红**（该 key 不在基线里） | 有人把过期登记当放行 ⇒ Drift Audit 红；有人把 `|paused` 重新塞回基线当放行 ⇒ 本文件判据红（**僵尸基线即红**） |
 
