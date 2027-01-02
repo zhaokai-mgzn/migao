@@ -505,6 +505,9 @@ public class OrderQueryService {
         String workOrderKind = OrderShipGuard.requiredOrderKind(orderItemMapper, objectMapper, order);
         response.setNeedsWork(workOrderKind != null);
         response.setWorkOrderKind(workOrderKind);
+        // 整卷面料（issue #11062）：工人未扫码登记批次出库前，发货页必须拦住。
+        boolean hasFullRoll = OrderShipGuard.hasFullRollFabricItem(orderItemMapper, objectMapper, order);
+        response.setFullRollOutboundReady(!hasFullRoll || order.getFullRollOutboundAt() != null);
 
         // 后端统一聚合加工项，并计算加工费 / 实收款（架构决策：费用计算全部在后端）
         // issue #4406：加工费 = Σ 各行**落库时算好的**加工费（组合价 × 加工费米数），不重算；

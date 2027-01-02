@@ -1137,3 +1137,93 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(screen.getByTestId('sales-summary').querySelectorAll('tbody tr')).toHaveLength(2)
   })
 })
+
+describe('布料订单的销售单版式（issue #11051）', () => {
+  const fabricItem = (overrides: Partial<OrderItem> = {}): OrderItem =>
+    buildItem({
+      id: 'fabric-1',
+      skuCode: '2659',
+      quantity: 40,
+      unitPrice: 12.5,
+      amount: 500,
+      subtotal: 500,
+      processingInfo: {
+        saleForm: '布料',
+        sellingMethod: 'bulk_cut',
+        colorName: '半糖蛋奶',
+        doorWidth: '2.8米',
+      },
+      ...overrides,
+    })
+
+  it('列头 = 售卖方式/货号/颜色/门幅/批号/数量/单价(元/米)/金额；无帘种/尺寸/褶法', () => {
+    render(<SalesDoc order={buildOrder({ items: [fabricItem()] })} shipments={NO_SHIPMENT} />)
+    const head = Array.from(document.querySelectorAll('.sales-doc-table thead th')).map((th) =>
+      th.textContent?.trim()
+    )
+    expect(head).toEqual(['售卖方式', '货号', '颜色', '门幅', '批号', '数量', '单价(元/米)', '金额'])
+    expect(head).not.toContain('帘种')
+    expect(head).not.toContain('尺寸')
+    expect(head).not.toContain('褶法')
+    const cells = Array.from(document.querySelectorAll('[data-testid="sales-item-0"] td')).map((td) =>
+      td.textContent?.trim()
+    )
+    expect(cells[0]).toBe('散剪')
+    expect(cells[1]).toBe('2659')
+    expect(cells[2]).toBe('半糖蛋奶')
+    expect(cells[3]).toBe('2.8米')
+    expect(cells[4]).toBe('—')
+    expect(cells[5]).toBe('40')
+    const text = doc()?.textContent ?? ''
+    expect(text).not.toContain('加工项')
+    expect(text).not.toContain('安装位置')
+  })
+
+  it('整卷行：子行显示 卷数 × 卷长；批号取快照', () => {
+    render(
+      <SalesDoc
+        order={buildOrder({
+          items: [
+            fabricItem({
+              quantity: 140,
+              rollCount: 2,
+              rollLengthM: 70,
+              processingInfo: {
+                saleForm: '布料',
+                sellingMethod: 'full_roll',
+                colorName: '半糖蛋奶',
+                doorWidth: '2.8米',
+              },
+            }),
+          ],
+        })}
+        shipments={NO_SHIPMENT}
+        processingOrder={
+          {
+            id: 'po-1',
+            orderId: 'order-1',
+            processingOrderNo: 'JG-1',
+            status: 'issued',
+            items: [{ itemId: 'fabric-1', batchNo: 'PC-261226-003' }],
+          } as unknown as ProcessingOrder
+        }
+      />
+    )
+    const cells = Array.from(document.querySelectorAll('[data-testid="sales-item-0"] td')).map((td) =>
+      td.textContent?.trim()
+    )
+    expect(cells[0]).toBe('整卷')
+    expect(cells[4]).toBe('PC-261226-003')
+    expect(screen.getByTestId('sales-detail-0').textContent).toContain('整卷 2 卷 × 70 米')
+  })
+
+  it('混合单（含成品帘行）仍按成品帘版式', () => {
+    render(
+      <SalesDoc order={buildOrder({ items: [buildItem(), fabricItem()] })} shipments={NO_SHIPMENT} />
+    )
+    const head = Array.from(document.querySelectorAll('.sales-doc-table thead th')).map((th) =>
+      th.textContent?.trim()
+    )
+    expect(head).toEqual([...SALES_DOC_COLUMNS])
+  })
+})

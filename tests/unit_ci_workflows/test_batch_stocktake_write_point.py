@@ -56,7 +56,11 @@ LEDGER_MAPPER = "com/migao/admin/mapper/StockBatchConsumptionMapper.java"
 # 批次台账（`stock_batch_consumptions`）的**写入点**：全仓唯一一处。
 # 新增写入点 ⇒ 本判据红，且报出是哪个文件、哪一行 —— 这时要么把它并回这里，要么
 # 明确登记（登记 = 在本表加条目**并**在 PR 里说明幂等闸 / 来源列形状 / 盘前盘后链怎么保证）。
-BATCH_LEDGER_WRITE_POINTS: tuple[str, ...] = (LEDGER_SERVICE, LEDGER_LINK_SERVICE)
+BATCH_LEDGER_WRITE_POINTS: tuple[str, ...] = (
+    LEDGER_SERVICE,
+    LEDGER_LINK_SERVICE,
+    "com/migao/admin/service/FullRollStockService.java",
+)
 
 # 批次**余量派生**（入库量 + Σdelta）的读口：只许由台账服务与它自己的 mapper 调。
 # 第二处聚合 Σdelta = 第二份「这批还剩多少」，而两份不会同时变红。
@@ -281,6 +285,11 @@ def _good_sources() -> dict[str, str]:
             "class StockBatchConsumptionLinkService {\n"
             "  private final StockBatchConsumptionMapper consumptionMapper;\n"
             "  void revoke() { consumptionMapper.insert(StockBatchConsumption.builder().build()); }\n"
+            "}\n"),
+        "com/migao/admin/service/FullRollStockService.java": (
+            "class FullRollStockService {\n"
+            "  private final StockBatchConsumptionMapper consumptionMapper;\n"
+            "  void apply() { consumptionMapper.insert(StockBatchConsumption.builder().build()); }\n"
             "}\n"),
         "com/migao/admin/service/BatchStocktakeService.java": (
             "class BatchStocktakeService {\n"

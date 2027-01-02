@@ -376,6 +376,28 @@ describe('下单页提交闸门（issue #5840）', () => {
   })
 
   // ─────────────────────────────────────────────────────────────
+  // 判据 9（issue #11067）：提交校验失败以独立弹窗展示，不再嵌在明细页面
+  // ─────────────────────────────────────────────────────────────
+  it('提交校验失败 ⇒ 汇总在独立 dialog 弹窗中；点条目后弹窗关闭', async () => {
+    render(<NewOrderPage />)
+    await pickCurtain()
+    fillCustomer()
+    await settleAsyncGates()
+
+    submit()
+
+    const summary = await screen.findByTestId('submit-error-summary')
+    const dialog = screen.getByRole('dialog', { name: '请完善订单信息' })
+    expect(dialog).toContainElement(summary)
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+
+    fireEvent.click(screen.getAllByTestId('submit-error-item')[0])
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: '请完善订单信息' })).toBeNull()
+    )
+  })
+
+  // ─────────────────────────────────────────────────────────────
   // 判据 8（**类级元守卫**）：汇总必须**全量**派生自 `errors`
   //
   // 本单的病根形态是「写进错误映射、页面上没有渲染点」=**死键**（`line_*_autoFeatures`）。

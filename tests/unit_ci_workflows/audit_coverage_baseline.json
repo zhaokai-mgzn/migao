@@ -181,6 +181,7 @@
     "WorkerBatchStockController#correction",
     "WorkerBatchStockController#recognize",
     "WorkerCutBatchController#report",
+    "WorkerCutBatchController#reportFullRoll",
     "WorkerFinishedStockController#finishedOutbound",
     "WorkerInboundController#createDraft",
     "WorkerInboundController#post",

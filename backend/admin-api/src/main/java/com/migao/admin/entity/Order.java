@@ -245,6 +245,13 @@ public class Order {
      */
     private OffsetDateTime salesConfirmedAt;
 
+    /**
+     * 整卷面料扫码出库登记时刻（列 {@code orders.full_roll_outbound_at}，issue #11062）。
+     * 工人按卷指定批次并登记出库时写入；发货守卫据此要求整卷单先完成批次出库，
+     * 订单仍保持待发货状态，不因本时刻自动流转。
+     */
+    private OffsetDateTime fullRollOutboundAt;
+
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;
 

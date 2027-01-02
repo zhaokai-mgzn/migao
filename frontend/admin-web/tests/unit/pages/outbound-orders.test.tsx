@@ -1,4 +1,4 @@
-// case_ids: WH-004, WH-005, WH-009, UI-208
+// case_ids: WH-004, WH-005, WH-009, UI-208, PG-103
 //
 // V194（issue #7750）：出库单页面的**可达性**判据 —— 与后端 WH-004 配对。
 //
@@ -339,5 +339,32 @@ describe('弹窗底部动作只渲染一排（issue #10774 / UI-208）', () => {
     expect(await screen.findByTestId('outbound-detail-close')).toBeTruthy()
     expect(screen.queryByRole('button', { name: '确定' })).toBeNull()
     expect(screen.queryByRole('button', { name: '取消' })).toBeNull()
+  })
+
+  it('出库单详情展示整卷布料批次号（issue #11062）', async () => {
+    mockDetail.mockResolvedValue({
+      data: {
+        data: {
+          ...orderRow,
+          items: [
+            {
+              id: 1,
+              skuCode: 'BLK-01',
+              productName: '遮光布',
+              batchNo: 'PC-1',
+              quantity: 70,
+              unit: 'm',
+              unitCost: 12.5,
+              amount: 875,
+            },
+          ],
+        },
+      },
+    })
+    render(<OutboundOrdersPage />)
+    await waitFor(() => expect(screen.getByText('CK-20261025-0001')).toBeTruthy())
+
+    fireEvent.click(screen.getByText('CK-20261025-0001'))
+    expect(await screen.findByTestId('outbound-detail')).toHaveTextContent('PC-1')
   })
 })

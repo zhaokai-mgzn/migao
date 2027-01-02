@@ -456,7 +456,8 @@ class TestIntentConfig:
         # ——#3917 下线时它们从未进过枚举，故本次是**新增三个取值**（真值变化，非放宽）。
         # 33 → 34（issue #6486 包 2）：定时提醒域新增 `scheduled_task_manage`
         # 34 → 33（issue #9570）：物流轨迹整体退场 ⇒ `LOGISTICS_TRACK` 移除
-        assert len(IntentType) == 33  # 含 order_create + finance + quote（算料）+ 加工单域 3 + 定时提醒
+        # 33 → 34（issue #11079）：AI 记忆自助新增 `memory_manage`
+        assert len(IntentType) == 34  # 含 order_create + finance + quote（算料）+ 加工单域 3 + 定时提醒 + 记忆
 
     def test_finance_maps_to_finance_api(self):
         """财务意图映射到 finance_api 工具"""

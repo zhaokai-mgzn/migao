@@ -41,7 +41,7 @@ import {
   type AutoFeatureName,
   type AutoFeatureNotice,
 } from '@/lib/craft-auto-features'
-import { type CraftCalcConfig, type ProcessingItem } from '@/types'
+import { type CraftCalcConfig, type ProcessingItem, type SellingMethod } from '@/types'
 import {
   SALE_FORM_FABRIC,
   SALE_FORM_FINISHED,
@@ -1071,6 +1071,34 @@ export function nonNegativeOrNull(value: number | null): number | null {
 export function defaultRollLengthOf(product: ProductDetail | null | undefined): number | null {
   const v = Number(product?.rollLengthM)
   return Number.isFinite(v) && v > 0 ? v : null
+}
+
+/**
+ * 布料行可选的**售卖方式**（issue #11055）：商品 `sellingMethods` 是权威口径；
+ * 未配置（存量商品）⇒ 两者都可选（不误禁）。顺序固定 散剪 → 整卷（与商品表单同序）。
+ */
+export function sellingMethodOptionsOf(product: ProductDetail | null | undefined): SellingMethod[] {
+  const configured = (product?.sellingMethods ?? []).filter(
+    (m): m is SellingMethod => m === 'bulk_cut' || m === 'full_roll'
+  )
+  if (configured.length === 0) return ['bulk_cut', 'full_roll']
+  return (['bulk_cut', 'full_roll'] as SellingMethod[]).filter((m) => configured.includes(m))
+}
+
+/** 新布料行的默认售卖方式：默认散剪；商品只支持整卷时才默认整卷（与旧版自动选散剪 SKU 同口径）。 */
+export function defaultSellingMethodOf(product: ProductDetail | null | undefined): SellingMethod {
+  return sellingMethodOptionsOf(product).includes('bulk_cut') ? 'bulk_cut' : 'full_roll'
+}
+
+/**
+ * 整卷的**总米数** = 卷数 × 每卷米数（issue #11055，与入库单 `metersFromRolls` 同口径）。
+ * 缺值 / 非正 ⇒ `null`（不编数）；按 2 位小数归一浮点尾差。
+ */
+export function rollQuantityOf(rollCount: number | null, rollLengthM: number | null): number | null {
+  if (typeof rollCount !== 'number' || typeof rollLengthM !== 'number') return null
+  if (!Number.isFinite(rollCount) || !Number.isFinite(rollLengthM)) return null
+  if (rollCount <= 0 || rollLengthM <= 0) return null
+  return Math.round(rollCount * rollLengthM * 100) / 100
 }
 
 /**

@@ -30,7 +30,7 @@
  * 打印站没有商家 cookie，AuthProvider 不执行会话恢复、401 也不会被跳登录页。
  */
 import { useEffect, useMemo, useState } from 'react'
-import { QuotationDoc, SalesDoc, ProcessingDoc } from '@/components/orders'
+import { QuotationDoc, SalesDoc, ProcessingSalesDoc, ProcessingDoc } from '@/components/orders'
 import TaskCardPrint from '@/components/production/TaskCardPrint'
 import { useRouteId } from '@/lib/use-route-id'
 import { toWashLabelInputs, washLabelCompanyTitle } from '@/lib/wash-label-content'
@@ -42,7 +42,8 @@ import { DocHeaderProvider } from '@/lib/doc-header-context'
 import { PrintFieldsProvider } from '@/lib/print-fields-context'
 import { pickDocHeader, type DocHeader } from '@/lib/doc-header'
 import { printPageBoxMm, printPageRule, type PrintMediaId } from '@/lib/print-media'
-import { PRINT_ASSET_WAIT_MS, type PrintTarget } from '@/lib/print-doc'
+import { isFabricOrder } from '@/lib/fabric-order'
+import { PRINT_ASSET_WAIT_MS, PRINT_TARGET_SPECS, type PrintTarget } from '@/lib/print-doc'
 import { loadPaymentQrcodesOnce, peekPaymentQrcodes } from '@/lib/use-payment-qrcodes'
 import type { Order, ProcessingOrder, ProductionPosition, User } from '@/types'
 import type { OrderShipmentRead } from '@/lib/sales-shipment'
@@ -199,9 +200,16 @@ export default function PrintPage() {
   }, [token])
 
   const activeDocHeader = pickDocHeader(docHeaders, info?.docHeaderId ?? null)
+  // 水洗唛显式选了公司抬头（#11017）：任务记了 docHeaderId ⇒ 该抬头优先于客户定制 title
+  const washLabelDocHeader =
+    info?.docTarget === 'labels' && info.docHeaderId != null
+      ? docHeaders.find((header) => header.id === info.docHeaderId) ?? null
+      : null
   const loginCompanyName = useAuthStore((state) => state.user?.tenantName?.trim() ?? '')
-  // 水洗唛抬头（#10797）：客户专属 title → 当前单据抬头 → 企业名称
-  const companyName = washLabelCompanyTitle(order?.washLabelTitle, activeDocHeader?.companyName, loginCompanyName)
+  // 水洗唛抬头：显式公司抬头 → 客户专属 title → 当前单据抬头 → 企业名称
+  const companyName = washLabelDocHeader
+    ? washLabelDocHeader.companyName?.trim() || loginCompanyName
+    : washLabelCompanyTitle(order?.washLabelTitle, activeDocHeader?.companyName, loginCompanyName)
   const washLabelOptionGroups = useMemo(
     () => washLabelOptionGroupsFromCatalog(optionCatalog),
     [optionCatalog],
@@ -221,6 +229,15 @@ export default function PrintPage() {
     [companyName, processingOrder, order?.customerName, order?.items, positions, washLabelOptionGroups],
   )
 
+  // issue #11086：加工类型销售单只有针式一版 —— 老任务里带 A4 的也落到连续纸；
+  // 布料单销售单完全不动（仍按任务里的纸型）。
+  const fabricOrder = isFabricOrder(order?.items)
+  const effectiveMedia: PrintMediaId = info
+    ? info.docTarget === 'sales' && !fabricOrder
+      ? PRINT_TARGET_SPECS.sales.media
+      : (info.mediaId as PrintMediaId)
+    : 'a4'
+
   // 就绪信号：数据已提交进 DOM + 字体就绪 + 两帧之后（打印站轮询这个标志再 PrintAsync）
   useEffect(() => {
     if (!ready || !info) {
@@ -231,9 +248,9 @@ export default function PrintPage() {
     // 否则效果是「页面永远不就绪」⇒ 打印站只能超时，现场看不出原因。
     let box: { widthMm: number; heightMm: number }
     try {
-      box = printPageBoxMm(info.mediaId as PrintMediaId)
+      box = printPageBoxMm(effectiveMedia)
     } catch {
-      setError(`纸型 ${info.mediaId} 没有登记版面尺寸，请在生意管家里换一种纸张后重试`)
+      setError(`纸型 ${effectiveMedia} 没有登记版面尺寸，请在生意管家里换一种纸张后重试`)
       return
     }
     const twoFrames = () =>
@@ -264,7 +281,7 @@ export default function PrintPage() {
       if (cancelled) return
       // 打印站读它来设 PrintAsync 的 PageWidth/PageHeight（纸型真值仍只在 print-media.json）
       ;(window as unknown as { __MIGAO_PRINT_SPEC__?: unknown }).__MIGAO_PRINT_SPEC__ = {
-        mediaId: info.mediaId,
+        mediaId: effectiveMedia,
         widthMm: box.widthMm,
         heightMm: box.heightMm,
       }
@@ -274,7 +291,7 @@ export default function PrintPage() {
     return () => {
       cancelled = true
     }
-  }, [ready, info])
+  }, [ready, info, effectiveMedia])
 
   if (error) {
     return (
@@ -292,7 +309,7 @@ export default function PrintPage() {
   }
 
   const target = info.docTarget
-  const media = info.mediaId as PrintMediaId
+  const media = effectiveMedia
   return (
     <DocHeaderProvider header={activeDocHeader}>
       <PrintFieldsProvider>
@@ -302,7 +319,17 @@ export default function PrintPage() {
         {target === 'quotation' && (
           <QuotationDoc order={order} processingOrder={processingOrder} printTarget="quotation" inline />
         )}
-        {target === 'sales' && <SalesDoc order={order} shipments={shipments} media={media} processingOrder={processingOrder} />}
+        {target === 'sales' &&
+          (fabricOrder ? (
+            <SalesDoc order={order} shipments={shipments} media={media} processingOrder={processingOrder} />
+          ) : (
+            <ProcessingSalesDoc
+              order={order}
+              processingOrder={processingOrder}
+              printTarget="sales"
+              inline
+            />
+          ))}
         {target === 'processing' && processingOrder && (
           <ProcessingDoc order={order} processingOrder={processingOrder} printTarget="processing" inline />
         )}
@@ -316,7 +343,7 @@ export default function PrintPage() {
             printTarget="labels"
             inline
             washLabelOptionGroups={washLabelOptionGroups}
-            washLabelTitle={order?.washLabelTitle}
+            washLabelTitle={washLabelDocHeader ? '' : order?.washLabelTitle}
           />
         )}
         {/* washLabels 与订单详情页同一份映射（toWashLabelInputs）—— 水洗唛张数/内容口径一致；

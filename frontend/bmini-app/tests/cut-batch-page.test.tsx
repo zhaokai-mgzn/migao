@@ -1,4 +1,4 @@
-// case_ids: BM-089
+// case_ids: BM-089, PG-103
 /**
  * 整单批量裁剪码 `/s/b/<加工单短码>` 的小程序批量页（issue #10453）。
  *
@@ -54,13 +54,14 @@ jest.mock('../src/services/cutBatchService', () => {
     ...actual,
     fetchCutBatch: jest.fn(),
     reportCutBatch: jest.fn(),
+    reportFullRollOutbound: jest.fn(),
   }
 })
 
 import Taro from '@tarojs/taro'
 import WorkerCutBatchPage from '../src/pages/worker/cut-batch/index'
 import { fetchCurrentWorker } from '../src/services/workerService'
-import { fetchCutBatch, reportCutBatch } from '../src/services/cutBatchService'
+import { fetchCutBatch, reportCutBatch, reportFullRollOutbound } from '../src/services/cutBatchService'
 import { searchBatchCandidates } from '../src/services/workerProductionBatchService'
 import { setWorkerSessionId, clearWorkerSession } from '../src/utils/workerSession'
 import { resolveScanLanding } from '../src/utils/scanInput'
@@ -68,6 +69,7 @@ import { resolveScanLanding } from '../src/utils/scanInput'
 const mockFetchWorker = fetchCurrentWorker as jest.Mock
 const mockFetchCutBatch = fetchCutBatch as jest.Mock
 const mockReport = reportCutBatch as jest.Mock
+const mockReportFullRoll = reportFullRollOutbound as jest.Mock
 const mockSearchBatch = searchBatchCandidates as jest.Mock
 
 const WORKER = {
@@ -171,6 +173,9 @@ beforeEach(() => {
   mockFetchWorker.mockResolvedValue(response(WORKER))
   mockFetchCutBatch.mockResolvedValue(response(DATA))
   mockReport.mockResolvedValue(response({ reported_sets: 1, reported_operations: 1, items: [] }))
+  mockReportFullRoll.mockResolvedValue(
+    response({ outbound_no: 'CK-270102-001', registered_rolls: 2, batches: [] }),
+  )
   mockSearchBatch.mockResolvedValue({ success: true, data: { batch_candidates: [] } })
 })
 
@@ -332,5 +337,81 @@ describe('整单批量裁剪页（issue #10453）', () => {
     expect(error.textContent).not.toContain('Request failed')
     expect(error.textContent).not.toMatch(/status 404/)
     expect(screen.getByText('重试')).toBeTruthy()
+  })
+
+  it('#11062 整卷单：复用整单码页，逐卷选批次后登记出库；不出现裁剪/计件报工', async () => {
+    setWorkerSessionId('sess-1')
+    mockFetchCutBatch.mockResolvedValue(response({
+      processing_order_id: 'po-roll',
+      processing_order_no: 'JG-20270102-0001',
+      order_id: 'order-roll',
+      order_no: '270102-0001',
+      customer_name: '整卷客户',
+      created_by_name: '文员',
+      order_kind: 'outbound',
+      mode: 'full_roll',
+      sets: [],
+      summary: { total_sets: 0, pending_sets: 0, completed_sets: 0 },
+      full_roll_items: [
+        {
+          order_item_id: 'item-roll-1',
+          product_name: '遮光布',
+          sku: 'BLK-01',
+          quantity: 140,
+          roll_count: 2,
+          roll_length_m: 70,
+          candidates: [
+            { batch_no: 'PC-1', remaining_meters: 200, roll_length_m: 70 },
+            { batch_no: 'PC-2', remaining_meters: 80, roll_length_m: 70 },
+          ],
+          outbound_batches: [],
+        },
+      ],
+      outbound_registered: false,
+    }))
+    render(<WorkerCutBatchPage />)
+
+    const submit = await screen.findByTestId('full-roll-submit')
+    expect((submit as any).disabled).toBe(true)
+    expect(screen.getByTestId('full-roll-order-no').textContent).toContain('面料单 JG-20270102-0001')
+    expect(screen.getByTestId('cut-batch-page').textContent).not.toContain('批量报工')
+    expect(screen.getByTestId('cut-batch-page').textContent).not.toContain('裁剪')
+
+    fireEvent.change(screen.getByTestId('full-roll-batch-input-item-roll-1-0'), { target: { value: 'PC-1' } })
+    fireEvent.change(screen.getByTestId('full-roll-batch-input-item-roll-1-1'), { target: { value: 'PC-2' } })
+    expect((screen.getByTestId('full-roll-submit') as any).disabled).toBe(false)
+    fireEvent.click(screen.getByTestId('full-roll-submit'))
+
+    await waitFor(() => expect(mockReportFullRoll).toHaveBeenCalledWith('7K3M9QP2', [
+      { order_item_id: 'item-roll-1', batch_no: 'PC-1' },
+      { order_item_id: 'item-roll-1', batch_no: 'PC-2' },
+    ]))
+    expect((await screen.findByTestId('full-roll-success')).textContent).toContain('CK-270102-001')
+  })
+
+  it('#11062 混合单：同一张面料单同时展示散剪裁剪与整卷批次出库', async () => {
+    setWorkerSessionId('sess-1')
+    mockFetchCutBatch.mockResolvedValue(response({
+      ...DATA,
+      mode: 'mixed',
+      full_roll_items: [
+        {
+          order_item_id: 'item-roll-1',
+          product_name: '整卷遮光布',
+          sku: 'BLK-RO',
+          quantity: 70,
+          roll_count: 1,
+          roll_length_m: 70,
+          candidates: [{ batch_no: 'PC-RO', remaining_meters: 100, roll_length_m: 70 }],
+        },
+      ],
+      outbound_registered: false,
+    }))
+    render(<WorkerCutBatchPage />)
+
+    expect(await screen.findByTestId('full-roll-summary')).toBeTruthy()
+    expect(screen.getByTestId('cut-batch-summary')).toBeTruthy()
+    expect(screen.getByTestId('cut-batch-op-op-1')).toBeTruthy()
+    expect(screen.getByTestId('full-roll-batch-input-item-roll-1-0')).toBeTruthy()
   })
 })

@@ -67,6 +67,31 @@ const EXTRA = {
 
 const col = (id: string, label: string): PrintFieldDef => ({ id: `col.${id}`, label, group: 'column' })
 
+/**
+ * 面料单（布料单）字段集（issue #11051）：布料只有售卖方式（散剪/整卷）与基本信息，
+ * 没有帘种 / 宽*高 / 工艺加工 / 安装位置 / 套序标题 —— 这些字段不再出现在面料单设置里。
+ */
+const FABRIC_FIELDS: PrintFieldDef[] = [
+  HEADER.docNo,
+  HEADER.processingNo,
+  HEADER.date,
+  HEADER.customer,
+  HEADER.phone,
+  HEADER.address,
+  HEADER.installCommunity,
+  HEADER.freight,
+  HEADER.delivery,
+  HEADER.creator,
+  HEADER.remark,
+  col('sellingMethod', '售卖方式'),
+  col('spec', '门幅货号'),
+  col('material', '用料项目'),
+  col('meters', '用料数量'),
+  col('batch', '批号'),
+  col('remark', '备注'),
+  EXTRA.gapNote,
+]
+
 /** 作业单两型（加工单 / 面料单）当前相同的默认字段集；两份各自拷贝，配置与后续调整互不串用 */
 const WORK_ORDER_FIELDS: PrintFieldDef[] = [
   HEADER.docNo,
@@ -84,7 +109,8 @@ const WORK_ORDER_FIELDS: PrintFieldDef[] = [
   col('size', '宽*高'),
   col('processing', '工艺加工'),
   col('spec', '门幅货号'),
-  col('quantity', '用料'),
+  col('material', '用料项目'),
+  col('meters', '用料数量'),
   col('batch', '批号'),
   col('remark', '备注'),
   EXTRA.setLabel,
@@ -104,12 +130,14 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
     HEADER.freight,
     HEADER.remark,
     HEADER.creator,
+    col('sellingMethod', '售卖方式'),
     col('curtainType', '帘种'),
     col('size', '宽*高'),
     col('processing', '工艺加工'),
     col('spec', '门幅货号'),
-    col('meters', '用料'),
-    col('fee', '费用'),
+    col('material', '用料项目'),
+    col('meters', '用料数量'),
+    col('unitPrice', '单价'),
     col('subtotal', '小计'),
     EXTRA.setLabel,
     EXTRA.paymentQr,
@@ -129,10 +157,12 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
     HEADER.address,
     HEADER.installCommunity,
     HEADER.freight,
+    col('sellingMethod', '售卖方式'),
     col('curtainType', '帘种'),
     col('code', '货号'),
     col('color', '颜色'),
     col('doorWidth', '门幅'),
+    col('batch', '批号'),
     col('size', '尺寸'),
     col('pleats', '褶法'),
     col('quantity', '数量'),
@@ -148,7 +178,8 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
   ],
   // 加工单不提供安装小区（issue #11008）；面料单保留。
   processing: WORK_ORDER_FIELDS.filter((f) => f.id !== HEADER.installCommunity.id),
-  fabric: [...WORK_ORDER_FIELDS],
+  // 面料单按布料版式（issue #11051）：没有帘种 / 宽*高 / 工艺加工 / 安装位置 / 套序标题
+  fabric: [...FABRIC_FIELDS],
 }
 
 /**
@@ -183,18 +214,21 @@ export function isBalancedSelection(doc: PrintFieldDoc, saved?: string[] | null)
  * 归一：只保留已知字段 id（未知 / 重复丢弃）；**明细列**至少保留一列（全关会让表格没有列，
  * 等于把单据打成一堆附行）—— 没有列 id ⇒ 回落全部列。
  */
-const QUOTATION_FIELD_ALIASES: Record<string, string> = {
+const QUOTATION_FIELD_ALIASES: Record<string, string | string[]> = {
   'col.code': 'col.spec',
   'col.color': 'col.spec',
   'col.doorWidth': 'col.spec',
-  'col.unitPrice': 'col.fee',
+  // issue #11064：旧「费用」列已拆为 用料项目 / 用料数量 / 单价 / 小计；旧配置四列一起放行
+  'col.fee': ['col.material', 'col.meters', 'col.unitPrice', 'col.subtotal'],
 }
 
-const PROCESSING_FIELD_ALIASES: Record<string, string> = {
+const PROCESSING_FIELD_ALIASES: Record<string, string | string[]> = {
   'col.code': 'col.spec',
   'col.color': 'col.spec',
   'col.doorWidth': 'col.spec',
   'col.pleats': 'col.processing',
+  // issue #11064：旧「用料」列已拆为 用料项目 / 用料数量；旧配置两列一起放行
+  'col.quantity': ['col.material', 'col.meters'],
 }
 
 export function resolveFieldIds(doc: PrintFieldDoc, saved?: string[] | null): Set<string> {
@@ -203,16 +237,15 @@ export function resolveFieldIds(doc: PrintFieldDoc, saved?: string[] | null): Se
   const columnIds = schema.filter((field) => field.group === 'column').map((field) => field.id)
   if (!Array.isArray(saved)) return new Set(balancedFieldIds(doc))
   // issue #10903：报价单列合并后的旧字段 id 兼容（货号/颜色/门幅 → 规格货号；用料/单价 → 费用）
-  const aliased = saved.map((id) => {
-    if (doc === 'quotation') {
-      const alias = QUOTATION_FIELD_ALIASES[id]
-      return alias !== undefined ? alias : id
-    }
-    if (doc === 'processing' || doc === 'fabric') {
-      const alias = PROCESSING_FIELD_ALIASES[id]
-      return alias !== undefined ? alias : id
-    }
-    return id
+  const aliased = saved.flatMap((id) => {
+    const alias =
+      doc === 'quotation'
+        ? QUOTATION_FIELD_ALIASES[id]
+        : doc === 'processing' || doc === 'fabric'
+          ? PROCESSING_FIELD_ALIASES[id]
+          : undefined
+    if (alias === undefined) return [id]
+    return Array.isArray(alias) ? alias : [alias]
   })
   const picked = new Set(aliased.filter((id) => known.has(id)))
   const hasColumn = columnIds.some((id) => picked.has(id))

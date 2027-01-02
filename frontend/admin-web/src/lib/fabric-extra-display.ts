@@ -19,6 +19,7 @@ type ExtraItem = {
   id?: string
   productName?: string
   unitPrice?: number | null
+  quantity?: number | null
   processingInfo?: unknown
 }
 
@@ -41,6 +42,51 @@ function joinBandExtra(info: unknown): number {
 
 function formatExtra(extra: number): string {
   return String(Number(extra.toFixed(3)))
+}
+
+/** 实际额外用料项（主布之外：接高布带 / 绑带等选项加料）—— 报价单拆行展示用 */
+export interface FabricExtraMaterial {
+  key: string
+  label: string
+  meters: number
+}
+
+/** 实际布料总米数：优先 fabric_meters（订单 quantity 可能含其它口径） */
+export function fabricTotalMeters(item: ExtraItem): number | null {
+  const info = item.processingInfo
+  if (info && typeof info === 'object') {
+    const record = info as Record<string, unknown>
+    const fabric = numberOrNull(record.fabric_meters ?? record.fabricMeters)
+    if (fabric !== null) return fabric
+  }
+  return numberOrNull(item.quantity)
+}
+
+/** 逐项列出实际用料（主布 + 额外用料；主布已扣减额外用料，不改变任何合计） */
+export function buildFabricMaterialRows(
+  item: ExtraItem,
+  mainLabel = '主布'
+): { key: string; label: string; meters: number | null }[] {
+  const extra = buildFabricExtraMaterials(item)
+  const total = fabricTotalMeters(item)
+  const extraMeters = extra.reduce((sum, row) => sum + row.meters, 0)
+  const main = total === null ? null : Math.max(0, total - extraMeters)
+  return [{ key: 'main', label: mainLabel, meters: main }, ...extra]
+}
+
+/** 逐项列出实际额外用料（不改变任何合计；无快照 ⇒ 不造行） */
+export function buildFabricExtraMaterials(item: ExtraItem): FabricExtraMaterial[] {
+  const rows: FabricExtraMaterial[] = []
+  const info = item.processingInfo
+  const join = joinBandExtra(info)
+  if (join > 0) rows.push({ key: 'join-band', label: '接高布带', meters: join })
+  readAutoRuleSnapshots(info).forEach((snapshot, index) => {
+    const extra = snapshot.extraMeters ?? 0
+    if (extra > 0 && snapshot.style) {
+      rows.push({ key: `option-${index}`, label: snapshot.style, meters: extra })
+    }
+  })
+  return rows
 }
 
 /** 逐行构造「其中项」；不改变任何合计。 */
