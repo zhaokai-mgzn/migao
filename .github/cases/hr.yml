@@ -1084,7 +1084,7 @@ cases:
     merge_log: "2027-01-02 新增（issue #11079）：撤掉客户端 AI 记忆管理页后，B 端员工对话里也能查看/清空自己的 AI 偏好记忆（memory_manage，路由意图 memory_manage → staff）。"
     traces:
       tests:
-        - "backend/ai-agent-service/tests/test_memory_manage_tool.py"
+        - "backend/ai-agent-service/tests/test_tools_memory_manage.py"
       ci:
         - pr-check.yml
       verifies: []

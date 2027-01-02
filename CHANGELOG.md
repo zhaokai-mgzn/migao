@@ -6093,7 +6093,7 @@ worker-h5 纯函数、承运商 4 条 × 两处入口 + 类级单一真值守卫
 - 移除「生产设置 → AI 记忆」入口与 `/settings/memories` 页（含按用户 ID 查询、删除、记忆开关、统计读数展示）；能力地图不再宣传该入口。
 - AI 长期记忆保持默认开启、静默生效；`memory_enabled` 与后端管理接口保留（平台 / 运维 / 合规应急），客户侧不再有页面开关。
 - 新增对话式自助能力 `memory_manage`（`list` 查看 / `clear` 清空）：C 端顾客、B 端员工在对话里说「查看我的记忆」「清空我的记忆」即可；只作用于当前租户 + 本人 + 当前端，清空需用户明确确认（确认卡）。
-- 判据：`backend/ai-agent-service/tests/test_memory_manage_tool.py`、`frontend/admin-web/tests/unit/pages/settings.test.tsx`、`frontend/admin-web/tests/unit/components/capability-map-memory-copy.test.ts`；评测用例 CH-059（C 端）/ HR-015（B 端）。
+- 判据：`backend/ai-agent-service/tests/test_tools_memory_manage.py`、`frontend/admin-web/tests/unit/pages/settings.test.tsx`、`frontend/admin-web/tests/unit/components/capability-map-memory-copy.test.ts`；评测用例 CH-059（C 端）/ HR-015（B 端）。
 
 ### 新增布料单恢复「整卷 / 散剪」售卖方式选择并按方式联动录入（2027-01-02，issue #11055）
 
