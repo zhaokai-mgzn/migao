@@ -86,12 +86,24 @@ def _order_page_problems(page_code: str) -> list[str]:
         problems.append("预览里的 `SalesDoc` 没有标 `inline` —— 会 portal 到 body（M2）")
     if "media={previewTarget ? printMediaOf(previewTarget) : 'a4'}" not in page_code:
         problems.append("预览纸框的 `media` 没有走 `printMediaOf(previewTarget)`")
-    if "mediaOptions={previewTarget === 'sales' ? SALES_PRINT_MEDIA_CHOICES : undefined}" not in page_code:
+    if "mediaOptions={previewTarget === 'sales' ? salesMediaOptions : undefined}" not in page_code:
         problems.append("纸型选项没有限定为销售单（`previewTarget === 'sales'`）—— 其它单据会出现选择器")
     if "mediaOf={printMediaOf}" not in page_code:
         problems.append("单据标签行没有接 `mediaOf` —— 切 A4 后标签仍显示 241×140")
-    if "target === 'sales' ? salesMedia : PRINT_TARGET_SPECS[target].media" not in page_code:
-        problems.append("打印流水 / 目标介质没有让销售单跟 `salesMedia` 走")
+    if "target === 'sales' ? effectiveSalesMedia : PRINT_TARGET_SPECS[target].media" not in page_code:
+        problems.append("打印流水 / 目标介质没有让销售单跟有效纸型走")
+    # issue #11086：加工类型销售单只保留针式一版（A4 需求走报价单）；布料单销售单保持原选择
+    if "const fabricOrder = isFabricOrder(order?.items)" not in page_code:
+        problems.append("没有按 `isFabricOrder` 区分加工类型 / 布料单销售单")
+    if "SALES_PRINT_MEDIA_CHOICES.filter((choice) => choice.media !== 'a4')" not in page_code:
+        problems.append("加工类型销售单没有移除 A4 纸型选项")
+    if (
+        "effectiveSalesMedia: PrintMediaId = fabricOrder ? salesMedia : PRINT_TARGET_SPECS.sales.media"
+        not in page_code
+    ):
+        problems.append("加工类型销售单没有被强制为针式连续纸（本机 A4 偏好会漏到加工单）")
+    if "<ProcessingSalesDoc" not in page_code:
+        problems.append("加工类型销售单没有走报价单版式的独立组件")
     return problems
 
 
@@ -241,12 +253,28 @@ def test_discriminating_power():
     hardcoded = preview + "\nconst business = 'salesMedia'\n"
     assert _preview_problems(hardcoded), "PrintDocPreview 写死销售单业务却没判红 ⇒ M4 是空判据"
     all_targets = page.replace(
-        "mediaOptions={previewTarget === 'sales' ? SALES_PRINT_MEDIA_CHOICES : undefined}",
+        "mediaOptions={previewTarget === 'sales' ? salesMediaOptions : undefined}",
         "mediaOptions={SALES_PRINT_MEDIA_CHOICES}",
         1,
     )
     assert all_targets != page
     assert _order_page_problems(all_targets), "所有 target 都给纸型选项却没判红 ⇒ M4 是空判据"
+
+    # issue #11086 红证：加工类型销售单把 A4 选项放回来 / 强制连续纸被绕过 ⇒ 红
+    a4_back = page.replace(
+        "SALES_PRINT_MEDIA_CHOICES.filter((choice) => choice.media !== 'a4')",
+        "SALES_PRINT_MEDIA_CHOICES",
+        1,
+    )
+    assert a4_back != page, "issue #11086 A4 移除注入未生效"
+    assert _order_page_problems(a4_back), "加工类型销售单把 A4 选项放回来却没判红 ⇒ 是空判据"
+    a4_leak = page.replace(
+        "const effectiveSalesMedia: PrintMediaId = fabricOrder ? salesMedia : PRINT_TARGET_SPECS.sales.media",
+        "const effectiveSalesMedia: PrintMediaId = salesMedia",
+        1,
+    )
+    assert a4_leak != page, "issue #11086 连续纸强制注入未生效"
+    assert _order_page_problems(a4_leak), "加工类型销售单被本机 A4 偏好穿透却没判红 ⇒ 是空判据"
 
     # M5 红证：去掉坏值回落 ⇒ 红
     no_fallback = lib.replace("isSalesPrintMediaId(raw) ? raw : fallback", "raw === 'a4' ? 'a4' : 'a4'", 1)

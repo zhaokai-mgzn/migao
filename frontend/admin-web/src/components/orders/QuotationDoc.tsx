@@ -11,6 +11,8 @@ import { paperLineSubtotal } from '@/lib/order-amount'
 // 加工项 / 特殊加工取 processing-item-text 同一份取值口
 import { specialOptionsTextOf } from '@/lib/processing-item-text'
 import { buildQuotationDetailRows } from '@/lib/quotation-detail-rows'
+// 加工类型销售单共用同一份明细列清单（issue #11086）：一份定义、两份单据渲染
+import { QUOTATION_COLUMN_META, type QuotationColumn } from '@/lib/quotation-columns'
 // 工艺加工格：与加工单**共用**同一份取值/排版口（issue #11003）
 import { processingCraftCell, processingWashLines } from '@/lib/processing-craft-cell'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
@@ -171,27 +173,6 @@ interface QuotationDocProps {
    */
   processingOrder?: ProcessingOrder | null
 }
-
-/** 明细列元数据（key = 打印字段 id 后缀；label 为纸面列头） */
-const QUOTATION_COLUMN_META: {
-  key: string
-  label: string
-  width: number
-  align?: 'right'
-  nowrap?: boolean
-  bold?: boolean
-}[] = [
-  { key: 'curtainType', label: '帘种', width: 6 },
-  { key: 'size', label: '宽*高', width: 9, nowrap: true },
-  { key: 'processing', label: '工艺加工', width: 18, bold: true },
-  { key: 'spec', label: '门幅货号', width: 18 },
-  { key: 'material', label: '用料项目', width: 11 },
-  { key: 'meters', label: '用料数量', width: 9 },
-  { key: 'unitPrice', label: '单价', width: 10, align: 'right', nowrap: true },
-  { key: 'subtotal', label: '小计', width: 12, align: 'right', nowrap: true },
-]
-
-type QuotationColumn = (typeof QUOTATION_COLUMN_META)[number] & { pct: number }
 
 /**
  * 布料订单的报价单列（issue #11051）：没有帘种 / 宽*高 / 工艺加工 / 加工费；

@@ -192,6 +192,21 @@ vi.mock('@/components/orders', async (importOriginal) => {
       SalesDoc
     </div>
   ),
+  // issue #11086：加工类型销售单（报价单版式、仅针式一版）—— 本文件验入口/纸型接线，纸面内容由
+  // ProcessingSalesDoc.test.tsx 覆盖；替身暴露 printTarget / 纸型，测试才能验「加工销售单只有针式一版」
+  ProcessingSalesDoc: ({ printTarget, inline }: any) => (
+    <div
+      data-testid="processing-sales-doc"
+      data-media="continuous-241x140"
+      data-print-media="continuous-241x140"
+      data-inline={inline ? 'true' : undefined}
+      data-print-target={printTarget === 'sales' ? 'sales' : undefined}
+      className={printTarget === 'sales' ? 'processing-sales-print-area print-doc' : 'processing-sales-print-area'}
+    >
+      {printTarget === 'sales' && <style>{printPageRule('continuous-241x140')}</style>}
+      ProcessingSalesDoc
+    </div>
+  ),
   CloseOrderModal: ({ open }: any) => open ? <div data-testid="close-modal">CloseModal</div> : null,
   LogisticsForm: ({ open }: any) => open ? <div data-testid="logistics-form">LogisticsForm</div> : null,
   RefundOrderModal: ({ open, onConfirm }: any) =>
@@ -243,6 +258,17 @@ const mockOrder = {
     },
   ],
   processingItems: [],
+}
+
+/** issue #11086：布料单销售单保持原纸型选择（针式 / A4）；整单全部布料行才走布料版式 */
+const mockFabricOrder = {
+  ...mockOrder,
+  items: [
+    {
+      ...mockOrder.items[0],
+      processingInfo: { saleForm: '布料', sellingMethod: 'bulk_cut' },
+    },
+  ],
 }
 
 describe('OrderDetailPage', () => {
@@ -1382,10 +1408,9 @@ describe('OrderDetailPage', () => {
       expect(openSpy).not.toHaveBeenCalled()
       // 打印目标已置位 ⇒ 页级 HTML 实例带 data-print-target（只让销售单上纸）
       await waitFor(() =>
-        expect(document.querySelector('.sales-print-area[data-print-target="sales"]')).toHaveAttribute(
-          'data-print-media',
-          'continuous-241x140'
-        )
+        expect(
+          document.querySelector('.processing-sales-print-area[data-print-target="sales"]')
+        ).toHaveAttribute('data-print-media', 'continuous-241x140')
       )
       // 打印流水照记
       await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
@@ -1426,10 +1451,10 @@ describe('OrderDetailPage', () => {
   it('销售单纸型选择（issue #9868）：默认 241×140，切 A4 后预览 / SalesDoc / @page / 流水同步，并记住为下次默认', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     try {
-      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockFabricOrder, status: 'shipped', refundAmount: 0 } } })
       render(<OrderDetailPage />)
       const user = userEvent.setup()
-      await screen.findAllByText(mockOrder.orderNo)
+      await screen.findAllByText(mockFabricOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
       await user.click(screen.getByTestId('print-preview-doc-sales'))
 
@@ -1475,7 +1500,7 @@ describe('OrderDetailPage', () => {
       cleanup()
       render(<OrderDetailPage />)
       const user2 = userEvent.setup()
-      await screen.findAllByText(mockOrder.orderNo)
+      await screen.findAllByText(mockFabricOrder.orderNo)
       await user2.click(screen.getByTestId('order-print-entry'))
       await user2.click(screen.getByTestId('print-preview-doc-sales'))
       expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
@@ -1491,10 +1516,10 @@ describe('OrderDetailPage', () => {
 
   it('销售单纸型：本机记住的值是坏值 ⇒ 回落默认 241×140（不崩）', async () => {
     localStorage.setItem(SALES_PRINT_MEDIA_STORAGE_KEY, 'not-a-paper')
-    mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+    mockGetOrder.mockResolvedValue({ data: { data: { ...mockFabricOrder, status: 'shipped', refundAmount: 0 } } })
     render(<OrderDetailPage />)
     const user = userEvent.setup()
-    await screen.findAllByText(mockOrder.orderNo)
+    await screen.findAllByText(mockFabricOrder.orderNo)
     await user.click(screen.getByTestId('order-print-entry'))
     await user.click(screen.getByTestId('print-preview-doc-sales'))
     expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
@@ -1506,10 +1531,10 @@ describe('OrderDetailPage', () => {
   })
 
   it('纸型选择器只给销售单：默认报价单不出现，切销售单才出现（issue #9868 / #10945）', async () => {
-    mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+    mockGetOrder.mockResolvedValue({ data: { data: { ...mockFabricOrder, status: 'shipped', refundAmount: 0 } } })
     render(<OrderDetailPage />)
     const user = userEvent.setup()
-    await screen.findAllByText(mockOrder.orderNo)
+    await screen.findAllByText(mockFabricOrder.orderNo)
     await user.click(screen.getByTestId('order-print-entry'))
     // issue #10945：默认定位报价单（A4），无销售单纸型选择器
     expect(screen.queryByTestId('print-media-choice')).toBeNull()
@@ -1521,13 +1546,34 @@ describe('OrderDetailPage', () => {
     expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
   })
 
+  it('加工类型销售单只留针式一版（issue #11086）：没有 A4 选项、本机 A4 偏好不漏、走报价单版式', async () => {
+    localStorage.setItem(SALES_PRINT_MEDIA_STORAGE_KEY, 'a4')
+    mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+    render(<OrderDetailPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText(mockOrder.orderNo)
+    await user.click(screen.getByTestId('order-print-entry'))
+    await user.click(screen.getByTestId('print-preview-doc-sales'))
+    // 没有纸型选择器（加工销售单只有一版）
+    expect(screen.queryByTestId('print-media-choice')).toBeNull()
+    expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
+    const paper = within(screen.getByTestId('print-preview-paper'))
+    expect(paper.getByTestId('processing-sales-doc')).toHaveAttribute(
+      'data-media',
+      'continuous-241x140'
+    )
+    // 页级打印实例也是连续纸 / 报价单版式组件
+    expect(document.querySelector('.processing-sales-print-area')).toBeTruthy()
+    expect(document.querySelector('.sales-print-area')).toBeNull()
+  })
+
   it('联合打印里的销售单也遵守当前选择的纸型（issue #9868 / #10567）', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     try {
-      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockFabricOrder, status: 'shipped', refundAmount: 0 } } })
       render(<OrderDetailPage />)
       const user = userEvent.setup()
-      await screen.findAllByText(mockOrder.orderNo)
+      await screen.findAllByText(mockFabricOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
       await user.click(screen.getByTestId('print-preview-doc-sales'))
       await user.click(screen.getByTestId('print-media-option-a4'))
