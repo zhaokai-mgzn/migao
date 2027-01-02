@@ -72,6 +72,9 @@ def test_allowlist_is_exactly_the_c_end_writes():
     assert KF_WRITE_ALLOWLIST == {
         "order_create",
         "aftersale_create",
+        # 2027-01-02（issue #11079）：客户侧 AI 记忆管理页撤掉 ⇒ 个保法删除权的对话式出口
+        # （清空本人 + 当前端记忆）必须在 KF 通道可用。
+        "memory_manage",
     }
 
 

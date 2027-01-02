@@ -21,6 +21,7 @@ HR-001 员工列表 / CT-001 分类树 / CU-001 客户 / AS-001 售后工单 / S
    B 端专属工具不得出现在任何 C 端用例断言中。
 """
 # case_ids: CH-008, CH-010, CH-012, CH-013, CH-014, CH-015, CH-017, CH-024, CH-025, OR-012, ST-008, KN-001, KN-002, KN-008
+import ast
 import json
 import re
 import sys
@@ -69,11 +70,42 @@ MIBAO_ONLY_TOOLS = {
 
 
 def _skill_tools(skill_file: Path) -> set:
-    """解析 customer_*_skill.py 里的 CUSTOMER_*_TOOLS 列表字面量。"""
-    src = skill_file.read_text(encoding="utf-8")
-    m = re.search(r"^CUSTOMER_[A-Z_]+_TOOLS\s*=\s*(\[[^\]]*\])", src, re.M)
-    assert m, f"{skill_file.name} 未找到 CUSTOMER_*_TOOLS 定义"
-    return set(re.findall(r'"([^"]+)"', m.group(1)))
+    """解析 customer_*_skill.py 里的 CUSTOMER_*_TOOLS 列表字面量（AST，不扫正则）。
+
+    issue #11079 实测：旧实现用 `\\[[^\\]]*\\]` 取列表字面量 —— 列表体内的注释只要出现
+    `[a-z_]` 这类方括号，正则就在注释处截断，列表尾部工具静默丢失（`interact` 只是恰好
+    也被别的 skill 声明才没暴露；只绑在 customer_general 的新工具直接被判「源码没有」）。
+    """
+    tree = ast.parse(skill_file.read_text(encoding="utf-8"), filename=str(skill_file))
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        if not any(
+            isinstance(t, ast.Name) and re.fullmatch(r"CUSTOMER_[A-Z_]+_TOOLS", t.id)
+            for t in node.targets
+        ):
+            continue
+        if isinstance(node.value, (ast.List, ast.Tuple)):
+            return {
+                e.value for e in node.value.elts
+                if isinstance(e, ast.Constant) and isinstance(e.value, str)
+            }
+    raise AssertionError(f"{skill_file.name} 未找到 CUSTOMER_*_TOOLS 列表字面量定义")
+
+
+def test_skill_tools_parser_ignores_comment_brackets(tmp_path):
+    """注释里的方括号不得截断解析（issue #11079 类级固化）。"""
+    f = tmp_path / "customer_demo_skill.py"
+    f.write_text(
+        'CUSTOMER_DEMO_TOOLS = [\n'
+        '    # 说明里出现 [a-z_] 不应截断\n'
+        '    "alpha",\n'
+        '    # 尾部工具（旧正则丢的正是它）\n'
+        '    "beta",\n'
+        ']\n',
+        encoding="utf-8",
+    )
+    assert _skill_tools(f) == {"alpha", "beta"}
 
 
 def _xiaobu_real_toolset() -> set:

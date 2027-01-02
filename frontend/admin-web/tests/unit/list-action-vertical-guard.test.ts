@@ -48,7 +48,6 @@ const SINGLE_ACTION_SURFACES = [
   'src/app/(dashboard)/inbound-orders/page.tsx',
   'src/app/(dashboard)/knowledge/PlaybookPanel.tsx',
   'src/app/(dashboard)/production/pool/page.tsx',
-  'src/app/(dashboard)/settings/memories/page.tsx',
   'src/app/(dashboard)/shipments/page.tsx',
   'src/app/(dashboard)/stocktakes/page.tsx',
   'src/components/production-config/OperationPricePanel.tsx',

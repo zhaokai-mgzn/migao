@@ -269,7 +269,10 @@ async def finalize_turn(
 
     if skill_name in CREATION_SKILL_NAMES and not _ordering_withdrawn:
         success_markers = ("创建成功", "已创建", "下单成功", "工单已创建", "售后工单",
-                          "账号已创建", "角色已创建", "标签已添加", "已更新", "已添加")
+                          "账号已创建", "角色已创建", "标签已添加", "已更新", "已添加",
+                          # issue #11079：清空 AI 记忆是完整流程（执行后释放 pending 锁，
+                          # 否则「清空我的记忆」后短消息仍被锁在承载 skill）
+                          "已清空")
         cancel_markers = ("已取消", "已取消创建", "好的，已取消", "不创建了", "算了不买了")
         has_succeeded = any(kw in final_content for kw in success_markers)
         has_cancelled = any(kw in final_content for kw in cancel_markers)
