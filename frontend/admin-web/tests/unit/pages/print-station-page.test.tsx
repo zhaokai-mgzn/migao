@@ -211,7 +211,7 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
     },
   )
 
-  it('sales job（布料单）: SalesDoc 收到任务纸型（选 A4 就按 A4 版面出纸）', async () => {
+  it('sales job（布料单）: 老任务带 A4 也落连续纸，走报价单版式处理（issue #11098）', async () => {
     mockFetch({
       '/api/print/pages/tok': {
         jobId: 78,
@@ -234,8 +234,12 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
 
     render(<PrintPage />)
 
-    await waitFor(() => expect(screen.getByTestId('sales-doc')).toBeInTheDocument())
-    expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'a4')
+    await waitFor(() => expect(screen.getByTestId('processing-sales-doc')).toBeInTheDocument())
+    expect(screen.getByTestId('processing-sales-doc')).toHaveAttribute(
+      'data-media',
+      'continuous-241x140'
+    )
+    expect(screen.queryByTestId('sales-doc')).toBeNull()
   })
 
   it('sales job（加工类型）: 老任务带 A4 也落连续纸，走报价单版式处理（issue #11086）', async () => {

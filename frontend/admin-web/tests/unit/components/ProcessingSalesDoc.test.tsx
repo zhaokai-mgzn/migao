@@ -25,6 +25,7 @@ vi.mock('@/lib/print-fields-context', async () => {
 })
 
 import ProcessingSalesDoc from '@/components/orders/ProcessingSalesDoc'
+import { FABRIC_QUOTATION_COLUMN_META } from '@/lib/quotation-columns'
 import { DocHeaderProvider } from '@/lib/doc-header-context'
 import {
   assertNoPaperZeroFill,
@@ -195,5 +196,75 @@ describe('加工类型销售单 · 报价单版式（issue #11086）', () => {
       label: '单据：加工类型销售单 ProcessingSalesDoc',
       presence: ['缺值行 + 真 0 行'],
     })
+  })
+})
+
+describe('布料单销售单 · 与布料单报价单同列（issue #11098）', () => {
+  const fabricItem = (overrides: Partial<OrderItem> = {}) =>
+    buildItem({
+      id: 'fabric-1',
+      skuCode: '2659',
+      quantity: 40,
+      unitPrice: 12.5,
+      amount: 500,
+      subtotal: 500,
+      width: undefined,
+      height: undefined,
+      processingInfo: {
+        saleForm: '布料',
+        sellingMethod: 'bulk_cut',
+        colorName: '半糖蛋奶',
+        doorWidth: '2.8米',
+      },
+      ...overrides,
+    })
+
+  it('列头与布料报价单完全一致：售卖方式/门幅货号/用料项目/用料数量/单价/小计', () => {
+    const { container } = renderDoc(buildOrder({ items: [fabricItem()] }))
+    const headers = Array.from(container.querySelectorAll('th')).map((th) => th.textContent?.trim())
+    expect(headers).toEqual(FABRIC_QUOTATION_COLUMN_META.map((column) => column.label))
+    expect(headers).toEqual(['售卖方式', '门幅货号', '用料项目', '用料数量', '单价', '小计'])
+    const text = document.body.textContent || ''
+    expect(text).toContain('散剪')
+    expect(text).toContain('2.8米')
+    expect(text).toContain('2659—半糖蛋奶')
+    expect(text).toContain('面料')
+    expect(text).toContain('40米')
+    expect(text).toContain('12.50')
+    expect(text).toContain('500.00元')
+    expect(text).toContain('第1项/共1项')
+    expect(text).toContain('本项金额')
+    expect(text).not.toContain('安装位置')
+    expect(text).not.toContain('特殊加工')
+    expect(text).not.toContain('加工费')
+  })
+
+  it('整卷行：用料数量带卷数 × 卷长；布料单销售单仍是针式一版', () => {
+    const { container } = renderDoc(
+      buildOrder({
+        items: [
+          fabricItem({
+            quantity: 140,
+            unitPrice: 10,
+            amount: 1400,
+            subtotal: 1400,
+            rollCount: 2,
+            rollLengthM: 70,
+            processingInfo: {
+              saleForm: '布料',
+              sellingMethod: 'full_roll',
+              colorName: '半糖蛋奶',
+              doorWidth: '2.8米',
+            },
+          }),
+        ],
+      }),
+      { printTarget: 'sales' }
+    )
+    const text = document.body.textContent || ''
+    expect(text).toContain('整卷')
+    expect(text).toContain('140米（整卷 2 卷 × 70 米）')
+    const root = container.querySelector('.processing-sales-print-area') as HTMLElement
+    expect(root.getAttribute('data-print-media')).toBe('continuous-241x140')
   })
 })

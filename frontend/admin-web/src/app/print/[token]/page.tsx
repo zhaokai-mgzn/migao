@@ -30,7 +30,7 @@
  * 打印站没有商家 cookie，AuthProvider 不执行会话恢复、401 也不会被跳登录页。
  */
 import { useEffect, useMemo, useState } from 'react'
-import { QuotationDoc, SalesDoc, ProcessingSalesDoc, ProcessingDoc } from '@/components/orders'
+import { QuotationDoc, ProcessingSalesDoc, ProcessingDoc } from '@/components/orders'
 import TaskCardPrint from '@/components/production/TaskCardPrint'
 import { useRouteId } from '@/lib/use-route-id'
 import { toWashLabelInputs, washLabelCompanyTitle } from '@/lib/wash-label-content'
@@ -42,11 +42,9 @@ import { DocHeaderProvider } from '@/lib/doc-header-context'
 import { PrintFieldsProvider } from '@/lib/print-fields-context'
 import { pickDocHeader, type DocHeader } from '@/lib/doc-header'
 import { printPageBoxMm, printPageRule, type PrintMediaId } from '@/lib/print-media'
-import { isFabricOrder } from '@/lib/fabric-order'
 import { PRINT_ASSET_WAIT_MS, PRINT_TARGET_SPECS, type PrintTarget } from '@/lib/print-doc'
 import { loadPaymentQrcodesOnce, peekPaymentQrcodes } from '@/lib/use-payment-qrcodes'
 import type { Order, ProcessingOrder, ProductionPosition, User } from '@/types'
-import type { OrderShipmentRead } from '@/lib/sales-shipment'
 
 interface PrintPageInfo {
   jobId: number
@@ -120,7 +118,6 @@ export default function PrintPage() {
   const token = useRouteId('token')
   const [info, setInfo] = useState<PrintPageInfo | null>(null)
   const [order, setOrder] = useState<Order | null>(null)
-  const [shipments, setShipments] = useState<OrderShipmentRead | null>(null)
   const [processingOrder, setProcessingOrder] = useState<ProcessingOrder | null>(null)
   const [positions, setPositions] = useState<ProductionPosition[]>([])
   const [docHeaders, setDocHeaders] = useState<DocHeader[]>([])
@@ -162,10 +159,9 @@ export default function PrintPage() {
         }
       }
 
-      const [orderData, shipmentData, operations, processing, headerData, catalogData] =
+      const [orderData, operations, processing, headerData, catalogData] =
         await Promise.all([
           fetchJson<Order>(`/api/admin/orders/${pageInfo.orderId}`, accessToken),
-          fetchJson<OrderShipmentRead>(`/api/admin/orders/${pageInfo.orderId}/shipments`, accessToken),
           fetchJson<{ positions?: ProductionPosition[] }>(
             `/api/admin/production/orders/${pageInfo.orderId}/operations`,
             accessToken,
@@ -186,7 +182,6 @@ export default function PrintPage() {
         return
       }
       setOrder(orderData)
-      setShipments(shipmentData)
       setProcessingOrder(processing)
       setPositions(operations?.positions ?? [])
       // 抬头读不到 / 任务没记抬头 ⇒ 空数组 ⇒ 纸面回落登录态企业名（不阻断打印）
@@ -229,11 +224,9 @@ export default function PrintPage() {
     [companyName, processingOrder, order?.customerName, order?.items, positions, washLabelOptionGroups],
   )
 
-  // issue #11086：加工类型销售单只有针式一版 —— 老任务里带 A4 的也落到连续纸；
-  // 布料单销售单完全不动（仍按任务里的纸型）。
-  const fabricOrder = isFabricOrder(order?.items)
+  // issue #11086 / #11098：销售单只有针式一版 —— 老任务里带 A4 的也落到连续纸。
   const effectiveMedia: PrintMediaId = info
-    ? info.docTarget === 'sales' && !fabricOrder
+    ? info.docTarget === 'sales'
       ? PRINT_TARGET_SPECS.sales.media
       : (info.mediaId as PrintMediaId)
     : 'a4'
@@ -319,17 +312,14 @@ export default function PrintPage() {
         {target === 'quotation' && (
           <QuotationDoc order={order} processingOrder={processingOrder} printTarget="quotation" inline />
         )}
-        {target === 'sales' &&
-          (fabricOrder ? (
-            <SalesDoc order={order} shipments={shipments} media={media} processingOrder={processingOrder} />
-          ) : (
-            <ProcessingSalesDoc
-              order={order}
-              processingOrder={processingOrder}
-              printTarget="sales"
-              inline
-            />
-          ))}
+        {target === 'sales' && (
+          <ProcessingSalesDoc
+            order={order}
+            processingOrder={processingOrder}
+            printTarget="sales"
+            inline
+          />
+        )}
         {target === 'processing' && processingOrder && (
           <ProcessingDoc order={order} processingOrder={processingOrder} printTarget="processing" inline />
         )}

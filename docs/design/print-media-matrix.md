@@ -28,7 +28,7 @@
 | `label-50x140` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 150mm; margin: 0`（整幅出图，纸边即版心）；🔴 **纸型固定**（issue #10534 底部 +1cm；前版 #7979，2026-10-28 用户逐字「这样尺寸就能缩小到50*140」）—— 曾在 #7979 作废 #7816 的 150mm 与 #7776 的「纸长按内容撑开」；#7960 的 119mm 仍作废；#10534 以「底部 +1cm」恢复 150mm；**上留白 15mm / 下净空 25mm**（顶部 = 抬头首行距纸边；底部 = 码下沿距底部虚线；系统打印 `padding: 15mm 1.2mm 25mm` / 位图 `WASH_LABEL_TOP_BLANK_MM` + `WASH_LABEL_BOTTOM_CLEARANCE_MM`）；**二维码紧挨正文**（只隔 0.5mm 块距） | 否 | 1 | **11pt**（2026-10-27 客户要求 <120mm + 用户「字体小一号」；抬头 14pt） | **已实测（纸宽侧）**（#5646：容器 49.998mm 宽、正文右边界 48.799mm；点阵 150mm × 8 dots/mm = 1200px。150mm 扣掉上 15mm / 下 25mm ⇒ 可用 110mm，满字段 15 行 = 102.18mm（余 7.82mm ≈ 1.6 行），17 行起裁 ⇒ 文字块被裁、码永不被裁，见 §2 下方） |
 | `label-50x110-option` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 120mm; margin: 0`（整幅出图，纸边即版心）；🔴 **水洗唛「专属唛」专用短纸**（issue #8107 立 50×100 → **#8163 改 50×80** → **#10437 补字段后回到 50×110；#10534 底部 +1cm 后 50×120**）；与 `label-50x140` **同一台机、同一条 50mm 卷**，只有纸长不同 ⇒ 同一份出纸里靠 CSS **命名页** `@page wash-label-option` 并存。⛔ **不复用 `label-50x80`**（入库标签、`measurement = pending-field-measurement`：把水洗唛挂到待实测介质上会削弱几何证据）；旧 id `label-50x100` / `label-50x80-option` 已**退场** | 否 | 1 | **11pt**（同 `label-50x140`；抬头 14pt / 专属唛副标题 **16pt 加粗**、只印语义名 `余料带回` / `绑带`） | **已实测（纸宽侧同 `label-50x140`）**（点阵 120mm × 8 dots/mm = 960px；**留白取 8/18**：原来的上下各 15mm 是 140mm 纸的口径，50×80 时若仍按 15/15 就装不下内容 ⇒ 必然静默裁行；#10437 纸长回到 110mm，留白仍为 8/8；#10534 后改为 8/18；可用 120 − 8 − 18 = 94mm，抬头块 12.7mm（14pt + 16pt），满字段 **10 行** + 二维码 = 81.44mm ≤ 94mm（余 12.56mm），整张 ≈ 107.44mm ≤ 120mm，工艺折 1 行 = 86.10mm 仍装得下。预算真值两处：`wash-label-metrics.ts` 文件头 + `TaskCardPrint.tsx` 的【专属唛预算】段） |
 | `label-50x70` | 热敏 / 热转印（**工人端发货标签**，通道归 #7761/#7786） | `size: 50mm 70mm; margin: 0`（整幅出图）；🔴 **纸长按内容撑开**：宽度固定 50mm、长度由 `frontend/bmini-app/report-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` 按纸面内容算（70mm = **最短**，上限 150mm，issue #7776 仍对发货标签有效） | 否 | 1 | 9pt | **已实测**（#5646 纸宽侧；2026-10-25 纸长 60→70mm；点阵 560px = 最短 70mm） |
-| `continuous-241x140` | **针式点阵 + 连续纸 + 压感复写**（销售单系统打印自 issue #10567 起**回到 HTML `window.print()` 通道**，与其它单据一致；纸型自 issue #9868 起**可选**，默认本介质 / 可切 A4，见 §2.4） | `size: 241mm 140mm; margin: 0`（版面内缩 6mm 12mm 走容器 padding，2026-10-25）；`@page` 由 `printPageRule(media)` 从本行生成 | **是** | **3**（纸承担） | 9pt（**通用下限**，待实测） | 🚧 **待现场实测**（见 §5；含「边距 0 + 容器内缩」的真机对齐） |
+| `continuous-241x140` | **针式点阵 + 连续纸 + 压感复写**（销售单系统打印自 issue #10567 起**回到 HTML `window.print()` 通道**，与其它单据一致；销售单自 issue #11086 / #11098 起**统一只用本介质**（A4 场景打报价单），见 §2.4） | `size: 241mm 140mm; margin: 0`（版面内缩 6mm 12mm 走容器 padding，2026-10-25）；`@page` 由 `printPageRule(media)` 从本行生成 | **是** | **3**（纸承担） | 9pt（**通用下限**，待实测） | 🚧 **待现场实测**（见 §5；含「边距 0 + 容器内缩」的真机对齐） |
 
 
 🔴 **整张矩阵的 `@page` 上下边距都必须是 0**（issue #7309 立口径 → **2026-10-25 收口到全矩阵**；
@@ -195,41 +195,33 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
 - PDF 打印时的上下/左右偏移（预览纸框的 6mm 12mm 内缩已烘进截图图像，MediaBox 无边距）；
 - Chrome PDF 预览的「实际大小 / 适合页面」默认值与两联 140mm 撕线对齐。
 
-## 2.4 销售单纸型可选：针式连续纸 241×140（默认）/ A4（issue #9868，2026-12-15）
+## 2.4 销售单统一只留针式一版（issue #11086 / #11098，2027-01-02）
 
-**用户裁定（2026-12-15，逐字）**：「现在销售单不是走A4纸打印了吧，这种应该让用户可以选择打印格式比较好，
-万一其他客户想打印A4纸张呢」；同日补充：「搞个默认格式，然后可以切换就行了」「切换后就变成了默认格式」。
+**用户裁定（2027-01-02）**：#11086「销售单 A4 版本可以移除…如果需要 A4 版本完全可直接打印报价单」；
+#11098「布料单的销售单还有点问题，1，仍然没有移除A4版面，2.布料单的销售单的列可以和报价单的完全一致」。
 
 **形态**：
 
-- 销售单预览层（`PrintDocPreview`）出现「纸型」选择器（radiogroup，两个中文人话选项：
-  **针式连续纸 241×140** / **A4**；不露介质 id），随时可来回切；其它单据（报价单 / 加工单 / 水洗唛）
-  **不出现**选择器、行为逐字不变。
-- **默认 = 介质矩阵登记的销售单介质**（`PRINT_TARGET_SPECS.sales.media` = `continuous-241x140`）。
-- **切换后即成为新的默认**：本机 `localStorage` 记住（键 `migao.print.sales-media`，沿用
-  `print-printer.ts` 的 `migao.print.` 前缀；**不落服务端** —— 纸型是这台机器的外设事实）；
-  没有记录 / 坏值 / localStorage 不可用 ⇒ 回落 241×140，不崩。
-- **三处 media 同源**（`OrderDetail` 的 `salesMedia` 一处持有）：① 预览纸框 + 单据标签行读数
-  ② 预览里的 `SalesDoc`（`media={salesMedia}`，inline）③ 页级打印实例的 `SalesDoc`
-  （`media={salesMedia}`，`@page` 由 `printPageRule(media)` 生成）——issue #10567 起与其它单据同通道；
-  打印流水 `mediaId` 也跟当前选择。
-- **A4 与 241×140 都走 HTML 打印通道**（issue #10567）：`@page` 由介质矩阵 `printPageRule(media)`
-  生成（A4 ⇒ `@page { size: A4; margin: 0; }`）；`SalesDoc` 在非连续纸下**不再固定高度 /
-  `overflow:hidden`**，预览不裁内容，超出由既有纸面自检如实报（`measureSheets`）。
-- 联合打印（`batch`）里的销售单也遵守当前选择的 `salesMedia`。
-- 通用预览层只提供槽（`mediaOptions` / `onMediaChange` / `mediaOf`），**不写死销售单业务**。
+- 销售单（加工类型与布料单）**一律只保留针式连续纸 241×140 一版**：订单详情打印预览**不出现**
+  「纸型」选择器 / A4 选项（原 issue #9868 的针式 / A4 可切换与本机偏好已移除）；A4 场景直接打印报价单。
+- 销售单统一走报价单版式组件（`ProcessingSalesDoc`，仅针式连续纸，超出一联按套自然续印、后续联不重复抬头）：
+  - 加工类型：报价单 8 列（帘种｜宽*高｜工艺加工｜门幅货号｜用料项目｜用料数量｜单价｜小计）；
+  - 布料单：与布料单报价单共用同一份列清单 `FABRIC_QUOTATION_COLUMN_META`
+    （售卖方式｜门幅货号｜用料项目｜用料数量｜单价｜小计），明细行同源 `buildQuotationDetailRows(item, { fabric })`。
+- 其它单据（报价单 / 加工单 / 水洗唛）纸型不变；`PrintDocPreview` 的纸型槽保持通用
+  （`mediaOptions` / `onMediaChange` / `mediaOf`，仅在选项 > 1 时渲染选择器，**不写死销售单业务**）。
+- 打印站打印页 `/print/[token]` 的销售单一律落 `PRINT_TARGET_SPECS.sales.media`（老任务里的 A4 也落到连续纸）。
 
 **判据**：
 
-- 单测：`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx`（选择器可访问性 / 只渲染调用方给的选项 /
-  A4 纸框 210×297mm / `mediaOf` 标签读数）、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`
-  （默认 241×140；切 A4 后预览纸框 / `SalesDoc` / 单据标签 / `@page` / 流水同步；重挂载后
-  A4 成为默认；坏值回落；其它 target 无选择器；联合打印遵守选择）、
-  `frontend/admin-web/tests/unit/lib/sales-print-media.test.ts`（本机偏好读写 / 坏值 / 抛错不崩）。
-- 真实 Chrome e2e：`tests/e2e/specs/orders/print-preview.spec.ts` 的「①-4」（切 A4 ⇒ 纸框 210×297mm +
-  `@page { size: A4; margin: 0; }`；刷新后 A4 仍是默认；切回 241×140 ⇒ `@page { size: 241mm 140mm; margin: 0; }`）。
-- 类级守卫：`tests/unit_ci_workflows/test_sales_print_media_choice.py`（M1~M7 含注入式红证：
-  页级 / 预览 SalesDoc 不跟选择走 / 预览 SalesDoc 不传 media / `@page` 不来自矩阵 / A4 仍被连续纸定高裁剪 ⇒ 红）。
+- 单测：`frontend/admin-web/tests/unit/components/ProcessingSalesDoc.test.tsx`（加工 / 布料两版列头、续联、
+  与报价单同源）、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（无纸型选择器；预览 / 页级实例 /
+  打印流水都是连续纸；布料单也走报价单版式组件）、`frontend/admin-web/tests/unit/pages/print-station-page.test.tsx`
+  （打印页强制连续纸）、`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx`（通用纸型槽）。
+- 真实 Chrome e2e：`tests/e2e/specs/orders/print-preview.spec.ts` 的「①-4」（无纸型选择器 / A4 选项，
+  `@page { size: 241mm 140mm; margin: 0; }`）。
+- 类级守卫：`tests/unit_ci_workflows/test_sales_print_media_choice.py`（M1~M8 含注入式红证：
+  纸型选择 / 本机偏好回潮、打印页不强制连续纸、布料单销售单列与报价单不同源 ⇒ 红）。
 
 ## 3. 分层（三层，别混）
 
@@ -243,7 +235,8 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
 | ⑥ 打印入口（商家可见面） | **一份单据只有一个入口**，且与订单状态**解耦**。<br>**订单详情页**只有一个「打印」（页面级，不在任何状态分支里），进来后在自检层顶部以**单据标签**选（销售单 / 报价单 / 发货单）—— 加工单（A4）**不在**这里（issue #7870）。<br>**加工单生产明细页**（`/processing-orders/{id}/production`）同样只有一个「打印」，单据标签 = **水洗唛 / 加工单**（加工单读订单详情 DTO，需 `order:detail`；无该码的岗位只有水洗唛）。先预览再出纸 | `OrderDetail.tsx` 的 `ORDER_PRINT_DOCS` + `processing-orders/[id]/production/page.tsx` 的 `printDocs`（各自**一处**声明）+ `PrintDocPreview.tsx` 的 `docs` / `onSelect` | `tests/unit_ci_workflows/test_order_print_entry_matrix.py`（G1~G8）+ `frontend/admin-web/tests/unit/pages/order-detail.test.tsx` + `frontend/admin-web/tests/unit/pages/processing-orders-production.test.tsx` |
 
 🔴 **介质是参数，不是复制粘贴出来的页面**：同一份字段映射可以落不同介质 ⇒
-`SalesDoc` 把介质做成 **prop**（缺省三联纸，可切 A4）。判据两条：
+历史基线 `SalesDoc` 把介质做成 **prop**（缺省三联纸）；销售单自 issue #11098 起统一为
+`ProcessingSalesDoc` 的针式连续纸一版。判据两条：
 ① 「切介质后逐格取值逐字相同」（`SalesDoc.test.tsx`）；
 ② 「列清单全仓唯一」（C5，复制一份映射 ⇒ 红）。
 
