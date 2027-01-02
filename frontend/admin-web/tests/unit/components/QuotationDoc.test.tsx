@@ -189,11 +189,23 @@ const rowCells = (index = 0): string[] =>
   ).map((td) => td.textContent?.trim() ?? '')
 const feeCellText = (index = 0): string => {
   const set = doc()!.querySelectorAll('.quotation-set')[index]
-  const first = rowCells(index)[6] ?? ''
-  const rest = Array.from(set?.querySelectorAll('tbody tr') ?? [])
-    .filter((tr) => tr.querySelectorAll('td').length === 3)
-    .map((tr) => tr.querySelectorAll('td')[2]?.textContent?.trim() ?? '')
-  return [first, ...rest].filter((line) => line !== '').join('\n')
+  const rows = Array.from(set?.querySelectorAll('tbody tr') ?? [])
+  const cells = rows.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent?.trim() ?? ''))
+  return cells
+    .map((row) => {
+      const isFirst = row.length === 8
+      const material = isFirst ? row[4] : row[0]
+      const meters = isFirst ? row[5] : row[1]
+      const price = isFirst ? row[6] : row[2]
+      const subtotal = isFirst ? row[7] : row[3]
+      if (!material) return subtotal
+      if (meters && price && price !== '—' && subtotal && subtotal !== '—') {
+        return `${meters} × ${price} = ${subtotal}`
+      }
+      return `${meters} ${subtotal}`
+    })
+    .filter((line) => line !== '')
+    .join('\n')
 }
 
 describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
@@ -363,15 +375,15 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(text).toContain('第3套/共3套')
     })
 
-    it('7 列表头齐全且列序 = 帘种/宽*高/工艺加工/门幅货号/用料项目/用料数量/费用（issue #11048）', () => {
+    it('8 列表头齐全且列序 = 帘种/宽*高/工艺加工/门幅货号/用料项目/用料数量/单价/小计（issue #11053）', () => {
       render(<QuotationDoc order={buildOrder()} />)
-      const expected = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料项目', '用料数量', '费用']
+      const expected = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料项目', '用料数量', '单价', '小计']
       for (const col of expected) {
         expect(screen.getAllByText(col).length).toBeGreaterThanOrEqual(1)
       }
       const head = doc()!.querySelector('.quotation-set thead tr') as HTMLElement
       expect(Array.from(head.querySelectorAll('th')).map((th) => th.textContent?.trim())).toEqual(expected)
-      expect(head.querySelectorAll('th')).toHaveLength(7)
+      expect(head.querySelectorAll('th')).toHaveLength(8)
       expect(screen.queryByText('品名')).toBeNull()
       expect(screen.queryByText('部位')).toBeNull()
       expect(screen.queryByText('组件')).toBeNull()
@@ -392,7 +404,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       const text = docText()
       expect(text).not.toContain('布艺遮光帘A')
       const cells = rowCells()
-      expect(cells).toHaveLength(7)
+      expect(cells).toHaveLength(8)
       expect(cells[0]).toBe('布帘')
       expect(cells[1]).toBe('3.2×2.6米')
       expect(cells[2]).not.toContain('制作工艺：')
@@ -404,7 +416,8 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(cells[3]).toBe('2.8米\n0012—米白')
       expect(cells[4]).toBe('主布')
       expect(cells[5]).toBe('12.5米')
-      expect(feeCellText()).toContain('12.5米 × 100.00 = 1,250.00元')
+      expect(cells[6]).toBe('100.00')
+      expect(cells[7]).toBe('1,250.00元')
     })
 
     it('🔴 红证（issue #7527）：工艺行已退场 —— 纸面不出现「工艺」行、部位与算料文案', () => {
@@ -916,7 +929,8 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         '门幅货号',
         '用料项目',
         '用料数量',
-        '费用',
+        '单价',
+        '小计',
       ])
       expect(doc().querySelectorAll('[data-testid^="quotation-set-processing-"]')).toHaveLength(0)
       expect(dataTables(doc()).every((table) => collectTableIntegrity([table]).length === 1)).toBe(true)
@@ -1740,15 +1754,16 @@ describe('报价单用料 / 费用拆行（issue #11039）', () => {
       '2.8米\n0012—米白',
       '主布',
       '11.3米',
-      '11.3米 × 100.00 = 1,130.00元',
+      '100.00',
+      '1,130.00元',
     ])
     expect(rows[0].querySelectorAll('td')[0]?.getAttribute('rowspan')).toBe('4')
     expect(rows[1].textContent).toContain('加工费')
-    expect(rows[1].textContent).toContain('12.5米 × 10.00 = 125.00元')
+    expect(feeCellText()).toContain('12.5米 × 10.00 = 125.00元')
     expect(rows[2].textContent).toContain('接高布带')
-    expect(rows[2].textContent).toContain('0.8米 × 100.00 = 80.00元')
+    expect(feeCellText()).toContain('0.8米 × 100.00 = 80.00元')
     expect(rows[3].textContent).toContain('布绑带')
-    expect(rows[3].textContent).toContain('0.4米 × 100.00 = 40.00元')
+    expect(feeCellText()).toContain('0.4米 × 100.00 = 40.00元')
   })
 })
 
@@ -1791,14 +1806,14 @@ describe('报价单费用项目逐行展示（issue #11044）', () => {
     expect(rows).toHaveLength(5)
     expect(rows[0].textContent).toContain('主布')
     expect(rows[1].textContent).toContain('加工费')
-    expect(rows[1].textContent).toContain('13.3米 × 10.00 = 133.00元')
+    expect(feeCellText()).toContain('13.3米 × 10.00 = 133.00元')
     expect(rows[2].textContent).toContain('余料带回-布')
     expect(rows[2].textContent).toContain('1套')
     expect(rows[2].textContent).toContain('0.00元')
     expect(rows[3].textContent).toContain('布绑带')
-    expect(rows[3].textContent).toContain('1套 × 3.00 = 3.00元')
+    expect(feeCellText()).toContain('1套 × 3.00 = 3.00元')
     expect(rows[4].textContent).toContain('安装费')
-    expect(rows[4].textContent).toContain('2套 × 50.00 = 100.00元')
+    expect(feeCellText()).toContain('2套 × 50.00 = 100.00元')
     const bodyText = doc()!.querySelector('.quotation-set tbody')?.textContent ?? ''
     expect(bodyText).not.toContain('加工费：')
     expect(bodyText).not.toContain('特殊加工：')
@@ -1931,12 +1946,12 @@ describe('布料订单的报价单版式（issue #11051）', () => {
       ...overrides,
     })
 
-  it('列头 = 售卖方式/门幅货号/用料项目/用料数量/费用；无帘种/宽*高/工艺加工', () => {
+  it('列头 = 售卖方式/门幅货号/用料项目/用料数量/单价/小计；无帘种/宽*高/工艺加工', () => {
     render(<QuotationDoc order={buildOrder({ items: [fabricItem()] })} />)
     const head = Array.from(doc().querySelectorAll('.quotation-set thead tr th')).map((th) =>
       th.textContent?.trim()
     )
-    expect(head).toEqual(['售卖方式', '门幅货号', '用料项目', '用料数量', '费用'])
+    expect(head).toEqual(['售卖方式', '门幅货号', '用料项目', '用料数量', '单价', '小计'])
     expect(head).not.toContain('帘种')
     expect(head).not.toContain('宽*高')
     expect(head).not.toContain('工艺加工')
@@ -1944,7 +1959,8 @@ describe('布料订单的报价单版式（issue #11051）', () => {
     expect(text).toContain('散剪')
     expect(text).toContain('面料')
     expect(text).toContain('40米')
-    expect(text).toContain('40米 × 12.50 = 500.00元')
+    expect(text).toContain('12.50')
+    expect(text).toContain('500.00元')
     expect(text).toContain('第1项/共1项')
     expect(text).not.toContain('加工费')
     expect(text).not.toContain('安装位置')
@@ -1984,6 +2000,6 @@ describe('布料订单的报价单版式（issue #11051）', () => {
     const head = Array.from(firstSet?.querySelectorAll('th') ?? []).map((th) =>
       th.textContent?.trim()
     )
-    expect(head).toEqual(['帘种', '宽*高', '工艺加工', '门幅货号', '用料项目', '用料数量', '费用'])
+    expect(head).toEqual(['帘种', '宽*高', '工艺加工', '门幅货号', '用料项目', '用料数量', '单价', '小计'])
   })
 })
