@@ -1821,6 +1821,55 @@ describe('报价单费用项目逐行展示（issue #11044）', () => {
   })
 })
 
+describe('报价单主布用料取 fabric_meters（issue #11056）', () => {
+  it('数量与 fabric_meters 不一致时，主布用料以 fabric_meters 扣额外用料为准，与加工费米数一致', () => {
+    render(
+      <QuotationDoc
+        order={buildOrder({
+          items: [
+            buildItem({
+              quantity: 7.3,
+              unitPrice: 100,
+              amount: 710,
+              subtotal: 710,
+              processingFee: 46.9,
+              processingInfo: {
+                curtainType: '布帘',
+                colorName: '米白',
+                doorWidth: '2.8',
+                fabric_meters: 7.1,
+                calcExtras: [
+                  { type: 'extra_material', label: '绑带', extra_meters: 0.4 },
+                ],
+                processingFeeDetail: {
+                  composition: '定型+韩褶',
+                  unit_price: 7,
+                  meters: 6.7,
+                  amount: 46.9,
+                  special_options: [],
+                  special_options_total: 0,
+                  manual_fee_rows: [],
+                  manual_fee_total: 0,
+                  fee_source: 'matched',
+                },
+              },
+            }),
+          ],
+        })}
+      />
+    )
+    const rows = Array.from(doc()!.querySelectorAll('.quotation-set tbody tr'))
+    expect(rows).toHaveLength(3)
+    expect(rows[0].textContent).toContain('主布')
+    expect(rows[0].textContent).toContain('6.7米')
+    expect(rows[0].textContent).not.toContain('6.9米')
+    expect(rows[1].textContent).toContain('加工费')
+    expect(rows[1].textContent).toContain('6.7米')
+    expect(rows[2].textContent).toContain('绑带')
+    expect(rows[2].textContent).toContain('0.4米')
+  })
+})
+
 describe('报价单用料列左对齐（issue #10945）', () => {
   it('「用料项目」「用料数量」表头与单元格内容在框内左对齐（不是右对齐）', () => {
     render(<QuotationDoc order={buildOrder()} />)
