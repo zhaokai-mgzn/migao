@@ -1833,8 +1833,7 @@ def build_quote(
     join_width_m: Optional[float] = None,
     join_band_requested: bool = False,
     derive_plan_config: bool = False,
-    calc_rules: Optional[List[Dict[str, Any]]] = None,
-    join_band_force: bool = False,
+    calc_rules: Optional[List[Dict[str, Any]]] = None, join_band_force: bool = False,
 ) -> Dict[str, Any]:
     """构建完整报价单。
 
