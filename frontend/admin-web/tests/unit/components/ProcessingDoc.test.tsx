@@ -310,7 +310,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     )
     expect(cells.slice(0, PROCESSING_DOC_COLUMNS.length)).toEqual([
       '布帘', // 帘种（issue #9989，第一列；`orderItemCurtainType` 唯一取值口）
-      '3.2×2.6米', // 宽*高（issue #10166：与水洗唛同一取值口）
+      '3.2*2.6米', // 宽*高（issue #10166：与水洗唛同一取值口）
       '韩褶 · 定高买宽', // 工艺加工（issue #11003 / #11012：与报价单同口径，不追加补充行）
       '2.8米\n0012—米白', // 门幅货号（门幅 + 货号—颜色）
       '主布', // 用料项目（issue #11061）
@@ -983,7 +983,7 @@ describe('ProcessingDoc 用料列单位（issue #6901 / #10024）', () => {
  * 🔴 加工单**有意接受**的信息收敛：车间认「定高买宽 / 双开 / 定型」看水洗唛或屏幕（issue #7909 已登记）。
  */
 describe('水洗唛信息上单据：尺寸 / 褶法（issue #10166）', () => {
-  it('🔴 尺寸列 = 宽高（同水洗唛 `3.2×2.6米`）、褶法列 = 快照公式 + 折数；尺寸不换行且列宽 ≥12%', () => {
+  it('🔴 尺寸列 = 宽高（同水洗唛 `3.2*2.6米`）、褶法列 = 快照公式 + 折数；尺寸不换行且列宽 ≥12%', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
@@ -998,7 +998,7 @@ describe('水洗唛信息上单据：尺寸 / 褶法（issue #10166）', () => {
         })}
       />
     )
-    expect(cellText('processing-doc-size')).toBe('3.2×2.6米')
+    expect(cellText('processing-doc-size')).toBe('3.2*2.6米')
     expect(cellText('processing-doc-combo')).toContain('韩褶公式（52折）')
     const size = document.querySelector('[data-testid="processing-doc-size"]')
     expect(size?.className).toContain('whitespace-nowrap')
@@ -1043,7 +1043,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     expect(cellText('processing-doc-curtain-type')).toBe('布帘')
     expect(doc()?.textContent).not.toContain('品名')
     expect(document.querySelector('[data-testid="processing-doc-craft"]')).toBeNull()
-    expect(doc()?.textContent).toContain('3.2×2.6米')
+    expect(doc()?.textContent).toContain('3.2*2.6米')
     expect(doc()?.textContent).not.toContain('加工类型：')
   })
 

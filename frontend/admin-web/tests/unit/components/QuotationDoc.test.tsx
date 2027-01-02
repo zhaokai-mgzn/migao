@@ -406,7 +406,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       const cells = rowCells()
       expect(cells).toHaveLength(8)
       expect(cells[0]).toBe('布帘')
-      expect(cells[1]).toBe('3.2×2.6米')
+      expect(cells[1]).toBe('3.2*2.6米')
       expect(cells[2]).not.toContain('制作工艺：')
       expect(cells[2]).not.toContain('加工项：')
       expect(cells[2]).toContain('定高买宽')
@@ -479,13 +479,13 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
 
     it('尺寸 = width × height（米）', () => {
       render(<QuotationDoc order={buildOrder()} />)
-      expect(docText()).toContain('3.2×2.6米')
+      expect(docText()).toContain('3.2*2.6米')
     })
 
     it('宽或高缺值 ⇒ 不印该栏（不印 0×0、不印 undefined）', () => {
       render(<QuotationDoc order={buildOrder({ items: [buildItem({ width: undefined })] })} />)
       expect(docText()).not.toContain('undefined')
-      expect(docText()).not.toContain('×2.6')
+      expect(docText()).not.toContain('*2.6')
     })
 
     it('制作工艺上纸（加工类型 / 打开方式 / 用料公式…）；不再有单独的工艺行', () => {
@@ -757,7 +757,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
   //    ⚠️ 销售单（三联纸）仍走商品行下方子行，不在本单范围。
   // ══════════════════════════════════════════════════════════════════════════════
   describe('⑬ 尺寸改宽*高、褶法列退场、褶数/档位括号展示（issue #10903）', () => {
-    it('🔴 宽*高列 = 3.2×2.6米；褶数（52折）展示在韩褶后；褶法列不再存在', () => {
+    it('🔴 宽*高列 = 3.2*2.6米；褶数（52折）展示在韩褶后；褶法列不再存在', () => {
       render(
         <QuotationDoc
           order={buildOrder({
@@ -778,7 +778,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       )
       const row = doc()!.querySelector('.quotation-set tbody tr') as HTMLElement
       const cells = Array.from(row.querySelectorAll('td')).map((td) => td.textContent?.trim())
-      expect(cells[1]).toBe('3.2×2.6米')
+      expect(cells[1]).toBe('3.2*2.6米')
       expect(cells[2]).toContain('韩褶公式（52折）')
       expect(cells[2]).not.toContain('韩褶（52折）')
       expect(cells[2]).not.toContain('褶法')
@@ -1750,7 +1750,7 @@ describe('报价单用料 / 费用拆行（issue #11039）', () => {
     expect(rows).toHaveLength(4)
     expect(Array.from(rows[0].querySelectorAll('td')).map((td) => td.textContent?.trim())).toEqual([
       '布帘',
-      '3.2×2.6米',
+      '3.2*2.6米',
       '接高布带: 0.8米 · 布绑带: 0.4米',
       '2.8米\n0012—米白',
       '主布',
