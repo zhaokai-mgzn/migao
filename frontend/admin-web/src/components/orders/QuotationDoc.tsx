@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { installRoomText } from '@/lib/install-info'
-import { buildFabricExtraMaterials } from '@/lib/fabric-extra-display'
+import { buildFabricMaterialRows, fabricTotalMeters } from '@/lib/fabric-extra-display'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 // 布料订单（整单布料行）的售卖方式 / 整卷补充（issue #11051）
 import { fabricRollNote, fabricSellingMethodOf, isFabricOrder } from '@/lib/fabric-order'
@@ -592,17 +592,16 @@ function SetBlock({
   }
   const combinationFee = processingFee - manualFeeTotal - specialFee
   // issue #11042：用料拆成「用料项目 / 用料数量」两列，每个用料项目在费用列显示 数量 × 单价
-  const extraMaterials = buildFabricExtraMaterials(item)
   // issue #11056：用料以落库 fabric_meters 为准（数量可能含其它口径，不能直接当布料米数）
-  const info = (item.processingInfo ?? {}) as Record<string, unknown>
-  const totalMeters =
-    numberOrNull(info.fabric_meters ?? info.fabricMeters) ?? numberOrNull(item.quantity)
+  const totalMeters = fabricTotalMeters(item)
+  const materialRows = buildFabricMaterialRows(item, fabric ? '面料' : '主布')
+  const mainMeters = materialRows[0]?.meters ?? null
+  const extraMaterials = materialRows.slice(1)
   const unitPrice = numberOrNull(item.unitPrice)
-  const extraMeters = extraMaterials.reduce((sum, row) => sum + row.meters, 0)
-  const mainMeters = totalMeters === null ? null : Math.max(0, totalMeters - extraMeters)
+  const extraMeters = extraMaterials.reduce((sum, row) => sum + (row.meters ?? 0), 0)
   const roundMoney = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100
   const extraAmounts = extraMaterials.map((row) =>
-    unitPrice === null ? null : roundMoney(row.meters * unitPrice)
+    unitPrice === null || row.meters === null ? null : roundMoney(row.meters * unitPrice)
   )
   const totalFabricAmount =
     fabricSubtotal(item) ??
@@ -631,7 +630,7 @@ function SetBlock({
     ...extraMaterials.map((row, index) => ({
       key: row.key,
       label: row.label,
-      text: `${formatMeters(row.meters)}米`,
+      text: `${formatMeters(row.meters ?? 0)}米`,
       price: unitPrice,
       amount: extraAmounts[index],
     })),
