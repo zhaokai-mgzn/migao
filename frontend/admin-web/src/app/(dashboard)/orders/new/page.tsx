@@ -90,6 +90,7 @@ import {
   type OrderItemFormData,
   type ProcessingItem,
   type Product,
+  type SellingMethod,
 } from '@/types'
 import { orderToEditLines, mergeProcessingInfoForEdit } from '@/lib/order-edit-prefill'
 import {
@@ -125,6 +126,7 @@ import {
   calcInputOf,
   createEmptyLineItem,
   defaultRollLengthOf,
+  defaultSellingMethodOf,
   deriveProcessingQty,
   doorWidthParamsOf,
   doorWidthParamsSignature,
@@ -137,6 +139,7 @@ import {
   recommendedItemNamesOf,
   requantifyProcessing,
   rollFieldsOf,
+  rollQuantityOf,
   withRecommendedItemDefaults,
 } from '@/lib/order-create/calc'
 import { ProductGroupBlock } from '@/components/orders/order-create/ProductGroupBlock'
@@ -837,6 +840,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       }
       // 行补丁：数量 / 单价（只来自 SKU）/ 唯一规格时的颜色与门幅；门幅**不在这里**（判据 5）
       const patch = recognizedLinePatchOf(entry, detail.skus ?? [])
+      const defaultMethod = defaultSellingMethodOf(detail)
       setLineItems((prev) => [
         ...prev,
         {
@@ -844,12 +848,16 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           product: detail,
           processingItems: processingCatalog,
           skuAutoSelected: patch.selectedSku !== null,
+          // 售卖方式（issue #11055）：识别建出来的行同样按商品口径默认；整卷缺卷数 ⇒ 数量先归 0
+          sellingMethod: defaultMethod,
+          rollCount: null,
           // 整卷售卖（issue #5846）：识别建出来的行同样默认带出商品卷长
           rollLengthM: defaultRollLengthOf(detail),
           // #9688 D-3：图上那一行原文（如「客厅 星空全遮光窗帘」）与所选商品名不同时，
           // 把原文留在行的部位备注里 —— 否则「哪一行对应哪个房间」落单后不可见。
           ...((remark) => (remark ? { remark } : {}))(originalLineRemarkOf(entry.name, picked.name)),
           ...patch,
+          ...(defaultMethod === 'full_roll' ? { quantity: 0 } : {}),
         },
       ])
       resolve({ productId: picked.id, label: picked.name })
@@ -1204,13 +1212,21 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       if (form !== SALE_FORM_FABRIC) {
         return prev.map((l) => {
           if (l.groupId !== groupId) return l
-          const next: OrderLineItem = { ...l, saleForm: form }
+          const next: OrderLineItem = {
+            ...l,
+            saleForm: form,
+            // 成品帘不是卖布行：售卖方式 / 卷数字段清空（issue #11055，不把布料的售卖方式带给帘行）
+            sellingMethod: undefined,
+            rollCount: null,
+            rollLengthM: null,
+          }
           // 布料 ⇒ 成品帘：推荐组合按帘体重新预选（布料组整组无加工 ⇒ 切回来要把默认补回来；
           // 商家撤过的那一位有手改留痕 ⇒ 不会被勾回）- 2026-09-28
           return { ...next, selectedProcessing: withRecommendedItemDefaults(next) }
         })
       }
       const at = prev.findIndex((l) => l.groupId === groupId)
+      const defaultMethod = defaultSellingMethodOf(groupLines[0].product)
       const kept: OrderLineItem = {
         ...groupLines[0],
         saleForm: form,
@@ -1227,6 +1243,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         processingFeeOverride: null,
         // 布料单无加工 ⇒ 本单手工加工费组合行一并清掉（issue #9835 第 2 项）
         processingFeeManualRows: [],
+        // 售卖方式（issue #11055）：按商品口径默认（散剪优先；只支持整卷才默认整卷）
+        sellingMethod: defaultMethod,
+        rollCount: null,
+        rollLengthM: defaultRollLengthOf(groupLines[0].product),
+        ...(defaultMethod === 'full_roll' ? { quantity: 0 } : {}),
       }
       const next = prev.filter((l) => l.groupId !== groupId)
       next.splice(at, 0, kept)
@@ -1394,6 +1415,9 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         productLoading: next.productLoading,
         unitPrice: next.unitPrice,
         processingItems: next.processingItems,
+        // 售卖方式（issue #11055）：换商品 ⇒ 按新商品的 sellingMethods 重新给默认
+        sellingMethod: defaultSellingMethodOf(next.product),
+        quantity: defaultSellingMethodOf(next.product) === 'full_roll' ? 0 : 1,
         // 整卷售卖（issue #5846）：换商品 ⇒ 卷数**清空**（旧商品的卷数不属于新商品），
         // 每卷米数**重新带出**新商品的卷长（默认值，用户可在行上改）
         rollCount: null,
@@ -1548,6 +1572,49 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         qty,
         Number(line.calc?.plan?.join_band_pieces)
       ),
+    })
+  }
+
+  /**
+   * 布料行**售卖方式**（issue #11055）：散剪 ↔ 整卷。
+   * - 整卷：卷数 × 每卷米数 ⇒ 数量（自动算；缺值先归 0，由校验拦住）；
+   * - 散剪：清掉卷数字段（隐藏后不得带进 payload），数量回到按米手填。
+   */
+  const handleSellingMethodChange = (lineId: string, method: SellingMethod) => {
+    updateLineItem(lineId, (it) => {
+      if (method === 'full_roll') {
+        const rollLengthM = it.rollLengthM ?? defaultRollLengthOf(it.product)
+        return {
+          sellingMethod: method,
+          rollLengthM,
+          quantity: rollQuantityOf(it.rollCount, rollLengthM) ?? 0,
+        }
+      }
+      return {
+        sellingMethod: method,
+        rollCount: null,
+        rollLengthM: defaultRollLengthOf(it.product),
+      }
+    })
+  }
+
+  /** 整卷：卷数变化 ⇒ 数量 = 卷数 × 每卷米数（issue #11055，与入库单同口径） */
+  const handleRollCountChange = (lineId: string, n: number | null) => {
+    updateLineItem(lineId, (it) => {
+      if (it.sellingMethod === 'full_roll') {
+        return { rollCount: n, quantity: rollQuantityOf(n, it.rollLengthM) ?? 0 }
+      }
+      return { rollCount: n }
+    })
+  }
+
+  /** 整卷：每卷米数变化 ⇒ 数量 = 卷数 × 每卷米数（issue #11055） */
+  const handleRollLengthChange = (lineId: string, n: number | null) => {
+    updateLineItem(lineId, (it) => {
+      if (it.sellingMethod === 'full_roll') {
+        return { rollLengthM: n, quantity: rollQuantityOf(it.rollCount, n) ?? 0 }
+      }
+      return { rollLengthM: n }
     })
   }
 
@@ -1986,8 +2053,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         width: Number(l.width),
         height: Number(l.height),
         ...(l.sellingMethod ? { sellingMethod: l.sellingMethod } : {}),
-        ...(l.rollCount !== null ? { rollCount: l.rollCount } : {}),
-        ...(l.rollLengthM !== null ? { rollLengthM: l.rollLengthM } : {}),
+        ...rollFieldsOf(l),
         processingInfo: processingInfoOfLine(l),
       })),
     }),
@@ -2600,6 +2666,17 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       if (typeof line.rollLengthM === 'number' && line.rollLengthM <= 0) {
         e[`${prefix}_rollLengthM`] = '每卷米数必须大于 0'
       }
+      // 整卷（issue #11055）：卷数 / 每卷米数是必填（数量由两者相乘自动算）
+      if (line.sellingMethod === 'full_roll') {
+        if (line.rollCount === null) {
+          e[`${prefix}_rollCount`] = '整卷请填写卷数'
+        } else if (line.rollCount === 0) {
+          e[`${prefix}_rollCount`] = '卷数必须大于 0'
+        }
+        if (line.rollLengthM === null) {
+          e[`${prefix}_rollLengthM`] = '整卷请填写每卷米数'
+        }
+      }
       // ⚠️ issue #4874：原「带纱帘 ⇒ 纱帘单价必填」的校验已随 `布帘+纱帘` 档**整体删除**
       // （帘体不再有该档；独立纱帘组那一行的单价由既有的「单价须大于 0」兜住）。
     })
@@ -2670,11 +2747,10 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           productName: line.persistedProductName || line.product!.name,
           quantity: Number(line.quantity),
           unitPrice: Number(line.unitPrice),
-          // 整卷售卖（issue #5846）：**成对**进 payload，且**只在卷数填了**时进 ——
-          // 卷数留空 ⇒ 两个键都不出现（服务端按货号卷长派生，请求体与改造前**逐字节相同**）。
-          // ⚠️ 半对（只有卷数）在这里就**不发**：服务端会 422，但那是兜底；能拦住就别发一份必被拒的单。
+          // 整卷售卖（issue #5846 / #11055）：卷数字段只在整卷模式下由页面维护；
+          // 散剪切换时已清掉（隐藏字段不进 payload）；改单保留原单字段（三态口径不变）。
           ...rollFieldsOf(line),
-          // 修改订单保留原单的售卖方式偏好（下单页没有该录入面；不传会被服务端清空）
+          // 售卖方式（issue #11055）：新建布料行必带；改单保留原单值（未指定不强行补值）
           ...(line.sellingMethod ? { sellingMethod: line.sellingMethod } : {}),
           // 宽 / 高（issue #4420）：`order_items.width/height` 是**部位级**原生列，
           // 后端 DTO 已带 `@DecimalMin(0)`（#4089 A17）。此前这页一个都不写 ⇒
@@ -3181,10 +3257,12 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                       if (target) handleLineQtyChange(target, q)
                     }}
                     onChangePrice={(lineId, p) => updateLineItem(lineId, { unitPrice: p })}
+                    // 售卖方式（issue #11055）：逐行落状态，整卷时联动数量 = 卷数 × 每卷米数
+                    onChangeSellingMethod={handleSellingMethodChange}
                     // 整卷售卖（issue #5846）：**逐行**落行状态（组级商品属性，但这三个数是行级的 ——
                     // 一组的多个部位行各发各的卷，写组级会把卷数复制到每一行 ⇒ 双计）
-                    onChangeRollCount={(lineId, n) => updateLineItem(lineId, { rollCount: n })}
-                    onChangeRollLength={(lineId, n) => updateLineItem(lineId, { rollLengthM: n })}
+                    onChangeRollCount={handleRollCountChange}
+                    onChangeRollLength={handleRollLengthChange}
                     renderPosition={(line, slots) => (
                       <LineItemBlock
                         key={line.id}

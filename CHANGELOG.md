@@ -6032,6 +6032,13 @@ worker-h5 纯函数、承运商 4 条 × 两处入口 + 类级单一真值守卫
 
 ## [Unreleased]
 
+### 新增布料单恢复「整卷 / 散剪」售卖方式选择并按方式联动录入（2027-01-02，issue #11055）
+
+- 新增订单页布料行恢复「售卖方式」单选（散剪 / 整卷；选项来自商品 `sellingMethods`，默认散剪，只支持整卷的商品默认整卷）。
+- 散剪：只填数量（米）+ 单价；整卷：填卷数 + 每卷米数，数量 = 卷数 × 每卷米数（自动计算、只读）。
+- 提交 payload 带对应 `sellingMethod`；整卷带卷数字段，散剪不带。改单回填并保留原售卖方式 / 卷数字段。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-roll-selling.test.tsx`、`frontend/admin-web/tests/unit/components/FabricRow.test.tsx`、`frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx`。
+
 ### 布料订单三张单据按布料特征重设计（2027-01-02，issue #11051）
 
 - 整单商品行全部为布料行的订单（`processing_info.saleForm=布料`）切换布料版式；混合单与成品帘单不变。
