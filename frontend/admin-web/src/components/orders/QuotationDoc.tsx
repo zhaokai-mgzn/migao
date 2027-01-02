@@ -668,7 +668,7 @@ function SetBlock({
                             ? detail.price === null
                               ? QUOTATION_DOC_MISSING
                               : formatAmount(detail.price)
-                            : detail.amount === null
+                            : detail.amount === null || detail.amount === 0
                               ? QUOTATION_DOC_MISSING
                               : moneyWithUnit(detail.amount)}
                     </DocTd>

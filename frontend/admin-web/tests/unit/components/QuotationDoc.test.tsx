@@ -1184,7 +1184,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     expect(paperTextOf(doc())).toContain('本套金额 —')
   })
 
-  it('反向对照：**真 0 仍印 0**（0 元是明确读数，不是「未知」）', () => {
+  it('真 0：本套金额仍印 0.00；小计为 0 按新规则显示 —', () => {
     render(
       <QuotationDoc
         order={buildOrder({
@@ -1193,8 +1193,8 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       />
     )
     expect(docText()).toContain('本套金额 0.00')
-    // 反向对照：真 0 行**不许**出现缺值占位（把「真 0」误判成「未知」同样错）
-    expect(paperNumberCells(doc())).not.toContain(PAPER_MISSING)
+    // issue #11077：小计为 0 时展示与单价一致的横线
+    expect(paperNumberCells(doc())).toContain(PAPER_MISSING)
   })
 
   // ===== 🔴 段头「本套金额」必须与它自己那一行说同一句话（issue #6731）=====
@@ -1814,7 +1814,7 @@ describe('报价单费用项目逐行展示（issue #11044）', () => {
     expect(feeCellText()).toContain('2套 × 50.00 = 100.00元')
     expect(rows[4].textContent).toContain('余料带回-布')
     expect(rows[4].textContent).toContain('1套')
-    expect(rows[4].textContent).toContain('0.00元')
+    expect(rows[4].textContent).toContain('—')
     const bodyText = doc()!.querySelector('.quotation-set tbody')?.textContent ?? ''
     expect(bodyText).not.toContain('加工费：')
     expect(bodyText).not.toContain('特殊加工：')
