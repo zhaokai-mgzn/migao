@@ -336,7 +336,6 @@ export default function SalesDoc({
   // 自适应密度（issue #10475）：套数多 ⇒ 收紧行高与内边距（字号仍取介质矩阵）
   const density = items.length >= 8 ? 'compact' : 'normal'
   const snapshots = washLabelSnapshotIndex(processingOrder?.items)
-  const processingNo = (processingOrder?.processingOrderNo ?? '').trim()
   // 🔴 数量列的口径判定（四态 + 逐行取值）全在 lib 里 —— 本组件只渲染结果、不自己判
   const qty = resolveSalesQuantity(items, shipments)
   const continuous = isContinuousFeed(media)
@@ -410,8 +409,9 @@ export default function SalesDoc({
           {(hasPrintField(fields, 'docNo') || hasPrintField(fields, 'date')) && (
             <div className="border-b border-neutral-400 pb-0.5 text-center text-[0.9em] text-neutral-600">
               {hasPrintField(fields, 'docNo') && <>单号 {docNo}</>}
-              {hasPrintField(fields, 'processingNo') && processingNo ? ` · 加工单号 ${processingNo}` : ''}
-              {hasPrintField(fields, 'date') && date ? ` · ${date}` : ''}
+              {hasPrintField(fields, 'date') && date
+                ? `${hasPrintField(fields, 'docNo') ? ' · ' : ''}下单日期 ${date}`
+                : ''}
             </div>
           )}
         </div>
