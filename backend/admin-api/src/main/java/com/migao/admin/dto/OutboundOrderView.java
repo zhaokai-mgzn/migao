@@ -82,6 +82,9 @@ public class OutboundOrderView {
 
         private String binCode;
 
+        /** 整卷面料出库：本行批次号（issue #11062） */
+        private String batchNo;
+
         private BigDecimal quantity;
 
         /** m = 米 / set = 套 */

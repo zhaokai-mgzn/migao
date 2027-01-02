@@ -83,4 +83,28 @@ describe('PaymentMethodField（订单收款方式 · 共用控件）', () => {
     expect(row.className).toContain('sm:flex-row')
     expect(input.className).not.toMatch(/(^|\s)mt-/)
   })
+
+  it('⑦ 左右排形态（layout="inline"）：标签在左固定宽、控件在右，窄屏上下回退，提示在控件列内（issue #11015）', () => {
+    render(
+      <PaymentMethodField
+        idPrefix="test-payment"
+        paymentMethod="bank_transfer"
+        onPaymentMethodChange={vi.fn()}
+        paymentMethodRemark=""
+        onPaymentMethodRemarkChange={vi.fn()}
+        layout="inline"
+        hint="选填；确认付款时的选择会覆盖这里，确认收款后锁定"
+      />,
+    )
+    const field = screen.getByTestId('test-payment-field')
+    expect(field.className).toMatch(/(^|\s)flex-col(\s|$)/)
+    expect(field.className).toContain('sm:flex-row')
+    const label = screen.getByText('收款方式')
+    expect(field.contains(label)).toBe(true)
+    expect(label.className).toContain('sm:w-24')
+    const select = screen.getByTestId('test-payment-method')
+    expect(select.parentElement!.parentElement).not.toBe(label.parentElement)
+    expect(field.textContent).toContain('选填；确认付款时的选择会覆盖这里')
+  })
+
 })

@@ -390,4 +390,56 @@ describe('修改订单复用创建订单界面（issue #10387）', () => {
     const joinInput = await screen.findByTestId('extra-material-input-joinBand')
     await waitFor(() => expect(joinInput.querySelector('input')).toHaveValue('0.6'))
   })
+
+  it('改单回填整卷售卖方式 + 卷数 / 每卷米数，保存原样提交（#11055）', async () => {
+    mockGetProduct.mockResolvedValue({
+      data: {
+        data: {
+          id: 'p1',
+          name: '遮光布',
+          price: 50,
+          skus: [],
+          sellingMethods: ['bulk_cut', 'full_roll'],
+          rollLengthM: 50,
+        },
+      },
+    })
+    const ROLL_ORDER = {
+      ...INITIAL_ORDER,
+      items: [
+        {
+          ...INITIAL_ORDER.items[0],
+          quantity: 100,
+          sellingMethod: 'full_roll',
+          rollCount: 2,
+          rollLengthM: 50,
+          processingInfo: { saleForm: '布料', sellingMethod: 'full_roll' },
+        },
+      ],
+    }
+    render(<NewOrderPage initialOrder={ROLL_ORDER as any} />)
+    await screen.findByText('修改订单')
+    await waitFor(() => expect(mockGetProduct).toHaveBeenCalledWith('p1'))
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: '整卷' })).toBeChecked())
+    expect(screen.getByLabelText('卷数')).toHaveValue('2')
+    expect(screen.getByLabelText('每卷米数')).toHaveValue('50')
+    expect(screen.getByLabelText('数量')).toHaveValue('100')
+    expect(screen.getByLabelText('数量')).toHaveAttribute('readonly')
+
+    await waitFor(() => expect(mockFeePreview).toHaveBeenCalled(), { timeout: 3000 })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    fireEvent.click(screen.getByText('保存修改'))
+    await waitFor(() => expect(mockUpdateOrderContent).toHaveBeenCalledTimes(1))
+
+    const [, payload] = mockUpdateOrderContent.mock.calls[0]
+    expect(payload.items[0]).toMatchObject({
+      sellingMethod: 'full_roll',
+      rollCount: 2,
+      rollLengthM: 50,
+      quantity: 100,
+    })
+  })
 })

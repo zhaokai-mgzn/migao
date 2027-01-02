@@ -19,9 +19,10 @@ import { orderApi, productionApi } from '@/lib/api'
 import { useRouteId } from '@/lib/use-route-id'
 import { Button, Loading, Modal, PageHeader } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
-import { OrderProgressSteps, CloseOrderModal, VoidOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingDoc, OrderUrgencyPanel, PrintDocPreview } from '@/components/orders'
+import { OrderProgressSteps, CloseOrderModal, VoidOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingSalesDoc, ProcessingDoc, OrderUrgencyPanel, PrintDocPreview } from '@/components/orders'
 import { canEditOrderContent } from '@/lib/order-edit-access'
 import { isFabricSaleLine } from '@/lib/sale-form'
+import { isFabricOrder } from '@/lib/fabric-order'
 import { PRINT_TARGET_SPECS, printTargetTitle, usePrintBatch, usePrintDoc, type PrintTarget } from '@/lib/print-doc'
 import type { PrintMediaId } from '@/lib/print-media'
 import { SALES_PRINT_MEDIA_CHOICES, readSalesPrintMedia, saveSalesPrintMedia } from '@/lib/sales-print-media'
@@ -48,11 +49,17 @@ import { usePrintStations } from '@/lib/use-print-stations'
 import { useLocalPrinters } from '@/lib/use-local-printers'
 import { useLocalPrintStation } from '@/lib/use-local-print-station'
 import { fetchLocalPrintStation, sendLocalPrint } from '@/lib/local-print-agent'
-import { toWashLabelInputs, washLabelCompanyTitle } from '@/lib/wash-label-content'
+import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useOptionCatalog, washLabelOptionGroupsFromCatalog } from '@/lib/option-catalog'
 import { useCompanyName } from '@/lib/use-company-name'
 // 单据抬头（issue #10373）：打印默认用默认抬头，可在打印预览里切换；选中的抬头喂给纸面 + 打印任务
 import { DocHeaderProvider } from '@/lib/doc-header-context'
+import {
+  CUSTOMER_TITLE_HEADER_ID,
+  defaultWashLabelHeaderId,
+  pickDocHeader,
+  washLabelHeaderOptions,
+} from '@/lib/doc-header'
 import { useDocHeaders } from '@/lib/use-doc-headers'
 import { usePermission } from '@/lib/permission'
 import { useAuthStore } from '@/store/auth'
@@ -248,16 +255,24 @@ export default function OrderDetailPage() {
   const [salesMedia, setSalesMedia] = useState<PrintMediaId>(() =>
     readSalesPrintMedia(PRINT_TARGET_SPECS.sales.media)
   )
+  // issue #11086：加工类型销售单按报价单版式、**只保留针式一版**（A4 场景直接打报价单）；
+  // 布料单销售单保持原有纸型选择（针式 / A4）与版式，完全不动。
+  const fabricOrder = isFabricOrder(order?.items)
+  const salesMediaOptions = fabricOrder
+    ? SALES_PRINT_MEDIA_CHOICES
+    : SALES_PRINT_MEDIA_CHOICES.filter((choice) => choice.media !== 'a4')
+  /** 加工类型销售单一律连续纸（不受本机记住的销售单 A4 偏好影响） */
+  const effectiveSalesMedia: PrintMediaId = fabricOrder ? salesMedia : PRINT_TARGET_SPECS.sales.media
   const selectSalesMedia = useCallback((media: PrintMediaId) => {
     if (!SALES_PRINT_MEDIA_CHOICES.some((choice) => choice.media === media)) return
     setSalesMedia(media)
     saveSalesPrintMedia(media)
   }, [])
-  /** 某个打印目标当前的介质（销售单跟用户选择走；其余 target 仍取介质矩阵登记值） */
+  /** 某个打印目标当前的介质（销售单跟用户选择走；加工类型固定连续纸；其余 target 取介质矩阵登记值） */
   const printMediaOf = useCallback(
     (target: PrintTarget): PrintMediaId =>
-      target === 'sales' ? salesMedia : PRINT_TARGET_SPECS[target].media,
-    [salesMedia]
+      target === 'sales' ? effectiveSalesMedia : PRINT_TARGET_SPECS[target].media,
+    [effectiveSalesMedia]
   )
 
   /**
@@ -356,8 +371,26 @@ export default function OrderDetailPage() {
   // 打开打印预览时才读抬头列表；默认选默认抬头，切换只影响本次打印（关层重置）
   const docHeaders = useDocHeaders(Boolean(previewTarget))
   const activeDocHeader = docHeaders.active
-  // 水洗唛抬头（#10797）：客户专属 title → 当前单据抬头 → 企业名称
-  const companyName = washLabelCompanyTitle(order?.washLabelTitle, activeDocHeader?.companyName, loginCompanyName)
+  // 水洗唛抬头（#11017）：选项 = 客户定制 title（默认）+ 公司单据抬头；选中哪个就按哪个出纸
+  const washLabelTitle = order?.washLabelTitle?.trim() ?? ''
+  const washLabelChoices = washLabelHeaderOptions(docHeaders.headers, washLabelTitle)
+  const [washLabelHeaderId, setWashLabelHeaderId] = useState<number | null>(null)
+  useEffect(() => {
+    // 关层 = 回到默认选择（客户定制 title / 默认单据抬头）
+    if (!previewTarget) setWashLabelHeaderId(null)
+  }, [previewTarget])
+  const washLabelSelectedId =
+    washLabelHeaderId != null && washLabelChoices.some((choice) => choice.id === washLabelHeaderId)
+      ? washLabelHeaderId
+      : defaultWashLabelHeaderId(docHeaders.headers, washLabelTitle)
+  const washLabelUseCustomerTitle =
+    washLabelTitle !== '' && washLabelSelectedId === CUSTOMER_TITLE_HEADER_ID
+  const washLabelHeader = washLabelUseCustomerTitle
+    ? null
+    : pickDocHeader(docHeaders.headers, washLabelSelectedId)
+  const companyName = washLabelUseCustomerTitle
+    ? washLabelTitle
+    : washLabelHeader?.companyName?.trim() || loginCompanyName
   const washLabels = useMemo(
     () =>
       toWashLabelInputs({
@@ -384,7 +417,7 @@ export default function OrderDetailPage() {
       const docs = targets.map((target) => ({
         docType: target,
         docTitle: printTargetTitle(target, processingOrder ? orderKindOf(processingOrder) : null),
-        mediaId: target === 'sales' ? salesMedia : PRINT_TARGET_SPECS[target].media,
+        mediaId: target === 'sales' ? effectiveSalesMedia : PRINT_TARGET_SPECS[target].media,
         // 水洗唛一部位一张 ⇒ 张数按纸面行清单数（不是 1）；其余单据一次一份
         sheets: target === 'labels' ? Math.max(1, washLabels.length) : 1,
         channel,
@@ -397,7 +430,7 @@ export default function OrderDetailPage() {
           // 留痕是旁路：失败不得阻断打印（同既有打印计数纪律）
         })
     },
-    [order?.id, processingOrder, batch.batchId, washLabels.length, salesMedia],
+    [order?.id, processingOrder, batch.batchId, washLabels.length, effectiveSalesMedia],
   )
 
   // 打印在途单飞（issue #10419）：ref 同步置位，state 只用于按钮反馈
@@ -426,6 +459,13 @@ export default function OrderDetailPage() {
     setPrinting(true)
     try {
       const media = printMediaOf(target)
+      // 本次打印的抬头 id（#11017）：水洗唛选了客户定制 title ⇒ 不传（打印页按客户定制 title 出纸）
+      const docHeaderId =
+        target === 'labels'
+          ? washLabelUseCustomerTitle
+            ? null
+            : washLabelHeader?.id ?? null
+          : docHeaders.selectedId
       const stored = readStoredDestination(target, media)
       let stations = printStations.stations
       if (stations === null) {
@@ -478,7 +518,7 @@ export default function OrderDetailPage() {
             docTarget: target,
             orderId: order.id,
             mediaId: media,
-            ...(docHeaders.selectedId != null ? { docHeaderId: docHeaders.selectedId } : {}),
+            ...(docHeaderId != null ? { docHeaderId } : {}),
           })
           const url = page.data?.data?.url
           if (!url) {
@@ -518,7 +558,7 @@ export default function OrderDetailPage() {
             docTarget: target,
             orderId: order.id,
             mediaId: media,
-            ...(docHeaders.selectedId != null ? { docHeaderId: docHeaders.selectedId } : {}),
+            ...(docHeaderId != null ? { docHeaderId } : {}),
           })
           const job = res.data?.data
           if (job?.status === 'dispatched') {
@@ -998,7 +1038,7 @@ export default function OrderDetailPage() {
           `scan_url`（token 化、可撤销）。面料单（`order_kind='outbound'`）只裁剪、**没有**水洗唛
           （issue #7891 裁定）⇒ 不挂载、打印层里也不出现。 */}
       {processingOrder && orderKindOf(processingOrder) !== 'outbound' && (
-        <DocHeaderProvider header={activeDocHeader}>
+        <DocHeaderProvider header={washLabelHeader}>
           <TaskCardPrint
             processingOrderNo={processingOrder.processingOrderNo}
             customerName={processingOrder.customerName}
@@ -1007,7 +1047,7 @@ export default function OrderDetailPage() {
             orderItems={order?.items}
             printTarget={printTarget}
             washLabelOptionGroups={washLabelOptionGroups}
-            washLabelTitle={order?.washLabelTitle}
+            washLabelTitle={washLabelUseCustomerTitle ? washLabelTitle : ''}
           />
         </DocHeaderProvider>
       )}
@@ -1017,13 +1057,21 @@ export default function OrderDetailPage() {
           屏幕上隐藏、仅打印呈现）；预览层里的 inline 实例不参与上纸。
           纸型跟用户在预览层选择的 `salesMedia` 走（241×140 默认 / 可切 A4，issue #9868）。 */}
       <DocHeaderProvider header={activeDocHeader}>
-        <SalesDoc
-          order={order}
-          shipments={shipments}
-          media={salesMedia}
-          processingOrder={processingOrder}
-          printTarget={printTarget}
-        />
+        {fabricOrder ? (
+          <SalesDoc
+            order={order}
+            shipments={shipments}
+            media={salesMedia}
+            processingOrder={processingOrder}
+            printTarget={printTarget}
+          />
+        ) : (
+          <ProcessingSalesDoc
+            order={order}
+            processingOrder={processingOrder}
+            printTarget={printTarget}
+          />
+        )}
       </DocHeaderProvider>
 
       {/* 打印前的**纸面自检层**（issue #5914）：真尺寸纸框 + 溢出/页数自检 + 「打印 / 复制截图」。
@@ -1034,20 +1082,30 @@ export default function OrderDetailPage() {
         // 其余单据位仍取 `PRINT_TARGET_SPECS`（那是**目标位**的名字，见 `lib/print-doc.ts`）
         title={previewTarget ? printTargetTitle(previewTarget, workDocKind) : ''}
         media={previewTarget ? printMediaOf(previewTarget) : 'a4'}
-        // 纸型选择只给销售单（其它单据无此选择器、行为逐字不变；issue #9868）
-        mediaOptions={previewTarget === 'sales' ? SALES_PRINT_MEDIA_CHOICES : undefined}
+        // 纸型选择：布料单销售单保留（针式/A4）；加工类型销售单只保留针式一版（issue #11086）
+        mediaOptions={previewTarget === 'sales' ? salesMediaOptions : undefined}
         onMediaChange={previewTarget === 'sales' ? selectSalesMedia : undefined}
         // 单据标签行的纸型读数跟当前选择走（销售单切 A4 后标签行也显示 210×297mm）
         mediaOf={printMediaOf}
-        // 单据抬头（issue #10373）：默认选默认抬头，可切换；切换只影响本次打印
-        headerOptions={docHeaders.headers.map((header) => ({
-          id: header.id,
-          label: header.companyName,
-          isDefault: header.isDefault,
-        }))}
-        headerValue={docHeaders.selectedId}
-        onHeaderChange={docHeaders.select}
+        // 单据抬头（issue #10373）：默认选默认抬头，可切换；切换只影响本次打印。
+        // 水洗唛（#11017）：选项 = 客户定制 title（默认）+ 公司抬头；其它单据仍是公司抬头列表
+        headerOptions={
+          previewTarget === 'labels'
+            ? washLabelChoices
+            : docHeaders.headers.map((header) => ({
+                id: header.id,
+                label: header.companyName,
+                isDefault: header.isDefault,
+              }))
+        }
+        headerValue={previewTarget === 'labels' ? washLabelSelectedId : docHeaders.selectedId}
+        onHeaderChange={previewTarget === 'labels' ? setWashLabelHeaderId : docHeaders.select}
         headerError={docHeaders.error}
+        headerErrorText={
+          previewTarget === 'labels' && washLabelTitle !== ''
+            ? '单据抬头读取失败，水洗唛按客户定制抬头打印'
+            : undefined
+        }
         onPrint={() => {
           if (previewTarget) void printDoc(previewTarget)
         }}
@@ -1121,19 +1179,26 @@ export default function OrderDetailPage() {
         }
       >
         {/* `inline` = 原地渲染进真尺寸纸框（不 portal 到 body，issue #5914） */}
-        <DocHeaderProvider header={activeDocHeader}>
+        <DocHeaderProvider header={previewTarget === 'labels' ? washLabelHeader : activeDocHeader}>
           {previewTarget === 'quotation' && (
             <QuotationDoc order={order} processingOrder={processingOrder} inline />
           )}
-          {previewTarget === 'sales' && (
-            <SalesDoc
-              order={order}
-              shipments={shipments}
-              media={salesMedia}
-              processingOrder={processingOrder}
-              inline
-            />
-          )}
+          {previewTarget === 'sales' &&
+            (fabricOrder ? (
+              <SalesDoc
+                order={order}
+                shipments={shipments}
+                media={salesMedia}
+                processingOrder={processingOrder}
+                inline
+              />
+            ) : (
+              <ProcessingSalesDoc
+                order={order}
+                processingOrder={processingOrder}
+                inline
+              />
+            ))}
           {previewTarget === 'processing' && processingOrder && (
             <ProcessingDoc order={order} processingOrder={processingOrder} inline />
           )}
@@ -1146,7 +1211,7 @@ export default function OrderDetailPage() {
               orderItems={order?.items}
               inline
               washLabelOptionGroups={washLabelOptionGroups}
-              washLabelTitle={order?.washLabelTitle}
+              washLabelTitle={washLabelUseCustomerTitle ? washLabelTitle : ''}
             />
           )}
         </DocHeaderProvider>

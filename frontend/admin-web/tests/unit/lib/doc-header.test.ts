@@ -1,6 +1,13 @@
 // case_ids: UI-053, UI-062
 import { describe, it, expect } from 'vitest'
-import { defaultDocHeader, docHeaderMeta, pickDocHeader } from '@/lib/doc-header'
+import {
+  CUSTOMER_TITLE_HEADER_ID,
+  defaultDocHeader,
+  defaultWashLabelHeaderId,
+  docHeaderMeta,
+  pickDocHeader,
+  washLabelHeaderOptions,
+} from '@/lib/doc-header'
 
 const headers = [
   { id: 1, companyName: '分店', address: ' 分店地址 ', phone: null, isDefault: false },
@@ -24,5 +31,26 @@ describe('单据抬头取值口径（issue #10373）', () => {
     expect(docHeaderMeta(headers[0])).toEqual({ address: '分店地址', phone: '' })
     expect(docHeaderMeta(headers[1])).toEqual({ address: '', phone: '0571-1' })
     expect(docHeaderMeta(null)).toEqual({ address: '', phone: '' })
+  })
+})
+
+describe('水洗唛抬头选项（issue #11017）', () => {
+  it('客户定制 title 排第一且默认选中；公司抬头跟在后面（不再标默认）', () => {
+    expect(washLabelHeaderOptions(headers, ' 客户专属布艺 ')).toEqual([
+      { id: CUSTOMER_TITLE_HEADER_ID, label: '客户专属布艺', isDefault: true },
+      { id: 1, label: '分店', isDefault: false },
+      { id: 2, label: '总店', isDefault: false },
+    ])
+    expect(defaultWashLabelHeaderId(headers, '客户专属布艺')).toBe(CUSTOMER_TITLE_HEADER_ID)
+  })
+
+  it('未配置客户定制 title ⇒ 仍是公司抬头列表、默认选默认抬头（既有行为不变）', () => {
+    expect(washLabelHeaderOptions(headers, '  ')).toEqual([
+      { id: 1, label: '分店', isDefault: false },
+      { id: 2, label: '总店', isDefault: true },
+    ])
+    expect(washLabelHeaderOptions(headers, null)).toHaveLength(2)
+    expect(defaultWashLabelHeaderId(headers, '')).toBe(2)
+    expect(defaultWashLabelHeaderId([], '')).toBeNull()
   })
 })

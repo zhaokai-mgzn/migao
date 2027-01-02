@@ -4181,6 +4181,15 @@
         "imperative": []
       }
     ],
+    "POST /api/worker/production/cut-batch/full-roll-outbound": [
+      {
+        "controller": "com/migao/admin/controller/WorkerCutBatchController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "POST /api/worker/production/cut-batch/report": [
       {
         "controller": "com/migao/admin/controller/WorkerCutBatchController.java",

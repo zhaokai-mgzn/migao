@@ -23,6 +23,8 @@ export const INSTALL_INFO_DOCS = [
   'src/components/orders/QuotationDoc.tsx',
   'src/components/orders/SalesDoc.tsx',
   'src/components/orders/ProcessingDoc.tsx',
+  // 加工类型销售单（issue #11086）—— 安装小区 / 安装位置同一份读取口
+  'src/components/orders/ProcessingSalesDoc.tsx',
 ] as const
 
 const INSTALL_HELPERS = ['installCommunityText', 'installRoomText'] as const

@@ -69,22 +69,25 @@
 - **保留期**：无自动保留 / 清理策略；`scripts/cleanup_user_memories.py` 是一次性存量清理脚本（issue #2815），
   不是周期任务；
 - **删除**：Python 侧有 `delete` / `delete_by_key` / `delete_all`；**顾客自助 API 已有**
-  （ai-agent `GET/DELETE /memories`，issue #2815）；**管理端 API 本单新增**
+  （ai-agent `GET/DELETE /memories`，issue #2815）；**管理端 API 保留**
   （`GET/DELETE /api/admin/settings/memories`，`system:manage`，删除写审计）。
-  **UI 面仍缺**（顾客侧无 Web 入口、管理端暂无页面控件）——这是 F2 剩余缺口。
-- 结论：**「记得住、看不见（无 UI）、删不掉（无 UI）、不会老」**——F2 正在补，接口层已通，UI 与开关待补。
+- **客户侧管理页已撤（issue #11079，2027-01-02）**：用户裁定「记忆默认就生效，不要让客户去操作/查看」
+  ⇒ `/settings/memories` 页面、「生产设置 → AI 记忆」入口、前端 `memory-api` 全部移除；
+  **个保法查询权/删除权出口改为对话式**：用户在对话里说「查看我的记忆 / 清空我的记忆」时，
+  AI 调 `memory_manage`（list / clear），只作用于当前租户 + 本人 + 当前端（xiaobu / mibao）；
+  clear 走确认门禁（`requires_confirmation=True` + `interact` 确认卡）。
+- 结论：**「默认记得住、自动用、可对话纠正」**；页面治理面只保留后端接口（平台 / 运维 / 合规应急）。
 
-## 8. 默认开闭与治理（F2）
+## 8. 默认开闭与治理（F2 / #11079）
 
-现状：**平台级固定开启**，没有企业开关；管理端接口已落地（issue #9725）但暂无页面控件。
-
-目标形态（本单 F2）：
+现状：**默认开启、静默生效**；客户侧不再提供页面开关或管理页（用户裁定：不要让客户操作/查看）。
 
 | 面 | 口径 |
 |---|---|
-| 企业开关 | ✅ 已落地：`tenant_ai_configs.memory_enabled`（默认开）；关后不写入、不注入；开关在 `/settings/memories` 页 |
-| 顾客可见 / 删除 | 🟡 自助 API 已有（`GET/DELETE /memories`）；C 端无 Web 入口（微信客服通道），页面入口待设计 |
-| 管理员可见 / 删除 | ✅ 已落地：`/settings/memories` 页 + `GET/DELETE /api/admin/settings/memories`；`system:manage`，删除写审计 |
+| 企业开关 | ✅ 后端能力保留：`tenant_ai_configs.memory_enabled`（默认开）；关后不写入、不注入 —— 平台 / 运维侧治理能力，**客户侧不提供页面开关** |
+| 顾客可见 / 删除 | ✅ 对话式（issue #11079）：C 端顾客说「查看我的记忆 / 清空我的记忆」→ `memory_manage`（路由意图 `memory_manage` → `customer_order`）；只作用于本人 + xiaobu；清空需确认 |
+| 员工可见 / 删除 | ✅ 对话式（issue #11079）：B 端员工说「查看我的记忆 / 清空我的记忆」→ `memory_manage`（路由意图 → `staff`）；只作用于本人 + mibao；清空需确认 |
+| 管理员页面 | ❌ 已撤（issue #11079）：`/settings/memories` 页面、生产设置入口、`memory-api` 全部移除；后端管理 API 保留（`system:manage`，删除写审计）用于平台 / 运维 / 合规应急 |
 | 保留期 | ❌ 与法务确认后定（建议 180 天 + 衰减）；清理动作本身留痕 |
 
 ### 8.1 管理端接口（已落地，issue #9725）
@@ -97,9 +100,9 @@
 - 权限：`system:manage`；删除写 `audit_logs`（`action=delete` / `resource_type=user_memory`）；
 - GET 响应：`{success, data: [{id,userId,agentType,type,key,value,importance,createdAt,updatedAt}]}`；
 - 状态码：`200` 成功 / `401` 未登录 / `403` 非管理员 / `404` 不存在或非本租户 / `422` 参数缺失；
-- **管理页**：`/settings/memories`（入口在 `/settings` 的「AI 客服」域内「AI 记忆」卡片，页头快捷按钮保留；只对 `system:manage` 可见；issue #9784）——
-  按用户 + 维度查询、逐条删除（二次确认）；读失败常驻错误态、不画空态；删除失败保留行并报错；
-- **仍缺**：企业开关（`memory_enabled`）与顾客侧 UI 入口。
+- **客户侧管理页已撤（issue #11079）**：`/settings/memories` 页面与入口移除；接口保留但没有客户侧 UI 入口
+  （平台 / 运维 / 合规应急调用）。客户侧出口见上面「对话式自助」。
+- **仍缺**：保留期口径；页面读数已随管理页撤掉（stats 接口保留）。
 
 ## 9. 失败形态
 
@@ -119,10 +122,9 @@
 | 删除数 | 顾客 / 管理员删除次数 | 审计 |
 | 提取失败率 | 抽取失败 ÷ 抽取尝试 | 日志 |
 
-**已落地（页面读数，issue #9725 F4）**：`GET /api/admin/settings/memories/stats`（`system:manage`）返回
-**只含聚合**的读数（总量 / 按 Agent 维度分布 / 高频键 Top10，**不含任何记忆值**）；
-`/settings/memories` 页顶部展示「本企业累计记忆 N 条 + 按维度分布」；读不到时显式显示「读数暂不可用」，
-不画 0（0 会被读成「没有记忆」）。判据 = `MemoryAdminServiceTest#stats_*` + `settings-memories.test.tsx` 读数两条。
+**已落地（读数接口，issue #9725 F4；页面已撤 #11079）**：`GET /api/admin/settings/memories/stats`
+（`system:manage`）返回**只含聚合**的读数（总量 / 按 Agent 维度分布 / 高频键 Top10，**不含任何记忆值**）；
+原 `/settings/memories` 页顶部的展示随管理页撤掉（issue #11079）。判据 = `MemoryAdminServiceTest#stats_*`。
 
 **已落地（脚本口径，issue #9725）**：`scripts/memory_usage_report.py` 解析 ai-agent 的
 `[user-memory]` / `[memory-extractor]` 日志行，输出注入次数与条数、关闭后跳过（注入/写入/批量）、
@@ -143,18 +145,19 @@
 5. 关闸后不写不读；
 6. 抽取失败不影响回复。
 
-## 12. 对客说明（F5）
+## 12. 对客说明（F5 / #11079）
 
-- 能力地图 / 帮助：「会记住你的偏好，可在设置里查看和删除」；
-- 企业侧：设置页说明「记忆只在本企业内使用，不跨租户、不进基础模型」。
+- 对客口径：「AI 会自动记住你的偏好（默认开启，无需设置）；想查看或清空，直接说「查看我的记忆」「清空我的记忆」」；
+- 能力地图不再宣传客户侧 AI 记忆管理页（issue #11079）；
+- 边界：记忆只在本企业内使用，不跨租户、不进基础模型。
 
 ## 13. 当前缺口与下一步
 
 | 项 | 现状 | 下一步 |
 |---|---|---|
-| 企业开关 | ✅ 已落地（`memory_enabled` 默认开 + AI 记忆页开关） | 存量清理入口（可选） |
-| 顾客可见 / 删除 | 🟡 自助 API 已有（`GET/DELETE /memories`） | F2：顾客侧入口（微信通道，无 Web UI） |
-| 管理员查看 / 删除 | ✅ 已落地（`/settings/memories` + API，#9725） | — |
+| 企业开关 | ✅ 后端能力保留（`memory_enabled` 默认开；客户侧无页面开关） | 存量清理入口（可选） |
+| 顾客 / 员工可见 / 删除 | ✅ 对话式 `memory_manage`（issue #11079）；自助 API 保留 | — |
+| 管理员页面 | ❌ 已撤（issue #11079；后端 API 保留，平台 / 运维 / 合规应急） | — |
 | 衰减 | ❌ 未接线 | F2：会话关闭或定时任务接线（非破坏性） |
 | 保留期 | ❌ 无 | 与法务确认后定 |
 | 产品级验收 | ❌ 无 | 按 §11 |

@@ -116,15 +116,17 @@ const textOf = (rows: ReturnType<typeof washLabelRows>, key: WashLabelRowKey) =>
   rows.find((row) => row.key === key)?.text
 
 describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7833）', () => {
-  it('接高布带：用料后追加（布带0.75米），不新增行、不改 15 行契约（issue #10490）', () => {
+  it('🔴 接高布带：水洗唛用料只印主布米数（不印总用料、不印布带额外用料）；不新增行、不改 15 行契约（issue #10490 / #11020）', () => {
     const item = {
       ...ITEM,
       fabric_meters: 14.1,
+      processingMeters: 13.35,
       joinBand: { strips: 1, pieces: 5, extraMeters: 0.75, baseMeters: 13.35, doorWidth: 2.8 },
     } as unknown as ProcessingOrderItem
+    // 单据附加行仍展示额外用料（销售单 / 报价单 / 加工单照旧），只是水洗唛不印
     expect(washLabelJoinBandExtra(item)).toBe('0.75')
     expect(washLabelJoinBandLine(item)).toBe('接高布带: 0.75米')
-    expect(washLabelMeters(item)).toBe('14.1米（布带0.75米）')
+    expect(washLabelMeters(item)).toBe('13.35米')
     const rows = washLabelRows({
       position: POSITION,
       item,
@@ -134,20 +136,22 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
       processingOrderNo: PROCESSING_ORDER_NO,
     })
     expect(rows).toHaveLength(15)
-    expect(textOf(rows, 'meters')).toBe('用料: 14.1米（布带0.75米）')
+    expect(textOf(rows, 'meters')).toBe('用料: 13.35米')
+    expect(textOf(rows, 'meters')).not.toContain('布带')
   })
 
-  it('绑带额外用料与接高布带并存时分别显示；特殊选项带余料/加料模式后缀（issue #10507）', () => {
+  it('🔴 绑带与接高布带并存：水洗唛用料仍只印主布米数；特殊选项带余料/加料模式后缀（issue #10507 / #11020）', () => {
     const item = {
       ...ITEM,
       fabric_meters: 5.7,
+      processingMeters: 4.55,
       specialOptions: ['新式绑带'],
       joinBand: { strips: 1, pieces: 5, extraMeters: 0.75, baseMeters: 4.55, doorWidth: 2.8 },
       tieback: { style: '新式绑带', extraMeters: 0.4, materialMode: '加料' },
     } as unknown as ProcessingOrderItem
     expect(washLabelTiebackExtra(item)).toBe('0.4')
     expect(washLabelTiebackLine(item)).toBe('新式绑带: 0.4米')
-    expect(washLabelMeters(item)).toBe('5.7米（布带0.75米+新式绑带0.4米）')
+    expect(washLabelMeters(item)).toBe('4.55米')
     const rows = washLabelRows({
       position: POSITION,
       item,
@@ -157,8 +161,37 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
       processingOrderNo: PROCESSING_ORDER_NO,
     })
     expect(rows).toHaveLength(15)
-    expect(textOf(rows, 'meters')).toBe('用料: 5.7米（布带0.75米+新式绑带0.4米）')
+    expect(textOf(rows, 'meters')).toBe('用料: 4.55米')
+    expect(textOf(rows, 'meters')).not.toMatch(/布带|绑带/)
     expect(textOf(rows, 'specialOptions')).toBe('特殊选项: 新式绑带-加料')
+  })
+
+  it('🔴 用户截图口径：总用料 6.95 含布带 0.45 + 绑带 0.2 ⇒ 水洗唛只印主布 6.3 米；缺 processingMeters 时取额外用料快照的 baseMeters（issue #11020）', () => {
+    const item = {
+      ...ITEM,
+      fabric_meters: 6.95,
+      processingMeters: 6.3,
+      specialOptions: ['布绑带'],
+      joinBand: { strips: 1, pieces: 3, extraMeters: 0.45, baseMeters: 6.3, doorWidth: 2.8 },
+      calcExtras: [
+        { type: 'join_band', label: '接高布带', extra_meters: 0.45, base_meters: 6.3 },
+        { type: 'extra_material', label: '绑带', extra_meters: 0.2, base_meters: 6.3, mode: '加料' },
+      ],
+    } as unknown as ProcessingOrderItem
+    expect(washLabelMeters(item)).toBe('6.3米')
+    const rows = washLabelRows({
+      position: POSITION,
+      item,
+      setNo: 1,
+      setCount: 2,
+      customerName: CUSTOMER,
+      processingOrderNo: PROCESSING_ORDER_NO,
+    })
+    expect(textOf(rows, 'meters')).toBe('用料: 6.3米')
+    expect(textOf(rows, 'meters')).not.toMatch(/布带|绑带|6\.95/)
+    // 存量快照缺 processingMeters：取额外用料快照里的基础米数（仍不印总用料）
+    const { processingMeters: _dropped, ...legacy } = item as unknown as Record<string, unknown>
+    expect(washLabelMeters(legacy as unknown as ProcessingOrderItem)).toBe('6.3米')
   })
 
   it('判据 ①：全字段齐备时，行序与行文本逐字 == 真实工单的纸面', () => {

@@ -84,6 +84,26 @@ export interface CutBatchSummary {
   eligible_operations?: number
 }
 
+export interface FullRollCandidate {
+  batch_no: string
+  remaining_meters?: number | null
+  roll_length_m?: number | null
+  received_date?: string | null
+}
+
+export interface FullRollItem {
+  order_item_id: string
+  product_name?: string | null
+  sku?: string | null
+  quantity?: number | string | null
+  unit?: string | null
+  selling_method?: string | null
+  roll_count?: number | null
+  roll_length_m?: number | string | null
+  candidates?: FullRollCandidate[]
+  outbound_batches?: Array<{ batch_no: string; meters?: number | string | null }>
+}
+
 export interface CutBatchData {
   processing_order_id: string
   processing_order_no: string
@@ -93,6 +113,11 @@ export interface CutBatchData {
   created_by_name?: string | null
   /** 作业单类型：`outbound` = 面料单（issue #10397，只有一个裁剪项、无成品套帘） */
   order_kind?: string | null
+  /** `full_roll` = 整卷面料单扫码出库（issue #11062）；缺省 = 裁剪报工 */
+  mode?: string | null
+  full_roll_items?: FullRollItem[]
+  outbound_registered?: boolean
+  outbound_no?: string | null
   sets: CutBatchSet[]
   summary?: CutBatchSummary
   worker_operations?: string[]
@@ -112,6 +137,15 @@ export interface CutBatchReportResult {
   reported_sets?: number
   reported_operations?: number
   items?: Array<Record<string, unknown>>
+  replayed?: boolean
+}
+
+export interface FullRollOutboundResult {
+  processing_order_id?: string
+  processing_order_no?: string
+  outbound_no?: string | null
+  registered_rolls?: number
+  batches?: Array<{ order_item_id?: string; batch_no?: string; meters?: number | string }>
   replayed?: boolean
 }
 
@@ -185,6 +219,45 @@ export async function reportCutBatch(
     return {
       success: false,
       message: failureMessage(error, '批量报工失败，请重试'),
+      statusCode: error?.statusCode,
+      offline: !error?.statusCode,
+    }
+  }
+}
+
+/**
+ * 整卷面料单扫码出库（issue #11062）：按卷提交批次号；数量/批次记账/出库单全部由服务端重算。
+ * `rolls` 一行 = 一卷。
+ */
+export async function reportFullRollOutbound(
+  code: string,
+  rolls: Array<{ order_item_id: string; batch_no: string }>,
+  requestId?: string,
+): Promise<CutBatchResponse<FullRollOutboundResult>> {
+  const normalizedCode = text(code)
+  if (normalizedCode === '') {
+    return { success: false, message: '缺少整单码，请重新扫码' }
+  }
+  try {
+    const res = await post<{ success?: boolean; data?: FullRollOutboundResult; message?: string }>(
+      '/api/worker/production/cut-batch/full-roll-outbound',
+      { code: normalizedCode, rolls: rolls.map((r) => ({ order_item_id: r.order_item_id, batch_no: r.batch_no })) },
+      {
+        baseURL: API_BASE_URL,
+        headers: {
+          [CLIENT_REQUEST_ID_HEADER]: requestId || newCutBatchRequestId(),
+          ...workerSessionHeaders(),
+        },
+      },
+    )
+    if (res?.success && res.data) {
+      return { success: true, data: res.data }
+    }
+    return { success: false, message: res?.message || '整卷出库登记失败，请重试' }
+  } catch (error: any) {
+    return {
+      success: false,
+      message: failureMessage(error, '整卷出库登记失败，请重试'),
       statusCode: error?.statusCode,
       offline: !error?.statusCode,
     }

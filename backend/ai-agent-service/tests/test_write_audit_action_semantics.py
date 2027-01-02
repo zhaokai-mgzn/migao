@@ -91,6 +91,9 @@ WRITE_TOOL_INVENTORY: frozenset = frozenset({
     # issue #7514（2026-10-23）：算料配置变更接回 B 端（A 档可逆写）——
     # 无 `action` 参数 ⇒ 动作动词登记在 `registry._NO_ACTION_PARAM_TOOL_ACTION`（"update"）。
     "craft_calc_config_update",
+    # issue #11079（2027-01-02）：AI 记忆对话式自助出口 —— list 只读 action + clear 清空（需确认）；
+    # 自带 action 参数（无需 `_NO_ACTION_PARAM_TOOL_ACTION` 登记）。
+    "memory_manage",
 })
 # 留痕标记（判据引用的字面量必须在实现里真出现，见 test_*_markers_exist_in_source）
 _PERSIST_FAILED_MARK = "[AUDIT] PERSIST_FAILED"

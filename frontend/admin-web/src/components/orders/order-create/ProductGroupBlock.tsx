@@ -26,6 +26,7 @@ import { positiveOrNull } from '@/lib/order-create/calc'
 import { FabricRow } from '@/components/orders/order-create/FabricRow'
 import { CollapsibleHeader } from '@/components/orders/order-create/WizardStep'
 import { Label } from '@/components/orders/order-create/primitives'
+import { type SellingMethod } from '@/types'
 
 export interface ProductGroupBlockProps {
   index: number
@@ -69,6 +70,8 @@ export interface ProductGroupBlockProps {
   /** 布料行（无部位）的 米数 / 单价 回调（issue #4493） */
   onChangeQty: (lineId: string, qty: number) => void
   onChangePrice: (lineId: string, price: number) => void
+  /** 布料行售卖方式（issue #11055）：散剪 / 整卷 —— 驱动录入面与 payload 口径 */
+  onChangeSellingMethod: (lineId: string, method: SellingMethod) => void
   /** issue #10894：打开「查看用料和加工项推导」弹窗（入口在净尺寸窗高后面） */
   onOpenInference?: (lineId: string) => void
   /**
@@ -116,6 +119,7 @@ export function ProductGroupBlock({
   renderPosition,
   onChangeQty,
   onChangePrice,
+  onChangeSellingMethod,
   onOpenInference,
   onChangeRollCount,
   onChangeRollLength,
@@ -615,6 +619,7 @@ export function ProductGroupBlock({
             specPicker={specPicker}
             onChangeQty={(q) => onChangeQty(group.lines[0].id, q)}
             onChangePrice={(v) => onChangePrice(group.lines[0].id, v)}
+            onChangeSellingMethod={(m) => onChangeSellingMethod(group.lines[0].id, m)}
             onChangeRollCount={(n) => onChangeRollCount(group.lines[0].id, n)}
             onChangeRollLength={(n) => onChangeRollLength(group.lines[0].id, n)}
           />
