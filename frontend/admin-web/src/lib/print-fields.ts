@@ -67,6 +67,30 @@ const EXTRA = {
 
 const col = (id: string, label: string): PrintFieldDef => ({ id: `col.${id}`, label, group: 'column' })
 
+/**
+ * 面料单（布料单）字段集（issue #11051）：布料只有售卖方式（散剪/整卷）与基本信息，
+ * 没有帘种 / 宽*高 / 工艺加工 / 安装位置 / 套序标题 —— 这些字段不再出现在面料单设置里。
+ */
+const FABRIC_FIELDS: PrintFieldDef[] = [
+  HEADER.docNo,
+  HEADER.processingNo,
+  HEADER.date,
+  HEADER.customer,
+  HEADER.phone,
+  HEADER.address,
+  HEADER.installCommunity,
+  HEADER.freight,
+  HEADER.delivery,
+  HEADER.creator,
+  HEADER.remark,
+  col('sellingMethod', '售卖方式'),
+  col('spec', '门幅货号'),
+  col('quantity', '用料'),
+  col('batch', '批号'),
+  col('remark', '备注'),
+  EXTRA.gapNote,
+]
+
 /** 作业单两型（加工单 / 面料单）当前相同的默认字段集；两份各自拷贝，配置与后续调整互不串用 */
 const WORK_ORDER_FIELDS: PrintFieldDef[] = [
   HEADER.docNo,
@@ -104,6 +128,7 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
     HEADER.freight,
     HEADER.remark,
     HEADER.creator,
+    col('sellingMethod', '售卖方式'),
     col('curtainType', '帘种'),
     col('size', '宽*高'),
     col('processing', '工艺加工'),
@@ -129,10 +154,12 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
     HEADER.address,
     HEADER.installCommunity,
     HEADER.freight,
+    col('sellingMethod', '售卖方式'),
     col('curtainType', '帘种'),
     col('code', '货号'),
     col('color', '颜色'),
     col('doorWidth', '门幅'),
+    col('batch', '批号'),
     col('size', '尺寸'),
     col('pleats', '褶法'),
     col('quantity', '数量'),
@@ -148,7 +175,8 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
   ],
   // 加工单不提供安装小区（issue #11008）；面料单保留。
   processing: WORK_ORDER_FIELDS.filter((f) => f.id !== HEADER.installCommunity.id),
-  fabric: [...WORK_ORDER_FIELDS],
+  // 面料单按布料版式（issue #11051）：没有帘种 / 宽*高 / 工艺加工 / 安装位置 / 套序标题
+  fabric: [...FABRIC_FIELDS],
 }
 
 /**

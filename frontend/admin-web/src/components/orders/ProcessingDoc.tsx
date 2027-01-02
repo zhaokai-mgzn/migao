@@ -9,6 +9,8 @@ import { installCommunityText, installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemQuantity, orderItemSku } from '@/lib/order-item-sku'
 // 工艺加工格：与报价单**共用**同一份取值/排版口（issue #11003）
 import { processingCraftCell } from '@/lib/processing-craft-cell'
+// 布料单（outbound）的售卖方式 / 用料取值口（issue #11051）
+import { fabricSellingMethodOf, fabricUsageText } from '@/lib/fabric-order'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
 import {
   washLabelSize,
@@ -149,6 +151,14 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * 「品名 / 尺寸 / 工艺」仍不上纸（issue #7909 的其余收敛不变）。
  * 判据 = `frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx` 的
  * 「纸面列收敛：两型同版式（issue #7901 / #7909）」一组。
+ *
+ * ## 布料单按布料版式（issue #11051，用户 2027-01-02 截图 + 逐字「面料单没有宽高，工艺，帘种，
+ * 只有散剪和整卷，以及基本信息」）
+ *
+ * 面料单（`order_kind === 'outbound'`）改用 {@link FABRIC_PROCESSING_DOC_COLUMNS}
+ * （售卖方式 / 门幅货号 / 用料 / 批号 / 备注）：一张表列出全部布料行，没有「套」的概念
+ * ⇒ 不印套序标题 / 安装位置 / 特殊加工；帘种 / 宽*高 / 工艺加工三列不再上纸。
+ * 成品帘加工单（含存量单、混合单）的列与套头不变。
  */
 interface ProcessingDocProps {
   order: Order
@@ -174,6 +184,13 @@ interface ProcessingDocProps {
  * 有序标签在 `src/**` 里**恰好出现在一个文件**（复制一份到别的介质变体 ⇒ 必红）。
  */
 export const PROCESSING_DOC_COLUMNS = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料', '批号', '备注'] as const
+
+/**
+ * 面料单（布料单，`order_kind === 'outbound'`）的列（issue #11051）：没有帘种 / 宽*高 / 工艺加工
+ * —— 布料只按米散剪或整卷卖，只有「售卖方式 + 货号门幅颜色 + 用料 + 批号 + 备注」。
+ * 与 `PROCESSING_DOC_COLUMNS` 同处一个文件：列清单唯一一份（守卫 C5 只认「同一串列名出现在第二个文件」）。
+ */
+export const FABRIC_PROCESSING_DOC_COLUMNS = ['售卖方式', '门幅货号', '用料', '批号', '备注'] as const
 
 /** 纸面缺值占位（**显式**：不静默留空） */
 export const MISSING = '—'
@@ -248,10 +265,12 @@ export default function ProcessingDoc({
   const installCommunity = showInstallCommunity ? installCommunityText(order.installCommunity) : ''
   // 「用料」列名固定（issue #6901 / #10024；issue #11037：单位改加在列值上，不再进表头）
   const quantityLabel = '用料'
+  // 布料单（outbound）按布料版式（issue #11051）：列头换成 售卖方式 | 门幅货号 | 用料 | 批号 | 备注
+  const fabric = orderKind === 'outbound'
+  const columnMeta = fabric ? FABRIC_PROCESSING_COLUMN_META : PROCESSING_COLUMN_META
   // 可见明细列（按企业打印字段配置过滤；列宽按剩余列归一化，避免隐藏列后右侧留白）
-  const visibleColumns = PROCESSING_COLUMN_META.filter((column) =>
-    fields.has(`col.${column.key}`)
-  )
+  const filteredColumns = columnMeta.filter((column) => fields.has(`col.${column.key}`))
+  const visibleColumns = filteredColumns.length > 0 ? filteredColumns : columnMeta
   const totalWeight = visibleColumns.reduce((sum, column) => sum + column.width, 0) || 1
   const columns = visibleColumns.map((column) => ({
     ...column,
@@ -460,6 +479,8 @@ export default function ProcessingDoc({
         <div className="border border-neutral-400 px-2 py-3 text-center text-neutral-500">
           该订单暂无商品明细，无加工内容可打印
         </div>
+      ) : fabric ? (
+        <FabricTable items={items} snapshots={snapshots} columns={columns} />
       ) : (
         items.map((item: OrderItem, idx: number) => (
           <SetBlock
@@ -515,6 +536,95 @@ const PROCESSING_COLUMN_META: {
 ]
 
 type ProcessingColumn = (typeof PROCESSING_COLUMN_META)[number] & { pct: number }
+
+/** 面料单（布料单）的列元数据（issue #11051）—— 与 {@link FABRIC_PROCESSING_DOC_COLUMNS} 同序 */
+const FABRIC_PROCESSING_COLUMN_META: {
+  key: string
+  label: string
+  width: number
+  align?: 'right'
+  nowrap?: boolean
+  bold?: boolean
+}[] = [
+  { key: 'sellingMethod', label: FABRIC_PROCESSING_DOC_COLUMNS[0], width: 12 },
+  { key: 'spec', label: FABRIC_PROCESSING_DOC_COLUMNS[1], width: 38 },
+  { key: 'quantity', label: FABRIC_PROCESSING_DOC_COLUMNS[2], width: 22 },
+  { key: 'batch', label: FABRIC_PROCESSING_DOC_COLUMNS[3], width: 18 },
+  { key: 'remark', label: FABRIC_PROCESSING_DOC_COLUMNS[4], width: 10 },
+]
+
+/** 面料单（布料单）正文：一张表列出全部布料行（没有「套」的概念，不做套头 / 安装位置 / 特殊加工） */
+function FabricTable({
+  items,
+  snapshots,
+  columns,
+}: {
+  items: OrderItem[]
+  snapshots: ReturnType<typeof washLabelSnapshotIndex>
+  columns: ProcessingColumn[]
+}) {
+  return (
+    <table
+      className="processing-doc-table w-full border-collapse"
+      style={{ tableLayout: 'fixed' }}
+      data-testid="processing-fabric-table"
+    >
+      <colgroup>
+        {columns.map((column) => (
+          <col key={column.key} style={{ width: `${column.pct}%` }} />
+        ))}
+      </colgroup>
+      <thead>
+        <tr>
+          {columns.map((column) => (
+            <DocTh key={column.key} align={column.align} className={`w-[${Math.round(column.pct)}%]`}>
+              {column.label}
+            </DocTh>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((item, idx) => {
+          const snapshot = item.id ? snapshots.get(item.id) : undefined
+          const sku = orderItemSku(item)
+          const info = (item.processingInfo ?? {}) as Record<string, unknown>
+          const specText =
+            [
+              sku.doorWidth.trim(),
+              [sku.code.trim(), sku.color.trim()].filter((part) => part !== '').join('—'),
+            ]
+              .filter((line) => line !== '')
+              .join('\n') || MISSING
+          const values: Record<string, React.ReactNode> = {
+            sellingMethod: fabricSellingMethodOf(item) || MISSING,
+            spec: specText,
+            quantity: fabricUsageText(item, snapshot?.unit) || MISSING,
+            batch: paperText(snapshot?.batchNo),
+            remark: paperText(info.remark, ''),
+          }
+          return (
+            <tr
+              key={item.id || idx}
+              className="processing-data-row"
+              data-testid={`processing-doc-fabric-row-${idx}`}
+            >
+              {columns.map((column) => (
+                <DocTd
+                  key={column.key}
+                  align={column.align}
+                  nowrap={column.nowrap}
+                  testId={`processing-doc-fabric-${column.key}-${idx}`}
+                >
+                  {values[column.key] ?? null}
+                </DocTd>
+              ))}
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
 
 function SetBlock({
   item,

@@ -1910,3 +1910,80 @@ describe('报价单信息规整（issue #10006）', () => {
     expect(screen.getByTestId('quotation-summary').querySelectorAll('tbody tr')).toHaveLength(1)
   })
 })
+
+describe('布料订单的报价单版式（issue #11051）', () => {
+  const fabricItem = (overrides: Partial<OrderItem> = {}): OrderItem =>
+    buildItem({
+      id: 'fabric-1',
+      skuCode: '2659',
+      quantity: 40,
+      unitPrice: 12.5,
+      amount: 500,
+      subtotal: 500,
+      width: undefined,
+      height: undefined,
+      processingInfo: {
+        saleForm: '布料',
+        sellingMethod: 'bulk_cut',
+        colorName: '半糖蛋奶',
+        doorWidth: '2.8米',
+      },
+      ...overrides,
+    })
+
+  it('列头 = 售卖方式/门幅货号/用料项目/用料数量/费用；无帘种/宽*高/工艺加工', () => {
+    render(<QuotationDoc order={buildOrder({ items: [fabricItem()] })} />)
+    const head = Array.from(doc().querySelectorAll('.quotation-set thead tr th')).map((th) =>
+      th.textContent?.trim()
+    )
+    expect(head).toEqual(['售卖方式', '门幅货号', '用料项目', '用料数量', '费用'])
+    expect(head).not.toContain('帘种')
+    expect(head).not.toContain('宽*高')
+    expect(head).not.toContain('工艺加工')
+    const text = docText()
+    expect(text).toContain('散剪')
+    expect(text).toContain('面料')
+    expect(text).toContain('40米')
+    expect(text).toContain('40米 × 12.50 = 500.00元')
+    expect(text).toContain('第1项/共1项')
+    expect(text).not.toContain('加工费')
+    expect(text).not.toContain('安装位置')
+    expect(text).not.toContain('特殊加工')
+  })
+
+  it('整卷行：用料数量带卷数 × 卷长（不编米数）', () => {
+    render(
+      <QuotationDoc
+        order={buildOrder({
+          items: [
+            fabricItem({
+              quantity: 140,
+              unitPrice: 10,
+              amount: 1400,
+              subtotal: 1400,
+              rollCount: 2,
+              rollLengthM: 70,
+              processingInfo: {
+                saleForm: '布料',
+                sellingMethod: 'full_roll',
+                colorName: '半糖蛋奶',
+                doorWidth: '2.8米',
+              },
+            }),
+          ],
+        })}
+      />
+    )
+    expect(docText()).toContain('整卷')
+    expect(docText()).toContain('140米（整卷 2 卷 × 70 米）')
+  })
+
+  it('混合单（含成品帘行）仍按成品帘版式：不把两种行硬塞进同一套列头', () => {
+    render(<QuotationDoc order={buildOrder({ items: [buildItem(), fabricItem()] })} />)
+    const firstSet = doc().querySelector('.quotation-set thead tr')
+    const head = Array.from(firstSet?.querySelectorAll('th') ?? []).map((th) =>
+      th.textContent?.trim()
+    )
+    expect(head).toEqual(['帘种', '宽*高', '工艺加工', '门幅货号', '用料项目', '用料数量', '费用'])
+  })
+})

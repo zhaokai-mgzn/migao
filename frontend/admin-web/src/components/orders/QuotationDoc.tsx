@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom'
 import { installRoomText } from '@/lib/install-info'
 import { buildFabricExtraMaterials } from '@/lib/fabric-extra-display'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
+// 布料订单（整单布料行）的售卖方式 / 整卷补充（issue #11051）
+import { fabricRollNote, fabricSellingMethodOf, isFabricOrder } from '@/lib/fabric-order'
 import { fabricSubtotal, paperLineSubtotal } from '@/lib/order-amount'
 import {
   manualFeeRowsOf,
@@ -142,6 +144,12 @@ import type {
  *    布料行 / 存量无加工项的行 ⇒ 空串 ⇒ 该格为空（不印「加工项：—」占位）。
  *    ⚠️ 加工项列**不是**「工艺行」（issue #7527）：部位 / 用料公式 / 算料仍不上纸，
  *    本单只印「这张纸要交代给客户的那几件活 + 特殊选项」。
+ *
+ * 13. **布料订单按布料版式**（issue #11051，用户 2027-01-02 截图 + 逐字「面料单没有宽高，工艺，
+ *    帘种，只有散剪和整卷，以及基本信息」）：整单商品行全部是布料行（`isFabricOrder`）时
+ *    明细列 = 售卖方式 / 门幅货号 / 用料项目 / 用料数量 / 费用；用料项目叫「面料」、
+ *    套序改「第N项/共M项」、不印安装位置 / 特殊加工 / 加工费 / 特殊加工 / 自定义费用行。
+ *    混合单（含成品帘行）沿用成品帘版式，不把两种行硬塞进同一套列头。
  */
 interface QuotationDocProps {
   order: Order
@@ -189,6 +197,25 @@ const QUOTATION_COLUMN_META: {
 ]
 
 type QuotationColumn = (typeof QUOTATION_COLUMN_META)[number] & { pct: number }
+
+/**
+ * 布料订单的报价单列（issue #11051）：没有帘种 / 宽*高 / 工艺加工 / 加工费；
+ * 只有 售卖方式（散剪/整卷）| 门幅货号 | 用料项目 | 用料数量 | 费用。
+ */
+const FABRIC_QUOTATION_COLUMN_META: {
+  key: string
+  label: string
+  width: number
+  align?: 'right'
+  nowrap?: boolean
+  bold?: boolean
+}[] = [
+  { key: 'sellingMethod', label: '售卖方式', width: 10 },
+  { key: 'spec', label: '门幅货号', width: 30 },
+  { key: 'material', label: '用料项目', width: 12 },
+  { key: 'meters', label: '用料数量', width: 16 },
+  { key: 'fee', label: '费用', width: 32 },
+]
 
 /** 温馨提示常量（照参照物口径逐字，勿改写） */
 export const QUOTATION_FOOTER_NOTICE =
@@ -287,8 +314,12 @@ export default function QuotationDoc({
   const snapshots = washLabelSnapshotIndex(processingOrder?.items)
   // 自适应密度（issue #10475）：套数多 ⇒ 收紧行高 / 内边距（字号仍取介质矩阵）
   const density = items.length >= 8 ? 'compact' : 'normal'
+  // 布料订单（整单布料行）按布料版式（issue #11051）：列头不含帘种/宽*高/工艺加工
+  const fabric = isFabricOrder(items)
+  const columnMeta = fabric ? FABRIC_QUOTATION_COLUMN_META : QUOTATION_COLUMN_META
   // 可见明细列（企业打印字段过滤；列宽按剩余列归一化）
-  const visibleColumns = QUOTATION_COLUMN_META.filter((column) => fields.has(`col.${column.key}`))
+  const filteredColumns = columnMeta.filter((column) => fields.has(`col.${column.key}`))
+  const visibleColumns = filteredColumns.length > 0 ? filteredColumns : columnMeta
   const totalWeight = visibleColumns.reduce((sum, column) => sum + column.width, 0) || 1
   const columns: QuotationColumn[] = visibleColumns.map((column) => ({
     ...column,
@@ -449,6 +480,7 @@ export default function QuotationDoc({
           snapshot={item.id ? snapshots.get(item.id) : undefined}
           fields={fields}
           columns={columns}
+          fabric={fabric}
         />
       ))}
 
@@ -506,6 +538,7 @@ function SetBlock({
   snapshot,
   fields,
   columns,
+  fabric,
 }: {
   item: OrderItem
   index: number
@@ -514,6 +547,8 @@ function SetBlock({
   snapshot?: ProcessingOrderItem
   fields: ReadonlySet<string>
   columns: QuotationColumn[]
+  /** 布料订单（整单布料行，issue #11051）：用料项目叫「面料」、套序叫「项」、不印加工费行 */
+  fabric: boolean
 }) {
   const sku = orderItemSku(item)
   const curtainType = orderItemCurtainType(item)
@@ -583,11 +618,18 @@ function SetBlock({
     if (meters === null || price === null) return amount === 0 ? moneyWithUnit(0) : fee
     return `${formatMeters(meters)}${unit} × ${formatAmount(price)} = ${fee}`
   }
+  const rollNote = fabric ? fabricRollNote(item) : ''
+  const mainMetersText =
+    mainMeters === null
+      ? QUOTATION_DOC_MISSING
+      : rollNote === ''
+        ? `${formatMeters(mainMeters)}米`
+        : `${formatMeters(mainMeters)}米（${rollNote}）`
   const materialLines = [
     {
       key: 'main',
-      label: '主布',
-      text: mainMeters === null ? QUOTATION_DOC_MISSING : `${formatMeters(mainMeters)}米`,
+      label: fabric ? '面料' : '主布',
+      text: mainMetersText,
       fee: feeText(mainMeters, '米', unitPrice, mainAmount),
     },
     ...extraMaterials.map((row, index) => ({
@@ -652,6 +694,8 @@ function SetBlock({
       fee: moneyWithUnit(manualFeeTotal),
     })
   }
+  // 布料行不涉及加工费 / 特殊加工 / 自定义费用（issue #11051）：整单布料时清空这些费用行
+  if (fabric) feeRows.length = 0
   // issue #11046：行序 = 主布 → 加工费 → 其余（额外用料 / 特殊选项 / 手工费用）
   const combinationRow = feeRows.find((row) => row.key === 'processing-combination')
   const remainingFeeRows = feeRows.filter((row) => row.key !== 'processing-combination')
@@ -671,6 +715,8 @@ function SetBlock({
     switch (key) {
       case 'curtainType':
         return curtainType
+      case 'sellingMethod':
+        return fabricSellingMethodOf(item) || QUOTATION_DOC_MISSING
       case 'meters':
         return quantity === null ? '' : `${quantity}米`
       case 'spec':
@@ -691,23 +737,27 @@ function SetBlock({
       {showSetLabel && (
         <div className="flex items-center justify-between gap-2 font-semibold text-[0.9em] leading-tight">
           <span className="whitespace-nowrap">
-            第{index + 1}套/共{total}套
+            第{index + 1}{fabric ? '项' : '套'}/共{total}{fabric ? '项' : '套'}
           </span>
           <span className="min-w-0 flex-1 flex flex-wrap items-center gap-x-3 text-neutral-600 font-normal">
-            <span
-              data-testid={`quotation-set-install-room-${index}`}
-              className="whitespace-nowrap"
-            >
-              安装位置：{installRoom}
-            </span>
-            <span
-              data-testid={`quotation-set-special-options-${index}`}
-              className="break-words"
-            >
-              特殊加工：{specialOptionsText}
-            </span>
+            {!fabric && (
+              <>
+                <span
+                  data-testid={`quotation-set-install-room-${index}`}
+                  className="whitespace-nowrap"
+                >
+                  安装位置：{installRoom}
+                </span>
+                <span
+                  data-testid={`quotation-set-special-options-${index}`}
+                  className="break-words"
+                >
+                  特殊加工：{specialOptionsText}
+                </span>
+              </>
+            )}
           </span>
-          <span className="whitespace-nowrap">本套金额 {moneyWithUnit(setSubtotal)}</span>
+          <span className="whitespace-nowrap">{fabric ? '本项金额' : '本套金额'} {moneyWithUnit(setSubtotal)}</span>
         </div>
       )}
       <table className="w-full border-collapse" style={{ tableLayout: 'fixed' }}>
