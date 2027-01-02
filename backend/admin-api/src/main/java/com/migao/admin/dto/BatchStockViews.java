@@ -38,7 +38,17 @@ public final class BatchStockViews {
             BigDecimal unitCost,
             BigDecimal inboundMeters,
             BigDecimal consumedMeters,
-            BigDecimal remainingMeters) {
+            BigDecimal remainingMeters,
+            /** 每卷米数（批次入库时录入；下单页整卷默认卷长的来源之一，issue #11080） */
+            BigDecimal rollLengthM) {
+        /** 旧构造（不关心卷长的调用方 / 存量夹具）：卷长缺省 null。 */
+        public BatchRemaining(Long batchId, String batchNo, String productId, Long skuId,
+                              String skuCode, String inboundNo, String dyeLot, LocalDate receivedDate,
+                              BigDecimal unitCost, BigDecimal inboundMeters, BigDecimal consumedMeters,
+                              BigDecimal remainingMeters) {
+            this(batchId, batchNo, productId, skuId, skuCode, inboundNo, dyeLot, receivedDate,
+                    unitCost, inboundMeters, consumedMeters, remainingMeters, null);
+        }
     }
 
     /** 剩余量分布一档（{@code key} 机器可判、{@code label} 给人看） */

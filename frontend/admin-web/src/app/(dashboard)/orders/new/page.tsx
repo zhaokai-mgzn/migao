@@ -44,6 +44,7 @@ import {
   orderApi,
   processingItemApi,
   processingOrderApi,
+  batchStockApi,
   productApi,
   productionApi,
   type AutoFeaturesParams,
@@ -299,6 +300,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
   // ===== 行项数组 =====
   const [lineItems, setLineItems] = useState<OrderLineItem[]>(() => [createEmptyLineItem()])
+  /** 自动从批次带出的卷长（行 id → 值）：SKU 变更时允许覆盖，用户手改后不再覆盖（issue #11080） */
+  const autoRollLengthRef = useRef<Record<string, number>>({})
   /** 特殊选项租户配置（绑带自动加工费/材料规则、互斥组）；加载失败 ⇒ null，回落旧口径。 */
   const { groups: optionCatalog } = useOptionCatalog()
 
@@ -1035,6 +1038,53 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
   )
 
   /**
+   * 整卷下单：商品级卷长缺省时，从该商品/SKU 的可用批次带出每卷米数（issue #11080）。
+   * 只填「空值」；商品已有默认卷长或用户手改过的不覆盖；读不到不猜。
+   */
+  const fillRollLengthFromBatch = useCallback(
+    async (opts: {
+      lineId?: string
+      groupId?: string
+      productId?: string | null
+      skuId?: string | null
+    }) => {
+      if (!opts.productId) return
+      try {
+        const res = await batchStockApi.batches({
+          productId: opts.productId,
+          skuId: opts.skuId ?? undefined,
+          onlyAvailable: true,
+        })
+        const batch = (res.data?.data ?? []).find((b) => Number(b.rollLengthM) > 0)
+        const length = batch ? Number(batch.rollLengthM) : null
+        if (length === null || !Number.isFinite(length)) return
+        setLineItems((prev) =>
+          prev.map((it) => {
+            const matched = opts.lineId ? it.id === opts.lineId : it.groupId === opts.groupId
+            if (!matched || it.product?.id !== opts.productId) return it
+            if (opts.skuId && it.selectedSku?.id !== opts.skuId) return it
+            if (it.sellingMethod !== 'full_roll') return it
+            const currentLength = Number(it.rollLengthM)
+            const autoLength = autoRollLengthRef.current[it.id]
+            if (Number.isFinite(currentLength) && currentLength > 0 && currentLength !== autoLength) {
+              return it
+            }
+            autoRollLengthRef.current[it.id] = length
+            return {
+              ...it,
+              rollLengthM: length,
+              quantity: rollQuantityOf(it.rollCount, length) ?? 0,
+            }
+          })
+        )
+      } catch {
+        // 读不到批次卷长 ⇒ 保持空，由用户填写 / 校验拦住（不编默认值）
+      }
+    },
+    []
+  )
+
+  /**
    * 自动识别特征的**裁决**（issue #4657）—— 生效值 = `推算 ∪ 强制加 − 不采纳`。
    *
    * - `reject` = **不采纳**（推算错会直接算错加工费，商家必须能纠正）；
@@ -1157,6 +1207,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       skuAutoSelected: Boolean(autoSku),
       ...(autoSku ? { unitPrice: Number(autoSku.price) } : {}),
     })
+    if (autoSku && sample?.sellingMethod === 'full_roll') {
+      void fillRollLengthFromBatch({
+        groupId,
+        productId: sample.product?.id,
+        skuId: autoSku.id,
+      })
+    }
   }
 
   /** 门幅 / 售卖方式（**组级**）：同上；并把「高」默认成门幅（仅定高买宽，可改） */
@@ -1182,6 +1239,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         return next
       })
     )
+    if (sample?.sellingMethod === 'full_roll') {
+      void fillRollLengthFromBatch({
+        groupId,
+        productId: sample.product?.id,
+        skuId: sku.id,
+      })
+    }
   }
 
   /**
@@ -1427,6 +1491,10 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         selectedProcessing: withRecommendedItemDefaults(next),
       }
     })
+    const pickedMethod = defaultSellingMethodOf(detail)
+    if (pickedMethod === 'full_roll' && defaultRollLengthOf(detail) === null) {
+      void fillRollLengthFromBatch({ lineId, productId: detail?.id ?? product.id, skuId: null })
+    }
   }
 
   // ===== 颜色 / 规格 选择 =====
@@ -1447,6 +1515,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       selectedSku: sku,
       unitPrice: Number(sku.price) || 0,
     })
+    if (line.sellingMethod === 'full_roll') {
+      void fillRollLengthFromBatch({
+        lineId: line.id,
+        productId: line.product?.id ?? sku.productId,
+        skuId: sku.id,
+      })
+    }
   }
 
   /**
@@ -1597,6 +1672,14 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         rollLengthM: defaultRollLengthOf(it.product),
       }
     })
+    const current = lineItems.find((it) => it.id === lineId)
+    if (method === 'full_roll' && current && current.rollLengthM == null) {
+      void fillRollLengthFromBatch({
+        lineId,
+        productId: current.product?.id,
+        skuId: current.selectedSku?.id ?? null,
+      })
+    }
   }
 
   /** 整卷：卷数变化 ⇒ 数量 = 卷数 × 每卷米数（issue #11055，与入库单同口径） */
