@@ -1,4 +1,4 @@
-// case_ids: OR-008, OR-009, OR-010, UI-228
+// case_ids: OR-008, OR-009, OR-010, UI-228, UI-254
 import { test, expect } from '../../fixtures'
 import productsListFixture from '../../fixtures/products-list.json'
 import productsDetailFixture from '../../fixtures/products-detail.json'
@@ -188,8 +188,9 @@ test.describe('订单创建', () => {
       // issue #10840：去掉展开/收起 ⇒ 标题不再是折叠按钮，正文常驻全部展开
       const step3 = page.getByTestId('wizard-step-3')
       await expect(step3.getByRole('button', { name: /^加工项/ })).toHaveCount(0)
-      // issue #10849：单选提示在「加工项」标题后面
-      await expect(step3.getByTestId('processing-single-hint')).toContainText('带「单选」的工艺项只能选一个')
+      // issue #11102：去掉加工项单选逻辑，单选提示与标记都不再出现
+      await expect(step3.getByTestId('processing-single-hint')).toHaveCount(0)
+      await expect(step3.locator('[data-testid^="processing-single-badge-"]')).toHaveCount(0)
       // 加工项搜索已移除；加工费组合 / 特殊加工可见；「添加其他费用」常驻
       await expect(page.getByTestId('processing-search')).toHaveCount(0)
       await expect(page.getByTestId('processing-fee-combinations')).toBeVisible()
