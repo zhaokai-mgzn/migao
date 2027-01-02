@@ -5607,12 +5607,12 @@ cases:
     user_inputs:
       - "用户 2027-01-02 截图 + 原话：「这里的每卷米数怎么没有自动带出来，库存批次里面应该有每卷米数」"
     expectations: []
-    precondition: "[frontend+backend-contract] 新增订单页选布料 → 售卖方式切整卷 → 商品 roll_length_m 为空、但该 SKU 有余量库存批次（stock_batches.roll_length_m 有值）时，每卷米数应从可用批次自动带出并联动数量。"
+    precondition: "[frontend-contract] 新增订单页选布料 → 售卖方式切整卷 → 商品 roll_length_m 为空、但该 SKU 有余量库存批次（stock_batches.roll_length_m 有值）时，每卷米数应从可用批次自动带出并联动数量。"
     data_checks:
       - "判据 1·批次余量读面带 rollLengthM：StockBatchViews.BatchRemaining 新增 rollLengthM，toRemaining 从 stock_batches.roll_length_m 回填；旧构造仍可空。执行点 = StockBatchConsumptionServiceTest.ReadFaces#remainingIsDerived。"
       - "判据 2·整卷默认卷长回落：商品级 roll_length_m 为空时，下单页请求 batchStockApi.batches({productId, skuId, onlyAvailable:true})，取第一条有正卷长的可用批次填入「每卷米数」；商品已有卷长不调用；用户已有值不覆盖；没有可用批次保持空（不编造）。执行点 = frontend/admin-web/tests/unit/pages/orders-new-roll-selling.test.tsx 判据 6。"
       - "判据 3·联动：自动带出后，数量 = 卷数 × 每卷米数（只读），与 #11055 同一口径。执行点 = 同一测试（卷数 2 × 批次卷长 70 ⇒ 数量 140）。"
-    skip_reason: "[frontend] 由 admin-web 单测 + 真实登录页面验收覆盖，无需 LLM。"
+    skip_reason: "[frontend-contract] 由 admin-web 单测 + 真实登录页面验收覆盖，不进 agent-eval，无需 LLM。"
     merge_log: "2027-01-02 新增（issue #11080）：修复整卷下单每卷米数不从库存批次带出；后端批次余量补 rollLengthM，前端按商品/SKU 可用批次回落默认值。"
     traces:
       tests:
