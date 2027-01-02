@@ -48,6 +48,8 @@ PORTALED_PRINT_DOCS: tuple[str, ...] = (
     "frontend/admin-web/src/components/orders/ProcessingDoc.tsx",
     # issue #10567：销售单回到与其它单据相同的 HTML 打印通道（portal + print-doc）
     "frontend/admin-web/src/components/orders/SalesDoc.tsx",
+    # issue #11086：加工类型销售单（报价单版式、只保留针式一版）—— 与其它门户式单据同一隔离约定
+    "frontend/admin-web/src/components/orders/ProcessingSalesDoc.tsx",
 )
 
 #: 销售单 —— 纸面不得出现收款码（issue #7589）

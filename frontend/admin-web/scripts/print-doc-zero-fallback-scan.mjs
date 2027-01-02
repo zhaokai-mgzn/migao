@@ -68,6 +68,8 @@ export const SCOPE = [
   'src/components/orders/QuotationDoc.tsx',
   'src/components/orders/SalesDoc.tsx',
   'src/components/orders/ProcessingDoc.tsx',
+  // 加工类型销售单（issue #11086：报价单版式、只保留针式一版）—— 新单据同步登记判据面
+  'src/components/orders/ProcessingSalesDoc.tsx',
   // 洗水码（production/TaskCardPrint.tsx）：**当前不印任何金额 / 数量**（纸面只有文字与短码）
   // ⇒ 它对本形态**天然免疫**，登记在此是为了让「它一开印数值就有人管」：
   // 死亡条件 = 它一旦出现金额 / 数量格式化，登记行的 scope_note 与测试里的静态判据**同时**红。
@@ -199,5 +201,9 @@ export const SCOPE_TARGETS = [
   { label: '报价单 QuotationDoc', file: 'tests/unit/components/QuotationDoc.test.tsx' },
   { label: '销售单 SalesDoc', file: 'tests/unit/components/SalesDoc.test.tsx' },
   { label: '加工单 ProcessingDoc', file: 'tests/unit/components/ProcessingDoc.test.tsx' },
+  {
+    label: '加工类型销售单 ProcessingSalesDoc',
+    file: 'tests/unit/components/ProcessingSalesDoc.test.tsx',
+  },
   { label: '任务卡 TaskCardPrint', file: 'tests/unit/components/TaskCardPrint.test.tsx' },
 ]

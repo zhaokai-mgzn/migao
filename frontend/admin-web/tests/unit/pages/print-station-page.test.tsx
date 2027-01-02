@@ -21,6 +21,14 @@ vi.mock('@/components/orders', async () => {
       <div data-testid="sales-doc" data-media={media ?? ''} />
     ),
     ProcessingDoc: () => <div data-testid="processing-doc" />,
+    // issue #11086：加工类型销售单（报价单版式、只保留针式一版）
+    ProcessingSalesDoc: ({ printTarget }: { printTarget?: string }) => (
+      <div
+        data-testid="processing-sales-doc"
+        data-media="continuous-241x140"
+        data-print-target={printTarget ?? ''}
+      />
+    ),
   }
 })
 vi.mock('@/components/production/TaskCardPrint', async () => {
@@ -203,7 +211,7 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
     },
   )
 
-  it('sales job: SalesDoc 收到任务纸型（选 A4 就按 A4 版面出纸）', async () => {
+  it('sales job（布料单）: SalesDoc 收到任务纸型（选 A4 就按 A4 版面出纸）', async () => {
     mockFetch({
       '/api/print/pages/tok': {
         jobId: 78,
@@ -214,7 +222,11 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
         accessToken: 'short-token',
       },
       '/api/auth/me': { user: { id: 'u-1', tenantName: '亿家纺织' }, roles: [], permissions: [] },
-      '/api/admin/orders/order-1': { id: 'order-1', customerName: '赵凯' },
+      '/api/admin/orders/order-1': {
+        id: 'order-1',
+        customerName: '赵凯',
+        items: [{ id: 'i1', processingInfo: { saleForm: '布料' } }],
+      },
       '/api/admin/orders/order-1/shipments': null,
       '/api/admin/production/orders/order-1/operations': { positions: [] },
       '/api/admin/processing-orders/order-1': null,
@@ -224,6 +236,33 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
 
     await waitFor(() => expect(screen.getByTestId('sales-doc')).toBeInTheDocument())
     expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'a4')
+  })
+
+  it('sales job（加工类型）: 老任务带 A4 也落连续纸，走报价单版式处理（issue #11086）', async () => {
+    mockFetch({
+      '/api/print/pages/tok': {
+        jobId: 79,
+        docTarget: 'sales',
+        orderId: 'order-1',
+        mediaId: 'a4',
+        printerName: 'EPSON LQ-630K',
+        accessToken: 'short-token',
+      },
+      '/api/auth/me': { user: { id: 'u-1', tenantName: '亿家纺织' }, roles: [], permissions: [] },
+      '/api/admin/orders/order-1': { id: 'order-1', customerName: '赵凯', items: [] },
+      '/api/admin/orders/order-1/shipments': null,
+      '/api/admin/production/orders/order-1/operations': { positions: [] },
+      '/api/admin/processing-orders/order-1': null,
+    })
+
+    render(<PrintPage />)
+
+    await waitFor(() => expect(screen.getByTestId('processing-sales-doc')).toBeInTheDocument())
+    expect(screen.getByTestId('processing-sales-doc')).toHaveAttribute(
+      'data-media',
+      'continuous-241x140'
+    )
+    expect(screen.queryByTestId('sales-doc')).toBeNull()
   })
 
   it('invalid/expired token: shows an actionable error instead of a blank page', async () => {
