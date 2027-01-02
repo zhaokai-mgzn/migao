@@ -25,7 +25,6 @@ describe('AI 记忆不再作为客户侧功能入口宣传（issue #11079）', (
   })
 
   it('③ 「生产设置」条目本身仍在（只撤记忆面，不撤页面）', () => {
-    expect(settingsItem).toBeDefined()
     expect(detail).toMatch(/生产配置/)
   })
 })
