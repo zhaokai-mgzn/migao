@@ -740,6 +740,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
   // 表单错误
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [submitErrorOpen, setSubmitErrorOpen] = useState(false)
   /**
    * **「哪儿缺了」的定向入口**（issue #5840）。
    *
@@ -2703,10 +2704,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       toast.error('请完善订单信息')
       // 「哪儿缺了」必须看得见（issue #5840）：① 出错的折叠区**自动展开**
       // （费用明细 / 物流 details 在这里；商品组卡与向导步骤由各自的 effect 按同一个 tick 展开）
-      // ② 吸底条出现**逐条可点**的汇总（见 `submit-error-summary`）
+      // ② 以独立弹窗展示**逐条可点**的汇总（issue #11067；不再嵌在明细页面里）
       if (found.processingFee || found.feePreview) setFeeDetailOpen(true)
       const firstKey = sortErrorKeys(Object.keys(found))[0] ?? ''
       setErrorFocus((prev) => ({ key: firstKey, tick: prev.tick + 1 }))
+      setSubmitErrorOpen(true)
       return
     }
 
@@ -3559,33 +3561,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 暂时查不到库存情况，提交时系统会先核对库存
               </p>
             )}
-            {/* **「哪儿缺了」汇总**（issue #5840）：常显在吸底条上（不在任何折叠区里 ——
-                否则又变成「只有点开才看得见」）。逐条可点 ⇒ 自动展开对应折叠区并滚过去。 */}
-            {errorEntries.length > 0 && (
-              <div
-                data-testid="submit-error-summary"
-                className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2"
-              >
-                <p className="text-xs font-medium text-red-700">
-                  还差 {errorEntries.length} 项（点一条可直接定位）：
-                </p>
-                <ul className="mt-1 space-y-0.5">
-                  {errorEntries.map(({ key, message }) => (
-                    <li key={key}>
-                      <button
-                        type="button"
-                        data-testid="submit-error-item"
-                        data-error-key={key}
-                        onClick={() => focusError(key)}
-                        className="text-left text-xs text-red-700 underline underline-offset-2 hover:text-red-900"
-                      >
-                        {message}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            {/* **「哪儿缺了」汇总**（issue #5840 / #11067）：独立弹窗，不再嵌在明细页面。 */}
+
             {feeDetailOpen && (
               <div
                 data-testid="fee-detail-panel"
@@ -4276,6 +4253,46 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           </ul>
         </div>
       </Modal>
+
+      {/* 提交校验未通过（issue #11067）：独立弹窗提示；点条目定位到出错位置。
+          仅在需要时挂载：避免 Modal 内部 useId 在关闭态也占用 id、改变既有表单 id。 */}
+      {submitErrorOpen && errorEntries.length > 0 && (
+      <Modal
+        open
+        onClose={() => setSubmitErrorOpen(false)}
+        title="请完善订单信息"
+        maskClosable={false}
+        footer={
+          <Button variant="secondary" onClick={() => setSubmitErrorOpen(false)}>
+            继续填写
+          </Button>
+        }
+      >
+        <div data-testid="submit-error-summary">
+          <p className="text-sm font-medium text-red-700">
+            还差 {errorEntries.length} 项（点一条可直接定位）：
+          </p>
+          <ul className="mt-2 space-y-1">
+            {errorEntries.map(({ key, message }) => (
+              <li key={key}>
+                <button
+                  type="button"
+                  data-testid="submit-error-item"
+                  data-error-key={key}
+                  onClick={() => {
+                    focusError(key)
+                    setSubmitErrorOpen(false)
+                  }}
+                  className="text-left text-sm text-red-700 underline underline-offset-2 hover:text-red-900"
+                >
+                  {message}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Modal>
+      )}
 
       {/* 离开确认（issue #10563 F7 / #10816）：与新增商品同形 —— 存草稿 / 直接退出二选一 */}
       <Modal
