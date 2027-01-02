@@ -117,3 +117,24 @@ describe('打印字段平衡默认（issue #10491）', () => {
     }
   })
 })
+
+
+describe('旧打印字段配置迁移（issue #11064）', () => {
+  it('加工单/面料单旧 col.quantity ⇒ 用料项目 + 用料数量', () => {
+    for (const doc of ['processing', 'fabric'] as const) {
+      const fields = resolveFieldIds(doc, ['customer', 'col.quantity'])
+      expect(fields.has('col.material')).toBe(true)
+      expect(fields.has('col.meters')).toBe(true)
+      expect(fields.has('col.quantity')).toBe(false)
+    }
+  })
+
+  it('报价单旧 col.fee ⇒ 用料项目 + 用料数量 + 单价 + 小计', () => {
+    const fields = resolveFieldIds('quotation', ['customer', 'col.fee'])
+    expect(fields.has('col.material')).toBe(true)
+    expect(fields.has('col.meters')).toBe(true)
+    expect(fields.has('col.unitPrice')).toBe(true)
+    expect(fields.has('col.subtotal')).toBe(true)
+    expect(fields.has('col.fee')).toBe(false)
+  })
+})

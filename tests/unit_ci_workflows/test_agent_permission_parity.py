@@ -935,6 +935,10 @@ LOCAL_ONLY_TOOLS: dict[str, str] = {
     # ⇒ **没有任何 admin-api HTTP 调用点**，没有可对账的端点码（与 `interact` 同一豁免口径）。
     # 可达性只由 B 端 `general` 兜底 skill 的工具集决定（米宝不绑 ⇒ C 端零改动）。
     "nav_guide": "纯本地导航指引（功能 ⇄ 菜单路径 ⇄ 权限码的仓内登记表 + 会话权限裁剪）：无 admin-api 调用点",
+    # issue #11079（2027-01-02）：AI 记忆对话式自助出口 —— 直接读写本服务自己的 `user_memories`
+    # （tenant+user+agent_type 取执行上下文身份，模型参数改不了）；**无 admin-api HTTP 调用点**
+    # ⇒ 没有可对账的端点码（与 interact / image_recognize 同一豁免口径）。
+    "memory_manage": "纯本地用户记忆读写（UserMemoryManager）：无 admin-api 调用点",
 }
 
 #: 读码后缀（判据 5 的机械口径）：`模块:动作` 的动作 ∈ 这些 ⇒ 读码，其余 ⇒ 写/管理码。

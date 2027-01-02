@@ -142,6 +142,8 @@ REAL_AGENT_INTENT_MAPS = {
         "scheduled_task_manage": "scheduled_task",
         "session_manage": "data", "staff_manage": "staff",
         "statistics": "data", "system_settings": "settings",
+        # AI 记忆自助（issue #11079）：B 端路由目的地 = staff（携带 memory_manage）
+        "memory_manage": "staff",
     },
     "xiaobu": {
         "after_sales": "aftersales", "after_sales_create": "aftersales",
@@ -157,6 +159,8 @@ REAL_AGENT_INTENT_MAPS = {
         "role_manage": "data", "session_manage": "data",
         "staff_manage": "data", "statistics": "data",
         "system_settings": "data",
+        # AI 记忆自助（issue #11079）：C 端路由目的地 = customer_order（route_key=order）
+        "memory_manage": "order",
     },
 }
 

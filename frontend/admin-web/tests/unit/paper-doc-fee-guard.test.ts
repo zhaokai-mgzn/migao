@@ -1,7 +1,7 @@
 // case_ids: UI-053, UI-062, UI-065
 /**
  * 类级守卫（issue #10000）：报价单 / 销售单的加工费展示必须同口径 ——
- * 主「加工费」行 +「自定义加工费」行都从 `@/lib/order-fee-display` 这一份真值读，
+ * 主「加工费 / 加工组合」行 +「自定义加工费 / 其他费用」行都从 `@/lib/order-fee-display` 这一份真值读，
  * 主加工费一律 = `processingFee − manualFeeTotal`（不双算）。
  *
  * 病理：销售单曾只有自定义加工费子行、没有主加工费行 —— 应收取 2,533.90，
@@ -20,7 +20,7 @@ import { stripTsComments } from '../../scripts/print-doc-zero-fallback-scan.mjs'
 const ROOT = process.cwd()
 
 export const FEE_DOCS = [
-  'src/components/orders/QuotationDoc.tsx',
+  'src/lib/quotation-detail-rows.ts',
   'src/components/orders/SalesDoc.tsx',
 ] as const
 
@@ -39,7 +39,9 @@ export function feeDisplayFindings(source: string): string[] {
   if (!/processingFee\s*-\s*manualFeeTotal/.test(code)) {
     hits.push('主加工费未按 processingFee − manualFeeTotal 计算')
   }
-  if (!code.includes('加工费')) hits.push('缺少主「加工费」展示')
+  if (!code.includes('加工费') && !code.includes('加工组合')) {
+    hits.push('缺少主「加工费 / 加工组合」展示')
+  }
   // issue #10911：报价单把「自定义加工费」改名为「其他费用」；销售单仍用旧文案，二者至少有一个
   if (!code.includes('自定义加工费') && !code.includes('其他费用')) {
     hits.push('缺少「自定义加工费」/「其他费用」展示')

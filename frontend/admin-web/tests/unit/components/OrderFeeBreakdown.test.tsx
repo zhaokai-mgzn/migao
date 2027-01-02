@@ -1,4 +1,4 @@
-// case_ids: UI-076, UI-151, OR-087
+// case_ids: UI-076, UI-151, OR-087, UI-251
 // @vitest-environment jsdom
 /**
  * 订单详情页「费用构成」组件（issue #5843）—— 组件级判据（页面级判据见
@@ -404,5 +404,124 @@ describe('费用明细 390 窄屏：标签与金额上下堆叠，金额只在 s
       const extraValue = extra.children[extra.children.length - 1] as HTMLElement
       expect(tokensOf(extraValue)).toContain('sm:whitespace-nowrap')
     }
+  })
+})
+
+
+// ===== 特殊选项 / 拼色加价逐行可见（issue #11035）=====
+describe('费用明细逐行补齐特殊选项 / 拼色加价（issue #11035）', () => {
+  const bandingOption = {
+    name: '布绑带',
+    unit_price: 10,
+    sets: 1,
+    amount: 10,
+    priced: true,
+    billing: 'per_set',
+    unit: '套',
+    quantity: 1,
+    mixed_color_included: false,
+  }
+
+  it('报障单：加工费 66.70 = 组合 56.70 + 布绑带 10.00，逐行之和 === 加工费合计', () => {
+    render(
+      <OrderFeeBreakdown
+        items={[
+          makeItem({
+            productName: '奶油风纯色遮光窗帘 桂月白露系列',
+            processingFee: 66.7,
+            processingInfo: {
+              processingFeeDetail: {
+                composition: '韩褶',
+                unit_price: 9,
+                meters: 6.3,
+                fee_source: 'manual',
+                amount: 56.7,
+                special_options: [bandingOption],
+                special_options_total: 10,
+              },
+            },
+          }),
+        ]}
+        goodsTotal={214.06}
+        orderTotal={280.76}
+        actualAmount={280.76}
+      />
+    )
+
+    expect(screen.getByTestId('fee-breakdown-processing')).toHaveTextContent('¥66.70')
+    expect(screen.getByTestId('fee-breakdown-line')).toHaveTextContent(
+      '6.3 米 × ¥9.00/米 = ¥56.70'
+    )
+    const optionRow = screen.getByTestId('fee-breakdown-special-option-row')
+    expect(optionRow.textContent).toBe('布绑带¥10.00/套 × 1 套 = ¥10.00')
+    expect(screen.getByTestId('fee-breakdown-equation')).toHaveTextContent(
+      '¥214.06（商品合计） + ¥66.70（加工费） = ¥280.76（订单金额）'
+    )
+    // 390 窄屏：与手工行同款上下堆叠（金额只在 sm+ 单行）
+    expect(optionRow.className).toContain('flex-col')
+    expect(optionRow.className).toContain('sm:flex-row')
+  })
+
+  it('拼色加价单独成行（米数 × 单价/米 = 金额），与特殊选项行并列', () => {
+    render(
+      <OrderFeeBreakdown
+        items={[
+          makeItem({
+            processingFee: 70,
+            processingInfo: {
+              processingFeeDetail: {
+                unit_price: 9,
+                meters: 6.3,
+                fee_source: 'manual',
+                amount: 56.7,
+                special_options: [bandingOption],
+                special_options_total: 10,
+                mixed_color_surcharge: 3.3,
+                mixed_color_surcharge_per_meter: 2.4,
+                mixed_color_meters: 1.375,
+              },
+            },
+          }),
+        ]}
+        goodsTotal={214.06}
+        orderTotal={284.06}
+      />
+    )
+
+    expect(screen.getByTestId('fee-breakdown-mixed-color-row').textContent).toBe(
+      '拼色加价1.375 米 × ¥2.40/米 = ¥3.30'
+    )
+    expect(screen.getByTestId('fee-breakdown-processing')).toHaveTextContent('¥70.00')
+  })
+
+  it('未定价特殊选项：写「未定价（按 0 计）」，不写 ¥0.00', () => {
+    const { container } = render(
+      <OrderFeeBreakdown
+        items={[
+          makeItem({
+            processingFee: 56.7,
+            processingInfo: {
+              processingFeeDetail: {
+                unit_price: 9,
+                meters: 6.3,
+                fee_source: 'manual',
+                amount: 56.7,
+                special_options: [
+                  { ...bandingOption, unit_price: null, priced: false, amount: 0 },
+                ],
+                special_options_total: 0,
+              },
+            },
+          }),
+        ]}
+        goodsTotal={214.06}
+        orderTotal={270.76}
+      />
+    )
+
+    expect(screen.getByTestId('fee-breakdown-special-option-row').textContent).toBe(
+      '布绑带未定价（按 0 计）'
+    )
+    expect(container.textContent).not.toContain('¥0.00')
   })
 })

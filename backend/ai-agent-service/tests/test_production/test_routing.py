@@ -153,6 +153,7 @@ def test_engine_quote_keys_are_pinned():
     keys = _quote_source_keys()
     # 本包依赖的引擎真产出键：米数主键就在这里
     assert "fabric_meters" in keys, "引擎不再产出 fabric_meters ⇒ _qty_for 的米数契约已破"
+    assert "processing_meters" in keys, "引擎不再产出 processing_meters ⇒ 主布用料口径失据（issue #11026）"
     assert "pleat_count" in keys, "引擎不再产出 pleat_count ⇒ 褶数类工序应做数量失据"
 
 
@@ -164,20 +165,31 @@ def test_qty_for_uses_real_engine_output():
         window_width=3.0, window_height=2.6, mounting="s_hook",
         fabric_price=80, craft_tier="standard", open_count=2,
     )
-    # 前置自断言：真产出里确实有 fabric_meters（否则本用例的前提不成立，等于空跑）
-    assert quote["fabric_meters"] > 0, f"引擎真产出异常: {quote}"
+    # 前置自断言：真产出里确实有 processing_meters（主布用料，issue #11026；否则本用例前提不成立）
+    assert quote["processing_meters"] > 0, f"引擎真产出异常: {quote}"
 
     insts = instance_operations(POSITION, quote)
     by_op = {i["operation"]: i for i in insts}
 
-    assert by_op["精裁-布"]["qty"] == quote["fabric_meters"], (
-        "米类工序应做数量必须等于引擎产出的 fabric_meters"
+    assert by_op["精裁-布"]["qty"] == quote["processing_meters"], (
+        "米类工序应做数量必须等于引擎产出的 processing_meters（主布用料，issue #11026）"
         "（读 meters 时这里会变成 0 —— issue #4116 的契约漂移形态）"
     )
     assert by_op["韩褶-布"]["qty"] > 0, "折类工序应做数量不得落 0"
     assert all(i["qty"] > 0 for i in insts), (
         "任何工序应做数量落 0 ⇒ done_qty ≥ qty 恒真 ⇒ 工序一开始就算完成（假完工）"
     )
+
+
+def test_piecework_meter_qty_uses_main_fabric_not_total():
+    """issue #11026：工人计件（米类应做数量）只按主布用料，不按含额外用料的总用料。"""
+    from app.production.routing import _qty_for, qty_and_source
+
+    calc = {"processing_meters": 6.3, "fabric_meters": 6.95}
+    assert _qty_for("精裁-布", calc) == 6.3
+    assert qty_and_source("精裁-布", calc) == (6.3, "processing_meters")
+    # 缺主布键的存量快照才回落到总用料（无额外用料时两者同值）
+    assert qty_and_source("精裁-布", {"fabric_meters": 6.95}) == (6.95, "fabric_meters")
 
 
 def test_qty_for_falls_back_to_one_not_zero():
@@ -223,7 +235,9 @@ def test_qty_keys_are_declared():
     # 引擎侧已知待补键（引擎暂未产出，属**显式登记**的缺口，不是静默兜底）
     for keys in (HOLE_KEYS, PANEL_KEYS, SET_KEYS):
         assert isinstance(keys, tuple) and keys, "待补键清单不得为空"
-    assert METER_KEYS[0] == "fabric_meters", "米数主键必须是引擎真产出键名"
+    assert METER_KEYS[0] == "processing_meters", (
+        "米数主键必须是主布用料 processing_meters（issue #11026：工人计件只按主布用料算）"
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════

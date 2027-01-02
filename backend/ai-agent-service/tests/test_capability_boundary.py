@@ -61,6 +61,7 @@ AVAILABILITY_SNAPSHOT = {
     "notification_read_all": True,
     "reminder": True,
     "craft_calc_config_update": True,  # issue #7514：A 档可逆写（product 域）
+    "memory_clear": True,  # issue #11079：清空本人 AI 偏好记忆（memory_manage.clear）
     # issue #7050（2026-10-16「能力边界 终版」）：员工账号的 create/update 已接回 B 端
     "employee_write": True,
     "role_write": False,

@@ -358,28 +358,63 @@ class TestValidateInputGateIsNotARoleList:
         "image_recognize": "纯本地图片识别 + 同页填充计划构造（无 admin-api 调用点、不读写业务数据）",
     }
 
+    #: `allowed_roles = ["*"]` 的**自作用域写工具**台账（issue #11079）—— 与上面只读台账分开：
+    #: 写工具开角色通配是**更高的风险**，准入更严（逐条断言，多一个/少一个都红）：
+    #: ① 纯本地（无 admin-api / http 调用点）；② 写面只能触达 `ToolContext` 身份对应的本人数据
+    #: （schema 不得接受 user_id / tenant_id / agent_type 等身份参数 ⇒ 模型改不了作用域）；
+    #: ③ 必须带确认门禁（requires_confirmation / destructive）。
+    #: 为什么必须通配：C 端角色（customer/agent）没有权限码、B 端岗位码是开放集合 ——
+    #: 手写角色清单必然把持码员工判「权限不足」（#4106 F4），而「本人清空自己的偏好」是
+    #: 每个已认证用户都该有的自助能力。
+    WILDCARD_SELF_SCOPED_LOCAL_WRITES: dict[str, str] = {
+        "memory_manage": "只读写 ToolContext 身份（tenant+user+agent_type）本人的 AI 偏好记忆；"
+                         "参数只有 action；清空需确认；无 admin-api 调用点",
+    }
+
     def test_wildcard_is_declared_by_exactly_one_pure_validator(self):
-        """越界红证：`"*"` 只能出现在**纯本地（无特权）**工具上 —— 台账逐条评审。
+        """越界红证：`"*"` 只能出现在**纯本地、无特权**工具上 —— 台账逐条评审。
 
         否则「通配」就成了给特权工具开后门的通用口令（审核时看不出来的提权面）。
         ⚠️ 方法名保留（回归坐标稳定）；口径由「恰好一个」改为**具名台账 + 集合相等**：
         issue #5368 包 2 新增 `image_recognize`（纯本地、只读、无调用点），
-        **不是放宽** —— 台账里的每个成员都要过下面三条逐条断言，且多一个/少一个都红。
+        **不是放宽** —— 台账里的每个成员都要过下面逐条断言，且多一个/少一个都红。
+        issue #11079 新增自作用域写工具 `memory_manage`（只碰本人记忆、必须确认），
+        走独立的更严台账（`WILDCARD_SELF_SCOPED_LOCAL_WRITES`）。
         """
         registry = get_tool_registry()
         wildcard = sorted(name for name in registry.get_tool_names()
                           if "*" in (registry.get_tool(name).allowed_roles or []))
-        assert wildcard == sorted(self.WILDCARD_PURE_LOCAL_TOOLS), (
+        expected = sorted(set(self.WILDCARD_PURE_LOCAL_TOOLS)
+                          | set(self.WILDCARD_SELF_SCOPED_LOCAL_WRITES))
+        assert wildcard == expected, (
             f"声明角色通配的工具集合变了（实际 {wildcard!r}）—— 每个都必须单独评审"
         )
-        for name in wildcard:
+        for name in self.WILDCARD_PURE_LOCAL_TOOLS:
             tool = registry.get_tool(name)
             assert tool.read_only is True, f"{name}：通配只允许给只读工具"
             assert tool.required_permissions == [], f"{name}：通配只允许给不声明权限码的工具"
+        for name in self.WILDCARD_SELF_SCOPED_LOCAL_WRITES:
+            tool = registry.get_tool(name)
+            assert tool.read_only is False, f"{name}：自作用域写台账里的工具必须是写工具（形态变了要改判）"
+            assert tool.required_permissions == [], f"{name}：通配只允许给不声明权限码的工具"
+            assert tool.requires_confirmation or tool.destructive, (
+                f"{name}：通配写工具必须带确认门禁（破坏性写不得无确认执行）"
+            )
+            props = set((tool.parameters or {}).get("properties") or {})
+            assert not (props & {"user_id", "tenant_id", "agent_type", "session_id"}), (
+                f"{name}：schema 接受身份参数 {sorted(props & {'user_id', 'tenant_id', 'agent_type', 'session_id'})}"
+                " ⇒ 模型可改作用域（越权面）"
+            )
         assets = [p.read_text(encoding="utf-8")
                   for name in wildcard for p in sorted(TOOLS_DIR.glob(f"{name}.py"))]
         assert len(assets) == len(wildcard), (
             "台账里每个工具的源码都必须可读（判据不得空转）")
+        for name in self.WILDCARD_SELF_SCOPED_LOCAL_WRITES:
+            src = [p.read_text(encoding="utf-8") for p in sorted(TOOLS_DIR.glob(f"{name}.py"))]
+            assert src and all("get_admin_api_client" not in s and "/api/admin" not in s
+                               for s in src), (
+                f"{name}：自作用域写台账里的工具必须纯本地（无 admin-api 调用点）"
+            )
 
     def test_the_role_layer_still_denies_elsewhere(self):
         """反向证据：通配**没有**泄漏到基类语义 —— 其它工具的角色粗筛原样生效。"""

@@ -1,4 +1,4 @@
-// case_ids: PG-101
+// case_ids: PG-101, PG-103
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -58,13 +58,16 @@ class ProductionCutBatchServiceTest {
     private ProductionService productionService;
     @Mock
     private ClientRequestIdService clientRequestIdService;
+    @Mock
+    private FullRollOutboundService fullRollOutboundService;
 
     private ProductionCutBatchService service;
 
     @BeforeEach
     void setUp() {
         service = new ProductionCutBatchService(processingOrderShortLinkService, orderSetMapper,
-                processingSetReadService, productionService, clientRequestIdService);
+                processingSetReadService, productionService, clientRequestIdService,
+                fullRollOutboundService);
     }
 
     private ProcessingOrder po() {
@@ -311,6 +314,36 @@ class ProductionCutBatchServiceTest {
         List<Map<String, Object>> ops = (List<Map<String, Object>>) sets.get(0).get("cut_operations");
         assertThat(ops).extracting(row -> row.get("operation_id")).containsExactly("op-fabric-cut");
         verify(orderSetMapper, never()).selectList(any(Wrapper.class));
+    }
+
+    @Test
+    @DisplayName("#11062 混合单读面：散剪裁剪工序与整卷批次出库同时返回")
+    void readMixedOrderMergesFullRollPanelWithCutting() {
+        ProcessingOrder po = fabricPo();
+        Order order = Order.builder().id("order-fabric").tenantId(TENANT).orderNo("SO-FABRIC").build();
+        ProcessingPositionOperation cut = op("op-fabric-cut", "裁剪", "裁剪-布", null, "item-fabric");
+        when(processingOrderShortLinkService.resolve(SHORT_CODE)).thenReturn(po);
+        when(productionService.resolveOrder("order-fabric", TENANT)).thenReturn(order);
+        when(fullRollOutboundService.isFullRoll(po, TENANT)).thenReturn(true);
+        when(fullRollOutboundService.read(eq(po), eq(order), eq(TENANT))).thenReturn(Map.of(
+                "mode", "full_roll",
+                "full_roll_items", List.of(Map.of("order_item_id", "item-roll", "roll_count", 1)),
+                "outbound_registered", false));
+        when(processingSetReadService.listOrderOperations("po-fabric", TENANT)).thenReturn(List.of(cut));
+        when(productionService.isDone(cut)).thenReturn(false);
+        when(productionService.cuttingBatchView(eq(po), eq("item-fabric"), eq(cut), eq(TENANT)))
+                .thenReturn(Map.of("batch_required", false));
+
+        Map<String, Object> result = service.read(SHORT_CODE, TENANT, List.of());
+
+        assertThat(result.get("mode")).isEqualTo("mixed");
+        assertThat(result).containsKey("full_roll_items");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> sets = (List<Map<String, Object>>) result.get("sets");
+        assertThat(sets).hasSize(1);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> ops = (List<Map<String, Object>>) sets.get(0).get("cut_operations");
+        assertThat(ops).extracting(row -> row.get("operation_id")).containsExactly("op-fabric-cut");
     }
 
     @Test

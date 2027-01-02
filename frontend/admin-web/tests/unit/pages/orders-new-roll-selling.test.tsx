@@ -1,29 +1,21 @@
-// case_ids: OR-046
+// case_ids: OR-046, OR-091
 // @vitest-environment jsdom
 /**
- * 下单页**整卷售卖**录入（issue #5846）—— 订单行的两个可录入字段：**卷数 + 每卷实际米数**。
+ * 下单页**布料售卖方式**（整卷 / 散剪）选择与录入联动（issue #11055）。
  *
- * 用户 2026-10-01 裁定 A（原话：「订单中售卖整卷布料时，应该有卷数和实际米数两字段」）：
- * 复用既有列 `order_items.roll_count` / `order_items.roll_length_m`（**不加迁移**）；
- * 下单页在**布料行**（整卷售卖就是卖布）给出这两格，`每卷米数` 默认带出商品
- * `products.roll_length_m`，并**实时显示**「整卷合计 = 卷数 × 每卷米数」与行米数的差额。
+ * 用户 2027-01-02 原话：「创建布料单时，丢失了整卷和散剪的选择，不知道什么时候做没了，
+ * 你找回来吧，是需要的」+「这里的展示也不对吧，这里是不是要根据整卷和散剪方式做联动？」
  *
- * 判据（逐条对应 issue 的验收判据）：
- * ① 填「卷数 2 / 每卷 58.5」⇒ 提交 payload 带 `rollCount=2` `rollLengthM=58.5`；
- * ② **两格都没动** ⇒ 请求**不带这两个键**（由服务端 `ProductRollAllocation` 派生，
- *    与改造前的请求体**逐字节相同**）；
- * ③ 每卷米数**默认带出商品卷长**（商品配了 58.5 ⇒ 框里就是 58.5）；
- * ④ 负差额（整卷合计 > 行米数）⇒ **显式标红提示** + `quantity` **未被自动改写**
- *    （payload 的 quantity 与用户输入逐值相同）；
- * ⑤ 非法值（卷数 < 0 / 卷数非整数 / 每卷米数 ≤ 0）⇒ **阻止提交**并给出可行动文案
- *    （服务端另有一道 422，见 `OrderServiceTest` 的 #5846 段）；
- * ⑤d/⑤e **2026-10-01 二次裁定（取消「成对」契约）**：只给一个也是合法输入 ——
- *    只给每卷米数 ⇒ payload 只带 `rollLengthM`；只给卷数 ⇒ payload 只带 `rollCount`
- *    （缺的那半由服务端**回落**：显式 ?? 货号卷长，回落不到保持 NULL）。
+ * 口径：
+ * - 布料行有「售卖方式」单选（选项来自商品 `sellingMethods`，默认散剪；只支持整卷的商品默认整卷）；
+ * - **散剪**：只显示 数量（米）+ 单价；payload 发 `sellingMethod=bulk_cut`，不带卷数字段；
+ * - **整卷**：显示 卷数 + 每卷米数 + 数量（= 卷数 × 每卷米数，自动计算、只读）+ 单价；
+ *   payload 发 `sellingMethod=full_roll` + `rollCount` + `rollLengthM` + 计算后的 `quantity`；
+ * - 整卷缺卷数 / 每卷米数、卷数非整数 / ≤ 0 ⇒ 阻止提交并给出可行动文案。
  *
- * 红证（删实现那行 ⇒ 必红）：删 `handleSubmit` 里的两个键 ⇒ 判据 ① 红；
- * 无条件带上两个键 ⇒ 判据 ② 红；删默认带出 ⇒ 判据 ③ 红；删差额块 ⇒ 判据 ④ 红；
- * 删 `validate()` 里那两条边界 ⇒ 判据 ⑤ 红；把 `rollFieldsOf` 写回「成对」形态 ⇒ 判据 ⑤d/⑤e 红。
+ * 红证：删掉「售卖方式」单选 ⇒ 判据 1/2 红；不按方式隐藏卷数字段 ⇒ 判据 1 红；
+ * 整卷不自动算数量 / 可编辑 ⇒ 判据 3/4 红；payload 不带 sellingMethod ⇒ 判据 2/3 红；
+ * 删掉整卷必填校验 ⇒ 判据 5 红。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -36,9 +28,11 @@ const mockGetCustomers = vi.fn()
 const mockCraftCalcPreview = vi.fn()
 const mockFeePreview = vi.fn()
 const mockDoorWidthPlan = vi.fn()
+const mockBatchBatches = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   orderApi: { createOrder: (...a: unknown[]) => mockCreateOrder(...a) },
+  batchStockApi: { batches: (...a: unknown[]) => mockBatchBatches(...a) },
   productApi: {
     getProducts: (...a: unknown[]) => mockGetProducts(...a),
     getProduct: (...a: unknown[]) => mockGetProduct(...a),
@@ -91,8 +85,12 @@ import NewOrderPage from '@/app/(dashboard)/orders/new/page'
 /** 商品卷长（`products.roll_length_m`）—— 下单页的**默认带出值** */
 const PRODUCT_ROLL_LENGTH = 58.5
 
-const stubApis = () => {
+const stubApis = (
+  sellingMethods: string[] = ['bulk_cut', 'full_roll'],
+  detailPatch: Record<string, unknown> = {}
+) => {
   vi.clearAllMocks()
+  mockBatchBatches.mockResolvedValue({ data: { data: [] } })
   mockGetProducts.mockResolvedValue({
     data: { data: { items: [{ id: 'p1', name: '遮光窗帘', price: 100 }], total: 1 } },
   })
@@ -104,6 +102,8 @@ const stubApis = () => {
         skus: [],
         price: 100,
         rollLengthM: PRODUCT_ROLL_LENGTH,
+        sellingMethods,
+        ...detailPatch,
       },
     },
   })
@@ -116,31 +116,24 @@ const stubApis = () => {
   })
 }
 
-/** 选商品 → 切「布料」售卖形态（整卷售卖 = 卖整卷布）⇒ 布料行有 数量 / 单价 / 卷数 / 每卷米数 */
+/** 选商品 → 切「布料」售卖形态 ⇒ 出现售卖方式单选（默认散剪） */
 async function setupFabricLine() {
   render(<NewOrderPage />)
   fireEvent.click(await screen.findByText('点击搜索并选择商品'))
   fireEvent.click(await screen.findByText('遮光窗帘'))
   fireEvent.click(await screen.findByRole('radio', { name: '布料' }))
-  await screen.findByLabelText('卷数')
+  await screen.findByRole('radiogroup', { name: '售卖方式' })
 }
 
 const inputByLabel = (label: string) => screen.getByLabelText(label) as HTMLInputElement
 
-const setLine = (opts: { qty?: string; price?: string; rolls?: string; rollLength?: string }) => {
-  if (opts.qty !== undefined) fireEvent.change(inputByLabel('数量'), { target: { value: opts.qty } })
-  if (opts.price !== undefined) fireEvent.change(inputByLabel('单价 (¥/米)'), { target: { value: opts.price } })
-  if (opts.rolls !== undefined) fireEvent.change(inputByLabel('卷数'), { target: { value: opts.rolls } })
-  if (opts.rollLength !== undefined)
-    fireEvent.change(inputByLabel('每卷米数'), { target: { value: opts.rollLength } })
-}
+const selectSellingMethod = (name: '散剪' | '整卷') =>
+  fireEvent.click(screen.getByRole('radio', { name }))
 
 const fillCustomer = () => {
   fireEvent.change(screen.getByPlaceholderText('请输入收货人姓名'), { target: { value: '张三' } })
   fireEvent.change(screen.getByPlaceholderText('请输入 11 位手机号'), { target: { value: '13800138000' } })
   fireEvent.change(screen.getByPlaceholderText('请输入详细收货地址'), { target: { value: '杭州市' } })
-  // ⚠️ main #5851（下单页补齐提交校验）起「常用物流/快递 + 常用物流公司」也是**提交闸门**
-  // —— 与本包正交，但要让提交真的发生（否则本文件所有 payload 断言都会退化成超时）。
   fireEvent.change(screen.getByTestId('order-logistics-type'), { target: { value: '顺丰速运' } })
 }
 
@@ -156,86 +149,148 @@ const submittedItem = async (): Promise<Record<string, unknown>> => {
   return mockCreateOrder.mock.calls[0][0].items[0]
 }
 
-describe('下单页整卷售卖录入（#5846）', () => {
-  beforeEach(stubApis)
+describe('下单页布料售卖方式选择与联动（#11055）', () => {
+  beforeEach(() => stubApis())
 
-  it('判据 3：每卷米数**默认带出商品卷长**（products.roll_length_m）', async () => {
+  it('判据 1：布料行有「售卖方式」散剪 / 整卷；默认散剪只显示 数量 + 单价（不显示卷数 / 每卷米数）', async () => {
     await setupFabricLine()
-    expect(inputByLabel('每卷米数')).toHaveValue(String(PRODUCT_ROLL_LENGTH))
+    expect(screen.getByRole('radio', { name: '散剪' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: '整卷' })).not.toBeChecked()
+    expect(screen.getByLabelText('数量')).toBeInTheDocument()
+    expect(screen.getByLabelText('单价 (¥/米)')).toBeInTheDocument()
+    expect(screen.queryByLabelText('卷数')).toBeNull()
+    expect(screen.queryByLabelText('每卷米数')).toBeNull()
   })
 
-  it('判据 1：填「卷数 2 / 每卷 58.5」⇒ 提交 payload 带 rollCount=2 与 rollLengthM=58.5', async () => {
+  it('判据 2：散剪提交 ⇒ payload 带 sellingMethod=bulk_cut，且不带卷数字段', async () => {
     await setupFabricLine()
-    setLine({ qty: '120', price: '100', rolls: '2', rollLength: '58.5' })
+    fireEvent.change(inputByLabel('数量'), { target: { value: '100' } })
+    fireEvent.change(inputByLabel('单价 (¥/米)'), { target: { value: '100' } })
 
     const item = await submittedItem()
 
-    expect(item.rollCount).toBe(2)
-    expect(item.rollLengthM).toBe(58.5)
-  })
-
-  it('判据 2：卷数**留空** ⇒ 请求**不带**这两个键（服务端派生，与改造前逐字节相同）', async () => {
-    await setupFabricLine()
-    // 前提自证：商品卷长确实带出到框里了（否则「不带键」可能只是因为整个字段没接线）
-    expect(inputByLabel('每卷米数')).toHaveValue(String(PRODUCT_ROLL_LENGTH))
-    setLine({ qty: '120', price: '100' })
-
-    const item = await submittedItem()
-
+    expect(item.sellingMethod).toBe('bulk_cut')
+    expect(item.quantity).toBe(100)
     expect('rollCount' in item).toBe(false)
     expect('rollLengthM' in item).toBe(false)
   })
 
-  it('判据 4：负差额（2 × 58.5 = 117 > 行米数 100）⇒ 显式提示，且**不改写**行米数', async () => {
+  it('判据 3：切到整卷 ⇒ 显示卷数 / 每卷米数；每卷米数默认带出商品卷长；数量 = 卷数 × 每卷米数（只读）', async () => {
     await setupFabricLine()
-    setLine({ qty: '100', price: '100', rolls: '2', rollLength: '58.5' })
+    selectSellingMethod('整卷')
 
-    // ① 页面上看得见差额（整卷合计 117 米 vs 行米数 100 米）
-    const warn = await screen.findByTestId('roll-diff-warning')
-    expect(warn.textContent).toContain('117')
-    expect(warn.textContent).toContain('100')
-    expect(warn.textContent).not.toContain('NaN')
-    // ② 输入框里的米数**一点没动**（人决定改哪个，系统不改）
-    expect(inputByLabel('数量')).toHaveValue('100')
+    expect(await screen.findByLabelText('卷数')).toBeInTheDocument()
+    expect(inputByLabel('每卷米数')).toHaveValue(String(PRODUCT_ROLL_LENGTH))
+    expect(inputByLabel('数量')).toHaveAttribute('readonly')
 
-    // ③ 提交的 payload 里 quantity 与用户输入逐值相同
+    fireEvent.change(inputByLabel('卷数'), { target: { value: '2' } })
+    await waitFor(() => expect(inputByLabel('数量')).toHaveValue('117'))
+
+    fireEvent.change(inputByLabel('每卷米数'), { target: { value: '50' } })
+    await waitFor(() => expect(inputByLabel('数量')).toHaveValue('100'))
+  })
+
+  it('判据 4：整卷提交 ⇒ payload 带 sellingMethod=full_roll + rollCount + rollLengthM + 计算后的 quantity', async () => {
+    await setupFabricLine()
+    selectSellingMethod('整卷')
+    fireEvent.change(await screen.findByLabelText('卷数'), { target: { value: '2' } })
+    fireEvent.change(inputByLabel('单价 (¥/米)'), { target: { value: '100' } })
+
     const item = await submittedItem()
-    expect(item.quantity).toBe(100)
+
+    expect(item.sellingMethod).toBe('full_roll')
     expect(item.rollCount).toBe(2)
-    expect(item.rollLengthM).toBe(58.5)
+    expect(item.rollLengthM).toBe(PRODUCT_ROLL_LENGTH)
+    expect(item.quantity).toBe(117)
   })
 
-  it('判据 4b：正差额（2 × 58.5 = 117 ≤ 120）⇒ 只显示合计与差额，不报异常', async () => {
+  it('判据 6：商品卷长为空但库存批次有卷长 ⇒ 整卷自动带出每卷米数并联动数量（#11080）', async () => {
+    stubApis(undefined, {
+      rollLengthM: null,
+      skus: [
+        {
+          id: 'sku1',
+          colorId: 'c1',
+          colorName: '米白',
+          doorWidth: '2.8',
+          price: 30.8,
+          stock: 51,
+          skuCode: 'EVAL-001',
+        },
+      ],
+    })
+    mockBatchBatches.mockResolvedValue({ data: { data: [{ batchId: 1, rollLengthM: 70 }] } })
     await setupFabricLine()
-    setLine({ qty: '120', price: '100', rolls: '2', rollLength: '58.5' })
 
-    expect((await screen.findByTestId('roll-diff')).textContent).toContain('117')
-    expect(screen.queryByTestId('roll-diff-warning')).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: '米白' }))
+    const skuSelect = await screen.findByTestId('sku-select') as HTMLSelectElement
+    fireEvent.change(skuSelect, { target: { value: 'sku1' } })
+    selectSellingMethod('整卷')
+
+    await waitFor(() => expect(inputByLabel('每卷米数')).toHaveValue('70'))
+    fireEvent.change(inputByLabel('卷数'), { target: { value: '2' } })
+    await waitFor(() => expect(inputByLabel('数量')).toHaveValue('140'))
+    expect(mockBatchBatches).toHaveBeenCalledWith({
+      productId: 'p1',
+      skuId: 'sku1',
+      onlyAvailable: true,
+    })
   })
 
-  it('判据 5：非法值（卷数 -1）⇒ 阻止提交并给出可行动文案', async () => {
+  it('判据 4b：整卷 → 切回散剪 ⇒ 卷数 / 每卷米数隐藏，payload 不带卷数字段', async () => {
     await setupFabricLine()
-    setLine({ qty: '100', price: '100', rolls: '-1', rollLength: '58.5' })
+    selectSellingMethod('整卷')
+    fireEvent.change(await screen.findByLabelText('卷数'), { target: { value: '2' } })
+    expect(inputByLabel('数量')).toHaveValue('117')
+    selectSellingMethod('散剪')
+
+    expect(screen.queryByLabelText('卷数')).toBeNull()
+    expect(screen.queryByLabelText('每卷米数')).toBeNull()
+    fireEvent.change(inputByLabel('单价 (¥/米)'), { target: { value: '100' } })
+    fireEvent.change(inputByLabel('数量'), { target: { value: '90' } })
+
+    const item = await submittedItem()
+
+    expect(item.sellingMethod).toBe('bulk_cut')
+    expect(item.quantity).toBe(90)
+    expect('rollCount' in item).toBe(false)
+    expect('rollLengthM' in item).toBe(false)
+  })
+
+  it('判据 5：整卷未填卷数 ⇒ 阻止提交并提示', async () => {
+    await setupFabricLine()
+    selectSellingMethod('整卷')
+    fireEvent.change(await screen.findByLabelText('单价 (¥/米)'), { target: { value: '100' } })
 
     await submit()
 
-    expect(await screen.findByTestId('roll-count-error')).toHaveTextContent(/卷数不能为负数/)
+    expect(await screen.findByTestId('roll-count-error')).toHaveTextContent(/卷数/)
     expect(mockCreateOrder).not.toHaveBeenCalled()
   })
 
-  it('判据 5b：卷数非整数（2.5）⇒ 阻止提交（**不静默取整成 2 卷**）', async () => {
+  it('判据 5b：整卷卷数非整数（2.5）/ 0 ⇒ 阻止提交（不静默取整）', async () => {
     await setupFabricLine()
-    setLine({ qty: '100', price: '100', rolls: '2.5', rollLength: '58.5' })
+    selectSellingMethod('整卷')
+    fireEvent.change(await screen.findByLabelText('卷数'), { target: { value: '2.5' } })
+    fireEvent.change(inputByLabel('单价 (¥/米)'), { target: { value: '100' } })
 
     await submit()
 
     expect(await screen.findByTestId('roll-count-error')).toHaveTextContent(/卷数必须是整数/)
     expect(mockCreateOrder).not.toHaveBeenCalled()
+
+    fireEvent.change(inputByLabel('卷数'), { target: { value: '0' } })
+    await submit()
+    expect(await screen.findByTestId('roll-count-error')).toHaveTextContent(/卷数必须大于 0/)
+    expect(mockCreateOrder).not.toHaveBeenCalled()
   })
 
-  it('判据 5c：每卷米数 ≤ 0 ⇒ 阻止提交', async () => {
+  it('判据 5c：整卷每卷米数 ≤ 0 ⇒ 阻止提交', async () => {
     await setupFabricLine()
-    setLine({ qty: '100', price: '100', rolls: '2', rollLength: '0' })
+    selectSellingMethod('整卷')
+    fireEvent.change(await screen.findByLabelText('卷数'), { target: { value: '2' } })
+    fireEvent.change(inputByLabel('每卷米数'), { target: { value: '0' } })
+    fireEvent.change(inputByLabel('单价 (¥/米)'), { target: { value: '100' } })
 
     await submit()
 
@@ -243,40 +298,19 @@ describe('下单页整卷售卖录入（#5846）', () => {
     expect(mockCreateOrder).not.toHaveBeenCalled()
   })
 
-  it('判据 5c′：卷数留空、每卷米数 0 ⇒ 同样拦住（列不合法就拦，与填没填卷数无关）', async () => {
+  it('判据 6：商品只支持整卷 ⇒ 不出现散剪选项，默认选中整卷', async () => {
+    stubApis(['full_roll'])
     await setupFabricLine()
-    setLine({ qty: '100', price: '100', rollLength: '0' })
-    fireEvent.change(inputByLabel('卷数'), { target: { value: '' } })
-
-    await submit()
-
-    expect(await screen.findByTestId('roll-length-error')).toHaveTextContent(/每卷米数必须大于 0/)
-    expect(mockCreateOrder).not.toHaveBeenCalled()
+    expect(screen.getByRole('radio', { name: '整卷' })).toBeChecked()
+    expect(screen.queryByRole('radio', { name: '散剪' })).toBeNull()
+    expect(screen.getByLabelText('卷数')).toBeInTheDocument()
   })
 
-  // ===== 2026-10-01 用户**二次裁定：取消「成对」契约** ⇒ 下面两条是**改判**（不是删除） =====
-  it('判据 5d（改判）：卷数留空但**改过**每卷米数 ⇒ **允许提交**，payload 只带 rollLengthM（服务端据此派生卷数）', async () => {
+  it('判据 6b：商品只支持散剪 ⇒ 不出现整卷选项，默认选中散剪', async () => {
+    stubApis(['bulk_cut'])
     await setupFabricLine()
-    setLine({ qty: '100', price: '100', rollLength: '30' }) // 改过：商品卷长是 58.5
-    // 前提自证：改的确实是**框里的值**（否则下面的 payload 断言是空断言）
-    expect(inputByLabel('每卷米数')).toHaveValue('30')
-    expect(inputByLabel('卷数')).toHaveValue('')
-
-    const item = await submittedItem()
-
-    expect(item.rollLengthM).toBe(30)
-    expect('rollCount' in item).toBe(false) // 缺的那半由服务端派生（floor(数量 / 30)）
-  })
-
-  it('判据 5e（改判新增）：卷数填了、每卷米数**留空** ⇒ payload 只带 rollCount（卷长回落货号值）', async () => {
-    await setupFabricLine()
-    setLine({ qty: '100', price: '100', rolls: '2' })
-    fireEvent.change(inputByLabel('每卷米数'), { target: { value: '' } })
-    expect(inputByLabel('每卷米数')).toHaveValue('')
-
-    const item = await submittedItem()
-
-    expect(item.rollCount).toBe(2)
-    expect('rollLengthM' in item).toBe(false) // 缺的那半由服务端回落货号卷长
+    expect(screen.getByRole('radio', { name: '散剪' })).toBeChecked()
+    expect(screen.queryByRole('radio', { name: '整卷' })).toBeNull()
+    expect(screen.queryByLabelText('卷数')).toBeNull()
   })
 })

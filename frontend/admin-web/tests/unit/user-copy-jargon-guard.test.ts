@@ -1,4 +1,4 @@
-// case_ids: UI-057, UI-058, UI-092, UI-093
+// case_ids: UI-057, UI-058, UI-092, UI-093, UI-252
 //
 // 类级元守卫：**内部词汇不得写进用户可见文案**。九个形态 + 页面副标题四条，同一条纪律。
 //
@@ -355,7 +355,7 @@ describe('R12：上屏字面量不得出现已移除的页面名（#6826 · B2 �
     //    （本包实测踩过）。所以靶子取**代码里唯一的那一处**，`bad` 写成同形但**仍是合法 TS** 的旧串。
     const INJECT: Array<[string, string, string]> = [
       ['src/app/register/page.tsx', '生产设置 → 工序单价', '开通后请到「工艺配置 → 工序管理」手工维护工序与工艺路线'],
-      ['src/components/orders/OrderCraftFields.tsx', '档位来自「生产设置 → 算料口径」', '档位来自「工艺配置 → 算料配置」'],
+      ['src/components/orders/OrderCraftFields.tsx', '可在「生产设置 → 算料口径」进行档位设置', '可在「工艺配置 → 算料配置」进行档位设置'],
       ['src/components/production/UnpricedNotice.tsx', '去定价（生产设置 → 工序单价）', '去定价（工艺配置 · 工序单价）'],
       ['src/lib/route-source.ts', '补救：到「生产设置 → 工艺路线」新建这条路线', '补救：到「工艺配置」页新建这条路线'],
       // ⚠️ #6825 之后该链接文案 = 域 label「算料口径」（不再是多级导航链）；注入的旧串是**更早那版**

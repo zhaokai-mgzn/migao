@@ -1351,12 +1351,12 @@ describe('判据 9：同一次读面失败只留一处失败信号（issue #6663
 // ══════════════════════════════════════════════════════════════════════════════
 // issue #9725 / #9723：设置页管理员入口（AI 记忆 / 操作日志）按 system:manage 显隐
 // ══════════════════════════════════════════════════════════════════════════════
-describe('issue #9725：设置页管理员入口显隐', () => {
-  it('持 system:manage ⇒ 首页相关入口有 AI 记忆；操作日志已摘出到「组织管理」二级菜单（issue #10561）', async () => {
+describe('issue #9725 / #11079：设置页管理员入口显隐', () => {
+  it('持 system:manage ⇒ 首页相关入口不再有 AI 记忆；操作日志已摘出到「组织管理」二级菜单（issue #10561）', async () => {
     renderHub()
     await screen.findByTestId('config-group-quote')
-    const memory = await screen.findByTestId('ai-memory-entry')
-    expect(memory).toHaveAttribute('href', '/settings/memories')
+    expect(screen.queryByTestId('ai-memory-entry')).toBeNull()
+    expect(screen.getByTestId('ai-learning-entry')).toBeInTheDocument()
     expect(screen.queryByText('操作日志')).toBeNull()
   })
 
@@ -1375,10 +1375,9 @@ describe('issue #9725：设置页管理员入口显隐', () => {
 // C 端下单开关 + 金额上限补上控件（此前只有 PUT 接口、页面上没有任何控件）。
 // ══════════════════════════════════════════════════════════════════════════════
 describe('issue #9784：AI 能力入口与 C 端下单', () => {
-  it('AI 记忆 / 口径学习读数入口在首页相关入口里；C 端下单开关在 AI 客服域里', async () => {
+  it('口径学习读数入口在首页相关入口里、AI 记忆入口已撤（issue #11079）；C 端下单开关在 AI 客服域里', async () => {
     const { unmount } = renderHub()
-    const memory = await screen.findByTestId('ai-memory-entry')
-    expect(memory).toHaveAttribute('href', '/settings/memories')
+    expect(screen.queryByTestId('ai-memory-entry')).toBeNull()
     const learning = screen.getByTestId('ai-learning-entry')
     expect(learning).toHaveAttribute('href', '/knowledge?tab=playbooks')
     unmount()
@@ -1422,6 +1421,8 @@ describe('issue #10749：首页目录、搜索与拆域', () => {
   it('首页 = 主线 + 搜索 + 必配三组 + 选配卡片（不挂任何域表单）', async () => {
     renderHub()
     expect(await screen.findByTestId('config-readiness')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '必配设置' })).toBeInTheDocument()
+    expect(screen.queryByText('先把生意跑通')).toBeNull()
     expect(screen.getByRole('heading', { name: '企业经营' })).toBeInTheDocument()
     expect(screen.queryByText('门店与经营')).toBeNull()
     expect(screen.getByTestId('config-search')).toBeInTheDocument()

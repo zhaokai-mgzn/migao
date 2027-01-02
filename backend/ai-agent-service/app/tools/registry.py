@@ -740,6 +740,9 @@ def create_default_registry() -> ToolRegistry:
     # **没有任何 admin-api 调用点** ⇒ 登记进 test_agent_permission_parity 的 `LOCAL_ONLY_TOOLS`。
     # 可达性由 persona 的 skill 工具集决定（生意管家 general；C 端一律不绑 ⇒ 米宝零改动）。
     from app.tools.nav_guide import NavGuideTool
+    # AI 记忆对话式自助出口（issue #11079）：**纯本地**写工具（list 只读 / clear 清空需确认），
+    # 只碰当前用户本人 + 当前端记忆 ⇒ 登记在 test_agent_permission_parity 的 LOCAL_ONLY_TOOLS。
+    from app.tools.memory_manage import MemoryManageTool
 
     registry = ToolRegistry()
     
@@ -832,6 +835,10 @@ def create_default_registry() -> ToolRegistry:
     # 导航类指引（issue #5989 · P1）：纯本地只读；可达性由 persona 的 skill 工具集决定
     # （生意管家 general 兜底 —— 「这个功能在哪一页」没有专属意图，分类器可能落 general）。
     registry.register(NavGuideTool())
+
+    # AI 记忆对话式自助出口（issue #11079）：可达性由 persona 的 skill 工具集决定
+    # （路由目的地 skill 绑定：C 端 customer_general / B 端 staff；数据范围由 ToolContext 身份决定）。
+    registry.register(MemoryManageTool())
 
     logger.info(f"Default registry created with {len(registry)} tools")
     return registry

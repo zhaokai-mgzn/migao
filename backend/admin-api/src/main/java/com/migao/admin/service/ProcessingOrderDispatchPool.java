@@ -148,6 +148,8 @@ class ProcessingOrderDispatchPool {
         Set<String> outsourcedOrders = new LinkedHashSet<>();
         List<ProductionPoolViews.PoolLine> urgentLines = new ArrayList<>();
         List<ProductionPoolViews.PoolLine> outsourcedLines = new ArrayList<>();
+        // 整卷面料（issue #11062）：批次由工人出库扫码时逐卷选，不在派工阶段判「有没有可裁批次」。
+        Set<String> fullRollItemIds = new LinkedHashSet<>();
         int lineCount = 0;
         for (Order order : poolable) {
             if (order.getId() == null || dispatched.contains(order.getId())) {
@@ -187,6 +189,9 @@ class ProcessingOrderDispatchPool {
                 if (itemId == null || required.signum() <= 0) {
                     continue;
                 }
+                if (ProcessingOrderService.isFullRollFabricLine(row)) {
+                    fullRollItemIds.add(itemId);
+                }
                 String productId = productIdByItemId.get(itemId);
                 String skuCode = snapshotSkuCode(row);
                 ProductionPoolViews.PoolLine line = new ProductionPoolViews.PoolLine(
@@ -219,6 +224,15 @@ class ProcessingOrderDispatchPool {
         // issue #7091：行级库存可满足性（只读）—— 按物料**一次**批量判定后回填三条队列（唯一实现见 StockSatisfiability）。
         StockSatisfiability.fill(batchStock(), tenantId, urgentLines, outsourcedLines,
                 linesByMaterial.values());
+        if (!fullRollItemIds.isEmpty()) {
+            java.util.function.UnaryOperator<ProductionPoolViews.PoolLine> markFullRoll = line ->
+                    fullRollItemIds.contains(line.itemId()) ? line.withStockSatisfiable(true) : line;
+            urgentLines.replaceAll(markFullRoll);
+            outsourcedLines.replaceAll(markFullRoll);
+            for (List<ProductionPoolViews.PoolLine> lines : linesByMaterial.values()) {
+                lines.replaceAll(markFullRoll);
+            }
+        }
         // 批量派单排序（判据 5 的唯一落点）：插队区与每个物料组**各自**按同一把键排（见 POOL_LINE_ORDER）
         urgentLines.sort(POOL_LINE_ORDER);
         outsourcedLines.sort(POOL_LINE_ORDER);

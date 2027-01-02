@@ -1,4 +1,4 @@
-// case_ids: OR-045, PG-018, PG-020, PG-088, PG-091
+// case_ids: OR-045, PG-018, PG-020, PG-088, PG-091, PG-103
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -253,7 +253,7 @@ class OrderShipGuardTest {
     // ──────────── issue #7222：客户端漏写 saleForm（API / 米宝 / 回归脚本建单） ────────────
 
     @Test
-    @DisplayName("🔴 缺 saleForm 但 sellingMethod=full_roll ⇒ 识别为卖布行，整卷不进入生产/可直接发货（#10408）")
+    @DisplayName("🔴 缺 saleForm 但 sellingMethod=full_roll ⇒ 仍识别为卖布行；整卷也需面料单扫码出库（#11062）")
     void fabricSaleLineWithoutSaleFormIsRecognizedBySellingMethod() {
         givenItems(OrderItem.builder().id("i-roll").orderId("o1").tenantId(TENANT)
                 .quantity(new BigDecimal("12")).sellingMethod("full_roll")
@@ -262,15 +262,15 @@ class OrderShipGuardTest {
 
         assertThat(OrderShipGuard.hasFabricSaleLine(orderItemMapper, objectMapper, order())).isTrue();
         assertThat(OrderShipGuard.needsWork(orderItemMapper, objectMapper, order()))
-                .as("整卷面料单不进入生产（#10408）")
-                .isFalse();
+                .as("整卷也要走面料单（出库作业单）扫码指定批次，出库前不允许发货")
+                .isTrue();
         assertThat(OrderShipGuard.requiredOrderKind(orderItemMapper, objectMapper, order()))
-                .as("整卷无加工单；不得再要求生成出库作业单")
-                .isNull();
+                .as("整卷生成出库作业单（无工序，仅整单扫码出库）")
+                .isEqualTo(ProcessingOrderService.ORDER_KIND_OUTBOUND);
         assertThat(OrderShipGuard.isProcessingReadyForShip(
                 orderItemMapper, processingOrderMapper, objectMapper, order()))
-                .as("整卷可直接发货（库存已在确认支付扣减，发货只留原料出库单）")
-                .isTrue();
+                .as("整卷面料单未出库完成前不可发货")
+                .isFalse();
     }
 
     @Test

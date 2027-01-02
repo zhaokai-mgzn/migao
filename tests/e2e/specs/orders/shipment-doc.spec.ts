@@ -171,7 +171,8 @@ test.describe('发货单 — 真实浏览器打印旅程（UI-040）', () => {
     // issue #10567：销售单与其它单据同一条 HTML 打印通道；验预览纸面本身
     const paper = page.getByTestId('print-preview-paper')
     await expect(paper).toBeVisible()
-    await expect(page.locator('.print-preview-doc .sales-print-area')).toHaveCount(1)
+    // issue #11086：加工类型销售单按报价单版式（针式一版）走独立纸面类名
+    await expect(page.locator('.print-preview-doc .processing-sales-print-area')).toHaveCount(1)
     // 纸面内容完整（随货给客户的那张）：单号 / 收货人 / 明细
     await expect(paper).toContainText('ORD20260915001')
     await expect(paper).toContainText('张三')
@@ -179,7 +180,7 @@ test.describe('发货单 — 真实浏览器打印旅程（UI-040）', () => {
     await expect(paper).toContainText('0012')
     // 打印媒体下预览层不上纸（其它单据的 HTML 打印隔离仍在）
     await page.emulateMedia({ media: 'print' })
-    await expect(page.locator('.print-preview-doc .sales-print-area')).toBeHidden()
+    await expect(page.locator('.print-preview-doc .processing-sales-print-area')).toBeHidden()
     await page.emulateMedia({ media: 'screen' })
 
     await page.screenshot({ path: '/tmp/ui040-sales-doc-preview.png', fullPage: true })

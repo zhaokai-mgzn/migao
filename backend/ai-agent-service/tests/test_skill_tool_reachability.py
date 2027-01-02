@@ -315,6 +315,10 @@ A5_GAP_BASELINE: dict[str, frozenset[str]] = {
         "customer_manage", "category_manage",
         # issue #9693：C 端未付款取消（新写工具，被 customer_order 绑定）⇒ 同 #5314 形态：
         # F6 要求 `_VALIDATION_RULES` 规则 ⇒ 域无关的校验目标表新增一项 ⇒ 未绑它的 skill 各 +1 死角。
+        # issue #11079：AI 记忆自助（memory_manage，写 action=clear；被 customer_order / staff 绑定）
+        # ⇒ 回注册表 + 有 _VALIDATION_RULES 规则 ⇒ 仍绑 validate_input 却执行不了它的
+        # customer_aftersales / settings 各 +1 死角（运行时由 cross_skill_target 拦下）。
+        "memory_manage",
     }),
     # customer_order：自己工具集 11 个（含 validate_input）→ 死角 10 个（#5247 复算）
     "customer_order": frozenset({
@@ -387,6 +391,8 @@ A5_GAP_BASELINE: dict[str, frozenset[str]] = {
         # ① 已注册 ② 写工具（`read_only=False`）③ 被 `customer` / `product` skill 绑定。
         # 计数对账：账本与增量**同批** +6 ⇒ 差值不变（`A5_BASELINE_COUNT_PRE_5247` 仍 29）。
         "customer_manage", "category_manage",
+        # issue #11079：memory_manage（新写工具，绑定 customer_order / staff）⇒ 同 #5314 形态。
+        "memory_manage",
     }),
 }
 
@@ -431,6 +437,8 @@ A5_REANCHOR_ADDITIONS: dict[str, frozenset[str]] = {
         # ① 已注册 ② 写工具（`read_only=False`）③ 被 `customer` / `product` skill 绑定。
         # 计数对账：账本与增量**同批** +6 ⇒ 差值不变（`A5_BASELINE_COUNT_PRE_5247` 仍 29）。
         "customer_manage", "category_manage",
+        # issue #11079：memory_manage（被 customer_order / staff 绑定；validate_input 的全局限定表 +1）
+        "memory_manage",
     }),
     "customer_order": frozenset({
         "product_batch_update", "scheduled_task_manage",
@@ -480,6 +488,8 @@ A5_REANCHOR_ADDITIONS: dict[str, frozenset[str]] = {
         # ① 已注册 ② 写工具（`read_only=False`）③ 被 `customer` / `product` skill 绑定。
         # 计数对账：账本与增量**同批** +6 ⇒ 差值不变（`A5_BASELINE_COUNT_PRE_5247` 仍 29）。
         "customer_manage", "category_manage",
+        # issue #11079：memory_manage（被 customer_order / staff 绑定；validate_input 的全局限定表 +1）
+        "memory_manage",
     }),
 }
 

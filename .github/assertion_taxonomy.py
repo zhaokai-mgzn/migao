@@ -192,6 +192,9 @@ WRITE_TOOL_ACTIONS: dict[str, frozenset[str]] = {
     "processing_item_manage": frozenset({
         "create_processing_item", "update_item", "create_category", "update_category",
     }),
+    # issue #11079：AI 记忆对话式自助（list 只读 / clear 清空，需确认门禁）⇒ 部分写工具。
+    # 不登记 ⇒ 含它的写用例不会被分类为写用例（效果层 / 自清理判据静默空壳）。
+    "memory_manage": frozenset({"clear"}),
 }
 
 # 安全护栏：写工具的判据面不得为空（空集合 = 所有写用例都判成读用例 = 门禁静默变空壳）。

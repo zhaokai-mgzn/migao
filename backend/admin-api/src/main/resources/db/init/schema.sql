@@ -845,7 +845,8 @@ CREATE TABLE orders (
     payment_method_remark VARCHAR(64),              -- 银行转账（哪家银行）/ 其他（自定义说明）的备注；其余方式为 NULL
     -- 库存/销量时点标记（V261，issue #10463）
     stock_reserved_at TIMESTAMP WITH TIME ZONE,     -- 库存占用时刻（建单占用 SKU 库存或老单补记）；NULL=尚未占用
-    sales_confirmed_at TIMESTAMP WITH TIME ZONE      -- 销量确认时刻（发货确认销量；旧口径在确认收款时已加销量故老数据回填）
+    sales_confirmed_at TIMESTAMP WITH TIME ZONE,     -- 销量确认时刻（发货确认销量；旧口径在确认收款时已加销量故老数据回填）
+    full_roll_outbound_at TIMESTAMP WITH TIME ZONE   -- 整卷面料扫码出库登记时刻（issue #11062）；NULL=未登记
 );
 
 -- 订单明细表
@@ -2547,7 +2548,7 @@ ALTER TABLE stock_batch_consumptions DROP CONSTRAINT IF EXISTS ck_batch_consumpt
 ALTER TABLE stock_batch_consumptions
     ADD CONSTRAINT ck_batch_consumption_reason
     CHECK (reason IN ('processing_order', 'processing_order_cancelled', 'stocktake', 'cutting_report',
-                      'cutting_report_revoked'));
+                      'cutting_report_revoked', 'full_roll_outbound'));
 ALTER TABLE stock_batch_consumptions DROP CONSTRAINT IF EXISTS ck_batch_consumption_source_shape;
 ALTER TABLE stock_batch_consumptions
     ADD CONSTRAINT ck_batch_consumption_source_shape
@@ -5033,6 +5034,7 @@ CREATE TABLE IF NOT EXISTS outbound_order_items (
     order_item_id VARCHAR(64),
     location_id BIGINT,
     bin_code VARCHAR(32),
+    batch_no VARCHAR(64),
     quantity NUMERIC(12,2) NOT NULL CHECK (quantity > 0),
     unit VARCHAR(8) NOT NULL DEFAULT 'm',
     unit_cost NUMERIC(12,4),

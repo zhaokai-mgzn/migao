@@ -521,6 +521,20 @@
       "budget_seconds": null,
       "budget_status": "无读数：不编预算（显式留白）",
       "budget_basis": "现取 n=0 < 3（本腿多为 skipped/未触发）⇒ **不编预算**，保持显式留白"
+    },
+    {
+      "id": "ui-acceptance-gate.yml::ui-acceptance",
+      "workflow": "ui-acceptance-gate.yml",
+      "job": "ui-acceptance",
+      "check_name": "UI 多模态验收证据",
+      "hard_kill_seconds": 300,
+      "hard_kill_source": "workflow `timeout-minutes: 5`",
+      "required": true,
+      "measured": null,
+      "measure_status": "未测（新增 required 腿，待采样）",
+      "budget_seconds": null,
+      "budget_status": "无读数：不编预算（显式留白）",
+      "budget_basis": "新增 required 腿（issue #10879 / #11055 刷新快照时补登记），尚未采样 ⇒ 不编预算，保持显式留白"
     }
   ],
   "eval_cadence": {

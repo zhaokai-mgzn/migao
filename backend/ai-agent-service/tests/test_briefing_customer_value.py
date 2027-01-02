@@ -421,7 +421,8 @@ class TestDeterminismAndBoundedness:
                 view_module.customer_value(snapshot(), tenant_id=7, as_of=AS_OF, limit=bad)
 
     def test_as_of_must_be_a_date(self):
-        for bad in (None, "2026-10-03", _dt.datetime(2026, 10, 3)):
+        today = _dt.date.today()
+        for bad in (None, today.isoformat(), _dt.datetime(today.year, today.month, today.day)):
             with pytest.raises(ValueError):
                 view_module.customer_value(snapshot(), tenant_id=7, as_of=bad)
 

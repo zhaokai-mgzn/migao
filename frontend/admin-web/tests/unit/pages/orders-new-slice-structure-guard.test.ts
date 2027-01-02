@@ -86,6 +86,7 @@ const UNITS: Array<{ file: string; responsibility: string; symbols: string[] }> 
       'effectiveAutoFeaturesOf', 'processingDetailsOf', 'buildLineProcessingInfo',
       'requantifyProcessing', 'heightFromDoorWidth', 'mergePlanOverrides', 'positiveOrNull',
       'nonNegativeOrNull', 'defaultRollLengthOf', 'rollFieldsOf', 'createEmptyLineItem',
+      'sellingMethodOptionsOf', 'defaultSellingMethodOf', 'rollQuantityOf',
       'calcInputOf', 'edgeUnitPriceOf', 'edgeMetersOf',
     ],
   },

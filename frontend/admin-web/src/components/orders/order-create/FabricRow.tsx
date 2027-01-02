@@ -1,12 +1,17 @@
 /**
  * 下单页的**布料行**（售卖形态 = 布料）—— issue #8725 第一档切片产物。
  *
- * 单一职责：按米卖布时那一行的**米数 / 单价 / 卷数 / 卷长**录入与体积差提示。
+ * 单一职责：按米卖布时那一行的**售卖方式 / 米数 / 单价 / 卷数 / 卷长**录入。
  * 不出现宽高 / 工艺规格 / 部位行 / 加工项 / 加工费（issue #4493：布料单无加工）。
+ *
+ * issue #11055（用户 2027-01-02）：恢复**整卷 / 散剪**选择，并让录入面按售卖方式联动 ——
+ * 散剪只出 数量 + 单价；整卷出 卷数 + 每卷米数 + 数量（= 卷数 × 每卷米数，只读）。
  */
-import { NumberInput } from '@/components/ui'
+import { Button, NumberInput } from '@/components/ui'
 import { type OrderLineItem } from '@/lib/order-create/types'
 import { Label } from '@/components/orders/order-create/primitives'
+import { rollQuantityOf, sellingMethodOptionsOf } from '@/lib/order-create/calc'
+import { SellingMethodLabels, type SellingMethod } from '@/types'
 
 /**
  * **布料行**（issue #4493，用户裁定「如果是布料下单就**无加工**了」）：
@@ -21,6 +26,7 @@ export function FabricRow({
   specPicker,
   onChangeQty,
   onChangePrice,
+  onChangeSellingMethod,
   onChangeRollCount,
   onChangeRollLength,
 }: {
@@ -33,7 +39,9 @@ export function FabricRow({
   specPicker?: React.ReactNode
   onChangeQty: (q: number) => void
   onChangePrice: (p: number) => void
-  /** **卷数**（issue #5846）：`null` = 留空 ⇒ 该键不进 payload（服务端按货号卷长派生） */
+  /** 售卖方式（issue #11055）：散剪 / 整卷 —— 决定下面的录入面与 payload 口径 */
+  onChangeSellingMethod: (m: SellingMethod) => void
+  /** **卷数**（issue #5846）：整卷模式必填（正整数） */
   onChangeRollCount: (n: number | null) => void
   /** **每卷实际米数**（issue #5846）：默认带出商品 `products.roll_length_m` */
   onChangeRollLength: (n: number | null) => void
@@ -45,30 +53,103 @@ export function FabricRow({
   const inputClass =
     'w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15'
 
-  // ===== 整卷售卖（issue #5846，用户 2026-10-01 裁定 A）=====
-  // 「整卷合计 = 卷数 × 每卷实际米数」与行米数的差额**实时显示**；整卷合计 > 行米数（负差额）
-  // ⇒ **显式标红**，由人决定改哪一个 —— 页面**不自动改写** `quantity`（静默改数是红线）。
-  const rollsFilled = typeof line.rollCount === 'number'
-  const rollsTotal =
-    rollsFilled && typeof line.rollLengthM === 'number'
-      ? Math.round(line.rollCount! * line.rollLengthM * 100) / 100
+  const method: SellingMethod | null =
+    line.sellingMethod === 'full_roll'
+      ? 'full_roll'
+      : line.sellingMethod === 'bulk_cut'
+        ? 'bulk_cut'
+        : null
+  const isFullRoll = method === 'full_roll'
+  const configuredOptions = sellingMethodOptionsOf(line.product)
+  // 当前值不在商品可选集里（改单回填的历史值 / 商品配置变更）⇒ 仍展示当前值，不让人看不见原值
+  const methodOptions =
+    method && !configuredOptions.includes(method) ? [method, ...configuredOptions] : configuredOptions
+  const rollsTotal = rollQuantityOf(line.rollCount, line.rollLengthM)
+  const rollDiff =
+    isFullRoll && rollsTotal !== null
+      ? Math.round((Number(line.quantity) - rollsTotal) * 100) / 100
       : null
-  const rollDiff = rollsTotal === null ? null : Math.round((Number(line.quantity) - rollsTotal) * 100) / 100
-  const rollShort = rollDiff !== null && rollDiff < 0
   return (
     <div className="rounded-lg border border-neutral-200 p-3">
+      {/* ===== 售卖方式（issue #11055）：散剪 / 整卷 =====
+          选项来自商品 `sellingMethods`（未配置 ⇒ 两者都可选）；与「售卖形态」同款 chips。 */}
+      <div className="mb-3 flex items-center gap-2">
+        <span className="text-xs font-medium text-neutral-600">售卖方式</span>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="售卖方式">
+          {methodOptions.map((m) => {
+            const active = method === m
+            return (
+              <Button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                variant="secondary"
+                size="sm"
+                onClick={() => onChangeSellingMethod(m)}
+                className={
+                  'h-8 px-2.5 text-xs ' +
+                  (active
+                    ? 'border-primary-600 bg-primary-50 text-primary-700 ring-1 ring-primary-500/30'
+                    : '')
+                }
+              >
+                {SellingMethodLabels[m]}
+              </Button>
+            )
+          })}
+        </div>
+      </div>
       <div className={'grid gap-4 ' + (specPicker ? 'sm:grid-cols-3' : 'grid-cols-2')}>
         {specPicker && <div>{specPicker}</div>}
+        {isFullRoll && (
+          <>
+            {/* 整卷：卷数 + 每卷实际米数（issue #5846 / #11055）
+                ⚠️ 不给 `decimals={0}`：那会把 2.5 **静默改成 3**（`NumberInput` 失焦归一化）；
+                卷数非整数由校验**显式拒绝**，人看得见自己填的是什么。 */}
+            <div>
+              <Label required>卷数</Label>
+              <NumberInput
+                value={line.rollCount}
+                onChange={onChangeRollCount}
+                placeholder="填卷数"
+                aria-label="卷数"
+                className={inputClass}
+              />
+              {errRollCount && (
+                <p data-testid="roll-count-error" className="mt-1 text-sm text-red-600">
+                  {errRollCount}
+                </p>
+              )}
+            </div>
+            <div>
+              <Label required>每卷米数</Label>
+              <NumberInput
+                value={line.rollLengthM}
+                onChange={onChangeRollLength}
+                placeholder="每卷实际米数"
+                aria-label="每卷米数"
+                className={inputClass}
+              />
+              {errRollLength && (
+                <p data-testid="roll-length-error" className="mt-1 text-sm text-red-600">
+                  {errRollLength}
+                </p>
+              )}
+            </div>
+          </>
+        )}
         <div>
           <Label required>数量</Label>
-          {/* 布料行的数字框同样换掉（issue #5202）：吞键缺陷与帘行同源；#5210 起 = 共享 `NumberInput` */}
+          {/* 整卷：数量 = 卷数 × 每卷米数（自动、只读，与入库单同口径）；散剪：按米手填 */}
           <NumberInput
             value={line.quantity}
-            onChange={(next) => onChangeQty(next ?? 0)}
+            onChange={(next) => (isFullRoll ? undefined : onChangeQty(next ?? 0))}
             decimals={3}
             placeholder="米"
             aria-label="数量"
-            className={inputClass}
+            readOnly={isFullRoll}
+            className={inputClass + (isFullRoll ? ' bg-neutral-50 text-neutral-600' : '')}
           />
           {errQty && <p className="mt-1 text-sm text-red-600">{errQty}</p>}
         </div>
@@ -83,62 +164,25 @@ export function FabricRow({
           />
           {errPrice && <p className="mt-1 text-sm text-red-600">{errPrice}</p>}
         </div>
-        {/* ===== 整卷售卖：卷数 + 每卷实际米数（issue #5846）=====
-            复用既有列 `order_items.roll_count` / `roll_length_m`（不加迁移）。
-            🔴 **两格各自独立**（用户 2026-10-01 二次裁定**取消「成对」契约**）：给哪个发哪个，
-            缺的那一半由服务端**回落**（显式 ?? 货号卷长），回落不到 ⇒ 保持 NULL（不猜）。
-            「卷数填了但每卷米数留空」也是合法的（服务端回落货号卷长）。
-            ⚠️ 不给 `decimals={0}`：那会把 2.5 **静默改成 3**（`NumberInput` 失焦归一化）；
-            卷数非整数由下面的校验**显式拒绝**，人看得见自己填的是什么。 */}
-        <div>
-          <Label>卷数</Label>
-          <NumberInput
-            value={line.rollCount}
-            onChange={onChangeRollCount}
-            placeholder="留空 = 按米自动分配"
-            aria-label="卷数"
-            className={inputClass}
-          />
-          {errRollCount && (
-            <p data-testid="roll-count-error" className="mt-1 text-sm text-red-600">
-              {errRollCount}
-            </p>
-          )}
-        </div>
-        <div>
-          <Label>每卷米数</Label>
-          <NumberInput
-            value={line.rollLengthM}
-            onChange={onChangeRollLength}
-            placeholder="每卷实际米数"
-            aria-label="每卷米数"
-            className={inputClass}
-          />
-          {errRollLength && (
-            <p data-testid="roll-length-error" className="mt-1 text-sm text-red-600">
-              {errRollLength}
-            </p>
-          )}
-        </div>
       </div>
-      {rollsTotal !== null && rollDiff !== null && (
-        <p
-          data-testid="roll-diff"
-          className="mt-2 text-xs text-neutral-500 tabular-nums"
-        >
-          整卷合计 {line.rollCount} × {line.rollLengthM} = {rollsTotal} 米；行米数 {line.quantity} 米；
-          差额 {rollDiff} 米
+      {isFullRoll && rollsTotal !== null && (
+        <p data-testid="roll-diff" className="mt-2 text-xs text-neutral-500 tabular-nums">
+          整卷合计 {line.rollCount} × {line.rollLengthM} = {rollsTotal} 米；数量 {line.quantity} 米
         </p>
       )}
-      {rollShort && rollDiff !== null && (
+      {isFullRoll && rollDiff !== null && rollDiff !== 0 && (
         <p data-testid="roll-diff-warning" className="mt-1 text-xs text-red-600">
-          整卷合计 {rollsTotal} 米 ＞ 行米数 {line.quantity} 米（差 {Math.round(-rollDiff * 100) / 100} 米）
-          —— 请确认改「数量」还是改「卷数 / 每卷米数」；系统不会自动改数量
+          整卷合计 {rollsTotal} 米与数量 {line.quantity} 米不一致（差 {Math.abs(rollDiff)} 米）——
+          请核对卷数 / 每卷米数
         </p>
       )}
       <p className="mt-1.5 text-xs text-neutral-400">
         布料按米计价：没有加工费，也不生成加工单
-        {!rollsFilled && '；未填卷数 ⇒ 由系统按每卷米数（默认取货号卷长）自动分配整卷 / 散剪'}
+        {isFullRoll
+          ? '；整卷：数量 = 卷数 × 每卷米数（自动计算）'
+          : method === 'bulk_cut'
+            ? '；散剪：按米填写数量'
+            : '；请选择售卖方式'}
       </p>
     </div>
   )
