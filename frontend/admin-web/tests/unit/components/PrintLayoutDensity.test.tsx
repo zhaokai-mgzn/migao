@@ -58,7 +58,7 @@ const order = (count: number): Order =>
 afterEach(cleanup)
 
 describe('A4 单据自适应版式（issue #10475）', () => {
-  it('10 套加工单：套数多 ⇒ compact；每套一份表头 + 10 行数据（issue #11000）', () => {
+  it('10 套加工单：套数多 ⇒ compact；每套一份表头 + 20 行数据（主布 + 加工费，issue #11069）', () => {
     render(
       <ProcessingDoc
         order={order(10)}
@@ -72,17 +72,18 @@ describe('A4 单据自适应版式（issue #10475）', () => {
       PROCESSING_DOC_COLUMNS.length * 10
     )
     expect(document.querySelectorAll('.processing-set')).toHaveLength(10)
-    expect(document.querySelectorAll('.processing-data-row')).toHaveLength(10)
+    expect(document.querySelectorAll('.processing-data-row')).toHaveLength(20)
     expect(root.textContent).toContain('第10套/共10套')
   })
 
-  it('10 套报价单：每套一段（套标题 + 表头 + 单行列表字段），compact', () => {
+  it('10 套报价单：每套一段（套标题 + 表头 + 用料/费用拆行），compact', () => {
     render(<QuotationDoc order={order(10)} />)
     const root = document.querySelector('.quotation-print-area') as HTMLElement
     expect(root.getAttribute('data-density')).toBe('compact')
     expect(document.querySelectorAll('.quotation-set')).toHaveLength(10)
-    expect(document.querySelectorAll('.quotation-set thead th')).toHaveLength(70)
-    expect(document.querySelectorAll('[data-testid^="quotation-set-row-"]')).toHaveLength(10)
+    expect(document.querySelectorAll('.quotation-set thead th')).toHaveLength(80)
+    // 每套 4 行（主布 + 4 条费用明细）
+    expect(document.querySelectorAll('[data-testid^="quotation-set-row-"]')).toHaveLength(20)
     expect(document.querySelectorAll('[data-testid^="quotation-set-remark-"]')).toHaveLength(10)
     // 每套一张表、列宽由 colgroup 保持（套与套对齐）
     expect(document.querySelectorAll('.quotation-set colgroup')).toHaveLength(10)

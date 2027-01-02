@@ -648,6 +648,7 @@ export default function OutboundOrdersPage() {
                 <thead className="bg-neutral-50 text-neutral-600">
                   <tr className="bg-neutral-50 text-left text-neutral-600">
                     <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">货号 / 品名</th>
+                    <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">批次号</th>
                     <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">仓位号</th>
                     <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">数量</th>
                     <th className="bg-neutral-50 px-4 py-3 text-left text-sm font-semibold text-neutral-600 whitespace-nowrap">单价</th>
@@ -658,6 +659,7 @@ export default function OutboundOrdersPage() {
                   {(detail.items ?? []).map((item, index) => (
                     <tr key={item.id ?? index} className="border-t border-neutral-100">
                       <td className="px-3 py-2">{item.skuCode || item.productName || '—'}</td>
+                      <td className="px-3 py-2 font-mono">{item.batchNo || '—'}</td>
                       <td className="px-3 py-2 font-mono">{item.binCode || '—'}</td>
                       <td className="px-3 py-2 text-right">
                         {formatStockQuantity(item.quantity)}

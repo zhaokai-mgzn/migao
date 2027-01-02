@@ -27,21 +27,45 @@ function spanningColumns(row: Element): number {
   }, 0)
 }
 
-/** 逐表校验：表头列数必须是个正数，且**每一行**都与它相等 */
+/** 逐表校验：表头列数必须是个正数，且**每一行**的有效列数都与它相等（含 rowSpan 跨行） */
 export function collectTableIntegrity(tables: readonly Element[]): TableIntegrityResult[] {
   return tables.map((table, index) => {
+    const allRows = Array.from(table.querySelectorAll('tr'))
     const headRow = table.querySelector('thead tr') ?? table.querySelector('tr')
     if (!headRow) throw new Error(`表格 ${index} 没有任何行`)
     const columns = spanningColumns(headRow)
     if (columns === 0) throw new Error(`表格 ${index} 的表头一行占 0 列`)
-    const rows = Array.from(table.querySelectorAll('tr')).map(spanningColumns)
-    for (const [rowIndex, rowColumns] of rows.entries()) {
-      if (rowColumns !== columns) {
+    const rows: number[] = []
+    // carry[c] = 该列被上方 rowSpan 继续占用的剩余行数
+    let carry = new Array<number>(columns).fill(0)
+    for (const [rowIndex, row] of allRows.entries()) {
+      let occupied = 0
+      for (let c = 0; c < columns; c++) if (carry[c] > 0) occupied++
+      let cursor = 0
+      let newSpan = 0
+      const nextCarry = carry.map((n) => (n > 0 ? n - 1 : 0))
+      for (const cell of Array.from(row.children)) {
+        while (cursor < columns && carry[cursor] > 0) cursor++
+        const colSpan = Number(cell.getAttribute('colspan') ?? '1')
+        const rowSpan = Number(cell.getAttribute('rowspan') ?? '1')
+        const span = Number.isFinite(colSpan) && colSpan > 0 ? colSpan : 1
+        const rowsDown = Number.isFinite(rowSpan) && rowSpan > 1 ? rowSpan - 1 : 0
+        for (let k = 0; k < span; k++) {
+          if (cursor + k >= columns) break
+          if (rowsDown > 0) nextCarry[cursor + k] = Math.max(nextCarry[cursor + k], rowsDown)
+        }
+        newSpan += span
+        cursor += span
+      }
+      const effective = occupied + newSpan
+      if (effective !== columns) {
         throw new Error(
-          `表格 ${index} 第 ${rowIndex + 1} 行占 ${rowColumns} 列，表头是 ${columns} 列` +
+          `表格 ${index} 第 ${rowIndex + 1} 行占 ${effective} 列，表头是 ${columns} 列` +
             `（该行少了一格 ⇒ 那一列在数据行没有单元格、也就没有边框）`
         )
       }
+      rows.push(effective)
+      carry = nextCarry
     }
     return { columns, rows }
   })

@@ -339,14 +339,23 @@ class ProcessingOrderServiceTest {
                     String operation = String.valueOf(raw);
                     String unit = ProductionOperationQueryService.displayUnit(unitOfOperation(operation));
                     if ("米".equals(unit)) {
-                        // #4337：读**该部位自己的** `calc_info`（端点 METER_KEYS 直采）；缺键 ⇒ 兜底 1 + fallback
-                        Object meters = calcInfoOf(position).get("fabric_meters");
-                        if (meters == null) {
-                            qty.put(operation, BigDecimal.ONE);
-                            source.put(operation, "fallback");
+                        // #4337：读**该部位自己的** `calc_info`（端点 METER_KEYS 直采）；
+                        // #11026：优先主布用料 `processing_meters`（= 主布行米数），缺键才回落 `fabric_meters`；
+                        // 两者都缺 ⇒ 兜底 1 + fallback
+                        Map<?, ?> calc = calcInfoOf(position);
+                        Object main = calc.get("processing_meters");
+                        if (main != null) {
+                            qty.put(operation, new BigDecimal(String.valueOf(main)));
+                            source.put(operation, "processing_meters");
                         } else {
-                            qty.put(operation, new BigDecimal(String.valueOf(meters)));
-                            source.put(operation, "fabric_meters");
+                            Object total = calc.get("fabric_meters");
+                            if (total == null) {
+                                qty.put(operation, BigDecimal.ONE);
+                                source.put(operation, "fallback");
+                            } else {
+                                qty.put(operation, new BigDecimal(String.valueOf(total)));
+                                source.put(operation, "fabric_meters");
+                            }
                         }
                     } else {
                         qty.put(operation, BigDecimal.ONE);
@@ -3476,14 +3485,17 @@ class ProcessingOrderServiceTest {
             List<Map<String, Object>> request = inv.getArgument(0);
             List<ProductionOperationQtyClient.PositionQty> resolved = new ArrayList<>();
             for (Map<String, Object> position : request) {
-                Object meters = calcInfoOf(position).get("fabric_meters");
+                Map<?, ?> calc = calcInfoOf(position);
+                Object main = calc.get("processing_meters");
+                Object total = calc.get("fabric_meters");
+                Object meters = main != null ? main : total;
                 Map<String, BigDecimal> qty = new LinkedHashMap<>();
                 Map<String, String> source = new LinkedHashMap<>();
                 for (Object raw : (List<?>) position.get("operations")) {
                     String operation = String.valueOf(raw);
                     if ("米".equals(unitOfOperation(operation)) && meters != null) {
                         qty.put(operation, new BigDecimal(String.valueOf(meters)));
-                        source.put(operation, "fabric_meters");
+                        source.put(operation, main != null ? "processing_meters" : "fabric_meters");
                     } else {
                         qty.put(operation, BigDecimal.ONE);
                         source.put(operation, "fallback");
@@ -3851,6 +3863,26 @@ class ProcessingOrderServiceTest {
         ProcessingPositionOperation pleat = instanceNamed(instances, "韩褶-布");
         assertThat(pleat.getQtySource()).isEqualTo("fallback");
         assertThat(pleat.getQty()).isEqualByComparingTo("1");
+    }
+
+    @Test
+    @DisplayName("#11026 工人计件只按主布用料：processingMeters 透传为 calc_info.processing_meters，米类应做数量不取总用料")
+    void pieceworkQtyUsesMainFabricMetersNotTotal() {
+        OrderItem item = processedItemWithSpec("item-1", "布艺遮光帘A", "米白", hanzheProc(),
+                spec("curtainType", "布帘", "craft", "韩褶",
+                        "processingMeters", new BigDecimal("6.3"),
+                        "fabric_meters", new BigDecimal("6.95")));
+
+        Map<String, Object> calcInfo = generateAndCaptureCalcInfo(item);
+
+        assertThat(calcInfo)
+                .as("快照主布用料 processingMeters 必须映射成算料口径键 processing_meters（routing.py::METER_KEYS 首选）")
+                .containsEntry("processing_meters", new BigDecimal("6.3"));
+        assertThat(calcInfo).containsEntry("fabric_meters", new BigDecimal("6.95"));
+        ProcessingPositionOperation cut = instanceNamed(capturedInstances(), "精裁-布");
+        assertThat(cut.getQty()).as("米类应做数量 = 主布用料（不是含额外用料的总用料 6.95）")
+                .isEqualByComparingTo("6.3");
+        assertThat(cut.getQtySource()).isEqualTo("processing_meters");
     }
 
     @Test

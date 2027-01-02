@@ -102,7 +102,7 @@ export default function OrderExtraOptions({
   }
   const autoQuantityOf = (name: string): number => {
     const fromFee = feeOptionOf(name)?.quantity
-    return typeof fromFee === 'number' && Number.isFinite(fromFee) ? fromFee : 1
+    return typeof fromFee === 'number' && Number.isFinite(fromFee) && fromFee > 0 ? fromFee : 1
   }
   /** 本单有效单位 / 数量：草稿 → 覆盖值 → 自动抓取值（顺序固定） */
   const effectiveUnitOf = (name: string): string => {
@@ -206,8 +206,8 @@ export default function OrderExtraOptions({
     // 整份重派：帘种变了（布帘 ↔ 纱帘）时，已勾的族成员跟着换键 —— 不留下跨帘种的旧键
     onChange(derivedSpecialOptionValues(next, curtainType))
   }
-  // issue #10950：单价为 0 或未定价（null）⇒ 视为未设价，不自动带出费用行
-  const feeRows = selected.filter((name) => autoPriceOf(name) > 0)
+  // issue #11089：点选的特殊加工项全部罗列（未定价按 0 展示）
+  const feeRows = selected
 
   return (
     <div data-testid="special-options">
@@ -234,7 +234,7 @@ export default function OrderExtraOptions({
       </div>
       {/* issue #10849：所选特殊加工的费用明细；issue #10898：展示样式与「自定义费用」一致
           （名称 / 单价(元) / 单位 / 数量 / 小计 / 删除），并按所选项目自动抓取信息填入对应输入框。
-          issue #10950：单价为 0 或未定价 ⇒ 视为未设价，不自动带出费用行（选项仍保持选中）。 */}
+          issue #11089：只要是点选的特殊加工项，都要在下方罗列（未定价按 0 展示，不再隐藏）。 */}
       {feeRows.length > 0 && (
         <div className="mt-2" data-testid="special-option-fees">
           <div className="grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2 pb-1 text-[11px] text-neutral-400">

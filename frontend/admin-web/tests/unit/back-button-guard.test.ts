@@ -40,7 +40,6 @@ const MIGRATED = [
   'src/app/(dashboard)/products/[id]/ProductDetail.tsx',
   'src/app/(dashboard)/processing-orders/[id]/production/page.tsx',
   'src/app/(dashboard)/settings/print-stations/page.tsx',
-  'src/app/(dashboard)/settings/memories/page.tsx',
   'src/app/(dashboard)/settings/wechat-kf/page.tsx',
   'src/app/(dashboard)/settings/page.tsx',
 ]

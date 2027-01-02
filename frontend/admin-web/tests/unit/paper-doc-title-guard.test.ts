@@ -23,6 +23,8 @@ export const TITLE_SCOPE = [
   'src/components/orders/QuotationDoc.tsx',
   'src/components/orders/ProcessingDoc.tsx',
   'src/components/orders/SalesDoc.tsx',
+  // 加工类型销售单（issue #11086）—— 与其它纸面同一份标题组件 / 同一 hideMeta 口径
+  'src/components/orders/ProcessingSalesDoc.tsx',
 ] as const
 export const TITLE_COMPONENT = 'src/components/orders/PaperDocTitle.tsx'
 

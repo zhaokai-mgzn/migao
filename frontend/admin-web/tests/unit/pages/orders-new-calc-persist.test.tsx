@@ -269,6 +269,15 @@ describe('下单页算料输出落库（#4273）', () => {
     expect(qtyKeys).toContain('pleat_count') // 前提自证：解析出来的键集非空且含本单主键
 
     const written = writtenCalcKeys()
+    /**
+     * **写侧键名别名**（同值不同键，issue #11026）：订单页落的是 camelCase `processingMeters`
+     * （= 主布行米数），Java `ProcessingPositionPayloadBuilder#calcInfo` 把它映射成算料口径键
+     * `processing_meters` 送给 routing.py ⇒ 该键在订单侧**确实有落库方**，只是名字大小写不同。
+     */
+    const WRITTEN_ALIASES: Record<string, string> = {
+      processing_meters: 'processingMeters',
+    }
+    const hasWriter = (k: string) => written.has(k) || written.has(WRITTEN_ALIASES[k] ?? '')
     /** **无引擎产出源**台账（键 → 理由）：引擎不产出 ⇒ 订单侧无处可落（只许缩短） */
     const NO_ENGINE_SOURCE: Record<string, string> = {
       // `routing.py` 自带登记：「兼容位（同族工具聚合视图口径）」—— 引擎真产出是 `fabric_meters`
@@ -279,7 +288,7 @@ describe('下单页算料输出落库（#4273）', () => {
       holes: '引擎暂未产出（routing.py HOLE_KEYS 已登记待补，按每米 6 孔估算）',
     }
 
-    expect(qtyKeys.filter((k) => !written.has(k) && !(k in NO_ENGINE_SOURCE))).toEqual([])
+    expect(qtyKeys.filter((k) => !hasWriter(k) && !(k in NO_ENGINE_SOURCE))).toEqual([])
     // 台账只许缩短：某键已有落库方却还挂在台账里 ⇒ 红（逼着删条目，防台账腐烂失真）
     expect(Object.keys(NO_ENGINE_SOURCE).filter((k) => written.has(k))).toEqual([])
   })

@@ -8,7 +8,10 @@
 export interface AiConfig {
   botName: string
   greetingTemplate: string
-  /** AI 长期记忆开关（issue #9725 F2）：默认开；关后不写入、不注入（存量仍可查看/删除） */
+  /**
+   * 企业级 AI 长期记忆开关（后端治理能力，issue #9725 F2 / #11079）：默认开；关后不写入、不注入。
+   * 客户侧不提供页面开关/管理页（用户裁定：记忆默认生效，不让客户操作/查看）。
+   */
   memoryEnabled?: boolean
   /**
    * C 端 AI 自动下单开闸（issue #9784）：**默认关**；关/未开闸时 AI 一律不建单（转人工）。

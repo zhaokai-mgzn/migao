@@ -89,10 +89,8 @@ class ProcessingOrderSnapshotBuilder {
             if (procs.isEmpty() && !isFabricSaleLine(fabricEvidence)) {
                 continue;
             }
-            // 整卷面料单不进入生产（issue #10408）：快照直接跳过 —— 没有加工单、没有裁剪/出库/打包工序。
-            if (isFullRollFabricLine(fabricEvidence)) {
-                continue;
-            }
+            // 整卷面料单只出「面料单」（issue #11062）：保留快照行以便生成可打印/可扫描的面料单；
+            // 工序派生仍由 ProcessingPositionPayloadBuilder 跳过整卷行（无裁剪/出库/打包工序）。
             Map<String, Object> entry = new LinkedHashMap<>();
             // 明细行 id：拼色绑组的组键来源（§4.8 的 craftLineId 取「主布行的 order_item.id」）
             entry.put("itemId", item.getId());

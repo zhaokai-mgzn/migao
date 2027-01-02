@@ -47,6 +47,7 @@ import { useFontScale } from '../../../hooks/useFontScale'
 import { fontScaleClass } from '../../../utils/fontScale'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
+import FullRollOutboundPanel from '../../../components/FullRollOutboundPanel'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 import { currentEntryLanding } from '../../../utils/reportEntry'
 import './index.scss'
@@ -290,6 +291,26 @@ export default function WorkerCutBatchPage() {
     await load()
   }, [submitting, data, selectedSetIds.length, missingBatchCount, selection, batches, code, load])
 
+  // 整卷面料单（issue #11062）：同一个整单扫码入口，读面返回整卷模式 ⇒ 走逐卷选批次/登记出库面板。
+  if (state === 'ready' && data?.mode === 'full_roll') {
+    return (
+      <View className={`cut-batch-page ${fontScaleClass(fontScale)}`} data-testid='cut-batch-page'>
+        <View className='cut-batch-page__header'>
+          <View className='cut-batch-page__topbar'>
+            <WorkerBackLink />
+          </View>
+          <Text className='cut-batch-page__title'>整卷出库</Text>
+          {worker?.worker_name ? (
+            <Text className='cut-batch-page__worker'>当前工人：{worker.worker_name}</Text>
+          ) : null}
+        </View>
+        <FullRollOutboundPanel code={code} data={data} onDone={load} />
+        <WorkerScanBar />
+        <PrivacyPopup />
+      </View>
+    )
+  }
+
   return (
     <View className={`cut-batch-page ${fontScaleClass(fontScale)}`} data-testid='cut-batch-page'>
       <View className='cut-batch-page__header'>
@@ -325,6 +346,9 @@ export default function WorkerCutBatchPage() {
 
       {state === 'ready' && data ? (
         <>
+          {data.mode === 'mixed' ? (
+            <FullRollOutboundPanel code={code} data={data} onDone={load} />
+          ) : null}
           <View className='cut-batch-page__panel' data-testid='cut-batch-summary'>
             <Text className='cut-batch-page__order' data-testid='cut-batch-order-no'>
               {data.order_kind === 'outbound' ? '面料单' : '加工单'} {data.processing_order_no}

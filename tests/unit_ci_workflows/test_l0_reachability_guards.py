@@ -159,6 +159,9 @@ KNOWN_REGISTERED_TOOLS: frozenset[str] = frozenset({
     # 显式登记的「意图 → 功能」表）⇒ `read_only=True`，**不进** taxonomy 的 `WRITE_TOOLS`
     # （该集合是「写用例必须有效果层断言」的判据源）；本条只同步注册表真值。
     "nav_guide",
+    # AI 记忆对话式自助（issue #11079）：部分写工具（list 只读 / clear 清空）
+    # ⇒ 已进 taxonomy 的 `WRITE_TOOL_ACTIONS`；可达性 = C 端 customer_order / B 端 staff 绑定。
+    "memory_manage",
 })
 
 
