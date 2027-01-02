@@ -56,6 +56,9 @@ public class OutboundOrderItem {
     /** 仓位号快照 */
     private String binCode;
 
+    /** 整卷面料出库：本行对应的布料批次号（issue #11062；非整卷行 NULL） */
+    private String batchNo;
+
     /** 出库数量（布料 = 米；成品 = 套） */
     private BigDecimal quantity;
 

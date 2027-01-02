@@ -286,6 +286,10 @@ export default function ProcessingOrderBlock({
   // 出库作业单**没有加工方、没有交期** ⇒ 那两处写面与展示整块不渲染；也**不**走「发加工」。
   const kind = po ? orderKindOf(po) : 'processing'
   const outbound = kind === 'outbound'
+  const outboundMethods = (po?.items ?? [])
+    .map((item) => String(item.sellingMethod ?? '').trim())
+  const outboundHasFullRoll = outboundMethods.some((m) => m === 'full_roll' || m === '整卷')
+  const outboundHasBulkCut = outboundMethods.some((m) => m === 'bulk_cut' || m === '散剪')
   // 「要不要作业」+「要哪一型」都取**订单详情读面**的同一个信号（issue #7079 第 5 包）——
   // 卖布单行上没有加工项，只按 processingItems 推会判「不需要」⇒ 没有生成出口。
   // wire 键是 snake_case（issue #7319）；本组件的 prop 保持 camelCase 的组件 API，这里显式换一次键。
@@ -580,7 +584,11 @@ export default function ProcessingOrderBlock({
               页面级一次说明，不逐行重复。 */}
           {outbound && (
             <p className="mt-2 text-xs text-neutral-600" data-testid="processing-order-outbound-note">
-              卖布单只做出库作业（裁剪），没有加工方与交期，报工后按件计件。
+              {outboundHasFullRoll && !outboundHasBulkCut
+                ? '整卷面料单只做出库登记：工人扫面料单整单二维码后按卷指定布料批次，不裁剪、不计件。'
+                : outboundHasFullRoll && outboundHasBulkCut
+                  ? '卖布单含散剪与整卷：散剪走裁剪报工，整卷在面料单上扫码按卷指定批次出库；没有加工方与交期。'
+                  : '卖布单只做出库作业（裁剪），没有加工方与交期，报工后按件计件。'}
             </p>
           )}
 

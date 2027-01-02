@@ -122,6 +122,14 @@
       "case_ids": [
         "BM-089"
       ]
+    },
+    {
+      "file": "src/components/FullRollOutboundPanel.tsx",
+      "className": "cut-batch-page__input",
+      "label": "整卷面料单按卷扫/选批次号",
+      "case_ids": [
+        "PG-103"
+      ]
     }
   ]
 }

@@ -104,6 +104,8 @@ public class StockBatchConsumptionService {
             StockBatchConsumption.REASON_PROCESSING_ORDER_CANCELLED;
     /** 变更来源：裁剪报工确认批次（V191 / issue #7647；负 = 扣实裁批次，正 = 回补原批次） */
     public static final String REASON_CUTTING_REPORT = StockBatchConsumption.REASON_CUTTING_REPORT;
+    /** 变更来源：整卷面料单扫码出库（issue #11062；负 = 扣出库卷批次） */
+    public static final String REASON_FULL_ROLL_OUTBOUND = StockBatchConsumption.REASON_FULL_ROLL_OUTBOUND;
 
     /** 批次不存在 / 不属于当前租户（错误码，可被前端与 agent 判读） */
     public static final String ERR_BATCH_NOT_FOUND = "BATCH_NOT_FOUND";
@@ -248,6 +250,23 @@ public class StockBatchConsumptionService {
                               String cuttingMode, BigDecimal height, Integer panels) {
     }
 
+    /** 整卷出库候选批次（余量读面；带每卷米数，供工人端按卷选择）。 */
+    public record FullRollBatch(String batchNo, BigDecimal remainingMeters,
+                                BigDecimal rollLengthM, LocalDate receivedDate) {
+    }
+
+    /**
+     * 整卷出库的一卷指定（issue #11062）：一行 = 工人选的一卷批次。
+     * {@code fallbackMeters} 是订单行的每卷米数，批次未记卷长时用它。
+     */
+    public record FullRollDesignation(String orderItemId, String productId, String skuCode,
+                                      String batchNo, BigDecimal fallbackMeters) {
+    }
+
+    /** 已登记的整卷出库批次行（读面：给页面展示这一单出了哪些批次）。 */
+    public record FullRollOutboundRow(String orderItemId, String batchNo, BigDecimal meters) {
+    }
+
     /**
      * 计划里的一行（已校验「批次存在 / 属于该 SKU / 余量足够」；apply 只负责落账）。
      *
@@ -372,36 +391,111 @@ public class StockBatchConsumptionService {
      *
      * @return 落账行数（0 = 本单没有指定任何批次 ⇒ 行为与今天逐字相同）
      */
+    /**
+     * 整卷出库候选批次（issue #11062）：本 SKU 还有余量的批次，按入库日期 FIFO 序。
+     * 带每卷米数供工人端展示/校验；余量口径只走 {@link #toRemaining}。
+     */
+    public List<FullRollBatch> fullRollCandidates(Long tenantId, String productId, Long skuId) {
+        List<StockBatch> batches = listBatches(tenantId, productId, skuId);
+        Map<Long, BigDecimal> consumed = consumedByBatchId(tenantId, ids(batches));
+        List<FullRollBatch> out = new ArrayList<>();
+        for (StockBatch b : batches) {
+            BigDecimal remaining = StockQuantity.orZero(b.getQuantity())
+                    .add(consumed.getOrDefault(b.getId(), BigDecimal.ZERO));
+            if (remaining.signum() <= 0) {
+                continue;
+            }
+            out.add(new FullRollBatch(b.getBatchNo(), remaining, b.getRollLengthM(), b.getReceivedDate()));
+        }
+        return out;
+    }
+
+    /**
+     * 整卷出库按卷校验（issue #11062）：一行 = 工人选的一卷批次。
+     * 与派工 {@link #plan} 的区别：整卷不排料，扣减 = 每卷米数（批次卷长优先，缺省用订单行每卷米数）。
+     * 同一批次多卷按累积判余量；不足/错 SKU 一律 fail-closed。
+     */
+    public List<Deduction> planFullRoll(Long tenantId, List<FullRollDesignation> designations) {
+        if (designations == null || designations.isEmpty()) {
+            return List.of();
+        }
+        Set<String> batchNos = new LinkedHashSet<>();
+        for (FullRollDesignation d : designations) {
+            if (StringUtils.hasText(d.batchNo())) {
+                batchNos.add(d.batchNo().trim());
+            }
+        }
+        Map<String, StockBatch> byNo = new LinkedHashMap<>();
+        if (!batchNos.isEmpty()) {
+            for (StockBatch b : stockBatchMapper.selectList(new LambdaQueryWrapper<StockBatch>()
+                    .eq(StockBatch::getTenantId, tenantId)
+                    .eq(StockBatch::getDeleted, 0)
+                    .in(StockBatch::getBatchNo, batchNos))) {
+                byNo.put(b.getBatchNo(), b);
+            }
+        }
+        List<Long> batchIds = new ArrayList<>();
+        for (StockBatch b : byNo.values()) {
+            batchIds.add(b.getId());
+        }
+        Map<Long, BigDecimal> running = new HashMap<>(consumedByBatchId(tenantId, batchIds));
+        List<Deduction> plan = new ArrayList<>();
+        for (FullRollDesignation d : designations) {
+            StockBatch batch = StringUtils.hasText(d.batchNo()) ? byNo.get(d.batchNo().trim()) : null;
+            if (batch == null) {
+                throw new BusinessException(ERR_BATCH_NOT_FOUND,
+                        String.format("批次 %s 不存在或不属于当前租户", d.batchNo()), 400,
+                        "请刷新候选批次列表后重新选择；批次只能由入库单过账产生");
+            }
+            if (!batch.getProductId().equals(d.productId())) {
+                throw new BusinessException(ERR_BATCH_SKU_MISMATCH,
+                        String.format("批次 %s 属于商品 %s，与订单明细行的商品不一致",
+                                batch.getBatchNo(), batch.getProductId()), 400,
+                        "请选择与该行商品一致的批次");
+            }
+            if (!StockSatisfiability.sameSku(d.skuCode(), batch.getSkuCode())) {
+                throw new BusinessException(ERR_BATCH_SKU_MISMATCH,
+                        String.format("批次 %s 属于 SKU %s，与订单明细行指定的 SKU %s 不一致",
+                                batch.getBatchNo(), batch.getSkuCode(), d.skuCode()), 400,
+                        "请选择与该行颜色/门幅一致的批次");
+            }
+            BigDecimal fallback = StockQuantity.toStockScaleByCeiling(d.fallbackMeters());
+            BigDecimal meters = batch.getRollLengthM() != null && batch.getRollLengthM().signum() > 0
+                    ? StockQuantity.toStockScaleByCeiling(batch.getRollLengthM())
+                    : fallback;
+            if (meters.signum() <= 0) {
+                throw BusinessException.validationError(
+                        "批次 " + batch.getBatchNo() + " 没有卷长，订单行也没有每卷米数，无法登记整卷出库");
+            }
+            BigDecimal before = StockQuantity.orZero(batch.getQuantity())
+                    .add(running.getOrDefault(batch.getId(), BigDecimal.ZERO));
+            if (before.compareTo(meters) < 0) {
+                throw new BusinessException(ERR_BATCH_STOCK_INSUFFICIENT,
+                        String.format("批次 %s 余量不足：可用 %s 米，本卷需要 %s 米",
+                                batch.getBatchNo(), plain(before), plain(meters)), 409,
+                        availableHint(tenantId, d.productId(), batch.getSkuId(), batch.getId(), meters));
+            }
+            running.put(batch.getId(), before.subtract(meters).subtract(StockQuantity.orZero(batch.getQuantity())));
+            plan.add(new Deduction(batch.getId(), batch.getBatchNo(), batch.getProductId(),
+                    batch.getSkuId(),
+                    StringUtils.hasText(batch.getSkuCode()) ? batch.getSkuCode() : d.skuCode(),
+                    d.orderItemId(), meters, meters, batch.getUnitCost(), before));
+        }
+        return plan;
+    }
+
+    /**
+     * 落账（**只插入**，不抛业务异常 —— 见类注释「写面分两段」）。
+     *
+     * @return 落账行数（0 = 本单没有指定任何批次 ⇒ 行为与今天逐字相同）
+     */
     public int apply(Long tenantId, String processingOrderNo, String orderNo, List<Deduction> plan) {
         if (plan == null || plan.isEmpty()) {
             return 0;
         }
-        for (Deduction d : plan) {
-            BigDecimal delta = d.meters().negate();
-            consumptionMapper.insert(StockBatchConsumption.builder()
-                    .tenantId(tenantId)
-                    .batchId(d.batchId())
-                    .batchNo(d.batchNo())
-                    .productId(d.productId())
-                    .skuId(d.skuId())
-                    .skuCode(d.skuCode())
-                    .delta(delta)
-                    .beforeQty(d.remainingBefore())
-                    .afterQty(d.remainingBefore().add(delta))
-                    // 两个米数 + 当时均价随扣减行**同时**落库（V119 / issue #5158；#5159 硬约束一）：
-                    // 事后重算会随口径漂移（算料配置可改、排料器会迭代）⇒ 写账这一笔才是唯一真相。
-                    .formulaMeters(d.formulaMeters())
-                    .plannedMeters(d.plannedMeters())
-                    .unitCost(d.unitCost())
-                    .reason(REASON_PROCESSING_ORDER)
-                    .processingOrderNo(processingOrderNo)
-                    .orderNo(orderNo)
-                    .orderItemId(d.orderItemId())
-                    .operator(StockLedgerService.resolveOperator())
-                    .note("生成加工单指定批次扣减")
-                    .createdAt(OffsetDateTime.now())
-                    .build());
-        }
+        insertConsumptionRows(tenantId, processingOrderNo, orderNo, plan,
+                REASON_PROCESSING_ORDER, "生成加工单指定批次扣减",
+                StockLedgerService.resolveOperator());
         // 余料登记（V122 / issue #5146）：**排料/派工结果自动产生**，不需要任何人手工登记。
         // 时点 = 扣减落账之后、同一事务内 —— 余料的来源（批次/缸号/商品/颜色）就是刚扣的那一批。
         // fail-soft：余料腿为 null（既有真库判据直接 new 本服务）或登记失败都**不影响**批次账
@@ -423,6 +517,80 @@ public class StockBatchConsumptionService {
                 plain(StockQuantity.sum(plan.stream().map(Deduction::formulaMeters).toList())),
                 plain(StockQuantity.sum(plan.stream()
                         .map(d -> d.formulaMeters().subtract(d.plannedMeters())).toList())));
+        return plan.size();
+    }
+
+    /**
+     * 整卷面料单扫码出库落账（issue #11062）：只插入批次分录，不排料、不登记余料。
+     * 调用方已完成 {@link #planFullRoll} 校验；本方法不抛业务异常。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int applyFullRollOutbound(Long tenantId, String processingOrderNo, String orderNo,
+                                     List<Deduction> plan, String operator) {
+        if (plan == null || plan.isEmpty()) {
+            return 0;
+        }
+        int written = insertConsumptionRows(tenantId, processingOrderNo, orderNo, plan,
+                REASON_FULL_ROLL_OUTBOUND, "整卷面料单扫码出库登记",
+                StringUtils.hasText(operator) ? operator : StockLedgerService.resolveOperator());
+        log.info("整卷面料单扫码出库扣批次: po={}, orderNo={}, tenant={}, lines={}, meters={}",
+                processingOrderNo, orderNo, tenantId, written,
+                plain(StockQuantity.sum(plan.stream().map(Deduction::plannedMeters).toList())));
+        return written;
+    }
+
+    /** 一张整卷面料单已登记的出库批次（读面）。 */
+    public List<FullRollOutboundRow> fullRollOutboundRows(Long tenantId, String processingOrderNo) {
+        List<StockBatchConsumption> rows = consumptionMapper.selectList(
+                new LambdaQueryWrapper<StockBatchConsumption>()
+                        .eq(StockBatchConsumption::getTenantId, tenantId)
+                        .eq(StockBatchConsumption::getProcessingOrderNo, processingOrderNo)
+                        .eq(StockBatchConsumption::getReason, REASON_FULL_ROLL_OUTBOUND)
+                        .eq(StockBatchConsumption::getDeleted, 0)
+                        .orderByAsc(StockBatchConsumption::getId));
+        List<FullRollOutboundRow> out = new ArrayList<>();
+        if (rows == null) {
+            return out;
+        }
+        for (StockBatchConsumption r : rows) {
+            out.add(new FullRollOutboundRow(r.getOrderItemId(), r.getBatchNo(),
+                    StockQuantity.orZero(r.getDelta()).negate()));
+        }
+        return out;
+    }
+
+    /**
+     * 批次分录唯一插入点：把 plan 逐行落库（reason/note/operator 由调用方给）。
+     * 所有写面（派工扣减、整卷出库）共用它，保证 before/after 与两列米数口径一致。
+     */
+    private int insertConsumptionRows(Long tenantId, String processingOrderNo, String orderNo,
+                                      List<Deduction> plan, String reason, String note, String operator) {
+        for (Deduction d : plan) {
+            BigDecimal delta = d.meters().negate();
+            consumptionMapper.insert(StockBatchConsumption.builder()
+                    .tenantId(tenantId)
+                    .batchId(d.batchId())
+                    .batchNo(d.batchNo())
+                    .productId(d.productId())
+                    .skuId(d.skuId())
+                    .skuCode(d.skuCode())
+                    .delta(delta)
+                    .beforeQty(d.remainingBefore())
+                    .afterQty(d.remainingBefore().add(delta))
+                    // 两个米数 + 当时均价随扣减行**同时**落库（V119 / issue #5158；#5159 硬约束一）：
+                    // 事后重算会随口径漂移（算料配置可改、排料器会迭代）⇒ 写账这一笔才是唯一真相。
+                    .formulaMeters(d.formulaMeters())
+                    .plannedMeters(d.plannedMeters())
+                    .unitCost(d.unitCost())
+                    .reason(reason)
+                    .processingOrderNo(processingOrderNo)
+                    .orderNo(orderNo)
+                    .orderItemId(d.orderItemId())
+                    .operator(operator)
+                    .note(note)
+                    .createdAt(OffsetDateTime.now())
+                    .build());
+        }
         return plan.size();
     }
 
@@ -581,7 +749,8 @@ public class StockBatchConsumptionService {
 
     /** 本族「耗料」来源（作废回补按这些来源的**净额**回补；盘点行不带加工单号，天然不在此列） */
     private static final List<String> MATERIAL_REASONS = List.of(REASON_PROCESSING_ORDER,
-            REASON_PROCESSING_ORDER_CANCELLED, REASON_CUTTING_REPORT, "cutting_report_revoked");
+            REASON_PROCESSING_ORDER_CANCELLED, REASON_CUTTING_REPORT, "cutting_report_revoked",
+            REASON_FULL_ROLL_OUTBOUND);
 
     /** 裁剪报工确认批次的一次结论（回执给工人屏用） */
     public record CuttingReportResult(String batchNo, BigDecimal batchRemaining, BigDecimal shortageMeters) {

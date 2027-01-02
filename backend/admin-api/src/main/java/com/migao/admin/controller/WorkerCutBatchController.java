@@ -4,6 +4,7 @@ import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.service.ClientRequestIdService;
+import com.migao.admin.service.FullRollOutboundService;
 import com.migao.admin.service.ProductionCutBatchService;
 import com.migao.admin.service.WorkerAdminService;
 import com.migao.admin.worker.WorkerIdentity;
@@ -77,6 +78,36 @@ public class WorkerCutBatchController {
         }
         return ApiResponse.success(cutBatchService.report(code, setIds, batches,
                 TenantContext.getTenantId(), identity, boundOperationsOf(identity), clientRequestId));
+    }
+
+    /**
+     * 整卷面料单扫码出库（issue #11062）：body {@code {code, rolls:[{order_item_id, batch_no}]}}；
+     * 一行 = 一卷。扣批次账 + 生成原料出库单，订单仍待发货。
+     */
+    @PostMapping("/full-roll-outbound")
+    public ApiResponse<Map<String, Object>> reportFullRoll(
+            @RequestBody(required = false) Map<String, Object> body,
+            @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId,
+            @RequestHeader(value = ClientRequestIdService.HEADER, required = false) String clientRequestId) {
+        WorkerIdentity identity = requireWorker(sessionId);
+        Object rawCode = body == null ? null : body.get("code");
+        String code = rawCode == null ? null : String.valueOf(rawCode).trim();
+        List<FullRollOutboundService.RollSelection> rolls = new ArrayList<>();
+        Object rawRolls = body == null ? null : body.get("rolls");
+        if (rawRolls instanceof List<?> list) {
+            for (Object value : list) {
+                if (!(value instanceof Map<?, ?> map)) {
+                    continue;
+                }
+                Object itemId = map.get("order_item_id");
+                Object batchNo = map.get("batch_no");
+                rolls.add(new FullRollOutboundService.RollSelection(
+                        itemId == null ? null : String.valueOf(itemId),
+                        batchNo == null ? null : String.valueOf(batchNo)));
+            }
+        }
+        return ApiResponse.success(cutBatchService.reportFullRoll(code, rolls,
+                TenantContext.getTenantId(), identity, clientRequestId));
     }
 
     private WorkerIdentity requireWorker(String sessionId) {

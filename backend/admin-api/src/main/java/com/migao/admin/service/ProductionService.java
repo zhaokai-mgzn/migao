@@ -462,6 +462,20 @@ public class ProductionService {
                 setByGroup, itemGroupKey, positionKindByItem, tenantId);
     }
 
+    /**
+     * 确保作业单可被扫码：补 qr_token 与整单短码（幂等，已有值不写）。
+     *
+     * <p>整卷面料单无工序（issue #11062），不会走 {@link #instantiate} 的工序码路径；
+     * 生成时补一次，纸面 {@code scan_url} 与工人扫码才有码可扫。</p>
+     */
+    public void ensureScanCodes(ProcessingOrder po) {
+        if (po == null || po.getId() == null) {
+            return;
+        }
+        ensureQrToken(po);
+        ensureShortCode(po);
+    }
+
     /** 复用已有 token（已打印的码不失效）；缺失时生成 32 位 token 并落库。 */
     private String ensureQrToken(ProcessingOrder po) {
         if (StringUtils.hasText(po.getQrToken())) {

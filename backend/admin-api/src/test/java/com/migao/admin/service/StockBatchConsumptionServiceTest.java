@@ -1,6 +1,6 @@
 package com.migao.admin.service;
 
-// case_ids: PR-055, PR-065, PR-063, PR-066, OR-085
+// case_ids: PR-055, PR-065, PR-063, PR-066, OR-085, PG-103
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -1249,5 +1249,72 @@ class StockBatchConsumptionServiceTest {
                 .as("这些方法按 productId 过滤 product_sku 却没有缺参守卫 —— 缺参会被读成空结果（假绿灯）：%s",
                         offenders)
                 .isEmpty();
+    }
+
+    @Nested
+    @DisplayName("整卷面料扫码出库（issue #11062）")
+    class FullRollOutbound {
+
+        private StockBatch rollBatch(long id, String batchNo, String meters, String rollLengthM) {
+            StockBatch b = batch(id, batchNo, meters);
+            b.setRollLengthM(new BigDecimal(rollLengthM));
+            return b;
+        }
+
+        @Test
+        @DisplayName("按卷校验：同一批次多卷累积判余量，扣减 = 批次每卷米数")
+        void planFullRollUsesBatchRollLengthAndCumulatesSameBatch() {
+            stubBatches(rollBatch(1L, "PC-1", "200", "70"));
+            when(consumptionMapper.sumDeltaByBatchIds(eq(TENANT), any())).thenReturn(List.of());
+
+            List<StockBatchConsumptionService.Deduction> plan = service.planFullRoll(TENANT, List.of(
+                    new StockBatchConsumptionService.FullRollDesignation(
+                            "item-1", PRODUCT_ID, "SKU-A", "PC-1", new BigDecimal("70")),
+                    new StockBatchConsumptionService.FullRollDesignation(
+                            "item-1", PRODUCT_ID, "SKU-A", "PC-1", new BigDecimal("70"))));
+
+            assertThat(plan).hasSize(2);
+            assertThat(plan.get(0).meters()).isEqualByComparingTo("70");
+            assertThat(plan.get(0).remainingBefore()).isEqualByComparingTo("200");
+            assertThat(plan.get(1).remainingBefore()).isEqualByComparingTo("130");
+            assertThat(plan.get(1).remainingBefore().subtract(plan.get(1).meters()))
+                    .isEqualByComparingTo("60");
+        }
+
+        @Test
+        @DisplayName("整卷出库落账：reason=full_roll_outbound，操作人来自工人身份")
+        void applyFullRollOutboundWritesFullRollReason() {
+            stubBatches(rollBatch(1L, "PC-1", "200", "70"));
+            when(consumptionMapper.sumDeltaByBatchIds(eq(TENANT), any())).thenReturn(List.of());
+            List<StockBatchConsumptionService.Deduction> plan = service.planFullRoll(TENANT, List.of(
+                    new StockBatchConsumptionService.FullRollDesignation(
+                            "item-1", PRODUCT_ID, "SKU-A", "PC-1", new BigDecimal("70"))));
+
+            service.applyFullRollOutbound(TENANT, "JG-1", "SO-1", plan, "张三");
+
+            ArgumentCaptor<StockBatchConsumption> captor = ArgumentCaptor.forClass(StockBatchConsumption.class);
+            verify(consumptionMapper).insert(captor.capture());
+            StockBatchConsumption row = captor.getValue();
+            assertThat(row.getReason()).isEqualTo(StockBatchConsumption.REASON_FULL_ROLL_OUTBOUND);
+            assertThat(row.getDelta()).isEqualByComparingTo("-70");
+            assertThat(row.getBeforeQty()).isEqualByComparingTo("200");
+            assertThat(row.getAfterQty()).isEqualByComparingTo("130");
+            assertThat(row.getOperator()).isEqualTo("张三");
+        }
+
+        @Test
+        @DisplayName("候选批次：带余量与每卷米数（工人端按卷选择）")
+        void candidatesExposeRemainingAndRollLength() {
+            stubBatches(rollBatch(1L, "PC-1", "200", "70"));
+            when(consumptionMapper.sumDeltaByBatchIds(eq(TENANT), any())).thenReturn(List.of());
+
+            List<StockBatchConsumptionService.FullRollBatch> rows =
+                    service.fullRollCandidates(TENANT, PRODUCT_ID, SKU_ID);
+
+            assertThat(rows).hasSize(1);
+            assertThat(rows.get(0).batchNo()).isEqualTo("PC-1");
+            assertThat(rows.get(0).remainingMeters()).isEqualByComparingTo("200");
+            assertThat(rows.get(0).rollLengthM()).isEqualByComparingTo("70");
+        }
     }
 }

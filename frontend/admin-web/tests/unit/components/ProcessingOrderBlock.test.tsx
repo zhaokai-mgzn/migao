@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// case_ids: PG-001, PG-005, PG-019, PG-090, PG-092, UI-019, UI-030, UI-094, PR-065, UI-115, UI-149, UI-188, OR-080
+// case_ids: PG-001, PG-005, PG-019, PG-090, PG-092, UI-019, UI-030, UI-094, PR-065, UI-115, UI-149, UI-188, OR-080, PG-103
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
@@ -210,6 +210,24 @@ describe('ProcessingOrderBlock', () => {
     // ⑤ 🔴 机器键绝不上屏
     expect(document.body.textContent ?? '').not.toContain('outbound')
     expect(document.body.textContent ?? '').not.toContain('order_kind')
+  })
+
+  it('#11062 纯整卷面料单：说明如实写「只做出库登记，不裁剪、不计件」', async () => {
+    mockedDetail.mockResolvedValueOnce({
+      data: {
+        data: {
+          ...poOutbound,
+          items: [{ ...poOutbound.items[0], sellingMethod: '整卷' }],
+        },
+      },
+    })
+    render(<ProcessingOrderBlock orderId="order-002" orderStatus="producing" workOrderKind="processing" />)
+
+    await screen.findByText('CK-20261017-0001')
+    const note = screen.getByTestId('processing-order-outbound-note')
+    expect(note).toHaveTextContent('不裁剪')
+    expect(note).toHaveTextContent('不计件')
+    expect(note.textContent ?? '').not.toContain('报工后按件计件')
   })
 
   // ── V119 / issue #5158：快照里的**排料结果**（应领米数 / 公式口径 / 省下的米数）──────
