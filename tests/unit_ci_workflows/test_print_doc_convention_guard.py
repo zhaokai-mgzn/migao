@@ -185,7 +185,7 @@ def test_c3_registry_is_not_vacuous():
     # `test_frozen_declarations_are_pinned_exactly` + declaration_gate_registry.json 的逐项成员）
     # issue #7902：发货单退场 ⇒ 门户式单据 5 → 4（报价单 / 加工单 / 销售单 / 洗水唛）；
     # issue #9864 曾把销售单移到 PDF 通道（4 → 3）；issue #10567 销售单回到 HTML 打印通道 ⇒ 4。
-    assert len(PORTALED_PRINT_DOCS) >= 4, (
+    assert len(PORTALED_PRINT_DOCS) >= 5, (
         "受管门户式单据清单被清空/缩短到 <4 ⇒ 本守卫会空跑通过（判据必须能判红）"
     )
     for rel in PORTALED_PRINT_DOCS:
