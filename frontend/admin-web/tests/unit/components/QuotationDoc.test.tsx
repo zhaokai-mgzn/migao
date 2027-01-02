@@ -253,7 +253,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(row3.textContent).not.toContain('李四')
     })
 
-    it('表头固定三行（issue #10945）：客户/电话/地址；订单号/交付日期/物流；下单日期/备注/制单人；收款码与表头顶对齐', () => {
+    it('表头固定三行（issue #10945 / #11058）：客户/电话/地址；下单日期/交付日期/物流；订单号/制单人/备注；收款码与表头顶对齐', () => {
       render(
         <QuotationDoc
           order={buildOrder()}
@@ -268,7 +268,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(row1.textContent).toContain('地址浙江省杭州市余杭区某某路 1 号')
       expect(row2.textContent).toBe('下单日期2026-09-18交付日期2026-09-20物流顺丰速运')
       expect(row2.textContent).not.toContain('快递 ·')
-      expect(row3.textContent).toBe('订单号CSO260918-03182备注客户要求工作日送达制单人王五')
+      expect(row3.textContent).toBe('订单号CSO260918-03182制单人王五备注客户要求工作日送达')
       // 收款码下移与表头对齐：标题独立在上，表头模块与收款码同一 flex 顶部对齐
       const headerModule = screen.getByTestId('quotation-header-module')
       const qr = screen.getByTestId('quotation-payment-qr')
@@ -876,6 +876,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       // issue #10911：当套备注不再混入工艺加工格，改在当套整行下单独一行
       expect(cells[2]).not.toContain('备注：公式--48个折')
       expect(screen.getByTestId('quotation-set-remark-0').textContent).toBe('备注：公式--48个折')
+      expect(screen.getByTestId('quotation-set-remark-0').querySelector('td')?.className.split(' ')).toContain('text-black')
       expect(cells[2]).not.toContain('特殊选项')
       expect(screen.getByTestId('quotation-set-special-options-0').textContent).toContain('余料带回')
     })
@@ -1807,13 +1808,13 @@ describe('报价单费用项目逐行展示（issue #11044）', () => {
     expect(rows[0].textContent).toContain('主布')
     expect(rows[1].textContent).toContain('加工费')
     expect(feeCellText()).toContain('13.3米 × 10.00 = 133.00元')
-    expect(rows[2].textContent).toContain('余料带回-布')
-    expect(rows[2].textContent).toContain('1套')
-    expect(rows[2].textContent).toContain('0.00元')
-    expect(rows[3].textContent).toContain('布绑带')
+    expect(rows[2].textContent).toContain('布绑带')
     expect(feeCellText()).toContain('1套 × 3.00 = 3.00元')
-    expect(rows[4].textContent).toContain('安装费')
+    expect(rows[3].textContent).toContain('安装费')
     expect(feeCellText()).toContain('2套 × 50.00 = 100.00元')
+    expect(rows[4].textContent).toContain('余料带回-布')
+    expect(rows[4].textContent).toContain('1套')
+    expect(rows[4].textContent).toContain('0.00元')
     const bodyText = doc()!.querySelector('.quotation-set tbody')?.textContent ?? ''
     expect(bodyText).not.toContain('加工费：')
     expect(bodyText).not.toContain('特殊加工：')
