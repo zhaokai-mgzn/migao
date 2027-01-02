@@ -282,7 +282,7 @@ export default function PrintDocPreview({
   sheetsOf,
   onBatchPrintCurrent,
 }: PrintDocPreviewProps) {
-  // 纸的**整幅尺寸**取自介质矩阵（issue #7816：洗水唛改回固定 50×150，不再有「按内容撑开」的长度）
+  // 纸的**基准整幅尺寸**取自介质矩阵；水洗唛内容超长时每张纸按实测加长（issue #11083，见下方 tallestPaperMm）
   const box = printPageBoxMm(media)
   // 打印字段设置放在「打印设置」里（issue #10491）；只有能改企业配置的人看到写面入口
   const { has } = usePermission()
@@ -365,7 +365,9 @@ export default function PrintDocPreview({
     : 0
 
   const paperWidthPx = box.widthMm * PX_PER_MM * scale
-  const paperHeightPx = box.heightMm * PX_PER_MM * scale
+  // 超长自适应加长（issue #11083）：纸框按本次出纸里**最高**的那张开，否则加长后会溢出滚动区
+  const tallestPaperMm = Math.max(box.heightMm, ...(check?.papers ?? []).map((paper) => paper.heightMm))
+  const paperHeightPx = tallestPaperMm * PX_PER_MM * scale
 
   /**
    * 表头的**纸型文案**（issue #8107）：主纸型 = 本单据的文档级介质；**额外的纸型**由每张纸
@@ -825,6 +827,9 @@ export default function PrintDocPreview({
                     <span>
                       版面正常，内容装得下
                       {check.sheets > 1 ? `（共 ${check.sheets} 张）` : ''}
+                      {check.papers.some((paper) => (paper.note ?? '').includes('自动加长'))
+                        ? '（超长纸已按内容自动加长）'
+                        : ''}
                     </span>
                   </span>
                 )}

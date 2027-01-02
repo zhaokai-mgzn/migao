@@ -1,5 +1,5 @@
 # FastAPI 核心
-fastapi==0.168.4
+fastapi==0.170.1
 uvicorn[standard]==0.58.0
 pydantic==2.14.4
 pydantic-settings==2.16.4
@@ -22,7 +22,7 @@ pdfplumber==0.11.11
 numpy==1.26.4
 
 # SSE
-sse-starlette==3.7.0
+sse-starlette==5.0.0
 
 # 数据库
 asyncpg==0.32.0
@@ -31,7 +31,7 @@ greenlet==3.5.6
 redis==7.4.1
 
 # 工具库
-python-dotenv==1.2.4
+python-dotenv==1.2.5
 pyjwt[crypto]==2.15.1
 cryptography==51.0.1
 python-multipart==0.0.37

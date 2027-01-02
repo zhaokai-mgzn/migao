@@ -1,9 +1,14 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { QRCodeSVG } from 'qrcode.react'
-import { printNamedPageRule, printPageBoxMm, printPageRule } from '@/lib/print-media'
+import {
+  printNamedPageRule,
+  printNamedPageRuleForLength,
+  printPageBoxMm,
+  printPageRule,
+} from '@/lib/print-media'
 import { cn } from '@/lib/utils'
 import type { PrintTarget } from '@/lib/print-doc'
 // 纸面**内容**的单一真值（issue #6656）：本组件与免驱动直连通道（`lib/label-print/*`）读
@@ -23,12 +28,13 @@ import {
 } from '@/lib/wash-label-content'
 // 纸面抬头用的企业名（与报价单 / 加工单 / 销售单**同一份**读取口，issue #7219）
 import { useCompanyName } from '@/lib/use-company-name'
-// 单据抬头（issue #10373）：打印预览里切换抬头时，洗水唛也取所选抬头的企业名称（不印地址/电话，纸面高度固定）
+// 单据抬头（issue #10373）：打印预览里切换抬头时，洗水唛也取所选抬头的企业名称（不印地址/电话；纸面基准高度固定、超长加长）
 import { useDocHeader } from '@/lib/doc-header-context'
 // 需要「加黑加粗」的行（加工项 = 加工方式行）：与位图通道**同一份**常量（issue #7986 同批）
 import {
   WASH_LABEL_EMPHASIS_ROW_KEYS,
   WASH_LABEL_OPTION_SUBTITLE_FONT_PT,
+  washLabelPaperHeightMm,
 } from '@/lib/label-print/wash-label-metrics'
 import type { ProcessingOrderItem, ProductionPosition } from '@/types'
 
@@ -39,6 +45,9 @@ import type { ProcessingOrderItem, ProductionPosition } from '@/types'
  *
  * - 2026-09-26（issue #5646，**逐字原话，勿删**）：「洗水码宽是50，长度根据我们实际需要来定」
  *   ⇒ 纸宽 50mm 固定、长度随字段增加而加长（60mm → 70mm）。
+ * - **2027-01-02（issue #11083，现行）**：超长自适应加长 —— 内容 ≤ 基准纸长（常规 150 / 专属 120）时纸长不变；
+ *   超出时**该张**纸长 = 实测内容高向上取整 1mm（`washLabelPaperHeightMm`，无名硬上限），并生成同名动态
+ *   `@page` 命名页逐张分页；预览自检随之报「装得下」（不再裁内容）。直连画布通道同读这一条规则。
  * - 2026-10-25（issue #7776）：字号 6pt → 9pt、纸长按内容撑开（夹 70~150mm）、件名与算料公式退场。
  * - 2026-10-26（issue #7816）：纸型固定 50×150、正文 12pt、加「褶法」、份数 = 开数、
  *   订单号提到第一行、加工单号/交期/扫码报工/短码退场、二维码底部居中并放大。
@@ -125,7 +134,8 @@ import type { ProcessingOrderItem, ProductionPosition } from '@/types'
  *
  * ## 纸面几何与垂直预算（实测口径沿用 #4949 / #5646；**2026-12-25 按 150mm 纸型 / 上 15mm 下 25mm 重算**）
  *
- * 纸型 = **50mm × 150mm**（固定；真值源 = `lib/print-media.json` 的 `label-50x140`（历史 id 保留兼容），本文件不写第二份）。
+ * 纸型 = **基准 50mm × 150mm**（真值源 = `lib/print-media.json` 的 `label-50x140`（历史 id 保留兼容），本文件不写第二份）；
+ * 内容超长时这张纸按实测加长（issue #11083），基准纸长仍按下面的预算账验算。
  * 容器实测沿 #5646：正文右边界 48.799mm 减 1.2mm 内边距 ⇒ **版心宽 47.6mm**；
  * 150mm 高减**上留白 15mm**（用户 2026-10-28「顶部需要让最顶端的字体上面留白15」）、减**下净空 25mm**
  * （码下沿与底部虚线的空白：「多的30要添加到顶部和底部虚线下处各15」）⇒ **可用 110mm**。
@@ -135,10 +145,9 @@ import type { ProcessingOrderItem, ProductionPosition } from '@/types'
  * 抬头块 **10.16**（14pt 5.93 + 10pt 4.23）+ 行前块距 **0.5** + 正文 15 × 4.6567 ≈ **69.85**
  * + 二维码前块距 **0.5**（紧挨正文，2026-10-28 由「空两行 9.31mm」收到一个块间距）+ 二维码 **21.17**（80 CSS px）
  * ⇒ **102.18mm ≤ 110mm**（余 **7.82mm** ≈ 1.6 行）—— 满字段 15 行装得下且有余量。
- * 🔴 **17 行 ⇒ 111.49mm > 110mm**（溢出 1.49mm）：再多的折行就被裁；
- * 装不下时**只裁文字块**（`min-h-0 overflow-hidden`，先裁尾部补充行），**二维码永不被裁、且离底虚线恒 ≥ 25mm**
- * （`.task-card-label` 的 `padding-bottom: 25mm` 是硬约束）。溢出由「打印预览」的**纸面自检逐张**如实报出
- * 「内容 Xmm > 可用 Ymm（第 N 张）」，**不靠静默裁切掩盖**（同 `SalesDoc` 的 #7715 口径）。
+ * 🔴 **17 行 ⇒ 111.49mm > 110mm**（超出基准 1.49mm）：issue #11083 起**自动加长纸长**（不裁内容，见上方沿革）；
+ * 仍保留 `min-h-0 overflow-hidden` 作兜底（正常不触发），**二维码永不被裁、且离底虚线恒 ≥ 25mm**
+ * （`.task-card-label` 的 `padding-bottom: 25mm` 是硬约束）。预览自检按每张**实际（加长后）纸长**复算。
  * 2026-10-28 的用户裁定共同定下这一版：纸型 50×140 + **上下各 15mm 留白** + **二维码紧挨正文**（#10534 后为 50×150 + 上 15 / 下 25）
  * （后者省下的 ≈9mm 正是纸长能从 150mm 收到 140mm 的来源）；再要装折行只能
  * **继续降字号 / 再抬纸长 / 减字段** —— 都是用户裁定项，**不要在本文件里偷偷调**。
@@ -279,6 +288,9 @@ const WASH_LABEL_ROW_CLASS: Record<WashLabelRowKey, string> = {
   batchNo: 'break-all',
 }
 
+/** SSR 下用 useEffect（useLayoutEffect 在服务端只告警不执行）；浏览器下 layout effect 保证打印前完成加长 */
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
 export default function TaskCardPrint({
   processingOrderNo,
   customerName,
@@ -299,8 +311,6 @@ export default function TaskCardPrint({
   const docHeader = useDocHeader()
   const loginCompanyName = useCompanyName()
   const companyName = washLabelCompanyTitle(washLabelTitle, docHeader?.companyName, loginCompanyName)
-
-  if (!mounted) return null
 
   const list = positions ?? []
 
@@ -347,8 +357,78 @@ export default function TaskCardPrint({
       : [],
   )
 
+  // 🔴 超长自适应加长（issue #11083）：内容装不下时**不裁**，把这张纸的纸长按实测内容向上取整 1mm；
+  // 装得下就保持基准纸长（常规 150 / 专属 120，与 #10534 逐字一致）。纸长规则只有
+  // `washLabelPaperHeightMm` 一处，直连画布通道读同一份。
+  const areaRef = useRef<HTMLDivElement>(null)
+  const [grownHeights, setGrownHeights] = useState<Record<number, number>>({})
+  useIsomorphicLayoutEffect(() => {
+    if (!mounted) return
+    const root = areaRef.current
+    if (!root) return
+    // 系统打印这条通道里根容器平时是 `display:none`（只在 @media print 显形）⇒ 直接量恒为 0；
+    // 量之前临时把它挪到屏外显形，量完同帧还原（浏览器不会在 JS 中间绘制）。
+    const hidden = window.getComputedStyle(root).display === 'none'
+    const savedRoot = {
+      display: root.style.display,
+      position: root.style.position,
+      left: root.style.left,
+      top: root.style.top,
+      visibility: root.style.visibility,
+    }
+    if (hidden) {
+      root.style.display = 'block'
+      root.style.position = 'absolute'
+      root.style.left = '-10000px'
+      root.style.top = '0'
+      root.style.visibility = 'hidden'
+    }
+    const next: Record<number, number> = {}
+    try {
+      const nodes = Array.from(root.querySelectorAll<HTMLElement>('[data-print-sheet]'))
+      nodes.forEach((node, index) => {
+        const sheet = sheets[index]
+        if (!sheet) return
+        const baseHeightMm = printPageBoxMm(sheet.media).heightMm
+        // 量的是**内容真实高度**（不是当前纸框）：临时摘掉固定高度与裁切 → 量 → 同帧还原
+        const savedHeight = node.style.height
+        const savedOverflow = node.style.overflow
+        node.style.height = 'auto'
+        node.style.overflow = 'visible'
+        const contentPx = node.scrollHeight > 0 ? node.scrollHeight : node.offsetHeight
+        node.style.height = savedHeight
+        node.style.overflow = savedOverflow
+        if (contentPx <= 0) return
+        const heightMm = washLabelPaperHeightMm(baseHeightMm, contentPx / (96 / 25.4))
+        if (heightMm > baseHeightMm) next[index] = heightMm
+      })
+    } finally {
+      if (hidden) {
+        root.style.display = savedRoot.display
+        root.style.position = savedRoot.position
+        root.style.left = savedRoot.left
+        root.style.top = savedRoot.top
+        root.style.visibility = savedRoot.visibility
+      }
+    }
+    setGrownHeights((prev) => {
+      const prevKeys = Object.keys(prev)
+      const nextKeys = Object.keys(next)
+      if (
+        prevKeys.length === nextKeys.length &&
+        nextKeys.every((key) => prev[Number(key)] === next[Number(key)])
+      ) {
+        return prev
+      }
+      return next
+    })
+  })
+
+  if (!mounted) return null
+
   const doc = (
     <div
+      ref={areaRef}
       className={cn('task-card-print-area print-doc text-neutral-900', className)}
       {...(printTarget === 'labels' ? { 'data-print-target': 'labels' } : {})}
     >
@@ -362,12 +442,23 @@ export default function TaskCardPrint({
               `@page wash-label-option`（50mm × 120mm；#10534 底部 +1cm）。尺寸由 `printNamedPageRule` 从介质矩阵取，
               本文件不写第二份纸型（守卫 G9 把命名页与矩阵逐字比对）。 */}
           <style>{printNamedPageRule('wash-label-option', 'label-50x110-option')}</style>
+          {/* 🔴 超长自适应加长（issue #11083）：每一张被加长的纸各有一条命名页（高度 = 该张实测纸长）。
+              宽度 / 边距仍来自介质矩阵，只有高度来自实测；未被加长的纸继续吃上面两条固定纸型。 */}
+          {Object.entries(grownHeights).map(([index, heightMm]) => (
+            <style key={`grow-${index}`}>
+              {printNamedPageRuleForLength(
+                `wash-label-auto-${index}`,
+                sheets[Number(index)]?.media ?? WASH_LABEL_REGULAR_MEDIA,
+                heightMm,
+              )}
+            </style>
+          ))}
         </>
       )}
       <style>{`
         .task-card-print-area { display: none; }
-        /* 水洗唛本体：固定 50mm × 150mm（issue #10534，2026-12-25 用户裁定），超出一律裁掉（纸面只有这么大）。
-           上内边距 15mm = 顶部留白（最顶端的字距纸边 15mm，用户「顶部需要让最顶端的字体上面留白15」）；
+        /* 水洗唛本体：基准纸型 50mm × 150mm（issue #10534）；内容超长时由行内 style + 命名页按实测加长（issue #11083），
+           不再裁内容。上内边距 15mm = 顶部留白（最顶端的字距纸边 15mm，用户「顶部需要让最顶端的字体上面留白15」）；
            下内边距 25mm = 二维码与底部虚线之间的净空（「多的30要添加到顶部和底部虚线下处各15」）；
            上 15mm / 下 25mm 与画布通道 wash-label-metrics.ts 的 WASH_LABEL_TOP_BLANK_MM /
            WASH_LABEL_BOTTOM_CLEARANCE_MM 同值。
@@ -379,7 +470,7 @@ export default function TaskCardPrint({
           break-after: page; page-break-after: always; }
         /* 最后一张不再分页（否则末尾多吐一张空白） */
         .task-card-label:last-child { break-after: auto; page-break-after: auto; }
-        /* 专属唛（余料带回 / 绑带，issue #8107 → #8163 → #10437）：10 行 + 二维码 ⇒ 50mm × 120mm。
+        /* 专属唛（余料带回 / 绑带，issue #8107 → #8163 → #10437）：10 行 + 二维码 ⇒ 基准 50mm × 120mm（超长同样自动加长）。
            宽度 / 字号 / 二维码与基类同值（上面那条），纸高与命名页不同 ——
            命名页让同一份打印任务里两种纸高并存（尺寸见 printNamedPageRule，本文件不写第二份纸型）。
            上内边距 8mm、下内边距 18mm：那是 #8163 随短纸收窄的口径（原来的 15mm 是 140mm 纸的口径）；
@@ -409,15 +500,23 @@ export default function TaskCardPrint({
         // 该张自己的纸型（issue #8107 / #10437 / #10534：常规 50×150 / 专属唛 50×120）——
         // 打印预览的纸面自检按**每张自己的纸高**判溢出，读的就是这里，不用文档级单一 limit
         const paper = printPageBoxMm(sheet.media)
+        // 超长加长（issue #11083）：这张纸实测超出基准长 ⇒ 用加长后的纸高 / 命名页；否则保持基准
+        const grownHeightMm = grownHeights[sheetIndex]
+        const heightMm = grownHeightMm ?? paper.heightMm
+        const autoPageName = grownHeightMm ? `wash-label-auto-${sheetIndex}` : null
+        const notes = [sheet.variant === 'option' ? '专属唛' : '', grownHeightMm ? '自动加长' : '']
+          .filter(Boolean)
+          .join(' · ')
 
         return (
           <div
             key={`${position?.order_item_id ?? 'label'}-${sheetIndex}`}
             className={cn('task-card-label', sheet.variant === 'option' && 'task-card-label--option')}
             data-print-sheet
-            data-sheet-paper-mm={`${paper.widthMm}x${paper.heightMm}`}
-            {...(sheet.variant === 'option' ? { 'data-sheet-note': '专属唛' } : {})}
+            data-sheet-paper-mm={`${paper.widthMm}x${heightMm}`}
+            {...(notes !== '' ? { 'data-sheet-note': notes } : {})}
             data-testid={`task-card-label-${sheetIndex}`}
+            style={autoPageName ? { height: `${heightMm}mm`, page: autoPageName } : undefined}
           >
             {/* ① 纸面抬头（用户 2026-10-25 裁定照参考工单「亿家纺织 / 成品定制」的形态）：
                 企业名 + 副标题，居中两行。**常规唛**企业名缺值 ⇒ 整块不渲染（纸面是给客户看的，
