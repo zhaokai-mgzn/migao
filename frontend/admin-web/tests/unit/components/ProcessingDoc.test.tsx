@@ -208,7 +208,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     const area = document.querySelector('.processing-print-area')
     // 判据面 = 正文表的**用料列**（唯一由「数量是否算得出」决定的那一格）——
     // 下标**现取**列清单（issue #7901 / #7909 删了三列，写死 6 会指到别处 ⇒ 判据静默空跑）
-    const metersColumn = paperNumericColumn(area, { column: PROCESSING_DOC_COLUMNS.indexOf('用料') })
+    const metersColumn = paperNumericColumn(area, { column: PROCESSING_DOC_COLUMNS.indexOf('用料数量') })
       // issue #11037：列值带「米」，判据比较前剥掉单位（0 仍是真 0、缺值仍是 —）
       .map((value) => value.replace(/米$/, ''))
     // 单据：加工单 ProcessingDoc
@@ -274,7 +274,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(doc()?.textContent).toContain('CSO260926-0001')
   })
 
-  it('② 按套分块：3 个商品行 ⇒ 3 块，各带 `第N套/共M套` 与 10 列表头', () => {
+  it('② 按套分块：3 个商品行 ⇒ 3 块，各带 `第N套/共M套` 与 8 列表头', () => {
     render(
       <ProcessingDoc
         order={buildOrder({
@@ -300,7 +300,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     // 🔴 issue #9986（用户 2026-12-16「加工单的加工费组合也要和报价单一样变成列展示，并加黑加粗」）：
     //    加工费组合由补位行改为独立列（门幅之后）⇒ 6 列变 7 列；issue #9988 列名改「加工项」。
     // 🔴 issue #9989（用户 2026-12-16「加工单也加一个帘种 放到第一列」）：帘种加回并置首列 ⇒ 7 列变 8 列。
-    expect([...PROCESSING_DOC_COLUMNS]).toEqual(['帘种', '宽*高', '工艺加工', '门幅货号', '用料', '批号', '备注'])
+    expect([...PROCESSING_DOC_COLUMNS]).toEqual(['帘种', '宽*高', '工艺加工', '门幅货号', '用料项目', '用料数量', '批号', '备注'])
   })
 
   it('② issue #6869：逐格印商品身份（货号 / 颜色 / 门幅）—— 货号取响应真字段 `skuCode`', () => {
@@ -313,7 +313,8 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       '3.2×2.6米', // 宽*高（issue #10166：与水洗唛同一取值口）
       '韩褶 · 定高买宽', // 工艺加工（issue #11003 / #11012：与报价单同口径，不追加补充行）
       '2.8米\n0012—米白', // 门幅货号（门幅 + 货号—颜色）
-      '12.5米', // 用料值带单位（issue #11037）
+      '主布', // 用料项目（issue #11061）
+      '12.5米', // 用料数量值带单位（issue #11037）
       '—', // 批号（无快照行 ⇒ 未指派，显式占位）
       '', // 备注（未填行级备注 ⇒ 留白供手写）
     ])
@@ -825,8 +826,45 @@ describe('ProcessingDoc 纸面不印工序（issue #7274）', () => {
  * 用料列的单位随行（issue #6901；列名 issue #10024；默认米 issue #11033）—— 列名与值**同出**
  * `frontend/admin-web/src/lib/order-item-sku.ts::orderItemQuantity()`（口径收敛一处）。
  */
+describe('ProcessingDoc 用料项目 / 用料数量（issue #11061）', () => {
+  it('用料取 fabric_meters 并扣额外用料，逐项列出主布与绑带', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder({
+          items: [
+            buildItem({
+              quantity: 7.3,
+              processingInfo: {
+                curtainType: '布帘',
+                craft: '韩褶',
+                cuttingMode: '定高买宽',
+                colorName: '米白',
+                doorWidth: '2.8米',
+                componentRole: '主布',
+                fabric_meters: 7.1,
+                calcExtras: [
+                  { type: 'extra_material', label: '绑带', extra_meters: 0.4 },
+                ],
+              },
+            }),
+          ],
+        })}
+        processingOrder={buildProcessingOrder()}
+      />
+    )
+    const rows = Array.from(doc()!.querySelectorAll('.processing-data-row'))
+    expect(rows).toHaveLength(2)
+    expect(rows[0].textContent).toContain('主布')
+    expect(rows[0].textContent).toContain('6.7米')
+    expect(rows[0].textContent).not.toContain('6.9米')
+    expect(rows[1].textContent).toContain('绑带')
+    expect(rows[1].textContent).toContain('0.4米')
+    expect(rows[0].querySelector('[data-testid="processing-doc-curtain-type"]')?.getAttribute('rowspan')).toBe('2')
+  })
+})
+
 describe('ProcessingDoc 用料列单位（issue #6901 / #10024）', () => {
-  it('🔴 用料列值随行单位：快照 `unit` 是套 ⇒ 表头固定「用料」、值为「2套」', () => {
+  it('🔴 用料数量值随行单位：快照 `unit` 是套 ⇒ 表头固定「用料数量」、值为「2套」', () => {
     render(
       <ProcessingDoc
         order={buildOrder({ items: [buildItem({ quantity: 2 })] })}
@@ -838,25 +876,27 @@ describe('ProcessingDoc 用料列单位（issue #6901 / #10024）', () => {
     const headers = Array.from(doc()!.querySelectorAll('.processing-doc-table thead th')).map(
       (th) => th.textContent?.trim()
     )
-    expect(headers).toContain('用料')
-    expect(headers).not.toContain('用料(套)')
+    expect(headers).toContain('用料项目')
+    expect(headers).toContain('用料数量')
+    expect(headers).not.toContain('用料数量(套)')
     const cells = Array.from(doc()!.querySelectorAll('.processing-data-row td')).map(
       (td) => td.textContent?.trim() ?? ''
     )
-    expect(cells[PROCESSING_DOC_COLUMNS.indexOf('用料')]).toBe('2套')
+    expect(cells[PROCESSING_DOC_COLUMNS.indexOf('用料数量')]).toBe('2套')
   })
 
-  it('🔴 单位未采集（快照无 `unit`）⇒ 表头固定「用料」、值默认带「米」', () => {
+  it('🔴 单位未采集（快照无 `unit`）⇒ 表头固定「用料数量」、值默认带「米」', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     const headers = Array.from(doc()!.querySelectorAll('.processing-doc-table thead th')).map(
       (th) => th.textContent?.trim()
     )
-    expect(headers).toContain('用料')
-    expect(headers).not.toContain('用料(米)')
+    expect(headers).toContain('用料项目')
+    expect(headers).toContain('用料数量')
+    expect(headers).not.toContain('用料数量(米)')
     const cells = Array.from(doc()!.querySelectorAll('.processing-data-row td')).map(
       (td) => td.textContent?.trim() ?? ''
     )
-    expect(cells[PROCESSING_DOC_COLUMNS.indexOf('用料')]).toBe('12.5米')
+    expect(cells[PROCESSING_DOC_COLUMNS.indexOf('用料数量')]).toBe('12.5米')
   })
 })
 
@@ -924,9 +964,9 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map((th) =>
       th.textContent?.trim()
     )
-  const EXPECTED = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料', '批号', '备注']
+  const EXPECTED = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料项目', '用料数量', '批号', '备注']
 
-  it('🔴 加工单（order_kind=processing）10 列：帘种置首列、补齐尺寸/褶法、不印品名 / 工艺行', () => {
+  it('🔴 加工单（order_kind=processing）8 列：帘种置首列、补齐尺寸/褶法、不印品名 / 工艺行', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     expect(headers()).toEqual(EXPECTED)
     expect(headers()[0]).toBe('帘种')
@@ -945,7 +985,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
       />
     )
     expect(headers()).toEqual([...FABRIC_PROCESSING_DOC_COLUMNS])
-    expect(headers()).toEqual(['售卖方式', '门幅货号', '用料', '批号', '备注'])
+    expect(headers()).toEqual(['售卖方式', '门幅货号', '用料项目', '用料数量', '批号', '备注'])
     expect(headers()).not.toContain('帘种')
     expect(headers()).not.toContain('宽*高')
     expect(headers()).not.toContain('工艺加工')
@@ -955,22 +995,22 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
   it('🔴 存量单（`order_kind` 缺键）也不退回旧列数 —— 列清单不随作业单类型分叉', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     expect(headers()).toEqual(EXPECTED)
-    expect(headers()).toHaveLength(7)
+    expect(headers()).toHaveLength(8)
   })
 
-  it('🔴 表格列数不变量：每行 Σ(colSpan) = 10（少一格 ⇒ 备注列在数据行没边框，同 #6595 形态）', () => {
+  it('🔴 表格列数不变量：每行 Σ(colSpan) = 8（少一格 ⇒ 备注列在数据行没边框，同 #6595 形态）', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     const tables = collectTableIntegrity(dataTables(doc())) // 单据：加工单 ProcessingDoc
     expect(tables.length).toBeGreaterThan(0)
     for (const table of tables) {
       expect(table.columns).toBe(PROCESSING_DOC_COLUMNS.length)
-      expect(table.columns).toBe(7)
+      expect(table.columns).toBe(8)
       expect(table.rows.length).toBeGreaterThanOrEqual(2)
-      expect(table.rows.every((n) => n === 7)).toBe(true)
+      expect(table.rows.every((n) => n === 8)).toBe(true)
     }
   })
 
-  it('🔴 加工项列（issue #9986 → #9988）：加工单版式，门幅之后、用料之前，整格加粗', () => {
+  it('🔴 加工项列（issue #9986 → #9988）：加工单版式，门幅之后、用料项目之前，整格加粗', () => {
     // 面料单自 issue #11051 起按布料版式（没有「工艺加工」列）；加工单与存量单仍用这套列
     for (const order_kind of ['processing', undefined] as const) {
       render(
@@ -996,7 +1036,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     }
   })
 
-  it('② 多套单：3 个商品行 ⇒ 3 块，每块 10 列（用户报的那张多套单同形）', () => {
+  it('② 多套单：3 个商品行 ⇒ 3 块，每块 8 列（用户报的那张多套单同形）', () => {
     render(
       <ProcessingDoc
         order={buildOrder({
@@ -1008,15 +1048,15 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     const blocks = Array.from(document.querySelectorAll('.processing-set'))
     expect(blocks).toHaveLength(3)
     for (const block of blocks) {
-      expect(block.querySelectorAll('.processing-doc-table thead th')).toHaveLength(7)
-      expect(block.querySelector('.processing-data-row')?.querySelectorAll('td')).toHaveLength(7)
+      expect(block.querySelectorAll('.processing-doc-table thead th')).toHaveLength(8)
+      expect(block.querySelector('.processing-data-row')?.querySelectorAll('td')).toHaveLength(8)
     }
   })
 
-  it('issue #11002：用料列左对齐展示', () => {
+  it('issue #11002：用料数量列左对齐展示', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     const th = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).find(
-      (el) => el.textContent?.trim() === '用料'
+      (el) => el.textContent?.trim() === '用料数量'
     )
     expect(th?.className.split(' ')).toContain('text-left')
     expect(th?.className.split(' ')).not.toContain('text-right')
@@ -1110,7 +1150,7 @@ describe('布料订单的面料单版式（issue #11051）', () => {
       ...overrides,
     })
 
-  it('outbound 布料行：列头 = 售卖方式/门幅货号/用料/批号/备注，不印帘种/宽*高/工艺加工', () => {
+  it('outbound 布料行：列头 = 售卖方式/门幅货号/用料项目/用料数量/批号/备注，不印帘种/宽*高/工艺加工', () => {
     render(
       <ProcessingDoc
         order={buildOrder({
@@ -1143,7 +1183,7 @@ describe('布料订单的面料单版式（issue #11051）', () => {
     expect(head).not.toContain('工艺加工')
     const row = doc()?.querySelector('[data-testid="processing-doc-fabric-row-0"]')
     const cells = Array.from(row?.querySelectorAll('td') ?? []).map((td) => td.textContent?.trim())
-    expect(cells).toEqual(['散剪', '2.8米\n2659—半糖蛋奶', '40米', 'PC-261226-003', '加急'])
+    expect(cells).toEqual(['散剪', '2.8米\n2659—半糖蛋奶', '面料', '40米', 'PC-261226-003', '加急'])
     const text = doc()?.textContent ?? ''
     expect(text).not.toContain('第1套/共1套')
     expect(text).not.toContain('安装位置')

@@ -6,11 +6,12 @@ import { createPortal } from 'react-dom'
 import dayjs from 'dayjs'
 import { QRCodeSVG } from 'qrcode.react'
 import { installCommunityText, installRoomText } from '@/lib/install-info'
-import { orderItemCurtainType, orderItemQuantity, orderItemSku } from '@/lib/order-item-sku'
+import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 // 工艺加工格：与报价单**共用**同一份取值/排版口（issue #11003）
 import { processingCraftCell } from '@/lib/processing-craft-cell'
 // 布料单（outbound）的售卖方式 / 用料取值口（issue #11051）
 import { fabricSellingMethodOf, fabricUsageText } from '@/lib/fabric-order'
+import { buildFabricMaterialRows } from '@/lib/fabric-extra-display'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
 import {
   washLabelSize,
@@ -183,17 +184,18 @@ interface ProcessingDocProps {
  * 表头由它渲染 ⇒ 想加/改列只动这里。守卫 `test_print_media_matrix_guard.py` C5 断言这串
  * 有序标签在 `src/**` 里**恰好出现在一个文件**（复制一份到别的介质变体 ⇒ 必红）。
  */
-export const PROCESSING_DOC_COLUMNS = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料', '批号', '备注'] as const
+export const PROCESSING_DOC_COLUMNS = ['帘种', '宽*高', '工艺加工', '门幅货号', '用料项目', '用料数量', '批号', '备注'] as const
 
 /**
  * 面料单（布料单，`order_kind === 'outbound'`）的列（issue #11051）：没有帘种 / 宽*高 / 工艺加工
  * —— 布料只按米散剪或整卷卖，只有「售卖方式 + 货号门幅颜色 + 用料 + 批号 + 备注」。
  * 与 `PROCESSING_DOC_COLUMNS` 同处一个文件：列清单唯一一份（守卫 C5 只认「同一串列名出现在第二个文件」）。
  */
-export const FABRIC_PROCESSING_DOC_COLUMNS = ['售卖方式', '门幅货号', '用料', '批号', '备注'] as const
+export const FABRIC_PROCESSING_DOC_COLUMNS = ['售卖方式', '门幅货号', '用料项目', '用料数量', '批号', '备注'] as const
 
 /** 纸面缺值占位（**显式**：不静默留空） */
 export const MISSING = '—'
+const formatMeters = (value: number): string => String(Number(value.toFixed(3)))
 /** 本系统**未采集**的字段标记（与「客户没填」区分开） */
 export const NOT_COLLECTED = '未采集'
 /**
@@ -263,8 +265,6 @@ export default function ProcessingDoc({
   const freight = (order.logisticsCompany ?? '').trim()
   // 安装小区（订单级，仅面料单）：缺值不印空行；与收货地址是两个事实，不合并。
   const installCommunity = showInstallCommunity ? installCommunityText(order.installCommunity) : ''
-  // 「用料」列名固定（issue #6901 / #10024；issue #11037：单位改加在列值上，不再进表头）
-  const quantityLabel = '用料'
   // 布料单（outbound）按布料版式（issue #11051）：列头换成 售卖方式 | 门幅货号 | 用料 | 批号 | 备注
   const fabric = orderKind === 'outbound'
   const columnMeta = fabric ? FABRIC_PROCESSING_COLUMN_META : PROCESSING_COLUMN_META
@@ -491,7 +491,6 @@ export default function ProcessingDoc({
             total={items.length}
             fields={fields}
             columns={columns}
-            quantityLabel={quantityLabel}
           />
         ))
       )}
@@ -513,8 +512,6 @@ export default function ProcessingDoc({
 
 // ========== 每套（= 每个商品行）一段 ==========
 
-const COL_QUANTITY = PROCESSING_DOC_COLUMNS.indexOf('用料')
-const COL_BATCH = PROCESSING_DOC_COLUMNS.indexOf('批号')
 
 /** 明细列元数据（key = 字段 id 后缀；label 与 PROCESSING_DOC_COLUMNS 同序） */
 const PROCESSING_COLUMN_META: {
@@ -528,11 +525,12 @@ const PROCESSING_COLUMN_META: {
 }[] = [
   { key: 'curtainType', label: PROCESSING_DOC_COLUMNS[0], width: 6 },
   { key: 'size', label: PROCESSING_DOC_COLUMNS[1], width: 9, nowrap: true },
-  { key: 'processing', label: PROCESSING_DOC_COLUMNS[2], width: 24, bold: true },
-  { key: 'spec', label: PROCESSING_DOC_COLUMNS[3], width: 19 },
-  { key: 'quantity', label: PROCESSING_DOC_COLUMNS[4], width: 7 },
-  { key: 'batch', label: PROCESSING_DOC_COLUMNS[5], width: 23 },
-  { key: 'remark', label: PROCESSING_DOC_COLUMNS[6], width: 12 },
+  { key: 'processing', label: PROCESSING_DOC_COLUMNS[2], width: 21, bold: true },
+  { key: 'spec', label: PROCESSING_DOC_COLUMNS[3], width: 18 },
+  { key: 'material', label: PROCESSING_DOC_COLUMNS[4], width: 9 },
+  { key: 'meters', label: PROCESSING_DOC_COLUMNS[5], width: 9 },
+  { key: 'batch', label: PROCESSING_DOC_COLUMNS[6], width: 19 },
+  { key: 'remark', label: PROCESSING_DOC_COLUMNS[7], width: 9 },
 ]
 
 type ProcessingColumn = (typeof PROCESSING_COLUMN_META)[number] & { pct: number }
@@ -547,10 +545,11 @@ const FABRIC_PROCESSING_COLUMN_META: {
   bold?: boolean
 }[] = [
   { key: 'sellingMethod', label: FABRIC_PROCESSING_DOC_COLUMNS[0], width: 12 },
-  { key: 'spec', label: FABRIC_PROCESSING_DOC_COLUMNS[1], width: 38 },
-  { key: 'quantity', label: FABRIC_PROCESSING_DOC_COLUMNS[2], width: 22 },
-  { key: 'batch', label: FABRIC_PROCESSING_DOC_COLUMNS[3], width: 18 },
-  { key: 'remark', label: FABRIC_PROCESSING_DOC_COLUMNS[4], width: 10 },
+  { key: 'spec', label: FABRIC_PROCESSING_DOC_COLUMNS[1], width: 34 },
+  { key: 'material', label: FABRIC_PROCESSING_DOC_COLUMNS[2], width: 12 },
+  { key: 'meters', label: FABRIC_PROCESSING_DOC_COLUMNS[3], width: 20 },
+  { key: 'batch', label: FABRIC_PROCESSING_DOC_COLUMNS[4], width: 14 },
+  { key: 'remark', label: FABRIC_PROCESSING_DOC_COLUMNS[5], width: 8 },
 ]
 
 /** 面料单（布料单）正文：一张表列出全部布料行（没有「套」的概念，不做套头 / 安装位置 / 特殊加工） */
@@ -598,7 +597,8 @@ function FabricTable({
           const values: Record<string, React.ReactNode> = {
             sellingMethod: fabricSellingMethodOf(item) || MISSING,
             spec: specText,
-            quantity: fabricUsageText(item, snapshot?.unit) || MISSING,
+            material: '面料',
+            meters: fabricUsageText(item, snapshot?.unit) || MISSING,
             batch: paperText(snapshot?.batchNo),
             remark: paperText(info.remark, ''),
           }
@@ -633,7 +633,6 @@ function SetBlock({
   total,
   fields,
   columns,
-  quantityLabel,
 }: {
   item: OrderItem
   /** 该商品行对应的加工单**快照行**（批号从这里读；对不上 ⇒ `undefined`，不猜） */
@@ -642,14 +641,14 @@ function SetBlock({
   total: number
   fields: ReadonlySet<string>
   columns: ProcessingColumn[]
-  quantityLabel: string
 }) {
   const info = (item.processingInfo ?? {}) as Record<string, unknown>
   const sku = orderItemSku(item)
   const curtainType = orderItemCurtainType(item) || MISSING
   const installRoom =
     installRoomText(snapshot?.installRoom) || installRoomText(item.installRoom)
-  const quantity = orderItemQuantity({ quantity: item.quantity, unit: snapshot?.unit })
+  const materialRows = buildFabricMaterialRows(item, '主布')
+  const unitText = snapshot?.unit || '米'
   const size = washLabelSize(item.width, item.height)
   const specialOptions = washLabelSpecialOptions(snapshot)
 
@@ -675,9 +674,6 @@ function SetBlock({
         return processText
       case 'spec':
         return specText
-      case 'quantity':
-        // 用料值带单位（issue #11037）：有 unit 随行、未采集默认「米」
-        return quantity.quantity === null ? MISSING : `${quantity.quantity}${quantity.unit || '米'}`
       case 'batch':
         return paperText(snapshot?.batchNo)
       case 'remark':
@@ -730,37 +726,62 @@ function SetBlock({
                 align={column.align}
                 className={`w-[${Math.round(column.pct)}%]`}
               >
-                {column.key === 'quantity' ? quantityLabel : column.label}
+                {column.label}
               </DocTh>
             ))}
           </tr>
         </thead>
         <tbody>
-          <tr className="processing-data-row">
-            {columns.map((column) => (
-              <DocTd
-                key={column.key}
-                align={column.align}
-                nowrap={column.nowrap}
-                className={column.bold ? 'font-bold' : undefined}
-                testId={
-                  column.key === 'curtainType'
-                    ? 'processing-doc-curtain-type'
-                    : column.key === 'size'
-                      ? 'processing-doc-size'
-                      : column.key === 'processing'
-                        ? 'processing-doc-combo'
-                        : column.key === 'spec'
-                          ? 'processing-doc-spec'
-                          : column.key === 'batch'
-                            ? 'processing-doc-batch'
-                            : undefined
+          {materialRows.map((material, rowIndex) => (
+            <tr
+              key={material.key}
+              className="processing-data-row"
+              data-testid={
+                rowIndex === 0
+                  ? `processing-doc-row-${index}`
+                  : `processing-doc-row-${index}-${rowIndex}`
+              }
+            >
+              {columns.map((column) => {
+                if (column.key === 'material' || column.key === 'meters') {
+                  return (
+                    <DocTd key={column.key} align={column.align} nowrap={column.nowrap}>
+                      {column.key === 'material'
+                        ? material.label
+                        : material.meters === null
+                          ? MISSING
+                          : `${formatMeters(material.meters)}${unitText}`}
+                    </DocTd>
+                  )
                 }
-              >
-                {valueOf(column.key)}
-              </DocTd>
-            ))}
-          </tr>
+                if (rowIndex > 0) return null
+                return (
+                  <DocTd
+                    key={column.key}
+                    align={column.align}
+                    nowrap={column.nowrap}
+                    rowSpan={materialRows.length}
+                    className={column.bold ? 'font-bold' : undefined}
+                    testId={
+                      column.key === 'curtainType'
+                        ? 'processing-doc-curtain-type'
+                        : column.key === 'size'
+                          ? 'processing-doc-size'
+                          : column.key === 'processing'
+                            ? 'processing-doc-combo'
+                            : column.key === 'spec'
+                              ? 'processing-doc-spec'
+                              : column.key === 'batch'
+                                ? 'processing-doc-batch'
+                                : undefined
+                    }
+                  >
+                    {valueOf(column.key)}
+                  </DocTd>
+                )
+              })}
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -848,6 +869,7 @@ function DocTd({
   children,
   align = 'left',
   colSpan,
+  rowSpan,
   testId,
   className,
   nowrap = false,
@@ -855,6 +877,7 @@ function DocTd({
   children: React.ReactNode
   align?: 'left' | 'right'
   colSpan?: number
+  rowSpan?: number
   testId?: string
   className?: string
   /** 不许折行（尺寸列：用户要求「尺寸不能换行」） */
@@ -863,6 +886,7 @@ function DocTd({
   return (
     <td
       colSpan={colSpan}
+      rowSpan={rowSpan}
       data-testid={testId}
       className={cn(
         'border border-neutral-400 px-1.5 py-1 align-top',
