@@ -11,7 +11,7 @@ import { render, cleanup, screen } from '@testing-library/react'
 
 const companyNameStub = vi.hoisted(() => ({ value: '' }))
 vi.mock('@/lib/use-company-name', () => ({ useCompanyName: () => companyNameStub.value }))
-const mockUsePaymentQrcodes = vi.fn(() => ({}))
+const mockUsePaymentQrcodes = vi.fn((..._args: unknown[]) => ({}))
 vi.mock('@/lib/use-payment-qrcodes', () => ({
   usePaymentQrcodes: (...args: unknown[]) => mockUsePaymentQrcodes(...args),
 }))
