@@ -798,6 +798,16 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     const broken = declared.map((d) => (d.index === batchIdx ? 10 : d.percent))
     expect(broken.find((p, i) => declared[i].index === batchIdx)).toBeLessThan(16)
   })
+
+  it('⑦ issue #11082：用料项目列 ≥12%（5 字项目名不折行，与报价单同档）+ 批号仍 ≥16% + 合计 100%', () => {
+    render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
+    // A4 版心 186mm、明细 0.85em（9.35pt）下 5 个汉字 + 内边距 ≈18.5mm：
+    // 9% ≈16.7mm 把「余料做帘头」折成两行；≥12% ≈22.3mm 才放得下（报价单 11/93 ≈11.8%）
+    expect(headerWidthOf('用料项目')).toBeGreaterThanOrEqual(12)
+    // 加宽用料项目不得压穿批号列的系统下限（17 位批号两行放得下）
+    expect(headerWidthOf('批号')).toBeGreaterThanOrEqual(16)
+    expect(headerWidths().reduce((sum, w) => sum + w, 0)).toBe(100)
+  })
 })
 
 /**
