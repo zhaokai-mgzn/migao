@@ -326,6 +326,189 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(inputOf('用料米数')).toHaveValue('13.3')
   })
 
+  it('issue #10763：去掉成品帘提示语；工艺参数默认展开；用料与规格 / 加工项两步独立展开收起', async () => {
+    await setupLine()
+    // ① 成品帘提示语不再渲染
+    expect(screen.queryByText(/成品帘：做成帘，需要宽高/)).toBeNull()
+    // ② 工艺参数（加工类型 / 打开方式 / 款式 / 用料公式）常驻展示（issue #10826：去掉展开收起与说明文案）
+    expect(screen.queryByTestId('craft-plan-edit')).toBeNull()
+    expect(screen.queryByText('收起工艺参数')).toBeNull()
+    expect(screen.queryByText(/加工类型默认「定高买宽」/)).toBeNull()
+    expect(document.getElementById('craft-plan-fields')).toBeTruthy()
+    expect(screen.getByTestId('craft-select-cutting-mode')).toBeInTheDocument()
+    // ③ issue #10840：去掉展开/收起 ⇒ 标题不再是折叠按钮，正文常驻全部展开
+    // issue #10849：拆为 用料 / 制作工艺 / 加工项 三个模块
+    const step1 = screen.getByTestId('wizard-step-1')
+    const step2 = screen.getByTestId('wizard-step-2')
+    const step3 = screen.getByTestId('wizard-step-3')
+    expect(within(step1).queryByRole('button', { name: /^用料/ })).toBeNull()
+    expect(within(step3).queryByRole('button', { name: /^加工项/ })).toBeNull()
+    expect(within(step1).getByTestId('spec-input-row')).toBeInTheDocument()
+    expect(within(step2).getByTestId('craft-select-cutting-mode')).toBeInTheDocument()
+    expect(within(step3).getByText('特殊加工')).toBeInTheDocument()
+    expect(within(step3).getByTestId('processing-item-list')).toBeInTheDocument()
+  })
+
+  it('判据 1：净尺寸排在**门幅与用料之前**（用户口径「用户先提供净窗宽 / 净窗高」）', async () => {
+    await setupLine()
+    const size = screen.getByText('窗宽 (米)')
+    const specRow = screen.getByTestId('spec-input-row')
+    const spec = within(specRow).getByText('门幅/规格')
+    const meters = within(specRow).getByText('用料米数')
+    // 红证方向：把净尺寸块放回门幅之下（改前形态）⇒ 前两条断言红
+    expect(appearsBefore(size, spec)).toBe(true)
+    expect(appearsBefore(spec, meters)).toBe(true)
+    // 与「商品 / 颜色」同段（尺寸是商家的输入面，不是推导读数）
+    expect(appearsBefore(screen.getByText('颜色'), size)).toBe(true)
+  })
+
+  it('判据 2 / issue #10818：识别入口挂在顶部标题行（不再挂在收货信息 / 商品信息卡里）', async () => {
+    render(<NewOrderPage />)
+    const button = await screen.findByTestId('image-recognize-button')
+    // 用 Card 的阴影 token 定位（`shadow-card`）—— 卡内边距可随版面收紧（p-6→p-4），
+    // 不能再把 `p-6` 当卡片标记（issue #10170 改版时这里曾被判成「卡不存在」）。
+    const cardOf = (title: string) => screen.getByText(title).closest('.shadow-card') as HTMLElement
+    // 前置自证：两张卡都在（否则「不在卡里」是空断言）
+    expect(cardOf('商品信息')).toBeTruthy()
+    expect(cardOf('收货信息')).toBeTruthy()
+    const titleCard = screen.getByTestId('orders-new-title-card')
+    expect(titleCard.contains(button)).toBe(true)
+    expect(cardOf('商品信息').contains(button)).toBe(false)
+    expect(cardOf('收货信息').contains(button)).toBe(false)
+  })
+
+  it('判据 3（issue #10940 改判）：用料米数常态可编辑；费用小计已移除；米数照旧落 payload', async () => {
+    await setupLine()
+    // 用户 2026-09-29 逐字：「**移除这种设计**，当前编辑态就是允许用户直接更改的」
+    // ⇒ 两个框常态 `readOnly === false`，且**不再存在** `meters-edit` / `price-edit` 开关。
+    // ⚠️ 与旧判据同一纪律：刻意**不**断言「只读态下 fireEvent.change 不生效」—— jsdom 的 fireEvent
+    // 会绕过 readOnly（真实浏览器里敲不进去、这里却敲得进）⇒ 那种断言测不到被测行为（假判据）。
+    // 真正的行为由下面两段落库证据承担。
+    expect(inputOf('用料米数').readOnly).toBe(false)
+    expect(screen.queryByLabelText('费用小计')).toBeNull()
+    expect(screen.queryByTestId('meters-edit')).toBeNull()
+    expect(screen.queryByTestId('price-edit')).toBeNull()
+
+    fireEvent.change(inputOf('用料米数'), { target: { value: '9.5' } })
+
+    const line = await submittedLine()
+    expect(line.processingInfo.processingMeters).toBe(9.5)
+    expect(line.unitPrice).toBe(100)
+  })
+
+  it('判据 4（2026-12-26，issue #10600 改判）：门幅常态可选；推导细节已整块移除', async () => {
+    await setupLine()
+    const select = screen.getByTestId('sku-select') as HTMLSelectElement
+    expect(select.selectedOptions[0]?.textContent).toContain('2.8米')
+    expect(screen.queryByTestId('sku-picker-toggle')).toBeNull()
+    // 旧两块重复文案仍不存在；旧「推导细节」的三块内容也已随用户 2026-12-26 指令移除。
+    expect(screen.queryByTestId('sku-summary')).toBeNull()
+    expect(screen.queryByTestId('sku-choice-reason')).toBeNull()
+    expect(screen.queryByTestId('derivation-panel')).toBeNull()
+    expect(screen.queryByTestId('door-width-details')).toBeNull()
+    expect(screen.queryByTestId('door-width-candidates')).toBeNull()
+    expect(screen.queryByTestId('door-width-rule-solution')).toBeNull()
+    expect(screen.queryByTestId('door-width-plan-reason')).toBeNull()
+    expect(screen.queryByTestId('door-width-manual-note')).toBeNull()
+    expect(screen.queryByText(/候选门幅/)).toBeNull()
+  })
+
+  it('判据 4b（2026-12-26，issue #10600 改判）：改下拉 ⇒ 规格照旧换掉；手选说明不再渲染', async () => {
+    await setupLine()
+    const select = screen.getByTestId('sku-select') as HTMLSelectElement
+    fireEvent.change(select, { target: { value: select.options[0].value } })
+    expect(select.selectedOptions[0]?.textContent).toContain('2.8米')
+    expect(screen.queryByTestId('door-width-manual-note')).toBeNull()
+    expect(screen.queryByTestId('sku-choice-reason')).toBeNull()
+  })
+
+  it('判据 5：推荐组合**默认预选**（韩褶 + 布帘定型），推荐条逐字给出这组名字', async () => {
+    await setupLine()
+    openStep(/^加工项/)
+    expect(checkedItems()).toEqual(['韩褶', '定型'])
+    expect(screen.getByTestId('processing-recommended-names').textContent).toBe('韩褶 + 定型')
+  })
+
+  it('判据 5b：「全不采纳」⇒ 两项都取消，且落库不再含它们', async () => {
+    await setupLine()
+    openStep(/^加工项/)
+    fireEvent.click(screen.getByTestId('processing-recommended-reject'))
+    expect(checkedItems()).toEqual([])
+
+    // 勾一个**非推荐**项，让本行仍有选配（否则「落库不含韩褶/定型」缺少对照面）
+    fireEvent.click(screen.getByRole('checkbox', { name: '打孔' }))
+    const line = await submittedLine()
+    expect(line.processingInfo.processingItems.map((i: { name: string }) => i.name)).toEqual(['打孔'])
+    expect(line.processingInfo.craft).toBe('打孔')
+  })
+
+  it('判据 5c：「采纳」把推荐组合勾回来，不顶掉已选加工项（issue #11102）', async () => {
+    await setupLine()
+    openStep(/^加工项/)
+    fireEvent.click(screen.getByTestId('processing-recommended-reject'))
+    fireEvent.click(screen.getByRole('checkbox', { name: '打孔' }))
+    expect(checkedItems()).toEqual(['打孔'])
+
+    fireEvent.click(screen.getByTestId('processing-recommended-adopt'))
+    expect(checkedItems().sort()).toEqual(['打孔', '韩褶', '定型'].sort())
+    expect(toast.info).not.toHaveBeenCalledWith(expect.stringContaining('只能有一个工艺'))
+  })
+
+  it('判据 6：撤销过（手改留痕）⇒ 改帘体**不再**把推荐组合勾回来', async () => {
+    await setupLine()
+    openStep(/^加工项/)
+    fireEvent.click(screen.getByTestId('processing-recommended-reject'))
+    expect(checkedItems()).toEqual([])
+
+    fireEvent.click(screen.getByRole('radio', { name: '纱帘' }))
+    fireEvent.click(screen.getByRole('radio', { name: '布帘' }))
+    openStep(/^加工项/)
+    // 红证方向：删掉 `craftItemTouched` / `shapedItemTouched` 的留痕 ⇒ 换帘体时被勾回 ⇒ 红
+    expect(checkedItems()).toEqual([])
+  })
+
+  it('判据 7（issue #10849 改判）：三个模块常驻展开；特殊加工在③加工项内，无独立「其他」步骤', async () => {
+    await setupLine()
+    // ① 结构面：用料 / 制作工艺 / 加工项 三步；步骤不再是折叠按钮
+    expect(screen.getAllByTestId(/^wizard-step-/)).toHaveLength(3)
+    expect(screen.queryByTestId('wizard-step-4')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^加工项/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^用料/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^其他/ })).toBeNull()
+    // ② 无需点击展开：加工项 / 特殊选项 / 部位备注 / 安装位置全部常驻可见
+    expect(screen.getByTestId('processing-recommended')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '加铅块' })).toBeTruthy()
+    expect(screen.getByText('特殊加工')).toBeTruthy()
+    expect(screen.getByTestId('line-item-remark')).toBeTruthy()
+    expect(screen.getByTestId('line-item-install-room')).toBeTruthy()
+    // ③ issue #10840 新顺序：安装位置在备注之前；「添加其他费用」在特殊选项下方
+    const install = screen.getByTestId('line-item-install-room')
+    const remark = screen.getByTestId('line-item-remark')
+    expect(
+      Boolean(install.compareDocumentPosition(remark) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ).toBe(true)
+    const special = screen.getByTestId('special-options')
+    const addFee = screen.getByRole('button', { name: '添加其他费用' })
+    expect(
+      Boolean(special.compareDocumentPosition(addFee) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ).toBe(true)
+  })
+
+  it('issue #10843 / #10920：用料公式后紧跟 褶数 / 档位；是否对花与花距已移除', async () => {
+    await setupLine()
+    const formula = screen.getByRole('combobox', { name: '用料公式' })
+    const pleat = screen.getByTestId('craft-pleat-count')
+    expect(appearsBefore(formula, pleat)).toBe(true)
+    expect(screen.queryByRole('combobox', { name: '是否对花' })).toBeNull()
+    expect(screen.queryByText('花距')).toBeNull()
+    expect(screen.queryByTestId('craft-has-pattern-row')).toBeNull()
+    // 切到褶倍数公式 ⇒ 档位紧跟用料公式
+    fireEvent.change(formula, { target: { value: 'fullness' } })
+    const tier = await screen.findByTestId('craft-tier-options')
+    expect(appearsBefore(formula, tier)).toBe(true)
+    expect(screen.queryByTestId('craft-pleat-count')).toBeNull()
+  })
+
   it('issue #11102：加工项标题后不再有单选提示，列表项不显示单选标记', async () => {
     await setupLine()
     const step3 = screen.getByTestId('wizard-step-3')
