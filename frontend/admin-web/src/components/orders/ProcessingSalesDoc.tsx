@@ -1,17 +1,19 @@
 'use client'
 
 /**
- * 加工类型销售单（issue #11086）—— **报价单版式**的针式连续纸销售单。
+ * 销售单（issue #11086 / #11098）—— **报价单版式**的针式连续纸销售单（加工类型 + 布料单）。
  *
  * 用户 2027-01-02 逐字：「加工类型的销售单先按报价单的格式改」「销售单 A4 版本可以移除…
  * 如果需要 A4 版本完全可直接打印报价单」「针式版保留商家地址/联系电话」「后面的不要起重复抬头」
- * 「单号 · 加工单号 · 日期 元信息保留」。
+ * 「单号 · 加工单号 · 日期 元信息保留」；同日「布料单的销售单还有点问题，1，仍然没有移除A4版面，
+ * 2.布料单的销售单的列可以和报价单的完全一致」。
  *
  * ## 三条边界（勿越）
- * 1. **只管加工类型**（整单不是全部布料行）：布料单销售单走 `SalesDoc` 的布料分支，
- *    版式 / 列 / 纸型选择**完全不动**（`isFabricOrder` 判定，与报价单同一读点）。
+ * 1. **两种订单类型同一份纸面**：整单全部布料行（`isFabricOrder`，与报价单同一读点）走
+ *    **布料单报价单同款 6 列**（售卖方式 | 门幅货号 | 用料项目 | 用料数量 | 单价 | 小计，
+ *    共用 `FABRIC_QUOTATION_COLUMN_META`）；其余走加工类型报价单 8 列。列清单都不另抄一份。
  * 2. **只有针式一版**（`continuous-241x140`）：A4 场景直接打报价单；本组件不接 `media` prop，
- *    也不受本机「销售单 A4 偏好」影响（调用方在加工单上强制连续纸）。
+ *    也不受本机「销售单 A4 偏好」影响（调用方一律按连续纸出纸）。
  * 3. **内容与报价单同源**：明细行 = `buildQuotationDetailRows`、工艺加工格 = `processingCraftCell` /
  *    `processingWashLines`、列清单 = `lib/quotation-columns.ts`、金额 = `paperLineSubtotal` /
  *    订单三数 —— 本组件不另拼一份字段映射。
@@ -26,10 +28,15 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { installCommunityText, installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
+import { fabricSellingMethodOf, isFabricOrder } from '@/lib/fabric-order'
 import { paperLineSubtotal } from '@/lib/order-amount'
 import { specialOptionsTextOf } from '@/lib/processing-item-text'
 import { buildQuotationDetailRows } from '@/lib/quotation-detail-rows'
-import { QUOTATION_COLUMN_META, type QuotationColumn } from '@/lib/quotation-columns'
+import {
+  FABRIC_QUOTATION_COLUMN_META,
+  QUOTATION_COLUMN_META,
+  type QuotationColumn,
+} from '@/lib/quotation-columns'
 import { processingCraftCell, processingWashLines } from '@/lib/processing-craft-cell'
 import {
   washLabelBatchNo,
@@ -89,17 +96,17 @@ export default function ProcessingSalesDoc({
   if (!mounted) return null
 
   const items = order.items || []
+  const fabric = isFabricOrder(items)
   const snapshots = washLabelSnapshotIndex(processingOrder?.items)
   const processingNo = (processingOrder?.processingOrderNo ?? '').trim()
   const docNo = textOrNull(order.orderNo) ?? MISSING
   const date = formatBusinessDate(order.createdAt).trim()
   const installCommunity = installCommunityText(order.installCommunity)
 
-  // 明细列：与报价单同一份列清单，按报价单字段配置过滤；全关 ⇒ 回落全部列
-  const filteredColumns = QUOTATION_COLUMN_META.filter((column) =>
-    bodyFields.has(`col.${column.key}`)
-  )
-  const visibleColumns = filteredColumns.length > 0 ? filteredColumns : QUOTATION_COLUMN_META
+  // 明细列：与报价单同一份列清单（布料单用布料报价单列），按报价单字段配置过滤；全关 ⇒ 回落全部列
+  const columnMeta = fabric ? FABRIC_QUOTATION_COLUMN_META : QUOTATION_COLUMN_META
+  const filteredColumns = columnMeta.filter((column) => bodyFields.has(`col.${column.key}`))
+  const visibleColumns = filteredColumns.length > 0 ? filteredColumns : columnMeta
   const totalWeight = visibleColumns.reduce((sum, column) => sum + column.width, 0) || 1
   const columns: QuotationColumn[] = visibleColumns.map((column) => ({
     ...column,
@@ -185,9 +192,9 @@ export default function ProcessingSalesDoc({
             </tr>
           )}
           {(hasPrintField(salesFields, 'freight') ||
-            (hasPrintField(salesFields, 'installCommunity') && installCommunity !== '')) && (
+            (!fabric && hasPrintField(salesFields, 'installCommunity') && installCommunity !== '')) && (
             <tr>
-              {hasPrintField(salesFields, 'installCommunity') && installCommunity !== '' && (
+              {!fabric && hasPrintField(salesFields, 'installCommunity') && installCommunity !== '' && (
                 <DocCell
                   label="安装小区"
                   value={installCommunity}
@@ -199,7 +206,9 @@ export default function ProcessingSalesDoc({
                   label="货运"
                   value={order.logisticsCompany}
                   colSpan={
-                    hasPrintField(salesFields, 'installCommunity') && installCommunity !== '' ? 1 : 3
+                    !fabric && hasPrintField(salesFields, 'installCommunity') && installCommunity !== ''
+                      ? 1
+                      : 3
                   }
                   testId="processing-sales-freight"
                 />
@@ -222,6 +231,7 @@ export default function ProcessingSalesDoc({
             snapshot={item.id ? snapshots.get(item.id) : undefined}
             fields={bodyFields}
             columns={columns}
+            fabric={fabric}
           />
         ))
       )}
@@ -283,6 +293,7 @@ function SetBlock({
   snapshot,
   fields,
   columns,
+  fabric,
 }: {
   item: OrderItem
   index: number
@@ -290,15 +301,19 @@ function SetBlock({
   snapshot?: ProcessingOrderItem
   fields: ReadonlySet<string>
   columns: QuotationColumn[]
+  /** 布料单（整单布料行）：列 / 明细行 / 套头都用布料报价单口径，不印安装位置 / 特殊加工 / 水洗补充 */
+  fabric: boolean
 }) {
   const sku = orderItemSku(item)
   const curtainType = orderItemCurtainType(item)
   const size = washLabelSize(item.width, item.height).replaceAll('×', '*')
   const itemRemark = washLabelRemark(item.processingInfo as never)
   const batchNo = washLabelBatchNo(snapshot)
-  const washLines = [processingWashLines(item, snapshot), batchNo ? `布料批次：${batchNo}` : '']
-    .filter((line) => line !== '')
-    .join(' · ')
+  const washLines = fabric
+    ? ''
+    : [processingWashLines(item, snapshot), batchNo ? `布料批次：${batchNo}` : '']
+        .filter((line) => line !== '')
+        .join(' · ')
   const processingCell = processingCraftCell(item, snapshot)
   const specLines = [
     sku.doorWidth.trim(),
@@ -308,7 +323,7 @@ function SetBlock({
     .join('\n')
   const installRoom = installRoomText(item.installRoom) || '/'
   const specialOptionsText = specialOptionsTextOf(item.processingInfo) || '/'
-  const detailRows = buildQuotationDetailRows(item)
+  const detailRows = buildQuotationDetailRows(item, { fabric })
   const setSubtotal = paperLineSubtotal(item)
   const showSetLabel = hasPrintField(fields, 'setLabel')
   const showWash = washLines !== '' && hasPrintField(fields, 'wash')
@@ -318,6 +333,8 @@ function SetBlock({
     switch (key) {
       case 'curtainType':
         return curtainType
+      case 'sellingMethod':
+        return fabricSellingMethodOf(item) || MISSING
       case 'size':
         return size
       case 'spec':
@@ -336,20 +353,28 @@ function SetBlock({
       {showSetLabel && (
         <div className="processing-sales-set-title flex items-center justify-between gap-2 font-semibold leading-tight">
           <span className="whitespace-nowrap">
-            第{index + 1}套/共{total}套
+            第{index + 1}
+            {fabric ? '项' : '套'}/共{total}
+            {fabric ? '项' : '套'}
           </span>
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 font-normal text-neutral-600">
-            <span className="whitespace-nowrap" data-testid={`processing-sales-set-${index}`}>
-              安装位置：{installRoom}
-            </span>
-            <span
-              className="break-words"
-              data-testid={`processing-sales-special-options-${index}`}
-            >
-              特殊加工：{specialOptionsText}
-            </span>
+            {!fabric && (
+              <>
+                <span className="whitespace-nowrap" data-testid={`processing-sales-set-${index}`}>
+                  安装位置：{installRoom}
+                </span>
+                <span
+                  className="break-words"
+                  data-testid={`processing-sales-special-options-${index}`}
+                >
+                  特殊加工：{specialOptionsText}
+                </span>
+              </>
+            )}
           </span>
-          <span className="whitespace-nowrap">本套金额 {moneyWithUnit(setSubtotal)}</span>
+          <span className="whitespace-nowrap">
+            {fabric ? '本项金额' : '本套金额'} {moneyWithUnit(setSubtotal)}
+          </span>
         </div>
       )}
       <table className="processing-sales-doc-table w-full border-collapse" style={{ tableLayout: 'fixed' }}>

@@ -49,7 +49,7 @@ PRINT_DOC_TARGETS: tuple[tuple[str, str], ...] = (
     ("frontend/admin-web/src/components/orders/QuotationDoc.tsx", "quotation"),
     ("frontend/admin-web/src/components/orders/ProcessingDoc.tsx", "processing"),
     ("frontend/admin-web/src/components/orders/SalesDoc.tsx", "sales"),
-    # issue #11086：加工类型销售单（报价单版式）与布料单销售单是两份独立纸面，都占 sales 目标位
+    # issue #11086 / #11098：销售单（报价单版式）占 sales 目标位；SalesDoc 为未接线的历史基线
     ("frontend/admin-web/src/components/orders/ProcessingSalesDoc.tsx", "sales"),
     ("frontend/admin-web/src/components/production/TaskCardPrint.tsx", "labels"),
 )

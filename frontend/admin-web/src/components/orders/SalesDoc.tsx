@@ -16,8 +16,6 @@ import {
 import { hasPrintField } from '@/lib/print-fields'
 import { usePrintFields } from '@/lib/print-fields-context'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
-// 布料订单（整单布料行）的售卖方式 / 整卷补充（issue #11051）
-import { fabricRollNote, fabricSellingMethodOf, isFabricOrder } from '@/lib/fabric-order'
 // 加工项文案的**单一来源**（与发货单 / 加工单 / 报价单同一份构建器，issue #7891）——
 // 本组件只渲染它的输出，不另拼一份会漂移的文案。
 import { processingPaperLine } from '@/lib/processing-item-text'
@@ -173,13 +171,11 @@ import type { Order, OrderItem, ProcessingOrder } from '@/types'
  *    `0.85em`、**无背景色**（打印会丢底色）、`break-words` 折行不裁（issue #7715：纸面印全文）。
  *    ⛔ 不为它新增表头 / 列 —— `SALES_DOC_COLUMNS` 是 C5 守卫的唯一真值。
  *
- * ## 布料订单按布料版式（issue #11051，用户 2027-01-02 截图 + 逐字「面料单没有宽高，工艺，
- * 帘种，只有散剪和整卷，以及基本信息」）
+ * ## 布料订单已迁出（issue #11098）
  *
- * 整单商品行全部是布料行（`isFabricOrder`）时明细列改用 {@link FABRIC_SALES_DOC_COLUMNS}
- * （售卖方式 / 货号 / 颜色 / 门幅 / 批号 / 数量 / 单价(元/米) / 金额）：没有帘种 / 尺寸 / 褶法 /
- * 加工项子行 / 加工费 / 水洗唛补充 / 安装小区；整卷行的子行显示「整卷 N 卷 × L 米」与行备注。
- * 混合单（含成品帘行）沿用成品帘版式。
+ * 布料单销售单（整单布料行，`isFabricOrder`）改由 `ProcessingSalesDoc` 按**布料单报价单同款列**
+ * （售卖方式 | 门幅货号 | 用料项目 | 用料数量 | 单价 | 小计）渲染，与报价单列同源；本组件不再承载
+ * 布料版式，也不再被订单详情 / 打印站挂载（销售单统一走 `ProcessingSalesDoc`，仅针式一版）。
  */
 interface SalesDocProps {
   order: Order
@@ -251,39 +247,6 @@ export const SALES_DOC_COLUMNS = [
   '单价(元/米)',
   '金额',
 ] as const
-
-/**
- * 布料订单的销售单列（issue #11051）：没有帘种 / 尺寸 / 褶法 / 加工项子行；
- * 只有 售卖方式（散剪/整卷）| 货号 | 颜色 | 门幅 | 批号 | 数量 | 单价(元/米) | 金额。
- */
-export const FABRIC_SALES_DOC_COLUMNS = [
-  '售卖方式',
-  '货号',
-  '颜色',
-  '门幅',
-  '批号',
-  '数量',
-  '单价(元/米)',
-  '金额',
-] as const
-
-/** 布料订单的销售单列元数据（与 FABRIC_SALES_DOC_COLUMNS 同序） */
-const FABRIC_SALES_COLUMN_META: {
-  key: string
-  label: string
-  width: number
-  align?: 'right'
-  nowrap?: boolean
-}[] = [
-  { key: 'sellingMethod', label: FABRIC_SALES_DOC_COLUMNS[0], width: 9 },
-  { key: 'code', label: FABRIC_SALES_DOC_COLUMNS[1], width: 13 },
-  { key: 'color', label: FABRIC_SALES_DOC_COLUMNS[2], width: 13 },
-  { key: 'doorWidth', label: FABRIC_SALES_DOC_COLUMNS[3], width: 8 },
-  { key: 'batch', label: FABRIC_SALES_DOC_COLUMNS[4], width: 12 },
-  { key: 'quantity', label: FABRIC_SALES_DOC_COLUMNS[5], width: 8, align: 'right' },
-  { key: 'unitPrice', label: FABRIC_SALES_DOC_COLUMNS[6], width: 15, align: 'right' },
-  { key: 'amount', label: FABRIC_SALES_DOC_COLUMNS[7], width: 13, align: 'right' },
-]
 
 /** 明细列元数据（key = 打印字段 id 后缀；label 与 SALES_DOC_COLUMNS 同序） */
 const SALES_COLUMN_META: {
@@ -386,9 +349,7 @@ export default function SalesDoc({
   const freight = freightText(order.logisticsType, order.logisticsCompany)
   // 安装小区（订单级，issue #10005）：缺值不印空行（与收货地址是两个事实，不合并）
   const installCommunity = installCommunityText(order.installCommunity)
-  // 布料订单（整单布料行）按布料版式（issue #11051）：列头不含帘种/尺寸/褶法
-  const fabric = isFabricOrder(items)
-  const columnMeta = fabric ? FABRIC_SALES_COLUMN_META : SALES_COLUMN_META
+  const columnMeta = SALES_COLUMN_META
   // 可见明细列（企业打印字段配置过滤；列宽按剩余列归一化，隐藏列后不留右侧空白）
   const filteredColumns = columnMeta.filter((column) => fields.has(`col.${column.key}`))
   const visibleColumns = filteredColumns.length > 0 ? filteredColumns : columnMeta
@@ -474,7 +435,7 @@ export default function SalesDoc({
             )}
             {(hasPrintField(fields, 'installCommunity') || hasPrintField(fields, 'freight')) && (
               <tr>
-                {!fabric && hasPrintField(fields, 'installCommunity') && installCommunity !== '' && (
+                {hasPrintField(fields, 'installCommunity') && installCommunity !== '' && (
                   <DocCell
                     label="安装小区"
                     value={installCommunity}
@@ -486,7 +447,7 @@ export default function SalesDoc({
                     label="货运"
                     value={freight}
                     colSpan={
-                      fabric || installCommunity === '' || !hasPrintField(fields, 'installCommunity') ? 3 : 1
+                      installCommunity === '' || !hasPrintField(fields, 'installCommunity') ? 3 : 1
                     }
                     testId="sales-freight"
                   />
@@ -572,22 +533,16 @@ export default function SalesDoc({
                 const combinationMeters =
                   numberOrNull(feeDetail?.meters) ?? numberOrNull(item.quantity)
                 const combinationUnitPrice = numberOrNull(feeDetail?.unit_price)
-                const showInstallRoom =
-                  !fabric && installRoom !== '' && hasPrintField(fields, 'installRoom')
-                const showProcessing = !fabric && processingLine !== '' && hasPrintField(fields, 'processing')
-                const showComboFee = !fabric && combinationFee > 0 && hasPrintField(fields, 'processingFee')
-                const showManualFee = !fabric && manualFeeRows.length > 0 && hasPrintField(fields, 'manualFee')
-                const showWash = !fabric && hasPrintField(fields, 'wash')
+                const showInstallRoom = installRoom !== '' && hasPrintField(fields, 'installRoom')
+                const showProcessing = processingLine !== '' && hasPrintField(fields, 'processing')
+                const showComboFee = combinationFee > 0 && hasPrintField(fields, 'processingFee')
+                const showManualFee = manualFeeRows.length > 0 && hasPrintField(fields, 'manualFee')
+                const showWash = hasPrintField(fields, 'wash')
                 const detailRow = showInstallRoom || showProcessing || showComboFee || showManualFee || showWash
-                // 布料行子行（issue #11051）：整卷补充（卷数 × 卷长）+ 行备注；没有加工项/加工费/水洗唛补充
-                const fabricRoll = fabric ? fabricRollNote(item) : ''
-                const showFabricDetail = fabric && (fabricRoll !== '' || itemRemark !== '')
                 const valueOf = (key: string): React.ReactNode => {
                   switch (key) {
                     case 'curtainType':
                       return curtainType || SALES_DOC_MISSING
-                    case 'sellingMethod':
-                      return fabricSellingMethodOf(item) || SALES_DOC_MISSING
                     case 'batch':
                       return batchNo || SALES_DOC_MISSING
                     case 'code':
@@ -691,18 +646,6 @@ export default function SalesDoc({
                                 .join(' · ')}
                             </span>
                           )}
-                        </td>
-                      </tr>
-                    )}
-                    {showFabricDetail && (
-                      <tr data-testid={`sales-detail-${idx}`}>
-                        <td
-                          colSpan={colCount}
-                          className="border border-neutral-400 px-1.5 py-0.5 text-[0.85em] text-neutral-700 break-words whitespace-pre-line"
-                        >
-                          {[fabricRoll, itemRemark ? `备注：${itemRemark}` : '']
-                            .filter((line) => line !== '')
-                            .join(' · ')}
                         </td>
                       </tr>
                     )}

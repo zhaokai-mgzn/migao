@@ -37,7 +37,7 @@ export { default as QuotationDoc } from './QuotationDoc'
 // 加工单（A4，issue #5651）与销售单（三联纸 241mm × 140mm，issue #5651）——
 // 介质矩阵见 `lib/print-media.json`（介质是参数，不是各写一份的副本）
 export { default as ProcessingDoc } from './ProcessingDoc'
-// 加工类型销售单（报价单版式、仅针式一版，issue #11086）—— 布料单销售单仍走 SalesDoc，互不影响
+// 销售单（报价单版式、仅针式一版，issue #11086 / #11098）—— 加工类型 8 列 / 布料单 6 列，统一走这一份
 export { default as ProcessingSalesDoc } from './ProcessingSalesDoc'
 export { default as SalesDoc } from './SalesDoc'
 // 「这张加工单还没有可扫二维码」提示 + 一键补码（issue #6867 / B5）——

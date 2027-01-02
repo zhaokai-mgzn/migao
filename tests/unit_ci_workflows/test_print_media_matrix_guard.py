@@ -54,7 +54,7 @@ PRINT_DOCS: tuple[tuple[str, str | tuple[str, ...]], ...] = (
     ("frontend/admin-web/src/components/orders/ProcessingDoc.tsx", "a4"),
     # issue #10567：销售单回到与其它单据相同的 HTML 打印通道（issue #9864 的 PDF 通道已移除）
     ("frontend/admin-web/src/components/orders/SalesDoc.tsx", "continuous-241x140"),
-    # issue #11086：加工类型销售单（报价单版式、只保留针式一版；布料单销售单仍走 SalesDoc）
+    # issue #11086 / #11098：销售单统一报价单版式、只保留针式一版（加工类型 8 列 / 布料单 6 列）
     ("frontend/admin-web/src/components/orders/ProcessingSalesDoc.tsx", "continuous-241x140"),
     (
         "frontend/admin-web/src/components/production/TaskCardPrint.tsx",

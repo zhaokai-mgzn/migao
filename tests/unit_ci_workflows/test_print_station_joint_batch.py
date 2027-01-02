@@ -19,7 +19,7 @@
 | G1 | `OrderDetail` 的 `actions` 不再以 `batch.stage !== 'running'` 当门（出纸位置入口在逐张引导中仍在） | 改回 `previewTarget && batch.stage !== 'running' ?` ⇒ 红 |
 | G2 | 出纸位置跟「当前这一张」走：`stationTarget` 取 `batch.current`、选择器绑定 `printDest`、打印时 `media = printMediaOf(target)` | 把 `value={printDest}` 改回系统打印 / 去掉 `stationTarget` ⇒ 红 |
 | G3 | 打印站任务 dispatched / 自动开印成功才 `batch.markFired()` 且**随即 `batch.next()` 自动进下一张**（picker 不再有 onSent/发送按钮） | 去掉 markFired+next 或去掉 `job?.status === 'dispatched'` ⇒ 红 |
-| G4 | 打印站打印页的 `SalesDoc` 收任务纸型 `media={media}` | 去掉 `media={media}` ⇒ 红 |
+| G4 | 打印站打印页的销售单一律连续纸（`PRINT_TARGET_SPECS.sales.media`，issue #11098）且不再用 `SalesDoc` | 改回任务 `info.mediaId` / 挂回 `SalesDoc` ⇒ 红 |
 | G5 | 联合打印按单据各自绑定：`readStoredDestination(stationTarget, stationMedia)`（不带整批覆盖）+ `printDoc(autoPrintTarget)` + 选择时 `savePrintDestination(stationTarget, stationMedia, dest)`（#10291） | 注入 `preferLastUsed` / 按 running 覆盖成全局默认 / 去掉单据绑定落盘 ⇒ 红 |
 | G6 | 联合打印界面不再有手点「下一张」按钮（`print-batch-next` / `batch.next`）（#10239） | 把 `print-batch-next` 摆回去 ⇒ 红 |
 | G7 | 打印动作**单飞**（issue #10419）：`printDoc` 在途守卫 + 按钮 `printing` 在途态（连点不再排队多份） | 去掉 `printInFlight` 守卫 / 去掉 `printing={printing}` ⇒ 红 |
@@ -119,11 +119,13 @@ def _preview_problems(code: str) -> list[str]:
 
 
 def _print_page_problems(code: str) -> list[str]:
-    # issue #10183：SalesDoc 多收了 processingOrder prop ⇒ 用「含 media={media}」的形态判，
-    # 不要求它以 ` />` 收尾（否则每加一个 prop 都要改锚点）。
-    if not re.search(r"<SalesDoc[^>]*\bmedia=\{media\}", code):
-        return ["打印站打印页的 SalesDoc 没收到任务纸型 `media={media}`（A4 会按 241×140 版面出纸）"]
-    return []
+    problems: list[str] = []
+    # issue #11098：销售单只保留针式一版 —— 打印页销售单一律落连续纸，不再跟任务里的纸型
+    if not re.search(r"info\.docTarget === 'sales'\s*\?\s*PRINT_TARGET_SPECS\.sales\.media", code):
+        problems.append("打印站打印页销售单没有固定连续纸（`PRINT_TARGET_SPECS.sales.media`）")
+    if "<SalesDoc" in code:
+        problems.append("打印站打印页还在挂 SalesDoc（销售单应统一走 ProcessingSalesDoc）")
+    return problems
 
 
 def test_g1_g3_order_page_keeps_print_station_in_joint_print_and_marks_fired():
@@ -136,7 +138,7 @@ def test_g3_picker_is_a_pure_selector_without_send_button():
     assert problems == [], "出纸位置选择器不合格（issue #10157）：\n  " + "\n  ".join(problems)
 
 
-def test_g4_print_page_sales_doc_receives_task_media():
+def test_g4_print_page_sales_doc_is_fixed_continuous():
     problems = _print_page_problems(java_code(_read(PRINT_PAGE)))
     assert problems == [], "打印站打印页纸型不合格（issue #9971）：\n  " + "\n  ".join(problems)
 
@@ -211,10 +213,10 @@ def test_discriminating_power():
     assert "print-batch-next" not in preview
     assert _preview_problems(preview_with_next), "联合打印界面有手点下一张却没判红 ⇒ G6 是空判据"
 
-    # G4 红证：打印页 SalesDoc 不传 media ⇒ 红
-    no_media = page.replace(" shipments={shipments} media={media}", " shipments={shipments}", 1)
-    assert no_media != page, "G4 注入未生效（锚点漂移）"
-    assert _print_page_problems(no_media), "打印页 SalesDoc 不传纸型却没判红 ⇒ G4 是空判据"
+    # G4 红证：打印页销售单改回任务纸型 ⇒ 红
+    no_force = page.replace("PRINT_TARGET_SPECS.sales.media", "(info.mediaId as PrintMediaId)", 1)
+    assert no_force != page, "G4 注入未生效（锚点漂移）"
+    assert _print_page_problems(no_force), "打印页销售单不强制连续纸却没判红 ⇒ G4 是空判据"
 
     # G7 红证（issue #10419）：去掉在途单飞守卫 / 去掉按钮在途态 ⇒ 红
     no_flight_guard = order.replace("if (printInFlight.current) return false", "if (false) return false", 1)

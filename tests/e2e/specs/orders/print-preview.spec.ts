@@ -191,10 +191,10 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
       'a4'
     )
     await expect(page.locator('.print-preview-doc .quotation-print-area')).toBeHidden()
-    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toHaveCount(0)
+    await expect(page.locator('body > .processing-sales-print-area[data-print-target="sales"]')).toHaveCount(0)
   })
 
-  test('①-4 销售单纸型可选（issue #9868 / #10567）：切 A4 ⇒ 纸框 210×297mm + @page A4；切回 241×140 ⇒ @page 241×140（真 Chrome）', async ({ page }) => {
+  test('①-4 销售单统一只留针式一版（issue #11098）：无纸型选择器、预览 / @page 都是 241×140（真 Chrome）', async ({ page }) => {
     await mockOrderApi(page, baseOrder(2))
     await page.goto(`/orders/${ORDER_ID}`)
     await expect(page.getByTestId('order-print-entry')).toBeVisible()
@@ -210,68 +210,24 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview')).toBeVisible()
     await page.getByTestId('print-preview-doc-sales').click()
     await openPrintSettings(page)
-    // 默认 = 针式连续纸 241×140（选择器可见、可点、文案不露介质 id）
-    const choice = page.getByTestId('print-media-choice')
-    await expect(choice).toBeVisible()
-    await expect(choice).toHaveAttribute('role', 'radiogroup')
-    await expect(page.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'false')
+    // 销售单只有针式一版：没有纸型选择器，A4 选项不再存在
+    await expect(page.getByTestId('print-media-choice')).toHaveCount(0)
+    await expect(page.getByTestId('print-media-option-a4')).toHaveCount(0)
     await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /width:\s*241mm/)
     await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /min-height:\s*140mm/)
+    await expect(page.getByTestId('print-preview-media')).toContainText('241mm × 140mm')
 
-    // 切 A4 ⇒ 纸框真尺寸 210×297mm、可用 186×273mm、自检仍装得下（2 行明细）
-    await page.getByTestId('print-media-option-a4').click()
-    await expect(page.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByTestId('print-preview-media')).toContainText('210mm × 297mm')
-    await expect(page.getByTestId('print-preview-media')).toContainText('可用 186mm × 273mm')
-    await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
-    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /width:\s*210mm/)
-    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /min-height:\s*297mm/)
-    // 单据标签行的纸型读数也跟着变（不是仍显示 241×140）
-    await expect(page.getByTestId('print-preview-doc-sales')).toContainText('210×297mm')
-
-    // 点打印 ⇒ 走 window.print，页级销售单实例的 @page 是 A4（不退回 241×140）
+    // 点打印 ⇒ 走 window.print，页级销售单实例的 @page 是连续纸 241×140
     await page.getByTestId('print-preview-print').click()
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls))
       .toBe(1)
-    let pageCss = await readStyleText(page)
-    expect(pageCss).toContain('@page { size: A4; margin: 0; }')
-    expect(pageCss).not.toContain('@page { size: 241mm 140mm')
-    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toHaveAttribute(
-      'data-print-media',
-      'a4'
-    )
-
-    // 刷新页面 ⇒ 切换后的 A4 已成为新的默认（localStorage 记住，真浏览器实测）
-    await page.reload()
-    await expect(page.getByTestId('order-print-entry')).toBeVisible()
-    await page.getByTestId('order-print-entry').click()
-    await page.getByTestId('print-preview-doc-sales').click()
-    await openPrintSettings(page)
-    await expect(page.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByTestId('print-preview-media')).toContainText('210mm × 297mm')
-
-    // 刷新会还原 window.print ⇒ 重新装探针（只记次数）
-    await page.evaluate(() => {
-      ;(window as unknown as { __printCalls: number }).__printCalls = 0
-      window.print = () => {
-        ;(window as unknown as { __printCalls: number }).__printCalls += 1
-      }
-    })
-
-    // 切回 241×140 ⇒ 纸框 241×140，再打 ⇒ @page 来自矩阵的 241mm 140mm
-    await page.getByTestId('print-media-option-continuous-241x140').click()
-    await expect(page.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /width:\s*241mm/)
-    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /min-height:\s*140mm/)
-    await page.getByTestId('print-preview-print').click()
-    await expect
-      .poll(() => page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls))
-      .toBe(1)
-    pageCss = await readStyleText(page)
+    const pageCss = await readStyleText(page)
     expect(pageCss).toContain('@page { size: 241mm 140mm; margin: 0; }')
     expect(pageCss).not.toContain('@page { size: A4;')
+    await expect(
+      page.locator('body > .processing-sales-print-area[data-print-target="sales"]')
+    ).toHaveAttribute('data-print-media', 'continuous-241x140')
   })
 
   test('①-2 打印不跟状态挂钩（issue #7544）：已关闭的单子照样能打开打印层、能选单据、能出纸', async ({ page }) => {
@@ -353,18 +309,18 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.locator('.print-preview-doc .quotation-print-area')).toBeHidden()
     // issue #10567：销售单页级 HTML 实例已挂载（portal 到 body，屏幕态隐藏）；
     // 本次目标是报价单 ⇒ 它不带 data-print-target，打印媒体下不上纸（不占版面）
-    await expect(page.locator('body > .sales-print-area')).toHaveCount(1)
-    await expect(page.locator('body > .sales-print-area[data-print-target="sales"]')).toHaveCount(0)
-    await expect(page.locator('body > .sales-print-area')).toBeHidden()
-    await expect(page.locator('.print-preview-doc .sales-print-area')).toBeHidden()
+    await expect(page.locator('body > .processing-sales-print-area')).toHaveCount(1)
+    await expect(page.locator('body > .processing-sales-print-area[data-print-target="sales"]')).toHaveCount(0)
+    await expect(page.locator('body > .processing-sales-print-area')).toBeHidden()
+    await expect(page.locator('.print-preview-doc .processing-sales-print-area')).toBeHidden()
     // 发货单已退场 ⇒ 整份文档里没有这个容器
     await expect(page.locator('.shipment-print-area')).toHaveCount(0)
     // 🔴 加工单（A4）要**派单后**才挂（issue #7902）：这张没有作业单的单子文档里一份都没有
     await expect(page.locator('.processing-print-area')).toHaveCount(0)
   })
 
-  test('③ 纸面自检：明细行装得下 / 装不下都要说清楚（销售单单联 128mm）', async ({ page }) => {
-    // issue #10475 起 ≥8 行走紧凑版式（8 行实测 109.5mm 装得下）；用 12 行超出单联可用 128mm ⇒ 必须报溢出
+  test('③ 纸面自检：销售单超出一联自然续印、不报「被裁掉」（issue #11086 / #11098）', async ({ page }) => {
+    // 12 行 > 单联可用 128mm ⇒ 按套自然续到下一联（不再是固定高度 overflow:hidden 被裁）
     await mockOrderApi(page, baseOrder(12))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
@@ -374,7 +330,9 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     const media = page.getByTestId('print-preview-media')
     await expect(media).toContainText('241mm × 140mm')
     await expect(media).toContainText('217mm × 128mm')
-    await expect(page.getByTestId('print-preview-check')).toContainText('超出')
+    await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
+    await expect(page.getByTestId('print-preview-check')).not.toContainText('超出')
+    await expect(page.getByTestId('print-preview-measure')).toContainText('预计')
   })
 
   test('③ 3 行明细装得下 ⇒ 不许报溢出（判据不是「恒报警」）', async ({ page }) => {
@@ -395,16 +353,15 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
   })
 
-  test('⑥-2 10 套销售单切 A4 ⇒ 紧凑版式一页装下（issue #10475）', async ({ page }) => {
+  test('⑥-2 10 套销售单：连续纸自然续印，不报超出（issue #11098）', async ({ page }) => {
     await mockOrderApi(page, baseOrder(10))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
     await page.getByTestId('print-preview-doc-sales').click()
     await openPrintSettings(page)
-    await page.getByTestId('print-media-option-a4').click()
-    await expect(page.locator('.print-preview-doc .sales-print-area')).toHaveAttribute('data-density', 'compact')
     await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
-    await expect(page.getByTestId('print-preview-measure')).toContainText('预计 1 页')
+    await expect(page.getByTestId('print-preview-check')).not.toContainText('超出')
+    await expect(page.getByTestId('print-preview-measure')).toContainText('预计')
   })
 
   test('④ 复制截图：剪贴板拿到**真尺寸**的 PNG（241×140 的三联纸单据）', async ({ page, context }) => {
@@ -644,7 +601,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview-doc-processing')).toHaveCount(0)
     await expect(page.locator('.processing-print-area')).toHaveCount(0)
     // 起算点自证：销售单纸面确实渲染出来了（上面几条不是「预览层是空的」的空跑）
-    await expect(preview.locator('[data-testid="sales-sheet"]')).toBeVisible()
+    await expect(preview.locator('[data-testid="processing-sales-doc"]')).toBeVisible()
   })
 
   // issue #10239：点「开始联合打印」后自动按顺序把所选单据全部出完，不再手点「下一张」

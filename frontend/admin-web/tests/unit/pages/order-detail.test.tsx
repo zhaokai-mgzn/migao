@@ -230,7 +230,6 @@ vi.mock('@/components/orders', async (importOriginal) => {
 })
 
 import OrderDetailPage from '@/app/(dashboard)/orders/[id]/OrderDetail'
-import { SALES_PRINT_MEDIA_STORAGE_KEY } from '@/lib/sales-print-media'
 import { printPageRule } from '@/lib/print-media'
 
 const mockOrder = {
@@ -1443,111 +1442,62 @@ describe('OrderDetailPage', () => {
     expect(vi.isMockFunction(window.print)).toBe(false)
   })
 
-  // ===== 销售单纸型可选（issue #9868，用户 2026-12-15 逐字「应该让用户可以选择打印格式比较好，
-  // 万一其他客户想打印A4纸张呢」「切换后就变成了默认格式」；打印通道 issue #10567 起与其它单据一致）=====
-  // 判据：默认 241×140；切 A4 后 **预览纸框 / 预览里的 SalesDoc / 单据标签 / 页级打印实例的 @page /
-  // 打印流水 mediaId** 一起变；切换记在本机（下次打开就是新的默认）；坏值回落默认；
-  // 其它单据不出现选择器；联合打印里的销售单也遵守当前选择。
-  it('销售单纸型选择（issue #9868）：默认 241×140，切 A4 后预览 / SalesDoc / @page / 流水同步，并记住为下次默认', async () => {
+  // ===== 销售单统一只留针式一版（issue #11086 / #11098）=====
+  // 用户 2027-01-02 逐字：「仍然没有移除A4版面」。订单页不再提供纸型选择器；
+  // 销售单（加工类型 / 布料单）一律针式连续纸 241×140，A4 场景直接打报价单。
+  it('布料单销售单也只留针式一版（issue #11098）：无纸型选择器，预览 / 页级实例 / 打印流水都是连续纸', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     try {
+      // 本机旧偏好（以前切过 A4）不再影响销售单
+      localStorage.setItem('migao.print.sales-media', 'a4')
       mockGetOrder.mockResolvedValue({ data: { data: { ...mockFabricOrder, status: 'shipped', refundAmount: 0 } } })
       render(<OrderDetailPage />)
       const user = userEvent.setup()
       await screen.findAllByText(mockFabricOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
       await user.click(screen.getByTestId('print-preview-doc-sales'))
-
-      // ① 默认 = 针式连续纸 241×140；选择器可访问（radiogroup + radio），文案是人话、不露介质 id
-      const choice = screen.getByTestId('print-media-choice')
-      expect(choice).toHaveAttribute('role', 'radiogroup')
-      expect(choice).toHaveAccessibleName('打印纸型')
-      expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
-      expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveTextContent('针式连续纸 241×140')
-      expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'false')
-      expect(screen.getByTestId('print-media-option-a4')).toHaveTextContent('A4')
-      expect(choice).not.toHaveTextContent('continuous-241x140')
+      expect(screen.queryByTestId('print-media-choice')).toBeNull()
       expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
-      expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
-        'data-media',
-        'continuous-241x140'
-      )
-
-      // ② 切 A4：预览纸框 / 预览里的 SalesDoc / 单据标签行 三处一起变，并写本机偏好
-      await user.click(screen.getByTestId('print-media-option-a4'))
-      expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
-      expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
-      expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
-        'data-media',
-        'a4'
-      )
-      expect(screen.getByTestId('print-preview-doc-sales')).toHaveTextContent('210×297mm')
-      expect(localStorage.getItem(SALES_PRINT_MEDIA_STORAGE_KEY)).toBe('a4')
-
-      // ③ 打印走 window.print（issue #10567），页级 HTML 实例的 @page 纸型跟当前选择走 + 流水 mediaId 同步
+      expect(
+        within(screen.getByTestId('print-preview-paper')).getByTestId('processing-sales-doc')
+      ).toHaveAttribute('data-media', 'continuous-241x140')
+      // 布料单也走报价单版式组件（不再使用 SalesDoc 的旧布料 8 列版式）
+      expect(document.querySelector('.sales-print-area')).toBeNull()
       await user.click(screen.getByTestId('print-preview-print'))
       await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
-      const pageSales = document.querySelector<HTMLElement>('.sales-print-area[data-print-target="sales"]')
-      expect(pageSales?.getAttribute('data-print-media')).toBe('a4')
+      const pageSales = document.querySelector<HTMLElement>(
+        '.processing-sales-print-area[data-print-target="sales"]'
+      )
+      expect(pageSales?.getAttribute('data-print-media')).toBe('continuous-241x140')
       const pageStyles = Array.from(pageSales?.querySelectorAll('style') ?? [])
         .map((el) => el.textContent ?? '')
         .join('\n')
-      expect(pageStyles).toContain('@page { size: A4; margin: 0; }')
+      expect(pageStyles).toContain('@page { size: 241mm 140mm; margin: 0; }')
       await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
-      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0].mediaId).toBe('a4')
-
-      // ④ 重新挂载（= 下次打开）⇒ 默认就是上次切到的 A4（「切换后就变成了默认格式」）
-      cleanup()
-      render(<OrderDetailPage />)
-      const user2 = userEvent.setup()
-      await screen.findAllByText(mockFabricOrder.orderNo)
-      await user2.click(screen.getByTestId('order-print-entry'))
-      await user2.click(screen.getByTestId('print-preview-doc-sales'))
-      expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
-      expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
-      expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
-        'data-media',
-        'a4'
-      )
+      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0].mediaId).toBe('continuous-241x140')
     } finally {
       printSpy.mockRestore()
     }
   })
 
-  it('销售单纸型：本机记住的值是坏值 ⇒ 回落默认 241×140（不崩）', async () => {
-    localStorage.setItem(SALES_PRINT_MEDIA_STORAGE_KEY, 'not-a-paper')
+  it('纸型选择器不再出现：报价单 A4、销售单连续纸，切换单据都不给选择器（issue #11098）', async () => {
     mockGetOrder.mockResolvedValue({ data: { data: { ...mockFabricOrder, status: 'shipped', refundAmount: 0 } } })
     render(<OrderDetailPage />)
     const user = userEvent.setup()
     await screen.findAllByText(mockFabricOrder.orderNo)
     await user.click(screen.getByTestId('order-print-entry'))
-    await user.click(screen.getByTestId('print-preview-doc-sales'))
-    expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
-    expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
-    expect(within(screen.getByTestId('print-preview-paper')).getByTestId('sales-doc')).toHaveAttribute(
-      'data-media',
-      'continuous-241x140'
-    )
-  })
-
-  it('纸型选择器只给销售单：默认报价单不出现，切销售单才出现（issue #9868 / #10945）', async () => {
-    mockGetOrder.mockResolvedValue({ data: { data: { ...mockFabricOrder, status: 'shipped', refundAmount: 0 } } })
-    render(<OrderDetailPage />)
-    const user = userEvent.setup()
-    await screen.findAllByText(mockFabricOrder.orderNo)
-    await user.click(screen.getByTestId('order-print-entry'))
-    // issue #10945：默认定位报价单（A4），无销售单纸型选择器
     expect(screen.queryByTestId('print-media-choice')).toBeNull()
     expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
     await user.click(screen.getByTestId('print-preview-doc-sales'))
-    expect(screen.getByTestId('print-media-choice')).toBeInTheDocument()
+    expect(screen.queryByTestId('print-media-choice')).toBeNull()
+    expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
     await user.click(screen.getByTestId('print-preview-doc-quotation'))
     expect(screen.queryByTestId('print-media-choice')).toBeNull()
     expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
   })
 
   it('加工类型销售单只留针式一版（issue #11086）：没有 A4 选项、本机 A4 偏好不漏、走报价单版式', async () => {
-    localStorage.setItem(SALES_PRINT_MEDIA_STORAGE_KEY, 'a4')
+    localStorage.setItem('migao.print.sales-media', 'a4')
     mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
     render(<OrderDetailPage />)
     const user = userEvent.setup()
@@ -1567,30 +1517,29 @@ describe('OrderDetailPage', () => {
     expect(document.querySelector('.sales-print-area')).toBeNull()
   })
 
-  it('联合打印里的销售单也遵守当前选择的纸型（issue #9868 / #10567）', async () => {
+  it('联合打印里的销售单固定连续纸（issue #11098）：不跟本机旧 A4 偏好', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     try {
+      localStorage.setItem('migao.print.sales-media', 'a4')
       mockGetOrder.mockResolvedValue({ data: { data: { ...mockFabricOrder, status: 'shipped', refundAmount: 0 } } })
       render(<OrderDetailPage />)
       const user = userEvent.setup()
       await screen.findAllByText(mockFabricOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
       await user.click(screen.getByTestId('print-preview-doc-sales'))
-      await user.click(screen.getByTestId('print-media-option-a4'))
-
-      // 联合打印：候选 = 报价单 → 销售单（顺序即出纸顺序）
       await user.click(screen.getByTestId('print-batch-entry'))
       await user.click(screen.getByTestId('print-batch-toggle-all'))
       await user.click(screen.getByTestId('print-batch-start'))
       // 第 1 张 = 报价单，第 2 张 = 销售单：都走 window.print，自动连续出完（issue #10239）
       await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(2))
-      // 最后一张销售单的页级 HTML 实例：@page 仍是当前选择的 A4
-      const pageSales = document.querySelector<HTMLElement>('.sales-print-area[data-print-target="sales"]')
-      expect(pageSales?.getAttribute('data-print-media')).toBe('a4')
+      const pageSales = document.querySelector<HTMLElement>(
+        '.processing-sales-print-area[data-print-target="sales"]'
+      )
+      expect(pageSales?.getAttribute('data-print-media')).toBe('continuous-241x140')
       const pageStyles = Array.from(pageSales?.querySelectorAll('style') ?? [])
         .map((el) => el.textContent ?? '')
         .join('\n')
-      expect(pageStyles).toContain('@page { size: A4; margin: 0; }')
+      expect(pageStyles).toContain('@page { size: 241mm 140mm; margin: 0; }')
     } finally {
       printSpy.mockRestore()
     }
