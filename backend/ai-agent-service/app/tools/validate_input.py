@@ -384,6 +384,11 @@ _VALIDATION_RULES: Dict[str, Dict[str, Any]] = {
             "session_id": {"type": str, "min_len": 1, "label": "会话 ID"},
         },
     },
+    # issue #11079：AI 记忆自助（清空本人偏好记忆）—— 参数只有 action（无业务参数），
+    # 与 settings_manage.update_settings 同形：`required: []`，Identity 由 ToolContext 决定。
+    "memory_manage": {
+        "clear": {"required": []},
+    },
     "settings_manage": {
         # [RETIRED #4025 F8] `change_password` 规则块已删除：该写 action 随 #5302 从
         # `VALID_ACTIONS` 删除 ⇒ 规则永不命中（死配置）。⚠️ 同键下另两个 action

@@ -421,6 +421,19 @@ CARD_DB_CONSISTENCY_LEDGER: dict = {
                   "落库改的是**通知的已读状态**（幂等的状态置位），业务账在该域不存在 —— "
                   "是「结构上无从比对」，不是「没登记」。",
     },
+    # issue #11079：AI 记忆对话式自助。clear 清空的是本人 `user_memories`（偏好记忆），
+    # 参数只有 action，无金额 / 数量 / 价格 ⇒ 没有卡值比对载体；写前门禁 = 确认门禁
+    # （requires_confirmation=True + interact 确认卡），由 tests/test_tools_memory_manage.py 钉住。
+    "memory_manage": {
+        "stance": UNDECIDABLE,
+        "anchor": "#11079",
+        "issue": "#11079",
+        "owner": "AI 记忆自助 owner（memory_manage）",
+        "reason": "清空本人 AI 偏好记忆：参数只有 action，无金额 / 数量 / 价格字段 ⇒ 没有卡值"
+                  "比对载体；落库对象是 user_memories（DELETE，isolation = tenant+user+agent_type），"
+                  "「删了几条」由工具结果回传、无需与卡值比对两项独立真值 —— 是「结构上无从比对」，"
+                  "不是「没登记」。写前门禁 = 确认门禁（requires_confirmation -> interact 确认卡）。",
+    },
     "craft_calc_config_update": {
         "stance": UNDECIDABLE,
         "anchor": "#7514",

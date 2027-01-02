@@ -88,6 +88,8 @@ class MemoryManageTool(BaseTool):
     read_only = False
     read_only_actions = READ_ONLY_ACTIONS
     requires_confirmation = True
+    # 查看/清空均幂等（同样参数重复调用结果一致：清空两次仍是「没有记忆」）⇒ 可安全重试
+    idempotent = True
 
     parameters = {
         "type": "object",
