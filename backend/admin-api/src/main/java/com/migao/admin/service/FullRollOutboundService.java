@@ -43,7 +43,7 @@ public class FullRollOutboundService {
     private final OrderMapper orderMapper;
     private final ProcessingOrderMapper processingOrderMapper;
     private final ProcessingPositionOperationMapper positionOperationMapper;
-    private final StockBatchConsumptionService batchStock;
+    private final FullRollStockService batchStock;
     private final OutboundOrderService outboundOrderService;
     private final ObjectMapper objectMapper;
 
@@ -60,7 +60,7 @@ public class FullRollOutboundService {
     public Map<String, Object> read(ProcessingOrder po, Order order, Long tenantId) {
         List<OrderItem> items = fullRollItems(po, tenantId);
         OutboundOrderView existing = outboundOrderService.findFullRollOutbound(order.getId(), tenantId);
-        List<StockBatchConsumptionService.FullRollOutboundRow> batchRows =
+        List<FullRollStockService.FullRollOutboundRow> batchRows =
                 batchStock.fullRollOutboundRows(tenantId, po.getProcessingOrderNo());
 
         List<Map<String, Object>> itemViews = new ArrayList<>();
@@ -76,7 +76,7 @@ public class FullRollOutboundService {
             row.put("roll_length_m", perRollMeters(item));
 
             List<Map<String, Object>> candidates = new ArrayList<>();
-            for (StockBatchConsumptionService.FullRollBatch b
+            for (FullRollStockService.FullRollBatch b
                     : batchStock.fullRollCandidates(tenantId, item.getProductId(), item.getSkuId())) {
                 Map<String, Object> c = new LinkedHashMap<>();
                 c.put("batch_no", b.batchNo());
@@ -88,7 +88,7 @@ public class FullRollOutboundService {
             row.put("candidates", candidates);
 
             List<Map<String, Object>> registered = new ArrayList<>();
-            for (StockBatchConsumptionService.FullRollOutboundRow b : batchRows) {
+            for (FullRollStockService.FullRollOutboundRow b : batchRows) {
                 if (!StringUtils.hasText(b.orderItemId())
                         || !b.orderItemId().equals(item.getId())) {
                     continue;
@@ -177,11 +177,11 @@ public class FullRollOutboundService {
             }
         }
 
-        List<StockBatchConsumptionService.FullRollDesignation> designations = new ArrayList<>();
+        List<FullRollStockService.FullRollDesignation> designations = new ArrayList<>();
         for (Map.Entry<String, List<String>> entry : batchesByItem.entrySet()) {
             OrderItem item = itemById.get(entry.getKey());
             for (String batchNo : entry.getValue()) {
-                designations.add(new StockBatchConsumptionService.FullRollDesignation(
+                designations.add(new FullRollStockService.FullRollDesignation(
                         item.getId(), item.getProductId(), item.getSkuCode(), batchNo, perRollMeters(item)));
             }
         }

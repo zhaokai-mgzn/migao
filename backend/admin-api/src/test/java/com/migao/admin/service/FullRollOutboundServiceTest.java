@@ -57,7 +57,7 @@ class FullRollOutboundServiceTest {
     @Mock private OrderMapper orderMapper;
     @Mock private ProcessingOrderMapper processingOrderMapper;
     @Mock private ProcessingPositionOperationMapper positionOperationMapper;
-    @Mock private StockBatchConsumptionService batchStock;
+    @Mock private FullRollStockService batchStock;
     @Mock private OutboundOrderService outboundOrderService;
 
     private FullRollOutboundService service;
