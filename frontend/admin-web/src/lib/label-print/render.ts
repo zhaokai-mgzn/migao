@@ -50,12 +50,15 @@ export async function renderWashLabelJobs(
     if (!ctx) throw new Error('浏览器没有提供 canvas 2d 上下文')
 
     const layout = layoutWashLabel(labels[index], geometry, canvasTextMeasure(ctx))
+    // 超长自适应加长（issue #11083）：版式按内容把纸长加长后，画布必须跟着开到该高度（否则画不下/送出的是基准高）
+    const { widthPx, heightPx } = layout.geometry
+    if (canvas.height !== heightPx) canvas.height = heightPx
     paintWashLabel(ctx, layout, qrSources[index] ?? null)
 
     jobs.push({
-      imageData: ctx.getImageData(0, 0, geometry.widthPx, geometry.heightPx),
-      widthPx: geometry.widthPx,
-      heightPx: geometry.heightPx,
+      imageData: ctx.getImageData(0, 0, widthPx, heightPx),
+      widthPx,
+      heightPx,
       jobName: `wash-label-${index}`,
     })
   }

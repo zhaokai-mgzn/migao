@@ -197,6 +197,23 @@ export function printNamedPageRule(name: string, media: PrintMediaId): string {
   return `@page ${name} { size: ${spec.pageSize}; margin: ${spec.pageMargin}; }`
 }
 
+/**
+ * **纸长按内容加长**的命名 `@page`（issue #11083）：宽度 / 边距仍从介质矩阵取，只有**高度**是
+ * 该张纸实测出来的加长值（mm）。水洗唛超出基准纸长时逐张用它分页 —— 同一次出纸里可以并存
+ * 多个纸长（与 {@link printNamedPageRule} 同族的第二出口，不是第二份纸型真值）。
+ */
+export function printNamedPageRuleForLength(
+  name: string,
+  media: PrintMediaId,
+  lengthMm: number
+): string {
+  if (!Number.isFinite(lengthMm) || lengthMm <= 0) {
+    throw new Error(`纸长必须为正数：${String(lengthMm)}（来源：washLabelPaperHeightMm）`)
+  }
+  const spec = printMediaSpec(media)
+  return `@page ${name} { size: ${spec.pageBoxMm.widthMm}mm ${lengthMm}mm; margin: ${spec.pageMargin}; }`
+}
+
 /** 正文基准字号（pt）：介质决定版面预算，单据只读它、不自己定字号 */
 const PX_PER_MM = 96 / 25.4
 

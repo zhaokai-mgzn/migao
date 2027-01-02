@@ -166,11 +166,16 @@ describe('打印介质矩阵（issue #5651）', () => {
     expect(printPageRule('continuous-241x140')).toBe('@page { size: 241mm 140mm; margin: 0; }')
   })
 
-  it('🔴 ③b「纸长按内容撑开」的两个出口**已删除**（issue #7816 作废 #7776）：长回来 ⇒ 纸型又有第二份真值', () => {
+  it('🔴 ③b 旧「纸长按内容撑开」未命名出口已删除；超长加长走**命名页**出口（issue #7816 → #11083）', () => {
     // 动态纸长时代：`printPageRuleForLength(mm)` 与 `printLengthRangeMm()` 从矩阵的 `lengthMm` 取范围。
-    // 现在纸型固定 50mm × 150mm，这两个出口**不存在** —— 导出面就是契约面：加回来 ⇒ 本判据必红。
+    // #7816 作废后这两个出口**不存在**；#11083 只在**命名页**上按实测加长（宽 / 边距仍取矩阵），
+    // 不再恢复文档级按内容撑开 —— 导出面就是契约面：旧出口长回来 ⇒ 本判据必红。
     expect(Object.keys(mediaModule)).not.toContain('printPageRuleForLength')
     expect(Object.keys(mediaModule)).not.toContain('printLengthRangeMm')
+    expect(Object.keys(mediaModule)).toContain('printNamedPageRuleForLength')
+    expect(mediaModule.printNamedPageRuleForLength('wash-label-auto-0', 'label-50x140', 161)).toBe(
+      '@page wash-label-auto-0 { size: 50mm 161mm; margin: 0; }',
+    )
     // 反空跑：同一个模块的导出面**确实**读得到（否则上面两条会因读错模块而假绿）
     expect(typeof mediaModule.printPageRule).toBe('function')
     expect(mediaModule.PRINT_MEDIA_IDS).toContain('label-50x140')

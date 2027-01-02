@@ -15,7 +15,13 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { printDotGeometry, printNamedPageRule, printPageBoxMm, printPageRule } from '@/lib/print-media'
+import {
+  printDotGeometry,
+  printNamedPageRule,
+  printNamedPageRuleForLength,
+  printPageBoxMm,
+  printPageRule,
+} from '@/lib/print-media'
 import {
   WASH_LABEL_BODY_FONT_PT,
   WASH_LABEL_BOTTOM_CLEARANCE_MM,
@@ -32,6 +38,7 @@ import {
   WASH_LABEL_QR_PLACEHOLDER_FONT_PT,
   WASH_LABEL_QR_PLACEHOLDER_MM,
   WASH_LABEL_TOP_BLANK_MM,
+  washLabelPaperHeightMm,
 } from '@/lib/label-print/wash-label-metrics'
 
 const COMPONENT = resolve(process.cwd(), 'src/components/production/TaskCardPrint.tsx')
@@ -65,18 +72,40 @@ describe('水洗唛版面度量：TS 单一真值 ⇄ 组件 CSS（改一处不�
     expect(WASH_LABEL_BODY_FONT_PT).toBeGreaterThan(9)
   })
 
-  it('固定纸型 50mm × 150mm：CSS 与介质矩阵逐值一致（issue #10534）', () => {
+  it('基准纸型 50mm × 150mm：CSS 与介质矩阵逐值一致；超长时由同一份规则加长（issue #10534 / #11083）', () => {
     expect(css).toContain('width: 50mm')
-    // 纸长**写死**在 CSS 里（不再有行内 style 覆盖）—— 纸型是固定的，不是按内容撑开
+    // 基准纸长写在 CSS 里；只有实测超出时才由条件行内 style + 动态命名页覆盖
     expect(css).toContain('height: 150mm')
-    expect(source).not.toContain('style={{ height:')
-    // 唯一纸型写法：printPageRule('label-50x140')，不许自写 @page 字面量
+    expect(source).toContain('washLabelPaperHeightMm')
+    expect(source).toContain('printNamedPageRuleForLength(')
+    // 唯一基准纸型写法：printPageRule('label-50x140')，不许自写 @page 字面量
     expect(source).toContain("printPageRule('label-50x140')")
     expect(source).not.toMatch(/@page\s*\{\s*size:/)
     expect(printPageRule('label-50x140')).toBe('@page { size: 50mm 150mm; margin: 0; }')
     expect(printPageBoxMm('label-50x140')).toEqual({ widthMm: 50, heightMm: 150 })
-    // 点阵侧同一份纸：140mm × 8 dots/mm = 1120px（直连通道的画布高度）
+    // 点阵侧同一份基准纸：150mm × 8 dots/mm = 1200px（直连通道画布的基准高度）
     expect(printDotGeometry('label-50x140').heightPx).toBe(1200)
+  })
+
+  it('🔴 issue #11083：超长自适应加长的纸长规则（装得下保持基准 / 超出向上取整 1mm / 动态命名页）', () => {
+    // 装得下 / 正好等于基准 ⇒ 保持基准（只加不减）
+    expect(washLabelPaperHeightMm(150, 100)).toBe(150)
+    expect(washLabelPaperHeightMm(150, 150)).toBe(150)
+    expect(washLabelPaperHeightMm(120, 120)).toBe(120)
+    // 超出 ⇒ 向上取整到 1mm（160.9 → 161；131.01 → 132）
+    expect(washLabelPaperHeightMm(150, 160.9)).toBe(161)
+    expect(washLabelPaperHeightMm(120, 130.9)).toBe(131)
+    expect(washLabelPaperHeightMm(150, 150.01)).toBe(151)
+    // 非法内容高 ⇒ 不编数字，回落基准
+    expect(washLabelPaperHeightMm(150, Number.NaN)).toBe(150)
+    // 动态命名页：宽度 / 边距从矩阵取，只有高度是实测加长值
+    expect(printNamedPageRuleForLength('wash-label-auto-2', 'label-50x140', 161)).toBe(
+      '@page wash-label-auto-2 { size: 50mm 161mm; margin: 0; }',
+    )
+    expect(printNamedPageRuleForLength('wash-label-auto-3', 'label-50x110-option', 131)).toBe(
+      '@page wash-label-auto-3 { size: 50mm 131mm; margin: 0; }',
+    )
+    expect(() => printNamedPageRuleForLength('bad', 'label-50x140', 0)).toThrow(/正数/)
   })
 
   it('🔴 两种纸长同源（issue #8107 → #8163 → #10437）：专属唛容器 = 矩阵 `label-50x110-option`、命名 `@page` 与矩阵逐字一致（改一处 ⇒ 两处红）', () => {
