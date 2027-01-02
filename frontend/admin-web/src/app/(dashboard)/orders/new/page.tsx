@@ -1529,9 +1529,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
   /**
    * 勾选 / 取消一个加工项。
    *
-   * **工艺单值护栏**（issue #4566）：路线键的工艺维是**单值** ⇒ 新勾的项带 `craftHint` 时，
-   * 自动取消**另一个**带 `craftHint`（不同名）的已勾项，并 `toast` 说明换了哪一个
-   * （**不静默**：同一张单出现两套工艺声明 = 两套工序，商家必须看见换了）。
+   * issue #11102：加工项权重完全一致，不再做工艺单选护栏（勾第二个工艺项不自动取消前一个）。
    *
    * 勾/取消「定型」⇒ 记下「商家手动改过」（`shapedItemTouched`）⇒ 之后改帘体不再覆盖默认档。
    */
@@ -1547,40 +1545,19 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       [pi.id]: { selected, qty: selected ? deriveProcessingQty(line.quantity) : prev.qty },
     }
 
-    // 工艺单值护栏：一张单只能有一个工艺声明
-    let replaced: ProcessingItem | undefined
-    if (selected && pi.craftHint) {
-      replaced = line.processingItems.find(
-        (other) =>
-          other.id !== pi.id &&
-          Boolean(other.craftHint) &&
-          other.craftHint !== pi.craftHint &&
-          nextSelected[other.id]?.selected === true
-      )
-      if (replaced) {
-        nextSelected[replaced.id] = { ...nextSelected[replaced.id], selected: false }
-      }
-    }
-
     updateLineItem(line.id, {
       selectedProcessing: nextSelected,
       // 加工项一变 ⇒ **组合键就变** ⇒ 上一组合的人工改价**必须清掉**（issue #4878 独立复核 P1）。
       // 不清的后果：`buildLineProcessingInfo` 只按「有值」就把 override 写进 processingInfo
-      // ⇒ 商家为「组合 A」输的价会**静默给组合 B 定价**（后端按 manual 采用），
+      // ⇒ 商家为「组合 A」输的价会**静默给组合 B** 定价（后端按 manual 采用），
       // 而 fee_source 翻 manual 后改价输入框消失 ⇒ 商家连"改过价"都看不见（错钱且无感）。
       processingFeeOverride: null,
-      // 接高布带勾选状态变 ⇒ 之前「仍要计入」的二次确认失效，需重新确认（几何条件仍不满足时）
-      ...(pi.name === JOIN_BAND_ITEM_NAME ? { joinBandForceSignature: undefined } : {}),
       // 手改过定型（勾或取消）⇒ 留痕，改帘体不再覆盖
       ...(pi.name === SHAPED_ITEM_NAME ? { shapedItemTouched: true } : {}),
       // 手改过**工艺项**（勾 / 取消 —— 「全不采纳」也走这里）⇒ 留痕：之后换商品 / 改帘体 /
       // 目录到达都不再把推荐组合勾回来（2026-09-28，同族纪律）
       ...(pi.craftHint ? { craftItemTouched: true } : {}),
     })
-
-    if (replaced) {
-      toast.info(`一张单只能有一个工艺：已把「${replaced.name}」换成「${pi.name}」`)
-    }
   }
 
   /**
@@ -1599,22 +1576,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     if (recommended.length === 0) return
     const want = decision === 'adopt'
     const nextSelected = { ...line.selectedProcessing }
-    /** 被推荐组合顶掉的工艺项（**工艺单值护栏**，与 `toggleProcessing` 同口径） */
-    let replaced: ProcessingItem | undefined
     for (const pi of recommended) {
       const prev = nextSelected[pi.id]
-      if (want && pi.craftHint) {
-        // 一张单只能有一个工艺声明：采纳工艺项 ⇒ 取消**别的**已选工艺项（推荐集之外的才算「别的」）
-        replaced ??= line.processingItems.find(
-          (other) =>
-            other.id !== pi.id &&
-            Boolean(other.craftHint) &&
-            !names.includes(other.name) &&
-            other.craftHint !== pi.craftHint &&
-            nextSelected[other.id]?.selected === true
-        )
-        if (replaced) nextSelected[replaced.id] = { ...nextSelected[replaced.id], selected: false }
-      }
       nextSelected[pi.id] = {
         selected: want,
         // 采纳 ⇒ 数量按当前米数推导（与 `toggleProcessing` 同一口径）；撤回 ⇒ 保留原数量
@@ -1632,9 +1595,6 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         ? { craftItemTouched: true }
         : {}),
     })
-    if (replaced) {
-      toast.info(`一张单只能有一个工艺：已把「${replaced.name}」换成「${DEFAULT_CRAFT_ITEM_NAME}」`)
-    }
   }
 
   // 行商品数量（面料米数）**手工改**（issue #4434）：

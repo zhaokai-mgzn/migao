@@ -9380,3 +9380,29 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-254
+    title: "新增订单页加工项去掉单选逻辑，所有加工项权重一致"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家在新增订单页加工项模块多选加工项"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：加工项列表不再显示「单选」标记，标题后不再有单选提示。执行点 = frontend/admin-web/tests/unit/pages/orders-new.test.tsx + orders-new-layout.test.tsx。"
+      - "判据 2（会红）：勾选多个工艺项（打孔 + 韩褶）时两项都保持勾选，不再自动取消前一项、不再弹「只能有一个工艺」toast。执行点 = orders-new.test.tsx + orders-new-layout.test.tsx。"
+      - "判据 3：推荐组合「采纳」不顶掉已选加工项（打孔 + 韩褶 + 定型同时保留）。执行点 = orders-new-layout.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端交互行为改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + golden）"
+    merge_log: "2027-01-02 新增（issue #11102）：加工项去掉单选逻辑，权重一致。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

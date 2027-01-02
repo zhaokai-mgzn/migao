@@ -969,12 +969,6 @@ export function LineItemBlock({
             <WizardStep
               step={3}
               title="加工项"
-              badges={
-                // issue #10849（用户裁定）：单选提示直接放在「加工项」模块名后面（常显）
-                <span data-testid="processing-single-hint" className="text-xs text-neutral-400">
-                  带「单选」的工艺项只能选一个 —— 换选会自动取消前一个
-                </span>
-              }
               summary={
                 // #4576：摘要里带上**工艺**（哪一项），不再让商家回头数；计数口径不变（仍只数**手选**项）
                 // 2026-09-29：**特殊选项**并入本步 ⇒ 摘要里一并报它的项数（折叠时也看得见）
@@ -1090,16 +1084,6 @@ export function LineItemBlock({
                               className="w-4 h-4 accent-primary-600 shrink-0"
                             />
                             <span className="text-sm font-medium text-neutral-900">{pi.name}</span>
-                            {/* 「单选」标记：只挂在**工艺项**（`craftHint` 非空）上 */}
-                            {Boolean(pi.craftHint) && (
-                              <span
-                                data-testid={`processing-single-badge-${pi.id}`}
-                                title="工艺项：一张单只能选一个"
-                                className={`rounded border border-amber-200 bg-amber-50 px-1 ${FONT_PX_10} leading-4 text-amber-700`}
-                              >
-                                单选
-                              </span>
-                            )}
                             {/* **不展示加工项单价**（issue #4526 · R10，用户 2026-09-19「订单上的
                                 加工项选择控件不要展示加工项单价」）：ERP 的加工项是**组合价目**
                                 （特征集合 → 元/米），**价格只在组合上存在** ⇒ 逐项显示单价必然误导
