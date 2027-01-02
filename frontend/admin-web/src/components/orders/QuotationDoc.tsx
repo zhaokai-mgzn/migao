@@ -593,7 +593,10 @@ function SetBlock({
   const combinationFee = processingFee - manualFeeTotal - specialFee
   // issue #11042：用料拆成「用料项目 / 用料数量」两列，每个用料项目在费用列显示 数量 × 单价
   const extraMaterials = buildFabricExtraMaterials(item)
-  const totalMeters = numberOrNull(item.quantity)
+  // issue #11056：用料以落库 fabric_meters 为准（数量可能含其它口径，不能直接当布料米数）
+  const info = (item.processingInfo ?? {}) as Record<string, unknown>
+  const totalMeters =
+    numberOrNull(info.fabric_meters ?? info.fabricMeters) ?? numberOrNull(item.quantity)
   const unitPrice = numberOrNull(item.unitPrice)
   const extraMeters = extraMaterials.reduce((sum, row) => sum + row.meters, 0)
   const mainMeters = totalMeters === null ? null : Math.max(0, totalMeters - extraMeters)
