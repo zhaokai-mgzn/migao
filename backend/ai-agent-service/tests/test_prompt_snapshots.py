@@ -490,7 +490,11 @@ def test_snapshot_all_skills():
         # 🔴 2026-10-19（issue #7334 裁定 A）：7000→7400 —— 能力边界投影补字段级/枚举值级单元
         #   与「写工具全覆盖」说明（机械投影 + 权限 caveat，无可 trim）；实测 7115，按惯例
         #   「实测 +200、上取整到百位」取 7400；**未放宽其它域**。
-        "knowledge": 7400,  # issue #3569：knowledge 域（B 端知识问答）补入厚度门禁，达 5032
+        # 🔴 2027-01-02（issue #11079）：7400→7500 —— B 端 `staff` 域新增写工具 memory_manage
+        #   ⇒ 共享「能力索引」块（域 → 该域写工具）是**机械投影**，所有 B 端 prompt 都多一行
+        #   `- staff: ... memory_manage`；knowledge 实测 7414（命令自证：本文件即判据），
+        #   按既有惯例「上取整到百位」上调。**未放宽其它域 / 未放宽断言**。
+        "knowledge": 7500,  # issue #3569：knowledge 域（B 端知识问答）补入厚度门禁，达 5032
     }
     for skill, max_len in expected_max.items():
         prompt = _build_system_prompt(skill)
@@ -655,7 +659,11 @@ CUSTOMER_SKILL_LENGTH_SNAPSHOT = {
     #   （命令自证：本文件即判据）；trim 已做（术语段压成单表 + 4 条要点）。
     # 2026-12-06 组装上限 11700→11800（issue #9682）：内联 +266（2–3 轮预算）⇒ 实测 11753，
     #   按「上取整到百位」上调。
-    "customer_order":  (1000,     3200,   7500,     11800),
+    # 2027-01-02 组装上限 11800→12000（issue #11079）：`customer_order` 承载 AI 记忆自助
+    #   （memory_manage）：prompt 新增「AI 记忆（默认生效，无需顾客配置）」一节
+    #   （行为必需：查看/清空须确认、只碰本人），实测 11966（命令自证：本文件即判据），
+    #   按「上取整到百位」上调。
+    "customer_order":  (1000,     3200,   7500,     12000),
     "customer_product":  (800,       800,   4900,     7600),
     "customer_quote":  (1500,      900,   7500,     11900),
     "customer_aftersales":  (1400,     1400,   5700,     9700),

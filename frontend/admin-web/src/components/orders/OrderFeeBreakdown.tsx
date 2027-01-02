@@ -150,6 +150,32 @@ export default function OrderFeeBreakdown({
                 </span>
               </div>
             ))}
+            {/* 特殊选项逐项（issue #11035）：行加工费里那一笔按套/开/米收的钱必须逐行可见；
+                未定价写文字、不写 ¥0.00（仓库硬纪律）。 */}
+            {line.specialOptionRows.map((option) => (
+              <div
+                key={option.key}
+                data-testid="fee-breakdown-special-option-row"
+                className="flex flex-col gap-0.5 py-1 pl-6 text-xs sm:flex-row sm:items-baseline sm:justify-between sm:gap-3"
+              >
+                <span className="min-w-0 text-neutral-600">{option.label}</span>
+                <span className="break-words text-neutral-700 tabular-nums sm:whitespace-nowrap">
+                  {option.amount > 0 ? `${option.expr} = ${formatMoney(option.amount)}` : option.expr}
+                </span>
+              </div>
+            ))}
+            {/* 拼色加价（issue #11035）：行加工费的第四个分量，单列成行 */}
+            {line.mixedColorSurcharge > 0 && (
+              <div
+                data-testid="fee-breakdown-mixed-color-row"
+                className="flex flex-col gap-0.5 py-1 pl-6 text-xs sm:flex-row sm:items-baseline sm:justify-between sm:gap-3"
+              >
+                <span className="min-w-0 text-neutral-600">拼色加价</span>
+                <span className="break-words text-neutral-700 tabular-nums sm:whitespace-nowrap">
+                  {`${line.mixedColorSurchargeExpr} = ${formatMoney(line.mixedColorSurcharge)}`}
+                </span>
+              </div>
+            )}
           </div>
         ))}
 
@@ -293,8 +319,10 @@ function FeeLine({ line }: { line: OrderFeeLine }) {
         {line.manual && <span className="ml-1.5 text-amber-700">人工改价</span>}
       </span>
       <span className="break-words text-neutral-700 tabular-nums sm:whitespace-nowrap">
-        {/* 算式（缺单价 / 米数 ⇒ 不编）；未定价那半按 0 计 ⇒ **不写钱** */}
-        {line.expr ?? (line.unpriced ? '' : formatMoney(line.amount))}
+        {/* 算式（缺单价 / 米数 ⇒ 不编）；未定价那半按 0 计 ⇒ **不写钱**。
+            issue #11035：没有算式时展示**组合那半**（特殊选项/拼色/手工行另有逐行），
+            直接展示 `line.amount` 会与下面逐行双算。 */}
+        {line.expr ?? (line.unpriced ? '' : formatMoney(line.baseAmount))}
       </span>
     </div>
   )

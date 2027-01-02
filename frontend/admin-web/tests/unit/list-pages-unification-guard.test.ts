@@ -43,7 +43,6 @@ const LIST_PAGES = [
   'production/piecework/page.tsx',
   'production/pool/page.tsx',
   'production/material-shortage/page.tsx',
-  'settings/memories/page.tsx',
   'settings/audit-logs/page.tsx',
 ]
 

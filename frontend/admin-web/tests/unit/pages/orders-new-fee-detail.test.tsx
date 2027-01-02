@@ -309,4 +309,39 @@ describe('R2：费用明细出现特殊选项行，且合计 === 订单金额（
     expect(costRowAmount('加工')).toBe(10)
     expect(parseAmount(orderAmountText())).toBe(costRowAmount('商品') + 10)
   })
+
+describe('R3：费用明细里的收款方式 / 优惠金额 / 实收款改为左右排列（issue #11015）', () => {
+  it('优惠金额 / 实收款：宽屏标签左、控件右（窄屏回退上下），金额输入右对齐等宽数字', async () => {
+    render(<NewOrderPage />)
+    fireEvent.click(await screen.findByTestId('fee-detail-toggle'))
+
+    for (const [label, rowTestId, inputId] of [
+      ['优惠金额 (¥)', 'order-discount-row', 'discountAmount'],
+      ['实收款 (¥)', 'order-actual-row', 'actualAmount'],
+    ] as const) {
+      const row = screen.getByTestId(rowTestId)
+      expect(row.className).toMatch(/(^|\s)flex-col(\s|$)/)
+      expect(row.className).toContain('sm:flex-row')
+      expect(row.className).toContain('sm:items-start')
+      const labelEl = within(row).getByText(label)
+      expect(labelEl.className).toContain('sm:w-24')
+      const input = within(row).getByLabelText(label) as HTMLInputElement
+      expect(input.id).toBe(inputId)
+      expect(input.className).toContain('text-right')
+      expect(input.className).toContain('tabular-nums')
+      expect(input.className).toContain('sm:w-40')
+    }
+  })
+
+  it('收款方式：标签左、控件右，提示在控件列内（issue #11015）', async () => {
+    render(<NewOrderPage />)
+    fireEvent.click(await screen.findByTestId('fee-detail-toggle'))
+
+    const field = screen.getByTestId('order-payment-field')
+    expect(field.className).toContain('sm:flex-row')
+    expect(within(field).getByText('收款方式').className).toContain('sm:w-24')
+    expect(field.textContent).toContain('选填；确认付款时的选择会覆盖这里，确认收款后锁定')
+  })
+})
+
 })

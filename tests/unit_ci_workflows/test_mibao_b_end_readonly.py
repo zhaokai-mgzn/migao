@@ -169,6 +169,14 @@ WRITE_TOOLS_UNBOUND_FROM_B_END: dict[str, str] = {
 #: 这是本判据从「白名单制」换成「**禁绑制 + 变更可达**」的关键一格：
 #: 旧判据只能表达"不许有写工具"，新口径要求"变更类写工具**应当在**"。
 CHANGE_TOOLS_REQUIRED_ON_B_END: dict[str, str] = {
+    # 🔴 issue #11079（2027-01-02）：AI 记忆对话式自助出口。`clear` 清空的是**当前员工本人自己的
+    # AI 偏好记忆**（个人数据删除权，非单据 / 业务对象，也不是删除商户业务数据），带确认门禁；
+    # 客户侧 /settings/memories 管理页已撤掉（记忆默认生效，不需要客户配置）。
+    "memory_manage": (
+        "查看/清空本人自己的 AI 偏好记忆（个人数据删除权，issue #11079）：`list` / `clear` —— "
+        "纯本地 `user_memories`（tenant+user+agent_type 本人隔离）；确认门禁 "
+        "`requires_confirmation=True`"
+    ),
     "notification_manage": (
         "通知标记已读（变更，issue #7040 接线）：`mark_read` / `read_all` —— 端点 "
         "`PUT /api/admin/notifications/{id}/read` · `PUT /api/admin/notifications/read-all` 已核存在"
@@ -269,6 +277,8 @@ A_TIER_CLAIM_WORDS: dict[str, tuple[str, ...]] = {
 #: 与判据 4 的闭词表互补：判据 4 管"别承诺做不到的"，判据 6b 管"做到了别不吭声"
 #: （接回了变更却在 greeting/capabilities 里一个字不提 ⇒ 商家不知道能找生意管家办 = 白接）。
 CHANGE_CLAIM_WORDS: dict[str, tuple[str, ...]] = {
+    # issue #11079：AI 记忆自助能力要在能力文案里如实说出来
+    "memory_manage": ("我的记忆",),
     "notification_manage": ("标记已读", "标为已读", "全部已读"),
     # issue #8618：三条接回的变更能力必须在能力文案里如实说出来（接回了却不说 = 白接）。
     "customer_manage": ("改客户资料", "客户资料"),

@@ -412,6 +412,14 @@ class ProcessingPositionPayloadBuilder {
         if (rollCount != null) {
             calc.put("roll_count", rollCount);
         }
+        // ①c 主布用料（issue #11026）：工人计件只按**主布用料**算 —— 快照键 camelCase
+        //     `processingMeters`（= 主布行米数 / 基础 T，不含接高布带 / 绑带等额外用料）映射成
+        //     算料口径键 `processing_meters`（与 curtain_calc 输出 / routing.py::METER_KEYS 逐字同源）。
+        //     `fabric_meters`（Σ 面料行米数，含额外用料）照旧透传，但 routing 侧优先读主布键。
+        Object processingMeters = entry.get("processingMeters");
+        if (processingMeters != null) {
+            calc.put("processing_meters", processingMeters);
+        }
         // ② 该订单行是米类（判据见 isMeterBasedLine 的三段契约）⇒ 订单行数量即米数
         if (!calc.containsKey("fabric_meters") && isMeterBasedLine(entry)) {
             Object quantity = entry.get("quantity");

@@ -505,6 +505,23 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
     expect(measureSheets(document.createElement('div'), 128)).toBeNull()
   })
 
+  it('④ 续联单据（issue #11086：加工类型销售单后续联不重复抬头）超出一联 = 自然续印，不报「会被裁掉」', () => {
+    const stage = document.createElement('div')
+    const flow = stubSheet(250 * MM_TO_PX, 128 * MM_TO_PX)
+    flow.setAttribute('data-print-flow', 'continuous')
+    stage.appendChild(flow)
+    const check = measureSheets(stage, 128)
+    if (!check) throw new Error('量不到续联单据 ⇒ 判据无从取值')
+    expect(check.overflowSheets).toEqual([])
+    expect(check.overflowMm).toBeLessThanOrEqual(0)
+    expect(check.pages).toBe(2)
+
+    // 负控：没有续联标记的同高度仍按「被裁」判红（判据不是恒绿）
+    const fixed = document.createElement('div')
+    fixed.appendChild(stubSheet(250 * MM_TO_PX, 128 * MM_TO_PX))
+    expect(measureSheets(fixed, 128)?.overflowSheets).toEqual([1])
+  })
+
   it('🔴 溢出逐张具名（issue #7833）：多张（水洗唛按开数出纸）时点名第几张超出 —— 只报总高度不可行动', () => {
     const stage = document.createElement('div')
     // 3 张：第 1 张 60px（装得下）、第 2 张 400px（超 60mm 的可用高）、第 3 张 120px

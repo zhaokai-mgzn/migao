@@ -221,6 +221,13 @@ public class OrderDetailResponse {
     private String workOrderKind;
 
     /**
+     * 整卷面料批次是否已扫码登记出库（issue #11062）：无整卷行 ⇒ true；
+     * 有整卷行且未登记 ⇒ false（发货页据此前置拦住）。
+     */
+    @JsonProperty("full_roll_outbound_ready")
+    private Boolean fullRollOutboundReady;
+
+    /**
      * 订单明细列表
      */
     private List<OrderItemResponse> items;

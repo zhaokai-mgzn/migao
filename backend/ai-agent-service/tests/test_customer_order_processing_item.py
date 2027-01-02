@@ -132,7 +132,10 @@ class TestCustomerOrderPromptGrowthGuard:
     #   「移除 C 端短信验证码」—— 新增「轮次预算（一次抽全 / 缺失槽位合并问）」+「已给齐收货信息
     #   不再发 form 卡」+ 删除验证码步骤，实测 4948。删既有安全规则换空间会掉既有判据，
     #   故按守卫允许的「明确上调上限并说明理由」路径处理；再涨需先删旧内容。
-    MAX_LEN = 5000
+    # 2027-01-02 上调 5000 → 5200（issue #11079）：customer_order 承载 AI 记忆自助
+    #   （memory_manage 绑在本域）⇒ prompt 新增「AI 记忆（默认生效，无需顾客配置）」一节
+    #   （行为必需：查看/清空须确认、只碰本人）；实测 5147，按守卫要求明确上调并说明理由。
+    MAX_LEN = 5200
 
     def test_prompt_length_within_budget(self):
         n = len(CUSTOMER_ORDER_SYSTEM_PROMPT)

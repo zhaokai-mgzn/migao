@@ -147,6 +147,7 @@ class TestCriterion1EngineOutput:
 
         红证形态 = issue #4116：`_qty_for` 读 `meters` 而引擎返回 `fabric_meters`
         ⇒ 米类工序应做数量恒兜底（本断言在那种实现下 8.7 → 1.0 变红）。
+        米类数量取**主布用料** `processing_meters`（issue #11026：工人计件只按主布用料算）。
         """
         from app.tools.curtain_calc import build_quote
 
@@ -154,13 +155,28 @@ class TestCriterion1EngineOutput:
             window_width=3.0, window_height=2.6, mounting="s_hook",
             fabric_price=80, pleat_count=24, open_count=2,
         )
-        assert quote["fabric_meters"] > 0, f"引擎真产出异常，本用例前提不成立: {quote}"
+        assert quote["processing_meters"] > 0, f"引擎真产出异常，本用例前提不成立: {quote}"
 
         pos = _first_position(_post(client, [{**POSITION, "calc_info": quote}]))
-        assert pos["qty_by_operation"]["精裁-布"] == quote["fabric_meters"]
+        assert pos["qty_by_operation"]["精裁-布"] == quote["processing_meters"]
         assert pos["qty_by_operation"]["韩褶-布"] == 1.0  # 折 -> 幅（按套计）
         assert all(qty > 0 for qty in pos["qty_by_operation"].values())
-        assert pos["qty_source_by_operation"]["精裁-布"] == "fabric_meters"
+        assert pos["qty_source_by_operation"]["精裁-布"] == "processing_meters"
+
+    def test_piecework_meter_qty_uses_main_fabric_not_total(self, client):
+        """issue #11026：有额外用料（总用料 6.95 = 主布 6.3 + 布带 0.45 + 绑带 0.2）时，
+        米类工序应做数量（= 工人计件数量）只取主布用料 6.3，不取总用料 6.95。"""
+        calc = {"processing_meters": 6.3, "fabric_meters": 6.95}
+        pos = _first_position(_post(client, [{
+            **POSITION,
+            "operations": ["精裁-布", "布三边"],
+            "calc_info": calc,
+        }]))
+        assert pos["qty_by_operation"] == {"精裁-布": 6.3, "布三边": 6.3}
+        assert pos["qty_source_by_operation"] == {
+            "精裁-布": "processing_meters",
+            "布三边": "processing_meters",
+        }
 
 
 # ══════════════════════════════════════════════════════════════════════════

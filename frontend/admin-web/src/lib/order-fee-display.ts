@@ -479,8 +479,16 @@ export interface OrderFeeLine {
   unpricedLabel: string | null
   /** 人工改价（`fee_source=manual`）—— 与明细行同一标记 */
   manual: boolean
+  /** 组合那半（元）= 行加工费 − 手工行 − 特殊选项 − 拼色加价；无算式可编时展示它（不双算） */
+  baseAmount: number
   /** 本单手工加工费组合行（issue #9835 第 2 项；空数组 = 这一行没有手工行） */
   manualRows: ManualFeeDisplayRow[]
+  /** 特殊选项逐项行（issue #11035；空数组 = 这一行没有按套/开/米收的特殊选项） */
+  specialOptionRows: SpecialOptionDisplayRow[]
+  /** 拼色加价（元；0 = 这一行没有这一笔，不渲染该行） */
+  mixedColorSurcharge: number
+  /** 拼色加价算式（`1.375 米 × ¥2.40/米`） */
+  mixedColorSurchargeExpr: string
 }
 
 /** 订单级费用构成的**判定结果**（页面据它渲染；判据可脱离页面断言） */
@@ -560,6 +568,12 @@ export function buildOrderFeeComposition(
     if (amount === 0 && isFabricSaleLine(row?.processingInfo)) return
     const label = typeof row?.productName === 'string' && row.productName !== '' ? row.productName : `第 ${index + 1} 行`
     const unpricedLabel = unpriced ? unpricedCombinationLabel(detail ?? undefined) : null
+    // issue #11035：行金额（`processingFee`）= 组合那半 + 手工行 + 特殊选项 + 拼色加价
+    // ⇒ 展示面必须把**每一段**都列出来（否则合计对、逐行却缺一笔，商家对不上账）。
+    const feeDisplay = buildFeeDetailDisplay({
+      processingFee: amount,
+      processingFeeDetail: (detail ?? null) as Record<string, unknown> | null,
+    })
     if (unpricedLabel !== null && !unpricedLabels.includes(unpricedLabel)) {
       unpricedLabels.push(unpricedLabel)
     }
@@ -571,7 +585,11 @@ export function buildOrderFeeComposition(
       unpriced,
       unpricedLabel,
       manual: detail?.fee_source === 'manual',
+      baseAmount: feeDisplay.baseAmount,
       manualRows: manualFeeRowsOf(detail),
+      specialOptionRows: feeDisplay.specialOptionRows,
+      mixedColorSurcharge: feeDisplay.mixedColorSurcharge,
+      mixedColorSurchargeExpr: feeDisplay.mixedColorSurchargeExpr,
     })
   })
 

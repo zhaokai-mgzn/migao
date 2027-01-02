@@ -171,6 +171,8 @@ export default function ShipOrder() {
   // 🔴 不再按 `order.processingItems` 推（那只覆盖「含加工项」一半 ⇒ 卖布单**完全不拦**，
   // 用户填完整张表单、提交时才撞服务端那句「须先完成出库作业单的裁剪与打包报工」）。
   const needsWorkOrder = workOrderKindOf(order ?? {}) !== null
+  // 整卷面料（issue #11062）：工人未扫码逐卷登记批次出库前，不允许发货。
+  const fullRollBlocked = order?.full_roll_outbound_ready === false
 
   // 作业单状态查询：仅「可发货状态 + 需要作业单」的订单需要（其余短路为已检查）
   useEffect(() => {
@@ -416,6 +418,18 @@ export default function ShipOrder() {
     return (
       <div className="p-6 flex items-center justify-center min-h-[400px]">
         <Loading size="lg" text="加载订单详情..." />
+      </div>
+    )
+  }
+  // 整卷面料（issue #11062）：必须先由工人扫面料单整单码、逐卷登记批次出库，才能发货。
+  // 先于「作业单未完成」判据：整卷面料单本身没有工序，用专属文案告诉商家该去扫码。
+  if (fullRollBlocked) {
+    return (
+      <div className="p-6 text-center py-12" data-testid="ship-full-roll-blocked">
+        <p className="text-neutral-500 mb-4">
+          整卷面料的批次还没有登记出库：请让工人先扫「面料单」上的整单二维码，按卷指定布料批次并登记出库，再回来发货。
+        </p>
+        <Button onClick={() => router.push(`/orders/${order.id}`)}>返回订单详情</Button>
       </div>
     )
   }

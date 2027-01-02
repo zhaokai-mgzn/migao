@@ -59,6 +59,8 @@ REAL_AGENT_INTENT_MAPS = {
         "processing_order_update": "order",
         # 定时提醒域（issue #6486 包 2，仅 mibao；#6514 补登记 schema）
         "scheduled_task_manage": "scheduled_task",
+        # AI 记忆自助（issue #11079）：B 端路由目的地 = staff
+        "memory_manage": "staff",
     },
     "xiaobu": {
         "after_sales": "aftersales", "after_sales_create": "aftersales",
@@ -74,6 +76,8 @@ REAL_AGENT_INTENT_MAPS = {
         "quote": "quote", "role_manage": "data",
         "session_manage": "data", "staff_manage": "data",
         "statistics": "data", "system_settings": "data",
+        # AI 记忆自助（issue #11079）：C 端路由目的地 = customer_order（route_key=order）
+        "memory_manage": "order",
     },
 }
 
@@ -98,6 +102,8 @@ class TestSchemaIntentOwnership:
             "order_create", "order_query", "permission_manage", "processing_manage",
             "product_inquiry", "role_manage", "session_manage",
             "staff_manage", "statistics", "system_settings",
+            # issue #11079：AI 记忆自助（双端可达）
+            "memory_manage",
             # 仅 mibao（finance + 加工单域 3 个 + 定时提醒 1 个）
             "finance", "processing_order_generate", "processing_order_query",
             "processing_order_update", "scheduled_task_manage",
