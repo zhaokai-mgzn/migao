@@ -20,7 +20,7 @@ import { stripTsComments } from '../../scripts/print-doc-zero-fallback-scan.mjs'
 const ROOT = process.cwd()
 
 export const FEE_DOCS = [
-  'src/components/orders/QuotationDoc.tsx',
+  'src/lib/quotation-detail-rows.ts',
   'src/components/orders/SalesDoc.tsx',
 ] as const
 

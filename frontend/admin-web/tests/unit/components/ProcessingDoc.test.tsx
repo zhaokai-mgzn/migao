@@ -863,8 +863,64 @@ describe('ProcessingDoc 用料项目 / 用料数量（issue #11061）', () => {
   })
 })
 
+describe('ProcessingDoc 用料项目 / 用料数量与报价单对齐（issue #11069）', () => {
+  it('与报价单同源：主布 → 加工费 → 手工费用 → 余料带回置底', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder({
+          items: [
+            buildItem({
+              quantity: 7.3,
+              processingFee: 179,
+              processingInfo: {
+                curtainType: '布帘',
+                craft: '韩褶',
+                cuttingMode: '定高买宽',
+                colorName: '米白',
+                doorWidth: '2.8米',
+                componentRole: '主布',
+                fabric_meters: 7.1,
+                calcExtras: [
+                  { type: 'extra_material', label: '绑带', extra_meters: 0.4 },
+                ],
+                processingFeeDetail: {
+                  composition: '定型+韩褶',
+                  items: ['定型', '韩褶'],
+                  unit_price: 10,
+                  meters: 7,
+                  amount: 70,
+                  special_options: [
+                    { name: '余料带回-布', sets: 1, unit: '套', amount: 9, quantity: 1, unit_price: 9 },
+                  ],
+                  special_options_total: 9,
+                  manual_fee_rows: [
+                    { name: '安装费', quantity: 2, unit: '套', unit_price: 50, amount: 100 },
+                  ],
+                  manual_fee_total: 100,
+                  fee_source: 'matched',
+                },
+              },
+            }),
+          ],
+        })}
+        processingOrder={buildProcessingOrder()}
+      />
+    )
+    const rows = Array.from(doc()!.querySelectorAll('.processing-data-row')).map((tr) =>
+      Array.from(tr.querySelectorAll('td')).map((td) => td.textContent?.trim() ?? '')
+    )
+    expect(rows.map((cells) => (cells.length === 8 ? [cells[4], cells[5]] : [cells[0], cells[1]]))).toEqual([
+      ['主布', '6.7米'],
+      ['加工费', '7米'],
+      ['绑带', '0.4米'],
+      ['安装费', '2套'],
+      ['余料带回-布', '1套'],
+    ])
+  })
+})
+
 describe('ProcessingDoc 用料列单位（issue #6901 / #10024）', () => {
-  it('🔴 用料数量值随行单位：快照 `unit` 是套 ⇒ 表头固定「用料数量」、值为「2套」', () => {
+  it('🔴 用料数量值与报价单同格式：快照 `unit` 是套也按报价单显示「2米」', () => {
     render(
       <ProcessingDoc
         order={buildOrder({ items: [buildItem({ quantity: 2 })] })}
@@ -882,7 +938,7 @@ describe('ProcessingDoc 用料列单位（issue #6901 / #10024）', () => {
     const cells = Array.from(doc()!.querySelectorAll('.processing-data-row td')).map(
       (td) => td.textContent?.trim() ?? ''
     )
-    expect(cells[PROCESSING_DOC_COLUMNS.indexOf('用料数量')]).toBe('2套')
+    expect(cells[PROCESSING_DOC_COLUMNS.indexOf('用料数量')]).toBe('2米')
   })
 
   it('🔴 单位未采集（快照无 `unit`）⇒ 表头固定「用料数量」、值默认带「米」', () => {
