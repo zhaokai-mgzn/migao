@@ -135,7 +135,8 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
     col('spec', '门幅货号'),
     col('material', '用料项目'),
     col('meters', '用料数量'),
-    col('fee', '费用'),
+    col('unitPrice', '单价'),
+    col('subtotal', '小计'),
     EXTRA.setLabel,
     EXTRA.paymentQr,
     EXTRA.installRoom,
@@ -215,7 +216,6 @@ const QUOTATION_FIELD_ALIASES: Record<string, string> = {
   'col.code': 'col.spec',
   'col.color': 'col.spec',
   'col.doorWidth': 'col.spec',
-  'col.unitPrice': 'col.fee',
 }
 
 const PROCESSING_FIELD_ALIASES: Record<string, string> = {

@@ -193,7 +193,8 @@ const QUOTATION_COLUMN_META: {
   { key: 'spec', label: '门幅货号', width: 18 },
   { key: 'material', label: '用料项目', width: 11 },
   { key: 'meters', label: '用料数量', width: 9 },
-  { key: 'fee', label: '费用', width: 22 },
+  { key: 'unitPrice', label: '单价', width: 10, align: 'right', nowrap: true },
+  { key: 'subtotal', label: '小计', width: 12, align: 'right', nowrap: true },
 ]
 
 type QuotationColumn = (typeof QUOTATION_COLUMN_META)[number] & { pct: number }
@@ -214,7 +215,8 @@ const FABRIC_QUOTATION_COLUMN_META: {
   { key: 'spec', label: '门幅货号', width: 30 },
   { key: 'material', label: '用料项目', width: 12 },
   { key: 'meters', label: '用料数量', width: 16 },
-  { key: 'fee', label: '费用', width: 32 },
+  { key: 'unitPrice', label: '单价', width: 14, align: 'right', nowrap: true },
+  { key: 'subtotal', label: '小计', width: 18, align: 'right', nowrap: true },
 ]
 
 /** 温馨提示常量（照参照物口径逐字，勿改写） */
@@ -608,16 +610,6 @@ function SetBlock({
         ? roundMoney(mainMeters * unitPrice)
         : null
       : roundMoney(totalFabricAmount - extraAmounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0))
-  const feeText = (
-    meters: number | null,
-    unit: string,
-    price: number | null,
-    amount: number | null
-  ): string => {
-    const fee = amount === null ? QUOTATION_DOC_MISSING : moneyWithUnit(amount)
-    if (meters === null || price === null) return amount === 0 ? moneyWithUnit(0) : fee
-    return `${formatMeters(meters)}${unit} × ${formatAmount(price)} = ${fee}`
-  }
   const rollNote = fabric ? fabricRollNote(item) : ''
   const mainMetersText =
     mainMeters === null
@@ -630,13 +622,15 @@ function SetBlock({
       key: 'main',
       label: fabric ? '面料' : '主布',
       text: mainMetersText,
-      fee: feeText(mainMeters, '米', unitPrice, mainAmount),
+      price: unitPrice,
+      amount: mainAmount,
     },
     ...extraMaterials.map((row, index) => ({
       key: row.key,
       label: row.label,
       text: `${formatMeters(row.meters)}米`,
-      fee: feeText(row.meters, '米', unitPrice, extraAmounts[index]),
+      price: unitPrice,
+      amount: extraAmounts[index],
     })),
   ]
   // issue #11044：不再印「加工费 / 特殊加工 / 其他费用」汇总行，改为逐项目列出
@@ -648,13 +642,14 @@ function SetBlock({
     ? feeDetail.items.filter((name): name is string => typeof name === 'string').join('+')
     : ''
   const combinationLabel = composition || itemNames
-  const feeRows: { key: string; label: string; text: string; fee: string }[] = []
+  const feeRows: { key: string; label: string; text: string; price: number | null; amount: number | null }[] = []
   if (combinationLabel !== '' || combinationFee !== 0) {
     feeRows.push({
       key: 'processing-combination',
       label: '加工费',
       text: detailMeters === null ? QUOTATION_DOC_MISSING : `${formatMeters(detailMeters)}米`,
-      fee: feeText(detailMeters, '米', detailUnitPrice, combinationFee),
+      price: detailUnitPrice,
+      amount: combinationFee,
     })
   }
   specialFees.forEach((row, rowIndex) => {
@@ -664,7 +659,8 @@ function SetBlock({
       key: `special-${rowIndex}`,
       label: row.name,
       text: `${formatMeters(quantity)}${row.unit}`,
-      fee: feeText(quantity, row.unit, row.unit_price, row.amount),
+      price: row.unit_price,
+      amount: row.amount,
     })
   })
   if (specialFees.length === 0 && specialFee !== 0) {
@@ -672,7 +668,8 @@ function SetBlock({
       key: 'special-fallback',
       label: '特殊加工',
       text: QUOTATION_DOC_MISSING,
-      fee: moneyWithUnit(specialFee),
+      price: null,
+      amount: specialFee,
     })
   }
   manualFeeRows.forEach((row, rowIndex) => {
@@ -683,7 +680,8 @@ function SetBlock({
         row.quantity === null
           ? QUOTATION_DOC_MISSING
           : `${formatMeters(row.quantity)}${row.unit}`,
-      fee: feeText(row.quantity, row.unit, row.unitPrice, row.amount),
+      price: row.unitPrice,
+      amount: row.amount,
     })
   })
   if (manualFeeRows.length === 0 && manualFeeTotal !== 0) {
@@ -691,7 +689,8 @@ function SetBlock({
       key: 'manual-fallback',
       label: '其他费用',
       text: QUOTATION_DOC_MISSING,
-      fee: moneyWithUnit(manualFeeTotal),
+      price: null,
+      amount: manualFeeTotal,
     })
   }
   // 布料行不涉及加工费 / 特殊加工 / 自定义费用（issue #11051）：整单布料时清空这些费用行
@@ -700,10 +699,10 @@ function SetBlock({
   const combinationRow = feeRows.find((row) => row.key === 'processing-combination')
   const remainingFeeRows = feeRows.filter((row) => row.key !== 'processing-combination')
   const detailRows = [
-    ...materialLines.slice(0, 1).map((material) => ({ material, fee: material.fee })),
-    ...(combinationRow ? [{ material: combinationRow, fee: combinationRow.fee }] : []),
-    ...materialLines.slice(1).map((material) => ({ material, fee: material.fee })),
-    ...remainingFeeRows.map((row) => ({ material: row, fee: row.fee })),
+    ...materialLines.slice(0, 1).map((material) => ({ material, price: material.price, amount: material.amount })),
+    ...(combinationRow ? [{ material: combinationRow, price: combinationRow.price, amount: combinationRow.amount }] : []),
+    ...materialLines.slice(1).map((material) => ({ material, price: material.price, amount: material.amount })),
+    ...remainingFeeRows.map((row) => ({ material: row, price: row.price, amount: row.amount })),
   ]
   // 本套金额 = 累计本套小计（每套一行；行小计与段头同一口径）
   const setSubtotal = paperLineSubtotal(item)
@@ -787,7 +786,12 @@ function SetBlock({
               }
             >
               {columns.map((column) => {
-                if (column.key === 'material' || column.key === 'meters' || column.key === 'fee') {
+                if (
+                  column.key === 'material' ||
+                  column.key === 'meters' ||
+                  column.key === 'unitPrice' ||
+                  column.key === 'subtotal'
+                ) {
                   return (
                     <DocTd
                       key={column.key}
@@ -799,7 +803,13 @@ function SetBlock({
                         ? detail.material?.label ?? ''
                         : column.key === 'meters'
                           ? detail.material?.text ?? ''
-                          : detail.fee}
+                          : column.key === 'unitPrice'
+                            ? detail.price === null
+                              ? QUOTATION_DOC_MISSING
+                              : formatAmount(detail.price)
+                            : detail.amount === null
+                              ? QUOTATION_DOC_MISSING
+                              : moneyWithUnit(detail.amount)}
                     </DocTd>
                   )
                 }
