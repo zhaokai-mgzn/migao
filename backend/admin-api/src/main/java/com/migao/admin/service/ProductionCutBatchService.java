@@ -46,6 +46,8 @@ public class ProductionCutBatchService {
 
     /** 幂等端点标识（与控制器路径逐字一致）。 */
     public static final String ENDPOINT_CUT_BATCH_REPORT = "POST /api/worker/production/cut-batch/report";
+    /** 整卷面料单扫码出库端点（issue #11062）。 */
+    public static final String ENDPOINT_FULL_ROLL_OUTBOUND = "POST /api/worker/production/cut-batch/full-roll-outbound";
 
     /** 车间工位分组（schema：裁剪/车位/后道/其他）。 */
     private static final String CUT_GROUP = "裁剪";
@@ -63,6 +65,7 @@ public class ProductionCutBatchService {
     private final ProcessingSetReadService processingSetReadService;
     private final ProductionService productionService;
     private final ClientRequestIdService clientRequestIdService;
+    private final FullRollOutboundService fullRollOutboundService;
 
     /** 批次结清终态守卫（V277 / issue #10745）：已结清批次不能再裁剪报工；未接线 ⇒ 跳过。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -87,6 +90,10 @@ public class ProductionCutBatchService {
         // 规格与批次都走既有单一取数（ProductionService#orderSpecByItemId + stampBatchAssignments），
         // 不在这里另写第二份口径；读不到订单/规格时降级为空，不拦裁剪清单。
         Order order = orderOf(po, tenantId);
+        // 整卷面料单（issue #11062）：无裁剪工序，走「按卷指定批次 → 登记出库」的专用读面/写面。
+        // 混合单（整卷 + 散剪）不能提前 return：下面还要返回散剪行的裁剪工序。
+        Map<String, Object> fullRollData = order != null && fullRollOutboundService.isFullRoll(po, tenantId)
+                ? fullRollOutboundService.read(po, order, tenantId) : null;
         Map<String, Map<String, Object>> specByItemId = order == null
                 ? Map.of() : productionService.orderSpecByItemId(order, tenantId);
         if (specByItemId == null) {
@@ -200,6 +207,21 @@ public class ProductionCutBatchService {
         result.put("sets", setViews);
         result.put("summary", summary);
         result.put("worker_operations", workerOps);
+        if (fullRollData != null) {
+            boolean hasCut = setViews.stream().anyMatch(view -> {
+                Object ops = view.get("cut_operations");
+                return ops instanceof List<?> list && !list.isEmpty();
+            });
+            if (!hasCut) {
+                // 纯整卷（无裁剪工序）：直接返回整卷出库读面（mode=full_roll）。
+                return fullRollData;
+            }
+            // 混合单：既有裁剪工序 + 整卷按卷批次出库，同一张面料单一次扫码处理。
+            result.put("mode", "mixed");
+            result.put("full_roll_items", fullRollData.get("full_roll_items"));
+            result.put("outbound_registered", fullRollData.get("outbound_registered"));
+            result.put("outbound_no", fullRollData.get("outbound_no"));
+        }
         return result;
     }
 
@@ -316,6 +338,34 @@ public class ProductionCutBatchService {
         log.info("[整单批量裁剪报工] tenantId={}, po={}, sets={}, operations={}, worker={}",
                 tenantId, po.getProcessingOrderNo(), uniqueSetIds.size(), applyItems.size(),
                 identity.workerId());
+        return result;
+    }
+
+    /**
+     * 整卷面料单扫码出库（issue #11062）：工人按卷指定批次后登记出库。
+     * 幂等键、短码校验、工人身份与订单归属都沿用整单报工的同一套；订单保持待发货。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> reportFullRoll(String rawCode,
+                                              List<FullRollOutboundService.RollSelection> rolls,
+                                              Long tenantId, WorkerIdentity identity,
+                                              String clientRequestId) {
+        if (!clientRequestIdService.claim(tenantId, clientRequestId, ENDPOINT_FULL_ROLL_OUTBOUND)) {
+            return productionService.replayFirstResult(tenantId, clientRequestId);
+        }
+        if (identity == null) {
+            throw BusinessException.authFailed("尚未登录工人身份，请先用工号 + PIN 登录后再登记出库");
+        }
+        ProcessingOrder po = requireBatchOrder(rawCode, tenantId);
+        Order order = productionService.resolveOrder(po.getOrderId(), tenantId);
+        if (order == null) {
+            throw BusinessException.notFound("订单");
+        }
+        Map<String, Object> result = fullRollOutboundService.register(po, order, rolls, identity, tenantId);
+        clientRequestIdService.complete(tenantId, clientRequestId, result);
+        log.info("[整卷面料单扫码出库] tenantId={}, po={}, rolls={}, worker={}",
+                tenantId, po.getProcessingOrderNo(),
+                result.get("registered_rolls"), identity.workerId());
         return result;
     }
 

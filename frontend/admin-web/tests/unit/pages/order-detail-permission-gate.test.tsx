@@ -95,6 +95,7 @@ vi.mock('@/components/orders', () => ({
   QuotationDoc: () => null,
   ProcessingDoc: () => null,
   SalesDoc: () => null,
+  ProcessingSalesDoc: () => null,
   OrderUrgencyPanel: () => null,
   PrintDocPreview: () => null,
 }))

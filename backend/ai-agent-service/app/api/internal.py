@@ -725,8 +725,10 @@ async def craft_calc(
     fail-closed（三处，均**不静默**）：
     ① `mounting` 非韩褶（褶数法不适用）⇒ 400；
     ② 档位低于行业下限 ⇒ 400；
-    ③ **拼色命中纸表未登记的拼次**（如 `拼3次`）⇒ 400 `MIXED_PER_FOLD_NOT_REGISTERED`
+    ③ **拼色款式命中纸表未登记的拼次**（如 `拼3次`）⇒ 400 `MIXED_PER_FOLD_NOT_REGISTERED`
     —— 不插值、不退回单色系数（那是发明口径）。
+    ⚠️ 缺口只在 `style == 拼色` 时成立（issue #10980）：单色款式下 `拼N次` 按 R3 走单色公式
+    （只进工序/计件，没有配布段），不得被拼色配布表拦截。
 
     `config`（issue #4528 = 包 E）：**租户级**算料公式参数，由 admin-api 从
     `craft_calc_configs` 读出后随请求传来；缺省 ⇒ 引擎默认值（未配置租户口径一字不变）。
@@ -776,8 +778,9 @@ async def craft_calc(
         )
     # 拼色缺口判定**先于**算料：纸表只有「1个折 0.65 / 2个折 1.2」两行，
     # `拼3次` 是表外项 ⇒ 不猜、不插值，显式报缺口（issue #4421 边界）。
+    # ⚠️ 只对拼色款式生效（issue #10980）：单色下 `拼N次` 走单色公式，不查配布表。
     # ⚠️ 传 `config`（issue #4528）：已登记档位由**该租户的配置**决定，不是模块常量。
-    gap = curtain_calc.mixed_patch_gap(request.special_options, config)
+    gap = curtain_calc.mixed_patch_gap(request.style, request.special_options, config)
     if gap:
         raise HTTPException(
             status_code=400,
@@ -786,9 +789,9 @@ async def craft_calc(
                 "error": {
                     "code": "MIXED_PER_FOLD_NOT_REGISTERED",
                     "message": (
-                        f"特殊选项「{gap}」的拼色用料系数纸表未登记（已登记："
+                        f"拼色款式下特殊选项「{gap}」的配布长度未登记（已登记："
                         f"{'/'.join(f'拼{n}次' for n in sorted(curtain_calc.MIXED_COLOR_PATCH_METERS_BY_TIMES))}）——"
-                        "不插值、不按单色系数估算，请先裁定该拼次的每折吃布（米/折）"
+                        "不插值、不按单色估算，请先在算料口径里补登该拼次的配布长度（米）"
                     ),
                 },
             },

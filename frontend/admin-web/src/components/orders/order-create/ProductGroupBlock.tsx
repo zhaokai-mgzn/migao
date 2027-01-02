@@ -26,6 +26,7 @@ import { positiveOrNull } from '@/lib/order-create/calc'
 import { FabricRow } from '@/components/orders/order-create/FabricRow'
 import { CollapsibleHeader } from '@/components/orders/order-create/WizardStep'
 import { Label } from '@/components/orders/order-create/primitives'
+import { type SellingMethod } from '@/types'
 
 export interface ProductGroupBlockProps {
   index: number
@@ -69,6 +70,8 @@ export interface ProductGroupBlockProps {
   /** 布料行（无部位）的 米数 / 单价 回调（issue #4493） */
   onChangeQty: (lineId: string, qty: number) => void
   onChangePrice: (lineId: string, price: number) => void
+  /** 布料行售卖方式（issue #11055）：散剪 / 整卷 —— 驱动录入面与 payload 口径 */
+  onChangeSellingMethod: (lineId: string, method: SellingMethod) => void
   /** issue #10894：打开「查看用料和加工项推导」弹窗（入口在净尺寸窗高后面） */
   onOpenInference?: (lineId: string) => void
   /**
@@ -116,6 +119,7 @@ export function ProductGroupBlock({
   renderPosition,
   onChangeQty,
   onChangePrice,
+  onChangeSellingMethod,
   onOpenInference,
   onChangeRollCount,
   onChangeRollLength,
@@ -194,7 +198,7 @@ export function ProductGroupBlock({
               const picked = skuOptions.find((sku) => String(sku.id) === e.target.value)
               if (picked) onSelectSku(picked)
             }}
-            className={cn(SELECT_CONTROL, 'w-full min-w-0')}
+            className={cn(SELECT_CONTROL, 'w-full min-w-[35ch]')}
           >
             {group.selectedSku === null && <option value="">请选择规格</option>}
             {skuOptions.map((sku) => (
@@ -219,7 +223,7 @@ export function ProductGroupBlock({
           aria-label="门幅/规格"
           disabled
           value=""
-          className={cn(SELECT_CONTROL, 'w-full min-w-0')}
+          className={cn(SELECT_CONTROL, 'w-full min-w-[35ch]')}
         >
           <option value="">请先选择颜色 / 规格</option>
         </select>
@@ -265,56 +269,34 @@ export function ProductGroupBlock({
             {errors[`line_${firstLine.id}_product`]}
           </p>
         )}
-        {/* issue #10860（用户裁定）：进入新增订单页面默认展示「用料」模块 —— 用料 / 米数 / 费用小计 */}
+        {/* issue #10860（用户裁定）：进入新增订单页面默认展示「用料」模块 —— 用料 / 用料米数（issue #10940 去掉费用小计） */}
         <div className="mt-4 border-t border-neutral-100 pt-2" data-testid="empty-material-module">
           <div className="flex items-center gap-2 py-2.5">
             <span className="text-sm font-medium text-neutral-700 shrink-0">用料</span>
           </div>
           <div
             data-testid="spec-input-row"
-            className="grid grid-cols-1 gap-x-2 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]"
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
           >
-            <div>
+            <div className="sm:shrink-0">
               <Label required>门幅/规格</Label>
               <select
                 data-testid="sku-select"
                 aria-label="门幅/规格"
                 disabled
                 value=""
-                className={cn(SELECT_CONTROL, 'w-full min-w-0')}
+                className={cn(SELECT_CONTROL, 'w-full min-w-[35ch]')}
               >
                 <option value="">请先选择商品</option>
               </select>
             </div>
-            <div>
+            <div className="min-w-0 sm:flex-1">
               <Label required>用料米数</Label>
               <NumberInput
                 value={firstLine.quantity}
                 onChange={(next) => onChangeQty(firstLine.id, next ?? 0)}
                 decimals={3}
                 aria-label="用料米数"
-                className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-              />
-            </div>
-            <div>
-              <Label required>费用小计</Label>
-              <NumberInput
-                value={Number(
-                  (
-                    (Number.isFinite(Number(firstLine.quantity)) ? Number(firstLine.quantity) : 0) *
-                    (Number.isFinite(Number(firstLine.unitPrice)) ? Number(firstLine.unitPrice) : 0)
-                  ).toFixed(2)
-                )}
-                onChange={(next) => {
-                  const qty = Number(firstLine.quantity)
-                  const subtotal = next
-                  onChangePrice(
-                    firstLine.id,
-                    subtotal == null ? 0 : qty > 0 ? Number((subtotal / qty).toFixed(6)) : subtotal
-                  )
-                }}
-                decimals={2}
-                aria-label="费用小计"
                 className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
               />
             </div>
@@ -587,18 +569,27 @@ export function ProductGroupBlock({
                         </div>
                         {errHeight && <p className="mt-1 text-sm text-red-600">{errHeight}</p>}
                       </div>
-                      {/* issue #10894：推导入口放在「净尺寸」窗高输入框后面 */}
-                      {onOpenInference && (
-                        <button
-                          type="button"
-                          data-testid="order-inference-entry"
-                          onClick={() => onOpenInference(first.id)}
-                          className="shrink-0 pb-2 text-xs text-neutral-400 hover:text-neutral-600 underline-offset-2 hover:underline"
+                      {/* issue #10905：按宽高推导出的加工项（超高 / 超宽 / 倒幅…）放在推导入口**上方**；
+                          入口与「窗高」输入框底部对齐（size-row 为 items-end，右侧用纵向栈收口）。
+                          不再加 `pb-2` —— 那会把入口文字顶到输入框底边之上。 */}
+                      {(onOpenInference || sizeAutoBadges) && (
+                        <div
+                          data-testid="size-inference-stack"
+                          className="flex shrink-0 flex-col items-start justify-end gap-1"
                         >
-                          查看用料和加工项推导
-                        </button>
+                          {sizeAutoBadges}
+                          {onOpenInference && (
+                            <button
+                              type="button"
+                              data-testid="order-inference-entry"
+                              onClick={() => onOpenInference(first.id)}
+                              className="shrink-0 text-xs text-neutral-400 hover:text-neutral-600 underline-offset-2 hover:underline"
+                            >
+                              查看用料和加工项推导
+                            </button>
+                          )}
+                        </div>
                       )}
-                      {sizeAutoBadges}
                     </div>
                   )}
                   {/* issue #10763：成品帘提示语按用户要求移除（布料说明保留） */}
@@ -628,6 +619,7 @@ export function ProductGroupBlock({
             specPicker={specPicker}
             onChangeQty={(q) => onChangeQty(group.lines[0].id, q)}
             onChangePrice={(v) => onChangePrice(group.lines[0].id, v)}
+            onChangeSellingMethod={(m) => onChangeSellingMethod(group.lines[0].id, m)}
             onChangeRollCount={(n) => onChangeRollCount(group.lines[0].id, n)}
             onChangeRollLength={(n) => onChangeRollLength(group.lines[0].id, n)}
           />

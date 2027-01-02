@@ -1442,5 +1442,28 @@ class ProcessingFeeCalculatorTest {
                     assertThat(option.priced()).isTrue();
                 });
     }
+    @Test
+    @DisplayName("#10908 本单特殊选项单位/数量可改：覆盖目录口径，小计按覆盖值")
+    void specialOptionOverrideUnitAndQuantity() {
+        Map<String, Object> info = processingInfo(new BigDecimal("12.30"), "韩褶");
+        info.put("openCount", 2);
+        info.put("specialOptions", List.of("加铅块"));
+        info.put("specialOptionOverrides",
+                Map.of("加铅块", Map.of("unit", "开", "quantity", new BigDecimal("3"))));
 
+        ProcessingFeeCalculator.Fee fee = computeWithOptionUnit(info, "加铅块", "6.00", "套");
+
+        assertThat(fee.specialOptionsTotal()).isEqualByComparingTo("18.00");
+        assertThat(fee.specialOptions()).singleElement().satisfies(option -> {
+            assertThat(option.unit()).isEqualTo("开");
+            assertThat(option.billing()).isEqualTo(ProcessingFeeCalculator.BILLING_PER_OPEN);
+            assertThat(option.quantity()).isEqualByComparingTo("3");
+            assertThat(option.amount()).isEqualByComparingTo("18.00");
+        });
+        // 非法覆盖（数量 0）⇒ 丢弃覆盖，回落目录口径（开 = openCount 2）
+        info.put("specialOptionOverrides", Map.of("加铅块", Map.of("unit", "开", "quantity", "0")));
+        ProcessingFeeCalculator.Fee fallback = computeWithOptionUnit(info, "加铅块", "6.00", "套");
+        assertThat(fallback.specialOptions()).singleElement().satisfies(option ->
+                assertThat(option.quantity()).isEqualByComparingTo("2"));
+    }
 }

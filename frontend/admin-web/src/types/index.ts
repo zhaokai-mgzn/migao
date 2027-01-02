@@ -2177,6 +2177,11 @@ export interface Order {
    * ⇒ 在这里声明成 camelCase 会让整条读面静默失效（生成作业单入口永不出现）。
    */
   work_order_kind?: 'processing' | 'outbound' | null
+  /**
+   * 整卷面料批次是否已扫码登记出库（issue #11062；后端键 `full_roll_outbound_ready`）。
+   * false ⇒ 发货页必须拦住，等工人整单扫码逐卷指定批次后再发货。
+   */
+  full_roll_outbound_ready?: boolean
   // 🔴 issue #7110：`paymentDeadline`（支付截止时间）**已删** —— 系统没有这个真值源：
   // `orders` 无该列、无任何写入点、也没有「超时未付 ⇒ 自动取消」的规则 ⇒ 详情页那个
   // 「支付倒计时」**从来没有渲染过**（前置判断恒为假）。按幽灵字段撤下；
@@ -2702,6 +2707,10 @@ export interface SystemSettings {
    * ⚠️ 前端**不自己写正则**：非法 / 被占用 / 保留字一律由服务端 422 的 message 说明原因。
    */
   code?: string
+  /** 企业编码是否已使用过唯一一次修改机会（issue #10996） */
+  codeEditUsed?: boolean
+  /** 当前用户是否可修改企业编码（超级管理员且尚未使用过修改机会） */
+  codeEditable?: boolean
 }
 
 /**
@@ -3980,6 +3989,8 @@ export interface BatchRemaining {
   dyeLot?: string | null
   receivedDate?: string
   unitCost?: string | null
+  /** 每卷米数（批次入库时录入；整卷下单的默认卷长来源，issue #11080） */
+  rollLengthM?: number | null
   /** 批次行上的原始入库量（不可变） */
   inboundMeters: string
   /** 已派工消耗净额（正数） */
@@ -4633,6 +4644,8 @@ export interface OutboundOrderItem {
   locationId?: number | null
   /** 仓位号（成品行；布料行为空） */
   binCode?: string | null
+  /** 整卷面料出库批次号（issue #11062；非整卷行 / 旧行为空） */
+  batchNo?: string | null
   quantity: number
   /** m = 米 / set = 套 */
   unit: string

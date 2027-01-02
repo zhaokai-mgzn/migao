@@ -59,6 +59,9 @@ public class Tenant {
      */
     private Boolean batchDispatchEnabled;
 
+    /** 企业编码是否已使用过唯一一次修改机会（issue #10996；V281，默认 FALSE） */
+    private Boolean codeEditUsed;
+
     @TableField(typeHandler = com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler.class)
     private Object authConfig;
 

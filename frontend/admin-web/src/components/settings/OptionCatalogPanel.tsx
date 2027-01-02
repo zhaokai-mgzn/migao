@@ -49,6 +49,55 @@ function priceText(group: SpecialOptionGroup): string {
   return `¥${Number(group.customer_unit_price).toFixed(2)}/${unitOf(group)}`
 }
 
+/**
+ * 开关式按钮（与员工列表「状态」列同款胶囊滑块）+ 当前状态文案。
+ * 列标题不是布尔定义（「下单可选」≠「是否可选」，「专属水洗唛」≠「是否打印」），
+ * 故保留文字说明开关此刻代表的状态，只留裸开关会丢语义。
+ */
+function StateSwitch({
+  checked,
+  label,
+  ariaLabel,
+  testId,
+  disabled,
+  onToggle,
+}: {
+  checked: boolean
+  label: string
+  ariaLabel: string
+  testId: string
+  disabled: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      data-write-exit="special-options"
+      disabled={disabled}
+      onClick={onToggle}
+      className="inline-flex items-center gap-2 whitespace-nowrap rounded text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:opacity-50"
+    >
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+          checked ? 'bg-primary-600' : 'bg-neutral-300'
+        }`}
+      >
+        <span
+          className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+            checked ? 'translate-x-6' : 'translate-x-1'
+          }`}
+        />
+      </span>
+      <span className={checked ? 'text-neutral-900' : 'text-neutral-500'}>{label}</span>
+    </button>
+  )
+}
+
 export default function OptionCatalogPanel() {
   const { has } = usePermission()
   const canManage = has('processing:manage')
@@ -279,7 +328,7 @@ export default function OptionCatalogPanel() {
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="list-table w-full border-collapse" data-testid="option-catalog-table">
+          <table className="list-table mt-3 w-full border-collapse" data-testid="option-catalog-table">
             <thead>
               <tr className="border-b border-neutral-200 bg-neutral-50/60">
                 <th className="whitespace-nowrap px-4 py-3 text-left text-sm font-semibold text-neutral-900">
@@ -324,16 +373,20 @@ export default function OptionCatalogPanel() {
                 const busy = busyKey === group.key
                 const editing = editingKey === group.key
                 const label = group.key
+                const autoSummary = summarizeAddonRules(group.calc_rule, group.fee_rule)
                 return (
                   <tr
                     key={group.key}
                     data-testid={`option-catalog-row-${group.key}`}
-                    className="border-b border-neutral-100 align-top hover:bg-neutral-50/40"
+                    className="border-b border-neutral-100 hover:bg-neutral-50/40"
                   >
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-neutral-900">{label}</div>
+                    <td className="px-4 py-3 text-sm text-neutral-900">
+                      <div>{label}</div>
+                      {autoSummary !== '' && (
+                        <div className="mt-0.5 text-xs text-neutral-400">{autoSummary}</div>
+                      )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 text-sm">
                       {editing ? (
                         <div className="space-y-1">
                           <div className="flex items-center gap-1.5">
@@ -372,17 +425,16 @@ export default function OptionCatalogPanel() {
                                 </option>
                               ))}
                             </select>
-                            <button
-                              type="button"
+                            <RowActionLink
+                              size="sm"
                               aria-label={`保存「${group.key}」对客单价`}
                               data-testid={`option-catalog-price-save-${group.key}`}
                               data-write-exit="special-options"
                               disabled={busy}
                               onClick={() => void savePrice(group)}
-                              className="rounded px-2 py-1 text-xs text-primary-600 hover:bg-neutral-100 disabled:opacity-50"
                             >
                               保存
-                            </button>
+                            </RowActionLink>
                             <button
                               type="button"
                               aria-label={`取消修改「${group.key}」对客单价`}
@@ -392,7 +444,7 @@ export default function OptionCatalogPanel() {
                                 setEditingKey(null)
                                 setPriceReason('')
                               }}
-                              className="rounded px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-100 disabled:opacity-50"
+                              className="whitespace-nowrap text-sm text-neutral-500 transition-colors hover:text-neutral-700 hover:underline disabled:opacity-50"
                             >
                               取消
                             </button>
@@ -407,7 +459,7 @@ export default function OptionCatalogPanel() {
                           )}
                         </div>
                       ) : (
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1 whitespace-nowrap">
                           <span
                             data-testid={`option-catalog-price-${group.key}`}
                             data-state={
@@ -425,64 +477,56 @@ export default function OptionCatalogPanel() {
                           >
                             {priceText(group)}
                           </span>
-                          <button
-                            type="button"
+                          <RowActionLink
+                            size="sm"
                             aria-label={`修改「${group.key}」对客单价`}
                             data-testid={`option-catalog-price-edit-${group.key}`}
                             disabled={!canManage || busy}
                             onClick={() => startPriceEdit(group)}
-                            className="rounded px-1.5 py-0.5 text-xs text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-50"
                           >
                             改价
-                          </button>
+                          </RowActionLink>
+                          {(group.customer_unit_price != null || group.price_mixed) && (
+                            <RowActionLink
+                              size="sm"
+                              aria-label={`将「${group.key}」设为未定价`}
+                              data-testid={`option-catalog-price-unset-${group.key}`}
+                              data-write-exit="special-options"
+                              disabled={!canManage || busy}
+                              onClick={() => void save(group, { customer_unit_price: null })}
+                            >
+                              设为未定价
+                            </RowActionLink>
+                          )}
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        aria-pressed={group.order_enabled}
-                        aria-label={`${group.key} 下单可选`}
-                        data-testid={`option-catalog-order-toggle-${group.key}`}
-                        data-write-exit="special-options"
+                    <td className="px-4 py-3 text-sm">
+                      <StateSwitch
+                        checked={group.order_enabled}
+                        label={group.order_enabled ? '可选' : '已隐藏'}
+                        ariaLabel={`${group.key} 下单可选`}
+                        testId={`option-catalog-order-toggle-${group.key}`}
                         disabled={!canManage || busy}
-                        onClick={() =>
+                        onToggle={() =>
                           void save(group, { order_enabled: !group.order_enabled })
                         }
-                        className={
-                          'h-8 whitespace-nowrap rounded-full border px-3 text-xs transition-colors disabled:opacity-50 ' +
-                          (group.order_enabled
-                            ? 'border-primary-600 bg-primary-50 text-primary-700'
-                            : 'border-neutral-300 text-neutral-500')
-                        }
-                      >
-                        {group.order_enabled ? '可选' : '已隐藏'}
-                      </button>
+                      />
                     </td>
-                    <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        aria-pressed={group.wash_label_print}
-                        aria-label={`${group.key} 专属水洗唛`}
-                        data-testid={`option-catalog-wash-label-toggle-${group.key}`}
-                        data-write-exit="special-options"
+                    <td className="px-4 py-3 text-sm">
+                      <StateSwitch
+                        checked={group.wash_label_print}
+                        label={group.wash_label_print ? '打印' : '不打印'}
+                        ariaLabel={`${group.key} 专属水洗唛`}
+                        testId={`option-catalog-wash-label-toggle-${group.key}`}
                         disabled={!canManage || busy}
-                        onClick={() =>
+                        onToggle={() =>
                           void save(group, { wash_label_print: !group.wash_label_print })
                         }
-                        className={
-                          'h-8 whitespace-nowrap rounded-full border px-3 text-xs transition-colors disabled:opacity-50 ' +
-                          (group.wash_label_print
-                            ? 'border-primary-600 bg-primary-50 text-primary-700'
-                            : 'border-neutral-300 text-neutral-500')
-                        }
-                      >
-                        {group.wash_label_print ? '打印' : '不打印'}
-                      </button>
+                      />
                     </td>
-                    <td className="px-4 py-3">
-                      <Button
-                        variant="secondary"
+                    <td className="px-4 py-3 text-sm">
+                      <RowActionLink
                         size="sm"
                         aria-label={`配置「${group.key}」自动加工费`}
                         data-testid={`option-catalog-auto-${group.key}`}
@@ -490,13 +534,10 @@ export default function OptionCatalogPanel() {
                         disabled={!canManage || busy || creating || deleting}
                         onClick={() => openAutoEdit(group)}
                       >
-                        {summarizeAddonRules(group.calc_rule, group.fee_rule) ? '已配置' : '配置'}
-                      </Button>
-                      <div className="mt-1 max-w-56 text-xs text-neutral-400">
-                        {summarizeAddonRules(group.calc_rule, group.fee_rule) || '未配置'}
-                      </div>
+                        {autoSummary ? '修改' : '配置'}
+                      </RowActionLink>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 text-sm">
                       <RowActionLink
                         size="sm"
                         tone="danger"

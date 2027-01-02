@@ -279,7 +279,15 @@ START_MARKER_OPS = {"精裁-布", "精裁-纱"}  # 首工序触发订单进入�
 #
 # 本常量是「_qty_for 会读哪些键」的单一清单，测试用它把两侧键集钉住
 # （引擎真产出键集 ⊇ 各 unit 的主键，或显式登记为待补键）。
-METER_KEYS = ("fabric_meters", "meters")   # 主键 = 引擎真产出；`meters` 为兼容位（同族工具聚合视图口径）
+#
+# 🔴 **米类工序（= 工人计件）只按主布用料算**（2027-01-01 用户逐字「工人计件也不要按总用料来算，
+# 只能用主布用料算」，issue #11026）：
+#   · `processing_meters` = 主布行米数 / 基础 T（`curtain_calc` 引擎产出；Java 快照
+#     `processingMeters` 由 `ProcessingPositionPayloadBuilder#calcInfo` 映射成该键）；
+#   · `fabric_meters` = Σ 面料行米数（含接高布带 / 绑带等额外用料）⇒ **只在缺主布键的存量单兜底**；
+#   · `meters` = 同族工具聚合视图的兼容位（引擎不产出）。
+# 顺序即优先级：有主布米数时**绝不**回落到含额外用料的总米数。
+METER_KEYS = ("processing_meters", "fabric_meters", "meters")
 FOLD_KEYS = ("pleat_count",)               # 韩褶褶数法才产出；非褶数法（定宽米数法）缺失 ⇒ 兜底 1
 HOLE_KEYS = ("holes",)                     # 引擎暂未产出 ⇒ 按 HOLE_PER_METER 估算（见 _qty_for）
 PANEL_KEYS = ("panels",)                   # 历史保留：幅自 #10347 起按套计（SET_KEYS），不再用 panels
@@ -349,10 +357,12 @@ def _qty_keys_for_unit(unit: Optional[str]) -> tuple:
     # 引擎不产出该量 ⇒ 无候选键 ⇒ 兜底 1 + fallback（见 `_qty_for` 的收尾分支）
     return ()
 
-# 非「孔」单位**直接供数**的键（命中即报键名）：引擎真产出 `fabric_meters`/`pleat_count`。
+# 非「孔」单位**直接供数**的键（命中即报键名）：引擎真产出 `processing_meters` / `fabric_meters`
+# / `pleat_count`。米类主键 = `processing_meters`（主布用料，issue #11026）；`fabric_meters`
+# 保留为存量单兜底，命中时同样如实报键名。
 # 「孔」的直采键是 `holes`（引擎暂未产出，见 HOLE_KEYS 注释，但调用方可按现场口径给出），
 # 在 `qty_and_source` 的「孔」分支单独处理 —— 该分支还有「按米估算」这一中间态。
-DIRECT_QTY_KEYS = ("fabric_meters", "pleat_count", "roll_count")
+DIRECT_QTY_KEYS = ("processing_meters", "fabric_meters", "pleat_count", "roll_count")
 
 # `qty_source` 的三态语义（字段存在的唯一理由：让「真兜底」与「有依据的推算」可区分）
 #   ① 键名（DIRECT_QTY_KEYS）           = 该键直接供数（算料输出 / 现场给定）

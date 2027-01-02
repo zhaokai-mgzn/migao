@@ -218,11 +218,13 @@
         "receivedAt": "receivedAt",
         "updatedAt": "updatedAt",
         "installCommunity": "installCommunity",
-        "externalOrderNo": "externalOrderNo"
+        "externalOrderNo": "externalOrderNo",
+        "fullRollOutboundReady": "full_roll_outbound_ready"
       },
       "frozen_keys": [
         "needs_work",
-        "work_order_kind"
+        "work_order_kind",
+        "full_roll_outbound_ready"
       ],
       "contract_ledger_keys": [],
       "contract_ledger_why": "订单详情（`GET /api/admin/orders/{id}`）在 docs/wiki/CONTRACT-LEDGER.md 里**没有逐键行**，而那份文件由 B2 独占写面（本包只读，issue #6890 台账 `what` 逐字写明）⇒ 账本侧判定**不可达**，如实登记、不新增账本行。本类其余键是**存量 camelCase 契约**（前端 `Order` 类型按 camelCase 消费 `orderNo` / `paidAt` / `shippedAt` 等，见 #7078），非本单引入；本单只把两个**新冻结键**钉进 判据 2/3（snake_case + 清单双向相等）与判据 6（可空形态）。"
@@ -318,6 +320,11 @@
       "form": "absent",
       "kind": "dto-key",
       "why": "该键是引用类型（String），类级与字段级都**没有** `@JsonInclude(ALWAYS)`，而全局 `spring.jackson.default-property-inclusion: non_null`（backend/admin-api/src/main/resources/application.yml）⇒ 值为 `null` 时**键缺席**（不是 `key: null`）。语义：`needs_work` 缺席 = 与 `false` 等价（无需要报工的作业）；`work_order_kind` 缺席 = 与 `null` 等价（无需要报工的作业，订单直发）—— 前端按 `workOrderKindOf()` 一律读成 `null`。issue #7079 第 5 包：读面把「发货前要不要作业」交给前端，判据与 `OrderShipGuard.needsWork` 同源。"
+    },
+    "com.migao.admin.dto.OrderDetailResponse::full_roll_outbound_ready": {
+      "form": "absent",
+      "why": "可空（引用类型），形态 = **键缺席**：全局 `spring.jackson.default-property-inclusion: non_null`（backend/admin-api/src/main/resources/application.yml）⇒ 值为 null 时该键不出现在 JSON 里。调用方以 `=== false` 判定，缺键不拦发货（与无整卷行语义一致）。",
+      "kind": "dto-key"
     }
   },
   "contract_ledger_row_vocabulary": {

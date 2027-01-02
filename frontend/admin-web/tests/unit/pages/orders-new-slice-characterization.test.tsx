@@ -1,4 +1,4 @@
-// case_ids: MC-243, OR-084, UI-212, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-231
+// case_ids: MC-243, OR-084, UI-212, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-231, UI-236, UI-239, UI-242, UI-252
 /**
  * **下单页切片 · 行为冻结判据（characterization test）** —— issue #8725 第一档。
  *
@@ -490,7 +490,7 @@ describe('下单页切片 · 行为冻结（characterization，issue #8725 第�
   })
 
   describe('布料行（售卖形态 = 布料 ⇒ FabricRow）', { timeout: 30000 }, () => {
-    it('切售卖形态 → 布料行的米数 / 单价 / 卷数读数冻结', async () => {
+    it('切售卖形态 → 布料行的售卖方式 / 米数 / 单价读数冻结', async () => {
       const { container } = render(<NewOrderPage />)
       await mounted()
       await pickProductAndSize('6.6', '2.6')
@@ -500,7 +500,7 @@ describe('下单页切片 · 行为冻结（characterization，issue #8725 第�
       const group = screen.getAllByRole('radiogroup', { name: '售卖形态' })[0]
       fireEvent.click(within(group).getByText('布料'))
 
-      // 布料行 = 米数 / 单价（无加工）⇒ 改一次数量，把「按米计价」的读数也覆盖到
+      // 布料行 = 售卖方式（默认散剪）+ 米数 / 单价（无加工）⇒ 改一次数量，把「按米计价」的读数也覆盖到
       const qty = await screen.findByText('数量')
       const input = qty.closest('div')?.querySelector('input') as HTMLInputElement | null
       if (!input) throw new Error('布料行找不到「数量」输入框')

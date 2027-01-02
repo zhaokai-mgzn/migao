@@ -165,8 +165,8 @@ export function washLabelDocNo(processingOrderNo?: string | null): string {
   return raw.replace(/^JG-/i, '')
 }
 
-/** 用料 = 面料米数优先；没有则退回加工费米数（两者都是「要用多少料」的同一件事） */
-const METERS_LABELS = ['面料米数', '加工费米数']
+/** 主布用料 = 加工费米数（= 主布行米数，`processingMeters`）；面料米数仅作无额外用料时的回落 */
+const METERS_LABELS = ['加工费米数', '面料米数']
 
 /** 取工艺规格行的值（只按标签取，不重算 —— 格式化真值在 `craft-display`） */
 function specValue(rows: CraftSpecRow[], ...labels: string[]): string {
@@ -275,15 +275,34 @@ export function washLabelOptionExtraLines(item?: ProcessingOrderItem | null): st
   return washLabelOptionExtraEntries(item).map((entry) => `${entry.label}: ${entry.extra}米`)
 }
 
-/** 用料 = 面料米数优先，退回加工费米数；接高布带/各选项额外用料分别带出（不合并成一个数） */
+/**
+ * 水洗唛「用料」= **只印主布用料**（2027-01-01 用户逐字「水洗唛上面不能展示总用料，
+ * 只需要展示主布用料，额外用料都不要体现出来」，issue #11020）。
+ *
+ * 取值优先级（都取既有快照键，不重算米数）：
+ * 1. `加工费米数`（`processingMeters` / `processing_meters` = 主布行米数 / 基础 T）—— 订单页写侧真值；
+ * 2. 额外用料快照里的 `baseMeters`（接高布带 `joinBand.baseMeters` / 绑带等 `calcExtras[].base_meters`）
+ *    —— 同一基础 T 的另一个载体，供缺 `processingMeters` 的存量快照；
+ * 3. `面料米数`（`fabric_meters`）—— 仅当快照没有额外用料（此时总用料 = 主布用料）。
+ *
+ * 🔴 **不得再拼 `（布带…+绑带…）`**：额外用料不上水洗唛。额外用料仍由
+ * `washLabelJoinBandLine` / `washLabelOptionExtraLines` 供单据附加行使用，本函数不读它们。
+ */
 export function washLabelMeters(item?: ProcessingOrderItem | null): string {
-  const meters = specValue(craftSpecRows(item), ...METERS_LABELS)
-  const joinExtra = washLabelJoinBandExtra(item)
-  const parts = [
-    joinExtra === '' ? '' : `布带${joinExtra}米`,
-    ...washLabelOptionExtraEntries(item).map((entry) => `${entry.label}${entry.extra}米`),
-  ].filter((part) => part !== '')
-  return meters !== '' && parts.length > 0 ? `${meters}（${parts.join('+')}）` : meters
+  const rows = craftSpecRows(item)
+  const main = specValue(rows, '加工费米数')
+  if (main !== '') return main
+  const raw = (item ?? {}) as Record<string, unknown>
+  const band = (raw.joinBand ?? raw.join_band) as Record<string, unknown> | undefined
+  const bandBase = Number(band?.baseMeters ?? band?.base_meters)
+  if (Number.isFinite(bandBase) && bandBase > 0) return `${Number(bandBase.toFixed(3))}米`
+  for (const snapshot of readAutoRuleSnapshots(item)) {
+    const base = snapshot.baseMeters
+    if (typeof base === 'number' && Number.isFinite(base) && base > 0) {
+      return `${Number(base.toFixed(3))}米`
+    }
+  }
+  return specValue(rows, '面料米数')
 }
 
 /**

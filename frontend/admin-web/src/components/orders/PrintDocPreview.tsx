@@ -116,8 +116,16 @@ export function measureSheets(stage: HTMLElement, limitMm: number): SheetCheckRe
     }
     // 本张的纸高：自己声明优先，缺省回落文档级 limit（销售单 / 加工单这类单纸型单据不受影响）
     const sheetLimitMm = paper?.heightMm ?? limitMm
-    if (contentPx > sheetLimitMm * PX_PER_MM) overflowSheets.push(index + 1)
-    maxOverflowMm = Math.max(maxOverflowMm, contentPx / PX_PER_MM - sheetLimitMm)
+    // 续联单据（issue #11086：加工类型销售单按套续印、后续联不重复抬头）：内容超出一联
+    // **不是被裁**，而是自然续到下一联 ⇒ 超出量只算最后一联的剩余（永不为正）。
+    if (sheet.dataset.printFlow === 'continuous') {
+      const sheetContentMm = contentPx / PX_PER_MM
+      const pages = Math.max(1, Math.ceil(sheetContentMm / sheetLimitMm))
+      maxOverflowMm = Math.max(maxOverflowMm, sheetContentMm - pages * sheetLimitMm)
+    } else {
+      if (contentPx > sheetLimitMm * PX_PER_MM) overflowSheets.push(index + 1)
+      maxOverflowMm = Math.max(maxOverflowMm, contentPx / PX_PER_MM - sheetLimitMm)
+    }
     maxContentPx = Math.max(maxContentPx, contentPx)
   })
   const contentMm = round1(maxContentPx / PX_PER_MM)
@@ -238,6 +246,8 @@ export interface PrintDocPreviewProps {
   onHeaderChange?: (id: number) => void
   /** 抬头读取失败 ⇒ 在预览层如实说明「本次按企业名称打印」（不静默） */
   headerError?: boolean
+  /** 抬头读取失败的提示文案（缺省 = 既有「本次按企业名称打印」；水洗唛有客户定制 title 时另说） */
+  headerErrorText?: string
 }
 
 export interface PrintHeaderOption {
@@ -257,6 +267,7 @@ export default function PrintDocPreview({
   headerValue,
   onHeaderChange,
   headerError,
+  headerErrorText,
   children,
   onPrint,
   printing,
@@ -699,7 +710,7 @@ export default function PrintDocPreview({
             className="border-b border-neutral-200 px-4 py-2 text-xs text-amber-700"
             data-testid="print-header-error"
           >
-            单据抬头读取失败，本次按企业名称打印
+            {headerErrorText ?? '单据抬头读取失败，本次按企业名称打印'}
           </div>
         )}
 

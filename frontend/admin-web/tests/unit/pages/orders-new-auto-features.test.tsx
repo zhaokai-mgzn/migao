@@ -947,8 +947,17 @@ describe('#4658：系统识别块在②工艺规格（不在③加工项）+ 逐
   // 改前（#4661）这条断言「超高」——那是「按门幅分流」的错口径在徽标面的镜像。
   it('#4658 ①尺寸行旁的就地徽标：有识别结果时出现，不超时消失', async () => {
     await setupLine({ doorWidth: '2.8米' })
-    expect(await screen.findByTestId('size-auto-badge-超宽')).toBeInTheDocument()
+    const badge = await screen.findByTestId('size-auto-badge-超宽')
+    expect(badge).toBeInTheDocument()
     expect(screen.queryByTestId('size-auto-badge-超高')).toBeNull()
+    // issue #10905：推导出的加工项（超高/超宽…）展示在推导入口上方（同一个纵向栈）
+    const stack = screen.getByTestId('size-inference-stack')
+    const entry = screen.getByRole('button', { name: '查看用料和加工项推导' })
+    expect(stack.contains(badge)).toBe(true)
+    expect(stack.contains(entry)).toBe(true)
+    expect(
+      Boolean(badge.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ).toBe(true)
 
     openSizing()
     fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '1.5' } })

@@ -164,6 +164,32 @@ public class OutboundOrderService {
     }
 
     /**
+     * 整卷面料单已生成的原材出库单（issue #11062）：工人扫码登记或发货留痕共用一张，
+     * 两条路都先查它，避免重复建单/重复出库。
+     */
+    public OutboundOrderView findFullRollOutbound(String orderId, Long tenantId) {
+        if (orderId == null || tenantId == null) {
+            return null;
+        }
+        List<OutboundOrder> existing = outboundOrderMapper.selectList(
+                new LambdaQueryWrapper<OutboundOrder>()
+                        .eq(OutboundOrder::getTenantId, tenantId)
+                        .eq(OutboundOrder::getOrderId, orderId)
+                        .eq(OutboundOrder::getBizCategory, OutboundOrder.BIZ_FABRIC)
+                        .eq(OutboundOrder::getSource, OutboundOrder.SOURCE_SHIP)
+                        .last("LIMIT 1"));
+        if (existing.isEmpty()) {
+            return null;
+        }
+        OutboundOrder prior = existing.get(0);
+        List<OutboundOrderItem> priorLines = outboundOrderItemMapper.selectList(
+                new LambdaQueryWrapper<OutboundOrderItem>()
+                        .eq(OutboundOrderItem::getTenantId, tenantId)
+                        .eq(OutboundOrderItem::getOutboundOrderId, prior.getId()));
+        return toView(prior, priorLines);
+    }
+
+    /**
      * **整卷面料单发货留痕**（issue #10408）：为整卷面料行创建一张 **已过账** 的原料出库单。
      *
      * <p>🔴 **不再扣库存**：订单在**确认支付时**已经由 {@link OrderStockService} 扣过 SKU 库存并落
@@ -171,7 +197,8 @@ public class OutboundOrderService {
      * 避免同一批货被扣两次。若将来把扣减时点前移/后移，必须同步本方法与 OrderStockService 的口径。</p>
      *
      * <p>由 {@link OrderShipmentService} 在发货事务内调用；同一订单只保留一张
-     * `bizCategory=fabric + source=ship` 的单（重复调用返回已有单，不重复建行）。</p>
+     * `bizCategory=fabric + source=ship` 的单（重复调用返回已有单，不重复建行）。
+     * 工人扫码出库（{@link #recordFullRollOutbound}）可能已先建单 ⇒ 这里直接复用。</p>
      */
     @Transactional(rollbackFor = Exception.class)
     public OutboundOrderView recordFullRollShipment(Order order, List<OrderItem> items, String operator) {
@@ -179,20 +206,9 @@ public class OutboundOrderService {
             return null;
         }
         Long tenantId = order.getTenantId();
-        List<OutboundOrder> existing = outboundOrderMapper.selectList(
-                new LambdaQueryWrapper<OutboundOrder>()
-                        .eq(OutboundOrder::getTenantId, tenantId)
-                        .eq(OutboundOrder::getOrderId, order.getId())
-                        .eq(OutboundOrder::getBizCategory, OutboundOrder.BIZ_FABRIC)
-                        .eq(OutboundOrder::getSource, OutboundOrder.SOURCE_SHIP)
-                        .last("LIMIT 1"));
-        if (!existing.isEmpty()) {
-            OutboundOrder prior = existing.get(0);
-            List<OutboundOrderItem> priorLines = outboundOrderItemMapper.selectList(
-                    new LambdaQueryWrapper<OutboundOrderItem>()
-                            .eq(OutboundOrderItem::getTenantId, tenantId)
-                            .eq(OutboundOrderItem::getOutboundOrderId, prior.getId()));
-            return toView(prior, priorLines);
+        OutboundOrderView existing = findFullRollOutbound(order.getId(), tenantId);
+        if (existing != null) {
+            return existing;
         }
 
         Warehouse warehouse = resolveWarehouse(null, tenantId);
@@ -259,6 +275,88 @@ public class OutboundOrderService {
         log.info("[出库] 整卷面料单发货留痕: tenant={}, outboundNo={}, orderNo={}, items={}, operator={}",
                 tenantId, doc.getOutboundNo(), order.getOrderNo(), lines.size(), operator);
         return toView(doc, lines);
+    }
+
+    /** 整卷面料单扫码出库的一行（一卷一个批次；issue #11062）。 */
+    public record FullRollOutboundLine(String orderItemId, Long skuId, String productId, String skuCode,
+                                       String productName, String batchNo, BigDecimal quantity,
+                                       BigDecimal unitCost) {
+    }
+
+    /**
+     * 工人扫码登记的整卷原料出库单（issue #11062）：按实际出库卷批次逐行落账，来源仍为
+     * `ship`（与发货留痕共用一张单），订单状态不变；批次台账已由调用方扣减。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public OutboundOrderView recordFullRollOutbound(Order order, List<FullRollOutboundLine> lines,
+                                                     String operator) {
+        if (order == null || lines == null || lines.isEmpty()) {
+            return null;
+        }
+        Long tenantId = order.getTenantId();
+        OutboundOrderView existing = findFullRollOutbound(order.getId(), tenantId);
+        if (existing != null) {
+            return existing;
+        }
+        Warehouse warehouse = resolveWarehouse(null, tenantId);
+        OutboundOrder doc = OutboundOrder.builder()
+                .tenantId(tenantId)
+                .bizCategory(OutboundOrder.BIZ_FABRIC)
+                .source(OutboundOrder.SOURCE_SHIP)
+                .warehouseId(warehouse == null ? null : warehouse.getId())
+                .warehouse(warehouse == null ? null : warehouse.getName())
+                .outboundDate(businessClock.today())
+                .status(OutboundOrder.STATUS_POSTED)
+                .totalAmount(BigDecimal.ZERO)
+                .orderId(order.getId())
+                .orderNo(order.getOrderNo())
+                .remark("整卷面料单扫码出库登记（批次已扣）")
+                .postedAt(OffsetDateTime.now())
+                .postedBy(operator)
+                .createdBy(operator)
+                .build();
+        insertWithFreshOutboundNo(doc);
+
+        BigDecimal total = BigDecimal.ZERO;
+        List<OutboundOrderItem> dbLines = new ArrayList<>(lines.size());
+        for (FullRollOutboundLine line : lines) {
+            if (line.quantity() == null || line.quantity().signum() <= 0) {
+                throw BusinessException.validationError(
+                        "整卷面料出库行数量无效（批次 " + line.batchNo() + "）");
+            }
+            ProductSku sku = line.skuId() == null ? null : productSkuMapper.selectById(line.skuId());
+            if (sku == null || !tenantId.equals(sku.getTenantId())) {
+                throw BusinessException.validationError(
+                        "整卷面料行引用的 SKU 不存在或不属于本企业（skuId=" + line.skuId() + "）");
+            }
+            BigDecimal unitCost = line.unitCost() == null ? sku.getAvgCost() : line.unitCost();
+            BigDecimal amount = unitCost == null ? null : unitCost.multiply(line.quantity());
+            OutboundOrderItem dbLine = OutboundOrderItem.builder()
+                    .tenantId(tenantId)
+                    .outboundOrderId(doc.getId())
+                    .skuId(sku.getId())
+                    .productId(sku.getProductId())
+                    .skuCode(sku.getSkuCode())
+                    .productName(line.productName())
+                    .orderItemId(line.orderItemId())
+                    .batchNo(line.batchNo())
+                    .quantity(line.quantity())
+                    .unit("m")
+                    .unitCost(unitCost)
+                    .amount(amount)
+                    .remark("整卷面料单扫码出库（批次已扣）")
+                    .build();
+            outboundOrderItemMapper.insert(dbLine);
+            dbLines.add(dbLine);
+            if (amount != null) {
+                total = total.add(amount);
+            }
+        }
+        doc.setTotalAmount(total);
+        outboundOrderMapper.updateById(doc);
+        log.info("[出库] 整卷面料单扫码出库: tenant={}, outboundNo={}, orderNo={}, items={}, operator={}",
+                tenantId, doc.getOutboundNo(), order.getOrderNo(), dbLines.size(), operator);
+        return toView(doc, dbLines);
     }
 
     // ============================================================ 成品发货出库（由发货动作调用）
@@ -435,6 +533,7 @@ public class OutboundOrderService {
             item.setOrderItemId(line.getOrderItemId());
             item.setLocationId(line.getLocationId());
             item.setBinCode(line.getBinCode());
+            item.setBatchNo(line.getBatchNo());
             item.setQuantity(line.getQuantity());
             item.setUnit(line.getUnit());
             item.setUnitCost(line.getUnitCost());

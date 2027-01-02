@@ -37,6 +37,7 @@ import {
   type AutoFeatureDecision,
   type OrderLineItem,
   type ProcessingFeeManualRow,
+  type SpecialOptionOverride,
 } from '@/lib/order-create/types'
 import {
   OPEN_COUNT_LABEL,
@@ -142,6 +143,8 @@ export interface LineItemBlockProps {
   onChangeInstallRoom: (room: string) => void
   /** issue #10849：特殊加工费用保存到设置后通知页面刷新取价 */
   onSpecialOptionPriceSaved?: () => void
+  /** issue #10908：本单特殊选项「单位 / 数量」手改覆盖（只进行状态，不写回目录） */
+  onChangeSpecialOptionOverrides?: (next: Record<string, SpecialOptionOverride>) => void
   /** issue #10894：推导弹窗受页面控制（入口已移到组级「净尺寸」窗高后面） */
   inferenceOpen?: boolean
   onInferenceOpenChange?: (open: boolean) => void
@@ -184,6 +187,7 @@ export function LineItemBlock({
   onChangeRemark,
   onChangeInstallRoom,
   onSpecialOptionPriceSaved,
+  onChangeSpecialOptionOverrides,
   inferenceOpen: inferenceOpenProp,
   onInferenceOpenChange,
   specPicker,
@@ -610,12 +614,6 @@ export function LineItemBlock({
       : feeSource === 'matched' && Number.isFinite(feeUnitPrice)
         ? feeUnitPrice
         : null
-  /** 费用小计输入框（issue #10843）：本单单价 × 米数（= 行数量）；空值时 null */
-  const feeQuantity = Number(line.quantity)
-  const feeSubtotal =
-    feeReadPrice != null && Number.isFinite(feeReadPrice)
-      ? Number((feeReadPrice * (Number.isFinite(feeQuantity) ? feeQuantity : 0)).toFixed(3))
-      : null
   /**
    * 该行**有没有任何选配**（手选加工项 ∪ 自动识别特征）—— 没有 ⇒ 组合键必然为空，
    * 「加工费组合」块整块不渲染（无组合可展示、也无价可改），与「缺选配信息」是两回事。
@@ -630,7 +628,6 @@ export function LineItemBlock({
    */
 
   const errQty = errors[`line_${line.id}_quantity`]
-  const errPrice = errors[`line_${line.id}_unitPrice`]
   // ⚠️ 2026-09-28：`errWidth` / `errHeight` 的渲染点随「净尺寸」搬到了组级
   // （`ProductGroupBlock` 直接读同一个 `errors` 键）⇒ 这里不再取，避免留一份没人读的变量。
 
@@ -682,22 +679,17 @@ export function LineItemBlock({
                 「部位备注」移入下一步「其他」。
                 ⚠️ 手改留痕一字未变：改用料 ⇒ `人工指定` + 记下本次入参签名（未跟随要显式告知 + 一键恢复）。 */}
             <div className="pt-4 border-t border-neutral-100">
-              {/* **规格 / 用料 / 单价 —— 同一行三格**（2026-09-30 第四批；用户逐字「门幅放进用料与规格中，
+              {/* **规格 / 用料米数 —— 同一行**（issue #10940：去掉费用小计，用料米数拉满剩余行宽）；原注：
                   和用料米数、单价放一行」）。
                   为什么这三个同屏：它们是**同一件事的三个数** —— 门幅决定分幅与用料、用料 × 单价 = 金额；
                   且三者都是「**系统给、商家可就地改**」（2026-09-29 裁定：常态可编辑，无「改」入口）。
                   ⚠️ `specPicker` 由组级传入（唯一一份 JSX）；未选颜色 / 该颜色无可用规格 ⇒ 退回两格。 */}
               <div
                 data-testid="spec-input-row"
-                className={
-                  'grid grid-cols-1 gap-x-2 gap-y-3 ' +
-                  (specPicker
-                    ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]'
-                    : 'sm:grid-cols-[minmax(0,2fr)_minmax(0,0.65fr)]')
-                }
+                className="flex flex-col gap-3 sm:flex-row sm:items-start"
               >
-                {specPicker && <div>{specPicker}</div>}
-                <div>
+                {specPicker && <div className="sm:shrink-0">{specPicker}</div>}
+                <div className="min-w-0 sm:flex-1">
                   {/* label = 「用料米数」（issue #4598）：这个输入框的值**就是加工费米数**
                       （`info.processingMeters = line.quantity`，加工费 = 组合单价 × 它），
                       而它的值本身由算料写回（`fabric_meters`）—— 叫「数量」会被商家读成「买几套」。
@@ -848,32 +840,6 @@ export function LineItemBlock({
                         该工艺无自动算料，请手填米数
                       </p>
                     )}
-                </div>
-                <div>
-                  {/* issue #10849（用户裁定）：用料模块第三个字段「费用小计」= 米数 × 单价；
-                      输入框内置已计算小计，允许手动修改（改后按米数反推单价 `unitPrice`）。 */}
-                  <Label required>费用小计</Label>
-                  <NumberInput
-                    value={Number(
-                      (
-                        (Number.isFinite(Number(line.quantity)) ? Number(line.quantity) : 0) *
-                        (Number.isFinite(Number(line.unitPrice)) ? Number(line.unitPrice) : 0)
-                      ).toFixed(2)
-                    )}
-                    onChange={(next) => {
-                      const subtotal = next
-                      const qty = Number(line.quantity)
-                      if (subtotal == null) {
-                        onChangePrice(0)
-                        return
-                      }
-                      onChangePrice(qty > 0 ? Number((subtotal / qty).toFixed(6)) : subtotal)
-                    }}
-                    decimals={2}
-                    aria-label="费用小计"
-                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  />
-                  {errPrice && <p className="mt-1 text-sm text-red-600">{errPrice}</p>}
                 </div>
               </div>
               {/* **识别来的工艺要求**（issue #5794）—— 逐字说出「按图选了什么」，商家一眼可核对
@@ -1240,17 +1206,22 @@ export function LineItemBlock({
                   data-testid="processing-fee-combinations"
                   className="mt-3 rounded border border-neutral-200 bg-neutral-50/60 px-3 py-2"
                 >
-                  <div className="text-xs font-medium text-neutral-600">加工费组合</div>
+                  <div className="text-sm font-medium text-neutral-600">加工费组合</div>
                   {/* issue #10843（用户裁定）：让用户一眼看出这是按所选加工项算出来的费用 ——
                       标题下直接写出「根据所选加工项计算：组合名」；费用不用数字 + 编辑图标展示，
                       改为输入框内置已计算出来的费用小计（= 本单单价 × 米数），允许手动编辑；
                       「来源」相关文字去掉。 */}
-                  <div className="mt-1 text-[11px] text-neutral-500" data-testid="fee-combination-hint">
-                    根据所选加工项计算：
+                  {/* issue #10900：「费用小计」放到所选加工项后面，与所选加工项同一行展示 */}
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
                     <span
-                      data-testid="fee-combination-name"
-                      className="inline-flex flex-wrap items-center gap-x-1 text-neutral-700"
+                      className="inline-flex flex-wrap items-center gap-x-1 text-neutral-500"
+                      data-testid="fee-combination-hint"
                     >
+                      根据所选加工项计算：
+                      <span
+                        data-testid="fee-combination-name"
+                        className="inline-flex flex-wrap items-center gap-x-1 text-neutral-700"
+                      >
                       {feeCombinationNames.length > 0
                         ? feeCombinationNames.map((name, index) => {
                             // 同名项可能同时存在于加工项目录（未勾选）与系统推导特征中：
@@ -1283,7 +1254,7 @@ export function LineItemBlock({
                                     title={`删除加工项 ${name}`}
                                     onClick={onRemove}
                                     // issue #10894：删除按钮移到加工项名称的最右侧顶部
-                                    className="absolute top-0 right-0 inline-flex h-4 w-4 items-center justify-center rounded text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
+                                    className="absolute -top-1 -right-1 inline-flex h-4 w-4 items-center justify-center rounded text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
                                   >
                                     ×
                                   </button>
@@ -1292,47 +1263,34 @@ export function LineItemBlock({
                             )
                           })
                         : feeCombinationLabel}
+                      </span>
                     </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                     <span className="inline-flex items-center gap-1">
-                      <span className="text-neutral-400">费用小计</span>
+                      <span className="text-neutral-400">组合单价</span>
                       {canOverrideFee ? (
                         <>
                           <NumberInput
                             data-testid="fee-subtotal-input"
-                            aria-label="费用小计（元）"
-                            value={feeSubtotal}
-                            onChange={(next) => {
-                              const subtotal = nonNegativeOrNull(next)
-                              if (subtotal == null) {
-                                onProcessingFeeOverrideChange(null)
-                                return
-                              }
-                              // 页面落库口径 = 行级人工改价单价（元/米）⇒ 小计 ÷ 米数
-                              onProcessingFeeOverrideChange(
-                                feeQuantity > 0
-                                  ? Number((subtotal / feeQuantity).toFixed(6))
-                                  : subtotal
-                              )
-                            }}
-                            decimals={3}
+                            aria-label="组合单价（元/米）"
+                            value={feeReadPrice}
+                            onChange={(next) => onProcessingFeeOverrideChange(nonNegativeOrNull(next))}
+                            decimals={4}
                             className="w-24 h-8 px-2 rounded border border-neutral-300 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                           />
-                          <span className="text-neutral-500">元</span>
+                          <span className="text-neutral-500">元/米</span>
                         </>
                       ) : feeReadPrice != null ? (
                         <span data-testid="fee-unit-price" className="text-neutral-700 tabular-nums">
                           {formatAmount(feeReadPrice)}
                         </span>
                       ) : null}
-                      {/* issue #10849（用户裁定）：未定价提示改为完整说明，放在价格输入框后面 */}
-                      {feeReadPrice == null && canOverrideFee && (
-                        <span data-testid="fee-unpriced-hint" className="text-amber-600">
-                          所选组合未定价，请手动输入价格，当前组合定价后将自动保存至「生产设置 → 加工费组合」方便后续使用。
-                        </span>
-                      )}
                     </span>
+                    {/* issue #10849（用户裁定）：未定价提示完整说明；issue #10900：独立成块，避免把「费用小计」挤到下一行 */}
+                    {feeReadPrice == null && canOverrideFee && (
+                      <span data-testid="fee-unpriced-hint" className="text-xs text-amber-600">
+                        所选组合未定价，请手动输入价格，当前组合定价后将自动保存至「生产设置 → 加工费组合」方便后续使用。
+                      </span>
+                    )}
                     {line.processingFeeOverride != null && feeReferencePrice != null && (
                       <span
                         data-testid="fee-configured-price"
@@ -1375,10 +1333,12 @@ export function LineItemBlock({
                     (feeRow?.processingFeeDetail as Record<string, unknown> | undefined)
                       ?.special_options
                   )}
+                  overrides={line.specialOptionOverrides}
+                  onChangeOverrides={onChangeSpecialOptionOverrides}
                 />
               </div>
 
-              {/* issue #10840：手工加工费行 + 「添加自定义费用」移到「特殊选项」下方（原在加工费组合块内）。 */}
+              {/* issue #10840：手工加工费行 + 「添加其他费用」移到「特殊选项」下方（原在加工费组合块内）。 */}
               {!isFabricLine && (
                 <div className="mt-4 pt-4 border-t border-neutral-100" data-testid="manual-fee-section">
                   {/* **本单手工加工费行**（issue #9835 第 2 项；issue #9985 加单位 / 数量）：
@@ -1392,7 +1352,7 @@ export function LineItemBlock({
                       <div
                         className={`grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2 pb-1 ${FONT_PX_11} text-neutral-400`}
                       >
-                        <span>自定义收费名称</span>
+                        <span>其他费用名称</span>
                         <span>单价(元)</span>
                         <span>单位</span>
                         <span>数量</span>
@@ -1402,9 +1362,8 @@ export function LineItemBlock({
                       <div className="space-y-1.5">
                         {manualFeeRows.map((row) => {
                           const isTiebackAuto = row.id.startsWith('tieback-fee-')
-                          const isJoinBandAuto =
-                            row.id.startsWith('join-band-') || row.id.startsWith('auto-fee-')
-                          const isAutoFeeRow = isTiebackAuto || isJoinBandAuto
+                          const isAutoFeeRow =
+                            isTiebackAuto || row.id.startsWith('auto-fee-')
                           const nameErr =
                             errors[`line_${line.id}_manualFee_${row.id}_name`] ?? ''
                           const priceErr =
@@ -1418,7 +1377,7 @@ export function LineItemBlock({
                               <div className="grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2">
                                 <input
                                   data-testid="manual-fee-name"
-                                  aria-label="自定义收费名称"
+                                  aria-label="其他费用名称"
                                   placeholder="输入要收费的项目名称，如打孔/安装费等"
                                   maxLength={40}
                                   value={row.name}
@@ -1474,13 +1433,7 @@ export function LineItemBlock({
                                   placeholder="数量"
                                   value={row.quantity}
                                   readOnly={isTiebackAuto}
-                                  title={
-                                    isTiebackAuto
-                                      ? '数量随开数自动更新'
-                                      : isJoinBandAuto
-                                        ? '数量即接高布带额外用料（米），改动会同步总用料'
-                                        : undefined
-                                  }
+                                  title={isTiebackAuto ? '数量随开数自动更新' : undefined}
                                   onChange={(next) =>
                                     onChangeProcessingFeeManualRows(
                                       manualFeeRows.map((r) =>
@@ -1576,7 +1529,7 @@ export function LineItemBlock({
                     }
                     className="mt-2 inline-flex items-center rounded border border-dashed border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:border-primary-500 hover:text-primary-600"
                   >
-                    添加自定义费用
+                    添加其他费用
                   </button>
                 </div>
               )}
@@ -1611,15 +1564,15 @@ export function LineItemBlock({
                   ② 缺值（空 / 纯空白）⇒ `processingInfo` 里**不落键**（见 `buildLineProcessingInfo`），
                      下游读侧按「缺值不渲染」处理。 */}
               <div className="mt-4">
-                <Label>备注</Label>
+                <Label>窗帘备注</Label>
                 <input
                   type="text"
                   data-testid="line-item-remark"
-                  aria-label="备注"
+                  aria-label="窗帘备注"
                   maxLength={REMARK_MAX_LENGTH}
                   value={line.remark ?? ''}
                   onChange={(e) => onChangeRemark(e.target.value)}
-                  placeholder="如：公式--48个折（写清这个数字怎么来的）"
+                  placeholder="如：做满墙、左留15cm、加遮光布（写清做法和特殊要求）"
                   className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                 />
                 <p data-testid="line-item-remark-counter" className="mt-1 text-xs text-neutral-400">

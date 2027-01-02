@@ -43,6 +43,40 @@ describe('额外算料编辑器（V281 简化：只勾选 + 对应参数）', ()
     expect(screen.getByTestId('addon-rule-preview')).toHaveTextContent('窗高 ≥ 2.8 米时')
   })
 
+  it('特殊选项：计料单位可选「按套」，产出 basis=fixed_1 并回显预览', async () => {
+    const onChange = vi.fn()
+    render(
+      <AddonRuleFields
+        kind="special"
+        calcRule={{
+          type: 'extra_material',
+          params: {
+            condition: { field: 'height', op: '>=', value: 2.4 },
+            basis: 'fixed_1',
+            meters_per_unit: 0.5,
+          },
+        }}
+        onChange={onChange}
+      />,
+    )
+    expect(screen.getByTestId('addon-basis')).toHaveValue('fixed_1')
+    expect(screen.getByTestId('addon-rule-preview')).toHaveTextContent('每套加 0.5 米')
+    expect(summarizeAddonRules({ type: 'extra_material', params: {
+      condition: { field: 'height', op: '>=', value: 2.4 }, basis: 'fixed_1', meters_per_unit: 0.5,
+    } })).toBe('额外算料：窗高≥2.4m 每套+0.5m')
+    fireEvent.change(screen.getByTestId('addon-basis'), { target: { value: 'open_count' } })
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith({
+        type: 'extra_material',
+        params: {
+          condition: { field: 'height', op: '>=', value: 2.4 },
+          basis: 'open_count',
+          meters_per_unit: 0.5,
+        },
+      }),
+    )
+  })
+
   it('已配置规则回显勾选态；汇总文案不再出现「接高布带」规则名', () => {
     render(
       <AddonRuleFields

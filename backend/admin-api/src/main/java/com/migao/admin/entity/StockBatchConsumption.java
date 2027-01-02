@@ -41,6 +41,12 @@ public class StockBatchConsumption {
     public static final String REASON_PROCESSING_ORDER = "processing_order";
     /** 变更来源：加工单作废回补（{@code StockBatchConsumptionService.reverse}） */
     public static final String REASON_PROCESSING_ORDER_CANCELLED = "processing_order_cancelled";
+    /**
+     * 变更来源：**整卷面料单扫码出库**（issue #11062）—— 工人在面料单整单二维码扫入后，
+     * 按卷指定批次并登记出库；负 = 扣出库卷批次。列形状与派工扣减同族（加工单/订单行非空），
+     * 与 {@code cutting_report} 的区别是触发点（出库登记）与业务对象（整卷）。
+     */
+    public static final String REASON_FULL_ROLL_OUTBOUND = "full_roll_outbound";
 
     /**
      * 变更来源：**按批次库存盘点**（V143 / issue #5865）—— 实盘为准，差异落一条调整分录。

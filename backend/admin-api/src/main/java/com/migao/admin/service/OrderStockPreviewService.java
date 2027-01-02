@@ -77,6 +77,10 @@ public class OrderStockPreviewService {
             if (row == null) {
                 continue;
             }
+            // 整卷面料仍不在建单时占批次（issue #11062：批次由工人出库扫码时指定/扣减）⇒ 不提示批次不足。
+            if (ProcessingOrderService.isFullRollFabricLine(row)) {
+                continue;
+            }
             BigDecimal meters = StockQuantity.toStockScaleByCeiling(
                     row.get("quantity") instanceof BigDecimal q ? q : null);
             if (meters.signum() <= 0) {

@@ -3428,7 +3428,7 @@ cases:
       verifies: []
   - id: PG-091
     legacy_id: ""
-    title: "整卷面料单不进入生产（不生成加工单/工序）；散剪只保留裁剪；发货时整卷行补原料出库单（issue #10408）"
+    title: "整卷面料单生成无工序的面料单供扫码批次出库；散剪只保留裁剪；整卷+散剪混合单两线并行（issue #10408 / #11062）"
     domains:
       - processing-order
       - order
@@ -3438,20 +3438,20 @@ cases:
       - route-rule
       - fabric
     truths_ref: []
-    precondition: "卖布行订单（processing_info.saleForm=布料、无加工项）：A 单 sellingMethod=full_roll + rollCount=2（整卷，不进入生产）；B 单 sellingMethod=bulk_cut（散剪，仅裁剪）。"
+    precondition: "卖布行订单（processing_info.saleForm=布料、无加工项）：A 单 sellingMethod=full_roll + rollCount=2（整卷，生成无工序面料单，工人扫码逐卷指定批次出库）；B 单 sellingMethod=bulk_cut（散剪，仅裁剪）；C 单同时含整卷 + 散剪行（混合单）。"
     user_inputs: []
     expectations: []
     data_checks:
-      - "**判据 1（会红，Java 路由）**：整卷（full_roll）不进入生产 ⇒ 无部位/无工序；散剪（bulk_cut）实例化出的工序只有 `[裁剪]`。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionRouteParityTest.java 的 `fabricFullRollIsNotProduced` / `fabricBulkCutKeepsCutting`。**红证**：把整卷快照跳过（`ProcessingOrderSnapshotBuilder` 的 `isFullRollFabricLine` 分支）删掉 ⇒ 整卷又出现 `裁剪` ⇒ 判据 1 红；把散剪的布料主线改回 `裁剪→打包` ⇒ 散剪多出 `打包` ⇒ 判据 1 红。"
-      - "**判据 2（Python 真值源 / 边界）**：`routing.py::build_route_v2` 对布料（任意 selling_method / craft / 特殊选项）仍为 `[裁剪]`（纯函数保留）；整卷不进入生产是 Java 编排侧在快照阶段跳过（`ProcessingOrderSnapshotBuilder`），不会调用该路线。`FABRIC_MAINLINE_STEPS == [\"裁剪\"]`；`ROUTE_RULES` 不再有 sales_form 规则。执行点 = backend/ai-agent-service/tests/test_production/test_fabric_route.py 与 test_route_model_v2.py + ProductionRouteParityTest。**红证**：Java 去掉整卷跳过 ⇒ 整卷走 Python 路线得到 `裁剪`；散剪去掉面料早退 ⇒ 出现 `出库`/`打包`。"
+      - "**判据 1（会红，Java 路由）**：整卷（full_roll）保留快照行以便生成无工序的「面料单」，但 `ProcessingPositionPayloadBuilder` 仍跳过整卷 ⇒ 无部位/无工序；散剪（bulk_cut）实例化出的工序只有 `[裁剪]`。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionRouteParityTest.java 的 `fabricFullRollIsNotProduced` / `fabricBulkCutKeepsCutting`。**红证**：把 `ProcessingPositionPayloadBuilder` 的整卷跳过删掉 ⇒ 整卷又出现 `裁剪` ⇒ 判据 1 红；把散剪的布料主线改回 `裁剪→打包` ⇒ 散剪多出 `打包` ⇒ 判据 1 红。"
+      - "**判据 2（Python 真值源 / 边界）**：`routing.py::build_route_v2` 对布料（任意 selling_method / craft / 特殊选项）仍为 `[裁剪]`（纯函数保留）；整卷不产生部位/工序是 Java 编排侧 `ProcessingPositionPayloadBuilder` 跳过整卷行，不会调用该路线。`FABRIC_MAINLINE_STEPS == [\"裁剪\"]`；`ROUTE_RULES` 不再有 sales_form 规则。执行点 = backend/ai-agent-service/tests/test_production/test_fabric_route.py 与 test_route_model_v2.py + ProductionRouteParityTest。**红证**：Java 去掉整卷跳过 ⇒ 整卷走 Python 路线得到 `裁剪`；散剪去掉面料早退 ⇒ 出现 `出库`/`打包`。"
       - "**判据 3（种子与存量收敛）**：Java 开租播种 `FABRIC_MAINLINE_STEPS` / `schema.sql` 布料路线 / V257 迁移三处同值 `[裁剪]`；V257 同时把存量含 `布料` 部位的活跃路线模板（JSONB + 关系子表）收敛为仅裁剪，并软删 V186 的两条 sales_form 规则与条件镜像。执行点 = tests/unit_ci_workflows/test_fabric_route_seed.py / test_public_ops_v88_migration.py / test_production_catalog_seed.py + backend/admin-api/src/test/java/com/migao/admin/service/ProductionSeedTemplateServiceTest.java 的 `apply_createsAllSeedRows`。**红证**：把任一源改回 `裁剪 → 打包` 或加回 `full_roll` 规则 ⇒ 三源收敛守卫红。"
-      - "**判据 4（完工口径）**：作业单完工 = 全部活跃工序实例报满（既有 `completeAndMarkIfAllDone` / `allInstancesDone` 口径一字不改）；散剪只有裁剪一道 ⇒ 裁剪报满即 `completed`，不再需要 `打包` / `出库`；整卷不生成加工单、不存在完工判定（#10408）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java / ProductionServiceTest.java 的既有完工判据 + 真环境整卷/散剪走查。**红证**：把完工判定改回「必须包含打包」⇒ 面料单单工序报满不再 completed。"
-      - "**判据 5（发货守卫行为）**：整卷面料单 `needsWork=false`、`workOrderKind=null`，可直接发货；散剪仍需 `[裁剪]` 作业单 completed 后才发货（守卫不放宽）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderShipGuardTest.java 的 `fabricSaleLineWithoutSaleFormIsRecognizedBySellingMethod` / `fabricBulkCutWithoutSaleFormStillNeedsOutboundKind` + ProductionTodoServiceTest。**红证**：把 full_roll 从 `needsWork` 的跳过分支删掉 ⇒ 整卷又被要求作业单；把 bulk_cut 当 full_roll ⇒ 散剪绕过守卫。"
+      - "**判据 4（完工口径）**：作业单完工 = 全部活跃工序实例报满（既有 `completeAndMarkIfAllDone` / `allInstancesDone` 口径一字不改）；散剪只有裁剪一道 ⇒ 裁剪报满即 `completed`；整卷无工序、不计件报工，纯整卷在工人登记整卷出库后 `outbound_completed`；混合单只写订单级 `full_roll_outbound_at`，面料单状态留给散剪裁剪完工（不得提前出库完成）。执行点 = `FullRollOutboundServiceTest.pureFullRollMarksOutboundCompleted` / `mixedOrderLeavesCuttingStatusToProduction` + `ProductionCutBatchServiceTest`。**红证**：把混合单也提前置 `outbound_completed` ⇒ 裁剪未完成即可发货 ⇒ 判据红；把整卷接入裁剪/计件路径 ⇒ 出现计件报工。"
+      - "**判据 5（发货守卫行为）**：整卷面料单 `needsWork=true`、`workOrderKind=outbound`；含整卷行时必须 `orders.full_roll_outbound_at` 非空（工人已扫码登记批次出库）才可发货；散剪仍需 `[裁剪]` 作业单 completed；混合单两个条件都要满足。执行点 = `OrderShipGuardTest.fabricSaleLineWithoutSaleFormIsRecognizedBySellingMethod` / `fabricBulkCutWithoutSaleFormStillNeedsOutboundKind` + `FullRollOutboundServiceTest`。**红证**：把 full_roll 从 `needsWork` 跳过 ⇒ 整卷无需作业单；把 `full_roll_outbound_at` 检查删掉 ⇒ 未登记批次也能发货。"
       - "**判据 6（配置退场）**：`full_roll` 售卖方式规则不再出现在真值源 / schema 终态 / 开租播种；`出库` 工序行保留作历史真值源镜像（零消费，登记于 `NEW_MODEL_ONLY_OPERATIONS`）。执行点 = test_production_catalog_seed.py 的规则三源收敛 + test_routing.py 孤儿登记。"
-      - "**判据 7（原料出库单不重复扣库存）**：整卷面料单发货时只生成 `bizCategory=fabric/source=ship`、关联销售订单的原料出库单；库存已在确认支付由 `OrderStockService` 扣减，发货 hook **不再调用** `deductStock`/`stockLedgerService`。执行点 = `OutboundOrderServiceTest.recordFullRollShipmentOnlyRecordsDocument` + `FullRollShipmentHookTest.filtersOnlyFullRollRows`。**红证**：在 `recordFullRollShipment` 里调用 `createAndPost`/`deductStock` ⇒ 库存扣两次或库存不足；hook 不过滤 full_roll ⇒ 散剪单也生成原料出库单。"
-      - "**判据 8（#10404 无 craft / 无默认工艺）**：散剪面料单（`bulk_cut`；整卷按 #10408 不进入生产）走独立布料路线且不消费规则 ⇒ 订单无 craft、租户无默认工艺时仍实例化为 `[裁剪]`；窗帘单保持既有 T3 fail-closed（缺 craft 且无默认工艺仍 `PRODUCTION_ROUTING_NOT_FOUND`）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionRouteParityTest.java 的 `fabricWithoutCraftOrDefaultStillOnlyCutting` / `curtainWithoutCraftOrDefaultFailsClosed`。**红证**：删掉 `resolveRoute` 中布料键的 craft 例外 ⇒ 散剪面料单直接 422 `PRODUCTION_ROUTING_NOT_FOUND`（无作业单）。"
+      - "**判据 7（原料出库单 + 批次账准确）**：工人扫码登记整卷出库时，按卷扣 `stock_batch_consumptions`（reason=`full_roll_outbound`，同一批次多卷累积判余量）并生成 `bizCategory=fabric/source=ship` 的原料出库单，出库单行带 `batch_no`；SKU 库存不重复扣（建单已占）。同一订单重复登记必须拒绝，不重复扣批次/不重复建单；发货 hook 复用已建单。执行点 = `StockBatchConsumptionServiceTest.FullRollOutbound` + `FullRollOutboundServiceTest` + `OutboundOrderServiceTest` + `FullRollShipmentHookTest`。**红证**：在登记中再调 `deductStock` ⇒ 库存扣两次；不写 batch_no / 不扣批次账 ⇒ 无法回答哪卷批次、批次账与 SKU 账漂移；重复登记不拒绝 ⇒ 重复扣批次。"
+      - "**判据 8（#10404 无 craft / 无默认工艺）**：散剪面料单（`bulk_cut`；整卷走无工序面料单，issue #11062）走独立布料路线且不消费规则 ⇒ 订单无 craft、租户无默认工艺时仍实例化为 `[裁剪]`；窗帘单保持既有 T3 fail-closed（缺 craft 且无默认工艺仍 `PRODUCTION_ROUTING_NOT_FOUND`）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionRouteParityTest.java 的 `fabricWithoutCraftOrDefaultStillOnlyCutting` / `curtainWithoutCraftOrDefaultFailsClosed`。**红证**：删掉 `resolveRoute` 中布料键的 craft 例外 ⇒ 散剪面料单直接 422 `PRODUCTION_ROUTING_NOT_FOUND`（无作业单）。"
     skip_reason: "[backend-contract] admin-api 单测 + ai-agent 路由真值源 + 前端 vitest（无 LLM 行为面；工序序列由确定性规则产生）"
-    merge_log: "2026-10-23 新增（issue #7523，用户裁定：「1.出库做独立工序 2.批次号即卷号 3.维持」）⇒ 2026-12-22 改判（issue #10390，用户逐字「面料单工序是单独的，只有裁剪一道工序」「面料单的生产只要裁剪完成，生产就算完成了」）：整卷 / 散剪统一只保留 `裁剪`，不消费任何条件规则；V257 收敛存量路线与规则；完工口径不变（全部活跃工序报满 = completed，单工序 ⇒ 裁剪报满即完成）。 ｜ 2026-12-22 再改判（issue #10408，用户逐字「出库都不需要表达，整卷出库不涉及裁剪就没有加工，甚至不需要开加工单」「散剪只保留裁剪」「订单创建后库存就直接占用」）：整卷（full_roll）不进入生产（无加工单/无工序），发货时补关联销售订单的原料出库单（不重复扣库存）；散剪（bulk_cut）仍只裁剪；混合单按行处理。库存沿用**确认支付**扣减（早于发货，不在发货再扣；待付款预占不在本单新增）。 ｜ 2026-12-22（issue #10404，真环境验收发现测试租户无默认工艺、前端布料行不写 craft ⇒ 散剪面料单被 T3 craft 护栏挡住无法生成作业单）：散剪面料单跳过该护栏（craft 只服务窗帘规则，面料单不消费规则；整卷按 #10408 不进入生产）；窗帘单护栏不动。"
+    merge_log: "2026-10-23 新增（issue #7523，用户裁定：「1.出库做独立工序 2.批次号即卷号 3.维持」）⇒ 2026-12-22 改判（issue #10390，用户逐字「面料单工序是单独的，只有裁剪一道工序」「面料单的生产只要裁剪完成，生产就算完成了」）：整卷 / 散剪统一只保留 `裁剪`，不消费任何条件规则；V257 收敛存量路线与规则；完工口径不变（全部活跃工序报满 = completed，单工序 ⇒ 裁剪报满即完成）。 ｜ 2026-12-22 再改判（issue #10408，用户逐字「出库都不需要表达，整卷出库不涉及裁剪就没有加工，甚至不需要开加工单」「散剪只保留裁剪」「订单创建后库存就直接占用」）：整卷（full_roll）不进入生产（无加工单/无工序），发货时补关联销售订单的原料出库单（不重复扣库存）；散剪（bulk_cut）仍只裁剪；混合单按行处理。库存沿用**确认支付**扣减（早于发货，不在发货再扣；待付款预占不在本单新增）。 ｜ 2026-12-22（issue #10404，真环境验收发现测试租户无默认工艺、前端布料行不写 craft ⇒ 散剪面料单被 T3 craft 护栏挡住无法生成作业单）：散剪面料单跳过该护栏（craft 只服务窗帘规则，面料单不消费规则；整卷按 #10408 不进入生产）；窗帘单护栏不动。 ｜ 2027-01-02（issue #11062，用户逐字「在面料单上提供整单扫码……工人扫码后指定整卷批次后登记出库」「整卷不需要裁剪，不要算计件报工，但是要在界面上体现出了哪卷批次……还要考虑整卷和散剪混合订单」）：整卷仍不裁剪、不生成工序、不计件，但生成无工序的「面料单」，整单码 `/s/b/<短码>` 复用整单扫码报工页；工人按卷选批次后登记出库（扣 `full_roll_outbound` 批次账 + 带 `batch_no` 的原料出库单，订单仍待发货），发货守卫以 `orders.full_roll_outbound_at` 为准；混合单同时展示裁剪与整卷出库，面料单状态不提前出库完成。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionRouteParityTest.java"
@@ -3947,6 +3947,47 @@ cases:
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionProgressServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: PG-103
+    legacy_id: ""
+    title: "整卷面料单扫码逐卷指定批次出库（不裁剪/不计件）；界面展示出库批次；整卷+散剪混合单两线并行（issue #11062）"
+    domains:
+      - processing-order
+      - stock
+      - worker
+      - admin-web
+    tier: normal
+    tags:
+      - fabric
+      - full-roll
+      - batch
+      - worker
+      - mixed-order
+    truths_ref: []
+    precondition: "整卷面料单（或整卷+散剪混合单）已生成无工序的面料单；订单行 rollCount/rollLengthM 已落库；SKU 批次库存有余量；工人已登录 worker session。"
+    user_inputs:
+      - "工人扫面料单上的整单二维码"
+      - "按卷逐卷填写/选择/扫描布料批次号，点「登记整卷出库」"
+    expectations: []
+    data_checks:
+      - "整卷不裁剪、不计件：整卷行不生成工序实例、不写 production_work_logs；纯整卷面料单只有订单级扫码出库。执行点 = ProductionRouteParityTest.fabricFullRollIsNotProduced / FullRollOutboundServiceTest.mixedOrderLeavesCuttingStatusToProduction。"
+      - "整单扫码读面：纯整卷返回 mode=full_roll + full_roll_items（roll_count/roll_length_m/candidates）；混合单返回 mode=mixed，既带散剪 sets 裁剪工序，也带整卷 full_roll_items。执行点 = ProductionCutBatchServiceTest / frontend/bmini-app/tests/cut-batch-page.test.tsx。"
+      - "逐卷批次登记：按卷数校验（少一卷 422）；同一批次多卷累积判余量；批次必须属于该行 SKU；不足/错批次 fail-closed。执行点 = StockBatchConsumptionServiceTest.FullRollOutbound / FullRollOutboundServiceTest。"
+      - "库存准确：扣 stock_batch_consumptions（reason=full_roll_outbound）并写 before/after；原料出库单行带 batch_no；SKU 库存不重复扣（建单已占）；重复登记 409 且不重复扣/不重复建单。执行点 = StockBatchConsumptionServiceTest / OutboundOrderServiceTest / FullRollOutboundServiceTest.duplicateRegistrationIsRejected。"
+      - "订单仍待发货：只写 orders.full_roll_outbound_at；发货守卫要求整卷行已有该标记，散剪行仍需裁剪完成；混合单两个条件都满足才可发货；发货页未登记时阻断并提示先去扫码。执行点 = OrderShipGuardTest / ship-order.test.tsx / OrderDetailResponse 的 full_roll_outbound_ready。"
+      - "界面展示：工人端登记后展示每卷批次（outbound_batches）；后台出库单详情展示批次号列；混合单在同一张面料单同时展示裁剪与整卷出库。执行点 = cut-batch-page.test.tsx / outbound-orders.test.tsx。"
+    skip_reason: "[backend-contract] 确定性 Java/前端单测（零 LLM 行为），不进 agent-eval 冒烟"
+    merge_log: "2027-01-02 新增（issue #11062，用户逐字「在面料单上提供整单扫码……工人扫码后指定整卷批次后登记出库」「整卷不需要裁剪，不要算计件报工，但是要在界面上体现出了哪卷批次……还要考虑整卷和散剪混合订单」）：整卷生成无工序面料单供扫码；按卷指定批次登记出库；批次账 + 带批次出库单；混合单两线并行。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/FullRollOutboundServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionCutBatchServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/StockBatchConsumptionServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderShipGuardTest.java"
+        - "frontend/bmini-app/tests/cut-batch-page.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/ship-order.test.tsx"
       ci:
         - pr-check.yml
       verifies: []

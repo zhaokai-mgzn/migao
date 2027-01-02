@@ -77,7 +77,9 @@ describe('FeeCombinationsPanel —— 自包含挂载（issue #6585）', () => {
     expect(mockGetProcessingItems).toHaveBeenCalledWith({ page: 1, size: 999 })
 
     // ② 反 placeholder：真实数据行（组合 = 选配组合 + 元/米单价 + 来源徽标）
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('1'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
+    // 列表头部不再展示裸数量数字（issue #10977）
+    expect(screen.queryByTestId('fee-combinations-total')).toBeNull()
     expect(screen.getByTestId('fee-combination-items-fc-1')).toHaveTextContent('韩褶 + 打孔')
     expect(screen.getByTestId('fee-combination-price-fc-1')).toHaveTextContent('¥12.00')
     expect(screen.getByTestId('fee-combination-fc-1')).toHaveTextContent('实证')
@@ -90,7 +92,7 @@ describe('FeeCombinationsPanel —— embedded 形态（issue #6585 / #6580）',
   it('区块标题「加工费组合」不渲染，但功能面（testid 判）一个不少', async () => {
     render(<FeeCombinationsPanel embedded />)
 
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('1'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
 
     // ① 自己那一层区块标题**不渲染**（域面板已给「加工项与加工费」标题与一句话）
     expect(screen.queryByTestId('fee-combinations-title')).toBeNull()
@@ -105,7 +107,7 @@ describe('FeeCombinationsPanel —— embedded 形态（issue #6585 / #6580）',
   it('对照：独立形态（默认）标题在 —— 两条判据互斥，不是恒真断言', async () => {
     render(<FeeCombinationsPanel />)
 
-    await waitFor(() => expect(screen.getByTestId('fee-combinations-total')).toHaveTextContent('1'))
+    await waitFor(() => expect(screen.getByTestId('fee-combination-fc-1')).toBeInTheDocument())
     expect(screen.getByTestId('fee-combinations-title')).toHaveTextContent('加工费组合')
   })
 })

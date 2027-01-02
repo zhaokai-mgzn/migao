@@ -60,6 +60,7 @@ function props(overrides: Partial<GroupProps> = {}): GroupProps {
     renderPosition: () => null,
     onChangeQty: vi.fn(),
     onChangePrice: vi.fn(),
+    onChangeSellingMethod: vi.fn(),
     onChangeRollCount: vi.fn(),
     onChangeRollLength: vi.fn(),
     ...overrides,

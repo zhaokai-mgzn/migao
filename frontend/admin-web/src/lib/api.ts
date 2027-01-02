@@ -1097,7 +1097,7 @@ export const shipmentApi = {
  */
 export const batchStockApi = {
   // 批次余量（派生 = 入库量 − 已派工消耗）；onlyAvailable=true ⇒ 只回余量 > 0 的批次
-  batches: (params: { productId?: string; skuId?: number; onlyAvailable?: boolean }) =>
+  batches: (params: { productId?: string; skuId?: number | string; onlyAvailable?: boolean }) =>
     request.get<ApiResponse<BatchRemaining[]>>('/api/admin/batch-stock/batches', { params }),
 
   // 批次余量**分页**（issue #7604）：库存明细页「批次余量」视图的默认列表。

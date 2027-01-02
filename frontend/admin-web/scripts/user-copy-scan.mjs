@@ -556,7 +556,6 @@ export const EXEMPT = [
   // 文案一字未动）。
   // issue #10726：岗位列表卡片头并入操作条（新增 ListToolbar 两行）⇒ placeholder 由 703 推到
   // **705**，本条同步改号（纯位置变更，豁免文案未动）。
-  'src/app/(dashboard)/roles/page.tsx:705',
 ]
 
 /**

@@ -122,12 +122,6 @@ const OPEN_COUNT_CHIPS: ChipOption<number | undefined>[] = [
  * 「没问过」与「否」是两个真值：合并会让下游把「没问过」当成「不对花」。
  * ⚠️ #4566 后本组件**只剩「是否对花」**用三态（「是否定型」已搬到加工项）。
  */
-const TRI_STATE_CHIPS: ChipOption<boolean | undefined>[] = [
-  { value: undefined, label: '未指定' },
-  { value: true, label: '是' },
-  { value: false, label: '否' },
-]
-
 /**
  * `<option value>` 的编码：字符串档**直接用它自己**（判据可读 `toHaveValue('pleat')`）；
  * 数字 / 布尔 / `undefined` 用 `String()`（`''` 即「未指定」档）。回读一律走 `selectedIndex`
@@ -280,10 +274,10 @@ export default function OrderCraftFields({
     value: formula,
     label: CRAFT_CALC_FORMULA_LABELS[formula] ?? formula,
   }))
-  /** 档位候选 = **算料配置** `tiers` 的键（值）+ `label`（文案）；配置未加载 ⇒ 空 */
-  const tierOptions = craftCalcTierOptions(calcConfig)
   /** 生效公式 = 商家选的 ⇒ 算料配置的兜底 ⇒ 常量兜底（与页面侧同一份解析函数） */
   const effectiveFormula = value.formula ?? defaultCraftCalcFormula(calcConfig)
+  /** 档位候选 = **算料配置** `tiers` 的键（值）+ `label`（文案）；倍数法带出具体倍数；配置未加载 ⇒ 空 */
+  const tierOptions = craftCalcTierOptions(calcConfig, effectiveFormula)
   /** 配置未加载（含读取失败）—— 显式提示，不静默按缺省走 */
   const calcConfigMissing = calcConfig === null
 
@@ -380,47 +374,12 @@ export default function OrderCraftFields({
             onChange={(next) => onChange({ craftTier: next })}
           />
           <p className="mt-1 text-xs text-neutral-400">
-            档位来自「生产设置 → 算料口径」的档位表（可增删），随这张单一起保存
+            可在「生产设置 → 算料口径」进行档位设置
           </p>
         </div>
       )}
 
 
-        {/* issue #10845（用户裁定）：「是否对花」换行（独占下一行开头），
-            出现「花距」时与它同一行。 */}
-        <div
-          data-testid="craft-has-pattern-row"
-          className="flex flex-wrap items-start gap-3 basis-full"
-        >
-          <SelectGroup
-            testId="craft-select-has-pattern"
-            label="是否对花"
-            options={TRI_STATE_CHIPS}
-            value={value.hasPattern}
-            onChange={(next) => onChange({ hasPattern: next })}
-          />
-
-          {/* 花距只在「对花 = 是」时才有意义（对花为否时留着会让下游多算一个花距） */}
-          {value.hasPattern === true && (
-            <div>
-              <label htmlFor={fieldId('patternRepeat')} className={LABEL_CLASS}>
-                花距
-              </label>
-              {/* issue #5218 #2：旧形态 `numberOrNull` 的 `parsed > 0 ? parsed : null` 把 **0 判成空**
-                  ⇒ 占位符写着「米，如 0.6」却连 "0." 都打不出来（0 是 falsy 被归 null，框当场清空），
-                  且旧框是 `type="number"`（中间态在浏览器层就丢）。改用 NumberInput：
-                  0 是**合法值**（对花 + 花距 0 = 无花距），空才是「不落库」（`undefined`）。 */}
-              <NumberInput
-                id={fieldId('patternRepeat')}
-                min={0}
-                placeholder="米，如 0.6"
-                value={value.patternRepeat ?? null}
-                onChange={(v) => onChange({ patternRepeat: v ?? undefined })}
-                className={inputClass}
-              />
-            </div>
-          )}
-        </div>
       </div>
 
       {/* **配置未加载**（issue #4874）：不阻断录入，但**不许静默** —— 商家必须知道

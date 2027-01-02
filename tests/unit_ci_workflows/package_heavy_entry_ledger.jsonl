@@ -444,3 +444,7 @@
 {"id":"1798538203.51973.30350","ts":"2026-12-29T09:56:43Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/special-options-generic-rules","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798539733.65825.6138","ts":"2026-12-29T10:22:13Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/special-options-generic-rules","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1798588064.35926.24072","ts":"2026-12-29T23:47:45Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/special-option-unit-10871","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1798713647.70089.16575","ts":"2026-12-31T10:40:48Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/processing-craft-cell-match","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1798857464.21493.5936","ts":"2027-01-02T02:37:45Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/11055-fabric-selling-method","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798859477.35831.12347","ts":"2027-01-02T03:11:17Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/11055-fabric-selling-method","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1798864774.68462.23240","ts":"2027-01-02T04:39:34Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/11062-full-roll-worker-outbound","why":"--allow-package-heavy（命令行显式）"}

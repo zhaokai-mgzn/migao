@@ -1,4 +1,4 @@
-// case_ids: OR-008, OR-036, OR-048, UI-226
+// case_ids: OR-008, OR-036, OR-048, UI-226, UI-239
 /**
  * 订单侧「明细 → 匹配候选 → 选品 → 建订单行」的**页面接线**（issue #5345）。
  *
@@ -306,7 +306,7 @@ const MATCHED_CUSTOMER = {
 
 const priceInputs = () =>
   screen
-    .queryAllByLabelText('费用小计')
+    .queryAllByLabelText('用料米数')
     .filter((el) => !el.closest('[data-testid="empty-material-module"]')) as HTMLInputElement[]
 
 /** 组级「净尺寸」输入框（与 `orders-new-number-parity.test.tsx::inputOf` 同一套取法：
@@ -513,7 +513,7 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     expect(Number(widthInputs[1].value)).toBe(2.8)
   })
 
-  it('判据 3/6/7：选品 ⇒ 建行（带 [图片识别] 徽标 + 单价取 SKU 价）且可就地改', async () => {
+  it('判据 3/6/7：选品 ⇒ 建行（带 [图片识别] 徽标 + 用料米数默认 1 且可就地改）；用料模块不再有费用小计', async () => {
     render(<NewOrderPage />)
     await recognize()
 
@@ -523,13 +523,12 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     await waitFor(() => {
       expect(screen.getAllByTestId(/^recognized-marker-line-/).length).toBeGreaterThan(0)
     })
-    // 判据 6：单价 = SKU 价 88（图上/备注里的数不作数）
     await waitFor(() => expect(priceInputs()[0]).toBeTruthy())
-    // 单价取 SKU 价 88（数量 1 ⇒ 费用小计 88）
-    await waitFor(() => expect(Number(priceInputs()[0].value)).toBe(88))
+    expect(Number(priceInputs()[0].value)).toBe(1)
+    expect(screen.queryByLabelText('费用小计')).toBeNull()
     // 判据 7：可就地改（改完仍是我的值 —— 不被任何推导静默改回）
-    fireEvent.change(priceInputs()[0], { target: { value: '99' } })
-    await waitFor(() => expect(Number(priceInputs()[0].value)).toBe(99))
+    fireEvent.change(priceInputs()[0], { target: { value: '2' } })
+    await waitFor(() => expect(Number(priceInputs()[0].value)).toBe(2))
     // 判据 4：建行 ≠ 落库 —— 建单端点一次都没被调用
     expect(mockCreateOrder).not.toHaveBeenCalled()
   })

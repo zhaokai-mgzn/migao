@@ -231,8 +231,8 @@ export const SPECIAL_OPTIONS = [
 //    选择，但是仍然得自动推导**」）：接宽保持「算料 + 面板提示」概念，**没有**选项 / 工序 / 计件出口
 //    ⇒ 它进不了 `processingInfo.specialOptions`（选项名是 join key：清单里没有的名字插不了工序、
 //    计件也认不出，后端会按「缺工序」fail-closed 422）。
-//    企业侧与它相关的唯一落点 = **派生的「拼接」加工项**（走 `processingItems[]`，见
-//    `lib/craft-calc-request.ts::derivedJoinSpliceItemOf`）。
+//    接宽只进算料与面板提示，**不派生「拼接」加工项**（issue #10981：特殊选项与加工项完全独立，
+//    加工费组合只由加工项驱动；接宽同理不向 `processingItems[]` 注入拼接）。
 
 /**
  * **布/纱派生族**（issue #8007，用户 2026-10-28 裁定）。

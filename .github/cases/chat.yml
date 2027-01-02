@@ -3376,3 +3376,39 @@ cases:
       ci:
         - agent-eval.yml
       verifies: []
+
+  - id: CH-059
+    legacy_id: ""
+    title: "AI 记忆对话式自助（C 端）：说「查看我的记忆」→ memory_manage(list) 查本人偏好（管理页已撤，记忆默认生效）"
+    domains:
+      - chat
+      - customer
+    tier: normal
+    persona: xiaobu
+    tags:
+      - memory
+      - xiaobu
+      - long_term
+      - privacy
+    truths_ref:
+      - ai-chat.context-memory
+    user_inputs:
+      - "查看我的记忆，告诉我你记住了我哪些偏好"
+    expectations:
+      - tool: memory_manage
+        args:
+          action: list
+    must_succeed:
+      - tool: memory_manage
+    data_checks:
+      - "C 端顾客明确要求查看自己的 AI 记忆 → memory_manage(action=list)，只返回当前租户 + 本人 + xiaobu 维度（不是把系统 prompt 的注入块复述一遍就完）"
+      - "清空（memory_manage action=clear）需用户明确确认并走确认门禁（requires_confirmation=True + base_skill._requires_confirmation）；由 tests/test_tools_memory_manage.py 与 tests/test_destructive_tool_confirm_guard.py 契约覆盖"
+      - "客户侧 /settings/memories 管理页与「生产设置 → AI 记忆」入口已撤（issue #11079）：记忆默认开启、静默生效，不需要客户配置/查看"
+    skip_reason: ""
+    merge_log: "2027-01-02 新增（issue #11079）：撤掉客户侧 AI 记忆管理页后，个保法查询权/删除权出口 = 对话式 memory_manage；本条给工具级正向覆盖（真实 LLM 评测按 #4262 手动集中跑，不自动派发）。"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_tools_memory_manage.py"
+      ci:
+        - pr-check.yml
+      verifies: []

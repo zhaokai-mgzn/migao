@@ -168,8 +168,9 @@ function legacyOptionEntry(
     : false
   const active = Boolean(config) || (Boolean(existing) && styleSelected)
   if (!active) return null
-  const autoMeters = config
-    ? tiebackMaterialOf(line, config).extraMeters
+  const material = config ? tiebackMaterialOf(line, config) : null
+  const autoMeters = material
+    ? material.extraMeters
     : (finiteNumber(existing?.autoExtraMeters) ?? finiteNumber(existing?.extraMeters) ?? 0)
   const label = config?.optionName ?? existing?.style ?? '选项'
   const kind = optionExtraKind(label)
@@ -184,7 +185,7 @@ function legacyOptionEntry(
     effectiveMeters,
     baseMeters,
     mode: effectiveMeters > 0 ? TIEBACK_MATERIAL_MODE_EXTRA : TIEBACK_MATERIAL_MODE_LEFT,
-    pieces: config ? tiebackOpenCount(line) : (existing?.pieces ?? 1),
+    pieces: material ? material.pieces : (existing?.pieces ?? 1),
     threshold: config?.autoMaterialMinHeight ?? existing?.threshold ?? null,
     feeRowQuantityFollowsExtra: false,
     supportsMode: true,

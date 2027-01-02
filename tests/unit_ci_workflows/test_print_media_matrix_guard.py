@@ -54,6 +54,8 @@ PRINT_DOCS: tuple[tuple[str, str | tuple[str, ...]], ...] = (
     ("frontend/admin-web/src/components/orders/ProcessingDoc.tsx", "a4"),
     # issue #10567：销售单回到与其它单据相同的 HTML 打印通道（issue #9864 的 PDF 通道已移除）
     ("frontend/admin-web/src/components/orders/SalesDoc.tsx", "continuous-241x140"),
+    # issue #11086：加工类型销售单（报价单版式、只保留针式一版；布料单销售单仍走 SalesDoc）
+    ("frontend/admin-web/src/components/orders/ProcessingSalesDoc.tsx", "continuous-241x140"),
     (
         "frontend/admin-web/src/components/production/TaskCardPrint.tsx",
         ("label-50x140", "label-50x110-option"),
@@ -81,8 +83,9 @@ SINGLE_PROJECTION: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         # 「加工费组合」由补位行改为独立列（门幅之后）⇒ 7 列；
         # issue #9988：列头改「加工项」；issue #9989（「加工单也加一个帘种 放到第一列」）：加回帘种并置首列 ⇒ 8 列
         # issue #10024（用户 2026-12-17「报价单和加工单上的数量改成用料」）：列头「数量」改「用料」
-        # issue #10166（用户 2026-12-19「水洗唛上面展示的信息，在单据上也需要展示出来」）：补「尺寸」「褶法」⇒ 10 列
-        ("帘种", "货号", "颜色", "门幅", "尺寸", "加工项", "褶法", "用料", "批号", "备注"),
+        # issue #10994（用户 2026-12-31）：列改为 帘种/宽*高/工艺加工/门幅货号/用料/批号/备注（7 列）
+        # issue #11061（用户 2027-01-02）：用料拆为 用料项目 / 用料数量 ⇒ 8 列
+        ("帘种", "宽*高", "工艺加工", "门幅货号", "用料项目", "用料数量", "批号", "备注"),
     ),
     (
         "销售单",

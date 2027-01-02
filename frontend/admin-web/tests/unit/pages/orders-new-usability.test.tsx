@@ -1,4 +1,4 @@
-// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206, UI-212, UI-214, UI-215, UI-226, UI-227, UI-228
+// case_ids: OR-084, OR-079, OR-052, PR-079, UI-194, UI-206, UI-212, UI-214, UI-215, UI-226, UI-227, UI-228, UI-239, UI-242
 // @vitest-environment jsdom
 /**
  * 新建订单页可用性修复（issue #10563）：
@@ -485,8 +485,8 @@ describe('新建订单页可用性修复（issue #10563）', () => {
   })
 })
 
-describe('issue #10860：进入新增订单页默认展示用料模块（用料 / 米数 / 费用小计）', () => {
-  it('空表单默认渲染 用料 / 米数 / 费用小计（用料下拉占位可点前禁用）', async () => {
+describe('issue #10860 / #10940：进入新增订单页默认展示用料模块（用料 / 用料米数；费用小计已移除）', () => {
+  it('空表单默认渲染 用料 / 用料米数（用料下拉占位可点前禁用）；费用小计已移除且米数拉满剩余行宽', async () => {
     render(<NewOrderPage />)
     const mod = await screen.findByTestId('empty-material-module')
     expect(mod).toHaveTextContent('用料')
@@ -494,14 +494,14 @@ describe('issue #10860：进入新增订单页默认展示用料模块（用料 
     expect(mod).toHaveTextContent('用料米数')
     expect(within(mod).getByLabelText('门幅/规格')).toBeDisabled()
     expect(within(mod).getByLabelText('用料米数')).toBeInTheDocument()
-    expect(within(mod).getByLabelText('费用小计')).toBeInTheDocument()
+    expect(within(mod).queryByLabelText('费用小计')).toBeNull()
     const row = within(mod).getByTestId('spec-input-row')
-    expect(row.className).toContain('gap-x-2')
-    // 门幅/规格下拉铺满所在列（w-full），不再 w-auto 留出与用料米数之间的空档
+    expect(row.className).toContain('flex')
+    expect(row.className).toContain('sm:flex-row')
     expect(within(mod).getByLabelText('门幅/规格').className).toContain('w-full')
     expect(within(mod).getByLabelText('门幅/规格').className).not.toContain('w-auto')
-    expect(row.className).toContain(
-      'sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.65fr)]'
-    )
+    // issue #10949：门幅/规格选择框加长至可展示 35 个字符
+    expect(within(mod).getByLabelText('门幅/规格').className).toContain('min-w-[35ch]')
+    expect(within(mod).getByLabelText('用料米数').closest('div')?.className).toContain('sm:flex-1')
   })
 })

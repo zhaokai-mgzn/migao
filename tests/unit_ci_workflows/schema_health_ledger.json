@@ -28,8 +28,8 @@
       "plan": "作废元数据 → 独立 order_void_marks（order_id 主键）或统一复用 cancelled_* 字段（issue #10182 承接，未排期）"
     },
     "orders": {
-      "columns": 34,
-      "why": "订单收款方式（V254，issue #10357）：orders 加 payment_method / payment_method_remark 两列（复用财务支付方式词表 + 银行/其他备注）—— 同宽超预算，按台账具名例外登记；V261 库存/销量时点 stock_reserved_at / sales_confirmed_at（issue #10463）+2",
+      "columns": 35,
+      "why": "订单收款方式（V254，issue #10357）：orders 加 payment_method / payment_method_remark 两列（复用财务支付方式词表 + 银行/其他备注）—— 同宽超预算，按台账具名例外登记；V261 库存/销量时点 stock_reserved_at / sales_confirmed_at（issue #10463）+2；V282 整卷出库标记 full_roll_outbound_at（issue #11062）+1",
       "plan": "收款方式 → 独立 order_payment_methods（order_id 主键）或并入财务流水支付方式（issue #10357 承接，未排期）"
     }
   },

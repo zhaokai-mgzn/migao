@@ -1,4 +1,4 @@
-// case_ids: UI-189
+// case_ids: UI-189, UI-234, UI-235, UI-250
 import { describe, expect, it } from 'vitest'
 import {
   allFieldIds,
@@ -19,7 +19,7 @@ describe('打印字段配置（issue #10475）', () => {
       expect(resolveFieldIds(doc, null as unknown as string[])).toEqual(new Set(balancedFieldIds(doc)))
       const fields = resolveFieldIds(doc, undefined)
       expect(fields.has('customer')).toBe(true)
-      expect(fields.has('col.code')).toBe(true)
+      expect(fields.has(doc === 'sales' ? 'col.code' : 'col.spec')).toBe(true)
       expect(fields.has('wash')).toBe(false)
       expect(fields.has('gapNote')).toBe(false)
       // 关键信息不能因为省纸被拿掉
@@ -53,9 +53,9 @@ describe('打印字段配置（issue #10475）', () => {
       fabric: ['phone', 'col.code'],
       unknownDoc: ['x'],
     })
-    expect(normalized.quotation).toEqual(['customer', 'col.code'])
+    expect(normalized.quotation).toEqual(['customer', 'col.spec'])
     expect(normalized.sales).toBeUndefined()
-    expect(normalized.fabric).toEqual(['phone', 'col.code'])
+    expect(normalized.fabric).toEqual(['phone', 'col.spec'])
     expect((normalized as Record<string, unknown>).unknownDoc).toBeUndefined()
   })
 
@@ -68,9 +68,12 @@ describe('打印字段配置（issue #10475）', () => {
       processing: ['customer', 'col.code'],
       fabric: ['phone', 'col.code'],
     })
-    expect(normalized.processing).toEqual(['customer', 'col.code'])
-    expect(normalized.fabric).toEqual(['phone', 'col.code'])
-    expect(PRINT_FIELD_SCHEMA.fabric.map((f) => f.id)).toContain('col.code')
+    expect(normalized.processing).toEqual(['customer', 'col.spec'])
+    expect(normalized.fabric).toEqual(['phone', 'col.spec'])
+    expect(PRINT_FIELD_SCHEMA.fabric.map((f) => f.id)).toContain('col.spec')
+    // issue #11008：加工单不提供安装小区，面料单保留
+    expect(PRINT_FIELD_SCHEMA.processing.map((f) => f.id)).not.toContain('installCommunity')
+    expect(PRINT_FIELD_SCHEMA.fabric.map((f) => f.id)).toContain('installCommunity')
   })
 })
 
@@ -91,11 +94,16 @@ describe('打印字段平衡默认（issue #10491）', () => {
     for (const doc of ['quotation', 'sales', 'processing', 'fabric'] as const) {
       const balanced = new Set(balancedFieldIds(doc))
       expect(balanced.has('customer')).toBe(true)
-      expect(balanced.has('col.code')).toBe(true)
+      expect(balanced.has(doc === 'sales' ? 'col.code' : 'col.spec')).toBe(true)
       expect(balanced.has('setLabel')).toBe(PRINT_FIELD_SCHEMA[doc].some((f) => f.id === 'setLabel'))
       expect(balanced.has('wash')).toBe(false)
       expect(balanced.has('gapNote')).toBe(false)
-      const excluded = PRINT_FIELD_SCHEMA[doc].filter((f) => f.id === 'wash' || f.id === 'gapNote').length
+      // issue #11012：加工单「加工方式 / 特殊选项」字段已移除（工艺加工格与报价单逐字一致）
+      expect(balanced.has('craft')).toBe(false)
+      expect(PRINT_FIELD_SCHEMA[doc].some((f) => f.id === 'craft')).toBe(false)
+      const excluded = PRINT_FIELD_SCHEMA[doc].filter(
+        (f) => f.id === 'wash' || f.id === 'gapNote'
+      ).length
       expect(balanced.size).toBe(allFieldIds(doc).length - excluded)
     }
   })
@@ -107,5 +115,26 @@ describe('打印字段平衡默认（issue #10491）', () => {
       expect(isBalancedSelection(doc, allFieldIds(doc))).toBe(false)
       expect(isBalancedSelection(doc, ['customer', 'col.code'])).toBe(false)
     }
+  })
+})
+
+
+describe('旧打印字段配置迁移（issue #11064）', () => {
+  it('加工单/面料单旧 col.quantity ⇒ 用料项目 + 用料数量', () => {
+    for (const doc of ['processing', 'fabric'] as const) {
+      const fields = resolveFieldIds(doc, ['customer', 'col.quantity'])
+      expect(fields.has('col.material')).toBe(true)
+      expect(fields.has('col.meters')).toBe(true)
+      expect(fields.has('col.quantity')).toBe(false)
+    }
+  })
+
+  it('报价单旧 col.fee ⇒ 用料项目 + 用料数量 + 单价 + 小计', () => {
+    const fields = resolveFieldIds('quotation', ['customer', 'col.fee'])
+    expect(fields.has('col.material')).toBe(true)
+    expect(fields.has('col.meters')).toBe(true)
+    expect(fields.has('col.unitPrice')).toBe(true)
+    expect(fields.has('col.subtotal')).toBe(true)
+    expect(fields.has('col.fee')).toBe(false)
   })
 })

@@ -23,6 +23,8 @@ export const TITLE_SCOPE = [
   'src/components/orders/QuotationDoc.tsx',
   'src/components/orders/ProcessingDoc.tsx',
   'src/components/orders/SalesDoc.tsx',
+  // 加工类型销售单（issue #11086）—— 与其它纸面同一份标题组件 / 同一 hideMeta 口径
+  'src/components/orders/ProcessingSalesDoc.tsx',
 ] as const
 export const TITLE_COMPONENT = 'src/components/orders/PaperDocTitle.tsx'
 
@@ -56,6 +58,13 @@ describe('纸面标题单源守卫（issue #9972）', () => {
     for (const rel of TITLE_SCOPE) {
       const source = readFileSync(join(ROOT, rel), 'utf-8')
       expect(titleBypassFindings(source), rel).toEqual([])
+    }
+  })
+
+  it('issue #10965：三份单据抬头都不印地址 / 电话（均传 hideMeta）', () => {
+    for (const rel of TITLE_SCOPE) {
+      const code = stripTsComments(readFileSync(join(ROOT, rel), 'utf-8'))
+      expect(code, rel).toMatch(/<PaperDocTitle\b[^>]*\bhideMeta\b/)
     }
   })
 

@@ -1,4 +1,4 @@
-// case_ids: OR-036, UI-055, UI-221, UI-224, UI-228
+// case_ids: OR-036, UI-055, UI-221, UI-224, UI-228, UI-240
 // @vitest-environment jsdom
 /**
  * 下单页数字输入框**两份实现的收敛等价性**（issue #5210）。
@@ -220,7 +220,7 @@ function typeZeroDotFive(el: HTMLInputElement): string[] {
  * 读态只有「价 + ✏️」，点铅笔才出输入框；改完点 ✓ 才生效（✕ 取消不落价）。
  */
 const startFeeEdit = (block: HTMLElement) =>
-  // issue #10843：费用小计输入框（常驻可编辑，无铅笔 / 保存）
+  // issue #10938：单价输入框（元/米，常驻可编辑，无铅笔 / 保存）
   within(block).getByTestId('fee-subtotal-input') as HTMLInputElement
 
 const pickChip = (label: string, text: string) => {
@@ -274,7 +274,8 @@ const openMetersEdit = () => {
   expect(inputOf('用料米数').readOnly).toBe(false)
 }
 const openPriceEdit = () => {
-  expect(inputOf('费用小计').readOnly).toBe(false)
+  // issue #10940：用料模块的费用小计已移除
+  expect(screen.queryByLabelText('费用小计')).toBeNull()
 }
 
 async function submitOrder() {
@@ -357,16 +358,15 @@ describe('#5210 区块 1：窗宽 / 窗高 / 米数 / 单价 (¥/米)', { timeou
     await waitFor(() => expect(craftCalcCalls().at(-1)).toMatchObject({ height: 0.5 }))
   })
 
-  it('④ 费用小计（issue #10849）：逐键留在框里，且**提交 payload 的 unitPrice = 小计 ÷ 米数**', async () => {
+  it('④ 用料米数（issue #10940）：逐键留在框里；用料模块不再有费用小计', async () => {
     await setupCurtain()
     openPriceEdit()
-    const price = inputOf('费用小计')
-    expect(typeZeroDotFive(price)).toEqual(['0', '0.', '0.5'])
+    const meters = inputOf('用料米数')
+    expect(typeZeroDotFive(meters)).toEqual(['0', '0.', '0.5'])
 
     await submitOrder()
     await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
-    // 小计 0.5 元 / 米数 13.3 ⇒ 单价 0.037594 元/米（保留 6 位）
-    expect(mockCreateOrder.mock.calls[0][0].items[0].unitPrice).toBeCloseTo(0.5 / 13.3, 5)
+    expect(mockCreateOrder.mock.calls[0][0].items[0].processingInfo.processingMeters).toBe(0.5)
   })
 
   it('⑤ 人工加接高（区块 1 展开区）：逐键留在框里 ⇒ 0.5 照常发给试算（自定义高度无上限）；0.05 原样进试算', async () => {
@@ -390,22 +390,22 @@ describe('#5210 区块 1：窗宽 / 窗高 / 米数 / 单价 (¥/米)', { timeou
 describe('#5210 区块 2：改单价（元/米 override）', { timeout: 20000 }, () => {
   beforeEach(stubApis)
 
-  it('⑥ 改费用小计（issue #10843）：逐键留在框里，且**预览请求带 processingFeeOverride = 0.5 / 米数（保留 3 位）**', async () => {
-    // 「改费用小计」入口（#4874；#7642 起**组合键非空即可**）⇒ 本用例用未定价桩验「未定价 + 改小计」那条组合。
+  it('⑥ 改单价（issue #10938）：逐键留在框里，且**预览请求带 processingFeeOverride = 0.5 元/米**', async () => {
+    // 「改单价」入口（#4874；#7642 起**组合键非空即可**）⇒ 本用例用未定价桩验「未定价 + 改单价」那条组合。
     // 它**不提交**（只验输入框与预览请求体）⇒ 不会被 #5840 的「未定价硬阻断」拦到。
     mockFeePreview.mockResolvedValue(feeUnpricedWithKey())
     await setupCurtain()
     expandProcessing()
-    // 勾一个 per_meter 加工项 ⇒ 该行进入取价面（#4874：未定价 + 组合键非空才有改小计入口）
+    // 勾一个 per_meter 加工项 ⇒ 该行进入取价面（#4874：未定价 + 组合键非空才有改单价入口）
     fireEvent.click(screen.getByRole('checkbox'))
     const block = await screen.findByTestId('processing-fee-combinations')
     const override = startFeeEdit(block)
 
     expect(typeZeroDotFive(override)).toEqual(['0', '0.', '0.5'])
-    // 输入即生效（无保存按钮）：小计 0.5 元 ÷ 13.3 米 ≈ 0.038 元/米
+    // 输入即生效（无保存按钮）：单价直接是 0.5 元/米
     await waitFor(() => {
       const last = mockFeePreview.mock.calls.at(-1)![0]
-      expect(last.items[0].processingInfo.processingFeeOverride).toBeCloseTo(0.5 / 13.3, 3)
+      expect(last.items[0].processingInfo.processingFeeOverride).toBeCloseTo(0.5, 3)
     })
   })
 })
@@ -502,14 +502,14 @@ describe('#5210 形态：8 格都是 text + decimal，className 与旧实现逐�
     expect(el.className).toBe(className)
   }
 
-  it('区块 1 的 5 格（窗宽 / 窗高 / 米数 / 费用小计 / 人工加接高）', async () => {
+  it('区块 1 的 4 格（窗宽 / 窗高 / 米数 / 人工加接高；费用小计已移除）', async () => {
     await setupCurtain()
     openCraftParams()
     expectNumberBox(inputOf('窗宽 (米)'), FULL_INPUT_CLASS)
     expectNumberBox(inputOf('窗高 (米)'), FULL_INPUT_CLASS)
     // 常态可编辑 ⇒ 与窗宽 / 窗高**同一串**类名（无只读后缀）
     expectNumberBox(inputOf('用料米数'), FULL_INPUT_CLASS)
-    expectNumberBox(inputOf('费用小计'), FULL_INPUT_CLASS)
+    expect(screen.queryByLabelText('费用小计')).toBeNull()
     expectNumberBox(
       (await screen.findByTestId('craft-plan-join-height-input')) as HTMLInputElement,
       COMPACT_INPUT_CLASS

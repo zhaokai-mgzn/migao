@@ -44,6 +44,7 @@ import {
   orderApi,
   processingItemApi,
   processingOrderApi,
+  batchStockApi,
   productApi,
   productionApi,
   type AutoFeaturesParams,
@@ -90,6 +91,7 @@ import {
   type OrderItemFormData,
   type ProcessingItem,
   type Product,
+  type SellingMethod,
 } from '@/types'
 import { orderToEditLines, mergeProcessingInfoForEdit } from '@/lib/order-edit-prefill'
 import {
@@ -97,17 +99,12 @@ import {
   type AutoFeatureDecision,
   type OrderLineItem,
   type OrderProductSku,
-  type ProcessingFeeManualRow,
   type ProductDetail,
   type ProductGroup,
   type SaleForm,
 } from '@/lib/order-create/types'
-import { JOIN_BAND_ITEM_NAME } from '@/lib/craft-calc-request'
 import { useOptionCatalog } from '@/lib/option-catalog'
-import {
-  selectedTiebackConfigs,
-  optionAutoFeeRowId,
-} from '@/lib/tieback-auto-fee'
+import { selectedTiebackConfigs } from '@/lib/tieback-auto-fee'
 import { applyExtraMaterialsToCalc } from '@/lib/extra-material'
 import {
   OPEN_COUNT_LABEL,
@@ -130,6 +127,7 @@ import {
   calcInputOf,
   createEmptyLineItem,
   defaultRollLengthOf,
+  defaultSellingMethodOf,
   deriveProcessingQty,
   doorWidthParamsOf,
   doorWidthParamsSignature,
@@ -143,6 +141,7 @@ import {
   recommendedItemNamesOf,
   requantifyProcessing,
   rollFieldsOf,
+  rollQuantityOf,
   withRecommendedItemDefaults,
 } from '@/lib/order-create/calc'
 import { ProductGroupBlock } from '@/components/orders/order-create/ProductGroupBlock'
@@ -302,6 +301,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
   // ===== 行项数组 =====
   const [lineItems, setLineItems] = useState<OrderLineItem[]>(() => [createEmptyLineItem()])
+  /** 自动从批次带出的卷长（行 id → 值）：SKU 变更时允许覆盖，用户手改后不再覆盖（issue #11080） */
+  const autoRollLengthRef = useRef<Record<string, number>>({})
   /** 特殊选项租户配置（绑带自动加工费/材料规则、互斥组）；加载失败 ⇒ null，回落旧口径。 */
   const { groups: optionCatalog } = useOptionCatalog()
 
@@ -743,6 +744,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
   // 表单错误
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [submitErrorOpen, setSubmitErrorOpen] = useState(false)
   /**
    * **「哪儿缺了」的定向入口**（issue #5840）。
    *
@@ -843,6 +845,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       }
       // 行补丁：数量 / 单价（只来自 SKU）/ 唯一规格时的颜色与门幅；门幅**不在这里**（判据 5）
       const patch = recognizedLinePatchOf(entry, detail.skus ?? [])
+      const defaultMethod = defaultSellingMethodOf(detail)
       setLineItems((prev) => [
         ...prev,
         {
@@ -850,12 +853,16 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           product: detail,
           processingItems: processingCatalog,
           skuAutoSelected: patch.selectedSku !== null,
+          // 售卖方式（issue #11055）：识别建出来的行同样按商品口径默认；整卷缺卷数 ⇒ 数量先归 0
+          sellingMethod: defaultMethod,
+          rollCount: null,
           // 整卷售卖（issue #5846）：识别建出来的行同样默认带出商品卷长
           rollLengthM: defaultRollLengthOf(detail),
           // #9688 D-3：图上那一行原文（如「客厅 星空全遮光窗帘」）与所选商品名不同时，
           // 把原文留在行的部位备注里 —— 否则「哪一行对应哪个房间」落单后不可见。
           ...((remark) => (remark ? { remark } : {}))(originalLineRemarkOf(entry.name, picked.name)),
           ...patch,
+          ...(defaultMethod === 'full_roll' ? { quantity: 0 } : {}),
         },
       ])
       resolve({ productId: picked.id, label: picked.name })
@@ -1032,6 +1039,53 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
   )
 
   /**
+   * 整卷下单：商品级卷长缺省时，从该商品/SKU 的可用批次带出每卷米数（issue #11080）。
+   * 只填「空值」；商品已有默认卷长或用户手改过的不覆盖；读不到不猜。
+   */
+  const fillRollLengthFromBatch = useCallback(
+    async (opts: {
+      lineId?: string
+      groupId?: string
+      productId?: string | null
+      skuId?: string | null
+    }) => {
+      if (!opts.productId) return
+      try {
+        const res = await batchStockApi.batches({
+          productId: opts.productId,
+          skuId: opts.skuId ?? undefined,
+          onlyAvailable: true,
+        })
+        const batch = (res.data?.data ?? []).find((b) => Number(b.rollLengthM) > 0)
+        const length = batch ? Number(batch.rollLengthM) : null
+        if (length === null || !Number.isFinite(length)) return
+        setLineItems((prev) =>
+          prev.map((it) => {
+            const matched = opts.lineId ? it.id === opts.lineId : it.groupId === opts.groupId
+            if (!matched || it.product?.id !== opts.productId) return it
+            if (opts.skuId && it.selectedSku?.id !== opts.skuId) return it
+            if (it.sellingMethod !== 'full_roll') return it
+            const currentLength = Number(it.rollLengthM)
+            const autoLength = autoRollLengthRef.current[it.id]
+            if (Number.isFinite(currentLength) && currentLength > 0 && currentLength !== autoLength) {
+              return it
+            }
+            autoRollLengthRef.current[it.id] = length
+            return {
+              ...it,
+              rollLengthM: length,
+              quantity: rollQuantityOf(it.rollCount, length) ?? 0,
+            }
+          })
+        )
+      } catch {
+        // 读不到批次卷长 ⇒ 保持空，由用户填写 / 校验拦住（不编默认值）
+      }
+    },
+    []
+  )
+
+  /**
    * 自动识别特征的**裁决**（issue #4657）—— 生效值 = `推算 ∪ 强制加 − 不采纳`。
    *
    * - `reject` = **不采纳**（推算错会直接算错加工费，商家必须能纠正）；
@@ -1154,6 +1208,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       skuAutoSelected: Boolean(autoSku),
       ...(autoSku ? { unitPrice: Number(autoSku.price) } : {}),
     })
+    if (autoSku && sample?.sellingMethod === 'full_roll') {
+      void fillRollLengthFromBatch({
+        groupId,
+        productId: sample.product?.id,
+        skuId: autoSku.id,
+      })
+    }
   }
 
   /** 门幅 / 售卖方式（**组级**）：同上；并把「高」默认成门幅（仅定高买宽，可改） */
@@ -1179,6 +1240,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         return next
       })
     )
+    if (sample?.sellingMethod === 'full_roll') {
+      void fillRollLengthFromBatch({
+        groupId,
+        productId: sample.product?.id,
+        skuId: sku.id,
+      })
+    }
   }
 
   /**
@@ -1210,13 +1278,21 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       if (form !== SALE_FORM_FABRIC) {
         return prev.map((l) => {
           if (l.groupId !== groupId) return l
-          const next: OrderLineItem = { ...l, saleForm: form }
+          const next: OrderLineItem = {
+            ...l,
+            saleForm: form,
+            // 成品帘不是卖布行：售卖方式 / 卷数字段清空（issue #11055，不把布料的售卖方式带给帘行）
+            sellingMethod: undefined,
+            rollCount: null,
+            rollLengthM: null,
+          }
           // 布料 ⇒ 成品帘：推荐组合按帘体重新预选（布料组整组无加工 ⇒ 切回来要把默认补回来；
           // 商家撤过的那一位有手改留痕 ⇒ 不会被勾回）- 2026-09-28
           return { ...next, selectedProcessing: withRecommendedItemDefaults(next) }
         })
       }
       const at = prev.findIndex((l) => l.groupId === groupId)
+      const defaultMethod = defaultSellingMethodOf(groupLines[0].product)
       const kept: OrderLineItem = {
         ...groupLines[0],
         saleForm: form,
@@ -1233,6 +1309,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         processingFeeOverride: null,
         // 布料单无加工 ⇒ 本单手工加工费组合行一并清掉（issue #9835 第 2 项）
         processingFeeManualRows: [],
+        // 售卖方式（issue #11055）：按商品口径默认（散剪优先；只支持整卷才默认整卷）
+        sellingMethod: defaultMethod,
+        rollCount: null,
+        rollLengthM: defaultRollLengthOf(groupLines[0].product),
+        ...(defaultMethod === 'full_roll' ? { quantity: 0 } : {}),
       }
       const next = prev.filter((l) => l.groupId !== groupId)
       next.splice(at, 0, kept)
@@ -1400,6 +1481,9 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         productLoading: next.productLoading,
         unitPrice: next.unitPrice,
         processingItems: next.processingItems,
+        // 售卖方式（issue #11055）：换商品 ⇒ 按新商品的 sellingMethods 重新给默认
+        sellingMethod: defaultSellingMethodOf(next.product),
+        quantity: defaultSellingMethodOf(next.product) === 'full_roll' ? 0 : 1,
         // 整卷售卖（issue #5846）：换商品 ⇒ 卷数**清空**（旧商品的卷数不属于新商品），
         // 每卷米数**重新带出**新商品的卷长（默认值，用户可在行上改）
         rollCount: null,
@@ -1408,6 +1492,10 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         selectedProcessing: withRecommendedItemDefaults(next),
       }
     })
+    const pickedMethod = defaultSellingMethodOf(detail)
+    if (pickedMethod === 'full_roll' && defaultRollLengthOf(detail) === null) {
+      void fillRollLengthFromBatch({ lineId, productId: detail?.id ?? product.id, skuId: null })
+    }
   }
 
   // ===== 颜色 / 规格 选择 =====
@@ -1428,6 +1516,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       selectedSku: sku,
       unitPrice: Number(sku.price) || 0,
     })
+    if (line.sellingMethod === 'full_roll') {
+      void fillRollLengthFromBatch({
+        lineId: line.id,
+        productId: line.product?.id ?? sku.productId,
+        skuId: sku.id,
+      })
+    }
   }
 
   /**
@@ -1556,6 +1651,57 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         qty,
         Number(line.calc?.plan?.join_band_pieces)
       ),
+    })
+  }
+
+  /**
+   * 布料行**售卖方式**（issue #11055）：散剪 ↔ 整卷。
+   * - 整卷：卷数 × 每卷米数 ⇒ 数量（自动算；缺值先归 0，由校验拦住）；
+   * - 散剪：清掉卷数字段（隐藏后不得带进 payload），数量回到按米手填。
+   */
+  const handleSellingMethodChange = (lineId: string, method: SellingMethod) => {
+    updateLineItem(lineId, (it) => {
+      if (method === 'full_roll') {
+        const rollLengthM = it.rollLengthM ?? defaultRollLengthOf(it.product)
+        return {
+          sellingMethod: method,
+          rollLengthM,
+          quantity: rollQuantityOf(it.rollCount, rollLengthM) ?? 0,
+        }
+      }
+      return {
+        sellingMethod: method,
+        rollCount: null,
+        rollLengthM: defaultRollLengthOf(it.product),
+      }
+    })
+    const current = lineItems.find((it) => it.id === lineId)
+    if (method === 'full_roll' && current && current.rollLengthM == null) {
+      void fillRollLengthFromBatch({
+        lineId,
+        productId: current.product?.id,
+        skuId: current.selectedSku?.id ?? null,
+      })
+    }
+  }
+
+  /** 整卷：卷数变化 ⇒ 数量 = 卷数 × 每卷米数（issue #11055，与入库单同口径） */
+  const handleRollCountChange = (lineId: string, n: number | null) => {
+    updateLineItem(lineId, (it) => {
+      if (it.sellingMethod === 'full_roll') {
+        return { rollCount: n, quantity: rollQuantityOf(n, it.rollLengthM) ?? 0 }
+      }
+      return { rollCount: n }
+    })
+  }
+
+  /** 整卷：每卷米数变化 ⇒ 数量 = 卷数 × 每卷米数（issue #11055） */
+  const handleRollLengthChange = (lineId: string, n: number | null) => {
+    updateLineItem(lineId, (it) => {
+      if (it.sellingMethod === 'full_roll') {
+        return { rollLengthM: n, quantity: rollQuantityOf(it.rollCount, n) ?? 0 }
+      }
+      return { rollLengthM: n }
     })
   }
 
@@ -1719,9 +1865,10 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calcSignature, optionCatalog])
 
-  // ===== 接高布带的自定义加工费行（issue #10490）=====
-  // 勾选接高布带并落到算料结果后，自动补一行「接高布带 / 米 / 数量=布带另加米数」；
-  // 名称与单价由商家改（接口单价留空，由商家按自定义加工费组合填）。取消勾选 / 布带失效时移除。
+  // ===== 接高布带额外用料（issue #10490 / #10938）=====
+  // 用户裁定（2026-12-30）：额外用料已并入总用料，不再自动在其他费用里补「接高布带」行；
+  // 其他费用只由商家手动添加。这里只保留：接高布带失效时清掉其额外用料手改覆盖
+  // （以及历史上可能残留的 join-band 自动行）。
   useEffect(() => {
     setLineItems((prev) => {
       let changed = false
@@ -1734,57 +1881,28 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         const autoId = `join-band-${it.id}`
         const rows = it.processingFeeManualRows ?? []
         const hasAuto = rows.some((r) => r.id === autoId)
-        const hasJoinBandRow = rows.some(
-          (r) => r.id === autoId || r.name.trim() === JOIN_BAND_ITEM_NAME
-        )
-        const extra = Number(band?.join_band_extra_m)
-        const nextQty = Number.isFinite(extra) && extra > 0 ? extra : null
-        if (!active) {
-          const hasOverride = it.extraMaterialOverrides?.joinBand != null
-          if (!hasAuto && !it.joinBandFeeRowDismissed && !hasOverride) return it
+        if (active) {
+          // 旧草稿 / 旧页面态里可能残留自动行：现在只清理，不再补回
+          if (!hasAuto) return it
           changed = true
-          const overrides = { ...(it.extraMaterialOverrides ?? {}) }
-          delete overrides.joinBand
-          return {
-            ...it,
-            processingFeeManualRows: rows.filter((r) => r.id !== autoId),
-            joinBandFeeRowDismissed: false,
-            extraMaterialOverrides: overrides,
-          }
+          return { ...it, processingFeeManualRows: rows.filter((r) => r.id !== autoId) }
         }
-        if (it.joinBandFeeRowDismissed) return it
-        const autoRow = rows.find((r) => r.id === autoId)
-        if (autoRow) {
-          if (autoRow.quantity === nextQty) return it
-          changed = true
-          return {
-            ...it,
-            processingFeeManualRows: rows.map((r) =>
-              r.id === autoId ? { ...r, quantity: nextQty } : r
-            ),
-          }
-        }
-        if (hasJoinBandRow) return it
+        const hasOverride = it.extraMaterialOverrides?.joinBand != null
+        if (!hasAuto && !hasOverride) return it
         changed = true
+        const overrides = { ...(it.extraMaterialOverrides ?? {}) }
+        delete overrides.joinBand
         return {
           ...it,
-          processingFeeManualRows: [
-            ...rows,
-            {
-              id: autoId,
-              name: JOIN_BAND_ITEM_NAME,
-              unitPrice: null,
-              unit: '米',
-              quantity: nextQty,
-            } satisfies ProcessingFeeManualRow,
-          ],
+          processingFeeManualRows: rows.filter((r) => r.id !== autoId),
+          extraMaterialOverrides: overrides,
         }
       })
       return changed ? next : prev
     })
   }, [lineItems])
 
-  // ===== 特殊加工点选与「添加自定义费用」解耦（issue #10860）=====
+  // ===== 特殊加工点选与「添加其他费用」解耦（issue #10860）=====
   // 用户裁定：特殊加工的点选项目不自动计入自定义费用（不再自动补绑带加工费行）；
   // 仅保留「取消特殊加工 ⇒ 清掉其额外用料手改覆盖」的清理（额外用料规则仍随点选生效）。
   useEffect(() => {
@@ -2022,8 +2140,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
         width: Number(l.width),
         height: Number(l.height),
         ...(l.sellingMethod ? { sellingMethod: l.sellingMethod } : {}),
-        ...(l.rollCount !== null ? { rollCount: l.rollCount } : {}),
-        ...(l.rollLengthM !== null ? { rollLengthM: l.rollLengthM } : {}),
+        ...rollFieldsOf(l),
         processingInfo: processingInfoOfLine(l),
       })),
     }),
@@ -2602,7 +2719,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       // 错误键按行 id + 行内 row.id 定位（`LineItemBlock` 就地渲染同键），可行动文案直说缺什么。
       for (const row of line.processingFeeManualRows ?? []) {
         if (row.name.trim() === '') {
-          e[`${prefix}_manualFee_${row.id}_name`] = '请输入自定义收费名称'
+          e[`${prefix}_manualFee_${row.id}_name`] = '请输入其他费用名称'
         }
         if (
           row.unitPrice == null ||
@@ -2636,6 +2753,17 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       if (typeof line.rollLengthM === 'number' && line.rollLengthM <= 0) {
         e[`${prefix}_rollLengthM`] = '每卷米数必须大于 0'
       }
+      // 整卷（issue #11055）：卷数 / 每卷米数是必填（数量由两者相乘自动算）
+      if (line.sellingMethod === 'full_roll') {
+        if (line.rollCount === null) {
+          e[`${prefix}_rollCount`] = '整卷请填写卷数'
+        } else if (line.rollCount === 0) {
+          e[`${prefix}_rollCount`] = '卷数必须大于 0'
+        }
+        if (line.rollLengthM === null) {
+          e[`${prefix}_rollLengthM`] = '整卷请填写每卷米数'
+        }
+      }
       // ⚠️ issue #4874：原「带纱帘 ⇒ 纱帘单价必填」的校验已随 `布帘+纱帘` 档**整体删除**
       // （帘体不再有该档；独立纱帘组那一行的单价由既有的「单价须大于 0」兜住）。
     })
@@ -2662,10 +2790,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       toast.error('请完善订单信息')
       // 「哪儿缺了」必须看得见（issue #5840）：① 出错的折叠区**自动展开**
       // （费用明细 / 物流 details 在这里；商品组卡与向导步骤由各自的 effect 按同一个 tick 展开）
-      // ② 吸底条出现**逐条可点**的汇总（见 `submit-error-summary`）
+      // ② 以独立弹窗展示**逐条可点**的汇总（issue #11067；不再嵌在明细页面里）
       if (found.processingFee || found.feePreview) setFeeDetailOpen(true)
       const firstKey = sortErrorKeys(Object.keys(found))[0] ?? ''
       setErrorFocus((prev) => ({ key: firstKey, tick: prev.tick + 1 }))
+      setSubmitErrorOpen(true)
       return
     }
 
@@ -2706,11 +2835,10 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           productName: line.persistedProductName || line.product!.name,
           quantity: Number(line.quantity),
           unitPrice: Number(line.unitPrice),
-          // 整卷售卖（issue #5846）：**成对**进 payload，且**只在卷数填了**时进 ——
-          // 卷数留空 ⇒ 两个键都不出现（服务端按货号卷长派生，请求体与改造前**逐字节相同**）。
-          // ⚠️ 半对（只有卷数）在这里就**不发**：服务端会 422，但那是兜底；能拦住就别发一份必被拒的单。
+          // 整卷售卖（issue #5846 / #11055）：卷数字段只在整卷模式下由页面维护；
+          // 散剪切换时已清掉（隐藏字段不进 payload）；改单保留原单字段（三态口径不变）。
           ...rollFieldsOf(line),
-          // 修改订单保留原单的售卖方式偏好（下单页没有该录入面；不传会被服务端清空）
+          // 售卖方式（issue #11055）：新建布料行必带；改单保留原单值（未指定不强行补值）
           ...(line.sellingMethod ? { sellingMethod: line.sellingMethod } : {}),
           // 宽 / 高（issue #4420）：`order_items.width/height` 是**部位级**原生列，
           // 后端 DTO 已带 `@DecimalMin(0)`（#4089 A17）。此前这页一个都不写 ⇒
@@ -3217,10 +3345,12 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                       if (target) handleLineQtyChange(target, q)
                     }}
                     onChangePrice={(lineId, p) => updateLineItem(lineId, { unitPrice: p })}
+                    // 售卖方式（issue #11055）：逐行落状态，整卷时联动数量 = 卷数 × 每卷米数
+                    onChangeSellingMethod={handleSellingMethodChange}
                     // 整卷售卖（issue #5846）：**逐行**落行状态（组级商品属性，但这三个数是行级的 ——
                     // 一组的多个部位行各发各的卷，写组级会把卷数复制到每一行 ⇒ 双计）
-                    onChangeRollCount={(lineId, n) => updateLineItem(lineId, { rollCount: n })}
-                    onChangeRollLength={(lineId, n) => updateLineItem(lineId, { rollLengthM: n })}
+                    onChangeRollCount={handleRollCountChange}
+                    onChangeRollLength={handleRollLengthChange}
                     renderPosition={(line, slots) => (
                       <LineItemBlock
                         key={line.id}
@@ -3288,56 +3418,14 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                           updateLineItem(line.id, { processingFeeOverride: p })
                         }
                         onSpecialOptionPriceSaved={() => setOptionPriceNonce((n) => n + 1)}
+                        onChangeSpecialOptionOverrides={(next) =>
+                          updateLineItem(line.id, { specialOptionOverrides: next })
+                        }
                         inferenceOpen={inferenceLineId === line.id}
                         onInferenceOpenChange={(open) => setInferenceLineId(open ? line.id : null)}
-                        onChangeProcessingFeeManualRows={(rows) => {
-                          const autoId = `join-band-${line.id}`
-                          const prevJoinAuto = (line.processingFeeManualRows ?? []).find(
-                            (r) => r.id === autoId
-                          )
-                          const nextJoinAuto = rows.find((r) => r.id === autoId)
-                          const hadAuto = prevJoinAuto !== undefined
-                          const hasAuto = nextJoinAuto !== undefined
-                          const feeConfigs = selectedTiebackConfigs(optionCatalog, line)
-                          const dismissedPatch: Record<string, boolean> = {}
-                          feeConfigs.forEach((config, index) => {
-                            const autoId = optionAutoFeeRowId(line.id, index)
-                            const had = (line.processingFeeManualRows ?? []).some((r) => r.id === autoId)
-                            const has = rows.some((r) => r.id === autoId)
-                            if (had && !has) dismissedPatch[config.optionName] = true
-                          })
-                          const joinExtraChanged =
-                            prevJoinAuto !== undefined &&
-                            nextJoinAuto !== undefined &&
-                            prevJoinAuto.quantity !== nextJoinAuto.quantity
-                          updateLineItem(line.id, (it) => {
-                            const base: Partial<OrderLineItem> = {
-                              processingFeeManualRows: rows,
-                              ...(hadAuto && !hasAuto
-                                ? { joinBandFeeRowDismissed: true }
-                                : {}),
-                              ...(Object.keys(dismissedPatch).length > 0
-                                ? {
-                                    autoFeeRowsDismissed: {
-                                      ...(it.autoFeeRowsDismissed ?? {}),
-                                      ...dismissedPatch,
-                                    },
-                                  }
-                                : {}),
-                            }
-                            if (!joinExtraChanged || !nextJoinAuto) return base
-                            // 接高布带加工费行的数量就是额外用料米数：改它即改额外用料，
-                            // 总用料按「基础 + 额外」重算（操作员不能直接改总用料）。
-                            return {
-                              ...base,
-                              ...applyExtraMaterialOverride(
-                                it,
-                                'joinBand',
-                                nextJoinAuto.quantity ?? 0
-                              ),
-                            }
-                          })
-                        }}
+                        onChangeProcessingFeeManualRows={(rows) =>
+                          updateLineItem(line.id, { processingFeeManualRows: rows })
+                        }
                         onChangeExtraMaterial={(kind, value) => {
                           updateLineItem(line.id, (it) =>
                             applyExtraMaterialOverride(it, kind, value)
@@ -3460,7 +3548,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           <Card className="min-w-0">
             <div className="p-4">
               <div className="flex items-center gap-2 mb-2">
-                <SectionTitle title="备注" />
+                <SectionTitle title="订单备注" />
                 {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
               </div>
               <textarea
@@ -3564,33 +3652,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 暂时查不到库存情况，提交时系统会先核对库存
               </p>
             )}
-            {/* **「哪儿缺了」汇总**（issue #5840）：常显在吸底条上（不在任何折叠区里 ——
-                否则又变成「只有点开才看得见」）。逐条可点 ⇒ 自动展开对应折叠区并滚过去。 */}
-            {errorEntries.length > 0 && (
-              <div
-                data-testid="submit-error-summary"
-                className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2"
-              >
-                <p className="text-xs font-medium text-red-700">
-                  还差 {errorEntries.length} 项（点一条可直接定位）：
-                </p>
-                <ul className="mt-1 space-y-0.5">
-                  {errorEntries.map(({ key, message }) => (
-                    <li key={key}>
-                      <button
-                        type="button"
-                        data-testid="submit-error-item"
-                        data-error-key={key}
-                        onClick={() => focusError(key)}
-                        className="text-left text-xs text-red-700 underline underline-offset-2 hover:text-red-900"
-                      >
-                        {message}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            {/* **「哪儿缺了」汇总**（issue #5840 / #11067）：独立弹窗，不再嵌在明细页面。 */}
+
             {feeDetailOpen && (
               <div
                 data-testid="fee-detail-panel"
@@ -3899,10 +3962,20 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 {/* 收款信息（#10465）：放费用明细抽屉内，吸底条常显摘要作为入口；确认收款后锁定只读 */}
                 <div className="pt-3 mt-2 border-t border-neutral-100" data-testid="order-payment-section">
                   {paymentLocked ? (
-                    <p className="text-sm text-neutral-900" data-testid="order-payment-locked">
-                      {paymentMethodText(paymentMethod, paymentMethodRemark) ?? '未指定'}
-                      <span className="ml-2 text-xs text-neutral-600">已确认收款，收款方式已锁定</span>
-                    </p>
+                    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
+                      <span className="text-sm font-medium text-neutral-700 sm:w-24 sm:shrink-0 sm:pt-2">
+                        收款方式
+                      </span>
+                      <div className="min-w-0 sm:flex-1">
+                        <p className="text-sm text-neutral-900" data-testid="order-payment-locked">
+                          {paymentMethodText(paymentMethod, paymentMethodRemark) ?? '未指定'}
+                          <span className="ml-2 text-xs text-neutral-600">已确认收款，收款方式已锁定</span>
+                        </p>
+                        <p className="mt-1 text-xs text-neutral-600 sm:text-right">
+                          选填；确认付款时的选择会覆盖这里，确认收款后锁定
+                        </p>
+                      </div>
+                    </div>
                   ) : (
                     <PaymentMethodField
                       idPrefix="order-payment"
@@ -3911,44 +3984,71 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                       paymentMethodRemark={paymentMethodRemark}
                       onPaymentMethodRemarkChange={setPaymentMethodRemark}
                       historyOptions={paymentMethodHistory}
+                      layout="inline"
+                      hint="选填；确认付款时的选择会覆盖这里，确认收款后锁定"
                     />
                   )}
-                  <p className="mt-1 text-xs text-neutral-600">
-                    选填；确认付款时的选择会覆盖这里，确认收款后锁定
-                  </p>
                 </div>
 
                 {/* 优惠金额 — issue #672；双向联动 + blur 归一化（修复输入被每键重格式化吞键锁死） */}
                 <div className="pt-3 mt-2 border-t border-neutral-100">
-                  <label htmlFor="discountAmount" className="block text-sm font-medium text-neutral-700 mb-1.5">
-                    优惠金额 (¥)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    id="discountAmount"
-                    value={discountAmount}
-                    onChange={(e) => setDiscountAmount(e.target.value)}
-                    onBlur={commitDiscount}
-                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  />
-                  <p className="mt-1 text-xs text-neutral-600">默认 0；修改后实收款自动联动（订单金额 - 优惠）</p>
+                  <div
+                    data-testid="order-discount-row"
+                    className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3"
+                  >
+                    <label
+                      htmlFor="discountAmount"
+                      className="block text-sm font-medium text-neutral-700 sm:w-24 sm:shrink-0 sm:pt-2"
+                    >
+                      优惠金额 (¥)
+                    </label>
+                    <div className="min-w-0 sm:flex-1">
+                      <div className="sm:flex sm:justify-end">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          id="discountAmount"
+                          value={discountAmount}
+                          onChange={(e) => setDiscountAmount(e.target.value)}
+                          onBlur={commitDiscount}
+                          className="h-9 w-full px-3 rounded border border-neutral-300 text-sm text-right tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 sm:w-40"
+                        />
+                      </div>
+                      <p className="mt-1 text-xs text-neutral-600 sm:text-right">
+                        默认 0；修改后实收款自动联动（订单金额 - 优惠）
+                      </p>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="pt-3 mt-2 border-t border-neutral-100">
-                  <label htmlFor="actualAmount" className="block text-sm font-medium text-neutral-700 mb-1.5">
-                    实收款 (¥)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    id="actualAmount"
-                    value={actualAmount}
-                    onChange={(e) => setActualAmount(e.target.value)}
-                    onBlur={commitActual}
-                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  />
-                  <p className="mt-1 text-xs text-neutral-600">默认与订单金额（扣除优惠后）一致；手动输入后自动反算优惠金额</p>
+                  <div
+                    data-testid="order-actual-row"
+                    className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3"
+                  >
+                    <label
+                      htmlFor="actualAmount"
+                      className="block text-sm font-medium text-neutral-700 sm:w-24 sm:shrink-0 sm:pt-2"
+                    >
+                      实收款 (¥)
+                    </label>
+                    <div className="min-w-0 sm:flex-1">
+                      <div className="sm:flex sm:justify-end">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          id="actualAmount"
+                          value={actualAmount}
+                          onChange={(e) => setActualAmount(e.target.value)}
+                          onBlur={commitActual}
+                          className="h-9 w-full px-3 rounded border border-neutral-300 text-sm text-right tabular-nums focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 sm:w-40"
+                        />
+                      </div>
+                      <p className="mt-1 text-xs text-neutral-600 sm:text-right">
+                        默认与订单金额（扣除优惠后）一致；手动输入后自动反算优惠金额
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </dl>
               </div>
@@ -4244,6 +4344,46 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           </ul>
         </div>
       </Modal>
+
+      {/* 提交校验未通过（issue #11067）：独立弹窗提示；点条目定位到出错位置。
+          仅在需要时挂载：避免 Modal 内部 useId 在关闭态也占用 id、改变既有表单 id。 */}
+      {submitErrorOpen && errorEntries.length > 0 && (
+      <Modal
+        open
+        onClose={() => setSubmitErrorOpen(false)}
+        title="请完善订单信息"
+        maskClosable={false}
+        footer={
+          <Button variant="secondary" onClick={() => setSubmitErrorOpen(false)}>
+            继续填写
+          </Button>
+        }
+      >
+        <div data-testid="submit-error-summary">
+          <p className="text-sm font-medium text-red-700">
+            还差 {errorEntries.length} 项（点一条可直接定位）：
+          </p>
+          <ul className="mt-2 space-y-1">
+            {errorEntries.map(({ key, message }) => (
+              <li key={key}>
+                <button
+                  type="button"
+                  data-testid="submit-error-item"
+                  data-error-key={key}
+                  onClick={() => {
+                    focusError(key)
+                    setSubmitErrorOpen(false)
+                  }}
+                  className="text-left text-sm text-red-700 underline underline-offset-2 hover:text-red-900"
+                >
+                  {message}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Modal>
+      )}
 
       {/* 离开确认（issue #10563 F7 / #10816）：与新增商品同形 —— 存草稿 / 直接退出二选一 */}
       <Modal

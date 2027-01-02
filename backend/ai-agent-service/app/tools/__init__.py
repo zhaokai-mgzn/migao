@@ -94,6 +94,9 @@ from app.tools.image_recognize import ImageRecognizeTool
 # 导航类指引（issue #5989 · P1）：纯本地只读（仓内登记表 = `config/menu.ts` 的镜像 + 显式意图表）；
 # 绑 B 端 general 兜底（注册集双向核对 = tests/test_tools_registry.py::TestToolsFacadeCompleteness）
 from app.tools.nav_guide import NavGuideTool
+# AI 记忆对话式自助出口（issue #11079）：纯本地写工具（list 只读 / clear 清空需确认）；
+# 绑 C 端与 B 端 skill（注册集双向核对 = tests/test_tools_registry.py::TestToolsFacadeCompleteness）
+from app.tools.memory_manage import MemoryManageTool
 
 __all__ = [
     # 基础设施 + 注册器
@@ -134,4 +137,6 @@ __all__ = [
     "ImageRecognizeTool",
     # 导航类指引（issue #5989 · P1）：纯本地只读的「功能 ⇄ 页面 ⇄ 权限」指引（注册集双向核对同上）
     "NavGuideTool",
+    # AI 记忆对话式自助出口（issue #11079）：查看 / 清空「我的记忆」（注册集双向核对同上）
+    "MemoryManageTool",
 ]

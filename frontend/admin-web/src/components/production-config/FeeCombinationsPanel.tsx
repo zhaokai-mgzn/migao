@@ -234,18 +234,14 @@ export default function FeeCombinationsPanel({
       {/* ── 主区：组合定价列表 ── */}
       <section className="rounded-lg border border-neutral-200 bg-white" data-testid="fee-combinations">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 px-4 py-3">
-          <div className="flex items-baseline gap-2">
-            {!embedded && (
-              <h2 className="text-sm font-medium text-neutral-800" data-testid="fee-combinations-title">
-                加工费组合
-              </h2>
-            )}
-            <span className="text-sm text-neutral-500" data-testid="fee-combinations-total">
-              {feesLoading ? '加载中…' : `${rows.length}`}
-            </span>
-          </div>
+          {!embedded && (
+            <h2 className="text-sm font-medium text-neutral-800" data-testid="fee-combinations-title">
+              加工费组合
+            </h2>
+          )}
           <Button
             size="sm"
+            className="ml-auto"
             onClick={openCreateCombination}
             data-testid="fee-combination-new"
             /* 域写面出口标记（issue #6825）：类级守卫要求「可编辑控件 + 本域写出口」成对出现 */

@@ -845,7 +845,8 @@ CREATE TABLE orders (
     payment_method_remark VARCHAR(64),              -- 银行转账（哪家银行）/ 其他（自定义说明）的备注；其余方式为 NULL
     -- 库存/销量时点标记（V261，issue #10463）
     stock_reserved_at TIMESTAMP WITH TIME ZONE,     -- 库存占用时刻（建单占用 SKU 库存或老单补记）；NULL=尚未占用
-    sales_confirmed_at TIMESTAMP WITH TIME ZONE      -- 销量确认时刻（发货确认销量；旧口径在确认收款时已加销量故老数据回填）
+    sales_confirmed_at TIMESTAMP WITH TIME ZONE,     -- 销量确认时刻（发货确认销量；旧口径在确认收款时已加销量故老数据回填）
+    full_roll_outbound_at TIMESTAMP WITH TIME ZONE   -- 整卷面料扫码出库登记时刻（issue #11062）；NULL=未登记
 );
 
 -- 订单明细表
@@ -2547,7 +2548,7 @@ ALTER TABLE stock_batch_consumptions DROP CONSTRAINT IF EXISTS ck_batch_consumpt
 ALTER TABLE stock_batch_consumptions
     ADD CONSTRAINT ck_batch_consumption_reason
     CHECK (reason IN ('processing_order', 'processing_order_cancelled', 'stocktake', 'cutting_report',
-                      'cutting_report_revoked'));
+                      'cutting_report_revoked', 'full_roll_outbound'));
 ALTER TABLE stock_batch_consumptions DROP CONSTRAINT IF EXISTS ck_batch_consumption_source_shape;
 ALTER TABLE stock_batch_consumptions
     ADD CONSTRAINT ck_batch_consumption_source_shape
@@ -4255,6 +4256,8 @@ ALTER TABLE tenants ADD COLUMN IF NOT EXISTS notification_enabled BOOLEAN DEFAUL
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS notification_email VARCHAR(128);
 -- 启用批量派单开关（V242，issue #10026）：默认 FALSE（订单创建后直接下发加工）；TRUE 走批量派单流程。
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS batch_dispatch_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+-- 企业编码一次性修改标记（V281，issue #10996）：初次允许超管修改一次，修改后置 TRUE。
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS code_edit_used BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- 入驻申请 AI 甄别字段（V18）
 ALTER TABLE tenant_applications ADD COLUMN IF NOT EXISTS company_name_norm VARCHAR(255);
@@ -5031,6 +5034,7 @@ CREATE TABLE IF NOT EXISTS outbound_order_items (
     order_item_id VARCHAR(64),
     location_id BIGINT,
     bin_code VARCHAR(32),
+    batch_no VARCHAR(64),
     quantity NUMERIC(12,2) NOT NULL CHECK (quantity > 0),
     unit VARCHAR(8) NOT NULL DEFAULT 'm',
     unit_cost NUMERIC(12,4),

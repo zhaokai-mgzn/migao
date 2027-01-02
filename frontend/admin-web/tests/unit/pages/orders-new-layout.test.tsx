@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228, UI-229, UI-230, UI-231
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228, UI-229, UI-230, UI-231, UI-233, UI-236, UI-239, UI-242
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -377,7 +377,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(cardOf('收货信息').contains(button)).toBe(false)
   })
 
-  it('判据 3（2026-09-29 改判）：米数 / 单价**常态可编辑**（「改」这一步已删除）；改完照旧落 payload', async () => {
+  it('判据 3（issue #10940 改判）：用料米数常态可编辑；费用小计已移除；米数照旧落 payload', async () => {
     await setupLine()
     // 用户 2026-09-29 逐字：「**移除这种设计**，当前编辑态就是允许用户直接更改的」
     // ⇒ 两个框常态 `readOnly === false`，且**不再存在** `meters-edit` / `price-edit` 开关。
@@ -385,17 +385,15 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     // 会绕过 readOnly（真实浏览器里敲不进去、这里却敲得进）⇒ 那种断言测不到被测行为（假判据）。
     // 真正的行为由下面两段落库证据承担。
     expect(inputOf('用料米数').readOnly).toBe(false)
-    expect(inputOf('费用小计').readOnly).toBe(false)
+    expect(screen.queryByLabelText('费用小计')).toBeNull()
     expect(screen.queryByTestId('meters-edit')).toBeNull()
     expect(screen.queryByTestId('price-edit')).toBeNull()
 
-    // issue #10849：费用小计 = 米数 × 单价 ⇒ 改小计（9.5 × 88 = 836）按米数反推单价 88
     fireEvent.change(inputOf('用料米数'), { target: { value: '9.5' } })
-    fireEvent.change(inputOf('费用小计'), { target: { value: '836' } })
 
     const line = await submittedLine()
     expect(line.processingInfo.processingMeters).toBe(9.5)
-    expect(line.unitPrice).toBe(88)
+    expect(line.unitPrice).toBe(100)
   })
 
   it('判据 4（2026-12-26，issue #10600 改判）：门幅常态可选；推导细节已整块移除', async () => {
@@ -484,31 +482,31 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.getByText('特殊加工')).toBeTruthy()
     expect(screen.getByTestId('line-item-remark')).toBeTruthy()
     expect(screen.getByTestId('line-item-install-room')).toBeTruthy()
-    // ③ issue #10840 新顺序：安装位置在备注之前；「添加自定义费用」在特殊选项下方
+    // ③ issue #10840 新顺序：安装位置在备注之前；「添加其他费用」在特殊选项下方
     const install = screen.getByTestId('line-item-install-room')
     const remark = screen.getByTestId('line-item-remark')
     expect(
       Boolean(install.compareDocumentPosition(remark) & Node.DOCUMENT_POSITION_FOLLOWING)
     ).toBe(true)
     const special = screen.getByTestId('special-options')
-    const addFee = screen.getByRole('button', { name: '添加自定义费用' })
+    const addFee = screen.getByRole('button', { name: '添加其他费用' })
     expect(
       Boolean(special.compareDocumentPosition(addFee) & Node.DOCUMENT_POSITION_FOLLOWING)
     ).toBe(true)
   })
 
-  it('issue #10843：用料公式后紧跟 褶数 / 档位（都在 是否对花 之前）', async () => {
+  it('issue #10843 / #10920：用料公式后紧跟 褶数 / 档位；是否对花与花距已移除', async () => {
     await setupLine()
     const formula = screen.getByRole('combobox', { name: '用料公式' })
-    const hasPattern = screen.getByRole('combobox', { name: '是否对花' })
     const pleat = screen.getByTestId('craft-pleat-count')
     expect(appearsBefore(formula, pleat)).toBe(true)
-    expect(appearsBefore(pleat, hasPattern)).toBe(true)
-    // 切到褶倍数公式 ⇒ 档位紧跟用料公式、也在是否对花之前
+    expect(screen.queryByRole('combobox', { name: '是否对花' })).toBeNull()
+    expect(screen.queryByText('花距')).toBeNull()
+    expect(screen.queryByTestId('craft-has-pattern-row')).toBeNull()
+    // 切到褶倍数公式 ⇒ 档位紧跟用料公式
     fireEvent.change(formula, { target: { value: 'fullness' } })
     const tier = await screen.findByTestId('craft-tier-options')
     expect(appearsBefore(formula, tier)).toBe(true)
-    expect(appearsBefore(tier, hasPattern)).toBe(true)
     expect(screen.queryByTestId('craft-pleat-count')).toBeNull()
   })
 
@@ -523,43 +521,34 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(appearsBefore(hint, within(step3).getByTestId('processing-item-list'))).toBe(true)
   })
 
-  it('issue #10860：特殊加工点选不自动计入「添加自定义费用」（manual-fee-rows 不因点选出现）', async () => {
+  it('issue #10860：特殊加工点选不自动计入「添加其他费用」（manual-fee-rows 不因点选出现）', async () => {
     await setupLine()
     fireEvent.click(screen.getByRole('button', { name: '加铅块' }))
+    // issue #11089：点选的特殊加工项都要在下方罗列；但不会自动计入「添加其他费用」
     expect(screen.getByTestId('special-option-fees')).toBeInTheDocument()
     expect(screen.queryByTestId('manual-fee-rows')).toBeNull()
     // 添加入口仍独立可用
-    fireEvent.click(screen.getByRole('button', { name: '添加自定义费用' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加其他费用' }))
     expect(screen.getByTestId('manual-fee-rows')).toBeInTheDocument()
   })
 
-  it('issue #10843：「特殊选项」改名「特殊加工」；「加工费名称」改名「自定义收费名称」', async () => {
+  it('issue #10843：「特殊选项」改名「特殊加工」；「加工费名称」改名「其他费用名称」', async () => {
     await setupLine()
     expect(screen.getByText('特殊加工')).toBeInTheDocument()
     expect(screen.queryByText('特殊选项')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '添加自定义费用' }))
+    fireEvent.click(screen.getByRole('button', { name: '添加其他费用' }))
     const rows = screen.getByTestId('manual-fee-rows')
-    expect(within(rows).getByText('自定义收费名称')).toBeInTheDocument()
-    expect(screen.getByLabelText('自定义收费名称')).toBeInTheDocument()
+    expect(within(rows).getByText('其他费用名称')).toBeInTheDocument()
+    expect(screen.getByLabelText('其他费用名称')).toBeInTheDocument()
     expect(within(rows).queryByText('加工费名称')).toBeNull()
   })
 
-  it('issue #10845：是否对花换到下一行（basis-full），花距与它同一行', async () => {
+  it('issue #10920：制作工艺不再渲染「是否对花」与「花距」，也不再有对花行容器', async () => {
     await setupLine()
-    const row = screen.getByTestId('craft-has-pattern-row')
-    expect(row.className.split(' ')).toContain('basis-full')
-    // 是否对花在该行内（不再与用料公式 / 褶数同行）
-    expect(within(row).getByRole('combobox', { name: '是否对花' })).toBeInTheDocument()
-    expect(within(row).queryByText('花距')).toBeNull()
-    // 对花 = 是 ⇒ 花距出现在同一行容器里
-    fireEvent.change(within(row).getByRole('combobox', { name: '是否对花' }), {
-      target: { value: 'true' },
-    })
-    expect(within(row).getByText('花距')).toBeInTheDocument()
-    expect(within(row).getByPlaceholderText('米，如 0.6')).toBeInTheDocument()
-    // 第一行的用料公式 / 是否对花不在同一个直接父容器里（是否对花已换行）
-    const formula = screen.getByRole('combobox', { name: '用料公式' })
-    expect(formula.parentElement).not.toBe(row)
+    expect(screen.queryByRole('combobox', { name: '是否对花' })).toBeNull()
+    expect(screen.queryByText('是否对花')).toBeNull()
+    expect(screen.queryByText('花距')).toBeNull()
+    expect(screen.queryByTestId('craft-has-pattern-row')).toBeNull()
   })
 
   it('判据 8（2026-09-29 新增）：打开方式缺省 = **双开**；改窗宽**不再**自动推算开数', async () => {
@@ -599,11 +588,19 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.queryByTestId('craft-plan-candidates')).toBeNull()
   })
 
-  it('issue #10894：「查看用料和加工项推导」入口放在净尺寸窗高输入框后面', async () => {
+  it('issue #10894 / #10905：推导入口与窗高输入框底部对齐，宽高推导出的加工项展示在入口上方', async () => {
     await setupLine()
     const entry = screen.getByRole('button', { name: '查看用料和加工项推导' })
     const sizeRow = screen.getByTestId('size-row')
     expect(sizeRow.contains(entry)).toBe(true)
+    // 入口与宽高推导出的加工项（徽标）同一个纵向栈，栈底随 size-row 的 items-end 对齐窗高输入框底部
+    const stack = screen.getByTestId('size-inference-stack')
+    expect(stack.className).toContain('flex-col')
+    expect(stack.className).toContain('justify-end')
+    expect(sizeRow.className).toContain('items-end')
+    expect(stack.parentElement).toBe(sizeRow)
+    expect(stack.contains(entry)).toBe(true)
+    expect(entry.className).not.toContain('pb-2')
     const heightInput = inputOf('窗高 (米)')
     expect(
       Boolean(heightInput.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -614,6 +611,20 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(within(screen.getByRole('dialog')).getByTestId('auto-detected-features')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('modal-close'))
     expect(screen.queryByTestId('auto-detected-features')).toBeNull()
+  })
+
+  it('issue #10900：费用小计放在所选加工项后面，与所选加工项同一行展示', async () => {
+    await setupLine()
+    const hint = screen.getByTestId('fee-combination-hint')
+    const name = screen.getByTestId('fee-combination-name')
+    const subtotal = screen.getByTestId('fee-subtotal-input')
+    // 同一个 flex-wrap 容器（不再另起一行）
+    expect(hint.parentElement).toBe(subtotal.closest('div'))
+    expect(hint.parentElement?.className).toContain('flex-wrap')
+    // 费用小计在所选加工项之后
+    expect(
+      Boolean(name.compareDocumentPosition(subtotal) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ).toBe(true)
   })
 
   it('判据 11（2026-12-28，issue #10764 改判）：系统识别入口常态可见（内容收进弹窗）；**人工加 / 改本期隐藏**', async () => {
@@ -694,7 +705,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(checkedItems()).toEqual(['定型', '打孔'])
   })
 
-  it('判据 16（issue #10849 改判）：净尺寸与售卖形态同一行；用料 / 米数 / 费用小计同一网格行且在①用料内', async () => {
+  it('判据 16（issue #10940 改判）：净尺寸与售卖形态同一行；用料 / 用料米数同一行且在①用料内（费用小计已移除）', async () => {
     await setupLine()
     // ① 组级「输入行」= 售卖形态 + 帘体 + 净尺寸（商家唯二要选/要填的组级输入）
     const inputRow = screen.getByTestId('group-input-row')
@@ -703,11 +714,14 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(inputRow.contains(screen.getByTestId('size-row'))).toBe(true)
     expect(inputRow.contains(inputOf('窗宽 (米)'))).toBe(true)
     expect(inputRow.contains(inputOf('窗高 (米)'))).toBe(true)
-    // ② 规格行 = 用料 + 米数 + 费用小计
+    // ② 用料行 = 门幅/规格 + 用料米数（费用小计已移除）
     const specRow = screen.getByTestId('spec-input-row')
     expect(specRow.contains(screen.getByTestId('sku-select'))).toBe(true)
     expect(specRow.contains(inputOf('用料米数'))).toBe(true)
-    expect(specRow.contains(inputOf('费用小计'))).toBe(true)
+    expect(specRow.contains(screen.getByTestId('spec-input-row'))).toBe(true)
+    expect(screen.queryByLabelText('费用小计')).toBeNull()
+    // issue #10949：门幅/规格选择框长度 ≥ 35 字符
+    expect(screen.getByTestId('sku-select').className).toContain('min-w-[35ch]')
     // ③ 它在 **①用料** 模块里
     expect(screen.getByTestId('wizard-step-1').contains(specRow)).toBe(true)
     // ④ 判据 1 的顺序口径不倒退：净尺寸 → 用料 → 米数
@@ -872,9 +886,9 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(line.processingInfo.pleat_count).toBe(40)
   })
 
-  it('issue #10829：收货信息 / 商品信息 / 加急 / 备注 分区标题为「竖条 + 标题」（与新增商品同款，无圆角图标块）', async () => {
+  it('issue #10829：收货信息 / 商品信息 / 加急 / 订单备注 分区标题为「竖条 + 标题」（与新增商品同款，无圆角图标块）', async () => {
     await setupLine()
-    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '备注']) {
+    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '订单备注']) {
       const heading = screen.getByRole('heading', { name: title })
       expect(heading.className).toContain('flex')
       const bar = heading.querySelector('span')
@@ -883,7 +897,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
       expect(bar?.className).toContain('bg-primary-600')
     }
     // 旧图标块（主色圆角方块包裹 lucide 图标）不再渲染在分区标题里：标题内只有竖条 + 文字
-    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '备注']) {
+    for (const title of ['收货信息', '商品信息', '加急 / 交付日期', '订单备注']) {
       const heading = screen.getByRole('heading', { name: title })
       expect(heading.querySelectorAll('span')).toHaveLength(1)
       expect(heading.querySelectorAll('span[data-testid^="icon-"]')).toHaveLength(0)
@@ -941,7 +955,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     const headings = within(layout)
       .getAllByRole('heading', { level: 2 })
       .map((el) => el.textContent?.trim())
-    expect(headings).toEqual(['收货信息', '商品信息', '加急 / 交付日期', '备注'])
+    expect(headings).toEqual(['收货信息', '商品信息', '加急 / 交付日期', '订单备注'])
   })
 
   it('判据 32（2026-12-19，issue #10192）：订单级备注沉到最下面，收货信息卡不再留备注', async () => {
@@ -957,9 +971,9 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     }
     const receiver = cardOf('收货信息')
     const urgency = cardOf('加急 / 交付日期')
-    const remark = cardOf('备注')
-    expect(appearsBefore(urgency, remark), '备注卡应排在加急 / 交付日期之后').toBe(true)
-    // 备注字段在「备注」卡内（可访问名 = 备注），且只保留这一份。
+    const remark = cardOf('订单备注')
+    expect(appearsBefore(urgency, remark), '订单备注卡应排在加急 / 交付日期之后').toBe(true)
+    // 订单备注字段在「订单备注」卡内（可访问名 = 备注），且只保留这一份。
     const remarkField = within(remark).getByRole('textbox', { name: '备注' })
     expect(remarkField.tagName).toBe('TEXTAREA')
     if (within(receiver).queryByRole('textbox', { name: '备注' })) {

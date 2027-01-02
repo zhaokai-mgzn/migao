@@ -897,6 +897,9 @@ public class ProcessingFeeCalculator {
         List<String> names = specialOptionNames(processingInfo);
         List<SpecialOption> options = new ArrayList<>();
         Set<String> autoFeeNames = autoFeeOptionKeys(processingInfo);
+        // issue #10908：本单可就地改特殊选项的「单位 / 数量」⇒ 覆盖目录单价口径推导出的数量
+        // （键名与前端 `buildLineProcessingInfo` 逐字一致；缺键 / 非法值 ⇒ 回落自动口径，不猜）
+        Map<String, Map<String, Object>> overrides = specialOptionOverrides(processingInfo);
         for (String name : names) {
             // issue #10507：绑带风格选项已由前端自动带出「自定义加工费行」，这里不再按套收对客价，
             // 否则「自定义行 + 特殊选项对客价」双算。旧前端无标记 ⇒ 保留原对客价口径。
@@ -914,34 +917,82 @@ public class ProcessingFeeCalculator {
             // 精确相等匹配（**不得**用 contains：错一个字 ⇒ 静默少收/多收钱）
             BigDecimal unitPrice = optionPrices == null ? null : optionPrices.get(name);
             boolean priced = unitPrice != null;
-            String unit = priceUnit(optionUnits == null ? null : optionUnits.get(name));
+            Map<String, Object> override = overrides.get(name);
+            String overrideUnit = override == null ? null : text(override.get("unit"));
+            BigDecimal overrideQuantity = override == null ? null : decimal(override.get("quantity"));
+            String unit = overrideUnit != null && !overrideUnit.isBlank()
+                    ? overrideUnit.trim()
+                    : priceUnit(optionUnits == null ? null : optionUnits.get(name));
             // issue #10875：「套」= 当前订单行（每条订单行各收一次），不再按樘窗去重；
             // 开 / 米同样按当前订单行规格取数量 —— 「同名选项跨行只收一次」的旧口径已作废。
             if (!priced) {
                 options.add(new SpecialOption(name, null,
                         PRICE_UNIT_SET.equals(unit) ? 1 : 0,
-                        BigDecimal.ZERO, false, BILLING_UNPRICED, unit, BigDecimal.ZERO, false));
+                        BigDecimal.ZERO, false, BILLING_UNPRICED, unit,
+                        overrideQuantity == null ? BigDecimal.ZERO : overrideQuantity, false));
                 continue;
             }
             if (PRICE_UNIT_OPEN.equals(unit)) {
-                BigDecimal quantity = BigDecimal.valueOf(openCount(processingInfo));
+                BigDecimal quantity = overrideQuantity != null
+                        ? overrideQuantity : BigDecimal.valueOf(openCount(processingInfo));
                 options.add(new SpecialOption(name, unitPrice, 0,
                         Fee.money(unitPrice.multiply(quantity)), true, BILLING_PER_OPEN, unit, quantity, false));
             } else if (PRICE_UNIT_METER.equals(unit)) {
-                BigDecimal meters = meters(processingInfo);
+                BigDecimal meters = overrideQuantity != null ? overrideQuantity : meters(processingInfo);
                 // 按米计：本行按自己的加工费米数计（布/纱各按本行米数）
                 options.add(new SpecialOption(name, unitPrice, 0,
                         meters == null ? BigDecimal.ZERO : Fee.money(unitPrice.multiply(meters)),
                         true, BILLING_PER_METER, unit, meters, false));
             } else {
-                options.add(new SpecialOption(name, unitPrice, 1,
-                        Fee.money(unitPrice), true, BILLING_PER_SET,
-                        PRICE_UNIT_SET, BigDecimal.ONE, false));
+                BigDecimal quantity = overrideQuantity != null ? overrideQuantity : BigDecimal.ONE;
+                options.add(new SpecialOption(name, unitPrice,
+                        PRICE_UNIT_SET.equals(unit) ? 1 : 0,
+                        Fee.money(unitPrice.multiply(quantity)), true, BILLING_PER_SET,
+                        unit, quantity, false));
             }
         }
         // 按**全名**的 Unicode 码点升序（与 compositionKey 的 TreeSet<String> 同源，不自造第二种口径）。
         options.sort(Comparator.comparing(SpecialOption::name));
         return options;
+    }
+
+    /**
+     * 本单特殊选项「单位 / 数量」覆盖（issue #10908；`processingInfo.specialOptionOverrides`）。
+     *
+     * <p>形态：{@code { "<选项名>": { "unit": "开", "quantity": 3 } }}；只解析对象项，单位空白 /
+     * 数量非正 ⇒ 丢弃该项（回落自动口径 —— 不把非法值送进金额）。</p>
+     */
+    private static Map<String, Map<String, Object>> specialOptionOverrides(Object processingInfo) {
+        Map<String, Object> info = asMap(processingInfo);
+        Object raw = info == null ? null : info.get("specialOptionOverrides");
+        if (!(raw instanceof Map<?, ?> map)) {
+            // 用可变空表（不是 Map.of()）：本类不在「返回空不可变表」的登记族里，
+            // 调用点也无需逐处登记 `get(null)` 判据（issue #6219）。
+            return new LinkedHashMap<>();
+        }
+        Map<String, Map<String, Object>> result = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            String name = entry.getKey() == null ? "" : String.valueOf(entry.getKey()).trim();
+            if (name.isEmpty() || !(entry.getValue() instanceof Map<?, ?> value)) {
+                continue;
+            }
+            Map<String, Object> parsed = new LinkedHashMap<>();
+            Object unit = value.get("unit");
+            if (unit != null) {
+                String text = String.valueOf(unit).trim();
+                if (!text.isEmpty()) {
+                    parsed.put("unit", text);
+                }
+            }
+            BigDecimal quantity = decimal(value.get("quantity"));
+            if (quantity != null && quantity.signum() > 0) {
+                parsed.put("quantity", quantity);
+            }
+            if (!parsed.isEmpty()) {
+                result.put(name, parsed);
+            }
+        }
+        return result;
     }
 
     /** 计价单位归一：只认 开 / 米，其余（含空）⇒ 套（与目录校验同口径）。 */

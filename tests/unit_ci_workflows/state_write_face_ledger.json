@@ -1553,6 +1553,22 @@
       "form": "lambda_set",
       "params": "Long tenantId, StatementFinalizeRequest request, String operator",
       "anchor": ".set(FinanceStatementLine::getStatus, FinanceStatementLine.STATUS_CONFIRMED) .set(FinanceStatementLi"
+    },
+    {
+      "table": "outbound_orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OutboundOrderService.java",
+      "symbol": "recordFullRollOutbound",
+      "form": "builder",
+      "params": "Order order, List<FullRollOutboundLine> lines, String operator",
+      "anchor": "OutboundOrder.builder() .tenantId(tenantId) .bizCategory(OutboundOrder.BIZ_FABRIC) .source(OutboundOrder.SOURCE_SHIP)"
+    },
+    {
+      "table": "processing_orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/FullRollOutboundService.java",
+      "symbol": "register",
+      "form": "lambda_set",
+      "params": "ProcessingOrder po, Order order, List<RollSelection> rolls, WorkerIdentity identity, Long tenantId",
+      "anchor": ".set(ProcessingOrder::getStatus, ProcessingOrderService.STATUS_OUTBOUND_COMPLETED) .set(ProcessingOrder::getOutboundCompletedAt, now)"
     }
   ],
   "bare_literal_baseline": {

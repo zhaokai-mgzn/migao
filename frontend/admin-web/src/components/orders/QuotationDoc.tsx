@@ -2,35 +2,35 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { freightText } from '@/lib/logistics'
-import { installCommunityText, installRoomText } from '@/lib/install-info'
+import { installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
-import { fabricSubtotal, paperLineSubtotal } from '@/lib/order-amount'
-import {
-  manualFeeRowsOf,
-  manualFeeTotalOf,
-  readFeeDetail,
-} from '@/lib/order-fee-display'
-// 加工项文案的**单一来源**（与销售单 / 发货单 / 加工单同一份构建器，issue #7891）
-import { processingPaperColumn } from '@/lib/processing-item-text'
+// 布料订单（整单布料行）的售卖方式 / 整卷补充（issue #11051）
+import { fabricSellingMethodOf, isFabricOrder } from '@/lib/fabric-order'
+import { paperLineSubtotal } from '@/lib/order-amount'
+// issue #10903：工艺+加工列：制作工艺行取 sku.specRows（craftSpecRows 去门幅），
+// 加工项 / 特殊加工取 processing-item-text 同一份取值口
+import { specialOptionsTextOf } from '@/lib/processing-item-text'
+import { buildQuotationDetailRows } from '@/lib/quotation-detail-rows'
+// 加工类型销售单共用同一份明细列清单（issue #11086）：一份定义、两份单据渲染
+import { QUOTATION_COLUMN_META, type QuotationColumn } from '@/lib/quotation-columns'
+// 工艺加工格：与加工单**共用**同一份取值/排版口（issue #11003）
+import { processingCraftCell, processingWashLines } from '@/lib/processing-craft-cell'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
 import {
   washLabelBatchNo,
-  washLabelCraftMode,
-  washLabelJoinBandLine,
-  washLabelPleats,
   washLabelRemark,
   washLabelSize,
   washLabelSnapshotIndex,
-  washLabelOptionExtraLines,
 } from '@/lib/wash-label-content'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
+import { formatBusinessDate } from '@/lib/timezone'
 import { primaryPaymentQrcode } from '@/lib/payment-qrcode'
-import { PaperDocTitle } from './PaperDocTitle'
+import { PaperDocTitle, PaperDocMerchantContact } from './PaperDocTitle'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
 // 打印字段自定义（issue #10475）
 import { hasPrintField } from '@/lib/print-fields'
 import { usePrintFields } from '@/lib/print-fields-context'
+import { FONT_PX_11 } from '@/lib/design-tokens'
 import { resolveImageUrl } from '@/lib/utils'
 import type { PrintTarget } from './index'
 import type {
@@ -140,6 +140,12 @@ import type {
  *    布料行 / 存量无加工项的行 ⇒ 空串 ⇒ 该格为空（不印「加工项：—」占位）。
  *    ⚠️ 加工项列**不是**「工艺行」（issue #7527）：部位 / 用料公式 / 算料仍不上纸，
  *    本单只印「这张纸要交代给客户的那几件活 + 特殊选项」。
+ *
+ * 13. **布料订单按布料版式**（issue #11051，用户 2027-01-02 截图 + 逐字「面料单没有宽高，工艺，
+ *    帘种，只有散剪和整卷，以及基本信息」）：整单商品行全部是布料行（`isFabricOrder`）时
+ *    明细列 = 售卖方式 / 门幅货号 / 用料项目 / 用料数量 / 费用；用料项目叫「面料」、
+ *    套序改「第N项/共M项」、不印安装位置 / 特殊加工 / 加工费 / 特殊加工 / 自定义费用行。
+ *    混合单（含成品帘行）沿用成品帘版式，不把两种行硬塞进同一套列头。
  */
 interface QuotationDocProps {
   order: Order
@@ -168,8 +174,11 @@ interface QuotationDocProps {
   processingOrder?: ProcessingOrder | null
 }
 
-/** 明细列元数据（key = 打印字段 id 后缀；label 为纸面列头） */
-const QUOTATION_COLUMN_META: {
+/**
+ * 布料订单的报价单列（issue #11051）：没有帘种 / 宽*高 / 工艺加工 / 加工费；
+ * 只有 售卖方式（散剪/整卷）| 门幅货号 | 用料项目 | 用料数量 | 费用。
+ */
+const FABRIC_QUOTATION_COLUMN_META: {
   key: string
   label: string
   width: number
@@ -177,19 +186,13 @@ const QUOTATION_COLUMN_META: {
   nowrap?: boolean
   bold?: boolean
 }[] = [
-  { key: 'curtainType', label: '帘种', width: 6 },
-  { key: 'code', label: '货号', width: 10 },
-  { key: 'color', label: '颜色', width: 10 },
-  { key: 'doorWidth', label: '门幅', width: 7 },
-  { key: 'size', label: '尺寸', width: 12, nowrap: true },
-  { key: 'processing', label: '加工项', width: 14, bold: true },
-  { key: 'pleats', label: '褶法', width: 11 },
-  { key: 'meters', label: '用料(米)', width: 9, align: 'right' },
-  { key: 'unitPrice', label: '单价(元/米)', width: 11, align: 'right' },
-  { key: 'subtotal', label: '小计', width: 10, align: 'right' },
+  { key: 'sellingMethod', label: '售卖方式', width: 10 },
+  { key: 'spec', label: '门幅货号', width: 30 },
+  { key: 'material', label: '用料项目', width: 12 },
+  { key: 'meters', label: '用料数量', width: 16 },
+  { key: 'unitPrice', label: '单价', width: 14, align: 'right', nowrap: true },
+  { key: 'subtotal', label: '小计', width: 18, align: 'right', nowrap: true },
 ]
-
-type QuotationColumn = (typeof QUOTATION_COLUMN_META)[number] & { pct: number }
 
 /** 温馨提示常量（照参照物口径逐字，勿改写） */
 export const QUOTATION_FOOTER_NOTICE =
@@ -207,6 +210,7 @@ export const QUOTATION_FOOTER_NOTICE =
  */
 export const QUOTATION_DOC_MISSING = '—'
 
+/** 米数展示：去掉无意义的尾零（不改变数值） */
 export function formatAmount(amount?: number | null): string {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return QUOTATION_DOC_MISSING
   return amount.toLocaleString('zh-CN', {
@@ -216,6 +220,12 @@ export function formatAmount(amount?: number | null): string {
 }
 
 /** 非空字符串（trim 后）；空串/null/undefined ⇒ null（缺值不渲染） */
+/** 金额 + 单位「元」（缺值占位 — 不加单位） */
+function moneyWithUnit(amount?: number | null): string {
+  const text = formatAmount(amount)
+  return text === QUOTATION_DOC_MISSING ? text : `${text}元`
+}
+
 function textOrNull(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const trimmed = value.trim()
@@ -269,23 +279,55 @@ export default function QuotationDoc({
   // 🔴 必须走 `lib/logistics.ts` 的 `freightText()`（issue #6869）：原先**原样拼**后端枚举
   // ⇒ 纸面印出 `express · 顺丰速运`（用户 2026-10-14 逐字「不要用英文，人家看不懂」）。
   // 该口对**未登记值**回显原值，**不套**「未知 ⇒ 快递」兜底（报价单是给客户的凭证，不能编值）。
-  const freight = freightText(order.logisticsType, order.logisticsCompany)
+  // issue #10919：表头物流栏只显示承运商名称（去掉「快递 / 物流」前缀）
+  const freight = textOrNull(order.logisticsCompany) ?? ''
   const remark = textOrNull(order.remark)
-  const installCommunity = installCommunityText(order.installCommunity)
   const hasDiscount = typeof order.discountAmount === 'number'
   // 加工单号 / 快照索引（issue #10183）：加工单号上抬头；布料批次按 itemId 对齐快照行
   const snapshots = washLabelSnapshotIndex(processingOrder?.items)
-  const processingNo = (processingOrder?.processingOrderNo ?? '').trim()
   // 自适应密度（issue #10475）：套数多 ⇒ 收紧行高 / 内边距（字号仍取介质矩阵）
   const density = items.length >= 8 ? 'compact' : 'normal'
+  // 布料订单（整单布料行）按布料版式（issue #11051）：列头不含帘种/宽*高/工艺加工
+  const fabric = isFabricOrder(items)
+  const columnMeta = fabric ? FABRIC_QUOTATION_COLUMN_META : QUOTATION_COLUMN_META
   // 可见明细列（企业打印字段过滤；列宽按剩余列归一化）
-  const visibleColumns = QUOTATION_COLUMN_META.filter((column) => fields.has(`col.${column.key}`))
+  const filteredColumns = columnMeta.filter((column) => fields.has(`col.${column.key}`))
+  const visibleColumns = filteredColumns.length > 0 ? filteredColumns : columnMeta
   const totalWeight = visibleColumns.reduce((sum, column) => sum + column.width, 0) || 1
   const columns: QuotationColumn[] = visibleColumns.map((column) => ({
     ...column,
     pct: (column.width / totalWeight) * 100,
   }))
   const colCount = columns.length
+
+  // issue #10911 / #10945：表头固定三行 ——
+  // 行1 客户/电话/地址；行2 下单日期/交付日期/物流；行3 订单号/制单人/备注（issue #11058）
+  const dateText = (value?: string | null): string => {
+    if (typeof value !== 'string' || value.trim() === '') return ''
+    return formatBusinessDate(value).trim()
+  }
+  const creator = textOrNull(order.createdByName) ?? ''
+  const orderDate = dateText(order.createdAt)
+  const deliveryDate = dateText(processingOrder?.expectedDeliveryDate ?? order.requiredDeliveryDate)
+  const address = textOrNull(order.customerAddress) ?? ''
+  type HeaderField = { label: string; value: string; testId?: string; enabled: boolean }
+  const headerRows: HeaderField[][] = [
+    [
+      { label: '客户', value: order.customerName ?? '', enabled: hasPrintField(fields, 'customer') },
+      { label: '电话', value: order.customerPhone ?? '', enabled: hasPrintField(fields, 'phone') },
+      { label: '地址', value: address, enabled: hasPrintField(fields, 'address') },
+    ],
+    [
+      { label: '下单日期', value: orderDate, testId: 'quotation-order-date', enabled: hasPrintField(fields, 'date') },
+      { label: '交付日期', value: deliveryDate, testId: 'quotation-delivery-date', enabled: hasPrintField(fields, 'delivery') },
+      { label: '物流', value: freight, enabled: hasPrintField(fields, 'freight') },
+    ],
+    [
+      { label: '订单号', value: order.orderNo ?? '', testId: 'quotation-order-no', enabled: hasPrintField(fields, 'docNo') },
+      { label: '制单人', value: creator, enabled: hasPrintField(fields, 'creator') },
+      { label: '备注', value: remark ?? '', testId: 'quotation-remark', enabled: hasPrintField(fields, 'remark') },
+    ],
+  ]
 
   const doc = (
     <div
@@ -301,10 +343,15 @@ export default function QuotationDoc({
       <style>{`
         .quotation-print-area { display: none; }
         /* 紧凑密度 / 第 2 套起不重复表头 同时作用于屏幕预览与打印（issue #10475）——预览层量的是同一份 DOM */
-        .quotation-print-area[data-density='compact'] table { font-size: 0.9em; }
+        .quotation-print-area[data-density='compact'] table { font-size: 0.78em; }
         .quotation-print-area[data-density='compact'] table th,
-        .quotation-print-area[data-density='compact'] table td { padding: 1px 3px; line-height: 1.25; }
+        .quotation-print-area[data-density='compact'] table td { padding: 0.5px 2px; line-height: 1.15; }
         .quotation-print-area[data-density='compact'] .quotation-set > div:first-child { font-size: 0.85em; line-height: 1.25; }
+        /* issue #10903：单套明细行的多行单元格保持紧凑（A4 仍可容纳 4 套） */
+        .quotation-set table { font-size: 0.85em; }
+        .quotation-set th, .quotation-set td { padding: 1px 3px; line-height: 1.25; }
+        .quotation-header-table { font-size: 10px; }
+        .quotation-header-table td { padding: 1px 4px; line-height: 1.25; }
         @media print {
           body > *:not(.print-doc) { display: none !important; }
           /* 🔴 只有「本次目标」上纸（issue #5914）；正文字号取介质矩阵（issue #10107 由 9pt 抬到 11pt） */
@@ -331,31 +378,63 @@ export default function QuotationDoc({
           .quotation-print-area[data-print-target='quotation'] * { visibility: visible; }
           .quotation-set { break-inside: avoid; }
           /* 套数多 ⇒ 收紧内边距与行高（字号仍取介质矩阵）；第 2 套起不再重复表头（issue #10475） */
-          .quotation-print-area[data-density='compact'] table { font-size: 0.9em; }
+          .quotation-print-area[data-density='compact'] table { font-size: 0.78em; }
           .quotation-print-area[data-density='compact'] table th,
-          .quotation-print-area[data-density='compact'] table td { padding: 1px 3px; line-height: 1.25; }
+          .quotation-print-area[data-density='compact'] table td { padding: 0.5px 2px; line-height: 1.15; }
+          .quotation-print-area[data-density='compact'] .quotation-header-table { font-size: 9px; }
           .quotation-print-area[data-density='compact'] .quotation-set > div:first-child { font-size: 0.85em; line-height: 1.25; }
           }
       `}</style>
 
-      {/* ===== ① 表头（issue #7219：企业名 + 收款码右上角；issue #9972：标题 = 企业名 + 单据名） ===== */}
-      <div className="flex items-start justify-between gap-3 mb-3">
+      {/* ===== ① 表头（issue #10911）：标题居中在上；下方左侧三行紧凑表头模块与右侧收款码顶对齐 ===== */}
+      {/* issue #10945：报价单抬头整体上移一点（负上边距，不动纸型内缩）；issue #10946：仅保留公司名称+单据名，不印地址/电话 */}
+      <PaperDocTitle title="报价单" className="mb-0.5 -mt-2" hideMeta />
+      <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0 flex-1">
-          <PaperDocTitle title="报价单" className="mb-0.5" />
-          <div className="text-center text-xs text-neutral-500">
-            {hasPrintField(fields, 'docNo') && order.orderNo}
-            {hasPrintField(fields, 'processingNo') && processingNo ? ` · 加工单号 ${processingNo}` : ''}
+          {/* issue #10919 / #10945：三行表头整体高度 = 右侧收款码高度（20mm），每行各 1/3；
+              行1 客户/电话按内容收窄、地址拉长；issue #10961：行2（订单号/交付日期/物流）与
+              行3（下单日期/制单人/备注）的六个信息框等宽，每行三字段分别等宽；
+              issue #10971：行2/行3 六个字段名称框统一为「交付日期」宽度，行高固定时裁掉换行溢出，
+              避免第三行换行时字段边框超出表头底线；issue #10985：行1 首列固定为 1/3 宽，使
+              「电话」左侧竖线与行2/行3 第 2 列（交付日期 / 备注）左侧竖线对齐，地址列仍拉长。 */}
+          <div
+            className="quotation-header-table flex w-full flex-col border border-neutral-400"
+            style={{ height: '20mm' }}
+            data-testid="quotation-header-module"
+          >
+            {headerRows.map((row, rowIdx) => (
+              <div
+                key={`header-row-${rowIdx}`}
+                data-testid={`quotation-header-row-${rowIdx + 1}`}
+                className="grid min-h-0 flex-1 overflow-hidden leading-none border-b border-neutral-400 last:border-b-0"
+                style={{
+                  gridTemplateColumns:
+                    rowIdx === 0
+                      ? 'calc(100% / 3) max-content minmax(0, 1fr)'
+                      : 'repeat(3, minmax(0, 1fr))',
+                }}
+              >
+                {row.map((field, cellIdx) => (
+                  <HeaderFieldPair
+                    key={`${field.label}-${cellIdx}`}
+                    field={field}
+                    labelClassName={rowIdx > 0 ? 'w-[calc(4em+13px)]' : undefined}
+                  />
+                ))}
+              </div>
+            ))}
           </div>
         </div>
         {hasPrintField(fields, 'paymentQr') && qrEntry && qrEntry.imageUrl !== '' && (
-          <div className="flex items-end gap-2 shrink-0" data-testid="quotation-payment-qr">
+          <div className="flex items-start gap-2 shrink-0" data-testid="quotation-payment-qr">
             <div className="text-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={qrEntry.imageUrl}
                 alt="收款码"
-                className="w-[22mm] h-[22mm] object-contain border border-neutral-300"
+                className="w-[20mm] h-[20mm] object-contain border border-neutral-300"
               />
+              <div className="text-[10px] text-neutral-600 leading-tight">扫码支付</div>
               {qrEntry.payeeName && (
                 <div className="text-[0.8em] text-neutral-500">{qrEntry.payeeName}</div>
               )}
@@ -363,52 +442,6 @@ export default function QuotationDoc({
           </div>
         )}
       </div>
-
-      <table className="w-full border-collapse mb-1">
-        <tbody>
-          {(hasPrintField(fields, 'customer') || hasPrintField(fields, 'phone')) && (
-            <tr>
-              {hasPrintField(fields, 'customer') && <DocCell label="客户" value={order.customerName} />}
-              {hasPrintField(fields, 'phone') && <DocCell label="电话" value={order.customerPhone} />}
-            </tr>
-          )}
-          {hasPrintField(fields, 'address') && (
-            <tr>
-              <DocCell label="地址" value={order.customerAddress} colSpan={3} />
-            </tr>
-          )}
-          {(hasPrintField(fields, 'installCommunity') || hasPrintField(fields, 'freight')) &&
-            (installCommunity !== '' || freight !== '') && (
-              <tr>
-                {hasPrintField(fields, 'installCommunity') && installCommunity !== '' && (
-                  <DocCell
-                    label="安装小区"
-                    value={installCommunity}
-                    colSpan={freight === '' || !hasPrintField(fields, 'freight') ? 3 : 1}
-                    testId="quotation-install-community"
-                  />
-                )}
-                {hasPrintField(fields, 'freight') && freight !== '' && (
-                  <DocCell
-                    label="货运"
-                    value={freight}
-                    colSpan={installCommunity === '' || !hasPrintField(fields, 'installCommunity') ? 3 : 1}
-                  />
-                )}
-              </tr>
-            )}
-          {hasPrintField(fields, 'remark') && remark && (
-            <tr data-testid="quotation-remark">
-              <td className="border border-neutral-400 px-2 py-1 w-20 text-neutral-500 whitespace-nowrap">
-                备注
-              </td>
-              <td className="border border-neutral-400 px-2 py-1" colSpan={3}>
-                <span className="whitespace-pre-wrap">{remark}</span>
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
 
       {/* ===== ② 正文：每个商品行自成一套（用户裁定 ②，不做樘窗分组） ===== */}
       {items.map((item: OrderItem, idx: number) => (
@@ -420,6 +453,7 @@ export default function QuotationDoc({
           snapshot={item.id ? snapshots.get(item.id) : undefined}
           fields={fields}
           columns={columns}
+          fabric={fabric}
         />
       ))}
 
@@ -432,7 +466,7 @@ export default function QuotationDoc({
               本单总金额
             </td>
             <td className="border border-neutral-400 px-2 py-1.5 text-right">
-              {formatAmount(order.totalAmount)}
+              {moneyWithUnit(order.totalAmount)}
             </td>
             {/* 优惠金额：缺值 ⇒ 该格不印（不印 ¥0.00 假优惠），整行仍只保留总金额 + 应收两格 */}
             {hasDiscount && (
@@ -441,13 +475,13 @@ export default function QuotationDoc({
                   优惠金额
                 </td>
                 <td className="border border-neutral-400 px-2 py-1.5 text-right">
-                  {formatAmount(order.discountAmount)}
+                  {moneyWithUnit(order.discountAmount)}
                 </td>
               </>
             )}
             <td className="border border-neutral-400 px-2 py-1.5 w-28 text-neutral-500">本单应收</td>
             <td className="border border-neutral-400 px-2 py-1.5 text-right font-semibold">
-              {formatAmount(order.actualAmount)}
+              {moneyWithUnit(order.actualAmount)}
             </td>
           </tr>
         </tbody>
@@ -457,7 +491,8 @@ export default function QuotationDoc({
       {/* ===== ④ 页脚：温馨提示（收款码已移到表头右上角，issue #7219） ===== */}
       {hasPrintField(fields, 'footer') && (
         <div className="border-t border-neutral-300 pt-1">
-          <div className="text-xs text-neutral-600">{QUOTATION_FOOTER_NOTICE}</div>
+          <PaperDocMerchantContact />
+          <div className={`${FONT_PX_11} text-neutral-600`}>{`温馨提示：${QUOTATION_FOOTER_NOTICE}`}</div>
         </div>
       )}
     </div>
@@ -476,6 +511,7 @@ function SetBlock({
   snapshot,
   fields,
   columns,
+  fabric,
 }: {
   item: OrderItem
   index: number
@@ -484,80 +520,54 @@ function SetBlock({
   snapshot?: ProcessingOrderItem
   fields: ReadonlySet<string>
   columns: QuotationColumn[]
+  /** 布料订单（整单布料行，issue #11051）：用料项目叫「面料」、套序叫「项」、不印加工费行 */
+  fabric: boolean
 }) {
-  // 商品身份（货号 / 颜色 / 门幅）—— **唯一**取值口，见文件头第 5 条
-  // （品名不印：issue #7527；`sku.name` 仍由发货单 / 销售单等其它纸面消费）
   const sku = orderItemSku(item)
-
-  // 帘种（issue #7625）：布帘 / 纱帘 —— 唯一取值口（`orderItemCurtainType`）；
-  // 布料单没有帘 ⇒ 空串（本单据「缺值不印」，故不留占位符）
   const curtainType = orderItemCurtainType(item)
-  // 尺寸 / 褶法（issue #10166）：与水洗唛同一取值口（`washLabelSize` = `3.2×2.6米`；
-  // `washLabelPleats` = `韩褶公式 52折` / `倍数法`）
-  const size = washLabelSize(item.width, item.height)
-  const pleats = washLabelPleats(item.processingInfo)
+  const size = washLabelSize(item.width, item.height).replaceAll('×', '*')
   const quantity = numberOrNull(item.quantity)
-  const processingFee = numberOrNull(item.processingFee) ?? 0
-  // 加工费行的单价 / 数量（issue #7716）：**只读服务端落库快照**，纸面不重算 ——
-  // 与屏幕面 `OrderItemList` 的算式 `feeFormula(detail)` 同一份真值（见文件头第 11 条）。
-  const feeDetail = readFeeDetail(item.processingInfo)
-  const feeUnitPrice = numberOrNull(feeDetail?.unit_price)
-  const feeMeters = numberOrNull(feeDetail?.meters)
-  // 加工项列（issue #7891 → #9981）：文案**只**取 `lib/processing-item-text.ts` 的列形态
-  // （只留加工项名称、不带数量；特殊选项同格但另起一行，issue #10004）；空串 = 本套没有加工项（布料行、存量单）⇒ 该格为空。
-  const processingCell = processingPaperColumn(item.processingInfo)
-  // 水洗唛其余信息（issue #10183）：加工方式 / 行级备注 / 布料批次（快照）
-  const craftMode = washLabelCraftMode(item.processingInfo as never)
+  // issue #11003：工艺加工格与加工单共用同一份取值/排版口（processing-craft-cell）
   const itemRemark = washLabelRemark(item.processingInfo as never)
+  // 布料批次只在报价单侧拼（报价单没有批号列；加工单有独立批号列，不再重复进工艺加工格，issue #11012）
   const batchNo = washLabelBatchNo(snapshot)
-  const washLines = [
-    craftMode ? `加工方式：${craftMode}` : '',
-    washLabelJoinBandLine(item.processingInfo as never),
-    ...washLabelOptionExtraLines(item.processingInfo as never),
-    itemRemark ? `备注：${itemRemark}` : '',
-    batchNo ? `布料批次：${batchNo}` : '',
-  ]
+  const washLines = [processingWashLines(item, snapshot), batchNo ? `布料批次：${batchNo}` : '']
     .filter((line) => line !== '')
     .join(' · ')
-  // 安装位置（件级，issue #10005）：与屏幕 / 其它单据同一读取口；缺值不印空行。
-  const installRoom = installRoomText(item.installRoom)
-  // 本单手工（自定义）加工费行（issue #9985）：与屏幕面同一份 `manualFeeRowsOf`；
-  // 主「加工费」行扣掉它，避免与下面逐行相加时双算。
-  const manualFeeRows = manualFeeRowsOf(feeDetail)
-  const manualFeeTotal = manualFeeTotalOf(feeDetail)
-  const combinationFee = manualFeeTotal > 0 ? processingFee - manualFeeTotal : processingFee
-
-  const showSetLabel = hasPrintField(fields, 'setLabel')
-  const showInstallRoom = installRoom !== '' && hasPrintField(fields, 'installRoom')
-  const showProcessingFee = combinationFee > 0 && hasPrintField(fields, 'processingFee')
-  const showManualFee = manualFeeRows.length > 0 && hasPrintField(fields, 'manualFee')
-  const showWash = washLines !== '' && hasPrintField(fields, 'wash')
-  // 安装位置搬进套标题行（对齐旧系统制式：第N套/共M套 · 安装位置 · 本套金额）；未显示套标题时留在附加信息行
-  const installInDetail = showInstallRoom && !showSetLabel
-  const detailRow = installInDetail || showProcessingFee || showManualFee || showWash
+  // issue #10921：去掉「制作工艺：」「加工项：」前缀，直接展示具体内容
+  const processingCell = processingCraftCell(item, snapshot)
+  const specLines = [
+    sku.doorWidth.trim(),
+    [sku.code.trim(), sku.color.trim()].filter((part) => part !== '').join('—'),
+  ]
+    .filter((line) => line !== '')
+    .join('\n')
+  // 安装位置 / 特殊加工（issue #10903）：套标题右侧固定展示，空值显示「/」
+  const installRoom = installRoomText(item.installRoom) || '/'
+  const specialOptionsText = specialOptionsTextOf(item.processingInfo) || '/'
+  const detailRows = buildQuotationDetailRows(item, { fabric })
+  // 本套金额 = 累计本套小计（每套一行；行小计与段头同一口径）
+  const setSubtotal = paperLineSubtotal(item)
   const colCount = columns.length
+  const showSetLabel = hasPrintField(fields, 'setLabel')
+  const showWash = washLines !== '' && hasPrintField(fields, 'wash')
+
   const valueOf = (key: string): React.ReactNode => {
     switch (key) {
       case 'curtainType':
         return curtainType
-      case 'code':
-        return sku.code
-      case 'color':
-        return sku.color
-      case 'doorWidth':
-        return sku.doorWidth
+      case 'sellingMethod':
+        return fabricSellingMethodOf(item) || QUOTATION_DOC_MISSING
+      case 'meters':
+        return quantity === null ? '' : `${quantity}米`
+      case 'spec':
+        return specLines
       case 'size':
         return size
       case 'processing':
-        return processingCell
-      case 'pleats':
-        return pleats
-      case 'meters':
-        return quantity ?? ''
-      case 'unitPrice':
-        return formatAmount(item.unitPrice)
-      case 'subtotal':
-        return formatAmount(fabricSubtotal(item))
+        return showWash ? [processingCell, washLines].filter((part) => part !== '').join('\n') : processingCell
+      case 'fee':
+        return ''
       default:
         return null
     }
@@ -566,16 +576,29 @@ function SetBlock({
   return (
     <div className="quotation-set mb-1">
       {showSetLabel && (
-        <div className="flex items-center justify-between gap-2 font-semibold text-[0.95em]">
+        <div className="flex items-center justify-between gap-2 font-semibold text-[0.9em] leading-tight">
           <span className="whitespace-nowrap">
-            第{index + 1}套/共{total}套
+            第{index + 1}{fabric ? '项' : '套'}/共{total}{fabric ? '项' : '套'}
           </span>
-          {showInstallRoom && (
-            <span className="min-w-0 flex-1 break-words text-neutral-600" data-testid={`quotation-set-install-room-${index}`}>
-              安装位置：{installRoom}
-            </span>
-          )}
-          <span className="whitespace-nowrap">本套金额 {formatAmount(paperLineSubtotal(item))}</span>
+          <span className="min-w-0 flex-1 flex flex-wrap items-center gap-x-3 text-neutral-600 font-normal">
+            {!fabric && (
+              <>
+                <span
+                  data-testid={`quotation-set-install-room-${index}`}
+                  className="whitespace-nowrap"
+                >
+                  安装位置：{installRoom}
+                </span>
+                <span
+                  data-testid={`quotation-set-special-options-${index}`}
+                  className="break-words"
+                >
+                  特殊加工：{specialOptionsText}
+                </span>
+              </>
+            )}
+          </span>
+          <span className="whitespace-nowrap">{fabric ? '本项金额' : '本套金额'} {moneyWithUnit(setSubtotal)}</span>
         </div>
       )}
       <table className="w-full border-collapse" style={{ tableLayout: 'fixed' }}>
@@ -594,42 +617,64 @@ function SetBlock({
           </tr>
         </thead>
         <tbody>
-          <tr>
-            {columns.map((column) => (
-              <DocTd
-                key={column.key}
-                align={column.align}
-                nowrap={column.nowrap}
-                className={column.bold ? 'font-bold whitespace-pre-line' : undefined}
-              >
-                {valueOf(column.key)}
-              </DocTd>
-            ))}
-          </tr>
-          {/* 附加信息合并为一条紧凑子行（issue #10475）：安装位置 / 加工费 / 自定义加工费 /
-              水洗唛补充；缺值或未勾选不出现。 */}
-          {detailRow && (
-            <tr data-testid={`quotation-set-detail-${index}`}>
-              <DocTd colSpan={colCount} className="text-[0.9em] text-neutral-700">
-                {installInDetail && (
-                  <span data-testid={`quotation-set-install-room-${index}`}>安装位置：{installRoom}</span>
-                )}
-                {showProcessingFee && (
-                  <span data-testid={`quotation-set-processing-fee-${index}`}>
-                    加工费 {feeMeters ?? quantity ?? ''} 米 × {formatAmount(feeUnitPrice)} = {formatAmount(combinationFee)}
-                  </span>
-                )}
-                {showManualFee &&
-                  manualFeeRows.map((row, feeIdx) => (
-                    <span key={row.key} data-testid={`quotation-set-manual-fee-${index}-${feeIdx}`}>
-                      自定义加工费：{row.name} · {row.expr}
-                    </span>
-                  ))}
-                {showWash && (
-                  <span data-testid={`quotation-set-wash-${index}`} className="whitespace-pre-line">
-                    {washLines}
-                  </span>
-                )}
+          {/* issue #11039：用料 / 费用两列拆行，其余列按套 rowSpan 合并 */}
+          {detailRows.map((detail, rowIndex) => (
+            <tr
+              key={rowIndex}
+              data-testid={
+                rowIndex === 0
+                  ? `quotation-set-row-${index}`
+                  : `quotation-set-row-${index}-${rowIndex}`
+              }
+            >
+              {columns.map((column) => {
+                if (
+                  column.key === 'material' ||
+                  column.key === 'meters' ||
+                  column.key === 'unitPrice' ||
+                  column.key === 'subtotal'
+                ) {
+                  return (
+                    <DocTd
+                      key={column.key}
+                      align={column.align}
+                      nowrap={column.nowrap}
+                      className={column.bold ? 'font-bold' : undefined}
+                    >
+                      {column.key === 'material'
+                        ? detail.label
+                        : column.key === 'meters'
+                          ? detail.text
+                          : column.key === 'unitPrice'
+                            ? detail.price === null
+                              ? QUOTATION_DOC_MISSING
+                              : formatAmount(detail.price)
+                            : detail.amount === null || detail.amount === 0
+                              ? QUOTATION_DOC_MISSING
+                              : moneyWithUnit(detail.amount)}
+                    </DocTd>
+                  )
+                }
+                if (rowIndex > 0) return null
+                return (
+                  <DocTd
+                    key={column.key}
+                    align={column.align}
+                    nowrap={column.nowrap}
+                    rowSpan={detailRows.length}
+                    className={column.bold ? 'font-bold whitespace-pre-line' : undefined}
+                  >
+                    {valueOf(column.key)}
+                  </DocTd>
+                )
+              })}
+            </tr>
+          ))}
+          {/* issue #10911：当套有备注 ⇒ 在当套整行下加一行备注 */}
+          {itemRemark !== '' && (
+            <tr data-testid={`quotation-set-remark-${index}`}>
+              <DocTd colSpan={colCount} className="text-[0.9em] text-black">
+                备注：{itemRemark}
               </DocTd>
             </tr>
           )}
@@ -641,30 +686,32 @@ function SetBlock({
 
 // ========== 打印友好的表格原子（纯边框、无底色，避免打印丢背景） ==========
 
-function DocCell({
-  label,
-  value,
-  colSpan = 1,
-  testId,
+function HeaderFieldPair({
+  field,
+  labelClassName,
 }: {
-  label: string
-  value?: string
-  colSpan?: number
-  testId?: string
+  field: { label: string; value: string; testId?: string; enabled: boolean }
+  labelClassName?: string
 }) {
+  if (!field.enabled) {
+    return <div />
+  }
   return (
-    <>
-      <td className="border border-neutral-400 px-2 py-1.5 w-20 text-neutral-500 whitespace-nowrap">
-        {label}
-      </td>
-      <td
-        className="border border-neutral-400 px-2 py-1.5"
-        colSpan={colSpan}
-        data-testid={testId}
+    <div className="flex min-w-0 border-r border-neutral-400 last:border-r-0">
+      <div
+        className={`flex shrink-0 items-center border-r border-neutral-400 px-1.5 text-neutral-500 whitespace-nowrap ${
+          labelClassName ?? ''
+        }`}
       >
-        {value || ''}
-      </td>
-    </>
+        {field.label}
+      </div>
+      <div
+        className="flex min-w-0 flex-1 items-center break-words px-1.5"
+        data-testid={field.testId}
+      >
+        {field.value}
+      </div>
+    </div>
   )
 }
 
@@ -694,19 +741,22 @@ function DocTd({
   children,
   align = 'left',
   colSpan,
+  rowSpan,
   className,
   nowrap = false,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
   colSpan?: number
+  rowSpan?: number
   className?: string
-  /** 不许折行（尺寸列：用户要求「尺寸不能换行」） */
+  /** 不许折行（宽*高列） */
   nowrap?: boolean
 }) {
   return (
     <td
       colSpan={colSpan}
+      rowSpan={rowSpan}
       className={[
         'border border-neutral-400 px-1.5 py-1 align-top',
         nowrap ? 'whitespace-nowrap' : 'break-words whitespace-pre-line',

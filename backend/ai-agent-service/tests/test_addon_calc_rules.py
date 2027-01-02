@@ -20,6 +20,22 @@ def test_normalize_and_schema():
     assert "processing_items" in props and "special_options" in props
 
 
+def test_normalize_and_evaluate_per_set_basis():
+    _, extras, _ = normalize_calc_rules([
+        {"key": "绑带", "type": "extra_material", "params": {
+            "condition": {"field": "height", "op": ">=", "value": 2.4},
+            "basis": "fixed_1", "meters_per_unit": 0.2}},
+    ])
+    assert extras[0]["basis"] == "fixed_1"
+    base, final, calc_extras = evaluate_addon_calc_extras(
+        meters=6.0, plan_state={}, formula_used="simple", cfg={"meters_rounding_step": 0.25},
+        join_band_rule=None, extra_material_rules=extras,
+        open_count=3, window_height=2.5, ceil_to_step_fn=lambda v, s: round(v / s) * s)
+    assert base == 6.0 and final == 6.25
+    assert calc_extras[0]["pieces"] == 1
+    assert calc_extras[0]["extra_meters"] == 0.2
+
+
 def test_evaluate_extras_and_threshold():
     base, final, extras = evaluate_addon_calc_extras(
         meters=6.0, plan_state={}, formula_used="simple", cfg={"meters_rounding_step": 0.25},

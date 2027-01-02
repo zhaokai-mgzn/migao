@@ -256,7 +256,7 @@
     "**{'panels': panels} if panels is not None else {}",
     "data=(None, meters_fixed_height, f'fixed_height{suffix}', '')"
    ],
-   "source_sha256": "3dc8d90d928e1b4ec25eeff3eba6a7e62bc155283091f9ee0de4a4f8d6a0066e"
+   "source_sha256": "d1c02764b937d1df11197178968ca6ffa61badb88bfb893c557194abd688c93a"
   },
   "customer_manage": {
    "actions": {
@@ -752,6 +752,22 @@
     "product"
    ],
    "source_sha256": "4c70c95da9ac64c2e2f052577f2905dcb7a913cee2f01eef26b3fdf7a47637c3"
+  },
+  "memory_manage": {
+   "actions": null,
+   "dynamic": false,
+   "file": "backend/ai-agent-service/app/tools/memory_manage.py",
+   "keys": [
+    "count",
+    "deleted",
+    "memories"
+   ],
+   "literal_keys": [
+    "count",
+    "deleted",
+    "memories"
+   ],
+   "source_sha256": "c471138f3195b663ab84a68e391d74fff90b00c4be0183119793cb57706a96f7"
   },
   "nav_guide": {
    "actions": null,
@@ -1533,7 +1549,7 @@
     "params",
     "validated"
    ],
-   "source_sha256": "2d411a3cc45d856bd7dce906a1b24b802086cdd551b277ea155d36e657faf235"
+   "source_sha256": "4503984c4d14b68bdac36d16a438f5b5f54c29a2baafeb892b5ab36f6744135a"
   }
  }
 }
