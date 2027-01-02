@@ -1041,7 +1041,7 @@ public class StockBatchConsumptionService {
         BigDecimal rest = inbound.add(used);
         return new BatchStockViews.BatchRemaining(b.getId(), b.getBatchNo(), b.getProductId(),
                 b.getSkuId(), b.getSkuCode(), b.getInboundNo(), b.getDyeLot(), b.getReceivedDate(),
-                b.getUnitCost(), plain(inbound), plain(used.negate()), plain(rest));
+                b.getUnitCost(), plain(inbound), plain(used.negate()), plain(rest), b.getRollLengthM());
     }
 
     /**

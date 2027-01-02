@@ -2950,6 +2950,13 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 整卷下单每卷米数从库存批次带出（2027-01-02，issue #11080）
+
+- 商品级 `roll_length_m` 为空时，整卷下单从该商品 / SKU 的可用库存批次（`stock_batches.roll_length_m`，FIFO）自动带出「每卷米数」，并按「数量 = 卷数 × 每卷米数」联动。
+- 商品已有卷长时仍优先商品卷长；用户手改后的值不被批次回落覆盖；没有可用批次时保持空，不编造。
+- 批次余量读面 `BatchStockViews.BatchRemaining` 新增 `rollLengthM`（旧构造保持兼容）。
+- 判据：`StockBatchConsumptionServiceTest` 余量读面 + `orders-new-roll-selling.test.tsx` 判据 6。
+
 ### 新增订单费用明细：收款方式 / 优惠金额 / 实收款改为左右排列（2027-01-01，issue #11015）
 
 - 「费用明细」展开面板里的收款方式、优惠金额、实收款三行改为与上方「订单金额」一致的左右排：左标签固定宽、右控件固定宽，金额输入右对齐等宽数字；窄屏（< sm）回退上下排。

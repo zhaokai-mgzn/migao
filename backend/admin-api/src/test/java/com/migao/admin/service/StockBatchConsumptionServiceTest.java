@@ -1,6 +1,6 @@
 package com.migao.admin.service;
 
-// case_ids: PR-055, PR-065, PR-063, PR-066, OR-085
+// case_ids: PR-055, PR-065, PR-063, PR-066, OR-085, OR-091
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -638,7 +638,9 @@ class StockBatchConsumptionServiceTest {
         @Test
         @DisplayName("余量派生：remaining = 入库量 + Σdelta（60 − 2.7 = 57.3）；onlyAvailable 过滤用尽批次")
         void remainingIsDerived() {
-            stubBatches(batch(77L, "PC-1", "60"), batch(78L, "PC-2", "0.5"));
+            StockBatch withRollLength = batch(77L, "PC-1", "60");
+            withRollLength.setRollLengthM(new BigDecimal("70"));
+            stubBatches(withRollLength, batch(78L, "PC-2", "0.5"));
             when(consumptionMapper.sumDeltaByBatchIds(eq(TENANT), any())).thenAnswer(inv -> {
                 StockBatchConsumptionMapper.BatchDeltaSum a = new StockBatchConsumptionMapper.BatchDeltaSum();
                 a.setBatchId(77L);
@@ -654,7 +656,9 @@ class StockBatchConsumptionServiceTest {
             assertThat(all.get(0).inboundMeters()).isEqualByComparingTo("60");
             assertThat(all.get(0).consumedMeters()).isEqualByComparingTo("2.7");
             assertThat(all.get(0).remainingMeters()).isEqualByComparingTo("57.3");
+            assertThat(all.get(0).rollLengthM()).isEqualByComparingTo("70");
             assertThat(all.get(1).remainingMeters()).isEqualByComparingTo("0");
+            assertThat(all.get(1).rollLengthM()).isNull();
 
             assertThat(service.remaining(TENANT, PRODUCT_ID, SKU_ID, true)).hasSize(1);
         }
