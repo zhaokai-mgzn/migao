@@ -3,20 +3,14 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { installRoomText } from '@/lib/install-info'
-import { buildFabricMaterialRows, fabricTotalMeters } from '@/lib/fabric-extra-display'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 // 布料订单（整单布料行）的售卖方式 / 整卷补充（issue #11051）
-import { fabricRollNote, fabricSellingMethodOf, isFabricOrder } from '@/lib/fabric-order'
-import { fabricSubtotal, paperLineSubtotal } from '@/lib/order-amount'
-import {
-  manualFeeRowsOf,
-  manualFeeTotalOf,
-  parseSpecialOptions,
-  readFeeDetail,
-} from '@/lib/order-fee-display'
+import { fabricSellingMethodOf, isFabricOrder } from '@/lib/fabric-order'
+import { paperLineSubtotal } from '@/lib/order-amount'
 // issue #10903：工艺+加工列：制作工艺行取 sku.specRows（craftSpecRows 去门幅），
 // 加工项 / 特殊加工取 processing-item-text 同一份取值口
 import { specialOptionsTextOf } from '@/lib/processing-item-text'
+import { buildQuotationDetailRows } from '@/lib/quotation-detail-rows'
 // 工艺加工格：与加工单**共用**同一份取值/排版口（issue #11003）
 import { processingCraftCell, processingWashLines } from '@/lib/processing-craft-cell'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
@@ -236,10 +230,6 @@ export const QUOTATION_FOOTER_NOTICE =
 export const QUOTATION_DOC_MISSING = '—'
 
 /** 米数展示：去掉无意义的尾零（不改变数值） */
-function formatMeters(value: number): string {
-  return String(Number(value.toFixed(3)))
-}
-
 export function formatAmount(amount?: number | null): string {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return QUOTATION_DOC_MISSING
   return amount.toLocaleString('zh-CN', {
@@ -556,10 +546,6 @@ function SetBlock({
   const curtainType = orderItemCurtainType(item)
   const size = washLabelSize(item.width, item.height)
   const quantity = numberOrNull(item.quantity)
-  const processingFee = numberOrNull(item.processingFee) ?? 0
-  const feeDetail = readFeeDetail(item.processingInfo)
-  const manualFeeRows = manualFeeRowsOf(feeDetail)
-  const manualFeeTotal = manualFeeTotalOf(feeDetail)
   // issue #11003：工艺加工格与加工单共用同一份取值/排版口（processing-craft-cell）
   const itemRemark = washLabelRemark(item.processingInfo as never)
   // 布料批次只在报价单侧拼（报价单没有批号列；加工单有独立批号列，不再重复进工艺加工格，issue #11012）
@@ -578,139 +564,7 @@ function SetBlock({
   // 安装位置 / 特殊加工（issue #10903）：套标题右侧固定展示，空值显示「/」
   const installRoom = installRoomText(item.installRoom) || '/'
   const specialOptionsText = specialOptionsTextOf(item.processingInfo) || '/'
-  // 费用构成（issue #10931）：用料*单价 / 加工费 / 特殊加工 / 其他费用
-  const specialFees = parseSpecialOptions(
-    (feeDetail as Record<string, unknown> | null)?.special_options
-  )
-  const detailSpecialTotal = numberOrNull(feeDetail?.special_options_total)
-  let specialFee = detailSpecialTotal
-  if (specialFee === null) {
-    specialFee = 0
-    for (const row of specialFees) {
-      if (Number.isFinite(row.amount)) specialFee = specialFee + row.amount
-    }
-  }
-  const combinationFee = processingFee - manualFeeTotal - specialFee
-  // issue #11042：用料拆成「用料项目 / 用料数量」两列，每个用料项目在费用列显示 数量 × 单价
-  // issue #11056：用料以落库 fabric_meters 为准（数量可能含其它口径，不能直接当布料米数）
-  const totalMeters = fabricTotalMeters(item)
-  const materialRows = buildFabricMaterialRows(item, fabric ? '面料' : '主布')
-  const mainMeters = materialRows[0]?.meters ?? null
-  const extraMaterials = materialRows.slice(1)
-  const unitPrice = numberOrNull(item.unitPrice)
-  const extraMeters = extraMaterials.reduce((sum, row) => sum + (row.meters ?? 0), 0)
-  const roundMoney = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100
-  const extraAmounts = extraMaterials.map((row) =>
-    unitPrice === null || row.meters === null ? null : roundMoney(row.meters * unitPrice)
-  )
-  const totalFabricAmount =
-    fabricSubtotal(item) ??
-    (totalMeters !== null && unitPrice !== null ? roundMoney(totalMeters * unitPrice) : null)
-  const mainAmount =
-    totalFabricAmount === null
-      ? mainMeters !== null && unitPrice !== null
-        ? roundMoney(mainMeters * unitPrice)
-        : null
-      : roundMoney(totalFabricAmount - extraAmounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0))
-  const rollNote = fabric ? fabricRollNote(item) : ''
-  const mainMetersText =
-    mainMeters === null
-      ? QUOTATION_DOC_MISSING
-      : rollNote === ''
-        ? `${formatMeters(mainMeters)}米`
-        : `${formatMeters(mainMeters)}米（${rollNote}）`
-  const materialLines = [
-    {
-      key: 'main',
-      label: fabric ? '面料' : '主布',
-      text: mainMetersText,
-      price: unitPrice,
-      amount: mainAmount,
-    },
-    ...extraMaterials.map((row, index) => ({
-      key: row.key,
-      label: row.label,
-      text: `${formatMeters(row.meters ?? 0)}米`,
-      price: unitPrice,
-      amount: extraAmounts[index],
-    })),
-  ]
-  // issue #11044：不再印「加工费 / 特殊加工 / 其他费用」汇总行，改为逐项目列出
-  const detailMeters = numberOrNull(feeDetail?.meters)
-  const detailUnitPrice = numberOrNull(feeDetail?.unit_price)
-  const composition =
-    typeof feeDetail?.composition === 'string' ? feeDetail.composition.trim() : ''
-  const itemNames = Array.isArray(feeDetail?.items)
-    ? feeDetail.items.filter((name): name is string => typeof name === 'string').join('+')
-    : ''
-  const combinationLabel = composition || itemNames
-  const feeRows: { key: string; label: string; text: string; price: number | null; amount: number | null }[] = []
-  if (combinationLabel !== '' || combinationFee !== 0) {
-    feeRows.push({
-      key: 'processing-combination',
-      label: '加工费',
-      text: detailMeters === null ? QUOTATION_DOC_MISSING : `${formatMeters(detailMeters)}米`,
-      price: detailUnitPrice,
-      amount: combinationFee,
-    })
-  }
-  specialFees.forEach((row, rowIndex) => {
-    // 未定价的按套选项服务端 quantity=0，但 sets 仍记录实际套数 ⇒ 展示用 sets 兜底
-    const quantity = row.quantity !== null && row.quantity > 0 ? row.quantity : row.sets
-    feeRows.push({
-      key: `special-${rowIndex}`,
-      label: row.name,
-      text: `${formatMeters(quantity)}${row.unit}`,
-      price: row.unit_price,
-      amount: row.amount,
-    })
-  })
-  if (specialFees.length === 0 && specialFee !== 0) {
-    feeRows.push({
-      key: 'special-fallback',
-      label: '特殊加工',
-      text: QUOTATION_DOC_MISSING,
-      price: null,
-      amount: specialFee,
-    })
-  }
-  manualFeeRows.forEach((row, rowIndex) => {
-    feeRows.push({
-      key: `manual-${rowIndex}`,
-      label: row.name,
-      text:
-        row.quantity === null
-          ? QUOTATION_DOC_MISSING
-          : `${formatMeters(row.quantity)}${row.unit}`,
-      price: row.unitPrice,
-      amount: row.amount,
-    })
-  })
-  if (manualFeeRows.length === 0 && manualFeeTotal !== 0) {
-    feeRows.push({
-      key: 'manual-fallback',
-      label: '其他费用',
-      text: QUOTATION_DOC_MISSING,
-      price: null,
-      amount: manualFeeTotal,
-    })
-  }
-  // 布料行不涉及加工费 / 特殊加工 / 自定义费用（issue #11051）：整单布料时清空这些费用行
-  if (fabric) feeRows.length = 0
-  // issue #11046：行序 = 主布 → 加工费 → 其余（额外用料 / 特殊选项 / 手工费用）
-  const combinationRow = feeRows.find((row) => row.key === 'processing-combination')
-  const remainingFeeRows = feeRows.filter((row) => row.key !== 'processing-combination')
-  const detailRows = [
-    ...materialLines.slice(0, 1).map((material) => ({ material, price: material.price, amount: material.amount })),
-    ...(combinationRow ? [{ material: combinationRow, price: combinationRow.price, amount: combinationRow.amount }] : []),
-    ...materialLines.slice(1).map((material) => ({ material, price: material.price, amount: material.amount })),
-    ...remainingFeeRows.map((row) => ({ material: row, price: row.price, amount: row.amount })),
-  ]
-  // issue #11058：余料带回排到最后一行；其余行相对顺序不变
-  const orderedDetailRows = [
-    ...detailRows.filter((row) => !row.material?.label?.includes('余料带回')),
-    ...detailRows.filter((row) => row.material?.label?.includes('余料带回')),
-  ]
+  const detailRows = buildQuotationDetailRows(item, { fabric })
   // 本套金额 = 累计本套小计（每套一行；行小计与段头同一口径）
   const setSubtotal = paperLineSubtotal(item)
   const colCount = columns.length
@@ -783,7 +637,7 @@ function SetBlock({
         </thead>
         <tbody>
           {/* issue #11039：用料 / 费用两列拆行，其余列按套 rowSpan 合并 */}
-          {orderedDetailRows.map((detail, rowIndex) => (
+          {detailRows.map((detail, rowIndex) => (
             <tr
               key={rowIndex}
               data-testid={
@@ -807,9 +661,9 @@ function SetBlock({
                       className={column.bold ? 'font-bold' : undefined}
                     >
                       {column.key === 'material'
-                        ? detail.material?.label ?? ''
+                        ? detail.label
                         : column.key === 'meters'
-                          ? detail.material?.text ?? ''
+                          ? detail.text
                           : column.key === 'unitPrice'
                             ? detail.price === null
                               ? QUOTATION_DOC_MISSING
@@ -826,7 +680,7 @@ function SetBlock({
                     key={column.key}
                     align={column.align}
                     nowrap={column.nowrap}
-                    rowSpan={orderedDetailRows.length}
+                    rowSpan={detailRows.length}
                     className={column.bold ? 'font-bold whitespace-pre-line' : undefined}
                   >
                     {valueOf(column.key)}

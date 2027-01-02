@@ -58,7 +58,7 @@ const order = (count: number): Order =>
 afterEach(cleanup)
 
 describe('A4 单据自适应版式（issue #10475）', () => {
-  it('10 套加工单：套数多 ⇒ compact；每套一份表头 + 10 行数据（issue #11000）', () => {
+  it('10 套加工单：套数多 ⇒ compact；每套一份表头 + 20 行数据（主布 + 加工费，issue #11069）', () => {
     render(
       <ProcessingDoc
         order={order(10)}
@@ -72,7 +72,7 @@ describe('A4 单据自适应版式（issue #10475）', () => {
       PROCESSING_DOC_COLUMNS.length * 10
     )
     expect(document.querySelectorAll('.processing-set')).toHaveLength(10)
-    expect(document.querySelectorAll('.processing-data-row')).toHaveLength(10)
+    expect(document.querySelectorAll('.processing-data-row')).toHaveLength(20)
     expect(root.textContent).toContain('第10套/共10套')
   })
 

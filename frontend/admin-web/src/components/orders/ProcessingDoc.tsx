@@ -11,7 +11,7 @@ import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 import { processingCraftCell } from '@/lib/processing-craft-cell'
 // 布料单（outbound）的售卖方式 / 用料取值口（issue #11051）
 import { fabricSellingMethodOf, fabricUsageText } from '@/lib/fabric-order'
-import { buildFabricMaterialRows } from '@/lib/fabric-extra-display'
+import { buildQuotationDetailRows } from '@/lib/quotation-detail-rows'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
 import {
   washLabelSize,
@@ -195,7 +195,6 @@ export const FABRIC_PROCESSING_DOC_COLUMNS = ['售卖方式', '门幅货号', '�
 
 /** 纸面缺值占位（**显式**：不静默留空） */
 export const MISSING = '—'
-const formatMeters = (value: number): string => String(Number(value.toFixed(3)))
 /** 本系统**未采集**的字段标记（与「客户没填」区分开） */
 export const NOT_COLLECTED = '未采集'
 /**
@@ -647,8 +646,7 @@ function SetBlock({
   const curtainType = orderItemCurtainType(item) || MISSING
   const installRoom =
     installRoomText(snapshot?.installRoom) || installRoomText(item.installRoom)
-  const materialRows = buildFabricMaterialRows(item, '主布')
-  const unitText = snapshot?.unit || '米'
+  const materialRows = buildQuotationDetailRows(item)
   const size = washLabelSize(item.width, item.height)
   const specialOptions = washLabelSpecialOptions(snapshot)
 
@@ -746,11 +744,7 @@ function SetBlock({
                 if (column.key === 'material' || column.key === 'meters') {
                   return (
                     <DocTd key={column.key} align={column.align} nowrap={column.nowrap}>
-                      {column.key === 'material'
-                        ? material.label
-                        : material.meters === null
-                          ? MISSING
-                          : `${formatMeters(material.meters)}${unitText}`}
+                      {column.key === 'material' ? material.label : material.text}
                     </DocTd>
                   )
                 }
