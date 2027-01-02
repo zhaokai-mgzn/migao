@@ -214,17 +214,21 @@ export function isBalancedSelection(doc: PrintFieldDoc, saved?: string[] | null)
  * 归一：只保留已知字段 id（未知 / 重复丢弃）；**明细列**至少保留一列（全关会让表格没有列，
  * 等于把单据打成一堆附行）—— 没有列 id ⇒ 回落全部列。
  */
-const QUOTATION_FIELD_ALIASES: Record<string, string> = {
+const QUOTATION_FIELD_ALIASES: Record<string, string | string[]> = {
   'col.code': 'col.spec',
   'col.color': 'col.spec',
   'col.doorWidth': 'col.spec',
+  // issue #11064：旧「费用」列已拆为 用料项目 / 用料数量 / 单价 / 小计；旧配置四列一起放行
+  'col.fee': ['col.material', 'col.meters', 'col.unitPrice', 'col.subtotal'],
 }
 
-const PROCESSING_FIELD_ALIASES: Record<string, string> = {
+const PROCESSING_FIELD_ALIASES: Record<string, string | string[]> = {
   'col.code': 'col.spec',
   'col.color': 'col.spec',
   'col.doorWidth': 'col.spec',
   'col.pleats': 'col.processing',
+  // issue #11064：旧「用料」列已拆为 用料项目 / 用料数量；旧配置两列一起放行
+  'col.quantity': ['col.material', 'col.meters'],
 }
 
 export function resolveFieldIds(doc: PrintFieldDoc, saved?: string[] | null): Set<string> {
@@ -233,16 +237,15 @@ export function resolveFieldIds(doc: PrintFieldDoc, saved?: string[] | null): Se
   const columnIds = schema.filter((field) => field.group === 'column').map((field) => field.id)
   if (!Array.isArray(saved)) return new Set(balancedFieldIds(doc))
   // issue #10903：报价单列合并后的旧字段 id 兼容（货号/颜色/门幅 → 规格货号；用料/单价 → 费用）
-  const aliased = saved.map((id) => {
-    if (doc === 'quotation') {
-      const alias = QUOTATION_FIELD_ALIASES[id]
-      return alias !== undefined ? alias : id
-    }
-    if (doc === 'processing' || doc === 'fabric') {
-      const alias = PROCESSING_FIELD_ALIASES[id]
-      return alias !== undefined ? alias : id
-    }
-    return id
+  const aliased = saved.flatMap((id) => {
+    const alias =
+      doc === 'quotation'
+        ? QUOTATION_FIELD_ALIASES[id]
+        : doc === 'processing' || doc === 'fabric'
+          ? PROCESSING_FIELD_ALIASES[id]
+          : undefined
+    if (alias === undefined) return [id]
+    return Array.isArray(alias) ? alias : [alias]
   })
   const picked = new Set(aliased.filter((id) => known.has(id)))
   const hasColumn = columnIds.some((id) => picked.has(id))
