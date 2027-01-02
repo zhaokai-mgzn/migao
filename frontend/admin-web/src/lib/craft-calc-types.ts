@@ -15,6 +15,10 @@ export interface CalcExtra {
   auto_extra_meters?: number
   affects_plan?: boolean
   door_width?: number | null
+  /** join_band 是否满足 `_join_band_ok` 几何规则（false ⇒ 前端显眼提示 + 二次确认） */
+  feasible?: boolean
+  /** join_band 不满足几何条件但已由商家二次确认仍计入 */
+  forced?: boolean
   reason?: string | null
 }
 

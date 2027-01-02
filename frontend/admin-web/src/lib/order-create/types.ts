@@ -288,6 +288,11 @@ export interface OrderLineItem {
    * 此后**不再被推导覆盖**。
    */
   cuttingModeTouched: boolean
+  /**
+   * 接高布带不满足几何条件时，商家二次确认「仍要计入」的几何签名
+   * （`joinBandGeometryKey(line)`；窗高 / 门幅一变即失效，需重新确认）。仅页面态，不进 payload。
+   */
+  joinBandForceSignature?: string
   /** 绑带自动加工费行被用户删除过（页面态；防止自动补回；取消绑带/关闭自动费时重置） */
   tiebackFeeRowDismissed?: boolean
   /** V280：按选项展示名记录自动加工费行被用户删除过（多选项各自一行） */

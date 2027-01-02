@@ -62,6 +62,7 @@ import { useOrderAmounts } from '@/hooks/useOrderAmounts'
 import { Button, Card, Input, Loading, Modal, SELECT_CONTROL } from '@/components/ui'
 import { INSTALL_COMMUNITY_MAX_LENGTH } from '@/lib/install-info'
 import {
+  JOIN_BAND_ITEM_NAME,
   METERS_SOURCE_FORMULA,
   METERS_SOURCE_MANUAL as LINE_METERS_SOURCE_MANUAL,
   craftCalcErrorText,
@@ -134,6 +135,7 @@ import {
   edgeMetersOf,
   edgeUnitPriceOf,
   heightFromDoorWidth,
+  joinBandGeometryKey,
   joinBandRequestedOf,
   mergePlanOverrides,
   pickAutoSkuForColor,
@@ -1567,6 +1569,8 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       // ⇒ 商家为「组合 A」输的价会**静默给组合 B 定价**（后端按 manual 采用），
       // 而 fee_source 翻 manual 后改价输入框消失 ⇒ 商家连"改过价"都看不见（错钱且无感）。
       processingFeeOverride: null,
+      // 接高布带勾选状态变 ⇒ 之前「仍要计入」的二次确认失效，需重新确认（几何条件仍不满足时）
+      ...(pi.name === JOIN_BAND_ITEM_NAME ? { joinBandForceSignature: undefined } : {}),
       // 手改过定型（勾或取消）⇒ 留痕，改帘体不再覆盖
       ...(pi.name === SHAPED_ITEM_NAME ? { shapedItemTouched: true } : {}),
       // 手改过**工艺项**（勾 / 取消 —— 「全不采纳」也走这里）⇒ 留痕：之后换商品 / 改帘体 /
@@ -3363,6 +3367,11 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                         // 安装位置（issue #7856）：同上 —— 落库由 `buildLineProcessingInfo` 单点完成
                         onChangeInstallRoom={(room) => updateLineItem(line.id, { installRoom: room })}
                         onToggleProcessing={(pi, sel) => toggleProcessing(line, pi, sel)}
+                        onConfirmJoinBandForce={() =>
+                          updateLineItem(line.id, {
+                            joinBandForceSignature: joinBandGeometryKey(line),
+                          })
+                        }
                         // 褶数（issue #10829）：算料自动填入，用户可手动修改（手改值随建单落 processingInfo.pleat_count）
                         onChangePleatCount={(v) => updateLineItem(line.id, { pleatCountOverride: v })}
                         onChangeCraft={(patch) => {
