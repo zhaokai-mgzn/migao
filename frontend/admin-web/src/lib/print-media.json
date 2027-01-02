@@ -57,7 +57,7 @@
       },
       "measurement": "measured",
       "pendingMeasurements": [],
-      "note": "热敏 / 热转印 + 蓝牙直打（通道归 #5052）。纸型固定 50mm × 150mm（issue #10534，底部额外 1cm；前版 50×140，issue #7979）：@page / dotGeometry / pageBoxMm 三处同源。正文 11pt、抬头 14pt、副标题 10pt、二维码 80 CSS px，底部居中、紧挨正文（块距 0.5mm）。顶部留白 15mm，底部净空 25mm（原 15mm + 1cm）：系统打印 `.task-card-label` 的 padding 与画布通道 WASH_LABEL_TOP_BLANK_MM / WASH_LABEL_BOTTOM_CLEARANCE_MM 同源。垂直预算：可用 150 − 15 − 25 = 110mm；满字段 15 行 102.18mm ≤ 110mm；17 行 111.49mm > 110mm ⇒ 有折行即裁、码永不被裁。历史 id label-50x140 保留以兼容既有打印任务，实际纸型为 50×150。"
+      "note": "热敏 / 热转印 + 蓝牙直打（通道归 #5052）。**基准**纸型 50mm × 150mm（issue #10534，底部额外 1cm；前版 50×140，issue #7979）：@page / dotGeometry / pageBoxMm 三处同源。内容超出基准时纸长按实测自适应加长（issue #11083，向上取整 1mm，无硬上限；系统打印动态命名页 / 直连画布高同读 `washLabelPaperHeightMm`）。正文 11pt、抬头 14pt、副标题 10pt、二维码 80 CSS px，底部居中、紧挨正文（块距 0.5mm）。顶部留白 15mm，底部净空 25mm（原 15mm + 1cm）：系统打印 `.task-card-label` 的 padding 与画布通道 WASH_LABEL_TOP_BLANK_MM / WASH_LABEL_BOTTOM_CLEARANCE_MM 同源。垂直预算：基准可用 150 − 15 − 25 = 110mm；满字段 15 行 102.18mm ≤ 110mm；17 行 111.49mm > 110mm ⇒ 纸长自动加长（不裁内容），码永不被裁。历史 id label-50x140 保留以兼容既有打印任务，实际基准纸型为 50×150。"
     },
     {
       "id": "label-50x110-option",
@@ -83,7 +83,7 @@
       },
       "measurement": "measured",
       "pendingMeasurements": [],
-      "note": "热敏 / 热转印 + 蓝牙直打（通道归 #5052）。余料带回 / 绑带专属唛专用短纸：50mm × 120mm（issue #10534 底部额外 1cm；前版 50×110，#10437）；常规唛仍是 label-50x140（50×150）。专属唛印 10 行 + 二维码；历史 id label-50x110-option 保留兼容。留白取 8mm/18mm（原 15mm 是 140mm 纸的口径；专属唛顶部 8mm、底部 8+10=18mm）。垂直预算：可用 120 − 8 − 18 = 94mm；抬头块 14pt 5.93 + 16pt 6.77 = 12.7mm；10 行 × 4.6567 + 二维码 21.17 + 两处块距 0.5 = 81.44mm ≤ 94mm；整张 8 + 81.44 + 18 = 107.44mm ≤ 120mm；工艺折 1 行 86.10mm ≤ 94mm，码永不被裁。"
+      "note": "热敏 / 热转印 + 蓝牙直打（通道归 #5052）。余料带回 / 绑带专属唛专用**基准**短纸：50mm × 120mm（issue #10534 底部额外 1cm；前版 50×110，#10437）；常规唛仍是 label-50x140（基准 50×150）。专属唛印 10 行 + 二维码；内容超基准同样自适应加长（issue #11083，向上取整 1mm）；历史 id label-50x110-option 保留兼容。留白取 8mm/18mm（原 15mm 是 140mm 纸的口径；专属唛顶部 8mm、底部 8+10=18mm）。垂直预算：可用 120 − 8 − 18 = 94mm；抬头块 14pt 5.93 + 16pt 6.77 = 12.7mm；10 行 × 4.6567 + 二维码 21.17 + 两处块距 0.5 = 81.44mm ≤ 94mm；整张 8 + 81.44 + 18 = 107.44mm ≤ 120mm；工艺折 1 行 86.10mm ≤ 94mm，码永不被裁。"
     },
     {
       "id": "label-50x70",
@@ -109,7 +109,7 @@
       },
       "measurement": "measured",
       "pendingMeasurements": [],
-      "note": "热敏 / 热转印 + 蓝牙直打（通道归 #5052）。🔴 **本条目自 issue #7816 起只服务「工人端成品出库单」**（`frontend/bmini-app/report-h5/src/shipment.mjs` 的 `SHIP_LABEL_MEDIA_ID` 逐字指它；#7761 列表 + #7786 发货联）；**水洗唛**已改用 `label-50x140`（固定 50mm × 150mm，用户 2026-10-28 逐字「多的30要添加到顶部和底部虚线下处各15」+「这样尺寸就能缩小到50*140」）⇒ 两张纸**不要合并**（成品出库单仍是 50mm 宽连续卷、纸长按内容撑开；水洗唛是固定纸型）。几何真值 = #5646 实测（容器 49.998mm 宽、PDF MediaBox 142.08 × 169.92 pt）。纸长按内容撑开 = #7776：`pageBoxMm.heightMm` 是**最短**纸长（70mm，也是驱动里该登记的那档），实际纸长由 worker-h5 的 `shipLabelLengthMm()` 按纸面内容算出（夹在 `lengthMm.minMm`~`maxMm`）并由 `shipLabelPageRule()` 现拼 `@page` —— 预览 / 打印读同一个数。⛔ 本矩阵只登记**在用**介质。",
+      "note": "热敏 / 热转印 + 蓝牙直打（通道归 #5052）。🔴 **本条目自 issue #7816 起只服务「工人端成品出库单」**（`frontend/bmini-app/report-h5/src/shipment.mjs` 的 `SHIP_LABEL_MEDIA_ID` 逐字指它；#7761 列表 + #7786 发货联）；**水洗唛**已改用 `label-50x140`（基准 50mm × 150mm，用户 2026-10-28 逐字「多的30要添加到顶部和底部虚线下处各15」+「这样尺寸就能缩小到50*140」；内容超基准时按需加长，issue #11083）⇒ 两张纸**不要合并**（成品出库单仍是 50mm 宽连续卷、纸长按内容撑开；水洗唛以固定基准 + 超长加长）。几何真值 = #5646 实测（容器 49.998mm 宽、PDF MediaBox 142.08 × 169.92 pt）。纸长按内容撑开 = #7776：`pageBoxMm.heightMm` 是**最短**纸长（70mm，也是驱动里该登记的那档），实际纸长由 worker-h5 的 `shipLabelLengthMm()` 按纸面内容算出（夹在 `lengthMm.minMm`~`maxMm`）并由 `shipLabelPageRule()` 现拼 `@page` —— 预览 / 打印读同一个数。⛔ 本矩阵只登记**在用**介质。",
       "lengthMm": {
         "mode": "content",
         "minMm": 70,

@@ -784,4 +784,57 @@ describe('TaskCardPrint（水洗唛 竖版 50mm×150mm 单列，issue #10534）'
     expect(document.querySelectorAll('.task-card-label--option')).toHaveLength(1)
     expect(screen.getByTestId('task-card-option-label')).toHaveTextContent('加花边')
   })
+
+  it('🔴 issue #11083：内容超过基准纸长 ⇒ 该张纸**自动加长**（逐张，不裁），装得下的张保持基准', () => {
+    companyNameStub.value = '亿家纺织'
+    const optionItems = [
+      { ...items[0], specialOptions: ['余料带回-布'] },
+      items[1],
+    ] as unknown as ProcessingOrderItem[]
+    const pxPerMm = 96 / 25.4
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight')
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        const id = this.getAttribute('data-testid')
+        // 第 3 张（常规唛）内容 160.9mm ⇒ 向上取整 161mm；第 4 张（专属唛）130.9mm ⇒ 131mm
+        if (id === 'task-card-label-2') return 160.9 * pxPerMm
+        if (id === 'task-card-label-3') return 130.9 * pxPerMm
+        return 100 * pxPerMm
+      },
+    })
+    try {
+      printCard({ items: optionItems })
+
+      // 常规唛超长：50×161、自动加长命名页（宽度仍取介质矩阵的 50mm）
+      const regularGrown = screen.getByTestId('task-card-label-2')
+      expect(regularGrown.getAttribute('data-sheet-paper-mm')).toBe('50x161')
+      expect(regularGrown.getAttribute('data-sheet-note')).toBe('自动加长')
+      expect(regularGrown.style.height).toBe('161mm')
+      expect(regularGrown.getAttribute('style')).toContain('page: wash-label-auto-2')
+      // 专属唛超长：基准 120 → 131，备注保留专属唛语义
+      const optionGrown = screen.getByTestId('task-card-label-3')
+      expect(optionGrown.getAttribute('data-sheet-paper-mm')).toBe('50x131')
+      expect(optionGrown.getAttribute('data-sheet-note')).toBe('专属唛 · 自动加长')
+      expect(optionGrown.style.height).toBe('131mm')
+      expect(optionGrown.getAttribute('style')).toContain('page: wash-label-auto-3')
+
+      // 动态命名页规则真的进了文档（否则 @page 还是基准高，打印仍会裁）
+      const css = Array.from(document.querySelectorAll('style'))
+        .map((node) => node.textContent ?? '')
+        .join('\n')
+      expect(css).toContain('@page wash-label-auto-2 { size: 50mm 161mm; margin: 0; }')
+      expect(css).toContain('@page wash-label-auto-3 { size: 50mm 131mm; margin: 0; }')
+
+      // 未超长的张一个字都不动（负控：不许整批一起加长）
+      for (const index of [0, 1, 4, 5, 6]) {
+        const sheet = screen.getByTestId(`task-card-label-${index}`)
+        expect(sheet.getAttribute('data-sheet-paper-mm')).toBe('50x150')
+        expect(sheet.style.height).toBe('')
+      }
+    } finally {
+      if (original) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', original)
+      else delete (HTMLElement.prototype as { scrollHeight?: unknown }).scrollHeight
+    }
+  })
 })

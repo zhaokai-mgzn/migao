@@ -634,3 +634,52 @@ def test_g11_injected_option_label_regressions_are_red():
     injected_d = src.replace(declared, f"可用 {got_avail + 40:g}mm", 1)
     assert _fingerprint(injected_d) != _fingerprint(src), "注入 D 后内容指纹未变"
     assert any("G10" in p for p in _problems(injected_d)), "专属唛预算读数被改却没判红 ⇒ G10 恒等式是空断言"
+
+
+# ── G14：超长自适应加长（issue #11083）的类级守卫 ───────────────────────────────
+
+BITMAP_SRC = "frontend/admin-web/src/lib/label-print/wash-label.ts"
+MEDIA_TS_SRC = "frontend/admin-web/src/lib/print-media.ts"
+
+
+def _grow_problems(css_src: str, bitmap_src: str, metrics_src: str, media_src: str) -> list[str]:
+    """G14：加长规则只有一处（metrics），两条通道都读它；动态 @page 只从介质矩阵取宽 / 边距。"""
+    problems: list[str] = []
+    if "export function washLabelPaperHeightMm" not in metrics_src:
+        problems.append("G14 `wash-label-metrics.ts` 缺 `washLabelPaperHeightMm` —— 两条通道会各写一份加长规则")
+    if "Math.ceil(contentHeightMm)" not in metrics_src:
+        problems.append("G14 加长规则不再向上取整 1mm（纸长可能小于内容 ⇒ 仍会裁）")
+    for tag, source in (("系统打印", css_src), ("直连画布", bitmap_src)):
+        if "washLabelPaperHeightMm(" not in source:
+            problems.append(f"G14 {tag}通道没读 `washLabelPaperHeightMm` —— 超长仍按基准纸长裁内容")
+    if "printNamedPageRuleForLength(" not in css_src:
+        problems.append("G14 系统打印通道没有动态命名页 —— 加长后的容器高没有配套 @page（打印仍按基准纸高裁）")
+    if "export function printNamedPageRuleForLength" not in media_src:
+        problems.append("G14 `print-media.ts` 缺动态命名页出口")
+    if "spec.pageBoxMm.widthMm" not in media_src or "spec.pageMargin" not in media_src:
+        problems.append("G14 动态命名页的宽 / 边距没有从介质矩阵取 —— 纸型出现第二份真值")
+    return problems
+
+
+def test_g14_auto_grow_has_one_rule_and_two_channels_read_it():
+    """G14（issue #11083）：超长加长 = metrics 一条规则 + 两条通道都读；注入式红证自证判据会红。"""
+    css_src = _read(LABEL_SRC)
+    bitmap_src = _read(BITMAP_SRC)
+    metrics_src = _read(METRICS_SRC)
+    media_src = _read(MEDIA_TS_SRC)
+    assert _grow_problems(css_src, bitmap_src, metrics_src, media_src) == []
+
+    # 红证 A：系统打印不再读加长规则 ⇒ 必红（内容指纹自证注入生效）
+    injected_a = css_src.replace("washLabelPaperHeightMm(", "removedGrowRule(", 1)
+    assert injected_a != css_src and _fingerprint(injected_a) != _fingerprint(css_src)
+    assert _grow_problems(injected_a, bitmap_src, metrics_src, media_src), "打印通道删掉加长规则却没判红"
+
+    # 红证 B：加长不再向上取整 ⇒ 必红（纸长 < 内容 = 仍裁）
+    injected_b = metrics_src.replace("Math.ceil(contentHeightMm)", "contentHeightMm", 1)
+    assert injected_b != metrics_src and _fingerprint(injected_b) != _fingerprint(metrics_src)
+    assert _grow_problems(css_src, bitmap_src, injected_b, media_src), "取消向上取整却没判红"
+
+    # 红证 C：直连画布不读同一规则 ⇒ 必红（两条通道分叉）
+    injected_c = bitmap_src.replace("washLabelPaperHeightMm(", "removedGrowRule(", 1)
+    assert injected_c != bitmap_src and _fingerprint(injected_c) != _fingerprint(bitmap_src)
+    assert _grow_problems(css_src, injected_c, metrics_src, media_src), "直连通道删掉加长规则却没判红"

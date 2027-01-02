@@ -50,6 +50,7 @@ import {
   WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM,
   WASH_LABEL_OPTION_TOP_BLANK_MM,
   WASH_LABEL_TOP_BLANK_MM,
+  washLabelPaperHeightMm,
 } from '@/lib/label-print/wash-label-metrics'
 
 /** 正文行高（px）= 字号 × 行高倍数 —— 与 `layoutWashLabel` 里的 `lineStep` 同口径 */
@@ -229,25 +230,42 @@ describe('layoutWashLabel — 版式是纯函数（#6439 → #6656 → #7816）'
     )
   })
 
-  it('判据 ④：**装不下只裁文字块** —— 超长行清单被截断；码由正文长度定位但被纸底留白夹住', () => {
+  it('判据 ④（issue #11083 改判）：**超长不裁** —— 纸长按内容加长，全文与二维码都留在纸内', () => {
     const huge: WashLabelRow[] = Array.from({ length: 60 }, (_, i) => ({
       key: 'remark',
       text: `备注 第${i}行很长的补充说明文字，用来把文字块撑爆`,
     }))
     const layout = layoutWashLabel(input({ rows: huge }), geo, measure)
     const lineStep = lineStepOf(geo.dpmm)
-    const bottomLimit = geo.heightPx - Math.round(WASH_LABEL_BOTTOM_CLEARANCE_MM * geo.dpmm)
-    // 最后一行仍在二维码之上（没被挤出纸外），且码与末行之间仍有**两行**空位
+    const bottomClearancePx = Math.round(WASH_LABEL_BOTTOM_CLEARANCE_MM * geo.dpmm)
     const lastLine = layout.lines[layout.lines.length - 1]
-    expect(lastLine.y).toBeLessThan(layout.qr!.y)
-    expect(layout.qr!.y - (lastLine.y + lineStep)).toBeGreaterThanOrEqual(
-      Math.round(WASH_LABEL_BLOCK_GAP_MM * geo.dpmm),
+    // ① 全文都在（没有一行被裁 / 没有省略号）
+    expect(layout.lines.map((line) => line.text).join('')).toBe(huge.map((row) => row.text).join(''))
+    expect(layout.lines.every((line) => !line.text.includes('…'))).toBe(true)
+    // ② 纸长真的加长了（基准 150mm → 按内容需求向上取整 1mm）
+    const neededPx = layout.qr!.y + layout.qr!.size + bottomClearancePx
+    const neededMm = neededPx / geo.dpmm
+    const expectedMm = washLabelPaperHeightMm(BOX.heightMm, neededMm)
+    expect(expectedMm).toBeGreaterThan(BOX.heightMm)
+    expect(layout.geometry.heightPx).toBe(Math.round(expectedMm * geo.dpmm))
+    expect(neededPx).toBeLessThanOrEqual(layout.geometry.heightPx)
+    // ③ 二维码紧跟末行、且离底虚线仍有自己的下净空（没有被文字挤出纸底）
+    expect(lastLine.y + lineStep + Math.round(WASH_LABEL_BLOCK_GAP_MM * geo.dpmm)).toBe(layout.qr!.y)
+    expect(layout.qr!.y + layout.qr!.size).toBeLessThanOrEqual(layout.geometry.heightPx - bottomClearancePx)
+  })
+
+  it('🔴 issue #11083：专属唛超长同样从**自己的 120mm 基准**加长（不拿常规唛 150 当基准）', () => {
+    const huge: WashLabelRow[] = Array.from({ length: 60 }, (_, i) => ({
+      key: 'remark',
+      text: `备注 第${i}行很长的补充说明文字，用来把文字块撑爆`,
+    }))
+    const optionBasePx = Math.round(printPageBoxMm('label-50x110-option').heightMm * geo.dpmm)
+    const option = layoutWashLabel(input({ media: 'label-50x110-option', rows: huge }), geo, measure)
+    expect(option.geometry.heightPx).toBeGreaterThan(optionBasePx)
+    expect(option.lines.map((line) => line.text).join('')).toBe(huge.map((row) => row.text).join(''))
+    expect(option.qr!.y + option.qr!.size).toBeLessThanOrEqual(
+      option.geometry.heightPx - Math.round(WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM * geo.dpmm),
     )
-    // 大量行被裁 ⇒ 但也确实画了东西（不是空断言）
-    expect(layout.lines.length).toBeGreaterThan(5)
-    expect(layout.lines.length).toBeLessThan(huge.length)
-    // 码永不被文字挤出纸底留白（改回「贴底」⇒ 必红）
-    expect(layout.qr!.y + layout.qr!.size).toBeLessThanOrEqual(bottomLimit)
   })
 
   it('🔴 加工项（加工方式行）= **加黑加粗**，其余行不加粗（用户 2026-10-28「把加工项信息加黑加粗」，issue #7987）', () => {
