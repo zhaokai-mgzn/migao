@@ -9354,3 +9354,29 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-253
+    title: "销售单去掉加工单号；日期前加「下单日期」"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家/客户查看销售单打印预览"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：销售单抬头不再显示「加工单号」及其值（即使传入 processingOrder）。执行点 = tests/unit/components/SalesDoc.test.tsx。"
+      - "判据 2（会红）：销售单抬头日期显示为「下单日期 2026-09-26」。执行点 = tests/unit/components/SalesDoc.test.tsx。"
+      - "判据 3：销售单打印字段 schema 移除 processingNo，其他单据不受影响。执行点 = tests/unit/lib/print-fields.test.ts + tests/unit/components/SalesDoc.test.tsx。"
+    skip_reason: "[backend-contract] 纯前端打印版式改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测）"
+    merge_log: "2027-01-02 新增（issue #11100）：销售单去掉加工单号，日期前加下单日期。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/SalesDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProcessingSalesDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/print-fields.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []

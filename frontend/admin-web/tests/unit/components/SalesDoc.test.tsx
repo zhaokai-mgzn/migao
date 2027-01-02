@@ -1,4 +1,4 @@
-// case_ids: UI-062, UI-065
+// case_ids: UI-062, UI-065, UI-253
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
@@ -222,7 +222,7 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(title.className).not.toContain('text-base')
   })
 
-  it('🔴 销售单标题居中，和报价单一致（issue #9975）：单号 · 日期另起居中一行', () => {
+  it('🔴 销售单标题居中，和报价单一致（issue #9975 / #11100）：单号 · 下单日期另起居中一行', () => {
     companyNameStub.value = '米高布艺'
     render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
     const title = screen.getByTestId('doc-title')
@@ -231,6 +231,7 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     // 单号 · 日期在标题下方居中一行（不是顶在标题右侧把标题挤到左边）
     const meta = title.nextElementSibling
     expect(meta?.textContent).toContain('单号 CSO260926-0001')
+    expect(meta?.textContent).toContain('下单日期 2026-09-26')
     expect(meta?.className).toContain('text-center')
     expect(meta?.className).not.toContain('text-left')
   })
@@ -712,7 +713,7 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(document.querySelectorAll('[data-testid="sales-work-order-qr"]')).toHaveLength(0)
   })
 
-  it('⑬ 传 `processingOrder` 只补加工单号 / 布料批次，不复活扫码报工码（issue #10183）', () => {
+  it('⑬ 传 `processingOrder` 只补布料批次，不印加工单号、不复活扫码报工码（issue #10183 / #11100）', () => {
     render(
       <SalesDoc
         order={buildOrder()}
@@ -734,8 +735,9 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(doc()?.querySelectorAll('svg')).toHaveLength(0)
     // 短码 / 作业单内码仍不上纸（内部标识不上随货单据，issue #7608 的口径不变）
     expect(doc()?.textContent).not.toContain('7K3M9QP2')
-    // 加工单号 / 布料批次 = 水洗唛信息（issue #10183）⇒ 上纸
-    expect(doc()?.textContent).toContain('加工单号 CK-20261023-0001')
+    // 销售单不印加工单号（issue #11100）；布料批次 = 水洗唛信息仍上纸
+    expect(doc()?.textContent).not.toContain('加工单号')
+    expect(doc()?.textContent).not.toContain('CK-20261023-0001')
     expect(doc()?.textContent).toContain('布料批次：PC-20261023-0001')
   })
 

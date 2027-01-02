@@ -150,7 +150,6 @@ export const PRINT_FIELD_SCHEMA: Record<PrintFieldDoc, PrintFieldDef[]> = {
   ],
   sales: [
     HEADER.docNo,
-    HEADER.processingNo,
     HEADER.date,
     HEADER.customer,
     HEADER.phone,
