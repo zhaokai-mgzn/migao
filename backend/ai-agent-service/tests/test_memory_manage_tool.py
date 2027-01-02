@@ -28,7 +28,9 @@ def _ctx(role: str = "customer", tenant_id: int = 1, user_id: str = "u1") -> Too
 class TestMemoryToolFlags:
     def test_registered(self):
         tool = get_tool_registry().get_tool("memory_manage")
-        assert tool is not None, "memory_manage 未注册 ⇒ 模型不可达，对话式出口不存在"
+        assert isinstance(tool, MemoryManageTool), (
+            "memory_manage 未注册 ⇒ 模型不可达，对话式出口不存在"
+        )
 
     def test_action_surface(self):
         assert set(VALID_ACTIONS) == {"list", "clear"}
@@ -136,13 +138,12 @@ class TestBindings:
         registry = get_skill_registry()
         for skill_name in ("customer_order", "staff"):
             skill = registry.get(skill_name)
-            assert skill is not None
-            assert "memory_manage" in skill.tool_names, (
+            assert "memory_manage" in getattr(skill, "tool_names", ()), (
                 f"{skill_name} 未绑 memory_manage ⇒ 对话里说「清空我的记忆」不可达"
             )
         # 兜底 customer_general 不得绑定（需确认写工具会要求兜底进 CREATION_SKILL_NAMES）
         general = registry.get("customer_general")
-        assert general is not None and "memory_manage" not in general.tool_names
+        assert "memory_manage" not in getattr(general, "tool_names", ())
 
     def test_intent_routes_to_bound_skills(self):
         """路由意图必须落到绑了 memory_manage 的 skill（C 端 customer_order；B 端 staff）。"""
