@@ -230,6 +230,26 @@ describe('ProcessingOrderBlock', () => {
     expect(note.textContent ?? '').not.toContain('报工后按件计件')
   })
 
+  it('#11062 纯整卷时间线只留「已生成 → 出库完成」，不出现加工中', async () => {
+    mockedDetail.mockResolvedValueOnce({
+      data: {
+        data: {
+          ...poOutbound,
+          status: 'outbound_completed',
+          items: [{ ...poOutbound.items[0], sellingMethod: '整卷' }],
+        },
+      },
+    })
+    render(<ProcessingOrderBlock orderId="order-002" orderStatus="producing" workOrderKind="processing" />)
+
+    await screen.findByText('CK-20261017-0001')
+    expect(screen.getByTestId('processing-order-timeline-step-generated')).toBeInTheDocument()
+    expect(screen.getByTestId('processing-order-timeline-step-outbound_completed')).toBeInTheDocument()
+    expect(screen.queryByTestId('processing-order-timeline-step-issued')).toBeNull()
+    expect(screen.queryByTestId('processing-order-timeline-step-in_processing')).toBeNull()
+    expect(screen.queryByTestId('processing-order-timeline-step-completed')).toBeNull()
+  })
+
   // ── V119 / issue #5158：快照里的**排料结果**（应领米数 / 公式口径 / 省下的米数）──────
 
 /**

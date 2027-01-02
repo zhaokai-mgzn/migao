@@ -290,6 +290,9 @@ export default function ProcessingOrderBlock({
     .map((item) => String(item.sellingMethod ?? '').trim())
   const outboundHasFullRoll = outboundMethods.some((m) => m === 'full_roll' || m === '整卷')
   const outboundHasBulkCut = outboundMethods.some((m) => m === 'bulk_cut' || m === '散剪')
+  // 纯整卷不经过裁剪/加工：时间线只留「已生成 → 出库完成」，不展示已发加工/加工中/加工完成（issue #11062）。
+  const timelineSteps: ProcessingOrder['status'][] =
+    outboundHasFullRoll && !outboundHasBulkCut ? ['generated', 'outbound_completed'] : STEP_ORDER
   // 「要不要作业」+「要哪一型」都取**订单详情读面**的同一个信号（issue #7079 第 5 包）——
   // 卖布单行上没有加工项，只按 processingItems 推会判「不需要」⇒ 没有生成出口。
   // wire 键是 snake_case（issue #7319）；本组件的 prop 保持 camelCase 的组件 API，这里显式换一次键。
@@ -405,8 +408,8 @@ export default function ProcessingOrderBlock({
               data-testid="processing-order-timeline"
               className="mt-3 flex flex-wrap items-center gap-1 text-xs"
             >
-              {STEP_ORDER.map((s, i) => {
-                const done = STEP_ORDER.indexOf(po.status) >= i
+              {timelineSteps.map((s, i) => {
+                const done = timelineSteps.indexOf(po.status) >= i
                 return (
                   <span key={s} className="inline-flex items-center gap-1">
                     <span
@@ -415,7 +418,7 @@ export default function ProcessingOrderBlock({
                     >
                       {STATUS_TEXT[s]}
                     </span>
-                    {i < STEP_ORDER.length - 1 && <span className="shrink-0 text-neutral-300">→</span>}
+                    {i < timelineSteps.length - 1 && <span className="shrink-0 text-neutral-300">→</span>}
                   </span>
                 )
               })}
