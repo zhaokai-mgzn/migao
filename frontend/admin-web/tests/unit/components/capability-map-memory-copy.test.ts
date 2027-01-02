@@ -3,36 +3,29 @@ import { describe, expect, it } from 'vitest'
 import { capabilityDomains, standaloneEntries } from '@/components/corporate/capability-map'
 
 /**
- * F5 对客说明（issue #9725 / 产品化标准 §2.3）：能力地图里的「AI 记忆」必须与真实形态对上号。
+ * AI 记忆不是客户侧功能入口（issue #11079）。
  *
- * 为什么不新开一个能力条目：`tests/unit/lib/corporate-capability-map.test.ts` 的硬约束是
- * 「官网能力条目 ≡ 后台菜单条目」（一一对应、台账清零）。AI 记忆不是独立菜单项，
- * 而是「生产设置」页里的一个面 ⇒ 文案挂在**该菜单项**的 detail 上，既不编造菜单，也不破同源判据。
- *
- * 钉住四件事：① 能力地图可见；② 默认值写明（默认开启）；③ 企业可整体关闭；④ 管理员可看可删且删除留痕、不跨租户。
+ * 用户裁定：长期记忆默认就生效，不要让客户去操作/查看（客户侧 /settings/memories 管理页与
+ * 「生产设置 → AI 记忆」入口已撤）。能力地图（官网对客文案）不得再宣传一个不存在的管理入口，
+ * 也不得再承诺「可整体关闭 / 管理员按顾客查看删除」这类客户侧操作面。
  */
 const settingsItem = [...standaloneEntries, ...capabilityDomains.flatMap((d) => d.items)]
   .find((item) => item.name === '生产设置')
 
 const detail = settingsItem?.detail ?? ''
 
-describe('F5：AI 记忆的对客说明挂在「生产设置」条目（issue #9725）', () => {
-  it('① 能力地图里提到 AI 记忆', () => {
-    expect(detail).toContain('AI 记忆')
+describe('AI 记忆不再作为客户侧功能入口宣传（issue #11079）', () => {
+  it('① 能力地图里不再出现「AI 记忆」管理入口', () => {
+    expect(detail).not.toContain('AI 记忆')
   })
 
-  it('② 写明默认值与可整体关闭', () => {
-    expect(detail).toMatch(/默认开启/)
-    expect(detail).toMatch(/整体关闭/)
+  it('② 不再承诺客户侧可整体关闭 / 按顾客查看删除', () => {
+    expect(detail).not.toMatch(/整体关闭/)
+    expect(detail).not.toMatch(/按顾客查看/)
   })
 
-  it('③ 写明管理员可查看并删除，且删除留痕', () => {
-    expect(detail).toMatch(/查看/)
-    expect(detail).toMatch(/删除/)
-    expect(detail).toMatch(/留痕/)
-  })
-
-  it('④ 写明只在本企业内使用（不跨租户）', () => {
-    expect(detail).toMatch(/不跨租户/)
+  it('③ 「生产设置」条目本身仍在（只撤记忆面，不撤页面）', () => {
+    expect(settingsItem).toBeDefined()
+    expect(detail).toMatch(/生产配置/)
   })
 })

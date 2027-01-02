@@ -11,7 +11,7 @@
  *   配置主线（只算必配） +「想改什么？」搜索
  *   必配设置：报价规则 / 生产规则 / 省料规则（卡片，组内域入口）
  *   企业经营：企业资料 / 收款与经营 / AI 客服 / 通知（选配卡片）
- *  相关入口：AI 记忆 / 口径学习读数 / 微信客服接入 / 打印站（仅链接）
+ *  相关入口：口径学习读数 / 微信客服接入 / 打印站（仅链接；AI 记忆已撤，issue #11079）
  *
  * 域子页 /settings?domain=<key>
  *   返回首页 + 页头（这是什么 / 改它会怎样 / 状态徽标）+ 原域面板（只挂当前域）
@@ -431,11 +431,6 @@ export default function SettingsPage() {
   // ── 首页：体检 + 目录 + 搜索（issue #10749；不渲染任何域表单）──────────────────────────
   const relatedEntries = [
     {
-      href: '/settings/memories',
-      testId: 'ai-memory-entry',
-      label: 'AI 记忆',
-    },
-    {
       href: '/knowledge?tab=playbooks',
       testId: 'ai-learning-entry',
       label: '口径学习读数',
@@ -597,7 +592,7 @@ export default function SettingsPage() {
           </>
         )}
 
-        {/* 相关入口：只链接、不在本页编辑（AI 记忆 / 口径学习 / 微信客服接入 / 打印站） */}
+        {/* 相关入口：只链接、不在本页编辑（口径学习 / 微信客服接入 / 打印站） */}
         {has('system:manage') && (
           <section aria-label="相关入口" data-testid="settings-related">
             <div className="mb-3">

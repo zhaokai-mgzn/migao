@@ -57,6 +57,8 @@ class IntentType(str, Enum):
     KNOWLEDGE_MANAGE = "knowledge_manage"
     # ── 定时提醒域 (assistant, issue #6486 包 2) ──
     SCHEDULED_TASK_MANAGE = "scheduled_task_manage"
+    # ── AI 记忆自助（assistant，issue #11079）──
+    MEMORY_MANAGE = "memory_manage"
     # ── 未来扩展域（示例）──
     # SUPPLIER_QUERY = "supplier_query"       # 供应链域
     # PURCHASE_ORDER = "purchase_order"        # 供应链域
@@ -78,7 +80,7 @@ INTENT_DOMAINS: dict[str, set[str]] = {
     "analytics": {"dashboard", "statistics", "data_report", "finance", "session_manage"},
     "knowledge": {"knowledge_faq", "knowledge_manage"},
     # 定时提醒域（issue #6486 包 2）：新域而非塞进既有域 —— 语义上是「助手级」跨域能力。
-    "assistant": {"scheduled_task_manage"},
+    "assistant": {"scheduled_task_manage", "memory_manage"},
     # 未来扩展：
     # "supply_chain": {"supplier_query", "purchase_order", ...},
     # "production": {"production_schedule", "material_requisition", ...},
@@ -137,6 +139,8 @@ INTENT_TOOL_MAP: dict[IntentType, list[str]] = {
     IntentType.AFTER_SALES: ["order_query", "after_sales_manage"],
     IntentType.KNOWLEDGE_FAQ: ["knowledge_search"],
     IntentType.SCHEDULED_TASK_MANAGE: ["scheduled_task_manage"],
+    # AI 记忆对话式自助出口（issue #11079）：查看/清空本人偏好记忆
+    IntentType.MEMORY_MANAGE: ["memory_manage"],
     IntentType.GREETING: [],
     IntentType.FAREWELL: [],
     IntentType.CAPABILITIES: [],

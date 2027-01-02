@@ -1052,3 +1052,39 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: HR-015
+    legacy_id: ""
+    title: "AI 记忆对话式自助（B 端员工）：说「查看我的记忆」→ memory_manage(list) 查本人 mibao 记忆"
+    domains:
+      - hr
+      - chat
+    tier: normal
+    persona: mibao
+    tags:
+      - memory
+      - long_term
+      - privacy
+      - staff
+    truths_ref:
+      - ai-chat.context-memory
+    user_inputs:
+      - "查看我的记忆，看看你记住了我哪些偏好"
+    expectations:
+      - tool: memory_manage
+        args:
+          action: list
+    must_succeed:
+      - tool: memory_manage
+    data_checks:
+      - "B 端员工查看自己的 AI 记忆 → memory_manage(action=list)，只返回当前租户 + 本人 + mibao 维度（与 C 端 xiaobu 维度隔离）"
+      - "清空（action=clear）必须确认，且只清本人当前端记忆；这是员工本人的偏好数据（个人数据删除权），不是商户业务对象删除"
+      - "客户侧 /settings/memories 管理页已撤（issue #11079）：记忆默认开启、静默生效"
+    skip_reason: ""
+    merge_log: "2027-01-02 新增（issue #11079）：撤掉客户端 AI 记忆管理页后，B 端员工对话里也能查看/清空自己的 AI 偏好记忆（memory_manage，路由意图 memory_manage → staff）。"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_memory_manage_tool.py"
+      ci:
+        - pr-check.yml
+      verifies: []

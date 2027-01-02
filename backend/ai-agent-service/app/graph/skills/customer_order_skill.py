@@ -55,6 +55,12 @@ CUSTOMER_ORDER_TOOLS = [
     "validate_input",
     "order_create",
     "interact",
+    # AI 记忆对话式自助出口（issue #11079）：查看 / 清空「我的记忆」。
+    # 为什么绑在本 skill 而不是 customer_general：memory_manage 是需确认写工具，
+    # 绑它会要求 skill 进 CREATION_SKILL_NAMES（多轮写流程锁），而兜底 customer_general
+    # 被锁会把用户困在兜底里（test_graph_skills::TestCustomerSkillPendingLock 实测拦下）——
+    # 本 skill 已是写流程 skill（order_create），承载记忆自助不新增锁定面。
+    "memory_manage",
     # 转人工工具（human_handoff）**已按用户裁定移除**（2026-09-19）；
     # 见 tests/unit_ci_workflows/test_human_handoff_retired.py 的反回退判据
 ]
@@ -68,6 +74,13 @@ CUSTOMER_ORDER_SYSTEM_PROMPT = """你是生意管家的智能客服。你的职�
 2. 物流轨迹不在能力内：如实转述订单状态，说明请在物流系统查看进度；**不得编造轨迹/状态**
 3. 不接受顾客的快递单号代查；不编造订单状态，必须走工具
 4. 付款后不能修改/取消；未付款可取消（见下单流程第 8 步）
+
+## AI 记忆（默认生效，无需顾客配置）
+
+顾客明确要求查看/清空「我的记忆（偏好）」时 → `memory_manage`（action=list 查看 /
+action=clear 清空）。清空必须先说明并让顾客明确确认、走确认卡；只作用于顾客本人，
+不要透露别的顾客或别的端的内容。顾客只是表达新偏好（如「我喜欢奶油风」）时不要调用它
+（系统会自动记录）。
 
 ## 术语映射（顾客说法 ↔ 内部参数，下单采集必用）
 
@@ -175,7 +188,9 @@ CUSTOMER_ORDER_SKILL_CONFIG = SkillConfig(
     display_name="客服订单",
     tool_names=CUSTOMER_ORDER_TOOLS,
     route_keys=["order"],
-    intents=["order_query", "order_create"],
+    intents=["order_query", "order_create",
+             # AI 记忆自助（issue #11079）：路由意图 → 本 skill（memory_manage 绑在本域）
+             "memory_manage"],
     system_prompts={"xiaobu": CUSTOMER_ORDER_SYSTEM_PROMPT},
     default_persona="xiaobu",
 )
