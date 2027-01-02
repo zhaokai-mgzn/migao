@@ -544,7 +544,7 @@ function SetBlock({
 }) {
   const sku = orderItemSku(item)
   const curtainType = orderItemCurtainType(item)
-  const size = washLabelSize(item.width, item.height)
+  const size = washLabelSize(item.width, item.height).replaceAll('×', '*')
   const quantity = numberOrNull(item.quantity)
   // issue #11003：工艺加工格与加工单共用同一份取值/排版口（processing-craft-cell）
   const itemRemark = washLabelRemark(item.processingInfo as never)

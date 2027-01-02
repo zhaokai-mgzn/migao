@@ -647,7 +647,7 @@ function SetBlock({
   const installRoom =
     installRoomText(snapshot?.installRoom) || installRoomText(item.installRoom)
   const materialRows = buildQuotationDetailRows(item)
-  const size = washLabelSize(item.width, item.height)
+  const size = washLabelSize(item.width, item.height).replaceAll('×', '*')
   const specialOptions = washLabelSpecialOptions(snapshot)
 
   const specText =
