@@ -29,6 +29,7 @@ afterEach(() => {
 })
 
 import ProcessingDoc, {
+  FABRIC_PROCESSING_DOC_COLUMNS,
   MISSING,
   NOT_COLLECTED,
   PROCESSING_DOC_COLUMNS,
@@ -936,14 +937,18 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     expect(doc()?.textContent).not.toContain('加工类型：')
   })
 
-  it('🔴 面料单（order_kind=outbound）同一套 10 列（两型不许各印一套）', () => {
+  it('🔴 面料单（order_kind=outbound）按布料版式（issue #11051）：无帘种 / 宽*高 / 工艺加工', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
         processingOrder={buildProcessingOrder({ order_kind: 'outbound' })}
       />
     )
-    expect(headers()).toEqual(EXPECTED)
+    expect(headers()).toEqual([...FABRIC_PROCESSING_DOC_COLUMNS])
+    expect(headers()).toEqual(['售卖方式', '门幅货号', '用料', '批号', '备注'])
+    expect(headers()).not.toContain('帘种')
+    expect(headers()).not.toContain('宽*高')
+    expect(headers()).not.toContain('工艺加工')
     expect(document.querySelector('[data-testid="processing-doc-craft"]')).toBeNull()
   })
 
@@ -965,8 +970,9 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     }
   })
 
-  it('🔴 加工项列（issue #9986 → #9988）：两型同版式，门幅之后、用料之前，整格加粗', () => {
-    for (const order_kind of ['processing', 'outbound', undefined] as const) {
+  it('🔴 加工项列（issue #9986 → #9988）：加工单版式，门幅之后、用料之前，整格加粗', () => {
+    // 面料单自 issue #11051 起按布料版式（没有「工艺加工」列）；加工单与存量单仍用这套列
+    for (const order_kind of ['processing', undefined] as const) {
       render(
         <ProcessingDoc
           order={buildOrder()}
@@ -1080,5 +1086,108 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
       />
     )
     expect(cellText('processing-doc-install-community')).toBe('运河上城')
+  })
+})
+
+describe('布料订单的面料单版式（issue #11051）', () => {
+  const fabricItem = (overrides: Partial<OrderItem> = {}): OrderItem =>
+    buildItem({
+      id: 'fabric-1',
+      productName: '2659 半糖蛋奶',
+      skuCode: '2659',
+      quantity: 40,
+      unitPrice: 12.5,
+      amount: 500,
+      subtotal: 500,
+      width: undefined,
+      height: undefined,
+      processingInfo: {
+        saleForm: '布料',
+        sellingMethod: 'bulk_cut',
+        colorName: '半糖蛋奶',
+        doorWidth: '2.8米',
+      },
+      ...overrides,
+    })
+
+  it('outbound 布料行：列头 = 售卖方式/门幅货号/用料/批号/备注，不印帘种/宽*高/工艺加工', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder({
+          items: [
+            fabricItem({
+              processingInfo: {
+                saleForm: '布料',
+                sellingMethod: 'bulk_cut',
+                colorName: '半糖蛋奶',
+                doorWidth: '2.8米',
+                remark: '加急',
+              },
+            }),
+          ],
+        })}
+        processingOrder={buildProcessingOrder({
+          order_kind: 'outbound',
+          items: [
+            { itemId: 'fabric-1', unit: '米', batchNo: 'PC-261226-003' } as unknown as ProcessingOrderItem,
+          ],
+        })}
+      />
+    )
+    const head = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
+      (th) => th.textContent?.trim()
+    )
+    expect(head).toEqual([...FABRIC_PROCESSING_DOC_COLUMNS])
+    expect(head).not.toContain('帘种')
+    expect(head).not.toContain('宽*高')
+    expect(head).not.toContain('工艺加工')
+    const row = doc()?.querySelector('[data-testid="processing-doc-fabric-row-0"]')
+    const cells = Array.from(row?.querySelectorAll('td') ?? []).map((td) => td.textContent?.trim())
+    expect(cells).toEqual(['散剪', '2.8米\n2659—半糖蛋奶', '40米', 'PC-261226-003', '加急'])
+    const text = doc()?.textContent ?? ''
+    expect(text).not.toContain('第1套/共1套')
+    expect(text).not.toContain('安装位置')
+    expect(text).not.toContain('特殊加工')
+  })
+
+  it('整卷行：用料带卷数 × 卷长（不编米数）', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder({
+          items: [
+            fabricItem({
+              id: 'roll-1',
+              quantity: 140,
+              rollCount: 2,
+              rollLengthM: 70,
+              processingInfo: {
+                saleForm: '布料',
+                sellingMethod: 'full_roll',
+                colorName: '半糖蛋奶',
+                doorWidth: '2.8米',
+              },
+            }),
+          ],
+        })}
+        processingOrder={buildProcessingOrder({ order_kind: 'outbound' })}
+      />
+    )
+    const row = doc()?.querySelector('[data-testid="processing-doc-fabric-row-0"]')
+    expect(row?.textContent).toContain('整卷')
+    expect(row?.textContent).toContain('140米（整卷 2 卷 × 70 米）')
+  })
+
+  it('混合单（含成品帘行）仍按加工单版式：不把两种行硬塞进同一套列头', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder({ items: [buildItem(), fabricItem()] })}
+        processingOrder={buildProcessingOrder()}
+      />
+    )
+    const firstTable = doc()?.querySelector('.processing-doc-table thead')
+    const head = Array.from(firstTable?.querySelectorAll('th') ?? []).map(
+      (th) => th.textContent?.trim()
+    )
+    expect(head).toEqual([...PROCESSING_DOC_COLUMNS])
   })
 })
