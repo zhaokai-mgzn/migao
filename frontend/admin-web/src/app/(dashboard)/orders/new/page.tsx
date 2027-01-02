@@ -62,6 +62,7 @@ import { useOrderAmounts } from '@/hooks/useOrderAmounts'
 import { Button, Card, Input, Loading, Modal, SELECT_CONTROL } from '@/components/ui'
 import { INSTALL_COMMUNITY_MAX_LENGTH } from '@/lib/install-info'
 import {
+  JOIN_BAND_ITEM_NAME,
   METERS_SOURCE_FORMULA,
   METERS_SOURCE_MANUAL as LINE_METERS_SOURCE_MANUAL,
   craftCalcErrorText,
