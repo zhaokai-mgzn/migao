@@ -27,7 +27,7 @@ describe('布料订单判定与取值口（issue #11051）', () => {
     expect(isFabricOrder(undefined)).toBe(false)
   })
 
-  it('售卖方式：行字段优先 → processingInfo.sellingMethod；机器值归一，缺值空串，未登记值原样回显', () => {
+  it('售卖方式：行字段优先 → processingInfo.sellingMethod；机器值归一，缺值空串，未登记值人话兜底', () => {
     expect(fabricSellingMethodOf({ sellingMethod: 'bulk_cut' })).toBe('散剪')
     expect(fabricSellingMethodOf({ sellingMethod: 'full_roll' })).toBe('整卷')
     expect(fabricSellingMethodOf({ processingInfo: { sellingMethod: 'full_roll' } })).toBe('整卷')
@@ -39,7 +39,7 @@ describe('布料订单判定与取值口（issue #11051）', () => {
       })
     ).toBe('散剪')
     expect(fabricSellingMethodOf({})).toBe('')
-    expect(fabricSellingMethodOf({ sellingMethod: '定制' })).toBe('定制')
+    expect(fabricSellingMethodOf({ sellingMethod: '定制' })).toBe('其他')
   })
 
   it('整卷补充：卷数 × 卷长；卷长缺只报卷数；非整卷 / 缺卷数 ⇒ 空串', () => {

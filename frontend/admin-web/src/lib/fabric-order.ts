@@ -5,7 +5,7 @@
  * 「面料单没有宽高，工艺，帘种，只有散剪和整卷，以及基本信息，你根据布料单的特征
  * 重新设计一下布料订单的报价单/面料单以及销售单」。
  *
- * 布料订单 = **整单商品行全部是布料行**（`processing_info.saleForm === '布料'`，判据复用
+ * 布料订单 = **整单商品行全部是布料行**（`processing_info.saleForm` 为布料，判据复用
  * `lib/sale-form.ts` 的 `isFabricSaleLine` —— 全仓唯一读点，不另写一份）。混合单（含成品帘行）
  * 沿用成品帘版式：一张表只有一套列头，硬塞两种行会把「宽*高 / 帘种」印到布料行上。
  *
@@ -13,6 +13,7 @@
  * 安装小区 / 水洗唛补充信息；**有**：售卖方式（散剪 / 整卷）、货号、颜色、门幅、用料/数量（米）、
  * 单价（元/米）、金额、批号、备注。
  */
+import { displayEnum, ENUM_UNKNOWN_LABEL } from './enum-display'
 import { isFabricSaleLine } from './sale-form'
 
 /** 售卖方式机器值 → 中文（与后端 `SkuNotation.normalizeSellingMethod` 同一映射） */
@@ -52,13 +53,15 @@ export function isFabricOrder(
 /**
  * 本行的售卖方式（散剪 / 整卷）：**订单行字段优先**（`order_items.selling_method`），
  * 历史单该键缺席 ⇒ 回落 `processingInfo.sellingMethod`（与 `OrderItemList` 同一顺序）。
- * 缺值 ⇒ 空串（调用方按自己的缺值口径占位，不编默认值）；未登记值原样回显。
+ * 缺值 ⇒ 空串（调用方按自己的缺值口径占位，不编默认值）；未登记值走 `displayEnum` 的人话兜底
+ * （`其他`，**不回显机器值** —— 同 `lib/enum-display.ts` 的口径）。
  */
 export function fabricSellingMethodOf(item: FabricLineSource): string {
   const info = (item.processingInfo ?? {}) as Record<string, unknown>
   const raw = text(item.sellingMethod) || text(info.sellingMethod)
-  if (raw === '') return ''
-  return SELLING_METHOD_LABELS[raw] ?? raw
+  // 存量中文值先归一到机器键（与后端 SkuNotation.normalizeSellingMethod 同一映射），再走 displayEnum
+  const key = raw === '散剪' ? 'bulk_cut' : raw === '整卷' ? 'full_roll' : raw
+  return displayEnum(SELLING_METHOD_LABELS, key, ENUM_UNKNOWN_LABEL, '')
 }
 
 /**
