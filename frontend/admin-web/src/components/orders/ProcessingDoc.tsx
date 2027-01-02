@@ -528,9 +528,10 @@ const PROCESSING_COLUMN_META: {
   { key: 'size', label: PROCESSING_DOC_COLUMNS[1], width: 9, nowrap: true },
   { key: 'processing', label: PROCESSING_DOC_COLUMNS[2], width: 21, bold: true },
   { key: 'spec', label: PROCESSING_DOC_COLUMNS[3], width: 18 },
-  { key: 'material', label: PROCESSING_DOC_COLUMNS[4], width: 9 },
+  // issue #11082：用料项目 12%（≈22mm，报价单同档）⇒ 5 字项目名不折行；批号 16% 仍守住 17 位两行下限
+  { key: 'material', label: PROCESSING_DOC_COLUMNS[4], width: 12 },
   { key: 'meters', label: PROCESSING_DOC_COLUMNS[5], width: 9 },
-  { key: 'batch', label: PROCESSING_DOC_COLUMNS[6], width: 19 },
+  { key: 'batch', label: PROCESSING_DOC_COLUMNS[6], width: 16 },
   { key: 'remark', label: PROCESSING_DOC_COLUMNS[7], width: 9 },
 ]
 
