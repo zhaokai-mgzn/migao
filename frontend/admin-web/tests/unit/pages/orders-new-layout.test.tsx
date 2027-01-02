@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228, UI-229, UI-230, UI-231, UI-233, UI-236, UI-239, UI-242
+// case_ids: OR-052, OR-048, UI-162, UI-163, OR-084, UI-206, UI-212, UI-215, UI-216, UI-218, UI-220, UI-221, UI-222, UI-224, UI-226, UI-228, UI-229, UI-230, UI-231, UI-233, UI-236, UI-239, UI-242, UI-254
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -442,7 +442,7 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(line.processingInfo.craft).toBe('打孔')
   })
 
-  it('判据 5c：「采纳」把推荐组合勾回来，并按**工艺单值护栏**顶掉别的工艺项', async () => {
+  it('判据 5c：「采纳」把推荐组合勾回来，不顶掉已选加工项（issue #11102）', async () => {
     await setupLine()
     openStep(/^加工项/)
     fireEvent.click(screen.getByTestId('processing-recommended-reject'))
@@ -450,9 +450,8 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(checkedItems()).toEqual(['打孔'])
 
     fireEvent.click(screen.getByTestId('processing-recommended-adopt'))
-    // 韩褶（工艺项）顶掉打孔；定型（非工艺项）不受单值护栏影响
-    expect(checkedItems()).toEqual(['韩褶', '定型'])
-    expect(toast.info).toHaveBeenCalledWith('一张单只能有一个工艺：已把「打孔」换成「韩褶」')
+    expect(checkedItems().sort()).toEqual(['打孔', '韩褶', '定型'].sort())
+    expect(toast.info).not.toHaveBeenCalledWith(expect.stringContaining('只能有一个工艺'))
   })
 
   it('判据 6：撤销过（手改留痕）⇒ 改帘体**不再**把推荐组合勾回来', async () => {
@@ -510,15 +509,12 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     expect(screen.queryByTestId('craft-pleat-count')).toBeNull()
   })
 
-  it('issue #10849：「带「单选」的工艺项只能选一个」提示直接放在「加工项」标题后面', async () => {
+  it('issue #11102：加工项标题后不再有单选提示，列表项不显示单选标记', async () => {
     await setupLine()
     const step3 = screen.getByTestId('wizard-step-3')
-    const title = within(step3).getByText('加工项')
-    const hint = within(step3).getByTestId('processing-single-hint')
-    expect(hint).toHaveTextContent('带「单选」的工艺项只能选一个 —— 换选会自动取消前一个')
-    // 提示紧跟模块名「加工项」之后（在列表之前）
-    expect(appearsBefore(title, hint)).toBe(true)
-    expect(appearsBefore(hint, within(step3).getByTestId('processing-item-list'))).toBe(true)
+    expect(within(step3).queryByTestId('processing-single-hint')).toBeNull()
+    expect(within(step3).queryByText(/换选会自动取消前一个/)).toBeNull()
+    expect(within(step3).queryByTestId('processing-single-badge-pi-01')).toBeNull()
   })
 
   it('issue #10860：特殊加工点选不自动计入「添加其他费用」（manual-fee-rows 不因点选出现）', async () => {

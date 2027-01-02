@@ -1,4 +1,4 @@
-// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212, UI-216, UI-218, UI-220, UI-224, UI-228, UI-236
+// case_ids: OR-009, OR-014, UI-038, CU-009, OR-038, OR-035, APV-002, OR-079, OR-084, UI-212, UI-216, UI-218, UI-220, UI-224, UI-228, UI-236, UI-254
 // OR-014（issue #3005 回滚 #2986）：下单加工项数量规则——per_meter→面料米数；per_set/fixed/per_area→1，
 // 商品数量变化联动重算；加工项行显示「名称+数量+金额」供对账，无数量输入框（数量由计价方式派生）
 // ⚠️ issue #5202（下单页数字输入框修「打不出 `0.`」）：改用保留原始文本的实现
@@ -146,7 +146,7 @@ vi.mock('next/link', () => ({
 }))
 
 // Mock sonner (re-mock for file-level)
-// `info` 为 #4566 的**工艺单值护栏**提示所需（「一张单只能有一个工艺：已把「X」换成「Y」」）
+// `info` 为 #4566 的工艺提示所需（issue #11102 起不再做单选换选提示）
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
@@ -1541,22 +1541,21 @@ describe('NewOrderPage', () => {
       expect(info.craft).not.toBe('韩折')
     })
 
-    it('判据 3：先勾「打孔」再勾「韩褶」⇒ 只剩一个带工艺的项（旧的被自动取消 + toast 说明）', async () => {
+    it('判据 3（issue #11102）：先勾「打孔」再勾「韩褶」⇒ 两项都保留（不再单选互斥）', async () => {
       await setup()
+      expandProcessing()
+      fireEvent.click(screen.getByTestId('processing-recommended-reject'))
       toggle('打孔')
-      expect(checkedNames()).toEqual(['打孔', '定型'])
+      expect(checkedNames()).toEqual(['打孔'])
 
       toggle('韩褶')
-      // 单值护栏：新的工艺声明生效，旧的**自动取消**（工艺维是单值，两张声明 = 两套工序）
-      expect(checkedNames()).toEqual(['韩褶', '定型'])
-      // **不静默**：必须让商家看见换了哪一个
-      expect(toast.info).toHaveBeenCalledWith('一张单只能有一个工艺：已把「打孔」换成「韩褶」')
+      expect(checkedNames().sort()).toEqual(['打孔', '韩褶'].sort())
+      expect(toast.info).not.toHaveBeenCalledWith(expect.stringContaining('只能有一个工艺'))
 
       const info = await submitAndGetInfo()
       const names = (info.processingItems as Array<{ name: string }>).map((i) => i.name)
       expect(names).toContain('韩褶')
-      expect(names).not.toContain('打孔')
-      expect(info.craft).toBe('韩褶')
+      expect(names).toContain('打孔')
     })
 
     it('判据 4：布帘 ⇒ 「定型」默认勾上、`isShaped=true`；纱帘 ⇒ 默认不勾、`isShaped=false`', async () => {
@@ -1735,32 +1734,28 @@ describe('NewOrderPage', () => {
       expect(names).toContain('打孔')
     })
 
-    it('判据 5：「单选」标记**只**出现在带 `craftHint` 的工艺项上，且配一句换选提示', async () => {
+    it('判据 5：加工项不再显示「单选」标记与提示（issue #11102）', async () => {
       await setup()
-      // 工艺项（打孔 / 韩褶）有标记；手选特征（定型）没有
-      expect(screen.getByTestId('processing-single-badge-pi-01')).toBeInTheDocument()
-      expect(screen.getByTestId('processing-single-badge-pi-02')).toBeInTheDocument()
-      expect(screen.queryByTestId('processing-single-badge-pi-06')).toBeNull()
-      expect(screen.getByText(/换选会自动取消前一个/)).toBeInTheDocument()
-
-      // 切到**没有工艺项**的分类 ⇒ 标记与提示句都不出现（不误导）
+      expect(screen.queryByTestId('processing-single-badge-pi-01')).toBeNull()
+      expect(screen.queryByTestId('processing-single-badge-pi-02')).toBeNull()
+      expect(screen.queryByTestId('processing-single-hint')).toBeNull()
+      expect(screen.queryByText(/换选会自动取消前一个/)).toBeNull()
       fireEvent.click(screen.getByTestId('processing-category-c2'))
-      expect(screen.queryByTestId('processing-single-badge-pi-20')).toBeNull()
-      // issue #10849：单选提示常驻「加工项」标题后（不再随分类隐藏）
-      expect(screen.getByTestId('processing-single-hint')).toHaveTextContent(/换选会自动取消前一个/)
+      expect(screen.queryByTestId('processing-single-hint')).toBeNull()
     })
 
-    it('判据 6（回归）：工艺单值护栏不变 —— 勾第二个工艺项 ⇒ 自动取消前一个 + toast 说明', async () => {
+    it('判据 6（回归）：加工项无单选逻辑 —— 勾第二个工艺项两个都保留，不再 toast 换选', async () => {
       await setup()
+      fireEvent.click(screen.getByTestId('processing-recommended-reject'))
       fireEvent.click(screen.getByRole('checkbox', { name: '打孔' }))
       fireEvent.click(screen.getByRole('checkbox', { name: '韩褶' }))
       expect((screen.getByRole('checkbox', { name: '打孔' }) as HTMLInputElement).checked).toBe(
-        false
+        true
       )
       expect((screen.getByRole('checkbox', { name: '韩褶' }) as HTMLInputElement).checked).toBe(
         true
       )
-      expect(toast.info).toHaveBeenCalledWith('一张单只能有一个工艺：已把「打孔」换成「韩褶」')
+      expect(toast.info).not.toHaveBeenCalledWith(expect.stringContaining('只能有一个工艺'))
     })
 
     it('判据 7（回归）：自动推导特征仍**不在**手选控件里（分类目录下也一样）', async () => {
