@@ -60,6 +60,8 @@ XIAOBU_TOOLS = frozenset({
     # customer_general_skill（fallback）：product_search / product_detail /
     # customer_order_query / production_progress_query / payment_qrcode_query /
     # interact —— 均已在上方列出
+    # customer_general_skill（issue #11079）：AI 记忆对话式自助出口（查看/清空本人偏好记忆）
+    "memory_manage",
 })
 
 # 评测 runner 侧的「非真实工具」伪期望（不计入工具集校验）

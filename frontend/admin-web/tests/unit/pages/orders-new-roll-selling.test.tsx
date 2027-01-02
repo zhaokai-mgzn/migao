@@ -1,4 +1,4 @@
-// case_ids: OR-046
+// case_ids: OR-046, OR-091
 // @vitest-environment jsdom
 /**
  * 下单页**布料售卖方式**（整卷 / 散剪）选择与录入联动（issue #11055）。
@@ -28,9 +28,11 @@ const mockGetCustomers = vi.fn()
 const mockCraftCalcPreview = vi.fn()
 const mockFeePreview = vi.fn()
 const mockDoorWidthPlan = vi.fn()
+const mockBatchBatches = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   orderApi: { createOrder: (...a: unknown[]) => mockCreateOrder(...a) },
+  batchStockApi: { batches: (...a: unknown[]) => mockBatchBatches(...a) },
   productApi: {
     getProducts: (...a: unknown[]) => mockGetProducts(...a),
     getProduct: (...a: unknown[]) => mockGetProduct(...a),
@@ -83,8 +85,12 @@ import NewOrderPage from '@/app/(dashboard)/orders/new/page'
 /** 商品卷长（`products.roll_length_m`）—— 下单页的**默认带出值** */
 const PRODUCT_ROLL_LENGTH = 58.5
 
-const stubApis = (sellingMethods: string[] = ['bulk_cut', 'full_roll']) => {
+const stubApis = (
+  sellingMethods: string[] = ['bulk_cut', 'full_roll'],
+  detailPatch: Record<string, unknown> = {}
+) => {
   vi.clearAllMocks()
+  mockBatchBatches.mockResolvedValue({ data: { data: [] } })
   mockGetProducts.mockResolvedValue({
     data: { data: { items: [{ id: 'p1', name: '遮光窗帘', price: 100 }], total: 1 } },
   })
@@ -97,6 +103,7 @@ const stubApis = (sellingMethods: string[] = ['bulk_cut', 'full_roll']) => {
         price: 100,
         rollLengthM: PRODUCT_ROLL_LENGTH,
         sellingMethods,
+        ...detailPatch,
       },
     },
   })
@@ -195,6 +202,39 @@ describe('下单页布料售卖方式选择与联动（#11055）', () => {
     expect(item.rollCount).toBe(2)
     expect(item.rollLengthM).toBe(PRODUCT_ROLL_LENGTH)
     expect(item.quantity).toBe(117)
+  })
+
+  it('判据 6：商品卷长为空但库存批次有卷长 ⇒ 整卷自动带出每卷米数并联动数量（#11080）', async () => {
+    stubApis(undefined, {
+      rollLengthM: null,
+      skus: [
+        {
+          id: 'sku1',
+          colorId: 'c1',
+          colorName: '米白',
+          doorWidth: '2.8',
+          price: 30.8,
+          stock: 51,
+          skuCode: 'EVAL-001',
+        },
+      ],
+    })
+    mockBatchBatches.mockResolvedValue({ data: { data: [{ batchId: 1, rollLengthM: 70 }] } })
+    await setupFabricLine()
+
+    fireEvent.click(await screen.findByRole('button', { name: '米白' }))
+    const skuSelect = await screen.findByTestId('sku-select') as HTMLSelectElement
+    fireEvent.change(skuSelect, { target: { value: 'sku1' } })
+    selectSellingMethod('整卷')
+
+    await waitFor(() => expect(inputByLabel('每卷米数')).toHaveValue('70'))
+    fireEvent.change(inputByLabel('卷数'), { target: { value: '2' } })
+    await waitFor(() => expect(inputByLabel('数量')).toHaveValue('140'))
+    expect(mockBatchBatches).toHaveBeenCalledWith({
+      productId: 'p1',
+      skuId: 'sku1',
+      onlyAvailable: true,
+    })
   })
 
   it('判据 4b：整卷 → 切回散剪 ⇒ 卷数 / 每卷米数隐藏，payload 不带卷数字段', async () => {

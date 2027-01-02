@@ -3989,6 +3989,8 @@ export interface BatchRemaining {
   dyeLot?: string | null
   receivedDate?: string
   unitCost?: string | null
+  /** 每卷米数（批次入库时录入；整卷下单的默认卷长来源，issue #11080） */
+  rollLengthM?: number | null
   /** 批次行上的原始入库量（不可变） */
   inboundMeters: string
   /** 已派工消耗净额（正数） */

@@ -2,7 +2,7 @@
 /**
  * 特殊加工费用明细（issue #10849）：
  * - 选中特殊加工后，在模块下方列出「所选项目 / 费用」输入框；
- * - 已配置费用显示配置价；未配置费用（customer_unit_price = null）或单价为 0 不自动带出费用行（issue #10950）；
+ * - 已配置费用显示配置价；未配置费用（customer_unit_price = null）或单价为 0 仍罗列（issue #11089）；
  * - 手动修改并失焦 ⇒ 保存到生产设置（PUT /production/special-options/{key}）并通知页面重发取价。
  */
 import { useState } from 'react'
@@ -123,15 +123,16 @@ beforeEach(() => {
 })
 
 describe('OrderExtraOptions 特殊加工费用明细（issue #10849）', () => {
-  it('未定价不自动带出费用行（选项仍选中）；已配置费用显示配置价并可就地改价保存', async () => {
+  it('未定价仍罗列（按 0 展示）；已配置费用显示配置价并可就地改价保存', async () => {
     const onSaved = vi.fn()
     render(<Harness initial={['加铅块']} onSaved={onSaved} feeOptions={FEE_OPTIONS} />)
     expect(screen.getByRole('button', { name: '加铅块' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.queryByTestId('special-option-fees')).toBeNull()
-    expect(screen.queryByLabelText('加铅块 费用')).toBeNull()
+    expect(screen.getByTestId('special-option-fees')).toBeInTheDocument()
+    expect(screen.getByTestId('special-option-fee-row-加铅块')).toBeInTheDocument()
+    expect(screen.getByLabelText('加铅块 费用')).toHaveValue('0')
     fireEvent.click(screen.getByRole('button', { name: '拼2次' }))
     expect(screen.getByTestId('special-option-fees')).toBeInTheDocument()
-    expect(screen.queryByLabelText('加铅块 费用')).toBeNull()
+    expect(screen.getByTestId('special-option-fee-row-加铅块')).toBeInTheDocument()
     expect(screen.getByLabelText('拼2次 费用')).toHaveValue('12')
     // issue #10898：自动抓取所选项目信息填入对应输入框（名称/单价/单位/数量/小计）
     expect(screen.getByLabelText('拼2次 名称')).toHaveValue('拼2次')
@@ -150,7 +151,7 @@ describe('OrderExtraOptions 特殊加工费用明细（issue #10849）', () => {
     expect(onSaved).toHaveBeenCalled()
   })
 
-  it('issue #10950：目录单价为 0 同样视为未设价，不自动带出费用行', () => {
+  it('issue #11089：目录单价为 0 也罗列（按 0 展示）', () => {
     const zeroPriced: SpecialOptionFee[] = [
       {
         ...FEE_OPTIONS[0],
@@ -163,8 +164,9 @@ describe('OrderExtraOptions 特殊加工费用明细（issue #10849）', () => {
     ]
     render(<Harness initial={['加铅块']} onSaved={() => {}} feeOptions={zeroPriced} />)
     expect(screen.getByRole('button', { name: '加铅块' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.queryByTestId('special-option-fees')).toBeNull()
-    expect(screen.queryByTestId('special-option-fee-row-加铅块')).toBeNull()
+    expect(screen.getByTestId('special-option-fees')).toBeInTheDocument()
+    expect(screen.getByTestId('special-option-fee-row-加铅块')).toBeInTheDocument()
+    expect(screen.getByLabelText('加铅块 费用')).toHaveValue('0')
   })
 
   it('issue #10898：展示样式与自定义费用一致（同款表头 + 网格列，逐行对齐）', () => {

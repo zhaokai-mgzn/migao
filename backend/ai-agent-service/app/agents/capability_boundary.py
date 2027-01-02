@@ -111,6 +111,12 @@ UNITS: Tuple[CapabilityUnit, ...] = (
         "reminder", "定时提醒的建与取消",
         tool="scheduled_task_manage", actions=("create", "cancel"),
     ),
+    # 助手级：AI 记忆自助（issue #11079）—— 查看/清空**本人**偏好记忆，非商户业务对象；
+    # 只给 clear 一个动作（list 是只读，不需要「写能力」宣称）。
+    CapabilityUnit(
+        "memory_clear", "清空我自己的 AI 偏好记忆",
+        tool="memory_manage", actions=("clear",),
+    ),
     # ── B 档：非单据对象创建（#7050 裁定要接、当前未接线）──────────────
     # 标签含两个动作 ⇒ 两个动作都在才算可用（只接 create 时拆成两条，别宣称「变更」）。
     CapabilityUnit(

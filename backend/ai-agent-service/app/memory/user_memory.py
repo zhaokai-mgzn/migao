@@ -413,6 +413,7 @@ class UserMemoryManager:
         user_id: str,
         agent_type: Optional[str] = None,
         limit: int = 50,
+        raise_on_error: bool = False,
     ) -> List[Dict[str, Any]]:
         """查询用户全部记忆（用户可查看自己已保存的记忆，个保法查询权）
 
@@ -421,6 +422,8 @@ class UserMemoryManager:
             user_id: 用户 ID
             agent_type: Agent 维度过滤（None = 全部）
             limit: 返回条数上限（默认 50）
+            raise_on_error: 读失败时抛出（默认 False 返回空列表，兼容 HTTP 合规接口的
+                「异常返回空」口径；对话式工具必须传 True —— 读失败不能被读成「没有记忆」）
 
         Returns:
             记忆列表（按 updated_at 倒序），含 type/key/value/importance/created_at
@@ -452,6 +455,8 @@ class UserMemoryManager:
                 ]
             except Exception as e:
                 logger.warning(f"[user-memory] get_all_memories failed: {e}")
+                if raise_on_error:
+                    raise
                 return []
 
     async def delete_all(
@@ -459,6 +464,7 @@ class UserMemoryManager:
         tenant_id: int,
         user_id: str,
         agent_type: Optional[str] = None,
+        raise_on_error: bool = False,
     ) -> int:
         """删除用户全部记忆（个保法删除权）
 
@@ -466,6 +472,8 @@ class UserMemoryManager:
             tenant_id: 租户 ID
             user_id: 用户 ID
             agent_type: Agent 维度过滤（None = 全部删除）
+            raise_on_error: 删除失败时抛出（默认 False 返回 0，兼容 HTTP 合规接口；
+                对话式工具必须传 True —— 「删了 0 条」不能被读成「已清空」）
 
         Returns:
             删除条数
@@ -488,4 +496,6 @@ class UserMemoryManager:
             except Exception as e:
                 await db.rollback()
                 logger.warning(f"[user-memory] delete_all failed: {e}")
+                if raise_on_error:
+                    raise
                 return 0
