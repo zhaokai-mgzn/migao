@@ -1,7 +1,8 @@
 /**
  * 水洗唛**版面度量**的单一真值（issue #7776 建立 → #7816 固定纸型 → 2026-10-27 50×119/11pt
  * → **2026-10-28（issue #7979）纸型 50×140、顶部留白 15mm、二维码紧挨正文**
- * → **2026-12-25（issue #10534）所有水洗唛底部额外 +1cm：常规 50×150（上 15 / 下 25）、专属唛 50×120（上 8 / 下 18）**）。
+ * → **2026-12-25（issue #10534）所有水洗唛底部额外 +1cm：常规 50×150（上 15 / 下 25）、专属唛 50×120（上 8 / 下 18）**
+ * → **2027-01-02（issue #11083）超长时自适应加长：150 / 120 是基准纸长，内容超出按 `washLabelPaperHeightMm` 向上取整 1mm**）。
  *
  * ## 历次用户裁定的关系（别把前一次读成"仍然有效"）
  *
@@ -30,8 +31,8 @@
  * 版心宽 = 50 − 2 × 1.2 = **47.6mm**；11pt 汉字 ≈ 3.88mm ⇒ 每行约 **12.3 个汉字**（12pt 时代是 11.2 个）。
  * 150mm 扣掉**上留白 15mm / 下净空 25mm** ⇒ 可用高度 = 150 − 15 − 25 = **110mm**
  * ⇒ 满字段 15 行 = 抬头块 10.16 + 块距 0.5 + 正文 69.85 + 块距 0.5 + 二维码 21.17 = **102.18mm ≤ 110mm**
- * （余 7.82mm ≈ 1.6 行）；17 行 = 111.49mm > 110mm ⇒ **有折行即裁**（文字块 `overflow-hidden`；
- * 二维码永不被裁、离纸边恒 ≥ 25mm；预算账见 `TaskCardPrint.tsx`）。
+ * （余 7.82mm ≈ 1.6 行）；17 行 = 111.49mm > 110mm ⇒ **超出基准纸长，纸长自动加长**（issue #11083；
+ * 不再裁文字块；二维码离纸边恒 ≥ 25mm；预算账见 `TaskCardPrint.tsx`）。
  *
  * 专属唛（余料带回 / 绑带，issue #8002 → **#8107** → **#10437**）的抬头副标题 = **16pt 加粗**、且**只印语义名**
  * （`余料带回` / `绑带`，无 `成品定制` 前缀）⇒ 抬头块 10.16 → **12.7mm**（14pt 5.93 + 16pt 6.77）；
@@ -160,3 +161,18 @@ export const WASH_LABEL_BOTTOM_CLEARANCE_MM = 25
  * ⛔ **不要**拿它去改常规唛的 `padding-bottom: 25mm`。
  */
 export const WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM = 18
+
+/**
+ * **超长自适应加长**的纸长（issue #11083）—— 两条打印通道 + 预览共读这一个规则：
+ * 内容装得下 ⇒ 保持基准纸长（常规 150 / 专属 120，与 #10534 逐字一致）；
+ * 内容超出 ⇒ 纸长 = **内容高度向上取整到 1mm**（不加硬上限，用户 #7776 逐字「长度可以无限长，
+ * 宁愿长点也要把字体和信息都呈现出来」）。只加不减，字号 / 行数 / 字段 / 留白都不动。
+ *
+ * @param baseHeightMm 该张自己的基准纸长（来自介质矩阵：`printPageBoxMm(media).heightMm`）
+ * @param contentHeightMm 该张内容实测高度（含上下留白；系统打印 = DOM 实测，直连 = 画布版式算出的需求高）
+ */
+export function washLabelPaperHeightMm(baseHeightMm: number, contentHeightMm: number): number {
+  if (!Number.isFinite(baseHeightMm) || baseHeightMm <= 0) return baseHeightMm
+  if (!Number.isFinite(contentHeightMm) || contentHeightMm <= baseHeightMm) return baseHeightMm
+  return Math.ceil(contentHeightMm)
+}

@@ -136,6 +136,20 @@ describe('renderWashLabelJobs — 调度与几何（issue #6439 判据 ③）', 
     expect(await renderWashLabelJobs([], [], null)).toEqual([])
   })
 
+  it('🔴 issue #11083：超长内容 ⇒ job 高度按内容加长，画布铺到加长后的高度（不再裁）', async () => {
+    const { calls } = installCanvasStub()
+    const rows = Array.from({ length: 60 }, (_, index) => ({
+      key: 'remark' as const,
+      text: `备注 第${index}行很长的补充说明文字，用来把文字块撑爆`,
+    }))
+    const [job] = await renderWashLabelJobs([{ qrValue: 'https://app.migaozn.com/s/7Q2M4K8P', rows }], [null], null)
+    const base = resolveLabelGeometry(null)
+    expect(job.heightPx).toBeGreaterThan(base.heightPx)
+    expect(job.imageData.height).toBe(job.heightPx)
+    // 白底铺满的是**加长后的整幅**（画布没跟着开大 ⇒ 这条必红）
+    expect(calls).toContain(`fillRect:0,0,${job.widthPx},${job.heightPx}`)
+  })
+
   it('🔴 纸长**固定 50mm × 150mm**（issue #7979）：入参三个、画布高取矩阵纸长、宽被打印头钳住', async () => {
     const { canvases } = installCanvasStub()
     const dots = printDotGeometry('label-50x140')

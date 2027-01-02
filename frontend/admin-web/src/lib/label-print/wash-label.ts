@@ -29,7 +29,9 @@
  *   （抬头首行距纸边，`WASH_LABEL_TOP_BLANK_MM`）；**二维码紧挨正文**（正文末行之下只留
  *   `WASH_LABEL_BLOCK_GAP_MM` = 0.5mm，不再空两行）；**码下沿距纸边（底部虚线）15mm**
  *   （`WASH_LABEL_BOTTOM_CLEARANCE_MM`，两条通道同一数值）。
- * - **2026-12-25（issue #10534，现行）**：所有水洗唛底部额外 +1cm ⇒ 常规唛 **50×150**（上 15 / 下 25，`heightPx` 1200）；专属唛 **50×120**（上 8 / 下 18，`heightPx` 960）；内容 / 字号 / 行数不动。历史 id `label-50x140` / `label-50x110-option` 保留兼容。
+ * - **2026-12-25（issue #10534）**：所有水洗唛底部额外 +1cm ⇒ 常规唛 **50×150**（上 15 / 下 25，`heightPx` 1200）；专属唛 **50×120**（上 8 / 下 18，`heightPx` 960）；内容 / 字号 / 行数不动。历史 id `label-50x140` / `label-50x110-option` 保留兼容。
+ * - **2027-01-02（issue #11083，现行）**：超长自适应加长 —— 上列 150/120 是**基准纸长**；内容超出时
+ *   全文照印、纸长按内容需求向上取整 1mm（`washLabelPaperHeightMm`，与系统打印同一规则），画布高随版式结果开大。
  * - **2026-10-28（issue #8002，专属唛）**：`WashLabelInput.optionLabel`（余料带回 / 绑带）⇒
  *   抬头副标题 `余料带回`（**16pt 加粗**；2026-10-29 用户逐字「副标题 成品定制.余料带回 改成
  *   余料带回，移除前面的成品定制，余料带回 /绑带字体再加大加粗」⇒ 去前缀 + 12pt → 16pt）；
@@ -64,10 +66,8 @@
  *
  * - **几何由机器自报值 + 介质矩阵推出**（`printerDPI` / `printerWidth` / `pageBoxMm`）——
  *   「不做打印机定制功能」的落点：接别家机器**不改码**，写死机型口径 ⇒ 守卫判红。
- * - **文字块装不下 ⇒ 只裁文字块**（底部码 `shrink-0`，与 `.task-card-label` 的 flex 布局同口径）。
- *   🔴 **issue #7833 起不再有"看得见的省略号"**：行不设行数预算 ⇒ 折行印全文；纸高真的不够时，
- *   裁切发生在**块的边界**（不吞半句），并由系统打印通道的「打印预览纸面自检」如实报出
- *   「内容 Xmm > 可用 Ymm」——预览是两条通道共同的**事前**出口。
+ * - **文字块印全文**：行不设行数预算（issue #7833），issue #11083 起装不下时**纸长按内容加长**，
+ *   不再裁文字块；底部码 `shrink-0`，离底净空仍按张取。系统打印的「打印预览纸面自检」按每张实际纸长复算。
  */
 import { printDotGeometry, printPageBoxMm, type PrintMediaId } from '@/lib/print-media'
 import {
@@ -94,6 +94,7 @@ import {
   WASH_LABEL_OPTION_BOTTOM_CLEARANCE_MM as LABEL_OPTION_BOTTOM_CLEARANCE_MM,
   WASH_LABEL_QR_PLACEHOLDER_FONT_PT,
   WASH_LABEL_QR_PLACEHOLDER_MM as LABEL_QR_PLACEHOLDER_MM,
+  washLabelPaperHeightMm,
 } from './wash-label-metrics'
 
 export type { WashLabelInput, WashLabelRow }
@@ -161,8 +162,8 @@ const ptToPx = (pt: number, dpmm: number): number => Math.max(1, Math.round((pt 
  * @param paperWidthMm 纸宽（mm）；取「纸宽 × dpmm」与**打印头宽度**的**较小者**（不越纸、不越头）
  * @param media     纸型（issue #8107 / #8163 / #10437：常规唛 `label-50x140` / 专属唛 `label-50x110-option`；缺省 = 常规唛）
  *
- * 纸长**不由调用方给**（issue #7816）：固定 = 该介质的 `pageBoxMm.heightMm`
- * （常规唛 150mm ⇒ 1200px；专属唛 120mm ⇒ 960px）。
+ * 纸长**不由调用方给**（issue #7816）：这里的 `heightPx` 是该介质的**基准纸长**
+ * （常规唛 150mm ⇒ 1200px；专属唛 120mm ⇒ 960px）；布局时内容超长会按 `washLabelPaperHeightMm` 再加长（issue #11083）。
  */
 export function resolveLabelGeometry(
   printer?: LabelPrinterInfoLike | null,
@@ -261,7 +262,7 @@ export interface WashLabelLayout {
    * 专属唛（`optionLabel`，issue #8002）副标题即标记 ⇒ 企业名缺值也照出（只少企业名那一行）。
    */
   company: LabelText[]
-  /** 正文块（可裁区）：已切好的行，逐行带位置与字号 */
+  /** 正文块（印全文，不设可裁区）：已切好的行，逐行带位置与字号 */
   lines: LabelText[]
   /** 二维码位（有码时，**底部居中**）；无码 ⇒ `null`（**不画假码**） */
   qr: LabelRect | null
@@ -303,9 +304,9 @@ export function layoutWashLabel(
   measure: TextMeasure,
 ): WashLabelLayout {
   const { dpmm, widthPx } = geometry
-  // 纸长 = 该张自己的介质（issue #8107）；`geometry.heightPx` 不再决定纸面高度
+  // 纸长 = 该张自己的介质基准（issue #8107）；内容超长时再按实测加长（issue #11083，见下方 finalHeight）
   const media = washLabelMediaOf(input)
-  const heightPx = Math.round(printPageBoxMm(media).heightMm * dpmm)
+  const baseHeightMm = printPageBoxMm(media).heightMm
   const mm = (value: number) => value * dpmm
   const margin = Math.round(mm(LABEL_PADDING_MM))
   // 🔴 留白**也必须按同一张纸取**（issue #8163）—— 纸高与留白是两个数，任一取错都会让 50×80 纸
@@ -370,24 +371,15 @@ export function layoutWashLabel(
   const textGap = gap
   // 下净空同理按张取（专属唛 8mm / 常规唛 15mm）：二维码不许贴底部虚线，纸短了净空跟着收
   const bottomClearance = Math.round(mm(optionPaper ? LABEL_OPTION_BOTTOM_CLEARANCE_MM : LABEL_BOTTOM_CLEARANCE_MM))
-  /** 二维码**最低**允许的下沿（距纸底 25mm：从纸边起算，与系统打印的 `padding-bottom: 25mm` 同口径） */
-  const footerBottomMax = heightPx - bottomClearance
-  const footerTopMax = footerBottomMax - footerSize
   const footerX = Math.round((widthPx - footerSize) / 2)
 
-  // ③ 正文块（`min-h-0 overflow-hidden`）：**空间不够时只裁这里**；止于「二维码上沿再往上一个块间距」
+  // ③ 正文块：印**全文**（issue #7833）。装不下时不再裁文字，而是把纸长按内容加长（issue #11083）——
+  //    与系统打印通道同一条规则 `washLabelPaperHeightMm`（内容 ≤ 基准 ⇒ 保持基准；超出 ⇒ 向上取整 1mm）。
   const blockTop = topBlank + companyHeight
-  const blockBottom = footerTopMax - textGap
   const lines: LabelText[] = []
   let cursor = blockTop
-  let exhausted = false
   for (const row of input.rows ?? []) {
-    if (exhausted) break
     for (const text of wrapText(row.text, innerW, bodyFontPx, measure)) {
-      if (cursor + lineStep > blockBottom) {
-        exhausted = true
-        break
-      }
       lines.push({
         text,
         x: margin,
@@ -399,8 +391,10 @@ export function layoutWashLabel(
       cursor += lineStep
     }
   }
-  // 二维码 y = 正文最后一行之下**一个块间距**（紧挨正文）；正文很长时不许压过纸底留白（`min` 兜住）
-  const footerTop = Math.min(cursor + textGap, footerTopMax)
+  // 二维码 y = 正文最后一行之下**一个块间距**（紧挨正文）；纸长由它 + 码 + 下净空反推（只加不减）
+  const footerTop = cursor + textGap
+  const neededHeightMm = (footerTop + footerSize + bottomClearance) / dpmm
+  const heightPx = Math.round(washLabelPaperHeightMm(baseHeightMm, neededHeightMm) * dpmm)
 
   const qr: LabelRect | null = qrValue === '' ? null : { x: footerX, y: footerTop, size: qrSize }
   const qrPlaceholder: LabelPlaceholder | null =
