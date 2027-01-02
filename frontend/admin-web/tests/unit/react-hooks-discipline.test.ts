@@ -39,6 +39,7 @@ describe('React 钩子纪律门禁（UI-046 · 渲染期 ref / 声明前访问 /
   it('这 3 条规则在配置里是 error（不是 off / warn）—— 防「静默放宽」', async () => {
     const eslint = new ESLint({ cwd: ADMIN_WEB_ROOT })
     const config = await eslint.calculateConfigForFile(path.join(ADMIN_WEB_ROOT, 'src/hooks/useNow.ts'))
+    if (!config) throw new Error('eslint 未能计算 src/hooks/useNow.ts 的配置（ESLint 10 起返回类型可为 undefined）')
     const levels = GUARDED_RULES.map((r) => [r, config.rules?.[r]?.[0]] as const)
 
     for (const [rule, level] of levels) {
