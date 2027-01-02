@@ -9331,3 +9331,26 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-252
+    title: "新增订单页档位说明文案改为「可在『生产设置 → 算料口径』进行档位设置」"
+    domains:
+      - ui
+      - orders
+    tier: normal
+    tags: [ui, orders, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "商家进入新增订单页查看档位说明"
+    expectations: []
+    data_checks:
+      - "判据 1（会红）：制作工艺档位说明文案为「可在『生产设置 → 算料口径』进行档位设置」，不再出现旧文案「档位来自…随这张单一起保存」。执行点 = frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx（golden 重录）+ user-copy-jargon-guard.test.ts。"
+    skip_reason: "[backend-contract] 纯前端文案改动，非 LLM 行为，不进入 agent-eval 冒烟（判据面 = admin-web 单测 + golden）"
+    merge_log: "2027-01-02 新增（issue #11072）：新增订单页档位说明文案调整。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx"
+        - "frontend/admin-web/tests/unit/user-copy-jargon-guard.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []

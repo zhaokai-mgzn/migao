@@ -374,7 +374,7 @@ export default function OrderCraftFields({
             onChange={(next) => onChange({ craftTier: next })}
           />
           <p className="mt-1 text-xs text-neutral-400">
-            档位来自「生产设置 → 算料口径」的档位表（可增删），随这张单一起保存
+            可在「生产设置 → 算料口径」进行档位设置
           </p>
         </div>
       )}
