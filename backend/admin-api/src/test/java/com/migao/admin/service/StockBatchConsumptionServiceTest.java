@@ -1250,4 +1250,5 @@ class StockBatchConsumptionServiceTest {
                         offenders)
                 .isEmpty();
     }
+
 }

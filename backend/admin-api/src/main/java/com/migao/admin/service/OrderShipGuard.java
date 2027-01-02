@@ -70,6 +70,12 @@ public final class OrderShipGuard {
         if (!needs) {
             return true;
         }
+        // 整卷面料单（issue #11062）：必须先由工人在面料单整单码上逐卷登记批次出库。
+        // 混合单（整卷 + 散剪）此时还要等裁剪作业完成 —— 两个条件都要满足。
+        if (hasFullRollFabricItem(orderItemMapper, objectMapper, order)
+                && order.getFullRollOutboundAt() == null) {
+            return false;
+        }
         if (Boolean.FALSE.equals(finishedCurtainReady)
                 && hasProcessingItems(orderItemMapper, objectMapper, order)) {
             return false;
@@ -99,10 +105,8 @@ public final class OrderShipGuard {
      */
     public static boolean needsWork(OrderItemMapper orderItemMapper, ObjectMapper objectMapper, Order order) {
         for (OrderItem item : loadOrderItems(orderItemMapper, order.getId(), order.getTenantId())) {
-            // 整卷面料单不进入生产（issue #10408）：不算需要报工的作业（无加工单可直接发货）。
-            if (isFullRollFabricItem(objectMapper, item)) {
-                continue;
-            }
+            // 整卷面料单也要走「面料单」出库作业（issue #11062）：工人扫码逐卷指定批次后登记出库；
+            // 出库前不允许发货（否则系统不知道出库了哪卷批次）。
             // 仍经由 hasProcessingItems / hasFabricSaleLine 两个单源判据（元守卫 C6 要求）。
             if (hasProcessingItems(java.util.List.of(item), objectMapper)
                     || hasFabricSaleLine(java.util.List.of(item), objectMapper)) {
@@ -144,10 +148,7 @@ public final class OrderShipGuard {
         boolean anyFabricWork = false;
         boolean anyNonFabricWork = false;
         for (OrderItem item : items) {
-            // 整卷面料单不进入生产（issue #10408）：既不算作业，也不产生作业单类型。
-            if (isFullRollFabricItem(objectMapper, item)) {
-                continue;
-            }
+            // 整卷面料单也产生「出库作业单」（面料单，无工序）——issue #11062。
             if (isFabricSaleLine(objectMapper, item)) {
                 anyFabricWork = true;
                 continue;
@@ -259,6 +260,18 @@ public final class OrderShipGuard {
      */
     public static boolean isFullRollFabricItem(ObjectMapper objectMapper, OrderItem item) {
         return ProcessingOrderService.isFullRollFabricLine(fabricEvidence(objectMapper, item));
+    }
+
+    /** 本单是否含整卷面料行（发货守卫据此要求先完成整卷批次出库登记，issue #11062）。 */
+    public static boolean hasFullRollFabricItem(OrderItemMapper orderItemMapper,
+                                                ObjectMapper objectMapper,
+                                                Order order) {
+        for (OrderItem item : loadOrderItems(orderItemMapper, order.getId(), order.getTenantId())) {
+            if (isFullRollFabricItem(objectMapper, item)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Map<String, Object> fabricEvidence(ObjectMapper objectMapper, OrderItem item) {

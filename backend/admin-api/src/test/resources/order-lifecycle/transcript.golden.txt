@@ -139,6 +139,7 @@ CASE 19 variant=19
   orderMapper.selectById(order-19, Order{id=order-19,tenant=1,no=ORD-order-19,status=confirmed,total=700.00,actual=700.00,refund=null,user=null})
   orderItemMapper.selectList(Wrapper{}, ->1 items)
   orderItemMapper.selectList(Wrapper{}, ->1 items)
+  orderItemMapper.selectList(Wrapper{}, ->1 items)
   OUTCOME ERR BusinessException :: 订单含加工项，须先完成加工单后再发货（可在订单详情或让生意管家生成/更新加工单）
 CASE 20 updateOrderStatus(pending->confirmed)
   orderMapper.selectById(order-20, Order{id=order-20,tenant=1,no=ORD-order-20,status=pending,total=260.00,actual=260.00,refund=null,user=null})

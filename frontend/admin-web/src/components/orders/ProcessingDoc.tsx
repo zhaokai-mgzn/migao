@@ -243,6 +243,8 @@ export default function ProcessingDoc({
   if (!mounted) return null
 
   const items = order.items || []
+  // 纯整卷面料单（issue #11062）：码指工人端「整卷出库」页，码旁文案不再说「加工」。
+  const fullRollOnly = items.length > 0 && items.every((item) => fabricSellingMethodOf(item) === '整卷')
   // 自适应密度（issue #10475）：套数多 ⇒ 收紧行高/内边距（字号不降，仍取介质矩阵的 11pt）
   const density = items.length >= 8 ? 'compact' : 'normal'
   // 制单人 = 服务端真值（`orders.created_by_name`）；缺值 = 存量单 / 匿名下单（**不是**「没这个字段」）
@@ -467,7 +469,7 @@ export default function ProcessingDoc({
               className="text-[10px] leading-tight text-neutral-600"
               data-testid="processing-doc-qr-label"
             >
-              扫码加工
+              {fullRollOnly ? '扫码出库' : '扫码加工'}
             </div>
           </div>
         ) : null}

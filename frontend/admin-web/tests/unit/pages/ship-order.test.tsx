@@ -1,4 +1,4 @@
-// case_ids: UI-040, UI-047, OR-072
+// case_ids: UI-040, UI-047, OR-072, PG-103
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
@@ -259,6 +259,17 @@ describe('ShipOrder', () => {
     await waitFor(() => {
       expect(screen.getByText('当前订单状态不允许发货')).toBeInTheDocument()
     })
+  })
+
+  it('整卷批次未登记出库 ⇒ 发货页阻断，提示先扫码登记整卷批次', async () => {
+    mockGetOrder.mockResolvedValue({
+      data: { data: { ...mockOrder, full_roll_outbound_ready: false } },
+    })
+    render(<ShipOrder />)
+    expect(await screen.findByTestId('ship-full-roll-blocked')).toHaveTextContent(
+      '整卷面料的批次还没有登记出库',
+    )
+    expect(screen.queryByText('确认发货')).toBeNull()
   })
 
   // ===== 发货人 + 发货单打印（UI-040）=====

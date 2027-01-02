@@ -1,4 +1,4 @@
-// case_ids: UI-061, UI-244, UI-248, UI-250
+// case_ids: UI-061, UI-244, UI-248, UI-250, PG-103
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
@@ -623,6 +623,20 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     // 起算点自证：纸面照常渲染
     expect(doc()?.textContent).toContain('张三')
     expect(paperTextOf(doc())).toContain('PO260926-0007')
+  })
+
+  it('#11062 纯整卷面料单的码旁文案为「扫码出库」，不再说「扫码加工」', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder({ items: [buildItem({ sellingMethod: 'full_roll' })] })}
+        processingOrder={buildProcessingOrder({
+          order_kind: 'outbound',
+          short_code: SHORT_CODE,
+          scan_url: SCAN_URL,
+        })}
+      />
+    )
+    expect(document.querySelector('[data-testid="processing-doc-qr-label"]')?.textContent).toBe('扫码出库')
   })
 
   it('🔴 ⑤ 无 `scan_url` / 无加工单 ⇒ 不出现假码；面料单有 `scan_url` 照常印码', () => {

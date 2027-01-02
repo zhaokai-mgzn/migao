@@ -676,6 +676,10 @@ class ProcessingOrderGeneration {
                         "批次指派的行 %s 不在本订单的加工单快照里（配件/赠品行不成部位，不参与派工指定）",
                         a.getItemId()));
             }
+            // 整卷面料（issue #11062）：批次由工人在面料单扫码出库时逐卷指定；派工阶段不扣批次。
+            if (ProcessingOrderService.isFullRollFabricLine(row)) {
+                continue;
+            }
             // 缺省路径（没传规则）逐字不变：未指定批次 ⇒ 原样拒绝（错误码 / 文案 / 顺序都不动）
             if (!StringUtils.hasText(a.getBatchNo()) && assignmentRule == null) {
                 throw BusinessException.validationError("批次指派缺少 batchNo（行 " + itemId + "）");
@@ -743,6 +747,11 @@ class ProcessingOrderGeneration {
     private void instantiateOperations(Order order, ProcessingOrder po,
                                        List<Map<String, Object>> positions, Long tenantId) {
         if (positions.isEmpty()) {
+            // 整卷面料单无工序（issue #11062），但仍要能被扫码：补 qr_token/整单短码，
+            // 让打印出的「面料单」带整单二维码进入工人出库页。
+            if (ProcessingOrderService.ORDER_KIND_OUTBOUND.equals(po.getOrderKind())) {
+                productionService().ensureScanCodes(po);
+            }
             log.warn("加工单无可用部位派生工序，跳过自动实例化（可用手工端点补做）: no={}, orderId={}",
                     po.getProcessingOrderNo(), order.getId());
             return;
