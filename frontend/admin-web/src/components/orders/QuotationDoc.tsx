@@ -330,7 +330,7 @@ export default function QuotationDoc({
   const colCount = columns.length
 
   // issue #10911 / #10945：表头固定三行 ——
-  // 行1 客户/电话/地址；行2 下单日期/交付日期/物流；行3 订单号/备注/制单人
+  // 行1 客户/电话/地址；行2 下单日期/交付日期/物流；行3 订单号/制单人/备注（issue #11058）
   const dateText = (value?: string | null): string => {
     if (typeof value !== 'string' || value.trim() === '') return ''
     return formatBusinessDate(value).trim()
@@ -353,8 +353,8 @@ export default function QuotationDoc({
     ],
     [
       { label: '订单号', value: order.orderNo ?? '', testId: 'quotation-order-no', enabled: hasPrintField(fields, 'docNo') },
-      { label: '备注', value: remark ?? '', testId: 'quotation-remark', enabled: hasPrintField(fields, 'remark') },
       { label: '制单人', value: creator, enabled: hasPrintField(fields, 'creator') },
+      { label: '备注', value: remark ?? '', testId: 'quotation-remark', enabled: hasPrintField(fields, 'remark') },
     ],
   ]
 
@@ -422,7 +422,7 @@ export default function QuotationDoc({
         <div className="min-w-0 flex-1">
           {/* issue #10919 / #10945：三行表头整体高度 = 右侧收款码高度（20mm），每行各 1/3；
               行1 客户/电话按内容收窄、地址拉长；issue #10961：行2（订单号/交付日期/物流）与
-              行3（下单日期/备注/制单人）的六个信息框等宽，每行三字段分别等宽；
+              行3（下单日期/制单人/备注）的六个信息框等宽，每行三字段分别等宽；
               issue #10971：行2/行3 六个字段名称框统一为「交付日期」宽度，行高固定时裁掉换行溢出，
               避免第三行换行时字段边框超出表头底线；issue #10985：行1 首列固定为 1/3 宽，使
               「电话」左侧竖线与行2/行3 第 2 列（交付日期 / 备注）左侧竖线对齐，地址列仍拉长。 */}
@@ -707,6 +707,11 @@ function SetBlock({
     ...materialLines.slice(1).map((material) => ({ material, price: material.price, amount: material.amount })),
     ...remainingFeeRows.map((row) => ({ material: row, price: row.price, amount: row.amount })),
   ]
+  // issue #11058：余料带回排到最后一行；其余行相对顺序不变
+  const orderedDetailRows = [
+    ...detailRows.filter((row) => !row.material?.label?.includes('余料带回')),
+    ...detailRows.filter((row) => row.material?.label?.includes('余料带回')),
+  ]
   // 本套金额 = 累计本套小计（每套一行；行小计与段头同一口径）
   const setSubtotal = paperLineSubtotal(item)
   const colCount = columns.length
@@ -779,7 +784,7 @@ function SetBlock({
         </thead>
         <tbody>
           {/* issue #11039：用料 / 费用两列拆行，其余列按套 rowSpan 合并 */}
-          {detailRows.map((detail, rowIndex) => (
+          {orderedDetailRows.map((detail, rowIndex) => (
             <tr
               key={rowIndex}
               data-testid={
@@ -822,7 +827,7 @@ function SetBlock({
                     key={column.key}
                     align={column.align}
                     nowrap={column.nowrap}
-                    rowSpan={detailRows.length}
+                    rowSpan={orderedDetailRows.length}
                     className={column.bold ? 'font-bold whitespace-pre-line' : undefined}
                   >
                     {valueOf(column.key)}
@@ -834,7 +839,7 @@ function SetBlock({
           {/* issue #10911：当套有备注 ⇒ 在当套整行下加一行备注 */}
           {itemRemark !== '' && (
             <tr data-testid={`quotation-set-remark-${index}`}>
-              <DocTd colSpan={colCount} className="text-[0.9em] text-neutral-700">
+              <DocTd colSpan={colCount} className="text-[0.9em] text-black">
                 备注：{itemRemark}
               </DocTd>
             </tr>
