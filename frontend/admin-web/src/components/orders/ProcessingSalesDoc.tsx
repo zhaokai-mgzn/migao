@@ -98,7 +98,6 @@ export default function ProcessingSalesDoc({
   const items = order.items || []
   const fabric = isFabricOrder(items)
   const snapshots = washLabelSnapshotIndex(processingOrder?.items)
-  const processingNo = (processingOrder?.processingOrderNo ?? '').trim()
   const docNo = textOrNull(order.orderNo) ?? MISSING
   const date = formatBusinessDate(order.createdAt).trim()
   const installCommunity = installCommunityText(order.installCommunity)
@@ -161,10 +160,9 @@ export default function ProcessingSalesDoc({
         {showMeta && (
           <div className="border-b border-neutral-400 pb-0.5 text-center text-[0.9em] text-neutral-600">
             {hasPrintField(salesFields, 'docNo') && <>单号 {docNo}</>}
-            {hasPrintField(salesFields, 'processingNo') && processingNo
-              ? ` · 加工单号 ${processingNo}`
+            {hasPrintField(salesFields, 'date') && date
+              ? `${hasPrintField(salesFields, 'docNo') ? ' · ' : ''}下单日期 ${date}`
               : ''}
-            {hasPrintField(salesFields, 'date') && date ? ` · ${date}` : ''}
           </div>
         )}
       </div>

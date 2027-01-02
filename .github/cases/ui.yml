@@ -9375,6 +9375,7 @@ cases:
     traces:
       tests:
         - "frontend/admin-web/tests/unit/components/SalesDoc.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProcessingSalesDoc.test.tsx"
         - "frontend/admin-web/tests/unit/lib/print-fields.test.ts"
       ci:
         - pr-check.yml

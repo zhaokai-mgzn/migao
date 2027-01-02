@@ -1,4 +1,4 @@
-// case_ids: UI-062, UI-065
+// case_ids: UI-062, UI-065, UI-253
 // @vitest-environment jsdom
 /**
  * 加工类型销售单（issue #11086）—— 报价单版式、只保留针式一版、后续联不重复抬头。
@@ -135,11 +135,12 @@ describe('加工类型销售单 · 报价单版式（issue #11086）', () => {
     expect(screen.getAllByText('主布').length).toBeGreaterThanOrEqual(1)
   })
 
-  it('表头/元信息/汇总/页脚：单号 · 加工单号 · 日期、金额、商家地址电话、温馨提示', () => {
+  it('表头/元信息/汇总/页脚：单号 · 下单日期（不印加工单号）、金额、商家地址电话、温馨提示', () => {
     renderDoc(buildOrder())
     const text = document.body.textContent || ''
     expect(text).toContain('单号 CSO270102-0001')
-    expect(text).toContain('2027-01-02')
+    expect(text).toContain('下单日期 2027-01-02')
+    expect(text).not.toContain('加工单号')
     expect(text).toContain('客户')
     expect(text).toContain('电话')
     expect(text).toContain('地址')
