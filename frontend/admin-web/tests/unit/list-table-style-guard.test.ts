@@ -20,6 +20,8 @@ const NON_LIST_TABLE_FILES = [
   'src/components/orders/SalesDoc.tsx',
   'src/components/orders/QuotationDoc.tsx',
   'src/components/orders/ProcessingDoc.tsx',
+  // issue #11086：加工类型销售单（报价单版式打印单据）—— 与其它打印单据同为非列表表格
+  'src/components/orders/ProcessingSalesDoc.tsx',
   'src/app/(dashboard)/orders/[id]/ship/ShipOrder.tsx',
   'src/app/(dashboard)/inbound-orders/new/page.tsx',
   'src/app/(dashboard)/products/[id]/ProductDetail.tsx',
