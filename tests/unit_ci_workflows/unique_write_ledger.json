@@ -349,6 +349,11 @@
       "table": "stock_batch_closures",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/StockBatchClosureMapper.java",
       "note": "issue #10745：批次损耗结清走 StockBatchClosureMapper#insertIgnoreConflict（ON CONFLICT (tenant_id, batch_id) DO NOTHING）；0 行 = 并发/重放已结清 ⇒ 读回既有记录，不抛异常、不污染事务。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/FullRollStockService.java::consumptionMapper": {
+      "table": "stock_batch_consumptions",
+      "handling": "none",
+      "note": "整卷扫码出库的重复登记由 FullRollOutboundService 的订单标记前置检查拦 409；并发双击仍可能命中唯一键（存量同类缺口，见 unique_write_ledger 的 handling=none 口径）"
     }
   }
 }
